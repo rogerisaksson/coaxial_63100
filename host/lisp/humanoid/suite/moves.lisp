@@ -163,8 +163,8 @@
               (:name :press :ends :reached :next :vault :goals (:shoulder [-23.3 30.0] :elbow [41.2 30.0]))
               (:name :vault :ends :feet :next :lean
                :goals (:shoulder [-45.0 20.0] :elbow [-5.0 30.0] :ankle [-5.0 30.0]))
-              (:name :lean :ends :reached :next :done
-               :goals (:hip [-116.0 65.0] :ankle [-12.0 40.0] :shoulder [0.0 90.0] :elbow [20.0 90.0]))
+              (:name :lean :ends :feet :next :done
+               :goals (:hip [-116.0 46.0] :ankle [-12.0 40.0] :shoulder [0.0 90.0] :elbow [20.0 90.0]))
               (:name :done :ends :reached :next :done)])))
 
 ;; The robot's scoot on the floor as its twist tells it (machine.moves.scoot, wbc_scoot.c): a crab on the

@@ -49,24 +49,8 @@ def docks():
 
 
 def _standoff_of(sc, top, got):
-    from machine.law import impedance
-    from machine.moves import leap
     from machine.texts import maneuver
-    base = maneuver.standoff(sc, got) if sc in maneuver.PLAYED else 0.0
-    if top is None or sc != 'sit_chair' or top <= seated.POPLITEAL:
-        return base
-    suite = maneuver._suite() if got is None else got
-    modes, body = maneuver._manifest()
-    hips = seated.sat(top) - impedance.PROP_ON * body['weight'] / modes['mode_axial_compression'][1]
-    trunk = next((p.get('axial-counterweight', {}).get('dc-offset-rad', 0.0)
-                  for op, p, _then in maneuver._played(sc, suite, top)[0]['_events']
-                  if op == 'trigger-one-shot-envelope'), 0.0)
-    knee, ankle = seated.landed(hips, figure.THIGH, top, trunk)
-    lo, hi = 0.0, figure.THIGH
-    for _ in range(seated.HALVINGS):
-        mid = 0.5 * (lo + hi)
-        lo, hi = (mid, hi) if seated.clear(knee, ankle, mid, top) < 0.0 else (lo, mid)
-    return max(base, hi + leap.MIDDLE - poise.HALF_M)
+    return maneuver.standoff(sc, got) if sc in maneuver.PLAYED else 0.0
 
 
 @functools.lru_cache(maxsize=64)
@@ -75,9 +59,9 @@ def _standoff_at(_robot, _path, sc, top):
 
 
 def standoff(sc, top=None, got=None):
-    """m, the robot's heels off the edge of the furniture stunt `sc` docks it at (`maneuver.standoff`), widened
-    where a rigid seat `top` m up stands over `seated.POPLITEAL` so the robot's thighs clear that edge
-    (`seated.clear`) in its balanced descent (`seated.landed`)."""
+    """m, the robot's heels off the edge of the furniture stunt `sc` docks it at (`maneuver.standoff`): kept at
+    the base standoff on seats over `seated.POPLITEAL` too so the robot's thighs perch on the edge and its hips
+    land deep inside the seat's support (`seated.landed`)."""
     if got is None:
         from machine.body import mechatronics
         from machine.texts import ortho

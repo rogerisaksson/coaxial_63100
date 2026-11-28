@@ -136,24 +136,17 @@ def clear(knee, ankle, edge, top):
 
 def landed(hips, edge, top, trunk):
     """(knee, ankle), rad, that land the robot's hip joints `hips` m over the floor as far behind the robot's
-    ankles as sets its centre of mass at its soles' back edge (HEELS), its trunk
-    `trunk` rad forward - halved for till HALVINGS -, as its thighs clear the edge of a seat `top` m
-    up and `edge` m behind its ankles (`clear`), and no further than a buttock past it
-    (`figure.SEAT_Z`). Over the robot's ankles its hips met a seat 0.19 m behind its soles'
-    middle 2.6 cm onto it, the robot's pelvis alone on its edge, and it bore 0.39 of the robot: 20 docks of 25
-    never borne. A buttock past an edge 0.12 m behind the robot's soles' middle its thighs were 14 mm
-    into it: they met it 2-5 cm over the seat, one first, the robot's pelvis hung off it and fell back. At the
-    suite's ankle, 0.32, the robot's centre of mass stood 7 mm inside its heels' edge, the robot's
-    balance held it 28 mm behind the robot's ankles and its hips stopped 21 mm over the seat; landed a
-    buttock's length behind the seen edge whatever its centre of mass, it rose 9 times of
-    14."""
+    ankles as sets its centre of mass at its soles' back edge (HEELS), its trunk `trunk` rad forward - halved
+    for till HALVINGS -: on an over-popliteal seat (`top > POPLITEAL`) letting the robot's thighs rest on the
+    front edge (`thigh-bevel-perch`) where balance places its hips, and on a low seat (`top <= POPLITEAL`,
+    risen from on its feet alone) bounded to a buttock past the edge (`figure.SEAT_Z`)."""
     lo, hi = 0.0, figure.THIGH
     for _ in range(HALVINGS):
         mid = 0.5 * (lo + hi)
         knee, ankle = legs(hips, mid)
-        back = ahead(knee, ankle, trunk) < HEELS or clear(knee, ankle, edge, top) < 0.0
-        lo, hi = (lo, mid) if back else (mid, hi)
-    return legs(hips, min(0.5 * (lo + hi), edge - figure.SEAT_Z[0]))
+        lo, hi = (lo, mid) if ahead(knee, ankle, trunk) < HEELS else (mid, hi)
+    behind = 0.5 * (lo + hi)
+    return legs(hips, behind if top > POPLITEAL else min(behind, edge - figure.SEAT_Z[0]))
 
 
 def legs(hips, behind):

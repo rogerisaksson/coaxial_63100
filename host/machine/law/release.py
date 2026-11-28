@@ -17,6 +17,7 @@ from machine import libm
 from machine.body import figure
 from machine.law import modal
 from machine.moves import cascade
+from machine.senses import borne
 
 #: A joint none of what bears the robot needs, of its clamp: the suite's passive cone (-32 dB). The robot's
 #: ankles and knees are its soles' (`ortho.MANIFOLDS`), the rest of its let go as it lies (dorsal) or on its
@@ -28,16 +29,32 @@ KNEES = (figure.JOINTS.index('left_knee'), figure.JOINTS.index('right_knee'))
 
 
 def passengers(g, ask):
-    """Each hung leg's share (2,) its distal drives are muted by (`released`): a passenger's - the robot parked on
-    its seat, nothing told to slide it there, its soles told nothing to bear (`cascade.nothing`) and no program
-    driving the leg (`played`'s own joints). While its seat slides the robot's legs push with its hands (the
-    kernel's slide offloads onto its toes and hands): muted then, its hands alone stuck it 10 cm short of the
-    seat's middle. Told to bear or driven by a program - a rise's dismount squaring them onto the robot's feet -,
-    a leg sways what bears the robot and its drives are its own."""
-    parked = float(not np.any(np.asarray(ask['slide'], float)))
+    """Each hung leg's share (2,) its distal drives are muted by (`released`): a passenger's only while the robot
+    is parked on its seat, nothing told to slide it there, its soles told nothing (`cascade.nothing`), no program
+    driving the knee (`played`'s own joints), and the seat alone holds the robot's centre of mass with the
+    kernel's residual-cone margin (`cascade.MARGIN_NM`). On a bed's edge during a side lie, the seat alone does
+    not hold the robot's centre of mass and its legs remain active as counterweights; parked deep on a chair,
+    the seat holds it with wide margin and the hanging shanks ride mute."""
+    hang = np.asarray(ask['hang'], float)
+    if not hang.any() or np.any(np.asarray(ask['slide'], float)):
+        return np.zeros(2)
+    nothing = float(cascade.nothing(g['told']))
+    if nothing <= 0.0:
+        return np.zeros(2)
     mine = (g.get('played') or {}).get('mine', ())
-    programmed = np.array([float(KNEES[0] in mine), float(KNEES[1] in mine)])
-    return np.asarray(ask['hang'], float) * parked * float(cascade.nothing(g['told'])) * (1.0 - programmed)
+    free = np.array([float(KNEES[0] not in mine), float(KNEES[1] not in mine)])
+    if not free.any():
+        return np.zeros(2)
+    s = g.get('s') or {}
+    seat = [c for c in s.get('contacts', ()) if c['patch'] < borne.CARPAL]
+    if not seat:
+        return np.zeros(2)
+    pts = np.array([c['p'][[0, 2]] for c in seat], float)
+    room = np.array([c['room'] for c in seat], float)
+    com = np.asarray(s['com'], float)[[0, 2]]
+    margin = float(cascade.reached(com, pts, room, np.ones((1, len(seat)))).min())
+    held = float(cascade.smooth((float(g['fr'][modal.WEIGHT]) * margin - cascade.MARGIN_NM) / cascade.MARGIN_NM))
+    return hang * nothing * held * free
 
 
 def released(release, w, a, distal, side, hang):
