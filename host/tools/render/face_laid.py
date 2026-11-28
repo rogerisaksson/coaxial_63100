@@ -154,7 +154,7 @@ def _clamp_canon_behind_face(p):
 
 def _clamped_liner_pt(phi, yl, off_mm=0.0):
     p, (pt, nrm) = fc.cfg(), fc.sample_head_surface_mm(phi, yl)
-    return _clamp_canon_behind_face(pt + (off_mm - 7.5 * math.exp(-(((abs(phi) - p['ear_phi']) / 0.46) ** 2 + ((yl - p['ear_y']) / 25.5) ** 2))) * nrm)
+    return _clamp_canon_behind_face(pt + (off_mm - 9.8 * math.exp(-(((abs(phi) - p['ear_phi']) / 0.50) ** 2 + ((yl - p['ear_y']) / 27.0) ** 2))) * nrm)
 
 
 def eye_lashes():

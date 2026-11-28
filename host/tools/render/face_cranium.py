@@ -17,17 +17,17 @@ from tools.render.face_honeycomb import (
 )
 
 TUNING = {
-    'crown_top': 87.4000, 'rx_scale': 1.0260, 'zf_scale': 1.0120, 'zb_scale': 0.9960,
+    'crown_top': 87.4704, 'rx_scale': 1.0168, 'zf_scale': 1.0500, 'zb_scale': 1.0007,
     'diam_z0': 0.0000, 'diam_sx': 0.1400, 'diam_sy': 0.0400, 'wing_zi': 0.0000,
     'wing_zo': 0.1255, 'wing_sx': 1.4650, 'brow_zm': 0.0000, 'brow_zt': 0.2550,
     'brow_sx': 1.4500, 'icheek_z0': 78.4000, 'icheek_sx': 1.0250, 'ocheek_z0': 94.6000,
-    'ocheek_sx': 1.5180, 'nose_dz': -2.2000, 'nose_wx': 1.0000, 'nose_tip': 1.1500,
-    'oled_z0': 0.0000, 'oled_sx': 1.0000, 'oled_sy': 1.3800, 'chin_z0': 0.0000,
-    'chin_sx': 0.7800, 'chin_sy': 0.0000, 'jaw_f_x0': 13.6000, 'jaw_f_sy': 0.4100,
-    'jaw_f_sz': 0.5300, 'jaw_r_x0': 5.9500, 'jaw_r_sy': 0.4700, 'jaw_r_sz': 0.3600,
-    'temp_xa': 69.8000, 'temp_xp': 68.9000, 'crown_off': -0.7800, 'occ_off': -0.8200,
-    'ear_phi': 1.8320, 'ear_y': -13.0000, 'ear_inset': 0.0000, 'ear_r': 19.1000,
-    'spine_dz': 0.6000, 'blade_r': 37.8000, 'bust_rx': 1.0400, 'cam_f_dy': 0.0000,
+    'ocheek_sx': 1.5180, 'nose_dz': -0.8893, 'nose_wx': 1.0000, 'nose_tip': 0.2704,
+    'oled_z0': -0.1561, 'oled_sx': 1.0576, 'oled_sy': 1.4202, 'chin_z0': 0.2050,
+    'chin_sx': 0.8140, 'chin_sy': 0.0000, 'jaw_f_x0': 13.4305, 'jaw_f_sy': 0.3847,
+    'jaw_f_sz': 0.5278, 'jaw_r_x0': 4.2900, 'jaw_r_sy': 0.4653, 'jaw_r_sz': 0.4602,
+    'temp_xa': 68.8111, 'temp_xp': 66.2962, 'crown_off': -0.7326, 'occ_off': -0.5748,
+    'ear_phi': 1.8625, 'ear_y': -10.6551, 'ear_inset': -2.3148, 'ear_r': 19.6594,
+    'spine_dz': 1.4165, 'blade_r': 37.8000, 'bust_rx': 1.0536, 'cam_f_dy': 0.0000,
     'cam_s_dz': -0.1600, 'cam_p_dx': 0.0000, 'cam_b_dy': -1.2000,
 }
 

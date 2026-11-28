@@ -231,7 +231,7 @@ def _refine_delaunay_cap(v2, tris, out_uv, b_chain, hole_ce, max_edge=13.5):
 
     def flip_all():
         lck = hole_ce | {ek(b_chain[k], b_chain[(k + 1) % len(b_chain)]) for k in range(len(b_chain))}
-        for _ in range(5):
+        for _ in range(50):
             he = {e: v for ti, (a, b, c) in enumerate(tris) for e, v in (((a, b), (ti, c)), ((b, c), (ti, a)), ((c, a), (ti, b)))}
             ue, used, fl = {ek(u, v) for u, v in he}, set(), 0
             for (a, b), (t1, c) in list(he.items()):
@@ -247,27 +247,43 @@ def _refine_delaunay_cap(v2, tris, out_uv, b_chain, hole_ce, max_edge=13.5):
             if not fl:
                 break
 
+    def relax_in():
+        fxd = set(b_chain) | {u for e in hole_ce for u in e}
+        for _ in range(3):
+            adj, inc = {}, {}
+            for ti, t in enumerate(tris):
+                for u in t:
+                    adj.setdefault(u, set()).update(t)
+                    inc.setdefault(u, []).append(ti)
+            for u, nb in adj.items():
+                nb.discard(u)
+                if u not in fxd and len(nb) > 2:
+                    p0, n = v2[u], len(nb)
+                    v2[u] = (0.45 * p0[0] + 0.55 * sum(v2[w][0] for w in nb) / n, 0.45 * p0[1] + 0.55 * sum(v2[w][1] for w in nb) / n)
+                    if any(_q2d(v2, *tris[ti]) <= 1e-4 for ti in inc[u]):
+                        v2[u] = p0
+
     flip_all()
     for _ in range(3):
         mids, nb_c, no_v, nb = {}, [], [], len(b_chain)
+        def _mid(u, v):
+            key = ek(u, v)
+            if key not in mids:
+                mids[key] = len(v2)
+                v2.append((0.5 * (v2[u][0] + v2[v][0]), 0.5 * (v2[u][1] + v2[v][1])))
+            return mids[key]
         for k in range(nb):
             u, v = b_chain[k], b_chain[(k + 1) % nb]
             nb_c.append(u)
             no_v.append(out_uv[k])
-            key = ek(u, v)
-            if key not in hole_ce and d2(u, v) > lim2:
-                if key not in mids:
-                    mids[key] = len(v2)
-                    v2.append((0.5 * (v2[u][0] + v2[v][0]), 0.5 * (v2[u][1] + v2[v][1])))
-                nb_c.append(mids[key])
+            if ek(u, v) not in hole_ce and d2(u, v) > lim2:
+                nb_c.append(_mid(u, v))
                 no_v.append((0.5 * (out_uv[k][0] + out_uv[(k + 1) % nb][0]), 0.5 * (out_uv[k][1] + out_uv[(k + 1) % nb][1])))
         b_chain, out_uv = nb_c, no_v
         for a, b, c in tris:
             for u, v in ((a, b), (b, c), (c, a)):
-                key = ek(u, v)
-                if key not in hole_ce and key not in mids and d2(u, v) > lim2:
-                    mids[key] = len(v2)
-                    v2.append((0.5 * (v2[u][0] + v2[v][0]), 0.5 * (v2[u][1] + v2[v][1])))
+                if ek(u, v) not in hole_ce and d2(u, v) > lim2:
+                    _mid(u, v)
         if not mids:
             break
         nxt = []
@@ -289,6 +305,8 @@ def _refine_delaunay_cap(v2, tris, out_uv, b_chain, hole_ce, max_edge=13.5):
                 nxt += [(ma, y, mb)] + ([(x, ma, mb), (x, mb, z)] if d2(x, mb) <= d2(z, ma) else [(x, ma, z), (ma, mb, z)])
         tris = nxt
         flip_all()
+        relax_in()
+        flip_all()
     return tris, b_chain, out_uv
 
 
@@ -301,7 +319,7 @@ def _hole_loops_uv(holes_px, fn=16):
             out.append(csg.oriented([(float(px), -float(py)) for px, py in h], ccw=False, clean=True))
             m2_f.append(True)
         elif len(h) >= 6:
-            cx, cy, rx, ry, th, is_m2 = float(h[0]), float(h[1]), float(h[2]), float(h[3]), float(h[4]), bool(h[5])
+            cx, cy, rx, ry, th, is_m2 = (*map(float, h[:5]), bool(h[5]))
             ct, st = math.cos(th), math.sin(th)
             out.append(csg.oriented(np.c_[cx + rx * ca * ct - ry * sa * st, -(cy + rx * ca * st + ry * sa * ct)], ccw=False, clean=False))
             m2_f.append(is_m2)
@@ -410,19 +428,11 @@ def camera_ray_planar_panel(pixel_loop, cam_spec, eval_plane_z, crease_lines_px=
     is_porc = col in (fh.SHELL_CF, fh.MOUTH_SCREEN)
     ch_col = (214, 217, 224) if is_porc else ((212, 144, 52) if col == fh.AMBER_GOLD else rim_col)
     wl_col = (204, 208, 216) if is_porc else ((198, 132, 46) if col == fh.AMBER_GOLD else rim_col)
-    m_p = len(b_chain)
-    for i in range(m_p):
-        j = (i + 1) % m_p
-        tris += [(np.stack((f_per[i], o_per[i], o_per[j])), ch_col), (np.stack((f_per[i], o_per[j], f_per[j])), ch_col),
-                 (np.stack((o_per[i], m_per[i], m_per[j])), wl_col), (np.stack((o_per[i], m_per[j], o_per[j])), wl_col),
-                 (np.stack((m_per[i], b_per[i], b_per[j])), rim_col), (np.stack((m_per[i], b_per[j], m_per[j])), rim_col)]
+    for p_a, p_b, pc in ((o_per, f_per, ch_col), (m_per, o_per, wl_col), (b_per, m_per, rim_col)):
+        tris += fh._stitch_rings(p_a, p_b, pc)
     for hl, h_idx, is_m2 in zip(h_loops, h_chains, m2_flags):
-        mh = len(h_idx)
-        for i in range(mh):
-            hi, hj = h_idx[i], h_idx[(i + 1) % mh]
-            tris += [(np.stack((f_all[hi], b_all[hi], b_all[hj])), fh.BOLT_SOCK),
-                     (np.stack((f_all[hi], b_all[hj], f_all[hj])), fh.BOLT_SOCK)]
-        if fh.SCREW_FREE_PANELS and is_m2 and mh >= 8:
+        tris += fh._stitch_rings(b_all[h_idx], f_all[h_idx], fh.BOLT_SOCK)
+        if fh.SCREW_FREE_PANELS and is_m2 and len(h_idx) >= 8:
             pt_mm, nrm = project_ray_z(float(hl[:, 0].mean()), -float(hl[:, 1].mean()), cam_spec, eval_plane_z, 0.0)
             fh.FASTENER_LOG.append((tuple(float(v) for v in canon_to_head(pt_mm)), tuple(float(v) for v in nrm), 'M2'))
     for bpx, bpy, bsc in bolts_px:
@@ -435,15 +445,11 @@ def profile_ray_honeycomb(prof_loop_px, side, eval_abs_x, frame_w_px=14.5, pitch
                           bezel_mm=2.35, chamfer_mm=0.45, frame_col=fh.AMBER_GOLD, rim_col=fh.AMBER_DARK,
                           bolts_px=()):
     """Build profile-ray honeycomb."""
-    cam = CANONICAL_CAMERAS['profile90']
-    uv_loop = [(float(px) if side < 0 else -float(px), -float(py)) for px, py in prof_loop_px]
-    surf_m = lambda u, v, w: canon_to_head(project_profile_ray_x(float(u) if side < 0 else -float(u), -float(v), side, cam, lambda y, z: max(6.0, float(eval_abs_x(y, z)) + float(w) / SCALE_M), 0.0)[0])
-    tris = fh.curved_honeycomb_bay(
-        uv_loop, surf_m, rim_w=float(frame_w_px), wall=float(bezel_mm) * SCALE_M,
-        chamfer=float(chamfer_mm) * SCALE_M, pitch_u=float(pitch_px), pitch_v=float(pitch_px),
-        fill=float(fill), corner_r=6.4, frame_col=frame_col, rim_col=rim_col,
-        hex_col=fh.HEX_DARK, hole_col=fh.BAFFLE_DARK, back_col=fh.FRAME_VOID,
-        off=0.0, bolts_uv=(), step=6.5, add_back=True)
+    cam, sgn = CANONICAL_CAMERAS['profile90'], 1.0 if side < 0 else -1.0
+    uv_loop = [(sgn * float(px), -float(py)) for px, py in prof_loop_px]
+    surf_m = lambda u, v, w: canon_to_head(project_profile_ray_x(sgn * float(u), -float(v), side, cam, lambda y, z: max(6.0, float(eval_abs_x(y, z)) + float(w) / SCALE_M), 0.0)[0])
+    tris = fh.curved_honeycomb_bay(uv_loop, surf_m, float(frame_w_px), float(bezel_mm) * SCALE_M, float(chamfer_mm) * SCALE_M,
+                                   float(pitch_px), float(pitch_px), float(fill), 6.4, frame_col, rim_col, step=6.5)
     for bpx, bpy, bsc in bolts_px:
         pt, nrm = project_profile_ray_x(bpx, bpy, side, cam, eval_abs_x, 0.12)
         s = float(bsc)
