@@ -139,9 +139,9 @@ def _eval_crown_dome_mm(s_rad, c_rad, dr_sc=1.0):
     dr = (dr_sc * fhull.head_dr_mm(phi_c, yl) * w_dr) if dr_sc else 0.0
     sag_t = _sstep(-0.48, -1.03, s_rad) * max(0.0, 1.0 - (c_rad / 0.30) ** 2)
     occ_w = _sstep(-0.98, -1.36, s_rad) * (1.0 - 0.25 * _sstep(-1.72, -2.02, s_rad))
-    af = 76.2 - 5.2 * _sstep(0.68, 0.98, uy) - 61.5 * (abs(ux) ** 2.10)
-    ab = (95.8 - 3.6 * sag_t + 3.8 * occ_w - 4.2 * tl) * p['zb_scale'] + dr
-    return ((68.0 - 5.2 * (max(0.0, uy) ** 1.4) - 8.5 * tl + 0.85 * dr) * p['rx_scale'] * ux, fr.HEAD_CENTER_Y + yl + 0.95 * dr * max(0.0, uy), -4.7 + (ab + (af - ab) * _sstep(-0.55, 0.45, uz)) * uz)
+    af = 75.9 - 6.0 * _sstep(0.60, 0.96, uy) - 61.5 * (abs(ux) ** 2.10)
+    ab = (95.4 - 3.2 * sag_t + 1.5 * occ_w - 4.8 * tl) * p['zb_scale'] + dr
+    return ((68.0 - 2.8 * (max(0.0, uy) ** 1.4) - 8.5 * tl + 0.85 * dr) * p['rx_scale'] * ux, fr.HEAD_CENTER_Y + yl + 0.95 * dr * max(0.0, uy), -4.7 + (ab + (af - ab) * _sstep(-0.55, 0.45, uz)) * uz)
 
 
 def sample_crown_dome_mm(s_rad, c_rad):
@@ -267,8 +267,8 @@ def occipital_panels():
     ru_l, ru_r = _sc_band_plate(7, 6, 0.336, 0.875, off), _sc_band_plate(7, 6, -0.875, -0.336, off)
     rl_l, rl_r = _sc_band_plate(9, 8, 0.336, 0.855, off), _sc_band_plate(9, 8, -0.855, -0.336, off)
     yoke = _flat_plate((0.0, fr.HEAD_CENTER_Y - 31.0, -86.0 * p['zb_scale']), (0.0, -0.20, -0.980),
-                       [(-33.5, 11.5), (33.5, 11.5), (31.0, -17.0), (15.0, -17.0),
-                        (12.2, -9.2), (-12.2, -9.2), (-15.0, -17.0), (-31.0, -17.0)], ((-24.5, 2.2), (24.5, 2.2)))
+                       [(-33.5, 11.5), (33.5, 11.5), (31.0, -18.5), (14.5, -18.5),
+                        (11.8, -14.8), (-11.8, -14.8), (-14.5, -18.5), (-31.0, -18.5)], ((-24.5, 2.2), (24.5, 2.2)))
     yc, zc, np = fr.HEAD_CENTER_Y + 16.5, -94.0 * p['zb_scale'], np_mod()
     xb = _box_mm((-19.5, 19.5), (yc - 24.5, yc + 24.5), (zc + 17.5, zc + 22.5), FRAME_VOID, ch=0.4)
     for sgn in (1.0, -1.0):
@@ -306,7 +306,7 @@ def _canon_to_neck(tris_mm):
 def _spine_segment_neck(idx):
     np, p, is_bot = np_mod(), cfg(), (idx == 0)
     hw_t, hw_b, tail_y, bh = (23.0, 24.0, -18.5, 8.0) if is_bot else (21.6, 22.4, -13.6, 6.2)
-    top_y = 9.5 if idx == 3 else 11.8
+    top_y = 12.2 if idx == 3 else 11.8
     core_p = [(-hw_t, top_y), (-6.6, top_y), (-4.8, 3.6), (4.8, 3.6), (6.6, top_y), (hw_t, top_y), (hw_b, -9.8), (7.8, tail_y), (-7.8, tail_y), (-hw_b, -9.8)]
     core = csg.extrude(csg.filleted2d(core_p, r=1.1, n=3), a=-22.0, b=6.0, axis=2, colour=FRAME_VOID, chamfer=0.55).tris()
     wing_l = csg.extrude(csg.filleted2d([(6.2, top_y - 0.4), (hw_t + 0.6, top_y - 0.4), (hw_b + 0.6, -9.6), (8.0, -16.8 if is_bot else -13.0), (5.0, -2.8)], r=1.1, n=3),
@@ -323,7 +323,7 @@ def _spine_segment_neck(idx):
 
 
 def _blade_module_left(row):
-    np, cyl_r, ct, st, cz, sz = np_mod(), cfg()['blade_r'] + 7.2, math.cos(-0.56), math.sin(-0.56), math.cos(0.11), math.sin(0.11)
+    np, cyl_r, ct, st, cz, sz = np_mod(), cfg()['blade_r'] + (7.2 if row == 1 else 8.2), math.cos(-0.56), math.sin(-0.56), math.cos(0.11), math.sin(0.11)
     rz_m, (piv_y, piv_z) = np.array([[cz, -sz, 0.0], [sz, cz, 0.0], [0.0, 0.0, 1.0]]), ((-9.5, -1.5) if row == 1 else (-35.5, 2.0))
     uv_poly = [(-(s * ct - y * st), s * st + y * ct) for s, y in ((-27.0, 9.8), (26.4, 9.2), (27.8, -9.2), (-25.4, -9.8))]
     surf_m = lambda u, v, w: fr.canon_to_head((np.array([(cyl_r + 1.2 + w / fr.SCALE_M) * math.cos(u / cyl_r) - 8.2, v + piv_y,

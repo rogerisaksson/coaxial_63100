@@ -125,10 +125,8 @@ def _clamp_canon_behind_face(p):
             zl = min(zl, fcon.eval_nose_z_mm(ax, wy, fhull.eval_side_midline_z(wy), cp['nose_dz'], cp.get('nose_tip', 0.0))
                      + min(0.0, fhull.panel_offset('face-nose', fx, wy)) - (15.5 if wy >= 122.0 else 8.5))
         p[2] = pz = min(pz, zl)
-    elif ax <= 24.5 and 126.0 <= wy <= 184.0 and pz < -60.0:
-        p[2] = pz = max(pz, -79.8)
-    elif ax <= 24.0 and 114.0 <= wy <= 128.0 and pz < -60.0:
-        p[2] = pz = max(pz, -75.5 * cp['zb_scale'])
+    elif pz < -60.0 and ((ax <= 24.5 and 114.0 <= wy <= 184.0) or (ax <= 34.0 and 94.0 <= wy < 126.0)):
+        p[2] = pz = max(pz, -79.8 if wy >= 126.0 else ((-75.5 if (wy >= 114.0 and ax <= 24.5) else -81.8 - 0.21 * (wy - 114.0)) * cp['zb_scale']))
     x_sil_lim, x_ti, _xo, _za = fhull.ray_front_x_bounds(wy, pz)
     if 112.0 <= wy <= 216.0 and -26.0 < pz < 68.0 and not fc.inside_prof_temple(wy, pz):
         x_sil_lim -= 5.8
@@ -276,10 +274,10 @@ def lower_jaw_and_oled_panels():
     """Build smooth OLED, bezel, chin and jaw honeycombs."""
     p, fcam = fc.cfg(), fr.CANONICAL_CAMERAS['front']
     oled = fr.camera_ray_planar_panel(fcon.active_loop('MOUTH_LOOP'), fcam, _eval_mouth_z, bevel_outset_px=2.8, bevel_depth_mm=0.66, thickness_mm=2.8, col=MOUTH_SCREEN, rim_col=CRANIUM_RIM, corner_r_px=6.6)
-    bzh = ((18.0, 730.0), (58.0, 736.0), (112.0, 748.0), (104.0, 814.0), (52.0, 838.0))
+    bzh = ((18.0, 730.0), (66.0, 736.0), (138.0, 748.0), (126.0, 816.0), (60.0, 842.0))
     bzl = [(451.0 - dx, py) for dx, py in reversed(bzh)] + [(451.0 + dx, py) for dx, py in bzh]
-    bezel = fr.camera_ray_planar_panel(bzl, fcam, lambda x, y: _eval_mouth_z(x, y) - 4.8, bevel_outset_px=0.0, bevel_depth_mm=0.30, thickness_mm=1.8, col=BAFFLE_DARK, rim_col=CHASSIS_CF, corner_r_px=0.0)
-    subm = fr.canon_tris_to_head(csg.extrude(csg.filleted2d([(64.2, 6.8), (64.2, 26.5), (63.8, 30.2), (66.0, 30.5), (84.0, 26.5), (84.0, 6.8)], r=1.0, n=3), a=-11.5, b=11.5, axis=0, colour=FRAME_VOID, chamfer=0.35).tris())
+    bezel = fr.camera_ray_planar_panel(bzl, fcam, lambda x, y: _eval_mouth_z(x, y) - 5.0, bevel_outset_px=0.0, bevel_depth_mm=0.30, thickness_mm=1.8, col=BAFFLE_DARK, rim_col=CHASSIS_CF, corner_r_px=0.0)
+    subm = fr.canon_tris_to_head(csg.extrude(csg.filleted2d([(61.5, 6.8), (61.5, 34.0), (66.0, 35.0), (86.0, 31.0), (86.0, 6.8)], r=1.0, n=3), a=-12.5, b=12.5, axis=0, colour=FRAME_VOID, chamfer=0.35).tris())
     eval_c = lambda x, y: fhull.eval_side_midline_z(y) + p['chin_z0'] - p['chin_sx'] * (math.hypot(abs(float(x)), 5.8) - 5.8) + fhull.panel_offset('jaw-chin-cap', float(x), float(y))
     chin = fr.camera_ray_planar_panel(fcon.active_loop('CHIN_LOOP'), fcam, eval_c, bevel_outset_px=2.8, bevel_depth_mm=0.70, thickness_mm=3.5, col=AMBER_GOLD, rim_col=AMBER_DARK, holes_px=fcon.active_holes('CHIN_LOOP'), corner_r_px=6.4)
     jf_lp = fr.simplify_closed_rdp(fcon.active_loop('PROF_JAW_FRONT_LOOP'), 1.8)
