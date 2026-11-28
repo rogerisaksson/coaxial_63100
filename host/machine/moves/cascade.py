@@ -230,7 +230,12 @@ def opening(let, q, fr, a, y, out, high, iota, freed, told, sat, posture, bend, 
     aim = (1.0 - told_up) * (fr[modal.PITCH0][0] + modal.PITCH_RAD * out[latent.REF][modal.PITCH]) + told_up * sensed
     hip = modal.FLEX[0] * (knee - lean + aim)
     ankle = (1.0 - bed) * modal.FLEX[2] * lean + bed * laid[modal.CHAIN[:, 2]]
-    chain = np.stack([hip + hung * (posture[modal.CHAIN[:, 0]] - hip), modal.FLEX[1] * knee,
+    # hung, its thigh lies along the seat that holds it, level - its hip a right angle off the robot's pelvis's
+    # pitch as asked -, a passenger's: held at the seat's posture instead (`modal.seat`'s chain to its sole on the
+    # floor) its hip reached its foot down, its thighs sloped off the seat under its lap and its hands hung 4-6 cm
+    # over them, and on the lodge's chair over its popliteal height its toes bore 40-180 N
+    level = modal.FLEX[0] * (0.5 * np.pi + aim)
+    chain = np.stack([hip + hung * (level - hip), modal.FLEX[1] * knee,
                       ankle + hung * (q[modal.CHAIN[:, 2]] - ankle)], axis=1)
     # both legs at once, each element's ops as a leg's alone (their joints apart): 20 numpy calls where 10
     joints, on = LEG_JOINTS, let[:, None]

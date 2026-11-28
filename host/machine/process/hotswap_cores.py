@@ -246,7 +246,8 @@ def _hook_probe_args(g, hook: str):
     from machine.senses import edge
     dt, sits, body = 0.001 * float(g['every']), g['situations'], g['body']
     probes = {
-        'released': lambda: (g['release'], g['weighed_w'], g['a'], g['distal'], g['distal_side']),
+        'released': lambda: (g['release'], g['weighed_w'], g['a'], g['distal'], g['distal_side'],
+                             np.asarray(g.get('ask', {}).get('hang', np.zeros(2)), float)),
         'outside': lambda: (g['grip'], sits['grips']),
         'sloped': lambda: (g['grip'], sits['grips']),
         'bounds': lambda: (g['s']['v'][body.act], float(g['sense'][edge.LINK][0])),

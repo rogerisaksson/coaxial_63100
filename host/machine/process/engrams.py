@@ -317,9 +317,18 @@ def _part_rates(move_obj, phase_idx, cmd):
     return np.where(active & (np.abs(diff) > tb.numbers[-1]), np.sign(diff) * rates, 0.0)
 
 
+def _kept(slot, keep):
+    """The joint groups a slot's law keeps: `keep` as said, else as the robot's text binds the move (`bank.bound`) -
+    an engram goes into the slot the robot's text plays."""
+    from machine.process import bank
+    return str(keep) or bank.bound().get(slot, '')
+
+
 def load(g, engram, keep=''):
-    """Pre-warm `engram` in `g['bank']['engrams']` without activating or replacing any running slot."""
+    """Pre-warm `engram` in `g['bank']['engrams']` without activating or replacing any running slot; `keep` unsaid,
+    as the robot's text binds its move (`_kept`)."""
     engram = get(engram)
+    keep = _kept(engram.slot, keep)
     bk = _ensure_bank(g)
     key = (engram.name, str(keep))
     cached = bk['engrams'].get(key)
@@ -402,8 +411,10 @@ def _handover_live_slot(g, prev_slot, new_slot):
 
 
 def swap(g, engram, keep='', s=None):
-    """Hot-swap `engram` (instance or registered name) into `g` (and `s` if given) with C0 continuity."""
+    """Hot-swap `engram` (instance or registered name) into `g` (and `s` if given) with C0 continuity; `keep` unsaid,
+    into the slot the robot's text plays its move in (`_kept`)."""
     engram = get(engram)
+    keep = _kept(engram.slot, keep)
     bk = _ensure_bank(g)
     payload = load(g, engram, keep=keep)
     swapped_live = False
@@ -444,9 +455,10 @@ def swap(g, engram, keep='', s=None):
 
 
 def unload(g, slot, keep='', s=None):
-    """Restore stock definition for `slot` in `g` (and `s` if provided) with live C0 handover."""
+    """Restore stock definition for `slot` in `g` (and `s` if provided) with live C0 handover; `keep` unsaid, the slot
+    the robot's text plays its move in (`_kept`)."""
     bk = _ensure_bank(g)
-    keep = str(keep)
+    keep = _kept(slot, keep)
     for kind in ('sensed', 'wire', 'program'):
         skey = (kind, slot, keep)
         if skey not in bk['stock']:

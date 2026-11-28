@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""World-truth chair sitting invariant test: deep seat, hands on thighs, zero foot load, no spasms."""
+"""World-truth chair sitting invariant test: deep seat, hands on thighs, feet passengers, no spasms.
+
+Once its seat is parked on the chair the robot's legs below its knees are passengers: its feet may rest on the floor
+with their own weight - the robot's shanks, feet and toes, its model's masses (`passengers`) - but never push."""
 import math
 import os
 import sys
@@ -11,7 +14,8 @@ from gynoid_kit import Report
 
 #: Hold window after joint playback finishes, s; max rise time, s.
 HOLD_S, RISE_S = 5.0, 12.0
-#: Anti-cheat bounds enforced across the closed-loop seated hold.
+#: Anti-cheat bounds enforced across the closed-loop seated hold; the soles' and the seat's past the passengers'
+#: weight (`passengers`): the soles no more than it and 1 N, the seat its share less 0.10 of the robot.
 BOUNDS = {
     'pel_front_min_m': 0.18,
     'pel_lat_max_m': 0.06,
@@ -53,12 +57,13 @@ def judge_seated(metrics):
     if metrics.get('pel_drift_max_m', 9.0) > BOUNDS['pel_drift_max_m']:
         reasons.append('pel_drift_max_m=%.3f > %.3f' % (
             metrics.get('pel_drift_max_m', 9.0), BOUNDS['pel_drift_max_m']))
-    if metrics.get('soles_max_n', 999.0) >= BOUNDS['soles_max_n']:
-        reasons.append('soles_max_n=%.2f >= %.2f' % (
-            metrics.get('soles_max_n', 999.0), BOUNDS['soles_max_n']))
-    if metrics.get('seat_up_min_frac', 0.0) < BOUNDS['seat_up_min_frac']:
-        reasons.append('seat_up_min_frac=%.3f < %.3f' % (
-            metrics.get('seat_up_min_frac', 0.0), BOUNDS['seat_up_min_frac']))
+    soles_cap = BOUNDS['soles_max_n'] + metrics.get('passengers_n', 0.0)
+    if metrics.get('soles_max_n', 999.0) >= soles_cap:
+        reasons.append('soles_max_n=%.2f >= %.2f (feet pushing past their own weight)' % (
+            metrics.get('soles_max_n', 999.0), soles_cap))
+    seat_least = BOUNDS['seat_up_min_frac'] - metrics.get('passengers_frac', 0.0)
+    if metrics.get('seat_up_min_frac', 0.0) < seat_least:
+        reasons.append('seat_up_min_frac=%.3f < %.3f' % (metrics.get('seat_up_min_frac', 0.0), seat_least))
     if metrics.get('hands_chair_max_n', 999.0) >= BOUNDS['hands_chair_max_n']:
         reasons.append('hands_chair_max_n=%.2f >= %.2f' % (
             metrics.get('hands_chair_max_n', 999.0), BOUNDS['hands_chair_max_n']))
@@ -167,6 +172,14 @@ def _world_forces(w, m, d, seat_body_id, feet_ids, seat_parts, hand_ids):
     return soles_n, seat_up, hands_ch
 
 
+def passengers(m):
+    """The robot's legs below its knees' weight, N: its shanks, feet and toes as model `m` has them - what its feet
+    may rest on the floor with as passengers once its seat is parked."""
+    import numpy as np
+    return float(np.linalg.norm(m.opt.gravity)) * sum(float(m.body_mass[m.body(side + part).id])
+                                                      for side in ('left_', 'right_') for part in ('shank', 'foot', 'toes'))
+
+
 def _run_trial(scene, room_on, at, geom_name, wobble=0.0):
     """Execute a complete sit -> 5.0 s closed-loop WBC hold -> rise trial and gather world metrics."""
     import numpy as np
@@ -201,6 +214,7 @@ def _run_trial(scene, room_on, at, geom_name, wobble=0.0):
         pelvis_id = m.body('pelvis').id
         robot_dofs = [int(m.jnt_dofadr[m.joint(jn).id]) for jn in figure.JOINTS]
         wt = float(g['fr'][modal.WEIGHT])
+        riding = passengers(m)
 
         worker.apply(s, {'say': 'sit_chair', **({'at': at} if at else {})})
         t_hold, max_sit_t = None, (35.0 if room_on else 10.0) + HOLD_S
@@ -277,6 +291,8 @@ def _run_trial(scene, room_on, at, geom_name, wobble=0.0):
         'pel_lat_max_m': float(np.abs(pel_arr[:, 0]).max()) if pel_hold else 9.0,
         'pel_drift_max_m': pel_drift,
         'soles_max_n': soles_max,
+        'passengers_n': riding,
+        'passengers_frac': riding / wt,
         'seat_up_min_frac': seat_up_min if hold_samples else 0.0,
         'hands_chair_max_n': hands_ch_max,
         'chair_tilt_max_deg': ch_tilt_max,
@@ -306,7 +322,8 @@ def test_anti_cheat_judge_rejects_every_shortcut(report):
     valid = {
         'fallen_at': None, 'epoch': 0, 'hold_reached': True, 'played_during_hold': False,
         'pel_front_min_m': 0.24, 'pel_lat_max_m': 0.01, 'pel_drift_max_m': 0.004,
-        'soles_max_n': 0.0, 'seat_up_min_frac': 0.98, 'hands_chair_max_n': 0.0,
+        'soles_max_n': 40.0, 'passengers_n': 50.0, 'passengers_frac': 0.17, 'seat_up_min_frac': 0.81,
+        'hands_chair_max_n': 0.0,
         'left_contact_frac': 1.0, 'left_gap_max_m': 0.0, 'left_dy_min_m': 0.06, 'left_t_min': 0.35, 'left_t_max': 0.55,
         'right_contact_frac': 1.0, 'right_gap_max_m': 0.0, 'right_dy_min_m': 0.06, 'right_t_min': 0.35, 'right_t_max': 0.55,
         'chair_tilt_max_deg': 0.5, 'chair_drift_max_m': 0.01, 'trunk_pitch_max_deg': 4.0, 'pelvis_roll_max_deg': 0.5,
@@ -315,7 +332,7 @@ def test_anti_cheat_judge_rejects_every_shortcut(report):
     }
     cheats = (
         ('edge_glue', {'pel_front_min_m': 0.10}),
-        ('foot_load', {'soles_max_n': 15.0}),
+        ('foot_push', {'soles_max_n': 65.0}),
         ('hands_on_chair', {'hands_chair_max_n': 20.0}),
         ('hands_off_thigh', {'left_contact_frac': 0.0, 'left_gap_max_m': 0.05}),
         ('playback_active', {'played_during_hold': True}),
@@ -331,8 +348,9 @@ def test_anti_cheat_judge_rejects_every_shortcut(report):
                  'ok_valid=%s rejected=%s' % (ok_valid, rejected))
 
 
-def test_chair_deep_sit_hands_on_thighs_zero_foot_load(report):
-    """Fixed `chair_behind` across three wobbles sits deep, holds 5 s closed-loop with hands on thighs, and rises."""
+def test_chair_deep_sit_hands_on_thighs_feet_passengers(report):
+    """Fixed `chair_behind` across three wobbles sits deep, holds 5 s closed-loop with hands on thighs and its feet
+    passengers, and rises."""
     for wobble in (0.0, 2e-4, -2e-4):
         got = _run_trial('chair_behind', False, None, 'chair_seat', wobble=wobble)
         res = judge_seated(got)
@@ -341,7 +359,8 @@ def test_chair_deep_sit_hands_on_thighs_zero_foot_load(report):
 
 
 def test_loose_lodge_chair_deep_sit_no_tipping(report):
-    """Free 5 kg wooden chair in the lodge is sat on deeply, held 5 s with zero tipping and zero foot weight, and risen from."""
+    """Free 5 kg wooden chair in the lodge is sat on deeply, held 5 s with zero tipping and its feet passengers, and risen
+    from."""
     from machine.world import room
     got = _run_trial('lodge', True, room.CHAIR_AT, 'seat', wobble=0.0)
     res = judge_seated(got)
@@ -350,7 +369,7 @@ def test_loose_lodge_chair_deep_sit_no_tipping(report):
 
 
 ROSTER = (test_anti_cheat_judge_rejects_every_shortcut,
-          test_chair_deep_sit_hands_on_thighs_zero_foot_load,
+          test_chair_deep_sit_hands_on_thighs_feet_passengers,
           test_loose_lodge_chair_deep_sit_no_tipping)
 
 

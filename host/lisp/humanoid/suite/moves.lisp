@@ -111,21 +111,36 @@
               (:name :done :ends :reached :next :done :again :done)])))
 
 ;; The robot's way up onto a seat too high for its feet, from its front edge, the robot's fists on it beside the
-;; robot's hips - the kernel's arm vault (`xform-overheight-arm-vault-ingress`), a move whose phases end by what the
-;; robot senses as its bed entry's: each phase ends by what it senses (`:ends` - :reached its pose,
-;; :stilled that and the robot still); each part's goal (deg) and rate (deg/s), a puppet's program's poses at its pace
-;; from the robot's sit (a part's larger side's change over its beat's seconds: the vault 0.65 s, the hang 3). The
-;; robot's text's rows wait while it plays (`:holds`): the robot's seat's stage then gives its law where the
-;; robot sits.
+;; robot's hips - the kernel's arm vault (`xform-overheight-arm-vault-ingress`) and its ratchet back to the seat's
+;; middle (`ratchet-carpal-seat-replant` :stop-at-seat-centroid), a move whose phases end by what the robot senses as
+;; its bed entry's: each phase ends by what it senses (`:ends` - :reached its pose, :stilled that and the robot
+;; still, :middle the robot's pelvis at the seat's middle as a look takes it or its pose reached); each part's goal
+;; (deg) and rate (deg/s), a puppet's program's poses at its pace from the robot's sit (a part's larger side's change
+;; over its beat's seconds: the vault 0.65 s, the hang 3). A stroke: the vault rows the robot's pelvis back over its
+;; fists on its arms locked straight at their stop (`locked`, as its floor scoot braces them), the lift sets it down as
+;; its fists come up, the reach brings them over the seat under its shoulders and the press lowers them straight onto
+;; it - plumb under its shoulders, sat on the seat, its arms reach 7 cm past it, their load along them through its
+;; shoulders, so they bear it whole off its seat (pressed 20 deg ahead, its shoulders gave and its fists bore 22-35
+;; N) - again while its pelvis is more than near short of the middle, strokes at most. Pressed bent where its arm
+;; model sets its fists (`seated.fisted`), its fists bore 0-18 N, its seat 0.9 of it,
+;; and a stroke moved it 2-3 cm; a stroke for the last 2.3 cm to the middle took the robot's pelvis 5 cm aside. One vault
+;; from the front edge on its fists held where they bore left its pelvis 10 cm short with its shoulders at their peak;
+;; drawn on to the middle at once it threw the robot off a loose chair. The robot's text's rows wait while it plays
+;; (`:holds`): the robot's seat's stage then gives its law where the robot sits.
 (defmove chair-mount []
-  (let [;; pelvis pulled in from the seat's front edge (m); still under the robot's speed (m/s); a goal reached within tol deg
-        pull-in 0.190 still 0.01 tol 1e-6]
-    (:constants (:pull-in pull-in :still still :tol tol)
+  (let [;; the robot's elbows locked at their stop (deg); still under the robot's speed (m/s); a stroke again while
+        ;; this short of the seat's middle (m), the strokes at most; a goal reached within tol deg
+        locked -5.0 still 0.01 near 0.05 strokes 6.0 tol 1e-6]
+    (:constants (:still still :near near :strokes strokes :tol tol)
      :holds true
-     ;; vault draws the robot's pelvis deep onto the seat without tipping a light chair; open lifts
-     ;; hands clear and abducts hips; lap rests both hands lightly on mid-thighs
-     :phases [(:name :vault :ends :pulled :next :open
-               :goals (:shoulder [32.0 36.0] :elbow [0.0 42.0] :hip [-90.0 30.0] :knee [90.0 30.0]))
+     ;; vault rows the robot's pelvis back over its fists; lift sets it down as its fists come up; reach brings them
+     ;; under its shoulders and press sets them straight on the seat; open lifts hands clear and abducts hips; lap
+     ;; rests both hands lightly on mid-thighs
+     :phases [(:name :vault :ends :middle :next :open :again :lift :counts true
+               :goals (:shoulder [32.0 36.0] :elbow [locked 42.0] :hip [-90.0 30.0] :knee [90.0 30.0]))
+              (:name :lift :ends :stilled :next :reach :goals (:elbow [60.0 120.0]))
+              (:name :reach :ends :reached :next :press :goals (:shoulder [0.0 60.0] :elbow [60.0 120.0]))
+              (:name :press :ends :reached :next :vault :goals (:shoulder [0.0 30.0] :elbow [locked 60.0]))
               (:name :open :ends :reached :next :lap
                :goals (:shoulder [-20.0 130.0] :elbow [95.0 175.0] :hip-yaw [12.0 80.0]
                        :hip [-90.0 30.0] :knee [90.0 30.0]))

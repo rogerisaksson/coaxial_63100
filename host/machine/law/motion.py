@@ -18,7 +18,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 import numpy as np
 
 from machine import libm
-from machine.law import barrier, brace, composer, latent, melt, modal, schema, se2, somatic, supervisor, waits
+from machine.law import barrier, brace, composer, latent, melt, modal, release, schema, se2, somatic, supervisor, waits
 from machine.body import bemf, capsules, figure, servos
 from machine.senses import estimate, field, grip, inekf, observer, situation, touch
 from machine.moves import cascade, emancipation, leap, seated
@@ -37,11 +37,6 @@ _L_CR = 0.5 * modal.LEG_M * libm.sin(math.radians(abs(figure.SQUAT['left_ankle']
 HOP_K = round(0.5 * (0.625 * modal.LIMB_KD[0] * figure.mass() + servos.SERVO['knee'][1] / (_L_CR * _L_CR)), -2)
 #: The robot's surety its brace takes it over below (`bw`): a stumble.
 BRACE_SURETY = 0.58
-#: A joint none of what bears the robot needs, of its clamp: the suite's passive cone (-32 dB). The robot's
-#: ankles and knees are its soles' (`ortho.MANIFOLDS`), the rest of its let go as it lies (dorsal) or on its
-#: side (trochanter): lying back on the bed, its law held to its soles, its legs swung 483 deg/s.
-RELEASED = libm.power(10.0, -32.0 / 20.0)
-DISTAL = ('knee', 'ankle', 'ankle_roll')
 def axial_k(st):
     """The robot's axial stiffness asked in its latent `st`, the stiffer of where it goes and where it
     comes from, N/m."""
@@ -201,16 +196,7 @@ def control(g, dt):
     g['jeff'], g['leg_kp'] = g['braced'].blend(s['M'], M, s['q'], s['v'], s['h'], ask['posture'], got['qacc'], got['tau'],
                                                got['over'], sw, bw, d_ax, d_lat, w_hop, w_up, st_f)
     _told(g)
-    g['released'](g['release'], g['weighed_w'], g['a'], g['distal'], g['distal_side'])
-
-
-def released(release, w, a, distal, side):
-    """`release` (in place), each joint's clamp's share: whole as far as what bears the robot needs it - a `distal`
-    joint the robot's soles' (`w`, what bears it weighed), the rest also as it lies neither back nor
-    on its side -, a let-go leg's (`a`'s, by its `side`) kept whole; numpy's alone, so compiled
-    (`g['released']`)."""
-    kept = np.maximum(w[0], a[modal.LET_GO][side])
-    release[:] = 1.0 - (1.0 - RELEASED) * (1.0 - (distal * kept + (1.0 - distal) * np.maximum(1.0 - w[2] - w[3], kept)))
+    g['released'](g['release'], g['weighed_w'], g['a'], g['distal'], g['distal_side'], release.passengers(g, ask))
 
 
 def _told(g):
@@ -251,7 +237,7 @@ def laid(g):
     g['bounds'] = bodied.on_args(bemf.bounds, 'bounds', (0, 1))     # the robot's drives' torque bounds at their speeds
     g['gripped'] = bodied.on_args(situation.gripped, 'gripped', tuple(range(9)))
     g['sured'] = bodied.on_args(brace.sured, 'sured', tuple(range(8)))     # the robot's ask and posture by its surety
-    g['released'] = bodied.on_args(released, 'released', (0, 1, 2, 3))     # the robot's joints' clamps' shares
+    g['released'] = bodied.on_args(release.released, 'released', (0, 1, 2, 3, 5))     # the joints' clamps' shares
     g['poses'] = bodied.on_args(modal.poses, 'poses', (0, 1, 2, 3, 4, 5, 6, 7, 9, 10))
     g['ringed'] = bodied.on_shapes(barrier.ringed, 'ringed', (0, 1, 2, 3, 4, 5))
     g['ringed_ahead'] = list(barrier.HULLS)
@@ -310,7 +296,7 @@ def laid(g):
             'jeff': np.ascontiguousarray(g['jeff'], dtype=np.float64), 'over': np.zeros(n, dtype=np.bool_),
             'sea': np.ascontiguousarray(sea, dtype=np.float64),
             'release': np.ones(n)}
-    g['release'], g['distal'] = kept['release'], np.array([float(nm.endswith(DISTAL)) for nm in names])
+    g['release'], g['distal'] = kept['release'], np.array([float(nm.endswith(release.DISTAL)) for nm in names])
     g['_qd_j'], g['_joints_i'] = np.zeros(n), kept['joints']
     g['distal_side'] = np.array([int(nm.startswith('right_')) for nm in names])
     g['got'] = {'qacc': kept['qacc'].copy(), 'tau': kept['tau'].copy(), 'over': kept['over'].copy()}

@@ -54,7 +54,8 @@ def swap_batch(g, specs: Any, s=None) -> list[dict[str, Any]]:
     try:
         for rec in compiled:
             if rec['type'] == 'engram':
-                slot, keep = rec['engram'].slot, rec.get('keep', '')
+                slot = rec['engram'].slot
+                keep = engrams._kept(slot, rec.get('keep', ''))
                 applied_engrams.append((slot, keep, bk['active'].get((slot, keep))))
             results.append(swap(g, rec, s=s))
     except Exception:

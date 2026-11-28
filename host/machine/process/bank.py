@@ -4,6 +4,7 @@ All joint moves, C tables, bound drives and decoded gait tables are allocated on
 and retained across resets (`reset`), so activating or hot-swapping between modes requires zero cold imports
 or C struct rebuilds and transitions without step discontinuities in damping, ESO state or reference pose.
 """
+import functools
 import importlib
 import os
 
@@ -76,8 +77,23 @@ def _build_slot(g, world, name, keep=''):
     return slot
 
 
+@functools.lru_cache(maxsize=1)
+def bound():
+    """{move: the joint groups the robot's law keeps while it plays} as the suite's texts bind each of its moves
+    (`maneuver.programs`, `:joint-keep`): the slot the robot's text plays a move in."""
+    from machine.process import joints
+    from machine.texts import maneuver
+    out = {}
+    for stunt in maneuver.PLAYED:
+        for word in maneuver.programs(stunt).values():
+            if word['joints'] in joints.MOVES:
+                out.setdefault(word['joints'], word.get('keep', ''))
+    return out
+
+
 def laid(g):
-    """Pre-warm bodily kernel, all `joints.MOVES` slots and all decoded `gym` wire tables on `g`."""
+    """Pre-warm bodily kernel, all `joints.MOVES` slots - each also as its text binds it (`bound`) - and all decoded
+    `gym` wire tables on `g`."""
     from machine.process import joints
     from tools.cores import bodied
     if g.get('bodily') is None:
@@ -86,6 +102,9 @@ def laid(g):
     world = g['world']
     for name in joints.MOVES:
         g['bank']['moves'][(name, '')] = _build_slot(g, world, name, '')
+    for name, keep in bound().items():
+        if keep:
+            g['bank']['moves'][(name, keep)] = _build_slot(g, world, name, keep)
     for _lbl, wire, _names in g.get('gym', ()):
         _slots_table(g, wire, False)
         _slots_table(g, wire, True)

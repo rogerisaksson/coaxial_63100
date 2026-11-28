@@ -32,16 +32,22 @@
         :surface-normal [0.0 0.0 1.0] :mu 0.65 :bilateral-grasp-pull false
         :weight-law (:wrench-proportional :max-share max-arm-push-share))))
 
-;; Up onto a seat too high for the robot's feet, as the kernel's arm vault (`xform-overheight-arm-vault-ingress`): sat
-;; on its front edge, the robot's fists briefly steady it, then `chair-mount` draws its pelvis deep onto the
-;; seat's middle, lifts its hands off the seat, abducts its hips, and sets both hands lightly onto mid-thighs
-;; while panning full body weight onto `:ischial-bilateral` (`:palmar-carpal-bilateral` 0.0 so `seated.kept` lets go).
+;; Up onto a seat too high for the robot's feet, as the kernel's arm vault and its ratchet onto it
+;; (`xform-overheight-arm-vault-ingress`): sat on its front edge, its fists on it beside its hips, its legs bear none
+;; of it from then - they are let go and hang (`emancipation`, the kernel's crural hang), its law keeping what they
+;; hang on (`:joint-keep :hung`) - and `chair-mount` strokes its pelvis back over its fists till it is at
+;; the seat's middle as a look takes it (`:middle`), then turns its thighs out and rests its hands on them as its seat
+;; bears all of it (`:palmar-carpal-bilateral` 0.0 so `seated.kept` lets go). Slid back on the kernel's Coulomb slide
+;; instead, its fists held where they bore, the robot's pelvis stopped 10 cm short of the middle with its shoulders at
+;; their peak (51.3 N m, and 75.2 of 76.9 on 45:1 boxes); vaulted with its legs held square by its boards' servos, its
+;; seat went off the chair's edge and a loose chair tipped over with it.
 (defmaneuver specialize-mount-overheight-seat [seated-state]
   (-> seated-state
       (stage-sequential-manifold
         :duration-ms 1000.0
         :contact-chain [:palmar-carpal-bilateral -> :ischial-bilateral]
         :joint-program :chair-mount
+        :joint-keep :hung
         :torso-pitch-ramp [0.0 -> 0.0]
         :axial-yaw-ramp [0.0 -> 0.0]
         :counterweight-limb-sweep (:tibiofemoral-flex-rad [1.5708 -> 1.5708] :limb-lift 0.0)

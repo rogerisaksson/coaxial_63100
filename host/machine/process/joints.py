@@ -55,8 +55,11 @@ def _both(**deg):
 #: What the loop hears of a program (`worker.heard`): its name, the phase it waits for, what the robot's law keeps,
 #: how many strokes.
 HEARD = ('joints', 'when', 'keep', 'strokes')
-#: The robot's joints by group, what `keep` names.
+#: The robot's joints by group, what `keep` names; `hung` a leg's that hangs off a seat on them - its hip's pitch,
+#: knee, ankle and foot, its hip's yaw and roll left to the program: kept whole as `legs`, the robot's thighs never
+#: turned out under its hands as its lap rests them there, and they hung 1-10 mm over them.
 KEPT = {'legs': tuple(j for j in figure.JOINTS if any(k in j for k in ('hip', 'knee', 'ankle', 'foot'))),
+        'hung': tuple(j for j in figure.JOINTS if j.endswith(('_hip', '_knee', '_ankle', '_ankle_roll', '_foot'))),
         'arms': tuple(j for j in figure.JOINTS if any(k in j for k in ('shoulder', 'elbow', 'wrist', 'gripper'))),
         'trunk': ('spine_roll', 'spine', 'waist', 'neck', 'head')}
 #: The robot's programs: beats of (name, s, {joint: deg}).

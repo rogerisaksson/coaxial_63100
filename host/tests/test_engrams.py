@@ -69,7 +69,7 @@ def test_checkpoint_bit_exact_across_modes(report):
 def test_predock_branch_and_live_hotswap(report):
     """Pre-dock checkpoint branches identical starts across C engrams and hot-swaps mid-move."""
     import numpy as np
-    from machine.process import checkpoint, engrams, sprung, worker
+    from machine.process import bank, checkpoint, engrams, sprung, worker
     from machine.world import physics
     from tools.cores import sensed as c_sensed
 
@@ -89,7 +89,7 @@ def test_predock_branch_and_live_hotswap(report):
         for name in ('chair_mount_stock', 'chair_mount_calm'):
             checkpoint.restore(s, snap)
             engrams.swap(g, name, s=s)
-            slot = g['bank']['moves'][('chair_mount', '')]
+            slot = g['bank']['moves'][('chair_mount', bank.bound()['chair_mount'])]
             c_backed = c_backed and isinstance(slot['move'], c_sensed.Move)
             worker.apply(s, {'say': 'sit_chair'})
             for _ in range(4600):
@@ -131,7 +131,7 @@ def test_predock_branch_and_live_hotswap(report):
         ph_post_unload = int(g['played']['state'][py_sensed.PHASE]) if isinstance(g.get('played'), dict) else -1
         unload_kept = (ph_pre_unload < 0) or (ph_post_unload == ph_pre_unload)
         stock_restored = (not engrams.active(g)
-                          and g['bank']['moves'][('chair_mount', '')]['move'].name == 'chair-mount')
+                          and g['bank']['moves'][('chair_mount', bank.bound()['chair_mount'])]['move'].name == 'chair-mount')
         report.check('live mid-move engram hot-swap preserves phase, timestamps, C0 continuity, and stock unload',
                      was_active and ph_before >= 1 and ph_after == ph_before
                      and info['swapped_live'] and info['phase_preserved'] and info['pose_jump_deg'] < 1e-9
@@ -148,7 +148,7 @@ def test_predock_branch_and_live_hotswap(report):
 def test_checkpoint_isolation_and_closed_chain_exactness(report):
     """Checkpoint restores bank slots, vision cache, body mass, closed-chain QP state, and rejects opaque leaks."""
     import numpy as np
-    from machine.process import checkpoint, engrams, worker
+    from machine.process import bank, checkpoint, engrams, worker
     from machine.world import physics
 
     prev_room, prev_sight = physics.ROOM, physics.SIGHT
@@ -169,7 +169,7 @@ def test_checkpoint_isolation_and_closed_chain_exactness(report):
 
         checkpoint.restore(s, snap)
         bank_clean = (not engrams.active(g)
-                      and g['bank']['moves'][('chair_mount', '')]['move'].name == 'chair-mount'
+                      and g['bank']['moves'][('chair_mount', bank.bound()['chair_mount'])]['move'].name == 'chair-mount'
                       and not g['vision']._boxed
                       and abs(float(g['body'].mass) - mass0) < 1e-12)
 
