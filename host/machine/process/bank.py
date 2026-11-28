@@ -179,9 +179,10 @@ def release(g):
     if 'ref_q' in g and 'eso' in g:
         g['ref_q'][:] = q_now
         g['ref_v'][:] = qd_now
-        sea = (g.get('drives') or (None, {}))[1].get('sea')
-        qm_now = g['sense'][edge.QM][j]
-        g['eso'][0][:] = np.where(sea, q_now, qm_now) if sea is not None else qm_now
+        # its disturbance let go, the observer starts at the link: its first error is the drive's wind-up, the load
+        # it held over its wind, taken up again within its bandwidth; at the rotor it saw none and the robot sank
+        # off the chair, pelvis 0.57 m, its thrust never stood
+        g['eso'][0][:] = q_now
         g['eso'][1][:] = qd_now
         g['eso'][2][:] = 0.0
     if 'bus' in g:

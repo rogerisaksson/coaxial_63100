@@ -242,19 +242,28 @@ void wbc_world_before(wbc_steps_t *s, double since)
   wbc_world_stuck_step(s);
 }
 
+/* dclink._settled: the link's volts a step on along one of its packs' branches, a v + sink c(v)^2 = r */
+static double settled(const wbc_steps_t *s, double a, double r, double sink)
+{
+  const double band = a * (s->clamp_v - s->onset_v);
+  const double past = npmaximum(r - a * s->onset_v, 0.0);
+  const double share = npminimum((2.0 * past) / (band + sqrt(band * band + (4.0 * sink) * past)), 1.0);
+
+  return (r - (sink * share) * share) / a;
+}
+
 /* dclink.step: the link a step on under the robot's drives' torques at their joints' speeds */
 static void linked(wbc_steps_t *s)
 {
   const wbc_world_t      *p = s->pass;
   const int               n = (p->n < WBC_PASS_MAX) ? p->n : WBC_PASS_MAX;
   const double            v = s->link_v[0];
-  const double            share = npclip((v - s->onset_v) / (s->clamp_v - s->onset_v), 0.0, 1.0);
   double *restrict        link_id = s->link_id;
   const double *restrict  motor = p->motor, *restrict kt = s->link_kt, *restrict amps = s->link_amps;
   const double *restrict  qvel = p->qvel;
   const int *restrict     vadr = p->vadr;
-  _Alignas(64) double     speed[WBC_PASS_MAX], bled[WBC_PASS_MAX], squared[WBC_PASS_MAX];
-  double                  bleed, load, linear, limited;
+  _Alignas(64) double     speed[WBC_PASS_MAX], spare[WBC_PASS_MAX], bled[WBC_PASS_MAX], squared[WBC_PASS_MAX];
+  double                  sink, load, held, share, bleed;
 
   for (int i = 0; i < n; i++)
   {
@@ -264,18 +273,26 @@ static void linked(wbc_steps_t *s)
   {
     const double mi = motor[i];
     const double q = mi / kt[i];
-    const double id = sqrt(npmaximum(amps[i] * amps[i] - q * q, 0.0)) * share;
+    const double sp = sqrt(npmaximum(amps[i] * amps[i] - q * q, 0.0));
+
+    spare[i] = sp;
+    bled[i] = sp * sp;
+    squared[i] = mi * mi;
+  }
+  sink = wbc_dot(s->blas, s->link_ohm, 1, bled, 1, n) / v;
+  load = ((wbc_dot(s->blas, motor, 1, speed, 1, n) + wbc_dot(s->blas, s->link_loss, 1, squared, 1, n)) + s->house_w) / v;
+  held = s->link_f / s->step_s;
+  s->link_v[0] = npmaximum(settled(s, held + 1.0 / s->pack_ohm, (held * v + s->pack_v / s->pack_ohm) - load, sink),
+                           settled(s, held, (held * v - s->charge_a) - load, sink));
+  share = npclip((s->link_v[0] - s->onset_v) / (s->clamp_v - s->onset_v), 0.0, 1.0);
+  for (int i = 0; i < n; i++)
+  {
+    const double id = spare[i] * share;
 
     link_id[i] = id;
     bled[i] = id * id;
-    squared[i] = mi * mi;
   }
   bleed = wbc_dot(s->blas, s->link_ohm, 1, bled, 1, n);
-  load = (((wbc_dot(s->blas, motor, 1, speed, 1, n) + wbc_dot(s->blas, s->link_loss, 1, squared, 1, n)) + bleed)
-          + s->house_w) / v;
-  linear = (((s->link_f * v) / s->step_s + s->pack_v / s->pack_ohm) - load) / (s->link_f / s->step_s + 1.0 / s->pack_ohm);
-  limited = v + (s->step_s / s->link_f) * (-s->charge_a - load);
-  s->link_v[0] = npmaximum(linear, limited);
   s->link_peak[0] = npmaximum(s->link_peak[0], s->link_v[0]);
   s->link_bled[0] += bleed * s->step_s;
 }

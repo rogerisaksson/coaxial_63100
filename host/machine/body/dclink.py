@@ -11,7 +11,9 @@ implicit in the link's volts (its RC, 0.52 ms, is under a step): the packs' line
 charge's limit, whichever leaves the link higher. Past the text's bleed onset
 (`shunt-regenerative-bus-overvoltage`) each board drives its d axis in proportion to its clamp, at
 the current its drive's peak leaves its torque's - copper heat, no torque: the text's sinks,
-unloaded, have the most. The sinks alone (880 W) let a hop down's landing to 60.78 V.
+unloaded, have the most. The sinks alone (880 W) let a hop down's landing to 60.78 V. The bleed's
+share is solved with the link's volts at the step's end, its boards' current loops far under a step:
+read at the step's start it fed back 22 A/V on the link's 6.9 a step and rang 60.0 -> 51.5 -> 57.8 V.
 """
 import math
 
@@ -60,14 +62,26 @@ def step(link, tau, qvel, vadr, dt):
     import numpy as np
     speed, v = qvel[vadr], link['v'][()]
     spare = np.sqrt(np.maximum(link['amps'] ** 2 - (tau / link['kt']) ** 2, 0.0))
-    np.multiply(spare, np.clip((v - ONSET_V) / (CLAMP_V - ONSET_V), 0.0, 1.0), out=link['id'])
-    bleed = link['ohm'] @ (link['id'] * link['id'])
-    load = (tau @ speed + link['loss'] @ (tau * tau) + bleed + link['house_w']) / v
-    linear = (LINK_F * v / dt + drives.PACK_V / PACK_OHM - load) / (LINK_F / dt + 1.0 / PACK_OHM)
-    limited = v + dt / LINK_F * (-CHARGE_A - load)
+    sink = (link['ohm'] @ (spare * spare)) / v
+    load = (tau @ speed + link['loss'] @ (tau * tau) + link['house_w']) / v
+    held = LINK_F / dt
+    linear = _settled(held + 1.0 / PACK_OHM, held * v + drives.PACK_V / PACK_OHM - load, sink)
+    limited = _settled(held, held * v - CHARGE_A - load, sink)
     np.maximum(linear, limited, out=link['v'])
+    np.multiply(spare, np.clip((link['v'] - ONSET_V) / (CLAMP_V - ONSET_V), 0.0, 1.0), out=link['id'])
+    bleed = link['ohm'] @ (link['id'] * link['id'])
     np.maximum(link['peak'], link['v'], out=link['peak'])
     link['bled'] += bleed * dt
+
+
+def _settled(a, r, sink):
+    """The link's volts a step on along one of its packs' branches: `a v + sink c(v)^2 = r`, `a` its A/V a step,
+    `r` its A held with no bleed, `sink` the bleed's A at its clamp, c its share of the clamp past its onset."""
+    import numpy as np
+    band = a * (CLAMP_V - ONSET_V)
+    past = np.maximum(r - a * ONSET_V, 0.0)
+    share = np.minimum(2.0 * past / (band + np.sqrt(band * band + 4.0 * sink * past)), 1.0)
+    return (r - sink * share * share) / a
 
 
 def stepped(world, dt):
