@@ -67,13 +67,16 @@ def _cap_curvature(tris, cap_cols):
 def curvature_fairness_audit():
     """Measure discrete cotangent Willmore energy, aspect ratio, and Gaussian saddle percentage."""
     dp, fp, cp = fc.cranium_dome_panels(), fl.frontal_panels(), fl.cheek_and_nose_panels()
-    cw = [_cap_curvature(dp[k], {fh.CRANIUM_DARK}) for k in ('dome_sagittal_front', 'dome_parietal_front_L', 'dome_parietal_mid_L', 'dome_parietal_rear_L')]
+    cw = [_cap_curvature(dp[k], {fh.CRANIUM_DARK}) for k in
+          ('dome_sagittal_front', 'dome_sagittal_mid', 'dome_sagittal_rear',
+           'dome_parietal_front_L', 'dome_parietal_mid_L', 'dome_parietal_rear_L')]
     fh_c = _cap_curvature(fp['forehead_porcelain_L'], {fh.SHELL_CF})
     ic_c = _cap_curvature(cp['cheek_inner_L'], {fh.SHELL_CF})
     oc_c = _cap_curvature(cp['cheek_outer_L'], {fh.SHELL_CF})
     ti_c = _cap_curvature(fp['brow_amber_tiara'], {fh.AMBER_GOLD})
     ns_c = _cap_curvature(cp['nose_porcelain'], {fh.SHELL_CF})
     return {'crown_willmore_max': max(x[0] for x in cw), 'crown_max_asp': max(x[2] for x in cw),
+            'crown_saddle_max': max(x[1] for x in cw),
             'front_max_asp': max(x[2] for x in (fh_c, ic_c, oc_c, ti_c, ns_c)),
             'forehead_saddle_pct': fh_c[1], 'cheek_saddle_pct': ic_c[1]}
 

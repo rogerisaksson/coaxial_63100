@@ -30,11 +30,7 @@ def np_mod():
 def rot(axis, rad):
     """Return 3x3 rotation matrix for `rad` around `'x'`, `'y'` or `'z'`."""
     np, c, s = np_mod(), math.cos(rad), math.sin(rad)
-    if axis == 'x':
-        return np.array([[1.0, 0.0, 0.0], [0.0, c, -s], [0.0, s, c]])
-    if axis == 'y':
-        return np.array([[c, 0.0, s], [0.0, 1.0, 0.0], [-s, 0.0, c]])
-    return np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
+    return np.array({'x': [[1, 0, 0], [0, c, -s], [0, s, c]], 'y': [[c, 0, s], [0, 1, 0], [-s, 0, c]]}.get(axis, [[c, -s, 0], [s, c, 0], [0, 0, 1]]), float)
 
 
 def turn_tris(tris, rot_col, pivot=(0.0, 0.0, 0.0), shift=(0.0, 0.0, 0.0)):
@@ -90,22 +86,25 @@ def shell_patch(grid, wall=0.0026, chamfer=0.00055, col=CRANIUM_DARK, ref=(0.0, 
                      (np.array([qa, qc, qb]), rcol), (np.array([qa, qd, qc]), rcol)]
     bidx = ([(i, 0) for i in range(nu - 1)] + [(nu - 1, j) for j in range(nv - 1)]
             + [(i, nv - 1) for i in range(nu - 1, 0, -1)] + [(0, j) for j in range(nv - 1, 0, -1)])
-    rings, nb = [np.array([m[ij] for ij in bidx]) for m in (outer, co_g, ci_g, inner)], len(bidx)
+    rings = [np.array([m[ij] for ij in bidx]) for m in (outer, co_g, ci_g, inner)]
     for ra, rb in zip(rings[:-1], rings[1:]):
-        for k in range(nb):
-            kn = (k + 1) % nb
-            tris += [(np.array([ra[k], rb[k], rb[kn]]), rcol), (np.array([ra[k], rb[kn], ra[kn]]), rcol)]
+        tris += _stitch_rings(rb, ra, rcol)
     return tris
 
 
-def socket_bolt(pt, nrm, r_out=0.0022, h_out=0.0005, col_rim=BOLT_RIM, col_sock=BOLT_SOCK, fn=24):
-    """Build flush 6-lobe Torx bolt (or counterbore seat when `SCREW_FREE_PANELS` is active)."""
-    np, ro = np_mod(), float(r_out)
+def _basis(nrm):
+    np = np_mod()
     n = np.asarray(nrm, float)
     n /= max(float(np.linalg.norm(n)), 1e-12)
     e1 = np.cross(np.array([0.0, 1.0, 0.0]) if abs(float(n[1])) < 0.9 else np.array([1.0, 0.0, 0.0]), n)
     e1 /= max(float(np.linalg.norm(e1)), 1e-12)
-    e2, p0, is_screw = np.cross(n, e1), np.asarray(pt, float), (col_rim == BOLT_RIM)
+    return e1, np.cross(n, e1), n
+
+
+def socket_bolt(pt, nrm, r_out=0.0022, h_out=0.0005, col_rim=BOLT_RIM, col_sock=BOLT_SOCK, fn=24):
+    """Build flush 6-lobe Torx bolt (or counterbore seat when `SCREW_FREE_PANELS` is active)."""
+    np, ro, (e1, e2, n) = np_mod(), float(r_out), _basis(nrm)
+    p0, is_screw = np.asarray(pt, float), (col_rim == BOLT_RIM)
     if SCREW_FREE_PANELS and is_screw:
         spec = 'M3' if ro >= 0.0028 else 'M2'
         FASTENER_LOG.append((tuple(float(v) for v in p0), tuple(float(v) for v in n), spec))
@@ -167,7 +166,7 @@ def _subdiv_cap_and_rim(p_out, p_ch, max_edge):
 
     def _flip():
         lck = {ek(b_chain[k], b_chain[(k + 1) % len(b_chain)]) for k in range(len(b_chain))}
-        for _ in range(6):
+        for _ in range(30):
             he = {e: val for ti, (a, b, c) in enumerate(tris) for e, val in (((a, b), (ti, c)), ((b, c), (ti, a)), ((c, a), (ti, b)))}
             ue, used, fl = {ek(u, v) for u, v in he}, set(), 0
             for (a, b), (t1, c) in list(he.items()):
@@ -180,47 +179,58 @@ def _subdiv_cap_and_rim(p_out, p_ch, max_edge):
             if not fl:
                 break
 
+    def _relax():
+        fxd = set(b_chain)
+        for _ in range(3):
+            adj, inc = {}, {}
+            for ti, t in enumerate(tris):
+                for u in t:
+                    adj.setdefault(u, set()).update(t); inc.setdefault(u, []).append(ti)
+            for u, nb in adj.items():
+                nb.discard(u)
+                if u not in fxd and len(nb) > 2:
+                    p0, n = verts[u], len(nb)
+                    verts[u] = (0.45 * p0[0] + 0.55 * sum(verts[w][0] for w in nb) / n, 0.45 * p0[1] + 0.55 * sum(verts[w][1] for w in nb) / n)
+                    if any(q2(*tris[ti]) <= 1e-4 for ti in inc[u]):
+                        verts[u] = p0
+
     _flip()
     for _ in range(5):
         mids, new_chain, nb = {}, [], len(b_chain)
+        def _mid(u, v, ov):
+            key = ek(u, v)
+            if key not in mids:
+                mids[key] = len(verts)
+                verts.append((0.5 * (verts[u][0] + verts[v][0]), 0.5 * (verts[u][1] + verts[v][1])))
+                out_v.append(ov)
+            return mids[key]
         for k in range(nb):
             u, v = b_chain[k], b_chain[(k + 1) % nb]
             new_chain.append(u)
-            key = ek(u, v)
             if d2(u, v) > lim2:
-                mids[key] = len(verts)
-                verts.append((0.5 * (verts[u][0] + verts[v][0]), 0.5 * (verts[u][1] + verts[v][1])))
-                out_v.append((0.5 * (out_v[u][0] + out_v[v][0]), 0.5 * (out_v[u][1] + out_v[v][1])))
-                new_chain.append(mids[key])
+                new_chain.append(_mid(u, v, (0.5 * (out_v[u][0] + out_v[v][0]), 0.5 * (out_v[u][1] + out_v[v][1]))))
         b_chain = new_chain
         for a, b, c in tris:
             for u, v in ((a, b), (b, c), (c, a)):
-                key = ek(u, v)
-                if key not in mids and d2(u, v) > lim2:
-                    mids[key] = len(verts)
-                    verts.append((0.5 * (verts[u][0] + verts[v][0]), 0.5 * (verts[u][1] + verts[v][1])))
-                    out_v.append((0.0, 0.0))
+                if d2(u, v) > lim2:
+                    _mid(u, v, (0.0, 0.0))
         if not mids:
             break
         nxt = []
         for a, b, c in tris:
             m0, m1, m2 = mids.get(ek(a, b)), mids.get(ek(b, c)), mids.get(ek(c, a))
-            cnt = (m0 is not None) + (m1 is not None) + (m2 is not None)
-            if cnt == 0:
+            if m0 is None and m1 is None and m2 is None:
                 nxt.append((a, b, c))
-            elif cnt == 3:
-                assert m0 is not None and m1 is not None and m2 is not None
+            elif m0 is not None and m1 is not None and m2 is not None:
                 nxt += [(a, m0, m2), (m0, b, m1), (m2, m1, c), (m0, m1, m2)]
-            elif cnt == 1:
+            elif (m0 is not None) + (m1 is not None) + (m2 is not None) == 1:
                 x, y, z, m = (a, b, c, m0) if m0 is not None else ((b, c, a, m1) if m1 is not None else (c, a, b, m2))
-                assert m is not None
                 nxt += [(x, m, z), (m, y, z)]
             else:
                 x, y, z, ma, mb = (a, b, c, m0, m1) if m2 is None else ((b, c, a, m1, m2) if m0 is None else (c, a, b, m2, m0))
-                assert ma is not None and mb is not None
                 nxt += [(ma, y, mb)] + ([(x, ma, mb), (x, mb, z)] if d2(x, mb) <= d2(z, ma) else [(x, ma, z), (ma, mb, z)])
         tris = nxt
-        _flip()
+        _flip(); _relax(); _flip()
     return np.asarray(verts, float), tris, b_chain, np.asarray([out_v[i] for i in b_chain], float)
 
 
@@ -230,7 +240,7 @@ def curved_poly_plate(poly_uv, surf_fn, wall=0.0030, chamfer=0.00085, corner_r=0
     """Build a skew-free watertight curved beveled polygonal armor plate on `surf_fn(u, v, off)`."""
     np, _ = np_mod(), n_rings
     p0 = csg.oriented(np.asarray(poly_uv, float), ccw=True, clean=True)
-    p1 = csg.oriented(csg.filleted2d(p0, r=float(corner_r), n=3), ccw=True, clean=True) if corner_r > 1e-4 else p0
+    p1 = csg.oriented(csg.filleted2d(p0, r=float(corner_r), n=5), ccw=True, clean=True) if corner_r > 1e-4 else p0
     span = min(float(p1[:, 0].max() - p1[:, 0].min()), float(p1[:, 1].max() - p1[:, 1].min()))
     p_ch = csg.inset2d(p1, min(1.02 if span > 1.0 else 0.00102, 0.11 * span), outer=True)
     if len(p_ch) != len(p1):
@@ -353,8 +363,7 @@ def standard_torx_screw(spec='M2', col_head=None, col_sock=None):
                                     else (0.0015, 0.0080, 0.00275, 0.00240, 0.00135))
     ang = np.linspace(0.0, 2.0 * math.pi, 36, endpoint=False)
     ca, sa, star = np.cos(ang), np.sin(ang), r_tx * (0.72 + 0.28 * np.cos(6.0 * ang))
-    cr = lambda r, z: np.c_[(np.full(36, float(r)) if np.ndim(r) == 0 else np.asarray(r, float)) * ca,
-                            (np.full(36, float(r)) if np.ndim(r) == 0 else np.asarray(r, float)) * sa, np.full(36, float(z))]
+    cr = lambda r, z: (lambda rv: np.c_[rv * ca, rv * sa, np.full(36, float(z))])(np.full(36, float(r)) if np.ndim(r) == 0 else np.asarray(r, float))
     rings = (cr(0.72 * r_sh, -l_sh), cr(r_sh, -l_sh + 0.28 * r_sh), cr(r_sh, 0.0), cr(r_hd, 0.0),
              cr(r_hd, 0.72 * h_hd), cr(0.88 * r_hd, h_hd), cr(star, h_hd), cr(0.92 * star, 0.28 * h_hd))
     cb, ct_p, tris = np.array([0.0, 0.0, -l_sh]), np.array([0.0, 0.0, 0.22 * h_hd]), []
@@ -366,12 +375,7 @@ def standard_torx_screw(spec='M2', col_head=None, col_sock=None):
 def place_screw(screw_local, pt, nrm):
     """Orient `+Z` `screw_local` triangles along unit normal `nrm` seated at `pt`."""
     np = np_mod()
-    n = np.asarray(nrm, float)
-    n /= max(float(np.linalg.norm(n)), 1e-12)
-    up = np.array([0.0, 1.0, 0.0]) if abs(float(n[1])) < 0.9 else np.array([1.0, 0.0, 0.0])
-    e1 = np.cross(up, n)
-    e1 /= max(float(np.linalg.norm(e1)), 1e-12)
-    basis, p0 = np.stack([e1, np.cross(n, e1), n], axis=0), np.asarray(pt, float)
+    basis, p0 = np.stack(_basis(nrm), axis=0), np.asarray(pt, float)
     return [(t @ basis + p0, c) for t, c in screw_local]
 
 

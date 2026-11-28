@@ -17,17 +17,17 @@ from tools.render.face_honeycomb import (
 )
 
 TUNING = {
-    'crown_top': 87.4704, 'rx_scale': 1.0168, 'zf_scale': 1.0500, 'zb_scale': 1.0007,
+    'crown_top': 87.3434, 'rx_scale': 1.0251, 'zf_scale': 1.0471, 'zb_scale': 0.9987,
     'diam_z0': 0.0000, 'diam_sx': 0.1400, 'diam_sy': 0.0400, 'wing_zi': 0.0000,
     'wing_zo': 0.1255, 'wing_sx': 1.4650, 'brow_zm': 0.0000, 'brow_zt': 0.2550,
     'brow_sx': 1.4500, 'icheek_z0': 78.4000, 'icheek_sx': 1.0250, 'ocheek_z0': 94.6000,
-    'ocheek_sx': 1.5180, 'nose_dz': -0.8893, 'nose_wx': 1.0000, 'nose_tip': 0.2704,
-    'oled_z0': -0.1561, 'oled_sx': 1.0576, 'oled_sy': 1.4202, 'chin_z0': 0.2050,
-    'chin_sx': 0.8140, 'chin_sy': 0.0000, 'jaw_f_x0': 13.4305, 'jaw_f_sy': 0.3847,
-    'jaw_f_sz': 0.5278, 'jaw_r_x0': 4.2900, 'jaw_r_sy': 0.4653, 'jaw_r_sz': 0.4602,
-    'temp_xa': 68.8111, 'temp_xp': 66.2962, 'crown_off': -0.7326, 'occ_off': -0.5748,
-    'ear_phi': 1.8625, 'ear_y': -10.6551, 'ear_inset': -2.3148, 'ear_r': 19.6594,
-    'spine_dz': 1.4165, 'blade_r': 37.8000, 'bust_rx': 1.0536, 'cam_f_dy': 0.0000,
+    'ocheek_sx': 1.5180, 'nose_dz': -0.7590, 'nose_wx': 1.0000, 'nose_tip': 0.1724,
+    'oled_z0': -0.0628, 'oled_sx': 1.0594, 'oled_sy': 1.4221, 'chin_z0': -0.0176,
+    'chin_sx': 0.7493, 'chin_sy': 0.0000, 'jaw_f_x0': 13.4305, 'jaw_f_sy': 0.4266,
+    'jaw_f_sz': 0.5278, 'jaw_r_x0': 3.8356, 'jaw_r_sy': 0.4728, 'jaw_r_sz': 0.4358,
+    'temp_xa': 69.0526, 'temp_xp': 65.7544, 'crown_off': -0.6836, 'occ_off': -0.6134,
+    'ear_phi': 1.8679, 'ear_y': -10.6758, 'ear_inset': -2.3478, 'ear_r': 20.0659,
+    'spine_dz': 1.5654, 'blade_r': 37.8000, 'bust_rx': 1.0568, 'cam_f_dy': 0.0000,
     'cam_s_dz': -0.1600, 'cam_p_dx': 0.0000, 'cam_b_dy': -1.2000,
 }
 
@@ -179,7 +179,7 @@ def _sc_band_plate(r_hi, r_lo, c0, c1, off_mm):
 
     tris = curved_poly_plate([(-hw0, hs), (hw0, hs), (hw1, -hs), (-hw1, -hs)],
                              lambda u, v, w: fr.canon_to_head(eval_sc(u, v)[0] + (off_mm + w / fr.SCALE_M) * eval_sc(u, v)[1]),
-                             wall=4.65 * fr.SCALE_M, chamfer=0.88 * fr.SCALE_M, corner_r=1.65, col=CRANIUM_DARK, rim_col=CRANIUM_RIM, off=0.0, step=3.4)
+                             wall=4.65 * fr.SCALE_M, chamfer=0.88 * fr.SCALE_M, corner_r=4.20, col=CRANIUM_DARK, rim_col=CRANIUM_RIM, off=0.0, step=3.4)
     for bu, bv in ((-hw0 + 5.6, hs - 5.2), (hw0 - 5.6, hs - 5.2), (-hw1 + 5.6, -hs + 5.2), (hw1 - 5.6, -hs + 5.2)):
         pt, nrm = eval_sc(bu, bv)
         tris += socket_bolt(fr.canon_to_head(pt + (off_mm + 0.06) * nrm), nrm, r_out=0.0022 * 0.88, h_out=0.00048 * 0.88)
@@ -325,12 +325,12 @@ def _spine_segment_neck(idx):
 def _blade_module_left(row):
     np, cyl_r, ct, st, cz, sz = np_mod(), cfg()['blade_r'] + (7.2 if row == 1 else 8.2), math.cos(-0.56), math.sin(-0.56), math.cos(0.11), math.sin(0.11)
     rz_m, (piv_y, piv_z) = np.array([[cz, -sz, 0.0], [sz, cz, 0.0], [0.0, 0.0, 1.0]]), ((-9.5, -1.5) if row == 1 else (-35.5, 2.0))
-    uv_poly = [(-(s * ct - y * st), s * st + y * ct) for s, y in ((-27.0, 9.8), (26.4, 9.2), (27.8, -9.2), (-25.4, -9.8))]
+    uv_poly = [(-(s * ct - y * st), s * st + y * ct) for s, y in ((-28.8, 10.6), (24.6, 5.8), (21.2, -7.2), (-16.2, -9.8))]
     surf_m = lambda u, v, w: fr.canon_to_head((np.array([(cyl_r + 1.2 + w / fr.SCALE_M) * math.cos(u / cyl_r) - 8.2, v + piv_y,
                                                          -(cyl_r + 1.2 + w / fr.SCALE_M) * math.sin(u / cyl_r) + piv_z]) @ rz_m.T) + (0.0, 84.5, -35.0)) + _NH
     bay = curved_honeycomb_bay(uv_poly, surf_m, rim_w=3.5, wall=2.0 * fr.SCALE_M, chamfer=0.45 * fr.SCALE_M, pitch_u=3.4, pitch_v=3.4, fill=0.78,
-                               corner_r=1.65, frame_col=CRANIUM_DARK, rim_col=CRANIUM_RIM, hex_col=HEX_DARK, hole_col=BAFFLE_DARK, back_col=FRAME_VOID, off=0.0, step=4.8, add_back=True)
-    for s_b, y_b in ((-22.8, 6.8), (0.0, 7.2), (22.8, -6.8)):
+                               corner_r=2.40, frame_col=CRANIUM_DARK, rim_col=CRANIUM_RIM, hex_col=HEX_DARK, hole_col=BAFFLE_DARK, back_col=FRAME_VOID, off=0.0, step=4.8, add_back=True)
+    for s_b, y_b in ((-24.2, 7.6), (-1.5, 6.6), (19.0, -4.6)):
         u_b, v_b = -(s_b * ct - y_b * st), s_b * st + y_b * ct
         bay += socket_bolt(surf_m(u_b, v_b, 0.0001), np.array([math.cos(u_b / cyl_r), 0.0, -math.sin(u_b / cyl_r)]) @ rz_m.T, r_out=0.0018, h_out=0.00040)
     return bay
