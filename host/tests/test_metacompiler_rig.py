@@ -311,8 +311,8 @@ def test_robot2_coax_sea_tracks_and_kernel_parameters(r):
                          env=dict(os.environ, COAXIAL_ROBOT='gynoid_mesomorph_medium_coax', PYTHONPATH=HOST),
                          cwd=HOST, capture_output=True, text=True, check=True)
     got = json.loads(out.stdout.strip().splitlines()[-1])
-    r.check('coax ankle SEA holds each leaf to its stance\'s need, the roll past gravity\'s tip, and matches kernel laws',
-            math.isclose(got['k_ca'], max(got['n_a'], got['k_a']), rel_tol=1e-3)
+    r.check('coax ankle SEA leaves the pitch to its leaf, stiffer than gravity\'s tip, holds the roll to its stance\'s need past the tip, and matches kernel laws',
+            got['ta'] == 0.0 and got['k_a'] >= got['k_g']
             and math.isclose(got['k_cl'], max(got['n_r'], got['k_r']), rel_tol=1e-3) and got['k_cl'] > got['k_g']
             and got['fl_a'] == 0.0 and got['fl_r'] == 0.0
             and got['dk_err'] < 0.01 and got['apx_err'] < 1e-3, got)

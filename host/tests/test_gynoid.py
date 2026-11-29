@@ -315,8 +315,9 @@ def test_the_robots_gait_is_stated_on_it(report):
     import numpy as np
     from machine.body import compile as body, gearbox, looped
     boxes, ankle = gearbox.Boxes(np), figure.JOINTS.index('left_ankle')
+    st = body.subtrees()
     held = boxes.k[ankle] * (1.0 + drives.TRACK)
-    need = max(looped.table(body.subtrees())['ankle'][4]['stance'], boxes.k[ankle])
+    need = boxes.k[ankle] if boxes.k[ankle] >= st['weight'] * st['h0'] else max(looped.table(st)['ankle'][4]['stance'], boxes.k[ankle])
     pk, sq = raw['pack'], figure.SQUAT
     sq_turn = figure.rx(math.radians(-(sq['left_hip'] + sq['left_knee'] + sq['left_ankle'])))
     ank_rel, _ = figure.foot_of(1.0, (0.0, 0.0, 0.0), sq_turn, [math.radians(sq['left' + k]) for k in figure.LEG])
