@@ -158,6 +158,28 @@ class Boxes:
         self.applied[:], self.tracked[:] = mdrv, on & (trk != 0.0)
         return np.where(on, mean, ctrl)
 
+    def named(self, passed, qd, motor, kp):
+        """{joint: its box's state} of each joint with a spring (`introspect`'s drives layer), as the step in
+        Python or C left it: the torque asked (`asked`), the board's estimate of what its box passes (`hat`)
+        and what it passed through the step (`passed`, the world's ctrl), the rotor's drive at the step's last
+        part (`drive`) and the motor's torque (`motor`, the world's), its wind, rad, the rotor's speed past its
+        link's `qd`, rad/s, the board's torque-loop gain (`track`) and the pass's PD on the motor's
+        angle (`kp`, N m/rad: the loop is off while it holds)."""
+        return {name: {'asked': float(self.asked[i]), 'hat': float(self.hat[i]), 'passed': float(passed[i]),
+                       'drive': float(self.drive[i]), 'motor': float(motor[i]), 'wind_rad': float(self.delta[i]),
+                       'rel_rad_s': float(self.w[i] - qd[i]), 'track': float(self.track[i]), 'kp': float(kp[i])}
+                for i, name in enumerate(JOINTS) if self.series[i] > 0.0}
+
+    def rounding(self, np, link_m, dt, unhinged=None):
+        """Each box's mesh friction's rounding, rad/s, its links `link_m` kg m^2 (the joints' own, the rotor
+        off; `unhinged` the springs stepped, a pair's both or neither, the world's): MESH_RAD_S, or on a tracked spring the slope held under the step's critical damping at `dt` - the
+        world's box steps it so (`physics.World`), the identifier reads its box so (`campaign.boxes`)."""
+        unhinged = self.driven & (self.series > 0.0) if unhinged is None else unhinged
+        inv_m = np.where(unhinged, 1.0 / np.maximum(link_m, 1e-6), 0.0)
+        inv_red = inv_m + np.where(unhinged, 1.0 / np.maximum(self.j, 1e-6), 0.0)
+        b_crit = np.maximum(1.0 / np.maximum(dt * inv_red, 1e-9) - self.c, 1e-9)
+        return np.where(unhinged & (self.track > 0.0), np.maximum(MESH_RAD_S, self.mesh / b_crit), MESH_RAD_S), inv_m
+
     def moved(self, q):
         """The links landed at `q` after the step: each rotor's angle past its link is the rotor's
         turn less the link's. Taken as `qd` dt, the link's turn left dt qd on every wind-up - a

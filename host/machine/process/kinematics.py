@@ -109,9 +109,11 @@ def drives(s: dict[str, Any]) -> dict[str, Any]:
     sense = g.get('sense')
     wind = (dict(zip(names, np.degrees(sense[edge.QM][g['joints']] - sense[edge.Q][g['joints']]).tolist()))
             if sense is not None else {})
-    d, m = g['world'].data, g['world'].model
+    world = g['world']
+    d, m = world.data, world.model
     qdeg = lambda jn: math.degrees(float(d.qpos[int(m.jnt_qposadr[m.joint(jn).id])]))
     return {'joints': names, 'cmd': cmd, 'clamp_share': share, 'eso_d': eso_d, 'wind_deg': wind,
+            'boxes': world.boxes.named(d.ctrl, d.qvel[world.vadr], world.motor, world.gains[:, 0]),
             'knees_deg': [qdeg('left_knee'), qdeg('right_knee')],
             'ankles_deg': [qdeg('left_ankle'), qdeg('right_ankle')]}
 

@@ -159,13 +159,7 @@ class World:
         if self.sprung:
             m.dof_armature[self.vadr[self.boxes.sprung]] = np.array(_mj['servo_armature'])[self.boxes.sprung]
             link_m = m.dof_M0[self.vadr] - self.armature + m.dof_armature[self.vadr]
-            inv_m = np.where(self.unhinged, 1.0 / np.maximum(link_m, 1e-6), 0.0)
-            inv_red = inv_m + np.where(self.unhinged, 1.0 / np.maximum(self.boxes.j, 1e-6), 0.0)
-            b_crit = np.maximum(1.0 / np.maximum(STEP_S * inv_red, 1e-9) - self.boxes.c, 1e-9)
-            self.boxes.inv_m[:] = inv_m
-            self.boxes.v_mesh[:] = np.where(self.unhinged & (self.boxes.track > 0.0),
-                                            np.maximum(gearbox.MESH_RAD_S, self.boxes.mesh / b_crit),
-                                            gearbox.MESH_RAD_S)
+            self.boxes.v_mesh[:], self.boxes.inv_m[:] = self.boxes.rounding(np, link_m, STEP_S, self.unhinged)
             self.armature = m.dof_armature[self.vadr].copy()
         #: Each sole's load as last read (`pose`, LOAD_S), and when; None since the reset.
         self.borne, self.borne_at = [0.0, 0.0], None

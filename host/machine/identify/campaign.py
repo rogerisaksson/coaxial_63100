@@ -12,7 +12,7 @@ drives' torques a step, on the world or on a robot of its build, its boards' cur
 import math
 
 from machine import libm
-from machine.body import drives, figure, peripherals, terms
+from machine.body import drives, figure, gearbox, peripherals, terms
 from machine.senses import edge
 from machine.errors import MachineError
 from machine.body.figure import JOINTS, LEG
@@ -90,36 +90,34 @@ def tone(t, tones, phase, amp):
     return ease * (amp * tones[0] / tones * libm.sin(2.0 * math.pi * np.outer(t, tones) + phase)).sum(axis=1)
 
 
-def _box(delta, rel, passed, wound_nm=WOUND_NM):
+def _box(delta, rel, passed, wound_nm=WOUND_NM, rounding=gearbox.MESH_RAD_S):
     """(k, play, c, mesh, zero) of one box on the steps it is wound up, by least squares: past its
     play about `zero` (its encoder's slip, rad) it passes k (delta - zero - play sign(delta -
-    zero)) + c rel + mesh tanh(rel / MESH_RAD_S) to its link. The mesh's friction is not read:
+    zero)) + c rel + mesh tanh(rel / rounding) to its link (`gearbox.Boxes.rounding`). The mesh's friction is not read:
     within a step the rotor's ring swings the sliding across the rounding, and the step's mean
     sliding tells nothing of it (identification.md)."""
     import numpy as np
-    from machine.body.gearbox import MESH_RAD_S
     wound = np.abs(passed) > wound_nm
     if wound.sum() < 4 * WOUND_ROWS or (np.abs(rel[wound]) > 1e-6).sum() < WOUND_ROWS:
         return 0.0, 0.0, 0.0, 0.0, float(delta[-1]) if len(delta) else 0.0
     pos, neg = passed > wound_nm, passed < -wound_nm
     if pos.sum() < WOUND_ROWS or neg.sum() < WOUND_ROWS:
-        A = np.column_stack([delta[wound], -np.sign(delta[wound]), rel[wound], np.tanh(rel[wound] / MESH_RAD_S)])
+        A = np.column_stack([delta[wound], -np.sign(delta[wound]), rel[wound], np.tanh(rel[wound] / rounding)])
         fit = np.linalg.lstsq(A, passed[wound], rcond=None)[0]
         return float(fit[0]), float(fit[1] / fit[0]) if fit[0] > 0.0 else 0.0, float(fit[2]), float(fit[3]), 0.0
     m0 = 0.5 * (float(np.median(delta[pos])) + float(np.median(delta[neg])))
     A = np.column_stack([delta[wound], -np.sign(delta[wound] - m0), rel[wound],
-                         np.tanh(rel[wound] / MESH_RAD_S), -np.ones(wound.sum())])
+                         np.tanh(rel[wound] / rounding), -np.ones(wound.sum())])
     fit = np.linalg.lstsq(A, passed[wound], rcond=None)[0]
     k = float(fit[0])
     return (k, float(fit[1]) / k if k > 0.0 else 0.0, float(fit[2]), float(fit[3]),
             float(fit[4]) / k if k > 0.0 else 0.0)
 
 
-def _deadband(delta, rel, passed, wound_nm):
+def _deadband(delta, rel, passed, wound_nm, rounding=gearbox.MESH_RAD_S):
     """(k, play, c, mesh, zero) when a narrow wound cluster leaves `_box`'s play non-positive:
     `play` and `zero` from consecutive steps inside the zero-torque deadband, `k` past them."""
     import numpy as np
-    from machine.body.gearbox import MESH_RAD_S
     z = (np.abs(passed) < 0.1 * wound_nm) & (np.abs(rel) > 0.2)
     z3 = np.zeros_like(z)
     z3[1:-1] = z[:-2] & z[1:-1] & z[2:]
@@ -132,7 +130,7 @@ def _deadband(delta, rel, passed, wound_nm):
     keep = high & (past * passed > 0.0)
     if keep.sum() < ROTOR_ROWS // 2 or keep.sum() < 0.8 * high.sum():
         return None
-    f = np.linalg.lstsq(np.column_stack([past[keep], rel[keep], np.tanh(rel[keep] / MESH_RAD_S)]),
+    f = np.linalg.lstsq(np.column_stack([past[keep], rel[keep], np.tanh(rel[keep] / rounding)]),
                         passed[keep], rcond=None)[0]
     return float(f[0]), play, float(f[1]), float(f[2]), zero
 
@@ -159,16 +157,20 @@ def boxes(body, ys, taus, dt, armature, every=1):
     mean, motor = 0.5 * (taus_d[:, at] + taus_d[:, at - 1]), taus_d[:, at]
     mot3 = 0.25 * taus_d[:, at - 1] + 0.5 * motor + 0.25 * taus_d[:, at + 1]
     out = np.zeros((len(driven), len(BOX)))
+    m, dofs = body.m, [body.m.jnt_dofadr[body.m.joint(name).id] for name in JOINTS]
+    boxed = gearbox.Boxes(np)
+    link_m = m.dof_M0[dofs] - m.dof_armature[dofs] + np.asarray(peripherals.mujoco()['servo_armature'], float)
+    rounding = boxed.rounding(np, link_m, dt)[0]
 
-    def fit(di, ri, wai, mi, m3i, j_val, w_nm):
-        got = _box(di, ri, mi - j_val * wai, w_nm)
+    def fit(di, ri, wai, mi, m3i, j_val, w_nm, v):
+        got = _box(di, ri, mi - j_val * wai, w_nm, v)
         bad = got[1] <= 0.0 or (len(di) > 0 and got[1] >= float(np.abs(di - got[4]).max()))
-        return (_deadband(di, ri, m3i - j_val * wai, w_nm) or got) if bad else got
+        return (_deadband(di, ri, m3i - j_val * wai, w_nm, v) or got) if bad else got
 
     for i, idx in enumerate(driven):
         joint_name, J = JOINTS[idx], float(armature[i])
         w_nm, r_nm = min(WOUND_NM, round(drives.mesh(joint_name), 2)), min(ROTOR_NM, 3.0 * drives.armature(joint_name))
-        k, play, c, mesh, zero = fit(delta[i], rel[i], wacc[i], motor[i], mot3[i], J, w_nm)
+        k, play, c, mesh, zero = fit(delta[i], rel[i], wacc[i], motor[i], mot3[i], J, w_nm, float(rounding[idx]))
         if play > 0.0:
             inside = np.abs(wu_d[i] - zero) < INSIDE * play
             in3, abs_m = inside[at - 1] & inside[at] & inside[at + 1], np.abs(mean[i])
@@ -177,7 +179,7 @@ def boxes(body, ys, taus, dt, armature, every=1):
             if rows.sum() >= ROTOR_ROWS and (mean[i, rows] @ second[i, rows]) > 0.0:
                 mr = mean[i, rows]
                 J = float(mr @ mr / (mr @ second[i, rows]))
-                k, play, c, mesh, zero = fit(delta[i], rel[i], wacc[i], motor[i], mot3[i], J, w_nm)
+                k, play, c, mesh, zero = fit(delta[i], rel[i], wacc[i], motor[i], mot3[i], J, w_nm, float(rounding[idx]))
         ks = drives.series(joint_name)
         if ks > 0.0 and (k == 0.0 or drives.track(joint_name) > 0.0) and len(taus):
             zero = float(np.median(wu_d[i, :-1] - taus_d[i] / (1.0 / (1.0 / drives.wind(joint_name) + 1.0 / ks))))
