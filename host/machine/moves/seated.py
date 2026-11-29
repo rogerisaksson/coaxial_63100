@@ -19,7 +19,7 @@ from machine.body import figure
 from machine.moves import leap
 from machine.law import modal, poise
 from machine.stack import rounds
-from machine.texts import kernel
+from machine.texts import curves, kernel
 
 #: Halvings of the robot's thigh's length that find a landing's hips (`landed`): 1e-13 m.
 HALVINGS = 40
@@ -117,6 +117,18 @@ def com(knee, ankle, trunk, modes, body):
     instead, 2.9 cm behind it, a descent asked the robot's 2.4 cm ahead of its knee and ankle: the robot's
     ankle bent 0.41 for 0.32 and its hips stopped 21 mm over the seat."""
     return (ahead(knee, ankle, trunk) - leap.MIDDLE) / modes['mode_sagittal_shift'][0]
+
+
+def preloaded(knee, ankle, trunk, rest, ms, shape, modes, body):
+    """(the robot's centre of mass's target in its sagittal unit, ms) of a lean off its seat to `trunk` rad from
+    `rest`, its knee and ankle where the seat holds them: to its soles' middle, no further - 5 cm past it, the seat
+    let the robot go at 0.54 m/s -, over `ms` or as long as keeps its centre of mass's acceleration along `shape`
+    (`curves.BENT`) from moving its ZMP, a / omega^2 of its pendulum as it sits, past its soles' reach
+    (`poise.EXTENT`): the user's lean onto the feet till their polygon takes the robot."""
+    to, rest_x, (_x, up) = min(com(knee, ankle, trunk, modes, body), 0.0), com(knee, ankle, rest, modes, body), sagittal(
+        figure.com(posed(knee, ankle, rest), (0.0, 0.0, 0.0), figure.rx(rest)), knee, ankle, rest)
+    travel = abs(to - rest_x) * modes['mode_sagittal_shift'][0]
+    return to, max(ms, 1e3 * math.sqrt(curves.BENT[shape] * travel * up / (modal.G * float(poise.EXTENT[0]))))
 
 
 def clear(knee, ankle, edge, top):

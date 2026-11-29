@@ -153,14 +153,30 @@ def latched_rows(tab, y, fr, a, st, t, dt):
         st[part][latent.Z] *= 1.0 - latch
 
 
+def over(y, fr):
+    """m, the lesser of how far the robot's centre of mass and its capture point (`modal.OMEGA`) stand ahead of its
+    soles' back edge along its way - the hindmost sole's middle less its ZMP's reach behind it (`poise.EXTENT`) -,
+    behind it negative: what its seat or hands still hold that its feet cannot. In C bit for bit (`g['waits']`)."""
+    r0, r1, r2 = (float(v) for v in fr[modal.ROT][:3])
+    c0, c1, c2 = (float(v) for v in y[modal.COM])
+    v0, v1, v2 = (float(v) for v in y[modal.VCOM])
+    s = [float(v) for v in y[modal.SOLE]]
+    om = float(fr[modal.OMEGA])
+    back = min(r0 * s[0] + r1 * s[1] + r2 * s[2], r0 * s[3] + r1 * s[4] + r2 * s[5]) - float(poise.EXTENT[0])
+    com = r0 * c0 + r1 * c1 + r2 * c2
+    return min(com, com + (r0 * (v0 / om) + r1 * (v1 / om) + r2 * (v2 / om))) - back
+
+
 def borne_rows(tab, y, fr, t, dt):
     """(shift, first) of contact, plantar and palmar waits on the robot's table `tab` (its times shifted in place), modal's `y`
-    and `fr`, at `t`, `dt` on. In C bit for bit (`g['waits']`)."""
+    and `fr`, at `t`, `dt` on: a plantar one till its soles bear their share of the robot and it stands over them
+    (`over`) - let go at the share alone, its soles bore 0.90 of the robot with its centre of mass 4.0 cm behind their
+    back edge and its seat took it back to 0.77. In C bit for bit (`g['waits']`)."""
     prop, palm, contact, at = float(y[modal.PROP]), float(y[modal.PALMS].sum()), tab[:, latent.CONTACT], tab[:, latent.AT]
     soles = (float(y[modal.LOAD][0]) + float(y[modal.LOAD][1])) / float(fr[modal.WEIGHT])
     due = (contact != 0.0) & (at <= t + latent.EDGE_S) & (at > t - dt + latent.EDGE_S)
     short = (((contact > 0.5) & (contact < 1.5) & (prop < impedance.PROP_ON)) | ((contact > 1.5) & (palm <= 0.0))
-             | ((contact < 0.0) & (soles < -contact)))
+             | ((contact < 0.0) & ((soles < -contact) | (over(y, fr) < 0.0))))
     shift = dt * float(np.any(due & short))
     first = float(np.min(at, where=due, initial=math.inf)) - latent.EDGE_S
     at += shift * (at >= first)

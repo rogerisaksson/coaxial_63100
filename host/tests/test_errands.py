@@ -372,9 +372,9 @@ def test_continuous_outer_loop_told_and_walk_again(report):
     by = {e[0]: e for e in sprung.entries()}
     r_horizons = (se2.rise_lead(by['rise_chair'][1]), se2.rise_lead(by['rise_bed'][1]), se2.rise_lead(by['rise_floor'][1]))
     # The bed's and floor's rises sit the robot up (specialize-sit-up-*: 400 ms), the chair's 450 mm one dips it
-    # (340).
+    # (340); each leans onto its feet no quicker than keeps its ZMP within its soles' reach (`seated.preloaded`).
     report.check('zero discrete delay tables in se2/worker; a rise leads the robot\'s walk by its own length',
-                 no_tables and r_horizons == (2.221, 2.281, 2.281), r_horizons)
+                 no_tables and r_horizons == (2.675, 2.733, 2.733), r_horizons)
     times = []
     fell = False
     for after in (0.0, 0.5, 1.0, 2.0, 3.0, 4.0):

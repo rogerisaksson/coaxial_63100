@@ -168,6 +168,20 @@ void wbc_wait_sunk(const wbc_imp_t *k, const wbc_wait_t *w, double *tab, int n, 
   got[1] = first;
 }
 
+/** machine.law.waits.over: the lesser of how far the robot's centre of mass and its capture point stand ahead of its
+    soles' back edge along its way, m - the hindmost sole's middle less its ZMP's reach behind it -, behind it
+    negative. */
+static double over(const wbc_imp_t *k, const double *y, const double *fr)
+{
+  const double *r = fr + k->f_rot, *c = y + k->y_com, *v = y + k->y_vcom, *s = y + k->y_sole;
+  const double  om = fr[k->f_omega];
+  const double  back = npminimum(r[0] * s[0] + r[1] * s[1] + r[2] * s[2], r[0] * s[3] + r[1] * s[4] + r[2] * s[5])
+                     - k->extent[0];
+  const double  com = r[0] * c[0] + r[1] * c[1] + r[2] * c[2];
+
+  return npminimum(com, com + (r[0] * (v[0] / om) + r[1] * (v[1] / om) + r[2] * (v[2] / om))) - back;
+}
+
 void wbc_wait_borne(const wbc_imp_t *k, const wbc_wait_t *w, double *tab, int n, const double *y, const double *fr,
                     double t, double dt, double got[3])
 {
@@ -175,6 +189,7 @@ void wbc_wait_borne(const wbc_imp_t *k, const wbc_wait_t *w, double *tab, int n,
   const int     rows = n < WBC_WAIT_ROWS ? n : WBC_WAIT_ROWS;
   const double  prop = y[k->y_prop], palm = y[k->y_palms] + y[k->y_palms + 1];
   const double  soles = (y[k->y_load] + y[k->y_load + 1]) / fr[k->f_weight];
+  const int     under = over(k, y, fr) < 0.0;
   double        first, first_short, shift;
 
   for (int r = 0; r < rows; r++)
@@ -183,7 +198,7 @@ void wbc_wait_borne(const wbc_imp_t *k, const wbc_wait_t *w, double *tab, int n,
 
     released[r] = (unsigned char)(contact != 0.0);
     short_[r] = (unsigned char)(((contact > 0.5 && contact < 1.5) && prop < k->prop_on) || (contact > 1.5 && palm <= 0.0)
-                                || (contact < 0.0 && soles < -contact));
+                                || (contact < 0.0 && (soles < -contact || under)));
   }
   shift = dt * (double)due_rows(w, tab, rows, short_, t, dt, &first_short);
   (void)due_rows(w, tab, rows, released, t, dt, &first);
