@@ -16,7 +16,8 @@ PRESETS = {'linux': ('amd64', None), 'amd64': ('amd64', None), 'x64': ('amd64', 
            'avx': ('amd64', 'avx'), 'avx2': ('amd64', 'avx2'), 'avx512': ('amd64', 'avx512'),
            'arm64': ('arm64', None), 'sve2': ('arm64', 'sve2'), 'sme2': ('arm64', 'sme2')}
 #: Pure-Python suites that build no shared C library in `build/hosttest`.
-PURE_SUITES = frozenset({'test_platform.py', 'test_workflow.py', 'test_ci.py', 'test_smart.py', 'test_depends.py',
+PURE_SUITES = frozenset({'test_platform.py', 'test_workflow.py', 'test_ci.py', 'test_verified.py', 'test_smart.py',
+                         'test_depends.py',
                          'test_wire_shapes.py', 'test_wire_requests.py', 'test_protocol_doc.py', 'test_ortho_texts.py',
                          'test_metacompiler_crafts.py', 'test_metacompiler_solver.py', 'test_says.py'})
 #: Container batons a relay asks for unless told (`--jobs`), fewer where its suites or the room (`linux.room`) ask

@@ -1,6 +1,6 @@
 """What a change to each part of the tree reaches: a path's prefix, its suites."""
 from tools.dev.suites import (AERO_CORE, MPPI_CORE, BENCH, BUSES, BOARD_MEM, BOOT, BOOT_CLIENT,
-                              BOOT_CORE, CHAIR_SEATED, CI, WORKFLOW, DEPENDS, ATLAS, PLACED, BROKER, COMPILED, TICK,
+                              BOOT_CORE, CHAIR_SEATED, CI, VERIFIED, WORKFLOW, DEPENDS, ATLAS, PLACED, BROKER, COMPILED, TICK,
                               VECTORIZED, LIBM, PLATFORM, CONFORMANCE, PORTED, BORNE, REGISTRY, CLASSES, CONTROLLER, CORE,
                               CTRL_CORE, DAQ_API, DAQ_CORE, DRIVE, DRIVE_OBSERVER, DSP, ENGRAMS, HOTSWAP, KERNEL, MOVE_HANDOVER, SHIELD,
                               WAYFINDER, TUNE, EMULATOR, ERRANDS, FILTER, GVS, GROUND, HEATED,
@@ -257,10 +257,12 @@ TOUCHES = (
     ('host/constraints.txt',                   (DEPENDS, WORKFLOW, PLATFORM)),
     ('host/tools/dev/pinned.py',               (DEPENDS, STRUCTURE)),
     ('host/tools/dev/depends.py',              (DEPENDS, STRUCTURE)),
-    ('host/tools/dev/pre_commit.py',           (DEPENDS, STRUCTURE)),
-    ('host/tools/dev/ci.py',                   (CI, WORKFLOW, STRUCTURE)),
+    ('host/tools/dev/pre_commit.py',           (DEPENDS, VERIFIED, STRUCTURE)),
+    ('host/tools/dev/ci.py',                   (CI, VERIFIED, WORKFLOW, STRUCTURE)),
+    # A commit told of its tree's whole relays: the relay keeps them, the pre-commit reads them (test_verified).
+    ('host/tools/dev/verified.py',             (VERIFIED, STRUCTURE)),
     # The jobs' inputs from outside, pinned and kept (test_workflow holds the table to its fetcher).
-    ('.github/',                               (WORKFLOW, CI, STRUCTURE)),
+    ('.github/',                               (WORKFLOW, CI, VERIFIED, STRUCTURE)),
     ('host/tools/dev/machine_detector.py',     (CI, WORKFLOW, STRUCTURE)),
     # The relay: its jobs' admission and cores (test_ci), a job sent its emulator's (test_placed).
     ('host/tools/dev/focus.py',                (CI, PLACED, PLATFORM, STRUCTURE)),

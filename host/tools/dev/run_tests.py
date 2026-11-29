@@ -26,7 +26,7 @@ import sys
 os.environ.setdefault('COAXIAL_FALLBACK', 'simulated')
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.dev import background, counts, linux_pool, machine_detector
+from tools.dev import background, counts, linux_pool, machine_detector, verified
 from tools.dev.runner import _results
 from tools.dev.scope import _plan, hold_model, release_model
 from tools.dev.suites import (ALL_SUITES, ALONE, ARITHMETIC, BENCHMARKS, CONFORMANCE, DEFAULT_SUITES,
@@ -130,6 +130,8 @@ def _options(argv):
                              'limit and none stopping the run - the table of each suite\'s work laid '
                              'from its log (machine_detector.py --keep --tail): a limit from another '
                              "host's work cut a suite the runner renders on its processor.")
+    parser.add_argument('--verify', action='store_true',
+                        help='the whole relays a push needs, side by side, each kept by its tree (tools/dev/verified.py)')
     parser.add_argument('--float', action='store_true',
                         help='every suite\'s processes where the system schedules them, none held to a core of '
                              'its own (placed.FLOAT): held is the default - moved by the system, a job of 28 '
@@ -230,6 +232,7 @@ def _run_once(args, suites, tags, live_sections):
         held = hold_model(args.model)
 
     total_pass = total_fail = total_skip = ran = crashed = 0
+    crashed_names = []
     approx = False
     suite_sizes = {}
     seconds = {}
@@ -259,6 +262,7 @@ def _run_once(args, suites, tags, live_sections):
                     crash])), flush=True)
                 ok = False
                 crashed += 1
+                crashed_names.append(name)
                 continue
             passed, failed, skipped, rough = tally
             total_skip += skipped
@@ -296,6 +300,9 @@ def _run_once(args, suites, tags, live_sections):
         if total_fail and any(line.split(':')[0] in NEEDS_BOARD
                               for line in failing_lines):
             print(board_note(), flush=True)
+        kept = verified.stamped(args, getattr(args, 'tree_at', None), suites, suite_sizes, crashed_names)
+        if kept is not None:
+            print('verified: this whole relay kept for the push, %s' % kept, flush=True)
         return 0 if ok else 1
     finally:
         if holding:
@@ -305,6 +312,7 @@ def _run_once(args, suites, tags, live_sections):
 def _run(args, tags, live_sections):
     """Run what the plan chose, on this host or in warm containers (`--container`), and report it."""
     suites = _suites(args)
+    args.tree_at = verified.tree()
     if not args.container:
         args.container_pool = None
         return _run_once(args, suites, tags, live_sections)
@@ -337,6 +345,8 @@ def main(argv=None):
     if args.ledger:
         print('\n'.join(ledger.said()))
         return 0
+    if args.verify:
+        return verified.verify()
     if args.linux:
         from tools.dev import linux
         return linux.main([arg for arg in (sys.argv[1:] if argv is None else argv) if arg != '--linux'])

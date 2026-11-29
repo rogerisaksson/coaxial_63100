@@ -15,7 +15,9 @@ requirements file, a requirements file setup never reads, a program setup never 
 while setup runs. README.md is laid out of docs/README.src.md and that tree (tools/dev/readme.py)
 and staged where it is behind, so a commit carries the README its tree says; one that names what
 the tree does not hold stops it. What GitHub's last host run left red is laid at the head of
-suites_failed.FAILED_FIRST and staged too (tools/dev/ci.py): a run here leads with it. Once the rest passes,
+suites_failed.FAILED_FIRST and staged too (tools/dev/ci.py): a run here leads with it. A tree no whole relay
+ran, or one whose relay is redder than that run, is told - it can break on CI -, never stopped
+(tools/dev/verified.py; `run_tests.py --verify` lays the relays). Once the rest passes,
 every recording (introspect.RECORDINGS) is removed (purged()): each was made at the commit this one
 leaves behind (machine/process/commit.py); one a writer holds open is kept and named.
 """
@@ -274,6 +276,10 @@ def main():
         elif done:
             print("pre-commit: CI's last host run (%s) left %s red: first of FAILED_FIRST, staged"
                   % (red[0][:8], ', '.join(red[1])))
+    # told, never held: a commit whose tree no whole relay ran, or one redder than CI's last run (tools.dev.verified)
+    from tools.dev import verified
+    for line in verified.noticed(_git('write-tree').strip()):
+        print('pre-commit: ' + line)
     gone, kept = purged() if code == 0 else (0, [])
     if gone or kept:
         print('pre-commit: %d recording%s removed, made at the commit this one follows%s'
