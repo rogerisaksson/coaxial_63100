@@ -48,12 +48,15 @@ def chained(ask):
     whipped the robot's elbow 731 deg/s; this step swings it. A sole standing keeps a swing the upright step's: taken
     here, the robot's rise off the chair never stood; and lying is something bearing it now (`propped`,
     `somatic.asked`), not its support's latch: tipping onto the floor's mattress it was reclined in the
-    air with both soles asked to land, and taken here for 3 passes it landed beside it."""
+    air with both soles asked to land, and taken here for 3 passes it landed beside it. Borne so, upright or reclined:
+    sat on a seat with no sole standing and its soles asked to swing to the floor, the upright step took the robot's
+    rise and its scoot never slid (its hands at 0.98 of their friction, its thighs at 1.00)."""
     reclined, standing = ask.get('reclined', 0.0) > 0.5, any(ask['stance'])
     lying = reclined and bool(ask.get('propped', True))
+    borne = lying or bool(ask.get('propped', False))
     # risen onto the robot's soles its chains keep it till its capture point is in over them (`outside`, the
     # rise's gate)
-    return int((not ask.get('swing') or (lying and not standing))
+    return int((not ask.get('swing') or (borne and not standing))
                and (any(ask.get('let_go', ())) or not standing or reclined or ask.get('outside', 0.0) > 0.0))
 
 
