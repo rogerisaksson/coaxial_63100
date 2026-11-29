@@ -15,6 +15,7 @@ booking names the tree its relay runs, each container its relay (`clean`: what r
 import json
 import os
 import re
+import threading
 import time
 from contextlib import suppress
 
@@ -37,11 +38,12 @@ class reserved:
     since before it wait for (`focus.queued`: its turn kept, theirs left), and the free commit (measured, or `free`)
     less what is owed and RESERVE_GB; asked again every POLL_S, `wait_s` at most (None: as long as it takes) -
     `path` the booking, None where it never fit, `waited` the seconds it took; `say` told once, where the request
-    must wait, what for (`short`)."""
+    must wait, what for (`short`); `stop` (a threading.Event) set: the wait ends at once, its turn given up."""
 
-    def __init__(self, cores, gb, name, ledger=LEDGER, width=None, wait_s=None, free=None, say=None):
+    def __init__(self, cores, gb, name, ledger=LEDGER, width=None, wait_s=None, free=None, say=None, stop=None):
         self.cores, self.gb, self.name, self.ledger = cores, gb, name, ledger
         self.width, self.wait_s, self.free, self.say = width, wait_s, free, say
+        self.stop = threading.Event() if stop is None else stop
         self.path, self.waited = None, 0.0
 
     def __enter__(self):
@@ -64,10 +66,10 @@ class reserved:
             if self.say is not None:
                 self.say('waiting for %d cores%s (run_tests.py --ledger)' % (self.cores, short(self.gb, room)))
                 self.say = None
-            if self.wait_s is not None and time.monotonic() - started >= self.wait_s:
+            if self.stop.is_set() or (self.wait_s is not None and time.monotonic() - started >= self.wait_s):
                 waiting(ticket, 0)
                 return self
-            time.sleep(POLL_S)
+            self.stop.wait(POLL_S)
 
     def __exit__(self, *exc):
         if self.path is not None:

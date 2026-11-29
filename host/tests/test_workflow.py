@@ -125,6 +125,35 @@ def test_the_runner_here_is_gate_yml_s(report):
                  '%s | %s' % (x86_env.get('OPENBLAS_CORETYPE'), arm_env.get('OPENBLAS_CORETYPE')))
 
 
+def test_a_container_relay_shares_the_machine(report):
+    """`linux_pool.wanted`: a container relay asks for BATONS batons unless told, fewer where its suites (a sharded
+    one four) or the room ask fewer, one at least; told, as many as the room holds. A baton waiting its turn in the
+    ledger (`ledger.reserved`) gives it up when its pool ends (`stop`): no booking, no ticket left."""
+    import tempfile
+    import threading
+    from tools.dev import ledger, linux_pool
+    from tools.dev.suites import ORTHO
+    many, one = tuple('test_%d.py' % k for k in range(2 * linux_pool.BATONS)), ('test_ci.py',)
+    sizes = [linux_pool.wanted(9, many), linux_pool.wanted(4, many), linux_pool.wanted(9, one),
+             linux_pool.wanted(9, (ORTHO,) + one), linux_pool.wanted(9, ()), linux_pool.wanted(9, many, 12),
+             linux_pool.wanted(9, one, 3)]
+    report.check('a container relay: BATONS (8) unless told, fewer for fewer suites or less room; told, the room at most',
+                 linux_pool.BATONS == 8 and sizes == [8, 4, 1, 5, 8, 9, 3], str(sizes))
+    with tempfile.TemporaryDirectory() as folder:
+        stop, got = threading.Event(), []
+        with ledger.reserved(2, 0.0, 'linux-3.12-r1', ledger=folder, width=2, free=100.0):
+            waiter = ledger.reserved(2, 0.0, 'linux-3.12-r2', ledger=folder, width=2, free=100.0, stop=stop)
+            runner = threading.Thread(target=lambda: got.append(waiter.__enter__().path), daemon=True)
+            runner.start()
+            runner.join(1.5 * ledger.POLL_S)
+            queued = [line for line in ledger.said(folder, width=2) if line.startswith('waiting: container linux-3.12-r2')]
+            stop.set()
+            runner.join(3 * ledger.POLL_S)
+            left = [line for line in ledger.said(folder, width=2) if line.startswith('waiting:')]
+    report.check('a baton waiting its turn is in the queue; its pool ended, it gives the turn up: no booking, no ticket',
+                 len(queued) == 1 and got == [None] and left == [], 'queued %s, got %s, left %s' % (queued, got, left))
+
+
 def test_the_gate_builds_the_robots_c_for_its_target(report):
     """gate.yml's host job names the robot's cores' target (COAXIAL_ISA), one of `build.TARGETS`, its flags those
     `native` gives under it, nothing contracted; a name none of them refused; unset, this host's own
@@ -248,7 +277,7 @@ def test_the_last_green_commit_is_the_reference(report):
 
 
 ROSTER = (test_the_jobs_take_their_inputs_kept, test_the_runner_here_is_gate_yml_s,
-          test_the_gate_builds_the_robots_c_for_its_target, test_the_gate_s_parts_cover_its_suites,
+          test_a_container_relay_shares_the_machine, test_the_gate_builds_the_robots_c_for_its_target, test_the_gate_s_parts_cover_its_suites,
           test_the_last_green_commit_is_the_reference)
 
 

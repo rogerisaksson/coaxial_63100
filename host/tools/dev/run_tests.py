@@ -26,7 +26,7 @@ import sys
 os.environ.setdefault('COAXIAL_FALLBACK', 'simulated')
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.dev import background, counts, machine_detector
+from tools.dev import background, counts, linux_pool, machine_detector
 from tools.dev.runner import _results
 from tools.dev.scope import _plan, hold_model, release_model
 from tools.dev.suites import (ALL_SUITES, ALONE, ARITHMETIC, BENCHMARKS, CONFORMANCE, DEFAULT_SUITES,
@@ -114,14 +114,12 @@ def _options(argv):
                              'it falls back to the simulated board and says '
                              'so.' % ', '.join(NEEDS_BOARD))
     parser.add_argument('--jobs', type=int,
-                        help='batons on the relay: jobs at once - unless told, '
-                             'the width this host does most work at as the run '
-                             "measures it: a desk's cores less those kept its "
-                             "user (%d here), a CI runner's cores or its every "
-                             'thread - as the free commit holds; 1 is '
-                             'one after another. The suites that time the link '
-                             'or hold the model (%s) run alone whatever this '
-                             'says.' % (BATONS, ', '.join(ALONE)))
+                        help="batons on the relay: jobs at once - unless told, the width this host does most work at as "
+                             "the run measures it: a desk's cores less those kept its user (%d here), a CI runner's "
+                             'cores or its every thread - as the free commit holds; 1 is one after another; with '
+                             '--container, %d warm containers (fewer where the suites or the room ask fewer), each '
+                             'joining as the ledger admits its cores. The suites that time the link or hold the '
+                             'model (%s) run alone whatever this says.' % (BATONS, linux_pool.BATONS, ', '.join(ALONE)))
     parser.add_argument('--bench', action='store_true',
                         help="a benchmark's run: the benchmarking suites (%s), "
                              'or those --file names, each suite\'s processes '
@@ -310,7 +308,6 @@ def _run(args, tags, live_sections):
     if not args.container:
         args.container_pool = None
         return _run_once(args, suites, tags, live_sections)
-    from tools.dev import linux_pool
     jobs = args.jobs
     code = 0
     for minor in (args.python or [None]):
