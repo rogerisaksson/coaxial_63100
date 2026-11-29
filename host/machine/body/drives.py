@@ -549,7 +549,11 @@ def _tracks():
             def wind_fn(j):
                 lev = linkage.lever(j)
                 return (lev * lev) / (1.0 / BOX_K[STACKS[kind(j)][1]] + wind_map[kind(j)] * 1e-3)
-            trk_map = structural.leaf_tracks(ser_map, armature, wind_fn=wind_fn, k_grav=st['weight'] * st['h0'])
+            from machine.body import looped
+            rows = looped.table(st)
+            need = {k: rows[k][4]['stance'] for k in ser_map if k in rows and 'stance' in rows[k][4]}
+            trk_map = structural.leaf_tracks(ser_map, armature, wind_fn=wind_fn, k_grav=st['weight'] * st['h0'],
+                                             k_need=need)
             trk = float(trk_map.get('ankle', 0.0))
         _TRACKS = (trk, trk_map)
     return _TRACKS

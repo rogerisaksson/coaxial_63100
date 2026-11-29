@@ -312,6 +312,11 @@ def test_the_robots_gait_is_stated_on_it(report):
             if os.path.exists(p):
                 os.unlink(p)
         mechatronics._COMPILED.pop('_probe_test', None)
+    import numpy as np
+    from machine.body import compile as body, gearbox, looped
+    boxes, ankle = gearbox.Boxes(np), figure.JOINTS.index('left_ankle')
+    held = boxes.k[ankle] * (1.0 + drives.TRACK)
+    need = max(looped.table(body.subtrees())['ankle'][4]['stance'], boxes.k[ankle])
     pk, sq = raw['pack'], figure.SQUAT
     sq_turn = figure.rx(math.radians(-(sq['left_hip'] + sq['left_knee'] + sq['left_ankle'])))
     ank_rel, _ = figure.foot_of(1.0, (0.0, 0.0, 0.0), sq_turn, [math.radians(sq['left' + k]) for k in figure.LEG])
@@ -320,7 +325,7 @@ def test_the_robots_gait_is_stated_on_it(report):
                  (v1, v2, v3, len(calls)) == (2.0, 2.0, 3.5, 2)
                  and drives.PACK_V == float(pk['series'] * pk['cell_v_min'])
                  and 0.4 * figure.MASS_KG < build.mass() < figure.MASS_KG
-                 and drives.SERIES['ankle'] > 0.0 and drives.TRACK == 0.0
+                 and drives.SERIES['ankle'] > 0.0 and math.isclose(held, need, rel_tol=1e-3)
                  and len(servos.SERVO) == len(drives.STACKS) and len(drives.WIND) == len(drives.STACKS)
                  and abs(sq_com[2] - 0.5 * (figure.BALL - figure.HEEL)) < 1e-3)
     report.check('the robot\'s leg and mass are those its gait is stated at', gait.SIMILAR == 1.0 and gait.MASSY == 1.0,

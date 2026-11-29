@@ -267,8 +267,13 @@ def leaf_series(leaf):
     return out
 
 
-def leaf_tracks(series_map, armature_fn, wind_fn=None, k_grav=0.0, rate_s=None, observe_x=None):
-    """{joint kind: gain} SEA rotor torque-loop gains from observer bandwidth and stance gravity stiffness."""
+def leaf_tracks(series_map, armature_fn, wind_fn=None, k_grav=0.0, rate_s=None, observe_x=None, k_need=None):
+    """{joint kind: gain} SEA rotor torque-loop gains from observer bandwidth and the stiffness its stance needs:
+    `k_need` {kind: N m/rad} where given (`looped.table`'s stance need - the body held at the fall's rate and
+    gravity's tip; the board closes this loop on its own encoder and current, no bus's dead time in it), else
+    `k_grav`. On gravity's tip alone the coax ankle's roll (243 of its 248) took 0.0202: its leaf as soft as the
+    robot's tip unlooped, its pelvis listing 3.93 deg and leaning 8.1 where rigid it listed 4.26, 6.4; held to its
+    need (1263, 4.2) it lists 4.35 and leans 6.6, capped at the bus's dead time's 635 (1.6) it leaned 8.5 again."""
     if not series_map:
         return {}
     from machine.body import drives
@@ -284,7 +289,8 @@ def leaf_tracks(series_map, armature_fn, wind_fn=None, k_grav=0.0, rate_s=None, 
         k_eff = (k_wnd * k_rot) / (k_wnd + k_rot) if k_wnd > 0.0 and k_rot > 0.0 else k_rot
         omega_leaf = math.sqrt(k_rot / j_rot)
         g_bw = 0.0 if omega_leaf >= 0.70 * omega_sea else max(0.0, (omega_sea / omega_leaf) ** 2 - 1.0)
-        g_grav = max(0.0, float(k_grav) / max(k_eff, 1e-6) - 1.0) if k_eff > 0.0 else 0.0
+        k_hold = float((k_need or {}).get(kind, k_grav))
+        g_grav = max(0.0, k_hold / max(k_eff, 1e-6) - 1.0) if k_eff > 0.0 else 0.0
         out[kind] = round(max(g_bw, g_grav), 4)
     return out
 

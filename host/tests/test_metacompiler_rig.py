@@ -283,12 +283,12 @@ def test_constants_and_external_toml_specs(r):
 
 
 def test_robot2_coax_sea_tracks_and_kernel_parameters(r):
-    """`gynoid_mesomorph_medium_coax` derives per-joint SEA gravity-support `tracks`, un-geared leaf
-    hinge drag, and build-specific kernel clothoid, bedside and ballistic parameters."""
+    """`gynoid_mesomorph_medium_coax` derives per-joint SEA `tracks` that hold each leaf to its stance's need
+    (`looped.table`), un-geared leaf hinge drag, and build-specific kernel clothoid, bedside and ballistic parameters."""
     import math
     probe = '\n'.join((
         'import json, math, numpy as np',
-        'from machine.body import compile as body, gearbox, peripherals',
+        'from machine.body import compile as body, gearbox, looped, peripherals',
         'from machine.law import se2; from machine.moves import ballistic; from machine.texts import kernel',
         'from machine.way import obstacles, route; from machine.world import physics',
         'st, bx, mj, w = body.subtrees(), gearbox.Boxes(np), peripherals.mujoco(), physics.World()',
@@ -298,8 +298,11 @@ def test_robot2_coax_sea_tracks_and_kernel_parameters(r):
         'v = ballistic.launch(jmp["phase-1-countermovement"]["crouch-depth-m"])[0]',
         'apx = float(ballistic.parabola(v, 0.0)[0])',
         'fl_a, fl_r = float(w.model.dof_frictionloss[w.vadr[i_a]]), float(w.model.dof_frictionloss[w.vadr[i_r]])',
+        'need = {kd: row[4]["stance"] for kd, row in looped.table(st).items() if "stance" in row[4]}',
         'print(json.dumps({"ta": float(bx.track[i_a]), "tr": float(bx.track[i_r]),',
-        '                  "k_cl": float(bx.k[i_r] * (1.0 + bx.track[i_r])), "k_g": st["weight"] * st["h0"],',
+        '                  "k_a": float(bx.k[i_a]), "k_ca": float(bx.k[i_a] * (1.0 + bx.track[i_a])),',
+        '                  "k_r": float(bx.k[i_r]), "k_cl": float(bx.k[i_r] * (1.0 + bx.track[i_r])),',
+        '                  "n_a": need["ankle"], "n_r": need["ankle_roll"], "k_g": st["weight"] * st["h0"],',
         '                  "fl_a": fl_a, "fl_r": fl_r,',
         '                  "dk_err": abs(cl["dkappa-max"] - 1.0 / route.ARC_M / (0.5 * se2.BRAKE_S)),',
         '                  "apx_err": abs(apx - jmp["desired-apex-z-m"])}))',
@@ -308,8 +311,9 @@ def test_robot2_coax_sea_tracks_and_kernel_parameters(r):
                          env=dict(os.environ, COAXIAL_ROBOT='gynoid_mesomorph_medium_coax', PYTHONPATH=HOST),
                          cwd=HOST, capture_output=True, text=True, check=True)
     got = json.loads(out.stdout.strip().splitlines()[-1])
-    r.check('coax ankle SEA keeps pitch unlooped, braces ankle_roll to gravity stiffness and matches kernel laws',
-            got['ta'] == 0.0 and got['tr'] > 0.0 and math.isclose(got['k_cl'], got['k_g'], rel_tol=1e-3)
+    r.check('coax ankle SEA holds each leaf to its stance\'s need, the roll past gravity\'s tip, and matches kernel laws',
+            math.isclose(got['k_ca'], max(got['n_a'], got['k_a']), rel_tol=1e-3)
+            and math.isclose(got['k_cl'], max(got['n_r'], got['k_r']), rel_tol=1e-3) and got['k_cl'] > got['k_g']
             and got['fl_a'] == 0.0 and got['fl_r'] == 0.0
             and got['dk_err'] < 0.01 and got['apx_err'] < 1e-3, got)
 
