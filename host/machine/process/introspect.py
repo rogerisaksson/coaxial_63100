@@ -227,10 +227,10 @@ class Snap(dict):
     def __missing__(self, key):
         if key not in LAYERS:
             raise KeyError(key)
-        if key == 'ground':
+        if key in ('ground', 'rubbing'):
             from machine.world import struck
-            self['ground'] = struck.touching(self.s['g']['world'])
-            return self['ground']
+            self[key] = (struck.touching if key == 'ground' else struck.rubbing)(self.s['g']['world'])
+            return self[key]
         self.update(_layers(self.s))
         return dict.__getitem__(self, key)
 
@@ -241,7 +241,7 @@ class Snap(dict):
 
 #: The robot's law's layers a snapshot names, and what of it touches what is not its own, the world's truth
 #: (`struck`).
-LAYERS = ('latent', 'impedance', 'wrench', 'observer', 'contacts', 'modes', 'kinematics', 'drives', 'ground')
+LAYERS = ('latent', 'impedance', 'wrench', 'observer', 'contacts', 'modes', 'kinematics', 'drives', 'ground', 'rubbing')
 
 
 def row_len(fields):
