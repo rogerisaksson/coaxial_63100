@@ -37,8 +37,8 @@ def _laid():
 
 
 def test_a_burst_within_the_robots_horizon_is_ridden(report):
-    """Half the robot's horizon's frames corrupted on one bus: each refused once, the boards hold their
-    last setpoints, the next pass sends anew - it stands, its drives on."""
+    """Half the robot's horizon's frames corrupted on one bus: each refused once, the boards ride their
+    setpoints on at their last steps, the next pass lands anew - it stands, its drives on."""
     from machine.process import worker
     s, bus, horizon, per_pass, edge = _laid()
     frames, e0 = int(horizon * per_pass / 2), bus.comm_errors

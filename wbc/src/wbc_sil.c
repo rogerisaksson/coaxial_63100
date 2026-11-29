@@ -1,8 +1,8 @@
 /** wbc_sil.c - the robot's 5 extremity 10 Mbit/s RS485 Modbus RTU buses and 27 SIL coaxial_63100 boards
     (machine.senses.edge.LIMBS, machine.senses.edge.drive), executing firmware modbus_rtu + modbus_slave state
     machines and CRC-16/MODBUS on every frame, through a line that flips bits (`wbc_sil_noise`,
-    `wbc_sil_burst`): a frame a board refuses leaves its last setpoint, the next pass sends anew.
-    Portable C11. */
+    `wbc_sil_burst`): a setpoint frame a board refuses rides its setpoint on at its last step a frame (a span), so
+    the next clean frame lands on it with no freeze and no catch-up. Portable C11. */
 #include "wbc_pass.h"
 #include "modbus_crc.h"
 #include "modbus_rtu.h"
@@ -29,6 +29,7 @@ typedef struct
   uint8_t         unit_id;
   uint16_t        hi_word;
   double          target;
+  double          step;
   double          feed;
   double          kp;
   double          limit;
@@ -245,7 +246,9 @@ int wbc_sil_transceive(wbc_world_t *w, int bus_id, const unsigned char *frame, i
     wbc_sil_board_t *bd = &sil_state.boards[bus->board_at[u]];
     const uint32_t   err_before = bd->rtu.counters.bus_comm_error;
     const uint32_t   ex_before = bd->rtu.counters.server_exception;
+    const double     was = bd->target;
     const uint8_t   *rsp = NULL;
+    int              lost;
 
     for (int k = 0; k < len; k++)
     {
@@ -253,7 +256,15 @@ int wbc_sil_transceive(wbc_world_t *w, int bus_id, const unsigned char *frame, i
     }
     bus->ticks += bd->rtu.t35_ticks + 1U;
     (void)mb_rtu_service(&bd->rtu, bus->ticks, &rsp);
-    refused |= (bd->rtu.counters.bus_comm_error != err_before) || (bd->rtu.counters.server_exception != ex_before);
+    lost = (bd->rtu.counters.bus_comm_error != err_before) || (bd->rtu.counters.server_exception != ex_before);
+    refused |= lost;
+    if ((bank == SIL_REG_SETPOINT) && (w != NULL))
+    {
+      /* the board's span: a lost setpoint goes on at its last step, a landed one sets the step */
+      bd->target = lost ? (was + bd->step) : bd->target;
+      bd->step = lost ? bd->step : (bd->target - was);
+      ((double *)(uintptr_t)w->target)[bd->joint_idx] = bd->target;
+    }
   }
   bus->tx_bytes += (unsigned long long)len;
   bus->frames += 1ULL;

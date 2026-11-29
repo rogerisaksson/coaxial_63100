@@ -324,8 +324,8 @@ def test_introspection_catches_walk_drift_spasm_and_turn_weave(report):
 
 
 def test_cross_bus_crc_burst_keeps_setpoint_velocity_continuous(report):
-    """Across a 3-frame CRC burst on one limb bus, `wbc_sil_spans` preserves continuous setpoint velocity
-    without zero-rate freeze or catch-up spike when the next clean frame arrives."""
+    """Across a 3-frame CRC burst on one limb bus, the boards' spans (wbc_sil.c) keep the setpoint's velocity
+    continuous: no zero-rate freeze, no catch-up spike when the next clean frame arrives."""
     import numpy as np
     from machine.world import physics
     from machine.senses import edge
