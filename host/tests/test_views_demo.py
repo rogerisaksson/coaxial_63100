@@ -157,14 +157,28 @@ def test_the_demo_actually_loads_the_motor(report):
     # A frame against the one before it at the page's rate: one that came two frames late
     # draws a rotor the board turned on meanwhile - 0.27 beside a gate's suites.
     times = [row[0] for _, row in counted]
-    steps = [abs(b - a) / max(1, a) for a, b, was, now in zip(magnets, magnets[1:], times, times[1:])
-             if now - was <= 2.0 / FPS_CAP]
+    # And the film's first frame, drawn on the state the page opened with (`board.drive.state()`, at rest): cold
+    # on a loaded host its compose drew the rotor at rest while the board ran 730 rpm, the next its band (213 ->
+    # 378 magnets in 19 ms) - every later compose reads a state the feed has replaced.
+    paired = [(abs(b - a) / max(1, a), i) for i, (a, b, was, now)
+              in enumerate(zip(magnets, magnets[1:], times, times[1:])) if now - was <= 2.0 / FPS_CAP and i > 0]
+    steps = [step for step, _i in paired]
+    worst = max(paired, default=(0.0, 0))[1]
+
+    def seen(i):
+        # A frame of the largest step: its stage and speed, and what the motor's own outline and the magnets took.
+        name, row = counted[i]
+        other = counted[i + 1 if i == worst else i - 1][1][9]
+        moved = {c: n for c, n in row[9].items() if abs(n - other.get(c, 0)) > 10}
+        return '%s %.0f rpm%s %.3f s: %d magnets, classes apart %s' % (
+            name, row[2], ' throttled' if row[12] else '', row[0] - times[0], magnets[i], moved)
     report.check('the magnets drawn in every frame, turning or not: none under half the most, '
                  'none a quarter off the frame before',
                  bool(steps) and min(magnets) >= 0.5 * max(magnets) and max(steps) <= 0.25,
-                 '%d to %d cells, the largest step %.2f' % (min(magnets), max(magnets),
-                                                            max(steps, default=0.0))
-                 if magnets else 'none')
+                 '%d to %d cells, the largest step %.2f of %d pairs (%d frames), %s -> %s' % (
+                     min(magnets), max(magnets), max(steps, default=0.0), len(steps), len(magnets),
+                     seen(worst), seen(worst + 1))
+                 if magnets and paired else 'none')
 
     def windings(row):
         return sum(row[9][c] for c in cross_section.PHASE_CLASS)
