@@ -285,6 +285,8 @@ def _results(suites, args, tags, live_sections):
                    key=lambda j: (*_priority(j, prior_failed), -expected(j)))
     got, seconds, dirs, red = {}, {}, _init_run_dirs(), ''
     pool = getattr(args, 'container_pool', None)
+    if pool is not None:
+        pool.expect(len(queue))
     stream = (relay(queue, pool.width, runner=pool) if pool is not None
               else relay(queue, args.jobs, bench=getattr(args, 'bench', False)))
     for job, out, code, took_s in stream:

@@ -26,6 +26,9 @@ TARGETS = {'avx': ('-march=x86-64-v2', '-mavx'), 'avx2': ('-march=x86-64-v3',), 
            'sve2': ('-march=armv9-a',), 'sme2': ('-march=armv9.2-a+sme2',)}
 #: The probe of which of them this processor runs.
 ISA_C = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'isa.c')
+#: The variable naming a compiler for COAXIAL_ISA's processor, not this one's (tools/dev/linux_cross.py): the robot's
+#: cores built by it for that target, none probed here - a library of that processor this one neither runs nor loads.
+CROSS = 'COAXIAL_CROSS_CC'
 
 
 @functools.cache
@@ -37,14 +40,16 @@ def held(isa):
 
 def native():
     """The compiler's flags for the robot's cores' target, nothing contracted: COAXIAL_ISA's (`TARGETS`) where it
-    is set - one this processor runs -, else this host's own instruction sets: -march=native on x86, -mcpu=native
+    is set - one this processor runs, or the CROSS compiler's -, else this host's own instruction sets: -march=native on x86, -mcpu=native
     on ARM (clang's -march takes no native there), none on another processor; -ffp-contract=off with them - gcc's
     ISO C contracts nothing, clang's does within an expression, and a fused multiply-add is not numpy's bits."""
-    isa = os.environ.get('COAXIAL_ISA', '')
+    isa, crossed = os.environ.get('COAXIAL_ISA', ''), bool(os.environ.get(CROSS))
+    if crossed and not isa:
+        raise RuntimeError('%s builds for COAXIAL_ISA\'s processor, and none is set' % CROSS)
     if isa:
         if isa not in TARGETS:
             raise RuntimeError('COAXIAL_ISA=%s is none of the robot\'s targets: %s' % (isa, ', '.join(TARGETS)))
-        if not held(isa):
+        if not crossed and not held(isa):
             raise RuntimeError('COAXIAL_ISA=%s is a target this processor does not run (isa.c)' % isa)
         return ('-ffp-contract=off',) + TARGETS[isa]
     flag = {'amd64': '-march=native', 'x86_64': '-march=native', 'arm64': '-mcpu=native',
@@ -58,8 +63,8 @@ GCOV = ['--coverage', '-O0']
 
 
 def find_cc():
-    """A host C compiler, or None. PATH first, then where winget puts one."""
-    found = which('gcc') or which('clang') or which('cc')
+    """A C compiler, or None: the one CROSS names, else this host's - PATH first, then where winget puts one."""
+    found = os.environ.get(CROSS) or which('gcc') or which('clang') or which('cc')
     if found:
         return found
     packages = os.path.join(os.environ.get('LOCALAPPDATA', ''),

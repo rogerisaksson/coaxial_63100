@@ -150,6 +150,7 @@
  "test_wire_requests.py": 5.2,
  "test_wire_shapes.py": 7.2,
  "test_workflow.py": 9.5,
+ "test_container_relay.py": 2.0,
  "test_world_core.py": 53.1,
  "test_wrench.py": 216.7
 }

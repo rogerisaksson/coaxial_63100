@@ -1,5 +1,6 @@
 """What a change to tools/cores/ reaches: its modules, a prefix each, and their suites."""
-from tools.dev.suites import (AERO_CORE, BOOT_CLIENT, BOOT_CORE, COMPILED, DOCKS, ENGRAMS, GAZE, HOTSWAP, PAINT,
+from tools.dev.suites import (AERO_CORE, BOOT_CLIENT, BOOT_CORE, COMPILED, CONTAINER_RELAY, DOCKS, ENGRAMS, GAZE,
+                              HOTSWAP, PAINT,
                               QUICK, RENDER, SIGHT, TICK, VECTORIZED, LIBM, PORTED, BORNE, REGISTRY, CLASSES, CORE,
                               CTRL_CORE, DAQ_CORE, DRIVE, DRIVE_OBSERVER, FILTER, LEAP, ORTHO, QUADS, REACH,
                               SENSORLESS, SHTP, STREAMS, STRUCTURE, SYSID, THERMAL, THERMAL_APP, VIEWS, WAYFINDER,
@@ -9,7 +10,7 @@ from tools.dev.suites import (AERO_CORE, BOOT_CLIENT, BOOT_CORE, COMPILED, DOCKS
 CORES = (
     ('host/tools/cores/build.py',              (CORE, SHTP, DRIVE, DRIVE_OBSERVER, FILTER,
                                                 THERMAL, DAQ_CORE, BOOT_CORE, BOOT_CLIENT,
-                                                CTRL_CORE, WORLD_CORE)),
+                                                CTRL_CORE, WORLD_CORE, CONTAINER_RELAY)),
     ('host/tools/cores/drive.py',              (STRUCTURE, DRIVE, DRIVE_OBSERVER, SENSORLESS)),
     ('host/tools/cores/thermal.py',            (THERMAL, THERMAL_APP)),
     ('host/tools/cores/reach.py',              (STRUCTURE, REACH)),

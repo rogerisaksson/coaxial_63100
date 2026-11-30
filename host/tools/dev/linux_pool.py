@@ -6,7 +6,7 @@ import tempfile
 import threading
 import time
 
-from tools.dev import arithmetic, ledger, linux
+from tools.dev import arithmetic, ledger, linux, linux_cross
 
 #: Default QEMU processor flags for arm64 vector and streaming targets when `--cpu` is omitted.
 ARM_CPUS = {'sve2': 'max,sve-default-vector-length=64',
@@ -90,9 +90,10 @@ class Pool:
         self._stop, self._built = threading.Event(), threading.Event()
         self._blob = None
         self._aborted = False
+        self._expected, self._entered, self._ended = None, 0, 0
 
     def __enter__(self):
-        info = linux.workflow()
+        info = self._info = linux.workflow()
         minor = self.python or info['pythons'][0]
         if minor not in info['pythons']:
             raise SystemExit("linux: gate.yml's matrix is %s" % ', '.join(info['pythons']))
@@ -205,10 +206,69 @@ class Pool:
             os.unlink(online)
         booking.__exit__(None, None, None)
 
-    def _warm_c(self):
-        """Build shared C libraries once in baton 0, its `build/` kept for the batons that join (`_join`)."""
+    def expect(self, count):
+        """The relay's `count` jobs, each counted as it enters the pool: once all have, the batons past those still
+        running let go (`_spare`)."""
+        with self._lock:
+            self._expected, self._entered, self._ended = count, 0, 0
+
+    def _spare(self):
+        """Each baton past the relay's jobs still running let go, said - its cores back to the ledger while the last
+        jobs run -, once every job of the relay has entered the pool (`expect`): its idle containers past the jobs in
+        flight removed, a job waiting for one in flight too, and the batons still waiting their turn or joining giving
+        it up where the jobs running all have theirs. Held to the pool's end, an emulated relay's six idle
+        containers kept 24 cores booked 1 h 48 min while its last suite ran and the host's relay beside it waited."""
+        gone = []
+        with self._lock:
+            if self._expected is None or self._entered < self._expected:
+                return
+            spare = len(self._slots) - (self._entered - self._ended)
+            if spare >= 0:
+                self._stop.set()
+            while spare > 0:
+                try:
+                    container = self._free.get_nowait()
+                except queue.Empty:
+                    break
+                if container is None:               # the pool ended (`abort`): its waiters' word kept for them
+                    self._free.put(None)
+                    break
+                slot = next(s for s in self._slots if s[0] is container)
+                self._slots.remove(slot)
+                gone.append(slot)
+                spare -= 1
+            left = len(self._slots)
+        for slot in gone:
+            print('linux: relay baton %s let go, its %d cores back: the last jobs run on %d'
+                  % (getattr(slot[0], 'name', slot[0]), slot[3], left), flush=True)
+            self._dropped(slot)
+
+    def _crossed(self, mods):
+        """Whether `mods`' libraries were built crossed (`linux_cross`) into baton 0's `build/`: only for an emulated
+        arm64 target of fixed flags (ARM_CPUS), on baton 0's own processors, each fault said and the pool's own
+        build left to do it."""
+        if self.arch != 'arm64' or self.isa not in ARM_CPUS:
+            return False
+        c0, say = self._slots[0][0], lambda what: print('linux: ' + what, flush=True)
         try:
-            if self.width < 2 or set(self.suites) <= PURE_SUITES:
+            native = linux_cross.version(lambda argv: c0.exec_run(argv), 'gcc')
+            base = linux.built(self._info, self._laid[0], arch=next(iter(linux.ARCHS)))
+            blob = linux_cross.built(self.client, base, native, self._laid[3], self.workdir, self.env,
+                                     c0.attrs.get('HostConfig', {}).get('CpusetCpus'), mods, say)
+            if blob is not None:
+                c0.put_archive(self.workdir, blob)
+            return blob is not None
+        except (Exception, SystemExit) as exc:      # linux.built says an image it cannot build by SystemExit
+            say('arm64 cores built where they run: crossed, %s' % str(exc)[-300:])
+            return False
+
+    def _warm_c(self):
+        """Build shared C libraries once in baton 0, its `build/` kept for the batons that join (`_join`): built
+        crossed where the target lets it (`_crossed`) - a lone baton too, its own builds under QEMU saved -, baton 0's
+        warm-up then the cache's, timed and said."""
+        try:
+            crossing = self.arch == 'arm64' and self.isa in ARM_CPUS
+            if (self.width < 2 and not crossing) or set(self.suites) <= PURE_SUITES:
                 return
             mods, s = [], set(self.suites)
             if not s or any(x not in PURE_SUITES | {'test_se3_core.py', 'test_se3_grip.py', 'test_mppi_core.py',
@@ -220,9 +280,11 @@ class Pool:
                 mods.append('from tools.cores import mppi; mppi.library()')
             if not mods:
                 return
-            c0 = self._slots[0][0]
+            c0, crossed, started = self._slots[0][0], self._crossed(mods), time.monotonic()
             code, _ = c0.exec_run(['python', '-X', 'utf8', '-c', '; '.join(mods)], workdir=self.workdir + '/host',
                                   environment=dict(self.env, PYTHONPATH=self.workdir + '/host'))
+            print('linux: baton 1 warmed its C in %.1f s%s' % (time.monotonic() - started,
+                                                              ', built crossed' if crossed else ''), flush=True)
             if code != 0:
                 return
             with suppress(Exception):
@@ -253,6 +315,9 @@ class Pool:
         `(output, exit_code_or_None, elapsed)`."""
         if self._aborted:
             return '', 1, 0.0
+        with self._lock:
+            self._entered += 1
+        self._spare()
         container = self._free.get()
         if container is None:                       # the pool ended while the job waited (`abort`)
             return '', 130, 0.0
@@ -273,6 +338,9 @@ class Pool:
         finally:
             if not self._aborted:
                 self._free.put(container)
+                with self._lock:
+                    self._ended += 1
+                self._spare()
 
     def abort(self):
         """Stop all warm containers immediately so in-flight `exec_run` calls return at once, the batons still waiting

@@ -159,6 +159,9 @@ CI = 'test_ci.py'
 #: The gate as GitHub runs it: its one workflow's jobs and their inputs kept, the runner's image here, the robot's C
 #: for its target, its suites in parts of equal work (tools.dev.linux, tools.dev.workflow, machine_detector.parts, ci's reference).
 WORKFLOW = 'test_workflow.py'
+#: The relay's warm Linux containers sharing the host: batons by the room, let go as the relay drains, an emulated
+#: target's C built crossed (tools.dev.linux_pool, tools.dev.linux_cross).
+CONTAINER_RELAY = 'test_container_relay.py'
 #: A push held to its tree's whole relays: which relay is kept, when it is redder than the gate (tools.dev.verified).
 VERIFIED = 'test_verified.py'
 #: Which suites a change reaches: the path map's rows, the tiers a budget buys (tools.dev.scope, touches).
@@ -281,7 +284,7 @@ DEFAULT_SUITES = (STRUCTURES + (CORE, SHTP, DRIVE, DRIVE_OBSERVER, FILTER, THERM
                    CTRL_CORE, WORLD_CORE, WIRE, NATIVE, NATIVE_HEAT, NATIVE_SYSID, EMULATOR,
                    SENSORLESS,
                    BROKER, DAQ_API, CONTROLLER, GYNOID, SIGHT, CAMERA, GAZE, REACH, TERMS, GVS, REPLAYS, SCENES, WBC,
-                   WBC_CORE, LEAP, WASD, WRENCH, CHAIN, QP, SYSID, SYSID_LIVE, COMPILED, QUICK, TICK, STICTION, VECTORIZED, LIBM, PLATFORM, PLACED, DEPENDS, CI, VERIFIED, WORKFLOW, SMART, PORTED, BORNE, REGISTRY, AFFORD, CLASSES, WEAR, ORTHO, POSTURES, FOURS, GROUNDWORK, SUBSTRATE, CRAWL, BEDSIDE, VAULT, BALLISTIC, DSP, KERNEL, SHIELD, WAYFINDER, SAYS, INTROSPECT, GATE, TUNE, FLOOR, SITUATION, BUSES, ERRANDS, DOCKS, CHAIR_SEATED, MOVE_HANDOVER, ENGRAMS, HOTSWAP,
+                   WBC_CORE, LEAP, WASD, WRENCH, CHAIN, QP, SYSID, SYSID_LIVE, COMPILED, QUICK, TICK, STICTION, VECTORIZED, LIBM, PLATFORM, PLACED, DEPENDS, CI, VERIFIED, WORKFLOW, CONTAINER_RELAY, SMART, PORTED, BORNE, REGISTRY, AFFORD, CLASSES, WEAR, ORTHO, POSTURES, FOURS, GROUNDWORK, SUBSTRATE, CRAWL, BEDSIDE, VAULT, BALLISTIC, DSP, KERNEL, SHIELD, WAYFINDER, SAYS, INTROSPECT, GATE, TUNE, FLOOR, SITUATION, BUSES, ERRANDS, DOCKS, CHAIR_SEATED, MOVE_HANDOVER, ENGRAMS, HOTSWAP,
                    CYCLIC, QUAD, QUAD_PULL,
                    AERO_CORE, MPPI_CORE, SE3_CORE, SE3_GRIP, STREAMS, QUAD_COURSE, SWEEP, BOOT)
                   + VIEWS
@@ -375,7 +378,7 @@ JOINS = (
     (20, CTRL_CORE),
     (20, WORLD_CORE),
     (20, WBC_CORE),
-    (20, SYSID), (20, SYSID_LIVE), (20, COMPILED), (20, QUICK), (20, TICK), (80, VECTORIZED), (20, LIBM), (20, PLATFORM), (80, STICTION), (20, PLACED), (20, DEPENDS), (20, CI), (20, VERIFIED), (20, WORKFLOW), (20, SMART), (35, PORTED), (20, BORNE), (20, REGISTRY), (20, AFFORD), (20, CLASSES),
+    (20, SYSID), (20, SYSID_LIVE), (20, COMPILED), (20, QUICK), (20, TICK), (80, VECTORIZED), (20, LIBM), (20, PLATFORM), (80, STICTION), (20, PLACED), (20, DEPENDS), (20, CI), (20, VERIFIED), (20, WORKFLOW), (20, CONTAINER_RELAY), (20, SMART), (35, PORTED), (20, BORNE), (20, REGISTRY), (20, AFFORD), (20, CLASSES),
     (20, AERO_CORE),
     (20, MPPI_CORE),
     (20, SE3_CORE),
