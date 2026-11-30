@@ -246,7 +246,7 @@ double wbc_imp_cruises(const wbc_imp_t *k, double way, double drive, double turn
 
 void wbc_imp_meets(const wbc_imp_t *k, const double xi[2], const double c[3], const double flat[2][2],
                    double cruise, double om, double turns, double wide, double across, double reach,
-                   double apart, const double planted[2], double meet[2][2])
+                   double apart, const double planted[2], const double rest[2], double on, double meet[2][2])
 {
   const double step_s = PI_D / npmax(turns, k->tiny), grown = wbc_exp(om * step_s);
   const double led = k->leads * npmax((xi[0] - c[0]) - cruise / om, -0.04), s_ac = npsign(across);
@@ -257,8 +257,13 @@ void wbc_imp_meets(const wbc_imp_t *k, const double xi[2], const double c[3], co
 
   for (int b = 0; b < 2; b++)
   {
-    const double m0 = xi[0] - ((k->land_share * ((cruise * step_s) / (grown - 1.0)) - led) + 0.0 * k->limbs[b]);
-    const double m1 = xi[1] - ((-led_lat) - (k->limbs[b] * wide) / (grown + 1.0));
+    const double w0 = xi[0] - ((k->land_share * ((cruise * step_s) / (grown - 1.0)) - led) + 0.0 * k->limbs[b]);
+    const double w1 = xi[1] - ((-led_lat) - (k->limbs[b] * wide) / (grown + 1.0));
+    /* a point told the robot to come to rest over: its capture point onto it as the other lands, half its
+     * stance its own side of it (machine.law.stride.meets) */
+    const double t0 = (xi[0] + (xi[0] - rest[0]) / (grown - 1.0)) + 0.0 * k->limbs[b];
+    const double t1 = (xi[1] + (xi[1] - rest[1]) / (grown - 1.0)) + (k->limbs[b] * (0.5 * wide)) / (grown + 1.0);
+    const double m0 = w0 + on * (t0 - w0), m1 = w1 + on * (t1 - w1);
 
     /* its own side of the other sole as that sole was planted, on the robot's way as it lay then
      * (machine.law.stride.meets) */

@@ -27,7 +27,7 @@ void wbc_imp_ask(const wbc_imp_t *k, const double *out, const double *y, const d
   double        floors[2], rise, still, dvh[3];
   double        plo[2], phig[2], propped, lo[2][2], hi[2][2], slo[2], shi[2], beyond[2], edge0[2];
   double        smax, stepping, way, swung, rate[2], sweep[2], phi[2], on[2], off[2], u[2], flying[2], fl2[2], pre[2], kpf[2], kdf[2];
-  double        aside[2], hurry[2], limbs[2], tone[3], cruise, pace, lat0, lat_dc, across, e[6], both[2], up[2], zmp[2];
+  double        aside[2], hurry[2], limbs[2], tone[3], rest[2], cruise, resting, pace, lat0, lat_dc, across, e[6], both[2], up[2], zmp[2];
   double        stance[2], grounded, aloft[2], bears[2], along[2], gd, reach, meet[2][2], tip[2], tipping[2];
   double        strides[2], trails[2], flew, lies[2];
   double        tipped[2], fold[2], shorter[2], hip3[2][3], hips[2], rocked[2], flatten[2], edge[2], rounds[2][3], hip_h[2], reach_h[2], striding[2];
@@ -176,12 +176,23 @@ void wbc_imp_ask(const wbc_imp_t *k, const double *out, const double *y, const d
     a[k->a_lead + b] = on[b] * (a[k->a_lead + b] + (fr[k->f_dt] * rate[b]) * (hurry[b] - 1.0));
     limbs[b] = npmax(stepping, off[b]);
   }
+  /* told a point to come to rest over, in its way's frame as xi: its cruise closes its capture point's gap to it in
+   * a step, no faster than its going's own; no speed aside (machine.law.impedance) */
+  resting = fr[k->f_rest_on];
+  rest[0] = rot[0] * fr[k->f_rest_at] + rot[2] * fr[k->f_rest_at + 1];
+  rest[1] = rot[3] * fr[k->f_rest_at] + rot[5] * fr[k->f_rest_at + 1];
   cruise = wbc_imp_cruises(k, way, sway[k->drive], turns, a[k->a_going], phi_w);
+  {
+    const double closing = npclip((rest[0] - xi[0]) * (npmax(turns, k->tiny) / PI_D), a[k->a_going] - k->ahead_m_s,
+                                  a[k->a_going] + k->ahead_m_s);
+
+    cruise = cruise + resting * (closing - cruise);
+  }
   /* the robot's soles land for its cruise while its drive is asked, for none once it is let go
    * (machine.law.impedance) */
   pace = cruise * (double)(fabs(asked[k->drive]) > k->tiny);
   lat_dc = stepping * lat0;
-  across = 2.5 * lat_dc;
+  across = (2.5 * lat_dc) * (1.0 - resting);
   /* still, the robot's head's speed past its centre of mass's, shrunk where it is small,
      and the robot's height's spring lifted by what its speed off its rhythm's asks
      */
@@ -286,7 +297,7 @@ void wbc_imp_ask(const wbc_imp_t *k, const double *out, const double *y, const d
   reach = npmin(k->reach_m, gd * (c[2] - fr[k->f_floor]));
   wide = (2.0 * fr[k->f_w0]) * (1.0 + s.ref[k->width]);
   wbc_imp_landings(k, y, fr, a, rot, c, flat, xi, &pace, om, turns, wide, across, reach, stood, u, flying, meet, top, land, adj,
-                   over, flew, &apart);
+                   over, flew, rest, &apart);
   wbc_imp_rocks(k, s.ref[k->rock], s.rate[k->rock], s.acc[k->rock], tip, tipping, tipped);
   pre[0] = off[0] * (1.0 - u[0]);
   pre[1] = off[1] * (1.0 - u[1]);

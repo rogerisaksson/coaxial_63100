@@ -18,11 +18,10 @@ import functools
 import math
 
 from machine import libm
-from machine.way.tour import STOP
 from machine.way.words import (
     _arrived, _asked, _at_hand, _begun, _cornered, _ended, _faced, _fixed, _glimpsed, _halted, _held, _laid, _looking,
     _near, _nothing, _out, _passed, _ran, _refreshed, _reported, _retreat, _scanning, _seen, _stood, _stunt, _to_aim,
-    _to_edge, _to_face, _to_line, _to_look, _told, _turning, _within,
+    _placing, _rested, _to_face, _to_look, _turning, _within,
 )
 
 
@@ -65,11 +64,11 @@ def _on_rows():
     past its stopping distance from it, turns to face the robot's heading docked once the robot's
     rhythm is still and its soles bear alike, the way that clears its things - none clearing,
     backs off the face once where it faces it, then turns the shorter way; facing all but away, takes
-    the stunt as the robot stands -, sidesteps while its stop would end past the dock's tolerance off
-    its line till that stop is on it, then runs out through a door, else backs till the robot's heels are the
-    stunt's standoff off the edge (`maneuver.standoff`), then the stunt (findings/errands.md)."""
-    from machine.law import modal, poise, se2, stride
-    back = (-se2.BACK_SPEED, 0.0, 0.0)
+    the stunt as the robot stands -, off its dock steps onto the dock's point in place till its soles stand
+    about it (`place`) - on its line where the robot's heels are the stunt's standoff off the edge
+    (`maneuver.standoff`), or where it stands along it going through -, then runs out through a door, else the
+    stunt (findings/errands.md)."""
+    from machine.law import modal, se2, stride
     return {
         'look': (((lambda c, er: c['seen'] is not None and _within(er['kind'], c['seen'], c.g, er.get('at')), 'plan', _begun),
                   (lambda c, er: c['seen'] is not None and _near(c['seen'], c.g, er['kind'], er.get('at')), 'done', _at_hand),
@@ -94,18 +93,13 @@ def _on_rows():
                    (lambda c, er: c['idle'] and c['off'] and c['away'], 'done', _stunt),
                    (lambda c, er: c['idle'] and c['off'] and c['facing'] and er['retreats'] < 1, 'clear', _retreat),
                    (lambda c, er: c['idle'] and c['off'], 'turn', _nothing),
-                   (lambda c, er: c['idle'] and c['still'] and c['even'] and abs(c['s_perp']) > er['lat_tol'], 'side', _nothing),
+                   (lambda c, er: c['idle'] and c['still'] and c['even'] and c['off_dock'], 'place', _placing),
                    (lambda c, er: c['idle'] and c['still'] and c['even'] and er['through'], 'out', _out),
-                   (lambda c, er: c['idle'] and c['still'] and c['even'] and not er['through']
-                    and c['s_par'] > poise.HALF_M + er['standoff'] + se2.BACK_STOP_M, 'back', _told(back)),
                    (lambda c, er: c['idle'] and c['still'] and c['even'] and not er['through'], 'done', _stunt)), _halted),
         'clear': (((lambda c, er: c['turns'] != 0.0 or c['s_par'] > er['d_stage'] + stride.STRIDE_M, 'settle', _stood),), _nothing),
-        'side': (((lambda c, er: er.get('stepped') and c['s_perp_side'] * er.get('side_from', c['s_perp']) <= 0.0, 'settle', _told(STOP)),), _to_line),
-        'back': (((lambda c, er: er.get('stepped') and c['v_par'] < 0.0
-                   and c['s_par_back'] <= poise.HALF_M + er['standoff'], 'done', _told(STOP)),), _to_edge),
+        'place': (((lambda c, er: c['placed'], 'done', _rested),), _nothing),
         'done': (((lambda c, er: c['idle'] and c['still'] and c['even'] and (
-            abs(c['err_yaw']) > modal.LIST_RAD or abs(c['s_perp']) > er['lat_tol']
-            or not er['through'] and c['s_par'] > poise.HALF_M + er['standoff'] + se2.BACK_STOP_M), 'settle', _nothing),
+            abs(c['err_yaw']) > modal.LIST_RAD or c['off_dock']), 'settle', _nothing),
                   (lambda c, er: c['idle'] and c['still'] and c['even'], 'done', _stunt)), _nothing),
     }
 
@@ -202,6 +196,18 @@ class _Context(dict):
         return idle
 
 
+def resting(g):
+    """The point the robot's errand tells it to come to rest over, x and z in its estimate's frame
+    (`worker.told_rest`): its dock's while the robot steps onto it and stands there (`place`, `done`), else
+    None."""
+    er = g.get('_errand')
+    rest = er.get('rest') if er and er['phase'] in ('place', 'done') else None
+    if rest is None:
+        return None
+    q, est = _parts()[-1].where(g), g['est']['pos']
+    return (rest[0] - float(q[0]) + float(est[0]), rest[1] - float(q[2]) + float(est[2]))
+
+
 def step_errand(g, gym, heard_fn, heard_say_fn):
     """Advance an active room errand (`sit_chair`, `lie_bed`, `exit_door`): the robot's place in the dock's
     frame, its stop, its aim - its curve, its next stop, else its normal line -, what
@@ -216,6 +222,7 @@ def step_errand(g, gym, heard_fn, heard_say_fn):
         start_errand(g, gym, er['kind'], heard_fn, heard_say_fn, er.get('at'))
         return
     dock, route, edge, latent, modal, se2, stride, voxels, _planner, _gaze, furniture = _parts()
+    from machine.law import poise
     if er['phase'] in ('settle', 'done'):
         _refreshed(g, er)
     rows, meanwhile = _on_rows()[er['phase']]
@@ -229,9 +236,12 @@ def step_errand(g, gym, heard_fn, heard_say_fn):
     v_par = vx_w * e['nx'] + vz_w * e['nz']
     t_stop = se2.STOP_M / se2.WALK_SPEED
     s_par_stop = s_par + v_par * t_stop
-    s_par_back = s_par + max(-2.0 * se2.BACK_STOP_M, 0.5 * min(0.0, v_par) * se2.braked(v_par))
     s_perp_stop = s_perp + (vx_w * e['tx'] + vz_w * e['tz']) * t_stop
-    s_perp_side = s_perp + (vx_w * e['tx'] + vz_w * e['tz']) * se2.SIDE_STOP_M / se2.STRAFE_SPEED
+    # the robot's soles' middle off the point told it to come to rest over (`place`): it is placed standing on
+    # both within the dock's tolerances of it, along its line and its normal
+    rest, est, soles = e.get('rest'), g['est']['pos'], g['s']['feet']
+    mid = [p + sum(float(f['sole'][i]) - float(est[i]) for f in soles) / len(soles) for p, i in ((gx, 0), (gz, 2))]
+    offs = [] if rest is None else [(mid[0] - rest[0], mid[1] - rest[1])]
     a_par = max(s_par - se2.STOP_M, e['d_stage'])
     stop = e['way'][0] if e['way'] else (e['x_dock'] + a_par * e['nx'], e['z_dock'] + a_par * e['nz'])
     gap, closing = se2.closing(vx_w, vz_w, stop[0] - gx, stop[1] - gz)
@@ -258,9 +268,11 @@ def step_errand(g, gym, heard_fn, heard_say_fn):
                                        <= stride.STRIDE_M + voxels.CELL_M * float(len(e['way']) > 1))
     d_out = max(e['d_stage'], e.get('d_most', 0.0))
     ctx = _Context(g, {
-        'gx': gx, 'gz': gz, 'pyaw': pyaw, 's_par': s_par, 'v_par': v_par, 's_par_back': s_par_back, 's_perp': s_perp,
-        's_perp_stop': s_perp_stop, 's_perp_side': s_perp_side,
-        'way_left': -e.get('side_from', s_perp) * (e['tx'] * libm.cos(pyaw) - e['tz'] * libm.sin(pyaw)),
+        'gx': gx, 'gz': gz, 'pyaw': pyaw, 's_par': s_par, 's_perp': s_perp, 's_perp_stop': s_perp_stop,
+        'off_dock': abs(s_perp) > e['lat_tol'] or not e.get('through', True) and s_par > poise.HALF_M + e['standoff'] + se2.BACK_STOP_M,
+        'placed': rest is not None and float(g['a'][modal.STANCE].min()) > 0.5
+                  and all(abs(dx * e['tx'] + dz * e['tz']) <= e['lat_tol'] and abs(dx * e['nx'] + dz * e['nz']) <= se2.BACK_STOP_M
+                          for dx, dz in offs),
         'door_out': (s_par < -min(stride.STRIDE_M, d_out - 1.5 * stride.STRIDE_M)
                      and d_out + s_par <= max(closing * t_stop, 1.5 * stride.STRIDE_M)),
         'stops_in': not e['way'] and (s_par_stop <= e['d_stage'] and abs(s_perp_stop) <= e['lat_tol']
@@ -288,8 +300,6 @@ def step_errand(g, gym, heard_fn, heard_say_fn):
     })
     ctx['turns'] = _TURNS.get(e['phase'], lambda _g, _e, _c: 0.0)(g, e, ctx)
     nxt, say = next(((phase, say) for on, phase, say in rows if on(ctx, e)), (e['phase'], meanwhile))
-    if nxt != e['phase'] and nxt in ('side', 'back'):
-        e['stepped'], e['side_from'] = False, ctx['s_perp']
     e['phase'] = nxt
     say(g, gym, e, ctx, heard_fn, heard_say_fn)
     _watched(g, e)

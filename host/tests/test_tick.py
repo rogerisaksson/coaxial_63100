@@ -371,9 +371,9 @@ def _sync_control(g1, g2, skip):
 
 def test_the_robots_motion_control_in_c_is_its_python_twins(report, _c):
     """Each pass of `motion.control` on `motion.laid`'s C and compiled hooks beside a twin session rebound to
-    `tools.cores.motion.twins` after `gc.collect()` from the same state - through an open-chain walk and a closed-chain
-    bed lie (`chained` 0 and 1): every array and scalar written matches bit for bit (`exact_host`), or within 1e-9 on
-    the robot's law's arrays and 1e-5 through the normal equations where numpy dispatches elsewhere."""
+    `tools.cores.motion.twins` after `gc.collect()` from the same state - through an open-chain walk, told a point (2) and
+    not, and a closed-chain bed lie (`chained` 0 and 1): every array and scalar written matches bit for bit
+    (`exact_host`), or within 1e-9 on the law's arrays and 1e-5 through the normal equations."""
     import gc
     from machine.law import motion
     from machine.process import worker
@@ -381,16 +381,17 @@ def test_the_robots_motion_control_in_c_is_its_python_twins(report, _c):
     from tools.sim import told
     skip = CONTROL_SKIP | set(c_motion.HOOKS)
     tally = {'passes': 0, 'apart': 0, 'law_bad': 0, 'solve_bad': 0, 'law_err': 0.0, 'err': 0.0}
-    chains, pair, real = set(), [], motion.control
+    chains, pair, real, told_at = set(), [], motion.control, []
 
     def beside(g, dt):
         if not pair or g is not pair[0]:
             return real(g, dt)
         g2 = pair[1]
+        worker.told_rest(g, (told_at or [None])[0])
         _sync_control(g, g2, skip)
         real(g, dt)
         real(g2, dt)
-        chains.add(int(g.get('chained', 0)))
+        chains.add(int(g.get('chained', 0)) + 2 * bool(told_at))
         tally['passes'] += 1
         law_arrs = [(g[k], g2[k]) for k in CONTROL_ARRAYS]
         solve_arrs = [(g['seat_f'], g2['seat_f']), (g['drives'][1]['tau'], g2['drives'][1]['tau']),
@@ -419,8 +420,10 @@ def test_the_robots_motion_control_in_c_is_its_python_twins(report, _c):
         c_motion.twins(s2['g'])
         gc.collect()
         pair[:] = [s1['g'], s2['g']]
-        for _ in range(900):
+        for k in range(1800):
+            told_at[:] = told_at or [s1['g']['est']['pos'][[0, 2]] + (0.1, 0.0)] * (k >= 900)
             worker.stepped(s1)
+        told_at.clear()
         r1, r2 = told.Run('bed_behind'), told.Run('bed_behind')
         c_motion.twins(r2.s['g'])
         gc.collect()
@@ -431,7 +434,7 @@ def test_the_robots_motion_control_in_c_is_its_python_twins(report, _c):
         motion.control = real
     exact = c_motion.exact_host()
     near = not tally['law_bad'] and not tally['solve_bad']
-    ok = tally['passes'] >= 3000 and {0, 1} <= chains and (not tally['apart'] if exact else near)
+    ok = tally['passes'] >= 3000 and {0, 1, 2} <= chains and (not tally['apart'] if exact else near)
     report.check('its motion.control in C is the robot\'s python twins, %d passes (chained %s)'
                  % (tally['passes'], sorted(chains)), ok,
                  '%(apart)d apart, law %(law_err).3g (%(law_bad)d), max %(err).3g (%(solve_bad)d)' % tally)

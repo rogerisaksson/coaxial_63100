@@ -244,8 +244,9 @@ def test_the_robots_gaps_as_numpys_einsums(report):
 
 def test_the_planner_and_errand_rows_do_not_toggle(report):
     """`route.planned` within `passed` next to grown cells returns empty stops instead of detouring out and back;
-    and `errand.step_errand` in `'settle'` and `'done'` ignores standing postural sway velocity (`s_perp_side`) when
-    the robot's position `s_perp` is within `lat_tol`, waiting for `still` before re-settling from `'done'`."""
+    and `errand.step_errand` in `'settle'` and `'done'` reads the robot's position `s_perp` within `lat_tol`, not its
+    standing sway's velocity, waiting for `still` before re-settling from `'done'`; `'place'` holds till its soles
+    stand about the point told it."""
     import numpy as np
     from machine.law import latent
     from machine.process import worker
@@ -296,7 +297,7 @@ def test_the_planner_and_errand_rows_do_not_toggle(report):
     g['heading'] = float(edge.yaw(g['sense'])) + 0.38
     steer.steer(g, s['gym'], lambda _g, _gym, cmd: told_tw.append(cmd['twist']), 0.38, 1.0, 0.8, 0.38)
     d = g['world'].data
-    was_q0, was_q2, was_hd, was_vel = float(d.qpos[0]), float(d.qpos[2]), g['heading'], g['est']['vel'].copy()
+    was_q0, was_q2, was_hd = float(d.qpos[0]), float(d.qpos[2]), g['heading']
     er.update(phase='door', through=True, hdd=0.0, nx=0.0, nz=-1.0, tx=-1.0, tz=0.0, d_stage=1.2,
               x_dock=0.74, z_dock=3.48, way=[(0.74, 4.68)], curve=())
     d.qpos[0], d.qpos[2], g['heading'] = 0.50, 2.60, 0.0
@@ -308,16 +309,20 @@ def test_the_planner_and_errand_rows_do_not_toggle(report):
     d.qpos[0], d.qpos[2], g['heading'] = was_q0, was_q2, was_hd
     report.check('steer measures CONE from held walking heading, and door aims in before threshold and holds hdd past',
                  told_tw == [(0.8, 0.0, 0.0)] and in_hd > 0.10 and abs(out_hd) < 1e-6, (told_tw, in_hd, out_hd))
-    er.update(phase='side', stepped=False, side_from=0.12, lat_tol=0.15,
-              x_dock=float(d.qpos[0]) - 0.12 * er['tx'], z_dock=float(d.qpos[2]) - 0.12 * er['tz'])
-    g['est']['vel'][0], g['est']['vel'][2] = -0.35 * er['tx'], -0.35 * er['tz']
+    from machine.way import furniture
+    q, est, soles = furniture.where(g), g['est']['pos'], g['s']['feet']
+    mid = [float(q[i]) + sum(float(f['sole'][i]) - float(est[i]) for f in soles) / len(soles) for i in (0, 2)]
+    er.update(phase='place', lat_tol=0.06, rest=(mid[0] + 0.12 * er['tx'], mid[1] + 0.12 * er['tz']))
     errand.step_errand(g, s['gym'], worker.heard, lambda *_a: None)
-    g['est']['vel'][:] = was_vel
+    off_rest = er['phase']
+    er.update(phase='place', rest=(mid[0], mid[1]))
+    errand.step_errand(g, s['gym'], worker.heard, lambda *_a: None)
     curve, _last = route.rounded(np.ones(route._grid()[1], bool), [(0.0, 0.0), (0.0, 1.5), (1.5, 1.5)])
     speeds = np.asarray(curve)[:, 3]
-    report.check('side waits for a real foot lift even inside lat_tol, and rounded corner pace stays above spin threshold',
-                 er['phase'] == 'side' and float(speeds.min()) >= route.CORNER_SPEED > route.SLOWEST,
-                 (er['phase'], float(speeds.min())))
+    report.check('place holds 0.12 m off the point told it and is done as its soles stand about it, and rounded '
+                 'corner pace stays above spin threshold',
+                 off_rest == 'place' and er['phase'] == 'done' and float(speeds.min()) >= route.CORNER_SPEED > route.SLOWEST,
+                 (off_rest, er['phase'], float(speeds.min())))
     from machine.texts import maneuver
     from machine.way import dock, furniture, words
     from machine.world import room

@@ -21,7 +21,7 @@ void   wbc_imp_hurried(const wbc_imp_t *k, const double aside[2], double om, con
 double wbc_imp_cruises(const wbc_imp_t *k, double way, double drive, double turns, double going, double phi_w);
 void   wbc_imp_meets(const wbc_imp_t *k, const double xi[2], const double c[3], const double flat[2][2],
                      double cruise, double om, double turns, double wide, double across, double reach,
-                     double apart, const double planted[2], double meet[2][2]);
+                     double apart, const double planted[2], const double rest[2], double on, double meet[2][2]);
 void   wbc_imp_guarded(const wbc_imp_t *k, const double meet[2][2], const double over[2], const double flat[2][2],
                        double apart, const double planted[2], double held[2][2]);
 /** machine.law.stride.ducked: the robot's height's sidechain, (latch, envelope) `held` in place, the duck and its
@@ -69,7 +69,7 @@ void wbc_imp_landings(const wbc_imp_t *k, const double *y, const double *fr, dou
                       const double flat[2][2], const double xi[2], double *cruise, double om, double turns, double wide,
                       double across, double reach, const double stood[2], const double u[2], const double flying[2],
                       double meet[2][2], double top[2], double land[2], double adj[2], double over[2],
-                      double flown, double *apart);
+                      double flown, const double rest[2], double *apart);
 double wbc_imp_floor_at(const double *along, const double *rise, int told, double s);
 double wbc_imp_floor_mean(const wbc_imp_t *k, const double *along, const double *rise, int told, double s0, double s1);
 

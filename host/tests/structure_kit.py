@@ -455,11 +455,11 @@ def test_twins_and_errand_rows(r):
     ret = next(n.value for n in ast.walk(fn_rows) if isinstance(n, ast.Return) and isinstance(n.value, ast.Dict))
     by_ph = {k.value: ast.unparse(v) for k, v in zip(ret.keys, ret.values)
              if isinstance(k, ast.Constant) and isinstance(k.value, str)}
-    side_leak = [p for p, src in by_ph.items() if p != 'side' and 's_perp_side' in src]
+    place_leak = [p for p, src in by_ph.items() if p != 'place' and "'placed'" in src]
     done_first = by_ph['done'].split("'settle'")[0]
-    r.check('errand phases close, only side reads s_perp_side, and done re-settles only once still',
-            not bad_dst and not side_leak and "'still'" in done_first,
-            'dst=%s leak=%s done=%s' % (bad_dst, side_leak, done_first))
+    r.check('errand phases close, only place reads placed, and done re-settles only once still',
+            not bad_dst and not place_leak and "'still'" in done_first,
+            'dst=%s leak=%s done=%s' % (bad_dst, place_leak, done_first))
     plan_src = ast.unparse(_fn_ast('machine/way/route.py', 'planned'))
     r.check('route.planned guards passed distance before calling way()',
             plan_src.index('passed') < plan_src.index('way('))

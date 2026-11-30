@@ -148,11 +148,6 @@ def _looking(g, sc, at):
             'way': [], 'curve': (), 'k': 0, 'held': (), 'slot': -1, 'face': None, 'docks': (), 'scanned': False}
 
 
-def _told(twist):
-    """A row's word: `twist`, the robot's heading the dock's."""
-    return lambda g, gym, er, c, heard_fn, _say_fn: tell(g, gym, heard_fn, {'heading': er['hdd'], 'twist': twist})
-
-
 def _begun(g, gym, er, c, heard_fn, _say_fn):
     """A thing found looking round, within reach: the errand on it (`_laid`), stood."""
     er.update(_laid(g, er['kind'], c['seen'], er.get('at')), phase=er['phase'])
@@ -410,18 +405,18 @@ def _retreat(g, gym, er, c, heard_fn, _say_fn):
     tell(g, gym, heard_fn, {'twist': (-se2.BACK_SPEED, 0.0, 0.0)})
 
 
-def _to_line(g, gym, er, c, heard_fn, _say_fn):
-    """Sidestepping toward the dock's line, facing away from the prop."""
-    from machine.law import modal, se2
-    er['stepped'] = bool(er.get('stepped') or float(g['a'][modal.STANCE].min()) < 0.5)
+def _placing(g, gym, er, c, heard_fn, heard_say_fn):
+    """Still off its dock: the point to come to rest over told the robot (`resting`) - on the dock's line where
+    its heels are the stunt's standoff off the edge, or where it stands along it going through -, and the robot
+    stepping onto it on the spot, its heading the dock's (`place`, `stride.meets`)."""
+    from machine.law import poise
+    along = c['s_par'] if er['through'] else poise.HALF_M + er['standoff']
+    er['rest'] = (er['x_dock'] + along * er['nx'], er['z_dock'] + along * er['nz'])
     g['has_heading'], g['target_heading'] = 1.0, er['hdd']
-    tell(g, gym, heard_fn, {'heading': er['hdd'], 'twist': (0.0, math.copysign(se2.STRAFE_SPEED, c['way_left']), 0.0)})
+    heard_say_fn(g, gym, {e[0]: e for e in gym}['place'])
 
 
-def _to_edge(g, gym, er, c, heard_fn, _say_fn):
-    """Backing onto the edge, the robot's heading bent toward the dock's line as it bears from the robot's
-    stage: bent as the dock bears from its, it came to it 0.5 rad askew and sat on its edge."""
-    from machine.law import modal, stride
-    er['stepped'] = bool(er.get('stepped') or float(g['a'][modal.STANCE].min()) < 0.5)
-    g['has_heading'] = 1.0
-    g['target_heading'] = er['hdd'] + libm.arctan2(c['s_perp'], max(er['d_stage'], stride.STRIDE_M))
+def _rested(g, gym, er, c, heard_fn, heard_say_fn):
+    """The robot's soles about the point told it: stood, the point told on till its stunt begins, so the steps
+    its stop takes land on it too."""
+    heard_say_fn(g, gym, {e[0]: e for e in gym}['stand'])

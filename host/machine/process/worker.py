@@ -144,6 +144,16 @@ def told_floor(g, profile):
     fr[modal.MAP_N] = float(len(pts))
 
 
+def told_rest(g, at):
+    """A point told the robot to come to rest over into its frame (`modal.REST_*`): x and z in its estimate's
+    frame; None forgets it."""
+    from machine.law import modal
+    fr = g['fr']
+    fr[modal.REST_ON] = float(at is not None)
+    if at is not None:
+        fr[modal.REST_AT] = at
+
+
 #: A hop's charge, 0 to 1, when a `hop` is said without one (the page says it with; tools/sim/knobs.py `charge`).
 HOP_CHARGE = 0.0
 #: A pass of the robot's world, s; its drives' torque, power and watts averaged over AVERAGE_S; a wear
@@ -295,6 +305,7 @@ def stepped(s):
             gaits.halted(g, s['gym'])
             gaits.slowed(g)
             _errand().step_errand(g, s['gym'], heard, gaits.heard_say)
+            told_rest(g, _errand().resting(g))
             governed.govern_twist(g, s['gym'], DT)
             if g['n'] % g['every'] == 0:
                 kt = g.get('_key_twist', (0.0, 0.0, 0.0))

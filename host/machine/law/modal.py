@@ -81,7 +81,10 @@ ELBOW0 = slice(MAP_N + 1, MAP_N + 3)
 #: And the robot's way's turn since each sole was planted, rad (`se2.twisted`), naught for one in the air: a
 #: standing sole's side is read on its way as it lay when it was planted (`stride.meets`).
 PLANTED = slice(MAP_N + 3, MAP_N + 5)
-FRAME = MAP_N + 5
+#: And a point told the robot to come to rest over (`worker.told_rest`), x and z in its estimate's frame, and
+#: whether one is told (1) or none (0): its steps land its capture point on it (`stride.meets`).
+REST_AT, REST_ON = slice(MAP_N + 5, MAP_N + 7), MAP_N + 7
+FRAME = MAP_N + 8
 #: The loop's ask, flat: each sole standing (1) or not; the robot's centre of mass's acceleration and
 #: each sole's, world; the pelvis's and the trunk's pitch wanted, rad; each knee's fold over its
 #: posture and its rate; whether a turn is asked; the robot's knees' bend with its height; its

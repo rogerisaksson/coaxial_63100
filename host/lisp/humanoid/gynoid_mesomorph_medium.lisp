@@ -90,6 +90,17 @@
 ;; spin right: the same stepping, the robot's twist's yaw the other way
 (derive spin_right spin_left
   (phase turn))
+;; place: the spin's stepping with no yaw told, on the spot - each sole landing where the robot comes to rest
+;; over the point told it (`worker.told_rest`, `stride.meets`): a dock's last steps. Sidestepped there instead,
+;; the robot went 0.11-0.20 m a step whatever its speed told and stopped 3-7 cm off its 5 cm band, three times
+(defbehavior place
+  (phase tread (use reverse_gait)
+    (duration 60s) (blend_duration 360ms)
+    (latent_targets (mode_axial_compression 0.045) (mode_stance_width 0.14))
+    (cpg_config
+      (frequency 0.96Hz)
+      (amplitude mode_lateral_shift 0.27) (amplitude mode_sagittal_drive 0.04)
+      (amplitude mode_limb_lift 0.85))))
 
 ;; turn left: forward cruise with left yaw turn
 (defbehavior turn_left

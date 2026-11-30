@@ -40,6 +40,8 @@ ALONG, LEFT, UP = 0, 1, 2
 LIMBS = np.array([1.0, -1.0])
 #: The robot's way as each sole was planted in, turned since: none.
 UNTURNED = np.zeros(2)
+#: No point told.
+UNTOLD = np.zeros(2)
 #: A unit of the robot's drive, a limb's place from its centre of mass along its way, m; of its
 #: soles' rock, a sole's pitch, rad.
 STRIDE_M, ROCK_RAD = _G['stride_m'], _G['rock_rad']
@@ -169,12 +171,14 @@ def cruises(way, drive, turns, going, phi_w):
     return clip(cruise, going - AHEAD_M_S, going + AHEAD_M_S)
 
 
-def meets(xi, c, flat, cruise, om, turns, wide, across=0.0, reach=REACH_M, apart=APART_M, planted=UNTURNED):
+def meets(xi, c, flat, cruise, om, turns, wide, across=0.0, reach=REACH_M, apart=APART_M, planted=UNTURNED,
+          rest=UNTOLD, on=0.0):
     """Where each sole lands (2, 2: along, across): meeting the robot's capture point `xi`, a step's offset
     short of it along its `cruise` and the sole's own side of it by `wide` (`e^(omega t)` on lost 0.06 m/s a
     landing; half a step ahead went 0.2 m/s). Within `reach` of `c`, and `apart` (or `wide` sidestepping) its
     own side of the other sole `flat` as planted (`planted` rad the robot's way turned since, so an inside
-    sole in a begun turn never lands under its centre)."""
+    sole in a begun turn never lands under its centre). Told a point `rest` (`on`, framed as `xi`): where the capture
+    point meets it as the other lands."""
     step_s = np.pi / np.maximum(turns, TINY)
     grown = libm.exp(om * step_s)
     led = LEADS * np.maximum((xi[ALONG] - c[ALONG]) - cruise / om, -0.04)
@@ -182,6 +186,9 @@ def meets(xi, c, flat, cruise, om, turns, wide, across=0.0, reach=REACH_M, apart
     led_lat = s_ac * clip(s_ac * (xi[LEFT] - c[LEFT]) - 1.35 * np.abs(across) / om, -0.052, 0.042)
     meet = xi - np.stack([LAND_SHARE * (cruise * step_s / (grown - 1.0)) - led + 0.0 * LIMBS,
                           -led_lat - LIMBS * wide / (grown + 1.0)], axis=1)
+    told = np.stack([(xi[ALONG] + (xi[ALONG] - rest[ALONG]) / (grown - 1.0)) + 0.0 * LIMBS,
+                     (xi[LEFT] + (xi[LEFT] - rest[LEFT]) / (grown - 1.0)) + LIMBS * (0.5 * wide) / (grown + 1.0)], axis=1)
+    meet = meet + on * (told - meet)
     landed = c[ALONG] + clip(meet[:, ALONG] - c[ALONG], -reach, reach)
     side = flat[::-1, LEFT] + (flat[::-1, ALONG] - landed) * libm.tan(planted[::-1])
     thresh = 0.07 - 0.06 * SEA_ROLL * (1.0 - clip(np.abs(cruise) / 0.05, 0.0, 1.0))

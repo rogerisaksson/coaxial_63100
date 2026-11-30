@@ -27,7 +27,7 @@ from machine.body import gait
 from machine.senses import borne
 from machine.law import latent, poise, rocker, stride, swing, treads, vault
 from machine.law.posed import posed
-from machine.law.modal import ANKLE_H, AXIAL, AXIAL_M, BEGUN, BEND, BORNE, CELL, CLEAR_M, COM, COM_ACC, DRIVE, DT, DUCKING, EDGE, FLOOR, G, GOING, GRIP, GROUND, HANDS, DIP, AIM, MEET, STRODE, HEELED, HIP, HIPS_BY, HOT, KNEE, LATERAL, LEAD, LET_GO, LIFT, LOAD, LOWEST, MAP_ALONG, MAP_AT, MAP_N, MAP_RISE, MAP_WAY, MASS, NEED, OUTSIDE, PITCH, PLANTED, PITCH_RAD, PREFOLD, PROP, RAISE, REACH0, RESTS, ROCK, ROT, SAGITTAL, SETTLE, SOLE, SOLE_ACC, SPLIT, STANCE, STRIDES, SWINGS, TILT, TILT_RATE, TIPPED, UNIT, VCOM, VHEAD, VSOLE, W0, WEIGHT, WIDTH, reading, shortened, under
+from machine.law.modal import ANKLE_H, AXIAL, AXIAL_M, BEGUN, BEND, BORNE, CELL, CLEAR_M, COM, COM_ACC, DRIVE, DT, DUCKING, EDGE, FLOOR, G, GOING, GRIP, GROUND, HANDS, DIP, AIM, MEET, STRODE, HEELED, HIP, HIPS_BY, HOT, KNEE, LATERAL, LEAD, LET_GO, LIFT, LOAD, LOWEST, MAP_ALONG, MAP_AT, MAP_N, MAP_RISE, MAP_WAY, MASS, NEED, OUTSIDE, PITCH, PLANTED, PITCH_RAD, PREFOLD, PROP, RAISE, REACH0, REST_AT, REST_ON, RESTS, ROCK, ROT, SAGITTAL, SETTLE, SOLE, SOLE_ACC, SPLIT, STANCE, STRIDES, SWINGS, TILT, TILT_RATE, TIPPED, UNIT, VCOM, VHEAD, VSOLE, W0, WEIGHT, WIDTH, reading, shortened, under
 from machine.law.poise import HALF_M, TINY
 from machine.law.stride import ALONG, LEFT, LIMBS, UP
 from machine.law.swing import BETWEEN, FREE_BY, HOT3
@@ -99,7 +99,7 @@ def ask(out, y, fr, a):
     # along the way the centre of mass is damped to the cruise, not to the soles' middle: damped to that it
     # stopped between steps and each sole waited for its
     lat_dc = stepping * lat0
-    cruise, across = stride.cruises(way, sway[DRIVE], turns, a[GOING], phi_w), 2.5 * lat_dc
+    cruise, across, rest = _resting(fr, rot, xi, turns, a[GOING], stride.cruises(way, sway[DRIVE], turns, a[GOING], phi_w), 2.5 * lat_dc)
     dv2 = libm.sq(v[ALONG] - cruise - HALF_M * rate[SAGITTAL]) + libm.sq(v[LEFT] - across - fr[W0] * rate[LATERAL])
     dvh = np.array([vh[ALONG] - v[ALONG] - HALF_M * PITCH_RAD * rate[PITCH], vh[LEFT] - v[LEFT], vh[UP] - v[UP]])
     dvh4 = libm.sq(dvh * dvh)
@@ -139,7 +139,7 @@ def ask(out, y, fr, a):
     # a sole lands no further from the robot than its leg can push along itself inside its grip's cone: on
     # ice (0.1) a sole landed 0.3 m ahead of it as the other slid, slid too, and the robot fell
     reach = np.minimum(stride.REACH_M, (bears @ y[GRIP]) * (c[UP] - fr[FLOOR]))
-    cruise, meet, top, land, adj, over, apart = _landings(y, fr, a, rot, c, flat, xi, cruise * (np.abs(out[latent.ASKED][DRIVE]) > TINY), om, turns, 2.0 * fr[W0] * (1.0 + ref[WIDTH]), across, reach, stood, u, flying, flew)
+    cruise, meet, top, land, adj, over, apart = _landings(y, fr, a, rot, c, flat, xi, cruise * (np.abs(out[latent.ASKED][DRIVE]) > TINY), om, turns, 2.0 * fr[W0] * (1.0 + ref[WIDTH]), across, reach, stood, u, flying, flew, rest)
     tip, tipping, tipped = rocker.rocks(ref[ROCK], rate[ROCK], acc[ROCK])
     a[PREFOLD], short = rocker.folds(off * (1.0 - u), y[LOAD], fr[KNEE] + a[BEND])
     a[HEELED], flatten, a[EDGE], rounds, reach_h = rocker.heels(
@@ -184,7 +184,18 @@ def ask(out, y, fr, a):
     return a
 
 
-def _landings(y, fr, a, rot, c, flat, xi, cruise, om, turns, wide, across, reach, stood, u, flying, flown):
+def _resting(fr, rot, xi, turns, going, cruise, across):
+    """The robot's `cruise` and `across`, and a point told it to come to rest over (`stride.meets`), its way's frame
+    as `xi`: told, its cruise closes its capture point's gap to it in a step, no faster than its `going`'s own, and
+    no speed aside - its rhythm's sway steps it there; along, its law held it 11 cm short without that cruise."""
+    at = fr[REST_AT]
+    rest = np.array([rot[ALONG][0] * at[0] + rot[ALONG][2] * at[1], rot[LEFT][0] * at[0] + rot[LEFT][2] * at[1]])
+    closing = poise.clip((rest[ALONG] - xi[ALONG]) * (np.maximum(turns, TINY) / np.pi),
+                         going - stride.AHEAD_M_S, going + stride.AHEAD_M_S)
+    return cruise + fr[REST_ON] * (closing - cruise), across * (1.0 - fr[REST_ON]), rest
+
+
+def _landings(y, fr, a, rot, c, flat, xi, cruise, om, turns, wide, across, reach, stood, u, flying, flown, rest):
     """Where each sole lands on a floor told the robot (`treads.footholds`, its frame's map): (its
     cruise no faster than a tread a step, each landing (2, 2) its way's frame, the highest floor
     between each sole and its landing, m, the landing's floor over the felt one, m, and what each
@@ -195,7 +206,8 @@ def _landings(y, fr, a, rot, c, flat, xi, cruise, om, turns, wide, across, reach
     is picked by where it will touch down - its natural landing carried the cruise over the
     swing's time left (`u`, `flying`): `meets` is exact at touchdown and sits at the stance sole
     at lift-off - and kept in `a[CELL]` as it swings. Nothing told, the landings as `stride.meets`
-    has them, cleared, and the apart they lie at (none thrown aloft, `flown`: no sole stands to lie apart of); what felled the robot: findings/stairs.md.
+    has them, cleared, and the apart they lie at (none thrown aloft, `flown`: no sole stands to lie apart of), a point `rest`
+    told the robot to come to rest over landed on (`stride.meets`); what felled the robot: findings/stairs.md.
     `cruise` is the robot's cruise while its drive is asked and none once it is let go (`latent.ASKED`): a stop's first step, planned on the march's cruise still
     running down, landed 1 cm ahead of its centre and 23 cm short of its capture point (0.82 m/s), it ran on to 1.24 and the next step braked it
     at 3.48 of its weight; on `stride.cruises` of none, floored at its going less AHEAD_M_S, the stop's steps kept 2-5 cm of a walk's offset short of its
@@ -212,11 +224,11 @@ def _landings(y, fr, a, rot, c, flat, xi, cruise, om, turns, wide, across, reach
     step_s = np.pi / np.maximum(turns, TINY)
     left_s = step_s * (1.0 - u * flying)
     apart = stride.APART_M * np.minimum(wide / (2.0 * fr[W0]), 1.0) * (1.0 - flown)
-    meet = stride.meets(xi, c, flat, cruise, om, turns, wide, across, reach, apart, fr[PLANTED])
+    meet = stride.meets(xi, c, flat, cruise, om, turns, wide, across, reach, apart, fr[PLANTED], rest, fr[REST_ON])
     s_meet = (meet @ xz) @ way - start
     run = treads.footholds(fr[MAP_ALONG], fr[MAP_RISE], told, s_meet, s_meet + cruise * left_s, s_now, s_com, reach, hold, gap, cruise * step_s)[3]
     cruise = np.minimum(cruise, run.min() * turns / np.pi)
-    meet = stride.meets(xi, c, flat, cruise, om, turns, wide, across, reach, apart, fr[PLANTED])
+    meet = stride.meets(xi, c, flat, cruise, om, turns, wide, across, reach, apart, fr[PLANTED], rest, fr[REST_ON])
     s_meet = (meet @ xz) @ way - start
     s_new, top, land, _run, a[CELL] = treads.footholds(
         fr[MAP_ALONG], fr[MAP_RISE], told, s_meet, s_meet + cruise * left_s, s_now, s_com, reach, hold, gap, cruise * step_s)
