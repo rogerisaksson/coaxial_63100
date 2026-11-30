@@ -5,9 +5,16 @@
     recorder.badge(rec)                              # '\u25cf REC \u2839 1 234' while it records
     recorder.corner(rec, width)                      # the same in a drawing's top-right corner
     path = recorder.saved(rec)                       # R again: recordings/humanoid_<time>_<commit>.csv
+    with recorder.kept(lambda: recorder.ended(state)):   # the page's loop: a closed console writes it too
+        ...
+    path = recorder.ended(state)                     # the page's end: one still running written, once
 """
+import contextlib
 import csv
 import os
+import signal
+import sys
+import threading
 import time
 
 from coaxial.graphics.callouts import packed
@@ -18,6 +25,66 @@ RECORDINGS = introspect.RECORDINGS
 #: The counter's wheel: a cell on per row written; its inks in a drawing.
 SPIN = '\u280b\u2819\u2839\u2838\u283c\u2834\u2826\u2827\u2807\u280f'
 INK, GROUND = (255, 96, 96), (10, 22, 35)
+#: The console's events that end a page with no `finally` of its own (Windows' SetConsoleCtrlHandler): its window
+#: closed, its user logged off, the machine shut down - CTRL_CLOSE_EVENT, CTRL_LOGOFF_EVENT, CTRL_SHUTDOWN_EVENT.
+CLOSED = (2, 5, 6)
+#: A recording taken to be written by one hand alone: R, the page's end and its console's close at once.
+_ENDING = threading.Lock()
+#: The console handlers held while their pages run: a callback the system holds must live as long.
+_HELD: list = []
+
+
+def ended(holder, key='recording', folder=None, stop=None):
+    """The recording `holder[key]` still running as its page ends, written once - `stop()` before it, what records
+    beside it let go (the robot's loop's own) -, however the page ends (left, Ctrl+C, a fault, its console closed:
+    `kept`): its path, None with none running. Left running, R's rows were never written: the page ended without R
+    again and its run was lost."""
+    with _ENDING:
+        rec, holder[key] = holder.get(key), None
+    if rec is None:
+        return None
+    if stop is not None:
+        with contextlib.suppress(Exception):
+            stop()
+    return saved(rec, folder)
+
+
+@contextlib.contextmanager
+def kept(write):
+    """A page's loop run with `write()` (`ended`'s) called where its console goes with it unended: on Windows its
+    window closed, its user logged off or the machine shut down (CLOSED, written in the seconds the system grants
+    before it ends the process); on POSIX its terminal hung up or the page terminated (SIGHUP, SIGTERM: the page ends
+    through its own `finally`). Let go as the loop ends: a page entered again holds one of its own."""
+    if sys.platform == 'win32':
+        import ctypes
+        from ctypes import wintypes
+
+        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.DWORD)
+        def closing(event):
+            if event in CLOSED:
+                with contextlib.suppress(Exception):
+                    write()
+            return False
+        _HELD.append(closing)
+        ctypes.windll.kernel32.SetConsoleCtrlHandler(closing, True)
+        try:
+            yield
+        finally:
+            ctypes.windll.kernel32.SetConsoleCtrlHandler(closing, False)
+            _HELD.remove(closing)
+        return
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+
+    def ending(_signum, _frame):
+        raise SystemExit(0)
+    was = {sig: signal.signal(sig, ending) for sig in (signal.SIGHUP, signal.SIGTERM)}
+    try:
+        yield
+    finally:
+        for sig, handler in was.items():
+            signal.signal(sig, handler)
 
 
 def started(name, header):

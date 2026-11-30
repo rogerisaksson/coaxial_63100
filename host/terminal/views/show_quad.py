@@ -390,18 +390,23 @@ def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, loo
                           tr_rows, shown_t, art, yaw=yaw)
 
     try:
-        leaving = run_view(board_view, terminal, 1.0 / max(args.hz, 0.5), args.frames, draw,
-                           on_input=lambda _keys, moved: wheeled(zoomed, moved), pad=craft_keys.PAD, state=held,
-                           mouse=True, select=frozenset(), scroll_keys=False)
+        with recorder.kept(lambda: recorder.ended(held)):
+            leaving = run_view(board_view, terminal, 1.0 / max(args.hz, 0.5), args.frames, draw,
+                               on_input=lambda _keys, moved: wheeled(zoomed, moved), pad=craft_keys.PAD, state=held,
+                               mouse=True, select=frozenset(), scroll_keys=False)
     except RuntimeError as exc:
         say('fail', 'flight', str(exc))
     finally:
+        try:     # a flight R left recording written as the page ends
+            written = recorder.ended(held)
+        except OSError as exc:
+            written = 'not written: %s' % exc
         apart.close(wait=3.0)
         drawing.close()
         sys.stdout.write('\n')
         closing([('rotors', close_note or ('%s drives off, gates off, %s %s closed'
-                                           % (word, word, 'Renode boards' if emu else 'stand-ins')))],
-                terminal, 0)
+                                           % (word, word, 'Renode boards' if emu else 'stand-ins')))]
+                + ([('recording', written)] if written else []), terminal, 0)
     return answer(leaving)
 
 

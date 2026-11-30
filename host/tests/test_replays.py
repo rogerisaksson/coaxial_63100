@@ -61,6 +61,44 @@ def test_r_records_and_saves(report):
         humanoid_keys.RECORDINGS = was
 
 
+def test_a_recording_left_running_is_written_once(report):
+    """A page ended with R's recording still running (`humanoid_keys.left`, `recorder.ended`): its CSV written once,
+    the robot's loop's own recording let go before it; none running, nothing written. A console's close held while
+    the page's loop runs (`recorder.kept`) and let go after it."""
+    import signal
+    import tempfile
+    from terminal.ui import recorder
+    from terminal.views import humanoid_keys
+    sent: list = []
+    body = type('Body', (), {'send': lambda self, **cmd: sent.append(cmd)})()
+    was, humanoid_keys.RECORDINGS = humanoid_keys.RECORDINGS, tempfile.mkdtemp()
+    try:
+        st = {'recording': None, 'recorded': None, 'yaw': 60.0, 'body': body}
+        humanoid_keys._recorded(st)
+        recorder.added(st['recording'], [[0.0] * len(humanoid_keys.HEADER)])
+        path, again, none = humanoid_keys.left(st), humanoid_keys.left(st), humanoid_keys.left({'recording': None})
+        rows = []
+        if path is not None:
+            with open(path, newline='', encoding='utf-8') as f:
+                rows = list(csv.reader(f))
+        report.check("left running: its CSV written once with its row, the loop's own let go first; none, nothing",
+                     len(rows) == 2 and again is None and none is None and st['recording'] is None
+                     and sent[-1] == {'record': None}, (path, again, sent))
+    finally:
+        humanoid_keys.RECORDINGS = was
+    if sys.platform == 'win32':
+        before = len(recorder._HELD)
+        with recorder.kept(lambda: None):
+            during = len(recorder._HELD)
+        ok, seen = during == before + 1 and len(recorder._HELD) == before, (before, during, len(recorder._HELD))
+    else:
+        handler = signal.getsignal(signal.SIGTERM)
+        with recorder.kept(lambda: None):
+            swapped = signal.getsignal(signal.SIGTERM)
+        ok, seen = swapped is not handler and signal.getsignal(signal.SIGTERM) is handler, (handler, swapped)
+    report.check("a console's close held while the page's loop runs, let go after it", ok, seen)
+
+
 def _replay(path):
     """A test of one kept replay: replayed to its last row, standing."""
     def test(report):
@@ -76,7 +114,7 @@ def _replay(path):
     return test
 
 
-ROSTER = [test_r_records_and_saves] + [_replay(path) for path in REPLAYS]
+ROSTER = [test_r_records_and_saves, test_a_recording_left_running_is_written_once] + [_replay(path) for path in REPLAYS]
 
 
 def main(argv=None):

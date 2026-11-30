@@ -18,8 +18,8 @@ the tree does not hold stops it. What GitHub's last host run left red is laid at
 suites_failed.FAILED_FIRST and staged too (tools/dev/ci.py): a run here leads with it. A tree no whole relay
 ran, or one whose relay is redder than that run, is told - it can break on CI -, never stopped
 (tools/dev/verified.py; `run_tests.py --verify` lays the relays). Once the rest passes,
-every recording (introspect.RECORDINGS) is removed (purged()): each was made at the commit this one
-leaves behind (machine/process/commit.py); one a writer holds open is kept and named.
+every recording (introspect.RECORDINGS) last written more than two days ago is removed (purged(), KEPT_S); one a
+writer holds open is kept and named.
 """
 import contextlib
 import os
@@ -211,17 +211,29 @@ def held(path, laid):
     return True, ''
 
 
-def purged(folder=RECORDINGS):
-    """Every recording under `folder` removed, its folders emptied, `folder` kept: (how many, those a
-    writer holds open - kept, relative to `folder`)."""
+#: How long a recording is kept after it was last written, s - two days, the user's word: removed at the commit after
+#: one made at the commit before it, a run recorded and looked into the next morning was gone.
+KEPT_S = 2 * 24 * 3600.0
+
+
+def purged(folder=RECORDINGS, now=None, kept_s=KEPT_S):
+    """Every recording under `folder` last written over `kept_s` before `now` (this moment) removed, its folders left
+    empty removed, `folder` kept: (how many, those a writer holds open - kept, relative to `folder`)."""
+    now = time.time() if now is None else now
     gone, kept = 0, []
     for root, dirs, files in os.walk(folder, topdown=False):
         for name in files:
+            path = os.path.join(root, name)
             try:
-                os.remove(os.path.join(root, name))
+                if now - os.path.getmtime(path) <= kept_s:
+                    continue
+            except OSError:          # gone since the walk read it
+                continue
+            try:
+                os.remove(path)
                 gone += 1
             except OSError:
-                kept.append(os.path.relpath(os.path.join(root, name), folder))
+                kept.append(os.path.relpath(path, folder))
         for name in dirs:
             with contextlib.suppress(OSError):
                 os.rmdir(os.path.join(root, name))
@@ -282,7 +294,7 @@ def main():
         print('pre-commit: ' + line)
     gone, kept = purged() if code == 0 else (0, [])
     if gone or kept:
-        print('pre-commit: %d recording%s removed, made at the commit this one follows%s'
+        print('pre-commit: %d recording%s removed, written over two days ago%s'
               % (gone, '' if gone == 1 else 's', ''.join('\n  kept, held open: ' + k for k in kept)))
     return code
 

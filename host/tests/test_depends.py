@@ -154,26 +154,33 @@ def test_the_tree_writes_what_it_asks(report):
                  'there', found == [], '; '.join(found) or counted)
 
 
-def test_a_commit_removes_every_recording(report):
-    """`pre_commit.purged` on a folder laid here: each recording, in it and in a folder of it, removed; the
-    folder kept, emptied."""
+def test_a_commit_removes_recordings_older_than_two_days(report):
+    """`pre_commit.purged` on a folder laid here: each recording last written over two days ago (KEPT_S), in it and
+    in a folder of it, removed, and a folder it left empty with it; one written since kept, and its folder."""
     import shutil
+    import time
     from tools.dev import pre_commit
-    folder = tempfile.mkdtemp()
-    os.mkdir(os.path.join(folder, 'sub'))
-    for name in ('page.csv', 'gate.jsonl', os.path.join('sub', 'gate.jsonl')):
+    folder, now = tempfile.mkdtemp(), time.time()
+    for sub in ('old', 'mixed'):
+        os.mkdir(os.path.join(folder, sub))
+    days = {'page.csv': 3.0, 'gate.jsonl': 1.0, os.path.join('old', 'gate.jsonl'): 2.5,
+            os.path.join('mixed', 'old.csv'): 9.0, os.path.join('mixed', 'new.csv'): 0.1}     # since last written
+    for name, d in days.items():
         with open(os.path.join(folder, name), 'w', encoding='utf-8') as f:
             f.write('{}\n')
-    got = pre_commit.purged(folder)
-    left = os.listdir(folder)
+        os.utime(os.path.join(folder, name), (now - d * 86400.0, now - d * 86400.0))
+    got = pre_commit.purged(folder, now=now)
+    left = sorted(os.path.relpath(os.path.join(r, n), folder) for r, _d, fs in os.walk(folder) for n in fs)
+    subs = sorted(d for d in os.listdir(folder) if os.path.isdir(os.path.join(folder, d)))
     shutil.rmtree(folder, ignore_errors=True)
-    report.check('three recordings removed, none kept, the folder left empty', got == (3, []) and left == [],
-                 (got, left))
+    report.check('the three over two days old removed, the two newer kept, the folder they emptied gone',
+                 got == (3, []) and left == sorted(['gate.jsonl', os.path.join('mixed', 'new.csv')])
+                 and subs == ['mixed'] and pre_commit.KEPT_S == 2 * 24 * 3600.0, (got, left, subs))
 
 
 ROSTER = (test_a_requirement_is_asked_by_the_name_it_writes, test_the_lock_pins_what_is_asked,
           test_windows_linux_and_ci_run_the_same_modules, test_a_module_s_distribution_is_written,
-          test_the_tree_writes_what_it_asks, test_a_commit_removes_every_recording)
+          test_the_tree_writes_what_it_asks, test_a_commit_removes_recordings_older_than_two_days)
 
 
 def main(argv=None):

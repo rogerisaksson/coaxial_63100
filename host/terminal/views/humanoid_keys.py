@@ -129,6 +129,13 @@ def _recorded(state):
     state['recorded'] = recorder.saved(rec, RECORDINGS)
 
 
+def left(state):
+    """The page's recording still running as the page ends, written (`recorder.ended`), the robot's loop's own let go
+    before it so its writer drains ahead of the robot's process: its path, None with none."""
+    body = state.get('body')
+    return recorder.ended(state, folder=RECORDINGS, stop=None if body is None else lambda: body.send(record=None))
+
+
 def pad():
     """The keys that move the robot as last seen (`polled`'s) and the twist they asked."""
     return {'keys': dict.fromkeys(('w', 's', 'a', 'd', 'q', 'e', 'shift'), False), 'last_seen': {},

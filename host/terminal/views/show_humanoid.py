@@ -21,7 +21,7 @@ from terminal import boards
 from terminal.loader import answer
 from terminal.views import gym, viewpoint
 from terminal.views.humanoid_column import RAD_S, actual, boxes, telemetry_core
-from terminal.views.humanoid_keys import CHARGE_MAX_N, PAD, charging, clicked, frame, heard, pad, rows_of
+from terminal.views.humanoid_keys import CHARGE_MAX_N, PAD, charging, clicked, frame, heard, left, pad, rows_of
 from terminal.views.playback import Playback
 from terminal.views.scanner import VisionScanner, docked_vision
 from terminal.ui import bindings, recorder, screen as _screen
@@ -339,10 +339,16 @@ def main(argv=None):
         if args.prompt:
             gym.submit_prompt(state, args.prompt)
         wheeled = lambda _keys, wheel: viewpoint.zoomed(state, max(0.5, 1.0 + wheel)) if wheel else None
-        leaving = run_view(board_view, terminal, 1.0 / max(1.0, args.hz), args.frames, draw, on_input=wheeled,
-                           pad=PAD, state=state, **viewpoint.mouse(state, lambda: size_of(
-                               board_view, args, below=state['drawer']['rows']), clicked))
+        with recorder.kept(lambda: left(state)):
+            leaving = run_view(board_view, terminal, 1.0 / max(1.0, args.hz), args.frames, draw, on_input=wheeled,
+                               pad=PAD, state=state, **viewpoint.mouse(state, lambda: size_of(
+                                   board_view, args, below=state['drawer']['rows']), clicked))
     finally:
+        # a recording R left running written first, the robot's loop's own let go before its process ends
+        try:
+            written = left(state)
+        except OSError as exc:
+            written = 'not written: %s' % exc
         gym.release(state)
         if state.get('emu') is not None:
             state['emu'].close()
@@ -353,7 +359,8 @@ def main(argv=None):
         sys.stdout.write('\n')
         emu = state.get('emu')
         closing([('body', 'stopped, the robot\'s process ended'),
-                 ('boards', emu.closed_note() if emu else 'none - every drive was simulated')], terminal, 0)
+                 ('boards', emu.closed_note() if emu else 'none - every drive was simulated')]
+                + ([('recording', written)] if written else []), terminal, 0)
     return answer(leaving)
 
 
