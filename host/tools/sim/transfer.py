@@ -52,10 +52,12 @@ def under(m, d, mj, body, root):
     return math.inf, '-'
 
 
-def reading(window, every, asked=(), joints=ARMS, said=()):
+def reading(window, every, asked=(), joints=ARMS, said=(), seat=None, chained=False, latent=()):
     """`each(s)`: a row every `every` s within `window` (s, s) - the parts' loads, shears and slips, the limbs'
     heights over what is under them, `joints`' targets and angles, the centre of mass ahead of the feet, the law's
-    ask's fields `asked`, the step's ask's or the law's values `said`."""
+    ask's fields `asked`, the step's ask's or the law's values `said`; on the seat geom `seat` as test_chair_seated
+    measures it (`sat`); the closed chains' own lines on the pass (`chained`, `chain_trace.bodily` and
+    `kinematics`); the latent's output fields named (`latent`, its OUT's)."""
     import numpy as np
     from machine.process import introspect, sprung
     from machine.stack import chain
@@ -101,10 +103,38 @@ def reading(window, every, asked=(), joints=ARMS, said=()):
         across = np.array([ahead[2], 0.0, -ahead[0]])
         over = float((com - rf) @ across / ((lf - rf) @ across))
         step = 'chain' if chain.chained(g.get('ask') or {'stance': (False, False)}) else 'upright'
+        outs = snap['latent']['out']
+        told += ['%s %s' % (k, ' '.join('%s %+.3f' % (n, float(np.ravel(v)[0])) for n, v in outs[k].items())
+                            if isinstance(outs[k], dict) else ' '.join('%+.3f' % v for v in np.ravel(outs[k])))
+                 for k in latent]
+        told += [sat(m, d, seat, ahead)] if seat else []
         print('ROW %.3f %-20s %-7s | %s | %s | %s | %+.3f %.2f | %s' % (
             g['t'], sprung.doing(g), step, '  '.join(parts), '  '.join(limbs), ' '.join(arms),
             float((com - feet) @ ahead), over, '  '.join(told)))
+        if chained:
+            from tools.cores import step as glue
+            from tools.sim import chain_trace
+            chain_trace.bodily(g, m, d)
+            chain_trace.kinematics(snap, g, m, d, glue.regime())
     return each
+
+
+def sat(m, d, seat, ahead):
+    """The robot on the seat geom `seat` as test_chair_seated measures it: its pelvis's depth past the seat's front
+    edge and its offset across, m; the seat's tilt and the trunk's from plumb, deg, and the trunk's lean along the
+    robot's way `ahead` (+ forward); each hand on its thigh (1 a contact) and its gap to it, m."""
+    import numpy as np
+    import test_chair_seated as judged
+    from machine.body import figure
+    gid = m.geom(seat).id
+    frame = d.geom_xmat[gid].reshape(3, 3)
+    pel = frame.T @ (d.xpos[m.body('pelvis').id] - d.geom_xpos[gid])
+    up = d.xmat[m.body('torso').id].reshape(3, 3)[:, 1]
+    hands = judged._hand_thigh_stats(m, d, figure)
+    return 'seat depth %.3f aside %+.3f tilt %.2f trunk %.2f lean %+.3f hands L %d %.4f R %d %.4f' % (
+        pel[2] + m.geom_size[gid][2], pel[0], math.degrees(math.acos(min(1.0, float(frame[1, 1])))),
+        math.degrees(math.acos(min(1.0, float(up[1])))), float(up @ ahead), hands['left'][0], hands['left'][1],
+        hands['right'][0], hands['right'][1])
 
 
 def errand(each):
@@ -134,6 +164,28 @@ def errand(each):
     run(5.0)
     worker.apply(s, {'say': 'rise_chair'})
     run(6.0)
+    return s
+
+
+def chair(each):
+    """test_errands' chair case as the test steps it (`test_chair_and_bed_seated_and_rising`): the chair behind the
+    robot's scene, a second, sit_chair, six seconds, rise_chair and seven more - `each(s)` after every step: the
+    session."""
+    from machine.process import worker
+    from machine.world import physics
+    physics.ROOM, physics.SIGHT = 0.0, 0.0
+    s = worker.session()
+
+    def run(seconds):
+        for _ in range(int(round(seconds / worker.DT))):
+            worker.stepped(s)
+            each(s)
+    worker.apply(s, {'scenario': 'chair_behind'})
+    run(1.0)
+    worker.apply(s, {'say': 'sit_chair'})
+    run(6.0)
+    worker.apply(s, {'say': 'rise_chair'})
+    run(7.0)
     return s
 
 
@@ -185,6 +237,7 @@ def trial(each, scene, wobble):
 def main(argv=None):
     p = argparse.ArgumentParser(description=(__doc__ or '').split('\n\n')[0])
     p.add_argument('--errand', action='store_true', help="test_errands' F sit and rise from a chair, as the test steps it")
+    p.add_argument('--chair', action='store_true', help="test_errands' chair case, as the test steps it")
     p.add_argument('--trial', default=None, help="test_chair_seated's trial: chair_behind or lodge")
     p.add_argument('--scene', default='flat', help='else the scene the words are said in (`scenarios`)')
     p.add_argument('--say', nargs='*', default=None, help='the words said, each WORD@S (at SAID_S where none)')
@@ -194,12 +247,16 @@ def main(argv=None):
     p.add_argument('--every', type=float, default=0.1, help='s between rows')
     p.add_argument('--ask', nargs='*', default=(), help="the law's ask's fields a row reads (`modal`'s, e.g. STANCE)")
     p.add_argument('--said', nargs='*', default=(), help="the step's ask's or the law's values a row reads, by key")
+    p.add_argument('--seat', default=None, help="the seat geom a row reads the robot on, as test_chair_seated does "
+                                                "(chair_seat; the lodge's seat)")
+    p.add_argument('--latent', nargs='*', default=(), help="the latent's output fields a row reads (its OUT's, e.g. ASKED)")
+    p.add_argument('--chain', action='store_true', help="the closed chains' own lines after each row (chain_trace.bodily, kinematics)")
     p.add_argument('--joints', nargs='*', default=ARMS, help="the drives whose targets a row reads against their angles")
     args = p.parse_args(argv)
     from tools.sim.footing import SAID_S
-    each = reading(tuple(args.rows), args.every, args.ask, args.joints, args.said)
-    if args.errand or args.trial:
-        s = errand(each) if args.errand else trial(each, args.trial, args.wobble)
+    each = reading(tuple(args.rows), args.every, args.ask, args.joints, args.said, args.seat, args.chain, args.latent)
+    if args.errand or args.trial or args.chair:
+        s = errand(each) if args.errand else chair(each) if args.chair else trial(each, args.trial, args.wobble)
         fell = s['fallen_at']
     else:
         from tools.sim import scenarios

@@ -298,7 +298,10 @@ def step(b, s, ask, regime, stopped=False, compliant='sensed'):
     loose = [chain_qp.freed(int(patch[i]), int(body[i]), free) for i in range(k)]
     let = [not loose[i] and keys[i] in b.chain_let for i in range(k)]
     holds = [not loose[i] and not let[i] for i in range(k)]
-    stick = [holds[i] and bears[i] and not sled[i] for i in range(k)]
+    # a seat bearing the robot sticks while nothing tells it to slide, as a hand does: left free, the plan slid the
+    # robot's pelvis back at 1.1 m/s^2 where the seat's friction held it (20 N on a thigh), its trunk drifting
+    told = slide[0] != 0.0 or slide[2] != 0.0
+    stick = [holds[i] and bears[i] and (not sled[i] or not told) for i in range(k)]
     maps = chain_qp.affine(Minv, Mpg, rhs0, held, Jp, Jg, dJv, Q, S, np.ascontiguousarray(R[:, P]),
                            np.ascontiguousarray(R[:, given]), r, np.ascontiguousarray(M[np.ix_(A, np.concatenate([P, given]))]),
                            h[A], np.ascontiguousarray(J[:, A]), nd)

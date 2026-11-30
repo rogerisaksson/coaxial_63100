@@ -209,10 +209,12 @@ def latched(y, rot, a, dt):
     The furniture's share ramped to PROP_ON, a brush of the bed's frame at the dock, 0.07 of the robot,
     counted 0.07, its parry stepped it back into it and over the edge; reclining on the bed's
     edge it went 0.66, 0, 0.17, 0.71 in a second, each zero dropped the bed from the robot's support, the
-    robot's soles lifted in turn and it slid onto the mattress."""
+    robot's soles lifted in turn and it slid onto the mattress. A palm still bearing on what bears the robot holds
+    its support however little it bears that pass: let go under the release while the robot's hands rested on the
+    seat at 8-15 N after a dip, its capture point stepped it out of the crouch onto one sole (test_errands' chair)."""
     share, latched = y[PROP] + y[PALMS].sum(), a[PROPPED]
     on = (1.0 - latched) * float(share >= PROP_ENGAGE)
-    under = latched * float(share < PROP_RELEASE)
+    under = latched * float(share < PROP_RELEASE) * float(y[PALMS].sum() <= 0.0)
     a[PROPPED_BELOW] = under * (a[PROPPED_BELOW] + dt)
     a[PROPPED_SINCE] = (1.0 - on) * (a[PROPPED_SINCE] + dt)
     off = under * float(a[PROPPED_SINCE] >= PROP_BLANK_S) * float(a[PROPPED_BELOW] >= PROP_DWELL_S)

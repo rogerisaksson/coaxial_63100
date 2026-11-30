@@ -15,7 +15,9 @@ double wbc_imp_latched(const wbc_imp_t *k, const double *y, const double *fr, co
      */
   const double share = y[k->y_prop] + (y[k->y_palms] + y[k->y_palms + 1]), latched = a[k->a_propped];
   const double struck = (1.0 - latched) * (double)(share >= k->prop_engage);
-  const double under = latched * (double)(share < k->prop_release);
+  /* a palm still bearing holds the support however little it bears (machine.senses.borne.latched) */
+  const double under = (latched * (double)(share < k->prop_release))
+                       * (double)((y[k->y_palms] + y[k->y_palms + 1]) <= 0.0);
   double       way4[4][3], freed;
 
   wbc_mm3(&k->blas, &corner[0][0], 4, rot, 1, &way4[0][0]);

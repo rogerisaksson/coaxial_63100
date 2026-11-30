@@ -380,14 +380,16 @@ int wbc_chain_qp(wbc_step_t *p, int np_, int ng, int k3, const double *held, con
   m.nz = unknowns(p, Q, slide, Jv, width, S, mu, bears, sled, mode, st);
   nu = nd + m.nz;
   /* a touching contact's normal is held unless let go or on a foot told free; an anchor's tangents stick where its
-     patch bears (machine.stack.chain.step) */
+     patch bears, a seat's too while nothing tells the robot to slide (machine.stack.chain.step) */
+  const int told = (slide[0] != 0.0) || (slide[2] != 0.0);
+
   for (int i = 0, at = 0; i < k; i++)
   {
     const int loose = freed(p, i);
 
     let[i] = !loose && let[i];
     holds[i] = !loose && !let[i];
-    stick[i] = holds[i] && bears[i] && !sled[i];
+    stick[i] = holds[i] && bears[i] && (!sled[i] || !told);
     zrow[i] = at;
     at += (holds[i] ? 2 : 3) + (width[i] == 3 ? 8 : 0) + (mode[i] == 1 ? 2 : 0);
   }
