@@ -178,7 +178,7 @@ def _leaning():
 def leaned(read):
     """`somatic.leaned` in C (wbc_borne_leaned) on the contacts `read` (`laid`'s) last read - the robot's law reads
     them each pass after them -: (the lever's share, numpy's float64 or 0.0 with none but its hands; its hands' share
-    sat, a float). Their dicts walked in numpy, 107 us of a law pass seated."""
+    for its balance, a float). Their dicts walked in numpy, 107 us of a law pass seated."""
     from machine.body.figure import ANKLE_H
     from machine.law import modal
     from machine.senses.observer import TINY

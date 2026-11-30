@@ -27,6 +27,7 @@ from numpy._core.umath import clip as CLIP  # pyright: ignore[reportAttributeAcc
 from machine.texts import kernel, ortho
 from machine.law import impedance, latent, modal, stride
 from machine.moves import seated
+from machine.senses.borne import PROP_ENGAGE
 from machine.senses.observer import TINY
 from machine.stack.rounds import ROOM
 from machine.body.figure import ANKLE_H, SHANK, THIGH
@@ -104,34 +105,42 @@ def capped(hips, sole0, sole1, told, edge, rot, along, weight, sat, lever_, prop
     told_cap = np.where(said > 0.0, weight * told[ortho.FURNITURE].sum() / np.maximum(said, TINY), np.inf)
     told_hand = np.where(said > 0.0, weight * told[ortho.PALMAR] / np.maximum(said, TINY), 0.0)
     braced = np.maximum(told_hand, propped_ * weight)
+    # told to bear on its soles and its hands alone, the robot's hands bear what its balance needs of them (`propped`)
+    # and no less than latches them as its support (PROP_ENGAGE), their told share at most: the whole of it, a loose
+    # chair's seat bore 150 N of its fists with its centre of mass over its soles and tipped; its balance's alone,
+    # its fists unloaded off the seat, its support let go and its capture point stepped it from its crouch
+    alone = (told[ortho.FURNITURE].sum() <= 0.0) & (told[ortho.PALMAR] > 0.0)
+    folded = np.where(rho.mean() < THIGH / LEG_M, sat * braced + (1.0 - sat) * weight * (told[ortho.PALMAR] > 0.0),
+                      told_hand)
     return (np.clip(edge + equinus, -1.0, 1.0), rot.reshape(3, 3).T @ local, np.maximum(told_cap, lever_ * weight),
-            np.where(rho.mean() < THIGH / LEG_M, sat * braced + (1.0 - sat) * weight * (told[ortho.PALMAR] > 0.0),
-                     told_hand),
+            np.where(alone, np.minimum(told_hand, np.maximum(propped_, PROP_ENGAGE) * weight), folded),
             np.where(np.abs(along) > 0.0, np.where(along > 0.0, CAPS[1], CAPS[0]) * weight, np.inf))
 
 
 def leaned(s, way, weight):
     """(`lever`, `propped`) of the robot's sensed state `s` along its `way`, of its `weight`: what bears the robot
-    but its hands must take of it, its hands' share sat - in C on borne's contacts where the robot's law laid it
-    (`tools.cores.borne.leaned`, `g['leaned']`)."""
+    but its hands must take of it, its hands' share for its balance - in C on borne's contacts where the robot's
+    law laid it (`tools.cores.borne.leaned`, `g['leaned']`)."""
     return lever(s, way, weight), propped(s, way)
 
 
 def propped(s, way):
-    """The share of the robot's weight its hands must take for its balance once sat, by the lever's
-    rule: its capture point along its `way` behind its seat's contacts (`borne`'s body
-    patches and its told seat lying on the floor, `emancipation.lying`) toward its hands' middle -
-    the robot's pendulum's omega over its seat's height; all of it with no seat or hands. Folded on the
+    """The share of the robot's weight its hands must take for its balance, by the lever's rule: its capture
+    point along its `way` behind what else bears it - its seat's contacts (`borne`'s body patches and its told seat
+    lying on the floor, `emancipation.lying`), else its soles' polygon's rear edge (ROOM[1] behind their middle,
+    `lever`'s) - toward its hands' middle, the robot's pendulum's omega over that support's height; none with no
+    hands. Off a seat onto its soles, its centre of mass 10-12 cm behind their middle and its hands told none,
+    its capture point stepped the robot out of its crouch onto one sole (test_chair_seated). Folded on the
     floor the robot's hands took up to all of it as it sat too, carried it a millimetre over
     its seat and it bore 0 N; by the robot's centre of mass alone they let it roll back over the
     robot's buttocks onto the floor."""
     from machine.senses.borne import CARPAL
     seat = [c['p'] for c in s.get('contacts', ()) if c.get('patch', 0) < CARPAL]
     hands = [c['p'] for c in s.get('contacts', ()) if c.get('carpal')]
-    if not len(seat) or not len(hands):
-        return float(len(hands) > 0)
-    middle = _middle(seat)
-    at, palm = way @ middle, way @ _middle(hands)
+    if not len(hands):
+        return 0.0
+    middle = _middle(seat or [f['sole'] for f in s['feet']])
+    at, palm = way @ middle - (0.0 if seat else ROOM[1]), way @ _middle(hands)
     c, v = np.asarray(s['com'], float), np.asarray(s['vcom'], float)
     xi = c + v / np.sqrt(modal.G / max(float(c[1]) - float(middle[1]), ANKLE_H))
     return float(CLIP((at - way @ xi) / np.maximum(at - palm, 1e-3), 0.0, 1.0))

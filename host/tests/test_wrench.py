@@ -119,11 +119,12 @@ def test_a_patch_splits_as_felt(report):
 
 
 def test_the_robots_lean_hands_it_to_its_soles(report):
-    """A rise's preload (`maneuver._panned`): what bears the robot panned to the plantar share its cross-fade
+    """A rise's preload (`supported.panned`): what bears the robot panned to the plantar share its cross-fade
     waits for (the handover's liftoff, 0.82), the robot's ZMP in its support, the kernel's egress slide
-    forward, its legs' springs back from the seat's gain by that share (`maneuver._legs`); the fade onto
-    the robot's soles ends the slide."""
-    from machine.texts import acts, maneuver
+    forward, its legs' springs back from the seat's gain by that share (`supported.legs`); the fade onto
+    the robot's soles ends the slide. Off a seat over the robot's popliteal height its dismount lands it on its
+    soles and its fists alone, and its lean pans its fists onto its soles."""
+    from machine.texts import acts, maneuver, ortho
     from machine.law import somatic
     from machine.moves import seated
     low = (seated.POPLITEAL, 0.17, 0.0, 0.0, None)  # a seat the robot's feet reach: over it the robot's dismount lands it on them
@@ -143,11 +144,15 @@ def test_the_robots_lean_hands_it_to_its_soles(report):
                  ' seat\'s %.0f to the robot\'s rest\'s %.0f' % (k_lean, k_seat, k_rest),
                  k_seat < k_lean < k_rest and abs(k_lean - (k_seat + 0.82 * (k_rest - k_seat))) < 1e-6 * k_rest, '')
     high = maneuver.phases('rise_chair')  # the suite's 450 mm seat, over the robot's popliteal height
-    landed = next(q for q in high if q.weighs is not None and q.weighs[0] >= 1.0)
-    report.check('off a seat over the robot\'s popliteal height its dismount lands it all on its soles, its ZMP in its support'
-                 ' and its legs at their rest (%.0f N/m) from then on' % landed.springs['mode_lateral_shift'][0],
-                 all(q.zmp == acts.SUPPORT for q in high[high.index(landed):])
-                 and landed.springs['mode_lateral_shift'][0] == k_rest, [q.zmp for q in high])
+    landed = next(q for q in high if q.weighs is not None and q.weighs[0] + q.weighs[ortho.PALMAR] >= 1.0)
+    leaned = next(q for q in high if q.stage == 'preload')
+    report.check('off a seat over the robot\'s popliteal height its dismount lands it on its soles and fists alone %s,'
+                 ' its ZMP in its support and its legs at their rest (%.0f N/m) from then on; its lean pans its fists'
+                 ' onto its soles %s' % (landed.weighs, landed.springs['mode_lateral_shift'][0], leaned.weighs),
+                 landed.weighs[0] < 1.0 and landed.weighs[ortho.PALMAR] > 0.0
+                 and all(q.zmp == acts.SUPPORT for q in high[high.index(landed):])
+                 and landed.springs['mode_lateral_shift'][0] == k_rest
+                 and leaned.weighs[0] == 1.0 and leaned.weighs[ortho.PALMAR] == 0.0, [q.zmp for q in high])
 
 
 def test_a_slide_said_rides_the_robots_row(report):

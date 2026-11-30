@@ -2,8 +2,10 @@
 """The robot's transfer on what bears it: each part's load, shear against its friction, and slip.
 
     python tools/sim/transfer.py --errand --rows 11.4 17.0              # test_errands' sit and rise from a chair
+    python tools/sim/transfer.py --trial chair_behind --wobble -0.0002  # test_chair_seated's trial (or lodge)
     python tools/sim/transfer.py --scene chair_behind --say sit_chair rise_chair@8.97 --rows 8.9 16
     python tools/sim/transfer.py --scene flat --say scoot_floor --rows 4 9 --every 0.05
+    python tools/sim/transfer.py --trial chair_behind --ask STANCE LET_GO --joints left_hip left_knee
 
 A run read by the hook the robot's loop calls each pass (`introspect.Tap`) - read only, nothing wrapped: test_errands'
 own F sit and rise as the test steps it (`--errand`: walked 2 s, stopped 4 s, a chair laid behind the robot,
@@ -11,8 +13,10 @@ sit_chair 5 s, rise_chair 6 s), or words said in a scene (`scenarios`). A row ev
 and its step (the upright one, or its closed chains' `chain.chained`); for each part (hands, pelvis, thighs, feet)
 what bears it as the world has it (`struck.rubbing`: N, its shear over its friction times its load, its slip m/s);
 how high each hand and each foot is over what lies under it and what that is (a ray straight down past its own
-body); each arm's drives' targets against their angles, deg; the robot's centre of mass ahead of its feet's middle,
-m. Nothing on a chair or a bed is named: what bears and what is under is the world's.
+body); each arm's drives' (or `--joints`') targets against their angles, deg; the robot's centre of mass ahead of
+its feet's middle, m, and how far across from its right foot to its left it stands (0 over the right, 1 over the left); the law's ask's fields named (`--ask`, `modal`'s), and its step's ask's or its
+law's own values by key (`--said`, e.g. hand_cap or sat). Nothing on a chair or a bed is named: what
+bears and what is under is the world's.
 """
 import argparse
 import math
@@ -48,14 +52,16 @@ def under(m, d, mj, body, root):
     return math.inf, '-'
 
 
-def reading(window, every):
+def reading(window, every, asked=(), joints=ARMS, said=()):
     """`each(s)`: a row every `every` s within `window` (s, s) - the parts' loads, shears and slips, the limbs'
-    heights over what is under them, the arms' targets and angles, the centre of mass ahead of the feet."""
+    heights over what is under them, `joints`' targets and angles, the centre of mass ahead of the feet, the law's
+    ask's fields `asked`, the step's ask's or the law's values `said`."""
     import numpy as np
     from machine.process import introspect, sprung
     from machine.stack import chain
     tap, at = introspect.Tap(), [window[0]]
-    print('ROW t doing step | part N shear/mu slip ... | limb height over-what ... | arm target/angle ... | com-feet')
+    print('ROW t doing step | part N shear/mu slip ... | limb height over-what ... | joint target/angle ... | com-feet over-left'
+          ' | ask ...')
 
     def each(s):
         g = s['g']
@@ -81,15 +87,23 @@ def reading(window, every):
         cmd = snap['drives']['cmd']
         arms = ['%s %+.0f/%+.0f' % (n.replace('left_', 'L').replace('right_', 'R'),
                                     math.degrees(cmd['target'].get(n, 0.0)),
-                                    math.degrees(float(d.qpos[m.jnt_qposadr[m.joint(n).id]]))) for n in ARMS]
+                                    math.degrees(float(d.qpos[m.jnt_qposadr[m.joint(n).id]]))) for n in joints]
+        ask = snap['impedance']['ask']
+        told = ['%s %s' % (k, ' '.join('%+.2f' % v for v in np.ravel(ask[k]))) for k in asked]
+        step_ask = g.get('ask') or {}
+        told += ['%s %s' % (k, ' '.join('%+.2f' % v for v in np.ravel(np.asarray(step_ask.get(k, g.get(k, np.nan)), float))))
+                 for k in said]
         R = d.xmat[m.body('pelvis').id].reshape(3, 3)
         ahead = R[:, 2] * np.array([1.0, 0.0, 1.0])
         ahead /= np.linalg.norm(ahead)
-        feet = 0.5 * (d.xpos[m.body('left_foot').id] + d.xpos[m.body('right_foot').id])
-        com = d.subtree_com[m.body_rootid[m.body('pelvis').id]]
+        lf, rf = d.xpos[m.body('left_foot').id], d.xpos[m.body('right_foot').id]
+        feet, com = 0.5 * (lf + rf), d.subtree_com[m.body_rootid[m.body('pelvis').id]]
+        across = np.array([ahead[2], 0.0, -ahead[0]])
+        over = float((com - rf) @ across / ((lf - rf) @ across))
         step = 'chain' if chain.chained(g.get('ask') or {'stance': (False, False)}) else 'upright'
-        print('ROW %.3f %-20s %-7s | %s | %s | %s | %+.3f' % (g['t'], sprung.doing(g), step, '  '.join(parts),
-                                                                 '  '.join(limbs), ' '.join(arms), float((com - feet) @ ahead)))
+        print('ROW %.3f %-20s %-7s | %s | %s | %s | %+.3f %.2f | %s' % (
+            g['t'], sprung.doing(g), step, '  '.join(parts), '  '.join(limbs), ' '.join(arms),
+            float((com - feet) @ ahead), over, '  '.join(told)))
     return each
 
 
@@ -123,20 +137,69 @@ def errand(each):
     return s
 
 
+def trial(each, scene, wobble):
+    """test_chair_seated's trial as it steps it (`_run_trial`): `scene` chair_behind on its own or the lodge's loose
+    chair in the room, laid turned `wobble` rad, half a second, sit_chair, its hold HOLD_S once seated, rise_chair till
+    it stands on its soles' share or RISE_S - `each(s)` after every step: the session."""
+    import numpy as np
+    import test_chair_seated as seated
+    from machine.law import modal
+    from machine.process import sprung, worker
+    from machine.world import physics, room
+    room_on, at = scene == 'lodge', (room.CHAIR_AT if scene == 'lodge' else None)
+    physics.ROOM, physics.SIGHT = float(room_on), 0.0
+    s = worker.session()
+    if not room_on:
+        worker.apply(s, {'scenario': scene})
+    g = s['g']
+    m, d = g['world'].model, g['world'].data
+    if wobble:
+        q, cw, sw = d.qpos[3:7].copy(), np.cos(wobble / 2.0), np.sin(wobble / 2.0)
+        d.qpos[3:7] = (q[0] * cw - q[2] * sw, q[1] * cw + q[3] * sw, q[2] * cw + q[0] * sw, q[3] * cw - q[1] * sw)
+        g['world']._mj.mj_forward(m, d)
+    for _ in range(500):
+        worker.stepped(s)
+        each(s)
+    worker.apply(s, {'say': 'sit_chair', **({'at': at} if at else {})})
+    held, until = None, (35.0 if room_on else 10.0) + seated.HOLD_S
+    while g['t'] < until and s['fallen_at'] is None and s['epoch'] == 0:
+        worker.stepped(s)
+        each(s)
+        if held is None and sprung.doing(g) == 'seated' and g.get('played') is None:
+            held = g['t']
+        if held is not None and g['t'] > held + seated.HOLD_S:
+            break
+    if s['fallen_at'] is None and held is not None:
+        worker.apply(s, {'say': 'rise_chair'})
+        t0, weight = g['t'], float(g['fr'][modal.WEIGHT])
+        while g['t'] < t0 + seated.RISE_S and s['fallen_at'] is None and s['epoch'] == 0:
+            worker.stepped(s)
+            each(s)
+            if (sprung.doing(g) in ('stand', 'rest') and g.get('played') is None and g['t'] >= t0 + 1.0
+                    and sum(g['loads']) / weight >= seated.BOUNDS['rise_soles_min_frac']):
+                break
+    print('held at %s, rise said %s' % (held, 'yes' if held is not None else 'no'))
+    return s
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=(__doc__ or '').split('\n\n')[0])
     p.add_argument('--errand', action='store_true', help="test_errands' F sit and rise from a chair, as the test steps it")
+    p.add_argument('--trial', default=None, help="test_chair_seated's trial: chair_behind or lodge")
     p.add_argument('--scene', default='flat', help='else the scene the words are said in (`scenarios`)')
     p.add_argument('--say', nargs='*', default=None, help='the words said, each WORD@S (at SAID_S where none)')
     p.add_argument('--secs', type=float, default=None, help="the said words' run, s (the window's end where none)")
     p.add_argument('--wobble', type=float, default=0.0, help='the robot laid turned this rad about up')
     p.add_argument('--rows', nargs=2, type=float, default=(11.4, 17.0), help='the window read, from..to s')
     p.add_argument('--every', type=float, default=0.1, help='s between rows')
+    p.add_argument('--ask', nargs='*', default=(), help="the law's ask's fields a row reads (`modal`'s, e.g. STANCE)")
+    p.add_argument('--said', nargs='*', default=(), help="the step's ask's or the law's values a row reads, by key")
+    p.add_argument('--joints', nargs='*', default=ARMS, help="the drives whose targets a row reads against their angles")
     args = p.parse_args(argv)
     from tools.sim.footing import SAID_S
-    each = reading(tuple(args.rows), args.every)
-    if args.errand:
-        s = errand(each)
+    each = reading(tuple(args.rows), args.every, args.ask, args.joints, args.said)
+    if args.errand or args.trial:
+        s = errand(each) if args.errand else trial(each, args.trial, args.wobble)
         fell = s['fallen_at']
     else:
         from tools.sim import scenarios

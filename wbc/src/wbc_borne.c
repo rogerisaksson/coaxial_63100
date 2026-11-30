@@ -596,19 +596,25 @@ int wbc_borne_leaned(const wbc_borne_t *b, const double way[3], const double sol
     need   = (gap > 0.0) ? npclip((rear - wbc_dot(l, way, 1, com, 1, 3)) / npmaximum(gap, tiny), 0.0, 1.0) : 0.0;
     out[0] = npmaximum(need - hands, 0.0);
   }
-  /* somatic.propped: the capture point behind the seat's contacts toward the hands' middle */
-  out[1] = (nh > 0) ? 1.0 : 0.0;
-  if ((ns > 0) && (nh > 0))
+  /* somatic.propped: the capture point behind what else bears the robot - its seat's contacts, else its soles'
+     rear edge - toward the hands' middle */
+  out[1] = 0.0;
+  if (nh > 0)
   {
-    double mid[3], hand[3], xi[3];
+    double mid[3] = {0.0, 0.0, 0.0}, hand[3], xi[3];
     double at, toward, root;
 
+    if (ns == 0)
+    {
+      summed(mid, sole0);
+      summed(mid, sole1);
+    }
     for (int j = 0; j < 3; j++)
     {
-      mid[j]  = seat[j] / (double)ns;
+      mid[j]  = (ns > 0) ? (seat[j] / (double)ns) : (mid[j] / 2.0);
       hand[j] = palm[j] / (double)nh;
     }
-    at     = wbc_dot(l, way, 1, mid, 1, 3);
+    at     = wbc_dot(l, way, 1, mid, 1, 3) - ((ns > 0) ? 0.0 : behind);
     toward = wbc_dot(l, way, 1, hand, 1, 3);
     root   = sqrt(g / npmax(com[1] - mid[1], ankle_h));
     for (int j = 0; j < 3; j++)

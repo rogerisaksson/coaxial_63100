@@ -182,7 +182,7 @@ def _resting(mode, gain, zeta, modes):
 def _gates(p, then, at, modes, body):
     """Gates a node at a time: high-Z the robot's modes' springs none, closed-loop its rest's, what bears it
     panned where they say so (a wake's pan to its soles, 0.85, capped the seat at 0.15 of it as it sat
-    upright: the handover's lean pans it, `maneuver._panned`)."""
+    upright: the handover's lean pans it, `supported.panned`)."""
     on = p['bridge-state'] == ':pwm-active-closed-loop'
     ms = p.get('torque-ramp-ms', p.get('torque-decay-ms'))
     return [Phase('wake' if on else 'rest', node, p['stagger-ms'], ms, {},

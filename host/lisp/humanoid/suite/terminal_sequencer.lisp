@@ -57,11 +57,14 @@
 ;; Down from a seat too high for the robot's feet onto them, as the kernel's egress from it lowers the robot on the
 ;; robot's arms (`specialize-for-overheight-seat` :egress, `xform-overheight-arm-dip-egress`): its joints
 ;; play its dismount (moves.lisp `chair-dismount`), its text's rows waiting, till its soles
-;; bear it; what bears it then all its soles, its shins 0.44 rad ahead of plumb where
+;; bear it; what bears it then its soles and its fists still on the seat, the kernel's arm dip's carpal boost
+;; (`specialize-with-carpal-seat-boost` 0.45) their share at most, its shins 0.44 rad ahead of plumb where
 ;; its dismount lands them, as the kernel's homotopy pans its seat onto its feet and the
-;; robot's wake latches it where its dismount left it. Told plumb ankles instead, the robot's
+;; robot's wake latches it where its dismount left it; its lean pans its fists onto its soles (`supported.panned`)
+;; as its centre of mass comes over them. Told plumb ankles instead, the robot's
 ;; scoot and lean asked its centre of mass 14 cm behind its soles' middle, pulling it back onto the chair's edge or
-;; into a step at stand.
+;; into a step at stand. Told its soles alone, its fists let go with its centre of mass 10-12 cm behind its soles'
+;; middle, and a turn of 0.0002 rad of where it sat stepped it out of its crouch onto one sole (test_chair_seated).
 (defmaneuver transfer-egress-dip [seated-state]
   (-> seated-state
       (stage-sequential-manifold
@@ -72,7 +75,7 @@
         :axial-yaw-ramp [0.0 -> 0.0]
         :counterweight-limb-sweep (:tibiofemoral-flex-rad [1.5708 -> 1.5708] :limb-lift 0.0)
         :talocrural-rad 0.44
-        :manifold-pan '((:plantar-bilateral 1.0) (:ischial-bilateral 0.0) (:scapular-dorsal 0.0) (:palmar-carpal-bilateral 0.0)))))
+        :manifold-pan '((:plantar-bilateral 0.55) (:ischial-bilateral 0.0) (:scapular-dorsal 0.0) (:palmar-carpal-bilateral 0.45)))))
 
 ;; Composite 1: Dock and sit on a rigid chair, the robot's hands on it where it stands over the robot's shins, then up
 ;; onto it where it is too high for the robot's feet - over its popliteal height -, as the kernel's sit morphs
