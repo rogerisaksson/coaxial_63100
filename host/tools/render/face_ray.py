@@ -10,7 +10,8 @@ if __package__ in (None, ''):
 
 from tools.render import csg, face_honeycomb as fh  # noqa: E402
 
-SCALE_M = 0.001292
+SCALE_M, HEAD_SX = 0.001292, 1.036
+_SV = (SCALE_M * HEAD_SX, SCALE_M, SCALE_M)
 HEAD_CENTER_Y, SURFACE_ARC_R, FRONT_MID_PX = 145.0, 68.0, 448.0
 ORIGIN_HEAD_M = (0.0, -0.0798, 0.0390)
 
@@ -24,22 +25,21 @@ _SPEC_TO_PRESET = {id(v): k for k, v in CANONICAL_CAMERAS.items()}
 
 
 def canon_to_head(pt_mm):
-    return fh.np_mod().asarray(pt_mm, float) * SCALE_M + ORIGIN_HEAD_M
+    return fh.np_mod().asarray(pt_mm, float) * _SV + ORIGIN_HEAD_M
 
 
 def head_to_canon(pt_m):
-    return (fh.np_mod().asarray(pt_m, float) - ORIGIN_HEAD_M) / SCALE_M
+    return (fh.np_mod().asarray(pt_m, float) - ORIGIN_HEAD_M) / _SV
 
 
 def canon_tris_to_head(tris_mm):
-    np = fh.np_mod()
-    return [(np.asarray(t, float) * SCALE_M + ORIGIN_HEAD_M, col) for t, col in tris_mm]
+    return [(fh.np_mod().asarray(t, float) * _SV + ORIGIN_HEAD_M, c) for t, c in tris_mm]
 
 
 def stl_roundtrip_tris(tris_m):
     if not tris_m:
         return []
-    q = (fh.np_mod().array([t for t, _c in tris_m], float) * 1e3).astype('f4').astype('f8') * 1e-3
+    q = (fh.np_mod().array([t for t, _ in tris_m], float) * 1e3).astype('f4').astype('f8') * 1e-3
     return [(q[i], tris_m[i][1]) for i in range(len(tris_m))]
 
 
@@ -87,7 +87,7 @@ def project_uv_batch(pts_canon_mm, preset_id, cam_delta=None):
     np = fh.np_mod()
     (ox, oy, oz), _t, fwd, right, up, _d, th, _a, w, h, dcx, dcy = _cam_basis(CANONICAL_CAMERAS[preset_id], cam_delta, preset_id)
     pts = np.asarray(pts_canon_mm, float)
-    vx, vy, vz = pts[:, 0] - ox, pts[:, 1] - oy, pts[:, 2] - oz
+    vx, vy, vz = pts[:, 0] * HEAD_SX - ox, pts[:, 1] - oy, pts[:, 2] - oz
     sc_z = (0.5 * h / th) / np.maximum(1e-6, vx * fwd[0] + vy * fwd[1] + vz * fwd[2])
     return (0.5 * w - 0.5 + dcx) + sc_z * (vx * right[0] + vy * right[1] + vz * right[2]), (0.5 * h - 0.5 + dcy) - sc_z * (vx * up[0] + vy * up[1] + vz * up[2]), int(w), int(h)
 
@@ -148,7 +148,7 @@ def fill_interior_holes(mask, max_area=900):
     lbl, num = np.asarray(res_l[0], dtype=np.int64), int(res_l[1])
     if num <= 0:
         return m.copy()
-    brd = set(np.unique(np.r_[lbl[0, :], lbl[-1, :], lbl[:, 0], lbl[:, -1]]))
+    brd = set(np.unique(np.r_[lbl[0], lbl[-1], lbl[:, 0], lbl[:, -1]]))
     cnt = np.bincount(lbl.ravel())
     return m | np.isin(lbl, [i for i in range(1, num + 1) if i not in brd and cnt[i] <= int(max_area)])
 

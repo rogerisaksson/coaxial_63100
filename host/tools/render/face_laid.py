@@ -171,7 +171,7 @@ def eye_lashes():
 def cranial_liner_shells():
     """Return `(left, right)` bilateral cranial liners."""
     np = np_mod()
-    specs = ((0.0, 1.95, 24.0, 44.0, 12, 12), (0.68, 2.28, -55.5, -16.0, 14, 11), (2.28, math.pi, -46.5, -16.0, 12, 7),
+    specs = ((0.0, 1.95, 24.0, 38.0, 10, 12), (0.68, 2.28, -55.5, -16.0, 14, 11), (2.28, math.pi, -46.5, -16.0, 12, 7),
              (0.68, 2.52, -16.0, 24.0, 10, 12), (0.0, 0.18, -50.0, 12.0, 9, 4),
              (0.18, 0.68, -54.0, -22.0, 9, 7), (0.40, 0.68, -22.0, 6.0, 7, 5), (0.43, 0.69, 6.0, 24.5, 6, 5))
 
@@ -326,7 +326,8 @@ def ear_microphones():
     nrm = np.array([float(nrm0[0]), -0.045, float(nrm0[2])], float)
     nrm /= max(float(np.linalg.norm(nrm)), 1e-12)
     pos = fr.canon_to_head(pt_mm + (0.95 + p['ear_inset']) * nrm0)
-    ht = min(0.0046, max(0.0030, (0.0863 - float(pos[0]) - 0.10 * re_m) / max(0.35, float(nrm[0]))))
+    ec = 0.0863 * fr.HEAD_SX
+    ht = min(0.0046, max(0.0030, (ec - float(pos[0]) - 0.10 * re_m) / max(0.35, float(nrm[0]))))
     col_t = (rev([(0.0140, -0.0034), (rc - 0.0018, -0.0034), (rc, 0.0), (rc, 0.42 * ht), (rc - 0.0016, 0.65 * ht), (0.0140, 0.65 * ht)], 2, (0.0, 0.0), 40, FRAME_VOID)
              + rev([(0.0042, 0.0002), (re_m, 0.0002), (re_m, 0.68 * ht), (re_m - 0.0020, ht), (0.0042, ht)], 2, (0.0, 0.0), 40, CRANIUM_DARK)
              + rev([(0.0, 0.0002), (0.0044, 0.0002), (0.0044, ht), (0.0032, ht - 0.0008), (0.0032, ht - 0.0022), (0.0, ht - 0.0022)], 2, (0.0, 0.0), 24, BOLT_RIM))
@@ -335,8 +336,8 @@ def ear_microphones():
     bas = np.stack([e1, np.cross(nrm, e1), nrm], axis=0)
     left = [(t @ bas + pos, c) for t, c in col_t] + socket_bolt(pos + (ht - 0.0003) * nrm, nrm, r_out=0.0032, h_out=0.00050, fn=18)
     mx = float(np.vstack([t for t, _ in left])[:, 0].max())
-    if mx > 0.0864:
-        left = [(t * (0.0863 / mx, 1.0, 1.0), c) for t, c in left]
+    if mx > ec + 0.0001:
+        left = [(t * (ec / mx, 1.0, 1.0), c) for t, c in left]
     res = {'left_ear_mic': left, 'right_ear_mic': mirror_x(left)}
     if not ck[4]:
         _EAR_CACHE.clear()
