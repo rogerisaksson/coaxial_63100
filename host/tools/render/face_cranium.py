@@ -25,7 +25,7 @@ TUNING = {
     'oled_z0': -0.0628, 'oled_sx': 1.0584, 'oled_sy': 1.4807, 'chin_z0': -0.0176,
     'chin_sx': 0.7169, 'chin_sy': 0.0000, 'jaw_f_x0': 13.4305, 'jaw_f_sy': 0.4139,
     'jaw_f_sz': 0.5047, 'jaw_r_x0': 3.4532, 'jaw_r_sy': 0.4728, 'jaw_r_sz': 0.4358,
-    'temp_xa': 68.9769, 'temp_xp': 65.2549, 'crown_off': -0.8289, 'occ_off': -0.7062,
+    'temp_xa': 67.3500, 'temp_xp': 68.6000, 'crown_off': -0.8289, 'occ_off': -0.7062,
     'ear_phi': 1.8679, 'ear_y': -10.6758, 'ear_inset': -2.5583, 'ear_r': 19.9332,
     'spine_dz': 1.5654, 'blade_r': 37.8000, 'bust_rx': 1.0568, 'cam_f_dy': 0.0000,
     'cam_s_dz': -0.1600, 'cam_p_dx': 0.0000, 'cam_b_dy': -1.2000,
@@ -205,12 +205,12 @@ def eval_temple_abs_x(y_mm, z_mm):
     """Evaluate convex temple honeycomb surface `|X|(Y, Z)`."""
     p, fy, fz = cfg(), float(y_mm), float(z_mm)
     x_sil, x_tin, x_tout, z_ant = fhull.ray_front_x_bounds(fy, fz)
-    cy = 5.1 * (max(0.0, (fy - 166.0) / 26.0) ** 1.75) + 3.4 * (max(0.0, (166.0 - fy) / 22.0) ** 1.75)
+    cy = 6.4 * (max(0.0, (fy - 166.0) / 26.0) ** 1.75) + 3.4 * (max(0.0, (166.0 - fy) / 22.0) ** 1.75)
     cz = 6.4 * (max(0.0, (-17.5 - fz) / 35.0) ** 1.75) + 8.8 * (max(0.0, (fz + 17.5) / 36.0) ** 1.65)
     dome = p['temp_xa'] + 1.15 + fhull.panel_offset('temple-hex-bezels', y_mm, z_mm) - cy - cz
-    outer_t = min(69.20, x_sil + 0.40, x_tout + 0.40) - 0.56 * cy
-    x_in = min(dome - 0.10, max(52.4, x_tin + 0.85 + (p['temp_xp'] - 67.85)))
-    t_f = max(0.0, min(1.0, (fz - (z_ant - 8.5)) / 8.5))
+    outer_t = min(68.20, x_sil + 0.40, x_tout + 0.40) - 0.56 * cy
+    x_in = min(dome - 0.10, max(dome - 4.4, x_tin + 0.85 + (p['temp_xp'] - 67.85)))
+    t_f = max(0.0, min(1.0, (fz - (z_ant - 12.0)) / 12.0))
     return max(52.4, min(outer_t, dome - (dome - x_in) * (t_f ** 1.25)))
 
 
@@ -219,8 +219,8 @@ def temporal_amber_vents():
     raw = fcon.active_loop('PROF_TEMPLE_LOOP')
     bolts = ((434.0, 229.0, 1.0), (690.0, 238.0, 1.0), (492.0, 309.0, 1.0), (614.0, 343.0, 1.0))
     lp = fr.simplify_closed_rdp(_xform_temple(raw, raw), 0.7)
-    tv = fr.profile_ray_honeycomb(lp, 1, eval_temple_abs_x, frame_w_px=10.6,
-                                  pitch_px=14.0, fill=0.80, bezel_mm=1.48, chamfer_mm=0.50, bolts_px=bolts)
+    tv = fr.profile_ray_honeycomb(lp, 1, eval_temple_abs_x, frame_w_px=8.4,
+                                  pitch_px=14.0, fill=0.80, bezel_mm=1.05, chamfer_mm=0.36, bolts_px=bolts)
     return tv, mirror_x(tv)
 
 

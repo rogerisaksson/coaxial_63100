@@ -373,15 +373,15 @@ def build_oled_mouth_pixels(eval_mouth_z, smile=0.0, jaw_open=0.0):
 
 
 def eval_jaw_front_x(y_mm, z_mm):
-    """Concave mandible `|X|(Y, Z)` meeting `jaw-chin-cap` cleanly without overlapping porcelain."""
+    """Convex mandible `|X|(Y, Z)` whose front amber rim clearly tracks the mouth OLED edge."""
     from tools.render import face_hull as fhull
     fy, fz = float(y_mm), float(z_mm)
-    m_ed = (27.2 + 0.35 * (fy - 80.0)) if fy >= 80.0 else (13.4 + 13.8 * (max(0.0, (fy - 68.5) / 11.5) ** 0.88))
-    x_f = (m_ed + 2.30) if fy >= 70.5 else (13.4 + 2.6 * max(0.0, (fy - 61.0) / 9.5))
+    m_ed = (25.6 + 0.36 * (fy - 80.0)) if fy >= 80.0 else (11.8 + 13.8 * (max(0.0, (fy - 67.5) / 12.5) ** 0.85))
+    x_f = (m_ed + 5.20) if fy >= 68.5 else (13.6 + 3.4 * max(0.0, (fy - 61.0) / 7.5))
     z_r, z_f = 4.0 + 0.36 * max(0.0, fy - 78.0), 27.6 + 11.5 * (max(0.0, min(1.0, (94.0 - fy) / 26.0)) ** 1.20)
-    x_cap = ((38.2 + 0.48 * (fy - 80.0)) if fy >= 80.0
-             else (14.4 + 23.8 * ((max(0.0, fy - 61.0) / 19.0) ** 0.92)))
-    x_lim = min(fhull.front_jaw_max_x(fy, fz) - 1.75, x_cap)
+    x_cap = ((40.0 + 0.44 * (fy - 80.0)) if fy >= 80.0
+             else (15.4 + 24.6 * ((max(0.0, fy - 61.0) / 19.0) ** 0.78)))
+    x_lim = min(fhull.front_jaw_max_x(fy, fz) - 1.45, x_cap)
     u_z = max(0.0, min(1.0, (fz - z_r) / max(4.5, z_f - z_r)))
-    raw = x_f + (max(x_f + 1.0, x_lim) - x_f) * ((1.0 - u_z) ** 1.32) + 0.55 * fhull.panel_offset('jaw-front-hex', fy, fz)
+    raw = x_f + (max(x_f + 1.2, x_lim) - x_f) * ((1.0 - u_z) ** 0.65)
     return max(13.2, min(x_lim, raw))
