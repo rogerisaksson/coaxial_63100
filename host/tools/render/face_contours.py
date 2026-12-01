@@ -17,36 +17,36 @@ LOOP_NAMES = (
 )
 
 CONTOURS_PACKED = (
-    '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'
+    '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'
 )
 
 PANEL_HOLES_PX: dict[str, tuple[tuple[float, ...], ...]] = {
@@ -377,9 +377,11 @@ def eval_jaw_front_x(y_mm, z_mm):
     from tools.render import face_hull as fhull
     fy, fz = float(y_mm), float(z_mm)
     m_ed = (27.2 + 0.35 * (fy - 80.0)) if fy >= 80.0 else (13.4 + 13.8 * (max(0.0, (fy - 68.5) / 11.5) ** 0.88))
-    x_f = (m_ed + 3.45) if fy >= 70.5 else (13.4 + 3.4 * max(0.0, (fy - 61.0) / 9.5))
+    x_f = (m_ed + 2.30) if fy >= 70.5 else (13.4 + 2.6 * max(0.0, (fy - 61.0) / 9.5))
     z_r, z_f = 4.0 + 0.36 * max(0.0, fy - 78.0), 27.6 + 11.5 * (max(0.0, min(1.0, (94.0 - fy) / 26.0)) ** 1.20)
-    x_r = (min(fhull.front_jaw_max_x(fy, fz) - 0.25, 40.6 + 0.32 * (fy - 79.0))
-           if fy >= 79.0 else (14.4 + 26.2 * ((max(0.0, fy - 61.0) / 18.0) ** 1.28)))
+    x_cap = ((38.2 + 0.48 * (fy - 80.0)) if fy >= 80.0
+             else (14.4 + 23.8 * ((max(0.0, fy - 61.0) / 19.0) ** 0.92)))
+    x_lim = min(fhull.front_jaw_max_x(fy, fz) - 1.75, x_cap)
     u_z = max(0.0, min(1.0, (fz - z_r) / max(4.5, z_f - z_r)))
-    return max(13.2, x_f + (max(x_f + 1.2, x_r) - x_f) * ((1.0 - u_z) ** 1.32) + fhull.panel_offset('jaw-front-hex', fy, fz))
+    raw = x_f + (max(x_f + 1.0, x_lim) - x_f) * ((1.0 - u_z) ** 1.32) + 0.55 * fhull.panel_offset('jaw-front-hex', fy, fz)
+    return max(13.2, min(x_lim, raw))
