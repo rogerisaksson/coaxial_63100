@@ -135,14 +135,14 @@ def _clamp_canon_behind_face(p):
         mx = min(x_sil_lim, x_ti - 2.2, fc.eval_temple_abs_x(wy, min(pz, 18.0)) - 6.2)
         if ax > mx:
             p[0] = math.copysign(max(8.0, mx), float(p[0]))
-    elif wy <= 122.0 and -54.0 < pz < 54.0:
+    elif wy <= 134.0 and -54.0 < pz < 54.0:
         pzc = max(-18.0, pz)
         jl = min(cp['jaw_r_x0'] - 2.35 + cp['jaw_r_sy'] * wy - cp['jaw_r_sz'] * pzc + fhull.panel_offset('jaw-rear-hex', wy, pzc),
-                 57.8 - 0.465 * max(0.0, pzc), fcon.eval_jaw_front_x(wy, pzc), fhull.front_jaw_max_x(wy, pz)) - 5.8
+                 57.8 - 0.465 * max(0.0, pzc), fcon.eval_jaw_front_x(min(wy, 122.0), pzc), fcon.eval_jaw_rear_x(min(wy, 122.0), pzc), fhull.front_jaw_max_x(min(wy, 122.0), pz)) - 5.8
         if ax > jl:
             p[0] = math.copysign(max(8.0, jl), float(p[0]))
-    if abs(wy - 135.0) < 17.0 and abs(pz + 26.0) < 17.0 and ax > 61.0:
-        p[0] = math.copysign(61.0, float(p[0]))
+    if abs(wy - 135.0) < 17.5 and abs(pz + 26.0) < 17.5 and abs(float(p[0])) > 58.2:
+        p[0] = math.copysign(58.2, float(p[0]))
     hm = fr.canon_to_head(p)
     if hm[1] < 0.078:
         rm, req = math.hypot(float(hm[0]), float(hm[2])), (0.0472 if hm[1] < 0.055 else 0.0378)
@@ -324,7 +324,7 @@ def ear_microphones():
     nrm = np.array([float(nrm0[0]), -0.045, float(nrm0[2])], float)
     nrm /= max(float(np.linalg.norm(nrm)), 1e-12)
     pos = fr.canon_to_head(pt_mm + (0.95 + p['ear_inset']) * nrm0)
-    ec = 0.0863 * fr.HEAD_SX
+    ec = 0.0836 * fr.HEAD_SX
     ht = min(0.0046, max(0.0030, (ec - float(pos[0]) - 0.10 * re_m) / max(0.35, float(nrm[0]))))
     col_t = (rev([(0.0140, -0.0034), (rc - 0.0018, -0.0034), (rc, 0.0), (rc, 0.42 * ht), (rc - 0.0016, 0.65 * ht), (0.0140, 0.65 * ht)], 2, (0.0, 0.0), 40, FRAME_VOID)
              + rev([(0.0042, 0.0002), (re_m, 0.0002), (re_m, 0.68 * ht), (re_m - 0.0020, ht), (0.0042, ht)], 2, (0.0, 0.0), 40, CRANIUM_DARK)

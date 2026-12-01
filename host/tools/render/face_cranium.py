@@ -17,17 +17,17 @@ from tools.render.face_honeycomb import (
 )
 
 TUNING = {
-    'crown_top': 87.8128, 'rx_scale': 1.0542, 'zf_scale': 1.0511, 'zb_scale': 0.9940,
+    'crown_top': 87.8128, 'rx_scale': 1.0766, 'zf_scale': 1.0511, 'zb_scale': 0.9940,
     'diam_z0': 0.0000, 'diam_sx': 0.1400, 'diam_sy': 0.0400, 'wing_zi': 0.0000,
     'wing_zo': 0.1255, 'wing_sx': 1.4650, 'brow_zm': 0.0000, 'brow_zt': 0.2550,
     'brow_sx': 1.4500, 'icheek_z0': 78.4000, 'icheek_sx': 1.0250, 'ocheek_z0': 94.6000,
-    'ocheek_sx': 1.5180, 'nose_dz': -0.7257, 'nose_wx': 1.0000, 'nose_tip': 0.0284,
+    'ocheek_sx': 1.5180, 'nose_dz': -0.7257, 'nose_wx': 1.0000, 'nose_tip': 0.0177,
     'oled_z0': -0.0492, 'oled_sx': 1.0779, 'oled_sy': 1.4747, 'chin_z0': -0.0247,
     'chin_sx': 0.7172, 'chin_sy': 0.0000, 'jaw_f_x0': 13.4305, 'jaw_f_sy': 0.4139,
     'jaw_f_sz': 0.5047, 'jaw_r_x0': 3.4532, 'jaw_r_sy': 0.4728, 'jaw_r_sz': 0.4358,
-    'temp_xa': 66.1500, 'temp_xp': 68.6267, 'crown_off': -0.4453, 'occ_off': -0.7176,
+    'temp_xa': 64.4763, 'temp_xp': 68.6267, 'crown_off': -0.7449, 'occ_off': -0.7176,
     'ear_phi': 1.8538, 'ear_y': -10.9262, 'ear_inset': -6.4000, 'ear_r': 20.0629,
-    'spine_dz': 1.5106, 'blade_r': 38.0268, 'bust_rx': 1.0565, 'cam_f_dy': 0.0000,
+    'spine_dz': 1.5106, 'blade_r': 38.0368, 'bust_rx': 1.0565, 'cam_f_dy': 0.0000,
     'cam_s_dz': -0.1600, 'cam_p_dx': 0.0000, 'cam_b_dy': -1.2000,
 }
 
@@ -187,9 +187,11 @@ def _sc_band_plate(r_hi, r_lo, c0, c1, off_mm, c1_lo=None):
 def cranium_dome_panels():
     """Return `{panel_name: tris}` for all 9 (`3x3`) crown armor plates."""
     off, out = cfg()['crown_off'] + 2.05, {}
-    for ch, cl, tag, rh, rl in ((0.925, 0.890, 'front', 1, 0), (0.885, 0.925, 'mid', 3, 2), (0.855, 0.885, 'rear', 5, 4)):
-        out[f'dome_sagittal_{tag}'] = _sc_band_plate(rh, rl, -0.248, 0.248, off)
-        pl = _sc_band_plate(rh, rl, 0.342, ch, off, cl)
+    for ch, cl, tag, rh, rl, cs, cp in ((0.925, 0.890, 'front', 1, 0, 0.292, 0.386),
+                                        (0.885, 0.925, 'mid', 3, 2, 0.288, 0.382),
+                                        (0.855, 0.885, 'rear', 5, 4, 0.268, 0.362)):
+        out[f'dome_sagittal_{tag}'] = _sc_band_plate(rh, rl, -cs, cs, off)
+        pl = _sc_band_plate(rh, rl, cp, ch, off, cl)
         out[f'dome_parietal_{tag}_L'], out[f'dome_parietal_{tag}_R'] = pl, mirror_x(pl)
     return out
 

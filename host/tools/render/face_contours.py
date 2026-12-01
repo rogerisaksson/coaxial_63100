@@ -395,9 +395,9 @@ def eval_jaw_rear_x(y_mm, z_mm):
     from tools.render import face_cranium as fc, face_hull as fhull
     fy, fz = float(y_mm), float(z_mm)
     zs = 4.0 + 0.36 * max(0.0, fy - 78.0)
-    rab = 4.4 * fc._sstep(115.0, 118.4, fy) * fc._sstep(12.4, 9.0, fz)
+    tuck = 4.1 * fc._sstep(102.0, 120.5, fy) * fc._sstep(15.4, 7.2, fz)
     return min(fhull.front_jaw_max_x(fy, fz) - 1.55,
-               53.7 - 0.12 * max(0.0, 8.0 - fz),
+               53.5 - 0.14 * max(0.0, 8.0 - fz),
                58.6 - 0.465 * max(0.0, fz),
                43.8 + 0.40 * (fy - 86.0),
-               eval_jaw_front_x(fy, max(fz, zs)) + 0.465 * max(0.0, zs - fz)) - rab
+               eval_jaw_front_x(fy, max(fz, zs)) + 0.465 * max(0.0, zs - fz)) - tuck
