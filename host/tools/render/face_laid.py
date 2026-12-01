@@ -1,4 +1,4 @@
-"""Full-resolution facial armor, continuous slotted tiara, sculpted nose, optics and smooth OLED."""
+"""Full-resolution facial armor, tiara, sculpted nose, optics and curved OLED."""
 import functools
 import math
 import os
@@ -14,9 +14,7 @@ from tools.render.face_honeycomb import (
     PANEL_RIM, SHELL_CF, TITANIUM, curved_honeycomb_bay, mirror_x, np_mod, rev, shell_patch, socket_bolt,
 )
 
-_LINER_CACHE = {}
-_STATIC_CACHE = {}
-_EAR_CACHE = {}
+_LINER_CACHE, _STATIC_CACHE, _EAR_CACHE = {}, {}, {}
 
 
 @functools.lru_cache(maxsize=None)
@@ -140,9 +138,11 @@ def _clamp_canon_behind_face(p):
     elif wy <= 122.0 and -54.0 < pz < 54.0:
         pzc = max(-18.0, pz)
         jl = min(cp['jaw_r_x0'] - 2.35 + cp['jaw_r_sy'] * wy - cp['jaw_r_sz'] * pzc + fhull.panel_offset('jaw-rear-hex', wy, pzc),
-                 51.8 - 0.45 * max(0.0, pzc), fcon.eval_jaw_front_x(wy, pzc), fhull.front_jaw_max_x(wy, pz)) - 5.8
+                 57.8 - 0.465 * max(0.0, pzc), fcon.eval_jaw_front_x(wy, pzc), fhull.front_jaw_max_x(wy, pz)) - 5.8
         if ax > jl:
             p[0] = math.copysign(max(8.0, jl), float(p[0]))
+    if abs(wy - 135.0) < 17.0 and abs(pz + 26.0) < 17.0 and ax > 61.0:
+        p[0] = math.copysign(61.0, float(p[0]))
     hm = fr.canon_to_head(p)
     if hm[1] < 0.078:
         rm, req = math.hypot(float(hm[0]), float(hm[2])), (0.0472 if hm[1] < 0.055 else 0.0378)
@@ -282,10 +282,8 @@ def lower_jaw_and_oled_panels():
     chin = fr.camera_ray_planar_panel(fcon.active_loop('CHIN_LOOP'), fcam, eval_c, bevel_outset_px=2.0, bevel_depth_mm=0.60, thickness_mm=3.0, col=AMBER_GOLD, rim_col=AMBER_DARK, holes_px=fcon.active_holes('CHIN_LOOP'), corner_r_px=0.8)
     jf_lp = fr.simplify_closed_rdp(fcon.active_loop('PROF_JAW_FRONT_LOOP'), 1.8)
     jr_lp = fr.simplify_closed_rdp(fcon.active_loop('PROF_JAW_REAR_LOOP'), 1.8)
-    zs = lambda y: 4.0 + 0.36 * max(0.0, y - 78.0)
-    eval_jr = lambda y, z: min(fhull.front_jaw_max_x(y, z) - 1.55, 52.0 - 0.45 * max(0.0, z), 43.8 + 0.40 * (y - 86.0), fcon.eval_jaw_front_x(y, max(z, zs(y))) + 0.14 * max(0.0, zs(y) - z))
     jf_l = fr.profile_ray_honeycomb(jf_lp, 1, fcon.eval_jaw_front_x, frame_w_px=10.8, pitch_px=10.6, fill=0.80, bezel_mm=1.80, chamfer_mm=0.50, bolts_px=((759.0, 518.5, 0.95), (776.0, 658.0, 0.95), (651.0, 612.0, 0.95)))
-    jr_l = fr.profile_ray_honeycomb(jr_lp, 1, eval_jr, frame_w_px=11.4, pitch_px=11.0, fill=0.80, bezel_mm=1.90, chamfer_mm=0.50, bolts_px=((640.5, 459.5, 0.95), (618.0, 600.0, 0.95)))
+    jr_l = fr.profile_ray_honeycomb(jr_lp, 1, fcon.eval_jaw_rear_x, frame_w_px=11.4, pitch_px=11.0, fill=0.80, bezel_mm=1.90, chamfer_mm=0.50, bolts_px=((640.5, 459.5, 0.95), (618.0, 600.0, 0.95)))
     return {'oled_carrier_bezel': bezel + subm, 'flexible_oled_panel': oled, 'chin_amber_bridge': chin,
             'jaw_amber_rear_L': jr_l, 'jaw_amber_rear_R': mirror_x(jr_l), 'jaw_amber_front_L': jf_l, 'jaw_amber_front_R': mirror_x(jf_l)}
 
@@ -359,7 +357,7 @@ def camera_and_gimbal_local():
 
 
 def moving_rest():
-    """Build retracted brow shutter and concentric eyelids."""
+    """Build brow shutter and eyelids."""
     from machine.eyes import gimbal, stereo
     np, ex = np_mod(), 0.5 * float(stereo.BASELINE_M)
     piv = np.array([ex, float(gimbal.EYES[1]), float(gimbal.EYES[2])]) - gimbal.mounted('left') @ (0.0, 0.0, -float(gimbal.LEVER['left']))

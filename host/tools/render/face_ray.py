@@ -10,7 +10,7 @@ if __package__ in (None, ''):
 
 from tools.render import csg, face_honeycomb as fh  # noqa: E402
 
-SCALE_M, HEAD_SX = 0.001292, 1.036
+SCALE_M, HEAD_SX = 0.001292, 1.048
 _SV = (SCALE_M * HEAD_SX, SCALE_M, SCALE_M)
 HEAD_CENTER_Y, SURFACE_ARC_R, FRONT_MID_PX = 145.0, 68.0, 448.0
 ORIGIN_HEAD_M = (0.0, -0.0798, 0.0390)

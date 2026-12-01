@@ -80,10 +80,10 @@ def eye_oled_local():
                     bt = t
         if dx > 0.15:
             bt = min(bt, (642.0 - uc) / dx)
-        r_alm[k] = max(12.0, bt - 2.65)
+        r_alm[k] = max(12.0, bt - 2.90)
     for _ in range(3):
         r_alm = 0.25 * np.roll(r_alm, 1) + 0.50 * r_alm + 0.25 * np.roll(r_alm, -1)
-    r_hole, r_iris = np.full(fn, 12.6), np.minimum(r_alm - 1.15, np.full(fn, 33.0))
+    r_hole, r_iris = np.full(fn, 14.2), np.minimum(r_alm - 1.15, np.full(fn, 33.0))
     z_dome = lambda x, y: 48.2 - 0.30 * (abs(float(x)) - 24.8) + 4.8 * math.sqrt(max(0.0, 1.0 - (((abs(float(x)) - 24.8) / 16.5) ** 2) - (((float(y) - 139.6) / 12.5) ** 2)))
     po_c = lambda k, x, y: min(0.0, fhull.panel_offset(k, float(x), float(y)), fhull.panel_offset(k, -float(x), float(y)))
     rim_z = lambda x, y: min((fl._eval_icheek_z(x, y) + po_c('face-inner-cheeks', x, y)) if abs(float(x)) < 34.0

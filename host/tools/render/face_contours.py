@@ -374,15 +374,30 @@ def build_oled_mouth_pixels(eval_mouth_z, smile=0.0, jaw_open=0.0):
 
 def eval_jaw_front_x(y_mm, z_mm):
     """Convex mandible `|X|(Y, Z)` whose front amber rim tracks the mouth OLED closely."""
-    from tools.render import face_hull as fhull
+    from tools.render import face_cranium as fc, face_hull as fhull
     fy, fz = float(y_mm), float(z_mm)
     m_ed = (25.6 + 0.36 * (fy - 80.0)) if fy >= 80.0 else (11.8 + 13.8 * (max(0.0, (fy - 67.5) / 12.5) ** 0.85))
     x_f = (m_ed + 3.85) if fy >= 68.5 else (13.6 + 3.4 * max(0.0, (fy - 61.0) / 7.5))
     z_r, z_f = 4.0 + 0.36 * max(0.0, fy - 78.0), 34.2 + 9.2 * (max(0.0, min(1.0, (94.0 - fy) / 26.0)) ** 1.15)
-    x_cap = min(53.0 - 0.45 * max(0.0, fz),
+    x_cap = min(58.6 - 0.465 * max(0.0, fz),
                 (40.0 + 0.44 * (fy - 80.0)) if fy >= 80.0
                 else (15.4 + 24.6 * ((max(0.0, fy - 61.0) / 19.0) ** 0.78)))
     x_lim = min(fhull.front_jaw_max_x(fy, fz) - 1.45, x_cap)
     u_z = max(0.0, min(1.0, (fz - z_r) / max(4.5, z_f - z_r)))
+    w_top = fc._sstep(92.0, 108.0, fy)
     raw = x_f + (max(x_f + 1.2, x_lim) - x_f) * ((1.0 - u_z) ** 0.65)
+    raw = raw * (1.0 - w_top) + x_lim * w_top
     return max(13.2, min(x_lim, raw))
+
+
+def eval_jaw_rear_x(y_mm, z_mm):
+    """Rear mandible `|X|(Y, Z)` C0-flush across the front jaw seam and outer cheek."""
+    from tools.render import face_cranium as fc, face_hull as fhull
+    fy, fz = float(y_mm), float(z_mm)
+    zs = 4.0 + 0.36 * max(0.0, fy - 78.0)
+    rab = 4.4 * fc._sstep(115.0, 118.4, fy) * fc._sstep(12.4, 9.0, fz)
+    return min(fhull.front_jaw_max_x(fy, fz) - 1.55,
+               53.7 - 0.12 * max(0.0, 8.0 - fz),
+               58.6 - 0.465 * max(0.0, fz),
+               43.8 + 0.40 * (fy - 86.0),
+               eval_jaw_front_x(fy, max(fz, zs)) + 0.465 * max(0.0, zs - fz)) - rab
