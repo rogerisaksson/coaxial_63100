@@ -17,36 +17,36 @@ LOOP_NAMES = (
 )
 
 CONTOURS_PACKED = (
-    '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'
+    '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'
 )
 
 PANEL_HOLES_PX: dict[str, tuple[tuple[float, ...], ...]] = {
@@ -379,8 +379,9 @@ def eval_jaw_front_x(y_mm, z_mm):
     m_ed = (25.6 + 0.36 * (fy - 80.0)) if fy >= 80.0 else (11.8 + 13.8 * (max(0.0, (fy - 67.5) / 12.5) ** 0.85))
     x_f = (m_ed + 3.85) if fy >= 68.5 else (13.6 + 3.4 * max(0.0, (fy - 61.0) / 7.5))
     z_r, z_f = 4.0 + 0.36 * max(0.0, fy - 78.0), 34.2 + 9.2 * (max(0.0, min(1.0, (94.0 - fy) / 26.0)) ** 1.15)
-    x_cap = ((40.0 + 0.44 * (fy - 80.0)) if fy >= 80.0
-             else (15.4 + 24.6 * ((max(0.0, fy - 61.0) / 19.0) ** 0.78)))
+    x_cap = min(53.0 - 0.45 * max(0.0, fz),
+                (40.0 + 0.44 * (fy - 80.0)) if fy >= 80.0
+                else (15.4 + 24.6 * ((max(0.0, fy - 61.0) / 19.0) ** 0.78)))
     x_lim = min(fhull.front_jaw_max_x(fy, fz) - 1.45, x_cap)
     u_z = max(0.0, min(1.0, (fz - z_r) / max(4.5, z_f - z_r)))
     raw = x_f + (max(x_f + 1.2, x_lim) - x_f) * ((1.0 - u_z) ** 0.65)

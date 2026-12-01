@@ -25,8 +25,8 @@ TUNING = {
     'oled_z0': -0.0492, 'oled_sx': 1.0584, 'oled_sy': 1.4747, 'chin_z0': -0.0667,
     'chin_sx': 0.7172, 'chin_sy': 0.0000, 'jaw_f_x0': 13.4305, 'jaw_f_sy': 0.4139,
     'jaw_f_sz': 0.5047, 'jaw_r_x0': 3.4532, 'jaw_r_sy': 0.4728, 'jaw_r_sz': 0.4358,
-    'temp_xa': 67.3734, 'temp_xp': 68.6267, 'crown_off': -0.7844, 'occ_off': -0.7062,
-    'ear_phi': 1.8679, 'ear_y': -10.6258, 'ear_inset': -2.5583, 'ear_r': 20.0397,
+    'temp_xa': 66.1500, 'temp_xp': 68.6267, 'crown_off': -0.7844, 'occ_off': -0.7062,
+    'ear_phi': 1.8679, 'ear_y': -10.6258, 'ear_inset': -6.4000, 'ear_r': 20.0397,
     'spine_dz': 1.5495, 'blade_r': 37.8000, 'bust_rx': 1.0565, 'cam_f_dy': 0.0000,
     'cam_s_dz': -0.1600, 'cam_p_dx': 0.0000, 'cam_b_dy': -1.2000,
 }
@@ -129,7 +129,7 @@ def _eval_crown_dome_mm(s_rad, c_rad, dr_sc=1.0):
     ux, cos_c = math.sin(c_rad), math.cos(c_rad)
     cs = cos_c * math.cos(s_rad)
     exp_y = 0.85 + 0.16 * _sstep(-0.38, 0.38, s_rad)
-    uy = (cs ** exp_y) if cs >= 0.0 else -((-cs) ** 0.88)
+    uy = ((cs ** exp_y) if cs >= 0.0 else -((-cs) ** 0.88)) - 0.160 * _sstep(-1.05, -0.45, s_rad) * (abs(ux) ** 1.95) * (0.45 + 0.55 * _sstep(0.95, 0.20, s_rad))
     uz, tl, yl = cos_c * math.sin(s_rad), _sstep(-1.62, -2.02, s_rad), 8.0 + (p['crown_top'] - 9.2) * uy
     phi_c = math.atan2(ux, uz)
     w_dr = 1.0 - (1.0 - _sstep(0.15, -0.55, s_rad)) * (1.0 - _sstep(0.35, 0.78, abs(c_rad)) * _sstep(0.95, 0.35, s_rad))
@@ -151,7 +151,7 @@ def sample_crown_dome_mm(s_rad, c_rad):
     return p0, (n / ln if ln >= 1e-6 else np.array([0.0, 1.0, 0.0], float))
 
 
-_SEAM_AB = ((0.844, -0.024), (0.205, 0.024), (0.105, 0.022), (-0.455, 0.015),
+_SEAM_AB = ((0.844, -0.095), (0.205, 0.024), (0.105, 0.022), (-0.455, 0.015),
             (-0.555, 0.015), (-1.080, 0.195),
             (-1.138, 0.195), (-1.490, 0.100), (-1.575, 0.100), (-1.925, -0.008))
 
@@ -187,7 +187,7 @@ def _sc_band_plate(r_hi, r_lo, c0, c1, off_mm, c1_lo=None):
 def cranium_dome_panels():
     """Return `{panel_name: tris}` for all 9 (`3x3`) crown armor plates."""
     off, out = cfg()['crown_off'] + 2.05, {}
-    for ch, cl, tag, rh, rl in ((0.905, 0.855, 'front', 1, 0), (0.895, 0.905, 'mid', 3, 2), (0.855, 0.895, 'rear', 5, 4)):
+    for ch, cl, tag, rh, rl in ((0.925, 0.890, 'front', 1, 0), (0.885, 0.925, 'mid', 3, 2), (0.855, 0.885, 'rear', 5, 4)):
         out[f'dome_sagittal_{tag}'] = _sc_band_plate(rh, rl, -0.248, 0.248, off)
         pl = _sc_band_plate(rh, rl, 0.342, ch, off, cl)
         out[f'dome_parietal_{tag}_L'], out[f'dome_parietal_{tag}_R'] = pl, mirror_x(pl)
@@ -202,9 +202,9 @@ def cranium_dome_plates():
 def eval_temple_abs_x(y_mm, z_mm):
     """Evaluate smooth C2 ellipsoidal temple honeycomb surface `|X|(Y, Z)`."""
     p, fy, fz = cfg(), float(y_mm), float(z_mm)
-    cy = 7.8 * (max(0.0, (fy - 166.0) / 26.0) ** 1.70) + 3.0 * (max(0.0, (166.0 - fy) / 24.0) ** 1.75)
-    cz = 9.8 * (max(0.0, (-17.5 - fz) / 48.0) ** 1.80) + 8.4 * (max(0.0, (fz + 17.5) / 46.0) ** 1.75)
-    return max(44.0, min(67.10, p['temp_xa'] - 0.35 - cy - cz))
+    cy = 8.4 * (max(0.0, (fy - 165.5) / 26.0) ** 1.68) + 3.6 * (max(0.0, (165.5 - fy) / 24.0) ** 1.72)
+    cz = 10.0 * (max(0.0, (-18.5 - fz) / 48.0) ** 1.78) + 9.4 * (max(0.0, (fz + 18.5) / 45.0) ** 1.72)
+    return max(43.5, min(65.95, p['temp_xa'] - 0.30 - cy - cz))
 
 
 def temporal_amber_vents():

@@ -134,14 +134,13 @@ def _clamp_canon_behind_face(p):
             p[0] = math.copysign(max(8.0, x_sil_lim), float(p[0]))
             ax = abs(float(p[0]))
     if fc.inside_prof_temple(wy, pz):
-        mx = min(x_sil_lim, x_ti - 2.2, fc.eval_temple_abs_x(wy, min(pz, 18.0)) - 5.2)
+        mx = min(x_sil_lim, x_ti - 2.2, fc.eval_temple_abs_x(wy, min(pz, 18.0)) - 6.2)
         if ax > mx:
             p[0] = math.copysign(max(8.0, mx), float(p[0]))
     elif wy <= 122.0 and -54.0 < pz < 54.0:
         pzc = max(-18.0, pz)
         jl = min(cp['jaw_r_x0'] - 2.35 + cp['jaw_r_sy'] * wy - cp['jaw_r_sz'] * pzc + fhull.panel_offset('jaw-rear-hex', wy, pzc),
-                 fcon.eval_jaw_front_x(wy, pzc),
-                 fhull.front_jaw_max_x(wy, pz)) - 5.8
+                 51.8 - 0.45 * max(0.0, pzc), fcon.eval_jaw_front_x(wy, pzc), fhull.front_jaw_max_x(wy, pz)) - 5.8
         if ax > jl:
             p[0] = math.copysign(max(8.0, jl), float(p[0]))
     hm = fr.canon_to_head(p)
@@ -154,7 +153,7 @@ def _clamp_canon_behind_face(p):
 
 def _clamped_liner_pt(phi, yl, off_mm=0.0):
     p, (pt, nrm) = fc.cfg(), fc.sample_head_surface_mm(phi, yl)
-    return _clamp_canon_behind_face(pt + (off_mm - 9.8 * math.exp(-(((abs(phi) - p['ear_phi']) / 0.50) ** 2 + ((yl - p['ear_y']) / 27.0) ** 2))) * nrm)
+    return _clamp_canon_behind_face(pt + (off_mm - 16.5 * math.exp(-(((abs(phi) - p['ear_phi']) / 0.62) ** 2 + ((yl - p['ear_y']) / 33.0) ** 2))) * nrm)
 
 
 def eye_lashes():
@@ -172,7 +171,7 @@ def eye_lashes():
 def cranial_liner_shells():
     """Return `(left, right)` bilateral cranial liners."""
     np = np_mod()
-    specs = ((0.0, 1.95, 24.0, 66.0, 12, 12), (0.68, 2.28, -55.5, -16.0, 14, 11), (2.28, math.pi, -46.5, -16.0, 12, 7),
+    specs = ((0.0, 1.95, 24.0, 44.0, 12, 12), (0.68, 2.28, -55.5, -16.0, 14, 11), (2.28, math.pi, -46.5, -16.0, 12, 7),
              (0.68, 2.52, -16.0, 24.0, 10, 12), (0.0, 0.18, -50.0, 12.0, 9, 4),
              (0.18, 0.68, -54.0, -22.0, 9, 7), (0.40, 0.68, -22.0, 6.0, 7, 5), (0.43, 0.69, 6.0, 24.5, 6, 5))
 
@@ -182,7 +181,7 @@ def cranial_liner_shells():
             phs = np.linspace(p0, p1, ns) if sgn > 0 else np.linspace(-p1, -p0, ns)
             g = np.array([[_clamped_liner_pt(float(ph), float(yl), -4.75) for ph in phs] for yl in np.linspace(y0, y1, ny)])
             hl += shell_patch(g, 0.0017, 0.0003, FRAME_VOID, (0.0, 0.105, 0.015), CHASSIS_CF)
-        crs = np.linspace(0.0, 0.95, 12) if sgn > 0 else np.linspace(-0.95, 0.0, 12)
+        crs = np.linspace(0.0, 1.00, 12) if sgn > 0 else np.linspace(-1.00, 0.0, 12)
         gc = np.array([[_clamp_canon_behind_face(fc.sample_crown_dome_mm(float(sr), float(cr))[0] - 3.85 * fc.sample_crown_dome_mm(float(sr), float(cr))[1])
                         for cr in crs] for sr in np.linspace(-1.92, 0.84, 22)])
         return hl + shell_patch(gc, 0.0016, 0.0003, FRAME_VOID, (0.0, 0.125, 0.005), CHASSIS_CF)
@@ -284,9 +283,9 @@ def lower_jaw_and_oled_panels():
     jf_lp = fr.simplify_closed_rdp(fcon.active_loop('PROF_JAW_FRONT_LOOP'), 1.8)
     jr_lp = fr.simplify_closed_rdp(fcon.active_loop('PROF_JAW_REAR_LOOP'), 1.8)
     zs = lambda y: 4.0 + 0.36 * max(0.0, y - 78.0)
-    eval_jr = lambda y, z: min(fhull.front_jaw_max_x(y, z) - 1.55, 43.8 + 0.40 * (y - 86.0), fcon.eval_jaw_front_x(y, max(z, zs(y))) + 0.14 * max(0.0, zs(y) - z))
-    jf_l = fr.profile_ray_honeycomb(jf_lp, 1, fcon.eval_jaw_front_x, frame_w_px=10.8, pitch_px=10.6, fill=0.80, bezel_mm=1.80, chamfer_mm=0.50, bolts_px=((758.0, 526.0, 0.95), (776.0, 658.0, 0.95), (651.0, 612.0, 0.95)))
-    jr_l = fr.profile_ray_honeycomb(jr_lp, 1, eval_jr, frame_w_px=11.4, pitch_px=11.0, fill=0.80, bezel_mm=1.90, chamfer_mm=0.50, bolts_px=((638.0, 467.0, 0.95), (618.0, 600.0, 0.95)))
+    eval_jr = lambda y, z: min(fhull.front_jaw_max_x(y, z) - 1.55, 52.0 - 0.45 * max(0.0, z), 43.8 + 0.40 * (y - 86.0), fcon.eval_jaw_front_x(y, max(z, zs(y))) + 0.14 * max(0.0, zs(y) - z))
+    jf_l = fr.profile_ray_honeycomb(jf_lp, 1, fcon.eval_jaw_front_x, frame_w_px=10.8, pitch_px=10.6, fill=0.80, bezel_mm=1.80, chamfer_mm=0.50, bolts_px=((759.0, 518.5, 0.95), (776.0, 658.0, 0.95), (651.0, 612.0, 0.95)))
+    jr_l = fr.profile_ray_honeycomb(jr_lp, 1, eval_jr, frame_w_px=11.4, pitch_px=11.0, fill=0.80, bezel_mm=1.90, chamfer_mm=0.50, bolts_px=((640.5, 459.5, 0.95), (618.0, 600.0, 0.95)))
     return {'oled_carrier_bezel': bezel + subm, 'flexible_oled_panel': oled, 'chin_amber_bridge': chin,
             'jaw_amber_rear_L': jr_l, 'jaw_amber_rear_R': mirror_x(jr_l), 'jaw_amber_front_L': jf_l, 'jaw_amber_front_R': mirror_x(jf_l)}
 
@@ -327,8 +326,8 @@ def ear_microphones():
     nrm = np.array([float(nrm0[0]), -0.045, float(nrm0[2])], float)
     nrm /= max(float(np.linalg.norm(nrm)), 1e-12)
     pos = fr.canon_to_head(pt_mm + (0.95 + p['ear_inset']) * nrm0)
-    ht = min(0.0046, max(0.0030, (0.0906 - float(pos[0]) - 0.10 * re_m) / max(0.35, float(nrm[0]))))
-    col_t = (rev([(0.0140, -0.0048), (rc - 0.0018, -0.0048), (rc, 0.0), (rc, 0.42 * ht), (rc - 0.0016, 0.65 * ht), (0.0140, 0.65 * ht)], 2, (0.0, 0.0), 40, FRAME_VOID)
+    ht = min(0.0046, max(0.0030, (0.0863 - float(pos[0]) - 0.10 * re_m) / max(0.35, float(nrm[0]))))
+    col_t = (rev([(0.0140, -0.0034), (rc - 0.0018, -0.0034), (rc, 0.0), (rc, 0.42 * ht), (rc - 0.0016, 0.65 * ht), (0.0140, 0.65 * ht)], 2, (0.0, 0.0), 40, FRAME_VOID)
              + rev([(0.0042, 0.0002), (re_m, 0.0002), (re_m, 0.68 * ht), (re_m - 0.0020, ht), (0.0042, ht)], 2, (0.0, 0.0), 40, CRANIUM_DARK)
              + rev([(0.0, 0.0002), (0.0044, 0.0002), (0.0044, ht), (0.0032, ht - 0.0008), (0.0032, ht - 0.0022), (0.0, ht - 0.0022)], 2, (0.0, 0.0), 24, BOLT_RIM))
     e1 = np.cross((0.0, 1.0, 0.0), nrm)
@@ -336,8 +335,8 @@ def ear_microphones():
     bas = np.stack([e1, np.cross(nrm, e1), nrm], axis=0)
     left = [(t @ bas + pos, c) for t, c in col_t] + socket_bolt(pos + (ht - 0.0003) * nrm, nrm, r_out=0.0032, h_out=0.00050, fn=18)
     mx = float(np.vstack([t for t, _ in left])[:, 0].max())
-    if mx > 0.0907:
-        left = [(t * (0.0906 / mx, 1.0, 1.0), c) for t, c in left]
+    if mx > 0.0864:
+        left = [(t * (0.0863 / mx, 1.0, 1.0), c) for t, c in left]
     res = {'left_ear_mic': left, 'right_ear_mic': mirror_x(left)}
     if not ck[4]:
         _EAR_CACHE.clear()
