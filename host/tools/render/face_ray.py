@@ -8,7 +8,7 @@ from typing import Any
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.render import csg, face_honeycomb as fh  # noqa: E402
+from tools.render import csg, face_facets as ff, face_honeycomb as fh  # noqa: E402
 
 SCALE_M, HEAD_SX = 0.001292, 1.048
 _SV = (SCALE_M * HEAD_SX, SCALE_M, SCALE_M)
@@ -219,95 +219,8 @@ def _miter_inset_same_len(poly_ccw, dist, h_loops=()):
     return out
 
 
-def _q2d(v, a, b, c):
-    ax, ay, bx, by, cx, cy = v[a][0], v[a][1], v[b][0], v[b][1], v[c][0], v[c][1]
-    return ((bx - ax) * (cy - ay) - (by - ay) * (cx - ax)) / max((bx - ax) ** 2 + (by - ay) ** 2 + (cx - bx) ** 2 + (cy - by) ** 2 + (ax - cx) ** 2 + (ay - cy) ** 2, 1e-18)
-
-
-def _refine_delaunay_cap(v2, tris, out_uv, b_chain, hole_ce, max_edge=13.5):
-    ek = lambda u, v: (u, v) if u < v else (v, u)
-    d2 = lambda a, b: (v2[a][0] - v2[b][0]) ** 2 + (v2[a][1] - v2[b][1]) ** 2
-    lim2 = float(max_edge) ** 2
-
-    def flip_all():
-        lck = hole_ce | {ek(b_chain[k], b_chain[(k + 1) % len(b_chain)]) for k in range(len(b_chain))}
-        for _ in range(50):
-            he = {e: v for ti, (a, b, c) in enumerate(tris) for e, v in (((a, b), (ti, c)), ((b, c), (ti, a)), ((c, a), (ti, b)))}
-            ue, used, fl = {ek(u, v) for u, v in he}, set(), 0
-            for (a, b), (t1, c) in list(he.items()):
-                if a < b and (a, b) not in lck and (b, a) in he:
-                    t2, d = he[(b, a)]
-                    cd = ek(c, d)
-                    if t1 not in used and t2 not in used and c != d and cd not in ue and min(_q2d(v2, d, c, a), _q2d(v2, c, d, b)) > max(1e-5, min(_q2d(v2, a, b, c), _q2d(v2, b, a, d)) + 1e-5):
-                        tris[t1], tris[t2] = (d, c, a), (c, d, b)
-                        used.update((t1, t2))
-                        ue.discard((a, b))
-                        ue.add(cd)
-                        fl += 1
-            if not fl:
-                break
-
-    def relax_in():
-        fxd = set(b_chain) | {u for e in hole_ce for u in e}
-        for _ in range(3):
-            adj, inc = {}, {}
-            for ti, t in enumerate(tris):
-                for u in t:
-                    adj.setdefault(u, set()).update(t)
-                    inc.setdefault(u, []).append(ti)
-            for u, nb in adj.items():
-                nb.discard(u)
-                if u not in fxd and len(nb) > 2:
-                    p0, n = v2[u], len(nb)
-                    v2[u] = (0.45 * p0[0] + 0.55 * sum(v2[w][0] for w in nb) / n, 0.45 * p0[1] + 0.55 * sum(v2[w][1] for w in nb) / n)
-                    if any(_q2d(v2, *tris[ti]) <= 1e-4 for ti in inc[u]):
-                        v2[u] = p0
-
-    flip_all()
-    for _ in range(3):
-        mids, nb_c, no_v, nb = {}, [], [], len(b_chain)
-        def _mid(u, v):
-            key = ek(u, v)
-            if key not in mids:
-                mids[key] = len(v2)
-                v2.append((0.5 * (v2[u][0] + v2[v][0]), 0.5 * (v2[u][1] + v2[v][1])))
-            return mids[key]
-        for k in range(nb):
-            u, v = b_chain[k], b_chain[(k + 1) % nb]
-            nb_c.append(u)
-            no_v.append(out_uv[k])
-            if ek(u, v) not in hole_ce and d2(u, v) > lim2:
-                nb_c.append(_mid(u, v))
-                no_v.append((0.5 * (out_uv[k][0] + out_uv[(k + 1) % nb][0]), 0.5 * (out_uv[k][1] + out_uv[(k + 1) % nb][1])))
-        b_chain, out_uv = nb_c, no_v
-        for a, b, c in tris:
-            for u, v in ((a, b), (b, c), (c, a)):
-                if ek(u, v) not in hole_ce and d2(u, v) > lim2:
-                    _mid(u, v)
-        if not mids:
-            break
-        nxt = []
-        for a, b, c in tris:
-            m0, m1, m2 = mids.get(ek(a, b)), mids.get(ek(b, c)), mids.get(ek(c, a))
-            cnt = (m0 is not None) + (m1 is not None) + (m2 is not None)
-            if cnt == 0:
-                nxt.append((a, b, c))
-            elif cnt == 3:
-                assert m0 is not None and m1 is not None and m2 is not None
-                nxt += [(a, m0, m2), (m0, b, m1), (m2, m1, c), (m0, m1, m2)]
-            elif cnt == 1:
-                x, y, z, m = (a, b, c, m0) if m0 is not None else ((b, c, a, m1) if m1 is not None else (c, a, b, m2))
-                assert m is not None
-                nxt += [(x, m, z), (m, y, z)]
-            else:
-                x, y, z, ma, mb = (a, b, c, m0, m1) if m2 is None else ((b, c, a, m1, m2) if m0 is None else (c, a, b, m2, m0))
-                assert ma is not None and mb is not None
-                nxt += [(ma, y, mb)] + ([(x, ma, mb), (x, mb, z)] if d2(x, mb) <= d2(z, ma) else [(x, ma, z), (ma, mb, z)])
-        tris = nxt
-        flip_all()
-        relax_in()
-        flip_all()
-    return tris, b_chain, out_uv
+def _refine_delaunay_cap(v2, tris, out_uv, b_chain, hole_ce, max_edge=13.5, crease_segs=()):
+    return ff.refine_cap_with_creases(v2, tris, out_uv, b_chain, hole_ce, crease_segs=crease_segs, max_edge=max_edge)
 
 
 def _hole_loops_uv(holes_px, fn=16):
@@ -413,7 +326,7 @@ def camera_ray_planar_panel(pixel_loop, cam_spec, eval_plane_z, crease_lines_px=
     f_tris = [(a, b, c) for i0, i1, i2 in f_ears
               for a, b, c in ((coord_to_idx[pk_p(f_poly[int(i0)])], coord_to_idx[pk_p(f_poly[int(i1)])], coord_to_idx[pk_p(f_poly[int(i2)])]),)
               if a != b and b != c and c != a]
-    f_tris, b_chain, out_uv = _refine_delaunay_cap(front_v2, f_tris, out_uv, b_chain, hole_ce, max_edge=10.2)
+    f_tris, b_chain, out_uv = _refine_delaunay_cap(front_v2, f_tris, out_uv, b_chain, hole_ce, max_edge=10.2, crease_segs=crease_lines_px)
 
     bd, th = float(bevel_depth_mm), float(thickness_mm)
     mid_d = max(bd + 0.05, th - 0.35)

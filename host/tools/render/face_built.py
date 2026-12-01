@@ -214,11 +214,8 @@ def posed(preset=None, nod=0.0, head_yaw=0.0, plates=True, include_neck=True, **
 
 
 def _normals(raw, cols, crease=58.0):
-    from tools.render import robot_worn as rw
-    np = fl.np_mod()
-    key = np.c_[np.round(raw.reshape(-1, 3), 6), np.repeat(cols.astype(np.float64), 3, axis=0)]
-    _, inv = np.unique(key, axis=0, return_inverse=True)
-    return rw._smooth_normals(raw.reshape(-1, 3)[np.unique(inv, return_index=True)[1]], inv.reshape(-1, 3), crease)[2]
+    from tools.render import face_facets as ff, robot_worn as rw
+    return ff.porcelain_split_normals(raw, cols, crease, rw)
 
 
 def lit_mesh(parts_dict):

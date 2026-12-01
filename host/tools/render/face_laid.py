@@ -7,7 +7,7 @@ import sys
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.render import csg, face_contours as fcon, face_cranium as fc, face_hull as fhull, face_ray as fr, knee_loads as kl, neck_laid as nl  # noqa: E402
+from tools.render import csg, face_contours as fcon, face_cranium as fc, face_facets as ff, face_hull as fhull, face_ray as fr, knee_loads as kl, neck_laid as nl  # noqa: E402
 from tools.render.face_honeycomb import (
     AMBER_DARK, AMBER_GOLD, BAFFLE_DARK, BOLT_RIM, CHASSIS_CF, CRANIUM_DARK, CRANIUM_RIM,
     FRAME_VOID, HEX_DARK, MOUTH_SCREEN, OPTIC_DARK,
@@ -68,7 +68,7 @@ def _eval_ocheek_z(x, y):
     return _eval_midface_z(ax, fy) * (1.0 - wb) + _eval_brow_z(ax, fy) * wb - 2.4 * fc._sstep(49.0, 58.0, ax) * fc._sstep(134.0, 152.0, fy)
 
 
-def _eval_mouth_z(x, y):
+def _eval_mouth_base(x, y):
     p, fx, fy = fc.cfg(), float(x), float(y)
     ax = abs(fx)
     lip = (1.05 * math.exp(-(((fy - 87.2) / 3.0) ** 2)) + 0.75 * math.exp(-(((fy - 81.2) / 3.2) ** 2))
@@ -78,6 +78,10 @@ def _eval_mouth_z(x, y):
     ax_e, zs = min(39.0, 18.5 + 0.68 * dy), min(z0 - 1.4, 32.0 - 0.18 * dy)
     u = min(0.99, p['oled_sx'] * (math.hypot(fx, 5.5) - 5.5) / max(8.0, ax_e))
     return z0 - (z0 - zs) * (u ** (p['oled_sy'] + 0.34)) + fhull.panel_offset('face-oled-mouth', fx, fy)
+
+
+def _eval_mouth_z(x, y):
+    return ff.eval_faceted_z('mouth', x, y, _eval_mouth_base, fc.cache_key())
 
 
 @functools.lru_cache(maxsize=None)
@@ -214,9 +218,9 @@ def inner_liner():
 compute_heatsink = fc.compute_heatsink
 
 
-def _front_plate(ln, fn_z, col=SHELL_CF, rim=CRANIUM_RIM, bd=0.68, th=3.6, cr=6.6):
-    return fr.camera_ray_planar_panel(fcon.active_loop(ln), fr.CANONICAL_CAMERAS['front'], fn_z, bevel_outset_px=2.8,
-                                      bevel_depth_mm=bd, thickness_mm=th, col=col, rim_col=rim, holes_px=fcon.active_holes(ln), corner_r_px=cr)
+def _front_plate(ln, fn_z, col=SHELL_CF, rim=CRANIUM_RIM, bd=0.68, th=3.6, cr=6.6, fid=None, side=1.0):
+    ez, cs = ff.faceted_args(fid, side, fn_z, fr.project_uv_batch, fr.HEAD_SX, fc.cache_key()) if fid else (fn_z, ())
+    return fr.camera_ray_planar_panel(fcon.active_loop(ln), fr.CANONICAL_CAMERAS['front'], ez, cs, 2.8, bd, th, col, rim, fcon.active_holes(ln), corner_r_px=cr)
 
 
 def frontal_panels():
@@ -224,12 +228,12 @@ def frontal_panels():
     eb = lambda x, y: _eval_brow_z(x, y) + po('face-brows', x, y)
     return {'brow_amber_keystone': fp('DIAMOND_LOOP', lambda x, y: eval_cranio_z(x, y) + 0.30 + po('forehead-diamond', x, y), AMBER_GOLD, AMBER_DARK, 0.72, 3.7),
             'brow_amber_tiara': fp('TIARA_LOOP', lambda x, y: eval_cranio_z(x, y) + po('forehead-wings', x, y), AMBER_GOLD, AMBER_DARK, 0.68, 3.6, 0.0),
-            'forehead_porcelain_L': fp('BROW_L_LOOP', eb, SHELL_CF, CRANIUM_RIM, 0.70, 3.7),
-            'forehead_porcelain_R': fp('BROW_R_LOOP', eb, SHELL_CF, CRANIUM_RIM, 0.70, 3.7)}
+            'forehead_porcelain_L': fp('BROW_L_LOOP', eb, SHELL_CF, CRANIUM_RIM, 0.70, 3.7, 6.6, 'brow', 1.0),
+            'forehead_porcelain_R': fp('BROW_R_LOOP', eb, SHELL_CF, CRANIUM_RIM, 0.70, 3.7, 6.6, 'brow', -1.0)}
 
 
 def cheek_and_nose_panels():
-    p, fcam = fc.cfg(), fr.CANONICAL_CAMERAS['front']
+    p, fcam, ck, fp = fc.cfg(), fr.CANONICAL_CAMERAS['front'], fc.cache_key(), _front_plate
     zlug = fr.canon_tris_to_head(csg.extrude(csg.filleted2d(csg.box2d((148.0, 153.0), (-26.0, -22.0)), r=0.6), a=55.8, b=57.8, axis=0, colour=CHASSIS_CF, chamfer=0.3).tris())
     sx = p.get('nose_wx', 1.000)
     n_lp = [(450.0 + (px - 450.0) * sx, py) for px, py in fcon.active_loop('NOSE_LOOP')]
@@ -242,10 +246,10 @@ def cheek_and_nose_panels():
         xw = 8.4 + 1.5 * fc._sstep(123.0, 113.0, fy) - 1.4 * fc._sstep(140.0, 149.0, fy)
         wn = fc._sstep(xw - 6.0, xw + 1.6, ax)
         zn = fcon.eval_nose_z_mm(fx / sx, fy, fhull.eval_side_midline_z(min(153.5, fy)), p['nose_dz'], p.get('nose_tip', 0.0))
-        po_n = fhull.panel_offset('face-nose', fx, fy)
-        return (1.0 - wn) * (zn + po_n) + wn * (eval_ic(math.copysign(ax + 1.6, fx), fy) + 0.10)
+        return (1.0 - wn) * (zn + fhull.panel_offset('face-nose', fx, fy)) + wn * (eval_ic(math.copysign(ax + 1.6, fx), fy) + 0.10)
 
-    nose = fr.camera_ray_planar_panel(n_lp, fcam, eval_nz, bevel_outset_px=2.6, bevel_depth_mm=0.66, thickness_mm=4.0, col=SHELL_CF, rim_col=CRANIUM_RIM, holes_px=n_hl, corner_r_px=7.2, inward_x=0.68)
+    ez_n, cs_n = ff.faceted_args('nose', 1.0, eval_nz, fr.project_uv_batch, fr.HEAD_SX, ck)
+    nose = fr.camera_ray_planar_panel(n_lp, fcam, ez_n, cs_n, 2.6, 0.66, 4.0, SHELL_CF, CRANIUM_RIM, n_hl, corner_r_px=7.2, inward_x=0.68)
 
     def gus_surf(u_mm, v_mm, w_m):
         pt, nrm = fc.sample_head_surface_mm(float(u_mm) / fr.SURFACE_ARC_R, float(v_mm))
@@ -260,30 +264,27 @@ def cheek_and_nose_panels():
         return fr.canon_to_head(pg)
 
     msep = fr.canon_tris_to_head(csg.extrude(csg.oriented([(128.5, 43.0), (151.5, 43.0), (151.5, 49.2), (144.0, 49.6), (128.5, 49.6)], ccw=True, clean=True), a=10.9, b=13.4, axis=0, colour=BAFFLE_DARK, chamfer=0.2).tris())
-    opil = curved_honeycomb_bay([(62.0, 9.5), (84.0, 5.5), (89.5, -5.5), (86.0, -19.0), (64.0, -17.5)], gus_surf, rim_w=1.7, wall=1.6 * fr.SCALE_M,
-                                chamfer=0.35 * fr.SCALE_M, pitch_u=3.1, pitch_v=3.1, fill=0.78, corner_r=1.5, frame_col=CRANIUM_DARK,
-                                rim_col=FRAME_VOID, hex_col=HEX_DARK, hole_col=BAFFLE_DARK, back_col=FRAME_VOID, off=0.0, step=4.8, add_back=True) + msep
-    return {'cheek_inner_L': _front_plate('ICHEEK_L_LOOP', eval_ic, bd=0.72, th=3.5, cr=11.0),
-            'cheek_inner_R': _front_plate('ICHEEK_R_LOOP', eval_ic, bd=0.72, th=3.5, cr=11.0),
-            'cheek_outer_L': _front_plate('OCHEEK_L_LOOP', eval_oc, bd=0.72, th=3.6, cr=9.2) + zlug,
-            'cheek_outer_R': _front_plate('OCHEEK_R_LOOP', eval_oc, bd=0.72, th=3.6, cr=9.2) + mirror_x(zlug),
+    opil = curved_honeycomb_bay([(62.0, 9.5), (84.0, 5.5), (89.5, -5.5), (86.0, -19.0), (64.0, -17.5)], gus_surf, 1.7, 1.6 * fr.SCALE_M, 0.35 * fr.SCALE_M, 3.1, 3.1, 0.78, 1.5, CRANIUM_DARK, FRAME_VOID, HEX_DARK, BAFFLE_DARK, FRAME_VOID, 0.0, step=4.8, add_back=True) + msep
+    return {'cheek_inner_L': fp('ICHEEK_L_LOOP', eval_ic, SHELL_CF, CRANIUM_RIM, 0.72, 3.5, 11.0, 'icheek', 1.0),
+            'cheek_inner_R': fp('ICHEEK_R_LOOP', eval_ic, SHELL_CF, CRANIUM_RIM, 0.72, 3.5, 11.0, 'icheek', -1.0),
+            'cheek_outer_L': fp('OCHEEK_L_LOOP', eval_oc, SHELL_CF, CRANIUM_RIM, 0.72, 3.6, 9.2, 'ocheek', 1.0) + zlug,
+            'cheek_outer_R': fp('OCHEEK_R_LOOP', eval_oc, SHELL_CF, CRANIUM_RIM, 0.72, 3.6, 9.2, 'ocheek', -1.0) + mirror_x(zlug),
             'orbital_pillar_L': opil, 'orbital_pillar_R': mirror_x(opil), 'nose_porcelain': nose}
 
 
 def lower_jaw_and_oled_panels():
     """Build smooth OLED, bezel, chin and jaw honeycombs."""
     p, fcam = fc.cfg(), fr.CANONICAL_CAMERAS['front']
-    oled = fr.camera_ray_planar_panel(fcon.active_loop('MOUTH_LOOP'), fcam, _eval_mouth_z, bevel_outset_px=2.8, bevel_depth_mm=0.66, thickness_mm=2.8, col=MOUTH_SCREEN, rim_col=CRANIUM_RIM, corner_r_px=2.2)
+    oled = fr.camera_ray_planar_panel(fcon.active_loop('MOUTH_LOOP'), fcam, _eval_mouth_z,
+                                      ff.crease_segments_px('mouth', 1.0, _eval_mouth_base, fr.project_uv_batch, fr.HEAD_SX, fc.cache_key()), 2.8, 0.66, 2.8, MOUTH_SCREEN, CRANIUM_RIM, corner_r_px=2.2)
     bzh = ((18.0, 730.0), (66.0, 736.0), (138.0, 748.0), (126.0, 816.0), (60.0, 842.0))
     bzl = [(451.0 - dx, py) for dx, py in reversed(bzh)] + [(451.0 + dx, py) for dx, py in bzh]
-    bezel = fr.camera_ray_planar_panel(bzl, fcam, lambda x, y: _eval_mouth_z(x, y) - 5.0, bevel_outset_px=0.0, bevel_depth_mm=0.30, thickness_mm=1.8, col=BAFFLE_DARK, rim_col=CHASSIS_CF, corner_r_px=0.0)
+    bezel = fr.camera_ray_planar_panel(bzl, fcam, lambda x, y: _eval_mouth_z(x, y) - 5.0, (), 0.0, 0.30, 1.8, BAFFLE_DARK, CHASSIS_CF, corner_r_px=0.0)
     subm = fr.canon_tris_to_head(csg.extrude(csg.filleted2d([(61.5, 6.8), (61.5, 34.0), (66.0, 35.0), (86.0, 31.0), (86.0, 6.8)], r=1.0, n=3), a=-12.5, b=12.5, axis=0, colour=FRAME_VOID, chamfer=0.35).tris())
     eval_c = lambda x, y: fhull.eval_side_midline_z(y) + p['chin_z0'] - p['chin_sx'] * (math.hypot(abs(float(x)), 5.8) - 5.8) + fhull.panel_offset('jaw-chin-cap', float(x), float(y))
-    chin = fr.camera_ray_planar_panel(fcon.active_loop('CHIN_LOOP'), fcam, eval_c, bevel_outset_px=2.0, bevel_depth_mm=0.60, thickness_mm=3.0, col=AMBER_GOLD, rim_col=AMBER_DARK, holes_px=fcon.active_holes('CHIN_LOOP'), corner_r_px=0.8)
-    jf_lp = fr.simplify_closed_rdp(fcon.active_loop('PROF_JAW_FRONT_LOOP'), 1.8)
-    jr_lp = fr.simplify_closed_rdp(fcon.active_loop('PROF_JAW_REAR_LOOP'), 1.8)
-    jf_l = fr.profile_ray_honeycomb(jf_lp, 1, fcon.eval_jaw_front_x, frame_w_px=10.8, pitch_px=10.6, fill=0.80, bezel_mm=1.80, chamfer_mm=0.50, bolts_px=((759.0, 518.5, 0.95), (776.0, 658.0, 0.95), (651.0, 612.0, 0.95)))
-    jr_l = fr.profile_ray_honeycomb(jr_lp, 1, fcon.eval_jaw_rear_x, frame_w_px=11.4, pitch_px=11.0, fill=0.80, bezel_mm=1.90, chamfer_mm=0.50, bolts_px=((640.5, 459.5, 0.95), (618.0, 600.0, 0.95)))
+    chin = fr.camera_ray_planar_panel(fcon.active_loop('CHIN_LOOP'), fcam, eval_c, (), 2.0, 0.60, 3.0, AMBER_GOLD, AMBER_DARK, fcon.active_holes('CHIN_LOOP'), corner_r_px=0.8)
+    jf_l = fr.profile_ray_honeycomb(fr.simplify_closed_rdp(fcon.active_loop('PROF_JAW_FRONT_LOOP'), 1.8), 1, fcon.eval_jaw_front_x, 10.8, 10.6, 0.80, 1.80, 0.50, bolts_px=((759.0, 518.5, 0.95), (776.0, 658.0, 0.95), (651.0, 612.0, 0.95)))
+    jr_l = fr.profile_ray_honeycomb(fr.simplify_closed_rdp(fcon.active_loop('PROF_JAW_REAR_LOOP'), 1.8), 1, fcon.eval_jaw_rear_x, 11.4, 11.0, 0.80, 1.90, 0.50, bolts_px=((640.5, 459.5, 0.95), (618.0, 600.0, 0.95)))
     return {'oled_carrier_bezel': bezel + subm, 'flexible_oled_panel': oled, 'chin_amber_bridge': chin,
             'jaw_amber_rear_L': jr_l, 'jaw_amber_rear_R': mirror_x(jr_l), 'jaw_amber_front_L': jf_l, 'jaw_amber_front_R': mirror_x(jf_l)}
 

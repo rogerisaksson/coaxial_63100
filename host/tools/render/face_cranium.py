@@ -205,9 +205,9 @@ def cranium_dome_plates():
 def eval_temple_abs_x(y_mm, z_mm):
     """Evaluate smooth C2 ellipsoidal temple honeycomb surface `|X|(Y, Z)`."""
     p, fy, fz = cfg(), float(y_mm), float(z_mm)
-    cy = 8.4 * (max(0.0, (fy - 165.5) / 26.0) ** 1.68) + 3.6 * (max(0.0, (165.5 - fy) / 24.0) ** 1.72)
-    cz = 10.0 * (max(0.0, (-18.5 - fz) / 48.0) ** 1.78) + 9.4 * (max(0.0, (fz + 18.5) / 45.0) ** 1.72)
-    return max(43.5, min(65.95, p['temp_xa'] - 0.30 - cy - cz))
+    cy = 4.95 * (max(0.0, (fy - 166.5) / 25.0) ** 1.60) + 6.4 * (max(0.0, (166.5 - fy) / 24.0) ** 1.50)
+    cz = 6.8 * (max(0.0, (-28.0 - fz) / 48.0) ** 1.75) + 15.2 * (max(0.0, (fz + 28.0) / 45.0) ** 1.65)
+    return max(43.5, min(65.95, p['temp_xa'] + 0.15 - cy - cz))
 
 
 def temporal_amber_vents():
