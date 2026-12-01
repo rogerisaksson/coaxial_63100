@@ -17,17 +17,17 @@ from tools.render.face_honeycomb import (
 )
 
 TUNING = {
-    'crown_top': 87.8128, 'rx_scale': 1.0766, 'zf_scale': 1.0511, 'zb_scale': 0.9940,
+    'crown_top': 87.9573, 'rx_scale': 1.0740, 'zf_scale': 1.0511, 'zb_scale': 0.9940,
     'diam_z0': 0.0000, 'diam_sx': 0.1400, 'diam_sy': 0.0400, 'wing_zi': 0.0000,
     'wing_zo': 0.1255, 'wing_sx': 1.4650, 'brow_zm': 0.0000, 'brow_zt': 0.2550,
     'brow_sx': 1.4500, 'icheek_z0': 78.4000, 'icheek_sx': 1.0250, 'ocheek_z0': 94.6000,
     'ocheek_sx': 1.5180, 'nose_dz': -0.7257, 'nose_wx': 1.0000, 'nose_tip': 0.0177,
-    'oled_z0': -0.0492, 'oled_sx': 1.0779, 'oled_sy': 1.4747, 'chin_z0': -0.0247,
+    'oled_z0': -0.0492, 'oled_sx': 1.0779, 'oled_sy': 1.4747, 'chin_z0': 0.1116,
     'chin_sx': 0.7172, 'chin_sy': 0.0000, 'jaw_f_x0': 13.4305, 'jaw_f_sy': 0.4139,
     'jaw_f_sz': 0.5047, 'jaw_r_x0': 3.4532, 'jaw_r_sy': 0.4728, 'jaw_r_sz': 0.4358,
-    'temp_xa': 64.4763, 'temp_xp': 68.6267, 'crown_off': -0.7449, 'occ_off': -0.7176,
-    'ear_phi': 1.8538, 'ear_y': -10.9262, 'ear_inset': -6.4000, 'ear_r': 20.0629,
-    'spine_dz': 1.5106, 'blade_r': 38.0368, 'bust_rx': 1.0565, 'cam_f_dy': 0.0000,
+    'temp_xa': 64.6000, 'temp_xp': 68.6267, 'crown_off': -0.7449, 'occ_off': -0.7176,
+    'ear_phi': 1.8538, 'ear_y': -10.5812, 'ear_inset': -6.4000, 'ear_r': 19.9523,
+    'spine_dz': 1.5078, 'blade_r': 38.0368, 'bust_rx': 1.0565, 'cam_f_dy': 0.0000,
     'cam_s_dz': -0.1600, 'cam_p_dx': 0.0000, 'cam_b_dy': -1.2000,
 }
 
@@ -128,8 +128,8 @@ def _eval_crown_dome_mm(s_rad, c_rad, dr_sc=1.0):
     p = cfg()
     ux, cos_c = math.sin(c_rad), math.cos(c_rad)
     cs = cos_c * math.cos(s_rad)
-    exp_y = 0.85 + 0.16 * _sstep(-0.38, 0.38, s_rad)
-    uy = ((cs ** exp_y) if cs >= 0.0 else -((-cs) ** 0.88)) - 0.160 * _sstep(-1.05, -0.45, s_rad) * (abs(ux) ** 1.95) * (0.45 + 0.55 * _sstep(0.95, 0.20, s_rad))
+    exp_y = 0.81 + 0.16 * _sstep(-0.38, 0.38, s_rad)
+    uy = ((cs ** exp_y) if cs >= 0.0 else -((-cs) ** 0.88)) - 0.220 * _sstep(-1.02, -0.35, s_rad) * (abs(ux) ** 2.10) * (0.55 + 0.45 * _sstep(0.95, 0.15, s_rad))
     uz, tl, yl = cos_c * math.sin(s_rad), _sstep(-1.62, -2.02, s_rad), 8.0 + (p['crown_top'] - 9.2) * uy
     phi_c = math.atan2(ux, uz)
     w_dr = 1.0 - (1.0 - _sstep(0.15, -0.55, s_rad)) * (1.0 - _sstep(0.35, 0.78, abs(c_rad)) * _sstep(0.95, 0.35, s_rad))
@@ -138,7 +138,8 @@ def _eval_crown_dome_mm(s_rad, c_rad, dr_sc=1.0):
     occ_w = _sstep(-0.98, -1.36, s_rad) * (1.0 - 0.25 * _sstep(-1.72, -2.02, s_rad))
     af = 75.9 - 6.0 * _sstep(0.60, 0.96, uy) - 61.5 * (abs(ux) ** 2.10)
     ab = (95.4 - 3.2 * sag_t + 1.5 * occ_w - 4.8 * tl) * p['zb_scale'] + dr
-    return ((68.0 - 2.8 * (max(0.0, uy) ** 1.4) - 8.5 * tl + 0.85 * dr) * p['rx_scale'] * ux, fr.HEAD_CENTER_Y + yl + 0.95 * dr * max(0.0, uy), -4.7 + (ab + (af - ab) * _sstep(-0.55, 0.45, uz)) * uz)
+    rx_d = 67.6 - 2.6 * (max(0.0, uy) ** 1.4) - 2.6 * (abs(ux) ** 2.4) * _sstep(-1.02, 0.45, s_rad) - 8.5 * tl + 0.85 * dr
+    return (rx_d * p['rx_scale'] * ux, fr.HEAD_CENTER_Y + yl + 0.95 * dr * max(0.0, uy), -4.7 + (ab + (af - ab) * _sstep(-0.55, 0.45, uz)) * uz)
 
 
 def sample_crown_dome_mm(s_rad, c_rad):
@@ -187,9 +188,9 @@ def _sc_band_plate(r_hi, r_lo, c0, c1, off_mm, c1_lo=None):
 def cranium_dome_panels():
     """Return `{panel_name: tris}` for all 9 (`3x3`) crown armor plates."""
     off, out = cfg()['crown_off'] + 2.05, {}
-    for ch, cl, tag, rh, rl, cs, cp in ((0.925, 0.890, 'front', 1, 0, 0.292, 0.386),
-                                        (0.885, 0.925, 'mid', 3, 2, 0.288, 0.382),
-                                        (0.855, 0.885, 'rear', 5, 4, 0.268, 0.362)):
+    for ch, cl, tag, rh, rl, cs, cp in ((0.890, 0.855, 'front', 1, 0, 0.292, 0.386),
+                                        (0.875, 0.895, 'mid', 3, 2, 0.288, 0.382),
+                                        (0.845, 0.870, 'rear', 5, 4, 0.268, 0.362)):
         out[f'dome_sagittal_{tag}'] = _sc_band_plate(rh, rl, -cs, cs, off)
         pl = _sc_band_plate(rh, rl, cp, ch, off, cl)
         out[f'dome_parietal_{tag}_L'], out[f'dome_parietal_{tag}_R'] = pl, mirror_x(pl)
