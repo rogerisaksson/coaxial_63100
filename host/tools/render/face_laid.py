@@ -221,11 +221,12 @@ def _front_plate(ln, fn_z, col=SHELL_CF, rim=CRANIUM_RIM, bd=0.68, th=3.6, cr=6.
 
 
 def frontal_panels():
-    po = fhull.panel_offset
-    return {'brow_amber_keystone': _front_plate('DIAMOND_LOOP', lambda x, y: eval_cranio_z(x, y) + 0.30 + po('forehead-diamond', x, y), AMBER_GOLD, AMBER_DARK, 0.72, 3.7),
-            'brow_amber_tiara': _front_plate('TIARA_LOOP', lambda x, y: eval_cranio_z(x, y) + po('forehead-wings', x, y), AMBER_GOLD, AMBER_DARK, 0.68, 3.6, 0.0),
-            'forehead_porcelain_L': _front_plate('BROW_L_LOOP', lambda x, y: _eval_brow_z(x, y) + po('face-brows', x, y), SHELL_CF, CRANIUM_RIM, 0.70, 3.7),
-            'forehead_porcelain_R': _front_plate('BROW_R_LOOP', lambda x, y: _eval_brow_z(x, y) + po('face-brows', x, y), SHELL_CF, CRANIUM_RIM, 0.70, 3.7)}
+    po, fp = fhull.panel_offset, _front_plate
+    eb = lambda x, y: _eval_brow_z(x, y) + po('face-brows', x, y)
+    return {'brow_amber_keystone': fp('DIAMOND_LOOP', lambda x, y: eval_cranio_z(x, y) + 0.30 + po('forehead-diamond', x, y), AMBER_GOLD, AMBER_DARK, 0.72, 3.7),
+            'brow_amber_tiara': fp('TIARA_LOOP', lambda x, y: eval_cranio_z(x, y) + po('forehead-wings', x, y), AMBER_GOLD, AMBER_DARK, 0.68, 3.6, 0.0),
+            'forehead_porcelain_L': fp('BROW_L_LOOP', eb, SHELL_CF, CRANIUM_RIM, 0.70, 3.7),
+            'forehead_porcelain_R': fp('BROW_R_LOOP', eb, SHELL_CF, CRANIUM_RIM, 0.70, 3.7)}
 
 
 def cheek_and_nose_panels():
@@ -282,8 +283,9 @@ def lower_jaw_and_oled_panels():
     chin = fr.camera_ray_planar_panel(fcon.active_loop('CHIN_LOOP'), fcam, eval_c, bevel_outset_px=2.0, bevel_depth_mm=0.60, thickness_mm=3.0, col=AMBER_GOLD, rim_col=AMBER_DARK, holes_px=fcon.active_holes('CHIN_LOOP'), corner_r_px=0.8)
     jf_lp = fr.simplify_closed_rdp(fcon.active_loop('PROF_JAW_FRONT_LOOP'), 1.8)
     jr_lp = fr.simplify_closed_rdp(fcon.active_loop('PROF_JAW_REAR_LOOP'), 1.8)
-    eval_jr = lambda y, z: min(fhull.front_jaw_max_x(y, z) - 1.55, 43.8 + 0.40 * (y - 86.0), p['jaw_r_x0'] - 2.35 + p['jaw_r_sy'] * y - p['jaw_r_sz'] * z + fhull.panel_offset('jaw-rear-hex', y, z))
-    jf_l = fr.profile_ray_honeycomb(jf_lp, 1, fcon.eval_jaw_front_x, frame_w_px=10.8, pitch_px=10.6, fill=0.80, bezel_mm=1.80, chamfer_mm=0.50, bolts_px=((753.0, 526.0, 0.95), (774.0, 660.0, 0.95), (651.0, 612.0, 0.95)))
+    zs = lambda y: 4.0 + 0.36 * max(0.0, y - 78.0)
+    eval_jr = lambda y, z: min(fhull.front_jaw_max_x(y, z) - 1.55, 43.8 + 0.40 * (y - 86.0), fcon.eval_jaw_front_x(y, max(z, zs(y))) + 0.14 * max(0.0, zs(y) - z))
+    jf_l = fr.profile_ray_honeycomb(jf_lp, 1, fcon.eval_jaw_front_x, frame_w_px=10.8, pitch_px=10.6, fill=0.80, bezel_mm=1.80, chamfer_mm=0.50, bolts_px=((758.0, 526.0, 0.95), (776.0, 658.0, 0.95), (651.0, 612.0, 0.95)))
     jr_l = fr.profile_ray_honeycomb(jr_lp, 1, eval_jr, frame_w_px=11.4, pitch_px=11.0, fill=0.80, bezel_mm=1.90, chamfer_mm=0.50, bolts_px=((638.0, 467.0, 0.95), (618.0, 600.0, 0.95)))
     return {'oled_carrier_bezel': bezel + subm, 'flexible_oled_panel': oled, 'chin_amber_bridge': chin,
             'jaw_amber_rear_L': jr_l, 'jaw_amber_rear_R': mirror_x(jr_l), 'jaw_amber_front_L': jf_l, 'jaw_amber_front_R': mirror_x(jf_l)}

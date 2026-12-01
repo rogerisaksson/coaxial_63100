@@ -121,21 +121,21 @@ def pixel_ray(px, py, preset_id, cam_delta=None):
 
 def project_ray_z(px, py, cam_spec, eval_z, dz=0.0, cam_delta=None):
     (ox, oy, oz), (dx, dy, dz_d) = _ray_spec(px, py, cam_spec, cam_delta)
-    fdz = float(dz)
-    tm = _secant_t(lambda t: (oz + t * dz_d) - (float(eval_z(ox + t * dx, oy + t * dy)) + fdz), 900.0, 1320.0, 200.0, 2200.0)
+    fdz, ez = float(dz), lambda u, v: float(eval_z(u, v))
+    tm = _secant_t(lambda t: (oz + t * dz_d) - (ez(ox + t * dx, oy + t * dy) + fdz), 900.0, 1320.0, 200.0, 2200.0)
     x, y = ox + tm * dx, oy + tm * dy
-    z = float(eval_z(x, y)) + fdz
-    nx, ny = -(float(eval_z(x + 0.15, y)) - float(eval_z(x - 0.15, y))) / 0.30, -(float(eval_z(x, y + 0.15)) - float(eval_z(x, y - 0.15))) / 0.30
+    z, nx, ny = ez(x, y) + fdz, -(ez(x + 0.15, y) - ez(x - 0.15, y)) / 0.30, -(ez(x, y + 0.15) - ez(x, y - 0.15)) / 0.30
     nl = 1.0 / math.sqrt(nx * nx + ny * ny + 1.0)
     return (x, y, z), (nx * nl, ny * nl, nl)
 
 
 def project_profile_ray_x(px, py, side, cam_spec, eval_abs_x, normal_off=0.0, cam_delta=None):
     (ox, oy, oz), (dx, dy, dz_d) = _ray_spec(px, py, cam_spec, cam_delta)
-    tm = _secant_t(lambda t: (ox + t * dx) + float(eval_abs_x(oy + t * dy, oz + t * dz_d)), 940.0, 1220.0, 400.0, 1800.0)
+    ex = lambda u, v: float(eval_abs_x(u, v))
+    tm = _secant_t(lambda t: (ox + t * dx) + ex(oy + t * dy, oz + t * dz_d), 940.0, 1220.0, 400.0, 1800.0)
     y, z = oy + tm * dy, oz + tm * dz_d
-    ax, fs, fo = float(eval_abs_x(y, z)), float(side), float(normal_off)
-    ny, nz = -(float(eval_abs_x(y + 0.15, z)) - float(eval_abs_x(y - 0.15, z))) / 0.30, -(float(eval_abs_x(y, z + 0.15)) - float(eval_abs_x(y, z - 0.15))) / 0.30
+    ax, fs, fo = ex(y, z), float(side), float(normal_off)
+    ny, nz = -(ex(y + 0.15, z) - ex(y - 0.15, z)) / 0.30, -(ex(y, z + 0.15) - ex(y, z - 0.15)) / 0.30
     nl = 1.0 / math.sqrt(fs * fs + ny * ny + nz * nz)
     return (fs * ax + fo * fs * nl, y + fo * ny * nl, z + fo * nz * nl), (fs * nl, ny * nl, nz * nl)
 
@@ -349,11 +349,12 @@ def _simple2d(ps):
     if n < 3:
         return False
     ccw = lambda a, b, c: (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    ov = lambda u, v, w, z: max(u, v) >= min(w, z) and max(w, z) >= min(u, v)
     for i in range(n):
         a, b = ps[i], ps[(i + 1) % n]
         for j in range(i + 2, n - (1 if i == 0 else 0)):
             c, d = ps[j], ps[(j + 1) % n]
-            if ccw(a, b, c) * ccw(a, b, d) <= 0.0 and ccw(c, d, a) * ccw(c, d, b) <= 0.0:
+            if ov(a[0], b[0], c[0], d[0]) and ov(a[1], b[1], c[1], d[1]) and ccw(a, b, c) * ccw(a, b, d) <= 0.0 and ccw(c, d, a) * ccw(c, d, b) <= 0.0:
                 return False
     return True
 

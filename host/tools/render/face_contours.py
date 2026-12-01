@@ -17,36 +17,36 @@ LOOP_NAMES = (
 )
 
 CONTOURS_PACKED = (
-    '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'
+    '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'
 )
 
 PANEL_HOLES_PX: dict[str, tuple[tuple[float, ...], ...]] = {
@@ -373,12 +373,12 @@ def build_oled_mouth_pixels(eval_mouth_z, smile=0.0, jaw_open=0.0):
 
 
 def eval_jaw_front_x(y_mm, z_mm):
-    """Convex mandible `|X|(Y, Z)` whose front amber rim clearly tracks the mouth OLED edge."""
+    """Convex mandible `|X|(Y, Z)` whose front amber rim tracks the mouth OLED closely."""
     from tools.render import face_hull as fhull
     fy, fz = float(y_mm), float(z_mm)
     m_ed = (25.6 + 0.36 * (fy - 80.0)) if fy >= 80.0 else (11.8 + 13.8 * (max(0.0, (fy - 67.5) / 12.5) ** 0.85))
-    x_f = (m_ed + 5.20) if fy >= 68.5 else (13.6 + 3.4 * max(0.0, (fy - 61.0) / 7.5))
-    z_r, z_f = 4.0 + 0.36 * max(0.0, fy - 78.0), 27.6 + 11.5 * (max(0.0, min(1.0, (94.0 - fy) / 26.0)) ** 1.20)
+    x_f = (m_ed + 3.85) if fy >= 68.5 else (13.6 + 3.4 * max(0.0, (fy - 61.0) / 7.5))
+    z_r, z_f = 4.0 + 0.36 * max(0.0, fy - 78.0), 34.2 + 9.2 * (max(0.0, min(1.0, (94.0 - fy) / 26.0)) ** 1.15)
     x_cap = ((40.0 + 0.44 * (fy - 80.0)) if fy >= 80.0
              else (15.4 + 24.6 * ((max(0.0, fy - 61.0) / 19.0) ** 0.78)))
     x_lim = min(fhull.front_jaw_max_x(fy, fz) - 1.45, x_cap)
