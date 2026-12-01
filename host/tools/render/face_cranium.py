@@ -17,16 +17,16 @@ from tools.render.face_honeycomb import (
 )
 
 TUNING = {
-    'crown_top': 87.3434, 'rx_scale': 1.0251, 'zf_scale': 1.0471, 'zb_scale': 0.9987,
+    'crown_top': 87.5040, 'rx_scale': 1.0251, 'zf_scale': 1.0537, 'zb_scale': 0.9987,
     'diam_z0': 0.0000, 'diam_sx': 0.1400, 'diam_sy': 0.0400, 'wing_zi': 0.0000,
     'wing_zo': 0.1255, 'wing_sx': 1.4650, 'brow_zm': 0.0000, 'brow_zt': 0.2550,
     'brow_sx': 1.4500, 'icheek_z0': 78.4000, 'icheek_sx': 1.0250, 'ocheek_z0': 94.6000,
-    'ocheek_sx': 1.5180, 'nose_dz': -0.7590, 'nose_wx': 1.0000, 'nose_tip': 0.1724,
-    'oled_z0': -0.0628, 'oled_sx': 1.0594, 'oled_sy': 1.4221, 'chin_z0': -0.0176,
-    'chin_sx': 0.7493, 'chin_sy': 0.0000, 'jaw_f_x0': 13.4305, 'jaw_f_sy': 0.4266,
-    'jaw_f_sz': 0.5278, 'jaw_r_x0': 3.8356, 'jaw_r_sy': 0.4728, 'jaw_r_sz': 0.4358,
-    'temp_xa': 69.0526, 'temp_xp': 65.7544, 'crown_off': -0.6836, 'occ_off': -0.6134,
-    'ear_phi': 1.8679, 'ear_y': -10.6758, 'ear_inset': -2.3478, 'ear_r': 20.0659,
+    'ocheek_sx': 1.5180, 'nose_dz': -0.8614, 'nose_wx': 1.0000, 'nose_tip': 0.0148,
+    'oled_z0': -0.0628, 'oled_sx': 1.0584, 'oled_sy': 1.4807, 'chin_z0': -0.0176,
+    'chin_sx': 0.7169, 'chin_sy': 0.0000, 'jaw_f_x0': 13.4305, 'jaw_f_sy': 0.4139,
+    'jaw_f_sz': 0.5047, 'jaw_r_x0': 3.4532, 'jaw_r_sy': 0.4728, 'jaw_r_sz': 0.4358,
+    'temp_xa': 68.9769, 'temp_xp': 65.2549, 'crown_off': -0.8289, 'occ_off': -0.7062,
+    'ear_phi': 1.8679, 'ear_y': -10.6758, 'ear_inset': -2.5583, 'ear_r': 19.9332,
     'spine_dz': 1.5654, 'blade_r': 37.8000, 'bust_rx': 1.0568, 'cam_f_dy': 0.0000,
     'cam_s_dz': -0.1600, 'cam_p_dx': 0.0000, 'cam_b_dy': -1.2000,
 }
@@ -189,8 +189,7 @@ def _sc_band_plate(r_hi, r_lo, c0, c1, off_mm):
 def cranium_dome_panels():
     """Return `{panel_name: tris}` for all 9 (`3x3`) crown armor plates."""
     off, out = cfg()['crown_off'] + 2.05, {}
-    for tag, rh, rl in (('front', 1, 0), ('mid', 3, 2), ('rear', 5, 4)):
-        c1 = 0.955 if tag != 'front' else 0.892
+    for c1, tag, rh, rl in ((0.810, 'front', 1, 0), (0.905, 'mid', 3, 2), (0.840, 'rear', 5, 4)):
         out[f'dome_sagittal_{tag}'] = _sc_band_plate(rh, rl, -0.248, 0.248, off)
         out[f'dome_parietal_{tag}_L'] = _sc_band_plate(rh, rl, 0.342, c1, off)
         out[f'dome_parietal_{tag}_R'] = _sc_band_plate(rh, rl, -c1, -0.342, off)
@@ -218,8 +217,8 @@ def eval_temple_abs_x(y_mm, z_mm):
 def temporal_amber_vents():
     """Return `(left, right)` rotated and scaled temple honeycomb modules."""
     raw = fcon.active_loop('PROF_TEMPLE_LOOP')
-    bolts = ((399.5, 217.0, 1.0), (705.5, 239.0, 1.0), (484.5, 316.0, 1.0), (622.0, 352.0, 1.0))
-    lp = fr.simplify_closed_rdp(_xform_temple(raw, raw), 2.4)
+    bolts = ((434.0, 229.0, 1.0), (690.0, 238.0, 1.0), (492.0, 309.0, 1.0), (614.0, 343.0, 1.0))
+    lp = fr.simplify_closed_rdp(_xform_temple(raw, raw), 0.7)
     tv = fr.profile_ray_honeycomb(lp, 1, eval_temple_abs_x, frame_w_px=10.6,
                                   pitch_px=14.0, fill=0.80, bezel_mm=1.48, chamfer_mm=0.50, bolts_px=bolts)
     return tv, mirror_x(tv)
@@ -264,7 +263,7 @@ def _box_mm(xr, yr, zr, col, ch=0.6):
 def occipital_panels():
     """Return `{panel_name: tris}` for occipital plates, nape yoke and X-truss."""
     p, off = cfg(), cfg()['crown_off'] + 2.05
-    ru_l, ru_r = _sc_band_plate(7, 6, 0.336, 0.875, off), _sc_band_plate(7, 6, -0.875, -0.336, off)
+    ru_l, ru_r = _sc_band_plate(7, 6, 0.336, 0.830, off), _sc_band_plate(7, 6, -0.830, -0.336, off)
     rl_l, rl_r = _sc_band_plate(9, 8, 0.336, 0.855, off), _sc_band_plate(9, 8, -0.855, -0.336, off)
     yoke = _flat_plate((0.0, fr.HEAD_CENTER_Y - 31.0, -86.0 * p['zb_scale']), (0.0, -0.20, -0.980),
                        [(-33.5, 11.5), (33.5, 11.5), (31.0, -18.5), (14.5, -18.5),
@@ -324,13 +323,13 @@ def _spine_segment_neck(idx):
 
 def _blade_module_left(row):
     np, cyl_r, ct, st, cz, sz = np_mod(), cfg()['blade_r'] + (7.2 if row == 1 else 8.2), math.cos(-0.56), math.sin(-0.56), math.cos(0.11), math.sin(0.11)
-    rz_m, (piv_y, piv_z) = np.array([[cz, -sz, 0.0], [sz, cz, 0.0], [0.0, 0.0, 1.0]]), ((-9.5, -1.5) if row == 1 else (-35.5, 2.0))
-    uv_poly = [(-(s * ct - y * st), s * st + y * ct) for s, y in ((-28.8, 10.6), (24.6, 5.8), (21.2, -7.2), (-16.2, -9.8))]
+    rz_m, (piv_y, piv_z) = np.array([[cz, -sz, 0.0], [sz, cz, 0.0], [0.0, 0.0, 1.0]]), ((-14.5, -3.0) if row == 1 else (-42.0, 0.5))
+    uv_poly = [(-(s * ct - y * st), s * st + y * ct) for s, y in ((-30.5, 8.6), (12.5, 8.6), (34.5, -8.6), (-8.5, -8.6))]
     surf_m = lambda u, v, w: fr.canon_to_head((np.array([(cyl_r + 1.2 + w / fr.SCALE_M) * math.cos(u / cyl_r) - 8.2, v + piv_y,
                                                          -(cyl_r + 1.2 + w / fr.SCALE_M) * math.sin(u / cyl_r) + piv_z]) @ rz_m.T) + (0.0, 84.5, -35.0)) + _NH
     bay = curved_honeycomb_bay(uv_poly, surf_m, rim_w=3.5, wall=2.0 * fr.SCALE_M, chamfer=0.45 * fr.SCALE_M, pitch_u=3.4, pitch_v=3.4, fill=0.78,
                                corner_r=2.40, frame_col=CRANIUM_DARK, rim_col=CRANIUM_RIM, hex_col=HEX_DARK, hole_col=BAFFLE_DARK, back_col=FRAME_VOID, off=0.0, step=4.8, add_back=True)
-    for s_b, y_b in ((-24.2, 7.6), (-1.5, 6.6), (19.0, -4.6)):
+    for s_b, y_b in ((-24.0, 5.6), (9.5, 5.6), (27.5, -5.6)):
         u_b, v_b = -(s_b * ct - y_b * st), s_b * st + y_b * ct
         bay += socket_bolt(surf_m(u_b, v_b, 0.0001), np.array([math.cos(u_b / cyl_r), 0.0, -math.sin(u_b / cyl_r)]) @ rz_m.T, r_out=0.0018, h_out=0.00040)
     return bay

@@ -273,13 +273,13 @@ def cheek_and_nose_panels():
 def lower_jaw_and_oled_panels():
     """Build smooth OLED, bezel, chin and jaw honeycombs."""
     p, fcam = fc.cfg(), fr.CANONICAL_CAMERAS['front']
-    oled = fr.camera_ray_planar_panel(fcon.active_loop('MOUTH_LOOP'), fcam, _eval_mouth_z, bevel_outset_px=2.8, bevel_depth_mm=0.66, thickness_mm=2.8, col=MOUTH_SCREEN, rim_col=CRANIUM_RIM, corner_r_px=6.6)
+    oled = fr.camera_ray_planar_panel(fcon.active_loop('MOUTH_LOOP'), fcam, _eval_mouth_z, bevel_outset_px=2.8, bevel_depth_mm=0.66, thickness_mm=2.8, col=MOUTH_SCREEN, rim_col=CRANIUM_RIM, corner_r_px=2.2)
     bzh = ((18.0, 730.0), (66.0, 736.0), (138.0, 748.0), (126.0, 816.0), (60.0, 842.0))
     bzl = [(451.0 - dx, py) for dx, py in reversed(bzh)] + [(451.0 + dx, py) for dx, py in bzh]
     bezel = fr.camera_ray_planar_panel(bzl, fcam, lambda x, y: _eval_mouth_z(x, y) - 5.0, bevel_outset_px=0.0, bevel_depth_mm=0.30, thickness_mm=1.8, col=BAFFLE_DARK, rim_col=CHASSIS_CF, corner_r_px=0.0)
     subm = fr.canon_tris_to_head(csg.extrude(csg.filleted2d([(61.5, 6.8), (61.5, 34.0), (66.0, 35.0), (86.0, 31.0), (86.0, 6.8)], r=1.0, n=3), a=-12.5, b=12.5, axis=0, colour=FRAME_VOID, chamfer=0.35).tris())
     eval_c = lambda x, y: fhull.eval_side_midline_z(y) + p['chin_z0'] - p['chin_sx'] * (math.hypot(abs(float(x)), 5.8) - 5.8) + fhull.panel_offset('jaw-chin-cap', float(x), float(y))
-    chin = fr.camera_ray_planar_panel(fcon.active_loop('CHIN_LOOP'), fcam, eval_c, bevel_outset_px=2.8, bevel_depth_mm=0.70, thickness_mm=3.5, col=AMBER_GOLD, rim_col=AMBER_DARK, holes_px=fcon.active_holes('CHIN_LOOP'), corner_r_px=6.4)
+    chin = fr.camera_ray_planar_panel(fcon.active_loop('CHIN_LOOP'), fcam, eval_c, bevel_outset_px=2.0, bevel_depth_mm=0.60, thickness_mm=3.0, col=AMBER_GOLD, rim_col=AMBER_DARK, holes_px=fcon.active_holes('CHIN_LOOP'), corner_r_px=4.2)
     jf_lp = fr.simplify_closed_rdp(fcon.active_loop('PROF_JAW_FRONT_LOOP'), 1.8)
     jr_lp = fr.simplify_closed_rdp(fcon.active_loop('PROF_JAW_REAR_LOOP'), 1.8)
     eval_jr = lambda y, z: min(fhull.front_jaw_max_x(y, z) - 0.85, p['jaw_r_x0'] - 2.35 + p['jaw_r_sy'] * float(y) - p['jaw_r_sz'] * float(z) + fhull.panel_offset('jaw-rear-hex', y, z))
