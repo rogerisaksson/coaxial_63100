@@ -26,34 +26,15 @@ FACET_SPECS = {
     'ocheek': (
         True,
         (
-            (27.0, 163.0, 0.0), (47.0, 163.0, 0.0), (58.0, 152.0, 0.0), (58.0, 134.0, 0.0),
+            (27.0, 163.0, 0.0), (50.0, 162.0, 0.0), (58.0, 152.0, 0.0), (58.0, 134.0, 0.0),
             (55.0, 121.0, 0.0), (49.5, 113.0, 0.15), (41.0, 106.0, 0.10), (27.0, 103.0, 0.0),
             (27.0, 124.5, 0.0), (27.0, 145.5, 0.0),
-            (47.2, 139.5, 0.15), (42.5, 124.0, 0.35),
+            (37.5, 151.5, 0.0), (48.0, 138.5, 0.10), (42.5, 124.0, 0.30),
         ),
         (
-            (0, 9, 10), (0, 10, 1), (1, 10, 2), (2, 10, 3),
-            (9, 8, 11), (9, 11, 10), (3, 10, 11), (3, 11, 4), (4, 11, 5),
-            (5, 11, 6), (6, 11, 7), (7, 11, 8),
-        ),
-    ),
-    'nose': (
-        True,
-        (
-            (0.0, 162.0, 0.0), (7.6, 162.0, 0.0), (7.8, 149.0, 0.0), (8.6, 136.0, 0.0),
-            (8.6, 123.0, 0.0), (9.6, 111.0, 0.0), (8.2, 97.0, 0.0), (0.0, 97.0, 0.0),
-            (3.4, 149.0, 0.0), (3.1, 136.0, 0.0), (2.5, 124.0, 0.0), (3.0, 115.0, 0.05), (2.7, 111.4, 0.0),
-            (0.0, 149.0, 0.0), (0.0, 136.0, 0.0), (0.0, 124.0, 0.0), (0.0, 115.0, 0.0), (0.0, 111.4, 0.0),
-            (12.5, 162.0, 0.0), (12.5, 149.0, 0.0), (12.5, 136.0, 0.0),
-            (12.5, 123.0, 0.0), (12.5, 111.0, 0.0), (12.5, 97.0, 0.0),
-        ),
-        (
-            (0, 13, 8), (13, 14, 9), (13, 9, 8), (14, 15, 10), (14, 10, 9),
-            (15, 16, 11), (15, 11, 10), (16, 17, 12), (16, 12, 11),
-            (0, 8, 1), (1, 8, 2), (8, 9, 2), (2, 9, 3), (9, 10, 3), (3, 10, 4),
-            (10, 11, 4), (4, 11, 5), (11, 12, 5), (17, 7, 12), (12, 7, 6), (12, 6, 5),
-            (1, 2, 19), (1, 19, 18), (2, 3, 20), (2, 20, 19), (3, 4, 21), (3, 21, 20),
-            (4, 5, 22), (4, 22, 21), (5, 6, 23), (5, 23, 22),
+            (0, 9, 10), (0, 10, 1), (10, 9, 11), (10, 11, 1), (1, 11, 2), (2, 11, 3),
+            (9, 8, 12), (9, 12, 11), (3, 11, 12), (3, 12, 4), (4, 12, 5),
+            (5, 12, 6), (6, 12, 7), (7, 12, 8),
         ),
     ),
 }
@@ -134,8 +115,7 @@ def crease_segments_px(pid, side, base_fn, project_uv_batch, head_sx, cache_tok=
     sgn, inv_sx = (float(side) if abs_x else 1.0), 1.0 / float(head_sx)
     us, vs, _w, _h = project_uv_batch(np.array([(sgn * x * inv_sx, y, z) for x, y, z in pts3], float), 'front')
     uv = [(float(us[i]), -float(vs[i])) for i in range(len(pts3))]
-    keep = lambda u, v: (max(pts3[u][0], pts3[v][0]) < 11.0 if pid == 'nose'
-                         else _eye_soft_w(0.5 * (pts3[u][0] + pts3[v][0]), 0.5 * (pts3[u][1] + pts3[v][1])) < 0.35)
+    keep = lambda u, v: _eye_soft_w(0.5 * (pts3[u][0] + pts3[v][0]), 0.5 * (pts3[u][1] + pts3[v][1])) < 0.35
     return tuple((uv[u], uv[v]) for (u, v), adj in e_adj.items()
                  if len(adj) == 2 and keep(u, v) and float(np.dot(nrms[adj[0]], nrms[adj[1]])) < 0.9985)
 
@@ -417,40 +397,77 @@ def refine_cap_with_creases(v2, tris, out_uv, b_chain, hole_ce, crease_segs=(), 
     return tris, b_chain, out_uv
 
 
-def porcelain_split_normals(raw, cols, crease_default, rw_mod, wh_crease=3.5):
-    """Compute crease-grouped vertex normals with sharp facet creases on white panels."""
+def _mesh_key(np, r, c):
+    k = np.c_[np.round(r.reshape(-1, 3), 6), np.repeat(c.astype(np.float64), 3, axis=0)]
+    _, inv = np.unique(k, axis=0, return_inverse=True)
+    return r.reshape(-1, 3)[np.unique(inv, return_index=True)[1]], inv.reshape(-1, 3)
+
+
+def _split_wh_smooth(r, c, cr, rw):
+    """Shade smaller disconnected white shells (inner cheeks) smoothly at 48 deg."""
     np = fh.np_mod()
-    is_wh = (cols == fh.SHELL_CF).all(1) | (cols == fh.MOUTH_SCREEN).all(1)
-    if not bool(is_wh.any()):
-        key = np.c_[np.round(raw.reshape(-1, 3), 6), np.repeat(cols.astype(np.float64), 3, axis=0)]
-        _, inv = np.unique(key, axis=0, return_inverse=True)
-        return rw_mod._smooth_normals(raw.reshape(-1, 3)[np.unique(inv, return_index=True)[1]], inv.reshape(-1, 3), crease_default)[2]
-    out = np.zeros((len(raw) * 3, 3), np.float64)
-    for mask, cr in ((is_wh, float(wh_crease)), (~is_wh, crease_default)):
-        idx_t = np.nonzero(mask)[0]
-        if not len(idx_t):
-            continue
-        r_sub, c_sub = raw[idx_t], cols[idx_t]
-        key = np.c_[np.round(r_sub.reshape(-1, 3), 6), np.repeat(c_sub.astype(np.float64), 3, axis=0)]
-        _, inv = np.unique(key, axis=0, return_inverse=True)
-        vn = rw_mod._smooth_normals(r_sub.reshape(-1, 3)[np.unique(inv, return_index=True)[1]], inv.reshape(-1, 3), cr)[2]
-        out[(idx_t[:, None] * 3 + np.arange(3)[None, :]).ravel()] = vn
+    v, t = _mesh_key(np, r, c)
+    if cr >= 20.0 or len(t) < 8:
+        return rw._smooth_normals(v, t, cr)[2]
+    p = list(range(len(v)))
+
+    def find(i):
+        while p[i] != i:
+            p[i] = p[p[i]]
+            i = p[i]
+        return i
+
+    for a, b, d in t:
+        ra = find(int(a))
+        p[find(int(b))] = p[find(int(d))] = ra
+    rt = np.array([find(int(x[0])) for x in t], np.int64)
+    uq, cnt = np.unique(rt, return_counts=True)
+    if len(uq) < 2 or int(cnt.max()) < int(1.25 * cnt.min()):
+        return rw._smooth_normals(v, t, cr)[2]
+    big, out = int(uq[int(np.argmax(cnt))]), np.zeros((len(t) * 3, 3), np.float64)
+    for is_b, deg in ((True, cr), (False, 48.0)):
+        sub = np.nonzero((rt == big) if is_b else (rt != big))[0]
+        if len(sub):
+            out[(sub[:, None] * 3 + np.arange(3)[None, :]).ravel()] = rw._smooth_normals(*_mesh_key(np, r[sub], c[sub]), deg)[2]
     return out
 
 
-def nose_faceted_args(base_fn, project_uv_batch, head_sx, cache_tok=None):
-    """Return `(eval_z, crease_segs_px)` for the bilateral Hough-faceted nose panel."""
-    cs = crease_segments_px('nose', 1.0, base_fn, project_uv_batch, head_sx, cache_tok) + crease_segments_px('nose', -1.0, base_fn, project_uv_batch, head_sx, cache_tok)
-    return (lambda x, y: eval_faceted_z('nose', x, y, base_fn, cache_tok)), cs
+def porcelain_split_normals(raw, cols, crease_default, rw_mod, wh_crease=3.5):
+    """Compute crease-grouped normals with smooth inner cheeks and crisp white facets."""
+    np = fh.np_mod()
+    wh = (cols == fh.SHELL_CF).all(1) | (cols == fh.MOUTH_SCREEN).all(1)
+    if not bool(wh.any()):
+        return rw_mod._smooth_normals(*_mesh_key(np, raw, cols), crease_default)[2]
+    out = np.zeros((len(raw) * 3, 3), np.float64)
+    for m, cr, sp in ((wh, float(wh_crease), True), (~wh, crease_default, False)):
+        ix = np.nonzero(m)[0]
+        if len(ix):
+            vn = _split_wh_smooth(raw[ix], cols[ix], cr, rw_mod) if sp else rw_mod._smooth_normals(*_mesh_key(np, raw[ix], cols[ix]), cr)[2]
+            out[(ix[:, None] * 3 + np.arange(3)[None, :]).ravel()] = vn
+    return out
+
+
+def lift_mouth_corners(loop_pts):
+    """Lift outer-lower corners of `MOUTH_LOOP` to align with `SIDE` and `PERSP`."""
+    out = []
+    for px, py in loop_pts:
+        fx, fy, dx = float(px), float(py), abs(float(px) - 450.0)
+        if fy >= 755.0 and dx >= 64.0:
+            wx, wy = max(0.0, min(1.0, (dx - 64.0) / 58.0)), max(0.0, min(1.0, (fy - 755.0) / 55.0))
+            fy -= 10.5 * wx * wx * (3.0 - 2.0 * wx) * wy * wy * (3.0 - 2.0 * wy)
+        out.append((fx, fy))
+    return out
 
 
 def extend_jaw_front_to_chin(loop_pts):
-    """Shape the front-lower end of `PROF_JAW_FRONT_LOOP` into a flat abutment edge parallel to `chin_amber_bridge`."""
+    """Lift the front-mouth rail and shape the front-lower end of `PROF_JAW_FRONT_LOOP` into a flat abutment edge."""
     out = []
     for px, py in loop_pts:
         fx, fy = float(px), float(py)
-        if fy >= 635.0 and fx >= 770.0:
-            fx, fy = (819.0, 651.5) if fy < 660.0 else (804.0, 674.5)
+        if 585.0 <= fy <= 612.0 and 755.0 <= fx <= 776.0:
+            fx, fy = 772.0, 595.0
+        elif fy >= 635.0 and fx >= 770.0:
+            fx, fy = (819.5, 649.0) if fy < 660.0 else (804.0, 674.5)
         out.append((fx, fy))
     return out
 
@@ -471,12 +488,12 @@ def extend_jaw_rear_to_ear(loop_pts):
     return out
 
 
-#: Pointed East Asian almond eye lash ribbons `(outer_px, inner_px)` with bold tapered lateral fissure (`x < 450`).
+#: Smoothly rounded East Asian almond eye lash ribbons converging to razor-sharp outer and inner corners (`x < 450`).
 EYE_LASH_CURVES = (
-    (((383.0, 536.0), (355.0, 490.5), (318.0, 470.5), (276.0, 473.5), (245.0, 490.0), (221.0, 501.0), (209.0, 504.0)),
-     ((375.0, 534.5), (350.0, 501.0), (317.0, 482.0), (279.0, 484.0), (251.0, 500.5), (228.0, 508.5), (212.0, 506.2)), 0.18, -0.58),
-    (((381.5, 537.0), (330.0, 549.5), (280.0, 542.5), (249.0, 522.5), (227.0, 510.5), (211.0, 506.2)),
-     ((375.0, 534.5), (328.0, 543.5), (281.0, 536.5), (255.0, 518.0), (232.0, 507.5), (215.0, 505.5)), 0.14, -0.56),
+    (((384.5, 537.5), (370.0, 512.0), (350.0, 487.0), (322.0, 471.5), (292.0, 470.0), (263.0, 479.0), (239.0, 493.5), (218.5, 501.0), (204.5, 502.5)),
+     ((384.5, 537.5), (367.0, 520.0), (347.0, 498.5), (321.0, 483.5), (293.0, 481.5), (266.0, 489.5), (244.0, 502.0), (224.0, 508.0), (204.5, 502.5)), 0.18, -0.58),
+    (((384.5, 537.5), (360.0, 545.5), (330.0, 549.5), (298.0, 546.5), (268.0, 536.0), (242.0, 520.0), (222.0, 509.5), (204.5, 502.5)),
+     ((384.5, 537.5), (359.0, 541.5), (329.0, 543.5), (298.0, 540.5), (271.0, 531.0), (248.0, 516.5), (227.0, 507.5), (204.5, 502.5)), 0.14, -0.56),
 )
 
 

@@ -77,7 +77,7 @@ def _eval_mouth_base(x, y):
     top_in = 1.35 * math.exp(-(((fy - 89.5) / 3.8) ** 2))
     z0 = fhull.eval_side_midline_z(min(100.5, fy)) - 0.55 + lip - top_in + p['oled_z0']
     dy = 0.5 * (fy - 71.0 + math.hypot(fy - 71.0, 4.0))
-    ax_e, zs = min(38.0, 18.5 + 0.62 * dy), min(z0 - 1.4, 31.6 - 0.18 * dy)
+    ax_e, zs = min(38.0, 18.5 + 0.62 * dy), min(z0 - 1.4, 34.8 - 0.14 * dy)
     u = min(0.99, p['oled_sx'] * (math.hypot(fx, 5.5) - 5.5) / max(8.0, ax_e))
     return z0 - (z0 - zs) * (u ** (p['oled_sy'] + 0.34)) + fhull.panel_offset('face-oled-mouth', fx, fy)
 
@@ -239,14 +239,13 @@ def cheek_and_nose_panels():
     eval_ic = lambda x, y: _eval_icheek_z(x, y) + fhull.panel_offset('face-inner-cheeks', float(x), float(y))
     eval_oc = lambda x, y: _eval_ocheek_z(x, y) + fhull.panel_offset('face-outer-cheeks', float(x), float(y))
 
-    def eval_nz_base(x, y):
+    def eval_nz(x, y):
         fx, ax, fy = float(x), abs(float(x)), float(y)
         wn = fc._sstep(2.4 - 1.2 * fc._sstep(140.0, 149.0, fy), 8.2 - 1.2 * fc._sstep(140.0, 149.0, fy), ax)
         zn = fcon.eval_nose_z_mm(fx / sx, fy, fhull.eval_side_midline_z(min(153.5, fy)), p['nose_dz'], p.get('nose_tip', 0.0)) - 2.40 * fc._sstep(147.0, 156.5, fy)
         return (1.0 - wn) * (zn + fhull.panel_offset('face-nose', fx, fy)) + wn * (eval_ic(math.copysign(min(ax + 1.4, 10.2), fx), fy) + 0.10)
 
-    eval_nz, n_cs = ff.nose_faceted_args(eval_nz_base, fr.project_uv_batch, fr.HEAD_SX, ck)
-    nose = fr.camera_ray_planar_panel(n_lp, fcam, eval_nz, n_cs, 2.6, 0.66, 4.0, SHELL_CF, CRANIUM_RIM, n_hl, corner_r_px=7.2, inward_x=0.68)
+    nose = fr.camera_ray_planar_panel(n_lp, fcam, eval_nz, (), 2.6, 0.66, 4.0, SHELL_CF, CRANIUM_RIM, n_hl, corner_r_px=7.2, inward_x=0.68)
 
     def gus_surf(u_mm, v_mm, w_m):
         pt, nrm = fc.sample_head_surface_mm(float(u_mm) / fr.SURFACE_ARC_R, float(v_mm))
@@ -272,8 +271,8 @@ def cheek_and_nose_panels():
 def lower_jaw_and_oled_panels():
     """Build smooth OLED, bezel, chin and jaw honeycombs."""
     p, fcam = fc.cfg(), fr.CANONICAL_CAMERAS['front']
-    oled = fr.camera_ray_planar_panel(fcon.active_loop('MOUTH_LOOP'), fcam, _eval_mouth_z, (), 5.2, 1.25, 2.8, MOUTH_SCREEN, CRANIUM_RIM, corner_r_px=5.6)
-    bzh = ((18.0, 730.0), (66.0, 736.0), (138.0, 748.0), (126.0, 816.0), (60.0, 842.0))
+    oled = fr.camera_ray_planar_panel(ff.lift_mouth_corners(fcon.active_loop('MOUTH_LOOP')), fcam, _eval_mouth_z, (), 5.2, 1.25, 2.8, MOUTH_SCREEN, CRANIUM_RIM, corner_r_px=5.6)
+    bzh = ((18.0, 730.0), (66.0, 736.0), (138.0, 748.0), (124.0, 800.0), (60.0, 842.0))
     bzl = [(451.0 - dx, py) for dx, py in reversed(bzh)] + [(451.0 + dx, py) for dx, py in bzh]
     bezel = fr.camera_ray_planar_panel(bzl, fcam, lambda x, y: _eval_mouth_z(x, y) - 5.0, (), 0.0, 0.30, 1.8, BAFFLE_DARK, CHASSIS_CF, corner_r_px=0.0)
     subm = fr.canon_tris_to_head(csg.extrude(csg.filleted2d([(61.5, 6.8), (61.5, 34.0), (66.0, 35.0), (86.0, 31.0), (86.0, 6.8)], r=1.0, n=3), a=-12.5, b=12.5, axis=0, colour=FRAME_VOID, chamfer=0.35).tris())
@@ -322,14 +321,17 @@ def ear_microphones():
     nrm /= max(float(np.linalg.norm(nrm)), 1e-12)
     pos = fr.canon_to_head(pt_mm + (0.95 + p['ear_inset']) * nrm0)
     ec = 0.0836 * fr.HEAD_SX
-    ht = min(0.0046, max(0.0030, (ec - float(pos[0]) - 0.10 * re_m) / max(0.35, float(nrm[0]))))
-    col_t = (rev([(0.0140, -0.0034), (rc - 0.0018, -0.0034), (rc, 0.0), (rc, 0.42 * ht), (rc - 0.0016, 0.65 * ht), (0.0140, 0.65 * ht)], 2, (0.0, 0.0), 40, FRAME_VOID)
-             + rev([(0.0042, 0.0002), (re_m, 0.0002), (re_m, 0.68 * ht), (re_m - 0.0020, ht), (0.0042, ht)], 2, (0.0, 0.0), 40, CRANIUM_DARK)
-             + rev([(0.0, 0.0002), (0.0044, 0.0002), (0.0044, ht), (0.0032, ht - 0.0008), (0.0032, ht - 0.0022), (0.0, ht - 0.0022)], 2, (0.0, 0.0), 24, BOLT_RIM))
+    ht = min(0.0048, max(0.0038, (ec - float(pos[0]) - 0.10 * re_m) / max(0.35, float(nrm[0]))))
+    r2, h1, h2 = 0.72 * re_m, 0.52 * ht, 1.16 * ht
+    col_t = (rev([(0.0140, -0.0030), (rc - 0.0012, -0.0030), (rc, -0.0003), (rc, 0.38 * ht), (rc - 0.0012, h1), (0.0140, h1)], 2, (0.0, 0.0), 48, FRAME_VOID)
+             + rev([(0.0044, 0.0002), (re_m, 0.0002), (re_m, 0.42 * ht), (re_m - 0.0014, h1 + 0.0003), (r2 + 0.0006, h1 + 0.0003),
+                    (r2 + 0.0006, h2 - 0.0008), (r2 - 0.0012, h2), (0.0044, h2)], 2, (0.0, 0.0), 48, CRANIUM_DARK)
+             + rev([(r2, h1 + 0.0002), (r2 + 0.0011, h1 + 0.0002), (r2 + 0.0011, h2 - 0.0009), (r2, h2 - 0.0004)], 2, (0.0, 0.0), 48, FRAME_VOID)
+             + rev([(0.0, 0.0002), (0.0046, 0.0002), (0.0046, h2), (0.0032, h2 - 0.0008), (0.0032, h2 - 0.0022), (0.0, h2 - 0.0022)], 2, (0.0, 0.0), 24, BOLT_RIM))
     e1 = np.cross((0.0, 1.0, 0.0), nrm)
     e1 /= max(float(np.linalg.norm(e1)), 1e-12)
     bas = np.stack([e1, np.cross(nrm, e1), nrm], axis=0)
-    left = [(t @ bas + pos, c) for t, c in col_t] + socket_bolt(pos + (ht - 0.0003) * nrm, nrm, r_out=0.0032, h_out=0.00050, fn=18)
+    left = [(t @ bas + pos, c) for t, c in col_t] + socket_bolt(pos + (h2 - 0.0003) * nrm, nrm, r_out=0.0032, h_out=0.00050, fn=18)
     mx = float(np.vstack([t for t, _ in left])[:, 0].max())
     if mx > ec + 0.0001:
         left = [(t * (ec / mx, 1.0, 1.0), c) for t, c in left]
