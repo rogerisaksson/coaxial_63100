@@ -18,58 +18,61 @@ from tools.render import face_honeycomb as fh, face_ray as fr  # noqa: E402
 #: Per-camera native-resolution 6-DoF calibration `(dfov, dtx, dty, dtz, dcx_px, dcy_px)`.
 CAM_DELTAS: dict[str, tuple[float, ...]] = {
     'front': (0.0000, 0.0000, 0.0000, 0.0000, 3.5000, 1.5000),
-    'profile90': (-0.1010, 4.0880, 0.6600, 0.0000, -10.5450, -0.5950),
-    'threeQuarter': (0.5171, -3.4215, -0.6350, -0.4725, -1.8850, 2.1550),
-    'rear': (0.8040, 0.7720, 1.3050, 0.0000, 1.8050, -6.4050),
+    'profile90': (-0.1010, -0.1120, 0.6600, 0.0000, -5.7850, 0.2850, -0.4900),
+    'threeQuarter': (0.5671, -4.4615, -0.0750, -0.9525, -2.4850, -1.2850, -1.1200),
+    'rear': (1.0540, 0.2920, 0.1050, 1.2000, 1.8050, -11.0850, 0.1400),
 }
 
 #: Byte-delta 2D-Lorenzo compressed base64 tables (`head_dr`, `neck_xz`, `panel_grids`, `front_outer_x`).
 HULL_PACKED = (
-    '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'
+    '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'
+    'omTwQAPWslGWmmfuRszhov6PQeQKvsn/B0E44BQ='
 )
 
 HEAD_NY, HEAD_NPHI = 36, 32
@@ -324,7 +327,7 @@ def ray_front_x_bounds(y_mm, z_mm):
         p0, p1 = pts[lo], pts[hi]
         t = (py - p0[0]) / max(1e-6, p1[0] - p0[0])
         hw_s, hw_i, hw_o, za = (p0[k] + t * (p1[k] - p0[k]) for k in (1, 2, 3, 4))
-    mm_px = max(100.0, oz - float(z_mm)) * k_mm
+    mm_px = max(100.0, oz - float(z_mm)) * k_mm / fr.HEAD_SX
     return hw_s * mm_px, hw_i * mm_px, hw_o * mm_px, za
 
 
@@ -383,8 +386,8 @@ def build_neck_and_bust_shells(bust_rx=1.020):
     q0, q1, q2, q3, q4 = 0, nphi // 4, nphi // 2, (3 * nphi) // 4, nphi
     gb, gs = ring_all[:split_y + 1], ring_all[split_y:]
     sp_fn = fh.shell_patch
-    trap_r, clav_r = sp_fn(gb[:, q0:q1 + 1], 0.0022, 0.0004, fh.CRANIUM_RIM, (0.0, -0.035, -0.010), fh.FRAME_VOID), sp_fn(gb[:, q1:q2 + 1], 0.0022, 0.0004, fh.CRANIUM_RIM, (0.0, -0.035, -0.025), fh.FRAME_VOID)
-    clav_l, trap_l = sp_fn(gb[:, q2:q3 + 1], 0.0022, 0.0004, fh.CRANIUM_RIM, (0.0, -0.035, -0.025), fh.FRAME_VOID), sp_fn(gb[:, q3:q4 + 1], 0.0022, 0.0004, fh.CRANIUM_RIM, (0.0, -0.035, -0.010), fh.FRAME_VOID)
+    trap_r, clav_r = sp_fn(gb[:, q0:q1 + 1], 0.0022, 0.0004, (52, 54, 58), (0.0, -0.035, -0.010), fh.FRAME_VOID), sp_fn(gb[:, q1:q2 + 1], 0.0022, 0.0004, fh.CHASSIS_CF, (0.0, -0.035, -0.025), fh.FRAME_VOID)
+    clav_l, trap_l = sp_fn(gb[:, q2:q3 + 1], 0.0022, 0.0004, fh.CHASSIS_CF, (0.0, -0.035, -0.025), fh.FRAME_VOID), sp_fn(gb[:, q3:q4 + 1], 0.0022, 0.0004, (52, 54, 58), (0.0, -0.035, -0.010), fh.FRAME_VOID)
     slv_r, slv_l = sp_fn(gs[:, q0:q2 + 1], 0.0018, 0.0003, fh.BAFFLE_DARK, (0.0, 0.048, -0.006), fh.FRAME_VOID), sp_fn(gs[:, q2:q4 + 1], 0.0018, 0.0003, fh.BAFFLE_DARK, (0.0, 0.048, -0.006), fh.FRAME_VOID)
     clav_l += fh.socket_bolt(fr.canon_to_head((26.5, -14.0, 12.2)) + hr, (0.18, 0.30, 0.94), r_out=0.0021, h_out=0.00045)
     clav_r += fh.socket_bolt(fr.canon_to_head((-26.5, -14.0, 12.2)) + hr, (-0.18, 0.30, 0.94), r_out=0.0021, h_out=0.00045)

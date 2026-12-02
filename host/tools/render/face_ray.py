@@ -93,8 +93,9 @@ def project_uv_batch(pts_canon_mm, preset_id, cam_delta=None):
 
 
 def _ray_spec(px, py, cam_spec, cam_delta=None):
-    (ox, oy, oz), _t, (fx, fy, fz), (rx, ry, rz), (ux, uy, uz), _d, th, asp, w, h, dcx, dcy = _cam_basis(cam_spec, cam_delta)
-    sx, sy = (((float(px) - dcx) / w) * 2.0 - 1.0) * asp * th, (1.0 - ((float(py) - dcy) / h) * 2.0) * th
+    (ox, oy, oz), _t, (fx, fy, fz), (rx, ry, rz), (ux, uy, uz), _d, th, _asp, w, h, dcx, dcy = _cam_basis(cam_spec, cam_delta)
+    inv_sc = th / (0.5 * h)
+    sx, sy = (float(px) - (0.5 * w - 0.5 + dcx)) * inv_sc, ((0.5 * h - 0.5 + dcy) - float(py)) * inv_sc
     dx, dy, dz_d = fx + rx * sx + ux * sy, fy + ry * sx + uy * sy, fz + rz * sx + uz * sy
     il = 1.0 / max(math.sqrt(dx * dx + dy * dy + dz_d * dz_d), 1e-12)
     return (ox, oy, oz), (dx * il, dy * il, dz_d * il)
@@ -121,9 +122,9 @@ def pixel_ray(px, py, preset_id, cam_delta=None):
 
 def project_ray_z(px, py, cam_spec, eval_z, dz=0.0, cam_delta=None):
     (ox, oy, oz), (dx, dy, dz_d) = _ray_spec(px, py, cam_spec, cam_delta)
-    fdz, ez = float(dz), lambda u, v: float(eval_z(u, v))
-    tm = _secant_t(lambda t: (oz + t * dz_d) - (ez(ox + t * dx, oy + t * dy) + fdz), 900.0, 1320.0, 200.0, 2200.0)
-    x, y = ox + tm * dx, oy + tm * dy
+    fdz, ez, isx = float(dz), lambda u, v: float(eval_z(u, v)), 1.0 / HEAD_SX
+    tm = _secant_t(lambda t: (oz + t * dz_d) - (ez((ox + t * dx) * isx, oy + t * dy) + fdz), 900.0, 1320.0, 200.0, 2200.0)
+    x, y = (ox + tm * dx) * isx, oy + tm * dy
     z, nx, ny = ez(x, y) + fdz, -(ez(x + 0.15, y) - ez(x - 0.15, y)) / 0.30, -(ez(x, y + 0.15) - ez(x, y - 0.15)) / 0.30
     nl = 1.0 / math.sqrt(nx * nx + ny * ny + 1.0)
     return (x, y, z), (nx * nl, ny * nl, nl)
@@ -132,7 +133,7 @@ def project_ray_z(px, py, cam_spec, eval_z, dz=0.0, cam_delta=None):
 def project_profile_ray_x(px, py, side, cam_spec, eval_abs_x, normal_off=0.0, cam_delta=None):
     (ox, oy, oz), (dx, dy, dz_d) = _ray_spec(px, py, cam_spec, cam_delta)
     ex = lambda u, v: float(eval_abs_x(u, v))
-    tm = _secant_t(lambda t: (ox + t * dx) + ex(oy + t * dy, oz + t * dz_d), 940.0, 1220.0, 400.0, 1800.0)
+    tm = _secant_t(lambda t: (ox + t * dx) + HEAD_SX * ex(oy + t * dy, oz + t * dz_d), 940.0, 1220.0, 400.0, 1800.0)
     y, z = oy + tm * dy, oz + tm * dz_d
     ax, fs, fo = ex(y, z), float(side), float(normal_off)
     ny, nz = -(ex(y + 0.15, z) - ex(y - 0.15, z)) / 0.30, -(ex(y, z + 0.15) - ex(y, z - 0.15)) / 0.30
@@ -368,7 +369,7 @@ def camera_ray_planar_panel(pixel_loop, cam_spec, eval_plane_z, crease_lines_px=
     f_tris, b_chain, out_uv = _refine_delaunay_cap(front_v2, f_tris, out_uv, b_chain, hole_ce, max_edge=9.8, rim_edge=5.8, crease_segs=crease_lines_px)
 
     bd, th = float(bevel_depth_mm), float(thickness_mm)
-    mid_d = max(bd + 0.05, th - 0.35)
+    mid_d = max(bd + 0.05, th - 0.25)
     kx = lambda x, y: max(float(inward_x), min(0.68, max(0.0, (abs(x) - 12.5) / 22.0)) * (0.18 if (132.5 <= y <= 151.5 and abs(x) <= 36.5) else 1.0))
     off3 = lambda pt, n, d: canon_to_head((pt[0] - d * kx(pt[0], pt[1]) * math.copysign(abs(n[0]), pt[0]), pt[1] - 0.18 * d * n[1], pt[2] - d * max(0.66, n[2])))
     fpn = [project_ray_z(u, -v, cam_spec, eval_plane_z, 0.0) for u, v in front_v2]
@@ -380,7 +381,7 @@ def camera_ray_planar_panel(pixel_loop, cam_spec, eval_plane_z, crease_lines_px=
             + [(np.stack((b_all[a], b_all[c], b_all[b])), rim_col) for a, b, c in f_tris])
     is_porc = col in (fh.SHELL_CF, fh.MOUTH_SCREEN)
     ch_col = (214, 217, 224) if col == fh.SHELL_CF else ((236, 238, 244) if col == fh.MOUTH_SCREEN else ((212, 144, 52) if col == fh.AMBER_GOLD else rim_col))
-    wl_col = (204, 208, 216) if is_porc else ((198, 132, 46) if col == fh.AMBER_GOLD else rim_col)
+    wl_col = (64, 68, 76) if is_porc else ((118, 78, 28) if col == fh.AMBER_GOLD else rim_col)
     for p_a, p_b, pc in ((o_per, f_per, ch_col), (m_per, o_per, wl_col), (b_per, m_per, rim_col)):
         tris += fh._stitch_rings(p_a, p_b, pc)
     for hl, h_idx, is_m2 in zip(h_loops, h_chains, m2_flags):
@@ -439,21 +440,10 @@ def nose_tip_creases_px(sx):
 
 
 def extend_jaw_front_to_chin(loop_pts):
-    """Align front-mouth rail and chin abutment edge."""
-    return [(772.0, 595.0) if 585.0 <= float(y) <= 612.0 and 755.0 <= float(x) <= 776.0 else (
-        ((819.5, 649.0) if float(y) < 660.0 else (804.0, 674.5)) if float(y) >= 635.0 and float(x) >= 770.0 else (float(x), float(y)))
-        for x, y in loop_pts]
+    """Preserve profile-traced front mandible contour."""
+    return [(float(x), float(y)) for x, y in loop_pts]
 
 
 def extend_jaw_rear_to_ear(loop_pts):
-    """Extend rear-upper jaw lobe toward ear pod."""
-    out = []
-    for px, py in loop_pts:
-        fx, fy = float(px), float(py)
-        if fy <= 455.0 and fx <= 660.0:
-            out.append((596.0, 444.0) if fx <= 642.0 else (651.0, 454.0))
-        elif fx <= 585.0 and 510.0 <= fy <= 545.0:
-            out.extend(((556.0, 510.0), (572.0, 470.0)))
-        else:
-            out.append((fx, fy))
-    return out
+    """Preserve profile-traced rear mandible contour."""
+    return [(float(x), float(y)) for x, y in loop_pts]

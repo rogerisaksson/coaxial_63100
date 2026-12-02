@@ -80,7 +80,7 @@ def eye_oled_local():
         r_alm[k] = min(64.0, max(12.0, bt - (-3.80 if dx < -0.10 else 2.00)))
     for _ in range(3):
         r_alm = 0.25 * np.roll(r_alm, 1) + 0.50 * r_alm + 0.25 * np.roll(r_alm, -1)
-    r_hole, r_iris = np.full(fn, 15.1), np.minimum(r_alm - 1.15, np.full(fn, 33.5))
+    r_hole, r_iris = np.full(fn, 13.0), np.minimum(r_alm - 1.15, np.full(fn, 33.5))
     z_dome = lambda x, y: (43.8 + 0.72 * max(0.0, 25.0 - abs(float(x))) - 0.32 * max(0.0, abs(float(x)) - 25.0)
                            + 5.2 * math.sqrt(max(0.0, 1.0 - (((abs(float(x)) - 24.5) / 16.5) ** 2) - (((float(y) - 139.6) / 12.5) ** 2))))
     po_c = lambda k, x, y: min(0.0, fhull.panel_offset(k, float(x), float(y)), fhull.panel_offset(k, -float(x), float(y)))
@@ -96,7 +96,7 @@ def eye_oled_local():
             wc, rz0, ns = max(wc0, fc._sstep(30.5, 34.2, xyz[0])), rim_z(xyz[0], xyz[1]), xyz[0] < 22.0
             xyz[2] = min(xyz[2], rz0 - 1.55) * (1.0 - wc) + min(xyz[2], rz0 - (2.85 if ns else 4.45)) * wc + z_ch - ((1.6 if ns else 3.4) if (is_back and s > 0.8) else (0.94 if is_back else 0.0))
             if 18.9 <= xyz[0] <= 29.6:
-                xyz[2] = max(xyz[2], 41.45 if is_back else 42.20)
+                xyz[2] = min(rz0 - 1.85, max(xyz[2], 41.45 if is_back else 42.20))
             p_l = fr.canon_to_head(xyz) - at0
             rl = math.hypot(float(p_l[0]), float(p_l[1]))
             if rl > 0.0161:
@@ -107,8 +107,8 @@ def eye_oled_local():
     rings = (mk_ring(0.0, True), mk_ring(0.0, False, -0.28), mk_ring(0.06, False), mk_ring(0.24, False),
              mk_ring(0.48, False), mk_ring(0.56, False), mk_ring(0.63, False), mk_ring(0.94, False),
              mk_ring(1.0, False, -0.32), mk_ring(1.0, True), mk_ring(0.48, True))
-    cols = ((14, 16, 20), (36, 40, 48), (16, 18, 24), (26, 30, 38), (40, 44, 52),
-            (12, 14, 18), (144, 150, 158), (104, 110, 118), fh.PANEL_RIM, fh.CHASSIS_CF, fh.CHASSIS_CF)
+    cols = ((12, 14, 18), (32, 36, 42), (14, 16, 22), (22, 26, 34), (34, 38, 46),
+            (10, 12, 16), (76, 82, 90), (46, 50, 58), fh.PANEL_RIM, fh.CHASSIS_CF, fh.CHASSIS_CF)
     return [t for k in range(len(rings)) for t in fh._stitch_rings(rings[(k + 1) % len(rings)], rings[k], cols[k])]
 
 

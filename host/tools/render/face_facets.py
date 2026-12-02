@@ -113,8 +113,8 @@ def crease_segments_px(pid, side, base_fn, project_uv_batch, head_sx, cache_tok=
     p3 = np.asarray(pts3, float)
     nrms = [(n / ln if (ln := float(np.linalg.norm(n := np.cross(p3[b] - p3[a], p3[c] - p3[a])))) > 1e-12 else np.array([0.0, 0.0, 1.0]))
             for a, b, c in tris]
-    sgn, inv_sx = (float(side) if abs_x else 1.0), 1.0 / float(head_sx)
-    us, vs, _w, _h = project_uv_batch(np.array([(sgn * x * inv_sx, y, z) for x, y, z in pts3], float), 'front')
+    sgn = float(side) if abs_x else 1.0
+    us, vs, _w, _h = project_uv_batch(np.array([(sgn * x, y, z) for x, y, z in pts3], float), 'front')
     uv = [(float(us[i]), -float(vs[i])) for i in range(len(pts3))]
     keep = lambda u, v: _eye_soft_w(0.5 * (pts3[u][0] + pts3[v][0]), 0.5 * (pts3[u][1] + pts3[v][1])) < 0.35
     return tuple((uv[u], uv[v]) for (u, v), adj in e_adj.items()
@@ -498,7 +498,7 @@ def round_eye_loop(ln, loop_pts):
 
 def sculpt_nose_holes(raw_holes, sx):
     """Build nose bores plus shaded elliptical nostrils."""
-    return tuple((450.0 + (-1.0 if cx < 450.0 else 1.0) * 24.5 * sx, 675.0, 8.8 * sx, 5.2,
-                  (-1.0 if cx < 450.0 else 1.0) * -0.36, 0.0) if cy > 662.0 else (cx, cy, h[2] * sx, h[3], h[4], h[5])
+    return tuple((450.0 + (-1.0 if cx < 450.0 else 1.0) * 24.5 * sx, 675.0, 8.4 * sx, 4.8,
+                  (-1.0 if cx < 450.0 else 1.0) * -0.35, 0.0) if cy > 662.0 else (cx, cy, h[2] * sx, h[3], h[4], h[5])
                  for h in raw_holes for cx, cy in ((450.0 + (h[0] - 450.0) * sx, float(h[1])),)
                  if not (cy > 678.0 and abs(cx - 450.0) < 12.0))

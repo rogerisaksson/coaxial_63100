@@ -17,49 +17,50 @@ LOOP_NAMES = (
 )
 
 CONTOURS_PACKED = (
-    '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'
+    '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'
 )
 
 PANEL_HOLES_PX: dict[str, tuple[tuple[float, ...], ...]] = {
-    'TIARA_LOOP': ((368.8, 186.2, 4.80, 4.30, -0.333, 1), (536.1, 185.4, 4.80, 4.30, 0.591, 1), (705.5, 277.8, 4.60, 2.90, 1.124, 1), (198.8, 277.7, 4.60, 2.90, -1.045, 1)),
-    'DIAMOND_LOOP': ((451.8, 238.8, 4.90, 4.80, -0.487, 1), (451.9, 344.7, 4.90, 4.80, 0.207, 1)),
-    'BROW_R_LOOP': ((189.1, 365.2, 4.80, 3.20, -1.405, 1), (384.1, 403.3, 4.90, 4.80, -0.764, 1)),
-    'BROW_L_LOOP': ((714.2, 366.9, 4.80, 3.20, 1.400, 1), (519.4, 403.2, 4.90, 4.80, -1.324, 1)),
-    'NOSE_LOOP': ((451.3, 426.3, 5.10, 5.00, 0.372, 1), (411.1, 634.5, 5.10, 4.10, -1.182, 1), (420.7, 675.5, 5.20, 4.20, 0.083, 1), (478.9, 674.9, 5.20, 4.20, -0.112, 1), (449.4, 681.1, 3.80, 3.40, -1.187, 0)),
-    'ICHEEK_R_LOOP': ((354.8, 582.4, 4.80, 4.60, 0.983, 1), (311.9, 658.0, 5.10, 4.70, 1.224, 1)),
-    'ICHEEK_L_LOOP': ((542.8, 582.1, 4.80, 4.60, 0.974, 1), (588.4, 657.7, 5.10, 4.70, -1.048, 1)),
-    'OCHEEK_R_LOOP': ((178.1, 431.4, 4.70, 3.10, 1.446, 1), (176.2, 582.1, 4.70, 3.10, 1.436, 1)),
-    'OCHEEK_L_LOOP': ((724.6, 433.1, 4.70, 3.10, -1.323, 1), (726.0, 582.5, 4.70, 3.10, -1.421, 1)),
-    'CHIN_LOOP': ((407.0, 901.5, 4.40, 3.80, 0.550, 1), (495.0, 901.5, 4.40, 3.80, -0.550, 1)),
+    'TIARA_LOOP': ((368.8, 186.2, 6.83, 5.97, -0.333, 1), (536.1, 185.4, 6.99, 5.33, 0.591, 1), (705.5, 277.8, 6.49, 3.14, 1.124, 1), (198.8, 277.7, 6.99, 3.32, -1.045, 1),),
+    'DIAMOND_LOOP': ((451.8, 238.8, 10.15, 9.91, -0.487, 1), (451.9, 344.7, 11.49, 11.17, 0.207, 1),),
+    'BROW_R_LOOP': ((189.1, 365.2, 11.52, 4.89, -1.405, 1), (384.1, 403.3, 13.03, 12.90, -0.764, 1),),
+    'BROW_L_LOOP': ((714.2, 366.9, 10.43, 4.45, 1.400, 1), (519.4, 403.2, 13.11, 12.68, -1.324, 1),),
+    'NOSE_LOOP': ((451.3, 426.3, 13.79, 13.69, 0.372, 1), (411.1, 634.5, 11.00, 6.66, -1.182, 1), (420.7, 675.5, 11.33, 6.38, 0.083, 1), (478.9, 674.9, 9.41, 5.68, -0.112, 1), (449.4, 681.1, 4.54, 3.93, -1.187, 0),),
+    'ICHEEK_R_LOOP': ((354.8, 582.4, 9.48, 9.03, 0.983, 1), (311.9, 658.0, 14.44, 11.95, 1.224, 1),),
+    'ICHEEK_L_LOOP': ((542.8, 582.1, 9.47, 8.64, 0.974, 1), (588.4, 657.7, 14.77, 11.77, -1.048, 1),),
+    'OCHEEK_R_LOOP': ((178.1, 431.4, 9.15, 3.91, 1.446, 1), (176.2, 582.1, 8.15, 3.70, 1.436, 1),),
+    'OCHEEK_L_LOOP': ((724.6, 433.1, 9.15, 4.05, -1.323, 1), (726.0, 582.5, 8.15, 3.63, -1.421, 1),),
+    'CHIN_LOOP': ((408.2, 903.9, 10.35, 8.00, 0.665, 1), (489.0, 904.2, 9.50, 7.37, -0.664, 1),),
 }
 
 def eval_nose_z_mm(x_mm, y_mm, zr, dz=0.0, tip_dz=0.0):
@@ -291,9 +292,9 @@ def extract_reference_contours_and_holes(ref_dir):
 
     ec = seg_f['face-camera-eyes']
     ec_r, ec_l = fr.fill_interior_holes(ec & (xx < 450), 900), fr.fill_interior_holes(ec & (xx >= 450), 900)
-    loops = {nm: fr.trace_exact_crack_polygon(m, rdp_eps=0.42) for nm, m in filled_map.items()}
-    loops['EYE_CUP_R_LOOP'] = fr.trace_exact_crack_polygon(ec_r, rdp_eps=0.55)
-    loops['EYE_CUP_L_LOOP'] = fr.trace_exact_crack_polygon(ec_l, rdp_eps=0.55)
+    loops = {nm: fr.trace_exact_crack_polygon(m, rdp_eps=0.62) for nm, m in filled_map.items()}
+    loops['EYE_CUP_R_LOOP'] = fr.trace_exact_crack_polygon(ec_r, rdp_eps=0.70)
+    loops['EYE_CUP_L_LOOP'] = fr.trace_exact_crack_polygon(ec_l, rdp_eps=0.70)
     for nm, pm in (('PROF_TEMPLE_LOOP', seg_s['temple-hex-bezels']),
                    ('PROF_JAW_FRONT_LOOP', seg_s['jaw-front-hex']),
                    ('PROF_JAW_REAR_LOOP', seg_s['jaw-rear-hex'])):
@@ -329,7 +330,7 @@ def bake_contours_into_source(loops_dict, holes_dict=None):
 
 
 def build_lash_ribbon(eval_rim, outer_px, inner_px, front_off, back_off):
-    """Build swept dark cat-eye lash ribbon along `eval_rim` from native `(px, py)` curves."""
+    """Build swept cat-eye lash ribbon along `eval_rim`."""
     from tools.render import face_honeycomb as fh, face_ray as fr
     np, fcam = fh.np_mod(), fr.CANONICAL_CAMERAS['front']
     ts = np.linspace(0.0, 1.0, 27)
@@ -349,7 +350,7 @@ def build_lash_ribbon(eval_rim, outer_px, inner_px, front_off, back_off):
 
 
 def build_oled_mouth_pixels(eval_mouth_z, smile=0.0, jaw_open=0.0):
-    """Render delicate East Asian resting-smile upper lip, lower lip and oral cleft on OLED."""
+    """Render OLED lips and cleft."""
     from tools.render import face_honeycomb as fh, face_ray as fr
     np = fh.np_mod()
     sm, jw = max(-1.0, min(1.0, float(smile))), max(0.0, min(1.0, float(jaw_open)))
@@ -371,39 +372,38 @@ def build_oled_mouth_pixels(eval_mouth_z, smile=0.0, jaw_open=0.0):
             g_ul[i, j], g_ll[i, j] = oled_pt(xl, y_upl + float(fv) * cupid, 0.38), oled_pt(xl, y_lol - float(fv) * low_h, 0.36)
         for j, fv in enumerate(np.linspace(0.0, 1.0, 5)):
             g_in[i, j] = oled_pt(xm, y_lo + float(fv) * max(0.58 * (0.24 + 0.76 * env), y_up - y_lo), 0.44)
-    tris = (fh.shell_patch(g_ul, 0.00018, 0.00004, (232, 208, 216), (0.0, 0.030, 0.040), fh.MOUTH_SCREEN)
-            + fh.shell_patch(g_ll, 0.00018, 0.00004, (245, 228, 234), (0.0, 0.030, 0.040), fh.MOUTH_SCREEN))
-    cav = (66, 44, 54) if jw > 0.12 else (170, 152, 162)
-    return tris + fh.shell_patch(g_in, 0.00016, 0.00003, cav, (0.0, 0.030, 0.040), (232, 208, 216))
+    tris = (fh.shell_patch(g_ul, 0.00016, 0.00004, (236, 214, 220), (0.0, 0.030, 0.040), fh.MOUTH_SCREEN)
+            + fh.shell_patch(g_ll, 0.00016, 0.00004, (246, 232, 236), (0.0, 0.030, 0.040), fh.MOUTH_SCREEN))
+    cav = (66, 44, 54) if jw > 0.12 else (178, 160, 168)
+    return tris + fh.shell_patch(g_in, 0.00015, 0.00003, cav, (0.0, 0.030, 0.040), (236, 214, 220))
+
+
+def _jaw_front_base(fy, fz):
+    from tools.render import face_cranium as fc, face_hull as fhull
+    ss = fc._sstep
+    m_ed = (25.6 + 0.36 * (fy - 80.0)) if fy >= 80.0 else (12.4 + 13.2 * (max(0.0, (fy - 69.2) / 10.8) ** 0.9))
+    xf = (m_ed + 3.85 * ss(68.2, 74.5, fy)) if fy >= 68.5 else (12.2 + 0.4 * max(0.0, (fy - 61.5) / 7.0))
+    zr, zf = 4.0 + 0.36 * max(0.0, fy - 78.0), 34.2 + 15.0 * (max(0.0, min(1.0, (94.0 - fy) / 26.0)) ** 1.08)
+    xc = min(60.5 - 0.46 * max(0.0, fz), (42.8 + 0.46 * (fy - 80.0)) if fy >= 80.0 else (12.8 + 30.0 * ((max(0.0, fy - 61.5) / 18.5) ** 0.84)))
+    xl, uz = min(fhull.front_jaw_max_x(fy, fz) - 1.15, xc), max(0.0, min(1.0, (fz - zr) / max(4.5, zf - zr)))
+    wt, wa = ss(92.0, 108.0, fy), ss(71.2, 68.5, fy) * ss(39.0, 44.0, fz)
+    raw = (xf + (max(xf + 1.2, xl) - xf) * ((1.0 - uz) ** 0.60)) * (1.0 - wt) + xl * wt
+    return raw * (1.0 - wa) + (12.4 + 0.08 * max(0.0, fy - 62.0)) * wa
 
 
 def eval_jaw_front_x(y_mm, z_mm):
-    """Convex mandible `|X|(Y, Z)` whose front amber rim tracks the mouth OLED and abuts the chin cap flatly."""
-    from tools.render import face_cranium as fc, face_hull as fhull
+    """Convex mandible `|X|(Y, Z)`."""
+    from tools.render import face_hull as fhull
     fy, fz = float(y_mm), float(z_mm)
-    m_ed = (25.6 + 0.36 * (fy - 80.0)) if fy >= 80.0 else (12.4 + 13.2 * (max(0.0, (fy - 69.2) / 10.8) ** 0.90))
-    x_f = (m_ed + 3.85 * fc._sstep(68.2, 74.5, fy)) if fy >= 68.5 else (12.2 + 0.4 * max(0.0, (fy - 61.5) / 7.0))
-    z_r, z_f = 4.0 + 0.36 * max(0.0, fy - 78.0), 34.2 + 15.0 * (max(0.0, min(1.0, (94.0 - fy) / 26.0)) ** 1.08)
-    x_cap = min(58.6 - 0.465 * max(0.0, fz),
-                (40.0 + 0.44 * (fy - 80.0)) if fy >= 80.0
-                else (12.6 + 27.4 * ((max(0.0, fy - 61.5) / 18.5) ** 0.85)))
-    x_lim = min(fhull.front_jaw_max_x(fy, fz) - 1.45, x_cap)
-    u_z = max(0.0, min(1.0, (fz - z_r) / max(4.5, z_f - z_r)))
-    w_top, w_abut = fc._sstep(92.0, 108.0, fy), fc._sstep(71.2, 68.5, fy) * fc._sstep(39.0, 44.0, fz)
-    raw = x_f + (max(x_f + 1.2, x_lim) - x_f) * ((1.0 - u_z) ** 0.65)
-    raw = raw * (1.0 - w_top) + x_lim * w_top
-    raw = raw * (1.0 - w_abut) + (12.4 + 0.08 * max(0.0, fy - 62.0)) * w_abut
-    return max(12.2, min(x_lim, raw))
+    return max(12.2, _jaw_front_base(fy, fz) + fhull.panel_offset('jaw-front-hex', fy, fz))
 
 
 def eval_jaw_rear_x(y_mm, z_mm):
-    """Rear mandible `|X|(Y, Z)` C0-flush across the front jaw seam and outer cheek."""
+    """Rear mandible `|X|(Y, Z)`."""
     from tools.render import face_cranium as fc, face_hull as fhull
     fy, fz = float(y_mm), float(z_mm)
     zs = 4.0 + 0.36 * max(0.0, fy - 78.0)
-    tuck = 4.1 * fc._sstep(102.0, 120.5, fy) * fc._sstep(15.4, 7.2, fz)
-    return min(fhull.front_jaw_max_x(fy, fz) - 1.55,
-               53.5 - 0.14 * max(0.0, 8.0 - fz),
-               58.6 - 0.465 * max(0.0, fz),
-               43.8 + 0.40 * (fy - 86.0),
-               eval_jaw_front_x(fy, max(fz, zs)) + 0.465 * max(0.0, zs - fz)) - tuck
+    tk = 2.0 * fc._sstep(102.0, 120.5, fy) * fc._sstep(15.4, 7.2, fz)
+    b = min(fhull.front_jaw_max_x(fy, fz) - 1.15, 56.5 - 0.12 * max(0.0, 8.0 - fz), 60.5 - 0.44 * max(0.0, fz),
+            46.5 + 0.42 * (fy - 86.0), _jaw_front_base(fy, max(fz, zs)) + 0.50 * max(0.0, zs - fz)) - tk
+    return max(12.2, b + fhull.panel_offset('jaw-rear-hex', fy, fz))

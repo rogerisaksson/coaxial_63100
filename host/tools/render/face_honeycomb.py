@@ -8,12 +8,12 @@ if __package__ in (None, ''):
 
 from tools.render import csg  # noqa: E402
 
-SHELL_CF, PANEL_RIM, SEAM_SILVER, CHASSIS_CF, TITANIUM = (245, 244, 240), (50, 52, 58), (190, 192, 196), (32, 34, 40), (146, 150, 158)
-CRANIUM_DARK, CRANIUM_RIM, AMBER_GOLD, AMBER_DARK = (108, 108, 110), (54, 56, 60), (232, 158, 76), (158, 96, 28)
-HEX_DARK, FRAME_VOID, BOLT_RIM, BOLT_SOCK = (40, 42, 48), (14, 16, 20), (32, 34, 38), (10, 12, 14)
-MOUTH_SCREEN, LIP_TINT, LIP_LINE = (254, 254, 255), (222, 196, 206), (184, 160, 170)
+SHELL_CF, PANEL_RIM, SEAM_SILVER, CHASSIS_CF, TITANIUM = (245, 244, 240), (26, 28, 32), (186, 188, 192), (20, 22, 26), (132, 136, 144)
+CRANIUM_DARK, CRANIUM_RIM, AMBER_GOLD, AMBER_DARK = (94, 95, 98), (28, 30, 34), (222, 148, 68), (138, 82, 26)
+HEX_DARK, FRAME_VOID, BOLT_RIM, BOLT_SOCK = (18, 20, 24), (12, 14, 18), (24, 26, 30), (8, 10, 12)
+MOUTH_SCREEN, LIP_TINT, LIP_LINE = (248, 248, 250), (222, 196, 206), (184, 160, 170)
 ANODIZED, SERVO_CASE, HORN_BRASS, MESH_PEARL = (226, 48, 178), (28, 32, 40), (206, 168, 84), (234, 236, 240)
-NECK_SKIN, OPTIC_DARK, OPTIC_GLASS, OPTIC_SCLERA = (50, 53, 58), (8, 10, 14), (40, 46, 56), (154, 160, 168)
+NECK_SKIN, OPTIC_DARK, OPTIC_GLASS, OPTIC_SCLERA = (20, 22, 26), (8, 10, 14), (34, 40, 48), (70, 74, 82)
 BAFFLE_DARK, MIC_GOLD, BROW_DARK = (12, 14, 18), (220, 138, 44), (14, 16, 20)
 PORCELAIN, HEX_WALL = (234, 236, 240), (36, 38, 44)
 SCREW_FREE_PANELS = False
@@ -252,7 +252,7 @@ def curved_poly_plate(poly_uv, surf_fn, wall=0.0030, chamfer=0.00085, corner_r=0
     c_top, c_bot = np.asarray(surf_fn(float(ctr[0]), float(ctr[1]), off), float), np.asarray(surf_fn(float(ctr[0]), float(ctr[1]), off - wall), float)
     r_top0, r_bot0 = v_top[b_chain], v_bot[b_chain]
     flip = _winding_flip(r_top0, c_top, c_top - c_bot)
-    ch_col, wl_col = ((102, 106, 114) if col == CRANIUM_DARK else rim_col), ((50, 53, 60) if col == CRANIUM_DARK else rim_col)
+    ch_col, wl_col = ((80, 82, 86) if col == CRANIUM_DARK else rim_col), ((36, 38, 42) if col == CRANIUM_DARK else rim_col)
     tris = [t for a, b, c in cap_t for i0, i1, i2 in ((a, c, b) if flip else (a, b, c),)
             for t in ((np.stack((v_top[i0], v_top[i1], v_top[i2])), col), (np.stack((v_bot[i0], v_bot[i2], v_bot[i1])), rim_col))]
     rt, rb, tb, bb = (r_top0[::-1], r_bot0[::-1], t_bev[::-1], b_bev[::-1]) if flip else (r_top0, r_bot0, t_bev, b_bev)
@@ -305,7 +305,7 @@ def curved_honeycomb_bay(poly_uv, surf_fn, rim_w=0.0052, wall=0.0032, chamfer=0.
                          hole_col=BAFFLE_DARK, back_col=FRAME_VOID, off=0.0,
                          bolts_uv=(), bolt_r=0.0026, nrm_fn=None, step=0.0060, add_back=True):
     """Build watertight curved beveled frame enclosing 3D dark hexagonal honeycomb."""
-    np, ml = np_mod(), max(0.45 * rim_w, 0.75 * corner_r)
+    np, ml = np_mod(), (min(4.6, max(0.26 * rim_w, 0.55 * corner_r)) if rim_w > 1.0 else max(0.45 * rim_w, 0.75 * corner_r))
     pts = [poly_uv[0]]
     for pt in poly_uv[1:]:
         if math.hypot(pt[0] - pts[-1][0], pt[1] - pts[-1][1]) >= ml:
@@ -320,7 +320,7 @@ def curved_honeycomb_bay(poly_uv, surf_fn, rim_w=0.0052, wall=0.0032, chamfer=0.
     if _winding_flip(_orient_uv(surf_fn, b_out, off), c_top, c_top - c_bot):
         b_out, b_in = b_out[::-1].copy(), b_in[::-1].copy()
     ch = min(chamfer, 0.38 * wall)
-    ch_col = (206, 140, 50) if frame_col == AMBER_GOLD else ((104, 107, 114) if frame_col == CRANIUM_DARK else rim_col)
+    ch_col = (196, 128, 48) if frame_col == AMBER_GOLD else ((76, 78, 84) if frame_col == CRANIUM_DARK else rim_col)
     r_ft_i, r_ft_o = _orient_uv(surf_fn, b_in + 0.14 * (b_out - b_in), off), _orient_uv(surf_fn, b_out + 0.11 * (b_in - b_out), off)
     r_ch_o, r_bt_o = _orient_uv(surf_fn, b_out, off - ch), _orient_uv(surf_fn, b_out, off - wall)
     r_bt_i, r_ch_i = _orient_uv(surf_fn, b_in, off - wall), _orient_uv(surf_fn, b_in, off - ch)
@@ -390,16 +390,16 @@ def neck_band(yn, tri):
 
 
 def throat_bellows_hoses(to_neck_fn):
-    """Build 3 S-curved corrugated robotic throat hoses (1 central + 2 flanking)."""
+    """Build 3 corrugated throat hoses."""
     np = np_mod()
     zf = lambda y: -0.6 + 2.9 * (((float(y) - 26.0) / 30.0) ** 2)
     ys = np.linspace(-8.0, 56.0, 15)
     hc = csg.sweep(csg.circle2d(3.05, fn=16), [(0.0, float(y), zf(y)) for y in ys], chamfer_ends=0.45, colour=CHASSIS_CF).tris()
     hl = csg.sweep(csg.circle2d(2.45, fn=14), [(8.4 + 1.3 * (float(y) + 8.0) / 64.0, float(y), zf(y) - 1.15) for y in ys], chamfer_ends=0.38, colour=CHASSIS_CF).tris()
     for k, ry in enumerate(np.linspace(-3.0, 53.0, 19)):
-        fy, rc, z0, u0 = float(ry), (CRANIUM_DARK if (k & 1) == 0 else FRAME_VOID), zf(ry), (float(ry) + 8.0) / 64.0
+        fy, rc, z0, u0 = float(ry), (CHASSIS_CF if (k & 1) == 0 else FRAME_VOID), zf(ry), (float(ry) + 8.0) / 64.0
         hc += csg.extrude(csg.circle2d(4.05, fn=16, at=(z0, 0.0)), a=fy - 0.74, b=fy + 0.74, axis=1, colour=rc, chamfer=0.28).tris()
         hl += csg.extrude(csg.circle2d(3.22, fn=14, at=(z0 - 1.15, 8.4 + 1.3 * u0)), a=fy - 0.68, b=fy + 0.68, axis=1, colour=rc, chamfer=0.25).tris()
-    hc += csg.extrude(csg.filleted2d(csg.box2d((-3.2, 5.2), (-13.5, 13.5)), r=1.2), a=54.2, b=57.2, axis=1, colour=CRANIUM_DARK, chamfer=0.45).tris()
+    hc += csg.extrude(csg.filleted2d(csg.box2d((-3.2, 5.2), (-13.5, 13.5)), r=1.2), a=54.2, b=57.2, axis=1, colour=CHASSIS_CF, chamfer=0.45).tris()
     nl = to_neck_fn(hl)
     return {'neck_conduit_center': to_neck_fn(hc), 'neck_conduits_L': nl, 'neck_conduits_R': mirror_x(nl)}
