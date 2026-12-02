@@ -39,16 +39,16 @@ _eval_wing_z = eval_cranio_z
 
 def _lacrimal_recess_mm(ax, fy):
     fa, yf = abs(float(ax)), float(fy)
-    orb = math.exp(-(((fa - 24.5) / 13.0) ** 2 + ((yf - 137.5) / 11.2) ** 2))
-    lac = fc._sstep(25.0, 14.8, fa) * fc._sstep(11.0, 15.2, fa) * math.exp(-(((yf - 139.5) / 9.8) ** 2))
-    return 6.8 * orb + 2.2 * lac
+    orb = math.exp(-(((fa - 24.5) / 13.4) ** 2 + ((yf - 138.2) / 11.6) ** 2))
+    lac = fc._sstep(25.2, 15.2, fa) * fc._sstep(11.0, 15.2, fa) * math.exp(-(((yf - 139.2) / 10.4) ** 2))
+    return 7.0 * orb + 2.5 * lac
 
 
 def _eval_brow_z(x, y):
     ax, fy = abs(float(x)), float(y)
     arch = 2.4 * math.exp(-(((ax - 23.0) / 18.0) ** 2 + ((fy - 157.5) / 8.0) ** 2))
-    hood = 3.4 * math.exp(-(((ax - 24.5) / 14.5) ** 2 + ((fy - 145.0) / 6.5) ** 2))
-    mlac = 2.6 * fc._sstep(24.5, 14.5, ax) * fc._sstep(10.5, 14.5, ax) * math.exp(-(((fy - 146.5) / 5.8) ** 2))
+    hood = 3.2 * math.exp(-(((ax - 24.5) / 14.5) ** 2 + ((fy - 145.0) / 6.5) ** 2))
+    mlac = 2.4 * fc._sstep(24.5, 14.5, ax) * fc._sstep(10.5, 14.5, ax) * math.exp(-(((fy - 146.5) / 5.8) ** 2))
     return eval_cranio_z(ax, fy) + arch - hood - mlac
 
 
@@ -64,19 +64,20 @@ def _eval_icheek_z(x, y):
 
 
 def _eval_ocheek_z(x, y):
-    ax, fy = abs(float(x)), float(y)
-    wb = fc._sstep(138.0, 148.0, fy) * fc._sstep(35.0, 44.5, ax)
-    return _eval_midface_z(ax, fy) * (1.0 - wb) + _eval_brow_z(ax, fy) * wb - 2.4 * fc._sstep(49.0, 58.0, ax) * fc._sstep(134.0, 152.0, fy)
+    ax, fy, s = abs(float(x)), float(y), fc._sstep
+    wb = s(138.0, 148.0, fy) * s(35.0, 44.5, ax)
+    ey = 1.15 * s(138.0, 145.5, fy) * s(150.5, 146.5, fy) * s(34.5, 27.5, ax)
+    return _eval_midface_z(ax, fy) * (1.0 - wb) + _eval_brow_z(ax, fy) * wb - ey - 2.4 * s(49.0, 58.0, ax) * s(134.0, 152.0, fy)
 
 
 def _eval_mouth_base(x, y):
-    p, fx, fy = fc.cfg(), float(x), float(y)
+    p, fx, fy, s = fc.cfg(), float(x), float(y), fc._sstep
     ax = abs(fx)
     lip = (0.18 * math.exp(-(((fy - 87.0) / 3.2) ** 2)) + 0.22 * math.exp(-(((fy - 81.2) / 3.4) ** 2))
            - 0.14 * math.exp(-(((fy - 84.4) / 1.8) ** 2))) * math.exp(-((ax / 15.0) ** 2))
-    z0 = fhull.eval_side_midline_z(min(100.5, fy)) - 0.55 + lip - 0.20 * fc._sstep(88.0, 102.0, fy) + 0.35 * fc._sstep(85.0, 72.0, fy) + p['oled_z0']
+    z0 = fhull.eval_side_midline_z(min(100.5, fy)) - 0.55 + lip - 0.35 * s(86.0, 98.0, fy) + 0.20 * s(84.0, 72.0, fy) + p['oled_z0']
     dy = 0.5 * (fy - 71.0 + math.hypot(fy - 71.0, 4.0))
-    ax_e, zs = min(38.0, 18.5 + 0.62 * dy), min(z0 - 1.4, 34.8 - 0.14 * dy)
+    ax_e, zs = min(38.4, 18.7 + 0.59 * dy), min(z0 - 1.4, 37.6 - 0.13 * dy)
     u = min(0.99, p['oled_sx'] * (math.hypot(fx, 5.5) - 5.5) / max(8.0, ax_e))
     return z0 - (z0 - zs) * (u ** (p['oled_sy'] + 0.34)) + fhull.panel_offset('face-oled-mouth', fx, fy)
 
@@ -233,12 +234,12 @@ def cheek_and_nose_panels():
     eval_oc = lambda x, y: _eval_ocheek_z(x, y) + fhull.panel_offset('face-outer-cheeks', float(x), float(y))
 
     def eval_nz(x, y):
-        fx, ax, fy = float(x), abs(float(x)), float(y)
-        wn = fc._sstep(2.4 - 1.2 * fc._sstep(140.0, 149.0, fy), 8.2 - 1.2 * fc._sstep(140.0, 149.0, fy), ax)
-        zn = fcon.eval_nose_z_mm(fx / sx, fy, fhull.eval_side_midline_z(min(153.5, fy)), p['nose_dz'], p.get('nose_tip', 0.0)) - 2.40 * fc._sstep(147.0, 156.5, fy)
+        fx, ax, fy, s = float(x), abs(float(x)), float(y), fc._sstep
+        wn = s(2.4 - 1.2 * s(140.0, 149.0, fy), 8.2 - 1.2 * s(140.0, 149.0, fy), ax)
+        zn = fcon.eval_nose_z_mm(fx / sx, fy, fhull.eval_side_midline_z(min(153.5, fy)), p['nose_dz'], p.get('nose_tip', 0.0)) - 1.45 * s(148.5, 157.5, fy) + 0.55 * math.exp(-(((fy - 120.5) / 5.5) ** 2)) * s(5.5, 1.5, ax)
         yr = 112.4 - 0.52 * max(0.0, ax - 2.2)
-        du, cw, wm = max(0.0, yr - fy), fc._sstep(4.2, 1.8, ax), fc._sstep(7.2, 4.8, ax)
-        tip = wm * (0.75 * fc._sstep(121.0, 113.2, fy) * fc._sstep(5.6, 2.0, ax) * fc._sstep(109.2, 112.4, fy)
+        du, cw, wm = max(0.0, yr - fy), s(4.2, 1.8, ax), s(7.2, 4.8, ax)
+        tip = wm * (0.75 * s(121.0, 113.2, fy) * s(5.6, 2.0, ax) * s(109.2, 112.4, fy)
                     - 0.42 * du * (1.0 - 0.72 * cw) - 0.92 * math.exp(-(((ax - 4.7) / 1.85) ** 2 + ((fy - 106.8) / 1.85) ** 2)))
         return (1.0 - wn) * (zn + tip + fhull.panel_offset('face-nose', fx, fy)) + wn * (eval_ic(math.copysign(min(ax + 1.4, 10.2), fx), fy) + 0.10)
 

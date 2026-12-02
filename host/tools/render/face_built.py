@@ -77,12 +77,12 @@ def eye_oled_local():
                     bt = t
         if dx > 0.15:
             bt = min(bt, (644.0 - uc) / dx)
-        r_alm[k] = min(64.0, max(12.0, bt - (-0.80 if dx < -0.20 else 2.20)))
+        r_alm[k] = min(64.0, max(12.0, bt - (-3.80 if dx < -0.10 else 2.00)))
     for _ in range(3):
         r_alm = 0.25 * np.roll(r_alm, 1) + 0.50 * r_alm + 0.25 * np.roll(r_alm, -1)
     r_hole, r_iris = np.full(fn, 15.1), np.minimum(r_alm - 1.15, np.full(fn, 33.5))
-    z_dome = lambda x, y: (42.8 + 0.42 * max(0.0, 25.0 - abs(float(x))) - 0.34 * max(0.0, abs(float(x)) - 25.0)
-                           + 4.8 * math.sqrt(max(0.0, 1.0 - (((abs(float(x)) - 24.5) / 16.2) ** 2) - (((float(y) - 139.6) / 12.2) ** 2))))
+    z_dome = lambda x, y: (43.8 + 0.72 * max(0.0, 25.0 - abs(float(x))) - 0.32 * max(0.0, abs(float(x)) - 25.0)
+                           + 5.2 * math.sqrt(max(0.0, 1.0 - (((abs(float(x)) - 24.5) / 16.5) ** 2) - (((float(y) - 139.6) / 12.5) ** 2))))
     po_c = lambda k, x, y: min(0.0, fhull.panel_offset(k, float(x), float(y)), fhull.panel_offset(k, -float(x), float(y)))
     rim_z = lambda x, y: min((fl._eval_icheek_z(x, y) + po_c('face-inner-cheeks', x, y)) if abs(float(x)) < 34.0
                              else (fl._eval_ocheek_z(x, y) + po_c('face-outer-cheeks', x, y)),
@@ -93,8 +93,8 @@ def eye_oled_local():
         wc0, pts = max(0.0, (s - 0.45) / 0.55) ** 0.90, []
         for k in range(fn):
             xyz = np.asarray(fr.project_ray_z(uc + float(rp[k] * ca[k]), vc + float(rp[k] * sa[k]), fcam, z_dome, 0.0)[0], float)
-            wc, rz0 = max(wc0, fc._sstep(30.5, 34.2, xyz[0])), rim_z(xyz[0], xyz[1])
-            xyz[2] = min(xyz[2], rz0 - 1.55) * (1.0 - wc) + min(xyz[2], rz0 - 4.45) * wc + z_ch - (3.4 if (is_back and s > 0.8) else (0.94 if is_back else 0.0))
+            wc, rz0, ns = max(wc0, fc._sstep(30.5, 34.2, xyz[0])), rim_z(xyz[0], xyz[1]), xyz[0] < 22.0
+            xyz[2] = min(xyz[2], rz0 - 1.55) * (1.0 - wc) + min(xyz[2], rz0 - (2.85 if ns else 4.45)) * wc + z_ch - ((1.6 if ns else 3.4) if (is_back and s > 0.8) else (0.94 if is_back else 0.0))
             if 18.9 <= xyz[0] <= 29.6:
                 xyz[2] = max(xyz[2], 41.45 if is_back else 42.20)
             p_l = fr.canon_to_head(xyz) - at0
