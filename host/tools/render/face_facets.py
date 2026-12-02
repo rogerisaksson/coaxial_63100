@@ -43,8 +43,8 @@ _POLY_CACHE: dict[tuple, tuple] = {}
 
 
 def _eye_soft_w(ax, fy):
-    r = math.hypot((abs(float(ax)) - 24.5) / 14.5, (float(fy) - 140.0) / 11.8)
-    t = max(0.0, min(1.0, (1.35 - r) / 0.55))
+    r = math.hypot((abs(float(ax)) - 25.0) / 16.5, (float(fy) - 140.0) / 13.0)
+    t = max(0.0, min(1.0, (1.38 - r) / 0.58))
     return t * t * (3.0 - 2.0 * t)
 
 
@@ -83,21 +83,23 @@ def _poly_data(pid, base_fn, cache_tok=None):
 
 
 def eval_faceted_z(pid, x, y, base_fn, cache_tok=None):
-    """Evaluate C0 piecewise-planar `Z(x, y)` fitted to `base_fn` for `pid`."""
+    """Evaluate C0 piecewise-planar `Z(x, y)` blending smoothly into `base_fn` near eyes."""
     abs_x, _pts3, _tris, t_info = _poly_data(pid, base_fn, cache_tok)
     qx, qy = (abs(float(x)) if abs_x else float(x)), float(y)
-    best_d2, best_z = 1e18, 0.0
+    best_d2, z_f = 1e18, 0.0
     for x0, y0, x1, y1, x2, y2, den, pa, pb, pc, cx, cy in t_info:
         if abs(den) < 1e-12:
             continue
         w0 = ((y1 - y2) * (qx - x2) + (x2 - x1) * (qy - y2)) / den
         w1 = ((y2 - y0) * (qx - x2) + (x0 - x2) * (qy - y2)) / den
         if w0 >= -1e-6 and w1 >= -1e-6 and (1.0 - w0 - w1) >= -1e-6:
-            return pa * qx + pb * qy + pc
+            z_f = pa * qx + pb * qy + pc
+            break
         d2 = (qx - cx) ** 2 + (qy - cy) ** 2
         if d2 < best_d2:
-            best_d2, best_z = d2, pa * qx + pb * qy + pc
-    return best_z
+            best_d2, z_f = d2, pa * qx + pb * qy + pc
+    w = _eye_soft_w(qx, qy)
+    return (w * float(base_fn(x, y)) + (1.0 - w) * z_f) if w > 1e-4 else z_f
 
 
 def crease_segments_px(pid, side, base_fn, project_uv_batch, head_sx, cache_tok=None):
@@ -282,12 +284,14 @@ def _recover_edge(v2, tris, locked_e, u_id, v_id):
     return [t for ti, t in enumerate(tris) if ti not in bad_t] + t1 + t2
 
 
-def refine_cap_with_creases(v2, tris, out_uv, b_chain, hole_ce, crease_segs=(), max_edge=10.2):
-    """Constrained Delaunay cap refinement preserving hole edges, outer rim, and interior crease lines."""
+def refine_cap_with_creases(v2, tris, out_uv, b_chain, hole_ce, crease_segs=(), max_edge=10.5, rim_edge=5.2):
+    """Adaptive constrained Delaunay refinement: fine along rims, eye slits and nose tip."""
     ek = lambda u, v: (u, v) if u < v else (v, u)
     d2 = lambda a, b: (v2[a][0] - v2[b][0]) ** 2 + (v2[a][1] - v2[b][1]) ** 2
-    lim2 = float(max_edge) ** 2
+    lim2, rlim2 = float(max_edge) ** 2, float(rim_edge) ** 2
     locked_e = set(hole_ce) | {ek(b_chain[k], b_chain[(k + 1) % len(b_chain)]) for k in range(len(b_chain))}
+    is_eye = lambda p: 222.0 <= p[0] <= 678.0 and 470.0 <= -p[1] <= 550.0
+    is_nose = lambda p: 404.0 <= p[0] <= 496.0 and 636.0 <= -p[1] <= 692.0
 
     def flip_all():
         lck = locked_e | {ek(b_chain[k], b_chain[(k + 1) % len(b_chain)]) for k in range(len(b_chain))}
@@ -300,11 +304,8 @@ def refine_cap_with_creases(v2, tris, out_uv, b_chain, hole_ce, crease_segs=(), 
                     cd = ek(c, d)
                     if t1 not in used and t2 not in used and c != d and cd not in ue and min(
                             _q2d(v2, d, c, a), _q2d(v2, c, d, b)) > max(1e-5, min(_q2d(v2, a, b, c), _q2d(v2, b, a, d)) + 1e-5):
-                        tris[t1], tris[t2] = (d, c, a), (c, d, b)
-                        used.update((t1, t2))
-                        ue.discard((a, b))
-                        ue.add(cd)
-                        fl += 1
+                        tris[t1], tris[t2], fl = (d, c, a), (c, d, b), fl + 1
+                        used.update((t1, t2)); ue.discard((a, b)); ue.add(cd)
             if not fl:
                 break
 
@@ -314,8 +315,7 @@ def refine_cap_with_creases(v2, tris, out_uv, b_chain, hole_ce, crease_segs=(), 
             adj, inc = {}, {}
             for ti, t in enumerate(tris):
                 for u in t:
-                    adj.setdefault(u, set()).update(t)
-                    inc.setdefault(u, []).append(ti)
+                    adj.setdefault(u, set()).update(t); inc.setdefault(u, []).append(ti)
             for u, nb in adj.items():
                 nb.discard(u)
                 if u not in fxd and len(nb) > 2:
@@ -332,14 +332,14 @@ def refine_cap_with_creases(v2, tris, out_uv, b_chain, hole_ce, crease_segs=(), 
             hits = [(h[0], h[2]) for k in range(nb) if (h := _seg_hit(p0, p1, v2[b_chain[k]], v2[b_chain[(k + 1) % nb]])) is not None]
             pts_c = [(0.0, p0)] + sorted(hits, key=lambda x: x[0]) + [(1.0, p1)]
             for (_, a_pt), (_, b_pt) in zip(pts_c[:-1], pts_c[1:]):
-                if math.hypot(b_pt[0] - a_pt[0], b_pt[1] - a_pt[1]) < 3.0:
+                if math.hypot(b_pt[0] - a_pt[0], b_pt[1] - a_pt[1]) < 2.2:
                     continue
                 mid = (0.5 * (a_pt[0] + b_pt[0]), 0.5 * (a_pt[1] + b_pt[1]))
                 if any(_ccw2(v2[b], v2[c], mid) >= -1e-4 and _ccw2(v2[c], v2[a], mid) >= -1e-4 and _ccw2(v2[a], v2[b], mid) >= -1e-4 for a, b, c in tris):
                     clipped.append((a_pt, b_pt))
         for a_pt, b_pt in clipped:
-            ia, tris, b_chain, out_uv = _insert_point(v2, tris, out_uv, b_chain, locked_e, hole_ce, a_pt)
-            ib, tris, b_chain, out_uv = _insert_point(v2, tris, out_uv, b_chain, locked_e, hole_ce, b_pt)
+            ia, tris, b_chain, out_uv = _insert_point(v2, tris, out_uv, b_chain, locked_e, hole_ce, a_pt, 2.2)
+            ib, tris, b_chain, out_uv = _insert_point(v2, tris, out_uv, b_chain, locked_e, hole_ce, b_pt, 2.2)
             if ia >= 0 and ib >= 0 and ia != ib:
                 tris = _recover_edge(v2, tris, locked_e, ia, ib)
         flip_all()
@@ -353,26 +353,25 @@ def refine_cap_with_creases(v2, tris, out_uv, b_chain, hole_ce, crease_segs=(), 
                 mids[key] = len(v2)
                 v2.append((0.5 * (v2[u][0] + v2[v][0]), 0.5 * (v2[u][1] + v2[v][1])))
                 if key in new_lck:
-                    new_lck.discard(key)
-                    new_lck.update((ek(u, mids[key]), ek(mids[key], v)))
+                    new_lck.discard(key); new_lck.update((ek(u, mids[key]), ek(mids[key], v)))
             return mids[key]
 
         for k in range(nb):
             u, v = b_chain[k], b_chain[(k + 1) % nb]
-            nb_c.append(u)
-            no_v.append(out_uv[k])
-            if ek(u, v) not in hole_ce and d2(u, v) > lim2:
+            nb_c.append(u); no_v.append(out_uv[k])
+            bl2 = rlim2 if (is_eye(v2[u]) or is_eye(v2[v]) or is_nose(v2[u]) or is_nose(v2[v])) else 64.0
+            if ek(u, v) not in hole_ce and d2(u, v) > bl2:
                 nb_c.append(_mid(u, v))
                 no_v.append((0.5 * (out_uv[k][0] + out_uv[(k + 1) % nb][0]), 0.5 * (out_uv[k][1] + out_uv[(k + 1) % nb][1])))
         b_chain, out_uv = nb_c, no_v
         for a, b, c in tris:
             for u, v in ((a, b), (b, c), (c, a)):
-                if ek(u, v) not in hole_ce and d2(u, v) > lim2:
+                th2 = 42.0 if (is_nose(v2[u]) and is_nose(v2[v])) else lim2
+                if ek(u, v) not in hole_ce and d2(u, v) > th2:
                     _mid(u, v)
         if not mids:
             break
-        locked_e = new_lck
-        nxt = []
+        locked_e, nxt = new_lck, []
         for a, b, c in tris:
             m0, m1, m2 = mids.get(ek(a, b)), mids.get(ek(b, c)), mids.get(ek(c, a))
             cnt = (m0 is not None) + (m1 is not None) + (m2 is not None)
@@ -390,9 +389,7 @@ def refine_cap_with_creases(v2, tris, out_uv, b_chain, hole_ce, crease_segs=(), 
                 assert ma is not None and mb is not None
                 nxt += [(ma, y, mb)] + ([(x, ma, mb), (x, mb, z)] if d2(x, mb) <= d2(z, ma) else [(x, ma, z), (ma, mb, z)])
         tris = nxt
-        flip_all()
-        relax_in()
-        flip_all()
+        flip_all(); relax_in(); flip_all()
     return tris, b_chain, out_uv
 
 
@@ -451,46 +448,22 @@ def _s01(x):
     return t * t * (3.0 - 2.0 * t)
 
 
-def lift_mouth_corners(loop_pts):
-    """Lift outer-lower corners of `MOUTH_LOOP` to align with `SIDE` and `PERSP`."""
-    return [(float(x), float(y) - (10.5 * _s01((abs(float(x) - 450.0) - 64.0) / 58.0) * _s01((float(y) - 755.0) / 55.0)
-                                   if float(y) >= 755.0 and abs(float(x) - 450.0) >= 64.0 else 0.0)) for x, y in loop_pts]
-
-
-def extend_jaw_front_to_chin(loop_pts):
-    """Lift the front-mouth rail and flatten the front-lower chin abutment edge."""
-    return [(772.0, 595.0) if 585.0 <= float(y) <= 612.0 and 755.0 <= float(x) <= 776.0 else (
-        ((819.5, 649.0) if float(y) < 660.0 else (804.0, 674.5)) if float(y) >= 635.0 and float(x) >= 770.0 else (float(x), float(y)))
-        for x, y in loop_pts]
-
-
-def extend_jaw_rear_to_ear(loop_pts):
-    """Extend the rear-upper lobe of `PROF_JAW_REAR_LOOP` toward the ear pod."""
-    out = []
-    for px, py in loop_pts:
-        fx, fy = float(px), float(py)
-        if fy <= 455.0 and fx <= 660.0:
-            out.append((596.0, 444.0) if fx <= 642.0 else (651.0, 454.0))
-        elif fx <= 585.0 and 510.0 <= fy <= 545.0:
-            out.extend(((556.0, 510.0), (572.0, 470.0)))
-        else:
-            out.append((fx, fy))
-    return out
-
-
-#: Smooth rounded eye lash ribbons recessed inside the rounded orbital bevel (`x < 450`).
+#: Smooth recessed almond lash ribbons strictly enclosed inside the orbital rim (`x < 450`).
 EYE_LASH_CURVES = (
-    (((375.5, 533.5), (364.5, 513.0), (348.5, 492.5), (327.0, 480.0), (304.0, 476.5), (281.5, 480.5), (262.0, 491.0), (249.5, 501.0), (243.5, 507.5)),
-     ((375.5, 533.5), (362.5, 518.5), (346.5, 500.0), (326.0, 488.0), (304.0, 484.5), (283.0, 488.0), (265.0, 497.5), (253.0, 504.5), (243.5, 507.5)), -0.25, -0.78),
-    (((375.5, 533.5), (355.0, 539.5), (330.0, 542.5), (304.0, 542.5), (280.5, 536.5), (262.0, 526.0), (249.5, 515.5), (243.5, 507.5)),
-     ((375.5, 533.5), (354.0, 536.5), (330.0, 538.5), (304.0, 538.5), (282.5, 532.5), (265.5, 523.0), (253.0, 513.5), (243.5, 507.5)), -0.25, -0.78),
+    (((374.5, 533.0), (363.5, 512.0), (347.5, 491.5), (326.5, 479.0), (303.5, 475.2), (281.0, 476.0), (262.0, 481.2), (247.5, 491.5), (234.0, 505.2)),
+     ((374.5, 533.0), (361.5, 517.5), (345.5, 499.0), (325.5, 487.0), (303.5, 483.2), (282.5, 483.8), (265.0, 488.5), (250.5, 497.0), (234.0, 505.2)), -0.35, -0.92),
+    (((374.5, 533.0), (354.5, 539.5), (329.5, 543.0), (303.5, 543.0), (279.5, 538.5), (260.0, 529.5), (246.5, 516.0), (234.0, 505.2)),
+     ((374.5, 533.0), (353.5, 536.0), (329.5, 538.5), (303.5, 538.5), (281.5, 534.5), (263.5, 525.5), (250.0, 513.5), (234.0, 505.2)), -0.35, -0.92),
 )
-_OC_EYE_ARC = ((278.0, 478.0), (262.0, 486.0), (249.5, 497.0), (240.0, 507.5),
-               (250.0, 519.5), (262.5, 531.0), (277.0, 540.5))
+_OC_EYE_ARC = (
+    (286.0, 473.6), (275.0, 475.2), (263.5, 479.0), (253.0, 485.2), (244.5, 493.8),
+    (238.0, 501.2), (230.5, 505.2), (238.5, 508.2), (245.5, 513.8), (253.5, 522.8),
+    (263.5, 532.0), (275.0, 539.2), (287.0, 543.8),
+)
 
 
 def round_eye_loop(ln, loop_pts):
-    """Replace jagged outer eye notch with a rounded arc and soften inner rim."""
+    """Replace outer eye notch with a high-res tapered almond arc and soften inner rim."""
     if not (ln.startswith('OCHEEK_') or ln.startswith('ICHEEK_')):
         return loop_pts
     oc, out, ins = ln.startswith('OCHEEK_'), [], False
@@ -509,8 +482,8 @@ def round_eye_loop(ln, loop_pts):
 
 
 def sculpt_nose_holes(raw_holes, sx):
-    """Build nose bores plus dark nostrils."""
-    return tuple((450.0 + (-1.0 if cx < 450.0 else 1.0) * 24.0 * sx, 675.2, 8.6 * sx, 4.9,
-                  (-1.0 if cx < 450.0 else 1.0) * -0.34, 0.0) if cy > 662.0 else (cx, cy, h[2] * sx, h[3], h[4], h[5])
+    """Build nose bores plus shaded elliptical nostrils."""
+    return tuple((450.0 + (-1.0 if cx < 450.0 else 1.0) * 24.5 * sx, 675.0, 8.8 * sx, 5.2,
+                  (-1.0 if cx < 450.0 else 1.0) * -0.36, 0.0) if cy > 662.0 else (cx, cy, h[2] * sx, h[3], h[4], h[5])
                  for h in raw_holes for cx, cy in ((450.0 + (h[0] - 450.0) * sx, float(h[1])),)
                  if not (cy > 678.0 and abs(cx - 450.0) < 12.0))

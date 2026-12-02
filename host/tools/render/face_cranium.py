@@ -50,18 +50,15 @@ def _xform_temple(pts, raw):
 
 
 def temple_prof_loop():
-    """Return rotated and scaled `PROF_TEMPLE_LOOP` aligned across `FRONT` and `PERSP`."""
     raw = fcon.active_loop('PROF_TEMPLE_LOOP')
     return _xform_temple(raw, raw)
 
 
 def inside_prof_temple(y_mm, z_mm):
-    """True when `(y_mm, z_mm)` projects inside rotated `temple_prof_loop` (`+3%` margin)."""
     return fhull.inside_profile_poly(y_mm, z_mm, temple_prof_loop())
 
 
 def cfg() -> dict[str, float]:
-    """Return active `TUNING` merged with `FACE_TUNE_JSON` when set."""
     raw = os.environ.get('FACE_TUNE_JSON')
     if not raw:
         return TUNING
@@ -71,7 +68,6 @@ def cfg() -> dict[str, float]:
 
 
 def cache_key():
-    """Return hashable cache key `(tune_signature, hull_sig, loop_sig, screw_free)` for CAD caches."""
     from tools.render import face_honeycomb as fh_mod
     raw = os.environ.get('FACE_TUNE_JSON') or ''
     lraw = (os.environ.get('FACE_CONTOURS_JSON') or '') + fcon.CONTOURS_PACKED
@@ -138,7 +134,7 @@ def _eval_crown_dome_mm(s_rad, c_rad, dr_sc=1.0):
     occ_w = _sstep(-0.98, -1.36, s_rad) * (1.0 - 0.25 * _sstep(-1.72, -2.02, s_rad))
     af = 75.9 - 6.0 * _sstep(0.60, 0.96, uy) - 61.5 * (abs(ux) ** 2.10)
     ab = (95.4 - 3.2 * sag_t + 1.5 * occ_w - 4.8 * tl) * p['zb_scale'] + dr
-    rx_d = 69.4 - 1.4 * (max(0.0, uy) ** 1.35) - 3.8 * (max(0.0, abs(ux) - 0.50) ** 2.10) * _sstep(-1.05, 0.55, s_rad) - 8.5 * tl + 0.85 * dr
+    rx_d = 67.8 - 2.4 * (max(0.0, uy) ** 1.25) - 5.2 * (max(0.0, abs(ux) - 0.42) ** 2.0) * _sstep(-0.95, 0.65, s_rad) - 8.5 * tl + 0.85 * dr
     return (rx_d * p['rx_scale'] * ux, fr.HEAD_CENTER_Y + yl + 0.95 * dr * max(0.0, uy), -4.7 + (ab + (af - ab) * _sstep(-0.55, 0.45, uz)) * uz)
 
 
@@ -162,9 +158,10 @@ def _s_seam(row, c):
     return a + b * float(c) * float(c)
 
 
-def _sc_band_plate(r_hi, r_lo, c0, c1, off_mm, c1_lo=None):
+def _sc_band_plate(r_hi, r_lo, c0, c1, off_mm, c1_lo=None, c1_mid=None):
     np = np_mod()
     c1b = c1 if c1_lo is None else float(c1_lo)
+    c1m = 0.5 * (c1 + c1b) if c1_mid is None else float(c1_mid)
     p00, p01 = sample_crown_dome_mm(_s_seam(r_hi, c0), c0)[0], sample_crown_dome_mm(_s_seam(r_hi, c1), c1)[0]
     p10, p11 = sample_crown_dome_mm(_s_seam(r_lo, c0), c0)[0], sample_crown_dome_mm(_s_seam(r_lo, c1b), c1b)[0]
     hs = 0.25 * float(np.linalg.norm(p10 - p00) + np.linalg.norm(p11 - p01))
@@ -173,12 +170,13 @@ def _sc_band_plate(r_hi, r_lo, c0, c1, off_mm, c1_lo=None):
     def eval_sc(u, v):
         tv = max(-0.04, min(1.04, 0.5 - float(v) / max(1e-3, 2.0 * hs)))
         tu = max(-0.04, min(1.04, 0.5 + float(u) / max(1e-3, 2.0 * (hw0 * (1.0 - tv) + hw1 * tv))))
-        cr = c0 + ((c1 * (1.0 - tv) + c1b * tv) - c0) * tu
+        c_out = (1.0 - tv) * (1.0 - tv) * c1 + 2.0 * tv * (1.0 - tv) * c1m + tv * tv * c1b
+        cr = c0 + (c_out - c0) * tu
         return sample_crown_dome_mm(_s_seam(r_hi, cr) * (1.0 - tv) + _s_seam(r_lo, cr) * tv, cr)
 
     tris = curved_poly_plate([(-hw0, hs), (hw0, hs), (hw1, -hs), (-hw1, -hs)],
                              lambda u, v, w: fr.canon_to_head(eval_sc(u, v)[0] + (off_mm + w / fr.SCALE_M) * eval_sc(u, v)[1]),
-                             wall=4.65 * fr.SCALE_M, chamfer=0.88 * fr.SCALE_M, corner_r=4.20, col=CRANIUM_DARK, rim_col=CRANIUM_RIM, off=0.0, step=3.4)
+                             wall=4.65 * fr.SCALE_M, chamfer=0.88 * fr.SCALE_M, corner_r=4.20, col=CRANIUM_DARK, rim_col=CRANIUM_RIM, off=0.0, step=3.2)
     for bu, bv in ((-hw0 + 5.6, hs - 5.2), (hw0 - 5.6, hs - 5.2), (-hw1 + 5.6, -hs + 5.2), (hw1 - 5.6, -hs + 5.2)):
         pt, nrm = eval_sc(bu, bv)
         tris += socket_bolt(fr.canon_to_head(pt + (off_mm + 0.06) * nrm), nrm, r_out=0.0022 * 0.88, h_out=0.00048 * 0.88)
@@ -188,11 +186,11 @@ def _sc_band_plate(r_hi, r_lo, c0, c1, off_mm, c1_lo=None):
 def cranium_dome_panels():
     """Return `{panel_name: tris}` for all 9 (`3x3`) crown armor plates."""
     off, out = cfg()['crown_off'] + 2.05, {}
-    for ch, cl, tag, rh, rl, cs, cp in ((0.960, 0.978, 'front', 1, 0, 0.312, 0.365),
-                                        (0.935, 0.960, 'mid', 3, 2, 0.308, 0.361),
-                                        (0.905, 0.920, 'rear', 5, 4, 0.290, 0.343)):
+    for ch, cm, cl, tag, rh, rl, cs, cp in ((0.902, 0.870, 0.818, 'front', 1, 0, 0.312, 0.365),
+                                            (0.875, 0.882, 0.892, 'mid', 3, 2, 0.308, 0.361),
+                                            (0.865, 0.872, 0.872, 'rear', 5, 4, 0.290, 0.343)):
         out[f'dome_sagittal_{tag}'] = _sc_band_plate(rh, rl, -cs, cs, off)
-        pl = _sc_band_plate(rh, rl, cp, ch, off, cl)
+        pl = _sc_band_plate(rh, rl, cp, ch, off, cl, cm)
         out[f'dome_parietal_{tag}_L'], out[f'dome_parietal_{tag}_R'] = pl, mirror_x(pl)
     return out
 

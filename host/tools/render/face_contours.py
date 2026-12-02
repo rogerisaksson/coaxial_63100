@@ -330,7 +330,7 @@ def build_lash_ribbon(eval_rim, outer_px, inner_px, front_off, back_off):
     """Build swept dark cat-eye lash ribbon along `eval_rim` from native `(px, py)` curves."""
     from tools.render import face_honeycomb as fh, face_ray as fr
     np, fcam = fh.np_mod(), fr.CANONICAL_CAMERAS['front']
-    ts = np.linspace(0.0, 1.0, 19)
+    ts = np.linspace(0.0, 1.0, 27)
     ao, ai = np.asarray(outer_px, float), np.asarray(inner_px, float)
     so, si = np.linspace(0.0, 1.0, len(ao)), np.linspace(0.0, 1.0, len(ai))
     g = np.zeros((len(ts), 3, 3))
@@ -351,26 +351,28 @@ def build_oled_mouth_pixels(eval_mouth_z, smile=0.0, jaw_open=0.0):
     from tools.render import face_honeycomb as fh, face_ray as fr
     np = fh.np_mod()
     sm, jw = max(-1.0, min(1.0, float(smile))), max(0.0, min(1.0, float(jaw_open)))
-    yc0, open_h, half_w = 85.15, 4.9 * jw, 13.6 + 2.2 * sm - 1.1 * jw * (1.0 - max(0.0, sm))
-    us = np.linspace(-1.0, 1.0, 23)
-    g_ul, g_ll, g_in = np.zeros((23, 4, 3)), np.zeros((23, 4, 3)), np.zeros((23, 5, 3))
+    yc0, open_h, half_w = 85.45, 4.9 * jw, 16.4 + 2.2 * sm - 1.1 * jw * (1.0 - max(0.0, sm))
+    us = np.linspace(-1.0, 1.0, 31)
+    g_ul, g_ll, g_in = np.zeros((31, 4, 3)), np.zeros((31, 4, 3)), np.zeros((31, 5, 3))
     oled_pt = lambda xm, ym, dz_mm: fr.canon_to_head((xm, ym, eval_mouth_z(xm, ym) + dz_mm))
     for i, u in enumerate(us):
         fu, au = float(u), abs(float(u))
         xm, env = half_w * fu, max(0.0, 1.0 - au * au)
-        yc = yc0 + (2.45 + 3.85 * sm) * (au ** 2.25) - 0.35 * math.exp(-((au / 0.22) ** 2))
+        xl, le = 0.76 * half_w * fu, max(0.0, 1.0 - au * au)
+        yc = yc0 + (2.55 + 3.65 * sm) * (au ** 2.95) - 0.55 * math.exp(-((au / 0.24) ** 2))
+        ycl = yc0 + (2.55 + 3.65 * sm) * ((0.76 * au) ** 2.95) - 0.55 * math.exp(-(((0.76 * au) / 0.24) ** 2))
         y_up, y_lo = yc + 0.36 * open_h * (env ** 0.78), yc - 0.64 * open_h * (env ** 0.80)
-        bow = 1.0 + 0.08 * math.exp(-(((au - 0.23) / 0.16) ** 2)) - 0.24 * math.exp(-((au / 0.14) ** 2))
-        cupid = (3.10 - 0.35 * jw) * (env ** 1.02) * bow
-        low_h = (3.55 - 0.35 * jw) * (env ** 1.16)
+        y_upl, y_lol = ycl + 0.36 * open_h * (le ** 0.78), ycl - 0.64 * open_h * (le ** 0.80)
+        bow = 1.0 + 0.16 * math.exp(-(((au - 0.24) / 0.16) ** 2)) - 0.30 * math.exp(-((au / 0.14) ** 2))
+        cupid, low_h = (3.15 - 0.35 * jw) * (le ** 1.15) * bow, (4.05 - 0.35 * jw) * (le ** 1.22)
         for j, fv in enumerate(np.linspace(0.0, 1.0, 4)):
-            g_ul[i, j], g_ll[i, j] = oled_pt(xm, y_up + float(fv) * cupid, 0.46), oled_pt(xm, y_lo - float(fv) * low_h, 0.44)
+            g_ul[i, j], g_ll[i, j] = oled_pt(xl, y_upl + float(fv) * cupid, 0.38), oled_pt(xl, y_lol - float(fv) * low_h, 0.36)
         for j, fv in enumerate(np.linspace(0.0, 1.0, 5)):
-            g_in[i, j] = oled_pt(xm, y_lo + float(fv) * max(0.58 * (0.30 + 0.70 * env), y_up - y_lo), 0.52)
-    tris = (fh.shell_patch(g_ul, 0.00020, 0.00004, (204, 160, 174), (0.0, 0.030, 0.040), fh.MOUTH_SCREEN)
-            + fh.shell_patch(g_ll, 0.00020, 0.00004, (232, 194, 204), (0.0, 0.030, 0.040), fh.MOUTH_SCREEN))
-    cav = (62, 42, 52) if jw > 0.12 else (122, 92, 104)
-    return tris + fh.shell_patch(g_in, 0.00018, 0.00003, cav, (0.0, 0.030, 0.040), (204, 160, 174))
+            g_in[i, j] = oled_pt(xm, y_lo + float(fv) * max(0.52 * (0.25 + 0.75 * env), y_up - y_lo), 0.44)
+    tris = (fh.shell_patch(g_ul, 0.00018, 0.00004, (226, 200, 208), (0.0, 0.030, 0.040), fh.MOUTH_SCREEN)
+            + fh.shell_patch(g_ll, 0.00018, 0.00004, (238, 214, 222), (0.0, 0.030, 0.040), fh.MOUTH_SCREEN))
+    cav = (66, 44, 54) if jw > 0.12 else (158, 136, 148)
+    return tris + fh.shell_patch(g_in, 0.00016, 0.00003, cav, (0.0, 0.030, 0.040), (226, 200, 208))
 
 
 def eval_jaw_front_x(y_mm, z_mm):

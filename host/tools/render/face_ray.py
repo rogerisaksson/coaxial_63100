@@ -203,27 +203,29 @@ def trace_exact_crack_polygon(mask, rdp_eps=0.52):
 def _miter_inset_same_len(poly_ccw, dist, h_loops=()):
     np = fh.np_mod()
     pts, fd = np.asarray(poly_ccw, float), float(dist)
-    n, lim, h_all = len(pts), 1.9 * abs(fd), (np.vstack(h_loops) if (fd > 0.0 and h_loops) else None)
+    n, lim, h_all = len(pts), 1.48 * abs(fd), (np.vstack(h_loops) if (fd > 0.0 and h_loops) else None)
     out = np.zeros_like(pts)
     for i in range(n):
         e0, e1 = pts[i] - pts[(i - 1) % n], pts[(i + 1) % n] - pts[i]
         l0, l1 = max(float(np.linalg.norm(e0)), 1e-9), max(float(np.linalg.norm(e1)), 1e-9)
         n0, n1 = np.array([-e0[1] / l0, e0[0] / l0]), np.array([-e1[1] / l1, e1[0] / l1])
         mit = n0 + n1
-        ml = float(np.linalg.norm(mit))
+        ml, nd = float(np.linalg.norm(mit)), float(np.dot(n0, n1))
         uv = n0 if ml < 1e-6 else (mit / ml)
-        st = fd if ml < 1e-6 else max(-lim, min(lim, fd / max(0.50, float(np.dot(uv, n0)))))
+        st = fd if ml < 1e-6 else max(-lim, min(lim, fd / max(0.58, float(np.dot(uv, n0)))))
+        if fd > 0.0 and nd < 0.45:
+            st = min(st, max(0.35, 0.45 * min(l0, l1)))
         if h_all is not None and st > 0.8:
             st = min(st, max(0.8, float(np.sqrt(((h_all - pts[i]) ** 2).sum(axis=1)).min()) - 2.4))
         out[i] = pts[i] + st * uv
     return out
 
 
-def _refine_delaunay_cap(v2, tris, out_uv, b_chain, hole_ce, max_edge=13.5, crease_segs=()):
-    return ff.refine_cap_with_creases(v2, tris, out_uv, b_chain, hole_ce, crease_segs=crease_segs, max_edge=max_edge)
+def _refine_delaunay_cap(v2, tris, out_uv, b_chain, hole_ce, max_edge=9.8, rim_edge=5.8, crease_segs=()):
+    return ff.refine_cap_with_creases(v2, tris, out_uv, b_chain, hole_ce, crease_segs=crease_segs, max_edge=max_edge, rim_edge=rim_edge)
 
 
-def _hole_loops_uv(holes_px, fn=16):
+def _hole_loops_uv(holes_px, fn=20):
     np = fh.np_mod()
     out, m2_f, ang = [], [], np.linspace(0.0, 2.0 * math.pi, fn, endpoint=False)
     ca, sa = np.cos(ang), np.sin(ang)
@@ -248,10 +250,15 @@ def _fillet_sharp_corners(pts, rad=6.8):
         p0, p1, p2 = pts[(i - 1) % n], pts[i], pts[(i + 1) % n]
         v0x, v0y, v1x, v1y = p0[0] - p1[0], p0[1] - p1[1], p2[0] - p1[0], p2[1] - p1[1]
         l0, l1 = math.hypot(v0x, v0y), math.hypot(v1x, v1y)
-        if l0 > 3.0 and l1 > 3.0 and (v0x * v1x + v0y * v1y) / (l0 * l1) > -0.925:
-            d = min(float(rad), 0.38 * min(l0, l1))
+        cos_a = (v0x * v1x + v0y * v1y) / max(l0 * l1, 1e-12)
+        if l0 > 2.2 and l1 > 2.2 and cos_a > -0.82:
+            conc_acute = (v1x * v0y - v1y * v0x) < 0.0 and cos_a > 0.25
+            r_loc = min(float(rad), 1.8) if conc_acute else float(rad)
+            d = min(r_loc, 0.36 * min(l0, l1))
             a0, a1 = (p1[0] + v0x * d / l0, p1[1] + v0y * d / l0), (p1[0] + v1x * d / l1, p1[1] + v1y * d / l1)
-            out += [a0, (0.38 * a0[0] + 0.24 * p1[0] + 0.38 * a1[0], 0.38 * a0[1] + 0.24 * p1[1] + 0.38 * a1[1]), a1]
+            for t in (0.0, 0.25, 0.5, 0.75, 1.0):
+                u = 1.0 - t
+                out.append((u * u * a0[0] + 2.0 * u * t * p1[0] + t * t * a1[0], u * u * a0[1] + 2.0 * u * t * p1[1] + t * t * a1[1]))
         else:
             out.append((float(p1[0]), float(p1[1])))
     return out
@@ -272,23 +279,56 @@ def _simple2d(ps):
     return True
 
 
+def _smooth_arcs(pts, passes=2, min_seg=4.4):
+    out = [(float(p[0]), float(p[1])) for p in pts]
+    n = len(out)
+    if n < 5:
+        return out
+    for _ in range(passes):
+        nxt = []
+        for i in range(n):
+            p0, p1, p2 = out[(i - 1) % n], out[i], out[(i + 1) % n]
+            v0x, v0y, v1x, v1y = p0[0] - p1[0], p0[1] - p1[1], p2[0] - p1[0], p2[1] - p1[1]
+            l0, l1 = math.hypot(v0x, v0y), math.hypot(v1x, v1y)
+            if l0 > 0.5 and l1 > 0.5 and (v0x * v1x + v0y * v1y) / (l0 * l1) < -0.76:
+                nxt.append((0.25 * p0[0] + 0.50 * p1[0] + 0.25 * p2[0], 0.25 * p0[1] + 0.50 * p1[1] + 0.25 * p2[1]))
+            else:
+                nxt.append(p1)
+        out = nxt
+    if min_seg > 0.0 and len(out) > 24:
+        res = [out[0]]
+        for i in range(1, len(out)):
+            p0, p1, p2 = res[-1], out[i], out[(i + 1) % len(out)]
+            v0x, v0y, v1x, v1y = p0[0] - p1[0], p0[1] - p1[1], p2[0] - p1[0], p2[1] - p1[1]
+            l0, l1 = math.hypot(v0x, v0y), math.hypot(v1x, v1y)
+            sharp = l0 > 0.2 and l1 > 0.2 and (v0x * v1x + v0y * v1y) / (l0 * l1) > -0.82
+            if sharp or l0 >= float(min_seg):
+                res.append(p1)
+        if len(res) >= 8:
+            out = res
+    return out
+
+
 def _prepare_panel_poly(raw_uv, h_loops, m2_flags, corner_r_px, bevel_outset_px):
     np = fh.np_mod()
     pk = lambda pt: (round(float(pt[0]), 4), round(float(pt[1]), 4))
     uniq = lambda ps: len({pk(p) for p in ps}) == len(ps) and _simple2d(ps)
     area = lambda ps: 0.5 * sum(ps[i][0] * ps[(i + 1) % len(ps)][1] - ps[(i + 1) % len(ps)][0] * ps[i][1] for i in range(len(ps)))
-    rdp_tol = 3.15 if float(corner_r_px) >= 9.0 else (1.75 if float(corner_r_px) > 1.5 else 0.0)
+    rdp_tol = 0.85 if float(corner_r_px) >= 8.0 else (0.65 if float(corner_r_px) > 1.2 else 0.0)
     ins_w = max(0.0, float(bevel_outset_px))
-    for r_try in ((rdp_tol, 2.4, 3.8, 5.5) if rdp_tol > 0.0 else (0.0,)):
-        uv_outer = csg.oriented(csg.clean2d(simplify_closed_rdp(raw_uv, r_try) if r_try > 0.0 else raw_uv, eps=0.35), ccw=True, clean=True)
+    for r_try in ((rdp_tol, 1.35, 2.2, 3.6) if rdp_tol > 0.0 else (0.0,)):
+        base = simplify_closed_rdp(raw_uv, r_try) if r_try > 0.0 else raw_uv
+        uv_outer = csg.oriented(csg.clean2d(_smooth_arcs(base, 2 if r_try > 0.0 else 1), eps=0.30), ccw=True, clean=True)
+        if not uniq(uv_outer):
+            uv_outer = csg.oriented(csg.clean2d(base, eps=0.30), ccw=True, clean=True)
         if not uniq(uv_outer):
             continue
         if float(corner_r_px) > 0.1 and len(uv_outer) >= 4:
-            fil = csg.oriented(csg.clean2d(_fillet_sharp_corners(uv_outer, corner_r_px), eps=0.25), ccw=True, clean=True)
+            fil = csg.oriented(csg.clean2d(_fillet_sharp_corners(uv_outer, corner_r_px), eps=0.22), ccw=True, clean=True)
             if len(fil) >= 4 and uniq(fil):
                 uv_outer = fil
         for ins in ((ins_w, 1.8, 0.9, 0.35, 0.0) if ins_w > 0.15 else (0.0,)):
-            cand = csg.oriented(csg.clean2d(_miter_inset_same_len(uv_outer, ins, h_loops), eps=0.20), ccw=True, clean=True) if ins > 0.0 else uv_outer
+            cand = csg.oriented(csg.clean2d(_miter_inset_same_len(uv_outer, ins, h_loops), eps=0.18), ccw=True, clean=True) if ins > 0.0 else uv_outer
             if len(cand) == len(uv_outer) and area(cand) > 12.0 and uniq(cand):
                 ca_np, hl_safe = np.asarray(cand, float), []
                 for hl in h_loops:
@@ -326,7 +366,7 @@ def camera_ray_planar_panel(pixel_loop, cam_spec, eval_plane_z, crease_lines_px=
     f_tris = [(a, b, c) for i0, i1, i2 in f_ears
               for a, b, c in ((coord_to_idx[pk_p(f_poly[int(i0)])], coord_to_idx[pk_p(f_poly[int(i1)])], coord_to_idx[pk_p(f_poly[int(i2)])]),)
               if a != b and b != c and c != a]
-    f_tris, b_chain, out_uv = _refine_delaunay_cap(front_v2, f_tris, out_uv, b_chain, hole_ce, max_edge=10.2, crease_segs=crease_lines_px)
+    f_tris, b_chain, out_uv = _refine_delaunay_cap(front_v2, f_tris, out_uv, b_chain, hole_ce, max_edge=9.8, rim_edge=5.8, crease_segs=crease_lines_px)
 
     bd, th = float(bevel_depth_mm), float(thickness_mm)
     mid_d = max(bd + 0.05, th - 0.35)
@@ -340,15 +380,18 @@ def camera_ray_planar_panel(pixel_loop, cam_spec, eval_plane_z, crease_lines_px=
     tris = ([(np.stack((f_all[a], f_all[b], f_all[c])), col) for a, b, c in f_tris]
             + [(np.stack((b_all[a], b_all[c], b_all[b])), rim_col) for a, b, c in f_tris])
     is_porc = col in (fh.SHELL_CF, fh.MOUTH_SCREEN)
-    ch_col = (214, 217, 224) if is_porc else ((212, 144, 52) if col == fh.AMBER_GOLD else rim_col)
+    ch_col = (214, 217, 224) if col == fh.SHELL_CF else ((236, 238, 244) if col == fh.MOUTH_SCREEN else ((212, 144, 52) if col == fh.AMBER_GOLD else rim_col))
     wl_col = (204, 208, 216) if is_porc else ((198, 132, 46) if col == fh.AMBER_GOLD else rim_col)
     for p_a, p_b, pc in ((o_per, f_per, ch_col), (m_per, o_per, wl_col), (b_per, m_per, rim_col)):
         tris += fh._stitch_rings(p_a, p_b, pc)
     for hl, h_idx, is_m2 in zip(h_loops, h_chains, m2_flags):
         tris += fh._stitch_rings(b_all[h_idx], f_all[h_idx], fh.BOLT_SOCK)
-        if fh.SCREW_FREE_PANELS and is_m2 and len(h_idx) >= 8:
+        if is_m2 and len(h_idx) >= 8:
             pt_mm, nrm = project_ray_z(float(hl[:, 0].mean()), -float(hl[:, 1].mean()), cam_spec, eval_plane_z, 0.0)
-            fh.FASTENER_LOG.append((tuple(float(v) for v in canon_to_head(pt_mm)), tuple(float(v) for v in nrm), 'M2'))
+            if fh.SCREW_FREE_PANELS:
+                fh.FASTENER_LOG.append((tuple(float(v) for v in canon_to_head(pt_mm)), tuple(float(v) for v in nrm), 'M2'))
+            else:
+                tris += fh.socket_bolt(canon_to_head(tuple(pt_mm[k] + 0.04 * nrm[k] for k in range(3))), nrm, r_out=0.00225, h_out=0.00038, col_rim=fh.CRANIUM_RIM, fn=18)
     for bpx, bpy, bsc in bolts_px:
         pt_mm, nrm = project_ray_z(bpx, bpy, cam_spec, eval_plane_z, 0.0)
         tris += fh.socket_bolt(canon_to_head(tuple(pt_mm[k] + 0.05 * nrm[k] for k in range(3))), nrm, r_out=0.0024 * float(bsc), h_out=0.00055 * float(bsc))
@@ -370,3 +413,45 @@ def profile_ray_honeycomb(prof_loop_px, side, eval_abs_x, frame_w_px=14.5, pitch
         tris += (fh.socket_bolt(canon_to_head(pt), nrm, 0.0034 * s, 0.00024 * s, frame_col, rim_col, 18)
                  + fh.socket_bolt(canon_to_head(tuple(pt[k] + 0.24 * nrm[k] for k in range(3))), nrm, 0.0023 * s, 0.00062 * s))
     return tris
+
+
+_MOUTH_HALF = (
+    (449.0, 732.0), (416.0, 729.5), (382.0, 723.0), (348.0, 713.0), (316.0, 701.5),
+    (289.0, 691.5), (277.5, 693.5), (271.5, 704.0), (270.5, 715.5), (282.0, 749.0),
+    (294.5, 783.5), (307.0, 814.0), (319.5, 828.5), (339.5, 845.0), (363.5, 860.5),
+    (383.5, 872.0), (396.5, 863.0), (412.5, 856.2), (430.0, 853.2), (449.0, 852.8),
+)
+
+
+def lift_mouth_corners(_loop_pts):
+    """Return symmetric REF-matched mouth shield contour."""
+    return list(_MOUTH_HALF) + [(898.0 - x, y) for x, y in reversed(_MOUTH_HALF[1:-1])]
+
+
+def nose_tip_creases_px(sx):
+    """Return UV crease segments for nose tip alar ridges."""
+    dc, da = 11.2 * float(sx), 34.5 * float(sx)
+    return (((450.0 - dc, -650.0), (450.0 + dc, -650.0)),
+            ((450.0 - dc, -650.0), (450.0 - da, -666.5)),
+            ((450.0 + dc, -650.0), (450.0 + da, -666.5)))
+
+
+def extend_jaw_front_to_chin(loop_pts):
+    """Align front-mouth rail and chin abutment edge."""
+    return [(772.0, 595.0) if 585.0 <= float(y) <= 612.0 and 755.0 <= float(x) <= 776.0 else (
+        ((819.5, 649.0) if float(y) < 660.0 else (804.0, 674.5)) if float(y) >= 635.0 and float(x) >= 770.0 else (float(x), float(y)))
+        for x, y in loop_pts]
+
+
+def extend_jaw_rear_to_ear(loop_pts):
+    """Extend rear-upper jaw lobe toward ear pod."""
+    out = []
+    for px, py in loop_pts:
+        fx, fy = float(px), float(py)
+        if fy <= 455.0 and fx <= 660.0:
+            out.append((596.0, 444.0) if fx <= 642.0 else (651.0, 454.0))
+        elif fx <= 585.0 and 510.0 <= fy <= 545.0:
+            out.extend(((556.0, 510.0), (572.0, 470.0)))
+        else:
+            out.append((fx, fy))
+    return out
