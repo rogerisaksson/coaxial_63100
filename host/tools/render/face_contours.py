@@ -64,13 +64,15 @@ PANEL_HOLES_PX: dict[str, tuple[tuple[float, ...], ...]] = {
 
 def eval_nose_z_mm(x_mm, y_mm, zr, dz=0.0, tip_dz=0.0):
     """Evaluate C2-smooth compact mecha nose `Z(X, Y)` locked to dorsal `zr`."""
-    ax, fy, fzr = math.hypot(float(x_mm), 3.40) - 3.40, float(y_mm), float(zr)
+    xa, fy, fzr = abs(float(x_mm)), float(y_mm), float(zr)
+    wd = (2.65 + 0.50 * max(0.0, min(1.0, (148.0 - fy) / 33.5))) * max(0.0, min(1.0, (fy - 107.0) / 5.5))
+    ax = 0.5 * (xa - wd + math.hypot(xa - wd, 0.75)) + 0.04 * min(xa, wd)
     za = 62.6 + 0.05 * (fy - 130.0)
     wt = math.exp(-(((fy - 113.5) / 8.5) ** 2))
-    aw = 10.5 + 2.4 * wt
+    aw = 9.4 + 2.1 * wt
     u = ax / aw
-    s = 0.78 * (u * u) / (1.0 + u * u)
-    zb = (fzr - 0.08 * ax) * (1.0 - s) + (za + 1.2 - 0.32 * ax) * s
+    s = 0.86 * (u * u) / (1.0 + u * u)
+    zb = (fzr - 0.09 * ax) * (1.0 - s) + (za + 1.2 - 0.35 * ax) * s
     phil_lip = 1.65 * math.exp(-(((fy - 99.8) / 4.2) ** 2 + (ax / 9.8) ** 2))
     return zb + float(dz) + float(tip_dz) * wt + phil_lip
 
@@ -351,28 +353,28 @@ def build_oled_mouth_pixels(eval_mouth_z, smile=0.0, jaw_open=0.0):
     from tools.render import face_honeycomb as fh, face_ray as fr
     np = fh.np_mod()
     sm, jw = max(-1.0, min(1.0, float(smile))), max(0.0, min(1.0, float(jaw_open)))
-    yc0, open_h, half_w = 85.45, 4.9 * jw, 16.4 + 2.2 * sm - 1.1 * jw * (1.0 - max(0.0, sm))
+    yc0, open_h, half_w = 87.65, 4.9 * jw, 15.8 + 2.2 * sm - 1.1 * jw * (1.0 - max(0.0, sm))
     us = np.linspace(-1.0, 1.0, 31)
     g_ul, g_ll, g_in = np.zeros((31, 4, 3)), np.zeros((31, 4, 3)), np.zeros((31, 5, 3))
     oled_pt = lambda xm, ym, dz_mm: fr.canon_to_head((xm, ym, eval_mouth_z(xm, ym) + dz_mm))
     for i, u in enumerate(us):
         fu, au = float(u), abs(float(u))
         xm, env = half_w * fu, max(0.0, 1.0 - au * au)
-        xl, le = 0.76 * half_w * fu, max(0.0, 1.0 - au * au)
-        yc = yc0 + (2.55 + 3.65 * sm) * (au ** 2.95) - 0.55 * math.exp(-((au / 0.24) ** 2))
-        ycl = yc0 + (2.55 + 3.65 * sm) * ((0.76 * au) ** 2.95) - 0.55 * math.exp(-(((0.76 * au) / 0.24) ** 2))
+        xl, le = 0.80 * half_w * fu, max(0.0, 1.0 - au * au)
+        yc = yc0 + (2.75 + 3.65 * sm) * (au ** 3.65) - 0.48 * math.exp(-((au / 0.26) ** 2))
+        ycl = yc0 + (2.75 + 3.65 * sm) * ((0.80 * au) ** 3.65) - 0.48 * math.exp(-(((0.80 * au) / 0.26) ** 2))
         y_up, y_lo = yc + 0.36 * open_h * (env ** 0.78), yc - 0.64 * open_h * (env ** 0.80)
         y_upl, y_lol = ycl + 0.36 * open_h * (le ** 0.78), ycl - 0.64 * open_h * (le ** 0.80)
-        bow = 1.0 + 0.16 * math.exp(-(((au - 0.24) / 0.16) ** 2)) - 0.30 * math.exp(-((au / 0.14) ** 2))
-        cupid, low_h = (3.15 - 0.35 * jw) * (le ** 1.15) * bow, (4.05 - 0.35 * jw) * (le ** 1.22)
+        bow = 1.0 + 0.18 * math.exp(-(((au - 0.24) / 0.16) ** 2)) - 0.28 * math.exp(-((au / 0.15) ** 2))
+        cupid, low_h = (3.45 - 0.35 * jw) * (le ** 1.12) * bow, (4.35 - 0.35 * jw) * (le ** 1.18)
         for j, fv in enumerate(np.linspace(0.0, 1.0, 4)):
             g_ul[i, j], g_ll[i, j] = oled_pt(xl, y_upl + float(fv) * cupid, 0.38), oled_pt(xl, y_lol - float(fv) * low_h, 0.36)
         for j, fv in enumerate(np.linspace(0.0, 1.0, 5)):
-            g_in[i, j] = oled_pt(xm, y_lo + float(fv) * max(0.52 * (0.25 + 0.75 * env), y_up - y_lo), 0.44)
-    tris = (fh.shell_patch(g_ul, 0.00018, 0.00004, (226, 200, 208), (0.0, 0.030, 0.040), fh.MOUTH_SCREEN)
-            + fh.shell_patch(g_ll, 0.00018, 0.00004, (238, 214, 222), (0.0, 0.030, 0.040), fh.MOUTH_SCREEN))
-    cav = (66, 44, 54) if jw > 0.12 else (158, 136, 148)
-    return tris + fh.shell_patch(g_in, 0.00016, 0.00003, cav, (0.0, 0.030, 0.040), (226, 200, 208))
+            g_in[i, j] = oled_pt(xm, y_lo + float(fv) * max(0.58 * (0.24 + 0.76 * env), y_up - y_lo), 0.44)
+    tris = (fh.shell_patch(g_ul, 0.00018, 0.00004, (232, 208, 216), (0.0, 0.030, 0.040), fh.MOUTH_SCREEN)
+            + fh.shell_patch(g_ll, 0.00018, 0.00004, (245, 228, 234), (0.0, 0.030, 0.040), fh.MOUTH_SCREEN))
+    cav = (66, 44, 54) if jw > 0.12 else (170, 152, 162)
+    return tris + fh.shell_patch(g_in, 0.00016, 0.00003, cav, (0.0, 0.030, 0.040), (232, 208, 216))
 
 
 def eval_jaw_front_x(y_mm, z_mm):

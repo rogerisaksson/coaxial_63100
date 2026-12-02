@@ -428,11 +428,14 @@ def lift_mouth_corners(_loop_pts):
 
 
 def nose_tip_creases_px(sx):
-    """Return UV crease segments for nose tip alar ridges."""
-    dc, da = 11.2 * float(sx), 34.5 * float(sx)
-    return (((450.0 - dc, -650.0), (450.0 + dc, -650.0)),
-            ((450.0 - dc, -650.0), (450.0 - da, -666.5)),
-            ((450.0 + dc, -650.0), (450.0 + da, -666.5)))
+    """Return UV crease segments for nose dorsal bridge and alar ridges."""
+    f = float(sx)
+    dc, da, dt = 14.5 * f, 34.5 * f, 17.2 * f
+    return (((450.0 - dc, -475.0), (450.0 - dt, -646.0)),
+            ((450.0 + dc, -475.0), (450.0 + dt, -646.0)),
+            ((450.0 - dt, -646.0), (450.0 + dt, -646.0)),
+            ((450.0 - dt, -646.0), (450.0 - da, -666.5)),
+            ((450.0 + dt, -646.0), (450.0 + da, -666.5)))
 
 
 def extend_jaw_front_to_chin(loop_pts):
