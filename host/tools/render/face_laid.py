@@ -167,7 +167,7 @@ def eye_lashes():
 
 def cranial_liner_shells():
     np = np_mod()
-    specs = ((0.0, 1.95, 24.0, 38.0, 10, 12), (0.68, 2.28, -55.5, -16.0, 14, 11), (2.28, math.pi, -46.5, -16.0, 12, 7),
+    specs = ((0.0, 1.95, 24.0, 56.0, 12, 12), (0.68, 2.28, -55.5, -16.0, 14, 11), (2.28, math.pi, -46.5, -16.0, 12, 7),
              (0.68, 2.52, -16.0, 24.0, 10, 12), (0.0, 0.18, -50.0, 12.0, 9, 4),
              (0.18, 0.68, -54.0, -22.0, 9, 7), (0.40, 0.68, -22.0, 6.0, 7, 5), (0.43, 0.69, 6.0, 24.5, 6, 5))
 
@@ -177,9 +177,9 @@ def cranial_liner_shells():
             phs = np.linspace(p0, p1, ns) if sgn > 0 else np.linspace(-p1, -p0, ns)
             g = np.array([[_clamped_liner_pt(float(ph), float(yl), -4.75) for ph in phs] for yl in np.linspace(y0, y1, ny)])
             hl += shell_patch(g, 0.0017, 0.0003, FRAME_VOID, (0.0, 0.105, 0.015), CHASSIS_CF)
-        crs = np.linspace(0.0, 1.00, 12) if sgn > 0 else np.linspace(-1.00, 0.0, 12)
+        crs = np.linspace(0.0, 1.07, 12) if sgn > 0 else np.linspace(-1.07, 0.0, 12)
         gc = np.array([[_clamp_canon_behind_face(fc.sample_crown_dome_mm(float(sr), float(cr))[0] - 3.85 * fc.sample_crown_dome_mm(float(sr), float(cr))[1])
-                        for cr in crs] for sr in np.linspace(-1.92, 0.84, 22)])
+                        for cr in crs] for sr in np.linspace(-1.92, 0.96, 22)])
         return hl + shell_patch(gc, 0.0016, 0.0003, FRAME_VOID, (0.0, 0.125, 0.005), CHASSIS_CF)
 
     rb = fr.canon_tris_to_head(csg.extrude(csg.box2d((168.0, 190.0), (-75.5, -70.5)), a=0.05, b=4.5, axis=0, colour=FRAME_VOID, chamfer=0.2).tris())

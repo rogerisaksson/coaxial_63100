@@ -76,7 +76,7 @@ def eye_oled_local():
                 if t > 2.0 and -1e-6 <= us <= 1.0 + 1e-6 and (bt == 28.0 or t < bt):
                     bt = t
         if dx > 0.15:
-            bt = min(bt, (644.0 - uc) / dx)
+            bt = min(bt, (640.0 - uc) / dx)
         r_alm[k] = min(64.0, max(12.0, bt - (-3.80 if dx < -0.10 else 2.00)))
     for _ in range(3):
         r_alm = 0.25 * np.roll(r_alm, 1) + 0.50 * r_alm + 0.25 * np.roll(r_alm, -1)
