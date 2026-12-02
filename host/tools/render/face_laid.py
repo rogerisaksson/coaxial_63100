@@ -162,10 +162,11 @@ def _clamped_liner_pt(phi, yl, off_mm=0.0):
 
 
 def eye_lashes():
-    """Return `(lash_l, lash_r)` swept pointed East Asian almond eye lash ribbons."""
-    po = fhull.panel_offset
+    """Return `(lash_l, lash_r)` facet-matched recessed almond eye lash ribbons."""
+    po, ck = fhull.panel_offset, fc.cache_key()
+    oc_z = lambda x, y: ff.eval_faceted_z('ocheek', x, y, _eval_ocheek_z, ck) + po('face-outer-cheeks', x, y)
     rim = lambda x, y: min((_eval_icheek_z(x, y) + po('face-inner-cheeks', x, y)) if abs(x) < 34.0
-                           else (_eval_ocheek_z(x, y) + po('face-outer-cheeks', x, y)), _eval_brow_z(x, y) + po('face-brows', x, y)) - 0.22
+                           else oc_z(x, y), _eval_brow_z(x, y) + po('face-brows', x, y)) - 0.55
     lr = [t for oc, ic, fo, bo in ff.EYE_LASH_CURVES for t in fcon.build_lash_ribbon(rim, oc, ic, fo, bo)]
     return mirror_x(lr), lr
 

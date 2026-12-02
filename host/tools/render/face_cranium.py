@@ -128,8 +128,8 @@ def _eval_crown_dome_mm(s_rad, c_rad, dr_sc=1.0):
     p = cfg()
     ux, cos_c = math.sin(c_rad), math.cos(c_rad)
     cs = cos_c * math.cos(s_rad)
-    exp_y = 0.81 + 0.16 * _sstep(-0.38, 0.38, s_rad)
-    uy = ((cs ** exp_y) if cs >= 0.0 else -((-cs) ** 0.88)) - 0.165 * _sstep(-1.02, -0.35, s_rad) * (abs(ux) ** 1.92) * (0.55 + 0.45 * _sstep(0.95, 0.15, s_rad))
+    exp_y = 0.83 + 0.14 * _sstep(-0.38, 0.38, s_rad)
+    uy = ((cs ** exp_y) if cs >= 0.0 else -((-cs) ** 0.88)) - 0.160 * _sstep(-1.02, -0.35, s_rad) * (abs(ux) ** 1.95) * (0.55 + 0.45 * _sstep(0.95, 0.15, s_rad))
     uz, tl, yl = cos_c * math.sin(s_rad), _sstep(-1.62, -2.02, s_rad), 8.0 + (p['crown_top'] - 9.2) * uy
     phi_c = math.atan2(ux, uz)
     w_dr = 1.0 - (1.0 - _sstep(0.15, -0.55, s_rad)) * (1.0 - _sstep(0.35, 0.78, abs(c_rad)) * _sstep(0.95, 0.35, s_rad))
@@ -138,7 +138,7 @@ def _eval_crown_dome_mm(s_rad, c_rad, dr_sc=1.0):
     occ_w = _sstep(-0.98, -1.36, s_rad) * (1.0 - 0.25 * _sstep(-1.72, -2.02, s_rad))
     af = 75.9 - 6.0 * _sstep(0.60, 0.96, uy) - 61.5 * (abs(ux) ** 2.10)
     ab = (95.4 - 3.2 * sag_t + 1.5 * occ_w - 4.8 * tl) * p['zb_scale'] + dr
-    rx_d = 70.4 - 1.9 * (max(0.0, uy) ** 1.35) - 1.8 * (abs(ux) ** 2.15) * _sstep(-1.02, 0.45, s_rad) - 8.5 * tl + 0.85 * dr
+    rx_d = 69.4 - 1.4 * (max(0.0, uy) ** 1.35) - 3.8 * (max(0.0, abs(ux) - 0.50) ** 2.10) * _sstep(-1.05, 0.55, s_rad) - 8.5 * tl + 0.85 * dr
     return (rx_d * p['rx_scale'] * ux, fr.HEAD_CENTER_Y + yl + 0.95 * dr * max(0.0, uy), -4.7 + (ab + (af - ab) * _sstep(-0.55, 0.45, uz)) * uz)
 
 
@@ -152,9 +152,9 @@ def sample_crown_dome_mm(s_rad, c_rad):
     return p0, (n / ln if ln >= 1e-6 else np.array([0.0, 1.0, 0.0], float))
 
 
-_SEAM_AB = ((0.860, -0.095), (0.205, 0.024), (0.105, 0.022), (-0.455, 0.015),
-            (-0.555, 0.015), (-1.080, 0.195),
-            (-1.138, 0.195), (-1.490, 0.100), (-1.575, 0.100), (-1.925, -0.008))
+_SEAM_AB = ((0.862, -0.094), (0.200, 0.056), (0.132, 0.000), (-0.478, 0.030),
+            (-0.524, 0.010), (-1.080, 0.175),
+            (-1.148, 0.175), (-1.505, 0.095), (-1.568, 0.095), (-1.925, -0.008))
 
 
 def _s_seam(row, c):
@@ -188,9 +188,9 @@ def _sc_band_plate(r_hi, r_lo, c0, c1, off_mm, c1_lo=None):
 def cranium_dome_panels():
     """Return `{panel_name: tris}` for all 9 (`3x3`) crown armor plates."""
     off, out = cfg()['crown_off'] + 2.05, {}
-    for ch, cl, tag, rh, rl, cs, cp in ((0.890, 0.855, 'front', 1, 0, 0.292, 0.386),
-                                        (0.875, 0.895, 'mid', 3, 2, 0.288, 0.382),
-                                        (0.845, 0.870, 'rear', 5, 4, 0.268, 0.362)):
+    for ch, cl, tag, rh, rl, cs, cp in ((0.960, 0.978, 'front', 1, 0, 0.312, 0.365),
+                                        (0.935, 0.960, 'mid', 3, 2, 0.308, 0.361),
+                                        (0.905, 0.920, 'rear', 5, 4, 0.290, 0.343)):
         out[f'dome_sagittal_{tag}'] = _sc_band_plate(rh, rl, -cs, cs, off)
         pl = _sc_band_plate(rh, rl, cp, ch, off, cl)
         out[f'dome_parietal_{tag}_L'], out[f'dome_parietal_{tag}_R'] = pl, mirror_x(pl)
@@ -261,8 +261,8 @@ def _box_mm(xr, yr, zr, col, ch=0.6):
 def occipital_panels():
     """Return `{panel_name: tris}` for occipital plates, nape yoke and X-truss."""
     p, off = cfg(), cfg()['crown_off'] + 2.05
-    ru_l, ru_r = _sc_band_plate(7, 6, 0.336, 0.830, off), _sc_band_plate(7, 6, -0.830, -0.336, off)
-    rl_l, rl_r = _sc_band_plate(9, 8, 0.336, 0.855, off), _sc_band_plate(9, 8, -0.855, -0.336, off)
+    ru_l, ru_r = _sc_band_plate(7, 6, 0.340, 0.855, off), _sc_band_plate(7, 6, -0.855, -0.340, off)
+    rl_l, rl_r = _sc_band_plate(9, 8, 0.340, 0.875, off), _sc_band_plate(9, 8, -0.875, -0.340, off)
     yoke = _flat_plate((0.0, fr.HEAD_CENTER_Y - 31.0, -86.0 * p['zb_scale']), (0.0, -0.20, -0.980),
                        [(-33.5, 11.5), (33.5, 11.5), (31.0, -18.5), (14.5, -18.5),
                         (11.8, -14.8), (-11.8, -14.8), (-14.5, -18.5), (-31.0, -18.5)], ((-24.5, 2.2), (24.5, 2.2)))

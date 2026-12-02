@@ -43,7 +43,6 @@ _POLY_CACHE: dict[tuple, tuple] = {}
 
 
 def _eye_soft_w(ax, fy):
-    """Smooth `[0, 1]` weight keeping the periorbital eye zone organic with zero Hough facets."""
     r = math.hypot((abs(float(ax)) - 24.5) / 14.5, (float(fy) - 140.0) / 11.8)
     t = max(0.0, min(1.0, (1.35 - r) / 0.55))
     return t * t * (3.0 - 2.0 * t)
@@ -84,7 +83,7 @@ def _poly_data(pid, base_fn, cache_tok=None):
 
 
 def eval_faceted_z(pid, x, y, base_fn, cache_tok=None):
-    """Evaluate C0 raytrace-matched piecewise-planar `Z(x, y)` fitted to `base_fn` for panel `pid`."""
+    """Evaluate C0 piecewise-planar `Z(x, y)` fitted to `base_fn` for `pid`."""
     abs_x, _pts3, _tris, t_info = _poly_data(pid, base_fn, cache_tok)
     qx, qy = (abs(float(x)) if abs_x else float(x)), float(y)
     best_d2, best_z = 1e18, 0.0
@@ -102,7 +101,7 @@ def eval_faceted_z(pid, x, y, base_fn, cache_tok=None):
 
 
 def crease_segments_px(pid, side, base_fn, project_uv_batch, head_sx, cache_tok=None):
-    """Return interior 3D crease segments outside the soft periorbital zone in `project_ray_z` `(u, -v)` space."""
+    """Return interior 3D crease segments outside the soft periorbital zone."""
     np = fh.np_mod()
     abs_x, pts3, tris, _t_info = _poly_data(pid, base_fn, cache_tok)
     e_adj: dict[tuple[int, int], list[int]] = {}
@@ -479,41 +478,39 @@ def extend_jaw_rear_to_ear(loop_pts):
     return out
 
 
-#: Compact rounded eye lash ribbons flush with shortened outer porcelain rim (`x < 450`).
+#: Smooth rounded eye lash ribbons recessed inside the rounded orbital bevel (`x < 450`).
 EYE_LASH_CURVES = (
-    (((375.5, 533.5), (364.5, 513.0), (348.0, 493.0), (326.5, 480.5), (303.0, 478.0), (280.5, 482.5), (261.0, 493.0), (246.5, 502.5), (236.0, 507.5)),
-     ((375.5, 533.5), (362.0, 518.5), (346.0, 500.5), (325.5, 489.0), (303.0, 486.5), (282.0, 490.5), (264.0, 499.5), (250.0, 506.5), (236.0, 507.5)), 0.16, -0.54),
-    (((375.5, 533.5), (355.0, 539.5), (330.0, 542.5), (303.0, 541.5), (279.0, 535.0), (260.0, 524.0), (246.5, 514.5), (236.0, 507.5)),
-     ((375.5, 533.5), (354.0, 536.0), (330.0, 538.0), (303.0, 537.0), (281.0, 531.0), (263.5, 521.0), (250.0, 512.5), (236.0, 507.5)), 0.12, -0.52),
+    (((375.5, 533.5), (364.5, 513.0), (348.5, 492.5), (327.0, 480.0), (304.0, 476.5), (281.5, 480.5), (262.0, 491.0), (249.5, 501.0), (243.5, 507.5)),
+     ((375.5, 533.5), (362.5, 518.5), (346.5, 500.0), (326.0, 488.0), (304.0, 484.5), (283.0, 488.0), (265.0, 497.5), (253.0, 504.5), (243.5, 507.5)), -0.25, -0.78),
+    (((375.5, 533.5), (355.0, 539.5), (330.0, 542.5), (304.0, 542.5), (280.5, 536.5), (262.0, 526.0), (249.5, 515.5), (243.5, 507.5)),
+     ((375.5, 533.5), (354.0, 536.5), (330.0, 538.5), (304.0, 538.5), (282.5, 532.5), (265.5, 523.0), (253.0, 513.5), (243.5, 507.5)), -0.25, -0.78),
 )
+_OC_EYE_ARC = ((278.0, 478.0), (262.0, 486.0), (249.5, 497.0), (240.0, 507.5),
+               (250.0, 519.5), (262.5, 531.0), (277.0, 540.5))
 
 
 def round_eye_loop(ln, loop_pts):
-    """Shorten outer eye notch and round periorbital cheek borders cleanly."""
+    """Replace jagged outer eye notch with a rounded arc and soften inner rim."""
     if not (ln.startswith('OCHEEK_') or ln.startswith('ICHEEK_')):
         return loop_pts
-    oc, out = ln.startswith('OCHEEK_'), []
+    oc, out, ins = ln.startswith('OCHEEK_'), [], False
     for px, py in loop_pts:
         fx, fy = float(px), float(py)
         s, mx = (-1.0 if fx < 450.0 else 1.0), 450.0 - abs(fx - 450.0)
-        if oc and 221.0 <= mx <= 290.5 and 472.0 <= fy <= 546.0:
-            w = _s01((290.5 - mx) / 14.0)
-            mx += w * 0.175 * (303.0 - mx)
-            fy += w * 0.11 * (509.5 - fy)
-            fx = 450.0 + s * (450.0 - mx)
-        elif not oc and 308.0 <= mx <= 375.0 and 472.0 <= fy <= 549.0:
+        if oc and 221.0 <= mx <= 289.5 and 473.0 <= fy <= 544.5:
+            if not ins:
+                ins = True
+                out.extend((450.0 + s * (450.0 - ax), ay) for ax, ay in (_OC_EYE_ARC if s < 0.0 else reversed(_OC_EYE_ARC)))
+            continue
+        if not oc and 308.0 <= mx <= 375.0 and 472.0 <= fy <= 549.0:
             fy += _s01(min((mx - 308.0) / 10.0, (375.0 - mx) / 10.0)) * 0.08 * (509.5 - fy)
         out.append((fx, fy))
     return out
 
 
 def sculpt_nose_holes(raw_holes, sx):
-    """Build nose bolt bores plus dark teardrop nostrils without screws."""
-    out = []
-    for h in raw_holes:
-        cx, cy = 450.0 + (h[0] - 450.0) * sx, float(h[1])
-        if cy > 678.0 and abs(cx - 450.0) < 12.0:
-            continue
-        out.append((450.0 + (-1.0 if cx < 450.0 else 1.0) * 24.0 * sx, 675.2, 8.6 * sx, 4.9, (-1.0 if cx < 450.0 else 1.0) * -0.34, 0.0)
-                   if cy > 662.0 else (cx, cy, h[2] * sx, h[3], h[4], h[5]))
-    return tuple(out)
+    """Build nose bores plus dark nostrils."""
+    return tuple((450.0 + (-1.0 if cx < 450.0 else 1.0) * 24.0 * sx, 675.2, 8.6 * sx, 4.9,
+                  (-1.0 if cx < 450.0 else 1.0) * -0.34, 0.0) if cy > 662.0 else (cx, cy, h[2] * sx, h[3], h[4], h[5])
+                 for h in raw_holes for cx, cy in ((450.0 + (h[0] - 450.0) * sx, float(h[1])),)
+                 if not (cy > 678.0 and abs(cx - 450.0) < 12.0))
