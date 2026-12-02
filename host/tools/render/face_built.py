@@ -213,9 +213,9 @@ def posed(preset=None, nod=0.0, head_yaw=0.0, plates=True, include_neck=True, **
     return out
 
 
-def _normals(raw, cols, crease=58.0):
+def _normals(raw, cols, crease=58.0, wh_crease=3.5):
     from tools.render import face_facets as ff, robot_worn as rw
-    return ff.porcelain_split_normals(raw, cols, crease, rw)
+    return ff.porcelain_split_normals(raw, cols, crease, rw, wh_crease)
 
 
 def lit_mesh(parts_dict):
@@ -230,7 +230,7 @@ def lit_mesh(parts_dict):
         raw, cols = np.array([t for t, _c in tris], np.float64), np.array([c for _t, c in tris], np.uint32)
         crease = 68.0 if key in ('nasal_bridge', 'oled_screen', 'left_eye_oled', 'right_eye_oled', *flat_keys) else (
             44.0 if key in ('cranium_dome', 'cranium_occipital', 'neck_skin') else 50.0)
-        vn, fc_ = _normals(raw, cols, crease), raw.reshape(-1, 3)
+        vn, fc_ = _normals(raw, cols, crease, 42.0 if key == 'nasal_bridge' else 3.5), raw.reshape(-1, 3)
         gloss = ((cols == fh.OPTIC_GLASS).all(1) | (cols == fh.OPTIC_SCLERA).all(1) | (cols == fh.TITANIUM).all(1)
                  | ((key in ('left_eye_oled', 'right_eye_oled')) & (cols[:, 2] >= 36))
                  | (cols == (236, 244, 255)).all(1) | ((key == 'neck_skin') & (cols == fh.SHELL_CF).all(1)))

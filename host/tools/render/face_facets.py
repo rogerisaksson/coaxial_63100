@@ -50,25 +50,6 @@ FACET_SPECS = {
             (7, 10, 8), (8, 10, 9),
         ),
     ),
-    'nose': (
-        False,
-        (
-            (-8.0, 160.5, 0.0), (0.0, 160.5, 0.0), (8.0, 160.5, 0.0),
-            (7.2, 140.0, 0.0), (7.9, 131.5, 0.0), (8.2, 123.0, 0.0), (8.6, 118.0, 0.0), (8.8, 107.5, 0.0), (7.2, 98.5, 0.0),
-            (0.0, 98.5, 0.0), (-7.2, 98.5, 0.0), (-8.8, 107.5, 0.0), (-8.6, 118.0, 0.0), (-8.2, 123.0, 0.0), (-7.9, 131.5, 0.0), (-7.2, 140.0, 0.0),
-            (-3.1, 146.5, 0.15), (3.1, 146.5, 0.15),
-            (-2.8, 131.5, 0.30), (2.8, 131.5, 0.30),
-            (-3.4, 115.5, 0.10), (3.4, 115.5, 0.10),
-            (-2.6, 111.5, 0.05), (2.6, 111.5, 0.05),
-        ),
-        (
-            (0, 16, 1), (1, 16, 17), (1, 17, 2),
-            (16, 18, 19), (16, 19, 17), (18, 20, 21), (18, 21, 19), (20, 22, 23), (20, 23, 21),
-            (2, 17, 3), (3, 17, 19), (3, 19, 4), (4, 19, 5), (5, 19, 6), (6, 19, 21), (6, 21, 7), (7, 21, 23), (7, 23, 8),
-            (0, 15, 16), (15, 18, 16), (15, 14, 18), (14, 13, 18), (13, 12, 18), (12, 20, 18), (12, 11, 20), (11, 22, 20), (11, 10, 22),
-            (22, 10, 9), (22, 9, 23), (23, 9, 8),
-        ),
-    ),
     'mouth': (
         False,
         (
@@ -437,8 +418,8 @@ def refine_cap_with_creases(v2, tris, out_uv, b_chain, hole_ce, crease_segs=(), 
     return tris, b_chain, out_uv
 
 
-def porcelain_split_normals(raw, cols, crease_default, rw_mod):
-    """Compute crease-grouped vertex normals with sharp (`3.5 deg`) facet creases on white panels."""
+def porcelain_split_normals(raw, cols, crease_default, rw_mod, wh_crease=3.5):
+    """Compute crease-grouped vertex normals with sharp facet creases on white panels."""
     np = fh.np_mod()
     is_wh = (cols == fh.SHELL_CF).all(1) | (cols == fh.MOUTH_SCREEN).all(1)
     if not bool(is_wh.any()):
@@ -446,7 +427,7 @@ def porcelain_split_normals(raw, cols, crease_default, rw_mod):
         _, inv = np.unique(key, axis=0, return_inverse=True)
         return rw_mod._smooth_normals(raw.reshape(-1, 3)[np.unique(inv, return_index=True)[1]], inv.reshape(-1, 3), crease_default)[2]
     out = np.zeros((len(raw) * 3, 3), np.float64)
-    for mask, cr in ((is_wh, 3.5), (~is_wh, crease_default)):
+    for mask, cr in ((is_wh, float(wh_crease)), (~is_wh, crease_default)):
         idx_t = np.nonzero(mask)[0]
         if not len(idx_t):
             continue
@@ -456,3 +437,40 @@ def porcelain_split_normals(raw, cols, crease_default, rw_mod):
         vn = rw_mod._smooth_normals(r_sub.reshape(-1, 3)[np.unique(inv, return_index=True)[1]], inv.reshape(-1, 3), cr)[2]
         out[(idx_t[:, None] * 3 + np.arange(3)[None, :]).ravel()] = vn
     return out
+
+
+def extend_jaw_front_to_chin(loop_pts):
+    """Extend the front-lower chin-tip edge of `PROF_JAW_FRONT_LOOP` cleanly toward `chin_amber_bridge`."""
+    out = []
+    for px, py in loop_pts:
+        fx, fy = float(px), float(py)
+        if fy >= 635.0 and fx >= 755.0:
+            w = max(0.0, min(1.0, (fy - 635.0) / 36.0))
+            fx += 23.0 * w
+            fy += 2.4 * w
+        out.append((fx, fy))
+    return out
+
+
+def sculpt_nose_holes(raw_holes, sx):
+    """Build sleek nose bolt bores plus anatomical teardrop dark nostrils (no screw inside nostrils)."""
+    out = []
+    for h in raw_holes:
+        cx, cy = 450.0 + (h[0] - 450.0) * sx, float(h[1])
+        if cy > 678.0 and abs(cx - 450.0) < 12.0:
+            continue
+        if cy > 662.0:
+            sgn = -1.0 if cx < 450.0 else 1.0
+            out.append((450.0 + sgn * 24.0 * sx, 675.2, 8.6 * sx, 4.9, sgn * -0.34, 0.0))
+        else:
+            out.append((cx, cy, h[2] * sx, h[3], h[4], h[5]))
+    return tuple(out)
+
+
+def eval_nose_sculpt(fx, fy, zn):
+    """Add soft ceramic bridge contour, anatomical alar groove and sculpted nostril arches to smooth nose `zn`."""
+    ax, yf = abs(float(fx)), float(fy)
+    alar = 0.55 * math.exp(-(((ax - 5.4) / 2.0) ** 2 + ((yf - 109.5) / 3.4) ** 2))
+    groove = -1.55 * math.exp(-(((ax - 7.8) / 2.0) ** 2 + ((yf - 115.5) / 5.2) ** 2))
+    nost = -1.65 * math.exp(-(((ax - 4.7) / 2.2) ** 2 + ((yf - 107.2) / 2.6) ** 2))
+    return float(zn) + alar + groove + nost

@@ -347,47 +347,48 @@ def build_lash_ribbon(eval_rim, outer_px, inner_px, front_off, back_off):
 
 
 def build_oled_mouth_pixels(eval_mouth_z, smile=0.0, jaw_open=0.0):
-    """Render shaded upper lip, lower lip and oral cleft onto the sculpted OLED surface."""
+    """Render delicate East Asian resting-smile upper lip, lower lip and oral cleft on OLED."""
     from tools.render import face_honeycomb as fh, face_ray as fr
     np = fh.np_mod()
     sm, jw = max(-1.0, min(1.0, float(smile))), max(0.0, min(1.0, float(jaw_open)))
-    yc0, open_h, half_w = 84.8, 4.6 * jw, 14.4 + 2.0 * sm - 1.3 * jw * (1.0 - max(0.0, sm))
-    us = np.linspace(-1.0, 1.0, 19)
-    g_ul, g_ll, g_in = np.zeros((19, 4, 3)), np.zeros((19, 4, 3)), np.zeros((19, 5, 3))
+    yc0, open_h, half_w = 85.15, 4.9 * jw, 13.6 + 2.2 * sm - 1.1 * jw * (1.0 - max(0.0, sm))
+    us = np.linspace(-1.0, 1.0, 23)
+    g_ul, g_ll, g_in = np.zeros((23, 4, 3)), np.zeros((23, 4, 3)), np.zeros((23, 5, 3))
     oled_pt = lambda xm, ym, dz_mm: fr.canon_to_head((xm, ym, eval_mouth_z(xm, ym) + dz_mm))
     for i, u in enumerate(us):
         fu, au = float(u), abs(float(u))
         xm, env = half_w * fu, max(0.0, 1.0 - au * au)
-        yc = yc0 + (1.5 + 3.4 * sm) * (au ** 2.1)
-        y_up, y_lo = yc + 0.38 * open_h * (env ** 0.75), yc - 0.62 * open_h * (env ** 0.78)
-        cupid = (3.7 - 0.4 * jw) * (env ** 0.78) * (1.0 - 0.28 * math.exp(-((au / 0.15) ** 2)))
-        low_h = (3.8 - 0.4 * jw) * (env ** 0.80)
+        yc = yc0 + (2.45 + 3.85 * sm) * (au ** 2.25) - 0.35 * math.exp(-((au / 0.22) ** 2))
+        y_up, y_lo = yc + 0.36 * open_h * (env ** 0.78), yc - 0.64 * open_h * (env ** 0.80)
+        bow = 1.0 + 0.08 * math.exp(-(((au - 0.23) / 0.16) ** 2)) - 0.24 * math.exp(-((au / 0.14) ** 2))
+        cupid = (3.10 - 0.35 * jw) * (env ** 1.02) * bow
+        low_h = (3.55 - 0.35 * jw) * (env ** 1.16)
         for j, fv in enumerate(np.linspace(0.0, 1.0, 4)):
             g_ul[i, j], g_ll[i, j] = oled_pt(xm, y_up + float(fv) * cupid, 0.46), oled_pt(xm, y_lo - float(fv) * low_h, 0.44)
         for j, fv in enumerate(np.linspace(0.0, 1.0, 5)):
-            g_in[i, j] = oled_pt(xm, y_lo + float(fv) * max(0.65 * (0.35 + 0.65 * env), y_up - y_lo), 0.52)
-    tris = (fh.shell_patch(g_ul, 0.00020, 0.00004, (194, 164, 176), (0.0, 0.030, 0.040), fh.MOUTH_SCREEN)
-            + fh.shell_patch(g_ll, 0.00020, 0.00004, (224, 198, 208), (0.0, 0.030, 0.040), fh.MOUTH_SCREEN))
-    cav = (64, 46, 56) if jw > 0.12 else (136, 114, 124)
-    return tris + fh.shell_patch(g_in, 0.00018, 0.00003, cav, (0.0, 0.030, 0.040), (194, 164, 176))
+            g_in[i, j] = oled_pt(xm, y_lo + float(fv) * max(0.58 * (0.30 + 0.70 * env), y_up - y_lo), 0.52)
+    tris = (fh.shell_patch(g_ul, 0.00020, 0.00004, (204, 160, 174), (0.0, 0.030, 0.040), fh.MOUTH_SCREEN)
+            + fh.shell_patch(g_ll, 0.00020, 0.00004, (232, 194, 204), (0.0, 0.030, 0.040), fh.MOUTH_SCREEN))
+    cav = (62, 42, 52) if jw > 0.12 else (122, 92, 104)
+    return tris + fh.shell_patch(g_in, 0.00018, 0.00003, cav, (0.0, 0.030, 0.040), (204, 160, 174))
 
 
 def eval_jaw_front_x(y_mm, z_mm):
-    """Convex mandible `|X|(Y, Z)` whose front amber rim tracks the mouth OLED closely."""
+    """Convex mandible `|X|(Y, Z)` whose front amber rim tracks the mouth OLED and meets the chin cap."""
     from tools.render import face_cranium as fc, face_hull as fhull
     fy, fz = float(y_mm), float(z_mm)
     m_ed = (25.6 + 0.36 * (fy - 80.0)) if fy >= 80.0 else (11.8 + 13.8 * (max(0.0, (fy - 67.5) / 12.5) ** 0.85))
-    x_f = (m_ed + 3.85) if fy >= 68.5 else (13.6 + 3.4 * max(0.0, (fy - 61.0) / 7.5))
-    z_r, z_f = 4.0 + 0.36 * max(0.0, fy - 78.0), 34.2 + 9.2 * (max(0.0, min(1.0, (94.0 - fy) / 26.0)) ** 1.15)
+    x_f = (m_ed + 3.85) if fy >= 68.5 else (11.8 + 3.8 * max(0.0, (fy - 61.0) / 7.5))
+    z_r, z_f = 4.0 + 0.36 * max(0.0, fy - 78.0), 34.2 + 12.2 * (max(0.0, min(1.0, (94.0 - fy) / 26.0)) ** 1.15)
     x_cap = min(58.6 - 0.465 * max(0.0, fz),
                 (40.0 + 0.44 * (fy - 80.0)) if fy >= 80.0
-                else (15.4 + 24.6 * ((max(0.0, fy - 61.0) / 19.0) ** 0.78)))
+                else (12.8 + 27.2 * ((max(0.0, fy - 61.0) / 19.0) ** 0.82)))
     x_lim = min(fhull.front_jaw_max_x(fy, fz) - 1.45, x_cap)
     u_z = max(0.0, min(1.0, (fz - z_r) / max(4.5, z_f - z_r)))
     w_top = fc._sstep(92.0, 108.0, fy)
     raw = x_f + (max(x_f + 1.2, x_lim) - x_f) * ((1.0 - u_z) ** 0.65)
     raw = raw * (1.0 - w_top) + x_lim * w_top
-    return max(13.2, min(x_lim, raw))
+    return max(11.6, min(x_lim, raw))
 
 
 def eval_jaw_rear_x(y_mm, z_mm):
