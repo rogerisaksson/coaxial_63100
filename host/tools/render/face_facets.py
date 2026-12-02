@@ -8,29 +8,28 @@ if __package__ in (None, ''):
 
 from tools.render import face_honeycomb as fh  # noqa: E402
 
-#: Lighting-driven Hough facet polyhedra `(abs_x, verts_xy_dz, tris)` in canonical mm.
-#: Crease edges follow studio luminance breaks; perimeter vertices stay anchored on the hull.
+#: Raytrace-matched Hough facet polyhedra `(abs_x, verts_xy_dz, tris)` in canonical mm.
+#: Outer loops strictly enclose panel bboxes (0 fallback cliffs); interior vertices lie on the hull.
 FACET_SPECS = {
     'brow': (
         True,
         (
-            (4.0, 179.0, 0.0), (23.0, 179.0, 0.0), (46.0, 175.0, 0.0), (54.0, 165.0, 0.0),
-            (52.5, 153.5, 0.0), (33.5, 152.5, 0.0), (17.5, 151.0, -2.60), (6.5, 151.5, 0.0),
-            (31.5, 168.5, 0.85), (33.0, 158.5, 1.05), (12.0, 155.5, 0.40),
+            (2.0, 182.0, 0.0), (23.0, 182.0, 0.0), (47.0, 178.0, 0.0), (57.0, 166.0, 0.0),
+            (55.5, 150.0, 0.0), (33.5, 149.0, 0.0), (21.0, 149.0, 0.0), (2.0, 149.0, 0.0),
+            (31.5, 168.5, 0.0),
         ),
         (
-            (0, 7, 10), (0, 10, 9), (0, 9, 8), (0, 8, 1),
-            (1, 8, 2), (2, 8, 3), (8, 9, 4), (8, 4, 3),
-            (7, 6, 10), (10, 6, 9), (9, 6, 5), (9, 5, 4),
+            (0, 7, 8), (0, 8, 1), (1, 8, 2), (2, 8, 3),
+            (8, 4, 3), (8, 5, 4), (8, 6, 5), (7, 6, 8),
         ),
     ),
     'ocheek': (
         True,
         (
-            (30.5, 156.5, 0.0), (46.5, 158.5, 0.0), (55.5, 151.0, 0.0), (55.5, 134.0, 0.0),
-            (52.5, 122.0, 0.20), (48.0, 114.5, 0.45), (40.5, 108.5, 0.30), (32.5, 105.5, 0.0),
-            (29.5, 124.5, 0.0), (30.0, 145.5, 0.0),
-            (47.2, 139.5, 1.05), (42.0, 123.5, 1.25),
+            (27.0, 163.0, 0.0), (47.0, 163.0, 0.0), (58.0, 152.0, 0.0), (58.0, 134.0, 0.0),
+            (55.0, 121.0, 0.0), (49.5, 113.0, 0.15), (41.0, 106.0, 0.10), (27.0, 103.0, 0.0),
+            (27.0, 124.5, 0.0), (27.0, 145.5, 0.0),
+            (47.2, 139.5, 0.15), (42.5, 124.0, 0.35),
         ),
         (
             (0, 9, 10), (0, 10, 1), (1, 10, 2), (2, 10, 3),
@@ -38,35 +37,35 @@ FACET_SPECS = {
             (5, 11, 6), (6, 11, 7), (7, 11, 8),
         ),
     ),
-    'icheek': (
-        True,
-        (
-            (6.5, 154.0, 0.0), (18.5, 149.5, -3.40), (30.5, 141.5, 0.0), (31.0, 124.0, 0.0),
-            (29.5, 106.5, 0.0), (18.5, 101.0, 0.0), (7.5, 102.0, 0.0), (7.0, 129.5, 0.0),
-            (14.8, 139.5, -4.60), (13.5, 129.5, 0.75), (25.5, 127.0, 0.85),
-        ),
-        (
-            (0, 7, 9), (0, 9, 8), (0, 8, 1), (1, 8, 2), (8, 9, 10), (8, 10, 2),
-            (2, 10, 3), (7, 6, 9), (9, 6, 5), (9, 5, 10), (10, 5, 4), (10, 4, 3),
-        ),
-    ),
     'nose': (
         True,
         (
-            (0.0, 155.5, 0.0), (7.5, 154.0, 0.0), (8.5, 138.0, 0.0), (9.2, 122.0, 0.0),
-            (10.5, 111.0, 0.0), (8.2, 102.5, 0.0), (0.0, 101.0, 0.0),
-            (3.6, 140.5, 0.10), (2.5, 126.5, 0.10), (3.0, 115.0, 0.15), (2.7, 111.4, 0.10),
-            (0.0, 140.5, 0.0), (0.0, 126.5, 0.0), (0.0, 115.0, 0.0), (0.0, 111.4, 0.0),
+            (0.0, 162.0, 0.0), (7.6, 162.0, 0.0), (7.8, 149.0, 0.0), (8.6, 136.0, 0.0),
+            (8.6, 123.0, 0.0), (9.6, 111.0, 0.0), (8.2, 97.0, 0.0), (0.0, 97.0, 0.0),
+            (3.4, 149.0, 0.0), (3.1, 136.0, 0.0), (2.5, 124.0, 0.0), (3.0, 115.0, 0.05), (2.7, 111.4, 0.0),
+            (0.0, 149.0, 0.0), (0.0, 136.0, 0.0), (0.0, 124.0, 0.0), (0.0, 115.0, 0.0), (0.0, 111.4, 0.0),
+            (12.5, 162.0, 0.0), (12.5, 149.0, 0.0), (12.5, 136.0, 0.0),
+            (12.5, 123.0, 0.0), (12.5, 111.0, 0.0), (12.5, 97.0, 0.0),
         ),
         (
-            (0, 11, 7), (11, 12, 8), (11, 8, 7), (12, 13, 9), (12, 9, 8),
-            (13, 14, 10), (13, 10, 9), (0, 7, 1), (1, 7, 2), (7, 8, 2),
-            (2, 8, 3), (8, 9, 3), (3, 9, 4), (9, 10, 4), (14, 6, 10), (10, 6, 5), (10, 5, 4),
+            (0, 13, 8), (13, 14, 9), (13, 9, 8), (14, 15, 10), (14, 10, 9),
+            (15, 16, 11), (15, 11, 10), (16, 17, 12), (16, 12, 11),
+            (0, 8, 1), (1, 8, 2), (8, 9, 2), (2, 9, 3), (9, 10, 3), (3, 10, 4),
+            (10, 11, 4), (4, 11, 5), (11, 12, 5), (17, 7, 12), (12, 7, 6), (12, 6, 5),
+            (1, 2, 19), (1, 19, 18), (2, 3, 20), (2, 20, 19), (3, 4, 21), (3, 21, 20),
+            (4, 5, 22), (4, 22, 21), (5, 6, 23), (5, 23, 22),
         ),
     ),
 }
 
 _POLY_CACHE: dict[tuple, tuple] = {}
+
+
+def _eye_soft_w(ax, fy):
+    """Smooth `[0, 1]` weight keeping the periorbital eye zone organic with zero Hough facets."""
+    r = math.hypot((abs(float(ax)) - 24.5) / 14.5, (float(fy) - 140.0) / 11.8)
+    t = max(0.0, min(1.0, (1.35 - r) / 0.55))
+    return t * t * (3.0 - 2.0 * t)
 
 
 def _plane_coeffs(p0, p1, p2):
@@ -104,7 +103,7 @@ def _poly_data(pid, base_fn, cache_tok=None):
 
 
 def eval_faceted_z(pid, x, y, base_fn, cache_tok=None):
-    """Evaluate C0 piecewise-planar faceted `Z(x, y)` fitted to `base_fn` for white panel `pid`."""
+    """Evaluate C0 raytrace-matched piecewise-planar `Z(x, y)` fitted to `base_fn` for panel `pid`."""
     abs_x, _pts3, _tris, t_info = _poly_data(pid, base_fn, cache_tok)
     qx, qy = (abs(float(x)) if abs_x else float(x)), float(y)
     best_d2, best_z = 1e18, 0.0
@@ -122,7 +121,7 @@ def eval_faceted_z(pid, x, y, base_fn, cache_tok=None):
 
 
 def crease_segments_px(pid, side, base_fn, project_uv_batch, head_sx, cache_tok=None):
-    """Return interior 3D crease segments projected exactly into `project_ray_z` `(u, -v)` space."""
+    """Return interior 3D crease segments outside the soft periorbital zone in `project_ray_z` `(u, -v)` space."""
     np = fh.np_mod()
     abs_x, pts3, tris, _t_info = _poly_data(pid, base_fn, cache_tok)
     e_adj: dict[tuple[int, int], list[int]] = {}
@@ -135,7 +134,10 @@ def crease_segments_px(pid, side, base_fn, project_uv_batch, head_sx, cache_tok=
     sgn, inv_sx = (float(side) if abs_x else 1.0), 1.0 / float(head_sx)
     us, vs, _w, _h = project_uv_batch(np.array([(sgn * x * inv_sx, y, z) for x, y, z in pts3], float), 'front')
     uv = [(float(us[i]), -float(vs[i])) for i in range(len(pts3))]
-    return tuple((uv[u], uv[v]) for (u, v), adj in e_adj.items() if len(adj) == 2 and float(np.dot(nrms[adj[0]], nrms[adj[1]])) < 0.9992)
+    keep = lambda u, v: (max(pts3[u][0], pts3[v][0]) < 11.0 if pid == 'nose'
+                         else _eye_soft_w(0.5 * (pts3[u][0] + pts3[v][0]), 0.5 * (pts3[u][1] + pts3[v][1])) < 0.35)
+    return tuple((uv[u], uv[v]) for (u, v), adj in e_adj.items()
+                 if len(adj) == 2 and keep(u, v) and float(np.dot(nrms[adj[0]], nrms[adj[1]])) < 0.9985)
 
 
 def faceted_args(pid, side, base_fn, project_uv_batch, head_sx, cache_tok=None):
@@ -451,6 +453,31 @@ def extend_jaw_front_to_chin(loop_pts):
             fx, fy = (819.0, 651.5) if fy < 660.0 else (804.0, 674.5)
         out.append((fx, fy))
     return out
+
+
+def extend_jaw_rear_to_ear(loop_pts):
+    """Extend the rear-upper lobe of `PROF_JAW_REAR_LOOP` toward the ear pod cleanly below `cheek_outer`."""
+    out = []
+    for px, py in loop_pts:
+        fx, fy = float(px), float(py)
+        if fx <= 642.0 and fy <= 455.0:
+            out.append((596.0, 444.0))
+        elif 642.0 < fx <= 660.0 and fy <= 455.0:
+            out.append((651.0, 454.0))
+        elif fx <= 585.0 and 510.0 <= fy <= 545.0:
+            out.extend(((556.0, 510.0), (572.0, 470.0)))
+        else:
+            out.append((fx, fy))
+    return out
+
+
+#: Pointed East Asian almond eye lash ribbons `(outer_px, inner_px)` with bold tapered lateral fissure (`x < 450`).
+EYE_LASH_CURVES = (
+    (((383.0, 536.0), (355.0, 490.5), (318.0, 470.5), (276.0, 473.5), (245.0, 490.0), (221.0, 501.0), (209.0, 504.0)),
+     ((375.0, 534.5), (350.0, 501.0), (317.0, 482.0), (279.0, 484.0), (251.0, 500.5), (228.0, 508.5), (212.0, 506.2)), 0.18, -0.58),
+    (((381.5, 537.0), (330.0, 549.5), (280.0, 542.5), (249.0, 522.5), (227.0, 510.5), (211.0, 506.2)),
+     ((375.0, 534.5), (328.0, 543.5), (281.0, 536.5), (255.0, 518.0), (232.0, 507.5), (215.0, 505.5)), 0.14, -0.56),
+)
 
 
 def sculpt_nose_holes(raw_holes, sx):
