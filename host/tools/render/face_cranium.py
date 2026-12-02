@@ -158,11 +158,15 @@ def _s_seam(row, c):
     return a + b * float(c) * float(c)
 
 
-def _sc_band_plate(r_hi, r_lo, c0, c1, off_mm, c1_lo=None, c1_mid=None):
+def _c_outer_arch(s_rad):
+    return 0.866 - 0.022 * ((float(s_rad) + 0.35) ** 2)
+
+
+def _sc_band_plate(r_hi, r_lo, c0, c1, off_mm, use_arch=False):
     np = np_mod()
-    c1b = c1 if c1_lo is None else float(c1_lo)
-    c1m = 0.5 * (c1 + c1b) if c1_mid is None else float(c1_mid)
-    p00, p01 = sample_crown_dome_mm(_s_seam(r_hi, c0), c0)[0], sample_crown_dome_mm(_s_seam(r_hi, c1), c1)[0]
+    c1a = _c_outer_arch(_s_seam(r_hi, c1)) if use_arch else float(c1)
+    c1b = _c_outer_arch(_s_seam(r_lo, c1)) if use_arch else float(c1)
+    p00, p01 = sample_crown_dome_mm(_s_seam(r_hi, c0), c0)[0], sample_crown_dome_mm(_s_seam(r_hi, c1a), c1a)[0]
     p10, p11 = sample_crown_dome_mm(_s_seam(r_lo, c0), c0)[0], sample_crown_dome_mm(_s_seam(r_lo, c1b), c1b)[0]
     hs = 0.25 * float(np.linalg.norm(p10 - p00) + np.linalg.norm(p11 - p01))
     hw0, hw1 = 0.5 * float(np.linalg.norm(p01 - p00)), 0.5 * float(np.linalg.norm(p11 - p10))
@@ -170,7 +174,8 @@ def _sc_band_plate(r_hi, r_lo, c0, c1, off_mm, c1_lo=None, c1_mid=None):
     def eval_sc(u, v):
         tv = max(-0.04, min(1.04, 0.5 - float(v) / max(1e-3, 2.0 * hs)))
         tu = max(-0.04, min(1.04, 0.5 + float(u) / max(1e-3, 2.0 * (hw0 * (1.0 - tv) + hw1 * tv))))
-        c_out = (1.0 - tv) * (1.0 - tv) * c1 + 2.0 * tv * (1.0 - tv) * c1m + tv * tv * c1b
+        s_est = _s_seam(r_hi, c1a) * (1.0 - tv) + _s_seam(r_lo, c1b) * tv
+        c_out = _c_outer_arch(s_est) if use_arch else float(c1)
         cr = c0 + (c_out - c0) * tu
         return sample_crown_dome_mm(_s_seam(r_hi, cr) * (1.0 - tv) + _s_seam(r_lo, cr) * tv, cr)
 
@@ -186,11 +191,11 @@ def _sc_band_plate(r_hi, r_lo, c0, c1, off_mm, c1_lo=None, c1_mid=None):
 def cranium_dome_panels():
     """Return `{panel_name: tris}` for all 9 (`3x3`) crown armor plates."""
     off, out = cfg()['crown_off'] + 2.05, {}
-    for ch, cm, cl, tag, rh, rl, cs, cp in ((0.902, 0.870, 0.818, 'front', 1, 0, 0.312, 0.365),
-                                            (0.875, 0.882, 0.892, 'mid', 3, 2, 0.308, 0.361),
-                                            (0.865, 0.872, 0.872, 'rear', 5, 4, 0.290, 0.343)):
+    for tag, rh, rl, cs, cp in (('front', 1, 0, 0.292, 0.354),
+                                ('mid', 3, 2, 0.288, 0.350),
+                                ('rear', 5, 4, 0.274, 0.336)):
         out[f'dome_sagittal_{tag}'] = _sc_band_plate(rh, rl, -cs, cs, off)
-        pl = _sc_band_plate(rh, rl, cp, ch, off, cl, cm)
+        pl = _sc_band_plate(rh, rl, cp, 0.866, off, use_arch=True)
         out[f'dome_parietal_{tag}_L'], out[f'dome_parietal_{tag}_R'] = pl, mirror_x(pl)
     return out
 
@@ -213,10 +218,10 @@ def eval_temple_abs_x(y_mm, z_mm):
 def temporal_amber_vents():
     """Return `(left, right)` sculpted temple honeycomb modules."""
     raw = fcon.active_loop('PROF_TEMPLE_LOOP')
-    bolts = ((412.0, 232.0, 1.0), (688.0, 234.0, 1.0), (462.0, 314.0, 1.0), (608.0, 338.0, 1.0))
+    bolts = ((412.0, 232.0, 1.12), (688.0, 234.0, 1.12), (462.0, 314.0, 1.12), (608.0, 338.0, 1.12))
     lp = fr.simplify_closed_rdp(_xform_temple(raw, raw), 0.7)
-    tv = fr.profile_ray_honeycomb(lp, 1, eval_temple_abs_x, frame_w_px=10.2,
-                                  pitch_px=14.0, fill=0.80, bezel_mm=1.08, chamfer_mm=0.38, bolts_px=bolts)
+    tv = fr.profile_ray_honeycomb(lp, 1, eval_temple_abs_x, frame_w_px=16.0,
+                                  pitch_px=14.0, fill=0.80, bezel_mm=1.72, chamfer_mm=0.52, bolts_px=bolts)
     return tv, mirror_x(tv)
 
 

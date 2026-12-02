@@ -214,7 +214,7 @@ def _miter_inset_same_len(poly_ccw, dist, h_loops=()):
         uv = n0 if ml < 1e-6 else (mit / ml)
         st = fd if ml < 1e-6 else max(-lim, min(lim, fd / max(0.58, float(np.dot(uv, n0)))))
         if fd > 0.0 and nd < 0.45:
-            st = min(st, max(0.35, 0.45 * min(l0, l1)))
+            st = min(st, max(0.25, (0.28 if nd < 0.0 else 0.45) * min(l0, l1)))
         if h_all is not None and st > 0.8:
             st = min(st, max(0.8, float(np.sqrt(((h_all - pts[i]) ** 2).sum(axis=1)).min()) - 2.4))
         out[i] = pts[i] + st * uv
@@ -251,10 +251,9 @@ def _fillet_sharp_corners(pts, rad=6.8):
         v0x, v0y, v1x, v1y = p0[0] - p1[0], p0[1] - p1[1], p2[0] - p1[0], p2[1] - p1[1]
         l0, l1 = math.hypot(v0x, v0y), math.hypot(v1x, v1y)
         cos_a = (v0x * v1x + v0y * v1y) / max(l0 * l1, 1e-12)
-        if l0 > 2.2 and l1 > 2.2 and cos_a > -0.82:
-            conc_acute = (v1x * v0y - v1y * v0x) < 0.0 and cos_a > 0.25
-            r_loc = min(float(rad), 1.8) if conc_acute else float(rad)
-            d = min(r_loc, 0.36 * min(l0, l1))
+        conc_acute = (v1x * v0y - v1y * v0x) < 0.0 and cos_a > 0.10
+        if l0 > 2.2 and l1 > 2.2 and cos_a > -0.82 and not conc_acute:
+            d = min(float(rad), 0.36 * min(l0, l1))
             a0, a1 = (p1[0] + v0x * d / l0, p1[1] + v0y * d / l0), (p1[0] + v1x * d / l1, p1[1] + v1y * d / l1)
             for t in (0.0, 0.25, 0.5, 0.75, 1.0):
                 u = 1.0 - t

@@ -400,7 +400,6 @@ def _mesh_key(np, r, c):
 
 
 def _split_wh_smooth(r, c, cr, rw):
-    """Shade smaller disconnected white shells (inner cheeks) smoothly at 48 deg."""
     np = fh.np_mod()
     v, t = _mesh_key(np, r, c)
     if cr >= 20.0 or len(t) < 8:
@@ -409,13 +408,11 @@ def _split_wh_smooth(r, c, cr, rw):
 
     def find(i):
         while p[i] != i:
-            p[i] = p[p[i]]
-            i = p[i]
+            p[i] = p[p[i]]; i = p[i]
         return i
 
     for a, b, d in t:
-        ra = find(int(a))
-        p[find(int(b))] = p[find(int(d))] = ra
+        p[find(int(b))] = p[find(int(d))] = find(int(a))
     rt = np.array([find(int(x[0])) for x in t], np.int64)
     uq, cnt = np.unique(rt, return_counts=True)
     if len(uq) < 2 or int(cnt.max()) < int(1.25 * cnt.min()):
@@ -429,7 +426,6 @@ def _split_wh_smooth(r, c, cr, rw):
 
 
 def porcelain_split_normals(raw, cols, crease_default, rw_mod, wh_crease=3.5):
-    """Compute crease-grouped normals with smooth inner cheeks and crisp white facets."""
     np = fh.np_mod()
     wh = (cols == fh.SHELL_CF).all(1) | (cols == fh.MOUTH_SCREEN).all(1)
     if not bool(wh.any()):
@@ -438,8 +434,8 @@ def porcelain_split_normals(raw, cols, crease_default, rw_mod, wh_crease=3.5):
     for m, cr, sp in ((wh, float(wh_crease), True), (~wh, crease_default, False)):
         ix = np.nonzero(m)[0]
         if len(ix):
-            vn = _split_wh_smooth(raw[ix], cols[ix], cr, rw_mod) if sp else rw_mod._smooth_normals(*_mesh_key(np, raw[ix], cols[ix]), cr)[2]
-            out[(ix[:, None] * 3 + np.arange(3)[None, :]).ravel()] = vn
+            out[(ix[:, None] * 3 + np.arange(3)[None, :]).ravel()] = (
+                _split_wh_smooth(raw[ix], cols[ix], cr, rw_mod) if sp else rw_mod._smooth_normals(*_mesh_key(np, raw[ix], cols[ix]), cr)[2])
     return out
 
 
@@ -448,22 +444,40 @@ def _s01(x):
     return t * t * (3.0 - 2.0 * t)
 
 
-#: Smooth recessed almond lash ribbons strictly enclosed inside the orbital rim (`x < 450`).
+#: Recessed almond lash ribbons with wasp-stinger outer tip and steep medial drop (`x < 450`).
 EYE_LASH_CURVES = (
-    (((374.5, 533.0), (363.5, 512.0), (347.5, 491.5), (326.5, 479.0), (303.5, 475.2), (281.0, 476.0), (262.0, 481.2), (247.5, 491.5), (234.0, 505.2)),
-     ((374.5, 533.0), (361.5, 517.5), (345.5, 499.0), (325.5, 487.0), (303.5, 483.2), (282.5, 483.8), (265.0, 488.5), (250.5, 497.0), (234.0, 505.2)), -0.35, -0.92),
-    (((374.5, 533.0), (354.5, 539.5), (329.5, 543.0), (303.5, 543.0), (279.5, 538.5), (260.0, 529.5), (246.5, 516.0), (234.0, 505.2)),
-     ((374.5, 533.0), (353.5, 536.0), (329.5, 538.5), (303.5, 538.5), (281.5, 534.5), (263.5, 525.5), (250.0, 513.5), (234.0, 505.2)), -0.35, -0.92),
+    (((377.0, 535.5), (370.5, 515.0), (359.5, 496.0), (344.5, 483.0), (325.5, 476.0), (303.5, 474.0), (281.0, 475.5), (261.0, 481.5), (246.5, 493.0), (236.5, 502.5), (221.5, 504.8)),
+     ((377.0, 535.5), (368.0, 518.5), (356.5, 502.5), (342.0, 490.5), (324.5, 484.0), (303.5, 482.5), (282.5, 483.5), (264.5, 489.0), (250.5, 498.5), (239.0, 505.2), (221.5, 504.8)), -0.30, -0.90),
+    (((377.0, 535.5), (355.5, 540.5), (330.0, 543.8), (303.5, 543.8), (279.5, 538.8), (260.0, 529.0), (247.5, 514.0), (237.5, 507.6), (221.5, 504.8)),
+     ((377.0, 535.5), (354.5, 536.8), (330.0, 539.2), (303.5, 539.2), (281.5, 534.8), (263.5, 525.0), (250.0, 512.0), (239.5, 506.4), (221.5, 504.8)), -0.30, -0.90),
 )
 _OC_EYE_ARC = (
-    (286.0, 473.6), (275.0, 475.2), (263.5, 479.0), (253.0, 485.2), (244.5, 493.8),
-    (238.0, 501.2), (230.5, 505.2), (238.5, 508.2), (245.5, 513.8), (253.5, 522.8),
-    (263.5, 532.0), (275.0, 539.2), (287.0, 543.8),
+    (286.0, 473.4), (274.5, 475.0), (262.5, 479.4), (252.5, 486.0), (244.5, 494.2),
+    (238.0, 501.2), (231.0, 504.2), (220.5, 504.8), (231.0, 506.8), (239.5, 508.6),
+    (247.0, 514.2), (255.0, 523.5), (265.0, 532.5), (276.0, 539.5), (287.5, 544.0),
+)
+_IC_UPPER_ARC = (
+    (379.0, 537.5), (376.5, 526.0), (371.5, 514.0), (364.5, 502.5), (355.5, 492.5),
+    (345.0, 484.5), (333.5, 478.2), (321.5, 474.5), (309.5, 472.2),
 )
 
 
 def round_eye_loop(ln, loop_pts):
-    """Replace outer eye notch with a high-res tapered almond arc and soften inner rim."""
+    """Shape wasp-stinger eye, steep inner upper lid, and ~110-deg tiara corners."""
+    if ln == 'TIARA_LOOP':
+        out, dl, dr = [], False, False
+        for px, py in loop_pts:
+            fx, fy = float(px), float(py)
+            if fx < 200.0 and 265.0 <= fy <= 308.0:
+                if not dl:
+                    dl = True; out.extend(((191.5, 306.0), (180.5, 284.5)))
+                continue
+            if fx > 703.0 and 265.0 <= fy <= 308.0:
+                if not dr:
+                    dr = True; out.extend(((722.5, 284.5), (711.5, 306.0)))
+                continue
+            out.append((fx, fy))
+        return out
     if not (ln.startswith('OCHEEK_') or ln.startswith('ICHEEK_')):
         return loop_pts
     oc, out, ins = ln.startswith('OCHEEK_'), [], False
@@ -472,11 +486,12 @@ def round_eye_loop(ln, loop_pts):
         s, mx = (-1.0 if fx < 450.0 else 1.0), 450.0 - abs(fx - 450.0)
         if oc and 221.0 <= mx <= 289.5 and 473.0 <= fy <= 544.5:
             if not ins:
-                ins = True
-                out.extend((450.0 + s * (450.0 - ax), ay) for ax, ay in (_OC_EYE_ARC if s < 0.0 else reversed(_OC_EYE_ARC)))
+                ins = True; out.extend((450.0 + s * (450.0 - ax), ay) for ax, ay in (_OC_EYE_ARC if s < 0.0 else reversed(_OC_EYE_ARC)))
             continue
-        if not oc and 308.0 <= mx <= 375.0 and 472.0 <= fy <= 549.0:
-            fy += _s01(min((mx - 308.0) / 10.0, (375.0 - mx) / 10.0)) * 0.08 * (509.5 - fy)
+        if not oc and 308.0 <= mx <= 380.5 and 471.5 <= fy <= 539.2 and (fy < 536.0 or mx >= 376.5):
+            if not ins:
+                ins = True; out.extend((450.0 + s * (450.0 - ax), ay) for ax, ay in (_IC_UPPER_ARC if s < 0.0 else reversed(_IC_UPPER_ARC)))
+            continue
         out.append((fx, fy))
     return out
 

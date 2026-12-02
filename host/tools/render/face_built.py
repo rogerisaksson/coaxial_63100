@@ -24,7 +24,6 @@ STATIC_PLATE_KEYS = ('cranium_frontal', 'cranium_dome', 'cranium_occipital', 'le
 
 
 def rod(p0, p1, r=0.00080, col=fh.TITANIUM):
-    """Build titanium pushrod between `p0` and `p1`."""
     np = fl.np_mod()
     a, b = np.asarray(p0, float), np.asarray(p1, float)
     ln = float(np.linalg.norm(b - a))
@@ -36,7 +35,6 @@ def rod(p0, p1, r=0.00080, col=fh.TITANIUM):
 
 
 def micro_servo(at, axis, ang, hlen=0.0054, hdir=(0.0, 0.0, 1.0), dual=False, sgn=1.0):
-    """Build sub-micro servo at `at` with horn at `ang` rad."""
     np, (cx, cy, cz), ai = fl.np_mod(), (float(v) for v in at), {'x': 0, 'y': 1, 'z': 2}[axis]
     hx, hy, hz = ((0.0048, 0.0042, 0.0046), (0.0042, 0.0048, 0.0046), (0.0042, 0.0046, 0.0048))[ai]
     ur, vr = (((-hy, hy), (-hz, hz)), ((-hz, hz), (-hx, hx)), ((-hx, hx), (-hy, hy)))[ai]
@@ -53,7 +51,6 @@ def micro_servo(at, axis, ang, hlen=0.0054, hdir=(0.0, 0.0, 1.0), dual=False, sg
 
 
 def oled_driver_module():
-    """Build internal OLED driver PCB and FPC flex."""
     return (csg.extrude(csg.filleted2d(csg.box2d((-0.0085, 0.0085), (0.022, 0.040)), r=0.002), a=0.048, b=0.051, axis=2, colour=(18, 22, 26), chamfer=0.0004).tris()
             + csg.extrude(csg.filleted2d(csg.box2d((-0.0050, 0.0050), (0.026, 0.036)), r=0.0008), a=0.0465, b=0.048, axis=2, colour=fh.BAFFLE_DARK, chamfer=0.0002).tris()
             + csg.sweep(csg.box2d((-0.0045, 0.0045), (-0.0004, 0.0004)), [(0.0, 0.022, 0.050), (0.0, 0.018, 0.062), (0.0, 0.020, 0.072)], chamfer_ends=0.0001, colour=fh.MIC_GOLD).tris())
@@ -79,13 +76,13 @@ def eye_oled_local():
                 if t > 2.0 and -1e-6 <= us <= 1.0 + 1e-6 and (bt == 28.0 or t < bt):
                     bt = t
         if dx > 0.15:
-            bt = min(bt, (634.0 - uc) / dx)
-        r_alm[k] = max(12.0, bt - (2.40 if dx < -0.20 else 4.35))
+            bt = min(bt, (644.0 - uc) / dx)
+        r_alm[k] = min(64.0, max(12.0, bt - (-0.80 if dx < -0.20 else 2.20)))
     for _ in range(3):
         r_alm = 0.25 * np.roll(r_alm, 1) + 0.50 * r_alm + 0.25 * np.roll(r_alm, -1)
-    r_hole, r_iris = np.full(fn, 15.1), np.minimum(r_alm - 1.15, np.full(fn, 33.0))
-    z_dome = lambda x, y: (40.8 - 0.12 * max(0.0, abs(float(x)) - 24.8) - 0.55 * max(0.0, 22.0 - abs(float(x)))
-                           + 4.4 * math.sqrt(max(0.0, 1.0 - (((abs(float(x)) - 24.5) / 14.8) ** 2) - (((float(y) - 139.6) / 11.6) ** 2))))
+    r_hole, r_iris = np.full(fn, 15.1), np.minimum(r_alm - 1.15, np.full(fn, 33.5))
+    z_dome = lambda x, y: (42.8 + 0.42 * max(0.0, 25.0 - abs(float(x))) - 0.34 * max(0.0, abs(float(x)) - 25.0)
+                           + 4.8 * math.sqrt(max(0.0, 1.0 - (((abs(float(x)) - 24.5) / 16.2) ** 2) - (((float(y) - 139.6) / 12.2) ** 2))))
     po_c = lambda k, x, y: min(0.0, fhull.panel_offset(k, float(x), float(y)), fhull.panel_offset(k, -float(x), float(y)))
     rim_z = lambda x, y: min((fl._eval_icheek_z(x, y) + po_c('face-inner-cheeks', x, y)) if abs(float(x)) < 34.0
                              else (fl._eval_ocheek_z(x, y) + po_c('face-outer-cheeks', x, y)),
@@ -93,21 +90,25 @@ def eye_oled_local():
 
     def mk_ring(s, is_back=False, z_ch=0.0):
         rp = (r_hole + (r_iris - r_hole) * (s / 0.62)) if s <= 0.62 else (r_iris + (r_alm - r_iris) * ((s - 0.62) / 0.38))
-        wc0, pts = max(0.0, (s - 0.36) / 0.64) ** 0.85, []
+        wc0, pts = max(0.0, (s - 0.45) / 0.55) ** 0.90, []
         for k in range(fn):
             xyz = np.asarray(fr.project_ray_z(uc + float(rp[k] * ca[k]), vc + float(rp[k] * sa[k]), fcam, z_dome, 0.0)[0], float)
-            wc, rz0 = max(wc0, fc._sstep(29.0, 32.5, xyz[0])), rim_z(xyz[0], xyz[1])
-            xyz[2] = min(xyz[2], rz0 - 1.65) * (1.0 - wc) + min(xyz[2], rz0 - 4.85) * wc + z_ch - (3.8 if (is_back and s > 0.8) else (0.94 if is_back else 0.0))
+            wc, rz0 = max(wc0, fc._sstep(30.5, 34.2, xyz[0])), rim_z(xyz[0], xyz[1])
+            xyz[2] = min(xyz[2], rz0 - 1.55) * (1.0 - wc) + min(xyz[2], rz0 - 4.45) * wc + z_ch - (3.4 if (is_back and s > 0.8) else (0.94 if is_back else 0.0))
             if 18.9 <= xyz[0] <= 29.6:
                 xyz[2] = max(xyz[2], 41.45 if is_back else 42.20)
-            pts.append(fr.canon_to_head(xyz) - at0)
+            p_l = fr.canon_to_head(xyz) - at0
+            rl = math.hypot(float(p_l[0]), float(p_l[1]))
+            if rl > 0.0161:
+                p_l[0], p_l[1] = p_l[0] * (0.0161 / rl), p_l[1] * (0.0161 / rl)
+            pts.append(p_l)
         return np.asarray(pts, float)
 
     rings = (mk_ring(0.0, True), mk_ring(0.0, False, -0.28), mk_ring(0.06, False), mk_ring(0.24, False),
              mk_ring(0.48, False), mk_ring(0.56, False), mk_ring(0.63, False), mk_ring(0.94, False),
              mk_ring(1.0, False, -0.32), mk_ring(1.0, True), mk_ring(0.48, True))
     cols = ((14, 16, 20), (36, 40, 48), (16, 18, 24), (26, 30, 38), (40, 44, 52),
-            (12, 14, 18), (118, 124, 132), (88, 94, 102), fh.PANEL_RIM, fh.CHASSIS_CF, fh.CHASSIS_CF)
+            (12, 14, 18), (144, 150, 158), (104, 110, 118), fh.PANEL_RIM, fh.CHASSIS_CF, fh.CHASSIS_CF)
     return [t for k in range(len(rings)) for t in fh._stitch_rings(rings[(k + 1) % len(rings)], rings[k], cols[k])]
 
 
@@ -360,7 +361,6 @@ def checked():
 
 
 def main(argv=None):
-    """CLI entry point to verify metrics and render studio sheets."""
     ap = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     ap.add_argument('out_dir', nargs='?')
     args, metrics = ap.parse_args(argv), checked()
