@@ -24,6 +24,10 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+from tools.dev import arithmetic
+
+arithmetic.hold()
+
 #: A sole bears past this, N: touched down; under it, lifted.
 TOUCH_N = 20.0
 #: A said word's moment on the flat floor, s (`test_floor`'s: the robot stood half a second first).

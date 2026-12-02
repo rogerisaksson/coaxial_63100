@@ -18,8 +18,8 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
-#: Target capsule surface gap (m), hip abduction and shoulder flexion (deg) for hands resting on mid-thighs.
-THIGH_LAP_GAP, THIGH_HIP_YAW_DEG, THIGH_SHOULDER_DEG = -0.012, 12.0, -4.0
+#: Seated hip abduction, shoulder flexion and spine pitch (deg) for hands resting on mid-thighs.
+THIGH_HIP_YAW_DEG, THIGH_SHOULDER_DEG, THIGH_SPINE_DEG = 12.0, -8.0, -4.0
 
 #: How a part goes: held where it is; blended over its phase from where it began; to its goal at its rate (deg/s);
 #: the robot's sensed angle and its goal past it; drawn toward its goal from the robot's sensed angle by its rate
@@ -60,16 +60,28 @@ def held(x, gain, pitch, trunk, dt, lo, hi):
 @functools.cache
 def _on_thighs_rad():
     from machine.body import figure
-    deg = dict(figure.stand(), left_hip=-90.0, left_knee=90.0,
-               left_hip_yaw=THIGH_HIP_YAW_DEG, left_shoulder=THIGH_SHOULDER_DEG)
     hands = tuple((seg, r, np.asarray(a, float), np.asarray(c, float))
                   for seg, r, a, c in figure.BODY if seg in ('hand', 'fingers'))
     thighs = tuple((r, np.asarray(a, float), np.asarray(c, float))
                    for seg, r, a, c in figure.BODY if seg == 'thigh')
+    pel_y = figure.SEAT_R - figure.SEAT_Y
+
+    def seat_low(hip_deg):
+        pose = dict(figure.stand(), left_hip=hip_deg, left_knee=90.0, left_hip_yaw=THIGH_HIP_YAW_DEG)
+        tp, tR = figure.frames(pose, (0.0, pel_y, 0.0), figure.IDENT)['left_thigh']
+        tp_v, tR_m = np.asarray(tp, float), np.asarray(tR, float)
+        return min(float((tp_v + tR_m @ p)[1] - r) for r, a, b in thighs[:1] for p in (a, b))
+
+    h_lo, h_hi = -95.0, -70.0
+    for _ in range(40):
+        mid = 0.5 * (h_lo + h_hi)
+        h_lo, h_hi = (mid, h_hi) if seat_low(mid) > 0.0 else (h_lo, mid)
+    deg = dict(figure.stand(), left_hip=0.5 * (h_lo + h_hi), left_knee=90.0,
+               left_hip_yaw=THIGH_HIP_YAW_DEG, left_shoulder=THIGH_SHOULDER_DEG, spine=THIGH_SPINE_DEG)
 
     def gap(el_deg):
         deg['left_elbow'] = el_deg
-        fr = figure.frames(deg, (0.0, 0.0, 0.0), figure.IDENT)
+        fr = figure.frames(deg, (0.0, pel_y, 0.0), figure.IDENT)
         tp, tR = fr['left_thigh']
         tp_v, tR_m = np.asarray(tp, float), np.asarray(tR, float)
         tw = [(tr, tp_v + tR_m @ ta0, tp_v + tR_m @ tb0) for tr, ta0, tb0 in thighs]
@@ -85,11 +97,22 @@ def _on_thighs_rad():
                     best = min(best, float(np.linalg.norm(pt - (ta + t * u)) - hr - tr))
         return best
 
-    lo, hi = 50.0, 90.0
+    # Deepest hand-to-thigh contact on the flat-seat resting thigh (golden-section minimum in [40, 85] deg).
+    phi = 0.5 * (math.sqrt(5.0) - 1.0)
+    lo, hi = 40.0, 85.0
+    a, b = hi - phi * (hi - lo), lo + phi * (hi - lo)
+    fa, fb = gap(a), gap(b)
     for _ in range(40):
-        mid = 0.5 * (lo + hi)
-        lo, hi = (mid, hi) if gap(mid) < THIGH_LAP_GAP else (lo, mid)
-    return math.radians(THIGH_SHOULDER_DEG), math.radians(0.5 * (lo + hi)), math.radians(THIGH_HIP_YAW_DEG)
+        if fa < fb:
+            hi, b, fb = b, a, fa
+            a = hi - phi * (hi - lo)
+            fa = gap(a)
+        else:
+            lo, a, fa = a, b, fb
+            b = lo + phi * (hi - lo)
+            fb = gap(b)
+    el_deg = 0.5 * (lo + hi)
+    return math.radians(THIGH_SHOULDER_DEG), math.radians(el_deg), math.radians(THIGH_HIP_YAW_DEG)
 
 
 def on_thighs(modes=None):

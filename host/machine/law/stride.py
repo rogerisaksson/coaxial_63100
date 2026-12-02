@@ -84,14 +84,8 @@ HEEL_UP = _G['heel_up']
 
 def swings(drive, turns, going):
     """How far round the robot's rhythm each limb swings, rad (PHI_W at its walk's pace): SWING of a turn up
-    to PACE_M_S of its pace - its drive's, STRIDE_M 2/pi |drive| turns (its cruise before the swing's own
-    sine), no further than AHEAD_M_S from its `going`, the speed its soles have made of late (`cruises`' band)
-    -, SWING_FAST from PACE_FAST_M_S, between them in line (the text's duty, 1 - the share). A swing's
-    accelerations go as one over its time squared: at 1.3 Hz on 0.40 the robot's hip passed its clamp 190-460
-    times, at 1.25 Hz on 0.48 12, 1.42 m/s; its walk on 0.43 went 1.06 m/s for 1.19, on 0.46 fell stopping. By
-    the robot's drive alone, marched 2 s out of a walk back its swings went long at 0.3 m/s, it stamped 2.1 of
-    its weight stopping and fell; cut by its going or its centre's speed outright, their swing within a step
-    flickered the share and its march's hip passed its clamp 70-127 times for 12."""
+    to PACE_M_S of its pace - its drive's, capped within AHEAD_M_S of `going` (`cruises`' band) -, SWING_FAST
+    from PACE_FAST_M_S, linear between them (duty 1 - share)."""
     pace = 2.0 / np.pi * STRIDE_M * np.abs(drive) * turns
     pace = clip(pace, np.abs(going) - AHEAD_M_S, np.abs(going) + AHEAD_M_S)
     return np.pi * (SWING + (SWING_FAST - SWING) * clip((pace - PACE_M_S) / (PACE_FAST_M_S - PACE_M_S), 0.0, 1.0))
@@ -186,13 +180,16 @@ def meets(xi, c, flat, cruise, om, turns, wide, across=0.0, reach=REACH_M, apart
     led_lat = s_ac * clip(s_ac * (xi[LEFT] - c[LEFT]) - 1.35 * np.abs(across) / om, -0.052, 0.042)
     meet = xi - np.stack([LAND_SHARE * (cruise * step_s / (grown - 1.0)) - led + 0.0 * LIMBS,
                           -led_lat - LIMBS * wide / (grown + 1.0)], axis=1)
-    told = np.stack([(xi[ALONG] + (xi[ALONG] - rest[ALONG]) / (grown - 1.0)) + 0.0 * LIMBS,
-                     (xi[LEFT] + (xi[LEFT] - rest[LEFT]) / (grown - 1.0)) + LIMBS * (0.5 * wide) / (grown + 1.0)], axis=1)
+    wide_lo, wide_hi, half_reach = (0.5 * wide) / (grown + 1.0), wide / (grown - 1.0), 0.5 * reach
+    told_a = (xi[ALONG] + clip(xi[ALONG] - rest[ALONG], -half_reach, half_reach) / (grown - 1.0)) + 0.0 * LIMBS
+    told_l = c[LEFT] + clip((xi[LEFT] + LIMBS * clip((LIMBS * (xi[LEFT] - rest[LEFT])) / (grown - 1.0) + wide_lo,
+                                                     wide_lo, wide_hi)) - c[LEFT], -reach, reach)
+    told = np.stack([told_a, told_l], axis=1)
     meet = meet + on * (told - meet)
     landed = c[ALONG] + clip(meet[:, ALONG] - c[ALONG], -reach, reach)
     side = flat[::-1, LEFT] + (flat[::-1, ALONG] - landed) * libm.tan(planted[::-1])
     thresh = 0.07 - 0.06 * SEA_ROLL * (1.0 - clip(np.abs(cruise) / 0.05, 0.0, 1.0))
-    w_side = clip((np.abs(across) - thresh) / 0.03, 0.0, 1.0)
+    w_side = (1.0 - on) * clip((np.abs(across) - thresh) / 0.03, 0.0, 1.0)
     span = apart + w_side * np.maximum(wide - apart, 0.0)
     return np.stack([landed, side + LIMBS * np.maximum(LIMBS * (meet[:, LEFT] - side), span / libm.cos(planted[::-1]))], axis=1)
 
@@ -226,23 +223,10 @@ def ducked(duck, held, stance, stood, dt):
 
 
 def clears(u, flying, swung, high, tip, tipping, tilt, late, land, hurry=1.0):
-    """A swinging sole's middle over the floor the standing soles touch, m, its rate and its acceleration (3,
-    2): its lowest point `high` clear. Up over the first RISE_U of its swing, down over the last FALL_U, held
-    between, on a quintic - its acceleration naught as it leaves and as it lands: on a cubic a sole let go was
-    asked 6 high / RISE_U^2, 34 m/s^2 up, in the pass its swing began, the robot's hip's torque leapt +24 ->
-    -120 N m and its hip turned 100 -> -188 deg/s in 40 ms; on a sine's square, 2 cm at its top, it was 9 mm
-    up three quarters through and touched the floor there at 0.45 m/s, 12 cm short of where it was going. And
-    over what a sole's pitch brings its heel or its toes down by (`flying`, or the stride's `off`: the pass
-    the robot's stance let it go on its toes, 7 cm up, its hover asked it down 41 m/s^2 for the swing to ask
-    it up 34 the next): its heel by its pitch as asked (`tip`, `tipping`) - as it was, a sole let go under 265
-    N turned up on its heel, 12 deg and rising; its toes by its pitch as it is (`tilt`), where further down:
-    left with its heel 12 deg up as it was let go, it caught the floor with them half way through its swing -
-    its toes' TOE_M of that over the rise (`eased`): let go on its ball they are bent on the floor, and asked
-    TOE_M sin(tilt), 3 cm, up in the pass its stance ended, the sole was yanked to 1.2 m/s and its hip swung
-    it at 124 N m. A sole's swing out and nothing under it (`late` s), it reaches on down: held at the floor's
-    height, a sole 13 cm ahead of the robot bore nothing for 0.3 s past its swing and the robot went from 0.7
-    to 1.05 m/s over the one behind it. Down over the last FALL_U to `land` over the floor, a tread's
-    height."""
+    """A swinging sole's middle over the floor, m, its rate and acceleration (3, 2): lowest point `high` clear
+    on a quintic over RISE_U and FALL_U (zero launch/landing acceleration), adding clearance for heel pitch
+    (`tip`, `tipping`) and toe pitch (`tilt`, TOE_M eased over RISE_U), reaching down at REACH_M_S when `late`
+    past the swing, descending over FALL_U to `land`."""
     on, by = clip(u / RISE_U, 0.0, 1.0), clip((1.0 - u) / FALL_U, 0.0, 1.0)
     eased = np.array([[on * on * on * (10.0 + on * (6.0 * on - 15.0)),
                        by * by * by * (10.0 + by * (6.0 * by - 15.0))],

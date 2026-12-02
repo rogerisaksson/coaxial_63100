@@ -1,0 +1,329 @@
+#!/usr/bin/env python3
+"""Read-only SEA, contact, ESO and gait introspection probe across World, MuJoCo and the robot.
+
+    python tools/sim/leaves.py                                         # all 6 core scenarios in parallel
+    python tools/sim/leaves.py sway walk 101-103 --compare gynoid_mesomorph_medium
+    python tools/sim/leaves.py walk_leap tree lodge --jobs 6 --json
+
+Every scenario runs on the robot's loop with `tools.dev.arithmetic.hold()` and is read solely through
+`introspect.Tap` and `watch.Watch` snapshots (zero patching or wrapping). Each row joins MuJoCo
+contact truth (sole bounces under BOUNCE_S, lifts, clearances), gearbox SEA telemetry
+(`drives.boxes`: tracking error, backlash dwell share, 500 Hz sign-flip chatter, peak wind), law ESO
+disturbance, and kinematic gait or seated metrics against human mocap bands (`normal.BAND`, `seats.SEAT`).
+"""
+import argparse
+import json
+import math
+import os
+import sys
+
+HOST = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path[:0] = [HOST, os.path.join(HOST, 'tests')]
+
+from tools.dev import arithmetic
+
+arithmetic.hold()
+
+#: Default scenarios covering sway identification, walk/101-103 bands, walk_leap, tree and lodge chair.
+SCENARIOS = ('sway', 'walk', '101-103', 'walk_leap', 'tree', 'lodge')
+#: Ankle joints profiled from `drives.boxes` and `drives.eso_d`.
+ANKLES = ('left_ankle', 'right_ankle', 'left_ankle_roll', 'right_ankle_roll')
+#: Thresholds: sole contact load (N), short bounce window (s), Nyquist chatter jump (N m).
+TOUCH_N, BOUNCE_S, CHATTER_NM = 20.0, 0.015, 1.5
+
+
+def _rms(values):
+    return round(math.sqrt(sum(v * v for v in values) / len(values)), 3) if values else 0.0
+
+
+def _ptp(values):
+    return round(max(values) - min(values), 3) if values else 0.0
+
+
+class _Meter:
+
+    """Accumulate World, MuJoCo, SEA gearbox, ESO and kinematic telemetry from `introspect.Tap` snapshots."""
+
+    def __init__(self, start_s, end_s, trace=None):
+        from machine.body import drives
+        self.start_s, self.end_s, self.trace = start_s, end_s, trace
+        self.trace_rows, self.next_trace = [], trace[0] if trace else math.inf
+        self.gaps = {j: drives.play(j) for j in ANKLES}
+        self.err = {j: [] for j in ANKLES}
+        self.ask = {j: [] for j in ANKLES}
+        self.eso = {j: [] for j in ANKLES}
+        self.play_n = {j: 0 for j in ANKLES}
+        self.chat_n = {j: 0 for j in ANKLES}
+        self.prev_p = {j: 0.0 for j in ANKLES}
+        self.wind_max = {j: 0.0 for j in ANKLES}
+        self.motor_max = {j: 0.0 for j in ANKLES}
+        self.q_deg = {j: [] for j in ANKLES + ('left_hip_roll', 'right_hip_roll', 'left_knee', 'right_knee')}
+        self.pel_roll, self.pel_y = [], []
+        self.was_on = {'left': None, 'right': None}
+        self.last_flip = {'left': -1.0, 'right': -1.0}
+        self.bounces, self.lifts, self.samples = 0, 0, 0
+        self.stumbles, self.spasms = 0, 0
+        self.sway_peak = {'over_mm': 0.0, 't': 0.0, 'q_rar': 0.0, 'q_lhr': 0.0, 'q_rhr': 0.0, 'pel_roll': 0.0}
+
+    def step(self, snap, events, jeff_map, over_m=None):
+        """Record one snapshot and its analyzer events inside `[start_s, end_s]`."""
+        t = float(snap['t'])
+        for ev in events:
+            if ev.get('event') == 'stumble':
+                self.stumbles += 1
+            elif ev.get('event') == 'spasm':
+                self.spasms += 1
+        if not self.start_s <= t <= self.end_s:
+            return
+        self.samples += 1
+        kin = snap['kinematics']
+        drv = snap['drives']
+        boxes = drv.get('boxes', {})
+        eso_d = drv.get('eso_d', {})
+        angles = snap['body']['angles']
+        loads = snap['body']['loads']
+        if min(loads) <= 0.0:
+            self.lifts += 1
+        for i, side in enumerate(('left', 'right')):
+            on = loads[i] > TOUCH_N
+            if self.was_on[side] is not None and on != self.was_on[side]:
+                if t - self.last_flip[side] <= BOUNCE_S:
+                    self.bounces += 1
+                self.last_flip[side] = t
+            self.was_on[side] = on
+        self.pel_roll.append(float(kin['pelvis_deg'][1]))
+        self.pel_y.append(float(kin['com_above_floor_m']))
+        for j in self.q_deg:
+            self.q_deg[j].append(float(angles[j]))
+        if over_m is not None and over_m[1] * 1e3 > self.sway_peak['over_mm']:
+            self.sway_peak = {
+                'over_mm': round(over_m[1] * 1e3, 3), 't': round(t, 3),
+                'q_rar': round(float(angles['right_ankle_roll']), 3),
+                'q_lhr': round(float(angles['left_hip_roll']), 3),
+                'q_rhr': round(float(angles['right_hip_roll']), 3),
+                'pel_roll': round(float(kin['pelvis_deg'][1]), 3),
+                'load_r': round(float(loads[1]), 2),
+                'sole_clear_mm': round(float(kin['soles']['right']['clearance_m']) * 1e3, 3),
+            }
+        for j in ANKLES:
+            if j not in boxes:
+                continue
+            bx = boxes[j]
+            ask, pas = float(bx['asked']), float(bx['passed'])
+            self.ask[j].append(ask)
+            self.err[j].append(ask - pas)
+            if abs(float(bx['wind_rad'])) < self.gaps[j]:
+                self.play_n[j] += 1
+            if self.prev_p[j] * pas < 0.0 and abs(pas - self.prev_p[j]) > CHATTER_NM:
+                self.chat_n[j] += 1
+            self.prev_p[j] = pas
+            self.wind_max[j] = max(self.wind_max[j], abs(math.degrees(float(bx['wind_rad']))))
+            self.motor_max[j] = max(self.motor_max[j], abs(float(bx['motor'])))
+            if j in eso_d and j in jeff_map:
+                self.eso[j].append(-jeff_map[j] * float(eso_d[j]))
+        if self.trace and self.trace[0] <= t <= self.trace[1] and t >= self.next_trace - 1e-6:
+            self.next_trace = t + self.trace[2]
+            lar_b, rar_b = boxes.get('left_ankle_roll', {}), boxes.get('right_ankle_roll', {})
+            ra_b = boxes.get('right_ankle', {})
+            self.trace_rows.append(
+                '%.3f L=%3.0f R=%3.0f clrR=%5.2f | pelR=%+5.2f Lhr=%+5.2f Rhr=%+5.2f Lar=%+5.2f Rar=%+5.2f | '
+                'LAR a=%+5.1f p=%+5.1f d=%+5.2f | RAR a=%+5.1f p=%+5.1f d=%+5.2f | RA p=%+5.1f' % (
+                    t, loads[0], loads[1], kin['soles']['right']['clearance_m'] * 1e3,
+                    kin['pelvis_deg'][1], angles['left_hip_roll'], angles['right_hip_roll'],
+                    angles['left_ankle_roll'], angles['right_ankle_roll'],
+                    lar_b.get('asked', 0.0), lar_b.get('passed', 0.0), math.degrees(lar_b.get('wind_rad', 0.0)),
+                    rar_b.get('asked', 0.0), rar_b.get('passed', 0.0), math.degrees(rar_b.get('wind_rad', 0.0)),
+                    ra_b.get('passed', 0.0)))
+
+    def summary(self):
+        """Return compact JSON-serializable summary of all recorded layers."""
+        n = max(self.samples, 1)
+        by_joint = {}
+        for j in ('left_ankle', 'left_ankle_roll', 'right_ankle', 'right_ankle_roll'):
+            by_joint[j] = {
+                'ask_rms': _rms(self.ask[j]), 'err_rms': _rms(self.err[j]),
+                'play_pct': round(100.0 * self.play_n[j] / n, 1), 'chat': self.chat_n[j],
+                'wind_deg': round(self.wind_max[j], 2), 'motor_max': round(self.motor_max[j], 1),
+                'eso_rms': _rms(self.eso[j]), 'q_pp': _ptp(self.q_deg[j]),
+            }
+        return {
+            'samples': self.samples, 'bounces': self.bounces, 'lifts': self.lifts,
+            'stumbles': self.stumbles, 'spasms': self.spasms,
+            'pel_roll_pp': _ptp(self.pel_roll), 'com_y_pp_mm': round(_ptp(self.pel_y) * 1e3, 1),
+            'lhr_pp': _ptp(self.q_deg['left_hip_roll']), 'lk_pp': _ptp(self.q_deg['left_knee']),
+            'sway_peak': self.sway_peak, 'ankles': by_joint, 'trace': self.trace_rows,
+        }
+
+
+def _jeff_map(g):
+    from machine.body.figure import JOINTS
+    return {JOINTS[int(j)]: float(g['jeff'][i]) for i, j in enumerate(g['joints'])}
+
+
+def _sole_over(g):
+    from machine.law import modal
+    y = g['y']
+    return (float(y[modal.LOWEST][0]), float(y[modal.LOWEST][1]))
+
+
+def probe_one(name, trace=None):
+    """Run one named scenario read-only via `introspect.Tap` and return structured telemetry dict."""
+    from machine.body import mechatronics, mjcf
+    from machine.process import introspect, sprung, watch, worker
+    from machine.world import physics, room
+    from tools.sim import ortho as sim_ortho, scenarios
+    tap, judge = introspect.Tap(), watch.Watch()
+    extra = {'robot': mechatronics.ROBOT, 'scenario': name, 'fell_at': None}
+
+    if name == 'sway':
+        physics.ROOM, physics.SIGHT, mjcf.STAND = 0.0, 0.0, 0.0
+        try:
+            s = worker.session()
+        finally:
+            mjcf.STAND = 1.0
+        g, mtr, jm, told = s['g'], _Meter(1.5, 8.0, trace), _jeff_map(s['g']), False
+        while g['t'] < 8.0 and s['epoch'] == 0:
+            if g['t'] >= 1.0 and not told:
+                worker.apply(s, {'say': 1})
+                told = True
+            worker.stepped(s)
+            snap = tap.passed(s)
+            if snap is not None:
+                mtr.step(snap, judge.step(snap), jm, _sole_over(g))
+        extra['fell_at'] = s['fallen_at']
+        return {**extra, **mtr.summary()}
+
+    if name in ('walk', '101-103'):
+        if name == 'walk':
+            said, text, to_s, win = ['stand@0.5', 'sway@2', 'step@5', 'walk@9'], None, 20.0, (11.0, 15.0)
+        else:
+            with open(os.path.join(HOST, 'lisp', 'humanoid', 'examples.lisp'), encoding='utf-8') as f:
+                text = f.read()
+            said, to_s, win = ['#101@1', '#102@3', '#103@6'], 5.8, (6.5, 9.5)
+        plan = sim_ortho.planned(said, text)
+        looked = sim_ortho.looked(plan, to_s)
+        band = looked.get('band', {})
+        extra['band'] = {k: round(float(band[k]), 4) for k in (
+            'pelvis roll', 'pelvis bob', 'step', 'speed', 'stance', 'knee at landing', 'knee straightest')
+            if k in band}
+        extra['stood'] = bool(looked.get('stood'))
+        g = sprung.laid(sprung.STACK_EVERY)
+        for at, lbl, wire, names in sorted(plan, key=lambda x: x[0]):
+            sprung.said(g, lbl, wire, names, at)
+        s = {'g': g, 'fallen_at': None, 'epoch': 0}
+        mtr, jm = _Meter(*win, trace), _jeff_map(g)
+        while g['t'] < win[1]:
+            sprung.passed(g)
+            snap = tap.passed(s)
+            if snap is not None:
+                mtr.step(snap, judge.step(snap), jm)
+        return {**extra, **mtr.summary()}
+
+    if name in ('walk_leap', 'tree'):
+        sc_name = 'play_walk_leap' if name == 'walk_leap' else 'tree'
+        wobble = 0.0002 if name == 'tree' else 0.0
+        win = (5.0, 9.0) if name == 'walk_leap' else (4.5, 7.5)
+        mtr, jm = _Meter(*win, trace), {}
+
+        def laid(s):
+            if not jm:
+                jm.update(_jeff_map(s['g']))
+            snap = tap.passed(s)
+            if snap is not None:
+                mtr.step(snap, judge.step(snap), jm)
+
+        res = scenarios.ran(sc_name, wobble=wobble, laid=laid)
+        extra['fell_at'] = res['fell_at']
+        return {**extra, **mtr.summary()}
+
+    if name == 'lodge':
+        import test_chair_seated as tcs
+        got = tcs._run_trial('lodge', True, room.CHAIR_AT, 'seat', wobble=0.0)
+        extra['judge'] = tcs.judge_seated(got)
+        extra['seat'] = {k: round(float(got[k]), 4) for k in (
+            'pel_front_min_m', 'pel_lat_max_m', 'pel_drift_max_m', 'chair_tilt_max_deg',
+            'chair_drift_max_m', 'trunk_pitch_max_deg', 'pelvis_roll_max_deg', 'left_gap_max_m',
+            'right_gap_max_m', 'seat_up_min_frac', 'soles_max_n') if k in got}
+        extra['fell_at'] = got.get('fallen_at')
+        return extra
+
+    raise ValueError('unknown scenario %r: choose from %s' % (name, ', '.join(SCENARIOS)))
+
+
+def format_row(r):
+    """Format one scenario summary as a dense single-line diagnostic."""
+    tag = '%-5s %-9s' % (r['robot'][-5:], r['scenario'])
+    if r['scenario'] == 'lodge':
+        st = r['seat']
+        return '%s ok=%-5s dep=%.3f tilt=%.2f drift=%.3f trunk=%.1f roll=%.2f gap=(%.4f,%.4f) reasons=%s' % (
+            tag, r['judge']['ok'], st['pel_front_min_m'], st['chair_tilt_max_deg'], st['chair_drift_max_m'],
+            st['trunk_pitch_max_deg'], st['pelvis_roll_max_deg'], st['left_gap_max_m'], st['right_gap_max_m'],
+            '; '.join(r['judge']['reasons']) or 'none')
+    la, lar = r['ankles']['left_ankle'], r['ankles']['left_ankle_roll']
+    ra, rar = r['ankles']['right_ankle'], r['ankles']['right_ankle_roll']
+    head = '%s fell=%-5s bnc=%2d lft=%3d stb=%d | LA err=%4.2f ch=%3d eso=%4.2f | LAR err=%4.2f pl=%4.1f%% eso=%4.2f q=%4.1f' % (
+        tag, '%.2f' % r['fell_at'] if r['fell_at'] is not None else '-', r['bounces'], r['lifts'], r['stumbles'],
+        la['err_rms'], la['chat'] + ra['chat'], la['eso_rms'], lar['err_rms'], lar['play_pct'], lar['eso_rms'], lar['q_pp'])
+    if r['scenario'] == 'sway':
+        pk = r['sway_peak']
+        return '%s | peak over=%.2fmm @%.2fs rar=%+.2f lhr=%+.2f rhr=%+.2f pel=%+.2f loadR=%.1f clr=%.2fmm | RA ch=%d RAR pl=%.1f%%' % (
+            head, pk['over_mm'], pk['t'], pk['q_rar'], pk['q_lhr'], pk['q_rhr'], pk['pel_roll'],
+            pk.get('load_r', 0.0), pk.get('sole_clear_mm', 0.0), ra['chat'], rar['play_pct'])
+    if 'band' in r:
+        bd = r['band']
+        return '%s | roll=%.3f bob=%.4f step=%.3f spd=%.3f st=%.1f lhr=%4.1f lk=%4.1f' % (
+            head, bd.get('pelvis roll', 0.0), bd.get('pelvis bob', 0.0), bd.get('step', 0.0),
+            bd.get('speed', 0.0), bd.get('stance', 0.0), r['lhr_pp'], r['lk_pp'])
+    return '%s | RA err=%4.2f ch=%3d | RAR err=%4.2f pl=%4.1f%% wd=%.1f' % (
+        head, ra['err_rms'], ra['chat'], rar['err_rms'], rar['play_pct'], rar['wind_deg'])
+
+
+def main(argv=None):
+    """Run selected introspection probes in parallel across builds and print tabular or JSON output."""
+    p = argparse.ArgumentParser(description=(__doc__ or '').split('\n\n')[0])
+    p.add_argument('scenarios', nargs='*', default=list(SCENARIOS), help='scenarios to probe')
+    p.add_argument('--robot', default=None, help='robot build name (default: STOCK)')
+    p.add_argument('--compare', default=None, help='second robot build name for parallel A/B comparison')
+    p.add_argument('--jobs', type=int, default=12, help='parallel relay batons')
+    p.add_argument('--json', action='store_true', help='emit raw JSON records')
+    p.add_argument('--trace', type=float, nargs=3, metavar=('FROM', 'TO', 'STEP'), default=None,
+                   help='emit time-series rows across [FROM, TO] every STEP s')
+    p.add_argument('--one', help=argparse.SUPPRESS)
+    args = p.parse_args(argv)
+    if args.one:
+        if args.robot:
+            os.environ['COAXIAL_ROBOT'] = args.robot
+        print('LEAVES ' + json.dumps(probe_one(args.one, tuple(args.trace) if args.trace else None)))
+        return 0
+    from tools.dev import focus
+    here = os.path.abspath(__file__)
+    robots = [args.robot] if args.robot else [None]
+    if args.compare:
+        robots.append(args.compare)
+    work = []
+    for rob in robots:
+        for sc in args.scenarios:
+            label = '%s:%s' % (rob or 'stock', sc)
+            cmd = [sys.executable, '-X', 'utf8', here, '--one', sc] + (['--robot', rob] if rob else [])
+            if args.trace:
+                cmd += ['--trace'] + [str(v) for v in args.trace]
+            work.append(focus.Job(label, cmd, timeout=300.0))
+    rows = []
+    for job, text, _code, _s in focus.relay(work, batons=min(args.jobs, len(work))):
+        got = next((ln[7:] for ln in (text or '').splitlines() if ln.startswith('LEAVES ')), None)
+        if got is None:
+            print('%s CRASHED: %s' % (job.name, (text or '')[-300:].replace('\n', ' | ')), flush=True)
+            continue
+        r = json.loads(got)
+        rows.append(r)
+        if not args.json:
+            print(format_row(r), flush=True)
+            for tr in r.get('trace', ()):
+                print('  ' + tr, flush=True)
+    if args.json:
+        print(json.dumps(rows, indent=2))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -145,7 +145,7 @@
                :goals (:shoulder [-20.0 130.0] :elbow [95.0 175.0] :hip-yaw [12.0 80.0]
                        :hip [-90.0 30.0] :knee [90.0 30.0]))
               (:name :lap :ends :stilled :next :done
-               :goals (:shoulder [-4.0 50.0] :elbow [59.6 70.0] :hip-yaw [12.0 40.0] :spine [-4.0 35.0]))
+               :goals (:shoulder [-8.0 50.0] :elbow [53.2 70.0] :hip-yaw [12.0 40.0] :spine [-4.0 35.0]))
               (:name :done :ends :reached :next :done)])))
 
 ;; The robot's way down off that seat onto its feet, as its mount came up onto it - the kernel's

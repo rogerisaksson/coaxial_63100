@@ -26,6 +26,10 @@ import sys
 HOST = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path[:0] = [HOST, os.path.join(HOST, 'tests')]
 
+from tools.dev import arithmetic
+
+arithmetic.hold()
+
 #: The parts a row reads, the robot's bodies by side.
 PARTS = (('Lhand', ('left_hand', 'left_fingers')), ('Rhand', ('right_hand', 'right_fingers')), ('pelvis', ('pelvis',)),
          ('thighs', ('left_thigh', 'right_thigh')), ('Lfoot', ('left_foot', 'left_toes')),

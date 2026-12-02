@@ -85,7 +85,7 @@
 ;; its soles bearing 0.45 of it.
 (defpatch patch-sit-rigid-chair [approach-gait &key (seat-z-mm 450.0) (popliteal-mm 397.0)] ; the seat the robot's eyes see, its knees' height
   (-> approach-gait
-      (dock-terminal-stance :standoff-x-mm 85.0 :target-yaw-rad 3.14159)
+      (dock-terminal-stance :standoff-x-mm 60.0 :target-yaw-rad 3.14159)
       (substrate-rigid-fixture)
       (transfer-eccentric-handover
         :source-manifold :plantar-bilateral

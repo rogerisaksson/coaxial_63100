@@ -176,14 +176,15 @@ void wbc_imp_ask(const wbc_imp_t *k, const double *out, const double *y, const d
     a[k->a_lead + b] = on[b] * (a[k->a_lead + b] + (fr[k->f_dt] * rate[b]) * (hurry[b] - 1.0));
     limbs[b] = npmax(stepping, off[b]);
   }
-  /* told a point to come to rest over, in its way's frame as xi: its cruise closes its capture point's gap to it in
-   * a step, no faster than its going's own; no speed aside (machine.law.impedance) */
+  /* told rest: closing cruise (machine.law.impedance) */
   resting = fr[k->f_rest_on];
   rest[0] = rot[0] * fr[k->f_rest_at] + rot[2] * fr[k->f_rest_at + 1];
   rest[1] = rot[3] * fr[k->f_rest_at] + rot[5] * fr[k->f_rest_at + 1];
   cruise = wbc_imp_cruises(k, way, sway[k->drive], turns, a[k->a_going], phi_w);
   {
-    const double closing = npclip((rest[0] - xi[0]) * (npmax(turns, k->tiny) / PI_D), a[k->a_going] - k->ahead_m_s,
+    const double step_rate = npmax(turns, k->tiny) / PI_D;
+    const double step_a = npclip(rest[0] - xi[0], -0.5 * k->reach_m, 0.5 * k->reach_m);
+    const double closing = npclip(step_a * step_rate, a[k->a_going] - k->ahead_m_s,
                                   a[k->a_going] + k->ahead_m_s);
 
     cruise = cruise + resting * (closing - cruise);
@@ -192,7 +193,12 @@ void wbc_imp_ask(const wbc_imp_t *k, const double *out, const double *y, const d
    * (machine.law.impedance) */
   pace = cruise * (double)(fabs(asked[k->drive]) > k->tiny);
   lat_dc = stepping * lat0;
-  across = (2.5 * lat_dc) * (1.0 - resting);
+  {
+    const double closing_l = npclip(rest[1] - xi[1], -0.25 * k->reach_m, 0.25 * k->reach_m)
+                             * (npmax(turns, k->tiny) / PI_D);
+
+    across = 2.5 * lat_dc + resting * (closing_l - 2.5 * lat_dc);
+  }
   /* still, the robot's head's speed past its centre of mass's, shrunk where it is small,
      and the robot's height's spring lifted by what its speed off its rhythm's asks
      */

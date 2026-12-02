@@ -87,7 +87,7 @@
   (blend_duration 1500ms)
   (cpg_config
     (frequency 0.9Hz)
-    (amplitude mode_lateral_shift 0.31)
+    (amplitude mode_lateral_shift 0.30)
     (amplitude mode_sagittal_drive 0.0)))
 
 ;; step: 0.12 m/s. Along the robot's way it is damped to its cruise, held to no place

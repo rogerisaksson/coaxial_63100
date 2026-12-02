@@ -100,6 +100,7 @@ def _on_rows():
         'place': (((lambda c, er: c['placed'], 'done', _rested),), _nothing),
         'done': (((lambda c, er: c['idle'] and c['still'] and c['even'] and (
             abs(c['err_yaw']) > modal.LIST_RAD or c['off_dock']), 'settle', _nothing),
+                  (lambda c, er: c['idle'] and c['still'] and c['even'] and er['through'], 'out', _out),
                   (lambda c, er: c['idle'] and c['still'] and c['even'], 'done', _stunt)), _nothing),
     }
 
@@ -269,9 +270,10 @@ def step_errand(g, gym, heard_fn, heard_say_fn):
     d_out = max(e['d_stage'], e.get('d_most', 0.0))
     ctx = _Context(g, {
         'gx': gx, 'gz': gz, 'pyaw': pyaw, 's_par': s_par, 's_perp': s_perp, 's_perp_stop': s_perp_stop,
-        'off_dock': abs(s_perp) > e['lat_tol'] or not e.get('through', True) and s_par > poise.HALF_M + e['standoff'] + se2.BACK_STOP_M,
+        'off_dock': abs(s_perp) > e['lat_tol'] or not e.get('through', True) and s_par > poise.HALF_M + e['standoff'] + poise.MARGIN_M,
         'placed': rest is not None and float(g['a'][modal.STANCE].min()) > 0.5
-                  and all(abs(dx * e['tx'] + dz * e['tz']) <= e['lat_tol'] and abs(dx * e['nx'] + dz * e['nz']) <= se2.BACK_STOP_M
+                  and all(abs(dx * e['tx'] + dz * e['tz']) <= max(0.5 * e['lat_tol'], e['lat_tol'] - poise.MARGIN_M)
+                          and abs(dx * e['nx'] + dz * e['nz']) <= poise.MARGIN_M
                           for dx, dz in offs),
         'door_out': (s_par < -min(stride.STRIDE_M, d_out - 1.5 * stride.STRIDE_M)
                      and d_out + s_par <= max(closing * t_stop, 1.5 * stride.STRIDE_M)),

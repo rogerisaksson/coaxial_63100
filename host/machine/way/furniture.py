@@ -266,18 +266,21 @@ def seen(g, stunt, at=None, thing=None, things=None):
     from machine.senses import edge
     from machine.texts import maneuver
     from machine.law import modal
-    hit = _found(g, maneuver.PLAYED.get(stunt, (None, None))[1] or stunt, at, thing, things=things, edge=False)
+    rise = maneuver.PLAYED.get(stunt, (None, None))[1]
+    hit = _found(g, rise or stunt, at, thing, things=things, edge=False)
     if hit is None:
         return None
     _kind, (px, py, pz), half, turn = hit[2][:4]
-    root = where(g) - g['est']['pos']
+    pel = where(g)
+    root = pel - g['est']['pos']
     mid, yaw = g['y'][modal.SOLE].reshape(2, 3).mean(axis=0) + root, edge.yaw(g['sense'])
     way, off = (libm.sin(yaw), libm.cos(yaw)), (px - float(mid[0]), pz - float(mid[2]))
+    aside_off = (px - float(pel[0]), pz - float(pel[2])) if rise else off
     dots = [way[0] * turn[0][j] + way[1] * turn[2][j] for j in (0, 2)]
     k = int(abs(dots[1]) > abs(dots[0]))
     j, cos = 2 * k, abs(dots[k])
     face = (-math.copysign(1.0, dots[k]) * (off[0] * turn[0][j] + off[1] * turn[2][j]) - half[j]) / cos
-    return (py + half[1], face, off[0] * way[1] - off[1] * way[0],
+    return (py + half[1], face, aside_off[0] * way[1] - aside_off[1] * way[0],
             math.remainder(libm.arctan2(turn[0][2], turn[2][2]) - yaw, 0.5 * math.pi), 2.0 * half[j], 2.0 * half[2 - j])
 
 

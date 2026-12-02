@@ -123,10 +123,10 @@ def ask(out, y, fr, a):
     # the excess (`pressed`): down they bore 0.61 of it on the bed; by the prop's share it brushed its frame
     short_h = propped * np.maximum((hips[:, UP] - floors).mean() - (ANKLE_H + long), 0.0)
     up = up + short_h / CLEAR_M
-    stance, zmp = poise.stands(c[:2] + both[:2] / (om * om), xi, low, high, om, out[latent.HELD], up,
-                               swaying, (sweep, off, flying, 1.0 * (tilt - rocker.pitched(fr[GROUND]) >= stride.HEEL_RAD)),
-                               (y[LOAD], y[LOWEST] - floors, y[LOWEST] - fr[FLOOR], y[VCOM][1], y[PROP] * fr[WEIGHT]),
-                               stood, prop, poise.clip(np.abs(sway[DRIVE]) / stride.STIRS, 0.0, 1.0))
+    stance, zmp = poise.stands(c[:2] + both[:2] / (om * om), xi, low, high, om, out[latent.HELD], up, swaying,
+                               (sweep, off, flying, 1.0 * (tilt - rocker.pitched(fr[GROUND]) >= stride.HEEL_RAD)),
+                               (y[LOAD], y[LOWEST] - floors, y[LOWEST] - fr[FLOOR], y[VCOM][1], y[PROP] * fr[WEIGHT]), stood, prop,
+                               poise.clip(np.abs(sway[DRIVE]) / stride.STIRS, 0.0, 1.0))
     stance = stance * (1.0 - a[LET_GO])
     grounded, aloft, upright = np.maximum(stance.max(), propped), 1.0 - stance, stance.max() * (1.0 - propped)
     flew = swing.flew(thrown, grounded, v, y[LOWEST] - floors, shod)
@@ -190,9 +190,11 @@ def _resting(fr, rot, xi, turns, going, cruise, across):
     no speed aside - its rhythm's sway steps it there; along, its law held it 11 cm short without that cruise."""
     at = fr[REST_AT]
     rest = np.array([rot[ALONG][0] * at[0] + rot[ALONG][2] * at[1], rot[LEFT][0] * at[0] + rot[LEFT][2] * at[1]])
-    closing = poise.clip((rest[ALONG] - xi[ALONG]) * (np.maximum(turns, TINY) / np.pi),
-                         going - stride.AHEAD_M_S, going + stride.AHEAD_M_S)
-    return cruise + fr[REST_ON] * (closing - cruise), across * (1.0 - fr[REST_ON]), rest
+    rate = np.maximum(turns, TINY) / np.pi
+    step_a = poise.clip(rest[ALONG] - xi[ALONG], -0.5 * stride.REACH_M, 0.5 * stride.REACH_M)
+    closing = poise.clip(step_a * rate, going - stride.AHEAD_M_S, going + stride.AHEAD_M_S)
+    closing_l = poise.clip(rest[LEFT] - xi[LEFT], -0.25 * stride.REACH_M, 0.25 * stride.REACH_M) * rate
+    return cruise + fr[REST_ON] * (closing - cruise), across + fr[REST_ON] * (closing_l - across), rest
 
 
 def _landings(y, fr, a, rot, c, flat, xi, cruise, om, turns, wide, across, reach, stood, u, flying, flown, rest):
