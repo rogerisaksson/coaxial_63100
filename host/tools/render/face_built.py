@@ -80,11 +80,12 @@ def eye_oled_local():
                     bt = t
         if dx > 0.15:
             bt = min(bt, (642.0 - uc) / dx)
-        r_alm[k] = max(12.0, bt - 2.90)
+        r_alm[k] = max(12.0, bt - (2.15 if dx < -0.20 else 3.15))
     for _ in range(3):
         r_alm = 0.25 * np.roll(r_alm, 1) + 0.50 * r_alm + 0.25 * np.roll(r_alm, -1)
-    r_hole, r_iris = np.full(fn, 14.2), np.minimum(r_alm - 1.15, np.full(fn, 33.0))
-    z_dome = lambda x, y: 48.2 - 0.30 * (abs(float(x)) - 24.8) + 4.8 * math.sqrt(max(0.0, 1.0 - (((abs(float(x)) - 24.8) / 16.5) ** 2) - (((float(y) - 139.6) / 12.5) ** 2)))
+    r_hole, r_iris = np.full(fn, 15.1), np.minimum(r_alm - 1.15, np.full(fn, 33.0))
+    z_dome = lambda x, y: (40.8 - 0.12 * max(0.0, abs(float(x)) - 24.8) - 0.55 * max(0.0, 22.0 - abs(float(x)))
+                           + 4.4 * math.sqrt(max(0.0, 1.0 - (((abs(float(x)) - 24.5) / 14.8) ** 2) - (((float(y) - 139.6) / 11.6) ** 2))))
     po_c = lambda k, x, y: min(0.0, fhull.panel_offset(k, float(x), float(y)), fhull.panel_offset(k, -float(x), float(y)))
     rim_z = lambda x, y: min((fl._eval_icheek_z(x, y) + po_c('face-inner-cheeks', x, y)) if abs(float(x)) < 34.0
                              else (fl._eval_ocheek_z(x, y) + po_c('face-outer-cheeks', x, y)),
@@ -98,7 +99,7 @@ def eye_oled_local():
             wc, rz0 = max(wc0, fc._sstep(29.0, 32.5, xyz[0])), rim_z(xyz[0], xyz[1])
             xyz[2] = min(xyz[2], rz0 - 1.65) * (1.0 - wc) + min(xyz[2], rz0 - 4.85) * wc + z_ch - (3.8 if (is_back and s > 0.8) else (0.94 if is_back else 0.0))
             if 18.9 <= xyz[0] <= 29.6:
-                xyz[2] = max(xyz[2], 40.98 if is_back else 41.75)
+                xyz[2] = max(xyz[2], 41.45 if is_back else 42.20)
             pts.append(fr.canon_to_head(xyz) - at0)
         return np.asarray(pts, float)
 
@@ -230,7 +231,7 @@ def lit_mesh(parts_dict):
         raw, cols = np.array([t for t, _c in tris], np.float64), np.array([c for _t, c in tris], np.uint32)
         crease = 68.0 if key in ('nasal_bridge', 'oled_screen', 'left_eye_oled', 'right_eye_oled', *flat_keys) else (
             44.0 if key in ('cranium_dome', 'cranium_occipital', 'neck_skin') else 50.0)
-        vn, fc_ = _normals(raw, cols, crease, 42.0 if key == 'nasal_bridge' else 3.5), raw.reshape(-1, 3)
+        vn, fc_ = _normals(raw, cols, crease, 35.0 if key == 'oled_screen' else (10.5 if key == 'nasal_bridge' else 3.5)), raw.reshape(-1, 3)
         gloss = ((cols == fh.OPTIC_GLASS).all(1) | (cols == fh.OPTIC_SCLERA).all(1) | (cols == fh.TITANIUM).all(1)
                  | ((key in ('left_eye_oled', 'right_eye_oled')) & (cols[:, 2] >= 36))
                  | (cols == (236, 244, 255)).all(1) | ((key == 'neck_skin') & (cols == fh.SHELL_CF).all(1)))
