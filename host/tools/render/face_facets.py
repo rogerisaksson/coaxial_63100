@@ -447,40 +447,31 @@ def porcelain_split_normals(raw, cols, crease_default, rw_mod, wh_crease=3.5):
     return out
 
 
+def _s01(x):
+    t = max(0.0, min(1.0, x))
+    return t * t * (3.0 - 2.0 * t)
+
+
 def lift_mouth_corners(loop_pts):
     """Lift outer-lower corners of `MOUTH_LOOP` to align with `SIDE` and `PERSP`."""
-    out = []
-    for px, py in loop_pts:
-        fx, fy, dx = float(px), float(py), abs(float(px) - 450.0)
-        if fy >= 755.0 and dx >= 64.0:
-            wx, wy = max(0.0, min(1.0, (dx - 64.0) / 58.0)), max(0.0, min(1.0, (fy - 755.0) / 55.0))
-            fy -= 10.5 * wx * wx * (3.0 - 2.0 * wx) * wy * wy * (3.0 - 2.0 * wy)
-        out.append((fx, fy))
-    return out
+    return [(float(x), float(y) - (10.5 * _s01((abs(float(x) - 450.0) - 64.0) / 58.0) * _s01((float(y) - 755.0) / 55.0)
+                                   if float(y) >= 755.0 and abs(float(x) - 450.0) >= 64.0 else 0.0)) for x, y in loop_pts]
 
 
 def extend_jaw_front_to_chin(loop_pts):
-    """Lift the front-mouth rail and shape the front-lower end of `PROF_JAW_FRONT_LOOP` into a flat abutment edge."""
-    out = []
-    for px, py in loop_pts:
-        fx, fy = float(px), float(py)
-        if 585.0 <= fy <= 612.0 and 755.0 <= fx <= 776.0:
-            fx, fy = 772.0, 595.0
-        elif fy >= 635.0 and fx >= 770.0:
-            fx, fy = (819.5, 649.0) if fy < 660.0 else (804.0, 674.5)
-        out.append((fx, fy))
-    return out
+    """Lift the front-mouth rail and flatten the front-lower chin abutment edge."""
+    return [(772.0, 595.0) if 585.0 <= float(y) <= 612.0 and 755.0 <= float(x) <= 776.0 else (
+        ((819.5, 649.0) if float(y) < 660.0 else (804.0, 674.5)) if float(y) >= 635.0 and float(x) >= 770.0 else (float(x), float(y)))
+        for x, y in loop_pts]
 
 
 def extend_jaw_rear_to_ear(loop_pts):
-    """Extend the rear-upper lobe of `PROF_JAW_REAR_LOOP` toward the ear pod cleanly below `cheek_outer`."""
+    """Extend the rear-upper lobe of `PROF_JAW_REAR_LOOP` toward the ear pod."""
     out = []
     for px, py in loop_pts:
         fx, fy = float(px), float(py)
-        if fx <= 642.0 and fy <= 455.0:
-            out.append((596.0, 444.0))
-        elif 642.0 < fx <= 660.0 and fy <= 455.0:
-            out.append((651.0, 454.0))
+        if fy <= 455.0 and fx <= 660.0:
+            out.append((596.0, 444.0) if fx <= 642.0 else (651.0, 454.0))
         elif fx <= 585.0 and 510.0 <= fy <= 545.0:
             out.extend(((556.0, 510.0), (572.0, 470.0)))
         else:
@@ -488,25 +479,41 @@ def extend_jaw_rear_to_ear(loop_pts):
     return out
 
 
-#: Smoothly rounded East Asian almond eye lash ribbons converging to razor-sharp outer and inner corners (`x < 450`).
+#: Compact rounded eye lash ribbons flush with shortened outer porcelain rim (`x < 450`).
 EYE_LASH_CURVES = (
-    (((384.5, 537.5), (370.0, 512.0), (350.0, 487.0), (322.0, 471.5), (292.0, 470.0), (263.0, 479.0), (239.0, 493.5), (218.5, 501.0), (204.5, 502.5)),
-     ((384.5, 537.5), (367.0, 520.0), (347.0, 498.5), (321.0, 483.5), (293.0, 481.5), (266.0, 489.5), (244.0, 502.0), (224.0, 508.0), (204.5, 502.5)), 0.18, -0.58),
-    (((384.5, 537.5), (360.0, 545.5), (330.0, 549.5), (298.0, 546.5), (268.0, 536.0), (242.0, 520.0), (222.0, 509.5), (204.5, 502.5)),
-     ((384.5, 537.5), (359.0, 541.5), (329.0, 543.5), (298.0, 540.5), (271.0, 531.0), (248.0, 516.5), (227.0, 507.5), (204.5, 502.5)), 0.14, -0.56),
+    (((375.5, 533.5), (364.5, 513.0), (348.0, 493.0), (326.5, 480.5), (303.0, 478.0), (280.5, 482.5), (261.0, 493.0), (246.5, 502.5), (236.0, 507.5)),
+     ((375.5, 533.5), (362.0, 518.5), (346.0, 500.5), (325.5, 489.0), (303.0, 486.5), (282.0, 490.5), (264.0, 499.5), (250.0, 506.5), (236.0, 507.5)), 0.16, -0.54),
+    (((375.5, 533.5), (355.0, 539.5), (330.0, 542.5), (303.0, 541.5), (279.0, 535.0), (260.0, 524.0), (246.5, 514.5), (236.0, 507.5)),
+     ((375.5, 533.5), (354.0, 536.0), (330.0, 538.0), (303.0, 537.0), (281.0, 531.0), (263.5, 521.0), (250.0, 512.5), (236.0, 507.5)), 0.12, -0.52),
 )
 
 
+def round_eye_loop(ln, loop_pts):
+    """Shorten outer eye notch and round periorbital cheek borders cleanly."""
+    if not (ln.startswith('OCHEEK_') or ln.startswith('ICHEEK_')):
+        return loop_pts
+    oc, out = ln.startswith('OCHEEK_'), []
+    for px, py in loop_pts:
+        fx, fy = float(px), float(py)
+        s, mx = (-1.0 if fx < 450.0 else 1.0), 450.0 - abs(fx - 450.0)
+        if oc and 221.0 <= mx <= 290.5 and 472.0 <= fy <= 546.0:
+            w = _s01((290.5 - mx) / 14.0)
+            mx += w * 0.175 * (303.0 - mx)
+            fy += w * 0.11 * (509.5 - fy)
+            fx = 450.0 + s * (450.0 - mx)
+        elif not oc and 308.0 <= mx <= 375.0 and 472.0 <= fy <= 549.0:
+            fy += _s01(min((mx - 308.0) / 10.0, (375.0 - mx) / 10.0)) * 0.08 * (509.5 - fy)
+        out.append((fx, fy))
+    return out
+
+
 def sculpt_nose_holes(raw_holes, sx):
-    """Build sleek nose bolt bores plus anatomical teardrop dark nostrils (no screw inside nostrils)."""
+    """Build nose bolt bores plus dark teardrop nostrils without screws."""
     out = []
     for h in raw_holes:
         cx, cy = 450.0 + (h[0] - 450.0) * sx, float(h[1])
         if cy > 678.0 and abs(cx - 450.0) < 12.0:
             continue
-        if cy > 662.0:
-            sgn = -1.0 if cx < 450.0 else 1.0
-            out.append((450.0 + sgn * 24.0 * sx, 675.2, 8.6 * sx, 4.9, sgn * -0.34, 0.0))
-        else:
-            out.append((cx, cy, h[2] * sx, h[3], h[4], h[5]))
+        out.append((450.0 + (-1.0 if cx < 450.0 else 1.0) * 24.0 * sx, 675.2, 8.6 * sx, 4.9, (-1.0 if cx < 450.0 else 1.0) * -0.34, 0.0)
+                   if cy > 662.0 else (cx, cy, h[2] * sx, h[3], h[4], h[5]))
     return tuple(out)

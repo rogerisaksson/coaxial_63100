@@ -218,7 +218,7 @@ compute_heatsink = fc.compute_heatsink
 
 def _front_plate(ln, fn_z, col=SHELL_CF, rim=CRANIUM_RIM, bd=0.68, th=3.6, cr=6.6, fid=None, side=1.0):
     ez, cs = ff.faceted_args(fid, side, fn_z, fr.project_uv_batch, fr.HEAD_SX, fc.cache_key()) if fid else (fn_z, ())
-    return fr.camera_ray_planar_panel(fcon.active_loop(ln), fr.CANONICAL_CAMERAS['front'], ez, cs, 2.8, bd, th, col, rim, fcon.active_holes(ln), corner_r_px=cr)
+    return fr.camera_ray_planar_panel(ff.round_eye_loop(ln, fcon.active_loop(ln)), fr.CANONICAL_CAMERAS['front'], ez, cs, 2.8, bd, th, col, rim, fcon.active_holes(ln), corner_r_px=cr)
 
 
 def frontal_panels():
@@ -320,8 +320,8 @@ def ear_microphones():
     nrm = np.array([float(nrm0[0]), -0.045, float(nrm0[2])], float)
     nrm /= max(float(np.linalg.norm(nrm)), 1e-12)
     pos = fr.canon_to_head(pt_mm + (0.95 + p['ear_inset']) * nrm0)
-    ec = 0.0836 * fr.HEAD_SX
-    ht = min(0.0048, max(0.0038, (ec - float(pos[0]) - 0.10 * re_m) / max(0.35, float(nrm[0]))))
+    ec = 0.0858 * fr.HEAD_SX
+    ht = min(0.0054, max(0.0040, (ec - float(pos[0]) - 0.10 * re_m) / max(0.35, float(nrm[0]))))
     r2, h1, h2 = 0.72 * re_m, 0.52 * ht, 1.16 * ht
     col_t = (rev([(0.0140, -0.0030), (rc - 0.0012, -0.0030), (rc, -0.0003), (rc, 0.38 * ht), (rc - 0.0012, h1), (0.0140, h1)], 2, (0.0, 0.0), 48, FRAME_VOID)
              + rev([(0.0044, 0.0002), (re_m, 0.0002), (re_m, 0.42 * ht), (re_m - 0.0014, h1 + 0.0003), (r2 + 0.0006, h1 + 0.0003),
