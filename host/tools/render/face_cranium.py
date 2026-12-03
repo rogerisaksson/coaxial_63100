@@ -207,19 +207,19 @@ def cranium_dome_plates():
 
 
 def eval_temple_abs_x(y_mm, z_mm):
-    """Smooth ellipsoidal temple `|X|(Y, Z)`."""
+    """Smooth super-ellipsoidal temple `|X|(Y, Z)`."""
     p, fy, fz = cfg(), float(y_mm), float(z_mm)
     base = p['temp_xp'] + (p['temp_xa'] - p['temp_xp']) * _sstep(-52.0, 6.0, fz)
-    cy = 4.95 * (max(0.0, (fy - 166.5) / 25.0) ** 2.15) + 6.4 * (max(0.0, (166.5 - fy) / 24.0) ** 1.50)
-    cz = 6.8 * (max(0.0, (-28.0 - fz) / 48.0) ** 1.75) + 9.8 * (max(0.0, (fz + 28.0) / 45.0) ** 1.65)
+    cy = 5.15 * (max(0.0, (fy - 166.5) / 25.0) ** 2.15) + 4.6 * (max(0.0, (166.5 - fy) / 24.0) ** 1.50)
+    cz = 5.0 * (max(0.0, (-28.0 - fz) / 48.0) ** 1.85) + 10.2 * (max(0.0, (fz + 28.0) / 45.0) ** 3.10)
     po = fhull.panel_offset('temple-hex-bezels', fy, fz)
-    return max(32.0, min(67.20, base + 0.35 - cy - cz + po))
+    return max(32.0, min(66.15, base + 0.30 - cy - cz + po))
 
 
 def temporal_amber_vents():
     """Return `(left, right)` sculpted temple honeycomb modules."""
     raw = fcon.active_loop('PROF_TEMPLE_LOOP')
-    bolts = ((415.0, 217.3, 1.02), (699.4, 245.8, 1.02), (477.9, 309.2, 1.02), (603.5, 328.3, 1.02))
+    bolts = ((415.2, 217.9, 1.05), (696.6, 237.0, 1.05), (478.8, 300.7, 1.05), (624.0, 336.1, 1.05))
     tv = fr.profile_ray_honeycomb(fr.simplify_closed_rdp(_xform_temple(raw, raw), 0.7), 1, eval_temple_abs_x,
                                   19.8, 14.0, 0.80, 2.08, 0.58, bolts_px=bolts)
     return tv, mirror_x(tv)

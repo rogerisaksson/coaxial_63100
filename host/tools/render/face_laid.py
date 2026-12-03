@@ -238,7 +238,8 @@ def cheek_and_nose_panels():
                     - 0.36 * du * (1.0 - 0.72 * cw) - 0.34 * math.exp(-(((ax - 4.7) / 1.85) ** 2 + ((fy - 106.8) / 1.85) ** 2)))
         return (1.0 - wn) * (zn + tip + fhull.panel_offset('face-nose', fx, fy)) + wn * (eval_ic(math.copysign(min(ax + 1.4, 10.2), fx), fy) + 0.10)
 
-    nose = fr.camera_ray_planar_panel(n_lp, fcam, eval_nz, fr.nose_tip_creases_px(sx), 1.4, 0.40, 2.0, SHELL_CF, CRANIUM_RIM, n_hl, corner_r_px=3.2, inward_x=0.68)
+    nz_f, nz_c = ff.faceted_args('nose', 1.0, eval_nz, fr.project_uv_batch, fr.HEAD_SX, ck)
+    nose = fr.camera_ray_planar_panel(n_lp, fcam, nz_f, nz_c, 1.4, 0.40, 2.0, SHELL_CF, CRANIUM_RIM, n_hl, corner_r_px=1.2, inward_x=0.68)
 
     def eval_gx(y_mm, z_mm):
         fy, fz = float(y_mm), float(z_mm)
@@ -259,15 +260,15 @@ def cheek_and_nose_panels():
 def lower_jaw_and_oled_panels():
     """Build OLED, bezel, chin and jaw honeycombs."""
     p, fcam, al, prh, rdp = fc.cfg(), fr.CANONICAL_CAMERAS['front'], fcon.active_loop, fr.profile_ray_honeycomb, fr.simplify_closed_rdp
-    oled = fr.camera_ray_planar_panel(al('MOUTH_LOOP'), fcam, _eval_mouth_z, (), 1.4, 0.34, 1.8, MOUTH_SCREEN, FRAME_VOID, corner_r_px=2.0)
+    oled = fr.camera_ray_planar_panel(al('MOUTH_LOOP'), fcam, _eval_mouth_z, (), 1.4, 0.34, 1.8, MOUTH_SCREEN, FRAME_VOID, corner_r_px=0.0)
     bzh = ((18.0, 730.0), (66.0, 736.0), (138.0, 748.0), (124.0, 800.0), (60.0, 842.0))
     bzl = [(451.0 - dx, py) for dx, py in reversed(bzh)] + [(451.0 + dx, py) for dx, py in bzh]
     bezel = fr.camera_ray_planar_panel(bzl, fcam, lambda x, y: _eval_mouth_z(x, y) - 5.0, (), 0.0, 0.30, 1.8, BAFFLE_DARK, CHASSIS_CF, corner_r_px=0.0)
     subm = fr.canon_tris_to_head(csg.extrude(csg.filleted2d([(61.5, 6.8), (61.5, 34.0), (66.0, 35.0), (86.0, 31.0), (86.0, 6.8)], r=1.0, n=3), a=-12.5, b=12.5, axis=0, colour=FRAME_VOID, chamfer=0.35).tris())
     ec = lambda x, y: fhull.eval_side_midline_z(y) + p['chin_z0'] - p['chin_sx'] * (math.hypot(abs(float(x)), 5.8) - 5.8) + fhull.panel_offset('jaw-chin-cap', float(x), float(y))
-    chin = fr.camera_ray_planar_panel(al('CHIN_LOOP'), fcam, ec, (), 1.6, 0.42, 2.15, AMBER_GOLD, AMBER_DARK, fcon.active_holes('CHIN_LOOP'), corner_r_px=0.8)
-    jf = prh(fr.extend_jaw_front_to_chin(rdp(al('PROF_JAW_FRONT_LOOP'), 1.3)), 1, fcon.eval_jaw_front_x, 18.2, 10.6, 0.80, 2.26, 0.56, bolts_px=((745.1, 530.3, 0.88), (785.1, 663.9, 0.88), (666.0, 610.6, 0.88)))
-    jr = prh(fr.extend_jaw_rear_to_ear(rdp(al('PROF_JAW_REAR_LOOP'), 1.3)), 1, fcon.eval_jaw_rear_x, 16.8, 11.0, 0.80, 2.26, 0.56, bolts_px=((633.9, 467.3, 0.88), (634.1, 594.0, 0.88)))
+    chin = fr.camera_ray_planar_panel(al('CHIN_LOOP'), fcam, ec, (), 1.6, 0.42, 2.15, AMBER_GOLD, AMBER_DARK, fcon.active_holes('CHIN_LOOP'), corner_r_px=0.0)
+    jf = prh(fr.extend_jaw_front_to_chin(rdp(al('PROF_JAW_FRONT_LOOP'), 1.3)), 1, fcon.eval_jaw_front_x, 18.2, 10.6, 0.80, 2.26, 0.56, bolts_px=((744.6, 534.7, 0.96), (787.2, 658.7, 0.92)))
+    jr = prh(fr.extend_jaw_rear_to_ear(rdp(al('PROF_JAW_REAR_LOOP'), 1.3)), 1, fcon.eval_jaw_rear_x, 16.8, 11.0, 0.80, 2.26, 0.56, bolts_px=((635.1, 472.7, 0.98),))
     return {'oled_carrier_bezel': bezel + subm, 'flexible_oled_panel': oled, 'chin_amber_bridge': chin,
             'jaw_amber_rear_L': jr, 'jaw_amber_rear_R': mirror_x(jr), 'jaw_amber_front_L': jf, 'jaw_amber_front_R': mirror_x(jf)}
 

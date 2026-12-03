@@ -400,7 +400,7 @@ def camera_ray_planar_panel(pixel_loop, cam_spec, eval_plane_z, crease_lines_px=
 
 def _seat_bezel_bolt(bx, by, poly, fw):
     np = fh.np_mod()
-    p, q, lo, hi = np.asarray(poly, float), np.array([float(bx), float(by)]), 0.48 * float(fw), 0.80 * float(fw)
+    p, q, lo, hi = np.asarray(poly, float), np.array([float(bx), float(by)]), 0.44 * float(fw), 1.18 * float(fw)
     ab = np.roll(p, -1, 0) - p
     ab2 = np.maximum(np.sum(ab * ab, 1), 1e-12)
     for _ in range(14):
@@ -418,17 +418,17 @@ def _seat_bezel_bolt(bx, by, poly, fw):
 
 def profile_ray_honeycomb(prof_loop_px, side, eval_abs_x, frame_w_px=14.5, pitch_px=14.5, fill=0.70,
                           bezel_mm=2.35, chamfer_mm=0.45, frame_col=fh.AMBER_GOLD, rim_col=fh.AMBER_DARK, bolts_px=()):
-    """Build profile-ray honeycomb with frame-seated bolts."""
+    """Build profile-ray honeycomb with rounded corner lugs and frame-seated bolts."""
     cam, sgn, fw = CANONICAL_CAMERAS['profile90'], 1.0 if side < 0 else -1.0, float(frame_w_px)
     uv = [(sgn * float(x), -float(y)) for x, y in prof_loop_px]
     sm = lambda u, v, w: canon_to_head(project_profile_ray_x(sgn * float(u), -float(v), side, cam, lambda y, z: max(6.0, float(eval_abs_x(y, z)) + float(w) / SCALE_M), 0.0)[0])
     tris = fh.curved_honeycomb_bay(uv, sm, fw, float(bezel_mm) * SCALE_M, float(chamfer_mm) * SCALE_M, float(pitch_px), float(pitch_px), float(fill), 6.4, frame_col, rim_col, step=6.5)
-    rm = 0.000145 * fw
+    rm = 0.00020 * fw
     for bx, by, bs in bolts_px:
-        pt, n = project_profile_ray_x(*_seat_bezel_bolt(bx, by, prof_loop_px, fw), side, cam, eval_abs_x, 0.10)
+        pt, n = project_profile_ray_x(*_seat_bezel_bolt(bx, by, prof_loop_px, fw), side, cam, eval_abs_x, 0.08)
         s = float(bs)
-        tris += (fh.socket_bolt(canon_to_head(pt), n, min(0.0028 * s, rm), 0.00022 * s, frame_col, rim_col, 18)
-                 + fh.socket_bolt(canon_to_head(tuple(pt[k] + 0.22 * n[k] for k in range(3))), n, min(0.0020 * s, 0.72 * rm), 0.00055 * s))
+        tris += (fh.socket_bolt(canon_to_head(pt), n, min(0.0038 * s, rm), 0.00022 * s, frame_col, rim_col, 18)
+                 + fh.socket_bolt(canon_to_head(tuple(pt[k] + 0.24 * n[k] for k in range(3))), n, min(0.00245 * s, 0.72 * rm), 0.00058 * s, fh.BOLT_SOCK, fh.CRANIUM_RIM, 18))
     return tris
 
 

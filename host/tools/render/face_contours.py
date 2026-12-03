@@ -17,36 +17,35 @@ LOOP_NAMES = (
 )
 
 CONTOURS_PACKED = (
-    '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'
+    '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'
+    'RSiSYseuNkrWamN3hSFQXgvuCciwfRCkYPjrkQN7kuLU1Cif8vTQnchHTEWenlDFm/FWgN7CSAVTvw1XzXlzutpp49uk'
+    'ZTOfZK9lb+fU0dKx9a80g4ujoPwM7QkMwp6hrn6efzp4MBKP5aSQL5tL5nJHg/2k22bm8a+yee4SwpzLLROy2bKLzrSq'
+    'm/l8vaLpjRZG2C1BXke0OPubI3OH8l/8Tw6nO8Wpba/67WdBeYr7uU/5CRBymktyvaQ/2N8lchPJ8YTEj6dEbjKXiot8'
+    'RkzEeYk52OozxXKulqinaon3zlQzc1/Lj2r8YqSMN/xlfWHhVkF5g/yLVOGiO0uv53lORar+YLtYWPp7vX735tW31Nvb'
+    '93EpuBG3YrWMljJixnA1YUl6b0M0+4mERdxrZ/BxfACUr4b/GZC5wyNyLJMM9qAkeolLQoab4KTI0Ojw4fHeA6Rvbbw2'
+    'teBtNj8hJW2uVjY1XLPWahWrhEtapb6gFa2qeX87ry82+SXaLe4ql0Ag8lKa3u/BxwJD5Om9seiJkVh0MBSLjsSRXBi5'
+    '/srs8evfs+I1eenwGrr7fuFmbc6oqzc+fhvU4ObUu9GaoMmFwaX/AqIWeDg='
 )
 
 PANEL_HOLES_PX: dict[str, tuple[tuple[float, ...], ...]] = {
@@ -65,15 +64,15 @@ PANEL_HOLES_PX: dict[str, tuple[tuple[float, ...], ...]] = {
 def eval_nose_z_mm(x_mm, y_mm, zr, dz=0.0, tip_dz=0.0):
     """Evaluate C2-smooth compact mecha nose `Z(X, Y)` locked to dorsal `zr`."""
     xa, fy, fzr = abs(float(x_mm)), float(y_mm), float(zr)
-    wd = (2.65 + 0.50 * max(0.0, min(1.0, (148.0 - fy) / 33.5))) * max(0.0, min(1.0, (fy - 107.0) / 5.5))
-    ax = 0.5 * (xa - wd + math.hypot(xa - wd, 0.75)) + 0.04 * min(xa, wd)
+    wd = (3.25 + 0.85 * max(0.0, min(1.0, (148.0 - fy) / 33.5))) * max(0.0, min(1.0, (fy - 106.0) / 5.5))
+    ax = 0.5 * (xa - wd + math.hypot(xa - wd, 0.55)) + 0.03 * min(xa, wd)
     za = 62.6 + 0.05 * (fy - 130.0)
-    wt = math.exp(-(((fy - 113.5) / 8.5) ** 2))
-    aw = 9.4 + 2.1 * wt
+    wt = math.exp(-(((fy - 113.5) / 8.8) ** 2))
+    aw = 10.8 + 2.6 * wt
     u = ax / aw
     s = 0.86 * (u * u) / (1.0 + u * u)
-    zb = (fzr - 0.09 * ax) * (1.0 - s) + (za + 1.2 - 0.35 * ax) * s
-    phil_lip = 1.65 * math.exp(-(((fy - 99.8) / 4.2) ** 2 + (ax / 9.8) ** 2))
+    zb = (fzr - 0.08 * ax) * (1.0 - s) + (za + 1.3 - 0.32 * ax) * s
+    phil_lip = 1.65 * math.exp(-(((fy - 99.8) / 4.2) ** 2 + (ax / 10.8) ** 2))
     return zb + float(dz) + float(tip_dz) * wt + phil_lip
 
 _UNPACK_CACHE: list[Any] = [None, None]
@@ -378,9 +377,9 @@ def build_oled_mouth_pixels(eval_mouth_z, smile=0.0, jaw_open=0.0):
 
 
 def _mandible_quad_x(fy, fz):
-    """Unified C-infinity smooth convex mandible quadric `|X|(Y, Z)` shared by front and rear jaw bezels."""
+    """Unified C-infinity smooth convex mandible quadric `|X|(Y, Z)` flared at ear-cheek seam."""
     u, v = (float(fy) - 88.0) / 28.0, (float(fz) - 14.0) / 26.0
-    return max(12.2, 38.928 + 9.916 * u - 7.322 * v - 2.367 * u * u + 1.828 * u * v - 2.530 * v * v)
+    return max(12.2, 39.40 + 10.60 * u - 9.20 * v - 2.20 * u * u + 0.20 * u * v - 2.20 * v * v)
 
 
 def eval_jaw_front_x(y_mm, z_mm):
