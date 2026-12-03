@@ -2,24 +2,22 @@
 """Converge full-res CAD, export screw-free panel STLs, M2/M3 screws, 3MF assembly and P1S plates."""
 import argparse
 import json
-import math
 import os
 import pathlib
 import re
 import struct
 import sys
-import zipfile
 
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 import numpy as np  # noqa: E402
-from PIL import Image, ImageDraw  # noqa: E402
 
 from tools.render import csg, face_built, face_cranium as fc, face_honeycomb as fh, face_laid as fl  # noqa: E402
-from tools.render import mounting as m_draw, prints as pr, solids  # noqa: E402
+from tools.render import face_print_opt as fpo, prints as pr, solids  # noqa: E402
 
 PLATE_M, TALL_M, CORNER_M, AIR_M = pr.PLATE_M, pr.TALL_M, pr.CORNER_M, pr.AIR_M
+write_3mf = fpo.write_3mf
 
 
 def _bake_tuning_into_source(best):
@@ -113,71 +111,20 @@ def assembled_panels(screw_free=True):
     return out, head_spots + neck_spots
 
 
-def _lay_on_bed(tris):
-    """Orient `tris` (in m) flat onto bed `y = 0` minimizing height & footprint `(across_x, deep_z, tall_y)`."""
-    pts = np.concatenate([t for t, _c in tris], axis=0)
-    ctr = pts.mean(axis=0)
-    _w, axes = np.linalg.eigh(np.cov((pts - ctr).T))
-    up = axes[:, 0].copy()
-    along = (pts - ctr) @ up
-    span = max(1e-6, float(np.ptp(along)))
-    if float(np.sum(along > along.max() - 0.22 * span)) > float(np.sum(along < along.min() + 0.22 * span)):
-        up = -up
-    ref = np.array([1.0, 0.0, 0.0]) if abs(float(up[0])) < 0.9 else np.array([0.0, 1.0, 0.0])
-    side = np.cross(up, ref)
-    side /= max(float(np.linalg.norm(side)), 1e-12)
-    turn0 = np.array([side, up, np.cross(side, up)])
-    flat = pts @ turn0.T
-    best = (math.inf, turn0, np.zeros(3))
-    for deg in range(0, 90, 3):
-        c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
-        spin = np.array([[c, 0.0, -s], [0.0, 1.0, 0.0], [s, 0.0, c]])
-        sz = np.ptp(flat @ spin.T, axis=0)
-        if sz[0] * sz[2] < best[0]:
-            best = (float(sz[0] * sz[2]), spin @ turn0, sz)
-    _a, turn, sz = best
-    low = (pts @ turn.T).min(axis=0)
-    return [(t @ turn.T - low, col) for t, col in tris], (float(sz[0]), float(sz[2]), float(sz[1]))
+def _lay_on_bed(tris, printer_name='bambu_p1s', cosmetic=False):
+    """Orient `tris` (in m) onto bed `y = 0` via SO(3) overhang-minimizing optimization."""
+    bed_yup, sz, _info = fpo.optimize_orientation(tris, fpo.printer_spec(printer_name), cosmetic=cosmetic)
+    return bed_yup, sz
 
 
-def _pack_p1s_group(items):
-    """Pack `[(name, tris_bed, (across, deep, tall))]` onto `256x256x250 mm` Bambu Lab P1S plates."""
-    todo = sorted(items, key=lambda it: (-max(it[2][0], it[2][1]), -min(it[2][0], it[2][1])))
-    plates, rows = [], []
-    for name, tris, (ac, dp, tl) in todo:
-        a, d, rot90 = (ac, dp, False) if ac >= dp else (dp, ac, True)
-        for plate, lines in zip(plates, rows):
-            for line in lines:
-                x = max(line[2], CORNER_M[0] + AIR_M) if line[0] < CORNER_M[1] + AIR_M else line[2]
-                if d <= line[1] + 1e-9 and x + a <= PLATE_M - AIR_M:
-                    break
-            else:
-                z = lines[-1][0] + lines[-1][1] + AIR_M
-                if z + d > PLATE_M - AIR_M:
-                    continue
-                lines.append([z, d, AIR_M])
-                line, x = lines[-1], AIR_M
-            plate.append((name, tris, x, line[0], a, d, tl, rot90, ac))
-            line[2] = x + a + AIR_M
-            break
-        else:
-            x, z = CORNER_M[0] + AIR_M, AIR_M
-            if x + a > PLATE_M - AIR_M:
-                x, z = AIR_M, CORNER_M[1] + AIR_M
-            plates.append([(name, tris, x, z, a, d, tl, rot90, ac)])
-            rows.append([[z, d, x + a + AIR_M]])
-    return plates
+def _pack_p1s_group(items, printer_name='bambu_p1s'):
+    """Pack `[(name, tris_bed, (across, deep, tall))]` via 2D MaxRects onto commercial printer plates."""
+    return fpo.pack_plates_maxrects(items, fpo.printer_spec(printer_name))
 
 
 def _to_zup_mm(tris_yup_m):
     return [(np.stack([1e3 * np.asarray(t, float)[:, 0], -1e3 * np.asarray(t, float)[:, 2],
                        1e3 * np.asarray(t, float)[:, 1]], axis=1), col) for t, col in tris_yup_m]
-
-
-def _plate_item_tris_yup(tris, x, z, rot90, orig_ac):
-    if rot90:
-        tris = [(t[:, (2, 1, 0)] * (1.0, 1.0, -1.0) + (0.0, 0.0, orig_ac), c) for t, c in tris]
-    return [(t + (x, 0.0, z), c) for t, c in tris]
 
 
 def export_cad_glb(out_glb, preset='neutral'):
@@ -220,92 +167,11 @@ def export_cad_glb(out_glb, preset='neutral'):
     return {'path': str(out_glb), 'verts': int(len(verts)), 'faces': int(len(faces))}
 
 
-def write_3mf(objects, path):
-    """Write multi-object colored millimeter `.3mf` package (`[(name, tris_zup_mm, rgb)]`)."""
-    ct_xml = ('<?xml version="1.0" encoding="UTF-8"?>\n'
-              '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
-              '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
-              '<Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>')
-    rl_xml = ('<?xml version="1.0" encoding="UTF-8"?>\n'
-              '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-              '<Relationship Target="/3D/3dmodel.model" Id="rel0" '
-              'Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>')
-    palette, col_list = {}, []
-    for _nm, _ts, rgb in objects:
-        hx = '#%02X%02X%02XFF' % (int(rgb[0]), int(rgb[1]), int(rgb[2]))
-        if hx not in palette:
-            palette[hx] = len(col_list)
-            col_list.append(hx)
-    res_xml = ['  <basematerials id="1">'] + [f'   <base name="mat_{i}" displaycolor="{hx}"/>' for i, hx in enumerate(col_list)] + ['  </basematerials>']
-    items_xml = []
-    for oid, (name, tris_mm, rgb) in enumerate(objects, start=2):
-        pidx = palette['#%02X%02X%02XFF' % (int(rgb[0]), int(rgb[1]), int(rgb[2]))]
-        raw = np.array([t for t, _c in tris_mm], np.float64).reshape(-1, 3)
-        verts, inv = np.unique(np.round(raw, 4), axis=0, return_inverse=True)
-        faces = inv.reshape(-1, 3)
-        v_s = '\n'.join(f'     <vertex x="{v[0]:.4f}" y="{v[1]:.4f}" z="{v[2]:.4f}"/>' for v in verts)
-        t_s = '\n'.join(f'     <triangle v1="{f[0]}" v2="{f[1]}" v3="{f[2]}" pid="1" p1="{pidx}"/>' for f in faces)
-        res_xml.append(f'  <object id="{oid}" name="{name}" type="model">\n   <mesh>\n    <vertices>\n{v_s}\n    </vertices>\n    <triangles>\n{t_s}\n    </triangles>\n   </mesh>\n  </object>')
-        items_xml.append(f'  <item objectid="{oid}"/>')
-    model_xml = ('<?xml version="1.0" encoding="UTF-8"?>\n<model unit="millimeter" xml:lang="en-US" '
-                 'xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">\n <resources>\n'
-                 + '\n'.join(res_xml) + '\n </resources>\n <build>\n' + '\n'.join(items_xml) + '\n </build>\n</model>')
-    pathlib.Path(path).parent.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(path, 'w', compression=zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr('[Content_Types].xml', ct_xml)
-        zf.writestr('_rels/.rels', rl_xml)
-        zf.writestr('3D/3dmodel.model', model_xml)
-    return str(path)
-
-
-def _export_p1s_plates(by_group, plt_dir):
-    """Pack filament groups onto Bambu Lab P1S plates, write `.3mf`/`.stl`, and render `p1s_build_plates.png`."""
-    from tools.render import elbow_mount as em
-    all_plates = [(grp, p_items) for grp in ('porcelain_white', 'amber_gold', 'graphite_dark', 'carbon_structural')
-                  if grp in by_group for p_items in _pack_p1s_group(by_group[grp])]
-    plate_manifest = []
-    px, cols_grid = 680, min(3, max(1, len(all_plates)))
-    sheet = Image.new('RGB', (px * cols_grid, (px + 38) * (-(-len(all_plates) // cols_grid))), (16, 18, 22))
-    pen = ImageDraw.Draw(sheet)
-    bed_sq = np.array([(0.0, 0.0), (PLATE_M, 0.0), (PLATE_M, PLATE_M), (0.0, PLATE_M)])
-    cutter_sq = np.array([(0.0, 0.0), (CORNER_M[0], 0.0), (CORNER_M[0], CORNER_M[1]), (0.0, CORNER_M[1])])
-
-    for p_idx, (grp, p_items) in enumerate(all_plates, start=1):
-        p_tag = f'p1s_plate_{p_idx:02d}_{grp}'
-        plate_yup_draw = (em._rounded(bed_sq, -0.003, 0.0, pr.BED, r=0.001, steps=1)
-                          + em._rounded(cutter_sq, 0.0, 0.0006, (120, 46, 46), r=0.0005, steps=1))
-        plate_3mf_objs, plate_stl_mm, pcs_meta, over_pcs = [], [], [], []
-        for name, bed_yup, x, z, a, d, tl, rot90, orig_ac in p_items:
-            placed_yup = _plate_item_tris_yup(bed_yup, x, z, rot90, orig_ac)
-            plate_yup_draw += placed_yup
-            placed_zup_mm = [(1e3 * np.stack([t[:, 0], t[:, 2], t[:, 1]], axis=1), c) for t, c in placed_yup]
-            plate_3mf_objs.append((name, placed_zup_mm, placed_yup[0][1] if placed_yup else (200, 200, 200)))
-            plate_stl_mm += placed_zup_mm
-            if x + a > PLATE_M - AIR_M + 1e-6 or z + d > PLATE_M - AIR_M + 1e-6 or tl > TALL_M:
-                over_pcs.append(name)
-            pcs_meta.append({'name': name, 'at_mm': [round(1e3 * x, 1), round(1e3 * z, 1)],
-                             'footprint_mm': [round(1e3 * a, 1), round(1e3 * d, 1)], 'tall_mm': round(1e3 * tl, 1)})
-        write_3mf(plate_3mf_objs, plt_dir / f'{p_tag}.3mf')
-        csg.stl(plate_stl_mm, str(plt_dir / f'{p_tag}.stl'), scale=1.0)
-        plate_manifest.append({'plate': p_idx, 'filament': grp, 'file_3mf': f'{p_tag}.3mf',
-                               'file_stl': f'{p_tag}.stl', 'piece_count': len(p_items),
-                               'over_bounds': over_pcs, 'pieces': pcs_meta})
-        view = m_draw.draw(plate_yup_draw, yaw=28.0, pitch=48.0, px=px, half=0.62 * PLATE_M,
-                           centre=(0.5 * PLATE_M, 0.02, 0.5 * PLATE_M))
-        gx, gy = px * ((p_idx - 1) % cols_grid), (px + 38) * ((p_idx - 1) // cols_grid)
-        sheet.paste(view, (gx, gy + 38))
-        pen.text((gx + 14, gy + 10), f'P1S PLATE {p_idx}/{len(all_plates)} [{grp.upper()}] ({len(p_items)} pcs, 256x256mm)',
-                 fill=(232, 236, 244))
-    sheet_path = plt_dir / 'p1s_build_plates.png'
-    sheet.save(sheet_path)
-    return plate_manifest, sheet_path
-
-
-def build_all(out_dir):
-    """Export screw-free panel STLs, standalone M2/M3 Torx screw STLs, assembly and Bambu P1S plates."""
+def build_all(out_dir, printer='bambu_p1s', jobs=None):
+    """Export screw-free panel STLs, M2/M3 Torx screws, assembly and optimized FDM printer plates."""
     root = pathlib.Path(out_dir)
-    pan_dir, hw_dir, asm_dir, plt_dir = root / 'panels', root / 'hardware', root / 'assembly', root / 'p1s_plates'
-    for d in (pan_dir, hw_dir, asm_dir, plt_dir):
+    hw_dir, asm_dir = root / 'hardware', root / 'assembly'
+    for d in (hw_dir, asm_dir):
         d.mkdir(parents=True, exist_ok=True)
 
     m2_local, m3_local = fc.standard_torx_screw('M2'), fc.standard_torx_screw('M3')
@@ -316,19 +182,11 @@ def build_all(out_dir):
     m2_audit, m3_audit = solids.printable([t for t, _ in m2_mm]), solids.printable([t for t, _ in m3_mm])
 
     panels, fastener_spots = assembled_panels(screw_free=True)
-    panel_manifest, by_group, asm_objs_3mf, asm_all_yup = [], {}, [], []
-    for idx, (name, (tris_torso, grp)) in enumerate(panels.items(), start=1):
+    kit = fpo.export_printer_kit(panels, root, printer_name=printer, jobs=jobs, render_sheet=True)
+    asm_objs_3mf, asm_all_yup = [], []
+    for name, (tris_torso, _grp) in panels.items():
         asm_all_yup += tris_torso
         asm_objs_3mf.append((name, _to_zup_mm(tris_torso), tris_torso[0][1] if tris_torso else (200, 200, 200)))
-        bed_yup, sz = _lay_on_bed(tris_torso)
-        bed_zup_mm = [(1e3 * np.stack([t[:, 0], t[:, 2], t[:, 1]], axis=1), c) for t, c in bed_yup]
-        stl_path = pan_dir / f'{idx:02d}_{name}.stl'
-        csg.stl(bed_zup_mm, str(stl_path), scale=1.0)
-        audit = solids.printable([1e3 * t for t, _c in bed_yup])
-        panel_manifest.append({'index': idx, 'name': name, 'group': grp, 'stl': stl_path.name,
-                               'size_mm': [round(1e3 * sz[0], 1), round(1e3 * sz[1], 1), round(1e3 * sz[2], 1)],
-                               'cm3': audit['cm3'], 'open_edges': audit['open']})
-        by_group.setdefault(grp, []).append((name, bed_yup, sz))
 
     m2_placed, m3_placed = [], []
     for pt, nrm, spec in fastener_spots:
@@ -343,12 +201,11 @@ def build_all(out_dir):
     csg.stl(_to_zup_mm(asm_all_yup), str(asm_dir / 'head_and_neck_assembled.stl'), scale=1.0)
     write_3mf(asm_objs_3mf, asm_dir / 'head_and_neck_assembled.3mf')
     glb_info = export_cad_glb(asm_dir / 'head_and_neck_assembled.glb')
-    plate_manifest, sheet_path = _export_p1s_plates(by_group, plt_dir)
     face_built.render_sheets(str(asm_dir))
 
     summary = {
-        'panel_count': len(panel_manifest),
-        'open_edge_panels': [p['name'] for p in panel_manifest if p['open_edges'] > 0],
+        'printer': kit['printer'], 'panel_count': kit['panel_count'],
+        'open_edge_panels': kit['open_edge_panels'],
         'hardware_fasteners': {
             'M2x6_ISO14580_Torx_T6': {'stl': str(hw_dir / 'M2x6_ISO14580_Torx_T6.stl'),
                                       'qty': sum(1 for _p, _n, sp in fastener_spots if sp == 'M2'),
@@ -357,24 +214,29 @@ def build_all(out_dir):
                                        'qty': sum(1 for _p, _n, sp in fastener_spots if sp == 'M3'),
                                        'head_diam_mm': 5.5, 'thread_mm': 3.0, 'length_mm': 8.0, 'open_edges': m3_audit['open']},
         },
-        'p1s_plate_count': len(plate_manifest),
-        'p1s_over_bounds': [n for pm in plate_manifest for n in pm['over_bounds']],
+        'p1s_plate_count': kit['plate_count'], 'p1s_over_bounds': kit['over_bounds_panels'],
+        'pca_overhang_cm2': kit['pca_overhang_cm2'], 'optimized_overhang_cm2': kit['optimized_overhang_cm2'],
+        'overhang_reduction_pct': kit['overhang_reduction_pct'],
+        'total_bed_contact_cm2': kit['total_bed_contact_cm2'], 'support_free_count': kit['support_free_count'],
+        'total_mass_g': kit['total_mass_g'], 'total_print_hours': kit['total_print_hours'],
         'assembly_stl': str(asm_dir / 'head_and_neck_assembled.stl'),
         'assembly_3mf': str(asm_dir / 'head_and_neck_assembled.3mf'),
-        'assembly_glb': glb_info, 'plates_sheet': str(sheet_path), 'plates': plate_manifest, 'panels': panel_manifest,
+        'assembly_glb': glb_info, 'plates_sheet': kit['plates_sheet'],
+        'plates': kit['plates'], 'panels': kit['panels'],
     }
     (root / 'manifest.json').write_text(json.dumps(summary, indent=2), encoding='utf-8')
     return summary
 
 
 def main(argv=None):
-    """Run automated full-res convergence loop then generate all panel STLs, assembly and P1S plates."""
+    """Run automated full-res convergence loop then generate all panel STLs, assembly and FDM plates."""
     ap = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     ap.add_argument('--out-dir', required=True)
     ap.add_argument('--ref-dir', default=None)
     ap.add_argument('--converge', action='store_true')
     ap.add_argument('--rounds', type=int, default=1)
     ap.add_argument('--jobs', type=int, default=12)
+    ap.add_argument('--printer', default='bambu_p1s', choices=sorted(fpo.PRINTERS))
     args = ap.parse_args(argv)
 
     os.environ.setdefault('COAXIAL_ROBOT', 'gynoid_mesomorph_medium_coax')
@@ -393,9 +255,10 @@ def main(argv=None):
     if not chk['ok']:
         print('ERROR: face_built.checked() failed:', chk, file=sys.stderr)
         return 1
-    summary = build_all(args.out_dir)
+    summary = build_all(args.out_dir, printer=args.printer, jobs=args.jobs)
     print(json.dumps({k: summary[k] for k in ('panel_count', 'open_edge_panels', 'hardware_fasteners', 'p1s_plate_count',
-                                              'p1s_over_bounds', 'assembly_3mf', 'plates_sheet')}, indent=2))
+                                              'p1s_over_bounds', 'overhang_reduction_pct', 'total_mass_g', 'total_print_hours',
+                                              'assembly_3mf', 'plates_sheet')}, indent=2))
     return 0
 
 

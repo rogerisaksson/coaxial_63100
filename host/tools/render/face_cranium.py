@@ -17,7 +17,7 @@ from tools.render.face_honeycomb import (
 )
 
 TUNING = {
-    'crown_top': 88.1000, 'rx_scale': 1.0920, 'zf_scale': 1.0511, 'zb_scale': 0.9960,
+    'crown_top': 88.2000, 'rx_scale': 1.0920, 'zf_scale': 1.0511, 'zb_scale': 0.9960,
     'diam_z0': 0.0000, 'diam_sx': 0.1400, 'diam_sy': 0.0400, 'wing_zi': 0.0000,
     'wing_zo': 0.1255, 'wing_sx': 1.4650, 'brow_zm': 0.0000, 'brow_zt': 0.2550,
     'brow_sx': 1.4500, 'icheek_z0': 78.4000, 'icheek_sx': 1.0250, 'ocheek_z0': 94.6000,
@@ -120,24 +120,24 @@ def sample_head_surface_mm(phi, y_loc):
     return p0, (n / ln if ln >= 1e-6 else np.array([math.sin(phi), 0.5, math.cos(phi)], float))
 
 
-def _eval_crown_dome_mm(s_rad, c_rad, dr_sc=1.0):
-    p, ss, ux, cos_c = cfg(), _sstep, math.sin(c_rad), math.cos(c_rad)
-    cs, exp_y = cos_c * math.cos(s_rad), 0.90 + 0.24 * ss(-0.45, 0.55, s_rad)
-    uy = ((cs ** exp_y) if cs >= 0.0 else -((-cs) ** 0.88)) - 0.135 * ss(-1.02, -0.35, s_rad) * (abs(ux) ** 3.2) * (0.55 + 0.45 * ss(0.95, 0.15, s_rad))
-    u0, uz, tl = max(0.0, uy), cos_c * math.sin(s_rad), ss(-1.62, -2.02, s_rad)
-    ca = (max(0.0, 1.0 - (abs(c_rad) / 1.05) ** 2) ** 0.85) * (max(0.0, math.cos(s_rad + 0.22)) ** 0.75) * ss(-1.25, -0.5, s_rad)
-    yl = 8.0 + (p['crown_top'] - 9.0) * uy - 1.35 * (u0 ** 1.65) + 1.85 * ca - 2.0 * ss(0.05, 0.85, s_rad) * u0
-    w_dr = 1.0 - (1.0 - ss(0.15, -0.55, s_rad)) * (1.0 - ss(0.35, 0.78, abs(c_rad)) * ss(0.95, 0.35, s_rad))
+def _eval_crown_dome_mm(s, c, dr_sc=1.0):
+    p, ss, ux, cos_c, ac = cfg(), _sstep, math.sin(c), math.cos(c), abs(c)
+    ax, cs, exp_y = abs(ux), cos_c * math.cos(s), 0.86 + 0.227 * ss(-0.45, 0.55, s)
+    uy = ((cs ** exp_y) if cs >= 0 else -((-cs) ** 0.88)) - 0.135 * ss(-1.02, -0.35, s) * (ax ** 3.2) * (0.55 + 0.45 * ss(0.95, 0.15, s))
+    u0, uz, tl = max(0.0, uy), cos_c * math.sin(s), ss(-1.62, -2.02, s)
+    ca = (max(0.0, 1 - (ac / 1.05) ** 2) ** 0.85) * (max(0.0, math.cos(s + 0.331)) ** 0.897) * ss(-1.25, -0.5, s)
+    fair = 2.85 * (ax ** 1.5) * (u0 ** 1.2) * ss(0.76, 0.28, s) - 2.458 * math.exp(-(((s - 0.22) / 0.364) ** 2)) * ss(0.76, 0.42, s)
+    yl = 8 + (p['crown_top'] - 9) * uy - 1.366 * (u0 ** 1.76) + 1.85 * ca - 2.729 * ss(0.05, 0.85, s) * u0 + fair
+    w_dr = 1 - (1 - ss(0.15, -0.55, s)) * (1 - ss(0.35, 0.78, ac) * ss(0.95, 0.35, s))
     dr = (dr_sc * fhull.head_dr_mm(math.atan2(ux, uz), yl) * w_dr) if dr_sc else 0.0
-    dr_y = (0.85 - 0.18 * ss(0.84, 0.48, abs(c_rad))) * dr * u0
-    sag_t = ss(-0.48, -1.03, s_rad) * max(0.0, 1.0 - (c_rad / 0.30) ** 2)
-    occ_w = ss(-0.98, -1.36, s_rad) * (1.0 - 0.25 * ss(-1.72, -2.02, s_rad))
-    af = 82.8 - 5.2 * ss(0.55, 0.96, uy) - 64.0 * (abs(ux) ** 2.08)
-    ab = (96.2 - 3.2 * sag_t + 1.8 * occ_w - 4.4 * tl) * p['zb_scale'] + dr
-    rx_d = 69.2 - 2.2 * (u0 ** 1.3) - 3.6 * (max(0.0, abs(ux) - 0.4) ** 2) * ss(-0.95, 0.75, s_rad) - 2.6 * ss(-0.10, -0.75, s_rad) * ss(0.68, 0.92, abs(ux)) - 1.8 * ss(0.15, 0.85, s_rad) * (abs(ux) ** 1.5) - 7.8 * tl + 0.8 * dr
+    dr_y = (0.85 - 0.18 * ss(0.84, 0.48, ac)) * dr * u0
+    sag_t, occ_w = ss(-0.48, -1.03, s) * max(0.0, 1 - (c / 0.30) ** 2), ss(-0.98, -1.36, s) * (1 - 0.25 * ss(-1.72, -2.02, s))
+    af = 83.61 - 5.2 * ss(0.55, 0.96, uy) - 64.0 * (ax ** 2.08)
+    ab = (93.08 - 3.2 * sag_t + 1.8 * occ_w - 4.4 * tl) * p['zb_scale'] + dr
+    rx_d = 69.2 - 2.2 * (u0 ** 1.3) - 3.6 * (max(0.0, ax - 0.4) ** 2) * ss(-0.95, 0.75, s) - 2.6 * ss(-0.10, -0.75, s) * ss(0.68, 0.92, ax) - 1.8 * ss(0.15, 0.85, s) * (ax ** 1.5) - 7.8 * tl + 0.8 * dr
     xm, ym = rx_d * p['rx_scale'] * ux, fr.HEAD_CENTER_Y + yl + dr_y
-    ti_dz = ss(0.15, 0.77, s_rad) * fhull.panel_offset('forehead-wings', xm, ym)
-    return (xm, ym, -4.7 + (ab + (af - ab) * ss(-0.55, 0.45, uz)) * uz + ti_dz)
+    ti_dz = ss(0.15, 0.77, s) * fhull.panel_offset('forehead-wings', xm, ym)
+    return (xm, ym, -4.095 + (ab + (af - ab) * ss(-0.55, 0.45, uz)) * uz + ti_dz)
 
 
 def sample_crown_dome_mm(s_rad, c_rad):
