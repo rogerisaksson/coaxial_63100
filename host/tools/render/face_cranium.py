@@ -185,7 +185,7 @@ def _sc_band_plate(r_hi, r_lo, c0, c1, off_mm, use_arch=False):
                              4.65 * fr.SCALE_M, 0.88 * fr.SCALE_M, 4.2, CRANIUM_DARK, CRANIUM_RIM, 0.0, step=3.2)
     for bu, bv in ((-hw0 + 5.6, hs - 5.2), (hw0 - 5.6, hs - 5.2), (-hw1 + 5.6, -hs + 5.2), (hw1 - 5.6, -hs + 5.2)):
         pt, nrm = eval_sc(bu, bv)
-        tris += socket_bolt(fr.canon_to_head(pt + (off_mm + 0.06) * nrm), nrm, 0.001936, 0.000422)
+        tris += socket_bolt(fr.canon_to_head(pt + (off_mm + 0.06) * nrm), nrm, 0.00270, 0.00050)
     return tris
 
 
@@ -241,7 +241,7 @@ def _flat_plate(ctr_mm, nrm_v, pts_uv_mm, bolts_uv_mm, bsc=0.80, col=CRANIUM_DAR
     tris = curved_poly_plate(pts_uv_mm, surf_m, wall=4.65 * fr.SCALE_M, chamfer=0.88 * fr.SCALE_M,
                              corner_r=1.65, col=col, rim_col=CRANIUM_RIM, off=0.0, step=6.5)
     for bu, bv in bolts_uv_mm:
-        tris += socket_bolt(surf_m(bu, bv, 0.06 * fr.SCALE_M), n, r_out=0.0022 * bsc, h_out=0.00044 * bsc)
+        tris += socket_bolt(surf_m(bu, bv, 0.06 * fr.SCALE_M), n, r_out=0.0033 * bsc, h_out=0.00055 * bsc)
     return tris
 
 
@@ -281,9 +281,9 @@ def occipital_panels():
         xb += (_box_mm((-19.8, 19.8), sorted((yc + sgn * 16.9, yc + sgn * 22.1)), (zc - 1.8, zc + 3.4), HEX_DARK)
                + _box_mm(sorted((sgn * 16.2, sgn * 20.2)), (yc - 20.5, yc + 20.5), (zc - 1.2, zc + 4.0), FRAME_VOID)
                + _box_mm((-19.2, 19.2), sorted((yc + sgn * 9.3, yc + sgn * 13.1)), (zc + 1.2, zc + 5.2), FRAME_VOID)
-               + socket_bolt(fr.canon_to_head((sgn * 16.8, yc + 17.6, zc - 3.2)), (0.0, 0.0, -1.0), r_out=0.0020, h_out=0.00042)
-               + socket_bolt(fr.canon_to_head((sgn * 16.8, yc - 17.6, zc - 3.2)), (0.0, 0.0, -1.0), r_out=0.0020, h_out=0.00042)
-               + socket_bolt(fr.canon_to_head((sgn * 14.0, yc + 25.0, zc + 3.0)), (0.0, 0.0, -1.0), r_out=0.0018, h_out=0.00037))
+               + socket_bolt(fr.canon_to_head((sgn * 16.8, yc + 17.6, zc - 3.2)), (0.0, 0.0, -1.0), r_out=0.00272, h_out=0.00050)
+               + socket_bolt(fr.canon_to_head((sgn * 16.8, yc - 17.6, zc - 3.2)), (0.0, 0.0, -1.0), r_out=0.00272, h_out=0.00050)
+               + socket_bolt(fr.canon_to_head((sgn * 14.0, yc + 25.0, zc + 3.0)), (0.0, 0.0, -1.0), r_out=0.00250, h_out=0.00046))
     xb += fr.canon_tris_to_head(csg.sweep(csg.circle2d(2.1, fn=12), [(15.5 * math.cos(a), yc + 8.8 + 15.5 * math.sin(a), zc + 9.2)
                                                                      for a in np.linspace(0.16 * math.pi, 0.84 * math.pi, 9)], chamfer_ends=0.5, colour=AMBER_DARK).tris())
     return {'occipital_upper_L': ru_l, 'occipital_upper_R': ru_r, 'occipital_lower_L': rl_l,
@@ -318,7 +318,7 @@ def _spine_segment_neck(idx):
     rm, pos = np.array([[-1.0, 0.0, 0.0], [0.0, ct, st], [0.0, st, -ct]], float), np.array([0.0, (-3.0, 24.5, 51.5, 77.5)[idx], (-89.2, -81.4, -76.5, -73.0)[idx] + p['spine_dz']], float)
     xform = lambda ts: [((np.asarray(t, float) @ rm.T) + pos, c) for t, c in ts]
     wl_m = _canon_to_neck(xform(wing_l)) + [t for bx, by in ((16.0, 5.8), (16.4, -6.4))
-                                            for t in socket_bolt(fr.canon_to_head((np.array([-bx, by, 8.8], float) @ rm.T) + pos) + _NH, (0.0, st, -ct), r_out=0.0020, h_out=0.00045)]
+                                            for t in socket_bolt(fr.canon_to_head((np.array([-bx, by, 8.8], float) @ rm.T) + pos) + _NH, (0.0, st, -ct), r_out=0.00272, h_out=0.00052)]
     return wl_m, mirror_x(wl_m), _canon_to_neck(xform(core + knuck))
 
 
@@ -332,7 +332,7 @@ def _blade_module_left(row):
                                corner_r=2.40, frame_col=CRANIUM_DARK, rim_col=CRANIUM_RIM, hex_col=HEX_DARK, hole_col=BAFFLE_DARK, back_col=FRAME_VOID, off=0.0, step=4.8, add_back=True)
     for s_b, y_b in ((-24.0, 5.6), (9.5, 5.6), (27.5, -5.6)):
         u_b, v_b = -(s_b * ct - y_b * st), s_b * st + y_b * ct
-        bay += socket_bolt(surf_m(u_b, v_b, 0.0001), np.array([math.cos(u_b / cyl_r), 0.0, -math.sin(u_b / cyl_r)]) @ rz_m.T, r_out=0.0018, h_out=0.00040)
+        bay += socket_bolt(surf_m(u_b, v_b, 0.0001), np.array([math.cos(u_b / cyl_r), 0.0, -math.sin(u_b / cyl_r)]) @ rz_m.T, r_out=0.00250, h_out=0.00048)
     return bay
 
 
@@ -341,7 +341,7 @@ def neck_hull_panels():
     slv_l, slv_r, clav_l, clav_r, trap_l, trap_r = fhull.build_neck_and_bust_shells(cfg()['bust_rx'])
     strut_l = (_canon_to_neck(csg.sweep(csg.circle2d(3.0, fn=12), [(12.5, 72.0, -40.5), (14.0, 84.5, -38.5)], chamfer_ends=0.4, colour=CRANIUM_DARK).tris()
                               + csg.extrude(csg.circle2d(4.4, fn=16, at=(84.5, -25.5)), a=19.5, b=24.2, axis=0, colour=CRANIUM_DARK, chamfer=0.45).tris())
-               + socket_bolt(fr.canon_to_head((24.3, 84.5, -25.5)) + _NH, (1.0, 0.0, 0.0), r_out=0.0018, h_out=0.00038))
+               + socket_bolt(fr.canon_to_head((24.3, 84.5, -25.5)) + _NH, (1.0, 0.0, 0.0), r_out=0.00250, h_out=0.00046))
     out = {'neck_sleeve_L': slv_l + strut_l, 'neck_sleeve_R': slv_r + mirror_x(strut_l),
            'neck_clavicle_L': clav_l, 'neck_clavicle_R': clav_r, 'neck_trapezius_L': trap_l,
            'neck_trapezius_R': trap_r, **throat_bellows_hoses(_canon_to_neck)}
@@ -350,7 +350,7 @@ def neck_hull_panels():
         yk = csg.oriented([(zf + 4.25, 0.0), (zf + 3.95, 4.1), (zf + 2.15, 5.6), (zf + 3.05, x1),
                            (zf + 1.65, x1 + 3.2), (zf - 0.15, 14.6), (zf - 4.40, 14.6), (zf - 4.40, 0.0)], ccw=True, clean=True)
         yk_l = (_canon_to_neck(csg.extrude(yk, a=yh - 2.5, b=yh + 2.5, axis=1, colour=FRAME_VOID, chamfer=0.50).tris())
-                + socket_bolt(fr.canon_to_head((12.7, yh, zf + 0.35)) + _NH, (0.30, 0.0, 0.95), r_out=0.0019, h_out=0.00042))
+                + socket_bolt(fr.canon_to_head((12.7, yh, zf + 0.35)) + _NH, (0.30, 0.0, 0.95), r_out=0.00264, h_out=0.00048))
         kc = csg.extrude(csg.filleted2d(csg.oriented([(-3.0, yh - 2.0), (3.0, yh - 2.0), (3.5, yh + 0.9), (0.0, yh + 2.4), (-3.5, yh + 0.9)], ccw=True, clean=True), r=0.45),
                          a=zf + 3.45, b=zf + 4.65, axis=2, colour=CRANIUM_RIM, chamfer=0.32).tris()
         kt = _canon_to_neck(csg.extrude(csg.filleted2d(csg.box2d((x1 - 2.0, x1 + 2.0), (yh - 1.9, yh + 1.9)), r=0.45), a=zf + 2.35, b=zf + 3.55, axis=2, colour=CRANIUM_RIM, chamfer=0.30).tris())

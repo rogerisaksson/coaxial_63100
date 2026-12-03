@@ -231,11 +231,11 @@ def cheek_and_nose_panels():
     def eval_nz(x, y):
         fx, ax, fy, s = float(x), abs(float(x)), float(y), fc._sstep
         wn = s(3.1 - 1.1 * s(140.0, 149.0, fy), 8.6 - 1.1 * s(140.0, 149.0, fy), ax)
-        zn = fcon.eval_nose_z_mm(fx / sx, fy, fhull.eval_side_midline_z(min(153.5, fy)), p['nose_dz'], p.get('nose_tip', 0.0)) - 1.45 * s(148.5, 157.5, fy) + 0.45 * math.exp(-(((fy - 120.5) / 5.5) ** 2)) * s(5.5, 1.5, ax)
-        yr = 112.8 - 0.52 * max(0.0, ax - 2.2)
+        zn = fcon.eval_nose_z_mm(fx / sx, fy, fhull.eval_side_midline_z(min(153.5, fy)), p['nose_dz'], p.get('nose_tip', 0.0)) - 1.45 * s(148.5, 157.5, fy) + 0.70 * math.exp(-(((fy - 118.5) / 6.5) ** 2)) * s(6.0, 1.5, ax)
+        yr = 106.5 - 0.44 * max(0.0, ax - 2.2)
         du, cw, wm = max(0.0, yr - fy), s(4.2, 1.8, ax), s(7.2, 4.8, ax)
-        tip = wm * (0.28 * s(121.0, 113.2, fy) * s(6.6, 2.2, ax) * s(109.2, 112.4, fy)
-                    - 0.36 * du * (1.0 - 0.72 * cw) - 0.34 * math.exp(-(((ax - 4.7) / 1.85) ** 2 + ((fy - 106.8) / 1.85) ** 2)))
+        tip = wm * (0.18 * s(116.5, 109.5, fy) * s(6.6, 2.2, ax) * s(104.5, 108.0, fy)
+                    - 0.14 * du * (1.0 - 0.72 * cw) - 0.22 * math.exp(-(((ax - 4.7) / 1.85) ** 2 + ((fy - 104.0) / 1.85) ** 2)))
         return (1.0 - wn) * (zn + tip + fhull.panel_offset('face-nose', fx, fy)) + wn * (eval_ic(math.copysign(min(ax + 1.4, 10.2), fx), fy) + 0.10)
 
     nz_f, nz_c = ff.faceted_args('nose', 1.0, eval_nz, fr.project_uv_batch, fr.HEAD_SX, ck)
@@ -316,11 +316,11 @@ def ear_microphones():
              + rev([(0.0044, 0.0002), (re_m, 0.0002), (re_m, 0.42 * ht), (re_m - 0.0014, h1 + 0.0003), (r2 + 0.0006, h1 + 0.0003),
                     (r2 + 0.0006, h2 - 0.0008), (r2 - 0.0012, h2), (0.0044, h2)], 2, (0.0, 0.0), 48, CRANIUM_RIM)
              + rev([(r2, h1 + 0.0002), (r2 + 0.0011, h1 + 0.0002), (r2 + 0.0011, h2 - 0.0009), (r2, h2 - 0.0004)], 2, (0.0, 0.0), 48, FRAME_VOID)
-             + rev([(0.0, 0.0002), (0.0046, 0.0002), (0.0046, h2), (0.0032, h2 - 0.0008), (0.0032, h2 - 0.0022), (0.0, h2 - 0.0022)], 2, (0.0, 0.0), 24, BOLT_RIM))
+             + rev([(0.0, 0.0002), (0.0046, 0.0002), (0.0046, h2), (0.0038, h2 - 0.0008), (0.0038, h2 - 0.0022), (0.0, h2 - 0.0022)], 2, (0.0, 0.0), 24, BOLT_RIM))
     e1 = np.cross((0.0, 1.0, 0.0), nrm)
     e1 /= max(float(np.linalg.norm(e1)), 1e-12)
     bas = np.stack([e1, np.cross(nrm, e1), nrm], axis=0)
-    left = [(t @ bas + pos, c) for t, c in col_t] + socket_bolt(pos + (h2 - 0.0003) * nrm, nrm, r_out=0.0032, h_out=0.00050, fn=18)
+    left = [(t @ bas + pos, c) for t, c in col_t] + socket_bolt(pos + (h2 - 0.0003) * nrm, nrm, r_out=0.0038, h_out=0.00055, fn=18)
     mx = float(np.vstack([t for t, _ in left])[:, 0].max())
     if mx > ec + 0.0001:
         left = [(t * (ec / mx, 1.0, 1.0), c) for t, c in left]

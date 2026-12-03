@@ -64,10 +64,10 @@ PANEL_HOLES_PX: dict[str, tuple[tuple[float, ...], ...]] = {
 def eval_nose_z_mm(x_mm, y_mm, zr, dz=0.0, tip_dz=0.0):
     """Evaluate C2-smooth compact mecha nose `Z(X, Y)` locked to dorsal `zr`."""
     xa, fy, fzr = abs(float(x_mm)), float(y_mm), float(zr)
-    wd = (3.25 + 0.85 * max(0.0, min(1.0, (148.0 - fy) / 33.5))) * max(0.0, min(1.0, (fy - 106.0) / 5.5))
+    wd = (3.25 + 0.85 * max(0.0, min(1.0, (148.0 - fy) / 38.0))) * max(0.0, min(1.0, (fy - 102.5) / 5.5))
     ax = 0.5 * (xa - wd + math.hypot(xa - wd, 0.55)) + 0.03 * min(xa, wd)
     za = 62.6 + 0.05 * (fy - 130.0)
-    wt = math.exp(-(((fy - 113.5) / 8.8) ** 2))
+    wt = math.exp(-(((fy - 109.5) / 9.2) ** 2))
     aw = 10.8 + 2.6 * wt
     u = ax / aw
     s = 0.86 * (u * u) / (1.0 + u * u)

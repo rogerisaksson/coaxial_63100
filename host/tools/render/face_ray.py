@@ -391,10 +391,10 @@ def camera_ray_planar_panel(pixel_loop, cam_spec, eval_plane_z, crease_lines_px=
             if fh.SCREW_FREE_PANELS:
                 fh.FASTENER_LOG.append((tuple(float(v) for v in canon_to_head(pt_mm)), tuple(float(v) for v in nrm), 'M2'))
             else:
-                tris += fh.socket_bolt(canon_to_head(tuple(pt_mm[k] + 0.04 * nrm[k] for k in range(3))), nrm, r_out=0.00225, h_out=0.00038, col_rim=fh.CRANIUM_RIM, fn=18)
+                tris += fh.socket_bolt(canon_to_head(tuple(pt_mm[k] + 0.04 * nrm[k] for k in range(3))), nrm, r_out=0.00325, h_out=0.00050, col_rim=fh.PANEL_RIM, fn=18)
     for bpx, bpy, bsc in bolts_px:
         pt_mm, nrm = project_ray_z(bpx, bpy, cam_spec, eval_plane_z, 0.0)
-        tris += fh.socket_bolt(canon_to_head(tuple(pt_mm[k] + 0.05 * nrm[k] for k in range(3))), nrm, r_out=0.0024 * float(bsc), h_out=0.00055 * float(bsc))
+        tris += fh.socket_bolt(canon_to_head(tuple(pt_mm[k] + 0.05 * nrm[k] for k in range(3))), nrm, r_out=0.00270 * float(bsc), h_out=0.00058 * float(bsc))
     return tris
 
 
@@ -423,12 +423,12 @@ def profile_ray_honeycomb(prof_loop_px, side, eval_abs_x, frame_w_px=14.5, pitch
     uv = [(sgn * float(x), -float(y)) for x, y in prof_loop_px]
     sm = lambda u, v, w: canon_to_head(project_profile_ray_x(sgn * float(u), -float(v), side, cam, lambda y, z: max(6.0, float(eval_abs_x(y, z)) + float(w) / SCALE_M), 0.0)[0])
     tris = fh.curved_honeycomb_bay(uv, sm, fw, float(bezel_mm) * SCALE_M, float(chamfer_mm) * SCALE_M, float(pitch_px), float(pitch_px), float(fill), 6.4, frame_col, rim_col, step=6.5)
-    rm = 0.00020 * fw
+    rm = 0.000215 * fw
     for bx, by, bs in bolts_px:
         pt, n = project_profile_ray_x(*_seat_bezel_bolt(bx, by, prof_loop_px, fw), side, cam, eval_abs_x, 0.08)
         s = float(bs)
-        tris += (fh.socket_bolt(canon_to_head(pt), n, min(0.0038 * s, rm), 0.00022 * s, frame_col, rim_col, 18)
-                 + fh.socket_bolt(canon_to_head(tuple(pt[k] + 0.24 * n[k] for k in range(3))), n, min(0.00245 * s, 0.72 * rm), 0.00058 * s, fh.BOLT_SOCK, fh.CRANIUM_RIM, 18))
+        tris += (fh.socket_bolt(canon_to_head(pt), n, min(0.0041 * s, rm), 0.00024 * s, frame_col, rim_col, 18)
+                 + fh.socket_bolt(canon_to_head(tuple(pt[k] + 0.24 * n[k] for k in range(3))), n, min(0.00295 * s, 0.78 * rm), 0.00058 * s, fh.PANEL_RIM, fh.BOLT_SOCK, 18))
     return tris
 
 
