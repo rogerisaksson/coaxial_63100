@@ -299,11 +299,12 @@ def _smooth_inset_pair(p_out, rim_w, step):
     return p_back, np.asarray(bo, float), np.asarray(bi, float)
 
 
-def curved_honeycomb_bay(poly_uv, surf_fn, rim_w=0.0052, wall=0.0032, chamfer=0.0009,
-                         pitch_u=0.0054, pitch_v=0.0054, fill=0.72, corner_r=0.0040,
-                         frame_col=AMBER_GOLD, rim_col=AMBER_DARK, hex_col=HEX_DARK,
-                         hole_col=BAFFLE_DARK, back_col=FRAME_VOID, off=0.0,
-                         bolts_uv=(), bolt_r=0.0026, nrm_fn=None, step=0.0060, add_back=True):
+def curved_honeycomb_bay(
+    poly_uv, surf_fn, rim_w=0.0052, wall=0.0032, chamfer=0.0009, pitch_u=0.0054, pitch_v=0.0054,
+    fill=0.72, corner_r=0.0040, frame_col=AMBER_GOLD, rim_col=AMBER_DARK, hex_col=HEX_DARK,
+    hole_col=BAFFLE_DARK, back_col=FRAME_VOID, off=0.0, bolts_uv=(), bolt_r=0.0026,
+    nrm_fn=None, step=0.0060, add_back=True, lugs_uv=(),
+):
     """Build watertight curved beveled frame enclosing 3D dark hexagonal honeycomb."""
     np, ml = np_mod(), (min(4.6, max(0.26 * rim_w, 0.55 * corner_r)) if rim_w > 1.0 else max(0.45 * rim_w, 0.75 * corner_r))
     pts = [poly_uv[0]]
@@ -315,6 +316,8 @@ def curved_honeycomb_bay(poly_uv, surf_fn, rim_w=0.0052, wall=0.0032, chamfer=0.
     p0 = csg.oriented(np.asarray(pts if len(pts) >= 6 else poly_uv, float), ccw=True, clean=True)
     p_out = csg.oriented(csg.filleted2d(p0, r=corner_r, n=3), ccw=True, clean=True) if corner_r > 1e-4 else p0
     p_in_clean, b_out, b_in = _smooth_inset_pair(p_out, float(rim_w), float(step))
+    for lu, lv, lr in lugs_uv:
+        b_in = b_in + (0.78 * np.exp(-((b_in[:, 0] - lu) ** 2 + (b_in[:, 1] - lv) ** 2) / (lr * lr)))[:, None] * (b_in - b_out)
     ctr = b_out.mean(0)
     c_top, c_bot = np.asarray(surf_fn(float(ctr[0]), float(ctr[1]), off), float), np.asarray(surf_fn(float(ctr[0]), float(ctr[1]), off - wall), float)
     if _winding_flip(_orient_uv(surf_fn, b_out, off), c_top, c_top - c_bot):
@@ -324,11 +327,11 @@ def curved_honeycomb_bay(poly_uv, surf_fn, rim_w=0.0052, wall=0.0032, chamfer=0.
     r_ft_i, r_ft_o = _orient_uv(surf_fn, b_in + 0.14 * (b_out - b_in), off), _orient_uv(surf_fn, b_out + 0.11 * (b_in - b_out), off)
     r_ch_o, r_bt_o = _orient_uv(surf_fn, b_out, off - ch), _orient_uv(surf_fn, b_out, off - wall)
     r_bt_i, r_ch_i = _orient_uv(surf_fn, b_in, off - wall), _orient_uv(surf_fn, b_in, off - ch)
-    tris = [t for ra, rb, c in ((r_ft_i, r_ft_o, frame_col), (r_ft_o, r_ch_o, ch_col), (r_ch_o, r_bt_o, rim_col),
-                                (r_bt_o, r_bt_i, rim_col), (r_bt_i, r_ch_i, rim_col), (r_ch_i, r_ft_i, ch_col)) for t in _stitch_rings(ra, rb, c)]
+    tris = [t for ra, rb, c in (
+        (r_ft_i, r_ft_o, frame_col), (r_ft_o, r_ch_o, ch_col), (r_ch_o, r_bt_o, rim_col),
+        (r_bt_o, r_bt_i, rim_col), (r_bt_i, r_ch_i, rim_col), (r_ch_i, r_ft_i, ch_col)) for t in _stitch_rings(ra, rb, c)]
     if add_back:
-        tris += curved_poly_plate(p_in_clean, surf_fn, wall=0.0011 * (wall / 0.0032), chamfer=0.00018, corner_r=0.0,
-                                  col=back_col, rim_col=back_col, off=off - 1.16 * wall, step=step * 1.4)
+        tris += curved_poly_plate(p_in_clean, surf_fn, 0.0011 * (wall / 0.0032), 0.00018, 0.0, back_col, back_col, off - 1.16 * wall, step=step * 1.4)
     p_in, p_hl = p_in_clean, b_in + 0.06 * (b_out - b_in)
     u0, u1, v0, v1 = float(p_in[:, 0].min()), float(p_in[:, 0].max()), float(p_in[:, 1].min()), float(p_in[:, 1].max())
     mu, mv, pu, pv = 0.5 * (u0 + u1), 0.5 * (v0 + v1), float(pitch_u), float(pitch_v)
@@ -347,7 +350,7 @@ def curved_honeycomb_bay(poly_uv, surf_fn, rim_w=0.0052, wall=0.0032, chamfer=0.
             o6, i6 = np.array([cu, cv]) + uo, np.array([cu, cv]) + ui
             if not _point_in_poly(o6, p_hl).all():
                 continue
-            ot, ob, it, ib = _orient_uv(surf_fn, o6, ht), _orient_uv(surf_fn, o6, hb), _orient_uv(surf_fn, i6, ht), _orient_uv(surf_fn, i6, hb)
+            ot, ob, it, ib = (_orient_uv(surf_fn, g, h) for g, h in ((o6, ht), (o6, hb), (i6, ht), (i6, hb)))
             if flip_h:
                 ot, ob, it, ib = ot[::-1], ob[::-1], it[::-1], ib[::-1]
             for ra, rb, cc in ((ot, it, hex_col), (ib, ob, hex_col), (ib, it, hole_col), (ot, ob, hole_col)):
