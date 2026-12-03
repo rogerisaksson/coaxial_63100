@@ -400,7 +400,7 @@ def camera_ray_planar_panel(pixel_loop, cam_spec, eval_plane_z, crease_lines_px=
 
 def _seat_bezel_bolt(bx, by, poly, fw):
     np = fh.np_mod()
-    p, q, lo, hi = np.asarray(poly, float), np.array([float(bx), float(by)]), 0.44 * float(fw), 1.18 * float(fw)
+    p, q, lo, hi = np.asarray(poly, float), np.array([float(bx), float(by)]), max(0.55 * fw, 11.0), max(1.45 * fw, 22.0)
     ab = np.roll(p, -1, 0) - p
     ab2 = np.maximum(np.sum(ab * ab, 1), 1e-12)
     for _ in range(14):
@@ -418,18 +418,19 @@ def _seat_bezel_bolt(bx, by, poly, fw):
 
 def profile_ray_honeycomb(prof_loop_px, side, eval_abs_x, frame_w_px=14.5, pitch_px=14.5, fill=0.70,
                           bezel_mm=2.35, chamfer_mm=0.45, frame_col=fh.AMBER_GOLD, rim_col=fh.AMBER_DARK, bolts_px=()):
-    """Build profile-ray honeycomb with rounded corner lugs and frame-seated bolts."""
-    cam, sgn, fw = CANONICAL_CAMERAS['profile90'], 1.0 if side < 0 else -1.0, float(frame_w_px)
-    uv = [(sgn * float(x), -float(y)) for x, y in prof_loop_px]
-    sm = lambda u, v, w: canon_to_head(project_profile_ray_x(sgn * float(u), -float(v), side, cam, lambda y, z: max(6.0, float(eval_abs_x(y, z)) + float(w) / SCALE_M), 0.0)[0])
-    sb = [(*_seat_bezel_bolt(bx, by, prof_loop_px, fw), float(bs)) for bx, by, bs in bolts_px]
-    lugs = [(sgn * x, -y, 1.45 * fw) for x, y, _ in sb] if frame_col == fh.AMBER_GOLD else ()
+    """Build profile-ray honeycomb with coaxial screw cylinders."""
+    cam, sgn, am = CANONICAL_CAMERAS['profile90'], 1.0 if side < 0 else -1.0, frame_col == fh.AMBER_GOLD
+    fw = min(frame_w_px, 15.0) if am else float(frame_w_px)
+    uv = [(sgn * x, -y) for x, y in prof_loop_px]
+    sm = lambda u, v, w: canon_to_head(project_profile_ray_x(sgn * u, -v, side, cam, lambda y, z: max(6.0, eval_abs_x(y, z) + w / SCALE_M), 0)[0])
+    sb = [(*_seat_bezel_bolt(x, y, prof_loop_px, fw), float(s)) for x, y, s in bolts_px]
+    lugs = [(sgn * x, -y, 15.5 * s) for x, y, s in sb] if am else ()
     tris = fh.curved_honeycomb_bay(uv, sm, fw, bezel_mm * SCALE_M, chamfer_mm * SCALE_M, pitch_px, pitch_px, fill, 6.4, frame_col, rim_col, step=6.5, lugs_uv=lugs)
-    rm = 0.00027 * fw
     for x, y, s in sb:
-        pt, n = project_profile_ray_x(x, y, side, cam, eval_abs_x, 0.04)
-        tris += (fh.socket_bolt(canon_to_head(pt), n, min(0.0052 * s, rm), 0.00022 * s, frame_col, rim_col, 18)
-                 + fh.socket_bolt(canon_to_head(tuple(pt[k] + 0.22 * n[k] for k in range(3))), n, min(0.00295 * s, 0.72 * rm), 0.00056 * s, fh.PANEL_RIM, fh.BOLT_SOCK, 18))
+        pt, n = project_profile_ray_x(x, y, side, cam, eval_abs_x, 0.02)
+        rc = min(0.0050 * s, 0.0054 if am else 0.00024 * fw)
+        tris += (fh.socket_bolt(canon_to_head(pt), n, rc, 0.00026 * s, frame_col, rim_col, 24)
+                 + fh.socket_bolt(canon_to_head([pt[k] + 0.24 * n[k] for k in range(3)]), n, min(0.00295 * s, 0.68 * rc), 0.00054 * s, fh.PANEL_RIM, fh.BOLT_SOCK, 18))
     return tris
 
 

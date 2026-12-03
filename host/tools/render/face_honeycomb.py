@@ -122,11 +122,13 @@ def socket_bolt(pt, nrm, r_out=0.0022, h_out=0.0005, col_rim=BOLT_RIM, col_sock=
     ca, sa = np.cos(ang), np.sin(ang)
     star = (0.50 * ro * (0.72 + 0.28 * np.cos(6.0 * ang))) if is_screw else np.full(m, 0.56 * ro)
     ring = lambda rad, h: p0[None, :] + h * n[None, :] + (np.asarray(rad, float)[:, None] if np.ndim(rad) > 0 else float(rad)) * (ca[:, None] * e1[None, :] + sa[:, None] * e2[None, :])
-    r0, r1, r2, r3, r4 = ring(ro, -0.0008), ring(ro, 0.35 * h_out), ring(0.86 * ro, h_out), ring(star, h_out), ring(0.92 * star, 0.12 * h_out)
-    cb, ct, tris = p0 - 0.0008 * n, p0 + 0.10 * h_out * n, []
-    for ra, rb, col in ((r0, r1, col_rim), (r1, r2, col_rim), (r2, r3, col_rim), (r3, r4, col_sock)):
+    ic = (col_rim == AMBER_GOLD)
+    d0, cw, cc = (-0.0023, (196, 128, 48), col_sock) if ic else (-0.0008, col_rim, col_rim)
+    r0, r1, r2, r3, r4 = ring(ro, d0), ring(ro, 0.35 * h_out), ring(0.86 * ro, h_out), ring(star, h_out), ring(0.92 * star, 0.12 * h_out)
+    cb, ct, tris = p0 + d0 * n, p0 + 0.10 * h_out * n, []
+    for ra, rb, col in ((r0, r1, cc), (r1, r2, cw), (r2, r3, col_rim), (r3, r4, col_sock)):
         tris += _stitch_rings(ra, rb, col)
-    return tris + [t for k in range(m) for kn in ((k + 1) % m,) for t in ((np.stack((ct, r4[k], r4[kn])), col_sock), (np.stack((cb, r0[kn], r0[k])), col_rim))]
+    return tris + [t for k in range(m) for kn in ((k + 1) % m,) for t in ((np.stack((ct, r4[k], r4[kn])), col_sock), (np.stack((cb, r0[kn], r0[k])), cc))]
 
 
 def _orient_uv(surf_fn, loop_uv, off):
@@ -316,8 +318,6 @@ def curved_honeycomb_bay(
     p0 = csg.oriented(np.asarray(pts if len(pts) >= 6 else poly_uv, float), ccw=True, clean=True)
     p_out = csg.oriented(csg.filleted2d(p0, r=corner_r, n=3), ccw=True, clean=True) if corner_r > 1e-4 else p0
     p_in_clean, b_out, b_in = _smooth_inset_pair(p_out, float(rim_w), float(step))
-    for lu, lv, lr in lugs_uv:
-        b_in = b_in + (0.78 * np.exp(-((b_in[:, 0] - lu) ** 2 + (b_in[:, 1] - lv) ** 2) / (lr * lr)))[:, None] * (b_in - b_out)
     ctr = b_out.mean(0)
     c_top, c_bot = np.asarray(surf_fn(float(ctr[0]), float(ctr[1]), off), float), np.asarray(surf_fn(float(ctr[0]), float(ctr[1]), off - wall), float)
     if _winding_flip(_orient_uv(surf_fn, b_out, off), c_top, c_top - c_bot):
@@ -345,7 +345,7 @@ def curved_honeycomb_bay(
         cv, us_off = mv + jr * rise, (0.5 * pu if (jr & 1) else 0.0)
         for ic in range(-nu_c, nu_c + 1):
             cu = mu + ic * pu + us_off
-            if not _point_in_poly(np.array([[cu, cv]]), p_in)[0]:
+            if not _point_in_poly(np.array([[cu, cv]]), p_in)[0] or any((cu - lu) ** 2 + (cv - lv) ** 2 < lr * lr for lu, lv, lr in lugs_uv):
                 continue
             o6, i6 = np.array([cu, cv]) + uo, np.array([cu, cv]) + ui
             if not _point_in_poly(o6, p_hl).all():
