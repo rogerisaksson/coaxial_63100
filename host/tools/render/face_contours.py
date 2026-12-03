@@ -17,37 +17,36 @@ LOOP_NAMES = (
 )
 
 CONTOURS_PACKED = (
-    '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'
+    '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'
 )
 
 PANEL_HOLES_PX: dict[str, tuple[tuple[float, ...], ...]] = {
@@ -378,32 +377,21 @@ def build_oled_mouth_pixels(eval_mouth_z, smile=0.0, jaw_open=0.0):
     return tris + fh.shell_patch(g_in, 0.00015, 0.00003, cav, (0.0, 0.030, 0.040), (236, 214, 220))
 
 
-def _jaw_front_base(fy, fz):
-    from tools.render import face_cranium as fc, face_hull as fhull
-    ss = fc._sstep
-    m_ed = (25.6 + 0.36 * (fy - 80.0)) if fy >= 80.0 else (12.4 + 13.2 * (max(0.0, (fy - 69.2) / 10.8) ** 0.9))
-    xf = (m_ed + 3.85 * ss(68.2, 74.5, fy)) if fy >= 68.5 else (12.2 + 0.4 * max(0.0, (fy - 61.5) / 7.0))
-    zr, zf = 4.0 + 0.36 * max(0.0, fy - 78.0), 34.2 + 15.0 * (max(0.0, min(1.0, (94.0 - fy) / 26.0)) ** 1.08)
-    xc = min(60.5 - 0.46 * max(0.0, fz), (42.8 + 0.46 * (fy - 80.0)) if fy >= 80.0 else (12.8 + 30.0 * ((max(0.0, fy - 61.5) / 18.5) ** 0.84)))
-    xl, uz = min(fhull.front_jaw_max_x(fy, fz) - 1.15, xc), max(0.0, min(1.0, (fz - zr) / max(4.5, zf - zr)))
-    wt, wa = ss(92.0, 108.0, fy), ss(71.2, 68.5, fy) * ss(39.0, 44.0, fz)
-    raw = (xf + (max(xf + 1.2, xl) - xf) * ((1.0 - uz) ** 0.60)) * (1.0 - wt) + xl * wt
-    return raw * (1.0 - wa) + (12.4 + 0.08 * max(0.0, fy - 62.0)) * wa
+def _mandible_quad_x(fy, fz):
+    """Unified C-infinity smooth convex mandible quadric `|X|(Y, Z)` shared by front and rear jaw bezels."""
+    u, v = (float(fy) - 88.0) / 28.0, (float(fz) - 14.0) / 26.0
+    return max(12.2, 38.928 + 9.916 * u - 7.322 * v - 2.367 * u * u + 1.828 * u * v - 2.530 * v * v)
 
 
 def eval_jaw_front_x(y_mm, z_mm):
-    """Convex mandible `|X|(Y, Z)`."""
+    """Smooth convex front mandible `|X|(Y, Z)`."""
     from tools.render import face_hull as fhull
     fy, fz = float(y_mm), float(z_mm)
-    return max(12.2, _jaw_front_base(fy, fz) + fhull.panel_offset('jaw-front-hex', fy, fz))
+    return max(12.2, _mandible_quad_x(fy, fz) + fhull.panel_offset('jaw-front-hex', fy, fz))
 
 
 def eval_jaw_rear_x(y_mm, z_mm):
-    """Rear mandible `|X|(Y, Z)`."""
-    from tools.render import face_cranium as fc, face_hull as fhull
+    """Smooth convex rear mandible `|X|(Y, Z)` co-planar with front jaw."""
+    from tools.render import face_hull as fhull
     fy, fz = float(y_mm), float(z_mm)
-    zs = 4.0 + 0.36 * max(0.0, fy - 78.0)
-    tk = 2.0 * fc._sstep(102.0, 120.5, fy) * fc._sstep(15.4, 7.2, fz)
-    b = min(fhull.front_jaw_max_x(fy, fz) - 1.15, 56.5 - 0.12 * max(0.0, 8.0 - fz), 60.5 - 0.44 * max(0.0, fz),
-            46.5 + 0.42 * (fy - 86.0), _jaw_front_base(fy, max(fz, zs)) + 0.50 * max(0.0, zs - fz)) - tk
-    return max(12.2, b + fhull.panel_offset('jaw-rear-hex', fy, fz))
+    return max(12.2, _mandible_quad_x(fy, fz) + fhull.panel_offset('jaw-rear-hex', fy, fz))

@@ -480,20 +480,14 @@ def round_eye_loop(ln, loop_pts):
         return out
     if not (ln.startswith('OCHEEK_') or ln.startswith('ICHEEK_')):
         return loop_pts
-    oc, out, ins = ln.startswith('OCHEEK_'), [], False
-    for px, py in loop_pts:
-        fx, fy = float(px), float(py)
-        s, mx = (-1.0 if fx < 450.0 else 1.0), 450.0 - abs(fx - 450.0)
-        if oc and 221.0 <= mx <= 289.5 and 473.0 <= fy <= 544.5:
-            if not ins:
-                ins = True; out.extend((450.0 + s * (450.0 - ax), ay) for ax, ay in (_OC_EYE_ARC if s < 0.0 else reversed(_OC_EYE_ARC)))
-            continue
-        if not oc and 308.0 <= mx <= 380.5 and 471.5 <= fy <= 539.2 and (fy < 536.0 or mx >= 373.0):
-            if not ins:
-                ins = True; out.extend((450.0 + s * (450.0 - ax), ay) for ax, ay in (_IC_UPPER_ARC if s < 0.0 else reversed(_IC_UPPER_ARC)))
-            continue
-        out.append((fx, fy))
-    return out
+    pts = [(float(x), float(y)) for x, y in loop_pts]
+    n, s = len(pts), (-1.0 if sum(p[0] for p in pts) < 450.0 * len(pts) else 1.0)
+    arc = [(450.0 + s * (450.0 - ax), ay) for ax, ay in (_OC_EYE_ARC if ln.startswith('OCHEEK_') else _IC_UPPER_ARC)]
+    arc = arc if s < 0.0 else list(reversed(arc))
+    i0, i1 = (min(range(n), key=lambda i, q=q: math.hypot(pts[i][0] - q[0], pts[i][1] - q[1])) for q in (arc[0], arc[-1]))
+    if (i1 - i0) % n > (i0 - i1) % n:
+        i0, i1, arc = i1, i0, list(reversed(arc))
+    return (pts[:i0] + arc + pts[i1 + 1:]) if i0 <= i1 else (arc + pts[i1 + 1:i0])
 
 
 def sculpt_nose_holes(raw_holes, sx):

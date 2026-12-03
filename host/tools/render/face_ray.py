@@ -398,52 +398,54 @@ def camera_ray_planar_panel(pixel_loop, cam_spec, eval_plane_z, crease_lines_px=
     return tris
 
 
+def _seat_bezel_bolt(bx, by, poly, fw):
+    np = fh.np_mod()
+    p, q, lo, hi = np.asarray(poly, float), np.array([float(bx), float(by)]), 0.48 * float(fw), 0.80 * float(fw)
+    ab = np.roll(p, -1, 0) - p
+    ab2 = np.maximum(np.sum(ab * ab, 1), 1e-12)
+    for _ in range(14):
+        cp = p + np.clip(np.sum((q - p) * ab, 1) / ab2, 0.0, 1.0)[:, None] * ab
+        c = cp[int(np.argmin(np.sum((q - cp) ** 2, 1)))]
+        ins = bool(fh._point_in_poly(q[None], p)[0])
+        v = (q - c) if ins else (c - q)
+        ln = float(np.linalg.norm(v))
+        sd = ln if ins else -ln
+        if ln < 1e-6 or lo <= sd <= hi:
+            break
+        q = q + (min(4.0, lo - sd + 0.3) if sd < lo else -min(4.0, sd - hi + 0.3)) * v / ln
+    return float(q[0]), float(q[1])
+
+
 def profile_ray_honeycomb(prof_loop_px, side, eval_abs_x, frame_w_px=14.5, pitch_px=14.5, fill=0.70,
-                          bezel_mm=2.35, chamfer_mm=0.45, frame_col=fh.AMBER_GOLD, rim_col=fh.AMBER_DARK,
-                          bolts_px=()):
-    """Build profile-ray honeycomb."""
-    cam, sgn = CANONICAL_CAMERAS['profile90'], 1.0 if side < 0 else -1.0
-    uv_loop = [(sgn * float(px), -float(py)) for px, py in prof_loop_px]
-    surf_m = lambda u, v, w: canon_to_head(project_profile_ray_x(sgn * float(u), -float(v), side, cam, lambda y, z: max(6.0, float(eval_abs_x(y, z)) + float(w) / SCALE_M), 0.0)[0])
-    tris = fh.curved_honeycomb_bay(uv_loop, surf_m, float(frame_w_px), float(bezel_mm) * SCALE_M, float(chamfer_mm) * SCALE_M,
-                                   float(pitch_px), float(pitch_px), float(fill), 6.4, frame_col, rim_col, step=6.5)
-    for bpx, bpy, bsc in bolts_px:
-        pt, nrm = project_profile_ray_x(bpx, bpy, side, cam, eval_abs_x, 0.12)
-        s = float(bsc)
-        tris += (fh.socket_bolt(canon_to_head(pt), nrm, 0.0034 * s, 0.00024 * s, frame_col, rim_col, 18)
-                 + fh.socket_bolt(canon_to_head(tuple(pt[k] + 0.24 * nrm[k] for k in range(3))), nrm, 0.0023 * s, 0.00062 * s))
+                          bezel_mm=2.35, chamfer_mm=0.45, frame_col=fh.AMBER_GOLD, rim_col=fh.AMBER_DARK, bolts_px=()):
+    """Build profile-ray honeycomb with frame-seated bolts."""
+    cam, sgn, fw = CANONICAL_CAMERAS['profile90'], 1.0 if side < 0 else -1.0, float(frame_w_px)
+    uv = [(sgn * float(x), -float(y)) for x, y in prof_loop_px]
+    sm = lambda u, v, w: canon_to_head(project_profile_ray_x(sgn * float(u), -float(v), side, cam, lambda y, z: max(6.0, float(eval_abs_x(y, z)) + float(w) / SCALE_M), 0.0)[0])
+    tris = fh.curved_honeycomb_bay(uv, sm, fw, float(bezel_mm) * SCALE_M, float(chamfer_mm) * SCALE_M, float(pitch_px), float(pitch_px), float(fill), 6.4, frame_col, rim_col, step=6.5)
+    rm = 0.000145 * fw
+    for bx, by, bs in bolts_px:
+        pt, n = project_profile_ray_x(*_seat_bezel_bolt(bx, by, prof_loop_px, fw), side, cam, eval_abs_x, 0.10)
+        s = float(bs)
+        tris += (fh.socket_bolt(canon_to_head(pt), n, min(0.0028 * s, rm), 0.00022 * s, frame_col, rim_col, 18)
+                 + fh.socket_bolt(canon_to_head(tuple(pt[k] + 0.22 * n[k] for k in range(3))), n, min(0.0020 * s, 0.72 * rm), 0.00055 * s))
     return tris
 
 
-_MOUTH_HALF = (
-    (449.0, 727.0), (416.0, 724.5), (382.0, 717.5), (348.0, 707.5), (316.0, 696.0),
-    (289.0, 686.5), (277.0, 689.0), (272.0, 700.0), (271.5, 713.0), (282.5, 747.5),
-    (294.5, 782.0), (307.0, 811.5), (319.5, 826.0), (339.5, 841.0), (363.5, 855.5),
-    (383.5, 865.5), (396.5, 858.5), (412.5, 853.5), (430.0, 851.0), (449.0, 850.8),
-)
+_MOUTH_HALF = ((449, 727), (416, 724.5), (382, 717.5), (348, 707.5), (316, 696), (289, 686.5), (277, 689), (272, 700), (271.5, 713), (282.5, 747.5), (294.5, 782), (307, 811.5), (319.5, 826), (339.5, 841), (363.5, 855.5), (383.5, 865.5), (396.5, 858.5), (412.5, 853.5), (430, 851), (449, 850.8))
 
 
 def lift_mouth_corners(_loop_pts):
-    """Return symmetric REF-matched mouth shield contour."""
-    return list(_MOUTH_HALF) + [(898.0 - x, y) for x, y in reversed(_MOUTH_HALF[1:-1])]
+    return [(float(x), float(y)) for x, y in _MOUTH_HALF] + [(898.0 - x, float(y)) for x, y in reversed(_MOUTH_HALF[1:-1])]
 
 
 def nose_tip_creases_px(sx):
-    """Return UV crease segments for nose dorsal bridge and alar ridges."""
-    f = float(sx)
-    dc, da, dt = 14.5 * f, 34.5 * f, 17.2 * f
-    return (((450.0 - dc, -475.0), (450.0 - dt, -646.0)),
-            ((450.0 + dc, -475.0), (450.0 + dt, -646.0)),
-            ((450.0 - dt, -646.0), (450.0 + dt, -646.0)),
-            ((450.0 - dt, -646.0), (450.0 - da, -666.5)),
-            ((450.0 + dt, -646.0), (450.0 + da, -666.5)))
+    dc, da, dt = 14.5 * float(sx), 34.5 * float(sx), 17.2 * float(sx)
+    return (((450 - dc, -475), (450 - dt, -646)), ((450 + dc, -475), (450 + dt, -646)), ((450 - dt, -646), (450 + dt, -646)), ((450 - dt, -646), (450 - da, -666.5)), ((450 + dt, -646), (450 + da, -666.5)))
 
 
-def extend_jaw_front_to_chin(loop_pts):
-    """Preserve profile-traced front mandible contour."""
-    return [(float(x), float(y)) for x, y in loop_pts]
+def extend_jaw_front_to_chin(lp):
+    return [(float(x), float(y)) for x, y in lp]
 
 
-def extend_jaw_rear_to_ear(loop_pts):
-    """Preserve profile-traced rear mandible contour."""
-    return [(float(x), float(y)) for x, y in loop_pts]
+extend_jaw_rear_to_ear = extend_jaw_front_to_chin

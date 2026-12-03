@@ -213,13 +213,13 @@ def eval_temple_abs_x(y_mm, z_mm):
     cy = 4.95 * (max(0.0, (fy - 166.5) / 25.0) ** 2.15) + 6.4 * (max(0.0, (166.5 - fy) / 24.0) ** 1.50)
     cz = 6.8 * (max(0.0, (-28.0 - fz) / 48.0) ** 1.75) + 9.8 * (max(0.0, (fz + 28.0) / 45.0) ** 1.65)
     po = fhull.panel_offset('temple-hex-bezels', fy, fz)
-    return max(32.0, min(65.95, base + 0.35 - cy - cz + po))
+    return max(32.0, min(67.20, base + 0.35 - cy - cz + po))
 
 
 def temporal_amber_vents():
     """Return `(left, right)` sculpted temple honeycomb modules."""
     raw = fcon.active_loop('PROF_TEMPLE_LOOP')
-    bolts = ((412.0, 232.0, 1.12), (688.0, 234.0, 1.12), (462.0, 314.0, 1.12), (608.0, 338.0, 1.12))
+    bolts = ((415.0, 217.3, 1.02), (699.4, 245.8, 1.02), (477.9, 309.2, 1.02), (603.5, 328.3, 1.02))
     tv = fr.profile_ray_honeycomb(fr.simplify_closed_rdp(_xform_temple(raw, raw), 0.7), 1, eval_temple_abs_x,
                                   19.8, 14.0, 0.80, 2.08, 0.58, bolts_px=bolts)
     return tv, mirror_x(tv)
