@@ -267,7 +267,7 @@ def lower_jaw_and_oled_panels():
     subm = fr.canon_tris_to_head(csg.extrude(csg.filleted2d([(61.5, 6.8), (61.5, 34.0), (66.0, 35.0), (86.0, 31.0), (86.0, 6.8)], r=1.0, n=3), a=-12.5, b=12.5, axis=0, colour=FRAME_VOID, chamfer=0.35).tris())
     ec = lambda x, y: fhull.eval_side_midline_z(y) + p['chin_z0'] - p['chin_sx'] * (math.hypot(abs(float(x)), 5.8) - 5.8) + fhull.panel_offset('jaw-chin-cap', float(x), float(y))
     chin = fr.camera_ray_planar_panel(al('CHIN_LOOP'), fcam, ec, (), 1.6, 0.42, 2.15, AMBER_GOLD, AMBER_DARK, fcon.active_holes('CHIN_LOOP'), corner_r_px=0.0)
-    jf = prh(fr.extend_jaw_front_to_chin(rdp(al('PROF_JAW_FRONT_LOOP'), 1.3)), 1, fcon.eval_jaw_front_x, 18.2, 10.6, 0.80, 2.26, 0.56, bolts_px=((744.6, 534.7, 0.96), (787.2, 658.7, 0.92)))
+    jf = prh(fcon.extend_jaw_front_to_chin(rdp(al('PROF_JAW_FRONT_LOOP'), 1.3)), 1, fcon.eval_jaw_front_x, 18.2, 10.6, 0.80, 2.26, 0.56, bolts_px=((744.6, 534.7, 0.96), (787.2, 658.7, 0.92)))
     jr = prh(fr.extend_jaw_rear_to_ear(rdp(al('PROF_JAW_REAR_LOOP'), 1.3)), 1, fcon.eval_jaw_rear_x, 16.8, 11.0, 0.80, 2.26, 0.56, bolts_px=((635.1, 472.7, 0.98),))
     return {'oled_carrier_bezel': bezel + subm, 'flexible_oled_panel': oled, 'chin_amber_bridge': chin,
             'jaw_amber_rear_L': jr, 'jaw_amber_rear_R': mirror_x(jr), 'jaw_amber_front_L': jf, 'jaw_amber_front_R': mirror_x(jf)}

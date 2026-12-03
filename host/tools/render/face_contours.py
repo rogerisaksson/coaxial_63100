@@ -382,11 +382,21 @@ def _mandible_quad_x(fy, fz):
     return max(12.2, 39.40 + 10.60 * u - 9.20 * v - 2.20 * u * u + 0.20 * u * v - 2.20 * v * v)
 
 
+def _ss(a, b, x):
+    t = max(0.0, min(1.0, (x - a) / (b - a)))
+    return t * t * (3.0 - 2.0 * t)
+
+
 def eval_jaw_front_x(y_mm, z_mm):
-    """Smooth convex front mandible `|X|(Y, Z)`."""
+    """Smooth convex front mandible `|X|(Y, Z)` with chin-seam convergence taper."""
     from tools.render import face_hull as fhull
     fy, fz = float(y_mm), float(z_mm)
-    return max(12.2, _mandible_quad_x(fy, fz) + fhull.panel_offset('jaw-front-hex', fy, fz))
+    return max(10.8, _mandible_quad_x(fy, fz) + fhull.panel_offset('jaw-front-hex', fy, fz) - 4.8 * _ss(36.0, 48.0, fz) * _ss(73.5, 62.5, fy))
+
+
+def extend_jaw_front_to_chin(lp):
+    """Extend anterior chin-adjacent jaw-front vertices flush along chin lateral bevel."""
+    return [(max(float(x), min(float(x) + 22.0, 825.6 - 0.69 * (float(y) - 642.6))) if float(x) > 782.0 and float(y) > 635.0 else float(x), float(y)) for x, y in lp]
 
 
 def eval_jaw_rear_x(y_mm, z_mm):
