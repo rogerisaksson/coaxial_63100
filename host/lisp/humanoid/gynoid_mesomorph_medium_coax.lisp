@@ -6,3 +6,9 @@
 
 (include "builds/gynoid_mesomorph_medium_coax.manifest.lisp")
 (extends "gynoid_mesomorph_medium.lisp")
+
+;; Hard obstacle impact above the robot's soles (past 0.30 of its weight, well above a doorway jamb graze):
+;; cap forward drive so the compliant coaxial ankle roll does not yaw and slip past a trunk into brake.
+(defsituation braced (pushed above 0.30) (borne below 0.5)
+  (blend_duration 500ms)
+  (cpg_config (amplitude mode_sagittal_drive 0.35)))
