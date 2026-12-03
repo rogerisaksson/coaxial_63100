@@ -396,11 +396,13 @@ def eval_jaw_front_x(y_mm, z_mm):
 
 def extend_jaw_front_to_chin(lp):
     """Extend anterior chin-adjacent jaw-front vertices flush along chin lateral bevel."""
-    return [(max(float(x), min(float(x) + 22.0, 825.6 - 0.69 * (float(y) - 642.6))) if float(x) > 782.0 and float(y) > 635.0 else float(x), float(y)) for x, y in lp]
+    return [(max(float(x), min(float(x) + 22.0, 825.6 - 0.69 * (float(y) - 642.6))) if float(x) > 782.0 and float(y) > 635.0 else float(x),
+             float(y) + (5.5 * _ss(764.0, 795.0, float(x)) if float(x) > 764.0 and float(y) > 670.0 else 0.0)) for x, y in lp]
 
 
 def eval_jaw_rear_x(y_mm, z_mm):
-    """Smooth convex rear mandible `|X|(Y, Z)` co-planar with front jaw."""
+    """Smooth convex rear mandible `|X|(Y, Z)` flared near ear and tapered along lower flank."""
     from tools.render import face_hull as fhull
     fy, fz = float(y_mm), float(z_mm)
-    return max(12.2, _mandible_quad_x(fy, fz) + fhull.panel_offset('jaw-rear-hex', fy, fz))
+    return max(12.2, _mandible_quad_x(fy, fz) + fhull.panel_offset('jaw-rear-hex', fy, fz)
+               + 3.2 * _ss(98.0, 116.0, fy) * _ss(10.0, -10.0, fz) - 4.2 * _ss(104.0, 86.0, fy))

@@ -108,9 +108,46 @@ def mesh_and_seam_audit():
         if len(sn) and len(si_m):
             in_steps.append(abs(float(sn.min()) - float(si_m.max())))
     in_step = max(in_steps or [0.0])
+    import math
+    from machine.eyes import gimbal, stereo
+    from tools.render import face_built as fb_mod, face_facets as ff_mod, face_hull as fhull_mod
+    at0 = np.array([0.5 * float(stereo.BASELINE_M), float(gimbal.EYES[1]), float(gimbal.EYES[2])])
+    eo_c = np.array([fr.head_to_canon(p) for p in np.vstack([t for t, _ in fb_mod.eye_oled_local()]) + at0])
+    ec_l = np.asarray(fcon.active_loop('EYE_CUP_L_LOOP'), float)
+    mp = ec_l[int(np.argmin(ec_l[:, 0]))]
+    m3 = np.asarray(fr.project_ray_z(mp[0], mp[1], fcam, lambda x, y: fl._eval_icheek_z(x, y) + fhull_mod.panel_offset('face-inner-cheeks', x, y))[0], float)
+    op_c = np.array([fr.head_to_canon(p) for p in np.vstack([t for t, _ in cp_p['orbital_pillar_L']])])
+    ms_c = op_c[(op_c[:, 0] < 14.0) & (op_c[:, 1] >= 130.0) & (op_c[:, 1] <= 148.0)]
+    med_z = float(m3[2] - max(float(eo_c[:, 2].max()), float(ms_c[:, 2].max()) if len(ms_c) else 0.0))
+    med_x = float(eo_c[:, 0].min() - m3[0])
+    mid_n = vn[np.abs(vn[:, 0]) < 2.2]
+    ty, tz = float(mid_n[int(np.argmax(mid_n[:, 2])), 1]), float(mid_n[:, 2].max())
+    u_sub = mid_n[(mid_n[:, 1] >= ty - 11.5) & (mid_n[:, 1] <= ty - 8.5)]
+    uy, uz = float(u_sub[int(np.argmax(u_sub[:, 2])), 1]), float(u_sub[:, 2].max())
+    col_deg = math.degrees(math.atan2(ty - uy, max(0.5, tz - uz)))
+    nas_m = mid_n[(mid_n[:, 1] >= 134.0) & (mid_n[:, 1] <= 144.0)]
+    nas_b = float(nas_m[:, 2].max() - fhull_mod.eval_side_midline_z(float(nas_m[int(np.argmax(nas_m[:, 2])), 1]))) if len(nas_m) else 0.0
+    br_hi, br_md = mid_n[(mid_n[:, 1] >= 130.5) & (mid_n[:, 1] <= 134.5)], mid_n[(mid_n[:, 1] >= 119.5) & (mid_n[:, 1] <= 123.5)]
+    z_hi = float(br_hi[:, 2].max()) if len(br_hi) else tz
+    z_md = float(br_md[:, 2].max()) if len(br_md) else tz
+    br_sag = z_md - (z_hi + (tz - z_hi) * (132.5 - 121.5) / max(1.0, 132.5 - ty))
+    nhs = [h for h in ff_mod.sculpt_nose_holes(fcon.active_holes('NOSE_LOOP'), fc_mod.cfg().get('nose_wx', 1.0)) if not h[5]]
+    rn, ln = min(nhs, key=lambda h: h[0]), max(nhs, key=lambda h: h[0])
+    n_fn = min(len(lp) for lp in fr._hole_loops_uv(nhs)[0])
+    jp_p = fl.lower_jaw_and_oled_panels()
+    jf_c = np.array([fr.head_to_canon(p) for p in np.vstack([t for t, _ in jp_p['jaw_amber_front_L']])])
+    ch_c = np.array([fr.head_to_canon(p) for p in np.vstack([t for t, _ in jp_p['chin_amber_bridge']])])
+    ch_l = ch_c[ch_c[:, 0] > 8.0]
+    jc_gap = float(np.sqrt(((jf_c[:, None, :] - ch_l[None, :, :]) ** 2).sum(2)).min())
     return {'porcelain_sliver_tris': slivers, 'porcelain_flipped_nrm': flipped,
             'tiara_crown_gap_mm': round(max(tc_gaps or [0.0]), 2), 'occipital_crown_step_mm': round(occ_step, 2),
-            'icheek_nose_step_mm': round(float(in_step), 2)}
+            'icheek_nose_step_mm': round(float(in_step), 2), 'medial_eye_z_gap_mm': round(med_z, 2),
+            'medial_eye_x_gap_mm': round(med_x, 2), 'eye_oled_z_max_mm': round(float(eo_c[:, 2].max()), 2),
+            'nose_columella_deg': round(col_deg, 1), 'nose_nasion_bulge_mm': round(nas_b, 2),
+            'nose_bridge_sag_mm': round(br_sag, 2), 'nostril_min_rx_px': round(min(float(rn[2]), float(ln[2])), 2),
+            'nostril_min_ry_px': round(min(float(rn[3]), float(ln[3])), 2),
+            'nostril_arch_ok': bool(float(rn[4]) < -0.10 and float(ln[4]) > 0.10), 'nostril_fn': int(n_fn),
+            'jaw_chin_3d_gap_mm': round(jc_gap, 2)}
 
 
 def audit_discrepancies(vname, preset_id, rgba, ref_rgb, ref_fg, cad_rgb, cad_fg, seg, part_idx, part_names):

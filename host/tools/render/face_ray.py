@@ -229,14 +229,15 @@ def _refine_delaunay_cap(v2, tris, out_uv, b_chain, hole_ce, max_edge=9.8, rim_e
 def _hole_loops_uv(holes_px, fn=20):
     np = fh.np_mod()
     out, m2_f, ang = [], [], np.linspace(0.0, 2.0 * math.pi, fn, endpoint=False)
-    ca, sa = np.cos(ang), np.sin(ang)
+    ang_s = np.linspace(0.0, 2.0 * math.pi, 32, endpoint=False)
     for h in holes_px:
         if len(h) >= 3 and isinstance(h[0], (tuple, list)):
             out.append(csg.oriented([(float(px), -float(py)) for px, py in h], ccw=False, clean=True))
             m2_f.append(True)
         elif len(h) >= 6:
             cx, cy, rx, ry, th, is_m2 = (*map(float, h[:5]), bool(h[5]))
-            ct, st = math.cos(th), math.sin(th)
+            a = ang if is_m2 else ang_s
+            ca, sa, ct, st = np.cos(a), np.sin(a), math.cos(th), math.sin(th)
             out.append(csg.oriented(np.c_[cx + rx * ca * ct - ry * sa * st, -(cy + rx * ca * st + ry * sa * ct)], ccw=False, clean=False))
             m2_f.append(is_m2)
         else:
@@ -434,20 +435,5 @@ def profile_ray_honeycomb(prof_loop_px, side, eval_abs_x, frame_w_px=14.5, pitch
     return tris
 
 
-_MOUTH_HALF = ((449, 727), (416, 724.5), (382, 717.5), (348, 707.5), (316, 696), (289, 686.5), (277, 689), (272, 700), (271.5, 713), (282.5, 747.5), (294.5, 782), (307, 811.5), (319.5, 826), (339.5, 841), (363.5, 855.5), (383.5, 865.5), (396.5, 858.5), (412.5, 853.5), (430, 851), (449, 850.8))
-
-
-def lift_mouth_corners(_loop_pts):
-    return [(float(x), float(y)) for x, y in _MOUTH_HALF] + [(898.0 - x, float(y)) for x, y in reversed(_MOUTH_HALF[1:-1])]
-
-
-def nose_tip_creases_px(sx):
-    dc, da, dt = 14.5 * float(sx), 34.5 * float(sx), 17.2 * float(sx)
-    return (((450 - dc, -475), (450 - dt, -646)), ((450 + dc, -475), (450 + dt, -646)), ((450 - dt, -646), (450 + dt, -646)), ((450 - dt, -646), (450 - da, -666.5)), ((450 + dt, -646), (450 + da, -666.5)))
-
-
-def extend_jaw_front_to_chin(lp):
+def extend_jaw_rear_to_ear(lp):
     return [(float(x), float(y)) for x, y in lp]
-
-
-extend_jaw_rear_to_ear = extend_jaw_front_to_chin
