@@ -103,6 +103,8 @@ def environment():
     - a job cut at its time says where it was: test_sight's 300 s on GitHub's runner said nothing, its
     prints held in a pipe's buffer."""
     env = dict(os.environ, PYTHONIOENCODING='utf-8', PYTHONPATH=str(ROOT), PYTHONUNBUFFERED='1', PYTHONFAULTHANDLER='1')
+    if env.get('TERM', '').lower() in ('dumb', 'unknown'):
+        env['TERM'] = 'xterm-256color'
     env.setdefault('OPENBLAS_NUM_THREADS', '1')
     return {**arithmetic.held(), **env}
 

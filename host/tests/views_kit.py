@@ -3,6 +3,9 @@ import os
 import subprocess
 import sys
 
+if os.environ.get('TERM', '').lower() in ('dumb', 'unknown'):
+    os.environ['TERM'] = 'xterm-256color'
+
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 

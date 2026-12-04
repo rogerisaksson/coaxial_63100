@@ -64,6 +64,8 @@ def run_captured(argv, timeout, cwd=None):
     alone - on POSIX each of its Python processes first says its threads' stacks (faulthandler on
     SIGABRT) - and its returncode is None, its output what it said till then."""
     env = dict(os.environ, PYTHONIOENCODING='utf-8', PYTHONPATH=str(ROOT), PYTHONFAULTHANDLER='1')
+    if env.get('TERM', '').lower() in ('dumb', 'unknown'):
+        env['TERM'] = 'xterm-256color'
     group = {'start_new_session': True} if os.name != 'nt' else {}
     proc = subprocess.Popen(argv, cwd=cwd, env=env, stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, text=True,
