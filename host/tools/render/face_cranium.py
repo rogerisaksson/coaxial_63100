@@ -128,8 +128,9 @@ def _eval_crown_dome_mm(s, c, dr_sc=1.0):
     dr_y = (0.85 - 0.18 * ss(0.84, 0.48, ac)) * dr * u0
     sag_t, occ_w = ss(-0.48, -1.03, s) * max(0.0, 1 - (c / 0.30) ** 2), ss(-0.98, -1.36, s) * (1 - 0.25 * ss(-1.72, -2.02, s))
     af = 83.61 - 5.2 * ss(0.55, 0.96, uy) - 64.0 * (ax ** 2.08)
-    ab = (93.08 - 3.2 * sag_t + 1.8 * occ_w - 4.4 * tl) * p['zb_scale'] + dr
-    rx_d = 69.2 - 2.2 * (u0 ** 1.3) - 3.6 * (max(0.0, ax - 0.4) ** 2) * ss(-0.95, 0.75, s) - 2.6 * ss(-0.10, -0.75, s) * ss(0.68, 0.92, ax) - 1.8 * ss(0.15, 0.85, s) * (ax ** 1.5) - 7.8 * tl + 0.8 * dr
+    ab = (93.08 - 3.2 * sag_t + 2.9 * occ_w - 4.4 * tl) * p['zb_scale'] + dr
+    rx_f = 3.0 * ss(-0.40, 0.40, s) * (ax ** 1.15) * (0.45 + 0.55 * (u0 ** 0.7)) - 0.65 * ss(-0.65, -1.40, s) * ss(0.58, 0.92, ax)
+    rx_d = 69.2 - 2.2 * (u0 ** 1.3) - 3.6 * (max(0.0, ax - 0.4) ** 2) * ss(-0.95, 0.75, s) - 2.6 * ss(-0.10, -0.75, s) * ss(0.68, 0.92, ax) - 1.8 * ss(0.15, 0.85, s) * (ax ** 1.5) - 7.8 * tl + 0.8 * dr + rx_f
     xm, ym = rx_d * p['rx_scale'] * ux, fr.HEAD_CENTER_Y + yl + dr_y
     ti_dz = ss(0.15, 0.77, s) * fhull.panel_offset('forehead-wings', xm, ym)
     return (xm, ym, -4.095 + (ab + (af - ab) * ss(-0.55, 0.45, uz)) * uz + ti_dz)
@@ -145,8 +146,8 @@ def sample_crown_dome_mm(s_rad, c_rad):
     return p0, (n / ln if ln >= 1e-6 else np.array([0.0, 1.0, 0.0], float))
 
 
-_SEAM_AB = ((0.774, -0.056), (0.108, 0.036), (0.040, 0.022), (-0.564, 0.028),
-            (-0.628, 0.022), (-1.095, 0.172),
+_SEAM_AB = ((0.776, 0.034), (0.074, -0.096), (0.010, -0.104), (-0.448, -0.188),
+            (-0.508, -0.196), (-1.095, 0.172),
             (-1.160, 0.172), (-1.522, 0.095), (-1.568, 0.095), (-1.925, -0.008))
 
 
@@ -156,7 +157,7 @@ def _s_seam(row, c):
 
 
 def _c_outer_arch(s_rad):
-    return 0.876 - 0.024 * ((float(s_rad) + 0.25) ** 2)
+    return 0.896 - 0.024 * ((float(s_rad) + 0.25) ** 2)
 
 
 def _sc_band_plate(r_hi, r_lo, c0, c1, off_mm, use_arch=False):
@@ -187,9 +188,9 @@ def _sc_band_plate(r_hi, r_lo, c0, c1, off_mm, use_arch=False):
 def cranium_dome_panels():
     """Return `{panel_name: tris}` for all 9 (`3x3`) crown armor plates."""
     off, out = cfg()['crown_off'] + 2.05, {}
-    for tag, rh, rl, cs, cp in (('front', 1, 0, 0.288, 0.354),
-                                ('mid', 3, 2, 0.284, 0.350),
-                                ('rear', 5, 4, 0.274, 0.340)):
+    for tag, rh, rl, cs, cp in (('front', 1, 0, 0.292, 0.347),
+                                ('mid', 3, 2, 0.288, 0.343),
+                                ('rear', 5, 4, 0.278, 0.333)):
         out[f'dome_sagittal_{tag}'] = _sc_band_plate(rh, rl, -cs, cs, off)
         pl = _sc_band_plate(rh, rl, cp, 0.906, off, use_arch=True)
         out[f'dome_parietal_{tag}_L'], out[f'dome_parietal_{tag}_R'] = pl, mirror_x(pl)
@@ -205,15 +206,15 @@ def eval_temple_abs_x(y_mm, z_mm):
     """Smooth super-ellipsoidal temple `|X|(Y, Z)`."""
     p, fy, fz = cfg(), float(y_mm), float(z_mm)
     base = p['temp_xp'] + (p['temp_xa'] - p['temp_xp']) * _sstep(-52.0, 6.0, fz)
-    cy = 5.15 * (max(0.0, (fy - 166.5) / 25.0) ** 2.15) + 4.6 * (max(0.0, (166.5 - fy) / 24.0) ** 1.50)
-    cz = 5.0 * (max(0.0, (-28.0 - fz) / 48.0) ** 1.85) + 10.2 * (max(0.0, (fz + 28.0) / 45.0) ** 3.10)
+    cy = 5.15 * (max(0.0, (fy - 166.5) / 25.0) ** 4.1) + 4.4 * (max(0.0, (166.5 - fy) / 24.0) ** 1.50)
+    cz = 5.0 * (max(0.0, (-28.0 - fz) / 48.0) ** 1.85) + 13.2 * (max(0.0, (fz + 24.0) / 42.0) ** 2.65)
     po = fhull.panel_offset('temple-hex-bezels', fy, fz)
-    return max(32.0, min(66.15, base + 0.30 - cy - cz + po))
+    return max(32.0, min(65.95, base + 0.30 - cy - cz + po))
 
 
 def temporal_amber_vents():
     """Return `(left, right)` sculpted temple honeycomb modules."""
-    bolts = ((416.0, 220.0, 1.00), (696.0, 238.0, 1.00), (479.0, 302.0, 1.00), (624.0, 336.0, 1.00))
+    bolts = ((416.0, 220.4, 1.00), (700.1, 238.0, 1.00), (479.0, 302.0, 1.00), (629.9, 336.0, 1.00))
     tv = fr.profile_ray_honeycomb(temple_prof_loop(), 1, eval_temple_abs_x,
                                   14.2, 13.5, 0.80, 2.08, 0.56, bolts_px=bolts)
     return tv, mirror_x(tv)

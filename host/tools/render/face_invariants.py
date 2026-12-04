@@ -219,14 +219,20 @@ def form_invariants_audit():
     temple_simple = bool(fr._simple2d(pl))
     temple_stairs = int(((p_len < 8.0) & (p_ang > 35.0)).sum())
     temple_conv = round(float(fc.eval_temple_abs_x(166.5, -17.5) - fc.eval_temple_abs_x(191.5, -17.5)), 2)
-    temple_cross = int(clips.crossed(neu['left_temporal'], neu['cranium_dome'] + neu['cranium_occipital'] + neu['left_ear_mic']))
+    temple_cross = int(clips.crossed(neu['left_temporal'], neu['cranium_dome'] + neu['cranium_occipital'] + neu['left_ear_mic']
+                                     + neu['cranium_frontal'] + neu['left_maxilla'] + neu['left_orbital_pillar']))
+    t_am = fr.head_to_canon(np.vstack([t for t, c in neu['left_temporal'] if c == fh.AMBER_GOLD]))[::8]
+    br_w = fr.head_to_canon(np.vstack([t for t, c in neu['cranium_frontal'] if c == fh.SHELL_CF]))
+    br_w = br_w[br_w[:, 0] > 35.0][::4]
+    temple_brow_mm = round(float(np.sqrt(((t_am[:, None, :] - br_w[None, :, :]) ** 2).sum(2)).min()), 2)
     temple_ok = (temple_po_amp <= 0.05 and temple_simple and temple_stairs == 0
-                 and temple_conv >= 4.5 and temple_cross == 0)
+                 and temple_conv >= 4.5 and temple_cross == 0 and temple_brow_mm <= 9.5)
 
     jp = fl.lower_jaw_and_oled_panels()
     jaw_straight_ok = all(any(c == fh.AMBER_GOLD for _t, c in jp[k]) and any(c == fh.BOLT_RIM for _t, c in jp[k])
                           for k in ('jaw_amber_front_L', 'jaw_amber_rear_L'))
-    jaw_ok = bool(jaw_straight_ok and ma['jaw_chin_3d_gap_mm'] <= 2.2)
+    jaw_seam_cross = int(clips.crossed(jp['jaw_amber_front_L'], jp['jaw_amber_rear_L']))
+    jaw_ok = bool(jaw_straight_ok and jaw_seam_cross == 0 and ma['jaw_chin_3d_gap_mm'] <= 2.2)
 
     nose_po_amp = _grid_amp_mm('face-nose')
     vn = fr.head_to_canon(np.vstack([t for t, c in neu['nasal_bridge'] if c == fh.SHELL_CF]))
@@ -263,7 +269,8 @@ def form_invariants_audit():
         'tiara_sym_err_px': tiara_sym_err, 'tiara_bot_notch_ok': tiara_bot_notch,
         'temple_ok': temple_ok, 'temple_po_amp_mm': temple_po_amp, 'temple_simple': temple_simple,
         'temple_stairsteps': temple_stairs, 'temple_convexity_mm': temple_conv, 'temple_cross': temple_cross,
-        'jaw_ok': jaw_ok, 'jaw_straight_ok': jaw_straight_ok,
+        'temple_brow_3d_mm': temple_brow_mm, 'jaw_ok': jaw_ok, 'jaw_straight_ok': jaw_straight_ok,
+        'jaw_seam_cross': jaw_seam_cross,
         'nose_profile_ok': nose_profile_ok, 'nose_po_amp_mm': nose_po_amp,
         'nose_bridge_lin_rms_mm': lin_rms, 'nose_bridge_lin_max_mm': lin_max,
         'nose_base_ok': nose_base_ok, 'icheek_nose_step_mm': ma['icheek_nose_step_mm'],
