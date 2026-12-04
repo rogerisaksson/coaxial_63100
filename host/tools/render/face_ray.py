@@ -355,13 +355,13 @@ def camera_ray_planar_panel(pixel_loop, cam_spec, eval_plane_z, crease_lines_px=
     op, mp = np.array([off3(p, n, bd) for p, n in opn]), np.array([off3(p, n, md) for p, n in opn])
     tris = [(np.stack((fa[a], fa[b], fa[c])), col) for a, b, c in ft] + [(np.stack((ba[a], ba[c], ba[b])), rim_col) for a, b, c in ft]
     is_p = col in (fh.SHELL_CF, fh.MOUTH_SCREEN)
-    ch_c = (214, 217, 224) if col == fh.SHELL_CF else ((236, 238, 244) if col == fh.MOUTH_SCREEN else ((212, 144, 52) if col == fh.AMBER_GOLD else rim_col))
+    ch_c = (214, 217, 224) if col == fh.SHELL_CF else ((174, 173, 184) if col == fh.MOUTH_SCREEN else ((212, 144, 52) if col == fh.AMBER_GOLD else rim_col))
     wl_c = (64, 68, 76) if is_p else ((118, 78, 28) if col == fh.AMBER_GOLD else rim_col)
     for pa, pb, pc in ((op, fa[bc], ch_c), (mp, op, wl_c), (ba[bc], mp, rim_col)):
         tris += fh._stitch_rings(pa, pb, pc)
     for hl, hi, is_m2 in zip(h_loops, hcs, m2_f):
         if (not is_m2) and len(hi) >= 12 and is_p:
-            hc, rf, shm, nh = np.mean(hl, 0), min(1.30, th - 0.35), 0.42, len(hi)
+            hc, rf, shm, nh = np.mean(hl, 0), min(1.15, th - 0.35), 0.24, len(hi)
             frg = lambda s, d: np.array([off3(*project_ray_z(hc[0] + s * (u - hc[0]), -(hc[1] + s * (v - hc[1]) + (1 - s) * 1.4), cam_spec, eval_plane_z), d * (0.72 if v < hc[1] else 1.08)) for u, v in hl])
             rgs = [fa[hi]] + [frg(1 - shm * math.sin(a), rf * (1 - math.cos(a))) for a in (0.5 * math.pi * k / 8 for k in range(1, 9))]
             for ra, rb, bc_c in zip(rgs[1:], rgs[:-1], ff.NOSTRIL_AO_COLS):

@@ -38,8 +38,8 @@ FACET_SPECS = {
 }
 
 NOSTRIL_AO_COLS = (
-    (245, 245, 242), (230, 230, 228), (206, 206, 208), (178, 179, 182),
-    (148, 149, 154), (118, 120, 125), (90, 92, 98), (68, 70, 75),
+    (245, 245, 242), (238, 238, 236), (226, 226, 226), (208, 208, 210),
+    (182, 183, 186), (148, 150, 154), (112, 114, 119), (80, 82, 87),
 )
 
 _POLY_CACHE: dict[tuple, tuple] = {}
@@ -483,7 +483,7 @@ def round_eye_loop(ln, loop_pts):
 
 def sculpt_nose_holes(raw_holes, sx):
     """Build nose bores plus strictly two arched rounded elliptical nostrils."""
-    return tuple((450 + (-1 if cx < 450 else 1) * 25.0 * sx, 673.0, 14.9 * sx, 8.6,
-                  (-1 if cx < 450 else 1) * 0.28, 0) if (cy > 662 and abs(cx - 450) > 10) else (cx, cy, h[2] * sx, h[3], h[4], h[5])
+    return tuple((450 + (-1 if cx < 450 else 1) * 27.6 * sx, 673.0, 14.6 * sx, 8.6,
+                  (-1 if cx < 450 else 1) * 0.36, 0) if (cy > 662 and abs(cx - 450) > 10) else (cx, cy, h[2] * sx, h[3], h[4], h[5])
                  for h in raw_holes for cx, cy in ((450 + (h[0] - 450) * sx, float(h[1])),)
                  if not (cy > 662 and abs(cx - 450) <= 10))

@@ -18,8 +18,8 @@ from tools.render import face_honeycomb as fh, face_ray as fr  # noqa: E402
 #: Per-camera native-resolution 6-DoF calibration `(dfov, dtx, dty, dtz, dcx_px, dcy_px)`.
 CAM_DELTAS: dict[str, tuple[float, ...]] = {
     'front': (0.0000, 0.0000, 0.0000, 0.0000, 3.5000, 1.5000),
-    'profile90': (-0.1010, -0.1120, 0.6600, 0.0000, -5.7850, 0.2850, -0.4900),
-    'threeQuarter': (0.5671, -4.4615, -0.0750, -0.9525, -2.4850, -1.2850, -1.1200),
+    'profile90': (0.0280, -0.1120, 0.6600, 0.0000, -5.7850, 0.2850, -0.4900),
+    'threeQuarter': (0.6971, -4.4615, -0.0750, -0.9525, -2.4850, -1.2850, -1.1200),
     'rear': (1.0540, 0.2920, 0.1050, 1.2000, 1.8050, -11.0850, 0.1400),
 }
 
@@ -335,17 +335,15 @@ def head_dr_mm(phi, y_loc):
 
 def default_neck_xz(yv, phi, bust_rx=1.020):
     sa, ca = math.sin(float(phi)), math.cos(float(phi))
-    sgn, asa = (1.0 if sa >= 0.0 else -1.0), abs(sa)
+    sgn, asa = (1.0 if sa >= 0 else -1.0), abs(sa)
     if yv >= 51.0:
         t = min(1.0, (yv - 51.0) / 45.0)
-        return ((32.5 + 11.0 * t * asa) * sa, -40.5 - 2.0 * t + ((25.0 - 5.0 * t) * ca if ca >= 0.0 else (33.0 + 17.0 * t) * ca))
+        return ((32.5 + 11.0 * t * asa) * sa, -40.5 - 2.0 * t + ((25.0 - 5.0 * t) * ca if ca >= 0 else (33.0 + 17.0 * t) * ca))
     t = max(0.0, (51.0 - yv) / 85.0)
     sd = 3.2 + 10.2 * math.sin(min(1.0, t * 1.25) * 0.5 * math.pi)
-    z = ((ca ** 0.80) * (1.6 + 11.5 * (t ** 1.15))) if ca >= 0.0 else (-((-ca) ** 0.78) * (73.0 + 28.0 * (t ** 0.95)))
-    if ca > 0.12:
-        z += -math.exp(-((asa / 0.28) ** 2)) * sd + math.exp(-(((asa - 0.46) / 0.20) ** 2)) * (3.6 if 2.0 < yv < 28.0 else 1.0)
-    if ca < -0.15:
-        z += math.exp(-((asa / 0.26) ** 2)) * sd - math.exp(-(((asa - 0.44) / 0.20) ** 2)) * (3.2 if 3.0 < yv < 34.0 else 0.8)
+    z = ((ca ** 0.80) * (1.6 + 11.5 * (t ** 1.15))) if ca >= 0 else (-((-ca) ** 0.78) * (73.0 + 28.0 * (t ** 0.95)))
+    z += (-math.exp(-((asa / 0.28) ** 2)) * sd + math.exp(-(((asa - 0.46) / 0.20) ** 2)) * (3.6 if 2 < yv < 28 else 1.0)) if ca > 0.12 else 0.0
+    z += (math.exp(-((asa / 0.26) ** 2)) * sd - math.exp(-(((asa - 0.44) / 0.20) ** 2)) * (3.2 if 3 < yv < 34 else 0.8)) if ca < -0.15 else 0.0
     return (sgn * (asa ** 0.80) * (33.5 + 83.5 * (t ** 1.15)) * bust_rx, z)
 
 
@@ -378,12 +376,12 @@ def build_neck_and_bust_shells(bust_rx=1.020):
     split_y = max(4, min(len(ys_all) - 4, int(round((46.0 - NECK_Y_MIN) / (NECK_Y_MAX - NECK_Y_MIN) * (len(ys_all) - 1)))))
     q0, q1, q2, q3, q4 = 0, nphi // 4, nphi // 2, (3 * nphi) // 4, nphi
     gb, gs = ring_all[:split_y + 1], ring_all[split_y:]
-    sp_fn = fh.shell_patch
-    trap_r, clav_r = sp_fn(gb[:, q0:q1 + 1], 0.0022, 0.0004, (52, 54, 58), (0.0, -0.035, -0.010), fh.FRAME_VOID), sp_fn(gb[:, q1:q2 + 1], 0.0022, 0.0004, fh.CHASSIS_CF, (0.0, -0.035, -0.025), fh.FRAME_VOID)
-    clav_l, trap_l = sp_fn(gb[:, q2:q3 + 1], 0.0022, 0.0004, fh.CHASSIS_CF, (0.0, -0.035, -0.025), fh.FRAME_VOID), sp_fn(gb[:, q3:q4 + 1], 0.0022, 0.0004, (52, 54, 58), (0.0, -0.035, -0.010), fh.FRAME_VOID)
-    slv_r, slv_l = sp_fn(gs[:, q0:q2 + 1], 0.0018, 0.0003, fh.BAFFLE_DARK, (0.0, 0.048, -0.006), fh.FRAME_VOID), sp_fn(gs[:, q2:q4 + 1], 0.0018, 0.0003, fh.BAFFLE_DARK, (0.0, 0.048, -0.006), fh.FRAME_VOID)
-    clav_l += fh.socket_bolt(fr.canon_to_head((26.5, -14.0, 12.2)) + hr, (0.18, 0.30, 0.94), r_out=0.0021, h_out=0.00045)
-    clav_r += fh.socket_bolt(fr.canon_to_head((-26.5, -14.0, 12.2)) + hr, (-0.18, 0.30, 0.94), r_out=0.0021, h_out=0.00045)
+    sp = fh.shell_patch
+    trap_r, clav_r = sp(gb[:, q0:q1 + 1], 0.0022, 0.0004, (52, 54, 58), (0, -0.035, -0.01), fh.FRAME_VOID), sp(gb[:, q1:q2 + 1], 0.0022, 0.0004, fh.CHASSIS_CF, (0, -0.035, -0.025), fh.FRAME_VOID)
+    clav_l, trap_l = sp(gb[:, q2:q3 + 1], 0.0022, 0.0004, fh.CHASSIS_CF, (0, -0.035, -0.025), fh.FRAME_VOID), sp(gb[:, q3:q4 + 1], 0.0022, 0.0004, (52, 54, 58), (0, -0.035, -0.01), fh.FRAME_VOID)
+    slv_r, slv_l = sp(gs[:, q0:q2 + 1], 0.0018, 0.0003, fh.BAFFLE_DARK, (0, 0.048, -0.006), fh.FRAME_VOID), sp(gs[:, q2:q4 + 1], 0.0018, 0.0003, fh.BAFFLE_DARK, (0, 0.048, -0.006), fh.FRAME_VOID)
+    clav_l += fh.socket_bolt(fr.canon_to_head((26.5, -14, 12.2)) + hr, (0.18, 0.3, 0.94), 0.0021, 0.00045)
+    clav_r += fh.socket_bolt(fr.canon_to_head((-26.5, -14, 12.2)) + hr, (-0.18, 0.3, 0.94), 0.0021, 0.00045)
     return slv_l, slv_r, clav_l, clav_r, trap_l, trap_r
 
 
@@ -392,19 +390,35 @@ def bake_hull_into_source(data):
     global CAM_DELTAS, HULL_PACKED
     cur = hull_state()
     cd = {k: tuple(round(float(x), 4) for x in data.get('cam_deltas', cur['cam_deltas'])[k]) for k in CAM_DELTAS}
-    packed = pack_tables_hex(data.get('head_dr', cur['head_dr']), data.get('neck_xz', cur['neck_xz']),
-                             data.get('panel_grids', cur['panel_grids']), data.get('front_outer_x', cur['front_outer_x']))
-    chunks = [packed[i:i + 92] for i in range(0, len(packed), 92)]
-    hp_txt = 'HULL_PACKED = (\n' + '\n'.join(f"    '{c}'" for c in chunks) + '\n)' if chunks else "HULL_PACKED = ''"
-    cd_lines = ['CAM_DELTAS: dict[str, tuple[float, ...]] = {']
-    for k, v in cd.items():
-        cd_lines.append(f"    '{k}': ({', '.join(f'{x:.4f}' for x in v)}),")
-    cd_lines.append('}')
+    pk = pack_tables_hex(*(data.get(k, cur[k]) for k in ('head_dr', 'neck_xz', 'panel_grids', 'front_outer_x')))
+    hp = 'HULL_PACKED = (\n' + '\n'.join(f"    '{pk[i:i + 92]}'" for i in range(0, len(pk), 92)) + '\n)' if pk else "HULL_PACKED = ''"
+    cl = ['CAM_DELTAS: dict[str, tuple[float, ...]] = {'] + [f"    '{k}': ({', '.join(f'{x:.4f}' for x in v)})," for k, v in cd.items()] + ['}']
     p = pathlib.Path(__file__)
-    src = p.read_text(encoding='utf-8')
-    src = re.sub(r'CAM_DELTAS:\s*dict\[[^\n]+\n(?:\s+[^\n]+\n)*\}', '\n'.join(cd_lines), src, count=1)
-    src = re.sub(r"HULL_PACKED\s*=\s*(?:''|\(\n(?:\s+'[^']*'\n)+\))", hp_txt, src, count=1)
-    p.write_text(src, encoding='utf-8', newline='\n')
-    CAM_DELTAS, HULL_PACKED = cd, packed
-    _BAKED_CACHE[0], _BAKED_CACHE[1] = None, None
-    _HULL_CACHE[0], _HULL_CACHE[1] = None, None
+    s = re.sub(r'CAM_DELTAS:\s*dict\[[^\n]+\n(?:\s+[^\n]+\n)*\}', '\n'.join(cl), p.read_text(encoding='utf-8'), count=1)
+    p.write_text(re.sub(r"HULL_PACKED\s*=\s*(?:''|\(\n(?:\s+'[^']*'\n)+\))", hp, s, count=1), encoding='utf-8', newline='\n')
+    CAM_DELTAS, HULL_PACKED, _BAKED_CACHE[:], _HULL_CACHE[:] = cd, pk, [None, None], [None, None]
+
+
+MOUTH_LIP_TEX = (
+    'eNqtlI1OVDEQhTtt789eEpREfS5NJPEnoCECMRJlkRB8b9lNdtuO30zXN6BL2LvtzJkz50zv/f1jeI61Xj9qazGlEDRI'
+    'iEE0hJhiq1WCiFiMqkaJPLTWghwSJUYSCVD/eX31k4ecWDH5amSl2M9FbZFjtUj0TTYI9sOmB5hwcX7JE0UIiznBYJzm'
+    'cRwlSjIO2iONXkpgOkn+2VerxXrwgPPTM2BrbcQSlIY8zcs4T9M0pzzQpoGJlQ6ewO8EMTV6tVXthEP48fXaVAmaMs2J'
+    'E5XtbltqnedltSwJklFqM5wYIRyMqbBT4QJg86Obi++11mQBhgYByhFovSISxcEfcg3uRTMjrBWaQmTwlRPr/e7mjvxS'
+    'zB12vDntdohplMDFhpBERcyMjuPLqTQY0drFpy+Wor1vGJDslEzJA459pgF60Rd1Ug5qEFqQyHFO374jYxgm/lwxUrMc'
+    'RkfpSIwG4k+CgjkPY/JiJjr5u13DJPo6O/2ATLv9fsNWMA2tcZEhZxNRWx4QS5AdmZajo+PjF8tyBOF5FSFS9o0jCJy9'
+    '/0gPtAWIDQdI/2fUm2MSBljhGmMAW0x52jzVfXl5crJaraCHtuBcfv5m04GPtQ+nmnfRJCJxGEeG0/zOtsu3im43279P'
+    'G2q+fvOK5mohU6+/XEGeJ+w1Z1W9+MgoorwNWdRSCltgcxJtLIMJmALjzFx1nN+//jAD8C+t+K10Jj5vTAs+40c32i9f'
+    '9kttDccMFQWj49zePpiPKblHAfwe7HPLDWo+tGoT4fMc7TaL87dLvC/mFzjr9YO9KET6O8JYmFqWG/wDt2A74pfrEGYD'
+    '2a0P2nW+f6b32D9KTnPQ'
+)
+
+
+def mouth_lip_albedo(nv=32, nu=40):
+    """Decode and bilinearly upsample crisp 18x24 REF-calibrated OLED lip albedo."""
+    np = fh.np_mod()
+    ha = np.clip(np.cumsum(np.frombuffer(zlib.decompress(base64.b64decode(MOUTH_LIP_TEX)), np.int8).reshape(18, 24, 3).astype(int), 1) * 2.0, 0, 255)
+    gv, gu = np.linspace(0, 17, nv), np.linspace(0, 23, nu)
+    iv, iu = np.minimum(16, gv.astype(int))[:, None], np.minimum(22, gu.astype(int))[None, :]
+    dv, du = (gv - iv[:, 0])[:, None, None], (gu - iu[0])[:, None]
+    up = (1 - dv) * ((1 - du) * ha[iv, iu] + du * ha[iv, iu + 1]) + dv * ((1 - du) * ha[iv + 1, iu] + du * ha[iv + 1, iu + 1])
+    return np.concatenate([up[:, :0:-1], up], 1)

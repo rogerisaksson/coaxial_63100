@@ -296,7 +296,7 @@ def _weld_part_mesh(parts_dict, shift, voxel_m=0.0038):
         gloss = ((cols == fh.OPTIC_GLASS).all(1) | (cols == fh.OPTIC_SCLERA).all(1) | (cols == fh.TITANIUM).all(1)
                  | (cols == fh.BOLT_RIM).all(1) | (cols == (90, 96, 104)).all(1)
                  | ((key in ('left_eye_oled', 'right_eye_oled')) & (cols[:, 2] >= 36)) | (cols == (236, 244, 255)).all(1))
-        glw = (key == 'oled_mouth_graphic') | ((key == 'oled_screen') & (cols == fh.MOUTH_SCREEN).all(1))
+        glw = (key == 'oled_mouth_graphic') | ((key == 'oled_screen') & (cols[:, 0] >= 120))
         flags = u32(lit.PAINTED) | np.where(glw, u32(lit.GLOW), u32(0)) | np.where(gloss, u32(lit.HARD), u32(lit.WOVEN)) | (cols[:, 0] << u32(16)) | (cols[:, 1] << u32(8)) | cols[:, 2]
         v3, f3, step = raw.reshape(-1, 3), np.repeat(flags, 3), (0.55 * voxel_m) if key in fine_k else voxel_m
         q = np.rint(v3 / step) if step > 0.0 else np.round(v3, 5)

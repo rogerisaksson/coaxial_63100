@@ -17,7 +17,7 @@ from tools.render.face_honeycomb import (
 )
 
 TUNING = {
-    'crown_top': 88.2000, 'rx_scale': 1.0920, 'zf_scale': 1.0511, 'zb_scale': 0.9960,
+    'crown_top': 88.4500, 'rx_scale': 1.0920, 'zf_scale': 1.0511, 'zb_scale': 0.9960,
     'diam_z0': 0.0000, 'diam_sx': 0.1400, 'diam_sy': 0.0400, 'wing_zi': 0.0000,
     'wing_zo': 0.1255, 'wing_sx': 1.4650, 'brow_zm': 0.0000, 'brow_zt': 0.2550,
     'brow_sx': 1.4500, 'icheek_z0': 78.4000, 'icheek_sx': 1.0250, 'ocheek_z0': 94.6000,
@@ -25,7 +25,7 @@ TUNING = {
     'oled_z0': 0.3083, 'oled_sx': 1.1425, 'oled_sy': 1.4747, 'chin_z0': 0.7116,
     'chin_sx': 0.5500, 'chin_sy': 0.0000, 'jaw_f_x0': 14.2000, 'jaw_f_sy': 0.4139,
     'jaw_f_sz': 0.5047, 'jaw_r_x0': 5.8000, 'jaw_r_sy': 0.4840, 'jaw_r_sz': 0.4358,
-    'temp_xa': 66.0000, 'temp_xp': 66.5000, 'crown_off': -0.8799, 'occ_off': -0.7176,
+    'temp_xa': 63.8000, 'temp_xp': 66.8000, 'crown_off': -0.8799, 'occ_off': -0.7176,
     'ear_phi': 1.8600, 'ear_y': -12.3800, 'ear_inset': -4.8500, 'ear_r': 20.5000,
     'spine_dz': 0.7078, 'blade_r': 37.6543, 'bust_rx': 1.0565, 'cam_f_dy': 0.0000,
     'cam_s_dz': -0.1600, 'cam_p_dx': 0.0000, 'cam_b_dy': -1.2000,
@@ -121,9 +121,9 @@ def _eval_crown_dome_mm(s, c, dr_sc=1.0):
     uy = ((cs ** exp_y) if cs >= 0 else -((-cs) ** 0.88)) - 0.135 * ss(-1.02, -0.35, s) * (ax ** 3.2) * (0.55 + 0.45 * ss(0.95, 0.15, s))
     u0, uz, tl = max(0.0, uy), cos_c * math.sin(s), ss(-1.62, -2.02, s)
     ca = (max(0.0, 1 - (ac / 1.05) ** 2) ** 0.85) * (max(0.0, math.cos(s + 0.28)) ** 0.90) * ss(-1.25, -0.5, s)
-    fl_y = -2.45 * math.exp(-(((s - 0.24) / 0.36) ** 2)) * (1 - 0.50 * ss(0.25, 0.85, ac)) * ss(0.76, 0.38, s)
-    sh_f = 5.6 * (ax ** 1.6) * (max(0.0, 1 - ax) ** 0.9) * (u0 ** 0.85) * ss(-0.22, 0.18, s) * ss(0.76, 0.25, s)
-    sh_r = 2.6 * (ac ** 1.75) * (u0 ** 0.70) * ss(0.15, -0.45, s)
+    fl_y = -2.45 * math.exp(-(((s - 0.28) / 0.34) ** 2)) * (1 - 0.50 * ss(0.25, 0.85, ac)) * ss(0.76, 0.38, s)
+    sh_f = 7.3 * (ax ** 1.55) * (max(0.0, 1 - ax) ** 0.88) * (u0 ** 0.82) * ss(-0.25, 0.22, s) * ss(0.76, 0.25, s)
+    sh_r = 2.8 * (ac ** 1.75) * (u0 ** 0.70) * ss(0.15, -0.45, s)
     yl = 7.85 + (p['crown_top'] - 8.75) * uy - 1.366 * (u0 ** 1.76) + 1.55 * ca - 2.30 * ss(0.05, 0.85, s) * u0 + fl_y + sh_f - sh_r
     w_dr = 1 - (1 - ss(0.15, -0.55, s)) * (1 - ss(0.35, 0.78, ac) * ss(0.95, 0.35, s))
     dr = (dr_sc * fhull.head_dr_mm(math.atan2(ux, uz), yl) * w_dr) if dr_sc else 0.0
@@ -131,7 +131,7 @@ def _eval_crown_dome_mm(s, c, dr_sc=1.0):
     sag_t, occ_w = ss(-0.48, -1.03, s) * max(0.0, 1 - (c / 0.30) ** 2), ss(-0.98, -1.36, s) * (1 - 0.25 * ss(-1.72, -2.02, s))
     af = 83.61 - 5.2 * ss(0.55, 0.96, uy) - 64.0 * (ax ** 2.08) - 2.6 * ss(0.02, 0.42, s) * ss(0.76, 0.46, s) * (1 - 0.65 * ss(0.25, 0.80, ac))
     ab = (93.08 - 3.2 * sag_t + 1.2 * occ_w - 0.7 * ss(-0.62, -1.38, s) - 4.4 * tl) * p['zb_scale'] + dr
-    rx_d = 70.1 - 0.8 * (u0 ** 1.3) - 3.6 * (max(0.0, ax - 0.4) ** 2) * ss(-0.95, 0.75, s) - 6.0 * ss(0.05, -0.75, s) * ss(0.35, 0.92, ax) - 1.8 * ss(0.15, 0.85, s) * (ax ** 1.5) - 7.8 * tl + 0.8 * dr
+    rx_d = 71.2 - 0.8 * (u0 ** 1.3) - 3.6 * (max(0.0, ax - 0.4) ** 2) * ss(-0.95, 0.75, s) - 6.0 * ss(0.05, -0.75, s) * ss(0.35, 0.92, ax) - 1.8 * ss(0.15, 0.85, s) * (ax ** 1.5) - 7.8 * tl + 0.8 * dr
     xm, ym = rx_d * p['rx_scale'] * ux, fr.HEAD_CENTER_Y + yl + dr_y
     ti_dz = ss(0.52, 0.77, s) * fhull.panel_offset('forehead-wings', xm, ym)
     return (xm, ym, -4.095 + (ab + (af - ab) * ss(-0.55, 0.45, uz)) * uz + ti_dz)
@@ -159,7 +159,7 @@ def _s_seam(row, c):
 
 def _c_outer_arch(s_rad):
     fs = float(s_rad)
-    return 0.916 - 0.145 * (max(0.0, -(fs + 0.30)) ** 2) - 0.020 * (max(0.0, fs + 0.15) ** 2)
+    return 0.856 - 0.070 * (max(0.0, -(fs + 0.35)) ** 2) + 0.022 * _sstep(0.05, 0.60, fs)
 
 
 def _sc_band_plate(r_hi, r_lo, c0, c1, off_mm, use_arch=False):
@@ -208,8 +208,8 @@ def eval_temple_abs_x(y_mm, z_mm):
     """Smooth super-ellipsoidal temple `|X|(Y, Z)`."""
     p, fy, fz = cfg(), float(y_mm), float(z_mm)
     base = p['temp_xp'] + (p['temp_xa'] - p['temp_xp']) * _sstep(-52.0, 6.0, fz)
-    cy = 5.15 * (max(0.0, (fy - 166.5) / 25.0) ** 4.1) + 4.3 * (max(0.0, (166.5 - fy) / 24.0) ** 1.50)
-    cz = 10.0 * (max(0.0, (-24.0 - fz) / 44.0) ** 1.80) + 12.6 * (max(0.0, (fz + 20.0) / 40.0) ** 2.65)
+    cy = 4.85 * (max(0.0, (fy - 166.5) / 25.0) ** 4.1) + 4.95 * (max(0.0, (166.5 - fy) / 24.0) ** 1.50)
+    cz = 15.8 * (max(0.0, (-24.0 - fz) / 44.0) ** 1.80) + 12.6 * (max(0.0, (fz + 20.0) / 40.0) ** 2.65)
     po = fhull.panel_offset('temple-hex-bezels', fy, fz)
     return max(32.0, min(65.95, base + 0.30 - cy - cz + po))
 
@@ -305,12 +305,12 @@ def _spine_segment_neck(idx):
     hw_t, hw_b, tail_y, bh = (23.0, 24.0, -18.5, 8.0) if is_bot else (21.6, 22.4, -13.6, 6.2)
     top_y = 9.4 if idx == 3 else 9.0
     core_p = [(-hw_t, top_y), (-6.6, top_y), (-4.8, 3.6), (4.8, 3.6), (6.6, top_y), (hw_t, top_y), (hw_b, -8.2), (7.8, tail_y), (-7.8, tail_y), (-hw_b, -8.2)]
-    ex, fl = csg.extrude, csg.filleted2d
+    ex, fl, sc_d = csg.extrude, csg.filleted2d, (46, 48, 52)
     core = ex(fl(core_p, 1.1, 3), (), -22.0, 6.0, 2, FRAME_VOID, 0.55).tris()
-    wing_l = ex(fl([(6.2, top_y - 0.4), (hw_t + 0.6, top_y - 0.4), (hw_b + 0.6, -8.0), (8.0, -14.2 if is_bot else -10.8), (5.0, -2.4)], 1.1, 3), (), 2.4, 7.8, 2, CRANIUM_DARK, 0.55).tris()
-    knuck = (ex(csg.box2d((-5.8, 5.8), (-2.0 * bh, 0.0)), (), 1.0, 7.2, 2, CRANIUM_DARK, 0.45).tris()
+    wing_l = ex(fl([(6.2, top_y - 0.4), (hw_t + 0.6, top_y - 0.4), (hw_b + 0.6, -8.0), (8.0, -14.2 if is_bot else -10.8), (5.0, -2.4)], 1.1, 3), (), 2.4, 7.8, 2, sc_d, 0.55).tris()
+    knuck = (ex(csg.box2d((-5.8, 5.8), (-2.0 * bh, 0.0)), (), 1.0, 7.2, 2, sc_d, 0.45).tris()
              + ex(csg.circle2d(3.4, 14, (top_y - 0.8, 4.0)), (), -6.0, 6.0, 0, BOLT_RIM, 0.35).tris()
-             + ex(csg.circle2d(4.5, 14, (top_y - 0.8, 4.0)), (), -3.0, 3.0, 0, CRANIUM_DARK, 0.40).tris())
+             + ex(csg.circle2d(4.5, 14, (top_y - 0.8, 4.0)), (), -3.0, 3.0, 0, sc_d, 0.40).tris())
     ct, st = math.cos((0.26, 0.18, 0.09, 0.03)[idx]), math.sin((0.26, 0.18, 0.09, 0.03)[idx])
     rm, pos = np.array([[-1.0, 0.0, 0.0], [0.0, ct, st], [0.0, st, -ct]], float), np.array([0.0, (-3.0, 24.5, 51.5, 77.5)[idx], (-89.2, -81.4, -76.5, -73.0)[idx] + p['spine_dz']], float)
     xform = lambda ts: [((np.asarray(t, float) @ rm.T) + pos, c) for t, c in ts]

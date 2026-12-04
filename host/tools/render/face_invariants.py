@@ -235,13 +235,17 @@ def form_invariants_audit():
     crown_apex_drop = round(float(y_c0 - fc._eval_crown_dome_mm(-0.15, 0.12)[1]), 3)
     crown_sh_drop = round(float(y_c0 - fc._eval_crown_dome_mm(-0.15, 0.65)[1]), 2)
     crown_row_gap = round(float(max(fc._SEAM_AB[i][0] - fc._SEAM_AB[i + 1][0] for i in (1, 3, 5, 7))), 4)
-    crown_arch_ok = bool(crown_apex_drop >= 0.05 and crown_sh_drop >= 13.5 and crown_row_gap <= 0.045)
+    crown_c_arch = round(float(fc._c_outer_arch(-0.30)), 4)
+    crown_arch_ok = bool(crown_apex_drop >= 0.05 and crown_sh_drop >= 13.5 and crown_row_gap <= 0.045
+                         and 0.82 <= crown_c_arch <= 0.885)
 
     jp = fl.lower_jaw_and_oled_panels()
     jaw_straight_ok = all(any(c == fh.AMBER_GOLD for _t, c in jp[k]) and any(c == fh.BOLT_RIM for _t, c in jp[k])
                           for k in ('jaw_amber_front_L', 'jaw_amber_rear_L'))
     jaw_seam_cross = int(clips.crossed(jp['jaw_amber_front_L'], jp['jaw_amber_rear_L']))
-    jaw_ok = bool(jaw_straight_ok and jaw_seam_cross == 0 and ma['jaw_chin_3d_gap_mm'] <= 2.2)
+    jaw_x_step = round(max(abs(fcon.eval_jaw_front_x(fy, fz) - fcon.eval_jaw_rear_x(fy, fz))
+                           for fy, fz in ((108.0, 12.0), (96.0, 16.0), (84.0, 20.0), (74.0, 24.0))), 3)
+    jaw_ok = bool(jaw_straight_ok and jaw_seam_cross == 0 and jaw_x_step <= 0.15 and ma['jaw_chin_3d_gap_mm'] <= 2.2)
 
     nose_po_amp = _grid_amp_mm('face-nose')
     vn = fr.head_to_canon(np.vstack([t for t, c in neu['nasal_bridge'] if c == fh.SHELL_CF]))
@@ -292,11 +296,11 @@ def form_invariants_audit():
         'tiara_ok': tiara_ok, 'tiara_simple': tiara_simple, 'tiara_hairpins': tiara_hairpins,
         'tiara_sym_err_px': tiara_sym_err, 'tiara_bot_notch_ok': tiara_bot_notch,
         'crown_arch_ok': crown_arch_ok, 'crown_apex_drop_mm': crown_apex_drop,
-        'crown_shoulder_drop_mm': crown_sh_drop, 'crown_row_gap_rad': crown_row_gap,
+        'crown_shoulder_drop_mm': crown_sh_drop, 'crown_row_gap_rad': crown_row_gap, 'crown_c_arch_rad': crown_c_arch,
         'temple_ok': temple_ok, 'temple_po_amp_mm': temple_po_amp, 'temple_simple': temple_simple,
         'temple_stairsteps': temple_stairs, 'temple_convexity_mm': temple_conv, 'temple_cross': temple_cross,
         'temple_brow_3d_mm': temple_brow_mm, 'temple_crown_3d_mm': temple_crown_mm,
-        'jaw_ok': jaw_ok, 'jaw_straight_ok': jaw_straight_ok, 'jaw_seam_cross': jaw_seam_cross,
+        'jaw_ok': jaw_ok, 'jaw_straight_ok': jaw_straight_ok, 'jaw_seam_cross': jaw_seam_cross, 'jaw_seam_x_step_mm': jaw_x_step,
         'nose_profile_ok': nose_profile_ok, 'nose_po_amp_mm': nose_po_amp,
         'nose_bridge_lin_rms_mm': lin_rms, 'nose_bridge_lin_max_mm': lin_max,
         'nose_base_ok': nose_base_ok, 'icheek_nose_step_mm': ma['icheek_nose_step_mm'],

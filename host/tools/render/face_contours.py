@@ -17,33 +17,32 @@ LOOP_NAMES = (
 )
 
 CONTOURS_PACKED = (
-    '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'
-    'JJcZ+sydFfKh+c7Z/wGCJcZh'
+    'eNo1lH9M3OYZxx98ts/2/cAcd3A5jgJX4I4QEZotVZoFCkxcSNapbMo6pkxatE4Tk6KWSVlVrdpqFPWv9o8qqrRqyrRN'
+    'aqdWiqZM61JCpuaUhoYmBI4UiCEGDBwH3PnguDNnn8/43cuiyvo8jx/b8vf7yI8fHs6AwNiHiX5igB50DfmG6oYig89d'
+    'ODHQ2d8Tfb75OHckc3K1TbbLupiOb9/ciu2M56f1eHGiNGHGzPt6Qllck+eEV1EHUrWp0pguAAyjJOD0NowxU5TK4ptf'
+    'gnx4sTbhvc/EyAlygorbp5lxV6ziZnXcI/pkRi6uPsp8xc00P4je7/9i4M6F8cGpIXFoZSg9mB8w2kAQ6Z/b3kB+rrO7'
+    'JkQTXGXfT2pb2CD4S07peK584kc5t/APNAxpPkOrpmbeg30bTSbKlFJWTW/sJsWHi+MTt1Lzud0d0f2Nf7lm3Z2qWa/Y'
+    'sAzOcmxxVt9/WkD4hLlCCl+AAxiyHlMN3U7hOrwAx6p6qg65OM7XFPodGZjsv/abVIVSJvwYzaIMSugPzbgzC2NOEUeF'
+    'ueq9XLuFMoa6s/bA0pYfpR+DIhTgquXZxhLvUn8mPR5c/6oMvOmW5TaLXTuuVmTorbLLa1cVRc+CqI6pWYirD8kEkzlQ'
+    'aQUFpXau/WnyOpkMvet7whUO5XtSx1LY2z3UrVYDY2K7Jna+h/pBoO319JotQci2XCTXpDblmvQmvflbit+eN1MhsuH/'
+    'NJAho7kYNiKYcDFiRIRaGAZXrf95d12TrcFWTzTYGogGq2G/HtO0717x33et4YfeRoZYFI354jzO88YCuUQtk8vU0gH6'
+    'Aj6e6AvFJ0/zU3JPVExOlPcT1jkQ/m7/mOYYb7DqcKXrYiIIvEkVaYIt8rgdu61ljweqWIl4/fUM5QDn5rlso9Y6xs66'
+    'JD5eLzZK35X6SuXAM4wTvDoPXf4B73mKdZMvkQzZztST/SQDEabOWR047D9OeQtuYca6DDMuFWZ4kUwzm0VCFI5BBzKn'
+    'BRH9FMFjUgflAEov/wuf1eOMTMZVda9Mp7V1QUaXkCkn3sfGL9LjdGLIrMfX3gOtRjf2kOo80NTbeb78VYoBL/mUFvzm'
+    'T8E8inW+BCKyaU/rojmTxRby2M0fUCFHKf4HgTnnFrMCIqmT1w80cf6MzZ0vDShdmzx4cYOMDtnSrjQiTYhSXJays/kx'
+    'TZvNSpvXQKX2Xq/kmcoyys5Di8O+z5A8sHbawjUZhIvBynzVnDfB6b8Aod/RSvPIRbGH4FmSwf/oKJgMdGHOYrN9mEuY'
+    'EK7f0vz5Co2waIOw3DnC8q0GjPICYblWAxZ35TWLXno2E7hdZijSJ4ZRSKaSJc1WMlCpQBg7aW0E5k1d/7cuo497ko1K'
+    '193AUnUpiD+TE+ry+/sbtq39dW10NKHM7uDFYu5p1jy37ftX+RqRY4wOctDvA6+z1ekArkQXOMOT7LxN59iCVaI03MUs'
+    '0UVTrEWxHO3u7PYEOJrmODwirapX9cHgZofJ0IS7vNb3MuexwnusSMrMbEXCOxpdZ7dsG/v7tjoXnhkmCNVUINR1qtHb'
+    'E0Dn9Xr9h7jxsNa34yPoEmeU2agSmwoUAgYtDRje2yiTXFq0jCtXrMJq0soXLGMX53TOsnKGZRmald/RNuEdU4clPETv'
+    'YUYwN3AdMw/WYhThcpHdcJX4svaDrft7R795VjuTP5Pty5ze7F3vXT29V9uV6Uv0JnrXo8mo1D11Yvy5u0di4RHr1voN'
+    '7XP4HG6wt2pGiNj83Znxqalx6XZydH00cStxKzNSGzvt6H2mt+a0v6/yDH/GdZb1gvAG/YFr2SFzkpM4jUIQbbE3M2G7'
+    'YAJAuNistxRhFC0RNyVVLizvhUH4LVthD8HuUfCzjh+4WiuC3mi03fmMleWmXQ+pZCh2SvLeqSrZSd4kJVCzE/CZGldj'
+    'mwerbxeVitRK40jjRERql19e+57GzuI+3yEr7M1QES6rcTpfZI+6qjwRP0c0RoKRyEtsDSovUnH9g0aR+YjUGZOZR2ir'
+    'VFwyYlJWFcXtpJLdK+mkbsogZkmzEWq0tskT4nfSEb0OUUVQdpdtxSAIbfQlW+he38MLk0NzbyYFAXIIBxqEYfAehAi8'
+    '+cJb3/9Zx6HDRpswiL4B4TUUh+mqr42/3vnbVx8m3jc/9MQYcVsYQn1I+CN6Ba9docPxtT3EdLaFPPVBtpIMkhfwyNQz'
+    'pxi/K9x+pPOkrxVVr55MRWesLW0FycpkKqEqeqqwmkoWZF1WktszylJhU93YFbOzmnOuajXwSPgIeBSaqwNhnj1kD6MX'
+    'az3uV9o87mbO426rIkMLbaO/Hj83+stCVSo017lKPrqxcCc1mduW/vv4U5DYreg/3SleCS00z/0PZdaz9w=='
 )
 
 PANEL_HOLES_PX: dict[str, tuple[tuple[float, ...], ...]] = {
@@ -346,43 +345,47 @@ def build_lash_ribbon(eval_rim, outer_px, inner_px, front_off, back_off):
 
 
 def build_oled_mouth_pixels(eval_mouth_z, smile=0.0, jaw_open=0.0):
-    """Render flush soft-shaded multi-band OLED lips with upturned smile corners and lower sheen."""
-    from tools.render import face_honeycomb as fh, face_ray as fr
-    np = fh.np_mod()
-    sm, jw = max(-1.0, min(1.0, float(smile))), max(0.0, min(1.0, float(jaw_open)))
-    yc0, open_h, half_w = 87.2, 5.4 * jw, 17.6 + 1.8 * sm - 1.0 * jw * (1.0 - max(0.0, sm))
-    n, us = 41, np.linspace(-1.0, 1.0, 41)
-    g_hu, g_hl, g_ul, g_ll, g_sh, g_in = (np.zeros((n, 4, 3)) for _ in range(6))
-    pt = lambda xm, ym, dz: fr.canon_to_head((xm, ym, eval_mouth_z(xm, ym) + dz))
-    for i, u in enumerate(us):
-        fu, au = float(u), abs(float(u))
-        xm, env = half_w * fu, max(0.0, 1.0 - au * au)
-        xl, le = 0.88 * half_w * fu, max(0.0, 1.0 - (au / 0.94) ** 2) if au < 0.94 else 0.0
-        xs, se = 0.44 * half_w * fu, max(0.0, 1.0 - au * au)
-        yc = yc0 + (2.85 + 3.85 * sm) * (au ** 3.0) - 0.50 * math.exp(-((au / 0.24) ** 2))
-        ycl = yc0 + (2.85 + 3.85 * sm) * ((0.88 * au) ** 3.0) - 0.50 * math.exp(-(((0.88 * au) / 0.24) ** 2))
-        ycs = yc0 + (2.85 + 3.85 * sm) * ((0.44 * au) ** 3.0) - 0.50 * math.exp(-(((0.44 * au) / 0.24) ** 2))
-        yu, yl = yc + 0.36 * open_h * (env ** 0.78), yc - 0.64 * open_h * (env ** 0.80)
-        yul, yll = ycl + 0.36 * open_h * (le ** 0.78), ycl - 0.64 * open_h * (le ** 0.80)
-        bow = 1.0 + 0.22 * math.exp(-(((au - 0.24) / 0.16) ** 2)) - 0.26 * math.exp(-((au / 0.14) ** 2))
-        cup, low = (3.55 - 0.30 * jw) * (le ** 1.05) * bow, (4.95 - 0.30 * jw) * (le ** 1.15)
-        cw = max(0.52 * (0.28 + 0.72 * env), yu - yl)
-        for j, fv in enumerate((0.0, 0.35, 0.70, 1.0)):
-            g_hu[i, j] = pt(xl, yul + fv * (cup + 0.85 * (le ** 0.6)), 0.045)
-            g_hl[i, j] = pt(xl, yll - fv * (low + 0.95 * (le ** 0.6)), 0.045)
-            g_ul[i, j] = pt(xl, yul + fv * cup, 0.062)
-            g_ll[i, j] = pt(xl, yll - fv * low, 0.062)
-            g_sh[i, j] = pt(xs, ycs - 0.64 * open_h * (se ** 0.80) - (1.0 + 2.2 * fv) * (se ** 0.95), 0.076)
-            g_in[i, j] = pt(xm, yl + fv * cw, 0.088)
-    sp = lambda g, c: fh.shell_patch(g, 0.00002, 0.000005, c, (0.0, 0.030, 0.040), c)
-    cav = (66, 44, 54) if jw > 0.12 else (158, 144, 156)
-    return sp(g_hu, (228, 222, 232)) + sp(g_hl, (228, 222, 232)) + sp(g_ul, (212, 192, 204)) + sp(g_ll, (222, 202, 214)) + sp(g_sh, (234, 224, 232)) + sp(g_in, cav)
+    """Render REF-calibrated upsampled bilaterally symmetrized curved OLED lips."""
+    from tools.render import face_honeycomb as fh, face_hull as fhull, face_ray as fr
+    np, sm, jw = fh.np_mod(), max(-1.0, min(1.0, float(smile))), max(0.0, min(1.0, float(jaw_open)))
+    nv, nu = 32, 40
+    alb = fhull.mouth_lip_albedo(nv, nu)
+    nw = alb.shape[1]
+    gf, gb = np.zeros((nv, nw, 3)), np.zeros((nv, nw, 3))
+    for i in range(nv):
+        fv, y0 = i / (nv - 1.0), 79.0 + 16.0 * (i / (nv - 1.0))
+        for j in range(nw):
+            fu = (j - (nu - 1)) / (nu - 1.0)
+            au = abs(fu)
+            xm = (18.0 + 1.2 * sm) * fu
+            ym = y0 + 2.8 * sm * (au ** 2.0) + ((2.0 if fv >= 0.48 else -3.4) * jw) * (1.0 - 0.45 * au * au) * min(1.0, 2.2 * abs(fv - 0.48))
+            zm = eval_mouth_z(xm, ym)
+            gf[i, j], gb[i, j] = fr.canon_to_head((xm, ym, zm + 0.065)), fr.canon_to_head((xm, ym, zm + 0.035))
+    c4 = 0.25 * (alb[:-1, :-1] + alb[:-1, 1:] + alb[1:, :-1] + alb[1:, 1:])
+    if jw > 0.12:
+        fg = ((np.arange(nv - 1) + 0.5) / (nv - 1.0))[:, None]
+        ag = np.abs((np.arange(nw - 1) + 0.5 - (nu - 1)) / (nu - 1.0))[None, :]
+        w = np.where((ag < 0.72) & (np.abs(fg - 0.48) < 0.22 * jw), np.clip((1 - ag / 0.72) * (1 - np.abs(fg - 0.48) / (0.22 * jw)) * jw * 2.2, 0, 1), 0)[..., None]
+        c4 = c4 * (1 - w) + np.array([66.0, 44.0, 54.0]) * w
+    ci, tris, sc = np.rint(c4).astype(int), [], fh.MOUTH_SCREEN
+    for i in range(nv - 1):
+        for j in range(nw - 1):
+            rgb = (int(ci[i, j, 0]), int(ci[i, j, 1]), int(ci[i, j, 2]))
+            a, b, d, e, ba, bb, bd, be = gf[i, j], gf[i, j + 1], gf[i + 1, j + 1], gf[i + 1, j], gb[i, j], gb[i, j + 1], gb[i + 1, j + 1], gb[i + 1, j]
+            tris += [(np.stack((a, b, d)), rgb), (np.stack((a, d, e)), rgb), (np.stack((ba, bd, bb)), rgb), (np.stack((ba, be, bd)), rgb)]
+    for j in range(nw - 1):
+        tris += [(np.stack((gf[0, j + 1], gf[0, j], gb[0, j])), sc), (np.stack((gf[0, j + 1], gb[0, j], gb[0, j + 1])), sc),
+                 (np.stack((gf[-1, j], gf[-1, j + 1], gb[-1, j + 1])), sc), (np.stack((gf[-1, j], gb[-1, j + 1], gb[-1, j])), sc)]
+    for i in range(nv - 1):
+        tris += [(np.stack((gf[i, 0], gf[i + 1, 0], gb[i + 1, 0])), sc), (np.stack((gf[i, 0], gb[i + 1, 0], gb[i, 0])), sc),
+                 (np.stack((gf[i + 1, -1], gf[i, -1], gb[i, -1])), sc), (np.stack((gf[i + 1, -1], gb[i, -1], gb[i + 1, -1])), sc)]
+    return tris
 
 
 def _mandible_quad_x(fy, fz):
-    """Unified C-infinity smooth convex mandible quadric `|X|(Y, Z)` flared at ear-cheek seam."""
+    """Unified C-infinity smooth convex mandible quadric `|X|(Y, Z)` matched across 4 views."""
     u, v = (float(fy) - 88.0) / 28.0, (float(fz) - 14.0) / 26.0
-    return max(12.2, 39.40 + 10.60 * u - 9.20 * v - 2.20 * u * u + 0.20 * u * v - 2.20 * v * v)
+    return max(12.2, 37.43 + 8.75 * u - 8.47 * v + 1.06 * u * u + 1.80 * u * v - 1.94 * v * v)
 
 
 def _ss(a, b, x):
@@ -391,10 +394,10 @@ def _ss(a, b, x):
 
 
 def eval_jaw_front_x(y_mm, z_mm):
-    """Smooth convex front mandible `|X|(Y, Z)` with chin-seam convergence taper."""
+    """Unified co-surface front mandible `|X|(Y, Z)` with anterior chin-cap taper only."""
     from tools.render import face_hull as fhull
     fy, fz = float(y_mm), float(z_mm)
-    return max(10.8, _mandible_quad_x(fy, fz) + fhull.panel_offset('jaw-front-hex', fy, fz) - 4.8 * _ss(36.0, 48.0, fz) * _ss(73.5, 62.5, fy))
+    return max(10.6, _mandible_quad_x(fy, fz) + fhull.panel_offset('jaw-front-hex', fy, fz) - 6.4 * _ss(33.0, 44.5, fz) * _ss(73.5, 61.0, fy))
 
 
 def extend_jaw_front_to_chin(lp):
@@ -404,8 +407,6 @@ def extend_jaw_front_to_chin(lp):
 
 
 def eval_jaw_rear_x(y_mm, z_mm):
-    """Smooth convex rear mandible `|X|(Y, Z)` flared near ear and tapered along lower flank."""
+    """Unified co-surface rear mandible `|X|(Y, Z)` (zero seam step vs `eval_jaw_front_x`)."""
     from tools.render import face_hull as fhull
-    fy, fz = float(y_mm), float(z_mm)
-    return max(12.2, _mandible_quad_x(fy, fz) + fhull.panel_offset('jaw-rear-hex', fy, fz)
-               + 3.2 * _ss(98.0, 116.0, fy) * _ss(10.0, -10.0, fz) - 4.2 * _ss(104.0, 86.0, fy))
+    return max(12.2, _mandible_quad_x(float(y_mm), float(z_mm)) + fhull.panel_offset('jaw-rear-hex', float(y_mm), float(z_mm)))
