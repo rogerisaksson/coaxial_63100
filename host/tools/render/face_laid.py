@@ -78,13 +78,10 @@ def _eval_ocheek_z(x, y):
 
 
 def _eval_mouth_base(x, y):
-    p, fx, fy = fc.cfg(), float(x), float(y)
-    lip = 0.40 * math.exp(-(((fy - 84.0) / 8.0) ** 2 + (abs(fx) / 25.0) ** 2))
-    z0 = fhull.eval_side_midline_z(min(100.0, fy)) - 0.45 + lip + p['oled_z0']
-    dy = 0.5 * (fy - 71.0 + math.hypot(fy - 71.0, 4.0))
-    ax_e, zs = min(38.6, 18.9 + 0.59 * dy), min(z0 - 1.4, 37.6 - 0.13 * dy)
-    u = min(0.99, p['oled_sx'] * (math.hypot(fx, 5.5) - 5.5) / max(8.0, ax_e))
-    return z0 - (z0 - zs) * (u ** (p['oled_sy'] + 0.34)) + fhull.panel_offset('face-oled-mouth', fx, fy)
+    p, fy = fc.cfg(), float(y)
+    t, r2 = (fy - 88.0) / 18.0, (float(x) / 30.0) ** 2
+    return (59.02 + p['oled_z0'] + 8.41 * t + 2.30 * t * t
+            - (19.47 - 5.09 * t + 0.24 * t * t) * r2 - 11.34 * r2 * r2)
 
 
 _eval_mouth_z = _eval_mouth_base
@@ -242,7 +239,8 @@ def cheek_and_nose_panels():
         zg, zl = 67.4 + 2.1 * s(137.5, 155.0, fy), 67.4 + 12.8 * (133.2 - fy) / 20.7
         zu = zg + 0.5 * ((zl - zg) + math.hypot(zl - zg, 0.72))
         if fy < 114.3:
-            zc = 80.2 - 1.26 * (112.5 - fy)
+            dy_c = max(0.0, 112.5 - fy)
+            zc = 80.2 - 0.76 * dy_c - 0.078 * dy_c * dy_c
             wp = s(98.0, 103.5, fy)
             zu = wp * (zu - 0.5 * ((zu - zc) + math.hypot(zu - zc, 1.35))) + (1.0 - wp) * (e_ic(0.0, fy) + 0.4)
         wb, xmr = s(149.0, 159.0, fy), 14.2 * s(118.0, 129.0, fy)
@@ -251,7 +249,7 @@ def cheek_and_nose_panels():
         wt = (2.6 + 1.0 * s(136.0, 112.0, fy)) * s(101.0, 108.0, fy)
         tl = min(1.0, max(0.0, ax - wt) / max(1.2, we - wt))
         dz = max(0.0, zu - zb) * s(97.5, 103.0, fy) * ((1.0 - tl * tl * (3.0 - 2.0 * tl)) ** 1.15)
-        return zb + dz + 0.30 * math.exp(-(((ax - 6.4) / 2.2) ** 2 + ((fy - 106.5) / 2.8) ** 2)) + 0.38 * math.exp(-((ax / 2.3) ** 2 + ((fy - 105.0) / 3.8) ** 2))
+        return zb + dz + 1.8 * math.exp(-(((ax - 6.8) / 3.0) ** 2 + ((fy - 107.2) / 4.4) ** 2)) + 0.25 * math.exp(-((ax / 2.6) ** 2 + ((fy - 106.8) / 3.8) ** 2))
 
     nz_f, nz_c = ff.faceted_args('nose', 1.0, eval_nz, fr.project_uv_batch, fr.HEAD_SX, ck)
     nz_c = nz_c + ff.crease_segments_px('nose', -1.0, eval_nz, fr.project_uv_batch, fr.HEAD_SX, ck)
@@ -260,13 +258,13 @@ def cheek_and_nose_panels():
     def eval_gx(y_mm, z_mm):
         fy, fz = float(y_mm), float(z_mm)
         xs_g, xt_g, *_ = fhull.ray_front_x_bounds(fy, fz)
-        return max(30.0, min(61.0, 55.5 + 5.5 * max(0.0, min(1.0, (fy - 116.0) / 34.0)) - 0.08 * max(0.0, fz - 4.0) - 12.0 * s(8.0, 26.0, fz), xs_g - 1.0, xt_g - 0.6))
+        return max(30.0, min(61.5, 56.5 + 5.5 * max(0.0, min(1.0, (fy - 116.0) / 34.0)) - 0.08 * max(0.0, fz - 4.0) - 12.0 * s(8.0, 26.0, fz), xs_g - 1.0, xt_g - 0.6))
 
     msep = fr.canon_tris_to_head(csg.extrude(csg.oriented([(129, 34.5), (150.5, 34.5), (150.5, 46), (144, 48), (138, 49), (131.5, 49.5), (129, 48)], True, True), (), 10.4, 11.6, 0, (38, 42, 48), 0.2).tris())
     lbaf = fr.canon_tris_to_head(csg.extrude(csg.box2d((130, 149.5), (27.5, 35.8)), (), 31, 36.5, 0, BAFFLE_DARK, 0.2).tris())
     sbaf = fr.canon_tris_to_head(csg.extrude(csg.box2d((128, 153.5), (-4, 25)), (), 36.5, 38.8, 0, FRAME_VOID, 0.25).tris())
     glp = ((716, 316), (656, 354), (622, 368), (622, 434), (664, 436), (706, 368))
-    opil = fr.profile_ray_honeycomb(glp, 1, eval_gx, 8.5, 12.5, 0.76, 1.6, 0.35, HEX_DARK, FRAME_VOID, ((646, 418, 0.68),)) + msep + lbaf + sbaf
+    opil = fr.profile_ray_honeycomb(glp, 1, eval_gx, 8.5, 12.5, 0.72, 1.6, 0.35, HEX_DARK, FRAME_VOID, ((646, 418, 0.68),)) + msep + lbaf + sbaf
     return {'cheek_inner_L': fp('ICHEEK_L_LOOP', e_ic, SHELL_CF, CRANIUM_RIM, 0.38, 1.80, 3.6, bev=1.3),
             'cheek_inner_R': fp('ICHEEK_R_LOOP', e_ic, SHELL_CF, CRANIUM_RIM, 0.38, 1.80, 3.6, bev=1.3),
             'cheek_outer_L': fp('OCHEEK_L_LOOP', e_oc, SHELL_CF, CRANIUM_RIM, 0.38, 1.85, 3.6, 'ocheek', 1.0, 1.3) + zlug,

@@ -259,11 +259,17 @@ def form_invariants_audit():
     screws_ok = (fh.BOLT_RIM[0] >= 50 and all(any(c == fh.BOLT_RIM for _t, c in neu[k])
                  for k in ('cranium_frontal', 'nasal_bridge', 'left_maxilla', 'left_temporal', 'oled_bezel')))
 
+    mouth_po_amp = _grid_amp_mm('face-oled-mouth')
+    ys_m = np.arange(72.0, 106.5, 2.0)
+    zs_m = [fl._eval_mouth_z(0.0, float(y)) for y in ys_m]
+    mouth_d2_max = round(max(abs(zs_m[i + 1] - 2.0 * zs_m[i] + zs_m[i - 1]) / 4.0 for i in range(1, len(ys_m) - 1)), 4)
+    mouth_ok = bool(mouth_po_amp <= 0.05 and mouth_d2_max <= 0.05)
+
     mesh_quality_ok = (ma['porcelain_sliver_tris'] <= 16 and ma['porcelain_flipped_nrm'] <= 32
                        and cf['front_max_asp'] <= 45.0 and sc['seam_med_max_mm'] <= 0.65)
 
     all_ok = all((tiara_ok, temple_ok, jaw_ok, nose_profile_ok, nose_base_ok,
-                  nostril_ok, eye_orbit_ok, screws_ok, mesh_quality_ok))
+                  nostril_ok, eye_orbit_ok, screws_ok, mouth_ok, mesh_quality_ok))
     return {
         'tiara_ok': tiara_ok, 'tiara_simple': tiara_simple, 'tiara_hairpins': tiara_hairpins,
         'tiara_sym_err_px': tiara_sym_err, 'tiara_bot_notch_ok': tiara_bot_notch,
@@ -278,7 +284,8 @@ def form_invariants_audit():
         'nostril_ok': nostril_ok, 'nostril_count': len(nhs), 'nostril_fillet_tris': nostril_tris,
         'eye_orbit_ok': eye_orbit_ok, 'eye_oled_sphericity_mm': ma['eye_oled_sphericity_mm'],
         'medial_eye_z_gap_mm': ma['medial_eye_z_gap_mm'], 'medial_eye_x_gap_mm': ma['medial_eye_x_gap_mm'],
-        'screws_ok': screws_ok, 'mesh_quality_ok': mesh_quality_ok, 'all_form_ok': all_ok,
+        'screws_ok': screws_ok, 'mouth_ok': mouth_ok, 'mouth_po_amp_mm': mouth_po_amp, 'mouth_d2_max': mouth_d2_max,
+        'mesh_quality_ok': mesh_quality_ok, 'all_form_ok': all_ok,
     }
 
 

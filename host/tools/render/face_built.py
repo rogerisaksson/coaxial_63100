@@ -195,7 +195,7 @@ def lit_mesh(parts_dict):
         raw, cols = np.array([t for t, _c in tris], np.float64), np.array([c for _t, c in tris], np.uint32)
         crease = 68.0 if key in ('nasal_bridge', 'oled_screen', 'left_eye_oled', 'right_eye_oled', *flat_keys) else (
             44.0 if key in ('cranium_dome', 'cranium_occipital', 'neck_skin') else 50.0)
-        vn, fc_ = _normals(raw, cols, crease, 35.0 if key == 'oled_screen' else (36.0 if key == 'nasal_bridge' else 13.5)), raw.reshape(-1, 3)
+        vn, fc_ = _normals(raw, cols, crease, 68.0 if key == 'oled_screen' else (36.0 if key == 'nasal_bridge' else 13.5)), raw.reshape(-1, 3)
         gloss = ((cols == fh.OPTIC_GLASS).all(1) | (cols == fh.OPTIC_SCLERA).all(1) | (cols == fh.TITANIUM).all(1)
                  | (cols == fh.BOLT_RIM).all(1) | (cols == (90, 96, 104)).all(1)
                  | ((key in ('left_eye_oled', 'right_eye_oled')) & (cols[:, 2] >= 36))

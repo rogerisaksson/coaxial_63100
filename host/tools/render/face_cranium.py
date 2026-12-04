@@ -122,17 +122,19 @@ def _eval_crown_dome_mm(s, c, dr_sc=1.0):
     u0, uz, tl = max(0.0, uy), cos_c * math.sin(s), ss(-1.62, -2.02, s)
     ca = (max(0.0, 1 - (ac / 1.05) ** 2) ** 0.85) * (max(0.0, math.cos(s + 0.331)) ** 0.897) * ss(-1.25, -0.5, s)
     fair = 2.85 * (ax ** 1.5) * (u0 ** 1.2) * ss(0.76, 0.28, s) - 2.458 * math.exp(-(((s - 0.22) / 0.364) ** 2)) * ss(0.76, 0.42, s)
-    yl = 8 + (p['crown_top'] - 9) * uy - 1.366 * (u0 ** 1.76) + 1.85 * ca - 2.729 * ss(0.05, 0.85, s) * u0 + fair
+    sh_y = 8.6 * (ax ** 1.45) * (max(0.0, 1.0 - ax) ** 0.65) * (u0 ** 0.80) * ss(-0.85, -0.15, s) * ss(0.76, 0.22, s)
+    ft_y = 2.3 * ss(-0.08, 0.42, s) * ss(0.76, 0.46, s) * (1.0 - 0.70 * ss(0.22, 0.78, ac)) * u0
+    yl = 8 + (p['crown_top'] - 9) * uy - 1.366 * (u0 ** 1.76) + 1.85 * ca - 2.729 * ss(0.05, 0.85, s) * u0 + fair + sh_y - ft_y
     w_dr = 1 - (1 - ss(0.15, -0.55, s)) * (1 - ss(0.35, 0.78, ac) * ss(0.95, 0.35, s))
     dr = (dr_sc * fhull.head_dr_mm(math.atan2(ux, uz), yl) * w_dr) if dr_sc else 0.0
     dr_y = (0.85 - 0.18 * ss(0.84, 0.48, ac)) * dr * u0
     sag_t, occ_w = ss(-0.48, -1.03, s) * max(0.0, 1 - (c / 0.30) ** 2), ss(-0.98, -1.36, s) * (1 - 0.25 * ss(-1.72, -2.02, s))
-    af = 83.61 - 5.2 * ss(0.55, 0.96, uy) - 64.0 * (ax ** 2.08)
-    ab = (93.08 - 3.2 * sag_t + 2.9 * occ_w - 4.4 * tl) * p['zb_scale'] + dr
-    rx_f = 3.0 * ss(-0.40, 0.40, s) * (ax ** 1.15) * (0.45 + 0.55 * (u0 ** 0.7)) - 0.65 * ss(-0.65, -1.40, s) * ss(0.58, 0.92, ax)
+    af = 83.61 - 5.2 * ss(0.55, 0.96, uy) - 64.0 * (ax ** 2.08) - 3.0 * ss(0.02, 0.42, s) * ss(0.76, 0.46, s) * (1.0 - 0.65 * ss(0.25, 0.80, ac))
+    ab = (93.08 - 3.2 * sag_t + 1.2 * occ_w - 0.7 * ss(-0.62, -1.38, s) - 4.4 * tl) * p['zb_scale'] + dr
+    rx_f = 3.2 * ss(-0.40, 0.40, s) * (ax ** 1.15) * (0.45 + 0.55 * (u0 ** 0.7)) - 0.65 * ss(-0.65, -1.40, s) * ss(0.58, 0.92, ax)
     rx_d = 69.2 - 2.2 * (u0 ** 1.3) - 3.6 * (max(0.0, ax - 0.4) ** 2) * ss(-0.95, 0.75, s) - 2.6 * ss(-0.10, -0.75, s) * ss(0.68, 0.92, ax) - 1.8 * ss(0.15, 0.85, s) * (ax ** 1.5) - 7.8 * tl + 0.8 * dr + rx_f
     xm, ym = rx_d * p['rx_scale'] * ux, fr.HEAD_CENTER_Y + yl + dr_y
-    ti_dz = ss(0.15, 0.77, s) * fhull.panel_offset('forehead-wings', xm, ym)
+    ti_dz = ss(0.52, 0.77, s) * fhull.panel_offset('forehead-wings', xm, ym)
     return (xm, ym, -4.095 + (ab + (af - ab) * ss(-0.55, 0.45, uz)) * uz + ti_dz)
 
 
@@ -146,8 +148,8 @@ def sample_crown_dome_mm(s_rad, c_rad):
     return p0, (n / ln if ln >= 1e-6 else np.array([0.0, 1.0, 0.0], float))
 
 
-_SEAM_AB = ((0.776, 0.034), (0.074, -0.096), (0.010, -0.104), (-0.448, -0.188),
-            (-0.508, -0.196), (-1.095, 0.172),
+_SEAM_AB = ((0.776, 0.034), (0.066, -0.096), (0.022, -0.102), (-0.452, -0.188),
+            (-0.496, -0.194), (-1.095, 0.172),
             (-1.160, 0.172), (-1.522, 0.095), (-1.568, 0.095), (-1.925, -0.008))
 
 
@@ -178,7 +180,7 @@ def _sc_band_plate(r_hi, r_lo, c0, c1, off_mm, use_arch=False):
 
     tris = curved_poly_plate([(-hw0, hs), (hw0, hs), (hw1, -hs), (-hw1, -hs)],
                              lambda u, v, w: fr.canon_to_head(eval_sc(u, v)[0] + (off_mm + w / fr.SCALE_M) * eval_sc(u, v)[1]),
-                             4.65 * fr.SCALE_M, 0.88 * fr.SCALE_M, 4.2, CRANIUM_DARK, CRANIUM_RIM, 0.0, step=3.2)
+                             3.80 * fr.SCALE_M, 0.703 * fr.SCALE_M, 4.2, CRANIUM_DARK, CRANIUM_RIM, 0.0, step=3.2)
     for bu, bv in ((-hw0 + 5.6, hs - 5.2), (hw0 - 5.6, hs - 5.2), (-hw1 + 5.6, -hs + 5.2), (hw1 - 5.6, -hs + 5.2)):
         pt, nrm = eval_sc(bu, bv)
         tris += socket_bolt(fr.canon_to_head(pt + (off_mm + 0.06) * nrm), nrm, 0.00270, 0.00050)
@@ -206,17 +208,17 @@ def eval_temple_abs_x(y_mm, z_mm):
     """Smooth super-ellipsoidal temple `|X|(Y, Z)`."""
     p, fy, fz = cfg(), float(y_mm), float(z_mm)
     base = p['temp_xp'] + (p['temp_xa'] - p['temp_xp']) * _sstep(-52.0, 6.0, fz)
-    cy = 5.15 * (max(0.0, (fy - 166.5) / 25.0) ** 4.1) + 4.4 * (max(0.0, (166.5 - fy) / 24.0) ** 1.50)
-    cz = 5.0 * (max(0.0, (-28.0 - fz) / 48.0) ** 1.85) + 13.2 * (max(0.0, (fz + 24.0) / 42.0) ** 2.65)
+    cy = 5.15 * (max(0.0, (fy - 166.5) / 25.0) ** 4.1) + 4.3 * (max(0.0, (166.5 - fy) / 24.0) ** 1.50)
+    cz = 10.0 * (max(0.0, (-24.0 - fz) / 44.0) ** 1.80) + 12.6 * (max(0.0, (fz + 20.0) / 40.0) ** 2.65)
     po = fhull.panel_offset('temple-hex-bezels', fy, fz)
     return max(32.0, min(65.95, base + 0.30 - cy - cz + po))
 
 
 def temporal_amber_vents():
     """Return `(left, right)` sculpted temple honeycomb modules."""
-    bolts = ((416.0, 220.4, 1.00), (700.1, 238.0, 1.00), (479.0, 302.0, 1.00), (629.9, 336.0, 1.00))
+    bolts = ((416.0, 220.2, 1.00), (699.9, 238.0, 1.00), (479.0, 302.0, 1.00), (629.8, 336.0, 1.00))
     tv = fr.profile_ray_honeycomb(temple_prof_loop(), 1, eval_temple_abs_x,
-                                  14.2, 13.5, 0.80, 2.08, 0.56, bolts_px=bolts)
+                                  14.2, 13.8, 0.73, 2.08, 0.56, bolts_px=bolts)
     return tv, mirror_x(tv)
 
 
@@ -276,9 +278,9 @@ def occipital_panels():
         xb += (_box_mm((-19.8, 19.8), sorted((yc + sgn * 16.9, yc + sgn * 22.1)), (zc - 1.8, zc + 3.4), HEX_DARK)
                + _box_mm(sorted((sgn * 16.2, sgn * 20.2)), (yc - 20.5, yc + 20.5), (zc - 1.2, zc + 4.0), FRAME_VOID)
                + _box_mm((-19.2, 19.2), sorted((yc + sgn * 9.3, yc + sgn * 13.1)), (zc + 1.2, zc + 5.2), FRAME_VOID)
-               + socket_bolt(fr.canon_to_head((sgn * 16.8, yc + 17.6, zc - 3.2)), (0.0, 0.0, -1.0), r_out=0.00272, h_out=0.00050)
-               + socket_bolt(fr.canon_to_head((sgn * 16.8, yc - 17.6, zc - 3.2)), (0.0, 0.0, -1.0), r_out=0.00272, h_out=0.00050)
-               + socket_bolt(fr.canon_to_head((sgn * 14.0, yc + 25.0, zc + 3.0)), (0.0, 0.0, -1.0), r_out=0.00250, h_out=0.00046))
+               + socket_bolt(fr.canon_to_head((sgn * 16.8, yc + 17.6, zc - 3.2)), (0, 0, -1), 0.00272, 0.00050)
+               + socket_bolt(fr.canon_to_head((sgn * 16.8, yc - 17.6, zc - 3.2)), (0, 0, -1), 0.00272, 0.00050)
+               + socket_bolt(fr.canon_to_head((sgn * 14.0, yc + 25.0, zc + 3.0)), (0, 0, -1), 0.00250, 0.00046))
     xb += fr.canon_tris_to_head(csg.sweep(csg.circle2d(2.1, fn=12), [(15.5 * math.cos(a), yc + 8.8 + 15.5 * math.sin(a), zc + 9.2)
                                                                      for a in np.linspace(0.16 * math.pi, 0.84 * math.pi, 9)], chamfer_ends=0.5, colour=AMBER_DARK).tris())
     return {'occipital_upper_L': ru_l, 'occipital_upper_R': ru_r, 'occipital_lower_L': rl_l,
@@ -303,12 +305,12 @@ def _spine_segment_neck(idx):
     hw_t, hw_b, tail_y, bh = (23.0, 24.0, -18.5, 8.0) if is_bot else (21.6, 22.4, -13.6, 6.2)
     top_y = 9.4 if idx == 3 else 9.0
     core_p = [(-hw_t, top_y), (-6.6, top_y), (-4.8, 3.6), (4.8, 3.6), (6.6, top_y), (hw_t, top_y), (hw_b, -8.2), (7.8, tail_y), (-7.8, tail_y), (-hw_b, -8.2)]
-    core = csg.extrude(csg.filleted2d(core_p, r=1.1, n=3), a=-22.0, b=6.0, axis=2, colour=FRAME_VOID, chamfer=0.55).tris()
-    wing_l = csg.extrude(csg.filleted2d([(6.2, top_y - 0.4), (hw_t + 0.6, top_y - 0.4), (hw_b + 0.6, -8.0), (8.0, -14.2 if is_bot else -10.8), (5.0, -2.4)], r=1.1, n=3),
-                         a=2.4, b=7.8, axis=2, colour=CRANIUM_DARK, chamfer=0.55).tris()
-    knuck = (csg.extrude(csg.box2d((-5.8, 5.8), (-2.0 * bh, 0.0)), a=1.0, b=7.2, axis=2, colour=CRANIUM_DARK, chamfer=0.45).tris()
-             + csg.extrude(csg.circle2d(3.4, fn=14, at=(top_y - 0.8, 4.0)), a=-6.0, b=6.0, axis=0, colour=BOLT_RIM, chamfer=0.35).tris()
-             + csg.extrude(csg.circle2d(4.5, fn=14, at=(top_y - 0.8, 4.0)), a=-3.0, b=3.0, axis=0, colour=CRANIUM_DARK, chamfer=0.40).tris())
+    ex, fl = csg.extrude, csg.filleted2d
+    core = ex(fl(core_p, 1.1, 3), (), -22.0, 6.0, 2, FRAME_VOID, 0.55).tris()
+    wing_l = ex(fl([(6.2, top_y - 0.4), (hw_t + 0.6, top_y - 0.4), (hw_b + 0.6, -8.0), (8.0, -14.2 if is_bot else -10.8), (5.0, -2.4)], 1.1, 3), (), 2.4, 7.8, 2, CRANIUM_DARK, 0.55).tris()
+    knuck = (ex(csg.box2d((-5.8, 5.8), (-2.0 * bh, 0.0)), (), 1.0, 7.2, 2, CRANIUM_DARK, 0.45).tris()
+             + ex(csg.circle2d(3.4, 14, (top_y - 0.8, 4.0)), (), -6.0, 6.0, 0, BOLT_RIM, 0.35).tris()
+             + ex(csg.circle2d(4.5, 14, (top_y - 0.8, 4.0)), (), -3.0, 3.0, 0, CRANIUM_DARK, 0.40).tris())
     ct, st = math.cos((0.26, 0.18, 0.09, 0.03)[idx]), math.sin((0.26, 0.18, 0.09, 0.03)[idx])
     rm, pos = np.array([[-1.0, 0.0, 0.0], [0.0, ct, st], [0.0, st, -ct]], float), np.array([0.0, (-3.0, 24.5, 51.5, 77.5)[idx], (-89.2, -81.4, -76.5, -73.0)[idx] + p['spine_dz']], float)
     xform = lambda ts: [((np.asarray(t, float) @ rm.T) + pos, c) for t, c in ts]
@@ -323,11 +325,11 @@ def _blade_module_left(row):
     uv_poly = [(-(s * ct - y * st), s * st + y * ct) for s, y in ((-30.5, 8.6), (12.5, 8.6), (34.5, -8.6), (-8.5, -8.6))]
     surf_m = lambda u, v, w: fr.canon_to_head((np.array([(cyl_r + 1.2 + w / fr.SCALE_M) * math.cos(u / cyl_r) - 8.2, v + piv_y,
                                                          -(cyl_r + 1.2 + w / fr.SCALE_M) * math.sin(u / cyl_r) + piv_z]) @ rz_m.T) + (0.0, 84.5, -35.0)) + _NH
-    bay = curved_honeycomb_bay(uv_poly, surf_m, rim_w=3.5, wall=2.0 * fr.SCALE_M, chamfer=0.45 * fr.SCALE_M, pitch_u=3.4, pitch_v=3.4, fill=0.78,
-                               corner_r=2.40, frame_col=CRANIUM_DARK, rim_col=CRANIUM_RIM, hex_col=HEX_DARK, hole_col=BAFFLE_DARK, back_col=FRAME_VOID, off=0.0, step=4.8, add_back=True)
+    bay = curved_honeycomb_bay(uv_poly, surf_m, 3.5, 2.0 * fr.SCALE_M, 0.45 * fr.SCALE_M, 3.4, 3.4, 0.78,
+                               2.40, CRANIUM_DARK, CRANIUM_RIM, HEX_DARK, BAFFLE_DARK, FRAME_VOID, 0.0, step=4.8, add_back=True)
     for s_b, y_b in ((-24.0, 5.6), (9.5, 5.6), (27.5, -5.6)):
         u_b, v_b = -(s_b * ct - y_b * st), s_b * st + y_b * ct
-        bay += socket_bolt(surf_m(u_b, v_b, 0.0001), np.array([math.cos(u_b / cyl_r), 0.0, -math.sin(u_b / cyl_r)]) @ rz_m.T, r_out=0.00250, h_out=0.00048)
+        bay += socket_bolt(surf_m(u_b, v_b, 0.0001), np.array([math.cos(u_b / cyl_r), 0.0, -math.sin(u_b / cyl_r)]) @ rz_m.T, 0.00250, 0.00048)
     return bay
 
 

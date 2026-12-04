@@ -15,7 +15,7 @@ MOUTH_SCREEN, LIP_TINT, LIP_LINE = (248, 248, 250), (222, 196, 206), (184, 160, 
 ANODIZED, SERVO_CASE, HORN_BRASS, MESH_PEARL = (226, 48, 178), (28, 32, 40), (206, 168, 84), (234, 236, 240)
 NECK_SKIN, OPTIC_DARK, OPTIC_GLASS, OPTIC_SCLERA = (20, 22, 26), (8, 10, 14), (34, 40, 48), (70, 74, 82)
 BAFFLE_DARK, MIC_GOLD, BROW_DARK = (12, 14, 18), (220, 138, 44), (14, 16, 20)
-PORCELAIN, HEX_WALL = (234, 236, 240), (36, 38, 44)
+PORCELAIN, HEX_WALL = (234, 236, 240), (64, 66, 70)
 SCREW_FREE_PANELS = False
 FASTENER_LOG = []
 
@@ -304,7 +304,7 @@ def _smooth_inset_pair(p_out, rim_w, step):
 
 def curved_honeycomb_bay(
     poly_uv, surf_fn, rim_w=0.0052, wall=0.0032, chamfer=0.0009, pitch_u=0.0054, pitch_v=0.0054,
-    fill=0.72, corner_r=0.0040, frame_col=AMBER_GOLD, rim_col=AMBER_DARK, hex_col=HEX_DARK,
+    fill=0.72, corner_r=0.0040, frame_col=AMBER_GOLD, rim_col=AMBER_DARK, hex_col=HEX_WALL,
     hole_col=BAFFLE_DARK, back_col=FRAME_VOID, off=0.0, bolts_uv=(), bolt_r=0.0026,
     nrm_fn=None, step=0.0060, add_back=True, lugs_uv=(),
 ):
