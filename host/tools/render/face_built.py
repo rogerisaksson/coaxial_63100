@@ -57,58 +57,21 @@ def oled_driver_module():
 
 
 def eye_oled_local():
-    """Build anime eye OLED with circular iris and camera hole."""
-    from machine.eyes import gimbal, stereo
-    from tools.render import face_contours as fcon, face_hull as fhull, face_ray as fr
-    np, fn, fcam = fl.np_mod(), 68, fr.CANONICAL_CAMERAS['front']
-    at0 = np.array([0.5 * float(stereo.BASELINE_M), float(gimbal.EYES[1]), float(gimbal.EYES[2])])
-    uc_a, vc_a, *_ = fr.project_uv_batch(np.array([fr.head_to_canon(at0)]), 'front')
-    uc, vc, loop = float(uc_a[0]), float(vc_a[0]), np.asarray(fcon.active_loop('EYE_CUP_L_LOOP'), float)
+    """Build undeformed pure spherical eye OLED with circular iris and camera hole."""
+    np, fn, r_eye, zc, r_max = fl.np_mod(), 68, 0.0158, 0.0034, 0.0151
     ang = np.linspace(0.0, 2.0 * math.pi, fn, endpoint=False)
-    ca, sa, r_alm, nl = np.cos(ang), np.sin(ang), np.zeros(fn), len(loop)
-    for k in range(fn):
-        dx, dy, bt = float(ca[k]), float(sa[k]), 28.0
-        for i in range(nl):
-            x1, y1, x2, y2 = loop[i, 0] - uc, loop[i, 1] - vc, loop[(i + 1) % nl, 0] - uc, loop[(i + 1) % nl, 1] - vc
-            det = dx * (y2 - y1) - dy * (x2 - x1)
-            if abs(det) > 1e-9:
-                t, us = (x1 * (y2 - y1) - y1 * (x2 - x1)) / det, (x1 * dy - y1 * dx) / det
-                if t > 2.0 and -1e-6 <= us <= 1.0 + 1e-6 and (bt == 28.0 or t < bt):
-                    bt = t
-        if dx > 0.15:
-            bt = min(bt, (658.0 - uc) / dx)
-        r_alm[k] = min(74.0, max(12.0, bt + (9.5 if dx < -0.05 else (-0.6 if dx > 0.25 else 2.4))))
-    for _ in range(3):
-        r_alm = 0.25 * np.roll(r_alm, 1) + 0.5 * r_alm + 0.25 * np.roll(r_alm, -1)
-    r_hole, r_iris = np.full(fn, 13.0), np.minimum(r_alm - 1.15, np.full(fn, 33.5))
-    z_dome = lambda x, y: (46 + 0.85 * max(0, 25.5 - abs(float(x))) - 0.28 * max(0, abs(float(x)) - 25.5)
-                           + 6.6 * math.sqrt(max(0, 1 - (((abs(float(x)) - 24) / 17.6) ** 2) - (((float(y) - 139.2) / 13) ** 2))))
-    po_c = lambda k, x, y: min(0.0, fhull.panel_offset(k, float(x), float(y)), fhull.panel_offset(k, -float(x), float(y)))
-    rim_z = lambda x, y: min((fl._eval_icheek_z(x, y) + po_c('face-inner-cheeks', x, y)) if abs(float(x)) < 34
-                             else (fl._eval_ocheek_z(x, y) + po_c('face-outer-cheeks', x, y)),
-                             fl._eval_brow_z(x, y) + po_c('face-brows', x, y))
+    ca, sa = np.cos(ang), np.sin(ang)
 
-    def mk_ring(s, is_back=False, z_ch=0.0):
-        rp = (r_hole + (r_iris - r_hole) * (s / 0.62)) if s <= 0.62 else (r_iris + (r_alm - r_iris) * ((s - 0.62) / 0.38))
-        wc0, pts = max(0.0, (s - 0.45) / 0.55) ** 0.9, []
-        for k in range(fn):
-            xyz = np.asarray(fr.project_ray_z(uc + float(rp[k] * ca[k]), vc + float(rp[k] * sa[k]), fcam, z_dome, 0)[0], float)
-            wc, rz0, ns = max(wc0, fc._sstep(31.5, 35.5, xyz[0])), rim_z(xyz[0], xyz[1]), xyz[0] < 22.5
-            xyz[2] = min(xyz[2], rz0 - 1.6) * (1 - wc) + min(xyz[2], rz0 - (2.15 if ns else 3.5)) * wc + z_ch - ((1.3 if ns else 2.6) if (is_back and s > 0.8) else (0.94 if is_back else 0))
-            if 18.9 <= xyz[0] <= 29.6:
-                xyz[2] = min(rz0 - 1.65, max(xyz[2], 41.6 if is_back else 42.4))
-            p_l = fr.canon_to_head(xyz) - at0
-            rl = math.hypot(float(p_l[0]), float(p_l[1]))
-            if rl > 0.01642:
-                p_l[0], p_l[1] = p_l[0] * (0.01642 / rl), p_l[1] * (0.01642 / rl)
-            pts.append(p_l)
-        return np.asarray(pts, float)
+    def mk_ring(rad_m, is_back=False, dr_m=0.0):
+        rc = r_eye + float(dr_m) - (0.00105 if is_back else 0.0)
+        rho = min(float(rad_m), 0.962 * rc)
+        return np.column_stack([rho * ca, rho * sa, np.full(fn, zc + math.sqrt(max(1e-8, rc * rc - rho * rho)))])
 
-    rings = (mk_ring(0, True), mk_ring(0, False, -0.28), mk_ring(0.06), mk_ring(0.24),
-             mk_ring(0.48), mk_ring(0.56), mk_ring(0.63), mk_ring(0.985),
-             mk_ring(1, False, -0.26), mk_ring(1, True), mk_ring(0.48, True))
-    cols = ((12, 14, 18), (32, 36, 42), (14, 16, 22), (22, 26, 34), (34, 38, 46),
-            (10, 12, 16), (86, 92, 100), (54, 60, 68), (44, 48, 56), fh.CHASSIS_CF, fh.CHASSIS_CF)
+    rings = (mk_ring(0.00275, True), mk_ring(0.00275, False, -0.00022), mk_ring(0.0030), mk_ring(0.0040),
+             mk_ring(0.0056), mk_ring(0.0063), mk_ring(0.00685), mk_ring(r_max - 0.00032),
+             mk_ring(r_max, False, -0.00022), mk_ring(r_max, True), mk_ring(0.0056, True))
+    cols = ((12, 14, 18), (32, 36, 42), (14, 16, 22), (20, 24, 32), (30, 34, 42),
+            (10, 12, 16), (76, 82, 90), (48, 54, 62), (36, 40, 48), fh.CHASSIS_CF, fh.CHASSIS_CF)
     return [t for k in range(len(rings)) for t in fh._stitch_rings(rings[(k + 1) % len(rings)], rings[k], cols[k])]
 
 
@@ -232,8 +195,9 @@ def lit_mesh(parts_dict):
         raw, cols = np.array([t for t, _c in tris], np.float64), np.array([c for _t, c in tris], np.uint32)
         crease = 68.0 if key in ('nasal_bridge', 'oled_screen', 'left_eye_oled', 'right_eye_oled', *flat_keys) else (
             44.0 if key in ('cranium_dome', 'cranium_occipital', 'neck_skin') else 50.0)
-        vn, fc_ = _normals(raw, cols, crease, 35.0 if key == 'oled_screen' else (34.0 if key == 'nasal_bridge' else 13.5)), raw.reshape(-1, 3)
+        vn, fc_ = _normals(raw, cols, crease, 35.0 if key == 'oled_screen' else (36.0 if key == 'nasal_bridge' else 13.5)), raw.reshape(-1, 3)
         gloss = ((cols == fh.OPTIC_GLASS).all(1) | (cols == fh.OPTIC_SCLERA).all(1) | (cols == fh.TITANIUM).all(1)
+                 | (cols == fh.BOLT_RIM).all(1) | (cols == (90, 96, 104)).all(1)
                  | ((key in ('left_eye_oled', 'right_eye_oled')) & (cols[:, 2] >= 36))
                  | (cols == (236, 244, 255)).all(1) | ((key == 'neck_skin') & (cols == fh.SHELL_CF).all(1)))
         flags = (np.uint32(lit.PAINTED) | np.where(gloss, np.uint32(lit.HARD), np.uint32(lit.WOVEN))

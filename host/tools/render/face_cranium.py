@@ -45,13 +45,8 @@ def _active_cam_delta(pid):
 fr._CAM_DELTA_FN[0] = _active_cam_delta
 
 
-def _xform_temple(pts, raw):
-    return tuple((float(p[0]), float(p[1]), *p[2:]) for p in pts)
-
-
 def temple_prof_loop():
-    raw = fcon.active_loop('PROF_TEMPLE_LOOP')
-    return _xform_temple(raw, raw)
+    return fcon.active_loop('PROF_TEMPLE_LOOP')
 
 
 def inside_prof_temple(y_mm, z_mm):
@@ -218,10 +213,9 @@ def eval_temple_abs_x(y_mm, z_mm):
 
 def temporal_amber_vents():
     """Return `(left, right)` sculpted temple honeycomb modules."""
-    raw = fcon.active_loop('PROF_TEMPLE_LOOP')
-    bolts = ((415.2, 217.9, 1.05), (696.6, 237.0, 1.05), (478.8, 300.7, 1.05), (624.0, 336.1, 1.05))
-    tv = fr.profile_ray_honeycomb(fr.simplify_closed_rdp(_xform_temple(raw, raw), 0.7), 1, eval_temple_abs_x,
-                                  19.8, 14.0, 0.80, 2.08, 0.58, bolts_px=bolts)
+    bolts = ((416.0, 220.0, 1.00), (696.0, 238.0, 1.00), (479.0, 302.0, 1.00), (624.0, 336.0, 1.00))
+    tv = fr.profile_ray_honeycomb(temple_prof_loop(), 1, eval_temple_abs_x,
+                                  14.2, 13.5, 0.80, 2.08, 0.56, bolts_px=bolts)
     return tv, mirror_x(tv)
 
 

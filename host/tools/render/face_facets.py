@@ -25,23 +25,34 @@ FACET_SPECS = {
     ),
     'nose': (
         True,
-        ((0, 162, 0), (3.2, 162, 0), (12.2, 162, 0), (0, 132.5, 0.2), (3.6, 132.5, 0.1), (11.2, 132.5, 0),
-         (0, 121, 0.2), (4.4, 121, 0.12), (10.7, 121, -0.1), (0, 113.2, 0.35), (4.8, 113.2, 0.25), (10.2, 113.2, -0.15),
-         (0, 108.8, 0.55), (5, 108.8, 0.35), (10.2, 108.8, -0.15), (0, 103.2, 0.45), (5.2, 103.2, 0.3), (11.2, 103.2, 0),
-         (0, 97.5, 0.7), (12.2, 97.5, 0)),
+        ((0, 162, 0), (2.4, 162, 0), (5.8, 162, 0), (0, 148, 0), (2.8, 148, 0), (6.2, 148, 0),
+         (0, 139, 0), (3.0, 139, 0), (9.6, 139, 0), (0, 132.5, 0), (3.2, 132.5, 0), (10.2, 132.5, 0),
+         (0, 122, 0), (3.6, 122, 0), (10.4, 122, 0), (0, 113, 0), (4.0, 113, 0), (10.4, 113, 0),
+         (0, 108.5, 0), (4.8, 108.5, 0), (10.5, 108.5, 0), (0, 103.2, 0), (5.2, 103.2, 0), (11.2, 103.2, 0),
+         (0, 97.5, 0), (12.2, 97.5, 0)),
         ((0, 3, 4), (0, 4, 1), (1, 4, 5), (1, 5, 2), (3, 6, 7), (3, 7, 4), (4, 7, 8), (4, 8, 5),
          (6, 9, 10), (6, 10, 7), (7, 10, 11), (7, 11, 8), (9, 12, 13), (9, 13, 10), (10, 13, 14), (10, 14, 11),
-         (12, 15, 16), (12, 16, 13), (13, 16, 17), (13, 17, 14), (15, 18, 16), (18, 19, 16), (16, 19, 17)),
+         (12, 15, 16), (12, 16, 13), (13, 16, 17), (13, 17, 14), (15, 18, 19), (15, 19, 16), (16, 19, 20), (16, 20, 17),
+         (18, 21, 22), (18, 22, 19), (19, 22, 23), (19, 23, 20), (21, 24, 22), (24, 25, 22), (22, 25, 23)),
     ),
 }
+
+NOSTRIL_AO_COLS = (
+    (241, 240, 236), (232, 231, 228), (214, 214, 213), (188, 189, 192),
+    (152, 155, 160), (110, 114, 120), (66, 70, 76), (30, 34, 40),
+)
 
 _POLY_CACHE: dict[tuple, tuple] = {}
 
 
 def _eye_soft_w(ax, fy):
-    r = math.hypot((abs(float(ax)) - 25.0) / 16.5, (float(fy) - 140.0) / 13.0)
-    t = max(0.0, min(1.0, (1.38 - r) / 0.58))
-    return t * t * (3.0 - 2.0 * t)
+    fa, f_y = abs(float(ax)), float(fy)
+    t = max(0.0, min(1.0, (1.38 - math.hypot((fa - 25.0) / 16.5, (f_y - 140.0) / 13.0)) / 0.58))
+    w = t * t * (3.0 - 2.0 * t)
+    if fa <= 13.5 and f_y <= 119.0:
+        tn = max(0.0, min(1.0, (119.0 - f_y) / 8.5))
+        return max(w, tn * tn * (3.0 - 2.0 * tn))
+    return w
 
 
 def _plane_coeffs(p0, p1, p2):
@@ -169,14 +180,17 @@ def _earclip_chain(v2, chain):
     return out
 
 
-def _insert_point(v2, tris, out_uv, b_chain, locked_e, hole_ce, pt, snap_r=2.1):
-    ek = lambda u, v: (u, v) if u < v else (v, u)
-    best_i, best_d = -1, snap_r
+def _ek(u, v):
+    return (u, v) if u < v else (v, u)
+
+
+def _insert_point(v2, tris, out_uv, bc, lck, hce, pt, snap_r=2.1):
+    bi, bd = -1, snap_r
     for i, p in enumerate(v2):
-        if (d := math.hypot(p[0] - pt[0], p[1] - pt[1])) < best_d:
-            best_d, best_i = d, i
-    if best_i >= 0:
-        return best_i, tris, b_chain, out_uv
+        if (d := math.hypot(p[0] - pt[0], p[1] - pt[1])) < bd:
+            bd, bi = d, i
+    if bi >= 0:
+        return bi, tris, bc, out_uv
     for ti, (a, b, c) in enumerate(tris):
         pa, pb, pc = v2[a], v2[b], v2[c]
         ar = _ccw2(pa, pb, pc)
@@ -184,120 +198,116 @@ def _insert_point(v2, tris, out_uv, b_chain, locked_e, hole_ce, pt, snap_r=2.1):
             continue
         w0, w1, w2 = _ccw2(pb, pc, pt) / ar, _ccw2(pc, pa, pt) / ar, _ccw2(pa, pb, pt) / ar
         if w0 >= -1e-4 and w1 >= -1e-4 and w2 >= -1e-4:
-            for ea, eb, w_opp in ((a, b, w2), (b, c, w0), (c, a, w1)):
-                if ek(ea, eb) in hole_ce:
+            for ea, eb, wo in ((a, b, w2), (b, c, w0), (c, a, w1)):
+                if _ek(ea, eb) in hce:
                     continue
-                pe0, pe1 = v2[ea], v2[eb]
-                elen = math.hypot(pe1[0] - pe0[0], pe1[1] - pe0[1])
-                if elen > 1e-6 and abs(w_opp * ar) / elen < 0.65:
-                    t_p = max(0.08, min(0.92, ((pt[0] - pe0[0]) * (pe1[0] - pe0[0]) + (pt[1] - pe0[1]) * (pe1[1] - pe0[1])) / (elen * elen)))
+                p0, p1 = v2[ea], v2[eb]
+                dx, dy = p1[0] - p0[0], p1[1] - p0[1]
+                el = math.hypot(dx, dy)
+                if el > 1e-6 and abs(wo * ar) / el < 0.65:
+                    tp = max(0.08, min(0.92, ((pt[0] - p0[0]) * dx + (pt[1] - p0[1]) * dy) / (el * el)))
                     nid = len(v2)
-                    v2.append((pe0[0] + t_p * (pe1[0] - pe0[0]), pe0[1] + t_p * (pe1[1] - pe0[1])))
-                    nb = len(b_chain)
+                    v2.append((p0[0] + tp * dx, p0[1] + tp * dy))
+                    nb = len(bc)
                     for k in range(nb):
-                        u0, u1 = b_chain[k], b_chain[(k + 1) % nb]
-                        if (u0 == ea and u1 == eb) or (u0 == eb and u1 == ea):
-                            fb, ou0, ou1 = (t_p if u0 == ea else 1.0 - t_p), out_uv[k], out_uv[(k + 1) % nb]
-                            b_chain = b_chain[:k + 1] + [nid] + b_chain[k + 1:]
-                            out_uv = out_uv[:k + 1] + [(ou0[0] + fb * (ou1[0] - ou0[0]), ou0[1] + fb * (ou1[1] - ou0[1]))] + out_uv[k + 1:]
+                        u0, u1 = bc[k], bc[(k + 1) % nb]
+                        if {u0, u1} == {ea, eb}:
+                            fb, o0, o1 = (tp if u0 == ea else 1.0 - tp), out_uv[k], out_uv[(k + 1) % nb]
+                            bc = bc[:k + 1] + [nid] + bc[k + 1:]
+                            out_uv = out_uv[:k + 1] + [(o0[0] + fb * (o1[0] - o0[0]), o0[1] + fb * (o1[1] - o0[1]))] + out_uv[k + 1:]
                             break
-                    if (ke := ek(ea, eb)) in locked_e:
-                        locked_e.discard(ke)
-                        locked_e.update((ek(ea, nid), ek(nid, eb)))
+                    if (ke := _ek(ea, eb)) in lck:
+                        lck.discard(ke); lck.update((_ek(ea, nid), _ek(nid, eb)))
                     nxt = []
                     for ta, tb, tc in tris:
                         if {ea, eb} <= {ta, tb, tc}:
-                            nxt += ([(ta, nid, tc), (nid, tb, tc)] if {ta, tb} == {ea, eb}
-                                    else ([(ta, tb, nid), (ta, nid, tc)] if {tb, tc} == {ea, eb} else [(ta, tb, nid), (nid, tb, tc)]))
+                            nxt += [(ta, nid, tc), (nid, tb, tc)] if {ta, tb} == {ea, eb} else ([(ta, tb, nid), (ta, nid, tc)] if {tb, tc} == {ea, eb} else [(ta, tb, nid), (nid, tb, tc)])
                         else:
                             nxt.append((ta, tb, tc))
-                    return nid, nxt, b_chain, out_uv
+                    return nid, nxt, bc, out_uv
             nid = len(v2)
             v2.append((float(pt[0]), float(pt[1])))
-            return nid, tris[:ti] + [(a, b, nid), (b, c, nid), (c, a, nid)] + tris[ti + 1:], b_chain, out_uv
-    return -1, tris, b_chain, out_uv
+            return nid, tris[:ti] + [(a, b, nid), (b, c, nid), (c, a, nid)] + tris[ti + 1:], bc, out_uv
+    return -1, tris, bc, out_uv
 
 
-def _recover_edge(v2, tris, locked_e, u_id, v_id):
-    ek = lambda a, b: (a, b) if a < b else (b, a)
-    if u_id == v_id or any({u_id, v_id} <= {a, b, c} for a, b, c in tris):
-        if u_id != v_id:
-            locked_e.add(ek(u_id, v_id))
+def _recover_edge(v2, tris, lck, u, v):
+    if u == v or any({u, v} <= {a, b, c} for a, b, c in tris):
+        if u != v:
+            lck.add(_ek(u, v))
         return tris
-    pu, pv = v2[u_id], v2[v_id]
+    pu, pv = v2[u], v2[v]
     dx, dy = pv[0] - pu[0], pv[1] - pu[1]
     sl = math.hypot(dx, dy)
     if sl < 1e-6:
         return tris
-    mids = sorted((t, i) for i, p in enumerate(v2) if i not in (u_id, v_id)
+    mids = sorted((t, i) for i, p in enumerate(v2) if i not in (u, v)
                   and 1e-4 < (t := ((p[0] - pu[0]) * dx + (p[1] - pu[1]) * dy) / (sl * sl)) < 1.0 - 1e-4
                   and abs((p[0] - pu[0]) * dy - (p[1] - pu[1]) * dx) / sl < 0.45)
     if mids:
-        chain = [u_id] + [i for _, i in mids] + [v_id]
-        for a, b in zip(chain[:-1], chain[1:]):
-            tris = _recover_edge(v2, tris, locked_e, a, b)
+        ch = [u] + [i for _, i in mids] + [v]
+        for a, b in zip(ch[:-1], ch[1:]):
+            tris = _recover_edge(v2, tris, lck, a, b)
         return tris
-    crossed_e, bad_t = set(), set()
+    xe, bt = set(), set()
     for ti, (a, b, c) in enumerate(tris):
         for ea, eb in ((a, b), (b, c), (c, a)):
-            if u_id not in (ea, eb) and v_id not in (ea, eb) and _seg_hit(pu, pv, v2[ea], v2[eb]) is not None:
-                if ek(ea, eb) in locked_e:
+            if u not in (ea, eb) and v not in (ea, eb) and _seg_hit(pu, pv, v2[ea], v2[eb]) is not None:
+                if _ek(ea, eb) in lck:
                     return tris
-                crossed_e.add(ek(ea, eb))
-                bad_t.add(ti)
-    if not bad_t:
+                xe.add(_ek(ea, eb)); bt.add(ti)
+    if not bt:
         return tris
     for ti, (a, b, c) in enumerate(tris):
-        if any(ek(ea, eb) in crossed_e for ea, eb in ((a, b), (b, c), (c, a))):
-            bad_t.add(ti)
+        if any(_ek(ea, eb) in xe for ea, eb in ((a, b), (b, c), (c, a))):
+            bt.add(ti)
     de: dict[tuple[int, int], int] = {}
-    for ti in bad_t:
+    for ti in bt:
         a, b, c = tris[ti]
         for ea, eb in ((a, b), (b, c), (c, a)):
             if (eb, ea) in de:
                 del de[(eb, ea)]
             else:
                 de[(ea, eb)] = 1
-    nxt_v = {a: b for a, b in de}
-    if u_id not in nxt_v or v_id not in nxt_v:
+    nv = {a: b for a, b in de}
+    if u not in nv or v not in nv:
         return tris
     def _walk(s, e):
         ch, cur = [s], s
-        for _ in range(len(nxt_v) + 2):
-            if (cur := nxt_v.get(cur, -1)) < 0:
+        for _ in range(len(nv) + 2):
+            if (cur := nv.get(cur, -1)) < 0:
                 return []
             ch.append(cur)
             if cur == e:
                 return ch
         return []
-    c1, c2 = _walk(u_id, v_id), _walk(v_id, u_id)
-    if not c1 or not c2 or len(c1) + len(c2) - 2 != len(nxt_v):
+    c1, c2 = _walk(u, v), _walk(v, u)
+    if not c1 or not c2 or len(c1) + len(c2) - 2 != len(nv):
         return tris
     t1, t2 = _earclip_chain(v2, c1), _earclip_chain(v2, c2)
     if len(t1) != len(c1) - 2 or len(t2) != len(c2) - 2:
         return tris
-    locked_e.add(ek(u_id, v_id))
-    return [t for ti, t in enumerate(tris) if ti not in bad_t] + t1 + t2
+    lck.add(_ek(u, v))
+    return [t for ti, t in enumerate(tris) if ti not in bt] + t1 + t2
 
 
 def refine_cap_with_creases(v2, tris, out_uv, b_chain, hole_ce, crease_segs=(), max_edge=10.5, rim_edge=5.2):
     """Adaptive constrained Delaunay refinement: fine along rims, eye slits and nose tip."""
-    ek = lambda u, v: (u, v) if u < v else (v, u)
     d2 = lambda a, b: (v2[a][0] - v2[b][0]) ** 2 + (v2[a][1] - v2[b][1]) ** 2
     lim2, rlim2 = float(max_edge) ** 2, float(rim_edge) ** 2
-    locked_e = set(hole_ce) | {ek(b_chain[k], b_chain[(k + 1) % len(b_chain)]) for k in range(len(b_chain))}
-    is_eye = lambda p: 222.0 <= p[0] <= 678.0 and 470.0 <= -p[1] <= 550.0
-    is_nose = lambda p: 404.0 <= p[0] <= 496.0 and 636.0 <= -p[1] <= 692.0
+    lck = set(hole_ce) | {_ek(b_chain[k], b_chain[(k + 1) % len(b_chain)]) for k in range(len(b_chain))}
+    is_e = lambda p: 222.0 <= p[0] <= 678.0 and 470.0 <= -p[1] <= 550.0
+    is_n = lambda p: 404.0 <= p[0] <= 496.0 and 636.0 <= -p[1] <= 692.0
 
     def flip_all():
-        lck = locked_e | {ek(b_chain[k], b_chain[(k + 1) % len(b_chain)]) for k in range(len(b_chain))}
+        lk = lck | {_ek(b_chain[k], b_chain[(k + 1) % len(b_chain)]) for k in range(len(b_chain))}
         for _ in range(50):
             he = {e: v for ti, (a, b, c) in enumerate(tris) for e, v in (((a, b), (ti, c)), ((b, c), (ti, a)), ((c, a), (ti, b)))}
-            ue, used, fl = {ek(u, v) for u, v in he}, set(), 0
+            ue, used, fl = {_ek(u, v) for u, v in he}, set(), 0
             for (a, b), (t1, c) in list(he.items()):
-                if a < b and (a, b) not in lck and (b, a) in he:
+                if a < b and (a, b) not in lk and (b, a) in he:
                     t2, d = he[(b, a)]
-                    cd = ek(c, d)
+                    cd = _ek(c, d)
                     if t1 not in used and t2 not in used and c != d and cd not in ue and min(
                             _q2d(v2, d, c, a), _q2d(v2, c, d, b)) > max(1e-5, min(_q2d(v2, a, b, c), _q2d(v2, b, a, d)) + 1e-5):
                         tris[t1], tris[t2], fl = (d, c, a), (c, d, b), fl + 1
@@ -306,7 +316,7 @@ def refine_cap_with_creases(v2, tris, out_uv, b_chain, hole_ce, crease_segs=(), 
                 break
 
     def relax_in():
-        fxd = set(b_chain) | {u for e in locked_e for u in e}
+        fxd = set(b_chain) | {u for e in lck for u in e}
         for _ in range(3):
             adj, inc = {}, {}
             for ti, t in enumerate(tris):
@@ -316,8 +326,7 @@ def refine_cap_with_creases(v2, tris, out_uv, b_chain, hole_ce, crease_segs=(), 
                 nb.discard(u)
                 if u not in fxd and len(nb) > 2:
                     p0, n = v2[u], len(nb)
-                    v2[u] = (0.45 * p0[0] + 0.55 * sum(v2[w][0] for w in nb) / n,
-                             0.45 * p0[1] + 0.55 * sum(v2[w][1] for w in nb) / n)
+                    v2[u] = (0.45 * p0[0] + 0.55 * sum(v2[w][0] for w in nb) / n, 0.45 * p0[1] + 0.55 * sum(v2[w][1] for w in nb) / n)
                     if any(_q2d(v2, *tris[ti]) <= 1e-4 for ti in inc[u]):
                         v2[u] = p0
 
@@ -334,42 +343,39 @@ def refine_cap_with_creases(v2, tris, out_uv, b_chain, hole_ce, crease_segs=(), 
                 if any(_ccw2(v2[b], v2[c], mid) >= -1e-4 and _ccw2(v2[c], v2[a], mid) >= -1e-4 and _ccw2(v2[a], v2[b], mid) >= -1e-4 for a, b, c in tris):
                     clipped.append((a_pt, b_pt))
         for a_pt, b_pt in clipped:
-            ia, tris, b_chain, out_uv = _insert_point(v2, tris, out_uv, b_chain, locked_e, hole_ce, a_pt, 2.2)
-            ib, tris, b_chain, out_uv = _insert_point(v2, tris, out_uv, b_chain, locked_e, hole_ce, b_pt, 2.2)
+            ia, tris, b_chain, out_uv = _insert_point(v2, tris, out_uv, b_chain, lck, hole_ce, a_pt, 2.2)
+            ib, tris, b_chain, out_uv = _insert_point(v2, tris, out_uv, b_chain, lck, hole_ce, b_pt, 2.2)
             if ia >= 0 and ib >= 0 and ia != ib:
-                tris = _recover_edge(v2, tris, locked_e, ia, ib)
+                tris = _recover_edge(v2, tris, lck, ia, ib)
         flip_all()
 
     for _ in range(3):
-        mids, nb_c, no_v, nb, new_lck = {}, [], [], len(b_chain), set(locked_e)
-
+        mids, nb_c, no_v, nb, nlck = {}, [], [], len(b_chain), set(lck)
         def _mid(u, v):
-            key = ek(u, v)
+            key = _ek(u, v)
             if key not in mids:
                 mids[key] = len(v2)
                 v2.append((0.5 * (v2[u][0] + v2[v][0]), 0.5 * (v2[u][1] + v2[v][1])))
-                if key in new_lck:
-                    new_lck.discard(key); new_lck.update((ek(u, mids[key]), ek(mids[key], v)))
+                if key in nlck:
+                    nlck.discard(key); nlck.update((_ek(u, mids[key]), _ek(mids[key], v)))
             return mids[key]
-
         for k in range(nb):
             u, v = b_chain[k], b_chain[(k + 1) % nb]
             nb_c.append(u); no_v.append(out_uv[k])
-            bl2 = rlim2 if (is_eye(v2[u]) or is_eye(v2[v]) or is_nose(v2[u]) or is_nose(v2[v])) else 64.0
-            if ek(u, v) not in hole_ce and d2(u, v) > bl2:
+            bl2 = rlim2 if (is_e(v2[u]) or is_e(v2[v]) or is_n(v2[u]) or is_n(v2[v])) else 64.0
+            if _ek(u, v) not in hole_ce and d2(u, v) > bl2:
                 nb_c.append(_mid(u, v))
                 no_v.append((0.5 * (out_uv[k][0] + out_uv[(k + 1) % nb][0]), 0.5 * (out_uv[k][1] + out_uv[(k + 1) % nb][1])))
         b_chain, out_uv = nb_c, no_v
         for a, b, c in tris:
             for u, v in ((a, b), (b, c), (c, a)):
-                th2 = 42.0 if (is_nose(v2[u]) and is_nose(v2[v])) else lim2
-                if ek(u, v) not in hole_ce and d2(u, v) > th2:
+                if _ek(u, v) not in hole_ce and d2(u, v) > (42.0 if (is_n(v2[u]) and is_n(v2[v])) else lim2):
                     _mid(u, v)
         if not mids:
             break
-        locked_e, nxt = new_lck, []
+        lck, nxt = nlck, []
         for a, b, c in tris:
-            m0, m1, m2 = mids.get(ek(a, b)), mids.get(ek(b, c)), mids.get(ek(c, a))
+            m0, m1, m2 = mids.get(_ek(a, b)), mids.get(_ek(b, c)), mids.get(_ek(c, a))
             cnt = (m0 is not None) + (m1 is not None) + (m2 is not None)
             if cnt == 0:
                 nxt.append((a, b, c))
@@ -426,12 +432,20 @@ def porcelain_split_normals(raw, cols, crease_default, rw_mod, wh_crease=3.5):
     wh = (cols == fh.SHELL_CF).all(1) | (cols == fh.MOUTH_SCREEN).all(1)
     if not bool(wh.any()):
         return rw_mod._smooth_normals(*_mesh_key(np, raw, cols), crease_default)[2]
-    out = np.zeros((len(raw) * 3, 3), np.float64)
-    for m, cr, sp in ((wh, float(wh_crease), True), (~wh, crease_default, False)):
+    out, fwc = np.zeros((len(raw) * 3, 3), np.float64), float(wh_crease)
+    ao = np.logical_or.reduce([(cols == c).all(1) for c in NOSTRIL_AO_COLS]) if fwc >= 30.0 else np.zeros(len(cols), bool)
+    m0, has_ao = wh | ao, bool(ao.any())
+    for m, cr, sp in ((m0, 54.0 if has_ao else fwc, not has_ao), (~m0, crease_default, False)):
         ix = np.nonzero(m)[0]
-        if len(ix):
-            out[(ix[:, None] * 3 + np.arange(3)[None, :]).ravel()] = (
-                _split_wh_smooth(raw[ix], cols[ix], cr, rw_mod) if sp else rw_mod._smooth_normals(*_mesh_key(np, raw[ix], cols[ix]), cr)[2])
+        if not len(ix):
+            continue
+        dst = (ix[:, None] * 3 + np.arange(3)[None, :]).ravel()
+        if has_ao and m is m0:
+            rs = raw[ix].reshape(-1, 3)
+            _, inv = np.unique(np.round(rs, 6), axis=0, return_inverse=True)
+            out[dst] = rw_mod._smooth_normals(rs[np.unique(inv, return_index=True)[1]], inv.reshape(-1, 3), cr)[2]
+        else:
+            out[dst] = _split_wh_smooth(raw[ix], cols[ix], cr, rw_mod) if sp else rw_mod._smooth_normals(*_mesh_key(np, raw[ix], cols[ix]), cr)[2]
     return out
 
 
@@ -454,21 +468,7 @@ _IC_UPPER_ARC = (
 
 
 def round_eye_loop(ln, loop_pts):
-    """Shape wasp-stinger eye, steep inner upper lid, and ~110-deg tiara corners."""
-    if ln == 'TIARA_LOOP':
-        out, dl, dr = [], False, False
-        for px, py in loop_pts:
-            fx, fy = float(px), float(py)
-            if fx < 200 and 265 <= fy <= 308:
-                if not dl:
-                    dl = True; out.extend(((191.5, 306), (180.5, 284.5)))
-                continue
-            if fx > 703 and 265 <= fy <= 308:
-                if not dr:
-                    dr = True; out.extend(((722.5, 284.5), (711.5, 306)))
-                continue
-            out.append((fx, fy))
-        return out
+    """Shape wasp-stinger eye and steep inner upper lid contours."""
     if not (ln.startswith('OCHEEK_') or ln.startswith('ICHEEK_')):
         return loop_pts
     pts = [(float(x), float(y)) for x, y in loop_pts]
@@ -482,8 +482,8 @@ def round_eye_loop(ln, loop_pts):
 
 
 def sculpt_nose_holes(raw_holes, sx):
-    """Build nose bores plus arched rounded elliptical nostrils."""
-    return tuple((450 + (-1 if cx < 450 else 1) * 24.8 * sx, 675, 11.4 * sx, 6.2,
-                  (-1 if cx < 450 else 1) * 0.24, 0) if cy > 662 else (cx, cy, h[2] * sx, h[3], h[4], h[5])
+    """Build nose bores plus strictly two arched rounded elliptical nostrils."""
+    return tuple((450 + (-1 if cx < 450 else 1) * 24.0 * sx, 674.0, 16.4 * sx, 9.6,
+                  (-1 if cx < 450 else 1) * 0.25, 0) if (cy > 662 and abs(cx - 450) > 10) else (cx, cy, h[2] * sx, h[3], h[4], h[5])
                  for h in raw_holes for cx, cy in ((450 + (h[0] - 450) * sx, float(h[1])),)
-                 if not (cy > 678 and abs(cx - 450) < 12))
+                 if not (cy > 662 and abs(cx - 450) <= 10))

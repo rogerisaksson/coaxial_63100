@@ -12,8 +12,8 @@ from scipy import ndimage  # noqa: E402
 
 from coaxial.graphics.shapes import view  # noqa: E402
 from tools.render import (  # noqa: E402
-    face_built as fb, face_contours as fcon, face_cranium as fc,
-    face_honeycomb as fh, face_hull as fhull, face_laid as fl, face_ray as fr,
+    clips, face_audit as fa, face_built as fb, face_contours as fcon, face_cranium as fc,
+    face_facets as ff, face_honeycomb as fh, face_hull as fhull, face_laid as fl, face_ray as fr,
 )
 
 
@@ -176,6 +176,103 @@ def eyes_kinematics_audit():
     cardinal_torsion = max(abs(float(r_yaw[1, 0] - r_yaw[0, 1])), abs(float(r_pit[1, 0] - r_pit[0, 1])))
     return {'main_seq_ok': bool(all(a < b for a, b in zip(ts, ts[1:])) and ws[0] < ws[1] < ws[2] <= 605.0 and cardinal_torsion < 1e-9),
             'cardinal_torsion': round(cardinal_torsion, 6)}
+
+
+def _poly_turns(pts):
+    """Return `(edge_lengths, interior_turn_deg)` around a closed 2D polygon."""
+    n, p = len(pts), np.asarray(pts, float)
+    e = np.roll(p, -1, 0) - p
+    el = np.maximum(np.hypot(e[:, 0], e[:, 1]), 1e-9)
+    u = e / el[:, None]
+    up = np.roll(u, 1, 0)
+    ang = np.degrees(np.arccos(np.clip((up * u).sum(1), -1.0, 1.0)))
+    return el, ang
+
+
+def _grid_amp_mm(pid):
+    grid = fhull.hull_state()['panel_grids'].get(pid)
+    if not grid:
+        return 0.0
+    arr = np.asarray(grid, float)
+    return round(float(arr.max() - arr.min()), 4)
+
+
+def form_invariants_audit():
+    """Synthesize all nine historical facial CAD form-invariant families into one deterministic audit."""
+    neu = fb.head_parts(**fb.PRESETS['neutral'], plates=True)
+    ma, cf, sc = fa.mesh_and_seam_audit(), curvature_fairness_audit(), seam_continuity_audit()
+    tl = np.asarray(ff.round_eye_loop('TIARA_LOOP', fcon.active_loop('TIARA_LOOP')), float)
+    _, t_ang = _poly_turns(tl)
+    tiara_hairpins = int((t_ang > 145.0).sum())
+    t_mir = np.column_stack([900.0 - tl[:, 0], tl[:, 1]])
+    tiara_sym_err = round(float(np.sqrt(((tl[:, None, :] - t_mir[None, :, :]) ** 2).sum(2)).min(1).max()), 3)
+    tiara_bot_notch = bool(not any(446.5 < x < 453.5 and 162.5 < y < 168.5 for x, y in tl)
+                           and any(446.0 <= x <= 454.0 and 168.5 <= y <= 171.0 for x, y in tl)
+                           and min((y for x, y in tl if 446.0 <= x <= 454.0), default=999.0) <= 161.5)
+    tiara_simple = bool(fr._simple2d(tl))
+    tiara_ok = (tiara_simple and tiara_hairpins == 0 and tiara_sym_err <= 0.50
+                and tiara_bot_notch and ma['tiara_crown_gap_mm'] <= 4.8)
+
+    pl = np.asarray(fc.temple_prof_loop(), float)
+    p_len, p_ang = _poly_turns(pl)
+    temple_po_amp = _grid_amp_mm('temple-hex-bezels')
+    temple_simple = bool(fr._simple2d(pl))
+    temple_stairs = int(((p_len < 8.0) & (p_ang > 35.0)).sum())
+    temple_conv = round(float(fc.eval_temple_abs_x(166.5, -17.5) - fc.eval_temple_abs_x(191.5, -17.5)), 2)
+    temple_cross = int(clips.crossed(neu['left_temporal'], neu['cranium_dome'] + neu['cranium_occipital'] + neu['left_ear_mic']))
+    temple_ok = (temple_po_amp <= 0.05 and temple_simple and temple_stairs == 0
+                 and temple_conv >= 4.5 and temple_cross == 0)
+
+    jp = fl.lower_jaw_and_oled_panels()
+    jaw_straight_ok = all(any(c == fh.AMBER_GOLD for _t, c in jp[k]) and any(c == fh.BOLT_RIM for _t, c in jp[k])
+                          for k in ('jaw_amber_front_L', 'jaw_amber_rear_L'))
+    jaw_ok = bool(jaw_straight_ok and ma['jaw_chin_3d_gap_mm'] <= 2.2)
+
+    nose_po_amp = _grid_amp_mm('face-nose')
+    vn = fr.head_to_canon(np.vstack([t for t, c in neu['nasal_bridge'] if c == fh.SHELL_CF]))
+    mid_b = vn[(np.abs(vn[:, 0]) < 1.5) & (vn[:, 1] >= 114.5) & (vn[:, 1] <= 131.5)]
+    sl, icp = np.polyfit(mid_b[:, 1], mid_b[:, 2], 1) if len(mid_b) >= 4 else (0.0, 0.0)
+    rl = np.abs(mid_b[:, 2] - (sl * mid_b[:, 1] + icp)) if len(mid_b) >= 4 else np.array([9.0])
+    lin_rms, lin_max = round(float(np.sqrt(np.mean(rl ** 2))), 4), round(float(rl.max()), 4)
+    nose_profile_ok = (nose_po_amp <= 0.05 and lin_rms <= 0.20 and lin_max <= 0.40
+                       and 38.0 <= ma['nose_columella_deg'] <= 45.0
+                       and ma['nose_nasion_bulge_mm'] <= 0.60 and ma['nose_bridge_sag_mm'] >= -0.45)
+
+    nose_base_ok = bool(ma['icheek_nose_step_mm'] <= 1.45 and ma['nose_brow_glabella_step_mm'] <= 2.25)
+
+    nhs = [h for h in ff.sculpt_nose_holes(fcon.active_holes('NOSE_LOOP'), fc.cfg().get('nose_wx', 1.0)) if not h[5]]
+    ao_set = frozenset(ff.NOSTRIL_AO_COLS)
+    nostril_tris = sum(1 for _t, c in neu['nasal_bridge'] if c in ao_set)
+    nostril_ok = (len(nhs) == 2 and nostril_tris >= 800 and ma['nostril_min_rx_px'] >= 14.5
+                  and ma['nostril_min_ry_px'] >= 8.5 and bool(ma['nostril_arch_ok']) and ma['nostril_fn'] >= 32)
+
+    eye_orbit_ok = (ma['eye_oled_sphericity_mm'] <= 0.35 and 0.5 <= ma['medial_eye_z_gap_mm'] <= 3.5
+                    and ma['medial_eye_x_gap_mm'] <= 0.05 and cf['cheek_saddle_pct'] <= 18.0
+                    and cf['forehead_saddle_pct'] <= 6.0)
+
+    screws_ok = (fh.BOLT_RIM[0] >= 50 and all(any(c == fh.BOLT_RIM for _t, c in neu[k])
+                 for k in ('cranium_frontal', 'nasal_bridge', 'left_maxilla', 'left_temporal', 'oled_bezel')))
+
+    mesh_quality_ok = (ma['porcelain_sliver_tris'] <= 16 and ma['porcelain_flipped_nrm'] <= 32
+                       and cf['front_max_asp'] <= 45.0 and sc['seam_med_max_mm'] <= 0.65)
+
+    all_ok = all((tiara_ok, temple_ok, jaw_ok, nose_profile_ok, nose_base_ok,
+                  nostril_ok, eye_orbit_ok, screws_ok, mesh_quality_ok))
+    return {
+        'tiara_ok': tiara_ok, 'tiara_simple': tiara_simple, 'tiara_hairpins': tiara_hairpins,
+        'tiara_sym_err_px': tiara_sym_err, 'tiara_bot_notch_ok': tiara_bot_notch,
+        'temple_ok': temple_ok, 'temple_po_amp_mm': temple_po_amp, 'temple_simple': temple_simple,
+        'temple_stairsteps': temple_stairs, 'temple_convexity_mm': temple_conv, 'temple_cross': temple_cross,
+        'jaw_ok': jaw_ok, 'jaw_straight_ok': jaw_straight_ok,
+        'nose_profile_ok': nose_profile_ok, 'nose_po_amp_mm': nose_po_amp,
+        'nose_bridge_lin_rms_mm': lin_rms, 'nose_bridge_lin_max_mm': lin_max,
+        'nose_base_ok': nose_base_ok, 'icheek_nose_step_mm': ma['icheek_nose_step_mm'],
+        'nose_brow_glabella_step_mm': ma['nose_brow_glabella_step_mm'],
+        'nostril_ok': nostril_ok, 'nostril_count': len(nhs), 'nostril_fillet_tris': nostril_tris,
+        'eye_orbit_ok': eye_orbit_ok, 'eye_oled_sphericity_mm': ma['eye_oled_sphericity_mm'],
+        'medial_eye_z_gap_mm': ma['medial_eye_z_gap_mm'], 'medial_eye_x_gap_mm': ma['medial_eye_x_gap_mm'],
+        'screws_ok': screws_ok, 'mesh_quality_ok': mesh_quality_ok, 'all_form_ok': all_ok,
+    }
 
 
 def geometric_invariants_audit(n_views=16):

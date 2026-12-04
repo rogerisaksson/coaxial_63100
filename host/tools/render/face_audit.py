@@ -34,12 +34,15 @@ def _large_comps(mask, min_px=320):
     return np.isin(lbl, keep) if keep else np.zeros_like(mask)
 
 
+def _bd(m, n=1):
+    return np.asarray(ndimage.binary_dilation(m, iterations=n), bool)
+
+
 def _crown_and_brows_aux(rgba, preset_id, base_seg):
     """Extract auxiliary ground-truth masks for crown tiles, side brows/cheeks and front mandible."""
     h, w = rgba.shape[:2]
     r, g, b, a = rgba[..., 0].astype(float), rgba[..., 1].astype(float), rgba[..., 2].astype(float), rgba[..., 3]
-    fg = a > 127
-    lum = 0.299 * r + 0.587 * g + 0.114 * b
+    fg, lum = a > 127, 0.299 * r + 0.587 * g + 0.114 * b
     is_wh = fg & (lum > 98.0) & ((r - b) < 36.0)
     is_am = fg & (r > 58.0) & ((r - b) > 22.0) & (g > 22.0) & (r > g * 1.08)
     yy, xx = np.mgrid[0:h, 0:w]
@@ -51,14 +54,14 @@ def _crown_and_brows_aux(rgba, preset_id, base_seg):
         aux['mandible'] = fr.fill_interior_holes(_large_comps(jf_el & (xx < 415), 280), 18000) | fr.fill_interior_holes(_large_comps(jf_el & (xx > 481), 280), 18000)
     elif preset_id == 'profile90':
         aux['crown'] = _large_comps(fg & (lum > 54.0) & ((r - b) < 22.0) & (yy <= 202) & (xx >= 325) & (xx <= 805) & (~base_seg['forehead-wings']) & (~base_seg['temple-hex-bezels']), 400)
-        wh_cut = is_wh & (~np.asarray(ndimage.grey_dilation(lum, size=(3, 3)) - lum > 34.0, dtype=bool)) & (lum > 114.0)
-        aux['face-brows'] = fr.fill_interior_holes(np.asarray(ndimage.binary_dilation(fcon.seeded_comp(wh_cut & (yy <= 338), 835, 290, 22, 0)), dtype=bool) & is_wh & (yy <= 346), 1600)
+        wh_cut = is_wh & (~np.asarray(ndimage.grey_dilation(lum, size=(3, 3)) - lum > 34.0, bool)) & (lum > 114.0)
+        aux['face-brows'] = fr.fill_interior_holes(_bd(fcon.seeded_comp(wh_cut & (yy <= 338), 835, 290, 22, 0)) & is_wh & (yy <= 346), 1600)
     elif preset_id == 'threeQuarter':
         am_up = is_am & (xx >= 618) & (yy <= 295) & (~base_seg['temple-hex-bezels'])
         aux['forehead-wings'] = fcon.seeded_comp(am_up, 765, 185, 22, 1600)
         aux['crown'] = _large_comps(fg & (lum > 54.0) & ((r - b) < 22.0) & (yy <= 198) & (~aux['forehead-wings']) & (~base_seg['temple-hex-bezels']), 400)
-        wh_cut = is_wh & (~np.asarray(ndimage.grey_dilation(lum, size=(3, 3)) - lum > 34.0, dtype=bool)) & (lum > 114.0)
-        aux['face-brows'] = fr.fill_interior_holes(np.asarray(ndimage.binary_dilation(fcon.seeded_comp(wh_cut & (yy <= 338) & (xx <= 882), 775, 280, 24, 0)), dtype=bool) & is_wh & (yy <= 345), 1600)
+        wh_cut = is_wh & (~np.asarray(ndimage.grey_dilation(lum, size=(3, 3)) - lum > 34.0, bool)) & (lum > 114.0)
+        aux['face-brows'] = fr.fill_interior_holes(_bd(fcon.seeded_comp(wh_cut & (yy <= 338) & (xx <= 882), 775, 280, 24, 0)) & is_wh & (yy <= 345), 1600)
     return aux
 
 
@@ -112,7 +115,15 @@ def mesh_and_seam_audit():
     from machine.eyes import gimbal, stereo
     from tools.render import face_built as fb_mod, face_facets as ff_mod, face_hull as fhull_mod
     at0 = np.array([0.5 * float(stereo.BASELINE_M), float(gimbal.EYES[1]), float(gimbal.EYES[2])])
-    eo_c = np.array([fr.head_to_canon(p) for p in np.vstack([t for t, _ in fb_mod.eye_oled_local()]) + at0])
+    eo_l = fb_mod.eye_oled_local()
+    eo_c = np.array([fr.head_to_canon(p) for p in np.vstack([t for t, _ in eo_l]) + at0])
+    eo_out = np.vstack([t for t, c in eo_l if c in ((76, 82, 90), (48, 54, 62), (30, 34, 42), (20, 24, 32))])
+    ez, er2 = eo_out[:, 2], (eo_out ** 2).sum(1)
+    zc_f = 0.5 * float(np.mean((ez - ez.mean()) * (er2 - er2.mean())) / max(float(np.var(ez)), 1e-12)) if len(eo_out) else 0.0
+    eo_sr = 1e3 * np.linalg.norm(eo_out - np.array([0.0, 0.0, zc_f]), axis=1)
+    eo_sph = float(eo_sr.max() - eo_sr.min()) if len(eo_sr) else 9.0
+    vb = fr.head_to_canon(np.vstack([t for t, c in fl.frontal_panels()['forehead_porcelain_L'] if c == fh.SHELL_CF]))
+    gl_step = float(vn[(vn[:, 0] < 4.0) & (np.abs(vn[:, 1] - 155.0) < 3.0), 2].max() - vb[(vb[:, 0] < 18.0) & (np.abs(vb[:, 1] - 155.0) < 3.0), 2].max())
     ec_l = np.asarray(fcon.active_loop('EYE_CUP_L_LOOP'), float)
     mp = ec_l[int(np.argmin(ec_l[:, 0]))]
     m3 = np.asarray(fr.project_ray_z(mp[0], mp[1], fcam, lambda x, y: fl._eval_icheek_z(x, y) + fhull_mod.panel_offset('face-inner-cheeks', x, y))[0], float)
@@ -143,6 +154,7 @@ def mesh_and_seam_audit():
             'tiara_crown_gap_mm': round(max(tc_gaps or [0.0]), 2), 'occipital_crown_step_mm': round(occ_step, 2),
             'icheek_nose_step_mm': round(float(in_step), 2), 'medial_eye_z_gap_mm': round(med_z, 2),
             'medial_eye_x_gap_mm': round(med_x, 2), 'eye_oled_z_max_mm': round(float(eo_c[:, 2].max()), 2),
+            'eye_oled_sphericity_mm': round(eo_sph, 3), 'nose_brow_glabella_step_mm': round(gl_step, 2),
             'nose_columella_deg': round(col_deg, 1), 'nose_nasion_bulge_mm': round(nas_b, 2),
             'nose_bridge_sag_mm': round(br_sag, 2), 'nostril_min_rx_px': round(min(float(rn[2]), float(ln[2])), 2),
             'nostril_min_ry_px': round(min(float(rn[3]), float(ln[3])), 2),
@@ -161,18 +173,17 @@ def audit_discrepancies(vname, preset_id, rgba, ref_rgb, ref_fg, cad_rgb, cad_fg
     p_union, p_borders = np.zeros_like(ref_fg), np.zeros_like(ref_fg)
     for mr in (*seg.values(), *aux.values()):
         p_union |= mr
-        p_borders |= mr ^ np.asarray(ndimage.binary_erosion(mr), dtype=bool)
-    seam_zone = np.asarray(ndimage.binary_dilation(p_borders, iterations=5), dtype=bool)
-    gap_m = core & seam_zone & (rc >= 3) & (cc <= 1)
+        p_borders |= mr ^ np.asarray(ndimage.binary_erosion(mr), bool)
+    gap_m = core & _bd(p_borders, 5) & (rc >= 3) & (cc <= 1)
     intr_m = core & (((cc == 4) & (rc == 3)) | ((cc == 3) & (rc == 4)))
-    plate_in = np.asarray(ndimage.binary_erosion(p_union, iterations=4), dtype=bool)
+    plate_in = np.asarray(ndimage.binary_erosion(p_union, iterations=4), bool)
     leak_m = core & (((rlum < 30.0) & (clum > 118.0)) | (plate_in & (rlum > 110.0) & (clum < 32.0)))
 
     bez_m, bez_stats = np.zeros_like(ref_fg), {}
     for hp in ('temple-hex-bezels', 'jaw-front-hex', 'jaw-rear-hex'):
         mr_h = aux.get('mandible') if (vname == 'FRONT' and hp == 'jaw-front-hex') else seg.get(hp)
         if mr_h is not None and vname != 'BACK':
-            roi = np.asarray(ndimage.binary_dilation(mr_h, iterations=3), dtype=bool)
+            roi = _bd(mr_h, 3)
             ra_h, ca_h = roi & (rc == 3), roi & (cc == 3)
             bez_m |= (ra_h ^ ca_h) & (~b_any)
             bez_stats[hp] = {'bezel_iou': round(float((ra_h & ca_h).sum() / max(1, (ra_h | ca_h).sum())), 4),
@@ -183,25 +194,21 @@ def audit_discrepancies(vname, preset_id, rgba, ref_rgb, ref_fg, cad_rgb, cad_fg
     cr_m = aux.get('crown')
     tiara_gap = tiara_crown_gap = white_in_temple = jaw_fold = crown_fused = 0
     if fw_m is not None and fb_m is not None:
-        cor = np.asarray(ndimage.binary_dilation(fw_m, iterations=5), dtype=bool) & np.asarray(ndimage.binary_dilation(fb_m, iterations=5), dtype=bool)
-        tg_m = cor & (rc >= 3) & (cc <= 1) & (~b_any)
+        tg_m = _bd(fw_m, 5) & _bd(fb_m, 5) & (rc >= 3) & (cc <= 1) & (~b_any)
         tiara_gap = int(tg_m.sum())
         gap_m |= tg_m
     if fw_m is not None and cr_m is not None:
-        ti_cr = part_names.index('crown-top-plates') + 1
-        tc_cor = cr_m & np.asarray(ndimage.binary_dilation(fw_m, iterations=22), dtype=bool)
-        tc_m = tc_cor & (part_idx != ti_cr) & (cc <= 1) & (~b_any)
+        tc_m = cr_m & _bd(fw_m, 22) & (part_idx != part_names.index('crown-top-plates') + 1) & (cc <= 1) & (~b_any)
         tiara_crown_gap = int(tc_m.sum())
         gap_m |= tc_m
     if 'temple-hex-bezels' in seg:
-        w_t = np.asarray(ndimage.binary_dilation(seg['temple-hex-bezels'], iterations=2), dtype=bool) & (cc == 4) & (~b_any)
+        w_t = _bd(seg['temple-hex-bezels'], 2) & (cc == 4) & (~b_any)
         white_in_temple = int(w_t.sum())
         intr_m |= w_t
     jf_ref = aux.get('mandible') if vname == 'FRONT' else seg.get('jaw-front-hex')
     jaw_over_porc = 0
     if jf_ref is not None and 'face-oled-mouth' in seg:
-        ti_m = part_names.index('face-oled-mouth') + 1
-        jf_m = jf_ref & (rc == 3) & (part_idx == ti_m) & (~b_any)
+        jf_m = jf_ref & (rc == 3) & (part_idx == part_names.index('face-oled-mouth') + 1) & (~b_any)
         jaw_fold = int(jf_m.sum())
         intr_m |= jf_m
     jaw_ids = [part_names.index(k) + 1 for k in ('jaw-front-hex', 'jaw-rear-hex') if k in part_names]
@@ -210,9 +217,8 @@ def audit_discrepancies(vname, preset_id, rgba, ref_rgb, ref_fg, cad_rgb, cad_fg
         jaw_over_porc = int(jop_m.sum())
         intr_m |= jop_m
     if cr_m is not None:
-        cr_hull = fr.fill_interior_holes(np.asarray(ndimage.binary_closing(cr_m, iterations=6), dtype=bool), 4000)
-        ti_cr = part_names.index('crown-top-plates') + 1
-        cf_m = cr_hull & (~cr_m) & (rlum < 44.0) & (part_idx == ti_cr) & (~b_any)
+        cr_hull = fr.fill_interior_holes(np.asarray(ndimage.binary_closing(cr_m, iterations=6), bool), 4000)
+        cf_m = cr_hull & (~cr_m) & (rlum < 44.0) & (part_idx == part_names.index('crown-top-plates') + 1) & (~b_any)
         crown_fused = int(cf_m.sum())
         intr_m |= cf_m
 
@@ -284,34 +290,26 @@ def _weld_part_mesh(parts_dict, shift, voxel_m=0.0038):
     from coaxial.graphics import lit
     from tools.render import face_honeycomb as fh
     fine_k = {'left_eye_oled', 'right_eye_oled', 'oled_mouth_graphic', 'left_camera', 'right_camera', 'nasal_bridge'}
-    cs, ts, us, ms, base = [], [], [], [], 0
-    sh = np.asarray(shift, np.float64)
+    cs, ts, us, ms, base, sh, u32 = [], [], [], [], 0, np.asarray(shift, float), np.uint32
     for key, tris in parts_dict.items():
         if not tris:
             continue
-        raw = np.array([t for t, _c in tris], np.float64) + sh
-        cols = np.array([c for _t, c in tris], np.uint32)
+        raw, cols = np.array([t for t, _ in tris], float) + sh, np.array([c for _, c in tris], u32)
         gloss = ((cols == fh.OPTIC_GLASS).all(1) | (cols == fh.OPTIC_SCLERA).all(1) | (cols == fh.TITANIUM).all(1)
+                 | (cols == fh.BOLT_RIM).all(1) | (cols == (90, 96, 104)).all(1)
                  | ((key in ('left_eye_oled', 'right_eye_oled')) & (cols[:, 2] >= 36)) | (cols == (236, 244, 255)).all(1))
-        flags = (np.uint32(lit.PAINTED) | np.where(gloss, np.uint32(lit.HARD), np.uint32(lit.WOVEN))
-                 | (cols[:, 0] << np.uint32(16)) | (cols[:, 1] << np.uint32(8)) | cols[:, 2])
-        v3, f3 = raw.reshape(-1, 3), np.repeat(flags, 3)
-        step = (0.55 * voxel_m) if key in fine_k else voxel_m
+        flags = u32(lit.PAINTED) | np.where(gloss, u32(lit.HARD), u32(lit.WOVEN)) | (cols[:, 0] << u32(16)) | (cols[:, 1] << u32(8)) | cols[:, 2]
+        v3, f3, step = raw.reshape(-1, 3), np.repeat(flags, 3), (0.55 * voxel_m) if key in fine_k else voxel_m
         q = np.rint(v3 / step) if step > 0.0 else np.round(v3, 5)
-        vk = np.c_[q, f3.astype(np.float64)]
-        _, idx_u, inv = np.unique(vk, axis=0, return_index=True, return_inverse=True)
+        _, idx_u, inv = np.unique(np.c_[q, f3.astype(float)], axis=0, return_index=True, return_inverse=True)
         tri = inv.reshape(-1, 3)
         keep = (tri[:, 0] != tri[:, 1]) & (tri[:, 1] != tri[:, 2]) & (tri[:, 2] != tri[:, 0])
         if not np.any(keep):
             continue
-        cnt = np.bincount(inv, minlength=len(idx_u)).astype(np.float64)[:, None]
+        cnt = np.bincount(inv, minlength=len(idx_u)).astype(float)[:, None]
         cu = np.column_stack([np.bincount(inv, weights=v3[:, d], minlength=len(idx_u)) for d in range(3)]) / cnt
-        tri_k = tri[keep]
-        used, remap = np.unique(tri_k, return_inverse=True)
-        cs.append(cu[used])
-        ts.append(remap.reshape(-1, 3) + base)
-        us.append(np.zeros((len(used), 2), np.float64))
-        ms.append(f3[idx_u[used]])
+        used, remap = np.unique(tri[keep], return_inverse=True)
+        cs.append(cu[used]); ts.append(remap.reshape(-1, 3) + base); us.append(np.zeros((len(used), 2))); ms.append(f3[idx_u[used]])
         base += len(used)
     return np.vstack(cs), np.vstack(ts), np.vstack(us), np.concatenate(ms)
 
@@ -322,9 +320,8 @@ def terminal_parts(torso_at, neck_at, head_at):
     sh_c = tuple(np.round(np.asarray(neck_at, float) - np.asarray(torso_at, float), 6))
     key = ('parts', fc_mod.cache_key(), sh_c)
     if key not in _TERM_CACHE:
-        z0, path = (0.0, 0.0, 0.0), _term_cache_path('term', sh_c)
+        z0, path, loaded = (0.0, 0.0, 0.0), _term_cache_path('term', sh_c), None
         names = (('mecha_head', 'head'), ('mecha_neck', 'neck'), ('mecha_collar', 'torso'))
-        loaded = None
         if os.path.isfile(path):
             try:
                 with np.load(path) as z:
@@ -333,14 +330,11 @@ def terminal_parts(torso_at, neck_at, head_at):
                 loaded = None
         if loaded is None:
             hp = {k: v for k, v in fb.head_parts(**fb.PRESETS['neutral'], plates=True).items() if k not in _HIDDEN_HEAD}
-            np_all = fc_mod.neck_armor_panels()
-            collar_k = {'neck_clavicle_L', 'neck_clavicle_R', 'neck_trapezius_L', 'neck_trapezius_R'}
-            nk_p = {k: v for k, v in np_all.items() if k not in collar_k}
-            cl_p = {k: v for k, v in np_all.items() if k in collar_k}
+            np_all, ck = fc_mod.neck_armor_panels(), {'neck_clavicle_L', 'neck_clavicle_R', 'neck_trapezius_L', 'neck_trapezius_R'}
             loaded = [
-                ('mecha_head', 'head', (), z0, 0.0, _weld_part_mesh(hp, z0, voxel_m=0.0038)),
-                ('mecha_neck', 'neck', (), z0, 0.0, _weld_part_mesh(nk_p, z0, voxel_m=0.0042)),
-                ('mecha_collar', 'torso', (), z0, 0.0, _weld_part_mesh(cl_p, sh_c, voxel_m=0.0045)),
+                ('mecha_head', 'head', (), z0, 0.0, _weld_part_mesh(hp, z0, 0.0038)),
+                ('mecha_neck', 'neck', (), z0, 0.0, _weld_part_mesh({k: v for k, v in np_all.items() if k not in ck}, z0, 0.0042)),
+                ('mecha_collar', 'torso', (), z0, 0.0, _weld_part_mesh({k: v for k, v in np_all.items() if k in ck}, sh_c, 0.0045)),
             ]
             try:
                 os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -369,10 +363,9 @@ def render_terminal_head(pose, width, height, zoom=1.0, colour=True, lit_r=None)
                 got = None
         if got is None:
             pts = {k: v for k, v in fb.posed('neutral', plates=True, include_neck=True).items() if k not in _HIDDEN_HEAD}
-            pos, idx, uv, mat = _weld_part_mesh(pts, (0.0, 0.0, 0.0), voxel_m=0.0014)
-            pos_c = (pos - np.array([0.0, 0.515, 0.005], dtype=np.float64)).astype(np.float32)
-            nrm = smooth(pos_c, idx).astype(np.float32)
-            reach = float(np.linalg.norm(pos_c, axis=1).max())
+            pos, idx, uv, mat = _weld_part_mesh(pts, (0.0, 0.0, 0.0), 0.0014)
+            pos_c = (pos - np.array([0.0, 0.515, 0.005])).astype(np.float32)
+            nrm, reach = smooth(pos_c, idx).astype(np.float32), float(np.linalg.norm(pos_c, axis=1).max())
             got = (pos_c, nrm, uv.astype(np.float32), mat.astype(np.uint32), idx.astype(np.uint32), reach)
             try:
                 os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -381,12 +374,7 @@ def render_terminal_head(pose, width, height, zoom=1.0, colour=True, lit_r=None)
                 pass
         _TERM_CACHE[ck] = got
     pos_c, nrm, uv, mat, idx, reach = _TERM_CACHE[ck]
-    m = matrix(pose)
-    fine = engine.fine(engine.camera(width, height, reach * 0.88, distance=2.6, zoom=zoom))
-    c0 = np.zeros(3, dtype=np.float32)
-    if lit_r is not None:
-        depth, rgba = lit_r.raster(pos_c, nrm, uv, mat, idx, m, fine, c0, reach * 1.35)
-    else:
-        depth, rgba = lit.splat((pos_c, nrm, mat, uv), m, fine, c0)
+    m, fine, c0 = matrix(pose), engine.fine(engine.camera(width, height, reach * 0.88, distance=2.6, zoom=zoom)), np.zeros(3, np.float32)
+    depth, rgba = (lit_r.raster(pos_c, nrm, uv, mat, idx, m, fine, c0, reach * 1.35) if lit_r is not None else lit.splat((pos_c, nrm, mat, uv), m, fine, c0))
     return '\n'.join(lit.braille(depth, rgba, np.zeros_like(depth), width, height, colour)), int(len(idx))
 

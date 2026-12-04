@@ -10,7 +10,7 @@ from tools.render import csg  # noqa: E402
 
 SHELL_CF, PANEL_RIM, SEAM_SILVER, CHASSIS_CF, TITANIUM = (245, 244, 240), (26, 28, 32), (186, 188, 192), (20, 22, 26), (132, 136, 144)
 CRANIUM_DARK, CRANIUM_RIM, AMBER_GOLD, AMBER_DARK = (94, 95, 98), (28, 30, 34), (222, 148, 68), (138, 82, 26)
-HEX_DARK, FRAME_VOID, BOLT_RIM, BOLT_SOCK = (18, 20, 24), (12, 14, 18), (24, 26, 30), (8, 10, 12)
+HEX_DARK, FRAME_VOID, BOLT_RIM, BOLT_SOCK = (18, 20, 24), (12, 14, 18), (58, 62, 68), (8, 10, 12)
 MOUTH_SCREEN, LIP_TINT, LIP_LINE = (248, 248, 250), (222, 196, 206), (184, 160, 170)
 ANODIZED, SERVO_CASE, HORN_BRASS, MESH_PEARL = (226, 48, 178), (28, 32, 40), (206, 168, 84), (234, 236, 240)
 NECK_SKIN, OPTIC_DARK, OPTIC_GLASS, OPTIC_SCLERA = (20, 22, 26), (8, 10, 14), (34, 40, 48), (70, 74, 82)
@@ -117,15 +117,15 @@ def socket_bolt(pt, nrm, r_out=0.0022, h_out=0.0005, col_rim=BOLT_RIM, col_sock=
         for ra, rb in ((rc0, rc1), (rc1, rc2), (rc2, rc3)):
             tris += _stitch_rings(rb, ra, col_sock)
         return tris + [t for k in range(m) for kn in ((k + 1) % m,) for t in ((np.stack((cb_top, rc0[kn], rc0[k])), col_sock), (np.stack((cb_bot, rc3[k], rc3[kn])), col_sock))]
-    m = max(18, int(fn)) if is_screw else int(fn)
+    m = max(24, int(fn)) if is_screw else int(fn)
     ang = np.linspace(0.0, 2.0 * math.pi, m, endpoint=False)
     ca, sa = np.cos(ang), np.sin(ang)
-    star = (0.50 * ro * (0.72 + 0.28 * np.cos(6.0 * ang))) if is_screw else np.full(m, 0.56 * ro)
-    ring = lambda rad, h: p0[None, :] + h * n[None, :] + (np.asarray(rad, float)[:, None] if np.ndim(rad) > 0 else float(rad)) * (ca[:, None] * e1[None, :] + sa[:, None] * e2[None, :])
-    ic = (col_rim == AMBER_GOLD)
-    d0, cw, cc = (-0.0023, (196, 128, 48), col_sock) if ic else (-0.0008, col_rim, col_rim)
-    r0, r1, r2, r3, r4 = ring(ro, d0), ring(ro, 0.35 * h_out), ring(0.86 * ro, h_out), ring(star, h_out), ring(0.92 * star, 0.12 * h_out)
-    cb, ct, tris = p0 + d0 * n, p0 + 0.10 * h_out * n, []
+    star = (0.52 * ro * (0.70 + 0.30 * np.cos(6.0 * ang))) if is_screw else np.full(m, 0.56 * ro)
+    rg = lambda r, h: p0[None] + h * n[None] + (np.asarray(r, float)[:, None] if np.ndim(r) else float(r)) * (ca[:, None] * e1[None] + sa[:, None] * e2[None])
+    ic = col_rim == AMBER_GOLD
+    d0, cw, cc = (-0.0023, (196, 128, 48), col_sock) if ic else (-0.0009, (90, 96, 104) if is_screw else col_rim, (32, 36, 42) if is_screw else col_rim)
+    r0, r1, r2, r3, r4 = rg(ro, d0), rg(ro, 0.32 * h_out), rg(0.84 * ro, h_out), rg(star, h_out), rg(0.90 * star, 0.05 * h_out)
+    cb, ct, tris = p0 + d0 * n, p0 + 0.02 * h_out * n, []
     for ra, rb, col in ((r0, r1, cc), (r1, r2, cw), (r2, r3, col_rim), (r3, r4, col_sock)):
         tris += _stitch_rings(ra, rb, col)
     return tris + [t for k in range(m) for kn in ((k + 1) % m,) for t in ((np.stack((ct, r4[k], r4[kn])), col_sock), (np.stack((cb, r0[kn], r0[k])), cc))]
@@ -281,7 +281,8 @@ def _smooth_inset_pair(p_out, rim_w, step):
         mit = n0 + n1
         ml = float(np.linalg.norm(mit))
         p_in[i] = p_out[i] + (rim_w * n0 if ml < 1e-6 else min(lim, rim_w / max(0.52, float(np.dot(mit / ml, n0)))) * (mit / ml))
-    p_in = 0.22 * np.roll(p_in, 1, axis=0) + 0.56 * p_in + 0.22 * np.roll(p_in, -1, axis=0)
+    if rim_w <= 1.0 or float(np.linalg.norm(np.roll(p_out, -1, 0) - p_out, axis=1).max()) < 22.0:
+        p_in = 0.22 * np.roll(p_in, 1, 0) + 0.56 * p_in + 0.22 * np.roll(p_in, -1, 0)
     bo, bi = [], []
     for i in range(n):
         j = (i + 1) % n
@@ -362,17 +363,15 @@ def standard_torx_screw(spec='M2', col_head=None, col_sock=None):
     """Build watertight ISO 14580 Torx screw (`'M2'` or `'M3'`) along +Z (m)."""
     np = np_mod()
     ch, cs = BOLT_RIM if col_head is None else col_head, BOLT_SOCK if col_sock is None else col_sock
-    r_sh, l_sh, r_hd, h_hd, r_tx = ((0.0010, 0.0060, 0.00190, 0.00165, 0.00088) if spec == 'M2'
-                                    else (0.0015, 0.0080, 0.00275, 0.00240, 0.00135))
+    rs, ls, rh, hh, rt = (0.001, 0.006, 0.0019, 0.00165, 0.00088) if spec == 'M2' else (0.0015, 0.008, 0.00275, 0.0024, 0.00135)
     ang = np.linspace(0.0, 2.0 * math.pi, 36, endpoint=False)
-    ca, sa, star = np.cos(ang), np.sin(ang), r_tx * (0.72 + 0.28 * np.cos(6.0 * ang))
+    ca, sa, st = np.cos(ang), np.sin(ang), rt * (0.72 + 0.28 * np.cos(6.0 * ang))
     cr = lambda r, z: (lambda rv: np.c_[rv * ca, rv * sa, np.full(36, float(z))])(np.full(36, float(r)) if np.ndim(r) == 0 else np.asarray(r, float))
-    rings = (cr(0.72 * r_sh, -l_sh), cr(r_sh, -l_sh + 0.28 * r_sh), cr(r_sh, 0.0), cr(r_hd, 0.0),
-             cr(r_hd, 0.72 * h_hd), cr(0.88 * r_hd, h_hd), cr(star, h_hd), cr(0.92 * star, 0.28 * h_hd))
-    cb, ct_p, tris = np.array([0.0, 0.0, -l_sh]), np.array([0.0, 0.0, 0.22 * h_hd]), []
-    for ra, rb, c in zip(rings[:-1], rings[1:], (ch, ch, ch, ch, ch, ch, cs)):
+    rg = (cr(0.72 * rs, -ls), cr(rs, -ls + 0.28 * rs), cr(rs, 0), cr(rh, 0), cr(rh, 0.72 * hh), cr(0.88 * rh, hh), cr(st, hh), cr(0.92 * st, 0.28 * hh))
+    cb, ct, tris = np.array([0.0, 0.0, -ls]), np.array([0.0, 0.0, 0.22 * hh]), []
+    for ra, rb, c in zip(rg[:-1], rg[1:], (ch, ch, ch, ch, ch, ch, cs)):
         tris += _stitch_rings(ra, rb, c)
-    return tris + [t for k in range(36) for kn in ((k + 1) % 36,) for t in ((np.stack((cb, rings[0][kn], rings[0][k])), ch), (np.stack((ct_p, rings[7][k], rings[7][kn])), cs))]
+    return tris + [t for k in range(36) for kn in ((k + 1) % 36,) for t in ((np.stack((cb, rg[0][kn], rg[0][k])), ch), (np.stack((ct, rg[7][k], rg[7][kn])), cs))]
 
 
 def place_screw(screw_local, pt, nrm):
@@ -394,13 +393,12 @@ def neck_band(yn, tri):
 
 def throat_bellows_hoses(to_neck_fn):
     """Build 3 corrugated throat hoses."""
-    np = np_mod()
-    zf = lambda y: -0.6 + 2.9 * (((float(y) - 26.0) / 30.0) ** 2)
+    np, zf = np_mod(), lambda y: -0.6 + 2.9 * (((float(y) - 26.0) / 30.0) ** 2)
     ys = np.linspace(-8.0, 56.0, 15)
     hc = csg.sweep(csg.circle2d(3.05, fn=16), [(0.0, float(y), zf(y)) for y in ys], chamfer_ends=0.45, colour=CHASSIS_CF).tris()
     hl = csg.sweep(csg.circle2d(2.45, fn=14), [(8.4 + 1.3 * (float(y) + 8.0) / 64.0, float(y), zf(y) - 1.15) for y in ys], chamfer_ends=0.38, colour=CHASSIS_CF).tris()
     for k, ry in enumerate(np.linspace(-3.0, 53.0, 19)):
-        fy, rc, z0, u0 = float(ry), (CHASSIS_CF if (k & 1) == 0 else FRAME_VOID), zf(ry), (float(ry) + 8.0) / 64.0
+        fy, rc, z0, u0 = float(ry), CHASSIS_CF if (k & 1) == 0 else FRAME_VOID, zf(ry), (float(ry) + 8.0) / 64.0
         hc += csg.extrude(csg.circle2d(4.05, fn=16, at=(z0, 0.0)), a=fy - 0.74, b=fy + 0.74, axis=1, colour=rc, chamfer=0.28).tris()
         hl += csg.extrude(csg.circle2d(3.22, fn=14, at=(z0 - 1.15, 8.4 + 1.3 * u0)), a=fy - 0.68, b=fy + 0.68, axis=1, colour=rc, chamfer=0.25).tris()
     hc += csg.extrude(csg.filleted2d(csg.box2d((-3.2, 5.2), (-13.5, 13.5)), r=1.2), a=54.2, b=57.2, axis=1, colour=CHASSIS_CF, chamfer=0.45).tris()

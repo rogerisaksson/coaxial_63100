@@ -50,7 +50,7 @@ def test_the_mechanical_face_clears_plates_gimbals_and_neck(report):
         'face_x = float(np.vstack([t for t, _ in neu["left_maxilla"]])[:, 0].max()); '
         'pos, nrm, uv, mat, idx = f.lit_mesh(f.posed("neutral")); '
         'from coaxial.graphics import lit; '
-        'from tools.render import clips, face_audit as fa, face_cranium as fc, face_honeycomb as fh, face_invariants as fi, face_laid as fl, face_prints as fp, robot_worn as rw, solids; '
+        'from tools.render import clips, face_audit as fa, face_contours as fcon, face_cranium as fc, face_facets as ff, face_honeycomb as fh, face_invariants as fi, face_laid as fl, face_prints as fp, robot_worn as rw, solids; '
         'pans, spots = fp.assembled_panels(screw_free=True); '
         'm2_open = solids.printable([1e3 * t for t, _ in fc.standard_torx_screw("M2")])["open"]; '
         'm3_open = solids.printable([1e3 * t for t, _ in fc.standard_torx_screw("M3")])["open"]; '
@@ -62,16 +62,17 @@ def test_the_mechanical_face_clears_plates_gimbals_and_neck(report):
         '              abs(fl._eval_brow_z(48.0, 150.0) - fl._eval_ocheek_z(48.0, 148.0))); '
         'ma = fa.mesh_and_seam_audit(); '
         'gi = fi.geometric_invariants_audit(); '
-        'temp_cross = clips.crossed(neu["left_temporal"], neu["cranium_dome"] + neu["cranium_occipital"] + neu["left_ear_mic"]); '
+        'fm = fi.form_invariants_audit(); '
         'audit_ok = (callable(fa.audit_discrepancies) and seam_dz <= 1.5 and len(fc.temple_prof_loop()) >= 12 '
-        '            and temp_cross == 0 '
+        '            and bool(fm["all_form_ok"]) '
         '            and ma["porcelain_flipped_nrm"] <= 32 and ma["porcelain_sliver_tris"] <= 32 '
         '            and ma["tiara_crown_gap_mm"] <= 4.8 and ma["occipital_crown_step_mm"] <= 3.5 '
         '            and ma["icheek_nose_step_mm"] <= 1.5 '
         '            and ma["medial_eye_z_gap_mm"] <= 4.0 and ma["medial_eye_x_gap_mm"] <= 0.10 '
-        '            and ma["eye_oled_z_max_mm"] >= 60.0 and ma["nose_nasion_bulge_mm"] <= 0.80 '
+        '            and ma["eye_oled_sphericity_mm"] <= 0.50 and ma["nose_brow_glabella_step_mm"] <= 2.50 '
+        '            and ma["nose_nasion_bulge_mm"] <= 0.80 '
         '            and ma["nose_bridge_sag_mm"] >= -0.60 and 35.0 <= ma["nose_columella_deg"] <= 47.0 '
-        '            and ma["nostril_min_rx_px"] >= 10.0 and ma["nostril_min_ry_px"] >= 5.8 '
+        '            and ma["nostril_min_rx_px"] >= 13.0 and ma["nostril_min_ry_px"] >= 8.0 '
         '            and ma["nostril_arch_ok"] and ma["nostril_fn"] >= 28 '
         '            and ma["jaw_chin_3d_gap_mm"] <= 2.2 '
         '            and (fc.eval_temple_abs_x(166.5, -17.5) - fc.eval_temple_abs_x(191.5, -17.5)) >= 4.5); '
@@ -99,7 +100,7 @@ def test_the_mechanical_face_clears_plates_gimbals_and_neck(report):
         '"shell_n": int(smask.sum()), "shell_soft": ssoft, "dark_hard": dhard, '
         '"pan_n": len(pans), "pan_open": pan_open, "eo_open": eo_open, '
         '"eo_hole_mm": round(float(eo_rxy.min()), 2), "eo_outer_mm": round(float(eo_rxy.max()), 2), '
-        '"nh_keys": nh_keys, "audit_ok": audit_ok, "geom_ok": geom_ok, "gi": gi, "m2_open": m2_open, "m3_open": m3_open, '
+        '"nh_keys": nh_keys, "audit_ok": audit_ok, "geom_ok": geom_ok, "gi": gi, "fm": fm, "m2_open": m2_open, "m3_open": m3_open, '
         '"m2_qty": m2_qty, "m3_qty": m3_qty}))'
     )
     chk: Any = got.get('chk') or {}
@@ -139,6 +140,8 @@ def test_the_mechanical_face_clears_plates_gimbals_and_neck(report):
                  (got.get('pan_n'), got.get('pan_open'), got.get('eo_open'), got.get('eo_hole_mm'), got.get('eo_outer_mm'), got.get('audit_ok')))
     report.check('crown Willmore fairness, convex saddle bounds, sub-mm 3D facial seams and 16-view Fibonacci FFT hold',
                  bool(got.get('geom_ok')), got.get('gi'))
+    report.check('all nine historical facial form-invariant families (tiara, temple, jaw, nose, nostrils, orbit, screws) hold',
+                 bool((got.get('fm') or {}).get('all_form_ok')), got.get('fm'))
 
 
 def test_terminal_ux_renders_coaxial_mechatronics_and_face(report):
