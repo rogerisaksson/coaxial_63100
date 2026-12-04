@@ -231,10 +231,26 @@ def test_a_live_drawing_is_never_waited_for(report):
                  '%d calls, behind %d, then %r (%s)' % (len(got), behind, after, card))
 
 
+def test_a_drawing_whose_worker_ends_is_told_at_once(report):
+    """`Ahead`: a drawing waited for while its worker runs, and a worker that ended without a word told at
+    once with its exit code - a dead one was waited out for a fixed bound and said as silence."""
+    from terminal.ui.ahead import Ahead
+    ahead = Ahead('os', '_exit')
+    try:
+        ahead.drawn(7)
+        said = 'drawn'
+    except RuntimeError as e:
+        said = str(e)
+    finally:
+        ahead.close()
+    report.check('the worker ended on its drawing: said so with its exit code', 'ended, exit 7' in said, said)
+
+
 
 ROSTER = (test_the_flight_apart_keeps_to_what_is_shown, test_the_page_plays_it_back_never_ahead,
           test_the_frames_leave_on_their_beat, test_a_world_ended_mid_state_is_left_unread,
-          test_the_drawing_is_a_frame_ahead, test_a_live_drawing_is_never_waited_for)
+          test_the_drawing_is_a_frame_ahead, test_a_live_drawing_is_never_waited_for,
+          test_a_drawing_whose_worker_ends_is_told_at_once)
 
 
 def main(argv=None):

@@ -36,8 +36,12 @@ import types
 from machine.process import placed
 from machine.process.apart import CONTEXT
 
-#: The longest a page waits for a drawing, s: the worker's first loads its meshes and its raster.
-WAIT_S = 60.0
+#: How often a page waiting on a drawing looks whether the drawing's worker still runs, s. A drawing is waited
+#: for while its worker runs - the robot's first frame loads its meshes and its raster, 4 s on an idle core and
+#: the page's first two 15 s beside a container relay, and a bound of 60 s failed the humanoid page under a whole
+#: relay -; a worker that ended unsaid is told at once with its exit code, where one dead at its start had the
+#: page wait out the 60 s to say the drawing said nothing.
+LOOK_S = 0.5
 
 #: A module asked as an argument goes by its name, (MODULE, name): a module does not pickle.
 MODULE = 'module'
@@ -125,11 +129,18 @@ class Ahead:
         return self._ready()
 
     def _take(self):
+        """What the worker says next (`_word`), waited for while the worker runs; a worker that ended
+        without a word raised at once, its exit code said."""
+        while True:
+            try:
+                return _word(self._drawn.get(timeout=LOOK_S))
+            except queue.Empty:
+                if not self._process.is_alive():
+                    break
         try:
-            said = self._drawn.get(timeout=WAIT_S)
+            return _word(self._drawn.get_nowait())
         except queue.Empty:
-            raise RuntimeError('the drawing said nothing in %.0f s' % WAIT_S) from None
-        return _word(said)
+            raise RuntimeError('the drawing ended, exit %s, and said nothing' % self._process.exitcode) from None
 
     def up(self):
         """Whether the worker has said it is up, asked without waiting; its fault raised."""
