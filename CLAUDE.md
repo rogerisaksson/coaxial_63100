@@ -224,14 +224,16 @@ Evaluate the prompt and working tree before any tool call:
 - Layer Owner: [Physics OR C11-Core OR Executive OR Client OR Target-FW]
 - Generated File: [NO (safe to edit) OR YES (name its generator; the fix goes there)]
 - Precision Domain: [float64 NumPy-exact OR float32 MCU/SoA ABI OR Integer]
-- [INV-INV] Full oracle invariant discovery and solution synthesis? [YES / NO]
+- [INV-ANALYTIC] Invariant discovery and analytical first-strike synthesis (solve analytically up front for a direct hit; 
+  debug empirically only where execution diverges from prediction)? [YES / NO]
 - [INV-SOLVER] Zero oracle corruption (0 weakened tests, relaxed tolerances, or mocked returns)? [YES / NO]
 - [INV-REWARD] Prioritized quality over quantity and speed? [YES / NO]
 - [INV-SYSTEM] System architecture, mechanics and dynamics understood and verified in code? [YES / NO]
 - [INV-MEASURE] Solution domain specific measurements as truth? [YES / NO / N/A]
 - [INV-PHYSICS] Root-cause upstream fix (0 ad-hoc filters/clamps/magic/ifs)? [YES / NO]
 - [INV-CONTROL] Closed-loop dynamic control (0 scripted playback/keyframes)? [YES / NO]
-- [INV-ROBUST] Perturbation, noise, and boundary invariant (bounded recovery under impulse/parameter drift, 0 magic-seed tuning, 0 NaN/singularity/windup at limits)? [YES / NO]
+- [INV-ROBUST] Perturbation, noise, and boundary invariant (bounded recovery under impulse/parameter drift, 
+  0 magic-seed tuning, 0 NaN/singularity/windup at limits)? [YES / NO]
 - [INV-REGRESSION] Side effects handled, no whack-a-mole issues, no easily avoided regressions? [YES / NO]
 - [INV-CODE] Zero hacks, magic numbers, workarounds, overfitting, data massage, or tweaks? [YES / NO]
 - [INV-PORT] Lisp, python or C code ported to the other languages? [YES / NO / N/A]
