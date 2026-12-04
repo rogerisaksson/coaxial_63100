@@ -231,6 +231,7 @@ Evaluate the prompt and working tree before any tool call:
 - [INV-MEASURE] Solution domain specific measurements as truth? [YES / NO / N/A]
 - [INV-PHYSICS] Root-cause upstream fix (0 ad-hoc filters/clamps/magic/ifs)? [YES / NO]
 - [INV-CONTROL] Closed-loop dynamic control (0 scripted playback/keyframes)? [YES / NO]
+- [INV-ROBUST] Perturbation, noise, and boundary invariant (bounded recovery under impulse/parameter drift, 0 magic-seed tuning, 0 NaN/singularity/windup at limits)? [YES / NO]
 - [INV-REGRESSION] Side effects handled, no whack-a-mole issues, no easily avoided regressions? [YES / NO]
 - [INV-CODE] Zero hacks, magic numbers, workarounds, overfitting, data massage, or tweaks? [YES / NO]
 - [INV-PORT] Lisp, python or C code ported to the other languages? [YES / NO / N/A]
