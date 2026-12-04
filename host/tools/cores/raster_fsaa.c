@@ -184,7 +184,7 @@ static void rf_shade_sample(double nx, double ny, double nz, double u, double v,
     b2 *= att;
   }
   double c0, c1, c2;
-  if (mat == 3u)
+  if (mat == 3u || (mat & (1u << 29)) != 0u)
   {
     const double cf = 0.75 + 0.25 * lam;
     c0 = b0 * cf;

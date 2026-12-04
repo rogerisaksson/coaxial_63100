@@ -93,7 +93,7 @@ fn fs(i: VOut) -> FOut {
     }
     var c = base * (0.10 + 0.85 * key + fill) + vec3<f32>(spec * shine)
             + vec3<f32>(0.55, 0.75, 1.0) * rim * edge;
-    if (i.material == 3u) { c = base * (0.75 + 0.25 * key); }
+    if (i.material == 3u || (i.material & 536870912u) != 0u) { c = base * (0.75 + 0.25 * key); }
     var f: FOut;
     f.ooz = i.ooz;
     f.colour = vec4<f32>(clamp(c, vec3<f32>(0.0), vec3<f32>(1.0)), screen);

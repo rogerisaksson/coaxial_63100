@@ -26,7 +26,7 @@ def mat_classes(rgb, fg, is_cad=False):
 
 def _large_comps(mask, min_px=320):
     res_l: Any = ndimage.label(mask)
-    lbl, num = np.asarray(res_l[0], dtype=np.int64), int(res_l[1])
+    lbl, num = np.asarray(res_l[0], np.int64), int(res_l[1])
     if num <= 0:
         return np.zeros_like(mask)
     cnt = np.bincount(lbl.ravel())
@@ -39,7 +39,7 @@ def _bd(m, n=1):
 
 
 def _crown_and_brows_aux(rgba, preset_id, base_seg):
-    """Extract auxiliary ground-truth masks for crown tiles, side brows/cheeks and front mandible."""
+    """Extract auxiliary ground-truth masks for crown tiles, side brows/cheeks and mandible."""
     h, w = rgba.shape[:2]
     r, g, b, a = rgba[..., 0].astype(float), rgba[..., 1].astype(float), rgba[..., 2].astype(float), rgba[..., 3]
     fg, lum = a > 127, 0.299 * r + 0.587 * g + 0.114 * b
@@ -258,11 +258,9 @@ def audit_discrepancies(vname, preset_id, rgba, ref_rgb, ref_fg, cad_rgb, cad_fg
     fg_u = max(1, int((ref_fg | cad_fg).sum()))
     rgb_mae = float(np.abs(ref_rgb[ref_fg | cad_fg].astype(float) - cad_rgb[ref_fg | cad_fg].astype(float)).mean())
     return {
-        'fg_material_match': round(1.0 - mat_err / fg_u, 5),
-        'fg_rgb_similarity': round(1.0 - rgb_mae / 255.0, 5),
-        'seam_gap_excess_px': int(gap_m.sum()), 'tiara_forehead_gap_px': tiara_gap,
-        'tiara_crown_gap_px': tiara_crown_gap, 'white_in_temple_px': white_in_temple,
-        'jaw_folded_under_mouth_px': jaw_fold, 'crown_fused_seam_px': crown_fused,
+        'fg_material_match': round(1.0 - mat_err / fg_u, 5), 'fg_rgb_similarity': round(1.0 - rgb_mae / 255.0, 5),
+        'seam_gap_excess_px': int(gap_m.sum()), 'tiara_forehead_gap_px': tiara_gap, 'tiara_crown_gap_px': tiara_crown_gap,
+        'white_in_temple_px': white_in_temple, 'jaw_folded_under_mouth_px': jaw_fold, 'crown_fused_seam_px': crown_fused,
         'panel_intrusion_px': int(intr_m.sum()), 'honeycomb_bezel_err_px': int(bez_m.sum()),
         'leak_or_blotch_px': int(leak_m.sum()), 'honeycomb_bezels': bez_stats, **feat,
     }, (gap_m, intr_m, bez_m, leak_m)
@@ -271,16 +269,16 @@ def audit_discrepancies(vname, preset_id, rgba, ref_rgb, ref_fg, cad_rgb, cad_fg
 _TERM_CACHE: dict[Any, Any] = {}
 _TERM_VER = 'v2'
 _HIDDEN_HEAD = frozenset({
-    'chassis', 'inner_liner', 'compute_heatsink', 'gaze_servos', 'gaze_linkages',
-    'brow_servos', 'lid_servos', 'oled_driver_pcb', 'left_gimbal', 'right_gimbal', 'neck_armor',
+    'chassis', 'inner_liner', 'compute_heatsink', 'gaze_servos', 'gaze_linkages', 'brow_servos',
+    'lid_servos', 'oled_driver_pcb', 'left_gimbal', 'right_gimbal', 'neck_armor',
 })
 
 
 def _term_cache_path(tag, extra):
     import hashlib
-    from tools.render import face_cranium as fc_mod, face_laid as fl_mod
-    sig = f'{_TERM_VER}|{tag}|{fc_mod.cache_key()}|{extra}|{os.path.getmtime(fl_mod.__file__):.3f}|{os.path.getmtime(fc_mod.__file__):.3f}'
-    h = hashlib.sha256(sig.encode('utf-8')).hexdigest()[:16]
+    from tools.render import face_cranium as fc_m, face_laid as fl_m
+    sig = f'{_TERM_VER}|{tag}|{fc_m.cache_key()}|{extra}|{os.path.getmtime(fl_m.__file__):.3f}|{os.path.getmtime(fc_m.__file__):.3f}'
+    h = hashlib.sha256(sig.encode()).hexdigest()[:16]
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
     return os.path.join(root, '.cache', 'compiled', f'face_{tag}_{h}.npz')
 
@@ -298,7 +296,8 @@ def _weld_part_mesh(parts_dict, shift, voxel_m=0.0038):
         gloss = ((cols == fh.OPTIC_GLASS).all(1) | (cols == fh.OPTIC_SCLERA).all(1) | (cols == fh.TITANIUM).all(1)
                  | (cols == fh.BOLT_RIM).all(1) | (cols == (90, 96, 104)).all(1)
                  | ((key in ('left_eye_oled', 'right_eye_oled')) & (cols[:, 2] >= 36)) | (cols == (236, 244, 255)).all(1))
-        flags = u32(lit.PAINTED) | np.where(gloss, u32(lit.HARD), u32(lit.WOVEN)) | (cols[:, 0] << u32(16)) | (cols[:, 1] << u32(8)) | cols[:, 2]
+        glw = (key == 'oled_mouth_graphic') | ((key == 'oled_screen') & (cols == fh.MOUTH_SCREEN).all(1))
+        flags = u32(lit.PAINTED) | np.where(glw, u32(lit.GLOW), u32(0)) | np.where(gloss, u32(lit.HARD), u32(lit.WOVEN)) | (cols[:, 0] << u32(16)) | (cols[:, 1] << u32(8)) | cols[:, 2]
         v3, f3, step = raw.reshape(-1, 3), np.repeat(flags, 3), (0.55 * voxel_m) if key in fine_k else voxel_m
         q = np.rint(v3 / step) if step > 0.0 else np.round(v3, 5)
         _, idx_u, inv = np.unique(np.c_[q, f3.astype(float)], axis=0, return_index=True, return_inverse=True)
@@ -315,7 +314,7 @@ def _weld_part_mesh(parts_dict, shift, voxel_m=0.0038):
 
 
 def terminal_parts(torso_at, neck_at, head_at):
-    """Cached `[('mecha_head', 'head', ...), ('mecha_neck', 'neck', ...), ('mecha_collar', 'torso', ...)]` for `terminal-ux`."""
+    """Cached head/neck/collar meshes for `terminal-ux`."""
     from tools.render import face_built as fb, face_cranium as fc_mod
     sh_c = tuple(np.round(np.asarray(neck_at, float) - np.asarray(torso_at, float), 6))
     key = ('parts', fc_mod.cache_key(), sh_c)
@@ -347,7 +346,7 @@ def terminal_parts(torso_at, neck_at, head_at):
 
 
 def render_terminal_head(pose, width, height, zoom=1.0, colour=True, lit_r=None):
-    """Render the interactive 3D mechatronic head in truecolor Braille for `show_render.py --model head`."""
+    """Render interactive 3D head in Braille for `show_render.py --model head`."""
     from coaxial.draw.orientation import matrix
     from coaxial.graphics import engine, lit
     from coaxial.graphics.shapes import smooth

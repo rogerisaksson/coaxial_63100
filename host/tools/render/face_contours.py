@@ -17,33 +17,33 @@ LOOP_NAMES = (
 )
 
 CONTOURS_PACKED = (
-    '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'
+    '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'
+    'JJcZ+sydFfKh+c7Z/wGCJcZh'
 )
 
 PANEL_HOLES_PX: dict[str, tuple[tuple[float, ...], ...]] = {
@@ -346,33 +346,37 @@ def build_lash_ribbon(eval_rim, outer_px, inner_px, front_off, back_off):
 
 
 def build_oled_mouth_pixels(eval_mouth_z, smile=0.0, jaw_open=0.0):
-    """Render flush soft-shaded OLED lips and cleft without outline rims."""
+    """Render flush soft-shaded multi-band OLED lips with upturned smile corners and lower sheen."""
     from tools.render import face_honeycomb as fh, face_ray as fr
     np = fh.np_mod()
     sm, jw = max(-1.0, min(1.0, float(smile))), max(0.0, min(1.0, float(jaw_open)))
-    yc0, open_h, half_w = 87.65, 4.9 * jw, 15.6 + 2.2 * sm - 1.1 * jw * (1.0 - max(0.0, sm))
-    us = np.linspace(-1.0, 1.0, 35)
-    g_ul, g_ll, g_in = np.zeros((35, 5, 3)), np.zeros((35, 5, 3)), np.zeros((35, 5, 3))
-    oled_pt = lambda xm, ym, dz_mm: fr.canon_to_head((xm, ym, eval_mouth_z(xm, ym) + dz_mm))
+    yc0, open_h, half_w = 87.2, 5.4 * jw, 17.6 + 1.8 * sm - 1.0 * jw * (1.0 - max(0.0, sm))
+    n, us = 41, np.linspace(-1.0, 1.0, 41)
+    g_hu, g_hl, g_ul, g_ll, g_sh, g_in = (np.zeros((n, 4, 3)) for _ in range(6))
+    pt = lambda xm, ym, dz: fr.canon_to_head((xm, ym, eval_mouth_z(xm, ym) + dz))
     for i, u in enumerate(us):
         fu, au = float(u), abs(float(u))
         xm, env = half_w * fu, max(0.0, 1.0 - au * au)
-        xl, le = 0.80 * half_w * fu, max(0.0, 1.0 - au * au)
-        yc = yc0 + (2.75 + 3.65 * sm) * (au ** 3.65) - 0.45 * math.exp(-((au / 0.26) ** 2))
-        ycl = yc0 + (2.75 + 3.65 * sm) * ((0.80 * au) ** 3.65) - 0.45 * math.exp(-(((0.80 * au) / 0.26) ** 2))
-        y_up, y_lo = yc + 0.36 * open_h * (env ** 0.78), yc - 0.64 * open_h * (env ** 0.80)
-        y_upl, y_lol = ycl + 0.36 * open_h * (le ** 0.78), ycl - 0.64 * open_h * (le ** 0.80)
-        bow = 1.0 + 0.16 * math.exp(-(((au - 0.24) / 0.16) ** 2)) - 0.24 * math.exp(-((au / 0.15) ** 2))
-        cupid, low_h = (3.20 - 0.32 * jw) * (le ** 1.15) * bow, (4.10 - 0.32 * jw) * (le ** 1.20)
-        for j, fv in enumerate(np.linspace(0.0, 1.0, 5)):
-            dz_f = 0.155 - 0.045 * float(fv)
-            g_ul[i, j], g_ll[i, j] = oled_pt(xl, y_upl + float(fv) * cupid, dz_f), oled_pt(xl, y_lol - float(fv) * low_h, dz_f - 0.005)
-        for j, fv in enumerate(np.linspace(0.0, 1.0, 5)):
-            g_in[i, j] = oled_pt(xm, y_lo + float(fv) * max(0.50 * (0.22 + 0.78 * env), y_up - y_lo), 0.185)
-    tris = (fh.shell_patch(g_ul, 0.00005, 0.00001, (230, 206, 214), (0.0, 0.030, 0.040), (230, 206, 214))
-            + fh.shell_patch(g_ll, 0.00005, 0.00001, (238, 220, 226), (0.0, 0.030, 0.040), (238, 220, 226)))
-    cav = (66, 44, 54) if jw > 0.12 else (196, 174, 184)
-    return tris + fh.shell_patch(g_in, 0.00005, 0.00001, cav, (0.0, 0.030, 0.040), cav)
+        xl, le = 0.88 * half_w * fu, max(0.0, 1.0 - (au / 0.94) ** 2) if au < 0.94 else 0.0
+        xs, se = 0.44 * half_w * fu, max(0.0, 1.0 - au * au)
+        yc = yc0 + (2.85 + 3.85 * sm) * (au ** 3.0) - 0.50 * math.exp(-((au / 0.24) ** 2))
+        ycl = yc0 + (2.85 + 3.85 * sm) * ((0.88 * au) ** 3.0) - 0.50 * math.exp(-(((0.88 * au) / 0.24) ** 2))
+        ycs = yc0 + (2.85 + 3.85 * sm) * ((0.44 * au) ** 3.0) - 0.50 * math.exp(-(((0.44 * au) / 0.24) ** 2))
+        yu, yl = yc + 0.36 * open_h * (env ** 0.78), yc - 0.64 * open_h * (env ** 0.80)
+        yul, yll = ycl + 0.36 * open_h * (le ** 0.78), ycl - 0.64 * open_h * (le ** 0.80)
+        bow = 1.0 + 0.22 * math.exp(-(((au - 0.24) / 0.16) ** 2)) - 0.26 * math.exp(-((au / 0.14) ** 2))
+        cup, low = (3.55 - 0.30 * jw) * (le ** 1.05) * bow, (4.95 - 0.30 * jw) * (le ** 1.15)
+        cw = max(0.52 * (0.28 + 0.72 * env), yu - yl)
+        for j, fv in enumerate((0.0, 0.35, 0.70, 1.0)):
+            g_hu[i, j] = pt(xl, yul + fv * (cup + 0.85 * (le ** 0.6)), 0.045)
+            g_hl[i, j] = pt(xl, yll - fv * (low + 0.95 * (le ** 0.6)), 0.045)
+            g_ul[i, j] = pt(xl, yul + fv * cup, 0.062)
+            g_ll[i, j] = pt(xl, yll - fv * low, 0.062)
+            g_sh[i, j] = pt(xs, ycs - 0.64 * open_h * (se ** 0.80) - (1.0 + 2.2 * fv) * (se ** 0.95), 0.076)
+            g_in[i, j] = pt(xm, yl + fv * cw, 0.088)
+    sp = lambda g, c: fh.shell_patch(g, 0.00002, 0.000005, c, (0.0, 0.030, 0.040), c)
+    cav = (66, 44, 54) if jw > 0.12 else (158, 144, 156)
+    return sp(g_hu, (228, 222, 232)) + sp(g_hl, (228, 222, 232)) + sp(g_ul, (212, 192, 204)) + sp(g_ll, (222, 202, 214)) + sp(g_sh, (234, 224, 232)) + sp(g_in, cav)
 
 
 def _mandible_quad_x(fy, fz):

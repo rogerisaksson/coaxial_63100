@@ -529,7 +529,7 @@ void rs_lit_shade_win(int npix, const int32_t *restrict win, const double *restr
       b2 *= att;
     }
     double c0, c1, c2;
-    if (mat == 3u)
+    if (mat == 3u || (mat & (1u << 29)) != 0u)
     {
       const double cf = 0.75 + 0.25 * lam;
       c0 = b0 * cf;

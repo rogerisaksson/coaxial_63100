@@ -225,8 +225,17 @@ def form_invariants_audit():
     br_w = fr.head_to_canon(np.vstack([t for t, c in neu['cranium_frontal'] if c == fh.SHELL_CF]))
     br_w = br_w[br_w[:, 0] > 35.0][::4]
     temple_brow_mm = round(float(np.sqrt(((t_am[:, None, :] - br_w[None, :, :]) ** 2).sum(2)).min()), 2)
+    dm_l = fr.head_to_canon(np.vstack([t for t, c in neu['cranium_dome'] if c == fh.CRANIUM_DARK]))
+    dm_l = dm_l[dm_l[:, 0] > 35.0][::8]
+    temple_crown_mm = round(float(np.sqrt(((t_am[:, None, :] - dm_l[None, :, :]) ** 2).sum(2)).min()), 2)
     temple_ok = (temple_po_amp <= 0.05 and temple_simple and temple_stairs == 0
-                 and temple_conv >= 4.5 and temple_cross == 0 and temple_brow_mm <= 9.5)
+                 and temple_conv >= 4.5 and temple_cross == 0 and temple_brow_mm <= 9.5 and temple_crown_mm <= 7.5)
+
+    y_c0 = fc._eval_crown_dome_mm(-0.15, 0.0)[1]
+    crown_apex_drop = round(float(y_c0 - fc._eval_crown_dome_mm(-0.15, 0.12)[1]), 3)
+    crown_sh_drop = round(float(y_c0 - fc._eval_crown_dome_mm(-0.15, 0.65)[1]), 2)
+    crown_row_gap = round(float(max(fc._SEAM_AB[i][0] - fc._SEAM_AB[i + 1][0] for i in (1, 3, 5, 7))), 4)
+    crown_arch_ok = bool(crown_apex_drop >= 0.05 and crown_sh_drop >= 13.5 and crown_row_gap <= 0.045)
 
     jp = fl.lower_jaw_and_oled_panels()
     jaw_straight_ok = all(any(c == fh.AMBER_GOLD for _t, c in jp[k]) and any(c == fh.BOLT_RIM for _t, c in jp[k])
@@ -249,8 +258,12 @@ def form_invariants_audit():
     nhs = [h for h in ff.sculpt_nose_holes(fcon.active_holes('NOSE_LOOP'), fc.cfg().get('nose_wx', 1.0)) if not h[5]]
     ao_set = frozenset(ff.NOSTRIL_AO_COLS)
     nostril_tris = sum(1 for _t, c in neu['nasal_bridge'] if c in ao_set)
-    nostril_ok = (len(nhs) == 2 and nostril_tris >= 800 and ma['nostril_min_rx_px'] >= 14.5
-                  and ma['nostril_min_ry_px'] >= 8.5 and bool(ma['nostril_arch_ok']) and ma['nostril_fn'] >= 32)
+    nostril_floor = sum(1 for _t, c in neu['nasal_bridge'] if c == (54, 56, 60))
+    sub_pts = vn[(np.abs(vn[:, 0]) < 2.2) & (vn[:, 1] >= 99.5) & (vn[:, 1] <= 102.0)]
+    sub_dz = round(float(sub_pts[:, 2].max() - fl._eval_mouth_z(0.0, 100.5)) if len(sub_pts) else -9.0, 2)
+    nostril_ok = (len(nhs) == 2 and nostril_tris >= 800 and nostril_floor >= 48 and sub_dz >= 0.30
+                  and ma['nostril_min_rx_px'] >= 14.5 and ma['nostril_min_ry_px'] >= 8.5
+                  and bool(ma['nostril_arch_ok']) and ma['nostril_fn'] >= 32)
 
     eye_orbit_ok = (ma['eye_oled_sphericity_mm'] <= 0.35 and 0.5 <= ma['medial_eye_z_gap_mm'] <= 3.5
                     and ma['medial_eye_x_gap_mm'] <= 0.05 and cf['cheek_saddle_pct'] <= 18.0
@@ -259,32 +272,41 @@ def form_invariants_audit():
     screws_ok = (fh.BOLT_RIM[0] >= 50 and all(any(c == fh.BOLT_RIM for _t, c in neu[k])
                  for k in ('cranium_frontal', 'nasal_bridge', 'left_maxilla', 'left_temporal', 'oled_bezel')))
 
+    from coaxial.graphics import lit
     mouth_po_amp = _grid_amp_mm('face-oled-mouth')
     ys_m = np.arange(72.0, 106.5, 2.0)
     zs_m = [fl._eval_mouth_z(0.0, float(y)) for y in ys_m]
     mouth_d2_max = round(max(abs(zs_m[i + 1] - 2.0 * zs_m[i] + zs_m[i - 1]) / 4.0 for i in range(1, len(ys_m) - 1)), 4)
-    mouth_ok = bool(mouth_po_amp <= 0.05 and mouth_d2_max <= 0.05)
+    _, _, _, lm_m, _ = fb.lit_mesh({'oled_screen': neu['oled_screen'], 'oled_mouth_graphic': neu['oled_mouth_graphic']})
+    mouth_glow_ok = bool(((lm_m & np.uint32(lit.GLOW)) != 0).any())
+    lip_pts = fr.head_to_canon(np.vstack([t for t, _ in neu['oled_mouth_graphic']]))
+    lip_w_mm = round(float(lip_pts[:, 0].max() - lip_pts[:, 0].min()), 2)
+    mouth_ok = bool(mouth_po_amp <= 0.05 and mouth_d2_max <= 0.05 and mouth_glow_ok and lip_w_mm >= 31.0)
 
     mesh_quality_ok = (ma['porcelain_sliver_tris'] <= 16 and ma['porcelain_flipped_nrm'] <= 32
                        and cf['front_max_asp'] <= 45.0 and sc['seam_med_max_mm'] <= 0.65)
 
-    all_ok = all((tiara_ok, temple_ok, jaw_ok, nose_profile_ok, nose_base_ok,
+    all_ok = all((tiara_ok, crown_arch_ok, temple_ok, jaw_ok, nose_profile_ok, nose_base_ok,
                   nostril_ok, eye_orbit_ok, screws_ok, mouth_ok, mesh_quality_ok))
     return {
         'tiara_ok': tiara_ok, 'tiara_simple': tiara_simple, 'tiara_hairpins': tiara_hairpins,
         'tiara_sym_err_px': tiara_sym_err, 'tiara_bot_notch_ok': tiara_bot_notch,
+        'crown_arch_ok': crown_arch_ok, 'crown_apex_drop_mm': crown_apex_drop,
+        'crown_shoulder_drop_mm': crown_sh_drop, 'crown_row_gap_rad': crown_row_gap,
         'temple_ok': temple_ok, 'temple_po_amp_mm': temple_po_amp, 'temple_simple': temple_simple,
         'temple_stairsteps': temple_stairs, 'temple_convexity_mm': temple_conv, 'temple_cross': temple_cross,
-        'temple_brow_3d_mm': temple_brow_mm, 'jaw_ok': jaw_ok, 'jaw_straight_ok': jaw_straight_ok,
-        'jaw_seam_cross': jaw_seam_cross,
+        'temple_brow_3d_mm': temple_brow_mm, 'temple_crown_3d_mm': temple_crown_mm,
+        'jaw_ok': jaw_ok, 'jaw_straight_ok': jaw_straight_ok, 'jaw_seam_cross': jaw_seam_cross,
         'nose_profile_ok': nose_profile_ok, 'nose_po_amp_mm': nose_po_amp,
         'nose_bridge_lin_rms_mm': lin_rms, 'nose_bridge_lin_max_mm': lin_max,
         'nose_base_ok': nose_base_ok, 'icheek_nose_step_mm': ma['icheek_nose_step_mm'],
         'nose_brow_glabella_step_mm': ma['nose_brow_glabella_step_mm'],
         'nostril_ok': nostril_ok, 'nostril_count': len(nhs), 'nostril_fillet_tris': nostril_tris,
+        'nostril_floor_tris': nostril_floor, 'subnasale_mouth_dz_mm': sub_dz,
         'eye_orbit_ok': eye_orbit_ok, 'eye_oled_sphericity_mm': ma['eye_oled_sphericity_mm'],
         'medial_eye_z_gap_mm': ma['medial_eye_z_gap_mm'], 'medial_eye_x_gap_mm': ma['medial_eye_x_gap_mm'],
-        'screws_ok': screws_ok, 'mouth_ok': mouth_ok, 'mouth_po_amp_mm': mouth_po_amp, 'mouth_d2_max': mouth_d2_max,
+        'screws_ok': screws_ok, 'mouth_ok': mouth_ok, 'mouth_po_amp_mm': mouth_po_amp,
+        'mouth_d2_max': mouth_d2_max, 'mouth_glow_ok': mouth_glow_ok, 'mouth_lip_width_mm': lip_w_mm,
         'mesh_quality_ok': mesh_quality_ok, 'all_form_ok': all_ok,
     }
 

@@ -27,7 +27,7 @@ from machine.rig import ansi
 #: highlight what faced the light - a chest, a seat from behind - was a white card, a body
 #: white plastic; with the glint alone it was a flat shadow.
 MESH, SKIN, PLATE, CORE = 0, 1, 2, 3
-PAINTED, WOVEN, UNDER, TWILL, HARD = 1 << 24, 1 << 25, 1 << 26, 1 << 27, 1 << 28
+PAINTED, WOVEN, UNDER, TWILL, HARD, GLOW = 1 << 24, 1 << 25, 1 << 26, 1 << 27, 1 << 28, 1 << 29
 LAYER_M, GLOSS, GLINT, SHEEN, HARD_RIM = 0.03, 0.9, 160.0, (0.6, 28.0), 0.3
 #: A prop drawn over all and alone in its cells (`braille`'s props): a mark on a shell. TINT, a
 #: prop of coverage - 0 to 1 a dot - that lights no dot and tints its cells toward its ink by
@@ -89,7 +89,7 @@ def _light(normals, materials, uv):
     shine = np.where(materials == SKIN, 0.12, np.where(woven, 0.0, np.where(twill, GLOSS, base_sh)))
     c = (base * (0.10 + 0.85 * lam + fil)[:, None] + (spec * shine)[:, None]
          + np.outer(rim * np.where(woven, 0.15, np.where(hard, HARD_RIM, 0.8)), (0.55, 0.75, 1.0)))
-    c = np.where((materials == CORE)[:, None], base * (0.75 + 0.25 * lam)[:, None], c)
+    c = np.where(((materials == CORE) | ((materials & GLOW) > 0))[:, None], base * (0.75 + 0.25 * lam)[:, None], c)
     out = np.empty((len(n), 4), np.uint8)
     out[:, :3] = np.clip(c, 0.0, 1.0) * 255.0 + 0.5
     out[:, 3] = np.where(twill, np.where(n[:, 0] > 0.0, 0, 128) + 64 * hard, np.where(hard, 224, 255))

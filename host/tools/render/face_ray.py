@@ -1,4 +1,4 @@
-"""Full-resolution camera-ray 45-degree CAD plates, through-bores and native studio cameras."""
+"""Camera-ray 45-deg plates, bores and cameras."""
 import functools
 import math
 import os
@@ -93,17 +93,17 @@ def project_uv_batch(pts_canon_mm, preset_id, cam_delta=None):
 
 
 def _ray_spec(px, py, cam_spec, cam_delta=None):
-    (ox, oy, oz), _t, (fx, fy, fz), (rx, ry, rz), (ux, uy, uz), _d, th, _asp, w, h, dcx, dcy = _cam_basis(cam_spec, cam_delta)
-    inv_sc = th / (0.5 * h)
-    sx, sy = (float(px) - (0.5 * w - 0.5 + dcx)) * inv_sc, ((0.5 * h - 0.5 + dcy) - float(py)) * inv_sc
+    (ox, oy, oz), _t, (fx, fy, fz), (rx, ry, rz), (ux, uy, uz), _d, th, _a, w, h, dcx, dcy = _cam_basis(cam_spec, cam_delta)
+    isc = th / (0.5 * h)
+    sx, sy = (float(px) - (0.5 * w - 0.5 + dcx)) * isc, ((0.5 * h - 0.5 + dcy) - float(py)) * isc
     dx, dy, dz_d = fx + rx * sx + ux * sy, fy + ry * sx + uy * sy, fz + rz * sx + uz * sy
-    il = 1.0 / max(math.sqrt(dx * dx + dy * dy + dz_d * dz_d), 1e-12)
+    il = 1 / max(math.sqrt(dx * dx + dy * dy + dz_d * dz_d), 1e-12)
     return (ox, oy, oz), (dx * il, dy * il, dz_d * il)
 
 
 def _secant_t(g_fn, lo, hi, lo2, hi2):
     glo, ghi = g_fn(lo), g_fn(hi)
-    if glo * ghi > 0.0:
+    if glo * ghi > 0:
         lo, hi, glo, ghi = lo2, hi2, g_fn(lo2), g_fn(hi2)
     tm = 0.5 * (lo + hi)
     for _ in range(12):
@@ -112,7 +112,7 @@ def _secant_t(g_fn, lo, hi, lo2, hi2):
         gm = g_fn(tm)
         if abs(gm) < 1e-6 or (hi - lo) < 1e-6:
             break
-        lo, hi, glo, ghi = (lo, tm, glo, gm) if glo * gm <= 0.0 else (tm, hi, gm, ghi)
+        lo, hi, glo, ghi = (lo, tm, glo, gm) if glo * gm <= 0 else (tm, hi, gm, ghi)
     return tm
 
 
@@ -144,9 +144,9 @@ def project_profile_ray_x(px, py, side, cam_spec, eval_abs_x, normal_off=0.0, ca
 def fill_interior_holes(mask, max_area=900):
     from scipy import ndimage
     np = fh.np_mod()
-    m = np.asarray(mask, dtype=bool)
+    m = np.asarray(mask, bool)
     res_l: Any = ndimage.label(~m)
-    lbl, num = np.asarray(res_l[0], dtype=np.int64), int(res_l[1])
+    lbl, num = np.asarray(res_l[0], np.int64), int(res_l[1])
     if num <= 0:
         return m.copy()
     brd = set(np.unique(np.r_[lbl[0], lbl[-1], lbl[:, 0], lbl[:, -1]]))
@@ -225,7 +225,7 @@ def _miter_inset_same_len(poly_ccw, dist, h_loops=()):
 def _hole_loops_uv(holes_px, fn=20):
     np = fh.np_mod()
     out, m2_f = [], []
-    ang, ang_s = np.linspace(0.0, 2.0 * math.pi, fn, endpoint=False), np.linspace(0.0, 2.0 * math.pi, 32, endpoint=False)
+    ang, ang_s = np.linspace(0, 2 * math.pi, fn, endpoint=False), np.linspace(0, 2 * math.pi, 32, endpoint=False)
     for h in holes_px:
         if len(h) >= 3 and isinstance(h[0], (tuple, list)):
             out.append(csg.oriented([(float(px), -float(py)) for px, py in h], ccw=False, clean=True)); m2_f.append(True)
@@ -246,10 +246,10 @@ def _fillet_sharp_corners(pts, rad=6.8):
         v0x, v0y, v1x, v1y = p0[0] - p1[0], p0[1] - p1[1], p2[0] - p1[0], p2[1] - p1[1]
         l0, l1 = math.hypot(v0x, v0y), math.hypot(v1x, v1y)
         ca = (v0x * v1x + v0y * v1y) / max(l0 * l1, 1e-12)
-        if l0 > 2.2 and l1 > 2.2 and ca > -0.82 and not ((v1x * v0y - v1y * v0x) < 0.0 and ca > 0.10):
+        if l0 > 2.2 and l1 > 2.2 and ca > -0.82 and not ((v1x * v0y - v1y * v0x) < 0 and ca > 0.10):
             d = min(float(rad), 0.36 * min(l0, l1))
             a0, a1 = (p1[0] + v0x * d / l0, p1[1] + v0y * d / l0), (p1[0] + v1x * d / l1, p1[1] + v1y * d / l1)
-            out.extend(((1 - t) ** 2 * a0[0] + 2 * (1 - t) * t * p1[0] + t * t * a1[0], (1 - t) ** 2 * a0[1] + 2 * (1 - t) * t * p1[1] + t * t * a1[1]) for t in (0.0, 0.25, 0.5, 0.75, 1.0))
+            out.extend(((1 - t) ** 2 * a0[0] + 2 * (1 - t) * t * p1[0] + t * t * a1[0], (1 - t) ** 2 * a0[1] + 2 * (1 - t) * t * p1[1] + t * t * a1[1]) for t in (0, 0.25, 0.5, 0.75, 1))
         else:
             out.append((float(p1[0]), float(p1[1])))
     return out
@@ -281,7 +281,7 @@ def _smooth_arcs(pts, passes=2, min_seg=4.4):
     for _ in range(passes):
         out = [((0.25 * out[i - 1][0] + 0.5 * out[i][0] + 0.25 * out[(i + 1) % n][0], 0.25 * out[i - 1][1] + 0.5 * out[i][1] + 0.25 * out[(i + 1) % n][1])
                 if (a := _ang(out[i - 1], out[i], out[(i + 1) % n]))[0] > 0.5 and a[1] > 0.5 and a[2] < -0.76 else out[i]) for i in range(n)]
-    if min_seg > 0.0 and n > 24:
+    if min_seg > 0 and n > 24:
         res = [out[0]]
         for i in range(1, n):
             l0, l1, c = _ang(res[-1], out[i], out[(i + 1) % n])
@@ -294,14 +294,14 @@ def _smooth_arcs(pts, passes=2, min_seg=4.4):
 
 def _prepare_panel_poly(raw_uv, h_loops, m2_flags, corner_r_px, bevel_outset_px):
     np = fh.np_mod()
-    ori = lambda ps, e=0.30: csg.oriented(csg.clean2d(ps, eps=e), ccw=True, clean=True)
+    ori = lambda ps, e=0.3: csg.oriented(csg.clean2d(ps, eps=e), ccw=True, clean=True)
     uniq = lambda ps: len({(round(float(p[0]), 4), round(float(p[1]), 4)) for p in ps}) == len(ps) and _simple2d(ps)
     area = lambda ps: 0.5 * sum(ps[i][0] * ps[(i + 1) % len(ps)][1] - ps[(i + 1) % len(ps)][0] * ps[i][1] for i in range(len(ps)))
-    rdp_tol = 0.85 if float(corner_r_px) >= 8.0 else (0.65 if float(corner_r_px) > 1.2 else 0.0)
-    ins_w = max(0.0, float(bevel_outset_px))
-    for r_try in ((rdp_tol, 1.35, 2.2, 3.6) if rdp_tol > 0.0 else (0.0,)):
-        base = simplify_closed_rdp(raw_uv, r_try) if r_try > 0.0 else raw_uv
-        uv_outer = ori(_smooth_arcs(base, 2 if r_try > 0.0 else 1))
+    rdp_tol = 0.85 if float(corner_r_px) >= 8 else (0.65 if float(corner_r_px) > 1.2 else 0)
+    ins_w = max(0, float(bevel_outset_px))
+    for r_try in ((rdp_tol, 1.35, 2.2, 3.6) if rdp_tol > 0 else (0,)):
+        base = simplify_closed_rdp(raw_uv, r_try) if r_try > 0 else raw_uv
+        uv_outer = ori(_smooth_arcs(base, 2 if r_try > 0 else 1))
         if not uniq(uv_outer):
             uv_outer = ori(base)
         if not uniq(uv_outer):
@@ -330,7 +330,7 @@ def camera_ray_planar_panel(pixel_loop, cam_spec, eval_plane_z, crease_lines_px=
                             bevel_outset_px=2.8, bevel_depth_mm=0.68, thickness_mm=3.6,
                             col=fh.SHELL_CF, rim_col=fh.SEAM_SILVER, holes_px=(),
                             bolts_px=(), grid_subdiv=None, corner_r_px=6.6, inward_x=0.0):
-    """Build watertight camera-ray panel with corner rounds and 45-deg bevel."""
+    """Watertight camera-ray panel with rounds and bevel."""
     np, _ = fh.np_mod(), grid_subdiv
     h_loops, m2_f = _hole_loops_uv(holes_px)
     uv_o, uv_f, fp, fe, h_loops, m2_f = _prepare_panel_poly([(float(x), -float(y)) for x, y in pixel_loop], h_loops, m2_f, corner_r_px, bevel_outset_px)
@@ -347,7 +347,7 @@ def camera_ray_planar_panel(pixel_loop, cam_spec, eval_plane_z, crease_lines_px=
 
     bd, th = float(bevel_depth_mm), float(thickness_mm)
     md = max(bd + 0.05, th - 0.25)
-    kx = lambda x, y: max(float(inward_x), min(0.68, max(0.0, (abs(x) - 12.5) / 22.0)) * (0.18 if (132.5 <= y <= 151.5 and abs(x) <= 36.5) else 1.0))
+    kx = lambda x, y: max(float(inward_x), min(0.68, max(0, (abs(x) - 12.5) / 22)) * (0.18 if (132.5 <= y <= 151.5 and abs(x) <= 36.5) else 1))
     off3 = lambda p, n, d: canon_to_head((p[0] - d * kx(p[0], p[1]) * math.copysign(abs(n[0]), p[0]), p[1] - 0.18 * d * n[1], p[2] - d * max(0.66, n[2])))
     fpn = [project_ray_z(u, -v, cam_spec, eval_plane_z) for u, v in fv2]
     opn = [project_ray_z(u, -v, cam_spec, eval_plane_z) for u, v in ouv]
@@ -361,11 +361,14 @@ def camera_ray_planar_panel(pixel_loop, cam_spec, eval_plane_z, crease_lines_px=
         tris += fh._stitch_rings(pa, pb, pc)
     for hl, hi, is_m2 in zip(h_loops, hcs, m2_f):
         if (not is_m2) and len(hi) >= 12 and is_p:
-            hc, rf, shm = np.mean(hl, 0), min(1.42, th - 0.22), 0.38
-            frg = lambda s, d: np.array([off3(*project_ray_z(hc[0] + s * (u - hc[0]), -(hc[1] + s * (v - hc[1]) + (1.0 - s) * 2.4), cam_spec, eval_plane_z), d * (0.80 if v < hc[1] else 1.08)) for u, v in hl])
-            rgs = [fa[hi]] + [frg(1.0 - shm * math.sin(a), rf * (1.0 - math.cos(a))) for a in (0.5 * math.pi * k / 8.0 for k in range(1, 9))] + [frg(1.0 - shm, min(th - 0.06, rf + 0.16)), ba[hi]]
-            for ra, rb, bc_c in zip(rgs[1:], rgs[:-1], ff.NOSTRIL_AO_COLS + ((70, 72, 76), fh.BOLT_SOCK)):
+            hc, rf, shm, nh = np.mean(hl, 0), min(1.30, th - 0.35), 0.42, len(hi)
+            frg = lambda s, d: np.array([off3(*project_ray_z(hc[0] + s * (u - hc[0]), -(hc[1] + s * (v - hc[1]) + (1 - s) * 1.4), cam_spec, eval_plane_z), d * (0.72 if v < hc[1] else 1.08)) for u, v in hl])
+            rgs = [fa[hi]] + [frg(1 - shm * math.sin(a), rf * (1 - math.cos(a))) for a in (0.5 * math.pi * k / 8 for k in range(1, 9))]
+            for ra, rb, bc_c in zip(rgs[1:], rgs[:-1], ff.NOSTRIL_AO_COLS):
                 tris += fh._stitch_rings(ra, rb, bc_c)
+            r1, b1 = rgs[-1], ba[hi]
+            fn, bn = r1.mean(0), b1.mean(0)
+            tris += [(np.stack((fn, r1[(k + 1) % nh], r1[k])), (54, 56, 60)) for k in range(nh)] + [(np.stack((bn, b1[k], b1[(k + 1) % nh])), rim_col) for k in range(nh)]
         else:
             tris += fh._stitch_rings(ba[hi], fa[hi], fh.BOLT_SOCK)
         if is_m2 and len(hi) >= 8:
@@ -401,7 +404,7 @@ def _seat_bezel_bolt(bx, by, poly, fw, min_d=11.0):
 
 def profile_ray_honeycomb(prof_loop_px, side, eval_abs_x, frame_w_px=14.5, pitch_px=14.5, fill=0.70,
                           bezel_mm=2.35, chamfer_mm=0.45, frame_col=fh.AMBER_GOLD, rim_col=fh.AMBER_DARK, bolts_px=()):
-    """Build profile-ray honeycomb with flush coaxial screw cylinders."""
+    """Profile-ray honeycomb with coaxial screws."""
     np, cam, sgn, am = fh.np_mod(), CANONICAL_CAMERAS['profile90'], 1.0 if side < 0 else -1.0, frame_col == fh.AMBER_GOLD
     fw, rbp, rip = (min(frame_w_px, 15.0) if am else float(frame_w_px)), 13.6, 7.0
     sm = lambda u, v, w: canon_to_head(project_profile_ray_x(sgn * u, -v, side, cam, lambda y, z: max(6.0, eval_abs_x(y, z) + w / SCALE_M), 0)[0])
@@ -409,8 +412,7 @@ def profile_ray_honeycomb(prof_loop_px, side, eval_abs_x, frame_w_px=14.5, pitch
     lugs = [(sgn * x, -y, (rbp + 1.5) * s) for x, y, s in sb] if am else ()
     cr = 5.4 if (am and len(prof_loop_px) <= 8) else 6.4
     tris = fh.curved_honeycomb_bay([(sgn * x, -y) for x, y in prof_loop_px], sm, fw, bezel_mm * SCALE_M, chamfer_mm * SCALE_M, pitch_px, pitch_px, fill, cr, frame_col, rim_col, step=6.5, lugs_uv=lugs)
-    wl, ch = bezel_mm * SCALE_M, min(chamfer_mm * SCALE_M, 0.38 * bezel_mm * SCALE_M)
-    ch_c = (196, 128, 48) if am else rim_col
+    wl, ch, ch_c = bezel_mm * SCALE_M, min(chamfer_mm * SCALE_M, 0.38 * bezel_mm * SCALE_M), (196, 128, 48) if am else rim_col
     ang = np.linspace(0.0, 2.0 * math.pi, 28, endpoint=False)
     ca, sa, ouv = np.cos(ang), np.sin(ang), lambda uv, w: fh._orient_uv(sm, uv, w)
     for x, y, s in sb:

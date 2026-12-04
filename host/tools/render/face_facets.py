@@ -38,8 +38,8 @@ FACET_SPECS = {
 }
 
 NOSTRIL_AO_COLS = (
-    (245, 245, 242), (237, 237, 234), (223, 223, 221), (202, 202, 201),
-    (177, 177, 178), (149, 149, 151), (118, 118, 121), (84, 84, 87),
+    (245, 245, 242), (230, 230, 228), (206, 206, 208), (178, 179, 182),
+    (148, 149, 154), (118, 120, 125), (90, 92, 98), (68, 70, 75),
 )
 
 _POLY_CACHE: dict[tuple, tuple] = {}
@@ -49,8 +49,8 @@ def _eye_soft_w(ax, fy):
     fa, f_y = abs(float(ax)), float(fy)
     t = max(0.0, min(1.0, (1.38 - math.hypot((fa - 25.0) / 16.5, (f_y - 140.0) / 13.0)) / 0.58))
     w = t * t * (3.0 - 2.0 * t)
-    if fa <= 13.5 and f_y <= 114.5:
-        tn = max(0.0, min(1.0, (114.5 - f_y) / 7.0))
+    if fa <= 13.5 and f_y <= 115.5:
+        tn = max(0.0, min(1.0, (115.5 - f_y) / 7.5))
         return max(w, tn * tn * (3.0 - 2.0 * tn))
     return w
 
@@ -435,7 +435,7 @@ def porcelain_split_normals(raw, cols, crease_default, rw_mod, wh_crease=3.5):
     out, fwc = np.zeros((len(raw) * 3, 3), np.float64), float(wh_crease)
     ao = np.logical_or.reduce([(cols == c).all(1) for c in NOSTRIL_AO_COLS]) if fwc >= 30.0 else np.zeros(len(cols), bool)
     m0, has_ao = wh | ao, bool(ao.any())
-    for m, cr, sp in ((m0, 34.0 if has_ao else fwc, not has_ao), (~m0, crease_default, False)):
+    for m, cr, sp in ((m0, 40.0 if has_ao else fwc, not has_ao), (~m0, crease_default, False)):
         ix = np.nonzero(m)[0]
         if not len(ix):
             continue
@@ -483,7 +483,7 @@ def round_eye_loop(ln, loop_pts):
 
 def sculpt_nose_holes(raw_holes, sx):
     """Build nose bores plus strictly two arched rounded elliptical nostrils."""
-    return tuple((450 + (-1 if cx < 450 else 1) * 23.0 * sx, 675.5, 15.8 * sx, 9.0,
-                  (-1 if cx < 450 else 1) * 0.30, 0) if (cy > 662 and abs(cx - 450) > 10) else (cx, cy, h[2] * sx, h[3], h[4], h[5])
+    return tuple((450 + (-1 if cx < 450 else 1) * 25.0 * sx, 673.0, 14.9 * sx, 8.6,
+                  (-1 if cx < 450 else 1) * 0.28, 0) if (cy > 662 and abs(cx - 450) > 10) else (cx, cy, h[2] * sx, h[3], h[4], h[5])
                  for h in raw_holes for cx, cy in ((450 + (h[0] - 450) * sx, float(h[1])),)
                  if not (cy > 662 and abs(cx - 450) <= 10))
