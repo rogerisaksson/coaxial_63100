@@ -16,18 +16,10 @@
     phases['hop']     # ('pre_load', 'propulsion')
     ortho.rows(wire)  # [(id, at ms, blend ms, flags, the parameters ..)]
 
-A text speaks of balance, rhythm and elasticity alone. Where the robot's latent coordinates are asked
-(`latent_targets`, -REACH to REACH a mode); how stiffly and how damped each is held there (`impedance`:
-N/m and N s/m, `global` every mode, MAX_SYS_K the stiffest said); its rhythm (`cpg_config`: on or off,
-its frequency, each mode's amplitude and its phase from another's; `cpg_override (halt_oscillators)` is
-off); what must hold whatever is asked (`task_constraints`: its ZMP in its soles' polygon, its yaw
-momentum's limit, what bears it and its slide over it). A text names no joint, no limb's side and no
-motor.
-
-A row is numbers alone (`ROW`, little-endian, `ortho_row_t`), its parameters laid as the robot's latent
-state is (`machine.law.latent`). What a row leaves unsaid is NaN and stays as it was. A behaviour is rows in
-a table, each a phase at its time; its last row, flagged REST, is the robot's rest again. What a mode is
-on the robot's body and what its drives give are downstream's (`machine.law.modal`, `machine.stack.wbc`).
+A text speaks of balance, rhythm and elasticity alone: `latent_targets` (-REACH to REACH a mode),
+`impedance` (N/m and N s/m, `global` every mode, MAX_SYS_K the stiffest said), `cpg_config` (enable,
+frequency, amplitude, phase_offset; `cpg_override (halt_oscillators)` is off), and `task_constraints`.
+A row is little-endian numbers (`ROW`, `ortho_row_t`); unsaid parameters are NaN and stay as before.
 """
 import math
 import os
@@ -38,14 +30,7 @@ from machine.texts.curves import QUINTICS
 
 _FILE = os.path.join(mechatronics.HUMANOID, mechatronics.ROBOT + '.lisp')
 
-#: The robot's latent coordinates, a row's vectors in this order. Of the robot's centre of mass over its
-#: soles' middle: its height, 1 fully compressed; its place across, 1 over its first limb's sole; along (the
-#: fifth), 1 at its toes' edge. Of the robot's limbs against each other: the drive along its way, 1 its first
-#: limb a stride behind and the other as far ahead; the lift, 1 its first sole clear of the floor over the
-#: other; the width, 1 twice as wide as it stood. The robot's trunk's pitch, 1 ahead. The robot's pelvis's
-#: list, 1 its first hip up, and its turn, 1 its other hip forward; its arms' swing, 1 its first arm ahead;
-#: its soles' rock, 1 its first heel up and the other's toes; its arms' reach, 1 both ahead; their fold, 1
-#: both elbows bent.
+#: The robot's latent coordinates, a row's vectors in `mechatronics.MODES` order.
 MODES = mechatronics.MODES
 N = len(MODES)
 #: A row's parameters, one vector: each mode's target, stiffness, damping, amplitude and phase
@@ -460,7 +445,7 @@ def compiled(text=None, here=None, texts=None):
     (defbehavior NAME ..)'s or (derive NAME BASE ..)'s, as bytes; phases[NAME] its phases' names."""
     here = here or os.path.dirname(_FILE)
     seen, text = ((key(_FILE),), source(_FILE, texts)) if text is None else ((), text)
-    tables, phases, raw, traits = {'': b''}, {}, {}, {}
+    tables, phases, raw, traits, streams = {'': b''}, {}, {}, {}, []
     for form in _forms(text, here, seen, texts=texts):
         head = form[0] if isinstance(form, list) and form else None
         if head == 'defrobot':
@@ -469,7 +454,12 @@ def compiled(text=None, here=None, texts=None):
         if head == 'defsituation':
             continue
         if head == 'stream_inject':
-            tables[''] += _packed(_row(form[1:], _PAYLOAD, traits=traits), 0)
+            r = _row(form[1:], _PAYLOAD, traits=traits)
+            hit = next((i for i, prev in enumerate(streams) if r[_ID] and prev[_ID] == r[_ID]), None)
+            if hit is None:
+                streams.append(r)
+            else:
+                _merge(streams[hit], r, _PAYLOAD)
             continue
         if head == 'deftrait' and len(form) >= 3 and isinstance(form[1], str):
             ext = isinstance(form[2], list) and form[2] and form[2][0] in ('extends', 'use')
@@ -493,5 +483,6 @@ def compiled(text=None, here=None, texts=None):
         base, t_rows = _parents(form[1], form[2], raw, traits) if ext else ((), ())
         tables[form[1]], phases[form[1]], raw[form[1]] = _behavior(
             form[3:] if ext else form[2:], base, traits, t_rows)
+    tables[''] = b''.join(_packed(r, 0) for r in streams)
     return tables, phases
 

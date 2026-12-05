@@ -288,8 +288,17 @@ def main(argv=None):
     p.add_argument('--json', action='store_true', help='emit raw JSON records')
     p.add_argument('--trace', type=float, nargs=3, metavar=('FROM', 'TO', 'STEP'), default=None,
                    help='emit time-series rows across [FROM, TO] every STEP s')
+    p.add_argument('--robust', action='store_true',
+                   help='run R1..R5 control-theoretic robustness and margin suite')
     p.add_argument('--one', help=argparse.SUPPRESS)
+    p.add_argument('--rtask', help=argparse.SUPPRESS)
     args = p.parse_args(argv)
+    if args.rtask:
+        from tools.sim import leaves_robust
+        if args.robot:
+            os.environ['COAXIAL_ROBOT'] = args.robot
+        print('ROBUST_TASK ' + json.dumps(leaves_robust.probe_robust_task(args.rtask, probe_one)))
+        return 0
     if args.one:
         if args.robot:
             os.environ['COAXIAL_ROBOT'] = args.robot
@@ -300,6 +309,30 @@ def main(argv=None):
     robots = [args.robot] if args.robot else [None]
     if args.compare:
         robots.append(args.compare)
+    if args.robust:
+        from tools.sim import leaves_robust
+        work = []
+        for rob in robots:
+            for rt in leaves_robust.ROBUST_TASKS:
+                label = '%s:%s' % (rob or 'stock', rt)
+                cmd = [sys.executable, '-X', 'utf8', here, '--rtask', rt] + (['--robot', rob] if rob else [])
+                work.append(focus.Job(label, cmd, timeout=300.0))
+        by_rob = {rob or 'default': [] for rob in robots}
+        for job, text, _code, _s in focus.relay(work, batons=min(args.jobs, len(work))):
+            got = next((ln[12:] for ln in (text or '').splitlines() if ln.startswith('ROBUST_TASK ')), None)
+            if got is None:
+                print('%s CRASHED: %s' % (job.name, (text or '')[-300:].replace('\n', ' | ')), flush=True)
+                return 1
+            rec = json.loads(got)
+            rkey = job.name.split(':', 1)[0]
+            by_rob.setdefault(rkey, []).append(rec)
+        reports = [leaves_robust.summarize_robust(parts[0]['robot'], parts) for parts in by_rob.values() if parts]
+        if args.json:
+            print(json.dumps(reports, indent=2))
+        else:
+            for rep in reports:
+                print(leaves_robust.format_robust(rep), flush=True)
+        return 0
     work = []
     for rob in robots:
         for sc in args.scenarios:
