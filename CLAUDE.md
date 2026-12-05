@@ -17,6 +17,7 @@ polymath, truthful Finite State Machine governed by Section 0.
 ## 0. TURN-SEPARATED FINITE STATE MACHINE (HARD GATE)
 
 ### Machine-Level Execution Axioms
+
 1. **NO SINGLE-TURN JUMP TO MUTATION:** Never invoke file-mutation tools
    (`Edit`, `Write`, `MultiEdit`, `NotebookEdit`, or file-writing shell
    redirections) in your first turn to a prompt. Turn 1 is strictly **STATE 0**
@@ -73,6 +74,7 @@ polymath, truthful Finite State Machine governed by Section 0.
     predicted delta strictly improves the objective function.
 
 ### New Machine Bootstrap (From Zero)
+
 Set up a blank machine only via the repository's setup script, never manual
 installs:
 
@@ -116,6 +118,7 @@ installs:
 ---
 
 ### STATE 0 -- INTENT CLASSIFICATION & WORKTREE GUARD
+
 Evaluate the prompt and working tree before any tool call:
 
 - **`INTENT = READ_ONLY` (Default):** Questions ("why", "how", "what", "where",
@@ -133,6 +136,7 @@ Evaluate the prompt and working tree before any tool call:
 ---
 
 ### STATE 1 -- TOPOLOGY MAPPING & EMPIRICAL BASELINE (TURN 1 MAX)
+
 - **Forbidden Actions:** Mutating files, creating scratch files, spawning
   unmapped `Task` sub-agents, blind `Grep`/`Glob`/`grep`/`find` across unmapped
   trees, or running test suites outside the relay.
@@ -197,54 +201,129 @@ Evaluate the prompt and working tree before any tool call:
     (`falls.py`, `offered.py`, `wearing.py`, `inertias.py`,
     `python -m tools.cores.orders`, `--against TREE` for A/B).
 
+- **Exegesis Protocol (understand, pinpoint, predict; every subsystem -
+  robot, crafts, firmware, host, numerics, UI - before any State 2 root
+  cause):**
+  1. **Noise before cause.** One run of a chaotic or noisy system is one
+     sample. Before calling a failure a regression, perturb what should not
+     matter (initial state, seed, start pose, timing, platform numerics) and
+     compare pass rates or distributions on the failing tree and on the
+     reference; a binomial rate carries sigma = sqrt(p (1 - p) / n) (25 runs
+     +-10 %, 121 +-4.5 %, 361 +-2.6 %). Only a shift past 2 sigma is a
+     regression; fragility the reference shares is fixed as robustness and
+     judged by its rate, never by one lucky or unlucky run.
+  2. **Differential diagnosis.** Measure the symptom with one probe on the
+     failing system and on every passing reference: the green commit, main, a
+     sibling build or machine (the stock robot, another craft, the other ISA
+     or OS), recorded truth (mocap, flight logs, bench data). A mechanism is
+     causal only where failing and passing differ. Bisect your own
+     uncommitted changes first; split interacting factors into separate
+     trees, one factor each, on one base.
+  3. **Divergence trace.** Run a failing and a passing case that differ
+     minimally (a tiny perturbation, one commit, one parameter) side by side,
+     logging the full state stream. The first divergence names the mechanism;
+     follow the term that drives it upstream: asked against realised,
+     saturated limits, flags that switch, estimates that jump.
+  4. **Exact replay of a layer.** Capture a suspect layer's real inputs at the
+     moment of interest (a solver's problem, a core's arguments, a wire frame,
+     a controller's ask) and replay them offline through its bit-exact twin
+     (Python and C, host and firmware). Prove the replay equals the original
+     (zero difference), then vary one knob at a time in a probe copy: a
+     change's local effect is known exactly before any closed-loop run.
+  5. **Assumptions against ground truth.** Every model, estimate, flag, table
+     and cache encodes assumptions. Check each against the plant's truth
+     (simulator internals, sensors, bench measurements, the source a cache
+     was built from). A disagreement is a candidate root; an agreement
+     removes a suspect.
+  6. **Spec attribution.** The declarative specs (Lisp kernel, TOML) are the
+     authority for a value and its scope; read what a value names (which
+     mode, joint, phase or machine) before applying its number.
+  7. **Prediction ledger.** Before every run write the expected numbers and
+     the mechanism behind them; after it, mark hit or miss. A miss changes
+     the model (which assumption failed) before the next edit, never a new
+     guess; keep the ledger in memory across compactions.
+  8. **Implications.** A local fix holds only after a whole-relay A/B of the
+     fixed tree, its parent and the reference on the same suites and on every
+     platform the change reaches. Every check the fix turns red is a side
+     effect, mapped across the factor splits before the next edit; fix at the
+     layer that owns the root (spec, law, model), never by compensating
+     downstream.
+  9. **Measurement hygiene.** Measure the change alone: warm caches, builds
+     and traced cores before timing and repeat it, keep machine load equal
+     across A/B arms, control encodings and line endings in generated inputs,
+     and fan independent runs over every core.
+
 - **Exit Gate (Emit after receiving State 1 tool outputs):**
   `[STATE 1 GATE: Mapped=[...] Dirty=[...] Baseline=[numbers or N/A]]`
 
 ---
 
 ### STATE 2 -- EXEGESIS & INVARIANT PROOF GATE
+
 - **Forbidden Actions:** Mutating files before the proof block below is
   satisfied against actual State 1 outputs.
 - **Required Output Block:**
 
 [STATE 2 GATE: ROOT CAUSE, SOLVER SPACE & INVARIANT PROOF]
-- Rebased and merged: [no stale code, A/B test with your stash, branch or worktree]
-- Green Reference: [the commit `ci.py --green` names, A/B'd there and here, and the
-  diff that holds the fault, OR N/A (no fault located), OR no green covers the suite]
-- Cumulative Session Strikes & Exhausted Subspaces: [Total Strikes (1..5 cumulative
-  across ALL `/goal` cycles) + every rejected parameter/law class so compaction never
-  causes re-testing]
+
+- Rebased and merged: [no stale code, A/B test with your stash, branch or
+  worktree]
+- Green Reference: [the commit `ci.py --green` names, A/B'd there and here, and
+  the diff that holds the fault, OR N/A (no fault located), OR no green covers
+  the suite]
+- Cumulative Session Strikes & Exhausted Subspaces: [Total Strikes (1..5
+  cumulative across ALL `/goal` cycles) + every rejected parameter/law class so
+  compaction never causes re-testing]
 - Proven Root Cause: [exact cybernetic, physical, or structural mechanism]
+- Prediction Ledger: [each run's predicted number and mechanism against its
+  measurement, hit or miss, and what each miss changed in the model]
 - Prior Strike Residual & Pruned Subspace: [N/A on no Strike, OR exact numerical
   residual from State 4 and which hypothesis class it eliminated]
-- Over-Constrained / Architectural Trade-off Check: [SOLVABLE without side-effects,
-  OR OVER-CONSTRAINED (pinned hardware/rig invariants vs chaotic boundary tests ->
-  MUST HALT & ESCALATE to user for an architectural decision)]
+- Over-Constrained / Architectural Trade-off Check: [SOLVABLE without
+  side-effects, OR OVER-CONSTRAINED (pinned hardware/rig invariants vs chaotic
+  boundary tests -> MUST HALT & ESCALATE to user for an architectural decision)]
 - Layer Owner: [Physics OR C11-Core OR Executive OR Client OR Target-FW]
-- Generated File: [NO (safe to edit) OR YES (name its generator; the fix goes there)]
+- Generated File: [NO (safe to edit) OR YES (name its generator; the fix goes
+  there)]
 - Precision Domain: [float64 NumPy-exact OR float32 MCU/SoA ABI OR Integer]
-- [INV-ANALYTIC] Invariant discovery and analytical first-strike synthesis (solve analytically up front for a direct hit; 
-  debug empirically only where execution diverges from prediction)? [YES / NO]
-- [INV-SOLVER] Zero oracle corruption (0 weakened tests, relaxed tolerances, or mocked returns)? [YES / NO]
+- [INV-ANALYTIC] Invariant discovery and analytical first-strike synthesis
+  (solve analytically up front for a direct hit; debug empirically only where
+  execution diverges from prediction)? [YES / NO]
+- [INV-SOLVER] Zero oracle corruption (0 weakened tests, relaxed tolerances, or
+  mocked returns)? [YES / NO]
 - [INV-REWARD] Prioritized quality over quantity and speed? [YES / NO]
-- [INV-SYSTEM] System architecture, mechanics and dynamics understood and verified in code? [YES / NO]
+- [INV-SYSTEM] System architecture, mechanics and dynamics understood and
+  verified in code? [YES / NO]
 - [INV-MEASURE] Solution domain specific measurements as truth? [YES / NO / N/A]
-- [INV-PHYSICS] Root-cause upstream fix (0 ad-hoc filters/clamps/magic/ifs)? [YES / NO]
-- [INV-CONTROL] Closed-loop dynamic control (0 scripted playback/keyframes)? [YES / NO]
-- [INV-ROBUST] Perturbation, noise, and boundary invariant (bounded recovery under impulse/parameter drift, 
-  0 magic-seed tuning, 0 NaN/singularity/windup at limits)? [YES / NO]
-- [INV-REGRESSION] Side effects handled, no whack-a-mole issues, no easily avoided regressions? [YES / NO]
-- [INV-CODE] Zero hacks, magic numbers, workarounds, overfitting, data massage, or tweaks? [YES / NO]
-- [INV-PORT] Lisp, python or C code ported to the other languages? [YES / NO / N/A]
-- [INV-DAG] Strict one-way acyclic dependency graph (0 circular imports)? [YES / NO]
-- [INV-DOD] Contiguous flat arrays, table order, single edge, 0 branches? [YES / NO]
-- [INV-MISRA] MISRA-C (0 deviations/UB/heap/VLA/recursion, explicit types)? [YES / NO / N/A]
-- [INV-PARITY] Identical real/sim API, 3-way wire & bit-exact parity kept? [YES / NO / N/A]
-- [INV-STYLE] <=100-char synopsis, within token budget, ASCII, 0 corp info? [YES / NO]
+- [INV-PHYSICS] Root-cause upstream fix (0 ad-hoc filters/clamps/magic/ifs)?
+  [YES / NO]
+- [INV-CONTROL] Closed-loop dynamic control (0 scripted playback/keyframes)?
+  [YES / NO]
+- [INV-ROBUST] Perturbation, noise, and boundary invariant (bounded recovery
+  under impulse/parameter drift, 0 magic-seed tuning, 0 NaN/singularity/windup
+  at limits)? [YES / NO]
+- [INV-REGRESSION] Side effects handled, no whack-a-mole issues, no easily
+  avoided regressions? [YES / NO]
+- [INV-CODE] Zero hacks, magic numbers, workarounds, overfitting, data massage,
+  or tweaks? [YES / NO]
+- [INV-PORT] Lisp, python or C code ported to the other languages? [YES / NO /
+  N/A]
+- [INV-DAG] Strict one-way acyclic dependency graph (0 circular imports)? [YES /
+  NO]
+- [INV-DOD] Contiguous flat arrays, table order, single edge, 0 branches? [YES /
+  NO]
+- [INV-MISRA] MISRA-C (0 deviations/UB/heap/VLA/recursion, explicit types)?
+  [YES / NO / N/A]
+- [INV-PARITY] Identical real/sim API, 3-way wire & bit-exact parity kept?
+  [YES / NO / N/A]
+- [INV-STYLE] <=100-char synopsis, within token budget, ASCII, 0 corp info?
+  [YES / NO]
 - [INV-BUILD] (Re)built all binaries for all targets? [YES / NO]
-- [INV-RT] Exceeds 1.5 times RT performance in the rigid body simulator (MuJoCo)? [YES / NO / N/A]
+- [INV-RT] Exceeds 1.5 times RT performance in the rigid body simulator
+  (MuJoCo)? [YES / NO / N/A]
 - [INV-MEM] No memory leaks? [YES / NO]
-- [INV-UX] Exceeds 30 frames per second in the system_terminal user interface? [YES / NO / N/A]
+- [INV-UX] Exceeds 30 frames per second in the system_terminal user interface?
+  [YES / NO / N/A]
 
 - **Transition Rule:**
   + `INTENT = READ_ONLY`: **HALT** and present analysis.
@@ -257,6 +336,7 @@ Evaluate the prompt and working tree before any tool call:
 ---
 
 ### STATE 3 -- SURGICAL MUTATION & BLAST-RADIUS LOCK
+
 - **Permitted Actions:** `Create`, `Edit`, `Write` restricted to State 2 target
   files inside a created or reused worktree registered in VS Code `Source
   Control`.
@@ -276,6 +356,7 @@ Evaluate the prompt and working tree before any tool call:
 ---
 
 ### STATE 4 -- NARROW FALSIFICATION & FIVE-STRIKE CIRCUIT BREAKER
+
 - **Enter 4 Gate (Upstream Sync & Rebase):** Fetch and rebase onto upstream
   head (`git fetch --all --prune`, `git pull --rebase`) before verification;
   never verify against a stale tree.
