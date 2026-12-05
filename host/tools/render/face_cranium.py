@@ -117,14 +117,14 @@ def sample_head_surface_mm(phi, y_loc):
 
 def _eval_crown_dome_mm(s, c, dr_sc=1.0):
     p, ss, ux, cos_c = cfg(), _sstep, math.sin(c), math.cos(c)
-    ax, cs = abs(ux), cos_c * math.cos(s + 0.146)
-    uy = (cs ** 1.05) if cs >= 0 else -((-cs) ** 0.90)
+    ax, cs = abs(ux), cos_c * math.cos(s + 0.145)
+    uy, u_pos = (cs ** 1.05) if cs >= 0 else -((-cs) ** 0.90), max(0.0, cs)
     uz, tl = cos_c * math.sin(s), ss(-1.62, -2.02, s)
-    yl = 1.80 + (p['crown_top'] - 0.95) * uy
+    yl = 0.80 + (p['crown_top'] - 21.25) * uy + 22.8 * (u_pos ** 1.95)
     occ_w = ss(-1.02, -1.36, s) * (1.0 - 0.25 * ss(-1.72, -2.02, s))
-    az = 97.8 + 3.4 * occ_w - 4.5 * ss(-0.85, 0.85, uz) - 75.0 * (ax ** 2.05) * ss(-0.18, 0.56, uz)
+    az = 98.6 + 4.6 * occ_w - 5.1 * ss(-0.85, 0.85, uz) - 72.0 * (ax ** 2.05) * ss(-0.18, 0.56, uz)
     zl = -4.10 + (az - 4.4 * tl) * p['zb_scale'] * uz
-    rx_d = 71.2 - 2.0 * (ax ** 2.0) - 7.8 * tl
+    rx_d = 74.6 - 4.0 * (u_pos ** 2.0) - 1.8 * (ax ** 2.0) - 7.8 * tl
     xm, ym = rx_d * p['rx_scale'] * ux, fr.HEAD_CENTER_Y + yl
     ti_dz = ss(0.52, 0.77, s) * fhull.panel_offset('forehead-wings', xm, ym)
     _ = dr_sc
@@ -141,9 +141,9 @@ def sample_crown_dome_mm(s_rad, c_rad):
     return p0, (n / ln if ln >= 1e-6 else np.array([0.0, 1.0, 0.0], float))
 
 
-_SEAM_AB = ((0.656, 0.056), (0.220, -0.096), (0.192, -0.100), (-0.425, -0.188),
-            (-0.453, -0.192), (-1.106, 0.220),
-            (-1.142, 0.220), (-1.528, 0.095), (-1.558, 0.095), (-1.925, -0.008))
+_SEAM_AB = ((0.624, 0.054), (0.095, -0.105), (0.067, -0.108), (-0.460, -0.188),
+            (-0.488, -0.192), (-1.106, 0.285),
+            (-1.142, 0.285), (-1.528, 0.095), (-1.558, 0.095), (-1.925, -0.008))
 
 
 def _s_seam(row, c):
@@ -153,8 +153,8 @@ def _s_seam(row, c):
 
 def _c_outer_arch(s_rad):
     fs = float(s_rad)
-    return (0.821 - 0.105 * math.exp(-(((fs + 0.85) / 0.46) ** 2))
-            - 0.147 * (max(0.0, fs - 0.06) ** 1.5) + 0.061 * _sstep(-1.18, -1.88, fs))
+    return (0.806 - 0.062 * math.exp(-(((fs + 0.82) / 0.50) ** 2))
+            - 0.132 * (max(0.0, fs - 0.12) ** 1.5) + 0.065 * _sstep(-1.15, -1.88, fs))
 
 
 def _sc_band_plate(r_hi, r_lo, c0, c1, off_mm, use_arch=False):
