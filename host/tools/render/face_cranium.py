@@ -115,12 +115,37 @@ def sample_head_surface_mm(phi, y_loc):
     return p0, (n / ln if ln >= 1e-6 else np.array([math.sin(phi), 0.5, math.cos(phi)], float))
 
 
+def _smoother(t):
+    t = max(0.0, min(1.0, t))
+    return t * t * t * (t * (6.0 * t - 15.0) + 10.0)
+
+
+def _ref_weight(sp):
+    """robot_face_1's law share at latitude `sp`: 1 on the crown, 0 at the tiara and nape rows."""
+    st, sr, sn = (_SEAM_AB[i][0] + 0.145 for i in (0, 5, 8))
+    return (1.0 - _smoother(sp / st)) * (1.0 - _smoother((sr - sp) / (sr - sn)))
+
+
+def _crown_yl(cs, cl, p):
+    """Heights at `cs`: vault law, robot_face_1's law (no apex vault, tiara-arc shoulders)."""
+    uy, u_pos = (cs ** 1.05) if cs >= 0 else -((-cs) ** 0.90), max(0.0, cs)
+    return (0.80 + (p['crown_top'] - 21.25) * uy + 22.8 * (u_pos ** 1.95),
+            2.0 + (p['crown_top'] - 9.45) * uy + 6.0 * max(0.0, cl) ** 1.95)
+
+
+def _ref_c(yl, cl, p):
+    """Coronal angle where robot_face_1's law reaches `yl` on the row of cosine `cl`."""
+    q = max(0.0, (yl - 2.0 - 6.0 * max(0.0, cl) ** 1.95) / (p['crown_top'] - 9.45)) ** (1.0 / 1.05)
+    return math.acos(min(1.0, q / max(cl, 1e-6)))
+
+
 def _eval_crown_dome_mm(s, c, dr_sc=1.0):
     p, ss, ux, cos_c = cfg(), _sstep, math.sin(c), math.cos(c)
-    ax, cs = abs(ux), cos_c * math.cos(s + 0.145)
-    uy, u_pos = (cs ** 1.05) if cs >= 0 else -((-cs) ** 0.90), max(0.0, cs)
+    ax, cl = abs(ux), math.cos(s + 0.145)
+    cs = cos_c * cl
+    u_pos, (yv, yr) = max(0.0, cs), _crown_yl(cs, cl, p)
     uz, tl = cos_c * math.sin(s), ss(-1.62, -2.02, s)
-    yl = 0.80 + (p['crown_top'] - 21.25) * uy + 22.8 * (u_pos ** 1.95)
+    yl = yv + (yr - yv) * _ref_weight(s + 0.145)
     occ_w = ss(-1.02, -1.36, s) * (1.0 - 0.25 * ss(-1.72, -2.02, s))
     az = 98.6 + 4.6 * occ_w - 5.1 * ss(-0.85, 0.85, uz) - 72.0 * (ax ** 2.05) * ss(-0.18, 0.56, uz)
     zl = -4.10 + (az - 4.4 * tl) * p['zb_scale'] * uz
@@ -152,9 +177,14 @@ def _s_seam(row, c):
 
 
 def _c_outer_arch(s_rad):
-    fs = float(s_rad)
-    return (0.806 - 0.062 * math.exp(-(((fs + 0.82) / 0.50) ** 2))
-            - 0.132 * (max(0.0, fs - 0.12) ** 1.5) + 0.065 * _sstep(-1.15, -1.88, fs))
+    """Plate edge as low as under the vault law on front/mid rows; rear rows keep temple clearance."""
+    fs, p = float(s_rad), cfg()
+    c0 = (0.806 - 0.062 * math.exp(-(((fs + 0.82) / 0.50) ** 2))
+          - 0.132 * (max(0.0, fs - 0.12) ** 1.5) + 0.065 * _sstep(-1.15, -1.88, fs))
+    sp, s3, s5 = fs + 0.145, _SEAM_AB[3][0] + 0.145, _SEAM_AB[5][0] + 0.145
+    cl = math.cos(sp)
+    ce = _ref_c(_crown_yl(math.cos(c0) * cl, cl, p)[0], cl, p)
+    return c0 + (ce - c0) * _ref_weight(sp) * (1.0 - _smoother((s3 - sp) / (s3 - s5)))
 
 
 def _sc_band_plate(r_hi, r_lo, c0, c1, off_mm, use_arch=False):

@@ -212,6 +212,30 @@ def _crown_panel_min_k():
     return round(float(min(ks)), 2)
 
 
+def _circle_r(x, y):
+    a = np.linalg.lstsq(np.c_[2 * x, 2 * y, np.ones_like(x)], x * x + y * y, rcond=None)[0]
+    return float(np.sqrt(a[2] + a[0] ** 2 + a[1] ** 2))
+
+
+def crown_tiara_arc_audit():
+    """Measure the crown's front arc against the tiara's: radius ratio over |x| <= 50 mm and flank sag (mm)."""
+    off, op = fc.cfg()['crown_off'] + 2.05, []
+    for s in np.linspace(fc._s_seam(5, 0.0), fc._s_seam(0, 0.0), 90):
+        for c in np.linspace(0.0, fc._c_outer_arch(s), 61):
+            p0, nn = fc.sample_crown_dome_mm(float(s), float(c))
+            op.append(1e3 * fr.canon_to_head(p0 + off * nn))
+    op = np.asarray(op)
+    hx = np.arange(0.0, op[:, 0].max() - 1.0, 1.0)
+    hy = np.array([op[np.abs(op[:, 0] - x) < 0.6, 1].max() for x in hx])
+    ti = 1e3 * np.vstack([t for t, c in fl.frontal_panels()['brow_amber_tiara'] if c == fh.AMBER_GOLD])
+    tx = np.arange(-50.0, 50.1, 2.0)
+    rt = _circle_r(tx, np.array([ti[np.abs(ti[:, 0] - x) < 1.0, 1].max() for x in tx]))
+    m, k = hx <= 50.0, hx <= 0.7 * hx[-1]
+    rc = _circle_r(np.r_[-hx[m], hx[m]], np.r_[hy[m], hy[m]])
+    sag = hy[0] - rt + np.sqrt(rt * rt - hx[k] ** 2) - hy[k]
+    return {'crown_tiara_arc_ratio': round(rc / rt, 3), 'crown_flank_sag_mm': round(float(sag.max()), 2)}
+
+
 def form_invariants_audit():
     """Synthesize all nine historical facial CAD form-invariant families into one deterministic audit."""
     neu = fb.head_parts(**fb.PRESETS['neutral'], plates=True)
@@ -254,10 +278,11 @@ def form_invariants_audit():
     crown_c_front = round(float(fc._c_outer_arch(0.65)), 4)
     crown_side_dc = round(float(max(abs(fc._c_outer_arch(fc._s_seam(i + 1, 0.85)) - fc._c_outer_arch(fc._s_seam(i, 0.85)))
                                     for i in (1, 3, 5, 7))), 4)
-    crown_min_k = _crown_panel_min_k()
-    crown_arch_ok = bool(crown_apex_drop >= 0.55 and crown_sh_drop >= 18.0 and crown_row_gap <= 0.045
-                         and 0.73 <= crown_c_arch <= 0.81 and crown_c_front <= 0.76
-                         and crown_min_k >= 8.0 and crown_side_dc <= 0.015)
+    crown_min_k, ca = _crown_panel_min_k(), crown_tiara_arc_audit()
+    crown_arch_ok = bool(crown_apex_drop >= 0.55 and 15.0 <= crown_sh_drop <= 18.5 and crown_row_gap <= 0.045
+                         and 0.73 <= crown_c_arch <= 0.87 and crown_c_front <= 0.76
+                         and crown_min_k >= 8.0 and crown_side_dc <= 0.015
+                         and 0.95 <= ca['crown_tiara_arc_ratio'] <= 1.05 and ca['crown_flank_sag_mm'] <= 2.0)
 
     jp = fl.lower_jaw_and_oled_panels()
     jaw_straight_ok = all(any(c == fh.AMBER_GOLD for _t, c in jp[k]) and any(c == fh.BOLT_RIM for _t, c in jp[k])
@@ -318,7 +343,7 @@ def form_invariants_audit():
         'crown_arch_ok': crown_arch_ok, 'crown_apex_drop_mm': crown_apex_drop,
         'crown_shoulder_drop_mm': crown_sh_drop, 'crown_row_gap_rad': crown_row_gap,
         'crown_c_arch_rad': crown_c_arch, 'crown_c_front_rad': crown_c_front,
-        'crown_min_k_inv_m': crown_min_k, 'crown_side_dc_max_rad': crown_side_dc,
+        'crown_min_k_inv_m': crown_min_k, 'crown_side_dc_max_rad': crown_side_dc, **ca,
         'temple_ok': temple_ok, 'temple_po_amp_mm': temple_po_amp, 'temple_simple': temple_simple,
         'temple_stairsteps': temple_stairs, 'temple_convexity_mm': temple_conv, 'temple_cross': temple_cross,
         'temple_brow_3d_mm': temple_brow_mm, 'temple_crown_3d_mm': temple_crown_mm,
