@@ -116,25 +116,19 @@ def sample_head_surface_mm(phi, y_loc):
 
 
 def _eval_crown_dome_mm(s, c, dr_sc=1.0):
-    p, ss, ux, cos_c, ac = cfg(), _sstep, math.sin(c), math.cos(c), abs(c)
-    ax, cs, exp_y = abs(ux), cos_c * math.cos(s), 0.84 + 0.33 * ss(-0.45, 0.55, s)
-    uy = ((cs ** exp_y) if cs >= 0 else -((-cs) ** 0.88)) - 0.135 * ss(-1.02, -0.35, s) * (ax ** 3.2) * (0.55 + 0.45 * ss(0.95, 0.15, s))
-    u0, uz, tl = max(0.0, uy), cos_c * math.sin(s), ss(-1.62, -2.02, s)
-    ca = (max(0.0, 1 - (ac / 1.05) ** 2) ** 0.85) * (max(0.0, math.cos(s + 0.28)) ** 0.90) * ss(-1.25, -0.5, s)
-    fl_y = -2.45 * math.exp(-(((s - 0.28) / 0.34) ** 2)) * (1 - 0.50 * ss(0.25, 0.85, ac)) * ss(0.76, 0.38, s)
-    sh_f = 7.3 * (ax ** 1.55) * (max(0.0, 1 - ax) ** 0.88) * (u0 ** 0.82) * ss(-0.25, 0.22, s) * ss(0.76, 0.25, s)
-    sh_r = 2.8 * (ac ** 1.75) * (u0 ** 0.70) * ss(0.15, -0.45, s)
-    yl = 7.85 + (p['crown_top'] - 8.75) * uy - 1.366 * (u0 ** 1.76) + 1.55 * ca - 2.30 * ss(0.05, 0.85, s) * u0 + fl_y + sh_f - sh_r
-    w_dr = 1 - (1 - ss(0.15, -0.55, s)) * (1 - ss(0.35, 0.78, ac) * ss(0.95, 0.35, s))
-    dr = (dr_sc * fhull.head_dr_mm(math.atan2(ux, uz), yl) * w_dr) if dr_sc else 0.0
-    dr_y = (0.85 - 0.18 * ss(0.84, 0.48, ac)) * dr * u0
-    sag_t, occ_w = ss(-0.48, -1.03, s) * max(0.0, 1 - (c / 0.30) ** 2), ss(-0.98, -1.36, s) * (1 - 0.25 * ss(-1.72, -2.02, s))
-    af = 83.61 - 5.2 * ss(0.55, 0.96, uy) - 64.0 * (ax ** 2.08) - 2.6 * ss(0.02, 0.42, s) * ss(0.76, 0.46, s) * (1 - 0.65 * ss(0.25, 0.80, ac))
-    ab = (93.08 - 3.2 * sag_t + 1.2 * occ_w - 0.7 * ss(-0.62, -1.38, s) - 4.4 * tl) * p['zb_scale'] + dr
-    rx_d = 71.2 - 0.8 * (u0 ** 1.3) - 3.6 * (max(0.0, ax - 0.4) ** 2) * ss(-0.95, 0.75, s) - 6.0 * ss(0.05, -0.75, s) * ss(0.35, 0.92, ax) - 1.8 * ss(0.15, 0.85, s) * (ax ** 1.5) - 7.8 * tl + 0.8 * dr
-    xm, ym = rx_d * p['rx_scale'] * ux, fr.HEAD_CENTER_Y + yl + dr_y
+    p, ss, ux, cos_c = cfg(), _sstep, math.sin(c), math.cos(c)
+    ax, cs = abs(ux), cos_c * math.cos(s + 0.146)
+    uy = (cs ** 1.05) if cs >= 0 else -((-cs) ** 0.90)
+    uz, tl = cos_c * math.sin(s), ss(-1.62, -2.02, s)
+    yl = 1.80 + (p['crown_top'] - 0.95) * uy
+    occ_w = ss(-1.02, -1.36, s) * (1.0 - 0.25 * ss(-1.72, -2.02, s))
+    az = 97.8 + 3.4 * occ_w - 4.5 * ss(-0.85, 0.85, uz) - 75.0 * (ax ** 2.05) * ss(-0.18, 0.56, uz)
+    zl = -4.10 + (az - 4.4 * tl) * p['zb_scale'] * uz
+    rx_d = 71.2 - 2.0 * (ax ** 2.0) - 7.8 * tl
+    xm, ym = rx_d * p['rx_scale'] * ux, fr.HEAD_CENTER_Y + yl
     ti_dz = ss(0.52, 0.77, s) * fhull.panel_offset('forehead-wings', xm, ym)
-    return (xm, ym, -4.095 + (ab + (af - ab) * ss(-0.55, 0.45, uz)) * uz + ti_dz)
+    _ = dr_sc
+    return (xm, ym, zl + ti_dz)
 
 
 def sample_crown_dome_mm(s_rad, c_rad):
@@ -147,9 +141,9 @@ def sample_crown_dome_mm(s_rad, c_rad):
     return p0, (n / ln if ln >= 1e-6 else np.array([0.0, 1.0, 0.0], float))
 
 
-_SEAM_AB = ((0.760, 0.034), (0.140, -0.096), (0.112, -0.100), (-0.458, -0.188),
-            (-0.486, -0.192), (-1.106, 0.172),
-            (-1.142, 0.172), (-1.528, 0.095), (-1.558, 0.095), (-1.925, -0.008))
+_SEAM_AB = ((0.656, 0.056), (0.220, -0.096), (0.192, -0.100), (-0.425, -0.188),
+            (-0.453, -0.192), (-1.106, 0.220),
+            (-1.142, 0.220), (-1.528, 0.095), (-1.558, 0.095), (-1.925, -0.008))
 
 
 def _s_seam(row, c):
@@ -159,7 +153,8 @@ def _s_seam(row, c):
 
 def _c_outer_arch(s_rad):
     fs = float(s_rad)
-    return 0.856 - 0.070 * (max(0.0, -(fs + 0.35)) ** 2) + 0.022 * _sstep(0.05, 0.60, fs)
+    return (0.821 - 0.105 * math.exp(-(((fs + 0.85) / 0.46) ** 2))
+            - 0.147 * (max(0.0, fs - 0.06) ** 1.5) + 0.061 * _sstep(-1.18, -1.88, fs))
 
 
 def _sc_band_plate(r_hi, r_lo, c0, c1, off_mm, use_arch=False):
@@ -261,8 +256,9 @@ def _box_mm(xr, yr, zr, col, ch=0.6):
 def occipital_panels():
     """Return `{panel_name: tris}` for occipital plates, nape yoke and X-truss."""
     p, off, xc = cfg(), cfg()['crown_off'] + 2.05, (44, 48, 54)
-    ru_l, ru_r = _sc_band_plate(7, 6, 0.308, 0.862, off), _sc_band_plate(7, 6, -0.862, -0.308, off)
-    rl_l, rl_r = _sc_band_plate(9, 8, 0.308, 0.882, off), _sc_band_plate(9, 8, -0.882, -0.308, off)
+    ru_l = _sc_band_plate(7, 6, 0.308, 0.906, off, use_arch=True)
+    rl_l = _sc_band_plate(9, 8, 0.308, 0.906, off, use_arch=True)
+    ru_r, rl_r = mirror_x(ru_l), mirror_x(rl_l)
     yoke = _flat_plate((0.0, fr.HEAD_CENTER_Y - 31.0, -86.0 * p['zb_scale']), (0.0, -0.20, -0.980),
                        [(-33.5, 11.5), (33.5, 11.5), (31.0, -18.5), (14.5, -18.5),
                         (11.8, -17.6), (-11.8, -17.6), (-14.5, -18.5), (-31.0, -18.5)], ((-24.5, 2.2), (24.5, 2.2)), col=xc)

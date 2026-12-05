@@ -197,6 +197,21 @@ def _grid_amp_mm(pid):
     return round(float(arr.max() - arr.min()), 4)
 
 
+def _crown_panel_min_k():
+    ks = []
+    for s0, c0 in ((0.45, 0.0), (-0.15, 0.0), (-0.78, 0.0), (0.45, 0.55), (-0.15, 0.55), (-0.78, 0.55)):
+        p1 = np.asarray(fc._eval_crown_dome_mm(s0, c0), float)
+        ps = (np.asarray(fc._eval_crown_dome_mm(s0 + 0.02, c0), float) - np.asarray(fc._eval_crown_dome_mm(s0 - 0.02, c0), float)) / 0.04
+        pc = (np.asarray(fc._eval_crown_dome_mm(s0, c0 + 0.02), float) - np.asarray(fc._eval_crown_dome_mm(s0, c0 - 0.02), float)) / 0.04
+        pss = (np.asarray(fc._eval_crown_dome_mm(s0 + 0.02, c0), float) - 2.0 * p1 + np.asarray(fc._eval_crown_dome_mm(s0 - 0.02, c0), float)) / 4e-4
+        pcc = (np.asarray(fc._eval_crown_dome_mm(s0, c0 + 0.02), float) - 2.0 * p1 + np.asarray(fc._eval_crown_dome_mm(s0, c0 - 0.02), float)) / 4e-4
+        nv = np.cross(pc, -ps)
+        nv /= max(float(np.linalg.norm(nv)), 1e-12)
+        ks.extend((-1000.0 * float(np.dot(pss, nv)) / max(float(np.dot(ps, ps)), 1e-9),
+                   -1000.0 * float(np.dot(pcc, nv)) / max(float(np.dot(pc, pc)), 1e-9)))
+    return round(float(min(ks)), 2)
+
+
 def form_invariants_audit():
     """Synthesize all nine historical facial CAD form-invariant families into one deterministic audit."""
     neu = fb.head_parts(**fb.PRESETS['neutral'], plates=True)
@@ -229,15 +244,20 @@ def form_invariants_audit():
     dm_l = dm_l[dm_l[:, 0] > 35.0][::8]
     temple_crown_mm = round(float(np.sqrt(((t_am[:, None, :] - dm_l[None, :, :]) ** 2).sum(2)).min()), 2)
     temple_ok = (temple_po_amp <= 0.05 and temple_simple and temple_stairs == 0
-                 and temple_conv >= 4.5 and temple_cross == 0 and temple_brow_mm <= 9.5 and temple_crown_mm <= 7.5)
+                 and temple_conv >= 4.5 and temple_cross == 0 and temple_brow_mm <= 9.5 and 4.0 <= temple_crown_mm <= 12.5)
 
     y_c0 = fc._eval_crown_dome_mm(-0.15, 0.0)[1]
     crown_apex_drop = round(float(y_c0 - fc._eval_crown_dome_mm(-0.15, 0.12)[1]), 3)
     crown_sh_drop = round(float(y_c0 - fc._eval_crown_dome_mm(-0.15, 0.65)[1]), 2)
     crown_row_gap = round(float(max(fc._SEAM_AB[i][0] - fc._SEAM_AB[i + 1][0] for i in (1, 3, 5, 7))), 4)
     crown_c_arch = round(float(fc._c_outer_arch(-0.30)), 4)
-    crown_arch_ok = bool(crown_apex_drop >= 0.05 and crown_sh_drop >= 13.5 and crown_row_gap <= 0.045
-                         and 0.82 <= crown_c_arch <= 0.885)
+    crown_c_front = round(float(fc._c_outer_arch(0.65)), 4)
+    crown_side_dc = round(float(max(abs(fc._c_outer_arch(fc._s_seam(i + 1, 0.85)) - fc._c_outer_arch(fc._s_seam(i, 0.85)))
+                                    for i in (1, 3, 5, 7))), 4)
+    crown_min_k = _crown_panel_min_k()
+    crown_arch_ok = bool(crown_apex_drop >= 0.55 and crown_sh_drop >= 18.0 and crown_row_gap <= 0.045
+                         and 0.73 <= crown_c_arch <= 0.81 and crown_c_front <= 0.76
+                         and crown_min_k >= 8.0 and crown_side_dc <= 0.015)
 
     jp = fl.lower_jaw_and_oled_panels()
     jaw_straight_ok = all(any(c == fh.AMBER_GOLD for _t, c in jp[k]) and any(c == fh.BOLT_RIM for _t, c in jp[k])
@@ -296,7 +316,9 @@ def form_invariants_audit():
         'tiara_ok': tiara_ok, 'tiara_simple': tiara_simple, 'tiara_hairpins': tiara_hairpins,
         'tiara_sym_err_px': tiara_sym_err, 'tiara_bot_notch_ok': tiara_bot_notch,
         'crown_arch_ok': crown_arch_ok, 'crown_apex_drop_mm': crown_apex_drop,
-        'crown_shoulder_drop_mm': crown_sh_drop, 'crown_row_gap_rad': crown_row_gap, 'crown_c_arch_rad': crown_c_arch,
+        'crown_shoulder_drop_mm': crown_sh_drop, 'crown_row_gap_rad': crown_row_gap,
+        'crown_c_arch_rad': crown_c_arch, 'crown_c_front_rad': crown_c_front,
+        'crown_min_k_inv_m': crown_min_k, 'crown_side_dc_max_rad': crown_side_dc,
         'temple_ok': temple_ok, 'temple_po_amp_mm': temple_po_amp, 'temple_simple': temple_simple,
         'temple_stairsteps': temple_stairs, 'temple_convexity_mm': temple_conv, 'temple_cross': temple_cross,
         'temple_brow_3d_mm': temple_brow_mm, 'temple_crown_3d_mm': temple_crown_mm,
