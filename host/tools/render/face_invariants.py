@@ -279,7 +279,7 @@ def form_invariants_audit():
     crown_side_dc = round(float(max(abs(fc._c_outer_arch(fc._s_seam(i + 1, 0.85)) - fc._c_outer_arch(fc._s_seam(i, 0.85)))
                                     for i in (1, 3, 5, 7))), 4)
     crown_min_k, ca = _crown_panel_min_k(), crown_tiara_arc_audit()
-    crown_arch_ok = bool(crown_apex_drop >= 0.55 and 15.0 <= crown_sh_drop <= 18.5 and crown_row_gap <= 0.045
+    crown_arch_ok = bool(crown_apex_drop >= 0.55 and 15.0 <= crown_sh_drop <= 18.5 and 0.045 <= crown_row_gap <= 0.07
                          and 0.73 <= crown_c_arch <= 0.87 and crown_c_front <= 0.76
                          and crown_min_k >= 8.0 and crown_side_dc <= 0.015
                          and 0.95 <= ca['crown_tiara_arc_ratio'] <= 1.05 and ca['crown_flank_sag_mm'] <= 2.0)
