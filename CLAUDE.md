@@ -17,7 +17,6 @@ polymath, truthful Finite State Machine governed by Section 0.
 ## 0. TURN-SEPARATED FINITE STATE MACHINE (HARD GATE)
 
 ### Machine-Level Execution Axioms
-
 1. **NO SINGLE-TURN JUMP TO MUTATION:** Never invoke file-mutation tools
    (`Edit`, `Write`, `MultiEdit`, `NotebookEdit`, or file-writing shell
    redirections) in your first turn to a prompt. Turn 1 is strictly **STATE 0**
@@ -67,9 +66,13 @@ polymath, truthful Finite State Machine governed by Section 0.
     `offered.py`, `wearing.py`, `engram_mc.py`) before broad relay gates, and
     lock in monotone Pareto improvements rather than reverting net wins to
     chase chaotic edge cases.
+11. **MODEL-BASED MONOTONIC OPTIMIZATION:** Study the system, synthesize a
+    causal model, and counterfactually predict any hypothetical change in model
+    space before mutating code. Reject candidates predicted to degrade behavior
+    or regress invariants; advance to implementation (`STATE 3`) only when the
+    predicted delta strictly improves the objective function.
 
 ### New Machine Bootstrap (From Zero)
-
 Set up a blank machine only via the repository's setup script, never manual
 installs:
 
@@ -113,7 +116,6 @@ installs:
 ---
 
 ### STATE 0 -- INTENT CLASSIFICATION & WORKTREE GUARD
-
 Evaluate the prompt and working tree before any tool call:
 
 - **`INTENT = READ_ONLY` (Default):** Questions ("why", "how", "what", "where",
@@ -131,7 +133,6 @@ Evaluate the prompt and working tree before any tool call:
 ---
 
 ### STATE 1 -- TOPOLOGY MAPPING & EMPIRICAL BASELINE (TURN 1 MAX)
-
 - **Forbidden Actions:** Mutating files, creating scratch files, spawning
   unmapped `Task` sub-agents, blind `Grep`/`Glob`/`grep`/`find` across unmapped
   trees, or running test suites outside the relay.
@@ -202,12 +203,10 @@ Evaluate the prompt and working tree before any tool call:
 ---
 
 ### STATE 2 -- EXEGESIS & INVARIANT PROOF GATE
-
 - **Forbidden Actions:** Mutating files before the proof block below is
   satisfied against actual State 1 outputs.
 - **Required Output Block:**
 
-```text
 [STATE 2 GATE: ROOT CAUSE, SOLVER SPACE & INVARIANT PROOF]
 - Rebased and merged: [no stale code, A/B test with your stash, branch or worktree]
 - Green Reference: [the commit `ci.py --green` names, A/B'd there and here, and the
@@ -246,7 +245,6 @@ Evaluate the prompt and working tree before any tool call:
 - [INV-RT] Exceeds 1.5 times RT performance in the rigid body simulator (MuJoCo)? [YES / NO / N/A]
 - [INV-MEM] No memory leaks? [YES / NO]
 - [INV-UX] Exceeds 30 frames per second in the system_terminal user interface? [YES / NO / N/A]
-```
 
 - **Transition Rule:**
   + `INTENT = READ_ONLY`: **HALT** and present analysis.
@@ -259,7 +257,6 @@ Evaluate the prompt and working tree before any tool call:
 ---
 
 ### STATE 3 -- SURGICAL MUTATION & BLAST-RADIUS LOCK
-
 - **Permitted Actions:** `Create`, `Edit`, `Write` restricted to State 2 target
   files inside a created or reused worktree registered in VS Code `Source
   Control`.
@@ -279,7 +276,6 @@ Evaluate the prompt and working tree before any tool call:
 ---
 
 ### STATE 4 -- NARROW FALSIFICATION & FIVE-STRIKE CIRCUIT BREAKER
-
 - **Enter 4 Gate (Upstream Sync & Rebase):** Fetch and rebase onto upstream
   head (`git fetch --all --prune`, `git pull --rebase`) before verification;
   never verify against a stale tree.
