@@ -21,6 +21,7 @@ PRESETS = {
 STATIC_PLATE_KEYS = ('cranium_frontal', 'cranium_dome', 'cranium_occipital', 'left_temporal', 'right_temporal',
                      'left_mastoid', 'right_mastoid', 'left_orbital_pillar', 'right_orbital_pillar',
                      'nasal_bridge', 'left_maxilla', 'right_maxilla', 'oled_bezel', 'oled_screen')
+_NECK_CACHE: dict = {}
 
 
 def rod(p0, p1, r=0.00080, col=fh.TITANIUM):
@@ -160,7 +161,32 @@ def neck_skin_tris(nod=0.0, head_yaw=0.0):
         a, cy, cz = np.radians(nod * wn * wn * (3.0 - 2.0 * wn)), c[:, 1].copy(), c[:, 2].copy()
         c[:, 1], c[:, 2] = np.cos(a) * cy - np.sin(a) * cz, np.sin(a) * cy + np.cos(a) * cz
     pts, ntv = c + np.asarray(nt, float), np.asarray(nt, float)
-    return [(pts[t], fh.BAFFLE_DARK) for t in tris] + [(t + ntv, col) for t, col in fc.neck_armor_local(nod=nod, head_yaw=head_yaw)]
+    return [(pts[t], fh.BAFFLE_DARK) for t in tris] + [(t + ntv, col) for t, col in neck_armor_local(nod=nod, head_yaw=head_yaw)]
+
+
+def neck_armor_local(nod=0.0, head_yaw=0.0):
+    """Build articulated cervical spine, side blades, throat hoses and bust."""
+    np, ck = fl.np_mod(), fc.cache_key()
+    if not ck[4] and ck not in _NECK_CACHE:
+        _NECK_CACHE.clear()
+        _NECK_CACHE[ck] = [t for ts in fc.neck_armor_panels().values() for t in ts]
+    tris = [t for ts in fc.neck_armor_panels().values() for t in ts] if ck[4] else _NECK_CACHE[ck]
+    if not nod and not head_yaw:
+        return tris
+    out = []
+    for t, col in tris:
+        c = np.asarray(t, float).copy()
+        yn = c[:, 1].copy()
+        if head_yaw:
+            wy = np.clip((yn - 0.016) / 0.032, 0.0, 1.0)
+            a, dx, dz = np.radians(head_yaw * wy * wy * (3.0 - 2.0 * wy)), c[:, 0].copy(), c[:, 2] - 0.012
+            c[:, 0], c[:, 2] = np.cos(a) * dx + np.sin(a) * dz, 0.012 - np.sin(a) * dx + np.cos(a) * dz
+        if nod:
+            wn = np.clip((yn + 0.036) / 0.061, 0.0, 1.0)
+            a, cy, cz = np.radians(nod * wn * wn * (3.0 - 2.0 * wn)), c[:, 1].copy(), c[:, 2].copy()
+            c[:, 1], c[:, 2] = np.cos(a) * cy - np.sin(a) * cz, np.sin(a) * cy + np.cos(a) * cz
+        out.append((c, col))
+    return out
 
 
 def posed(preset=None, nod=0.0, head_yaw=0.0, plates=True, include_neck=True, **kwargs):

@@ -9,7 +9,7 @@ from typing import Any
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.render import csg, face_contours as fcon, face_hull as fhull, face_ray as fr  # noqa: E402
+from tools.render import csg, face_contours as fcon, face_hull as fhull, face_ray as fr, face_vault as fv  # noqa: E402
 from tools.render.face_honeycomb import (
     AMBER_DARK, BAFFLE_DARK, BOLT_RIM, CRANIUM_DARK, CRANIUM_RIM, FRAME_VOID,
     HEX_DARK, TITANIUM, curved_honeycomb_bay, curved_poly_plate, mirror_x, np_mod, place_screw, socket_bolt,
@@ -32,7 +32,6 @@ TUNING = {
 }
 
 _CFG_CACHE: list[Any] = ['', TUNING]
-_NECK_CACHE: dict[Any, Any] = {}
 
 
 def _active_cam_delta(pid):
@@ -66,7 +65,7 @@ def cache_key():
     from tools.render import face_honeycomb as fh_mod
     raw = os.environ.get('FACE_TUNE_JSON') or ''
     lraw = (os.environ.get('FACE_CONTOURS_JSON') or '') + fcon.CONTOURS_PACKED
-    return (raw, tuple(TUNING.values()) if not raw else (), fhull.hull_cache_sig(), lraw, bool(fh_mod.SCREW_FREE_PANELS))
+    return (raw, tuple(TUNING.values()) if not raw else (), fhull.hull_cache_sig(), lraw, bool(fh_mod.SCREW_FREE_PANELS), fv.sig())
 
 
 def _sstep(e0, e1, x):
@@ -152,8 +151,7 @@ def _eval_crown_dome_mm(s, c, dr_sc=1.0):
     rx_d = 74.6 - 4.0 * (u_pos ** 2.0) - 1.8 * (ax ** 2.0) - 7.8 * tl
     xm, ym = rx_d * p['rx_scale'] * ux, fr.HEAD_CENTER_Y + yl
     ti_dz = ss(0.52, 0.77, s) * fhull.panel_offset('forehead-wings', xm, ym)
-    _ = dr_sc
-    return (xm, ym, zl + ti_dz)
+    return fv.lift((xm, ym, zl + ti_dz), s, c, fr.HEAD_CENTER_Y)
 
 
 def sample_crown_dome_mm(s_rad, c_rad):
@@ -166,14 +164,8 @@ def sample_crown_dome_mm(s_rad, c_rad):
     return p0, (n / ln if ln >= 1e-6 else np.array([0.0, 1.0, 0.0], float))
 
 
-# row 0: robot_face_1's tiara gap, front 26 side 21 px
-_SEAM_AB = ((0.593, 0.051), (0.106, -0.105), (0.056, -0.108), (-0.449, -0.188),
-            (-0.499, -0.192), (-1.125, 0.285),
-            (-1.179, 0.285), (-1.553, 0.095), (-1.587, 0.095), (-1.943, -0.008))
-
-
 def _s_seam(row, c):
-    a, b = _SEAM_AB[row]
+    a, b = fv.spec()['seams'][row]
     return a + b * float(c) * float(c)
 
 
@@ -216,9 +208,7 @@ def _sc_band_plate(r_hi, r_lo, c0, c1, off_mm, use_arch=False):
 def cranium_dome_panels():
     """Return `{panel_name: tris}` for all 9 (`3x3`) crown armor plates."""
     off, out = cfg()['crown_off'] + 2.05, {}
-    for tag, rh, rl, cs, cp in (('front', 1, 0, 0.268, 0.328),
-                                ('mid', 3, 2, 0.272, 0.329),
-                                ('rear', 5, 4, 0.276, 0.329)):
+    for tag, (rh, rl, cs, cp) in zip(('front', 'mid', 'rear'), fv.spec()['bands']):
         out[f'dome_sagittal_{tag}'] = _sc_band_plate(rh, rl, -cs, cs, off)
         pl = _sc_band_plate(rh, rl, cp, 0.906, off, use_arch=True)
         out[f'dome_parietal_{tag}_L'], out[f'dome_parietal_{tag}_R'] = pl, mirror_x(pl)
@@ -287,8 +277,8 @@ def _box_mm(xr, yr, zr, col, ch=0.6):
 def occipital_panels():
     """Return `{panel_name: tris}` for occipital plates, nape yoke and X-truss."""
     p, off, xc = cfg(), cfg()['crown_off'] + 2.05, (44, 48, 54)
-    ru_l = _sc_band_plate(7, 6, 0.220, 0.906, off, use_arch=True)
-    rl_l = _sc_band_plate(9, 8, 0.155, 0.906, off, use_arch=True)
+    ru_l = _sc_band_plate(7, 6, fv.spec()['occ'][0], 0.906, off, use_arch=True)
+    rl_l = _sc_band_plate(9, 8, fv.spec()['occ'][1], 0.906, off, use_arch=True)
     ru_r, rl_r = mirror_x(ru_l), mirror_x(rl_l)
     yoke = _flat_plate((0.0, fr.HEAD_CENTER_Y - 31.0, -86.0 * p['zb_scale']), (0.0, -0.20, -0.980),
                        [(-33.5, 11.5), (33.5, 11.5), (31.0, -18.5), (14.5, -18.5),
@@ -317,6 +307,17 @@ def occipital_panels():
 def occipital_and_xbrace():
     """Combined occipital armor, nape yoke and X-truss."""
     return [t for ts in occipital_panels().values() for t in ts]
+
+
+def occipital_crown_step_mm(occ_upper=None, dome=None):
+    """Depth step (mm) from the upper occipital plates' top to the dome plates' lowest rear edge."""
+    np = np_mod()
+    occ_u = fr.head_to_canon(np.vstack([t for t, _ in (occ_upper or occipital_panels()['occipital_upper_L'])]))
+    dome_a = fr.head_to_canon(np.vstack([t for t, _ in (dome or cranium_dome_plates())]))
+    occ_z = float(occ_u[occ_u[:, 1] >= float(occ_u[:, 1].max()) - 5.0, 2].min())
+    dome_r = dome_a[dome_a[:, 2] < -55.0]
+    dome_z = float(dome_r[dome_r[:, 1] <= float(dome_r[:, 1].min()) + 6.0, 2].min())
+    return max(0.0, occ_z - dome_z, (dome_z - occ_z) - 3.6)
 
 
 _NH = (0.0, 0.065, 0.012)
@@ -390,31 +391,6 @@ def neck_armor_panels():
     for row in (0, 1):
         bl = _blade_module_left(row)
         out[f'neck_shroud_{row + 1}_L'], out[f'neck_shroud_{row + 1}_R'] = bl, mirror_x(bl)
-    return out
-
-
-def neck_armor_local(nod=0.0, head_yaw=0.0):
-    """Build articulated cervical spine, side blades, throat hoses and bust."""
-    np, ck = np_mod(), cache_key()
-    if not ck[4] and ck not in _NECK_CACHE:
-        _NECK_CACHE.clear()
-        _NECK_CACHE[ck] = [t for ts in neck_armor_panels().values() for t in ts]
-    tris = [t for ts in neck_armor_panels().values() for t in ts] if ck[4] else _NECK_CACHE[ck]
-    if not nod and not head_yaw:
-        return tris
-    out = []
-    for t, col in tris:
-        c = np.asarray(t, float).copy()
-        yn = c[:, 1].copy()
-        if head_yaw:
-            wy = np.clip((yn - 0.016) / 0.032, 0.0, 1.0)
-            a, dx, dz = np.radians(head_yaw * wy * wy * (3.0 - 2.0 * wy)), c[:, 0].copy(), c[:, 2] - 0.012
-            c[:, 0], c[:, 2] = np.cos(a) * dx + np.sin(a) * dz, 0.012 - np.sin(a) * dx + np.cos(a) * dz
-        if nod:
-            wn = np.clip((yn + 0.036) / 0.061, 0.0, 1.0)
-            a, cy, cz = np.radians(nod * wn * wn * (3.0 - 2.0 * wn)), c[:, 1].copy(), c[:, 2].copy()
-            c[:, 1], c[:, 2] = np.cos(a) * cy - np.sin(a) * cz, np.sin(a) * cy + np.cos(a) * cz
-        out.append((c, col))
     return out
 
 

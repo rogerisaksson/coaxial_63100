@@ -93,14 +93,7 @@ def mesh_and_seam_audit():
         if len(near):
             top = near[int(np.argmax(near[:, 1]))]
             tc_gaps.append(float(np.hypot(cb[1] - top[1], cb[2] - top[2])))
-    occ_u = fr.head_to_canon(np.vstack([t for t, _ in fc_mod.occipital_panels()['occipital_upper_L']]))
-    dome_a = fr.head_to_canon(np.vstack([t for t, _ in fc_mod.cranium_dome_plates()]))
-    oy_hi = float(occ_u[:, 1].max())
-    occ_seam_z = float(occ_u[occ_u[:, 1] >= oy_hi - 5.0, 2].min())
-    dome_r = dome_a[dome_a[:, 2] < -55.0]
-    dy_lo = float(dome_r[:, 1].min())
-    dome_seam_z = float(dome_r[dome_r[:, 1] <= dy_lo + 6.0, 2].min())
-    occ_step = max(0.0, occ_seam_z - dome_seam_z, (dome_seam_z - occ_seam_z) - 3.6)
+    occ_step = fc_mod.occipital_crown_step_mm()
     cp_p = fl.cheek_and_nose_panels()
     vn = fr.head_to_canon(np.vstack([t for t, _ in cp_p['nose_porcelain'] if _ == fh.SHELL_CF]))
     vi = fr.head_to_canon(np.vstack([t for t, _ in cp_p['cheek_inner_L'] if _ == fh.SHELL_CF]))

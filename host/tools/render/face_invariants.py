@@ -236,6 +236,24 @@ def crown_tiara_arc_audit():
     return {'crown_tiara_arc_ratio': round(rc / rt, 3), 'crown_flank_sag_mm': round(float(sag.max()), 2)}
 
 
+def crown_arch_audit():
+    """Crown arch terms of the form invariants with `crown_arch_ok`: the crown never flattens.
+
+    Apex and shoulder drops, row gap, plate arches, plate curvature and the tiara arc (the no-pancake rule)."""
+    y_c0 = fc._eval_crown_dome_mm(-0.15, 0.0)[1]
+    apex = round(float(y_c0 - fc._eval_crown_dome_mm(-0.15, 0.12)[1]), 3)
+    sh = round(float(y_c0 - fc._eval_crown_dome_mm(-0.15, 0.65)[1]), 2)
+    row_gap = round(float(max(fc._s_seam(i, 0.0) - fc._s_seam(i + 1, 0.0) for i in (1, 3, 5, 7))), 4)
+    c_arch, c_front = round(float(fc._c_outer_arch(-0.30)), 4), round(float(fc._c_outer_arch(0.65)), 4)
+    side_dc = round(float(max(abs(fc._c_outer_arch(fc._s_seam(i + 1, 0.85)) - fc._c_outer_arch(fc._s_seam(i, 0.85)))
+                              for i in (1, 3, 5, 7))), 4)
+    min_k, ca = _crown_panel_min_k(), crown_tiara_arc_audit()
+    ok = bool(apex >= 0.55 and 15.0 <= sh <= 18.5 and 0.045 <= row_gap <= 0.07 and 0.73 <= c_arch <= 0.87 and c_front <= 0.76
+              and min_k >= 8.0 and side_dc <= 0.015 and 0.95 <= ca['crown_tiara_arc_ratio'] <= 1.05 and ca['crown_flank_sag_mm'] <= 2.0)
+    return {'crown_arch_ok': ok, 'crown_apex_drop_mm': apex, 'crown_shoulder_drop_mm': sh, 'crown_row_gap_rad': row_gap,
+            'crown_c_arch_rad': c_arch, 'crown_c_front_rad': c_front, 'crown_min_k_inv_m': min_k, 'crown_side_dc_max_rad': side_dc, **ca}
+
+
 def form_invariants_audit():
     """Synthesize all nine historical facial CAD form-invariant families into one deterministic audit."""
     neu = fb.head_parts(**fb.PRESETS['neutral'], plates=True)
@@ -271,19 +289,7 @@ def form_invariants_audit():
     temple_ok = (temple_po_amp <= 0.05 and temple_simple and temple_stairs == 0
                  and temple_conv >= 4.5 and temple_cross == 0 and temple_brow_mm <= 9.5 and 4.0 <= temple_crown_mm <= 12.5)
 
-    y_c0 = fc._eval_crown_dome_mm(-0.15, 0.0)[1]
-    crown_apex_drop = round(float(y_c0 - fc._eval_crown_dome_mm(-0.15, 0.12)[1]), 3)
-    crown_sh_drop = round(float(y_c0 - fc._eval_crown_dome_mm(-0.15, 0.65)[1]), 2)
-    crown_row_gap = round(float(max(fc._SEAM_AB[i][0] - fc._SEAM_AB[i + 1][0] for i in (1, 3, 5, 7))), 4)
-    crown_c_arch = round(float(fc._c_outer_arch(-0.30)), 4)
-    crown_c_front = round(float(fc._c_outer_arch(0.65)), 4)
-    crown_side_dc = round(float(max(abs(fc._c_outer_arch(fc._s_seam(i + 1, 0.85)) - fc._c_outer_arch(fc._s_seam(i, 0.85)))
-                                    for i in (1, 3, 5, 7))), 4)
-    crown_min_k, ca = _crown_panel_min_k(), crown_tiara_arc_audit()
-    crown_arch_ok = bool(crown_apex_drop >= 0.55 and 15.0 <= crown_sh_drop <= 18.5 and 0.045 <= crown_row_gap <= 0.07
-                         and 0.73 <= crown_c_arch <= 0.87 and crown_c_front <= 0.76
-                         and crown_min_k >= 8.0 and crown_side_dc <= 0.015
-                         and 0.95 <= ca['crown_tiara_arc_ratio'] <= 1.05 and ca['crown_flank_sag_mm'] <= 2.0)
+    cr = crown_arch_audit()
 
     jp = fl.lower_jaw_and_oled_panels()
     jaw_straight_ok = all(any(c == fh.AMBER_GOLD for _t, c in jp[k]) and any(c == fh.BOLT_RIM for _t, c in jp[k])
@@ -336,15 +342,12 @@ def form_invariants_audit():
     mesh_quality_ok = (ma['porcelain_sliver_tris'] <= 16 and ma['porcelain_flipped_nrm'] <= 32
                        and cf['front_max_asp'] <= 45.0 and sc['seam_med_max_mm'] <= 0.65)
 
-    all_ok = all((tiara_ok, crown_arch_ok, temple_ok, jaw_ok, nose_profile_ok, nose_base_ok,
+    all_ok = all((tiara_ok, cr['crown_arch_ok'], temple_ok, jaw_ok, nose_profile_ok, nose_base_ok,
                   nostril_ok, eye_orbit_ok, screws_ok, mouth_ok, mesh_quality_ok))
     return {
         'tiara_ok': tiara_ok, 'tiara_simple': tiara_simple, 'tiara_hairpins': tiara_hairpins,
         'tiara_sym_err_px': tiara_sym_err, 'tiara_bot_notch_ok': tiara_bot_notch,
-        'crown_arch_ok': crown_arch_ok, 'crown_apex_drop_mm': crown_apex_drop,
-        'crown_shoulder_drop_mm': crown_sh_drop, 'crown_row_gap_rad': crown_row_gap,
-        'crown_c_arch_rad': crown_c_arch, 'crown_c_front_rad': crown_c_front,
-        'crown_min_k_inv_m': crown_min_k, 'crown_side_dc_max_rad': crown_side_dc, **ca,
+        **cr,
         'temple_ok': temple_ok, 'temple_po_amp_mm': temple_po_amp, 'temple_simple': temple_simple,
         'temple_stairsteps': temple_stairs, 'temple_convexity_mm': temple_conv, 'temple_cross': temple_cross,
         'temple_brow_3d_mm': temple_brow_mm, 'temple_crown_3d_mm': temple_crown_mm,
