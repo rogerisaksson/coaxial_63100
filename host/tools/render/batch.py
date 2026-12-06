@@ -3,14 +3,16 @@
     COAXIAL_ROBOT=gynoid_mesomorph_medium_coax python -X utf8 tools/render/batch.py shape check   # every one
     ... batch.py shape:hood check:shoulder-bus                     # these alone
     ... batch.py whole                                             # each case's room, all solid: does it carry?
+    ... batch.py lattice                                           # each case a shell round a graded lattice
     ... batch.py sheet --out DIR                                   # every sketch's sheet, an image each in DIR
     ... batch.py --list                                            # what there is
 
 The tests' relay (`tools.dev.focus.relay`) runs the jobs: each a process of its own on a core of its own, booked
 in the machine's ledger beside every relay's and container's - a company of agents shares the desk -, OpenBLAS
 on one thread, killed with its tree at its time or where the relay is stopped. A job is a case for `topo` to shape
-(CASES: the expression that makes it - a variant its keyword arguments) or to read whole (`topo.whole`: its room
-all solid, minutes where a shape takes an hour), a sketch's sheet (SHEETS: its `main` with an image's path) or a
+(CASES: the expression that makes it - a variant its keyword arguments), to read whole (`topo.whole`: its room
+all solid, minutes where a shape takes an hour) or to make a shell round a lattice graded by its loads
+(`lattice.graded`), a sketch's sheet (SHEETS: its `main` with an image's path) or a
 sketch's checks (CHECKS: its `checked`); each prints its result as JSON on its last line, and the table tells each
 as it ends - the shapes first, the longest. `--json` keeps every result.
 """
@@ -44,7 +46,8 @@ CHECKS = {'shoulder-held': 'shoulder_laid.held()', 'shoulder': 'shoulder_mount.c
           'neck': 'neck_mount.checked()', 'neck-hose': 'neck_hosed.checked()', 'hip': 'hip_laid.checks()'}
 #: Each kind's commit, GB, and time, s: a shape the longest - the hood's room, a kilogram solid on 3 mm voxels, ran
 #: past two hours.
-KINDS = {'shape': (2.5, 21600.0), 'whole': (2.5, 3600.0), 'sheet': (2.5, 3600.0), 'check': (1.5, 3600.0)}
+KINDS = {'shape': (2.5, 21600.0), 'lattice': (2.5, 7200.0), 'whole': (2.5, 3600.0), 'sheet': (2.5, 3600.0),
+         'check': (1.5, 3600.0)}
 
 
 def _code(kind, name, out):
@@ -52,6 +55,11 @@ def _code(kind, name, out):
     if kind == 'whole':
         return ('import json; from tools.render import topo, %s; w = topo.whole(%s); '
                 'print(json.dumps({k: round(v, 3) for k, v in w.items()}))' % (CASES[name].split('.')[0], CASES[name]))
+    if kind == 'lattice':
+        return ('import json; from tools.render import lattice, %s; got = lattice.graded(%s, log=print); '
+                'print(json.dumps({"grams": round(got["grams"], 1), "room": round(got["room"], 1), '
+                '"margin": round(got["margin"], 3), "rounds": got["rounds"], '
+                '"twist": [[k, round(v)] for k, v in got["twist"]]}))' % (CASES[name].split('.')[0], CASES[name]))
     if kind == 'shape':
         return ('import json; from tools.render import topo, %s; got = topo.shaped(%s, log=print); '
                 'layers = got["solid"].transpose(1, 0, 2); print(json.dumps({"grams": round(float(got["grams"]), 1), '
@@ -69,7 +77,8 @@ def _code(kind, name, out):
 def jobs(asked, out):
     """[focus.Job]: what `asked` names - a kind (every one of it) or 'kind:name' -, the shapes first."""
     from tools.dev import focus
-    lists = {'shape': list(CASES), 'whole': list(CASES), 'sheet': list(SHEETS), 'check': list(CHECKS)}
+    lists = {'shape': list(CASES), 'lattice': list(CASES), 'whole': list(CASES), 'sheet': list(SHEETS),
+             'check': list(CHECKS)}
     picked = []
     for word in asked:
         kind, _, name = word.partition(':')
@@ -102,7 +111,7 @@ def main(argv=None):
     parser.add_argument('--list', action='store_true')
     args = parser.parse_args(argv)
     if args.list or not args.asked:
-        for kind, names in (('shape', CASES), ('whole', CASES), ('sheet', SHEETS), ('check', CHECKS)):
+        for kind, names in (('shape', CASES), ('lattice', CASES), ('whole', CASES), ('sheet', SHEETS), ('check', CHECKS)):
             print('%s: %s' % (kind, ', '.join(names)))
         return 0
     os.makedirs(args.out, exist_ok=True)

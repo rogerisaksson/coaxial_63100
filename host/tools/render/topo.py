@@ -239,8 +239,9 @@ def _meshed(c):
     return mesh, basis, cells, fixed, loads
 
 
-def _moved(basis, k0, young, loads, free, starts):
-    """[displacements] of the load cases by conjugate gradients, each from `starts`' (left there for the next)."""
+def _moved(basis, k0, young, loads, free, starts, also=None):
+    """[displacements] of the load cases by conjugate gradients, each from `starts`' (left there for the next);
+    `also` [(a voxel's stiffness, each voxel's modulus)] more materials laid in with the first."""
     import numpy as np
     from scipy.sparse import coo_matrix, diags
     from scipy.sparse.linalg import cg
@@ -248,8 +249,10 @@ def _moved(basis, k0, young, loads, free, starts):
     n = ed.shape[1]
     rows = np.broadcast_to(ed[:, None, :], (24, 24, n)).ravel()
     cols = np.broadcast_to(ed[None, :, :], (24, 24, n)).ravel()
-    stiff = coo_matrix(((k0[:, :, None] * young[None, None, :]).ravel(), (rows, cols)),
-                       shape=(basis.N, basis.N)).tocsr()[free][:, free]
+    each = k0[:, :, None] * young[None, None, :]
+    for more, moduli in also or ():
+        each = each + more[:, :, None] * moduli[None, None, :]
+    stiff = coo_matrix((each.ravel(), (rows, cols)), shape=(basis.N, basis.N)).tocsr()[free][:, free]
     pre = diags(1.0 / stiff.diagonal())                  # Jacobi's: the diagonal's inverse
     out = []
     for k, f in enumerate(loads):
