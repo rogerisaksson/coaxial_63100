@@ -11,7 +11,7 @@ import pathlib
 
 import numpy as np
 
-from tools.render import face_built as fb, face_contours as fcon, face_delta as fd, face_hull as fhull, face_invariants as fi, face_laid as fl, face_pixels as fp, face_ray as fr
+from tools.render import face_built as fb, face_contours as fcon, face_delta as fd, face_flush as fflush, face_hull as fhull, face_invariants as fi, face_laid as fl, face_pixels as fp, face_ray as fr
 
 #: Fitted plates: the front-picture loop on the side the side and 3/4 cameras see (-x), its panel grid, class, and
 #: the least |x| (mm) where the grid may move. The tiara moves only at its sides, beside the brows' rear ends: over
@@ -41,18 +41,7 @@ MIN_GAIN, MAX_DZ, HUBER = 1.0, 6.0, 6.0
 #: a 16 px edge miss, as the seam audit's 0.65 mm bound leaves little room), step share, the largest node move (mm)
 #: per iteration, and the least step share tried (the baked grids keep 0.1 mm).
 SMOOTH, DAMP, FLUSH_W, STEP, MAX_MOVE, MIN_STEP = 4.0, 0.05, 1e5, 0.8, 2.0, 0.05
-FRONT = fr.CANONICAL_CAMERAS['front']
-
-
-def resample(loop, spacing):
-    """Closed loop points every `spacing` px along its perimeter."""
-    a = np.asarray(loop, float)
-    seg = np.r_[a[1:], a[:1]] - a
-    ln = np.linalg.norm(seg, axis=1)
-    s = np.r_[0.0, np.cumsum(ln)]
-    t = np.arange(0.0, s[-1], spacing)
-    i = np.clip(np.searchsorted(s, t, side='right') - 1, 0, len(a) - 1)
-    return a[i] + seg[i] * ((t - s[i]) / np.maximum(ln[i], 1e-9))[:, None]
+resample = fflush.resample
 
 
 def _axis(q, n):
@@ -132,7 +121,7 @@ def edge_rows(maps, rcls, trace=None):
     rows, ts = [], np.arange(-REACH - 8.0, REACH + 8.5, 0.5)
     for loop, pid, cls, x_free in PLATES:
         zfn, (px, nf) = fl.plate_z(pid), plate_samples(loop)
-        cast = lambda q, dz=0.0: np.array([fr.project_ray_z(a, b, FRONT, zfn, dz)[0] for a, b in q])
+        cast = lambda q, dz=0.0: np.array([fr.project_ray_z(a, b, fflush.FRONT, zfn, dz)[0] for a, b in q])
         p0, p1, pin = cast(px), cast(px, 1.0), cast(px + 3.0 * nf)
         for view, pid_cam in VIEWS:
             ocls, odep = maps[view]
@@ -183,10 +172,10 @@ def seam_rows():
                         best = (float(d[j]), ln_b, pts[j])
             if best is None:
                 continue
-            xa, ya, z_a = fr.project_ray_z(q[0], q[1], FRONT, za)[0]
+            xa, ya, z_a = fr.project_ray_z(q[0], q[1], fflush.FRONT, za)[0]
             if best[1] in pid:
                 pb = pid[best[1]]
-                xb, yb, z_b = fr.project_ray_z(best[2][0], best[2][1], FRONT, fl.plate_z(pb))[0]
+                xb, yb, z_b = fr.project_ray_z(best[2][0], best[2][1], fflush.FRONT, fl.plate_z(pb))[0]
                 out.append((pid_a, xa, ya, pb, xb, yb, z_a - z_b if frozenset((pid_a, pb)) in AUDITED else 0.0))
             else:
                 out.append((pid_a, xa, ya, None, xa, ya, 0.0))
@@ -195,7 +184,7 @@ def seam_rows():
             pts, nrm = plate_samples(loop)
             for (px_, py_), (_nx, ny) in zip(pts, nrm):
                 if ny > PIVOT[p]:
-                    x, y, _z = fr.project_ray_z(px_, py_, FRONT, fl.plate_z(p))[0]
+                    x, y, _z = fr.project_ray_z(px_, py_, fflush.FRONT, fl.plate_z(p))[0]
                     out.append((p, x, y, None, x, y, 0.0))
     return out
 
@@ -217,7 +206,7 @@ def footprint(loop, pid):
     pts = np.r_[q[_inside(q, a)], resample(a, SPACING)]
     zfn, w = fl.plate_z(pid), np.zeros(fhull.GRID_N ** 2)
     for px_, py_ in pts[pts[:, 0] < 450.0]:
-        x, y, _z = fr.project_ray_z(px_, py_, FRONT, zfn)[0]
+        x, y, _z = fr.project_ray_z(px_, py_, fflush.FRONT, zfn)[0]
         w += np.abs(grid_basis(pid, x, y))
     return w > 1e-9
 

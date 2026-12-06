@@ -7,7 +7,7 @@ import sys
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.render import csg, face_contours as fcon, face_cranium as fc, face_facets as ff, face_hull as fhull, face_lids as flid, face_ray as fr, knee_loads as kl, neck_laid as nl  # noqa: E402
+from tools.render import csg, face_contours as fcon, face_cranium as fc, face_facets as ff, face_flush as fflush, face_hull as fhull, face_lids as flid, face_ray as fr, knee_loads as kl, neck_laid as nl  # noqa: E402
 from tools.render.face_honeycomb import (
     AMBER_DARK, AMBER_GOLD, BAFFLE_DARK, BOLT_RIM, CHASSIS_CF, CRANIUM_DARK, CRANIUM_RIM, EAR_POD,
     FRAME_VOID, HEX_DARK, MOUTH_SCREEN, OPTIC_DARK,
@@ -26,61 +26,9 @@ def anchors():
     return nt, hr, ht, float(lay['head']['carrier'][1] - ht[1]), float(lay['head']['gear'])
 
 
-def eval_cranio_z(ax, fy):
-    ax, fy, s = abs(float(ax)), float(fy), fc._sstep
-    z0 = fhull.eval_side_midline_z(min(206.0, max(105.0, fy)))
-    rx = 52.0 - 3.2 * s(172.0, 202.0, fy)
-    drop = 44.6 + 3.0 * s(166.0, 196.0, fy) + 3.2 * s(156.0, 140.0, fy)
-    lat = 4.2 * s(41.0, 53.5, ax) * s(134.0, 148.0, fy) * s(185.5, 172.5, fy)
-    return z0 - drop * ((ax / rx) ** 2.16) - lat
-
-
-_eval_wing_z = eval_cranio_z
-
-
-def _orbital_bridge_pull_mm(ax, fy):
-    yf = 137.0 - 0.5 * ((137.0 - float(fy)) + math.hypot(137.0 - float(fy), 3.4))
-    u = (yf - 103.5) / 28.0 - (abs(float(ax)) - 10.5) / 18.5
-    return 10.4 * ((0.5 * (u + math.hypot(u, 0.18))) ** 1.45)
-
-
-def _lacrimal_recess_mm(ax, fy):
-    fa, yf = abs(float(ax)), float(fy)
-    orb = math.exp(-(((fa - 18.5) / 12.0) ** 2 + ((yf - 138.2) / 12.0) ** 2))
-    return 1.8 * orb + _orbital_bridge_pull_mm(fa, yf)
-
-
-def _eval_brow_z(x, y):
-    ax, fy = abs(float(x)), float(y)
-    arch = 2.1 * math.exp(-(((ax - 23.0) / 18.0) ** 2 + ((fy - 158.5) / 8.0) ** 2))
-    hood = 2.1 * math.exp(-(((ax - 22.0) / 14.0) ** 2 + ((fy - 145.0) / 6.5) ** 2))
-    mlac = 0.22 * _orbital_bridge_pull_mm(ax, fy) * fc._sstep(155.0, 144.0, fy)
-    return eval_cranio_z(ax, fy) + arch - hood - mlac
-
-
-def _eval_midface_z(ax, fy):
-    z0 = 67.00 + 0.05 * (fy - 125.0) - 0.11 * max(0.0, fy - 142.0)
-    rx = 52.0 + 0.8 * fc._sstep(122.0, 142.0, fy)
-    malar = 3.6 * math.exp(-(((ax - 30.5) / 12.4) ** 2 + ((fy - 122.5) / 13.6) ** 2))
-    return z0 - 52.5 * ((ax / rx) ** 2.40) + malar - _lacrimal_recess_mm(ax, fy)
-
-
-def _eval_icheek_z(x, y):
-    return _eval_midface_z(abs(float(x)), float(y))
-
-
-def _eval_ocheek_z(x, y):
-    ax, fy, s = abs(float(x)), float(y), fc._sstep
-    wb = s(137.0, 148.0, fy) * s(31.0, 43.0, ax)
-    ey = 0.16 * s(138.0, 145.5, fy) * s(150.5, 146.5, fy) * s(34.5, 27.5, ax)
-    lat = (1.0 - wb) * 6.0 * s(41.0, 53.5, ax) * s(112.0, 126.0, fy)
-    return _eval_midface_z(ax, fy) * (1.0 - wb) + _eval_brow_z(ax, fy) * wb - ey - 1.9 * s(50.0, 59.0, ax) * s(134.0, 152.0, fy) - lat
-
-
-def plate_z(pid):
-    """Surface z(x, y) mm of the plates on panel grid `pid`: their law plus the fitted grid offset."""
-    law = {'face-brows': _eval_brow_z, 'face-inner-cheeks': _eval_icheek_z, 'face-outer-cheeks': _eval_ocheek_z, 'forehead-wings': eval_cranio_z}[pid]
-    return lambda x, y: law(x, y) + fhull.panel_offset(pid, float(x), float(y))
+from tools.render.face_surfaces import (  # noqa: E402
+    _eval_brow_z, _eval_icheek_z, _eval_ocheek_z, _eval_wing_z, plate_z,
+)
 
 
 def _eval_mouth_base(x, y):
@@ -214,18 +162,17 @@ def inner_liner():
 compute_heatsink = fc.compute_heatsink
 
 
-def _front_plate(ln, fn_z, col=SHELL_CF, rim=CRANIUM_RIM, bd=0.68, th=3.6, cr=6.6, fid=None, side=1.0, bev=2.8):
-    ez, cs = flid.lidded(ln, *(ff.faceted_args(fid, side, fn_z, fr.project_uv_batch, fr.HEAD_SX, fc.cache_key()) if fid else (fn_z, ())))
+def _front_plate(ln, fn_z, col=SHELL_CF, rim=CRANIUM_RIM, bd=0.68, th=3.6, cr=6.6, fid=None, side=1.0, bev=2.8, seams=()):
+    ez, cs = flid.lidded(ln, *(ff.faceted_args(fid, side, fn_z, fr.project_uv_batch, fr.HEAD_SX, fc.cache_key(), seams) if fid else (fn_z, ())))
     return fr.camera_ray_planar_panel(ff.round_eye_loop(ln, fcon.active_loop(ln)), fr.CANONICAL_CAMERAS['front'], ez, cs, bev, bd, th, col, rim, fcon.active_holes(ln), corner_r_px=cr)
 
 
 def frontal_panels():
-    po, fp, eb = fhull.panel_offset, _front_plate, plate_z('face-brows')
-    ed = lambda x, y: eval_cranio_z(x, y) + 0.30 + 0.70 * max(0.0, 1.0 - abs(x) / 13.5 - abs(y - 178.5) / 14.5) + po('forehead-diamond', x, y)
+    fp, eb, ed, bs = _front_plate, plate_z('face-brows'), plate_z('forehead-diamond'), fflush.brow_seams(fc.cache_key())
     return {'brow_amber_keystone': fp('DIAMOND_LOOP', ed, AMBER_GOLD, AMBER_DARK, 0.46, 2.3, bev=0.85),
             'brow_amber_tiara': fp('TIARA_LOOP', plate_z('forehead-wings'), AMBER_GOLD, AMBER_DARK, 0.46, 2.3, 0.0, bev=0.85),
-            'forehead_porcelain_L': fp('BROW_L_LOOP', eb, SHELL_CF, CRANIUM_RIM, 0.40, 1.85, 3.2, 'brow', 1.0, 0.75),
-            'forehead_porcelain_R': fp('BROW_R_LOOP', eb, SHELL_CF, CRANIUM_RIM, 0.40, 1.85, 3.2, 'brow', -1.0, 0.75)}
+            'forehead_porcelain_L': fp('BROW_L_LOOP', eb, SHELL_CF, CRANIUM_RIM, 0.40, 1.85, 3.2, 'brow', 1.0, 0.75, bs),
+            'forehead_porcelain_R': fp('BROW_R_LOOP', eb, SHELL_CF, CRANIUM_RIM, 0.40, 1.85, 3.2, 'brow', -1.0, 0.75, bs)}
 
 
 def cheek_and_nose_panels():

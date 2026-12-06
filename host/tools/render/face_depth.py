@@ -17,7 +17,7 @@ if __package__ in (None, ''):
 
 import numpy as np  # noqa: E402
 
-from tools.render import face_contours as fcon, face_cranium as fc, face_delta as fd, face_hull as fhull, face_laid as fl, face_ray as fr  # noqa: E402
+from tools.render import face_contours as fcon, face_cranium as fc, face_delta as fd, face_hull as fhull, face_laid as fl, face_ray as fr, face_surfaces as fsurf  # noqa: E402
 
 #: The forehead panels, which move together.
 FOREHEAD = ('forehead-wings', 'forehead-diamond', 'face-brows')
@@ -81,7 +81,7 @@ def forehead_span():
         near = br[np.sqrt(((br[:, None, :] - lp[None, :, :]) ** 2).sum(2)).min(1) < 16.0]
         seam_y += [fr.project_ray_z(px, py, cam, fl._eval_brow_z)[0][1] for px, py in near]
     tl = np.asarray(fcon.active_loop('TIARA_LOOP'), float)
-    ends = [abs(fr.project_ray_z(px, py, cam, fl.eval_cranio_z)[0][0]) for px, py in tl[[int(np.argmin(tl[:, 0])), int(np.argmax(tl[:, 0]))]]]
+    ends = [abs(fr.project_ray_z(px, py, cam, fsurf.eval_cranio_z)[0][0]) for px, py in tl[[int(np.argmin(tl[:, 0])), int(np.argmax(tl[:, 0]))]]]
     d = fhull.PANEL_BOUNDS['forehead-diamond']
     return max(seam_y), d[3], d[1], min(ends)
 

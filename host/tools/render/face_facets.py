@@ -38,8 +38,42 @@ def _plane_coeffs(p0, p1, p2):
     return (a, b, z0 - a * x0 - b * y0)
 
 
-def _poly_data(pid, base_fn, cache_tok=None):
-    key = (pid, cache_tok)
+def _bary(pts3, tris, qx, qy):
+    """Vertex weights of the facet plane at `(qx, qy)`: the facet holding it, else the facet with the nearest centre."""
+    best = None
+    for a, b, c in tris:
+        (x0, y0, _z0), (x1, y1, _z1), (x2, y2, _z2) = pts3[a], pts3[b], pts3[c]
+        den = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2)
+        if abs(den) < 1e-12:
+            continue
+        w0 = ((y1 - y2) * (qx - x2) + (x2 - x1) * (qy - y2)) / den
+        w1 = ((y2 - y0) * (qx - x2) + (x0 - x2) * (qy - y2)) / den
+        if w0 >= -1e-6 and w1 >= -1e-6 and 1.0 - w0 - w1 >= -1e-6:
+            return ((a, w0), (b, w1), (c, 1.0 - w0 - w1))
+        d2 = (qx - (x0 + x1 + x2) / 3.0) ** 2 + (qy - (y0 + y1 + y2) / 3.0) ** 2
+        if best is None or d2 < best[0]:
+            best = (d2, ((a, w0), (b, w1), (c, 1.0 - w0 - w1)))
+    return best[1] if best else ()
+
+
+#: Weight pulling a facet vertex toward its surface height, against seam rows of weight 1 (mm).
+FLUSH_REG = 1.0
+
+
+def _flush(pts3, tris, abs_x, seams):
+    """Facet vertex heights that meet the neighbours at `seams` (((x, y), z) edge targets) flush, least squares."""
+    np = fh.np_mod()
+    a, b = np.zeros((len(seams), len(pts3))), np.zeros(len(seams))
+    for i, ((x, y), zt) in enumerate(seams):
+        for k, w in _bary(pts3, tris, abs(x) if abs_x else x, y):
+            a[i, k] += w
+        b[i] = zt - float(a[i] @ np.array([p[2] for p in pts3]))
+    dh = np.linalg.solve(a.T @ a + FLUSH_REG * np.eye(len(pts3)), a.T @ b)
+    return [(p[0], p[1], p[2] + float(d)) for p, d in zip(pts3, dh)]
+
+
+def _poly_data(pid, base_fn, cache_tok=None, seams=()):
+    key = (pid, cache_tok, hash(seams))
     if cache_tok is not None and key in _POLY_CACHE:
         return _POLY_CACHE[key]
     abs_x, vspec, tris = FACET_SPECS[pid]
@@ -48,6 +82,8 @@ def _poly_data(pid, base_fn, cache_tok=None):
         by_xy = {(round(vx, 3), round(vy, 3)): i for i, (vx, vy, _dz) in enumerate(vspec)}
         pts3 = [(vx, vy, 0.5 * (pts3[i][2] + pts3[j][2])) if (j := by_xy.get((round(-vx, 3), round(vy, 3)))) is not None and j != i else pts3[i]
                 for i, (vx, vy, _dz) in enumerate(vspec)]
+    if seams:
+        pts3 = _flush(pts3, tris, abs_x, seams)
     t_info = []
     for a, b, c in tris:
         p0, p1, p2 = pts3[a], pts3[b], pts3[c]
@@ -62,9 +98,9 @@ def _poly_data(pid, base_fn, cache_tok=None):
     return res
 
 
-def eval_faceted_z(pid, x, y, base_fn, cache_tok=None):
+def eval_faceted_z(pid, x, y, base_fn, cache_tok=None, seams=()):
     """Evaluate C0 piecewise-planar `Z(x, y)` blending smoothly into `base_fn` near eyes."""
-    abs_x, _pts3, _tris, t_info = _poly_data(pid, base_fn, cache_tok)
+    abs_x, _pts3, _tris, t_info = _poly_data(pid, base_fn, cache_tok, seams)
     qx, qy = (abs(float(x)) if abs_x else float(x)), float(y)
     best_d2, z_f = 1e18, 0.0
     for x0, y0, x1, y1, x2, y2, den, pa, pb, pc, cx, cy in t_info:
@@ -82,10 +118,10 @@ def eval_faceted_z(pid, x, y, base_fn, cache_tok=None):
     return (w * float(base_fn(x, y)) + (1.0 - w) * z_f) if w > 1e-4 else z_f
 
 
-def crease_segments_px(pid, side, base_fn, project_uv_batch, head_sx, cache_tok=None):
+def crease_segments_px(pid, side, base_fn, project_uv_batch, head_sx, cache_tok=None, seams=()):
     """Return interior 3D crease segments outside the soft periorbital zone."""
     np = fh.np_mod()
-    abs_x, pts3, tris, _t_info = _poly_data(pid, base_fn, cache_tok)
+    abs_x, pts3, tris, _t_info = _poly_data(pid, base_fn, cache_tok, seams)
     e_adj: dict[tuple[int, int], list[int]] = {}
     for ti, (a, b, c) in enumerate(tris):
         for u, v in ((a, b), (b, c), (c, a)):
@@ -101,9 +137,10 @@ def crease_segments_px(pid, side, base_fn, project_uv_batch, head_sx, cache_tok=
                  if len(adj) == 2 and keep(u, v) and float(np.dot(nrms[adj[0]], nrms[adj[1]])) < 0.9985)
 
 
-def faceted_args(pid, side, base_fn, project_uv_batch, head_sx, cache_tok=None):
-    """Return `(eval_z, crease_segs_px)` pair for one faceted white panel."""
-    return (lambda x, y: eval_faceted_z(pid, x, y, base_fn, cache_tok)), crease_segments_px(pid, side, base_fn, project_uv_batch, head_sx, cache_tok)
+def faceted_args(pid, side, base_fn, project_uv_batch, head_sx, cache_tok=None, seams=()):
+    """Return `(eval_z, crease_segs_px)` pair for one faceted white panel; `seams` (edge targets) make it flush."""
+    return ((lambda x, y: eval_faceted_z(pid, x, y, base_fn, cache_tok, seams)),
+            crease_segments_px(pid, side, base_fn, project_uv_batch, head_sx, cache_tok, seams))
 
 
 def _q2d(v, a, b, c):

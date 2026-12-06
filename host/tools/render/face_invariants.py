@@ -13,7 +13,7 @@ from scipy import ndimage  # noqa: E402
 from coaxial.graphics.shapes import view  # noqa: E402
 from tools.render import (  # noqa: E402
     clips, face_audit as fa, face_built as fb, face_contours as fcon, face_cranium as fc,
-    face_facets as ff, face_honeycomb as fh, face_hull as fhull, face_laid as fl, face_ray as fr,
+    face_facets as ff, face_honeycomb as fh, face_hull as fhull, face_laid as fl, face_ray as fr, face_surfaces as fsurf,
 )
 
 
@@ -85,8 +85,8 @@ def seam_continuity_audit():
     """Measure median 3D Z-step across all six coupled front facial panel seams."""
     po, p_cfg, fcam = fhull.panel_offset, fc.cfg(), fr.CANONICAL_CAMERAS['front']
     evs = {
-        'forehead-diamond': lambda x, y: fl.eval_cranio_z(x, y) + 0.30 + po('forehead-diamond', x, y),
-        'forehead-wings': lambda x, y: fl.eval_cranio_z(x, y) + po('forehead-wings', x, y),
+        'forehead-diamond': lambda x, y: fsurf.eval_cranio_z(x, y) + 0.30 + po('forehead-diamond', x, y),
+        'forehead-wings': lambda x, y: fsurf.eval_cranio_z(x, y) + po('forehead-wings', x, y),
         'face-brows': lambda x, y: fl._eval_brow_z(x, y) + po('face-brows', x, y),
         'face-inner-cheeks': lambda x, y: fl._eval_icheek_z(x, y) + po('face-inner-cheeks', x, y),
         'face-outer-cheeks': lambda x, y: fl._eval_ocheek_z(x, y) + po('face-outer-cheeks', x, y),
