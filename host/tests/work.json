@@ -18,6 +18,7 @@
  "test_ci.py": 59.8,
  "test_classes.py": 40.0,
  "test_compiled.py": 95.2,
+ "test_container_relay.py": 2.0,
  "test_controller.py": 162.3,
  "test_crawl.py": 292.7,
  "test_ctrl_core.py": 82.9,
@@ -135,6 +136,7 @@
  "test_views_prompt.py": 14.9,
  "test_views_quad.py": 682.2,
  "test_views_quad_flight.py": 107.2,
+ "test_views_ribbed.py": 65.5,
  "test_views_rotor.py": 41.5,
  "test_views_seat.py": 12.0,
  "test_views_segments.py": 388.4,
@@ -150,7 +152,6 @@
  "test_wire_requests.py": 5.2,
  "test_wire_shapes.py": 7.2,
  "test_workflow.py": 9.5,
- "test_container_relay.py": 2.0,
  "test_world_core.py": 53.1,
  "test_wrench.py": 216.7
 }

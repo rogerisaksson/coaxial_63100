@@ -222,8 +222,9 @@ def ribs(got):
     draws. Each way's lines lie PITCH walls apart about the plan's middle (the slanted ways' by root two closer:
     every line through the square ways' crossings). Where a way's share asks less than a line of the nozzle of
     every line, every second, fourth or SPARSEST-th line carries its neighbours' share with its own - the ribs
-    thin out, they do not vanish -; a rib is as thick as it then asks in whole lines and no thinner than two, and
-    runs a voxel on at each end into what it meets."""
+    thin out, they do not vanish -; a rib is as thick as it then asks in whole lines and no thinner than two,
+    runs a voxel on at each end into what it meets, and is kept only between the places it meets something
+    (`_joined`): no rib ends in the air, none stands alone."""
     import numpy as np
     h, cols = got['h'], got['room'].any(axis=1) & (got['skin'] == 0.0) & ~got['kept'].any(axis=1)
     reach, middle, out = math.hypot(*cols.shape) * h, 0.5 * h * np.array(cols.shape), []
@@ -245,7 +246,41 @@ def ribs(got):
                 thick = max(2, math.ceil(float((asks * every)[a0:a1].max()) / LINE)) * LINE
                 if steps[a1 - 1] - steps[a0] >= 2.0 * thick:
                     out.append((way, tuple(spots[a0] - h * along), tuple(spots[a1 - 1] + h * along), thick))
-    return out
+    return _joined(out, got['room'].any(axis=1) & ~cols, h)
+
+
+def _joined(ribs_, firm, h):
+    """`ribs_` with what carries nothing taken off: a rib is kept from the first to the last place it meets
+    something - a column of `firm` [across, deep] (what is kept, a side's wall) under its end, or another rib
+    crossing it -, and goes where it meets fewer than two; again till none changes."""
+    import numpy as np
+
+    def held(spot):
+        at = np.floor(np.asarray(spot) / h).astype(int)
+        return bool((at >= 0).all() and at[0] < firm.shape[0] and at[1] < firm.shape[1] and firm[at[0], at[1]])
+    ribs_ = [(way, np.asarray(a, float), np.asarray(b, float), thick) for way, a, b, thick in ribs_]
+    for _ in range(len(ribs_) + 1):
+        kept = []
+        for i, (way, a, b, thick) in enumerate(ribs_):
+            long, meets = float(np.linalg.norm(b - a)), []
+            along = (b - a) / long
+            meets += [0.0] if held(a) else []
+            meets += [long] if held(b) else []
+            for j, (_w, c, d, other) in enumerate(ribs_):
+                cross = np.array([along, -(d - c)]).T                 # a + t along = c + u (d - c)
+                if j != i and abs(np.linalg.det(cross)) > 1e-9:
+                    t, u = np.linalg.solve(cross, c - a)
+                    reach = 0.5 * other / long
+                    if -0.5 * thick <= t <= long + 0.5 * thick and -reach <= u <= 1.0 + reach:
+                        meets.append(float(np.clip(t, 0.0, long)))
+            if len(meets) >= 2 and max(meets) - min(meets) >= 2.0 * thick:
+                kept.append((way, a + min(meets) * along, a + max(meets) * along, thick))
+        same = len(kept) == len(ribs_) and all(np.allclose(p[1], q[1]) and np.allclose(p[2], q[2])
+                                               for p, q in zip(kept, ribs_))
+        ribs_ = kept
+        if same:
+            break
+    return [(way, tuple(map(float, a)), tuple(map(float, b)), thick) for way, a, b, thick in ribs_]
 
 
 def boss(size):
