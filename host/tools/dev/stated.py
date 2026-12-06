@@ -44,9 +44,9 @@ CEILING = {
     # could derive; 179: the elbow turned, its board and its hose's fittings in toward the body (`[mounts]` elbow);
     # 184: each shoulder pitch drive's inverter off the shoulder on the upper torso (`[boards]` shoulder);
     # 182: horizontal belly slats, 64 mm human stereo baseline, full round chest cups and two dorsal/belly hoops
-    # 31: a study of the coaxial build on drives as bought - which joints take which unit, the pieces printed
+    # 35: a study of the coaxial build on drives as bought - which joints take which unit, the pieces printed
     # solid: construction, none of it the solver's to derive
-    'machine/humanoids/gynoid_mesomorph_medium_bought.toml': 31,
+    'machine/humanoids/gynoid_mesomorph_medium_bought.toml': 35,
     'machine/humanoids/gynoid_mesomorph_medium_coax.toml': 188,
     'machine/humanoids/gynoid_mesomorph_medium_packs.toml': 2,
     'machine/humanoids/gynoid_mesomorph_medium_performance.toml': 9,
@@ -54,17 +54,19 @@ CEILING = {
     'machine/humanoids/gynoid_mesomorph_medium_s105.toml': 2,
     'machine/humanoids/gynoid_mesomorph_medium_s95.toml': 2,
     'machine/library/control.toml': 7,
-    # 11: datasheet wave-drive gearboxes (B, A, S, B45: diameter, ratio, efficiency, backlash, L10 life); 35: three
-    # planetary gearboxes as bought on their motors (P48_92, P48_80, P40_57), each its maker's sheet's eight
-    # figures - its mass and its momentary torque with them, stated where the wave boxes' are derived
-    'machine/library/gearboxes.toml': 35,
+    # 11: datasheet wave-drive gearboxes (B, A, S, B45: diameter, ratio, efficiency, backlash, L10 life); 27: two
+    # planetary gearboxes as bought on their motors (P36_96, P40_57), each its maker's table's eight figures -
+    # its mass and its momentary torque with them, stated where the wave boxes' are derived
+    'machine/library/gearboxes.toml': 27,
     'machine/library/inverters.toml': 40,
     # 64: the bus's robot hose ([hoses]: its radius, its weight, its two stiffnesses, its least bend, its damping)
     # and a board's leads ([leads]: a phase's, a bus's, a signal's - each its copper and its outside) - parts
-    # bought, no other value tells
-    'machine/library/materials.toml': 69,
-    # 80: the three bought units' motors (G8108, G6010, G4310), six figures each off their makers' sheets
-    'machine/library/motors.toml': 80,
+    # bought, no other value tells; 81: what a print is screwed together with ([fasteners]: a thread's clearance
+    # bore, its heat-set insert's bore and length, M3 to M6) - parts bought as well
+    'machine/library/materials.toml': 81,
+    # 82: the three bought units' motors (G8115, G8108, G4310), six figures each off their maker's table, and
+    # the two's rotor's share of their mass, which their maker's stated inertia gives
+    'machine/library/motors.toml': 82,
     'machine/library/propellers.toml': 15,
     # 85: physical atmosphere, indoor floor tribology, 15S LiPo cells, navigation sensors and boundary-layer wind
     'machine/library/world.toml': 85,

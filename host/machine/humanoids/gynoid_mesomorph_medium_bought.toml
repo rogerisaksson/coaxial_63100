@@ -1,17 +1,17 @@
 # The gynoid mesomorph medium on its coaxial calf (`extends`) with drives as they can be bought: a motor with a
-# planetary gearbox on it and no driver, the robot's own board on its back - where one turns fast enough for its
-# joint. A study beside the stock build, not it: its hips' pitch and its knees keep the stock stack, no bought
-# module of 150 N m and 116 rpm coming without a driver of its own.
+# planetary gearbox on it and no driver, the robot's own board on its back - the units' 96 mm under the board's
+# 100. A study beside the stock build, not it. One unit, 150 N m at 36:1, turns every joint that carries the robot -
+# its legs, its hips, its trunk -, its shoulders the same gearbox on the lighter motor, its elbows, neck and head
+# the small unit.
 extends = "gynoid_mesomorph_medium_coax"
 
 [drives.motors]
-G8108 = ["spine", "spine_roll", "waist", "hip_yaw", "hip_roll"]
-G6010 = ["shoulder", "ankle", "ankle_roll"]
+G8115 = ["spine", "spine_roll", "waist", "hip_yaw", "hip_roll", "hip", "knee", "ankle", "ankle_roll"]
+G8108 = ["shoulder"]
 G4310 = ["elbow", "neck", "head"]
 
 [drives.gearboxes]
-P48_92 = ["spine", "spine_roll", "waist", "hip_yaw", "hip_roll"]
-P48_80 = ["shoulder", "ankle", "ankle_roll"]
+P36_96 = ["spine", "spine_roll", "waist", "hip_yaw", "hip_roll", "hip", "knee", "ankle", "ankle_roll", "shoulder"]
 P40_57 = ["elbow", "neck", "head"]
 
 # The pieces that carry a drive's whole moment or the trunk's are printed solid, no core: each one's room carries

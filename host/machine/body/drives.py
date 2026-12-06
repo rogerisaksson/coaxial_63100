@@ -63,7 +63,7 @@ def wave_box(b_spec):
 
 FRAMES = {k: (m['can_m'], m['height_m'], m['kg'], m['ohm'], m['peak_nm'],
               float(m.get('rotor_kgm2', drivetrain.outrunner_inertia(
-                  m['kg'], m['can_m'], _ROTOR_RING, m['kv'], _KV_REF))))
+                  m['kg'], m['can_m'], m.get('ring_share', _ROTOR_RING), m['kv'], _KV_REF))))
           for k, m in _LIB['motors'].items()}
 KV = {k: m['kv'] for k, m in _LIB['motors'].items()}
 BOXES = {k: b['diameter_m'] for k, b in _LIB['gearboxes'].items()}

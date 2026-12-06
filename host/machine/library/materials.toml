@@ -60,3 +60,12 @@ bus = [0.005, 0.061, 3.0e-3, 2.1e-3, 0.020, 0.2]
 phase = [4.0, 0.0042]
 bus = [1.0, 0.0021]
 signal = [0.35, 0.0014]
+
+# What a print is screwed together with: a thread's clearance bore for its screw or its tie rod (ISO 273, medium),
+# and the heat-set insert that holds that screw in a print - its bore in the print, its length -, mm. The inserts'
+# as knurled tapered brass ones for thermoplastics commonly are: a guess till the bought ones are measured.
+[fasteners]
+M3 = [3.4, 4.0, 5.7]
+M4 = [4.5, 5.6, 8.1]
+M5 = [5.5, 6.4, 9.5]
+M6 = [6.6, 8.0, 12.7]
