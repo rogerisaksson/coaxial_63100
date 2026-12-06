@@ -1,0 +1,54 @@
+# written by tools/sim/legload.py --table --write, not by hand
+# What each joint of the build bore through the scenarios the robot stood (59 of 75): the most of its mean
+# over 20 ms on end - force along and moment about its outer segment's x, y and z, N and N m - and the
+# scenario of each (`at`).
+
+[knee]
+force = [165, 1068, 697]
+moment = [197, 36, 91]
+at = ["cross_slope", "play_turns", "falling_on_butt", "play_walk_leap", "tree", "cross_slope"]
+
+[elbow]
+force = [387, 1097, 749]
+moment = [34, 38, 95]
+at = ["mattress", "mattress", "mattress", "mattress", "mattress", "mattress"]
+
+[hip_yaw]
+force = [344, 917, 641]
+moment = [175, 66, 137]
+at = ["mattress", "cross_slope", "sit_to_stand", "cross_slope", "sit_to_stand", "cross_slope"]
+
+[hip_roll]
+force = [349, 990, 717]
+moment = [173, 61, 136]
+at = ["ice_told", "cross_slope", "sit_to_stand", "cross_slope", "cross_slope", "cross_slope"]
+
+[hip]
+force = [347, 1011, 520]
+moment = [173, 72, 125]
+at = ["ice_told", "cross_slope", "jumping_up", "cross_slope", "cross_slope", "cross_slope"]
+
+[spine_roll]
+force = [374, 674, 423]
+moment = [108, 40, 106]
+at = ["ice_told", "cross_slope", "bed_foot", "bed_leg", "mattress", "mattress"]
+
+[spine]
+force = [367, 613, 408]
+moment = [108, 42, 108]
+at = ["ice_told", "cross_slope", "bed_foot", "bed_leg", "cross_slope", "mattress"]
+
+[neck]
+force = [88, 171, 96]
+moment = [12, 2, 12]
+at = ["mattress", "mattress", "cross_slope", "cross_slope", "cross_slope", "mattress"]
+
+[head]
+force = [95, 173, 99]
+moment = [6, 1, 6]
+at = ["mattress", "mattress", "mattress", "cross_slope", "mattress", "mattress"]
+
+[shoulder]
+force = [498, 972, 465]
+moment = [100, 46, 222]
+at = ["mattress", "mattress", "mattress", "mattress", "mattress", "mattress"]

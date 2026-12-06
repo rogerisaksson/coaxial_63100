@@ -166,6 +166,13 @@ def print_table(name: str = ROBOT) -> dict[str, Any]:
     return dict(_toml(path)) if os.path.isfile(path) else {}
 
 
+def load_table(name: str = ROBOT) -> dict[str, Any]:
+    """What the build's joints bore through the scenarios it stood (`machine/body/loads/<name>.toml`, written by
+    `tools/sim/legload.py --table --write`), `{}` if it has none measured."""
+    path = os.path.join(HERE, 'body', 'loads', name + '.toml')
+    return dict(_toml(path)) if os.path.isfile(path) else {}
+
+
 def body_sources(name=ROBOT):
     """All `.toml` and Python solver files governing humanoid `name`'s static body compilation."""
     body_dir, solv_dir = os.path.join(HERE, 'body'), os.path.join(HERE, 'solver')

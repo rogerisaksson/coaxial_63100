@@ -85,11 +85,21 @@ def stated():
     return abs((z2 - z1) * y1 - (y2 - y1) * z1) / math.hypot(y2 - y1, z2 - z1)
 
 
+def measured(joint):
+    """What `joint` bore, as its mount is sized for it: the build's own where its loads are measured
+    (`mechatronics.load_table`: about its outer segment's x its swing, about z across it, about y its length's,
+    along y its axial), else MEASURED's."""
+    from machine.body import mechatronics
+    row = mechatronics.load_table().get(joint)
+    return MEASURED[joint] if row is None else {
+        'swing': row['moment'][0], 'lateral': row['moment'][2], 'torsion': row['moment'][1], 'axial': row['force'][1]}
+
+
 def loads(joint='knee'):
     """The joint's loads at the margin: the swing (no less than its drive's peak), the lateral and the torsion,
     N mm; the axial, N."""
     from machine.body import drives, structural
-    k, got = structural.MARGIN, MEASURED[joint]
+    k, got = structural.MARGIN, measured(joint)
     return {'swing': k * 1e3 * max(got['swing'], drives.peak(joint)), 'lateral': k * 1e3 * got['lateral'],
             'torsion': k * 1e3 * got['torsion'], 'axial': k * got['axial']}
 

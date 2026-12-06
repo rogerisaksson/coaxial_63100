@@ -4,6 +4,7 @@
     python -X utf8 tools/sim/legload.py [names ...] [--joint knee|elbow|ankle] [--json]
     python -X utf8 tools/sim/legload.py [names ...] --all [--json]
     python -X utf8 tools/sim/legload.py [names ...] --table [--jobs N] [--json]     # --json: its rows too
+    python -X utf8 tools/sim/legload.py --table --write      # the build's loads laid (machine/body/loads/)
 
 Each scenario (`scenarios.SCENARIOS`) runs as falls.py runs it. Each pass, MuJoCo's interaction force of each outer
 segment (OUTER: the shank, the forearm) with the one before it (`cfrc_int`, after `mj_rnePostConstraint`) is moved
@@ -201,6 +202,32 @@ def table(rows):
     return out
 
 
+def text(told, rows):
+    """The build's loads file: each joint's six as its mount is sized for them (`table`'s mean), and where."""
+    lines = ['# written by tools/sim/legload.py --table --write, not by hand',
+             '# What each joint of the build bore through the scenarios the robot stood (%d of %d): the most of its mean'
+             % (sum(r['stood'] for r in rows), len(rows)),
+             "# over %.0f ms on end - force along and moment about its outer segment's x, y and z, N and N m - and the"
+             % (1e3 * MEAN_S), '# scenario of each (`at`).']
+    for joint, got in told.items():
+        lines += ['', '[%s]' % joint, 'force = [%s]' % ', '.join('%.0f' % v for v in got['mean'][:3]),
+                  'moment = [%s]' % ', '.join('%.0f' % v for v in got['mean'][3:]),
+                  'at = [%s]' % ', '.join('"%s"' % name for name in got['in'])]
+    return '\n'.join(lines) + '\n'
+
+
+def path(robot):
+    """Where a build's loads file lies."""
+    from machine.body import mechatronics
+    return os.path.join(mechatronics.HERE, 'body', 'loads', robot + '.toml')
+
+
+def outputs():
+    """[path]: each build's loads file there is."""
+    from machine.body import mechatronics
+    return [path(robot) for robot in mechatronics.robots() if os.path.exists(path(robot))]
+
+
 def _tabled(names, jobs):
     """`borne`'s rows of the scenarios `names`, each run in a process of its own, `jobs` at once."""
     import subprocess
@@ -281,12 +308,20 @@ def main(argv=None):
     parser.add_argument('--joint', default='knee', choices=('knee', 'elbow', 'ankle'))
     parser.add_argument('--all', action='store_true')
     parser.add_argument('--table', action='store_true')
+    parser.add_argument('--write', action='store_true', help="with --table: the build's loads file laid")
     parser.add_argument('--jobs', type=int, default=8)
     args = parser.parse_args(argv)
     if args.table:
         from tools.sim import scenarios
         rows = _tabled(args.names or list(scenarios.SCENARIOS), args.jobs)
         told = table(rows)
+        if args.write:
+            from machine.body import mechatronics
+            from tools.cores import written
+            os.makedirs(os.path.dirname(path(mechatronics.ROBOT)), exist_ok=True)
+            written(path(mechatronics.ROBOT), text(told, rows))
+            print(path(mechatronics.ROBOT))
+            return 0
         if args.json:
             print(json.dumps({'rows': rows, 'table': told}))
             return 0

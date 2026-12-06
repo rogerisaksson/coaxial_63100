@@ -111,12 +111,12 @@ ARM_CUT = (0.016, 0.038)
 
 def loads():
     """The hip's loads at the margin: {'force': (x, y, z) N, 'moment': (x, y, z) N mm}, each moment no less than its
-    drive's own peak."""
-    from machine.body import drives, structural
-    k = structural.MARGIN
+    drive's own peak - the build's own where its loads are measured (`mechatronics.load_table`), else MEASURED."""
+    from machine.body import drives, mechatronics, structural
+    k, bore = structural.MARGIN, mechatronics.load_table().get('hip', MEASURED)
     peaks = [drives.peak(j) for j in ('hip', 'hip_yaw', 'hip_roll')]
-    return {'force': tuple(k * f for f in MEASURED['force']),
-            'moment': tuple(k * 1e3 * max(got, own) for got, own in zip(MEASURED['moment'], peaks))}
+    return {'force': tuple(k * f for f in bore['force']),
+            'moment': tuple(k * 1e3 * max(got, own) for got, own in zip(bore['moment'], peaks))}
 
 
 def _cans(joint):
