@@ -287,8 +287,8 @@ def _box_mm(xr, yr, zr, col, ch=0.6):
 def occipital_panels():
     """Return `{panel_name: tris}` for occipital plates, nape yoke and X-truss."""
     p, off, xc = cfg(), cfg()['crown_off'] + 2.05, (44, 48, 54)
-    ru_l = _sc_band_plate(7, 6, 0.308, 0.906, off, use_arch=True)
-    rl_l = _sc_band_plate(9, 8, 0.308, 0.906, off, use_arch=True)
+    ru_l = _sc_band_plate(7, 6, 0.220, 0.906, off, use_arch=True)
+    rl_l = _sc_band_plate(9, 8, 0.155, 0.906, off, use_arch=True)
     ru_r, rl_r = mirror_x(ru_l), mirror_x(rl_l)
     yoke = _flat_plate((0.0, fr.HEAD_CENTER_Y - 31.0, -86.0 * p['zb_scale']), (0.0, -0.20, -0.980),
                        [(-33.5, 11.5), (33.5, 11.5), (31.0, -18.5), (14.5, -18.5),
