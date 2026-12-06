@@ -4,6 +4,7 @@ Every stage moves one family of fitted data and keeps a move only when the pictu
 `crown` fits the dome's radial offset field (`face_vault`): dome samples on the contour generator are projected into
 each reference camera, their silhouette error is read off the reference silhouette's distance field, and the field
 takes the regularised least-squares lift that closes it, until the crown's edges sit on all four silhouettes.
+`face` fits the face plates' depth to their edges in the side and 3/4 views (`face_stereo`).
 `python -m tools.render.face_loop --ref-dir DIR [--iters N] [--write]` runs the loop and bakes the fit.
 """
 import argparse
@@ -18,7 +19,7 @@ if __package__ in (None, ''):
 import numpy as np  # noqa: E402
 from scipy import ndimage  # noqa: E402
 
-from tools.render import face_built as fb, face_cranium as fc, face_delta as fd, face_invariants as fi, face_junctions as fj, face_laid as fl, face_pixels as fp, face_ray as fr, face_vault as fv  # noqa: E402
+from tools.render import face_built as fb, face_cranium as fc, face_delta as fd, face_hull as fhull, face_invariants as fi, face_junctions as fj, face_laid as fl, face_pixels as fp, face_ray as fr, face_stereo as fs, face_vault as fv  # noqa: E402
 
 #: Posed keys whose triangles follow the crown tables; the rest of the head is rastered from one build per run.
 CROWN_KEYS = ('cranium_dome', 'cranium_occipital', 'inner_liner')
@@ -370,21 +371,31 @@ def _chain(tables):
     os.environ['FACE_VAULT_JSON'] = json.dumps({**json.loads(os.environ.get('FACE_VAULT_JSON') or '{}'), **tables})
 
 
-def main(argv=None):
-    """Run the loop's stages against the reference pictures; `--write` bakes the fit into `face_vault`.
+def _chain_grids(grids):
+    """Carry fitted panel grids to the next stage through `FACE_HULL_JSON`; returns the merged grids."""
+    cur = dict(fhull.hull_state()['panel_grids'])
+    cur.update({k: tuple(tuple(float(x) for x in r) for r in np.asarray(g, float)) for k, g in grids.items()})
+    os.environ['FACE_HULL_JSON'] = fhull.dumps_hull({'panel_grids': cur})
+    return cur
 
-    `all` cycles crown and layout until a cycle no longer lowers the wrong pixels by `--gain`."""
+
+def main(argv=None):
+    """Run the loop's stages against the reference pictures; `--write` bakes the fit into `face_vault` and the face
+    plates' grids into `face_hull`.
+
+    `all` cycles crown, layout and face until a cycle no longer lowers the wrong pixels by `--gain`."""
     ap = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     ap.add_argument('--ref-dir', required=True, help='robot_face_1 reference pictures')
-    ap.add_argument('--stage', choices=('crown', 'layout', 'all'), default='all', help='stages to run')
+    ap.add_argument('--stage', choices=('crown', 'layout', 'face', 'all'), default='all', help='stages to run')
     ap.add_argument('--iters', type=int, default=12, help='crown stage iterations')
+    ap.add_argument('--face-iters', type=int, default=6, help='face stage iterations')
     ap.add_argument('--rounds', type=int, default=8, help='layout stage rounds')
     ap.add_argument('--cycles', type=int, default=4, help='crown + layout cycles of the full loop')
     ap.add_argument('--gain', type=float, default=0.002, help='least share a cycle must gain to go on')
     ap.add_argument('--jobs', type=int, default=0, help='layout workers (default: half the cores)')
     ap.add_argument('--write', action='store_true', help='bake the fit into face_vault')
     args = ap.parse_args(argv)
-    last = None
+    last, grids = None, None
     for cyc in range(args.cycles if args.stage == 'all' else 1):
         if args.stage in ('crown', 'all'):
             _chain({'dr': crown_flow(args.ref_dir, args.iters).tolist()})
@@ -392,12 +403,18 @@ def main(argv=None):
             lay, wrong = layout_search(args.ref_dir, args.rounds, args.jobs or None)
             _chain(lay)
             print('cycle %d: wrong %d px' % (cyc + 1, wrong), flush=True)
+        if args.stage in ('face', 'all'):
+            grids = _chain_grids(fs.face_flow(args.ref_dir, args.face_iters, log=lambda s: print(s, flush=True)))
+        if args.stage == 'all':
             if last is not None and wrong > last * (1.0 - args.gain):
                 break
             last = wrong
     if args.write:
         fv.bake(dict(fv.spec()))
         print('baked', json.dumps({k: v for k, v in fv.spec().items() if k != 'dr'}))
+        if grids is not None:
+            fhull.bake_hull_into_source({'panel_grids': grids})
+            print('baked face grids', ', '.join(p[1] for p in fs.PLATES))
 
 
 if __name__ == '__main__':

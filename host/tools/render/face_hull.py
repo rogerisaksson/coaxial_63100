@@ -14,59 +14,8 @@ if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools.render import face_honeycomb as fh, face_ray as fr  # noqa: E402
+from tools.render.face_hull_packed import CAM_DELTAS, HULL_PACKED  # noqa: E402
 
-#: Per-camera native-resolution 6-DoF calibration `(dfov, dtx, dty, dtz, dcx_px, dcy_px)`.
-CAM_DELTAS: dict[str, tuple[float, ...]] = {
-    'front': (0.0000, 0.0000, 0.0000, 0.0000, 3.5000, 1.5000),
-    'profile90': (0.0280, -0.1120, 0.6600, 0.0000, -5.7850, 0.2850, -0.4900),
-    'threeQuarter': (0.6971, -4.4615, -0.0750, -0.9525, -2.4850, -1.2850, -1.1200),
-    'rear': (1.0540, 0.2920, 0.1050, 1.2000, 1.8050, -11.0850, 0.1400),
-}
-
-#: Byte-delta 2D-Lorenzo compressed base64 tables (`head_dr`, `neck_xz`, `panel_grids`, `front_outer_x`).
-HULL_PACKED = (
-    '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'
-    '/ECJHzz/s+c/aoucng=='
-)
 
 HEAD_NY, HEAD_NPHI = 36, 32
 NECK_NY, NECK_NPHI = 40, 32
@@ -386,14 +335,14 @@ def build_neck_and_bust_shells(bust_rx=1.020):
 
 
 def bake_hull_into_source(data):
-    """Compress and write converged `cam_deltas` and `HULL_PACKED` into `face_hull.py`."""
+    """Compress and write converged `cam_deltas` and `HULL_PACKED` into `face_hull_packed.py`."""
     global CAM_DELTAS, HULL_PACKED
     cur = hull_state()
     cd = {k: tuple(round(float(x), 4) for x in data.get('cam_deltas', cur['cam_deltas'])[k]) for k in CAM_DELTAS}
     pk = pack_tables_hex(*(data.get(k, cur[k]) for k in ('head_dr', 'neck_xz', 'panel_grids', 'front_outer_x')))
     hp = 'HULL_PACKED = (\n' + '\n'.join(f"    '{pk[i:i + 92]}'" for i in range(0, len(pk), 92)) + '\n)' if pk else "HULL_PACKED = ''"
     cl = ['CAM_DELTAS: dict[str, tuple[float, ...]] = {'] + [f"    '{k}': ({', '.join(f'{x:.4f}' for x in v)})," for k, v in cd.items()] + ['}']
-    p = pathlib.Path(__file__)
+    p = pathlib.Path(__file__).with_name('face_hull_packed.py')
     s = re.sub(r'CAM_DELTAS:\s*dict\[[^\n]+\n(?:\s+[^\n]+\n)*\}', '\n'.join(cl), p.read_text(encoding='utf-8'), count=1)
     p.write_text(re.sub(r"HULL_PACKED\s*=\s*(?:''|\(\n(?:\s+'[^']*'\n)+\))", hp, s, count=1), encoding='utf-8', newline='\n')
     CAM_DELTAS, HULL_PACKED, _BAKED_CACHE[:], _HULL_CACHE[:] = cd, pk, [None, None], [None, None]

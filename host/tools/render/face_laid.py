@@ -77,6 +77,12 @@ def _eval_ocheek_z(x, y):
     return _eval_midface_z(ax, fy) * (1.0 - wb) + _eval_brow_z(ax, fy) * wb - ey - 1.9 * s(50.0, 59.0, ax) * s(134.0, 152.0, fy) - lat
 
 
+def plate_z(pid):
+    """Surface z(x, y) mm of the plates on panel grid `pid`: their law plus the fitted grid offset."""
+    law = {'face-brows': _eval_brow_z, 'face-inner-cheeks': _eval_icheek_z, 'face-outer-cheeks': _eval_ocheek_z, 'forehead-wings': eval_cranio_z}[pid]
+    return lambda x, y: law(x, y) + fhull.panel_offset(pid, float(x), float(y))
+
+
 def _eval_mouth_base(x, y):
     p, fy = fc.cfg(), float(y)
     t, r2 = (fy - 88.0) / 18.0, (float(x) / 30.0) ** 2
@@ -214,11 +220,10 @@ def _front_plate(ln, fn_z, col=SHELL_CF, rim=CRANIUM_RIM, bd=0.68, th=3.6, cr=6.
 
 
 def frontal_panels():
-    po, fp = fhull.panel_offset, _front_plate
-    eb = lambda x, y: _eval_brow_z(x, y) + po('face-brows', x, y)
+    po, fp, eb = fhull.panel_offset, _front_plate, plate_z('face-brows')
     ed = lambda x, y: eval_cranio_z(x, y) + 0.30 + 0.70 * max(0.0, 1.0 - abs(x) / 13.5 - abs(y - 178.5) / 14.5) + po('forehead-diamond', x, y)
     return {'brow_amber_keystone': fp('DIAMOND_LOOP', ed, AMBER_GOLD, AMBER_DARK, 0.46, 2.3, bev=0.85),
-            'brow_amber_tiara': fp('TIARA_LOOP', lambda x, y: eval_cranio_z(x, y) + po('forehead-wings', x, y), AMBER_GOLD, AMBER_DARK, 0.46, 2.3, 0.0, bev=0.85),
+            'brow_amber_tiara': fp('TIARA_LOOP', plate_z('forehead-wings'), AMBER_GOLD, AMBER_DARK, 0.46, 2.3, 0.0, bev=0.85),
             'forehead_porcelain_L': fp('BROW_L_LOOP', eb, SHELL_CF, CRANIUM_RIM, 0.40, 1.85, 3.2, 'brow', 1.0, 0.75),
             'forehead_porcelain_R': fp('BROW_R_LOOP', eb, SHELL_CF, CRANIUM_RIM, 0.40, 1.85, 3.2, 'brow', -1.0, 0.75)}
 
@@ -229,10 +234,8 @@ def cheek_and_nose_panels():
     sx = p.get('nose_wx', 1.000)
     n_lp = [(450.0 + (px - 450.0) * sx, py) for px, py in fcon.active_loop('NOSE_LOOP')]
     n_hl = ff.sculpt_nose_holes(fcon.active_holes('NOSE_LOOP'), sx)
-    po, s = fhull.panel_offset, fc._sstep
-    e_ic = lambda x, y: _eval_icheek_z(x, y) + po('face-inner-cheeks', float(x), float(y))
-    e_oc = lambda x, y: _eval_ocheek_z(x, y) + po('face-outer-cheeks', float(x), float(y))
-    e_br = lambda x, y: _eval_brow_z(x, y) + po('face-brows', float(x), float(y))
+    s = fc._sstep
+    e_ic, e_oc, e_br = plate_z('face-inner-cheeks'), plate_z('face-outer-cheeks'), plate_z('face-brows')
 
     def eval_nz(x, y):
         fx, ax, fy = float(x), abs(float(x)), float(y)

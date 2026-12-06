@@ -69,6 +69,11 @@ def class_pack():
 
 def our_classes(preset_id, pack, lr):
     """Our class map through the reference camera `preset_id`."""
+    return our_classes_depth(preset_id, pack, lr)[0]
+
+
+def our_classes_depth(preset_id, pack, lr):
+    """Our class map through the reference camera `preset_id`, and the raster's `ooz` depth (0 uncovered)."""
     pos, mat = pack
     m, cam, centre = fr.gpu_camera_for(preset_id, fl.anchors()[2], mult=1.0, cam_delta=fd._cam_delta_for(preset_id))
     nrm = np.broadcast_to((np.asarray(m, np.float32).reshape(3, 3).T @ np.array([0.0, 0.0, 1.0], np.float32))[None, :], pos.shape).copy()
@@ -76,7 +81,7 @@ def our_classes(preset_id, pack, lr):
     d, rgba = lr.raster(pos, nrm, np.zeros((len(pos), 2), np.float32), mat, np.arange(len(pos), dtype=np.uint32).reshape(-1, 3),
                         m, cam, centre, reach)
     rgb = rgba[..., :3].astype(np.int32)
-    return np.where((d > 0.0) & (rgb.max(2) > 18), np.choose(np.argmax(rgb, 2), (DARK, AMBER, LIGHT)), BG)
+    return np.where((d > 0.0) & (rgb.max(2) > 18), np.choose(np.argmax(rgb, 2), (DARK, AMBER, LIGHT)), BG), d
 
 
 def _top_dev(rf, of):

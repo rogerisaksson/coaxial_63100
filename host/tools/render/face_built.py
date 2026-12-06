@@ -321,21 +321,25 @@ def fast_hull_clear():
     return nc == 0 and mc == 0
 
 
+def preset_crossings(name):
+    """Crossing triangles between the parts that must stay apart (plates, eyes, lids, mouth, liner) in `name`."""
+    from tools.render import clips
+    p = head_parts(**PRESETS[name], plates=True)
+    st, mv, ey, pl = _preset_groups(p)
+    return int(clips.crossed(mv, st)
+               + clips.crossed(p['left_upper_lid'] + p['right_upper_lid'], p['left_lower_lid'] + p['right_lower_lid'])
+               + clips.crossed(p['oled_mouth_graphic'], p['oled_bezel']) + clips.crossed(ey, pl + p['compute_heatsink'])
+               + clips.crossed(p['oled_bezel'], p['left_maxilla'] + p['right_maxilla'] + p['oled_screen'])
+               + clips.crossed(p['cranium_dome'], p['cranium_frontal'] + p['cranium_occipital'])
+               + clips.crossed(p['left_ear_mic'] + p['right_ear_mic'], pl) + clips.crossed(p['compute_heatsink'], pl)
+               + clips.crossed(ey, p['chassis'] + p['inner_liner']))
+
+
 def checked():
     """Verify zero crossings, C1 neck clearance, baseline and manifolds."""
     from machine.eyes import gimbal, stereo
     from tools.render import clips, solids
-    np, pc = fl.np_mod(), {}
-    for nm_ in PRESETS:
-        p = head_parts(**PRESETS[nm_], plates=True)
-        st, mv, ey, pl = _preset_groups(p)
-        pc[nm_] = int(clips.crossed(mv, st)
-                      + clips.crossed(p['left_upper_lid'] + p['right_upper_lid'], p['left_lower_lid'] + p['right_lower_lid'])
-                      + clips.crossed(p['oled_mouth_graphic'], p['oled_bezel']) + clips.crossed(ey, pl + p['compute_heatsink'])
-                      + clips.crossed(p['oled_bezel'], p['left_maxilla'] + p['right_maxilla'] + p['oled_screen'])
-                      + clips.crossed(p['cranium_dome'], p['cranium_frontal'] + p['cranium_occipital'])
-                      + clips.crossed(p['left_ear_mic'] + p['right_ear_mic'], pl) + clips.crossed(p['compute_heatsink'], pl)
-                      + clips.crossed(ey, p['chassis'] + p['inner_liner']))
+    np, pc = fl.np_mod(), {nm_: preset_crossings(nm_) for nm_ in PRESETS}
     bf = head_parts(blink=1.0, plates=True)
     lshut = int(clips.crossed(bf['left_upper_lid'] + bf['right_upper_lid'], bf['left_lower_lid'] + bf['right_lower_lid']))
     nc, mc = _neck_mount_cross((('neutral', 0.0, 0.0), ('speaking', 0.0, 0.0), ('neutral', 60.0, 0.0), ('speaking', -60.0, 25.0)))
