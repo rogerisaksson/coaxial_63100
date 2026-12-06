@@ -23,9 +23,13 @@ PLATES = (('BROW_R_LOOP', 'face-brows', fp.LIGHT, 0.0), ('OCHEEK_R_LOOP', 'face-
 HELD = ('DIAMOND_LOOP', 'NOSE_LOOP', 'MOUTH_LOOP', 'CHIN_LOOP', 'EYE_CUP_R_LOOP', 'ICHEEK_R_LOOP')
 #: Weight holding a grid node that may not move.
 HOLD_W = 1e6
-#: Grids that move as one profile along |x|: the tiara band is narrow and glossy, and a depth change varying across
-#: it dents its shading.
+#: Grids that move as a profile along |x| with a linear tilt across y: the tiara band is narrow and glossy, so a depth
+#: change curving across it dents its shading, while a tilt lets its lower edge follow the brows' rear ends and its
+#: own rear end stay.
 TIED = frozenset(('forehead-wings',))
+#: Plates held along their top edge (samples whose inward normal points down the front picture more than this): the
+#: crown's front arc and the crown-tiara gap are measured on the tiara's top edge, so the band tilts about it.
+PIVOT = {'forehead-wings': 0.7}
 VIEWS = (('SIDE', 'profile90'), ('PERSP', 'threeQuarter'))
 #: Loop resampling (front px), reference edge search reach (px), and the front-picture distance under which two
 #: loops share a seam (robot_face_1's white seams are 7.5-10 px).
@@ -186,6 +190,13 @@ def seam_rows():
                 out.append((pid_a, xa, ya, pb, xb, yb, z_a - z_b if frozenset((pid_a, pb)) in AUDITED else 0.0))
             else:
                 out.append((pid_a, xa, ya, None, xa, ya, 0.0))
+    for loop, p, _c, _x in PLATES:
+        if p in PIVOT:
+            pts, nrm = plate_samples(loop)
+            for (px_, py_), (_nx, ny) in zip(pts, nrm):
+                if ny > PIVOT[p]:
+                    x, y, _z = fr.project_ray_z(px_, py_, FRONT, fl.plate_z(p))[0]
+                    out.append((p, x, y, None, x, y, 0.0))
     return out
 
 
@@ -251,8 +262,12 @@ def solve(rows, seams, step=STEP):
         for k in range(nn):
             if u0 + (u1 - u0) * (k % n) / (n - 1) < x_free or not shape.flat[k]:
                 mat[blk[p] + k, blk[p] + k] += HOLD_W
-        tie = np.zeros((nn, n if p in TIED else nn))
-        tie[np.arange(nn), np.arange(nn) % n if p in TIED else np.arange(nn)] = 1.0
+        k = np.arange(nn)
+        if p in TIED:
+            tie = np.zeros((nn, 2 * n))
+            tie[k, k % n], tie[k, n + k % n] = 1.0, 2.0 * (k // n) / (n - 1) - 1.0
+        else:
+            tie = np.eye(nn)
         red.append(tie)
     r = np.zeros((size, sum(t.shape[1] for t in red)))
     col = 0
