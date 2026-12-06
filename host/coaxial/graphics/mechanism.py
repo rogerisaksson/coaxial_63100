@@ -13,7 +13,7 @@ import math
 
 from coaxial.graphics import bells, drums
 from coaxial.graphics.lit import paint
-from coaxial.graphics.shapes import drum, ellipsoid, limb, loft
+from coaxial.graphics.shapes import drum, ellipsoid, limb, loft, rims
 from machine.body import build, drives, figure, linkage
 from machine.body.skeleton import BOOM, HUNG, collars, gimbal, held, runs, trunk
 from machine.body.figure import ANKLE_H, BALL, FOREARM, HEEL, SHANK, THIGH, UPPER_ARM
@@ -25,7 +25,7 @@ CARBON, ROD, STEEL, POLYMER = (92, 94, 106), (214, 214, 224), (246, 246, 246), (
 #: A spur pair's face width, m (`linkage.GEARS`): its pinion on its drive's output face, its wheel
 #: on the joint's axis, their pitch circles meeting.
 SPUR_T = 0.008
-#: A board's laminate, green; a motor by its frame.
+#: A board's laminate, green; a motor by its frame - one the table names not as its gearbox, a bought unit.
 PCB = (40, 120, 70)
 SIZED = {'U8': (72, 140, 224), 'U10': (48, 96, 196), 'U12': (36, 64, 160), 'MN6007': (60, 190, 170),
          'R80': (200, 110, 70), 'R60': (220, 150, 90)}
@@ -36,9 +36,9 @@ GEARBOX = (150, 152, 160)
 PARTED = {'board': 'inv_', 'motor': 'drive_', 'gear': 'gear_'}
 
 #: The stick figure's inks: the skeleton's, the cranks' and rods', the ball joints'; a wire
-#: cylinder's rims RIM points round, a ball joint a cross BALL_R across; a bone broken RELEASE_GAP
+#: cylinder's rims (`shapes.rims`), a ball joint a cross BALL_R across; a bone broken RELEASE_GAP
 #: clear either side of its quick-release, the collar in its polymer.
-BONE_INK, ROD_INK, BALL_INK, RIM = (200, 200, 206), (250, 150, 60), (255, 255, 255), 10
+BONE_INK, ROD_INK, BALL_INK = (200, 200, 206), (250, 150, 60), (255, 255, 255)
 RELEASE_GAP = 0.006
 #: On the robot's shell a quick-release's band stands RELEASE_PROUD_M proud of it (`bands`).
 RELEASE_PROUD_M = 0.001
@@ -150,7 +150,7 @@ def parts(bare=False):
         kind = drives.of(joint)[0]
         axis, _half = drums.AXES[joint]
         letter = 'xyz'[[abs(a) for a in axis].index(1.0)]
-        ink = {'board': paint(PCB), 'motor': paint(SIZED[kind]), 'gear': paint(GEARBOX)}
+        ink = {'board': paint(PCB), 'motor': paint(SIZED.get(kind, GEARBOX)), 'gear': paint(GEARBOX)}
         out += [(PARTED[part] + joint, parent, (), tuple(o + a * at for o, a in zip(offset, axis)), 0.0,
                  (part == 'motor' and bells.turned(kind, radius, long, letter, sum(axis), ink[part]))
                  or drum(radius, long, letter, ink[part]))
@@ -291,7 +291,7 @@ def belts(np, placed):
                             spot + turn @ np.array([out_x, b[0], b[1]])))
             axis = turn @ np.array([1.0, 0.0, 0.0])
             for c, r in ((c1, r1), (c2, r2)):
-                out += _rims(np, spot + turn @ np.array([out_x, c[0], c[1]]), axis, r,
+                out += rims(np, spot + turn @ np.array([out_x, c[0], c[1]]), axis, r,
                              BELT_W / 2.0)
     return out
 
@@ -348,19 +348,6 @@ def posed(parts_, placed, angles, frames):
         frames[at['rod_' + joint]] = _along(np, pin, ball)
 
 
-def _rims(np, centre, axis, radius, half):
-    """A wire cylinder about `axis` through `centre`: its two rims and four sides, [(a, b)]."""
-    w = np.array([1.0, 0.0, 0.0]) if abs(axis[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
-    u = np.cross(axis, w)
-    u /= np.linalg.norm(u)
-    v = np.cross(axis, u)
-    round_ = [radius * (np.cos(t) * u + np.sin(t) * v)
-              for t in np.linspace(0.0, 2.0 * np.pi, RIM, endpoint=False)]
-    ends = [centre - axis * half, centre + axis * half]
-    out = [(end + round_[k], end + round_[(k + 1) % RIM]) for end in ends for k in range(RIM)]
-    return out + [(ends[0] + round_[k], ends[1] + round_[k]) for k in range(0, RIM, RIM // 4)]
-
-
 def wires(parts_, frames):
     """[(a (n, 3), b (n, 3), ink)]: the stick figure's segments, world, in layers drawn in order -
     each bone from its parent's joint to its own, the shoulders off the torso's top, the head, the
@@ -380,7 +367,7 @@ def wires(parts_, frames):
             rods += [(spot + turn @ np.array((s * a[0],) + a[1:]),
                       spot + turn @ np.array((s * b[0],) + b[1:])) for a, b, _r in tubes]
             for c, axis, r, half in rings:
-                rods += _rims(np, spot + turn @ np.array((s * c[0],) + c[1:]),
+                rods += rims(np, spot + turn @ np.array((s * c[0],) + c[1:]),
                               turn @ np.eye(3)['xyz'.index(axis)], r, half)
     for name, parent, *_rest in parts_[:len(figure.SEGMENTS)]:
         if parent == 'pelvis' and name.endswith('_thigh'):
@@ -413,9 +400,9 @@ def wires(parts_, frames):
             axis, _half = drums.AXES[joint]
             part = {'drive': 'motor', 'gear': 'gear', 'inv': 'board'}[prefix]
             _p, radius, _at, long = next(r for r in drives.along(joint) if r[0] == part)
-            ink = {'motor': SIZED[drives.of(joint)[0]], 'gear': GEARBOX, 'board': PCB}[part]
+            ink = {'motor': SIZED.get(drives.of(joint)[0], GEARBOX), 'gear': GEARBOX, 'board': PCB}[part]
             drives_.setdefault(ink, []).extend(
-                _rims(np, spot, turn @ np.asarray(axis, float), radius, long / 2.0))
+                rims(np, spot, turn @ np.asarray(axis, float), radius, long / 2.0))
         elif name.startswith(('crank_', 'rod_', 'rodb_')):
             rods.append((spot, spot + turn @ np.array([0.0, -1.0, 0.0])))
         elif name.startswith(('pin_', 'end_')):
@@ -423,14 +410,14 @@ def wires(parts_, frames):
         elif name.startswith(('bevel_', 'bevelo_')):
             _seg, _d, letter, _o, r = _bevel(name.split('_', 1)[1])
             axis = np.eye(3)['xyz'.index(letter if name.startswith('bevel_') else 'x')]
-            rods += _rims(np, spot, turn @ axis, r, linkage.BEVEL_T / 2.0)
+            rods += rims(np, spot, turn @ axis, r, linkage.BEVEL_T / 2.0)
         elif name.startswith(('pinion_', 'spur_')):
             _seg, _p, r, _w, big = _spurs(name.split('_', 1)[1])
-            rods += _rims(np, spot, turn @ np.array([0.0, 0.0, 1.0]),
+            rods += rims(np, spot, turn @ np.array([0.0, 0.0, 1.0]),
                           r if name.startswith('pinion_') else big, SPUR_T / 2.0)
         elif name.startswith('release_'):
             _y, radius, length, _kg = build.RELEASES[name.split('_', 2)[2]]
-            releases += _rims(np, spot, turn @ np.array([0.0, 1.0, 0.0]), radius, length / 2.0)
+            releases += rims(np, spot, turn @ np.array([0.0, 1.0, 0.0]), radius, length / 2.0)
     placed = {p[0]: f for p, f in zip(parts_[:len(figure.SEGMENTS)], frames)}
     layers = [(bones, BONE_INK)] + [(lines, ink) for ink, lines in drives_.items()]
     layers += [(rods + belts(np, placed), ROD_INK), (balls, BALL_INK), (releases, POLYMER)]

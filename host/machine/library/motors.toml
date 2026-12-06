@@ -111,3 +111,35 @@ flux_vs = 0.00207
 pole_pairs = 14
 viscous_nms = 8.0e-4
 
+# Bought with a planetary gearbox on it and no driver (`gearboxes.toml`'s P boxes): the motor's share of the module -
+# its can its stator's width as the module's name tells it (81, 60, 43 mm) and its magnets' ring round that, its
+# height what its gearbox leaves of the module's length, its mass a guess from bare outrunners on such a stator
+# till one is weighed apart -, its winding and its peak from the module's own figures through its ratio at 0.9:
+# N m an amp at its output and its stall torque, its line-to-line ohm as its page has it.
+
+# of the module GIM8108-48: 6.0 N m/A and 132 N m at its output, 48:1
+[G8108]
+can_m = 0.0870
+height_m = 0.0220
+kg = 0.254
+ohm = 0.670
+peak_nm = 3.06
+kv = 59.5
+
+# of the module GIM6010-48: 2.82 N m/A and 66 N m at its output, 48:1
+[G6010]
+can_m = 0.0680
+height_m = 0.0200
+kg = 0.150
+ohm = 0.420
+peak_nm = 1.53
+kv = 126.7
+
+# of the module GIM4310-40: 1.79 N m/A and 30.6 N m at its output, 40:1
+[G4310]
+can_m = 0.0500
+height_m = 0.0160
+kg = 0.080
+ohm = 0.270
+peak_nm = 0.85
+kv = 166.3

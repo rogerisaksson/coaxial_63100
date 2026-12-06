@@ -23,3 +23,41 @@ diameter_m = 0.050
 [B45]
 extends = "B"
 ratio = 45.0
+
+# Planetary gearboxes as bought on their motors, no driver (`motors.toml`'s G frames), their figures their modules'
+# own where a page gives them: the module's width, its ratio, its backlash (15 arcmin), the rest of its mass past
+# its motor's share, its stall torque its momentary one; its length what the motor's height leaves of the
+# module's. Their efficiency 0.9 as the wave boxes' till one is measured.
+
+# GIM8108-48: 92 x 62 mm, 762 g, 45 N m rated, 132 at stall
+[P48_92]
+diameter_m = 0.092
+ratio = 48.0
+efficiency = 0.90
+backlash_deg = 0.25
+l10_cycles = 2.0e6
+mass_kg = 0.508
+shock_nm = 132.0
+length_m = 0.040
+
+# GIM6010-48: 80 x 56.5 mm, 759 g, 30 N m rated, 66 at stall
+[P48_80]
+diameter_m = 0.080
+ratio = 48.0
+efficiency = 0.90
+backlash_deg = 0.25
+l10_cycles = 2.0e6
+mass_kg = 0.609
+shock_nm = 66.0
+length_m = 0.0365
+
+# GIM4310-40: 57 x 46 mm, 337 g, 8.5 N m rated, 30.6 at stall
+[P40_57]
+diameter_m = 0.057
+ratio = 40.0
+efficiency = 0.90
+backlash_deg = 0.25
+l10_cycles = 2.0e6
+mass_kg = 0.257
+shock_nm = 30.6
+length_m = 0.030

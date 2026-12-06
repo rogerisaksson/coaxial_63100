@@ -115,7 +115,8 @@ def _servos(st):
 
     def wep_sat(joint):
         s = drives.of(joint)[1]
-        return drives.kt(joint) * s.amps * (s.rated / s.amps) ** (2.0 / 3.0)
+        # a motor over-driven, no more than its gearbox takes where its maker states that (`drives.taken`)
+        return min(drives.kt(joint) * s.amps * (s.rated / s.amps) ** (2.0 / 3.0), drives.taken(joint))
 
     leg_wep = wep_sat('left_knee')
     sp_wep = max(drives.peak('spine'), wep_sat('spine') - m_tr * G_M_S2 * r_tr)

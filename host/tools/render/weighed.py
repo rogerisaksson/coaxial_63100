@@ -188,11 +188,11 @@ def bonded(rows=None):
     return {name: bool(tree.query(tris.reshape(-1, 3))[0].min() <= near) for name, _on, _sides, tris in rows or stood()}
 
 
-def weighed(tris):
+def weighed(tris, cored=True):
     """(kg, centre, (ixx, iyy, izz, ixy, ixz, iyz) about it) of a drawing (n, 3, 3) filled as the build prints it
     (`[frame]`), its own frame: each cell a cube of the print's material (`materials.toml`: its density), a face's
     counted half, and a cell deeper under every face than the print's walls (`wall_m`) the share its gyroid core
-    fills (`infill`) - all solid where the build states no core."""
+    fills (`infill`) - all solid where the build states no core, or the piece is not `cored`."""
     import numpy as np
     from scipy import ndimage
     from machine.body import mechatronics
@@ -200,7 +200,7 @@ def weighed(tris):
     frame, mat = mechatronics.robot().get('frame', {}), mechatronics.materials()
     solid, faces, corner = solids.cells([(tri, None) for tri in tris])
     share = np.where(faces[solid], 0.5, 1.0)
-    if 'infill' in frame:
+    if cored and 'infill' in frame:
         deep: Any = ndimage.distance_transform_edt(solid)
         share = share * np.where((deep[solid] - 1.0) * solids.VOXEL_M > float(frame['wall_m']), float(frame['infill']), 1.0)
     where = corner + (np.argwhere(solid) + 0.5) * solids.VOXEL_M
@@ -213,10 +213,12 @@ def weighed(tris):
 
 
 def _row(row):
-    """A piece of `stood` weighed in the frame of the link it rides: a worker's share."""
+    """A piece of `stood` weighed in the frame of the link it rides, all solid where the build prints it so (its
+    `[frame] solid`: a piece that bears): a worker's share."""
+    from machine.body import mechatronics
     name, rides, sides, tris = row
     turn, at = frames()[rides]
-    kg, centre, inertia = weighed((tris - at) @ turn)
+    kg, centre, inertia = weighed((tris - at) @ turn, name not in mechatronics.robot().get('frame', {}).get('solid', ()))
     return name, {'on': rides, 'sides': int(sides), 'kg': round(kg, 4), 'at': [round(float(q), 4) + 0.0 for q in centre],
                   'inertia': [round(float(q), 8) + 0.0 for q in inertia]}
 

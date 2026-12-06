@@ -201,6 +201,23 @@ def joined(meshes):
             np.concatenate([m[3] for m in meshes]))
 
 
+#: A wire cylinder's rims, points round.
+RIM = 10
+
+
+def rims(np, centre, axis, radius, half):
+    """A wire cylinder about `axis` through `centre`: its two rims and four sides, [(a, b)]."""
+    w = np.array([1.0, 0.0, 0.0]) if abs(axis[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
+    u = np.cross(axis, w)
+    u /= np.linalg.norm(u)
+    v = np.cross(axis, u)
+    round_ = [radius * (np.cos(t) * u + np.sin(t) * v)
+              for t in np.linspace(0.0, 2.0 * np.pi, RIM, endpoint=False)]
+    ends = [centre - axis * half, centre + axis * half]
+    out = [(end + round_[k], end + round_[(k + 1) % RIM]) for end in ends for k in range(RIM)]
+    return out + [(ends[0] + round_[k], ends[1] + round_[k]) for k in range(0, RIM, RIM // 4)]
+
+
 def tube(points, radius, material):
     """A tube `radius` round through `points`, a strut a leg, none along -z."""
     return joined([strut(a, b, radius, material) for a, b in zip(points, points[1:])])

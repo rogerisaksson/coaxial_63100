@@ -58,8 +58,7 @@ _TIM_M, _K_TIM, _K_CF_THRU = (float(_SHELL['tim_m']), float(_SHELL['tim_w_m_k'])
 
 def wave_box(b_spec):
     """Solved `drivetrain.WaveBox` mechanics for gearbox datasheet `b_spec`."""
-    return drivetrain.wave_box(b_spec['diameter_m'], b_spec['efficiency'],
-                               _G_STEEL, _ALLOW_STEEL, _RHO_STEEL, _MIN_WALL)
+    return drivetrain.stated(b_spec, _G_STEEL, _ALLOW_STEEL, _RHO_STEEL, _MIN_WALL)
 
 
 FRAMES = {k: (m['can_m'], m['height_m'], m['kg'], m['ohm'], m['peak_nm'],
@@ -188,10 +187,9 @@ def _stack(kind):
     b_spec = _LIB['gearboxes'][box]
     wb = wave_box(b_spec)
     box_d = BOXES[box]
-    len_share = float(b_spec.get('length_share', wb.length_share))
     parts = ((() if kind in BOARDS else (('board', disc / 2.0, tall),))
              + (('motor', rotor / 2.0 + _LIP_M, can),
-                ('gear', box_d / 2.0 + _LIP_M, len_share * box_d + 2.0 * _LIP_M)))
+                ('gear', box_d / 2.0 + _LIP_M, wb.length_share * box_d + 2.0 * _LIP_M)))
     return Size(min(amps, top / kt), kt, 0.5 * ohm, kv, inertia,
                 (_CP_WIND * kg, 1.0 / (_H_SLOT * math.pi * rotor * can)), float(b_spec['efficiency']),
                 laminate, 2.0 * max(r for _p, r, _l in parts), sum(l for _p, _r, l in parts),
@@ -433,7 +431,7 @@ def wep_scale(joint):
     if passive(joint):
         return 1.0
     s = of(joint)[1]
-    return math.sqrt(s.rated / s.amps)
+    return min(math.sqrt(s.rated / s.amps), taken(joint) / peak(joint))
 
 
 def slew(joint):
@@ -477,6 +475,11 @@ def backdrive(joint):
 def shock(joint):
     """The torque its gearbox takes momentarily, at the joint through its transmission, N m."""
     return motors(joint) * of(joint)[1].shock * linkage.lever(joint)
+
+
+def taken(joint):
+    """The most its drive is asked, N m: its gearbox's momentary torque where its maker states it."""
+    return shock(joint) if 'shock_nm' in _box(joint) else math.inf
 
 
 def speed(joint):

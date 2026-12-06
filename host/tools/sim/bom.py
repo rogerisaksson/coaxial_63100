@@ -114,9 +114,11 @@ def text():
         glued = sum(row['sides'] for row in table.values() if row.get('bonded'))
         said = ["The limbs' bones are carbon tubes cut from stock, never prints.",
                 'Every printed piece is of `%s`: %d pieces, each with walls %.2f mm deep round a gyroid core '
-                'filled to %.0f %%; what a bearing piece needs past that is not yet in this count.' % (
+                'filled to %.0f %%; %s.' % (
                     frame['print'], sum(row['sides'] for row in table.values()), 1e3 * float(frame['wall_m']),
-                    1e2 * float(frame['infill'])),
+                    1e2 * float(frame['infill']),
+                    'the pieces that bear printed solid, no core: ' + ', '.join(frame['solid']) if 'solid' in frame
+                    else 'what a bearing piece needs past that is not yet in this count'),
                 "A print that sits on a bone or on the foot's carbon plate is bonded there with %s: %d of them." % (
                     frame['bond'], glued),
                 "A drive's housing where a band grips it is taken as %s with a wall of %.1f mm: a guess on the "

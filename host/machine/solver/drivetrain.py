@@ -1,6 +1,7 @@
 """Wave-drive gearbox, brushless outrunner, switching-decimation, and elastic-cable solvers.
 
     wb = drivetrain.wave_box(diameter_m, efficiency, g_gpa, allow_mpa, rho_kg_m3, min_wall_m)
+    wb = drivetrain.stated(row, g_gpa, allow_mpa, rho_kg_m3, min_wall_m)   # ... a bought box's own figures kept
     kv = drivetrain.kv_from_flux(pole_pairs, flux_vs)
     tau = drivetrain.peak_torque(pole_pairs, flux_vs, amps)
     j = drivetrain.outrunner_inertia(mass_kg, can_m, ring_share, kv, kv_ref)
@@ -70,6 +71,18 @@ def wave_box(diameter_m, efficiency, g_gpa, allow_mpa, rho_kg_m3, min_wall_m):
         friction_share=round(0.2 * loss, 4),
         mesh_rad_s=round(0.2 * loss, 4),
     )
+
+
+def stated(row, g_gpa, allow_mpa, rho_kg_m3, min_wall_m):
+    """The `WaveBox` of a gearbox's datasheet `row`: solved from its diameter and its efficiency (`wave_box`), what
+    the row states of the unit itself laid over that - a bought box's own mass (`mass_kg`), the torque it takes
+    momentarily (`shock_nm`) and its length (`length_m`, a share of its diameter); a row that states none of
+    them is as solved."""
+    box = wave_box(row['diameter_m'], row['efficiency'], g_gpa, allow_mpa, rho_kg_m3, min_wall_m)
+    over = {k: float(row[k]) for k in ('mass_kg', 'shock_nm') if k in row}
+    if 'length_m' in row:
+        over['length_share'] = float(row['length_m']) / float(row['diameter_m'])
+    return box._replace(**over)
 
 
 def kv_from_flux(pole_pairs, flux_vs):
