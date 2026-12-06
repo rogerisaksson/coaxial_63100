@@ -151,10 +151,15 @@ def parts(bare=False):
         axis, _half = drums.AXES[joint]
         letter = 'xyz'[[abs(a) for a in axis].index(1.0)]
         ink = {'board': paint(PCB), 'motor': paint(SIZED.get(kind, GEARBOX)), 'gear': paint(GEARBOX)}
+        stack = drives.along(joint)
+        if bells.whole(kind):                             # a bought unit: its motor and its gearbox one model
+            (_m, r0, a0, l0), (_g, r1, a1, l1) = (p for p in stack if p[0] != 'board')
+            stack = [p for p in stack if p[0] == 'board'] + [
+                ('motor', max(r0, r1), 0.5 * (a0 - 0.5 * l0 + a1 + 0.5 * l1), l0 + l1)]
         out += [(PARTED[part] + joint, parent, (), tuple(o + a * at for o, a in zip(offset, axis)), 0.0,
                  (part == 'motor' and bells.turned(kind, radius, long, letter, sum(axis), ink[part]))
                  or drum(radius, long, letter, ink[part]))
-                for part, radius, at, long in drives.along(joint)]
+                for part, radius, at, long in stack]
     poly, steel = paint(POLYMER), paint(STEEL)
     if not bare:
         out += [('hung%d_%s%s' % (k, side, seg), side + seg, (), (0.0, 0.0, 0.0), 0.0, mesh)

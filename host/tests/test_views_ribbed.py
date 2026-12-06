@@ -142,8 +142,50 @@ def test_the_coupon_holds_every_fit_a_step_either_way(report):
                  (told.get('valid'), told.get('cm3'), size))
 
 
+def test_a_makers_step_becomes_the_model_the_drawing_reads(report):
+    """`tools.render.stepped`, `bells.whole` and `assembled.turned` where the CAD kernel is installed, on a stepped
+    shaft laid as a STEP about x - 60 mm wide for 20 mm, 30 wide for 10 more: read back it stands on its wide end
+    with its axis up z; `clipped` takes millimetres off its foot and `longer` lays them into its motor; laid as a
+    model named a unit it is a whole unit to the drawing and no other kind's, and the outline it turns is the
+    shaft's own."""
+    if not CAD:
+        report.skip("a maker's STEP made a model", 'cadquery is not installed (host/requirements-3d.txt)')
+        return
+    told: Any = _told(
+        'import os, tempfile, numpy as np, cadquery as cq\n'
+        'from tools.render import stepped\n'
+        'folder = tempfile.mkdtemp()\n'
+        'shaft = cq.Workplane("YZ").circle(30.0).extrude(20.0).faces(">X").workplane().circle(15.0).extrude(10.0)\n'
+        'cq.exporters.export(shaft, os.path.join(folder, "shaft.step"))\n'
+        't = stepped.stood(stepped.faces(os.path.join(folder, "shaft.step")))\n'
+        'z, r = t[..., 2], np.hypot(t[..., 0], t[..., 1])\n'
+        'path = stepped.written(t, os.path.join(folder, "X1 unit shaft.obj"), "a shaft")\n'
+        'os.environ["COAXIAL_MOTORS"] = folder\n'
+        'from coaxial.graphics import bells; from tools.render import assembled\n'
+        'line = assembled.turned(path)\n'
+        'print(json.dumps({"tall": float(z.max()), "wide": 2.0 * float(r.max()), "low": 2.0 * float(r[z < 3.0].max()), '
+        '"high": 2.0 * float(r[z > 27.0].max()), "clipped": float(stepped.clipped(t, 5.0)[..., 2].max()), '
+        '"longer": float(stepped.longer(t, 7.0)[..., 2].max()), "whole": bells.whole("X1"), "other": bells.whole("U8"), '
+        '"top": max(z for z, _r in line), "rim": max(r for _z, r in line), '
+        '"neck": max(r for z, r in line if z > 22.0), "said": open(path).readline().strip()}))')
+    report.check('the shaft read back stands on its wide end, its axis up',
+                 abs((told.get('tall') or 0.0) - 30.0) < 0.05 and abs((told.get('wide') or 0.0) - 60.0) < 0.1
+                 and abs((told.get('low') or 0.0) - 60.0) < 0.1 and abs((told.get('high') or 0.0) - 30.0) < 0.1,
+                 told.get('failed') or (told.get('tall'), told.get('wide'), told.get('low'), told.get('high')))
+    report.check('its foot is clipped by what is asked and its motor made longer by it',
+                 abs((told.get('clipped') or 0.0) - 25.0) < 0.05 and abs((told.get('longer') or 0.0) - 37.0) < 0.05,
+                 (told.get('clipped'), told.get('longer')))
+    report.check("a model named a unit is a whole unit to the drawing, and no other kind's",
+                 told.get('whole') is True and told.get('other') is False and 'a shaft' in (told.get('said') or ''),
+                 (told.get('whole'), told.get('other'), told.get('said')))
+    report.check("the outline its model turns is the shaft's own",
+                 abs((told.get('top') or 0.0) - 30.0) < 0.3 and abs((told.get('rim') or 0.0) - 30.0) < 0.1
+                 and abs((told.get('neck') or 0.0) - 15.0) < 0.1, (told.get('top'), told.get('rim'), told.get('neck')))
+
+
 ROSTER = [test_a_shell_round_a_lattice_carries_the_trial, test_walls_run_the_way_the_loads_do,
-          test_a_ribbed_piece_is_a_solid_with_its_fasteners_bored, test_the_coupon_holds_every_fit_a_step_either_way]
+          test_a_ribbed_piece_is_a_solid_with_its_fasteners_bored, test_the_coupon_holds_every_fit_a_step_either_way,
+          test_a_makers_step_becomes_the_model_the_drawing_reads]
 
 
 def main(argv=None):

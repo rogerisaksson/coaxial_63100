@@ -129,14 +129,15 @@ peak_nm = 4.63
 kv = 50.0
 ring_share = 0.17
 
-# of the module GIM8108-36: 90 N m at stall at its output, 36:1; 60 rpm at its 24 V, 133 at the robot's 48
+# of the module GIM8108-36 as its maker's page has it today: 109.5 N m at stall and 60 rpm at 48 V at its
+# output, 36:1, 0.22 ohm (an older table's 24 V winding, 90 N m and 100 rpm/V, is not the one sold)
 [G8108]
 can_m = 0.0870
 height_m = 0.0220
 kg = 0.250
-ohm = 0.280
-peak_nm = 2.78
-kv = 100.0
+ohm = 0.220
+peak_nm = 3.38
+kv = 45.0
 ring_share = 0.17
 
 # of the module GIM4310-40: 1.79 N m/A and 30.6 N m at its output, 40:1

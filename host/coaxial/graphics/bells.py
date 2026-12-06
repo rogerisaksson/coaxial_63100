@@ -102,10 +102,21 @@ def outline(path):
 
 def model(kind, tall):
     """The path of the model a motor of `kind` is drawn after (MODELS): the one whose name holds its
-    kind's every word, else the one whose height over its width stands nearest `tall`."""
+    kind's every word, else the bare motor's whose height over its width stands nearest `tall` - a
+    whole unit's model (`whole`) stands in for no other motor."""
     words = kind.lower().split('_')
     named = [path for name, path in MODELS.items() if all(word in name.lower().replace(' ', '') for word in words)]
-    return named[0] if named else min(MODELS.values(), key=lambda path: abs(outline(path)[1] - tall))
+    bare = [path for name, path in MODELS.items() if 'unit' not in name.lower()] or list(MODELS.values())
+    return named[0] if named else min(bare, key=lambda path: abs(outline(path)[1] - tall))
+
+
+def whole(kind):
+    """Whether the model a motor of `kind` is named after is its whole unit - a motor bought with its gearbox on
+    it, the word 'unit' in its model's name -: drawn over the motor and the gearbox as one, no drum for its
+    gearbox."""
+    words = kind.lower().split('_')
+    return any('unit' in name.lower() and all(word in name.lower().replace(' ', '') for word in words)
+               for name in MODELS)
 
 
 def turned(kind, radius, length, letter, end, ink):
