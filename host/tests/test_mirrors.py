@@ -230,6 +230,15 @@ def test_dimensions_page_is_the_drives(r):
     r.check("the dimensions page is its tool's output", ok, 'python tools/sim/dimensions.py --write')
 
 
+def test_the_bom_page_is_the_build(r):
+    """docs/BOM.md is what `tools/sim/bom.py` writes from the stock build, its printed frame and its `[frame]`."""
+    from machine.body import mechatronics
+    from tools.sim import bom
+    page, live = open(bom.PAGE, encoding='utf-8').read(), bom.text()
+    ok = page == live if mechatronics.ROBOT == mechatronics.STOCK else live.startswith('# Bill of materials')
+    r.check("the bill of materials is its tool's output", ok, 'python tools/sim/bom.py --write')
+
+
 def test_the_robots_manifest_is_its_build(r):
     """The robot's orthokinematic manifest is what `tools/cores/manifest.py` writes of its build's
     file and its figure, and its text compiles it; the robot's build names only the library's
@@ -374,14 +383,15 @@ def test_generated_files_name_their_tools(r):
     from machine.body import mechatronics
     from tools.cores import footprint, libm, manifest, model, reach, terms, vectorized
     from tools.dev import cover, pinned, token_budget
-    from tools.render import hosed
-    from tools.sim import dimensions
+    from tools.render import hosed, weighed
+    from tools.sim import bom, dimensions
     host = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     outputs = {footprint.PATH: footprint, reach.PATH: reach, terms.PATH: terms, model.HEADER: model,
-               model.SOURCE: model, dimensions.PAGE: dimensions, str(pinned.LOCK): pinned, cover.PAGE: cover,
+               model.SOURCE: model, dimensions.PAGE: dimensions, bom.PAGE: bom, str(pinned.LOCK): pinned, cover.PAGE: cover,
                vectorized.PATH: vectorized, libm.C_PATH: libm, libm.PY_PATH: libm}
     outputs.update((manifest.path(robot), manifest) for robot in mechatronics.robots())
     outputs.update(dict.fromkeys(hosed.outputs(), hosed))
+    outputs.update(dict.fromkeys(weighed.outputs(), weighed))
 
     def key(path):
         return os.path.normcase(os.path.relpath(os.path.abspath(path), REPO)).replace(os.sep, '/')
@@ -407,9 +417,9 @@ def test_generated_files_name_their_tools(r):
 
 
 ROSTER = (test_subsystem_calls_resolve, test_limits_live_in_one_file, test_mirrors_agree,
-          test_dimensions_page_is_the_drives, test_the_robots_manifest_is_its_build,
-          test_static_compiler_and_generators, test_footprint_rows_hold_their_shape,
-          test_generated_files_name_their_tools)
+          test_dimensions_page_is_the_drives, test_the_bom_page_is_the_build,
+          test_the_robots_manifest_is_its_build, test_static_compiler_and_generators,
+          test_footprint_rows_hold_their_shape, test_generated_files_name_their_tools)
 
 def main(argv=None):
     """Every test, or those the command line's words name, or its --shard k/n (tools.dev.focus)."""

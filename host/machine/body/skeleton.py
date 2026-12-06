@@ -41,6 +41,8 @@ BOOM = (float(_SKEL['boom']['r']), tuple(tuple(float(v) for v in p) for p in _SK
 TRUNK_R = {f: (tuple(float(r) for r in t['radii']) if isinstance(t['radii'], list)
                else (float(t['radii']),) * len(t['tubes']))
            for f, t in _SKEL['trunk'].items()}
+#: The wall of a trunk frame's tubes where it states its own (`wall_m`), m: else the stock's for their width.
+TRUNK_WALL = {f: float(t['wall_m']) for f, t in _SKEL['trunk'].items() if 'wall_m' in t}
 TRUNK = {f: (tuple(tuple(tuple(float(v) for v in p) for p in run) for run in t['tubes']),
              tuple((tuple(float(v) for v in r[0]), str(r[1]), float(r[2]), float(r[3])) for r in t.get('rings', ())))
          for f, t in _SKEL['trunk'].items()}

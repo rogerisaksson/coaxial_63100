@@ -9,6 +9,8 @@ _MIN_BACKLASH_DEG = min(float(_LIB['gearboxes'][s[1]]['backlash_deg']) for s in 
 #: Materials (`materials.toml`): (E GPa, G GPa, allowable MPa).
 CARBON, HM_CARBON, ROD, PAHT_CF, STEEL = (
     tuple(float(x) for x in _SOLIDS[k]) for k in ('carbon', 'hm_carbon', 'rod', 'paht_cf', 'steel'))
+#: The stock tubes' laminate (`[tubes]` laminate): the bones', the trunk's frames' and the boom's.
+TUBE = tuple(float(x) for x in _SOLIDS[_MAT['tubes']['laminate']])
 #: Tube wall share of radius (`[shell]`), von Mises shear/flex share, half-backlash flex limit, and safety factor.
 WALL = float(_SHELL['wall_share'])
 FLEX_AT = float(_SHELL.get('flex_at', round(1.0 / math.sqrt(3.0), 1)))
@@ -50,9 +52,10 @@ def tube_section(r, t):
             math.pi * (r * r - ri * ri))
 
 
-def tube(r):
-    """(I, J, A) of a carbon tube `r` round: stock wall (`TUBES`), else `WALL * r` (>= `_MIN_WALL_M`)."""
-    return tube_section(r, next((t for rr, t in TUBES if math.isclose(rr, r)), max(WALL * r, _MIN_WALL_M)))
+def tube(r, wall=None):
+    """(I, J, A) of a carbon tube `r` round: the `wall` its frame states (`skeleton.TRUNK_WALL`), else the stock's
+    (`TUBES`), else `WALL * r` (>= `_MIN_WALL_M`)."""
+    return tube_section(r, wall or next((t for rr, t in TUBES if math.isclose(rr, r)), max(WALL * r, _MIN_WALL_M)))
 
 
 def plate(t, w):
@@ -77,7 +80,7 @@ def members(peak=None):
                 out.append(('%s run %d' % (seg, k), 'pull', length, rods_n, tube(r), CARBON, r))
             else:
                 out.append(('%s run %d' % (seg, k), 'bend', length, max(peak[a], peak[b]), tube(r),
-                            HM_CARBON, r))
+                            TUBE, r))
     rings = skeleton.TRUNK['pelvis'][1]
     couple = peak['spine'] / abs(rings[0][0][2] - rings[1][0][2])
     for frame, (runs, _rings) in skeleton.TRUNK.items():
@@ -85,8 +88,8 @@ def members(peak=None):
             r = skeleton.TRUNK_R[frame][min(k, len(skeleton.TRUNK_R[frame]) - 1)]
             length = (math.dist(pts[0], pts[-1]) if frame == 'pelvis'
                       else sum(math.dist(p, q) for p, q in zip(pts, pts[1:])))
-            mat = STEEL if frame == 'spine_roll' else HM_CARBON
-            sec = tube(r) if frame != 'spine_roll' else (
+            mat = STEEL if frame == 'spine_roll' else TUBE
+            sec = tube(r, skeleton.TRUNK_WALL.get(frame)) if frame != 'spine_roll' else (
                 math.pi * r ** 4 / 4.0, math.pi * r ** 4 / 2.0, math.pi * r * r)
             load = {'pelvis': couple * (0.5 if k < 2 else 1.0) * length,
                     'spine_roll': couple * length, 'spine': peak['spine'],
@@ -95,7 +98,7 @@ def members(peak=None):
             out.append(('%s frame %d' % (frame, k), 'bend',
                         length / 2.0 if frame == 'torso' and k == 1 else length, load, sec, mat, r))
     r, pts = skeleton.BOOM
-    out.append(('boom', 'twist', math.dist(pts[0], pts[1]), peak['hip'], tube(r), HM_CARBON, r))
+    out.append(('boom', 'twist', math.dist(pts[0], pts[1]), peak['hip'], tube(r), TUBE, r))
     for k, (a, b, r) in enumerate(skeleton.gimbal('hip_yaw')[0]):
         mode, load_nm = ('twist', peak['hip_yaw']) if k == 0 else (
             'bend', peak['hip'] * 0.5 if r >= 0.01 else peak['hip_yaw'])
@@ -174,7 +177,8 @@ def chassis():
     for frame, (runs, rings) in skeleton.TRUNK.items():
         for k, pts in enumerate(runs):
             r = skeleton.TRUNK_R[frame][min(k, len(skeleton.TRUNK_R[frame]) - 1)]
-            section, kg_m3 = (_solid(r), STEEL_KG_M3) if frame == 'spine_roll' else (tube(r), CF_KG_M3)
+            section, kg_m3 = ((_solid(r), STEEL_KG_M3) if frame == 'spine_roll'
+                              else (tube(r, skeleton.TRUNK_WALL.get(frame)), CF_KG_M3))
             out += [(frame,) + _piece(a, b, section, kg_m3) for a, b in zip(pts, pts[1:])]
         out += [(frame,) + _ring(c, skeleton.AXES[axis], r, half) for c, axis, r, half in rings]
     r, pts = skeleton.BOOM

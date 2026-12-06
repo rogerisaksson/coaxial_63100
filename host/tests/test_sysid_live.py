@@ -111,10 +111,14 @@ def test_the_robots_weight_and_its_moments_are_read(report, c):
     true = sysid.projected(both, sysid.truth(lay, c['body'].m))
     k = got['names'].index('pelvis.m') if 'pelvis.m' in got['names'] else None
     moments = [i for i, n in enumerate(got['names']) if n.startswith('pelvis.h') and got['trusted'][i]]
+    # a first moment the truth has at nothing, under ABOUT_NM of its weight's, is held to ABOUT_NM - a share of nothing
+    # is none: the printed frame's stand tells the pelvis's `hx` apart, 0.00001 kg m by the robot's symmetry and read
+    # 0.00136, 0.013 N m off, where the frameless robot's stays grouped at -0.338, read 0.0011 off
+    held = [sysid.TRUST * abs(true[i]) if 9.81 * abs(true[i]) >= ABOUT_NM else ABOUT_NM / 9.81 for i in moments]
     report.check('beside the stand\'s campaign they add the robot\'s pelvis\'s own to the base parameters, %d -> %d: its mass %.2f for %.2f kg, %d first moment trusted' % (
         len(alone['ind']), len(both['ind']), got['theta'][k] if k is not None else 0.0, c['body'].mass, len(moments)),
                  k is not None and abs(got['theta'][k] - true[k]) < 0.01 * true[k] and len(moments) >= 1
-                 and all(abs(got['theta'][i] - true[i]) < sysid.TRUST * abs(true[i]) for i in moments),
+                 and all(abs(got['theta'][i] - true[i]) < h for i, h in zip(moments, held)),
                  ', '.join('%s %.3f for %.3f' % (got['names'][i], got['theta'][i], true[i]) for i in moments))
 
 

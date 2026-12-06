@@ -100,6 +100,19 @@ foot = { tubes = [[[0.0, -0.058, -0.045], [0.0, -0.050, 0.03], [0.0, -0.060, 0.1
 ankle = { struts = [[[0.051, -0.1176, -0.019], [0.051, -0.1176, -0.037]]] }
 ankle_roll = { struts = [[[-0.0239, -0.1176, -0.034], [-0.0239, -0.1176, -0.047], 0.007]] }
 
+# The frame as it is put together: the limbs' bones carbon tubes, never prints; every printed piece
+# (`machine/body/prints/`, weighed by tools/render/weighed.py) of `print`, bonded with `bond` to the tube or the
+# carbon plate it sits on or in; a drive's housing where a band grips it of `housing`, with a wall `housing_wall_m`
+# thick - a guess on the low side, no drive's sheet stating it, till the bought drive's own is measured
+# (`tools/render/knee_loads.py` housing, `tools/render/topo.py` housed; the purchases: tools/sim/bom.py).
+[frame]
+print = "paht_cf"
+wall_m = 0.00126
+infill = 0.15
+bond = "epoxy"
+housing = "aluminium"
+housing_wall_m = 0.002
+
 # Human-like 64 mm interpupillary stereo baseline (32 mm each side of midline).
 [eyes]
 baseline_m = 0.064

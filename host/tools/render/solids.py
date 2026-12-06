@@ -32,19 +32,26 @@ TRUNK = tuple(p[0] for p in prints.trunk())
 UPPER = tuple(p[0] for p in prints.upper())
 
 
-@functools.lru_cache(maxsize=None)
-def filled(name):
-    """(solid, faces): a piece's cells [across, up, deep], VOXEL_M a side, a cell of room round them - those the
-    flood from the grid's edge never reached, and of them those a face of the drawing passes."""
+def cells(tris):
+    """(solid, faces, corner): a drawing's cells along its own frame's axes, VOXEL_M a side, a cell of room round
+    them - those the flood from the grid's edge never reached, and of them those a face of the drawing passes -, and
+    where the grid's first cell's low corner stands in that frame, m."""
     import numpy as np
     from scipy import ndimage
-    points = km._points(prints.laid(name)[0], VOXEL_M / MARKS)
-    cells = np.floor(points / VOXEL_M).astype(int) + 1
-    faces = np.zeros(cells.max(axis=0) + 2, bool)
-    faces[tuple(cells.T)] = True
+    points = km._points(tris, VOXEL_M / MARKS)
+    low = np.concatenate([tri for tri, _c in tris]).min(axis=0)       # the drawing's own corner: a bed's zero
+    at = np.floor((points - low) / VOXEL_M).astype(int) + 1
+    faces = np.zeros(at.max(axis=0) + 2, bool)
+    faces[tuple(at.T)] = True
     labelled: Any = ndimage.label(~faces)
     rooms = labelled[0]
-    return rooms != rooms[0, 0, 0], faces
+    return rooms != rooms[0, 0, 0], faces, low - VOXEL_M
+
+
+@functools.lru_cache(maxsize=None)
+def filled(name):
+    """(solid, faces): a piece's cells [across, up, deep] on its bed (`cells` of `prints.laid`)."""
+    return cells(prints.laid(name)[0])[:2]
 
 
 def told(name):

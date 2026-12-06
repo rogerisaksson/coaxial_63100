@@ -1,0 +1,277 @@
+#!/usr/bin/env python3
+"""The build's printed frame weighed on its links: each piece's mass, centre and inertia there.
+
+    COAXIAL_ROBOT=gynoid_mesomorph_medium_coax python -X utf8 tools/render/weighed.py --write
+                                                     # machine/body/prints/<build>.toml
+    page = weighed.text()                            # what the file holds, laid anew
+    rows = weighed.laid()                            # {piece: {'on', 'sides', 'kg', 'at', 'inertia', 'bonded'}}
+
+A printed piece (`prints.PIECES`, `prints.trunk`, `prints.upper`) is a drawing in its sketch's frame. `stood` lays it
+where the whole stands it (`robot_built.whole`: the leg's and the hip's in the thigh's frame at the knee, the arm's in
+the upper arm's at the elbow, the neck's and the pectoral's in the torso's, the trunk's at its joint in the pelvis's)
+and turns it into the frame of the link it rides (`figure.SEGMENTS`; a stage's frame its segment's, the robot at
+rest): what stays of a joint on the link above it, what turns on the one below - the hip's yaw's and roll's each on
+its stage -, the shoulder's roll stage and the pectoral's drive, a joint the figure has not, on the torso, the trunk's
+cranks on its chest with their drives. `weighed` fills it as `solids` fills a piece on its bed (`solids.cells`) and
+reads the solid: its mass in the print's material (`knee_topo.DENSITY`) as drawn - all solid, no shaper's cut -, a
+face's cell counted half as `solids.told` counts it, its centre and its inertia about it, a cell a cube. The foot's
+two halves are one piece, drawn whole; the shoulders' boards' two cups are laid where the neck's sketch lays them,
+both. A piece a side is the left's (sides 2: the right's its mirror). `bonded` tells the pieces that sit on or in
+carbon - a limb's tube, the foot's plate -, where the build bonds them (its `[frame]`): the bones are tubes, never
+prints. `machine.body.build` lays the file into the robot's segments, `tools/sim/bom.py` counts it among what the
+robot takes; a test holds its text to this tool's.
+"""
+import math
+import os
+import sys
+from typing import Any
+
+if __package__ in (None, ''):
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
+NOTICE = "The build's printed frame weighed on its links: written by host/tools/render/weighed.py, not by hand."
+#: The link each of the leg's sketches' pieces rides (`prints.PIECES`): the yaw drive's stator's on the pelvis, the
+#: knee's still side on the thigh, its turning side, the calf's drives' levers and their rods on the shank.
+LEG = {'pelvis': 'pelvis', 'yaw': 'left_hip_yaw', 'roll': 'left_hip_roll', 'thigh': 'left_thigh',
+       'still': 'left_thigh', 'turning': 'left_shank', 'shank': 'left_shank', 'rods': 'left_shank'}
+#: The foot's halves: the piece `prints` lays a half of, the part both are drawn as, the link they ride.
+FOOT = ('foot half', 'foot', 'left_foot')
+#: The upper body's pieces (`prints.UPPER_PIECES`): (the frame its sketch draws it in, the link it rides).
+UPPER = {
+    'elbow stator band': ('elbow', 'left_upper_arm'), 'elbow stator saddle': ('elbow', 'left_upper_arm'),
+    'elbow cover': ('elbow', 'left_upper_arm'), 'elbow lid': ('elbow', 'left_upper_arm'),
+    'elbow foot': ('elbow', 'left_upper_arm'), 'elbow rotor clamp': ('elbow', 'left_forearm'),
+    'forearm head': ('elbow', 'left_forearm'), 'crossbar foot': ('shoulder', 'torso'),
+    'shoulder block': ('shoulder', 'torso'), 'clevis socket': ('shoulder', 'torso'),
+    'gimbal bridge': ('shoulder', 'torso'), 'shoulder housing': ('shoulder', 'left_upper_arm'),
+    'arm saddle': ('shoulder', 'left_upper_arm'), 'shoulder guard': ('shoulder', 'left_upper_arm'),
+    'shoulder lid': ('shoulder', 'left_upper_arm'), 'pectoral mount': ('torso', 'torso'),
+    'pectoral cover': ('pectoral', 'torso'), 'pectoral lid': ('pectoral', 'torso'),
+    'pectoral crank': ('torso', 'torso'), 'torso block': ('torso', 'torso'), 'neck band': ('torso', 'torso'),
+    'spine foot': ('torso', 'torso'), 'bay puck': ('torso', 'torso'), 'bay clamp': ('torso', 'torso'),
+    'bay guard': ('torso', 'torso'), 'bay lid': ('torso', 'torso'), 'shoulder bay guard': ('bay', 'torso'),
+    'shoulder bay lid': ('bay', 'torso'), 'neck cheek': ('torso', 'neck'), 'neck crown': ('torso', 'neck'),
+    'neck shoe': ('torso', 'neck')}
+#: The trunk's links' (`trunk_clamped.PRINTS`) links of the figure: its cranks on the chest's drives.
+TRUNK = {'pelvis': 'pelvis', 'chest': 'torso', 'left crank': 'torso'}
+#: A piece's corners off the whole's drawing at the most, m: past it the piece is not where the whole stands it.
+OFF_M = 1e-9
+#: The carbon a print is bonded to, by its part's name in a sketch: the limbs' bones - tubes, and their ends as
+#: the joints' sketches draw them again -, the foot's plate. The spine's tube is not told to be bonded on; a pin
+#: turning in its bushings, a yoke cut from a sheet are carbon as well, and no bond.
+BONES = ('thigh tube', 'shank tube', 'fork flange', 'upper arm tube', 'forearm tube', 'elbow', 'shoulder arm seat',
+         'plate')
+#: How far apart a bone's faces are marked, m: a piece with a corner within the bond's line (`knee_loads.BOND`)
+#: and this of a mark sits on the bone.
+STEP_M = 0.001
+
+
+def path(robot=None):
+    """Where the build's printed frame is written."""
+    from machine.body import mechatronics
+    return os.path.join(mechatronics.HERE, 'body', 'prints', (robot or mechatronics.ROBOT) + '.toml')
+
+
+def frames():
+    """{link: (its turn 3x3, its place)} in the pelvis's frame, the robot at rest: each segment's
+    (`figure.SEGMENTS`: its offset in its parent's, its rest turn about z), a stage's its segment's."""
+    import numpy as np
+    from machine.body.figure import SEGMENTS
+    out = {}
+    for name, parent, joints, offset, rest, *_ in SEGMENTS:
+        turn, at = out[parent] if parent else (np.eye(3), np.zeros(3))
+        c, s = math.cos(math.radians(rest)), math.sin(math.radians(rest))
+        out[name] = (turn @ np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]]), at + turn @ np.asarray(offset, float))
+        out.update({stage: out[name] for stage, _axis, _sign in joints[:-1]})
+    return out
+
+
+def stood():
+    """[(piece, the link it rides, its sides, (n, 3, 3) its triangles in the pelvis's frame)]: every printed piece
+    where the whole stands it, the robot at rest."""
+    import numpy as np
+    from machine.body.figure import THIGH
+    from machine.errors import MachineError
+    from tools.render import arm_worn as aw, clamped as cl, hip_frame as hf, leaves, neck_mount as nm, prints
+    from tools.render import shoulder_rolled as sr, trunk_clamped as tc, trunk_laid as tl
+    at = frames()
+
+    def put(tris, segment, pivot):                         # `robot_built._put`: a sketch in a segment's frame
+        return np.array([tri for tri, _c in tris]) @ at[segment][0].T + at[pivot][1]
+    out = []
+    for name, sketch, parts, _way, _count in prints.PIECES:
+        tris, rides = prints.piece(name)[0], LEG[sketch]
+        if name == FOOT[0]:
+            tris, rides = [(t, c) for t, c in prints._drawn()[sketch][FOOT[1]] if tuple(c) in prints.PRINTED], FOOT[2]
+        elif sketch in ('pelvis', 'yaw', 'roll', 'thigh'):   # the hip's frame: the knee's, THIGH up it
+            tris = [(t + (0.0, THIGH, 0.0), c) for t, c in tris]
+        elif sketch == 'rods':                             # a rod's own frame (`prints._drawn`), undone
+            spot, axes, _span = leaves.frame(parts[0].split(' ', 1)[1])
+            tris = [(t @ axes + spot, c) for t, c in tris]
+        out.append((FOOT[1] if name == FOOT[0] else name, rides, 2, put(tris, 'left_thigh', 'left_shank')))
+    joint, held = np.asarray(tl.joint()[0], float), tl.cranked(0.0, 0.0)
+    if held is None:
+        raise MachineError('the trunk upright: a rod does not reach its crank')
+    for name, _sketch, parts, _way, count in prints.trunk():
+        tris, link = prints.piece(name)[0], tc.PRINTS[parts[0]][0]
+        if 'crank' in link:                                # on its drive, where its rod holds it (`tc.posed`)
+            tris = hf._put(cl.tilted(tris, held[0][0] - math.radians(tl.CRANK[1]), tl.HUB[1:]), tl.turn(0.0, 0.0)[1])
+        out.append((name, TRUNK[link], count, put([(t + joint, c) for t, c in tris], 'pelvis', 'pelvis')))
+    turn, shift, _bend = aw.placing()
+    shoulder, (cx, cy) = aw.laid(False, ())[1], sr.pectoral()['xy']
+    for name, _way, count in prints.UPPER_PIECES:
+        tris, (frame, rides) = prints.piece('upper ' + name)[0], UPPER[name]
+        if frame == 'elbow':                               # `arm_worn.arm`: the elbow's sketch on the page
+            laid_ = put([((t + shift) @ turn, c) for t, c in tris], 'left_upper_arm', 'left_forearm')
+        elif frame == 'shoulder':                          # the shoulder's, turned about the arm's line
+            laid_ = put([(t * (-1.0, 1.0, -1.0) + shoulder, c) for t, c in tris], 'left_upper_arm', 'left_forearm')
+        elif frame == 'bay':                               # both sides' cups, as the neck's sketch lays them
+            laid_, count = put([(t, c) for t, c in nm.still()[name] if tuple(c) in prints.PRINTED], 'torso', 'torso'), 1
+        else:                                              # the torso's; the pectoral's drive's at its axis
+            laid_ = put([(t + ((cx, cy, 0.0) if frame == 'pectoral' else 0.0), c) for t, c in tris], 'torso', 'torso')
+        out.append(('upper ' + name, rides, count, laid_))
+    return out
+
+
+def whole():
+    """(n, 3): every corner the whole draws of the left leg, the left arm, the left pectoral, the neck and the
+    trunk, the pelvis's frame at rest - as `robot_built.whole` composes them, untrimmed."""
+    import numpy as np
+    from tools.render import arm_worn as aw, leg_clamped as lc, leg_shaped as ls, neck_mount as nm
+    from tools.render import shoulder_rolled as sr, trunk_clamped as tc, trunk_laid as tl
+    at, joint = frames(), np.asarray(tl.joint()[0], float)
+
+    def put(tris, segment, pivot):
+        return np.concatenate([tri for tri, _c in tris]) @ at[segment][0].T + at[pivot][1]
+    return np.concatenate([
+        put(ls.posed(lc.stated(), 0.0), 'left_thigh', 'left_shank'),
+        put([t for part in aw.arm().values() for t in part], 'left_upper_arm', 'left_forearm'),
+        put(sr.chest(0.0, False)['pectoral'], 'torso', 'torso'),
+        put([t for part in nm.posed(low=tc.seat()).values() for t in part], 'torso', 'torso'),
+        put([(t + joint, c) for part in tc.posed().values() for t, c in part], 'pelvis', 'pelvis')])
+
+
+def off(rows=None):
+    """{piece: how far its corners lie off the whole's drawing at the most, m}: nothing where it stands as drawn."""
+    from scipy.spatial import KDTree
+    tree = KDTree(whole())
+    return {name: float(tree.query(tris.reshape(-1, 3))[0].max()) for name, _on, _sides, tris in rows or stood()}
+
+
+def bones():
+    """(n, 3): marks STEP_M apart over the faces of the carbon the prints are bonded to (BONES: the limbs' bones'
+    tubes, the foot's plate), the pelvis's frame at rest, as the whole stands them."""
+    import numpy as np
+    from machine.body.figure import THIGH
+    from tools.render import arm_worn as aw, elbow_mount as em, knee_mount as km, neck_mount as nm, prints
+    from tools.render import trunk_clamped as tc, trunk_laid as tl
+    at, joint = frames(), np.asarray(tl.joint()[0], float)
+
+    def put(parts, segment, pivot, lift: Any = 0.0):
+        tris = [(tri + lift, c) for name, part in parts.items() for tri, c in part
+                if (name[-1] if isinstance(name, tuple) else name) in BONES and tuple(c) == em.CARBON]
+        return km._points(tris, STEP_M) @ at[segment][0].T + at[pivot][1] if tris else np.zeros((0, 3))
+    drawn = prints._drawn()
+    return np.concatenate(
+        [put(drawn[sketch], 'left_thigh', 'left_shank', (0.0, THIGH, 0.0) if sketch == 'thigh' else 0.0)
+         for sketch in ('thigh', 'still', 'turning', 'shank')]
+        + [put(aw.arm(), 'left_upper_arm', 'left_forearm'), put(nm.posed(low=tc.seat()), 'torso', 'torso'),
+           put(tc.posed(), 'pelvis', 'pelvis', joint)])
+
+
+def bonded(rows=None):
+    """{piece: whether it sits on or in a bone (`bones`), where the build bonds it}: a corner of the piece within
+    the bond's line and a step (STEP_M) of a mark on the bone's faces."""
+    from scipy.spatial import KDTree
+    from tools.render import knee_loads as kl
+    tree, near = KDTree(bones()), 1e-3 * kl.BOND + STEP_M
+    return {name: bool(tree.query(tris.reshape(-1, 3))[0].min() <= near) for name, _on, _sides, tris in rows or stood()}
+
+
+def weighed(tris):
+    """(kg, centre, (ixx, iyy, izz, ixy, ixz, iyz) about it) of a drawing (n, 3, 3) filled as the build prints it
+    (`[frame]`), its own frame: each cell a cube of the print's material (`materials.toml`: its density), a face's
+    counted half, and a cell deeper under every face than the print's walls (`wall_m`) the share its gyroid core
+    fills (`infill`) - all solid where the build states no core."""
+    import numpy as np
+    from scipy import ndimage
+    from machine.body import mechatronics
+    from tools.render import knee_topo, solids
+    frame, mat = mechatronics.robot().get('frame', {}), mechatronics.materials()
+    solid, faces, corner = solids.cells([(tri, None) for tri in tris])
+    share = np.where(faces[solid], 0.5, 1.0)
+    if 'infill' in frame:
+        deep: Any = ndimage.distance_transform_edt(solid)
+        share = share * np.where((deep[solid] - 1.0) * solids.VOXEL_M > float(frame['wall_m']), float(frame['infill']), 1.0)
+    where = corner + (np.argwhere(solid) + 0.5) * solids.VOXEL_M
+    cell = float(mat.get(frame.get('print', '') + '_kg_m3', knee_topo.DENSITY)) * solids.VOXEL_M ** 3
+    centre = share @ where / share.sum()
+    d = where - centre
+    spread = cell * np.einsum('n,nj,nk->jk', share, d, d)
+    full = np.eye(3) * (float(np.trace(spread)) + cell * float(share.sum()) * solids.VOXEL_M ** 2 / 6.0) - spread
+    return cell * float(share.sum()), centre, (full[0, 0], full[1, 1], full[2, 2], full[0, 1], full[0, 2], full[1, 2])
+
+
+def _row(row):
+    """A piece of `stood` weighed in the frame of the link it rides: a worker's share."""
+    name, rides, sides, tris = row
+    turn, at = frames()[rides]
+    kg, centre, inertia = weighed((tris - at) @ turn)
+    return name, {'on': rides, 'sides': int(sides), 'kg': round(kg, 4), 'at': [round(float(q), 4) + 0.0 for q in centre],
+                  'inertia': [round(float(q), 8) + 0.0 for q in inertia]}
+
+
+def laid(jobs=None):
+    """{piece: {'on': the link it rides, 'sides', 'kg', 'at': its centre m, 'inertia': (ixx, iyy, izz, ixy, ixz,
+    iyz) about it kg m^2, that link's frame, 'bonded': whether it sits on carbon}}: the build's printed frame, each
+    piece stood where the whole draws it (OFF_M) and weighed, a process a core the batch is left
+    (`background.cores`) unless `jobs` says."""
+    import concurrent.futures
+    import multiprocessing
+    from machine.errors import MachineError
+    from tools.dev import background
+    rows = stood()
+    astray = {name: far for name, far in off(rows).items() if far > OFF_M}
+    if astray:
+        raise MachineError('pieces off the whole as drawn, m: %s' % astray)
+    glued = bonded(rows)
+    with concurrent.futures.ProcessPoolExecutor(max_workers=min(len(rows), jobs or max(1, background.cores())),
+                                                mp_context=multiprocessing.get_context('spawn')) as pool:
+        out = dict(pool.map(_row, sorted(rows, key=lambda row: -len(row[3]))))
+    return {name: dict(row, bonded=glued[name]) for name, row in out.items()}
+
+
+def text(done=None):
+    """The file's text."""
+    def told(vector, places):
+        return '[%s]' % ', '.join('%.*f' % (places, q) for q in vector)
+    rows = laid() if done is None else done
+    whole_kg = sum(row['sides'] * row['kg'] for row in rows.values())
+    lines = ['# ' + NOTICE,
+             '# Each printed piece as the build prints it (its `[frame]`): the link it rides, how many the robot takes (2: the right',
+             "# side's the left's mirror), its mass kg, its centre m and its inertia about it (ixx, iyy, izz, ixy, ixz,",
+             "# iyz) kg m^2 in that link's frame, the robot at rest, and whether it sits on carbon - a limb's tube, the",
+             "# foot's plate -, where the build bonds it. %d pieces, %.3f kg the robot, %d of them bonded." % (
+                 sum(row['sides'] for row in rows.values()), whole_kg,
+                 sum(row['sides'] for row in rows.values() if row['bonded']))]
+    for name, row in sorted(rows.items()):
+        lines += ['', '["%s"]' % name, 'on = "%s"' % row['on'], 'sides = %d' % row['sides'], 'kg = %.4f' % row['kg'],
+                  'at = ' + told(row['at'], 4), 'inertia = ' + told(row['inertia'], 8),
+                  'bonded = ' + ('true' if row['bonded'] else 'false')]
+    return '\n'.join(lines) + '\n'
+
+
+def outputs():
+    """[path]: each build's printed frame's file there is."""
+    from machine.body import mechatronics
+    return [path(robot) for robot in mechatronics.robots() if os.path.exists(path(robot))]
+
+
+if __name__ == '__main__':
+    from tools.cores import written
+    if '--write' not in sys.argv[1:]:
+        sys.exit(__doc__)
+    page = text()
+    os.makedirs(os.path.dirname(path()), exist_ok=True)
+    written(path(), page)
+    print('%s: %d lines' % (path(), page.count('\n')))

@@ -129,6 +129,19 @@ def _peaks(x, w):
     return [i for i in range(w, len(x) - w) if x[i] == x[i - w:i + w + 1].max() and x[i] > x[i - 1]]
 
 
+def _stride(x, rate):
+    """A stride's samples, 0.5 to 2.5 s (0 where none): the least lag the legs' scissor `x`, an ankle ahead of the
+    other, repeats at past a step - its autocorrelation's first peak past its first trough, the legs swapped
+    there. An ankle's own greatest peak is as often two strides off, its steps long and short by turns: of 16 of the
+    robot's texts' walks, their clock's stride 0.909 s, it read 1.80 to 1.84 s in 6 and a take's 1.19 s 2.36;
+    the scissor's first 0.88 to 0.95 s in all, 1.19 the take's."""
+    x = x - x.mean()
+    r = [0.0] + [float(x[:-k] @ x[k:]) / (len(x) - k) for k in range(1, min(len(x) - 2, int(2.5 * rate)))]
+    step = next((k for k in range(2, len(r) - 1) if r[k] < min(0.0, r[k + 1]) and r[k] <= r[k - 1]), len(r))
+    return next((k for k in range(max(step, int(0.5 * rate)), len(r) - 1)
+                 if r[k] > max(0.0, r[k + 1]) and r[k] >= r[k - 1]), 0)
+
+
 def signals(times, joints):
     """{signal: a value a sample} of a walk's joints' places, and its rate, leg and whether it
     is a loop (tripled then)."""
@@ -180,9 +193,7 @@ def measured(times, joints):
     """{measure: value} of a walk (BAND's names; `leg` m, `strides` counted, `speed` m/s, `loop`):
     each stride's own, both legs', meaned."""
     sig, rate, leg, looped = signals(times, joints)
-    d = sig['ankleLeft'] - sig['ankleLeft'].mean()
-    lags = range(int(0.5 * rate), min(len(d) - 2, int(2.5 * rate)))
-    period = max(lags, key=lambda k: float(d[:-k] @ d[k:]) / (len(d) - k), default=0)
+    period = _stride(sig['ankleLeft'] - sig['ankleRight'], rate)
     out = {name: [] for name, *_rest in BAND}
     out.update(speed=[])
     if not period:

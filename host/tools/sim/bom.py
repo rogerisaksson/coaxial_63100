@@ -1,19 +1,27 @@
 #!/usr/bin/env python3
-"""What the robot buys, counted: drives, tubes, rods and their ends, belts, gear pairs, pins, bearings.
+"""What the robot buys and prints, counted: drives, tubes, rods, pins, bearings, prints, their bonds.
 
     python tools/sim/bom.py
+    python tools/sim/bom.py --write     # docs/BOM.md written
 
 Each line a part type and its count, from the drives as stacked (`drives.STACKS`, the held and
 sprung joints' left out), the tubes by stock size (`tools/sim/members.py`), the transmissions
-(`machine.body.linkage`) and the gimbals' and the ankles' pins and bearings (`machine.body.skeleton`).
-The last line counts the types: the fewest variants.
+(`machine.body.linkage`), the gimbals' and the ankles' pins and bearings (`machine.body.skeleton`)
+and the build's printed frame (`machine/body/prints/`, `tools/render/weighed.py`): its pieces, their
+filament and the bonds of those that sit on a bone, as the build's `[frame]` states them.
+The last line counts the types: the fewest variants. `text` is the page docs/BOM.md holds: the
+count, and how the frame is put together - what the build's spec states of it, a guess told as one.
 """
 import collections
 import math
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+HOST = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, HOST)
+PAGE = os.path.join(os.path.dirname(HOST), 'docs', 'BOM.md')
+#: The endings of the lines that are an amount - metres of tube, kilograms of filament - and no count.
+AMOUNTS = (', m', ', kg')
 
 
 def parts(lib=None):
@@ -30,13 +38,11 @@ def parts(lib=None):
         out['gearbox %s, 1:%.0f' % (box, float(gearboxes[box]['ratio']))] += 1
         out['inverter %d mm' % round(1e3 * drives.INVERTERS[inverter][0])] += 1
     rows = [(m, members.judge(*m)) for m in members.members()]
-    for (name, _kind, length, *_rest, r), _j in members.tubes(rows):
-        size = next(((rr, t) for rr, t in members.TUBES if math.isclose(rr, r)), None)
+    for (name, _kind, length, _load, section, _laminate, r), _j in members.tubes(rows):
+        size = (2e3 * r, round(1e3 * (r - math.sqrt(max(r * r - section[2] / math.pi, 0.0))), 3))   # its own wall
         sides = 1 if name.startswith(('pelvis', 'spine', 'torso', 'neck', 'boom')) else 2
-        out['tube %gx%g mm' % ((2e3 * size[0], 1e3 * size[1]) if size else (2e3 * r, 0))
-            ] += sides
-        out['tube %gx%g mm, m' % ((2e3 * size[0], 1e3 * size[1]) if size else (2e3 * r, 0))
-            ] += sides * length
+        out['tube %gx%g mm' % size] += sides
+        out['tube %gx%g mm, m' % size] += sides * length
     kinds = {drives.kind(j) for j in driven}
     for kind in linkage.RODS:
         if kind in kinds:
@@ -66,6 +72,12 @@ def parts(lib=None):
     out['pin %g mm, the hips\' trunnions' % (2e3 * (r - 0.002))] += 4
     out['pin %g mm, the ankles\' crosses' % (2e3 * skeleton.CROSS[1])] += 4
     out['pin %g mm, the trunk\'s roll' % (2e3 * skeleton.TRUNK_R['spine_roll'][0])] += 2
+    frame = mechatronics.robot().get('frame', {})
+    for row in mechatronics.print_table().values():
+        out['print, %s' % frame.get('print', 'printed')] += row['sides']
+        out['filament %s, kg' % frame.get('print', 'printed')] += row['sides'] * row['kg']
+        if row.get('bonded') and 'bond' in frame:
+            out['bond, %s: a print on its bone' % frame['bond']] += row['sides']
     return sorted(out.items())
 
 
@@ -87,13 +99,46 @@ def family_parts(n=3):
     return sorted(out.items())
 
 
+def text():
+    """The page's text: the build's parts counted, and how its frame is put together as its spec states it."""
+    import textwrap
+    from machine.body import mechatronics
+    frame, table = mechatronics.robot().get('frame', {}), mechatronics.print_table()
+    out = ['# Bill of materials (written by host/tools/sim/bom.py, not by hand)', '',
+           'What the robot buys and prints, counted from its build',
+           '(`machine/humanoids/%s.toml`, `machine/library/`)' % mechatronics.ROBOT,
+           'and its printed frame (`machine/body/prints/`); written by', '`tools/sim/bom.py --write`.', '',
+           '| count | part |', '| ---: | --- |']
+    out += ['| %s | %s |' % ('%.2f' % count if part.endswith(AMOUNTS) else count, part) for part, count in parts()]
+    if frame:
+        glued = sum(row['sides'] for row in table.values() if row.get('bonded'))
+        said = ["The limbs' bones are carbon tubes cut from stock, never prints.",
+                'Every printed piece is of `%s`: %d pieces, each with walls %.2f mm deep round a gyroid core '
+                'filled to %.0f %%; what a bearing piece needs past that is not yet in this count.' % (
+                    frame['print'], sum(row['sides'] for row in table.values()), 1e3 * float(frame['wall_m']),
+                    1e2 * float(frame['infill'])),
+                "A print that sits on a bone or on the foot's carbon plate is bonded there with %s: %d of them." % (
+                    frame['bond'], glued),
+                "A drive's housing where a band grips it is taken as %s with a wall of %.1f mm: a guess on the "
+                "low side, till the bought drive's own is measured." % (
+                    frame['housing'], 1e3 * float(frame['housing_wall_m']))]
+        out += ['', '## The frame, as it is put together', '']
+        out += [textwrap.fill(line, 78, initial_indent='- ', subsequent_indent='  ') for line in said]
+    return '\n'.join(out) + '\n'
+
+
 def main():
+    if '--write' in sys.argv[1:]:
+        from tools.cores import written
+        written(PAGE, text())
+        print(PAGE)
+        return 0
     got = parts()
     for part, count in got:
-        print('%5s  %s' % ('%.2f' % count if part.endswith(', m') else count, part))
+        print('%5s  %s' % ('%.2f' % count if part.endswith(AMOUNTS) else count, part))
     print('%d part types (%d with 3-tube family)' % (
-        sum(1 for p, _c in got if not p.endswith(', m')),
-        sum(1 for p, _c in family_parts(3) if not p.endswith(', m'))))
+        sum(1 for p, _c in got if not p.endswith(AMOUNTS)),
+        sum(1 for p, _c in family_parts(3) if not p.endswith(AMOUNTS))))
     return 0
 
 

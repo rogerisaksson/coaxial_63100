@@ -33,11 +33,13 @@ U8 = ["spine", "spine_roll", "waist", "hip_yaw", "hip_roll", "hip", "knee", "ank
 MN6007 = ["neck", "head", "shoulder", "elbow", "wrist", "gripper", "foot"]
 
 # Pre-curved unidirectional carbon leaf spring standing in for the ankle pitch rod (`structural.leaf_series`):
-# rectangular laminate width and 50-ply cured thickness, m; arc length and crown follow `linkage.RODS`/`BENDS`.
+# rectangular laminate width and 50-ply cured thickness, m; arc length and crown follow `linkage.RODS`/`BENDS`; its
+# own weight on the shank [kg, x, y, z] (`hold`, `machine/body/build.py`).
 [leaf]
 joint = "ankle"
 width_m = 0.03673
 thick_m = 0.00625
+hold = [0.27, 0.0, -0.17, -0.03]
 
 # Joints without a drive: way 1 on a passive spring, way 2 held between stops (`mjcf.HELD_DEG`).
 [passive]
@@ -197,7 +199,7 @@ pelvis = { radii = [0.015, 0.015, 0.020], tubes = [[[0.055, 0.045, 0.0], [0.055,
 spine_roll = { radii = 0.007, tubes = [[[0.0, 0.0, 0.043], [0.0, 0.0, 0.052]], [[0.0, 0.0, -0.043], [0.0, 0.0, -0.052]]], rings = [[[0.0, 0.0, 0.0], "x", 0.043, 0.008]] }
 spine = { radii = 0.020, tubes = [[[0.049, 0.0, 0.0], [0.052, 0.048, 0.0], [0.0, 0.062, 0.0]]] }
 torso = { radii = [0.02, 0.015], tubes = [[[0.0, 0.155, 0.0], [0.0, 0.352, 0.004]], [[-0.105, 0.325, -0.005], [0.105, 0.325, -0.005]]] }
-neck = { radii = 0.010, tubes = [[[0.047, 0.0, 0.0], [0.047, 0.042, 0.0], [0.0, 0.042, 0.012]]] }
+neck = { radii = 0.010, wall_m = 0.002, tubes = [[[0.047, 0.0, 0.0], [0.047, 0.042, 0.0], [0.0, 0.042, 0.012]]] }
 
 [skeleton.held]
 hip_yaw = { collars = [[-0.014, 0.008]] }
@@ -229,14 +231,14 @@ pad = { modulus_mpa = 0.10, loss = 0.75 }
 
 # Internal non-drive, non-pack payloads [kg, x, y, z] in each segment's frame (`machine/body/build.py`):
 # compute & harness in torso (packs come from `[pack]`), power distribution in pelvis, cameras & IMU in
-# head, rods/leaf/garments in limbs and sneakers on feet.
+# head, rods/garments in limbs (the ankle's leaf its own, `[leaf]`) and sneakers on feet.
 [holds]
 torso = [[1.2, 0.0, 0.26, 0.02], [0.1, 0.0, 0.2, 0.0]]
 pelvis = [[0.5, 0.0, 0.0, 0.0], [0.2, 0.0, -0.02, 0.0]]
 head = [[0.4, 0.0, 0.09, 0.03]]
 upper_arm = [[0.05, 0.0, -0.14, 0.0]]
 thigh = [[0.15, 0.0, -0.2, 0.0]]
-shank = [[0.06, 0.0, -0.2, -0.03], [0.05, 0.0, -0.1, 0.0], [0.27, 0.0, -0.17, -0.03]]
+shank = [[0.06, 0.0, -0.2, -0.03], [0.05, 0.0, -0.1, 0.0]]
 foot = [[0.25, 0.0, -0.03, 0.03]]
 
 # Limb quick-release collars (`machine/body/build.py`): [centre_y, radius, length m, mass kg].

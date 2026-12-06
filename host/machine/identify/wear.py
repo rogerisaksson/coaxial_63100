@@ -22,7 +22,7 @@ import math
 
 from machine import libm
 from machine.senses import borne
-from machine.identify import campaign, identified, sysid
+from machine.identify import campaign, identified, robust, sysid
 from machine.body import drives, mechatronics, peripherals
 from machine.senses import edge
 from machine.moves import leap
@@ -186,8 +186,22 @@ def step(w, got):
         # A' A by numpy's own loop, not OpenBLAS's: over a window's thousands of rows its product is blocked by
         # the processor's table - 256 rows a pass, 512 on a runner whose table its cache sizes reset - and its
         # sums parted there in their last bits, the walk after them: test_wear named an ankle's kt on those alone
-        w['P'] = np.linalg.inv(np.linalg.inv(w['P']) + np.einsum('ri,rj->ij', A, A))
-        w['z'] = w['z'] + w['P'] @ (A.T @ (left - A @ w['z']))
+        # each row weighed by Huber's rule against its drive's scale this window (`robust.fitted`'s, the filter's prior
+        # its first rows): a window's few rows the model cannot place, on a drive that fitted to 0.02 N m the window
+        # before, moved a load in the robot's left hand from 0.50 to 0.63 kg and named its elbow's torque an amp
+        prior, was, c, gate, side = np.linalg.inv(w['P']), w['z'], robust.huber(), np.ones(len(left)), None
+        groups = [np.flatnonzero(drive == k) for k in np.unique(drive)]
+        for _ in range(A.shape[1]):
+            w['P'] = np.linalg.inv(prior + np.einsum('ri,rj->ij', A * gate[:, None], A))
+            w['z'] = was + w['P'] @ (A.T @ (gate * (left - A @ was)))
+            r, s = left - A @ w['z'], np.zeros(len(left))
+            for at in groups:
+                s[at] = robust.SPREAD * np.median(np.abs(r[at]))
+            gate = np.where(s > 0.0, np.minimum(1.0, c * s / np.maximum(np.abs(r), np.finfo(float).tiny)), 1.0)
+            now = np.sign(r) * (gate < 1.0)
+            if side is not None and np.array_equal(now, side):
+                break
+            side = now
         r = (left - A @ w['z']) * sigma
         w['read'] = np.bincount(drive, minlength=n_d)
         w['residual'] = np.sqrt(np.bincount(drive, r * r, minlength=n_d) / np.maximum(w['read'], 1))

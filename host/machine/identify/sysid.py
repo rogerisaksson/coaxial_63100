@@ -26,7 +26,7 @@ from machine import libm
 from machine.body import linkage, peripherals, servos
 from machine.senses import edge
 from machine.identify import campaign, regressor
-from machine.body.drives import armature, kind, series
+from machine.body.drives import armature, kind, series, track
 from machine.body.figure import JOINTS
 
 #: Regressor batch size, Gautier Cholesky rank thresholds, sliding velocity bands, pelvic force
@@ -136,8 +136,8 @@ def truth(lay, m):
     arm = np.array(m.dof_armature[dof], float)
     for i, name in enumerate(lay['drives']):
         if series(name):
-            s0 = servos.SERVO[kind(name)][3]
-            if arm[i] < 2.0 * s0:
+            s0 = servos.SERVO[kind(name)][3]                 # its own alone, not the law's lump (`wbc.Body`)
+            if arm[i] < 2.0 * s0 and not math.isclose(arm[i], s0 + armature(name) / (1.0 + track(name))):
                 arm[i] *= (armature(name) + s0) / s0
     theta[lay['drive']:] = np.column_stack([arm, m.dof_damping[dof], m.dof_frictionloss[dof]]).ravel()
     return theta

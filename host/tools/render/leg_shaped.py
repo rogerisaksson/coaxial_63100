@@ -35,8 +35,9 @@ from tools.render import topo  # noqa: E402
 
 #: The prints shaped: {name: (its voxel, mm, the share of what is the optimiser's to shape that it may keep)};
 #: how far round a screw's axis its boss is kept and loaded, and past a seat's face its voxels are, mm. Every room
-#: as drawn carries all solid (`topo.whole`, 3 mm voxels): the knuckle x1.55, the yoke x1.32, the arm x1.23, the
-#: stator clamp x1.15 and the block x1.11.
+#: as drawn carries all solid (`topo.whole`, 3 mm voxels): the knuckle x1.55, the yoke x1.37, the arm x1.23, the
+#: stator clamp x1.60 and the block x1.24 - those two with their drives' housings mounted in their bands
+#: (`topo.housed`), alone x1.32 and x1.11.
 SHAPED = {'thigh arm': (3.0, 0.7), 'thigh knuckle': (3.0, 0.4), 'yoke': (3.0, 0.5), 'block': (3.0, 0.65),
           'stator clamp': (3.0, 0.6)}
 BOSS_MM, SEAT_MM = 9.0, 4.0
@@ -135,9 +136,10 @@ def _yoke(name, h, share):
 
 def _block(name, h, share):
     """The yaw's block's case: held by the four screws through its ears into the yoke, its band round the roll
-    drive and its needle bearings' bore kept; the hip's forces and its moments across the pin on the bore, about
-    the hip's middle - the pin turns in it about the roll's axis -, and the roll's moment through the sector into
-    the pinion: its tooth's push on the bore, and back on the band where the pinion meets the sector."""
+    drive and its needle bearings' bore kept, the drive's housing - its motor's, its gearbox's - mounted in the
+    band (`topo.housed`); the hip's forces and its moments across the pin on the bore, about the hip's middle -
+    the pin turns in it about the roll's axis -, and the roll's moment through the sector into the pinion: its
+    tooth's push on the bore, and back on the drive's housing where the pinion meets the sector."""
     import numpy as np
     room, turn, corner, (x, y, z), _up = _room(name, h)
     st, (small, big, _tip) = hl.stacks(), hl.teeth()
@@ -161,10 +163,14 @@ def _block(name, h, share):
     mesh = turn @ np.array([1e3 * hl.ROLL_AT[0], 1e3 * (hl.ROLL_AT[1] - small), 500.0 * sum(hl.plate())]) - corner
     across = np.array([moment[0], moment[1], 0.0])
 
+    cans = (topo.housed(roll, 1e3 * can, (z >= 1e3 * m0) & (z <= 1e3 * m1), room, h)
+            + topo.housed(roll, 1e3 * r_g + 1.0, (z > 1e3 * m1) & (z <= 1e3 * g1), room, h))
+
     def rolled(f, m):                                     # the pin's load and the roll's through the pinion
-        return [(bore, turn @ (f + push), turn @ m, -corner), (band, -(turn @ push), np.zeros(3), mesh)]
+        return [(bore, turn @ (f + push), turn @ m, -corner),
+                (cans > 0.0 if cans.any() else band, -(turn @ push), np.zeros(3), mesh)]
     loads = _loads(bore, turn, corner)[:5] + [rolled(np.zeros(3), np.zeros(3)), rolled(force, across)]
-    return topo.case(name, room, ears | band | bore, held, loads, h, share, extruded=False)
+    return topo.case(name, room, ears | band | bore, held, loads, h, share, extruded=False, mounted=cans)
 
 
 def _knee_loads(patch, turn, corner):
@@ -181,17 +187,20 @@ def _knee_loads(patch, turn, corner):
 
 def _stator(name, h, share):
     """The knee's stator clamp's case: held by its saddle's top where the thigh's tube's foot is seated, its band
-    round the knee's motor and on round the gearbox's housing kept, the knee's loads where it grips the motor - its
-    stator's, the drive's torque and what the shank hands up through the drive's bearings."""
+    round the knee's motor and on round the gearbox's housing kept, the motor's housing mounted in it
+    (`topo.housed`), the knee's loads on that housing - its stator's, the drive's torque and what the shank hands
+    up through the drive's bearings."""
     import numpy as np
     from tools.render import knee_clamped as kc, leg_clamped as lc
     room, turn, corner, (x, y, z), _up = _room(name, h)
-    lay, top, (m0, m1, _can) = kc.laid(), 1e3 * kc.seats(lc.stated())[0], kc._stack()[0]
+    lay, top, (m0, m1, can) = kc.laid(), 1e3 * kc.seats(lc.stated())[0], kc._stack()[0]
     (x0, _r0, _o0), (x1, _r1, out) = lay['stator'][0], lay['stator'][-1]
     held = room & (y >= top - 1.5 * h)
     band = room & (np.hypot(y, z) <= 1e3 * out + SEAT_MM) & (x >= 1e3 * x0) & (x <= 1e3 * x1)
-    grip = band & (x >= 1e3 * m0) & (x <= 1e3 * (m1 - 0.002))                        # where it holds the motor
-    return topo.case(name, room, held | band, held, _knee_loads(grip, turn, corner), h, share, extruded=True)
+    motor = topo.housed(np.hypot(y, z), 1e3 * can, (x >= 1e3 * m0) & (x <= 1e3 * m1), room, h)
+    grip = motor > 0.0 if motor.any() else band & (x >= 1e3 * m0) & (x <= 1e3 * (m1 - 0.002))    # none stated: its band
+    return topo.case(name, room, held | band, held, _knee_loads(grip, turn, corner), h, share, extruded=True,
+                     mounted=motor)
 
 
 @functools.lru_cache(maxsize=None)

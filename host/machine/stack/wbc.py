@@ -24,7 +24,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 import numpy as np
 
 from machine import libm, libm_bound
-from machine.body import drives, gait, linkage
+from machine.body import drives, gait, linkage, peripherals
 from machine.body.compile import G_M_S2 as G
 from machine.stack import qp
 from machine.body.drives import kind
@@ -130,6 +130,14 @@ class Body:
         if identified:
             from machine.identify import identified
             self.identified = identified.correct(self, identified.load(identified.IDENTIFIED))
+        # a sprung drive's link bears its own armature and, of its rotor behind the spring, what its board's
+        # torque loop leaves, J / (1 + track): `gearbox.Boxes.step` replayed alone shows the coaxial calf's roll
+        # 0.0334 kg m^2 at 0.5 Hz (link 0.0214, rotor 0.0625, track 4.2), 0.0838 unlooped, its pitch 0.328: with
+        # the rotor whole and alone (0.0639, 0.289) the stock gynoid's walk's leap stood 119 of 121 starts for 121
+        for _i, joint, own in peripherals.mujoco()['strokes']:
+            if drives.series(joint) > 0.0:
+                dof = m.jnt_dofadr[m.joint(joint).id]
+                m.dof_armature[dof] = own + drives.armature(joint) / (1.0 + drives.track(joint))
 
         def robot_own(body):
             while body:

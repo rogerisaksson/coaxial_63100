@@ -358,8 +358,12 @@ def played(g, world):
             if p['holds'] and len(g['tab']):
                 from machine.law import latent
                 fut = np.flatnonzero(g['tab'][:, latent.AT] > g['t'])
-                if (len(fut) and float(g['tab'][fut[0], latent.LATCH]) > 0.5
-                        and float(g['st'][latent.TO][latent.MANIFOLD.start]) > 0.9):
+                # a move's end is what the rows the move held waited for, a wake's latch then at once whatever the
+                # robot's text tells bears it: pulled only where the robot's soles were told past 0.9 of it, a chair's
+                # rise (0.55 beside the robot's palms) lay 0.34 s more on its scoot's row, the robot's trunk swung back
+                # from 36 deg to 5 and its centre of mass behind its soles' reach as its buttocks left the seat - 5 of
+                # 12 rises a pass apart stood in time, 12 with the latch at once (the frameless base build's 2 and 5)
+                if len(fut) and float(g['tab'][fut[0], latent.LATCH]) > 0.5:
                     pull = max(0.0, float(g['tab'][fut[0], latent.AT]) - (g['t'] + 0.001))
                     g['tab'][fut, latent.AT] -= pull
                     g['labels'] = [(w - pull * (w > g['t']), n) for w, n in g['labels']]

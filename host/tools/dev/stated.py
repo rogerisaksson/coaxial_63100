@@ -34,7 +34,7 @@ SPECS = ('machine/library/*.toml', 'machine/humanoids/*.toml', 'machine/aircraft
 #: no value the solver could derive.
 CEILING = {
     'machine/aircraft/crafts.toml': 74,
-    'machine/humanoids/gynoid_mesomorph_medium.toml': 988,
+    'machine/humanoids/gynoid_mesomorph_medium.toml': 989,
     # 119: the coaxial calf - new construction (its drives' places, parts, clamped levers, heel bar and its strut,
     # struts, the foot's keel, the thigh's leant run, the knee's stop, its guards: the arm's on its back, the
     # shin's alone on the calf; every inverter of the leg on its motor's back); its straight parallelogram rod pair
@@ -44,7 +44,7 @@ CEILING = {
     # could derive; 179: the elbow turned, its board and its hose's fittings in toward the body (`[mounts]` elbow);
     # 184: each shoulder pitch drive's inverter off the shoulder on the upper torso (`[boards]` shoulder);
     # 182: horizontal belly slats, 64 mm human stereo baseline, full round chest cups and two dorsal/belly hoops
-    'machine/humanoids/gynoid_mesomorph_medium_coax.toml': 182,
+    'machine/humanoids/gynoid_mesomorph_medium_coax.toml': 188,
     'machine/humanoids/gynoid_mesomorph_medium_packs.toml': 2,
     'machine/humanoids/gynoid_mesomorph_medium_performance.toml': 9,
     'machine/humanoids/gynoid_mesomorph_medium_r80.toml': 3,
@@ -57,7 +57,7 @@ CEILING = {
     # 64: the bus's robot hose ([hoses]: its radius, its weight, its two stiffnesses, its least bend, its damping)
     # and a board's leads ([leads]: a phase's, a bus's, a signal's - each its copper and its outside) - parts
     # bought, no other value tells
-    'machine/library/materials.toml': 64,
+    'machine/library/materials.toml': 69,
     'machine/library/motors.toml': 62,
     'machine/library/propellers.toml': 15,
     # 85: physical atmosphere, indoor floor tribology, 15S LiPo cells, navigation sensors and boundary-layer wind

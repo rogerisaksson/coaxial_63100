@@ -160,11 +160,18 @@ def hose_table(name: str = ROBOT) -> dict[str, Any]:
     return dict(_toml(path)) if os.path.isfile(path) else {}
 
 
+def print_table(name: str = ROBOT) -> dict[str, Any]:
+    """The build's printed frame weighed on its links (`machine/body/prints/<name>.toml`), `{}` if absent."""
+    path = os.path.join(HERE, 'body', 'prints', name + '.toml')
+    return dict(_toml(path)) if os.path.isfile(path) else {}
+
+
 def body_sources(name=ROBOT):
     """All `.toml` and Python solver files governing humanoid `name`'s static body compilation."""
     body_dir, solv_dir = os.path.join(HERE, 'body'), os.path.join(HERE, 'solver')
-    hose_p = os.path.join(HERE, 'world', 'hoses', cache_id(name) + '.toml')
-    hose_srcs = (hose_p,) if os.path.isfile(hose_p) else ()
+    laid = (os.path.join(HERE, 'world', 'hoses', cache_id(name) + '.toml'),
+            os.path.join(body_dir, 'prints', cache_id(name) + '.toml'))
+    hose_srcs = tuple(p for p in laid if os.path.isfile(p))
     py = tuple(os.path.join(body_dir, m + '.py') for m in _BODY_MODS) + (
         os.path.join(solv_dir, 'drivetrain.py'), os.path.join(solv_dir, 'inertia.py'),
         os.path.join(solv_dir, 'loops.py'), os.path.join(solv_dir, 'contacts.py'), constants.__file__)

@@ -308,8 +308,11 @@ def poses(a, y, fr, posture, bend, arms, reaches, folds, knees, w, clear=0.0):
     open chain (`machine.moves.emancipation`): hung with its thigh level, on the floor its foot pressed the robot's
     pelvis up off it. A palm told to bear its arm a column."""
     soles, speeds = y[SOLE].reshape(2, 3), y[VSOLE].reshape(2, 3)
-    q0, q2 = y[QUAT][0], y[QUAT][2]
-    lat = np.array([q0 * q0 - q2 * q2, 0.0, -2.0 * q0 * q2]) / np.maximum(q0 * q0 + q2 * q2, 1e-12)
+    # aside across the robot's way, the coronal plane its track is kept in (`:tarsal-coronal`, a swing's
+    # circumduction 0): across its pelvis's own yaw, 18 deg into a swing with its soles 0.29-0.52 m apart along,
+    # a standing sole 0.18-0.21 m aside read 0.085 and the swinging one was pushed 31 mm out, to land 0.15 m
+    # aside for 0.08 aimed - its walk's leap stood 57 of 100 starts on the coaxial calf, 97 on the stock's
+    lat = fr[ROT].reshape(3, 3)[LEFT]
     signs = np.array([1.0, -1.0])
     dl = signs * ((soles + 0.05 * speeds - soles[::-1]) @ lat)
     sw_at = soles + (a[STANCE][::-1] * signs * np.maximum(clear - dl, 0.0))[:, None] * lat

@@ -204,12 +204,14 @@ def yoke(low, back):
 def block(stack, wall, low):
     """{'block', 'block screws'}: the roll drive's (`stack`, its band's `wall`) slit band round its motor and its
     gearbox's housing, the pin's two needle bearings' housing under it - its cap behind the pin's end apart, the
-    bus's way in -, an A-frame to both ears and a 45-degree rear saddle to `b0`. One print, grown off its front face."""
+    bus's way in -, an A-frame to both ears and a 45-degree rear saddle to `b0`; the drive's bore - its can's, a cone
+    down to its gearbox's - and the bearings' through both. One print, grown off its front face."""
     import numpy as np
     from tools.render import csg
     (m0, m1, can), (_g0, g1, r_g) = stack['motor'], stack['gear']
     at, outside, floor, rear = (hl.ROLL_AT[0], hl.ROLL_AT[1], 0.0), can + wall, low - hl.CROWN_M, g1 - hl.EAR_M
-    out = _put(cl.turned([(m0 + 0.002, can, outside), (m1 + max(can - r_g - 0.001, 0.0), r_g + 0.001, outside),
+    cone = m1 + max(can - r_g - 0.001, 0.0)
+    out = _put(cl.turned([(m0 + 0.002, can, outside), (m1, can, outside), (cone, r_g + 0.001, outside),
                           (g1, r_g + 0.001, outside)], SLIT), _along('roll'), at)
     (_f0, _f1), (b0, _b1) = hl.needles()
     boss, outer_x = hl.NEEDLE[0] + hl.HOUSED_M, hl.CHEEK[1]
@@ -219,8 +221,15 @@ def block(stack, wall, low):
                for a in np.linspace(0.20 * math.pi, 0.80 * math.pi, 15)]
     af_poly = ([(-0.052, 0.002), (-0.028, -0.018)] + low_semi + [(0.018, 0.040), (outer_x, 0.046), (outer_x, hl.FIN[0])]
                + top_arc + [(-outer_x, hl.FIN[0]), (-outer_x, 0.024)])
-    out += csg.extrude(csg.filleted2d(af_poly, r=0.0022), (), a=m0 + 0.002, b=g1, axis=2,
-                       colour=em.FRAME, chamfer=0.0012).tris()
+    frame, edge = csg.oriented(csg.filleted2d(af_poly, r=0.0022), ccw=True), 0.0012
+
+    def bored(z, r):                                      # the drive's bore's ring and the bearings', at `z`
+        return [csg._lay2d(csg.oriented(csg.circle2d(q, 48, c), ccw=False), z, 2)
+                for q, c in ((r, at[:2]), (hl.NEEDLE[0], (0.0, 0.0)))]
+    stops = [(m0 + 0.002, edge, can), (m0 + 0.002 + 1.3 * edge, 0.0, can), (m1, 0.0, can), (cone, 0.0, r_g + 0.001),
+             (g1 - 1.3 * edge, 0.0, r_g + 0.001), (g1, edge, r_g + 0.001)]
+    out += csg.loft([csg._lay2d(csg.inset2d(frame, c, True), z, 2) for z, c, _r in stops],
+                    holes=list(zip(*[bored(z, r) for z, _c, r in stops])), colour=em.FRAME).tris()
     rg_arc = [(0.0585 * math.sin(a), 0.080 - 0.0585 * math.cos(a)) for a in np.linspace(0.30, -0.82, 13)]
 
     def rear_ring(z):
@@ -232,7 +241,7 @@ def block(stack, wall, low):
     r_b0 = csg.inset2d(rear_ring(b0), 0.0011, outer=True)
     zs_blk = [b0, b0 + 0.00143] + list(np.linspace(b0 + 0.003, m0 + 0.002, 10)) + [g1]
     out += csg.loft([np.c_[r_b0 if k == 0 else rear_ring(z), np.full(len(r_b0), z)]
-                     for k, z in enumerate(zs_blk)], colour=em.FRAME).tris()
+                     for k, z in enumerate(zs_blk)], holes=[[bored(z, can)[1] for z in zs_blk]], colour=em.FRAME).tris()
     screws = []
     for way in (1.0, -1.0):
         spots, dowel = [(way * x, y) for x, y in hl.BLOCK_AT], (hl.BARREL[0], hl.BARREL[0])

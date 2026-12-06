@@ -94,6 +94,17 @@ def loads(joint='knee'):
             'torsion': k * 1e3 * got['torsion'], 'axial': k * got['axial']}
 
 
+def housing():
+    """(Modulus GPa, wall mm) of a drive's housing where a band grips it - its motor's and its gearbox's alike -,
+    as the build states it (`[frame]`: `housing` of `materials.toml`'s solids, `housing_wall_m` - a guess on the
+    low side till the bought drive's own is measured); noughts where a build states none."""
+    from machine.body import mechatronics
+    frame = mechatronics.robot().get('frame', {})
+    if 'housing' not in frame:
+        return 0.0, 0.0
+    return float(mechatronics.materials()['solids'][frame['housing']][0]), 1e3 * float(frame['housing_wall_m'])
+
+
 def oval(joint='knee'):
     """The flange's oval's half-widths across and along the swing, mm."""
     r = tube(joint)[0]

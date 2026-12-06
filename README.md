@@ -458,6 +458,8 @@ thermal observer within 0.2 K of the thermistor after 120 s blind at 53.8 V;
 - [docs/HARDWARE.md](docs/HARDWARE.md) - the board, before a measurement
 - [docs/BOOT.md](docs/BOOT.md) - the bootloader and the flash map
 - [docs/DIMENSIONS.md](docs/DIMENSIONS.md) - the robot's axes by drive type
+- [docs/BOM.md](docs/BOM.md) - what the robot buys and prints, counted, and
+  how its frame is put together
 - [docs/MODELS.md](docs/MODELS.md) - the local model
 - [docs/ENGRAMS.md](docs/ENGRAMS.md) - hot-swappable motor engrams and stunt similarity
 - [docs/RESULTS.md](docs/RESULTS.md) - the last measured run, as

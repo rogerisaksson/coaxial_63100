@@ -17,6 +17,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools.render import knee_topo as kt  # noqa: E402
+from tools.render.topo_outline import outlined  # noqa: E402
 
 #: The penalty, the optimality step's largest move, its rounds, the void's share of the solid's modulus; the
 #: printing filter's power, its least's rounding and the density its most is exact at; the levels a solid is cut at.
@@ -24,20 +25,50 @@ PENALTY, MOVE, ROUNDS, VOID = 3.0, 0.2, 60, 1e-3
 SHARP, EPS, HALF, LEVELS = 40.0, 1e-4, 0.5, (0.5, 0.4, 0.3, 0.2)
 
 
-def case(name, room, kept, held, loads, h, share, extruded=False):
+def case(name, room, kept, held, loads, h, share, extruded=False, mounted=None):
     """A piece to shape: its `room`, the voxels `kept` whatever the loads and those `held` still - bool arrays
     [across, up, deep] off the bed, `h` mm a voxel -, its `loads`, a case each: [(a patch of voxels, force N (3,),
     moment N mm (3,), the point mm the force acts at and the moment is about)], summed -, the `share` of what is
     its to shape that it may keep, and, `extruded`, the shape a prism up its bed: each column of voxels one
     density, a slab with its pockets through (`outlined`). Of the room only what hangs together with what holds it
-    is the piece's: a part cut off carries nothing."""
+    is the piece's: a part cut off carries nothing. `mounted` [across, up, deep] MPa is what is mounted in the
+    piece and moves with it (`housed`): its modulus where it lies, nought elsewhere - it carries with the piece,
+    as the piece put together does, and is never the piece's to shape, to weigh or to read; of it, too, only what
+    hangs together with the piece, face to face."""
     import numpy as np
     from scipy import ndimage
     labelled: Any = ndimage.label(room)
     parts = np.asarray(labelled[0], dtype=np.int64)
     room = np.isin(parts, np.unique(parts[held & room & (parts > 0)]))
-    return {'name': name, 'room': room, 'kept': kept & room, 'held': held & room, 'loads': loads, 'h': float(h),
-            'share': float(share), 'extruded': bool(extruded)}
+    out = {'name': name, 'room': room, 'kept': kept & room, 'held': held & room, 'loads': loads, 'h': float(h),
+           'share': float(share), 'extruded': bool(extruded)}
+    if mounted is not None:
+        stiff = np.where(room, 0.0, np.asarray(mounted, float))
+        joined: Any = ndimage.label(room | (stiff > 0.0))
+        parts = np.asarray(joined[0], dtype=np.int64)
+        out['mounted'] = np.where(np.isin(parts, np.unique(parts[room])), stiff, 0.0)
+    return out
+
+
+def housed(off, radius, along, room, h):
+    """[across, up, deep] MPa, a case's `mounted`: a drive's housing in a band's bore - the voxels `off` mm its axis
+    within one voxel under the bore's `radius`, where `along` holds (bool: the drive's length), that are not the
+    `room`'s: a ring a voxel deep at the most, its wall's stretch (`knee_loads.housing`: its modulus over its wall,
+    the build's `[frame]`) spread over the voxel's `h` mm - never more wall than stated, less where the band's own
+    voxels reach in. The band's pinch holds it without slip, and shut under the joint's tilt (`sized.band`,
+    `sized.leant`): within the loads the piece is sized for it moves as one with the band."""
+    import numpy as np
+    from tools.render import knee_loads as kl
+    gpa, wall = kl.housing()
+    ring = (off < radius) & (off >= radius - h) & along & ~room
+    return np.where(ring, 1e3 * gpa * wall / h, 0.0)
+
+
+def _own(c, cells):
+    """(Which of a case's meshed voxels are the piece's own, the modulus MPa of what is mounted at the others)."""
+    import numpy as np
+    at = tuple(cells.T)
+    return c['room'][at], (c['mounted'][at] if 'mounted' in c else np.zeros(len(cells)))
 
 
 def filled(drawing, way, h, fine=3):
@@ -138,47 +169,6 @@ def propped(grid, need, room):
     return out
 
 
-def outlined(solid, h, fine=4, blur=0.6):
-    """(n, 3, 3) mm in the bed's frame: a `solid` [across, up, deep] of `h`-mm voxels drawn as the prisms it
-    stacks, smooth and watertight: outward-wound side walls, bottom bed cap (n_y = -1) and top cap (n_y = +1)."""
-    import contourpy
-    import numpy as np
-    from scipy import ndimage
-    from scipy.spatial import Delaunay
-    layers, out, k = solid.transpose(1, 0, 2), [], 0
-    while k < len(layers):
-        j = k + 1
-        while j < len(layers) and np.array_equal(layers[j], layers[k]):
-            j += 1
-        if layers[k].any():
-            field = ndimage.gaussian_filter(np.kron(np.pad(layers[k], 2).astype(float), np.ones((fine, fine))),
-                                            blur * fine)
-            across, deep = ((np.arange(n) + 0.5) / fine - 2.0 for n in field.shape)
-            rings = []
-            for line in contourpy.contour_generator(x=deep, y=across, z=field).lines(0.5):
-                pts = h * np.asarray(line, float)
-                ring = pts[:-1] if len(pts) > 3 and np.linalg.norm(pts[0] - pts[-1]) < 1e-6 else pts
-                if len(ring) >= 3:
-                    rings.append(ring)
-            z0, z1 = k * h, j * h
-            for ring in rings:                           # (deep, across) mm, field > 0.5 on the left
-                for i in range(len(ring)):
-                    (d0, a0), (d1, a1) = ring[i], ring[(i + 1) % len(ring)]
-                    out += [((a0, z0, d0), (a1, z0, d1), (a1, z1, d1)), ((a0, z0, d0), (a1, z1, d1), (a0, z1, d0))]
-            points = np.concatenate(rings)
-            simplices = Delaunay(points).simplices
-            middle = points[simplices].mean(axis=1) / h * fine + 2.0 * fine - 0.5
-            inside = ndimage.map_coordinates(field, [middle[:, 1], middle[:, 0]], order=1) > 0.5
-            for s in simplices[inside]:
-                d, a = points[s].T
-                ccw = (d[1] - d[0]) * (a[2] - a[0]) - (a[1] - a[0]) * (d[2] - d[0]) > 0.0
-                top_order = (0, 1, 2) if ccw else (0, 2, 1)
-                out.append(tuple((a[i], z0, d[i]) for i in reversed(top_order)))
-                out.append(tuple((a[i], z1, d[i]) for i in top_order))
-        k = j
-    return np.array(out, float).reshape(-1, 3, 3)
-
-
 def faced(got, c):
     """(n, 3, 3) mm in the bed's frame: a shaped case's solid drawn smooth (`outlined` when constant-section
     extruded, else `surfaced`)."""
@@ -207,7 +197,7 @@ def surfaced_margin(got, c):
     sub1 = (phi1[4:4 + 2 * nx, 4:4 + 2 * ny, 4:4 + 2 * nz] > 0.0).reshape(nx, 2, ny, 2, nz, 2).mean(axis=(1, 3, 5))
     s_post = ((s_but & ((sub0 - sub1) < 0.5)) | (sub1 >= 0.5)) | c['kept']
     mesh, basis, cells, fixed, loads = _meshed(c)
-    return _margin(c, mesh, basis, fixed, loads, s_post[tuple(cells.T)], c['kept'][tuple(cells.T)])
+    return _margin(c, mesh, basis, fixed, loads, s_post[tuple(cells.T)], c['kept'][tuple(cells.T)], cells)
 
 
 def wrench(points, force, moment, about):
@@ -224,9 +214,12 @@ def wrench(points, force, moment, about):
 
 
 def _meshed(c):
-    """(mesh, basis, cells, the fixed freedoms, the cases' load vectors) of a case's room."""
+    """(mesh, basis, cells, the fixed freedoms, the cases' load vectors) of a case's room and what is mounted in
+    it."""
     import numpy as np
     room, h = c['room'], c['h']
+    if 'mounted' in c:
+        room = room | (c['mounted'] > 0.0)
     top = np.array(room.shape) - 1
 
     def keep(x, y, z):
@@ -275,13 +268,14 @@ def optimise(c, log=None):
     mesh, basis, cells, fixed, loads = _meshed(c)
     shape, e0 = c['room'].shape, 1e3 * structural.PAHT_CF[0]
     free = np.setdiff1d(np.arange(basis.N), fixed)
-    kept = c['kept'][tuple(cells.T)]
+    own, stiff = _own(c, cells)
+    kept = c['kept'][tuple(cells.T)] | ~own              # what is mounted is not the piece's to shape
     weights, sums = kt.neighbours(cells, kt.REACH)
     k0, ed = kt.unit(c['h']), basis.element_dofs
 
-    def lain(v):                                         # the voxels' values as [layer, across, deep], and back
-        g = np.zeros((shape[1], shape[0], shape[2]))
-        g[cells[:, 1], cells[:, 0], cells[:, 2]] = v
+    def lain(v):                                         # the piece's voxels' values as [layer, across, deep]: what
+        g = np.zeros((shape[1], shape[0], shape[2]))     # is mounted in it is no bed to print on -, and back
+        g[cells[:, 1], cells[:, 0], cells[:, 2]] = np.where(own, v, 0.0)
         return g
 
     def taken(g):
@@ -307,7 +301,7 @@ def optimise(c, log=None):
     for step in range(ROUNDS):
         soft = np.where(kept, 1.0, (weights @ x) / sums)
         phys, keep = physical(soft)
-        young = e0 * (VOID + (1.0 - VOID) * phys ** PENALTY)
+        young = np.where(own, e0 * (VOID + (1.0 - VOID) * phys ** PENALTY), stiff)
         sens, compliance = np.zeros(len(x)), 0.0
         for u in _moved(basis, k0, young, loads, free, starts):
             ce = np.einsum('ie,ij,je->e', u[ed], k0, u[ed])
@@ -339,6 +333,8 @@ def _digest(c):
                              'either way', 'kept whole', 'kept solid, propped', c.get('extruded', False))).encode())
     for part in (c['room'], c['kept'], c['held']):
         h.update(np.packbits(part).tobytes() + repr(part.shape).encode())
+    if 'mounted' in c:
+        h.update(np.asarray(c['mounted'], np.float32).tobytes())
     for patch, force, moment, about in (part for parts in c['loads'] for part in parts):
         h.update(np.packbits(patch).tobytes() + np.asarray((force, moment, about), float).round(6).tobytes())
     return h.hexdigest()[:16] + '-%d' % len(c['loads'])
@@ -354,15 +350,18 @@ def ready(c):
     return os.path.isfile(_path(c))
 
 
-def _margin(c, mesh, basis, fixed, loads, solid, kept):
+def _margin(c, mesh, basis, fixed, loads, solid, kept, cells):
     """How many times over a case's `solid` (bool a voxel) carries its loads, each either way: the principal stress
-    within the printed polymer's allowable, the stress up the layers within ACROSS of it, read in what is not kept."""
+    within the printed polymer's allowable, the stress up the layers within ACROSS of it, read in what is the
+    piece's own and not kept - what is mounted in it carrying with it."""
     import numpy as np
     from machine.body import structural
     h, e0, allow = c['h'], 1e3 * structural.PAHT_CF[0], structural.PAHT_CF[2]
-    free, k0, young = np.setdiff1d(np.arange(basis.N), fixed), kt.unit(h), np.where(solid, e0, e0 * VOID)
+    own, stiff = _own(c, cells)
+    free, k0 = np.setdiff1d(np.arange(basis.N), fixed), kt.unit(h)
+    young = np.where(own, np.where(solid, e0, e0 * VOID), stiff)
     moved = _moved(basis, k0, young, loads, free, [None] * len(loads))
-    worst = kt.stresses(basis, mesh, k0, young, loads, fixed, h, e0, moved + [-u for u in moved])[solid & ~kept]
+    worst = kt.stresses(basis, mesh, k0, young, loads, fixed, h, e0, moved + [-u for u in moved])[solid & ~kept & own]
     return float(min(allow / worst[:, 0].max(), kt.ACROSS_SHARE * allow / max(worst[:, 3].max(), 1e-9)))
 
 
@@ -371,8 +370,9 @@ def whole(c):
     cut: where it does not carry, no cut is asked to."""
     import numpy as np
     mesh, basis, cells, fixed, loads = _meshed(c)
-    return {'margin': _margin(c, mesh, basis, fixed, loads, np.ones(len(cells), bool), c['kept'][tuple(cells.T)]),
-            'grams': float(len(cells)) * c['h'] ** 3 * 1e-9 * kt.DENSITY * 1e3}
+    return {'margin': _margin(c, mesh, basis, fixed, loads, np.ones(len(cells), bool), c['kept'][tuple(cells.T)],
+                              cells),
+            'grams': float(_own(c, cells)[0].sum()) * c['h'] ** 3 * 1e-9 * kt.DENSITY * 1e3}
 
 
 def shaped(c, log=None, fresh=False):
@@ -386,27 +386,27 @@ def shaped(c, log=None, fresh=False):
         with np.load(path) as got:
             return {k: (got[k] if got[k].ndim else got[k].item()) for k in got.files}
     phys, mesh, basis, cells, fixed, loads = optimise(c, log)
-    shape, h, kept = c['room'].shape, c['h'], c['kept'][tuple(cells.T)]
+    shape, h, kept, own = c['room'].shape, c['h'], c['kept'][tuple(cells.T)], _own(c, cells)[0]
     out = None
     room, keeps = (np.zeros((shape[1], shape[0], shape[2]), bool) for _ in range(2))
-    room[cells[:, 1], cells[:, 0], cells[:, 2]] = True
+    room[cells[:, 1], cells[:, 0], cells[:, 2]] = own
     keeps[cells[:, 1], cells[:, 0], cells[:, 2]] = kept
     for level in LEVELS:
         grid = np.zeros((shape[1], shape[0], shape[2]), bool)
-        grid[cells[:, 1], cells[:, 0], cells[:, 2]] = (phys >= level) | kept
+        grid[cells[:, 1], cells[:, 0], cells[:, 2]] = ((phys >= level) | kept) & own
         for _ in range(len(grid)):                       # what is kept, held up where it hangs, till none falls
             lost = keeps & ~stood(grid)
             if not lost.any():
                 break
             grid = propped(stood(grid) | keeps, lost, room)
         solid = stood(grid)[cells[:, 1], cells[:, 0], cells[:, 2]]
-        margin = _margin(c, mesh, basis, fixed, loads, solid, kept)
+        margin = _margin(c, mesh, basis, fixed, loads, solid, kept, cells)
         grams = float(solid.sum()) * h ** 3 * 1e-9 * kt.DENSITY * 1e3
         if log:
             log('  cut at %.1f: %.0f g, margin x%.2f, %d kept voxels lost' % (level, grams, margin,
                                                                                int((kept & ~solid).sum())))
         out = {'solid': np.zeros(shape, bool), 'h': h, 'grams': grams, 'margin': float(margin), 'level': level,
-               'room': float(len(cells)) * h ** 3 * 1e-9 * kt.DENSITY * 1e3, 'lost': int((kept & ~solid).sum()),
+               'room': float(own.sum()) * h ** 3 * 1e-9 * kt.DENSITY * 1e3, 'lost': int((kept & ~solid).sum()),
                'points': mesh.p, 'cells': mesh.t[:, solid]}
         out['solid'][tuple(cells[solid].T)] = True
         if margin >= 1.0 and not out['lost'] and surfaced_margin(out, c) >= 1.0:

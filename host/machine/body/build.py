@@ -5,8 +5,8 @@
     build.mass()              # the robot's weight as built, kg
     build.riders()            # {segment: [(joint, kg, where, (ixx, iyy, izz))]}: the drives on it
 
-A segment is built of its chassis (`structural.chassis`: its bones' and its frames' tubes) and the guards
-over them (`guards.pieces`). A shell, a laminate WALL_M thick, closes only the robot's capsules no tube
+A segment is built of its chassis (`structural.chassis`: its bones' and its frames' tubes), its printed frame's
+pieces where the build has them weighed (PRINTS) and the guards over them (`guards.pieces`). A shell, a laminate WALL_M thick, closes only the robot's capsules no tube
 frames (`figure.BODY`: its head's, its hands') - each capsule a thin cylinder and two caps - and its soles'
 boxes (`figure.CONTACTS`); what a segment holds besides (HOLDS) is a point; a drive's assembly a cylinder of
 its size about its joint's axis.
@@ -39,10 +39,25 @@ HOLDS = {segment: tuple((float(kg), tuple(SCALE * float(m) for m in at)) for kg,
          for segment, held in _BUILT['holds'].items()}
 if _PACK_HOLDS:
     HOLDS['torso'] = _PACK_HOLDS + HOLDS.get('torso', ())
+#: The ankle's leaf's own weight on the shank (its `[leaf]`'s `hold`): a laminate's; a printed cartridge's (its
+#: `material` a print's) is weighed with the frame's other prints (PRINTS).
+_LEAF = _BUILT.get('leaf', {})
+if 'hold' in _LEAF and 'material' not in _LEAF:
+    HOLDS['shank'] = HOLDS.get('shank', ()) + ((float(_LEAF['hold'][0]), tuple(SCALE * float(m) for m in _LEAF['hold'][1:])),)
 
 #: Walking the robot drew 691 W at 0.76 m/s (work 197, copper 424, its boards 70) and 439 at 0.48 (96,
 #: 273, 70): 253 Wh a km either way - on the two packs' 972 Wh used (90 %) 3.8 km, on one 1.9;
 #: lying limp its 25 boards' 35 W, 28 h (the build before the gimbal hip).
+
+#: The build's printed frame's pieces by the link each rides (`machine/body/prints/<build>.toml`, weighed off its
+#: sketches by `tools/render/weighed.py`): [(kg, centre, 3x3 inertia about it)], that link's frame, a piece a side
+#: on the right its left's mirror; a build without the file has none.
+PRINTS: dict = {}
+for _row in mechatronics.print_table().values():
+    for _s in (1.0, -1.0)[:int(_row['sides'])]:
+        (_x, _y, _z), (_xx, _yy, _zz, _xy, _xz, _yz) = _row['at'], _row['inertia']
+        PRINTS.setdefault(_row['on'] if _s > 0.0 else _row['on'].replace('left_', 'right_', 1), []).append(
+            (float(_row['kg']), (_s * _x, _y, _z), [[_xx, _s * _xy, _s * _xz], [_s * _xy, _yy, _yz], [_s * _xz, _yz, _zz]]))
 
 #: Each limb's quick-release by its segment (its `[releases]`): its centre down the segment m, radius, length,
 #: kg.
@@ -138,7 +153,7 @@ def _segments():
     # A stage a drive rides (`drives.mount`) its drives' and its chassis' alone, in its own frame; a stage
     # none rides is its segment's.
     owner, framed = {j: seg[0] for seg in SEGMENTS for j, _a, _s in seg[2]}, {}
-    for body, kg, at, own in structural.chassis():
+    for body, kg, at, own in structural.chassis() + [(body,) + piece for body, pieces in PRINTS.items() for piece in pieces]:
         framed.setdefault(body if body in laid else owner[body], []).append((kg, at, own))
     for name in laid:
         pieces = _shells(_part(name)) + framed.get(name, []) + guards.pieces(name)

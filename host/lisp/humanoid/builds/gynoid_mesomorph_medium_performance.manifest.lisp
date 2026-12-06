@@ -2,16 +2,16 @@
 ;; Units: m, kg, s, N; a mode's unit m or rad, its mass kg, its stiffness N/m and damping
 ;; N s/m of that mass; a drive's peak N m at its joint, speed deg/s, its travel deg where it stops.
 (defrobot gynoid_mesomorph_medium_performance
-  (body (mass 35.96) (weight 352.7) (com_height 0.8514) (omega 3.394) (leg 0.77) (stance_width 0.19) (knee 6))
-  (mode mode_axial_compression (unit 0.111) (mass 35.96) (stiffness 8989) (damping 1137))
+  (body (mass 35.96) (weight 352.8) (com_height 0.8515) (omega 3.394) (leg 0.77) (stance_width 0.19) (knee 6))
+  (mode mode_axial_compression (unit 0.111) (mass 35.96) (stiffness 8991) (damping 1137))
   (mode mode_lateral_shift (unit 0.095) (mass 35.96) (stiffness 5379) (damping 568.5))
   (mode mode_sagittal_drive (unit 0.3) (mass 8.856) (stiffness 3542) (damping 354.2))
-  (mode mode_pitch_attitude (unit 0.54) (mass 13.61) (stiffness 1361) (damping 272.2))
-  (mode mode_sagittal_shift (unit 0.086) (mass 35.96) (stiffness 1854) (damping 422))
+  (mode mode_pitch_attitude (unit 0.53) (mass 13.62) (stiffness 1362) (damping 272.4))
+  (mode mode_sagittal_shift (unit 0.086) (mass 35.96) (stiffness 1855) (damping 422))
   (mode mode_limb_lift (unit 0.01) (mass 8.856) (stiffness 3542) (damping 354.2))
   (mode mode_stance_width (unit 0.095) (mass 8.856) (stiffness 3542) (damping 354.2))
-  (mode mode_pelvis_list (unit 0.16) (mass 13.61) (stiffness 1361) (damping 272.2))
-  (mode mode_pelvis_turn (unit 0.2) (mass 13.61) (stiffness 1361) (damping 272.2))
+  (mode mode_pelvis_list (unit 0.16) (mass 13.62) (stiffness 1362) (damping 272.4))
+  (mode mode_pelvis_turn (unit 0.2) (mass 13.62) (stiffness 1362) (damping 272.4))
   (mode mode_arm_swing (unit 0.35) (mass 1.191) (stiffness 119.1) (damping 23.81))
   (mode mode_foot_rock (unit 0.5) (mass 8.856) (stiffness 885.6) (damping 177.1))
   (mode mode_arm_reach (unit 0.35) (mass 1.191) (stiffness 119.1) (damping 23.81))
