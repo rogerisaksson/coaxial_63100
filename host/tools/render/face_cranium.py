@@ -121,8 +121,8 @@ def _smoother(t):
 
 
 def _ref_weight(sp):
-    """robot_face_1's law share at latitude `sp`: 1 on the crown, 0 at the tiara and nape rows."""
-    st, sr, sn = (_SEAM_AB[i][0] + 0.145 for i in (0, 5, 8))
+    """robot_face_1's law share at latitude `sp`: 1 on the crown, 0 at its tiara and nape latitudes."""
+    st, sr, sn = 0.769, -0.948, -1.424
     return (1.0 - _smoother(sp / st)) * (1.0 - _smoother((sr - sp) / (sr - sn)))
 
 
@@ -166,7 +166,8 @@ def sample_crown_dome_mm(s_rad, c_rad):
     return p0, (n / ln if ln >= 1e-6 else np.array([0.0, 1.0, 0.0], float))
 
 
-_SEAM_AB = ((0.624, 0.054), (0.106, -0.105), (0.056, -0.108), (-0.449, -0.188),
+# row 0: robot_face_1's tiara gap, front 26 side 21 px
+_SEAM_AB = ((0.593, 0.051), (0.106, -0.105), (0.056, -0.108), (-0.449, -0.188),
             (-0.499, -0.192), (-1.093, 0.285),
             (-1.155, 0.285), (-1.517, 0.095), (-1.569, 0.095), (-1.925, -0.008))
 
@@ -181,7 +182,7 @@ def _c_outer_arch(s_rad):
     fs, p = float(s_rad), cfg()
     c0 = (0.806 - 0.062 * math.exp(-(((fs + 0.82) / 0.50) ** 2))
           - 0.132 * (max(0.0, fs - 0.12) ** 1.5) + 0.065 * _sstep(-1.15, -1.88, fs))
-    sp, s3, s5 = fs + 0.145, _SEAM_AB[3][0] + 0.145, _SEAM_AB[5][0] + 0.145
+    sp, s3, s5 = fs + 0.145, -0.449 + 0.145, -0.948
     cl = math.cos(sp)
     ce = _ref_c(_crown_yl(math.cos(c0) * cl, cl, p)[0], cl, p)
     return c0 + (ce - c0) * _ref_weight(sp) * (1.0 - _smoother((s3 - sp) / (s3 - s5)))

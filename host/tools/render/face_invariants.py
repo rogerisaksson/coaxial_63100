@@ -249,8 +249,9 @@ def form_invariants_audit():
                            and any(446.0 <= x <= 454.0 and 168.5 <= y <= 171.0 for x, y in tl)
                            and min((y for x, y in tl if 446.0 <= x <= 454.0), default=999.0) <= 161.5)
     tiara_simple = bool(fr._simple2d(tl))
+    # the crown stands off the tiara by robot_face_1's gap: front 26, side 21, 3/4 23 px
     tiara_ok = (tiara_simple and tiara_hairpins == 0 and tiara_sym_err <= 0.50
-                and tiara_bot_notch and ma['tiara_crown_gap_mm'] <= 4.8)
+                and tiara_bot_notch and 5.6 <= ma['tiara_crown_gap_mm'] <= 7.2)
 
     pl = np.asarray(fc.temple_prof_loop(), float)
     p_len, p_ang = _poly_turns(pl)
