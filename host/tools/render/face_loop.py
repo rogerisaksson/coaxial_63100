@@ -18,7 +18,7 @@ if __package__ in (None, ''):
 import numpy as np  # noqa: E402
 from scipy import ndimage  # noqa: E402
 
-from tools.render import face_built as fb, face_cranium as fc, face_delta as fd, face_invariants as fi, face_laid as fl, face_pixels as fp, face_ray as fr, face_vault as fv  # noqa: E402
+from tools.render import face_built as fb, face_cranium as fc, face_delta as fd, face_invariants as fi, face_junctions as fj, face_laid as fl, face_pixels as fp, face_ray as fr, face_vault as fv  # noqa: E402
 
 #: Posed keys whose triangles follow the crown tables; the rest of the head is rastered from one build per run.
 CROWN_KEYS = ('cranium_dome', 'cranium_occipital', 'inner_liner')
@@ -33,6 +33,12 @@ STEP, MAX_MOVE = 0.8, 3.0
 #: The apex keeps its curvature: across these latitudes the field lifts the midline and |c| = `APEX_C` alike, so
 #: the crown may rise or sink there but never flatten (the user's no-pancake rule, `crown_arch_ok`).
 APEX_S, APEX_C, APEX_W = (-0.6, -0.4, -0.2, 0.0, 0.2), 0.15, 200.0
+#: The front plates run flush with the tiara as robot_face_1's do: the join step (`face_junctions`) is pulled to 0
+#: at `FLUSH_C` coronal angles with weight `FLUSH_W`.
+FLUSH_C, FLUSH_W = tuple(np.linspace(0.0, 0.84, 8)), 40.0
+#: Guard terms held inside the fit, with margins over `face_invariants`' bounds: the crown's curvatures and its apex
+#: and shoulder drops. A binding term becomes a constraint, so the rest of the field keeps fitting around it.
+K_MARGIN, DROP_MARGIN, GUARD_W = 0.3, 0.02, 1e4
 _STATIC: list = [None]
 
 
@@ -152,9 +158,9 @@ def crown_flow(ref_dir, iters=12, log=print):
     grid, lap = np.array(fv.spec()['dr'], float), _smoothing(nr, nc)
     apex = basis([(s, 0.0) for s in APEX_S]) - basis([(s, APEX_C) for s in APEX_S])
     static_pack()
-    best, step = (1 << 62, grid.copy()), STEP
+    best, step, was = (1 << 62, grid.copy()), STEP, os.environ.get('FACE_VAULT_JSON')
     for it in range(iters + 1):
-        os.environ['FACE_VAULT_JSON'] = json.dumps({'dr': grid.round(3).tolist()})
+        os.environ['FACE_VAULT_JSON'] = json.dumps({**json.loads(was or '{}'), 'dr': grid.round(3).tolist()})
         pts, nrm, sc = dome_samples()
         mp = maps(lr)
         wrong, rows, errs, gains, stat = sil_wrong(refs, mp), [], [], [], []
@@ -175,10 +181,26 @@ def crown_flow(ref_dir, iters=12, log=print):
             break
         ki = np.concatenate(rows)
         e, k = np.concatenate(errs), np.maximum(np.concatenate(gains), 0.5)
-        a, cm = basis(sc[ki]), apex
+        a, cm, (fl_a, fl_b) = basis(sc[ki]), apex, flush_rows()
         b = -e / k
-        dg = np.linalg.solve(a.T @ a + SMOOTH * lap.T @ lap + DAMP * np.eye(nr * nc) + APEX_W * cm.T @ cm,
-                             a.T @ b - APEX_W * cm.T @ (cm @ grid.ravel())).reshape(nr, nc)
+        mat = a.T @ a + SMOOTH * lap.T @ lap + DAMP * np.eye(nr * nc) + APEX_W * cm.T @ cm + FLUSH_W * fl_a.T @ fl_a
+        rhs = a.T @ b - APEX_W * cm.T @ (cm @ grid.ravel()) + FLUSH_W * fl_a.T @ fl_b
+        q0, lo, hi, jac = guard_terms(grid)
+        act: dict[int, float] = {}
+        for _pass in range(8):
+            ma, ra = mat.copy(), rhs.copy()
+            for i, t in act.items():
+                ma += GUARD_W * np.outer(jac[i], jac[i])
+                ra += GUARD_W * jac[i] * t
+            dg = np.linalg.solve(ma, ra)
+            pred = q0 + step * (jac @ dg)
+            new = {i: ((lo[i] if pred[i] < lo[i] else hi[i]) - q0[i]) / step for i in range(len(q0))
+                   if i not in act and not lo[i] <= pred[i] <= hi[i]}
+            if not new:
+                break
+            act.update(new)
+        dg = dg.reshape(nr, nc)
+        log('       flush steps %s mm; held guards %s' % (' '.join('%+.1f' % -x for x in fl_b), sorted(act) or '-'))
         move = step * np.clip(dg, -MAX_MOVE, MAX_MOVE)
         for _half in range(6):
             if arch_ok({'dr': (best[1] + move).round(3).tolist()}):
@@ -188,32 +210,67 @@ def crown_flow(ref_dir, iters=12, log=print):
             log('no step keeps the crown arch invariants; the fit stops here')
             break
         grid = best[1] + move
-    os.environ.pop('FACE_VAULT_JSON', None)
+    os.environ['FACE_VAULT_JSON'] = was or ''
     return best[1].round(3)
+
+
+def _with_dr(grid, fn):
+    """`fn()` with the offset field `grid` over the active tables."""
+    was = os.environ.get('FACE_VAULT_JSON')
+    os.environ['FACE_VAULT_JSON'] = json.dumps({**json.loads(was or '{}'), 'dr': np.round(grid, 4).tolist()})
+    try:
+        return fn()
+    finally:
+        os.environ['FACE_VAULT_JSON'] = was or ''
+
+
+def guard_terms(grid, h=0.5):
+    """Guard values (12 curvatures 1/m, apex and shoulder drops mm), their bounds and Jacobian over the field nodes."""
+    q = lambda: np.array([*fi.crown_curvatures(), *fi.crown_drops()])
+    q0 = _with_dr(grid, q)
+    jac = np.zeros((len(q0), grid.size))
+    for k in range(grid.size):
+        g2 = grid.copy()
+        g2.flat[k] += h
+        jac[:, k] = (_with_dr(g2, q) - q0) / h
+    lo = np.r_[np.full(12, fi.CROWN_K_MIN + K_MARGIN), fi.CROWN_APEX_MIN + DROP_MARGIN, fi.CROWN_SH_BAND[0] + DROP_MARGIN]
+    hi = np.r_[np.full(13, np.inf), fi.CROWN_SH_BAND[1] - DROP_MARGIN]
+    return q0, lo, hi, jac
+
+
+def flush_rows():
+    """Rows pulling the crown-tiara join step to 0: basis rows along the join's normal, and the steps to remove."""
+    rows, rhs = [], []
+    for c, _gap, stp, cn in fj.tiara_crown_join(FLUSH_C):
+        s0 = fc._s_seam(0, c)
+        rad = np.asarray(fc._eval_crown_dome_mm(s0, c), float) - np.array([0.0, fr.HEAD_CENTER_Y + fv.LIFT_Y, fv.LIFT_Z])
+        rows.append(basis([(s0, c)])[0] * float(np.dot(cn, rad / np.linalg.norm(rad))))
+        rhs.append(-stp)
+    return np.array(rows), np.array(rhs)
 
 
 def arch_ok(cand):
     """Whether the crown arch invariants (`face_invariants.crown_arch_audit`) hold for crown tables `cand`."""
     was = os.environ.get('FACE_VAULT_JSON')
-    os.environ['FACE_VAULT_JSON'] = json.dumps(cand)
+    os.environ['FACE_VAULT_JSON'] = json.dumps({**json.loads(was or '{}'), **cand})
     try:
         return bool(fi.crown_arch_audit()['crown_arch_ok'])
     finally:
-        if was is None:
-            os.environ.pop('FACE_VAULT_JSON', None)
-        else:
-            os.environ['FACE_VAULT_JSON'] = was
+        os.environ['FACE_VAULT_JSON'] = was or ''
 
 
 #: First steps of the layout parameters: 4 seam centres (a, b), row seam width (mm), edge rows 0 and 9 (a, b),
 #: 3 coronal seam centres, coronal seam width (mm), occipital inner edges. Every seam keeps one width, and the
 #: widths hold (step 0) at robot_face_1's plate top edge to top edge: the class picture reads our dark plate walls
 #: as gap where the reference's rounded edges catch light, and would narrow every seam below the reference's.
-#: Row 0 holds too: it is robot_face_1's tiara gap (`tiara_crown_gap_mm`), fitted on the gap itself.
-LAYOUT_STEPS = (0.008, 0.015) * 4 + (0.0, 0.0, 0.0, 0.008, 0.015, 0.006, 0.006, 0.006, 0.0, 0.010, 0.010)
+#: Row 0 (the tiara gap row) moves in latitude and curvature inside robot_face_1's gap band `TIARA_GAP`, so the
+#: visible gap follows the reference once the crown sits flush on the tiara.
+LAYOUT_STEPS = (0.008, 0.015) * 4 + (0.0, 0.006, 0.010, 0.008, 0.015, 0.006, 0.006, 0.006, 0.0, 0.010, 0.010)
 _PAIRS = ((1, 2), (3, 4), (5, 6), (7, 8))
 #: The upper occipital plates meet the dome's lowest rear edge within test_views_face's audit bound (mm).
 OCC_STEP_MAX = 3.5
+#: The crown-tiara gap band (mm) of the same audit: robot_face_1's gap, front 26 side 21 px.
+TIARA_GAP = (5.6, 7.2)
 
 
 def _arc(s, c, ds, dc):
@@ -249,12 +306,13 @@ def _plates_worker(cand_json):
     os.environ['FACE_VAULT_JSON'] = cand_json
     ht = np.asarray(fl.anchors()[2], float)
     dome, occ = fc.cranium_dome_plates(), fc.occipital_panels()
-    step = fc.occipital_crown_step_mm(occ['occipital_upper_L'], dome)
-    return _pack([(np.asarray(t, float) + ht, c) for t, c in dome + [t for ts in occ.values() for t in ts]]), step
+    ok = (fc.occipital_crown_step_mm(occ['occipital_upper_L'], dome) <= OCC_STEP_MAX
+          and TIARA_GAP[0] <= fj.tiara_crown_gap_mm() <= TIARA_GAP[1])
+    return _pack([(np.asarray(t, float) + ht, c) for t, c in dome + [t for ts in occ.values() for t in ts]]), ok
 
 
 def layout_search(ref_dir, rounds=8, jobs=None, log=print):
-    """Pattern search of the crown layout on the four views' class error; returns the best layout tables."""
+    """Pattern search of the crown layout on the four views' class error: `(best layout tables, wrong pixels)`."""
     import concurrent.futures as cf
     from coaxial.graphics import gpu
     refs, lr = fd._get_refs(pathlib.Path(ref_dir)), gpu.LitRaster()
@@ -265,8 +323,8 @@ def layout_search(ref_dir, rounds=8, jobs=None, log=print):
     liner = _pack([(np.asarray(t, float) + ht, c) for t, c in fl.inner_liner()])
 
     def score(built):
-        plates, step = built
-        if step > OCC_STEP_MAX:
+        plates, ok = built
+        if not ok:
             return 1 << 62
         pos, mat = np.concatenate([sp[0], liner[0], plates[0]]), np.concatenate([sp[1], liner[1], plates[1]])
         tot = 0
@@ -304,33 +362,42 @@ def layout_search(ref_dir, rounds=8, jobs=None, log=print):
             p, best = ok
             log('layout round %d: wrong %d px (%d moves gained, combined %d); widths rows %.2f coronal %.2f mm'
                 % (rnd, best, len(gain), s_comb, p[8], p[16]))
-    return layout_tables(p, sp0)
+    return layout_tables(p, sp0), best
+
+
+def _chain(tables):
+    """Carry crown tables to the next stage through `FACE_VAULT_JSON`."""
+    os.environ['FACE_VAULT_JSON'] = json.dumps({**json.loads(os.environ.get('FACE_VAULT_JSON') or '{}'), **tables})
 
 
 def main(argv=None):
-    """Run the loop's stages against the reference pictures; `--write` bakes each stage's fit into `face_vault`."""
+    """Run the loop's stages against the reference pictures; `--write` bakes the fit into `face_vault`.
+
+    `all` cycles crown and layout until a cycle no longer lowers the wrong pixels by `--gain`."""
     ap = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     ap.add_argument('--ref-dir', required=True, help='robot_face_1 reference pictures')
     ap.add_argument('--stage', choices=('crown', 'layout', 'all'), default='all', help='stages to run')
     ap.add_argument('--iters', type=int, default=12, help='crown stage iterations')
     ap.add_argument('--rounds', type=int, default=8, help='layout stage rounds')
+    ap.add_argument('--cycles', type=int, default=4, help='crown + layout cycles of the full loop')
+    ap.add_argument('--gain', type=float, default=0.002, help='least share a cycle must gain to go on')
     ap.add_argument('--jobs', type=int, default=0, help='layout workers (default: half the cores)')
-    ap.add_argument('--write', action='store_true', help='bake the fits into face_vault')
+    ap.add_argument('--write', action='store_true', help='bake the fit into face_vault')
     args = ap.parse_args(argv)
-    if args.stage in ('crown', 'all'):
-        grid = crown_flow(args.ref_dir, args.iters)
-        print('field (mm), rows over s:')
-        for r in grid:
-            print('  ' + ' '.join('%+6.2f' % x for x in r))
-        if args.write:
-            fv.bake({'dr': grid.tolist()})
-    if args.stage in ('layout', 'all'):
-        lay = layout_search(args.ref_dir, args.rounds, args.jobs or None)
-        print('layout:', json.dumps(lay))
-        if args.write:
-            fv.bake(lay)
+    last = None
+    for cyc in range(args.cycles if args.stage == 'all' else 1):
+        if args.stage in ('crown', 'all'):
+            _chain({'dr': crown_flow(args.ref_dir, args.iters).tolist()})
+        if args.stage in ('layout', 'all'):
+            lay, wrong = layout_search(args.ref_dir, args.rounds, args.jobs or None)
+            _chain(lay)
+            print('cycle %d: wrong %d px' % (cyc + 1, wrong), flush=True)
+            if last is not None and wrong > last * (1.0 - args.gain):
+                break
+            last = wrong
     if args.write:
-        print('baked')
+        fv.bake(dict(fv.spec()))
+        print('baked', json.dumps({k: v for k, v in fv.spec().items() if k != 'dr'}))
 
 
 if __name__ == '__main__':

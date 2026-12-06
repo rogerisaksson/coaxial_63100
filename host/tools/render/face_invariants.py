@@ -198,6 +198,11 @@ def _grid_amp_mm(pid):
 
 
 def _crown_panel_min_k():
+    return round(float(min(crown_curvatures())), 2)
+
+
+def crown_curvatures():
+    """Normal curvatures (1/m) along s and c at the six crown sample points (`crown_min_k` is their least)."""
     ks = []
     for s0, c0 in ((0.45, 0.0), (-0.15, 0.0), (-0.78, 0.0), (0.45, 0.55), (-0.15, 0.55), (-0.78, 0.55)):
         p1 = np.asarray(fc._eval_crown_dome_mm(s0, c0), float)
@@ -209,7 +214,7 @@ def _crown_panel_min_k():
         nv /= max(float(np.linalg.norm(nv)), 1e-12)
         ks.extend((-1000.0 * float(np.dot(pss, nv)) / max(float(np.dot(ps, ps)), 1e-9),
                    -1000.0 * float(np.dot(pcc, nv)) / max(float(np.dot(pc, pc)), 1e-9)))
-    return round(float(min(ks)), 2)
+    return ks
 
 
 def _circle_r(x, y):
@@ -236,20 +241,28 @@ def crown_tiara_arc_audit():
     return {'crown_tiara_arc_ratio': round(rc / rt, 3), 'crown_flank_sag_mm': round(float(sag.max()), 2)}
 
 
+#: Crown arch bounds (the no-pancake rule): least plate curvature (1/m), apex drop (mm), shoulder drop band (mm).
+CROWN_K_MIN, CROWN_APEX_MIN, CROWN_SH_BAND = 8.0, 0.55, (15.0, 18.5)
+
+
+def crown_drops():
+    """Apex and shoulder drops (mm): the crown's fall from the midline to |c| 0.12 and 0.65 at s -0.15."""
+    y_c0 = fc._eval_crown_dome_mm(-0.15, 0.0)[1]
+    return float(y_c0 - fc._eval_crown_dome_mm(-0.15, 0.12)[1]), float(y_c0 - fc._eval_crown_dome_mm(-0.15, 0.65)[1])
+
+
 def crown_arch_audit():
     """Crown arch terms of the form invariants with `crown_arch_ok`: the crown never flattens.
 
     Apex and shoulder drops, row gap, plate arches, plate curvature and the tiara arc (the no-pancake rule)."""
-    y_c0 = fc._eval_crown_dome_mm(-0.15, 0.0)[1]
-    apex = round(float(y_c0 - fc._eval_crown_dome_mm(-0.15, 0.12)[1]), 3)
-    sh = round(float(y_c0 - fc._eval_crown_dome_mm(-0.15, 0.65)[1]), 2)
+    apex, sh = (round(v, d) for v, d in zip(crown_drops(), (3, 2)))
     row_gap = round(float(max(fc._s_seam(i, 0.0) - fc._s_seam(i + 1, 0.0) for i in (1, 3, 5, 7))), 4)
     c_arch, c_front = round(float(fc._c_outer_arch(-0.30)), 4), round(float(fc._c_outer_arch(0.65)), 4)
     side_dc = round(float(max(abs(fc._c_outer_arch(fc._s_seam(i + 1, 0.85)) - fc._c_outer_arch(fc._s_seam(i, 0.85)))
                               for i in (1, 3, 5, 7))), 4)
     min_k, ca = _crown_panel_min_k(), crown_tiara_arc_audit()
-    ok = bool(apex >= 0.55 and 15.0 <= sh <= 18.5 and 0.045 <= row_gap <= 0.07 and 0.73 <= c_arch <= 0.87 and c_front <= 0.76
-              and min_k >= 8.0 and side_dc <= 0.015 and 0.95 <= ca['crown_tiara_arc_ratio'] <= 1.05 and ca['crown_flank_sag_mm'] <= 2.0)
+    ok = bool(apex >= CROWN_APEX_MIN and CROWN_SH_BAND[0] <= sh <= CROWN_SH_BAND[1] and 0.045 <= row_gap <= 0.07 and 0.73 <= c_arch <= 0.87 and c_front <= 0.76
+              and min_k >= CROWN_K_MIN and side_dc <= 0.015 and 0.95 <= ca['crown_tiara_arc_ratio'] <= 1.05 and ca['crown_flank_sag_mm'] <= 2.0)
     return {'crown_arch_ok': ok, 'crown_apex_drop_mm': apex, 'crown_shoulder_drop_mm': sh, 'crown_row_gap_rad': row_gap,
             'crown_c_arch_rad': c_arch, 'crown_c_front_rad': c_front, 'crown_min_k_inv_m': min_k, 'crown_side_dc_max_rad': side_dc, **ca}
 

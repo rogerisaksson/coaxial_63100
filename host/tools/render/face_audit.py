@@ -83,16 +83,8 @@ def mesh_and_seam_audit():
         cx_m, cy_m = np.abs(arr[:, :, 0].mean(axis=1)), arr[:, :, 1].mean(axis=1)
         slivers += int(((cy_m > 0.068) & (asp > 650.0)).sum())
         flipped += int(((cx_m < 0.044) & (cy_m > 0.068) & (ny > -0.65) & (nz < -0.50)).sum())
-    fcam = fr.CANONICAL_CAMERAS['front']
-    t_pts = np.array([fr.project_ray_z(px, py, fcam, fl._eval_wing_z)[0] for px, py in fcon.active_loop('TIARA_LOOP')])
-    tc_gaps = []
-    for c_rad in (0.0, 0.18, 0.36, 0.54, 0.72, 0.86):
-        cp, cn = fc_mod.sample_crown_dome_mm(fc_mod._s_seam(0, c_rad), c_rad)
-        cb = cp + (fc_mod.cfg()['crown_off'] + 2.05) * cn
-        near = t_pts[np.abs(t_pts[:, 0] - cb[0]) <= 5.5]
-        if len(near):
-            top = near[int(np.argmax(near[:, 1]))]
-            tc_gaps.append(float(np.hypot(cb[1] - top[1], cb[2] - top[2])))
+    from tools.render import face_junctions as fj
+    fcam, tc_gap = fr.CANONICAL_CAMERAS['front'], fj.tiara_crown_gap_mm()
     occ_step = fc_mod.occipital_crown_step_mm()
     cp_p = fl.cheek_and_nose_panels()
     vn = fr.head_to_canon(np.vstack([t for t, _ in cp_p['nose_porcelain'] if _ == fh.SHELL_CF]))
@@ -144,7 +136,7 @@ def mesh_and_seam_audit():
     ch_l = ch_c[ch_c[:, 0] > 8.0]
     jc_gap = float(np.sqrt(((jf_c[:, None, :] - ch_l[None, :, :]) ** 2).sum(2)).min())
     return {'porcelain_sliver_tris': slivers, 'porcelain_flipped_nrm': flipped,
-            'tiara_crown_gap_mm': round(max(tc_gaps or [0.0]), 2), 'occipital_crown_step_mm': round(occ_step, 2),
+            'tiara_crown_gap_mm': round(tc_gap, 2), 'occipital_crown_step_mm': round(occ_step, 2),
             'icheek_nose_step_mm': round(float(in_step), 2), 'medial_eye_z_gap_mm': round(med_z, 2),
             'medial_eye_x_gap_mm': round(med_x, 2), 'eye_oled_z_max_mm': round(float(eo_c[:, 2].max()), 2),
             'eye_oled_sphericity_mm': round(eo_sph, 3), 'nose_brow_glabella_step_mm': round(gl_step, 2),
