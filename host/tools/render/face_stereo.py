@@ -33,9 +33,10 @@ SPACING, REACH, SEAM = 2.0, 28.0, 16.0
 #: Least edge motion (px per mm of depth) worth a row, the largest depth change (mm) one row may ask for (an edge off
 #: by more is off for another cause: its outline, a lid, a camera), and the Huber knee (px) of the edge residuals.
 MIN_GAIN, MAX_DZ, HUBER = 1.0, 6.0, 6.0
-#: Grid second differences, pull toward no change, seam flushness (per mm, against px residuals), step share, the
-#: largest node move (mm) per iteration, and the least step share tried (the baked grids keep 0.1 mm).
-SMOOTH, DAMP, FLUSH_W, STEP, MAX_MOVE, MIN_STEP = 4.0, 0.05, 1e4, 0.8, 2.0, 0.05
+#: Grid second differences, pull toward no change, seam flushness (per mm against px residuals: a 0.05 mm step costs
+#: a 16 px edge miss, as the seam audit's 0.65 mm bound leaves little room), step share, the largest node move (mm)
+#: per iteration, and the least step share tried (the baked grids keep 0.1 mm).
+SMOOTH, DAMP, FLUSH_W, STEP, MAX_MOVE, MIN_STEP = 4.0, 0.05, 1e5, 0.8, 2.0, 0.05
 FRONT = fr.CANONICAL_CAMERAS['front']
 
 
