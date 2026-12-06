@@ -27,7 +27,7 @@ def anchors():
 
 
 from tools.render.face_surfaces import (  # noqa: E402
-    _eval_brow_z, _eval_icheek_z, _eval_ocheek_z, _eval_wing_z, plate_z,
+    _eval_brow_z, _eval_icheek_z, _eval_ocheek_z, _eval_wing_z, nose_ridge_z, plate_z,
 )
 
 
@@ -186,8 +186,7 @@ def cheek_and_nose_panels():
 
     def eval_nz(x, y):
         fx, ax, fy = float(x), abs(float(x)), float(y)
-        zg, zl = 67.4 + 2.1 * s(137.5, 155.0, fy), 67.4 + 12.8 * (133.2 - fy) / 20.7
-        zu = zg + 0.5 * ((zl - zg) + math.hypot(zl - zg, 0.72))
+        zu = nose_ridge_z(fy)
         if fy < 115.5:
             dy = max(0.0, 113.0 - fy)
             zc = 80.2 - 0.78 * dy - 4.35 * s(109.2, 103.8, fy)

@@ -26,9 +26,10 @@ def resample(loop, spacing):
     return a[i] + seg[i] * ((t - s[i]) / np.maximum(ln[i], 1e-9))[:, None]
 
 
-def seam_targets(loop, zfn, neighbours, own=()):
+def seam_targets(loop, zfn, neighbours, own=(), ceiling=lambda y: np.inf):
     """`((|x|, y), z)` per edge sample of `loop` (surface `zfn`) beside a neighbour loop: the neighbour's height at its
-    nearest edge point, or the plate's own surface beside an `own` loop (one that takes this plate's surface there)."""
+    nearest edge point, or the plate's own surface beside an `own` loop (one that takes this plate's surface there),
+    no higher there than `ceiling(y)`."""
     nbs = [(resample(fcon.active_loop(ln), SPACING), f) for ln, f in neighbours] + [(resample(fcon.active_loop(ln), SPACING), None) for ln in own]
     out = []
     for q in resample(fcon.active_loop(loop), SPACING):
@@ -40,19 +41,20 @@ def seam_targets(loop, zfn, neighbours, own=()):
                 best = (float(d[j]), pts[j], f)
         if best is not None:
             x, y, z = fr.project_ray_z(q[0], q[1], FRONT, zfn)[0]
-            zt = z if best[2] is None else fr.project_ray_z(best[1][0], best[1][1], FRONT, best[2])[0][2]
+            zt = min(z, ceiling(y)) if best[2] is None else fr.project_ray_z(best[1][0], best[1][1], FRONT, best[2])[0][2]
             out.append(((round(abs(x), 3), round(y, 3)), round(float(zt), 3)))
     return tuple(out)
 
 
 def brow_seams(cache_tok):
     """Seam targets of the brows (their facets mirror, so one side serves both): the diamond, the tiara, the outer
-    cheek as built (faceted, lidded), and the nose root, whose edge takes the brows' own surface. The inner cheek is
+    cheek as built (faceted, lidded), and the nose root, whose edge takes the brows' own surface, no higher than the
+    nose's ridge: the root stands flush between the brows, as the diamond's tip meets the ridge. The inner cheek is
     no flush neighbour: beside the brows its edge is the eye socket's rim, 16 mm deeper."""
     if cache_tok not in _CACHE:
         eb = fsurf.plate_z('face-brows')
         eoc = flid.lidded('OCHEEK_L_LOOP', *ff.faceted_args('ocheek', 1.0, fsurf.plate_z('face-outer-cheeks'), fr.project_uv_batch, fr.HEAD_SX, cache_tok))[0]
         nbs = (('DIAMOND_LOOP', fsurf.plate_z('forehead-diamond')), ('TIARA_LOOP', fsurf.plate_z('forehead-wings')), ('OCHEEK_L_LOOP', eoc))
         _CACHE.clear()
-        _CACHE[cache_tok] = seam_targets('BROW_L_LOOP', eb, nbs, own=('NOSE_LOOP',))
+        _CACHE[cache_tok] = seam_targets('BROW_L_LOOP', eb, nbs, own=('NOSE_LOOP',), ceiling=fsurf.nose_ridge_z)
     return _CACHE[cache_tok]
