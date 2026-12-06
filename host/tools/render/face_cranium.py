@@ -168,8 +168,8 @@ def sample_crown_dome_mm(s_rad, c_rad):
 
 # row 0: robot_face_1's tiara gap, front 26 side 21 px
 _SEAM_AB = ((0.593, 0.051), (0.106, -0.105), (0.056, -0.108), (-0.449, -0.188),
-            (-0.499, -0.192), (-1.093, 0.285),
-            (-1.155, 0.285), (-1.517, 0.095), (-1.569, 0.095), (-1.925, -0.008))
+            (-0.499, -0.192), (-1.125, 0.285),
+            (-1.179, 0.285), (-1.553, 0.095), (-1.587, 0.095), (-1.943, -0.008))
 
 
 def _s_seam(row, c):
@@ -216,9 +216,9 @@ def _sc_band_plate(r_hi, r_lo, c0, c1, off_mm, use_arch=False):
 def cranium_dome_panels():
     """Return `{panel_name: tris}` for all 9 (`3x3`) crown armor plates."""
     off, out = cfg()['crown_off'] + 2.05, {}
-    for tag, rh, rl, cs, cp in (('front', 1, 0, 0.287, 0.350),
-                                ('mid', 3, 2, 0.283, 0.346),
-                                ('rear', 5, 4, 0.275, 0.338)):
+    for tag, rh, rl, cs, cp in (('front', 1, 0, 0.268, 0.328),
+                                ('mid', 3, 2, 0.272, 0.329),
+                                ('rear', 5, 4, 0.276, 0.329)):
         out[f'dome_sagittal_{tag}'] = _sc_band_plate(rh, rl, -cs, cs, off)
         pl = _sc_band_plate(rh, rl, cp, 0.906, off, use_arch=True)
         out[f'dome_parietal_{tag}_L'], out[f'dome_parietal_{tag}_R'] = pl, mirror_x(pl)
