@@ -44,9 +44,10 @@ CEILING = {
     # could derive; 179: the elbow turned, its board and its hose's fittings in toward the body (`[mounts]` elbow);
     # 184: each shoulder pitch drive's inverter off the shoulder on the upper torso (`[boards]` shoulder);
     # 182: horizontal belly slats, 64 mm human stereo baseline, full round chest cups and two dorsal/belly hoops
-    # 35: a study of the coaxial build on drives as bought - which joints take which unit, the pieces printed
-    # solid: construction, none of it the solver's to derive
-    'machine/humanoids/gynoid_mesomorph_medium_bought.toml': 35,
+    # 37: a study of the coaxial build on drives as bought - which joints take which unit, the pieces printed
+    # solid, its hips' roll's pair and its ankles' balls laid for its units: construction, none of it the
+    # solver's to derive
+    'machine/humanoids/gynoid_mesomorph_medium_bought.toml': 37,
     'machine/humanoids/gynoid_mesomorph_medium_coax.toml': 188,
     'machine/humanoids/gynoid_mesomorph_medium_packs.toml': 2,
     'machine/humanoids/gynoid_mesomorph_medium_performance.toml': 9,

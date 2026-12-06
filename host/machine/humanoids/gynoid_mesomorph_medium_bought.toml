@@ -1,18 +1,29 @@
 # The gynoid mesomorph medium on its coaxial calf (`extends`) with drives as they can be bought: a motor with a
 # planetary gearbox on it and no driver, the robot's own board on its back - the units' 96 mm under the board's
-# 100. A study beside the stock build, not it. One unit, 150 N m at 36:1, turns every joint that carries the robot -
-# its legs, its hips, its trunk -, its shoulders the same gearbox on the lighter motor, its elbows, neck and head
-# the small unit.
+# 100. A study beside the stock build, not it. One unit, 150 N m at 36:1, turns the joints that carry the robot -
+# its legs, its hips' roll, its spine -; the same gearbox on the lighter motor the joints asked a third of it - its
+# shoulders, its waist, its hips' yaw -; the small unit its elbows, neck and head.
 extends = "gynoid_mesomorph_medium_coax"
 
 [drives.motors]
-G8115 = ["spine", "spine_roll", "waist", "hip_yaw", "hip_roll", "hip", "knee", "ankle", "ankle_roll"]
-G8108 = ["shoulder"]
+G8115 = ["spine", "spine_roll", "hip_roll", "hip", "knee", "ankle", "ankle_roll"]
+G8108 = ["shoulder", "waist", "hip_yaw"]
 G4310 = ["elbow", "neck", "head"]
 
 [drives.gearboxes]
 P36_96 = ["spine", "spine_roll", "waist", "hip_yaw", "hip_roll", "hip", "knee", "ankle", "ankle_roll", "shoulder"]
 P40_57 = ["elbow", "neck", "head"]
+
+# The hip's roll through a slower pair, 2 where the stock's is 1.67: the roll is asked 224 N m at 11 rpm on a slope,
+# and its unit has 40 rpm there and 250 N m - speed to spare, torque and teeth none (its tooth's root 648 MPa of 500).
+[linkage]
+gears = { hip_roll = 2.0 }
+
+# The ankle's rods' balls farther from the foot's middle, 39 mm where the stock's are 26, on the same 56 mm cranks:
+# a drive turns the roll by 0.70 of itself where it turned it by 0.46, so pitch and roll at their most together stay
+# within one unit's torque - measured before, one drive was asked 199 N m of its 150 on a slope.
+[linkage.rods]
+ankle = { ball_x = 0.039 }
 
 # The pieces that carry a drive's whole moment or the trunk's are printed solid, no core: each one's room carries
 # its loads all solid at 1.07 to 1.79 of them and no lighter (`tools/render/batch.py whole`).
