@@ -78,7 +78,9 @@ def sized(table=None):
     'ties': how many hold it - an insert's hold its grip's area at the print's shear, an estimate -, 'keeper': the
     printed keeper's thickness m, 'ring': that keeper as it stands round the cap, still - (inner radius, outer
     radius, from, to) m, along the axis from the unit's body's face -, 'lever': the faces' plane off the joint's
-    anchor m, 'drag': N m about the axis at the most the joint bore of each, no margin, 'give': how far the
+    anchor m, 'drag': N m about the axis at the most the joint bore of each, no margin, 'idle': N m the faces drag
+    at rest by the load they are shimmed to bear, 'stiff': N m a rad the fit holds the link against tipping at
+    the margin, 'give': how far the
     elastomer gives at the margin (under the faces' edge, under the sleeve) m, 'strain': its strain there - the
     faces widened till it bears that -, 'play': rad the link tips by that give, 'crash': the most a crash on the
     floor asked (the table's `crash`) of what the fit is sized for - along, across or tilting, whichever is most;
@@ -90,7 +92,7 @@ def sized(table=None):
     allow, mu = 1e6 * float(told['printed'][0]), float(told['printed'][2])
     layers = 1e6 * kl.ACROSS * structural.PAHT_CF[2]
     wall, least, band, play, pad = (float(told[key]) for key in ('wall_m', 'least_m', 'band_m', 'play_m', 'pad_m'))
-    soft, most_strain = 1e6 * float(told['elastomer'][0]), float(told['elastomer'][1])
+    soft, most_strain, seat = 1e6 * float(told['elastomer'][0]), float(told['elastomer'][1]), float(told['seat_n'])
     clear, bore, deep = (1e-3 * float(v) for v in mechatronics.materials()['fasteners'][TIE])
     hold = math.pi * bore * deep * 1e6 * kl.TAU_P            # an insert's grip: its side at the print's shear, N
     joints, loads, out = _joints(), mechatronics.load_table() if table is None else table, {}
@@ -130,6 +132,7 @@ def sized(table=None):
                       'ring': (inner + play, outer + play + clear + 1e-3 * kl.WALL, front, front + keeper),
                       'lever': reach,
                       'drag': bushes.drag(mu, tilt, across, along, 0.5 * journal, bushes.mean(inner, outer)),
+                      'idle': 2.0 * mu * seat * bushes.mean(inner, outer), 'stiff': most[2] * outer / faces[1],
                       'give': (faces[1], sleeve[1]), 'strain': (faces[0], sleeve[0]), 'play': faces[1] / outer,
                       'crash': crash or None}
     return out
@@ -138,14 +141,14 @@ def sized(table=None):
 def parts():
     """Counter of what the build's joints' own bearings take, both sides': a joint's printed flanged bush and its
     flat ring, the steel band round its journal (m), a steel shim under each face, the hard elastomer under each
-    shim and under the band (m), its keeper's ties - a screw and a heat-set insert each -, the disc on its unit's
-    flange. Every joint on one kind of unit is built as the widest of them is sized: one fit a unit, the fewest
-    variants."""
+    shim and under the band (m), its keeper's ties - a screw and a heat-set insert each -, the aluminium disc on its
+    unit's flange. Every joint on one kind of unit is built as the widest of them is sized: one fit a unit, the
+    fewest variants."""
     import collections
     from machine.body import drives, mechatronics
     from machine.body.figure import JOINTS
     out, told = collections.Counter(), mechatronics.materials()['bushes']
-    band, pad = float(told['band_m']), 1e3 * float(told['pad_m'])
+    band, pad, disc = float(told['band_m']), 1e3 * float(told['pad_m']), 1e3 * float(told['disc_m'])
     fits, widest = sized(), {}
     for joint, got in fits.items():
         unit = drives.STACKS[joint][1]
@@ -163,7 +166,7 @@ def parts():
         out["screw %s, a keeper's tie" % TIE] += n * got['ties']
         out['insert %s, heat-set' % TIE] += n * got['ties']
         out['steel band %g mm, a journal\'s, m' % (1e3 * band)] += n * math.pi * got['journal']
-        out['disc on a unit\'s flange, steel'] += n
+        out["disc %g mm on a unit's flange, aluminium" % disc] += n
     return out
 
 
@@ -177,11 +180,13 @@ def main(argv=None):
     for joint, got in sized().items():
         print('%-10s tilt %4.0f N m at its faces %3.0f mm off; bush on %g mm, %g long, rim %.1f, faces %g..%g: '
               '%.1f | %.1f MPa of %.0f at the margin; flange %.1f, keeper %.1f mm out to %.0f, %.1f mm deep, on %d '
-              'ties, %.1f kN; drag %.1f N m at the most it bore; gives %.2f mm at %.0f %%, tips %.1f mrad%s' % (
+              'ties, %.1f kN; drag %.1f N m at the most it bore, %.1f at rest; holds %.0f kN m/rad, gives %.2f mm at '
+              '%.0f %%, tips %.1f mrad%s' % (
                   joint, got['loads'][2], 1e3 * got['lever'], 1e3 * got['journal'], 1e3 * got['long'],
                   1e3 * got['rim'], 1e3 * got['flange'][0], 1e3 * got['flange'][1], 1e-6 * got['pressure'][0],
                   1e-6 * got['pressure'][1], allow, 1e3 * got['thick'], 1e3 * got['keeper'], 2e3 * got['ring'][1],
-                  1e3 * got['ring'][3], got['ties'], 1e-3 * got['pull'], got['drag'], 1e3 * got['give'][0],
+                  1e3 * got['ring'][3], got['ties'], 1e-3 * got['pull'], got['drag'], got['idle'],
+                  1e-3 * got['stiff'], 1e3 * got['give'][0],
                   1e2 * got['strain'][0], 1e3 * got['play'],
                   '; a crash asked x%.2f of that' % got['crash'] if got['crash'] else ''))
     return 0

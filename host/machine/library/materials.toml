@@ -83,8 +83,10 @@ M6 = [6.6, 8.0, 12.7]
 # 95A thermoplastic urethane that gives where a blow lands - its modulus MPa (a maker's sheet for one grade; sheets
 # state 9 to 67 for that hardness) and the strain it bears on end (a caster's design table: a tenth, a fifth in a
 # blow now and then); `pad_m`: that layer's thickness - the faces shimmed to bear on it, no air between.
-# `disc_m`: the steel disc on a bought unit's turning flange, which its dowels and the link's screws hold in -
-# a thread's own width of steel for a screw of 5 mm.
+# `disc_m`: the aluminium disc on a bought unit's turning flange, which its dowels and the link's screws hold in
+# - one and a half widths of thread for a screw of 5 mm; the big unit's dowels bear 117 MPa in it at its
+# momentary torque. `seat_n`: the light load the faces are shimmed to bear at rest, set where the joint is put
+# together - no air, so nothing knocks as a load turns round; each of the two faces drags by it.
 [bushes]
 printed = [30.0, 0.23, 0.17]
 wall_m = 0.002
@@ -94,4 +96,5 @@ play_m = 0.0005
 ties = 6
 elastomer = [48.0, 0.10]
 pad_m = 0.0015
-disc_m = 0.005
+disc_m = 0.0075
+seat_n = 50.0

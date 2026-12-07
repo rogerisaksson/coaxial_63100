@@ -70,10 +70,11 @@ CEILING = {
     # bore, its heat-set insert's bore and length, M3 to M6) - parts bought as well; 90: a flanged bush printed
     # of a tribological filament ([bushes]: its maker's pressure, pv and friction, its wall, a face's least width,
     # its journal's steel band, a drive's play in its housing, the faces' air, a keeper's least ties); 92: the
-    # least wall a frame's piece is printed with, where the sketches held it, and the steel disc on a bought
+    # least wall a frame's piece is printed with, where the sketches held it, and the disc on a bought
     # unit's flange - what a drive's drums are laid from; 94: the hard elastomer under a joint's shims - its
-    # modulus, the strain it bears, its thickness -, the faces' air gone with it
-    'machine/library/materials.toml': 94,
+    # modulus, the strain it bears, its thickness -, the faces' air gone with it; 95: the load the faces are
+    # shimmed to bear at rest
+    'machine/library/materials.toml': 95,
     # 82: the three bought units' motors (G8115, G8108, G4310), six figures each off their maker's table, and
     # the two's rotor's share of their mass, which their maker's stated inertia gives
     'machine/library/motors.toml': 82,
