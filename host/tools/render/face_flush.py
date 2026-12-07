@@ -49,8 +49,9 @@ def seam_targets(loop, zfn, neighbours, own=(), ceiling=lambda y: np.inf):
 def brow_seams(cache_tok):
     """Seam targets of the brows (their facets mirror, so one side serves both): the diamond, the tiara, the outer
     cheek as built (faceted, lidded), and the nose root, whose edge takes the brows' own surface, no higher than the
-    nose's ridge: the root stands flush between the brows, as the diamond's tip meets the ridge. The inner cheek is
-    no flush neighbour: beside the brows its edge is the eye socket's rim, 16 mm deeper."""
+    nose's ridge: the ridge ends flat on the diamond's tip, and the brows lie level with the root there instead of
+    folding up to the ridge. The inner cheek is no flush neighbour: beside the brows its edge is the eye socket's rim,
+    16 mm deeper."""
     if cache_tok not in _CACHE:
         eb = fsurf.plate_z('face-brows')
         eoc = flid.lidded('OCHEEK_L_LOOP', *ff.faceted_args('ocheek', 1.0, fsurf.plate_z('face-outer-cheeks'), fr.project_uv_batch, fr.HEAD_SX, cache_tok))[0]

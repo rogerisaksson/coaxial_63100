@@ -60,18 +60,17 @@ KEY_X, KEY_Y, KEY_H = 13.5, 178.5, 14.5
 
 
 def nose_ridge_z(fy):
-    """Height of the nose's ridge at height `fy`: the crest it holds up to its root, before it tapers into the face."""
-    zg, zl = 67.4 + 2.1 * fc._sstep(137.5, 155.0, fy), 67.4 + 12.8 * (133.2 - fy) / 20.7
+    """Height of the nose's ridge at height `fy`: the crest from the bridge up to its root, which ends flat on the
+    forehead, at the diamond's own height at the keystone's tip."""
+    tip = KEY_Y - KEY_H
+    zg, zl = 67.4 + (plate_z('forehead-diamond')(0.0, tip) - 67.4) * fc._sstep(137.5, tip, fy), 67.4 + 12.8 * (133.2 - fy) / 20.7
     return zg + 0.5 * ((zl - zg) + math.hypot(zl - zg, 0.72))
 
 
 def _eval_diamond_z(x, y):
-    """The cranium under the keystone's tent; below the widest row the plate (its grid offset counted) rises into the
-    nose's ridge at the tip, so the profile runs on from the nose's crest into the diamond."""
+    """The cranium under the keystone's tent."""
     fy = float(y)
-    tent = lambda ax: 0.70 * max(0.0, 1.0 - ax / KEY_X - abs(fy - KEY_Y) / KEY_H)
-    mid = eval_cranio_z(0.0, fy) + 0.30 + tent(0.0) + fhull.panel_offset('forehead-diamond', 0.0, fy)
-    return eval_cranio_z(x, fy) + 0.30 + tent(abs(float(x))) + fc._sstep(KEY_Y, KEY_Y - KEY_H, fy) * (nose_ridge_z(fy) - mid)
+    return eval_cranio_z(x, fy) + 0.30 + 0.70 * max(0.0, 1.0 - abs(float(x)) / KEY_X - abs(fy - KEY_Y) / KEY_H)
 
 
 def plate_z(pid):

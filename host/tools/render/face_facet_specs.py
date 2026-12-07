@@ -1,15 +1,15 @@
 """Facet layouts of the white face plates: canonical (|x|, y, dz) vertices and their facet triangles."""
 
 FACET_SPECS = {
-    # the brow's vertex at (6, 155.5) splits the crease from its medial tip, so the facets meet the nose root flush
-    # there as robot_face_1's do (glabella step 2.19 -> -0.31 mm)
+    # the brow's medial edge bends at (6, 164), level with the keystone's tip, so the brow lies on the forehead beside
+    # the nose's flat root instead of folding up to the ridge (glabella step -0.19 mm, forehead saddle 5.4 %)
     'brow': (
         True,
         ((12, 182, 0), (25, 182, 0), (40, 179.5, 0), (53, 173, 0), (57, 162, 0), (55.5, 150, 0),
          (37.5, 149, 0), (25.5, 149, 0), (2, 152, 0), (25.5, 172.5, 0.14), (36.5, 166.5, 0.24), (46.5, 161.5, 0.14),
-         (6, 155.5, 0)),
-        ((0, 8, 12), (0, 12, 9), (0, 9, 1), (1, 9, 10), (1, 10, 2), (2, 10, 3), (3, 10, 11), (3, 11, 4),
-         (4, 11, 5), (11, 6, 5), (10, 6, 11), (7, 6, 10), (7, 10, 9), (8, 7, 12), (12, 7, 9)),
+         (6, 164, 0)),
+        ((0, 12, 9), (12, 8, 9), (0, 9, 1), (1, 9, 10), (1, 10, 2), (2, 10, 3), (3, 10, 11), (3, 11, 4),
+         (4, 11, 5), (11, 6, 5), (10, 6, 11), (7, 6, 10), (7, 10, 9), (8, 7, 9)),
     ),
     'ocheek': (
         True,

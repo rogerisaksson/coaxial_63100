@@ -182,7 +182,7 @@ def cheek_and_nose_panels():
     n_lp = [(450.0 + (px - 450.0) * sx, py) for px, py in fcon.active_loop('NOSE_LOOP')]
     n_hl = ff.sculpt_nose_holes(fcon.active_holes('NOSE_LOOP'), sx)
     s = fc._sstep
-    e_ic, e_oc, e_br = plate_z('face-inner-cheeks'), plate_z('face-outer-cheeks'), plate_z('face-brows')
+    e_ic, e_oc = plate_z('face-inner-cheeks'), plate_z('face-outer-cheeks')
 
     def eval_nz(x, y):
         fx, ax, fy = float(x), abs(float(x)), float(y)
@@ -194,7 +194,7 @@ def cheek_and_nose_panels():
             zc = zs + 0.5 * ((zc - zs) + math.hypot(zc - zs, 1.0))
             zu = zu - 0.5 * ((zu - zc) + math.hypot(zu - zc, 1.35))
         wb, xmr = s(149.0, 159.0, fy), 14.2 * s(118.0, 129.0, fy)
-        zb = (1.0 - wb) * e_ic(math.copysign(max(ax, xmr), fx) if fx else xmr, fy) + wb * e_br(fx, fy)
+        zb = (1.0 - wb) * e_ic(math.copysign(max(ax, xmr), fx) if fx else xmr, fy) + wb * zu
         we = 9.8 + 0.7 * s(126.0, 112.0, fy) * s(102.0, 109.0, fy) - 1.8 * s(137.0, 146.0, fy) - 3.6 * s(146.0, 160.0, fy)
         wt = (2.6 + 1.0 * s(136.0, 112.0, fy)) * s(101.0, 108.0, fy)
         tl = min(1.0, max(0.0, ax - wt) / max(1.2, we - wt))
