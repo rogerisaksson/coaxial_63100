@@ -301,6 +301,10 @@ def test_a_links_bushes_are_sized_from_its_loads(r):
             6.0 * 18e6 * 0.006 * 0.006 <= 50e6 * thick * thick
             and 6.0 * 18e6 * 0.006 * 0.006 > 50e6 * (thick - 0.0005) * (thick - 0.0005)
             and bushes.ties(10600.0, 2850.0, 6) == 6 and bushes.ties(20000.0, 2850.0, 6) == 8, thick)
+    wall = bushes.rim(600.0, 0.036, 25e6, 0.003, 0.0005)
+    r.check("a cap's rim carries the tilt as a thin ring bent to its allowable, no thinner than the least",
+            600.0 <= 25e6 * math.pi * (0.036 + 0.5 * wall) * (0.036 + 0.5 * wall) * wall
+            and bushes.rim(60.0, 0.036, 25e6, 0.003, 0.0005) == 0.003 and wall > 0.003, wall)
 
 
 def test_the_solver_imports_no_machine(r):

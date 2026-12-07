@@ -4,6 +4,7 @@
     outer = bushes.flange(along, tilt, inner, allow_pa, least, step)    # the faces' outer radius, m
     long = bushes.width(load, bore, allow_pa, least)                    # the two sleeves' length together, m
     drag = bushes.drag(mu, tilt, across, along, journal, face)          # what the fit drags about the axis, N m
+    wall = bushes.rim(tilt, inside, allow_pa, least, step)              # the cap's rim's wall, m
     thick = bushes.keeper(edge, wide, lever, allow_pa, least, step)     # the keeper ring's thickness, m
 
 A link on a bought drive ends in a hub with a flange. The hub turns on a collar of the drive's housing, round what
@@ -73,3 +74,12 @@ def ties(load, each, least):
     while load > count * each:
         count += 1
     return count
+
+
+def rim(tilt, inside, allow_pa, least, step):
+    """How thick, m, the wall of a round rim `inside` m in radius is to carry a tilt N m along itself - the cap's
+    rim, between its flange and its front -: a thin ring bent to `allow_pa`, `least` m at least, thicker by `step`."""
+    wall = least
+    while tilt > allow_pa * math.pi * (inside + 0.5 * wall) * (inside + 0.5 * wall) * wall:
+        wall += step
+    return wall

@@ -56,8 +56,8 @@ def crossed(table=None):
 
 def sized(table=None):
     """{joint: {'loads': (along N, across N, tilt N m) at the margin, 'journal': the collar's diameter with its
-    band m - the bush's bore -, 'long': its sleeve's length m, 'flange': the faces' (inner, outer) diameters
-    m, past the cap's rim, 'pressure': (the sleeve's, the faces' edge's) Pa, 'pull': N on the keeper's ties,
+    band m - the bush's bore -, 'long': its sleeve's length m, 'rim': the cap's rim's wall m - the tilt's way,
+    bent across the print's layers -, 'flange': the faces' (inner, outer) diameters m, past that rim, 'pressure': (the sleeve's, the faces' edge's) Pa, 'pull': N on the keeper's ties,
     'ties': how many hold it - an insert's hold its grip's area at the print's shear, an estimate -, 'keeper': the
     printed keeper's thickness m, 'drag': N m about the axis at the most the joint bore of each, no margin,
     'play': rad the link tips within the faces' air}}: each
@@ -67,6 +67,7 @@ def sized(table=None):
     from tools.render import knee_loads as kl
     lib, told = mechatronics.library()['gearboxes'], mechatronics.materials()['bushes']
     allow, mu = 1e6 * float(told['printed'][0]), float(told['printed'][2])
+    layers = 1e6 * kl.ACROSS * structural.PAHT_CF[2]
     wall, least, band, play, air = (float(told[key]) for key in ('wall_m', 'least_m', 'band_m', 'play_m', 'air_m'))
     clear, bore, deep = (1e-3 * float(v) for v in mechatronics.materials()['fasteners'][TIE])
     hold = math.pi * bore * deep * 1e6 * kl.TAU_P            # an insert's grip: its side at the print's shear, N
@@ -83,12 +84,13 @@ def sized(table=None):
         margin = structural.MARGIN
         most = (margin * along, margin * across, margin * math.hypot(*(moment[i] for i in range(3) if i != k)))
         journal = float(row['nose_m'][0]) + 2.0 * (play + 1e-3 * kl.WALL + band)
-        inner = 0.5 * journal + wall + 1e-3 * kl.WALL       # past the bush's wall and the cap's rim's
+        rim = bushes.rim(most[2], 0.5 * journal + wall, layers, 1e-3 * kl.WALL, STEP_M)   # bent across its layers
+        inner = 0.5 * journal + wall + rim                   # the faces, past the bush's wall and the cap's rim's
         outer = bushes.flange(most[0], most[2], inner, allow, least, STEP_M)
         long = math.ceil(2e3 * bushes.width(most[1], journal, allow, least)) / 2e3
         edge, pull = bushes.edge(most[0], most[2], inner, outer), bushes.pull(most[0], most[2], inner, outer)
         lever = 0.5 * (outer - inner) + 0.5 * clear + play   # the ties' circle just outside the faces
-        out[joint] = {'loads': most, 'journal': journal, 'long': long, 'flange': (2.0 * inner, 2.0 * outer),
+        out[joint] = {'loads': most, 'journal': journal, 'long': long, 'rim': rim, 'flange': (2.0 * inner, 2.0 * outer),
                       'pressure': (most[1] / (journal * long), edge), 'pull': pull,
                       'ties': bushes.ties(pull, hold, int(told['ties'])),
                       'keeper': bushes.keeper(edge, outer - inner, lever, 1e6 * structural.PAHT_CF[2], least, STEP_M),
@@ -100,13 +102,18 @@ def sized(table=None):
 def parts():
     """Counter of what the build's joints' own bearings take, both sides': a joint's printed flanged bush and its
     flat ring, the steel band round its journal (m), a steel shim under each face, its keeper's ties - a screw
-    and a heat-set insert each -, the disc on its unit's flange."""
+    and a heat-set insert each -, the disc on its unit's flange. Every joint on one kind of unit is built as the
+    widest of them is sized: one fit a unit, the fewest variants."""
     import collections
     from machine.body import drives, mechatronics
     from machine.body.figure import JOINTS
     out, band = collections.Counter(), float(mechatronics.materials()['bushes']['band_m'])
-    for joint, got in sized().items():
-        n = sum(1 for j in JOINTS if drives.kind(j) == joint)
+    fits, widest = sized(), {}
+    for joint, got in fits.items():
+        unit = drives.STACKS[joint][1]
+        widest[unit] = max(widest.get(unit, got), got, key=lambda fit: fit['flange'][1])
+    for joint in fits:
+        n, got = sum(1 for j in JOINTS if drives.kind(j) == joint), widest[drives.STACKS[joint][1]]
         faces = tuple(1e3 * v for v in got['flange'])
         out['flanged bush %g mm, flange %g, %g long, printed of a tribological filament' % (
             1e3 * got['journal'], faces[1], 1e3 * got['long'])] += n
@@ -127,9 +134,10 @@ def main(argv=None):
             joint, along, across, tilt, 'states none' if may is None else 'bears %.0f | %.0f N: x%.2f' % (
                 may + (min(may[0] / max(along, 1e-9), may[1] / max(across, 1e-9)),))))
     for joint, got in sized().items():
-        print('%-10s bush on %g mm, %g long, faces %g..%g: %.1f | %.1f MPa of %.0f at the margin; '
+        print('%-10s bush on %g mm, %g long, rim %.1f, faces %g..%g: %.1f | %.1f MPa of %.0f at the margin; '
               'keeper %.1f mm on %d ties, %.1f kN; drag %.1f N m at the most it bore; tips %.1f mrad' % (
-                  joint, 1e3 * got['journal'], 1e3 * got['long'], 1e3 * got['flange'][0], 1e3 * got['flange'][1],
+                  joint, 1e3 * got['journal'], 1e3 * got['long'], 1e3 * got['rim'], 1e3 * got['flange'][0],
+                  1e3 * got['flange'][1],
                   1e-6 * got['pressure'][0], 1e-6 * got['pressure'][1], allow, 1e3 * got['keeper'], got['ties'],
                   1e-3 * got['pull'], got['drag'],
                   1e3 * got['play']))
