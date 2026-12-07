@@ -18,19 +18,17 @@ head: no band grips the output ring -, an arm down the hip's outer side and a kn
 in under the cradle to the thigh's tube's spigot: a neck, as a thigh bone's, round what the roll turns.
 
 `loads` are the hip's as the scenarios stood through loaded it (MEASURED), at the structural margin, no moment under
-its drive's own peak. `checks` holds each member to them by hand: the arm, its foot, the knuckle, the cheeks, the
-hub's and the plate's screws, the two joints' screws and sleeves, the needle bearings, the pin, the teeth - the
-hub's moments taken down the neck as they stand at the hub, as the arm's check takes them.
+its drive's own peak; `hip_held.checks` holds each member to them by hand. A joint on a bought unit turns on its own
+bearing (`caught`): its hub's cap as its catch is sized, the keeper round it still - the yoke's bore, its cheeks, the
+thigh's head and the block's screws follow the hubs and the pinion (`bore`, `cheek`, `block_at`, `arm_x`, `slot`).
 """
-import math
 import os
 import sys
+from typing import Any
 
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.render import elbow_mount as em  # noqa: E402
-from tools.render import knee_loads as kl  # noqa: E402
 from tools.render import sized as ks  # noqa: E402
 
 #: The poses a hip stood in through the scenarios it stood through, both builds, the right's mirrored
@@ -67,15 +65,16 @@ ROOT_MPA, YIELD_MPA = 500.0, 650.0
 #: The cradle's saddle behind its band at the roll's axis, its half height, m; the plate's stem's half width.
 SADDLE_M, SADDLE_Y, STEM_M = 0.003, 0.044, 0.012
 #: The crown under the yaw's hub: thickness, the hub's flange's radius, m; the cheeks on it either side of the yaw's
-#: ring: from x, to x, up to y; how far ahead of the yaw's axis the crown reaches, round its hub's screws' heads.
-CROWN_M, HUB_R, CHEEK, CROWN_Z = 0.014, 0.028, (0.036, 0.066, 0.1095), 0.0245
-#: The thigh's neck: the arm's inner face off the gearbox's end (inboard of it, beside the output ring's skirt), its
-#: thickness - its head on the hub's face as thick but for that -, its head's radius - the yaw's crown passes
-#: 2.9 mm over it at the arm's outer face, 1.9 over one a millimetre more -, where it widens from its head (the
+#: ring (`cheek`): their width, the air their bore keeps round the hub and the pinion's tips; how far ahead of the
+#: yaw's axis the crown reaches, round its hub's screws' heads.
+CROWN_M, HUB_R, CHEEK_M, BORE_M, CROWN_Z = 0.014, 0.028, 0.030, 0.0022, 0.0245
+#: The thigh's neck: the arm's inner face inboard of the gearbox's end (beside the output ring's skirt; `arm_x`), its
+#: thickness - its head on the hub's face as thick but for that -, its head's radius past its ring's (`head`) - the
+#: yaw's crown passes 2.9 mm over it at the arm's outer face, 1.9 over one a millimetre more -, where it widens from its head (the
 #: reach from the hip's axis), its back there - the roll's plate, swung back, passes 50 mm behind the axis 40..48 mm
 #: down - and its z behind and ahead of that axis below; the jog's reach (from, to), its z and how much of its
 #: back top corner is cut off; m.
-ARM_X, ARM_M, HEAD_R, ARM_FROM, ARM_NECK, ARM_Z = -0.004, 0.033, 0.036, 0.058, -0.047, (-0.058, 0.006)
+ARM_IN, ARM_M, HEAD_M, ARM_FROM, ARM_NECK, ARM_Z = 0.004, 0.033, 0.002, 0.058, -0.047, (-0.058, 0.006)
 JOG, JOG_Z, JOG_CUT = (0.106, 0.156), (-0.034, 0.0), 0.014
 #: Where the knuckle may be more than the jog, by what sweeps past the thigh through every pose asked (each other
 #: link's points in the thigh's frame, 2.5 deg of pitch a step, cells of 2 mm): ahead of it the pelvis's yaw band
@@ -97,10 +96,10 @@ FIN, EAR_M = (0.1305, -0.045), 0.030
 #: ear's back beside the band is no wider -; a cross dowel for a nut - its radius, its length in the print; m. The
 #: sleeves round the hub's screws through the thigh's head: radius, m.
 JOINT, SLEEVE, STRAP_M, BARREL, HUB_SLEEVE = 'M6', (0.006, 0.012), 0.013, (0.006, 0.025), 0.004
-#: The block's screws either side of the roll drive: (x off the yaw's axis, y) m. The knuckle's: (reach down the
-#: thigh, w ahead of its axis) m, the upper row and the lower - the bus's bore between them, the lower front one in
-#: the chin.
-BLOCK_AT = ((0.0585, 0.0815), (0.0585, 0.1225))
+#: The block's screws either side of the roll drive (`block_at`): in from the cheeks' outer faces, over the crown's
+#: under face, under the fins' tops, m. The knuckle's: (reach down the thigh, w ahead of its axis) m, the upper row
+#: and the lower - the bus's bore between them, the lower front one in the chin.
+BLOCK_IN = (0.0075, 0.006, 0.008)
 KNUCKLE_AT = ((0.118, -0.009), (0.118, -0.021), (0.149, -0.027), (0.149, 0.005))
 #: The arm's back cut away at its foot, where the ankle's pre-curved leaf lies with the knee folded to its travel's
 #: end: how far ahead of the arm's back the cut stands at the foot and how far up the arm it runs out, m. Measured
@@ -126,7 +125,62 @@ def _cans(joint):
     letter = {'left_hip': 0, 'left_hip_yaw': 1, 'left_hip_roll': 2}[joint]
     parts = [(float(at[letter]) - half, float(at[letter]) + half, float(r)) for j, _rides, at, _axis, r, half
              in skeleton.cans() if j == joint]
-    return {p: s for (p, *_), s in zip(drives.along(joint), parts)}
+    out, fit = {p: s for (p, *_), s in zip(drives.along(joint), parts)}, caught(joint[5:])
+    if fit:                                              # a hub as its catch is sized: its cap's rim, AIR_M past its
+        (a, b, _r), way = out['gear'], (1.0 if out['gear'][0] > out['motor'][0] else -1.0)   # keeper - its face where
+        back = way * max(0.0, fit['ring'][3] + AIR_M - (b - a))                 # the build lays it, the unit pushed back
+        out = {p: (lo - back, hi - back, r) for p, (lo, hi, r) in out.items()}
+        out['gear'] = ((a - back, b) if way > 0.0 else (a, b - back)) + (0.5 * fit['flange'][0],)
+    return out
+
+
+_CAUGHT: dict = {}
+
+
+def caught(kind):
+    """What `bushed.sized` tells of a hip's joint that turns on its own bearing - a bought unit's, its cap's flange
+    caught under a keeper ring that stands still round its hub -, else None."""
+    if not _CAUGHT:
+        from tools.sim import bushed
+        _CAUGHT.update(bushed.sized(), told=True)
+    return _CAUGHT.get(kind)
+
+
+def _half(v):
+    return round(2e3 * v) / 2e3                          # to the half millimetre
+
+
+def bore():
+    """The yoke's bore's radius, m: BORE_M round the yaw's hub and the roll's pinion's tips, whichever is wider."""
+    small, _big, tip = teeth()
+    return round(max(stacks()['yaw']['gear'][2], small + tip) + BORE_M, 6)
+
+
+def cheek():
+    """(from x, to x, up to y) m of the yoke's cheeks either side of the yaw's hub: from its bore's half millimetre,
+    CHEEK_M wide, up to AIR_M under what stands still over them - the yaw drive's body, or the keeper round its hub
+    (`caught`) -, no lower than the hub's face."""
+    yaw, inner, fit = stacks()['yaw'], _half(bore()), caught('hip_yaw')
+    over = yaw['motor'][0] - (fit['ring'][3] if fit else 0.0)
+    return inner, round(inner + CHEEK_M, 6), max(_half(over - AIR_M), yaw['gear'][0])
+
+
+def block_at():
+    """((x off the yaw's axis, y), ..) m of the block's screws either side of the roll drive, the lower and the upper."""
+    x, floor = round(cheek()[1] - BLOCK_IN[0], 6), min(a for a, _b, _r in stacks()['yaw'].values()) - CROWN_M
+    return (x, _half(floor + BLOCK_IN[1])), (x, round(FIN[0] - BLOCK_IN[2], 6))
+
+
+def arm_x():
+    """The thigh's arm's inner face off the pitch drive's hub's end, m: ARM_IN inboard of it, and no nearer than
+    AIR_M to a keeper round that hub."""
+    pitch, fit = stacks()['pitch'], caught('hip')
+    return max(-ARM_IN, pitch['motor'][1] + fit['ring'][3] + AIR_M - pitch['gear'][1]) if fit else -ARM_IN
+
+
+def slot():
+    """The z of the yoke's slot's bottom, m: AIR_M ahead of the roll's plate, to the half millimetre."""
+    return _half(plate()[0] + AIR_M)
 
 
 def stacks():
@@ -185,9 +239,13 @@ def geared():
     return (module, small, big), (0.0, round(0.5e-3 * module * (small + big), 6))
 
 
-def __getattr__(name):
+def __getattr__(name: str) -> Any:
     if name in ('GEARS', 'ROLL_AT'):
         return geared()[('GEARS', 'ROLL_AT').index(name)]
+    if name in ('CHEEK', 'BLOCK_AT', 'ARM_X'):
+        return {'CHEEK': cheek, 'BLOCK_AT': block_at, 'ARM_X': arm_x}[name]()
+    if name == 'HEAD_R':                                 # the thigh's head's radius: HEAD_M past its ring's
+        return round(stacks()['pitch']['gear'][2] + HEAD_M, 6)
     raise AttributeError(name)
 
 
@@ -205,76 +263,6 @@ def needles():
     return (front - AIR_M - NEEDLE[1], front - AIR_M), (back, back + NEEDLE[1])
 
 
-def checks():
-    """{member: (its stress or load, what it may bear)} at the hip's loads, MPa or N: the arm, its foot on its pad
-    and the knuckle bent, twisted and pulled at once (`sized.borne`), the cheeks bent, the hub's screws' tension
-    against their preload and the swing on their sleeves in the head, the plate's screws, each joint's screws' pull
-    against their preload - or what their cross dowels bear in the print - and their sleeves' bearing, each needle
-    bearing's load against its static rating, the pin bent, the pinion's tooth's root."""
-    from machine.body import structural
-    ld, allow = loads(), structural.PAHT_CF[2]
-    (fx, fy, fz), (mx, my, mz) = ld['force'], ld['moment']
-    pitch, yaw = stacks()['pitch'], stacks()['yaw']
-    out = {}
-    wide, thick = 1e3 * (ARM_Z[1] - ARM_Z[0]), 1e3 * ARM_M
-    bent = 6.0 * mz / (wide * thick ** 2) + 6.0 * mx / (thick * wide ** 2) + fy / (wide * thick)
-    shear = my * (3.0 * wide + 1.8 * thick) / (wide * wide * thick * thick)
-    out['arm'] = (bent / 2.0 + math.hypot(bent / 2.0, shear), allow)
-    reach = 1e3 * (pitch['gear'][1] + ARM_X + 0.5 * ARM_M) + 9.0                # the arm's middle to the tube's line
-    # The knuckle between the tube and the arm, its section whole - the jog, its chin, its swell -: bent about both,
-    # twisted by the swing and pulled at once. The arm's foot at the knuckle's upper screws, its pad on: one section.
-    collar = 1e-3 * kl.tube()[0] + em.COLLAR_M
-    whole = [(1e3 * r, 1e3 * w) for r, w in jog(collar + NOSE_M, collar)]
-    out['knuckle'] = (ks.borne(whole, (mz + fy * reach, my), mx, fx), allow)
-    row, face, pad = 1e3 * KNUCKLE_AT[0][0], reach - 0.5 * thick - 9.0, 1e3 * PAD_M
-    back = 1e3 * (JOG_Z[0] + JOG_CUT) - (row - 1e3 * JOG[0])                    # the knuckle's cut corner there
-    foot = [(face + thick, 1e3 * ARM_Z[0]), (face + thick, 1e3 * JOG_Z[1]), (face - pad, 1e3 * JOG_Z[1]),
-            (face - pad, back), (face, back), (face, 1e3 * ARM_Z[0])]
-    out['arm foot'] = (ks.borne(foot, (mz, mx), my, fy), allow)
-    # The knuckle on the arm's pad: its screws pull by the jog's bending, their sleeves bear its twist and its shear.
-    spots = [(1e3 * r, 1e3 * w) for r, w in KNUCKLE_AT]
-    mid = [sum(q[k] for q in spots) / len(spots) for k in (0, 1)]
-    down, ahead = (sum((q[k] - mid[k]) ** 2 for q in spots) for k in (0, 1))
-    about, grip = mz + fy * (face - pad + 9.0), 2e6 * SLEEVE[0] * SLEEVE[1]
-    out['knuckle screws'] = (max(about * abs(r - mid[0]) / down + my * abs(w - mid[1]) / ahead for r, w in spots)
-                             + fx / len(spots), kl.SCREWS[JOINT][0])
-    out['knuckle sleeves'] = ((mx * max(math.hypot(r - mid[0], w - mid[1]) for r, w in spots) / (down + ahead)
-                               + math.hypot(fy, fz) / len(spots)) / grip, allow)
-    up = 1e3 * min(a for a, _b, _r in yaw.values())                             # the hub's face over the hip's middle
-    tilt = math.hypot(mx + fz * up, mz + fx * up)                               # what tilts the yaw's hub, N mm
-    slab, wide = 1e3 * CROWN_M, 2e3 * CHEEK[1]                                 # the crown and its two cheeks: a section
-    rib, each = 1e3 * CHEEK[2] - up, 1e3 * (CHEEK[1] - CHEEK[0])
-    areas = ((wide * slab, 0.5 * slab), (2.0 * each * rib, slab + 0.5 * rib))
-    mid = sum(a * y for a, y in areas) / sum(a for a, _y in areas)
-    inertia = (wide * slab ** 3 / 12.0 + areas[0][0] * (mid - areas[0][1]) ** 2
-               + 2.0 * each * rib ** 3 / 12.0 + areas[1][0] * (mid - areas[1][1]) ** 2)
-    out['cheeks'] = (tilt * max(mid, slab + rib - mid) / inertia, allow)
-    count, circle = kl.HUB
-    out['hub screws'] = (2.0 * tilt / (count * circle) + fy / count, kl.SCREWS['M5'][0])
-    out['hub sleeves'] = (mx / (count * circle) / (2e6 * HUB_SLEEVE * (ARM_M + ARM_X - 0.0005)), allow)
-    # The block on the yoke's cheeks and fins: the hip's loads at the joint's middle - behind the hip's middle and
-    # over it -, its screws' pull held by their cross dowels' bearing in the yoke, the twist by their sleeves.
-    (wide, y0), (_wide, y1) = ((1e3 * x, 1e3 * y) for x, y in BLOCK_AT)
-    aft, high, tall = -1e3 * stacks()['roll']['gear'][1], 0.5 * (y0 + y1), 0.5 * (y1 - y0)
-    out['block screws'] = ((mx + fy * aft + fz * high) / (4.0 * tall) + (my + fx * aft) / (4.0 * wide) + fz / 4.0,
-                           min(kl.SCREWS[JOINT][0], allow * 2e6 * BARREL[0] * BARREL[1]))
-    out['block sleeves'] = (((mz + fx * high) / (4.0 * math.hypot(wide, tall)) + math.hypot(fx, fy) / 4.0) / grip, allow)
-    lever = 2e3 * (SADDLE_Y - 0.006)                                            # the plate's screws, top and bottom
-    out['plate screws'] = ((mx + fy * 1e3 * abs(plate()[0])) / lever / 2.0, kl.SCREWS['M6'][0])
-    (f0, f1), (b0, b1) = needles()
-    span, out_by = 1e3 * (0.5 * (f0 + f1) - 0.5 * (b0 + b1)), -1e3 * 0.5 * (f0 + f1)
-    front = math.hypot(mx / span + fy * (out_by + span) / span, my / span + fx * (out_by + span) / span)
-    back = math.hypot(mx / span + fy * out_by / span, my / span + fx * out_by / span)
-    out['front needle'], out['back needle'] = (front, NEEDLE[2]), (back, NEEDLE[2])
-    r, bore = 1e3 * KINGPIN[0], 1e3 * KINGPIN[1]
-    out['pin'] = (math.hypot(mx + fy * out_by, my + fx * out_by) * 32.0 * 2.0 * r
-                  / (math.pi * ((2.0 * r) ** 4 - (2.0 * bore) ** 4)), YIELD_MPA)
-    small, _big, _tip = teeth()
-    form = 0.29                                                                 # Lewis, 15 teeth
-    out['tooth'] = (mz / (1e3 * teeth()[1]) / (1e3 * PLATE_M * geared()[0][0] * form), ROOT_MPA)
-    return out
-
-
 def main(argv=None):
     ld = loads()
     print('loads at the margin: force %s N, moment %s N m' % (
@@ -285,8 +273,6 @@ def main(argv=None):
                                              for p, (a, b, r) in stack.items())))
     print('plate z %.1f..%.1f, needles %s mm' % (1e3 * plate()[0], 1e3 * plate()[1],
                                                  [[round(1e3 * v, 1) for v in n] for n in needles()]))
-    for member, (got, may) in checks().items():
-        print('%-13s %8.1f of %8.1f  x%.2f' % (member, got, may, may / got))
     return 0
 
 

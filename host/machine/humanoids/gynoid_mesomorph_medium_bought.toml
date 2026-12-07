@@ -4,7 +4,8 @@
 # its legs, its hips' roll, its spine -; the same gearbox on the lighter motor the joints asked a third of it - its
 # shoulders, its waist, its hips' yaw -; the small unit its elbows, neck and head. No bought unit's own bearing bears
 # its joint's loads: each link's hub turns in the fit between the two links' housings on printed flanged bushes, the
-# unit afloat on the hub and never the loads' way (`tools/sim/bushed.py`; the housings are not drawn so yet).
+# unit afloat on the hub and never the loads' way (`tools/sim/bushed.py`). A unit's drums are its body and its hub's
+# cap; the hip's sketch draws each catch still round its hub, the other sketches' housings are not drawn so yet.
 extends = "gynoid_mesomorph_medium_coax"
 
 [drives.motors]

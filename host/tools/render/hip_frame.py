@@ -13,7 +13,7 @@ under the cradle with the tube's collar and spigot, a chin of 45 degrees ahead u
 swell behind where nothing passes, grown down the tube off its top face. Where two prints meet, screws go through
 both (`hip_laid.JOINT`) in steel sleeves, steel under their heads and nuts or a cross dowel for a nut: the block's
 ears on the cheeks' and fins' back ends, the knuckle's end on the arm's pad - the screws pull, the sleeves shear,
-no print squeezed by a screw's preload (`hip_laid.checks`).
+no print squeezed by a screw's preload (`hip_held.checks`).
 """
 import math
 
@@ -164,21 +164,22 @@ def _fillet_at(pts, indices, r=0.0020, n=3):
 
 def yoke(low, back):
     """{'yoke', 'hub screws'}: the crown under the yaw drive's hub's face at `low`, the hub's screws' heads sunk in
-    its under face; a 45-degree collar round the yaw's ring from `back` to the front, its two cheeks and back fins
-    up to FIN[0]. One print, grown off the crown's under face."""
+    its under face; a 45-degree collar round the yaw's ring from `back` to the front, its two cheeks - up past
+    the hub where nothing still stands over them (`hip_laid.cheek`) - and back fins up to FIN[0]. One print, grown
+    off the crown's under face."""
     import numpy as np
     from tools.render import csg
-    floor, outer_x, bore_r, top_y = low - hl.CROWN_M, hl.CHEEK[1], 0.0362, hl.CHEEK[2]
+    floor, (_inner, outer_x, top_y), bore_r, slot = low - hl.CROWN_M, hl.CHEEK, hl.bore(), hl.slot()
     z_cheek, a0 = -0.001, 0.15 * math.pi
 
     def ring_xz(y):
         dy = y - floor
-        rf = min(0.0402, 0.0285 + 0.95 * dy)
+        rf = min(round(bore_r + 0.004, 6), round(hl.HUB_R + 0.0005, 6) + 0.95 * dy)
         ac = max(a0 + 0.02, min(0.49 * math.pi, math.asin(min((hl.CROWN_Z + dy) / rf, 0.99))))
         arc_r = [(rf * math.cos(a), rf * math.sin(a)) for a in np.linspace(a0, ac, 6)]
         arc_l = [(rf * math.cos(a), rf * math.sin(a)) for a in np.linspace(math.pi - ac, math.pi - a0, 6)]
-        raw = ([(-outer_x, z_cheek), (-outer_x, back), (-bore_r, back), (-bore_r, -0.0555),
-                (bore_r, -0.0555), (bore_r, back), (outer_x, back), (outer_x, z_cheek)] + arc_r + arc_l)
+        raw = ([(-outer_x, z_cheek), (-outer_x, back), (-bore_r, back), (-bore_r, slot),
+                (bore_r, slot), (bore_r, back), (outer_x, back), (outer_x, z_cheek)] + arc_r + arc_l)
         return _fillet_at(raw, (0, 1, 2, 3, 4, 5, 6, 7), r=0.0018, n=3)
 
     def xz_y(pts, y):
@@ -191,10 +192,11 @@ def yoke(low, back):
     bore = [(bore_r * math.cos(a), bore_r * math.sin(a)) for a in np.linspace(0.0, 2.0 * math.pi, 49)[:-1]]
     bore_hi = [((bore_r + 0.0010) * math.cos(a), (bore_r + 0.0010) * math.sin(a))
                for a in np.linspace(0.0, 2.0 * math.pi, 49)[:-1]]
-    ys_hi = [low, top_y - 0.0013, top_y]
-    yoke_hi = csg.loft([xz_y(ring_xz(y), y) for y in ys_hi],
-                       holes=[[xz_y(bore, low), xz_y(bore, top_y - 0.0013), xz_y(bore_hi, top_y)]], colour=em.FRAME)
-    out = yoke_lo.tris() + yoke_hi.tris()
+    out = yoke_lo.tris()
+    if top_y - low > 0.002:
+        ys_hi = [low, top_y - 0.0013, top_y]
+        out += csg.loft([xz_y(ring_xz(y), y) for y in ys_hi], colour=em.FRAME,
+                        holes=[[xz_y(bore, low), xz_y(bore, top_y - 0.0013), xz_y(bore_hi, top_y)]]).tris()
     for s in (-1.0, 1.0):
         fin = csg.filleted2d(_box(sorted((s * bore_r, s * outer_x)), (top_y, hl.FIN[0])), r=0.0018)
         out += csg.extrude(fin, (), a=back, b=hl.FIN[1], axis=2, colour=em.FRAME, chamfer=0.0009, slope=0.85).tris()
@@ -230,7 +232,8 @@ def block(stack, wall, low):
              (g1 - 1.3 * edge, 0.0, r_g + 0.001), (g1, edge, r_g + 0.001)]
     out += csg.loft([csg._lay2d(csg.inset2d(frame, c, True), z, 2) for z, c, _r in stops],
                     holes=list(zip(*[bored(z, r) for z, _c, r in stops])), colour=em.FRAME).tris()
-    rg_arc = [(0.0585 * math.sin(a), 0.080 - 0.0585 * math.cos(a)) for a in np.linspace(0.30, -0.82, 13)]
+    round_r, over = hl.BLOCK_AT[0][0], hl.ROLL_AT[1]                    # the rear ring's arc, through the screws
+    rg_arc = [(round_r * math.sin(a), over - round_r * math.cos(a)) for a in np.linspace(0.30, -0.82, 13)]
 
     def rear_ring(z):
         dz = max(0.0, (m0 + 0.002) - z)
@@ -280,8 +283,11 @@ def thigh(stack, riser):
     under = _arc((0.0, 0.0), cup, math.asin(min(fore_top / cup, 0.99)), math.atan2(*_touch(start, cup, -1.0)[::-1]), 32)
     neck = (_slab(flat(sole + root + over), face, x1, em.FRAME, chamfer_hi=0.0012)
             + _slab(flat(sole + under), x0, face, em.FRAME, chamfer_lo=0.0012))
-    neck += cl.turned([(split + 0.0025, r_q, skirt), (face - 2.0 * (skirt - head), r_q, skirt), (face, r_q, head),
-                       (face + cl.EDGE_M, r_q, head)], None)                    # its foot in the head, no groove
+    fit, cone = hl.caught('hip'), face - 2.0 * (skirt - head)                  # no skirt where a keeper stands
+    free = max(split + 0.0025, stack['motor'][1] + fit['ring'][3] + hl.AIR_M) if fit else split + 0.0025
+    if free < cone:
+        neck += cl.turned([(free, r_q, skirt), (cone, r_q, skirt), (face, r_q, head),
+                           (face + cl.EDGE_M, r_q, head)], None)                # its foot in the head, no groove
     neck += _slab(flat(hl.jog(chin, hl.CHIN_M)), pad, x0, em.FRAME, chamfer_lo=0.0012)
     ramp = [(x0, -(top - hl.PAD_M)), (x0, -top), (pad, -top)]                       # (x, y): 45 degrees up to the pad
     neck += _slab(ramp, hl.JOG_Z[0] + hl.JOG_CUT, hl.JOG_Z[1], em.FRAME, 2, False)

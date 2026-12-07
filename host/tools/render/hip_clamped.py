@@ -63,7 +63,7 @@ def _local(stack, flip):
     return {p: ((-b, -a, r) if flip else (a, b, r)) for p, (a, b, r) in stack.items()}
 
 
-def _drive(stack, wall, entry, far=None, travel=None, leave=0.0, come=None, through=False):
+def _drive(stack, wall, entry, far=None, travel=None, leave=0.0, come=None, through=False, fit=None):
     """{'still', 'ring', 'band', 'guard', 'lid', 'leads' and, with a hose, 'pipe', 'fitting', 'drum'} of a drive drawn
     along x, its gearbox at +x: its board (the model where it lies beside the tree) on its motor's back, the motor,
     the gearbox's still housing; its turning output ring; a slit band `wall` thick round its motor; its guard's
@@ -73,7 +73,9 @@ def _drive(stack, wall, entry, far=None, travel=None, leave=0.0, come=None, thro
     other `come`'s way ('inlet' its end) - the board a branch off the trunk, all its leads through the pad; or -
     `through` - the trunk itself in through the wall at `entry` and on by a pipe on the pad, the board the chain's
     junction; or, with no hose, all through the wall at `entry`. The chain's marks where the bus goes in and out:
-    on a cross's body, on the lid hard by the wall where the bus comes through that (`covered.beside`)."""
+    on a cross's body, on the lid hard by the wall where the bus comes through that (`covered.beside`). A hub on
+    its own bearing (`fit`, `hip_laid.caught`) has its catch still round it: the housing's wall and the keeper tied
+    to it, the cap's flange between them."""
     (b0, b1, r_b), (m0, m1, can), (g0, g1, ring) = stack['board'], stack['motor'], stack['gear']
     split, band_r, face = g0 + em.OUTPUT_SHARE * (g1 - g0), can + wall, b0 - kc.AIR_M - cv.WALL_M
     if far is None:
@@ -92,6 +94,8 @@ def _drive(stack, wall, entry, far=None, travel=None, leave=0.0, come=None, thro
            'leads': boards.leads(*laid, band_r) + boards.wired(*laid, entry, pad, b1 - face, not through),
            'guard': cv.cover(face, m0, r_b, band_r, outlet=pad, window=boards.window(turn), lidded=True),
            'lid': cv.lid(face, r_b, band_r, marks, pad, turn=turn)}
+    if fit:
+        out['still'] = out['still'] + m._band_x(fit['ring'][0], fit['ring'][1], g0, g0 + fit['ring'][3], em.FRAME)
     if pad:
         reach = math.hypot(*pad)
         aim, at = (-pad[0] / reach, -pad[1] / reach), (face,) + pad
@@ -141,7 +145,7 @@ def _built():
     stack = _local(stacks['yaw'], True)
     wall = 1e-3 * ks.band(hl.loads()['moment'][1], 1e3 * stack['motor'][2],
                           1e3 * (stack['motor'][1] - stack['motor'][0] - 0.004))
-    yaw = _drive(stack, wall, math.pi, far=-0.5 * math.pi, travel=YAWED, come=(-1.0, 0.0))
+    yaw = _drive(stack, wall, math.pi, far=-0.5 * math.pi, travel=YAWED, come=(-1.0, 0.0), fit=hl.caught('hip_yaw'))
     yaw['pipe'], mouth_y, way_y = _leant(yaw['pipe'], yaw['fitting'], yaw['at'], (0.0, -1.0), LEANT)
     inlet = _leant([], yaw['inlet'], yaw['at'], (0.0, -1.0), LEANT)[1]
     yaw['trunk'] = tees.hose([inlet + (0.0, -TRUNK_M, 0.0), inlet])                 # in from the pelvis's hub
@@ -178,7 +182,8 @@ def _built():
     stack = stacks['pitch']
     mouth = (0.0, -THIGH_M * math.cos(lean) + RISER_Z * math.sin(lean), THIGH_M * math.sin(lean) + RISER_Z * math.cos(lean))
     pitch = _drive(stack, walls['cradle'], -0.5 * math.pi, far=math.atan2(mouth[2], mouth[1]),
-                   travel=(hl.TURNED[0] - 1.0, hl.TURNED[1] + 1.0), through=True)   # the trunk out of the pin's bore
+                   travel=(hl.TURNED[0] - 1.0, hl.TURNED[1] + 1.0), through=True,   # the trunk out of the pin's bore
+                   fit=hl.caught('hip'))
     p0, p1, can = stack['motor']                                                    # through the saddle, hid
     rim = can + walls['cradle'] - 0.001
     ys = np.linspace(hl.SADDLE_Y, -hl.SADDLE_Y, 25)

@@ -43,7 +43,7 @@ CASES = {
 SHEETS = ('shoulder_rolled', 'shoulder_hosed', 'shoulder_mount', 'shoulder_shaped', 'arm_worn', 'trunk_shaped')
 CHECKS = {'shoulder-held': 'shoulder_laid.held()', 'shoulder': 'shoulder_mount.checked()',
           'abduction': 'shoulder_rolled.checked()', 'shoulder-bus': 'shoulder_hosed.checked()',
-          'neck': 'neck_mount.checked()', 'neck-hose': 'neck_hosed.checked()', 'hip': 'hip_laid.checks()'}
+          'neck': 'neck_mount.checked()', 'neck-hose': 'neck_hosed.checked()', 'hip': 'hip_held.checks()'}
 #: Each kind's commit, GB, and time, s: a shape the longest - the hood's room, a kilogram solid on 3 mm voxels, ran
 #: past two hours.
 KINDS = {'shape': (2.5, 21600.0), 'lattice': (2.5, 7200.0), 'whole': (2.5, 3600.0), 'sheet': (2.5, 3600.0),

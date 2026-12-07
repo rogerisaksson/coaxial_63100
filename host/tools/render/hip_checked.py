@@ -14,6 +14,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools.render import hip_clamped as hc  # noqa: E402
+from tools.render import hip_held  # noqa: E402
 from tools.render import hip_laid as hl  # noqa: E402
 from tools.render import hung  # noqa: E402
 from tools.render import knee_mount as km  # noqa: E402
@@ -94,7 +95,7 @@ def checked():
     """{'held': {member: what it may bear over what it bears}, 'bends': {hose: [its least bend, the hose's own, m]},
     'clear': {pair: least air, m}, 'drawn': [the least radius any hose drawn bends at, the longest stretch one laid
     still lies free between holds, the longest that may be, m], 'fold': the least air between the thigh's neck and
-    tube and the shank's side with the knee at its travel's end, m}: the hip's hand checks (`hip_laid.checks`), its
+    tube and the shank's side with the knee at its travel's end, m}: the hip's hand checks (`hip_held.checks`), its
     two hoses hung through their travel, its links' air at the corners of the poses asked, its hoses as drawn at
     rest (`tees.tightest`; `tees.loosest` of its links alone, the two hung ones apart), its thigh in the leg
     (`leg_clamped.folded`)."""
@@ -102,7 +103,7 @@ def checked():
     from tools.render import leg_clamped, tees
     own = float(mechatronics.materials()['hoses']['bus'][4])
     links = [t for parts in hc.links().values() for tris in parts.values() for t in tris]
-    return {'held': {k: round(may / got, 3) for k, (got, may) in hl.checks().items()},
+    return {'held': {k: round(may / got, 3) for k, (got, may) in hip_held.checks().items()},
             'bends': {name: [round(hung.least(span), 5), own] for name, (span, _laid) in hc.hoses().items()},
             'clear': {'%s-%s' % pair: round(gap, 5) for pair, (gap, _at) in clear(corners=True).items()},
             'drawn': [round(q, 5) for q in (tees.tightest(hc.posed()), tees.loosest(links), tees.unheld())],

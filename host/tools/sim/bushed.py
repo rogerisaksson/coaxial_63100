@@ -6,7 +6,8 @@
 `crossed` tells what crossed each joint of the build's loads (`mechatronics.load_table`) along the joint's axis,
 across it and about the two axes across it, beside what its drive's own output bearing may bear as its maker
 states it (its gearbox's `bearing_n`). A joint on its own axis that bore more is `sized`: its loads at the
-structural margin - a moment about a neighbour joint's axis no less than that neighbour's drive's peak - on a
+structural margin - a moment about a neighbour joint's axis no less than that neighbour's drive's peak, and
+each moment taken where the faces lie (`_plane`), the forces across by their lever from the joint's anchor - on a
 pair of printed flanged bushes (`machine.solver.bushes`, `materials.toml`'s `[bushes]`) inside the fit between
 the two links' housings: the outgoing link's hub is a cap over a collar of the incoming link's housing round
 the unit's nose, a flange at the cap's rim caught between that housing's wall and a printed keeper ring, tied
@@ -39,6 +40,20 @@ def _joints():
     return out
 
 
+def _plane(name, deep):
+    """How far along its axis a joint's faces lie from its anchor, m: its drive's hub's near end where the build
+    lays it (`skeleton.cans`), `deep` m in - past the housing's wall and the bush's flange. The loads are told at
+    the anchor (`legload`): a force across the axis tips the faces by this lever as well."""
+    from machine.body import skeleton
+    from machine.body.figure import SEGMENTS
+    parent, anchor = next((s[1], s[3]) for s in SEGMENTS if name in [j for j, *_ in s[2]])
+    (_j, _rides, body, _axis, _r, _half), (_j, rides, hub, axis, _r, half) = [c for c in skeleton.cans() if c[0] == name][-2:]
+    at, back = (sum(p * a for p, a in zip(point, axis)) for point in (hub, body))
+    way = 1.0 if at > back else -1.0
+    home = sum(p * a for p, a in zip(anchor, axis)) if rides == parent else 0.0
+    return at - way * (half - deep) - home
+
+
 def crossed(table=None):
     """{joint: (along N, across N, tilt N m, its unit's own (along, across) N or None)}: what crossed each joint
     of the build's loads (`mechatronics.load_table`, or `table`) along the joint's own axis, across it and about
@@ -57,11 +72,13 @@ def crossed(table=None):
 def sized(table=None):
     """{joint: {'loads': (along N, across N, tilt N m) at the margin, 'journal': the collar's diameter with its
     band m - the bush's bore -, 'long': its sleeve's length m, 'rim': the cap's rim's wall m - the tilt's way,
-    bent across the print's layers -, 'flange': the faces' (inner, outer) diameters m, past that rim, 'pressure': (the sleeve's, the faces' edge's) Pa, 'pull': N on the keeper's ties,
+    bent across the print's layers -, 'flange': the faces' (inner, outer) diameters m, past that rim, 'thick': the
+    cap's flange's thickness m, 'pressure': (the sleeve's, the faces' edge's) Pa, 'pull': N on the keeper's ties,
     'ties': how many hold it - an insert's hold its grip's area at the print's shear, an estimate -, 'keeper': the
-    printed keeper's thickness m, 'drag': N m about the axis at the most the joint bore of each, no margin,
-    'play': rad the link tips within the faces' air}}: each
-    joint on its own axis whose loads pass its unit's own bearing (`crossed`)."""
+    printed keeper's thickness m, 'ring': that keeper as it stands round the cap, still - (inner radius, outer
+    radius, from, to) m, along the axis from the unit's body's face -, 'lever': the faces' plane off the joint's
+    anchor m, 'drag': N m about the axis at the most the joint bore of each, no margin, 'play': rad the link tips
+    within the faces' air}}: each joint on its own axis whose loads pass its unit's own bearing (`crossed`)."""
     from machine.body import drives, linkage, mechatronics, structural
     from machine.solver import bushes
     from tools.render import knee_loads as kl
@@ -78,22 +95,29 @@ def sized(table=None):
         if (may is None or 'nose_m' not in row or linkage.lever(name) != 1.0
                 or (along <= may[0] and across <= may[1])):
             continue
-        moment = [abs(float(v)) for v in loads[joint]['moment']]
+        force, bore = ([abs(float(v)) for v in loads[joint][key]] for key in ('force', 'moment'))
+        moment, reach = list(bore), abs(_plane(name, 1e-3 * kl.WALL + wall))
         for other, axis in beside:                       # a neighbour's drive's own peak tilts this joint
             moment[axis] = max(moment[axis], drives.peak(other))
+        i, j = (n for n in range(3) if n != k)           # at the faces: each force across by its lever as well
+        tilt, tipped = (math.hypot(m[i] + reach * force[j], m[j] + reach * force[i]) for m in (bore, moment))
         margin = structural.MARGIN
-        most = (margin * along, margin * across, margin * math.hypot(*(moment[i] for i in range(3) if i != k)))
+        most = (margin * along, margin * across, margin * tipped)
         journal = float(row['nose_m'][0]) + 2.0 * (play + 1e-3 * kl.WALL + band)
         rim = bushes.rim(most[2], 0.5 * journal + wall, layers, 1e-3 * kl.WALL, STEP_M)   # bent across its layers
         inner = 0.5 * journal + wall + rim                   # the faces, past the bush's wall and the cap's rim's
         outer = bushes.flange(most[0], most[2], inner, allow, least, STEP_M)
         long = math.ceil(2e3 * bushes.width(most[1], journal, allow, least)) / 2e3
         edge, pull = bushes.edge(most[0], most[2], inner, outer), bushes.pull(most[0], most[2], inner, outer)
-        lever = 0.5 * (outer - inner) + 0.5 * clear + play   # the ties' circle just outside the faces
+        lever, along_layers = 0.5 * (outer - inner) + 0.5 * clear + play, 1e6 * structural.PAHT_CF[2]
+        thick = bushes.keeper(edge, outer - inner, 0.5 * (outer - inner), along_layers, least, STEP_M)
+        keeper = bushes.keeper(edge, outer - inner, lever, along_layers, least, STEP_M)
+        front = 1e-3 * kl.WALL + 2.0 * wall + thick          # the housing's wall, the bush's flange, the cap's, a ring
         out[joint] = {'loads': most, 'journal': journal, 'long': long, 'rim': rim, 'flange': (2.0 * inner, 2.0 * outer),
-                      'pressure': (most[1] / (journal * long), edge), 'pull': pull,
-                      'ties': bushes.ties(pull, hold, int(told['ties'])),
-                      'keeper': bushes.keeper(edge, outer - inner, lever, 1e6 * structural.PAHT_CF[2], least, STEP_M),
+                      'thick': thick, 'pressure': (most[1] / (journal * long), edge), 'pull': pull,
+                      'ties': bushes.ties(pull, hold, int(told['ties'])), 'keeper': keeper,
+                      'ring': (inner + play, outer + play + clear + 1e-3 * kl.WALL, front, front + keeper),
+                      'lever': reach,
                       'drag': bushes.drag(mu, tilt, across, along, 0.5 * journal, bushes.mean(inner, outer)),
                       'play': air / outer}
     return out
@@ -134,13 +158,13 @@ def main(argv=None):
             joint, along, across, tilt, 'states none' if may is None else 'bears %.0f | %.0f N: x%.2f' % (
                 may + (min(may[0] / max(along, 1e-9), may[1] / max(across, 1e-9)),))))
     for joint, got in sized().items():
-        print('%-10s bush on %g mm, %g long, rim %.1f, faces %g..%g: %.1f | %.1f MPa of %.0f at the margin; '
-              'keeper %.1f mm on %d ties, %.1f kN; drag %.1f N m at the most it bore; tips %.1f mrad' % (
-                  joint, 1e3 * got['journal'], 1e3 * got['long'], 1e3 * got['rim'], 1e3 * got['flange'][0],
-                  1e3 * got['flange'][1],
-                  1e-6 * got['pressure'][0], 1e-6 * got['pressure'][1], allow, 1e3 * got['keeper'], got['ties'],
-                  1e-3 * got['pull'], got['drag'],
-                  1e3 * got['play']))
+        print('%-10s tilt %4.0f N m at its faces %3.0f mm off; bush on %g mm, %g long, rim %.1f, faces %g..%g: '
+              '%.1f | %.1f MPa of %.0f at the margin; flange %.1f, keeper %.1f mm out to %.0f, %.1f mm deep, on %d '
+              'ties, %.1f kN; drag %.1f N m at the most it bore; tips %.1f mrad' % (
+                  joint, got['loads'][2], 1e3 * got['lever'], 1e3 * got['journal'], 1e3 * got['long'],
+                  1e3 * got['rim'], 1e3 * got['flange'][0], 1e3 * got['flange'][1], 1e-6 * got['pressure'][0],
+                  1e-6 * got['pressure'][1], allow, 1e3 * got['thick'], 1e3 * got['keeper'], 2e3 * got['ring'][1],
+                  1e3 * got['ring'][3], got['ties'], 1e-3 * got['pull'], got['drag'], 1e3 * got['play']))
     return 0
 
 

@@ -207,10 +207,11 @@ def _shoulders():
 
 def _plate(ring, top):
     """The yoke's carbon plate's outline, (y, z) about the neck's axis: the hub's disc `ring` round, and up from it
-    to `top` WEB_M wide - over the tee's collar its rear edge in at NAPE_M, inside the neck's skin."""
+    to `top` WEB_M wide - over the tee's collar its rear edge in at NAPE_M, inside the neck's skin. A disc
+    narrower than the web leaves it at its own sides."""
     import numpy as np
     half = 0.5 * nl.WEB_M
-    meet = math.atan2(half, math.sqrt(ring * ring - half * half))         # where the disc leaves the web's edge
+    meet = math.atan2(half, math.sqrt(max(ring * ring - half * half, 0.0)))   # where the disc leaves the web's edge
     arc = [(ring * math.cos(t), ring * math.sin(t)) for t in np.linspace(meet, 2.0 * math.pi - meet, 49)]
     return np.array(arc + [(nl.COLLAR_M, -half), (nl.COLLAR_M + half - nl.NAPE_M, -nl.NAPE_M), (top, -nl.NAPE_M),
                            (top, half)])
