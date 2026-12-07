@@ -6,8 +6,9 @@ from tools.render import face_ray as fr
 
 #: The front picture's midline (px): the build is symmetric about it.
 MID_PX = 450.0
-#: Edges: split where the traced outline strays more than CORNER_PX from its chord, none shorter than EDGE_PX.
-CORNER_PX, EDGE_PX = 2.5, 6.0
+#: Edges: split where the traced outline strays more than CORNER_PX from its chord, none shorter than EDGE_PX; fine
+#: enough that a chamfer (the display's 10 px facet where its sides turn) stays an edge of its own.
+CORNER_PX, EDGE_PX = 1.0, 6.0
 #: Neighbouring edges turning by SHARP_DEG or more meet in a sharp corner: the traced arc within ARC_PX of it (the
 #: reference's rounding of its corners) gives way to where the edges' lines, fitted outside the arcs, meet.
 SHARP_DEG, ARC_PX = 30.0, 4.0
