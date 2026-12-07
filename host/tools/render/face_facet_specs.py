@@ -1,8 +1,8 @@
 """Facet layouts of the white face plates: canonical (|x|, y, dz) vertices and their facet triangles."""
 
 FACET_SPECS = {
-    # the brow's medial edge bends at (6, 164), level with the keystone's tip, so the brow lies on the forehead beside
-    # the nose's flat root instead of folding up to the ridge (glabella step -0.19 mm, forehead saddle 5.4 %)
+    # the brow's medial edge bends at (6, 164), level with the keystone's tip, so the brow keeps its own surface beside
+    # the nose's flat root without a fold there (glabella step -2.13 mm, forehead saddle 5.0 %)
     'brow': (
         True,
         ((12, 182, 0), (25, 182, 0), (40, 179.5, 0), (53, 173, 0), (57, 162, 0), (55.5, 150, 0),
