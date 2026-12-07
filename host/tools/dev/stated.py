@@ -47,8 +47,8 @@ CEILING = {
     # 182: horizontal belly slats, 64 mm human stereo baseline, full round chest cups and two dorsal/belly hoops
     # 39: a study of the coaxial build on drives as bought - which joints take which unit, the pieces printed
     # solid, its hips' roll's pair and its ankles' balls laid for its units: construction, none of it the
-    # solver's to derive
-    'machine/humanoids/gynoid_mesomorph_medium_bought.toml': 39,
+    # solver's to derive; 40: how high its hips' yaw units stand, over its folded thighs
+    'machine/humanoids/gynoid_mesomorph_medium_bought.toml': 40,
     'machine/humanoids/gynoid_mesomorph_medium_coax.toml': 188,
     'machine/humanoids/gynoid_mesomorph_medium_packs.toml': 2,
     'machine/humanoids/gynoid_mesomorph_medium_performance.toml': 9,

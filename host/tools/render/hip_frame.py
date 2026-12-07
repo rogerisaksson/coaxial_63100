@@ -169,7 +169,7 @@ def yoke(low, back):
     off the crown's under face."""
     import numpy as np
     from tools.render import csg
-    floor, (_inner, outer_x, top_y), bore_r, slot = low - hl.CROWN_M, hl.CHEEK, hl.bore(), hl.slot()
+    floor, (_inner, outer_x, top_y), bore_r, slot = low - hl.crown(), hl.CHEEK, hl.bore(), hl.slot()
     z_cheek, a0 = -0.001, 0.15 * math.pi
 
     def ring_xz(y):
@@ -211,7 +211,7 @@ def block(stack, wall, low):
     import numpy as np
     from tools.render import csg
     (m0, m1, can), (_g0, g1, r_g) = stack['motor'], stack['gear']
-    at, outside, floor, rear = (hl.ROLL_AT[0], hl.ROLL_AT[1], 0.0), can + wall, low - hl.CROWN_M, g1 - hl.EAR_M
+    at, outside, floor, rear = (hl.ROLL_AT[0], hl.ROLL_AT[1], 0.0), can + wall, low - hl.crown(), g1 - hl.EAR_M
     cone = m1 + max(can - r_g - 0.001, 0.0)
     out = _put(cl.turned([(m0 + 0.002, can, outside), (m1, can, outside), (cone, r_g + 0.001, outside),
                           (g1, r_g + 0.001, outside)], SLIT), _along('roll'), at)

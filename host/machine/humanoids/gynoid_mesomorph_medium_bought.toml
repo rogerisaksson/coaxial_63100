@@ -31,6 +31,13 @@ teeth = { hip_roll = [5.0, 15] }
 [linkage.rods]
 ankle = { ball_x = 0.039 }
 
+# The hips' yaw units stand 26 mm higher than the stock's drives: a unit's keeper stands still round its hub,
+# 57 mm out, where the stock's slim gearbox left the folded thigh its way - at its deepest fold the thigh's neck
+# rises 113 mm over the hip's middle within that reach -, so the keeper's under face stands over it
+# (`tools/render/hip_checked.py` holds the air).
+[mounts]
+hip_yaw = { along_m = 0.129 }
+
 # The pieces that carry a drive's whole moment or the trunk's are printed solid, no core: each one's room carries
 # its loads all solid at 1.07 to 1.79 of them and no lighter (`tools/render/batch.py whole`).
 [frame]

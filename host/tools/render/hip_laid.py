@@ -20,8 +20,10 @@ in under the cradle to the thigh's tube's spigot: a neck, as a thigh bone's, rou
 `loads` are the hip's as the scenarios stood through loaded it (MEASURED), at the structural margin, no moment under
 its drive's own peak; `hip_held.checks` holds each member to them by hand. A joint on a bought unit turns on its own
 bearing (`caught`): its hub's cap as its catch is sized, the keeper round it still - the yoke's bore, its cheeks, the
-thigh's head and the block's screws follow the hubs and the pinion (`bore`, `cheek`, `block_at`, `arm_x`, `slot`).
+thigh's head and the block's screws follow the hubs and the pinion (`bore`, `cheek`, `block_at`, `arm_x`, `slot`), its
+fins the yaw drive's body (`fin`), and its crown is as thick as the hub's tilt asks (`crown`).
 """
+import math
 import os
 import sys
 from typing import Any
@@ -64,9 +66,9 @@ PLATE_M, AIR_M, KINGPIN, NEEDLE, HOUSED_M = 0.010, 0.002, (0.015, 0.009), (0.018
 ROOT_MPA, YIELD_MPA = 500.0, 650.0
 #: The cradle's saddle behind its band at the roll's axis, its half height, m; the plate's stem's half width.
 SADDLE_M, SADDLE_Y, STEM_M = 0.003, 0.044, 0.012
-#: The crown under the yaw's hub: thickness, the hub's flange's radius, m; the cheeks on it either side of the yaw's
-#: ring (`cheek`): their width, the air their bore keeps round the hub and the pinion's tips; how far ahead of the
-#: yaw's axis the crown reaches, round its hub's screws' heads.
+#: The crown under the yaw's hub: its least thickness (`crown`), the hub's flange's radius, m; the cheeks on it either
+#: side of the yaw's ring (`cheek`): their width, the air their bore keeps round the hub and the pinion's tips; how far
+#: ahead of the yaw's axis the crown reaches, round its hub's screws' heads.
 CROWN_M, HUB_R, CHEEK_M, BORE_M, CROWN_Z = 0.014, 0.028, 0.030, 0.0022, 0.0245
 #: The thigh's neck: the arm's inner face inboard of the gearbox's end (beside the output ring's skirt; `arm_x`), its
 #: thickness - its head on the hub's face as thick but for that -, its head's radius past its ring's (`head`) - the
@@ -88,9 +90,10 @@ CHIN_M, NOSE_M, JOG_SWELL = 0.020, 0.002, (0.128, 0.010)
 #: bore 54 MPa of 50 - and how far under the jog's top the bus goes into the knuckle's inner end, between its
 #: screws' two rows; m.
 PAD_M, ENTRY_M = 0.012, 0.025
-#: The yoke's fins: up to y and from the cheeks' back ends ahead to z - 5.6 mm off the pelvis's yaw band at their
-#: inner front corners -; how long the block's ears lie on them, along the roll's axis; m.
-FIN, EAR_M = (0.1305, -0.045), 0.030
+#: The yoke's fins (`fin`): how far under the yaw drive's body's far end - under its guard - they stop, and from the
+#: cheeks' back ends ahead to z - 5.6 mm off the pelvis's yaw band at their inner front corners -; how long the
+#: block's ears lie on them, along the roll's axis; m.
+FIN_M, FIN_Z, EAR_M = 0.008, -0.045, 0.030
 #: Two prints' joint: its screws (`knee_loads.SCREWS`); a steel sleeve round each - its radius and the length
 #: either side of the joint's face its bearing is counted over -; the steel strap under their heads, its width - an
 #: ear's back beside the band is no wider -; a cross dowel for a nut - its radius, its length in the print; m. The
@@ -165,10 +168,52 @@ def cheek():
     return inner, round(inner + CHEEK_M, 6), max(_half(over - AIR_M), yaw['gear'][0])
 
 
+def fin():
+    """(up to y, ahead to z) m of the yoke's fins: FIN_M under the yaw drive's body's far end, to the half
+    millimetre, ahead to FIN_Z."""
+    return _half(stacks()['yaw']['motor'][1] - FIN_M), FIN_Z
+
+
+def tilted():
+    """(what tilts the yaw's hub N mm, its face over the hip's middle mm) at the hip's loads."""
+    ld = loads()
+    (fx, _fy, fz), (mx, _my, mz) = ld['force'], ld['moment']
+    up = 1e3 * min(a for a, _b, _r in stacks()['yaw'].values())
+    return math.hypot(mx + fz * up, mz + fx * up), up
+
+
+def crowned(thick):
+    """The stress, MPa, in the yoke's crown `thick` m and what ribs its cheeks keep over it, bent as one section by
+    the hub's tilt (`tilted`)."""
+    tilt, up = tilted()
+    slab, wide = 1e3 * thick, 2e3 * cheek()[1]
+    rib, each = 1e3 * cheek()[2] - up, 1e3 * (cheek()[1] - cheek()[0])
+    areas = ((wide * slab, 0.5 * slab), (2.0 * each * rib, slab + 0.5 * rib))
+    mid = sum(a * y for a, y in areas) / sum(a for a, _y in areas)
+    inertia = (wide * slab ** 3 / 12.0 + areas[0][0] * (mid - areas[0][1]) ** 2
+               + 2.0 * each * rib ** 3 / 12.0 + areas[1][0] * (mid - areas[1][1]) ** 2)
+    return tilt * max(mid, slab + rib - mid) / inertia
+
+
+_CROWN: list = []
+
+
+def crown():
+    """The yoke's crown's thickness, m: CROWN_M, thicker by half millimetres till it carries the hub's tilt at the
+    print's allowable (`crowned`) - down from the hub's face, the yaw drive where the build lays it."""
+    if not _CROWN:
+        from machine.body import structural
+        thick = CROWN_M
+        while crowned(thick) > structural.PAHT_CF[2]:
+            thick = round(thick + 0.0005, 6)
+        _CROWN.append(thick)
+    return _CROWN[0]
+
+
 def block_at():
     """((x off the yaw's axis, y), ..) m of the block's screws either side of the roll drive, the lower and the upper."""
-    x, floor = round(cheek()[1] - BLOCK_IN[0], 6), min(a for a, _b, _r in stacks()['yaw'].values()) - CROWN_M
-    return (x, _half(floor + BLOCK_IN[1])), (x, round(FIN[0] - BLOCK_IN[2], 6))
+    x, floor = round(cheek()[1] - BLOCK_IN[0], 6), min(a for a, _b, _r in stacks()['yaw'].values()) - crown()
+    return (x, _half(floor + BLOCK_IN[1])), (x, round(fin()[0] - BLOCK_IN[2], 6))
 
 
 def arm_x():
@@ -242,8 +287,8 @@ def geared():
 def __getattr__(name: str) -> Any:
     if name in ('GEARS', 'ROLL_AT'):
         return geared()[('GEARS', 'ROLL_AT').index(name)]
-    if name in ('CHEEK', 'BLOCK_AT', 'ARM_X'):
-        return {'CHEEK': cheek, 'BLOCK_AT': block_at, 'ARM_X': arm_x}[name]()
+    if name in ('CHEEK', 'BLOCK_AT', 'ARM_X', 'FIN'):
+        return {'CHEEK': cheek, 'BLOCK_AT': block_at, 'ARM_X': arm_x, 'FIN': fin}[name]()
     if name == 'HEAD_R':                                 # the thigh's head's radius: HEAD_M past its ring's
         return round(stacks()['pitch']['gear'][2] + HEAD_M, 6)
     raise AttributeError(name)

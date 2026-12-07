@@ -28,7 +28,7 @@ def checks():
     from machine.body import structural
     ld, allow = hl.loads(), structural.PAHT_CF[2]
     (fx, fy, fz), (mx, my, mz) = ld['force'], ld['moment']
-    pitch, yaw = hl.stacks()['pitch'], hl.stacks()['yaw']
+    pitch = hl.stacks()['pitch']
     out = {}
     wide, thick = 1e3 * (hl.ARM_Z[1] - hl.ARM_Z[0]), 1e3 * hl.ARM_M
     bent = 6.0 * mz / (wide * thick ** 2) + 6.0 * mx / (thick * wide ** 2) + fy / (wide * thick)
@@ -54,15 +54,8 @@ def checks():
                              + fx / len(spots), kl.SCREWS[hl.JOINT][0])
     out['knuckle sleeves'] = ((mx * max(math.hypot(r - mid[0], w - mid[1]) for r, w in spots) / (down + ahead)
                                + math.hypot(fy, fz) / len(spots)) / grip, allow)
-    up = 1e3 * min(a for a, _b, _r in yaw.values())                             # the hub's face over the hip's middle
-    tilt = math.hypot(mx + fz * up, mz + fx * up)                               # what tilts the yaw's hub, N mm
-    slab, wide = 1e3 * hl.CROWN_M, 2e3 * hl.cheek()[1]                       # the crown and its two cheeks: a section
-    rib, each = 1e3 * hl.cheek()[2] - up, 1e3 * (hl.cheek()[1] - hl.cheek()[0])
-    areas = ((wide * slab, 0.5 * slab), (2.0 * each * rib, slab + 0.5 * rib))
-    mid = sum(a * y for a, y in areas) / sum(a for a, _y in areas)
-    inertia = (wide * slab ** 3 / 12.0 + areas[0][0] * (mid - areas[0][1]) ** 2
-               + 2.0 * each * rib ** 3 / 12.0 + areas[1][0] * (mid - areas[1][1]) ** 2)
-    out['cheeks'] = (tilt * max(mid, slab + rib - mid) / inertia, allow)
+    tilt, _up = hl.tilted()                                                     # what tilts the yaw's hub, N mm
+    out['cheeks'] = (hl.crowned(hl.crown()), allow)                             # the crown and its cheeks: a section
     count, circle = kl.HUB
     out['hub screws'] = (2.0 * tilt / (count * circle) + fy / count, kl.SCREWS['M5'][0])
     out['hub sleeves'] = (mx / (count * circle) / (2e6 * hl.HUB_SLEEVE * (hl.ARM_M + hl.arm_x() - 0.0005)), allow)

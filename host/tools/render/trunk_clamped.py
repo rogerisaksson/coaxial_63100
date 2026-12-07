@@ -120,11 +120,14 @@ def _hulled(points, colour):
 
 def _stood():
     """{part: tris} of what stands with the pelvis: the web between the yaw drives' bands, the yoke - its base, its
-    plates with their eyes, its bar across the back with the bosses at its ends - and the rods' two pins."""
+    plates with their eyes, its bar across the back with the bosses at its ends - and the rods' two pins. The base's
+    foot stands on the bands' tops; its plates and skirts hang no lower than that foot, where the web stands."""
     import numpy as np
     (j, hip), yaw = tl.joint(), hl.stacks()['yaw']['motor']
     low, high = (hip[1] + yaw[k] + d - j[1] for k, d in ((0, 0.002), (1, -0.002)))        # the yaw bands' y here
     half, ball = hip[0] - yaw[2] - WEB_IN, np.array(tl.BALL)
+    roof_y = min(high, -0.0455)                          # the base's foot, and the plates' low end no lower
+    low_y = max(LOW_Y, roof_y)
     back, boss = ball[2] - PIN_EYE, (ball[0] - tr.LEAN_M - tr.SEAT_M, ball[0] - tr.LEAN_M)
     front, rear = -EYE_R, ball[2] + PIN_EYE                          # the notch's ends: by the eye, by the beam
     dip, mid, tip = TOP_Y - NOTCH_M, 0.5 * (front + rear), EYE_R * math.sqrt(2.0)   # tip: y + z on the eye's tangent
@@ -133,11 +136,11 @@ def _stood():
         start = min(math.asin(min(top / EYE_R, 1.0)), 0.25 * math.pi)  # the eye's round where it falls past 45 deg
         arc = [(EYE_R * math.sin(a), EYE_R * math.cos(a)) for a in np.linspace(start, -0.5 * math.pi, 13)]
         return np.array(([(top, tip - top)] if top > arc[0][0] + 1e-9 else []) + arc + [
-            (BASE_Y, BASE_Z[1]), (LOW_Y, back), (top, back), (top, mid - (top - dip)), (dip, mid),
+            (BASE_Y, BASE_Z[1]), (low_y, back), (top, back), (top, mid - (top - dip)), (dip, mid),
             (top, mid + (top - dip))])
 
     def skirt(top):                                      # a skirt's (x, y) corners, its top at the plate `top`
-        return [(ARM_X + ARM_M, LOW_Y), (BASE_X, LOW_Y), (BASE_X, top - (BASE_X - ARM_X - ARM_M)), (ARM_X + ARM_M, top)]
+        return [(ARM_X + ARM_M, low_y), (BASE_X, low_y), (BASE_X, top - (BASE_X - ARM_X - ARM_M)), (ARM_X + ARM_M, top)]
     cut, edge = TOP_Y - CHAMFER_M, ARM_X + ARM_M - CHAMFER_M
     tri = [(edge, cut), (ARM_X + ARM_M, cut), (edge, TOP_Y)]          # the chamfer's section, ended on the notch's flanks
     ahead = [p for z in np.linspace(0.0, math.sqrt(EYE_R ** 2 - cut ** 2), 9)   # and ahead as the plate's front falls
@@ -155,7 +158,6 @@ def _stood():
                for t in hf._slab(np.array(skirt(SKIRT_Y)), z0, z1, em.FRAME, 2, False)]
             + [t for z0, z1, t0, t1 in ((za, mid, SKIRT_Y, dip), (mid, zb, dip, SKIRT_Y))
                for t in _hulled([(x, y, z0) for x, y in skirt(t0)] + [(x, y, z1) for x, y in skirt(t1)], em.FRAME)])
-    roof_y = min(high, -0.0455)
     roof = [(-BASE_X, roof_y), (BASE_X, roof_y), (BASE_X, BASE_Y - (BASE_X - ARM_X - ARM_M)), (ARM_X + ARM_M, BASE_Y),
             (ARM_X, BASE_Y), (0.0, BASE_Y - ARM_X), (-ARM_X, BASE_Y), (-ARM_X - ARM_M, BASE_Y),
             (-BASE_X, BASE_Y - (BASE_X - ARM_X - ARM_M))]
