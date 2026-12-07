@@ -21,6 +21,29 @@ from tools.render import topo  # noqa: E402
 
 #: Voxel size mm, target volume share, print direction (+1 face-down on motor band along -z, -1 along +x), band wall mm.
 H_MM, SHARE, UP, BAND_MM = 4.0, 0.44, 1.0, 5.0
+#: The air a block's mount keeps off the trunk's drives' housing and the spine's foot, m; the lower arch's foot's
+#: face as a block's mount has it, (x0, x1, y0, y1, z) in the torso's frame, m (`foot`).
+AIR_M = 0.002
+_FOOT: dict = {}
+
+
+def _block():
+    """(z of the lower arch's foot's face, y the spine's saddle starts at), m, the torso's frame, where the build's
+    chest is a block (`[frame] chest`): the spine's tube ends on the trunk's drives there, so the lower arch
+    stands on their housing, its face AIR_M before the housing's round, and the upper arch grips the tube AIR_M
+    over its foot. None where the mount cradles the spine alone."""
+    from machine.body import mechatronics
+    if mechatronics.robot().get('frame', {}).get('chest') != 'block':
+        return None
+    from tools.render import knee_clamped as kc, trunk_clamped as tc, trunk_laid as tl
+    return tl.HUB[2] + kc.laid()['cage'][3] + AIR_M, tc.seat() + em.FLANGE_M + AIR_M
+
+
+def foot():
+    """(x0, x1, y0, y1, z): the lower arch's foot's face on the trunk's drives' housing, the left mount's, the
+    torso's frame, m - None where the mount cradles the spine alone (`_block`)."""
+    pectoral_csg()
+    return _FOOT.get('face')
 
 
 @functools.lru_cache(maxsize=None)
@@ -85,6 +108,10 @@ def pectoral_csg():
     y_mid = 0.218
     y_top_sp = max(y_mid, y_top0 - 0.90 * (0.0595 - sp_z))
     y_bot_sp = min(y_mid, y_bot1 + 0.90 * (0.0595 - sp_z))
+    block, aft_top = _block(), 0.208
+    if block is not None:                                # the saddle over the spine's foot, no lower behind it; the
+        y_top_sp = aft_top = max(y_top_sp, block[1])    # lower arch from its foot's face on
+        zs = np.array(sorted(set(zs.tolist()) | {block[0], block[0] + 0.0020}))
     top_rings, bot_rings = [], []
     for z in zs:
         ch = 0.0015 if abs(z - z_aft) < 1e-6 else (0.0011 if abs(z - z_top) < 1e-6 else 0.0)
@@ -97,10 +124,18 @@ def pectoral_csg():
             y1_b = y_bot_sp + (y_bot1 - y_bot_sp) * t_y
         else:
             s_dn = (sp_z - z) / max(sp_z - z_aft, 1e-6)
-            y0_t = y_top_sp + (0.208 - y_top_sp) * s_dn
+            y0_t = y_top_sp + (aft_top - y_top_sp) * s_dn
             y1_b = y_bot_sp + (0.228 - y_bot_sp) * s_dn
         top_rings.append(_rect(x0, x1, y0_t + ch, y_top1 - ch, float(z)))
-        bot_rings.append(_rect(x0, x1, y_bot0 + ch, y1_b - ch, float(z)))
+        if block is None:
+            bot_rings.append(_rect(x0, x1, y_bot0 + ch, y1_b - ch, float(z)))
+        elif z >= block[0] - 1e-9:
+            if z <= pec['guard'][1]:                     # under the drive's guard as far as that reaches
+                y1_b = min(y1_b, cy - pec['guard'][2] - AIR_M)
+            low = 0.0015 if abs(z - block[0]) < 1e-9 else ch
+            bot_rings.append(_rect(x0 + low - ch, x1 - low + ch, y_bot0 + low, y1_b - low, float(z)))
+            if abs(z - block[0]) < 1e-9:
+                _FOOT['face'] = (x0, x1, y_bot0, y1_b, float(z))
     return csg.union(collar, bell_top, bell_bot, csg.loft(top_rings, colour=em.FRAME),
                      csg.loft(bot_rings, colour=em.FRAME))
 
@@ -120,6 +155,9 @@ def _room(up=UP):
     r_pec, r_sp = np.hypot(x - cx, y - cy), np.hypot(x, z - sp_z)
     band = room & (r_pec <= can_mm + BAND_MM + 13.5) & (z >= z_top - 15.0)
     held = room & (r_sp <= sp_r + 32.0) & (y >= 138.0) & (y <= 294.0) & (z <= 34.0)
+    block = _block()
+    if block is not None:                                # held on the spine over its foot and by the foot's face
+        held = (held & (y >= 1e3 * block[1])) | (room & (z <= 1e3 * block[0] + 1.5 * H_MM) & (y <= 1e3 * 0.218))
     bed_ring = room & (z >= z_top - 1.5 * H_MM)
     motor = topo.housed(r_pec, can_mm, (z >= 1e3 * pec['band'][0]) & (z <= z_top), room, H_MM)
     return room, held | band | bed_ring, held, band, motor, corner, turn

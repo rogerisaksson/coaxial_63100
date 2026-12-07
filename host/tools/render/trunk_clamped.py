@@ -194,6 +194,17 @@ def _chest():
     cage = cl.honeycomb(bore, outside, c0, c1, gap=(math.pi - half, math.pi + half))
     flat = hf._prism(hf._box((c0, c1), (at[1] - chord, at[1] + chord)), floor, floor + FLOOR_M[0], em.FRAME, 1)
     out = {'pair still': still, 'clamp': _moved(cage, at) + flat + bands['left'], 'collar': bands['right']}
+    from tools.render import shoulder_shaped as ss
+    face = ss.foot()
+    if face is not None:                                 # a block's chest: a boss on each band under an abduction
+        x0, x1, y0, y1, z = face                         # drive's mount's foot, up from the motor's round to its face
+        xa, xb = max(x0, c1), min(x1, stacks['left']['motor'][1] - 0.002)
+        root = stacks['left']['motor'][2] + 0.001
+        ys = np.linspace(y0 - tl.raised(), y1 - tl.raised(), 5)
+        boss = _hulled([(x, y, zz) for x in (xa, xb) for y in ys
+                        for zz in (z, at[1] + math.sqrt(max(root * root - (y - at[0]) ** 2, 0.0)))], em.FRAME)
+        out['clamp'] += boss
+        out['collar'] += _mirrored(boss)
     out.update(ty.drawn())
     _seat, spine_z, tube = nl.laid()['seat']
     oval, top = em._oval(tube) + (0.0, spine_z), _seat_y()
