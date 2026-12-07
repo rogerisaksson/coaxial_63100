@@ -6,6 +6,7 @@
     drag = bushes.drag(mu, tilt, across, along, journal, face)          # what the fit drags about the axis, N m
     wall = bushes.rim(tilt, inside, allow_pa, least, step)              # the cap's rim's wall, m
     strain, gives = bushes.give(pressure_pa, modulus_pa, wide, thick)   # an elastomer layer under a face
+    wall = bushes.mounted(torque, count, radius, bore, modulus_pa, strain, turn, pad, least, step)   # a unit's mount
     thick = bushes.keeper(edge, wide, lever, allow_pa, least, step)     # the keeper ring's thickness, m
 
 A link on a bought drive ends in a hub with a flange. The hub turns on a collar of the drive's housing, round what
@@ -92,6 +93,24 @@ def give(pressure_pa, modulus_pa, wide, thick):
     `wide` m across (`stiff`)."""
     strain = pressure_pa / stiff(modulus_pa, wide, thick)
     return strain, strain * thick
+
+
+def mounted(torque, count, radius, bore, modulus_pa, strain, turn, pad, least, step):
+    """How thick, m, the wall is that a unit hangs in by `count` screws on a circle `radius` m round, each through
+    a bush of elastomer `pad` m thick let into the wall: as thick as the bush is long, by `step` from `least` till
+    the elastomer, bearing its screw's share of `torque` N m on the screw's bore `bore` m, strains no more than
+    `strain` (`stiff`: the bush's length its face, `pad` its layer) and the unit winds no more than `turn` rad
+    in it (`wound`) - tight, not a soft seat."""
+    thick = least
+    while (wound(torque, count, radius, bore, modulus_pa, pad, thick) > min(turn, strain * pad / radius)):
+        thick += step
+    return thick
+
+
+def wound(torque, count, radius, bore, modulus_pa, pad, thick):
+    """How far, rad, a unit so hung turns in its wall under `torque` N m: what its bushes give over their circle's
+    radius (`mounted`, `give`)."""
+    return give(torque / (count * radius * bore * thick), modulus_pa, thick, pad)[1] / radius
 
 
 def rim(tilt, inside, allow_pa, least, step):

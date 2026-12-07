@@ -84,8 +84,10 @@ def sized(table=None):
     elastomer gives at the margin (under the faces' edge, under the sleeve) m, 'strain': its strain there - the
     faces widened till it bears that -, 'play': rad the link tips by that give, 'crash': the most a crash on the
     floor asked (the table's `crash`) of what the fit is sized for - along, across or tilting, whichever is most;
-    None where none is told}}: each joint on its own axis whose loads pass its unit's own bearing (`crossed`)."""
-    from machine.body import drives, linkage, mechatronics, structural
+    None where none is told -, 'hung': (the housing's front wall its unit hangs in m, rad the unit winds in it at
+    its momentary torque - `machine.body.fits`)}}: each joint on its own axis whose loads pass its unit's own
+    bearing (`crossed`)."""
+    from machine.body import drives, fits as mounts, linkage, mechatronics, structural
     from machine.solver import bushes
     from tools.render import knee_loads as kl
     lib, told = mechatronics.library()['gearboxes'], mechatronics.materials()['bushes']
@@ -103,7 +105,8 @@ def sized(table=None):
                 or (along <= may[0] and across <= may[1])):
             continue
         force, bore = ([abs(float(v)) for v in loads[joint][key]] for key in ('force', 'moment'))
-        moment, reach = list(bore), abs(_plane(name, 1e-3 * kl.WALL + pad + band + wall))
+        hang = mounts.hung(row)                              # the front wall the unit hangs in, its wind there
+        moment, reach = list(bore), abs(_plane(name, hang[0] + pad + band + wall))
         for other, axis in beside:                       # a neighbour's drive's own peak tilts this joint
             moment[axis] = max(moment[axis], drives.peak(other))
         i, j = (n for n in range(3) if n != k)           # at the faces: each force across by its lever as well
@@ -125,7 +128,7 @@ def sized(table=None):
         lever, along_layers = 0.5 * (outer - inner) + 0.5 * clear + play, 1e6 * structural.PAHT_CF[2]
         thick = bushes.keeper(edge, outer - inner, 0.5 * (outer - inner), along_layers, least, STEP_M)
         keeper = bushes.keeper(edge, outer - inner, lever, along_layers, least, STEP_M)
-        front = 1e-3 * kl.WALL + 2.0 * (pad + band + wall) + thick   # the wall; a shim on its elastomer either face
+        front = hang[0] + 2.0 * (pad + band + wall) + thick   # the wall; a shim on its elastomer either face
         out[joint] = {'loads': most, 'journal': journal, 'long': long, 'rim': rim, 'flange': (2.0 * inner, 2.0 * outer),
                       'thick': thick, 'pressure': (most[1] / (journal * long), edge), 'pull': pull,
                       'ties': bushes.ties(pull, hold, int(told['ties'])), 'keeper': keeper,
@@ -134,7 +137,7 @@ def sized(table=None):
                       'drag': bushes.drag(mu, tilt, across, along, 0.5 * journal, bushes.mean(inner, outer)),
                       'idle': 2.0 * mu * seat * bushes.mean(inner, outer), 'stiff': most[2] * outer / faces[1],
                       'give': (faces[1], sleeve[1]), 'strain': (faces[0], sleeve[0]), 'play': faces[1] / outer,
-                      'crash': crash or None}
+                      'crash': crash or None, 'hung': hang}
     return out
 
 
@@ -143,9 +146,10 @@ def parts():
     flat ring, the steel band round its journal (m), a steel shim under each face, the hard elastomer under each
     shim and under the band (m), its keeper's ties - a screw and a heat-set insert each -, the aluminium disc on its
     unit's flange. Every joint on one kind of unit is built as the widest of them is sized: one fit a unit, the
-    fewest variants."""
+    fewest variants. Every drive on a unit that hangs in its housing's wall (`machine.body.fits`) takes its
+    mount's screws, each in its bush of hard elastomer."""
     import collections
-    from machine.body import drives, mechatronics
+    from machine.body import drives, fits as mounts, mechatronics
     from machine.body.figure import JOINTS
     out, told = collections.Counter(), mechatronics.materials()['bushes']
     band, pad, disc = float(told['band_m']), 1e3 * float(told['pad_m']), 1e3 * float(told['disc_m'])
@@ -167,6 +171,13 @@ def parts():
         out['insert %s, heat-set' % TIE] += n * got['ties']
         out['steel band %g mm, a journal\'s, m' % (1e3 * band)] += n * math.pi * got['journal']
         out["disc %g mm on a unit's flange, aluminium" % disc] += n
+    for joint in JOINTS:
+        row = mechatronics.library()['gearboxes'][drives.STACKS[drives.kind(joint)][1]]
+        if not drives.passive(joint) and 'mount' in row:
+            count, _circle, thread = row['mount']
+            long = 1e3 * mounts.hung(row)[0]
+            out["bush %g mm long, a top hat printed of a hard elastomer: a unit's mount's" % long] += count
+            out["screw %s, shouldered: a unit's mount's" % thread] += count
     return out
 
 
@@ -181,13 +192,13 @@ def main(argv=None):
         print('%-10s tilt %4.0f N m at its faces %3.0f mm off; bush on %g mm, %g long, rim %.1f, faces %g..%g: '
               '%.1f | %.1f MPa of %.0f at the margin; flange %.1f, keeper %.1f mm out to %.0f, %.1f mm deep, on %d '
               'ties, %.1f kN; drag %.1f N m at the most it bore, %.1f at rest; holds %.0f kN m/rad, gives %.2f mm at '
-              '%.0f %%, tips %.1f mrad%s' % (
+              '%.0f %%, tips %.1f mrad; its unit hangs in %.1f mm of wall, winds %.1f mrad%s' % (
                   joint, got['loads'][2], 1e3 * got['lever'], 1e3 * got['journal'], 1e3 * got['long'],
                   1e3 * got['rim'], 1e3 * got['flange'][0], 1e3 * got['flange'][1], 1e-6 * got['pressure'][0],
                   1e-6 * got['pressure'][1], allow, 1e3 * got['thick'], 1e3 * got['keeper'], 2e3 * got['ring'][1],
                   1e3 * got['ring'][3], got['ties'], 1e-3 * got['pull'], got['drag'], got['idle'],
                   1e-3 * got['stiff'], 1e3 * got['give'][0],
-                  1e2 * got['strain'][0], 1e3 * got['play'],
+                  1e2 * got['strain'][0], 1e3 * got['play'], 1e3 * got['hung'][0], 1e3 * got['hung'][1],
                   '; a crash asked x%.2f of that' % got['crash'] if got['crash'] else ''))
     return 0
 

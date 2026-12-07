@@ -32,6 +32,7 @@ from typing import Any
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+from tools.render import knee_loads as kl  # noqa: E402
 from tools.render import sized as ks  # noqa: E402
 
 #: The poses a hip stood in through the scenarios it stood through, both builds, the right's mirrored
@@ -141,7 +142,7 @@ def _cans(joint):
 _CAUGHT: dict = {}
 
 
-def caught(kind):
+def caught(kind) -> Any:
     """What `bushed.sized` tells of a hip's joint that turns on its own bearing - a bought unit's, its cap's flange
     caught under a keeper ring that stands still round its hub -, else None."""
     if not _CAUGHT:
@@ -282,14 +283,28 @@ def stacks():
     return {'pitch': pitch, 'yaw': yaw, 'roll': {p: (a - back + face, b - back + face, r) for p, (a, b, r) in roll.items()}}
 
 
+def shell(kind, can):
+    """The wall, m, of the housing round a unit `can` m in radius that turns `kind`'s joint on a bearing of its own
+    (`caught`): the unit's play, then a closed shell that carries the joint's tilt across its layers
+    (`bushes.rim`), a print's least wall at least. No band grips such a unit: its body hangs in the housing's
+    front wall, each screw in a bush of hard elastomer (`machine.body.fits`)."""
+    from machine.body import fits, structural
+    from machine.solver import bushes
+    play = fits.FIT[0]
+    return play + bushes.rim(caught(kind)['loads'][2], can + play, 1e6 * kl.ACROSS * structural.PAHT_CF[2],
+                             fits.FIT[1], fits.STEP_M)
+
+
 def walls():
-    """{'cradle', 'roll': a slit band's wall, m}: round the pitch drive's motor, gripping the pitch's moment; round
-    the roll drive's motor, gripping its own torque."""
+    """{'cradle', 'roll': a wall, m}: round the pitch drive's motor a slit band gripping the pitch's moment - or the
+    housing's shell where the hip turns on a bearing of its own (`shell`) -; round the roll drive's motor a slit
+    band gripping its own torque."""
     from machine.body import drives
     pitch, _yaw, roll = (_cans('left_' + j) for j in ('hip', 'hip_yaw', 'hip_roll'))
     m0, m1, can = pitch['motor']
     own = ks.torque('hip_roll') * drives.ratio('hip') / drives.ratio('hip_roll')   # its gearbox's, before the gears
-    return {'cradle': 1e-3 * ks.band(loads()['moment'][0], 1e3 * can, 1e3 * (m1 - m0 - 0.004)),
+    return {'cradle': (shell('hip', can) if caught('hip')
+                       else 1e-3 * ks.band(loads()['moment'][0], 1e3 * can, 1e3 * (m1 - m0 - 0.004))),
             'roll': 1e-3 * ks.band(own, 1e3 * roll['motor'][2], 1e3 * (roll['motor'][1] - roll['motor'][0] - 0.004))}
 
 

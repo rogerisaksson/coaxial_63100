@@ -61,8 +61,9 @@ CEILING = {
     # planetary gearboxes as bought on their motors (P36_96, P40_57), each its maker's table's eight figures -
     # its mass and its momentary torque with them, stated where the wave boxes' are derived; 31: each's output's
     # own bearing's two loads, as its maker states them - what no solver derives of a bought unit; 35: each's
-    # nose, what stands proud of its body's face at its output's end - its diameter, its length
-    'machine/library/gearboxes.toml': 35,
+    # nose, what stands proud of its body's face at its output's end - its diameter, its length; 41: the screws
+    # each's body is hung by - how many, their circle, their thread
+    'machine/library/gearboxes.toml': 41,
     'machine/library/inverters.toml': 40,
     # 64: the bus's robot hose ([hoses]: its radius, its weight, its two stiffnesses, its least bend, its damping)
     # and a board's leads ([leads]: a phase's, a bus's, a signal's - each its copper and its outside) - parts
@@ -73,8 +74,8 @@ CEILING = {
     # least wall a frame's piece is printed with, where the sketches held it, and the disc on a bought
     # unit's flange - what a drive's drums are laid from; 94: the hard elastomer under a joint's shims - its
     # modulus, the strain it bears, its thickness -, the faces' air gone with it; 95: the load the faces are
-    # shimmed to bear at rest
-    'machine/library/materials.toml': 95,
+    # shimmed to bear at rest; 98: what a joint's fit weighs by - aluminium's density, the bush's, the elastomer's
+    'machine/library/materials.toml': 98,
     # 82: the three bought units' motors (G8115, G8108, G4310), six figures each off their maker's table, and
     # the two's rotor's share of their mass, which their maker's stated inertia gives
     'machine/library/motors.toml': 82,

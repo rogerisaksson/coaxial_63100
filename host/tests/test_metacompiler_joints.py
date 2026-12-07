@@ -48,6 +48,12 @@ def test_a_links_bushes_are_sized_from_its_loads(r):
     r.check('a thin layer of elastomer is stiffer than its stuff by 1 + 2 f f, and gives its strain of its thickness',
             abs(bushes.stiff(48e6, 0.006, 0.0015) - 9.0 * 48e6) < 1e-3 and abs(strain - 0.05) < 1e-12
             and abs(gives - 0.05 * 0.0015) < 1e-15, (strain, gives))
+    spot = (150.0, 8, 0.042, 0.0045, 48e6)
+    hung = bushes.mounted(*spot, 0.10, 0.004, 0.0015, 0.003, 0.0005)
+    r.check('a unit hangs in a wall as thick as its bushes strain no more than they bear, nor wind more than told',
+            bushes.wound(*spot, 0.0015, hung) <= min(0.004, 0.10 * 0.0015 / 0.042) < bushes.wound(*spot, 0.0015, hung - 0.0005)
+            and bushes.mounted(*spot, 0.10, 0.002, 0.0015, 0.003, 0.0005) > hung
+            and bushes.mounted(1.0, 8, 0.042, 0.0045, 48e6, 0.10, 0.004, 0.0015, 0.003, 0.0005) == 0.003, hung)
     wall = bushes.rim(600.0, 0.036, 25e6, 0.003, 0.0005)
     r.check("a cap's rim carries the tilt as a thin ring bent to its allowable, no thinner than the least",
             600.0 <= 25e6 * math.pi * (0.036 + 0.5 * wall) * (0.036 + 0.5 * wall) * wall
@@ -59,12 +65,19 @@ def test_a_bought_unit_is_laid_as_it_is_bought(r):
     cap over the collar round the nose, as long as the fit that catches its flange or as the nose with its disc."""
     from machine.solver import drivetrain
     fit = (0.0005, 0.003, 0.0015, 0.0005, 0.002, 0.006, 0.005)
-    body, hub = drivetrain.nosed(0.096, 0.0515, (0.060, 0.0155), *fit)
+    body, hub = drivetrain.nosed(0.096, 0.0515, (0.060, 0.0155), 0.003, *fit)
     r.check('a body as wide as the unit, the nose off its length; a hub the walls round the nose wide, its catch long',
             body == (0.048, 0.0515 - 0.0155) and abs(hub[0] - 0.0405) < 1e-12 and abs(hub[1] - 0.0235) < 1e-12,
             (body, hub))
-    long = drivetrain.nosed(0.096, 0.0515, (0.060, 0.030), *fit)[1]
+    long = drivetrain.nosed(0.096, 0.0515, (0.060, 0.030), 0.003, *fit)[1]
     r.check('a nose longer than the catch: the hub as long as the nose with its disc', abs(long[1] - 0.035) < 1e-12, long)
+    thick = drivetrain.nosed(0.096, 0.0515, (0.060, 0.0155), 0.0045, *fit)[1]
+    r.check('a thicker front wall makes the catch, and the hub, that much longer', abs(thick[1] - 0.025) < 1e-12, thick)
+    dense = (1060.0, 1300.0, 1210.0, 7850.0, 2810.0)
+    kg = drivetrain.fitted((0.060, 0.0155), hub, *fit, 0.0045, dense)
+    disc = 0.25 * math.pi * 0.060 * 0.060 * 0.005 * 2810.0
+    r.check("a joint's fit weighs its disc and more: its cap, keeper, bush, shims and elastomer with it",
+            disc < kg < 4.0 * disc and drivetrain.fitted((0.060, 0.0155), thick, *fit, 0.0045, dense) > kg, (kg, disc))
 
 
 ROSTER = (test_a_links_bushes_are_sized_from_its_loads, test_a_bought_unit_is_laid_as_it_is_bought)

@@ -43,7 +43,8 @@ ratio = 45.0
 # own bearing bears along the unit's axis and across it, N, by its maker, who states no moment about them: a
 # joint that bears more takes bearings of its own, the flange its torque alone (`tools/sim/bushed.py`); `nose_m`
 # is what stands proud of the body's face at the output's end, its diameter and its length - a link's front ring
-# goes round it.
+# goes round it; `mount` the screws its body is hung by in its housing's front wall - how many, their circle's
+# diameter, their thread -, each through a bush of hard elastomer (`machine/body/fits.py`).
 [P36_96]
 diameter_m = 0.096
 ratio = 36.0
@@ -55,6 +56,7 @@ shock_nm = 150.0
 length_m = 0.0225
 bearing_n = [250.0, 1000.0]
 nose_m = [0.060, 0.0155]
+mount = [8, 0.084, "M4"]
 
 # GIM4310-40: 57 x 46 mm, 337 g, 8.5 N m rated, 30.6 at stall; a plain cylinder with a 34 mm spigot 1 mm proud
 # on the output's face, the output's 3 x M3 and three 4 mm dowels within the spigot, the still face's 6 x M3 on a
@@ -70,3 +72,4 @@ shock_nm = 30.6
 length_m = 0.030
 bearing_n = [125.0, 500.0]
 nose_m = [0.034, 0.001]
+mount = [6, 0.050, "M3"]

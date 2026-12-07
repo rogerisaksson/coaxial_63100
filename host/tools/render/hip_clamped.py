@@ -75,7 +75,7 @@ def _drive(stack, wall, entry, far=None, travel=None, leave=0.0, come=None, thro
     junction; or, with no hose, all through the wall at `entry`. The chain's marks where the bus goes in and out:
     on a cross's body, on the lid hard by the wall where the bus comes through that (`covered.beside`). A hub on
     its own bearing (`fit`, `hip_laid.caught`) has its catch still round it: the housing's wall and the keeper tied
-    to it, the cap's flange between them."""
+    to it, the cap's flange between them; its band is the housing's closed shell (`hip_laid.shell`), no slit."""
     (b0, b1, r_b), (m0, m1, can), (g0, g1, ring) = stack['board'], stack['motor'], stack['gear']
     split, band_r, face = g0 + em.OUTPUT_SHARE * (g1 - g0), can + wall, b0 - kc.AIR_M - cv.WALL_M
     if far is None:
@@ -90,7 +90,7 @@ def _drive(stack, wall, entry, far=None, travel=None, leave=0.0, come=None, thro
     out = {'still': ((boards.placed(*laid) or em._drum(r_b, b0, b1, em.BOARD)) + em._drum(can, m0, m1, em.SERVO)
                      + em._drum(ring, g0, split, em.GEAR)),
            'ring': em._drum(ring, split, g1, em.OUTPUT),
-           'band': cl.turned([(m0 + 0.002, can, band_r), (m1 - 0.002, can, band_r)], 0.5 * math.pi),
+           'band': cl.turned([(m0 + 0.002, can, band_r), (m1 - 0.002, can, band_r)], None if fit else 0.5 * math.pi),
            'leads': boards.leads(*laid, band_r) + boards.wired(*laid, entry, pad, b1 - face, not through),
            'guard': cv.cover(face, m0, r_b, band_r, outlet=pad, window=boards.window(turn), lidded=True),
            'lid': cv.lid(face, r_b, band_r, marks, pad, turn=turn)}
@@ -143,8 +143,9 @@ def _built():
     out = {'pelvis': {}, 'yaw': {}, 'roll': {}, 'thigh': {}}
     # the yaw drive: on the pelvis, its ring the yaw's; its hose over its lid to the riser on the block
     stack = _local(stacks['yaw'], True)
-    wall = 1e-3 * ks.band(hl.loads()['moment'][1], 1e3 * stack['motor'][2],
-                          1e3 * (stack['motor'][1] - stack['motor'][0] - 0.004))
+    wall = (hl.shell('hip_yaw', stack['motor'][2]) if hl.caught('hip_yaw')
+            else 1e-3 * ks.band(hl.loads()['moment'][1], 1e3 * stack['motor'][2],
+                                1e3 * (stack['motor'][1] - stack['motor'][0] - 0.004)))
     yaw = _drive(stack, wall, math.pi, far=-0.5 * math.pi, travel=YAWED, come=(-1.0, 0.0), fit=hl.caught('hip_yaw'))
     yaw['pipe'], mouth_y, way_y = _leant(yaw['pipe'], yaw['fitting'], yaw['at'], (0.0, -1.0), LEANT)
     inlet = _leant([], yaw['inlet'], yaw['at'], (0.0, -1.0), LEANT)[1]

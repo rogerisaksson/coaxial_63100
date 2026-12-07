@@ -12,7 +12,7 @@ Each joint has a `Size` (`STACKS`, `JOINTS`), coaxial or rod-driven (`machine.bo
 import math
 from typing import Any
 
-from machine.body import linkage, mechatronics
+from machine.body import fits, linkage, mechatronics
 from machine.body.figure import ANKLE_H, BALL, SCALE, SEGMENTS, SHANK, SOLE_HALF, THIGH, TOE_M
 from machine.solver import drivetrain
 from motor.pmsm import TORQUE_FACTOR
@@ -53,10 +53,6 @@ _CP_WIND = float(_MAT['copper_winding_j_k_kg'])
 _H_SLOT, _H_DISC = float(_MAT['slot_w_m2_k']), float(_MAT['disc_w_m2_k'])
 _SHELL = _BUILD['shell']
 _LIP_M, _FASTENER_SHARE = float(_SHELL['lip_m']), float(_SHELL['fastener_share'])
-#: What a bought unit's joint is fitted with (`drivetrain.nosed`): its play, the print's least wall, its layer
-#: of elastomer, its journal's band, its bush's wall, a face's least width and the disc on its flange, m.
-_FIT = (float(_MAT['bushes']['play_m']), float(_MAT['print_wall_m'])) + tuple(
-    float(_MAT['bushes'][k]) for k in ('pad_m', 'band_m', 'wall_m', 'least_m', 'disc_m'))
 
 
 def wave_box(b_spec):
@@ -190,15 +186,18 @@ def _stack(kind):
     b_spec = _LIB['gearboxes'][box]
     wb = wave_box(b_spec)
     box_d = BOXES[box]
-    # a wave box in its housing's lips; a unit with a nose as it is bought: its body, then its joint's hub
-    drums = (drivetrain.nosed(box_d, can + wb.length_share * box_d, b_spec['nose_m'], *_FIT) if 'nose_m' in b_spec
+    # a wave box in its housing's lips; a unit with a nose as it is bought: its body, then its joint's hub, and
+    # what that joint is fitted with (`fits`)
+    nosed = 'nose_m' in b_spec
+    drums = (fits.drums(b_spec, can + wb.length_share * box_d) if nosed
              else ((rotor / 2.0 + _LIP_M, can), (box_d / 2.0 + _LIP_M, wb.length_share * box_d + 2.0 * _LIP_M)))
+    fit_kg = fits.mass(b_spec, drums[1]) if nosed else 0.0
     parts = ((() if kind in BOARDS else (('board', disc / 2.0, tall),))
              + tuple((part,) + drum for part, drum in zip(('motor', 'gear'), drums)))
     return Size(min(amps, top / kt), kt, 0.5 * ohm, kv, inertia,
                 (_CP_WIND * kg, 1.0 / (_H_SLOT * math.pi * rotor * can)), float(b_spec['efficiency']),
                 laminate, 2.0 * max(r for _p, r, _l in parts), sum(l for _p, _r, l in parts),
-                _FASTENER_SHARE * (kg + wb.mass_kg), wb.drag_nm, wb.shock_nm, (b_kg, disc / 2.0),
+                _FASTENER_SHARE * (kg + wb.mass_kg) + fit_kg, wb.drag_nm, wb.shock_nm, (b_kg, disc / 2.0),
                 parts, 'motor %s %.0f x %.0f mm KV %.0f, box %.0f mm, %.0f A' % (
                     frame, rotor * 1e3, can * 1e3, kv, box_d * 1e3, amps), amps)
 
