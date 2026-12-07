@@ -24,6 +24,10 @@ H_MM, SHARE, UP, BAND_MM = 4.0, 0.44, 1.0, 5.0
 #: The air a block's mount keeps off the trunk's drives' housing and the spine's foot, m; the lower arch's foot's
 #: face as a block's mount has it, (x0, x1, y0, y1, z) in the torso's frame, m (`foot`).
 AIR_M = 0.002
+#: How much deeper than at its drive's collar a block's lower arch is at its foot, m - under its drive's guard it
+#: can rise no higher, and 18 mm deep there it bent across its layers at a third of its loads -, and how far out
+#: it reaches there, m: inside where the trunk's drives' levers turn.
+DEEP_M, NECK_X = 0.018, 0.052
 _FOOT: dict = {}
 
 
@@ -135,12 +139,15 @@ def pectoral_csg():
         if block is None:
             bot_rings.append(_rect(x0, x1, y_bot0 + ch, y1_b - ch, float(z)))
         elif z >= block[0] - 1e-9:
-            if z <= pec['guard'][1]:                     # under the drive's guard as far as that reaches
-                y1_b = min(y1_b, cy - pec['guard'][2] - AIR_M)
+            y0_b, far = y_bot0, pec['guard'][1]
+            if z <= far:                                 # under the drive's guard as far as that reaches: no higher,
+                y1_b = min(y1_b, cy - pec['guard'][2] - AIR_M)       # deeper toward its foot, inside the levers
+                share = (far - z) / (far - block[0])    # 1 at the foot, none where the guard ends: no step in it
+                y0_b, x1 = y_bot0 - DEEP_M * share, min(x1, NECK_X + (x1 - NECK_X) * (1.0 - min(2.0 * share, 1.0)))
             low = 0.0015 if abs(z - block[0]) < 1e-9 else ch
-            bot_rings.append(_rect(x0 + low - ch, x1 - low + ch, y_bot0 + low, y1_b - low, float(z)))
+            bot_rings.append(_rect(x0 + low - ch, x1 - low + ch, y0_b + low, y1_b - low, float(z)))
             if abs(z - block[0]) < 1e-9:
-                _FOOT['face'] = (x0, x1, y_bot0, y1_b, float(z))
+                _FOOT['face'] = (x0, x1, y0_b, y1_b, float(z))
     return csg.union(collar, bell_top, bell_bot, csg.loft(top_rings, colour=em.FRAME),
                      csg.loft(bot_rings, colour=em.FRAME))
 
@@ -162,7 +169,9 @@ def _room(up=UP):
     held = room & (r_sp <= sp_r + 32.0) & (y >= 138.0) & (y <= 294.0) & (z <= 34.0)
     block = _block()
     if block is not None:                                # held on the spine over its foot and by the foot's face
-        held = (held & (y >= 1e3 * block[1])) | (room & (z <= 1e3 * block[0] + 1.5 * H_MM) & (y <= 1e3 * 0.218))
+        x0, x1, y0, y1, _z = (1e3 * v for v in foot() or (0.0,) * 5)
+        held = (held & (y >= 1e3 * block[1])) | (room & (z <= 1e3 * block[0] + 1.5 * H_MM) & (x >= x0) & (x <= x1)
+                                                 & (y >= y0) & (y <= y1))
     bed_ring = room & (z >= z_top - 1.5 * H_MM)
     motor = topo.housed(r_pec, can_mm, (z >= 1e3 * pec['band'][0]) & (z <= z_top), room, H_MM)
     return room, held | band | bed_ring, held, band, motor, corner, turn

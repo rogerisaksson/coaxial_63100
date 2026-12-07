@@ -54,8 +54,10 @@ CEILING = {
     # 62: its pack names its cell in the library, the cell's three figures gone from it; 63: the volts its pack's
     # BMS stops its charge at, what the robot calls full - a setting of the pack's, none the solver derives; 65:
     # the spine's and the shoulders' boards on their own units' backs, no bay - where a board sits is construction;
-    # 66: its chest a block - the abduction drives' mounts stood on the trunk's drives' housing: construction too
-    'machine/humanoids/gynoid_mesomorph_medium_bought.toml': 66,
+    # 66: its chest a block - the abduction drives' mounts stood on the trunk's drives' housing: construction too;
+    # 75: its trunk's drives' lay - the joint's height over the yaw drives, a hub, a crank, a pelvis's pin -,
+    # searched for its own units among what its chest carries: where its drives stand is construction
+    'machine/humanoids/gynoid_mesomorph_medium_bought.toml': 75,
     'machine/humanoids/gynoid_mesomorph_medium_coax.toml': 188,
     'machine/humanoids/gynoid_mesomorph_medium_packs.toml': 2,
     'machine/humanoids/gynoid_mesomorph_medium_performance.toml': 9,

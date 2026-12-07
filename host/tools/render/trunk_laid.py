@@ -37,13 +37,17 @@ import sys
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+from machine.body import mechatronics  # noqa: E402
+
+#: What a build states of its trunk's lay (`[trunk]`: `over_m`, `hub`, `crank`, `ball`), the rest the stock's.
+_OWN = mechatronics.robot().get('trunk', {})
 #: How far over the hips' yaw drives' tops the joint's middle stands, m - on the stock 175 mm over the pelvis's
 #: middle. From there the chest's drives clear the hips' yaw drives' tops bowed 85 deg and leant 35 (5.5 mm; 0.6
 #: at 15 mm less), the pelvis's pins and the rods' low ends the hips' links by 32 mm, and the pelvis's yoke's base
 #: has its depth over the yaw drives it stands on; frame by frame through the twelve scenarios that bow or sit,
 #: the drives keep 89 mm or more off the hips' links as each scenario holds them. A build whose yaw drives stand
 #: higher has its joint as much higher (`raised`).
-OVER_M = 0.09154
+OVER_M = float(_OWN.get('over_m', 0.09154))
 #: A drive's hub on the chest (x: its crank's pin's middle, outboard of its gable and its crank's plate; y; z), a
 #: crank's radius, m, and its bearing at rest, deg from straight back toward up; the pelvis's pin's middle (x, y,
 #: z), m. A search over these eight (differential evolution, 27 poses of the travel, the calf's 77 N m a drive)
@@ -54,8 +58,9 @@ OVER_M = 0.09154
 #: them -, the hubs 87 mm over the joint - the cage then keeps off the pelvis's eyes leant -, 0.625, four seeds
 #: alike, on the edge of the least lever. A pair
 #: whose rods' far end rides the body the roll's axis does not stand with reaches no such travel: the bow takes
-#: the roll's lever.
-HUB, CRANK, BALL = (0.093, 0.087, 0.003), (0.080, 37.5), (0.095, -0.015, -0.085)
+#: the roll's lever. A build with other drives on its chest, or other things beside them, states its own.
+HUB, CRANK, BALL = (tuple(float(v) for v in _OWN.get(k, own)) for k, own in (
+    ('hub', (0.093, 0.087, 0.003)), ('crank', (0.080, 37.5)), ('ball', (0.095, -0.015, -0.085))))
 #: The least share of its crank's radius a rod pulls at: 25 deg off the crank's dead centre.
 LEVER = 0.42
 

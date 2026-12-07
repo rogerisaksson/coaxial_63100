@@ -60,6 +60,18 @@ charge_v = 60.0
 case_kg = 0.45
 mounts = [[0.065, 0.17, -0.005]]
 
+# The trunk's drives' lay on the chest, searched for this build's units with what stands beside them - the
+# abduction drives' guards, the shoulders' drums, the yaw drives' boards, the pelvis's eyes, nothing behind
+# 105 mm - for the most of the least share of its spine's 150 N m of pitch and 200 of roll over its travel: 0.92,
+# each rod at 0.42 of its crank's radius at the least, 2 mm of air (differential evolution, 45 poses, four seeds
+# within a per cent). The joint's middle 71.7 mm over the hips' yaw drives' tops; a drive's hub, its crank's
+# radius and rest, the pelvis's pin, as `tools/render/trunk_laid.py` has them.
+[trunk]
+over_m = 0.0717
+hub = [0.093, 0.0893, -0.0046]
+crank = [0.0822, 36.79]
+ball = [0.0887, -0.0316, -0.1028]
+
 # What the trunk and the head hold, counted where the stock's are lumps: no part of these is chosen yet, each
 # is a part of its kind as its maker weighs it. In the torso the computer - a module 28 g, its cooler 49 to 76,
 # its carrier 49 to 85, storage and radio: 0.2 kg - and the harness, 0.41: the bus's chains, 4.9 m of power pair
