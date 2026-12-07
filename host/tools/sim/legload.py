@@ -5,7 +5,7 @@
     python -X utf8 tools/sim/legload.py [names ...] --all [--json]
     python -X utf8 tools/sim/legload.py [names ...] --table [--jobs N] [--json]     # --json: its rows too
     python -X utf8 tools/sim/legload.py --table --write      # the build's loads laid (machine/body/loads/)
-    python -X utf8 tools/sim/legload.py --own                # those loads against each unit's own bearing (`own`)
+    python -X utf8 tools/sim/legload.py --table --write --keep     # and what an earlier lay bore more of, kept
 
 Each scenario (`scenarios.SCENARIOS`) runs as falls.py runs it. Each pass, MuJoCo's interaction force of each outer
 segment (OUTER: the shank, the forearm) with the one before it (`cfrc_int`, after `mj_rnePostConstraint`) is moved
@@ -203,37 +203,25 @@ def table(rows):
     return out
 
 
-def text(told, rows):
-    """The build's loads file: each joint's six as its mount is sized for them (`table`'s mean), and where."""
+def text(told, rows, kept=None):
+    """The build's loads file: each joint's six as its mount is sized for them (`table`'s mean), and where - with
+    `kept` (an earlier lay's file, read) the more of the two each, an earlier lay's by its own scenario's name: the
+    robot stands other scenarios from lay to lay, and a mount is sized for the most any lay bore."""
+    for joint, was in (kept or {}).items():
+        got, old = told[joint], list(was['force']) + list(was['moment'])
+        got['in'] = [name if now >= then else before for name, now, then, before in zip(got['in'], got['mean'], old, was['at'])]
+        got['mean'] = [max(now, then) for now, then in zip(got['mean'], old)]
     lines = ['# written by tools/sim/legload.py --table --write, not by hand',
              '# What each joint of the build bore through the scenarios the robot stood (%d of %d): the most of its mean'
              % (sum(r['stood'] for r in rows), len(rows)),
              "# over %.0f ms on end - force along and moment about its outer segment's x, y and z, N and N m - and the"
              % (1e3 * MEAN_S), '# scenario of each (`at`).']
+    lines += ["# What an earlier lay bore more of is kept, by that lay's scenario (`--keep`)."] if kept else []
     for joint, got in told.items():
         lines += ['', '[%s]' % joint, 'force = [%s]' % ', '.join('%.0f' % v for v in got['mean'][:3]),
                   'moment = [%s]' % ', '.join('%.0f' % v for v in got['mean'][3:]),
                   'at = [%s]' % ', '.join('"%s"' % name for name in got['in'])]
     return '\n'.join(lines) + '\n'
-
-
-def own(table=None):
-    """{joint: (along N, across N, tilt N m, its unit's own (along, across) N or None)}: what crossed each joint
-    of the build's loads (`mechatronics.load_table`, or `table`) along the joint's own axis, across it and about
-    the two axes across it - a bearing on that axis bears all three -, beside what its drive's own output bearing
-    may bear as its maker states it (its gearbox's `bearing_n`; a moment no maker states), None where none is."""
-    import math
-    from machine.body import drives, mechatronics
-    from machine.body.figure import SEGMENTS
-    axes = {j.split('_', 1)[1] if j.startswith(('left_', 'right_')) else j: 'xyz'.index(axis)
-            for segment in SEGMENTS for j, axis, _way in segment[2]}
-    boxes, out = mechatronics.library()['gearboxes'], {}
-    for joint, row in (mechatronics.load_table() if table is None else table).items():
-        k, may = axes[joint], boxes[drives.STACKS[joint][1]].get('bearing_n')
-        force, moment = ([abs(float(v)) for v in row[key]] for key in ('force', 'moment'))
-        out[joint] = (force[k], math.hypot(*(force[i] for i in range(3) if i != k)),
-                      math.hypot(*(moment[i] for i in range(3) if i != k)), tuple(may) if may else None)
-    return out
 
 
 def path(robot):
@@ -329,15 +317,9 @@ def main(argv=None):
     parser.add_argument('--all', action='store_true')
     parser.add_argument('--table', action='store_true')
     parser.add_argument('--write', action='store_true', help="with --table: the build's loads file laid")
-    parser.add_argument('--own', action='store_true', help="the build's loads against its units' own bearings")
+    parser.add_argument('--keep', action='store_true', help='with --write: what the file held more of, kept')
     parser.add_argument('--jobs', type=int, default=8)
     args = parser.parse_args(argv)
-    if args.own:
-        for joint, (along, across, tilt, may) in own().items():
-            print('%-10s along %5.0f | across %5.0f N | tilt %4.0f N m | its unit %s' % (
-                joint, along, across, tilt, 'states none' if may is None else 'bears %.0f | %.0f N: x%.2f' % (
-                    may + (min(may[0] / max(along, 1e-9), may[1] / max(across, 1e-9)),))))
-        return 0
     if args.table:
         from tools.sim import scenarios
         rows = _tabled(args.names or list(scenarios.SCENARIOS), args.jobs)
@@ -346,7 +328,7 @@ def main(argv=None):
             from machine.body import mechatronics
             from tools.cores import written
             os.makedirs(os.path.dirname(path(mechatronics.ROBOT)), exist_ok=True)
-            written(path(mechatronics.ROBOT), text(told, rows))
+            written(path(mechatronics.ROBOT), text(told, rows, mechatronics.load_table() if args.keep else None))
             print(path(mechatronics.ROBOT))
             return 0
         if args.json:

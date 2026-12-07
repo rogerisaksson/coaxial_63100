@@ -2,7 +2,9 @@
 # planetary gearbox on it and no driver, the robot's own board on its back - the units' 96 mm under the board's
 # 100. A study beside the stock build, not it. One unit, 150 N m at 36:1, turns the joints that carry the robot -
 # its legs, its hips' roll, its spine -; the same gearbox on the lighter motor the joints asked a third of it - its
-# shoulders, its waist, its hips' yaw -; the small unit its elbows, neck and head.
+# shoulders, its waist, its hips' yaw -; the small unit its elbows, neck and head. No bought unit's own bearing bears
+# its joint's loads: each link's hub turns in the fit between the two links' housings on printed flanged bushes, the
+# unit afloat on the hub and never the loads' way (`tools/sim/bushed.py`; the housings are not drawn so yet).
 extends = "gynoid_mesomorph_medium_coax"
 
 [drives.motors]

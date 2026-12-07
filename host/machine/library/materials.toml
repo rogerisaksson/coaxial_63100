@@ -69,3 +69,20 @@ M3 = [3.4, 4.0, 5.7]
 M4 = [4.5, 5.6, 8.1]
 M5 = [5.5, 6.4, 9.5]
 M6 = [6.6, 8.0, 12.7]
+
+# A flanged bush printed of a tribological filament - a polymer filled with solid lubricant, run dry on steel -,
+# passed to its journal by a test print and glued in its hub. `printed`: the most pressure its maker recommends,
+# MPa; the product of pressure and sliding speed it bears on end, MPa m/s; its friction on steel, 0.15 to 0.24 by
+# grade and steel. `wall_m`: a printed bush's wall, its sleeve's and its flange's alike; `least_m`: the least a
+# face is wide and the two sleeves are long together, a guess; `band_m`: the steel band round a printed journal,
+# which the sleeve slides on - a shim of the same on the wall and on the keeper for the faces -; `play_m`: how far
+# a drive floats in its housing; `air_m`: the air the faces are shimmed to, the little a joint gives before they
+# bear - guesses as well, till a first joint is run on the bench. `ties`: the least a keeper ring is tied by.
+[bushes]
+printed = [30.0, 0.23, 0.17]
+wall_m = 0.002
+least_m = 0.006
+band_m = 0.0005
+play_m = 0.0005
+air_m = 0.0001
+ties = 6

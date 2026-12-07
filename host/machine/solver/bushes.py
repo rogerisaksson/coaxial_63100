@@ -1,0 +1,75 @@
+"""A link's own plain bearing sized from its loads: a flanged bush either side of its hub's flange.
+
+    from machine.solver import bushes
+    outer = bushes.flange(along, tilt, inner, allow_pa, least, step)    # the faces' outer radius, m
+    long = bushes.width(load, bore, allow_pa, least)                    # the two sleeves' length together, m
+    drag = bushes.drag(mu, tilt, across, along, journal, face)          # what the fit drags about the axis, N m
+    thick = bushes.keeper(edge, wide, lever, allow_pa, least, step)     # the keeper ring's thickness, m
+
+A link on a bought drive ends in a hub with a flange. The hub turns on a collar of the drive's housing, round what
+stands proud of the drive's face, and the hub's flange is caught between the housing's wall and a keeper ring
+tied through that wall - screws into inserts set from the wall's far side, drawn into the print, never out of it:
+no yoke goes round the housing. A flanged bush and a flat ring are the bearing, all of it inside that fit: the
+sleeve bears what crosses the axis, the two faces what goes along it and what tilts the link - a couple of
+pressure across them. A tilt drags 4 / pi of itself times the friction whatever the faces' radius, so the fit is
+as slim as its pressure lets it. The drive hangs on the hub, afloat in its housing, and bears none of it. Pure
+arithmetic, in products and quotients alone: no table is read here.
+"""
+import math
+
+
+def edge(along, tilt, inner, outer):
+    """The most pressure, Pa, on a pair of flat faces `inner` to `outer` m round with a flange caught between
+    them: a load `along` N on one whole face, a tilt N m a couple of pressure rising across both to their edge."""
+    a, b = outer * outer, inner * inner
+    return along / (math.pi * (a - b)) + 4.0 * tilt * outer / (math.pi * (a * a - b * b))
+
+
+def flange(along, tilt, inner, allow_pa, least, step):
+    """The faces' outer radius, m: `least` m of face, wider by `step` till their edge bears no more than `allow_pa`."""
+    outer = inner + least
+    while edge(along, tilt, inner, outer) > allow_pa:
+        outer += step
+    return outer
+
+
+def width(load, bore, allow_pa, least):
+    """How long, m, the sleeves on a journal `bore` m round are together to bear `load` N at `allow_pa`: `least`
+    at least."""
+    return max(least, load / (bore * allow_pa))
+
+
+def mean(inner, outer):
+    """The radius, m, a flat face `inner` to `outer` m round drags at: its area's mean."""
+    a, b = outer * outer, inner * inner
+    return 2.0 * (outer * a - inner * b) / (3.0 * (a - b))
+
+
+def drag(mu, tilt, across, along, journal, face):
+    """The torque, N m, the fit drags about its axis at the friction `mu`: a tilt N m by 4 / pi - the faces'
+    couple, whatever their radius -, a load across N at the journal's radius m, one along at the faces' (`mean`)."""
+    return mu * (4.0 / math.pi * tilt + journal * across + face * along)
+
+
+def pull(along, tilt, inner, outer):
+    """What the keeper's screws hold, N: the load along and the half of the faces' couple that lifts the keeper."""
+    a, b = outer * outer, inner * inner
+    return along + 8.0 * tilt * (outer * a - inner * b) / (3.0 * math.pi * (a * a - b * b))
+
+
+def keeper(edge_pa, wide, lever, allow_pa, least, step):
+    """How thick, m, a keeper ring is: a plate held along its ties' circle, the faces' edge pressure `edge_pa` on
+    a face `wide` m across, `lever` m from that circle to the face's middle - bent to `allow_pa` at the circle,
+    `least` m at least and thicker by `step`."""
+    thick = least
+    while 6.0 * edge_pa * wide * lever > allow_pa * thick * thick:
+        thick += step
+    return thick
+
+
+def ties(load, each, least):
+    """How many ties hold `load` N, each no more than `each` N: `least` at least."""
+    count = least
+    while load > count * each:
+        count += 1
+    return count

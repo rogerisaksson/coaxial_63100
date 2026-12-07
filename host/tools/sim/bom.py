@@ -8,7 +8,8 @@ Each line a part type and its count, from the drives as stacked (`drives.STACKS`
 sprung joints' left out), the tubes by stock size (`tools/sim/members.py`), the transmissions
 (`machine.body.linkage`), the gimbals' and the ankles' pins and bearings (`machine.body.skeleton`)
 and the build's printed frame (`machine/body/prints/`, `tools/render/weighed.py`): its pieces, their
-filament and the bonds of those that sit on a bone, as the build's `[frame]` states them.
+filament and the bonds of those that sit on a bone, as the build's `[frame]` states them - and the flanged
+bushes a joint turns in where its bought unit's own bearing cannot bear it (`tools/sim/bushed.py`).
 The last line counts the types: the fewest variants. `text` is the page docs/BOM.md holds: the
 count, and how the frame is put together - what the build's spec states of it, a guess told as one.
 """
@@ -78,6 +79,8 @@ def parts(lib=None):
         out['filament %s, kg' % frame.get('print', 'printed')] += row['sides'] * row['kg']
         if row.get('bonded') and 'bond' in frame:
             out['bond, %s: a print on its bone' % frame['bond']] += row['sides']
+    from tools.sim import bushed
+    out.update(bushed.parts())                           # a joint's own bushes, where its unit's bearing falls short
     return sorted(out.items())
 
 

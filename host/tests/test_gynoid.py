@@ -184,13 +184,13 @@ def test_each_drive_is_held(report):
 
 
 def test_a_joint_is_told_against_its_units_own_bearing(report):
-    """`tools.sim.legload.own` on a load made up: what crosses a joint along its axis, across it and about the two
+    """`tools.sim.bushed.crossed` on a load made up: what crosses a joint along its axis, across it and about the two
     axes across it, beside what its unit's maker lets the output's own bearing bear - none where none is stated."""
     import math
     from machine.body import drives, mechatronics
-    from tools.sim import legload as ll
+    from tools.sim import bushed
     boxes = mechatronics.library()['gearboxes']
-    along, across, tilt, may = ll.own({'knee': {'force': [3.0, -4.0, 12.0], 'moment': [5.0, 3.0, -4.0]}})['knee']
+    along, across, tilt, may = bushed.crossed({'knee': {'force': [3.0, -4.0, 12.0], 'moment': [5.0, 3.0, -4.0]}})['knee']
     report.check("a knee's loads along its axis, across it and about the axes across it",
                  (along, tilt) == (3.0, 5.0) and abs(across - math.hypot(4.0, 12.0)) < 1e-9, (along, across, tilt))
     row = boxes[drives.STACKS['knee'][1]].get('bearing_n')

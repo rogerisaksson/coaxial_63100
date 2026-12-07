@@ -59,14 +59,17 @@ CEILING = {
     # 11: datasheet wave-drive gearboxes (B, A, S, B45: diameter, ratio, efficiency, backlash, L10 life); 27: two
     # planetary gearboxes as bought on their motors (P36_96, P40_57), each its maker's table's eight figures -
     # its mass and its momentary torque with them, stated where the wave boxes' are derived; 31: each's output's
-    # own bearing's two loads, as its maker states them - what no solver derives of a bought unit
-    'machine/library/gearboxes.toml': 31,
+    # own bearing's two loads, as its maker states them - what no solver derives of a bought unit; 35: each's
+    # nose, what stands proud of its body's face at its output's end - its diameter, its length
+    'machine/library/gearboxes.toml': 35,
     'machine/library/inverters.toml': 40,
     # 64: the bus's robot hose ([hoses]: its radius, its weight, its two stiffnesses, its least bend, its damping)
     # and a board's leads ([leads]: a phase's, a bus's, a signal's - each its copper and its outside) - parts
     # bought, no other value tells; 81: what a print is screwed together with ([fasteners]: a thread's clearance
-    # bore, its heat-set insert's bore and length, M3 to M6) - parts bought as well
-    'machine/library/materials.toml': 81,
+    # bore, its heat-set insert's bore and length, M3 to M6) - parts bought as well; 90: a flanged bush printed
+    # of a tribological filament ([bushes]: its maker's pressure, pv and friction, its wall, a face's least width,
+    # its journal's steel band, a drive's play in its housing, the faces' air, a keeper's least ties)
+    'machine/library/materials.toml': 90,
     # 82: the three bought units' motors (G8115, G8108, G4310), six figures each off their maker's table, and
     # the two's rotor's share of their mass, which their maker's stated inertia gives
     'machine/library/motors.toml': 82,
