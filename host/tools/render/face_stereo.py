@@ -11,16 +11,22 @@ import pathlib
 
 import numpy as np
 
-from tools.render import face_built as fb, face_contours as fcon, face_delta as fd, face_flush as fflush, face_hull as fhull, face_invariants as fi, face_laid as fl, face_pixels as fp, face_ray as fr
+from tools.render import (face_built as fb, face_contours as fcon, face_cranium as fc, face_delta as fd, face_facets as ff, face_flush as fflush,
+                          face_hull as fhull, face_invariants as fi, face_laid as fl, face_lids as flid, face_pixels as fp, face_ray as fr)
+from tools.render.face_facet_specs import FACET_SPECS
 
 #: Fitted plates: the front-picture loop on the side the side and 3/4 cameras see (-x), its panel grid, class, and
 #: the least |x| (mm) where the grid may move. The tiara moves only at its sides, beside the brows' rear ends: over
 #: the forehead it already sits on robot_face_1's front and side, and its grid carries the crown's front rows.
-PLATES = (('BROW_R_LOOP', 'face-brows', fp.LIGHT, 0.0), ('OCHEEK_R_LOOP', 'face-outer-cheeks', fp.LIGHT, 0.0),
-          ('TIARA_LOOP', 'forehead-wings', fp.AMBER, 35.0))
+PLATES = (('OCHEEK_R_LOOP', 'face-outer-cheeks', fp.LIGHT, 0.0), ('TIARA_LOOP', 'forehead-wings', fp.AMBER, 35.0))
 #: Neighbours whose depth stays (the nose and mouth are models, the eye cup holds the lids, the inner cheek's few
-#: edges the side views see would buy its saddle share): seams to them hold.
-HELD = ('DIAMOND_LOOP', 'NOSE_LOOP', 'MOUTH_LOOP', 'CHIN_LOOP', 'EYE_CUP_R_LOOP', 'ICHEEK_R_LOOP')
+#: edges the side views see would buy its saddle share, the brows' outline is their flush to the diamond, tiara and
+#: outer cheek, and their grid reaches only facet vertices inside it, where the side and 3/4 rows disagree by 6 mm):
+#: seams to them hold.
+HELD = ('DIAMOND_LOOP', 'NOSE_LOOP', 'MOUTH_LOOP', 'CHIN_LOOP', 'EYE_CUP_R_LOOP', 'ICHEEK_R_LOOP', 'BROW_R_LOOP')
+#: Fitted plates built on facets (layout, side of the seen loop): planar between the facet vertices, whose heights the
+#: grid sets only there, so a node reaches an edge only through the vertices of the facet the edge lies in.
+FACETED = {'OCHEEK_R_LOOP': ('ocheek', -1.0)}
 #: Weight holding a grid node that may not move.
 HOLD_W = 1e6
 #: Grids that move as a profile along |x| with a linear tilt across y: the tiara band is narrow and glossy, so a depth
@@ -60,6 +66,25 @@ def grid_basis(pid, x, y):
     """Weights of every node of panel grid `pid` (row-major) in `face_hull.panel_offset(pid, x, y)`."""
     u0, u1, v0, v1 = fhull.PANEL_BOUNDS[pid]
     return np.outer(_axis((float(y) - v0) / (v1 - v0), fhull.GRID_N), _axis((abs(float(x)) - u0) / (u1 - u0), fhull.GRID_N)).ravel()
+
+
+def built_z(loop, pid):
+    """Surface z(x, y) of the plate cut along `loop` as built: on its facets, lidded, where it has them."""
+    if loop not in FACETED:
+        return fl.plate_z(pid)
+    fid, side = FACETED[loop]
+    return flid.lidded(loop, *ff.faceted_args(fid, side, fl.plate_z(pid), fr.project_uv_batch, fr.HEAD_SX, fc.cache_key()))[0]
+
+
+def node_weights(pid, x, y):
+    """Weights of every node of grid `pid` in its plate's surface at (x, y) as built: Catmull-Rom weights on a smooth
+    plate, on a faceted one the facet's barycentric weights over its vertices' node weights."""
+    loop = {p[1]: p[0] for p in PLATES}[pid]
+    if loop not in FACETED:
+        return grid_basis(pid, x, y)
+    _abs_x, vspec, tris = FACET_SPECS[FACETED[loop][0]]
+    pts = [(vx, vy, 0.0) for vx, vy, _dz in vspec]
+    return sum(w * grid_basis(pid, pts[i][0], pts[i][1]) for i, w in ff._bary(pts, tris, abs(float(x)), float(y)))
 
 
 def project(pts, pid):
@@ -120,7 +145,7 @@ def edge_rows(maps, rcls, trace=None):
     `trace` collects `(view, u, v, inward normal, our onset, reference onset)` per row."""
     rows, ts = [], np.arange(-REACH - 8.0, REACH + 8.5, 0.5)
     for loop, pid, cls, x_free in PLATES:
-        zfn, (px, nf) = fl.plate_z(pid), plate_samples(loop)
+        zfn, (px, nf) = built_z(loop, pid), plate_samples(loop)
         cast = lambda q, dz=0.0: np.array([fr.project_ray_z(a, b, fflush.FRONT, zfn, dz)[0] for a, b in q])
         p0, p1, pin = cast(px), cast(px, 1.0), cast(px + 3.0 * nf)
         for view, pid_cam in VIEWS:
@@ -231,7 +256,7 @@ def solve(rows, seams, step=STEP):
     size = len(pids) * nn
     a, b, w = np.zeros((len(rows), size)), np.zeros(len(rows)), np.zeros(len(rows))
     for i, (pid, x, y, g, r) in enumerate(rows):
-        a[i, blk[pid]:blk[pid] + nn] = g * grid_basis(pid, x, y)
+        a[i, blk[pid]:blk[pid] + nn] = g * node_weights(pid, x, y)
         b[i], w[i] = r, 1.0 if abs(r) <= HUBER else HUBER / abs(r)
     f, fb = np.zeros((len(seams), size)), np.zeros(len(seams))
     for i, (pa, xa, ya, pb, xb, yb, stp) in enumerate(seams):
