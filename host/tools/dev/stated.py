@@ -48,8 +48,9 @@ CEILING = {
     # 39: a study of the coaxial build on drives as bought - which joints take which unit, the pieces printed
     # solid, its hips' roll's pair and its ankles' balls laid for its units: construction, none of it the
     # solver's to derive; 40: how high its hips' yaw units stand, over its folded thighs; 41: the reserve its
-    # prints' derived sizes carry
-    'machine/humanoids/gynoid_mesomorph_medium_bought.toml': 41,
+    # prints' derived sizes carry; 64: its one pack of power cells in one bay - its cell's mass, ohms and charge, its
+    # case, its mount - and what its trunk and its head hold as counted, where the stock's are lumps: construction
+    'machine/humanoids/gynoid_mesomorph_medium_bought.toml': 64,
     'machine/humanoids/gynoid_mesomorph_medium_coax.toml': 188,
     'machine/humanoids/gynoid_mesomorph_medium_packs.toml': 2,
     'machine/humanoids/gynoid_mesomorph_medium_performance.toml': 9,

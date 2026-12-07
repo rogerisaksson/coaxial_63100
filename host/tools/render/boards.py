@@ -44,8 +44,9 @@ CELL_M = 0.001
 LEAD_M = 0.003
 #: The leads a board takes (`materials.toml` [leads]): a phase's, a bus's power lead's and a signal lead's outside, m.
 PHASE_M, BUS_M, SIGNAL_M = (float(mechatronics.materials()['leads'][k][1]) for k in ('phase', 'bus', 'signal'))
-#: A phase's lead's ink, dark; its lug - a tinned 90-degree copper tube lug for it on an M6 stud, a 4 mm2 one, the
-#: kind bought by the bag (no sheet tells its sizes): drawn - its tube's outside and bore round the lead's strands,
+#: A phase's lead's ink, dark; its lug - a tinned 90-degree copper tube lug for it on an M6 stud, the kind bought
+#: by the bag (no sheet tells its sizes), drawn as a 4 mm2 lead's, the room it keeps a thinner lead's as well: its
+#: tube's outside and bore round the lead's strands,
 #: its palm that tube flat, twice its wall; its stud's hole; its barrel's length; its palm's width; how far its
 #: barrel's axis stands off its hole's; its bend's inner radius, m. The lug's screw's head (ISO 7380-1 M6: across,
 #: tall), m, bright. Where a phase's lead leaves the motor: how far along the band round it, and how deep into that band it

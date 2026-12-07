@@ -38,6 +38,30 @@ ankle = { ball_x = 0.039 }
 [mounts]
 hip_yaw = { along_m = 0.129 }
 
+# One pack where the stock carries two, in its left bay, the right one left free for a second: 15S2P of 4.5 Ah
+# power cells on their maker's sheet - 70 g, 15 mohm, 45 A for ever and 13.5 A of charge a cell -, 486 W h. The
+# study draws 135 W standing and 510 W walking at its pack's least 48 V (`tools/sim/demand.py`'s chains): three
+# hours on its feet or fifty minutes of walking, and its most, 75 A, is 37 A a cell. A case with its BMS 0.45 kg:
+# a 15S board for 40 to 60 A weighs 0.16 to 0.2 on makers' listings, the cells' holders, strips and leads 0.1, a
+# printed case 0.16. One pack on one side moves the robot's centre of mass 4 mm that way.
+[pack]
+cell_kg = 0.070
+cell_ohm = 0.015
+cell_charge_a = 13.5
+case_kg = 0.45
+mounts = [[0.065, 0.17, -0.005]]
+
+# What the trunk and the head hold, counted where the stock's are lumps: no part of these is chosen yet, each
+# is a part of its kind as its maker weighs it. In the torso the computer - a module 28 g, its cooler 49 to 76,
+# its carrier 49 to 85, storage and radio: 0.2 kg - and the harness, 0.41: the bus's chains, 4.9 m of power pair
+# and shielded pair in their conduit, the pack's leads and the remote boards' phase leads (`materials.toml`
+# [leads], [hoses]). In the pelvis the power's distribution - a fuse, a switch, a converter for the computer: 0.2.
+# In the head two cameras with their lenses, 14 g each, and what holds and turns them: 0.1.
+[holds]
+torso = [[0.2, 0.0, 0.26, 0.02], [0.41, 0.0, 0.2, 0.0]]
+pelvis = [[0.2, 0.0, 0.0, 0.0]]
+head = [[0.1, 0.0, 0.09, 0.03]]
+
 # The pieces that carry a drive's whole moment or the trunk's are printed solid, no core: each one's room carries
 # its loads all solid at 1.07 to 1.79 of them and no lighter (`tools/render/batch.py whole`). A size derived from
 # a piece's hand check carries that check `reserve` times over: a print cracks where a check sees no corner, and
