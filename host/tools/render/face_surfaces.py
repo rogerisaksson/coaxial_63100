@@ -39,12 +39,16 @@ def _eval_brow_z(x, y):
 def _eval_midface_z(ax, fy):
     z0 = 67.00 + 0.05 * (fy - 125.0) - 0.11 * max(0.0, fy - 142.0)
     rx = 52.0 + 0.8 * fc._sstep(122.0, 142.0, fy)
-    malar = 3.6 * math.exp(-(((ax - 30.5) / 12.4) ** 2 + ((fy - 122.5) / 13.6) ** 2))
+    malar = 2.0 * math.exp(-(((ax - 30.5) / 12.4) ** 2 + ((fy - 122.5) / 13.6) ** 2))
     return z0 - 52.5 * ((ax / rx) ** 2.40) + malar - _lacrimal_recess_mm(ax, fy)
 
 
 def _eval_icheek_z(x, y):
-    return _eval_midface_z(abs(float(x)), float(y))
+    """The midface law, receding beside the nose from the mouth seam up under the eye: 1.0 mm at the mouth seam
+    (y 100, where the cheek stands 0.64 mm over the mouth), 1.6 mm under the eye (y 135), gone above the eye by y 165
+    and toward the outer cheek's seam by |x| 26."""
+    ax, fy, s = abs(float(x)), float(y), fc._sstep
+    return _eval_midface_z(ax, fy) - s(26.0, 12.0, ax) * (1.0 + 0.6 * s(100.0, 135.0, fy)) * s(165.0, 148.0, fy)
 
 
 def _eval_ocheek_z(x, y):

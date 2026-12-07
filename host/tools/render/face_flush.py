@@ -6,13 +6,14 @@ smooth; facet heights taken from the plate's own surface alone leave steps at th
 """
 import numpy as np
 
-from tools.render import face_contours as fcon, face_facets as ff, face_lids as flid, face_ray as fr, face_surfaces as fsurf
+from tools.render import face_contours as fcon, face_facets as ff, face_hull as fhull, face_lids as flid, face_ray as fr, face_surfaces as fsurf
 
 FRONT = fr.CANONICAL_CAMERAS['front']
 #: Loop resampling (front px), and the front-picture distance under which two loops share a seam (robot_face_1's
 #: white seams are 7.5-10 px).
 SPACING, SEAM = 2.0, 16.0
 _CACHE: dict = {}
+_PLANE: dict = {}
 
 
 def resample(loop, spacing):
@@ -43,6 +44,22 @@ def seam_targets(loop, zfn, neighbours, own=()):
             zt = z if best[2] is None else fr.project_ray_z(best[1][0], best[1][1], FRONT, best[2])[0][2]
             out.append(((round(abs(x), 3), round(y, 3)), round(float(zt), 3)))
     return tuple(out)
+
+
+def brow_surface(cache_tok):
+    """The brows' surface z(x, y): their law on the plane (least squares over |x| and y) through their grid's offsets
+    along the stretches where they meet the diamond, the tiara and the outer cheek, the depth and tilt their neighbours
+    hold them at. The law is convex, so the brows span their edges convex; their grid inside, fitted while the fit saw
+    no facets, no longer dents them."""
+    if cache_tok not in _PLANE:
+        nbs = (('DIAMOND_LOOP', fsurf.plate_z('forehead-diamond')), ('TIARA_LOOP', fsurf.plate_z('forehead-wings')),
+               ('OCHEEK_L_LOOP', fsurf.plate_z('face-outer-cheeks')))
+        pts = np.array([q for q, _z in seam_targets('BROW_L_LOOP', fsurf.plate_z('face-brows'), nbs)], float)
+        g = np.array([fhull.panel_offset('face-brows', x, y) for x, y in pts])
+        _PLANE.clear()
+        _PLANE[cache_tok] = np.linalg.lstsq(np.c_[np.ones(len(pts)), pts], g, rcond=None)[0]
+    c = _PLANE[cache_tok]
+    return lambda x, y: fsurf._eval_brow_z(x, y) + float(c[0] + c[1] * abs(float(x)) + c[2] * float(y))
 
 
 def brow_seams(cache_tok):
