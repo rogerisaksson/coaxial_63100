@@ -396,10 +396,13 @@ def _ss(a, b, x):
 
 
 def eval_jaw_front_x(y_mm, z_mm):
-    """Unified co-surface front mandible `|X|(Y, Z)` with anterior chin-cap taper only."""
+    """Co-surface front mandible `|X|(Y, Z)`, chin-cap taper, and front rims clear of the mouth display.
+
+    The rims stand 4 mm out, past the display's dark rim as robot_face_1 shows it, flaring from above the rear
+    frames' seam (z 24 mm), so the frames stay co-surface there, to the rims (z 32 mm)."""
     from tools.render import face_hull as fhull
     fy, fz = float(y_mm), float(z_mm)
-    return max(10.6, _mandible_quad_x(fy, fz) + fhull.panel_offset('jaw-front-hex', fy, fz) - 6.4 * _ss(33.0, 44.5, fz) * _ss(73.5, 61.0, fy))
+    return max(10.6, _mandible_quad_x(fy, fz) + fhull.panel_offset('jaw-front-hex', fy, fz) - 6.4 * _ss(33.0, 44.5, fz) * _ss(73.5, 61.0, fy)) + 4.0 * _ss(24.0, 32.0, fz)
 
 
 def extend_jaw_front_to_chin(lp):
