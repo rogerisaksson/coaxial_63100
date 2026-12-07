@@ -3,7 +3,7 @@
 The switches, the laminate under them and the winding, each a node lumped; the envelope's derate
 and trip on them.
 
-    heat = Heat([drives.heat(j), ..])   # the drives at AMBIENT_C, their gates on
+    heat = Heat([thermals.heat(j), ..])   # the drives at AMBIENT_C, their gates on
     heat.load(k, torque)                # a tick's torque, N m, into drive k's mean square
     heat.step(dt, air, rds)             # dt s on: the nodes on their losses, the envelope
     heat.derate[k], heat.gates[k]       # the share of its clamp drive k gives, if anything
@@ -20,7 +20,7 @@ the air (1 as built; a blocked one runs hot), `rds` the switches' on-resistance 
 gate drive sagging runs the FETs in their SOA). Heat runs HASTE times the clock.
 """
 
-from machine.body import drives, mechatronics, peripherals
+from machine.body import drives, mechatronics, peripherals, thermals
 from motor.constants import TAU
 
 _env = mechatronics.environment()
@@ -45,11 +45,11 @@ def dry_loss(volts=None, inv=None):
 SWITCHING_W = dry_loss(drives.PACK_V)
 
 #: The nodes: the switches, the laminate under them, the coaxial aluminium stator-housing, the winding.
-#: Heat capacities, J/K, and thermal resistances, K/W (`inverters.toml`, `drives.stator`).
+#: Heat capacities, J/K, and thermal resistances, K/W (`inverters.toml`, `thermals.stator`).
 NODES = ('switch', 'laminate', 'stator', 'winding')
 SWITCH_J_K = float(_inv['switch_j_k'])
 LAMINATE_J_K, INTO_K_W = mechatronics.laminate_j_k(_inv, _mat), mechatronics.into_k_w(_inv, _mat)
-STATOR_J_K_DEFAULT, MOUNT_K_W_DEFAULT, CLOTH_AIR_DEFAULT = drives.stator('left_knee')
+STATOR_J_K_DEFAULT, MOUNT_K_W_DEFAULT, CLOTH_AIR_DEFAULT = thermals.stator('left_knee')
 
 #: Each node's ceiling, C, and the FETs' junction limit over the switches by RTH_JC K/W (`inverters.toml`).
 CEILING_C = tuple(float(x) for x in _inv['ceiling_c'])
@@ -83,7 +83,7 @@ class Heat:
         self.volts = v_pack
         self.switching_w = dry_loss(v_pack)
         #: Each drive's torque an amp, winding ohm, board scale, winding J/K and K/W, laminate
-        #: K/W (`drives.heat`), plus coaxial stator J/K, mount K/W, and clothing insulation.
+        #: K/W (`thermals.heat`), plus coaxial stator J/K, mount K/W, and clothing insulation.
         self.kt, self.r, self.scale, self.winding_j_k, self.winding_k_w, self.laminate_k_w = (
             [float(d[i]) for d in drives_spec] for i in range(6))
         self.stator_j_k = [float(d[6]) if len(d) > 6 else STATOR_J_K_DEFAULT for d in drives_spec]
@@ -156,7 +156,7 @@ class Heat:
         """Construct a coaxial 4-node `Heat` observer for all joints in `figure.JOINTS`."""
         from machine.body.figure import JOINTS
         names = JOINTS if joints is None else joints
-        def_h = drives.heat('left_knee')
+        def_h = thermals.heat('left_knee')
         invs = mechatronics.library()['inverters']
         specs = []
         for j in names:
@@ -165,7 +165,7 @@ class Heat:
                               STATOR_J_K_DEFAULT, MOUNT_K_W_DEFAULT, 1.0, 1.0))
             else:
                 inv = invs[drives.STACKS[drives.kind(j)][2]]
-                specs.append(drives.heat(j) + drives.stator(j)
+                specs.append(thermals.heat(j) + thermals.stator(j)
                              + (drives.ratio(j), mechatronics.laminate_j_k(inv, _mat),
                                 float(inv['housekeeping_w']), float(inv['switch_j_k'])))
         inst = cls(specs, volts=volts)
@@ -234,8 +234,8 @@ def held(joint, volts=None):
     steady state (no hold left to count) bisected on the torque, the node that binds there
     (NODES)."""
     inv = mechatronics.library()['inverters'][drives.STACKS[drives.kind(joint)][2]]
-    kt, r, scale, _wj, winding_k_w, laminate_k_w = drives.heat(joint)
-    _sj, mount_k_w, _ca = drives.stator(joint)
+    kt, r, scale, _wj, winding_k_w, laminate_k_w = thermals.heat(joint)
+    _sj, mount_k_w, _ca = thermals.stator(joint)
     sw_w, into_k_w = dry_loss(volts, inv), mechatronics.into_k_w(inv, _mat)
     rds_ohm, shunt_ohm, house_w = float(inv['rds_ohm']), float(inv['shunt_ohm']), float(inv['housekeeping_w'])
     ceiling_c = tuple(float(x) for x in inv['ceiling_c'])

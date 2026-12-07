@@ -176,7 +176,7 @@ layouts), taken up with later fields at defaults.
   `THERMAL_APP_JOINT` and `machine/body/heat.py`, the inverter disc mounts
   coaxially on the aluminium stator housing (`~250 J/K` body sink, `2.0 K/W` leg
   gap pads, `20 K/W` rim standoffs, `4.0 K/W` leg vias, rotor forced gain `0.3`
-  and `0.5 / sqrt(krpm)`), while local clothing insulation (`drives.CLOTH_AIR`,
+  and `0.5 / sqrt(krpm)`), while local clothing insulation (`thermals.CLOTH_AIR`,
   the build's `[cloth]`: denim on the legs, a cotton tee on the trunk and arms,
   ventilated by limb speed) scales the ambient air path seen by the thermal/WEP
   observer. `test_thermal_core` and `test_thermal_app` hold the Python mirrors

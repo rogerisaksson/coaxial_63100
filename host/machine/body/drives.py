@@ -48,12 +48,10 @@ class Size:
 _ROTOR_RING, _KV_REF = float(_MAT['rotor_ring_share']), float(_MAT['kv_ref'])
 _RHO_STEEL, _MIN_WALL = float(_MAT['steel_kg_m3']), float(_MAT['min_wall_m'])
 _G_STEEL, _ALLOW_STEEL = float(_MAT['solids']['steel'][1]), float(_MAT['solids']['steel'][2])
-_CP_WIND, _CP_HOUS = float(_MAT['copper_winding_j_k_kg']), float(_MAT['aluminium_housing_j_k_kg'])
+_CP_WIND = float(_MAT['copper_winding_j_k_kg'])
 _H_SLOT, _H_DISC = float(_MAT['slot_w_m2_k']), float(_MAT['disc_w_m2_k'])
 _SHELL = _BUILD['shell']
 _LIP_M, _FASTENER_SHARE = float(_SHELL['lip_m']), float(_SHELL['fastener_share'])
-_TIM_M, _K_TIM, _K_CF_THRU = (float(_SHELL['tim_m']), float(_SHELL['tim_w_m_k']),
-                              float(_SHELL['cf_thru_w_m_k']))
 
 
 def wave_box(b_spec):
@@ -485,43 +483,6 @@ def taken(joint):
 def speed(joint):
     """The joint's speed at PACK_V with no load, deg/s."""
     return of(joint)[1].kv * PACK_V * 6.0 / ratio(joint)
-
-
-#: Clothing's insulation over bare air by kind (ISO 9920); each motor's housing's thermal mass,
-#: J/K, and a board's K/W to its stator on its axis and off it.
-def _mount_k_w(disc_m):
-    area = math.pi * (0.5 * disc_m) ** 2 / 3.0
-    on = float(_BUILD['mount_k_w']) if 'mount_k_w' in _BUILD else round(_TIM_M / (_K_TIM * area), 2)
-    off = (float(_BUILD['off_mount_k_w']) if 'off_mount_k_w' in _BUILD
-           else round(on + float(_SHELL['wall_m']) / (_K_CF_THRU * area), 2))
-    return on, off
-
-
-CLOTH_AIR = dict(_BUILD['cloth'])
-STATOR_J_K = {k: float(m.get('stator_j_k', round(_CP_HOUS * m['kg']))) for k, m in _LIB['motors'].items()}
-_PRIMARY_INV = mechatronics.primary_inverter(_BUILD, _LIB)
-_REF_AMPS = INVERTERS[_PRIMARY_INV][1]
-MOUNT_BY_INV = {k: _mount_k_w(v[0]) for k, v in INVERTERS.items()}
-
-
-def cloth_air(joint=None):
-    """Clothing thermal insulation multiplier (`>= 1.0`) for `joint` (or mean dressed factor)."""
-    return sum(CLOTH_AIR.values()) / len(CLOTH_AIR) if joint is None else CLOTH_AIR[kind(joint)]
-
-
-def stator(joint):
-    """(stator_j_k J/K, mount_k_w K/W, cloth_air) of `joint`'s coaxial stator-housing assembly."""
-    k = kind(joint)
-    on_k_w, off_k_w = MOUNT_BY_INV[STACKS[k][2]]
-    return STATOR_J_K[STACKS[k][0]], (off_k_w if k in BOARDS else on_k_w), cloth_air(joint)
-
-
-def heat(joint):
-    """(kt N m/A, winding ohm, the board's amps against the 100 A board's, the winding's J/K and
-    K/W, the laminate's K/W to the air): what `machine.body.heat` keeps a joint's drive by."""
-    s = of(joint)[1]
-    return (kt(joint), r_ohm(joint), _REF_AMPS / s.rated, s.winding[0], s.winding[1] * COOLING,
-            s.housing_k_w * COOLING)
 
 
 _STRUCTURAL = None

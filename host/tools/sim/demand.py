@@ -65,14 +65,14 @@ def meter(world):
     """`world`'s drives laid to be metered a pass at a time (`ticked`): their parts' limits and
     what they have been asked so far."""
     import numpy as np
-    from machine.body import dclink, drives, heat, mechatronics
+    from machine.body import dclink, drives, heat, mechatronics, thermals
     from machine.body.figure import JOINTS
     link, runs = dclink.laid(), chains(world)
     gearboxes = mechatronics.library()['gearboxes']
     names, first, second, sign = laid(world)
     joints = [JOINTS[i] for i in first]
     sizes = [drives.of(j)[1] for j in joints]
-    warm = heat.Heat([drives.heat(j) for j in joints])
+    warm = heat.Heat([thermals.heat(j) for j in joints])
     warm.envelope = False
     return {'names': names, 'first': first, 'second': second, 'sign': sign, 'warm': warm, 'n': 0,
             'free': np.radians([drives.speed(j) if world.driven[i] else 1.0 for i, j in enumerate(JOINTS)]),

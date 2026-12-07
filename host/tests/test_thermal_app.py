@@ -150,14 +150,14 @@ def test_the_heat_dry_loss_scales_with_bus_voltage(report, _lib):
 
 def test_heterogeneous_inverter_and_gearbox_derivations(report, _lib):
     """Per-inverter mounting resistance, laminate heat capacity, housekeeping and per-gearbox mesh."""
-    from machine.body import dclink, drives, heat, mechatronics
-    m100 = drives.MOUNT_BY_INV['coaxial_63100']
-    m50 = drives.MOUNT_BY_INV['coaxial_63050']
+    from machine.body import dclink, drives, heat, mechatronics, thermals
+    m100 = thermals.MOUNT_BY_INV['coaxial_63100']
+    m50 = thermals.MOUNT_BY_INV['coaxial_63050']
     report.check('70 mm 50 A board has higher TIM and shell mounting K/W than 100 mm 100 A board',
                  m100 == (0.6, 2.19) and m50 == (1.22, 4.47), f'{m100} vs {m50}')
     inv50 = mechatronics.library()['inverters']['coaxial_63050']
     lam50 = mechatronics.laminate_j_k(inv50, mechatronics.materials())
-    spec50 = drives.heat('left_knee') + drives.stator('left_knee') + (drives.ratio('left_knee'), lam50, 1.0, 0.25)
+    spec50 = thermals.heat('left_knee') + thermals.stator('left_knee') + (drives.ratio('left_knee'), lam50, 1.0, 0.25)
     h50 = heat.Heat([spec50], volts=48.0)
     report.check('Heat honours per-drive switch, laminate and housekeeping parameters',
                  abs(h50.capacity[0][0] - 0.25) < 1e-9 and abs(h50.capacity[0][1] - lam50) < 1e-9

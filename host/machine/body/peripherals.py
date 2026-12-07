@@ -16,7 +16,7 @@ import math
 import os
 from typing import Any
 
-from machine.body import build, compile as _compile, drives, figure, mechatronics
+from machine.body import build, compile as _compile, drives, figure, mechatronics, thermals
 from machine.solver import drivetrain, loops
 from motor.constants import AIR_GAS_CONSTANT, KELVIN_AT_ZERO_C
 
@@ -365,7 +365,7 @@ def _build_mujoco() -> dict[str, Any]:
         'ohm': tuple(drives.r_ohm(j) for j in j_names),
         'phase_ohm': tuple(drives.of(j)[1].r for j in j_names),
         'emf': tuple(drives.emf(j) for j in j_names),
-        'heat': tuple(drives.heat(j) for j in j_names),
+        'heat': tuple(thermals.heat(j) for j in j_names),
         'driven': tuple(drives.passive(j) is None for j in j_names),
         'armature': tuple(drives.armature(j) for j in j_names),
         'servo_armature': tuple(float(sv_of[j][3]) for j in j_names),

@@ -153,7 +153,7 @@ def test_a_scaled_figure_follows_similarity(r):
 
 def test_a_joint_dressed_in_nothing_is_bare(r):
     """`[cloth]` resolves omitted joints to `mechatronics.BARE` in stacks order; base states none bare."""
-    from machine.body import drives, mechatronics
+    from machine.body import mechatronics, thermals
     with open(os.path.join(mechatronics.ROBOTS, mechatronics.BASE + '.toml'), 'rb') as f:
         stated = tomllib.load(f)['cloth']
     build = mechatronics.robot(mechatronics.BASE)
@@ -164,8 +164,8 @@ def test_a_joint_dressed_in_nothing_is_bare(r):
             list(build['cloth']) == list(stated) + bare and set(build['cloth']) == set(build['stacks'])
             and all(build['cloth'][kind] == mechatronics.BARE for kind in bare)
             and all(build['cloth'][kind] == value for kind, value in stated.items()), list(build['cloth']))
-    r.check('the robot\'s drives read the table as resolved', drives.CLOTH_AIR == mechatronics.robot()['cloth'],
-            drives.CLOTH_AIR)
+    r.check('the robot\'s drives read the table as resolved', thermals.CLOTH_AIR == mechatronics.robot()['cloth'],
+            thermals.CLOTH_AIR)
 
 
 def test_the_specs_inputs_only_fall(r):
