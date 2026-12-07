@@ -10,6 +10,9 @@ METACOMPILER_RIG = 'test_metacompiler_rig.py'
 METACOMPILER_SOLVER = 'test_metacompiler_solver.py'
 #: The static solver held to a joint's fit: its bushes sized from its loads, a bought unit's drums (machine.solver.bushes).
 METACOMPILER_JOINTS = 'test_metacompiler_joints.py'
+#: The robot's pack held to its cells: a named cell's figures, its rest curve, its bus taken from and braked into (machine.body.battery).
+METACOMPILER_PACK = 'test_metacompiler_pack.py'
 
 #: The meta-compiler's suites, last of the structure family in every run.
-METACOMPILERS = (METACOMPILER, METACOMPILER_CRAFTS, METACOMPILER_RIG, METACOMPILER_SOLVER, METACOMPILER_JOINTS)
+METACOMPILERS = (METACOMPILER, METACOMPILER_CRAFTS, METACOMPILER_RIG, METACOMPILER_SOLVER, METACOMPILER_JOINTS,
+                 METACOMPILER_PACK)

@@ -49,14 +49,18 @@ CEILING = {
     # solid, its hips' roll's pair and its ankles' balls laid for its units: construction, none of it the
     # solver's to derive; 40: how high its hips' yaw units stand, over its folded thighs; 41: the reserve its
     # prints' derived sizes carry; 64: its one pack of power cells in one bay - its cell's mass, ohms and charge, its
-    # case, its mount - and what its trunk and its head hold as counted, where the stock's are lumps: construction
-    'machine/humanoids/gynoid_mesomorph_medium_bought.toml': 64,
+    # case, its mount - and what its trunk and its head hold as counted, where the stock's are lumps: construction;
+    # 62: its pack names its cell in the library, the cell's three figures gone from it
+    'machine/humanoids/gynoid_mesomorph_medium_bought.toml': 62,
     'machine/humanoids/gynoid_mesomorph_medium_coax.toml': 188,
     'machine/humanoids/gynoid_mesomorph_medium_packs.toml': 2,
     'machine/humanoids/gynoid_mesomorph_medium_performance.toml': 9,
     'machine/humanoids/gynoid_mesomorph_medium_r80.toml': 3,
     'machine/humanoids/gynoid_mesomorph_medium_s105.toml': 2,
     'machine/humanoids/gynoid_mesomorph_medium_s95.toml': 2,
+    # 35: a cell a pack is built of - its mass, charge, ohms, limits off its maker's sheet, and the fifteen points
+    # of its rest volts by the charge left off its maker's discharge curve: parts bought, what no solver derives
+    'machine/library/cells.toml': 35,
     'machine/library/control.toml': 7,
     # 11: datasheet wave-drive gearboxes (B, A, S, B45: diameter, ratio, efficiency, backlash, L10 life); 27: two
     # planetary gearboxes as bought on their motors (P36_96, P40_57), each its maker's table's eight figures -
@@ -65,7 +69,8 @@ CEILING = {
     # nose, what stands proud of its body's face at its output's end - its diameter, its length; 41: the screws
     # each's body is hung by - how many, their circle, their thread
     'machine/library/gearboxes.toml': 41,
-    'machine/library/inverters.toml': 40,
+    # 41: where a board's protection cuts in over what its bus is run at - the board's own, stated by its maker
+    'machine/library/inverters.toml': 41,
     # 64: the bus's robot hose ([hoses]: its radius, its weight, its two stiffnesses, its least bend, its damping)
     # and a board's leads ([leads]: a phase's, a bus's, a signal's - each its copper and its outside) - parts
     # bought, no other value tells; 81: what a print is screwed together with ([fasteners]: a thread's clearance

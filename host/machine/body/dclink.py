@@ -17,15 +17,14 @@ read at the step's start it fed back 22 A/V on the link's 6.9 a step and rang 60
 """
 import math
 
-from machine.body import drives, mechatronics
+from machine.body import battery, drives, mechatronics
 from machine.texts import kernel
 from machine.body.figure import JOINTS
 
 _PACK, _INVS = mechatronics.robot()['pack'], mechatronics.library()['inverters']
 _SHUNT = kernel.node('shunt-regenerative-bus-overvoltage', 'dc-bus')
-#: The robot's packs: their resistance, ohm, their BMS's most charge, A; its boards' DC link, F.
-PACK_OHM = _PACK['series'] * _PACK['cell_ohm'] / _PACK['parallel'] / len(_PACK['mounts'])
-CHARGE_A = _PACK['cell_charge_a'] * _PACK['parallel'] * len(_PACK['mounts'])
+#: The robot's packs: their resistance, ohm, their BMS's most charge, A (`battery`); its boards' DC link, F.
+PACK_OHM, CHARGE_A = battery.OHM, battery.CHARGE_A
 DRIVEN = [j for j in JOINTS if not drives.passive(j)]
 LINK_F = _PACK['board_link_f'] * len(DRIVEN)
 #: The bleed's onset and clamp, V, scaled to its packs and its boards' ceilings.

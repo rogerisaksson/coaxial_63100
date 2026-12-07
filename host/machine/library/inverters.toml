@@ -3,7 +3,8 @@
 # resolution and thermal/heatsink network. Voltage utilization, capacitive switching loss,
 # laminate J/K and K/W, switch-to-laminate K/W, current-loop bandwidth, SOA derating envelope
 # and fan curve are derived by the static meta-compilers (`machine.body.drives`, `mechatronics`,
-# `peripherals`, `aircraft.compile`).
+# `peripherals`, `aircraft.compile`). `volts` is the most the bus is run at, `trip_v` where the board's
+# protection cuts in over it.
 
 [coaxial_63100]
 disc_m = 0.100
@@ -14,6 +15,7 @@ deadtime_s = 0.5e-6
 kg = 0.2
 height_m = 0.015
 volts = 63.0
+trip_v = 65.0
 pwm_hz = 50000.0
 encoder_counts = 4096
 rds_ohm = 1.8e-3

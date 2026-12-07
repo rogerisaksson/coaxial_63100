@@ -60,7 +60,7 @@ ROBOT = os.environ.get('COAXIAL_ROBOT', STOCK)
 CRAFTS = os.environ.get('COAXIAL_CRAFTS', os.path.join(HERE, 'aircraft', 'crafts.toml'))
 #: Each part's file in a humanoid stack, and all parts files in `machine/library`.
 PARTS = ('motors', 'gearboxes', 'inverters')
-LIBRARY_PARTS = PARTS + ('propellers',)
+LIBRARY_PARTS = PARTS + ('propellers', 'cells')
 #: Clothing's insulation over bare air (`[cloth]`, ISO 9920) on a joint a build dresses in nothing: the identity.
 BARE = 1.0
 #: Canonical whole-body latent mode names (`ortho.MODES`, `compile`, `modal`).
@@ -426,6 +426,14 @@ def _resolve_linkage(link: dict) -> dict:
     return {**link, 'rods': rods}
 
 
+def _celled(name, pack, cells):
+    """A `[pack]` that names its `cell`: the library's cell's mass, charge, ohms, limits and rest curve are its
+    `cell_*`, in place of what cell a build under it carried."""
+    if pack['cell'] not in cells:
+        raise MachineError('%s: %s is no cell in the library (%s)' % (name, pack['cell'], ', '.join(cells)))
+    return {**pack, **{'cell_' + k: v for k, v in cells[pack['cell']].items()}}
+
+
 def robot(name=ROBOT, near: str | None = None) -> dict:
     """A robot's build (`machine/humanoids/<name>.toml` or a `.toml` path): its tables and its `stacks`,
     {kind: [motor, gearbox, inverter]} laid of its `[drives]` (`_stacks`), each part found in the library.
@@ -455,6 +463,8 @@ def robot(name=ROBOT, near: str | None = None) -> dict:
         build['figure'] = fig_d
     if 'linkage' in build:
         build['linkage'] = _resolve_linkage(build['linkage'])
+    if 'cell' in build.get('pack', {}):
+        build['pack'] = _celled(name, build['pack'], lib['cells'])
     for kind, stack in build['stacks'].items():
         for part, named in zip(PARTS, stack):
             if named not in lib[part]:

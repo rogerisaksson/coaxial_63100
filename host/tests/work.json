@@ -56,6 +56,7 @@
  "test_metacompiler.py": 191.9,
  "test_metacompiler_crafts.py": 24.8,
  "test_metacompiler_joints.py": 1.0,
+ "test_metacompiler_pack.py": 8.0,
  "test_metacompiler_rig.py": 203.1,
  "test_metacompiler_solver.py": 2.0,
  "test_mirrors.py": 1036.8,
