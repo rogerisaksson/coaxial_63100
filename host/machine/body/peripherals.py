@@ -223,7 +223,7 @@ def service(overrides=None) -> dict[str, Any]:
     """Service wear alarm bands and maintenance interval from gearbox, encoder and thermal limits."""
     srcs = mechatronics.body_sources() + (__file__, _compile.__file__,
                                           os.path.join(os.path.dirname(__file__), 'heat.py'))
-    out = dict(mechatronics.compiled('service_' + mechatronics.ROBOT, srcs, _service))
+    out = dict(mechatronics.compiled('service_' + mechatronics.cache_id(), srcs, _service))
     if overrides:
         out.update(overrides)
     return out
@@ -308,7 +308,7 @@ def identify() -> dict[str, Any]:
     """Compiled on-line wear, ridge correction, stand campaign and Newton-Euler sysid parameters."""
     srcs = mechatronics.body_sources() + (__file__, _compile.__file__,
                                           os.path.join(os.path.dirname(__file__), 'heat.py'))
-    return dict(mechatronics.compiled('identify_' + mechatronics.ROBOT, srcs, _identify))
+    return dict(mechatronics.compiled('identify_' + mechatronics.cache_id(), srcs, _identify))
 
 
 def _pendulum_d(m: float, length: float, k: float, loss: float, g: float) -> float:

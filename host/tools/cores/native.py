@@ -109,7 +109,7 @@ def current():
         return True
     from machine.body import mechatronics
     b_name = ('native_board' if mechatronics.ROBOT == mechatronics.STOCK
-              else 'native_board_' + mechatronics.ROBOT)
+              else 'native_board_' + mechatronics.cache_id())
     return (is_built(built(SOURCES), INCLUDES, b_name, EXTRA + tuple(FAST))
             and is_built(worlds.SOURCES, worlds.INCLUDES, 'native_world', FAST))
 
@@ -132,7 +132,7 @@ def _libraries():
                     pass                 # a live process holds it
             from machine.body import mechatronics
             b_name = ('native_board' if mechatronics.ROBOT == mechatronics.STOCK
-                      else 'native_board_' + mechatronics.ROBOT)
+                      else 'native_board_' + mechatronics.cache_id())
             board = cached(built(SOURCES), INCLUDES, b_name, EXTRA + tuple(FAST))[0]
             world = cached(worlds.SOURCES, worlds.INCLUDES, 'native_world', FAST)[0]
             _BUILT['board'], _BUILT['world'] = board, world

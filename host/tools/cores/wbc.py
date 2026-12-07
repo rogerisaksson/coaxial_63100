@@ -261,7 +261,7 @@ def typed(lib):
 def library():
     """The core built once a process for its sources' bytes, its model the robot's build's (`model.built`)."""
     from machine.body import mechatronics
-    name = 'wbc' if mechatronics.ROBOT == mechatronics.STOCK else 'wbc_' + mechatronics.ROBOT
+    name = 'wbc' if mechatronics.ROBOT == mechatronics.STOCK else 'wbc_' + mechatronics.cache_id()
     return typed(ctypes.CDLL(cached(built(SOURCES), INCLUDES, name, FLAGS)[0]))
 
 

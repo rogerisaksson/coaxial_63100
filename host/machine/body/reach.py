@@ -118,7 +118,7 @@ else:
     _SRCS = mechatronics.robot_sources() + (
         __file__, mechatronics.__file__, figure.__file__, drives.__file__,
         os.path.join(os.path.dirname(__file__), 'linkage.py'))
-    _LAID = mechatronics.compiled('reach_' + mechatronics.ROBOT, _SRCS, rows)
+    _LAID = mechatronics.compiled('reach_' + mechatronics.cache_id(), _SRCS, rows)
     LIMBS, YAW, ACROSS = _LAID['LIMBS'], _LAID['YAW'], _LAID['ACROSS']
     U0, DU, BACK, FORE = _LAID['U0'], _LAID['DU'], _LAID['BACK'], _LAID['FORE']
     SOLE, FOOT = _LAID['SOLE'], _LAID['FOOT']

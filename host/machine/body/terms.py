@@ -156,7 +156,7 @@ def _compiled():
     srcs = mechatronics.robot_sources() + (
         __file__, mechatronics.__file__, figure.__file__, drives.__file__,
         os.path.join(os.path.dirname(__file__), 'linkage.py'))
-    got = mechatronics.compiled('terms_' + mechatronics.ROBOT, srcs, build_it)
+    got = mechatronics.compiled('terms_' + mechatronics.cache_id(), srcs, build_it)
     return dict(got['TERMS']), got['TOWARD'], got['ABSENT'], got['LIMBS']
 
 

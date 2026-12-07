@@ -45,7 +45,7 @@ ANSWER = 4096
 
 #: The library a parent process built, loaded by its children as it is: Windows refuses to
 #: overwrite a DLL a live process holds. A build of its own (COAXIAL_ROBOT) under its own name: its model.
-BUILT = 'COAXIAL_FAKEBOARD' + ('' if mechatronics.ROBOT == mechatronics.STOCK else '_' + mechatronics.ROBOT.upper())
+BUILT = 'COAXIAL_FAKEBOARD' + ('' if mechatronics.ROBOT == mechatronics.STOCK else '_' + mechatronics.cache_id().upper())
 
 _LIB = []
 
@@ -58,7 +58,7 @@ def library():
             cc = find_cc()
             if cc is None:
                 raise RuntimeError('no C compiler for the fake board')
-            name = 'fakeboard' if mechatronics.ROBOT == mechatronics.STOCK else 'fakeboard_' + mechatronics.ROBOT
+            name = 'fakeboard' if mechatronics.ROBOT == mechatronics.STOCK else 'fakeboard_' + mechatronics.cache_id()
             path, _warnings = build(cc, built(SOURCES), INCLUDES, name)
             os.environ[BUILT] = path
         lib = ctypes.CDLL(path)

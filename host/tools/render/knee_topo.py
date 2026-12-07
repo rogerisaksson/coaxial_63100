@@ -20,14 +20,15 @@ from typing import Any
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+from machine.body import mechatronics  # noqa: E402
 from tools.render import knee_loads as kl  # noqa: E402
 
 #: The penalty, the filter's reach in voxels, the optimality step's largest move, its iterations, the void's share
 #: of the solid's modulus, Poisson's ratio.
 PENALTY, REACH, MOVE, ROUNDS, VOID, NU = 3.0, 1.6, 0.2, 60, 1e-6, 0.35
-#: The printed polymer across its layers as a share of along (knee_loads.ACROSS); its density, kg/m3 (CF-filled
-#: PC and PA datasheets: 1.2-1.3 t/m3).
-ACROSS_SHARE, DENSITY = kl.ACROSS, 1250.0
+#: The printed polymer across its layers as a share of along (knee_loads.ACROSS); its density, kg/m3: the printed
+#: frame's material's (`materials.toml`).
+ACROSS_SHARE, DENSITY = kl.ACROSS, float(mechatronics.materials()['paht_cf_kg_m3'])
 
 
 def unit(h):
