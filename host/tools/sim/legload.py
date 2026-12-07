@@ -5,6 +5,7 @@
     python -X utf8 tools/sim/legload.py [names ...] --all [--json]
     python -X utf8 tools/sim/legload.py [names ...] --table [--jobs N] [--json]     # --json: its rows too
     python -X utf8 tools/sim/legload.py --table --write      # the build's loads laid (machine/body/loads/)
+    python -X utf8 tools/sim/legload.py --own                # those loads against each unit's own bearing (`own`)
 
 Each scenario (`scenarios.SCENARIOS`) runs as falls.py runs it. Each pass, MuJoCo's interaction force of each outer
 segment (OUTER: the shank, the forearm) with the one before it (`cfrc_int`, after `mj_rnePostConstraint`) is moved
@@ -216,6 +217,25 @@ def text(told, rows):
     return '\n'.join(lines) + '\n'
 
 
+def own(table=None):
+    """{joint: (along N, across N, tilt N m, its unit's own (along, across) N or None)}: what crossed each joint
+    of the build's loads (`mechatronics.load_table`, or `table`) along the joint's own axis, across it and about
+    the two axes across it - a bearing on that axis bears all three -, beside what its drive's own output bearing
+    may bear as its maker states it (its gearbox's `bearing_n`; a moment no maker states), None where none is."""
+    import math
+    from machine.body import drives, mechatronics
+    from machine.body.figure import SEGMENTS
+    axes = {j.split('_', 1)[1] if j.startswith(('left_', 'right_')) else j: 'xyz'.index(axis)
+            for segment in SEGMENTS for j, axis, _way in segment[2]}
+    boxes, out = mechatronics.library()['gearboxes'], {}
+    for joint, row in (mechatronics.load_table() if table is None else table).items():
+        k, may = axes[joint], boxes[drives.STACKS[joint][1]].get('bearing_n')
+        force, moment = ([abs(float(v)) for v in row[key]] for key in ('force', 'moment'))
+        out[joint] = (force[k], math.hypot(*(force[i] for i in range(3) if i != k)),
+                      math.hypot(*(moment[i] for i in range(3) if i != k)), tuple(may) if may else None)
+    return out
+
+
 def path(robot):
     """Where a build's loads file lies."""
     from machine.body import mechatronics
@@ -309,8 +329,15 @@ def main(argv=None):
     parser.add_argument('--all', action='store_true')
     parser.add_argument('--table', action='store_true')
     parser.add_argument('--write', action='store_true', help="with --table: the build's loads file laid")
+    parser.add_argument('--own', action='store_true', help="the build's loads against its units' own bearings")
     parser.add_argument('--jobs', type=int, default=8)
     args = parser.parse_args(argv)
+    if args.own:
+        for joint, (along, across, tilt, may) in own().items():
+            print('%-10s along %5.0f | across %5.0f N | tilt %4.0f N m | its unit %s' % (
+                joint, along, across, tilt, 'states none' if may is None else 'bears %.0f | %.0f N: x%.2f' % (
+                    may + (min(may[0] / max(along, 1e-9), may[1] / max(across, 1e-9)),))))
+        return 0
     if args.table:
         from tools.sim import scenarios
         rows = _tabled(args.names or list(scenarios.SCENARIOS), args.jobs)

@@ -183,6 +183,24 @@ def test_each_drive_is_held(report):
     report.check('every drive held', not loose, '%s held by nothing' % loose)
 
 
+def test_a_joint_is_told_against_its_units_own_bearing(report):
+    """`tools.sim.legload.own` on a load made up: what crosses a joint along its axis, across it and about the two
+    axes across it, beside what its unit's maker lets the output's own bearing bear - none where none is stated."""
+    import math
+    from machine.body import drives, mechatronics
+    from tools.sim import legload as ll
+    boxes = mechatronics.library()['gearboxes']
+    along, across, tilt, may = ll.own({'knee': {'force': [3.0, -4.0, 12.0], 'moment': [5.0, 3.0, -4.0]}})['knee']
+    report.check("a knee's loads along its axis, across it and about the axes across it",
+                 (along, tilt) == (3.0, 5.0) and abs(across - math.hypot(4.0, 12.0)) < 1e-9, (along, across, tilt))
+    row = boxes[drives.STACKS['knee'][1]].get('bearing_n')
+    report.check("beside its unit's own bearing's, none where its maker states none",
+                 may == (tuple(row) if row else None), may)
+    stated = [b['bearing_n'] for b in boxes.values() if 'bearing_n' in b]
+    report.check('a bearing states two loads, the one across no less than the one along',
+                 bool(stated) and all(len(b) == 2 and 0.0 < b[0] <= b[1] for b in stated), stated)
+
+
 def test_a_gearbox_has_play(report):
     """BOXED: rotor crosses backlash free, winds up `tau / wind`, crosses play on reversal."""
     from machine.body import drives, figure
@@ -385,7 +403,7 @@ def test_the_referee_and_the_robots_averages_in_c(report):
 ROSTER = (test_the_robots_tiers_by_the_machine, test_the_referee_and_the_robots_averages_in_c, test_every_build_runs_the_robot, test_the_robots_gait_is_stated_on_it, test_a_virtual_body_is_told, test_a_leg_by_its_foot, test_a_body_with_mass_is_fitted,
           test_dressed_or_bare, test_the_robots_views_draw, test_the_robots_skeleton_collides,
           test_each_drive_turns_from_its_gearbox, test_each_drive_is_held,
-          test_a_gearbox_has_play)
+          test_a_joint_is_told_against_its_units_own_bearing, test_a_gearbox_has_play)
 
 
 def main(argv=None):

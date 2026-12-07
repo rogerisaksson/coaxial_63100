@@ -58,8 +58,9 @@ CEILING = {
     'machine/library/control.toml': 7,
     # 11: datasheet wave-drive gearboxes (B, A, S, B45: diameter, ratio, efficiency, backlash, L10 life); 27: two
     # planetary gearboxes as bought on their motors (P36_96, P40_57), each its maker's table's eight figures -
-    # its mass and its momentary torque with them, stated where the wave boxes' are derived
-    'machine/library/gearboxes.toml': 27,
+    # its mass and its momentary torque with them, stated where the wave boxes' are derived; 31: each's output's
+    # own bearing's two loads, as its maker states them - what no solver derives of a bought unit
+    'machine/library/gearboxes.toml': 31,
     'machine/library/inverters.toml': 40,
     # 64: the bus's robot hose ([hoses]: its radius, its weight, its two stiffnesses, its least bend, its damping)
     # and a board's leads ([leads]: a phase's, a bus's, a signal's - each its copper and its outside) - parts
