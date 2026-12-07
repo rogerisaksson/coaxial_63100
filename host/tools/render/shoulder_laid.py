@@ -126,7 +126,9 @@ def _spool():
 
 @functools.lru_cache(maxsize=None)
 def laid():
-    """The pitch drive's layout, m, pivot at 0: boardless MN6007 + B on Stage 1's concentric arbor."""
+    """The pitch drive's layout, m, pivot at 0: boardless MN6007 + B on Stage 1's concentric arbor - or, where the
+    build bays its board nowhere (`drives.board`), with that board on its motor's back under a guard (`board`)."""
+    from machine.body import drives
     from tools.render import covered as cv
     sz, st, lean = sizes(), stack(), pivot()[1]
     tight, ends, most, least, (start, mouth), cant = _spool()
@@ -139,8 +141,14 @@ def laid():
     can, ring = st['motor'][0], st['gear'][0]
     grip = (out['motor'][0] + 0.002, out['house'][1])
     wall = 1e-3 * sized.band(_gripped(out, grip)[1], 1e3 * can, 1e3 * (grip[1] - grip[0]))
-    face = out['motor'][0] - 0.003 - cv.WALL_M
-    guard = (face, out['motor'][0] + 0.001, can + wall)
+    if drives.board('left_shoulder') is None:            # coaxial: the board a lid's wall and a millimetre off its
+        back = out['motor'][0] - cv.WALL_M - 0.001      # motor's back, the guard over both
+        out['board'] = (back - st['board'][1], back)
+        face = out['board'][0] - em.ROTOR_AIR - cv.WALL_M
+        guard = cv.span(face, out['motor'][0], st['board'][0], can + wall)
+    else:
+        face = out['motor'][0] - 0.003 - cv.WALL_M
+        guard = (face, out['motor'][0] + 0.001, can + wall)
     bore = wound()[1] + AIR_M
     saddle_h = 0.011
     top_arm = can + wall + saddle_h

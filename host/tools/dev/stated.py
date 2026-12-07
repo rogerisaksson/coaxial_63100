@@ -52,8 +52,9 @@ CEILING = {
     # prints' derived sizes carry; 64: its one pack of power cells in one bay - its cell's mass, ohms and charge, its
     # case, its mount - and what its trunk and its head hold as counted, where the stock's are lumps: construction;
     # 62: its pack names its cell in the library, the cell's three figures gone from it; 63: the volts its pack's
-    # BMS stops its charge at, what the robot calls full - a setting of the pack's, none the solver derives
-    'machine/humanoids/gynoid_mesomorph_medium_bought.toml': 63,
+    # BMS stops its charge at, what the robot calls full - a setting of the pack's, none the solver derives; 65:
+    # the spine's and the shoulders' boards on their own units' backs, no bay - where a board sits is construction
+    'machine/humanoids/gynoid_mesomorph_medium_bought.toml': 65,
     'machine/humanoids/gynoid_mesomorph_medium_coax.toml': 188,
     'machine/humanoids/gynoid_mesomorph_medium_packs.toml': 2,
     'machine/humanoids/gynoid_mesomorph_medium_performance.toml': 9,

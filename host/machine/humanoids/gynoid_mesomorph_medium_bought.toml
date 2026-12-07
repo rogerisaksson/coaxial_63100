@@ -38,6 +38,12 @@ ankle = { ball_x = 0.039 }
 [mounts]
 hip_yaw = { along_m = 0.129 }
 
+# Every board on its own unit's back, coaxial with its motor and its gearbox: no bay on the back for the spine's
+# or the shoulders' - the chest's back is the trunk's drives' and the pack's.
+[boards]
+spine = false
+shoulder = false
+
 # One pack where the stock carries two, in its left bay, the right one left free for a second: 15S2P of the
 # library's power cell (`library/cells.toml`: 4.5 A h, 70 g, its maker's rest curve). Full is its BMS's setting:
 # charged to 60 V and balanced from there or sooner, 4.0 V a cell, 0.83 of the cells' charge - kept near 0.8, their

@@ -136,14 +136,19 @@ def _housing(lay, can, ring):
 
 @functools.lru_cache(maxsize=None)
 def turning():
-    """{name: tris} of Stage 2's rotor at `turn = 0, roll = 0`: boardless MN6007 + B, slim endcap, housing & arm foot."""
+    """{name: tris} of Stage 2's rotor at `turn = 0, roll = 0`: boardless MN6007 + B, slim endcap, housing & arm foot
+    - the build's board on the motor's back under its guard where the layout has one (`shoulder_laid.laid`)."""
     lay, st = sl.laid(), sl.stack()
     can, ring, tube = st['motor'][0], st['gear'][0], lay['tube']
     (m0, m1), (h0, _h1), out = lay['motor'], lay['house'], lay['band'][2]
     drive = em._drum(can, m0, m1, em.SERVO) + em._drum(ring, h0, lay['ring'][1], em.GEAR)
     g0, g1, g_out = lay['guard']
-    guard = [(t, cv.BLACK) for t, _c in cl.turned([(g0 + cv.WALL_M, can + 0.0005, g_out),
-                                                   (g1, can + 0.0005, g_out)], None)]
+    within = can + 0.0005
+    if 'board' in lay:                                   # the build's board on the motor's back, the guard round it
+        drive += em._drum(st['board'][0], lay['board'][0], lay['board'][1], em.BOARD)
+        within = g_out - cv.WALL_M
+    guard = [(t, cv.BLACK) for t, _c in cl.turned([(g0 + cv.WALL_M, within, g_out),
+                                                   (g1, within, g_out)], None)]
     lid = em._drum(g_out, g0, g0 + cv.WALL_M, cv.BLACK)
     e = tube - 0.0012 - em.BORE_R - 0.003
     dress, limb = em._limb(-lay['down'], -1.0, tube, -e, 'torx', False)
@@ -225,7 +230,8 @@ def main(argv=None):
     for i, (turn, yaw, pitch) in enumerate(views):
         tris = [t for part in posed(turn, 0.0, chest=True).values() for t in part]
         sheet.paste(m.draw(tris, yaw=yaw, pitch=pitch, px=760, half=0.18, centre=(0.04, -0.04, -0.04)), (760 * i, 40))
-    ImageDraw.Draw(sheet).text((12, 10), 'shoulder pitch (boardless): rest ahead | behind | stops %.0f and %.0f deg'
+    ImageDraw.Draw(sheet).text((12, 10), 'shoulder pitch (%s): rest ahead | behind | stops %%.0f and %%.0f deg'
+                               % ('its board on its motor' if 'board' in sl.laid() else 'boardless')
                                % (lo, hi), fill=(235, 235, 235))
     sheet.save(args.out)
     print(args.out, 'travel %.0f .. %.0f deg' % (lo, hi))

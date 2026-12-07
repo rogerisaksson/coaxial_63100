@@ -21,6 +21,7 @@ import sys
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+from machine.body import drives  # noqa: E402
 from tools.render import chain  # noqa: E402
 from tools.render import covered as cv  # noqa: E402
 from tools.render import elbow_mount as em  # noqa: E402
@@ -77,8 +78,9 @@ def _trunk():
     return {name: tc.links()[link][name] for name, (link, _way) in tc.PRINTS.items()}
 
 
-#: (name, way, count) of each printed PAHT-CF piece of the arms, shoulders, neck and torso bay (`upper`).
-UPPER_PIECES = (
+#: (name, way, count) of each printed PAHT-CF piece of the arms, shoulders, neck and torso bay (`upper`) - the
+#: shoulders' boards' bay's where the build bays them (`drives.board`), none where they ride their own motors.
+UPPER_PIECES: tuple = (
     ('elbow stator band', IN, 2), ('elbow stator saddle', (0.0, -1.0, 0.0), 2), ('elbow rotor clamp', IN, 2),
     ('elbow cover', X, 2), ('elbow lid', X, 2), ('elbow foot', Y, 2), ('forearm head', (0.0, -1.0, 0.0), 2),
     ('crossbar foot', X, 2), ('shoulder block', IN, 2), ('shoulder housing', X, 2), ('arm saddle', X, 2),
@@ -88,6 +90,8 @@ UPPER_PIECES = (
     ('torso block', X, 1), ('neck band', X, 1), ('spine foot', (0.0, -1.0, 0.0), 1), ('bay puck', Z, 1),
     ('bay clamp', Y, 1), ('bay guard', Z, 1), ('bay lid', Z, 1), ('shoulder bay guard', X, 2),
     ('shoulder bay lid', X, 2), ('neck cheek', X, 1), ('neck crown', Y, 1), ('neck shoe', X, 1))
+if drives.board('left_shoulder') is None:
+    UPPER_PIECES = tuple(row for row in UPPER_PIECES if not row[0].startswith('shoulder bay'))
 
 
 def upper():

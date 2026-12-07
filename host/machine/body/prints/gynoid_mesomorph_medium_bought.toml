@@ -2,7 +2,7 @@
 # Each printed piece as the build prints it (its `[frame]`): the link it rides, how many the robot takes (2: the right
 # side's the left's mirror), its mass kg, its centre m and its inertia about it (ixx, iyy, izz, ixy, ixz,
 # iyz) kg m^2 in that link's frame, the robot at rest, and whether it sits on carbon - a limb's tube, the
-# foot's plate -, where the build bonds it. 127 pieces, 9.962 kg the robot, 14 of them bonded.
+# foot's plate -, where the build bonds it. 125 pieces, 9.926 kg the robot, 14 of them bonded.
 
 ["block"]
 on = "left_hip_yaw"
@@ -484,22 +484,6 @@ at = [0.0477, 0.2130, 0.0496]
 inertia = [0.00287194, 0.00167151, 0.00235745, 0.00013340, -0.00028993, 0.00006723]
 bonded = false
 
-["upper shoulder bay guard"]
-on = "torso"
-sides = 1
-kg = 0.0271
-at = [0.0001, 0.2401, -0.0439]
-inertia = [0.00007317, 0.00015537, 0.00015507, -0.00000002, 0.00000001, -0.00000002]
-bonded = false
-
-["upper shoulder bay lid"]
-on = "torso"
-sides = 1
-kg = 0.0564
-at = [0.0003, 0.2400, -0.0440]
-inertia = [0.00007955, 0.00035687, 0.00035688, -0.00000001, 0.00000000, -0.00000001]
-bonded = false
-
 ["upper shoulder block"]
 on = "torso"
 sides = 2
@@ -511,9 +495,9 @@ bonded = false
 ["upper shoulder guard"]
 on = "left_upper_arm"
 sides = 2
-kg = 0.0087
-at = [0.0676, 0.0000, 0.0000]
-inertia = [0.00002430, 0.00001216, 0.00001216, 0.00000000, 0.00000000, 0.00000000]
+kg = 0.0258
+at = [0.0750, 0.0002, 0.0000]
+inertia = [0.00008871, 0.00004588, 0.00004539, 0.00000000, 0.00000000, -0.00000004]
 bonded = false
 
 ["upper shoulder housing"]
@@ -527,9 +511,9 @@ bonded = false
 ["upper shoulder lid"]
 on = "left_upper_arm"
 sides = 2
-kg = 0.0293
-at = [0.0712, -0.0002, 0.0001]
-inertia = [0.00004937, 0.00002469, 0.00002473, 0.00000001, 0.00000000, -0.00000009]
+kg = 0.0357
+at = [0.0893, 0.0000, 0.0000]
+inertia = [0.00006393, 0.00003199, 0.00003199, 0.00000000, 0.00000000, 0.00000000]
 bonded = false
 
 ["upper spine foot"]
