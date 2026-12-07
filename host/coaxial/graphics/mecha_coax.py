@@ -255,7 +255,7 @@ def _anchors():
     from tools.render import trunk_laid as tl
     j_tr = np.asarray(tl.joint()[0], float)
     cranks: Any = tl.cranked(0.0, 0.0)
-    off_t = np.array([0.0, tl.RAISED_M, 0.0])
+    off_t = np.array([0.0, tl.raised(), 0.0])
     out = {
         'coaxrod_spine': ('pelvis', j_tr + cranks[0][2], 'torso', off_t + cranks[0][1]),
         'coaxrod_spine_roll': ('pelvis', j_tr + cranks[1][2], 'torso', off_t + cranks[1][1]),
@@ -357,7 +357,7 @@ def parts(bare=False, dressed=False, liked: Any = None):
         seg_meshes['right_foot'] = _mirror(m['foot_bare_l'])
     out: list[Any] = [(s[0], s[1], s[2], s[3], s[4], seg_meshes[s[0]]) for s in figure.SEGMENTS]
     out += [(n, p, j, at, 0.0, empty) for n, p, j, at, _ms in drums.stages()]
-    j_tr, off_tr = tuple(float(v) for v in tl.joint()[0]), (0.0, tl.RAISED_M, 0.0)
+    j_tr, off_tr = tuple(float(v) for v in tl.joint()[0]), (0.0, tl.raised(), 0.0)
     out += [
         ('coax_trunk_pelvis', 'pelvis', (), j_tr, 0.0, m['trunk_pelvis']),
         ('coax_trunk_cross', 'spine', (), off_tr, 0.0, m['trunk_cross']),

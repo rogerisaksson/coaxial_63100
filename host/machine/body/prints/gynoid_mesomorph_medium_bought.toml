@@ -2,7 +2,7 @@
 # Each printed piece as the build prints it (its `[frame]`): the link it rides, how many the robot takes (2: the right
 # side's the left's mirror), its mass kg, its centre m and its inertia about it (ixx, iyy, izz, ixy, ixz,
 # iyz) kg m^2 in that link's frame, the robot at rest, and whether it sits on carbon - a limb's tube, the
-# foot's plate -, where the build bonds it. 127 pieces, 9.782 kg the robot, 14 of them bonded.
+# foot's plate -, where the build bonds it. 127 pieces, 9.962 kg the robot, 14 of them bonded.
 
 ["block"]
 on = "left_hip_yaw"
@@ -256,7 +256,7 @@ bonded = false
 on = "torso"
 sides = 1
 kg = 0.0604
-at = [0.0189, 0.1424, 0.0031]
+at = [0.0189, 0.1769, 0.0031]
 inertia = [0.00016937, 0.00009958, 0.00009790, 0.00000057, -0.00000002, 0.00000003]
 bonded = false
 
@@ -264,7 +264,7 @@ bonded = false
 on = "torso"
 sides = 1
 kg = 0.0442
-at = [-0.0259, 0.1420, 0.0030]
+at = [-0.0259, 0.1766, 0.0030]
 inertia = [0.00011961, 0.00006475, 0.00006471, 0.00000000, 0.00000000, 0.00000003]
 bonded = false
 
@@ -272,7 +272,7 @@ bonded = false
 on = "torso"
 sides = 2
 kg = 0.0808
-at = [0.0628, 0.1660, -0.0285]
+at = [0.0628, 0.2006, -0.0285]
 inertia = [0.00017079, 0.00009840, 0.00007680, -0.00000192, 0.00000248, 0.00004253]
 bonded = false
 
@@ -280,7 +280,7 @@ bonded = false
 on = "torso"
 sides = 1
 kg = 0.0169
-at = [0.0002, 0.2029, 0.0047]
+at = [0.0002, 0.2374, 0.0047]
 inertia = [0.00000674, 0.00001134, 0.00000517, 0.00000000, 0.00000000, 0.00000009]
 bonded = false
 
@@ -295,9 +295,9 @@ bonded = false
 ["trunk yoke"]
 on = "pelvis"
 sides = 1
-kg = 0.4074
-at = [0.0000, 0.1516, -0.0618]
-inertia = [0.00058809, 0.00093562, 0.00065061, 0.00000001, 0.00000270, 0.00006221]
+kg = 0.5881
+at = [0.0000, 0.1703, -0.0516]
+inertia = [0.00122963, 0.00133744, 0.00109711, -0.00000044, 0.00000225, 0.00028484]
 bonded = false
 
 ["upper arm saddle"]

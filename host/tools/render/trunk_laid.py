@@ -26,9 +26,10 @@ for both of the travel's corners, does not carry as drawn - x0.89 at its notch's
 it stands on the web, on 3 mm voxels - and stands drawn; it stands on the web alone, 18 mm deep
 between the hips' yokes' sweeps, and the trunk's moment passes through it; the leaves' give along a rod is the
 calf's, not laid for the trunk; the cardan's cross's block and a rod's two collars are steel; the joint stands
-RAISED_M over where the build's software bends the trunk, the pitch before the roll, the waist's turn gone - the
+`raised` over where the build's software bends the trunk, the pitch before the roll, the waist's turn gone - the
 build's spec and what runs on it are untouched; no screws, no bus.
 """
+import functools
 import math
 import os
 import sys
@@ -36,11 +37,13 @@ import sys
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-#: How far over the build's torso's anchor the joint's middle stands, m: 175 mm over the pelvis's middle. From
-#: there the chest's drives clear the hips' yaw drives' tops bowed 85 deg and leant 35 (5.5 mm; 0.6 at 160 mm),
-#: the pelvis's pins and the rods' low ends the hips' links by 32 mm; and frame by frame through the twelve
-#: scenarios that bow or sit, the drives keep 89 mm or more off the hips' links as each scenario holds them.
-RAISED_M = 0.055
+#: How far over the hips' yaw drives' tops the joint's middle stands, m - on the stock 175 mm over the pelvis's
+#: middle. From there the chest's drives clear the hips' yaw drives' tops bowed 85 deg and leant 35 (5.5 mm; 0.6
+#: at 15 mm less), the pelvis's pins and the rods' low ends the hips' links by 32 mm, and the pelvis's yoke's base
+#: has its depth over the yaw drives it stands on; frame by frame through the twelve scenarios that bow or sit,
+#: the drives keep 89 mm or more off the hips' links as each scenario holds them. A build whose yaw drives stand
+#: higher has its joint as much higher (`raised`).
+OVER_M = 0.09154
 #: A drive's hub on the chest (x: its crank's pin's middle, outboard of its gable and its crank's plate; y; z), a
 #: crank's radius, m, and its bearing at rest, deg from straight back toward up; the pelvis's pin's middle (x, y,
 #: z), m. A search over these eight (differential evolution, 27 poses of the travel, the calf's 77 N m a drive)
@@ -57,11 +60,21 @@ HUB, CRANK, BALL = (0.093, 0.087, 0.003), (0.080, 37.5), (0.095, -0.015, -0.085)
 LEVER = 0.42
 
 
+@functools.cache
+def raised():
+    """How far over the build's torso's anchor the joint's middle stands, m, to the micrometre: OVER_M over its
+    hips' yaw drives' tops (`hip_laid.stacks`)."""
+    from machine.body.figure import SEGMENTS
+    from tools.render import hip_laid as hl
+    at = {s[0]: s[3] for s in SEGMENTS}
+    return round(at['left_thigh'][1] + hl.stacks()['yaw']['motor'][1] + OVER_M - at['torso'][1], 6)
+
+
 def joint():
     """(The joint's middle, the left hip's) in the pelvis's frame, m."""
     from machine.body.figure import SEGMENTS
     at = {s[0]: s[3] for s in SEGMENTS}
-    return (at['torso'][0], at['torso'][1] + RAISED_M, at['torso'][2]), at['left_thigh']
+    return (at['torso'][0], at['torso'][1] + raised(), at['torso'][2]), at['left_thigh']
 
 
 def drive():

@@ -86,7 +86,7 @@ def _seat_y():
 
 def seat():
     """How far over the build's torso's anchor the spine's tube's low end stands on the seat, m."""
-    return tl.RAISED_M + _seat_y() + nl.SEAT_M
+    return tl.raised() + _seat_y() + nl.SEAT_M
 
 
 def _pair():
@@ -249,7 +249,7 @@ def posed(roll=0.0, pitch=0.0):
 def _bay():
     """{part: tris} of the neck's and the head's boards' bay on the chest's tube, the joint's frame, upright."""
     from tools.render import neck_mount as nm
-    return {name: [(tri - (0.0, tl.RAISED_M, 0.0), c) for tri, c in tris] for name, tris in nm.still().items()
+    return {name: [(tri - (0.0, tl.raised(), 0.0), c) for tri, c in tris] for name, tris in nm.still().items()
             if name.startswith('bay')}
 
 

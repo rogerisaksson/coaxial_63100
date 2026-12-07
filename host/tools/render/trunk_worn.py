@@ -36,9 +36,9 @@ def _carried_cached(robot):
     out = {'trunk ' + name: tris for name, tris in tc.links()['chest'].items() if name != 'tube'}
     for name, tris in nm.posed(low=tc.seat()).items():
         if not name.endswith(' shoulder'):
-            out['neck ' + name] = [(tri - (0.0, tl.RAISED_M, 0.0), c) for tri, c in tris]
+            out['neck ' + name] = [(tri - (0.0, tl.raised(), 0.0), c) for tri, c in tris]
     for side, right in (('left', False), ('right', True)):
-        out[side + ' pectoral'] = [(tri - (0.0, tl.RAISED_M, 0.0), c)
+        out[side + ' pectoral'] = [(tri - (0.0, tl.raised(), 0.0), c)
                                    for tri, c in sr.chest(0.0, right=right)['pectoral']]
     return {k: tuple(v) for k, v in out.items()}
 
@@ -75,7 +75,7 @@ def _guards_cached(robot, like):
     _ = robot
     if not like:
         return ()
-    got = lw.worn(_carried(), {'torso': np.array((0.0, -tl.RAISED_M, 0.0))}, {'torso': 'neck spine'},
+    got = lw.worn(_carried(), {'torso': np.array((0.0, -tl.raised(), 0.0))}, {'torso': 'neck spine'},
                   {'torso': _swept()})
     return tuple(got.get('torso', ()))
 
