@@ -30,10 +30,8 @@ def checks():
     (fx, fy, fz), (mx, my, mz) = ld['force'], ld['moment']
     pitch = hl.stacks()['pitch']
     out = {}
-    wide, thick = 1e3 * (hl.ARM_Z[1] - hl.ARM_Z[0]), 1e3 * hl.ARM_M
-    bent = 6.0 * mz / (wide * thick ** 2) + 6.0 * mx / (thick * wide ** 2) + fy / (wide * thick)
-    shear = my * (3.0 * wide + 1.8 * thick) / (wide * wide * thick * thick)
-    out['arm'] = (bent / 2.0 + math.hypot(bent / 2.0, shear), allow)
+    thick = 1e3 * hl.ARM_M
+    out['arm'] = (hl.armed(hl.ARM_M), allow)
     reach = 1e3 * (pitch['gear'][1] + hl.arm_x() + 0.5 * hl.ARM_M) + 9.0        # the arm's middle to the tube's line
     # The knuckle between the tube and the arm, its section whole - the jog, its chin, its swell -: bent about both,
     # twisted by the swing and pulled at once. The arm's foot at the knuckle's upper screws, its pad on: one section.

@@ -1,17 +1,17 @@
 # written by tools/sim/legload.py --table --write, not by hand
-# What each joint of the build bore through the scenarios the robot stood (58 of 75): the most of its mean
+# What each joint of the build bore through the scenarios the robot stood (57 of 75): the most of its mean
 # over 20 ms on end - force along and moment about its outer segment's x, y and z, N and N m - and the
 # scenario of each (`at`).
 # What an earlier lay bore more of is kept, by that lay's scenario (`--keep`).
 
 [knee]
-force = [299, 1803, 1122]
-moment = [164, 58, 182]
-at = ["tree", "tripping_forward", "edge_tripping_backwards", "bed_foot", "ice_told", "tree"]
+force = [299, 2108, 1122]
+moment = [183, 108, 182]
+at = ["tree", "slope_down", "edge_tripping_backwards", "lodge_down", "slope_down", "tree"]
 
 [elbow]
 force = [1134, 1027, 1116]
-moment = [60, 35, 138]
+moment = [60, 40, 138]
 at = ["tripping_forward", "mattress", "mattress", "chair", "mattress", "tripping_forward"]
 
 [hip_yaw]
@@ -25,19 +25,19 @@ moment = [166, 178, 193]
 at = ["bed_leg", "bed_leg", "tripping_forward", "tripping_forward", "tree", "running_jump"]
 
 [hip]
-force = [1394, 1599, 1869]
+force = [1394, 1870, 1869]
 moment = [166, 181, 184]
-at = ["bed_leg", "tripping_forward", "bed_leg", "tripping_forward", "tree", "tree"]
+at = ["bed_leg", "slope_down", "bed_leg", "tripping_forward", "tree", "tree"]
 
 [spine_roll]
-force = [2048, 1247, 758]
-moment = [159, 101, 142]
-at = ["bed_leg", "bed_leg", "bed_leg", "mattress", "turning_in_bed", "ice_told"]
+force = [2048, 1435, 758]
+moment = [225, 101, 142]
+at = ["bed_leg", "bed_leg", "bed_leg", "slope_down", "turning_in_bed", "ice_told"]
 
 [spine]
-force = [2207, 1240, 1193]
-moment = [167, 96, 143]
-at = ["bed_leg", "bed_leg", "tree", "mattress", "bed_leg", "ice_told"]
+force = [2207, 1570, 1193]
+moment = [190, 96, 143]
+at = ["bed_leg", "bed_leg", "tree", "slope_down", "bed_leg", "ice_told"]
 
 [neck]
 force = [259, 2462, 266]
@@ -51,5 +51,5 @@ at = ["tree", "mattress", "tree", "mattress", "tree", "tree"]
 
 [shoulder]
 force = [1344, 908, 427]
-moment = [129, 57, 446]
-at = ["turning_in_bed", "mattress", "mattress", "mattress", "bed_leg", "tripping_forward"]
+moment = [129, 62, 446]
+at = ["turning_in_bed", "mattress", "mattress", "mattress", "mattress", "tripping_forward"]

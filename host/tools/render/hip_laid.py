@@ -21,7 +21,8 @@ in under the cradle to the thigh's tube's spigot: a neck, as a thigh bone's, rou
 its drive's own peak; `hip_held.checks` holds each member to them by hand. A joint on a bought unit turns on its own
 bearing (`caught`): its hub's cap as its catch is sized, the keeper round it still - the yoke's bore, its cheeks, the
 thigh's head and the block's screws follow the hubs and the pinion (`bore`, `cheek`, `block_at`, `arm_x`, `slot`), its
-fins the yaw drive's body (`fin`), and its crown is as thick as the hub's tilt asks (`crown`).
+fins the yaw drive's body (`fin`), its cheeks rise where no keeper stands (`ribbed`), and its crown and the thigh's
+arm are as thick as the hip's loads ask (`crown`, `arm_m`).
 """
 import math
 import os
@@ -71,12 +72,12 @@ SADDLE_M, SADDLE_Y, STEM_M = 0.003, 0.044, 0.012
 #: ahead of the yaw's axis the crown reaches, round its hub's screws' heads.
 CROWN_M, HUB_R, CHEEK_M, BORE_M, CROWN_Z = 0.014, 0.028, 0.030, 0.0022, 0.0245
 #: The thigh's neck: the arm's inner face inboard of the gearbox's end (beside the output ring's skirt; `arm_x`), its
-#: thickness - its head on the hub's face as thick but for that -, its head's radius past its ring's (`head`) - the
+#: least thickness (`arm_m`) - its head on the hub's face as thick but for that -, its head's radius past its ring's - the
 #: yaw's crown passes 2.9 mm over it at the arm's outer face, 1.9 over one a millimetre more -, where it widens from its head (the
 #: reach from the hip's axis), its back there - the roll's plate, swung back, passes 50 mm behind the axis 40..48 mm
 #: down - and its z behind and ahead of that axis below; the jog's reach (from, to), its z and how much of its
 #: back top corner is cut off; m.
-ARM_IN, ARM_M, HEAD_M, ARM_FROM, ARM_NECK, ARM_Z = 0.004, 0.033, 0.002, 0.058, -0.047, (-0.058, 0.006)
+ARM_IN, ARM_MIN, HEAD_M, ARM_FROM, ARM_NECK, ARM_Z = 0.004, 0.033, 0.002, 0.058, -0.047, (-0.058, 0.006)
 JOG, JOG_Z, JOG_CUT = (0.106, 0.156), (-0.034, 0.0), 0.014
 #: Where the knuckle may be more than the jog, by what sweeps past the thigh through every pose asked (each other
 #: link's points in the thigh's frame, 2.5 deg of pitch a step, cells of 2 mm): ahead of it the pelvis's yaw band
@@ -161,11 +162,16 @@ def bore():
 
 def cheek():
     """(from x, to x, up to y) m of the yoke's cheeks either side of the yaw's hub: from its bore's half millimetre,
-    CHEEK_M wide, up to AIR_M under what stands still over them - the yaw drive's body, or the keeper round its hub
-    (`caught`) -, no lower than the hub's face."""
-    yaw, inner, fit = stacks()['yaw'], _half(bore()), caught('hip_yaw')
-    over = yaw['motor'][0] - (fit['ring'][3] if fit else 0.0)
-    return inner, round(inner + CHEEK_M, 6), max(_half(over - AIR_M), yaw['gear'][0])
+    CHEEK_M wide, up to AIR_M under the yaw drive's body - over the crown only as near the yaw's axis as `ribbed`."""
+    yaw, inner = stacks()['yaw'], _half(bore())
+    return inner, round(inner + CHEEK_M, 6), _half(yaw['motor'][0] - AIR_M)
+
+
+def ribbed():
+    """How near the yaw's axis the cheeks rise over the crown, m: from their own inner faces, or BORE_M off the
+    keeper that stands still round a hub on its own bearing (`caught`) - a rib a cheek, outside it."""
+    fit = caught('hip_yaw')
+    return fit['ring'][1] + BORE_M if fit else cheek()[0]
 
 
 def fin():
@@ -187,7 +193,7 @@ def crowned(thick):
     the hub's tilt (`tilted`)."""
     tilt, up = tilted()
     slab, wide = 1e3 * thick, 2e3 * cheek()[1]
-    rib, each = 1e3 * cheek()[2] - up, 1e3 * (cheek()[1] - cheek()[0])
+    rib, each = 1e3 * cheek()[2] - up, 1e3 * (cheek()[1] - ribbed())
     areas = ((wide * slab, 0.5 * slab), (2.0 * each * rib, slab + 0.5 * rib))
     mid = sum(a * y for a, y in areas) / sum(a for a, _y in areas)
     inertia = (wide * slab ** 3 / 12.0 + areas[0][0] * (mid - areas[0][1]) ** 2
@@ -208,6 +214,32 @@ def crown():
             thick = round(thick + 0.0005, 6)
         _CROWN.append(thick)
     return _CROWN[0]
+
+
+def armed(thick):
+    """The stress, MPa, in the thigh's arm `thick` m: bent about both, pulled and twisted by the hip's loads as they
+    stand at the hub."""
+    ld = loads()
+    (_fx, fy, _fz), (mx, my, mz) = ld['force'], ld['moment']
+    wide, deep = 1e3 * (ARM_Z[1] - ARM_Z[0]), 1e3 * thick
+    bent = 6.0 * mz / (wide * deep ** 2) + 6.0 * mx / (deep * wide ** 2) + fy / (wide * deep)
+    shear = my * (3.0 * wide + 1.8 * deep) / (wide * wide * deep * deep)
+    return bent / 2.0 + math.hypot(bent / 2.0, shear)
+
+
+_ARM: list = []
+
+
+def arm_m():
+    """The thigh's arm's thickness, m: ARM_MIN, thicker by half millimetres till it carries the hip's loads at the
+    print's allowable (`armed`)."""
+    if not _ARM:
+        from machine.body import structural
+        thick = ARM_MIN
+        while armed(thick) > structural.PAHT_CF[2]:
+            thick = round(thick + 0.0005, 6)
+        _ARM.append(thick)
+    return _ARM[0]
 
 
 def block_at():
@@ -287,8 +319,8 @@ def geared():
 def __getattr__(name: str) -> Any:
     if name in ('GEARS', 'ROLL_AT'):
         return geared()[('GEARS', 'ROLL_AT').index(name)]
-    if name in ('CHEEK', 'BLOCK_AT', 'ARM_X', 'FIN'):
-        return {'CHEEK': cheek, 'BLOCK_AT': block_at, 'ARM_X': arm_x, 'FIN': fin}[name]()
+    if name in ('CHEEK', 'BLOCK_AT', 'ARM_X', 'FIN', 'ARM_M'):
+        return {'CHEEK': cheek, 'BLOCK_AT': block_at, 'ARM_X': arm_x, 'FIN': fin, 'ARM_M': arm_m}[name]()
     if name == 'HEAD_R':                                 # the thigh's head's radius: HEAD_M past its ring's
         return round(stacks()['pitch']['gear'][2] + HEAD_M, 6)
     raise AttributeError(name)
