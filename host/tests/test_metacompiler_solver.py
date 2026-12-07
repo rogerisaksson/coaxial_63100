@@ -307,6 +307,21 @@ def test_a_links_bushes_are_sized_from_its_loads(r):
             and bushes.rim(60.0, 0.036, 25e6, 0.003, 0.0005) == 0.003 and wall > 0.003, wall)
 
 
+def test_a_bought_unit_is_laid_as_it_is_bought(r):
+    """`drivetrain.nosed`: a unit with a still nose is its body, the nose off its length, then its joint's hub -
+    the cap over the collar round the nose, as long as the nose with its disc or as the fit that catches the
+    cap's flange, whichever is longer."""
+    from machine.solver import drivetrain
+    fit = (0.0005, 0.003, 0.0005, 0.002, 0.006, 0.005)
+    body, hub = drivetrain.nosed(0.096, 0.0515, (0.060, 0.0155), *fit)
+    r.check('a body as wide as the unit, the nose off its length; a hub the walls round the nose wide',
+            body == (0.048, 0.0515 - 0.0155) and abs(hub[0] - 0.039) < 1e-12 and abs(hub[1] - 0.0205) < 1e-12,
+            (body, hub))
+    short = drivetrain.nosed(0.057, 0.046, (0.034, 0.001), *fit)[1]
+    r.check("a nose shorter than the catch: the hub as long as its wall, its faces, its keeper and its play",
+            abs(short[0] - 0.026) < 1e-12 and abs(short[1] - (0.003 + 2 * 0.002 + 2 * 0.006 + 0.0005)) < 1e-12, short)
+
+
 def test_the_solver_imports_no_machine(r):
     """The solver's package is functions of numbers: every module of it imports the language's own and
     numpy alone - no spec, no compiler, nothing of the robot or of a craft - so both compilers may call
@@ -330,7 +345,7 @@ ROSTER = (test_a_loop_keeps_the_margin_asked, test_a_dead_time_sets_the_frequenc
           test_a_solved_loop_stands_in_time, test_a_loop_is_the_softest_that_meets_its_needs,
           test_a_drive_sees_what_the_mass_matrix_says, test_rate_observer_and_contact_solvers,
           test_aerodynamic_and_composite_inertia_solvers, test_a_links_bushes_are_sized_from_its_loads,
-          test_the_solver_imports_no_machine)
+          test_a_bought_unit_is_laid_as_it_is_bought, test_the_solver_imports_no_machine)
 
 
 def main(argv=None):

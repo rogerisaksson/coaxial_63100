@@ -19,9 +19,11 @@ import sys
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+from machine.body import mechatronics  # noqa: E402
+
 #: Printed interlayer strength as a share of in-layer (CF-filled PC/PA datasheets: 40-60 %); the bond's line and
-#: the least printed wall, mm.
-ACROSS, BOND, WALL = 0.5, 0.2, 3.0
+#: the least printed wall (`materials.toml`), mm.
+ACROSS, BOND, WALL = 0.5, 0.2, 1e3 * float(mechatronics.materials()['print_wall_m'])
 #: 12.9 socket screws: preload at 70 % of proof (970 MPa) on the stress area, N, and the head's radius and height,
 #: mm; friction on steel sleeves; a toughened epoxy on a printed face: plastic shear (the face's, below the
 #: adhesive's), shear modulus, MPa, and plastic strain.

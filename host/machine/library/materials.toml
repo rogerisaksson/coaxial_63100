@@ -13,6 +13,8 @@ laminate_j_m2_k = 2037.2
 rotor_ring_share = 0.39
 kv_ref = 120.0
 min_wall_m = 0.001
+# The least wall a piece of the frame is printed with, m (`tools/render/knee_loads.py`'s WALL).
+print_wall_m = 0.003
 
 # Isotropic / in-plane elastic modulus E (GPa), shear modulus G (GPa) and allowable stress (MPa).
 [solids]
@@ -78,6 +80,8 @@ M6 = [6.6, 8.0, 12.7]
 # which the sleeve slides on - a shim of the same on the wall and on the keeper for the faces -; `play_m`: how far
 # a drive floats in its housing; `air_m`: the air the faces are shimmed to, the little a joint gives before they
 # bear - guesses as well, till a first joint is run on the bench. `ties`: the least a keeper ring is tied by.
+# `disc_m`: the steel disc on a bought unit's turning flange, which its dowels and the link's screws hold in -
+# a thread's own width of steel for a screw of 5 mm.
 [bushes]
 printed = [30.0, 0.23, 0.17]
 wall_m = 0.002
@@ -86,3 +90,4 @@ band_m = 0.0005
 play_m = 0.0005
 air_m = 0.0001
 ties = 6
+disc_m = 0.005
