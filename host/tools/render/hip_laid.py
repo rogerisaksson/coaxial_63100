@@ -55,9 +55,10 @@ TURNED = (-142.0, 66.0)
 #: axis on the bed - past its gearbox's shock, its rotor's inertia through the gears -, 97 about the yaw's sitting
 #: down, 136 about the roll's strafing).
 MEASURED = {'force': (1048.0, 1326.0, 1074.0), 'moment': (215.0, 97.0, 136.0)}
-#: How much higher the yaw drive stands than the build lays it, m; the roll drive's axis off the roll's, (x, y) m -
-#: the gears' centres apart; the gears: module mm, the pinion's teeth, the sector's as a whole wheel's.
-RAISE_M, ROLL_AT, GEARS = 0.0185, (0.0, 0.080), (4.0, 15, 25)
+#: How much higher the yaw drive stands than the build lays it, m. The roll's gears are the build's (`geared`):
+#: GEARS their module mm, the pinion's teeth and the sector's as a whole wheel's; ROLL_AT the roll drive's axis off
+#: the roll's, (x, y) m - their centres apart.
+RAISE_M = 0.0185
 #: Steel: the roll's plate's thickness and the air it and the pinion keep, m; the pin's outside and bore radii, m;
 #: a drawn-cup needle bearing HK 3020: its outside radius and length, m, its static rating, N; the housing's wall, m.
 PLATE_M, AIR_M, KINGPIN, NEEDLE, HOUSED_M = 0.010, 0.002, (0.015, 0.009), (0.0185, 0.020, 27.5e3), 0.006
@@ -174,10 +175,25 @@ def plate():
     return front, front - PLATE_M
 
 
+def geared():
+    """((module mm, the pinion's teeth, the sector's as a whole wheel's), (x, y) m their centres apart): the
+    roll's pair as the build states it - its teeth's module and its pinion's count (`[linkage]` teeth), its wheel's
+    the pair's ratio times that (`gears`) -, the roll drive's axis straight over the roll's."""
+    from machine.body import linkage
+    module, small = linkage.TEETH['hip_roll']
+    big = round(linkage.GEARS['hip_roll'] * small)
+    return (module, small, big), (0.0, round(0.5e-3 * module * (small + big), 6))
+
+
+def __getattr__(name):
+    if name in ('GEARS', 'ROLL_AT'):
+        return geared()[('GEARS', 'ROLL_AT').index(name)]
+    raise AttributeError(name)
+
+
 def teeth():
     """(pinion's pitch radius, sector's, tip height), m: the roll's gears, their centres ROLL_AT apart."""
-    module, small, big = GEARS
-    assert abs(0.5e-3 * module * (small + big) - math.hypot(*ROLL_AT)) < 1e-9, 'the gears mesh at their centres'
+    module, small, big = geared()[0]
     return 0.5e-3 * module * small, 0.5e-3 * module * big, 1e-3 * module
 
 
@@ -255,7 +271,7 @@ def checks():
                   / (math.pi * ((2.0 * r) ** 4 - (2.0 * bore) ** 4)), YIELD_MPA)
     small, _big, _tip = teeth()
     form = 0.29                                                                 # Lewis, 15 teeth
-    out['tooth'] = (mz / (1e3 * teeth()[1]) / (1e3 * PLATE_M * GEARS[0] * form), ROOT_MPA)
+    out['tooth'] = (mz / (1e3 * teeth()[1]) / (1e3 * PLATE_M * geared()[0][0] * form), ROOT_MPA)
     return out
 
 

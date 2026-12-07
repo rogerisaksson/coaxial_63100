@@ -15,13 +15,16 @@ P36_96 = ["spine", "spine_roll", "waist", "hip_yaw", "hip_roll", "hip", "knee", 
 P40_57 = ["elbow", "neck", "head"]
 
 # The hip's roll through a slower pair, 2 where the stock's is 1.67: the roll is asked 224 N m at 11 rpm on a slope,
-# and its unit has 40 rpm there and 250 N m - speed to spare, torque and teeth none (its tooth's root 648 MPa of 500).
+# and its unit has 40 rpm there and 250 N m - speed to spare, torque and teeth none (its tooth's root 648 MPa of
+# 500). The pair's teeth are a module of 5 mm where the stock's are 4: the root within its steel, the pair's
+# centres 112.5 mm apart - room for a 96 mm unit beside the roll's pin, where 80 left none.
 [linkage]
 gears = { hip_roll = 2.0 }
+teeth = { hip_roll = [5.0, 15] }
 
 # The ankle's rods' balls farther from the foot's middle, 39 mm where the stock's are 26, on the same 56 mm cranks:
-# a drive turns the roll by 0.70 of itself where it turned it by 0.46, so pitch and roll at their most together stay
-# within one unit's torque - measured before, one drive was asked 199 N m of its 150 on a slope.
+# a drive turns the roll by 0.585 of itself where it turned it by 0.47 - its rods lean in from cranks 57 mm out -: one
+# drive, asked 199 N m of its 150 on a slope before, is asked 84 at the most.
 [linkage.rods]
 ankle = { ball_x = 0.039 }
 

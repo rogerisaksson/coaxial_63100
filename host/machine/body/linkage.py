@@ -37,6 +37,8 @@ ROLLED = {k: float(v) for k, v in _LINK['rolled'].items()}
 ROD_R = float(_LINK['rod_r'])
 BELTS = {k: tuple(float(v) for v in b) for k, b in _LINK['belts'].items()}
 GEARS = {k: float(v) for k, v in _LINK['gears'].items()}
+#: A spur pair's teeth: (their module mm, the pinion's count) - its wheel's count the pair's ratio times that.
+TEETH = {k: (float(v[0]), int(v[1])) for k, v in _LINK.get('teeth', {}).items()}
 PLATE_R = float(_LINK['plate_r'])
 def _seg_xy(seg):
     at = _SEG_AT[seg].get('at', (0.0, 0.0, 0.0))

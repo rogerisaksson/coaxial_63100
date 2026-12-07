@@ -34,7 +34,8 @@ SPECS = ('machine/library/*.toml', 'machine/humanoids/*.toml', 'machine/aircraft
 #: no value the solver could derive.
 CEILING = {
     'machine/aircraft/crafts.toml': 74,
-    'machine/humanoids/gynoid_mesomorph_medium.toml': 989,
+    # 991: its hips' roll's teeth - their module and their pinion's count -, stated where the hip's sketch held them
+    'machine/humanoids/gynoid_mesomorph_medium.toml': 991,
     # 119: the coaxial calf - new construction (its drives' places, parts, clamped levers, heel bar and its strut,
     # struts, the foot's keel, the thigh's leant run, the knee's stop, its guards: the arm's on its back, the
     # shin's alone on the calf; every inverter of the leg on its motor's back); its straight parallelogram rod pair
@@ -44,10 +45,10 @@ CEILING = {
     # could derive; 179: the elbow turned, its board and its hose's fittings in toward the body (`[mounts]` elbow);
     # 184: each shoulder pitch drive's inverter off the shoulder on the upper torso (`[boards]` shoulder);
     # 182: horizontal belly slats, 64 mm human stereo baseline, full round chest cups and two dorsal/belly hoops
-    # 37: a study of the coaxial build on drives as bought - which joints take which unit, the pieces printed
+    # 39: a study of the coaxial build on drives as bought - which joints take which unit, the pieces printed
     # solid, its hips' roll's pair and its ankles' balls laid for its units: construction, none of it the
     # solver's to derive
-    'machine/humanoids/gynoid_mesomorph_medium_bought.toml': 37,
+    'machine/humanoids/gynoid_mesomorph_medium_bought.toml': 39,
     'machine/humanoids/gynoid_mesomorph_medium_coax.toml': 188,
     'machine/humanoids/gynoid_mesomorph_medium_packs.toml': 2,
     'machine/humanoids/gynoid_mesomorph_medium_performance.toml': 9,

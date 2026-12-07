@@ -167,6 +167,7 @@ bevel_eff = 0.97
 pairs = { ankle = "ankle_roll" }
 rolled = { ankle = 15.0 }
 gears = { hip_roll = 1.67 }
+teeth = { hip_roll = [4.0, 15] }
 belts = { foot = [0.010, 0.010, 0.036] }
 
 [linkage.rods]
