@@ -56,8 +56,9 @@ CEILING = {
     # the spine's and the shoulders' boards on their own units' backs, no bay - where a board sits is construction;
     # 66: its chest a block - the abduction drives' mounts stood on the trunk's drives' housing: construction too;
     # 75: its trunk's drives' lay - the joint's height over the yaw drives, a hub, a crank, a pelvis's pin -,
-    # searched for its own units among what its chest carries: where its drives stand is construction
-    'machine/humanoids/gynoid_mesomorph_medium_bought.toml': 75,
+    # searched for its own units among what its chest carries: where its drives stand is construction; 76: its
+    # pelvis's yoke a truss
+    'machine/humanoids/gynoid_mesomorph_medium_bought.toml': 76,
     'machine/humanoids/gynoid_mesomorph_medium_coax.toml': 188,
     'machine/humanoids/gynoid_mesomorph_medium_packs.toml': 2,
     'machine/humanoids/gynoid_mesomorph_medium_performance.toml': 9,

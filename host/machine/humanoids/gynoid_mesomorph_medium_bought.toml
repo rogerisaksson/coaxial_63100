@@ -65,12 +65,15 @@ mounts = [[0.065, 0.17, -0.005]]
 # 105 mm - for the most of the least share of its spine's 150 N m of pitch and 200 of roll over its travel: 0.92,
 # each rod at 0.42 of its crank's radius at the least, 2 mm of air (differential evolution, 45 poses, four seeds
 # within a per cent). The joint's middle 71.7 mm over the hips' yaw drives' tops; a drive's hub, its crank's
-# radius and rest, the pelvis's pin, as `tools/render/trunk_laid.py` has them.
+# radius and rest, the pelvis's pin, as `tools/render/trunk_laid.py` has them. The pelvis's yoke a truss: the two
+# pins one carbon rod, a strut from each of its ends to its yaw drive's band (`tools/render/trunk_truss.py`) - the
+# web between the yaw drives bore the trunk's bow as a twist, 66 MPa where its print bears 29.
 [trunk]
 over_m = 0.0717
 hub = [0.093, 0.0893, -0.0046]
 crank = [0.0822, 36.79]
 ball = [0.0887, -0.0316, -0.1028]
+yoke = "truss"
 
 # What the trunk and the head hold, counted where the stock's are lumps: no part of these is chosen yet, each
 # is a part of its kind as its maker weighs it. In the torso the computer - a module 28 g, its cooler 49 to 76,

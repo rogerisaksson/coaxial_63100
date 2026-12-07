@@ -30,6 +30,7 @@ from tools.render import topo  # noqa: E402
 from tools.render import trunk_clamped as tc  # noqa: E402
 from tools.render import trunk_laid as tl  # noqa: E402
 from tools.render import trunk_rods as tr  # noqa: E402
+from tools.render import trunk_truss as tt  # noqa: E402
 
 #: The prints shaped: {name: (its voxel, mm, the share of what is the optimiser's that it may keep - both rooms as
 #: drawn carry all solid (`topo.whole`): the yoke x1.07 on 4 mm voxels, the lever x1.43 on 2 mm voxels)}; how many
@@ -68,6 +69,12 @@ def _yoke(name, h, share):
     boss = ((np.hypot(y - ball[1], z - ball[2]) <= 1e3 * tr.PIN_R[0] + ROUND_MM)
             & (np.abs(x) >= 1e3 * (tl.BALL[0] - tr.LEAN_M - tr.SEAT_M)))
     sides, pins = (boss & (x > 0.0), boss & (x < 0.0)), (ball, ball * (-1.0, 1.0, 1.0))
+    if tt.stated():                                      # a truss: held by its struts' sockets too, either side
+        lay = tt.laid()
+        a, way = 1e3 * lay['top'], lay['along']
+        rel = np.stack((np.abs(x) - a[0], y - a[1], z - a[2]), axis=-1)
+        on = np.clip(rel @ way, 0.0, 1e3 * (tr.PIN_R[0] + tt.WALL_M + tt.DEEP_M))
+        held = held | (room & (np.linalg.norm(rel - on[..., None] * way, axis=-1) <= 1e3 * (tt.STRUT_R + tt.WALL_M) + ROUND_MM))
 
     def holding(pose, moment):
         pulls = tl.pulled(pose[0], pose[1], moment)
