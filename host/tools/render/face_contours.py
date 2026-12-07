@@ -17,33 +17,33 @@ LOOP_NAMES = (
 )
 
 CONTOURS_PACKED = (
-    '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'
-    'XHE78e/7n0CC3Rr61J3l5chKdOl/tRHKqQ=='
+    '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'
+    'f+59DElmc/Cf/hwn8yuxpf8BtPrNSQ=='
 )
 
 PANEL_HOLES_PX: dict[str, tuple[tuple[float, ...], ...]] = {
@@ -253,7 +253,7 @@ def extract_reference_contours_and_holes(ref_dir):
     """Extract sub-pixel full-resolution (`896x1200` / `1200x896`) crack contours & elliptical bores."""
     from PIL import Image
     from scipy import ndimage
-    from tools.render import face_honeycomb as fh, face_ray as fr
+    from tools.render import face_honeycomb as fh, face_outline as fo, face_ray as fr
     np, ref_p = fh.np_mod(), pathlib.Path(ref_dir)
     im_f = np.asarray(Image.open(ref_p / 'robot 1_front.png').convert('RGBA'), np.uint8)
     im_s = np.asarray(Image.open(ref_p / 'robot 1_side.png').convert('RGBA'), np.uint8)
@@ -285,14 +285,11 @@ def extract_reference_contours_and_holes(ref_dir):
                         hs.append((cx_h, cy_h, rx_h, ry_h, th_h, is_m2))
             if hs:
                 holes_out[nm] = tuple(hs)
-    # The display is symmetric about x 450: its mask's signed distance averaged with its mirror's.
-    sdf = lambda k: np.asarray(ndimage.distance_transform_edt(~k)) - np.asarray(ndimage.distance_transform_edt(k))
-    fm = filled_map['MOUTH_LOOP']
-    filled_map['MOUTH_LOOP'] = sdf(fm) + sdf(np.roll(fm[:, ::-1], 900 - fm.shape[1], axis=1)) < 0.0
 
     ec = seg_f['face-camera-eyes']
     ec_r, ec_l = fr.fill_interior_holes(ec & (xx < 450), 900), fr.fill_interior_holes(ec & (xx >= 450), 900)
     loops = {nm: fr.trace_exact_crack_polygon(m, rdp_eps=0.62) for nm, m in filled_map.items()}
+    loops['MOUTH_LOOP'] = fo.polygon(fo.symmetric(filled_map['MOUTH_LOOP']))
     loops['EYE_CUP_R_LOOP'] = fr.trace_exact_crack_polygon(ec_r, rdp_eps=0.70)
     loops['EYE_CUP_L_LOOP'] = fr.trace_exact_crack_polygon(ec_l, rdp_eps=0.70)
     for nm, pm in (('PROF_TEMPLE_LOOP', seg_s['temple-hex-bezels']),
