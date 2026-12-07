@@ -39,8 +39,7 @@ def _eval_brow_z(x, y):
 def _eval_midface_z(ax, fy):
     z0 = 67.00 + 0.05 * (fy - 125.0) - 0.11 * max(0.0, fy - 142.0)
     rx = 52.0 + 0.8 * fc._sstep(122.0, 142.0, fy)
-    malar = 2.0 * math.exp(-(((ax - 30.5) / 12.4) ** 2 + ((fy - 122.5) / 13.6) ** 2))
-    return z0 - 52.5 * ((ax / rx) ** 2.40) + malar - _lacrimal_recess_mm(ax, fy)
+    return z0 - 52.5 * ((ax / rx) ** 2.40) - _lacrimal_recess_mm(ax, fy)
 
 
 def _eval_icheek_z(x, y):

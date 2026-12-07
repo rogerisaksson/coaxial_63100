@@ -15,6 +15,8 @@ from tools.render.face_honeycomb import (
 )
 
 _LINER_CACHE, _STATIC_CACHE, _EAR_CACHE = {}, {}, {}
+#: The eye's display (m): a sphere of radius EYE_R, centred EYE_ZC ahead of the eye's mount, cut EYE_RIM off its axis.
+EYE_R, EYE_ZC, EYE_RIM = 0.0158, 0.0034, 0.0151
 
 
 @functools.lru_cache(maxsize=None)
@@ -109,11 +111,31 @@ def _clamped_liner_pt(phi, yl, off_mm=0.0):
     return _clamp_canon_behind_face(pt + (off_mm - 16.5 * math.exp(-(((abs(phi) - p['ear_phi']) / 0.62) ** 2 + ((yl - p['ear_y']) / 33.0) ** 2))) * nrm)
 
 
+@functools.lru_cache(maxsize=None)
+def _eye_centre():
+    from machine.eyes import gimbal, stereo
+    return 0.5 * float(stereo.BASELINE_M), float(gimbal.EYES[1]), float(gimbal.EYES[2]) + EYE_ZC
+
+
+def eye_floor_z(x, y, off):
+    """Canonical z over (x, y) of the eye's display grown by `off` canonical mm (its sphere grown, rounded about its
+    rim), -inf off it: what rests on the eye stands there."""
+    (cx, cy, cz), d, ze = _eye_centre(), off * fr.SCALE_M, math.sqrt(EYE_R ** 2 - EYE_RIM ** 2)
+    r = math.hypot(abs(float(x)) * fr.SCALE_M * fr.HEAD_SX - cx, float(y) * fr.SCALE_M + fr.ORIGIN_HEAD_M[1] - cy)
+    zh = (math.sqrt((EYE_R + d) ** 2 - r * r) if r <= EYE_RIM * (1.0 + d / EYE_R)
+          else ze + math.sqrt(max(0.0, d * d - (r - EYE_RIM) ** 2)) if r < EYE_RIM + d else -math.inf)
+    return (cz + zh - fr.ORIGIN_HEAD_M[2]) / fr.SCALE_M
+
+
 def eye_lashes():
-    po, ck = fhull.panel_offset, fc.cache_key()
+    """The lashes: ribbons riding 0.15 mm under the plates round the eyes and resting on the eye's display where the
+    plates fall behind it, a ribbon's back (its edge 0.12 under its front, 0.40 deep) as clear of the display as of the
+    plates."""
+    po, ck, gap, front, back = fhull.panel_offset, fc.cache_key(), 0.15, -0.10, -0.50
     oc_z = lambda x, y: ff.eval_faceted_z('ocheek', x, y, plate_z('face-outer-cheeks'), ck)
-    rim = lambda x, y: min((_eval_icheek_z(x, y) + po('face-inner-cheeks', x, y)) if abs(x) < 34.0 else oc_z(x, y), _eval_brow_z(x, y) + po('face-brows', x, y)) - 0.15
-    lr = [t for oc, ic, _fo, _bo in ff.EYE_LASH_CURVES for t in fcon.build_lash_ribbon(rim, oc, ic, -0.10, -0.50)]
+    rim = lambda x, y: max(min((_eval_icheek_z(x, y) + po('face-inner-cheeks', x, y)) if abs(x) < 34.0 else oc_z(x, y), _eval_brow_z(x, y) + po('face-brows', x, y)) - gap,
+                           eye_floor_z(x, y, gap + 0.12 - back))
+    lr = [t for oc, ic, _fo, _bo in ff.EYE_LASH_CURVES for t in fcon.build_lash_ribbon(rim, oc, ic, front, back)]
     return mirror_x(lr), lr
 
 

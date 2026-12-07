@@ -59,7 +59,7 @@ def oled_driver_module():
 
 def eye_oled_local():
     """Build undeformed pure spherical eye OLED with circular iris and camera hole."""
-    np, fn, r_eye, zc, r_max = fl.np_mod(), 68, 0.0158, 0.0034, 0.0151
+    np, fn, r_eye, zc, r_max = fl.np_mod(), 68, fl.EYE_R, fl.EYE_ZC, fl.EYE_RIM
     ang = np.linspace(0.0, 2.0 * math.pi, fn, endpoint=False)
     ca, sa = np.cos(ang), np.sin(ang)
 
