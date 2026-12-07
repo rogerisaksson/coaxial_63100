@@ -5,6 +5,7 @@
     long = bushes.width(load, bore, allow_pa, least)                    # the two sleeves' length together, m
     drag = bushes.drag(mu, tilt, across, along, journal, face)          # what the fit drags about the axis, N m
     wall = bushes.rim(tilt, inside, allow_pa, least, step)              # the cap's rim's wall, m
+    strain, gives = bushes.give(pressure_pa, modulus_pa, wide, thick)   # an elastomer layer under a face
     thick = bushes.keeper(edge, wide, lever, allow_pa, least, step)     # the keeper ring's thickness, m
 
 A link on a bought drive ends in a hub with a flange. The hub turns on a collar of the drive's housing, round what
@@ -13,8 +14,10 @@ tied through that wall - screws into inserts set from the wall's far side, drawn
 no yoke goes round the housing. A flanged bush and a flat ring are the bearing, all of it inside that fit: the
 sleeve bears what crosses the axis, the two faces what goes along it and what tilts the link - a couple of
 pressure across them. A tilt drags 4 / pi of itself times the friction whatever the faces' radius, so the fit is
-as slim as its pressure lets it. The drive hangs on the hub, afloat in its housing, and bears none of it. Pure
-arithmetic, in products and quotients alone: no table is read here.
+as slim as its pressure lets it. The drive hangs on the hub, afloat in its housing, and bears none of it. Under
+each steel shim a face slides on, and under the journal's band, lies a layer of hard elastomer: held between two
+faces a thin layer is stiffer than its stuff by what little of it is free to bulge (`stiff`), and gives a blow
+that little way (`give`). Pure arithmetic, in products and quotients alone: no table is read here.
 """
 import math
 
@@ -74,6 +77,21 @@ def ties(load, each, least):
     while load > count * each:
         count += 1
     return count
+
+
+def stiff(modulus_pa, wide, thick):
+    """The modulus, Pa, a layer `thick` m of an elastomer shows squeezed between two faces `wide` m across that
+    hold it: its own by 1 + 2 f f, f its loaded face over what is left free to bulge - a strip's width over twice
+    its thickness."""
+    f = wide / (2.0 * thick)
+    return modulus_pa * (1.0 + 2.0 * f * f)
+
+
+def give(pressure_pa, modulus_pa, wide, thick):
+    """(the strain, how far it gives m) of a layer `thick` m of an elastomer under `pressure_pa`, between faces
+    `wide` m across (`stiff`)."""
+    strain = pressure_pa / stiff(modulus_pa, wide, thick)
+    return strain, strain * thick
 
 
 def rim(tilt, inside, allow_pa, least, step):

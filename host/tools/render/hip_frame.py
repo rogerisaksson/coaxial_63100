@@ -165,8 +165,8 @@ def _fillet_at(pts, indices, r=0.0020, n=3):
 def yoke(low, back):
     """{'yoke', 'hub screws'}: the crown under the yaw drive's hub's face at `low`, the hub's screws' heads sunk in
     its under face; a 45-degree collar round the yaw's ring from `back` to the front, its two cheeks up past the
-    hub - round a keeper a rib a cheek, outside it (`hip_laid.ribbed`) - and back fins up to FIN[0]. One print,
-    grown off the crown's under face."""
+    hub - round a keeper a rib a cheek, outside it (`hip_laid.ribbed`), its front end rising at 45 degrees - and
+    back fins up to FIN[0]. One print, grown off the crown's under face."""
     import numpy as np
     from tools.render import csg
     floor, (_inner, outer_x, top_y), bore_r, slot = low - hl.crown(), hl.CHEEK, hl.bore(), hl.slot()
@@ -194,14 +194,18 @@ def yoke(low, back):
                for a in np.linspace(0.0, 2.0 * math.pi, 49)[:-1]]
     out, reach = yoke_lo.tris(), hl.ribbed()
     if reach > bore_r:                                   # a keeper round the hub: a rib a cheek, outside its reach
-        fore = math.sqrt(max(reach * reach - z_cheek * z_cheek, 0.0))
-        start = math.atan2(z_cheek, fore) if fore < outer_x else -math.acos(outer_x / reach)
-        rib = ([(bore_r, back), (outer_x, back)] + ([(outer_x, z_cheek)] if fore < outer_x else [])
-               + [(reach * math.cos(a), reach * math.sin(a)) for a in np.linspace(start, -math.acos(bore_r / reach), 9)])
+
+        def rib(y, s):                                   # its outline at `y`: its front end back as it rises
+            front = max(z_cheek - (y - low), -math.sqrt(reach * reach - bore_r * bore_r) + 0.002)
+            fore = math.sqrt(max(reach * reach - front * front, 0.0))
+            start = math.atan2(front, fore) if fore < outer_x else -math.acos(outer_x / reach)
+            run = ([(bore_r, back), (outer_x, back)] + ([(outer_x, front)] if fore < outer_x else [])
+                   + [(reach * math.cos(a), reach * math.sin(a)) for a in np.linspace(start, -math.acos(bore_r / reach), 9)])
+            return csg.oriented(np.array([(s * x, z) for x, z in run]), ccw=True, clean=False)
+        ys = list(np.linspace(low, top_y - 0.00143, 5))
         for s in (1.0, -1.0):
-            edge = csg.oriented(csg.filleted2d([(s * x, z) for x, z in rib], r=0.0018), ccw=True)
-            out += csg.loft([xz_y(edge, low), xz_y(edge, top_y - 0.00143),
-                             xz_y(csg.inset2d(edge, 0.0011, outer=True), top_y)], colour=em.FRAME).tris()
+            out += csg.loft([xz_y(rib(y, s), y) for y in ys]
+                            + [xz_y(csg.inset2d(rib(ys[-1], s), 0.0011, outer=True), top_y)], colour=em.FRAME).tris()
     else:
         ys_hi = [low, top_y - 0.0013, top_y]
         out += csg.loft([xz_y(ring_xz(y), y) for y in ys_hi], colour=em.FRAME,

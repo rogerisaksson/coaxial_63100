@@ -53,10 +53,10 @@ _CP_WIND = float(_MAT['copper_winding_j_k_kg'])
 _H_SLOT, _H_DISC = float(_MAT['slot_w_m2_k']), float(_MAT['disc_w_m2_k'])
 _SHELL = _BUILD['shell']
 _LIP_M, _FASTENER_SHARE = float(_SHELL['lip_m']), float(_SHELL['fastener_share'])
-#: What a bought unit's joint is fitted with (`drivetrain.nosed`): its play, the print's least wall, its
-#: journal's band, its bush's wall, a face's least width and the disc on its flange, m.
+#: What a bought unit's joint is fitted with (`drivetrain.nosed`): its play, the print's least wall, its layer
+#: of elastomer, its journal's band, its bush's wall, a face's least width and the disc on its flange, m.
 _FIT = (float(_MAT['bushes']['play_m']), float(_MAT['print_wall_m'])) + tuple(
-    float(_MAT['bushes'][k]) for k in ('band_m', 'wall_m', 'least_m', 'disc_m'))
+    float(_MAT['bushes'][k]) for k in ('pad_m', 'band_m', 'wall_m', 'least_m', 'disc_m'))
 
 
 def wave_box(b_spec):

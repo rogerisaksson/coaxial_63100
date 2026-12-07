@@ -19,7 +19,8 @@ PRESETS = {'linux': ('amd64', None), 'amd64': ('amd64', None), 'x64': ('amd64', 
 PURE_SUITES = frozenset({'test_platform.py', 'test_workflow.py', 'test_ci.py', 'test_verified.py', 'test_smart.py',
                          'test_depends.py',
                          'test_wire_shapes.py', 'test_wire_requests.py', 'test_protocol_doc.py', 'test_ortho_texts.py',
-                         'test_metacompiler_crafts.py', 'test_metacompiler_solver.py', 'test_says.py'})
+                         'test_metacompiler_crafts.py', 'test_metacompiler_solver.py',
+                         'test_metacompiler_joints.py', 'test_says.py'})
 #: Container batons a relay asks for unless told (`--jobs`), fewer where its suites or the room (`linux.room`) ask
 #: fewer: as the native relay's jobs, each waits its turn in the ledger and joins once its cores fit - the first
 #: however long it takes, so a company of relays shares the machine and none is left without a processor.

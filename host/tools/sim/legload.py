@@ -17,9 +17,11 @@ the force and the moment at its anchor along and about its outer segment's own x
 fell if it did - a fall's loads are the fall's. `--table` runs every scenario (or those named), a process each, and
 tells what a mount is sized for (`table`): the most each joint bore over MEAN_S on end, its mean, through the
 scenarios the robot stood - a blow shorter than that counts by its impulse, not by the peak the solver's contact
-shapes: what bears on the robot gives (a sole, a mattress, its clothes) and spreads it. Apart from that, what a
-mount is not sized for: those peaks, a fall's loads, and a wedged limb's - a load kept KEPT_S on end that the
-robot's whole weight at the limb's far end could not make: two contacts squeezing the limb, no load from outside.
+shapes: what bears on the robot gives (a sole, a mattress, its clothes, the elastomer in its joints) and spreads
+it. Apart from that, what a mount is not sized for: those peaks, a fall's loads, and a wedged limb's - a load kept
+KEPT_S on end that the robot's whole weight at the limb's far end could not make: two contacts squeezing the limb,
+no load from outside. A fall's crash is told beside them (`crash`): the most over MEAN_S on end from the fall on
+- what a first crash on the floor asks of a joint, a fall another each run.
 """
 import argparse
 import json
@@ -125,6 +127,7 @@ def borne(name):
     fell = told.get('fell_at')
     t = np.array(times)
     upto = int(np.searchsorted(t, fell)) if fell is not None else len(t)
+    crash = slice(upto, max(upto, int(np.argmax(t)) + 1 if len(t) else 0))   # from its fall on, the run's own passes
     out = {'name': name, 'stood': bool(told.get('stood')), 'fell_at': fell, 'weight': round(weight[0], 1) if weight else 0.0}
     late = t[:upto] >= SETTLE_S
     for key, told_ in (('hips', posed), ('feet', footed)):
@@ -142,6 +145,8 @@ def borne(name):
                       'lasted': [round(_lasted(list(zip(t[:upto], v[:, k])), float(top[k])), 4) for k in range(6)],
                       'mean': np.round(_over(t[:upto][late], v[late], MEAN_S, np.mean), 1).tolist(),
                       'kept': np.round(_over(t[:upto][late], v[late], KEPT_S, np.min), 1).tolist(),
+                      'crash': np.round(_over(t[crash], np.array(got)[crash].reshape(-1, 6), MEAN_S, np.mean), 1).tolist(),
+                      'pinned': np.round(_over(t[crash], np.array(got)[crash].reshape(-1, 6), KEPT_S, np.min), 1).tolist(),
                       'reach': round(reach.get(joint, 0.0), 3)}
     return out
 
@@ -174,7 +179,9 @@ def _over(t, v, span, told):
 
 def table(rows):
     """{joint: {'mean': [six] what its mount is sized for - the most borne over MEAN_S on end in a scenario the
-    robot stood, the joint not wedged in it -, with 'in': the scenario of each, 'spike': [six] the most at all
+    robot stood, the joint not wedged in it -, with 'in': the scenario of each, 'crash': [six] the most over MEAN_S
+    from the fall on in one it fell in, the joint not pinned under the fallen robot, with 'fallen': the scenario of
+    each, 'spike': [six] the most at all
     there, with [name, s it lasted above half], 'fell': [six] the most in a scenario it fell in, 'wedged': [[which
     of the six, name, what it kept, what its weight explains]] - a joint wedged in a scenario bears nothing there
     that counts, whichever of its six told}} of `borne`'s rows: force x, y, z N then moment x, y, z N m, in the
@@ -182,7 +189,7 @@ def table(rows):
     out = {}
     for joint in OUTER:
         held, spike, fell, wedged = [0.0] * 6, [[0.0, '', 0.0] for _ in range(6)], [0.0] * 6, []
-        where = [''] * 6
+        where, crash, fallen = [''] * 6, [0.0] * 6, [''] * 6
         for row in rows:
             got, name = row[joint], row['name']
             most = got['force'] + got['moment']
@@ -191,36 +198,46 @@ def table(rows):
             if squeezed:                                 # no weight of the robot's holds that: the limb squeezed
                 wedged += squeezed
                 continue
+            crashed = not row['stood'] and not any(got['pinned'][k] > bounds[k] for k in range(6))
             for k in range(6):
                 if not row['stood']:
                     fell[k] = max(fell[k], most[k])
+                    if crashed and got['crash'][k] > crash[k]:           # its crash on the floor, by its impulse
+                        crash[k], fallen[k] = got['crash'][k], name
                     continue
                 if got['mean'][k] > held[k]:
                     held[k], where[k] = got['mean'][k], name
                 if most[k] > spike[k][0] and got['at'][k] >= SETTLE_S:
                     spike[k] = [most[k], name, got['lasted'][k]]
-        out[joint] = {'mean': held, 'in': where, 'spike': spike, 'fell': fell, 'wedged': wedged}
+        out[joint] = {'mean': held, 'in': where, 'spike': spike, 'fell': fell, 'wedged': wedged, 'crash': crash,
+                      'fallen': fallen}
     return out
 
 
 def text(told, rows, kept=None):
     """The build's loads file: each joint's six as its mount is sized for them (`table`'s mean), and where - with
     `kept` (an earlier lay's file, read) the more of the two each, an earlier lay's by its own scenario's name: the
-    robot stands other scenarios from lay to lay, and a mount is sized for the most any lay bore."""
+    robot stands other scenarios from lay to lay, and a mount is sized for the most any lay bore. A joint's crash
+    (`crash`, `fell`) is told beside, the more of the lays' as well."""
     for joint, was in (kept or {}).items():
-        got, old = told[joint], list(was['force']) + list(was['moment'])
-        got['in'] = [name if now >= then else before for name, now, then, before in zip(got['in'], got['mean'], old, was['at'])]
-        got['mean'] = [max(now, then) for now, then in zip(got['mean'], old)]
+        got = told[joint]
+        for key, where, old, before in (('mean', 'in', list(was['force']) + list(was['moment']), was['at']),
+                                        ('crash', 'fallen', was.get('crash', [0.0] * 6), was.get('fell', [''] * 6))):
+            got[where] = [name if now >= then else b for name, now, then, b in zip(got[where], got[key], old, before)]
+            got[key] = [max(now, then) for now, then in zip(got[key], old)]
     lines = ['# written by tools/sim/legload.py --table --write, not by hand',
              '# What each joint of the build bore through the scenarios the robot stood (%d of %d): the most of its mean'
              % (sum(r['stood'] for r in rows), len(rows)),
              "# over %.0f ms on end - force along and moment about its outer segment's x, y and z, N and N m - and the"
-             % (1e3 * MEAN_S), '# scenario of each (`at`).']
+             % (1e3 * MEAN_S), '# scenario of each (`at`). Beside it what a crash on the floor asked, the same six from',
+             '# the fall on in the scenarios it fell in (`crash`, `fell`): told, not what a mount is sized for.']
     lines += ["# What an earlier lay bore more of is kept, by that lay's scenario (`--keep`)."] if kept else []
     for joint, got in told.items():
         lines += ['', '[%s]' % joint, 'force = [%s]' % ', '.join('%.0f' % v for v in got['mean'][:3]),
                   'moment = [%s]' % ', '.join('%.0f' % v for v in got['mean'][3:]),
-                  'at = [%s]' % ', '.join('"%s"' % name for name in got['in'])]
+                  'at = [%s]' % ', '.join('"%s"' % name for name in got['in']),
+                  'crash = [%s]' % ', '.join('%.0f' % v for v in got['crash']),
+                  'fell = [%s]' % ', '.join('"%s"' % name for name in got['fallen'])]
     return '\n'.join(lines) + '\n'
 
 

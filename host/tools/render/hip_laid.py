@@ -101,9 +101,9 @@ FIN_M, FIN_Z, EAR_M = 0.008, -0.045, 0.030
 #: sleeves round the hub's screws through the thigh's head: radius, m.
 JOINT, SLEEVE, STRAP_M, BARREL, HUB_SLEEVE = 'M6', (0.006, 0.012), 0.013, (0.006, 0.025), 0.004
 #: The block's screws either side of the roll drive (`block_at`): in from the cheeks' outer faces, over the crown's
-#: under face, under the fins' tops, m. The knuckle's: (reach down the thigh, w ahead of its axis) m, the upper row
-#: and the lower - the bus's bore between them, the lower front one in the chin.
-BLOCK_IN = (0.0075, 0.006, 0.008)
+#: under face, under the fins' tops, and how far apart its two rows stand, m. The knuckle's: (reach down the thigh,
+#: w ahead of its axis) m, the upper row and the lower - the bus's bore between them, the lower front one in the chin.
+BLOCK_IN, BLOCK_SPAN = (0.0075, 0.006, 0.008), 0.041
 KNUCKLE_AT = ((0.118, -0.009), (0.118, -0.021), (0.149, -0.027), (0.149, 0.005))
 #: The arm's back cut away at its foot, where the ankle's pre-curved leaf lies with the knee folded to its travel's
 #: end: how far ahead of the arm's back the cut stands at the foot and how far up the arm it runs out, m. Measured
@@ -175,9 +175,12 @@ def ribbed():
 
 
 def fin():
-    """(up to y, ahead to z) m of the yoke's fins: FIN_M under the yaw drive's body's far end, to the half
-    millimetre, ahead to FIN_Z."""
-    return _half(stacks()['yaw']['motor'][1] - FIN_M), FIN_Z
+    """(up to y, ahead to z) m of the yoke's fins: as high as the block's two rows of screws ask over the crown's
+    under face (BLOCK_IN, BLOCK_SPAN), no higher than FIN_M under the yaw drive's body's far end, to the half
+    millimetre; ahead to FIN_Z."""
+    yaw = stacks()['yaw']
+    rows = min(a for a, _b, _r in yaw.values()) - crown() + BLOCK_IN[1] + BLOCK_SPAN + BLOCK_IN[2]
+    return _half(min(rows, yaw['motor'][1] - FIN_M)), FIN_Z
 
 
 def tilted():
@@ -186,6 +189,13 @@ def tilted():
     (fx, _fy, fz), (mx, _my, mz) = ld['force'], ld['moment']
     up = 1e3 * min(a for a, _b, _r in stacks()['yaw'].values())
     return math.hypot(mx + fz * up, mz + fx * up), up
+
+
+def _allowed():
+    """The stress, MPa, a derived size is held to: the print's allowable over the build's reserve (`[frame]`
+    reserve, 1 where it states none) - how many times over such a size carries its check."""
+    from machine.body import mechatronics, structural
+    return structural.PAHT_CF[2] / float(mechatronics.robot().get('frame', {}).get('reserve', 1.0))
 
 
 def crowned(thick):
@@ -206,11 +216,11 @@ _CROWN: list = []
 
 def crown():
     """The yoke's crown's thickness, m: CROWN_M, thicker by half millimetres till it carries the hub's tilt at the
-    print's allowable (`crowned`) - down from the hub's face, the yaw drive where the build lays it."""
+    print's allowable over the build's reserve (`crowned`, `_allowed`) - down from the hub's face, the yaw drive
+    where the build lays it."""
     if not _CROWN:
-        from machine.body import structural
         thick = CROWN_M
-        while crowned(thick) > structural.PAHT_CF[2]:
+        while crowned(thick) > _allowed():
             thick = round(thick + 0.0005, 6)
         _CROWN.append(thick)
     return _CROWN[0]
@@ -232,11 +242,10 @@ _ARM: list = []
 
 def arm_m():
     """The thigh's arm's thickness, m: ARM_MIN, thicker by half millimetres till it carries the hip's loads at the
-    print's allowable (`armed`)."""
+    print's allowable over the build's reserve (`armed`, `_allowed`)."""
     if not _ARM:
-        from machine.body import structural
         thick = ARM_MIN
-        while armed(thick) > structural.PAHT_CF[2]:
+        while armed(thick) > _allowed():
             thick = round(thick + 0.0005, 6)
         _ARM.append(thick)
     return _ARM[0]

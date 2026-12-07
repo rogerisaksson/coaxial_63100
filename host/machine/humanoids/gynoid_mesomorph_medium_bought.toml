@@ -39,8 +39,11 @@ ankle = { ball_x = 0.039 }
 hip_yaw = { along_m = 0.129 }
 
 # The pieces that carry a drive's whole moment or the trunk's are printed solid, no core: each one's room carries
-# its loads all solid at 1.07 to 1.79 of them and no lighter (`tools/render/batch.py whole`).
+# its loads all solid at 1.07 to 1.79 of them and no lighter (`tools/render/batch.py whole`). A size derived from
+# a piece's hand check carries that check `reserve` times over: a print cracks where a check sees no corner, and
+# the loads grow from lay to lay.
 [frame]
+reserve = 1.25
 solid = [
     "upper pectoral mount", "trunk yoke", "trunk lever", "block", "yoke", "thigh arm", "thigh knuckle",
     "stator clamp",

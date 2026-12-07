@@ -271,57 +271,6 @@ def test_aerodynamic_and_composite_inertia_solvers(r):
             and contacts.rolling_arms(0.015, 0.80) == (0.005, 0.0001), (wb1, wb2))
 
 
-def test_a_links_bushes_are_sized_from_its_loads(r):
-    """`machine.solver.bushes`: a flange caught between two faces bears a load along on one whole face and a tilt
-    as a couple of pressure rising to their edge - the faces' own moment gives the tilt back -; the faces widen
-    till their edge bears no more than it may; a sleeve is as long as its pressure asks, no shorter than the
-    least; a tilt drags 4 / pi of itself whatever the faces' radius; the keeper holds the half that lifts it."""
-    from machine.solver import bushes
-    inner, outer = 0.039, 0.045
-    area, second = math.pi * (outer ** 2 - inner ** 2), math.pi / 4.0 * (outer ** 4 - inner ** 4)
-    r.check("a load along bears on a whole face, a tilt rises to the faces' edge",
-            abs(bushes.edge(2000.0, 0.0, inner, outer) - 2000.0 / area) < 1e-6
-            and abs(bushes.edge(0.0, 300.0, inner, outer) * second / outer - 300.0) < 1e-9)
-    wide = bushes.flange(2000.0, 600.0, inner, 20e6, 0.006, 0.0005)
-    r.check('the faces widen till their edge bears what it may, no narrower than the least',
-            bushes.edge(2000.0, 600.0, inner, wide) <= 20e6 < bushes.edge(2000.0, 600.0, inner, wide - 0.0005)
-            and abs(bushes.flange(10.0, 1.0, inner, 20e6, 0.006, 0.0005) - (inner + 0.006)) < 1e-12, wide)
-    r.check('a sleeve as long as its pressure asks, no shorter than the least',
-            bushes.width(100.0, 0.068, 30e6, 0.006) == 0.006
-            and abs(bushes.width(40800.0, 0.068, 30e6, 0.006) - 0.02) < 1e-12)
-    r.check('a tilt drags 4 / pi of itself, a load across at the journal, one along at the mean of the faces',
-            abs(bushes.drag(0.1, 100.0, 0.0, 0.0, 0.034, 0.042) - 40.0 / math.pi) < 1e-12
-            and abs(bushes.drag(0.1, 0.0, 1000.0, 500.0, 0.034, 0.042) - 5.5) < 1e-12
-            and inner < bushes.mean(inner, outer) < outer)
-    lift = 8.0 * 300.0 * (outer ** 3 - inner ** 3) / (3.0 * math.pi * (outer ** 4 - inner ** 4))
-    r.check('the keeper holds the load along and the half of the couple that lifts it',
-            abs(bushes.pull(500.0, 300.0, inner, outer) - 500.0 - lift) < 1e-9 and lift > 300.0 / (2.0 * outer))
-    thick = bushes.keeper(18e6, 0.006, 0.006, 50e6, 0.004, 0.0005)
-    r.check('a keeper is bent to its allowable at its ties, which are as many as its pull asks',
-            6.0 * 18e6 * 0.006 * 0.006 <= 50e6 * thick * thick
-            and 6.0 * 18e6 * 0.006 * 0.006 > 50e6 * (thick - 0.0005) * (thick - 0.0005)
-            and bushes.ties(10600.0, 2850.0, 6) == 6 and bushes.ties(20000.0, 2850.0, 6) == 8, thick)
-    wall = bushes.rim(600.0, 0.036, 25e6, 0.003, 0.0005)
-    r.check("a cap's rim carries the tilt as a thin ring bent to its allowable, no thinner than the least",
-            600.0 <= 25e6 * math.pi * (0.036 + 0.5 * wall) * (0.036 + 0.5 * wall) * wall
-            and bushes.rim(60.0, 0.036, 25e6, 0.003, 0.0005) == 0.003 and wall > 0.003, wall)
-
-
-def test_a_bought_unit_is_laid_as_it_is_bought(r):
-    """`drivetrain.nosed`: a unit with a still nose is its body, the nose off its length, then its joint's hub -
-    the cap over the collar round the nose, as long as the nose with its disc or as the fit that catches the
-    cap's flange, whichever is longer."""
-    from machine.solver import drivetrain
-    fit = (0.0005, 0.003, 0.0005, 0.002, 0.006, 0.005)
-    body, hub = drivetrain.nosed(0.096, 0.0515, (0.060, 0.0155), *fit)
-    r.check('a body as wide as the unit, the nose off its length; a hub the walls round the nose wide',
-            body == (0.048, 0.0515 - 0.0155) and abs(hub[0] - 0.039) < 1e-12 and abs(hub[1] - 0.0205) < 1e-12,
-            (body, hub))
-    short = drivetrain.nosed(0.057, 0.046, (0.034, 0.001), *fit)[1]
-    r.check("a nose shorter than the catch: the hub as long as its wall, its faces, its keeper and its play",
-            abs(short[0] - 0.026) < 1e-12 and abs(short[1] - (0.003 + 2 * 0.002 + 2 * 0.006 + 0.0005)) < 1e-12, short)
-
-
 def test_the_solver_imports_no_machine(r):
     """The solver's package is functions of numbers: every module of it imports the language's own and
     numpy alone - no spec, no compiler, nothing of the robot or of a craft - so both compilers may call
@@ -344,8 +293,7 @@ def test_the_solver_imports_no_machine(r):
 ROSTER = (test_a_loop_keeps_the_margin_asked, test_a_dead_time_sets_the_frequency,
           test_a_solved_loop_stands_in_time, test_a_loop_is_the_softest_that_meets_its_needs,
           test_a_drive_sees_what_the_mass_matrix_says, test_rate_observer_and_contact_solvers,
-          test_aerodynamic_and_composite_inertia_solvers, test_a_links_bushes_are_sized_from_its_loads,
-          test_a_bought_unit_is_laid_as_it_is_bought, test_the_solver_imports_no_machine)
+          test_aerodynamic_and_composite_inertia_solvers, test_the_solver_imports_no_machine)
 
 
 def main(argv=None):

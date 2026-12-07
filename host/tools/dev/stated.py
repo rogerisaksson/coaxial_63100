@@ -47,8 +47,9 @@ CEILING = {
     # 182: horizontal belly slats, 64 mm human stereo baseline, full round chest cups and two dorsal/belly hoops
     # 39: a study of the coaxial build on drives as bought - which joints take which unit, the pieces printed
     # solid, its hips' roll's pair and its ankles' balls laid for its units: construction, none of it the
-    # solver's to derive; 40: how high its hips' yaw units stand, over its folded thighs
-    'machine/humanoids/gynoid_mesomorph_medium_bought.toml': 40,
+    # solver's to derive; 40: how high its hips' yaw units stand, over its folded thighs; 41: the reserve its
+    # prints' derived sizes carry
+    'machine/humanoids/gynoid_mesomorph_medium_bought.toml': 41,
     'machine/humanoids/gynoid_mesomorph_medium_coax.toml': 188,
     'machine/humanoids/gynoid_mesomorph_medium_packs.toml': 2,
     'machine/humanoids/gynoid_mesomorph_medium_performance.toml': 9,
@@ -70,8 +71,9 @@ CEILING = {
     # of a tribological filament ([bushes]: its maker's pressure, pv and friction, its wall, a face's least width,
     # its journal's steel band, a drive's play in its housing, the faces' air, a keeper's least ties); 92: the
     # least wall a frame's piece is printed with, where the sketches held it, and the steel disc on a bought
-    # unit's flange - what a drive's drums are laid from
-    'machine/library/materials.toml': 92,
+    # unit's flange - what a drive's drums are laid from; 94: the hard elastomer under a joint's shims - its
+    # modulus, the strain it bears, its thickness -, the faces' air gone with it
+    'machine/library/materials.toml': 94,
     # 82: the three bought units' motors (G8115, G8108, G4310), six figures each off their maker's table, and
     # the two's rotor's share of their mass, which their maker's stated inertia gives
     'machine/library/motors.toml': 82,

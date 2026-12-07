@@ -122,7 +122,7 @@ def test_a_mount_is_sized_for_what_it_bore_not_for_a_peak(report):
 
     def row(name, stood, mean, kept, most):
         joint = {'force': most[:3], 'moment': most[3:], 'mean': mean, 'kept': kept, 'reach': 0.4, 'at': [1.0] * 6,
-                 'lasted': [0.01] * 6}
+                 'lasted': [0.01] * 6, 'crash': most, 'pinned': kept}
         return dict({'name': name, 'stood': stood, 'weight': 280.0}, **{j: joint for j in ll.OUTER})
     walked = [50.0, 300.0, 40.0, 60.0, 5.0, 20.0]
     rows = [row('walk', True, walked, [10.0, 250.0, 5.0, 5.0, 1.0, 2.0], [80.0, 600.0, 70.0, 90.0, 9.0, 40.0]),
@@ -132,8 +132,9 @@ def test_a_mount_is_sized_for_what_it_bore_not_for_a_peak(report):
     report.check('a wedged joint counts for nothing in its scenario, whichever of its six told',
                  got['mean'] == walked and got['in'] == ['walk'] * 6 and [w[:2] for w in got['wedged']] == [[5, 'wedge']],
                  (got['mean'], got['wedged']))
-    report.check("a fall's loads and the highest peak stood through are told apart from what a mount is sized for",
-                 got['fell'] == [3000.0] * 6 and got['spike'][1][:2] == [600.0, 'walk'], (got['fell'], got['spike'][1]))
+    report.check("a fall's loads, its crash and the highest peak stood through are told apart from what a mount is sized for",
+                 got['fell'] == [3000.0] * 6 and got['spike'][1][:2] == [600.0, 'walk'] and got['crash'] == [3000.0] * 6
+                 and got['fallen'] == ['fall'] * 6, (got['fell'], got['spike'][1], got['crash']))
 
 
 def test_the_trunk_reaches_its_travel_and_prints_standing(report):
