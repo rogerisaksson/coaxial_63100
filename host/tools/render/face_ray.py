@@ -361,8 +361,8 @@ def camera_ray_planar_panel(pixel_loop, cam_spec, eval_plane_z, crease_lines_px=
         tris += fh._stitch_rings(pa, pb, pc)
     for hl, hi, is_m2 in zip(h_loops, hcs, m2_f):
         if (not is_m2) and len(hi) >= 12 and is_p:
-            hc, rf, shm, nh = np.mean(hl, 0), min(1.15, th - 0.35), 0.24, len(hi)
-            frg = lambda s, d: np.array([off3(*project_ray_z(hc[0] + s * (u - hc[0]), -(hc[1] + s * (v - hc[1]) + (1 - s) * 1.4), cam_spec, eval_plane_z), d * (0.72 if v < hc[1] else 1.08)) for u, v in hl])
+            hc, rf, shm, nh = np.mean(hl, 0), min(2.0, th - 0.35), 0.6, len(hi)
+            frg = lambda s, d: np.array([off3(*project_ray_z(hc[0] + s * (u - hc[0]), -(hc[1] + s * (v - hc[1]) + (1 - s) * 4.0), cam_spec, eval_plane_z), d * (0.72 if v < hc[1] else 1.08)) for u, v in hl])
             rgs = [fa[hi]] + [frg(1 - shm * math.sin(a), rf * (1 - math.cos(a))) for a in (0.5 * math.pi * k / 8 for k in range(1, 9))]
             for ra, rb, bc_c in zip(rgs[1:], rgs[:-1], ff.NOSTRIL_AO_COLS):
                 tris += fh._stitch_rings(ra, rb, bc_c)

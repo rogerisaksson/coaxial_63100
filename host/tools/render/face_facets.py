@@ -493,7 +493,7 @@ def round_eye_loop(ln, loop_pts):
 
 def sculpt_nose_holes(raw_holes, sx):
     """Build nose bores plus strictly two arched rounded elliptical nostrils."""
-    return tuple((450 + (-1 if cx < 450 else 1) * 27.6 * sx, 673.0, 14.6 * sx, 8.6,
+    return tuple((450 + (-1 if cx < 450 else 1) * 27.6 * sx, 690.0, 14.6 * sx, 8.6,
                   (-1 if cx < 450 else 1) * 0.36, 0) if (cy > 662 and abs(cx - 450) > 10) else (cx, cy, h[2] * sx, h[3], h[4], h[5])
                  for h in raw_holes for cx, cy in ((450 + (h[0] - 450) * sx, float(h[1])),)
                  if not (cy > 662 and abs(cx - 450) <= 10))

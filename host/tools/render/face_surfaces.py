@@ -63,10 +63,13 @@ KEY_X, KEY_Y, KEY_H = 13.5, 178.5, 14.5
 
 
 def nose_ridge_z(fy):
-    """Height of the nose's ridge at height `fy`: the crest from the bridge up to its root, which ends flat on the
-    forehead, at the diamond's own height at the keystone's tip."""
-    tip = KEY_Y - KEY_H
-    zg, zl = 67.4 + (plate_z('forehead-diamond')(0.0, tip) - 67.4) * fc._sstep(137.5, tip, fy), 67.4 + 12.8 * (133.2 - fy) / 20.7
+    """Height of the nose's ridge at height `fy`: the crest from the bridge, bowed in between the tip and the eyes as the
+    head's midline profile bows from its chord, up to its root, which ends flat on the forehead, at the diamond's
+    own height at the keystone's tip."""
+    tip, zm, ya, yb = KEY_Y - KEY_H, fhull.eval_side_midline_z, 113.2, 133.2
+    fb = min(yb, max(ya, fy))
+    bow = zm(fb) - zm(ya) - (zm(yb) - zm(ya)) * (fb - ya) / (yb - ya)
+    zg, zl = 67.4 + (plate_z('forehead-diamond')(0.0, tip) - 67.4) * fc._sstep(137.5, tip, fy), 67.4 + 12.8 * (133.2 - fy) / 20.7 + bow
     return zg + 0.5 * ((zl - zg) + math.hypot(zl - zg, 0.72))
 
 

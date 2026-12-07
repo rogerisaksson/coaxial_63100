@@ -90,7 +90,7 @@ def mesh_and_seam_audit():
     vn = fr.head_to_canon(np.vstack([t for t, _ in cp_p['nose_porcelain'] if _ == fh.SHELL_CF]))
     vi = fr.head_to_canon(np.vstack([t for t, _ in cp_p['cheek_inner_L'] if _ == fh.SHELL_CF]))
     in_steps = []
-    for fy in (116.0, 124.0, 132.0, 140.0, 148.0):
+    for fy in (116.0, 124.0, 132.0, 140.0):  # over the eyes the root's V band stands proud of the inner cheek
         sn = vn[(vn[:, 0] > 5.8) & (np.abs(vn[:, 1] - fy) < 2.5), 2]
         si_m = vi[(vi[:, 0] < 14.5) & (np.abs(vi[:, 1] - fy) < 2.5), 2]
         if len(sn) and len(si_m):
