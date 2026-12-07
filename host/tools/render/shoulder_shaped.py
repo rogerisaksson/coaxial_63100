@@ -76,6 +76,11 @@ def pectoral_csg():
     # Thick 12 mm axisymmetric conical bells (bed-level chamfer kept crisp <=37 deg; top corners rounded).
     top_rz = list(csg.filleted2d([(0.0685, 0.062), (0.0580, 0.0235), (0.0566, 0.022), (0.0474, 0.022),
                                   (0.0460, 0.0235), (0.0565, 0.062)], r=0.0015))[1:-1]
+    block = _block()
+    if block is not None:                                # a block's bells end at the foot's face: behind it turn the
+        z_c = max(block[0], 0.062)                       # trunk's drives' cranks
+        r_c = 0.0565 - (z_c - 0.062) / (0.1008 - 0.062) * (0.0565 - r_in)
+        top_rz = [(0.0685, z_c + 0.0015), (0.0670, z_c), (r_c + 0.0015, z_c), (r_c, z_c + 0.0015)]
     rz = [(r_in, z_top - 0.0016), (r_in + 0.0012, z_top), (0.0673, z_top), (0.0685, z_top - 0.0016)] + top_rz + [(r_in, 0.1008)]
     bell_top = csg.revolve_profile(rz, angle=math.radians(39.0), start=math.radians(62.0), axis=2,
                                    at=(cx, cy), fn=24, end_chamfer=0.0015, bed_z=None, slope=1.55, colour=em.FRAME)
@@ -108,7 +113,7 @@ def pectoral_csg():
     y_mid = 0.218
     y_top_sp = max(y_mid, y_top0 - 0.90 * (0.0595 - sp_z))
     y_bot_sp = min(y_mid, y_bot1 + 0.90 * (0.0595 - sp_z))
-    block, aft_top = _block(), 0.208
+    aft_top = 0.208
     if block is not None:                                # the saddle over the spine's foot, no lower behind it; the
         y_top_sp = aft_top = max(y_top_sp, block[1])    # lower arch from its foot's face on
         zs = np.array(sorted(set(zs.tolist()) | {block[0], block[0] + 0.0020}))

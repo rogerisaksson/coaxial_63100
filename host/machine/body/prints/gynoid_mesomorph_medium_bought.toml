@@ -2,7 +2,7 @@
 # Each printed piece as the build prints it (its `[frame]`): the link it rides, how many the robot takes (2: the right
 # side's the left's mirror), its mass kg, its centre m and its inertia about it (ixx, iyy, izz, ixy, ixz,
 # iyz) kg m^2 in that link's frame, the robot at rest, and whether it sits on carbon - a limb's tube, the
-# foot's plate -, where the build bonds it. 125 pieces, 9.415 kg the robot, 14 of them bonded.
+# foot's plate -, where the build bonds it. 125 pieces, 9.304 kg the robot, 14 of them bonded.
 
 ["block"]
 on = "left_hip_yaw"
@@ -479,9 +479,9 @@ bonded = false
 ["upper pectoral mount"]
 on = "torso"
 sides = 2
-kg = 0.3937
-at = [0.0584, 0.2249, 0.0699]
-inertia = [0.00172636, 0.00096585, 0.00162380, 0.00025968, -0.00007490, 0.00028848]
+kg = 0.3379
+at = [0.0537, 0.2282, 0.0751]
+inertia = [0.00153889, 0.00083097, 0.00142417, 0.00021080, -0.00013312, 0.00032775]
 bonded = false
 
 ["upper shoulder block"]
