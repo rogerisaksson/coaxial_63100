@@ -42,49 +42,6 @@ static void cross3(const double a[3], const double b[3], double out[3])
   out[2] = a[0] * b[1] - a[1] * b[0];
 }
 
-/** Sparse linear Jacobian columns for world point `at` on `link`: pelvis (0..5) then ancestor hinges in ascending
-    order (`5 + k`), matching `wbc_body_jacobian` rows 3..5 bit-for-bit without zeroing or computing angular rows. */
-static int linear_cols(const wbc_body_t *restrict b, int link, const double at[3], double cols[WBC_N][3],
-                       int idx[WBC_N])
-{
-  const double *r0 = b->t[0].r;
-  double        d[3];
-  int           anc[WBC_LINKS], depth = 0, nc = 6;
-
-  for (int k = 0; k < 3; k++)
-  {
-    d[k] = at[k] - b->t[0].p[k];
-  }
-  for (int c = 0; c < 3; c++)
-  {
-    const double e[3] = {r0[c], r0[3 + c], r0[6 + c]};
-
-    cross3(e, d, cols[c]);
-    idx[c] = c;
-    cols[3 + c][0] = e[0];
-    cols[3 + c][1] = e[1];
-    cols[3 + c][2] = e[2];
-    idx[3 + c] = 3 + c;
-  }
-  for (int k = link; k > 0; k = wbc_parent[k])
-  {
-    anc[depth++] = k;
-  }
-  for (int t = depth - 1; t >= 0; t--)
-  {
-    const int k = anc[t];
-
-    for (int n = 0; n < 3; n++)
-    {
-      d[n] = at[n] - b->anchor[k][n];
-    }
-    cross3(b->axis[k], d, cols[nc]);
-    idx[nc] = 5 + k;
-    nc++;
-  }
-  return nc;
-}
-
 static double clip01(double x)
 {
   return (x < 0.0) ? 0.0 : ((x > 1.0) ? 1.0 : x);
@@ -448,18 +405,50 @@ static void scoped(wbc_gmo_t *o)
     off it; the robot's capsules touching. */
 static void columns(wbc_gmo_t *restrict o, const double *restrict q, double dirs[WBC_GMO_POINTS][WBC_GMO_EDGES][3])
 {
-  double cols[WBC_N][3];
-  int    idx[WBC_N];
+  const wbc_body_t *restrict b = &o->body;
+  const double *restrict     r0 = b->t[0].r;
+  double                     cols[WBC_N][3];
+  int                        idx[WBC_N], anc[WBC_LINKS];
 
   memset(o->a, 0, sizeof o->a);
   for (int p = 0; p < WBC_GMO_POINTS; p++)
   {
-    double    v[3] = {0.0, 0.0, 0.0};
+    double    v[3] = {0.0, 0.0, 0.0}, d[3];
     const int link = o->link[p];
+    int       depth = 0, nc = 6;
 
-    wbc_body_point(&o->body, link, o->local[p], o->at[p]);
-    const int nc = linear_cols(&o->body, link, o->at[p], cols, idx);
+    wbc_body_point(b, link, o->local[p], o->at[p]);
+    for (int k = 0; k < 3; k++)
+    {
+      d[k] = o->at[p][k] - b->t[0].p[k];
+    }
+    for (int c = 0; c < 3; c++)
+    {
+      const double e[3] = {r0[c], r0[3 + c], r0[6 + c]};
 
+      cross3(e, d, cols[c]);
+      idx[c] = c;
+      cols[3 + c][0] = e[0];
+      cols[3 + c][1] = e[1];
+      cols[3 + c][2] = e[2];
+      idx[3 + c] = 3 + c;
+    }
+    for (int k = link; k > 0; k = wbc_parent[k])
+    {
+      anc[depth++] = k;
+    }
+    for (int t = depth - 1; t >= 0; t--)
+    {
+      const int k = anc[t];
+
+      for (int n = 0; n < 3; n++)
+      {
+        d[n] = o->at[p][n] - b->anchor[k][n];
+      }
+      cross3(b->axis[k], d, cols[nc]);
+      idx[nc] = 5 + k;
+      nc++;
+    }
     for (int e = 0; e < o->edges[p]; e++)
     {
       const int c = o->col[p] + e;

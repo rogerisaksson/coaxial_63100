@@ -129,20 +129,16 @@ void wbc_gmo_added(wbc_gmo_t *restrict o, int x, int m, int weighed, const doubl
 
   if (c1 != NULL)
   {
-    double d0 = 0.0;
-
+    o->h[x][x] = 0.0;
     for (int k = 0; k < weighed; k++)
     {
-      const double v0 = c0[k], v1 = c1[k];
-
-      if (v0 != 0.0)
-      {
-        d0 += v0 * o->ag[k][x];
-      }
-      nz[nnz] = k;
-      nnz += (v0 != 0.0) || (v1 != 0.0);
+      o->h[x][x] += c0[k] * o->ag[k][x];
     }
-    o->h[x][x] = d0;
+    for (int k = 0; k < weighed; k++)
+    {
+      nz[nnz] = k;
+      nnz += (c0[k] != 0.0) || (c1[k] != 0.0);
+    }
     for (int y0 = x + 1; y0 < m; y0 += WBC_GMO_LANES)
     {
       const int lanes = (m - y0 < WBC_GMO_LANES) ? (m - y0) : WBC_GMO_LANES;
