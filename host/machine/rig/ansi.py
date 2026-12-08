@@ -314,7 +314,8 @@ def _carried(path):
     if path not in _CARRIED:
         try:
             from fontTools.ttLib import TTFont
-            _CARRIED[path] = frozenset(TTFont(path, fontNumber=0).getBestCmap() or ())
+            with TTFont(path, fontNumber=0) as tt:
+                _CARRIED[path] = frozenset(tt.getBestCmap() or ())
         except (ImportError, OSError):
             _CARRIED[path] = None
     return _CARRIED[path]

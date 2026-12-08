@@ -125,8 +125,10 @@ def _said(out, answer):
         return True
     except OSError:
         null = os.open(os.devnull, os.O_WRONLY)
-        os.dup2(null, out.fileno())
-        os.close(null)
+        try:
+            os.dup2(null, out.fileno())
+        finally:
+            os.close(null)
         return False
 
 

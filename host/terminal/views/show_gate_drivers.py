@@ -378,83 +378,83 @@ def main(argv=None):
     # The bench board is unmodified (R93 on +5); an emulated or simulated one is the schematic's.
     bench = not demo(origin)
     afe = (args.afe == 'on') if args.afe is not None else not bench
-    was_on = board.afe.is_on()
-    if afe != was_on:
-        board.afe.write(afe)
-        time.sleep(0.3)
-    say('ok', 'AFE_ON', '%s - %s'
-        % ('on' if afe else 'off',
-           ('currents are real, drivers unpowered' if afe
-            else 'drivers have supply, currents are not measurements') if bench
-           else ('the STO chain\'s pilot detector up, currents real' if afe
-                 else 'the STO chain down: drivers unpowered, currents not measurements')))
-    say('ok' if origin.real else 'warn', 'link',
-        '%s - %s' % (origin.label, standing(origin)))
-
+    was_on, refused, view, terminal, leaving = None, 'unstarted', None, False, None
     try:
-        state = rig.gates.check()
-    except RigError as exc:
-        say('fail', 'dead time', str(exc))
-        rig.close()
-        return 1
-    say('ok', 'dead time', 'BDTR DTG %d, and the 2EDL8034 has no interlock '
-        'of its own' % state['deadtime'])
+        was_on = board.afe.is_on()
+        if afe != was_on:
+            board.afe.write(afe)
+            time.sleep(0.3)
+        say('ok', 'AFE_ON', '%s - %s'
+            % ('on' if afe else 'off',
+               ('currents are real, drivers unpowered' if afe
+                else 'drivers have supply, currents are not measurements') if bench
+               else ('the STO chain\'s pilot detector up, currents real' if afe
+                     else 'the STO chain down: drivers unpowered, currents not measurements')))
+        say('ok' if origin.real else 'warn', 'link',
+            '%s - %s' % (origin.label, standing(origin)))
 
-    # The board refuses to convert with AFE_ON off, because that pin powers the
-    # reference.
-    layout, refused = rig.configure(accumulate=args.accumulate,
-                                    digital=False), None
-    try:
-        rig.start()
-        say('ok', 'task', '%d channels, stride %d'
-            % (len(layout['fields']), layout['stride']))
-    except RigError as exc:
-        refused = str(exc)
-        say('warn', 'task', '%s' % refused)
+        try:
+            state = rig.gates.check()
+        except RigError as exc:
+            say('fail', 'dead time', str(exc))
+            return 1
+        say('ok', 'dead time', 'BDTR DTG %d, and the 2EDL8034 has no interlock '
+            'of its own' % state['deadtime'])
 
-    view = {'rig': rig, 'duty': 0.0, 'step': 0.01, 'seconds': RUNS['3'], 'said': '',
-            'gate_drivers': board.gate_drivers.state(), 'live': None, 'refused': refused,
-            'layout': layout, 'override': bench and not args.interlock,
-            'bench': bench, 'pilot': True,
-            'deadtime_ns': state['deadtime'] * 1e9
-                           / (2.0 * (state['period'] - 1) * inverter.FSW),
-            'scaling': board.analog.scaling()}
+        # The board refuses to convert with AFE_ON off, because that pin powers the
+        # reference.
+        layout, refused = rig.configure(accumulate=args.accumulate,
+                                        digital=False), None
+        try:
+            rig.start()
+            say('ok', 'task', '%d channels, stride %d'
+                % (len(layout['fields']), layout['stride']))
+        except RigError as exc:
+            refused = str(exc)
+            say('warn', 'task', '%s' % refused)
 
+        view = {'rig': rig, 'duty': 0.0, 'step': 0.01, 'seconds': RUNS['3'], 'said': '',
+                'gate_drivers': board.gate_drivers.state(), 'live': None, 'refused': refused,
+                'layout': layout, 'override': bench and not args.interlock,
+                'bench': bench, 'pilot': True,
+                'deadtime_ns': state['deadtime'] * 1e9
+                               / (2.0 * (state['period'] - 1) * inverter.FSW),
+                'scaling': board.analog.scaling()}
 
-    board_view = stage()
-    terminal = board_view.is_terminal
-    leaving = None
+        board_view = stage()
+        terminal = board_view.is_terminal
 
-    def draw():
-        with suppress(RigError):
-            view['gate_drivers'] = board.gate_drivers.state()
-            if not refused:
-                view['live'] = rig.latest(block=False)
-        return compose(rig, origin, board_view, view, layout, panel_width())
+        def draw():
+            with suppress(RigError):
+                view['gate_drivers'] = board.gate_drivers.state()
+                if not refused:
+                    view['live'] = rig.latest(block=False)
+            return compose(rig, origin, board_view, view, layout, panel_width())
 
-    try:
         leaving = run_view(board_view, terminal, 1.0 / max(args.hz, 0.5),
                            args.frames, draw, pad=PAD, state=view)
     finally:
         done = []
-        try:
-            if not refused:
-                rig.stop()
-                done.append(('acquisition', 'task stopped'))
-            rig.gates.off()
-            done.append(('gate stage', 'disarmed, MOE clear'))
-            done.append(('BKIN', 'back in circuit'))
-            if not view['pilot']:
-                rig.pilot(PILOT_VOLTS)
-                done.append(('pilot', 'the master\'s back on'))
-            if board.afe.is_on() != was_on:
-                board.afe.write(was_on)
-            done.append(('AFE_ON', 'back the way it was found'))
-        except RigError as exc:
-            done.append(('putting it back', 'FAILED: %s' % exc))
+        if view is not None:
+            try:
+                if not refused:
+                    rig.stop()
+                    done.append(('acquisition', 'task stopped'))
+                rig.gates.off()
+                done.append(('gate stage', 'disarmed, MOE clear'))
+                done.append(('BKIN', 'back in circuit'))
+                if not view['pilot']:
+                    rig.pilot(PILOT_VOLTS)
+                    done.append(('pilot', 'the master\'s back on'))
+                if was_on is not None and board.afe.is_on() != was_on:
+                    board.afe.write(was_on)
+                done.append(('AFE_ON', 'back the way it was found'))
+            except RigError as exc:
+                done.append(('putting it back', 'FAILED: %s' % exc))
         rig.close()
-        sys.stdout.write('\n')
-        closing(done, terminal, 0)
+        if view is not None:
+            sys.stdout.write('\n')
+            closing(done, terminal, 0)
 
     return answer(leaving)
 

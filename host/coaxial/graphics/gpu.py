@@ -225,8 +225,12 @@ class GpuCrew:
         self.name = found.info.get('device', 'GPU')
         #: id -> (solid, its GpuRaster): the solid held so its id stays its own.
         self.rasters: dict | None = {}
-        for solid in solids:
-            self._raster_of(solid)
+        try:
+            for solid in solids:
+                self._raster_of(solid)
+        except BaseException:
+            self.close()
+            raise
         #: A frame drawn and not yet collected - `Crew`'s pipelining, drawn at submit.
         self.pending = 0
         self._frame = None

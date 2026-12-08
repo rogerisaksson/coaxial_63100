@@ -35,6 +35,7 @@ PAGE_CORES, DESK_CORES = 4, 2
 RUNNER = 'CI'
 #: A job's limit of its priority (JOB_OBJECT_LIMIT_PRIORITY_CLASS) and its basic limits' information class.
 LIMIT_PRIORITY, BASIC_LIMITS = 0x20, 2
+_JOB = None
 
 
 class _Limits(ctypes.Structure):
@@ -96,10 +97,12 @@ def lower():
         kernel.AssignProcessToJobObject.argtypes = (ctypes.c_void_p, ctypes.c_void_p)
         kernel.SetProcessAffinityMask.argtypes = (ctypes.c_void_p, ctypes.c_size_t)
         kernel.SetPriorityClass(kernel.GetCurrentProcess(), BELOW_NORMAL)
+        global _JOB
         limits = _Limits(flags=LIMIT_PRIORITY, priority=BELOW_NORMAL)
-        job = kernel.CreateJobObjectW(None, None)
-        kernel.SetInformationJobObject(job, BASIC_LIMITS, ctypes.byref(limits), ctypes.sizeof(limits))
-        kernel.AssignProcessToJobObject(job, kernel.GetCurrentProcess())
+        if _JOB is None:
+            _JOB = kernel.CreateJobObjectW(None, None)
+        kernel.SetInformationJobObject(_JOB, BASIC_LIMITS, ctypes.byref(limits), ctypes.sizeof(limits))
+        kernel.AssignProcessToJobObject(_JOB, kernel.GetCurrentProcess())
         if spare:
             kernel.SetProcessAffinityMask(kernel.GetCurrentProcess(), given)
     else:

@@ -418,6 +418,8 @@ def _mask(cells, down, marks):
         for k, ch in enumerate(label):
             labels[(row, col + k)] = ch
     got = (rows, labels)
+    if len(_MASKS) >= 16:
+        _MASKS.pop(next(iter(_MASKS)))
     _MASKS[key] = got
     return got
 

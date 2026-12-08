@@ -68,6 +68,8 @@ class Live:
             seq = self._parse(text)
         except (MachineError, ValueError) as exc:
             self.errors.append(str(exc).splitlines()[-1])
+            if len(self.errors) > 256:
+                del self.errors[:-50]
             return 'refused: ' + self.errors[-1]
         with self._cond:
             if self.buffered() + seq.seconds() > self.horizon:
@@ -162,6 +164,8 @@ class Live:
                 if chunk is not None:
                     sent, seq = chunk
                     self.waits.append(self._clock() - sent)
+                    if len(self.waits) > 256:
+                        del self.waits[:-50]
                     self.status = 'running'
                     try:
                         seq.play(loop)

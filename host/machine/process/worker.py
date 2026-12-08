@@ -265,14 +265,22 @@ def spawned(here=False):
     """(the robot's planner, its vision - in this process where `here` -, its peeks' planner, the
     robot's wear) apart, spawned and booting, before its laying (`session`) and beside it: spawned after
     it, the robot's vision's boot held its first pass (`readied`), a third of its cold start."""
-    told, peeker = planner.Planner(), planner.Planner()
-    told.start()
-    peeker.start()
-    if here:
-        return told, vision.Here(), peeker, worn.Apart(DT).start()
-    seen = vision.Apart()
-    seen.start()
-    return told, seen, peeker, worn.Apart(DT).start()
+    up = []
+    try:
+        told, peeker = planner.Planner(), planner.Planner()
+        for p in (told, peeker):
+            p.start()
+            up.append(p)
+        if here:
+            return told, vision.Here(), peeker, worn.Apart(DT).start()
+        seen = vision.Apart()
+        seen.start()
+        up.append(seen)
+        return told, seen, peeker, worn.Apart(DT).start()
+    except BaseException:
+        for p in up:
+            p.close()
+        raise
 
 
 def readied(s):

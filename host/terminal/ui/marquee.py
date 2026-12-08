@@ -78,6 +78,8 @@ def _style_of(fg, bg):
         return None
     got = _STYLES.get((fg, bg))
     if got is None:
+        if len(_STYLES) >= SGR_KEPT:
+            _STYLES.pop(next(iter(_STYLES)))
         got = _STYLES[(fg, bg)] = Style(color=fg, bgcolor=bg)
     return got
 

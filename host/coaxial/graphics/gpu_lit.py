@@ -1,5 +1,6 @@
 """Lit 3D Braille mesh rasterizer on a GPU (wgpu) with 4x RGSS (4-rooks) sub-dot FSAA."""
 from typing import Any
+import weakref
 
 from coaxial.errors import RigError
 from coaxial.graphics.card import adapter, device_of
@@ -198,6 +199,20 @@ def _destroy(*items):
                 pass
 
 
+def _release_lit(state):
+    """Destroy a LitRaster's GPU buffers and textures once, at close() or GC/exit."""
+    uniform, mesh, targets = state
+    for old in targets.values():
+        _destroy(*old)
+    targets.clear()
+    buffers, indices, _count = mesh
+    _destroy(*buffers, indices)
+    state[1] = ((), None, 0)
+    if uniform is not None:
+        state[0] = None
+        _destroy(uniform)
+
+
 class LitRaster:
     """A mesh posed anew each frame, lit on the GPU with 4x RGSS (4-rooks) sub-dot FSAA:
     `raster()` -> `(depth, colour)` arrays at the fine camera's dot samples."""
@@ -255,7 +270,8 @@ class LitRaster:
                 {'format': wgpu.TextureFormat.rgba8unorm}]})
         self._mesh: tuple = ((), None, 0)
         self._targets: dict = {}
-        self._closed = False
+        self._state: list = [self.uniform, self._mesh, self._targets]
+        self._finalizer = weakref.finalize(self, _release_lit, self._state)
 
     def _upload(self, arrays, index):
         import wgpu
@@ -270,7 +286,7 @@ class LitRaster:
             indices = self.device.create_buffer(
                 size=index.nbytes, usage=wgpu.BufferUsage.INDEX | wgpu.BufferUsage.COPY_DST)
             count = len(index)
-            self._mesh = (buffers, indices, count)
+            self._mesh = self._state[1] = (buffers, indices, count)
             _destroy(*old_buffers, old_indices)
         for buffer, a in zip(buffers, arrays):
             self.device.queue.write_buffer(buffer, 0, a.tobytes())
@@ -313,15 +329,8 @@ class LitRaster:
         return got
 
     def close(self):
-        for old in self._targets.values():
-            _destroy(*old)
-        self._targets.clear()
-        buffers, indices, _count = self._mesh
-        _destroy(*buffers, indices)
+        self._finalizer()
         self._mesh = ((), None, 0)
-        if not self._closed:
-            self._closed = True
-            _destroy(self.uniform)
 
     def __enter__(self):
         return self

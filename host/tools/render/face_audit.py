@@ -326,6 +326,8 @@ def terminal_parts(torso_at, neck_at, head_at):
                 savez(path, **{f'{n}_{s}': arr for n, *_r, mesh in loaded for s, arr in zip('ctum', mesh)})
             except OSError:
                 pass
+        if len(_TERM_CACHE) >= 8:
+            _TERM_CACHE.pop(next(iter(_TERM_CACHE)))
         _TERM_CACHE[key] = loaded
     return _TERM_CACHE[key]
 
@@ -356,6 +358,8 @@ def render_terminal_head(pose, width, height, zoom=1.0, colour=True, lit_r=None)
                 np.savez(path, pos=got[0], nrm=got[1], uv=got[2], mat=got[3], idx=got[4], reach=np.array([reach]))
             except OSError:
                 pass
+        if len(_TERM_CACHE) >= 8:
+            _TERM_CACHE.pop(next(iter(_TERM_CACHE)))
         _TERM_CACHE[ck] = got
     pos_c, nrm, uv, mat, idx, reach = _TERM_CACHE[ck]
     m, fine, c0 = matrix(pose), engine.fine(engine.camera(width, height, reach * 0.88, distance=2.6, zoom=zoom)), np.zeros(3, np.float32)

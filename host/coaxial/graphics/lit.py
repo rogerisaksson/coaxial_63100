@@ -434,5 +434,7 @@ def _escape(packed):
         if packed >= 1 << 24:
             bg = (packed >> 24) - 1
             got += ansi.back((bg >> 16, (bg >> 8) & 255, bg & 255))
+        if len(_ESCAPES) >= 4096:
+            _ESCAPES.pop(next(iter(_ESCAPES)))
         _ESCAPES[packed] = got
     return got

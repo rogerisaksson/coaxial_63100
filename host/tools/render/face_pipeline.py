@@ -133,7 +133,8 @@ def load_face_refs(ref_dir, views=None):
     panel_hits = 0
     for vname, path in found.items():
         pid, sz, _ks = VIEW_SPECS[vname]
-        rgba, rgb, fg = extract_fg_rgba(Image.open(path), sz)
+        with Image.open(path) as im:
+            rgba, rgb, fg = extract_fg_rgba(im, sz)
         try:
             seg = fd.segment_reference_panels(rgba, pid)
         except Exception:

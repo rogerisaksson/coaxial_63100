@@ -221,14 +221,15 @@ def _get_refs(ref_p):
     key = str(ref_p.resolve())
     if key not in _REF_CACHE:
         d = {}
-        for vname, preset_id, fn in VIEWS:
-            raw = Image.open(ref_p / fn).convert('RGBA')
+        for vn, pid, fn in VIEWS:
+            with Image.open(ref_p / fn) as im:
+                raw = im.convert('RGBA')
             rgba = np.asarray(raw, np.uint8)
             bg = Image.new('RGBA', raw.size, (18, 20, 24, 255))
             bg.alpha_composite(raw)
             rgb = np.asarray(bg.convert('RGB'), np.uint8)
             fg = rgba[..., 3] > 127
-            d[vname] = {'rgb': rgb, 'rgba': rgba, 'fg': fg, 'seg': segment_reference_panels(rgba, preset_id)}
+            d[vn] = {'rgb': rgb, 'rgba': rgba, 'fg': fg, 'seg': segment_reference_panels(rgba, pid)}
         _REF_CACHE[key] = d
     return _REF_CACHE[key]
 

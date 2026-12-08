@@ -130,13 +130,27 @@ def main(argv=None):
     c = {'gr': gr, 'texts': tx, 'fr': fr, 'got': got, 'weight': float(fr[modal.WEIGHT]), 'seq': 0,
          'slots': sorted({key[1] for col in cols.values() for key in col if key[0] == 'slot'}),
          'link': tap.made(RING_S)}
-    c['robot'] = multiprocessing.get_context('spawn').Process(target=loop, args=(c['link'].name,), daemon=True)
-    c['robot'].start()
+    robot = None
     try:
+        robot = multiprocessing.get_context('spawn').Process(target=loop, args=(c['link'].name,), daemon=True)
+        c['robot'] = robot
+        robot.start()
         state, converged = tuner.tuned(ROOT, args.steps, runs(c))
     finally:
-        c['link'].said('halt', 1)
-        c['robot'].join(10.0)
+        if robot is not None:
+            try:
+                c['link'].said('halt', 1)
+            except Exception:
+                pass
+            if robot.pid is not None:
+                robot.join(10.0)
+                if robot.is_alive():
+                    robot.terminate()
+                    robot.join(2.0)
+            try:
+                robot.close()
+            except ValueError:
+                pass
         c['link'].closed()
     tuner.kept(ROOT, state, converged, args.write)
     return 0

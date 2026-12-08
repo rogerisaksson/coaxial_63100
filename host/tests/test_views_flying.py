@@ -262,6 +262,47 @@ def test_a_drawing_whose_worker_ends_is_told_at_once(report):
         if old is not None and old is not dead:
             old.close()
     report.check('ahead.keep closes a dead worker before replacing', ok_keep, closed)
+    from rich.color import Color
+    from terminal.ui import marquee
+    was_styles = dict(marquee._STYLES)
+    try:
+        marquee._STYLES.clear()
+        for k in range(marquee.SGR_KEPT + 100):
+            marquee._style_of(Color.from_rgb(k & 255, (k >> 8) & 255, (k >> 16) & 255), None)
+        capped = len(marquee._STYLES) <= marquee.SGR_KEPT
+    finally:
+        marquee._STYLES.clear()
+        marquee._STYLES.update(was_styles)
+    report.check('marquee._style_of bounds _STYLES at SGR_KEPT across distinct RGB colours',
+                 capped, len(marquee._STYLES))
+    from coaxial.graphics import crew as crew_mod
+    ev = []
+
+    class _FakeProc:
+        def join(self, timeout=None):
+            ev.append('join')
+
+        def is_alive(self):
+            return True
+
+        def terminate(self):
+            ev.append('term')
+
+        def close(self):
+            ev.append('close')
+
+    class _FakeConn:
+        def send(self, _x):
+            pass
+
+        def close(self):
+            ev.append('conn')
+
+    fake_crew = crew_mod.Crew.__new__(crew_mod.Crew)
+    fake_crew.conns, fake_crew.procs = [_FakeConn()], [_FakeProc()]
+    fake_crew.close()
+    report.check('Crew.close joins and closes terminated workers and closes pipes',
+                 ev == ['join', 'term', 'join', 'close', 'conn'], ev)
 
 
 

@@ -255,8 +255,10 @@ def extract_reference_contours_and_holes(ref_dir):
     from scipy import ndimage
     from tools.render import face_honeycomb as fh, face_outline as fo, face_ray as fr
     np, ref_p = fh.np_mod(), pathlib.Path(ref_dir)
-    im_f = np.asarray(Image.open(ref_p / 'robot 1_front.png').convert('RGBA'), np.uint8)
-    im_s = np.asarray(Image.open(ref_p / 'robot 1_side.png').convert('RGBA'), np.uint8)
+    with Image.open(ref_p / 'robot 1_front.png') as im:
+        im_f = np.asarray(im.convert('RGBA'), np.uint8)
+    with Image.open(ref_p / 'robot 1_side.png') as im:
+        im_s = np.asarray(im.convert('RGBA'), np.uint8)
     seg_f, seg_s = segment_front_and_side(im_f, 'front'), segment_front_and_side(im_s, 'profile90')
     yy, xx = np.mgrid[0:1200, 0:896]
     raw_front = {

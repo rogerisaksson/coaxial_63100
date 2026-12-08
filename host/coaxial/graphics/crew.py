@@ -120,14 +120,23 @@ class Crew:
         self.solids = tuple(solids)
         context = multiprocessing.get_context('spawn')
         self.conns, self.procs = [], []
-        for _ in range(self.workers):
-            ours, theirs = context.Pipe()
-            proc = context.Process(target=_serve, args=(theirs, self.solids, art),
-                                   daemon=True)
-            proc.start()
-            theirs.close()
-            self.conns.append(ours)
-            self.procs.append(proc)
+        try:
+            for _ in range(self.workers):
+                ours, theirs = context.Pipe()
+                try:
+                    proc = context.Process(target=_serve, args=(theirs, self.solids, art),
+                                           daemon=True)
+                    proc.start()
+                except BaseException:
+                    ours.close()
+                    theirs.close()
+                    raise
+                theirs.close()
+                self.conns.append(ours)
+                self.procs.append(proc)
+        except BaseException:
+            self.close()
+            raise
         #: Bands sent and not yet received - one frame at most.
         self.pending = 0
 
@@ -136,20 +145,28 @@ class Crew:
         return any(held is solid for held in self.solids)
 
     def close(self):
-        if self.conns is None or self.procs is None:
-            return
-        for conn in self.conns:
-            try:
-                conn.send(None)
-            except (OSError, ValueError, EOFError):   # a worker already gone
-                pass
-        for proc in self.procs:
-            proc.join(timeout=CLOSE_S)
-            if proc.is_alive():
-                proc.terminate()
-        for conn in self.conns:
-            conn.close()
+        conns, procs = self.conns, self.procs
         self.conns = self.procs = None
+        if conns is None or procs is None:
+            return
+        try:
+            for conn in conns:
+                try:
+                    conn.send(None)
+                except (OSError, ValueError, EOFError):   # a worker already gone
+                    pass
+            for proc in procs:
+                proc.join(timeout=CLOSE_S)
+                if proc.is_alive():
+                    proc.terminate()
+                    proc.join(timeout=CLOSE_S)
+                try:
+                    proc.close()
+                except ValueError:
+                    pass
+        finally:
+            for conn in conns:
+                conn.close()
 
     def _live(self):
         """The pipes, while there are any: a closed crew renders nothing."""

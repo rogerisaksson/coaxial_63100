@@ -35,7 +35,7 @@ from tools import REPO
 from tools.cores import fakeboard
 from tools.cores.build import FAST, OUT, cached, find_cc, is_built
 from tools.cores.model import built
-from tools.cores.native_trace import TRACE, traced
+from tools.cores.native_trace import TRACE, make_limbs, track_limbs, traced
 from tools.emu import world as worlds
 from tools.emu.protocol_emulator import BODIES
 
@@ -101,6 +101,7 @@ _BUILT = {}
 _COPIES = itertools.count()
 _LIMBS = {}
 _LOCK = threading.RLock()
+track_limbs(_LIMBS)
 
 
 def current():
@@ -485,21 +486,21 @@ def limb_for(url):
     """The limb a URL names, powered at its first open in the process: a body's, its first
     without `bus`; a bus of `nodes`; else one board on `world` (bench unless named, none by
     `world=none`)."""
-    query = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
+    q = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
     with _LOCK:
-        if 'body' in query:
+        if 'body' in q:
             from coaxial.simulated.link import bus_nodes
 
-            kind = query['body'][0]
+            kind = q['body'][0]
             key = 'native://?body=%s' % kind
             if key not in _LIMBS:
-                _LIMBS[key] = {name: Limb(len(bus_nodes(name)), world)
-                                 for name, world in BODIES[kind].items()}
+                _LIMBS[key] = make_limbs(BODIES[kind].items(),
+                                         lambda n, w: Limb(len(bus_nodes(n)), w))
             limbs = _LIMBS[key]
-            return limbs[query.get('bus', [sorted(limbs)[0]])[0]]
+            return limbs[q.get('bus', [sorted(limbs)[0]])[0]]
         if url not in _LIMBS:
-            nodes = int(query.get('nodes', ['0'])[0])
-            world = query.get('world', [None if nodes else 'bench'])[0]
+            nodes = int(q.get('nodes', ['0'])[0])
+            world = q.get('world', [None if nodes else 'bench'])[0]
             _LIMBS[url] = Limb(nodes, None if world == 'none' else world)
         return _LIMBS[url]
 
@@ -507,8 +508,8 @@ def limb_for(url):
 def opened(url):
     """Whether this process has laid the limb `url` names (`limb_for`), asked without waiting on one being laid -
     its libraries building held the terminal's way out 33 s on a board nothing had opened."""
-    query = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
-    return ('native://?body=%s' % query['body'][0] if 'body' in query else url) in _LIMBS
+    q = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
+    return ('native://?body=%s' % q['body'][0] if 'body' in q else url) in _LIMBS
 
 
 if 'tools.cores' not in serial.protocol_handler_packages:

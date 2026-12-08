@@ -399,17 +399,21 @@ def test_c11_raster_cells_parity(report):
     unhash_ok = (not scenery._hashable(([0.0],))
                  and len(scenery.edges(None, line_=([0.0],), field=airfield)[0]) > 0)
     from coaxial.graphics import lit
-    was_cached = dict(lit._CACHED)
+    was_cached, was_esc = dict(lit._CACHED), dict(lit._ESCAPES)
     try:
         lit._CACHED.clear()
         lit._CACHED['c'] = 'kept'
         for k in range(25):
             lit._put_sized((k, k), k)
         sized_keys = [k for k in lit._CACHED if isinstance(k, tuple)]
-        lit_bound_ok = len(sized_keys) == 16 and lit._CACHED.get('c') == 'kept'
+        for k in range(4150):
+            lit._escape(k)
+        lit_bound_ok = len(sized_keys) == 16 and lit._CACHED.get('c') == 'kept' and len(lit._ESCAPES) <= 4096
     finally:
         lit._CACHED.clear()
         lit._CACHED.update(was_cached)
+        lit._ESCAPES.clear()
+        lit._ESCAPES.update(was_esc)
     pic = onboard.picture((0.0, 2.5, -6.0), (0.15, -0.12, 0.08), gate=0, line_=True)
     thumb = rng.integers(0, 256, (32, 48, 3), dtype=np.uint8)
     eyes_box = inset.eyes((thumb, [('chair', (210, 150, 80), [(80, 120), (220, 110), (240, 290), (70, 280)])]), 104, 36)
