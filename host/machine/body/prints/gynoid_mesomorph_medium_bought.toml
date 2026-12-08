@@ -2,7 +2,7 @@
 # Each printed piece as the build prints it (its `[frame]`): the link it rides, how many the robot takes (2: the right
 # side's the left's mirror), its mass kg, its centre m and its inertia about it (ixx, iyy, izz, ixy, ixz,
 # iyz) kg m^2 in that link's frame, the robot at rest, and whether it sits on carbon - a limb's tube, the
-# foot's plate -, where the build bonds it. 126 pieces, 9.324 kg the robot, 14 of them bonded.
+# foot's plate -, where the build bonds it. 128 pieces, 9.777 kg the robot, 14 of them bonded.
 
 ["block"]
 on = "left_hip_yaw"
@@ -255,57 +255,57 @@ bonded = false
 ["trunk clamp"]
 on = "torso"
 sides = 1
-kg = 0.0640
-at = [0.0194, 0.1580, -0.0013]
-inertia = [0.00018278, 0.00011116, 0.00010126, 0.00000131, -0.00000171, 0.00000476]
+kg = 0.0657
+at = [0.0196, 0.1643, 0.0044]
+inertia = [0.00018873, 0.00011430, 0.00010470, 0.00000190, -0.00000217, 0.00000818]
 bonded = false
 
 ["trunk collar"]
 on = "torso"
 sides = 1
-kg = 0.0480
-at = [-0.0260, 0.1571, -0.0002]
-inertia = [0.00013308, 0.00007622, 0.00006772, -0.00000009, 0.00000022, 0.00000466]
+kg = 0.0496
+at = [-0.0260, 0.1631, 0.0058]
+inertia = [0.00013859, 0.00007899, 0.00007090, -0.00000014, 0.00000024, 0.00000792]
+bonded = false
+
+["trunk frame collar"]
+on = "pelvis"
+sides = 2
+kg = 0.0023
+at = [0.0949, 0.0971, -0.0001]
+inertia = [0.00000316, 0.00000627, 0.00000316, 0.00000000, 0.00000000, 0.00000000]
+bonded = false
+
+["trunk frame keel"]
+on = "pelvis"
+sides = 1
+kg = 0.4326
+at = [0.0003, 0.1453, -0.0531]
+inertia = [0.00085401, 0.00056997, 0.00045419, 0.00000002, 0.00000001, 0.00025459]
+bonded = false
+
+["trunk frame side"]
+on = "pelvis"
+sides = 2
+kg = 0.2706
+at = [0.0420, 0.1600, -0.0469]
+inertia = [0.00046545, 0.00030985, 0.00023551, -0.00001642, 0.00001045, 0.00006479]
 bonded = false
 
 ["trunk lever"]
 on = "torso"
 sides = 2
-kg = 0.0830
-at = [0.0629, 0.1834, -0.0374]
-inertia = [0.00017702, 0.00010335, 0.00007821, -0.00000194, 0.00000257, 0.00004479]
+kg = 0.0861
+at = [0.0629, 0.1858, -0.0380]
+inertia = [0.00018546, 0.00012409, 0.00006610, -0.00000152, 0.00000297, 0.00004067]
 bonded = false
 
 ["trunk seat"]
 on = "torso"
 sides = 1
-kg = 0.0175
-at = [0.0002, 0.2191, 0.0075]
-inertia = [0.00000702, 0.00001167, 0.00000553, 0.00000000, 0.00000000, 0.00000064]
-bonded = false
-
-["trunk strut feet"]
-on = "pelvis"
-sides = 1
-kg = 0.0064
-at = [0.0001, 0.1169, -0.0635]
-inertia = [0.00000054, 0.00003392, 0.00003393, 0.00000000, 0.00000000, 0.00000006]
-bonded = false
-
-["trunk web"]
-on = "pelvis"
-sides = 1
-kg = 0.0164
-at = [0.0001, 0.1036, 0.0092]
-inertia = [0.00000174, 0.00001243, 0.00001289, 0.00000000, 0.00000000, 0.00000000]
-bonded = false
-
-["trunk yoke"]
-on = "pelvis"
-sides = 1
-kg = 0.4567
-at = [0.0000, 0.1564, -0.0652]
-inertia = [0.00102102, 0.00122985, 0.00065649, -0.00000071, 0.00000048, 0.00015196]
+kg = 0.0170
+at = [0.0002, 0.2272, 0.0058]
+inertia = [0.00000678, 0.00001139, 0.00000523, 0.00000000, 0.00000000, 0.00000028]
 bonded = false
 
 ["upper arm saddle"]
@@ -487,9 +487,9 @@ bonded = false
 ["upper pectoral mount"]
 on = "torso"
 sides = 2
-kg = 0.4066
-at = [0.0501, 0.2273, 0.0684]
-inertia = [0.00190302, 0.00102592, 0.00168138, 0.00020208, -0.00018327, 0.00037772]
+kg = 0.3794
+at = [0.0514, 0.2269, 0.0711]
+inertia = [0.00177914, 0.00094935, 0.00160388, 0.00019895, -0.00016209, 0.00036494]
 bonded = false
 
 ["upper shoulder block"]

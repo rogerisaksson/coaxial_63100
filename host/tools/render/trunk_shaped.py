@@ -24,13 +24,14 @@ if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools.render import elbow_mount as em  # noqa: E402
+from tools.render import hip_laid as hl  # noqa: E402
 from tools.render import knee_loads as kl  # noqa: E402
 from tools.render import knee_topo as kt  # noqa: E402
 from tools.render import topo  # noqa: E402
 from tools.render import trunk_clamped as tc  # noqa: E402
 from tools.render import trunk_laid as tl  # noqa: E402
 from tools.render import trunk_rods as tr  # noqa: E402
-from tools.render import trunk_truss as tt  # noqa: E402
+from tools.render import trunk_room as tm  # noqa: E402
 
 #: The prints shaped: {name: (its voxel, mm, the share of what is the optimiser's that it may keep - both rooms as
 #: drawn carry all solid (`topo.whole`): the yoke x1.07 on 4 mm voxels, the lever x1.43 on 2 mm voxels)}; how many
@@ -42,6 +43,10 @@ def _room(name, h):
     """(room [across, up, deep], turn, corner, (x, y, z)): a print's drawing filled to `h`-mm voxels on its bed -
     the frame's rows across, up the way it grows and deep, its low corner there, mm - and its voxels' middles in
     the joint's frame, mm."""
+    if name == 'yoke' and tm.stated():                   # a frame: all its plates, printed flat on their faces
+        plates = [(tri, c) for part, tris in tc.links()['pelvis'].items() if part.startswith('frame ')
+                  for tri, c in tris if tuple(c) == em.FRAME]
+        return topo.filled(plates, (1.0, 0.0, 0.0), h, FINE)
     link, way = tc.PRINTS[name]
     return topo.filled([(tri, c) for tri, c in tc.links()[link][name] if tuple(c) == em.FRAME], way, h, FINE)
 
@@ -58,7 +63,8 @@ def _loader(turn, corner):
 
 
 def _yoke(name, h, share):
-    """The pelvis's yoke's case: held by its base's foot on the web, loaded on its pins and its eyes."""
+    """The pelvis's yoke's case: held by its base's foot on the web - a frame's where its web plates reach into the
+    yaw drives' bands' walls -, loaded on its pins and its eyes."""
     import numpy as np
     spine, none = kl.loads('spine'), (0.0, 0.0, 0.0)
     room, turn, corner, (x, y, z) = _room(name, h)
@@ -69,12 +75,11 @@ def _yoke(name, h, share):
     boss = ((np.hypot(y - ball[1], z - ball[2]) <= 1e3 * tr.PIN_R[0] + ROUND_MM)
             & (np.abs(x) >= 1e3 * (tl.BALL[0] - tr.LEAN_M - tr.SEAT_M)))
     sides, pins = (boss & (x > 0.0), boss & (x < 0.0)), (ball, ball * (-1.0, 1.0, 1.0))
-    if tt.stated():                                      # a truss: held by its struts' sockets too, either side
-        lay = tt.laid()
-        a, way = 1e3 * lay['top'], lay['along']
-        rel = np.stack((np.abs(x) - a[0], y - a[1], z - a[2]), axis=-1)
-        on = np.clip(rel @ way, 0.0, 1e3 * (tr.PIN_R[0] + tt.WALL_M + tt.DEEP_M))
-        held = held | (room & (np.linalg.norm(rel - on[..., None] * way, axis=-1) <= 1e3 * (tt.STRUT_R + tt.WALL_M) + ROUND_MM))
+    if tm.stated():                                      # a frame: held where it reaches into a band's wall
+        (j, hip), yaw = tl.joint(), hl.stacks()['yaw']['motor']
+        off = np.hypot(np.abs(x) - 1e3 * (hip[0] - j[0]), z - 1e3 * (hip[2] - j[2]))
+        band = (1e3 * (hip[1] + yaw[0] - j[1]), 1e3 * (hip[1] + yaw[1] - j[1]))
+        held = room & (off <= 1e3 * (yaw[2] + tc.WEB_IN) + h) & (y >= band[0]) & (y <= band[1])
 
     def holding(pose, moment):
         pulls = tl.pulled(pose[0], pose[1], moment)

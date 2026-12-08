@@ -61,19 +61,21 @@ case_kg = 0.45
 mounts = [[0.065, 0.17, -0.005]]
 
 # The trunk's drives' lay on the chest, searched for this build's units with what stands beside them - the
-# abduction drives' guards, the shoulders' drums, the yaw drives' boards, the pelvis's eyes, nothing behind
-# 105 mm - for the most of the least share of its spine's 150 N m of pitch and 200 of roll over its travel: 0.92,
-# each rod at 0.42 of its crank's radius at the least, 2 mm of air (differential evolution, 45 poses, four seeds
-# within a per cent). The joint's middle 71.7 mm over the hips' yaw drives' tops; a drive's hub, its crank's
-# radius and rest, the pelvis's pin, as `tools/render/trunk_laid.py` has them. The pelvis's yoke a truss: the two
-# pins one carbon rod, a strut from each of its ends to its yaw drive's band (`tools/render/trunk_truss.py`) - the
-# web between the yaw drives bore the trunk's bow as a twist, 66 MPa where its print bears 29.
+# abduction drives with their cranks and rods, the shoulders and the neck, the yaw drives with their boards, what
+# the hips' yaw links sweep, the pelvis's eyes, nothing behind 105 mm - all as drawn - for the most of the least
+# share of its spine's 150 N m of pitch and 200 of roll over its travel: 0.82, each rod at 0.45 of its crank's
+# radius at the least, 3.5 mm of air (differential evolution, 45 poses, four seeds within two per cent; with 2 mm
+# and 0.42 it reaches 0.9). The joint's middle 77.5 mm over the hips' yaw drives' tops; a drive's hub, its crank's
+# radius and rest, the pelvis's pin, as `tools/render/trunk_laid.py` has them. The pelvis's yoke a frame of flat
+# plates, each the room through its thickness that the hips, their sweep and the chest's travel leave
+# (`tools/render/trunk_room.py`) - the web between the yaw drives bore the trunk's bow as a twist, 66 MPa where
+# its print bears 29, and behind the bands the hips' links sweep: nothing stands on their rear.
 [trunk]
-over_m = 0.0717
-hub = [0.093, 0.0893, -0.0046]
-crank = [0.0822, 36.79]
-ball = [0.0887, -0.0316, -0.1028]
-yoke = "truss"
+over_m = 0.0775
+hub = [0.093, 0.0910, 0.0001]
+crank = [0.0851, 26.96]
+ball = [0.0952, -0.0185, -0.0795]
+yoke = "frame"
 
 # What the trunk and the head hold, counted where the stock's are lumps: no part of these is chosen yet, each
 # is a part of its kind as its maker weighs it. In the torso the computer - a module 28 g, its cooler 49 to 76,
@@ -95,6 +97,7 @@ head = [[0.1, 0.0, 0.09, 0.03]]
 reserve = 1.25
 chest = "block"
 solid = [
-    "upper pectoral mount", "trunk yoke", "trunk lever", "block", "yoke", "thigh arm", "thigh knuckle",
+    "upper pectoral mount", "trunk frame keel", "trunk frame side", "trunk frame collar", "trunk lever", "block",
+    "yoke", "thigh arm", "thigh knuckle",
     "stator clamp",
 ]

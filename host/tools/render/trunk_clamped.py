@@ -39,7 +39,7 @@ from tools.render import neck_laid as nl  # noqa: E402
 from tools.render import sized as ks  # noqa: E402
 from tools.render import trunk_laid as tl  # noqa: E402
 from tools.render import trunk_rods as tr  # noqa: E402
-from tools.render import trunk_truss as tt  # noqa: E402
+from tools.render import trunk_room as tm  # noqa: E402
 from tools.render import trunk_yokes as ty  # noqa: E402
 
 #: The cross: its block's half side, its pitch pin's radius and reach either side - through the pelvis's plates -,
@@ -69,10 +69,8 @@ SADDLE_M, FLOOR_M = 0.008, (0.002, 0.002)
 #: The bar's end round each rod's pin, its half depth and how far it stands over the pin, m; the pin's seat in it
 #: and its face are the rods' (`trunk_rods`).
 PIN_EYE = 0.014
-#: The web's z between the yaw drives' bands and its reach into a band's wall, m; how far under the pitch pin a
-#: truss's plates' tops run behind their eyes, m - the chest's drives pass over them leant and bowed back -, and
-#: the round at the root of the fall to it, m: a sharp root there bore 58 MPa, one 25 mm round 50.
-WEB_Z, WEB_IN, LOW_M, ROOT_M = (0.0, 0.018), 0.0025, 0.012, 0.040
+#: The web's z between the yaw drives' bands and its reach into a band's wall, m.
+WEB_Z, WEB_IN = (0.0, 0.018), 0.0025
 #: What touches by design, left out of `aired`: the pitch pin in the pelvis's eyes, the journals in the chest's
 #: rings, a drive's ring in its housing, the pelvis's pins in the rods' eyes.
 MATED = ('pitch pin', 'roll journals', 'ring', 'pins')
@@ -80,8 +78,14 @@ MATED = ('pitch pin', 'roll journals', 'ring', 'pins')
 PRINTS = {'web': ('pelvis', (0.0, 0.0, 1.0)), 'yoke': ('pelvis', (0.0, -1.0, 0.0)),
           'clamp': ('chest', (-1.0, 0.0, 0.0)), 'collar': ('chest', (1.0, 0.0, 0.0)), 'seat': ('chest', (0.0, -1.0, 0.0)),
           'lever': ('left crank', (1.0, 0.0, 0.0))}
-if tt.stated():                                          # a truss's lugs on the yaw drives' bands
-    PRINTS['strut feet'] = ('pelvis', (0.0, 1.0, 0.0))
+#: How many of a print a robot has where it is not one, nor one a side drawn on the left.
+COUNTS: dict = {}
+if tm.stated():                                          # a frame: its plates printed flat in place of the yoke
+    del PRINTS['yoke'], PRINTS['web']
+    for _name in tm.NAMES:
+        PRINTS['frame ' + _name] = ('pelvis', (1.0, 0.0, 0.0))
+        COUNTS['frame ' + _name] = 1 if _name == 'keel' else 2
+    PRINTS['frame collar'], COUNTS['frame collar'] = ('pelvis', (0.0, 1.0, 0.0)), 2
 
 
 def _seat_y():
@@ -168,22 +172,15 @@ def _stood():
             (-BASE_X, BASE_Y - (BASE_X - ARM_X - ARM_M))]
     pin = m._cylinder_x(tr.PIN_R[0], boss[0], ball[0] + tr.COLLAR_X + 0.003, em.CARBON, at=(ball[1], ball[2]))
     from tools.render import csg
-    truss = tt.parts() if tt.stated() else None          # the pins one rod, a strut from each end (`trunk_truss`);
-    if truss is not None:                                # a plate's top falls 45 deg behind its eye to LOW_M under
-        pin = []                                         # the pin and runs back so: no notch, no skirt
-        eye = [(EYE_R * math.sin(a), EYE_R * math.cos(a)) for a in np.linspace(0.75 * math.pi, -0.5 * math.pi, 16)]
-        foot = eye[0][1] - eye[0][0] - LOW_M - ROOT_M * math.tan(math.pi / 8.0)         # the fall's root, rounded
-        root = [(ROOT_M - LOW_M - ROOT_M * math.cos(a), foot + ROOT_M * math.sin(a)) for a in np.linspace(0.0, 0.25 * math.pi, 7)]
-        plate = np.array(eye + [(BASE_Y, BASE_Z[1]), (low_y, back), (-LOW_M, back)] + root)
-        side = hf._slab(plate, ARM_X, ARM_X + ARM_M, em.FRAME, rounded=False)
+    if tm.stated():                                      # a frame of flat plates out of the room
+        pin = m._cylinder_x(tr.PIN_R[0], tm.reach()[0], ball[0] + tr.COLLAR_X + 0.003, em.CARBON,
+                            at=(ball[1], ball[2]))
+        return {**tm.parts(), 'pins': pin + _mirrored(pin)}
     out = {'web': hf._prism(hf._box((-half, half), (low, high)), WEB_Z[0], WEB_Z[1], em.FRAME, 2),
             'yoke': (side + _mirrored(side) + hf._slab(np.array(roof), BASE_Z[0], BASE_Z[1], em.FRAME, 2, False)
                      + csg.extrude(csg.filleted2d(bar, r=0.002), (), a=back, b=rear, axis=2,
                                    colour=em.FRAME, chamfer=0.0010, slope=0.85).tris()),
             'pins': pin + _mirrored(pin)}
-    if truss is not None:
-        out.update({'pins': truss['rod'], 'struts': truss['struts'], 'strut feet': truss['feet'],
-                    'yoke': out['yoke'] + truss['sockets']})
     return out
 
 
@@ -245,9 +242,15 @@ def links():
     for name, tris in hc.links()['pelvis'].items():
         hips['left ' + name] = [(tri + off, c) for tri, c in tris]
         hips['right ' + name] = [((tri + off) * (-1.0, 1.0, 1.0), c) for tri, c in tris]
+    return {'pelvis': _stood(), 'hips': hips, **_moving()}
+
+
+@functools.lru_cache(maxsize=None)
+def _moving():
+    """{'chest', 'left crank', 'right crank', 'cross': {part: [(tri, colour)]}}: what turns with the trunk, upright,
+    the joint's frame."""
     crank, reach = tr.lever(), [max(abs(z) for z in ty._sheets(name)[-1][:2]) for name in ty.STACKS]
-    return {'pelvis': _stood(), 'hips': hips, 'chest': _chest(), 'left crank': crank,
-            'right crank': {name: _mirrored(tris) for name, tris in crank.items()},
+    return {'chest': _chest(), 'left crank': crank, 'right crank': {name: _mirrored(tris) for name, tris in crank.items()},
             'cross': {'block': hf._prism(hf._box((-BLOCK_M, BLOCK_M), (-BLOCK_M, BLOCK_M)), -BLOCK_M, BLOCK_M, hf.STEEL, 2),
                       'pitch pin': m._cylinder_x(PIN_R, -PIN_X, PIN_X, em.CARBON),
                       'roll journals': hf._put(m._cylinder_x(ty.JOURNAL_R, -reach[1], reach[0], em.CARBON),
@@ -255,20 +258,27 @@ def links():
 
 
 def posed(roll=0.0, pitch=0.0):
-    """{(link, part): [(tri, colour)]} of the trunk at `roll` and `pitch`, deg: the cross pitched, the chest pitched
-    and rolled, each crank turned on its drive to where its rod holds it (`trunk_laid.cranked`), the two rods
-    between their pins - 'left rod', 'right rod', each its parts (`trunk_rods.rods`)."""
-    import numpy as np
+    """{(link, part): [(tri, colour)]} of the trunk at `roll` and `pitch`, deg: what stands with the pelvis as it
+    stands, what moves as `moved` lays it."""
+    out = {(link, name): tris for link in ('pelvis', 'hips') for name, tris in links()[link].items()}
+    out.update(moved(roll, pitch))
+    return out
+
+
+def moved(roll=0.0, pitch=0.0):
+    """{(link, part): [(tri, colour)]} of what moves with the trunk at `roll` and `pitch`, deg: the cross pitched,
+    the chest pitched and rolled, each crank turned on its drive to where its rod holds it (`trunk_laid.cranked`),
+    the two rods between their pins - 'left rod', 'right rod', each its parts (`trunk_rods.rods`)."""
     cross, chest = tl.turn(roll, pitch)
     got = tl.cranked(roll, pitch)
     if got is None:
         raise ValueError('the trunk cannot stand at roll %.1f, pitch %.1f deg: a rod does not reach' % (roll, pitch))
     turns = {'cross': cross, 'chest': chest}
-    out = {(link, name): hf._put(tris, turns.get(link, np.eye(3))) for link, parts in links().items()
+    out = {(link, name): hf._put(tris, turns[link]) for link, parts in _moving().items()
            for name, tris in parts.items() if 'crank' not in link}
     rest = math.radians(tl.CRANK[1])
     for side, (bearing, _pin, _ball) in zip(('left', 'right'), got):
-        for name, tris in links()[side + ' crank'].items():
+        for name, tris in _moving()[side + ' crank'].items():
             out[(side + ' crank', name)] = hf._put(cl.tilted(tris, bearing - rest, tl.HUB[1:]), chest)
     out.update(tr.rods(roll, pitch))
     return out
