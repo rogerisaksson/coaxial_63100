@@ -332,7 +332,11 @@ def _braille_cells_py(depth, rgb, floor, over, alone, leaders, floor_ink, leader
     keep = (0.26 + 0.74 * np.clip(lum * ao + 0.40 * det, 0.0, 1.0)) * (lum > 0.004) * (sub_h * (1.0 / 16.0))
     mask = _mask(*depth.shape)
     scr = _screened(mask, hand) if rgb.shape[-1] > 3 else mask
-    lit = ~carved & np.where(solid, keep > scr, cov & (sub_h >= 3) & (keep > mask))
+    c8 = lambda a: cell(a).transpose(0, 2, 1, 3).reshape(height, width, 8)
+    shs = np.sort(c8(cov * sub_h), -1)[..., ::-1]
+    cs = np.cumsum(shs, -1)
+    cut = up(np.take_along_axis(shs, (cs * cs * (840, 420, 280, 210, 168, 140, 120, 105)).argmax(-1)[..., None], -1)[..., 0])
+    lit = ~carved & np.where(solid, keep > scr, cov & (sub_h >= np.maximum(cut, 3)) & (lum > 0.004))
     if alone is not None:
         lit &= ~up(cell(alone).any((1, 3)))
     body_lit = cov & (lit | edge) & (lum > 0.004)
@@ -341,7 +345,6 @@ def _braille_cells_py(depth, rgb, floor, over, alone, leaders, floor_ink, leader
     cells = (cell(on) * bits).sum((1, 3)).astype(np.uint8)
     hits = cell(cov).sum((1, 3)).astype(np.uint8)
     lit_d = up(cell(np.where(body_lit, depth, 0.0)).max((1, 3)))
-    c8 = lambda a: cell(a).transpose(0, 2, 1, 3).reshape(height, width, 8)
     fg, bg, cv = c8(body_lit & (depth >= lit_d * 0.96)), c8(body_lit & (depth < lit_d * 0.96)), c8(cov & (lum > 0.004))
     sub8, ao8 = c8(sub_h), c8(ao)
     fn, bn = fg.sum(-1), bg.sum(-1)

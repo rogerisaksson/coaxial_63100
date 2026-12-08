@@ -123,7 +123,8 @@ static void rs_braille_cell(int cx, int cy, int W, int H, const double *restrict
   }
   double  d_k[8], lum_k[8], ao_k[8];
   uint8_t cr_k[8], cg_k[8], cb_k[8], hand_k[8];
-  int     sub_k[8], blit_k[8];
+  int     sub_k[8], cov_sub[8], blit_k[8];
+  int     min_s = 16, max_s = 0;
   double  max_lum = -1.0;
   double  shine = floor_b[(size_t)y0 * stride + (size_t)x0];
 
@@ -139,6 +140,16 @@ static void rs_braille_cell(int cx, int cy, int W, int H, const double *restrict
     cb_k[k] = rgb[co + 2u];
     hand_k[k] = (channels > 3) ? rgb[co + 3u] : 255u;
     sub_k[k] = rs_sub_hits(hand_k[k], d);
+    const int cs = (d > 0.0) ? sub_k[k] : 0;
+    cov_sub[k] = cs;
+    if (cs < min_s)
+    {
+      min_s = cs;
+    }
+    if (cs > max_s)
+    {
+      max_s = cs;
+    }
     lum_k[k] = ((double)cr_k[k] * (0.2126 / 255.0) + (double)cg_k[k] * (0.7152 / 255.0)) +
                (double)cb_k[k] * (0.0722 / 255.0);
     blit_k[k] = 0;
@@ -151,6 +162,36 @@ static void rs_braille_cell(int cx, int cy, int W, int H, const double *restrict
       max_lum = lum_k[k];
     }
   }
+  int cut = max_s;
+  if (min_s < max_s && min_s < 8)
+  {
+    static const int LCM8[8] = {840, 420, 280, 210, 168, 140, 120, 105};
+    int              best = 0;
+    for (int i = 0; i < 8; i++)
+    {
+      const int t = cov_sub[i];
+      if (t <= 0)
+      {
+        continue;
+      }
+      int s = 0, c = 0;
+      for (int j = 0; j < 8; j++)
+      {
+        if (cov_sub[j] >= t)
+        {
+          s += cov_sub[j];
+          c++;
+        }
+      }
+      const int sc = s * s * LCM8[c - 1];
+      if (sc > best || (sc == best && t > cut))
+      {
+        best = sc;
+        cut = t;
+      }
+    }
+  }
+  const int geo_gate = (cut > 3) ? cut : 3;
   double bright_d = 0.0;
   if (max_lum > 0.35)
   {
@@ -277,22 +318,19 @@ static void rs_braille_cell(int cx, int cy, int W, int H, const double *restrict
           edge = (lum > 0.004) && (e0 || e1 || e2 || e3);
           lit_d = (!cell_alone) && (keep > rs_screen_thresh(x, y, hand, noise64));
         }
-        else
+        else if (lum > 0.004)
         {
-          if (lum > 0.004)
+          const int re0 = (d0 == 0.0 || (d - d0) > th), re1 = (d1 == 0.0 || (d - d1) > th);
+          const int re2 = (d2 == 0.0 || (d - d2) > th), re3 = (d3 == 0.0 || (d - d3) > th);
+          const int pinched = (re0 && re1) || (re2 && re3);
+          const int near_s = (s0 > 0.0 && (d - s0) <= th && (s0 - d) <= th) ||
+                             (s1 > 0.0 && (d - s1) <= th && (s1 - d) <= th) ||
+                             (s2 > 0.0 && (d - s2) <= th && (s2 - d) <= th) ||
+                             (s3 > 0.0 && (d - s3) <= th && (s3 - d) <= th);
+          edge = pinched && ((sub_h >= 5) || (!near_s));
+          if (sub_h >= geo_gate && !cell_alone)
           {
-            const int re0 = (d0 == 0.0 || (d - d0) > th), re1 = (d1 == 0.0 || (d - d1) > th);
-            const int re2 = (d2 == 0.0 || (d - d2) > th), re3 = (d3 == 0.0 || (d - d3) > th);
-            const int pinched = (re0 && re1) || (re2 && re3);
-            const int near_s = (s0 > 0.0 && (d - s0) <= th && (s0 - d) <= th) ||
-                               (s1 > 0.0 && (d - s1) <= th && (s1 - d) <= th) ||
-                               (s2 > 0.0 && (d - s2) <= th && (s2 - d) <= th) ||
-                               (s3 > 0.0 && (d - s3) <= th && (s3 - d) <= th);
-            edge = pinched && ((sub_h >= 5) || (!near_s));
-          }
-          if (sub_h >= 3 && !cell_alone)
-          {
-            lit_d = (keep > noise64[(((size_t)y & 63u) << 6u) + ((size_t)x & 63u)]);
+            lit_d = 1;
           }
         }
       }
