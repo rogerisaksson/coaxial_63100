@@ -16,30 +16,28 @@ def eval_cranio_z(ax, fy):
 _eval_wing_z = eval_cranio_z
 
 
-def _orbital_bridge_pull_mm(ax, fy):
-    yf = 137.0 - 0.5 * ((137.0 - float(fy)) + math.hypot(137.0 - float(fy), 3.4))
-    u = (yf - 103.5) / 28.0 - (abs(float(ax)) - 10.5) / 18.5
-    return 10.4 * ((0.5 * (u + math.hypot(u, 0.18))) ** 1.45)
-
-
-def _lacrimal_recess_mm(ax, fy):
-    fa, yf = abs(float(ax)), float(fy)
-    orb = math.exp(-(((fa - 18.5) / 12.0) ** 2 + ((yf - 138.2) / 12.0) ** 2))
-    return 1.8 * orb + _orbital_bridge_pull_mm(fa, yf)
+def _orbit_dish_mm(ax, fy):
+    """The shallow dish the midface sinks round the eye; flat beside the nose, as robot_face_1's mask is."""
+    return 1.8 * math.exp(-(((abs(float(ax)) - 18.5) / 12.0) ** 2 + ((float(fy) - 138.2) / 12.0) ** 2))
 
 
 def _eval_brow_z(x, y):
     ax, fy = abs(float(x)), float(y)
     arch = 2.1 * math.exp(-(((ax - 23.0) / 18.0) ** 2 + ((fy - 158.5) / 8.0) ** 2))
-    hood = 2.1 * math.exp(-(((ax - 22.0) / 14.0) ** 2 + ((fy - 145.0) / 6.5) ** 2))
-    mlac = 0.22 * _orbital_bridge_pull_mm(ax, fy) * fc._sstep(155.0, 144.0, fy)
-    return eval_cranio_z(ax, fy) + arch - hood - mlac
+    return eval_cranio_z(ax, fy) + arch
+
+
+#: The nasion's saddle in the mask, the '<' drawn on the side view: depth (mm), vertex height, upper and lower arm
+#: widths and its reach across (canonical mm); the nose and the inner cheeks beside it sink into it together.
+NASION = (3.0, 139.5, 3.1, 5.2, 10.0)
 
 
 def _eval_midface_z(ax, fy):
-    z0 = 67.00 + 0.05 * (fy - 125.0) - 0.11 * max(0.0, fy - 142.0)
+    d, yv, wu, wl, wx = NASION
+    z0 = (67.00 + 0.05 * (fy - 125.0) - 0.11 * max(0.0, fy - 142.0)
+          - d * math.exp(-(((fy - yv) / (wu if fy > yv else wl)) ** 2) - (ax / wx) ** 2))
     rx = 52.0 + 0.8 * fc._sstep(122.0, 142.0, fy)
-    return z0 - 52.5 * ((ax / rx) ** 2.40) - _lacrimal_recess_mm(ax, fy)
+    return z0 - 52.5 * ((ax / rx) ** 2.40) - _orbit_dish_mm(ax, fy)
 
 
 def _eval_icheek_z(x, y):
@@ -50,27 +48,23 @@ def _eval_icheek_z(x, y):
     return _eval_midface_z(ax, fy) - s(26.0, 12.0, ax) * (1.0 + 0.6 * s(100.0, 135.0, fy)) * s(165.0, 148.0, fy)
 
 
+def _brow_tuck_mm(ax, fy):
+    """How far the outer cheek tucks under the brow's lower edge above the eye: rising toward the eye's inner corner,
+    held to the brow seam (y over 146) so the seam to the inner cheek stays as flat as the midface."""
+    u = (min(137.0, float(fy)) - 103.5) / 28.0 - (abs(float(ax)) - 10.5) / 18.5
+    return 10.4 * ((0.5 * (u + math.hypot(u, 0.18))) ** 1.45) * fc._sstep(146.0, 154.0, fy)
+
+
 def _eval_ocheek_z(x, y):
     ax, fy, s = abs(float(x)), float(y), fc._sstep
     wb = s(137.0, 148.0, fy) * s(31.0, 43.0, ax)
     ey = 0.16 * s(138.0, 145.5, fy) * s(150.5, 146.5, fy) * s(34.5, 27.5, ax)
     lat = (1.0 - wb) * 6.0 * s(41.0, 53.5, ax) * s(112.0, 126.0, fy)
-    return _eval_midface_z(ax, fy) * (1.0 - wb) + _eval_brow_z(ax, fy) * wb - ey - 1.9 * s(50.0, 59.0, ax) * s(134.0, 152.0, fy) - lat
+    return (_eval_midface_z(ax, fy) - _brow_tuck_mm(ax, fy)) * (1.0 - wb) + _eval_brow_z(ax, fy) * wb - ey - 1.9 * s(50.0, 59.0, ax) * s(134.0, 152.0, fy) - lat
 
 
 #: The diamond's keystone: the half-width (mm), centre row and half-height of the rhombus its tent rises over.
 KEY_X, KEY_Y, KEY_H = 13.5, 178.5, 14.5
-
-
-def nose_ridge_z(fy):
-    """Height of the nose's ridge at height `fy`: the crest from the bridge, bowed in between the tip and the eyes as the
-    head's midline profile bows from its chord, up to its root, which ends flat on the forehead, at the diamond's
-    own height at the keystone's tip."""
-    tip, zm, ya, yb = KEY_Y - KEY_H, fhull.eval_side_midline_z, 113.2, 133.2
-    fb = min(yb, max(ya, fy))
-    bow = zm(fb) - zm(ya) - (zm(yb) - zm(ya)) * (fb - ya) / (yb - ya)
-    zg, zl = 67.4 + (plate_z('forehead-diamond')(0.0, tip) - 67.4) * fc._sstep(137.5, tip, fy), 67.4 + 12.8 * (133.2 - fy) / 20.7 + bow
-    return zg + 0.5 * ((zl - zg) + math.hypot(zl - zg, 0.72))
 
 
 def _eval_diamond_z(x, y):

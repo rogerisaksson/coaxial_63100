@@ -21,11 +21,7 @@ _POLY_CACHE: dict[tuple, tuple] = {}
 def _eye_soft_w(ax, fy):
     fa, f_y = abs(float(ax)), float(fy)
     t = max(0.0, min(1.0, (1.38 - math.hypot((fa - 25.0) / 16.5, (f_y - 140.0) / 13.0)) / 0.58))
-    w = t * t * (3.0 - 2.0 * t)
-    if fa <= 13.5 and f_y <= 115.5:
-        tn = max(0.0, min(1.0, (115.5 - f_y) / 7.5))
-        return max(w, tn * tn * (3.0 - 2.0 * tn))
-    return w
+    return t * t * (3.0 - 2.0 * t)
 
 
 def _plane_coeffs(p0, p1, p2):
@@ -114,7 +110,7 @@ def eval_faceted_z(pid, x, y, base_fn, cache_tok=None, seams=()):
         d2 = (qx - cx) ** 2 + (qy - cy) ** 2
         if d2 < best_d2:
             best_d2, z_f = d2, pa * qx + pb * qy + pc
-    w = _eye_soft_w(qx, qy)
+    w = _eye_soft_w(qx, qy) if pid != 'nose' else 0.0
     return (w * float(base_fn(x, y)) + (1.0 - w) * z_f) if w > 1e-4 else z_f
 
 
@@ -493,7 +489,7 @@ def round_eye_loop(ln, loop_pts):
 
 def sculpt_nose_holes(raw_holes, sx):
     """Build nose bores plus strictly two arched rounded elliptical nostrils."""
-    return tuple((450 + (-1 if cx < 450 else 1) * 27.6 * sx, 690.0, 14.6 * sx, 8.6,
+    return tuple((450 + (-1 if cx < 450 else 1) * 27.6 * sx, 698.0, 14.6 * sx, 8.6,
                   (-1 if cx < 450 else 1) * 0.36, 0) if (cy > 662 and abs(cx - 450) > 10) else (cx, cy, h[2] * sx, h[3], h[4], h[5])
                  for h in raw_holes for cx, cy in ((450 + (h[0] - 450) * sx, float(h[1])),)
                  if not (cy > 662 and abs(cx - 450) <= 10))
