@@ -21,6 +21,7 @@ import math
 from machine.body import battery, cables, drives, mechatronics
 from machine.texts import kernel
 from machine.body.figure import JOINTS
+from motor.constants import KELVIN_AT_ZERO_C
 
 _PACK, _INVS = mechatronics.robot()['pack'], mechatronics.library()['inverters']
 _SHUNT = kernel.node('shunt-regenerative-bus-overvoltage', 'dc-bus')
@@ -118,7 +119,7 @@ def step(link, tau, qvel, vadr, dt):
     i_seg = np.stack(i_seg_vals)
     v_drop = np.stack(v_drop_vals)
     cable_w = seg_r @ (i_seg * i_seg)
-    t_k = np.maximum(temp_c + 273.15, battery.TEMP_MIN_K)
+    t_k = np.maximum(temp_c + KELVIN_AT_ZERO_C, battery.TEMP_MIN_K)
     ft = libm.exp(battery.R_TEMP_K * (1.0 / t_k - 1.0 / battery.TEMP_REF_K))
     u_low = np.maximum(0.0, (0.20 - left) / 0.20)
     f_soc = 1.0 + battery.R_SOC_LOW * (u_low * u_low)
@@ -149,7 +150,7 @@ def step(link, tau, qvel, vadr, dt):
     a_th = libm.exp(-dt / (battery.R_TH_K_W * battery.C_TH_J_K))
     t_eq = battery.AMBIENT_C + p_heat * battery.R_TH_K_W
     temp_new = t_eq + a_th * (temp_c - t_eq)
-    t_k_next = np.maximum(temp_new + 273.15, battery.TEMP_MIN_K)
+    t_k_next = np.maximum(temp_new + KELVIN_AT_ZERO_C, battery.TEMP_MIN_K)
     ft_next = libm.exp(battery.R_TEMP_K * (1.0 / t_k_next - 1.0 / battery.TEMP_REF_K))
     u_low_next = np.maximum(0.0, (0.20 - left_new) / 0.20)
     r_next = (PACK_OHM * ft_next) * (1.0 + battery.R_SOC_LOW * (u_low_next * u_low_next))

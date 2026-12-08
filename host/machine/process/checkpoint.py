@@ -25,7 +25,8 @@ _BASE_STATIC_G = frozenset({
     'drives', 'bus', 'tick', 'observer', 'heat', 'registry', 'bank', 'played', 'settled', '_prefetch', '_w_up',
 })
 #: Derived caches on `g` (holding raw C mask addresses or identity-keyed memos) rebuilt on restore.
-_DERIVED_G = frozenset({'_falls_by', '_falls_down', '_falls_parts', '_falls_of', '_said_of', '_told_with'})
+_DERIVED_G = frozenset({'_falls_by', '_falls_down', '_falls_parts', '_falls_of', '_said_of', '_told_with',
+                        '_ref_st', '_limp_c', '_bodily_at'})
 #: Mutable fields inside `s['wear']` restored in place (leaving static `body`/`lay`/`D` intact).
 _WEAR_MUTABLE = ('z', 'P', 'hours', 'serviced_at', 'residual', 'read', 'boxes', 'box_n', 'zero', 'torso')
 #: Immutable scalar atom types safe to share by reference across snapshots.

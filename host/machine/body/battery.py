@@ -16,6 +16,7 @@ import math
 
 from machine.body import mechatronics
 from machine.errors import MachineError
+from motor.constants import KELVIN_AT_ZERO_C
 
 _PACK = mechatronics.robot()['pack']
 #: The robot's packs: SERIES cells a string, STRINGS strings side by side; their resistance, ohm, and their BMS's
@@ -31,7 +32,9 @@ CURVE = tuple((float(left), float(volts)) for left, volts in _PACK.get('cell_v',
 WH = SERIES * AH * sum(0.5 * (low + high) * (b - a) for (a, low), (b, high) in zip(CURVE, CURVE[1:]))
 #: Pack-scaled 2-RC Thevenin polarization, OCV hysteresis, lumped thermal model, Arrhenius/low-SoC impedance,
 #: and charging coulombic efficiency (defaults scaled from OHM when a build names no cell).
-AMBIENT_C, TEMP_REF_K, TEMP_MIN_K = 25.0, 298.15, 223.15
+AMBIENT_C = 25.0
+TEMP_REF_K = AMBIENT_C + KELVIN_AT_ZERO_C
+TEMP_MIN_K = -50.0 + KELVIN_AT_ZERO_C
 R1_OHM = float(_PACK.get('cell_r1_ohm', 0.20 * _PACK['cell_ohm'])) * SERIES / STRINGS
 TAU1_S = float(_PACK.get('cell_tau1_s', 12.0))
 R2_OHM = float(_PACK.get('cell_r2_ohm', 0.43 * _PACK['cell_ohm'])) * SERIES / STRINGS
@@ -90,7 +93,7 @@ def energy(low, high):
 def temp_factor(temp_c):
     """Arrhenius internal-resistance multiplier at pack temperature `temp_c` C (unity at 25 C)."""
     from machine import libm
-    t_k = max(float(temp_c) + 273.15, TEMP_MIN_K)
+    t_k = max(float(temp_c) + KELVIN_AT_ZERO_C, TEMP_MIN_K)
     return float(libm.exp(R_TEMP_K * (1.0 / t_k - 1.0 / TEMP_REF_K)))
 
 
