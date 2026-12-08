@@ -147,12 +147,22 @@ class Apart:
     def __init__(self, target, *args, states=8, kept=(), shown=math.inf):
         self._commands, self._states = CONTEXT.Queue(), CONTEXT.Queue(maxsize=states)
         self._kept = tuple(kept)
-        for each in (self._commands, self._states) + self._kept:
-            each.cancel_join_thread()
-        self._shown = CONTEXT.Value('d', shown, lock=False)
-        self._process = CONTEXT.Process(target=looped, daemon=True,
-                                        args=(target, self._commands, self._states, self._shown) + args)
-        self._process.start()
+        self._process = None
+        try:
+            for each in (self._commands, self._states) + self._kept:
+                each.cancel_join_thread()
+            self._shown = CONTEXT.Value('d', shown, lock=False)
+            proc = CONTEXT.Process(target=looped, daemon=True,
+                                   args=(target, self._commands, self._states, self._shown) + args)
+            proc.start()
+            self._process = proc
+        except BaseException:
+            for each in (self._commands, self._states) + self._kept:
+                try:
+                    each.close()
+                except (OSError, ValueError):
+                    pass
+            raise
         self._last = self.mj = None
         LIVE.add(self)
 

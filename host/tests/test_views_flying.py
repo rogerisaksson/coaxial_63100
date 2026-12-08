@@ -303,6 +303,25 @@ def test_a_drawing_whose_worker_ends_is_told_at_once(report):
     fake_crew.close()
     report.check('Crew.close joins and closes terminated workers and closes pipes',
                  ev == ['join', 'term', 'join', 'close', 'conn'], ev)
+    from machine.process import apart as apart_mod
+    q_extra = apart_mod.CONTEXT.Queue()
+    ap_failed = False
+    try:
+        apart_mod.Apart(lambda *_a: None, kept=(q_extra,))
+    except Exception:
+        ap_failed = True
+    q_closed = False
+    try:
+        q_extra.put_nowait(1)
+    except ValueError:
+        q_closed = True
+    ah_failed = False
+    try:
+        ahead_mod.Ahead('builtins', lambda *_a: None)
+    except Exception:
+        ah_failed = True
+    report.check('Apart and Ahead close IPC queues when child spawn fails',
+                 ap_failed and q_closed and ah_failed, (ap_failed, q_closed, ah_failed))
 
 
 

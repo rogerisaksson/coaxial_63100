@@ -167,7 +167,7 @@ def _posed_arm_cad(flex, turn, roll, bare_guards=True):
 _UNSET = object()
 
 
-@functools.lru_cache(maxsize=None)
+@functools.lru_cache(maxsize=16)
 def whole(roll=0.0, dressed=False, turn=0.0, flex=0.0, nod=0.0, head_yaw=0.0, like=_UNSET):
     """{name: tris} of the build in root frame (`pelvis`), standing (`turn` deg shoulder pitch, `roll` deg pectoral
     abduction, `flex` deg elbow bend, `nod`/`head_yaw` deg head pose), bare or `dressed`, with Robot 1.0

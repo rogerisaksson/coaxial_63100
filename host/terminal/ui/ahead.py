@@ -107,11 +107,21 @@ class Ahead:
 
     def __init__(self, module, function, waits=True, laid=False):
         self._asks, self._drawn = CONTEXT.Queue(), CONTEXT.Queue()
-        for each in (self._asks, self._drawn):
-            each.cancel_join_thread()
-        self._process = CONTEXT.Process(target=serve, daemon=True,
-                                        args=(self._asks, self._drawn, module, function, laid))
-        self._process.start()
+        self._process = None
+        try:
+            for each in (self._asks, self._drawn):
+                each.cancel_join_thread()
+            proc = CONTEXT.Process(target=serve, daemon=True,
+                                   args=(self._asks, self._drawn, module, function, laid))
+            proc.start()
+            self._process = proc
+        except BaseException:
+            for each in (self._asks, self._drawn):
+                try:
+                    each.close()
+                except (OSError, ValueError):
+                    pass
+            raise
         self._up = None
         self._asked = False
         # Each drawing waited for, or the newest drawn (`drawn`); the calls since the one returned was asked; the

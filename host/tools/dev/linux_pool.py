@@ -143,15 +143,17 @@ class Pool:
         minor, tag, found, tar, count = self._laid
         listed = ','.join(str(c) for c in range(cpus.bit_length()) if cpus >> c & 1)
         held_cores = sum(1 for core in found if core & cpus)
-        online = tempfile.NamedTemporaryFile('w', suffix='.online', delete=False, encoding='ascii', newline='\n')
-        online.write(listed + '\n')
-        online.close()
+        online_path = None
         container = None
         try:
+            with tempfile.NamedTemporaryFile('w', suffix='.online', delete=False,
+                                             encoding='ascii', newline='\n') as online:
+                online_path = online.name
+                online.write(listed + '\n')
             container = self.client.containers.create(
                 tag, ['sleep', 'infinity'], user=linux.USER, environment=self.env, working_dir=self.workdir,
                 cpuset_cpus=listed, mem_limit=linux.MEMORY, memswap_limit=linux.MEMORY, shm_size=linux.SHM,
-                mounts=[Mount(linux.ONLINE, online.name, type='bind', read_only=True)],
+                mounts=[Mount(linux.ONLINE, online_path, type='bind', read_only=True)],
                 labels={'coaxial.relay': str(os.getpid()), 'coaxial.tree': str(linux.REPO)})
             with self._lock:
                 self._made.append(container)
@@ -167,9 +169,9 @@ class Pool:
                 print('linux: relay baton %d/%d, Python %s, %s, processors %s (%d cores, %d threads), %s, waited %.0f s'
                       % (idx + 1, count, minor, tag, listed, held_cores, bin(cpus).count('1'), linux.MEMORY,
                          booking.waited), flush=True)
-            return container, online.name, booking, held_cores, bin(cpus).count('1')
+            return container, online_path, booking, held_cores, bin(cpus).count('1')
         except BaseException:
-            self._dropped((container, online.name, booking))
+            self._dropped((container, online_path, booking))
             raise
 
     def _join(self, idx, cpus):
@@ -188,9 +190,11 @@ class Pool:
                 if self._stop.is_set():
                     raise RuntimeError('the relay ended')
                 self._slots.append(slot)
-        except Exception as exc:
+        except BaseException as exc:
             if slot is not None:
                 self._dropped(slot)
+            if not isinstance(exc, Exception):
+                raise
             if not self._stop.is_set():
                 print('linux: relay baton %d left out: %s' % (idx + 1, str(exc)[-200:]), flush=True)
             return
@@ -205,8 +209,9 @@ class Pool:
             with self._lock:
                 if container in linux.LIVE:
                     linux.LIVE.remove(container)
-        with suppress(OSError):
-            os.unlink(online)
+        if online is not None:
+            with suppress(OSError):
+                os.unlink(online)
         booking.__exit__(None, None, None)
 
     def expect(self, count):

@@ -3,7 +3,7 @@ import importlib
 import struct
 import threading
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from typing import Any
 
 import serial
@@ -116,12 +116,17 @@ class Transport:
         except (serial.SerialException, ValueError, OSError) as exc:
             raise ConnectError('cannot open %s at %d baud: %s'
                                % (port, baud, exc)) from exc
-        self.time_scale = getattr(self.serial, 'time_scale', 1.0)
-        #: What says the time scale now, asked each transaction: an emulator's load.
-        self.time_scale_source = getattr(self.serial, 'time_scale_source', None)
-        #: The board's time here: the PC's, or an emulator's virtual seconds.
-        self.host_clock = HostClock(getattr(self.serial, 'virtual_seconds', None),
-                                    lambda: self._time_scale)
+        try:
+            self.time_scale = getattr(self.serial, 'time_scale', 1.0)
+            #: What says the time scale now, asked each transaction: an emulator's load.
+            self.time_scale_source = getattr(self.serial, 'time_scale_source', None)
+            #: The board's time here: the PC's, or an emulator's virtual seconds.
+            self.host_clock = HostClock(getattr(self.serial, 'virtual_seconds', None),
+                                        lambda: self._time_scale)
+        except BaseException:
+            with suppress(Exception):
+                self.serial.close()
+            raise
         # One transaction at a time on the wire.
         self._wire = threading.RLock()
         #: When the line last went quiet, so t3.5 is only slept for what is
