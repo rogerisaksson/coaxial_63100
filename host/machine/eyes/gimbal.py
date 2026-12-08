@@ -36,6 +36,9 @@ CHURCH = _eyes['church']
 #: forward, z back.
 _EYE_R = ((-1.0, 0.0, 0.0), (0.0, libm.cos(math.radians(DOWN_DEG)), libm.sin(math.radians(DOWN_DEG))),
           (0.0, libm.sin(math.radians(DOWN_DEG)), -libm.cos(math.radians(DOWN_DEG))))
+#: Three 5 V micro-servos in the head (across, down, vergence) fed from the head DC-bus tap via buck:
+#: holding power (W/servo), full-slew power at RATE (W/servo), accel surge (J/(rad/s^2)), stall cap (W), buck eta.
+SERVO_HOLD_W, SERVO_SLEW_W, SERVO_ACCEL_J, SERVO_STALL_W, SERVO_BUCK_EFF = 0.15, 2.5, 0.015, 6.0, 0.88
 
 
 def turned(a):
@@ -122,3 +125,41 @@ def cameras():
         out.append('<camera name="eye_%s" pos="%.9g %.9g %.9g" xyaxes="%.9g %.9g %.9g %.9g %.9g %.9g" fovy="%g"/>'
                    % ((side,) + tuple(place(side, (0.0, 0.0)).tolist()) + tuple(R[:, :2].T.reshape(-1).tolist()) + (FOVY_DEG,)))
     return out
+
+
+@functools.cache
+def _head_idx():
+    """Joint index of the distal head node on the axis DC bus."""
+    from machine.body.figure import JOINTS
+    return JOINTS.index('head')
+
+
+def servo_power(was, now, vel_was, dt, rate):
+    """(watts drawn from the head DC-bus tap, angular velocities rad/s) of the three eye gimbal micro-servos."""
+    if dt <= 1e-6:
+        return (3.0 * SERVO_HOLD_W) / SERVO_BUCK_EFF, (0.0, 0.0, 0.0)
+    inv_dt = 1.0 / dt
+    vel = tuple((float(b) - float(a)) * inv_dt for a, b in zip(was, now))
+    p_rail = 0.0
+    for w, w0 in zip(vel, vel_was):
+        slew = min(abs(w) / rate, 1.5)
+        acc = min(abs(w - w0) * inv_dt, 500.0)
+        p_rail += SERVO_HOLD_W + min(SERVO_SLEW_W * slew + SERVO_ACCEL_J * acc, SERVO_STALL_W)
+    return p_rail / SERVO_BUCK_EFF, vel
+
+
+def servo_draw(world, gz, rate):
+    """Update the head DC-bus node's auxiliary power draw from the three eye gimbal servos' motion."""
+    gz3 = (float(gz[0]), float(gz[1]), float(gz[2]) if len(gz) > 2 else 0.0)
+    data = getattr(world, 'data', None)
+    t_now = float(data.time) if data is not None else 0.0
+    st = getattr(world, '_eye_servo', None)
+    if st is None or t_now < st[2]:
+        p_eye, vel = (3.0 * SERVO_HOLD_W) / SERVO_BUCK_EFF, (0.0, 0.0, 0.0)
+    else:
+        p_eye, vel = servo_power(st[0], gz3, st[1], t_now - st[2], rate)
+    world._eye_servo = (gz3, vel, t_now)
+    link = getattr(world, 'link', None)
+    if link is not None and 'aux_w' in link:
+        link['aux_w'][_head_idx()] = p_eye
+    return p_eye

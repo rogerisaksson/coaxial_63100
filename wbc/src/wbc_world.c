@@ -253,7 +253,9 @@ static void linked(wbc_steps_t *s)
   const double            dt = s->step_s;
   double *restrict        link_id = s->link_id;
   const double *restrict  motor = p->motor, *restrict kt = s->link_kt, *restrict amps = s->link_amps;
-  const double *restrict  loss = s->link_loss, *restrict house_j = s->link_house_j;
+  const double *restrict  ohm = s->link_ohm, *restrict house_j = s->link_house_j;
+  const double *restrict  eta = s->link_eta, *restrict inv_eta = s->link_inv_eta;
+  const double *restrict  sw_a = s->link_sw_a, *restrict sw_i = s->link_sw_i, *restrict aux_w = s->link_aux_w;
   const double *restrict  v_board_prev = s->link_v_board;
   const double *restrict  qvel = p->qvel;
   const int *restrict     vadr = p->vadr;
@@ -264,19 +266,24 @@ static void linked(wbc_steps_t *s)
 
   for (int i = 0; i < n; i++)
   {
-    speed[i] = qvel[vadr[i]];
+    speed[i] = ((s->boxes != NULL) && (s->boxes->on[i] != 0U)) ? s->boxes->w[i] : qvel[vadr[i]];
   }
   for (int i = 0; i < n; i++)
   {
     const double mi = motor[i];
-    const double sq = mi * mi;
-    const double q = mi / kt[i];
+    const double pm = mi * speed[i];
+    const double qb = mi / kt[i];
+    const double q = (pm >= 0.0) ? qb : (qb * (eta[i] * eta[i]));
     const double sp = sqrt(npmaximum(amps[i] * amps[i] - q * q, 0.0));
-    const double pn = (mi * speed[i] + loss[i] * sq) + house_j[i];
+    const double pair = (pm >= 0.0) ? (pm * inv_eta[i]) : (pm * eta[i]);
+    const double pcond = ohm[i] * (q * q);
+    const double vb = v_board_prev[i];
+    const double psw = (sw_a[i] + sw_i[i] * fabs(q)) * vb;
+    const double pn = ((pair + pcond) + (house_j[i] + psw)) + aux_w[i];
 
     spare[i] = sp;
     bled[i] = sp * sp;
-    i_mot[i] = pn / v_board_prev[i];
+    i_mot[i] = pn / vb;
   }
   for (int k = 0; k < m; k++)
   {

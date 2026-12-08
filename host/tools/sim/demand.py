@@ -81,7 +81,8 @@ def meter(world):
             'box': np.array([s.kt_motor * float(gearboxes[drives.STACKS[drives.kind(j)][1]]['ratio'])
                              * s.efficiency / s.shock for j, s in zip(joints, sizes)]),
             **{k: np.zeros(len(names)) for k in ('peak', 'square', 'fast', 'spent', 'often')},
-            'loss': link['loss'], 'own': link['house_w'] / max(int(world.driven.sum()), 1) * world.driven,
+            'ohm': link['ohm'], 'eta': link['eta'], 'inv_eta': link['inv_eta'],
+            'house_j': link['house_j'], 'sw_a': link['sw_a'], 'sw_i': link['sw_i'],
             'runs': runs, 'most': {bus: np.zeros(len(run)) for bus, run in runs.items()},
             'squares': {bus: np.zeros(len(run)) for bus, run in runs.items()}}
 
@@ -95,8 +96,15 @@ def ticked(m, world):
     m['peak'], m['square'] = np.maximum(m['peak'], np.abs(amps)), m['square'] + amps * amps
     m['often'] += np.abs(amps) > PAST * m['board']
     m['fast'] = np.maximum(m['fast'], np.abs(turns[m['first']] + m['sign'] * turns[m['second']]))
-    tau, speed = world.motor * world.driven, world.data.qvel[world.vadr]
-    drawn = (tau * speed + m['loss'] * tau * tau + m['own']) / drives.PACK_V      # each drive's, off the bus, A
+    tau = world.motor * world.driven
+    speed = np.where(world.boxes.sprung, world.boxes.w, world.data.qvel[world.vadr]) if world.sprung else world.data.qvel[world.vadr]
+    v_b = world.link['v_board']
+    p_mech = tau * speed
+    q_base = tau / world.kt
+    q_cur = np.where(p_mech >= 0.0, q_base, q_base * (m['eta'] * m['eta']))
+    p_air = np.where(p_mech >= 0.0, p_mech * m['inv_eta'], p_mech * m['eta'])
+    p_sw = (m['sw_a'] + m['sw_i'] * np.abs(q_cur)) * v_b
+    drawn = (((p_air + m['ohm'] * q_cur * q_cur) + (m['house_j'] + p_sw)) + world.link['aux_w']) / v_b
     for bus, run in m['runs'].items():                   # a segment carries its drive's and all past it
         carried = np.cumsum(drawn[run][::-1])[::-1]
         m['most'][bus] = np.maximum(m['most'][bus], np.abs(carried))

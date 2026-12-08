@@ -108,8 +108,65 @@ def test_board_input_impedance_regen_sharing_and_pack_inductance(r):
             (got['pack_l'], got['link_f'], got['i_step']))
 
 
+def test_servo_motion_efficiency_bridge_losses_rotor_speed_and_eye_servos(r):
+    """Moving servos draw motoring power over gearbox efficiency (1/eta) plus inverter bridge conduction and
+    commutation losses, regenerate at eta, honour sprung rotor velocity (boxes.w) when winding leaf springs,
+    and draw head eye-gimbal micro-servo saccade pulses off the distal axis DC bus."""
+    got = _bus_told('import types, numpy as np\n'
+                    'from machine.body import dclink, drives, figure\n'
+                    'from machine.eyes import gaze\n'
+                    'n, dt = len(figure.JOINTS), 0.001\n'
+                    'vadr = np.arange(n)\n'
+                    'knee = figure.JOINTS.index("left_knee")\n'
+                    'ankle = figure.JOINTS.index("left_ankle")\n'
+                    'head = figure.JOINTS.index("head")\n'
+                    'l_m, l_r, l_s = dclink.laid(), dclink.laid(), dclink.laid()\n'
+                    'tau, spd = np.zeros(n), np.zeros(n)\n'
+                    'tau[knee], spd[knee] = 60.0, 5.0\n'
+                    'for _ in range(25):\n'
+                    '    dclink.step(l_m, tau, spd, vadr, dt)\n'
+                    'p_mot_board = float(l_m["i_in"][knee] * l_m["v_board"][knee])\n'
+                    'p_mech = 60.0 * 5.0\n'
+                    'tau[knee], spd[knee] = -60.0, 5.0\n'
+                    'for _ in range(25):\n'
+                    '    dclink.step(l_r, tau, spd, vadr, dt)\n'
+                    'p_reg_board = float(l_r["i_in"][knee] * l_r["v_board"][knee])\n'
+                    'l_s["sprung"][ankle] = 1.0\n'
+                    'l_s["w_rot"][ankle] = 6.0\n'
+                    'tau_a, spd_a = np.zeros(n), np.zeros(n)\n'
+                    'tau_a[ankle] = 50.0\n'
+                    'for _ in range(25):\n'
+                    '    dclink.step(l_s, tau_a, spd_a, vadr, dt)\n'
+                    'p_sprung = float(l_s["i_in"][ankle] * l_s["v_board"][ankle])\n'
+                    'l_e0, l_e1 = dclink.laid(), dclink.laid()\n'
+                    'fake = types.SimpleNamespace(data=types.SimpleNamespace(time=0.0), link=l_e1)\n'
+                    'gaze.swung(fake, (0.0, 0.0, 0.0))\n'
+                    'fake.data.time = 0.01\n'
+                    'gaze.swung(fake, (0.10, -0.05, 0.02))\n'
+                    'p_eye = float(l_e1["aux_w"][head])\n'
+                    'z = np.zeros(n)\n'
+                    'for _ in range(25):\n'
+                    '    dclink.step(l_e0, z, z, vadr, dt)\n'
+                    '    dclink.step(l_e1, z, z, vadr, dt)\n'
+                    'print(json.dumps({"eta": float(l_m["eta"][knee]), "ohm": float(l_m["ohm"][knee]),\n'
+                    '    "wind_ohm": drives.motors("left_knee") * drives.r_ohm("left_knee"),\n'
+                    '    "p_mech": p_mech, "p_mot": p_mot_board, "p_reg": p_reg_board,\n'
+                    '    "p_sprung": p_sprung, "p_eye": p_eye,\n'
+                    '    "head_v": [float(l_e0["v_board"][head]), float(l_e1["v_board"][head])],\n'
+                    '    "axis_i": [float(l_e0["i_limb"][0]), float(l_e1["i_limb"][0])]}))')
+    r.check('motoring draws > P_mech / eta (gearbox + winding + inverter R_DS/shunt/switching) and braking returns < eta * P_mech',
+            got['ohm'] > got['wind_ohm'] and 0.8 < got['eta'] < 0.95
+            and got['p_mot'] > got['p_mech'] / got['eta']
+            and -got['p_mech'] * got['eta'] < got['p_reg'] < 0.0, got)
+    r.check('sprung rotor velocity (boxes.w) draws real power when winding leaf spring at zero link velocity',
+            got['p_sprung'] > 300.0, got)
+    r.check('eye gimbal servo saccade draws transient power off the distal head node, sagging v_board[head] and raising axis current',
+            got['p_eye'] > 3.0 and got['head_v'][1] < got['head_v'][0] and got['axis_i'][1] > got['axis_i'][0], got)
+
+
 ROSTER = (test_dc_bus_harness_drop_loss_and_ground_shift,
-          test_board_input_impedance_regen_sharing_and_pack_inductance)
+          test_board_input_impedance_regen_sharing_and_pack_inductance,
+          test_servo_motion_efficiency_bridge_losses_rotor_speed_and_eye_servos)
 
 
 def main(argv=None):

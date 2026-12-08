@@ -35,8 +35,16 @@ def limits():
 
 
 def _load(world, link):
-    tau, speed = world.motor * world.driven, world.data.qvel[world.vadr]
-    return float(tau @ speed + link['loss'] @ (tau * tau) + link['house_w'])
+    import numpy as np
+    tau = world.motor * world.driven
+    speed = np.where(world.boxes.sprung, world.boxes.w, world.data.qvel[world.vadr]) if world.sprung else world.data.qvel[world.vadr]
+    v_b = world.link['v_board']
+    p_mech = tau * speed
+    q_base = tau / link['kt']
+    q_cur = np.where(p_mech >= 0.0, q_base, q_base * (link['eta'] * link['eta']))
+    p_air = np.where(p_mech >= 0.0, p_mech * link['inv_eta'], p_mech * link['eta'])
+    p_sw = (link['sw_a'] + link['sw_i'] * np.abs(q_cur)) * v_b
+    return float(np.sum(((p_air + link['ohm'] * (q_cur * q_cur)) + (link['house_j'] + p_sw)) + world.link['aux_w']))
 
 
 def power(name):

@@ -120,7 +120,12 @@ typedef struct
   double                *link_temp_c;
   double                *link_r_eff;
   double                *link_i_pack;
-  const double          *link_house_j; /**< per-joint housekeeping/switching W, segment R (ohm) and L (H) (n) */
+  const double          *link_house_j; /**< per-joint housekeeping W, eta/inv_eta, switching, aux W, segment R/L (n) */
+  const double          *link_eta;
+  const double          *link_inv_eta;
+  const double          *link_sw_a;
+  const double          *link_sw_i;
+  const double          *link_aux_w;
   const double          *link_seg_r;
   const double          *link_seg_l;
   const double          *link_r_in;    /**< per-board input stage (hot_swap.asc): R_in, L_in, bulk/damp RC, EMI, div */

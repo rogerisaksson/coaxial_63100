@@ -18,7 +18,7 @@ read at the step's start it fed back 22 A/V on the link's 6.9 a step and rang 60
 """
 import math
 
-from machine.body import battery, cables, drives, mechatronics
+from machine.body import battery, cables, drives, linkage, mechatronics
 from machine.texts import kernel
 from machine.body.figure import JOINTS
 from motor.constants import KELVIN_AT_ZERO_C
@@ -47,29 +47,48 @@ CLAMP_V = min(_V_CEIL, round(_MOST_V * REST_V / _NOMINAL_V, 4))
 ONSET_V = round(REST_V + (_BLEED_V - _NOMINAL_V) / (_MOST_V - _NOMINAL_V) * (CLAMP_V - REST_V), 4)
 
 
-def laid():
+def laid(sprung=None, w_rot=None):
     """The link at rest at the robot's packs' volts as charged: battery 2-RC/thermal state, daisy-chain bus,
-    and per-board `hot_swap.asc` input impedance states (`v_tap`, `v_board`, `v_bulk`, `v_damp`, `i_in`)."""
+    per-board `hot_swap.asc` input impedance states, drive efficiency/bridge loss tables, and aux loads."""
     import numpy as np
     n = len(JOINTS)
     driven = np.array([not drives.passive(j) for j in JOINTS])
     kt = np.array([drives.kt(j) if d else 1.0 for j, d in zip(JOINTS, driven)])
     phase_r = _DC['phase_r']
-    ohm = np.array([drives.motors(j) * drives.r_ohm(j) + phase_r[i] if d else 0.0
+    inv_r = np.array([
+        drives.motors(j) * 1.5 * (float(_INVS[drives.STACKS[drives.kind(j)][2]]['rds_ohm'])
+                                  + float(_INVS[drives.STACKS[drives.kind(j)][2]]['shunt_ohm']))
+        if d else 0.0 for j, d in zip(JOINTS, driven)], float)
+    ohm = np.array([drives.motors(j) * drives.r_ohm(j) + phase_r[i] + inv_r[i] if d else 0.0
                     for i, (j, d) in enumerate(zip(JOINTS, driven))])
-    house_j = np.array([float(_INVS[drives.STACKS[drives.kind(j)][2]]['housekeeping_w'])
-                        + mechatronics.dry_loss(_INVS[drives.STACKS[drives.kind(j)][2]], REST_V) if d else 0.0
-                        for j, d in zip(JOINTS, driven)])
-    house_w = math.fsum(float(house_j[i]) for i, d in enumerate(driven) if d)
+    eta = np.array([
+        drives.of(j)[1].efficiency * (linkage.BEVEL_EFF if drives.kind(j) in linkage.BEVELS else 1.0)
+        if d else 1.0 for j, d in zip(JOINTS, driven)], float)
+    inv_eta = 1.0 / eta
+    house_j = np.array([float(_INVS[drives.STACKS[drives.kind(j)][2]]['housekeeping_w']) if d else 0.0
+                        for j, d in zip(JOINTS, driven)], float)
+    sw_a = np.array([
+        float(_INVS[drives.STACKS[drives.kind(j)][2]]['switch_q_c'])
+        * float(_INVS[drives.STACKS[drives.kind(j)][2]]['pwm_hz'])
+        if d else 0.0 for j, d in zip(JOINTS, driven)], float)
+    sw_i = np.array([
+        drives.motors(j) * (6.0 / math.pi)
+        * float(_INVS[drives.STACKS[drives.kind(j)][2]]['deadtime_s'])
+        * float(_INVS[drives.STACKS[drives.kind(j)][2]]['pwm_hz'])
+        if d else 0.0 for j, d in zip(JOINTS, driven)], float)
+    house_w = math.fsum(float(house_j[i]) + float(sw_a[i]) * REST_V for i, d in enumerate(driven) if d)
+    sprung_a = np.zeros(n, float) if sprung is None else np.asarray(sprung, float).copy()
+    w_rot_a = np.zeros(n, float) if w_rot is None else w_rot
     r_init = battery.resistance(battery.CHARGED, battery.AMBIENT_C)
     return {'v': np.array(REST_V, float), 'peak': np.array(REST_V, float), 'bled': np.zeros(()),
             'left': np.array(battery.CHARGED, float), 'v_rc1': np.zeros(()), 'v_rc2': np.zeros(()),
             'v_hyst': np.zeros(()), 'temp_c': np.array(battery.AMBIENT_C, float), 'r_eff': np.array(r_init, float),
             'i_pack': np.zeros(()),
             'knot': np.array(KNOT), 'span': np.array(SPAN), 'slope': np.array(SLOPE),
-            'id': np.zeros(n), 'kt': kt, 'ohm': ohm,
+            'id': np.zeros(n), 'kt': kt, 'ohm': ohm, 'eta': eta, 'inv_eta': inv_eta,
             'amps': np.array([drives.peak(j) / drives.kt(j) if d else 0.0 for j, d in zip(JOINTS, driven)]),
-            'loss': ohm / (kt * kt), 'house_w': house_w, 'house_j': house_j,
+            'loss': ohm / (kt * kt), 'house_w': house_w, 'house_j': house_j, 'sw_a': sw_a, 'sw_i': sw_i,
+            'aux_w': np.zeros(n), 'w_rot': w_rot_a, 'sprung': sprung_a,
             'seg_r': np.array(_DC['seg_r'], float), 'seg_l': np.array(_DC['seg_l'], float),
             'r_in': np.array(_DC['r_in'], float), 'l_in': np.array(_DC['l_in'], float),
             'c_bulk': np.array(_DC['c_bulk'], float), 'r_bulk': np.array(_DC['r_bulk'], float),
@@ -186,12 +205,19 @@ def step(link, tau, qvel, vadr, dt):
     electro-thermal battery with pack lead inductance."""
     import numpy as np
     from machine import libm
-    speed, v, left = qvel[vadr], link['v'][()], link['left'][()]
+    speed = np.where(link['sprung'] > 0.0, link['w_rot'], qvel[vadr])
+    v, left = link['v'][()], link['left'][()]
     v_rc1, v_rc2, v_hyst, temp_c = link['v_rc1'][()], link['v_rc2'][()], link['v_hyst'][()], link['temp_c'][()]
     i_pack_prev = link['i_pack'][()]
-    tau_sq = tau * tau
-    p_node = (tau * speed + link['loss'] * tau_sq) + link['house_j']
-    i_mot = p_node / link['v_board']
+    v_board_prev = link['v_board']
+    p_mech = tau * speed
+    q_base = tau / link['kt']
+    q_cur = np.where(p_mech >= 0.0, q_base, q_base * (link['eta'] * link['eta']))
+    p_air = np.where(p_mech >= 0.0, p_mech * link['inv_eta'], p_mech * link['eta'])
+    p_cond = link['ohm'] * (q_cur * q_cur)
+    p_sw = (link['sw_a'] + link['sw_i'] * np.abs(q_cur)) * v_board_prev
+    p_node = ((p_air + p_cond) + (link['house_j'] + p_sw)) + link['aux_w']
+    i_mot = p_node / v_board_prev
     zero, inv_dt = np.abs(v) * 0.0, 1.0 / dt
     g_bus, j_bus, coeffs = _tree_backward(link, i_mot, zero, dt, inv_dt)
     t_k = np.maximum(temp_c + KELVIN_AT_ZERO_C, battery.TEMP_MIN_K)
@@ -201,7 +227,6 @@ def step(link, tau, qvel, vadr, dt):
     r1_eff, r2_eff = battery.R1_OHM * ft, battery.R2_OHM * ft
     rest = FOOT_V + link['slope'] @ np.minimum(np.maximum(left - link['knot'], 0.0), link['span'])
     emf = ((rest - v_rc1) - v_rc2) - v_hyst
-    q_cur = tau / link['kt']
     spare = np.sqrt(np.maximum(link['amps'] * link['amps'] - q_cur * q_cur, 0.0))
     sink = (link['ohm'] @ (spare * spare)) / v
     lp_dt = PACK_L_H * inv_dt

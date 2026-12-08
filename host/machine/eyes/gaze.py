@@ -387,10 +387,10 @@ def aimed(world, gz):
 
 def swung(world, gz):
     """The robot's gimbals swung to its servos' gaze `gz`, each through its pushrods and behind their play
-    (`gimbal.played`, from where it was: `world.gimbals`) - each pass of its gaze, its play's side its
-    path."""
+    (`gimbal.played`, from where it was: `world.gimbals`), and the three servos' power applied to the head bus."""
     was = getattr(world, 'gimbals', None) or {s: (0.0, 0.0) for s in ('left', 'right')}
     world.gimbals = {s: gimbal.played(was[s], gimbal.angles(s, gz), s) for s in ('left', 'right')}
+    gimbal.servo_draw(world, gz, RATE)
 
 
 def placed(world):

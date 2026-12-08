@@ -155,7 +155,7 @@ class World:
         for a, b in self.pairs:
             self.unhinged[a] = self.unhinged[b] = bool(self.unhinged[a] and self.unhinged[b])
         self.motor = np.zeros(len(JOINTS))
-        self.link = dclink.laid()
+        self.link = dclink.laid(self.boxes.sprung if self.sprung else None, self.boxes.w if self.sprung else None)
         if self.sprung:
             m.dof_armature[self.vadr[self.boxes.sprung]] = np.array(_mj['servo_armature'])[self.boxes.sprung]
             link_m = m.dof_M0[self.vadr] - self.armature + m.dof_armature[self.vadr]
@@ -237,7 +237,7 @@ class World:
         self.geared[:] = 0.0
         self.boxes.reset(d.qpos[self.qadr])
         self.motor[:] = 0.0
-        self.link, self._steps = dclink.laid(), None
+        self.link, self._steps = dclink.laid(self.boxes.sprung if self.sprung else None, self.boxes.w if self.sprung else None), None
         self.borne_at = None
         self.stamp, self.at, self.glitch_at, self.pending = d.time, d.time, None, {}
         self.push_until, self.pushed, self.laced = -1.0, False, False
