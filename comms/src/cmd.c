@@ -89,7 +89,7 @@ const cmd_desc_t *cmd_find(uint8_t code)
   {
     const cmd_desc_t *d = cmd_at(i);
 
-    if (d->code == code)
+    if ((d != NULL) && (d->code == code))
     {
       return d;
     }

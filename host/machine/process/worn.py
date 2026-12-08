@@ -45,15 +45,25 @@ class Ring:
         if shared or name is not None:
             from multiprocessing import resource_tracker, shared_memory
             kept = {'track': False} if name is not None and sys.version_info >= (3, 13) else {}
+            self.made = name is None
             self.block = shared_memory.SharedMemory(name=name, create=name is None, size=self.cap * WIDTH * 8, **kept)
-            if name is not None and sys.version_info < (3, 13) and os.name != 'nt':
-                resource_tracker.unregister(self.block._name, 'shared_memory')   # else its process's tracker unlinks it
-            self.name, self.made = self.block.name, name is None
-            self.rows = np.ndarray((self.cap, WIDTH), dtype=np.float64, buffer=self.block.buf)
+            try:
+                if name is not None and sys.version_info < (3, 13) and os.name != 'nt':
+                    resource_tracker.unregister(self.block._name, 'shared_memory')   # else its process's tracker unlinks it
+                self.name = self.block.name
+                self.rows = np.ndarray((self.cap, WIDTH), dtype=np.float64, buffer=self.block.buf)
+            except BaseException:
+                self.close()
+                raise
         else:
+            self.made = False
             self.rows = np.zeros((self.cap, WIDTH))
-        from tools.cores import quick
-        self._put = quick.row_putter()
+        try:
+            from tools.cores import quick
+            self._put = quick.row_putter()
+        except BaseException:
+            self.close()
+            raise
         self.start, self.n = 0, 0
 
     def put(self, y, tau):
@@ -87,12 +97,20 @@ class Ring:
 
     def close(self):
         """The ring's block let go, unlinked where it was made here."""
-        if self.block is not None:
+        block = self.block
+        if block is None:
+            return
+        self.block = None
+        if hasattr(self, 'rows'):
             del self.rows
-            self.block.close()
-            if self.made:
-                self.block.unlink()
-            self.block = None
+        try:
+            block.close()
+        finally:
+            if getattr(self, 'made', False):
+                try:
+                    block.unlink()
+                except (FileNotFoundError, OSError):
+                    pass
 
 
 def _read(w, ys, taus, dt):
@@ -177,8 +195,13 @@ class Apart(Here):
     apart = True
 
     def __init__(self, dt):
-        super().__init__(dt, Ring(_steps(dt), shared=True))
-        self.aside, self.answers, self.asked, self.flight = aside.Aside('machine.process.worn', 'its wear'), None, 0, None
+        ring = Ring(_steps(dt), shared=True)
+        try:
+            super().__init__(dt, ring)
+            self.aside, self.answers, self.asked, self.flight = aside.Aside('machine.process.worn', 'its wear'), None, 0, None
+        except BaseException:
+            ring.close()
+            raise
 
     def start(self):
         """The process spawned, its answers heard as they come; itself."""
@@ -258,10 +281,12 @@ class Apart(Here):
             self.aside, self.asked = None, 0
 
     def close(self, wait=1.0):
-        if self.aside is not None:
-            self.aside.close(wait)
-            self.aside = None
-        super().close(wait)
+        try:
+            if self.aside is not None:
+                self.aside.close(wait)
+                self.aside = None
+        finally:
+            super().close(wait)
 
 
 def main():
@@ -274,8 +299,9 @@ def main():
         if ask[0] == 'laid':
             _kind, name, steps, dt, nominal = ask
             if kept.get('name') != name:
-                if 'ring' in kept:
-                    kept['ring'].close()
+                old = kept.pop('ring', None)
+                if old is not None:
+                    old.close()
                 kept['ring'], kept['name'] = Ring(steps, name=name), name
             from machine.stack import wbc
             w = wear.laid(wbc.Body())

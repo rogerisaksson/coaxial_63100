@@ -57,6 +57,8 @@
     Set the CurrentUser execution policy to RemoteSigned, so env.ps1 loads.
 .PARAMETER Mesh3D
     Include the optional 3D mesh export, GLB and visual diff/delta toolchain (host/requirements-3d.txt).
+.PARAMETER Leaks
+    Include the optional memory and resource leak analysis toolchain (host/requirements-leaks.txt).
 #>
 [CmdletBinding()]
 param(
@@ -83,7 +85,8 @@ param(
     [switch]$WingetToolchain,
     [string]$PythonVersion,
     [switch]$AllowScripts,
-    [switch]$Mesh3D
+    [switch]$Mesh3D,
+    [switch]$Leaks
 )
 
 $ErrorActionPreference = 'Continue'

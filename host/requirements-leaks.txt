@@ -1,0 +1,14 @@
+# Optional memory and resource leak analysis toolchain (tools/dev/leak_audit.py, docs/LEAKS.md).
+# Every package here is imported where called: bench PCs, CI, and core runtime keep running
+# without this file, and host/constraints.txt stays unchanged. Install alongside requirements.txt
+# when running leak-hunting campaigns locally or inside the Linux container:
+#
+#   pip install -r host/requirements-leaks.txt -c host/constraints.txt
+#
+#   pytest-leaks  CPython reference-count leak plugin (`pytest -R :` on debug CPython builds
+#                 exposing `sys.gettotalrefcount`).
+#   memray        Native C and Python heap profiler with leak-tree summaries (`memray run --native`).
+#                 Ships prebuilt manylinux and macOS wheels only; Windows hosts invoke memray
+#                 inside the Linux runner container (`leak_audit.py memray`).
+pytest-leaks>=0.3.1
+memray>=1.12; sys_platform != 'win32'

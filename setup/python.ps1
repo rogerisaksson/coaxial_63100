@@ -97,6 +97,33 @@ print('\n'.join(tomllib.load(open(r'HOST_PATH\pyproject.toml', 'rb'))['build-sys
         }
     }
 
+    # The optional memory and resource leak analysis toolchain (host/requirements-leaks.txt; optional
+    # static C analyzer `cppcheck` comes with WinLibs MinGW beside gcc) is checked where present and
+    # installed only when flagged in with -Leaks: bench PCs and CI stay unaffected.
+    $leaksReq = Join-Path $Host_ 'requirements-leaks.txt'
+    if ($present -and (Test-Path $leaksReq)) {
+        $lacksLeaks = Invoke-Host -Python $Python -Arguments ($probe + $leaksReq)
+        if (($LASTEXITCODE -eq 0) -and [string]::IsNullOrWhiteSpace($lacksLeaks)) {
+            Write-Item 'requirements-leaks' 'ok' 'all present'
+        } elseif ($Leaks) {
+            Write-Item 'requirements-leaks' 'missing' $lacksLeaks
+            if (Confirm-Step 'pip install -r host/requirements-leaks.txt -c host/constraints.txt ?') {
+                & $Python -m pip install --disable-pip-version-check -r $leaksReq @through
+                if ($LASTEXITCODE -eq 0) {
+                    Write-Item 'requirements-leaks' 'done' 'installed'
+                } else {
+                    Write-Item 'requirements-leaks' 'failed' "pip exit $LASTEXITCODE"
+                    Add-Todo 'pip install -r host/requirements-leaks.txt failed - read the output above'
+                }
+            } else {
+                Add-Todo 'python -m pip install -r host/requirements-leaks.txt -c host/constraints.txt'
+            }
+        } else {
+            Write-Item 'requirements-leaks' 'missing' ('optional (-Leaks) - memory and resource leak analysis toolchain: ' + $lacksLeaks)
+            Add-Todo -Optional '.\setup.ps1 -Leaks   (or: python -m pip install -r host/requirements-leaks.txt -c host/constraints.txt)'
+        }
+    }
+
     # Required: every script, test and view imports the installed packages
     # (nothing sets sys.path); pyproject also hands out `coaxial`, `coaxial-dbg`
     # and `coaxial-mcp` as commands.

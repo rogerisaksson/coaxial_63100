@@ -275,8 +275,12 @@ def test_a_stale_address_is_not_a_broker(report):
         from coaxial.comm.session import _answers as asks
         report.check('a live broker answers that question',
                      asks({'host': ADDRESS[0], 'tcp': ADDRESS[1]}) is True)
-        report.check('and asking did not take it down',
-                     broker.attach(ADDRESS, timeout=1.0) is not None)
+        attached = broker.attach(ADDRESS, timeout=1.0)
+        try:
+            report.check('and asking did not take it down', attached is not None)
+        finally:
+            if attached is not None:
+                attached.close()
     finally:
         stop()
 

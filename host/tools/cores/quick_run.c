@@ -511,6 +511,7 @@ PyObject *quick_runner(PyObject *self, PyObject *const *args, Py_ssize_t n)
   }
   laid->r = r;
   PyObject *runner = (PyObject *)laid;
+  PyObject_GC_Track(runner);
   r->bound = Py_NewRef(args[BOUND]);
   r->body = Py_NewRef(args[BODY]);
   r->consts = Py_NewRef(args[CONSTS]);
@@ -571,7 +572,6 @@ PyObject *quick_runner(PyObject *self, PyObject *const *args, Py_ssize_t n)
     Py_DECREF(runner);
     return NULL;
   }
-  PyObject_GC_Track(runner);
   return runner;
 }
 

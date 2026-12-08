@@ -75,7 +75,8 @@ def _doc_widths(cell):
 def _doc_ops():
     """{(PREFIX, op number): (request widths, reply widths)} off PROTOCOL.md,
     None for a cell this reader cannot take whole."""
-    text = io.open(os.path.join(REPO, 'docs', 'PROTOCOL.md'), encoding='utf-8').read()
+    with io.open(os.path.join(REPO, 'docs', 'PROTOCOL.md'), encoding='utf-8') as f:
+        text = f.read()
     found = {}
     sections = list(_DOC_SECTION.finditer(text))
     for k, sec in enumerate(sections):
@@ -102,8 +103,9 @@ def _c_ops():
     """
     found = {}
     for rel in _command_files():
-        own = re.sub(r'/\*.*?\*/', ' ',
-                     io.open(os.path.join(REPO, *rel.split('/')), encoding='utf-8').read(), flags=re.S)
+        with io.open(os.path.join(REPO, *rel.split('/')), encoding='utf-8') as f:
+            raw = f.read()
+        own = re.sub(r'/\*.*?\*/', ' ', raw, flags=re.S)
         text = _c_source(rel)
         defines = _c_defines(text)
         for prefix, op, handler, first in _DISPATCH.findall(own):

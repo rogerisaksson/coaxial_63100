@@ -197,61 +197,52 @@ Evaluate the prompt and working tree before any tool call:
     `host/tools/sim/ail_staged/`).
     Explorer subagents write adversarial scripts; AIL judges; stronger model
     fixes 5 staged clusters/round, widening margins.
+  + **Memory and resource leak audit (`docs/LEAKS.md`):** Install optional
+    analyzers via `.\setup.ps1 -Leaks` (`host/requirements-leaks.txt`:
+    `pytest-leaks`, `memray` on Linux/macOS) and run
+    `python -X utf8 host/tools/dev/leak_audit.py` (`warnings` for
+    `ResourceWarning`, `python` for `tracemalloc` + `psutil` + `gc`,
+    `pytest-leaks`, `memray --container`, `c-static` for `cppcheck` +
+    `gcc -fanalyzer`, `c-asan` for Linux ASan/UBSan) alongside
+    `python -X utf8 host/tools/sim/leaks.py` (`relays`, `recordings`, `pages`).
   + Read only mapper-identified files and use/build selective probes
     (`falls.py`, `offered.py`, `wearing.py`, `inertias.py`,
     `python -m tools.cores.orders`, `--against TREE` for A/B).
 
-- **Exegesis Protocol (understand, pinpoint, predict; every subsystem -
-  robot, crafts, firmware, host, numerics, UI - before any State 2 root
-  cause):**
-  1. **Noise before cause.** One run of a chaotic or noisy system is one
-     sample. Before calling a failure a regression, perturb what should not
-     matter (initial state, seed, start pose, timing, platform numerics) and
-     compare pass rates or distributions on the failing tree and on the
-     reference; a binomial rate carries sigma = sqrt(p (1 - p) / n) (25 runs
-     +-10 %, 121 +-4.5 %, 361 +-2.6 %). Only a shift past 2 sigma is a
-     regression; fragility the reference shares is fixed as robustness and
-     judged by its rate, never by one lucky or unlucky run.
+- **Exegesis Protocol (understand, pinpoint, predict; every subsystem before
+  any State 2 root cause):**
+  1. **Noise before cause.** One run of a chaotic system is one sample. Before
+     calling a failure a regression, perturb irrelevant inputs (seed, start
+     pose, timing, numerics) and compare rates against the reference (binomial
+     sigma = sqrt(p (1 - p) / n): 25 runs +-10 %, 121 +-4.5 %, 361 +-2.6 %).
+     Only a shift past 2 sigma is a regression; shared fragility is fixed as
+     robustness and judged by rate, never one run.
   2. **Differential diagnosis.** Measure the symptom with one probe on the
-     failing system and on every passing reference: the green commit, main, a
-     sibling build or machine (the stock robot, another craft, the other ISA
-     or OS), recorded truth (mocap, flight logs, bench data). A mechanism is
-     causal only where failing and passing differ. Bisect your own
-     uncommitted changes first; split interacting factors into separate
-     trees, one factor each, on one base.
-  3. **Divergence trace.** Run a failing and a passing case that differ
-     minimally (a tiny perturbation, one commit, one parameter) side by side,
-     logging the full state stream. The first divergence names the mechanism;
-     follow the term that drives it upstream: asked against realised,
-     saturated limits, flags that switch, estimates that jump.
-  4. **Exact replay of a layer.** Capture a suspect layer's real inputs at the
-     moment of interest (a solver's problem, a core's arguments, a wire frame,
-     a controller's ask) and replay them offline through its bit-exact twin
-     (Python and C, host and firmware). Prove the replay equals the original
-     (zero difference), then vary one knob at a time in a probe copy: a
-     change's local effect is known exactly before any closed-loop run.
-  5. **Assumptions against ground truth.** Every model, estimate, flag, table
-     and cache encodes assumptions. Check each against the plant's truth
-     (simulator internals, sensors, bench measurements, the source a cache
-     was built from). A disagreement is a candidate root; an agreement
-     removes a suspect.
-  6. **Spec attribution.** The declarative specs (Lisp kernel, TOML) are the
-     authority for a value and its scope; read what a value names (which
-     mode, joint, phase or machine) before applying its number.
-  7. **Prediction ledger.** Before every run write the expected numbers and
-     the mechanism behind them; after it, mark hit or miss. A miss changes
-     the model (which assumption failed) before the next edit, never a new
-     guess; keep the ledger in memory across compactions.
-  8. **Implications.** A local fix holds only after a whole-relay A/B of the
-     fixed tree, its parent and the reference on the same suites and on every
-     platform the change reaches. Every check the fix turns red is a side
-     effect, mapped across the factor splits before the next edit; fix at the
-     layer that owns the root (spec, law, model), never by compensating
-     downstream.
-  9. **Measurement hygiene.** Measure the change alone: warm caches, builds
-     and traced cores before timing and repeat it, keep machine load equal
-     across A/B arms, control encodings and line endings in generated inputs,
-     and fan independent runs over every core.
+     failing tree and passing references (green commit, main, sibling build,
+     other ISA/OS, recorded truth). A mechanism is causal only where failing
+     and passing differ. Bisect uncommitted changes first; split interacting
+     factors into separate trees on one base.
+  3. **Divergence trace.** Run minimally differing failing and passing cases
+     side by side logging full state. The first divergence names the mechanism;
+     trace its driving term upstream (asked vs realised, limits, flags, jumps).
+  4. **Exact replay of a layer.** Capture real inputs at the moment of interest
+     and replay offline through the layer's bit-exact twin (Python/C,
+     host/firmware). Prove zero replay diff, then vary one knob at a time to
+     measure local effect before any closed-loop run.
+  5. **Assumptions against ground truth.** Check every model, estimate, flag,
+     table, and cache against plant truth (sim internals, sensors, bench data,
+     cache source). Disagreement is a candidate root; agreement clears suspects.
+  6. **Spec attribution.** Declarative specs (Lisp kernel, TOML) are the
+     authority for values and scope; verify what a value names before changing.
+  7. **Prediction ledger.** Record expected numbers and mechanism before each
+     run, then mark hit or miss. A miss updates the model before the next edit,
+     never a new guess; persist the ledger across compactions.
+  8. **Implications.** A local fix holds only after whole-relay A/B across the
+     fixed tree, parent, and reference on every affected platform. Fix side
+     effects upstream at the owning layer, never by compensating downstream.
+  9. **Measurement hygiene.** Isolate the change: warm caches and builds before
+     timing, match machine load across A/B arms, control line endings and
+     encoding, and fan independent runs across all cores.
 
 - **Exit Gate (Emit after receiving State 1 tool outputs):**
   `[STATE 1 GATE: Mapped=[...] Dirty=[...] Baseline=[numbers or N/A]]`

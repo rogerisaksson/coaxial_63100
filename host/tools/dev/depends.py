@@ -95,9 +95,29 @@ def _under(marker, extra):
     return any(Marker(marker).evaluate({'extra': e}) for e in (extra, _name(extra)))
 
 
+def _applicable(marker):
+    """Whether a requirement's environment `marker` holds on this platform: by `packaging` when
+    present, else by a standard-library `sys_platform` check so a bare Python can still probe."""
+    text = marker.strip()
+    if not text:
+        return True
+    try:
+        from packaging.markers import Marker
+        return bool(Marker(text).evaluate())
+    except ImportError:
+        pass
+    m = re.fullmatch(r'''sys_platform\s*(==|!=)\s*['"]([^'"]+)['"]''', text)
+    if m:
+        return (sys.platform == m.group(2)) if m.group(1) == '==' else (sys.platform != m.group(2))
+    return True
+
+
 def lacking(dist, extras=(), spec='', seen=()):
     """Whether `dist` is absent here, is not the version `spec` asks, or lacks a requirement one of `extras`
     brings - each asked in turn, one already on the way (`seen`) not asked again."""
+    spec, _, marker = spec.partition(';')
+    if marker and not _applicable(marker):
+        return False
     try:
         have = metadata.version(dist)
     except metadata.PackageNotFoundError:

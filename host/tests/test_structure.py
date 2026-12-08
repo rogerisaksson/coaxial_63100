@@ -299,7 +299,8 @@ def test_the_robots_law_reads_its_sensors_alone(r):
     the reaction a shove's newtons chose were in the law once."""
     named, posed = [], []
     for name in LAW:
-        tree = ast.parse(open(os.path.join(HOST, 'machine', *name.split('/')) + '.py', encoding='utf-8').read())
+        with open(os.path.join(HOST, 'machine', *name.split('/')) + '.py', encoding='utf-8') as f:
+            tree = ast.parse(f.read())
         for fn in [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name not in POSED]:
             for node in ast.walk(fn):
                 targets = (node.targets if isinstance(node, ast.Assign)
@@ -311,11 +312,14 @@ def test_the_robots_law_reads_its_sensors_alone(r):
             if _word(node) in TRUTH or set(_modules_imported(node)) & set(WORLDS):
                 named.append('%s:%d %s' % (name, getattr(node, 'lineno', 0), _word(node) or 'import'))
     for path in LAW_C:
-        for node in ast.walk(ast.parse(open(os.path.join(HOST, path), encoding='utf-8').read())):
+        with open(os.path.join(HOST, path), encoding='utf-8') as f:
+            tree_c = ast.parse(f.read())
+        for node in ast.walk(tree_c):
             if _word(node) in TRUTH or set(_modules_imported(node)) & set(WORLDS):
                 named.append('%s:%d %s' % (path, getattr(node, 'lineno', 0), _word(node) or 'import'))
     for name in LAW_C_SOURCES:
-        text = open(os.path.join(HOST, os.pardir, 'wbc', 'src', name), encoding='utf-8').read()
+        with open(os.path.join(HOST, os.pardir, 'wbc', 'src', name), encoding='utf-8') as f:
+            text = f.read()
         named += ['%s %s' % (name, word) for word in ('mujoco', 'mjData', 'mjModel', 'world', 'xfrc')
                   if word in text]
     r.check("the robot's law, in python or C, names none of the world's state, ids, shove or modules",
@@ -342,7 +346,8 @@ def test_the_gym_moves_the_robot_through_the_world_alone(r):
     from machine.aircraft import senses
     wrote = []
     for name in GYM + AERO_LAWS:
-        tree = ast.parse(open(os.path.join(HOST, 'machine', *name.split('/')) + '.py', encoding='utf-8').read())
+        with open(os.path.join(HOST, 'machine', *name.split('/')) + '.py', encoding='utf-8') as f:
+            tree = ast.parse(f.read())
         for node in ast.walk(tree):
             targets = (node.targets if isinstance(node, ast.Assign)
                        else [node.target] if isinstance(node, ast.AugAssign) else [])
@@ -360,31 +365,34 @@ def test_the_gym_moves_the_robot_through_the_world_alone(r):
     repo = os.path.dirname(HOST)
     svg_path = os.path.join(repo, 'docs', 'architecture', 'bus_layout.svg')
     doc_path = os.path.join(repo, 'docs', 'architecture', 'drivetrain.md')
+    def _txt(path):
+        with open(path, encoding='utf-8') as f:
+            return f.read()
     live_bus = layouts.bus_layout_svg()
-    bus_match = (open(svg_path, encoding='utf-8').read() == live_bus if mechatronics.ROBOT == mechatronics.STOCK
+    bus_match = (_txt(svg_path) == live_bus if mechatronics.ROBOT == mechatronics.STOCK
                  else live_bus.startswith('<svg') and all(j in live_bus for j in figure.JOINTS))
     svg_ok = (os.path.isfile(svg_path) and bus_match
-              and 'bus_layout.svg' in open(doc_path, encoding='utf-8').read())
+              and 'bus_layout.svg' in _txt(doc_path))
     r.check('docs/architecture/bus_layout.svg is generated from live code (layouts.bus_layout_svg)',
             svg_ok, svg_path)
     sw_svg = os.path.join(repo, 'docs', 'architecture', 'software_layout.svg')
     rob_doc = os.path.join(repo, 'docs', 'architecture', 'robotics.md')
     live_sw = layouts.software_layout_svg()
-    sw_match = (open(sw_svg, encoding='utf-8').read() == live_sw if mechatronics.ROBOT == mechatronics.STOCK
+    sw_match = (_txt(sw_svg) == live_sw if mechatronics.ROBOT == mechatronics.STOCK
                 else live_sw.startswith('<svg'))
     r.check('docs/architecture/software_layout.svg is generated from live code (layouts.software_layout_svg), overlap-free and linked in robotics.md',
             os.path.isfile(sw_svg) and sw_match
-            and 'software_layout.svg' in open(rob_doc, encoding='utf-8').read()
+            and 'software_layout.svg' in _txt(rob_doc)
             and svg_connectors_clear(sw_svg) and svg_connectors_clear(svg_path), sw_svg)
     abus_svg = os.path.join(repo, 'docs', 'architecture', 'aircraft_bus_layout.svg')
     asw_svg = os.path.join(repo, 'docs', 'architecture', 'aircraft_software_layout.svg')
     quad_doc = os.path.join(repo, 'docs', 'architecture', 'quad.md')
     aero_doc = os.path.join(repo, 'docs', 'architecture', 'aerodynamics.md')
     aero_svg_ok = (os.path.isfile(abus_svg) and os.path.isfile(asw_svg)
-                   and open(abus_svg, encoding='utf-8').read() == senses.aircraft_bus_layout_svg()
-                   and open(asw_svg, encoding='utf-8').read() == senses.aircraft_software_layout_svg()
-                   and 'aircraft_bus_layout.svg' in open(quad_doc, encoding='utf-8').read()
-                   and 'aircraft_software_layout.svg' in open(aero_doc, encoding='utf-8').read()
+                   and _txt(abus_svg) == senses.aircraft_bus_layout_svg()
+                   and _txt(asw_svg) == senses.aircraft_software_layout_svg()
+                   and 'aircraft_bus_layout.svg' in _txt(quad_doc)
+                   and 'aircraft_software_layout.svg' in _txt(aero_doc)
                    and svg_connectors_clear(abus_svg) and svg_connectors_clear(asw_svg))
     r.check('docs/architecture/aircraft_{bus,software}_layout.svg are generated from live code and overlap-free',
             aero_svg_ok, asw_svg)

@@ -67,7 +67,8 @@ def sources(beside=True):
             for name in sorted(names):
                 path = os.path.join(here, name)
                 if name.endswith('.py'):
-                    text = io.open(path, encoding='utf-8').read()
+                    with io.open(path, encoding='utf-8') as f:
+                        text = f.read()
                 elif name.endswith('.ipynb'):
                     text = notebook_source(path)
                 else:
@@ -187,7 +188,8 @@ def _c_defines(extra_text=''):
         folder = os.path.join(REPO, *rel.split('/'))
         for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else ():
             if name.endswith('.h'):
-                texts.append(io.open(os.path.join(folder, name), encoding='utf-8').read())
+                with io.open(os.path.join(folder, name), encoding='utf-8') as f:
+                    texts.append(f.read())
     for text in texts:
         for m in re.finditer(r'#define\s+(\w+)\s+\(?(\d+)U?\)?\s*(?:/|$)', text, re.M):
             found[m.group(1)] = int(m.group(2))
@@ -267,7 +269,8 @@ def _c_source(rel):
     for each in (rel,) + _SHARED:
         path = os.path.join(REPO, *each.split('/'))
         if os.path.exists(path):
-            texts.append(io.open(path, encoding='utf-8').read())
+            with io.open(path, encoding='utf-8') as f:
+                texts.append(f.read())
     return re.sub(r'/\*.*?\*/', ' ', '\n'.join(texts), flags=re.S)
 
 
@@ -399,7 +402,8 @@ def _c_reads(text, name, defines):
 
 def _fn_ast(rel, name):
     """FunctionDef `name` inside `HOST/rel`."""
-    tree = ast.parse(io.open(os.path.join(HOST, *rel.split('/')), encoding='utf-8').read())
+    with io.open(os.path.join(HOST, *rel.split('/')), encoding='utf-8') as f:
+        tree = ast.parse(f.read())
     return next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == name)
 
 
@@ -445,9 +449,13 @@ def test_twins_and_errand_rows(r):
             hooks == set(c_motion.HOOKS), 'diff: %s' % sorted(hooks ^ set(c_motion.HOOKS)))
     r.check('tools.cores.motion.twins rebinds every hand-ported C hook',
             non_bodied <= updated, 'missing: %s' % sorted(non_bodied - updated))
-    kept_ok = all(w in io.open(os.path.join(HOST, 'tools', 'cores', f), encoding='utf-8').read()
-                  for f, w in (('tick.py', 't._kept'), ('surety.py', ', k)'), ('touch.py', ', k)'),
-                               ('twist.py', ', k)'), ('wait.py', 'k_kept = k'), ('beat.py', "g['tick']")))
+    kept_ok = True
+    for f, w in (('tick.py', 't._kept'), ('surety.py', ', k)'), ('touch.py', ', k)'),
+                 ('twist.py', ', k)'), ('wait.py', 'k_kept = k'), ('beat.py', "g['tick']")):
+        with io.open(os.path.join(HOST, 'tools', 'cores', f), encoding='utf-8') as h:
+            if w not in h.read():
+                kept_ok = False
+                break
     r.check('every ctypes core struct retains Python refs to its pointed-at structs', kept_ok)
     rows = errand._on_rows()
     bad_dst = [dst for ph, (rs, _) in rows.items() for _, dst, _ in rs if dst not in rows]

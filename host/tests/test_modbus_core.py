@@ -639,20 +639,20 @@ def test_fixed_dict_matches_tables(report, lib):
 
     rows = {}
     names = {}
-    for line in io.open(os.path.join(REPO, 'comms', 'inc', 'cmd.h'),
-                        encoding='utf-8'):
-        m = re.match(r'#define (CMD_\w+)\s+(0x[0-9A-Fa-f]+)U', line)
-        if m:
-            names[m.group(1)] = int(m.group(2), 16)
+    with io.open(os.path.join(REPO, 'comms', 'inc', 'cmd.h'), encoding='utf-8') as f:
+        for line in f:
+            m = re.match(r'#define (CMD_\w+)\s+(0x[0-9A-Fa-f]+)U', line)
+            if m:
+                names[m.group(1)] = int(m.group(2), 16)
     for fname in ('cmd_board.c', 'cmd_test.c'):
-        for line in io.open(os.path.join(REPO, 'comms', 'src', fname),
-                            encoding='utf-8'):
-            m = re.match(r'\s*\{ (CMD_\w+),\s*"[^"]+",\s*'
-                         r'(CMD_LEN_VARIABLE|\d+)U?,', line)
-            if m and m.group(1) in names:
-                code = names[m.group(1)]
-                rows[code] = (None if m.group(2) == 'CMD_LEN_VARIABLE'
-                              else int(m.group(2)))
+        with io.open(os.path.join(REPO, 'comms', 'src', fname), encoding='utf-8') as f:
+            for line in f:
+                m = re.match(r'\s*\{ (CMD_\w+),\s*"[^"]+",\s*'
+                             r'(CMD_LEN_VARIABLE|\d+)U?,', line)
+                if m and m.group(1) in names:
+                    code = names[m.group(1)]
+                    rows[code] = (None if m.group(2) == 'CMD_LEN_VARIABLE'
+                                  else int(m.group(2)))
 
     bad = []
     for code, req_len in sorted(rows.items()):

@@ -29,24 +29,57 @@ static uint32_t  s_fail_program_at;      /* an address that refuses, 0 for none 
 static char      s_said[LINE_MAX];
 static boot_layout_t s_layout;
 
-static bool in_ram(uint32_t address)
+static bool in_ram_span(uint32_t address, uint32_t bytes)
 {
-  return (address >= RUN_BASE) && (address < RUN_BASE + RUN_BYTES);
+  return (address >= RUN_BASE) && (bytes <= RUN_BYTES) && ((address - RUN_BASE) <= (RUN_BYTES - bytes));
 }
 
-static uint8_t *at(uint32_t address)
+static bool in_flash_span(uint32_t address, uint32_t bytes)
 {
-  return in_ram(address) ? &s_ram[address - RUN_BASE] : &s_flash[address - FLASH_BASE];
+  return (address >= FLASH_BASE) && (bytes <= FLASH_BYTES) && ((address - FLASH_BASE) <= (FLASH_BYTES - bytes));
+}
+
+static bool in_ram(uint32_t address)
+{
+  return in_ram_span(address, 1U);
+}
+
+static uint8_t *at_span(uint32_t address, uint32_t bytes)
+{
+  if (in_ram_span(address, bytes))
+  {
+    return &s_ram[address - RUN_BASE];
+  }
+  if (in_flash_span(address, bytes))
+  {
+    return &s_flash[address - FLASH_BASE];
+  }
+  return NULL;
 }
 
 /* RAM erases to 0xFF word by word; flash in whole sectors, counted. */
 static bool erase(void *ctx, uint32_t address, uint32_t bytes)
 {
   (void)ctx;
+  if (bytes == 0U)
+  {
+    return true;
+  }
   if (in_ram(address))
   {
-    memset(at(address), 0xFF, (bytes + BOOT_WORD_BYTES - 1U) & ~(BOOT_WORD_BYTES - 1U));
+    const uint32_t rounded = (bytes + BOOT_WORD_BYTES - 1U) & ~(BOOT_WORD_BYTES - 1U);
+    uint8_t       *dst = at_span(address, rounded);
+
+    if (dst == NULL)
+    {
+      return false;
+    }
+    memset(dst, 0xFF, rounded);
     return true;
+  }
+  if (!in_flash_span(address, bytes))
+  {
+    return false;
   }
   const uint32_t first = (address - FLASH_BASE) / SECTOR_BYTES;
   const uint32_t last = (address - FLASH_BASE + bytes - 1U) / SECTOR_BYTES;
@@ -66,14 +99,20 @@ static bool program(void *ctx, uint32_t address, const uint8_t *word)
   {
     return false;
   }
+  uint8_t *dst = at_span(address, BOOT_WORD_BYTES);
+
+  if (dst == NULL)
+  {
+    return false;
+  }
   for (uint32_t i = 0U; i < BOOT_WORD_BYTES; i++)
   {
-    if (at(address)[i] != 0xFFU)
+    if (dst[i] != 0xFFU)
     {
       return false;
     }
   }
-  memcpy(at(address), word, BOOT_WORD_BYTES);
+  memcpy(dst, word, BOOT_WORD_BYTES);
   if (in_ram(address))
   {
     s_writes++;
@@ -88,7 +127,7 @@ static bool program(void *ctx, uint32_t address, const uint8_t *word)
 static const uint8_t *read(void *ctx, uint32_t address)
 {
   (void)ctx;
-  return at(address);
+  return at_span(address, 1U);
 }
 
 static void say(void *ctx, const char *line)
@@ -164,12 +203,22 @@ API int boot_h_pdu(const uint8_t *req, uint16_t len, uint8_t *rsp, uint16_t cap)
 
 API void boot_h_read(uint32_t address, uint8_t *out, uint32_t n)
 {
-  memcpy(out, at(address), n);
+  const uint8_t *src = at_span(address, n);
+
+  if (src != NULL)
+  {
+    memcpy(out, src, n);
+  }
 }
 
 API void boot_h_write(uint32_t address, const uint8_t *in, uint32_t n)
 {
-  memcpy(at(address), in, n);      /* the debugger's way in: straight to memory */
+  uint8_t *dst = at_span(address, n);
+
+  if (dst != NULL)
+  {
+    memcpy(dst, in, n);      /* the debugger's way in: straight to memory */
+  }
 }
 
 /* The reset's gate with the slot's size and crc; what RAM then holds. */

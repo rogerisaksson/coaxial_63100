@@ -677,6 +677,7 @@ void wbc_stack_step(wbc_body_t *b, wbc_stack_t *s, const wbc_frame_t *base,
     }
     out->alpha[level] = worst;
   }
+  s->ctx = NULL;
   out->clipped[0] = out->clipped[1] = 1.0;
 
   /* Whatever load is still over its ceiling is clamped, the torques following; out. */

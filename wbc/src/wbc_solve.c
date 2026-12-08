@@ -546,7 +546,7 @@ void wbc_level_solve(wbc_stack_t *restrict s, int level, int last)
     return;
   }
   wbc_chol_solve(m, WBC_V, &s->kk[0][0], rhs, y0);
-  memcpy(y, y0, sizeof(y));
+  memcpy(y, y0, (size_t)m * sizeof(double));
 
   /* The set warm from the last tick where the bounds are as many: v_j and S again at this
      pose, the point and the duals on it; a dual turned negative frees its bound. */

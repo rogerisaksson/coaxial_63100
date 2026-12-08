@@ -74,6 +74,16 @@ class ServerProcess:
             self.proc.wait(timeout=10)
         except subprocess.TimeoutExpired:
             self.proc.kill()
+            try:
+                self.proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                pass
+        finally:
+            for stream in (self.stdout, self.stderr):
+                try:
+                    stream.close()
+                except OSError:
+                    pass
 
 
 class Report:

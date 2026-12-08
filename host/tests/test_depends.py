@@ -72,16 +72,20 @@ def test_a_requirement_is_asked_by_the_name_it_writes(report):
         path = os.path.join(top, 'requirements.txt')
         _written(path, '# a comment\n\n--extra-index-url https://example.invalid/whl\n'
                        'depends-fake>=1.2,<2   # its module is depends_fake_mod\nDepends_Fake[less]==1.4\n'
-                       'depends-fake[more]\ndepends-fake>=2\ndepends-fake-absent\n')
+                       'depends-fake[more]\ndepends-fake>=2\ndepends-fake-absent\n'
+                       "depends-other-os>=1; sys_platform == 'never_this_os'\n")
         asked = depends.asked(path)
         with Laid(top):
             absent = depends.absent(path)
     report.check("a requirements file read: comments, blank lines and pip's options left out, extras and versions kept",
                  asked == [('depends-fake', (), '>=1.2,<2'), ('Depends_Fake', ('less',), '==1.4'),
-                           ('depends-fake', ('more',), ''), ('depends-fake', (), '>=2'), ('depends-fake-absent', (), '')],
+                           ('depends-fake', ('more',), ''), ('depends-fake', (), '>=2'),
+                           ('depends-fake-absent', (), ''),
+                           ('depends-other-os', (), ">=1; sys_platform == 'never_this_os'")],
                  asked)
     report.check('a distribution asked by the name written, its module of another: here; one short of an extra, '
-                 'older than asked or absent: said', absent == ['depends-fake[more]', 'depends-fake', 'depends-fake-absent'],
+                 'older than asked or absent: said; another platform marker skipped',
+                 absent == ['depends-fake[more]', 'depends-fake', 'depends-fake-absent'],
                  absent)
     held = [depends.met(have, spec) for have, spec in (
         ('3.14', '==3.14.0'), ('2.14.1+cu130', '>=2.14'), ('13.4.3', '==13.*'), ('1.9', '>=1.2,<2'), ('2.0', '>=1.2,<2'),
@@ -178,9 +182,22 @@ def test_a_commit_removes_recordings_older_than_two_days(report):
                  and subs == ['mixed'] and pre_commit.KEPT_S == 2 * 24 * 3600.0, (got, left, subs))
 
 
+def test_leak_audit_probes_and_markers(report):
+    """`tools.dev.leak_audit` measures Python handle/memory deltas cleanly and handles debug-only `pytest-leaks`."""
+    from tools.dev import leak_audit
+    res = leak_audit.probe_callable(lambda: [0] * 64, warmup=2, cycles=5)
+    report.check('leak_audit.probe_callable reports zero handle, thread, child, and ResourceWarning drift on pure work',
+                 res['handles_diff'] == 0 and res['threads_diff'] == 0 and res['children_diff'] == 0
+                 and not res['resource_warnings'], res)
+    pl = leak_audit.check_pytest_leaks()
+    report.check('leak_audit.check_pytest_leaks reports mode cleanly with or without a debug Python build',
+                 pl['mode'] in ('pytest-leaks', 'unavailable') and pl['returncode'] == 0, pl)
+
+
 ROSTER = (test_a_requirement_is_asked_by_the_name_it_writes, test_the_lock_pins_what_is_asked,
           test_windows_linux_and_ci_run_the_same_modules, test_a_module_s_distribution_is_written,
-          test_the_tree_writes_what_it_asks, test_a_commit_removes_recordings_older_than_two_days)
+          test_the_tree_writes_what_it_asks, test_a_commit_removes_recordings_older_than_two_days,
+          test_leak_audit_probes_and_markers)
 
 
 def main(argv=None):

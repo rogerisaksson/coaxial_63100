@@ -348,6 +348,8 @@ def _launched(args, drawing, warmed):
         if part is None:
             say('fail', 'capability',
                 'this board reports no IMU among its parts')
+            if pool is not None:
+                pool.close()
             rig.close()
             return None
         try:
@@ -355,6 +357,8 @@ def _launched(args, drawing, warmed):
         except RigError as exc:
             say('fail', part['power'] or 'supply',
                 'could not power %s: %s' % (part['name'], exc))
+            if pool is not None:
+                pool.close()
             rig.close()
             return None
         step(0.86, 'ROTATION VECTOR')
@@ -365,6 +369,8 @@ def _launched(args, drawing, warmed):
             board.imu.settled()
             pid = start_reporting(board, args.interval_us)
         if pid is None:
+            if pool is not None:
+                pool.close()
             rig.close()
             return None
         step(0.95, 'DRAWING')

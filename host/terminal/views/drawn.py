@@ -115,6 +115,10 @@ def where(args, step, drawing, pool, warmed):
         warming.join()
         say('ok', 'drawing', 'here on the card while its own process starts')
         return drawing, held.get('crew') or gpu.card_crew((), shading._face())
+    if warming is not None:
+        warming.join()
+        if held.get('crew') is not None:
+            held.pop('crew').close()
     if name is not None:
         say('ok', 'drawing', 'a process of its own, on %s' % name)
         return drawing, pool
