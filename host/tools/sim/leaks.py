@@ -156,6 +156,16 @@ def _page(host, name, frames):
         except subprocess.TimeoutExpired:
             proc.kill()
             err = 'cut at %.0f s\n' % PAGE_S + proc.communicate()[1]
+        except BaseException:
+            if proc.poll() is None:
+                proc.kill()
+            if proc.stderr is not None:
+                try:
+                    proc.stderr.close()
+                except OSError:
+                    pass
+            proc.wait()
+            raise
     found = re.findall(r'RESULT(\{.*\})', err)
     if found:
         return json.loads(found[-1])

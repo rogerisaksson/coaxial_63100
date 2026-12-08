@@ -244,6 +244,24 @@ def test_a_drawing_whose_worker_ends_is_told_at_once(report):
     finally:
         ahead.close()
     report.check('the worker ended on its drawing: said so with its exit code', 'ended, exit 7' in said, said)
+    from terminal.ui import ahead as ahead_mod
+    closed = []
+    dead = type('D', (), {'alive': lambda self: False, 'close': lambda self: closed.append(1)})()
+    key = ('builtins', 'dict')
+    ahead_mod._KEPT[key] = dead
+    ok_keep = False
+    try:
+        ahead_mod.keep(*key)
+        got_w = ahead_mod.take(*key)
+        try:
+            ok_keep = closed == [1] and got_w.alive()
+        finally:
+            got_w.close()
+    finally:
+        old = ahead_mod._KEPT.pop(key, None)
+        if old is not None and old is not dead:
+            old.close()
+    report.check('ahead.keep closes a dead worker before replacing', ok_keep, closed)
 
 
 

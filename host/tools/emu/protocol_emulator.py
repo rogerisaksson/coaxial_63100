@@ -113,23 +113,31 @@ class Serial(SerialBase):
         except RuntimeError as exc:           # no Renode, no image: said as a port that fails
             raise serial.SerialException(str(exc)) from exc
         self._inner = serial.serial_for_url(emu.url, self.baudrate, timeout=self.timeout)
-        self.ber, self.burst, self._draw = float(_query(self.port).get('ber', ['0'])[0]), 0, random.Random(1)
-        self.time_scale = emu.load()
-        self.time_scale_source = emu.load
-        self.virtual_seconds = emu.virtual_seconds
-        self.heat_clock = emu.heat_clock
-        self.room = emu.room
-        self.mount, self.mounted = emu.mount, emu.mounted()
-        self.world_drive = emu.world_drive
-        self.drag = emu.drag
-        self.model = emu.model
-        self.model_reset = getattr(emu, 'model_reset', None)
-        self.pilot = emu.pilot
-        self.units = emu.units
-        self.console = not isinstance(emu, Limb)
-        self._emu = emu
-        self.is_open = True
-        self._rate()
+        try:
+            self.ber, self.burst, self._draw = float(_query(self.port).get('ber', ['0'])[0]), 0, random.Random(1)
+            self.time_scale = emu.load()
+            self.time_scale_source = emu.load
+            self.virtual_seconds = emu.virtual_seconds
+            self.heat_clock = emu.heat_clock
+            self.room = emu.room
+            self.mount, self.mounted = emu.mount, emu.mounted()
+            self.world_drive = emu.world_drive
+            self.drag = emu.drag
+            self.model = emu.model
+            self.model_reset = getattr(emu, 'model_reset', None)
+            self.pilot = emu.pilot
+            self.units = emu.units
+            self.console = not isinstance(emu, Limb)
+            self._emu = emu
+            self.is_open = True
+            self._rate()
+        except BaseException:
+            self.is_open = False
+            try:
+                self._inner.close()
+            except OSError:
+                pass
+            raise
 
     def close(self):
         if self.is_open:

@@ -226,13 +226,20 @@ def boards(air, room=BENCH, left=1.0):
     from coaxial import Coaxial63100
     from machine.rig.modes import SIMULATED
     view = owner('flight.CARD')[0]
-    rotors = [view.arm(Coaxial63100(execution_mode=SIMULATED).open(), room=room) for _ in range(4)]
-    sky, route = quad.Sky(grounds.solids()), aerobatics.routine(course.CARD)
-    law, flight = aerokin.fresh(), view.fresh()
-    flight['cells'].update(left=left, volts=flightpack.open_volts(left))
-    flight['air'], t, laps, soa, least = air, 0.0, {}, 0.0, 1.0
-    whole = pull.thrust(pull.held(pull.I_MAX))
+    rotors = []
     try:
+        for _ in range(4):
+            rig = Coaxial63100(execution_mode=SIMULATED).open()
+            try:
+                rotors.append(view.arm(rig, room=room))
+            except BaseException:
+                rig.close()
+                raise
+        sky, route = quad.Sky(grounds.solids()), aerobatics.routine(course.CARD)
+        law, flight = aerokin.fresh(), view.fresh()
+        flight['cells'].update(left=left, volts=flightpack.open_volts(left))
+        flight['air'], t, laps, soa, least = air, 0.0, {}, 0.0, 1.0
+        whole = pull.thrust(pull.held(pull.I_MAX))
         while t < 150.0 and flight['stage'] != 'land' and not sky.hit:
             for t, frame in view.passed(rotors, sky, route, law, flight, t, 0.02):
                 if flight['stage'] == 'lap':

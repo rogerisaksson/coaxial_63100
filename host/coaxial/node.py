@@ -71,13 +71,25 @@ def discover(port='COM4', execution_mode=HARDWARE, units=range(1, 17), **kw):
     if execution_mode is EMULATED and '://' not in str(port):
         port = EMULATOR_BODY_URL
     first = Coaxial63100(port=port, execution_mode=execution_mode, **kw).open()
-    found = [(bus, unit) for bus, _ in first.session.buses()
-             for unit, _ in first.session.scan(units, bus)]
-    # Where the first fell back to the stand-in, so does every node.
-    mode = SIMULATED if first.simulated else execution_mode
-    first.close()
-    return [Coaxial(Coaxial63100(port=bus, unit=unit, execution_mode=mode, **kw).open())
-            for bus, unit in found]
+    try:
+        found = [(bus, unit) for bus, _ in first.session.buses()
+                 for unit, _ in first.session.scan(units, bus)]
+        # Where the first fell back to the stand-in, so does every node.
+        mode = SIMULATED if first.simulated else execution_mode
+    finally:
+        first.close()
+    opened = []
+    try:
+        for bus, unit in found:
+            opened.append(Coaxial(Coaxial63100(port=bus, unit=unit, execution_mode=mode, **kw).open()))
+        return opened
+    except BaseException:
+        for node in opened:
+            try:
+                node.rig.close()
+            except Exception:
+                pass
+        raise
 
 
 class _OnDrive(Actuator):

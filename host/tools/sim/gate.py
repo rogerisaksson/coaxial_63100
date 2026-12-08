@@ -46,9 +46,9 @@ def held(texts):
         return []
     suites = scope.pick(list(files))[0]
     tree = tempfile.mkdtemp(prefix='tune_gate_')
-    shutil.rmtree(tree)
-    subprocess.run(['git', 'worktree', 'add', '--detach', tree, 'HEAD'], cwd=ROOT, check=True, capture_output=True)
     try:
+        shutil.rmtree(tree)
+        subprocess.run(['git', 'worktree', 'add', '--detach', tree, 'HEAD'], cwd=ROOT, check=True, capture_output=True)
         host = os.path.join(tree, 'host')
         was = failed(host, suites)
         for path, text in files.items():
@@ -57,6 +57,7 @@ def held(texts):
         now = failed(host, suites)
     finally:
         subprocess.run(['git', 'worktree', 'remove', '--force', tree], cwd=ROOT, capture_output=True)
+        shutil.rmtree(tree, ignore_errors=True)
     out = sorted(now - was)
     print('held on %d suites (%d failing as the files are): %s' % (
         len(suites), len(was), '; '.join('%s: %s' % o for o in out) or 'none fails with them'), flush=True)

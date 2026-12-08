@@ -377,30 +377,30 @@ def main(argv=None):
         return 2
     # Real sessions only: suites call build() and write no file.
     chat.io_log = IOLog()
-    # A typed sentence is the one input with ambiguity worth a second call.
-    chat.compile_intent = not args.no_compile
-    if args.simulated:
-        # Said before the first answer; board_info says it too ("firmware":
-        # "simulated"), after a tool call.
-        print('SIMULATED - no port opened, every board reading is invented',
-              file=sys.stderr)
-    interactive = args.repl or not question
     try:
-        client.model = ensure_pulled(client, sys.stderr)
-    except OllamaError as exc:
-        # Fatal for one question - there is nothing else to do.
-        if not interactive:
+        # A typed sentence is the one input with ambiguity worth a second call.
+        chat.compile_intent = not args.no_compile
+        if args.simulated:
+            # Said before the first answer; board_info says it too ("firmware":
+            # "simulated"), after a tool call.
+            print('SIMULATED - no port opened, every board reading is invented',
+                  file=sys.stderr)
+        interactive = args.repl or not question
+        try:
+            client.model = ensure_pulled(client, sys.stderr)
+        except OllamaError as exc:
+            # Fatal for one question - there is nothing else to do.
+            if not interactive:
+                print('ollama: %s' % exc, file=sys.stderr)
+                return 2
             print('ollama: %s' % exc, file=sys.stderr)
-            return 2
-        print('ollama: %s' % exc, file=sys.stderr)
-        print('slash commands still work; questions will not.', file=sys.stderr)
+            print('slash commands still work; questions will not.', file=sys.stderr)
 
-    # What the prompt's face shows: green once True, red once not.
-    link_ok = not args.no_board
-    chat.link_ok = link_ok
+        # What the prompt's face shows: green once True, red once not.
+        link_ok = not args.no_board
+        chat.link_ok = link_ok
 
-    extra = attach(args.file, args.chars) if args.file else ''
-    try:
+        extra = attach(args.file, args.chars) if args.file else ''
         if question and not args.repl:
             _one_question(chat, question, extra, args.quiet)
         else:

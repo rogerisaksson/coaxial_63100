@@ -80,11 +80,22 @@ class BrokerTransport:
         self.address = address
         self.port = '?'
         self._lock = threading.Lock()
-        self._sock = socket.create_connection(address, timeout=CONNECT_S)
-        self._sock.settimeout(timeout)
-        self._file = self._sock.makefile('rwb')
-        self.baud = self._ask({'op': 'baud'})['baud']
-        self.port = self._ask({'op': 'port'})['port']
+        sock = socket.create_connection(address, timeout=CONNECT_S)
+        try:
+            sock.settimeout(timeout)
+            f = sock.makefile('rwb')
+        except BaseException:
+            with suppress(OSError):
+                sock.close()
+            raise
+        self._sock = sock
+        self._file = f
+        try:
+            self.baud = self._ask({'op': 'baud'})['baud']
+            self.port = self._ask({'op': 'port'})['port']
+        except BaseException:
+            self.close()
+            raise
 
     def _ask(self, message):
         try:

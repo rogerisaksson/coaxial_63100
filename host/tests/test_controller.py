@@ -6,7 +6,7 @@ import os
 import sys
 
 from tools.dev.focus import chosen
-import tempfile
+from tempfile import TemporaryDirectory as _d
 import time
 
 from coaxial import Coaxial63100
@@ -116,22 +116,26 @@ def test_a_table_or_a_planner(report):
 
 
 def test_the_sequencer(report):
-    folder = tempfile.mkdtemp()
-    path = os.path.join(folder, 'steps.csv')
-    with open(path, 'w', encoding='utf-8') as handle:
-        handle.write('group,seconds,label,w_target,enable,w_ref.GE,goto,times\n'
-                     'init,0.2,,0,false,,,\n'
-                     ',0.5,start,100,true,,,\n'
-                     ',3,,150,,120,,\n'
-                     ',0.5,,50,,,start,2\n'
-                     ',0.5,end,0,,,,\n'
-                     'cleanup,0.2,,0,false,,,\n')
+    import pandas
+    hooks = []
+    with _d() as d:
+        p = os.path.join(d, 'steps.csv')
+        with open(p, 'w', encoding='utf-8') as f:
+            f.write('group,seconds,label,w_target,enable,w_ref.GE,goto,times\n'
+                    'init,0.2,,0,false,,,\n'
+                    ',0.5,start,100,true,,,\n'
+                    ',3,,150,,120,,\n'
+                    ',0.5,,50,,,start,2\n'
+                    ',0.5,end,0,,,,\n'
+                    'cleanup,0.2,,0,false,,,\n')
+        seq = Sequencer.read(p, init=lambda _: hooks.append('init'),
+                             cleanup=lambda _: hooks.append('cleanup'))
+        xlsx = os.path.join(d, 'steps.xlsx')
+        pandas.read_csv(p).to_excel(xlsx, index=False)
+        again = Sequencer.read(xlsx)
     rotor = Rotor(noise=0.0)
     clock = Clock(rotor)
     loop = speed(rotor, rate_hz=50, clock=clock, sleep=clock.sleep)
-    hooks = []
-    seq = Sequencer.read(path, init=lambda _: hooks.append('init'),
-                         cleanup=lambda _: hooks.append('cleanup'))
     out = seq.run(loop)
     rows = [s[0] for s in out.steps]
     report.check('init, the goto block three times, end, cleanup',
@@ -142,10 +146,6 @@ def test_the_sequencer(report):
     report.check('the hooks ran, init first, cleanup last', hooks == ['init', 'cleanup'])
     report.check('a blank cell holds its channel; true is 1',
                  all(r['enable'] == 1.0 for r in out.rows if int(r['step']) == 2))
-    import pandas
-    xlsx = os.path.join(folder, 'steps.xlsx')
-    pandas.read_csv(path).to_excel(xlsx, index=False)
-    again = Sequencer.read(xlsx)
     report.check('an xlsx reads as the csv does',
                  [repr(s) for g in again.groups.values() for s in g]
                  == [repr(s) for g in seq.groups.values() for s in g])
@@ -178,12 +178,14 @@ def test_a_program_as_data(report):
              '0,inner,,,,,,,,0,dec,\n'
              '0,,,,,1,,-1,,,inner,\n'
              '0,dec,,-1,,,,,,,outer,\n')
-    path = os.path.join(tempfile.mkdtemp(), 'multiply.csv')
-    with open(path, 'w', encoding='utf-8') as handle:
-        handle.write(table)
+    with _d() as d:
+        p = os.path.join(d, 'multiply.csv')
+        with open(p, 'w', encoding='utf-8') as f:
+            f.write(table)
+        seq = Sequencer.read(p)
     rotor = Rotor(noise=0.0)
     loop = speed(rotor)
-    out = Sequencer.read(path).run(loop)
+    out = seq.run(loop)
     report.check('the table multiplies: c = 12, and no time passed',
                  loop.bus['c'] == 12.0 and out.status == 'done' and loop.bus['t'] == 0.0,
                  (loop.bus['c'], out.status, len(out.steps)))
@@ -292,10 +294,11 @@ def test_save_and_load(report):
     loop = speed(rotor, estimator=Paced(SpeedKalman(KT, J, B, 1e4, 25.0), 200))
     loop.write(w_target=120.0)
     loop.feedbacks['speed'].regulator.configure(hz=4.5)
-    path = os.path.join(tempfile.mkdtemp(), 'loop.json')
-    with loop.saving(path):
-        pass
-    again = Loop.load(path, {'rotor': rotor}, {'rotor': rotor})
+    with _d() as d:
+        path = os.path.join(d, 'loop.json')
+        with loop.saving(path):
+            pass
+        again = Loop.load(path, {'rotor': rotor}, {'rotor': rotor})
     report.check('a saved loop loads with its loops, parameters, wires and setpoints',
                  again.config() == loop.config(), path)
     report.check('a paced part comes back paced',
@@ -365,20 +368,21 @@ def test_the_pictures_and_the_panel(report):
     from machine.rig.panel import kinds, panel
     report.check('a part of your own is a kind the panel offers',
                  'Proportional' in kinds(Regulator) and 'Regulator' not in kinds(Regulator))
-    box = panel(loop, path=os.path.join(tempfile.mkdtemp(), 'loop.json'))
-    left = box.children[1].children[0]
-    listing, named, (add, drop) = left.children[0], left.children[1].children[0], \
-        left.children[2].children
-    named.value = 'position'
-    add.click()
-    report.check('+ adds a loop and selects it', listing.value == 'position'
-                 and 'position/regulator' in loop.parts)
-    detail = box.children[2].children[0]
-    slot = [c for c in detail.children if getattr(c, 'description', '') == 'kind']
-    slot[0].value = 'LowPass'
-    report.check('a slot\'s kind plugs that part in', 'position/prefilter' in loop.parts)
-    drop.click()
-    report.check('- takes it out', 'position' not in loop.feedbacks)
+    with _d() as d:
+        box = panel(loop, path=os.path.join(d, 'loop.json'))
+        left = box.children[1].children[0]
+        listing, named, (add, drop) = left.children[0], left.children[1].children[0], \
+            left.children[2].children
+        named.value = 'position'
+        add.click()
+        report.check('+ adds a loop and selects it', listing.value == 'position'
+                     and 'position/regulator' in loop.parts)
+        detail = box.children[2].children[0]
+        slot = [c for c in detail.children if getattr(c, 'description', '') == 'kind']
+        slot[0].value = 'LowPass'
+        report.check('a slot\'s kind plugs that part in', 'position/prefilter' in loop.parts)
+        drop.click()
+        report.check('- takes it out', 'position' not in loop.feedbacks)
 
 
 def test_velocity_is_a_feedback(report):

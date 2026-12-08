@@ -45,20 +45,22 @@ def test_a_stalled_frame_leaves_its_stack(report):
     import time
     from rich.console import Console
     from terminal.ui import screen
-    was, log, drawn = (screen.STALL_S, screen.STALL_LOG), os.path.join(tempfile.mkdtemp(), 'stalls.txt'), []
+    was, drawn = (screen.STALL_S, screen.STALL_LOG), []
+    with tempfile.TemporaryDirectory() as tmp:
+        log = os.path.join(tmp, 'stalls.txt')
 
-    def stalled_draw():
-        drawn.append(len(drawn))
-        if len(drawn) == 2:
-            time.sleep(0.6)
-        return 'frame %d' % len(drawn)
-    screen.STALL_S, screen.STALL_LOG = 0.2, log
-    try:
-        screen.run_view(Console(file=io.StringIO()), True, 0.05, 3, stalled_draw, scroll_keys=False)
-    finally:
-        screen.STALL_S, screen.STALL_LOG = was
-    with open(log, encoding='utf-8') as f:
-        text = f.read()
+        def stalled_draw():
+            drawn.append(len(drawn))
+            if len(drawn) == 2:
+                time.sleep(0.6)
+            return 'frame %d' % len(drawn)
+        screen.STALL_S, screen.STALL_LOG = 0.2, log
+        try:
+            screen.run_view(Console(file=io.StringIO()), True, 0.05, 3, stalled_draw, scroll_keys=False)
+        finally:
+            screen.STALL_S, screen.STALL_LOG = was
+        with open(log, encoding='utf-8') as f:
+            text = f.read()
     report.check('a frame past STALL_S leaves the stack of its stalled draw', 'stalled_draw' in text, text[-300:])
 
 
@@ -395,10 +397,13 @@ def test_the_stand_shows_its_acts(report):
     # On the CPU where no card answers: its dots, as the QUAD page draws them.
     from coaxial.graphics import card, gpu
     found = card.adapter()
-    stand._STAGE['lit'] = gpu.LitRaster(found=found) if found is not None else None
+    lr = gpu.LitRaster(found=found) if found is not None else None
+    stand._STAGE['lit'] = lr
     try:
         art = stand._quad({'opened': time.monotonic() - cycle + 1.0, 'spun': 1.0}, 52, 18)
     finally:
+        if lr is not None:
+            lr.close()
         stand._STAGE.clear()
         stand._STAGE.update(was[0])
     lines = art.split('\n')

@@ -33,23 +33,25 @@ def test_a_client_reads_the_robots_layers_live(report):
     s = worker.session()
     made, was = [], introspect.snapshot
     introspect.snapshot = lambda s, peaks=None, lazy=False: (made.append(1), was(s, peaks, lazy))[1]
+    server = None
     try:
         server = introspect.attach(s, 0)
         for _ in range(200):
             worker.stepped(s)
         idle = len(made)
-        sock = socket.create_connection(('127.0.0.1', int(server.server_address[1])), timeout=10.0)
-        t0 = time.monotonic()
-        while not server.clients and time.monotonic() - t0 < 5.0:
-            time.sleep(0.01)
-        for _ in range(200):
-            worker.stepped(s)
-        f = sock.makefile('rb')
-        import json
-        snaps = [json.loads(f.readline()) for _ in range(3)]
-        sock.close()
-        server.shutdown()
+        with socket.create_connection(('127.0.0.1', int(server.server_address[1])), timeout=10.0) as sock:
+            t0 = time.monotonic()
+            while not server.clients and time.monotonic() - t0 < 5.0:
+                time.sleep(0.01)
+            for _ in range(200):
+                worker.stepped(s)
+            import json
+            with sock.makefile('rb') as f:
+                snaps = [json.loads(f.readline()) for _ in range(3)]
     finally:
+        if server is not None:
+            server.shutdown()
+            server.server_close()
         introspect.snapshot = was
     k = snaps[-1]['latent']['state']['NOW']['K']
     report.check('none attached none made; attached, snapshots named by the robot\'s code: modes, ask, step',

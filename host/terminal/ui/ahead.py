@@ -217,10 +217,14 @@ _KEPT_LOCK = threading.Lock()
 def keep(module, function):
     """A drawing of `module.function` started now and kept for the page that takes it; one a
     drawing, the one kept left running."""
+    stale = None
     with _KEPT_LOCK:
         kept = _KEPT.get((module, function))
         if kept is None or not kept.alive():
+            stale = kept
             _KEPT[(module, function)] = Ahead(module, function)
+    if stale is not None:
+        stale.close()
 
 
 def take(module, function):

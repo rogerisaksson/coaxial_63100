@@ -267,16 +267,18 @@ def test_r_records_its_flight(report):
     held.update(zoomed=lambda k: None, record=lambda: show_quad.recorded(held, 'quad', rotors),
                 send=lambda **command: sent.append(command))
     frame, cells = quad.Sky(grounds.solids()).state(), {'volts': 50.0, 'watts': 10.0}
-    was, recorder.RECORDINGS = recorder.RECORDINGS, tempfile.mkdtemp()
-    try:
-        typed(keys.PAD, 'rw', held)
-        recorder.added(held['recording'], [show_quad.flown_row(0.01, frame, cells, rotors, held.pop('keyed', ''))])
-        corner = ''.join(chr(c) for c, _ink in recorder.corner(held['recording'], 80).values())
-        typed(keys.PAD, 'Ra', held)
-        with open(held['recorded'], newline='', encoding='utf-8') as f:
-            rows = list(csv.reader(f))
-    finally:
-        recorder.RECORDINGS = was
+    was = recorder.RECORDINGS
+    with tempfile.TemporaryDirectory() as tmp:
+        recorder.RECORDINGS = tmp
+        try:
+            typed(keys.PAD, 'rw', held)
+            recorder.added(held['recording'], [show_quad.flown_row(0.01, frame, cells, rotors, held.pop('keyed', ''))])
+            corner = ''.join(chr(c) for c, _ink in recorder.corner(held['recording'], 80).values())
+            typed(keys.PAD, 'Ra', held)
+            with open(held['recorded'], newline='', encoding='utf-8') as f:
+                rows = list(csv.reader(f))
+        finally:
+            recorder.RECORDINGS = was
     report.check('R, a pass, R: the header and its row, the keys typed between in it; W keeps the '
                  'air and A resets the flight',
                  rows[0] == list(show_quad.FLIGHT) + ['w_0', 'w_1'] and len(rows) == 2

@@ -111,17 +111,18 @@ def view_error(rgba, oc):
 def measure(ref_dir, out_dir=None):
     """Per-view pixel errors of the active model, and their mean; `out_dir` gets reference | ours | wrong pictures."""
     from coaxial.graphics import gpu
-    refs, lr, pack, views = fd._get_refs(pathlib.Path(ref_dir)), gpu.LitRaster(), class_pack(), {}
-    for vname, preset_id, _fn in fd.VIEWS:
-        oc = our_classes(preset_id, pack, lr)
-        views[vname], wrong = view_error(refs[vname]['rgba'], oc)
-        if out_dir:
-            out = pathlib.Path(out_dir)
-            out.mkdir(parents=True, exist_ok=True)
-            vis = np.asarray(_CLS_RGB[oc], np.uint8)
-            bad = np.asarray(refs[vname]['rgb'], np.uint8).copy()
-            bad[wrong] = (255, 40, 200)
-            Image.fromarray(np.concatenate([refs[vname]['rgb'], vis, bad], 1)).save(out / f'pixels_{vname.lower()}.png')
+    refs, pack, views = fd._get_refs(pathlib.Path(ref_dir)), class_pack(), {}
+    with gpu.LitRaster() as lr:
+        for vname, preset_id, _fn in fd.VIEWS:
+            oc = our_classes(preset_id, pack, lr)
+            views[vname], wrong = view_error(refs[vname]['rgba'], oc)
+            if out_dir:
+                out = pathlib.Path(out_dir)
+                out.mkdir(parents=True, exist_ok=True)
+                vis = np.asarray(_CLS_RGB[oc], np.uint8)
+                bad = np.asarray(refs[vname]['rgb'], np.uint8).copy()
+                bad[wrong] = (255, 40, 200)
+                Image.fromarray(np.concatenate([refs[vname]['rgb'], vis, bad], 1)).save(out / f'pixels_{vname.lower()}.png')
     return {'views': views, 'mean_err': float(np.mean([v['err'] for v in views.values()])),
             'max_err': float(max(v['err'] for v in views.values()))}
 

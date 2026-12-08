@@ -284,6 +284,7 @@ def test_live_worker_apply_and_tcp_telemetry_hotswap(report):
             stop.set()
             loop_thread.join(timeout=5.0)
             server.shutdown()
+            server.server_close()
 
         # Also test direct `worker.apply` command interface.
         worker.apply(s, {'checkpoint': {'action': 'save', 'name': 'direct0'}})

@@ -67,6 +67,12 @@ class Transcript:
             self.handle.close()
             self.handle = None
 
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
 
 class Record:
     """The outcome of one step. This is what a report is built from."""

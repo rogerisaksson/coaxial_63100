@@ -74,6 +74,9 @@ def run_captured(argv, timeout, cwd=None):
         out, err = proc.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
         return Captured(argv, None, *last_words(proc))
+    except BaseException:
+        last_words(proc)
+        raise
     return Captured(argv, proc.returncode, out, err)
 
 

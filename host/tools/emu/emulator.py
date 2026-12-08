@@ -340,10 +340,14 @@ class Emulator:
 
     def _command(self, text):
         if self.monitor_socket is None:
-            self.monitor_socket = socket.create_connection(('127.0.0.1', self.monitor),
-                                                           timeout=2.0)
-            self.monitor_socket.settimeout(0.1)
-            heard_quiet(self.monitor_socket, 0.5, 10.0)
+            sock = socket.create_connection(('127.0.0.1', self.monitor), timeout=2.0)
+            try:
+                sock.settimeout(0.1)
+                heard_quiet(sock, 0.5, 10.0)
+            except BaseException:
+                sock.close()
+                raise
+            self.monitor_socket = sock
         self.monitor_socket.sendall(text.encode() + b'\n')
         said = heard_until(self.monitor_socket, PROMPT, 30.0).decode('utf-8', 'replace')
         lines = [line.strip() for line in ANSI.sub('', said).splitlines()]

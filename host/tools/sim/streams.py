@@ -113,8 +113,18 @@ class Boards:
         from machine.rig.modes import SIMULATED
         from terminal.views.quad import flight as view
         self.view, self.sky, self.core, self.top = view, quad.Sky(things), aero.Core(), TOP_RAD_S
-        self.rotors = [view.arm(Coaxial63100(execution_mode=SIMULATED).open(),
-                                clock=clock, warm_s=warm_s) for _ in range(len(quad.ROTOR_AT))]
+        self.rotors = []
+        try:
+            for _ in range(len(quad.ROTOR_AT)):
+                rig = Coaxial63100(execution_mode=SIMULATED).open()
+                try:
+                    self.rotors.append(view.arm(rig, clock=clock, warm_s=warm_s))
+                except BaseException:
+                    rig.close()
+                    raise
+        except BaseException:
+            self.close()
+            raise
         self.flight: dict[str, Any] = dict(view.fresh(), air=air, eyes=eyes)
         self.eyes = eyes
         self.clock, self.dt, self.peak, self.owed = 0.0, view.STEP_S, {}, 0.0
@@ -149,6 +159,12 @@ class Boards:
             rotor['rig'].board.drive.off()
             rotor['rig'].gates.off()
             rotor['rig'].close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
 
 
 def flown(flight, payloads, seconds, near=None):

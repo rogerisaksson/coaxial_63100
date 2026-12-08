@@ -153,65 +153,68 @@ def sil_wrong(refs, mp):
 def crown_flow(ref_dir, iters=12, log=print):
     """Fit the dome's radial offset field to the four silhouettes; returns the fitted field (rows over s)."""
     from coaxial.graphics import gpu
-    refs, lr = fd._get_refs(pathlib.Path(ref_dir)), gpu.LitRaster()
+    refs = fd._get_refs(pathlib.Path(ref_dir))
     sdf = {v: _sdf(refs[v]['fg']) for v, _p, _f in fd.VIEWS}
     nr, nc = len(fv.VAULT_DR), len(fv.VAULT_DR[0])
     grid, lap = np.array(fv.spec()['dr'], float), _smoothing(nr, nc)
     apex = basis([(s, 0.0) for s in APEX_S]) - basis([(s, APEX_C) for s in APEX_S])
     static_pack()
     best, step, was = (1 << 62, grid.copy()), STEP, os.environ.get('FACE_VAULT_JSON')
-    for it in range(iters + 1):
-        os.environ['FACE_VAULT_JSON'] = json.dumps({**json.loads(was or '{}'), 'dr': grid.round(3).tolist()})
-        pts, nrm, sc = dome_samples()
-        mp = maps(lr)
-        wrong, rows, errs, gains, stat = sil_wrong(refs, mp), [], [], [], []
-        for v, pid, _f in fd.VIEWS:
-            ki, e, k = contour_rows(pid, mp[v][0], mp[v][1], sdf[v], pts, nrm)
-            rows.append(ki)
-            errs.append(e)
-            gains.append(k)
-            stat.append('%s %d |e| med %.2f max %.1f' % (v, len(ki), float(np.median(np.abs(e))) if len(e) else 0, float(np.abs(e).max()) if len(e) else 0))
-        log('it %2d  sil wrong %6d px  field %+.2f..%+.2f mm  %s' % (it, wrong, grid.min(), grid.max(), '; '.join(stat)))
-        if it and wrong >= best[0]:
-            grid, step = best[1] + 0.5 * (grid - best[1]), 0.5 * step
-            if step < 0.1:
-                break
-            continue
-        best = (wrong, grid.copy())
-        if it == iters:
-            break
-        ki = np.concatenate(rows)
-        e, k = np.concatenate(errs), np.maximum(np.concatenate(gains), 0.5)
-        a, cm, (fl_a, fl_b) = basis(sc[ki]), apex, flush_rows()
-        b = -e / k
-        mat = a.T @ a + SMOOTH * lap.T @ lap + DAMP * np.eye(nr * nc) + APEX_W * cm.T @ cm + FLUSH_W * fl_a.T @ fl_a
-        rhs = a.T @ b - APEX_W * cm.T @ (cm @ grid.ravel()) + FLUSH_W * fl_a.T @ fl_b
-        q0, lo, hi, jac = guard_terms(grid)
-        act: dict[int, float] = {}
-        for _pass in range(8):
-            ma, ra = mat.copy(), rhs.copy()
-            for i, t in act.items():
-                ma += GUARD_W * np.outer(jac[i], jac[i])
-                ra += GUARD_W * jac[i] * t
-            dg = np.linalg.solve(ma, ra)
-            pred = q0 + step * (jac @ dg)
-            new = {i: ((lo[i] if pred[i] < lo[i] else hi[i]) - q0[i]) / step for i in range(len(q0))
-                   if i not in act and not lo[i] <= pred[i] <= hi[i]}
-            if not new:
-                break
-            act.update(new)
-        dg = dg.reshape(nr, nc)
-        log('       flush steps %s mm; held guards %s' % (' '.join('%+.1f' % -x for x in fl_b), sorted(act) or '-'))
-        move = step * np.clip(dg, -MAX_MOVE, MAX_MOVE)
-        for _half in range(6):
-            if arch_ok({'dr': (best[1] + move).round(3).tolist()}):
-                break
-            move *= 0.5
-        else:
-            log('no step keeps the crown arch invariants; the fit stops here')
-            break
-        grid = best[1] + move
-    os.environ['FACE_VAULT_JSON'] = was or ''
+    with gpu.LitRaster() as lr:
+        try:
+            for it in range(iters + 1):
+                os.environ['FACE_VAULT_JSON'] = json.dumps({**json.loads(was or '{}'), 'dr': grid.round(3).tolist()})
+                pts, nrm, sc = dome_samples()
+                mp = maps(lr)
+                wrong, rows, errs, gains, stat = sil_wrong(refs, mp), [], [], [], []
+                for v, pid, _f in fd.VIEWS:
+                    ki, e, k = contour_rows(pid, mp[v][0], mp[v][1], sdf[v], pts, nrm)
+                    rows.append(ki)
+                    errs.append(e)
+                    gains.append(k)
+                    stat.append('%s %d |e| med %.2f max %.1f' % (v, len(ki), float(np.median(np.abs(e))) if len(e) else 0, float(np.abs(e).max()) if len(e) else 0))
+                log('it %2d  sil wrong %6d px  field %+.2f..%+.2f mm  %s' % (it, wrong, grid.min(), grid.max(), '; '.join(stat)))
+                if it and wrong >= best[0]:
+                    grid, step = best[1] + 0.5 * (grid - best[1]), 0.5 * step
+                    if step < 0.1:
+                        break
+                    continue
+                best = (wrong, grid.copy())
+                if it == iters:
+                    break
+                ki = np.concatenate(rows)
+                e, k = np.concatenate(errs), np.maximum(np.concatenate(gains), 0.5)
+                a, cm, (fl_a, fl_b) = basis(sc[ki]), apex, flush_rows()
+                b = -e / k
+                mat = a.T @ a + SMOOTH * lap.T @ lap + DAMP * np.eye(nr * nc) + APEX_W * cm.T @ cm + FLUSH_W * fl_a.T @ fl_a
+                rhs = a.T @ b - APEX_W * cm.T @ (cm @ grid.ravel()) + FLUSH_W * fl_a.T @ fl_b
+                q0, lo, hi, jac = guard_terms(grid)
+                act: dict[int, float] = {}
+                for _pass in range(8):
+                    ma, ra = mat.copy(), rhs.copy()
+                    for i, t in act.items():
+                        ma += GUARD_W * np.outer(jac[i], jac[i])
+                        ra += GUARD_W * jac[i] * t
+                    dg = np.linalg.solve(ma, ra)
+                    pred = q0 + step * (jac @ dg)
+                    new = {i: ((lo[i] if pred[i] < lo[i] else hi[i]) - q0[i]) / step for i in range(len(q0))
+                           if i not in act and not lo[i] <= pred[i] <= hi[i]}
+                    if not new:
+                        break
+                    act.update(new)
+                dg = dg.reshape(nr, nc)
+                log('       flush steps %s mm; held guards %s' % (' '.join('%+.1f' % -x for x in fl_b), sorted(act) or '-'))
+                move = step * np.clip(dg, -MAX_MOVE, MAX_MOVE)
+                for _half in range(6):
+                    if arch_ok({'dr': (best[1] + move).round(3).tolist()}):
+                        break
+                    move *= 0.5
+                else:
+                    log('no step keeps the crown arch invariants; the fit stops here')
+                    break
+                grid = best[1] + move
+        finally:
+            os.environ['FACE_VAULT_JSON'] = was or ''
     return best[1].round(3)
 
 
@@ -316,28 +319,28 @@ def layout_search(ref_dir, rounds=8, jobs=None, log=print):
     """Pattern search of the crown layout on the four views' class error: `(best layout tables, wrong pixels)`."""
     import concurrent.futures as cf
     from coaxial.graphics import gpu
-    refs, lr = fd._get_refs(pathlib.Path(ref_dir)), gpu.LitRaster()
+    refs = fd._get_refs(pathlib.Path(ref_dir))
     rcs = {v: fp.ref_classes(refs[v]['rgba']) for v, _p, _f in fd.VIEWS}
     for rc in rcs.values():
         rc[int(fp.HEAD_ROWS * rc.shape[0]):] = -1
     sp, ht = static_pack(), np.asarray(fl.anchors()[2], float)
     liner = _pack([(np.asarray(t, float) + ht, c) for t, c in fl.inner_liner()])
 
-    def score(built):
-        plates, ok = built
-        if not ok:
-            return 1 << 62
-        pos, mat = np.concatenate([sp[0], liner[0], plates[0]]), np.concatenate([sp[1], liner[1], plates[1]])
-        tot = 0
-        for v, pid, _f in fd.VIEWS:
-            oc, rc = fp.our_classes(pid, (pos, mat), lr), rcs[v]
-            tot += int(((rc >= 0) & ((refs[v]['rgba'][..., 3] > 127) | (oc != fp.BG)) & (rc != oc)).sum())
-        return tot
-
     sp0 = fv.spec()
     p, steps = layout_params(sp0), np.array(LAYOUT_STEPS, float)
     cand = lambda q: json.dumps({**layout_tables(q, sp0), 'dr': [list(r) for r in sp0['dr']]})
-    with cf.ProcessPoolExecutor(max_workers=jobs or max(1, (os.cpu_count() or 2) // 2)) as pool:
+    with gpu.LitRaster() as lr, cf.ProcessPoolExecutor(max_workers=jobs or max(1, (os.cpu_count() or 2) // 2)) as pool:
+        def score(built):
+            plates, ok = built
+            if not ok:
+                return 1 << 62
+            pos, mat = np.concatenate([sp[0], liner[0], plates[0]]), np.concatenate([sp[1], liner[1], plates[1]])
+            tot = 0
+            for v, pid, _f in fd.VIEWS:
+                oc, rc = fp.our_classes(pid, (pos, mat), lr), rcs[v]
+                tot += int(((rc >= 0) & ((refs[v]['rgba'][..., 3] > 127) | (oc != fp.BG)) & (rc != oc)).sum())
+            return tot
+
         best = score(_plates_worker(cand(p)))
         log('layout round 0 (uniform widths: rows %.2f mm, coronal %.2f mm): wrong %d px' % (p[8], p[16], best))
         for rnd in range(1, rounds + 1):

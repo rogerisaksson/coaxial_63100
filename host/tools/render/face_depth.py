@@ -42,7 +42,8 @@ def lag_samples(ref_dir):
     from coaxial.graphics import gpu
     refs = fd._get_refs(pathlib.Path(ref_dir))
     pos, mat = fd._build_id_tris_stl()
-    fg, part = fd._raster_canonical(None, pos, mat, 'profile90', fl.anchors()[2], gpu.LitRaster())[1:3]
+    with gpu.LitRaster() as lr:
+        fg, part = fd._raster_canonical(None, pos, mat, 'profile90', fl.anchors()[2], lr)[1:3]
     names, rf, out = list(fd.PART_IDS.keys()), refs['SIDE']['fg'], []
     for v in range(fg.shape[0]):
         xr, xo = np.nonzero(rf[v])[0], np.nonzero(fg[v])[0]

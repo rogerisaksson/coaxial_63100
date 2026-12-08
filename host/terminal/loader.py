@@ -309,42 +309,45 @@ def main(argv=None):
             return 0
         boot_tasks = []
     opened, code = None, 0
-    while True:
-        if view is None:
-            if not preloading:
-                threading.Thread(target=preload, args=(state, None, interactive), daemon=True).start()
-                preloading = True
+    try:
+        while True:
+            if view is None:
+                if not preloading:
+                    threading.Thread(target=preload, args=(state, None, interactive), daemon=True).start()
+                    preloading = True
 
-            def _start_machines():
-                if sys.stdin.isatty():
-                    from terminal import compiling
-                    compiling.start([getattr(p, 'COMPILED', None) for p in pages()])
+                def _start_machines():
+                    if sys.stdin.isatty():
+                        from terminal import compiling
+                        compiling.start([getattr(p, 'COMPILED', None) for p in pages()])
 
-            if not boot_tasks:
-                _start_machines()
-            picked = front_page(args, opened, state,
-                                warmup_tasks=boot_tasks or None,
-                                on_warmed=_start_machines if boot_tasks else None)
-            boot_tasks = []
-            if picked < FIRST:
+                if not boot_tasks:
+                    _start_machines()
+                picked = front_page(args, opened, state,
+                                    warmup_tasks=boot_tasks or None,
+                                    on_warmed=_start_machines if boot_tasks else None)
+                boot_tasks = []
+                if picked < FIRST:
+                    break
+                view = listing()[3][picked]
+            page, name = view
+            from terminal import compiling
+            from terminal.ui import ahead
+            compiling.stop()
+            ahead.let_go_except(getattr(page, 'AHEAD', None))
+            code = run_page(page, name, args)
+            opened = name if name in listing()[2] else None
+            view = listing()[3].get(code)
+            if view is None and code != TO_MENU:
                 break
-            view = listing()[3][picked]
-        page, name = view
-        from terminal import compiling
+            kept(args, pages())
+    finally:
+        if tubed:
+            tube.off(stage.last_rows(stage.stage()))
+        from terminal import compiling, stand
         from terminal.ui import ahead
+        ahead.let_go()
         compiling.stop()
-        ahead.let_go_except(getattr(page, 'AHEAD', None))
-        code = run_page(page, name, args)
-        opened = name if name in listing()[2] else None
-        view = listing()[3].get(code)
-        if view is None and code != TO_MENU:
-            break
-        kept(args, pages())
-    if tubed:
-        tube.off(stage.last_rows(stage.stage()))
-    from terminal.ui import ahead
-    from terminal import compiling
-    ahead.let_go()
-    compiling.stop()
-    leave(args)
+        stand.close()
+        leave(args)
     return code

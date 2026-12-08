@@ -352,6 +352,7 @@ def main(argv=None):
         gym.release(state)
         if state.get('emu') is not None:
             state['emu'].close()
+        body = body or state.get('body')
         if body is not None:
             body.close()
         if state.get('ahead') is not None:

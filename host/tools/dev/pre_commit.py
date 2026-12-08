@@ -139,6 +139,16 @@ def _setup(tree, env):
         subprocess.run(['taskkill', '/F', '/T', '/PID', str(run.pid)], capture_output=True)
         out, err = run.communicate()
         err += 'did not finish in %d s' % SETUP_S
+    except BaseException:
+        subprocess.run(['taskkill', '/F', '/T', '/PID', str(run.pid)], capture_output=True)
+        for pipe in (run.stdout, run.stderr):
+            if pipe is not None:
+                try:
+                    pipe.close()
+                except OSError:
+                    pass
+        run.wait()
+        raise
     return subprocess.CompletedProcess(run.args, run.returncode, out, err)
 
 

@@ -105,9 +105,14 @@ class Flight:
             for u in range(1, count + 1):
                 rig = (Coaxial63100(port=bus, unit=u, execution_mode=EMULATED).open()
                        if emu else Coaxial63100(execution_mode=SIMULATED).open())
-                self.rotors.append(flown.arm(rig))
+                try:
+                    self.rotors.append(flown.arm(rig))
+                except BaseException:
+                    with suppress(Exception):
+                        rig.close()
+                    raise
             self.sky = craft.Sky(grounds.world(getattr(flown, 'FIELD', None)))
-        except Exception:
+        except BaseException:
             self.close()
             raise
         self.route, self.law, self.flight = aerobatics.routine(flown.CARD), aerokin.fresh(), flown.fresh()

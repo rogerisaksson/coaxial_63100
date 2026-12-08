@@ -112,46 +112,49 @@ def main(argv=None):
 
     allow = [a for a in args.allow.split(',') if a.strip()] + plan.allow
     session = Session(args.port, args.baud, args.unit)
+    transcript = None
     try:
-        # Opened here rather than left to the first board tool call inside a
-        # step.
-        session.board
-    except RigError as exc:
-        print('board: %s' % exc, file=sys.stderr)
-        return 2
+        try:
+            # Opened here rather than left to the first board tool call inside a
+            # step.
+            session.board
+        except RigError as exc:
+            print('board: %s' % exc, file=sys.stderr)
+            return 2
 
-    toolbox = Toolbox(session, shell=Shell(allow), scope=Scope(),
-                      allow_writes=args.allow_writes or plan.allow_writes,
-                      allow_code=not args.read_only,
-                      confirm=ask_operator if args.confirm else None)
-    # Resolved here, not at parse time: `auto` there cannot read a model the
-    # plan named.
-    toolbox.detail = detail.resolve(args.detail, model=client.model,
-                                    default=detail.TERSE)
+        toolbox = Toolbox(session, shell=Shell(allow), scope=Scope(),
+                          allow_writes=args.allow_writes or plan.allow_writes,
+                          allow_code=not args.read_only,
+                          confirm=ask_operator if args.confirm else None)
+        # Resolved here, not at parse time: `auto` there cannot read a model the
+        # plan named.
+        toolbox.detail = detail.resolve(args.detail, model=client.model,
+                                        default=detail.TERSE)
 
-    path = None if args.no_transcript else (args.transcript
-                                           or runmod.default_transcript_path())
-    transcript = runmod.Transcript(path)
-    runner = runmod.Runner(plan, client, toolbox, transcript)
+        path = None if args.no_transcript else (args.transcript
+                                                or runmod.default_transcript_path())
+        transcript = runmod.Transcript(path)
+        runner = runmod.Runner(plan, client, toolbox, transcript)
 
-    print(runmod.report_text({'plan': plan.header(), 'model': client.model,
-                              'usage': client.usage(), 'counts': {},
-                              'records': []}).rstrip())
-    try:
-        summary = runner.run(only=args.only.split(',') if args.only else None)
-    except OllamaError as exc:
-        print('\nollama: %s' % exc, file=sys.stderr)
-        return 2
-    except KeyboardInterrupt:
-        print('\ninterrupted; the transcript up to here is at %s' % path,
-              file=sys.stderr)
-        return 2
+        print(runmod.report_text({'plan': plan.header(), 'model': client.model,
+                                  'usage': client.usage(), 'counts': {},
+                                  'records': []}).rstrip())
+        try:
+            summary = runner.run(only=args.only.split(',') if args.only else None)
+        except OllamaError as exc:
+            print('\nollama: %s' % exc, file=sys.stderr)
+            return 2
+        except KeyboardInterrupt:
+            print('\ninterrupted; the transcript up to here is at %s' % path,
+                  file=sys.stderr)
+            return 2
     finally:
         # Hand the UART back to the text console, or the board looks dead to
         # anyone who opens a terminal on it next.
         with suppress(RigError):
             session.close()
-        transcript.close()
+        if transcript is not None:
+            transcript.close()
 
     print(runmod.report_text(summary))
     if path:

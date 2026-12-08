@@ -164,9 +164,13 @@ class Segment:
         self.epoch = block.epoch[0]
         self.snaps, self.marked, self.backed = {}, block.marked[0], block.backed[0]
         self.server = socket.socket()
-        self.server.bind((HOST, 0))
-        self.server.listen(1)
-        self.port = self.server.getsockname()[1]
+        try:
+            self.server.bind((HOST, 0))
+            self.server.listen(1)
+            self.port = self.server.getsockname()[1]
+        except BaseException:
+            self.server.close()
+            raise
         self.sock: Any = None
 
     def accept(self):
@@ -309,20 +313,31 @@ def serve(argv):
     """A process's buses, `python -m machine.rig.buses NAME J B BAUD TURN_S K=i,i..`: the ports said
     on stdout, a step a byte on stdin, over when stdin closes."""
     block = Block(int(argv[2]), int(argv[3]), argv[1])
-    baud, turn = float(argv[4]), float(argv[5])
-    segments = [Segment(block, int(k), [int(i) for i in spec.split(',')], baud, turn)
-                for k, _, spec in (arg.partition('=') for arg in argv[6:])]
-    sys.stdout.write(' '.join('%d:%d' % (s.link, s.port) for s in segments) + '\n')
-    sys.stdout.flush()
-    for segment in segments:
-        segment.accept()
-    while os.read(0, 1):
-        now, seq = block.time[0], block.seq[0]
+    segments = []
+    try:
+        baud, turn = float(argv[4]), float(argv[5])
+        for arg in argv[6:]:
+            k, _, spec = arg.partition('=')
+            segments.append(Segment(block, int(k), [int(i) for i in spec.split(',')], baud, turn))
+        sys.stdout.write(' '.join('%d:%d' % (s.link, s.port) for s in segments) + '\n')
+        sys.stdout.flush()
         for segment in segments:
-            segment.tick(now)
+            segment.accept()
+        while os.read(0, 1):
+            now, seq = block.time[0], block.seq[0]
+            for segment in segments:
+                segment.tick(now)
+            for segment in segments:
+                block.done[segment.link] = seq
+    finally:
         for segment in segments:
-            block.done[segment.link] = seq
-    block.close()
+            for sock in (segment.sock, segment.server):
+                if sock is not None:
+                    try:
+                        sock.close()
+                    except OSError:
+                        pass
+        block.close()
 
 
 # -- the host ------------------------------------------------------------------------------

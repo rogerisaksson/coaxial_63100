@@ -206,13 +206,22 @@ def _noise64():
     return got
 
 
+def _put_sized(key, value):
+    """Store size-keyed raster mask `value` in `_CACHED`, evicting oldest sized keys past 16."""
+    sized = [k for k in _CACHED if isinstance(k, tuple)]
+    while len(sized) >= 16:
+        _CACHED.pop(sized.pop(0), None)
+    _CACHED[key] = value
+    return value
+
+
 def _mask(height, width):
     got = _CACHED.get((height, width))
     if got is None:
         np = _const()[0]
         noise = _noise64()
         reps = (height // len(noise) + 1, width // len(noise[0]) + 1)
-        got = _CACHED[(height, width)] = np.tile(noise, reps)[:height, :width]
+        got = _put_sized((height, width), np.tile(noise, reps)[:height, :width])
     return got
 
 
@@ -237,8 +246,8 @@ def _screened(mask, hand):
     if got is None:
         y, x = np.mgrid[:mask.shape[0], :mask.shape[1]]
         ribs = [((x + way * y) % RIB + 0.5) / RIB for way in (1, -1)]
-        got = _CACHED[('twill',) + mask.shape] = [ribs[0], np.where(ribs[0] > HARDS, ribs[0], 0.0),
-                                                  ribs[1], np.where(ribs[1] > HARDS, ribs[1], 0.0), 0.0]
+        got = _put_sized(('twill',) + mask.shape, [ribs[0], np.where(ribs[0] > HARDS, ribs[0], 0.0),
+                                                   ribs[1], np.where(ribs[1] > HARDS, ribs[1], 0.0), 0.0])
     kind, out = np.digitize(hand, (32, 96, 160, 208, 248)), mask.copy()
     for k, screen in enumerate(got):
         np.copyto(out, screen, where=kind == k)
@@ -262,7 +271,7 @@ def _towed(hand, covered, hits, height, width):
     got = _CACHED.get(('tow', height, width))
     if got is None:
         y, x = np.mgrid[:height, :width]
-        got = _CACHED[('tow', height, width)] = [(x + way * y) % (2 * TOW) < TOW for way in (1, -1)]
+        got = _put_sized(('tow', height, width), [(x + way * y) % (2 * TOW) < TOW for way in (1, -1)])
     return 1.0 - WEFT * np.where(right >= left, got[0], got[1]) * (right + left) / np.maximum(hits, 1)
 
 

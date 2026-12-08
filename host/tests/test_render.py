@@ -1376,7 +1376,8 @@ def test_the_gynoid(report):
     if found is None:
         report.check('gynoid: no card here - drawn by this process alone', True)
         return
-    there = gynoid.render(stride, 48, 22, colour=False, lit=gpu.LitRaster(found=found))
+    with gpu.LitRaster(found=found) as lr:
+        there = gynoid.render(stride, 48, 22, colour=False, lit=lr)
     a = {(r, c) for r, line in enumerate(here) for c, ch in enumerate(line) if ch != ' '}
     b = {(r, c) for r, line in enumerate(there) for c, ch in enumerate(line) if ch != ' '}
     report.check('gynoid: the card lights the cells the splat does (Jaccard over 0.8)',

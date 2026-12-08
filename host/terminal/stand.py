@@ -190,3 +190,11 @@ def warm():
             _quad({'opened': time.monotonic(), 'spun': 0.0}, 8, 4)
     finally:
         _STAGE['ready'] = True
+
+
+def close():
+    """Release GPU resources cached on the front page stand."""
+    for key in ('crew', 'lit'):
+        item = _STAGE.pop(key, None)
+        if item is not None:
+            item.close()

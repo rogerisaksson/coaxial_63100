@@ -398,16 +398,28 @@ def test_c11_raster_cells_parity(report):
         cache_ok = cache_ok and len(uv_a) == n_a and len(uv_b) == n_b
     unhash_ok = (not scenery._hashable(([0.0],))
                  and len(scenery.edges(None, line_=([0.0],), field=airfield)[0]) > 0)
+    from coaxial.graphics import lit
+    was_cached = dict(lit._CACHED)
+    try:
+        lit._CACHED.clear()
+        lit._CACHED['c'] = 'kept'
+        for k in range(25):
+            lit._put_sized((k, k), k)
+        sized_keys = [k for k in lit._CACHED if isinstance(k, tuple)]
+        lit_bound_ok = len(sized_keys) == 16 and lit._CACHED.get('c') == 'kept'
+    finally:
+        lit._CACHED.clear()
+        lit._CACHED.update(was_cached)
     pic = onboard.picture((0.0, 2.5, -6.0), (0.15, -0.12, 0.08), gate=0, line_=True)
     thumb = rng.integers(0, 256, (32, 48, 3), dtype=np.uint8)
     eyes_box = inset.eyes((thumb, [('chair', (210, 150, 80), [(80, 120), (220, 110), (240, 290), (70, 280)])]), 104, 36)
     report.check('C11 raster_strokes.c lines, strokes, ground, pose_parts and insets hold parity',
                  lines_ok and ground_ok and strokes_ok and pose_err <= 1e-14 and twin_ok
-                 and cache_ok and unhash_ok
+                 and cache_ok and unhash_ok and lit_bound_ok
                  and len(pos_c) == len(nrm_c) == len(uv_c) == len(mat_c) and len(idx_c) > 0
                  and len(pic) == onboard.HIGH and len(eyes_box) > 0,
-                 'lines=%s ground=%s strokes=%s pose_err=%.2e twin=%s cache=%s unhash=%s'
-                 % (lines_ok, ground_ok, strokes_ok, pose_err, twin_ok, cache_ok, unhash_ok))
+                 'lines=%s ground=%s strokes=%s pose_err=%.2e twin=%s cache=%s unhash=%s lit=%s'
+                 % (lines_ok, ground_ok, strokes_ok, pose_err, twin_ok, cache_ok, unhash_ok, lit_bound_ok))
 
 
 ROSTER = (test_lines_draw_what_line_draws, test_c11_raster_cells_parity, test_the_level_is_drawn_at_the_dot,

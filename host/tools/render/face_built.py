@@ -250,13 +250,17 @@ def render_panel(parts_dict, yaw=0.0, pitch=4.0, width=640, height=840, centre=(
     reach = float(np.linalg.norm(pos - np.asarray(centre, np.float32), axis=1).max()) + 0.05
     cam = {'width': w2, 'height': h2, 'cx': 0.5 * w2 - 0.5, 'cy': 0.5 * h2 - 0.5,
            'scale': 2.0 * float(scale), 'aspect': 1.0, 'distance': float(distance)}
-    m, lr = view(float(yaw), float(pitch)), raster
+    m, lr, owned = view(float(yaw), float(pitch)), raster, False
     if lr is None:
         try:
-            lr = gpu.LitRaster()
+            lr, owned = gpu.LitRaster(), True
         except Exception:
             lr = None
-    depth, rgba = lr.raster(pos, nrm, uv, mat, idx, m, cam, centre, reach) if lr else lit.splat((pos, nrm, mat, uv), m, cam, centre)
+    try:
+        depth, rgba = lr.raster(pos, nrm, uv, mat, idx, m, cam, centre, reach) if lr else lit.splat((pos, nrm, mat, uv), m, cam, centre)
+    finally:
+        if owned and lr is not None:
+            lr.close()
     gy = np.linspace(0.0, 1.0, h2, dtype=np.float32)[:, None, None]
     bg = np.zeros((h2, 1, 3), np.float32) if bg_dark else ((1.0 - gy) * np.array([22.0, 24.0, 28.0], np.float32) + gy * np.array([8.0, 9.0, 12.0], np.float32))
     ssaa = np.where((depth > 0.0)[..., None], rgba[..., :3].astype(np.float32), bg).reshape(int(height), 2, int(width), 2, 3).mean((1, 3))
@@ -268,26 +272,26 @@ def render_sheets(out_dir):
     from PIL import Image, ImageDraw, ImageFont
     from coaxial.graphics import gpu
     os.makedirs(out_dir, exist_ok=True)
-    lr = gpu.LitRaster()
     font = ImageFont.load_default()
     specs = (('FRONT ORTHO', posed('neutral'), 0.0, 1.5), ('3/4 PERSPECTIVE', posed('neutral'), -56.0, 3.0),
              ('SIDE PROFILE', posed('neutral'), -90.0, 1.5), ('BACK X-BRACE & SPINE', posed('neutral'), 180.0, 1.5),
              ('INTERNAL SERVOS & OLED PCB', posed('curious', plates=False), -28.0, 10.0))
     ortho = Image.new('RGB', (600 * len(specs), 872), (12, 14, 18))
     po = ImageDraw.Draw(ortho)
-    for i, (lbl, pts, yw, pt) in enumerate(specs):
-        ortho.paste(render_panel(pts, yw, pt, 600, 820, raster=lr), (i * 600, 52))
-        po.text((i * 600 + 20, 16), lbl, fill=(230, 234, 242), font=font)
-    op = os.path.join(out_dir, 'face_artificial_ortho.png')
-    ortho.save(op)
-    names = ('neutral', 'smile', 'curious', 'focused', 'speaking')
-    expr = Image.new('RGB', (560 * len(names), 812), (12, 14, 18))
-    pe = ImageDraw.Draw(expr)
-    for i, nm_ in enumerate(names):
-        expr.paste(render_panel(posed(nm_), -24.0, 4.0, 560, 760, scale=3380.0, raster=lr), (i * 560, 52))
-        pe.text((i * 560 + 20, 16), nm_.upper(), fill=(230, 234, 242), font=font)
-    ep = os.path.join(out_dir, 'face_artificial_expressions.png')
-    expr.save(ep)
+    with gpu.LitRaster() as lr:
+        for i, (lbl, pts, yw, pt) in enumerate(specs):
+            ortho.paste(render_panel(pts, yw, pt, 600, 820, raster=lr), (i * 600, 52))
+            po.text((i * 600 + 20, 16), lbl, fill=(230, 234, 242), font=font)
+        op = os.path.join(out_dir, 'face_artificial_ortho.png')
+        ortho.save(op)
+        names = ('neutral', 'smile', 'curious', 'focused', 'speaking')
+        expr = Image.new('RGB', (560 * len(names), 812), (12, 14, 18))
+        pe = ImageDraw.Draw(expr)
+        for i, nm_ in enumerate(names):
+            expr.paste(render_panel(posed(nm_), -24.0, 4.0, 560, 760, scale=3380.0, raster=lr), (i * 560, 52))
+            pe.text((i * 560 + 20, 16), nm_.upper(), fill=(230, 234, 242), font=font)
+        ep = os.path.join(out_dir, 'face_artificial_expressions.png')
+        expr.save(ep)
     return op, ep
 
 

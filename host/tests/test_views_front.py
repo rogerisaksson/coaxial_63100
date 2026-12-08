@@ -271,12 +271,17 @@ def test_the_view_loop_and_its_helpers(report):
     finally:
         del page.PAGES['blank'], _sys.modules['blank_page']
     shot = os.path.join(os.environ.get('TEMP', '.'), 'page_test.png')
-    with contextlib.redirect_stdout(io.StringIO()) as out, \
-            contextlib.redirect_stderr(io.StringIO()) as err:
-        code = page.main(['desk', '--size', '100', '30', '--frames', '2', '--png', shot])
+    try:
+        with contextlib.redirect_stdout(io.StringIO()) as out, \
+                contextlib.redirect_stderr(io.StringIO()) as err:
+            code = page.main(['desk', '--size', '100', '30', '--frames', '2', '--png', shot])
+        exists = os.path.exists(shot)
+    finally:
+        if os.path.exists(shot):
+            os.remove(shot)
     report.check('the page tool: a page that draws nothing is said to, a page draws to '
                  'text and a PNG', not drew and code == 0 and 'METER BRIDGE' in out.getvalue()
-                 and 'page_test.png' in err.getvalue() and os.path.exists(shot))
+                 and 'page_test.png' in err.getvalue() and exists)
 
 
 def test_the_marquee_decodes_the_art_itself(report):

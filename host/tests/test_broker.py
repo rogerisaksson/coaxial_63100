@@ -483,6 +483,42 @@ def test_cleanup_closes_sockets(report):
                  ok and len(probes) == 3 and all(p.closed for p in probes),
                  (ok, [p.closed for p in probes]))
 
+    import socket
+    created = []
+    real_conn = socket.create_connection
+
+    def tracked_conn(*a, **kw):
+        s = real_conn(*a, **kw)
+        created.append(s)
+        return s
+
+    srv = socket.create_server(('127.0.0.1', 0))
+    port = srv.getsockname()[1]
+
+    def drop_peer():
+        try:
+            conn, _ = srv.accept()
+            conn.close()
+        except OSError:
+            pass
+
+    t = threading.Thread(target=drop_peer, daemon=True)
+    t.start()
+    broker.socket.create_connection = tracked_conn
+    failed = False
+    try:
+        try:
+            broker.BrokerTransport(('127.0.0.1', port), timeout=1.0)
+        except (errors.RigError, OSError):
+            failed = True
+    finally:
+        broker.socket.create_connection = real_conn
+        srv.close()
+        t.join(timeout=1.0)
+    report.check('BrokerTransport.__init__ closes socket on handshake failure',
+                 failed and len(created) == 1 and created[0].fileno() == -1,
+                 (failed, [s.fileno() for s in created]))
+
 
 def main():
     report = Report()

@@ -15,6 +15,7 @@ import importlib
 import importlib.util
 import time
 from collections import namedtuple
+from contextlib import suppress
 
 from machine.rig.controller import Loop, Polled, flat
 from machine.errors import MachineError
@@ -152,15 +153,21 @@ class Nodes:
         robot's other boards: `peripherals`, or off the bench the stand-in's pack and camera -
         an emulator runs the coaxial boards alone."""
         found = []
-        for family in families:
-            if importlib.util.find_spec(family.partition('.')[0]) is None:
-                continue
-            found += importlib.import_module(family).discover(
-                port=port, execution_mode=execution_mode, units=units, **kw)
-        if peripherals is None and execution_mode is not HARDWARE:
-            from machine.rig.simulated import SimulatedBms, SimulatedCamera
-            peripherals = [SimulatedBms(), SimulatedCamera()]
-        return cls(found + list(peripherals or ()))
+        try:
+            for family in families:
+                if importlib.util.find_spec(family.partition('.')[0]) is None:
+                    continue
+                found += importlib.import_module(family).discover(
+                    port=port, execution_mode=execution_mode, units=units, **kw)
+            if peripherals is None and execution_mode is not HARDWARE:
+                from machine.rig.simulated import SimulatedBms, SimulatedCamera
+                peripherals = [SimulatedBms(), SimulatedCamera()]
+            return cls(found + list(peripherals or ()))
+        except BaseException:
+            for node in found:
+                with suppress(Exception):
+                    node.close()
+            raise
 
     def of_type(self, kind):
         """The nodes of one type: 'bldc_inverter', 'bms', 'camera'."""
@@ -220,5 +227,18 @@ class Nodes:
         return Loop(sources, sinks, **kw)
 
     def close(self):
+        first = None
         for node in self:
-            node.close()
+            try:
+                node.close()
+            except Exception as exc:
+                if first is None:
+                    first = exc
+        if first is not None:
+            raise first
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc):
+        self.close()

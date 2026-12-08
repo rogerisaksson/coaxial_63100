@@ -219,6 +219,11 @@ def told(run, step=lambda machine, share, text: None, done=lambda machine: None)
     finally:
         if run.poll() is None:
             run.kill()
+        if run.stdout is not None:
+            try:
+                run.stdout.close()
+            except OSError:
+                pass
         run.wait()
     if not said and fault:
         said['_fault'] = fault

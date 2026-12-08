@@ -237,7 +237,12 @@ def _claimed(lib):
                 _unmarked(marker)
             time.sleep(0.2)
             continue
-        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+        try:
+            f = os.fdopen(fd, 'w', encoding='utf-8')
+        except BaseException:
+            os.close(fd)
+            raise
+        with f:
             f.write('%d@%s' % (os.getpid(), node))
         if os.path.exists(lib):
             _unmarked(marker)

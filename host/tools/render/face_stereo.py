@@ -328,42 +328,43 @@ def wrong_px(refs, rcls, maps_all):
 def face_flow(ref_dir, iters=6, log=print):
     """Fit the fitted plates' panel grids to the side and 3/4 views' plate edges; returns the fitted grids."""
     from coaxial.graphics import gpu
-    refs, lr = fd._get_refs(pathlib.Path(ref_dir)), gpu.LitRaster()
+    refs = fd._get_refs(pathlib.Path(ref_dir))
     rcls = {v: fp.ref_classes(refs[v]['rgba']) for v, _p, _f in fd.VIEWS}
     for rc in rcls.values():
         rc[int(fp.HEAD_ROWS * rc.shape[0]):] = -1
     grids = {p[1]: np.array(fhull.hull_state()['panel_grids'][p[1]], float) for p in PLATES}
 
-    def look(g):
-        """Class maps of the four views and, for the fitted views, class map and view depth (canonical mm)."""
-        def run():
-            pack = fp.class_pack()
-            return {v: fp.our_classes_depth(pid, pack, lr) for v, pid, _f in fd.VIEWS}
-        out = with_grids(g, run)
-        return ({v: c for v, (c, _d) in out.items()},
-                {v: (c, np.where(d > 0, 1.0 / np.maximum(d, 1e-12), np.nan) / fr.SCALE_M) for v, (c, d) in out.items() if v in dict(VIEWS)})
+    with gpu.LitRaster() as lr:
+        def look(g):
+            """Class maps of the four views and, for the fitted views, class map and view depth (canonical mm)."""
+            def run():
+                pack = fp.class_pack()
+                return {v: fp.our_classes_depth(pid, pack, lr) for v, pid, _f in fd.VIEWS}
+            out = with_grids(g, run)
+            return ({v: c for v, (c, _d) in out.items()},
+                    {v: (c, np.where(d > 0, 1.0 / np.maximum(d, 1e-12), np.nan) / fr.SCALE_M) for v, (c, d) in out.items() if v in dict(VIEWS)})
 
-    cl, mp = look(grids)
-    best, step = (wrong_px(refs, rcls, cl), {k: v.copy() for k, v in grids.items()}), STEP
-    for it in range(iters):
-        rows = with_grids(best[1], lambda: edge_rows(mp, rcls))
-        seams = with_grids(best[1], seam_rows)
-        res = np.abs([r[4] for r in rows]) if rows else np.zeros(1)
-        log('face it %d  wrong %d px  edge rows %d |r| med %.2f p90 %.2f px  seams %d'
-            % (it, best[0], len(rows), float(np.median(res)), float(np.percentile(res, 90)), len(seams)))
-        d, kept = solve(rows, seams, step), False
-        while not kept and step >= MIN_STEP:
-            cand = {k: np.round(best[1][k] + d[k], 1) for k in d}
-            cl2, mp2 = look(cand)
-            w2 = wrong_px(refs, rcls, cl2)
-            bad = with_grids(cand, form_breaks) if w2 < best[0] else ['no gain']
-            log('       step %.2f: wrong %d px, node moves %+.2f..%+.2f mm, %s' % (step, w2, min(float(x.min()) for x in d.values()),
-                                                                                  max(float(x.max()) for x in d.values()), ', '.join(bad) or 'kept'))
-            if bad:
-                d, step = {k: 0.5 * x for k, x in d.items()}, 0.5 * step
-            else:
-                best, mp, kept = (w2, cand), mp2, True
-        if not kept:
-            log('no step of this iteration gains within the form invariants; the fit stops here')
-            break
+        cl, mp = look(grids)
+        best, step = (wrong_px(refs, rcls, cl), {k: v.copy() for k, v in grids.items()}), STEP
+        for it in range(iters):
+            rows = with_grids(best[1], lambda: edge_rows(mp, rcls))
+            seams = with_grids(best[1], seam_rows)
+            res = np.abs([r[4] for r in rows]) if rows else np.zeros(1)
+            log('face it %d  wrong %d px  edge rows %d |r| med %.2f p90 %.2f px  seams %d'
+                % (it, best[0], len(rows), float(np.median(res)), float(np.percentile(res, 90)), len(seams)))
+            d, kept = solve(rows, seams, step), False
+            while not kept and step >= MIN_STEP:
+                cand = {k: np.round(best[1][k] + d[k], 1) for k in d}
+                cl2, mp2 = look(cand)
+                w2 = wrong_px(refs, rcls, cl2)
+                bad = with_grids(cand, form_breaks) if w2 < best[0] else ['no gain']
+                log('       step %.2f: wrong %d px, node moves %+.2f..%+.2f mm, %s' % (step, w2, min(float(x.min()) for x in d.values()),
+                                                                                      max(float(x.max()) for x in d.values()), ', '.join(bad) or 'kept'))
+                if bad:
+                    d, step = {k: 0.5 * x for k, x in d.items()}, 0.5 * step
+                else:
+                    best, mp, kept = (w2, cand), mp2, True
+            if not kept:
+                log('no step of this iteration gains within the form invariants; the fit stops here')
+                break
     return best[1]
