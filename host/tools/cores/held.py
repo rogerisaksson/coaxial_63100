@@ -8,6 +8,7 @@ was traced on, then on fresh ones.
     fn_c = held.batched(fn, args, inputs, 'regressor', made_of=(module, lay))   # found again untraced
     fn_c = bodied.on_body(wbc.sense, 'sense')             # fn(b, *arrays) on the robot's body (`bodied`)
 """
+import atexit
 from concurrent.futures import ThreadPoolExecutor
 import ctypes
 import functools
@@ -46,7 +47,23 @@ _LOCK = threading.Lock()
 _QUEUE: list = []
 #: The threads building now; at most WIDTH: one beside the robot's loop, a warm's as many as it is given (`widened`).
 _RUNNING, WIDTH = [0], [1]
-_LOADERS = ThreadPoolExecutor(max_workers=4, thread_name_prefix='held-load')
+_LOADERS: list = [None]
+
+
+def _close_loaders():
+    with _LOCK:
+        pool = _LOADERS[0]
+        _LOADERS[0] = None
+    if pool is not None:
+        pool.shutdown(wait=False, cancel_futures=True)
+
+
+def _loaders():
+    with _LOCK:
+        if _LOADERS[0] is None:
+            _LOADERS[0] = ThreadPoolExecutor(max_workers=4, thread_name_prefix='held-load')
+            atexit.register(_close_loaders)
+        return _LOADERS[0]
 
 
 @functools.cache
@@ -170,7 +187,7 @@ def building(source, name, matmul, solves=False):
             job['why'] = e
         job['done'].set()
 
-    _LOADERS.submit(_load)
+    _loaders().submit(_load)
     return job
 
 
@@ -332,9 +349,9 @@ def apart(module, fn, payload, key):
     """`module.fn(*payload)` in a process of its own - a build's trace holds its own interpreter, not
     the caller's -, `payload` pickled beside the builds, the process booked in the relay's ledger
     (APART_GB) while it runs: begun only where the machine's commit holds it and no live process
-    builds `key` (`focus.admitted`). (the process, running; its booking), or None - its words in
+    builds `key` (`bookings.admitted`). (the process, running; its booking), or None - its words in
     gen/<its payload>.log."""
-    from tools.dev import census, focus
+    from tools.dev import bookings, census
     folder = os.path.join(build.OUT, 'gen')
     os.makedirs(folder, exist_ok=True)
     marker = os.path.join(folder, 'building_%s.json' % key)
@@ -361,7 +378,7 @@ def apart(module, fn, payload, key):
         with open(marker, 'w', encoding='utf-8') as f:
             json.dump({'pid': proc.pid}, f)
         return proc
-    got = focus.admitted(APART_GB, start, 'apart', busy)
+    got = bookings.admitted(APART_GB, start, 'apart', busy)
     if got is None:
         os.remove(path)
     return got

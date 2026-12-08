@@ -120,21 +120,63 @@ def in_c(lay, body, qpos, qvel, qacc, a0, wacc=None, frames=None, wait=False):
 #: when one was last sought), the latest KEPT layouts' - a session lays its own. A build not begun -
 #: the machine's commit short, another process building it - sought again RETRY_S on.
 _BUILT: dict = {}
+_REG_HOOKED = False
 KEPT, RETRY_S = 8, 30.0
 
 
+def _drop_reg_child(child):
+    import os
+    import subprocess
+    if child is None:
+        return
+    proc, booking = child
+    if proc.poll() is None:
+        try:
+            proc.terminate()
+        except OSError:
+            pass
+        try:
+            proc.wait(timeout=2.0)
+        except subprocess.TimeoutExpired:
+            try:
+                proc.kill()
+            except OSError:
+                pass
+            try:
+                proc.wait(timeout=2.0)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+    else:
+        proc.wait()
+    try:
+        os.remove(booking)
+    except OSError:
+        pass
+
+
+def _close_reg_builds():
+    for entry in list(_BUILT.values()):
+        _drop_reg_child(entry[2])
+    _BUILT.clear()
+
+
 def _compiled(lay, given, arrays, wait):
+    global _REG_HOOKED
+    import atexit
     import os
     import sys
     import time
     from tools.cores import held
+    if not _REG_HOOKED:
+        atexit.register(_close_reg_builds)
+        _REG_HOOKED = True
     key = (id(lay), given, tuple(a.shape[1:] for a in arrays))
     made_of = (sys.modules[__name__], lay, given)
     if key in _BUILT and _BUILT[key][0] is not lay:
-        del _BUILT[key]
+        _drop_reg_child(_BUILT.pop(key)[2])
     if key not in _BUILT:
         while len(_BUILT) >= KEPT:
-            del _BUILT[next(iter(_BUILT))]
+            _drop_reg_child(_BUILT.pop(next(iter(_BUILT)))[2])
         _BUILT[key] = (lay, held.found('regressor', made_of, key[2]), None, -RETRY_S)
     _lay, run, child, sought = _BUILT[key]
     while run is None:

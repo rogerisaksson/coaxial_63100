@@ -571,10 +571,10 @@ def spawn(port, baud=115200, wait=8.0):
 
     script = os.path.join(ROOT, 'tools', 'target', 'session.py')
     try:
-        subprocess.Popen(
+        proc = subprocess.Popen(
             [sys.executable, script, '--port', port, '--baud', str(baud)],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            cwd=ROOT)
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, cwd=ROOT)
     except OSError:
         return False
 
@@ -583,7 +583,22 @@ def spawn(port, baud=115200, wait=8.0):
         said = serving()
         if said and said.get('serial') == port:
             return True
+        if proc.poll() is not None:
+            proc.wait()
+            return False
         time.sleep(0.05)
+    if proc.poll() is None:
+        with suppress(OSError):
+            proc.terminate()
+        try:
+            proc.wait(timeout=2.0)
+        except subprocess.TimeoutExpired:
+            with suppress(OSError):
+                proc.kill()
+            with suppress(OSError, subprocess.TimeoutExpired):
+                proc.wait(timeout=2.0)
+    else:
+        proc.wait()
     return False
 
 

@@ -238,14 +238,27 @@ def mode_of(args):
 
 def open_rig(banner, **kwargs):
     """The rig behind a boot strip, or None with the board's own words said."""
+    rig = None
     try:
         with boot(banner):
             rig = Coaxial63100(**kwargs).open()
         sto.watch(rig)
         return rig
     except (RigError, OSError) as exc:
+        if rig is not None:
+            try:
+                rig.close()
+            except Exception:
+                pass
         say('fail', 'link', str(exc))
         return None
+    except BaseException:
+        if rig is not None:
+            try:
+                rig.close()
+            except Exception:
+                pass
+        raise
 
 
 #: UI refresh rate between data draws so CRT/clock elements stay live, Hz.

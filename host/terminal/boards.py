@@ -36,26 +36,26 @@ class EmulatedLimb:
         try:
             for unit in units:
                 self.rigs.append(Coaxial63100(port=url, unit=unit, execution_mode=EMULATED).open())
+            self.origin = self.rigs[0].origin
+            self.held = [(rig, joint) for rig, joint in zip(self.rigs, self.joints)
+                         if drives.passive(joint) is None]
+            self.faults, self.shutdown, self._now = 0, None, {}
+            for rig, _joint in self.held:
+                try:
+                    arm_stage(rig)
+                    rig.board.drive.configure(source='model')
+                    rig.board.drive.hold()
+                except RigError:
+                    self.faults += 1
+            self._shown, self._stop = threading.Event(), threading.Event()
+            self._thread = threading.Thread(target=self._run, daemon=True)
+            self._thread.start()
         except BaseException:
             for rig in self.rigs:
                 with suppress(Exception):
                     rig.close()
             self.rigs = []
             raise
-        self.origin = self.rigs[0].origin
-        self.held = [(rig, joint) for rig, joint in zip(self.rigs, self.joints)
-                     if drives.passive(joint) is None]
-        self.faults, self.shutdown, self._now = 0, None, {}
-        for rig, _joint in self.held:
-            try:
-                arm_stage(rig)
-                rig.board.drive.configure(source='model')
-                rig.board.drive.hold()
-            except RigError:
-                self.faults += 1
-        self._shown, self._stop = threading.Event(), threading.Event()
-        self._thread = threading.Thread(target=self._run, daemon=True)
-        self._thread.start()
 
     def sync(self, now):
         """The frame the page shows: its angles the drives' next."""

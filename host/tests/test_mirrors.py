@@ -89,13 +89,14 @@ def _defines(rel):
     """`#define NAME <number or arithmetic>` in one C file, evaluated -
     suffixes and a trailing comment stripped, anything else skipped."""
     found = {}
-    for line in io.open(os.path.join(REPO, *rel.split('/')), encoding='utf-8'):
-        m = re.match(r'#define\s+(\w+)\s+(.+)', line)
-        if not m:
-            continue
-        expr = _NUMBER.sub(r'\1', m.group(2).split('/*')[0].split('//')[0])
-        if re.fullmatch(r'(0[xX][0-9a-fA-F]+|[\d.eE+\-*/() ])+', expr.strip()):
-            found[m.group(1)] = _arith(ast.parse(expr.strip(), mode='eval'))
+    with io.open(os.path.join(REPO, *rel.split('/')), encoding='utf-8') as fh:
+        for line in fh:
+            m = re.match(r'#define\s+(\w+)\s+(.+)', line)
+            if not m:
+                continue
+            expr = _NUMBER.sub(r'\1', m.group(2).split('/*')[0].split('//')[0])
+            if re.fullmatch(r'(0[xX][0-9a-fA-F]+|[\d.eE+\-*/() ])+', expr.strip()):
+                found[m.group(1)] = _arith(ast.parse(expr.strip(), mode='eval'))
     return found
 
 
@@ -150,22 +151,24 @@ def test_limits_live_in_one_file(r):
         for path in glob.glob(os.path.join(REPO, *where.split('/'))):
             if os.path.basename(path) in LIMITS:
                 continue
-            for line in io.open(path, encoding='utf-8'):
-                if not line.startswith('#define '):
-                    continue
-                name = line.split()[1]
-                if any(name.endswith(tail) for tail in OWNED):
-                    stray.append('%s: %s' % (os.path.basename(path), name))
+            with io.open(path, encoding='utf-8') as fh:
+                for line in fh:
+                    if not line.startswith('#define '):
+                        continue
+                    name = line.split()[1]
+                    if any(name.endswith(tail) for tail in OWNED):
+                        stray.append('%s: %s' % (os.path.basename(path), name))
 
     r.check('every fixed number is defined in a limits header only',
             not stray, '; '.join(stray[:4]))
 
     # The layering, which is the reason there are two.
-    up = [os.path.basename(path)
-          for where in ('board/src/*.c', 'board/inc/*.h')
-          for path in glob.glob(os.path.join(REPO, *where.split('/')))
-          if '#include "comms_limits.h"'
-          in io.open(path, encoding='utf-8').read()]
+    up = []
+    for where in ('board/src/*.c', 'board/inc/*.h'):
+        for path in glob.glob(os.path.join(REPO, *where.split('/'))):
+            with io.open(path, encoding='utf-8') as fh:
+                if '#include "comms_limits.h"' in fh.read():
+                    up.append(os.path.basename(path))
     r.check('nothing in board/ includes the comms limits',
             not up, ', '.join(up))
 
@@ -225,7 +228,9 @@ def test_dimensions_page_is_the_drives(r):
     """docs/DIMENSIONS.md is what `tools/sim/dimensions.py` writes from the stock drives as stacked."""
     from machine.body import mechatronics
     from tools.sim import dimensions
-    page, live = open(dimensions.PAGE, encoding='utf-8').read(), dimensions.text()
+    with open(dimensions.PAGE, encoding='utf-8') as fh:
+        page = fh.read()
+    live = dimensions.text()
     ok = page == live if mechatronics.ROBOT == mechatronics.STOCK else live.startswith('# Dimensions')
     r.check("the dimensions page is its tool's output", ok, 'python tools/sim/dimensions.py --write')
 
@@ -234,7 +239,9 @@ def test_the_bom_page_is_the_build(r):
     """docs/BOM.md is what `tools/sim/bom.py` writes from the stock build, its printed frame and its `[frame]`."""
     from machine.body import mechatronics
     from tools.sim import bom
-    page, live = open(bom.PAGE, encoding='utf-8').read(), bom.text()
+    with open(bom.PAGE, encoding='utf-8') as fh:
+        page = fh.read()
+    live = bom.text()
     ok = page == live if mechatronics.ROBOT == mechatronics.STOCK else live.startswith('# Bill of materials')
     r.check("the bill of materials is its tool's output", ok, 'python tools/sim/bom.py --write')
 

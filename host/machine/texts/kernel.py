@@ -189,7 +189,7 @@ def crural_hang_hz(talocrural):
     return round(math.sqrt(body.G_M_S2 * moment / inertia) / math.tau, 3)
 
 
-@functools.cache
+@functools.lru_cache(maxsize=64)
 def _roll_radius_cached(_robot, origin_items, r_sh, r_el, l_hip, l_add, l_sh):
     import numpy as np
     from machine.body import figure
@@ -233,7 +233,7 @@ def roll_radius_m(env):
         float(lever['glenohumeral-cross-reach-rad']))
 
 
-@functools.cache
+@functools.lru_cache(maxsize=64)
 def _launch_v_cached(_robot, depth_mm, legs, svpwm):
     import numpy as np
     from machine.body import compile as body, drives, figure
@@ -271,7 +271,7 @@ def jump_launch_mm(env, depth_mm, dz_ref=1.0, dx_ref=0.0, legs=2.0, vx_mps=None)
     return round(1e3 * vz * vz / (2.0 * g), 1), round(1e3 * 2.0 * vx * vz / g, 1)
 
 
-@functools.cache
+@functools.lru_cache(maxsize=64)
 def _vault_height_cached(_robot, origin_items, col_items, a):
     import numpy as np
     from machine.body import figure

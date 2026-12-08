@@ -109,7 +109,11 @@ def main():
         with open(BASELINE, encoding='utf-8') as handle:
             was = json.load(handle)
 
-    _session, origin = open_session()
+    session, origin = open_session()
+    try:
+        session.close()
+    except Exception:
+        pass
     if not origin.real or origin.kind == 'emulator':
         passed, failed = selftest(was)
         print('  SKIP  the board\'s rates against its baseline: no board answered, the '

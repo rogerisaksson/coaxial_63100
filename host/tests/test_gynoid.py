@@ -294,9 +294,11 @@ def test_the_robots_gait_is_stated_on_it(report):
                | (set(lib['inverters']['coaxial_63100']['heatsink']) & _s('fan_temp_on fan_temp_full fan_idle_duty')))
     dyn_mods = ('machine/world/physics.py', 'machine/world/stiction.py', 'machine/body/gearbox.py',
                 'machine/body/mjcf.py')
-    dyn_direct = [m for m in dyn_mods
-                  if 'mechatronics' in open(os.path.join(os.path.dirname(os.path.dirname(__file__)), *m.split('/')),
-                                            encoding='utf-8').read()]
+    dyn_direct = []
+    for m in dyn_mods:
+        with open(os.path.join(os.path.dirname(os.path.dirname(__file__)), *m.split('/')), encoding='utf-8') as fh:
+            if 'mechatronics' in fh.read():
+                dyn_direct.append(m)
     report.check('library, humanoid and craft .toml files hold physical construction only',
                  _s('bus stops boards mounts linkage skeleton garments elastomers') <= set(raw)
                  and not (banned & set(raw)) and not (_s('squat stand stand_knee') & set(raw['figure']))

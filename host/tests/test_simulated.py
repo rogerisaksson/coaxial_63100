@@ -34,7 +34,8 @@ ADC_ROW = re.compile(
 
 def firmware_channels():
     """s_adcTable, read out of the firmware that defines it."""
-    text = io.open(ADC_C, encoding='utf-8').read()
+    with io.open(ADC_C, encoding='utf-8') as fh:
+        text = fh.read()
     table = text.split('s_adcTable[] =')[1].split('};')[0]
     return [{'adc': int(a), 'channel': int(c) if c.isdigit() else None,
              'pin': pin,

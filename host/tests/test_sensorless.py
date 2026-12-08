@@ -332,7 +332,8 @@ def test_autodetect_recovers_each_motor(r):
     r.check('there is more than one motor to identify', len(profiles) > 1,
             '%d profiles' % len(profiles))
     for path in profiles:
-        want = json.load(io.open(path, encoding='utf-8'))
+        with io.open(path, encoding='utf-8') as fh:
+            want = json.load(fh)
         rig = Coaxial63100(execution_mode=SIMULATED, power_afe=True).open()
         try:
             rig.board.drive.configure(profile=path)

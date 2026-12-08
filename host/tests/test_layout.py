@@ -123,7 +123,8 @@ def test_target_briefs(r):
         for path in glob.glob(os.path.join(REPO, d, '**', '*.[chs]'), recursive=True):
             if os.sep + 'test' + os.sep in path:
                 continue
-            text = io.open(path, encoding='utf-8').read()
+            with io.open(path, encoding='utf-8') as fh:
+                text = fh.read()
             first = text.split('\n', 1)[0].lstrip('\ufeff').rstrip()
             if not (first.startswith('/**') and first.endswith('*/') and len(first) <= 100
                     and target_map.brief(text)):
@@ -137,7 +138,8 @@ def test_emulation_is_transparent(r):
     target builds none of theirs, and no source of its - CubeMX's included - asks where it
     runs."""
     from tools.dev import target_map
-    cmake = io.open(os.path.join(REPO, 'CMakeLists.txt'), encoding='utf-8').read()
+    with io.open(os.path.join(REPO, 'CMakeLists.txt'), encoding='utf-8') as fh:
+        cmake = fh.read()
     reached = [d for d in HOST_ONLY if d in cmake]
     r.check('the target builds nothing of %s' % ', '.join(HOST_ONLY),
             not reached, ', '.join(reached))
@@ -147,7 +149,9 @@ def test_emulation_is_transparent(r):
             rel = os.path.relpath(path, REPO).replace(os.sep, '/')
             if rel.startswith(HOST_ONLY) or '/test/' in rel:
                 continue
-            if HOST_CONDITION.search(io.open(path, encoding='utf-8', errors='replace').read()):
+            with io.open(path, encoding='utf-8', errors='replace') as fh:
+                src = fh.read()
+            if HOST_CONDITION.search(src):
                 asks.append(rel)
     r.check('no firmware source asks whether it runs on this host or an emulator',
             not asks, '; '.join(asks[:4]))
@@ -155,7 +159,8 @@ def test_emulation_is_transparent(r):
 
 def _reached(path, headers, seen):
     """(std headers, quoted includes the tree does not hold) reached from `path`."""
-    text = io.open(path, encoding='utf-8', errors='replace').read()
+    with io.open(path, encoding='utf-8', errors='replace') as fh:
+        text = fh.read()
     std, lost = set(ANGLED.findall(text)), set()
     for name in QUOTED.findall(text):
         found = [p for p in headers.get(os.path.basename(name), ()) if p.endswith('/' + name)]
@@ -186,7 +191,8 @@ def test_null_has_its_header(r):
         for d in within:
             for path in glob.glob(os.path.join(REPO, d, '**', '*.[ch]'), recursive=True):
                 path = path.replace(os.sep, '/')
-                text = io.open(path, encoding='utf-8', errors='replace').read()
+                with io.open(path, encoding='utf-8', errors='replace') as fh:
+                    text = fh.read()
                 if '/test/' in path or not re.search(r'\b%s\b' % name, NOT_CODE.sub('', text)):
                     continue
                 std, lost = _reached(path, headers, {path})
@@ -202,9 +208,8 @@ def test_counts_are_measured(r):
     import json
 
     try:
-        suites = json.loads(
-            open(os.path.join(HERE, '.counts.json'), encoding='utf-8').read()
-        )['suites']
+        with open(os.path.join(HERE, '.counts.json'), encoding='utf-8') as fh:
+            suites = json.loads(fh.read())['suites']
     except (OSError, ValueError, KeyError):
         suites = {}
     if not suites:
@@ -223,7 +228,8 @@ def test_counts_are_measured(r):
 
     for name in COUNTED:
         path = os.path.join(REPO, *name.split('/'))
-        text = open(path, encoding='utf-8').read()
+        with open(path, encoding='utf-8') as fh:
+            text = fh.read()
 
         wrong = ['%s (%d)' % (suite, said)
                  for suite, said in re.findall(
@@ -337,7 +343,8 @@ def test_no_dates_in_the_tree(r):
                 continue
             path = os.path.join(here, name)
             rel = os.path.relpath(path, REPO).replace(os.sep, '/')
-            text = io.open(path, encoding='utf-8', errors='replace').read()
+            with io.open(path, encoding='utf-8', errors='replace') as fh:
+                text = fh.read()
             hits = [m for m in DATE.findall(text) if m != '2024-11-05']
             if hits:
                 dated.append('%s (%s)' % (rel, hits[0]))
@@ -398,7 +405,8 @@ def test_docs_name_only_the_tree(r):
         rel = os.path.relpath(path, REPO).replace(os.sep, '/')
         if os.path.basename(rel).startswith('DONE'):
             continue
-        text = io.open(path, encoding='utf-8', errors='replace').read()
+        with io.open(path, encoding='utf-8', errors='replace') as fh:
+            text = fh.read()
         for m in DOC_REF.finditer(text):
             mod = m.group(1)
             if mod:

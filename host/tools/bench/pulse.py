@@ -104,8 +104,9 @@ def main():
     zeros = (0, 0, 0)
 
     rig = Coaxial63100(port=a.port, power_afe=False).open()
-    afe_was_on = rig.gates.state()['afe_on']
+    afe_was_on = False
     try:
+        afe_was_on = rig.gates.state()['afe_on']
         rig.board.afe.off()
         rig.gates.on(bypass_sto=True, ignore_interlock=True)
         state = rig.gates.state()

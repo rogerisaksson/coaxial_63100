@@ -30,9 +30,10 @@ def test_docs(report):
 
     # Headings are read out of the document rather than spelled here.
     import re as _re
-    text = str(io.open(os.path.join(os.path.dirname(os.path.dirname(
+    with io.open(os.path.join(os.path.dirname(os.path.dirname(
         os.path.dirname(os.path.abspath(__file__)))), 'docs', 'MODELS.md'),
-        encoding='utf-8').read())
+        encoding='utf-8') as fh:
+        text = str(fh.read())
     heads = [(len(m.group(1)), m.group(2).strip())
              for m in _re.finditer(r'^(#{2,3}) (.+)$', text, _re.M)]
     # The first chapter that has a subsection - the first chapter in

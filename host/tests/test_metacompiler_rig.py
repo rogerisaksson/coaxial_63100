@@ -206,10 +206,11 @@ def test_constants_and_external_toml_specs(r):
             rel = os.path.relpath(path, REPO).replace(os.sep, '/')
             if rel == 'comms/inc/board_units.h':
                 continue
-            for line in io.open(path, encoding='utf-8', errors='replace'):
-                m = re.match(r'^\s*#\s*define\s+(\w+)\b', line)
-                if m and m.group(1) in owned_c:
-                    stray_c.append('%s:%s' % (rel, m.group(1)))
+            with io.open(path, encoding='utf-8', errors='replace') as fh:
+                for line in fh:
+                    m = re.match(r'^\s*#\s*define\s+(\w+)\b', line)
+                    if m and m.group(1) in owned_c:
+                        stray_c.append('%s:%s' % (rel, m.group(1)))
     r.check('mathematical and physical C macros are defined in board_units.h alone', not stray_c, stray_c[:6])
     banned_py = {273.15, 287.05, 0.00393, 8.314462618}
     stray_py = []

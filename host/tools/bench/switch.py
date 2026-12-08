@@ -49,7 +49,8 @@ def main():
     a = p.parse_args()
 
     if a.stop:
-        open(STOP_FILE, 'w').close()
+        with open(STOP_FILE, 'w', encoding='utf-8'):
+            pass
         print('stop requested - the run disarms and exits within 200 ms')
         return
 

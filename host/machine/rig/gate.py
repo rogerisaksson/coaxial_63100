@@ -128,6 +128,7 @@ class Scope:
         self.was: typing.Any = None
         self.jobs: typing.Any = None
         self.keys, self.writer, self.pending = itertools.count(), None, {}
+        self._threads: tuple[threading.Thread, ...] = ()
 
     def arm(self, s, spec, told):
         """A gate of `spec` - {triggers, tag, pre_s, post_s, count, streams, every_s, file}, each optional - armed in
@@ -327,14 +328,17 @@ class Scope:
         """The writer's queue, its process started where none runs (`python -m machine.rig.gate --writes`):
         a thread pickles each gate into its pipe, another hears each written."""
         if self.writer is None or self.writer.poll() is not None:
-            if self.jobs is not None:
-                self.jobs.put(None)
+            if self.writer is not None or self.jobs is not None:
+                self.close()
             self.writer = subprocess.Popen([sys.executable, '-X', 'utf8', '-m', 'machine.rig.gate', '--writes'],
                                            cwd=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
                                            stdin=subprocess.PIPE, stdout=subprocess.PIPE)
             self.jobs = queue.Queue()
-            threading.Thread(target=_piped, args=(self.writer, self.jobs), daemon=True).start()
-            threading.Thread(target=self._told, args=(self.writer,), daemon=True).start()
+            p_thr = threading.Thread(target=_piped, args=(self.writer, self.jobs), daemon=True)
+            t_thr = threading.Thread(target=self._told, args=(self.writer,), daemon=True)
+            self._threads = (p_thr, t_thr)
+            p_thr.start()
+            t_thr.start()
         return self.jobs
 
     def _told(self, writer):
@@ -356,9 +360,36 @@ class Scope:
         """The writer let go: its queue ended, `_piped` closing the pipe after the gates queued, the writer's
         process ending once they are written (`_writes`) and both threads with it - left open, every recording's
         Scope kept a process and two threads for the robot's session."""
-        if self.jobs is not None:
-            self.jobs.put(None)
-        self.writer = self.jobs = None
+        writer, jobs, threads = self.writer, self.jobs, self._threads
+        self.writer, self.jobs, self._threads = None, None, ()
+        if jobs is not None:
+            jobs.put(None)
+        for thr in threads:
+            if thr is not threading.current_thread():
+                thr.join(timeout=5.0)
+        if writer is not None:
+            if writer.poll() is None:
+                try:
+                    writer.terminate()
+                except OSError:
+                    pass
+                try:
+                    writer.wait(timeout=2.0)
+                except subprocess.TimeoutExpired:
+                    try:
+                        writer.kill()
+                    except OSError:
+                        pass
+                    try:
+                        writer.wait(timeout=2.0)
+                    except (OSError, subprocess.TimeoutExpired):
+                        pass
+            for pipe in (writer.stdin, writer.stdout):
+                if pipe is not None:
+                    try:
+                        pipe.close()
+                    except OSError:
+                        pass
 
 
 def _piped(writer, jobs):

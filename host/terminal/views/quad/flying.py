@@ -86,8 +86,13 @@ def arm_emulated(rig, clock=1, warm_s=100.0, room='bench', rotor_m=None):
     started(drive, clock_of(rig).sleep, qflight.START_A, quad.IDLE_RAD_S * pairs, qflight.START_S)
     board.ctrl.rows([(0.0, quad.IDLE_RAD_S)])
     board.ctrl.on()
-    rotor = qflight.arm(Coaxial63100(execution_mode=SIMULATED).open(), clock=clock, warm_s=warm_s,
-                        room=room, rotor_m=rotor_m)
+    sim = Coaxial63100(execution_mode=SIMULATED).open()
+    try:
+        rotor = qflight.arm(sim, clock=clock, warm_s=warm_s, room=room, rotor_m=rotor_m)
+    except BaseException:
+        with suppress(Exception):
+            sim.close()
+        raise
     rotor.update(emu=rig, origin=rig.origin)
     return rotor
 
@@ -172,19 +177,20 @@ def run(commands, states, shown, craft, flown, count, setup=None, port=None):
     os.dup2(null, 1)
     os.dup2(null, 2)
     os.close(null)
-    sys.stdout = sys.stderr = open(os.devnull, 'w', encoding='utf-8')
-    flight = None
-    try:
-        flown = importlib.import_module(flown)
-        if setup is not None:
-            setup[0](flown, *setup[1])
-        flight = Flight(importlib.import_module(craft), flown, count, port=port)
-        apart.paced(flight, commands, states, shown=shown, rest_s=REST_S)
-    except Exception:
-        apart.put(states, {'error': traceback.format_exc()})
-    finally:
-        if flight is not None:
-            flight.close()
+    with open(os.devnull, 'w', encoding='utf-8') as sink:
+        sys.stdout = sys.stderr = sink
+        flight = None
+        try:
+            flown = importlib.import_module(flown)
+            if setup is not None:
+                setup[0](flown, *setup[1])
+            flight = Flight(importlib.import_module(craft), flown, count, port=port)
+            apart.paced(flight, commands, states, shown=shown, rest_s=REST_S)
+        except Exception:
+            apart.put(states, {'error': traceback.format_exc()})
+        finally:
+            if flight is not None:
+                flight.close()
 
 
 class Flying(apart.Apart):

@@ -13,7 +13,8 @@ def _c_requests():
     """{(PREFIX, OP): reads} for every op a command file dispatches."""
     found = {}
     for rel in _command_files():
-        text = io.open(os.path.join(REPO, *rel.split('/')), encoding='utf-8').read()
+        with io.open(os.path.join(REPO, *rel.split('/')), encoding='utf-8') as fh:
+            text = fh.read()
         text = re.sub(r'/\*.*?\*/', ' ', text, flags=re.S)
         defines = _c_defines(text)
         for prefix, op, handler, first in _DISPATCH.findall(text):
@@ -47,7 +48,8 @@ def _py_requests():
     for name in sorted(os.listdir(folder)):
         if not name.endswith('.py'):
             continue
-        tree = ast.parse(io.open(os.path.join(folder, name), encoding='utf-8').read())
+        with io.open(os.path.join(folder, name), encoding='utf-8') as fh:
+            tree = ast.parse(fh.read())
         for fn in [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)]:
             scope = {t.id: s.value for s in fn.body if isinstance(s, ast.Assign)
                      for t in s.targets if isinstance(t, ast.Name)}

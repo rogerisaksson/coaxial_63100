@@ -328,14 +328,18 @@ def test_a_library_outlives_only_its_process(report, _lib):
     ended = subprocess.Popen([sys.executable, '-c', 'pass'])
     ended.wait()
     running = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])
-    ext = '.dll' if os.name == 'nt' else '.so'
-    paths = [os.path.join(OUT, 'world_emu_%d%s' % (p.pid, ext)) for p in (running, ended)]
-    for path in paths:
-        open(path, 'wb').close()
-    world.sweep()
-    kept = [os.path.exists(path) for path in paths]
-    running.kill()
-    running.wait()
+    try:
+        ext = '.dll' if os.name == 'nt' else '.so'
+        paths = [os.path.join(OUT, 'world_emu_%d%s' % (p.pid, ext)) for p in (running, ended)]
+        for path in paths:
+            with open(path, 'wb'):
+                pass
+        world.sweep()
+        kept = [os.path.exists(path) for path in paths]
+    finally:
+        if running.poll() is None:
+            running.kill()
+        running.wait()
     world.sweep()
     report.check("a running process's library kept, an ended one's removed, then the other's",
                  kept == [True, False] and not os.path.exists(paths[0]), kept)

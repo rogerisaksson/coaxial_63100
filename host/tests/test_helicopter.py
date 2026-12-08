@@ -241,8 +241,10 @@ def test_lisp_manifests_and_validation(report):
     hm, qm, om, am = helicopter.MANIFEST, quad.MANIFEST, ornithopter.MANIFEST, aerobat.MANIFEST
     mdir = os.path.dirname(os.path.abspath(helicopter.LISP_PATH))
     shared_files = ('aerodynamics.lisp', 'dynamics.lisp', 'kinematics.lisp')
-    shared = [aerolisp.compile_manifest(open(os.path.join(mdir, name), encoding='utf-8').read())
-              for name in shared_files]
+    shared = []
+    for name in shared_files:
+        with open(os.path.join(mdir, name), encoding='utf-8') as fh:
+            shared.append(aerolisp.compile_manifest(fh.read()))
     report.check('shared Lisp files compile and puzzle into helicopter, quadcopter, ornithopter, and aerobat',
                  shared[0]['aerodynamics']['name'] == 'shared' and shared[1]['dynamics']['name'] == 'shared'
                  and shared[2]['kinematics']['name'] == 'shared' and len(shared[2]['stunts']) == 11

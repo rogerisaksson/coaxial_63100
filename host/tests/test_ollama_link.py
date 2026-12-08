@@ -81,9 +81,10 @@ def test_port_state(report):
 
     # The class name is what decides it: the OS message is localised, and
     # matching "Access is denied" would have read this one as absent.
+    with open(ports.__file__, encoding='utf-8') as fh:
+        ports_src = fh.read()
     report.check('and it is decided on the class name, not the OS wording',
-                 'PermissionError' in open(ports.__file__,
-                                           encoding='utf-8').read())
+                 'PermissionError' in ports_src)
 
     # The checklist stops guessing at it.
     box = toolmod.Toolbox(SimulatedSession())
@@ -772,10 +773,10 @@ def test_pull_draws_the_daemons_numbers(report):
         Ollama.models = real_models
 
     host = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    page = io.open(os.path.join(host, 'board_chat.ps1'),
-                   encoding='utf-8-sig').read()
-    helpers = io.open(os.path.join(host, 'board_chat', 'Ollama.ps1'),
-                      encoding='utf-8-sig').read()
+    with io.open(os.path.join(host, 'board_chat.ps1'), encoding='utf-8-sig') as fh:
+        page = fh.read()
+    with io.open(os.path.join(host, 'board_chat', 'Ollama.ps1'), encoding='utf-8-sig') as fh:
+        helpers = fh.read()
     report.check('the page pulls through the same module, not `ollama pull`',
                  'python -m coaxial_ollama.pull $Model' in page
                  and 'Source pull $Model' not in page)
@@ -788,8 +789,8 @@ def test_pull_draws_the_daemons_numbers(report):
 
     # The chooser's chat page pulls on its boot strip.
     from terminal.views import show_chat
-    text = io.open(os.path.join(host, 'terminal', 'views', 'show_chat.py'),
-                   encoding='utf-8').read()
+    with io.open(os.path.join(host, 'terminal', 'views', 'show_chat.py'), encoding='utf-8') as fh:
+        text = fh.read()
     report.check('the chooser\'s chat page pulls through ensure_pulled, '
                  'not require_model',
                  'cli.ensure_pulled(' in text

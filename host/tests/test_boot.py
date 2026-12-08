@@ -228,7 +228,8 @@ def test_a_pull_runs_the_check(report, _boot):
         for name in ('post-merge', 'post-rewrite', 'post-checkout'):
             shutil.copy(os.path.join(repo, '.githooks', name), hooks)
         for folder in (os.path.dirname(target), target, papers):
-            open(os.path.join(folder, '__init__.py'), 'w').close()
+            with open(os.path.join(folder, '__init__.py'), 'w', encoding='utf-8'):
+                pass
         for folder, name in ((target, 'current.py'), (papers, 'current.py')):
             with open(os.path.join(folder, name), 'w', encoding='utf-8') as f:
                 f.write("import os\nopen(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ran'), 'a').write('.')\n")
@@ -268,7 +269,8 @@ def test_a_pull_runs_the_check(report, _boot):
         bare.append(ran())
         was = bare[-1]
         os.makedirs(os.path.join(tree, 'build', 'Debug'))
-        open(os.path.join(tree, 'build', 'Debug', 'build.ninja'), 'w').close()
+        with open(os.path.join(tree, 'build', 'Debug', 'build.ninja'), 'w', encoding='utf-8'):
+            pass
         git('checkout', '-q', '--detach', two)
         moved = ran()
         git('checkout', '-q', '--detach', two)

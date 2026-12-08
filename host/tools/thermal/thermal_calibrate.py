@@ -214,7 +214,8 @@ def main():
     a = p.parse_args()
 
     if a.next:
-        open(NEXT_FILE, 'w').close()
+        with open(NEXT_FILE, 'w', encoding='utf-8'):
+            pass
         print('moving to the next state')
         return
 

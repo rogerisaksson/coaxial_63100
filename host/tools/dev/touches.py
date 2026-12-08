@@ -267,6 +267,7 @@ TOUCHES = (
     ('host/tools/dev/machine_detector.py',     (CI, WORKFLOW, STRUCTURE)),
     # The relay: its jobs' admission and cores (test_ci), a job sent its emulator's (test_placed).
     ('host/tools/dev/focus.py',                (CI, PLACED, PLATFORM, STRUCTURE)),
+    ('host/tools/dev/bookings.py',             (CI, CONTAINER_RELAY, PLACED, STRUCTURE)),
     ('host/tools/dev/arithmetic.py',           (PLATFORM, CI, STRUCTURE)),
     ('host/tools/dev/ledger.py',               (CI, CONTAINER_RELAY, STRUCTURE)),
     # The machine's cores, commit and processes: the relay's and the ledger's asks, the batch's widths.

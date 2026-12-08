@@ -65,6 +65,10 @@ def main():
     report = Report()
 
     if not origin.real:
+        try:
+            board.close()
+        except Exception:
+            pass
         print('  SKIP  the board against the stand-in: no board answered, both sides '
               'would be the stand-in')
         print('\n0 passed, 0 failed, 1 skipped')

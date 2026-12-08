@@ -1,0 +1,146 @@
+"""Machine-wide relay ledger primitives: lock, bookings, wait tickets, tally, and admission."""
+import json
+import os
+import time
+from contextlib import suppress
+
+from tools.dev import census
+from tools.dev.suites import ROOT
+
+#: A job's commit where a suite names none, and what the host keeps free for the rest, GB: an
+#: emulator's Renode 0.6 and its Python 0.3 with OpenBLAS on one thread; eight at once left 1.3
+#: of 23.7 GB with no page file, the desktop holding 17.9.
+WORKER_GB, RESERVE_GB = 0.9, 2.5
+#: Every relay's running jobs, machine-wide: a file a job, its commit and its process. A job a
+#: relay took is counted against all of them at what it has still to commit - two sessions'
+#: relays each sized their batons on the same free commit and the desktop went out of memory
+#: (Windows' event 2004, 10.4 GB of 23.7 free before they started).
+LEDGER = os.path.join(os.environ.get('LOCALAPPDATA') or os.path.expanduser('~'), 'coaxial_63100', 'relay')
+#: How often a relay asks the ledger while its jobs wait, and a booking waiting for room, s.
+POLL_S = 1.0
+
+
+class _Locked:
+
+    """The ledger held by this process alone while a relay measures, decides and books."""
+
+    def __enter__(self):
+        os.makedirs(LEDGER, exist_ok=True)
+        self.f = open(os.path.join(LEDGER, '.lock'), 'a+b')
+        try:
+            if os.name == 'nt':
+                import msvcrt
+                while True:
+                    try:
+                        msvcrt.locking(self.f.fileno(), msvcrt.LK_NBLCK, 1)
+                        break
+                    except OSError:
+                        time.sleep(0.02)
+            else:
+                import fcntl
+                fcntl.flock(self.f.fileno(), fcntl.LOCK_EX)
+        except BaseException:
+            self.f.close()
+            raise
+        return self
+
+    def __exit__(self, *exc):
+        if os.name == 'nt':
+            import msvcrt
+            with suppress(OSError):
+                self.f.seek(0)
+                msvcrt.locking(self.f.fileno(), msvcrt.LK_UNLCK, 1)
+        self.f.close()
+
+
+def booked(path, gb, pid=None, owner=None, cores=0):
+    """A job in the ledger: `gb` its commit, `pid` its process once started, held while `owner`
+    (this relay) lives; `cores` a container's, or a job's past one, counted as so many processes in place of its
+    own (tools.dev.ledger); the tree it runs."""
+    folder = os.path.dirname(path) or LEDGER
+    os.makedirs(folder, exist_ok=True)
+    part = os.path.join(folder, '.%s.part' % os.path.basename(path))
+    with open(part, 'w', encoding='utf-8') as f:
+        json.dump({'relay': owner or os.getpid(), 'gb': gb, 'pid': pid, 'cores': cores, 'tree': str(ROOT.parent)}, f)
+    os.replace(part, path)
+
+
+def waiting(path, count=0, since=None, gb=0.0):
+    """A ticket in the ledger beside the bookings while a relay or a container waits for room - `count` jobs or
+    cores and `gb` of commit, waiting since `since` (now where none is told: laid anew at every poll, a ticket read
+    0 s for ever) -, gone when `count` is 0: the queue as `tools.dev.ledger.said` lists it (`.wait-<relay>-<name>`)."""
+    if not count:
+        with suppress(OSError):
+            os.remove(path)
+        return
+    with suppress(OSError):
+        with open(path + '.part', 'w', encoding='utf-8') as f:
+            json.dump({'relay': os.getpid(), 'count': count, 'since': since or time.time(), 'gb': gb}, f)
+        os.replace(path + '.part', path)
+
+
+def queued(ledger=LEDGER, mine=None, before=None):
+    """The cores the machine's wide requests wait for - a relay's job of more than one core, a container: their
+    tickets (`waiting`), a relay's count of jobs apart - of owners that live, less the ticket `mine` and, `before`
+    given, those waiting since later: what a narrower or a later request leaves free, so a wide one is not passed
+    by for ever - every core let go went to the next narrow job that asked."""
+    total = 0
+    with suppress(OSError):
+        for name in os.listdir(ledger):
+            path = os.path.join(ledger, name)
+            if not name.startswith('.wait-') or name.endswith(('-jobs', '.part')) or path == mine:
+                continue
+            with suppress(OSError, ValueError, KeyError), open(path, encoding='utf-8') as f:
+                held = json.load(f)
+                if census.alive(held['relay']) and (before is None or held['since'] < before):
+                    total += int(held['count'])
+    return total
+
+
+def tally(ledger=LEDGER):
+    """(what is taken of the width - every relay's live job processes and the cores booked: a container's, an
+    emulator's, a job's sent along, each counted once -; the commit every relay's running jobs have still to
+    take, GB; how many run; the cores booked), machine-wide, the machine's processes read once
+    (`census.Snapshot`): a job counted at its booking less what its tree holds, a container at its booking; one
+    whose relay is gone, dropped."""
+    snap = census.Snapshot()
+    owed, running, pids, cores, own = 0.0, 0, [], 0, []
+    with suppress(OSError):
+        for name in os.listdir(ledger):
+            if name.startswith('.'):
+                continue
+            path = os.path.join(ledger, name)
+            try:
+                with open(path, encoding='utf-8') as f:
+                    job = json.load(f)
+            except (OSError, ValueError):
+                continue
+            # Asked live, not off the snapshot: a booking laid after it was read must not pass for dead.
+            if not census.alive(job['relay']) or (job['pid'] is not None and not census.alive(job['pid'])):
+                with suppress(OSError):
+                    os.remove(path)
+                continue
+            held = snap.private_gb(snap.tree([job['pid']])) if job['pid'] is not None else None
+            owed += max(0.0, job['gb'] - (held or 0.0))
+            if job.get('cores'):
+                cores += int(job['cores'])
+                own += [job['pid']] * (job['pid'] is not None)
+                continue
+            running += 1
+            pids += [job['pid']] * (job['pid'] is not None)
+    return len(snap.tree(pids, own)) + running - len(pids) + cores, owed, running, cores
+
+
+def admitted(gb, start, name, busy=None):
+    """A process begun outside a relay (`start()`) where the machine's commit holds `gb` over every
+    relay's owed and RESERVE_GB and `busy()` is not, booked in the ledger as `name` under its lock
+    while it lives: (the process, its booking), or None."""
+    with _Locked():
+        free = census.free_commit_gb()
+        if (busy is not None and busy()) or (free is not None and free - tally()[1] - RESERVE_GB < gb):
+            return None
+        proc = start()
+        booking = os.path.join(LEDGER, '%s-%d-%d' % (name, os.getpid(), proc.pid))
+        with suppress(OSError):
+            booked(booking, gb, proc.pid, proc.pid)
+        return proc, booking

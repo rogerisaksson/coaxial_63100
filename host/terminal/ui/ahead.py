@@ -65,32 +65,33 @@ def serve(asks, drawn, module, function, lay=False):
     os.dup2(null, 1)
     os.dup2(null, 2)
     os.close(null)
-    sys.stdout = sys.stderr = open(os.devnull, 'w', encoding='utf-8')
-    placed.placed()
-    held = {}
-    try:
-        from coaxial.graphics import card
-        found = card.adapter()
-        drawer = importlib.import_module(module)
-        render = getattr(drawer, function)
-        getattr(drawer, 'warm', lambda: None)()
-        drawn.put(('ready', found.info.get('device', 'GPU') if found is not None else None))
-        while True:
-            ask = asks.get()
-            if ask is None:
-                return
-            args, kwargs = ask
-            kwargs = {k: importlib.import_module(v[1]) if isinstance(v, tuple) and v[:1] == (MODULE,)
-                      else v for k, v in kwargs.items()}
-            if kwargs.get('lit') is True:
-                kwargs['lit'] = _lit(held, found)
-            got = render(*args, **kwargs)
-            drawn.put(('drawn', marquee.laid(got) if lay else got))
-    except Exception:
-        drawn.put(('error', traceback.format_exc()))
-    finally:
-        if held.get('lit') is not None:
-            held['lit'].close()
+    with open(os.devnull, 'w', encoding='utf-8') as sink:
+        sys.stdout = sys.stderr = sink
+        placed.placed()
+        held = {}
+        try:
+            from coaxial.graphics import card
+            found = card.adapter()
+            drawer = importlib.import_module(module)
+            render = getattr(drawer, function)
+            getattr(drawer, 'warm', lambda: None)()
+            drawn.put(('ready', found.info.get('device', 'GPU') if found is not None else None))
+            while True:
+                ask = asks.get()
+                if ask is None:
+                    return
+                args, kwargs = ask
+                kwargs = {k: importlib.import_module(v[1]) if isinstance(v, tuple) and v[:1] == (MODULE,)
+                          else v for k, v in kwargs.items()}
+                if kwargs.get('lit') is True:
+                    kwargs['lit'] = _lit(held, found)
+                got = render(*args, **kwargs)
+                drawn.put(('drawn', marquee.laid(got) if lay else got))
+        except Exception:
+            drawn.put(('error', traceback.format_exc()))
+        finally:
+            if held.get('lit') is not None:
+                held['lit'].close()
 
 
 def _word(said):
