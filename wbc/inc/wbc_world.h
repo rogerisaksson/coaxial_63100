@@ -160,10 +160,9 @@ typedef struct
   wbc_stuck_t           *stuck;      /**< the world's contacts' slips (machine.world.stiction); NULL MuJoCo's rows */
   double                 onset_v;    /**< the link's bleed onset and clamp, V */
   double                 clamp_v;
-  double                 pack_v;     /**< the robot's packs' rest curve's foot, V, their ohm, lead L and charge, A */
+  double                 pack_v;     /**< the robot's packs' rest curve's foot, V, their ohm and lead L */
   double                 pack_ohm;
   double                 pack_l_h;
-  double                 charge_a;
   double                 per_a;      /**< the share of the packs' charge an amp takes a step */
   double                 r1_ohm;     /**< 2-RC polarization, hysteresis, thermal, and impedance parameters */
   double                 tau1_s;

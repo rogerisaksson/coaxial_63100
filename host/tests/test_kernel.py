@@ -161,17 +161,34 @@ def test_a_pulled_chair_weighs_nothing(report):
 
 
 def test_the_robots_link_under_its_ceiling(report):
-    """The robot's DC link (`machine.body.dclink`) through a hop down off a chair: its landing's braking bled
-    on the robot's boards' d axes past the text's onset, the link under its clamp; at rest the robot's packs'
-    volts."""
-    from machine.body import dclink, drives
+    """The robot's DC link (`machine.body.dclink`) through a hop down off a chair: momentary landing regen flows
+    into the packs through their impedance under the link's clamp, and heavy braking past the text's onset bleeds
+    on the robot's boards' d axes; at rest the link holds the packs' volts."""
+    import numpy as np
+    from machine.body import dclink, drives, figure
     from tools.sim import scenarios
-    seen = {}
-    out = scenarios.ran('hop_down', laid=lambda s: seen.update(link=s['g']['world'].link))
+    seen, i_chg = {}, [0.0]
+
+    def sample(s):
+        lk = s['g']['world'].link
+        seen['link'] = lk
+        i_chg[0] = max(i_chg[0], -float(lk['i_pack']))
+
+    out = scenarios.ran('hop_down', laid=sample)
     link = seen['link']
-    report.check('peak %.2f V of %.1f, %.1f J bled, stood %s' % (link['peak'], dclink.CLAMP_V, link['bled'], out['stood']),
-                 dclink.ONSET_V < link['peak'] < dclink.CLAMP_V and link['bled'] > 0.0 and out['stood']
+    report.check('hop_down peak %.2f V of %.1f, %.1f A into pack, stood %s'
+                 % (link['peak'], dclink.CLAMP_V, i_chg[0], out['stood']),
+                 drives.PACK_V < link['peak'] < dclink.CLAMP_V and i_chg[0] > dclink.CHARGE_A and out['stood']
                  and dclink.laid()['v'] == drives.PACK_V, '')
+    ov, n = dclink.laid(), len(figure.JOINTS)
+    z, vadr = np.zeros(n), np.arange(n)
+    for ch in dclink.CHAINS:
+        ov['aux_w'][ch[-1]] = -2000.0
+    for _ in range(50):
+        dclink.step(ov, z, z, vadr, 0.001)
+    report.check('heavy braking past onset %.1f V bleeds %.1f J and holds peak %.2f V under %.1f V'
+                 % (dclink.ONSET_V, float(ov['bled']), float(ov['peak']), dclink.CLAMP_V),
+                 dclink.ONSET_V < float(ov['peak']) <= dclink.CLAMP_V and float(ov['bled']) > 0.0, '')
 
 
 def test_the_field_seeks_a_seat_not_found(report):

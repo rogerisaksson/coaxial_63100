@@ -63,7 +63,7 @@ class Steps(ctypes.Structure):
                                            'chain_idx', 'chain_off', 'chain_len',
                                            'switch_geom', 'hands', 'boxes', 'stuck')]
                 + [(name, _d) for name in ('onset_v', 'clamp_v', 'pack_v', 'pack_ohm', 'pack_l_h',
-                                           'charge_a', 'per_a', 'r1_ohm', 'tau1_s', 'r2_ohm', 'tau2_s', 'hyst_v',
+                                           'per_a', 'r1_ohm', 'tau1_s', 'r2_ohm', 'tau2_s', 'hyst_v',
                                            'hyst_inv_as', 'c_th_j_k', 'r_th_k_w', 'r_temp_k', 'r_soc_low',
                                            'coulomb_eff', 'ambient_c', 'temp_ref_k', 'temp_min_k', 'step_s',
                                            'switch_s', 'switched')]
@@ -240,7 +240,7 @@ def laid(w):
               hands=None if masks[1] is None else point(masks[1], np.bool_),
               boxes=None if boxes is None else ctypes.addressof(boxes), stuck=ctypes.addressof(w.stuck[0]),
               onset_v=dclink.ONSET_V, clamp_v=dclink.CLAMP_V,
-              pack_v=dclink.FOOT_V, pack_ohm=dclink.PACK_OHM, pack_l_h=dclink.PACK_L_H, charge_a=dclink.CHARGE_A,
+              pack_v=dclink.FOOT_V, pack_ohm=dclink.PACK_OHM, pack_l_h=dclink.PACK_L_H,
               per_a=dclink.PER_AS * physics.STEP_S, r1_ohm=battery.R1_OHM, tau1_s=battery.TAU1_S,
               r2_ohm=battery.R2_OHM, tau2_s=battery.TAU2_S, hyst_v=battery.HYST_V, hyst_inv_as=battery.HYST_INV_AS,
               c_th_j_k=battery.C_TH_J_K, r_th_k_w=battery.R_TH_K_W, r_temp_k=battery.R_TEMP_K,

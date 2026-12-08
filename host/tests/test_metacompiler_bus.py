@@ -200,16 +200,26 @@ def test_five_bus_conservation_kcl_kvl_power_and_distributed_bleed(r):
                     '    dclink.step(lb, z, z, vadr, dt)\n'
                     'kcl_bleed = abs(float(lb["i_pack"]) - float(np.sum(lb["i_limb"])))\n'
                     'p_bleed = float(lb["ohm"] @ (lb["id"] * lb["id"]))\n'
+                    'lp = dclink.laid()\n'
+                    'lp["left"][()] = 0.50\n'
+                    'v50 = battery.rest_volts(0.50)\n'
+                    'lp["v"][()], lp["v_tap"][:], lp["v_board"][:], lp["v_bulk"][:], lp["v_damp"][:] = v50, v50, v50, v50, v50\n'
+                    'for ch in dclink.CHAINS:\n'
+                    '    lp["aux_w"][ch[-1]] = -500.0\n'
+                    'for _ in range(30):\n'
+                    '    dclink.step(lp, z, z, vadr, dt)\n'
                     'print(json.dumps({"kcl_single": kcl_single, "kvl_single": kvl_single, "kcl_5": kcl_5,\n'
                     '    "p_err": p_err, "soc_rel": soc_rel, "v5": [float(l5["v_min"]), float(l5["v"]), float(l5["v_max"])],\n'
                     '    "kcl_bleed": kcl_bleed, "v_bleed": [float(lb["v"]), float(lb["v_max"]), dclink.ONSET_V, dclink.CLAMP_V],\n'
-                    '    "i_bleed_pack": float(lb["i_pack"]), "p_bleed": p_bleed, "cab_bleed": float(lb["cable_w"])}))')
+                    '    "i_bleed_pack": float(lb["i_pack"]), "p_bleed": p_bleed, "cab_bleed": float(lb["cable_w"]),\n'
+                    '    "pulse_i_chg": -float(lp["i_pack"]), "charge_a": dclink.CHARGE_A, "pulse_v": float(lp["v"])}))')
     r.check('each of the 5 DC buses individually and all 5 loaded together obey exact hub KCL, cable KVL, power, and Coulomb balance',
             got['kcl_single'] < 1e-11 and got['kvl_single'] < 1e-6 and got['kcl_5'] < 1e-11
             and got['p_err'] < 0.05 and got['soc_rel'] < 1e-10
             and got['v5'][0] < got['v5'][1] and got['v5'][2] <= got['v5'][1], got)
-    r.check('distributed per-board d-axis bleed holds exact hub KCL under -6 kW regen, clamps pack under CLAMP_V, and reduces limb cable loss',
-            got['kcl_bleed'] < 1e-11 and got['v_bleed'][2] < got['v_bleed'][0] <= got['v_bleed'][3]
+    r.check('momentary regen spikes flow directly into the pack above continuous CHARGE_A while -6 kW distributed bleed clamps under CLAMP_V',
+            got['pulse_i_chg'] > got['charge_a'] and got['pulse_v'] < got['v_bleed'][2]
+            and got['kcl_bleed'] < 1e-11 and got['v_bleed'][2] < got['v_bleed'][0] <= got['v_bleed'][3]
             and got['v_bleed'][1] > got['v_bleed'][0] and got['p_bleed'] > 3000.0 and got['cab_bleed'] < 60.0, got)
 
 

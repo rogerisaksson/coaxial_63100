@@ -5,16 +5,15 @@
     dclink.stepped(world, dt)                  # the world's, its step `compiled`; the robot's boards' buses driven
 
 Each step the robot's drives' electrical power - the work they do, braking negative, their copper, each
-board's housekeeping and switching - is drawn from its packs through their resistance, their rest volts their
-cells' curve at the charge left in them (`battery`), which goes with their amps; what comes
-back they take no faster than their BMS's charge, the rest charges its boards' DC link. Solved
-implicit in the link's volts (its RC, 0.52 ms, is under a step): the packs' linear share or their
-charge's limit, whichever leaves the link higher. Past the text's bleed onset
-(`shunt-regenerative-bus-overvoltage`) each board drives its d axis in proportion to its clamp, at
+board's housekeeping and switching - is drawn from its packs through their impedance (`R_eff + L_pack / dt`),
+their rest volts their cells' curve at the charge left in them (`battery`), which goes with their amps;
+momentary braking spikes flow directly into the packs through that impedance without an artificial continuous-
+charge clamp. Solved implicit in the link's volts (its RC, 0.52 ms, is under a step). Past the text's bleed
+onset (`shunt-regenerative-bus-overvoltage`) each board drives its d axis in proportion to its clamp, at
 the current its drive's peak leaves its torque's - copper heat, no torque: the text's sinks,
-unloaded, have the most. The sinks alone (880 W) let a hop down's landing to 60.78 V. The bleed's
-share is solved with the link's volts at the step's end, its boards' current loops far under a step:
-read at the step's start it fed back 22 A/V on the link's 6.9 a step and rang 60.0 -> 51.5 -> 57.8 V.
+unloaded, have the most. The bleed's share is solved with the link's volts at the step's end, its boards'
+current loops far under a step: read at the step's start, feedback of 22 A/V on the link's 6.9 a step rang
+60.0 -> 51.5 -> 57.8 V.
 """
 import math
 
@@ -246,9 +245,8 @@ def step(link, tau, qvel, vadr, dt):
     lp_dt = PACK_L_H * inv_dt
     inv_z = 1.0 / (r_eff + lp_dt)
     emf_eff = emf + lp_dt * i_pack_prev
-    v_new = np.maximum(_settled(g_bus + inv_z, emf_eff * inv_z - j_bus, dj_bus),
-                       _settled(g_bus, -CHARGE_A - j_bus, dj_bus))
-    drawn = np.maximum((emf_eff - v_new) * inv_z, -CHARGE_A)
+    v_new = _settled(g_bus + inv_z, emf_eff * inv_z - j_bus, dj_bus)
+    drawn = (emf_eff - v_new) * inv_z
     eff_i = np.where(drawn < 0.0, battery.COULOMB_EFF * drawn, drawn)
     left_new = np.maximum(np.minimum(left - eff_i * (PER_AS * dt), 1.0), 0.0)
     a1, a2 = libm.exp(-dt / battery.TAU1_S), libm.exp(-dt / battery.TAU2_S)

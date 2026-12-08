@@ -105,9 +105,8 @@ static double solve_battery(wbc_steps_t *s, double rest, double sink, double g_b
   const double lp_dt = s->pack_l_h * inv_dt;
   const double inv_z = 1.0 / (r_eff + lp_dt);
   const double emf_eff = emf + lp_dt * i_pack_prev;
-  const double v_new = npmaximum(settled(s, g_bus + inv_z, emf_eff * inv_z - j_bus, sink),
-                                 settled(s, g_bus, -s->charge_a - j_bus, sink));
-  const double drawn = npmaximum((emf_eff - v_new) * inv_z, -s->charge_a);
+  const double v_new = settled(s, g_bus + inv_z, emf_eff * inv_z - j_bus, sink);
+  const double drawn = (emf_eff - v_new) * inv_z;
   const double eff_i = (drawn < 0.0) ? (s->coulomb_eff * drawn) : drawn;
   const double left_new = npmaximum(npminimum(left - eff_i * s->per_a, 1.0), 0.0);
   const double a1 = wbc_exp(-dt / s->tau1_s), a2 = wbc_exp(-dt / s->tau2_s);
