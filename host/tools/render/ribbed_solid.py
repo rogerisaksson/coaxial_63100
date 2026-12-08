@@ -4,7 +4,7 @@
     part, missed = ribbed_solid.solid(got)       # a CadQuery solid, mm, its print's way up z; what the kernel refused
 
 What `ribbed.sized` asks of a case made the piece a printer lays (CadQuery on its OCCT kernel,
-`host/requirements-3d.txt`: imported where called). One plan - the room's sides a closed wall of the build's own
+`host/requirements.txt`: imported where called). One plan - the room's sides a closed wall of the build's own
 depth, a side's column solid where it asks half of itself or more, the columns kept through their whole height,
 a round boss about every fastener, the ribs (`ribbed.ribs`) - has every corner rounded a wall and a half: the
 nozzle turns through an arc where a corner would stop it. Drawn up the room's height, its top's edges are

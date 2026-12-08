@@ -53,6 +53,11 @@ fonttools>=4.40     # fontTools - both arrived with matplotlib and are imported 
 scipy>=1.13
 scikit-fem>=11.0
 contourpy>=1.0
+# The printed pieces as the solids a printer lays (tools/render): CadQuery's boundary representation on
+# its OCCT kernel - revolved, extruded, lofted, cut, rounded and chamfered as a CAD program builds them,
+# STEP out a print - in place of meshes laid triangle by triangle. Imported where it is called; its
+# wheels carry the kernel and VTK, so a bench PC that never draws a piece never loads either.
+cadquery>=2.8
 
 # Only for tools/dev/cover.py: the line coverage of the hand-written code, the
 # Python followed into every suite's process (`patch = subprocess`, 7.10).

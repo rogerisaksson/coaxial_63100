@@ -4,7 +4,7 @@
 
 A drive's model lies beside the tree, never in it (`coaxial.graphics.bells`: motors/ beside the repo, a maker's
 file the maker's own): this lays one there from the maker's STEP (CadQuery's kernel reads it,
-`host/requirements-3d.txt`). The file's faces are told in triangles (`faces`) and stood (`stood`): the axis the
+`host/requirements.txt`). The file's faces are told in triangles (`faces`) and stood (`stood`): the axis the
 unit is round about set up z, the unit middled on it, its wider end - its foot, where its board sits - at z = 0 and
 its output's face up. `--clip` takes the first millimetres off its foot: the maker's own driver, where the file
 is the unit with it and the robot's board stands there instead. `--longer` lays millimetres in at the middle of

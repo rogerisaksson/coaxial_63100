@@ -1,5 +1,4 @@
 """The printed pieces' generative shapes: walls laid by their loads carry them and draw as a solid."""
-import importlib.util
 import os
 import sys
 from typing import Any
@@ -9,8 +8,6 @@ from views_kit import Report
 
 #: The build the sketches draw: each check a process of its own on it.
 BUILD = 'gynoid_mesomorph_medium_coax'
-#: Whether the optional CAD kernel is here (`host/requirements-3d.txt`): a solid is drawn only where it is.
-CAD = importlib.util.find_spec('cadquery') is not None
 
 
 def _told(code):
@@ -23,6 +20,42 @@ def _told(code):
     run = subprocess.run([sys.executable, '-X', 'utf8', '-c', 'import json; ' + code], cwd=host, capture_output=True,
                          text=True, env=env)
     return json.loads(run.stdout.strip().splitlines()[-1]) if run.returncode == 0 else {'failed': run.stderr[-400:]}
+
+
+def test_a_piece_built_in_cad_is_told_as_its_faces(report):
+    """`tools.render.cad`: an annular sector, a turned housing and an extruded outline with a round hole are each
+    one valid solid whose told triangles enclose its own volume, every face's outward; told twice the list is the
+    same, and kept a build it is read back as it was told."""
+    told: Any = _told(
+        'import math, os, numpy as np; from tools.render import cad\n'
+        'vol = lambda t: float(np.einsum("ij,ij->i", t[:, 0], np.cross(t[:, 1], t[:, 2])).sum() / 6.0)\n'
+        'arc = cad.sector(48.0, 52.5, -30.0, 200.0, 91.0, 116.0, at=(95.0, 0.0))\n'
+        'shell = cad.turned([(44.5, 58.0), (58.0, 58.0), (58.0, 87.0), (52.5, 87.0), (52.5, 116.0), (48.0, 116.0), '
+        '(48.0, 87.0), (44.5, 87.0)], at=(95.0, 0.0))\n'
+        'loops = [[("line", (0, -50), (80, -50)), ("arc", (80, -50), (100, 0), (80, 50)), ("line", (80, 50), (0, 50)), '
+        '("line", (0, 50), (0, -50))], [("arc", (40, -10), (50, 0), (40, 10)), ("arc", (40, 10), (30, 0), (40, -10))]]\n'
+        'plate = cad.extruded(loops, 100.0, 110.0)\n'
+        'out = {"pieces": []}\n'
+        'for name, part in (("sector", arc), ("shell", shell), ("plate", plate)):\n'
+        '    t = cad.told(part)\n'
+        '    out["pieces"].append([name, bool(part.val().isValid()), 1e-9 * part.val().Volume(), vol(t), '
+        'bool(np.array_equal(t, cad.told(part)))])\n'
+        'make = lambda: cad.sector(10.0, 20.0, 0.0, 90.0, 0.0, 5.0)\n'
+        'first = cad.told(make()); kept = cad.drawn("trial sector", make, "trial")\n'
+        'out["kept"] = bool(np.array_equal(first, kept)) and len(first) > 0\n'
+        'out["want"] = [math.radians(230.0) / 2.0 * (52.5 ** 2 - 48.0 ** 2) * 25.0e-9]\n'
+        'print(json.dumps(out))')
+    pieces = told.get('pieces') or []
+    report.check('each piece is one valid solid', len(pieces) == 3 and all(p[1] for p in pieces),
+                 told.get('failed') or pieces)
+    report.check('its triangles enclose its own volume, each face outward (within a thousandth)',
+                 bool(pieces) and all(p[2] > 0.0 and abs(p[3] - p[2]) <= 1e-3 * p[2] for p in pieces), pieces)
+    report.check("the sector holds its annulus's share of the ring, as turned between its radii",
+                 bool(pieces) and abs(pieces[0][2] - (told.get('want') or [0.0])[0]) <= 1e-4 * pieces[0][2],
+                 (pieces[0][2] if pieces else None, told.get('want')))
+    report.check('told twice the triangles are the same list, and kept a build they are read back alike',
+                 bool(pieces) and all(p[4] for p in pieces) and told.get('kept') is True,
+                 ([p[4] for p in pieces], told.get('kept')))
 
 
 def test_a_shell_round_a_lattice_carries_the_trial(report):
@@ -80,13 +113,10 @@ def test_walls_run_the_way_the_loads_do(report):
 
 
 def test_a_ribbed_piece_is_a_solid_with_its_fasteners_bored(report):
-    """`tools.render.ribbed_solid` where the CAD kernel is installed: the plate with four tie rods and an insert
+    """`tools.render.ribbed_solid`: the plate with four tie rods and an insert
     is one valid solid on the printer's plate, hangs nothing over its bed, weighs within a fifth of what its
     reading says, and loses to its bores what their cylinders hold; a fastener's boss is its wider bore and two
     walls round it."""
-    if not CAD:
-        report.skip('a ribbed piece drawn as a solid', 'cadquery is not installed (host/requirements-3d.txt)')
-        return
     told: Any = _told(
         'from tools.render import knee_topo as kt, lattice, ribbed, ribbed_solid as rs, solids\n'
         'rods = [("rod", "M4", x, z) for x in (10.0, 86.0) for z in (8.0, 40.0)]\n'
@@ -115,13 +145,13 @@ def test_a_ribbed_piece_is_a_solid_with_its_fasteners_bored(report):
 def test_the_coupon_holds_every_fit_a_step_either_way(report):
     """`tools.render.coupon`: every thread of the library has a pocket for its insert and a bore for its screw, a
     bonded tube a socket the bond's line wider, a wall its fins - each laid as drawn and a step tighter and looser;
-    where the CAD kernel is installed, the coupon is a valid solid the printer's plate holds."""
+    the coupon is a valid solid the printer's plate holds."""
     told: Any = _told(
         'from machine.body import mechatronics; from tools.render import coupon\n'
         'out = {"fits": coupon.fits(), "threads": sorted(mechatronics.materials()["fasteners"]), "step": coupon.STEP}\n'
-        + ('part = coupon.solid(); shape = part.val(); box = shape.BoundingBox()\n'
-           'out.update(valid=bool(shape.isValid()), cm3=shape.Volume() * 1e-3, size=[box.xlen, box.ylen, box.zlen])\n'
-           if CAD else '') + 'print(json.dumps(out))')
+        'part = coupon.solid(); shape = part.val(); box = shape.BoundingBox()\n'
+        'out.update(valid=bool(shape.isValid()), cm3=shape.Volume() * 1e-3, size=[box.xlen, box.ylen, box.zlen])\n'
+        'print(json.dumps(out))')
     fits, step = told.get('fits') or [], told.get('step') or 0.0
     kinds = {(what, size) for what, size, _drawn, _laid in fits}
     report.check('every thread has its insert\'s pocket and its screw\'s bore',
@@ -133,9 +163,6 @@ def test_the_coupon_holds_every_fit_a_step_either_way(report):
     report.check('it holds sockets for the bonded tubes and fins for the walls',
                  sum(what == 'socket' for what, *_ in fits) >= 3 and sum(what == 'fin' for what, *_ in fits) == 3,
                  [f[:2] for f in fits if f[0] in ('socket', 'fin')])
-    if not CAD:
-        report.skip('the coupon drawn as a solid', 'cadquery is not installed (host/requirements-3d.txt)')
-        return
     size = told.get('size') or [1e9, 1e9, 1e9]
     report.check("the coupon is a valid solid the printer's plate holds",
                  told.get('valid') is True and (told.get('cm3') or 0.0) > 0.0 and max(size[:2]) <= 256.0 and size[2] <= 250.0,
@@ -143,14 +170,11 @@ def test_the_coupon_holds_every_fit_a_step_either_way(report):
 
 
 def test_a_makers_step_becomes_the_model_the_drawing_reads(report):
-    """`tools.render.stepped`, `bells.whole` and `assembled.turned` where the CAD kernel is installed, on a stepped
+    """`tools.render.stepped`, `bells.whole` and `assembled.turned`, on a stepped
     shaft laid as a STEP about x - 60 mm wide for 20 mm, 30 wide for 10 more: read back it stands on its wide end
     with its axis up z; `clipped` takes millimetres off its foot and `longer` lays them into its motor; laid as a
     model named a unit it is a whole unit to the drawing and no other kind's, and the outline it turns is the
     shaft's own."""
-    if not CAD:
-        report.skip("a maker's STEP made a model", 'cadquery is not installed (host/requirements-3d.txt)')
-        return
     told: Any = _told(
         'import os, tempfile, numpy as np, cadquery as cq\n'
         'from tools.render import stepped\n'
@@ -183,7 +207,8 @@ def test_a_makers_step_becomes_the_model_the_drawing_reads(report):
                  and abs((told.get('neck') or 0.0) - 15.0) < 0.1, (told.get('top'), told.get('rim'), told.get('neck')))
 
 
-ROSTER = [test_a_shell_round_a_lattice_carries_the_trial, test_walls_run_the_way_the_loads_do,
+ROSTER = [test_a_piece_built_in_cad_is_told_as_its_faces, test_a_shell_round_a_lattice_carries_the_trial,
+          test_walls_run_the_way_the_loads_do,
           test_a_ribbed_piece_is_a_solid_with_its_fasteners_bored, test_the_coupon_holds_every_fit_a_step_either_way,
           test_a_makers_step_becomes_the_model_the_drawing_reads]
 

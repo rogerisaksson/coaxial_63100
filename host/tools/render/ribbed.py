@@ -15,7 +15,7 @@ is to each moment its loads name alone, N m/rad.
 
 `ribs` lays the shares as the straight ribs a printer draws: each way's lines a pitch apart (PITCH walls), a rib
 along a line wherever that way's share asks at least half a wall there, as thick as it asks in whole lines of the
-nozzle. `solid` is the piece as a CAD solid (CadQuery, `host/requirements-3d.txt`), its print's way up z: the
+nozzle. `solid` is the piece as a CAD solid (CadQuery, `host/requirements.txt`), its print's way up z: the
 kept blocks, the sides' wall and the ribs one plan drawn up through the room's height, every edge that runs up
 the print rounded - the nozzle turns through an arc where a corner would stop it - and the top's edges chamfered,
 which a fillet lying down would overhang.

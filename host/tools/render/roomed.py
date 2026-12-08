@@ -124,11 +124,11 @@ def digest(*parts):
     return sha.hexdigest()[:16]
 
 
-def kept(name, key, make):
-    """{array name: array}: `make()`'s, kept as .cache/rooms/`name`-`key`.npz and read from there after."""
+def kept(name, key, make, folder='rooms'):
+    """{array name: array}: `make()`'s, kept as .cache/`folder`/`name`-`key`.npz and read from there after."""
     import numpy as np
     from machine.body import mechatronics
-    path = os.path.join(os.path.dirname(mechatronics.CACHE), 'rooms', '%s-%s.npz' % (name, key))
+    path = os.path.join(os.path.dirname(mechatronics.CACHE), folder, '%s-%s.npz' % (name.replace(' ', '_'), key))
     if os.path.isfile(path):
         with np.load(path) as got:
             return {k: got[k] for k in got.files}

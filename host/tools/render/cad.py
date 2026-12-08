@@ -1,0 +1,127 @@
+"""Printed pieces built as a CAD program builds them - CadQuery solids on OCCT - told to the drawing.
+
+    solid = cad.turned([(r, y), ...], at=(x, z))            # a closed profile turned about an upright axis, mm
+    solid = cad.sector(r0, r1, b0, b1, y0, y1, at=(x, z))   # an annular sector stood up that axis, mm and deg
+    solid = cad.extruded(loops, y0, y1)                     # closed outlines (x, z) stood from y0 to y1, mm
+    tris = cad.told(solid)                                  # (n, 3, 3) m: its faces, the drawing's frame
+    tris = cad.drawn(name, make, *key)                      # `make()`'s solid told once, kept in .cache/solids
+    cad.stepped(solids, path)                               # the solids as one STEP file
+
+A piece is modelled in millimetres, the scale the kernel's tolerances are made for, in the drawing's own frame: y up
+the robot, a bearing round an upright axis from +x (0 deg) toward +z (90 deg). The piece is built of what a CAD
+program builds of - a profile turned, an outline stood up its print's way, the cuts through it, its edges rounded
+and chamfered - and only its faces are told as triangles, within FINE mm and ANGLE rad of the surface, each face's
+own outward, the corners to DIGITS decimals of a metre, the triangles in one order (sorted by their corners): the
+same solid told in another process is the same list. `drawn` keeps a told piece a build (`roomed.kept`), the
+digest of `key` and of `make`'s own source.
+"""
+import inspect
+import math
+from typing import Any
+
+#: How far a told face's triangles stand off its surface at the most, mm, and how far they turn from it, rad; the
+#: decimals of a metre a told corner keeps - a nanometre: what lies past it differs from one process to the next.
+FINE, ANGLE, DIGITS = 0.02, 0.1, 9
+
+
+def _plane(y0, at=(0.0, 0.0)):
+    """A CadQuery plane at height `y0` mm facing up y, its own u along +z and v along +x, its origin over `at`."""
+    import cadquery as cq
+    return cq.Plane(origin=(at[0], y0, at[1]), xDir=(0.0, 0.0, 1.0), normal=(0.0, 1.0, 0.0))
+
+
+def _uv(r, deg):
+    """A point `r` mm out at the bearing `deg` as the upright plane's (u, v): (z, x)."""
+    return (r * math.sin(math.radians(deg)), r * math.cos(math.radians(deg)))
+
+
+def turned(profile, at=(0.0, 0.0)):
+    """A solid of the closed outline `profile` [(r, y)] mm - r nought or more - turned all round the upright axis
+    through (x, z) = `at` mm."""
+    import cadquery as cq
+    return (cq.Workplane('XY', origin=(at[0], 0.0, at[1])).polyline([(float(p[0]), float(p[1])) for p in profile]).close()
+            .revolve(360.0, (0.0, 0.0, 0.0), (0.0, 1.0, 0.0)))
+
+
+def sector(r0, r1, b0, b1, y0, y1, at=(0.0, 0.0)):
+    """An annular sector from `r0` to `r1` mm round the upright axis at `at`, from bearing `b0` to `b1` deg
+    (counter-clockwise seen from above is +x toward +z), stood from `y0` to `y1` mm; a whole ring where it goes all
+    the way round, a disc where `r0` is nought."""
+    import cadquery as cq
+    span = b1 - b0
+    work = cq.Workplane(_plane(y0, at))
+    if span >= 360.0 - 1e-9:
+        ring = work.circle(r1) if r0 <= 0.0 else work.circle(r1).circle(r0)
+        return ring.extrude(y1 - y0)
+    mid = b0 + 0.5 * span
+    if r0 <= 0.0:
+        wire = work.moveTo(0.0, 0.0).lineTo(*_uv(r1, b0)).threePointArc(_uv(r1, mid), _uv(r1, b1)).close()
+    else:
+        wire = (work.moveTo(*_uv(r0, b0)).lineTo(*_uv(r1, b0)).threePointArc(_uv(r1, mid), _uv(r1, b1))
+                .lineTo(*_uv(r0, b1)).threePointArc(_uv(r0, mid), _uv(r0, b0)).close())
+    return wire.extrude(y1 - y0)
+
+
+def extruded(loops, y0, y1):
+    """The face of closed outlines `loops` - each [('line', p, q) | ('arc', p, m, q)] in (x, z) mm, the first the
+    outer, the rest holes - stood from `y0` to `y1` mm up y."""
+    import cadquery as cq
+    plane = _plane(y0)
+
+    def wire(loop):
+        edges = []
+        for seg in loop:
+            pts = [cq.Vector(*plane.toWorldCoords((float(p[1]), float(p[0])))) for p in seg[1:]]
+            edges.append(cq.Edge.makeLine(*pts) if seg[0] == 'line' else cq.Edge.makeThreePointArc(*pts))
+        return cq.Wire.assembleEdges(edges)
+    face = cq.Face.makeFromWires(wire(loops[0]), [wire(loop) for loop in loops[1:]])
+    return cq.Workplane(plane).add(cq.Solid.extrudeLinear(face, cq.Vector(0.0, y1 - y0, 0.0)))
+
+
+def told(solid):
+    """(n, 3, 3) m: the faces of `solid` (a CadQuery Workplane or Shape, mm) as triangles, each face's own
+    outward, within FINE mm and ANGLE rad of it, sorted by their corners."""
+    import cadquery as cq
+    import numpy as np
+    from cadquery.occ_impl import shapes
+    occ: Any = shapes                                    # the kernel's names as CadQuery's own tessellation reads them
+    vals = solid.vals() if hasattr(solid, 'vals') else [solid]
+    shape = vals[0] if len(vals) == 1 else cq.Compound.makeCompound(vals)
+    occ.BRepMesh_IncrementalMesh(shape.wrapped, FINE, False, ANGLE, False)
+    out = []
+    for face in shape.Faces():
+        loc = occ.TopLoc_Location()
+        poly = occ.BRep_Tool.Triangulation_s(face.wrapped, loc)
+        if poly is None:
+            continue
+        move = loc.Transformation()
+        nodes = np.array([(p.X(), p.Y(), p.Z()) for p in
+                          (poly.Node(i).Transformed(move) for i in range(1, poly.NbNodes() + 1))], float)
+        flip = face.wrapped.Orientation() == occ.TopAbs_Orientation.TopAbs_REVERSED
+        index = np.array([(t.Value(1), t.Value(3), t.Value(2)) if flip else (t.Value(1), t.Value(2), t.Value(3))
+                          for t in poly.Triangles()], int) - 1
+        out.append(nodes[index])
+    if not out:
+        return np.zeros((0, 3, 3))
+    tris = np.round(1e-3 * np.concatenate(out), DIGITS) + 0.0   # the kernel's last bits and signed noughts let go
+    return tris[np.lexsort(tris.reshape(len(tris), 9).T[::-1])]
+
+
+def drawn(name, make, *key):
+    """(n, 3, 3) m: `told(make())`, kept a build as .cache/solids/`name`-<digest>.npz - the digest of `key` and of
+    `make`'s own source - and read from there after."""
+    from tools.render import roomed
+    try:
+        source: object = inspect.getsource(make)
+    except (OSError, TypeError):                         # no file to read it from: its compiled code instead
+        code = make.__code__
+        source = (code.co_code, repr(code.co_consts), code.co_names)
+    return roomed.kept(name, roomed.digest(source, FINE, ANGLE, DIGITS, *key), lambda: {'tris': told(make())},
+                       folder='solids')['tris']
+
+
+def stepped(solids, path):
+    """Write `solids` (CadQuery Workplanes or Shapes, mm) to `path` as one STEP file."""
+    import cadquery as cq
+    shapes = [s.val() if hasattr(s, 'val') else s for s in solids]
+    cq.exporters.export(cq.Workplane('XY').newObject(shapes), path, exportType='STEP')
