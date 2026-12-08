@@ -1,4 +1,5 @@
 """Lit 3D Braille mesh rasterizer on a GPU (wgpu) with 4x RGSS (4-rooks) sub-dot FSAA."""
+import threading
 from typing import Any
 import weakref
 
@@ -201,16 +202,17 @@ def _destroy(*items):
 
 def _release_lit(state):
     """Destroy a LitRaster's GPU buffers and textures once, at close() or GC/exit."""
-    uniform, mesh, targets = state
-    for old in targets.values():
-        _destroy(*old)
-    targets.clear()
-    buffers, indices, _count = mesh
-    _destroy(*buffers, indices)
-    state[1] = ((), None, 0)
-    if uniform is not None:
-        state[0] = None
-        _destroy(uniform)
+    with state[3]:
+        uniform, mesh, targets, _lock = state
+        for old in targets.values():
+            _destroy(*old)
+        targets.clear()
+        buffers, indices, _count = mesh
+        _destroy(*buffers, indices)
+        state[1] = ((), None, 0)
+        if uniform is not None:
+            state[0] = None
+            _destroy(uniform)
 
 
 class LitRaster:
@@ -270,7 +272,8 @@ class LitRaster:
                 {'format': wgpu.TextureFormat.rgba8unorm}]})
         self._mesh: tuple = ((), None, 0)
         self._targets: dict = {}
-        self._state: list = [self.uniform, self._mesh, self._targets]
+        self._lock = threading.RLock()
+        self._state: list = [self.uniform, self._mesh, self._targets, self._lock]
         self._finalizer = weakref.finalize(self, _release_lit, self._state)
 
     def _upload(self, arrays, index):
@@ -329,8 +332,9 @@ class LitRaster:
         return got
 
     def close(self):
-        self._finalizer()
-        self._mesh = ((), None, 0)
+        with self._lock:
+            self._finalizer()
+            self._mesh = ((), None, 0)
 
     def __enter__(self):
         return self
@@ -361,55 +365,58 @@ class LitRaster:
             v = np.asarray(v, float)
             return v / np.linalg.norm(v)
 
-        mf = tuple(np.asarray(m, float).ravel())
-        self.device.queue.write_buffer(self.uniform, 0, np.concatenate([
-            np.asarray(mf[0:3] + (0.0,) + mf[3:6] + (0.0,) + mf[6:9] + (0.0,)),
-            [cam['cx'], cam['cy'], cam['scale'], cam.get('aspect', 0.5),
-             distance, width, height, 1.0 if use_fsaa else 0.0,
-             near, 1.0 / max(1e-6, near - far), LAYER_M, 0.0],
-            list(centre) + [0.0], list(unit(key)) + [0.0], list(unit(fill)) + [GLOSS]])
-            .astype(np.float32).tobytes())
-        buffers, indices, count = self._upload([pos_c, nrm_c, uv_c, mat_c], idx_c)
-        depth_t, colour_t, z_t, depth_hi, colour_hi, res_group = self._targets_for(
-            width, height, use_fsaa)
-        encoder = self.device.create_command_encoder()
-        clear = {'load_op': wgpu.LoadOp.clear, 'store_op': wgpu.StoreOp.store,
-                 'clear_value': (0, 0, 0, 0)}
-        if use_fsaa:
-            assert depth_hi is not None and colour_hi is not None and res_group is not None
-            tgt_d, tgt_c = depth_hi, colour_hi
-        else:
-            tgt_d, tgt_c = depth_t, colour_t
-        rp = encoder.begin_render_pass(
-            color_attachments=[dict(clear, view=tgt_d.create_view()),
-                               dict(clear, view=tgt_c.create_view())],
-            depth_stencil_attachment={'view': z_t.create_view(), 'depth_clear_value': 1.0,
-                                      'depth_load_op': wgpu.LoadOp.clear,
-                                      'depth_store_op': wgpu.StoreOp.store})
-        rp.set_pipeline(self.pipeline)
-        rp.set_bind_group(0, self.group)
-        for k, buffer in enumerate(buffers):
-            rp.set_vertex_buffer(k, buffer)
-        rp.set_index_buffer(indices, wgpu.IndexFormat.uint32)
-        if use_fsaa:
-            for s in range(4):
-                ox, oy = (s & 1) * width, (s >> 1) * height
-                rp.set_viewport(ox, oy, width, height, 0.0, 1.0)
-                rp.set_scissor_rect(ox, oy, width, height)
-                rp.draw_indexed(count, 1, 0, 0, s)
-        else:
-            rp.draw_indexed(count)
-        rp.end()
-        if use_fsaa:
-            assert res_group is not None
-            rp_res = encoder.begin_render_pass(
-                color_attachments=[dict(clear, view=depth_t.create_view()),
-                                   dict(clear, view=colour_t.create_view())])
-            rp_res.set_pipeline(self.res_pipeline)
-            rp_res.set_bind_group(0, res_group)
-            rp_res.draw(3)
-            rp_res.end()
-        self.device.queue.submit([encoder.finish()])
-        depth = _read(self.device.queue, depth_t, width, height, np.float32)
-        colour = _read(self.device.queue, colour_t, width, height, np.uint8)
+        with self._lock:
+            if self._state[0] is None:
+                raise RigError('the lit raster is closed')
+            mf = tuple(np.asarray(m, float).ravel())
+            self.device.queue.write_buffer(self.uniform, 0, np.concatenate([
+                np.asarray(mf[0:3] + (0.0,) + mf[3:6] + (0.0,) + mf[6:9] + (0.0,)),
+                [cam['cx'], cam['cy'], cam['scale'], cam.get('aspect', 0.5),
+                 distance, width, height, 1.0 if use_fsaa else 0.0,
+                 near, 1.0 / max(1e-6, near - far), LAYER_M, 0.0],
+                list(centre) + [0.0], list(unit(key)) + [0.0], list(unit(fill)) + [GLOSS]])
+                .astype(np.float32).tobytes())
+            buffers, indices, count = self._upload([pos_c, nrm_c, uv_c, mat_c], idx_c)
+            depth_t, colour_t, z_t, depth_hi, colour_hi, res_group = self._targets_for(
+                width, height, use_fsaa)
+            encoder = self.device.create_command_encoder()
+            clear = {'load_op': wgpu.LoadOp.clear, 'store_op': wgpu.StoreOp.store,
+                     'clear_value': (0, 0, 0, 0)}
+            if use_fsaa:
+                assert depth_hi is not None and colour_hi is not None and res_group is not None
+                tgt_d, tgt_c = depth_hi, colour_hi
+            else:
+                tgt_d, tgt_c = depth_t, colour_t
+            rp = encoder.begin_render_pass(
+                color_attachments=[dict(clear, view=tgt_d.create_view()),
+                                   dict(clear, view=tgt_c.create_view())],
+                depth_stencil_attachment={'view': z_t.create_view(), 'depth_clear_value': 1.0,
+                                          'depth_load_op': wgpu.LoadOp.clear,
+                                          'depth_store_op': wgpu.StoreOp.store})
+            rp.set_pipeline(self.pipeline)
+            rp.set_bind_group(0, self.group)
+            for k, buffer in enumerate(buffers):
+                rp.set_vertex_buffer(k, buffer)
+            rp.set_index_buffer(indices, wgpu.IndexFormat.uint32)
+            if use_fsaa:
+                for s in range(4):
+                    ox, oy = (s & 1) * width, (s >> 1) * height
+                    rp.set_viewport(ox, oy, width, height, 0.0, 1.0)
+                    rp.set_scissor_rect(ox, oy, width, height)
+                    rp.draw_indexed(count, 1, 0, 0, s)
+            else:
+                rp.draw_indexed(count)
+            rp.end()
+            if use_fsaa:
+                assert res_group is not None
+                rp_res = encoder.begin_render_pass(
+                    color_attachments=[dict(clear, view=depth_t.create_view()),
+                                       dict(clear, view=colour_t.create_view())])
+                rp_res.set_pipeline(self.res_pipeline)
+                rp_res.set_bind_group(0, res_group)
+                rp_res.draw(3)
+                rp_res.end()
+            self.device.queue.submit([encoder.finish()])
+            depth = _read(self.device.queue, depth_t, width, height, np.float32)
+            colour = _read(self.device.queue, colour_t, width, height, np.uint8)
         return depth, colour.reshape(height, width, 4)

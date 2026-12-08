@@ -317,8 +317,13 @@ def launch(args):
     if warming is not None:
         warming.start()
     started = _launched(args, drawing, (warming, held))
-    if started is None and drawing is not None:
-        drawing.close()
+    if started is None:
+        if warming is not None:
+            warming.join()
+        if held.get('crew') is not None:
+            held['crew'].close()
+        if drawing is not None:
+            drawing.close()
     return started
 
 

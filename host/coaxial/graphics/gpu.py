@@ -6,6 +6,8 @@ processes. The GPU draws the dot raster - `engine.raster`'s contract, 100 ms -> 
 (`crew.cells`). Against the CPU raster: 0-2 of 11 000 cells' dots differ, where coplanar
 faces tie and f32 rounds another way than f64. COAXIAL_GPU=0 keeps every frame on the CPU.
 """
+import threading
+
 from coaxial.errors import RigError
 from coaxial.graphics.card import adapter, device_of
 from coaxial.graphics import crew as crewmod
@@ -126,6 +128,7 @@ class GpuRaster:
             'binding': 0, 'resource': {'buffer': self.uniform, 'offset': 0, 'size': 96}}])
         self._targets = {}
         self._closed = False
+        self._lock = threading.RLock()
 
     def _targets_for(self, width, height):
         got = self._targets.get((width, height))
@@ -144,12 +147,13 @@ class GpuRaster:
         return got
 
     def close(self):
-        for old in self._targets.values():
-            _destroy(*old)
-        self._targets.clear()
-        if not self._closed:
-            self._closed = True
-            _destroy(self.corners, self.flags, self.uniform)
+        with self._lock:
+            for old in self._targets.values():
+                _destroy(*old)
+            self._targets.clear()
+            if not self._closed:
+                self._closed = True
+                _destroy(self.corners, self.flags, self.uniform)
 
     def __enter__(self):
         return self
@@ -179,32 +183,35 @@ class GpuRaster:
         from coaxial.model.blocks import numpy as np
         width, height, distance = cam['width'], cam['height'], cam['distance']
         near, far = 1.0 / (distance - self.reach), 1.0 / (distance + self.reach)
-        queue = self.device.queue
-        queue.write_buffer(self.uniform, 0, np.array(
-            [m[0], m[1], m[2], 0.0, m[3], m[4], m[5], 0.0, m[6], m[7], m[8], 0.0,
-             cam['cx'], cam['cy'], cam['scale'], cam.get('aspect', 0.5),
-             distance, width, height, 0.0, near, 1.0 / (near - far), 0.0, 0.0],
-            np.float32).tobytes())
-        queue.write_buffer(self.flags, 0, self._face_flags(m, beam, sun_min).tobytes())
-        depth_t, flag_t, z_t = self._targets_for(width, height)
-        encoder = self.device.create_command_encoder()
-        colour = {'load_op': wgpu.LoadOp.clear, 'store_op': wgpu.StoreOp.store,
-                  'clear_value': (0, 0, 0, 0)}
-        rp = encoder.begin_render_pass(
-            color_attachments=[dict(colour, view=depth_t.create_view()),
-                               dict(colour, view=flag_t.create_view())],
-            depth_stencil_attachment={'view': z_t.create_view(), 'depth_clear_value': 1.0,
-                                      'depth_load_op': wgpu.LoadOp.clear,
-                                      'depth_store_op': wgpu.StoreOp.store})
-        rp.set_pipeline(self.pipeline)
-        rp.set_bind_group(0, self.group)
-        rp.set_vertex_buffer(0, self.corners)
-        rp.set_vertex_buffer(1, self.flags)
-        rp.draw(self.count)
-        rp.end()
-        queue.submit([encoder.finish()])
-        depth = _read(queue, depth_t, width, height, np.float32)
-        flags = _read(queue, flag_t, width, height, np.uint32)
+        with self._lock:
+            if self._closed:
+                raise RigError('the GPU raster is closed')
+            queue = self.device.queue
+            queue.write_buffer(self.uniform, 0, np.array(
+                [m[0], m[1], m[2], 0.0, m[3], m[4], m[5], 0.0, m[6], m[7], m[8], 0.0,
+                 cam['cx'], cam['cy'], cam['scale'], cam.get('aspect', 0.5),
+                 distance, width, height, 0.0, near, 1.0 / (near - far), 0.0, 0.0],
+                np.float32).tobytes())
+            queue.write_buffer(self.flags, 0, self._face_flags(m, beam, sun_min).tobytes())
+            depth_t, flag_t, z_t = self._targets_for(width, height)
+            encoder = self.device.create_command_encoder()
+            colour = {'load_op': wgpu.LoadOp.clear, 'store_op': wgpu.StoreOp.store,
+                      'clear_value': (0, 0, 0, 0)}
+            rp = encoder.begin_render_pass(
+                color_attachments=[dict(colour, view=depth_t.create_view()),
+                                   dict(colour, view=flag_t.create_view())],
+                depth_stencil_attachment={'view': z_t.create_view(), 'depth_clear_value': 1.0,
+                                          'depth_load_op': wgpu.LoadOp.clear,
+                                          'depth_store_op': wgpu.StoreOp.store})
+            rp.set_pipeline(self.pipeline)
+            rp.set_bind_group(0, self.group)
+            rp.set_vertex_buffer(0, self.corners)
+            rp.set_vertex_buffer(1, self.flags)
+            rp.draw(self.count)
+            rp.end()
+            queue.submit([encoder.finish()])
+            depth = _read(queue, depth_t, width, height, np.float32)
+            flags = _read(queue, flag_t, width, height, np.uint32)
         return depth, (flags & 1).astype(np.uint8), ((flags >> 1) & 1).astype(np.uint8)
 
 
@@ -223,6 +230,7 @@ class GpuCrew:
         self.device = device_of(found)
         self.art = art
         self.name = found.info.get('device', 'GPU')
+        self._lock = threading.RLock()
         #: id -> (solid, its GpuRaster): the solid held so its id stays its own.
         self.rasters: dict | None = {}
         try:
@@ -236,28 +244,30 @@ class GpuCrew:
         self._frame = None
 
     def _raster_of(self, solid):
-        if self.rasters is None:
-            raise RigError('the crew is closed')
-        got = self.rasters.get(id(solid))
-        if got is None or got[0] is not solid:
-            if got is not None:
-                got[1].close()
-            if len(self.rasters) >= SOLIDS_KEPT:
-                for _solid, raster in self.rasters.values():
-                    raster.close()
-                self.rasters.clear()
-            got = self.rasters[id(solid)] = (solid, GpuRaster(solid, self.device))
-        return got[1]
+        with self._lock:
+            if self.rasters is None:
+                raise RigError('the crew is closed')
+            got = self.rasters.get(id(solid))
+            if got is None or got[0] is not solid:
+                if got is not None:
+                    got[1].close()
+                if len(self.rasters) >= SOLIDS_KEPT:
+                    for _solid, raster in self.rasters.values():
+                        raster.close()
+                    self.rasters.clear()
+                got = self.rasters[id(solid)] = (solid, GpuRaster(solid, self.device))
+            return got[1]
 
     def holds(self, solid):
         """Always: a solid not on the card yet is uploaded when it is drawn."""
         return self.rasters is not None
 
     def close(self):
-        rasters, self.rasters = self.rasters, None
-        if rasters is not None:
-            for _solid, raster in rasters.values():
-                raster.close()
+        with self._lock:
+            rasters, self.rasters = self.rasters, None
+            if rasters is not None:
+                for _solid, raster in rasters.values():
+                    raster.close()
 
     def __enter__(self):
         return self
@@ -268,30 +278,34 @@ class GpuCrew:
 
     def submit(self, solid, m, cam, beam, sun_min, shading):
         """This frame, drawn: the GPU's raster, folded and shaded here."""
-        if self.pending:
-            raise RigError('a frame is in flight; collect it first')
-        depth, top, sun = self._raster_of(solid).raster(m, engine.fine(cam), beam, sun_min)
-        self._frame = crewmod.cells(depth, top, sun, m, cam, (0, cam['height']), shading,
-                                    self.art)
-        self.pending = 1
+        with self._lock:
+            if self.pending:
+                raise RigError('a frame is in flight; collect it first')
+            depth, top, sun = self._raster_of(solid).raster(m, engine.fine(cam), beam, sun_min)
+            self._frame = crewmod.cells(depth, top, sun, m, cam, (0, cam['height']), shading,
+                                        self.art)
+            self.pending = 1
 
     def collect(self):
         """The frame `submit` drew, as `Crew.collect` hands it over."""
-        if not self.pending:
-            raise RigError('nothing is in flight')
-        self.pending = 0
-        frame, self._frame = self._frame, None
-        return frame
+        with self._lock:
+            if not self.pending:
+                raise RigError('nothing is in flight')
+            self.pending = 0
+            frame, self._frame = self._frame, None
+            return frame
 
     def raster(self, solid, m, cam, beam=None, sun_min=0.0):
         """(depth, top, sun, coverage, reached) at cell resolution for the whole frame."""
-        self.submit(solid, m, cam, beam, sun_min, None)
-        return self.collect()
+        with self._lock:
+            self.submit(solid, m, cam, beam, sun_min, None)
+            return self.collect()
 
     def frame(self, solid, m, cam, beam, sun_min, shading):
         """(depth, coverage, reached, classes, levels, bare, seed) for the whole frame."""
-        self.submit(solid, m, cam, beam, sun_min, shading)
-        return self.collect()
+        with self._lock:
+            self.submit(solid, m, cam, beam, sun_min, shading)
+            return self.collect()
 
 
 def card_crew(solids=(), art=None):

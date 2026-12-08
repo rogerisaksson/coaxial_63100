@@ -220,29 +220,75 @@ def test_fsaa_braille_and_gpu_cpu_parity(report):
 
     ad = card.adapter()
     if ad is not None:
-        lr = gpu.LitRaster(found=ad)
-        d_g4, c_g4 = lr.raster(pos, nrm, uvs, mats, idx, m_v, fine, tuple(pose['at']),
-                               quadcopter.REACH)
-        cg, cc = d_g4 > 0, d_c4 > 0
-        jacc = float((cg & cc).sum()) / float(max(1, (cg | cc).sum()))
-        both = cg & cc
-        rgb_mad = float(np.mean(np.abs(c_g4[both, :3].astype(float) - c_c4[both, :3].astype(float))))
-        report.check('GPU LitRaster 4x FSAA agrees with C11 4x FSAA (Jaccard > 0.97, RGB MAD < 2.0)',
-                     jacc > 0.97 and rgb_mad < 2.0,
-                     'jaccard=%.4f rgb_mad=%.2f' % (jacc, rgb_mad))
-        p_q = np.array([[-0.4, -0.4, 0.0], [0.4, -0.4, 0.0], [-0.4, 0.4, 0.0], [0.4, 0.4, 0.0]])
-        n_q = np.array([[0.0, 0.0, 1.0]] * 4)
-        u_q, m_q = np.zeros((4, 2)), np.full(4, lit.paint((180, 210, 240)), np.uint32)
-        f_small = engine.fine(engine.camera(20, 10, 1.0, distance=3.0))
-        d_e, _ = lr.raster(p_q[:0], n_q[:0], u_q[:0], m_q[:0], np.zeros((0, 3), np.int32),
-                           np.eye(3), f_small, (0.0, 0.0, 0.0), 1.0)
-        d_t1, _ = lr.raster(p_q, n_q, u_q, m_q, np.array([[0, 1, 2]], np.int32),
-                            np.eye(3), f_small, (0.0, 0.0, 0.0), 1.0)
-        d_t2, _ = lr.raster(p_q, n_q, u_q, m_q, np.array([[1, 3, 2]], np.int32),
-                            np.eye(3), f_small, (0.0, 0.0, 0.0), 1.0)
-        report.check('GPU LitRaster accepts (3, 3) view, empty mesh, and updated same-size index buffer',
-                     int((d_e > 0).sum()) == 0 and int((d_t1 > 0).sum()) > 0
-                     and int((d_t2 > 0).sum()) > 0 and not np.array_equal(d_t1 > 0, d_t2 > 0))
+        with gpu.LitRaster(found=ad) as lr:
+            d_g4, c_g4 = lr.raster(pos, nrm, uvs, mats, idx, m_v, fine, tuple(pose['at']),
+                                   quadcopter.REACH)
+            cg, cc = d_g4 > 0, d_c4 > 0
+            jacc = float((cg & cc).sum()) / float(max(1, (cg | cc).sum()))
+            both = cg & cc
+            rgb_mad = float(np.mean(np.abs(c_g4[both, :3].astype(float) - c_c4[both, :3].astype(float))))
+            report.check('GPU LitRaster 4x FSAA agrees with C11 4x FSAA (Jaccard > 0.97, RGB MAD < 2.0)',
+                         jacc > 0.97 and rgb_mad < 2.0,
+                         'jaccard=%.4f rgb_mad=%.2f' % (jacc, rgb_mad))
+            p_q = np.array([[-0.4, -0.4, 0.0], [0.4, -0.4, 0.0], [-0.4, 0.4, 0.0], [0.4, 0.4, 0.0]])
+            n_q = np.array([[0.0, 0.0, 1.0]] * 4)
+            u_q, m_q = np.zeros((4, 2)), np.full(4, lit.paint((180, 210, 240)), np.uint32)
+            f_small = engine.fine(engine.camera(20, 10, 1.0, distance=3.0))
+            d_e, _ = lr.raster(p_q[:0], n_q[:0], u_q[:0], m_q[:0], np.zeros((0, 3), np.int32),
+                               np.eye(3), f_small, (0.0, 0.0, 0.0), 1.0)
+            d_t1, _ = lr.raster(p_q, n_q, u_q, m_q, np.array([[0, 1, 2]], np.int32),
+                                np.eye(3), f_small, (0.0, 0.0, 0.0), 1.0)
+            d_t2, _ = lr.raster(p_q, n_q, u_q, m_q, np.array([[1, 3, 2]], np.int32),
+                                np.eye(3), f_small, (0.0, 0.0, 0.0), 1.0)
+            report.check('GPU LitRaster accepts (3, 3) view, empty mesh, and updated same-size index buffer',
+                         int((d_e > 0).sum()) == 0 and int((d_t1 > 0).sum()) > 0
+                         and int((d_t2 > 0).sum()) > 0 and not np.array_equal(d_t1 > 0, d_t2 > 0))
+            import threading
+            import time
+            errs = []
+            f_alt = engine.fine(engine.camera(28, 14, 1.0, distance=3.0))
+
+            def worker_resize(cam_arg):
+                try:
+                    for _ in range(12):
+                        lr.raster(p_q, n_q, u_q, m_q, np.array([[0, 1, 2], [1, 3, 2]], np.int32),
+                                  np.eye(3), cam_arg, (0.0, 0.0, 0.0), 1.0)
+                except BaseException as exc:
+                    errs.append(repr(exc))
+
+            ts = [threading.Thread(target=worker_resize, args=(c,)) for c in (f_small, f_alt)]
+            for t in ts:
+                t.start()
+            for t in ts:
+                t.join(timeout=10.0)
+            from terminal import stand
+            stand.warm()
+            sv = stand.fresh(time.monotonic() - 20.0)
+            stop_s = threading.Event()
+
+            def spin_stand():
+                try:
+                    while not stop_s.is_set():
+                        stand.turntable(sv, 52, 18)
+                except BaseException as exc:
+                    errs.append(repr(exc))
+                    stop_s.set()
+
+            td = threading.Thread(target=spin_stand, daemon=True)
+            td.start()
+            for _ in range(4):
+                stand.warm()
+            stop_s.set()
+            td.join(timeout=5.0)
+            stand.close()
+        closed_err = False
+        try:
+            lr.raster(p_q, n_q, u_q, m_q, np.array([[0, 1, 2]], np.int32),
+                      np.eye(3), f_small, (0.0, 0.0, 0.0), 1.0)
+        except Exception:
+            closed_err = True
+        report.check('GPU LitRaster and stand.warm serialize concurrent resize and reject closed raster',
+                     not errs and closed_err, (errs, closed_err))
 
 
 ROSTER = (test_the_floor_is_laid_at_once, test_wave7_c_kernels_match_python,

@@ -7,6 +7,7 @@
     threading.Thread(target=stand.warm).start()   # its solids, off the frame loop
 """
 import math
+import threading
 import time
 
 from terminal.ui import glitch
@@ -115,41 +116,47 @@ def turntable(view, width=52, height=18):
     lights it: camera straight down the axis, no horizon - and in turn the robot, standing, and the
     quad, hovering.
     """
-    if not _STAGE['ready']:
-        return ''
-    elapsed = time.monotonic() - view['opened']
-    acts, half = ((BOARD_S, _draw), (ROBOT_S, _robot), (QUAD_S, _quad)), TORN_S / 2.0
-    if _STAGE.get('lit') is None or elapsed < half:
-        return _draw(view, width, height)
-    into, act = elapsed % sum(seconds for seconds, _draws in acts), 0
-    while into >= acts[act][0]:
-        into, act = into - acts[act][0], act + 1
-    seconds, draws = acts[act]
-    if half <= into < seconds - half:
-        return draws(view, width, height)
-    # torn in from the act before, or out to the one after
-    old, new, k = ((acts[act - 1][1], draws, 0.5 + into / TORN_S) if into < half else
-                   (draws, acts[(act + 1) % len(acts)][1], (into - seconds + half) / TORN_S))
-    return '\n'.join(glitch.torn(old(view, width, height).split('\n'),
-                                 new(view, width, height).split('\n'), k, int(elapsed * 30)))
+    with _LOCK:
+        if not _STAGE['ready']:
+            return ''
+        elapsed = time.monotonic() - view['opened']
+        acts, half = ((BOARD_S, _draw), (ROBOT_S, _robot), (QUAD_S, _quad)), TORN_S / 2.0
+        if _STAGE.get('lit') is None or elapsed < half:
+            return _draw(view, width, height)
+        into, act = elapsed % sum(seconds for seconds, _draws in acts), 0
+        while into >= acts[act][0]:
+            into, act = into - acts[act][0], act + 1
+        seconds, draws = acts[act]
+        if half <= into < seconds - half:
+            return draws(view, width, height)
+        # torn in from the act before, or out to the one after
+        old, new, k = ((acts[act - 1][1], draws, 0.5 + into / TORN_S) if into < half else
+                       (draws, acts[(act + 1) % len(acts)][1], (into - seconds + half) / TORN_S))
+        return '\n'.join(glitch.torn(old(view, width, height).split('\n'),
+                                     new(view, width, height).split('\n'), k, int(elapsed * 30)))
 
 
-def _robot(view, width, height):
+_UNSET = object()
+
+
+def _robot(view, width, height, lit=_UNSET):
     """The robot's standing on the stand, turning as the board turns."""
     from coaxial.graphics import gynoid, likeness
     from machine.body import figure
+    use_lit = _STAGE.get('lit') if lit is _UNSET else lit
     return '\n'.join(gynoid.render(figure.stand(), width, height,
-                                    yaw=(view['spun'] * TURN_DPS) % 360.0, lit=_STAGE['lit'],
+                                    yaw=(view['spun'] * TURN_DPS) % 360.0, lit=use_lit,
                                     like=likeness.FOUND, own_head=True, built=True,
                                     root=((0.0, figure.standing(), 0.0), figure.IDENT)))
 
 
-def _quad(view, width, height):
+def _quad(view, width, height, lit=_UNSET):
     """The quad on the stand, alone: in a hover, leant round as an orbit leans it, and once over
     its nose; seen turning as the board turns."""
     from coaxial.graphics import quadcopter
     from machine.aircraft import aerobatics, quad
     from machine.body.figure import mul, rx, rz
+    use_lit = _STAGE.get('lit') if lit is _UNSET else lit
     t = time.monotonic() - view['opened']
     into = t % (BOARD_S + ROBOT_S + QUAD_S) - BOARD_S - ROBOT_S
     lean, round_ = math.radians(LEAN_DEG), math.tau * t / LEAN_S
@@ -159,42 +166,72 @@ def _quad(view, width, height):
     return '\n'.join(quadcopter.render(
         {'turn': turn, 'at': (0.0, 0.0, 0.0)}, [(hover * t, hover, CAN_C, BOARD_C)] * 4, width,
         height, yaw=(view['spun'] * TURN_DPS) % 360.0, pitch=LOOK_DEG, reach=REACH_M,
-        lit=_STAGE['lit'], world=False))
+        lit=use_lit, world=False))
 
 
-def _draw(view, width, height):
+def _draw(view, width, height, crew=_UNSET):
     from coaxial.graphics import wireframe
 
+    use_crew = _STAGE.get('crew') if crew is _UNSET else crew
     return wireframe.render(view['pose'], width, height, zoom=view['zoom'],
                             horizon=False, tip=0.0, lift=0.5,
-                            least=wireframe.CREW_LEAST, crew=_STAGE.get('crew'))
+                            least=wireframe.CREW_LEAST, crew=use_crew)
 
 
 #: The turntable's solids build off the frame loop: the page is up in the
 #: import's 0.3 s and the board arrives when the parse and two decimations
 #: are done; drawn inline, the first frame waited 2.0 s, the parse twice.
 _STAGE: dict = {'ready': False}
+_LOCK = threading.RLock()
 
 
 def warm():
     """The stand's solids built, and the robot and the quad once on the card where one answers."""
+    with _LOCK:
+        if _STAGE['ready'] or _STAGE.get('warming'):
+            return
+        _STAGE['warming'] = True
+        gen = _STAGE.get('gen', 0)
+    crew = lit = None
     try:
-        _draw({'pose': (0.0, 0.0, 0.0, 1.0), 'zoom': SWELL_FROM}, 8, 4)
+        _draw({'pose': (0.0, 0.0, 0.0, 1.0), 'zoom': SWELL_FROM}, 8, 4, crew=None)
         # On the card where one answers: 64 ms a frame at 52x18 on the CPU.
         from coaxial.graphics import card, gpu, shading
-        _STAGE['crew'] = gpu.card_crew(art=shading._face())
+        crew = gpu.card_crew(art=shading._face())
         found = card.adapter()
         if found is not None:
-            _STAGE['lit'] = gpu.LitRaster(found=found)
-            _robot({'opened': time.monotonic(), 'spun': 0.0}, 8, 4)
-            _quad({'opened': time.monotonic(), 'spun': 0.0}, 8, 4)
-    finally:
-        _STAGE['ready'] = True
+            lit = gpu.LitRaster(found=found)
+            _robot({'opened': time.monotonic(), 'spun': 0.0}, 8, 4, lit=lit)
+            _quad({'opened': time.monotonic(), 'spun': 0.0}, 8, 4, lit=lit)
+    except BaseException:
+        for item in (crew, lit):
+            if item is not None:
+                item.close()
+        with _LOCK:
+            _STAGE['warming'] = False
+            if _STAGE.get('gen', 0) == gen:
+                _STAGE['ready'] = True
+        raise
+    stale = []
+    with _LOCK:
+        _STAGE['warming'] = False
+        if _STAGE.get('gen', 0) != gen:
+            stale = [crew, lit]
+        else:
+            stale = [_STAGE.get('crew'), _STAGE.get('lit')]
+            _STAGE['crew'], _STAGE['lit'] = crew, lit
+            _STAGE['ready'] = True
+    for item in stale:
+        if item is not None and item is not _STAGE.get('crew') and item is not _STAGE.get('lit'):
+            item.close()
 
 
 def close():
     """Release GPU resources cached on the front page stand."""
-    for key in ('crew', 'lit'):
-        item = _STAGE.pop(key, None)
+    with _LOCK:
+        _STAGE['gen'] = _STAGE.get('gen', 0) + 1
+        _STAGE['ready'] = False
+        items = [_STAGE.pop(key, None) for key in ('crew', 'lit')]
+    for item in items:
         if item is not None:
             item.close()
