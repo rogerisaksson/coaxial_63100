@@ -124,6 +124,19 @@ print('\n'.join(tomllib.load(open(r'HOST_PATH\pyproject.toml', 'rb'))['build-sys
         }
     }
 
+    # The face rounds against robot_face_1 (host/requirements-face.txt): every package there rides
+    # requirements.txt at the same floor, so a lack here is a todo, never an install of its own.
+    $faceReq = Join-Path $Host_ 'requirements-face.txt'
+    if ($present -and (Test-Path $faceReq)) {
+        $lacksFace = Invoke-Host -Python $Python -Arguments ($probe + $faceReq)
+        if (($LASTEXITCODE -eq 0) -and [string]::IsNullOrWhiteSpace($lacksFace)) {
+            Write-Item 'requirements-face' 'ok' 'all present'
+        } else {
+            Write-Item 'requirements-face' 'missing' ('the face rounds against robot_face_1: ' + $lacksFace)
+            Add-Todo 'python -m pip install -r host/requirements-face.txt -c host/constraints.txt   (the face rounds)'
+        }
+    }
+
     # Required: every script, test and view imports the installed packages
     # (nothing sets sys.path); pyproject also hands out `coaxial`, `coaxial-dbg`
     # and `coaxial-mcp` as commands.

@@ -244,9 +244,41 @@ def test_face_pipeline_and_commercial_fdm_print_optimizer(report):
                       'tops': (orig_top, active_top, restored_top)})
 
 
+def test_the_face_round_reads_what_it_is_shown(report):
+    """face_diffs, face_eyes, face_gaps' midline and face_rules on pictures and footprints laid here."""
+    import numpy as np
+    from tools.render import face_diffs, face_eyes, face_gaps, face_rules
+    ref = np.full((60, 80, 3), 230.0)
+    ours = ref.copy()
+    ref[20:40, 20:50], ours[20:40, 23:53] = 30.0, 30.0
+    _overlaid, seen = face_diffs.overlay(ref, ours)
+    report.check('a dark block moved 3 px: edges only in each picture, and edges in both',
+                 seen['edges_only_ref'] > 0 and seen['edges_only_ours'] > 0 and seen['edges_both'] > 0, seen)
+    yy, xx = np.mgrid[:150, :200]
+    lum = np.full((150, 200), 220.0)
+    lum[((xx - 100) / 70.0) ** 2 + ((yy - 75) / 30.0) ** 2 < 1.0] = 30.0
+    lum[5:75, 96:104] = 30.0
+    ys, xs = np.nonzero(face_eyes.opening(lum, (0, 200, 0, 150)))
+    w, h = (np.ptp(xs) + 1) / face_eyes.UP, (np.ptp(ys) + 1) / face_eyes.UP
+    report.check('an eye opening traced, the seam groove reaching into it from above cut off: 140 x 60 px',
+                 abs(w - 140.0) < 3.0 and abs(h - 60.0) < 3.0, (w, h))
+    a, b = np.zeros((80, 120), bool), np.zeros((80, 120), bool)
+    a[10:70, 10:50], b[10:70, 70:110] = True, True
+    _q, width, *_normals = face_gaps.midline(face_gaps.sdf(a), face_gaps.sdf(b))
+    report.check('two footprints 10 px apart: the gap 10 px wide along the line midway, wider only past their ends',
+                 len(width) > 5 and abs(float(np.median(width)) - 10.0) < 0.6 and abs(float(width.min()) - 10.0) < 0.6,
+                 (len(width), np.round(np.sort(width), 2)))
+    verdicts = {r[0]: r[-1] for r in face_rules.evaluate({'gaps': {'all': {'spread': 1.2, 'p50_off': 0.05}},
+                                                           'eyes': {'min_iou': 0.5}})}
+    report.check('the rules judge what a round measured and leave the rest unjudged',
+                 verdicts['even_gap'] == 'PASS' and verdicts['eyes_overlap'] == 'FAIL'
+                 and verdicts['no_crossings'] == 'n/a', verdicts)
+
+
 ROSTER = (test_the_mechanical_face_clears_plates_gimbals_and_neck,
           test_terminal_ux_renders_coaxial_mechatronics_and_face,
-          test_face_pipeline_and_commercial_fdm_print_optimizer)
+          test_face_pipeline_and_commercial_fdm_print_optimizer,
+          test_the_face_round_reads_what_it_is_shown)
 
 
 def main(argv=None):

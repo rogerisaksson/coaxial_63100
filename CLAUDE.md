@@ -182,6 +182,10 @@ Evaluate the prompt and working tree before any tool call:
     `python -X utf8 -m machine.process.introspect --attach PORT`.
   + Mocap benchmarking (mandatory with locomotion): `mocap.py TAKE.fbx --joints`,
     `gcode.py [take] --report --all`, `stunts.py [stunt] --save --against`.
+  + Face rounds, every face iteration and after compaction (host/,
+    `requirements-face.txt`): `python -X utf8 -m tools.render.face_round`
+    `--ref-dir D --out D [--against EARLIER]`; each FAIL in `round.md`
+    (rules: `tools/render/face_rules.py`) is a task.
   + **Hot-swappable motor engrams (`docs/ENGRAMS.md`):** Use `engrams.py` +
     `checkpoint.py` (`engram_mc.py`) before docking/task switches when testing
     candidate C `sensed`, wire, or pattern cores without global retuning:

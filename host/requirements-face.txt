@@ -1,0 +1,16 @@
+# The face rounds against robot_face_1 (tools/render/face_round.py): the head drawn beside the reference, the two
+# diffed, and the user's standing face requirements (tools/render/face_rules.py) checked between iterations.
+# Every package here is also one host/requirements.txt writes and host/constraints.txt pins, so a host set up from
+# those runs the rounds; this file names what the rounds import and why, at the same floors:
+#
+#   pip install -r host/requirements-face.txt -c host/constraints.txt
+#
+#   numpy    the pictures as arrays: luminance, edges, overlays and every measure of a round.
+#   scipy    distance transforms (the seams' gaps, the eye openings' seam grooves), filters and labels
+#            (ndimage), nearest points (spatial) and the screws' clusters that place the 3/4 landmarks (cluster).
+#   pillow   robot_face_1's pictures read, pairs, overlays and zoomed regions written, footprints laid as masks.
+#   wgpu     the head's raster (coaxial.graphics.gpu) every picture of a round is drawn with.
+numpy>=1.24
+scipy>=1.13
+pillow>=10.0
+wgpu>=0.32

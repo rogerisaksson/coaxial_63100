@@ -1,0 +1,75 @@
+"""The user's standing face requirements, stated and checked by every face round, never asked twice."""
+
+#: How the face is worked on, as the user has had to say again and again; every round's report opens on these.
+PRACTICES = (
+    'Run a face round and read its pictures before every claim and after every compaction: diff against '
+    'robot_face_1 first, and never report what a picture contradicts.',
+    "The user's stated form wins over the pixel metric.",
+    'Model from the reference, never by tweaking: edge detection on robot_face_1, landmarks triangulated from its '
+    'front, side and 3/4 pictures, planes and polygons through them; no law terms, Gaussian bumps, blends or seam '
+    'targets pressed into a fit.',
+    "Creases only where robot_face_1's shading breaks; every other edge and surface rounded.",
+    "Compare the 3/4 view at the user's pose: the head turned toward the robot's right (face_shots.POSE: nod +1, "
+    'yaw -22, roll +7).',
+    'Keep the machine alive: at most two raster processes at once, the commit charge checked before every heavy '
+    'run with 25 GB left free, heavy runs one after another.',
+    "Every panel is a printed shell: its edge folded over a round into a wall in the panel's tone, at least 1.8 mm "
+    'thick, never a sheet.',
+    'One even gap between all panels, the same in space on every seam.',
+    "Eyes as compact as robot_face_1's, never drawn out toward the temples.",
+    'The inner cheek next to the nose never stands out or hides the nose seam from the side; under the eyes the '
+    "cheeks stand as deep as robot_face_1's.",
+    'Nose: the Y toward the forehead visible; no folds across its rows; nostrils bored upward toward the bridge, '
+    "softly rounded, never decals or black holes, at the reference's size and arched inward; the tip rounded; the "
+    "upper-lip edge just under the nostril; a small white lip at the septum's foot, never hooked.",
+    'No crumpled or smeared surfaces: plates are planes or smooth rounds, never numerics converged by force.',
+)
+
+#: What a round measures against a bound: key, the requirement, the round's number (a dotted path in its results),
+#: how it compares, the bound.
+CHECKS = (
+    ('even_gap', 'One even gap between all panels: the gap in space spreads at most 1.35 times (p90 over p10).',
+     'gaps.all.spread', '<=', 1.35),
+    ('gap_size', 'The even gap 1.7 mm in space: the median within 0.15 mm of it.', 'gaps.all.p50_off', '<=', 0.15),
+    ('shell_walls', "No panel edge painted the gap's dark: every wall in its panel's tone (dark wall triangles).",
+     'gaps.shells.dark_walls', '<=', 0),
+    ('shell_thick', 'Every panel at least 1.8 mm thick (the thinnest, mm).', 'gaps.shells.min_thick_mm', '>=', 1.8),
+    ('eyes_overlap', "The eye openings overlap robot_face_1's (IoU of the worse eye).", 'eyes.min_iou', '>=', 0.92),
+    ('eyes_compact', "Eyes as compact as robot_face_1's: width over height within 6 % (the worse eye).",
+     'eyes.max_aspect_off', '<=', 0.06),
+    ('cheek_nose_depth', "The inner cheek at robot_face_1's depth along the nose seam (side view, largest offset, mm).",
+     'profile.nose_seam.max_abs', '<=', 1.5),
+    ('cheek_outer_depth', "The inner cheek at robot_face_1's depth along the outer seam (side view, largest offset, "
+     'mm).', 'profile.outer_seam.max_abs', '<=', 1.5),
+    ('no_crumples', 'No crumpled plate: at most 1 % of any cap\'s interior edges bend opposite ways at their two ends '
+     '(the most crumpled plate, %).', 'gaps.crumples.max_flipped_pct', '<=', 1.0),
+    ('nose_seam_seen', 'The nose stands over the inner cheek so that the seam shows from the side (mm).',
+     'guards.icheek_nose_step_mm', '>=', 1.0),
+    ('form_guards', 'Every form invariant holds (face_invariants.form_invariants_audit).', 'guards.all_form_ok', '==',
+     True),
+    ('no_crossings', 'No crossing parts in the neutral preset.', 'guards.crossings', '<=', 0),
+)
+
+
+def value(results, path):
+    """The number at dotted `path` in a round's results, None where the round did not measure it."""
+    cur = results
+    for part in path.split('.'):
+        if not isinstance(cur, dict) or part not in cur:
+            return None
+        cur = cur[part]
+    return cur
+
+
+def evaluate(results):
+    """[(key, requirement, value, how, bound, verdict)] for every check: PASS, FAIL or n/a (not measured)."""
+    out = []
+    for key, text, path, how, bound in CHECKS:
+        v = value(results, path)
+        if v is None:
+            verdict = 'n/a'
+        else:
+            ok = v <= bound if how == '<=' else (v >= bound if how == '>=' else v == bound)
+            verdict = 'PASS' if ok else 'FAIL'
+        out.append((key, text, v, how, bound, verdict))
+    return out
