@@ -220,6 +220,8 @@ def leaned(read):
         return a if (type(a) is np.ndarray and a.dtype == f64 and a.flags.c_contiguous) else np.ascontiguousarray(a, dtype=f64)
 
     def leans(s, way, weight):
+        if t.nc == 0:
+            return 0.0, 0.0
         f0, f1 = s['feet']
         way_, sole0, sole1, com, vcom = _f64(way), _f64(f0['sole']), _f64(f1['sole']), _f64(s['com']), _f64(s['vcom'])
         n = fn(at, ptr(way_), ptr(sole0), ptr(sole1), ptr(com), ptr(vcom),

@@ -72,6 +72,8 @@ def ahead(law, left, warm_only=False, paced=True):
     dropped, till that part is traced or stays numpy - then that length off `left`: already-kept hulls bind at once,
     untraced ones pace one at a time (`tools.cores.bodied`) unless `paced` is False; `warm_only` binds kept hulls
     without tracing cold ones; `left` empty, nothing."""
+    if not left:
+        return
     from tools.cores import kept
     while left:
         k = left[0]
@@ -98,4 +100,9 @@ def ahead(law, left, warm_only=False, paced=True):
 def barred(acc, com, vcom, om, corners, rest, law=ringed, hull_=hull):
     """`ringed` by `law` (its C, or itself) over the hull of floor `corners` (n, 3) by `hull_` (its C,
     `tools.cores.borne.hulled`, or `hull`)."""
+    if rest == 0.0:
+        out = np.array(acc, float, copy=True)
+        out[0] += 0.0
+        out[2] += 0.0
+        return out
     return law(acc, com, vcom, om, hull_(np.asarray(corners)[:, [0, 2]]), rest)

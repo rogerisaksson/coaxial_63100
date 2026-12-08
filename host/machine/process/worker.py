@@ -8,23 +8,13 @@ import queue
 import time
 from machine import libm
 from machine.process import apart, gaits, governed, sprung, worn
-from machine.world import physics, referee
+from machine.world import physics, referee, steps
 from machine.senses import edge
 from machine.way import peek, planner
 from machine.law import modal, se2
 from machine.eyes import vision
 from machine.identify import wear
 from machine.errors import BusFault, MachineError
-
-
-def _twist_with_rise(g, gym, tw, has_say=False):
-    rise_ae = (g['active_entry'] if g.get('active_entry') in se2.RISE_OF.values()
-               and sprung.doing(g) not in se2.RISE_OF else None)
-    if rise_ae is not None:
-        g['active_entry'] = g.pop('_post_stunt', 'stand')
-    se2.heard_twist(g, gym, tw, has_say, gaits.heard_say)
-    if rise_ae is not None and g.get('active_entry') not in se2.STUNT_MODES and not _cocoon().clear_of_rise(g):
-        g['_post_stunt'], g['active_entry'] = g['active_entry'], rise_ae
 
 
 def _apply_say(g, gym, by, command, errand_step):
@@ -42,7 +32,7 @@ def _apply_say(g, gym, by, command, errand_step):
     if entry[0] == 'hop' and not errand_step and _cocoon().hop_blocked(g):
         kt = g.get('_key_twist', (0.0, 0.0, 0.0))
         g['_cocoon_cut'] = max(abs(kt[0]), abs(kt[1]), abs(kt[2])) > 1e-6
-        return _twist_with_rise(g, gym, (0.0, 0.0, 0.0))
+        return gaits.twist_with_rise(g, gym, (0.0, 0.0, 0.0))
     if entry[0] == 'hop' and 'charge' not in command and g.get('_jump_until', 0.0) <= g['t']:
         g['_hop_charge'] = HOP_CHARGE
     if 'twist' not in command and entry[0] != 'hop' and not (g.get('_twist_active') and entry[0] in se2.WASD_GAITS):
@@ -71,6 +61,11 @@ def _heard_mods():
 def heard(g, gym, command):
     latent, modal, se2, stride, leap, joints, wbc, valid = _heard_mods()
     errand_step = bool(command.get('_errand_cmd'))
+    if errand_step and len(command) == 2 and 'twist' in command:
+        g['_key_twist'], g['_cocoon_cut'] = (0.0, 0.0, 0.0), False
+        if not joints.scooted(g, command['twist']):
+            gaits.twist_with_rise(g, gym, command['twist'], False)
+        return
     if not valid.issuperset(command):
         unknown = sorted(set(command) - valid)
         raise MachineError('the loop hears %s: not %s' % (', '.join(sprung.HEARD), ', '.join(unknown)))
@@ -109,7 +104,7 @@ def heard(g, gym, command):
                   else _cocoon().refused(g, command['twist']))
             if not errand_step and 'say' not in command and command['twist'] is not None:
                 g['_cocoon_cut'] = tw != g['_key_twist']
-            _twist_with_rise(g, gym, tw, 'say' in command)
+            gaits.twist_with_rise(g, gym, tw, 'say' in command)
     has_charge, has_say, has_walk = 'charge' in command, 'say' in command, bool(command.get('walk'))
     if has_charge or has_say or has_walk:
         by = {e[0]: e for e in gym}
@@ -321,6 +316,7 @@ def stepped(s):
         return laid(s)
     try:
         if s['fallen_at'] is None:
+            steps.ahead_early(g, world)
             gaits.halted(g, s['gym'])
             gaits.slowed(g)
             if g.get('_errand') is not None or g.get('relocalize'):
@@ -340,10 +336,10 @@ def stepped(s):
                     if max(abs(kt[0]), abs(kt[1]), abs(kt[2])) <= 1e-6 or (
                             still and (tw_c == kt or tw_c != g.get('asked'))):
                         g['_cocoon_cut'] = tw_c != kt and max(abs(kt[0]), abs(kt[1]), abs(kt[2])) > 1e-6
-                        _twist_with_rise(g, s['gym'], tw_c)
+                        gaits.twist_with_rise(g, s['gym'], tw_c)
                 elif not gaits.in_stunt_transient(g) and _cocoon().blocked(g):
                     g['_cocoon_cut'] = g.get('_errand') is None and max(abs(kt[0]), abs(kt[1]), abs(kt[2])) > 1e-6
-                    _twist_with_rise(g, s['gym'], _cocoon().refused(g, g['asked']))
+                    gaits.twist_with_rise(g, s['gym'], _cocoon().refused(g, g['asked']))
             sprung.passed(g, DT)
             if s['worn'].put(g['sense'], world.motor):
                 s['worn'].shut(s['passes'])
@@ -370,6 +366,9 @@ def stepped(s):
         edge.off(world)
     except MachineError:
         s['fallen_at'] = g['t']
+    finally:
+        if world._ahead:
+            steps.behind(world)
     if s['fallen_at'] is None and referee.fallen(g, world):
         s['fallen_at'] = g['t']
     s['passes'] += 1

@@ -161,10 +161,23 @@ def soles(b, touch, ids, tips, y, fr, stance):
     return pushed, sizes, lowest, modal.under(y, fr, stance)[0], d.xmat[ids[CORE]].copy()
 
 
+def _pass_twist(_ox, _oz, _heading, tw):
+    return (tw[0], tw[1], tw[2])
+
+
+def _against_xy(ox, oz, heading, tw):
+    return _against((ox, oz), heading, tw)
+
+
+_AGAINST = (_pass_twist, _against_xy)
+
+
 def against(g, tw):
     """`tw` (body frame) less any axis aimed into what the robot felt (`g['touched']`): a wall walked
     into, a hand that shoved it - it does not walk on into it."""
-    return _against(tuple(g['touched'][FELT]), float(g['heading']), tw)
+    felt = g['touched']
+    ox, oz = float(felt[0]), float(felt[1])
+    return _AGAINST[(ox != 0.0) | (oz != 0.0)](ox, oz, float(g['heading']), tw)
 
 
 def _against(felt, heading, tw):

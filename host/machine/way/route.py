@@ -278,11 +278,13 @@ def ahead(curve, k, at):
     x, z, s, pace, bend = _columns(curve)
     hi = bisect.bisect_right(s, s[k] + AIM_M)
     ax, az = float(at[0]), float(at[1])
-    best_i, best_d = k, math.hypot(x[k] - ax, z[k] - az)
+    dx0, dz0 = x[k] - ax, z[k] - az
+    best_i, best_d2 = k, dx0 * dx0 + dz0 * dz0
     for i in range(k + 1, hi):
-        d = math.hypot(x[i] - ax, z[i] - az)
-        if d < best_d:
-            best_d, best_i = d, i
+        dx, dz = x[i] - ax, z[i] - az
+        d2 = dx * dx + dz * dz
+        if d2 < best_d2:
+            best_d2, best_i = d2, i
     k, n = best_i, len(s)
     j = min(bisect.bisect_left(s, s[k] + _aim(pace[k])), n - 1)
     k1, k0 = (k + 1 if k + 1 < n else n - 1), (k if k < n - 2 else n - 2)

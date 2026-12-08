@@ -48,30 +48,45 @@ static void ahead(const wbc_steps_t *s, double *restrict at, double *restrict wr
 {
   const wbc_boxes_t             *b = s->boxes;
   const wbc_world_t             *p = s->pass;
-  const double *restrict         motor = p->motor, *restrict bk = b->k, *restrict gap = b->gap;
-  const double *restrict         bw = b->w, *restrict qvel = p->qvel;
+  const double *restrict         bw = b->w;
   const unsigned char *restrict  on_arr = b->on;
-  const int *restrict            vadr = p->vadr;
   const double                   play_nm = b->play_nm, aw = b->ahead_wind, ap = b->ahead_play, wound = p->wound;
   _Alignas(64) double            x[WBC_PASS_MAX], th[WBC_PASS_MAX], qv[WBC_PASS_MAX];
-  double *restrict               xp = x, *restrict thp = th;
+  _Alignas(64) double            am[WBC_PASS_MAX], ak[WBC_PASS_MAX], ag[WBC_PASS_MAX], aat[WBC_PASS_MAX];
+  int                            act[WBC_PASS_MAX], na = 0;
 
   for (int i = 0; i < n; i++)
   {
-    qv[i] = qvel[vadr[i]];
+    qv[i] = p->qvel[p->vadr[i]];
+    if (on_arr[i] != 0U)
+    {
+      act[na] = i;
+      am[na] = p->motor[i];
+      ak[na] = b->k[i];
+      ag[na] = b->gap[i];
+      na++;
+    }
   }
   for (int i = 0; i < n; i++)
   {
-    xp[i] = motor[i] / play_nm;
-  }
-  nptanh(b, xp, thp, n);
-  for (int i = 0; i < n; i++)
-  {
-    const int    on = on_arr[i] != 0U;
-    const double k = on ? bk[i] : 1.0;
-
-    at[i] = wound * (on ? (aw * motor[i]) / k + (ap * gap[i]) * thp[i] : 0.0);
+    at[i] = 0.0;
     wrate[i] = (wound * (bw[i] - qv[i])) * (double)on_arr[i];
+  }
+  if (na > 0)
+  {
+    for (int m = 0; m < na; m++)
+    {
+      x[m] = am[m] / play_nm;
+    }
+    nptanh(b, x, th, na);
+    for (int m = 0; m < na; m++)
+    {
+      aat[m] = wound * ((aw * am[m]) / ak[m] + (ap * ag[m]) * th[m]);
+    }
+    for (int m = 0; m < na; m++)
+    {
+      at[act[m]] = aat[m];
+    }
   }
 }
 
@@ -81,112 +96,149 @@ static void ahead(const wbc_steps_t *s, double *restrict at, double *restrict wr
    the feed, within its peak -, braked where its drive is shorted; ctrl the mean each stepped box passed on */
 static void stepped(const wbc_steps_t *s, int n)
 {
-  const wbc_boxes_t             *b = s->boxes;
-  wbc_world_t                   *p = s->pass;
-  const int                      subs = b->substeps;
-  const double                   dt = s->step_s, h = dt / (double)subs, ease = dt / b->rate_s;
-  const double                   half = 0.5 * dt, third = dt / 3.0, play_nm = b->play_nm, inv_subs = (double)subs;
-  double *restrict               p_ctrl = p->ctrl, *restrict p_motor = p->motor, *restrict q_step = b->q_step, *restrict went = b->went;
-  double *restrict               brate = b->rate, *restrict asked = b->asked, *restrict p_int = b->p_int;
-  double *restrict               hat = b->hat, *restrict bdrive = b->drive, *restrict bw = b->w, *restrict delta = b->delta;
-  const double *restrict         p_feed = p->feed, *restrict p_limit = p->limit, *restrict p_gains = p->gains;
-  const double *restrict         qpos = p->qpos, *restrict qvel = p->qvel, *restrict qacc = p->qacc;
-  const double *restrict         damping = b->damping, *restrict bj = b->j, *restrict bk = b->k, *restrict bc = b->c;
-  const double *restrict         gap = b->gap, *restrict shock = b->shock, *restrict mesh = b->mesh;
-  const double *restrict         v_mesh = b->v_mesh, *restrict inv_m = b->inv_m;
-  const double *restrict         observe = b->observe, *restrict track = b->track;
-  const int *restrict            qadr = p->qadr, *restrict vadr = p->vadr;
-  const unsigned char *restrict  shorted = p->shorted, *restrict cut = p->cut, *restrict on_arr = b->on;
-  _Alignas(64) double            qp[WBC_PASS_MAX], qv[WBC_PASS_MAX], qa[WBC_PASS_MAX], pg[WBC_PASS_MAX];
-  _Alignas(64) double            qd[WBC_PASS_MAX], ctrl[WBC_PASS_MAX], brake[WBC_PASS_MAX], j[WBC_PASS_MAX], k[WBC_PASS_MAX];
-  _Alignas(64) double            top[WBC_PASS_MAX], feed[WBC_PASS_MAX], trk[WBC_PASS_MAX], cd[WBC_PASS_MAX];
-  _Alignas(64) double            lim[WBC_PASS_MAX], mean[WBC_PASS_MAX], mdrv[WBC_PASS_MAX], rel[WBC_PASS_MAX];
-  _Alignas(64) double            x[WBC_PASS_MAX], th[WBC_PASS_MAX];
-  double *restrict               xp = x, *restrict thp = th;
+  const wbc_boxes_t   *b = s->boxes;
+  wbc_world_t         *p = s->pass;
+  const int            subs = b->substeps;
+  const double         dt = s->step_s, h = dt / (double)subs, ease = dt / b->rate_s;
+  const double         half = 0.5 * dt, third = dt / 3.0, play_nm = b->play_nm, inv_subs = (double)subs;
+  _Alignas(64) double  qd[WBC_PASS_MAX], ctrl[WBC_PASS_MAX], brake[WBC_PASS_MAX], j[WBC_PASS_MAX], k[WBC_PASS_MAX];
+  _Alignas(64) double  top[WBC_PASS_MAX], feed[WBC_PASS_MAX], trk[WBC_PASS_MAX], cd[WBC_PASS_MAX];
+  _Alignas(64) double  lim[WBC_PASS_MAX], mean[WBC_PASS_MAX], mdrv[WBC_PASS_MAX], rel[WBC_PASS_MAX];
+  _Alignas(64) double  abw[WBC_PASS_MAX], avm[WBC_PASS_MAX], adelta[WBC_PASS_MAX], agap[WBC_PASS_MAX];
+  _Alignas(64) double  abk[WBC_PASS_MAX], abc[WBC_PASS_MAX], amesh[WBC_PASS_MAX], ashock[WBC_PASS_MAX];
+  _Alignas(64) double  apint[WBC_PASS_MAX], adrive[WBC_PASS_MAX], ahat[WBC_PASS_MAX], aobs[WBC_PASS_MAX];
+  _Alignas(64) double  arate[WBC_PASS_MAX], x[WBC_PASS_MAX], th[WBC_PASS_MAX], th0[WBC_PASS_MAX];
+  int                  act[WBC_PASS_MAX], mid_idx[WBC_PASS_MAX], na = 0, nm = 0;
 
   for (int i = 0; i < n; i++)
   {
-    const int vi = vadr[i];
-
-    qp[i] = qpos[qadr[i]];
-    qv[i] = qvel[vi];
-    qa[i] = qacc[vi];
-    pg[i] = p_gains[2 * i];
-    xp[i] = (bw[i] - qv[i]) / v_mesh[i];
+    th0[i] = 0.0;
+    if ((b->inv_m[i] > 0.0) && (b->mesh[i] != 0.0))
+    {
+      x[nm] = (b->w[i] - p->qvel[p->vadr[i]]) / b->v_mesh[i];
+      mid_idx[nm++] = i;
+    }
   }
-  nptanh(b, xp, thp, n);
+  if (nm > 0)
+  {
+    nptanh(b, x, th, nm);
+    for (int m = 0; m < nm; m++)
+    {
+      th0[mid_idx[m]] = th[m];
+    }
+  }
   for (int i = 0; i < n; i++)
   {
-    const double b0 = bc[i] + (mesh[i] / v_mesh[i]) * (1.0 - thp[i] * thp[i]);
-    const double im = inv_m[i];
+    const int    vi = p->vadr[i];
+    const double im = b->inv_m[i];
+    const double b0 = (im > 0.0) ? (b->c[i] + (b->mesh[i] / b->v_mesh[i]) * (1.0 - th0[i] * th0[i])) : 0.0;
     const double h_mid = (im > 0.0) ? (half / (1.0 + (third * b0) * im)) : half;
-    const double lim_live = ((shorted[i] | cut[i]) != 0U) ? 0.0 : p_limit[i];
-    const int    pd_on = pg[i] > 0.0;
-    const double ti = npminimum(shock[i], lim_live);
-    const double fi = npclip(p_feed[i], -ti, ti);
-    const double ki = npmaximum(bk[i], 1.0);
-    const double qi = qv[i] + h_mid * qa[i];
-    const double ri = brate[i] + ease * ((fi - asked[i]) / dt - brate[i]);
-    const int    act = (ti > 0.0) & (!pd_on) & ((fi != 0.0) | (ri != 0.0));
-    const double ji = (on_arr[i] != 0U) ? bj[i] : 1.0;
-    const double trki = (act != 0) ? track[i] : 0.0;
-    const double c_cl = 2.0 * sqrt((bk[i] * (1.0 + trki)) * ji) - (1.0 + trki) * bc[i];
+    const double lim_live = ((p->shorted[i] | p->cut[i]) != 0U) ? 0.0 : p->limit[i];
+    const int    pd_on = p->gains[2 * i] > 0.0;
+    const double ti = npminimum(b->shock[i], lim_live);
+    const double fi = npclip(p->feed[i], -ti, ti);
+    const double ki = npmaximum(b->k[i], 1.0);
+    const double qi = p->qvel[vi] + h_mid * p->qacc[vi];
+    const double ri = b->rate[i] + ease * ((fi - b->asked[i]) / dt - b->rate[i]);
+    const int    act_on = (ti > 0.0) & (!pd_on) & ((fi != 0.0) | (ri != 0.0));
+    const double trki = (act_on != 0) ? b->track[i] : 0.0;
 
-    top[i] = ti;
-    feed[i] = fi;
-    qd[i] = qi;
-    ctrl[i] = p_ctrl[i];
-    brake[i] = (shorted[i] != 0U) ? damping[i] : 0.0;
-    j[i] = ji;
-    k[i] = ki;
-    mean[i] = 0.0;
-    mdrv[i] = 0.0;
-    q_step[i] = qp[i];
-    went[i] = dt * qi;
-    lim[i] = gap[i] + shock[i] / ki;
-    brate[i] = ri;
-    asked[i] = fi;
-    trk[i] = trki;
-    cd[i] = (trki > 0.0) ? npmaximum(trki * bc[i], c_cl) : 0.0;
-  }
-  for (int sub = 0; sub < subs; sub++)
-  {
-    for (int i = 0; i < n; i++)
+    b->q_step[i] = p->qpos[p->qadr[i]];
+    b->went[i] = dt * qi;
+    b->rate[i] = ri;
+    b->asked[i] = fi;
+    if (b->on[i] != 0U)
     {
-      rel[i] = bw[i] - qd[i];
-      xp[i] = rel[i] / v_mesh[i];
+      const int    m = na++;
+      const double ji = b->j[i];
+
+      act[m] = i;
+      top[m] = ti;
+      feed[m] = fi;
+      qd[m] = qi;
+      ctrl[m] = p->ctrl[i];
+      brake[m] = (p->shorted[i] != 0U) ? b->damping[i] : 0.0;
+      j[m] = ji;
+      k[m] = ki;
+      mean[m] = 0.0;
+      mdrv[m] = 0.0;
+      lim[m] = b->gap[i] + b->shock[i] / ki;
+      trk[m] = trki;
+      cd[m] = (trki > 0.0)
+                  ? npmaximum(trki * b->c[i], 2.0 * sqrt((b->k[i] * (1.0 + trki)) * ji) - (1.0 + trki) * b->c[i])
+                  : 0.0;
+      abw[m] = b->w[i];
+      avm[m] = b->v_mesh[i];
+      adelta[m] = b->delta[i];
+      agap[m] = b->gap[i];
+      abk[m] = b->k[i];
+      abc[m] = b->c[i];
+      amesh[m] = b->mesh[i];
+      ashock[m] = b->shock[i];
+      apint[m] = b->p_int[i];
+      adrive[m] = b->drive[i];
+      ahat[m] = b->hat[i];
+      aobs[m] = b->observe[i];
+      arate[m] = ri;
     }
-    nptanh(b, xp, thp, n);
-    for (int i = 0; i < n; i++)
+    else if (subs > 0)
     {
-      const int    on = on_arr[i] != 0U;
-      const double d0 = delta[i];
-      const double past = npsign(d0) * npmaximum(fabs(d0) - gap[i], 0.0);
-      double       passed = (past != 0.0) ? (bk[i] * past + bc[i] * rel[i]) + mesh[i] * thp[i] : 0.0;
-      double       pi, ht, cap, drive, wi;
+      const double bw_last = (subs > 1) ? qi : b->w[i];
 
-      passed = on ? npclip(passed, -shock[i], shock[i]) : passed;
-      pi = on ? p_int[i] + h * ((bdrive[i] - brake[i] * bw[i]) - hat[i]) : 0.0;
-      ht = observe[i] * (pi - j[i] * bw[i]);
-      cap = npminimum(top[i], npmaximum(fabs(ht), fabs(feed[i])) + play_nm);
-      drive = (ctrl[i] + trk[i] * npclip(feed[i] - ht, -cap, cap)) + cd[i] * (brate[i] / k[i] - rel[i]);
-      drive = on ? npclip(drive, -top[i], top[i]) : ctrl[i];
-      wi = on ? (bw[i] + (h * (drive - passed)) / j[i]) / (1.0 + (h * brake[i]) / j[i]) : qd[i];
-      p_int[i] = pi;
-      hat[i] = ht;
-      bdrive[i] = drive;
-      bw[i] = wi;
-      delta[i] = on ? npclip(d0 + h * (wi - qd[i]), -lim[i], lim[i]) : d0;
-      mean[i] = mean[i] + passed / inv_subs;
-      mdrv[i] = mdrv[i] + drive / inv_subs;
+      b->p_int[i] = 0.0;
+      b->hat[i] = b->observe[i] * (0.0 - 1.0 * bw_last);
+      b->drive[i] = p->ctrl[i];
+      b->w[i] = qi;
     }
   }
-  for (int i = 0; i < n; i++)
+  if (na > 0)
   {
-    const int mv = (on_arr[i] != 0U) && (trk[i] != 0.0);
+    for (int sub = 0; sub < subs; sub++)
+    {
+      for (int m = 0; m < na; m++)
+      {
+        rel[m] = abw[m] - qd[m];
+        x[m] = rel[m] / avm[m];
+      }
+      nptanh(b, x, th, na);
+      for (int m = 0; m < na; m++)
+      {
+        const double d0 = adelta[m];
+        const double past = npsign(d0) * npmaximum(fabs(d0) - agap[m], 0.0);
+        double       passed = (past != 0.0) ? (abk[m] * past + abc[m] * rel[m]) + amesh[m] * th[m] : 0.0;
+        double       pi, ht, cap, drive, wi;
 
-    p_ctrl[i] = (on_arr[i] != 0U) ? mean[i] : ctrl[i];
-    p_motor[i] = mv ? mdrv[i] : p_motor[i];
+        passed = npclip(passed, -ashock[m], ashock[m]);
+        pi = apint[m] + h * ((adrive[m] - brake[m] * abw[m]) - ahat[m]);
+        ht = aobs[m] * (pi - j[m] * abw[m]);
+        cap = npminimum(top[m], npmaximum(fabs(ht), fabs(feed[m])) + play_nm);
+        drive = (ctrl[m] + trk[m] * npclip(feed[m] - ht, -cap, cap)) + cd[m] * (arate[m] / k[m] - rel[m]);
+        drive = npclip(drive, -top[m], top[m]);
+        wi = (abw[m] + (h * (drive - passed)) / j[m]) / (1.0 + (h * brake[m]) / j[m]);
+        apint[m] = pi;
+        ahat[m] = ht;
+        adrive[m] = drive;
+        abw[m] = wi;
+        adelta[m] = npclip(d0 + h * (wi - qd[m]), -lim[m], lim[m]);
+        mean[m] = mean[m] + passed / inv_subs;
+        mdrv[m] = mdrv[m] + drive / inv_subs;
+      }
+    }
+    for (int m = 0; m < na; m++)
+    {
+      const int i = act[m];
+
+      b->p_int[i] = apint[m];
+      b->hat[i] = ahat[m];
+      b->drive[i] = adrive[m];
+      b->w[i] = abw[m];
+      b->delta[i] = adelta[m];
+      p->ctrl[i] = mean[m];
+      if (trk[m] != 0.0)
+      {
+        p->motor[i] = mdrv[m];
+      }
+    }
   }
 }
 
@@ -238,6 +290,7 @@ void wbc_world_stuck_step(wbc_steps_t *s)
 
 void wbc_world_before(wbc_steps_t *s, double since)
 {
+  s->pass->pelvis_saved = 0;
   wbc_world_drives(s, since);
   wbc_world_stuck_step(s);
 }
@@ -510,15 +563,20 @@ void wbc_world_slipped(const mjData *d, wbc_stuck_t *k)
 int wbc_world_paired(const wbc_steps_t *s, const unsigned char *a, const unsigned char *b, double below)
 {
   const mjData    *d = s->d;
-  const mjContact *c = d->contact;
-  int              paired = 0;
+  const mjContact *con = d->contact;
+  const int        n = d->ncon;
 
-  if (d->ncon > 0)
+  for (int i = 0; i < n; i++)
   {
-    paired = wbc_pass_paired((const unsigned char *)c[0].geom, (const unsigned char *)c[0].pos,
-                             (ptrdiff_t)sizeof(mjContact), d->ncon, a, b, below);
+    const int g0 = con[i].geom[0];
+    const int g1 = con[i].geom[1];
+
+    if ((((a[g0] & b[g1]) | (a[g1] & b[g0])) != 0U) && (con[i].pos[1] < below))
+    {
+      return 1;
+    }
   }
-  return paired;
+  return 0;
 }
 
 int wbc_world_contacted(const mjData *d, wbc_contacts_t *c)

@@ -177,8 +177,11 @@ int wbc_step_maps(const wbc_step_t *p, const double *want, double *T, double *E,
 typedef struct
 {
   int           nu, k3, inner; /**< inner: both soles stand, their inner wrench kept least */
-  const double *moment, *part, *up, *lift, *stance, *kinetic, *caps, *slips, *frames[2];
+  const double *moment, *part, *up, *lift, *stance, *caps, *slips, *frames[2];
   const double *about, *sumf; /**< the support's moment about the centre of mass and its force, rows (3, nu) */
+  const double *full, *swung, *spare; /**< inputs for lazy kinetic metric (built when taken needs it) */
+  double       *kinetic, *fm;         /**< kinetic metric (nu x nu) and scratch FM (nu x n) */
+  int           kin_ready;            /**< 1 once kinetic metric is populated for this step */
   double        mass, grounded, strides, edges[2], mu[2], give; /**< give: the share of a contact's push the robot's own to plan */
 } wbc_geo_t;
 
@@ -196,7 +199,7 @@ void wbc_patch_rows(const wbc_step_t *p, int n, int nu, int nc, const double *fu
     none). */
 void wbc_patch_caps(const wbc_step_t *p, int nc, const double *felt, const double *slips, double *caps, double *borne);
 
-int wbc_within(wbc_step_t *p, const wbc_geo_t *geo, const double *H0, const double *g0, const double *S,
+int wbc_within(wbc_step_t *p, wbc_geo_t *geo, const double *H0, const double *g0, const double *S,
                const double *r, const double *bears, double lo, double hi, double *at, double *first, double *work);
 
 #endif

@@ -8,9 +8,31 @@ a hop and the gait resumed after it; split from the worker.
     gaits.start_mode(g, by, entry, at)      # a mode's rows from `at`, init_walk first where the gait takes one
     gaits.TURN_ALL                          # the turns, which take a heading
 """
+import functools
 import math
 from machine.process import sprung
 from machine.texts import ortho
+
+
+@functools.cache
+def _mods():
+    """Modules read on the 1 kHz gait checks, imported once instead of every pass."""
+    from machine.law import se2
+    from machine.moves import leap
+    from machine.way import cocoon
+    return se2, leap, cocoon
+
+
+def twist_with_rise(g, gym, tw, has_say=False):
+    """Apply `tw` while preserving an active rise stunt's post-stunt handoff until clear."""
+    se2, _leap, cocoon = _mods()
+    rise_ae = (g['active_entry'] if g.get('active_entry') in se2.RISE_OF.values()
+               and sprung.doing(g) not in se2.RISE_OF else None)
+    if rise_ae is not None:
+        g['active_entry'] = g.pop('_post_stunt', 'stand')
+    se2.heard_twist(g, gym, tw, has_say, heard_say)
+    if rise_ae is not None and g.get('active_entry') not in se2.STUNT_MODES and not cocoon.clear_of_rise(g):
+        g['_post_stunt'], g['active_entry'] = g['active_entry'], rise_ae
 
 TURN_GAITS = ('turn_left', 'turn_right', 'spin_left', 'spin_right')
 TURN_ALL = TURN_GAITS + ('turn_back_left', 'turn_back_right')
@@ -24,8 +46,8 @@ _STUNT_PREFIX = tuple(p if p.endswith('_') else p + '_' for p in STUNT_TRANSIENT
 
 def rise_until(g):
     """The shifted end time (`'rest'` row) of an active rise stunt on `g['labels']`, 0.0 with none."""
-    from machine.law import se2
-    if g.get('active_entry') not in se2.RISE_OF.values():
+    ae = g.get('active_entry')
+    if ae is None or ae not in _mods()[0].RISE_OF.values():
         return 0.0
     return max((w for w, n in g.get('labels', ()) if n == 'rest'), default=0.0)
 
@@ -358,8 +380,7 @@ def slowed(g):
     pending = g.get('_slowing_to')
     if pending is None:
         return
-    from machine.law import se2
-    if _going(g) <= se2.WALK_SPEED:
+    if _going(g) <= _mods()[0].WALK_SPEED:
         g['_slowing_to'] = None
         sprung.said(g, *pending[0], at=g['t'] + 0.001, reset=pending[1])
 
@@ -367,10 +388,10 @@ def slowed(g):
 def halted(g, gym):
     """The robot's stand said once a stop's brake has halted it (`_brake_and_switch`): slower than HALT_M_S along
     its way with both soles touching, or at the brake's doubled horizon unmet; nothing pending, nothing."""
-    from machine.moves import leap
     at = g.get('_halt_at')
     if at is None or g['t'] < at[0]:
         return
+    leap = _mods()[1]
     spd = math.hypot(float(g['est']['vel'][0]), float(g['est']['vel'][2]))
     borne = min(float(g['loads'][0]), float(g['loads'][1])) > leap.TOUCH_N
     if (spd < HALT_M_S and borne) or g['t'] >= at[1]:

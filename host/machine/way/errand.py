@@ -164,12 +164,20 @@ def settled(y, fr, a, sway):
 def _settled(g):
     """`settled` on `g`'s arrays, compiled at its first read (`bodied.on_args`, `g['settled']`): numpy's
     took 50 us a read, read each pass walking (19-22 us of the robot's errand's 84-97) and seated or lying
-    (5-10)."""
+    (5-10); cached across intermediate passes while `t_law` is unchanged."""
+    t_law = g.get('t_law')
+    if t_law is not None and g.get('n', 0) > 0:
+        cached = g.get('_settled_c')
+        if cached is not None and cached[0] == t_law:
+            return cached[1]
     latent = _parts()[3]
     if g.get('settled') is None:
         from tools.cores import bodied
         g['settled'] = bodied.on_args(settled, 'settled', (0, 1, 2, 3))
-    return g['settled'](g['y'], g['fr'], g['a'], g['out'][latent.SWAY])
+    val = g['settled'](g['y'], g['fr'], g['a'], g['out'][latent.SWAY])
+    if t_law is not None and g.get('n', 0) > 0:
+        g['_settled_c'] = (t_law, val)
+    return val
 
 
 class _Context(dict):
@@ -178,8 +186,9 @@ class _Context(dict):
     word of the pass, the same bits: walking, at the robot's door and turning no row reads it, told each pass it was
     47 of the robot's errand's 100-194 us."""
 
-    def __init__(self, g, fields):
-        super().__init__(fields)
+    __slots__ = ('g',)
+
+    def __init__(self, g):
         self.g = g
 
     def __missing__(self, key):
@@ -220,18 +229,19 @@ def step_errand(g, gym, heard_fn, heard_say_fn):
     rows, meanwhile = _on_rows()[phase]
     q = furniture.where(g)
     gx, gz = float(q[0]), float(q[2])
-    pyaw = se2.wrap_angle(edge.yaw(g['sense']))
+    raw_yaw = edge.yaw(g['sense'])
+    pyaw = se2.wrap_angle(raw_yaw)
     e = er
     dx_d, dz_d = gx - e['x_dock'], gz - e['z_dock']
     s_par, s_perp = dx_d * e['nx'] + dz_d * e['nz'], dx_d * e['tx'] + dz_d * e['tz']
     err_yaw = se2.wrap_angle(e['hdd'] - pyaw)
     answer = g['planner'].answer(g['t'])
-    ctx = _Context(g, {
-        'gx': gx, 'gz': gz, 'pyaw': pyaw, 's_par': s_par, 's_perp': s_perp,
-        'err_yaw': err_yaw, 'off': abs(err_yaw) > modal.LIST_RAD,
-        'still': float(g['st'][latent.NOW][latent.GAIN]) < 1e-6,
-        'answer': answer, 'sees': g.get('keep') is not None,
-    })
+    ctx = _Context(g)
+    ctx['gx'], ctx['gz'], ctx['pyaw'], ctx['raw_yaw'] = gx, gz, pyaw, raw_yaw
+    ctx['s_par'], ctx['s_perp'], ctx['err_yaw'] = s_par, s_perp, err_yaw
+    ctx['off'] = abs(err_yaw) > modal.LIST_RAD
+    ctx['still'] = float(g['st'][latent.NOW.start + latent.GAIN]) < 1e-6
+    ctx['answer'], ctx['sees'] = answer, g.get('keep') is not None
     if phase in ('walk', 'door'):
         vel = g['est']['vel']
         vx_w, vz_w = float(vel[0]), float(vel[2])
@@ -293,7 +303,11 @@ def step_errand(g, gym, heard_fn, heard_say_fn):
         ctx['scanned'] = _parts()[10].scanned(g)
     if phase in _TURNS:
         ctx['turns'] = _TURNS[phase](g, e, ctx)
-    nxt, say = next(((phase_, say) for on, phase_, say in rows if on(ctx, e)), (phase, meanwhile))
+    nxt, say = phase, meanwhile
+    for on, phase_, say_ in rows:
+        if on(ctx, e):
+            nxt, say = phase_, say_
+            break
     e['phase'] = nxt
     say(g, gym, e, ctx, heard_fn, heard_say_fn)
     _watched(g, e)

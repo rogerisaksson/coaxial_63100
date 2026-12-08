@@ -304,10 +304,7 @@ int wbc_sil_transceive(wbc_world_t *w, int bus_id, const unsigned char *frame, i
     const uint8_t   *rsp = NULL;
     int              lost;
 
-    for (int k = 0; k < len; k++)
-    {
-      mb_rtu_on_byte(&bd->rtu, wire[k], bus->ticks);
-    }
+    mb_rtu_on_bytes(&bd->rtu, wire, (size_t)len, bus->ticks);
     bus->ticks += bd->rtu.t35_ticks + 1U;
     (void)mb_rtu_service(&bd->rtu, bus->ticks, &rsp);
     lost = (bd->rtu.counters.bus_comm_error != err_before) || (bd->rtu.counters.server_exception != ex_before);
@@ -384,6 +381,26 @@ void wbc_sil_drive(wbc_world_t *w, int n_idx, const int *idx, const double *targ
       {
         continue;
       }
+      if (!changed)
+      {
+        int diff = 0;
+
+        for (int u = 0; u < cnt; u++)
+        {
+          const int j = bus->joints[u];
+          const int s = pos[j];
+
+          if ((s >= 0) && (arr[s] != cur[st * j]))
+          {
+            diff = 1;
+            break;
+          }
+        }
+        if (!diff)
+        {
+          continue;
+        }
+      }
       adu[0] = MB_RTU_BROADCAST;
       adu[1] = MB_FC_WRITE_MULTIPLE_REGS;
       adu[2] = (uint8_t)(reg >> 8);
@@ -395,14 +412,19 @@ void wbc_sil_drive(wbc_world_t *w, int n_idx, const int *idx, const double *targ
       {
         const int      j = bus->joints[u];
         const int      s = pos[j];
-        const double   v = (s >= 0) ? arr[s] : cur[st * j];
+        const double   cv_d = cur[st * j];
+        const double   v = (s >= 0) ? arr[s] : cv_d;
         const int32_t  iv = (int32_t)llround(v * sc);
-        const int32_t  cv = (int32_t)llround(cur[st * j] * sc);
         const uint32_t uv = (uint32_t)iv;
 
-        if (iv != cv)
+        if (!changed && (s >= 0) && (v != cv_d))
         {
-          changed = 1;
+          const int32_t cv = (int32_t)llround(cv_d * sc);
+
+          if (iv != cv)
+          {
+            changed = 1;
+          }
         }
         adu[7 + 4 * u]     = (uint8_t)(uv >> 24);
         adu[7 + 4 * u + 1] = (uint8_t)((uv >> 16) & 0xFFU);

@@ -50,7 +50,9 @@ class Glued:
         rows = len(edge.INSOLES) + len(inekf.CORE)
         bufs = [(np.zeros((rows, 3)), np.zeros(rows), np.zeros(inekf.CONTACTS)) for _ in range(2)]
         self.bufs = [(lo, w, sh, wbc.address(lo), wbc.address(w), wbc.address(sh)) for lo, w, sh in bufs]
-        self.turn, self.at, self.fns = 0, ctypes.byref(self.k), _typed()
+        self.turn, self.at = 0, ctypes.byref(self.k)
+        self._laid, self._rolled = _typed()
+        self._addr, self._nd, self._f64 = wbc.address, np.ndarray, np.float64
         self.gyro2, self.roll = inekf.GYRO * inekf.GYRO, inekf.ROLL_M_S
 
     def bearing(self, y, shares):
@@ -58,23 +60,24 @@ class Glued:
         buffers."""
         self.turn ^= 1
         local, weights, sh, a_lo, a_w, a_sh = self.bufs[self.turn]
-        if not (type(shares) is np.ndarray and shares.dtype == np.float64 and shares.flags.c_contiguous):
-            shares = np.ascontiguousarray(shares, dtype=np.float64)
-        self.fns[0](self.at, wbc.address(y), wbc.address(shares), len(shares), a_lo, a_w, a_sh)
+        if not (type(shares) is self._nd and shares.dtype == self._f64 and shares.flags.c_contiguous):
+            shares = np.ascontiguousarray(shares, dtype=self._f64)
+        self._laid(self.at, self._addr(y), self._addr(shares), len(shares), a_lo, a_w, a_sh)
         return local, weights, sh
 
     def rolled(self, f, soles, anchors, sh, dt):
         """`inekf.rolled`: the filter `f`'s drift a law pass `dt` on, its gyro's and its contacts' roll."""
-        if not (type(soles) is np.ndarray and soles.dtype == np.float64 and soles.flags.c_contiguous):
-            soles = np.ascontiguousarray(soles, dtype=np.float64)
-        if not (type(anchors) is np.ndarray and anchors.dtype == np.float64 and anchors.flags.c_contiguous):
-            anchors = np.ascontiguousarray(anchors, dtype=np.float64)
+        nd, f64, addr = self._nd, self._f64, self._addr
+        if not (type(soles) is nd and soles.dtype == f64 and soles.flags.c_contiguous):
+            soles = np.ascontiguousarray(soles, dtype=f64)
+        if not (type(anchors) is nd and anchors.dtype == f64 and anchors.flags.c_contiguous):
+            anchors = np.ascontiguousarray(anchors, dtype=f64)
         on = f['on']
-        if not (type(on) is np.ndarray and on.dtype == np.float64 and on.flags.c_contiguous):
-            on = np.ascontiguousarray(on, dtype=np.float64)
+        if not (type(on) is nd and on.dtype == f64 and on.flags.c_contiguous):
+            on = np.ascontiguousarray(on, dtype=f64)
         step_r = self.roll * dt
-        return self.fns[1](self.at, wbc.address(soles), wbc.address(anchors), wbc.address(sh), wbc.address(on),
-                           step_r * step_r, self.gyro2 * dt, wbc.address(f['drift']))
+        return self._rolled(self.at, addr(soles), addr(anchors), addr(sh), addr(on),
+                            step_r * step_r, self.gyro2 * dt, addr(f['drift']))
 
 
 def glued():

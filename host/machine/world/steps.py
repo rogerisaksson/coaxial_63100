@@ -31,13 +31,29 @@ def ahead(world):
             world._ahead = bool(ahead_fn())
 
 
+_EARLY_PHASES = ('walk', 'door', 'turn', 'corner', 'place')
+
+
+def ahead_early(g, world):
+    """Begin `mj_step1` before `edge.felt` on non-law passes where nothing reads `world.data.contact`/`xpos`."""
+    if not world._ahead and g['n'] % g['every'] != 0 and not g.get('relocalize') and alone(world):
+        er = g.get('_errand')
+        if er is None or er['phase'] in _EARLY_PHASES:
+            ahead_fn = _laid(world)[5]._fused[2]
+            if ahead_fn is not None:
+                world._ahead = bool(ahead_fn())
+
+
 def behind(world):
     """Whether a step's first half was begun (`ahead`), joined here: waited for where it still runs."""
     if not world._ahead:
+        world.passing.pelvis_saved = 0
         return False
     world._ahead = False
     behind_fn = _laid(world)[5]._split[5]
-    return behind_fn is not None and bool(behind_fn())
+    joined = behind_fn is not None and bool(behind_fn())
+    world.passing.pelvis_saved = 0
+    return joined
 
 
 def _laid(world):
@@ -58,7 +74,7 @@ def advanced(world, now, room):
     first: its errors Python's), the contacts' slips yielded and, its `room` laid, its room's switch read before the
     next step's first half begins beside the boxes' move, their meters and the robot's link (C)."""
     _at, rated, before, after, _paired, s, _kept = _laid(world)
-    join_before, split_after = s._fused
+    join_before, split_after, _ahead_early = s._fused
     d = world.data
     if room:
         s.switched, s.lamp = getattr(world, 'switched', s.switch_s), int(getattr(world, 'lamp', False))

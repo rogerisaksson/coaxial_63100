@@ -28,6 +28,10 @@ DISTAL = ('knee', 'ankle', 'ankle_roll')
 KNEES = (figure.JOINTS.index('left_knee'), figure.JOINTS.index('right_knee'))
 
 
+_NO_HANG = np.zeros(2)
+_NO_HANG.setflags(write=False)
+
+
 def passengers(g, ask):
     """Each hung leg's share (2,) its distal drives are muted by (`released`): a passenger's only while the robot
     is parked on its seat, nothing told to slide it there, its soles told nothing (`cascade.nothing`), no program
@@ -35,9 +39,13 @@ def passengers(g, ask):
     kernel's residual-cone margin (`cascade.MARGIN_NM`). On a bed's edge during a side lie, the seat alone does
     not hold the robot's centre of mass and its legs remain active as counterweights; parked deep on a chair,
     the seat holds it with wide margin and the hanging shanks ride mute."""
-    hang = np.asarray(ask['hang'], float)
-    if not hang.any() or np.any(np.asarray(ask['slide'], float)):
-        return np.zeros(2)
+    h = ask['hang']
+    if not (float(h[0]) or float(h[1])):
+        return _NO_HANG
+    sl = ask['slide']
+    if float(sl[0]) or float(sl[1]) or float(sl[2]):
+        return _NO_HANG
+    hang = np.asarray(h, float)
     nothing = float(cascade.nothing(g['told']))
     if nothing <= 0.0:
         return np.zeros(2)

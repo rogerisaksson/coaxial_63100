@@ -116,6 +116,40 @@ void mb_rtu_on_byte(mb_rtu_t *rtu, uint8_t byte, uint32_t now_ticks)
   rtu->last_event_ticks = now_ticks;
 }
 
+void mb_rtu_on_bytes(mb_rtu_t *rtu, const uint8_t *bytes, size_t len, uint32_t now_ticks)
+{
+  if (len == 0U)
+  {
+    return;
+  }
+  if (rtu->receiving
+      && (elapsed(now_ticks, rtu->last_event_ticks) > rtu->t15_ticks))
+  {
+    rtu->frame_bad = true;
+  }
+  if (!rtu->receiving)
+  {
+    rtu->receiving = true;
+    rtu->rx_len    = 0U;
+    rtu->frame_bad = false;
+  }
+
+  const size_t avail = (size_t)MB_RTU_ADU_MAX - (size_t)rtu->rx_len;
+  const size_t copy  = (len <= avail) ? len : avail;
+
+  if (copy > 0U)
+  {
+    memcpy(&rtu->rx[rtu->rx_len], bytes, copy);
+    rtu->rx_len = (uint16_t)(rtu->rx_len + (uint16_t)copy);
+  }
+  if (len > avail)
+  {
+    rtu->frame_bad = true;
+  }
+
+  rtu->last_event_ticks = now_ticks;
+}
+
 void mb_rtu_on_error(mb_rtu_t *rtu, uint32_t now_ticks)
 {
   rtu->frame_bad   = true;

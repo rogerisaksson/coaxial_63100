@@ -191,25 +191,26 @@ def step(f, y, soles, anchors, shares, dt):
     for k, block in enumerate((None, f['v'], f['p'], d[0], d[1], d[2])):
         ad[3 * k:3 * k + 3, 0:3] = 0.0 if block is None else _skew(block) @ f['R']
         ad[3 * k:3 * k + 3, 3 * k:3 * k + 3] = f['R']
-    q = np.diag([GYRO * GYRO] * 3 + [ACCEL * ACCEL] * 3 + [0.0] * 3 + [libm.sq(GRAIN * REACH) / dt] * (3 * CONTACTS))
-    P = phi @ P @ phi.T + ad @ q @ ad.T * dt
+    q_diag = np.array([GYRO * GYRO] * 3 + [ACCEL * ACCEL] * 3 + [0.0] * 3 + [libm.sq(GRAIN * REACH) / dt] * (3 * CONTACTS))
+    P = phi @ P @ phi.T + (ad * q_diag) @ ad.T * dt
     r = np.concatenate([f['R'] @ soles[k] - (d[k] - f['p']) for k in range(CONTACTS)])
     H = np.zeros((3 * CONTACTS, N))
     for k in range(CONTACTS):
         H[3 * k:3 * k + 3, 6:9], H[3 * k:3 * k + 3, 9 + 3 * k:12 + 3 * k] = -np.eye(3), np.eye(3)
     fk = libm.sq(GRAIN * REACH) / np.maximum(np.asarray(shares, float), 1e-12)
-    S0 = H @ P @ H.T + np.diag(np.repeat(fk, 3))
+    HPHt = H @ P @ H.T
+    S0 = HPHt + np.diag(np.repeat(fk, 3))
     slid = np.array([r[3 * k:3 * k + 3] @ np.linalg.solve(S0[3 * k:3 * k + 3, 3 * k:3 * k + 3], r[3 * k:3 * k + 3]) > GATE
                      for k in range(CONTACTS)])
     bear = (np.asarray(shares) >= observer.RELEASE) & (f['on'] > 0.5) & ~slid
     noise = np.repeat(fk / np.maximum(bear, 1e-12), 3)
-    S = H @ P @ H.T + np.diag(noise)
+    S = HPHt + np.diag(noise)
     K = P @ H.T @ np.linalg.inv(S)
     dx = K @ r
     E, J = _exp(dx[0:3])
     f['R'], f['v'], f['p'] = E @ f['R'], E @ f['v'] + J @ dx[3:6], E @ f['p'] + J @ dx[6:9]
     IKH = np.eye(N) - K @ H
-    P = IKH @ P @ IKH.T + K @ np.diag(noise) @ K.T
+    P = IKH @ P @ IKH.T + (K * noise) @ K.T
     for k in range(CONTACTS):
         idx = slice(9 + 3 * k, 12 + 3 * k)
         anew = 1.0 - bear[k]

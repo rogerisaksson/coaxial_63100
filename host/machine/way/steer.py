@@ -9,7 +9,7 @@ def tell(g, gym, heard_fn, cmd):
     """`cmd` as the errand's word to the robot, once: the same twist again would restart its gait."""
     se2 = _mods()[3]
     tw = cmd.get('twist')
-    governing = bool(g.get('_twist_active')) and g.get('active_entry') in se2.SE2_GAITS
+    governing = bool(g.get('_twist_active')) and g.get('active_entry') in se2._SE2
     if g.get('asked') != tw or (tw is not None and not governing and g.get('governed') != tw and se2.doing(g) != 'brake'):
         heard_fn(g, gym, dict(cmd, _errand_cmd=True))
 
@@ -28,7 +28,7 @@ def _away(a, b):
     return min(abs(a), abs(b)) * float(a * b > 0.0 or abs(a) + abs(b) > math.pi)
 
 
-def steer(g, gym, heard_fn, err, wz_dir, speed, off, aim_m=1.0, pushing=False):
+def steer(g, gym, heard_fn, err, wz_dir, speed, off, aim_m=1.0, pushing=False, pyaw=None):
     """Turn in place toward `err` rad while the robot lies outside the minor arc between its aim
     (`err`) and its way (`off`) past its list, standing, or past `route.CONE` as far as the
     robot's rhythm runs (`latent.GAIN`) toward `speed` - from its walking `heading` while held
@@ -43,15 +43,16 @@ def steer(g, gym, heard_fn, err, wz_dir, speed, off, aim_m=1.0, pushing=False):
     it - a straight walk's stop none of 33; round a bend, told 25-40 deg/s, the robot crabbed 26-46 deg and
     fell; told the turn, 2-5 deg."""
     edge, latent, modal, se2, route = _mods()
-    pyaw = float(edge.yaw(g['sense']))
-    w = min(1.0, float(g['st'][latent.NOW][latent.GAIN])) * float(speed > 0.0)
-    dyaw = w * se2.wrap_angle(float(g['heading']) - pyaw) if g.get('has_heading') else 0.0
+    pyaw = float(edge.yaw(g['sense'])) if pyaw is None else float(pyaw)
+    w = min(1.0, float(g['st'][latent.NOW.start + latent.GAIN])) * float(speed > 0.0)
+    hd = float(g['heading'])
+    dyaw = w * se2.wrap_angle(hd - pyaw) if g.get('has_heading') else 0.0
     turn = _away(se2.wrap_angle(err - dyaw), se2.wrap_angle(off - dyaw)) > (1.0 - w) * modal.LIST_RAD + w * route.CONE
     arc = not turn and speed > 0.0 and not pushing
-    err_f = se2.wrap_angle(pyaw + err - float(g['heading']))
+    err_f = se2.wrap_angle(pyaw + err - hd)
     wz = max(-se2.YAW_RATE, min(se2.YAW_RATE, speed * 2.0 * libm.sin(err_f) / max(aim_m, 1e-6) / se2.STEER['stance_turn']))
-    steer = float(not turn) * float(not arc)
-    g['has_heading'] = steer * float(speed > 0.0)
-    g['target_heading'] = se2.wrap_angle(pyaw + err) * steer + float(g.get('target_heading', 0.0)) * (1.0 - steer)
-    twists = ((turn, (0.0, 0.0, se2.YAW_RATE * wz_dir)), (arc, (speed, 0.0, wz)), (True, (speed, 0.0, 0.0)))
-    tell(g, gym, heard_fn, {'twist': next(t for on, t in twists if on)})
+    hold = float(not turn) * float(not arc)
+    g['has_heading'] = hold * float(speed > 0.0)
+    g['target_heading'] = se2.wrap_angle(pyaw + err) * hold + float(g.get('target_heading', 0.0)) * (1.0 - hold)
+    tw = (0.0, 0.0, se2.YAW_RATE * wz_dir) if turn else ((speed, 0.0, wz) if arc else (speed, 0.0, 0.0))
+    tell(g, gym, heard_fn, {'twist': tw})

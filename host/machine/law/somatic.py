@@ -50,6 +50,9 @@ EGRESS_M_S = float(EGRESS['tangent-velocity-attractor'][0])
 ROW_BPM = float(kernel.said('xform-locomotion-seated-butt-scoot', 'bpm'))
 
 
+_ALONG_SL = slice(modal.ROT.start + 3 * stride.ALONG, modal.ROT.start + 3 * stride.ALONG + 3)
+
+
 def asked(g, s, out, told, ask):
     """`ask` with the step's `edge` rolled onto the ball as each leg reaches, `slide` the robot's text's along
     the robot's way (world: the slide its contacts may take), `fz_cap`, what bears its told
@@ -62,16 +65,22 @@ def asked(g, s, out, told, ask):
     between the robot's soles' and its hands' (`ortho`); and its fists kept on the seat they
     are told to bear on (`seated.kept`, `g['fists']` their latch)."""
     fr = g['fr']
-    way, weight = fr[modal.ROT].reshape(3, 3)[stride.ALONG], fr[modal.WEIGHT]
+    way, weight = fr[_ALONG_SL], fr[modal.WEIGHT]
+    edge_buf = g.get('_edge_buf')
+    if edge_buf is None:
+        edge_buf = g['_edge_buf'] = np.empty(2)
+    e_in = ask['edge']
+    edge_buf[0], edge_buf[1] = e_in[0], e_in[1]
     edge, ask['slide'], ask['fz_cap'], ask['hand_cap'], ask['slid_cap'] = g.get('capped', capped)(
-        s['hips'], s['feet'][0]['sole'], s['feet'][1]['sole'], told, np.asarray(ask['edge'], float), fr[modal.ROT],
+        s['hips'], s['feet'][0]['sole'], s['feet'][1]['sole'], told, edge_buf, fr[modal.ROT],
         out[latent.SLID], weight, g['sat'], *g.get('leaned', leaned)(s, way, weight))
-    ask['edge'] = tuple(edge)
+    ask['edge'] = (float(edge[0]), float(edge[1]))
     fists = g.get('fists')
     if fists is None:
         fists = g['fists'] = np.zeros(14)
-    ask['posture'], g['fists'] = g.get('kept', seated.kept)(g['y'], g['fr'], float(told[ortho.PALMAR]), ask['posture'], s['q'],
-                                                            fists)
+    palmar = float(told[ortho.PALMAR])
+    if palmar > 0.0 or float(fists[3]) != 0.0 or float(fists[10]) != 0.0 or float(fists[4]) != 0.0 or float(fists[11]) != 0.0:
+        ask['posture'], g['fists'] = g.get('kept', seated.kept)(g['y'], fr, palmar, ask['posture'], s['q'], fists)
     # something bearing the robot now off its soles (`borne`'s prop at impedance.PROP_ON), not its
     # support's latch: the way chosen takes a swing to its closed chains only lying on it (`chain.chained`)
     ask['propped'] = float(s.get('prop', (0.0,))[0]) >= impedance.PROP_ON

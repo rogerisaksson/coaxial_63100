@@ -95,10 +95,38 @@ static int solved(const wbc_step_t *p, double *K, int nu, wbc_view_t rhs, int m,
   return wbc_solve(&p->blas, VIEW(K, nu, 1), rhs, nu, m, x, work);
 }
 
+/** Populate `g->kinetic` once per step when `taken` actually hits an active face. */
+static void build_kinetic(const wbc_step_t *p, wbc_geo_t *g)
+{
+  if (g->kin_ready)
+  {
+    return;
+  }
+  const int nu = g->nu, n = p->n;
+
+  wbc_matmul(&p->blas, VIEW(g->full, 1, nu), VIEW(p->M, n, 1), g->fm, n, 1, nu, n, n);
+  wbc_matmul(&p->blas, VIEW(g->fm, n, 1), VIEW(g->full, nu, 1), g->kinetic, nu, 1, nu, n, nu);
+  for (int j = 0; j < nu; j++)
+  {
+    const double keep = (p->w_keep * (j < 12 ? g->stance[j / 6] : 0.0)) * g->part[j];
+    const double sw = p->w_swing * g->swung[j] + g->spare[j];
+
+    g->kinetic[j * nu + j] = g->kinetic[j * nu + j] + (sw * sw + keep * keep);
+  }
+  for (int i = 0; i < nu; i++)
+  {
+    for (int j = 0; j < nu; j++)
+    {
+      g->kinetic[i * nu + j] = i == j ? g->kinetic[i * nu + j] : g->kinetic[i * nu + j] + 0.0;
+    }
+  }
+  g->kin_ready = 1;
+}
+
 /** machine.stack.wrench._taken: striding, what the floor cannot give the robot's inertia takes - `u0`
     brought to the faces its soles' wrenches are past by the least change in its kinetic energy's
     metric. */
-static int taken(const wbc_step_t *p, const wbc_geo_t *g, const double *restrict u0, double lo, double hi,
+static int taken(const wbc_step_t *p, wbc_geo_t *g, const double *restrict u0, double lo, double hi,
                  double *restrict at, double *work)
 {
   const int        nu = g->nu;
@@ -106,67 +134,98 @@ static int taken(const wbc_step_t *p, const wbc_geo_t *g, const double *restrict
   double *restrict GC = C + 13 * nu, *restrict CG = GC + 13 * nu, *restrict A = CG + 13 * nu, *restrict u = A + 169;
   double *restrict cu = u + nu, *restrict x = cu + 13, *restrict t = x + 13, *restrict rest = t + nu;
   double           met[13] = {0.0}, share[13] = {0.0}, level[13] = {0.0}, out[12], to[12];
+  double           pmet[13] = {0.0}, pshare[13] = {0.0}, plevel12 = 0.0;
+  int              gi_ready = 0, have_prev = 0;
 
-  if (wbc_inv(&p->blas, VIEW(g->kinetic, nu, 1), nu, Gi, rest))
-  {
-    return 1;
-  }
-  memset(F, 0, (size_t)(26 * nu) * sizeof(double));
-  for (int k = 0; k < 2; k++)
-  {
-    for (int i = 0; i < 3; i++)
-    {
-      for (int j = 0; j < 3; j++)
-      {
-        F[(6 * k + i) * nu + 6 * k + j] = g->frames[k][3 * j + i];
-        F[(6 * k + 3 + i) * nu + 6 * k + 3 + j] = (double)(i == j);
-      }
-    }
-    for (int i = 0; i < 6; i++)
-    {
-      N[(6 * k + i) * nu + 6 * k + 4] = 1.0;
-    }
-  }
-  memcpy(F + 12 * nu, g->up, (size_t)nu * sizeof(double));
   memcpy(u, u0, (size_t)nu * sizeof(double));
   memcpy(at, u0, (size_t)nu * sizeof(double));
   for (int round = 0; round < p->rounds; round++)
   {
     const double ay = wbc_dot(&p->blas, g->up, 1, u, 1, nu) - p->g, past = pymin(pymax(ay, lo), hi) + p->g;
+    int          any_met = 0, changed = !have_prev;
 
     level[12] += (1.0 - met[12]) * (past - level[12]);
     met[12] = pymax(met[12], g->grounded * (double)(fabs((past - p->g) - ay) > 1e-9));
+    changed = changed || (met[12] != 0.0 && level[12] != plevel12);
     for (int i = 0; i < 13; i++)
     {
+      if (met[i] != 0.0)
+      {
+        any_met = 1;
+      }
+      if (met[i] != pmet[i] || share[i] != pshare[i])
+      {
+        changed = 1;
+      }
+    }
+    if (!changed)
+    {
+      break;
+    }
+    if (any_met)
+    {
+      if (!gi_ready)
+      {
+        build_kinetic(p, g);
+        if (wbc_inv(&p->blas, VIEW(g->kinetic, nu, 1), nu, Gi, rest))
+        {
+          return 1;
+        }
+        memset(F, 0, (size_t)(26 * nu) * sizeof(double));
+        for (int k = 0; k < 2; k++)
+        {
+          for (int i = 0; i < 3; i++)
+          {
+            for (int j = 0; j < 3; j++)
+            {
+              F[(6 * k + i) * nu + 6 * k + j] = g->frames[k][3 * j + i];
+              F[(6 * k + 3 + i) * nu + 6 * k + 3 + j] = (double)(i == j);
+            }
+          }
+          for (int i = 0; i < 6; i++)
+          {
+            N[(6 * k + i) * nu + 6 * k + 4] = 1.0;
+          }
+        }
+        memcpy(F + 12 * nu, g->up, (size_t)nu * sizeof(double));
+        gi_ready = 1;
+      }
+      for (int i = 0; i < 13; i++)
+      {
+        for (int j = 0; j < nu; j++)
+        {
+          C[i * nu + j] = met[i] * (F[i * nu + j] - share[i] * N[i * nu + j]);
+        }
+      }
+      wbc_matmul(&p->blas, VIEW(Gi, nu, 1), VIEW(C, 1, nu), GC, 13, 1, nu, nu, 13);
+      wbc_matmul(&p->blas, VIEW(C, nu, 1), VIEW(Gi, nu, 1), CG, nu, 1, 13, nu, nu);
+      wbc_matmul(&p->blas, VIEW(CG, nu, 1), VIEW(C, 1, nu), A, 13, 1, 13, nu, 13);
+      for (int i = 0; i < 13; i++)
+      {
+        for (int j = 0; j < 13; j++)
+        {
+          A[i * 13 + j] = A[i * 13 + j] + (i == j ? (1.0 - met[i]) + 1e-9 * (double)(i == 12) : 0.0);
+        }
+      }
+      wbc_matmul(&p->blas, VIEW(C, nu, 1), VIEW(u0, 1, 0), cu, 1, 0, 13, nu, 1);
+      for (int i = 0; i < 13; i++)
+      {
+        cu[i] = cu[i] - met[i] * level[i];
+      }
+      if (wbc_solve(&p->blas, VIEW(A, 13, 1), VIEW(cu, 1, 0), 13, 1, x, rest))
+      {
+        return 1;
+      }
+      wbc_matmul(&p->blas, VIEW(GC, 13, 1), VIEW(x, 1, 0), t, 1, 0, nu, 13, 1);
       for (int j = 0; j < nu; j++)
       {
-        C[i * nu + j] = met[i] * (F[i * nu + j] - share[i] * N[i * nu + j]);
+        u[j] = u0[j] - t[j];
       }
     }
-    wbc_matmul(&p->blas, VIEW(Gi, nu, 1), VIEW(C, 1, nu), GC, 13, 1, nu, nu, 13);
-    wbc_matmul(&p->blas, VIEW(C, nu, 1), VIEW(Gi, nu, 1), CG, nu, 1, 13, nu, nu);
-    wbc_matmul(&p->blas, VIEW(CG, nu, 1), VIEW(C, 1, nu), A, 13, 1, 13, nu, 13);
-    for (int i = 0; i < 13; i++)
-    {
-      for (int j = 0; j < 13; j++)
-      {
-        A[i * 13 + j] = A[i * 13 + j] + (i == j ? (1.0 - met[i]) + 1e-9 * (double)(i == 12) : 0.0);
-      }
-    }
-    wbc_matmul(&p->blas, VIEW(C, nu, 1), VIEW(u0, 1, 0), cu, 1, 0, 13, nu, 1);
-    for (int i = 0; i < 13; i++)
-    {
-      cu[i] = cu[i] - met[i] * level[i];
-    }
-    if (wbc_solve(&p->blas, VIEW(A, 13, 1), VIEW(cu, 1, 0), 13, 1, x, rest))
-    {
-      return 1;
-    }
-    wbc_matmul(&p->blas, VIEW(GC, 13, 1), VIEW(x, 1, 0), t, 1, 0, nu, 13, 1);
-    for (int j = 0; j < nu; j++)
-    {
-      u[j] = u0[j] - t[j];
-    }
+    memcpy(pmet, met, sizeof(pmet));
+    memcpy(pshare, share, sizeof(pshare));
+    plevel12 = level[12];
+    have_prev = 1;
     faced(p, g, u, at, out, to);
     for (int i = 0; i < 12; i++)
     {
@@ -301,7 +360,7 @@ static int answered(wbc_step_t *p, const double *H, const double *ng, const doub
   return (got == 0 && nact > 0) ? -1 : got;
 }
 
-int wbc_within(wbc_step_t *p, const wbc_geo_t *g, const double *restrict H0, const double *restrict g0,
+int wbc_within(wbc_step_t *p, wbc_geo_t *g, const double *restrict H0, const double *restrict g0,
                const double *restrict S, const double *restrict r, const double *restrict bears, double lo, double hi,
                double *restrict at, double *restrict first, double *work)
 {
@@ -310,6 +369,7 @@ int wbc_within(wbc_step_t *p, const wbc_geo_t *g, const double *restrict H0, con
   double *restrict b = A + WBC_QP_M * nu, *restrict ng = b + WBC_QP_M, *restrict ones = ng + nu;
   double *restrict mult = ones + nu, *restrict T = mult + (nu + WBC_QP_M + 1), *ht = T + nu * nu;
   double *restrict pS = ht + nu, *sumH = pS + 4 * nu, *sumg = sumH + nu * nu, *rest = sumg + nu;
+  double          *own = first != NULL ? first : sumg;
   double    pressed[WBC_STEP_C];
   int       act[WBC_QP_M], m, got;
 
@@ -361,7 +421,7 @@ int wbc_within(wbc_step_t *p, const wbc_geo_t *g, const double *restrict H0, con
      (machine.stack.within.W_KEEP), a sliding contact's push kept near what it bears and two standing soles' inner
      wrench - what their net says nothing of, past its least in the part metric - least */
   {
-    double *own = first != NULL ? first : sumg, *kk = ht, *Hk = sumH;
+    double *kk = ht, *Hk = sumH;
 
     memcpy(K, Hr, (size_t)(nu * nu) * sizeof(double));
     if (solved(p, K, nu, VIEW(gr, 1, 0), 1, ones, own, rest))
@@ -469,9 +529,10 @@ int wbc_within(wbc_step_t *p, const wbc_geo_t *g, const double *restrict H0, con
   }
   if (g->strides > 0.0 && got < 0)
   {
-    double *u0 = rest, *tk = u0 + nu, *more = tk + nu;
+    double *tk = rest, *more = tk + nu;
 
-    if (solved(p, Hr, nu, VIEW(gr, 1, 0), 1, ones, u0, more) || taken(p, g, u0, lo, hi, tk, more))
+    /* `own` is already solved(Hr, gr, ones) from above, and Hr/gr are unchanged. */
+    if (taken(p, g, own, lo, hi, tk, more))
     {
       return 1;
     }

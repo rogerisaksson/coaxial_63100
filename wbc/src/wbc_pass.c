@@ -349,7 +349,7 @@ void wbc_pass_felt(const wbc_world_t *w, double *y, int quat_at, int gyro_at, in
 {
   static const double    g[3] = {0.0, -WBC_GRAVITY, 0.0};
   const int              n = w->n < WBC_PASS_MAX ? w->n : WBC_PASS_MAX;
-  const double          *r = w->xmat + 9 * w->pelvis;
+  const double          *r = (w->pelvis_saved != 0) ? w->pelvis_xmat : (w->xmat + 9 * w->pelvis);
   const double *restrict qpos = w->qpos, *restrict qvel = w->qvel, *restrict delta = w->delta, *restrict zero = w->zero;
   const int *restrict    qadr = w->qadr, *restrict vadr = w->vadr;
   double *restrict       y_q = y + q_at, *restrict y_qd = y + qd_at, *restrict y_qm = y + qm_at;

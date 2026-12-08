@@ -25,6 +25,9 @@ void wbc_gmo_solve(int n, const wbc_gmo_t *restrict o, const double *restrict b,
 void wbc_gmo_added(wbc_gmo_t *restrict o, int x, int m, int weighed, const double *restrict c0,
                    const double *restrict c1);
 
+/** Build symmetric normal matrix `o->h` from `o->ag`, add `o->eps * top` on the diagonal, return `top`. */
+double wbc_gmo_gram(wbc_gmo_t *restrict o, int m, int weighed, const double *restrict wrow);
+
 /** Register-blocked `w = g - H[:, on] * f[on]` across `WBC_GMO_LANES` columns at once. */
 void wbc_gmo_lessened(wbc_gmo_t *restrict o, int m, int pushing, const int *restrict on,
                       const double *restrict g, const double *restrict f);

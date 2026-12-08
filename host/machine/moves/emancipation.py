@@ -110,6 +110,13 @@ def supports(s, obs, told, floor, legs, loads, on=None):
     return pts, room, soles
 
 
+_REF_LEG = np.array([latent.REF.start + j for j in LEGGED])
+_RATE_LEG = np.array([latent.RATE.start + j for j in LEGGED])
+_ACC_LEG = np.array([latent.ACC.start + j for j in LEGGED])
+_NO_RELEASE = np.zeros(2)
+_NO_RELEASE.setflags(write=False)
+
+
 def step(g, s, out, told, dt):
     """Each leg's release `dt` s on (`g['emancipated']`, 0 to 1), slewed toward the robot's text's intent times the
     robot's physics' leave; its cascade laid: `g['a'][LET_GO]` the robot's step's let-go legs (the shed window's first
@@ -122,25 +129,35 @@ def step(g, s, out, told, dt):
     far as a leg asked released is not yet free; its centre of mass's ask leant to its counterweight
     after (`counterweighted`). The arithmetic in `asked` and `released`, the support in `supports` and `gate` between
     them; each its C where `machine.law.motion.laid` compiled it."""
-    weight, floor, loads = float(g['fr'][modal.WEIGHT]), float(g['fr'][modal.FLOOR]), np.asarray(g['loads'], float)
-    was = g.get('emancipated', np.zeros(2))
+    fr = g['fr']
+    weight, floor = float(fr[modal.WEIGHT]), float(fr[modal.FLOOR])
+    loads = g.get('_loads_buf')
+    if loads is None:
+        loads = g['_loads_buf'] = np.empty(2)
+    ld = g['loads']
+    loads[0], loads[1] = ld[0], ld[1]
+    was = g.get('emancipated', _NO_RELEASE)
     g['sat'] = max(g['seat_on'], g['sat'] * g['seat_near'])
-    c, v = np.asarray(s['com'], float), np.asarray(s['vcom'], float)
+    c, v = s['com'], s['vcom']
+    if type(c) is not np.ndarray or c.dtype != np.float64:
+        c = np.asarray(c, float)
+    if type(v) is not np.ndarray or v.dtype != np.float64:
+        v = np.asarray(v, float)
     kept, iota, om, xi = g.get('em_asked', asked)(was, g['sat'], told, out, c, v, floor)
     eta, parts, support = gated(g, s, told, floor, iota, loads, xi, v, weight)
     eta, gamma, let_go, unanchored, let_cap, freed, held, rate, acc = g.get('em_released', released)(
-        was, iota, eta, kept, g['sat'], told, g['a'], g['y'], c, loads, g['fr'], g['held_ref'], out, dt)
+        was, iota, eta, kept, g['sat'], told, g['a'], g['y'], c, loads, fr, g['held_ref'], out, dt)
     g['emancipated'], g['unanchored'], g['let_cap'], g['freed'] = gamma, unanchored, let_cap, freed
     g['a'][modal.LET_GO] = let_go
     g['held_ref'][...] = held
-    out[latent.REF][LEGGED], out[latent.RATE][LEGGED], out[latent.ACC][LEGGED] = held, rate, acc
+    out[_REF_LEG], out[_RATE_LEG], out[_ACC_LEG] = held, rate, acc
     g['emancipation'] = {'iota': iota, 'eta': eta, 'parts': parts, 'xi': xi, 'om': om, 'support': support}
     return gamma
 
 
 # no leg asked released, the robot's cascade asks each iota times its leave: 0 times any leave is 0, and none else
 # reads the leave, its parts or the robot's support - its counterweight's rest is this one's (`composer`)
-@composer.capability(lambda _g, _s, _told, _floor, iota, *_a: bool(iota.any()), lambda *_a: (np.zeros(2), None, None))
+@composer.capability(lambda _g, _s, _told, _floor, iota, *_a: bool(iota[0] or iota[1]), lambda *_a: (_NO_RELEASE, None, None))
 def gated(g, s, told, floor, iota, loads, xi, v, weight):
     """(eta (2,), the gate's parts, the robot's support (points, radii, each leg's own)): the physics' leave to
     release each leg (`gate`) over what bears it besides it (`supports`), at work while the robot's text asks
@@ -216,7 +233,12 @@ def held(g, s, bears, unfelt):
         parts = ([feet[0]['pts']] if k0 else []) + ([feet[1]['pts']] if k1 else []) + [others]
         pts = np.concatenate(parts)
     elif k0 and k1:
-        pts = np.concatenate((feet[0]['pts'], feet[1]['pts']))
+        f0, f1 = feet[0]['pts'], feet[1]['pts']
+        n0, n1 = len(f0), len(f1)
+        pts = g.get('_held_pts')
+        if pts is None or len(pts) != n0 + n1:
+            pts = g['_held_pts'] = np.empty((n0 + n1, 3))
+        pts[:n0], pts[n0:] = f0, f1
     elif k0:
         pts = feet[0]['pts'].copy()
     elif k1:
@@ -260,7 +282,7 @@ def hipped(g, s, ask):
     error about its pelvis's up, within the joint's range), and abducted onto `anatomy.on_thighs()[2]` during
     upright full-seat rest so the robot's hands meet its thighs cleanly."""
     turns, let = ask.get('turns', ()), g['a'][modal.LET_GO]
-    if not (let > 0.5).any():
+    if not (let[0] > 0.5 or let[1] > 0.5):
         return
     told = g['told']
     lap = ((let > 0.5).all() and float(told[0]) < 0.05 and float(told[SEAT_ROWS[0]]) >= 0.9

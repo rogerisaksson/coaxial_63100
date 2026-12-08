@@ -420,25 +420,6 @@ static int stepped(wbc_step_t *p)
       H0[i * nu + j] = H0[i * nu + j] + 1e-12 * (double)(i == j);
     }
   }
-  if (strides > 0.0)
-  {
-    wbc_matmul(l, VIEW(full, 1, nu), VIEW(p->M, n, 1), FM, n, 1, nu, n, n);
-    wbc_matmul(l, VIEW(FM, n, 1), VIEW(full, nu, 1), kin, nu, 1, nu, n, nu);
-    for (int j = 0; j < nu; j++)
-    {
-      const double keep = (p->w_keep * (j < 12 ? stance[j / 6] : 0.0)) * part[j];
-      const double sw = p->w_swing * swung[j] + spare[j];
-
-      kin[j * nu + j] = kin[j * nu + j] + (sw * sw + keep * keep);
-    }
-    for (int i = 0; i < nu; i++)
-    {
-      for (int j = 0; j < nu; j++)
-      {
-        kin[i * nu + j] = i == j ? kin[i * nu + j] : kin[i * nu + j] + 0.0;
-      }
-    }
-  }
   geo.nu = nu;
   geo.k3 = k3;
   geo.inner = (int)((stance[0] > 0.0) && (stance[1] > 0.0));
@@ -449,7 +430,12 @@ static int stepped(wbc_step_t *p)
   geo.up = row;
   geo.lift = sumf + nu;
   geo.stance = stance;
+  geo.full = full;
+  geo.swung = swung;
+  geo.spare = spare;
   geo.kinetic = kin;
+  geo.fm = FM;
+  geo.kin_ready = 0;
   geo.caps = caps;
   geo.slips = slips;
   geo.frames[0] = p->R[0];
@@ -479,11 +465,32 @@ static int stepped(wbc_step_t *p)
   {
     double sum = 0.0;
 
-    for (int i = mark[g]; i < mark[g + 1]; i++)
+    if (g == 3)
     {
-      const double res = wbc_dot(&p->blas, R0 + i * nu, 1, u, 1, nu) - rhs[i];
+      for (int i = mark[3], k = 0; i < mark[4]; i++, k++)
+      {
+        const double res = R0[i * nu + 12 + k] * u[12 + k] - rhs[i];
 
-      sum += res * res;
+        sum += res * res;
+      }
+    }
+    else if (g == 4 || g == 9)
+    {
+      for (int i = mark[g], k = 0; i < mark[g + 1]; i++, k++)
+      {
+        const double res = R0[i * nu + k] * u[k] - rhs[i];
+
+        sum += res * res;
+      }
+    }
+    else
+    {
+      for (int i = mark[g]; i < mark[g + 1]; i++)
+      {
+        const double res = wbc_dot(&p->blas, R0 + i * nu, 1, u, 1, nu) - rhs[i];
+
+        sum += res * res;
+      }
     }
     p->rows_free[g] = sum;
   }

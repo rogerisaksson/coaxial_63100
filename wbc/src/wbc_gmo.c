@@ -80,9 +80,14 @@ void wbc_gmo_felt(wbc_gmo_t *restrict o, const double quat[4], const double acce
   for (int i = 0; i < WBC_DRIVEN; i++)
   {
     const int    j = o->driven_joint[i];
-    const double d = qm[j] - q[j], rel = o->wound_on * (d - o->wound[i]) / dt;
+    const double d = qm[j] - q[j];
 
-    o->tau[i] += dt * lm_sel(o->box_k[i] > 0.0, passed(o, i, d, rel) - tau[j], 0.0);
+    if (o->box_k[i] > 0.0)
+    {
+      const double rel = o->wound_on * (d - o->wound[i]) / dt;
+
+      o->tau[i] += dt * (passed(o, i, d, rel) - tau[j]);
+    }
     o->wound[i] = d;
   }
   o->wound_on = 1.0;
@@ -225,12 +230,21 @@ static void stage(wbc_gmo_t *o, double ends[][2][3])
 static void touches(wbc_gmo_t *restrict o)
 {
   _Alignas(64) double j[6][WBC_N], ends[WBC_GMO_CAPSULES][2][3];
+  double              lo[WBC_GMO_CAPSULES][3], hi[WBC_GMO_CAPSULES][3];
+  double              best_s1[WBC_GMO_TOUCH][3], best_s2[WBC_GMO_TOUCH][3];
   double              depth[WBC_GMO_TOUCH], moved = 0.0;
 
   for (int c = 0; c < o->capsules; c++)
   {
     wbc_body_point(&o->body, o->capsule_link[c], o->capsule_a[c], ends[c][0]);
     wbc_body_point(&o->body, o->capsule_link[c], o->capsule_b[c], ends[c][1]);
+    for (int i = 0; i < 3; i++)
+    {
+      const double e0 = ends[c][0][i], e1 = ends[c][1][i];
+
+      lo[c][i] = (e0 < e1) ? e0 : e1;
+      hi[c][i] = (e0 > e1) ? e0 : e1;
+    }
     for (int e = 0; e < 2; e++)
     {
       const double d[3] = {ends[c][e][0] - o->staged[c][e][0], ends[c][e][1] - o->staged[c][e][1],
@@ -257,23 +271,15 @@ static void touches(wbc_gmo_t *restrict o)
       const double r_sum = o->capsule_r[c1] + o->capsule_r[c2];
       const double need = r_sum + depth[worst];
       const double lim = r_sum + 1e-9;
-      int          far_box = 0;
       double       s1[3], s2[3], d[3];
 
       if (need <= 0.0)
       {
         continue;
       }
-      for (int i = 0; i < 3; i++)
-      {
-        const double a0 = ends[c1][0][i], a1 = ends[c1][1][i];
-        const double b0 = ends[c2][0][i], b1 = ends[c2][1][i];
-        const double lo1 = (a0 < a1) ? a0 : a1, hi1 = (a0 > a1) ? a0 : a1;
-        const double lo2 = (b0 < b1) ? b0 : b1, hi2 = (b0 > b1) ? b0 : b1;
-
-        far_box |= (lo1 - hi2 > lim) | (lo2 - hi1 > lim);
-      }
-      if (far_box)
+      if ((lo[c1][0] - hi[c2][0] > lim) || (lo[c2][0] - hi[c1][0] > lim)
+          || (lo[c1][1] - hi[c2][1] > lim) || (lo[c2][1] - hi[c1][1] > lim)
+          || (lo[c1][2] - hi[c2][2] > lim) || (lo[c2][2] - hi[c1][2] > lim))
       {
         continue;
       }
@@ -294,6 +300,11 @@ static void touches(wbc_gmo_t *restrict o)
       {
         depth[worst] = gap;
         o->touched[worst] = k;
+        for (int i = 0; i < 3; i++)
+        {
+          best_s1[worst][i] = s1[i];
+          best_s2[worst][i] = s2[i];
+        }
         worst = 0;
         for (int t = 1; t < WBC_GMO_TOUCH; t++)
         {
@@ -310,10 +321,10 @@ static void touches(wbc_gmo_t *restrict o)
     {
       continue;
     }
-    const int c1 = o->pair[k][0], c2 = o->pair[k][1];
-    double    s1[3], s2[3], n[3], x[3], local[3];
+    const int     c1 = o->pair[k][0], c2 = o->pair[k][1];
+    const double *s1 = best_s1[t], *s2 = best_s2[t];
+    double        n[3], x[3], local[3];
 
-    closest(ends[c1][0], ends[c1][1], ends[c2][0], ends[c2][1], s1, s2);
     for (int i = 0; i < 3; i++)
     {
       n[i] = s2[i] - s1[i];
@@ -491,13 +502,14 @@ static void columns(wbc_gmo_t *restrict o, const double *restrict q, double dirs
     (wbc_gmo_factor.c). */
 _Static_assert(WBC_GMO_F + WBC_GMO_LANES - 1 <= WBC_GMO_LD, "a row's last block read within its padding");
 
-static void pushes(wbc_gmo_t *restrict o, const double *restrict weight, const double *restrict shift)
+static void pushes(wbc_gmo_t *restrict o, const double *restrict weight, const double *restrict shift, int same_h,
+                   double *top_io)
 {
   _Alignas(64) double g[WBC_GMO_LD], z[NF], sub[NF], f[NF], forward[NF];
   int                 set[NF], at[NF], gate[NF], gated[NF], on[NF];
   const int     m = o->lives;
   int           rows[WBC_N], weighed = 0;
-  double        top = 0.0, most = 0.0, scale0[WBC_N], scale1[WBC_N], wrow[WBC_N];
+  double        top = 0.0, most = 0.0, wrow[WBC_N];
 
   /* A row weighed 0, or a push f 0, adds exactly +-0 to a sum that starts at +0: left out, the same bits. */
   for (int i = 0; i < WBC_N; i++)
@@ -517,58 +529,49 @@ static void pushes(wbc_gmo_t *restrict o, const double *restrict weight, const d
   {
     gate[x] = gated[o->live[x]];
     g[x] = 0.0;
-    for (int k = 0; k < weighed; k++)
-    {
-      o->ag[k][x] = o->a[rows[k]][o->live[x]];
-    }
+    f[x] = 0.0;
+    set[x] = 0;
   }
   for (int x = m; x < WBC_GMO_LD; x++)
   {
     g[x] = 0.0;
   }
+  if (!same_h)
+  {
+    for (int k = 0; k < weighed; k++)
+    {
+      const double *restrict ar = o->a[rows[k]];
+      double *restrict       agk = o->ag[k];
+
+      for (int x = 0; x < m; x++)
+      {
+        agk[x] = ar[o->live[x]];
+      }
+    }
+  }
   for (int k = 0; k < weighed; k++)
   {
-    const int    i = rows[k];
-    const double wk = weight[i], dr = o->r[i] - shift[i];
+    const int              i = rows[k];
+    const double           wk = weight[i], dr = o->r[i] - shift[i];
+    const double *restrict agk = o->ag[k];
 
     wrow[k] = wk;
     for (int x = 0; x < m; x++)
     {
-      g[x] += (wk * o->ag[k][x]) * dr;
+      g[x] += (wk * agk[x]) * dr;
     }
   }
-  for (int x = 0; x < m; x += 2)
+  if (!same_h)
   {
-    for (int k = 0; k < weighed; k++)
-    {
-      scale0[k] = wrow[k] * o->ag[k][x];
-    }
-    if (x + 1 < m)
-    {
-      for (int k = 0; k < weighed; k++)
-      {
-        scale1[k] = wrow[k] * o->ag[k][x + 1];
-      }
-      wbc_gmo_added(o, x, m, weighed, scale0, scale1);
-    }
-    else
-    {
-      wbc_gmo_added(o, x, m, weighed, scale0, NULL);
-    }
+    top = wbc_gmo_gram(o, m, weighed, wrow);
+    *top_io = top;
+  }
+  else
+  {
+    top = *top_io;
   }
   for (int x = 0; x < m; x++)
   {
-    for (int y = 0; y < x; y++)
-    {
-      o->h[x][y] = o->h[y][x];
-    }
-    top = fmax(top, o->h[x][x]);
-    f[x] = 0.0;
-    set[x] = 0;
-  }
-  for (int x = 0; x < m; x++)
-  {
-    o->h[x][x] += o->eps * top;
     g[x] += o->eps * top * o->expected[o->live[x]];
     most = fmax(most, fabs(g[x]));
   }
@@ -654,9 +657,10 @@ static void pushes(wbc_gmo_t *restrict o, const double *restrict weight, const d
 /** The pushes with each hinge's row in its friction's band - its loss less what its speed spends
     (`slip`) - read as friction: a row within its band left out, one past it held to the band's
     edge; WBC_GMO_ROUNDS rounds from the last pass's, till none crosses. */
-static void split(wbc_gmo_t *restrict o)
+static void split(wbc_gmo_t *restrict o, const double th_h[NH])
 {
-  double weight[WBC_N], shift[WBC_N], band[NH];
+  double weight[WBC_N], shift[WBC_N], band[NH], top = 0.0;
+  int    prev_on[NH], have_h = 0;
 
   for (int i = 0; i < 6; i++)
   {
@@ -665,18 +669,26 @@ static void split(wbc_gmo_t *restrict o)
   }
   for (int h = 0; h < NH; h++)
   {
-    band[h] = o->loss[6 + h] * (1.0 - fabs(wbc_tanh(o->u[6 + h] / o->slip)));
+    band[h] = o->loss[6 + h] * (1.0 - fabs(th_h[h]));
   }
   for (int round = 0; round < WBC_GMO_ROUNDS; round++)
   {
-    int crossed = 0;
+    int crossed = 0, same_h = have_h;
 
     for (int h = 0; h < NH; h++)
     {
-      weight[6 + h] = (double)(o->past[h] != 0);
+      const int on_h = o->past[h] != 0;
+
+      if (have_h && (on_h != prev_on[h]))
+      {
+        same_h = 0;
+      }
+      prev_on[h] = on_h;
+      weight[6 + h] = (double)on_h;
       shift[6 + h] = o->past[h] * band[h];
     }
-    pushes(o, weight, shift);
+    pushes(o, weight, shift, same_h, &top);
+    have_h = 1;
     int on[NF], pushing = 0;
 
     for (int x = 0; x < o->lives; x++)
@@ -738,7 +750,7 @@ void wbc_gmo_step(wbc_gmo_t *restrict o, const wbc_frame_t *base, const double q
 {
   const double span = o->span > dt ? o->span : dt;
   const double k = o->primed * (1.0 - wbc_exp(-o->alpha * dt));
-  double       ud[WBC_N], tau[WBC_N], dirs[WBC_GMO_POINTS][WBC_GMO_EDGES][3];
+  double       ud[WBC_N], tau[WBC_N], th[WBC_N], dirs[WBC_GMO_POINTS][WBC_GMO_EDGES][3];
 
   wbc_body_pose(&o->body, base, q);
   wbc_body_mass(&o->body);
@@ -746,7 +758,8 @@ void wbc_gmo_step(wbc_gmo_t *restrict o, const wbc_frame_t *base, const double q
   accelerations(o, base, u, span, dt, ud);
   for (int i = 0; i < WBC_N; i++)
   {
-    tau[i] = -o->loss[i] * wbc_tanh(u[i] / o->slip);
+    th[i] = (o->loss[i] != 0.0) ? wbc_tanh(u[i] / o->slip) : 0.0;
+    tau[i] = -o->loss[i] * th[i];
   }
   for (int i = 0; i < WBC_DRIVEN; i++)
   {
@@ -768,6 +781,6 @@ void wbc_gmo_step(wbc_gmo_t *restrict o, const wbc_frame_t *base, const double q
   o->span = 0.0;
   o->primed = 1.0;
   columns(o, q, dirs);
-  split(o);
+  split(o, th + 6);
   shared(o, dirs);
 }

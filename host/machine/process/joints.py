@@ -150,13 +150,15 @@ def scooted(g, twist):
     seat on it) or scooting, it drives the robot's scoot (MOVES), begun as it asks one, the robot's gaits untold (told
     one there, it stood off its seat into a walk and fell at 9.9 s); playing another program, or not
     sat on the floor, it is the robot's gaits'."""
-    from machine.senses import touch
-    p = g.get('played') or {}
-    if p.get('name', 'scoot') != 'scoot' or (not p and g.get('sat', 0.0) <= 0.5):
+    p = g.get('played')
+    if p is None:
+        if g.get('sat', 0.0) <= 0.5:
+            return False
+    elif p.get('name') != 'scoot':
         return False
     g['asked'] = (0.0, 0.0, 0.0) if twist is None else tuple(float(v) for v in twist)
-    vx, _vy, wz = g['twist'] = touch.against(g, g['asked'])
-    if not p and (vx != 0.0 or wz != 0.0):
+    vx, _vy, wz = g['twist'] = _touch().against(g, g['asked'])
+    if p is None and (vx != 0.0 or wz != 0.0):
         said(g, {'joints': 'scoot'})
     return True
 
@@ -251,6 +253,18 @@ def _furniture():
     return furniture
 
 
+@functools.cache
+def _touch():
+    from machine.senses import touch
+    return touch
+
+
+@functools.cache
+def _np():
+    import numpy as np
+    return np
+
+
 def bodily(load0, load1, weight, skin, y, rot):
     """(the robot's soles', shanks', fists' and each foot's share of its weight off its skin, the
     robot's trunk's pitch along its way, deg) of its law's arrays (its soles' loads, the
@@ -295,7 +309,7 @@ def posed(score, elapsed):
     beat its `elapsed` is past), `elapsed` brought to the first not passed by `pose`'s own subtractions in its order
     (numpy's subtract.reduce, sequential). Replayed from its first beat each pass a program's pose took 0.14-1.2 ms over
     the bed's lie (173 beats) and 2.6-18 ms over turning in bed (2550), the robot's world 0.05 of the wall."""
-    import numpy as np
+    np = _np()
     k, seconds = score['k'], score['seconds']
     if k:
         elapsed = float(np.subtract.reduce(score['secs'][:k], initial=elapsed))
@@ -410,7 +424,7 @@ def _told(g, world, p, deg):
     """The robot's boards told the program's pose `deg` (every joint's) on its joints: in radians, its clamps the
     robot's law's, into its buffers and its bound drive (`edge.bound`) - numpy's arithmetic on each joint as on all of
     them taken after."""
-    import numpy as np
+    np = _np()
     joints = p['joints']
     np.radians(np.take(deg, joints, out=p['target']), out=p['target'])
     np.take(g['clamp'], joints, out=p['limit'])

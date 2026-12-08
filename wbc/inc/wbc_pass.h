@@ -97,7 +97,7 @@ typedef struct
   int                  n;          /**< the joints */
   int                  npairs;     /**< the parallel pairs, (joint, its roll) each */
   int                  pelvis;     /**< the robot's pelvis's body */
-  int                  spare;      /**< explicit: its ints a whole number of doubles */
+  int                  pelvis_saved; /**< non-zero when pelvis_xmat holds pre-mj_step1 rotation */
   double               wound;      /**< where a drive reads its angle: 1 the motor's encoder, 0 the joint's */
   const int           *qadr;       /**< each joint's address in qpos, in qvel */
   const int           *vadr;
@@ -126,6 +126,7 @@ typedef struct
   const double        *loss;       /**< each drive's copper, W/(N m)^2; numpy's BLAS its sum */
   const wbc_blas_t    *blas;
   double               heat;       /**< the meter of its heat since the reset, J */
+  double               pelvis_xmat[9]; /**< pelvis xmat snapshotted before early mj_step1 */
 } wbc_world_t;
 
 /** The torques into ctrl, `span` s past the setpoints' stamp; `ahead` and `wrate` the gearboxes'

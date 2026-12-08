@@ -9,7 +9,17 @@ them (`balloons.docked`).
 `dock.docked` took 43-157 ms a thing the robot reaches and up to 3.6 s one it does not (its page's room, 12
 things): a round of them some seconds, the loop never waiting on one (`planner.Planner.ready`).
 """
+import functools
+import math
+
 from machine.way import affordance, furniture
+
+
+@functools.cache
+def _dock():
+    """`machine.way.dock`, imported once on first peek."""
+    from machine.way import dock
+    return dock
 
 #: The verbs the robot's page rings docks for (`scanner.AFFORDANCES`), and the classes that are no seats.
 VERBS, NO_SEAT = ('sit_chair', 'lie_bed', 'exit_door'), ('table', 'platform', 'step', 'stairs', 'bed')
@@ -41,7 +51,6 @@ def level(verb, box):
 
 def _shown(verb, box, laid):
     """`laid`'s (`dock.docked`) docks as the page draws them: each face reached at its `level`, the laid one."""
-    import math
     top, reach = level(verb, box), laid['reach']
     off = [abs(math.remainder(float(h) - float(laid['hn']), math.tau)) for h, _e in reach]
     return {'kind': verb, 'slot': _key(verb, box)[1], 'at': [(float(e[0]), top, float(e[1])) for _h, e in reach],
@@ -108,15 +117,13 @@ def peeked(s):
 def standoff(ask):
     """A peek's (`peeked`) dock's standoff (`dock.standoff`) on its thing's level (`level`), in the robot's
     texts' suite it was asked in."""
-    from machine.way import dock
     verb, box = ask['dock']
-    return dock.standoff(verb, level(verb, box), ask['suite'])
+    return _dock().standoff(verb, level(verb, box), ask['suite'])
 
 
 def told(s):
     """[{'kind', 'slot', 'at', 'chosen'}] the robot's peeks' docks (`peeked`), its errand's
     (`dock.shown`) in place of its thing's."""
-    from machine.way import dock
-    mine = dock.shown(s['g'].get('_errand'))
+    mine = _dock().shown(s['g'].get('_errand'))
     peeks = [d for d in (s.get('peek') or {}).get('docks', {}).values() if d]
     return [d for d in peeks if not mine or (d['kind'], d['slot']) != (mine['kind'], mine['slot'])] + ([mine] if mine else [])

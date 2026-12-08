@@ -3,6 +3,7 @@
     now = page.state(g, torque, power, watts, ratio, fallen_at)     # `sprung.state`: what the robot's page is said
     page.tilt(g), page.staged(g, fallen_at)                          # deg off upright; fallen, air, walk, stand
 """
+import functools
 import math
 
 from machine import libm
@@ -12,6 +13,16 @@ from machine.moves import leap
 from machine.senses import situation
 from machine.texts import ortho
 
+
+@functools.cache
+def _state_mods():
+    """Modules read when building page state at 60 Hz, imported once."""
+    import numpy as np
+    from machine.body.figure import JOINTS
+    from machine.eyes import registry
+    from machine.law import latent, modal
+    return np, JOINTS, registry, latent, modal
+
 #: The robot's stage (`staged`): walking past WALK_M_S, or with a sole off the floor within STEP_S; fallen, it
 #: lies RECOVER_S before a new epoch is laid (`worker`).
 WALK_M_S, STEP_S, RECOVER_S = 0.1, 1.0, 3.0
@@ -20,7 +31,7 @@ WALK_M_S, STEP_S, RECOVER_S = 0.1, 1.0, 3.0
 def named(g):
     """The robot's things by what each is, the one thing each is of and the buildings they make (`wholes.read`), told
     anew only as they change: the page names none - 59 things took 12 ms a scan there; keyed by `registry.keyed`."""
-    from machine.eyes import registry
+    registry = _state_mods()[2]
     things = g['things']
     if g.get('_named_of') is not things:     # the same list the robot's things are as last keyed: nothing writes into them
         key = registry.keyed(things)
@@ -55,9 +66,7 @@ def state(g, torque, power, watts, ratio, fallen_at, says=(), refused=None, head
     the robot's law's horizon - its centre of mass, its capture point, its soles,
     which stand (world), its shoulders' range; `ratio` its pace to the wall, `headroom` the
     robot's process's flat out."""
-    import numpy as np
-    from machine.law import latent, modal
-    from machine.body.figure import JOINTS
+    np, JOINTS, _registry, latent, modal = _state_mods()
     world, out, d, hd = g['world'], g['out'], g['world'].data, float(g['heading'])
     # the robot's modes compiled (`motion.laid`'s g['modes']): numpy's read was 204 us of the 607 a state is
     # said in

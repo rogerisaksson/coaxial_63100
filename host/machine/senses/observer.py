@@ -279,13 +279,16 @@ def named(g):
 def bearing(obs):
     """(k, 3) the points that press on a manifold the robot's comparator feels, world: what bears it besides
     its soles."""
+    lat_arr = obs['latched']
+    if not any(lat_arr.tolist()):
+        return obs['points'][:0]
     plan = obs.get('_bear_plan')
     if plan is None:
         cols, skin_, row, pushes = obs['cols'].tolist(), obs['skin'], obs['row'].tolist(), int(obs['pushes'])
         n = len(cols)
         plan = obs['_bear_plan'] = tuple(
             (p, row[p], cols[p], cols[p + 1] if p + 1 < n else pushes) for p in range(n) if skin_[p])
-    lat, f = obs['latched'].tolist(), obs['f']
+    lat, f = lat_arr.tolist(), obs['f']
     hits = [p for p, r, c0, c1 in plan if lat[r] > 0.5 and (f[c0] > 0.0 if c1 == c0 + 1 else float(f[c0:c1].sum()) > 0.0)]
     return obs['points'][hits] if hits else obs['points'][:0]
 
@@ -355,6 +358,27 @@ def behind(obs):
     return obs
 
 
+def _beside_fill(g, body, limbs, s, qpos):
+    """Fill `s['hips']`, `s['arms']`, `s['elbows']`, and `s['qpos']` into alternating preallocated buffers."""
+    buf = g.get('_beside_buf')
+    if buf is None or buf[0] != len(qpos):
+        h0, h1 = limbs['hips']
+        s0, s1 = limbs['shoulders']
+        e0, e1 = limbs['elbows']
+        slots = tuple((np.empty((2, 3)), np.empty(2), np.empty(2), np.empty(len(qpos))) for _ in range(2))
+        buf = g['_beside_buf'] = [len(qpos), 0, (h0, h1, s0, s1, e0, e1), slots]
+    turn = buf[1] ^ 1
+    buf[1] = turn
+    h0, h1, s0, s1, e0, e1 = buf[2]
+    hips, arms, elbows, qp = buf[3][turn]
+    xpos, sq = body.d.xpos, s['q']
+    hips[0], hips[1] = xpos[h0], xpos[h1]
+    arms[0], arms[1] = sq[s0], sq[s1]
+    elbows[0], elbows[1] = sq[e0], sq[e1]
+    np.copyto(qp, qpos)
+    s['hips'], s['arms'], s['elbows'], s['qpos'] = hips, arms, elbows, qp
+
+
 def beside(obs, g, body, limbs, qpos, qvel, dt, mid=None):
     """Pose and sense `body` on the main thread while `obs` steps in C on a sibling thread."""
     g.pop('_near', None)
@@ -363,8 +387,7 @@ def beside(obs, g, body, limbs, qpos, qvel, dt, mid=None):
         ahead(obs, qpos, qvel, dt)
     try:
         s = g['sensed'](body, qpos, qvel)
-        s['hips'], s['arms'], s['elbows'], s['qpos'] = (body.d.xpos[limbs['hips']].copy(), s['q'][limbs['shoulders']],
-                                                        s['q'][limbs['elbows']], qpos.copy())
+        _beside_fill(g, body, limbs, s, qpos)
         if obs.get('_ahead') and 'clear' in g and 'schema_body' in g:
             g['_near'] = g['clear'](g['schema_body'], s, g['schema_at'])
         if mid is not None:

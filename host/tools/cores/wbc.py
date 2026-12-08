@@ -82,12 +82,13 @@ class World(ctypes.Structure):
     """wbc_world_t: the robot's world's pass, pointing at the world's arrays and MuJoCo's
     (`physics.World`)."""
 
-    _fields_ = [('n', _i), ('npairs', _i), ('pelvis', _i), ('spare', _i), ('wound', _d),
+    _fields_ = [('n', _i), ('npairs', _i), ('pelvis', _i), ('pelvis_saved', _i), ('wound', _d),
                 ('qadr', _vp), ('vadr', _vp), ('pairs', _vp), ('qpos', _vp), ('qvel', _vp), ('qacc', _vp),
                 ('xmat', _vp), ('ctrl', _vp), ('target', _vp), ('rate', _vp), ('feed', _vp), ('gains', _vp),
                 ('limit', _vp), ('kt', _vp), ('shorted', _vp), ('cut', _vp), ('delta', _vp), ('zero', _vp),
                 ('armature', _vp), ('motor', _vp), ('geared', _vp),
-                ('effort', _d), ('work', _d), ('brake', _d), ('loss', _vp), ('blas', _vp), ('heat', _d)]
+                ('effort', _d), ('work', _d), ('brake', _d), ('loss', _vp), ('blas', _vp), ('heat', _d),
+                ('pelvis_xmat', _d * 9)]
 
 
 class Contacts(ctypes.Structure):

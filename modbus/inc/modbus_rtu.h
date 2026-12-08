@@ -68,6 +68,9 @@ void mb_rtu_init(mb_rtu_t *rtu, mb_slave_t *slave, uint8_t unit_id,
 /** Feed one received byte. */
 void mb_rtu_on_byte(mb_rtu_t *rtu, uint8_t byte, uint32_t now_ticks);
 
+/** Feed a contiguous burst of received bytes stamped at the same tick. */
+void mb_rtu_on_bytes(mb_rtu_t *rtu, const uint8_t *bytes, size_t len, uint32_t now_ticks);
+
 /** Install the request-length oracle (NULL removes it). */
 void mb_rtu_set_length_hint(mb_rtu_t *rtu, mb_rtu_length_fn hint);
 

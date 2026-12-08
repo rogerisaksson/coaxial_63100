@@ -14,22 +14,22 @@ int wbc_gmo_joined(wbc_gmo_t *restrict o, int *restrict at, int n, int b, double
   const double *restrict hb = o->h[b];
   double                 d = hb[b];
 
-  /* each of the row's entries less its terms along its row of K in their order, mirrored into L^T above the diagonal */
+  /* each of the row's entries less its terms along its row of lower-triangular K */
   for (int y = 0; y < n; y++)
   {
     const double *restrict ky = o->k[y];
     double                 s = hb[at[y]];
+    double                 a0 = 0.0, a1 = 0.0, a2 = 0.0, a3 = 0.0;
     int                    x = 0;
 
     for (; x + 4 <= y; x += 4)
     {
-      const double p0 = kn[x] * ky[x];
-      const double p1 = kn[x + 1] * ky[x + 1];
-      const double p2 = kn[x + 2] * ky[x + 2];
-      const double p3 = kn[x + 3] * ky[x + 3];
-
-      s = (((s - p0) - p1) - p2) - p3;
+      a0 += kn[x] * ky[x];
+      a1 += kn[x + 1] * ky[x + 1];
+      a2 += kn[x + 2] * ky[x + 2];
+      a3 += kn[x + 3] * ky[x + 3];
     }
+    s -= (a0 + a1) + (a2 + a3);
     for (; x < y; x++)
     {
       s -= kn[x] * ky[x];
@@ -37,7 +37,6 @@ int wbc_gmo_joined(wbc_gmo_t *restrict o, int *restrict at, int n, int b, double
     const double ky_n = s / ky[y];
 
     kn[y] = ky_n;
-    o->k[y][n] = ky_n;
     d -= ky_n * ky_n;
   }
   at[n] = b;
@@ -65,13 +64,6 @@ int wbc_gmo_left(wbc_gmo_t *restrict o, int *restrict at, int n, int p)
       o->k[i][j + 1] = c * t2 - s * t1;
     }
   }
-  for (int r = 1; r < n - 1; r++)
-  {
-    for (int c_idx = 0; c_idx < r; c_idx++)
-    {
-      o->k[c_idx][r] = o->k[r][c_idx];
-    }
-  }
   return n - 1;
 }
 
@@ -82,43 +74,37 @@ void wbc_gmo_solve(int n, const wbc_gmo_t *restrict o, const double *restrict b,
   {
     const double *restrict row = o->k[i];
     double                 s = b[i];
+    double                 a0 = 0.0, a1 = 0.0, a2 = 0.0, a3 = 0.0;
     int                    k = 0;
 
     for (; k + 4 <= i; k += 4)
     {
-      const double p0 = row[k] * y[k];
-      const double p1 = row[k + 1] * y[k + 1];
-      const double p2 = row[k + 2] * y[k + 2];
-      const double p3 = row[k + 3] * y[k + 3];
-
-      s = (((s - p0) - p1) - p2) - p3;
+      a0 += row[k] * y[k];
+      a1 += row[k + 1] * y[k + 1];
+      a2 += row[k + 2] * y[k + 2];
+      a3 += row[k + 3] * y[k + 3];
     }
+    s -= (a0 + a1) + (a2 + a3);
     for (; k < i; k++)
     {
       s -= row[k] * y[k];
     }
     y[i] = s / row[i];
   }
-  for (int i = n - 1; i >= 0; i--)
+  if (n > 0)
   {
-    const double *restrict row = o->k[i];
-    double                 s = y[i];
-    int                    k = i + 1;
+    memcpy(x, y, (size_t)n * sizeof(double));
+  }
+  for (int j = n - 1; j >= 0; j--)
+  {
+    const double *restrict row = o->k[j];
+    const double           xj = x[j] / row[j];
 
-    for (; k + 4 <= n; k += 4)
+    x[j] = xj;
+    for (int i = 0; i < j; i++)
     {
-      const double p0 = row[k] * x[k];
-      const double p1 = row[k + 1] * x[k + 1];
-      const double p2 = row[k + 2] * x[k + 2];
-      const double p3 = row[k + 3] * x[k + 3];
-
-      s = (((s - p0) - p1) - p2) - p3;
+      x[i] -= row[i] * xj;
     }
-    for (; k < n; k++)
-    {
-      s -= row[k] * x[k];
-    }
-    x[i] = s / row[i];
   }
 }
 
@@ -201,31 +187,74 @@ void wbc_gmo_added(wbc_gmo_t *restrict o, int x, int m, int weighed, const doubl
   }
 }
 
+double wbc_gmo_gram(wbc_gmo_t *restrict o, int m, int weighed, const double *restrict wrow)
+{
+  double scale0[WBC_N], scale1[WBC_N], top = 0.0;
+
+  for (int x = 0; x < m; x += 2)
+  {
+    for (int k = 0; k < weighed; k++)
+    {
+      scale0[k] = wrow[k] * o->ag[k][x];
+    }
+    if (x + 1 < m)
+    {
+      for (int k = 0; k < weighed; k++)
+      {
+        scale1[k] = wrow[k] * o->ag[k][x + 1];
+      }
+      wbc_gmo_added(o, x, m, weighed, scale0, scale1);
+    }
+    else
+    {
+      wbc_gmo_added(o, x, m, weighed, scale0, NULL);
+    }
+  }
+  for (int x = 0; x < m; x++)
+  {
+    for (int y = 0; y < x; y++)
+    {
+      o->h[x][y] = o->h[y][x];
+    }
+    top = fmax(top, o->h[x][x]);
+  }
+  for (int x = 0; x < m; x++)
+  {
+    o->h[x][x] += o->eps * top;
+  }
+  return top;
+}
+
 void wbc_gmo_lessened(wbc_gmo_t *restrict o, int m, int pushing, const int *restrict on,
                       const double *restrict g, const double *restrict f)
 {
-  for (int x0 = 0; x0 < m; x0 += WBC_GMO_LANES)
+  double *restrict w = o->w;
+  int              k = 0;
+
+  if (m > 0)
   {
-    const int lanes = (m - x0 < WBC_GMO_LANES) ? (m - x0) : WBC_GMO_LANES;
-    double    sum[WBC_GMO_LANES];
+    memcpy(w, g, (size_t)m * sizeof(double));
+  }
+  for (; k + 2 <= pushing; k += 2)
+  {
+    const int              r0 = on[k], r1 = on[k + 1];
+    const double *restrict h0 = o->h[r0], *restrict h1 = o->h[r1];
+    const double           f0 = f[r0], f1 = f[r1];
 
-    for (int j = 0; j < WBC_GMO_LANES; j++)
+    for (int x = 0; x < m; x++)
     {
-      sum[j] = g[x0 + j];
+      w[x] = (w[x] - h0[x] * f0) - h1[x] * f1;
     }
-    for (int k = 0; k < pushing; k++)
-    {
-      const double *restrict hc = &o->h[on[k]][x0];
-      const double           fc = f[on[k]];
+  }
+  if (k < pushing)
+  {
+    const int              r0 = on[k];
+    const double *restrict h0 = o->h[r0];
+    const double           f0 = f[r0];
 
-      for (int j = 0; j < WBC_GMO_LANES; j++)
-      {
-        sum[j] -= hc[j] * fc;
-      }
-    }
-    for (int j = 0; j < lanes; j++)
+    for (int x = 0; x < m; x++)
     {
-      o->w[x0 + j] = sum[j];
+      w[x] -= h0[x] * f0;
     }
   }
 }

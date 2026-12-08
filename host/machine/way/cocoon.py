@@ -17,6 +17,7 @@ cap threw the robot. On an errand or blind on an open floor (`not (physics.ROOM 
 errand's dock is the robot's own to reach (`gate-affordance-contact-permeability`), an open floor's unannounced
 props its touch's and its situation's.
 """
+import functools
 import math
 
 from machine import libm
@@ -25,6 +26,24 @@ from machine.eyes import classes, registry, voxels
 from machine.law import schema, se2
 from machine.way import furniture, route, wayfinder
 from machine.world import physics
+
+
+@functools.cache
+def _np():
+    """NumPy loaded on first use so the module stays off the import-time numpy set."""
+    import numpy as np
+    return np
+
+
+@functools.cache
+def _gaits():
+    """`machine.process.gaits` imported once on first use to avoid per-pass import overhead."""
+    from machine.process import gaits
+    return gaits
+
+
+#: Reusable (at, way) buffers for `ahead` so every 333 Hz check avoids allocating two arrays.
+_AHEAD_BUF: list = []
 
 #: The things last laid as boxes (`_boxes`): those things and their arrays, without and with doors.
 _KEPT: list = [None, None, None, None]
@@ -47,15 +66,14 @@ def _seen(g):
 def _rising(g):
     """Whether the robot rests on a thing (`RISE_OF`) or is still in the rise stunt off it: it is the robot's own to
     stand from."""
-    from machine.process import gaits
     cur = se2.doing(g)
     return cur in se2.RISE_OF or (
-        g.get('active_entry') in se2.RISE_OF.values() and (cur == 'init_walk' or gaits.in_stunt_transient(g)))
+        g.get('active_entry') in se2.RISE_OF.values() and (cur == 'init_walk' or _gaits().in_stunt_transient(g)))
 
 
 def _deeper(o, d, half, off, pad=None):
     """Whether `d` at `o` inside `half` (or `half + pad`) steps closer to the unexpanded box or its nearer face."""
-    import numpy as np
+    np = _np()
     h0 = np.maximum(half - (figure.WIDE_HALF - off)[:, None], 0.0)
     over, od = (half if pad is None else half + pad) - np.abs(o), o * d
     return (((o - np.clip(o, -h0, h0)) * d).sum(axis=1) < -1e-9) | (
@@ -65,14 +83,13 @@ def _deeper(o, d, half, off, pad=None):
 def clear_of_rise(g):
     """Whether a completed rise has carried the robot's pelvis outside its things' half-width halo (or it steps deeper
     in)."""
-    from machine.process import gaits
     cur = se2.doing(g)
-    if cur in se2.RISE_OF or cur == 'init_walk' or gaits.in_stunt_transient(g):
+    if cur in se2.RISE_OF or cur == 'init_walk' or _gaits().in_stunt_transient(g):
         return False
     things = _seen(g)
     if not (physics.ROOM or g.get('eyes')) or not things:
         return True
-    import numpy as np
+    np = _np()
     c, axes, half, off = _boxes(things)
     if not len(c):
         return True
@@ -238,10 +255,10 @@ def _clear(things, at):
     its own axes less its distance off, as measured at a place and less what the robot has moved off that place
     since. A way enters a box no sooner than the gap - an axis of a box is no longer than one on the floor - and
     the gap closes no faster than the robot moves; within a box the floor is under zero and the room is asked."""
-    import numpy as np
     kept, was, free = _FREE
     moved = math.hypot(at[0] - was[0], at[1] - was[1])
     if kept is not things or moved > _AGAIN:
+        np = _np()
         c, axes, half, off = _boxes(things)
         gap = np.abs(np.einsum('nij,nj->ni', axes, np.asarray(at, float) - c)) - half
         free = float((gap.max(axis=1) - off).min()) if len(c) else math.inf
@@ -258,9 +275,9 @@ def _boxes(things, doors=False):
     """(centres (C, 2), axes (C, 2, 2), halves (C, 2), each one's distance off (C,)) of `things` the robot may not
     stand in, slopes (and doors unless `doors`) out, padded to the least power-of-two capacity C by repeating the
     last box (`schema.room`'s doubling so `g['rooms']` compiles once per capacity, not once per count)."""
-    import numpy as np
     slot = 2 if doors else 0
     if _KEPT[slot] is not things:
+        np = _np()
         skip = ('slope',) if doors else ('door', 'slope')
         kept = [t for t in things if t[0] not in skip and t[1][1] + t[2][1] > voxels.STAND_M[0]
                 and t[1][1] - t[2][1] < voxels.STAND_M[1]]
@@ -294,11 +311,16 @@ def ahead(boxes, at, way, rooms=None):
     distance off, m: 0 within one and going deeper, inf none ahead - by `rooms`, `rooms_of` or its C (`g['rooms']`,
     `machine.law.motion.laid`: the room along a way was 115 us of numpy, the walk's cocoon asked it some 150 times a
     second)."""
-    import numpy as np
     c, axes, half, off = boxes
     if not len(c):
         return math.inf
-    return float((rooms_of if rooms is None else rooms)(c, axes, half, off, np.asarray(at, float), np.asarray(way, float)))
+    if not _AHEAD_BUF:
+        np = _np()
+        _AHEAD_BUF.extend((np.empty(2), np.empty(2)))
+    at_v, way_v = _AHEAD_BUF
+    at_v[0], at_v[1] = at[0], at[1]
+    way_v[0], way_v[1] = way[0], way[1]
+    return float((rooms_of if rooms is None else rooms)(c, axes, half, off, at_v, way_v))
 
 
 def rooms_of(c, axes, half, off, at, way):
@@ -306,7 +328,7 @@ def rooms_of(c, axes, half, off, at, way):
     axis crossing it nowhere; the least begun over the boxes hit, inf none. The division where the way crosses an
     axis alone counts (`where`), its warnings hushed - in C a part a count of boxes (`machine.law.motion.laid`). The
     axes' products with the way one matmul of their rows, numpy's stacked one's bits (none apart in 10^5 boxes)."""
-    import numpy as np
+    np = _np()
     o = np.einsum('nij,nj->ni', axes, at - c)
     d = (axes.reshape(-1, 2) @ way).reshape(-1, 2)
     flat, within = np.abs(d) > 1e-12, np.abs(o) <= half

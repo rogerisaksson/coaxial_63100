@@ -238,16 +238,17 @@ def _refreshed(g, er):
     state = (er['kind'], er['x_dock'], er['z_dock'], er['nx'], er['nz'], er.get('thing'), er.get('top'),
              er.get('off'), id(suite))
     kept = er.get('_refreshed_key')
-    if kept is not None and kept[0] == state and len(kept[1]) == len(things) and all(map(operator.is_, kept[1], things)):
+    if kept is not None and kept[0] == state and (
+            kept[2] is things or (len(kept[1]) == len(things) and all(map(operator.is_, kept[1], things)))):
         return
     figure, voxels, se2, stride, seated, affordance, dock, furniture, peek = _refreshing()
     box = furniture.nearest(g, er['kind'], (er['x_dock'], er['z_dock']), thing=er.get('thing'))[6]
     if box is None or affordance.distance(box, (er['x_dock'], er['z_dock'])) > stride.STRIDE_M:
-        er['_refreshed_key'] = (state, tuple(things))
+        er['_refreshed_key'] = (state, tuple(things), things)
         return
     top = peek.level(er['kind'], box)
     if 'top' in er and abs(top - er['top']) > 2.0 * voxels.CELL_M:
-        er['_refreshed_key'] = (state, tuple(things))
+        er['_refreshed_key'] = (state, tuple(things), things)
         return
     hn0 = libm.arctan2(er['nx'], er['nz'])
     faces = _faces(g, er['kind'], box)
@@ -269,7 +270,7 @@ def _refreshed(g, er):
               top=top, standoff=standoff, _standoff_key=s_key,
               thing=box[4] if len(box) > 4 else er.get('thing'))
     er['_refreshed_key'] = ((er['kind'], er['x_dock'], er['z_dock'], er['nx'], er['nz'], er.get('thing'),
-                             er.get('top'), er.get('off'), id(suite)), tuple(things))
+                             er.get('top'), er.get('off'), id(suite)), tuple(things), things)
 
 
 def _arrived(g, gym, er, c, heard_fn, _say_fn):
@@ -381,14 +382,15 @@ def _to_aim(g, gym, er, c, heard_fn, _say_fn):
     modal = _modal()
     err_w, behind = c['err_w'], abs(c['err_w']) > math.pi - modal.LIST_RAD
     er['turn_dir'] = (er['turn_dir'] or math.copysign(1.0, err_w)) if behind else math.copysign(1.0, err_w)
-    steer(g, gym, heard_fn, err_w, er['turn_dir'], c['pace'], c['off_w'], c['aim_m'], er['phase'] == 'door')
+    steer(g, gym, heard_fn, err_w, er['turn_dir'], c['pace'], c['off_w'], c['aim_m'], er['phase'] == 'door',
+          pyaw=c.get('raw_yaw'))
 
 
 def _to_face(g, gym, er, c, heard_fn, _say_fn):
     """Turning in place to face away from the prop, the way that clears the robot's things, held once
     begun."""
     er['turn_dir'] = er['turn_dir'] or math.copysign(1.0, c['err_yaw'])
-    steer(g, gym, heard_fn, c['err_yaw'], er['turn_dir'], 0.0, c['err_yaw'])
+    steer(g, gym, heard_fn, c['err_yaw'], er['turn_dir'], 0.0, c['err_yaw'], pyaw=c.get('raw_yaw'))
 
 
 def _turning(g, gym, er, c, heard_fn, _say_fn):

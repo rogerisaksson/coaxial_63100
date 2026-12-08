@@ -389,11 +389,9 @@ class Things(list):
     arrays: tuple
 
     def __reduce__(self):
-        centre, half, R = (a.tolist() for a in self.arrays)
-        return list, ([(t[0], tuple(c), tuple(h), tuple(map(tuple, r))) + tuple(t[4:])
-                       for t, c, h, r in zip(self, centre, half, R)],)
+        return list, (list(self),)
 
 
 def _tuples(a):
-    """`a`'s rows as nested tuples of its numpy floats, as tuple() of a row gives them."""
-    return zip(*a.T) if a.ndim == 2 else zip(*map(_tuples, a.swapaxes(0, 1)))
+    """`a`'s rows as nested tuples of native Python floats, avoiding numpy scalar pickle overhead."""
+    return map(tuple, a.tolist()) if a.ndim == 2 else (tuple(map(tuple, r)) for r in a.tolist())

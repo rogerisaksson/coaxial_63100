@@ -30,14 +30,21 @@ def fallen(g, world):
         down = {m.body(n).id for n in edge.SKIN if not n.endswith(('_shank', '_foot', '_toes'))}
         masks = (np.isin(m.geom_bodyid, list(down)), np.isin(m.geom_bodyid, list(floor.grounds(m))))
         st = g['_ref_st'] = [m, masks, address(masks[0]), address(masks[1]), down, observer.parts(m),
-                             None, None, None, object(), None, None, None]
+                             None, None, None, object(), None, None, None, None]
         g['_falls_by'] = (m, masks, (st[2], st[3]))
     raw_told = g['told']
     entry = g.get('active_entry')
     if raw_told is not st[6] or entry is not st[8]:
-        if raw_told is not st[6]:
+        raw_changed = raw_told is not st[6]
+        if raw_changed:
             st[6] = raw_told
-            st[7] = observer.said(raw_told)
+            raw_bytes = raw_told.tobytes()
+            if raw_bytes != st[13]:
+                st[13] = raw_bytes
+                st[7] = observer.said(raw_told)
+            elif entry is st[8]:
+                below = float(g['fr'][modal.FLOOR]) + _KNEE_H
+                return steps.paired(world, st[2], st[3], below)
         told = st[7]
         st[8] = entry
         st[10] = world._np.maximum(told, st[10]) if st[9] is entry else told

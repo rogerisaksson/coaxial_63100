@@ -132,16 +132,18 @@ def shielded(body, near, s, ask, volts, shield_=None):
     the near ones' h, the pairs it held. Every pair's h and shortfall at once (`shield`, `shield_` its C,
     `machine.law.motion.laid`); a near one short, the QP's (`_shielded`), else the robot's posture as
     asked."""
-    act, posture = body.act, np.asarray(ask['posture'], float)
+    act, posture = body.act, ask['posture']
+    if type(posture) is not np.ndarray or posture.dtype != np.float64:
+        posture = np.asarray(posture, float)
     which = np.flatnonzero(near['d'] < _THRESH)
     if not len(which):
-        return posture + 0.0, {'d': near['d'], 'h': np.empty(0), 'which': which, 'spill': np.zeros(0), 'held': []}
+        return posture.copy(), {'d': near['d'], 'h': np.empty(0), 'which': which, 'spill': np.zeros(0), 'held': []}
     h, short = (shield if shield_ is None else shield_)(near['d'], near['J'], s['M'], s['v'], s['q'], posture, volts,
                                                          act)
     hw, sw = h[which], short[which]
-    if (sw > 0.0).any():
+    if any(v > 0.0 for v in sw.tolist()):
         return _shielded(body, near, s, ask, volts, which=which, posture=posture, h=hw, short=sw)
-    return posture + 0.0, {'d': near['d'], 'h': hw, 'which': which, 'spill': np.zeros(len(which)), 'held': []}
+    return posture.copy(), {'d': near['d'], 'h': hw, 'which': which, 'spill': np.zeros(len(which)), 'held': []}
 
 
 def shield(d, J, M, v, q, posture, volts, act):

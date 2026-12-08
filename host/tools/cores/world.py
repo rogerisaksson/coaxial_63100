@@ -100,6 +100,7 @@ def typed():
     for name, args, back in (('rated', [_vp, _d], None), ('drives', [_vp, _d], None), ('stuck_step', [_vp], None),
                              ('before', [_vp, _d], None), ('contacts_after', [_vp], None), ('rest_after', [_vp], None),
                              ('after', [_vp], None), ('join_before', [_vp, _d], None),
+                             ('ahead_pelvis', [_vp, _vp, _vp, _vp], _i),
                              ('split_after', [_vp, _vp, _vp, _vp], _i),
                              ('posed', [_vp, _vp, _vp, _i, _i, _vp, _i, _vp, _i, _vp, _vp, _vp, _vp, _vp], None),
                              ('paired', [_vp, _vp, _vp, _d], _i), ('ahead', [_vp, _vp, _vp], _i),
@@ -258,6 +259,8 @@ def laid(w):
                 None if stg is None else stg[1])
     s._fused = (functools.partial(lib.wbh_world_join_before, at),
                 None if stg is None else functools.partial(lib.wbh_world_split_after, at, stg[2], w.model._address,
+                                                           w.data._address),
+                None if stg is None else functools.partial(lib.wbh_world_ahead_pelvis, at, stg[2], w.model._address,
                                                            w.data._address))
     return at, rated, before, after, paired, s, (link, masks, boxes, held, chain_idx, chain_off, chain_len)
 

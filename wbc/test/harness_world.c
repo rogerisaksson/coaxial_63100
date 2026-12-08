@@ -410,10 +410,25 @@ API void wbh_world_after(wbc_steps_t *s)
   wbc_world_after(s);
 }
 
+API int wbh_world_ahead_pelvis(wbc_steps_t *s, wbh_stage_t stage, const void *model, void *data)
+{
+  wbc_world_t *w = s->pass;
+
+  memcpy(w->pelvis_xmat, w->xmat + 9 * w->pelvis, 9U * sizeof(double));
+  w->pelvis_saved = 1;
+  if (wbh_world_ahead(stage, model, data) == 0)
+  {
+    w->pelvis_saved = 0;
+    return 0;
+  }
+  return 1;
+}
+
 API void wbh_world_join_before(wbc_steps_t *s, double since)
 {
   wbc_world_drives(s, since);
   (void)wbh_world_behind();
+  s->pass->pelvis_saved = 0;
   wbc_world_stuck_step(s);
 }
 
