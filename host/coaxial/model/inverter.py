@@ -106,6 +106,40 @@ def knee_amps(vdc, t_dead=T_DEAD):
     return 2.0 * qoss(vdc) / t_dead
 
 
+def input_stage():
+    """Resolved coaxial_63100 power-input impedance stage (`inverters.toml`, `hot_swap.asc`)."""
+    inp = _INV['input']
+    c_bulk, r_bulk = float(inp['c_bulk_f']), float(inp['r_bulk_ohm'])
+    c_damp, r_damp = float(inp['c_damp_f']), float(inp['r_damp_ohm'])
+    r_sense, l_cmc, k_cmc, r_cmc = (float(inp[k]) for k in ('r_sense_ohm', 'l_cmc_h', 'k_cmc', 'r_cmc_ohm'))
+    l_pcb, c_emi = float(inp['l_pcb_h']), float(inp['c_emi_f'])
+    r20, r19, r21 = (float(x) for x in inp['divider_ohm'])
+    r_div = r20 + r19 + r21
+    r_cmc_tot, l_dm_cmc, r_hs = 2.0 * r_cmc, 2.0 * l_cmc * (1.0 - k_cmc), r_sense + 2.0 * RDS_ON
+    return {'c_bulk_f': c_bulk, 'r_bulk_ohm': r_bulk, 'c_damp_f': c_damp, 'r_damp_ohm': r_damp,
+            'c_total_f': c_bulk + c_damp, 'r_sense_ohm': r_sense, 'r_hs_ohm': r_hs,
+            'l_cmc_h': l_cmc, 'l_dm_cmc_h': l_dm_cmc, 'r_cmc_ohm': r_cmc_tot,
+            'l_pcb_h': l_pcb, 'c_emi_f': c_emi, 'r_in_ohm': r_cmc_tot + r_hs, 'l_in_h': l_dm_cmc + l_pcb,
+            'r_div_ohm': r_div, 'g_div_s': 1.0 / r_div, 'uvlo_v': 2.5 * r_div / (r19 + r21),
+            'ovlo_v': 2.5 * r_div / r21, 'i_lim_a': 0.055 / r_sense, 'tvs_v': float(inp['tvs_v'])}
+
+
+def input_impedance(f_hz):
+    """Complex differential input impedance Z_in(j*2*pi*f) (ohm) at the board's DC bus connector."""
+    st = input_stage()
+    w = math.tau * float(f_hz)
+    if w <= 0.0:
+        return complex(st['r_div_ohm'], 0.0)
+    s = complex(0.0, w)
+    z_bulk = st['r_bulk_ohm'] + 1.0 / (s * st['c_bulk_f'])
+    z_damp = st['r_damp_ohm'] + 1.0 / (s * st['c_damp_f'])
+    z_cap = 1.0 / (1.0 / z_bulk + 1.0 / z_damp)
+    z_hs = complex(st['r_hs_ohm'], w * st['l_pcb_h'])
+    y_post = st['g_div_s'] + s * st['c_emi_f'] + 1.0 / (z_hs + z_cap)
+    z_cmc = complex(st['r_cmc_ohm'], w * st['l_dm_cmc_h'])
+    return 1.0 / (s * st['c_emi_f'] + 1.0 / (z_cmc + 1.0 / y_post))
+
+
 def dt_table(vdc, t_dead=T_DEAD, points=8):
     """(step_amps, volts[points]) for the firmware's compensation table: v_dt
     tanh(i / knee) sampled every half knee, held past the last.

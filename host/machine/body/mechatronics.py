@@ -236,6 +236,15 @@ def _scale_inverter(base, over, merged):
             merged['flight_amps'] = round(float(base['flight_amps']) * s_i, 2)
         if 'wep_amps' not in over and 'wep_amps' in base:
             merged['wep_amps'] = min(float(merged['amps']), round(float(base['wep_amps']) * s_i, 2))
+        if 'input' not in over and isinstance(base.get('input'), dict):
+            inp = dict(base['input'])
+            inp['c_bulk_f'] = round(float(inp['c_bulk_f']) * s_i, 12)
+            inp['c_damp_f'] = round(float(inp['c_damp_f']) * s_i, 12)
+            inp['r_bulk_ohm'] = round(float(inp['r_bulk_ohm']) / s_i, 9)
+            inp['r_damp_ohm'] = round(float(inp['r_damp_ohm']) / s_i, 9)
+            inp['r_sense_ohm'] = round(float(inp['r_sense_ohm']) / s_i, 9)
+            inp['r_cmc_ohm'] = round(float(inp['r_cmc_ohm']) / s_i, 9)
+            merged['input'] = inp
     return merged
 
 

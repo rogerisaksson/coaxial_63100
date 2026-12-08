@@ -28,6 +28,10 @@ CONN_R_OHM = 0.004
 #: Relative permittivity of thin-wall power-pair insulation and twisted-pair shielded crosstalk mutual inductance.
 BUS_EPS_R = 2.3
 M_XTALK_H_M = 0.5e-9
+#: Pack terminal lead loop inductance per pack (`hot_swap.asc` L3+L4 = 1.5 uH + 1.5 uH) and LM5069 references.
+PACK_LEAD_L_H = 3.0e-6
+LM5069_VREF_V = 2.5
+LM5069_SENSE_V = 0.055
 
 #: RS-485 STP nominal impedance, velocity factor, termination ohm, and THVD1450 transceiver bus parameters.
 RS485_Z0_OHM = 120.0
@@ -132,14 +136,62 @@ def rs485_metrics(length_m, node_count, term_ohm=RS485_TERM_OHM):
             'cm_max_v': THVD1450_CM_MAX_V, 'v_th': THVD1450_RX_TH_V, 'm_xtalk_h': M_XTALK_H_M * length}
 
 
+def pack_lead_l_h():
+    """Effective pack lead loop inductance (H) across parallel packs in `[pack].mounts`."""
+    mounts = mechatronics.robot().get('pack', {}).get('mounts', ())
+    return PACK_LEAD_L_H / max(len(mounts), 1)
+
+
+@functools.lru_cache(maxsize=8)
+def board_input(name='coaxial_63100'):
+    """Resolved power-input impedance stage of inverter board `name` from `inverters.toml` (`hot_swap.asc`)."""
+    inv = mechatronics.library()['inverters'][name]
+    inp = inv['input']
+    c_bulk, r_bulk = float(inp['c_bulk_f']), float(inp['r_bulk_ohm'])
+    c_damp, r_damp = float(inp['c_damp_f']), float(inp['r_damp_ohm'])
+    r_sense, r_fet = float(inp['r_sense_ohm']), float(inv['rds_ohm'])
+    l_cmc, k_cmc, r_cmc = float(inp['l_cmc_h']), float(inp['k_cmc']), float(inp['r_cmc_ohm'])
+    l_pcb, c_emi = float(inp['l_pcb_h']), float(inp['c_emi_f'])
+    r20, r19, r21 = (float(x) for x in inp['divider_ohm'])
+    r_div = r20 + r19 + r21
+    r_cmc_tot = 2.0 * r_cmc
+    l_dm_cmc = 2.0 * l_cmc * (1.0 - k_cmc)
+    r_hs = r_sense + 2.0 * r_fet
+    return {'name': name, 'c_bulk_f': c_bulk, 'r_bulk_ohm': r_bulk, 'c_damp_f': c_damp, 'r_damp_ohm': r_damp,
+            'c_total_f': c_bulk + c_damp, 'r_sense_ohm': r_sense, 'r_fet_ohm': r_fet, 'r_hs_ohm': r_hs,
+            'l_cmc_h': l_cmc, 'k_cmc': k_cmc, 'l_dm_cmc_h': l_dm_cmc, 'r_cmc_ohm': r_cmc_tot,
+            'l_pcb_h': l_pcb, 'c_emi_f': c_emi, 'r_in_ohm': r_cmc_tot + r_hs, 'l_in_h': l_dm_cmc + l_pcb,
+            'r_div_ohm': r_div, 'g_div_s': 1.0 / r_div, 'uvlo_v': LM5069_VREF_V * r_div / (r19 + r21),
+            'ovlo_v': LM5069_VREF_V * r_div / r21, 'i_lim_a': LM5069_SENSE_V / r_sense,
+            'tvs_v': float(inp['tvs_v'])}
+
+
+def board_impedance(f_hz, name='coaxial_63100'):
+    """Complex differential input impedance Z_in(j*2*pi*f) (ohm) at board `name`'s bus connector."""
+    st = board_input(name)
+    w = math.tau * float(f_hz)
+    if w <= 0.0:
+        return complex(st['r_div_ohm'], 0.0)
+    s = complex(0.0, w)
+    z_bulk = st['r_bulk_ohm'] + 1.0 / (s * st['c_bulk_f'])
+    z_damp = st['r_damp_ohm'] + 1.0 / (s * st['c_damp_f'])
+    z_cap = 1.0 / (1.0 / z_bulk + 1.0 / z_damp)
+    z_hs = complex(st['r_hs_ohm'], w * st['l_pcb_h'])
+    y_post = st['g_div_s'] + s * st['c_emi_f'] + 1.0 / (z_hs + z_cap)
+    z_cmc = complex(st['r_cmc_ohm'], w * st['l_dm_cmc_h'])
+    return 1.0 / (s * st['c_emi_f'] + 1.0 / (z_cmc + 1.0 / y_post))
+
+
 @functools.lru_cache(maxsize=1)
 def dc_bus():
-    """Per-limb DC-bus daisy-chain harness parameters and per-joint remote phase-lead resistance."""
+    """Per-limb DC-bus daisy-chain harness, remote phase-lead resistance, and per-board input impedance."""
     frames = figure.frames(figure.stand(), (0.0, 0.0, 0.0), figure.IDENT)
     hub = _pack_hub(frames)
     joint_idx = {j: i for i, j in enumerate(figure.JOINTS)}
     n = len(figure.JOINTS)
     seg_len, seg_r, seg_l, seg_c, phase_r = [0.0] * n, [0.0] * n, [0.0] * n, [0.0] * n, [0.0] * n
+    r_in, l_in, c_bulk, r_bulk = [0.0] * n, [0.0] * n, [0.0] * n, [0.0] * n
+    c_damp, r_damp, c_emi, g_div = [0.0] * n, [0.0] * n, [0.0] * n, [0.0] * n
     chains, limb_names, limb_lengths = [], [], {}
     for limb in TYPES['gynoid'].body:
         limb_names.append(limb.name)
@@ -156,14 +208,23 @@ def dc_bus():
             seg_c[i] = ell * BUS_C_F_M
             total_m += ell
             prev = pos
+            st = board_input(drives.STACKS[drives.kind(j)][2])
+            r_in[i], l_in[i] = st['r_in_ohm'], st['l_in_h']
+            c_bulk[i], r_bulk[i] = st['c_bulk_f'], st['r_bulk_ohm']
+            c_damp[i], r_damp[i] = st['c_damp_f'], st['r_damp_ohm']
+            c_emi[i], g_div[i] = 2.0 * st['c_emi_f'], st['g_div_s']
             if drives.board(j) is not None:
                 m_pos = _motor_place(frames, j)
                 ph_m = max(MIN_SEG_M, SLACK * _dist(pos, m_pos))
                 phase_r[i] = 1.5 * (RHO_CU / PHASE_MM2) * ph_m
         limb_lengths[limb.name] = total_m
     return {'limbs': tuple(limb_names), 'chains': tuple(chains), 'limb_m': limb_lengths,
-            'total_m': sum(limb_lengths.values()), 'seg_m': tuple(seg_len), 'seg_r': tuple(seg_r),
-            'seg_l': tuple(seg_l), 'seg_c': tuple(seg_c), 'phase_r': tuple(phase_r)}
+            'total_m': sum(limb_lengths.values()), 'pack_l_h': pack_lead_l_h(),
+            'seg_m': tuple(seg_len), 'seg_r': tuple(seg_r), 'seg_l': tuple(seg_l), 'seg_c': tuple(seg_c),
+            'phase_r': tuple(phase_r), 'r_in': tuple(r_in), 'l_in': tuple(l_in),
+            'c_bulk': tuple(c_bulk), 'r_bulk': tuple(r_bulk), 'c_damp': tuple(c_damp), 'r_damp': tuple(r_damp),
+            'c_emi': tuple(c_emi), 'g_div': tuple(g_div),
+            'link_f': sum(c_bulk) + sum(c_damp)}
 
 
 @functools.lru_cache(maxsize=1)

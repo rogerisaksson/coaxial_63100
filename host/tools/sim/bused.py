@@ -64,12 +64,20 @@ def power(name):
 
 def replayed(watts, left, dt=PASS_S):
     """(the most the bus reaches V, the least, the most a cell is charged with A) with `watts` a pass taken from
-    packs holding `left` of their charge, behind the boards' link capacitance: 2-RC polarization, OCV hysteresis,
-    thermal self-heating, Arrhenius/low-SoC resistance, and charging coulombic efficiency."""
+    packs holding `left` of their charge, behind the boards' two-branch link capacitance (`hot_swap.asc`) and
+    pack lead inductance: 2-RC polarization, OCV hysteresis, thermal self-heating, Arrhenius/low-SoC R, and
+    charging coulombic efficiency."""
     from machine import libm
-    from machine.body import battery, dclink
+    from machine.body import battery, cables, dclink
     cells = battery.pack(left)
-    v, held = cells['volts'], dclink.LINK_F / dt
+    dc = cables.dc_bus()
+    v = cells['volts']
+    v_bulk, v_damp, i_pack = v, v, 0.0
+    g_bulk = sum(c / (dt + r * c) for c, r in zip(dc['c_bulk'], dc['r_bulk']) if c > 0.0)
+    g_damp = sum(c / (dt + r * c) for c, r in zip(dc['c_damp'], dc['r_damp']) if c > 0.0)
+    c_bulk_tot = sum(dc['c_bulk'])
+    c_damp_tot = sum(dc['c_damp'])
+    lp_dt = dclink.PACK_L_H / dt
     peak, least, charged = v, v, 0.0
     a1 = float(libm.exp(-dt / battery.TAU1_S))
     a2 = float(libm.exp(-dt / battery.TAU2_S))
@@ -81,9 +89,18 @@ def replayed(watts, left, dt=PASS_S):
         r_eff = battery.OHM * ft * battery.soc_factor(soc)
         r1_eff, r2_eff = battery.R1_OHM * ft, battery.R2_OHM * ft
         emf = ((battery.rest_volts(soc) - v_rc1) - v_rc2) - v_hyst
-        a, b = held + 1.0 / r_eff, held * v + emf / r_eff
+        z_pack = r_eff + lp_dt
+        inv_z = 1.0 / z_pack
+        emf_eff = emf + lp_dt * i_pack
+        a = (g_bulk + g_damp) + inv_z
+        b = (g_bulk * v_bulk + g_damp * v_damp) + emf_eff * inv_z
         v = (b + math.sqrt(max(b * b - 4.0 * a * float(w), 0.0))) / (2.0 * a)
-        amps = (emf - v) / r_eff
+        amps = (emf_eff - v) * inv_z
+        i_pack = amps
+        if c_bulk_tot > 0.0:
+            v_bulk += (dt / c_bulk_tot) * (g_bulk * (v - v_bulk))
+        if c_damp_tot > 0.0:
+            v_damp += (dt / c_damp_tot) * (g_damp * (v - v_damp))
         eff_i = battery.COULOMB_EFF * amps if amps < 0.0 else amps
         soc = max(0.0, min(1.0, soc - eff_i * dt * inv_as))
         v_rc1 = a1 * v_rc1 + (r1_eff * (1.0 - a1)) * amps

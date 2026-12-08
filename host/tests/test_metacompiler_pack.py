@@ -148,7 +148,8 @@ TWIN = '\n'.join((
     '        w.target[:] = base + 0.08 * math.sin(2.0 * math.pi * 1.3 * clock[0])',
     '        w.advance()',
     '    apart += any(a.link[n].tobytes() != b.link[n].tobytes() for n in ("v", "peak", "bled", "id", "left", '
-    '"v_rc1", "v_rc2", "v_hyst", "temp_c", "r_eff", "v_board", "v_min", "cable_w", "cable_j", "cm_v", "i_limb", "i_seg"))',
+    '"v_rc1", "v_rc2", "v_hyst", "temp_c", "r_eff", "i_pack", "v_tap", "v_board", "v_bulk", "v_damp", '
+    '"i_in", "v_min", "cable_w", "cable_j", "board_w", "board_j", "cm_v", "i_limb", "i_seg"))',
     'print(json.dumps({"apart": apart, "in_c": a._steps is not None, "left": float(a.link["left"]),',
     '    "charged": battery.CHARGED, "peak": float(a.link["peak"]), "bled": float(a.link["bled"]),',
     '    "onset": dclink.ONSET_V, "clamp": dclink.CLAMP_V, "pieces": len(a.link["knot"])}))'))
@@ -200,7 +201,8 @@ def test_the_link_rests_as_charged_and_its_charge_goes_with_its_amps(r):
                 '    dclink.step(link, tau, speed, vadr, dt)\n'
                 'idle, took = float(link["v"]), float(link["left"])\n'
                 'emf = battery.rest_volts(took) - float(link["v_rc1"]) - float(link["v_rc2"]) - float(link["v_hyst"])\n'
-                'dyn_sag = battery.loaded(emf, float(link["house_w"]) + float(link["cable_w"]), float(link["r_eff"]))\n'
+                'p_tot = float(link["house_w"]) + float(link["cable_w"]) + float(link["board_w"])\n'
+                'dyn_sag = battery.loaded(emf, p_tot, float(link["r_eff"]))\n'
                 'j = figure.JOINTS.index(dclink.DRIVEN[0])\n'
                 'tau[j], speed[j] = -30.0, 30.0\n'
                 'for _ in range(2000):\n'
@@ -257,37 +259,10 @@ def test_realistic_battery_polarization_hysteresis_thermal_and_impedance(r):
             and got['r'][3] < got['r'][0] and got['r'][4] > 1.3 * got['r'][0], got)
 
 
-def test_dc_bus_harness_drop_loss_and_ground_shift(r):
-    """DC-bus daisy-chain harness produces distal board voltage drop, I^2 R cable dissipation, limb trunk current,
-    and symmetric return-path ground shift matching half the cumulative go+return drop."""
-    got = _told('import numpy as np\n'
-                'from machine.body import cables, dclink, figure\n'
-                'n, dt, link = len(figure.JOINTS), 0.001, dclink.laid()\n'
-                'tau, speed, vadr = np.zeros(n), np.zeros(n), np.arange(n)\n'
-                'leg_chain = dclink.CHAINS[2]\n'
-                'for j in leg_chain:\n'
-                '    tau[j], speed[j] = 40.0, 4.0\n'
-                'for _ in range(20):\n'
-                '    dclink.step(link, tau, speed, vadr, dt)\n'
-                'distal = leg_chain[-1]\n'
-                'v_pack, v_dist = float(link["v"]), float(link["v_board"][distal])\n'
-                'print(json.dumps({"v_pack": v_pack, "v_dist": v_dist, "v_min": float(link["v_min"]),\n'
-                '    "cable_w": float(link["cable_w"]), "cable_j": float(link["cable_j"]),\n'
-                '    "i_leg": float(link["i_limb"][2]), "cm_leg": float(link["cm_v"][2]),\n'
-                '    "total_m": cables.dc_bus()["total_m"]}))')
-    r.check('DC-bus harness drops voltage toward distal boards with positive cable loss and limb trunk current',
-            'v_pack' in got and got['v_dist'] < got['v_pack'] and got['v_min'] <= got['v_dist']
-            and got['cable_w'] > 0.5 and got['cable_j'] > 0.0 and got['i_leg'] > 10.0 and got['total_m'] > 2.5, got)
-    r.check('return-path common-mode ground shift equals half the go+return drop at the distal board',
-            'cm_leg' in got and got['cm_leg'] > 0.0
-            and abs(got['cm_leg'] - 0.5 * (got['v_pack'] - got['v_dist'])) < 1e-9, got)
-
-
 ROSTER = (test_a_pack_that_names_its_cell_is_that_cell, test_a_cells_rest_volts_follow_its_curve,
           test_the_bus_sags_taken_from_and_rises_braked_into, test_a_scenes_power_is_replayed_on_the_pack,
           test_full_is_where_the_bms_stops_the_charge, test_the_link_rests_as_charged_and_its_charge_goes_with_its_amps,
-          test_realistic_battery_polarization_hysteresis_thermal_and_impedance,
-          test_dc_bus_harness_drop_loss_and_ground_shift)
+          test_realistic_battery_polarization_hysteresis_thermal_and_impedance)
 
 
 def main(argv=None):

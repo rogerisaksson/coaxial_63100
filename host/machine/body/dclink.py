@@ -25,13 +25,14 @@ from motor.constants import KELVIN_AT_ZERO_C
 
 _PACK, _INVS = mechatronics.robot()['pack'], mechatronics.library()['inverters']
 _SHUNT = kernel.node('shunt-regenerative-bus-overvoltage', 'dc-bus')
-#: The robot's packs: their resistance, ohm, their BMS's most charge, A (`battery`); its boards' DC link, F.
+#: The robot's packs: their resistance, ohm, and BMS's most charge, A (`battery`).
 PACK_OHM, CHARGE_A = battery.OHM, battery.CHARGE_A
 DRIVEN = [j for j in JOINTS if not drives.passive(j)]
-LINK_F = _PACK['board_link_f'] * len(DRIVEN)
-#: Per-limb DC-bus daisy-chain harness topology and remote phase leads (`machine.body.cables`).
+#: Per-limb DC-bus daisy-chain harness, board input impedance stages (`hot_swap.asc`), and pack lead inductance.
 _DC = cables.dc_bus()
 CHAINS = _DC['chains']
+LINK_F = _DC['link_f']
+PACK_L_H = _DC['pack_l_h']
 #: The packs' rest volts by the charge left, as the step sums them: the curve's foot, V, each of its pieces' start,
 #: span and slope, V a share (`battery.pieces`), and the share of their charge an amp takes a second - a pack that
 #: names no cell one flat piece at its least volts, no charge taken. REST_V their rest volts as charged.
@@ -47,8 +48,8 @@ ONSET_V = round(REST_V + (_BLEED_V - _NOMINAL_V) / (_MOST_V - _NOMINAL_V) * (CLA
 
 
 def laid():
-    """The link at rest at the robot's packs' volts as charged: {v, peak, bled (J), id (A, JOINTS order), left,
-    v_rc1, v_rc2, v_hyst, temp_c, r_eff, v_board, v_min, cable_w, cable_j, cm_v, i_limb, i_seg}, written in place."""
+    """The link at rest at the robot's packs' volts as charged: battery 2-RC/thermal state, daisy-chain bus,
+    and per-board `hot_swap.asc` input impedance states (`v_tap`, `v_board`, `v_bulk`, `v_damp`, `i_in`)."""
     import numpy as np
     n = len(JOINTS)
     driven = np.array([not drives.passive(j) for j in JOINTS])
@@ -64,14 +65,21 @@ def laid():
     return {'v': np.array(REST_V, float), 'peak': np.array(REST_V, float), 'bled': np.zeros(()),
             'left': np.array(battery.CHARGED, float), 'v_rc1': np.zeros(()), 'v_rc2': np.zeros(()),
             'v_hyst': np.zeros(()), 'temp_c': np.array(battery.AMBIENT_C, float), 'r_eff': np.array(r_init, float),
+            'i_pack': np.zeros(()),
             'knot': np.array(KNOT), 'span': np.array(SPAN), 'slope': np.array(SLOPE),
             'id': np.zeros(n), 'kt': kt, 'ohm': ohm,
             'amps': np.array([drives.peak(j) / drives.kt(j) if d else 0.0 for j, d in zip(JOINTS, driven)]),
             'loss': ohm / (kt * kt), 'house_w': house_w, 'house_j': house_j,
             'seg_r': np.array(_DC['seg_r'], float), 'seg_l': np.array(_DC['seg_l'], float),
-            'i_seg': np.zeros(n), 'v_board': np.full(n, REST_V, float), 'v_min': np.array(REST_V, float),
-            'cable_w': np.zeros(()), 'cable_j': np.zeros(()), 'cm_v': np.zeros(len(CHAINS)),
-            'i_limb': np.zeros(len(CHAINS))}
+            'r_in': np.array(_DC['r_in'], float), 'l_in': np.array(_DC['l_in'], float),
+            'c_bulk': np.array(_DC['c_bulk'], float), 'r_bulk': np.array(_DC['r_bulk'], float),
+            'c_damp': np.array(_DC['c_damp'], float), 'r_damp': np.array(_DC['r_damp'], float),
+            'c_emi': np.array(_DC['c_emi'], float), 'g_div': np.array(_DC['g_div'], float),
+            'i_seg': np.zeros(n), 'i_in': np.zeros(n), 'v_tap': np.full(n, REST_V, float),
+            'v_board': np.full(n, REST_V, float), 'v_bulk': np.full(n, REST_V, float),
+            'v_damp': np.full(n, REST_V, float), 'v_min': np.array(REST_V, float),
+            'cable_w': np.zeros(()), 'cable_j': np.zeros(()), 'board_w': np.zeros(()), 'board_j': np.zeros(()),
+            'cm_v': np.zeros(len(CHAINS)), 'i_limb': np.zeros(len(CHAINS))}
 
 
 def compiled():
@@ -81,67 +89,130 @@ def compiled():
     return bodied.on_args(step, 'dclink', (0, 1, 2))
 
 
-def step(link, tau, qvel, vadr, dt):
-    """`link` `dt` s on under the robot's drives' torques `tau` at their speeds `qvel[vadr]`: 2-RC polarization,
-    OCV hysteresis, thermal self-heating, Arrhenius/low-SoC resistance, and DC-bus daisy-chain cable impedance."""
+def _tree_backward(link, i_mot, zero, dt, inv_dt):
+    """Exact implicit Norton reduction from distal boards to central hub across all daisy-chain limbs."""
+    n = len(JOINTS)
+    seg_r, seg_l, i_seg_prev = link['seg_r'], link['seg_l'], link['i_seg']
+    r_in, l_in, i_in_prev = link['r_in'], link['l_in'], link['i_in']
+    c_bulk, r_bulk, c_damp, r_damp = link['c_bulk'], link['r_bulk'], link['c_damp'], link['r_damp']
+    c_emi, g_div = link['c_emi'], link['g_div']
+    v_tap_prev, v_bulk_prev, v_damp_prev = link['v_tap'], link['v_bulk'], link['v_damp']
+    gb_a, gd_a, gi_a, ji_a, al_a = [zero] * n, [zero] * n, [zero] * n, [zero] * n, [zero] * n
+    gu_a, ju_a = [zero] * n, [zero] * n
+    g_bus, j_bus = zero, zero
+    for chain in CHAINS:
+        if chain:
+            g_down, j_down = zero, zero
+            for j in reversed(chain):
+                gb = c_bulk[j] / (dt + r_bulk[j] * c_bulk[j])
+                gd = c_damp[j] / (dt + r_damp[j] * c_damp[j])
+                g_int = gb + gd
+                j_int = (i_mot[j] - gb * v_bulk_prev[j]) - gd * v_damp_prev[j]
+                li_dt = l_in[j] * inv_dt
+                alpha = 1.0 / (1.0 + (r_in[j] + li_dt) * g_int)
+                ce_dt = c_emi[j] * inv_dt
+                g_port = (g_div[j] + ce_dt) + alpha * g_int
+                j_port = alpha * (j_int + (g_int * li_dt) * i_in_prev[j]) - ce_dt * v_tap_prev[j]
+                gb_a[j], gd_a[j], gi_a[j], ji_a[j], al_a[j] = gb, gd, g_int, j_int, alpha
+                g_sub, j_sub = g_port + g_down, j_port + j_down
+                ls_dt = seg_l[j] * inv_dt
+                beta = 1.0 / (1.0 + (seg_r[j] + ls_dt) * g_sub)
+                g_up = beta * g_sub
+                j_up = beta * (j_sub + (g_sub * ls_dt) * i_seg_prev[j])
+                gu_a[j], ju_a[j] = g_up, j_up
+                g_down, j_down = g_up, j_up
+            g_bus = g_bus + g_down
+            j_bus = j_bus + j_down
+    return g_bus, j_bus, (gb_a, gd_a, gi_a, ji_a, al_a, gu_a, ju_a)
+
+
+def _tree_forward(link, v_new, coeffs, zero, dt, inv_dt):
+    """Forward voltage/current back-substitution from central hub to every board's internal RC bank."""
     import numpy as np
-    from machine import libm
-    speed, v, left = qvel[vadr], link['v'][()], link['left'][()]
-    v_rc1, v_rc2, v_hyst, temp_c = link['v_rc1'][()], link['v_rc2'][()], link['v_hyst'][()], link['temp_c'][()]
-    tau_sq = tau * tau
-    p_node = (tau * speed + link['loss'] * tau_sq) + link['house_j']
-    i_node = p_node / v
-    zero = np.abs(v) * 0.0
-    i_seg_vals = [zero] * len(JOINTS)
-    v_drop_vals = [zero] * len(JOINTS)
-    inv_dt = 1.0 / dt
-    seg_r, seg_l, i_prev = link['seg_r'], link['seg_l'], link['i_seg']
+    n = len(JOINTS)
+    gb_a, gd_a, gi_a, ji_a, al_a, gu_a, ju_a = coeffs
+    seg_r, seg_l, i_seg_prev = link['seg_r'], link['seg_l'], link['i_seg']
+    r_in, l_in, i_in_prev = link['r_in'], link['l_in'], link['i_in']
+    c_bulk, r_bulk, c_damp, r_damp, g_div = link['c_bulk'], link['r_bulk'], link['c_damp'], link['r_damp'], link['g_div']
+    v_bulk_prev, v_damp_prev = link['v_bulk'], link['v_damp']
+    i_seg_vals, i_in_vals = [zero] * n, [zero] * n
+    v_tap_vals, v_board_vals = [v_new] * n, [v_new] * n
+    v_bulk_vals, v_damp_vals = [v_new] * n, [v_new] * n
+    board_w = zero
     for b, chain in enumerate(CHAINS):
         if chain:
-            last = chain[-1]
-            acc = i_node[last]
-            i_seg_vals[last] = acc
-            for j in reversed(chain[:-1]):
-                acc = acc + i_node[j]
-                i_seg_vals[j] = acc
-            link['i_limb'][b] = acc
-            j0 = chain[0]
-            drop = seg_r[j0] * i_seg_vals[j0] + seg_l[j0] * ((i_seg_vals[j0] - i_prev[j0]) * inv_dt)
-            v_drop_vals[j0] = drop
-            for j in chain[1:]:
-                dv = seg_r[j] * i_seg_vals[j] + seg_l[j] * ((i_seg_vals[j] - i_prev[j]) * inv_dt)
-                drop = drop + dv
-                v_drop_vals[j] = drop
-            link['cm_v'][b] = 0.5 * drop
+            v_prev = v_new
+            for j in chain:
+                i_s = gu_a[j] * v_prev + ju_a[j]
+                ls_dt = seg_l[j] * inv_dt
+                vt = v_prev - ((seg_r[j] + ls_dt) * i_s - ls_dt * i_seg_prev[j])
+                li_dt = l_in[j] * inv_dt
+                i_b = al_a[j] * ((gi_a[j] * vt + ji_a[j]) + (gi_a[j] * li_dt) * i_in_prev[j])
+                vb = vt - ((r_in[j] + li_dt) * i_b - li_dt * i_in_prev[j])
+                i_bulk = gb_a[j] * (vb - v_bulk_prev[j])
+                i_damp = gd_a[j] * (vb - v_damp_prev[j])
+                v_bk = v_bulk_prev[j] + (dt / c_bulk[j]) * i_bulk
+                v_dp = v_damp_prev[j] + (dt / c_damp[j]) * i_damp
+                p_bd = (((r_in[j] * (i_b * i_b) + r_bulk[j] * (i_bulk * i_bulk))
+                         + r_damp[j] * (i_damp * i_damp)) + g_div[j] * (vt * vt))
+                board_w = board_w + p_bd
+                i_seg_vals[j], i_in_vals[j] = i_s, i_b
+                v_tap_vals[j], v_board_vals[j], v_bulk_vals[j], v_damp_vals[j] = vt, vb, v_bk, v_dp
+                v_prev = vt
+            link['i_limb'][b] = i_seg_vals[chain[0]]
+            link['cm_v'][b] = 0.5 * (v_new - v_tap_vals[chain[-1]])
         else:
             link['i_limb'][b] = 0.0
             link['cm_v'][b] = 0.0
     i_seg = np.stack(i_seg_vals)
-    v_drop = np.stack(v_drop_vals)
+    v_board = np.stack(v_board_vals)
     cable_w = seg_r @ (i_seg * i_seg)
+    link['i_seg'][:] = i_seg
+    link['i_in'][:] = np.stack(i_in_vals)
+    link['v_tap'][:] = np.stack(v_tap_vals)
+    link['v_board'][:] = v_board
+    link['v_bulk'][:] = np.stack(v_bulk_vals)
+    link['v_damp'][:] = np.stack(v_damp_vals)
+    link['v_min'][()] = np.min(v_board)
+    link['cable_w'][()] = cable_w
+    link['cable_j'][()] = link['cable_j'][()] + cable_w * dt
+    link['board_w'][()] = board_w
+    link['board_j'][()] = link['board_j'][()] + board_w * dt
+
+
+def step(link, tau, qvel, vadr, dt):
+    """`link` `dt` s on under drives' torques `tau` and speeds `qvel[vadr]`: exact implicit Norton tree sweep
+    over 5 daisy-chain DC limbs and every board's `hot_swap.asc` input impedance, coupled to the 2-RC
+    electro-thermal battery with pack lead inductance."""
+    import numpy as np
+    from machine import libm
+    speed, v, left = qvel[vadr], link['v'][()], link['left'][()]
+    v_rc1, v_rc2, v_hyst, temp_c = link['v_rc1'][()], link['v_rc2'][()], link['v_hyst'][()], link['temp_c'][()]
+    i_pack_prev = link['i_pack'][()]
+    tau_sq = tau * tau
+    p_node = (tau * speed + link['loss'] * tau_sq) + link['house_j']
+    i_mot = p_node / link['v_board']
+    zero, inv_dt = np.abs(v) * 0.0, 1.0 / dt
+    g_bus, j_bus, coeffs = _tree_backward(link, i_mot, zero, dt, inv_dt)
     t_k = np.maximum(temp_c + KELVIN_AT_ZERO_C, battery.TEMP_MIN_K)
     ft = libm.exp(battery.R_TEMP_K * (1.0 / t_k - 1.0 / battery.TEMP_REF_K))
     u_low = np.maximum(0.0, (0.20 - left) / 0.20)
-    f_soc = 1.0 + battery.R_SOC_LOW * (u_low * u_low)
-    r_eff = (PACK_OHM * ft) * f_soc
-    r1_eff = battery.R1_OHM * ft
-    r2_eff = battery.R2_OHM * ft
+    r_eff = (PACK_OHM * ft) * (1.0 + battery.R_SOC_LOW * (u_low * u_low))
+    r1_eff, r2_eff = battery.R1_OHM * ft, battery.R2_OHM * ft
     rest = FOOT_V + link['slope'] @ np.minimum(np.maximum(left - link['knot'], 0.0), link['span'])
     emf = ((rest - v_rc1) - v_rc2) - v_hyst
     q_cur = tau / link['kt']
     spare = np.sqrt(np.maximum(link['amps'] * link['amps'] - q_cur * q_cur, 0.0))
     sink = (link['ohm'] @ (spare * spare)) / v
-    load = ((tau @ speed + link['loss'] @ tau_sq + link['house_w']) + cable_w) / v
-    held = LINK_F / dt
-    inv_r = 1.0 / r_eff
-    linear = _settled(held + inv_r, (held * v + emf * inv_r) - load, sink)
-    limited = _settled(held, (held * v - CHARGE_A) - load, sink)
-    v_new = np.maximum(linear, limited)
-    drawn = np.maximum((emf - v_new) * inv_r, -CHARGE_A)
+    lp_dt = PACK_L_H * inv_dt
+    inv_z = 1.0 / (r_eff + lp_dt)
+    emf_eff = emf + lp_dt * i_pack_prev
+    v_new = np.maximum(_settled(g_bus + inv_z, emf_eff * inv_z - j_bus, sink),
+                       _settled(g_bus, -CHARGE_A - j_bus, sink))
+    drawn = np.maximum((emf_eff - v_new) * inv_z, -CHARGE_A)
     eff_i = np.where(drawn < 0.0, battery.COULOMB_EFF * drawn, drawn)
     left_new = np.maximum(np.minimum(left - eff_i * (PER_AS * dt), 1.0), 0.0)
-    a1 = libm.exp(-dt / battery.TAU1_S)
-    a2 = libm.exp(-dt / battery.TAU2_S)
+    a1, a2 = libm.exp(-dt / battery.TAU1_S), libm.exp(-dt / battery.TAU2_S)
     v_rc1_new = a1 * v_rc1 + (r1_eff * (1.0 - a1)) * drawn
     v_rc2_new = a2 * v_rc2 + (r2_eff * (1.0 - a2)) * drawn
     ah_f = libm.exp(-(np.abs(drawn) * dt) * battery.HYST_INV_AS)
@@ -154,18 +225,10 @@ def step(link, tau, qvel, vadr, dt):
     ft_next = libm.exp(battery.R_TEMP_K * (1.0 / t_k_next - 1.0 / battery.TEMP_REF_K))
     u_low_next = np.maximum(0.0, (0.20 - left_new) / 0.20)
     r_next = (PACK_OHM * ft_next) * (1.0 + battery.R_SOC_LOW * (u_low_next * u_low_next))
-    link['v'][()] = v_new
-    link['left'][()] = left_new
-    link['v_rc1'][()] = v_rc1_new
-    link['v_rc2'][()] = v_rc2_new
-    link['v_hyst'][()] = v_hyst_new
-    link['temp_c'][()] = temp_new
-    link['r_eff'][()] = r_next
-    link['i_seg'][:] = i_seg
-    np.subtract(v_new, v_drop, out=link['v_board'])
-    link['v_min'][()] = np.min(link['v_board'])
-    link['cable_w'][()] = cable_w
-    link['cable_j'][()] = link['cable_j'][()] + cable_w * dt
+    link['v'][()], link['left'][()], link['i_pack'][()] = v_new, left_new, drawn
+    link['v_rc1'][()], link['v_rc2'][()], link['v_hyst'][()] = v_rc1_new, v_rc2_new, v_hyst_new
+    link['temp_c'][()], link['r_eff'][()] = temp_new, r_next
+    _tree_forward(link, v_new, coeffs, zero, dt, inv_dt)
     np.multiply(spare, np.clip((v_new - ONSET_V) / (CLAMP_V - ONSET_V), 0.0, 1.0), out=link['id'])
     bleed = link['ohm'] @ (link['id'] * link['id'])
     np.maximum(link['peak'], v_new, out=link['peak'])

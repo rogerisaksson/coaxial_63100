@@ -34,8 +34,8 @@ SPECS = ('machine/library/*.toml', 'machine/humanoids/*.toml', 'machine/aircraft
 #: no value the solver could derive.
 CEILING = {
     'machine/aircraft/crafts.toml': 74,
-    # 991: its hips' roll's teeth - their module and their pinion's count -, stated where the hip's sketch held them
-    'machine/humanoids/gynoid_mesomorph_medium.toml': 991,
+    # 990: board_link_f moved from [pack] onto the inverter board's `[input]` stage in `inverters.toml`
+    'machine/humanoids/gynoid_mesomorph_medium.toml': 990,
     # 119: the coaxial calf - new construction (its drives' places, parts, clamped levers, heel bar and its strut,
     # struts, the foot's keel, the thigh's leant run, the knee's stop, its guards: the arm's on its back, the
     # shin's alone on the calf; every inverter of the leg on its motor's back); its straight parallelogram rod pair
@@ -72,8 +72,10 @@ CEILING = {
     # nose, what stands proud of its body's face at its output's end - its diameter, its length; 41: the screws
     # each's body is hung by - how many, their circle, their thread
     'machine/library/gearboxes.toml': 41,
-    # 41: where a board's protection cuts in over what its bus is run at - the board's own, stated by its maker
-    'machine/library/inverters.toml': 41,
+    # 41: where a board's protection cuts in over what its bus is run at - the board's own, stated by its maker;
+    # 55: board power-input impedance stage from `hot_swap.asc` and `half_bridge.asc` (Cbulk/Rbulk, Cdamp/Rdamp,
+    # Rsense, CMC L/K/R, PCB input L, EMI C0G caps, UVLO/OVLO divider ladder, and TVS clamp)
+    'machine/library/inverters.toml': 55,
     # 64: the bus's robot hose ([hoses]: its radius, its weight, its two stiffnesses, its least bend, its damping)
     # and a board's leads ([leads]: a phase's, a bus's, a signal's - each its copper and its outside) - parts
     # bought, no other value tells; 81: what a print is screwed together with ([fasteners]: a thread's clearance

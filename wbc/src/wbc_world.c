@@ -252,17 +252,15 @@ static void linked(wbc_steps_t *s)
   const double            left = s->link_left[0];
   const double            dt = s->step_s;
   double *restrict        link_id = s->link_id;
-  double *restrict        link_i_seg = s->link_i_seg;
-  double *restrict        link_v_board = s->link_v_board;
   const double *restrict  motor = p->motor, *restrict kt = s->link_kt, *restrict amps = s->link_amps;
-  const double *restrict  loss = s->link_loss, *restrict house_j = s->link_house_j, *restrict seg_r = s->link_seg_r;
+  const double *restrict  loss = s->link_loss, *restrict house_j = s->link_house_j;
+  const double *restrict  v_board_prev = s->link_v_board;
   const double *restrict  qvel = p->qvel;
   const int *restrict     vadr = p->vadr;
-  _Alignas(64) double     speed[WBC_PASS_MAX], spare[WBC_PASS_MAX], bled[WBC_PASS_MAX], squared[WBC_PASS_MAX];
-  _Alignas(64) double     i_node[WBC_PASS_MAX] = {0.0}, i_seg[WBC_PASS_MAX] = {0.0}, v_drop[WBC_PASS_MAX] = {0.0};
-  _Alignas(64) double     iseg2[WBC_PASS_MAX];
+  _Alignas(64) double     speed[WBC_PASS_MAX], spare[WBC_PASS_MAX], bled[WBC_PASS_MAX];
+  _Alignas(64) double     i_mot[WBC_PASS_MAX] = {0.0};
   _Alignas(64) double     into[WBC_LINK_KNOTS];
-  double                  cable_w, rest, sink, load, v_new, share, bleed, v_min;
+  double                  rest, sink, v_new, share, bleed;
 
   for (int i = 0; i < n; i++)
   {
@@ -278,44 +276,23 @@ static void linked(wbc_steps_t *s)
 
     spare[i] = sp;
     bled[i] = sp * sp;
-    squared[i] = sq;
-    i_node[i] = pn / v;
-    i_seg[i] = 0.0;
-    v_drop[i] = 0.0;
+    i_mot[i] = pn / v_board_prev[i];
   }
-  wbc_world_link_chains(s, i_node, i_seg, v_drop);
-  for (int i = 0; i < n; i++)
-  {
-    iseg2[i] = i_seg[i] * i_seg[i];
-  }
-  cable_w = wbc_dot(s->blas, seg_r, 1, iseg2, 1, n);
   for (int k = 0; k < m; k++)
   {
     into[k] = npminimum(npmaximum(left - s->link_knot[k], 0.0), s->link_span[k]);
   }
   rest = s->pack_v + wbc_dot(s->blas, s->link_slope, 1, into, 1, m);
   sink = wbc_dot(s->blas, s->link_ohm, 1, bled, 1, n) / v;
-  load = (((wbc_dot(s->blas, motor, 1, speed, 1, n) + wbc_dot(s->blas, loss, 1, squared, 1, n)) + s->house_w)
-          + cable_w) / v;
-  v_new = wbc_world_link_battery(s, v, rest, sink, load);
+  wbc_world_link_step(s, n, i_mot, v, rest, sink, &v_new);
   share = npclip((v_new - s->onset_v) / (s->clamp_v - s->onset_v), 0.0, 1.0);
   for (int i = 0; i < n; i++)
   {
     const double id = spare[i] * share;
 
-    link_i_seg[i] = i_seg[i];
-    link_v_board[i] = v_new - v_drop[i];
     link_id[i] = id;
     bled[i] = id * id;
   }
-  v_min = link_v_board[0];
-  for (int i = 1; i < n; i++)
-  {
-    v_min = npminimum(v_min, link_v_board[i]);
-  }
-  s->link_v_min[0] = v_min;
-  s->link_cable_w[0] = cable_w;
-  s->link_cable_j[0] += cable_w * dt;
   bleed = wbc_dot(s->blas, s->link_ohm, 1, bled, 1, n);
   s->link_peak[0] = npmaximum(s->link_peak[0], v_new);
   s->link_bled[0] += bleed * dt;

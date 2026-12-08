@@ -12,7 +12,9 @@ METACOMPILER_SOLVER = 'test_metacompiler_solver.py'
 METACOMPILER_JOINTS = 'test_metacompiler_joints.py'
 #: The robot's pack held to its cells: a named cell's figures, its rest curve, its bus taken from and braked into (machine.body.battery).
 METACOMPILER_PACK = 'test_metacompiler_pack.py'
+#: The robot's DC bus held to its harness and board inputs: drop, Z_in(f), regen sharing, pack L (machine.body.cables, dclink).
+METACOMPILER_BUS = 'test_metacompiler_bus.py'
 
 #: The meta-compiler's suites, last of the structure family in every run.
 METACOMPILERS = (METACOMPILER, METACOMPILER_CRAFTS, METACOMPILER_RIG, METACOMPILER_SOLVER, METACOMPILER_JOINTS,
-                 METACOMPILER_PACK)
+                 METACOMPILER_PACK, METACOMPILER_BUS)

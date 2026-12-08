@@ -7,8 +7,8 @@
 
 # The robot's packs in parallel, each 15S2P of 5 Ah 21700 cells (`build.HOLDS`, `dclink`): cell
 # cutoff voltage (V), cell and case/BMS mass (kg), cell DC resistance (ohm), BMS max charge per cell
-# (A), per-board DC link capacitance (F: 33 x 10 uF X7S 1210), and a flank mount in the torso (m) for
-# each pack: two.
+# (A), and a flank mount in the torso (m) for each pack: two. Per-board DC-link capacitance and
+# hot-swap input impedance live on the inverter board (`library/inverters.toml`).
 [pack]
 series = 15
 parallel = 2
@@ -17,7 +17,6 @@ cell_kg = 0.068
 case_kg = 0.36
 cell_ohm = 0.020
 cell_charge_a = 4.9
-board_link_f = 330e-6
 mounts = [[0.065, 0.17, -0.005], [-0.065, 0.17, -0.005]]
 
 # The robot's drives (`docs/findings/stacks.md`): one gearbox and one inverter on every joint kind's stack,

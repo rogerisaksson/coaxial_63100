@@ -114,19 +114,34 @@ typedef struct
   const double          *link_knot;  /**< each piece of the packs' rest curve: its start, its span, its slope V a share (knots) */
   const double          *link_span;
   const double          *link_slope;
-  double                *link_v_rc1; /**< 2-RC polarization, hysteresis, thermal, and effective resistance (0-d) */
+  double                *link_v_rc1; /**< 2-RC polarization, hysteresis, thermal, effective R, and pack I (0-d) */
   double                *link_v_rc2;
   double                *link_v_hyst;
   double                *link_temp_c;
   double                *link_r_eff;
+  double                *link_i_pack;
   const double          *link_house_j; /**< per-joint housekeeping/switching W, segment R (ohm) and L (H) (n) */
   const double          *link_seg_r;
   const double          *link_seg_l;
-  double                *link_i_seg;   /**< segment currents A, board voltages V (n), min V, cable W & J (0-d) */
+  const double          *link_r_in;    /**< per-board input stage (hot_swap.asc): R_in, L_in, bulk/damp RC, EMI, div */
+  const double          *link_l_in;
+  const double          *link_c_bulk;
+  const double          *link_r_bulk;
+  const double          *link_c_damp;
+  const double          *link_r_damp;
+  const double          *link_c_emi;
+  const double          *link_g_div;
+  double                *link_i_seg;   /**< segment/input currents A, tap/board/cap V (n), losses & min V (0-d) */
+  double                *link_i_in;
+  double                *link_v_tap;
   double                *link_v_board;
+  double                *link_v_bulk;
+  double                *link_v_damp;
   double                *link_v_min;
   double                *link_cable_w;
   double                *link_cable_j;
+  double                *link_board_w;
+  double                *link_board_j;
   double                *link_cm_v;    /**< per-limb DC return-path ground shift V and trunk current A (nchains) */
   double                *link_i_limb;
   const int             *chain_idx;    /**< flattened driven joint indices per limb and slice bounds */
@@ -140,8 +155,9 @@ typedef struct
   double                 onset_v;    /**< the link's bleed onset and clamp, V; its capacitance, F */
   double                 clamp_v;
   double                 link_f;
-  double                 pack_v;     /**< the robot's packs' rest curve's foot, V, their ohm and most charge, A */
+  double                 pack_v;     /**< the robot's packs' rest curve's foot, V, their ohm, lead L and charge, A */
   double                 pack_ohm;
+  double                 pack_l_h;
   double                 charge_a;
   double                 per_a;      /**< the share of the packs' charge an amp takes a step */
   double                 r1_ohm;     /**< 2-RC polarization, hysteresis, thermal, and impedance parameters */
@@ -185,9 +201,9 @@ void wbc_world_contacts_after(wbc_steps_t *s);
 void wbc_world_rest_after(wbc_steps_t *s);
 void wbc_world_after(wbc_steps_t *s);
 
-/** Battery & DC-bus daisy-chain link helpers (wbc_link.c), called by wbc_world.c::linked. */
-void   wbc_world_link_chains(wbc_steps_t *s, const double *i_node, double *i_seg, double *v_drop);
-double wbc_world_link_battery(wbc_steps_t *s, double v, double rest, double sink, double load);
+/** Implicit Norton tree sweep + 2-RC electro-thermal battery helper (wbc_link.c). */
+void wbc_world_link_step(wbc_steps_t *s, int n, const double *i_mot, double v, double rest, double sink,
+                         double *v_new_out);
 
 /** Whether any of MuJoCo's contacts now pairs a geom `a` marks with one `b` marks under `below` m up
     (wbc_pass_paired on its data's contacts). */
