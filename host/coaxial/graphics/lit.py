@@ -304,11 +304,16 @@ def _braille_cells_py(depth, rgb, floor, over, alone, leaders, floor_ink, leader
     thresh = 0.04 * depth
     dnb, snb = nb(depth), nb(np.where(solid, depth, 0.0))
     re = [(d == 0.0) | ((depth - d) > thresh) for d in dnb]
+    same = [(d > 0.0) & (np.abs(d - depth) <= thresh) for d in dnb]
+    ncnt = sum(s.astype(int) for s in same)
+    nsum = sum(np.where(s, d, 0.0) for s, d in zip(same, dnb))
+    cav = np.where((covered) & (ncnt >= 2), (nsum / np.maximum(ncnt, 1) - depth) / np.where(covered, depth, 1.0), 0.0)
+    ao = np.where(cav > 0.0, 1.0 - np.minimum(0.28, cav * 12.0), 1.0 + np.minimum(0.12, -cav * 6.0))
     any_e = np.logical_or.reduce([(s == 0.0) | ((depth - s) > thresh) for s in snb])
     near_s = np.logical_or.reduce([(s > 0.0) & (np.abs(depth - s) <= thresh) for s in snb])
     edge = np.where(solid, any_e, covered & ((re[0] & re[1]) | (re[2] & re[3])) & ((sub_h >= 5) | ~near_s))
     edge &= ~carved & (lum > 0.004)
-    keep = (0.28 + 0.72 * np.clip(lum, 0.0, 1.0)) * (lum > 0.004) * (sub_h * (1.0 / 16.0))
+    keep = (0.28 + 0.72 * np.clip(lum * ao, 0.0, 1.0)) * (lum > 0.004) * (sub_h * (1.0 / 16.0))
     mask = _mask(*depth.shape)
     scr = _screened(mask, hand) if rgb.shape[-1] > 3 else mask
     lit = ~carved & np.where(solid, keep > scr, covered & (sub_h >= 4) & (keep > mask))
@@ -322,7 +327,7 @@ def _braille_cells_py(depth, rgb, floor, over, alone, leaders, floor_ink, leader
     lit_d = up(cell(np.where(body_lit, depth, 0.0)).max(axis=(1, 3)))
     c8 = lambda a: cell(a).transpose(0, 2, 1, 3).reshape(height, width, 8)
     is_fg, is_bg, cov_ok = c8(body_lit & (depth >= lit_d * 0.96)), c8(body_lit & (depth < lit_d * 0.96)), c8(covered & (lum > 0.004))
-    sub8 = c8(sub_h)
+    sub8, ao8 = c8(sub_h), c8(ao)
     fg_n, bg_n = is_fg.sum(axis=-1), is_bg.sum(axis=-1)
     fg_w, bg_w = np.where(is_fg, sub8, 0).sum(axis=-1), np.where(is_bg, sub8, 0).sum(axis=-1)
     pick = (bg_n == 0) | (fg_n >= 2) | (fg_w >= bg_w)
@@ -335,8 +340,8 @@ def _braille_cells_py(depth, rgb, floor, over, alone, leaders, floor_ink, leader
     w1, w2 = np.where(c1, sub8, 0), np.where(c2, sub8, 0)
     s1, s2 = w1.sum(axis=-1), w2.sum(axis=-1)
     use1 = s1 >= s2
-    w_ch = np.where(use1[..., None], w1, w2)
-    ch_rgb = (rgb8 * w_ch[..., None]).sum(axis=2)
+    w_ch = np.where(use1[..., None], w1, w2).astype(float) * ao8
+    ch_rgb = (rgb8.astype(float) * w_ch[..., None]).sum(axis=2)
     ch_w = np.where(use1, s1, s2)
     ch_n = np.where(use1, c1.sum(axis=-1), c2.sum(axis=-1))
     ok_w = ch_w > 0
@@ -431,7 +436,7 @@ def braille(depth, rgb, floor, width, height, colour=True, overlay=None, leaders
 
 
 #: A channel's step in the drawn ink.
-INK_STEP = 4
+INK_STEP = 2
 
 #: Escapes by packed ink.
 _ESCAPES = {}

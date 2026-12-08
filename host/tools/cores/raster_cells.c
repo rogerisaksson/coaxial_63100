@@ -114,7 +114,7 @@ static void rs_braille_cell(int cx, int cy, int W, int H, const double *restrict
       cell_alone = (alone[r_off] != 0u) || (alone[r_off + 1u] != 0u);
     }
   }
-  double  d_k[8], lum_k[8];
+  double  d_k[8], lum_k[8], ao_k[8];
   uint8_t cr_k[8], cg_k[8], cb_k[8], hand_k[8];
   int     sub_k[8], blit_k[8];
   double  max_lum = -1.0;
@@ -126,6 +126,7 @@ static void rs_braille_cell(int cx, int cy, int W, int H, const double *restrict
     const size_t p = (size_t)y * stride + (size_t)x, co = p * ch;
     const double d = depth[p], fl = floor_b[p];
     d_k[k] = d;
+    ao_k[k] = 1.0;
     cr_k[k] = rgb[co];
     cg_k[k] = rgb[co + 1u];
     cb_k[k] = rgb[co + 2u];
@@ -182,7 +183,45 @@ static void rs_braille_cell(int cx, int cy, int W, int H, const double *restrict
       const double d1 = (x + 1 < W) ? depth[q1] : 0.0;
       const double d2 = (y > 0) ? depth[q2] : 0.0;
       const double d3 = (y + 1 < H) ? depth[q3] : 0.0;
-      double       s0 = d0, s1 = d1, s2 = d2, s3 = d3;
+      double       nsum = 0.0;
+      int          ncnt = 0;
+      if (d0 > 0.0 && fabs(d0 - d) <= th)
+      {
+        nsum += d0;
+        ncnt++;
+      }
+      if (d1 > 0.0 && fabs(d1 - d) <= th)
+      {
+        nsum += d1;
+        ncnt++;
+      }
+      if (d2 > 0.0 && fabs(d2 - d) <= th)
+      {
+        nsum += d2;
+        ncnt++;
+      }
+      if (d3 > 0.0 && fabs(d3 - d) <= th)
+      {
+        nsum += d3;
+        ncnt++;
+      }
+      double ao = 1.0;
+      if (ncnt >= 2)
+      {
+        const double cav = (nsum / (double)ncnt - d) / d;
+        if (cav > 0.0)
+        {
+          double att = cav * 12.0;
+          ao = 1.0 - ((att > 0.28) ? 0.28 : att);
+        }
+        else
+        {
+          double bst = (-cav) * 6.0;
+          ao = 1.0 + ((bst > 0.12) ? 0.12 : bst);
+        }
+      }
+      ao_k[k] = ao;
+      double s0 = d0, s1 = d1, s2 = d2, s3 = d3;
       if (channels > 3)
       {
         const uint8_t h0 = (x > 0) ? rgb[q0 * ch + 3u] : 255u;
@@ -197,7 +236,8 @@ static void rs_braille_cell(int cx, int cy, int W, int H, const double *restrict
       int edge = 0, lit_d = 0;
       if (!carved)
       {
-        const double lum_c = (lum < 0.0) ? 0.0 : ((lum > 1.0) ? 1.0 : lum);
+        const double la = lum * ao;
+        const double lum_c = (la < 0.0) ? 0.0 : ((la > 1.0) ? 1.0 : la);
         const double keep = ((lum > 0.004) ? (0.28 + 0.72 * lum_c) : 0.0) *
                             ((double)sub_h * (1.0 / 16.0));
         if (sub_h >= 8)
@@ -294,34 +334,36 @@ static void rs_braille_cell(int cx, int cy, int W, int H, const double *restrict
       ref_k = k;
     }
   }
-  int ch_r = 0, ch_g = 0, ch_b = 0, ch_w = 0, ch_n = 0;
+  double ch_r = 0.0, ch_g = 0.0, ch_b = 0.0;
+  int    ch_w = 0, ch_n = 0;
   if (ref_k >= 0)
   {
     const int rr = (int)cr_k[ref_k], rg = (int)cg_k[ref_k], rb = (int)cb_k[ref_k];
-    int       r1 = 0, g1 = 0, b1 = 0, w1 = 0, n1 = 0;
-    int       r2 = 0, g2 = 0, b2 = 0, w2 = 0, n2 = 0;
+    double    r1 = 0.0, g1 = 0.0, b1 = 0.0, r2 = 0.0, g2 = 0.0, b2 = 0.0;
+    int       w1 = 0, n1 = 0, w2 = 0, n2 = 0;
     for (int k = 0; k < 8; k++)
     {
       if (!sel_k[k])
       {
         continue;
       }
-      const int dr = (int)cr_k[k] - rr, dg = (int)cg_k[k] - rg, db = (int)cb_k[k] - rb;
-      const int dist = ((dr < 0) ? -dr : dr) + ((dg < 0) ? -dg : dg) + ((db < 0) ? -db : db);
-      const int w = sub_k[k];
+      const int    dr = (int)cr_k[k] - rr, dg = (int)cg_k[k] - rg, db = (int)cb_k[k] - rb;
+      const int    dist = ((dr < 0) ? -dr : dr) + ((dg < 0) ? -dg : dg) + ((db < 0) ? -db : db);
+      const int    w = sub_k[k];
+      const double wa = (double)w * ao_k[k];
       if (dist <= 96)
       {
-        r1 += w * (int)cr_k[k];
-        g1 += w * (int)cg_k[k];
-        b1 += w * (int)cb_k[k];
+        r1 += wa * (double)cr_k[k];
+        g1 += wa * (double)cg_k[k];
+        b1 += wa * (double)cb_k[k];
         w1 += w;
         n1++;
       }
       else
       {
-        r2 += w * (int)cr_k[k];
-        g2 += w * (int)cg_k[k];
-        b2 += w * (int)cb_k[k];
+        r2 += wa * (double)cr_k[k];
+        g2 += wa * (double)cg_k[k];
+        b2 += wa * (double)cb_k[k];
         w2 += w;
         n2++;
       }
@@ -347,9 +389,9 @@ static void rs_braille_cell(int cx, int cy, int W, int H, const double *restrict
   if (ch_w > 0)
   {
     const double inv_w = 1.0 / (double)ch_w;
-    double       sr = ((double)ch_r * inv_w) * 1.2 + 18.0;
-    double       sg = ((double)ch_g * inv_w) * 1.2 + 18.0;
-    double       sb = ((double)ch_b * inv_w) * 1.2 + 18.0;
+    double       sr = (ch_r * inv_w) * 1.2 + 18.0;
+    double       sg = (ch_g * inv_w) * 1.2 + 18.0;
+    double       sb = (ch_b * inv_w) * 1.2 + 18.0;
     double       peak = (sr > sg) ? sr : sg;
     peak = (sb > peak) ? sb : peak;
     if (peak > 140.0)

@@ -450,7 +450,7 @@ def _lit_constants():
 
 def lit_mesh_fsaa(positions, normals, uv, materials, index, m, cam, centre, under_flag: int,
                   layer_m: float, fsaa: bool = True):
-    """Rasterize indexed lit mesh with 8x N-rooks FSAA in C, or return `None` without C."""
+    """Rasterize indexed lit mesh with 16x Super-RGSS FSAA in C, or return `None` without C."""
     lib = _lib()
     if lib is None:
         return None
@@ -465,7 +465,7 @@ def lit_mesh_fsaa(positions, normals, uv, materials, index, m, cam, centre, unde
     idx_c = np.ascontiguousarray(index, dtype=np.int32).reshape(-1, 3)
     n_verts = min(len(pos_c), len(nrm_c), len(uv_c), len(mat_c))
     n_tris = len(idx_c)
-    ns = 8 if fsaa else 1
+    ns = 16 if fsaa else 1
     nsub = max(1, height * width * ns)
     vcap = max(1, n_verts * 7)
     sc = getattr(_draw_tls, 'fsaa', None)

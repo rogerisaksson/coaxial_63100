@@ -1,17 +1,19 @@
-"""8x N-rooks sub-dot FSAA lit triangle mesh rasterizer on GPU (`LitRaster`) or SIMD C11."""
+"""16x Super-RGSS (4x4 rotated-grid 16-rooks) sub-dot FSAA lit mesh rasterizer on GPU or SIMD C11."""
 import math
 
 from coaxial.graphics.lit import LAYER_M, UNDER, _const, _light
 
-#: Toroidal knight's-move centro-symmetric 8-rooks sub-dot sample pattern (zero centroid bias).
-ROOKS_8 = (
-    (-0.4375, -0.1875), (-0.3125, 0.4375), (-0.1875, -0.0625), (-0.0625, 0.3125),
-    (0.0625, -0.3125), (0.1875, 0.0625), (0.3125, -0.4375), (0.4375, 0.1875),
+#: Isotropic centro-symmetric 16-rooks rotated 4x4 grid (optimal toroidal packing, 1/16 coverage).
+ROOKS_16 = tuple(
+    ((2 * (4 * u + v) - 15) / 32.0, (2 * (4 * v + 3 - u) - 15) / 32.0)
+    for u in range(4) for v in range(4)
 )
+#: Isotropic Gaussian sub-dot reconstruction weights exp(-2 * r^2) matching GPU and C11.
+ROOK_W_16 = tuple(math.exp(-2.0 * (ox * ox + oy * oy)) for ox, oy in ROOKS_16)
 
 
 def raster_mesh_py(positions, normals, uv, materials, index, m, cam, centre, fsaa=True):
-    """Pure-NumPy 8-rooks FSAA indexed triangle rasterizer matching `rs_lit_mesh_fsaa`."""
+    """Pure-NumPy 16-rooks Gaussian FSAA indexed triangle rasterizer matching `rs_lit_mesh_fsaa`."""
     np = _const()[0]
     height, width = int(cam['height']), int(cam['width'])
     pos = np.asarray(positions, float)
@@ -28,12 +30,13 @@ def raster_mesh_py(positions, normals, uv, materials, index, m, cam, centre, fsa
     uw = np.where(ok, 1.0 / np.where(ok, dz + np.where((mats & UNDER) > 0, LAYER_M, 0.0), 1.0), 0.0)
     sx = float(cam['cx']) + float(cam['scale']) * w * q[:, 0]
     sy = float(cam['cy']) - float(cam['scale']) * float(cam.get('aspect', 0.5)) * w * q[:, 1]
-    rooks = ROOKS_8 if fsaa else ((0.0, 0.0),)
+    rooks = ROOKS_16 if fsaa else ((0.0, 0.0),)
+    rw = np.asarray(ROOK_W_16 if fsaa else (1.0,), np.float64)[:, None, None]
     ns = len(rooks)
     zbuf = np.zeros((ns, height, width), np.float32)
     obuf = np.zeros((ns, height, width), np.float32)
     cbuf = np.zeros((ns, height, width, 4), np.uint8)
-    pad = 0.4375 if fsaa else 0.0
+    pad = 0.46875 if fsaa else 0.0
     for ia, ib, ic in tris.tolist():
         if not (ok[ia] and ok[ib] and ok[ic]):
             continue
@@ -81,20 +84,21 @@ def raster_mesh_py(positions, normals, uv, materials, index, m, cam, centre, fsa
     rep_s = np.where((ns > 1) & (fg_h * 3 < any_h) & (any_h > fg_h), bg_s, best_s)
     out_d = np.where(any_h > 0, np.take_along_axis(obuf, rep_s[None], 0)[0], 0.0).astype(np.float64)
     out_c = np.zeros((height, width, 4), np.uint8)
-    safe_h = np.maximum(any_h, 1)
+    w_hit = np.where(cov_s, rw, 0.0)
+    w_sum = np.maximum(w_hit.sum(axis=0), 1e-12)
     lin = (cbuf[..., :3].astype(np.float64) * (1.0 / 255.0)) ** 2
-    lin_s = (lin * cov_s[..., None]).sum(axis=0)
+    lin_s = (lin * w_hit[..., None]).sum(axis=0)
     out_c[..., :3] = np.where((any_h > 0)[..., None],
-                              np.sqrt(lin_s / safe_h[..., None]) * 255.0 + 0.5, 0.0).astype(np.uint8)
+                              np.sqrt(lin_s / w_sum[..., None]) * 255.0 + 0.5, 0.0).astype(np.uint8)
     h_rep = np.take_along_axis(cbuf[..., 3], rep_s[None], 0)[0].astype(int)
-    miss = ((8 - any_h) * 2) if ns == 8 else np.zeros_like(any_h)
+    miss = (16 - any_h) if ns == 16 else np.zeros_like(any_h)
     out_c[..., 3] = np.where(any_h > 0, np.where(h_rep >= 240, 255 - miss, h_rep + miss), 0)
     return out_d, out_c
 
 
 def raster_mesh(positions, normals, uv, materials, index, m, cam, centre, reach=1.0, card=None,
                 fsaa=True):
-    """`(depth, colour)` for an indexed lit mesh on `card` (`LitRaster`) or SIMD C11 8x FSAA."""
+    """`(depth, colour)` for an indexed lit mesh on `card` (`LitRaster`) or SIMD C11 16x FSAA."""
     if card is not None:
         return (card.raster(positions, normals, uv, materials, index, m, cam, centre, reach)
                 if fsaa else card.raster(positions, normals, uv, materials, index, m, cam, centre,

@@ -1,4 +1,4 @@
-"""Lit 3D Braille mesh rasterizer on a GPU (wgpu) with 8x N-rooks sub-dot FSAA."""
+"""Lit 3D Braille mesh rasterizer on a GPU (wgpu) with 16x Super-RGSS Gaussian sub-dot FSAA."""
 import threading
 from typing import Any
 import weakref
@@ -30,12 +30,11 @@ struct VOut {
 @vertex
 fn vs(@location(0) p: vec3<f32>, @location(1) n: vec3<f32>, @location(2) uv: vec2<f32>,
       @location(3) material: u32, @builtin(instance_index) s: u32) -> VOut {
-    var rooks = array<vec2<f32>, 8>(
-        vec2<f32>(-0.4375, -0.1875), vec2<f32>(-0.3125,  0.4375),
-        vec2<f32>(-0.1875, -0.0625), vec2<f32>(-0.0625,  0.3125),
-        vec2<f32>( 0.0625, -0.3125), vec2<f32>( 0.1875,  0.0625),
-        vec2<f32>( 0.3125, -0.4375), vec2<f32>( 0.4375,  0.1875));
-    let off = select(vec2<f32>(0.0, 0.0), rooks[s & 7u], u.cam2.w > 0.5);
+    let su = (s >> 2u) & 3u;
+    let sv = s & 3u;
+    let ro = vec2<f32>((f32(2u * (4u * su + sv)) - 15.0) / 32.0,
+                       (f32(2u * (4u * sv + (3u - su))) - 15.0) / 32.0);
+    let off = select(vec2<f32>(0.0, 0.0), ro, u.cam2.w > 0.5);
     let q = p - u.centre.xyz;
     let tx = dot(u.m0.xyz, q);
     let ty = dot(u.m1.xyz, q);
@@ -123,24 +122,33 @@ fn vs(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4<f32> {
 
 @fragment
 fn fs(@builtin(position) pos: vec4<f32>) -> FOut {
-    let dims = vec2<i32>(textureDimensions(depth_hi)) / vec2<i32>(4, 2);
+    let dims = vec2<i32>(textureDimensions(depth_hi)) / 4;
     let p = vec2<i32>(i32(pos.x), i32(pos.y));
-    var d_arr = array<f32, 8>(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
-    var a_arr = array<u32, 8>(255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u);
+    var d_arr = array<f32, 16>(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                               0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+    var a_arr = array<u32, 16>(255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u,
+                               255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u);
     var sum_lin = vec3<f32>(0.0);
+    var sum_w = 0.0;
     var any_hits = 0;
     var best_o = 0.0;
     var best_s = 0u;
-    for (var s = 0u; s < 8u; s = s + 1u) {
-        let ox = i32(s & 3u) * dims.x;
-        let oy = i32(s >> 2u) * dims.y;
+    for (var s = 0u; s < 16u; s = s + 1u) {
+        let su = s >> 2u;
+        let sv = s & 3u;
+        let ox = i32(sv) * dims.x;
+        let oy = i32(su) * dims.y;
         let q = p + vec2<i32>(ox, oy);
         let d = textureLoad(depth_hi, q, 0).x;
         d_arr[s] = d;
         if (d > 0.0) {
             any_hits = any_hits + 1;
             let c = textureLoad(colour_hi, q, 0);
-            sum_lin = sum_lin + c.rgb * c.rgb;
+            let rx = (f32(2u * (4u * su + sv)) - 15.0) / 32.0;
+            let ry = (f32(2u * (4u * sv + (3u - su))) - 15.0) / 32.0;
+            let gw = exp(-2.0 * (rx * rx + ry * ry));
+            sum_lin = sum_lin + (c.rgb * c.rgb) * gw;
+            sum_w = sum_w + gw;
             a_arr[s] = u32(round(c.a * 255.0));
             if (d > best_o) {
                 best_o = d;
@@ -158,7 +166,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> FOut {
     var bg_o = 0.0;
     var bg_s = best_s;
     let cut = best_o * 0.96;
-    for (var s = 0u; s < 8u; s = s + 1u) {
+    for (var s = 0u; s < 16u; s = s + 1u) {
         let d = d_arr[s];
         if (d >= cut) {
             fg_hits = fg_hits + 1;
@@ -172,10 +180,10 @@ fn fs(@builtin(position) pos: vec4<f32>) -> FOut {
         rep_s = bg_s;
     }
     let h_rep = a_arr[rep_s];
-    let miss = u32(8 - any_hits) * 2u;
+    let miss = u32(16 - any_hits);
     let out_h = select(h_rep + miss, 255u - miss, h_rep >= 240u);
     out.ooz = d_arr[rep_s];
-    out.colour = vec4<f32>(sqrt(sum_lin / f32(any_hits)), f32(out_h) / 255.0);
+    out.colour = vec4<f32>(sqrt(sum_lin / max(sum_w, 1e-12)), f32(out_h) / 255.0);
     return out;
 }
 """
@@ -217,7 +225,7 @@ def _release_lit(state):
 
 
 class LitRaster:
-    """A mesh posed anew each frame, lit on the GPU with 8x N-rooks sub-dot FSAA:
+    """A mesh posed anew each frame, lit on the GPU with 16x Super-RGSS sub-dot FSAA:
     `raster()` -> `(depth, colour)` arrays at the fine camera's dot samples."""
 
     def __init__(self, device=None, found=None, fsaa=True):
@@ -319,11 +327,11 @@ class LitRaster:
             got = (depth_t, colour_t, z_t, None, None, None)
         else:
             depth_hi = self.device.create_texture(
-                size=(width * 4, height * 2, 1), format=wgpu.TextureFormat.r32float, usage=hi)
+                size=(width * 4, height * 4, 1), format=wgpu.TextureFormat.r32float, usage=hi)
             colour_hi = self.device.create_texture(
-                size=(width * 4, height * 2, 1), format=wgpu.TextureFormat.rgba8unorm, usage=hi)
+                size=(width * 4, height * 4, 1), format=wgpu.TextureFormat.rgba8unorm, usage=hi)
             z_hi = self.device.create_texture(
-                size=(width * 4, height * 2, 1), format=wgpu.TextureFormat.depth32float,
+                size=(width * 4, height * 4, 1), format=wgpu.TextureFormat.depth32float,
                 usage=wgpu.TextureUsage.RENDER_ATTACHMENT)
             res_group = self.device.create_bind_group(layout=self.res_layout, entries=[
                 {'binding': 0, 'resource': depth_hi.create_view()},
@@ -347,7 +355,7 @@ class LitRaster:
     def raster(self, positions, normals, uv, material, index, m, cam, centre, reach,
                key=KEY, fill=FILL, fsaa=None):
         """`(depth, colour)`: `(height, width)` f32 `ooz` (0 uncovered) and `(height, width, 4)` u8
-        RGB plus sub-dot coverage/screen byte, rendered at 8-rooks FSAA when `fsaa` is True."""
+        RGB plus sub-dot coverage/screen byte, rendered at 16-rooks FSAA when `fsaa` is True."""
         import wgpu
         from coaxial.model.blocks import numpy as np
         use_fsaa = self.fsaa if fsaa is None else bool(fsaa)
@@ -400,7 +408,7 @@ class LitRaster:
                 rp.set_vertex_buffer(k, buffer)
             rp.set_index_buffer(indices, wgpu.IndexFormat.uint32)
             if use_fsaa:
-                for s in range(8):
+                for s in range(16):
                     ox, oy = (s & 3) * width, (s >> 2) * height
                     rp.set_viewport(ox, oy, width, height, 0.0, 1.0)
                     rp.set_scissor_rect(ox, oy, width, height)

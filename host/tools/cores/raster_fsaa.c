@@ -1,13 +1,17 @@
-/** raster_fsaa.c - C11 8x N-rooks FSAA indexed lit triangle rasterizer and shader. */
+/** raster_fsaa.c - C11 16x Super-RGSS Gaussian FSAA indexed lit triangle rasterizer and shader. */
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 
-static const double RS_ROOK_X[8] = {-0.4375, -0.3125, -0.1875, -0.0625,
-                                    0.0625,  0.1875,  0.3125,  0.4375};
-static const double RS_ROOK_Y[8] = {-0.1875, 0.4375, -0.0625, 0.3125,
-                                    -0.3125, 0.0625, -0.4375, 0.1875};
+static const double RS_ROOK_X[16] = {
+  -15.0 / 32.0, -13.0 / 32.0, -11.0 / 32.0, -9.0 / 32.0, -7.0 / 32.0, -5.0 / 32.0,
+  -3.0 / 32.0,  -1.0 / 32.0,  1.0 / 32.0,   3.0 / 32.0,  5.0 / 32.0,  7.0 / 32.0,
+  9.0 / 32.0,   11.0 / 32.0,  13.0 / 32.0,  15.0 / 32.0};
+static const double RS_ROOK_Y[16] = {
+  -9.0 / 32.0,  -1.0 / 32.0, 7.0 / 32.0,  15.0 / 32.0, -11.0 / 32.0, -3.0 / 32.0,
+  5.0 / 32.0,   13.0 / 32.0, -13.0 / 32.0, -5.0 / 32.0, 3.0 / 32.0,   11.0 / 32.0,
+  -15.0 / 32.0, -7.0 / 32.0, 1.0 / 32.0,  9.0 / 32.0};
 
 static void rf_project_lit(int nverts, const double *restrict pos, const double *restrict nrm,
                            const uint32_t *restrict materials, const double *restrict m9,
@@ -61,7 +65,7 @@ static void rf_scan_tri(int tri_id, const double *va, const double *vb, const do
   const double x0 = va[0], py0 = va[1], x1 = vb[0], py1 = vb[1], x2 = vc[0], py2 = vc[1];
   const double oa = va[2], ob = vb[2], oc = vc[2];
   const double ua = va[3], ub = vb[3], uc = vc[3];
-  const double pad = fsaa ? 0.4375 : 0.0;
+  const double pad = fsaa ? 0.46875 : 0.0;
   const double w_lim = (double)(width - 1);
   const double h_lim = (double)(height - 1);
   double       min_x = (x0 < x1) ? ((x0 < x2) ? x0 : x2) : ((x1 < x2) ? x1 : x2);
@@ -83,11 +87,11 @@ static void rf_scan_tri(int tri_id, const double *va, const double *vb, const do
   const double inv = 1.0 / area;
   const double e0x = x2 - x1, e0y = py2 - py1;
   const double e1x = x0 - x2, e1y = py0 - py2;
-  const int    ns = fsaa ? 8 : 1;
+  const int    ns = fsaa ? 16 : 1;
   const double pad0 = (fabs(e0x) + fabs(e0y)) * pad * inv + 1e-9;
   const double pad1 = (fabs(e1x) + fabs(e1y)) * pad * inv + 1e-9;
   const double pad2 = (fabs(e0x + e1x) + fabs(e0y + e1y)) * pad * inv + 1e-9;
-  double       r0s[8], r1s[8];
+  double       r0s[16], r1s[16];
 
   for (int py = lo_y; py <= hi_y; py++)
   {
@@ -230,22 +234,24 @@ static void rf_shade_sample(double nx, double ny, double nz, double u, double v,
   rgba4[3] = twill ? (uint8_t)(((nx > 0.0) ? 0 : 128) + (hard ? 64 : 0)) : (hard ? 224u : 255u);
 }
 
-static void rf_resolve_pixel(size_t pix, int ns, const int32_t *restrict idx,
-                             const uint32_t *restrict materials, const double *restrict uv,
-                             const double *restrict vbuf, const float *restrict obuf,
-                             const int32_t *restrict tbuf, const float *restrict bbuf,
-                             const double *restrict key3, const double *restrict fill3,
-                             const double *restrict half3, const double *restrict pal12,
-                             double *restrict out_depth, uint8_t *restrict out_rgba)
+static void rf_resolve_pixel(size_t pix, int ns, const double *restrict rw,
+                             const int32_t *restrict idx, const uint32_t *restrict materials,
+                             const double *restrict uv, const double *restrict vbuf,
+                             const float *restrict obuf, const int32_t *restrict tbuf,
+                             const float *restrict bbuf, const double *restrict key3,
+                             const double *restrict fill3, const double *restrict half3,
+                             const double *restrict pal12, double *restrict out_depth,
+                             uint8_t *restrict out_rgba)
 {
   const size_t base = pix * (size_t)ns;
   int          any_hits = 0, best_s = -1;
   float        best_o = 0.0f;
-  double       sum_r = 0.0, sum_g = 0.0, sum_b = 0.0;
-  uint8_t      h_arr[8] = {255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u};
+  double       sum_r = 0.0, sum_g = 0.0, sum_b = 0.0, sum_w = 0.0;
+  uint8_t      h_arr[16];
 
   for (int s = 0; s < ns; s++)
   {
+    h_arr[s] = 255u;
     const size_t  si = base + (size_t)s;
     const int32_t tid = tbuf[si];
     if (tid < 0)
@@ -279,12 +285,14 @@ static void rf_resolve_pixel(size_t pix, int ns, const int32_t *restrict idx,
                        w2 * uv[(size_t)ic * 2u + 1u];
     uint8_t        rgba4[4];
     rf_shade_sample(nx, ny, nz, u, v, materials[ia], key3, fill3, half3, pal12, rgba4);
+    const double   gw = (ns > 1) ? rw[s] : 1.0;
     const double   cr = (double)rgba4[0] * (1.0 / 255.0);
     const double   cg = (double)rgba4[1] * (1.0 / 255.0);
     const double   cb = (double)rgba4[2] * (1.0 / 255.0);
-    sum_r += cr * cr;
-    sum_g += cg * cg;
-    sum_b += cb * cb;
+    sum_r += (cr * cr) * gw;
+    sum_g += (cg * cg) * gw;
+    sum_b += (cb * cb) * gw;
+    sum_w += gw;
     h_arr[s] = rgba4[3];
   }
 
@@ -317,16 +325,16 @@ static void rf_resolve_pixel(size_t pix, int ns, const int32_t *restrict idx,
   }
   const int     rep_s = (ns > 1 && fg_hits * 3 < any_hits && any_hits > fg_hits) ? bg_s : best_s;
   const uint8_t h_rep = h_arr[rep_s];
-  const int     miss = (ns == 8) ? ((8 - any_hits) * 2) : 0;
-  const double  inv_h = 1.0 / (double)any_hits;
+  const int     miss = (ns == 16) ? (16 - any_hits) : 0;
+  const double  inv_w = 1.0 / ((sum_w > 1e-12) ? sum_w : 1e-12);
   out_depth[pix] = (double)obuf[base + (size_t)rep_s];
-  out_rgba[pix * 4u] = (uint8_t)(sqrt(sum_r * inv_h) * 255.0 + 0.5);
-  out_rgba[pix * 4u + 1u] = (uint8_t)(sqrt(sum_g * inv_h) * 255.0 + 0.5);
-  out_rgba[pix * 4u + 2u] = (uint8_t)(sqrt(sum_b * inv_h) * 255.0 + 0.5);
+  out_rgba[pix * 4u] = (uint8_t)(sqrt(sum_r * inv_w) * 255.0 + 0.5);
+  out_rgba[pix * 4u + 1u] = (uint8_t)(sqrt(sum_g * inv_w) * 255.0 + 0.5);
+  out_rgba[pix * 4u + 2u] = (uint8_t)(sqrt(sum_b * inv_w) * 255.0 + 0.5);
   out_rgba[pix * 4u + 3u] = (h_rep >= 240u) ? (uint8_t)(255 - miss) : (uint8_t)((int)h_rep + miss);
 }
 
-/** Rasterize indexed lit mesh with 8x N-rooks FSAA matching `gpu_lit.LitRaster`. */
+/** Rasterize indexed lit mesh with 16x Super-RGSS FSAA matching `gpu_lit.LitRaster`. */
 void rs_lit_mesh_fsaa(int nverts, const double *restrict pos, const double *restrict nrm,
                       const double *restrict uv, const uint32_t *restrict materials, int ntris,
                       const int32_t *restrict idx, const double *restrict m9,
@@ -342,7 +350,12 @@ void rs_lit_mesh_fsaa(int nverts, const double *restrict pos, const double *rest
   {
     return;
   }
-  const int    ns = fsaa ? 8 : 1;
+  const int    ns = fsaa ? 16 : 1;
+  double       rw[16];
+  for (int s = 0; s < 16; s++)
+  {
+    rw[s] = exp(-2.0 * (RS_ROOK_X[s] * RS_ROOK_X[s] + RS_ROOK_Y[s] * RS_ROOK_Y[s]));
+  }
   const size_t npix = (size_t)width * (size_t)height;
   const size_t nsub = npix * (size_t)ns;
   memset(zbuf, 0, nsub * sizeof(float));
@@ -397,7 +410,7 @@ void rs_lit_mesh_fsaa(int nverts, const double *restrict pos, const double *rest
 
   for (size_t pix = 0u; pix < npix; pix++)
   {
-    rf_resolve_pixel(pix, ns, idx, materials, uv, vbuf, obuf, tbuf, bbuf, key3, fill3, half3,
+    rf_resolve_pixel(pix, ns, rw, idx, materials, uv, vbuf, obuf, tbuf, bbuf, key3, fill3, half3,
                      pal12, out_depth, out_rgba);
   }
 }
