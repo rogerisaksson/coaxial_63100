@@ -4,9 +4,9 @@ import time
 
 from coaxial.devices import angle
 from coaxial.devices.scaling import KELVIN_AT_ZERO_C
+from coaxial.draw import smooth
 from coaxial.draw.ascii3d import CELL_ASPECT
-from coaxial.graphics.raster import (BRAILLE, BRAILLE_BITS, cell, DOTS_X, DOTS_Y, table,
-                     SUBDOT, covered)
+from coaxial.graphics.raster import BRAILLE, BRAILLE_BITS, cell, DOTS_X, DOTS_Y, table
 from machine.rig import ansi
 
 #: Dots between the rim and the ring the numbers stand on, and the room
@@ -236,7 +236,7 @@ def _sampled(width, height, aspect):
     for y in range(height * DOTS_Y):
         for x in range(width * DOTS_X):
             samples = []
-            for ox, oy in SUBDOT:
+            for ox, oy in smooth.ROOKS_16:
                 dx, dy = x + ox - geom.cx, (geom.cy - y - oy) * stretch
                 radius = math.hypot(dx, dy)
                 if radius > geom.rim + BEZEL_GAP + geom.line + 1.0:
@@ -268,11 +268,11 @@ def _arrayed(width, height, aspect):
     if got is not None:
         return got
     from coaxial.model.blocks import numpy as np      # behind the OpenBLAS cap
-    cols = {k: [] for k in ('dot', 'dx', 'dy', 'phi', 'base', 'needle', 'sweep', 'seg', 'cell', 'bit')}
+    cols = {k: [] for k in ('dot', 'dx', 'dy', 'phi', 'base', 'needle', 'sweep', 'seg', 'cell', 'didx')}
     for i, (x, y, samples) in enumerate(_samples(width, height, aspect)):
         col, row = x // DOTS_X, y // DOTS_Y
         cols['cell'].append(row * width + col if 0 <= row < height and 0 <= col < width else -1)
-        cols['bit'].append(BRAILLE_BITS[x % DOTS_X][y % DOTS_Y])
+        cols['didx'].append((x % DOTS_X) * DOTS_Y + (y % DOTS_Y))
         for dx, dy, _radius, phi, fixed in samples:
             seg = fixed[1] * SEGMENTS + fixed[2] if isinstance(fixed, tuple) else -1
             plain = not (seg >= 0 or fixed is _UNDER or fixed is _SWEEP_BAND or fixed is None)
@@ -366,9 +366,9 @@ def _needle(geom, at):
     return c, s, geom.needle * c, geom.needle * s
 
 
-def _raster(degrees, width, height, weak, aspect, field=None, kelvin=None,
-            trail=None):
-    """Dots, their owners, the label overlay and its inks, one entry per cell."""
+def _raster_full(degrees, width, height, weak, aspect, field=None, kelvin=None,
+                 trail=None):
+    """Dots, owners, text, geometry, label inks, and L2 coverage alpha per cell."""
     text = [[None] * width for _ in range(height)]
     inks = {}
     geom = _Geometry(width, height)
@@ -380,25 +380,15 @@ def _raster(degrees, width, height, weak, aspect, field=None, kelvin=None,
            for (_oy, _r, scale_span, band, _ticks), value in readings]
 
     stretch = aspect / DOTS_Y * DOTS_X
-    # Every sample at once: a sample at a time was 370 ms a frame at 200x60.
-    from coaxial.model.blocks import numpy as np
     from tools.cores import raster_draw
     a = _arrays(width, height, aspect)
     glow = None if trail is None else _glow(trail, span, time.monotonic())
     c_got = raster_draw.dial_frame(a, geom, span, needle, lit, glow, width, height)
     if c_got is not None:
-        dots, owner = c_got
+        dots, owner, alpha = c_got
     else:
         cls = _classes(a, geom, span, needle, lit, glow)
-        count = np.bincount(a['dot'], weights=cls >= 0, minlength=len(a['cell']))
-        top = np.full(len(a['cell']), -1)
-        np.maximum.at(top, a['dot'], cls)
-        light = covered(count, len(SUBDOT)) & (count > 0) & (a['cell'] >= 0)
-        bits, owners = np.zeros(width * height, int), np.full(width * height, -1)
-        np.bitwise_or.at(bits, a['cell'][light], a['bit'][light])
-        np.maximum.at(owners, a['cell'][light], top[light])
-        dots = bits.reshape(height, width).tolist()
-        owner = owners.reshape(height, width).tolist()
+        dots, owner, alpha = smooth.dial_resolve(a, cls, width, height)
 
     # The numbers last, and only onto cells no dot reached.
     for mark in range(0, 360, 30):
@@ -427,7 +417,13 @@ def _raster(degrees, width, height, weak, aspect, field=None, kelvin=None,
                 if 0 <= row < height and 0 <= col < width and not dots[row][col]:
                     text[row][col] = ch
                     inks[(row, col)] = shade
-    return dots, owner, text, geom, inks
+    return dots, owner, text, geom, inks, alpha
+
+
+def _raster(degrees, width, height, weak, aspect, field=None, kelvin=None,
+            trail=None):
+    """Dots, their owners, the label overlay and its inks, one entry per cell."""
+    return _raster_full(degrees, width, height, weak, aspect, field, kelvin, trail)[:5]
 
 
 def _segments(value, span, band):
@@ -446,14 +442,15 @@ def render(degrees, width=64, height=23, field=None, aspect=CELL_ASPECT,
     phosphor a live view keeps (`dial.trail()`); without one the sweep is
     drawn from the reading alone, which is all a still can show."""
     weak = field is not None and field < WEAK_GAUSS
-    dots, owner, text, _, inks = _raster(degrees, width, height, weak, aspect, field,
-                                         kelvin, trail)
+    dots, owner, text, _, inks, alpha = _raster_full(degrees, width, height, weak, aspect,
+                                                     field, kelvin, trail)
     lines = []
     for r in range(height):
         ch = [text[r][c] or chr(BRAILLE + dots[r][c]) for c in range(width)]
-        lines.append(ansi.run_row(ch, [inks.get((r, c), LABEL_INK) if text[r][c]
-                                       else INK.get(owner[r][c]) for c in range(width)])
-                     if colour else ''.join(ch))
+        lines.append(ansi.run_row(
+            ch, [inks.get((r, c), LABEL_INK) if text[r][c]
+                 else smooth.scale_tone(INK.get(owner[r][c]), alpha[r][c])
+                 for c in range(width)]) if colour else ''.join(ch))
     return '\n'.join(lines)
 
 

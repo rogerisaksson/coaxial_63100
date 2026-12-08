@@ -272,8 +272,13 @@ def _grid(nodes, board_c, cells, layout, aspect=CELL_ASPECT):
     temps = np.broadcast_to(field(x, y, board_c, nodes, layout), x.shape)
     rows = [[t if o else None for t, o in zip(line, keep)]
             for line, keep in zip(temps.tolist(), on.tolist())]
+    wide, high = 2 * cells, 2 * down
+    dx, dy = per_cell / 2.0, per_row / 2.0
+    xd, yd = np.meshgrid((np.arange(wide) - (wide - 1) / 2.0) * dx,
+                         ((high - 1) / 2.0 - np.arange(high)) * dy)
+    dot_temps = np.broadcast_to(field(xd, yd, board_c, nodes, layout), xd.shape)
     from tools.cores import raster_draw
-    raster_draw.stash_thermal_grid(rows, temps, on)
+    raster_draw.stash_thermal_grid(rows, dot_temps)
     if not on.any():
         return rows, None, None
     return rows, float(temps[on].min()), float(temps[on].max())
@@ -301,6 +306,7 @@ def _density(celsius):
 
 
 _MASKS = {}
+_FRAMES = {}
 
 #: A frame's dot rows: the top across row 1, the bottom across row 2, the
 #: sides down a lane - right-angled corners, `U+2856 U+2812 U+2812 U+28B2` over `U+2827 U+2824 U+2824 U+283C`.
@@ -400,7 +406,9 @@ def _mask(cells, down, marks):
     ys = (((high - 1) / 2.0 - np.arange(high)) * dy)[:, None]
     xs = ((np.arange(wide) - (wide - 1) / 2.0) * dx)[None, :]
     rad = np.hypot(xs, ys)
-    rows = np.where((rad > OUTER_MM) | (rad < bore), OFF,
+    base = np.where((rad > OUTER_MM) | (rad < bore), OFF, FIELD)
+    frows = base.tolist()
+    rows = np.where(base == OFF, OFF,
                     np.where((rad > OUTER_MM - 2.0 * edge) | (rad < bore + 2.0 * edge),
                              MARK, FIELD)).tolist()
     placed = [_cell_rect(box, cells, down, dx, dy) for box in boxes]
@@ -409,6 +417,7 @@ def _mask(cells, down, marks):
     _share_edges(rects, lanes)
     for rect, lane in zip(rects, lanes):
         _draw_frame(rows, rect, lane, cells, down)
+        _draw_frame(frows, rect, lane, cells, down)
 
     labels = {}
     for (label, _refs, where, _margin), box in zip(marks, boxes):
@@ -419,68 +428,29 @@ def _mask(cells, down, marks):
             labels[(row, col + k)] = ch
     got = (rows, labels)
     if len(_MASKS) >= 16:
-        _MASKS.pop(next(iter(_MASKS)))
+        old = next(iter(_MASKS))
+        _MASKS.pop(old)
+        _FRAMES.pop(old, None)
     _MASKS[key] = got
+    _FRAMES[key] = (np.asarray(frows, dtype=np.uint8) == MARK).astype(np.uint8)
     return got
 
 
 def _braille_rows(grid, marks=MARKS):
-    """Colour rows: one character a cell, its four dot rows over the two
-    field rows of the grid, in the ramp's colour blended per cell.
-    """
+    """Colour rows: 16x-FSAA L2-optimal rim and per-dot blue-noise halftone."""
     down, cells = len(grid), len(grid[0])
-    mask, labels = _mask(cells, down, tuple(marks or ()))
+    key = (cells, down, tuple(marks or ()))
+    _mask_rows, labels = _mask(*key)
+    fmask = _FRAMES[key]
+    from coaxial.draw import smooth
     from tools.cores import raster_draw
-    c_rows = raster_draw.thermal_braille_rows(grid, mask, labels, NOISE)
+    rim_cov, in_cov = smooth.thermal_rim_cov(cells, down, OUTER_MM, BORE_MM)
+    dot_temps = raster_draw.thermal_dot_temps(grid)
+    c_rows = raster_draw.thermal_braille_rows(dot_temps, fmask, rim_cov, in_cov, labels, NOISE)
     if c_rows is not None:
         return c_rows
-    bit = BRAILLE_BITS
-    levels = NOISE_LEVELS
-    n = NOISE_N
-    out = []
-    for r in range(down // 2):
-        top = grid[2 * r]
-        low = grid[2 * r + 1] if 2 * r + 1 < down else [None] * cells
-        mrows = mask[4 * r:4 * r + 4]
-        nrows = [NOISE[(4 * r + y) % n] for y in range(4)]
-        line = []
-        for c in range(cells):
-            label = labels.get((r, c))
-            if label is not None:
-                line.append((label, MARK_INK))
-                continue
-            t0, t1 = top[c], low[c]
-            if t0 is None:
-                t0 = t1
-            if t1 is None:
-                t1 = t0
-            if t0 is None or t1 is None:
-                share0 = share1 = -1.0      # off the field: marks only
-                mid = 0
-            else:
-                share0 = _density(t0) * levels
-                share1 = _density(t1) * levels
-                mid = int((t0 + t1) / 2.0 + 0.5)
-            marks, dots = 0, 0
-            for lane in (0, 1):
-                i = 2 * c + lane
-                ni = i % n
-                for y in range(4):
-                    m = mrows[y][i]
-                    if m == OFF:
-                        continue
-                    if m == MARK:
-                        marks |= bit[lane][y]
-                    elif (share0 if y < 2 else share1) > nrows[y][ni] + 0.5:
-                        dots |= bit[lane][y]
-            if marks:
-                line.append((chr(BRAILLE + marks), MARK_INK))
-            elif dots:
-                line.append((chr(BRAILLE + dots), ansi.thermal_rgb(mid)))
-            else:
-                line.append((' ', None))
-        out.append(ansi.run(line))
-    return out
+    return smooth.thermal_braille_py(dot_temps, fmask, rim_cov, in_cov, labels, NOISE,
+                                     MARK_INK, DENSITY_COLD, DENSITY_HOT)
 
 
 def _ramp_rows(grid):

@@ -13,7 +13,6 @@ _draw_tls = threading.local()
 _MESH_CACHE: dict = {}
 _TINT_CACHE: dict = {}
 _SHADE_LUT: dict = {}
-_THERMAL_CACHE: dict = {}
 _THERMAL_CONST: list = [None]
 _LIT_CONST: list = [None]
 
@@ -39,7 +38,7 @@ def _lib():
     lib.rs_csec_seat.restype = i32
     lib.rs_csec_body.argtypes = [
         i32, vp, vp, vp, vp, vp, i32, i32, vp, i32, i32, i32,
-        vp, vp, vp, vp, vp, vp,
+        vp, vp, vp, vp, vp, vp, vp, vp, vp, vp,
     ]
     lib.rs_csec_body.restype = None
     lib.rs_dial_arrays.argtypes = [i32, i32, vp, vp, vp, vp, vp, vp, vp, vp, vp, vp, vp, vp]
@@ -48,10 +47,10 @@ def _lib():
         i32, i32, i32, vp, vp, vp, vp, vp, vp, vp, vp, vp, vp,
         i32, ctypes.c_double, ctypes.c_double, ctypes.c_double,
         i32, ctypes.c_double, ctypes.c_double, ctypes.c_double,
-        vp, vp, vp, vp, vp, vp,
+        vp, vp, vp, vp, vp, vp, vp, vp, vp,
     ]
     lib.rs_dial_frame.restype = None
-    lib.rs_thermal_braille.argtypes = [i32, i32, vp, vp, vp, vp, vp, vp, i32, vp, vp]
+    lib.rs_thermal_braille.argtypes = [i32, i32, vp, vp, vp, vp, vp, vp, vp, i32, vp, vp]
     lib.rs_thermal_braille.restype = None
     lib.rs_lit_shade_win.argtypes = [i32, vp, vp, vp, vp, vp, vp, vp, vp, vp, vp]
     lib.rs_lit_shade_win.restype = None
@@ -197,7 +196,7 @@ def ascii3d_resolve(depth, value, width, height, cols, cell_rows, supersample, r
 
 
 def csec_seat(width: int, height: int, seat):
-    """Build `cross_section._seat_arrayed` dict in C, or return `None`."""
+    """Build `cross_section._seat_arrayed` 16x dict in C, or return `None`."""
     lib = _lib()
     if lib is None:
         return None
@@ -205,9 +204,9 @@ def csec_seat(width: int, height: int, seat):
     g11 = np.array([seat.cx, seat.cy, seat.stretch, r.can, r.magnet_out, r.magnet_in,
                     r.tooth_out, r.tooth_in, r.bore, r.can_inner, r.line], dtype=np.float64)
     ncap = max(1, width * 2 * height * 4)
-    kind = np.empty((ncap, 4), dtype=np.int64)
-    a = np.empty((ncap, 4), dtype=np.float64)
-    b = np.empty((ncap, 4), dtype=np.float64)
+    kind = np.empty((ncap, 16), dtype=np.int8)
+    a = np.empty((ncap, 16), dtype=np.float64)
+    b = np.empty((ncap, 16), dtype=np.float64)
     xs = np.empty(ncap, dtype=np.int32)
     ys = np.empty(ncap, dtype=np.int32)
     m = lib.rs_csec_seat(int(width), int(height), g11.ctypes.data, kind.ctypes.data,
@@ -218,12 +217,12 @@ def csec_seat(width: int, height: int, seat):
 
 
 def csec_body(frame, s, r, rotor_deg: float, slots: int, poles: int, drive, blur: float) -> bool:
-    """Run `cross_section._body` in C into `frame`, returning `True` on success."""
+    """Run `cross_section._body` 16x L2 Braille in C into `frame`, returning `True` on success."""
     lib = _lib()
     if lib is None:
         return False
     width, height = int(frame.width), int(frame.height)
-    kind = np.ascontiguousarray(s['kind'], dtype=np.int64)
+    kind = np.ascontiguousarray(s['kind'], dtype=np.int8)
     a = np.ascontiguousarray(s['a'], dtype=np.float64)
     b = np.ascontiguousarray(s['b'], dtype=np.float64)
     xc = s.get('_xc')
@@ -239,8 +238,12 @@ def csec_body(frame, s, r, rotor_deg: float, slots: int, poles: int, drive, blur
             key,
             np.empty(width * 2 * height * 4, dtype=np.uint8),
             np.empty(max(1, n_dots), dtype=np.int32),
-            np.empty(max(1, n_dots), dtype=np.int32),
+            np.empty(max(1, n_dots), dtype=np.uint8),
+            np.empty(ncells * 8, dtype=np.uint8),
+            np.empty(ncells * 8, dtype=np.int32),
+            np.empty(ncells * 8, dtype=np.uint8),
             np.empty((ncells, 9), dtype=np.int32),
+            np.empty((height, width), dtype=np.int32),
             np.empty((height, width), dtype=np.int32),
             np.empty((height, width), dtype=np.int32),
         )
@@ -253,12 +256,14 @@ def csec_body(frame, s, r, rotor_deg: float, slots: int, poles: int, drive, blur
         n_dots, kind.ctypes.data, a.ctypes.data, b.ctypes.data, xc.ctypes.data, yc.ctypes.data,
         width, height, pars8.ctypes.data, int(slots), int(poles), coast,
         sc[0].ctypes.data, sc[1].ctypes.data, sc[2].ctypes.data, sc[3].ctypes.data,
-        sc[4].ctypes.data, sc[5].ctypes.data,
+        sc[4].ctypes.data, sc[5].ctypes.data, sc[6].ctypes.data, sc[7].ctypes.data,
+        sc[8].ctypes.data, sc[9].ctypes.data,
     )
-    frame.dots = sc[4].tolist()
-    frame.owner = sc[5].tolist()
-    lit_cells = np.flatnonzero(sc[4].ravel()).tolist()
-    t9 = sc[3]
+    frame.dots = sc[7].tolist()
+    frame.owner = sc[8].tolist()
+    frame.alpha = sc[9].tolist()
+    lit_cells = np.flatnonzero(sc[7].ravel()).tolist()
+    t9 = sc[6]
     tally = frame.tally
     for cell_i in lit_cells:
         row, col = divmod(cell_i, width)
@@ -268,7 +273,7 @@ def csec_body(frame, s, r, rotor_deg: float, slots: int, poles: int, drive, blur
 
 
 def dial_arrays(width: int, height: int, aspect: float):
-    """Build `dial._arrayed` dict in C, or return `None`."""
+    """Build `dial._arrayed` 16x dict in C, or return `None`."""
     lib = _lib()
     if lib is None:
         return None
@@ -279,7 +284,7 @@ def dial_arrays(width: int, height: int, aspect: float):
     pars12 = np.array([cx, cy, rim, line, stretch, math.tau, math.degrees(1.0), math.radians(1.0),
                        math.radians(30), math.radians(6), math.radians(3), 0.0], dtype=np.float64)
     dcap = max(1, width * 2 * height * 4)
-    scap = dcap * 4
+    scap = dcap * 16
     dot = np.empty(scap, dtype=np.int64)
     dx = np.empty(scap, dtype=np.float64)
     dy = np.empty(scap, dtype=np.float64)
@@ -289,23 +294,23 @@ def dial_arrays(width: int, height: int, aspect: float):
     sweep = np.empty(scap, dtype=np.uint8)
     seg = np.empty(scap, dtype=np.int64)
     cell = np.empty(dcap, dtype=np.int64)
-    bit = np.empty(dcap, dtype=np.int64)
+    didx = np.empty(dcap, dtype=np.int64)
     counts = np.zeros(2, dtype=np.int64)
     lib.rs_dial_arrays(
         int(width), int(height), pars12.ctypes.data,
         dot.ctypes.data, dx.ctypes.data, dy.ctypes.data, phi.ctypes.data,
         base.ctypes.data, needle.ctypes.data, sweep.ctypes.data, seg.ctypes.data,
-        cell.ctypes.data, bit.ctypes.data, counts.ctypes.data,
+        cell.ctypes.data, didx.ctypes.data, counts.ctypes.data,
     )
     nd, ns = int(counts[0]), int(counts[1])
     return {'dot': dot[:ns].copy(), 'dx': dx[:ns].copy(), 'dy': dy[:ns].copy(),
             'phi': phi[:ns].copy(), 'base': base[:ns].copy(),
             'needle': needle[:ns].view(bool).copy(), 'sweep': sweep[:ns].view(bool).copy(),
-            'seg': seg[:ns].copy(), 'cell': cell[:nd].copy(), 'bit': bit[:nd].copy()}
+            'seg': seg[:ns].copy(), 'cell': cell[:nd].copy(), 'didx': didx[:nd].copy()}
 
 
 def dial_frame(a, geom, span, needle, lit, glow, width: int, height: int):
-    """Run `dial._raster` sample classification and dot scatter in C, or return `None`."""
+    """Run `dial._raster_full` 16x L2 Braille resolve in C, or return `None`."""
     lib = _lib()
     if lib is None:
         return None
@@ -317,8 +322,11 @@ def dial_frame(a, geom, span, needle, lit, glow, width: int, height: int):
             key,
             np.empty(max(1, n_dots), dtype=np.int32),
             np.empty(max(1, n_dots), dtype=np.int64),
+            np.empty(ncells * 8, dtype=np.uint8),
+            np.empty(ncells * 8, dtype=np.int64),
             np.empty((height, width), dtype=np.int64),
             np.empty((height, width), dtype=np.int64),
+            np.empty((height, width), dtype=np.int32),
         )
         _draw_tls.dial_f = dl_hit
     sc = dl_hit[1:]
@@ -336,43 +344,42 @@ def dial_frame(a, geom, span, needle, lit, glow, width: int, height: int):
         a['dot'].ctypes.data, a['dx'].ctypes.data, a['dy'].ctypes.data, a['phi'].ctypes.data,
         a['base'].ctypes.data, a['needle'].view(np.uint8).ctypes.data,
         a['sweep'].view(np.uint8).ctypes.data, a['seg'].ctypes.data,
-        a['cell'].ctypes.data, a['bit'].ctypes.data,
+        a['cell'].ctypes.data, a['didx'].ctypes.data,
         int(needle is not None), float(nc), float(ns_v), float(geom.needle),
         int(span is not None), float(span or 0.0), math.radians(70.0), math.tau,
         0 if glow_c is None else glow_c.ctypes.data,
         0 if seg_lut is None else seg_lut.ctypes.data,
         sc[0].ctypes.data, sc[1].ctypes.data, sc[2].ctypes.data, sc[3].ctypes.data,
+        sc[4].ctypes.data, sc[5].ctypes.data, sc[6].ctypes.data,
     )
-    return sc[2].tolist(), sc[3].tolist()
+    return sc[4].tolist(), sc[5].tolist(), sc[6].tolist()
 
 
-def stash_thermal_grid(rows, temps, on):
-    """Remember the latest `(temps, on)` NumPy arrays behind `thermalmap._grid`'s list output."""
-    _draw_tls.grid_stash = (
-        rows,
-        np.ascontiguousarray(temps, dtype=np.float64),
-        np.ascontiguousarray(on, dtype=np.uint8),
-    )
+def stash_thermal_grid(rows, dot_temps):
+    """Remember the latest per-dot `(2*down, 2*cells)` temperatures behind `thermalmap._grid`."""
+    _draw_tls.grid_stash = (rows, np.ascontiguousarray(dot_temps, dtype=np.float64))
 
 
-def thermal_braille_rows(grid, mask, labels, noise):
-    """Run `thermalmap._braille_rows` in C + `ansi.run_row`, or return `None`."""
-    lib = _lib()
-    if lib is None or not grid or not grid[0]:
-        return None
-    down, cells = len(grid), len(grid[0])
+def thermal_dot_temps(grid):
+    """Return stashed per-dot temperatures for `grid`, or bilinearly upsample `grid`."""
     stash = getattr(_draw_tls, 'grid_stash', None)
     if stash is not None and stash[0] is grid:
-        temps_c, on_c = stash[1], stash[2]
-    else:
-        temps_c = np.array([[0.0 if v is None else float(v) for v in r] for r in grid],
-                           dtype=np.float64)
-        on_c = np.array([[0 if v is None else 1 for v in r] for r in grid], dtype=np.uint8)
-    m_hit = _THERMAL_CACHE.get(id(mask))
-    if m_hit is None or m_hit[0] is not mask:
-        if len(_THERMAL_CACHE) >= 16:
-            _THERMAL_CACHE.clear()
-        m_hit = _THERMAL_CACHE[id(mask)] = (mask, np.asarray(mask, dtype=np.uint8, order='C'))
+        return stash[1]
+    from coaxial.draw import smooth
+    return np.ascontiguousarray(smooth.dot_temps_from_grid(grid), dtype=np.float64)
+
+
+def thermal_braille_rows(dot_temps, fmask, rim_cov, in_cov, labels, noise):
+    """Run `thermalmap._braille_rows` 16x-FSAA kernel in C + `ansi.run_row`, or return `None`."""
+    lib = _lib()
+    if lib is None or dot_temps.size == 0:
+        return None
+    high, wide = dot_temps.shape
+    down, cells = high // 2, wide // 2
+    temps_c = np.ascontiguousarray(dot_temps, dtype=np.float64)
+    fmask_c = np.ascontiguousarray(fmask, dtype=np.uint8)
+    rim_c = np.ascontiguousarray(rim_cov, dtype=np.uint8)
+    in_c = np.ascontiguousarray(in_cov, dtype=np.uint8)
     c_const = _THERMAL_CONST[0]
     if c_const is None or c_const[0] is not noise:
         stops_c = np.array([s[0] for s in ansi.THERMAL_STOPS], dtype=np.float64)
@@ -383,9 +390,9 @@ def thermal_braille_rows(grid, mask, labels, noise):
     out_codes = np.empty(rows_n * cells, dtype=np.int32)
     out_rgb = np.empty(rows_n * cells, dtype=np.int32)
     lib.rs_thermal_braille(
-        down, cells, temps_c.ctypes.data, on_c.ctypes.data, m_hit[1].ctypes.data,
-        c_const[3].ctypes.data, c_const[1].ctypes.data, c_const[2].ctypes.data,
-        len(c_const[1]), out_codes.ctypes.data, out_rgb.ctypes.data,
+        down, cells, temps_c.ctypes.data, fmask_c.ctypes.data, rim_c.ctypes.data,
+        in_c.ctypes.data, c_const[3].ctypes.data, c_const[1].ctypes.data,
+        c_const[2].ctypes.data, len(c_const[1]), out_codes.ctypes.data, out_rgb.ctypes.data,
     )
     mark_ink = (60, 175, 185)
     text_all = list(out_codes.view(f'=U{rows_n * cells}')[0])

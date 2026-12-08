@@ -1,10 +1,9 @@
 """The motor in cross-section: stator teeth inside, magnets outside."""
 import math
 
-from coaxial.draw import braille, shutter
+from coaxial.draw import braille, shutter, smooth
 from coaxial.draw.ascii3d import CELL_ASPECT
-from coaxial.graphics.raster import (BRAILLE, BRAILLE_BITS, DOTS_X, DOTS_Y, SUBDOT, table,
-                     covered)
+from coaxial.graphics.raster import BRAILLE, BRAILLE_BITS, DOTS_X, DOTS_Y, table
 from machine.rig import ansi
 
 #: A cell's height in widths is `ascii3d.CELL_ASPECT`, one value for every
@@ -224,17 +223,15 @@ def _sampled(frame, seat):
     for y in range(frame.height * DOTS_Y):
         for x in range(frame.width * DOTS_X):
             samples = []
-            for ox, oy in SUBDOT:
+            for ox, oy in smooth.ROOKS_16:
                 dx = x + ox - seat.cx
                 dy = (seat.cy - y - oy) * seat.stretch
                 radius, phi = math.hypot(dx, dy), math.atan2(dy, dx)
-                cover = r.ring(radius, r.bore)
-                if cover:
-                    samples.append((_FIXED, BORE, cover))
+                if abs(radius - r.bore) <= r.line:
+                    samples.append((_FIXED, BORE, 1.0))
                     continue
-                cover = r.ring(radius, r.tooth_in)
-                if cover:
-                    samples.append((_FIXED, YOKE, cover))
+                if abs(radius - r.tooth_in) <= r.line:
+                    samples.append((_FIXED, YOKE, 1.0))
                     continue
                 if radius <= r.tooth_out:
                     if r.tooth_in <= radius:
@@ -243,10 +240,9 @@ def _sampled(frame, seat):
                 if r.magnet_in <= radius <= r.magnet_out:
                     samples.append((_MAGNET, radius, phi))
                     continue
-                cover = max(r.ring(radius, r.can, CAN_WEIGHT),
-                            r.ring(radius, r.can_inner))
-                if cover:
-                    samples.append((_FIXED, CAN, cover))
+                if (abs(radius - r.can) <= r.line * CAN_WEIGHT
+                        or abs(radius - r.can_inner) <= r.line):
+                    samples.append((_FIXED, CAN, 1.0))
             if samples:
                 made.append((x, y, tuple(samples)))
     return made
@@ -431,6 +427,7 @@ class Frame:
         self.width, self.height = width, height
         self.dots = [[0] * width for _ in range(height)]
         self.owner = [[-1] * width for _ in range(height)]
+        self.alpha = [[255] * width for _ in range(height)]
         self.text = [[None] * width for _ in range(height)]
         #: How many dots each class has lit in each cell, so a cell can
         #: belong to what is mostly in it.
@@ -442,6 +439,7 @@ class Frame:
         if not (0 <= row < self.height and 0 <= col < self.width):
             return
         self.dots[row][col] |= BRAILLE_BITS[int(x) % DOTS_X][int(y) % DOTS_Y]
+        self.alpha[row][col] = 255
         if cls is None:
             return
         tally = self.tally[row][col]
@@ -463,6 +461,7 @@ class Frame:
         if not (0 <= row < self.height and 0 <= col < self.width):
             return
         self.owner[row][col] = cls
+        self.alpha[row][col] = 255
         if said is not None:
             self.text[row][col] = said
 
@@ -472,8 +471,10 @@ class Frame:
         out = []
         for r in range(self.height):
             ch = [self.text[r][c] or chr(BRAILLE + self.dots[r][c]) for c in range(self.width)]
-            out.append(ansi.run_row(ch, [at.get((r, c), ink.get(self.owner[r][c]))
-                                         for c in range(self.width)]) if colour else ''.join(ch))
+            out.append(ansi.run_row(
+                ch, [smooth.cell_tone(at.get((r, c)), ink.get(self.owner[r][c]),
+                                      self.alpha[r][c])
+                     for c in range(self.width)]) if colour else ''.join(ch))
         return out
 
 
@@ -523,7 +524,7 @@ def _seat_arrayed(frame, seat):
         return got
     from coaxial.model.blocks import numpy as np      # behind the OpenBLAS cap
     made = _samples(frame, seat)
-    kind = np.full((len(made), len(SUBDOT)), -1)
+    kind = np.full((len(made), len(smooth.ROOKS_16)), -1, dtype=np.int8)
     a, b = np.zeros(kind.shape), np.zeros(kind.shape)
     for i, (_x, _y, samples) in enumerate(made):
         for j, (k, sa, sb) in enumerate(samples):
@@ -537,20 +538,11 @@ WINDINGS_OFF = 0.02
 
 
 def _votes(s, r, rotor, slots, poles, drive, blur=0.0):
-    """Every sample's class (-1 none) and share this frame: the fixed votes; a
-    tooth whole in its phase - its current its brightness (`phase_ink`) - or
-    none where the bridge carries no current, or in the slot beside it; a north
-    magnet solid, a south a thin arc, none between - each blurred over the
-    `blur` pitches the can turns in the exposure."""
+    """Every 16x sub-dot sample's class (-1 none) this frame."""
     from coaxial.model.blocks import numpy as np
     kind, a, b = s['kind'], s['a'], s['b']
-    fixed = kind == _FIXED
-    cls = np.where(fixed, a, -1.0).astype(int)
-    share = np.where(fixed, b, 0.0)
+    cls = np.where(kind == _FIXED, a, -1.0).astype(int)
 
-    # A tooth is a filled area, so what bounds it is its angle and its length,
-    # not a stroke: a sample is inside it or it is not, and the supersampling
-    # in `_body` is what softens those edges.
     tooth = kind == _TOOTH
     radius, place = a[tooth], (b[tooth] % math.tau) / (math.tau / slots)
     whole = np.floor(place)
@@ -559,72 +551,29 @@ def _votes(s, r, rotor, slots, poles, drive, blur=0.0):
     phase = whole.astype(int) % 3
     got = np.array(PHASE_CLASS)[phase]
     if drive is not None and max(abs(d) for d in drive) < WINDINGS_OFF:
-        # The bridge cut, a coast: the windings gone whole, not left as tracks.
         inside = inside & False
     cls[tooth] = np.where(inside, got, -1)
-    share[tooth] = np.where(inside, 1.0, 0.0)
 
     magnet = kind == _MAGNET
     radius, place = a[magnet], ((b[magnet] - rotor) % math.tau) / (math.tau / poles)
-    # Each dot's threshold, the same for its samples: at no blur every share is 0 or 1, and the
-    # magnets are as sharp as they stand. Past a pitch a frame they are one band, even - the
-    # south line's ring alone read as the magnets gone.
     x = np.broadcast_to(np.asarray(s['x'], int)[:, None], kind.shape)[magnet]
     y = np.broadcast_to(np.asarray(s['y'], int)[:, None], kind.shape)[magnet]
     threshold = shutter.threshold(x, y)
     north = shutter.exposed(place, blur, 0) > threshold
-    cover = np.clip(r.line * 1.0 + 0.5 - abs(radius - (r.magnet_in + r.magnet_out) / 2.0),
-                    0.0, 1.0)
-    south = ~north & (cover != 0.0) & (shutter.exposed(place, blur, 1) > threshold)
+    south = (~north & (abs(radius - (r.magnet_in + r.magnet_out) / 2.0) <= r.line)
+             & (shutter.exposed(place, blur, 1) > threshold))
     cls[magnet] = np.where(north, NORTH, np.where(south, SOUTH, -1))
-    share[magnet] = np.where(north, 1.0, np.where(south, cover, 0.0))
-    return cls, share
+    return cls
 
 
 def _body(frame, seat, rotor_deg, slots, poles, drive, blur=0.0):
-    """The motor itself, every dot at once: a dot at a time was 195 ms a frame at 200x60."""
+    """The motor itself, 16x Super-RGSS resolved with L2-optimal Braille."""
     from tools.cores import raster_draw
     s = _seat_arrays(frame, seat)
     if raster_draw.csec_body(frame, s, seat.radii, rotor_deg, slots, poles, drive, blur):
         return
-    from coaxial.model.blocks import numpy as np
-    cls, share = _votes(s, seat.radii, math.radians(rotor_deg), slots, poles, drive, blur)
-    # Each sample votes with its coverage, and the dot goes to the class that
-    # covers most of it: summed a class at a time in the order the classes are
-    # first met, as a dict of votes adds them.
-    n, lanes = cls.shape
-    total = np.zeros(n)
-    best, owner = np.full(n, -np.inf), np.full(n, -1)
-    for j in range(lanes):
-        first = cls[:, j] >= 0
-        mine = share[:, j].copy()
-        for k in range(lanes):
-            if k < j:
-                first &= cls[:, k] != cls[:, j]
-            elif k > j:
-                mine = mine + np.where(cls[:, k] == cls[:, j], share[:, k], 0.0)
-        total = total + np.where(first, mine, 0.0)
-        wins = first & ((mine > best) | ((mine == best) & (cls[:, j] > owner)))
-        best, owner = np.where(wins, mine, best), np.where(wins, cls[:, j], owner)
-    lit = np.flatnonzero((owner >= 0) & covered(total, len(SUBDOT)))
-    track, north = [], set()
-    for i, c in zip(lit.tolist(), owner[lit].tolist()):
-        x, y = s['x'][i], s['y'][i]
-        if c == TRACK:
-            track.append((x, y))
-        elif c == NORTH:
-            north.add((x, y))
-        else:
-            frame.put(x, y, c)
-    for x, y in north:
-        if any((x + dx, y + dy) not in north for dx, dy in HOLLOW):
-            frame.put(x, y, NORTH)
-    # The track takes no cell an area has, as `_tube`'s: shared, a tooth's
-    # end moved a cell and a tip beside a north magnet went amber.
-    for x, y in track:
-        tally = frame.tally[y // DOTS_Y][x // DOTS_X]
-        if not tally or all(c in LINES or c == TRACK for c in tally):
-            frame.put(x, y, TRACK)
+    cls = _votes(s, seat.radii, math.radians(rotor_deg), slots, poles, drive, blur)
+    smooth.csec_resolve(frame, s['x'], s['y'], cls)
 
 
 def _bead(frame, seat, pointer_deg, glyph=None, sweep=0.0):

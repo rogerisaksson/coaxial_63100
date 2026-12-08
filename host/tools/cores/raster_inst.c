@@ -1,14 +1,26 @@
-/* SIMD C11 2D instrument kernels for motor cross_section, shaft-angle dial, and thermalmap. */
+/* SIMD C11 2D instrument kernels for cross_section, dial, and thermalmap (16x Super-RGSS + L2). */
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 
-static const uint8_t RI_BBITS[2][4] = {{0x01u, 0x02u, 0x04u, 0x40u},
-                                       {0x08u, 0x10u, 0x20u, 0x80u}};
+static const uint8_t RI_BFLAT[8] = {0x01u, 0x02u, 0x04u, 0x40u, 0x08u, 0x10u, 0x20u, 0x80u};
 
-static const double RI_SUBDOT_X[4] = {-0.375, 0.125, -0.125, 0.375};
-static const double RI_SUBDOT_Y[4] = {-0.125, -0.375, 0.375, 0.125};
+extern void rs_l2_cell(const uint8_t cov[8], int *out_bits, int *out_alpha);
+
+static const double RI_ROOK_X[16] = {
+  -15.0 / 32.0, -13.0 / 32.0, -11.0 / 32.0, -9.0 / 32.0,
+  -7.0 / 32.0,  -5.0 / 32.0,  -3.0 / 32.0,  -1.0 / 32.0,
+  1.0 / 32.0,   3.0 / 32.0,   5.0 / 32.0,   7.0 / 32.0,
+  9.0 / 32.0,   11.0 / 32.0,  13.0 / 32.0,  15.0 / 32.0,
+};
+
+static const double RI_ROOK_Y[16] = {
+  -9.0 / 32.0,  -1.0 / 32.0,  7.0 / 32.0,   15.0 / 32.0,
+  -11.0 / 32.0, -3.0 / 32.0,  5.0 / 32.0,   13.0 / 32.0,
+  -13.0 / 32.0, -5.0 / 32.0,  3.0 / 32.0,   11.0 / 32.0,
+  -15.0 / 32.0, -7.0 / 32.0,  1.0 / 32.0,   9.0 / 32.0,
+};
 
 static const int RI_BAYER[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
 
@@ -26,14 +38,8 @@ static inline double ri_mod_pos(double x, double y)
   return r;
 }
 
-static inline double ri_ring(double radius, double at, double line, double weight)
-{
-  const double edge = line * weight + 0.5 - fabs(radius - at);
-  return (edge <= 0.0) ? 0.0 : ((edge >= 1.0) ? 1.0 : edge);
-}
-
-/** Build `cross_section._seat_arrayed` sample tables in C, returning `n_dots`. */
-int rs_csec_seat(int width, int height, const double *restrict g11, int64_t *restrict out_kind,
+/** Build `cross_section._seat_arrayed` 16x sample tables in C, returning `n_dots`. */
+int rs_csec_seat(int width, int height, const double *restrict g11, int8_t *restrict out_kind,
                  double *restrict out_a, double *restrict out_b, int32_t *restrict out_x,
                  int32_t *restrict out_y)
 {
@@ -47,72 +53,68 @@ int rs_csec_seat(int width, int height, const double *restrict g11, int64_t *res
   {
     for (int x = 0; x < dot_w; x++)
     {
-      int64_t k4[4] = {-1, -1, -1, -1};
-      double  a4[4] = {0.0, 0.0, 0.0, 0.0};
-      double  b4[4] = {0.0, 0.0, 0.0, 0.0};
-      int     cnt = 0;
-      for (int s = 0; s < 4; s++)
+      int8_t k16[16];
+      double a16[16], b16[16];
+      int    cnt = 0;
+      for (int s = 0; s < 16; s++)
       {
-        const double dx = (double)x + RI_SUBDOT_X[s] - cx;
-        const double dy = (cy - (double)y - RI_SUBDOT_Y[s]) * stretch;
+        const double dx = (double)x + RI_ROOK_X[s] - cx;
+        const double dy = (cy - (double)y - RI_ROOK_Y[s]) * stretch;
         const double radius = hypot(dx, dy);
         const double phi = atan2(dy, dx);
-        double       cov = ri_ring(radius, bore, line, 1.0);
-        if (cov != 0.0)
+        if (fabs(radius - bore) <= line)
         {
-          k4[cnt] = 0;
-          a4[cnt] = 1.0;
-          b4[cnt] = cov;
+          k16[cnt] = 0;
+          a16[cnt] = 1.0;
+          b16[cnt] = 1.0;
           cnt++;
-          continue;
         }
-        cov = ri_ring(radius, tooth_in, line, 1.0);
-        if (cov != 0.0)
+        else if (fabs(radius - tooth_in) <= line)
         {
-          k4[cnt] = 0;
-          a4[cnt] = 2.0;
-          b4[cnt] = cov;
+          k16[cnt] = 0;
+          a16[cnt] = 2.0;
+          b16[cnt] = 1.0;
           cnt++;
-          continue;
         }
-        if (radius <= tooth_out)
+        else if (radius <= tooth_out)
         {
           if (tooth_in <= radius)
           {
-            k4[cnt] = 1;
-            a4[cnt] = radius;
-            b4[cnt] = phi;
+            k16[cnt] = 1;
+            a16[cnt] = radius;
+            b16[cnt] = phi;
             cnt++;
           }
-          continue;
         }
-        if (mag_in <= radius && radius <= mag_out)
+        else if (mag_in <= radius && radius <= mag_out)
         {
-          k4[cnt] = 2;
-          a4[cnt] = radius;
-          b4[cnt] = phi;
+          k16[cnt] = 2;
+          a16[cnt] = radius;
+          b16[cnt] = phi;
           cnt++;
-          continue;
         }
-        const double c1 = ri_ring(radius, can, line, 1.0);
-        const double c2 = ri_ring(radius, can_in, line, 1.0);
-        cov = (c1 > c2) ? c1 : c2;
-        if (cov != 0.0)
+        else if (fabs(radius - can) <= line || fabs(radius - can_in) <= line)
         {
-          k4[cnt] = 0;
-          a4[cnt] = 8.0;
-          b4[cnt] = cov;
+          k16[cnt] = 0;
+          a16[cnt] = 8.0;
+          b16[cnt] = 1.0;
           cnt++;
         }
       }
       if (cnt > 0)
       {
-        const size_t off = (size_t)m * 4u;
-        for (int j = 0; j < 4; j++)
+        const size_t off = (size_t)m * 16u;
+        for (int j = 0; j < cnt; j++)
         {
-          out_kind[off + (size_t)j] = k4[j];
-          out_a[off + (size_t)j] = a4[j];
-          out_b[off + (size_t)j] = b4[j];
+          out_kind[off + (size_t)j] = k16[j];
+          out_a[off + (size_t)j] = a16[j];
+          out_b[off + (size_t)j] = b16[j];
+        }
+        for (int j = cnt; j < 16; j++)
+        {
+          out_kind[off + (size_t)j] = -1;
+          out_a[off + (size_t)j] = 0.0;
+          out_b[off + (size_t)j] = 0.0;
         }
         out_x[m] = (int32_t)x;
         out_y[m] = (int32_t)y;
@@ -141,123 +143,125 @@ static inline double ri_exposed(double place, double blur, int pole)
   return ((k1 * width + c1) - (k0 * width + c0)) / blur;
 }
 
-/** Run `cross_section._body` vote reduction, hollow north outline, and cell tally in C. */
-void rs_csec_body(int n_dots, const int64_t *restrict kind, const double *restrict a,
+/** Run `cross_section._body` 16x vote reduction, hollow north outline, and L2 Braille in C. */
+void rs_csec_body(int n_dots, const int8_t *restrict kind, const double *restrict a,
                   const double *restrict b, const int32_t *restrict xs, const int32_t *restrict ys,
                   int width, int height, const double *restrict pars8, int slots, int poles,
                   int coast, uint8_t *restrict north_grid, int32_t *restrict north_idx,
-                  int32_t *restrict track_idx, int32_t *restrict tally9,
-                  int32_t *restrict out_dots, int32_t *restrict out_owner)
+                  uint8_t *restrict north_cov, uint8_t *restrict cell_cov,
+                  int32_t *restrict cell_own, uint8_t *restrict track_cov,
+                  int32_t *restrict tally9, int32_t *restrict out_dots,
+                  int32_t *restrict out_owner, int32_t *restrict out_alpha)
 {
   const double tooth_in = pars8[0], tooth_out = pars8[1], mag_in = pars8[2], mag_out = pars8[3];
   const double line = pars8[4], rotor = pars8[5], blur = pars8[6], tau = pars8[7];
   const double slot_step = tau / (double)slots, pole_step = tau / (double)poles;
   const double mag_mid = (mag_in + mag_out) / 2.0;
   const int    dot_w = width * 2, dot_h = height * 4, ncells = width * height;
-  int          n_north = 0, n_track = 0;
+  int          n_north = 0;
 
   memset(north_grid, 0, (size_t)dot_w * (size_t)dot_h);
+  memset(cell_cov, 0, (size_t)ncells * 8u);
+  memset(track_cov, 0, (size_t)ncells * 8u);
   memset(tally9, 0, (size_t)ncells * 9u * sizeof(int32_t));
   memset(out_dots, 0, (size_t)ncells * sizeof(int32_t));
+  for (int i = 0; i < ncells * 8; i++)
+  {
+    cell_own[i] = -1;
+  }
   for (int i = 0; i < ncells; i++)
   {
     out_owner[i] = -1;
+    out_alpha[i] = 255;
   }
 
   for (int i = 0; i < n_dots; i++)
   {
-    const size_t base = (size_t)i * 4u;
+    const size_t base = (size_t)i * 16u;
     const int    x = (int)xs[i], y = (int)ys[i];
     const double thresh = ((double)RI_BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16.0;
-    int          cls4[4];
-    double       sh4[4];
-    for (int j = 0; j < 4; j++)
+    int          cnt[9] = {0, 0, 0, 0, 0, 0, 0, 0, 0};
+    for (int j = 0; j < 16; j++)
     {
-      const int64_t kj = kind[base + (size_t)j];
-      const double  aj = a[base + (size_t)j], bj = b[base + (size_t)j];
+      const int kj = (int)kind[base + (size_t)j];
+      if (kj < 0)
+      {
+        break;
+      }
+      const double aj = a[base + (size_t)j], bj = b[base + (size_t)j];
+      int          cj = -1;
       if (kj == 0)
       {
-        cls4[j] = (int)aj;
-        sh4[j] = bj;
+        cj = (int)aj;
       }
       else if (kj == 1)
       {
         const double place = ri_mod_pos(bj, tau) / slot_step;
         const double whole = floor(place);
-        const int    inside = (!coast) && (tooth_in <= aj) && (aj <= tooth_out)
-                           && !((place - whole) > 0.5);
-        cls4[j] = inside ? (3 + (((int)whole) % 3)) : -1;
-        sh4[j] = inside ? 1.0 : 0.0;
+        if ((!coast) && (tooth_in <= aj) && (aj <= tooth_out) && !((place - whole) > 0.5))
+        {
+          cj = 3 + (((int)whole) % 3);
+        }
       }
       else if (kj == 2)
       {
         const double place = ri_mod_pos(bj - rotor, tau) / pole_step;
         const int    is_n = ri_exposed(place, blur, 0) > thresh;
-        double       cov = line + 0.5 - fabs(aj - mag_mid);
-        cov = (cov < 0.0) ? 0.0 : ((cov > 1.0) ? 1.0 : cov);
-        const int is_s = (!is_n) && (cov != 0.0) && (ri_exposed(place, blur, 1) > thresh);
-        cls4[j] = is_n ? 7 : (is_s ? 6 : -1);
-        sh4[j] = is_n ? 1.0 : (is_s ? cov : 0.0);
+        if (is_n)
+        {
+          cj = 7;
+        }
+        else if (fabs(aj - mag_mid) <= line && ri_exposed(place, blur, 1) > thresh)
+        {
+          cj = 6;
+        }
       }
-      else
+      if (cj >= 0)
       {
-        cls4[j] = -1;
-        sh4[j] = 0.0;
+        cnt[cj] += 1;
       }
     }
-    double total = 0.0, best = -1e300;
-    int    owner = -1;
-    for (int j = 0; j < 4; j++)
+    int total = 0, best = -1, owner = -1;
+    for (int c = 0; c < 9; c++)
     {
-      const int cj = cls4[j];
-      if (cj < 0)
+      total += cnt[c];
+      if (cnt[c] > 0 && (cnt[c] > best || (cnt[c] == best && c > owner)))
       {
-        continue;
-      }
-      int    first = 1;
-      double mine = sh4[j];
-      for (int k = 0; k < 4; k++)
-      {
-        if (k < j && cls4[k] == cj)
-        {
-          first = 0;
-        }
-        else if (k > j && cls4[k] == cj)
-        {
-          mine += sh4[k];
-        }
-      }
-      if (first)
-      {
-        total += mine;
-        if (mine > best || (mine == best && cj > owner))
-        {
-          best = mine;
-          owner = cj;
-        }
+        best = cnt[c];
+        owner = c;
       }
     }
-    if (owner < 0 || total * 2.0 < 4.0)
+    if (owner < 0 || total <= 0)
     {
       continue;
     }
+    const uint8_t tc = (uint8_t)((total > 16) ? 16 : total);
     if (owner == 7)
     {
-      north_grid[y * dot_w + x] = 1u;
-      north_idx[n_north++] = i;
+      if (total >= 8)
+      {
+        north_grid[y * dot_w + x] = 1u;
+      }
+      north_idx[n_north] = i;
+      north_cov[n_north] = tc;
+      n_north++;
     }
     else if (owner == 0)
     {
-      track_idx[n_track++] = i;
+      const int col = x / 2, row = y / 4;
+      if (row >= 0 && row < height && col >= 0 && col < width)
+      {
+        track_cov[(row * width + col) * 8 + (x & 1) * 4 + (y & 3)] = tc;
+      }
     }
     else
     {
       const int col = x / 2, row = y / 4;
       if (row >= 0 && row < height && col >= 0 && col < width)
       {
-        const int cell = row * width + col;
-        out_dots[cell] |= (int32_t)RI_BBITS[x & 1][y & 3];
-        tally9[cell * 9 + owner] += 1;
+        const int slot = (row * width + col) * 8 + (x & 1) * 4 + (y & 3);
+        cell_cov[slot] = tc;
+        cell_own[slot] = owner;
       }
     }
   }
@@ -272,36 +276,54 @@ void rs_csec_body(int n_dots, const int64_t *restrict kind, const double *restri
       const int col = x / 2, row = y / 4;
       if (row >= 0 && row < height && col >= 0 && col < width)
       {
-        const int cell = row * width + col;
-        out_dots[cell] |= (int32_t)RI_BBITS[x & 1][y & 3];
-        tally9[cell * 9 + 7] += 1;
-      }
-    }
-  }
-  for (int k = 0; k < n_track; k++)
-  {
-    const int i = track_idx[k];
-    const int x = (int)xs[i], y = (int)ys[i];
-    const int col = x / 2, row = y / 4;
-    if (row >= 0 && row < height && col >= 0 && col < width)
-    {
-      const int      cell = row * width + col;
-      const int32_t *t9 = tally9 + cell * 9;
-      if ((t9[3] | t9[4] | t9[5] | t9[6] | t9[7]) == 0)
-      {
-        out_dots[cell] |= (int32_t)RI_BBITS[x & 1][y & 3];
-        tally9[cell * 9 + 0] += 1;
+        const int slot = (row * width + col) * 8 + (x & 1) * 4 + (y & 3);
+        cell_cov[slot] = north_cov[k];
+        cell_own[slot] = 7;
       }
     }
   }
   for (int cell = 0; cell < ncells; cell++)
   {
-    if (out_dots[cell] == 0)
+    uint8_t cov8[8];
+    int32_t own8[8];
+    int     has_area = 0;
+    for (int k = 0; k < 8; k++)
+    {
+      cov8[k] = cell_cov[cell * 8 + k];
+      own8[k] = cell_own[cell * 8 + k];
+      if (cov8[k] > 0u && own8[k] >= 3 && own8[k] <= 7)
+      {
+        has_area = 1;
+      }
+    }
+    if (!has_area)
+    {
+      for (int k = 0; k < 8; k++)
+      {
+        if (cov8[k] == 0u && track_cov[cell * 8 + k] > 0u)
+        {
+          cov8[k] = track_cov[cell * 8 + k];
+          own8[k] = 0;
+        }
+      }
+    }
+    int bits = 0, alpha = 0;
+    rs_l2_cell(cov8, &bits, &alpha);
+    if (bits == 0)
     {
       continue;
     }
-    const int32_t *t9 = tally9 + cell * 9;
-    int            best_line = -1, best_cnt = -1, best_c = -1;
+    out_dots[cell] = bits;
+    out_alpha[cell] = alpha;
+    int32_t *t9 = tally9 + cell * 9;
+    for (int k = 0; k < 8; k++)
+    {
+      if ((bits & (int)RI_BFLAT[k]) != 0 && own8[k] >= 0)
+      {
+        t9[own8[k]] += 1;
+      }
+    }
+    int best_line = -1, best_cnt = -1, best_c = -1;
     for (int c = 0; c < 9; c++)
     {
       if (t9[c] <= 0)
@@ -354,13 +376,13 @@ static int ri_dial_sub_fixed(double sx, double sy, double r, const double *notch
   return (turned - (double)k * 11.25 <= 0.68 * 11.25) ? (100 + which * 24 + k) : -2;
 }
 
-/** Build `dial._arrayed` sample and dot arrays in C, returning `[n_dots, n_samples]`. */
+/** Build `dial._arrayed` 16x sample and dot arrays in C, returning `[n_dots, n_samples]`. */
 void rs_dial_arrays(int width, int height, const double *restrict pars12,
                     int64_t *restrict out_dot, double *restrict out_dx, double *restrict out_dy,
                     double *restrict out_phi, int64_t *restrict out_base,
                     uint8_t *restrict out_needle, uint8_t *restrict out_sweep,
                     int64_t *restrict out_seg, int64_t *restrict out_cell,
-                    int64_t *restrict out_bit, int64_t *restrict out_counts)
+                    int64_t *restrict out_didx, int64_t *restrict out_counts)
 {
   const double cx = pars12[0], cy = pars12[1], rim = pars12[2], line = pars12[3];
   const double stretch = pars12[4], tau = pars12[5], rad2deg = pars12[6], deg2rad = pars12[7];
@@ -377,10 +399,10 @@ void rs_dial_arrays(int width, int height, const double *restrict pars12,
     for (int x = 0; x < dot_w; x++)
     {
       int dot_has = 0;
-      for (int s = 0; s < 4; s++)
+      for (int s = 0; s < 16; s++)
       {
-        const double dx = (double)x + RI_SUBDOT_X[s] - cx;
-        const double dy = (cy - (double)y - RI_SUBDOT_Y[s]) * stretch;
+        const double dx = (double)x + RI_ROOK_X[s] - cx;
+        const double dy = (cy - (double)y - RI_ROOK_Y[s]) * stretch;
         const double radius = hypot(dx, dy);
         if (radius > rim + 3.0 + line + 1.0)
         {
@@ -471,7 +493,7 @@ void rs_dial_arrays(int width, int height, const double *restrict pars12,
         out_cell[nd] = (row >= 0 && row < height && col >= 0 && col < width)
                          ? (int64_t)(row * width + col)
                          : -1;
-        out_bit[nd] = (int64_t)RI_BBITS[x & 1][y & 3];
+        out_didx[nd] = (int64_t)((x & 1) * 4 + (y & 3));
         nd++;
       }
     }
@@ -480,23 +502,31 @@ void rs_dial_arrays(int width, int height, const double *restrict pars12,
   out_counts[1] = ns;
 }
 
-/** Classify `dial` samples and scatter covered dots into `(out_bits, out_owners)` in C. */
+/** Classify `dial` 16x samples and resolve L2 Braille `(out_bits, out_owners, out_alpha)` in C. */
 void rs_dial_frame(int n_samples, int n_dots, int n_cells, const int64_t *restrict dot,
                    const double *restrict dx, const double *restrict dy,
                    const double *restrict phi, const int64_t *restrict base,
                    const uint8_t *restrict needle_ok, const uint8_t *restrict sweep_ok,
                    const int64_t *restrict seg, const int64_t *restrict cell,
-                   const int64_t *restrict bit, int has_needle, double nc, double ns_v,
+                   const int64_t *restrict didx, int has_needle, double nc, double ns_v,
                    double needle_len, int has_span, double span, double sweep_fade, double tau,
                    const double *restrict glow, const int64_t *restrict seg_lut,
                    int32_t *restrict dot_cnt, int64_t *restrict dot_top,
-                   int64_t *restrict out_bits, int64_t *restrict out_owners)
+                   uint8_t *restrict cell_cov, int64_t *restrict cell_own,
+                   int64_t *restrict out_bits, int64_t *restrict out_owners,
+                   int32_t *restrict out_alpha)
 {
   memset(dot_cnt, 0, (size_t)n_dots * sizeof(int32_t));
+  memset(cell_cov, 0, (size_t)n_cells * 8u);
   memset(out_bits, 0, (size_t)n_cells * sizeof(int64_t));
+  memset(out_alpha, 0, (size_t)n_cells * sizeof(int32_t));
   for (int i = 0; i < n_dots; i++)
   {
     dot_top[i] = -1;
+  }
+  for (int i = 0; i < n_cells * 8; i++)
+  {
+    cell_own[i] = -1;
   }
   for (int i = 0; i < n_cells; i++)
   {
@@ -561,113 +591,30 @@ void rs_dial_frame(int n_samples, int n_dots, int n_cells, const int64_t *restri
   for (int d = 0; d < n_dots; d++)
   {
     const int64_t cl = cell[d];
-    if (dot_cnt[d] >= 2 && cl >= 0)
+    if (dot_cnt[d] > 0 && cl >= 0)
     {
-      out_bits[cl] |= bit[d];
-      if (dot_top[d] > out_owners[cl])
-      {
-        out_owners[cl] = dot_top[d];
-      }
+      const int slot = (int)cl * 8 + (int)didx[d];
+      cell_cov[slot] = (uint8_t)((dot_cnt[d] > 16) ? 16 : dot_cnt[d]);
+      cell_own[slot] = dot_top[d];
     }
   }
-}
-
-static int32_t ri_thermal_rgb(double celsius, const double *stops_c, const int32_t *stops_rgb,
-                              int n_stops)
-{
-  if (celsius <= stops_c[0])
+  for (int cl = 0; cl < n_cells; cl++)
   {
-    return (stops_rgb[0] << 16) | (stops_rgb[1] << 8) | stops_rgb[2];
-  }
-  for (int i = 0; i < n_stops - 1; i++)
-  {
-    if (celsius <= stops_c[i + 1])
+    int bits = 0, alpha = 0;
+    rs_l2_cell(cell_cov + cl * 8, &bits, &alpha);
+    if (bits != 0)
     {
-      const double  f = (celsius - stops_c[i]) / (stops_c[i + 1] - stops_c[i]);
-      const int32_t r = (int32_t)((double)stops_rgb[i * 3] + (double)(stops_rgb[(i + 1) * 3] - stops_rgb[i * 3]) * f + 0.5);
-      const int32_t g = (int32_t)((double)stops_rgb[i * 3 + 1] + (double)(stops_rgb[(i + 1) * 3 + 1] - stops_rgb[i * 3 + 1]) * f + 0.5);
-      const int32_t b = (int32_t)((double)stops_rgb[i * 3 + 2] + (double)(stops_rgb[(i + 1) * 3 + 2] - stops_rgb[i * 3 + 2]) * f + 0.5);
-      return (r << 16) | (g << 8) | b;
-    }
-  }
-  const int last = (n_stops - 1) * 3;
-  return (stops_rgb[last] << 16) | (stops_rgb[last + 1] << 8) | stops_rgb[last + 2];
-}
-
-/** Rasterise `thermalmap._braille_rows` halftone and ramp colours in C. */
-void rs_thermal_braille(int down, int cells, const double *restrict temps,
-                        const uint8_t *restrict on, const uint8_t *restrict mask,
-                        const uint16_t *restrict noise, const double *restrict stops_c,
-                        const int32_t *restrict stops_rgb, int n_stops,
-                        int32_t *restrict out_codes, int32_t *restrict out_rgb)
-{
-  const int rows = down / 2, wide = 2 * cells;
-  if (n_stops < 2 || stops_c[n_stops - 1] <= stops_c[0])
-  {
-    return;
-  }
-  const double  t_min = stops_c[0], inv_span = 1.0 / (stops_c[n_stops - 1] - t_min);
-  const int32_t mark_rgb = (60 << 16) | (175 << 8) | 185;
-
-  for (int r = 0; r < rows; r++)
-  {
-    const int r0 = 2 * r, r1 = 2 * r + 1;
-    for (int c = 0; c < cells; c++)
-    {
-      const uint8_t o0 = on[r0 * cells + c];
-      const uint8_t o1 = (r1 < down) ? on[r1 * cells + c] : 0u;
-      double        share0 = -1.0, share1 = -1.0;
-      int           mid = 0;
-      if (o0 || o1)
+      out_bits[cl] = (int64_t)bits;
+      out_alpha[cl] = alpha;
+      int64_t best = -1;
+      for (int k = 0; k < 8; k++)
       {
-        const double t0 = o0 ? temps[r0 * cells + c] : temps[r1 * cells + c];
-        const double t1 = o1 ? temps[r1 * cells + c] : t0;
-        double       f0 = (t0 - t_min) * inv_span;
-        double       f1 = (t1 - t_min) * inv_span;
-        f0 = (f0 < 0.0) ? 0.0 : ((f0 > 1.0) ? 1.0 : f0);
-        f1 = (f1 < 0.0) ? 0.0 : ((f1 > 1.0) ? 1.0 : f1);
-        share0 = (0.40 + 0.60 * f0) * 4096.0;
-        share1 = (0.40 + 0.60 * f1) * 4096.0;
-        mid = (int)((t0 + t1) / 2.0 + 0.5);
-      }
-      int marks_b = 0, dots_b = 0;
-      for (int lane = 0; lane < 2; lane++)
-      {
-        const int i = 2 * c + lane;
-        const int ni = i & 63;
-        for (int y = 0; y < 4; y++)
+        if ((bits & (int)RI_BFLAT[k]) != 0 && cell_own[cl * 8 + k] > best)
         {
-          const uint8_t mv = mask[(4 * r + y) * wide + i];
-          if (mv == 0u)
-          {
-            continue;
-          }
-          if (mv == 2u)
-          {
-            marks_b |= (int)RI_BBITS[lane][y];
-          }
-          else if (((y < 2) ? share0 : share1) > (double)noise[((4 * r + y) & 63) * 64 + ni] + 0.5)
-          {
-            dots_b |= (int)RI_BBITS[lane][y];
-          }
+          best = cell_own[cl * 8 + k];
         }
       }
-      const int at = r * cells + c;
-      if (marks_b != 0)
-      {
-        out_codes[at] = 0x2800 + marks_b;
-        out_rgb[at] = mark_rgb;
-      }
-      else if (dots_b != 0)
-      {
-        out_codes[at] = 0x2800 + dots_b;
-        out_rgb[at] = ri_thermal_rgb((double)mid, stops_c, stops_rgb, n_stops);
-      }
-      else
-      {
-        out_codes[at] = 0x20;
-        out_rgb[at] = -1;
-      }
+      out_owners[cl] = best;
     }
   }
 }
