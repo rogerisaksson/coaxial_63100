@@ -287,84 +287,90 @@ def _shoulder_py(rgb):
 
 def _braille_cells_py(depth, rgb, floor, over, alone, leaders, floor_ink, leader_ink, width, height):
     """Pure-NumPy `(cells, hits, ink)` fold for `braille`, kept as fallback and parity oracle."""
-    np, _k, _f, _h, _p, bits, *_ = _const()
+    np, *_, bits, _, _ = _const()
+    h_d, w_d = depth.shape
     cell = lambda a: a.reshape(height, DOTS_Y, width, DOTS_X)
     up = lambda a: np.repeat(np.repeat(a, DOTS_Y, 0), DOTS_X, 1)
-    nb = lambda a: (lambda p: (p[1:-1, :-2], p[1:-1, 2:], p[:-2, 1:-1], p[2:, 1:-1]))(np.pad(a, 1))
-    covered = depth > 0.0
-    tone = np.ascontiguousarray(rgb[..., :3])
+    sh = lambda p, dy, dx: p[2 + dy:2 + dy + h_d, 2 + dx:2 + dx + w_d]
+    cov, tone = depth > 0.0, np.ascontiguousarray(rgb[..., :3])
     hand = rgb[..., 3] if rgb.shape[-1] > 3 else np.full(depth.shape, 255, np.uint8)
     miss = np.where(hand >= 240, np.minimum(15, 255 - hand.astype(int)), hand.astype(int) & 15)
-    sub_h = np.where(covered, 16 - miss, 16)
-    solid = covered & (sub_h >= 8)
+    sub_h = np.where(cov, 16 - miss, 16)
+    solid = cov & (sub_h >= 8)
     lum = tone @ (0.2126 / 255.0, 0.7152 / 255.0, 0.0722 / 255.0)
-    c_max = up(cell(np.where(solid, lum, -1.0)).max(axis=(1, 3)))
-    b_d = up(cell(np.where(solid & (c_max > 0.35) & (lum >= c_max - 1e-15), depth, 0.0)).max(axis=(1, 3)))
-    carved = covered & (c_max > 0.35) & (lum < 0.32 * c_max) & (depth <= b_d * 1.04)
-    thresh = 0.04 * depth
-    dnb, snb = nb(depth), nb(np.where(solid, depth, 0.0))
-    re = [(d == 0.0) | ((depth - d) > thresh) for d in dnb]
-    same = [(d > 0.0) & (np.abs(d - depth) <= thresh) for d in dnb]
-    ncnt = sum(s.astype(int) for s in same)
-    nsum = sum(np.where(s, d, 0.0) for s, d in zip(same, dnb))
-    cav = np.where((covered) & (ncnt >= 2), (nsum / np.maximum(ncnt, 1) - depth) / np.where(covered, depth, 1.0), 0.0)
-    ao = np.where(cav > 0.0, 1.0 - np.minimum(0.28, cav * 12.0), 1.0 + np.minimum(0.12, -cav * 6.0))
-    any_e = np.logical_or.reduce([(s == 0.0) | ((depth - s) > thresh) for s in snb])
-    near_s = np.logical_or.reduce([(s > 0.0) & (np.abs(depth - s) <= thresh) for s in snb])
-    edge = np.where(solid, any_e, covered & ((re[0] & re[1]) | (re[2] & re[3])) & ((sub_h >= 5) | ~near_s))
-    edge &= ~carved & (lum > 0.004)
-    keep = (0.28 + 0.72 * np.clip(lum * ao, 0.0, 1.0)) * (lum > 0.004) * (sub_h * (1.0 / 16.0))
+    c_max = up(cell(np.where(solid, lum, -1.0)).max((1, 3)))
+    b_d = up(cell(np.where(solid & (c_max > 0.35) & (lum >= c_max - 1e-15), depth, 0.0)).max((1, 3)))
+    carved = cov & (c_max > 0.35) & (lum < 0.32 * c_max) & (depth <= b_d * 1.04)
+    th, th2 = 0.04 * depth, 0.07 * depth
+    pd, ps, pl = np.pad(depth, 2), np.pad(np.where(solid, depth, 0.0), 2), np.pad(lum, 2)
+    card = ((0, -1), (0, 1), (-1, 0), (1, 0))
+    dnb, snb = [sh(pd, y, x) for y, x in card], [sh(ps, y, x) for y, x in card]
+    re = [(d == 0.0) | ((depth - d) > th) for d in dnb]
+
+    def _acc(offs, gate, src=None):
+        cnt, dsum, lsum = np.zeros(depth.shape, int), np.zeros_like(depth), np.zeros_like(depth)
+        for y, x in offs:
+            nd = sh(pd, y, x)
+            ok = (nd > 0.0) & (np.abs(nd - depth) <= gate)
+            cnt += ok
+            dsum += np.where(ok, nd, 0.0)
+            if src is not None:
+                lsum += np.where(ok, sh(src, y, x), 0.0)
+        return cnt, dsum, lsum
+
+    ncnt, nsum, lsum = _acc(card, th, pl)
+    bcnt, bsum, _ = _acc(((0, -2), (0, 2), (-2, 0), (2, 0), (-1, -1), (-1, 1), (1, -1), (1, 1)), th2)
+    safe_d = np.where(cov, depth, 1.0)
+    cf = np.where(cov & (ncnt >= 2), (nsum / np.maximum(ncnt, 1) - depth) / safe_d, 0.0)
+    cb = np.where(cov & (bcnt >= 3), (bsum / np.maximum(bcnt, 1) - depth) / safe_d, 0.0)
+    cav = np.where((ncnt >= 2) & (bcnt >= 3), 0.6 * cf + 0.4 * cb, np.where(ncnt >= 2, cf, cb))
+    ao = np.where(cav > 0.0, 1.0 - np.minimum(0.36, cav * 14.0), 1.0 + np.minimum(0.14, -cav * 7.0))
+    det = np.where(cov & (ncnt >= 2), lum - lsum / np.maximum(ncnt, 1), 0.0)
+    any_e = np.logical_or.reduce([(s == 0.0) | ((depth - s) > th) for s in snb])
+    near_s = np.logical_or.reduce([(s > 0.0) & (np.abs(depth - s) <= th) for s in snb])
+    edge = np.where(solid, any_e, cov & ((re[0] & re[1]) | (re[2] & re[3])) & ((sub_h >= 5) | ~near_s)) & ~carved & (lum > 0.004)
+    keep = (0.26 + 0.74 * np.clip(lum * ao + 0.40 * det, 0.0, 1.0)) * (lum > 0.004) * (sub_h * (1.0 / 16.0))
     mask = _mask(*depth.shape)
     scr = _screened(mask, hand) if rgb.shape[-1] > 3 else mask
-    lit = ~carved & np.where(solid, keep > scr, covered & (sub_h >= 4) & (keep > mask))
+    lit = ~carved & np.where(solid, keep > scr, cov & (sub_h >= 3) & (keep > mask))
     if alone is not None:
-        lit &= ~up(cell(alone).any(axis=(1, 3)))
-    body_lit = covered & (lit | edge) & (lum > 0.004)
-    lead = leaders & ~covered if leaders is not None else np.zeros_like(covered)
-    on_dots = lit | edge | (over if over is not None else False) | ((floor > 0.0) & ~covered) | lead
-    cells = (cell(on_dots) * bits).sum(axis=(1, 3)).astype(np.uint8)
-    hits = cell(covered).sum(axis=(1, 3)).astype(np.uint8)
-    lit_d = up(cell(np.where(body_lit, depth, 0.0)).max(axis=(1, 3)))
+        lit &= ~up(cell(alone).any((1, 3)))
+    body_lit = cov & (lit | edge) & (lum > 0.004)
+    lead = leaders & ~cov if leaders is not None else np.zeros_like(cov)
+    on = lit | edge | (over if over is not None else False) | ((floor > 0.0) & ~cov) | lead
+    cells = (cell(on) * bits).sum((1, 3)).astype(np.uint8)
+    hits = cell(cov).sum((1, 3)).astype(np.uint8)
+    lit_d = up(cell(np.where(body_lit, depth, 0.0)).max((1, 3)))
     c8 = lambda a: cell(a).transpose(0, 2, 1, 3).reshape(height, width, 8)
-    is_fg, is_bg, cov_ok = c8(body_lit & (depth >= lit_d * 0.96)), c8(body_lit & (depth < lit_d * 0.96)), c8(covered & (lum > 0.004))
+    fg, bg, cv = c8(body_lit & (depth >= lit_d * 0.96)), c8(body_lit & (depth < lit_d * 0.96)), c8(cov & (lum > 0.004))
     sub8, ao8 = c8(sub_h), c8(ao)
-    fg_n, bg_n = is_fg.sum(axis=-1), is_bg.sum(axis=-1)
-    fg_w, bg_w = np.where(is_fg, sub8, 0).sum(axis=-1), np.where(is_bg, sub8, 0).sum(axis=-1)
-    pick = (bg_n == 0) | (fg_n >= 2) | (fg_w >= bg_w)
-    sel = np.where(((fg_n + bg_n) > 0)[..., None], np.where(pick[..., None], is_fg, is_bg), cov_ok)
+    fn, bn = fg.sum(-1), bg.sum(-1)
+    fw, bw = np.where(fg, sub8, 0).sum(-1), np.where(bg, sub8, 0).sum(-1)
+    sel = np.where(((fn + bn) > 0)[..., None], np.where(((bn == 0) | (fn >= 2) | (fw >= bw))[..., None], fg, bg), cv)
     rgb8 = tone.astype(int).reshape(height, DOTS_Y, width, DOTS_X, 3).transpose(0, 2, 1, 3, 4).reshape(height, width, 8, 3)
-    ref_i = np.argmax(np.where(sel, sub8, -1), axis=-1)
-    ref_rgb = np.take_along_axis(rgb8, ref_i[..., None, None], axis=2)
-    c1 = sel & (np.abs(rgb8 - ref_rgb).sum(axis=-1) <= 96)
+    ref = np.take_along_axis(rgb8, np.argmax(np.where(sel, sub8, -1), -1)[..., None, None], 2)
+    c1 = sel & (np.abs(rgb8 - ref).sum(-1) <= 96)
     c2 = sel & ~c1
     w1, w2 = np.where(c1, sub8, 0), np.where(c2, sub8, 0)
-    s1, s2 = w1.sum(axis=-1), w2.sum(axis=-1)
-    use1 = s1 >= s2
-    w_ch = np.where(use1[..., None], w1, w2).astype(float) * ao8
-    ch_rgb = (rgb8.astype(float) * w_ch[..., None]).sum(axis=2)
-    ch_w = np.where(use1, s1, s2)
-    ch_n = np.where(use1, c1.sum(axis=-1), c2.sum(axis=-1))
+    s1, s2 = w1.sum(-1), w2.sum(-1)
+    u1 = s1 >= s2
+    ch_rgb = (rgb8.astype(float) * (np.where(u1[..., None], w1, w2).astype(float) * ao8)[..., None]).sum(2)
+    ch_w, ch_n = np.where(u1, s1, s2), np.where(u1, c1.sum(-1), c2.sum(-1))
     ok_w = ch_w > 0
     mean = ch_rgb / np.where(ok_w, ch_w, 1)[..., None].astype(float)
-    cov = ch_w / np.where(ok_w, 16 * ch_n, 1).astype(float)
-    body = np.where(ok_w[..., None], _shoulder_py(mean * 1.2 + 18.0) * cov[..., None], 0.0)
+    cf_c = ch_w / np.where(ok_w, 16 * ch_n, 1).astype(float)
+    body = np.where(ok_w[..., None], _shoulder_py(mean * 1.2 + 18.0) * cf_c[..., None], 0.0)
     if rgb.shape[-1] > 3 and (rgb[..., 3] < 208).any():
-        body = body * _towed(rgb[..., 3], covered, hits, height, width)[..., None]
-    ink = np.where((hits > 0)[..., None], body, floor_ink * cell(floor).max(axis=(1, 3))[..., None])
-    ink = np.where((cell(lead).any(axis=(1, 3)) & (hits == 0))[..., None], leader_ink, ink)
-    return cells, hits, ink
+        body = body * _towed(rgb[..., 3], cov, hits, height, width)[..., None]
+    ink = np.where((hits > 0)[..., None], body, floor_ink * cell(floor).max((1, 3))[..., None])
+    return cells, hits, np.where((cell(lead).any((1, 3)) & (hits == 0))[..., None], leader_ink, ink)
 
 
 def braille(depth, rgb, floor, width, height, colour=True, overlay=None, leaders=None,
             props=()):
-    """Dot rasters down to cells: a dot where the light clears its screen - the blue noise, a
-    twill's where `rgb`'s fourth tells one (`_screened`), its cells toned as its tows lie
-    (`_towed`) -, the silhouette and every depth step always; the floor's dots where nothing covers it, the `leaders`' dots and the `props`'
-    [(dots, ink[, over])] in their inks - an ink, or one a cell, (height, width, 3) -, where
-    nothing covers them or, `over`, whatever does (a force's arrow), ALONE in their cells where
-    `over` is that: nothing else of what is lit drawn there (a shell's mark), and TINT a cell's
-    ink toward theirs by their mean over it, lighting none (a mark too fine to draw); the `overlay`'s
-    cells {(row, col): (codepoint, key)} over all (`callouts`). Lines, ANSI where `colour`."""
+    """Dot rasters down to ANSI braille cells: screened body dots (`_screened`, `_towed`),
+    silhouettes and depth steps, floor, `leaders`, `props` [(dots, ink[, over|ALONE|TINT])], and
+    `overlay` {(row, col): (codepoint, key)} (`callouts`)."""
     from tools.cores import raster as c_raster
     np, _k, _f, _h, _p, _bits, floor_ink, leader_ink = _const()
     over, alone = None, None
@@ -392,21 +398,19 @@ def braille(depth, rgb, floor, width, height, colour=True, overlay=None, leaders
     no_hit = hits == 0
     pop = None
     for dots, prop_ink, *on_top in props:
+        dc = dots.reshape(height, DOTS_Y, width, DOTS_X)
         if on_top and on_top[0] == TINT:       # toward its ink by its mean over each cell, on what is lit
-            c4 = dots[0::4] + dots[1::4] + dots[2::4] + dots[3::4]
-            share = (c4[:, 0::2] + c4[:, 1::2]) / float(DOTS_X * DOTS_Y) * (hits > 0)
+            share = dc.sum(axis=(1, 3)) / float(DOTS_X * DOTS_Y) * (hits > 0)
             ink = ink + share[..., None] * (np.asarray(prop_ink, float) - ink)
             continue
         if on_top and on_top[0] and on_top[0] != ALONE:
             if pop is None:
                 pop = np.unpackbits(cells[:, :, None], axis=2).sum(axis=2)
-            c4 = dots[0::4].astype(int) + dots[1::4] + dots[2::4] + dots[3::4]
-            pn = c4[:, 0::2] + c4[:, 1::2]
+            pn = dc.astype(int).sum(axis=(1, 3))
             w = np.where(no_hit, (pn > 0).astype(float), np.minimum(1.0, pn * 1.6 / np.maximum(pop, 1)))
             ink = ink + w[..., None] * (np.asarray(prop_ink, float) - ink)
             continue
-        d4 = dots[0::4] | dots[1::4] | dots[2::4] | dots[3::4]
-        on = d4[:, 0::2] | d4[:, 1::2]
+        on = dc.any(axis=(1, 3))
         on = on if on_top and on_top[0] else on & no_hit
         ink = np.where(on[..., None], np.asarray(prop_ink, float), ink)
     ink = (ink.astype(int) // INK_STEP) * INK_STEP
@@ -436,7 +440,7 @@ def braille(depth, rgb, floor, width, height, colour=True, overlay=None, leaders
 
 
 #: A channel's step in the drawn ink.
-INK_STEP = 2
+INK_STEP = 1
 
 #: Escapes by packed ink.
 _ESCAPES = {}
