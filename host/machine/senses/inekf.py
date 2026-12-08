@@ -86,14 +86,18 @@ def head(f, body):
     head on its law's `body` as its estimate poses it - the robot's eyes' pose
     (`sight.Keep.look`)."""
     d = body.d
-    R, p = np.asarray(f['R']), np.asarray(f['p'])
+    R, p = f['R'], f['p']
     Rp, pp = d.xmat[body.pelvis].reshape(3, 3), d.xpos[body.pelvis]
     Rh, ph = d.xmat[body.head].reshape(3, 3), d.xpos[body.head]
-    M = R @ Rp.T @ Rh
-    w = 0.5 * math.sqrt(max(0.0, 1.0 + M[0, 0] + M[1, 1] + M[2, 2]))
-    q = np.array([w, (M[2, 1] - M[1, 2]), (M[0, 2] - M[2, 0]), (M[1, 0] - M[0, 1])])
-    q[1:] /= max(4.0 * w, 1e-12)
-    return {'pos': p + R @ Rp.T @ (ph - pp), 'quat': q / np.linalg.norm(q)}
+    T = R @ Rp.T
+    M = T @ Rh
+    w = 0.5 * math.sqrt(max(0.0, 1.0 + float(M[0, 0]) + float(M[1, 1]) + float(M[2, 2])))
+    inv = 1.0 / max(4.0 * w, 1e-12)
+    qx, qy, qz = ((float(M[2, 1]) - float(M[1, 2])) * inv,
+                  (float(M[0, 2]) - float(M[2, 0])) * inv,
+                  (float(M[1, 0]) - float(M[0, 1])) * inv)
+    n = math.sqrt(w * w + qx * qx + qy * qy + qz * qz)
+    return {'pos': p + T @ (ph - pp), 'quat': np.array([w / n, qx / n, qy / n, qz / n])}
 
 
 def felt(f, y, dt):

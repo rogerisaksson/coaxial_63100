@@ -14,6 +14,7 @@ the python's 173 us a law pass).
 """
 import ctypes
 import functools
+import math
 
 import numpy as np
 
@@ -95,10 +96,14 @@ def laid(b):
              ('p', 'f', 'nrm', 'dJv', 'J', 'carpal_of', 'room', 'give', 'side', 'patch', 'body', 'low', 'high', 'palms',
               'corner')}
     kept: dict = {}
+    z3 = np.zeros(3)
 
     def read(_b, s, y, weight, hands=0.0, let_go=(0.0, 0.0), g=None):
-        go = np.ascontiguousarray(let_go, dtype=np.float64)
-        v = np.ascontiguousarray(s['v'], dtype=np.float64)
+        go = (let_go if (type(let_go) is np.ndarray and let_go.dtype == np.float64 and let_go.flags.c_contiguous)
+              else np.ascontiguousarray(let_go, dtype=np.float64))
+        sv = s['v']
+        v = (sv if (type(sv) is np.ndarray and sv.dtype == np.float64 and sv.flags.c_contiguous)
+             else np.ascontiguousarray(sv, dtype=np.float64))
         if step(at, wbc.address(y), wbc.address(v), hands, wbc.address(go)) < 0:
             raise MachineError('the robot\'s skin bears it at more than %d points (wbc_borne.h)' % CONTACTS)
         if g is not None:
@@ -107,12 +112,16 @@ def laid(b):
             if rows is None:
                 kept.clear()
                 rows = kept[id(obs['row'])] = (obs['row'], np.ascontiguousarray(obs['row'], dtype=np.int64))
+            em = g.get('emancipated')
+            em_max = max(float(em[0]), float(em[1])) if em is not None else 0.0
             if sat(at, wbc.address(obs['points']), wbc.address(rows[1]), len(rows[1]), row, float(g['told'][row]),
-                   float(g['fr'][modal.FLOOR]), float(g.get('emancipated', np.zeros(2)).max()), float(g['sat']),
+                   float(g['fr'][modal.FLOOR]), em_max, float(g['sat']),
                    wbc.address(g['seat_f']), wbc.address(v)) < 0:
                 raise MachineError('the robot\'s skin and its seat bear it at more than %d points (wbc_borne.h)' % CONTACTS)
             g['seat_on'], g['seat_near'] = t.seat_on, t.seat_near
         w, nc = views, t.nc
+        if nc == 0:
+            return (t.up / weight, z3.copy(), z3.copy()), [], w['palms'] / weight
         # each field copied out once, a contact's arrays its rows' views, its numbers off one list: a copy each field
         # and contact and a number read each were 5 us a contact, sat on 16 of them 85 us of the robot's law pass
         p, f, nrm, dJv, J = (w['p'][:nc].copy(), w['f'][:nc].copy(), w['nrm'][:nc].copy(), w['dJv'][:nc].copy(),
@@ -123,9 +132,10 @@ def laid(b):
                      'side': int(side[c]), 'patch': int(patch[c]), 'room': float(room[c]), 'body': int(body[c]),
                      **({'corner': int(corner[c])} if corner[c] >= 0 else {}),
                      'give': float(give[c])} for c in range(nc)]
-        low, high = w['low'].copy(), w['high'].copy()
-        held_ = np.isfinite(low[0])
-        return (t.up / weight, np.where(held_, low, 0.0), np.where(held_, high, 0.0)), contacts, w['palms'] / weight
+        held_ = math.isfinite(float(w['low'][0]))
+        low = w['low'].copy() if held_ else z3.copy()
+        high = w['high'].copy() if held_ else z3.copy()
+        return (t.up / weight, low, high), contacts, w['palms'] / weight
     read.kept = (t, b, blas)     # what its pointers point at, alive while it is
     return read
 

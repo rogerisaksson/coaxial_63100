@@ -107,13 +107,14 @@ def way(at, to, cost):
     `to` last; [`to`] where no way is found or either end is off the robot's map."""
     np = sight._np()
     start, goal = _cell(*at), _cell(*to)
+    end = (float(to[0]), float(to[1]))
     if not all(0 <= c[0] < cost.shape[0] and 0 <= c[1] < cost.shape[1] for c in (start, goal)):
-        return [tuple(to)]
+        return [end]
     cells = np.isinf(cost)
     start = start if not cells[start] else grids.nearest_free(cells, start)
     goal = goal if not cells[goal] else grids.nearest_free(cells, goal)
     path = grids.astar(cost, start, goal)
-    return [_centre(*c) for c in grids.pruned(cost, path)[1:-1]] + [tuple(to)] if path else [tuple(to)]
+    return [_centre(int(i), int(j)) for i, j in grids.pruned(cost, path)[1:-1]] + [end] if path else [end]
 
 
 def barred(cells, pts):
@@ -273,14 +274,19 @@ def ahead(curve, k, at):
     robot's speed there runs it (`_aim`), its end at most, the curve's heading at the robot's place and at the
     robot's aim, rad, its speed at its place, m/s, and its bend at the robot's aim, 1/m. The curve's
     columns read as lists once a curve (`_columns`): bisect's insertions searchsorted's on its arclength,
-    sorted; numpy's hypot and argmin for the robot's place."""
-    np = sight._np()
+    sorted; scalar hypot over the short window avoids numpy allocations every 1 kHz pass."""
     x, z, s, pace, bend = _columns(curve)
-    near = slice(k, bisect.bisect_right(s, s[k] + AIM_M))
-    k = k + int(np.argmin(np.hypot(curve[near, 0] - at[0], curve[near, 1] - at[1])))
-    n = len(s)
+    hi = bisect.bisect_right(s, s[k] + AIM_M)
+    ax, az = float(at[0]), float(at[1])
+    best_i, best_d = k, math.hypot(x[k] - ax, z[k] - az)
+    for i in range(k + 1, hi):
+        d = math.hypot(x[i] - ax, z[i] - az)
+        if d < best_d:
+            best_d, best_i = d, i
+    k, n = best_i, len(s)
     j = min(bisect.bisect_left(s, s[k] + _aim(pace[k])), n - 1)
-    (k1, k0), (j1, j0) = ((min(i + 1, n - 1), min(i, n - 2)) for i in (k, j))
+    k1, k0 = (k + 1 if k + 1 < n else n - 1), (k if k < n - 2 else n - 2)
+    j1, j0 = (j + 1 if j + 1 < n else n - 1), (j if j < n - 2 else n - 2)
     along, there = libm.arctan2(x[k1] - x[k0], z[k1] - z[k0]), libm.arctan2(x[j1] - x[j0], z[j1] - z[j0])
     return k, (x[j], z[j]), along, there, pace[k], max(bend[k], bend[j] * float(pace[k] < se2.WALK_SPEED))
 

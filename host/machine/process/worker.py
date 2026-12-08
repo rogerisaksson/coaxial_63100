@@ -57,14 +57,22 @@ def _apply_say(g, gym, by, command, errand_step):
     gaits.heard_say(g, gym, maneuver.said(g, entry, command.get('at')))
 
 
-def heard(g, gym, command):
+@functools.cache
+def _heard_mods():
+    """Modules and valid command keys `heard` reads, laid once instead of imported every 1 kHz pass."""
     from machine.law import latent, modal, se2, stride
     from machine.moves import leap
     from machine.process import joints
     from machine.stack import wbc
+    valid = frozenset(sprung.HEARD) | frozenset(joints.HEARD) | {'_errand_cmd'}
+    return latent, modal, se2, stride, leap, joints, wbc, valid
+
+
+def heard(g, gym, command):
+    latent, modal, se2, stride, leap, joints, wbc, valid = _heard_mods()
     errand_step = bool(command.get('_errand_cmd'))
-    unknown = sorted(set(command) - set(sprung.HEARD) - set(joints.HEARD) - {'_errand_cmd'})
-    if unknown:
+    if not valid.issuperset(command):
+        unknown = sorted(set(command) - valid)
         raise MachineError('the loop hears %s: not %s' % (', '.join(sprung.HEARD), ', '.join(unknown)))
     if not errand_step and any(k in command for k in ('scenario', 'twist', 'say', 'walk', 'entries')):
         g['_errand'] = None
@@ -102,20 +110,22 @@ def heard(g, gym, command):
             if not errand_step and 'say' not in command and command['twist'] is not None:
                 g['_cocoon_cut'] = tw != g['_key_twist']
             _twist_with_rise(g, gym, tw, 'say' in command)
-    by = {e[0]: e for e in gym}
-    if 'charge' in command:
-        g['_hop_charge'] = max(0.0, min(1.0, float(command['charge'])))
-    if 'charge' in command and 'say' not in command and g.get('_jump_until', 0.0) > g['t']:
-        leap.update_leap_charge(g, by, se2._WALK_ON_WIRE, g['_hop_charge'])
-    if 'say' in command:
-        _apply_say(g, gym, by, command, errand_step)
-    # the walk from rest, once: a row laid ahead (a twist heard with it) is a start begun - laid again, each
-    # row's targets summed (`latent.step`) and the robot ran backward into a fall at 2.5 s
-    if command.get('walk') and not (abs(float(g['out'][latent.SWAY][modal.DRIVE])) > stride.STIRS
-                                    or abs(float(g['out'][latent.SWAY][modal.LATERAL])) > 0.08
-                                    or g['st'][latent.NOW][latent.GAIN] > 0.05
-                                    or (g['tab'][:, latent.AT] > g['t']).any()):
-        gaits.start_mode(g, by, by['walk'], at=g['t'] + 0.001) if 'walk' in by else sprung.walked(g)
+    has_charge, has_say, has_walk = 'charge' in command, 'say' in command, bool(command.get('walk'))
+    if has_charge or has_say or has_walk:
+        by = {e[0]: e for e in gym}
+        if has_charge:
+            g['_hop_charge'] = max(0.0, min(1.0, float(command['charge'])))
+        if has_charge and not has_say and g.get('_jump_until', 0.0) > g['t']:
+            leap.update_leap_charge(g, by, se2._WALK_ON_WIRE, g['_hop_charge'])
+        if has_say:
+            _apply_say(g, gym, by, command, errand_step)
+        # the walk from rest, once: a row laid ahead (a twist heard with it) is a start begun - laid again, each
+        # row's targets summed (`latent.step`) and the robot ran backward into a fall at 2.5 s
+        if has_walk and not (abs(float(g['out'][latent.SWAY][modal.DRIVE])) > stride.STIRS
+                             or abs(float(g['out'][latent.SWAY][modal.LATERAL])) > 0.08
+                             or g['st'][latent.NOW][latent.GAIN] > 0.05
+                             or (g['tab'][:, latent.AT] > g['t']).any()):
+            gaits.start_mode(g, by, by['walk'], at=g['t'] + 0.001) if 'walk' in by else sprung.walked(g)
     for entry in command.get('entries', ()):
         sprung.said(g, *entry)
     if 'heading' in command:

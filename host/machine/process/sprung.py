@@ -342,7 +342,7 @@ def passed(g, dt=0.001):
                 g['lifted'] = g['t']
             g['bore'] = bears
             if g['n'] > 0:
-                g['temp'] = np.asarray(g['heat'].step_joints(world.data.ctrl, world.data.qvel[world.vadr], dt * ev))
+                g['temp'] = g['heat'].step_joints(world.data.ctrl, world.data.qvel[world.vadr], dt * ev)
         else:
             step = both
             if steps.alone(world) and not world._ahead:

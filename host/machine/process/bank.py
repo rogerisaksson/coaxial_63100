@@ -180,6 +180,8 @@ def ramp_entry_gains(g, world, p):
     a = min(1.0, max(0.0, (g['t'] - t0) / HANDOVER_S))
     j = p['joints']
     world.gains[j, 1] = gains[j, 1] + a * (p['kd'] - gains[j, 1])
+    if a >= 1.0:
+        p['enter_t0'] = None
 
 
 def release(g):

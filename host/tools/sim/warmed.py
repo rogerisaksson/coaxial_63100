@@ -105,28 +105,40 @@ def built(what, low, high, jobs, beat=BEAT_S):
 
 def _errand(r, twist, seconds):
     from machine.law import barrier
+    from machine.way import cocoon
     g = r.s['g']
     while g.get('ringed_ahead'):
         barrier.ahead(g['ringed'], g['ringed_ahead'], paced=False)
+    if 'rooms' in g:
+        cocoon.warm_rooms(g['rooms'])
     r.tell(twist=twist)
     r.go(seconds)
 
 
 def _hold_hulls(r):
-    """Hold and persist any `barrier.HULLS` shapes on `r` whose C libraries finished building."""
+    """Hold and persist any `barrier.HULLS` and `cocoon.CAPACITIES` shapes on `r` whose C libraries finished building."""
     if not hasattr(r, 's'):
         return
     from machine.law import barrier
+    from machine.way import cocoon
     ringed = r.s['g'].get('ringed')
-    if ringed is None:
-        return
-    pending = []
-    for k in barrier.HULLS:
-        part = ringed.get(((3,), (3,), (3,), (), (k, 2), ()))
-        if part is None or (part.c is None and part.why is None):
-            pending.append(k)
-    if pending:
-        barrier.ahead(ringed, pending, paced=False)
+    if ringed is not None:
+        pending = []
+        for k in barrier.HULLS:
+            part = ringed.get(((3,), (3,), (3,), (), (k, 2), ()))
+            if part is None or (part.c is None and part.why is None):
+                pending.append(k)
+        if pending:
+            barrier.ahead(ringed, pending, paced=False)
+    rooms = r.s['g'].get('rooms')
+    if rooms is not None:
+        pending_c = []
+        for n in cocoon.CAPACITIES:
+            part = rooms.get(((n, 2), (n, 2, 2), (n, 2), (n,), (2,), (2,)))
+            if part is None or (part.c is None and part.why is None):
+                pending_c.append(n)
+        if pending_c:
+            cocoon.warm_rooms(rooms, pending_c)
 
 
 def _flown(r, seconds):

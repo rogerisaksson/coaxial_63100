@@ -11,7 +11,7 @@ def step_modal(g, s, y, y_in, out):
     for bit (`g['couple']`, `g['impedance']`, `laid`)."""
     qd_buf = g.get('_qd_j')
     if qd_buf is not None and type(y_in) is np.ndarray and y_in.dtype == np.float64:
-        qd = np.take(y_in[edge.QD], g['_joints_i'], out=qd_buf)
+        qd = y_in[edge.QD].take(g['_joints_i'], out=qd_buf)
     else:
         qd = y_in[edge.QD][g['joints']]
         if not (type(qd) is np.ndarray and qd.dtype == np.float64 and qd.flags.c_contiguous):

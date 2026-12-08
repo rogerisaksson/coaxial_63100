@@ -104,6 +104,7 @@ def laid(world):
     #: contacts' layout laid at the first contact.
     lib = cores.library()
     world.contacts = (c, kept, lib.wbh_world_contacted, lib.wbh_pass_sensed)
+    world._contacts_ref = (c, ctypes.byref(c), cores.address)
     return read(world, np.zeros(SENSED))
 
 
@@ -150,24 +151,28 @@ def contacted(world, y):
     """`y`'s soles' loads, the robot's segments' touch and where on each it is, as the world stands now."""
     d = world.data
     c, kept, contacts, sensed = world.contacts
+    ref = getattr(world, '_contacts_ref', None)
+    if ref is None or ref[0] is not c:
+        ref = world._contacts_ref = (c, ctypes.byref(c), _cores().address)
+    _c0, c_ref, addr = ref
     # the contacts between a body of the robot's own and one not, in C off MuJoCo's data: each's force its rows of
     # the solver's (the cone elliptic, `mjcf.CONE`), a bin a segment in the contacts' order - its contacts', forces'
     # and impedances' views made here each law pass, and its shoves sought in numpy, were 30 of the robot's read's
     # 38 us. A shove is a hand on the robot: what the world applies to its bodies, its skin feels -
     # at their centres of mass, where the world applies it
-    if contacts(d._address, ctypes.byref(c)):
+    if contacts(d._address, c_ref) and d.xfrc_applied.any():
         touch, felt_n, felt_at = kept['touch'], kept['felt_n'], kept['felt_at']
         sb = world.skin_bodies
         hands = d.xfrc_applied[sb, :3]
         for k, body in enumerate(sb):
             hand = hands[k]
-            if hand.any():
+            if hand[0] != 0.0 or hand[1] != 0.0 or hand[2] != 0.0:
                 hn = float(np.linalg.norm(hand))
                 rm_t = d.xmat[body].reshape(3, 3).T
                 touch[k] += rm_t @ hand
                 felt_n[k] += hn
                 felt_at[k] += hn * rm_t @ (d.xipos[body] - d.xpos[body])
-    sensed(ctypes.byref(c), _cores().address(y), LOAD.start, TOUCH.start, PRESS.start, COP.start, CELLS.start, AT.start,
+    sensed(c_ref, addr(y), LOAD.start, TOUCH.start, PRESS.start, COP.start, CELLS.start, AT.start,
            GIVE.start, NORMAL.start)
     return y
 
@@ -287,14 +292,19 @@ def drive(world, joints, target=None, feed=None, kp=None, limit=None):
     buses(world)
     cache = world._idx_cache
     key = id(joints) if isinstance(joints, np.ndarray) else tuple(joints)
-    idx = cache.get(key)
-    if idx is None:
-        idx = cache[key] = np.ascontiguousarray(joints, dtype=np.int32)
+    hit = cache.get(key)
+    if hit is None:
+        idx = np.ascontiguousarray(joints, dtype=np.int32)
+        hit = cache[key] = (idx, len(idx), _cores().address(idx))
+    _idx, n_idx, idx_addr = hit
     t_a, t_p = _c_arr(target)
     f_a, f_p = _c_arr(feed)
     k_a, k_p = _c_arr(kp)
     l_a, l_p = _c_arr(limit)
-    world._sil_drive(ctypes.byref(world.passing), len(idx), _cores().address(idx), t_p, f_p, k_p, l_p)
+    p_ref = getattr(world, '_passing_ref', None)
+    if p_ref is None:
+        p_ref = world._passing_ref = ctypes.byref(world.passing)
+    world._sil_drive(p_ref, n_idx, idx_addr, t_p, f_p, k_p, l_p)
 
 
 def bound(world, joints, target=None, feed=None, kp=None, limit=None):

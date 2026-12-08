@@ -183,8 +183,8 @@ def said(told):
         return np.where(total > 0.0, told / np.maximum(total, TINY), SOLES)
     key = told.tobytes()
     if _SAID[0] != key:
-        total = told.sum()
-        _SAID[:] = key, np.where(total > 0.0, told / np.maximum(total, TINY), SOLES)
+        total = float(told.sum())
+        _SAID[:] = key, (told / max(total, TINY) if total > 0.0 else SOLES)
     return _SAID[1].copy()
 
 
@@ -279,8 +279,15 @@ def named(g):
 def bearing(obs):
     """(k, 3) the points that press on a manifold the robot's comparator feels, world: what bears it besides
     its soles."""
-    pushed = np.add.reduceat(obs['f'][:obs['pushes']], obs['cols']) > 0.0
-    return obs['points'][obs['skin'] & (obs['latched'] > 0.5)[obs['row']] & pushed]
+    plan = obs.get('_bear_plan')
+    if plan is None:
+        cols, skin_, row, pushes = obs['cols'].tolist(), obs['skin'], obs['row'].tolist(), int(obs['pushes'])
+        n = len(cols)
+        plan = obs['_bear_plan'] = tuple(
+            (p, row[p], cols[p], cols[p + 1] if p + 1 < n else pushes) for p in range(n) if skin_[p])
+    lat, f = obs['latched'].tolist(), obs['f']
+    hits = [p for p, r, c0, c1 in plan if lat[r] > 0.5 and (f[c0] > 0.0 if c1 == c0 + 1 else float(f[c0:c1].sum()) > 0.0)]
+    return obs['points'][hits] if hits else obs['points'][:0]
 
 
 #: The robot's IMU's quaternion, its specific force, the robot's drives' torques, its motors' angles through their
@@ -348,7 +355,7 @@ def behind(obs):
     return obs
 
 
-def beside(obs, g, body, limbs, qpos, qvel, dt):
+def beside(obs, g, body, limbs, qpos, qvel, dt, mid=None):
     """Pose and sense `body` on the main thread while `obs` steps in C on a sibling thread."""
     g.pop('_near', None)
     async_obs = obs.get('ahead') is not None and obs.get('step') is obs.get('_step')
@@ -360,6 +367,8 @@ def beside(obs, g, body, limbs, qpos, qvel, dt):
                                                         s['q'][limbs['elbows']], qpos.copy())
         if obs.get('_ahead') and 'clear' in g and 'schema_body' in g:
             g['_near'] = g['clear'](g['schema_body'], s, g['schema_at'])
+        if mid is not None:
+            mid(g, body, s, dt)
     finally:
         if async_obs:
             behind(obs)

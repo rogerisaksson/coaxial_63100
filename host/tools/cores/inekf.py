@@ -48,20 +48,19 @@ class Glued:
                        insoles=len(edge.INSOLES), touched_n=edge.TOUCHED_N, release=observer.RELEASE)
         self.k.core[:] = [int(c) for c in inekf.CORE]
         rows = len(edge.INSOLES) + len(inekf.CORE)
-        self.bufs = [(np.zeros((rows, 3)), np.zeros(rows), np.zeros(inekf.CONTACTS)) for _ in range(2)]
+        bufs = [(np.zeros((rows, 3)), np.zeros(rows), np.zeros(inekf.CONTACTS)) for _ in range(2)]
+        self.bufs = [(lo, w, sh, wbc.address(lo), wbc.address(w), wbc.address(sh)) for lo, w, sh in bufs]
         self.turn, self.at, self.fns = 0, ctypes.byref(self.k), _typed()
-        from machine import libm
-        self.gyro2, self.roll, self.sq = inekf.GYRO * inekf.GYRO, inekf.ROLL_M_S, libm.sq
+        self.gyro2, self.roll = inekf.GYRO * inekf.GYRO, inekf.ROLL_M_S
 
     def bearing(self, y, shares):
         """`inekf.bearing` off the robot's edge's `y` and each contact's `shares` (3 at most), into this pass's
         buffers."""
         self.turn ^= 1
-        local, weights, sh = self.bufs[self.turn]
+        local, weights, sh, a_lo, a_w, a_sh = self.bufs[self.turn]
         if not (type(shares) is np.ndarray and shares.dtype == np.float64 and shares.flags.c_contiguous):
             shares = np.ascontiguousarray(shares, dtype=np.float64)
-        self.fns[0](self.at, wbc.address(y), wbc.address(shares), len(shares), wbc.address(local), wbc.address(weights),
-                    wbc.address(sh))
+        self.fns[0](self.at, wbc.address(y), wbc.address(shares), len(shares), a_lo, a_w, a_sh)
         return local, weights, sh
 
     def rolled(self, f, soles, anchors, sh, dt):
@@ -73,8 +72,9 @@ class Glued:
         on = f['on']
         if not (type(on) is np.ndarray and on.dtype == np.float64 and on.flags.c_contiguous):
             on = np.ascontiguousarray(on, dtype=np.float64)
+        step_r = self.roll * dt
         return self.fns[1](self.at, wbc.address(soles), wbc.address(anchors), wbc.address(sh), wbc.address(on),
-                           self.sq(self.roll * dt), self.gyro2 * dt, wbc.address(f['drift']))
+                           step_r * step_r, self.gyro2 * dt, wbc.address(f['drift']))
 
 
 def glued():

@@ -121,7 +121,7 @@ class Planner:
 
     def ready(self):
         """The ask in flight's answer where its process has given it, None else: never waited for."""
-        if self.asked_at is None or self._told_q.empty():
+        if self.asked_at is None or not self._told_q.queue:
             return None
         self.asked_at = None
         return self._told()

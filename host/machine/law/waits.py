@@ -118,6 +118,8 @@ def backs(g, dt):
     t = g['t']
     shifts, g['_held_s'], g['_prop_until'] = g['waits'].backs(g['tab'], t, dt, g.get('_held_s', 0.0),
                                                                g.get('_prop_until', -1.0))
+    if not any(shift != 0.0 for shift, _first in shifts):
+        return
     labels = []
     for w, n in g['labels']:
         for shift, first in shifts:

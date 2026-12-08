@@ -130,23 +130,30 @@ def doing(g):
 
 @functools.cache
 def _mods():
-    """machine.law's latent, modal and stride, imported once at a first pass."""
+    """machine.law's latent, modal, stride and senses.touch, imported once at a first pass."""
     from machine.law import latent, modal, stride
-    return latent, modal, stride
+    from machine.senses import touch
+    return latent, modal, stride, touch
 
 
 def limp(g):
-    """How far the robot rests limp, 0 to 1: a doing in LIMP or its back told to bear it, eased to 1 after
-    its row's blend (`motion.drives`), woken smoothly when a twist is told outside a program."""
+    """How far the robot rests limp (0 to 1), eased after blend and woken smoothly on twist outside a program."""
+    tw = g.get('twist')
+    active_tw = bool(tw) and ((tw[0] != 0.0 or tw[1] != 0.0 or tw[2] != 0.0) if len(tw) == 3 else any(tw))
+    told = 1.0 if (g.get('played') is None and active_tw) else 0.0
+    wake, limp_on = g.get('_wake'), doing(g) in LIMP or float(g['told'][DORSAL]) >= 0.5
+    if not limp_on and ((wake is None and told == 0.0) or (wake is not None and wake[0] == told)):
+        return 0.0
     latent = _mods()[0]
     blend, now = max(float(g['st'][latent.BLEND]), 1e-3), g.get('t_law', g['t'])
-    eased = min(1.0, max(0.0, (now - float(g['st'][latent.T0]) - blend) / blend))
-    told = float(g.get('played') is None and any(float(v) != 0.0 for v in g.get('twist', ())))
-    way, at, was = g.get('_wake', (0.0, now, 0.0))
+    way, at, was = (0.0, now, 0.0) if wake is None else wake
     woken = was + (way - was) * min(1.0, max(0.0, (now - at) / blend))
     if told != way:
         g['_wake'] = (told, now, woken)
-    return eased * max(float(doing(g) in LIMP), float(float(g['told'][DORSAL]) >= 0.5)) * (1.0 - woken)
+    if not limp_on:
+        return 0.0
+    eased = min(1.0, max(0.0, (now - float(g['st'][latent.T0]) - blend) / blend))
+    return eased * (1.0 - woken)
 
 
 def closing(vx, vz, dx, dz):
@@ -215,11 +222,7 @@ def words_laid():
 
 
 def floored(y, fr, dt):
-    """The floor under the robot where its bearing soles' lowest corners stand, in its estimate's own height -
-    held where it was laid it read its soles 22 mm over it as its estimate drifted up -, and its pitch under
-    each sole: that sole's own while its heel's cell and its ball's both press, as far as they press alike.
-    One centre of pressure read inside its edges took a hole's edge under a sole's middle for a floor 10 deg
-    up."""
+    """The floor height under bearing soles' lowest corners and sole pitch where heel and ball cells press."""
     import numpy as np
     from machine.moves import leap
     from machine.law import modal
@@ -253,12 +256,8 @@ def step_physical_twist(g, dt, out):
 
 
 def twisted(y_in, vel, y, fr, a, st, out, posture, held, prior, state, words, dt, waist, head):
-    """A pass of the robot's twist on its edge's array `y_in` and its estimate's velocity `vel`, modal's `y`,
-    `fr` and `a`, its latent `st` and its `out`, its `posture` (its `waist` and `head` in it), its soles' grip
-    `held` and its `prior` of it: the floor under it (`floored`), its heading turned by the twist told and by
-    its pelvis, its rhythm flipped where its sway leads the other way, its gait modulated
-    (`rhythm.modulated`), its look into a turn; `state` (`twist_laid`) and `words` (`words_laid`) stepped in
-    place. In C bit for bit (`step_physical_twist`)."""
+    """Twist pass on edge `y_in`, `vel`, modal `y`/`fr`/`a`, latent `st`/`out`, `posture`, `held`, `prior`,
+    stepping `state` and `words` in place; bit-exact C twin (`step_physical_twist`)."""
     import numpy as np
     from machine.senses import edge
     from machine.law import latent, modal, stride
@@ -338,15 +337,13 @@ def twisted(y_in, vel, y, fr, a, st, out, posture, held, prior, state, words, dt
 
 
 def heard_twist(g, gym, tw, has_say, heard_say_fn):
-    from machine.senses import touch
-    latent, modal, stride = _mods()
+    latent, modal, stride, touch = _mods()
     pvx, pvy, _ = g.get('twist', (0.0, 0.0, 0.0))
     was_tw = bool(g.get('_twist_active'))
     g['asked'] = (0.0, 0.0, 0.0) if tw is None else (float(tw[0]), float(tw[1]), float(tw[2]))
     vx, vy, wz = touch.against(g, g['asked'])
-    by, cur_d = {e[0]: e for e in gym}, doing(g)
-    # a twist less than the last is a key let go, not the robot's errand's own braking: read so, F's run to the
-    # door slowed 0.69 -> 0.53 m/s for a corner, stood, braked to nothing there, backed 0.6 m and fell at 6.1 s
+    cur_d = doing(g)
+    # a twist drop is a released key, not an errand braking for a corner
     decay = (not has_say and not g.get('_errand') and math.hypot(vx, vy) < math.hypot(pvx, pvy) - 1e-4
              and -(BACK_SPEED - 0.01) < vx < WALK_SPEED - 0.01 and abs(vy) < STRAFE_SPEED - 0.01 and abs(wz) < 0.01)
     active = max(abs(vx), abs(vy), abs(wz)) > 0.01 and not decay
@@ -370,8 +367,10 @@ def heard_twist(g, gym, tw, has_say, heard_say_fn):
     g['governed'], g['twist'] = ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0)) if hold_tw else (g['asked'], (vx, vy, wz))
     if target is not None:
         g['_twist_active'], g['_twist_stop_until'] = active, g['t'] + 2.5
-    if not has_say and target in by:
-        heard_say_fn(g, gym, by[target])
+    if not has_say and target is not None:
+        by = {e[0]: e for e in gym}
+        if target in by:
+            heard_say_fn(g, gym, by[target])
 
 
 _LOOP_G, _MODES_G = gait.table('loop'), gait.table('modes')

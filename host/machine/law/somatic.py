@@ -67,8 +67,11 @@ def asked(g, s, out, told, ask):
         s['hips'], s['feet'][0]['sole'], s['feet'][1]['sole'], told, np.asarray(ask['edge'], float), fr[modal.ROT],
         out[latent.SLID], weight, g['sat'], *g.get('leaned', leaned)(s, way, weight))
     ask['edge'] = tuple(edge)
+    fists = g.get('fists')
+    if fists is None:
+        fists = g['fists'] = np.zeros(14)
     ask['posture'], g['fists'] = g.get('kept', seated.kept)(g['y'], g['fr'], float(told[ortho.PALMAR]), ask['posture'], s['q'],
-                                                        g.setdefault('fists', np.zeros(14)))
+                                                            fists)
     # something bearing the robot now off its soles (`borne`'s prop at impedance.PROP_ON), not its
     # support's latch: the way chosen takes a swing to its closed chains only lying on it (`chain.chained`)
     ask['propped'] = float(s.get('prop', (0.0,))[0]) >= impedance.PROP_ON
@@ -76,7 +79,9 @@ def asked(g, s, out, told, ask):
     # it, the robot's heels stepping in turn - the crawl take's knees alternate (r -0.63) - at the seated butt-scoot's
     # clock, the one in its swing free for the robot's posture to set back (held, one stroke stalled at 0.235 m, its
     # limbs at their range)
-    told = g.get('played') is None and any(float(v) != 0.0 for v in g.get('twist', ()))
+    tw = g.get('twist')
+    told = (g.get('played') is None and bool(tw)
+            and ((tw[0] != 0.0 or tw[1] != 0.0 or tw[2] != 0.0) if len(tw) == 3 else any(float(v) != 0.0 for v in tw)))
     now = g.get('t', 0.0)
     phase, last = g.get('_row', (0.0, now))
     phase = (phase + (now - last) * ROW_BPM / 60.0) % 1.0 if told else 0.0
@@ -87,8 +92,10 @@ def asked(g, s, out, told, ask):
     # its friction alone, 1.2 cm in 5.2 s -; driven on the robot's low chair's bearing soles it pushed the robot off
     # its seat
     soles = (g['loads'][0] + (0.0 + g['loads'][1])) / weight     # numpy's sum of the two, in its order
-    driven = float(np.asarray(ask['slide'], float) @ way) * min(max(1.0 - soles / (2.0 * seated.RESTS), 0.0), 1.0)
-    ask['twist'] = tuple(g['twist']) if told else (driven, 0.0, 0.0)
+    sl = ask['slide']
+    slide_along = (float(sl[0]) * float(way[0]) + float(sl[1]) * float(way[1])) + float(sl[2]) * float(way[2])
+    driven = slide_along * min(max(1.0 - soles / (2.0 * seated.RESTS), 0.0), 1.0)
+    ask['twist'] = tuple(tw) if told else (driven, 0.0, 0.0)
     ask['free'] = (told and phase >= 0.5, told and phase < 0.5)
     return ask
 

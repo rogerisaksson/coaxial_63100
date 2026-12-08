@@ -24,7 +24,11 @@ def capability(works, rest, g=0):
         @functools.wraps(run)
         def composed(*a):
             at = bool(works(*a))
-            a[g].setdefault('working', {})[name] = int(at)
+            gd = a[g]
+            w = gd.get('working')
+            if w is None:
+                w = gd['working'] = {}
+            w[name] = int(at)
             return parts[at](*a)
         LAID[name] = composed
         return composed

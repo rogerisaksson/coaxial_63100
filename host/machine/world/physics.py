@@ -461,10 +461,15 @@ class World:
         """What the robot's drives draw now, W: the work they do - braking gives nothing back -, their
         copper's heat and their boards' own, housekeeping each, switching neither shorted nor
         cut but checking (`test`), and that check's copper."""
-        p = self.passing
-        return self._drawn(ctypes.byref(p), self._at(self.motor) if self.sprung else p.ctrl,
-                           self._at(self.boxes.w) if self.sprung else None, *self._drawn_of,
-                           heat.HOUSEKEEPING_W, heat.SWITCHING_W)
+        cache = self.__dict__.get('_drawn_cache')
+        sprung = self.sprung
+        if cache is None or cache[0] != sprung:
+            p = self.passing
+            cache = self._drawn_cache = (
+                sprung, (ctypes.byref(p), self._at(self.motor) if sprung else p.ctrl,
+                         self._at(self.boxes.w) if sprung else None, *self._drawn_of,
+                         heat.HOUSEKEEPING_W, heat.SWITCHING_W))
+        return self._drawn(*cache[1])
 
     def reading(self, index):
         """(degrees, deg/s, C, spent, derate, status) of a joint's drive as its board last

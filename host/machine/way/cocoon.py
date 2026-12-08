@@ -250,10 +250,14 @@ def _clear(things, at):
     return free - moved
 
 
+#: Power-of-two box capacities warmed ahead (`tools.sim.warmed`) so sighted runs hit compiled `rooms_of` C cores.
+CAPACITIES = (1, 2, 4, 8, 16, 32, 64)
+
+
 def _boxes(things, doors=False):
-    """(centres (n, 2), axes (n, 2, 2), halves (n, 2), each one's distance off (n,)) of `things` the robot may not
-    stand in, slopes (and doors unless `doors`) out: a thing grown by its half width, a building's shell
-    (`classes.SHELL`) as it is and the robot's half width off its face's distance - laid once a look."""
+    """(centres (C, 2), axes (C, 2, 2), halves (C, 2), each one's distance off (C,)) of `things` the robot may not
+    stand in, slopes (and doors unless `doors`) out, padded to the least power-of-two capacity C by repeating the
+    last box (`schema.room`'s doubling so `g['rooms']` compiles once per capacity, not once per count)."""
     import numpy as np
     slot = 2 if doors else 0
     if _KEPT[slot] is not things:
@@ -265,8 +269,24 @@ def _boxes(things, doors=False):
         axes = np.array([((t[3][0][0], t[3][2][0]), (t[3][0][2], t[3][2][2])) for t in kept], float).reshape(-1, 2, 2)
         half = (np.array([(t[2][0], t[2][2]) for t in kept], float).reshape(-1, 2)
                 + np.where(shell, 0.0, figure.WIDE_HALF)[:, None])
-        _KEPT[slot:slot + 2] = things, (c, axes, half, np.where(shell, figure.WIDE_HALF, 0.0))
+        off = np.where(shell, figure.WIDE_HALF, 0.0)
+        more = (1 << max(len(c) - 1, 0).bit_length()) * bool(len(c)) - len(c)
+        if more:
+            c, axes, half, off = (np.concatenate([a, np.repeat(a[-1:], more, axis=0)]) for a in (c, axes, half, off))
+        _KEPT[slot:slot + 2] = things, (c, axes, half, off)
     return _KEPT[slot + 1]
+
+
+def warm_rooms(rooms, caps=CAPACITIES):
+    """Trace or bind compiled `rooms_of` C parts for every box capacity in `caps` (`tools.sim.warmed`)."""
+    import numpy as np
+    at, way = np.zeros(2), np.array([0.0, 1.0])
+    for n in caps:
+        c = np.tile(np.array([[2.0, 2.0]]), (n, 1))
+        axes = np.tile(np.eye(2), (n, 1, 1))
+        half = np.full((n, 2), 0.25)
+        off = np.zeros(n)
+        rooms(c, axes, half, off, at, way, paced=False)
 
 
 def ahead(boxes, at, way, rooms=None):

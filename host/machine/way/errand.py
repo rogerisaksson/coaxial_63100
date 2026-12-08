@@ -110,7 +110,7 @@ def _on_rows():
 #: (`gaze.scanned`); the rest nothing.
 _SEEN = {'look': lambda g, e: _seen(g, e['kind'], e.get('at'), e['swept'])}
 _GLIMPSE = {'look': lambda g, e: _glimpsed(g, e['kind'], e.get('at'))}
-_SCANNED = {'scan': lambda g, e: _parts()[9].scanned(g)}
+_SCANNED = {'scan': lambda g, e: _parts()[10].scanned(g)}
 
 
 def _turn_way(g, e, c):
@@ -131,16 +131,16 @@ def _parts():
     each."""
     from machine.way import dock, furniture, planner, route
     from machine.senses import edge
-    from machine.law import latent, modal, se2, stride
+    from machine.law import latent, modal, poise, se2, stride
     from machine.eyes import gaze, voxels
-    return dock, route, edge, latent, modal, se2, stride, voxels, planner, gaze, furniture
+    return dock, route, edge, latent, modal, poise, se2, stride, voxels, planner, gaze, furniture
 
 
 def _watched(g, e):
     """The robot's way left watched by its planner (`_asked`) once WATCH_S walking, none in flight:
     replanned where its things bar it (`route.barred`) - a new way only where the old stops
     existing."""
-    planner, furniture = _parts()[8], _parts()[10]
+    planner, furniture = _parts()[9], _parts()[11]
     due = e['phase'] in ('walk', 'door') and g['planner'].asked_at is None
     if not due or g['t'] - e.get('checked_at', -math.inf) < planner.WATCH_S:
         return
@@ -222,86 +222,88 @@ def step_errand(g, gym, heard_fn, heard_say_fn):
     if relocalize and er['phase'] in ('scan', 'check', 'walk', 'corner'):
         start_errand(g, gym, er['kind'], heard_fn, heard_say_fn, er.get('at'))
         return
-    dock, route, edge, latent, modal, se2, stride, voxels, _planner, _gaze, furniture = _parts()
-    from machine.law import poise
-    if er['phase'] in ('settle', 'done'):
+    dock, route, edge, latent, modal, poise, se2, stride, voxels, _planner, _gaze, furniture = _parts()
+    phase = er['phase']
+    if phase in ('settle', 'done'):
         _refreshed(g, er)
-    rows, meanwhile = _on_rows()[er['phase']]
+    rows, meanwhile = _on_rows()[phase]
     q = furniture.where(g)
     gx, gz = float(q[0]), float(q[2])
-    vx_w, vz_w = float(g['est']['vel'][0]), float(g['est']['vel'][2])
     pyaw = se2.wrap_angle(edge.yaw(g['sense']))
     e = er
     dx_d, dz_d = gx - e['x_dock'], gz - e['z_dock']
     s_par, s_perp = dx_d * e['nx'] + dz_d * e['nz'], dx_d * e['tx'] + dz_d * e['tz']
-    v_par = vx_w * e['nx'] + vz_w * e['nz']
-    t_stop = se2.STOP_M / se2.WALK_SPEED
-    s_par_stop = s_par + v_par * t_stop
-    s_perp_stop = s_perp + (vx_w * e['tx'] + vz_w * e['tz']) * t_stop
-    # the robot's soles' middle off the point told it to come to rest over (`place`): it is placed standing on
-    # both within the dock's tolerances of it, along its line and its normal
-    rest, est, soles = e.get('rest'), g['est']['pos'], g['s']['feet']
-    mid = [p + sum(float(f['sole'][i]) - float(est[i]) for f in soles) / len(soles) for p, i in ((gx, 0), (gz, 2))]
-    offs = [] if rest is None else [(mid[0] - rest[0], mid[1] - rest[1])]
-    a_par = max(s_par - se2.STOP_M, e['d_stage'])
-    stop = e['way'][0] if e['way'] else (e['x_dock'] + a_par * e['nx'], e['z_dock'] + a_par * e['nz'])
-    gap, closing = se2.closing(vx_w, vz_w, stop[0] - gx, stop[1] - gz)
-    # the robot's straight leg braked into an intermediate corner as its curve is into its end
-    # (`route.rounded`, the wayfinder's centripetal governor): at BRAKE to the robot's CORNER_SPEED a stride
-    # and a cell off it, where `corner` stands the robot; at its stage (`len(e['way']) <= 1`) `corner`
-    # and `stops_in` already time its STOP_M run-out from WALK_SPEED; pushing a door (`door_push`),
-    # eased to a steady walk before the panel so it neither slams it nor stalls on its spring
-    door_push = e['phase'] == 'door' and len(e['way']) <= 1
-    off = max(0.0, gap - stride.STRIDE_M - voxels.CELL_M)
-    door_pace = math.sqrt(libm.sq(0.65 * se2.WALK_SPEED) + 2.0 * route.BRAKE * max(0.0, s_par - stride.STRIDE_M))
-    walk_pace = min(se2.WALK_SPEED, door_pace if door_push
-                    else (math.sqrt(route.CORNER_SPEED * route.CORNER_SPEED + 2.0 * route.BRAKE * off) if len(e['way']) > 1 else se2.WALK_SPEED))
-    way_hd = e['hdd'] if door_push else libm.arctan2(stop[0] - gx, stop[1] - gz)
-    aim = (gx + libm.sin(way_hd), gz + libm.cos(way_hd)) if door_push and s_par <= 0.0 else stop
-    e['k'], (ax, az), along, _there, pace, _bend = (
-        route.ahead(e['curve'], e['k'], (gx, gz)) if len(e['curve'])
-        else (e['k'], aim, way_hd, pyaw, walk_pace, 0.0))
-    # on the robot's curve its stop is what is left of it, the robot's speed along it: by the line to it,
-    # round the bed 1 m off and more walked, the robot was told to stand mid-curve at 0.84 m/s and fell
-    gap, closing = ((float(e['curve'][-1, 2] - e['curve'][e['k'], 2]) + math.hypot(float(e['curve'][e['k'], 0]) - gx, float(e['curve'][e['k'], 1]) - gz),
-                     max(0.0, vx_w * libm.sin(along) + vz_w * libm.cos(along))) if len(e['curve']) else (gap, closing))
-    run_out = len(e['curve']) > 0 and (float(e['curve'][-1, 2] - e['curve'][e['k'], 2])
-                                       <= stride.STRIDE_M + voxels.CELL_M * float(len(e['way']) > 1))
-    d_out = max(e['d_stage'], e.get('d_most', 0.0))
-    ctx = _Context(g, {
-        'gx': gx, 'gz': gz, 'pyaw': pyaw, 's_par': s_par, 's_perp': s_perp, 's_perp_stop': s_perp_stop,
-        'off_dock': abs(s_perp) > e['lat_tol'] or not e.get('through', True) and s_par > poise.HALF_M + e['standoff'] + poise.MARGIN_M,
-        'placed': rest is not None and float(g['a'][modal.STANCE].min()) > 0.5
-                  and all(abs(dx * e['tx'] + dz * e['tz']) <= max(0.5 * e['lat_tol'], e['lat_tol'] - poise.MARGIN_M)
-                          and abs(dx * e['nx'] + dz * e['nz']) <= poise.MARGIN_M
-                          for dx, dz in offs),
-        'door_out': (s_par < -min(stride.STRIDE_M, d_out - 1.5 * stride.STRIDE_M)
-                     and d_out + s_par <= max(closing * t_stop, 1.5 * stride.STRIDE_M)),
-        'stops_in': not e['way'] and (s_par_stop <= e['d_stage'] and abs(s_perp_stop) <= e['lat_tol']
-                                      or math.hypot(s_par_stop - e['d_stage'], s_perp_stop) <= stride.STRIDE_M),
-        # the robot's run-out its speed's over t_stop - 0.87 m at 0.81 m/s, 1.17 at 0.92 - and a
-        # stride at least, its brake's: told 0.31 m off its stage at 0.25 m/s it went
-        # on 0.5 m onto the bed; a cell early at a corner, none at its stage: a cell short there the
-        # robot backed it after the robot's turn. Or where the robot's curve slows it to the corner's speed
-        # (`route.rounded`'s run-out), read at its place on the curve as its pace is: by its own distance it was
-        # asked that speed 1.8 cm short of the run-out, stepped in place 30 s and never closed in
-        'corner': bool(e['way']) and (gap <= max(closing * t_stop, stride.STRIDE_M * float(closing > 0.0))
-                                      + voxels.CELL_M * float(len(e['way']) > 1) or run_out),
-        'err_w': se2.wrap_angle(libm.arctan2(ax - gx, az - gz) - pyaw), 'off_w': se2.wrap_angle(along - pyaw),
-        'aim_m': math.hypot(ax - gx, az - gz), 'pace': pace,
-        'err_yaw': se2.wrap_angle(e['hdd'] - pyaw),
-        'off': abs(se2.wrap_angle(e['hdd'] - pyaw)) > modal.LIST_RAD,
-        'facing': e['nx'] * libm.sin(pyaw) + e['nz'] * libm.cos(pyaw) < -libm.cos(dock.ARRIVALS[1]),
-        'away': e['nx'] * libm.sin(pyaw) + e['nz'] * libm.cos(pyaw) > libm.cos(dock.ARRIVALS[1]),
+    err_yaw = se2.wrap_angle(e['hdd'] - pyaw)
+    even = dock.even(g, e)
+    answer = g['planner'].answer(g['t'])
+    fields = {
+        'gx': gx, 'gz': gz, 'pyaw': pyaw, 's_par': s_par, 's_perp': s_perp,
+        'err_yaw': err_yaw, 'off': abs(err_yaw) > modal.LIST_RAD,
         'still': float(g['st'][latent.NOW][latent.GAIN]) < 1e-6,
-        'even': dock.even(g, e),
-        'answer': g['planner'].answer(g['t']),
-        'seen': _SEEN.get(e['phase'], lambda _g, _e: None)(g, e),
-        'glimpse': _GLIMPSE.get(e['phase'], lambda _g, _e: False)(g, e),
-        'sees': g.get('keep') is not None, 'scanned': _SCANNED.get(e['phase'], lambda _g, _e: False)(g, e),
-    })
-    ctx['turns'] = _TURNS.get(e['phase'], lambda _g, _e, _c: 0.0)(g, e, ctx)
-    nxt, say = next(((phase, say) for on, phase, say in rows if on(ctx, e)), (e['phase'], meanwhile))
+        'even': even, 'answer': answer, 'sees': g.get('keep') is not None,
+    }
+    if phase in ('walk', 'door'):
+        vel = g['est']['vel']
+        vx_w, vz_w = float(vel[0]), float(vel[2])
+        v_par = vx_w * e['nx'] + vz_w * e['nz']
+        t_stop = se2.STOP_M / se2.WALK_SPEED
+        s_par_stop = s_par + v_par * t_stop
+        s_perp_stop = s_perp + (vx_w * e['tx'] + vz_w * e['tz']) * t_stop
+        a_par = max(s_par - se2.STOP_M, e['d_stage'])
+        way = e['way']
+        stop = way[0] if way else (e['x_dock'] + a_par * e['nx'], e['z_dock'] + a_par * e['nz'])
+        curve = e['curve']
+        if len(curve):
+            e['k'], (ax, az), along, _there, pace, _bend = route.ahead(curve, e['k'], (gx, gz))
+            rem = float(curve[-1, 2] - curve[e['k'], 2])
+            gap = rem + math.hypot(float(curve[e['k'], 0]) - gx, float(curve[e['k'], 1]) - gz)
+            closing = max(0.0, vx_w * libm.sin(along) + vz_w * libm.cos(along))
+            run_out = rem <= stride.STRIDE_M + voxels.CELL_M * float(len(way) > 1)
+        else:
+            gap, closing = se2.closing(vx_w, vz_w, stop[0] - gx, stop[1] - gz)
+            door_push = phase == 'door' and len(way) <= 1
+            off = max(0.0, gap - stride.STRIDE_M - voxels.CELL_M)
+            door_pace = math.sqrt(libm.sq(0.65 * se2.WALK_SPEED) + 2.0 * route.BRAKE * max(0.0, s_par - stride.STRIDE_M))
+            walk_pace = min(se2.WALK_SPEED, door_pace if door_push
+                            else (math.sqrt(route.CORNER_SPEED * route.CORNER_SPEED + 2.0 * route.BRAKE * off) if len(way) > 1 else se2.WALK_SPEED))
+            way_hd = e['hdd'] if door_push else libm.arctan2(stop[0] - gx, stop[1] - gz)
+            ax, az = (gx + libm.sin(way_hd), gz + libm.cos(way_hd)) if door_push and s_par <= 0.0 else stop
+            along, pace, run_out = way_hd, walk_pace, False
+        d_out = max(e['d_stage'], e.get('d_most', 0.0))
+        fields.update(
+            s_perp_stop=s_perp_stop,
+            door_out=(s_par < -min(stride.STRIDE_M, d_out - 1.5 * stride.STRIDE_M)
+                      and d_out + s_par <= max(closing * t_stop, 1.5 * stride.STRIDE_M)),
+            stops_in=not way and (s_par_stop <= e['d_stage'] and abs(s_perp_stop) <= e['lat_tol']
+                                  or math.hypot(s_par_stop - e['d_stage'], s_perp_stop) <= stride.STRIDE_M),
+            corner=bool(way) and (gap <= max(closing * t_stop, stride.STRIDE_M * float(closing > 0.0))
+                                  + voxels.CELL_M * float(len(way) > 1) or run_out),
+            err_w=se2.wrap_angle(libm.arctan2(ax - gx, az - gz) - pyaw),
+            off_w=se2.wrap_angle(along - pyaw),
+            aim_m=math.hypot(ax - gx, az - gz), pace=pace)
+    elif phase in ('settle', 'done'):
+        fields['off_dock'] = (abs(s_perp) > e['lat_tol']
+                              or not e.get('through', True) and s_par > poise.HALF_M + e['standoff'] + poise.MARGIN_M)
+        if phase == 'settle':
+            dot_n = e['nx'] * libm.sin(pyaw) + e['nz'] * libm.cos(pyaw)
+            lim_n = libm.cos(dock.ARRIVALS[1])
+            fields['facing'], fields['away'] = dot_n < -lim_n, dot_n > lim_n
+    elif phase == 'place':
+        rest, est, soles = e.get('rest'), g['est']['pos'], g['s']['feet']
+        mid0 = gx + sum(float(f['sole'][0]) - float(est[0]) for f in soles) / len(soles)
+        mid1 = gz + sum(float(f['sole'][2]) - float(est[2]) for f in soles) / len(soles)
+        fields['placed'] = (rest is not None and float(g['a'][modal.STANCE].min()) > 0.5
+                            and abs((mid0 - rest[0]) * e['tx'] + (mid1 - rest[1]) * e['tz']) <= max(0.5 * e['lat_tol'], e['lat_tol'] - poise.MARGIN_M)
+                            and abs((mid0 - rest[0]) * e['nx'] + (mid1 - rest[1]) * e['nz']) <= poise.MARGIN_M)
+    elif phase == 'look':
+        fields['seen'] = _seen(g, e['kind'], e.get('at'), e['swept'])
+        fields['glimpse'] = _glimpsed(g, e['kind'], e.get('at'))
+    elif phase == 'scan':
+        fields['scanned'] = _parts()[10].scanned(g)
+    ctx = _Context(g, fields)
+    if phase in _TURNS:
+        ctx['turns'] = _TURNS[phase](g, e, ctx)
+    nxt, say = next(((phase_, say) for on, phase_, say in rows if on(ctx, e)), (phase, meanwhile))
     e['phase'] = nxt
     say(g, gym, e, ctx, heard_fn, heard_say_fn)
     _watched(g, e)

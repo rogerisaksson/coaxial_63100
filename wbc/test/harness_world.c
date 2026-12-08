@@ -21,7 +21,7 @@
 #endif
 
 #define SPIN_AWAKE 16384
-#define SPIN_JOIN  8192
+#define SPIN_JOIN  32768
 
 #ifdef _WIN32
 static DWORD_PTR nth_core_mask(DWORD_PTR rest, int idx)
@@ -63,6 +63,54 @@ static DWORD_PTR neighbour_mask(int *narrowed)
 
   return proc_mask & ~pair;
 }
+
+static int spin_awake(const int *state, int narrowed)
+{
+  int st = __atomic_load_n(state, __ATOMIC_ACQUIRE);
+
+  if ((st == 1) || (st == 3))
+  {
+    return st;
+  }
+  if (narrowed != 0)
+  {
+    LARGE_INTEGER freq, start, now;
+
+    if (QueryPerformanceFrequency(&freq) != 0)
+    {
+      const LONGLONG limit = freq.QuadPart / 200;
+
+      (void)QueryPerformanceCounter(&start);
+      for (;;)
+      {
+        for (int spin = 0; spin < 64; spin++)
+        {
+          YieldProcessor();
+          st = __atomic_load_n(state, __ATOMIC_ACQUIRE);
+          if ((st == 1) || (st == 3))
+          {
+            return st;
+          }
+        }
+        (void)QueryPerformanceCounter(&now);
+        if ((now.QuadPart - start.QuadPart) >= limit)
+        {
+          return st;
+        }
+      }
+    }
+  }
+  for (int spin = 0; spin < SPIN_AWAKE; spin++)
+  {
+    YieldProcessor();
+    st = __atomic_load_n(state, __ATOMIC_ACQUIRE);
+    if ((st == 1) || (st == 3))
+    {
+      break;
+    }
+  }
+  return st;
+}
 #else
 static int posix_multi_core(void)
 {
@@ -90,6 +138,7 @@ static struct
   int         pending;
   int         started;
   int         multi;
+  int         narrowed;
   int         parked;
   int         state;
 #ifdef _WIN32
@@ -108,20 +157,9 @@ static DWORD WINAPI besides(LPVOID none)
   (void)none;
   while (beside.started != 0)
   {
-    int st = __atomic_load_n(&beside.state, __ATOMIC_ACQUIRE);
+    int st = (beside.multi != 0) ? spin_awake(&beside.state, beside.narrowed)
+                                 : __atomic_load_n(&beside.state, __ATOMIC_ACQUIRE);
 
-    if ((beside.multi != 0) && (st != 1) && (st != 3))
-    {
-      for (int spin = 0; spin < SPIN_AWAKE; spin++)
-      {
-        YieldProcessor();
-        st = __atomic_load_n(&beside.state, __ATOMIC_ACQUIRE);
-        if ((st == 1) || (st == 3))
-        {
-          break;
-        }
-      }
-    }
     if ((st != 1) && (st != 3))
     {
       __atomic_store_n(&beside.parked, 1, __ATOMIC_SEQ_CST);
@@ -246,6 +284,7 @@ API int wbh_world_ahead(wbh_stage_t stage, const void *model, void *data)
     HANDLE          thread = NULL;
 
     beside.multi = (rest != 0U);
+    beside.narrowed = narrowed;
     beside.parked = 1;
     beside.state = 0;
     beside.asked = CreateEventA(NULL, FALSE, FALSE, NULL);
@@ -427,6 +466,7 @@ static struct
   int         pending;
   int         started;
   int         multi;
+  int         narrowed;
   int         parked;
   int         state;
 #ifdef _WIN32
@@ -445,20 +485,9 @@ static DWORD WINAPI gmo_besides(LPVOID none)
   (void)none;
   while (gmo_beside.started != 0)
   {
-    int st = __atomic_load_n(&gmo_beside.state, __ATOMIC_ACQUIRE);
+    int st = (gmo_beside.multi != 0) ? spin_awake(&gmo_beside.state, gmo_beside.narrowed)
+                                     : __atomic_load_n(&gmo_beside.state, __ATOMIC_ACQUIRE);
 
-    if ((gmo_beside.multi != 0) && (st != 1) && (st != 3))
-    {
-      for (int spin = 0; spin < SPIN_AWAKE; spin++)
-      {
-        YieldProcessor();
-        st = __atomic_load_n(&gmo_beside.state, __ATOMIC_ACQUIRE);
-        if ((st == 1) || (st == 3))
-        {
-          break;
-        }
-      }
-    }
     if ((st != 1) && (st != 3))
     {
       __atomic_store_n(&gmo_beside.parked, 1, __ATOMIC_SEQ_CST);
@@ -587,6 +616,7 @@ API int wbh_gmo_ahead(wbc_gmo_t *o, const double *base, const double *q, const d
       HANDLE thread = NULL;
 
       gmo_beside.multi = 1;
+      gmo_beside.narrowed = narrowed;
       gmo_beside.parked = 1;
       gmo_beside.state = 0;
       gmo_beside.asked = CreateEventA(NULL, FALSE, FALSE, NULL);

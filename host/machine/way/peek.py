@@ -9,6 +9,8 @@ them (`balloons.docked`).
 `dock.docked` took 43-157 ms a thing the robot reaches and up to 3.6 s one it does not (its page's room, 12
 things): a round of them some seconds, the loop never waiting on one (`planner.Planner.ready`).
 """
+from machine.way import affordance, furniture
+
 #: The verbs the robot's page rings docks for (`scanner.AFFORDANCES`), and the classes that are no seats.
 VERBS, NO_SEAT = ('sit_chair', 'lie_bed', 'exit_door'), ('table', 'platform', 'step', 'stairs', 'bed')
 
@@ -18,7 +20,6 @@ def _goes(g):
     robot's first: what affords each as its errand keeps it told of the robot's things
     (`furniture._afforded`) - told here anew each round, every thing against every other, it was 3.9 ms of the
     robot's loop nine times a second in its door's errand."""
-    from machine.way import affordance, furniture
     q = furniture.where(g)
     at = (float(q[0]), float(q[2]))
     goes = {verb: [p for p, _own in furniture._afforded(g, verb)[1]] for verb in VERBS}
@@ -35,7 +36,6 @@ def _key(verb, box):
 
 def level(verb, box):
     """The height a dock on `box` is drawn at, m: a seat's or a bed's top, a door's floor."""
-    from machine.way import affordance
     return float(affordance.bottom(box) if verb == 'exit_door' else affordance.top(box))
 
 
@@ -55,7 +55,9 @@ def peeked(s):
     g, planner = s['g'], s.get('peeker')
     if planner is None:
         return
-    st = s.setdefault('peek', {'epoch': None, 'docks': {}, 'todo': [], 'asked': None})
+    st = s.get('peek')
+    if st is None:
+        st = s['peek'] = {'epoch': None, 'docks': {}, 'todo': [], 'asked': None}
     if st['epoch'] != s['epoch']:
         st.update(epoch=s['epoch'], docks={}, todo=[])
     told = planner.ready()
@@ -78,7 +80,6 @@ def peeked(s):
         st['none'] = None if st['todo'] else g['things']
     if not st['todo']:
         return
-    from machine.way import furniture
     verb, box = st['todo'].pop(0)
     q = furniture.where(g)
     # its standoff told by the planner apart (`standoff`): a seat creeping under the robot told it anew at each of

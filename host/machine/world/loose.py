@@ -128,15 +128,21 @@ def stick(m, d, things, in_c=True):
     `_woke` its twin): its numpy views of MuJoCo's contacts 25 us of the robot's stand's every pass, 4 % of
     it."""
     dofs, _at, _feet, _of, _grips, _bodies, _per, state, _world, held = things
-    qp, qv, t, low = d.qpos, d.qvel, d.time, 0.5 * SLIDE_M_S
+    low = 0.5 * SLIDE_M_S
     if len(held[4]):
         c = held[7] if in_c else None
         woke = _woke(d, held, low) if c is None else c(d)
-        for k in woke:
-            _woken(m, d, things, int(k))
-            state[int(k)][2] = t
-        if woke or c is None:
-            qp[held[1]], qv[held[2]] = held[3], 0.0
+        if woke:
+            t = d.time
+            for k in woke:
+                _woken(m, d, things, int(k))
+                state[int(k)][2] = t
+            d.qpos[held[1]], d.qvel[held[2]] = held[3], 0.0
+        elif c is None:
+            d.qpos[held[1]], d.qvel[held[2]] = held[3], 0.0
+        if len(held[4]) == len(dofs):
+            return
+    qv, t = d.qvel, d.time
     for k, v in enumerate(dofs):
         s = state[k]
         if s[1]:

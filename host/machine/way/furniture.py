@@ -5,11 +5,18 @@ under `physics.SIGHT`, the world's props standing in for them without), what eac
 (`machine.way.affordance`): a chair a seat with a back, the nearest seat without one; a bed what it can
 lie on; the door its kind.
 """
+import functools
 import math
 import operator
 
 from machine import libm
 from machine.way import affordance
+
+
+@functools.cache
+def _stride():
+    from machine.law import stride
+    return stride
 
 #: What `verb` goes to among the robot's things: whether a box affords it, whether it is the thing itself, and
 #: the headings of the faces the robot docks at (`route.docked`): a bed's ends and sides, its lie the
@@ -68,7 +75,11 @@ def _afforded(g, verb, things=None):
 
 def _same(kept, things):
     """Whether `kept` (things, a tuple of them as they were) holds the very list `things`, each thing in it the same."""
-    return kept[0] is things and len(kept[1]) == len(things) and all(map(operator.is_, kept[1], things))
+    if kept[0] is not things:
+        return False
+    if getattr(things, 'arrays', None) is not None:
+        return True
+    return len(kept[1]) == len(things) and all(map(operator.is_, kept[1], things))
 
 
 def _laid(g, source):
@@ -186,7 +197,7 @@ def _found(g, verb, at=None, thing=None, things=None, edge=True):
     and those as near to the hair -, the first least by (not itself, distance, edge's) as among all; not `edge`, its
     edge's distance None where one alone is least (`lain`'s and `seen`'s, which read the thing alone: the edge's
     distance was 21 us of the robot's every pass sat on a chair or lain on a bed)."""
-    from machine.law import stride
+    stride = _stride()
     q = where(g)
     gx, gz = float(q[0]), float(q[2])
     ax, az = at if at is not None else (gx, gz)
@@ -234,12 +245,20 @@ def lain(g, verb='lie_bed'):
     0.0, speed) with none seen: for `sit_chair`, the box's axis lies along the robot's heading (`seen`), for
     `lie_bed`, along its long side. The root sits where a look takes it (`_found`), as the robot's eyes
     tell it, not the robot's dead reckoning, whose estimate drifted 0.28 m along a bed as it lay."""
-    q, data = where(g), g['world'].data
-    speed = float(math.sqrt(sum(libm.sq(float(v)) for v in data.qvel[:3])))
-    hit = _found(g, verb, edge=False)
-    if hit is None:
+    q, qv = where(g), g['world'].data.qvel
+    v0, v1, v2 = float(qv[0]), float(qv[1]), float(qv[2])
+    speed = float(math.sqrt((v0 * v0 + v1 * v1) + v2 * v2))
+    afforded = _afforded(g, verb)[1]
+    if not afforded:
         return 0.0, 0.0, speed
-    _kind, (px, _py, pz), half, turn = hit[2][:4]
+    if len(afforded) == 1:
+        box = afforded[0][0]
+    else:
+        hit = _found(g, verb, edge=False)
+        if hit is None:
+            return 0.0, 0.0, speed
+        box = hit[2]
+    _kind, (px, _py, pz), half, turn = box[:4]
     if verb == 'sit_chair':
         from machine.senses import edge
         yaw = edge.yaw(g['sense'])

@@ -179,7 +179,8 @@ def settling(acc, soled, row, latch_of, points, told, floor, sat, prop0, vcom):
 
 # no leg asked released, its lean is 0 iota times its cantilever's: at rest the robot's ask as it was
 # (`composer`)
-@composer.capability(lambda _acc, g: bool(g['emancipation']['iota'].any()), lambda acc, _g: np.array(acc, float), g=1)
+@composer.capability(lambda _acc, g: bool(g['emancipation']['iota'][0] or g['emancipation']['iota'][1]),
+                     lambda acc, _g: np.array(acc, float), g=1)
 def counterweighted(acc, g):
     """`acc`, the robot's centre of mass's ask (world, y up), with its capture point asked in of what bears
     the robot besides the leg its text most asks released, as far as it asks, to where the robot's gate is
@@ -205,10 +206,24 @@ def held(g, s, bears, unfelt):
     has three points -; held as far as what its rows lean on is unfelt (`unfelt`) or a leg is asked released,
     while it does not stride."""
     iota, others = g['emancipation']['iota'], observer.bearing(g['observer'])
-    stood = bears & (iota < 1.0)
-    kept = stood | ~stood.any() & (len(others) < 3)
-    pts = np.concatenate([s['feet'][k]['pts'] for k in np.flatnonzero(kept)] + [others])
-    return pts, (1.0 - float(g['a'][modal.STRIDES])) * max(float(bears.any()) * unfelt, float(iota.max()))
+    b0, b1 = bool(bears[0]), bool(bears[1])
+    i0, i1 = float(iota[0]), float(iota[1])
+    s0, s1 = b0 and i0 < 1.0, b1 and i1 < 1.0
+    fallback = not (s0 or s1) and len(others) < 3
+    k0, k1 = s0 or fallback, s1 or fallback
+    feet = s['feet']
+    if len(others):
+        parts = ([feet[0]['pts']] if k0 else []) + ([feet[1]['pts']] if k1 else []) + [others]
+        pts = np.concatenate(parts)
+    elif k0 and k1:
+        pts = np.concatenate((feet[0]['pts'], feet[1]['pts']))
+    elif k0:
+        pts = feet[0]['pts'].copy()
+    elif k1:
+        pts = feet[1]['pts'].copy()
+    else:
+        pts = others
+    return pts, (1.0 - float(g['a'][modal.STRIDES])) * max((1.0 if (b0 or b1) else 0.0) * unfelt, max(i0, i1))
 
 
 def opened(g, s, ask, dt):

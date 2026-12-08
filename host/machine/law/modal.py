@@ -343,18 +343,19 @@ def given(a, y, posed, knees, bend, fr, pitched_=pitched):
     its own: through the knees' summed row and the robot's posture alone it stayed at 30 deg and the robot's
     hip was still extending, 82 deg/s, as its toes left - a woman's flexes there."""
     (sw_at, pose, turns, tips), speeds, accs = posed, y[VSOLE].reshape(2, 3), a[SOLE_ACC].reshape(2, 3)
-    # the robot's two soles' sets read as numbers: three flatnonzeros of two were 20 us a law pass
-    stood, let, folds, swings = a[STANCE].tolist(), a[LET_GO].tolist(), a[FOLDS].tolist(), a[SWINGS].tolist()
+    al = a.tolist()
+    stood, let, folds, swings = al[STANCE], al[LET_GO], al[FOLDS], al[SWINGS]
     soles = range(len(stood))
     free = list(compress(soles, [(st < 0.5) * (lg < 0.5) for st, lg in zip(stood, let)]))
     folded = list(compress(free, [folds[i] > 0.5 for i in free]))
     pre = list(compress(soles, [(st > 0.5) * (sw > 0.5) for st, sw in zip(stood, swings)]))
-    return {'stance': tuple(a[STANCE] > 0.5), 'let_go': tuple(a[LET_GO] > 0.5), 'com_acc': a[COM_ACC].copy(),
-            'turns': tuple(turns[:2 * int(a[TURNED])]), 'posture': pose, 'kdot': a[KDOT].copy(),
-            'knee_rate': tuple(float(bend[k] * a[BEND_RATE]) for k in knees),
-            'settle': a[SETTLE].reshape(2, 6).copy(), 'edge': tuple(a[EDGE]), 'strides': float(a[STRIDES]),
-            'borne': float(a[BORNE]), 'rests': tuple(a[RESTS]),
-            'reclined': float(a[BORNE] * (pitched_(y, fr[ROT].reshape(3, 3))[1] < -RECLINED_RAD)),
+    bend_rate = al[BEND_RATE]
+    return {'stance': (stood[0] > 0.5, stood[1] > 0.5), 'let_go': (let[0] > 0.5, let[1] > 0.5),
+            'com_acc': a[COM_ACC].copy(), 'turns': tuple(turns[:2 * int(al[TURNED])]), 'posture': pose,
+            'kdot': a[KDOT].copy(), 'knee_rate': tuple(float(bend[k] * bend_rate) for k in knees),
+            'settle': a[SETTLE].reshape(2, 6).copy(), 'edge': tuple(al[EDGE]), 'strides': al[STRIDES],
+            'borne': al[BORNE], 'rests': tuple(al[RESTS]),
+            'reclined': float(al[BORNE] * (pitched_(y, fr[ROT].reshape(3, 3))[1] < -RECLINED_RAD)),
             'swing': {int(i): (sw_at[i].copy(), speeds[i].copy(), accs[i].copy(), tips[i]) for i in free},
-            'fold': {**{int(i): (pose[knees[i]] + a[FOLD][i], a[FOLD_RATE][i], 0.0) for i in folded},
+            'fold': {**{int(i): (pose[knees[i]] + al[FOLD][i], al[FOLD_RATE][i], 0.0) for i in folded},
                      **{int(i): (pose[knees[i]], 0.0, 0.0) for i in pre}}}

@@ -92,4 +92,5 @@ def advanced(world, now, room):
 def paired(world, a, b, below):
     """Whether any of MuJoCo's contacts now pairs a geom `a` marks with one `b` marks under `below` m up - `a`, `b`
     their bytes' addresses - read off its data in C (wbc_world_paired), no view of them made."""
-    return bool(_laid(world)[4](a, b, below))
+    w_steps = world._steps
+    return bool((_laid(world) if w_steps is None else w_steps)[4](a, b, below))

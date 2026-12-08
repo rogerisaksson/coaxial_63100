@@ -87,9 +87,10 @@ def ahead(boxes, at, heading, speed, floor, margin, gap=gap):
 
 @functools.cache
 def _schema():
-    """machine.law.schema, imported at a first gauge and not looked up again each pass."""
+    """machine.law.schema and machine.eyes.vision, imported at a first gauge and not looked up again each pass."""
+    from machine.eyes import vision
     from machine.law import schema
-    return schema
+    return schema, vision
 
 
 # without an errand the robot's gauge is 0.0 times the gap's: at rest it is 0.0, the gap unread (`composer`)
@@ -98,7 +99,8 @@ def gauged(g, s):
     """The robot's trunk's twist this pass of its session `g`: the gauge's for the gap the robot's
     route meets among its things' boxes (`schema.room`) - none on a word's twist -, its gaze
     to be kept against it; the gap in C (`g['gap']`, `machine.law.motion.laid`)."""
-    schema = _schema()
+    schema, vision = _schema()
+    vision.joined(g)
     p = g['inekf']['p'] if g.get('eyes') else g['est']['pos']
     floor = min(float(f['sole'][1]) for f in s['feet']) - float(g['est']['pos'][1]) + float(p[1])
     at = (float(p[0]), float(p[2]))

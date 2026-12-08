@@ -141,6 +141,7 @@ class Heat:
         lib = cores.library()
         self._load, self._step, self._hottest = lib.wbh_pass_heat_load, lib.wbh_pass_heat, lib.wbh_pass_heat_peak
         self._address = cores.address
+        self._h_ref, self._peak_addr = ctypes.byref(h), cores.address(self._peak)
 
     @property
     def at(self):
@@ -204,21 +205,24 @@ class Heat:
         its coaxial 4-node network integrated, its envelope's derate and trip (wbc_pass.c)."""
         if not len(self.t):
             return
-        np, ctypes = self._np, self._ctypes
+        np = self._np
         air = None if air is None else np.ascontiguousarray(air, dtype=np.float64)
         rds = None if rds is None else np.ascontiguousarray(rds, dtype=np.float64)
-        self._step(ctypes.byref(self._h), float(dt), None if air is None else air.ctypes.data,
+        self._step(self._h_ref, float(dt), None if air is None else air.ctypes.data,
                    None if rds is None else rds.ctypes.data, int(bool(self.envelope)))
 
     def step_joints(self, torques, qd, dt):
         """Load and step all joints over `dt` s (real-time clock, `HASTE=1`) and return peak C per joint."""
         if not len(self.t):
             return []
-        np, ctypes = self._np, self._ctypes
-        torques, qd = np.ascontiguousarray(torques, dtype=np.float64), np.ascontiguousarray(qd, dtype=np.float64)
-        self._load(ctypes.byref(self._h), self._address(torques), self._address(qd))
-        self.step(float(dt) / HASTE)
-        self._hottest(ctypes.byref(self._h), self._address(self._peak))
+        np = self._np
+        if not (type(torques) is np.ndarray and torques.dtype == np.float64 and torques.flags.c_contiguous):
+            torques = np.ascontiguousarray(torques, dtype=np.float64)
+        if not (type(qd) is np.ndarray and qd.dtype == np.float64 and qd.flags.c_contiguous):
+            qd = np.ascontiguousarray(qd, dtype=np.float64)
+        self._load(self._h_ref, self._address(torques), self._address(qd))
+        self._step(self._h_ref, float(dt) / HASTE, None, None, int(bool(self.envelope)))
+        self._hottest(self._h_ref, self._peak_addr)
         return self._peak
 
     def report(self, k):

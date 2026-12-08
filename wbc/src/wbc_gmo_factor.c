@@ -125,13 +125,24 @@ void wbc_gmo_solve(int n, const wbc_gmo_t *restrict o, const double *restrict b,
 void wbc_gmo_added(wbc_gmo_t *restrict o, int x, int m, int weighed, const double *restrict c0,
                    const double *restrict c1)
 {
+  int nz[WBC_N], nnz = 0;
+
   if (c1 != NULL)
   {
-    o->h[x][x] = 0.0;
+    double d0 = 0.0;
+
     for (int k = 0; k < weighed; k++)
     {
-      o->h[x][x] += c0[k] * o->ag[k][x];
+      const double v0 = c0[k], v1 = c1[k];
+
+      if (v0 != 0.0)
+      {
+        d0 += v0 * o->ag[k][x];
+      }
+      nz[nnz] = k;
+      nnz += (v0 != 0.0) || (v1 != 0.0);
     }
+    o->h[x][x] = d0;
     for (int y0 = x + 1; y0 < m; y0 += WBC_GMO_LANES)
     {
       const int lanes = (m - y0 < WBC_GMO_LANES) ? (m - y0) : WBC_GMO_LANES;
@@ -142,8 +153,9 @@ void wbc_gmo_added(wbc_gmo_t *restrict o, int x, int m, int weighed, const doubl
         s0[j] = 0.0;
         s1[j] = 0.0;
       }
-      for (int k = 0; k < weighed; k++)
+      for (int t = 0; t < nnz; t++)
       {
+        const int              k = nz[t];
         const double           v0 = c0[k], v1 = c1[k];
         const double *restrict agk = &o->ag[k][y0];
 
@@ -161,6 +173,11 @@ void wbc_gmo_added(wbc_gmo_t *restrict o, int x, int m, int weighed, const doubl
     }
     return;
   }
+  for (int k = 0; k < weighed; k++)
+  {
+    nz[nnz] = k;
+    nnz += (c0[k] != 0.0);
+  }
   for (int y0 = x; y0 < m; y0 += WBC_GMO_LANES)
   {
     const int lanes = (m - y0 < WBC_GMO_LANES) ? (m - y0) : WBC_GMO_LANES;
@@ -170,11 +187,15 @@ void wbc_gmo_added(wbc_gmo_t *restrict o, int x, int m, int weighed, const doubl
     {
       sum[j] = 0.0;
     }
-    for (int k = 0; k < weighed; k++)
+    for (int t = 0; t < nnz; t++)
     {
+      const int              k = nz[t];
+      const double           v0 = c0[k];
+      const double *restrict agk = &o->ag[k][y0];
+
       for (int j = 0; j < WBC_GMO_LANES; j++)
       {
-        sum[j] += c0[k] * o->ag[k][y0 + j];
+        sum[j] += v0 * agk[j];
       }
     }
     for (int j = 0; j < lanes; j++)

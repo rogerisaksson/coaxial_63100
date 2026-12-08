@@ -188,12 +188,21 @@ class _Felt(dict):
             verb = 'sit_chair' if (g.get('played') or {}).get('name', '').startswith('chair_') else 'lie_bed'
             self['along'], self['half'], self['speed'] = _furniture().lain(g, verb)
         elif name in BODILY:
-            if g.get('bodily') is None:
-                from tools.cores import bodied
-                g['bodily'] = bodied.on_args(bodily, 'bodily', (0, 1, 2, 3, 4, 5))
-            fr = g['fr']
-            told = g['bodily'](g['loads'][0], g['loads'][1], fr[modal.WEIGHT], g['sense'][edge.TOUCH], g['y'], fr[modal.ROT])
-            self.update(zip(BODILY, (float(v) for v in told)))
+            t_law = g.get('t_law')
+            cached = g.get('_bodily_at')
+            if (t_law is not None and g.get('every', 1) > 1 and g.get('n', 0) % g['every'] != 0
+                    and cached is not None and cached[0] == t_law):
+                vals = cached[1]
+            else:
+                if g.get('bodily') is None:
+                    from tools.cores import bodied
+                    g['bodily'] = bodied.on_args(bodily, 'bodily', (0, 1, 2, 3, 4, 5))
+                fr = g['fr']
+                told = g['bodily'](g['loads'][0], g['loads'][1], fr[modal.WEIGHT], g['sense'][edge.TOUCH], g['y'], fr[modal.ROT])
+                vals = tuple(float(v) for v in told)
+                if t_law is not None:
+                    g['_bodily_at'] = (t_law, vals)
+            self.update(zip(BODILY, vals))
         elif name in ('back', 'turn'):
             vx, _vy, wz = (float(v) for v in g.get('asked', (0.0, 0.0, 0.0)))
             self['back'] = min(max(-vx / (BACK_SPEED if vx < 0.0 else WALK_SPEED), -1.0), 1.0)
@@ -224,6 +233,12 @@ def _waits():
 def _played():
     from tools.cores import played
     return played
+
+
+@functools.cache
+def _bank():
+    from machine.process import bank
+    return bank
 
 
 @functools.cache
@@ -312,7 +327,6 @@ def played(g, world):
     """The program on `g`, if any, this pass (`sprung.passed`, after the robot's law's joints told,
     `tools.cores.beat`): its pose to the robot's boards (`edge.drive`) over the law's; none, the one the robot's
     text binds to the phase it is doing (`g['programs']`) begun from this pass."""
-    import numpy as np
     p = g.get('played')
     if p is None and g.get('programs'):
         command = g['programs'].get(doing(g))
@@ -325,9 +339,9 @@ def played(g, world):
         if p['when'] is not None and doing(g) != p['when']:
             return
         if p.get('warm'):
-            from machine.process import bank
-            bank.begin_move(g, world, p)
+            _bank().begin_move(g, world, p)
         else:
+            import numpy as np
             p['at'], p['pose'], p['gains'] = g['t'], np.degrees(g['sense'][edge.Q]), world.gains.copy()
             world.gains[:, 1] = KD
             p['joints'] = np.array([i for i in g['joints'] if i in p['mine']], np.int32)
@@ -346,16 +360,19 @@ def played(g, world):
                 p['sensed'], p['holds'] = getattr(p['move'], 'SENSED', SENSED), getattr(p['move'], 'HOLDS', True)
                 p['pass'] = _played().laid(g, world, p)
     if 'move' in p:
-        if p.get('warm'):
-            from machine.process import bank
-            bank.ramp_entry_gains(g, world, p)
+        if p.get('warm') and p.get('enter_t0') is not None:
+            _bank().ramp_entry_gains(g, world, p)
         dt, felt = g['t'] - p['last'], _felt(g)
         senses, q = [felt[name] for name in p['sensed']], p['pass']
-        done = (_played().passed(q, g['t'], dt, senses) if q is not None
-                else p['move'].step(p['state'], p['cmd'], np.degrees(g['sense'][edge.Q]), g['t'], dt, *senses))
+        if q is not None:
+            done = _played().passed(q, g['t'], dt, senses)
+        else:
+            import numpy as np
+            done = p['move'].step(p['state'], p['cmd'], np.degrees(g['sense'][edge.Q]), g['t'], dt, *senses)
         p['last'] = g['t']
         if done:
             if p['holds'] and len(g['tab']):
+                import numpy as np
                 from machine.law import latent
                 fut = np.flatnonzero(g['tab'][:, latent.AT] > g['t'])
                 # a move's end is what the rows the move held waited for, a wake's latch then at once whatever the

@@ -20,11 +20,12 @@ def props(world):
         moving = sorted({int(m.geom_bodyid[g]) for _still, g, _kinds in told if g >= 0})
         owned = {b: [g for _still, g, _kinds in told if g >= 0 and m.geom_bodyid[g] == b] for b in moving}
         live = world._room_live = [told, moving, None, {}, {}, {}, owned, {}, {g: k for _s, g, k in told if g >= 0}]
-    pose = d.xpos[live[1]].tobytes() + d.xquat[live[1]].tobytes()
+    xp, xq = d.xpos[live[1]], d.xquat[live[1]]
+    pose = xp.tobytes() + xq.tobytes()
     if live[2] != pose:
         moved = []
-        for b in live[1]:
-            at = d.xpos[b].tobytes() + d.xquat[b].tobytes()
+        for idx, b in enumerate(live[1]):
+            at = xp[idx].tobytes() + xq[idx].tobytes()
             if live[4].get(b) != at:
                 live[4][b] = at
                 moved += live[6][b]
@@ -125,9 +126,11 @@ UPRIGHT = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
 def _box_of(m, d, g, boxed=True):
     """(centre, half sizes, turn 3x3) of geom `g` posed on `d` - a round one's (not `boxed`) the box round it along
     the room's axes, MuJoCo's own (`geom_aabb`) turned -, None below the page's floor."""
-    if d.geom_xpos[g][1] < -0.5:
+    pos = d.geom_xpos[g]
+    if pos[1] < -0.5:
         return None
-    turn = d.geom_xmat[g].reshape(3, 3)
+    xm = d.geom_xmat[g]
     if not boxed:
-        return tuple(d.geom_xpos[g].tolist()), tuple((abs(turn) @ m.geom_aabb[g][3:]).tolist()), UPRIGHT
-    return tuple(d.geom_xpos[g].tolist()), tuple(m.geom_size[g].tolist()), tuple(map(tuple, turn.tolist()))
+        return tuple(pos.tolist()), tuple((abs(xm.reshape(3, 3)) @ m.geom_aabb[g][3:]).tolist()), UPRIGHT
+    r = xm.tolist()
+    return tuple(pos.tolist()), tuple(m.geom_size[g].tolist()), ((r[0], r[1], r[2]), (r[3], r[4], r[5]), (r[6], r[7], r[8]))

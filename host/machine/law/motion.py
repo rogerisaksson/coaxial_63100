@@ -46,17 +46,30 @@ def axial_k(st):
 _OBS_R1, _OBS_R2, _OBS_R3 = int(observer.ROWS[1]), int(observer.ROWS[2]), int(observer.ROWS[3])
 
 
+def _sense_mid(g, body, s, dt):
+    """Grip, loads, slope friction and drive bounds computed while `g['observer']` steps beside."""
+    y_in = g['sense']
+    g['grip'] = g['felt'](g['grip'], g['grip_seen'], g['grip_settled'], body.d.xmat[g['grip_at']].reshape(2, 2, 3, 3),
+                          y_in[edge.TOUCH].reshape(-1, 3),
+                          g['est']['slip'], float(g['fr'][modal.WEIGHT]), dt, g['grip_prior'])
+    g['loads'] = y_in[edge.LOAD].tolist()
+    g['held'] = g['outside'](g['grip'], g['situations']['grips'])
+    g['_mu'] = g['sloped'](g['grip'], g['situations']['grips'])
+    g['_bounds'] = g['bounds'](s['v'][body.act], float(y_in[edge.LINK][0]))
+
+
 def seen(g, dt):
     """`wbc.sense`'s view of the robot as its sensors and its estimate have it, `dt` s on: both in C bit
     for bit once built (`g['estimated']`, `laid`; `g['sensed']`, `sprung.laid`)."""
     body, limbs = g['body'], g['limbs']
     qpos, qvel = g['estimated'](g['est'], body, g['sense'], dt)
-    s = observer.beside(g['observer'], g, body, limbs, qpos, qvel, dt)
+    s = observer.beside(g['observer'], g, body, limbs, qpos, qvel, dt, _sense_mid)
     obs = g['observer']
-    soles_u, nrm, wt = obs['soles'] * g['unanchored'], obs['normal'], float(g['fr'][modal.WEIGHT])
+    soles, un, nrm, wt = obs['soles'], g['unanchored'], obs['normal'], float(g['fr'][modal.WEIGHT])
     shares = g['_shares']
-    shares[:] = (float(soles_u[0]) / wt, float(soles_u[1]) / wt,
-                 float((nrm[_OBS_R1] + nrm[_OBS_R2]) + nrm[_OBS_R3]) / wt)
+    shares[0] = float(soles[0]) * float(un[0]) / wt
+    shares[1] = float(soles[1]) * float(un[1]) / wt
+    shares[2] = float((nrm[_OBS_R1] + nrm[_OBS_R2]) + nrm[_OBS_R3]) / wt
     inekf.stepped(g['inekf'], body, g['sense'], shares, dt, g['inekf_points'], g['inekf_step'], g['inekf_glue'])
     palmar = g['palmar'] = min(float(g['told'][ortho.PALMAR]), float(g['st'][latent.TO][latent.MANIFOLD.start + ortho.PALMAR]))
     # what bears the robot and, sat, its seat's cone in C on its contacts before any is a dict
@@ -106,13 +119,9 @@ def control(g, dt):
     body, ev, y_in = g['body'], g['every'], g['sense']
     g['t_law'] = g['t']
     s = g['s'] = seen(g, dt * ev)
-    g['grip'] = g['felt'](g['grip'], g['grip_seen'], g['grip_settled'], body.d.xmat[g['grip_at']].reshape(2, 2, 3, 3),
-                          y_in[edge.TOUCH].reshape(-1, 3),
-                          g['est']['slip'], float(g['fr'][modal.WEIGHT]), dt * ev, g['grip_prior'])
-    g['loads'] = y_in[edge.LOAD].tolist()
     y = g['modal_sensed'](s, g['loads'], g['y'])
     y[modal.CELLS] = y_in[edge.CELLS]
-    y[modal.GRIP] = g['held'] = g['outside'](g['grip'], g['situations']['grips'])
+    y[modal.GRIP] = g['held']
     g['into'] = g['read'](g['situations'], g['readings'](
         y, g['fr'], g['a'], g['grip'], y_in[edge.TOUCH].reshape(-1, 3), float(g['fr'][modal.WEIGHT])))
     waits.backs(g, dt * ev)
@@ -133,7 +142,6 @@ def control(g, dt):
     dq, imp = step_modal(g, s, y, y_in, out)
     w_back = float(g.get('_w_back', 0.0))
     imp[modal.HEADED][1] += w_back * (float(g.get('_backing_yaw', 0.0)) - imp[modal.HEADED][1])
-    vision.joined(g)  # the robot's look's things, asked before this pass (`sprung.passed`): the gauge reads them
     gauge = wayfinder.gauged(g, s)
     imp[modal.HEADED][1] += gauge
     sr = surety(g, dt * ev)
@@ -147,7 +155,8 @@ def control(g, dt):
     posed = g['poses'](imp, y, g['fr'], q_post, g['bend'], g['arms'], g['reaches'], g['folds'], body.knees,
                        weighed * sw, g.get('_twist_clear', 0.0) * sw)
     ask = g['ask'] = modal.given(imp, y, posed, body.knees, g['bend'], g['fr'], g['pitched'])
-    ask['let_cap'], ask['sat'] = g['let_cap'], max(g['sat'], float(g['a'][modal.BORNE]) * float(g['a'][modal.LET_GO].max()))
+    lg = g['a'][modal.LET_GO]
+    ask['let_cap'], ask['sat'] = g['let_cap'], max(g['sat'], float(g['a'][modal.BORNE]) * max(float(lg[0]), float(lg[1])))
     ask['com_acc'] = emancipation.settled(emancipation.counterweighted(ask['com_acc'], g), g, s)
     emancipation.opened(g, s, ask, dt * ev)
     somatic.asked(g, s, out, told, ask)
@@ -165,12 +174,12 @@ def control(g, dt):
     ask['posture'][g['head_idx']] -= gauge
     ask['posture'], g['schema'] = schema.shielded(body, observer.cleared(g, s), s, ask,
                                                   float(y_in[edge.LINK][0]), g['shield'])
-    ask['mu'] = g['sloped'](g['grip'], g['situations']['grips'])
+    ask['mu'] = g['_mu']
     ask['hold'] = hold
     w_up = g['_w_up']
     w_up[:] = (w_neck, w_base, w_hop_base, w_hop_base2)
     M = g['braced'].scaled(s['M'], w_up)
-    lo, hi = g['bounds'](s['v'][body.act], float(y_in[edge.LINK][0]))
+    lo, hi = g['_bounds']
     # the robot's rise's gate keeps closed chains only as they leave it, never taking it into them
     ask['outside'] = gated(g, s, ask)
     ask['lean'] = chain.rise()[0] * ask['outside']
@@ -197,6 +206,7 @@ def control(g, dt):
                                                got['over'], sw, bw, d_ax, d_lat, w_hop, w_up, st_f)
     _told(g)
     g['released'](g['release'], g['weighed_w'], g['a'], g['distal'], g['distal_side'], release.passengers(g, ask))
+    vision.joined(g)  # any look in flight not already joined by `wayfinder.gauged` joins after the solve
 
 
 def _told(g):

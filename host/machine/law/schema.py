@@ -117,10 +117,12 @@ def shielded(body, near, s, ask, volts, shield_=None):
     asked."""
     act, posture = body.act, np.asarray(ask['posture'], float)
     which = np.flatnonzero(near['d'] - FLOOR < INFLUENCE)
+    if not len(which):
+        return posture + 0.0, {'d': near['d'], 'h': np.empty(0), 'which': which, 'spill': np.zeros(0), 'held': []}
     h, short = (shield if shield_ is None else shield_)(near['d'], near['J'], s['M'], s['v'], s['q'], posture, volts,
                                                          act)
-    if len(which) and (short[which] > 0.0).any():
-        return _shielded(body, near, s, ask, volts)
+    if (short[which] > 0.0).any():
+        return _shielded(body, near, s, ask, volts, which=which, posture=posture)
     return posture + 0.0, {'d': near['d'], 'h': h[which], 'which': which, 'spill': np.zeros(len(which)), 'held': []}
 
 
@@ -151,10 +153,13 @@ def shield(d, J, M, v, q, posture, volts, act):
 _PEAK = np.asarray(bemf.PEAK, float)
 
 
-def _shielded(body, near, s, ask, volts):
+def _shielded(body, near, s, ask, volts, which=None, posture=None):
     """`shielded` where a near pair falls short: the QP on its evading joints (`_evaded`), every pair at once."""
-    act, posture = body.act, np.asarray(ask['posture'], float)
-    which = np.flatnonzero(near['d'] - FLOOR < INFLUENCE)
+    act = body.act
+    if posture is None:
+        posture = np.asarray(ask['posture'], float)
+    if which is None:
+        which = np.flatnonzero(near['d'] - FLOOR < INFLUENCE)
     J = near['J'][which]
     rate = J @ s['v']
     reach = braking(J, s['M'], act, s['v'][act], volts)

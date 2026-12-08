@@ -58,12 +58,13 @@ def laid(g, world, p):
                clamp=wbc.pointer(g['clamp']), feed=wbc.pointer(p['feed']), kp=wbc.pointer(p['kp']),
                target=wbc.pointer(p['target']), limit=wbc.pointer(p['limit']), world=ctypes.addressof(world.passing))
     setattr(t, field, ctypes.addressof(tables))
-    senses = np.zeros(8)
-    return ctypes.addressof(t), lib.wbh_sil_played, t, senses, wbc.address(senses), tables
+    senses = (_d * 8)()
+    return ctypes.addressof(t), lib.wbh_sil_played, t, senses, ctypes.addressof(senses), tables
 
 
 def passed(laid_, t, dt, senses):
     """The move `dt` s on at `t` on its `senses` (its SENSED's values, in order): its done, its joints told where not."""
     at, fn, _t, buf, buf_at, _tables = laid_
-    buf[:len(senses)] = senses
+    for i, v in enumerate(senses):
+        buf[i] = v
     return fn(at, t, dt, buf_at)
