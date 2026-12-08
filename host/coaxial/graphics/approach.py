@@ -281,11 +281,16 @@ def put(grid, tone, row, col, text, ink, clear=False, buf=None):
     board's cells; `clear`: its blanks too."""
     if not 0 <= row < len(grid):
         return
-    width = len(grid[row])
-    for i, ch in enumerate(text):
-        c = col + i
-        if 0 <= c < width and (ch != ' ' or clear) and not (buf and buf[row * width + c]):
-            grid[row][c], tone[row][c] = ch, ink
+    from machine.rig import hud_locale
+    width, off = len(grid[row]), 0
+    for g, cw in hud_locale.clusters(text):
+        c = col + off
+        if (0 <= c and c + cw <= width and (g != ' ' or clear)
+                and not (buf and any(buf[row * width + c + k] for k in range(cw)))):
+            grid[row][c], tone[row][c] = g, ink
+            if cw == 2:
+                grid[row][c + 1], tone[row][c + 1] = '', ink
+        off += cw
 
 
 def free(grid, buf, row, col, n):
@@ -294,8 +299,9 @@ def free(grid, buf, row, col, n):
     if not 0 <= row < len(grid) or col < 0 or col + n > len(grid[row]):
         return False
     width = len(grid[row])
-    return all(not buf[row * width + c] and (grid[row][c] == ' '
-                                             or 0x2800 <= ord(grid[row][c]) <= 0x28FF)
+    return all(not buf[row * width + c]
+               and (grid[row][c] == ' '
+                    or (len(grid[row][c]) == 1 and 0x2800 <= ord(grid[row][c]) <= 0x28FF))
                for c in range(col, col + n))
 
 
@@ -372,6 +378,8 @@ def hud(grid, tone, buf, width, height, fl, static, scroll, gates, box, colour):
     put(grid, tone, 4, width // 2 - 15 + pointer, '^', amber, buf=buf)
 
     # Lock brackets round the board, when it is in the frame.
+    from machine.rig import hud_locale
+    hp = hud_locale.pack()
     if box is not None:
         top, bottom, first, last = box
         top, bottom = max(5, top - 1), min(height - 3, bottom + 1)
@@ -380,17 +388,18 @@ def hud(grid, tone, buf, width, height, fl, static, scroll, gates, box, colour):
                                (bottom, first, '\u2514\u2500'), (bottom, last - 1, '\u2500\u2518')):
             put(grid, tone, row, col, text, amber, buf=buf)
         if int(t * 2.0) % 2 == 0:
-            put(grid, tone, top, first + 3, '\uff9b\uff6f\uff78 \uff75\uff9d  ', amber, clear=True, buf=buf)
+            put(grid, tone, top, first + 3, hp['locked'] + '  ', amber, clear=True, buf=buf)
 
     # The view's pitch (its centre against the horizon) and bank; the clock, the gates.
     pitch = -math.degrees(math.atan((height / 2.0 - static['hrow']) / static['rows'])) \
         + fl['bob']
-    put(grid, tone, height - 2, 1, '\uff8b\uff9f\uff6f\uff81 %+05.1f  \uff8a\uff9e\uff9d\uff78 %s%04.1f' % (
-        pitch, 'R' if fl['bank'] >= 0 else 'L', abs(fl['bank'])), dim, buf=buf)
+    put(grid, tone, height - 2, 1, '%s %+05.1f  %s %s%04.1f' % (
+        hp['pitch'], pitch, hp['bank'], 'R' if fl['bank'] >= 0 else 'L', abs(fl['bank'])),
+        dim, buf=buf)
     minutes, seconds = divmod(t, 60.0)
-    put(grid, tone, height - 1, 1, 'T+%02d:%04.1f  \uff79\uff9e\uff70\uff84 %02d' % (minutes, seconds,
-                                                                gates % 100), amber,
-         buf=buf)
+    put(grid, tone, height - 1, 1, 'T+%02d:%04.1f  %s %02d' % (
+        minutes, seconds, hp['gate'], gates % 100), amber, buf=buf)
+    tag, subtag = hp['pages']['BOARD ATTITUDE'][1], hp['pages']['BOARD ATTITUDE'][2]
     if int(t * 1.5) % 2 == 0:
-        put(grid, tone, height - 1, width - len(TAG) - 1, TAG, red, buf=buf)
-    put(grid, tone, height - 2, width - len(SUBTAG) - 1, SUBTAG, data, buf=buf)
+        put(grid, tone, height - 1, width - hud_locale.display_width(tag) - 1, tag, red, buf=buf)
+    put(grid, tone, height - 2, width - hud_locale.display_width(subtag) - 1, subtag, data, buf=buf)

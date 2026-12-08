@@ -327,9 +327,12 @@ def marker(width, height, t, board=None):
     if bottom - top >= 4:
         out += [(top + 1, left, '\u2502'), (top + 1, right, '\u2502'), (bottom - 1, left, '\u2502'),
                 (bottom - 1, right, '\u2502')]
+    from machine.rig import hud_locale
+    marked = hud_locale.pack()['marked']
+    mw = hud_locale.display_width(marked)
     gap = right - left - 3                     # between the corners' arms
-    if g >= 1.0 and gap >= len(MARKED) + 2:
-        out.append((top, left + 2 + (gap - len(MARKED)) // 2, MARKED))
+    if g >= 1.0 and gap >= mw + 2:
+        out.append((top, left + 2 + (gap - mw) // 2, marked))
     return out, g >= 1.0
 
 
@@ -338,10 +341,11 @@ def draw(grid, tone, buf, width, height, t, colour, board=None):
     its trail where no text is; `board` the board's bound (`bound`)."""
     if width < 40 or height < 14:
         return
+    from machine.rig import hud_locale
     corners, gripped = marker(width, height, t, board)
     ink = (DATA if gripped else AMBER) if colour else None
     for row, col, text in corners:
-        if free(grid, buf, row, col, len(text)):
+        if free(grid, buf, row, col, hud_locale.display_width(text)):
             put(grid, tone, row, col, text, ink)
     for at, (mask, rgb, body) in craft(width, height, t, board).items():
         r, c = divmod(at, width)

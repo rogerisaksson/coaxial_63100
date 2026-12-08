@@ -82,8 +82,95 @@ def test_a_frame_is_written_as_the_crt_lays_it(report):
                  % (len(got), sum(len(r) == WIDTH for r in got), sum(a == b for a, b in zip(got, want))))
 
 
+def test_asian_locales_and_wide_hud_alignment(report):
+    """Asian OS locales pick their country's script; non-Asian locales keep Japanese katakana;
+    wide East Asian and combining South/SE Asian scripts keep every CRT row exact width."""
+    import os
+    import re
+    from rich.cells import cell_len
+    from rich.console import Console
+    from rich.text import Text
+    from coaxial.draw import dial
+    from coaxial.graphics import approach
+    from machine.rig import hud_locale
+    from terminal import menu
+    from terminal.ui import chrome, stage
+
+    expected = (
+        ('ko_KR.UTF-8', 'ko'), ('th-TH', 'th'), ('zh-CN', 'zh_hans'), ('zh-SG', 'zh_hans'),
+        ('zh-TW', 'zh_hant'), ('zh-HK', 'zh_hant'), ('vi-VN', 'vi'), ('hi-IN', 'hi'),
+        ('bn-BD', 'bn'), ('ta-LK', 'ta'), ('ne-NP', 'ne'), ('id-ID', 'id'), ('ms-MY', 'ms'),
+        ('fil-PH', 'tl'), ('km-KH', 'km'), ('lo-LA', 'lo'), ('my-MM', 'my'), ('mn-MN', 'mn'),
+        ('kk-KZ', 'kk'), ('uz-UZ', 'uz'), ('tr-TR', 'tr'), ('ka-GE', 'ka'), ('hy-AM', 'hy'),
+        ('ar-SA', 'west'), ('ja-JP', 'ja'), ('sv-SE', 'ja'), ('en-US', 'ja'), ('C', 'ja'),
+    )
+    bad_map = [(tag, hud_locale.resolve_lang(tag), want) for tag, want in expected
+               if hud_locale.resolve_lang(tag) != want]
+    report.check('every Asian locale resolves to its native pack and non-Asian falls back to ja',
+                 not bad_map, str(bad_map[:4]))
+
+    ja_keys = set(hud_locale.pack('ja-JP')['pages'])
+    bad_packs = []
+    for lang in ('ja',) + tuple(hud_locale._LEXICONS):
+        p = hud_locale._build_pack(lang)
+        if set(p['pages']) != ja_keys or not p['locked'] or len(p['sub_names']) != 2:
+            bad_packs.append(lang)
+    report.check('every Asian pack covers all %d page titles and HUD terms' % len(ja_keys),
+                 not bad_packs, str(bad_packs))
+
+    sheared = []
+    width_mismatch = []
+    for lang in ('ja',) + tuple(hud_locale._LEXICONS):
+        p = hud_locale._build_pack(lang)
+        terms = [p['locked'], p['pitch'], p['bank'], p['gate'], p['marked'], *p['sub_names'],
+                 *(x for v in p['pages'].values() for x in v)]
+        for s in terms:
+            if hud_locale.display_width(s) != cell_len(s):
+                width_mismatch.append((lang, s, hud_locale.display_width(s), cell_len(s)))
+    report.check('display_width matches rich cell_len for every term in every Asian pack',
+                 not width_mismatch, str(width_mismatch[:4]))
+
+    prev_env = os.environ.get('COAXIAL_LOCALE')
+    try:
+        tags = ('ko-KR', 'zh-CN', 'zh-TW', 'th-TH', 'hi-IN', 'bn-BD', 'ta-LK',
+                'km-KH', 'lo-LA', 'my-MM', 'vi-VN', 'ja-JP')
+        for tag in tags:
+            os.environ['COAXIAL_LOCALE'] = tag
+            for label, inner, title, w, h in (
+                ('crt', Text('X'), 'THERMAL OBSERVER', 80, 20),
+                ('menu', menu.roster(0), 'COAXIAL 63100', 110, 30),
+                ('band', stage.band_of('THERMAL OBSERVER'), 'THERMAL OBSERVER', 100, 12),
+            ):
+                buf = io.StringIO()
+                con = Console(file=buf, width=w, height=h, force_terminal=True,
+                              color_system='truecolor', legacy_windows=False, theme=stage.THEME)
+                con.print(chrome.Crt(chrome.Chrome(inner, title)), end='')
+                lines = re.sub(r'\x1b\[[0-9;]*m', '', buf.getvalue()).splitlines()
+                widths = {cell_len(line) for line in lines}
+                if len(lines) != h or widths != {w}:
+                    sheared.append((label + ':' + tag, len(lines), sorted(widths)))
+            face = dial.render(45.0, 88, 34, field=420, kelvin=315.15)
+            d_widths = {cell_len(line) for line in face.splitlines()}
+            if d_widths != {88}:
+                sheared.append(('dial:' + tag, sorted(d_widths)))
+            grid = [[' '] * 90 for _ in range(24)]
+            tone = [[None] * 90 for _ in range(24)]
+            approach.hud(grid, tone, bytearray(90 * 24), 90, 24,
+                         approach.flight(1.0), {'rows': 24.0, 'hrow': 12.0}, 1.0, 2, (7, 17, 25, 65), True)
+            a_widths = {cell_len(''.join(row)) for row in grid}
+            if a_widths != {90}:
+                sheared.append(('approach:' + tag, sorted(a_widths)))
+    finally:
+        if prev_env is None:
+            os.environ.pop('COAXIAL_LOCALE', None)
+        else:
+            os.environ['COAXIAL_LOCALE'] = prev_env
+    report.check('wide and combining Asian scripts keep every Chrome/CRT, menu, dial and HUD row un-sheared',
+                 not sheared, str(sheared[:6]))
+
+
 ROSTER = (test_the_tube_switches_on_over_the_shell, test_the_tube_switches_off_from_the_last_frame,
-          test_a_frame_is_written_as_the_crt_lays_it)
+          test_a_frame_is_written_as_the_crt_lays_it, test_asian_locales_and_wide_hud_alignment)
 
 
 def main(argv=None):

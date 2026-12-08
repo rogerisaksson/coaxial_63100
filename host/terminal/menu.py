@@ -37,7 +37,8 @@ from terminal.ui.console import Keys
 from terminal.ui.marquee import Marquee
 from terminal.ui.rate import Corner, rate_of
 from terminal.ui.screen import PORT, ENTER_KEYS, paced
-from terminal.ui.chrome import KANA, Chrome
+from machine.rig import hud_locale
+from terminal.ui.chrome import KANA, Chrome, hud_pack
 from terminal.ui.stage import band_of, curtain, live, mode_of, modes, stage
 from terminal.ui.taskbar import RAIL, bar_of, footer, help_panel, rail
 
@@ -193,8 +194,9 @@ def roster(picked):
     # list's height and the page jumped on each keypress.
     lines, wide = [Text('')], max(18, *(len(name) + 1 for _key, name, _what in LISTED))
     now = time.monotonic()
+    pages = hud_pack()['pages'] or KANA
     for i, (key, name, what) in enumerate(LISTED):
-        kana = '%-12s' % KANA[name][0] if name in KANA else ' ' * 12
+        kana = hud_locale.pad_cells(pages[name][0], 12) if name in pages else ' ' * 12
         busy = _compiling(i, now)
         if busy is not None:
             # Greyed while its machine compiles, a spinner before it, what it does said as how far its compile has come.

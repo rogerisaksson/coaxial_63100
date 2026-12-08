@@ -41,7 +41,7 @@ from rich.theme import Theme
 from coaxial.comm import broker
 from machine.process import placed
 from terminal.ui import bindings
-from terminal.ui.chrome import KANA, Chrome, Crt, clock
+from terminal.ui.chrome import Chrome, Crt, clock, hud_pack
 from terminal.ui.marquee import Marquee
 from terminal.ui.sto import chip as sto_chip
 from terminal.ui.taskbar import bar_of, column, footer, help_panel, rail
@@ -290,7 +290,8 @@ def band_of(name, extra='', tag=None, gauges=None):
     page's `gauges` (Text) after them, the clock and `tag` right with one cell of air before
     the band's end.
     """
-    kana = KANA[name][0] if name in KANA else ''
+    pages = hud_pack()['pages']
+    kana = pages[name][0] if name in pages else ''
     left = Text.assemble((name, 'bar'),
                          ('  ' + kana if kana else '', 'bar.dim'), ('   ' + extra if extra else '', 'bar.dim'))
     if gauges is not None:

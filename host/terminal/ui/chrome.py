@@ -1,17 +1,17 @@
 """The house HUD: the attitude view's look on every page.
 
 Over the whole screen (`Crt`, every frame `stage.curtain` shows): an old CRT's snow in
-its blank cells, barely there - NOISE of them lit a frame, a dot each in SNOW's
-near-black inks, redrawn NOISE_HZ times a second; its refresh sweep, a beam going down
-over SWEEP_S seconds and decaying behind it over DECAY_ROWS as a phosphor does, in faint
-braille only: BAND_DENSITY of a row's cells a dot at the beam, thinning as the square of
-the decay, its ink stepping down BAND_INK to the snow's. No background: a glow a row at a
-time banded.
+its blank cells, breathing gently between calm troughs and soft Nostromo phosphor swells
+(`NOISE` + `NOISE_SWELL * _pulse(t)`, redrawn `NOISE_HZ` times a second); its refresh sweep,
+a beam gliding down over `SWEEP_S` seconds and decaying behind over `DECAY_ROWS` as a
+phosphor does, in faint braille dots with delicate horizontal scanline pairs along the
+leading crest. No background: a glow a row at a time banded.
 Over a page's drawing (`Chrome`): lock brackets round what the page draws, `\uff9b\uff6f\uff78 \uff75\uff9d` blinking on them; the page's clock bottom left; its status tag in red
 kana, blinking, over a teal subtag bottom right. Chrome only fills blanks: nothing the
 page draws is covered, and a piece with no room is left out whole. KANA names each page.
 """
 import functools
+import math
 import random
 import time
 
@@ -21,46 +21,42 @@ from rich.segment import Segment
 from rich.style import Style
 
 from coaxial.graphics.approach import AMBER, DATA, RED
+from machine.rig import hud_locale
 
-#: Page title: (its name in kana, the status tag, the subtag).
-KANA = {
-    'COAXIAL 63100': ('\uff7a\uff71\uff77\uff7c\uff6c\uff99', '>> \uff7c\uff7d\uff83\uff91 \uff80\uff72\uff77', '\uff7c\uff6d\uff80\uff70\uff90\uff85\uff99 01'),
-    'SESSION': ('\uff7e\uff6f\uff7c\uff6e\uff9d', '>> \uff7c\uff7d\uff83\uff91 \uff76\uff9d\uff7c', '\uff98\uff78\uff9e \uff72\uff81\uff97\uff9d 6'),
-    'BOARD ATTITUDE': ('\uff77\uff8a\uff9e\uff9d \uff7c\uff7e\uff72', '>> \uff81\uff6c\uff78\uff98\uff78\uff81 \uff80\uff9d\uff7b\uff78\uff81\uff6d\uff73', '\uff81\uff8a\uff9e \uff7d\uff8c\uff9f\uff97\uff73\uff99 \uff85\uff8b\uff9e 7G'),
-    'SHAFT ANGLE': ('\uff7c\uff9e\uff78 \uff76\uff78\uff84\uff9e', '>> \uff76\uff78\uff84\uff9e \uff82\uff72\uff7e\uff77', 'A1335 \uff7c\uff9e\uff77 \uff7e\uff9d\uff7b'),
-    'METER BRIDGE': ('\uff79\uff72\uff77 \uff8c\uff9e\uff98\uff6f\uff7c\uff9e', '>> \uff79\uff72\uff7f\uff78\uff81\uff6d\uff73', '\uff81\uff6c\uff9d\uff88\uff99 10 \uff76\uff9d\uff7c'),
-    'CAPTURE': ('\uff77\uff6c\uff8c\uff9f\uff81\uff6c', '>> \uff7c\uff6d\uff73\uff9b\uff78\uff81\uff6d\uff73', '\uff98\uff9d\uff78\uff9e \uff8a\uff9e\uff6f\uff8c\uff67 2'),
-    'GATE DRIVERS': ('\uff79\uff9e\uff70\uff84 \uff84\uff9e\uff97\uff72\uff8a\uff9e', '>> \uff79\uff9e\uff70\uff84 \uff78\uff84\uff9e\uff73', 'TIM1 50kHz \uff81\uff6d\uff73\uff7c\uff9d'),
-    'ROTOR OBSERVER': ('\uff9b\uff70\uff80 \uff76\uff9d\uff7f\uff78', '>> \uff9b\uff70\uff80 \uff82\uff72\uff7e\uff77', '\uff84\uff9e\uff97\uff72\uff8c\uff9e 10 \uff7d\uff72\uff83\uff72'),
-    'THERMAL OBSERVER': ('\uff88\uff82 \uff76\uff9d\uff7f\uff78', '>> \uff88\uff82 \uff7d\uff72\uff83\uff72\uff81\uff6d\uff73', '\uff75\uff8c\uff9e\uff7b\uff9e\uff70\uff8a\uff9e 8 \uff7a\uff9e\uff7c\uff9e\uff79\uff9e\uff9d'),
-    'MOTOR CONTROLLER': ('\uff93\uff70\uff80 \uff7e\uff72\uff77\uff9e\uff6e', '>> \uff78\uff84\uff9e\uff73 \uff7c\uff9e\uff6d\uff9d\uff8b\uff9e', '\uff84\uff9e\uff97\uff72\uff8c\uff9e 10'),
-    'BOARD CHAT': ('\uff82\uff73\uff7c\uff9d', '>> \uff82\uff73\uff7c\uff9d\uff81\uff6d\uff73', '\uff9b\uff70\uff76\uff99 \uff93\uff83\uff9e\uff99 \uff7e\uff82\uff7f\uff9e\uff78'),
-    'RENDER': ('\uff74\uff9d\uff7c\uff9e\uff9d', '>> \uff74\uff9d\uff7c\uff9e\uff9d \uff7c\uff79\uff9d', '\uff77\uff6d\uff70\uff8c\uff9e \uff83\uff7d\uff84\uff8d\uff9e\uff6f\uff84\uff9e'),
-    'HUMANOID': ('\uff8b\uff6d\uff70\uff8f\uff89\uff72\uff84\uff9e', '>> \uff8e\uff7a\uff73\uff81\uff6d\uff73', '\uff7c\uff9e\uff6d\uff73\uff98\uff6e\uff78 9.81'),
-    'QUAD ACRO FLYING': ('\uff78\uff71\uff6f\uff84\uff9e \uff71\uff78\uff9b', '>> \uff8b\uff7a\uff73\uff81\uff6d\uff73', '\uff9b\uff70\uff80 4 \uff7e\uff9e\uff9d\uff76\uff72'),
-    'HELICOPTER 3D FLYING': ('\uff8d\uff98\uff7a\uff8c\uff9f\uff80 3D', '>> \uff8b\uff7a\uff73\uff81\uff6d\uff73', '\uff9b\uff70\uff80 2 3D'),
-    'ORNITHOPTER DUNE FLYING': ('\uff75\uff70\uff86\uff7f\uff8c\uff9f\uff80', '>> \uff8a\uff8a\uff9e\uff80\uff77 \uff8b\uff7a\uff73', '\uff96\uff78 4 \uff7b\uff8a\uff9e\uff78'),
-    'AIRCRAFT XE AEROBATICS': ('\uff74\uff71\uff9b\uff8a\uff9e\uff83\uff68\uff78\uff7d', '>> \uff77\uff6e\uff78\uff77\uff9e \uff8b\uff7a\uff73', '3D \uff84\uff99\uff78\uff9b\uff70\uff99'),
-    'SYSTEM ATLAS': ('\uff7c\uff7d\uff83\uff91 \uff71\uff84\uff97\uff7d', '>> \uff81\uff7d\uff9e \uff83\uff9d\uff76\uff72', '\uff80\uff70\uff90\uff85\uff99 \uff76\uff97 \uff7c\uff6c\uff9d\uff84'),
-    'QUIT': ('\uff7c\uff6d\uff73\uff98\uff6e\uff73', '>> \uff7c\uff6d\uff73\uff98\uff6e\uff73', '\uff80\uff70\uff90\uff85\uff99 \uff8d\uff72\uff7b'),
-}
+#: Active page HUD lettering (`{title: (name, status_tag, subtag)}`) and lock label from OS locale.
+KANA = hud_locale.pack()['pages']
+LOCKED = hud_locale.pack()['locked']
 
-NOISE = 0.035
+
+def hud_pack():
+    """Active Asian/locale HUD pack (`COAXIAL_LOCALE` or OS locale, defaulting to Japanese)."""
+    return hud_locale.pack()
+
+NOISE = 0.032
+NOISE_SWELL = 0.028
 NOISE_HZ = 15.0
+PULSE_S, DRIFT_S = 11.0, 17.3
 SNOW = tuple(Style(color=Color.from_rgb(*rgb))
-             for rgb in ((16, 22, 24), (22, 30, 33), (28, 38, 41)))
+             for rgb in ((22, 32, 35), (28, 41, 45), (36, 52, 57)))
+SNOW_SWELL = tuple(Style(color=Color.from_rgb(*rgb))
+                   for rgb in ((32, 46, 51), (42, 60, 66), (52, 75, 82)))
 SWEEP_S = 5.0
-DECAY_ROWS = 6.0
-BAND_DENSITY = 0.08
-#: The band's inks, faintest first: from the snow's brightest up a shade at a time.
-BAND_INK = tuple(Style(color=Color.from_rgb(28 + 2 * i, 38 + 3 * i, 41 + 3 * i))
+DECAY_ROWS = 7.5
+BAND_DENSITY = 0.14
+#: Horizontal two-dot Braille scanline glyphs, one per sub-row (0..3) for 4x smoother sweep.
+SCAN_PAIR = (0x09, 0x12, 0x24, 0xC0)
+SCAN_SINGLE = ((0x01, 0x08), (0x02, 0x10), (0x04, 0x20), (0x40, 0x80))
+#: Whisper-thin scanline crest and 1-sub-row trailing ghost inks (calm trough -> soft swell).
+SCAN_INK = tuple(Style(color=Color.from_rgb(22 + 4 * i, 35 + 6 * i, 39 + 7 * i)) for i in range(4))
+SCAN_GHOST = tuple(Style(color=Color.from_rgb(13 + 2 * i, 21 + 3 * i, 24 + 4 * i)) for i in range(4))
+#: The wake's inks, faintest first: from the snow's edge up to a gentle phosphor-teal glow.
+BAND_INK = tuple(Style(color=Color.from_rgb(32 + 5 * i, 46 + 7 * i, 51 + 8 * i))
                  for i in range(8))
 INK = {
     'lock': Style(color=Color.from_rgb(*AMBER)),
     'tag': Style(color=Color.from_rgb(*RED)),
     'sub': Style(color=Color.from_rgb(*DATA)),
 }
-LOCKED = '\uff9b\uff6f\uff78 \uff75\uff9d'
 
 _BORN = time.monotonic()
 
@@ -80,8 +76,14 @@ _FREE3 = b'\x01\x01\x01'
 
 
 @functools.lru_cache(maxsize=4096)
-def _seg_width(text):
-    return len(text) if text.isascii() else cell_len(text)
+def _seg_cells(text):
+    """`(width, clusters_or_None)`: `None` when every char in `text` is a single terminal cell."""
+    if hud_locale.is_single_cell(text):
+        return len(text), None
+    items = hud_locale.clusters(text)
+    if len(items) == len(text) and all(w == 1 for _g, w in items):
+        return len(text), None
+    return sum(w for _g, w in items), tuple(items)
 
 
 class _Row:
@@ -94,8 +96,8 @@ class _Row:
 
     def __init__(self, line):
         self.segs, self.put = [seg for seg in line if not seg.control], {}
-        widths = [_seg_width(seg.text) for seg in self.segs]
-        if all(w == len(seg.text) for w, seg in zip(widths, self.segs)):
+        parsed = [_seg_cells(seg.text) for seg in self.segs]
+        if all(items is None for _w, items in parsed):
             self.text = ''.join(seg.text for seg in self.segs)
             self.bg, at = bytearray(len(self.text)), 0
             for seg in self.segs:
@@ -105,17 +107,16 @@ class _Row:
                 at = end
             return
         chars, self.bg = [], bytearray()
-        for w, seg in zip(widths, self.segs):
+        for (_w, items), seg in zip(parsed, self.segs):
             text, style = seg.text, seg.style
             back = b'\x01' if style is not None and style.bgcolor is not None else b'\x00'
-            if w == len(text):
+            if items is None:
                 chars.append(text)
                 self.bg += back * len(text)
                 continue
-            for ch in text:
-                wide = _seg_width(ch) == 2
-                chars.append(ch + WIDE if wide else ch)
-                self.bg += back * (2 if wide else 1)
+            for g, cw in items:
+                chars.append(g[-1] + WIDE if cw == 2 else g[-1])
+                self.bg += back * cw
         self.text = ''.join(chars)
 
     def blank(self, c):
@@ -123,7 +124,7 @@ class _Row:
         cell = self.put.get(c)
         if cell is None:
             return self.text[c] in BLANK and not self.bg[c]
-        return cell[0] in BLANK and (cell[1] is None or cell[1].bgcolor is None)
+        return bool(cell[0]) and cell[0] in BLANK and (cell[1] is None or cell[1].bgcolor is None)
 
     def drawn(self):
         """(its first, its last cell drawn), or None: a blank under a background drawn too."""
@@ -146,7 +147,7 @@ class _Row:
         puts, k, at = sorted(self.put), 0, 0
         for seg in self.segs:
             text, style = seg.text, seg.style
-            width = _seg_width(text)
+            width, items = _seg_cells(text)
             here = []
             while k < len(puts) and puts[k] < at + width:
                 here.append(puts[k])
@@ -155,8 +156,8 @@ class _Row:
                 yield seg
                 at += width
                 continue
-            cells = list(text) if width == len(text) else [
-                piece for ch in text for piece in ((ch, '') if _seg_width(ch) == 2 else (ch,))]
+            cells = list(text) if items is None else [
+                piece for g, cw in items for piece in ((g, '') if cw == 2 else (g,))]
             for c in here:
                 cells[c - at] = None
             run = []
@@ -166,7 +167,8 @@ class _Row:
                         yield Segment(''.join(run), style)
                         run = []
                     put_ch, put_style = self.put[at + i]
-                    yield Segment(put_ch, put_style)
+                    if put_ch:
+                        yield Segment(put_ch, put_style)
                 else:
                     run.append(ch)
             if run:
@@ -202,27 +204,34 @@ class Chrome:
 
 
 def _put(rows, r, c, text, style):
-    """`text` at (r, c) if every cell it takes is in the region and blank."""
-    if not (0 <= r < len(rows) and c >= 0 and c + len(text) <= len(rows[r].text)):
+    """`text` at (r, c) if every display cell it takes is in the region and blank."""
+    items = hud_locale.clusters(text)
+    total_w = sum(w for _g, w in items)
+    if not (0 <= r < len(rows) and c >= 0 and c + total_w <= len(rows[r].text)):
         return False
     row = rows[r]
-    if not all(row.blank(c + i) for i in range(len(text))):
+    if not all(row.blank(c + i) for i in range(total_w)):
         return False
-    for i, ch in enumerate(text):
-        row.put[c + i] = (ch, style)
+    at = c
+    for g, w in items:
+        row.put[at] = (g, style)
+        if w == 2:
+            row.put[at + 1] = ('', style)
+        at += w
     return True
 
 
 def _dress(rows, title, lock, t):
     height, width = len(rows), len(rows[0].text)
     spans = [(r, span) for r, span in ((r, row.drawn()) for r, row in enumerate(rows)) if span]
-    kana = KANA.get(title)
+    hp = hud_pack()
+    kana = hp['pages'].get(title)
     # The tags and the clock first: the lock goes round them.
     if kana and height >= 6 and width >= 40:
         _put(rows, height - 1, 1, clock(t), INK['lock'])
         if int(t * 1.5) % 2 == 0:
-            _put(rows, height - 1, width - len(kana[1]) - 1, kana[1], INK['tag'])
-        _put(rows, height - 2, width - len(kana[2]) - 1, kana[2], INK['sub'])
+            _put(rows, height - 1, width - hud_locale.display_width(kana[1]) - 1, kana[1], INK['tag'])
+        _put(rows, height - 2, width - hud_locale.display_width(kana[2]) - 1, kana[2], INK['sub'])
     if lock and spans and height >= 8:
         top, bottom = spans[0][0] - 1, spans[-1][0] + 1
         left = min(span[0] for _r, span in spans) - 2
@@ -236,7 +245,7 @@ def _dress(rows, title, lock, t):
             for r, c, text in corners:
                 _put(rows, r, c, text, INK['lock'])
             if int(t * 2.0) % 2 == 0:
-                _put(rows, top, left + 3, LOCKED, INK['lock'])
+                _put(rows, top, left + 3, hp['locked'], INK['lock'])
 
 
 class Crt:
@@ -264,6 +273,13 @@ class Crt:
             yield newline
 
 
+def _pulse(t):
+    """Slow incommensurate CRT interference envelope in 0..1: calm troughs, gentle swells."""
+    wave = 0.5 + 0.5 * math.sin(math.tau * t / PULSE_S)
+    drift = 0.5 + 0.5 * math.sin(math.tau * t / DRIFT_S + 1.1)
+    return (wave * drift) ** 1.6
+
+
 def _crt(rows, t):
     height, width = len(rows), len(rows[0].text)
     stride = width + 2
@@ -274,10 +290,11 @@ def _crt(rows, t):
         for c in range(width):
             cell = put.get(c)
             is_blank = (txt[c] in BLANK and not bg[c]) if cell is None else (
-                cell[0] in BLANK and (cell[1] is None or cell[1].bgcolor is None))
+                bool(cell[0]) and cell[0] in BLANK and (cell[1] is None or cell[1].bgcolor is None))
             if not is_blank:
                 free[base + c] = 0
     rng = random.Random(int(t * NOISE_HZ))
+    pulse = _pulse(t)
 
     def clear(r, c):
         """Off any text or line by a cell: a dot beside one reads as part of it."""
@@ -285,20 +302,59 @@ def _crt(rows, t):
         return (free[o - stride:o - stride + 3] == _FREE3
                 and free[o:o + 3] == _FREE3
                 and free[o + stride:o + stride + 3] == _FREE3)
-    for _ in range(int(NOISE * width * height)):
+    # The sweeping scanline: a whisper-thin 4x sub-row horizontal phosphor trace gliding down
+    # over SWEEP_S, with a 1-sub-row ghost just behind it and a decaying sparkle wake.
+    decay_dots = int(DECAY_ROWS * 4)
+    beam_dot = (t / SWEEP_S) % 1.0 * (height * 4 + decay_dots + 1) - 1.0
+    lead_i = int(math.floor(beam_dot))
+    lead_r, lead_sub = divmod(lead_i, 4)
+    s_idx = min(len(SCAN_INK) - 1, int(pulse * len(SCAN_INK)))
+    scan_hi, scan_lo = SCAN_INK[s_idx], SCAN_GHOST[s_idx]
+    if 0 <= lead_r < height:
+        # Subtle analog shimmer: mostly continuous whisper hairline, micro-modulated along x.
+        pair_bit = SCAN_PAIR[lead_sub]
+        dot_pair = SCAN_SINGLE[lead_sub]
+        ghost_bit = SCAN_PAIR[lead_sub - 1] if lead_sub > 0 else 0
+        for c in range(width):
+            if clear(lead_r, c):
+                roll = rng.random()
+                if roll < 0.72:
+                    bits = pair_bit | (ghost_bit if roll < 0.14 else 0)
+                    rows[lead_r].put[c] = (chr(0x2800 + bits), scan_hi if roll < 0.56 else scan_lo)
+                elif roll < 0.90:
+                    rows[lead_r].put[c] = (chr(0x2800 + dot_pair[c & 1]), scan_lo)
+    ghost_r, ghost_sub = divmod(lead_i - 1, 4)
+    if ghost_r != lead_r and 0 <= ghost_r < height:
+        g_pair = SCAN_PAIR[ghost_sub]
+        for c in range(width):
+            if clear(ghost_r, c) and rng.random() < 0.55:
+                rows[ghost_r].put[c] = (chr(0x2800 + g_pair), scan_lo)
+    # Mark scanline cells occupied so ambient snow/wake dots never overwrite the hairline.
+    for sr in (lead_r, ghost_r):
+        if 0 <= sr < height:
+            for c in rows[sr].put:
+                free[(sr + 1) * stride + c + 1] = 0
+    for _ in range(int((NOISE + NOISE_SWELL * pulse) * width * height)):
         r, c = rng.randrange(height), rng.randrange(width)
         if clear(r, c):
-            rows[r].put[c] = (chr(0x2800 + (1 << rng.randrange(8))), rng.choice(SNOW))
+            bits = 1 << rng.randrange(8)
+            if pulse > 0.35 and rng.random() < 0.14 * pulse:
+                bits |= 1 << rng.randrange(8)
+            palette = SNOW_SWELL if rng.random() < pulse else SNOW
+            rows[r].put[c] = (chr(0x2800 + bits), rng.choice(palette))
             free[(r + 1) * stride + c + 1] = 0
-    # The sweep: faint braille at the beam, thinning and dimming behind it.
-    beam = (t / SWEEP_S) % 1.0 * (height + DECAY_ROWS)
+    beam = beam_dot / 4.0
+    band_gain = 0.75 + 0.50 * pulse
     for r in range(max(0, int(beam - DECAY_ROWS)), min(height, int(beam) + 1)):
         level = 1.0 - (beam - r) / DECAY_ROWS
         if level <= 0.0:
             continue
-        ink = BAND_INK[min(len(BAND_INK) - 1, int(level * len(BAND_INK)))]
-        for _ in range(int(BAND_DENSITY * level * level * width)):
+        idx = min(len(BAND_INK) - 1, int(level * (0.75 + 0.25 * pulse) * len(BAND_INK)))
+        ink = BAND_INK[idx]
+        for _ in range(int(BAND_DENSITY * band_gain * level * level * width)):
             c = rng.randrange(width)
             if clear(r, c):
-                rows[r].put[c] = (chr(0x2800 + (1 << rng.randrange(8))), ink)
+                bits = (rng.choice(SCAN_PAIR) if level > 0.65 and rng.random() < 0.28
+                        else 1 << rng.randrange(8))
+                rows[r].put[c] = (chr(0x2800 + bits), ink)
                 free[(r + 1) * stride + c + 1] = 0

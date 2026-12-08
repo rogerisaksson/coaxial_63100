@@ -7,7 +7,7 @@ from coaxial.devices.scaling import KELVIN_AT_ZERO_C
 from coaxial.draw import smooth
 from coaxial.draw.ascii3d import CELL_ASPECT
 from coaxial.graphics.raster import BRAILLE, BRAILLE_BITS, cell, DOTS_X, DOTS_Y, table
-from machine.rig import ansi
+from machine.rig import ansi, hud_locale
 
 #: Dots between the rim and the ring the numbers stand on, and the room
 #: their own row needs beyond that. The face is sized to whatever is left
@@ -41,7 +41,7 @@ SUB_ARC = 270.0
 SEGMENTS = 24
 SEG_DEPTH, SEG_FILL = 3.0, 0.68
 NOTCH = 1.5
-SUB_NAMES = ('\uff7c\uff9e\uff76\uff72', '\uff75\uff9d\uff84\uff9e')
+SUB_NAMES = hud_locale.pack()['sub_names']
 
 #: How wide a major tick is at the rim, in dots across. A tick one dot
 #: wide is a tick one dot wide wherever it points; two make the difference
@@ -401,7 +401,7 @@ def _raster_full(degrees, width, height, weak, aspect, field=None, kelvin=None,
             col = cell((lx + index * DOTS_X) / DOTS_X - 0.5)
             if 0 <= row < height and 0 <= col < width and not dots[row][col]:
                 text[row][col] = digit
-    # Each sub-dial's reading at its centre in its band's ink, its kana name over it.
+    sub_names = hud_locale.pack()['sub_names']
     for which, ((oy, _r, _scale_span, band, _ticks), value) in enumerate(readings):
         if value is None:
             said, ink = '--', NAME_INK
@@ -409,14 +409,8 @@ def _raster_full(degrees, width, height, weak, aspect, field=None, kelvin=None,
             said = ('%d G' % value) if band == FIELD_BAND else ('%.1f C' % value)
             ink = _band_ink(value, band)
         centre = cell((geom.cy - oy / stretch) / DOTS_Y - 0.5)
-        for row, words, shade in ((centre - 1, SUB_NAMES[which], NAME_INK),
-                                  (centre, said, ink)):
-            lx = geom.cx - (len(words) - 1) * DOTS_X / 2.0
-            for index, ch in enumerate(words):
-                col = cell((lx + index * DOTS_X) / DOTS_X - 0.5)
-                if 0 <= row < height and 0 <= col < width and not dots[row][col]:
-                    text[row][col] = ch
-                    inks[(row, col)] = shade
+        for row, words, shade in ((centre - 1, sub_names[which], NAME_INK), (centre, said, ink)):
+            hud_locale.place_centered(text, inks, dots, row, geom.cx, words, shade, DOTS_X, cell)
     return dots, owner, text, geom, inks, alpha
 
 
@@ -446,9 +440,10 @@ def render(degrees, width=64, height=23, field=None, aspect=CELL_ASPECT,
                                                      field, kelvin, trail)
     lines = []
     for r in range(height):
-        ch = [text[r][c] or chr(BRAILLE + dots[r][c]) for c in range(width)]
+        ch = [text[r][c] if text[r][c] is not None else chr(BRAILLE + dots[r][c])
+              for c in range(width)]
         lines.append(ansi.run_row(
-            ch, [inks.get((r, c), LABEL_INK) if text[r][c]
+            ch, [inks.get((r, c), LABEL_INK) if text[r][c] is not None
                  else smooth.scale_tone(INK.get(owner[r][c]), alpha[r][c])
                  for c in range(width)]) if colour else ''.join(ch))
     return '\n'.join(lines)
