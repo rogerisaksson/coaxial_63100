@@ -1,12 +1,17 @@
-"""4x RGSS (4-rooks) sub-dot FSAA lit triangle mesh rasterizer on GPU (`LitRaster`) or SIMD C11."""
+"""8x N-rooks sub-dot FSAA lit triangle mesh rasterizer on GPU (`LitRaster`) or SIMD C11."""
 import math
 
 from coaxial.graphics.lit import LAYER_M, UNDER, _const, _light
-from coaxial.graphics.raster import SUBDOT
+
+#: Toroidal knight's-move centro-symmetric 8-rooks sub-dot sample pattern (zero centroid bias).
+ROOKS_8 = (
+    (-0.4375, -0.1875), (-0.3125, 0.4375), (-0.1875, -0.0625), (-0.0625, 0.3125),
+    (0.0625, -0.3125), (0.1875, 0.0625), (0.3125, -0.4375), (0.4375, 0.1875),
+)
 
 
 def raster_mesh_py(positions, normals, uv, materials, index, m, cam, centre, fsaa=True):
-    """Pure-NumPy 4-rooks FSAA indexed triangle rasterizer matching `rs_lit_mesh_fsaa`."""
+    """Pure-NumPy 8-rooks FSAA indexed triangle rasterizer matching `rs_lit_mesh_fsaa`."""
     np = _const()[0]
     height, width = int(cam['height']), int(cam['width'])
     pos = np.asarray(positions, float)
@@ -23,12 +28,12 @@ def raster_mesh_py(positions, normals, uv, materials, index, m, cam, centre, fsa
     uw = np.where(ok, 1.0 / np.where(ok, dz + np.where((mats & UNDER) > 0, LAYER_M, 0.0), 1.0), 0.0)
     sx = float(cam['cx']) + float(cam['scale']) * w * q[:, 0]
     sy = float(cam['cy']) - float(cam['scale']) * float(cam.get('aspect', 0.5)) * w * q[:, 1]
-    rooks = SUBDOT if fsaa else ((0.0, 0.0),)
+    rooks = ROOKS_8 if fsaa else ((0.0, 0.0),)
     ns = len(rooks)
     zbuf = np.zeros((ns, height, width), np.float32)
     obuf = np.zeros((ns, height, width), np.float32)
     cbuf = np.zeros((ns, height, width, 4), np.uint8)
-    pad = 0.375 if fsaa else 0.0
+    pad = 0.4375 if fsaa else 0.0
     for ia, ib, ic in tris.tolist():
         if not (ok[ia] and ok[ib] and ok[ic]):
             continue
@@ -68,26 +73,28 @@ def raster_mesh_py(positions, normals, uv, materials, index, m, cam, centre, fsa
             cbuf[s, loy + wy, lox + wx] = _light(n_i, np.full(len(wy), mats[ia], np.uint32), uv_i)
     cov_s = obuf > 0.0
     any_h = cov_s.sum(axis=0)
-    order = np.argsort(obuf, axis=0)
-    best_s, sec_s = order[-1], order[-2] if ns > 1 else order[-1]
+    best_s = np.argmax(obuf, axis=0)
     best_o = np.take_along_axis(obuf, best_s[None], 0)[0]
-    fg_h = (cov_s & (obuf >= best_o[None] * np.float32(0.96))).sum(axis=0)
-    rep_s = np.where((ns == 4) & (fg_h == 1) & (any_h >= 2), sec_s, best_s)
+    is_fg = cov_s & (obuf >= best_o[None] * np.float32(0.96))
+    fg_h = is_fg.sum(axis=0)
+    bg_s = np.argmax(np.where(cov_s & ~is_fg, obuf, np.float32(-1.0)), axis=0)
+    rep_s = np.where((ns > 1) & (fg_h * 3 < any_h) & (any_h > fg_h), bg_s, best_s)
     out_d = np.where(any_h > 0, np.take_along_axis(obuf, rep_s[None], 0)[0], 0.0).astype(np.float64)
     out_c = np.zeros((height, width, 4), np.uint8)
     safe_h = np.maximum(any_h, 1)
-    rgb_s = (cbuf[..., :3].astype(int) * cov_s[..., None]).sum(axis=0)
+    lin = (cbuf[..., :3].astype(np.float64) * (1.0 / 255.0)) ** 2
+    lin_s = (lin * cov_s[..., None]).sum(axis=0)
     out_c[..., :3] = np.where((any_h > 0)[..., None],
-                              (rgb_s * 2 + safe_h[..., None]) // (2 * safe_h[..., None]), 0)
+                              np.sqrt(lin_s / safe_h[..., None]) * 255.0 + 0.5, 0.0).astype(np.uint8)
     h_rep = np.take_along_axis(cbuf[..., 3], rep_s[None], 0)[0].astype(int)
-    miss = ((4 - any_h) * 4) if ns == 4 else np.zeros_like(any_h)
+    miss = ((8 - any_h) * 2) if ns == 8 else np.zeros_like(any_h)
     out_c[..., 3] = np.where(any_h > 0, np.where(h_rep >= 240, 255 - miss, h_rep + miss), 0)
     return out_d, out_c
 
 
 def raster_mesh(positions, normals, uv, materials, index, m, cam, centre, reach=1.0, card=None,
                 fsaa=True):
-    """`(depth, colour)` for an indexed lit mesh on `card` (`LitRaster`) or SIMD C11 4x RGSS FSAA."""
+    """`(depth, colour)` for an indexed lit mesh on `card` (`LitRaster`) or SIMD C11 8x FSAA."""
     if card is not None:
         return (card.raster(positions, normals, uv, materials, index, m, cam, centre, reach)
                 if fsaa else card.raster(positions, normals, uv, materials, index, m, cam, centre,

@@ -1,11 +1,13 @@
-/** raster_fsaa.c - C11 4x RGSS (4-rooks) FSAA indexed lit triangle rasterizer and shader. */
+/** raster_fsaa.c - C11 8x N-rooks FSAA indexed lit triangle rasterizer and shader. */
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 
-static const double RS_ROOK_X[4] = {-0.375, 0.125, -0.125, 0.375};
-static const double RS_ROOK_Y[4] = {-0.125, -0.375, 0.375, 0.125};
+static const double RS_ROOK_X[8] = {-0.4375, -0.3125, -0.1875, -0.0625,
+                                    0.0625,  0.1875,  0.3125,  0.4375};
+static const double RS_ROOK_Y[8] = {-0.1875, 0.4375, -0.0625, 0.3125,
+                                    -0.3125, 0.0625, -0.4375, 0.1875};
 
 static void rf_project_lit(int nverts, const double *restrict pos, const double *restrict nrm,
                            const uint32_t *restrict materials, const double *restrict m9,
@@ -59,7 +61,7 @@ static void rf_scan_tri(int tri_id, const double *va, const double *vb, const do
   const double x0 = va[0], py0 = va[1], x1 = vb[0], py1 = vb[1], x2 = vc[0], py2 = vc[1];
   const double oa = va[2], ob = vb[2], oc = vc[2];
   const double ua = va[3], ub = vb[3], uc = vc[3];
-  const double pad = fsaa ? 0.375 : 0.0;
+  const double pad = fsaa ? 0.4375 : 0.0;
   const double w_lim = (double)(width - 1);
   const double h_lim = (double)(height - 1);
   double       min_x = (x0 < x1) ? ((x0 < x2) ? x0 : x2) : ((x1 < x2) ? x1 : x2);
@@ -81,24 +83,42 @@ static void rf_scan_tri(int tri_id, const double *va, const double *vb, const do
   const double inv = 1.0 / area;
   const double e0x = x2 - x1, e0y = py2 - py1;
   const double e1x = x0 - x2, e1y = py0 - py2;
-  const int    ns = fsaa ? 4 : 1;
+  const int    ns = fsaa ? 8 : 1;
+  const double pad0 = (fabs(e0x) + fabs(e0y)) * pad * inv + 1e-9;
+  const double pad1 = (fabs(e1x) + fabs(e1y)) * pad * inv + 1e-9;
+  const double pad2 = (fabs(e0x + e1x) + fabs(e0y + e1y)) * pad * inv + 1e-9;
+  double       r0s[8], r1s[8];
 
   for (int py = lo_y; py <= hi_y; py++)
   {
     const size_t row = (size_t)py * (size_t)width;
+    const double rc0 = e0x * ((double)py - py1);
+    const double rc1 = e1x * ((double)py - py2);
+    for (int s = 0; s < ns; s++)
+    {
+      const double qy = (double)py + (fsaa ? RS_ROOK_Y[s] : 0.0);
+      r0s[s] = e0x * (qy - py1);
+      r1s[s] = e1x * (qy - py2);
+    }
     for (int px = lo_x; px <= hi_x; px++)
     {
+      const double wc0 = (rc0 - e0y * ((double)px - x1)) * inv;
+      const double wc1 = (rc1 - e1y * ((double)px - x2)) * inv;
+      const double wc2 = (1.0 - wc0) - wc1;
+      if (wc0 < -pad0 || wc1 < -pad1 || wc2 < -pad2)
+      {
+        continue;
+      }
       const size_t base = (row + (size_t)px) * (size_t)ns;
       for (int s = 0; s < ns; s++)
       {
         const double qx = (double)px + (fsaa ? RS_ROOK_X[s] : 0.0);
-        const double qy = (double)py + (fsaa ? RS_ROOK_Y[s] : 0.0);
-        const double w0 = (e0x * (qy - py1) - e0y * (qx - x1)) * inv;
-        const double w1 = (e1x * (qy - py2) - e1y * (qx - x2)) * inv;
+        const double w0 = (r0s[s] - e0y * (qx - x1)) * inv;
+        const double w1 = (r1s[s] - e1y * (qx - x2)) * inv;
         const double w2 = (1.0 - w0) - w1;
         if (w0 >= 0.0 && w1 >= 0.0 && w2 >= 0.0)
         {
-          const float zt = (float)((w0 * ua + w1 * ub) + w2 * uc);
+          const float  zt = (float)((w0 * ua + w1 * ub) + w2 * uc);
           const size_t si = base + (size_t)s;
           if (zt > zbuf[si])
           {
@@ -219,10 +239,10 @@ static void rf_resolve_pixel(size_t pix, int ns, const int32_t *restrict idx,
                              double *restrict out_depth, uint8_t *restrict out_rgba)
 {
   const size_t base = pix * (size_t)ns;
-  int          any_hits = 0, best_s = -1, sec_s = -1;
-  float        best_o = 0.0f, sec_o = 0.0f;
-  int          sum_r = 0, sum_g = 0, sum_b = 0;
-  uint8_t      h_arr[4] = {255u, 255u, 255u, 255u};
+  int          any_hits = 0, best_s = -1;
+  float        best_o = 0.0f;
+  double       sum_r = 0.0, sum_g = 0.0, sum_b = 0.0;
+  uint8_t      h_arr[8] = {255u, 255u, 255u, 255u, 255u, 255u, 255u, 255u};
 
   for (int s = 0; s < ns; s++)
   {
@@ -236,39 +256,35 @@ static void rf_resolve_pixel(size_t pix, int ns, const int32_t *restrict idx,
     const float oo = obuf[si];
     if (oo > best_o)
     {
-      sec_o = best_o;
-      sec_s = best_s;
       best_o = oo;
       best_s = s;
-    }
-    else if (oo > sec_o)
-    {
-      sec_o = oo;
-      sec_s = s;
     }
     const uint32_t raw = (uint32_t)tid;
     const int      swapped = (int)(raw & 1u);
     const size_t   to = (size_t)(raw >> 1u) * 3u;
-    const int    ia = (int)idx[to];
-    const int    ib = (int)idx[to + (swapped ? 2u : 1u)];
-    const int    ic = (int)idx[to + (swapped ? 1u : 2u)];
-    const double w0 = (double)bbuf[si * 2u], w1 = (double)bbuf[si * 2u + 1u];
-    const double w2 = (1.0 - w0) - w1;
-    const double *va = vbuf + (size_t)ia * 7u;
-    const double *vb = vbuf + (size_t)ib * 7u;
-    const double *vc = vbuf + (size_t)ic * 7u;
-    const double  nx = (w0 * va[4] + w1 * vb[4]) + w2 * vc[4];
-    const double  ny = (w0 * va[5] + w1 * vb[5]) + w2 * vc[5];
-    const double  nz = (w0 * va[6] + w1 * vb[6]) + w2 * vc[6];
-    const double  u = (w0 * uv[(size_t)ia * 2u] + w1 * uv[(size_t)ib * 2u]) +
-                      w2 * uv[(size_t)ic * 2u];
-    const double  v = (w0 * uv[(size_t)ia * 2u + 1u] + w1 * uv[(size_t)ib * 2u + 1u]) +
-                      w2 * uv[(size_t)ic * 2u + 1u];
-    uint8_t       rgba4[4];
+    const int      ia = (int)idx[to];
+    const int      ib = (int)idx[to + (swapped ? 2u : 1u)];
+    const int      ic = (int)idx[to + (swapped ? 1u : 2u)];
+    const double   w0 = (double)bbuf[si * 2u], w1 = (double)bbuf[si * 2u + 1u];
+    const double   w2 = (1.0 - w0) - w1;
+    const double  *va = vbuf + (size_t)ia * 7u;
+    const double  *vb = vbuf + (size_t)ib * 7u;
+    const double  *vc = vbuf + (size_t)ic * 7u;
+    const double   nx = (w0 * va[4] + w1 * vb[4]) + w2 * vc[4];
+    const double   ny = (w0 * va[5] + w1 * vb[5]) + w2 * vc[5];
+    const double   nz = (w0 * va[6] + w1 * vb[6]) + w2 * vc[6];
+    const double   u = (w0 * uv[(size_t)ia * 2u] + w1 * uv[(size_t)ib * 2u]) +
+                       w2 * uv[(size_t)ic * 2u];
+    const double   v = (w0 * uv[(size_t)ia * 2u + 1u] + w1 * uv[(size_t)ib * 2u + 1u]) +
+                       w2 * uv[(size_t)ic * 2u + 1u];
+    uint8_t        rgba4[4];
     rf_shade_sample(nx, ny, nz, u, v, materials[ia], key3, fill3, half3, pal12, rgba4);
-    sum_r += (int)rgba4[0];
-    sum_g += (int)rgba4[1];
-    sum_b += (int)rgba4[2];
+    const double   cr = (double)rgba4[0] * (1.0 / 255.0);
+    const double   cg = (double)rgba4[1] * (1.0 / 255.0);
+    const double   cb = (double)rgba4[2] * (1.0 / 255.0);
+    sum_r += cr * cr;
+    sum_g += cg * cg;
+    sum_b += cb * cb;
     h_arr[s] = rgba4[3];
   }
 
@@ -278,25 +294,39 @@ static void rf_resolve_pixel(size_t pix, int ns, const int32_t *restrict idx,
     memset(out_rgba + pix * 4u, 0, 4u);
     return;
   }
-  int fg_hits = 0;
+  int         fg_hits = 0, bg_s = best_s;
+  float       bg_o = 0.0f;
+  const float cut = best_o * 0.96f;
   for (int s = 0; s < ns; s++)
   {
-    if (tbuf[base + (size_t)s] >= 0 && obuf[base + (size_t)s] >= best_o * 0.96f)
+    const size_t si = base + (size_t)s;
+    if (tbuf[si] < 0)
+    {
+      continue;
+    }
+    const float oo = obuf[si];
+    if (oo >= cut)
     {
       fg_hits++;
     }
+    else if (oo > bg_o)
+    {
+      bg_o = oo;
+      bg_s = s;
+    }
   }
-  const int     rep_s = (ns == 4 && fg_hits == 1 && any_hits >= 2 && sec_s >= 0) ? sec_s : best_s;
+  const int     rep_s = (ns > 1 && fg_hits * 3 < any_hits && any_hits > fg_hits) ? bg_s : best_s;
   const uint8_t h_rep = h_arr[rep_s];
-  const int     miss = (ns == 4) ? ((4 - any_hits) * 4) : 0;
+  const int     miss = (ns == 8) ? ((8 - any_hits) * 2) : 0;
+  const double  inv_h = 1.0 / (double)any_hits;
   out_depth[pix] = (double)obuf[base + (size_t)rep_s];
-  out_rgba[pix * 4u] = (uint8_t)((sum_r * 2 + any_hits) / (2 * any_hits));
-  out_rgba[pix * 4u + 1u] = (uint8_t)((sum_g * 2 + any_hits) / (2 * any_hits));
-  out_rgba[pix * 4u + 2u] = (uint8_t)((sum_b * 2 + any_hits) / (2 * any_hits));
+  out_rgba[pix * 4u] = (uint8_t)(sqrt(sum_r * inv_h) * 255.0 + 0.5);
+  out_rgba[pix * 4u + 1u] = (uint8_t)(sqrt(sum_g * inv_h) * 255.0 + 0.5);
+  out_rgba[pix * 4u + 2u] = (uint8_t)(sqrt(sum_b * inv_h) * 255.0 + 0.5);
   out_rgba[pix * 4u + 3u] = (h_rep >= 240u) ? (uint8_t)(255 - miss) : (uint8_t)((int)h_rep + miss);
 }
 
-/** Rasterize indexed lit mesh with 4x RGSS (4-rooks) FSAA matching `gpu_lit.LitRaster`. */
+/** Rasterize indexed lit mesh with 8x N-rooks FSAA matching `gpu_lit.LitRaster`. */
 void rs_lit_mesh_fsaa(int nverts, const double *restrict pos, const double *restrict nrm,
                       const double *restrict uv, const uint32_t *restrict materials, int ntris,
                       const int32_t *restrict idx, const double *restrict m9,
@@ -312,7 +342,7 @@ void rs_lit_mesh_fsaa(int nverts, const double *restrict pos, const double *rest
   {
     return;
   }
-  const int    ns = fsaa ? 4 : 1;
+  const int    ns = fsaa ? 8 : 1;
   const size_t npix = (size_t)width * (size_t)height;
   const size_t nsub = npix * (size_t)ns;
   memset(zbuf, 0, nsub * sizeof(float));

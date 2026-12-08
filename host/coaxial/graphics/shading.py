@@ -66,22 +66,18 @@ DOT_AT = tuple((lane * 0.5 - 0.25, (y - 1.5) / 4.0, BRAILLE_BITS[lane][y])
 
 
 #: The darkest lit density, a share of the dots: the tone carries the light,
-#: the dots the shape. Rastered: 0.30-0.85 a brick wall (the braille box is
-#: narrower than the cell), 0.08-0.35 a dusting; 0.42 on the scanline
-#: face - 84 % of a lit row, only the darkest keeps gaps (0.35 and 0.5
-#: rastered beside it).
-DENSITY_FLOOR = 0.42
+#: the dots carry shape and shadow depth across all eight dots of each cell.
+DENSITY_FLOOR = 0.25
 
 
-#: And the brightest: above half the dots a lit raised part saturated into a
-#: solid block.
-DENSITY_CEIL = 0.5
+#: And the brightest: peak highlights open up to ~5.2 dots per cell on average
+#: without saturating flat faces into solid walls.
+DENSITY_CEIL = 0.65
 
 
-#: The face is scanlines: only these dot rows light, the density doubled
-#: along them. Scattered points read as grain; two rows
-#: always dark keep bricks out. Rastered beside the stipple.
-SCAN_ROWS = (0, 2)
+#: All four dot rows light through the 64 x 64 blue-noise mask, unlocking all
+#: 256 braille glyphs (U+2800..U+28FF) across the board face.
+SCAN_ROWS = (0, 1, 2, 3)
 
 
 #: The dots `_dots` samples, once: offset, bit, lane and row, SCAN_ROWS only.

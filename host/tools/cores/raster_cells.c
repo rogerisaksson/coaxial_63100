@@ -158,7 +158,6 @@ static void rs_braille_cell(int cx, int cy, int W, int H, const double *restrict
   uint8_t mask = 0u, hits = 0u;
   int     right_n = 0, left_n = 0, any_lead = 0;
   double  max_lit_d = 0.0;
-  int     cv_r = 0, cv_g = 0, cv_b = 0, cv_w = 0, cv_n = 0;
 
   for (int k = 0; k < 8; k++)
   {
@@ -171,14 +170,6 @@ static void rs_braille_cell(int cx, int cy, int W, int H, const double *restrict
     if (d > 0.0)
     {
       hits++;
-      if (lum > 0.004)
-      {
-        cv_r += sub_h * (int)cr_k[k];
-        cv_g += sub_h * (int)cg_k[k];
-        cv_b += sub_h * (int)cb_k[k];
-        cv_w += sub_h;
-        cv_n++;
-      }
       if (channels > 3 && hand < 208u)
       {
         right_n += (hand < 96u) ? 1 : 0;
@@ -206,26 +197,33 @@ static void rs_braille_cell(int cx, int cy, int W, int H, const double *restrict
       int edge = 0, lit_d = 0;
       if (!carved)
       {
+        const double lum_c = (lum < 0.0) ? 0.0 : ((lum > 1.0) ? 1.0 : lum);
+        const double keep = ((lum > 0.004) ? (0.28 + 0.72 * lum_c) : 0.0) *
+                            ((double)sub_h * (1.0 / 16.0));
         if (sub_h >= 8)
         {
           const int e0 = (s0 == 0.0 || (d - s0) > th), e1 = (s1 == 0.0 || (d - s1) > th);
           const int e2 = (s2 == 0.0 || (d - s2) > th), e3 = (s3 == 0.0 || (d - s3) > th);
           edge = (lum > 0.004) && (e0 || e1 || e2 || e3);
-          const double lum_c = (lum < 0.0) ? 0.0 : ((lum > 1.0) ? 1.0 : lum);
-          const double keep = ((lum > 0.004) ? (0.40 + 0.60 * lum_c) : 0.0) *
-                              ((double)sub_h * (1.0 / 16.0));
           lit_d = (!cell_alone) && (keep > rs_screen_thresh(x, y, hand, noise64));
         }
-        else if (lum > 0.004)
+        else
         {
-          const int re0 = (d0 == 0.0 || (d - d0) > th), re1 = (d1 == 0.0 || (d - d1) > th);
-          const int re2 = (d2 == 0.0 || (d - d2) > th), re3 = (d3 == 0.0 || (d - d3) > th);
-          const int pinched = (re0 && re1) || (re2 && re3);
-          const int near_s = (s0 > 0.0 && (d - s0) <= th && (s0 - d) <= th) ||
-                             (s1 > 0.0 && (d - s1) <= th && (s1 - d) <= th) ||
-                             (s2 > 0.0 && (d - s2) <= th && (s2 - d) <= th) ||
-                             (s3 > 0.0 && (d - s3) <= th && (s3 - d) <= th);
-          edge = pinched && ((sub_h >= 5) || (!near_s));
+          if (lum > 0.004)
+          {
+            const int re0 = (d0 == 0.0 || (d - d0) > th), re1 = (d1 == 0.0 || (d - d1) > th);
+            const int re2 = (d2 == 0.0 || (d - d2) > th), re3 = (d3 == 0.0 || (d - d3) > th);
+            const int pinched = (re0 && re1) || (re2 && re3);
+            const int near_s = (s0 > 0.0 && (d - s0) <= th && (s0 - d) <= th) ||
+                               (s1 > 0.0 && (d - s1) <= th && (s1 - d) <= th) ||
+                               (s2 > 0.0 && (d - s2) <= th && (s2 - d) <= th) ||
+                               (s3 > 0.0 && (d - s3) <= th && (s3 - d) <= th);
+            edge = pinched && ((sub_h >= 5) || (!near_s));
+          }
+          if (sub_h >= 4 && !cell_alone)
+          {
+            lit_d = (keep > noise64[(((size_t)y & 63u) << 6u) + ((size_t)x & 63u)]);
+          }
         }
       }
       if ((lit_d || edge) && lum > 0.004)
@@ -255,8 +253,7 @@ static void rs_braille_cell(int cx, int cy, int W, int H, const double *restrict
     out_rgb[2] = any_lead ? inks6[5] : (inks6[2] * shine);
     return;
   }
-  int          fg_r = 0, fg_g = 0, fg_b = 0, fg_w = 0, fg_n = 0;
-  int          bg_r = 0, bg_g = 0, bg_b = 0, bg_w = 0, bg_n = 0;
+  int          fg_w = 0, fg_n = 0, bg_w = 0, bg_n = 0;
   const double fg_cut = max_lit_d * 0.96;
   for (int k = 0; k < 8; k++)
   {
@@ -264,51 +261,87 @@ static void rs_braille_cell(int cx, int cy, int W, int H, const double *restrict
     {
       continue;
     }
-    const int w = sub_k[k];
     if (d_k[k] >= fg_cut)
     {
-      fg_r += w * (int)cr_k[k];
-      fg_g += w * (int)cg_k[k];
-      fg_b += w * (int)cb_k[k];
-      fg_w += w;
+      fg_w += sub_k[k];
       fg_n++;
     }
     else
     {
-      bg_r += w * (int)cr_k[k];
-      bg_g += w * (int)cg_k[k];
-      bg_b += w * (int)cb_k[k];
-      bg_w += w;
+      bg_w += sub_k[k];
       bg_n++;
     }
   }
-  int ch_r, ch_g, ch_b, ch_w, ch_n;
-  if (fg_n + bg_n > 0)
+  const int has_lit = (fg_n + bg_n > 0);
+  const int pick_fg = (bg_n == 0 || fg_n >= 2 || fg_w >= bg_w);
+  int       sel_k[8];
+  int       ref_k = -1, best_sub = -1;
+  for (int k = 0; k < 8; k++)
   {
-    if (bg_n == 0 || fg_n >= 2 || fg_w >= bg_w)
+    int sel = 0;
+    if (has_lit)
     {
-      ch_r = fg_r;
-      ch_g = fg_g;
-      ch_b = fg_b;
-      ch_w = fg_w;
-      ch_n = fg_n;
+      sel = blit_k[k] && (pick_fg ? (d_k[k] >= fg_cut) : (d_k[k] < fg_cut));
     }
     else
     {
-      ch_r = bg_r;
-      ch_g = bg_g;
-      ch_b = bg_b;
-      ch_w = bg_w;
-      ch_n = bg_n;
+      sel = (d_k[k] > 0.0 && lum_k[k] > 0.004);
+    }
+    sel_k[k] = sel;
+    if (sel && sub_k[k] > best_sub)
+    {
+      best_sub = sub_k[k];
+      ref_k = k;
     }
   }
-  else
+  int ch_r = 0, ch_g = 0, ch_b = 0, ch_w = 0, ch_n = 0;
+  if (ref_k >= 0)
   {
-    ch_r = cv_r;
-    ch_g = cv_g;
-    ch_b = cv_b;
-    ch_w = cv_w;
-    ch_n = cv_n;
+    const int rr = (int)cr_k[ref_k], rg = (int)cg_k[ref_k], rb = (int)cb_k[ref_k];
+    int       r1 = 0, g1 = 0, b1 = 0, w1 = 0, n1 = 0;
+    int       r2 = 0, g2 = 0, b2 = 0, w2 = 0, n2 = 0;
+    for (int k = 0; k < 8; k++)
+    {
+      if (!sel_k[k])
+      {
+        continue;
+      }
+      const int dr = (int)cr_k[k] - rr, dg = (int)cg_k[k] - rg, db = (int)cb_k[k] - rb;
+      const int dist = ((dr < 0) ? -dr : dr) + ((dg < 0) ? -dg : dg) + ((db < 0) ? -db : db);
+      const int w = sub_k[k];
+      if (dist <= 96)
+      {
+        r1 += w * (int)cr_k[k];
+        g1 += w * (int)cg_k[k];
+        b1 += w * (int)cb_k[k];
+        w1 += w;
+        n1++;
+      }
+      else
+      {
+        r2 += w * (int)cr_k[k];
+        g2 += w * (int)cg_k[k];
+        b2 += w * (int)cb_k[k];
+        w2 += w;
+        n2++;
+      }
+    }
+    if (w1 >= w2)
+    {
+      ch_r = r1;
+      ch_g = g1;
+      ch_b = b1;
+      ch_w = w1;
+      ch_n = n1;
+    }
+    else
+    {
+      ch_r = r2;
+      ch_g = g2;
+      ch_b = b2;
+      ch_w = w2;
+      ch_n = n2;
+    }
   }
   double br = 0.0, bg = 0.0, bb = 0.0;
   if (ch_w > 0)

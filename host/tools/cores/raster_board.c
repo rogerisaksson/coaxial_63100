@@ -354,20 +354,21 @@ void rs_paint_glow(int width, int height, const uint8_t *restrict cls,
   }
 }
 
-/** Halftone scanline dots and silhouette rim matching `paint._dots` and `paint._rim`. */
+/** Full 8-dot blue-noise halftone and silhouette rim matching `paint._dots` and `paint._rim`. */
 void rs_paint_dots_rim(int width, int height, const uint8_t *restrict cls,
                        const uint8_t *restrict reached, const double *restrict heat, int colour,
                        double lo, double hi, const int64_t *restrict noise64,
                        const int64_t *restrict rim_glyph, const int64_t *restrict glow_rgb,
                        int n_glow, int64_t *restrict glyph, int64_t *restrict tone)
 {
-  static const double  OX[4] = {-0.25, -0.25, 0.25, 0.25};
-  static const double  OY[4] = {-0.375, 0.125, -0.375, 0.125};
-  static const int64_t BIT[4] = {0x01, 0x04, 0x08, 0x20};
-  static const int     LANE[4] = {0, 0, 1, 1};
-  static const int     ROW[4] = {0, 2, 0, 2};
+  static const double  OX[8] = {-0.25, -0.25, -0.25, -0.25, 0.25, 0.25, 0.25, 0.25};
+  static const double  OY[8] = {-0.375, -0.125, 0.125, 0.375, -0.375, -0.125, 0.125, 0.375};
+  static const int64_t BIT[8] = {0x01, 0x02, 0x04, 0x40, 0x08, 0x10, 0x20, 0x80};
+  static const int     LANE[8] = {0, 0, 0, 0, 1, 1, 1, 1};
+  static const int     ROW[8] = {0, 1, 2, 3, 0, 1, 2, 3};
   const double         gain = (hi > lo) ? (1.0 / (hi - lo)) : 0.0;
   const double         top_heat = (double)(n_glow - 2);
+  const double         span = 0.65 - 0.25;
 
   for (int py = 0; py < height; py++)
   {
@@ -395,7 +396,7 @@ void rs_paint_dots_rim(int width, int height, const uint8_t *restrict cls,
                                    : (uok ? (h0 - heat[at - (size_t)width]) : 0.0));
         const double  base = (h0 - lo) * gain;
         int64_t       mask = 0;
-        for (int k = 0; k < 4; k++)
+        for (int k = 0; k < 8; k++)
         {
           if ((reach & BIT[k]) == 0)
           {
@@ -403,7 +404,7 @@ void rs_paint_dots_rim(int width, int height, const uint8_t *restrict cls,
           }
           double sh = base + (gx * OX[k] + gy * OY[k]) * gain;
           sh = (sh < 0.0) ? 0.0 : ((sh > 1.0) ? 1.0 : sh);
-          sh = (0.42 + 0.08 * sh) * 2.0;
+          sh = 0.25 + span * sh;
           if (sh > 1.0)
           {
             sh = 1.0;

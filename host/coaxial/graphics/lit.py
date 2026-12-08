@@ -308,9 +308,10 @@ def _braille_cells_py(depth, rgb, floor, over, alone, leaders, floor_ink, leader
     near_s = np.logical_or.reduce([(s > 0.0) & (np.abs(depth - s) <= thresh) for s in snb])
     edge = np.where(solid, any_e, covered & ((re[0] & re[1]) | (re[2] & re[3])) & ((sub_h >= 5) | ~near_s))
     edge &= ~carved & (lum > 0.004)
-    keep = (0.40 + 0.60 * np.clip(lum, 0.0, 1.0)) * (lum > 0.004) * (sub_h * (1.0 / 16.0))
+    keep = (0.28 + 0.72 * np.clip(lum, 0.0, 1.0)) * (lum > 0.004) * (sub_h * (1.0 / 16.0))
     mask = _mask(*depth.shape)
-    lit = solid & ~carved & (keep > (_screened(mask, hand) if rgb.shape[-1] > 3 else mask))
+    scr = _screened(mask, hand) if rgb.shape[-1] > 3 else mask
+    lit = ~carved & np.where(solid, keep > scr, covered & (sub_h >= 4) & (keep > mask))
     if alone is not None:
         lit &= ~up(cell(alone).any(axis=(1, 3)))
     body_lit = covered & (lit | edge) & (lum > 0.004)
@@ -319,21 +320,25 @@ def _braille_cells_py(depth, rgb, floor, over, alone, leaders, floor_ink, leader
     cells = (cell(on_dots) * bits).sum(axis=(1, 3)).astype(np.uint8)
     hits = cell(covered).sum(axis=(1, 3)).astype(np.uint8)
     lit_d = up(cell(np.where(body_lit, depth, 0.0)).max(axis=(1, 3)))
-    is_fg = body_lit & (depth >= lit_d * 0.96)
-    t_c = tone.astype(int).reshape(height, DOTS_Y, width, DOTS_X, 3)
-
-    def _sum(sel):
-        w = cell(np.where(sel, sub_h, 0))
-        return (t_c * w[..., None]).sum(axis=(1, 3)), w.sum(axis=(1, 3)), cell(sel).sum(axis=(1, 3))
-
-    fg_rgb, fg_w, fg_n = _sum(is_fg)
-    bg_rgb, bg_w, bg_n = _sum(body_lit & ~is_fg)
-    cv_rgb, cv_w, cv_n = _sum(covered & (lum > 0.004))
-    has_lit = (fg_n + bg_n) > 0
+    c8 = lambda a: cell(a).transpose(0, 2, 1, 3).reshape(height, width, 8)
+    is_fg, is_bg, cov_ok = c8(body_lit & (depth >= lit_d * 0.96)), c8(body_lit & (depth < lit_d * 0.96)), c8(covered & (lum > 0.004))
+    sub8 = c8(sub_h)
+    fg_n, bg_n = is_fg.sum(axis=-1), is_bg.sum(axis=-1)
+    fg_w, bg_w = np.where(is_fg, sub8, 0).sum(axis=-1), np.where(is_bg, sub8, 0).sum(axis=-1)
     pick = (bg_n == 0) | (fg_n >= 2) | (fg_w >= bg_w)
-    ch_rgb = np.where(has_lit[..., None], np.where(pick[..., None], fg_rgb, bg_rgb), cv_rgb)
-    ch_w = np.where(has_lit, np.where(pick, fg_w, bg_w), cv_w)
-    ch_n = np.where(has_lit, np.where(pick, fg_n, bg_n), cv_n)
+    sel = np.where(((fg_n + bg_n) > 0)[..., None], np.where(pick[..., None], is_fg, is_bg), cov_ok)
+    rgb8 = tone.astype(int).reshape(height, DOTS_Y, width, DOTS_X, 3).transpose(0, 2, 1, 3, 4).reshape(height, width, 8, 3)
+    ref_i = np.argmax(np.where(sel, sub8, -1), axis=-1)
+    ref_rgb = np.take_along_axis(rgb8, ref_i[..., None, None], axis=2)
+    c1 = sel & (np.abs(rgb8 - ref_rgb).sum(axis=-1) <= 96)
+    c2 = sel & ~c1
+    w1, w2 = np.where(c1, sub8, 0), np.where(c2, sub8, 0)
+    s1, s2 = w1.sum(axis=-1), w2.sum(axis=-1)
+    use1 = s1 >= s2
+    w_ch = np.where(use1[..., None], w1, w2)
+    ch_rgb = (rgb8 * w_ch[..., None]).sum(axis=2)
+    ch_w = np.where(use1, s1, s2)
+    ch_n = np.where(use1, c1.sum(axis=-1), c2.sum(axis=-1))
     ok_w = ch_w > 0
     mean = ch_rgb / np.where(ok_w, ch_w, 1)[..., None].astype(float)
     cov = ch_w / np.where(ok_w, 16 * ch_n, 1).astype(float)

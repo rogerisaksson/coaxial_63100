@@ -335,7 +335,7 @@ def terminal_parts(torso_at, neck_at, head_at):
 def render_terminal_head(pose, width, height, zoom=1.0, colour=True, lit_r=None):
     """Render interactive 3D head in Braille for `show_render.py --model head`."""
     from coaxial.draw.orientation import matrix
-    from coaxial.graphics import engine, lit
+    from coaxial.graphics import engine, fsaa, lit
     from coaxial.graphics.shapes import smooth
     from tools.render import face_built as fb, face_cranium as fc_mod
     ck = ('head_lit', fc_mod.cache_key())
@@ -363,6 +363,6 @@ def render_terminal_head(pose, width, height, zoom=1.0, colour=True, lit_r=None)
         _TERM_CACHE[ck] = got
     pos_c, nrm, uv, mat, idx, reach = _TERM_CACHE[ck]
     m, fine, c0 = matrix(pose), engine.fine(engine.camera(width, height, reach * 0.88, distance=2.6, zoom=zoom)), np.zeros(3, np.float32)
-    depth, rgba = (lit_r.raster(pos_c, nrm, uv, mat, idx, m, fine, c0, reach * 1.35) if lit_r is not None else lit.splat((pos_c, nrm, mat, uv), m, fine, c0))
+    depth, rgba = fsaa.raster_mesh(pos_c, nrm, uv, mat, idx, m, fine, c0, reach * 1.35, card=lit_r)
     return '\n'.join(lit.braille(depth, rgba, np.zeros_like(depth), width, height, colour)), int(len(idx))
 
