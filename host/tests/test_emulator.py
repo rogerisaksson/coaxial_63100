@@ -32,8 +32,8 @@ from tools.dev.focus import pick, run_groups, watchdog
 from tools.dev.suites import EMULATOR_GROUPS
 from tools.emu import protocol_emulator
 from tools.emu import world as worlds
-from tools.emu.emulator import (BOOT_ELF, ELF, FAITHFUL_MIPS, Emulator, Limb,
-                                find_renode)
+from tools.emu.emulator import (BOOT_ELF, ELF, FAITHFUL_MIPS, QUANTUM, Emulator,
+                                Limb, find_renode)
 from emulator_kit import one, run, stock_wbc
 
 AFE = worlds.AFE
@@ -111,17 +111,28 @@ def test_the_core_ticks_on_the_image(report, rig, emu):
     host = aero_kit.beside(rig.board.aero.lay(aero_kit.params()))
     asks = [(payload, reading) for payload in payloads for reading in readings]
     took, passes, apart, hz = {}, [], 0.0, 0
-    for again in range(16):
-        least = min(took.values(), default=0)
-        for k, (payload, reading) in enumerate(asks):
-            if again and took[k] <= least + 2:
-                continue
-            got = rig.board.aero.step(payload.pack(), reading)
-            ours = host.step(aero.payload(payload), aero_kit.read(got['read']))
-            took[k], hz = min(took.get(k, got['cycles']), got['cycles']), got['sysclk_hz']
-            passes.append(got['cycles'])
-            apart = max([apart, float(got['bound'] != ours.bound)]
-                        + [abs(a - b) for a, b in zip(got['thrust'], ours.thrust)])
+    # Renode's 500 us quantum divides the 1 ms SysTick evenly: TCP arrivals alias onto the same
+    # half-ms phase, locking a 289 us pass onto SysTick across retries. A coprime 370 us quantum
+    # sweeps the 1 ms cycle evenly without altering firmware timing or masking interrupts.
+    emu.command('pause')
+    emu.command('emulation SetGlobalQuantum "0.00037"')
+    emu.command('start')
+    try:
+        for again in range(16):
+            least = min(took.values(), default=0)
+            for k, (payload, reading) in enumerate(asks):
+                if again and took[k] <= least + 2:
+                    continue
+                got = rig.board.aero.step(payload.pack(), reading)
+                ours = host.step(aero.payload(payload), aero_kit.read(got['read']))
+                took[k], hz = min(took.get(k, got['cycles']), got['cycles']), got['sysclk_hz']
+                passes.append(got['cycles'])
+                apart = max([apart, float(got['bound'] != ours.bound)]
+                            + [abs(a - b) for a, b in zip(got['thrust'], ours.thrust)])
+    finally:
+        emu.command('pause')
+        emu.command('emulation SetGlobalQuantum "%s"' % QUANTUM)
+        emu.command('start')
     least = min(passes)
     over = [c - least for c in passes if c > least + 2]
     report.check('a pass of the core on the image costs the same whatever it is asked; its '
