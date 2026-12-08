@@ -11,7 +11,7 @@ typedef struct
 {
   double gb[WBC_PASS_MAX], gd[WBC_PASS_MAX];
   double gi[WBC_PASS_MAX], ji[WBC_PASS_MAX], al[WBC_PASS_MAX];
-  double gu[WBC_PASS_MAX], ju[WBC_PASS_MAX];
+  double gu[WBC_PASS_MAX], ju[WBC_PASS_MAX], dju[WBC_PASS_MAX];
 } wbc_link_tree_t;
 
 /* dclink._settled: the link's volts a step on along one of its packs' branches, a v + sink c(v)^2 = r */
@@ -24,16 +24,19 @@ static double settled(const wbc_steps_t *s, double a, double r, double sink)
   return (r - (sink * share) * share) / a;
 }
 
-/* Exact implicit Norton reduction from distal boards to central hub across all daisy-chain limbs. */
-static void sweep_backward(const wbc_steps_t *s, const double *i_mot, wbc_link_tree_t *t, double *g_out, double *j_out)
+/* Exact implicit Norton reduction from distal boards to central hub across all daisy-chain limbs,
+   carrying the exact linear hub sensitivity `dj_out` to per-board d-axis bleed. */
+static void sweep_backward(const wbc_steps_t *s, const double *i_mot, const double *i_sink, wbc_link_tree_t *t,
+                           double *g_out, double *j_out, double *dj_out)
 {
   const double           dt = s->step_s, inv_dt = 1.0 / dt;
   const double *restrict seg_r = s->link_seg_r, *restrict seg_l = s->link_seg_l;
+  const double *restrict stub_r = s->link_stub_r, *restrict stub_l = s->link_stub_l;
   const double *restrict r_in = s->link_r_in, *restrict l_in = s->link_l_in;
   const double *restrict c_bulk = s->link_c_bulk, *restrict r_bulk = s->link_r_bulk;
   const double *restrict c_damp = s->link_c_damp, *restrict r_damp = s->link_r_damp;
   const double *restrict c_emi = s->link_c_emi, *restrict g_div = s->link_g_div;
-  double                 g_bus = 0.0, j_bus = 0.0;
+  double                 g_bus = 0.0, j_bus = 0.0, dj_bus = 0.0;
 
   for (int b = 0; b < s->nchains; b++)
   {
@@ -41,7 +44,7 @@ static void sweep_backward(const wbc_steps_t *s, const double *i_mot, wbc_link_t
 
     if (len > 0)
     {
-      double g_down = 0.0, j_down = 0.0;
+      double g_down = 0.0, j_down = 0.0, dj_down = 0.0;
 
       for (int c = len - 1; c >= 0; c--)
       {
@@ -50,16 +53,20 @@ static void sweep_backward(const wbc_steps_t *s, const double *i_mot, wbc_link_t
         const double gd = c_damp[j] / (dt + r_damp[j] * c_damp[j]);
         const double g_int = gb + gd;
         const double j_int = (i_mot[j] - gb * s->link_v_bulk[j]) - gd * s->link_v_damp[j];
-        const double li_dt = l_in[j] * inv_dt;
-        const double alpha = 1.0 / (1.0 + (r_in[j] + li_dt) * g_int);
+        const double r_br = r_in[j] + stub_r[j];
+        const double l_br = l_in[j] + stub_l[j];
+        const double li_dt = l_br * inv_dt;
+        const double alpha = 1.0 / (1.0 + (r_br + li_dt) * g_int);
         const double ce_dt = c_emi[j] * inv_dt;
         const double g_port = (g_div[j] + ce_dt) + alpha * g_int;
         const double j_port = alpha * (j_int + (g_int * li_dt) * s->link_i_in[j]) - ce_dt * s->link_v_tap[j];
-        const double g_sub = g_port + g_down, j_sub = j_port + j_down;
+        const double dj_port = alpha * i_sink[j];
+        const double g_sub = g_port + g_down, j_sub = j_port + j_down, dj_sub = dj_port + dj_down;
         const double ls_dt = seg_l[j] * inv_dt;
         const double beta = 1.0 / (1.0 + (seg_r[j] + ls_dt) * g_sub);
         const double g_up = beta * g_sub;
         const double j_up = beta * (j_sub + (g_sub * ls_dt) * s->link_i_seg[j]);
+        const double dj_up = beta * dj_sub;
 
         t->gb[j] = gb;
         t->gd[j] = gd;
@@ -68,15 +75,19 @@ static void sweep_backward(const wbc_steps_t *s, const double *i_mot, wbc_link_t
         t->al[j] = alpha;
         t->gu[j] = g_up;
         t->ju[j] = j_up;
+        t->dju[j] = dj_up;
         g_down = g_up;
         j_down = j_up;
+        dj_down = dj_up;
       }
       g_bus = g_bus + g_down;
       j_bus = j_bus + j_down;
+      dj_bus = dj_bus + dj_down;
     }
   }
   *g_out = g_bus;
   *j_out = j_bus;
+  *dj_out = dj_bus;
 }
 
 /* Electro-thermal 2-RC battery + pack lead inductance + implicit hub solve. */
@@ -125,19 +136,23 @@ static double solve_battery(wbc_steps_t *s, double rest, double sink, double g_b
   return v_new;
 }
 
-/* Forward back-substitution from central hub to every board's connector, hot-swap stage, and RC banks. */
-static void sweep_forward(wbc_steps_t *s, int n, double v_new, const wbc_link_tree_t *t)
+/* Forward back-substitution from central hub to every board's connector, hot-swap stage, and RC banks,
+   distributing active d-axis bleed (`s2 * i_sink`) locally onto each board. */
+static void sweep_forward(wbc_steps_t *s, int n, double v_new, const wbc_link_tree_t *t, const double *i_sink,
+                          double s2)
 {
   const double           dt = s->step_s, inv_dt = 1.0 / dt;
   const double *restrict seg_r = s->link_seg_r, *restrict seg_l = s->link_seg_l;
+  const double *restrict stub_r = s->link_stub_r, *restrict stub_l = s->link_stub_l;
   const double *restrict r_in = s->link_r_in, *restrict l_in = s->link_l_in;
   const double *restrict c_bulk = s->link_c_bulk, *restrict r_bulk = s->link_r_bulk;
   const double *restrict c_damp = s->link_c_damp, *restrict r_damp = s->link_r_damp;
   const double *restrict g_div = s->link_g_div;
-  double                 i_seg[WBC_PASS_MAX] = {0.0}, i_in[WBC_PASS_MAX] = {0.0}, iseg2[WBC_PASS_MAX] = {0.0};
+  double                 i_seg[WBC_PASS_MAX] = {0.0}, i_in[WBC_PASS_MAX] = {0.0};
+  double                 iseg2[WBC_PASS_MAX] = {0.0}, iin2[WBC_PASS_MAX] = {0.0};
   double                 v_tap[WBC_PASS_MAX] = {0.0}, v_board[WBC_PASS_MAX] = {0.0};
   double                 v_bulk[WBC_PASS_MAX] = {0.0}, v_damp[WBC_PASS_MAX] = {0.0};
-  double                 board_w = 0.0, cable_w, v_min;
+  double                 board_w = 0.0, cable_w, v_min, v_max;
 
   for (int i = 0; i < n; i++)
   {
@@ -157,12 +172,15 @@ static void sweep_forward(wbc_steps_t *s, int n, double v_new, const wbc_link_tr
       for (int c = 0; c < len; c++)
       {
         const int    j = s->chain_idx[off + c];
-        const double i_s = t->gu[j] * v_prev + t->ju[j];
+        const double i_s = t->gu[j] * v_prev + (t->ju[j] + s2 * t->dju[j]);
         const double ls_dt = seg_l[j] * inv_dt;
         const double vt = v_prev - ((seg_r[j] + ls_dt) * i_s - ls_dt * s->link_i_seg[j]);
-        const double li_dt = l_in[j] * inv_dt;
-        const double i_b = t->al[j] * ((t->gi[j] * vt + t->ji[j]) + (t->gi[j] * li_dt) * s->link_i_in[j]);
-        const double vb = vt - ((r_in[j] + li_dt) * i_b - li_dt * s->link_i_in[j]);
+        const double r_br = r_in[j] + stub_r[j];
+        const double l_br = l_in[j] + stub_l[j];
+        const double li_dt = l_br * inv_dt;
+        const double i_b = t->al[j] * ((t->gi[j] * vt + (t->ji[j] + s2 * i_sink[j]))
+                                       + (t->gi[j] * li_dt) * s->link_i_in[j]);
+        const double vb = vt - ((r_br + li_dt) * i_b - li_dt * s->link_i_in[j]);
         const double i_bulk = t->gb[j] * (vb - s->link_v_bulk[j]);
         const double i_damp = t->gd[j] * (vb - s->link_v_damp[j]);
         const double p_bd = (((r_in[j] * (i_b * i_b) + r_bulk[j] * (i_bulk * i_bulk))
@@ -190,6 +208,7 @@ static void sweep_forward(wbc_steps_t *s, int n, double v_new, const wbc_link_tr
   for (int i = 0; i < n; i++)
   {
     iseg2[i] = i_seg[i] * i_seg[i];
+    iin2[i] = i_in[i] * i_in[i];
     s->link_i_seg[i] = i_seg[i];
     s->link_i_in[i] = i_in[i];
     s->link_v_tap[i] = v_tap[i];
@@ -197,28 +216,32 @@ static void sweep_forward(wbc_steps_t *s, int n, double v_new, const wbc_link_tr
     s->link_v_bulk[i] = v_bulk[i];
     s->link_v_damp[i] = v_damp[i];
   }
-  cable_w = wbc_dot(s->blas, seg_r, 1, iseg2, 1, n);
+  cable_w = wbc_dot(s->blas, seg_r, 1, iseg2, 1, n) + wbc_dot(s->blas, stub_r, 1, iin2, 1, n);
   v_min = s->link_v_board[0];
+  v_max = s->link_v_board[0];
   for (int i = 1; i < n; i++)
   {
     v_min = npminimum(v_min, s->link_v_board[i]);
+    v_max = npmaximum(v_max, s->link_v_board[i]);
   }
   s->link_v_min[0] = v_min;
+  s->link_v_max[0] = v_max;
   s->link_cable_w[0] = cable_w;
   s->link_cable_j[0] += cable_w * dt;
   s->link_board_w[0] = board_w;
   s->link_board_j[0] += board_w * dt;
 }
 
-void wbc_world_link_step(wbc_steps_t *s, int n, const double *i_mot, double v, double rest, double sink,
-                         double *v_new_out)
+void wbc_world_link_step(wbc_steps_t *s, int n, const double *i_mot, const double *i_sink, double rest,
+                         double *v_new_out, double *share_out)
 {
   wbc_link_tree_t tree = {0};
-  double          g_bus = 0.0, j_bus = 0.0, v_new;
+  double          g_bus = 0.0, j_bus = 0.0, dj_bus = 0.0, v_new, share;
 
-  (void)v;
-  sweep_backward(s, i_mot, &tree, &g_bus, &j_bus);
-  v_new = solve_battery(s, rest, sink, g_bus, j_bus);
-  sweep_forward(s, n, v_new, &tree);
+  sweep_backward(s, i_mot, i_sink, &tree, &g_bus, &j_bus, &dj_bus);
+  v_new = solve_battery(s, rest, dj_bus, g_bus, j_bus);
+  share = npclip((v_new - s->onset_v) / (s->clamp_v - s->onset_v), 0.0, 1.0);
+  sweep_forward(s, n, v_new, &tree, i_sink, share * share);
   *v_new_out = v_new;
+  *share_out = share;
 }

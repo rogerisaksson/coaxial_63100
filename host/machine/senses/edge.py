@@ -309,7 +309,7 @@ def buses(world):
             lib.wbh_sil_line(k, spec['length_m'], spec['z0_ohm'], spec['z_eff_ohm'], spec['prop_s'],
                              spec['r_ac_ohm_m'], spec['l_h_m'], spec['c_f_m'], spec['node_c_f'],
                              spec['term_ohm'], spec['v_launch'], spec['cm_min_v'], spec['cm_max_v'],
-                             spec['v_th'], spec['m_xtalk_h'])
+                             spec['v_th'], spec['m_xtalk_h'], spec['gamma_stub'])
         laid = world.limb_buses = tuple(LimbBus(k, name, jnts, lib) for k, (name, jnts) in enumerate(LIMBS))
         world._sil_drive = lib.wbh_sil_drive
         world._idx_cache = {}

@@ -1,11 +1,11 @@
-"""Declarative DC-bus and RS-485 cable impedance models derived from the robot's harness and geometry.
+"""Declarative 5-bus DC power and RS-485 harness impedance models derived from the robot's geometry.
 
-    dc = cables.dc_bus()        # per-limb daisy-chain DC power segments (R, L, C) and remote phase leads
-    rs = cables.rs485_buses()   # per-limb 120-ohm STP RS-485 transmission-line specs (Z_eff, prop_s, V_eye)
+    dc = cables.dc_bus()        # 5 routed daisy-chain DC trunks, per-board tap stubs, and phase leads
+    rs = cables.rs485_buses()   # 5 routed 120-ohm STP RS-485 links with millimeter PCB stubs and eye
 
-Every conductor area and insulation diameter comes from `materials.toml` (`[leads]`), every routed segment
-length from the standing pose's 3D board and pack positions (`figure`, `drives`), and every limb ordering
-from `routines.TYPES['gynoid'].body`.
+Conductor areas and hose minimum bend radii come from `materials.toml`, routed runs follow the
+standing kinematic skeleton (`figure`, `drives`, `hose_table`, `[releases]`, `[holds]`), and the
+five buses match `routines.TYPES['gynoid'].body`.
 """
 import functools
 import math
@@ -20,10 +20,13 @@ MU0 = 4.0e-7 * math.pi
 EPS0 = 8.8541878128e-12
 C_LIGHT = 299792458.0
 
-#: Harness routing slack factor across joint loops, minimum board-to-board hop (m), and go+return contact ohm.
-SLACK = 1.15
+#: Harness bend clearance along tubes, minimum board hop (m), and trunk splice / quick-release / lug ohms.
+ROUTE_SLACK = 1.08
 MIN_SEG_M = 0.025
-CONN_R_OHM = 0.004
+SPLICE_R_OHM = 0.002
+QR_CONN_R_OHM = 0.002
+LUG_R_OHM = 0.002
+COAX_PHASE_M = 0.035
 
 #: Relative permittivity of thin-wall power-pair insulation and twisted-pair shielded crosstalk mutual inductance.
 BUS_EPS_R = 2.3
@@ -33,10 +36,12 @@ PACK_LEAD_L_H = 3.0e-6
 LM5069_VREF_V = 2.5
 LM5069_SENSE_V = 0.055
 
-#: RS-485 STP nominal impedance, velocity factor, termination ohm, and THVD1450 transceiver bus parameters.
+#: RS-485 STP nominal impedance, velocity factor, termination ohm, 6 mm PCB stub, and THVD1450 specs (3 ns t_r).
 RS485_Z0_OHM = 120.0
 RS485_VF = 0.66
 RS485_TERM_OHM = 120.0
+RS485_STUB_M = 0.006
+THVD1450_TR_S = 3.0e-9
 THVD1450_NODE_C_F = 24.0e-12
 THVD1450_R_IN_OHM = 96000.0
 THVD1450_CM_MIN_V = -7.0
@@ -45,6 +50,9 @@ THVD1450_RX_TH_V = 0.20
 THVD1450_TX_LAUNCH_V = 2.1
 
 _LEADS = mechatronics.materials()['leads']
+#: Quarter-circle joint flex allowance from the PA12 corrugated hose minimum flex radius (`materials.toml [hoses]`).
+HOSE_MIN_R_M = float(mechatronics.materials()['hoses']['bus'][4])
+JOINT_FLEX_M = 0.5 * math.pi * HOSE_MIN_R_M
 
 #: Conductor cross-sections (mm^2) and outer diameters (m) from `materials.toml` `[leads]`.
 PHASE_MM2, PHASE_OD_M = float(_LEADS['phase'][0]), float(_LEADS['phase'][1])
@@ -83,7 +91,7 @@ def _dist(a, b):
 
 
 def _pack_hub(frames):
-    """DC-bus and RS-485 central hub position in standing pose: midpoint of torso pack mounts."""
+    """Battery pack midpoint in standing pose from torso `[pack].mounts`."""
     pack = mechatronics.robot().get('pack', {})
     mounts = pack.get('mounts', ())
     if not mounts:
@@ -93,32 +101,155 @@ def _pack_hub(frames):
     return (sum(p[0] for p in pts) * inv, sum(p[1] for p in pts) * inv, sum(p[2] for p in pts) * inv)
 
 
-def _motor_place(frames, joint):
-    """Standing-pose 3D position (m) of `joint`'s motor assembly."""
+def _hold_hub(frames, segment):
+    """Standing-pose `(segment, world_xyz)` of the first internal payload in `[holds][segment]`, else origin."""
+    rows = mechatronics.robot().get('holds', {}).get(segment, ())
+    if rows:
+        return segment, _world_point(frames, segment, tuple(figure.SCALE * float(v) for v in rows[0][1:4]))
+    return segment, frames[segment][0]
+
+
+def _frame_parents():
+    """Parent map across `figure.SEGMENTS` and intermediate multi-DOF stage frames."""
+    parents = {}
+    for name, parent, joints, *_ in figure.SEGMENTS:
+        prev = parent
+        for k, (j, _ax, _sg) in enumerate(joints):
+            if k < len(joints) - 1:
+                parents[j] = prev
+                prev = j
+        parents[name] = prev
+    return parents
+
+
+def _ancestors(frame, parents):
+    """Ancestor chain from `frame` up to root."""
+    out, cur = [], frame
+    while cur is not None:
+        out.append(cur)
+        cur = parents.get(cur)
+    return out
+
+
+def _seg_base(frame):
+    """Unsided segment basename (`left_thigh` -> `thigh`)."""
+    if frame.startswith('left_'):
+        return frame[5:]
+    if frame.startswith('right_'):
+        return frame[6:]
+    return frame
+
+
+def _motor_loc(frames, joint):
+    """Standing-pose `(frame, world_xyz)` of `joint`'s motor assembly."""
     where = drives.mount(joint)
     if where is not None:
-        return _world_point(frames, where[0], where[1])
+        return where[0], _world_point(frames, where[0], where[1])
     for name, parent, joints, offset, *_ in figure.SEGMENTS:
         for k, (j, _ax, _s) in enumerate(joints):
             if j == joint:
                 if k == 0 and parent is not None:
-                    return _world_point(frames, parent, offset)
-                return frames[name][0]
-    return frames['torso'][0]
+                    return parent, _world_point(frames, parent, offset)
+                return name, frames[name][0]
+    return 'torso', frames['torso'][0]
 
 
-def _board_place(frames, joint):
-    """Standing-pose 3D position (m) of `joint`'s inverter board (remote if in `drives.BOARDS`, else on motor)."""
+def _board_loc(frames, joint):
+    """Standing-pose `(frame, world_xyz)` of `joint`'s inverter board (remote if in `drives.BOARDS`, else coaxial)."""
     rem = drives.board(joint)
     if rem is not None:
-        return _world_point(frames, rem[0], rem[1])
-    return _motor_place(frames, joint)
+        return rem[0], _world_point(frames, rem[0], rem[1])
+    return _motor_loc(frames, joint)
 
 
-def rs485_metrics(length_m, node_count, term_ohm=RS485_TERM_OHM):
-    """Loaded RS-485 STP transmission-line impedance, delay, reflection, attenuation, and nominal eye height."""
+def _routed_path(frames, parents, hoses, releases, seg_a, pt_a, seg_b, pt_b):
+    """Kinematic skeleton-following cable run `(routed_m, raw_m, joints_crossed, has_qr)` between two points."""
+    anc_a, anc_b = _ancestors(seg_a, parents), _ancestors(seg_b, parents)
+    set_a = set(anc_a)
+    lca = next(x for x in anc_b if x in set_a)
+    up, cur = [], seg_a
+    while cur != lca:
+        up.append(cur)
+        cur = parents.get(cur)
+    down, cur = [], seg_b
+    while cur != lca:
+        down.append(cur)
+        cur = parents.get(cur)
+    down.reverse()
+    crossed = up + down
+    pivots = []
+    for f in crossed:
+        p = frames[f][0]
+        if not pivots or _dist(pivots[-1], p) > 1.0e-3:
+            pivots.append(p)
+    pts = [pt_a]
+    for p in pivots:
+        if _dist(pts[-1], p) > 1.0e-4:
+            pts.append(p)
+    if _dist(pts[-1], pt_b) > 1.0e-4:
+        pts.append(pt_b)
+    raw_m = sum(_dist(a, b) for a, b in zip(pts[:-1], pts[1:]))
+    jx = sum(1 for p in pivots if _dist(p, pt_a) > 5.0e-3 and _dist(p, pt_b) > 5.0e-3)
+    if jx == 0 and pivots:
+        jx = 1
+    routed = ROUTE_SLACK * raw_m + JOINT_FLEX_M * jx
+    for f in crossed:
+        base = _seg_base(f)
+        if base == 'shank' and 'knee' in hoses:
+            routed = max(routed, ROUTE_SLACK * raw_m + max(JOINT_FLEX_M, float(hoses['knee']['length']) - 0.065))
+        if base == 'forearm' and 'elbow' in hoses:
+            routed = max(routed, ROUTE_SLACK * raw_m + max(JOINT_FLEX_M, float(hoses['elbow']['length']) - 0.045))
+    has_qr = any(_seg_base(f) in releases for f in crossed)
+    return max(MIN_SEG_M, routed), raw_m, jx, has_qr
+
+
+def _dc_stub_m(joint):
+    """Per-board DC-bus tap stub length (m) from T-cross trunk splice to M4 screw terminals (`boards.py`/`tees.py`)."""
+    disc_m = drives.INVERTERS[drives.STACKS[drives.kind(joint)][2]][0]
+    if drives.board(joint) is not None:
+        return 0.35 * disc_m
+    if drives.kind(joint) in ('ankle', 'ankle_roll'):
+        return 0.60 * disc_m
+    return 0.50 * disc_m
+
+
+def _rs485_loop_m(joint, is_last):
+    """RS-485 in-and-out daisy-chain loop length (m) at dual JST-SH connectors (`RS485IN`/`RS485OUT`, no external stub)."""
+    if drives.passive(joint):
+        return 0.0
+    disc_m = drives.INVERTERS[drives.STACKS[drives.kind(joint)][2]][0]
+    drop = 0.20 * disc_m if drives.board(joint) is not None else 0.35 * disc_m
+    return drop if is_last else 2.0 * drop
+
+
+def _order_chain(frames, parents, hoses, releases, raw_boards, hub_seg, hub_pt, joints, rs_axis=False):
+    """Order `joints` monotonically outward from `hub_seg`, keeping `stack_on` twin discs adjacent."""
+    def key(j):
+        k = drives.kind(j)
+        spec = raw_boards.get(k)
+        base_k = spec.get('stack_on') if isinstance(spec, dict) else None
+        if base_k:
+            pref = j[:-len(k)] + base_k
+            ref_j = pref if pref in joints else (base_k if base_k in joints else j)
+        else:
+            ref_j = j
+        b_seg, b_pt = _board_loc(frames, ref_j)
+        r_m = _routed_path(frames, parents, hoses, releases, hub_seg, hub_pt, b_seg, b_pt)[0]
+        if rs_axis:
+            return (0 if b_seg == hub_seg else 1, round(r_m, 4), 1 if base_k else 0, joints.index(j))
+        depth = len(_ancestors(b_seg, parents)) - 1
+        return (1 if drives.passive(j) else 0, depth, round(r_m, 4), 1 if base_k else 0, joints.index(j))
+    return tuple(sorted(joints, key=key))
+
+
+def rs485_metrics(length_m, node_count, term_ohm=RS485_TERM_OHM, stub_m=RS485_STUB_M):
+    """Loaded RS-485 STP transmission-line impedance, delay, stub reflection, attenuation, and nominal eye height."""
     length = max(float(length_m), MIN_SEG_M)
-    c_load = (float(node_count) * THVD1450_NODE_C_F) / length
+    stub = max(float(stub_m), 0.0)
+    stub_c = stub * RS485_C_F_M
+    stub_l = stub * RS485_L_H_M
+    node_c = THVD1450_NODE_C_F + stub_c
+    c_load = (float(node_count) * node_c) / length
     c_eff = RS485_C_F_M + c_load
     z_eff = math.sqrt(RS485_L_H_M / c_eff)
     prop_s = length * math.sqrt(RS485_L_H_M * c_eff)
@@ -128,12 +259,15 @@ def rs485_metrics(length_m, node_count, term_ohm=RS485_TERM_OHM):
     atten = libm.exp(-alpha * length)
     ag = abs(gamma)
     div = (2.0 * term) / (term + z_eff) if (term + z_eff) > 0.0 else 0.0
-    v_eye_nom = THVD1450_TX_LAUNCH_V * atten * div * ((1.0 - ag) / (1.0 + ag))
+    rt_ratio = min(1.0, (2.0 * stub) / (RS485_VP_M_S * THVD1450_TR_S))
+    gamma_stub = (z_eff / (z_eff + 2.0 * RS485_Z0_OHM)) * rt_ratio
+    v_eye_nom = THVD1450_TX_LAUNCH_V * atten * div * ((1.0 - ag) / (1.0 + ag)) * (1.0 - gamma_stub)
     return {'length_m': length, 'nodes': int(node_count), 'z0_ohm': RS485_Z0_OHM, 'z_eff_ohm': z_eff,
             'prop_s': prop_s, 'r_ac_ohm_m': RS485_R_AC_OHM_M, 'l_h_m': RS485_L_H_M, 'c_f_m': RS485_C_F_M,
-            'node_c_f': THVD1450_NODE_C_F, 'term_ohm': term, 'gamma': gamma, 'atten': atten,
-            'v_launch': THVD1450_TX_LAUNCH_V, 'v_eye_nom': v_eye_nom, 'cm_min_v': THVD1450_CM_MIN_V,
-            'cm_max_v': THVD1450_CM_MAX_V, 'v_th': THVD1450_RX_TH_V, 'm_xtalk_h': M_XTALK_H_M * length}
+            'node_c_f': node_c, 'stub_m': stub, 'stub_c_f': stub_c, 'stub_l_h': stub_l, 'gamma_stub': gamma_stub,
+            'term_ohm': term, 'gamma': gamma, 'atten': atten, 'v_launch': THVD1450_TX_LAUNCH_V,
+            'v_eye_nom': v_eye_nom, 'cm_min_v': THVD1450_CM_MIN_V, 'cm_max_v': THVD1450_CM_MAX_V,
+            'v_th': THVD1450_RX_TH_V, 'm_xtalk_h': M_XTALK_H_M * length}
 
 
 def pack_lead_l_h():
@@ -184,57 +318,91 @@ def board_impedance(f_hz, name='coaxial_63100'):
 
 @functools.lru_cache(maxsize=1)
 def dc_bus():
-    """Per-limb DC-bus daisy-chain harness, remote phase-lead resistance, and per-board input impedance."""
+    """Five routed daisy-chain DC-bus trunks from the pelvis PDB, per-board tap stubs, phase leads, and board inputs."""
     frames = figure.frames(figure.stand(), (0.0, 0.0, 0.0), figure.IDENT)
-    hub = _pack_hub(frames)
+    robot = mechatronics.robot()
+    parents, hoses, releases = _frame_parents(), mechatronics.hose_table(), robot.get('releases', {})
+    raw_boards = robot.get('boards', {})
+    hub_seg, hub_pt = _hold_hub(frames, 'pelvis')
+    pack_feed_m = _routed_path(frames, parents, hoses, releases, 'torso', _pack_hub(frames), hub_seg, hub_pt)[0]
     joint_idx = {j: i for i, j in enumerate(figure.JOINTS)}
     n = len(figure.JOINTS)
-    seg_len, seg_r, seg_l, seg_c, phase_r = [0.0] * n, [0.0] * n, [0.0] * n, [0.0] * n, [0.0] * n
+    seg_len, seg_r, seg_l, seg_c = [0.0] * n, [0.0] * n, [0.0] * n, [0.0] * n
+    stub_len, stub_r, stub_l, stub_c = [0.0] * n, [0.0] * n, [0.0] * n, [0.0] * n
+    phase_len, phase_r = [0.0] * n, [0.0] * n
     r_in, l_in, c_bulk, r_bulk = [0.0] * n, [0.0] * n, [0.0] * n, [0.0] * n
     c_damp, r_damp, c_emi, g_div = [0.0] * n, [0.0] * n, [0.0] * n, [0.0] * n
-    chains, limb_names, limb_lengths = [], [], {}
+    chains, limb_names, limb_lengths, limb_stubs = [], [], {}, {}
     for limb in TYPES['gynoid'].body:
         limb_names.append(limb.name)
         driven = [j for j in limb.actuators if j in joint_idx and not drives.passive(j)]
-        idxs = tuple(joint_idx[j] for j in driven)
+        ordered = _order_chain(frames, parents, hoses, releases, raw_boards, hub_seg, hub_pt, driven)
+        idxs = tuple(joint_idx[j] for j in ordered)
         chains.append(idxs)
-        prev, total_m = hub, 0.0
-        for j, i in zip(driven, idxs):
-            pos = _board_place(frames, j)
-            ell = max(MIN_SEG_M, SLACK * _dist(prev, pos))
+        prev_seg, prev_pt, total_m, total_stub = hub_seg, hub_pt, 0.0, 0.0
+        for j, i in zip(ordered, idxs):
+            b_seg, b_pt = _board_loc(frames, j)
+            ell, _raw, _jx, has_qr = _routed_path(frames, parents, hoses, releases, prev_seg, prev_pt, b_seg, b_pt)
             seg_len[i] = ell
-            seg_r[i] = ell * BUS_R_OHM_M + CONN_R_OHM
+            seg_r[i] = ell * BUS_R_OHM_M + SPLICE_R_OHM + (QR_CONN_R_OHM if has_qr else 0.0)
             seg_l[i] = ell * BUS_L_H_M
             seg_c[i] = ell * BUS_C_F_M
             total_m += ell
-            prev = pos
+            prev_seg, prev_pt = b_seg, b_pt
+            st_m = _dc_stub_m(j)
+            stub_len[i] = st_m
+            stub_r[i] = st_m * BUS_R_OHM_M + LUG_R_OHM
+            stub_l[i] = st_m * BUS_L_H_M
+            stub_c[i] = st_m * BUS_C_F_M
+            total_stub += st_m
             st = board_input(drives.STACKS[drives.kind(j)][2])
             r_in[i], l_in[i] = st['r_in_ohm'], st['l_in_h']
             c_bulk[i], r_bulk[i] = st['c_bulk_f'], st['r_bulk_ohm']
             c_damp[i], r_damp[i] = st['c_damp_f'], st['r_damp_ohm']
             c_emi[i], g_div[i] = 2.0 * st['c_emi_f'], st['g_div_s']
             if drives.board(j) is not None:
-                m_pos = _motor_place(frames, j)
-                ph_m = max(MIN_SEG_M, SLACK * _dist(pos, m_pos))
-                phase_r[i] = 1.5 * (RHO_CU / PHASE_MM2) * ph_m
+                m_seg, m_pt = _motor_loc(frames, j)
+                ph_m = _routed_path(frames, parents, hoses, releases, b_seg, b_pt, m_seg, m_pt)[0]
+            else:
+                ph_m = COAX_PHASE_M
+            phase_len[i] = ph_m
+            phase_r[i] = 1.5 * (RHO_CU / PHASE_MM2) * ph_m
         limb_lengths[limb.name] = total_m
+        limb_stubs[limb.name] = total_stub
     return {'limbs': tuple(limb_names), 'chains': tuple(chains), 'limb_m': limb_lengths,
-            'total_m': sum(limb_lengths.values()), 'pack_l_h': pack_lead_l_h(),
+            'limb_stub_m': limb_stubs, 'pack_feed_m': pack_feed_m, 'total_m': sum(limb_lengths.values()),
+            'total_stub_m': sum(limb_stubs.values()), 'pack_l_h': pack_lead_l_h(),
             'seg_m': tuple(seg_len), 'seg_r': tuple(seg_r), 'seg_l': tuple(seg_l), 'seg_c': tuple(seg_c),
-            'phase_r': tuple(phase_r), 'r_in': tuple(r_in), 'l_in': tuple(l_in),
+            'stub_m': tuple(stub_len), 'stub_r': tuple(stub_r), 'stub_l': tuple(stub_l), 'stub_c': tuple(stub_c),
+            'phase_m': tuple(phase_len), 'phase_r': tuple(phase_r), 'r_in': tuple(r_in), 'l_in': tuple(l_in),
             'c_bulk': tuple(c_bulk), 'r_bulk': tuple(r_bulk), 'c_damp': tuple(c_damp), 'r_damp': tuple(r_damp),
-            'c_emi': tuple(c_emi), 'g_div': tuple(g_div),
-            'link_f': sum(c_bulk) + sum(c_damp)}
+            'c_emi': tuple(c_emi), 'g_div': tuple(g_div), 'link_f': sum(c_bulk) + sum(c_damp)}
 
 
 @functools.lru_cache(maxsize=1)
 def rs485_buses():
-    """Tuple of per-limb RS-485 transmission-line specs in `routines.TYPES['gynoid'].body` order."""
+    """Five routed RS-485 transmission-line specs from the torso compute hub in `TYPES['gynoid'].body` order."""
+    frames = figure.frames(figure.stand(), (0.0, 0.0, 0.0), figure.IDENT)
+    robot = mechatronics.robot()
+    parents, hoses, releases = _frame_parents(), mechatronics.hose_table(), robot.get('releases', {})
+    raw_boards = robot.get('boards', {})
+    hub_seg, hub_pt = _hold_hub(frames, 'torso')
     dc = dc_bus()
     out = []
     for name, limb in zip(dc['limbs'], TYPES['gynoid'].body):
-        nodes = len([j for j in limb.actuators if j in figure.JOINTS])
-        spec = rs485_metrics(dc['limb_m'][name], nodes)
+        nodes = [j for j in limb.actuators if j in figure.JOINTS]
+        ordered = _order_chain(frames, parents, hoses, releases, raw_boards, hub_seg, hub_pt, nodes,
+                               rs_axis=(name == 'axis'))
+        prev_seg, prev_pt, trunk_m, loop_m = hub_seg, hub_pt, 0.0, 0.0
+        for idx, j in enumerate(ordered):
+            b_seg, b_pt = _board_loc(frames, j)
+            trunk_m += _routed_path(frames, parents, hoses, releases, prev_seg, prev_pt, b_seg, b_pt)[0]
+            loop_m += _rs485_loop_m(j, idx == len(ordered) - 1)
+            prev_seg, prev_pt = b_seg, b_pt
+        spec = rs485_metrics(trunk_m + loop_m, len(nodes), stub_m=RS485_STUB_M)
         spec['name'] = name
+        spec['trunk_m'] = trunk_m
+        spec['loop_m'] = loop_m
+        spec['m_xtalk_h'] = M_XTALK_H_M * min(dc['limb_m'][name], trunk_m)
         out.append(spec)
     return tuple(out)

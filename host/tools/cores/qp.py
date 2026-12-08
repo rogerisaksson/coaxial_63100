@@ -50,10 +50,13 @@ def solve(H, g, A, b, warm=(), most=None):
     nwarm = len(warm)
     rows = np.ascontiguousarray(list(warm), _I32) if nwarm else _ZERO_I32
     need = n + m + 1
-    if len(_SCRATCH[0]) < need:
-        _SCRATCH[0] = np.zeros(need, dtype=_I32)
-        _SCRATCH[1] = np.zeros(need, dtype=_F64)
-    act, u = _SCRATCH[0], _SCRATCH[1]
+    if need <= 4096:
+        if len(_SCRATCH[0]) < need:
+            _SCRATCH[0] = np.zeros(need, dtype=_I32)
+            _SCRATCH[1] = np.zeros(need, dtype=_F64)
+        act, u = _SCRATCH[0], _SCRATCH[1]
+    else:
+        act, u = np.zeros(need, dtype=_I32), np.zeros(need, dtype=_F64)
     x = np.zeros(n, dtype=_F64)
     _NACT.value = 0
     fn, blas_at = _typed()

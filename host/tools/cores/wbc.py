@@ -243,7 +243,7 @@ def typed(lib):
     lib.wbh_sil_stats.argtypes = [i, _vp, _vp]
     lib.wbh_sil_noise.argtypes, lib.wbh_sil_burst.argtypes, lib.wbh_sil_off.argtypes = [d, i], [i, i], [_vp]
     lib.wbh_sil_stalest.argtypes, lib.wbh_sil_stalest.restype = [_vp], i
-    lib.wbh_sil_line.argtypes = [i] + [d] * 14
+    lib.wbh_sil_line.argtypes = [i] + [d] * 15
     lib.wbh_sil_couple.argtypes = [_vp, i, d, d, d]
     lib.wbh_sil_terminate.argtypes = [i, d]
     lib.wbh_sil_health.argtypes = [i, _vp]

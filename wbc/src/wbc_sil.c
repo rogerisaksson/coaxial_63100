@@ -71,6 +71,7 @@ typedef struct
   double             cm_max_v;
   double             v_th;
   double             m_xtalk_h;
+  double             gamma_stub;
   double             i_prev;
 } wbc_sil_bus_t;
 
@@ -180,7 +181,7 @@ static void sil_recompute_eye(wbc_sil_bus_t *bus)
 
   bus->gamma = gamma;
   bus->atten = atten;
-  bus->v_eye_nom = bus->v_launch * atten * div * ((1.0 - ag) / (1.0 + ag));
+  bus->v_eye_nom = bus->v_launch * atten * div * ((1.0 - ag) / (1.0 + ag)) * (1.0 - bus->gamma_stub);
   bus->v_eye = bus->v_eye_nom;
 }
 
@@ -531,7 +532,8 @@ void wbc_sil_off(wbc_world_t *w)
 
 void wbc_sil_line(int bus_id, double length_m, double z0_ohm, double z_eff_ohm, double prop_s,
                   double r_ac_ohm_m, double l_h_m, double c_f_m, double node_c_f, double term_ohm,
-                  double v_launch, double cm_min_v, double cm_max_v, double v_th, double m_xtalk_h)
+                  double v_launch, double cm_min_v, double cm_max_v, double v_th, double m_xtalk_h,
+                  double gamma_stub)
 {
   wbc_sil_bus_t *bus;
 
@@ -555,6 +557,7 @@ void wbc_sil_line(int bus_id, double length_m, double z0_ohm, double z_eff_ohm, 
   bus->cm_max_v = cm_max_v;
   bus->v_th = v_th;
   bus->m_xtalk_h = m_xtalk_h;
+  bus->gamma_stub = gamma_stub;
   bus->i_prev = 0.0;
   bus->line_set = 1;
   sil_recompute_eye(bus);

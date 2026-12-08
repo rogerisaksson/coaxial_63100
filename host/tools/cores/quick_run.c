@@ -207,7 +207,15 @@ static PyObject *reached(PyObject *args, Py_ssize_t k, PyObject *path)
       a = x;
     }
   }
-  return owned_a != NULL ? owned_a : Py_NewRef(a);
+  if (owned_a != NULL)
+  {
+    if (a == owned_a)
+      return owned_a;
+    Py_INCREF(a);
+    Py_DECREF(owned_a);
+    return a;
+  }
+  return Py_NewRef(a);
 }
 
 /* Pure-C fast path for np.array_equal on native C-contiguous same-dtype ndarrays: 1 equal, 0 differ, -1 fallback. */

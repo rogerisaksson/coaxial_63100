@@ -670,10 +670,11 @@ API void wbh_sil_off(wbc_world_t *w)
 
 API void wbh_sil_line(int bus_id, double length_m, double z0_ohm, double z_eff_ohm, double prop_s,
                       double r_ac_ohm_m, double l_h_m, double c_f_m, double node_c_f, double term_ohm,
-                      double v_launch, double cm_min_v, double cm_max_v, double v_th, double m_xtalk_h)
+                      double v_launch, double cm_min_v, double cm_max_v, double v_th, double m_xtalk_h,
+                      double gamma_stub)
 {
   wbc_sil_line(bus_id, length_m, z0_ohm, z_eff_ohm, prop_s, r_ac_ohm_m, l_h_m, c_f_m, node_c_f, term_ohm,
-               v_launch, cm_min_v, cm_max_v, v_th, m_xtalk_h);
+               v_launch, cm_min_v, cm_max_v, v_th, m_xtalk_h, gamma_stub);
 }
 
 API void wbh_sil_couple(const wbc_world_t *w, int bus_id, double cm_v, double i_limb, double dt)

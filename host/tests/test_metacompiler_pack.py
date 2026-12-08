@@ -149,7 +149,7 @@ TWIN = '\n'.join((
     '        w.advance()',
     '    apart += any(a.link[n].tobytes() != b.link[n].tobytes() for n in ("v", "peak", "bled", "id", "left", '
     '"v_rc1", "v_rc2", "v_hyst", "temp_c", "r_eff", "i_pack", "v_tap", "v_board", "v_bulk", "v_damp", '
-    '"i_in", "v_min", "cable_w", "cable_j", "board_w", "board_j", "cm_v", "i_limb", "i_seg"))',
+    '"i_in", "v_min", "v_max", "cable_w", "cable_j", "board_w", "board_j", "cm_v", "i_limb", "i_seg"))',
     'print(json.dumps({"apart": apart, "in_c": a._steps is not None, "left": float(a.link["left"]),',
     '    "charged": battery.CHARGED, "peak": float(a.link["peak"]), "bled": float(a.link["bled"]),',
     '    "onset": dclink.ONSET_V, "clamp": dclink.CLAMP_V, "pieces": len(a.link["knot"])}))'))

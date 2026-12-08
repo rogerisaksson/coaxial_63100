@@ -340,7 +340,8 @@ void wbc_sil_off(wbc_world_t *w);
 /** Configure RS-485 transmission-line impedance parameters on bus `bus_id` (`machine.body.cables`). */
 void wbc_sil_line(int bus_id, double length_m, double z0_ohm, double z_eff_ohm, double prop_s,
                   double r_ac_ohm_m, double l_h_m, double c_f_m, double node_c_f, double term_ohm,
-                  double v_launch, double cm_min_v, double cm_max_v, double v_th, double m_xtalk_h);
+                  double v_launch, double cm_min_v, double cm_max_v, double v_th, double m_xtalk_h,
+                  double gamma_stub);
 /** Couple DC-bus return-path common-mode voltage and limb trunk current onto bus `bus_id` for `dt` s. */
 void wbc_sil_couple(const wbc_world_t *w, int bus_id, double cm_v, double i_limb, double dt);
 /** Set bus `bus_id` termination resistance (ohm; 120 nominal, 1e9 open, 0 short) and update eye height. */

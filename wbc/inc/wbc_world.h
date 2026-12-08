@@ -109,7 +109,6 @@ typedef struct
   const double          *link_kt;    /**< each drive's N m an amp, its board's ohm, its peak amps, its copper's loss */
   const double          *link_ohm;
   const double          *link_amps;
-  const double          *link_loss;
   double                *link_left;  /**< the share of the packs' charge in them (0-d), in and out */
   const double          *link_knot;  /**< each piece of the packs' rest curve: its start, its span, its slope V a share (knots) */
   const double          *link_span;
@@ -128,6 +127,8 @@ typedef struct
   const double          *link_aux_w;
   const double          *link_seg_r;
   const double          *link_seg_l;
+  const double          *link_stub_r;  /**< per-board DC-bus tap stub R/L off T-cross trunk splice (n) */
+  const double          *link_stub_l;
   const double          *link_r_in;    /**< per-board input stage (hot_swap.asc): R_in, L_in, bulk/damp RC, EMI, div */
   const double          *link_l_in;
   const double          *link_c_bulk;
@@ -143,6 +144,7 @@ typedef struct
   double                *link_v_bulk;
   double                *link_v_damp;
   double                *link_v_min;
+  double                *link_v_max;
   double                *link_cable_w;
   double                *link_cable_j;
   double                *link_board_w;
@@ -156,10 +158,8 @@ typedef struct
   const unsigned char   *hands;
   wbc_boxes_t           *boxes;      /**< the robot's gearboxes where any is stepped (`World.sprung`); NULL rigid */
   wbc_stuck_t           *stuck;      /**< the world's contacts' slips (machine.world.stiction); NULL MuJoCo's rows */
-  double                 house_w;    /**< the robot's boards' housekeeping and switching, W */
-  double                 onset_v;    /**< the link's bleed onset and clamp, V; its capacitance, F */
+  double                 onset_v;    /**< the link's bleed onset and clamp, V */
   double                 clamp_v;
-  double                 link_f;
   double                 pack_v;     /**< the robot's packs' rest curve's foot, V, their ohm, lead L and charge, A */
   double                 pack_ohm;
   double                 pack_l_h;
@@ -206,9 +206,9 @@ void wbc_world_contacts_after(wbc_steps_t *s);
 void wbc_world_rest_after(wbc_steps_t *s);
 void wbc_world_after(wbc_steps_t *s);
 
-/** Implicit Norton tree sweep + 2-RC electro-thermal battery helper (wbc_link.c). */
-void wbc_world_link_step(wbc_steps_t *s, int n, const double *i_mot, double v, double rest, double sink,
-                         double *v_new_out);
+/** Implicit Norton tree sweep + 2-RC electro-thermal battery + distributed per-board bleed helper (wbc_link.c). */
+void wbc_world_link_step(wbc_steps_t *s, int n, const double *i_mot, const double *i_sink, double rest,
+                         double *v_new_out, double *share_out);
 
 /** Whether any of MuJoCo's contacts now pairs a geom `a` marks with one `b` marks under `below` m up
     (wbc_pass_paired on its data's contacts). */

@@ -90,6 +90,8 @@ def _evaded(M, J, act, free, short):
     key = (k, f)
     buf = _EVADE_BUF.get(key)
     if buf is None:
+        if len(_EVADE_BUF) >= 64:
+            _EVADE_BUF.clear()
         H, g_vec, A, b_vec = (np.zeros((f + k, f + k)), np.zeros(f + k),
                               np.zeros((2 * (k + f), f + k)), np.zeros(2 * (k + f)))
         spill = -np.eye(k)

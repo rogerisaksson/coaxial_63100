@@ -164,9 +164,113 @@ def test_servo_motion_efficiency_bridge_losses_rotor_speed_and_eye_servos(r):
             got['p_eye'] > 3.0 and got['head_v'][1] < got['head_v'][0] and got['axis_i'][1] > got['axis_i'][0], got)
 
 
+def test_five_bus_conservation_kcl_kvl_power_and_distributed_bleed(r):
+    """Controlled loads across all five DC buses obey exact KCL, KVL, power, and Coulomb conservation at
+    the battery, share cross-limb regen through the hub, and distribute d-axis overvoltage bleed locally on
+    each board so hub KCL holds to machine precision even under heavy braking."""
+    got = _bus_told('import numpy as np\n'
+                    'from machine.body import battery, dclink, figure\n'
+                    'n, dt, vadr, z = len(figure.JOINTS), 0.001, np.arange(len(figure.JOINTS)), np.zeros(len(figure.JOINTS))\n'
+                    'kcl_single, kvl_single = 0.0, 0.0\n'
+                    'for ch in dclink.CHAINS:\n'
+                    '    lk = dclink.laid()\n'
+                    '    lk["aux_w"][ch[-1]] = 500.0\n'
+                    '    for _ in range(150):\n'
+                    '        dclink.step(lk, z, z, vadr, dt)\n'
+                    '    kcl_single = max(kcl_single, abs(float(lk["i_pack"]) - float(np.sum(lk["i_limb"]))))\n'
+                    '    drop = float(lk["v"]) - float(lk["v_tap"][ch[-1]])\n'
+                    '    pred = sum(float(lk["seg_r"][j] * lk["i_seg"][j]) for j in ch)\n'
+                    '    kvl_single = max(kvl_single, abs(drop - pred))\n'
+                    'l5 = dclink.laid()\n'
+                    'for ch in dclink.CHAINS:\n'
+                    '    l5["aux_w"][ch[-1]] = 400.0\n'
+                    'soc0, ah_int = float(l5["left"]), 0.0\n'
+                    'for _ in range(500):\n'
+                    '    dclink.step(l5, z, z, vadr, dt)\n'
+                    '    ah_int += float(l5["i_pack"]) * dt / 3600.0\n'
+                    'p_pack = float(l5["v"]) * float(l5["i_pack"])\n'
+                    'p_nodes = float(np.sum((l5["house_j"] + l5["sw_a"] * l5["v_board"]) + l5["aux_w"]))\n'
+                    'p_err = abs(p_pack - (p_nodes + float(l5["cable_w"]) + float(l5["board_w"])))\n'
+                    'soc_rel = abs((soc0 - float(l5["left"])) - ah_int / battery.AH) / (ah_int / battery.AH)\n'
+                    'kcl_5 = abs(float(l5["i_pack"]) - float(np.sum(l5["i_limb"])))\n'
+                    'lb = dclink.laid()\n'
+                    'for ch in dclink.CHAINS:\n'
+                    '    lb["aux_w"][ch[-1]] = -1200.0\n'
+                    'for _ in range(200):\n'
+                    '    dclink.step(lb, z, z, vadr, dt)\n'
+                    'kcl_bleed = abs(float(lb["i_pack"]) - float(np.sum(lb["i_limb"])))\n'
+                    'p_bleed = float(lb["ohm"] @ (lb["id"] * lb["id"]))\n'
+                    'print(json.dumps({"kcl_single": kcl_single, "kvl_single": kvl_single, "kcl_5": kcl_5,\n'
+                    '    "p_err": p_err, "soc_rel": soc_rel, "v5": [float(l5["v_min"]), float(l5["v"]), float(l5["v_max"])],\n'
+                    '    "kcl_bleed": kcl_bleed, "v_bleed": [float(lb["v"]), float(lb["v_max"]), dclink.ONSET_V, dclink.CLAMP_V],\n'
+                    '    "i_bleed_pack": float(lb["i_pack"]), "p_bleed": p_bleed, "cab_bleed": float(lb["cable_w"])}))')
+    r.check('each of the 5 DC buses individually and all 5 loaded together obey exact hub KCL, cable KVL, power, and Coulomb balance',
+            got['kcl_single'] < 1e-11 and got['kvl_single'] < 1e-6 and got['kcl_5'] < 1e-11
+            and got['p_err'] < 0.05 and got['soc_rel'] < 1e-10
+            and got['v5'][0] < got['v5'][1] and got['v5'][2] <= got['v5'][1], got)
+    r.check('distributed per-board d-axis bleed holds exact hub KCL under -6 kW regen, clamps pack under CLAMP_V, and reduces limb cable loss',
+            got['kcl_bleed'] < 1e-11 and got['v_bleed'][2] < got['v_bleed'][0] <= got['v_bleed'][3]
+            and got['v_bleed'][1] > got['v_bleed'][0] and got['p_bleed'] > 3000.0 and got['cab_bleed'] < 60.0, got)
+
+
+def test_physical_five_bus_routing_and_stub_topology(r):
+    """All five DC-bus and RS-485 links follow kinematic skeleton routing with distinct arm, leg, and torso+head
+    lengths, millimeter RS-485 PCB stubs, longer per-board DC tap stubs carrying only local branch current,
+    and routed remote/coaxial motor phase leads."""
+    got = _bus_told('import numpy as np\n'
+                    'from machine.body import cables, dclink, figure\n'
+                    'dc, rs = cables.dc_bus(), {b["name"]: b for b in cables.rs485_buses()}\n'
+                    'rs_ok = cables.rs485_metrics(rs["left_leg"]["length_m"], rs["left_leg"]["nodes"], stub_m=cables.RS485_STUB_M)\n'
+                    'rs_bad = cables.rs485_metrics(rs["left_leg"]["length_m"], rs["left_leg"]["nodes"], stub_m=0.30)\n'
+                    'n, dt, vadr, z = len(figure.JOINTS), 0.001, np.arange(len(figure.JOINTS)), np.zeros(len(figure.JOINTS))\n'
+                    'lk = dclink.laid()\n'
+                    'leg = dclink.CHAINS[2]\n'
+                    'prox, dist = leg[0], leg[-1]\n'
+                    'lk["aux_w"][dist] = 500.0\n'
+                    'for _ in range(150):\n'
+                    '    dclink.step(lk, z, z, vadr, dt)\n'
+                    'prox_drop = float(lk["v_tap"][prox] - lk["v_board"][prox])\n'
+                    'prox_pred = float((lk["stub_r"][prox] + lk["r_in"][prox]) * lk["i_in"][prox])\n'
+                    'dist_drop = float(lk["v_tap"][dist] - lk["v_board"][dist])\n'
+                    'dist_pred = float((lk["stub_r"][dist] + lk["r_in"][dist]) * lk["i_in"][dist])\n'
+                    'cab_pred = float(lk["seg_r"] @ (lk["i_seg"] ** 2) + lk["stub_r"] @ (lk["i_in"] ** 2))\n'
+                    'driven_stubs = [dc["stub_m"][i] for ch in dc["chains"] for i in ch]\n'
+                    'j_head, j_sh, j_kn = (figure.JOINTS.index(k) for k in ("head", "left_shoulder", "left_knee"))\n'
+                    'print(json.dumps({"dc_limbs": dc["limb_m"], "pack_feed_m": dc["pack_feed_m"], "total_m": dc["total_m"],\n'
+                    '    "rs_m": {k: v["length_m"] for k, v in rs.items()}, "rs_stub_m": cables.RS485_STUB_M,\n'
+                    '    "rs_ok": [rs_ok["gamma_stub"], rs_ok["v_eye_nom"], rs_ok["z_eff_ohm"]],\n'
+                    '    "rs_bad": [rs_bad["gamma_stub"], rs_bad["v_eye_nom"], rs_bad["z_eff_ohm"]],\n'
+                    '    "dc_stub_range": [min(driven_stubs), max(driven_stubs)],\n'
+                    '    "prox": [float(lk["i_seg"][prox]), float(lk["i_in"][prox]), prox_drop, prox_pred],\n'
+                    '    "dist": [float(lk["i_in"][dist]), dist_drop, dist_pred, float(lk["stub_r"][dist]), float(lk["r_in"][dist])],\n'
+                    '    "cab_err": abs(float(lk["cable_w"]) - cab_pred),\n'
+                    '    "phase_m": [dc["phase_m"][j_head], dc["phase_m"][j_sh], dc["phase_m"][j_kn], cables.COAX_PHASE_M]}))')
+    dm, rm = got['dc_limbs'], got['rs_m']
+    r.check('5 routed DC and RS-485 buses have distinct symmetric leg/arm/axis lengths matching the ~4.9 m harness',
+            len(dm) == 5 and len(rm) == 5 and abs(dm['left_leg'] - dm['right_leg']) < 1e-9
+            and abs(dm['left_arm'] - dm['right_arm']) < 1e-9
+            and dm['left_leg'] > dm['left_arm'] > dm['axis'] > 0.4
+            and 4.4 < got['total_m'] + got['pack_feed_m'] < 5.6
+            and rm['left_leg'] > 1.8 and rm['left_arm'] > 0.7 and rm['axis'] > 0.7, (dm, rm, got['total_m']))
+    r.check('RS-485 millimeter PCB stubs keep reflection minimal while a 300 mm stub degrades Z_eff and eye height',
+            0.002 <= got['rs_stub_m'] <= 0.015 and got['rs_ok'][0] < 0.02 and got['rs_ok'][1] > 1.2
+            and got['rs_bad'][0] > 0.20 and got['rs_bad'][2] < got['rs_ok'][2]
+            and got['rs_bad'][1] < 0.75 * got['rs_ok'][1], (got['rs_ok'], got['rs_bad']))
+    r.check('longer DC tap stubs drop only local branch current i_in (never downstream trunk current) and enter cable_w',
+            got['dc_stub_range'][0] > 3.0 * got['rs_stub_m'] and got['dc_stub_range'][1] < 0.10
+            and got['prox'][0] > 8.0 and got['prox'][1] < 0.3 and abs(got['prox'][2] - got['prox'][3]) < 1e-6
+            and got['prox'][2] < 0.005 and abs(got['dist'][1] - got['dist'][2]) < 1e-6
+            and got['dist'][3] > 0.35 * (got['dist'][3] + got['dist'][4]) and got['cab_err'] < 1e-9,
+            (got['dc_stub_range'], got['prox'], got['dist'], got['cab_err']))
+    r.check('routed remote phase leads exceed coaxial motor pigtails (head > shoulder > coaxial)',
+            got['phase_m'][0] > got['phase_m'][1] > got['phase_m'][2] == got['phase_m'][3] > 0.02, got['phase_m'])
+
+
 ROSTER = (test_dc_bus_harness_drop_loss_and_ground_shift,
           test_board_input_impedance_regen_sharing_and_pack_inductance,
-          test_servo_motion_efficiency_bridge_losses_rotor_speed_and_eye_servos)
+          test_servo_motion_efficiency_bridge_losses_rotor_speed_and_eye_servos,
+          test_five_bus_conservation_kcl_kvl_power_and_distributed_bleed,
+          test_physical_five_bus_routing_and_stub_topology)
 
 
 def main(argv=None):

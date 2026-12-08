@@ -248,7 +248,6 @@ static void linked(wbc_steps_t *s)
   const wbc_world_t      *p = s->pass;
   const int               n = (p->n < WBC_PASS_MAX) ? p->n : WBC_PASS_MAX;
   const int               m = (s->knots < WBC_LINK_KNOTS) ? s->knots : WBC_LINK_KNOTS;
-  const double            v = s->link_v[0];
   const double            left = s->link_left[0];
   const double            dt = s->step_s;
   double *restrict        link_id = s->link_id;
@@ -260,9 +259,9 @@ static void linked(wbc_steps_t *s)
   const double *restrict  qvel = p->qvel;
   const int *restrict     vadr = p->vadr;
   _Alignas(64) double     speed[WBC_PASS_MAX], spare[WBC_PASS_MAX], bled[WBC_PASS_MAX];
-  _Alignas(64) double     i_mot[WBC_PASS_MAX] = {0.0};
-  _Alignas(64) double     into[WBC_LINK_KNOTS];
-  double                  rest, sink, v_new, share, bleed;
+  _Alignas(64) double     i_mot[WBC_PASS_MAX] = {0.0}, i_sink[WBC_PASS_MAX] = {0.0};
+  _Alignas(64) double     into[WBC_LINK_KNOTS] = {0.0};
+  double                  rest, v_new, share, bleed;
 
   for (int i = 0; i < n; i++)
   {
@@ -282,17 +281,15 @@ static void linked(wbc_steps_t *s)
     const double pn = ((pair + pcond) + (house_j[i] + psw)) + aux_w[i];
 
     spare[i] = sp;
-    bled[i] = sp * sp;
     i_mot[i] = pn / vb;
+    i_sink[i] = (ohm[i] * (sp * sp)) / vb;
   }
   for (int k = 0; k < m; k++)
   {
     into[k] = npminimum(npmaximum(left - s->link_knot[k], 0.0), s->link_span[k]);
   }
   rest = s->pack_v + wbc_dot(s->blas, s->link_slope, 1, into, 1, m);
-  sink = wbc_dot(s->blas, s->link_ohm, 1, bled, 1, n) / v;
-  wbc_world_link_step(s, n, i_mot, v, rest, sink, &v_new);
-  share = npclip((v_new - s->onset_v) / (s->clamp_v - s->onset_v), 0.0, 1.0);
+  wbc_world_link_step(s, n, i_mot, i_sink, rest, &v_new, &share);
   for (int i = 0; i < n; i++)
   {
     const double id = spare[i] * share;
