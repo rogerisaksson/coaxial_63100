@@ -335,13 +335,14 @@ def _braille_cells_py(depth, rgb, floor, over, alone, leaders, floor_ink, leader
     c8 = lambda a: cell(a).transpose(0, 2, 1, 3).reshape(height, width, 8)
     shs = np.sort(c8(cov * sub_h), -1)[..., ::-1]
     cs = np.cumsum(shs, -1)
-    cut = up(np.take_along_axis(shs, (cs * cs * (840, 420, 280, 210, 168, 140, 120, 105)).argmax(-1)[..., None], -1)[..., 0])
+    cut = up(np.take_along_axis(shs, (cs * cs * (840 // np.arange(1, 9))).argmax(-1)[..., None], -1)[..., 0])
     lit = ~carved & np.where(solid, keep > scr, cov & (sub_h >= np.maximum(cut, 3)) & (lum > 0.004))
     if alone is not None:
         lit &= ~up(cell(alone).any((1, 3)))
     body_lit = cov & (lit | edge) & (lum > 0.004)
-    lead = leaders & ~cov if leaders is not None else np.zeros_like(cov)
-    on = lit | edge | (over if over is not None else False) | ((floor > 0.0) & ~cov) | lead
+    lead = np.zeros_like(cov) if leaders is None else leaders & ~cov
+    ov = False if over is None else over
+    on = lit | edge | ov | ((floor > 0.0) & ~up(cell(cov | lead | ov).any((1, 3)))) | lead
     cells = (cell(on) * bits).sum((1, 3)).astype(np.uint8)
     hits = cell(cov).sum((1, 3)).astype(np.uint8)
     lit_d = up(cell(np.where(body_lit, depth, 0.0)).max((1, 3)))

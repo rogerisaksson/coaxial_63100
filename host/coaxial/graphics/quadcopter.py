@@ -329,7 +329,8 @@ def swept_rings(pose, rings_and_rotors, m, cam, centre):
     its rim dotted evenly along screen arc length."""
     from coaxial.model.blocks import numpy as np
     turn, at = np.asarray(pose['turn'], float), np.asarray(pose['at'], float)
-    rim = np.zeros((cam['height'], cam['width']), bool)
+    h, w_px = cam['height'], cam['width']
+    rim = np.zeros((h, w_px), bool)
     for (ring, spot), (_angle, w, *_heat) in rings_and_rotors:
         if abs(w) < BLADES_RAD_S:
             continue
@@ -351,8 +352,11 @@ def swept_rings(pose, rings_and_rotors, m, cam, centre):
         t = (ask - knots[k]) / ds[k]
         px = np.rint(sx[k] + (x1[k] - sx[k]) * t).astype(int)
         py = np.rint(sy[k] + (y1[k] - sy[k]) * t).astype(int)
-        ok = (px >= 0) & (px < cam['width']) & (py >= 0) & (py < cam['height'])
-        rim[py[ok], px[ok]] = True
+        ok = (px >= 0) & (px < w_px) & (py >= 0) & (py < h)
+        for y, x in zip(py[ok].tolist(), px[ok].tolist()):
+            if not (rim[y, x] or (y > 0 and rim[y - 1, x]) or (y + 1 < h and rim[y + 1, x])
+                    or (x > 0 and rim[y, x - 1]) or (x + 1 < w_px and rim[y, x + 1])):
+                rim[y, x] = True
     return [(rim, RIM_INK)]
 
 
@@ -418,7 +422,7 @@ def render_craft(pose, rotors, width, height, yaw, pitch, reach, sight, base_rea
     scenery_props = (scenery.props(m, fine, centre, gate, line_) if course_mod is None
                      else scenery.props(m, fine, centre, gate, line_, course_mod))
     return braille(depth, rgb, scenery.ground(m, fine, centre), width, height, colour, inset,
-                   props=own + scenery_props)
+                   props=scenery_props + own)
 
 
 def render(pose, rotors, width, height, yaw=30.0, pitch=18.0, reach=REACH, centre=None,

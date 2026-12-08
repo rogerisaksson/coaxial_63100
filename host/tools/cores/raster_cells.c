@@ -124,7 +124,7 @@ static void rs_braille_cell(int cx, int cy, int W, int H, const double *restrict
   double  d_k[8], lum_k[8], ao_k[8];
   uint8_t cr_k[8], cg_k[8], cb_k[8], hand_k[8];
   int     sub_k[8], cov_sub[8], blit_k[8];
-  int     min_s = 16, max_s = 0;
+  int     min_s = 16, max_s = 0, cell_fg = 0;
   double  max_lum = -1.0;
   double  shine = floor_b[(size_t)y0 * stride + (size_t)x0];
 
@@ -133,6 +133,10 @@ static void rs_braille_cell(int cx, int cy, int W, int H, const double *restrict
     const int    y = y0 + (k >> 1), x = x0 + (k & 1);
     const size_t p = (size_t)y * stride + (size_t)x, co = p * ch;
     const double d = depth[p], fl = floor_b[p];
+    if (d > 0.0 || (leaders != NULL && leaders[p] != 0u) || (over != NULL && over[p] != 0u))
+    {
+      cell_fg = 1;
+    }
     d_k[k] = d;
     ao_k[k] = 1.0;
     cr_k[k] = rgb[co];
@@ -347,8 +351,9 @@ static void rs_braille_cell(int cx, int cy, int W, int H, const double *restrict
     else
     {
       const int ld = (leaders != NULL && leaders[p] != 0u);
+      const int ov = (over != NULL && over[p] != 0u);
       any_lead |= ld;
-      on_dot = (fl > 0.0) || ld || (over != NULL && over[p] != 0u);
+      on_dot = ld || ov || (!cell_fg && fl > 0.0);
     }
     mask = on_dot ? (uint8_t)(mask | RS_DOT_BITS[k]) : mask;
   }
