@@ -10,6 +10,7 @@ from `routines.TYPES['gynoid'].body`.
 import functools
 import math
 
+from machine import libm
 from machine.body import drives, figure, mechatronics, peripherals
 from machine.rig.routines import TYPES
 
@@ -49,8 +50,9 @@ SIG_MM2, SIG_OD_M = float(_LEADS['signal'][0]), float(_LEADS['signal'][1])
 #: Distributed DC-bus power-pair parameters (go + return): resistance (ohm/m), loop inductance (H/m), cap (F/m).
 _BUS_RAD_M = math.sqrt(BUS_MM2 * 1.0e-6 / math.pi)
 BUS_R_OHM_M = 2.0 * RHO_CU / BUS_MM2
-BUS_L_H_M = (MU0 / math.pi) * (math.log(max(BUS_OD_M / _BUS_RAD_M, 1.05)) + 0.25)
-BUS_C_F_M = math.pi * EPS0 * BUS_EPS_R / math.acosh(max(BUS_OD_M / (2.0 * _BUS_RAD_M), 1.05))
+BUS_L_H_M = (MU0 / math.pi) * (libm.log(max(BUS_OD_M / _BUS_RAD_M, 1.05)) + 0.25)
+_BUS_RATIO = max(BUS_OD_M / (2.0 * _BUS_RAD_M), 1.05)
+BUS_C_F_M = math.pi * EPS0 * BUS_EPS_R / libm.log(_BUS_RATIO + math.sqrt(_BUS_RATIO * _BUS_RATIO - 1.0))
 
 #: Distributed RS-485 STP parameters at Nyquist frequency `baud / 2`: velocity, L', C', DC and skin-effect AC R'.
 RS485_BAUD = float(peripherals.bus()['baud'])
@@ -60,7 +62,8 @@ RS485_C_F_M = 1.0 / (RS485_Z0_OHM * RS485_VP_M_S)
 RS485_R_DC_OHM_M = 2.0 * RHO_CU / SIG_MM2
 _SIG_RAD_M = math.sqrt(SIG_MM2 * 1.0e-6 / math.pi)
 _SKIN_M = math.sqrt((RHO_CU * 1.0e-6) / (math.pi * (0.5 * RS485_BAUD) * MU0))
-RS485_R_AC_OHM_M = RS485_R_DC_OHM_M * math.sqrt(1.0 + (_SIG_RAD_M / (2.0 * _SKIN_M)) ** 2)
+_SKIN_RATIO = _SIG_RAD_M / (2.0 * _SKIN_M)
+RS485_R_AC_OHM_M = RS485_R_DC_OHM_M * math.sqrt(1.0 + _SKIN_RATIO * _SKIN_RATIO)
 
 
 def _world_point(frames, segment, offset):
@@ -71,7 +74,8 @@ def _world_point(frames, segment, offset):
 
 def _dist(a, b):
     """Euclidean distance (m) between two 3D points."""
-    return math.sqrt((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2)
+    dx, dy, dz = a[0] - b[0], a[1] - b[1], a[2] - b[2]
+    return math.sqrt(dx * dx + dy * dy + dz * dz)
 
 
 def _pack_hub(frames):
@@ -117,7 +121,7 @@ def rs485_metrics(length_m, node_count, term_ohm=RS485_TERM_OHM):
     term = max(float(term_ohm), 0.0)
     gamma = (term - z_eff) / (term + z_eff) if (term + z_eff) > 0.0 else -1.0
     alpha = RS485_R_AC_OHM_M / (2.0 * z_eff)
-    atten = math.exp(-alpha * length)
+    atten = libm.exp(-alpha * length)
     ag = abs(gamma)
     div = (2.0 * term) / (term + z_eff) if (term + z_eff) > 0.0 else 0.0
     v_eye_nom = THVD1450_TX_LAUNCH_V * atten * div * ((1.0 - ag) / (1.0 + ag))
