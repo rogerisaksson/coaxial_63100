@@ -56,9 +56,9 @@ MARKED = ('target', 'rate', 'set_at', 'framed', 'accel', 'seen', 'inbox', 'mail'
 QUIET = (0.0, 0.0, heat.AMBIENT_C, 0.0, 1.0, heat.GATES_ON)
 
 
-def wire(count, baud=None):
-    """Seconds `count` bytes take on the wire, 8N1."""
-    return count * 10.0 / (baud or BAUD)
+def wire(count, baud=None, prop_s=0.0):
+    """Seconds `count` bytes take on the wire, 8N1, plus one-way transmission-line propagation delay `prop_s`."""
+    return count * 10.0 / (baud or BAUD) + float(prop_s)
 
 
 def _count(spec, joints, buses):
@@ -137,9 +137,9 @@ class Segment:
 
     """One bus in its process: its socket, the frames in flight, its boards' loops."""
 
-    def __init__(self, block, link, indices, baud, turn):
+    def __init__(self, block, link, indices, baud, turn, prop_s=0.0):
         self.block, self.link, self.indices = block, link, list(indices)
-        self.baud, self.turn = baud, turn
+        self.baud, self.turn, self.prop_s = baud, turn, float(prop_s)
         n = len(self.indices)
         #: Per board: the setpoint held (rad), its rate (rad/s), when it was set (s), and
         #: whether a frame set it - the rate is read between two frames, never from a hold.
@@ -198,13 +198,13 @@ class Segment:
         self.bad += bad
         for unit, fc, body in frames:
             if fc == rtu.WRITE and unit == rtu.BROADCAST:
-                self.free_at = max(stamps[0], self.free_at) + wire(len(body) + 4, self.baud)
+                self.free_at = max(stamps[0], self.free_at) + wire(len(body) + 4, self.baud, self.prop_s)
                 self.inbox.append((self.free_at, rtu.setpoints(body)))
             elif fc in (rtu.READ, rtu.WRITE_ONE) and 1 <= unit <= len(self.indices):
                 gate = rtu.framed(bytes((unit, fc)) + body) if fc == rtu.WRITE_ONE else None
-                start = max(stamps[1], self.free_at) + wire(rtu.POLL_B, self.baud) + self.turn
+                start = max(stamps[1], self.free_at) + wire(rtu.POLL_B, self.baud, self.prop_s) + self.turn
                 self.mail.append((start, unit, gate))
-                self.free_at = start + wire(rtu.GATE_B if gate else rtu.REPLY_B, self.baud)
+                self.free_at = start + wire(rtu.GATE_B if gate else rtu.REPLY_B, self.baud, self.prop_s)
 
     def tick(self, now):
         """A step at `now`: frames landed set the boards' targets, each board's PD writes its

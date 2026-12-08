@@ -54,6 +54,8 @@ Py_ssize_t quick_walked(const walk_t *w, PyObject *given, Py_ssize_t start);
 /* runner(...) and run(runner, args), the runner's type readied with the module (quick_run.c). */
 PyObject *quick_runner(PyObject *self, PyObject *const *args, Py_ssize_t n);
 PyObject *quick_run(PyObject *self, PyObject *const *args, Py_ssize_t n);
+PyObject *quick_run_direct(PyObject *runner, PyObject *given);
+int       quick_is_runner(PyObject *obj);
 int       quick_run_ready(void);
 
 /* stepper(...) and step(stepper, k, b, s, ask) (quick_step.c). */

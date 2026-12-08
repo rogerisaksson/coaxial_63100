@@ -70,9 +70,9 @@ class Braced:
 
     def blend(self, M, Ms, q, v, h, posture, qacc, tau, over, sw, bw, d_ax, d_lat, w_hop, w_up, stance):
         """(jeff, leg_kp) of `machine.law.brace.braced`; `qacc`, `tau` and `over` blended in place."""
-        p = [wbc.pointer(a) for a in (M, Ms, q, v, h, posture, qacc, tau)]
-        self.blend_c(self.sp, *p, wbc.pointer(over, np.bool_), sw, bw, d_ax, d_lat, w_hop, wbc.pointer(w_up),
-                     wbc.pointer(stance), self.jp, self.lp)
+        ptr = wbc.pointer
+        self.blend_c(self.sp, ptr(M), ptr(Ms), ptr(q), ptr(v), ptr(h), ptr(posture), ptr(qacc), ptr(tau),
+                     ptr(over, np.bool_), sw, bw, d_ax, d_lat, w_hop, ptr(w_up), ptr(stance), self.jp, self.lp)
         return self.jeff, self.leg_kp
 
 

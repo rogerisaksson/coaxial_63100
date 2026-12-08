@@ -12,35 +12,60 @@ import numpy as np
 from tools.cores import held, wbc
 
 _d, _i, _vp = ctypes.c_double, ctypes.c_int, ctypes.c_void_p
+_F64, _I32 = np.float64, np.int32
+_ZERO_1 = np.zeros(1, dtype=_F64)
+_ZERO_I32 = np.zeros(1, dtype=_I32)
+_EMPTY_F64 = np.zeros(0, dtype=_F64)
+_NACT = ctypes.c_int(0)
+_NACT_REF = ctypes.byref(_NACT)
+_SCRATCH = [np.zeros(128, dtype=_I32), np.zeros(128, dtype=_F64)]
 
 
 @functools.lru_cache(maxsize=None)
 def _typed():
-    """The solve typed."""
+    """The solve typed and its BLAS dispatch address."""
     lib = wbc.library()
     lib.wbh_qp_solve.argtypes = [_vp] * 5 + [_i, _i, _vp, _i, _i, _vp, _vp, _vp, _vp]
     lib.wbh_qp_solve.restype = _i
-    return lib.wbh_qp_solve
+    return lib.wbh_qp_solve, ctypes.addressof(held.blas())
 
 
 def solve(H, g, A, b, warm=(), most=None):
     """(x, the rows held, their multipliers) minimising 1/2 x'Hx + g'x with A x <= b, as `machine.stack.qp.solve`
     returns them (x None where none meets it); LinAlgError where numpy would raise."""
-    g, b = np.ascontiguousarray(g, float).reshape(-1), np.ascontiguousarray(b, float).reshape(-1)
+    if type(g) is not np.ndarray or g.dtype != _F64 or not g.flags.c_contiguous or g.ndim != 1:
+        g = np.ascontiguousarray(g, _F64).reshape(-1)
+    if type(b) is not np.ndarray or b.dtype != _F64 or not b.flags.c_contiguous or b.ndim != 1:
+        b = np.ascontiguousarray(b, _F64).reshape(-1)
     n, m = len(g), len(b)
-    H = np.ascontiguousarray(H, float).reshape(n, n)
-    A = np.ascontiguousarray(A, float).reshape(m, n) if m else np.zeros((1, n))
-    rows = np.ascontiguousarray(list(warm) or [0], np.int32)
-    x, act, u, nact = np.zeros(n), np.zeros(n + m + 1, np.int32), np.zeros(n + m + 1), ctypes.c_int(0)
-    got = _typed()(ctypes.addressof(held.blas()), wbc.address(H), wbc.address(g), wbc.address(A),
-                   wbc.address(b if m else np.zeros(1)), n, m, wbc.address(rows), len(warm), int(most or 0),
-                   wbc.address(x), wbc.address(act), ctypes.byref(nact), wbc.address(u))
+    if type(H) is not np.ndarray or H.dtype != _F64 or not H.flags.c_contiguous or H.shape != (n, n):
+        H = np.ascontiguousarray(H, _F64).reshape(n, n)
+    if m:
+        if type(A) is not np.ndarray or A.dtype != _F64 or not A.flags.c_contiguous or A.shape != (m, n):
+            A = np.ascontiguousarray(A, _F64).reshape(m, n)
+        b_use = b
+    else:
+        A = np.zeros((1, n), dtype=_F64)
+        b_use = _ZERO_1
+    nwarm = len(warm)
+    rows = np.ascontiguousarray(list(warm), _I32) if nwarm else _ZERO_I32
+    need = n + m + 1
+    if len(_SCRATCH[0]) < need:
+        _SCRATCH[0] = np.zeros(need, dtype=_I32)
+        _SCRATCH[1] = np.zeros(need, dtype=_F64)
+    act, u = _SCRATCH[0], _SCRATCH[1]
+    x = np.zeros(n, dtype=_F64)
+    _NACT.value = 0
+    fn, blas_at = _typed()
+    ptr = wbc.pointer
+    got = fn(blas_at, ptr(H), ptr(g), ptr(A), ptr(b_use), n, m, ptr(rows, _I32), nwarm, int(most or 0),
+             ptr(x), ptr(act, _I32), _NACT_REF, ptr(u))
     if got == 2:
         raise np.linalg.LinAlgError('wbc_qp_solve: numpy would raise')
     if got == 1:
-        return None, (), np.zeros(0)
-    k = int(nact.value)
-    return x, tuple(int(i) for i in act[:k]), u[:k].copy()
+        return None, (), _EMPTY_F64.copy()
+    k = _NACT.value
+    return x, tuple(act[:k].tolist()), u[:k].copy()
 
 
 @functools.lru_cache(maxsize=None)

@@ -131,8 +131,42 @@ def test_a_corrupt_request_on_renode_is_one_lost(report):
                  lost == [(0, 'NoReplyError')] and all(n >= 1 for n in seen), 'lost %s, comm errors %s' % (lost, seen))
 
 
+def test_rs485_transmission_line_impedance_and_faults(report):
+    """RS-485 extremity buses carry capacitive-loaded impedance, propagation delay in wire_s, wide-open eye when
+    terminated at 120 ohm, reflection eye collapse when unterminated, and frame rejection past THVD1450 common-mode."""
+    from machine.process import worker
+    s, bus, horizon, _per_pass, edge = _laid()
+    world = s['g']['world']
+    uart_s = bus.tx_bytes * 10.0 / float(bus.baud)
+    prop_ok = abs((bus.wire_s - uart_s) - bus.frames * bus.prop_s) < 1e-11
+    healthy = (0.0 < bus.z_eff_ohm < 120.0 and bus.length_m > 0.3 and bus.prop_s > 1e-9
+               and bus.v_eye_nom > 0.8 and bus.v_eye > 0.8 and -7.0 < bus.cm_v < 12.0)
+    report.check('terminated RS-485 bus has loaded Z_eff, propagation delay in wire_s, and wide-open eye',
+                 healthy and prop_ok,
+                 'Z_eff=%.1f L=%.2f prop=%.2fns eye=%.2fV cm=%.3fV wire_diff=%.3g' % (
+                     bus.z_eff_ohm, bus.length_m, bus.prop_s * 1e9, bus.v_eye, bus.cm_v,
+                     (bus.wire_s - uart_s) - bus.frames * bus.prop_s))
+    e0 = bus.comm_errors
+    edge.couple(world, [-10.0] * len(edge.LIMBS), [0.0] * len(edge.LIMBS), worker.DT)
+    edge.drive(world, bus.indices, target=world.target[bus.indices])
+    cm_refused = bus.comm_errors - e0
+    edge.couple(world, [0.0] * len(edge.LIMBS), [0.0] * len(edge.LIMBS), worker.DT)
+    report.check('common-mode voltage outside THVD1450 [-7, +12] V causes deterministic frame refusal',
+                 cm_refused >= 1, 'refused %d' % cm_refused)
+    edge.terminate(world, BUS, 1.0e9)
+    open_eye, open_gamma = bus.v_eye, bus.gamma
+    passes = 0
+    while s['shutdown'] is None and passes <= 2 * horizon:
+        worker.stepped(s)
+        passes += 1
+    report.check('open RS-485 termination collapses eye (gamma=%.3f, eye=%.3f V) and triggers BusFault shutdown'
+                 % (open_gamma, open_eye), open_gamma > 0.99 and open_eye < 0.05 and s['shutdown'] is not None
+                 and BUS in s['shutdown'], 'passes %d shutdown %s' % (passes, s['shutdown']))
+
+
 ROSTER = [test_a_burst_within_the_robots_horizon_is_ridden, test_a_systematic_fault_shuts_the_robot_down, test_the_line_noise_is_sporadic,
-          test_the_plate_tells_crc_wear_and_shutdown, test_a_corrupt_request_on_renode_is_one_lost]
+          test_the_plate_tells_crc_wear_and_shutdown, test_rs485_transmission_line_impedance_and_faults,
+          test_a_corrupt_request_on_renode_is_one_lost]
 
 
 def main(argv=None):

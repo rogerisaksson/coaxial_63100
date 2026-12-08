@@ -64,18 +64,36 @@ def power(name):
 
 def replayed(watts, left, dt=PASS_S):
     """(the most the bus reaches V, the least, the most a cell is charged with A) with `watts` a pass taken from
-    packs holding `left` of their charge, behind the boards' link capacitance: each pass implicit in the bus's
-    volts, C dv/dt = (rest - v) / ohm - watts / v, the charge left going with the amps."""
+    packs holding `left` of their charge, behind the boards' link capacitance: 2-RC polarization, OCV hysteresis,
+    thermal self-heating, Arrhenius/low-SoC resistance, and charging coulombic efficiency."""
+    from machine import libm
     from machine.body import battery, dclink
     cells = battery.pack(left)
     v, held = cells['volts'], dclink.LINK_F / dt
     peak, least, charged = v, v, 0.0
+    a1 = float(libm.exp(-dt / battery.TAU1_S))
+    a2 = float(libm.exp(-dt / battery.TAU2_S))
+    a_th = float(libm.exp(-dt / (battery.R_TH_K_W * battery.C_TH_J_K)))
+    inv_as = 1.0 / (3600.0 * battery.AH)
+    soc, v_rc1, v_rc2, v_hyst, temp_c = cells['left'], 0.0, 0.0, 0.0, battery.AMBIENT_C
     for w in watts:
-        rest = battery.rest_volts(cells['left'])
-        a, b = held + 1.0 / battery.OHM, held * v + rest / battery.OHM
+        ft = battery.temp_factor(temp_c)
+        r_eff = battery.OHM * ft * battery.soc_factor(soc)
+        r1_eff, r2_eff = battery.R1_OHM * ft, battery.R2_OHM * ft
+        emf = ((battery.rest_volts(soc) - v_rc1) - v_rc2) - v_hyst
+        a, b = held + 1.0 / r_eff, held * v + emf / r_eff
         v = (b + math.sqrt(max(b * b - 4.0 * a * float(w), 0.0))) / (2.0 * a)
-        amps = (rest - v) / battery.OHM
-        cells['left'] = max(0.0, min(1.0, cells['left'] - amps * dt / (3600.0 * battery.AH)))
+        amps = (emf - v) / r_eff
+        eff_i = battery.COULOMB_EFF * amps if amps < 0.0 else amps
+        soc = max(0.0, min(1.0, soc - eff_i * dt * inv_as))
+        v_rc1 = a1 * v_rc1 + (r1_eff * (1.0 - a1)) * amps
+        v_rc2 = a2 * v_rc2 + (r2_eff * (1.0 - a2)) * amps
+        ah_f = float(libm.exp(-(abs(amps) * dt) * battery.HYST_INV_AS))
+        h_tgt = (1.0 if amps > 0.0 else (-1.0 if amps < 0.0 else 0.0)) * battery.HYST_V
+        v_hyst = ah_f * v_hyst + (1.0 - ah_f) * h_tgt
+        p_heat = (((amps * amps) * r_eff + (v_rc1 * v_rc1) / r1_eff) + (v_rc2 * v_rc2) / r2_eff) + abs(amps * v_hyst)
+        t_eq = battery.AMBIENT_C + p_heat * battery.R_TH_K_W
+        temp_c = t_eq + a_th * (temp_c - t_eq)
         peak, least, charged = max(peak, v), min(least, v), max(charged, -amps / battery.STRINGS)
     return peak, least, charged
 

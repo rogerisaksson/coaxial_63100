@@ -242,17 +242,7 @@ void wbc_world_before(wbc_steps_t *s, double since)
   wbc_world_stuck_step(s);
 }
 
-/* dclink._settled: the link's volts a step on along one of its packs' branches, a v + sink c(v)^2 = r */
-static double settled(const wbc_steps_t *s, double a, double r, double sink)
-{
-  const double band = a * (s->clamp_v - s->onset_v);
-  const double past = npmaximum(r - a * s->onset_v, 0.0);
-  const double share = npminimum((2.0 * past) / (band + sqrt(band * band + (4.0 * sink) * past)), 1.0);
-
-  return (r - (sink * share) * share) / a;
-}
-
-/* dclink.step: the link a step on under the robot's drives' torques at their joints' speeds */
+/* dclink.step: vectorized per-joint prep/output around wbc_link.c battery & daisy-chain helpers */
 static void linked(wbc_steps_t *s)
 {
   const wbc_world_t      *p = s->pass;
@@ -260,13 +250,19 @@ static void linked(wbc_steps_t *s)
   const int               m = (s->knots < WBC_LINK_KNOTS) ? s->knots : WBC_LINK_KNOTS;
   const double            v = s->link_v[0];
   const double            left = s->link_left[0];
+  const double            dt = s->step_s;
   double *restrict        link_id = s->link_id;
+  double *restrict        link_i_seg = s->link_i_seg;
+  double *restrict        link_v_board = s->link_v_board;
   const double *restrict  motor = p->motor, *restrict kt = s->link_kt, *restrict amps = s->link_amps;
+  const double *restrict  loss = s->link_loss, *restrict house_j = s->link_house_j, *restrict seg_r = s->link_seg_r;
   const double *restrict  qvel = p->qvel;
   const int *restrict     vadr = p->vadr;
   _Alignas(64) double     speed[WBC_PASS_MAX], spare[WBC_PASS_MAX], bled[WBC_PASS_MAX], squared[WBC_PASS_MAX];
+  _Alignas(64) double     i_node[WBC_PASS_MAX] = {0.0}, i_seg[WBC_PASS_MAX] = {0.0}, v_drop[WBC_PASS_MAX] = {0.0};
+  _Alignas(64) double     iseg2[WBC_PASS_MAX];
   _Alignas(64) double     into[WBC_LINK_KNOTS];
-  double                  sink, load, held, share, bleed, rest, drawn;
+  double                  cable_w, rest, sink, load, v_new, share, bleed, v_min;
 
   for (int i = 0; i < n; i++)
   {
@@ -275,36 +271,54 @@ static void linked(wbc_steps_t *s)
   for (int i = 0; i < n; i++)
   {
     const double mi = motor[i];
+    const double sq = mi * mi;
     const double q = mi / kt[i];
     const double sp = sqrt(npmaximum(amps[i] * amps[i] - q * q, 0.0));
+    const double pn = (mi * speed[i] + loss[i] * sq) + house_j[i];
 
     spare[i] = sp;
     bled[i] = sp * sp;
-    squared[i] = mi * mi;
+    squared[i] = sq;
+    i_node[i] = pn / v;
+    i_seg[i] = 0.0;
+    v_drop[i] = 0.0;
   }
+  wbc_world_link_chains(s, i_node, i_seg, v_drop);
+  for (int i = 0; i < n; i++)
+  {
+    iseg2[i] = i_seg[i] * i_seg[i];
+  }
+  cable_w = wbc_dot(s->blas, seg_r, 1, iseg2, 1, n);
   for (int k = 0; k < m; k++)
   {
     into[k] = npminimum(npmaximum(left - s->link_knot[k], 0.0), s->link_span[k]);
   }
   rest = s->pack_v + wbc_dot(s->blas, s->link_slope, 1, into, 1, m);
   sink = wbc_dot(s->blas, s->link_ohm, 1, bled, 1, n) / v;
-  load = ((wbc_dot(s->blas, motor, 1, speed, 1, n) + wbc_dot(s->blas, s->link_loss, 1, squared, 1, n)) + s->house_w) / v;
-  held = s->link_f / s->step_s;
-  s->link_v[0] = npmaximum(settled(s, held + 1.0 / s->pack_ohm, (held * v + rest / s->pack_ohm) - load, sink),
-                           settled(s, held, (held * v - s->charge_a) - load, sink));
-  drawn = npmaximum((rest - s->link_v[0]) / s->pack_ohm, -s->charge_a);
-  s->link_left[0] = npmaximum(npminimum(left - drawn * s->per_a, 1.0), 0.0);
-  share = npclip((s->link_v[0] - s->onset_v) / (s->clamp_v - s->onset_v), 0.0, 1.0);
+  load = (((wbc_dot(s->blas, motor, 1, speed, 1, n) + wbc_dot(s->blas, loss, 1, squared, 1, n)) + s->house_w)
+          + cable_w) / v;
+  v_new = wbc_world_link_battery(s, v, rest, sink, load);
+  share = npclip((v_new - s->onset_v) / (s->clamp_v - s->onset_v), 0.0, 1.0);
   for (int i = 0; i < n; i++)
   {
     const double id = spare[i] * share;
 
+    link_i_seg[i] = i_seg[i];
+    link_v_board[i] = v_new - v_drop[i];
     link_id[i] = id;
     bled[i] = id * id;
   }
+  v_min = link_v_board[0];
+  for (int i = 1; i < n; i++)
+  {
+    v_min = npminimum(v_min, link_v_board[i]);
+  }
+  s->link_v_min[0] = v_min;
+  s->link_cable_w[0] = cable_w;
+  s->link_cable_j[0] += cable_w * dt;
   bleed = wbc_dot(s->blas, s->link_ohm, 1, bled, 1, n);
-  s->link_peak[0] = npmaximum(s->link_peak[0], s->link_v[0]);
-  s->link_bled[0] += bleed * s->step_s;
+  s->link_peak[0] = npmaximum(s->link_peak[0], v_new);
+  s->link_bled[0] += bleed * dt;
 }
 
 /* room.touched: the lamp toggled where a hand touches its switch, not twice within its dead time */
@@ -438,16 +452,19 @@ void wbc_world_stuck(mjData *d, wbc_stuck_t *k)
       }
       c->mu = c->mu * share;
       double pulls = 0.0, kept;
+      double sp[5];
 
       for (int r = 0; r < (c->dim - 1); r++)
       {
         const double *s = &was[slip_of[r]];
         const double *t = &c->frame[slip_on[r]];
         const int     e = (a + 1) + r;
+        const double  sr = sprung(d, e);
         double        pull;
 
+        sp[r] = sr;
         row[r] = ((s[0] * t[0] + s[1] * t[1]) + s[2] * t[2]) + d->efc_vel[e] * k->step_s;
-        pull = (sprung(d, e) * row[r]) / (d->efc_R[e] * c->friction[r]);
+        pull = (sr * row[r]) / (d->efc_R[e] * c->friction[r]);
         pulls = pulls + pull * pull;
       }
       /* the strain its rows pull on kept to the reach its load bore the last step: the SE(3) core's radial return
@@ -458,7 +475,7 @@ void wbc_world_stuck(mjData *d, wbc_stuck_t *k)
       {
         const int e = (a + 1) + r;
 
-        d->efc_aref[e] -= sprung(d, e) * (kept * row[r]);
+        d->efc_aref[e] -= sp[r] * (kept * row[r]);
       }
     }
   }

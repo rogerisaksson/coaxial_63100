@@ -18,7 +18,7 @@ read at the step's start it fed back 22 A/V on the link's 6.9 a step and rang 60
 """
 import math
 
-from machine.body import battery, drives, mechatronics
+from machine.body import battery, cables, drives, mechatronics
 from machine.texts import kernel
 from machine.body.figure import JOINTS
 
@@ -28,6 +28,9 @@ _SHUNT = kernel.node('shunt-regenerative-bus-overvoltage', 'dc-bus')
 PACK_OHM, CHARGE_A = battery.OHM, battery.CHARGE_A
 DRIVEN = [j for j in JOINTS if not drives.passive(j)]
 LINK_F = _PACK['board_link_f'] * len(DRIVEN)
+#: Per-limb DC-bus daisy-chain harness topology and remote phase leads (`machine.body.cables`).
+_DC = cables.dc_bus()
+CHAINS = _DC['chains']
 #: The packs' rest volts by the charge left, as the step sums them: the curve's foot, V, each of its pieces' start,
 #: span and slope, V a share (`battery.pieces`), and the share of their charge an amp takes a second - a pack that
 #: names no cell one flat piece at its least volts, no charge taken. REST_V their rest volts as charged.
@@ -43,20 +46,31 @@ ONSET_V = round(REST_V + (_BLEED_V - _NOMINAL_V) / (_MOST_V - _NOMINAL_V) * (CLA
 
 
 def laid():
-    """The link at rest at the robot's packs' volts as charged: {v, peak, bled (J), id (A, JOINTS order), left (the
-    share of their charge in them)}, each written in place - v, peak, bled and left 0-d."""
+    """The link at rest at the robot's packs' volts as charged: {v, peak, bled (J), id (A, JOINTS order), left,
+    v_rc1, v_rc2, v_hyst, temp_c, r_eff, v_board, v_min, cable_w, cable_j, cm_v, i_limb, i_seg}, written in place."""
     import numpy as np
+    n = len(JOINTS)
     driven = np.array([not drives.passive(j) for j in JOINTS])
     kt = np.array([drives.kt(j) if d else 1.0 for j, d in zip(JOINTS, driven)])
-    ohm = np.array([drives.motors(j) * drives.r_ohm(j) if d else 0.0 for j, d in zip(JOINTS, driven)])
-    house_w = math.fsum(float(_INVS[drives.STACKS[drives.kind(j)][2]]['housekeeping_w'])
-                        + mechatronics.dry_loss(_INVS[drives.STACKS[drives.kind(j)][2]], REST_V)
-                        for j in DRIVEN)
+    phase_r = _DC['phase_r']
+    ohm = np.array([drives.motors(j) * drives.r_ohm(j) + phase_r[i] if d else 0.0
+                    for i, (j, d) in enumerate(zip(JOINTS, driven))])
+    house_j = np.array([float(_INVS[drives.STACKS[drives.kind(j)][2]]['housekeeping_w'])
+                        + mechatronics.dry_loss(_INVS[drives.STACKS[drives.kind(j)][2]], REST_V) if d else 0.0
+                        for j, d in zip(JOINTS, driven)])
+    house_w = math.fsum(float(house_j[i]) for i, d in enumerate(driven) if d)
+    r_init = battery.resistance(battery.CHARGED, battery.AMBIENT_C)
     return {'v': np.array(REST_V, float), 'peak': np.array(REST_V, float), 'bled': np.zeros(()),
-            'left': np.array(battery.CHARGED, float), 'knot': np.array(KNOT), 'span': np.array(SPAN), 'slope': np.array(SLOPE),
-            'id': np.zeros(len(JOINTS)), 'kt': kt, 'ohm': ohm,
+            'left': np.array(battery.CHARGED, float), 'v_rc1': np.zeros(()), 'v_rc2': np.zeros(()),
+            'v_hyst': np.zeros(()), 'temp_c': np.array(battery.AMBIENT_C, float), 'r_eff': np.array(r_init, float),
+            'knot': np.array(KNOT), 'span': np.array(SPAN), 'slope': np.array(SLOPE),
+            'id': np.zeros(n), 'kt': kt, 'ohm': ohm,
             'amps': np.array([drives.peak(j) / drives.kt(j) if d else 0.0 for j, d in zip(JOINTS, driven)]),
-            'loss': ohm / (kt * kt), 'house_w': house_w}
+            'loss': ohm / (kt * kt), 'house_w': house_w, 'house_j': house_j,
+            'seg_r': np.array(_DC['seg_r'], float), 'seg_l': np.array(_DC['seg_l'], float),
+            'i_seg': np.zeros(n), 'v_board': np.full(n, REST_V, float), 'v_min': np.array(REST_V, float),
+            'cable_w': np.zeros(()), 'cable_j': np.zeros(()), 'cm_v': np.zeros(len(CHAINS)),
+            'i_limb': np.zeros(len(CHAINS))}
 
 
 def compiled():
@@ -67,23 +81,94 @@ def compiled():
 
 
 def step(link, tau, qvel, vadr, dt):
-    """`link` `dt` s on under the robot's drives' torques `tau` at their speeds `qvel[vadr]`."""
+    """`link` `dt` s on under the robot's drives' torques `tau` at their speeds `qvel[vadr]`: 2-RC polarization,
+    OCV hysteresis, thermal self-heating, Arrhenius/low-SoC resistance, and DC-bus daisy-chain cable impedance."""
     import numpy as np
+    from machine import libm
     speed, v, left = qvel[vadr], link['v'][()], link['left'][()]
+    v_rc1, v_rc2, v_hyst, temp_c = link['v_rc1'][()], link['v_rc2'][()], link['v_hyst'][()], link['temp_c'][()]
+    tau_sq = tau * tau
+    p_node = (tau * speed + link['loss'] * tau_sq) + link['house_j']
+    i_node = p_node / v
+    zero = np.abs(v) * 0.0
+    i_seg_vals = [zero] * len(JOINTS)
+    v_drop_vals = [zero] * len(JOINTS)
+    inv_dt = 1.0 / dt
+    seg_r, seg_l, i_prev = link['seg_r'], link['seg_l'], link['i_seg']
+    for b, chain in enumerate(CHAINS):
+        if chain:
+            last = chain[-1]
+            acc = i_node[last]
+            i_seg_vals[last] = acc
+            for j in reversed(chain[:-1]):
+                acc = acc + i_node[j]
+                i_seg_vals[j] = acc
+            link['i_limb'][b] = acc
+            j0 = chain[0]
+            drop = seg_r[j0] * i_seg_vals[j0] + seg_l[j0] * ((i_seg_vals[j0] - i_prev[j0]) * inv_dt)
+            v_drop_vals[j0] = drop
+            for j in chain[1:]:
+                dv = seg_r[j] * i_seg_vals[j] + seg_l[j] * ((i_seg_vals[j] - i_prev[j]) * inv_dt)
+                drop = drop + dv
+                v_drop_vals[j] = drop
+            link['cm_v'][b] = 0.5 * drop
+        else:
+            link['i_limb'][b] = 0.0
+            link['cm_v'][b] = 0.0
+    i_seg = np.stack(i_seg_vals)
+    v_drop = np.stack(v_drop_vals)
+    cable_w = seg_r @ (i_seg * i_seg)
+    t_k = np.maximum(temp_c + 273.15, battery.TEMP_MIN_K)
+    ft = libm.exp(battery.R_TEMP_K * (1.0 / t_k - 1.0 / battery.TEMP_REF_K))
+    u_low = np.maximum(0.0, (0.20 - left) / 0.20)
+    f_soc = 1.0 + battery.R_SOC_LOW * (u_low * u_low)
+    r_eff = (PACK_OHM * ft) * f_soc
+    r1_eff = battery.R1_OHM * ft
+    r2_eff = battery.R2_OHM * ft
     rest = FOOT_V + link['slope'] @ np.minimum(np.maximum(left - link['knot'], 0.0), link['span'])
-    spare = np.sqrt(np.maximum(link['amps'] ** 2 - (tau / link['kt']) ** 2, 0.0))
+    emf = ((rest - v_rc1) - v_rc2) - v_hyst
+    q_cur = tau / link['kt']
+    spare = np.sqrt(np.maximum(link['amps'] * link['amps'] - q_cur * q_cur, 0.0))
     sink = (link['ohm'] @ (spare * spare)) / v
-    load = (tau @ speed + link['loss'] @ (tau * tau) + link['house_w']) / v
+    load = ((tau @ speed + link['loss'] @ tau_sq + link['house_w']) + cable_w) / v
     held = LINK_F / dt
-    linear = _settled(held + 1.0 / PACK_OHM, held * v + rest / PACK_OHM - load, sink)
-    limited = _settled(held, held * v - CHARGE_A - load, sink)
-    np.maximum(linear, limited, out=link['v'])
-    drawn = np.maximum((rest - link['v']) / PACK_OHM, -CHARGE_A)
-    np.maximum(np.minimum(left - drawn * (PER_AS * dt), 1.0), 0.0, out=link['left'])
-    np.multiply(spare, np.clip((link['v'] - ONSET_V) / (CLAMP_V - ONSET_V), 0.0, 1.0), out=link['id'])
+    inv_r = 1.0 / r_eff
+    linear = _settled(held + inv_r, (held * v + emf * inv_r) - load, sink)
+    limited = _settled(held, (held * v - CHARGE_A) - load, sink)
+    v_new = np.maximum(linear, limited)
+    drawn = np.maximum((emf - v_new) * inv_r, -CHARGE_A)
+    eff_i = np.where(drawn < 0.0, battery.COULOMB_EFF * drawn, drawn)
+    left_new = np.maximum(np.minimum(left - eff_i * (PER_AS * dt), 1.0), 0.0)
+    a1 = libm.exp(-dt / battery.TAU1_S)
+    a2 = libm.exp(-dt / battery.TAU2_S)
+    v_rc1_new = a1 * v_rc1 + (r1_eff * (1.0 - a1)) * drawn
+    v_rc2_new = a2 * v_rc2 + (r2_eff * (1.0 - a2)) * drawn
+    ah_f = libm.exp(-(np.abs(drawn) * dt) * battery.HYST_INV_AS)
+    v_hyst_new = ah_f * v_hyst + (1.0 - ah_f) * (np.sign(drawn) * battery.HYST_V)
+    p_heat = (((drawn * drawn) * r_eff + (v_rc1 * v_rc1) / r1_eff) + (v_rc2 * v_rc2) / r2_eff) + np.abs(drawn * v_hyst)
+    a_th = libm.exp(-dt / (battery.R_TH_K_W * battery.C_TH_J_K))
+    t_eq = battery.AMBIENT_C + p_heat * battery.R_TH_K_W
+    temp_new = t_eq + a_th * (temp_c - t_eq)
+    t_k_next = np.maximum(temp_new + 273.15, battery.TEMP_MIN_K)
+    ft_next = libm.exp(battery.R_TEMP_K * (1.0 / t_k_next - 1.0 / battery.TEMP_REF_K))
+    u_low_next = np.maximum(0.0, (0.20 - left_new) / 0.20)
+    r_next = (PACK_OHM * ft_next) * (1.0 + battery.R_SOC_LOW * (u_low_next * u_low_next))
+    link['v'][()] = v_new
+    link['left'][()] = left_new
+    link['v_rc1'][()] = v_rc1_new
+    link['v_rc2'][()] = v_rc2_new
+    link['v_hyst'][()] = v_hyst_new
+    link['temp_c'][()] = temp_new
+    link['r_eff'][()] = r_next
+    link['i_seg'][:] = i_seg
+    np.subtract(v_new, v_drop, out=link['v_board'])
+    link['v_min'][()] = np.min(link['v_board'])
+    link['cable_w'][()] = cable_w
+    link['cable_j'][()] = link['cable_j'][()] + cable_w * dt
+    np.multiply(spare, np.clip((v_new - ONSET_V) / (CLAMP_V - ONSET_V), 0.0, 1.0), out=link['id'])
     bleed = link['ohm'] @ (link['id'] * link['id'])
-    np.maximum(link['peak'], link['v'], out=link['peak'])
-    link['bled'] += bleed * dt
+    np.maximum(link['peak'], v_new, out=link['peak'])
+    link['bled'][()] = link['bled'][()] + bleed * dt
 
 
 def _settled(a, r, sink):
@@ -100,5 +185,8 @@ def stepped(world, dt):
     """`world`'s link `dt` s on under the robot's drives' torques and speeds (`world.linked`, `compiled`); the
     robot's boards' current loops on their buses driven from it (their back-EMF's headroom, `buses`)."""
     world.linked(world.link, world.motor, world.data.qvel, world.vadr, dt)
+    if getattr(world, 'limb_buses', None) is not None:
+        from machine.senses import edge
+        edge.couple(world, world.link['cm_v'], world.link['i_limb'], dt)
     if world.buses is not None:
         world.block.volts[0] = world.link['v'] / math.sqrt(3.0)

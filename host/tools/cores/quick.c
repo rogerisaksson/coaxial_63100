@@ -7,6 +7,7 @@
 
 PyTypeObject  *quick_ndarray;
 PyArray_Descr *quick_f64;
+static PyObject *py_pointer, *ty_f64, *ty_i32, *ty_bool;
 #define ndarray quick_ndarray
 #define f64 quick_f64
 
@@ -22,6 +23,21 @@ static PyObject *laid(PyObject *self, PyObject *const *args, Py_ssize_t n)
   Py_XDECREF(f64);
   ndarray = (PyTypeObject *)Py_NewRef(args[0]);
   f64 = (PyArray_Descr *)Py_NewRef(args[1]);
+  Py_RETURN_NONE;
+}
+
+static PyObject *laid_pointer(PyObject *self, PyObject *const *args, Py_ssize_t n)
+{
+  (void)self;
+  if (n != 4)
+  {
+    PyErr_SetString(PyExc_TypeError, "laid_pointer(fallback, float64, int32, bool_)");
+    return NULL;
+  }
+  Py_XSETREF(py_pointer, Py_NewRef(args[0]));
+  Py_XSETREF(ty_f64, Py_NewRef(args[1]));
+  Py_XSETREF(ty_i32, Py_NewRef(args[2]));
+  Py_XSETREF(ty_bool, Py_NewRef(args[3]));
   Py_RETURN_NONE;
 }
 
@@ -187,22 +203,44 @@ Py_ssize_t quick_walked(const walk_t *w, PyObject *given, Py_ssize_t start)
     const int64_t *row = w->rows + r * WIDTH;
     if (row[ARG] >= (listed ? PyList_GET_SIZE(given) : PyTuple_GET_SIZE(given)))
       return -1;
-    PyObject *a = Py_NewRef(listed ? PyList_GET_ITEM(given, row[ARG]) : PyTuple_GET_ITEM(given, row[ARG]));
+    PyObject *a = listed ? PyList_GET_ITEM(given, row[ARG]) : PyTuple_GET_ITEM(given, row[ARG]);
+    PyObject *owned_a = NULL;
     for (int64_t p = 0; p < row[DEPTH]; p++)
     {
-      PyObject *x = PyObject_GetItem(a, PyTuple_GET_ITEM(w->keys, row[KEY] + p));
-      Py_DECREF(a);
-      if (x == NULL)
+      PyObject *key = PyTuple_GET_ITEM(w->keys, row[KEY] + p);
+      if (PyDict_CheckExact(a))
       {
-        const int missing = PyErr_ExceptionMatches(PyExc_KeyError) || PyErr_ExceptionMatches(PyExc_IndexError)
-                            || PyErr_ExceptionMatches(PyExc_TypeError);
-        PyErr_Clear();
-        return missing ? -1 : -2;
+        PyObject *x = PyDict_GetItemWithError(a, key);
+        if (x == NULL)
+        {
+          const int err = PyErr_Occurred() != NULL;
+          Py_XDECREF(owned_a);
+          if (!err)
+            return -1;
+          const int missing = PyErr_ExceptionMatches(PyExc_KeyError) || PyErr_ExceptionMatches(PyExc_IndexError)
+                              || PyErr_ExceptionMatches(PyExc_TypeError);
+          PyErr_Clear();
+          return missing ? -1 : -2;
+        }
+        a = x;
       }
-      a = x;
+      else
+      {
+        PyObject *x = PyObject_GetItem(a, key);
+        Py_XDECREF(owned_a);
+        owned_a = x;
+        if (x == NULL)
+        {
+          const int missing = PyErr_ExceptionMatches(PyExc_KeyError) || PyErr_ExceptionMatches(PyExc_IndexError)
+                              || PyErr_ExceptionMatches(PyExc_TypeError);
+          PyErr_Clear();
+          return missing ? -1 : -2;
+        }
+        a = x;
+      }
     }
     const int done = laid_leaf(w, row, a);
-    Py_DECREF(a);
+    Py_XDECREF(owned_a);
     if (!done)
       return r;
   }
@@ -235,6 +273,44 @@ static PyObject *call(PyObject *self, PyObject *const *args, Py_ssize_t n)
     ((part_v)(uintptr_t)p[0])(p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9]);
   Py_END_ALLOW_THREADS
   return PyLong_FromLong(r);
+}
+
+/* pointer(a[, dtype]): `tools.cores.wbc.pointer` directly in C (fast path for float64, int32, bool_). */
+static PyObject *fast_pointer(PyObject *self, PyObject *const *args, Py_ssize_t n)
+{
+  (void)self;
+  if (n < 1 || n > 2)
+  {
+    PyErr_SetString(PyExc_TypeError, "pointer(a[, dtype])");
+    return NULL;
+  }
+  PyObject *obj = args[0];
+  if (ndarray != NULL && Py_TYPE(obj) == ndarray)
+  {
+    const PyArrayObject_fields *f = (const PyArrayObject_fields *)obj;
+    if (f->flags & NPY_ARRAY_C_CONTIGUOUS)
+    {
+      if (n == 1 || args[1] == ty_f64)
+      {
+        if (f->descr == f64 || (f->descr->type_num == NPY_DOUBLE && PyArray_ISNBO(f->descr->byteorder)))
+          return PyLong_FromVoidPtr(f->data);
+      }
+      else if (args[1] == ty_i32)
+      {
+        if (f->descr->type_num == NPY_INT32 && PyArray_ISNBO(f->descr->byteorder))
+          return PyLong_FromVoidPtr(f->data);
+      }
+      else if (args[1] == ty_bool)
+      {
+        if (f->descr->type_num == NPY_BOOL)
+          return PyLong_FromVoidPtr(f->data);
+      }
+    }
+  }
+  if (py_pointer != NULL)
+    return n == 1 ? PyObject_CallOneArg(py_pointer, obj) : PyObject_CallFunctionObjArgs(py_pointer, obj, args[1], NULL);
+  PyErr_SetString(PyExc_ValueError, "pointer: fallback not registered");
+  return NULL;
 }
 
 /* pointed(a, type_num): `a`'s first element's address where it is an ndarray in C's order, native, of that type
@@ -297,6 +373,10 @@ static PyObject *row_put(PyObject *self, PyObject *const *args, Py_ssize_t n)
 
 static PyMethodDef methods[] = {
   {"laid", (PyCFunction)(void (*)(void))laid, METH_FASTCALL, "laid(numpy.ndarray, its float64): what a leaf is."},
+  {"laid_pointer", (PyCFunction)(void (*)(void))laid_pointer, METH_FASTCALL,
+   "laid_pointer(fallback, float64, int32, bool_): register fast pointer types and error fallback."},
+  {"pointer", (PyCFunction)(void (*)(void))fast_pointer, METH_FASTCALL,
+   "pointer(a[, dtype]): native C-ordered ndarray address, raising ValueError via fallback otherwise."},
   {"data", data, METH_O, "data(a): an ndarray's first element's address."},
   {"pointed", (PyCFunction)(void (*)(void))pointed, METH_FASTCALL,
    "pointed(a, type_num): its address where it is a native C-ordered ndarray of that type, else None."},

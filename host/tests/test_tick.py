@@ -191,7 +191,7 @@ def test_the_robots_world_steps_in_c_as_in_python(report, _c):
                 w.target[:] = base + SWING_RAD * math.sin(2.0 * math.pi * SWING_HZ * clock[0])
                 w.advance()
             held = [(w.data.qpos, w.data.qvel, w.data.qacc, w.data.ctrl, w.motor, w.geared, w.rate, w.was,
-                     *(w.link[n] for n in ('v', 'peak', 'bled', 'id', 'left')),
+                     *(v for v in w.link.values() if isinstance(v, np.ndarray)),
                      *(getattr(w.boxes, n) for n in ('delta', 'w', 'hat', 'p_int', 'drive', 'asked', 'rate', 'q_step',
                                                      'went')),
                      repr((w.effort, w.work, w.brake, w.heat, w.stamp, w.at))) for w in worlds]

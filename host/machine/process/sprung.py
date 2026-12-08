@@ -321,7 +321,6 @@ def passed(g, dt=0.001):
     half begun beside its law (`steps.ahead`), and between its law's passes beside its program's pass where one
     plays - lying on the bed the program's pass (`joints.played`) and the step's first half were each 0.1 ms of
     every pass; with none, nothing to begin it beside -, joined here where its pass raised before it."""
-    import numpy as np
     modal, motion, schema = _law()
     world, y, ev = g['world'], g['sense'], g['every']
     try:

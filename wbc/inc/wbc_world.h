@@ -57,10 +57,9 @@ typedef struct
   double              *went;
   wbc_loop_t           tanh;        /**< numpy's float64 tanh loop and its data */
   void                *tanh_data;
-  double               ahead_wind;  /**< drives.AHEAD_WIND, drives.AHEAD_PLAY; gearbox.PLAY_NM, MESH_RAD_S, RATE_S */
+  double               ahead_wind;  /**< drives.AHEAD_WIND, drives.AHEAD_PLAY; gearbox.PLAY_NM, RATE_S */
   double               ahead_play;
   double               play_nm;
-  double               mesh_rad_s;
   double               rate_s;
   int                  substeps;    /**< gearbox.SUBSTEPS */
   int                  spare;       /**< explicit: its ints a whole number of doubles */
@@ -115,6 +114,24 @@ typedef struct
   const double          *link_knot;  /**< each piece of the packs' rest curve: its start, its span, its slope V a share (knots) */
   const double          *link_span;
   const double          *link_slope;
+  double                *link_v_rc1; /**< 2-RC polarization, hysteresis, thermal, and effective resistance (0-d) */
+  double                *link_v_rc2;
+  double                *link_v_hyst;
+  double                *link_temp_c;
+  double                *link_r_eff;
+  const double          *link_house_j; /**< per-joint housekeeping/switching W, segment R (ohm) and L (H) (n) */
+  const double          *link_seg_r;
+  const double          *link_seg_l;
+  double                *link_i_seg;   /**< segment currents A, board voltages V (n), min V, cable W & J (0-d) */
+  double                *link_v_board;
+  double                *link_v_min;
+  double                *link_cable_w;
+  double                *link_cable_j;
+  double                *link_cm_v;    /**< per-limb DC return-path ground shift V and trunk current A (nchains) */
+  double                *link_i_limb;
+  const int             *chain_idx;    /**< flattened driven joint indices per limb and slice bounds */
+  const int             *chain_off;
+  const int             *chain_len;
   const unsigned char   *switch_geom;/**< the robot's room's switch's geom and its hands', a byte a geom; NULL no room */
   const unsigned char   *hands;
   wbc_boxes_t           *boxes;      /**< the robot's gearboxes where any is stepped (`World.sprung`); NULL rigid */
@@ -127,11 +144,27 @@ typedef struct
   double                 pack_ohm;
   double                 charge_a;
   double                 per_a;      /**< the share of the packs' charge an amp takes a step */
+  double                 r1_ohm;     /**< 2-RC polarization, hysteresis, thermal, and impedance parameters */
+  double                 tau1_s;
+  double                 r2_ohm;
+  double                 tau2_s;
+  double                 hyst_v;
+  double                 hyst_inv_as;
+  double                 c_th_j_k;
+  double                 r_th_k_w;
+  double                 r_temp_k;
+  double                 r_soc_low;
+  double                 coulomb_eff;
+  double                 ambient_c;
+  double                 temp_ref_k;
+  double                 temp_min_k;
   double                 step_s;     /**< a step, s; the switch's dead time, s */
   double                 switch_s;
   double                 switched;   /**< in and out: since the switch toggled, s; the lamp on */
   int                    lamp;
   int                    knots;      /**< the pieces of the packs' rest curve, WBC_LINK_KNOTS at the most */
+  int                    nchains;    /**< DC-bus limb daisy chains (WBC_SIL_BUSES) */
+  int                    spare;      /**< explicit padding so ints fill a whole number of doubles */
 } wbc_steps_t;
 
 /** The robot's setpoints' rates over `span` s since their last stamp where it is past 1e-9 s, each
@@ -151,6 +184,10 @@ void wbc_world_before(wbc_steps_t *s, double since);
 void wbc_world_contacts_after(wbc_steps_t *s);
 void wbc_world_rest_after(wbc_steps_t *s);
 void wbc_world_after(wbc_steps_t *s);
+
+/** Battery & DC-bus daisy-chain link helpers (wbc_link.c), called by wbc_world.c::linked. */
+void   wbc_world_link_chains(wbc_steps_t *s, const double *i_node, double *i_seg, double *v_drop);
+double wbc_world_link_battery(wbc_steps_t *s, double v, double rest, double sink, double load);
 
 /** Whether any of MuJoCo's contacts now pairs a geom `a` marks with one `b` marks under `below` m up
     (wbc_pass_paired on its data's contacts). */

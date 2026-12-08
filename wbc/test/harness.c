@@ -668,6 +668,29 @@ API void wbh_sil_off(wbc_world_t *w)
   wbc_sil_off(w);
 }
 
+API void wbh_sil_line(int bus_id, double length_m, double z0_ohm, double z_eff_ohm, double prop_s,
+                      double r_ac_ohm_m, double l_h_m, double c_f_m, double node_c_f, double term_ohm,
+                      double v_launch, double cm_min_v, double cm_max_v, double v_th, double m_xtalk_h)
+{
+  wbc_sil_line(bus_id, length_m, z0_ohm, z_eff_ohm, prop_s, r_ac_ohm_m, l_h_m, c_f_m, node_c_f, term_ohm,
+               v_launch, cm_min_v, cm_max_v, v_th, m_xtalk_h);
+}
+
+API void wbh_sil_couple(const wbc_world_t *w, int bus_id, double cm_v, double i_limb, double dt)
+{
+  wbc_sil_couple(w, bus_id, cm_v, i_limb, dt);
+}
+
+API void wbh_sil_terminate(int bus_id, double term_ohm)
+{
+  wbc_sil_terminate(bus_id, term_ohm);
+}
+
+API void wbh_sil_health(int bus_id, double *out)
+{
+  wbc_sil_health(bus_id, out);
+}
+
 API long long wbh_rcu_at(const void *block, int what, int k)
 {
   const int64_t at[3] = {wbc_rcu_ring_at(k), wbc_rcu_slots_at(block, k), wbc_rcu_bank_at(block, k)};

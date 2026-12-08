@@ -109,10 +109,13 @@ def test_a_scenes_power_is_replayed_on_the_pack(r):
                 'from tools.sim import bused\n'
                 'full, half = battery.rest_volts(1.0), battery.rest_volts(0.5)\n'
                 'rows = mechatronics.library()["inverters"]\n'
+                'c_take = battery.pack(0.5)\n'
+                'for _ in range(1000):\n'
+                '    dyn_sag = battery.drawn(c_take, 2000.0, 0.001)\n'
                 'print(json.dumps({"still": bused.replayed(np.zeros(500), 1.0), "full": full,\n'
                 '    "braked": bused.replayed(np.full(1000, -900.0), 1.0), "steady": battery.loaded(full, -900.0),\n'
                 '    "taken": bused.replayed(np.full(1000, 2000.0), 0.5), "sag": battery.loaded(half, 2000.0),\n'
-                '    "strings": battery.STRINGS, "limits": bused.limits(),\n'
+                '    "dyn_sag": dyn_sag, "strings": battery.STRINGS, "limits": bused.limits(),\n'
                 '    "library": [min(r["volts"] for r in rows.values()), min(r["trip_v"] for r in rows.values())]}))')
     r.check('with no power taken the bus rests where the pack does, no cell charged',
             'still' in got and max(abs(got['still'][0] - got['full']), abs(got['still'][1] - got['full'])) < 1e-9
@@ -120,7 +123,8 @@ def test_a_scenes_power_is_replayed_on_the_pack(r):
     r.check('braked into for a second, the bus settles where the pack alone stands, a cell charged with its share',
             'braked' in got and abs(got['braked'][0] - got['steady']) < 0.05
             and abs(got['braked'][2] * got['strings'] * got['steady'] / 900.0 - 1.0) < 0.02, got)
-    r.check('taken from for a second, the bus sags to where the pack alone stands', abs(got['taken'][1] - got['sag']) < 0.05, got)
+    r.check('taken from for a second, polarization deepens the sag past ohmic R0 and matches battery.drawn',
+            'taken' in got and got['taken'][1] < got['sag'] and abs(got['taken'][1] - got['dyn_sag']) < 0.02, got)
     r.check("the boards' limits are the library's: where their protection cuts in stands over what they run at",
             got.get('limits') == got.get('library') and got['limits'][1] > got['limits'][0], got)
 
@@ -143,7 +147,8 @@ TWIN = '\n'.join((
     '    for w in worlds:',
     '        w.target[:] = base + 0.08 * math.sin(2.0 * math.pi * 1.3 * clock[0])',
     '        w.advance()',
-    '    apart += any(a.link[n].tobytes() != b.link[n].tobytes() for n in ("v", "peak", "bled", "id", "left"))',
+    '    apart += any(a.link[n].tobytes() != b.link[n].tobytes() for n in ("v", "peak", "bled", "id", "left", '
+    '"v_rc1", "v_rc2", "v_hyst", "temp_c", "r_eff", "v_board", "v_min", "cable_w", "cable_j", "cm_v", "i_limb", "i_seg"))',
     'print(json.dumps({"apart": apart, "in_c": a._steps is not None, "left": float(a.link["left"]),',
     '    "charged": battery.CHARGED, "peak": float(a.link["peak"]), "bled": float(a.link["bled"]),',
     '    "onset": dclink.ONSET_V, "clamp": dclink.CLAMP_V, "pieces": len(a.link["knot"])}))'))
@@ -194,19 +199,21 @@ def test_the_link_rests_as_charged_and_its_charge_goes_with_its_amps(r):
                 'for _ in range(2000):\n'
                 '    dclink.step(link, tau, speed, vadr, dt)\n'
                 'idle, took = float(link["v"]), float(link["left"])\n'
+                'emf = battery.rest_volts(took) - float(link["v_rc1"]) - float(link["v_rc2"]) - float(link["v_hyst"])\n'
+                'dyn_sag = battery.loaded(emf, float(link["house_w"]) + float(link["cable_w"]), float(link["r_eff"]))\n'
                 'j = figure.JOINTS.index(dclink.DRIVEN[0])\n'
                 'tau[j], speed[j] = -30.0, 30.0\n'
                 'for _ in range(2000):\n'
                 '    dclink.step(link, tau, speed, vadr, dt)\n'
                 'print(json.dumps({"laid": laid, "idle": idle, "took": took, "house": float(link["house_w"]),\n'
-                '    "sag": battery.loaded(battery.rest_volts(took), float(link["house_w"])),\n'
+                '    "sag": battery.loaded(battery.rest_volts(took), float(link["house_w"])), "dyn_sag": dyn_sag,\n'
                 '    "ah": battery.AH, "ohm": battery.OHM, "braked": float(link["v"]), "back": float(link["left"]),\n'
                 '    "bleed": [dclink.ONSET_V, dclink.CLAMP_V], "limits": bused.limits()}))')
     r.check("laid, the link stands at its pack's rest volts as charged, its bleed's onset and clamp between them and its boards' ceiling",
             'laid' in got and got['laid'][0] == got['laid'][1] and got['laid'][2] == got['laid'][3]
             and got['laid'][1] < got['bleed'][0] < got['bleed'][1] <= got['limits'][0] < got['limits'][1], got)
-    r.check("two seconds of its boards' own draw sag the bus by its amps' ohms and take their amp seconds off its charge",
-            'idle' in got and abs(got['idle'] - got['sag']) < 1e-3
+    r.check("two seconds of its boards' own draw polarize the pack past static R0 and match its dynamic Thevenin bus",
+            'idle' in got and got['idle'] < got['sag'] and abs(got['idle'] - got['dyn_sag']) < 1e-3
             and abs((got['laid'][2] - got['took']) * 3600.0 * got['ah'] / (2.0 * got['house'] / got['idle']) - 1.0) < 0.01, got)
     r.check('braked into, its bus stands over its rest volts and its charge comes back',
             'braked' in got and got['braked'] > got['laid'][1] and got['took'] < got['back'], got)
@@ -216,9 +223,71 @@ def test_the_link_rests_as_charged_and_its_charge_goes_with_its_amps(r):
             and twin['onset'] < twin['peak'] <= twin['clamp'] and twin['bled'] > 0.0, twin)
 
 
+def test_realistic_battery_polarization_hysteresis_thermal_and_impedance(r):
+    """2-RC polarization sags under load and relaxes exponentially at zero load; OCV hysteresis retains direction
+    memory; self-heating warms the pack; Arrhenius cold temperature and low SoC raise internal resistance."""
+    got = _told('from machine.body import battery\n'
+                'c = battery.pack(0.6)\n'
+                'for _ in range(200):\n'
+                '    v_load = battery.drawn(c, 1500.0, 0.1)\n'
+                'static_v = battery.loaded(battery.rest_volts(c["left"]), 1500.0)\n'
+                'rc1_load, rc2_load, h_dis, t_hot = c["v_rc1"], c["v_rc2"], c["v_hyst"], c["temp_c"]\n'
+                'v_rest0 = battery.drawn(c, 0.0, 0.01)\n'
+                'for _ in range(600):\n'
+                '    v_rest1 = battery.drawn(c, 0.0, 0.1)\n'
+                'rc1_rest, rc2_rest = c["v_rc1"], c["v_rc2"]\n'
+                'for _ in range(400):\n'
+                '    battery.drawn(c, -800.0, 0.1)\n'
+                'h_chg = c["v_hyst"]\n'
+                'r_nom = battery.resistance(0.5, 25.0)\n'
+                'r_cold = battery.resistance(0.5, 0.0)\n'
+                'r_warm = battery.resistance(0.5, 45.0)\n'
+                'r_low = battery.resistance(0.05, 25.0)\n'
+                'print(json.dumps({"v_load": v_load, "static_v": static_v, "rc1": [rc1_load, rc1_rest],\n'
+                '    "rc2": [rc2_load, rc2_rest], "v_rest": [v_rest0, v_rest1], "hyst": [h_dis, h_chg, battery.HYST_V],\n'
+                '    "temp": [battery.AMBIENT_C, t_hot], "r": [r_nom, battery.OHM, r_cold, r_warm, r_low]}))')
+    r.check('2-RC polarization deepens load sag and rebounds during zero-load relaxation',
+            'v_load' in got and got['v_load'] < got['static_v'] and got['rc1'][0] > got['rc1'][1] > 0.0
+            and got['rc2'][0] > got['rc2'][1] > 0.0 and got['v_rest'][1] > got['v_rest'][0], got)
+    r.check('OCV hysteresis tracks discharge/charge direction within +/- HYST_V and self-heating warms the pack',
+            'hyst' in got and 0.0 < got['hyst'][0] <= got['hyst'][2] and -got['hyst'][2] <= got['hyst'][1] < 0.0
+            and got['temp'][1] > got['temp'][0], got)
+    r.check('Arrhenius temperature and low-SoC knee scale resistance physically around nominal OHM',
+            'r' in got and abs(got['r'][0] - got['r'][1]) < 1e-12 and got['r'][2] > 1.8 * got['r'][0]
+            and got['r'][3] < got['r'][0] and got['r'][4] > 1.3 * got['r'][0], got)
+
+
+def test_dc_bus_harness_drop_loss_and_ground_shift(r):
+    """DC-bus daisy-chain harness produces distal board voltage drop, I^2 R cable dissipation, limb trunk current,
+    and symmetric return-path ground shift matching half the cumulative go+return drop."""
+    got = _told('import numpy as np\n'
+                'from machine.body import cables, dclink, figure\n'
+                'n, dt, link = len(figure.JOINTS), 0.001, dclink.laid()\n'
+                'tau, speed, vadr = np.zeros(n), np.zeros(n), np.arange(n)\n'
+                'leg_chain = dclink.CHAINS[2]\n'
+                'for j in leg_chain:\n'
+                '    tau[j], speed[j] = 40.0, 4.0\n'
+                'for _ in range(20):\n'
+                '    dclink.step(link, tau, speed, vadr, dt)\n'
+                'distal = leg_chain[-1]\n'
+                'v_pack, v_dist = float(link["v"]), float(link["v_board"][distal])\n'
+                'print(json.dumps({"v_pack": v_pack, "v_dist": v_dist, "v_min": float(link["v_min"]),\n'
+                '    "cable_w": float(link["cable_w"]), "cable_j": float(link["cable_j"]),\n'
+                '    "i_leg": float(link["i_limb"][2]), "cm_leg": float(link["cm_v"][2]),\n'
+                '    "total_m": cables.dc_bus()["total_m"]}))')
+    r.check('DC-bus harness drops voltage toward distal boards with positive cable loss and limb trunk current',
+            'v_pack' in got and got['v_dist'] < got['v_pack'] and got['v_min'] <= got['v_dist']
+            and got['cable_w'] > 0.5 and got['cable_j'] > 0.0 and got['i_leg'] > 10.0 and got['total_m'] > 2.5, got)
+    r.check('return-path common-mode ground shift equals half the go+return drop at the distal board',
+            'cm_leg' in got and got['cm_leg'] > 0.0
+            and abs(got['cm_leg'] - 0.5 * (got['v_pack'] - got['v_dist'])) < 1e-9, got)
+
+
 ROSTER = (test_a_pack_that_names_its_cell_is_that_cell, test_a_cells_rest_volts_follow_its_curve,
           test_the_bus_sags_taken_from_and_rises_braked_into, test_a_scenes_power_is_replayed_on_the_pack,
-          test_full_is_where_the_bms_stops_the_charge, test_the_link_rests_as_charged_and_its_charge_goes_with_its_amps)
+          test_full_is_where_the_bms_stops_the_charge, test_the_link_rests_as_charged_and_its_charge_goes_with_its_amps,
+          test_realistic_battery_polarization_hysteresis_thermal_and_impedance,
+          test_dc_bus_harness_drop_loss_and_ground_shift)
 
 
 def main(argv=None):

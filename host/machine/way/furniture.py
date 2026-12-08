@@ -56,8 +56,14 @@ def _afforded(g, verb, things=None):
     robot's pace; told anew each look, a third of it. Kept one a verb, the robot's errand's look for a thing -
     the robot's own and its registry's every slot, both each pass (`words._seen`, `words._glimpsed`) -
     told it anew at every call: 346 us of 19 558 in the robot's bed errand, 15 % of its wall."""
-    source, key = (g['things'] if things is None else things), (verb, things is None)
-    kept = g.setdefault('_afforded', {}).get(key)
+    source, own_list = (g['things'], True) if things is None else (things, False)
+    aff_map = g.get('_afforded')
+    if aff_map is None:
+        aff_map = g['_afforded'] = {}
+    key = (verb, own_list)
+    kept = aff_map.get(key)
+    if kept is not None and kept[0] is source and getattr(source, 'arrays', None) is not None:
+        return kept[4], kept[5]
     if kept is None or not _same(kept, source):
         if kept is not None and _alike(kept[0], source):
             index, chosen = kept[2], kept[3]
@@ -69,7 +75,7 @@ def _afforded(g, verb, things=None):
             near, was = _nearby(g, kept, source, index), dict(kept[3]) if kept is not None else {}
             chosen = [(j, itself(p, boxes) if near is None or near[j] else was[j]) for j, p in enumerate(boxes)
                       if (affords(p, boxes) if near is None or near[j] else j in was)]
-        kept = g['_afforded'][key] = (source, tuple(source), index, chosen, boxes, [(boxes[j], own) for j, own in chosen], {})
+        kept = aff_map[key] = (source, tuple(source), index, chosen, boxes, [(boxes[j], own) for j, own in chosen], {})
     return kept[4], kept[5]
 
 
@@ -247,27 +253,40 @@ def lain(g, verb='lie_bed'):
     tell it, not the robot's dead reckoning, whose estimate drifted 0.28 m along a bed as it lay."""
     q, qv = where(g), g['world'].data.qvel
     v0, v1, v2 = float(qv[0]), float(qv[1]), float(qv[2])
-    speed = float(math.sqrt((v0 * v0 + v1 * v1) + v2 * v2))
+    speed = math.sqrt((v0 * v0 + v1 * v1) + v2 * v2)
     afforded = _afforded(g, verb)[1]
     if not afforded:
         return 0.0, 0.0, speed
+    qx, qz = float(q[0]), float(q[2])
     if len(afforded) == 1:
         box = afforded[0][0]
     else:
-        hit = _found(g, verb, edge=False)
-        if hit is None:
+        best_own, best_d, box, tied = False, math.inf, None, False
+        for p, own in afforded:
+            if best_own and not own:
+                continue
+            d = math.hypot(float(p[1][0]) - qx, float(p[1][2]) - qz)
+            if (own and not best_own) or d < best_d:
+                best_own, best_d, box, tied = own, d, p, False
+            elif d == best_d:
+                tied = True
+        if box is None:
             return 0.0, 0.0, speed
-        box = hit[2]
+        if tied:
+            hit = _found(g, verb, edge=False)
+            if hit is None:
+                return 0.0, 0.0, speed
+            box = hit[2]
     _kind, (px, _py, pz), half, turn = box[:4]
     if verb == 'sit_chair':
         from machine.senses import edge
         yaw = edge.yaw(g['sense'])
         way = (libm.sin(yaw), libm.cos(yaw))
-        dots = [way[0] * turn[0][k] + way[1] * turn[2][k] for k in (0, 2)]
+        dots = (way[0] * turn[0][0] + way[1] * turn[2][0], way[0] * turn[0][2] + way[1] * turn[2][2])
         j = 2 * int(abs(dots[1]) > abs(dots[0]))
     else:
         j = 0 if half[0] > half[2] else 2
-    along = (float(q[0]) - px) * turn[0][j] + (float(q[2]) - pz) * turn[2][j]
+    along = (qx - px) * turn[0][j] + (qz - pz) * turn[2][j]
     return float(along), float(half[j]), speed
 
 

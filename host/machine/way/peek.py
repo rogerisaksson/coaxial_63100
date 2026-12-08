@@ -57,9 +57,14 @@ def peeked(s):
         return
     st = s.get('peek')
     if st is None:
-        st = s['peek'] = {'epoch': None, 'docks': {}, 'todo': [], 'asked': None}
+        st = s['peek'] = {'epoch': None, 'docks': {}, 'todo': [], 'asked': None, 'poll': 0,
+                          'round': None, 'things_ref': None, 'things_list': None}
     if st['epoch'] != s['epoch']:
-        st.update(epoch=s['epoch'], docks={}, todo=[])
+        st.update(epoch=s['epoch'], docks={}, todo=[], poll=0, round=None, things_ref=None, things_list=None)
+    poll = st['poll']
+    st['poll'] = poll + 1
+    if poll % 10 != 0:
+        return
     told = planner.ready()
     if told is not None and st['asked'] is not None and st['asked'][0] == st['epoch']:
         _epoch, verb, box = st['asked']
@@ -74,17 +79,28 @@ def peeked(s):
     # to is its things' alone, and told each pass with none (its door's errand, 3 387 times) it
     # was 31 us of each
     if not st['todo'] and st.get('none') is not g['things']:
+        rd = st['round']
+        if rd is not None and st['docks'] and rd[3] is g['things'] and g['t'] - rd[0] < 0.5:
+            q = furniture.where(g)
+            if abs(float(q[0]) - rd[1]) < 0.05 and abs(float(q[2]) - rd[2]) < 0.05:
+                return
         st['todo'] = _goes(g)
         live = {_key(verb, box) for verb, box in st['todo']}
         st['docks'] = {k: d for k, d in st['docks'].items() if k in live}
         st['none'] = None if st['todo'] else g['things']
+        if st['todo']:
+            q = furniture.where(g)
+            st['round'] = (g['t'], float(q[0]), float(q[2]), g['things'])
     if not st['todo']:
         return
     verb, box = st['todo'].pop(0)
     q = furniture.where(g)
+    things = g['things']
+    if st['things_ref'] is not things:
+        st['things_ref'], st['things_list'] = things, list(things)
     # its standoff told by the planner apart (`standoff`): a seat creeping under the robot told it anew at each of
     # its peeks here, 1.2 to 5.6 ms of the robot's loop a peek, 18 to 37 ms of each second it sat
-    planner.ask(g['t'], {'kind': 'peek', 'at': (float(q[0]), float(q[2])), 'things': list(g['things']),
+    planner.ask(g['t'], {'kind': 'peek', 'at': (float(q[0]), float(q[2])), 'things': st['things_list'],
                          'floor': furniture.floor(g), 'dock': (verb, box), 'suite': g['suite']})
     st['asked'] = (st['epoch'], verb, box)
 

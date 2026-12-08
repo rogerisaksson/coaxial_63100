@@ -216,10 +216,15 @@ class LimbBus:
         self.indices = np.array([JOINTS.index(j) for j in self.joints], dtype=np.int32)
         self._lib = lib
         self._counts = np.zeros(5, dtype=np.uint64)
+        self._health = np.zeros(7, dtype=np.float64)
         self._wire = ctypes.c_double(0.0)
 
     def _pull(self):
         self._lib.wbh_sil_stats(self.link, _cores().address(self._counts), ctypes.byref(self._wire))
+
+    def _pull_health(self):
+        self._lib.wbh_sil_health(self.link, _cores().address(self._health))
+        return self._health
 
     def stats(self):
         """(frames, comm_errors, tx_bytes, stale) at once: one read of its counts (the robot's page's state,
@@ -255,6 +260,34 @@ class LimbBus:
         self._pull()
         return float(self._wire.value)
 
+    @property
+    def length_m(self):
+        return float(self._pull_health()[0])
+
+    @property
+    def z_eff_ohm(self):
+        return float(self._pull_health()[1])
+
+    @property
+    def prop_s(self):
+        return float(self._pull_health()[2])
+
+    @property
+    def gamma(self):
+        return float(self._pull_health()[3])
+
+    @property
+    def v_eye_nom(self):
+        return float(self._pull_health()[4])
+
+    @property
+    def v_eye(self):
+        return float(self._pull_health()[5])
+
+    @property
+    def cm_v(self):
+        return float(self._pull_health()[6])
+
 
 @functools.cache
 def _cores():
@@ -267,10 +300,16 @@ def buses(world):
     """The robot's world's extremity buses (`LIMBS`), their SIL boards laid at the first ask."""
     laid = getattr(world, 'limb_buses', None)
     if laid is None:
+        from machine.body import cables
         lib = _cores().library()
         counts = np.array([len(jnts) for _, jnts in LIMBS], dtype=np.int32)
         flat = np.array([JOINTS.index(j) for _, jnts in LIMBS for j in jnts], dtype=np.int32)
         lib.wbh_sil_init(ctypes.byref(world.passing), len(LIMBS), counts.ctypes.data, flat.ctypes.data)
+        for k, spec in enumerate(cables.rs485_buses()):
+            lib.wbh_sil_line(k, spec['length_m'], spec['z0_ohm'], spec['z_eff_ohm'], spec['prop_s'],
+                             spec['r_ac_ohm_m'], spec['l_h_m'], spec['c_f_m'], spec['node_c_f'],
+                             spec['term_ohm'], spec['v_launch'], spec['cm_min_v'], spec['cm_max_v'],
+                             spec['v_th'], spec['m_xtalk_h'])
         laid = world.limb_buses = tuple(LimbBus(k, name, jnts, lib) for k, (name, jnts) in enumerate(LIMBS))
         world._sil_drive = lib.wbh_sil_drive
         world._idx_cache = {}
@@ -339,14 +378,38 @@ def burst(world, bus, frames):
     _cores().library().wbh_sil_burst([name for name, _j in LIMBS].index(bus), int(frames))
 
 
+def terminate(world, bus, ohm):
+    """Set RS-485 termination resistance (ohm) on `bus` (120 nominal, 1e9 open, 0 short)."""
+    buses(world)
+    _cores().library().wbh_sil_terminate([name for name, _j in LIMBS].index(bus), float(ohm))
+
+
+def couple(world, cm_v, i_limb, dt):
+    """Couple DC-bus return-path common-mode voltages and limb trunk currents onto SIL RS-485 buses."""
+    if getattr(world, 'limb_buses', None) is None:
+        return
+    lib = _cores().library()
+    p_ref = getattr(world, '_passing_ref', None)
+    if p_ref is None:
+        p_ref = world._passing_ref = ctypes.byref(world.passing)
+    for k in range(len(LIMBS)):
+        lib.wbh_sil_couple(p_ref, k, float(cm_v[k]), float(i_limb[k]), float(dt))
+
+
+_STALEST = None
+
+
 def held(world, passes):
     """The robot's buses still steering it: BusFault where one's setpoints were refused more than
     `passes` in a row - a fault no longer sporadic."""
-    stalest, at = _stalest()
-    run = stalest()
+    global _STALEST
+    st = _STALEST
+    if st is None:
+        st = _STALEST = _stalest()
+    run = st[0]()
     if run > passes:
         from machine.errors import BusFault
-        raise BusFault('%s: %d setpoints refused in a row, past the robot\'s horizon: drives off' % (LIMBS[at.value][0], run))
+        raise BusFault('%s: %d setpoints refused in a row, past the robot\'s horizon: drives off' % (LIMBS[st[1].value][0], run))
 
 
 @functools.cache

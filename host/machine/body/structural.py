@@ -299,8 +299,3 @@ def leaf_tracks(series_map, armature_fn, wind_fn=None, k_grav=0.0, rate_s=None, 
         g_grav = max(0.0, k_hold / max(k_eff, 1e-6) - 1.0) if k_eff > 0.0 else 0.0
         out[kind] = round(max(g_bw, g_grav), 4)
     return out
-
-
-def leaf_track(series_map, armature_fn, rate_s=None, observe_x=None):
-    """SEA rotor torque-loop gain ceiling across sprung joints (`leaf_tracks`)."""
-    return max(leaf_tracks(series_map, armature_fn, rate_s=rate_s, observe_x=observe_x).values(), default=0.0)

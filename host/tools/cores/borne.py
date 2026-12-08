@@ -98,44 +98,55 @@ def laid(b):
     kept: dict = {}
     z3 = np.zeros(3)
 
+    f64, i64, nd, ptr = np.float64, np.int64, np.ndarray, wbc.pointer
+    wp, wf, wnrm, wdJv, wJ = views['p'], views['f'], views['nrm'], views['dJv'], views['J']
+    w_carpal, w_side, w_patch, w_room = views['carpal_of'], views['side'], views['patch'], views['room']
+    w_body, w_corner, w_give = views['body'], views['corner'], views['give']
+    w_low, w_high, w_palms = views['low'], views['high'], views['palms']
+    floor_idx = modal.FLOOR
+    isfinite = math.isfinite
+
     def read(_b, s, y, weight, hands=0.0, let_go=(0.0, 0.0), g=None):
-        go = (let_go if (type(let_go) is np.ndarray and let_go.dtype == np.float64 and let_go.flags.c_contiguous)
-              else np.ascontiguousarray(let_go, dtype=np.float64))
+        go = (let_go if (type(let_go) is nd and let_go.dtype == f64 and let_go.flags.c_contiguous)
+              else np.ascontiguousarray(let_go, dtype=f64))
         sv = s['v']
-        v = (sv if (type(sv) is np.ndarray and sv.dtype == np.float64 and sv.flags.c_contiguous)
-             else np.ascontiguousarray(sv, dtype=np.float64))
-        if step(at, wbc.address(y), wbc.address(v), hands, wbc.address(go)) < 0:
+        v = (sv if (type(sv) is nd and sv.dtype == f64 and sv.flags.c_contiguous)
+             else np.ascontiguousarray(sv, dtype=f64))
+        if step(at, ptr(y), ptr(v), hands, ptr(go)) < 0:
             raise MachineError('the robot\'s skin bears it at more than %d points (wbc_borne.h)' % CONTACTS)
         if g is not None:
             obs = g['observer']
-            rows = kept.get(id(obs['row']))
+            obs_row = obs['row']
+            rows = kept.get(id(obs_row))
             if rows is None:
                 kept.clear()
-                rows = kept[id(obs['row'])] = (obs['row'], np.ascontiguousarray(obs['row'], dtype=np.int64))
+                rows = kept[id(obs_row)] = (obs_row, np.ascontiguousarray(obs_row, dtype=i64))
             em = g.get('emancipated')
             em_max = max(float(em[0]), float(em[1])) if em is not None else 0.0
-            if sat(at, wbc.address(obs['points']), wbc.address(rows[1]), len(rows[1]), row, float(g['told'][row]),
-                   float(g['fr'][modal.FLOOR]), em_max, float(g['sat']),
-                   wbc.address(g['seat_f']), wbc.address(v)) < 0:
+            if sat(at, ptr(obs['points']), ptr(rows[1], i64), len(rows[1]), row, float(g['told'][row]),
+                   float(g['fr'][floor_idx]), em_max, float(g['sat']),
+                   ptr(g['seat_f']), ptr(v)) < 0:
                 raise MachineError('the robot\'s skin and its seat bear it at more than %d points (wbc_borne.h)' % CONTACTS)
             g['seat_on'], g['seat_near'] = t.seat_on, t.seat_near
-        w, nc = views, t.nc
+        nc = t.nc
         if nc == 0:
-            return (t.up / weight, z3.copy(), z3.copy()), [], w['palms'] / weight
+            return (t.up / weight, z3.copy(), z3.copy()), [], w_palms / weight
         # each field copied out once, a contact's arrays its rows' views, its numbers off one list: a copy each field
         # and contact and a number read each were 5 us a contact, sat on 16 of them 85 us of the robot's law pass
-        p, f, nrm, dJv, J = (w['p'][:nc].copy(), w['f'][:nc].copy(), w['nrm'][:nc].copy(), w['dJv'][:nc].copy(),
-                             w['J'][:nc, :, :n].copy())
-        carpal, side, patch, room, body, corner, give = (w[k][:nc].tolist() for k in (
-            'carpal_of', 'side', 'patch', 'room', 'body', 'corner', 'give'))
-        contacts = [{'p': p[c], 'f': f[c], 'n': nrm[c], 'J': J[c], 'dJv': dJv[c], 'carpal': float(carpal[c]),
-                     'side': int(side[c]), 'patch': int(patch[c]), 'room': float(room[c]), 'body': int(body[c]),
-                     **({'corner': int(corner[c])} if corner[c] >= 0 else {}),
-                     'give': float(give[c])} for c in range(nc)]
-        held_ = math.isfinite(float(w['low'][0]))
-        low = w['low'].copy() if held_ else z3.copy()
-        high = w['high'].copy() if held_ else z3.copy()
-        return (t.up / weight, low, high), contacts, w['palms'] / weight
+        p, f, nrm, dJv, J = wp[:nc].copy(), wf[:nc].copy(), wnrm[:nc].copy(), wdJv[:nc].copy(), wJ[:nc, :, :n].copy()
+        carpal, side, patch = w_carpal[:nc].tolist(), w_side[:nc].tolist(), w_patch[:nc].tolist()
+        room, body, corner, give = w_room[:nc].tolist(), w_body[:nc].tolist(), w_corner[:nc].tolist(), w_give[:nc].tolist()
+        contacts = [
+            {'p': p[c], 'f': f[c], 'n': nrm[c], 'J': J[c], 'dJv': dJv[c], 'carpal': carpal[c],
+             'side': side[c], 'patch': patch[c], 'room': room[c], 'body': body[c],
+             'corner': corner[c], 'give': give[c]} if corner[c] >= 0 else
+            {'p': p[c], 'f': f[c], 'n': nrm[c], 'J': J[c], 'dJv': dJv[c], 'carpal': carpal[c],
+             'side': side[c], 'patch': patch[c], 'room': room[c], 'body': body[c], 'give': give[c]}
+            for c in range(nc)]
+        held_ = isfinite(float(w_low[0]))
+        low = w_low.copy() if held_ else z3.copy()
+        high = w_high.copy() if held_ else z3.copy()
+        return (t.up / weight, low, high), contacts, w_palms / weight
     read.kept = (t, b, blas)     # what its pointers point at, alive while it is
     return read
 
@@ -159,20 +170,28 @@ def supported(read):
     from machine.moves import emancipation, leap
     t, fn, rooms = read.kept[0], _supporting(), np.ascontiguousarray(emancipation.ROOMS, dtype=np.float64)
     at, cap = ctypes.byref(t), CONTACTS + len(rooms) + 64
+    pts, room, soles = np.empty((cap, 2)), np.empty(cap), np.empty(2 * cap)
+    pts_p, room_p, soles_p, rooms_p = wbc.pointer(pts), wbc.pointer(room), wbc.pointer(soles), wbc.pointer(rooms)
+    ptr, touch_n = wbc.pointer, leap.TOUCH_N
+    f64, b8 = np.float64, np.bool_
+
+    def _f64(a):
+        return a if (type(a) is np.ndarray and a.dtype == f64 and a.flags.c_contiguous) else np.ascontiguousarray(a, dtype=f64)
 
     def supports(s, obs, told, floor, legs, loads, on=None):
         top = max(floor, float(s.get('prop', (0.0, 0.0, (0.0, 0.0, 0.0)))[2][1]), float(s['com'][1]) - 0.35)
-        said = np.ascontiguousarray(emancipation.told_on(obs, told, top, on), dtype=np.bool_)
-        (c0, c1) = (np.ascontiguousarray(f['pts'], dtype=np.float64) for f in s['feet'])
-        pts, room, soles = np.empty((cap, 2)), np.empty(cap), np.empty(2 * cap)
-        loads_, legs_ = np.ascontiguousarray(loads, dtype=np.float64), np.ascontiguousarray(legs, dtype=np.float64)
-        n = fn(at, len(said), wbc.pointer(said, np.bool_), wbc.pointer(obs['points']), wbc.pointer(rooms),
-               wbc.pointer(c0), len(c0), wbc.pointer(c1), len(c1), wbc.pointer(loads_), wbc.pointer(legs_),
-               leap.TOUCH_N, cap, wbc.pointer(pts), wbc.pointer(room), wbc.pointer(soles))
+        said_raw = emancipation.told_on(obs, told, top, on)
+        said = said_raw if (type(said_raw) is np.ndarray and said_raw.dtype == b8 and said_raw.flags.c_contiguous) else np.ascontiguousarray(said_raw, dtype=b8)
+        f0, f1 = s['feet']
+        c0, c1 = _f64(f0['pts']), _f64(f1['pts'])
+        loads_, legs_ = _f64(loads), _f64(legs)
+        n = fn(at, len(said), ptr(said, b8), ptr(obs['points']), rooms_p,
+               ptr(c0), len(c0), ptr(c1), len(c1), ptr(loads_), ptr(legs_),
+               touch_n, cap, pts_p, room_p, soles_p)
         if n < 0:
             raise MachineError('its supports past %d points (tools.cores.borne.supported)' % cap)
-        return pts[:n], room[:n], soles[:2 * n].reshape(2, n)
-    supports.kept = (read, rooms)
+        return pts[:n].copy(), room[:n].copy(), soles[:2 * n].reshape(2, n).copy()
+    supports.kept = (read, rooms, pts, room, soles)
     return supports
 
 
@@ -195,13 +214,16 @@ def leaned(read):
     from machine.stack.rounds import ROOM
     t, fn, out = read.kept[0], _leaning(), np.zeros(2)
     at, got, behind = ctypes.byref(t), wbc.address(out), float(ROOM[1])
+    ptr, f64, g_val = wbc.pointer, np.float64, modal.G
+
+    def _f64(a):
+        return a if (type(a) is np.ndarray and a.dtype == f64 and a.flags.c_contiguous) else np.ascontiguousarray(a, dtype=f64)
 
     def leans(s, way, weight):
-        # each array held here through the call: a pointer is an address alone
-        way_, sole0, sole1, com, vcom = (np.ascontiguousarray(a, dtype=np.float64) for a in (
-            way, s['feet'][0]['sole'], s['feet'][1]['sole'], s['com'], s['vcom']))
-        n = fn(at, wbc.pointer(way_), wbc.pointer(sole0), wbc.pointer(sole1), wbc.pointer(com), wbc.pointer(vcom),
-               float(weight), behind, TINY, modal.G, ANKLE_H, got)
+        f0, f1 = s['feet']
+        way_, sole0, sole1, com, vcom = _f64(way), _f64(f0['sole']), _f64(f1['sole']), _f64(s['com']), _f64(s['vcom'])
+        n = fn(at, ptr(way_), ptr(sole0), ptr(sole1), ptr(com), ptr(vcom),
+               float(weight), behind, TINY, g_val, ANKLE_H, got)
         return (np.float64(out[0]) if n else 0.0), float(out[1])
     leans.kept = (read, out)
     return leans
@@ -223,13 +245,18 @@ def hulled():
     """`barrier.hull` in C (wbc_hull): the hull of floor points (n, 2) as numpy's array of Python's tuples makes it -
     (m, 2), or (0,) with none. Sorted and chained on Python's floats, 15 us of each law pass."""
     from machine.errors import MachineError
-    fn = _hulling()
+    fn, ptr, f64 = _hulling(), wbc.pointer, np.float64
+    ring = np.empty((2 * HULL_MOST + 2, 2))
+    ring_p = ptr(ring)
+    empty = np.array([])
 
     def hull(points):
-        pts = np.ascontiguousarray(points, dtype=np.float64)
-        ring = np.empty((2 * len(pts) + 2, 2))
-        m = fn(wbc.pointer(pts), len(pts), wbc.pointer(ring))
+        pts = points if (type(points) is np.ndarray and points.dtype == f64 and points.flags.c_contiguous) else np.ascontiguousarray(points, dtype=f64)
+        n = len(pts)
+        if n > HULL_MOST:
+            raise MachineError('a hull past %d points (wbc_hull.h)' % HULL_MOST)
+        m = fn(ptr(pts), n, ring_p)
         if m < 0:
             raise MachineError('a hull past %d points (wbc_hull.h)' % HULL_MOST)
-        return ring[:m].copy() if m else np.array([])
+        return ring[:m].copy() if m else empty.copy()
     return hull

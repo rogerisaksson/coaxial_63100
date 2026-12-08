@@ -243,6 +243,10 @@ def typed(lib):
     lib.wbh_sil_stats.argtypes = [i, _vp, _vp]
     lib.wbh_sil_noise.argtypes, lib.wbh_sil_burst.argtypes, lib.wbh_sil_off.argtypes = [d, i], [i, i], [_vp]
     lib.wbh_sil_stalest.argtypes, lib.wbh_sil_stalest.restype = [_vp], i
+    lib.wbh_sil_line.argtypes = [i] + [d] * 14
+    lib.wbh_sil_couple.argtypes = [_vp, i, d, d, d]
+    lib.wbh_sil_terminate.argtypes = [i, d]
+    lib.wbh_sil_health.argtypes = [i, _vp]
     lib.wbh_rcu_at.argtypes, lib.wbh_rcu_at.restype = [_vp, i, i], ctypes.c_longlong
     from tools.cores import gmo
     gmo.typed(lib)
@@ -252,7 +256,8 @@ def typed(lib):
     lib.wbh_soa_biquad.argtypes, lib.wbh_soa_biquad.restype = [_vp, i, _vp, _vp, i], None
     for name in ('wbh_pass_drives', 'wbh_pass_ctrl', 'wbh_pass_motor', 'wbh_pass_metered', 'wbh_pass_averaged', 'wbh_pass_felt',
                  'wbh_pass_contacts', 'wbh_pass_sensed', 'wbh_pass_heat_load', 'wbh_pass_heat',
-                 'wbh_pass_heat_peak', 'wbh_sil_init', 'wbh_sil_drive', 'wbh_sil_stats'):
+                 'wbh_pass_heat_peak', 'wbh_sil_init', 'wbh_sil_drive', 'wbh_sil_stats',
+                 'wbh_sil_line', 'wbh_sil_couple', 'wbh_sil_terminate', 'wbh_sil_health'):
         getattr(lib, name).restype = None
     return lib
 

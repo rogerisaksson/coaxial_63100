@@ -77,6 +77,7 @@ def _loaded():
         made = importlib.util.module_from_spec(spec)
         loader.exec_module(made)
         made.laid(np.ndarray, np.dtype(np.float64))
+        made.laid_pointer(_pointer, np.float64, np.int32, np.bool_)
         made.missing(MISS, SLOW)
         return made
     except (RuntimeError, OSError, ImportError, AttributeError) as e:
@@ -100,18 +101,10 @@ def _pointer(a, dtype: type = np.float64):
 
 
 def pointing():
-    """`tools.cores.wbc.pointer`: an array's address for a struct's pointer, checked and read in one C call where the
-    extension is built (`pointed`; 12 checks a pass in Python were 10 us of it), Python's check (`_pointer`) else
-    and where it is not as asked - to say why."""
+    """`tools.cores.wbc.pointer`: an array's address for a struct's pointer, checked and read directly in C where the
+    extension is built (`pointer`), Python's check (`_pointer`) else and on mismatch to say why."""
     q = module()
-    if q is None:
-        return _pointer
-    pointed = q.pointed
-
-    def pointer(a, dtype: type = np.float64):
-        at = pointed(a, (_DTYPES.get(dtype) or np.dtype(dtype)).num)
-        return _pointer(a, dtype) if at is None else at
-    return pointer
+    return _pointer if q is None else q.pointer
 
 
 def addressing():
@@ -203,7 +196,7 @@ def runner(b, singular):
     ctx = q.runner(b, b.body, -1 if b.at is None else b.at, tuple(b.consts), pins, checks, np.array_equal, walk.context,
                    b.seen, b.leaf, walk.places, ctypes.cast(b.cfn, ctypes.c_void_p).value, b.cfn.restype is not None,
                    tuple(b.fixed), blocks, b.turns, b.total, tuple(leaves), _node(b.prog.shape), singular, MISS, SLOW)
-    return functools.partial(q.run, ctx)
+    return ctx
 
 
 class Called:

@@ -216,14 +216,6 @@ def whole(roll=0.0, dressed=False, turn=0.0, flex=0.0, nod=0.0, head_yaw=0.0, li
     return out
 
 
-def lit_body(roll=0.0, dressed=False, turn=0.0, flex=0.0, nod=0.0, head_yaw=0.0, like=_UNSET):
-    """Indexed `(positions, normals, uv, materials, index)` for `gpu.LitRaster` of Robot 2.0."""
-    from coaxial.graphics import likeness
-    from tools.render import robot_worn as rw
-    like = likeness.FOUND if like is _UNSET else like
-    return rw.lit_mesh(roll=roll, dressed=dressed, turn=turn, flex=flex, nod=nod, head_yaw=head_yaw, like=like)
-
-
 def clasped():
     """{'front_gap', 'back_gap', 'front_lap', 'back_lap', 'front_z', 'back_z', 'in_travel', 'crossing'}: verify both
     front and back hand-clasp poses stay within shoulder/elbow travel, bring left & right hands to touch at x = 0, and

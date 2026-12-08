@@ -161,59 +161,63 @@ def scooted(g, twist):
     return True
 
 
-def _felt(g):
-    """{sense: value} a move's pass may name (its `SENSED`), each told as the pass first reads it (`_Felt`)."""
-    return _Felt(g)
+_SENSE_SLOT = {**{n: (0, i) for i, n in enumerate(BODILY)},
+               'along': (1, 0), 'half': (1, 1), 'speed': (1, 2), 'back': (2, 0), 'turn': (2, 1), 'heading': (3, 0)}
 
 
-class _Felt(dict):
+def _bodily_vals(g):
+    """The 6 BODILY senses for `g`, served from `g['_bodily_at']` between law ticks."""
+    t_law = g.get('t_law')
+    cached = g.get('_bodily_at')
+    if (t_law is not None and g.get('every', 1) > 1 and g.get('n', 0) % g['every'] != 0
+            and cached is not None and cached[0] == t_law):
+        return cached[1]
+    fn = g.get('bodily')
+    if fn is None:
+        from tools.cores import bodied
+        fn = g['bodily'] = bodied.on_args(bodily, 'bodily', (0, 1, 2, 3, 4, 5))
+    modal, fr = _modal(), g['fr']
+    told = fn(g['loads'][0], g['loads'][1], fr[modal.WEIGHT], g['sense'][edge.TOUCH], g['y'], fr[modal.ROT])
+    vals = tuple(float(v) for v in told)
+    if t_law is not None:
+        g['_bodily_at'] = (t_law, vals)
+    return vals
 
-    """A move's senses: the robot's soles', shanks', fists' and each foot's share of its weight, the robot's
-    trunk's pitch (deg), its twist back and turning left as shares of its keys' (`se2`) as asked -
-    not as `touch.against` cuts it: the robot's fists behind it were felt as a wall, and S held 8 s scooted
-    the robot's 0.00 m -, its pelvis's heading (deg, left +) as its estimate turns it, and the
-    robot's pelvis from the middle of the bed it lies on along its length, that half length (m) and the
-    robot's pelvis's speed (m/s) as a look takes it (`furniture.lain`). Each told at its first read, those
-    read together at once - the same expressions, the same bits: a bed's entry reads five of the thirteen, its exit
-    three. The robot's soles', its skin's shares and its pitch told by one compiled part at their first read
-    (`bodily`)."""
 
-    def __init__(self, g):
-        super().__init__()
-        self.g = g
+def _sense_plan(p):
+    """Pre-decoded sense table for a move so 1 kHz passes avoid per-tick dict allocations."""
+    names = p['sensed']
+    verb = 'sit_chair' if p.get('name', '').startswith('chair_') else 'lie_bed'
+    items = tuple((i, *_SENSE_SLOT[name]) for i, name in enumerate(names))
+    mask = 0
+    for _i, kind, _sub in items:
+        mask |= 1 << kind
+    plan = (names, verb, mask, items)
+    p['_splan'] = plan
+    return plan
 
-    def __missing__(self, name):
-        g, modal = self.g, _modal()
-        if name in ('along', 'half', 'speed'):
-            verb = 'sit_chair' if (g.get('played') or {}).get('name', '').startswith('chair_') else 'lie_bed'
-            self['along'], self['half'], self['speed'] = _furniture().lain(g, verb)
-        elif name in BODILY:
-            t_law = g.get('t_law')
-            cached = g.get('_bodily_at')
-            if (t_law is not None and g.get('every', 1) > 1 and g.get('n', 0) % g['every'] != 0
-                    and cached is not None and cached[0] == t_law):
-                vals = cached[1]
-            else:
-                if g.get('bodily') is None:
-                    from tools.cores import bodied
-                    g['bodily'] = bodied.on_args(bodily, 'bodily', (0, 1, 2, 3, 4, 5))
-                fr = g['fr']
-                told = g['bodily'](g['loads'][0], g['loads'][1], fr[modal.WEIGHT], g['sense'][edge.TOUCH], g['y'], fr[modal.ROT])
-                vals = tuple(float(v) for v in told)
-                if t_law is not None:
-                    g['_bodily_at'] = (t_law, vals)
-            self.update(zip(BODILY, vals))
-        elif name in ('back', 'turn'):
-            vx, _vy, wz = (float(v) for v in g.get('asked', (0.0, 0.0, 0.0)))
-            self['back'] = min(max(-vx / (BACK_SPEED if vx < 0.0 else WALK_SPEED), -1.0), 1.0)
-            self['turn'] = min(max(wz / YAW_RATE, -1.0), 1.0)
-        elif name == 'heading':
-            import math
-            w, x, j, k = (float(v) for v in g['y'][modal.QUAT][:4])
-            self['heading'] = math.degrees(libm.arctan2(2.0 * (w * j + x * k), 1.0 - 2.0 * (j * j + x * x)))
-        else:
-            raise KeyError(name)
-        return self[name]
+
+def _fill_senses(g, plan, out):
+    """Populate `out` with the move's senses (`BODILY`, `furniture.lain`, `asked` twist, pelvis heading)."""
+    _names, verb, mask, items = plan
+    bvals = _bodily_vals(g) if mask & 1 else ()
+    lvals = _furniture().lain(g, verb) if mask & 2 else ()
+    if mask & 4:
+        vx, _vy, wz = (float(v) for v in g.get('asked', (0.0, 0.0, 0.0)))
+        tvals = (min(max(-vx / (BACK_SPEED if vx < 0.0 else WALK_SPEED), -1.0), 1.0),
+                 min(max(wz / YAW_RATE, -1.0), 1.0))
+    else:
+        tvals = ()
+    if mask & 8:
+        import math
+        modal = _modal()
+        w, x, j, k = (float(v) for v in g['y'][modal.QUAT][:4])
+        hvals = (math.degrees(libm.arctan2(2.0 * (w * j + x * k), 1.0 - 2.0 * (j * j + x * x))),)
+    else:
+        hvals = ()
+    groups = (bvals, lvals, tvals, hvals)
+    for i, kind, sub in items:
+        out[i] = groups[kind][sub]
 
 
 @functools.cache
@@ -362,12 +366,17 @@ def played(g, world):
     if 'move' in p:
         if p.get('warm') and p.get('enter_t0') is not None:
             _bank().ramp_entry_gains(g, world, p)
-        dt, felt = g['t'] - p['last'], _felt(g)
-        senses, q = [felt[name] for name in p['sensed']], p['pass']
+        dt, q = g['t'] - p['last'], p['pass']
+        plan = p.get('_splan')
+        if plan is None or plan[0] != p['sensed']:
+            plan = _sense_plan(p)
         if q is not None:
-            done = _played().passed(q, g['t'], dt, senses)
+            _fill_senses(g, plan, q[3])
+            done = q[1](q[0], g['t'], dt, q[4])
         else:
             import numpy as np
+            senses = [0.0] * len(plan[0])
+            _fill_senses(g, plan, senses)
             done = p['move'].step(p['state'], p['cmd'], np.degrees(g['sense'][edge.Q]), g['t'], dt, *senses)
         p['last'] = g['t']
         if done:

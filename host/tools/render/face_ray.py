@@ -36,13 +36,6 @@ def canon_tris_to_head(tris_mm):
     return [(fh.np_mod().asarray(t, float) * _SV + ORIGIN_HEAD_M, c) for t, c in tris_mm]
 
 
-def stl_roundtrip_tris(tris_m):
-    if not tris_m:
-        return []
-    q = (fh.np_mod().array([t for t, _ in tris_m], float) * 1e3).astype('f4').astype('f8') * 1e-3
-    return [(q[i], tris_m[i][1]) for i in range(len(tris_m))]
-
-
 _CAM_DELTA_FN: list[Any] = [None]
 
 

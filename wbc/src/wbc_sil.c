@@ -41,7 +41,6 @@ typedef struct
   int                joints[8];
   int                board_at[8];
   int                sent_mask;
-  int32_t            last_val[4][8];
   unsigned long long tx_bytes;
   unsigned long long frames;
   unsigned long long refused;
@@ -52,6 +51,27 @@ typedef struct
   double             hit;
   double             wire_s;
   uint32_t           ticks;
+  int                line_set;
+  double             length_m;
+  double             z0_ohm;
+  double             z_eff_ohm;
+  double             prop_s;
+  double             r_ac_ohm_m;
+  double             l_h_m;
+  double             c_f_m;
+  double             node_c_f;
+  double             term_ohm;
+  double             gamma;
+  double             atten;
+  double             v_launch;
+  double             v_eye_nom;
+  double             v_eye;
+  double             cm_v;
+  double             cm_min_v;
+  double             cm_max_v;
+  double             v_th;
+  double             m_xtalk_h;
+  double             i_prev;
 } wbc_sil_bus_t;
 
 static struct
@@ -146,28 +166,61 @@ static uint32_t sil_draw(void)
   return x;
 }
 
-/* `frame` as the wire carries it into `wire`: a bit flipped in a burst or by the line's noise. */
+/* Recompute reflection coefficient, attenuation, and nominal differential eye height from termination. */
+static void sil_recompute_eye(wbc_sil_bus_t *bus)
+{
+  const double z = bus->z_eff_ohm;
+  const double rt = (bus->term_ohm > 0.0) ? bus->term_ohm : 0.0;
+  const double denom = rt + z;
+  const double gamma = (denom > 0.0) ? ((rt - z) / denom) : -1.0;
+  const double alpha = (z > 0.0) ? (bus->r_ac_ohm_m / (2.0 * z)) : 0.0;
+  const double atten = wbc_exp(-alpha * bus->length_m);
+  const double ag = fabs(gamma);
+  const double div = (denom > 0.0) ? ((2.0 * rt) / denom) : 0.0;
+
+  bus->gamma = gamma;
+  bus->atten = atten;
+  bus->v_eye_nom = bus->v_launch * atten * div * ((1.0 - ag) / (1.0 + ag));
+  bus->v_eye = bus->v_eye_nom;
+}
+
+/* `frame` as the wire carries it into `wire`: a bit flipped by a burst, physical line fault, or line noise. */
 static void sil_line(wbc_sil_bus_t *bus, const unsigned char *frame, int len, uint8_t *wire)
 {
-  double hit = 0.0;
+  const int physical_fault = (bus->line_set != 0)
+                             && ((bus->v_eye <= bus->v_th) || (bus->cm_v < bus->cm_min_v)
+                                 || (bus->cm_v > bus->cm_max_v));
+  double    hit = 0.0;
 
   if (sil_state.ber != 0.0)
   {
-    if ((bus->hit_len != len) || (bus->hit_ber != sil_state.ber))
+    double eff_ber = sil_state.ber;
+
+    if ((bus->line_set != 0) && (bus->v_eye > bus->v_th) && (bus->v_eye < bus->v_eye_nom))
+    {
+      eff_ber = sil_state.ber * (bus->v_eye_nom / bus->v_eye);
+      if (eff_ber > 0.5)
+      {
+        eff_ber = 0.5;
+      }
+    }
+    if ((bus->hit_len != len) || (bus->hit_ber != eff_ber))
     {
       bus->hit_len = len;
-      bus->hit_ber = sil_state.ber;
-      bus->hit = 1.0 - wbc_power(1.0 - sil_state.ber, 10.0 * (double)len);
+      bus->hit_ber = eff_ber;
+      bus->hit = 1.0 - wbc_power(1.0 - eff_ber, 10.0 * (double)len);
     }
     hit = bus->hit;
   }
-  const int flip = (bus->burst > 0) || ((hit > 0.0) && ((double)sil_draw() < hit * 4294967296.0));
+  const int flip = (bus->burst > 0) || physical_fault
+                   || ((hit > 0.0) && ((double)sil_draw() < hit * 4294967296.0));
 
   memcpy(wire, frame, (size_t)len);
   bus->burst -= (bus->burst > 0);
   if (flip)
   {
-    const uint32_t bit = sil_draw() % (uint32_t)(8 * len);
+    const uint32_t bit = (sil_state.draw != 0U) ? (sil_draw() % (uint32_t)(8 * len))
+                                                : (uint32_t)((bus->frames * 7ULL) % (unsigned long long)(8 * len));
 
     wire[bit >> 3] ^= (uint8_t)(1U << (bit & 7U));
   }
@@ -269,7 +322,7 @@ int wbc_sil_transceive(wbc_world_t *w, int bus_id, const unsigned char *frame, i
   bus->tx_bytes += (unsigned long long)len;
   bus->frames += 1ULL;
   bus->refused += (unsigned long long)refused;
-  bus->wire_s += (double)len * 10.0 / (double)WBC_SIL_BAUD;
+  bus->wire_s += (double)len * 10.0 / (double)WBC_SIL_BAUD + bus->prop_s;
   if (bank == SIL_REG_SETPOINT)
   {
     bus->stale = refused ? bus->stale + 1 : 0;
@@ -474,4 +527,88 @@ void wbc_sil_off(wbc_world_t *w)
     bd->limit = 0.0;
     ((double *)(uintptr_t)w->limit)[bd->joint_idx] = 0.0;
   }
+}
+
+void wbc_sil_line(int bus_id, double length_m, double z0_ohm, double z_eff_ohm, double prop_s,
+                  double r_ac_ohm_m, double l_h_m, double c_f_m, double node_c_f, double term_ohm,
+                  double v_launch, double cm_min_v, double cm_max_v, double v_th, double m_xtalk_h)
+{
+  wbc_sil_bus_t *bus;
+
+  if ((bus_id < 0) || (bus_id >= sil_state.nbuses))
+  {
+    return;
+  }
+  bus = &sil_state.buses[bus_id];
+  bus->length_m = length_m;
+  bus->z0_ohm = z0_ohm;
+  bus->z_eff_ohm = z_eff_ohm;
+  bus->prop_s = prop_s;
+  bus->r_ac_ohm_m = r_ac_ohm_m;
+  bus->l_h_m = l_h_m;
+  bus->c_f_m = c_f_m;
+  bus->node_c_f = node_c_f;
+  bus->term_ohm = term_ohm;
+  bus->v_launch = v_launch;
+  bus->cm_v = 0.0;
+  bus->cm_min_v = cm_min_v;
+  bus->cm_max_v = cm_max_v;
+  bus->v_th = v_th;
+  bus->m_xtalk_h = m_xtalk_h;
+  bus->i_prev = 0.0;
+  bus->line_set = 1;
+  sil_recompute_eye(bus);
+}
+
+void wbc_sil_couple(const wbc_world_t *w, int bus_id, double cm_v, double i_limb, double dt)
+{
+  wbc_sil_bus_t *bus;
+
+  if (((w != NULL) && (sil_state.w != w)) || (bus_id < 0) || (bus_id >= sil_state.nbuses))
+  {
+    return;
+  }
+  bus = &sil_state.buses[bus_id];
+  bus->cm_v = cm_v;
+  if ((bus->line_set != 0) && (dt > 0.0))
+  {
+    const double v_noise = bus->m_xtalk_h * fabs(i_limb - bus->i_prev) / dt;
+
+    bus->v_eye = (bus->v_eye_nom > v_noise) ? (bus->v_eye_nom - v_noise) : 0.0;
+  }
+  bus->i_prev = i_limb;
+}
+
+void wbc_sil_terminate(int bus_id, double term_ohm)
+{
+  wbc_sil_bus_t *bus;
+
+  if ((bus_id < 0) || (bus_id >= sil_state.nbuses))
+  {
+    return;
+  }
+  bus = &sil_state.buses[bus_id];
+  bus->term_ohm = term_ohm;
+  if (bus->line_set != 0)
+  {
+    sil_recompute_eye(bus);
+  }
+}
+
+void wbc_sil_health(int bus_id, double *out)
+{
+  const wbc_sil_bus_t *bus;
+
+  if ((bus_id < 0) || (bus_id >= sil_state.nbuses) || (out == NULL))
+  {
+    return;
+  }
+  bus = &sil_state.buses[bus_id];
+  out[0] = bus->length_m;
+  out[1] = bus->z_eff_ohm;
+  out[2] = bus->prop_s;
+  out[3] = bus->gamma;
+  out[4] = bus->v_eye_nom;
+  out[5] = bus->v_eye;
+  out[6] = bus->cm_v;
 }

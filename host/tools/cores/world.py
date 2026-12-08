@@ -40,7 +40,7 @@ class Boxes(ctypes.Structure):
     _fields_ = ([(name, _vp) for name in ('on', 'k', 'c', 'j', 'gap', 'shock', 'mesh', 'v_mesh', 'inv_m',
                                            'observe', 'track', 'peak', 'damping', 'delta', 'w', 'hat', 'p_int',
                                            'drive', 'asked', 'rate', 'q_step', 'went', 'tanh', 'tanh_data')]
-                + [(name, _d) for name in ('ahead_wind', 'ahead_play', 'play_nm', 'mesh_rad_s', 'rate_s')]
+                + [(name, _d) for name in ('ahead_wind', 'ahead_play', 'play_nm', 'rate_s')]
                 + [('substeps', _i), ('spare', _i)])
 
 
@@ -51,10 +51,16 @@ class Steps(ctypes.Structure):
     _fields_ = ([(name, _vp) for name in ('pass_', 'd', 'blas', 'target', 'rate', 'was', 'link_v', 'link_peak',
                                            'link_bled', 'link_id', 'link_kt', 'link_ohm', 'link_amps', 'link_loss',
                                            'link_left', 'link_knot', 'link_span', 'link_slope',
+                                           'link_v_rc1', 'link_v_rc2', 'link_v_hyst', 'link_temp_c', 'link_r_eff',
+                                           'link_house_j', 'link_seg_r', 'link_seg_l', 'link_i_seg', 'link_v_board',
+                                           'link_v_min', 'link_cable_w', 'link_cable_j', 'link_cm_v', 'link_i_limb',
+                                           'chain_idx', 'chain_off', 'chain_len',
                                            'switch_geom', 'hands', 'boxes', 'stuck')]
                 + [(name, _d) for name in ('house_w', 'onset_v', 'clamp_v', 'link_f', 'pack_v', 'pack_ohm', 'charge_a',
-                                           'per_a', 'step_s', 'switch_s', 'switched')]
-                + [('lamp', _i), ('knots', _i)])
+                                           'per_a', 'r1_ohm', 'tau1_s', 'r2_ohm', 'tau2_s', 'hyst_v', 'hyst_inv_as',
+                                           'c_th_j_k', 'r_th_k_w', 'r_temp_k', 'r_soc_low', 'coulomb_eff', 'ambient_c',
+                                           'temp_ref_k', 'temp_min_k', 'step_s', 'switch_s', 'switched')]
+                + [('lamp', _i), ('knots', _i), ('nchains', _i), ('spare', _i)])
 
 
 class Held(ctypes.Structure):
@@ -186,7 +192,7 @@ def boxed(w):
                                                      'observe', 'track', 'peak', 'delta', 'w', 'hat', 'p_int',
                                                      'drive', 'asked', 'rate', 'q_step', 'went')},
               ahead_wind=drives.AHEAD_WIND, ahead_play=drives.AHEAD_PLAY, play_nm=gearbox.PLAY_NM,
-              mesh_rad_s=gearbox.MESH_RAD_S, rate_s=gearbox.RATE_S, substeps=gearbox.SUBSTEPS)
+              rate_s=gearbox.RATE_S, substeps=gearbox.SUBSTEPS)
     return b, (on,)
 
 
@@ -195,7 +201,7 @@ def laid(w):
     robot's world `w`: its pass's struct (`w.passing`), MuJoCo's data, the robot's setpoints, its DC link
     (`w.link`, laid anew by `w.reset`), its room's switch where its room is laid (`room.switch`), the
     robot's gearboxes where any is stepped (`boxed`), its contacts' slips (`w.stuck`, `machine.world.stiction`)."""
-    from machine.body import dclink
+    from machine.body import battery, dclink
     from machine.world import physics, room
     lib, link, point = typed(), w.link, wbc.pointer
     if len(link['knot']) > lib.wbh_link_knots():
@@ -203,16 +209,33 @@ def laid(w):
                          % (len(link['knot']), lib.wbh_link_knots()))
     masks = room.switch(w) if physics.ROOM else (None, None)
     boxes, held = boxed(w)
+    flat_idx, offs, lens = [], [], []
+    for chain in dclink.CHAINS:
+        offs.append(len(flat_idx))
+        lens.append(len(chain))
+        flat_idx.extend(chain)
+    chain_idx = np.ascontiguousarray(flat_idx or [0], np.int32)
+    chain_off = np.ascontiguousarray(offs, np.int32)
+    chain_len = np.ascontiguousarray(lens, np.int32)
     s = Steps(pass_=ctypes.addressof(w.passing), d=w.data._address, blas=ctypes.addressof(motion.numpy_blas()),
               target=point(w.target), rate=point(w.rate), was=point(w.was),
               **{'link_' + k: point(link[k]) for k in ('v', 'peak', 'bled', 'id', 'kt', 'ohm', 'amps', 'loss', 'left',
-                                                        'knot', 'span', 'slope')},
+                                                        'knot', 'span', 'slope', 'v_rc1', 'v_rc2', 'v_hyst', 'temp_c',
+                                                        'r_eff', 'house_j', 'seg_r', 'seg_l', 'i_seg', 'v_board',
+                                                        'v_min', 'cable_w', 'cable_j', 'cm_v', 'i_limb')},
+              chain_idx=point(chain_idx, np.int32), chain_off=point(chain_off, np.int32),
+              chain_len=point(chain_len, np.int32),
               switch_geom=None if masks[0] is None else point(masks[0], np.bool_),
               hands=None if masks[1] is None else point(masks[1], np.bool_),
               boxes=None if boxes is None else ctypes.addressof(boxes), stuck=ctypes.addressof(w.stuck[0]),
               house_w=link['house_w'], onset_v=dclink.ONSET_V, clamp_v=dclink.CLAMP_V, link_f=dclink.LINK_F,
               pack_v=dclink.FOOT_V, pack_ohm=dclink.PACK_OHM, charge_a=dclink.CHARGE_A,
-              per_a=dclink.PER_AS * physics.STEP_S, knots=len(link['knot']), step_s=physics.STEP_S,
+              per_a=dclink.PER_AS * physics.STEP_S, r1_ohm=battery.R1_OHM, tau1_s=battery.TAU1_S,
+              r2_ohm=battery.R2_OHM, tau2_s=battery.TAU2_S, hyst_v=battery.HYST_V, hyst_inv_as=battery.HYST_INV_AS,
+              c_th_j_k=battery.C_TH_J_K, r_th_k_w=battery.R_TH_K_W, r_temp_k=battery.R_TEMP_K,
+              r_soc_low=battery.R_SOC_LOW, coulomb_eff=battery.COULOMB_EFF, ambient_c=battery.AMBIENT_C,
+              temp_ref_k=battery.TEMP_REF_K, temp_min_k=battery.TEMP_MIN_K,
+              knots=len(link['knot']), nchains=len(dclink.CHAINS), spare=0, step_s=physics.STEP_S,
               switch_s=room.SWITCH_S, switched=getattr(w, 'switched', room.SWITCH_S), lamp=int(getattr(w, 'lamp', False)))
     at = ctypes.addressof(s)
     rated, before, after, paired = (functools.partial(getattr(lib, 'wbh_world_' + k), at)
@@ -225,7 +248,7 @@ def laid(w):
     s._fused = (functools.partial(lib.wbh_world_join_before, at),
                 None if stg is None else functools.partial(lib.wbh_world_split_after, at, stg[2], w.model._address,
                                                            w.data._address))
-    return at, rated, before, after, paired, s, (link, masks, boxes, held)
+    return at, rated, before, after, paired, s, (link, masks, boxes, held, chain_idx, chain_off, chain_len)
 
 
 def held(vel, of, at, lie, still, by_geom, live, nthing, low):

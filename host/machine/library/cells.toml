@@ -1,6 +1,8 @@
 # Cells a pack is built of (`machine.body.mechatronics`, `machine.body.battery`): a cell's mass kg, its charge A h,
-# its resistance ohm, the most it is charged with and gives for ever A, and its rest volts by the share of its
-# charge left - `v`, [left, V] from empty to full.
+# its ohmic resistance ohm, 2-RC polarization (r1/tau1 fast SEI/CT, r2/tau2 slow diffusion), OCV hysteresis (hyst_v,
+# hyst_ah), lumped thermal capacity/resistance (c_th_j_k, r_th_k_w), Arrhenius activation constant (r_temp_k),
+# low-SoC resistance knee (r_soc_low), charging coulombic efficiency (coulomb_eff), current limits A, and rest volts
+# curve `v` ([left, V] from empty to full).
 
 # A 21700 power cell, 4.5 A h and 45 A: on its maker's sheet 70 g, 13.5 A of charge at the most, 15 mohm DC at half
 # charge, 2.5 to 4.2 V; off its maker's report's discharge at 0.2 C to 2.5 V, 4.468 A h, the volts there by the
@@ -9,6 +11,17 @@
 kg = 0.070
 ah = 4.468
 ohm = 0.015
+r1_ohm = 0.0030
+tau1_s = 12.0
+r2_ohm = 0.0065
+tau2_s = 120.0
+hyst_v = 0.015
+hyst_ah = 0.35
+c_th_j_k = 68.0
+r_th_k_w = 15.0
+r_temp_k = 2400.0
+r_soc_low = 0.85
+coulomb_eff = 0.995
 charge_a = 13.5
 discharge_a = 45.0
 v = [

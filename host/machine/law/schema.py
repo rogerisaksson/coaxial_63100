@@ -35,6 +35,7 @@ _SHIELD = kernel.node('xform-universal-spatial-awareness', 'ecbf-shield')
 KP, KD = _SHIELD['position-gain-kp'], _SHIELD['velocity-gain-kd']
 #: A pair's clearance past its floor under which the shield holds it, m.
 INFLUENCE = RETRACTION['activation-distance-m']
+_THRESH = FLOOR + INFLUENCE
 #: A shortfall's weight against the robot's posture's change in its mass's metric, kg: what its evading joints
 #: cannot meet within their peaks is left as the shield's spill.
 SPILL_KG = 1e6
@@ -61,8 +62,8 @@ def room(props):
                                for k, shape in ((1, (-1, 3)), (2, (-1, 3)), (3, (-1, 3, 3))))
         more = (1 << max(len(centre) - 1, 0).bit_length()) * bool(len(centre)) - len(centre)
         centre, half, R = (np.concatenate([a, np.repeat(a[-1:], more, axis=0)]) for a in (centre, half, R))
-        _LAID.update(of=props, centre=centre, half=half, R=R)
-    return {k: _LAID[k] for k in ('centre', 'half', 'R')}
+        _LAID.update(of=props, out={'centre': centre, 'half': half, 'R': R})
+    return _LAID['out']
 
 
 #: The last props laid as boxes.
@@ -77,20 +78,34 @@ def braking(J, M, act, dq, volts):
     return np.maximum(C * lo, C * hi).sum(1)
 
 
+#: Reusable QP block templates keyed by (k, f), preserving exact -np.eye signed zeros.
+_EVADE_BUF: dict = {}
+
+
 def _evaded(M, J, act, free, short):
     """(x, held): the change on the robot's evading joints `free` of `act` and each row's spill meeting
     `short` through `J`, least in its mass's metric `M`, each joint within its drive's peak over its
     own inertia; the rows `qp.solve` held, x zeros where none meets it."""
     k, f = len(short), len(free)
-    Jf, Mf = J[:, act[free]], M[np.ix_(act[free], act[free])]
-    top = np.asarray(bemf.PEAK)[free] / np.diag(Mf)
-    # the QP's blocks laid as np.block lays them - each block's own zeros, -np.eye's negative zeros too -: np.block
-    # was 50 us of each shield short
-    H, A, spill = np.zeros((f + k, f + k)), np.zeros((2 * (k + f), f + k)), -np.eye(k)
-    H[:f, :f], H[f:, f:] = Mf, SPILL_KG * np.eye(k)
-    A[:k, :f], A[:k, f:], A[k:2 * k, f:] = -Jf, spill, spill
-    A[2 * k:2 * k + f, :f], A[2 * k + f:, :f] = np.eye(f), -np.eye(f)
-    x, held, _u = _solve()(H, np.zeros(f + k), A, np.concatenate([-short, np.zeros(k), top, top]))
+    key = (k, f)
+    buf = _EVADE_BUF.get(key)
+    if buf is None:
+        H, g_vec, A, b_vec = (np.zeros((f + k, f + k)), np.zeros(f + k),
+                              np.zeros((2 * (k + f), f + k)), np.zeros(2 * (k + f)))
+        spill = -np.eye(k)
+        H[f:, f:] = SPILL_KG * np.eye(k)
+        A[:k, f:], A[k:2 * k, f:] = spill, spill
+        A[2 * k:2 * k + f, :f], A[2 * k + f:, :f] = np.eye(f), -np.eye(f)
+        buf = _EVADE_BUF[key] = (H, g_vec, A, b_vec)
+    H, g_vec, A, b_vec = buf
+    af = act[free]
+    Mf = np.take(np.take(M, af, axis=0), af, axis=1, out=H[:f, :f])
+    top = _PEAK[free] / Mf.diagonal()
+    np.negative(J[:, af], out=A[:k, :f])
+    np.negative(short, out=b_vec[:k])
+    b_vec[2 * k:2 * k + f] = top
+    b_vec[2 * k + f:] = top
+    x, held, _u = _solve()(H, g_vec, A, b_vec)
     return (np.zeros(f + k) if x is None else x), held
 
 
@@ -116,21 +131,15 @@ def shielded(body, near, s, ask, volts, shield_=None):
     `machine.law.motion.laid`); a near one short, the QP's (`_shielded`), else the robot's posture as
     asked."""
     act, posture = body.act, np.asarray(ask['posture'], float)
-    which = np.flatnonzero(near['d'] - FLOOR < INFLUENCE)
+    which = np.flatnonzero(near['d'] < _THRESH)
     if not len(which):
         return posture + 0.0, {'d': near['d'], 'h': np.empty(0), 'which': which, 'spill': np.zeros(0), 'held': []}
     h, short = (shield if shield_ is None else shield_)(near['d'], near['J'], s['M'], s['v'], s['q'], posture, volts,
                                                          act)
-    if (short[which] > 0.0).any():
-        return _shielded(body, near, s, ask, volts, which=which, posture=posture)
-    return posture + 0.0, {'d': near['d'], 'h': h[which], 'which': which, 'spill': np.zeros(len(which)), 'held': []}
-
-
-@functools.lru_cache(maxsize=256)
-def _evading(which):
-    """How many joints the text's evasions move (EVADES) for the near pairs `which` (`np.flatnonzero`'s bytes): told
-    once a set of pairs - each law pass 13 us, the pairs near the robot's floors a few sets in an errand."""
-    return int(EVADES[np.frombuffer(which, dtype=np.intp)].any(0).sum())
+    hw, sw = h[which], short[which]
+    if (sw > 0.0).any():
+        return _shielded(body, near, s, ask, volts, which=which, posture=posture, h=hw, short=sw)
+    return posture + 0.0, {'d': near['d'], 'h': hw, 'which': which, 'spill': np.zeros(len(which)), 'held': []}
 
 
 def shield(d, J, M, v, q, posture, volts, act):
@@ -153,22 +162,23 @@ def shield(d, J, M, v, q, posture, volts, act):
 _PEAK = np.asarray(bemf.PEAK, float)
 
 
-def _shielded(body, near, s, ask, volts, which=None, posture=None):
+def _shielded(body, near, s, ask, volts, which=None, posture=None, h=None, short=None):
     """`shielded` where a near pair falls short: the QP on its evading joints (`_evaded`), every pair at once."""
     act = body.act
     if posture is None:
         posture = np.asarray(ask['posture'], float)
     if which is None:
-        which = np.flatnonzero(near['d'] - FLOOR < INFLUENCE)
+        which = np.flatnonzero(near['d'] < _THRESH)
     J = near['J'][which]
-    rate = J @ s['v']
-    reach = braking(J, s['M'], act, s['v'][act], volts)
-    closing = np.maximum(0.0, -rate)
-    h = near['d'][which] - FLOOR[which] - np.minimum((closing * closing) / (2.0 * np.maximum(reach, 1e-9)), closing * HORIZON)
-    want = POSTURE_KD[0] * (posture - s['q']) - POSTURE_KD[1] * s['v'][act]
+    if h is None or short is None:
+        rate = J @ s['v']
+        reach = braking(J, s['M'], act, s['v'][act], volts)
+        closing = np.maximum(0.0, -rate)
+        h = near['d'][which] - FLOOR[which] - np.minimum((closing * closing) / (2.0 * np.maximum(reach, 1e-9)), closing * HORIZON)
+        want = POSTURE_KD[0] * (posture - s['q']) - POSTURE_KD[1] * s['v'][act]
+        short = -KD * rate - KP * h - J[:, act] @ want
     free = np.flatnonzero(EVADES[which].any(0))
     k, f = len(which), len(free)
-    short = -KD * rate - KP * h - J[:, act] @ want
     # nothing short, nothing changes: the QP's least is its origin
     x, held = _evaded(s['M'], J, act, free, short) if (short > 0.0).any() else (np.zeros(f + k), ())
     change = np.zeros(len(act))

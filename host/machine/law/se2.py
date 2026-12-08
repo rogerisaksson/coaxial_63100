@@ -138,22 +138,36 @@ def _mods():
 
 def limp(g):
     """How far the robot rests limp (0 to 1), eased after blend and woken smoothly on twist outside a program."""
+    t_law = g.get('t_law')
     tw = g.get('twist')
+    p_none = g.get('played') is None
+    wake = g.get('_wake')
+    labels = g['labels']
+    if t_law is not None and g.get('every', 1) > 1 and g.get('n', 0) % g['every'] != 0:
+        cached = g.get('_limp_c')
+        if (cached is not None and cached[0] == t_law and cached[1] is labels and cached[2] is p_none
+                and cached[3] is tw and cached[4] is wake):
+            return cached[5]
     active_tw = bool(tw) and ((tw[0] != 0.0 or tw[1] != 0.0 or tw[2] != 0.0) if len(tw) == 3 else any(tw))
-    told = 1.0 if (g.get('played') is None and active_tw) else 0.0
-    wake, limp_on = g.get('_wake'), doing(g) in LIMP or float(g['told'][DORSAL]) >= 0.5
+    told = 1.0 if (p_none and active_tw) else 0.0
+    limp_on = doing(g) in LIMP or float(g['told'][DORSAL]) >= 0.5
     if not limp_on and ((wake is None and told == 0.0) or (wake is not None and wake[0] == told)):
-        return 0.0
-    latent = _mods()[0]
-    blend, now = max(float(g['st'][latent.BLEND]), 1e-3), g.get('t_law', g['t'])
-    way, at, was = (0.0, now, 0.0) if wake is None else wake
-    woken = was + (way - was) * min(1.0, max(0.0, (now - at) / blend))
-    if told != way:
-        g['_wake'] = (told, now, woken)
-    if not limp_on:
-        return 0.0
-    eased = min(1.0, max(0.0, (now - float(g['st'][latent.T0]) - blend) / blend))
-    return eased * (1.0 - woken)
+        val = 0.0
+    else:
+        latent = _mods()[0]
+        blend, now = max(float(g['st'][latent.BLEND]), 1e-3), g['t'] if t_law is None else t_law
+        way, at, was = (0.0, now, 0.0) if wake is None else wake
+        woken = was + (way - was) * min(1.0, max(0.0, (now - at) / blend))
+        if told != way:
+            wake = g['_wake'] = (told, now, woken)
+        if not limp_on:
+            val = 0.0
+        else:
+            eased = min(1.0, max(0.0, (now - float(g['st'][latent.T0]) - blend) / blend))
+            val = eased * (1.0 - woken)
+    if t_law is not None:
+        g['_limp_c'] = (t_law, labels, p_none, tw, wake, val)
+    return val
 
 
 def closing(vx, vz, dx, dz):

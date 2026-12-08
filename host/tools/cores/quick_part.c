@@ -43,7 +43,7 @@ static PyObject *called(PyObject *self, PyObject *args, PyObject *kwargs)
       return NULL;
     if (run != Py_None)
     {
-      PyObject *got = PyObject_CallOneArg(run, args);
+      PyObject *got = quick_is_runner(run) ? quick_run_direct(run, args) : PyObject_CallOneArg(run, args);
       Py_DECREF(run);
       if (got == NULL || (got != miss && got != slow))
         return got;

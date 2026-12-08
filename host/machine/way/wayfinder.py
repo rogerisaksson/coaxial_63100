@@ -73,15 +73,22 @@ def sliced(width, nominal, depth):
     return min(TWIST, fit) * float(width < nominal)
 
 
+_AHEAD_BUF: list = []
+
+
 def ahead(boxes, at, heading, speed, floor, margin, gap=gap):
     """The robot's trunk's twist for the gap its way meets AHEAD_S on: `boxes` the room's
     (`schema.room`), `at` its pelvis (x, z) going `speed` m/s along `heading`, its lower sole
     at `floor`, each side's `margin` its skin's - by `gap`, this module's or its C (`gauged`)."""
-    import numpy as np
+    if not _AHEAD_BUF:
+        import numpy as np
+        _AHEAD_BUF.extend((np.empty(2), np.empty(2)))
+    at_v, along_v = _AHEAD_BUF
     sh, ch = libm.sin(heading), libm.cos(heading)
     reach = max(0.0, speed) * AHEAD_S
-    width = gap(boxes['centre'], boxes['half'], boxes['R'], np.array([at[0] + reach * sh, at[1] + reach * ch]),
-                np.array([sh, ch]), floor, NOMINAL)
+    at_v[0], at_v[1] = at[0] + reach * sh, at[1] + reach * ch
+    along_v[0], along_v[1] = sh, ch
+    width = gap(boxes['centre'], boxes['half'], boxes['R'], at_v, along_v, floor, NOMINAL)
     return sliced(width - 2.0 * margin, NOMINAL, DEPTH)
 
 

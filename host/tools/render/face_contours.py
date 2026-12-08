@@ -405,12 +405,6 @@ def eval_jaw_front_x(y_mm, z_mm):
     return max(10.6, _mandible_quad_x(fy, fz) + fhull.panel_offset('jaw-front-hex', fy, fz) - 6.4 * _ss(33.0, 44.5, fz) * _ss(73.5, 61.0, fy)) + 4.0 * _ss(24.0, 32.0, fz)
 
 
-def extend_jaw_front_to_chin(lp):
-    """Extend anterior chin-adjacent jaw-front vertices flush along chin lateral bevel."""
-    return [(max(float(x), min(float(x) + 22.0, 825.6 - 0.69 * (float(y) - 642.6))) if float(x) > 782.0 and float(y) > 635.0 else float(x),
-             float(y) + (5.5 * _ss(764.0, 795.0, float(x)) if float(x) > 764.0 and float(y) > 670.0 else 0.0)) for x, y in lp]
-
-
 def eval_jaw_rear_x(y_mm, z_mm):
     """Unified co-surface rear mandible `|X|(Y, Z)` (zero seam step vs `eval_jaw_front_x`)."""
     from tools.render import face_hull as fhull

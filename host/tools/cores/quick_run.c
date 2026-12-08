@@ -128,16 +128,33 @@ static void dropped(PyObject *self)
   Py_TYPE(self)->tp_free(self);
 }
 
+static PyObject *runner_call(PyObject *self, PyObject *args, PyObject *kwargs)
+{
+  if ((kwargs != NULL && PyDict_GET_SIZE(kwargs) != 0) || PyTuple_GET_SIZE(args) != 1
+      || !PyTuple_Check(PyTuple_GET_ITEM(args, 0)))
+  {
+    PyErr_SetString(PyExc_TypeError, "Runner(args - a tuple -)");
+    return NULL;
+  }
+  return quick_run_direct(self, PyTuple_GET_ITEM(args, 0));
+}
+
 static PyTypeObject runner_type = {
   PyVarObject_HEAD_INIT(NULL, 0).tp_name = "_quick.Runner",
   .tp_basicsize = sizeof(runner_t),
   .tp_dealloc = dropped,
+  .tp_call = runner_call,
   .tp_flags = Py_TPFLAGS_DEFAULT | Py_TPFLAGS_HAVE_GC,
   .tp_doc = "A part's call laid once (runner): what the runner holds walked by the collector.",
   .tp_traverse = traversed,
   .tp_clear = cleared,
   .tp_free = PyObject_GC_Del,
 };
+
+int quick_is_runner(PyObject *obj)
+{
+  return Py_IS_TYPE(obj, &runner_type);
+}
 
 int quick_run_ready(void)
 {
@@ -162,16 +179,79 @@ static PyObject *reached(PyObject *args, Py_ssize_t k, PyObject *path)
     PyErr_SetString(PyExc_IndexError, "tuple index out of range");
     return NULL;
   }
-  PyObject *a = Py_NewRef(PyTuple_GET_ITEM(args, k));
-  for (Py_ssize_t p = 0; p < PyTuple_GET_SIZE(path); p++)
+  PyObject *a = PyTuple_GET_ITEM(args, k);
+  PyObject *owned_a = NULL;
+  const Py_ssize_t depth = PyTuple_GET_SIZE(path);
+  for (Py_ssize_t p = 0; p < depth; p++)
   {
-    PyObject *x = PyObject_GetItem(a, PyTuple_GET_ITEM(path, p));
-    Py_DECREF(a);
-    if (x == NULL)
-      return NULL;
-    a = x;
+    PyObject *key = PyTuple_GET_ITEM(path, p);
+    if (PyDict_CheckExact(a))
+    {
+      PyObject *x = PyDict_GetItemWithError(a, key);
+      if (x == NULL)
+      {
+        Py_XDECREF(owned_a);
+        if (!PyErr_Occurred())
+          PyErr_SetObject(PyExc_KeyError, key);
+        return NULL;
+      }
+      a = x;
+    }
+    else
+    {
+      PyObject *x = PyObject_GetItem(a, key);
+      Py_XDECREF(owned_a);
+      owned_a = x;
+      if (x == NULL)
+        return NULL;
+      a = x;
+    }
   }
-  return a;
+  return owned_a != NULL ? owned_a : Py_NewRef(a);
+}
+
+/* Pure-C fast path for np.array_equal on native C-contiguous same-dtype ndarrays: 1 equal, 0 differ, -1 fallback. */
+static int fast_array_equal(PyObject *a, PyObject *v)
+{
+  if (quick_ndarray == NULL || Py_TYPE(a) != quick_ndarray || Py_TYPE(v) != quick_ndarray)
+    return -1;
+  const PyArrayObject_fields *fa = (const PyArrayObject_fields *)a;
+  const PyArrayObject_fields *fv = (const PyArrayObject_fields *)v;
+  if (!(fa->flags & NPY_ARRAY_C_CONTIGUOUS) || !(fv->flags & NPY_ARRAY_C_CONTIGUOUS))
+    return -1;
+  if (fa->descr->type_num != fv->descr->type_num || !PyArray_ISNBO(fa->descr->byteorder)
+      || !PyArray_ISNBO(fv->descr->byteorder))
+    return -1;
+  if (fa->nd != fv->nd)
+    return 0;
+  npy_intp size = 1;
+  for (int d = 0; d < fa->nd; d++)
+  {
+    if (fa->dimensions[d] != fv->dimensions[d])
+      return 0;
+    size *= fa->dimensions[d];
+  }
+  if (size == 0)
+    return 1;
+  switch (fa->descr->type_num)
+  {
+    case NPY_DOUBLE:
+    {
+      const double *da = (const double *)fa->data, *dv = (const double *)fv->data;
+      for (npy_intp i = 0; i < size; i++)
+        if (da[i] != dv[i])
+          return 0;
+      return 1;
+    }
+    case NPY_INT64:
+      return memcmp(fa->data, fv->data, (size_t)size * sizeof(npy_int64)) == 0;
+    case NPY_INT32:
+      return memcmp(fa->data, fv->data, (size_t)size * sizeof(npy_int32)) == 0;
+    case NPY_BOOL:
+      return memcmp(fa->data, fv->data, (size_t)size * sizeof(npy_bool)) == 0;
+    default:
+      return -1;
+  }
 }
 
 /* Whether `args` are as traced (glue.head): 1, 0 not, -1 an error not its try's. */
@@ -202,9 +282,15 @@ static int headed(const run_t *r, PyObject *args)
     int differ = 0;
     if (a != v && PyTuple_GET_ITEM(pin, 3) == Py_True)
     {
-      PyObject *e = PyObject_CallFunctionObjArgs(r->array_equal, a, v, NULL);
-      differ = e == NULL ? -1 : !PyObject_IsTrue(e);
-      Py_XDECREF(e);
+      const int eq = fast_array_equal(a, v);
+      if (eq >= 0)
+        differ = !eq;
+      else
+      {
+        PyObject *e = PyObject_CallFunctionObjArgs(r->array_equal, a, v, NULL);
+        differ = e == NULL ? -1 : !PyObject_IsTrue(e);
+        Py_XDECREF(e);
+      }
     }
     else if (a != v)
       differ = Py_TYPE(a) != Py_TYPE(v) ? 1 : PyObject_RichCompareBool(a, v, Py_NE);
@@ -481,21 +567,14 @@ PyObject *quick_runner(PyObject *self, PyObject *const *args, Py_ssize_t n)
   return runner;
 }
 
-PyObject *quick_run(PyObject *self, PyObject *const *args, Py_ssize_t n)
+PyObject *quick_run_direct(PyObject *runner, PyObject *given)
 {
-  (void)self;
-  if (n != 2 || !Py_IS_TYPE(args[0], &runner_type) || !PyTuple_Check(args[1]))
-  {
-    PyErr_SetString(PyExc_TypeError, "run(runner, args - a tuple -)");
-    return NULL;
-  }
-  const run_t *r = ((runner_t *)args[0])->r;
+  const run_t *r = ((runner_t *)runner)->r;
   if (r->bound == NULL)
   {
     PyErr_SetString(PyExc_ReferenceError, "run: a runner the collector cleared");
     return NULL;
   }
-  PyObject *given = args[1];
   int       fits = headed(r, given);
   if (fits == 1)
     fits = walked(r, given);
@@ -540,4 +619,15 @@ PyObject *quick_run(PyObject *self, PyObject *const *args, Py_ssize_t n)
   }
   Py_DECREF(last);
   return got;
+}
+
+PyObject *quick_run(PyObject *self, PyObject *const *args, Py_ssize_t n)
+{
+  (void)self;
+  if (n != 2 || !Py_IS_TYPE(args[0], &runner_type) || !PyTuple_Check(args[1]))
+  {
+    PyErr_SetString(PyExc_TypeError, "run(runner, args - a tuple -)");
+    return NULL;
+  }
+  return quick_run_direct(args[0], args[1]);
 }

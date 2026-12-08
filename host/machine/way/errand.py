@@ -105,14 +105,6 @@ def _on_rows():
     }
 
 
-#: What a phase looks for each pass: the look's its verb's thing among the robot's own, and a glimpse of one among
-#: its registry's live slots; a scan whether its eyes have looked along its way
-#: (`gaze.scanned`); the rest nothing.
-_SEEN = {'look': lambda g, e: _seen(g, e['kind'], e.get('at'), e['swept'])}
-_GLIMPSE = {'look': lambda g, e: _glimpsed(g, e['kind'], e.get('at'))}
-_SCANNED = {'scan': lambda g, e: _parts()[10].scanned(g)}
-
-
 def _turn_way(g, e, c):
     """The way the robot's turn in place onto the dock's heading from where it stands clears its things, the
     shorter first (`dock.turns`); 0 where neither does."""
@@ -211,11 +203,10 @@ def resting(g):
 
 def step_errand(g, gym, heard_fn, heard_say_fn):
     """Advance an active room errand (`sit_chair`, `lie_bed`, `exit_door`): the robot's place in the dock's
-    frame, its stop, its aim - its curve, its next stop, else its normal line -, what
-    the phase looks for (`_SEEN`, `_GLIMPSE`), the robot's planner's answer, the row (`_on_rows`), its way
-    watched (`_watched`). The robot's floor let it go (`g['relocalize']`, `machine.eyes.sight.Keep.took`: the
-    robot's light or its room changed under it): the errand begun anew, its thing and its dock found
-    from what the robot sees now."""
+    frame, its stop, its aim - its curve, its next stop, else its normal line -, the robot's planner's
+    answer, the row (`_on_rows`), its way watched (`_watched`). The robot's floor let it go (`g['relocalize']`,
+    `machine.eyes.sight.Keep.took`: the robot's light or its room changed under it): the errand begun anew,
+    its thing and its dock found from what the robot sees now."""
     er, relocalize = g.get('_errand'), g.pop('relocalize', False)
     if not er:
         return
@@ -234,14 +225,13 @@ def step_errand(g, gym, heard_fn, heard_say_fn):
     dx_d, dz_d = gx - e['x_dock'], gz - e['z_dock']
     s_par, s_perp = dx_d * e['nx'] + dz_d * e['nz'], dx_d * e['tx'] + dz_d * e['tz']
     err_yaw = se2.wrap_angle(e['hdd'] - pyaw)
-    even = dock.even(g, e)
     answer = g['planner'].answer(g['t'])
-    fields = {
+    ctx = _Context(g, {
         'gx': gx, 'gz': gz, 'pyaw': pyaw, 's_par': s_par, 's_perp': s_perp,
         'err_yaw': err_yaw, 'off': abs(err_yaw) > modal.LIST_RAD,
         'still': float(g['st'][latent.NOW][latent.GAIN]) < 1e-6,
-        'even': even, 'answer': answer, 'sees': g.get('keep') is not None,
-    }
+        'answer': answer, 'sees': g.get('keep') is not None,
+    })
     if phase in ('walk', 'door'):
         vel = g['est']['vel']
         vx_w, vz_w = float(vel[0]), float(vel[2])
@@ -270,7 +260,7 @@ def step_errand(g, gym, heard_fn, heard_say_fn):
             ax, az = (gx + libm.sin(way_hd), gz + libm.cos(way_hd)) if door_push and s_par <= 0.0 else stop
             along, pace, run_out = way_hd, walk_pace, False
         d_out = max(e['d_stage'], e.get('d_most', 0.0))
-        fields.update(
+        ctx.update(
             s_perp_stop=s_perp_stop,
             door_out=(s_par < -min(stride.STRIDE_M, d_out - 1.5 * stride.STRIDE_M)
                       and d_out + s_par <= max(closing * t_stop, 1.5 * stride.STRIDE_M)),
@@ -282,25 +272,25 @@ def step_errand(g, gym, heard_fn, heard_say_fn):
             off_w=se2.wrap_angle(along - pyaw),
             aim_m=math.hypot(ax - gx, az - gz), pace=pace)
     elif phase in ('settle', 'done'):
-        fields['off_dock'] = (abs(s_perp) > e['lat_tol']
-                              or not e.get('through', True) and s_par > poise.HALF_M + e['standoff'] + poise.MARGIN_M)
+        ctx['even'] = dock.even(g, e)
+        ctx['off_dock'] = (abs(s_perp) > e['lat_tol']
+                           or not e.get('through', True) and s_par > poise.HALF_M + e['standoff'] + poise.MARGIN_M)
         if phase == 'settle':
             dot_n = e['nx'] * libm.sin(pyaw) + e['nz'] * libm.cos(pyaw)
             lim_n = libm.cos(dock.ARRIVALS[1])
-            fields['facing'], fields['away'] = dot_n < -lim_n, dot_n > lim_n
+            ctx['facing'], ctx['away'] = dot_n < -lim_n, dot_n > lim_n
     elif phase == 'place':
         rest, est, soles = e.get('rest'), g['est']['pos'], g['s']['feet']
         mid0 = gx + sum(float(f['sole'][0]) - float(est[0]) for f in soles) / len(soles)
         mid1 = gz + sum(float(f['sole'][2]) - float(est[2]) for f in soles) / len(soles)
-        fields['placed'] = (rest is not None and float(g['a'][modal.STANCE].min()) > 0.5
-                            and abs((mid0 - rest[0]) * e['tx'] + (mid1 - rest[1]) * e['tz']) <= max(0.5 * e['lat_tol'], e['lat_tol'] - poise.MARGIN_M)
-                            and abs((mid0 - rest[0]) * e['nx'] + (mid1 - rest[1]) * e['nz']) <= poise.MARGIN_M)
+        ctx['placed'] = (rest is not None and float(g['a'][modal.STANCE].min()) > 0.5
+                         and abs((mid0 - rest[0]) * e['tx'] + (mid1 - rest[1]) * e['tz']) <= max(0.5 * e['lat_tol'], e['lat_tol'] - poise.MARGIN_M)
+                         and abs((mid0 - rest[0]) * e['nx'] + (mid1 - rest[1]) * e['nz']) <= poise.MARGIN_M)
     elif phase == 'look':
-        fields['seen'] = _seen(g, e['kind'], e.get('at'), e['swept'])
-        fields['glimpse'] = _glimpsed(g, e['kind'], e.get('at'))
+        ctx['seen'] = _seen(g, e['kind'], e.get('at'), e['swept'])
+        ctx['glimpse'] = _glimpsed(g, e['kind'], e.get('at'))
     elif phase == 'scan':
-        fields['scanned'] = _parts()[10].scanned(g)
-    ctx = _Context(g, fields)
+        ctx['scanned'] = _parts()[10].scanned(g)
     if phase in _TURNS:
         ctx['turns'] = _TURNS[phase](g, e, ctx)
     nxt, say = next(((phase_, say) for on, phase_, say in rows if on(ctx, e)), (phase, meanwhile))

@@ -337,5 +337,15 @@ void wbc_sil_burst(int bus_id, int frames);
 int  wbc_sil_stalest(int *bus_id);
 /** Every board's clamp at zero: the robot's drives off. */
 void wbc_sil_off(wbc_world_t *w);
+/** Configure RS-485 transmission-line impedance parameters on bus `bus_id` (`machine.body.cables`). */
+void wbc_sil_line(int bus_id, double length_m, double z0_ohm, double z_eff_ohm, double prop_s,
+                  double r_ac_ohm_m, double l_h_m, double c_f_m, double node_c_f, double term_ohm,
+                  double v_launch, double cm_min_v, double cm_max_v, double v_th, double m_xtalk_h);
+/** Couple DC-bus return-path common-mode voltage and limb trunk current onto bus `bus_id` for `dt` s. */
+void wbc_sil_couple(const wbc_world_t *w, int bus_id, double cm_v, double i_limb, double dt);
+/** Set bus `bus_id` termination resistance (ohm; 120 nominal, 1e9 open, 0 short) and update eye height. */
+void wbc_sil_terminate(int bus_id, double term_ohm);
+/** Read bus `bus_id` line health into `out[7]`: length_m, z_eff_ohm, prop_s, gamma, v_eye_nom, v_eye, cm_v. */
+void wbc_sil_health(int bus_id, double *out);
 
 #endif

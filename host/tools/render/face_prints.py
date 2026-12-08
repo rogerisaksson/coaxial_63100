@@ -111,17 +111,6 @@ def assembled_panels(screw_free=True):
     return out, head_spots + neck_spots
 
 
-def _lay_on_bed(tris, printer_name='bambu_p1s', cosmetic=False):
-    """Orient `tris` (in m) onto bed `y = 0` via SO(3) overhang-minimizing optimization."""
-    bed_yup, sz, _info = fpo.optimize_orientation(tris, fpo.printer_spec(printer_name), cosmetic=cosmetic)
-    return bed_yup, sz
-
-
-def _pack_p1s_group(items, printer_name='bambu_p1s'):
-    """Pack `[(name, tris_bed, (across, deep, tall))]` via 2D MaxRects onto commercial printer plates."""
-    return fpo.pack_plates_maxrects(items, fpo.printer_spec(printer_name))
-
-
 def _to_zup_mm(tris_yup_m):
     return [(np.stack([1e3 * np.asarray(t, float)[:, 0], -1e3 * np.asarray(t, float)[:, 2],
                        1e3 * np.asarray(t, float)[:, 1]], axis=1), col) for t, col in tris_yup_m]

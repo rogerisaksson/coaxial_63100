@@ -143,7 +143,6 @@ def told_floor(g, profile):
     """A floor told the robot into its frame's map (`modal.MAP_*`): (along, rise) m from where the
     robot stands along its heading, its heights over the floor under the robot; None forgets it."""
     import numpy as np
-    from machine.law import modal
     fr = g['fr']
     fr[modal.MAP_N] = 0.0
     if profile is None:
@@ -157,7 +156,6 @@ def told_floor(g, profile):
 def told_rest(g, at):
     """A point told the robot to come to rest over into its frame (`modal.REST_*`): x and z in its estimate's
     frame; None forgets it."""
-    from machine.law import modal
     fr = g['fr']
     fr[modal.REST_ON] = float(at is not None)
     if at is not None:
@@ -208,8 +206,11 @@ def laid(s):
         sprung.walked(g)
     edge.noise(g['world'], s['ber'], seed=s['epoch'] + 2)
     n = len(g['world'].peak)
-    s.update(fallen_at=None, shutdown=None, torque=np.zeros(n), power=np.zeros(n), watts=0.0, epoch=s['epoch'] + 1,
-             passes=0, wear=wear.laid(g['body']))
+    torque, power = np.zeros(n), np.zeros(n)
+    _paired, averaged, address = referee.passing()
+    s.update(fallen_at=None, shutdown=None, torque=torque, power=power, watts=0.0, epoch=s['epoch'] + 1,
+             passes=0, wear=wear.laid(g['body']),
+             _avg=(averaged, ctypes.byref(g['world'].passing), address(torque), address(power)))
     s['worn'].laid(s['wear'])
     s['wear_told'] = wear.told(s['wear'])
     if relaid:
@@ -314,8 +315,12 @@ def stepped(s):
         if s['fallen_at'] is None:
             gaits.halted(g, s['gym'])
             gaits.slowed(g)
-            _errand().step_errand(g, s['gym'], heard, gaits.heard_say)
-            told_rest(g, _errand().resting(g))
+            if g.get('_errand') is not None or g.get('relocalize'):
+                er_mod = _errand()
+                er_mod.step_errand(g, s['gym'], heard, gaits.heard_say)
+                told_rest(g, er_mod.resting(g))
+            elif g['fr'][modal.REST_ON] != 0.0:
+                g['fr'][modal.REST_ON] = 0.0
             governed.govern_twist(g, s['gym'], DT)
             if g['n'] % g['every'] == 0:
                 kt = g.get('_key_twist', (0.0, 0.0, 0.0))
@@ -360,8 +365,8 @@ def stepped(s):
     if s['fallen_at'] is None and referee.fallen(g, world):
         s['fallen_at'] = g['t']
     s['passes'] += 1
-    _paired, averaged, address = referee.passing()
-    averaged(ctypes.byref(world.passing), K, address(s['torque']), address(s['power']))
+    avg_fn, p_ref, t_at, p_at = s['_avg']
+    avg_fn(p_ref, K, t_at, p_at)
     s['watts'] += K * (world.drawn() - s['watts'])
     for hook in s['each']:
         hook(s)
