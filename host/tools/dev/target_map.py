@@ -48,7 +48,8 @@ def files(dirs):
         for path in sorted(glob.glob(os.path.join(ROOT, d, '**', '*.[chs]'), recursive=True)):
             rel = os.path.relpath(path, ROOT).replace(os.sep, '/')
             if '/test/' not in rel:
-                yield rel, io.open(path, encoding='utf-8', errors='replace').read()
+                with io.open(path, encoding='utf-8', errors='replace') as f:
+                    yield rel, f.read()
 
 
 def layer(rel):

@@ -426,16 +426,39 @@ def run(commands, states, shown, heard=None, every=sprung.STACK_EVERY, walks=Fal
     vision and its camera waited for warm before its first pass (`readied`); placed as a loop's
     by the process it is run in (`apart.looped`)."""
     physics.ROOM, physics.CAMERA, physics.SIGHT = 1.0, 1.0, 1.0
-    booting = spawned()
-    s = session(every, walks, heard.put if heard is not None else None, ber=ber)
-    s['g']['planner'], s['g']['vision'], s['peeker'], s['worn'] = booting
-    s['worn'].laid(s['wear'])
-    readied(s)
-    if os.environ.get(TELEMETRY):
-        from machine.process import introspect
-        introspect.attach(s, int(os.environ[TELEMETRY]))
-    apart.paced(Robot(s), commands, states, shown=shown, realtime=realtime, say_s=sprung.SAY_S,
-                rest_s=sprung.SAY_S / 4.0, slice_s=sprung.SLICE_S)
+    booting, s, server = (), None, None
+    try:
+        booting = spawned()
+        s = session(every, walks, heard.put if heard is not None else None, ber=ber)
+        s['g']['planner'], s['g']['vision'], s['peeker'], s['worn'] = booting
+        s['worn'].laid(s['wear'])
+        readied(s)
+        if os.environ.get(TELEMETRY):
+            from machine.process import introspect
+            server = introspect.attach(s, int(os.environ[TELEMETRY]))
+        apart.paced(Robot(s), commands, states, shown=shown, realtime=realtime, say_s=sprung.SAY_S,
+                    rest_s=sprung.SAY_S / 4.0, slice_s=sprung.SLICE_S)
+    finally:
+        from contextlib import suppress
+        if server is not None:
+            with suppress(Exception):
+                server.shutdown()
+            with suppress(Exception):
+                server.server_close()
+        if s is not None:
+            if s.get('recording') is not None:
+                from machine.process import watch
+                with suppress(Exception):
+                    watch.recorded(s, None)
+            for link in s.get('links', ()):
+                with suppress(Exception):
+                    link.closed()
+            if s.get('g') is not None and s['g'].get('keep') is not None:
+                with suppress(Exception):
+                    s['g']['keep'].close()
+        for part in booting:
+            with suppress(Exception):
+                part.close()
 
 
 class Running(apart.Apart):

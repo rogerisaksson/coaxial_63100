@@ -51,7 +51,7 @@ class IOLog:
             self.handle = open(path, 'w', encoding='utf-8', errors='replace')
             _hide(path)
         except OSError:
-            self.handle = None
+            self.close()
 
     def write(self, text):
         if self.handle is None:
@@ -60,7 +60,7 @@ class IOLog:
             self.handle.write(text)
             self.handle.flush()
         except OSError:
-            self.handle = None
+            self.close()
 
     def turn(self, question):
         self.write('=== %s ===\nQ: %s\n' % (time.strftime('%H:%M:%S'),

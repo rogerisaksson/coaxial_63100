@@ -4,6 +4,7 @@ import ctypes
 import math
 import os
 import sys
+import weakref
 
 from coaxial.acquire import bessel
 from tools.cores.build import build, find_cc
@@ -23,11 +24,25 @@ class Chain:
 
     def __init__(self, lib):
         lib.flt_new.restype = ctypes.c_void_p
+        lib.flt_free.argtypes = [ctypes.c_void_p]
         lib.flt_run.restype = ctypes.c_uint32
         lib.flt_ratio.restype = ctypes.c_uint32
         lib.flt_design.restype = ctypes.c_int
         self.lib = lib
         self.h = ctypes.c_void_p(lib.flt_new())
+        self._fin = weakref.finalize(self, lib.flt_free, self.h) if self.h.value else None
+
+    def close(self):
+        fin, self._fin = self._fin, None
+        if fin is not None:
+            fin()
+        self.h = ctypes.c_void_p()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
 
     def design(self, boxcar, decimate, sections):
         flat = bessel.flat(sections)
@@ -289,12 +304,24 @@ def test_refusals(report, lib):
                      str(exc)[:60])
 
 
+def test_lifecycle(report, lib):
+    """Repeated filter creation and release frees handles cleanly and close is idempotent."""
+    c = None
+    for _ in range(32):
+        with Chain(lib) as c:
+            c.design(2, 1, [])
+            c.run([100, 100])
+        c.close()
+    report.check('filter harness allocates, closes via context manager, and allows repeated close',
+                 c is not None and c.h.value is None, c.h.value if c is not None else None)
+
+
 ROSTER = (test_the_design, test_bessel_buys_group_delay,
           test_the_default_is_honest, test_pass_through,
           test_the_boxcar_averages, test_decimation_counts,
           test_the_c_matches_the_transfer_function, test_dc_survives_the_chain,
           test_a_tone_that_would_alias_is_stopped, test_reset_forgets,
-          test_refusals)
+          test_refusals, test_lifecycle)
 
 
 def main():

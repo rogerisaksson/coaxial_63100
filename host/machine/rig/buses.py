@@ -413,22 +413,27 @@ class Buses:
     by joint index."""
 
     def __init__(self, block, limbs, baud=None, turn=None):
-        self.block, self.processes, self.seq = block, [], 0
+        self.block, self.processes, self.each, self.of, self.seq = block, [], [], {}, 0
         root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        for group in share(limbs):
-            args = [sys.executable, '-m', 'machine.rig.buses', block.name, str(block.joints),
-                    str(block.buses), repr(baud or BAUD), repr(turn or TURN_S)]
-            args += ['%d=%s' % (k, ','.join(map(str, limbs[k]))) for k in group]
-            self.processes.append(subprocess.Popen(args, cwd=root, stdin=subprocess.PIPE,
-                                                   stdout=subprocess.PIPE, bufsize=0))
-        ports = {}
-        for process in self.processes:
-            line = process.stdout.readline().decode()
-            if not line:
-                raise MachineError('a bus process ended before it served')
-            ports.update((int(k), int(p)) for k, _, p in (w.partition(':') for w in line.split()))
-        self.each = [Bus(block, k, indices, ports[k]) for k, indices in enumerate(limbs)]
-        self.of = {i: bus for bus in self.each for i in bus.indices}
+        try:
+            for group in share(limbs):
+                args = [sys.executable, '-m', 'machine.rig.buses', block.name, str(block.joints),
+                        str(block.buses), repr(baud or BAUD), repr(turn or TURN_S)]
+                args += ['%d=%s' % (k, ','.join(map(str, limbs[k]))) for k in group]
+                self.processes.append(subprocess.Popen(args, cwd=root, stdin=subprocess.PIPE,
+                                                       stdout=subprocess.PIPE, bufsize=0))
+            ports = {}
+            for process in self.processes:
+                line = process.stdout.readline().decode()
+                if not line:
+                    raise MachineError('a bus process ended before it served')
+                ports.update((int(k), int(p)) for k, _, p in (w.partition(':') for w in line.split()))
+            for k, indices in enumerate(limbs):
+                self.each.append(Bus(block, k, indices, ports[k]))
+            self.of = {i: bus for bus in self.each for i in bus.indices}
+        except BaseException:
+            self.close()
+            raise
 
     def step(self):
         """One lockstep: every process told, every bus done."""
@@ -463,12 +468,16 @@ class Buses:
                 except OSError:
                     pass
         for bus in self.each:
-            bus.sock.close()
+            try:
+                bus.sock.close()
+            except OSError:
+                pass
         for process in self.processes:
             try:
                 process.wait(2.0)
             except subprocess.TimeoutExpired:
                 process.kill()
+                process.wait()
         self.processes, self.each, self.of = [], [], {}
 
 

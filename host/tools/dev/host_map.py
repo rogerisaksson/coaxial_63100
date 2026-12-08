@@ -65,7 +65,9 @@ def modules(dirs):
             if '__pycache__' not in path:
                 rel = os.path.relpath(path, TREE).replace(os.sep, '/')
                 dotted = rel[:-3].replace('/', '.').replace('.__init__', '')
-                yield rel, dotted, ast.parse(io.open(path, encoding='utf-8').read())
+                with io.open(path, encoding='utf-8') as f:
+                    tree = ast.parse(f.read())
+                yield rel, dotted, tree
 
 
 def group(rel):

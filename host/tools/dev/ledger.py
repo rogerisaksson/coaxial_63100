@@ -94,8 +94,9 @@ def clean(ledger=LEDGER, client=None):
                 gone.append('cleaned: %s of relay %s, gone' % (name, digits.group(1)))
     if client is False:
         return gone
+    owned = client is None
     try:
-        if client is None:
+        if owned:
             import docker
             client = docker.from_env(timeout=5)
         for container in client.containers.list(filters={'label': 'coaxial.relay'}):
@@ -106,6 +107,10 @@ def clean(ledger=LEDGER, client=None):
                     container.name, pid, os.path.basename(container.labels.get('coaxial.tree', ''))))
     except Exception:          # no engine here, or none answering: nothing of its to clean
         pass
+    finally:
+        if owned and client is not None:
+            with suppress(Exception):
+                client.close()
     return gone
 
 

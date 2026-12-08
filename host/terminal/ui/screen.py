@@ -406,6 +406,7 @@ def run_view(board_view, console, period, frames, draw, on_input=None,
 
 def _stall_log():
     """STALL_LOG open to append, a line naming the page's start; None where it cannot be."""
+    out = None
     try:
         os.makedirs(os.path.dirname(STALL_LOG), exist_ok=True)
         out = open(STALL_LOG, 'a', encoding='utf-8')
@@ -413,6 +414,11 @@ def _stall_log():
         out.flush()
         return out
     except OSError:
+        if out is not None:
+            try:
+                out.close()
+            except OSError:
+                pass
         return None
 
 

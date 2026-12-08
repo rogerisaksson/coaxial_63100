@@ -367,6 +367,16 @@ static int ensure_worker(int idx
                     : NULL;
     if (w->thread == NULL)
     {
+      if (w->asked != NULL)
+      {
+        (void)CloseHandle(w->asked);
+        w->asked = NULL;
+      }
+      if (w->done != NULL)
+      {
+        (void)CloseHandle(w->done);
+        w->done = NULL;
+      }
       w->started = -1;
     }
 #else
@@ -379,6 +389,9 @@ static int ensure_worker(int idx
     w->started = 1;
     if (pthread_create(&thread, NULL, worker_loop, w) != 0)
     {
+      (void)pthread_cond_destroy(&w->done);
+      (void)pthread_cond_destroy(&w->turn);
+      (void)pthread_mutex_destroy(&w->lock);
       w->started = -1;
     }
     else

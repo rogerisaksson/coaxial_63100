@@ -228,6 +228,8 @@ def main(argv=None):
     finally:
         if view.get('crew'):
             view['crew'].close()
+        if view.get('lit'):
+            view['lit'].close()
 
 
 def loop(args, page, view, frame, last):

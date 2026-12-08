@@ -200,6 +200,8 @@ def test_a_link_between_the_robots_loop_and_a_tuner(report):
     took = b.taken()
     again, lines = b.taken(), [x.ctypes.data % rcu.LINE for x in a.rings + [a.banks, a.banks[0, 1], a.banks[1]]]
     b.closed()
+    b.closed()
+    a.closed()
     a.closed()
     report.check('four of five samples kept, the fifth dropped and counted, drained in order; one table taken, '
                  'a second refused before it; every section on a line',

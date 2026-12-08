@@ -64,11 +64,13 @@ def serve(asks, drawn, module, function, lay=False):
     null = os.open(os.devnull, os.O_WRONLY)
     os.dup2(null, 1)
     os.dup2(null, 2)
+    os.close(null)
     sys.stdout = sys.stderr = open(os.devnull, 'w', encoding='utf-8')
     placed.placed()
+    held = {}
     try:
         from coaxial.graphics import card
-        found, held = card.adapter(), {}
+        found = card.adapter()
         drawer = importlib.import_module(module)
         render = getattr(drawer, function)
         getattr(drawer, 'warm', lambda: None)()
@@ -86,6 +88,9 @@ def serve(asks, drawn, module, function, lay=False):
             drawn.put(('drawn', marquee.laid(got) if lay else got))
     except Exception:
         drawn.put(('error', traceback.format_exc()))
+    finally:
+        if held.get('lit') is not None:
+            held['lit'].close()
 
 
 def _word(said):
@@ -116,7 +121,7 @@ class Ahead:
 
     def alive(self):
         """Whether its worker runs."""
-        return self._process.is_alive()
+        return self._process is not None and self._process.is_alive()
 
     def _ready(self):
         """The card the worker draws on, or None: waited for once, its start and `warm()` done."""
@@ -135,12 +140,13 @@ class Ahead:
             try:
                 return _word(self._drawn.get(timeout=LOOK_S))
             except queue.Empty:
-                if not self._process.is_alive():
+                if not self.alive():
                     break
         try:
             return _word(self._drawn.get_nowait())
         except queue.Empty:
-            raise RuntimeError('the drawing ended, exit %s, and said nothing' % self._process.exitcode) from None
+            code = self._process.exitcode if self._process is not None else None
+            raise RuntimeError('the drawing ended, exit %s, and said nothing' % code) from None
 
     def up(self):
         """Whether the worker has said it is up, asked without waiting; its fault raised."""
@@ -179,13 +185,28 @@ class Ahead:
         return self._shown
 
     def close(self, wait=1.0):
+        proc = self._process
+        if proc is None:
+            return
         try:
             self._asks.put_nowait(None)
-        except queue.Full:
+        except (queue.Full, OSError, ValueError):
             pass
-        self._process.join(timeout=wait)
-        if self._process.is_alive():
-            self._process.terminate()
+        proc.join(timeout=wait)
+        if proc.is_alive():
+            proc.terminate()
+            proc.join(timeout=wait)
+        for each in (self._asks, self._drawn):
+            try:
+                each.close()
+            except (OSError, ValueError):
+                pass
+        if not proc.is_alive():
+            try:
+                proc.close()
+            except ValueError:
+                pass
+            self._process = None
 
 
 #: Drawings started before the page that draws with them, by (module, function).

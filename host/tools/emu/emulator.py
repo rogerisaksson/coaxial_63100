@@ -37,7 +37,7 @@ from coaxial.simulated.sto import PILOT_HZ
 from tools.emu import protocol_frames as frames
 from tools.emu import world as worlds
 from tools.emu.probes import (ANSI, Cored, answers, boot_answers, find_renode, free_port,
-                              heard_quiet, heard_until, own_temp, swept, tied)
+                              heard_quiet, heard_until, own_temp, swept, tied, untied)
 
 # frames://, the URL every emulator here hands out.
 if 'tools.emu' not in serial.protocol_handler_packages:
@@ -195,18 +195,22 @@ class Emulator:
         own = os.path.join(WORK, 'renode_%d.log' % self.port)
         self._own, self.log = self.log in (None, own), self.log or own
         self._sink = open(self.log, 'w', encoding='utf-8')
-        self.process = subprocess.Popen(
-            [renode, '--disable-gui', '--plain', '--config', config, '-P', str(self.monitor),
-             '-e', 'include @%s' % composed.replace(os.sep, '/')],
-            cwd=REPO, stdout=self._sink, stderr=subprocess.STDOUT, creationflags=PRIORITY,
-            env=own_temp(os.path.join(WORK, 'temp_%d' % self.port)))
-        self._job = tied(self.process)
-        self._cores = Cored(self.process.pid, getattr(self, 'nodes', 1), self.port)
-        self._ready(self.process)
-        self.awake_scale = self.awake()
-        frames.CLOCKS[self.url] = {'time_scale_source': self.load,
-                                   'virtual_seconds': self.virtual_seconds}
-        return self
+        try:
+            self.process = subprocess.Popen(
+                [renode, '--disable-gui', '--plain', '--config', config, '-P', str(self.monitor),
+                 '-e', 'include @%s' % composed.replace(os.sep, '/')],
+                cwd=REPO, stdout=self._sink, stderr=subprocess.STDOUT, creationflags=PRIORITY,
+                env=own_temp(os.path.join(WORK, 'temp_%d' % self.port)))
+            self._job = tied(self.process)
+            self._cores = Cored(self.process.pid, getattr(self, 'nodes', 1), self.port)
+            self._ready(self.process)
+            self.awake_scale = self.awake()
+            frames.CLOCKS[self.url] = {'time_scale_source': self.load,
+                                       'virtual_seconds': self.virtual_seconds}
+            return self
+        except BaseException:
+            self.stop()
+            raise
 
     def virtual_seconds(self):
         """The emulation's elapsed virtual time, s: the board's clock on the host."""
@@ -358,6 +362,8 @@ class Emulator:
         if self.process and self.process.poll() is None:
             self.process.kill()
             self.process.wait()
+        job, self._job = getattr(self, '_job', None), None
+        untied(job)
         cores, self._cores = getattr(self, '_cores', None), None
         if cores is not None:
             cores.free()

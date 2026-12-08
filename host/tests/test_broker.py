@@ -432,6 +432,58 @@ def test_a_broadcast_waits_out_its_frame(report):
         tmod.serial = real
 
 
+def test_cleanup_closes_sockets(report):
+    """BrokerTransport.close closes the socket even if _file fails; stand_down closes probes."""
+    closed = []
+
+    class BadFile:
+        def close(self):
+            raise OSError('broken file')
+
+    class FakeSock:
+        def close(self):
+            closed.append('sock')
+
+    bt = broker.BrokerTransport.__new__(broker.BrokerTransport)
+    setattr(bt, '_file', BadFile())
+    setattr(bt, '_sock', FakeSock())
+    bt.close()
+    report.check('BrokerTransport.close closes _sock even when _file.close raises',
+                 closed == ['sock'], closed)
+
+    probes = []
+
+    class Probe:
+        def __init__(self):
+            self.closed = False
+
+        def stand_down(self):
+            return None
+
+        def close(self):
+            self.closed = True
+
+    calls = [0]
+    real_attach = broker.attach
+
+    def fake_attach(address=(broker.HOST, broker.PORT), timeout=10.0):
+        calls[0] += 1
+        if calls[0] <= 3:
+            p = Probe()
+            probes.append(p)
+            return p
+        return None
+
+    broker.attach = fake_attach
+    try:
+        ok = broker.stand_down(address=(broker.HOST, broker.PORT), wait=1.0)
+    finally:
+        broker.attach = real_attach
+    report.check('stand_down closes every probe socket while waiting for broker exit',
+                 ok and len(probes) == 3 and all(p.closed for p in probes),
+                 (ok, [p.closed for p in probes]))
+
+
 def main():
     report = Report()
     for test in (test_one_client, test_two_sessions,
@@ -439,7 +491,8 @@ def main():
                  test_a_client_never_hands_the_line_back,
                  test_a_stale_address_is_not_a_broker, test_frame_length,
                  test_ack_skips_the_quiet_time,
-                 test_a_broadcast_waits_out_its_frame):
+                 test_a_broadcast_waits_out_its_frame,
+                 test_cleanup_closes_sockets):
         print('\n-- %s --' % test.__name__[5:].replace('_', ' '))
         test(report)
     print('\n%d passed, %d failed' % (report.passed, report.failed))

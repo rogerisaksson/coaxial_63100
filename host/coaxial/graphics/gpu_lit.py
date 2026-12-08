@@ -188,6 +188,16 @@ def _read(queue, texture, width, height, dtype) -> Any:
     return got.reshape(height, -1) if got.size else got
 
 
+def _destroy(*items):
+    """Release wgpu buffers and textures immediately instead of waiting on GC."""
+    for item in items:
+        if item is not None and hasattr(item, 'destroy'):
+            try:
+                item.destroy()
+            except Exception:
+                pass
+
+
 class LitRaster:
     """A mesh posed anew each frame, lit on the GPU with 4x RGSS (4-rooks) sub-dot FSAA:
     `raster()` -> `(depth, colour)` arrays at the fine camera's dot samples."""
@@ -245,6 +255,7 @@ class LitRaster:
                 {'format': wgpu.TextureFormat.rgba8unorm}]})
         self._mesh: tuple = ((), None, 0)
         self._targets: dict = {}
+        self._closed = False
 
     def _upload(self, arrays, index):
         import wgpu
@@ -252,6 +263,7 @@ class LitRaster:
         if (not buffers or len(buffers) != len(arrays)
                 or any(b.size != a.nbytes for b, a in zip(buffers, arrays))
                 or len(index) != count):
+            old_buffers, old_indices = buffers, indices
             buffers = [self.device.create_buffer(
                 size=a.nbytes, usage=wgpu.BufferUsage.VERTEX | wgpu.BufferUsage.COPY_DST)
                 for a in arrays]
@@ -259,6 +271,7 @@ class LitRaster:
                 size=index.nbytes, usage=wgpu.BufferUsage.INDEX | wgpu.BufferUsage.COPY_DST)
             count = len(index)
             self._mesh = (buffers, indices, count)
+            _destroy(*old_buffers, old_indices)
         for buffer, a in zip(buffers, arrays):
             self.device.queue.write_buffer(buffer, 0, a.tobytes())
         self.device.queue.write_buffer(indices, 0, index.tobytes())
@@ -272,6 +285,8 @@ class LitRaster:
         import wgpu
         out = wgpu.TextureUsage.RENDER_ATTACHMENT | wgpu.TextureUsage.COPY_SRC
         hi = wgpu.TextureUsage.RENDER_ATTACHMENT | wgpu.TextureUsage.TEXTURE_BINDING
+        for old in self._targets.values():
+            _destroy(*old)
         self._targets.clear()
         depth_t = self.device.create_texture(
             size=(width, height, 1), format=wgpu.TextureFormat.r32float, usage=out)
@@ -296,6 +311,24 @@ class LitRaster:
             got = (depth_t, colour_t, z_hi, depth_hi, colour_hi, res_group)
         self._targets[key] = got
         return got
+
+    def close(self):
+        for old in self._targets.values():
+            _destroy(*old)
+        self._targets.clear()
+        buffers, indices, _count = self._mesh
+        _destroy(*buffers, indices)
+        self._mesh = ((), None, 0)
+        if not self._closed:
+            self._closed = True
+            _destroy(self.uniform)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc_info):
+        self.close()
+        return False
 
     def raster(self, positions, normals, uv, material, index, m, cam, centre, reach,
                key=KEY, fill=FILL, fsaa=None):

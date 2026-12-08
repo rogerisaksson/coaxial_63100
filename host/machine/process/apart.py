@@ -180,25 +180,39 @@ class Apart:
         self._shown.value = t
 
     def alive(self):
-        return self._process.is_alive()
+        return self._process is not None and self._process.is_alive()
 
     def close(self, wait=1.0):
         """The world stopped: a None command, its queues drained while it ends - `wait` s at the
         most - or ended, and not read after: ended mid-write it leaves half a state on a POSIX
         pipe, and a read waits for the rest (the robot's page hung so in close on CI's runner)."""
         LIVE.discard(self)
+        proc = self._process
+        if proc is None:
+            return
         try:
             self._commands.put_nowait(None)
-        except queue.Full:
+        except (queue.Full, OSError, ValueError):
             pass
         until = time.monotonic() + wait
-        while self._process.is_alive() and time.monotonic() < until:
+        while proc.is_alive() and time.monotonic() < until:
             for each in (self._states,) + self._kept:
                 try:
                     each.get_nowait()
-                except queue.Empty:
+                except (queue.Empty, OSError, ValueError):
                     pass
-            self._process.join(timeout=DRAIN_S)
-        if self._process.is_alive():
-            self._process.terminate()
-            self._process.join(timeout=wait)
+            proc.join(timeout=DRAIN_S)
+        if proc.is_alive():
+            proc.terminate()
+            proc.join(timeout=wait)
+        for each in (self._commands, self._states) + self._kept:
+            try:
+                each.close()
+            except (OSError, ValueError):
+                pass
+        if not proc.is_alive():
+            try:
+                proc.close()
+            except ValueError:
+                pass
+            self._process = None

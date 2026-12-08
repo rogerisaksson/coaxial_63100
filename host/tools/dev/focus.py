@@ -116,17 +116,21 @@ class _Locked:
     def __enter__(self):
         os.makedirs(LEDGER, exist_ok=True)
         self.f = open(os.path.join(LEDGER, '.lock'), 'a+b')
-        if os.name == 'nt':
-            import msvcrt
-            while True:
-                try:
-                    msvcrt.locking(self.f.fileno(), msvcrt.LK_NBLCK, 1)
-                    break
-                except OSError:
-                    time.sleep(0.02)
-        else:
-            import fcntl
-            fcntl.flock(self.f.fileno(), fcntl.LOCK_EX)
+        try:
+            if os.name == 'nt':
+                import msvcrt
+                while True:
+                    try:
+                        msvcrt.locking(self.f.fileno(), msvcrt.LK_NBLCK, 1)
+                        break
+                    except OSError:
+                        time.sleep(0.02)
+            else:
+                import fcntl
+                fcntl.flock(self.f.fileno(), fcntl.LOCK_EX)
+        except BaseException:
+            self.f.close()
+            raise
         return self
 
     def __exit__(self, *exc):

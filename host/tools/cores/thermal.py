@@ -3,6 +3,7 @@ import ctypes
 import math
 import os
 import tomllib
+import weakref
 
 from tools import REPO
 
@@ -59,6 +60,7 @@ class Model:
         fp = ctypes.POINTER(f)
         lib.thm_new.restype = p
         lib.thm_new.argtypes = [f]
+        lib.thm_free.argtypes = [p]
         lib.thm_at.restype = f
         lib.thm_at.argtypes = [p, i]
         lib.thm_capacity.restype = f
@@ -89,8 +91,21 @@ class Model:
         self.n = lib.thm_nodes()
         self.slots = lib.thm_budget_slots()
         self.h = ctypes.c_void_p(lib.thm_new(ctypes.c_float(celsius)))
+        self._fin = weakref.finalize(self, lib.thm_free, self.h) if self.h.value else None
         assert self.n == len(NODES), 'the C has %d nodes, this file %d' % (
             self.n, len(NODES))
+
+    def close(self):
+        fin, self._fin = self._fin, None
+        if fin is not None:
+            fin()
+        self.h = ctypes.c_void_p()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
 
     def _floats(self, values):
         return (ctypes.c_float * len(values))(*values)
@@ -252,6 +267,7 @@ class Ident:
         fp = ctypes.POINTER(f)
         lib.thm_ident_new.restype = p
         lib.thm_ident_new.argtypes = [p, f]
+        lib.thm_ident_free.argtypes = [p]
         lib.thm_ident_run.restype = i
         lib.thm_ident_run.argtypes = [p, p, fp, f, f, f, f, f]
         lib.thm_ident_scale.restype = f
@@ -271,6 +287,19 @@ class Ident:
         self.lib = lib
         self.net = observer
         self.h = ctypes.c_void_p(lib.thm_ident_new(observer.h, noise_k))
+        self._fin = weakref.finalize(self, lib.thm_ident_free, self.h) if self.h.value else None
+
+    def close(self):
+        fin, self._fin = self._fin, None
+        if fin is not None:
+            fin()
+        self.h = ctypes.c_void_p()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
 
     def run(self, watt, dt_s, seen=(math.nan, math.nan, math.nan),
             speed_rpm=0.0):
@@ -328,6 +357,15 @@ class GroundTruth:
         self.capacity = capacity
         self.situation(air)
         self.seed = seed
+
+    def close(self):
+        self.model.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
 
     def situation(self, air):
         self.model.set_board(8.33 * air, self.capacity)

@@ -89,6 +89,7 @@ def _kernel(conpty):
     close.argtypes = (ctypes.c_void_p,)
     k.InitializeProcThreadAttributeList.argtypes = (ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD,
                                                     ctypes.POINTER(ctypes.c_size_t))
+    k.DeleteProcThreadAttributeList.argtypes = (ctypes.c_void_p,)
     k.UpdateProcThreadAttribute.argtypes = (ctypes.c_void_p, wintypes.DWORD, ctypes.c_size_t, ctypes.c_void_p,
                                             ctypes.c_size_t, ctypes.c_void_p, ctypes.c_void_p)
     k.CreateProcessW.argtypes = (wintypes.LPCWSTR, wintypes.LPWSTR, ctypes.c_void_p, ctypes.c_void_p, wintypes.BOOL,
@@ -101,55 +102,73 @@ def run(steps=STEPS, conpty=None):
     PAUSE_S apart: a dict a poll that made anything."""
     (k, create, close), seconds = _kernel(conpty), 3.0 + PAUSE_S * len(steps)
     in_read, in_write, out_read, out_write = (wintypes.HANDLE() for _ in range(4))
-    k.CreatePipe(ctypes.byref(in_read), ctypes.byref(in_write), None, 0)
-    k.CreatePipe(ctypes.byref(out_read), ctypes.byref(out_write), None, 0)
     console = ctypes.c_void_p()
-    if create(_Coord(120, 40), in_read, out_write, 0, ctypes.byref(console)):
-        raise OSError('CreatePseudoConsole failed')
-    k.CloseHandle(in_read)
-    k.CloseHandle(out_write)
-    size = ctypes.c_size_t()
-    k.InitializeProcThreadAttributeList(None, 1, 0, ctypes.byref(size))
-    attributes = ctypes.create_string_buffer(size.value)
-    k.InitializeProcThreadAttributeList(attributes, 1, 0, ctypes.byref(size))
-    k.UpdateProcThreadAttribute(attributes, 0, 0x00020016, console, ctypes.sizeof(ctypes.c_void_p), None, None)
-    info = _StartupInfoEx()
-    info.StartupInfo.cb, info.lpAttributeList = ctypes.sizeof(info), ctypes.addressof(attributes)
-    # The pseudoconsole's own handles, not this process's: with its stdio redirected (a pipe, a shell's
-    # capture) a child takes those unless told to use none (STARTF_USESTDHANDLES, all null).
-    info.StartupInfo.dwFlags = 0x00000100
+    attributes, attr_init, started, drainer = None, False, _ProcessInfo(), None
+    try:
+        if not k.CreatePipe(ctypes.byref(in_read), ctypes.byref(in_write), None, 0):
+            raise OSError('CreatePipe failed')
+        if not k.CreatePipe(ctypes.byref(out_read), ctypes.byref(out_write), None, 0):
+            raise OSError('CreatePipe failed')
+        if create(_Coord(120, 40), in_read, out_write, 0, ctypes.byref(console)):
+            raise OSError('CreatePseudoConsole failed')
+        k.CloseHandle(in_read)
+        in_read = wintypes.HANDLE()
+        k.CloseHandle(out_write)
+        out_write = wintypes.HANDLE()
+        size = ctypes.c_size_t()
+        k.InitializeProcThreadAttributeList(None, 1, 0, ctypes.byref(size))
+        attributes = ctypes.create_string_buffer(size.value)
+        if not k.InitializeProcThreadAttributeList(attributes, 1, 0, ctypes.byref(size)):
+            raise OSError('InitializeProcThreadAttributeList failed')
+        attr_init = True
+        k.UpdateProcThreadAttribute(attributes, 0, 0x00020016, console, ctypes.sizeof(ctypes.c_void_p), None, None)
+        info = _StartupInfoEx()
+        info.StartupInfo.cb, info.lpAttributeList = ctypes.sizeof(info), ctypes.addressof(attributes)
+        # The pseudoconsole's own handles, not this process's: with its stdio redirected (a pipe, a shell's
+        # capture) a child takes those unless told to use none (STARTF_USESTDHANDLES, all null).
+        info.StartupInfo.dwFlags = 0x00000100
 
-    def write(text):
-        data, done = text.encode('utf-8'), wintypes.DWORD()
-        k.WriteFile(in_write, data, len(data), ctypes.byref(done), None)
+        def write(text):
+            data, done = text.encode('utf-8'), wintypes.DWORD()
+            k.WriteFile(in_write, data, len(data), ctypes.byref(done), None)
 
-    def drain():
-        """The pseudoconsole's output read away, its cursor-position question answered."""
-        buf, got = ctypes.create_string_buffer(65536), wintypes.DWORD()
-        while k.ReadFile(out_read, buf, 65536, ctypes.byref(got), None) and got.value:
-            if ESC + '[6n' in buf.raw[:got.value].decode('utf-8', 'replace'):
-                write(ESC + '[1;1R')
-    with tempfile.TemporaryDirectory() as folder:
-        log, script = os.path.join(folder, 'keys.jsonl'), os.path.join(folder, 'child.py')
-        with open(script, 'w', encoding='utf-8') as f:
-            f.write(CHILD)
-        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        line = subprocess.list2cmdline([sys.executable, '-X', 'utf8', script, root, log, str(seconds)])
-        started = _ProcessInfo()
-        if not k.CreateProcessW(None, ctypes.create_unicode_buffer(line), None, None, False, 0x00080000, None,
-                                root, ctypes.byref(info), ctypes.byref(started)):
-            raise OSError('CreateProcessW failed: %d' % ctypes.get_last_error())
-        threading.Thread(target=drain, daemon=True).start()
-        time.sleep(2.0)
-        for _name, sent in steps:
-            write(sent)
-            time.sleep(PAUSE_S)
-        k.WaitForSingleObject(started.hProcess, int(1000 * (seconds + 5)))
-        for handle in (started.hProcess, started.hThread, in_write):
-            k.CloseHandle(handle)
-        close(console)
-        with open(log, encoding='utf-8') as f:
-            return [json.loads(text) for text in f.read().splitlines()]
+        def drain():
+            """The pseudoconsole's output read away, its cursor-position question answered."""
+            buf, got = ctypes.create_string_buffer(65536), wintypes.DWORD()
+            while k.ReadFile(out_read, buf, 65536, ctypes.byref(got), None) and got.value:
+                if ESC + '[6n' in buf.raw[:got.value].decode('utf-8', 'replace'):
+                    write(ESC + '[1;1R')
+
+        with tempfile.TemporaryDirectory() as folder:
+            log, script = os.path.join(folder, 'keys.jsonl'), os.path.join(folder, 'child.py')
+            with open(script, 'w', encoding='utf-8') as f:
+                f.write(CHILD)
+            root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+            line = subprocess.list2cmdline([sys.executable, '-X', 'utf8', script, root, log, str(seconds)])
+            if not k.CreateProcessW(None, ctypes.create_unicode_buffer(line), None, None, False, 0x00080000, None,
+                                    root, ctypes.byref(info), ctypes.byref(started)):
+                raise OSError('CreateProcessW failed: %d' % ctypes.get_last_error())
+            drainer = threading.Thread(target=drain, daemon=True)
+            drainer.start()
+            time.sleep(2.0)
+            for _name, sent in steps:
+                write(sent)
+                time.sleep(PAUSE_S)
+            k.WaitForSingleObject(started.hProcess, int(1000 * (seconds + 5)))
+            with open(log, encoding='utf-8') as f:
+                return [json.loads(text) for text in f.read().splitlines()]
+    finally:
+        for handle in (started.hProcess, started.hThread, in_read, out_write, in_write):
+            if handle:
+                k.CloseHandle(handle)
+        if console.value:
+            close(console)
+        if drainer is not None:
+            drainer.join(timeout=2.0)
+        if out_read:
+            k.CloseHandle(out_read)
+        if attr_init and attributes is not None:
+            k.DeleteProcThreadAttributeList(attributes)
 
 
 def main():

@@ -296,6 +296,16 @@ API int wbh_world_ahead(wbh_stage_t stage, const void *model, void *data)
     }
     if (thread == NULL)
     {
+      if (beside.asked != NULL)
+      {
+        (void)CloseHandle(beside.asked);
+        beside.asked = NULL;
+      }
+      if (beside.done != NULL)
+      {
+        (void)CloseHandle(beside.done);
+        beside.done = NULL;
+      }
       beside.started = -1;
     }
     else
@@ -317,6 +327,9 @@ API int wbh_world_ahead(wbh_stage_t stage, const void *model, void *data)
     beside.started = 1;     /* before its thread reads it */
     if (pthread_create(&thread, NULL, besides, NULL) != 0)
     {
+      (void)pthread_cond_destroy(&beside.done);
+      (void)pthread_cond_destroy(&beside.turn);
+      (void)pthread_mutex_destroy(&beside.lock);
       beside.started = -1;
     }
     else
@@ -628,6 +641,16 @@ API int wbh_gmo_ahead(wbc_gmo_t *o, const double *base, const double *q, const d
       }
       if (thread == NULL)
       {
+        if (gmo_beside.asked != NULL)
+        {
+          (void)CloseHandle(gmo_beside.asked);
+          gmo_beside.asked = NULL;
+        }
+        if (gmo_beside.done != NULL)
+        {
+          (void)CloseHandle(gmo_beside.done);
+          gmo_beside.done = NULL;
+        }
         gmo_beside.started = -1;
       }
       else
@@ -652,6 +675,9 @@ API int wbh_gmo_ahead(wbc_gmo_t *o, const double *base, const double *q, const d
       gmo_beside.started = 1;
       if (pthread_create(&thread, NULL, gmo_besides, NULL) != 0)
       {
+        (void)pthread_cond_destroy(&gmo_beside.done);
+        (void)pthread_cond_destroy(&gmo_beside.turn);
+        (void)pthread_mutex_destroy(&gmo_beside.lock);
         gmo_beside.started = -1;
       }
       else

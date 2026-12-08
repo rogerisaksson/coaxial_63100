@@ -32,8 +32,16 @@ class EmulatedLimb:
         asked = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(str(port)).query))
         url = 'emulator://?' + urllib.parse.urlencode(
             {'nodes': len(units), 'world': BODIES['humanoid'][bus], 'ber': edge.LINE_BER, **asked})
-        self.rigs = [Coaxial63100(port=url, unit=unit, execution_mode=EMULATED).open()
-                     for unit in units]
+        self.rigs = []
+        try:
+            for unit in units:
+                self.rigs.append(Coaxial63100(port=url, unit=unit, execution_mode=EMULATED).open())
+        except BaseException:
+            for rig in self.rigs:
+                with suppress(Exception):
+                    rig.close()
+            self.rigs = []
+            raise
         self.origin = self.rigs[0].origin
         self.held = [(rig, joint) for rig, joint in zip(self.rigs, self.joints)
                      if drives.passive(joint) is None]

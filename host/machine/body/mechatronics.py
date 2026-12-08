@@ -215,12 +215,21 @@ def compiled(key: str, paths, builder) -> dict[str, Any]:
     os.makedirs(CACHE, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=CACHE, prefix=key + '.', suffix='.tmp')
     try:
-        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+        try:
+            f = os.fdopen(fd, 'w', encoding='utf-8')
+        except BaseException:
+            os.close(fd)
+            raise
+        with f:
             json.dump({'digest': digest, 'payload': _to_json(payload)}, f, sort_keys=True)
         os.replace(tmp, target)
     except OSError:
         if os.path.exists(tmp):
             os.unlink(tmp)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
     _COMPILED[key] = (sig, payload)
     return payload
 

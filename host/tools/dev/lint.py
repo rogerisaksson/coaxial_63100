@@ -80,7 +80,8 @@ def lint_md(paths):
 
 def _cells(path):
     """A notebook's code cells as one module, each cell's first line marked."""
-    cells = json.load(open(path, encoding='utf-8'))['cells']
+    with open(path, encoding='utf-8') as f:
+        cells = json.load(f)['cells']
     text, starts = [], []
     for i, cell in enumerate(c for c in cells if c['cell_type'] == 'code'):
         starts.append((len(text) + 1, i + 1))
@@ -100,14 +101,15 @@ def lint_py(paths):
             if p.endswith('.ipynb'):
                 text, starts = _cells(p)
                 twin = os.path.join(work, os.path.basename(p)[:-6] + '_cells.py')
-                open(twin, 'w', encoding='utf-8').write(text)
+                with open(twin, 'w', encoding='utf-8') as f:
+                    f.write(text)
                 cells[os.path.normcase(twin)] = (p, starts)
                 files.append(twin)
             else:
                 files.append(p)
-        json.dump({'extraPaths': [HOST, os.path.join(HOST, 'tools'), os.path.join(HOST, 'tests')],
-                   'typeCheckingMode': 'basic'},
-                  open(os.path.join(work, 'pyrightconfig.json'), 'w'))
+        with open(os.path.join(work, 'pyrightconfig.json'), 'w', encoding='utf-8') as f:
+            json.dump({'extraPaths': [HOST, os.path.join(HOST, 'tools'), os.path.join(HOST, 'tests')],
+                       'typeCheckingMode': 'basic'}, f)
         done = subprocess.run([sys.executable, '-m', 'pyright', '-p', work] + files, cwd=work,
                               env=dict(os.environ, PYTHONPATH=PYRIGHT), capture_output=True,
                               text=True, encoding='utf-8', errors='replace')

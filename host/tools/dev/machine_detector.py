@@ -60,10 +60,11 @@ def paced(width):
     from machine.process import placed
     env = dict(os.environ, PYTHONPATH=os.pathsep.join(filter(None, [str(ROOT), os.environ.get('PYTHONPATH')])))
     env.setdefault('OPENBLAS_NUM_THREADS', '1')
-    going = [subprocess.Popen([sys.executable, '-X', 'utf8', '-c', BATON], stdin=subprocess.PIPE,
-                              stdout=subprocess.PIPE, text=True, env=env, cwd=ROOT) for _ in range(width)]
-    held = []
+    going, held = [], []
     try:
+        for _ in range(width):
+            going.append(subprocess.Popen([sys.executable, '-X', 'utf8', '-c', BATON], stdin=subprocess.PIPE,
+                                          stdout=subprocess.PIPE, text=True, env=env, cwd=ROOT))
         for baton in going:
             cored, claim = placed.claim()
             placed.bind(baton.pid, cored)
@@ -77,6 +78,19 @@ def paced(width):
                 baton.stdin.flush()
         return 1.0 / statistics.median(float(baton.communicate()[0]) for baton in going)
     finally:
+        for baton in going:
+            if baton.poll() is None:
+                baton.kill()
+                try:
+                    baton.wait(timeout=2.0)
+                except subprocess.TimeoutExpired:
+                    pass
+            for pipe in (baton.stdin, baton.stdout):
+                if pipe is not None:
+                    try:
+                        pipe.close()
+                    except OSError:
+                        pass
         for claim in held:
             placed.free(claim)
 

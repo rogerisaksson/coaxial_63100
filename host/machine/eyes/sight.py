@@ -139,15 +139,23 @@ class Eyes:
             self.renderer = mujoco.Renderer(world.model, epipolar.FINE * H, epipolar.FINE * W)
         finally:
             quality.offsamples = samples
-        ground.speckled(world.model)
-        self.ids = {side: world.model.camera('eye_%s' % side).id for side in ('left', 'right')}
-        self.squint, self.laid, self.held = squint.Squint(), None, {'left': (0.0, 0.0), 'right': (0.0, 0.0)}
-        atexit.register(_closed, weakref.ref(self))
+        try:
+            ground.speckled(world.model)
+            self.ids = {side: world.model.camera('eye_%s' % side).id for side in ('left', 'right')}
+            self.squint, self.laid, self.held = squint.Squint(), None, {'left': (0.0, 0.0), 'right': (0.0, 0.0)}
+        except BaseException:
+            self.renderer.close()
+            raise
+        self._end = lambda r=weakref.ref(self): _closed(r)
+        atexit.register(self._end)
 
     def close(self):
         """The eyes' renderer's GL context let go while GL is there: left to its deallocator, it was freed after
         EGL had ended and raised an EGLError at the interpreter's end (CI's runner, MUJOCO_GL=egl, Python 3.14).
         The renderer's own close frees what is there once, so its deallocator after it frees nothing."""
+        if self._end is not None:
+            atexit.unregister(self._end)
+            self._end = None
         self.renderer.close()
 
     def see(self, world):

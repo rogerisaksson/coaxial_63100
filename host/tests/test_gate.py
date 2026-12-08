@@ -184,14 +184,16 @@ def test_each_gated_section_is_the_robots_passes_own(report):
                 worker.stepped(s)
                 if k == int(2.0 / worker.DT):
                     worker.apply(s, {})
-            f, told, t0 = sock.makefile('rb'), [], time.monotonic()
-            while not any(e['event'] == 'gated' and not e['armed'] for e in told) and time.monotonic() - t0 < 60.0:
-                rec = json.loads(f.readline())
-                told.extend([rec] if 'event' in rec else [])
+            with sock.makefile('rb') as f:
+                told, t0 = [], time.monotonic()
+                while not any(e['event'] == 'gated' and not e['armed'] for e in told) and time.monotonic() - t0 < 60.0:
+                    rec = json.loads(f.readline())
+                    told.extend([rec] if 'event' in rec else [])
         finally:
             undo()
             sock.close()
             server.shutdown()
+            server.server_close()
     path = next(e['file'] for e in told if e['event'] == 'armed')
     events = [e for e in told if e.get('analyzer') != 'gate' and e['event'] != 'watching']
     sections, in_time = _sections(path, got, events)

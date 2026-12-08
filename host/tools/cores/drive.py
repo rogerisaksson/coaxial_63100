@@ -4,6 +4,7 @@ import math
 import os
 import random
 import tomllib
+import weakref
 
 from motor.constants import TWO_PI
 from tools import REPO
@@ -68,6 +69,7 @@ class Drive:
         self.lib = lib
         f, vp, fp = ctypes.c_float, ctypes.c_void_p, ctypes.POINTER(ctypes.c_float)
         lib.drv_new.restype, lib.drv_new.argtypes = vp, [f]
+        lib.drv_free.argtypes = [vp]
         lib.drv_set_mode.restype = ctypes.c_char_p
         lib.drv_svm.restype, lib.drv_svm.argtypes = f, [f, f, f, fp]
         lib.drv_hex_clamp.restype, lib.drv_hex_clamp.argtypes = f, [fp, f, f]
@@ -76,6 +78,8 @@ class Drive:
         lib.drv_room.restype, lib.drv_room.argtypes = f, [vp]
         self.own = at is None
         self.h = ctypes.c_void_p(lib.drv_new(ctypes.c_float(ts)) if self.own else at)
+        self._fin = (weakref.finalize(self, lib.drv_free, self.h)
+                     if self.own and self.h.value else None)
         self.n_params = lib.drv_param_count()
         self.n_states = lib.drv_state_count()
         self.n_window = lib.drv_window_count()
@@ -111,8 +115,17 @@ class Drive:
         return dict(zip(OBS, list(buf)))
 
     def close(self):
+        fin, self._fin = self._fin, None
+        if fin is not None:
+            fin()
         if self.own:
-            self.lib.drv_free(self.h)
+            self.h = ctypes.c_void_p()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
 
     def params(self, **kw):
         arr = self._param_buf

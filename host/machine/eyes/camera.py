@@ -79,6 +79,8 @@ def main():
     def took(ask):
         binary, poses, placed, head, gz, held, unfloor = ask
         if binary is not None:
+            if 'world' in kept:
+                kept['world'].eyes.close()
             kept['world'] = _Posed(binary)
         if poses is None:
             kept['world'].eyes.warmed()
@@ -87,7 +89,11 @@ def main():
             keep.forget()
         keep.took(*kept['world'].shot(poses, placed, head, gz, held))
         return sight.told(keep), keep.view(), keep.map.looks, keep.fix
-    aside.serve(took)
+    try:
+        aside.serve(took)
+    finally:
+        if 'world' in kept:
+            kept['world'].eyes.close()
 
 
 class Camera:

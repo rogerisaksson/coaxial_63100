@@ -274,6 +274,8 @@ def main():
         if ask[0] == 'laid':
             _kind, name, steps, dt, nominal = ask
             if kept.get('name') != name:
+                if 'ring' in kept:
+                    kept['ring'].close()
                 kept['ring'], kept['name'] = Ring(steps, name=name), name
             from machine.stack import wbc
             w = wear.laid(wbc.Body())
@@ -298,7 +300,11 @@ def main():
         moved = sysid.done(_read(w, ys, taus, kept['dt']))
         wear.landed(w, moved)
         return moved, wear.told(w)
-    aside.serve(answered)
+    try:
+        aside.serve(answered)
+    finally:
+        if 'ring' in kept:
+            kept['ring'].close()
 
 
 if __name__ == '__main__':

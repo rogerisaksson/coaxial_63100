@@ -43,7 +43,12 @@ def _atomic_write(prefix: str, target: str, data: bytes) -> None:
     os.makedirs(CACHE, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=CACHE, prefix=prefix + '.', suffix='.tmp')
     try:
-        with os.fdopen(fd, 'wb') as f:
+        try:
+            f = os.fdopen(fd, 'wb')
+        except BaseException:
+            os.close(fd)
+            raise
+        with f:
             f.write(data)
         os.replace(tmp, target)
     except OSError:
@@ -51,6 +56,12 @@ def _atomic_write(prefix: str, target: str, data: bytes) -> None:
             os.unlink(tmp)
         except OSError:
             pass
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def _prune_stats(prefix: str, limit: int = 32) -> None:

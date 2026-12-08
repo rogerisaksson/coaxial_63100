@@ -92,14 +92,24 @@ class Socket:
         address, _, path = url[len('ws://'):].partition('/')
         name, _, port = address.partition(':')
         self.sock, self.rest = socket.create_connection((name, int(port)), timeout=60), b''
-        key = base64.b64encode(os.urandom(16)).decode()
-        self.sock.sendall(('GET /%s HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n'
-                           'Sec-WebSocket-Key: %s\r\nSec-WebSocket-Version: 13\r\n\r\n' % (path, address, key)).encode())
-        while b'\r\n\r\n' not in self.rest:
-            self.rest += self._more()
-        head, _, self.rest = self.rest.partition(b'\r\n\r\n')
-        if b' 101 ' not in head.split(b'\r\n')[0]:
-            raise OSError('no websocket at %s: %r' % (url, head[:80]))
+        try:
+            key = base64.b64encode(os.urandom(16)).decode()
+            self.sock.sendall(('GET /%s HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n'
+                               'Sec-WebSocket-Key: %s\r\nSec-WebSocket-Version: 13\r\n\r\n' % (path, address, key)).encode())
+            while b'\r\n\r\n' not in self.rest:
+                self.rest += self._more()
+            head, _, self.rest = self.rest.partition(b'\r\n\r\n')
+            if b' 101 ' not in head.split(b'\r\n')[0]:
+                raise OSError('no websocket at %s: %r' % (url, head[:80]))
+        except BaseException:
+            self.close()
+            raise
+
+    def close(self):
+        try:
+            self.sock.close()
+        except OSError:
+            pass
 
     def _more(self):
         got = self.sock.recv(1 << 16)
@@ -167,6 +177,9 @@ class Cdp:
     def mouse(self, kind, x, y, button='none', buttons=0, clicks=0):
         self('Input.dispatchMouseEvent', type=kind, x=x, y=y, button=button, buttons=buttons, clickCount=clicks)
 
+    def close(self):
+        self.ws.close()
+
 
 def opened(folder, port, home):
     """(the VS Code process, a session on its workbench) - started apart in `home`, `folder` open."""
@@ -179,17 +192,22 @@ def opened(folder, port, home):
     proc = subprocess.Popen([CODE, '--user-data-dir', data, '--extensions-dir', extensions,
                              '--remote-debugging-port=%d' % port, '--new-window', '--skip-release-notes',
                              '--disable-workspace-trust', folder], env=env)
-    end = time.monotonic() + 120
-    while time.monotonic() < end:
-        try:
-            with urllib.request.urlopen('http://127.0.0.1:%d/json/list' % port, timeout=2) as answer:
-                pages = [t for t in json.load(answer) if t.get('type') == 'page' and 'workbench' in t.get('url', '')]
-            if pages:
-                return proc, Cdp(pages[0]['webSocketDebuggerUrl'])
-        except OSError:
-            pass
-        time.sleep(0.5)
-    raise RuntimeError('VS Code never opened its workbench')
+    try:
+        end = time.monotonic() + 120
+        while time.monotonic() < end:
+            try:
+                with urllib.request.urlopen('http://127.0.0.1:%d/json/list' % port, timeout=2) as answer:
+                    pages = [t for t in json.load(answer) if t.get('type') == 'page' and 'workbench' in t.get('url', '')]
+                if pages:
+                    return proc, Cdp(pages[0]['webSocketDebuggerUrl'])
+            except OSError:
+                pass
+            time.sleep(0.5)
+        raise RuntimeError('VS Code never opened its workbench')
+    except BaseException:
+        proc.kill()
+        proc.wait(30)
+        raise
 
 
 def command(cdp, name):
@@ -272,8 +290,9 @@ def main():
     if not args.raw and args.renderer != 'off':
         parser.error('the atlas is read off the DOM renderer: --renderer off')
     home = tempfile.mkdtemp(prefix='vscode-input-')
-    proc, cdp = opened(args.folder, args.port, home)
+    proc, cdp = None, None
     try:
+        proc, cdp = opened(args.folder, args.port, home)
         time.sleep(4.0)
         command(cdp, 'Terminal: Create New Terminal')
         log = os.path.join(home, 'records.jsonl')
@@ -345,11 +364,17 @@ def main():
             cdp('Input.insertText', text='q')
             time.sleep(2.0)
     finally:
-        try:
-            cdp('Browser.close')
-        except (RuntimeError, OSError):
-            proc.kill()
-        proc.wait(30)
+        if cdp is not None:
+            try:
+                cdp('Browser.close')
+            except (RuntimeError, OSError):
+                if proc is not None:
+                    proc.kill()
+            cdp.close()
+        if proc is not None:
+            if proc.poll() is None:
+                proc.kill()
+            proc.wait(30)
         shutil.rmtree(home, ignore_errors=True)
     return 0
 

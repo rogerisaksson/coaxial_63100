@@ -18,8 +18,10 @@ The robot's loop's side is C (wbc/inc/wbc_rcu.h), the same words; the block lock
 system grants it (`link.locked`).
 """
 import ctypes
+import os
 import sys
-from multiprocessing import shared_memory
+from contextlib import suppress
+from multiprocessing import resource_tracker, shared_memory
 
 from machine.errors import MachineError
 
@@ -103,18 +105,34 @@ class Link:
             starts.append(at)
             at += slots * _lines(width)
         shm = shared_memory.SharedMemory(create=True, size=(at + 2 * cols * _lines(capacity)) * WORD)
-        h = np.ndarray((top + PER_LINE * len(rings),), np.int64, shm.buf, 0)
-        h[:] = 0
-        h[[H['cols'], H['capacity'], H['rings']]] = (cols, capacity, len(rings))
-        for k, ((width, slots), start) in enumerate(zip(rings, starts)):
-            h[top + PER_LINE * k + np.array([R['width'], R['slots'], R['at']])] = (width, slots, start)
-        del h
-        return cls(shm, True)
+        try:
+            h = np.ndarray((top + PER_LINE * len(rings),), np.int64, shm.buf, 0)
+            h[:] = 0
+            h[[H['cols'], H['capacity'], H['rings']]] = (cols, capacity, len(rings))
+            for k, ((width, slots), start) in enumerate(zip(rings, starts)):
+                h[top + PER_LINE * k + np.array([R['width'], R['slots'], R['at']])] = (width, slots, start)
+            del h
+            return cls(shm, True)
+        except BaseException:
+            with suppress(OSError):
+                shm.close()
+            with suppress(OSError):
+                shm.unlink()
+            raise
 
     @classmethod
     def found(cls, name):
         """The robot's loop's link: the block the tuner made, by its name."""
-        return cls(shared_memory.SharedMemory(name=name), False)
+        kept = {'track': False} if sys.version_info >= (3, 13) else {}
+        shm = shared_memory.SharedMemory(name=name, **kept)
+        if sys.version_info < (3, 13) and os.name != 'nt':
+            resource_tracker.unregister(getattr(shm, '_name', name), 'shared_memory')
+        try:
+            return cls(shm, False)
+        except BaseException:
+            with suppress(OSError):
+                shm.close()
+            raise
 
     def tap(self, sample, ring=0):
         """The robot's loop: `sample` onto `ring`, then its count; a full ring drops it and counts that."""
@@ -164,7 +182,16 @@ class Link:
 
     def closed(self):
         """The block let go, its views first; its maker unlinks it."""
-        del self.h, self.r, self.rings, self.banks, self.table
-        self.shm.close()
-        if self.owner:
-            self.shm.unlink()
+        shm = getattr(self, 'shm', None)
+        if shm is None:
+            return
+        self.shm = None
+        for attr in ('h', 'r', 'rings', 'banks', 'table'):
+            if hasattr(self, attr):
+                delattr(self, attr)
+        try:
+            shm.close()
+        finally:
+            if self.owner:
+                with suppress(FileNotFoundError, OSError):
+                    shm.unlink()

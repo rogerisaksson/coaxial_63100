@@ -48,6 +48,14 @@ def tied(process):
     return job
 
 
+def untied(job):
+    """Close a Windows job handle returned by `tied`."""
+    if os.name == 'nt' and job:
+        kernel = ctypes.windll.kernel32
+        kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+        kernel.CloseHandle(ctypes.c_void_p(job))
+
+
 def find_renode():
     """Renode's executable, or None."""
     named = os.environ.get('RENODE') or shutil.which('renode')

@@ -176,6 +176,16 @@ static bool vs_ensure_worker(int32_t idx)
     HANDLE th = ((w->asked != NULL) && (w->done != NULL)) ? CreateThread(NULL, 0U, vs_worker_loop, w, 0U, NULL) : NULL;
     if (th == NULL)
     {
+      if (w->asked != NULL)
+      {
+        (void)CloseHandle(w->asked);
+        w->asked = NULL;
+      }
+      if (w->done != NULL)
+      {
+        (void)CloseHandle(w->done);
+        w->done = NULL;
+      }
       w->started = -1;
     }
     else
@@ -190,6 +200,9 @@ static bool vs_ensure_worker(int32_t idx)
     pthread_t th;
     if (pthread_create(&th, NULL, vs_worker_loop, w) != 0)
     {
+      (void)pthread_cond_destroy(&w->done);
+      (void)pthread_cond_destroy(&w->turn);
+      (void)pthread_mutex_destroy(&w->lock);
       w->started = -1;
     }
     else

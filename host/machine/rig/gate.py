@@ -327,6 +327,8 @@ class Scope:
         """The writer's queue, its process started where none runs (`python -m machine.rig.gate --writes`):
         a thread pickles each gate into its pipe, another hears each written."""
         if self.writer is None or self.writer.poll() is not None:
+            if self.jobs is not None:
+                self.jobs.put(None)
             self.writer = subprocess.Popen([sys.executable, '-X', 'utf8', '-m', 'machine.rig.gate', '--writes'],
                                            cwd=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
                                            stdin=subprocess.PIPE, stdout=subprocess.PIPE)
@@ -338,11 +340,17 @@ class Scope:
     def _told(self, writer):
         """Each gate written, told to its client with the records it holds; the writer's pipe closed
         (`close`), the writer's process waited for."""
-        for line in writer.stdout:
-            job, n = json.loads(line)
-            told, notice = self.pending.pop(job)
-            told(dict(notice, records=n))
-        writer.wait()
+        try:
+            for line in writer.stdout:
+                job, n = json.loads(line)
+                told, notice = self.pending.pop(job)
+                told(dict(notice, records=n))
+        finally:
+            try:
+                writer.stdout.close()
+            except OSError:
+                pass
+            writer.wait()
 
     def close(self):
         """The writer let go: its queue ended, `_piped` closing the pipe after the gates queued, the writer's
@@ -355,10 +363,18 @@ class Scope:
 
 def _piped(writer, jobs):
     """Each gate of `jobs` pickled into the writer's pipe; the queue ended (`Scope.close`), the pipe closed."""
-    for job in iter(jobs.get, None):
-        pickle.dump(job, writer.stdin, protocol=pickle.HIGHEST_PROTOCOL)
-        writer.stdin.flush()
-    writer.stdin.close()
+    try:
+        for job in iter(jobs.get, None):
+            try:
+                pickle.dump(job, writer.stdin, protocol=pickle.HIGHEST_PROTOCOL)
+                writer.stdin.flush()
+            except OSError:
+                break
+    finally:
+        try:
+            writer.stdin.close()
+        except OSError:
+            pass
 
 
 def _writes(pipe, done):

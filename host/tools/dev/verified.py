@@ -187,16 +187,33 @@ def verify(argv=None):
     logs = folder() / 'logs'
     logs.mkdir(parents=True, exist_ok=True)
     started = {}
-    for name, cmd in runs.items():
-        out = open(logs / ('%s.%s.log' % ((tree_id or 'tree')[:12], name)), 'w', encoding='utf-8', errors='replace')
-        started[name] = (subprocess.Popen(cmd + list(argv or ()), cwd=ROOT, stdout=out, stderr=subprocess.STDOUT), out)
-        print('verify: %s relay begun, its log %s' % (name, out.name), flush=True)
-    for name, (proc, out) in started.items():
-        proc.wait()
-        out.close()
-        tail = [line for line in pathlib.Path(out.name).read_text(encoding='utf-8', errors='replace').splitlines()
-                if line.startswith(('Total:', '  test_', 'verified:'))]
-        print('verify: %s exit %d\n%s' % (name, proc.returncode, '\n'.join(tail)), flush=True)
+    try:
+        for name, cmd in runs.items():
+            out = open(logs / ('%s.%s.log' % ((tree_id or 'tree')[:12], name)), 'w', encoding='utf-8', errors='replace')
+            try:
+                proc = subprocess.Popen(cmd + list(argv or ()), cwd=ROOT, stdout=out, stderr=subprocess.STDOUT)
+            except BaseException:
+                out.close()
+                raise
+            started[name] = (proc, out)
+            print('verify: %s relay begun, its log %s' % (name, out.name), flush=True)
+        for name, (proc, out) in started.items():
+            proc.wait()
+            out.close()
+            tail = [line for line in pathlib.Path(out.name).read_text(encoding='utf-8', errors='replace').splitlines()
+                    if line.startswith(('Total:', '  test_', 'verified:'))]
+            print('verify: %s exit %d\n%s' % (name, proc.returncode, '\n'.join(tail)), flush=True)
+    finally:
+        for proc, out in started.values():
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=5.0)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+            if not out.closed:
+                out.close()
     said = noticed(tree_id, base)
     for line in said:
         print('verify: %s' % line)

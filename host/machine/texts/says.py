@@ -26,7 +26,8 @@ def _comments():
     hop (extends hop)) passed over, its comment the specialization's ('propulsion spring specialization')."""
     out, here = {}, os.path.dirname(os.path.dirname(__file__))
     for path in sorted(glob.glob(os.path.join(os.path.dirname(here), 'lisp', 'humanoid', '*.lisp')) + glob.glob(os.path.join(os.path.dirname(here), 'lisp', 'humanoid', 'suite', '*.lisp'))):
-        lines = open(path, encoding='utf8').read().splitlines()
+        with open(path, encoding='utf8') as f:
+            lines = f.read().splitlines()
         for k, line in enumerate(lines):
             m = re.match(r'\((?:defbehavior|defpatch)\s+([\w-]+)(\s+\(extends\s+([\w-]+))?', line)
             if m is None or m.group(3) == m.group(1):

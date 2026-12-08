@@ -1,5 +1,6 @@
 """Warm container pool for focus.relay across x86_64 and QEMU-ARM64 targets."""
 from contextlib import suppress
+from typing import Any
 import os
 import queue
 import tempfile
@@ -83,6 +84,7 @@ class Pool:
         self.arch, self.isa, self.cpu = resolved(target, arch, isa, cpu)
         self.python, self.batons, self.suites, self.float_cpus = python, batons, tuple(suites), float_cpus
         self.width, self.workdir, self.host = 1, '', {}
+        self.client: Any = None
         self._free: queue.SimpleQueue = queue.SimpleQueue()
         self._slots: list = []
         self._made: list = []
@@ -99,19 +101,19 @@ class Pool:
         if minor not in info['pythons']:
             raise SystemExit("linux: gate.yml's matrix is %s" % ', '.join(info['pythons']))
         self.client = client = linux.engine()
-        for line in ledger.clean(client=client):
-            print('linux: ' + line, flush=True)
-        tag = linux.built(info, minor, arch=self.arch)
-        found = linux.cores(client, tag)
-        count = wanted(linux.room(client=client, arch=self.arch), self.suites, self.batons)
-        name = linux.repository()
-        self.workdir = '/home/%s/work/%s/%s' % (linux.USER, name, name)
-        tar, links = linux.tree('%s/%s' % (name, name))
-        sets = linux.shaped(found, count, held=linux.busy(client),
-                            cores=linux.ARM_CORES if self.arch == 'arm64' else 0) or [sum(found)]
-        self.env = environment(info, self.arch, self.isa, self.cpu, links=links, float_cpus=self.float_cpus)
-        self._laid = minor, tag, found, tar, len(sets)
         try:
+            for line in ledger.clean(client=client):
+                print('linux: ' + line, flush=True)
+            tag = linux.built(info, minor, arch=self.arch)
+            found = linux.cores(client, tag)
+            count = wanted(linux.room(client=client, arch=self.arch), self.suites, self.batons)
+            name = linux.repository()
+            self.workdir = '/home/%s/work/%s/%s' % (linux.USER, name, name)
+            tar, links = linux.tree('%s/%s' % (name, name))
+            sets = linux.shaped(found, count, held=linux.busy(client),
+                                cores=linux.ARM_CORES if self.arch == 'arm64' else 0) or [sum(found)]
+            self.env = environment(info, self.arch, self.isa, self.cpu, links=links, float_cpus=self.float_cpus)
+            self._laid = minor, tag, found, tar, len(sets)
             first = self._booked(0, sets[0], say=lambda what: print('linux: ' + what, flush=True))
             self._joining = [threading.Thread(target=self._join, args=(idx, cpus), name='linux-r%d' % (idx + 1),
                                               daemon=True) for idx, cpus in enumerate(sets[1:], 1)]
@@ -364,3 +366,7 @@ class Pool:
         for slot in self._slots:
             self._dropped(slot)
         self._slots = []
+        client, self.client = self.client, None
+        if client is not None:
+            with suppress(Exception):
+                client.close()

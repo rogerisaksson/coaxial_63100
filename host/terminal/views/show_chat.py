@@ -222,6 +222,8 @@ class _Claude:
         proc = self.proc
         if proc and proc.poll() is None:
             proc.kill()
+            with suppress(OSError, subprocess.TimeoutExpired):
+                proc.wait(timeout=2.0)
 
     def _tell(self, event, answer):
         """One stream-json event: tool calls to the transcript as they
@@ -247,18 +249,31 @@ class _Claude:
                                 encoding='utf-8', errors='replace')
         self.proc = proc
         answer, said = [], []
-        if proc.stdout is None or proc.stderr is None:
-            return 'claude gave no pipes to read'
-        # its stderr read beside its stdout: read after, a full stderr pipe held claude and the page both
-        err = proc.stderr
-        drained = threading.Thread(target=lambda: said.append(err.read()), daemon=True)
-        drained.start()
-        for raw in proc.stdout:
-            with suppress(ValueError):
-                self._tell(json.loads(raw), answer)
-        proc.wait(timeout=60)
-        drained.join(timeout=5.0)
-        self.proc = None
+        drained = None
+        try:
+            if proc.stdout is None or proc.stderr is None:
+                return 'claude gave no pipes to read'
+            # its stderr read beside its stdout: read after, a full stderr pipe held claude and the page both
+            err = proc.stderr
+            drained = threading.Thread(target=lambda: said.append(err.read()), daemon=True)
+            drained.start()
+            for raw in proc.stdout:
+                with suppress(ValueError):
+                    self._tell(json.loads(raw), answer)
+            proc.wait(timeout=60)
+            drained.join(timeout=5.0)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                with suppress(OSError, subprocess.TimeoutExpired):
+                    proc.wait(timeout=2.0)
+            for pipe in (proc.stdout, proc.stderr):
+                if pipe is not None:
+                    with suppress(OSError):
+                        pipe.close()
+            if drained is not None:
+                drained.join(timeout=1.0)
+            self.proc = None
         if proc.returncode != 0 and not any(answer):
             return 'claude exited %d: %s' % (
                 proc.returncode, ''.join(said).strip()[:200])

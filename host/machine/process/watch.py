@@ -138,6 +138,7 @@ def recorded(s, name):
         except Exception as exc:
             r['on'], s['refused'] = False, 'recording %s: %s: %s' % (name, type(exc).__name__, exc)
             scope.dropped(s)
+            scope.close()
     r['hook'] = hook
     s['each'].append(hook)
     s['recording'] = r

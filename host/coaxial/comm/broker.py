@@ -169,6 +169,7 @@ class BrokerTransport:
         """Drop this client. The broker and the board carry on."""
         with suppress(OSError):
             self._file.close()
+        with suppress(OSError):
             self._sock.close()
 
 
@@ -531,8 +532,10 @@ def stand_down(address=(HOST, PORT), wait=5.0):
 
     until = time.time() + wait
     while time.time() < until:
-        if attach(address, timeout=0.5) is None:
+        probe = attach(address, timeout=0.5)
+        if probe is None:
             return True
+        probe.close()
         time.sleep(0.05)
     return False
 
@@ -580,28 +583,34 @@ def serve(port, baud=115200, address=(HOST, PORT), transport=None,
     """
     where = where or WHERE
     handed = transport is not None
-    if not handed:
-        transport = Transport(port, baud)
-        hand_to_binary(transport)
-    server = _Server(address, _Handler)
-    server.transport = transport
-    server.serial_port = port
-    server.lock = threading.Lock()
-    server.until_idle = until_idle
-    server.linger = linger
-    quiet = threading.Event()
-    threading.Thread(target=server.tick, args=(quiet,), daemon=True).start()
-
-    # The kind too: debug probe or RS485.
-    with open(where, 'w', encoding='utf-8') as handle:
-        json.dump({'serial': port, 'pid': os.getpid(), 'kind': _kind(port),
-                   'host': address[0], 'tcp': address[1]}, handle)
+    server, quiet, wrote = None, threading.Event(), False
     try:
+        if not handed:
+            transport = Transport(port, baud)
+            hand_to_binary(transport)
+        server = _Server(address, _Handler)
+        server.transport = transport
+        server.serial_port = port
+        server.lock = threading.Lock()
+        server.until_idle = until_idle
+        server.linger = linger
+        threading.Thread(target=server.tick, args=(quiet,), daemon=True).start()
+
+        # The kind too: debug probe or RS485.
+        with open(where, 'w', encoding='utf-8') as handle:
+            json.dump({'serial': port, 'pid': os.getpid(), 'kind': _kind(port),
+                       'host': address[0], 'tcp': address[1]}, handle)
+        wrote = True
         server.serve_forever()
     finally:
         quiet.set()
-        server.server_close()
-        if not handed:
-            transport.close()
-        with suppress(OSError):
-            os.remove(where)
+        if server is not None:
+            with suppress(Exception):
+                server.unstream()
+            server.server_close()
+        if not handed and transport is not None:
+            with suppress(Exception):
+                transport.close()
+        if wrote:
+            with suppress(OSError):
+                os.remove(where)

@@ -79,6 +79,11 @@ API thermal_t *thm_new(float celsius)
   return th;
 }
 
+API void thm_free(thermal_t *th)
+{
+  free(th);
+}
+
 API void thm_ambient(thermal_t *th, float celsius)
 {
   if (th != NULL)
@@ -427,6 +432,11 @@ API void *thm_ident_new(const thermal_t *th, float noise_k)
     thermal_ident_init(&box->id, th->ambient, noise_k);
   }
   return box;
+}
+
+API void thm_ident_free(void *box)
+{
+  free(box);
 }
 
 /** One step of observer AND identifier: the scales applied to the observer,

@@ -25,7 +25,7 @@ import tarfile
 import tempfile
 import threading
 import time
-from contextlib import suppress
+from contextlib import closing, suppress
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
@@ -305,6 +305,8 @@ def ran(client, tag, info, cpus, argv, say, checkout, name):
         return container.wait()['StatusCode']
     finally:
         if container is not None:
+            if container in LIVE:
+                LIVE.remove(container)
             with suppress(APIError):
                 container.remove(force=True)
         os.unlink(online.name)
@@ -361,7 +363,11 @@ def main(argv=None):
     pythons = args.python or info['pythons']
     if not set(pythons) <= set(info['pythons']):
         raise SystemExit("linux: gate.yml's matrix is %s" % ', '.join(info['pythons']))
-    client = engine()
+    with closing(engine()) as client:
+        return _run(client, info, pythons, arch, isa, cpu, args, relayed)
+
+
+def _run(client, info, pythons, arch, isa, cpu, args, relayed):
     for line in ledger.clean(client=client):
         print('linux: ' + line, flush=True)
     if args.kept:

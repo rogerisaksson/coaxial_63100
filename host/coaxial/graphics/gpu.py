@@ -10,7 +10,7 @@ from coaxial.errors import RigError
 from coaxial.graphics.card import adapter, device_of
 from coaxial.graphics import crew as crewmod
 from coaxial.graphics import engine
-from coaxial.graphics.gpu_lit import LIT_WGSL as LIT_WGSL, LitRaster as LitRaster, _read
+from coaxial.graphics.gpu_lit import LIT_WGSL as LIT_WGSL, LitRaster as LitRaster, _destroy, _read
 
 _reexported = (LIT_WGSL, LitRaster)
 
@@ -125,6 +125,7 @@ class GpuRaster:
         self.group = device.create_bind_group(layout=layout, entries=[{
             'binding': 0, 'resource': {'buffer': self.uniform, 'offset': 0, 'size': 96}}])
         self._targets = {}
+        self._closed = False
 
     def _targets_for(self, width, height):
         got = self._targets.get((width, height))
@@ -136,9 +137,26 @@ class GpuRaster:
                                      (wgpu.TextureFormat.r32uint, out),
                                      (wgpu.TextureFormat.depth32float,
                                       wgpu.TextureUsage.RENDER_ATTACHMENT))]
+            for old in self._targets.values():
+                _destroy(*old)
             self._targets.clear()                  # one size at a time: the window's
             got = self._targets[(width, height)] = made
         return got
+
+    def close(self):
+        for old in self._targets.values():
+            _destroy(*old)
+        self._targets.clear()
+        if not self._closed:
+            self._closed = True
+            _destroy(self.corners, self.flags, self.uniform)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc_info):
+        self.close()
+        return False
 
     def _face_flags(self, m, beam, sun_min):
         """Each face's (flat, lit) as engine.raster decides them, in f64."""
@@ -218,7 +236,11 @@ class GpuCrew:
             raise RigError('the crew is closed')
         got = self.rasters.get(id(solid))
         if got is None or got[0] is not solid:
+            if got is not None:
+                got[1].close()
             if len(self.rasters) >= SOLIDS_KEPT:
+                for _solid, raster in self.rasters.values():
+                    raster.close()
                 self.rasters.clear()
             got = self.rasters[id(solid)] = (solid, GpuRaster(solid, self.device))
         return got[1]
@@ -228,7 +250,10 @@ class GpuCrew:
         return self.rasters is not None
 
     def close(self):
-        self.rasters = None
+        rasters, self.rasters = self.rasters, None
+        if rasters is not None:
+            for _solid, raster in rasters.values():
+                raster.close()
 
     def __enter__(self):
         return self

@@ -255,6 +255,13 @@ class _Clients(socketserver.ThreadingTCPServer):
     def __init__(self, address):
         super().__init__(address, _Client)
         self.clients, self.commands, self.lock = [], queue.Queue(), threading.Lock()
+        self._scope: typing.Any = None
+
+    def server_close(self):
+        scope, self._scope = self._scope, None
+        if scope is not None:
+            scope.close()
+        super().server_close()
 
 
 class _Client(socketserver.StreamRequestHandler):
@@ -353,6 +360,7 @@ def attach(s, port, host='127.0.0.1'):
     gate's notices (`gate.Scope`). The server."""
     from machine.rig import gate
     server, tap, scope = _Clients((host, port)), Tap(), gate.Scope()
+    server._scope = scope
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
     def hook(s):
@@ -409,12 +417,12 @@ def read(port, n=1, host='127.0.0.1', timeout=10.0):
     """The next `n` snapshots served on `host:port` (`attach`), parsed."""
     out = []
     with socket.create_connection((host, port), timeout=timeout) as sock:
-        f = sock.makefile('rb')
-        while len(out) < n:
-            line = f.readline()
-            if not line:
-                break
-            out.append(json.loads(line))
+        with sock.makefile('rb') as f:
+            while len(out) < n:
+                line = f.readline()
+                if not line:
+                    break
+                out.append(json.loads(line))
     return out
 
 
@@ -424,17 +432,17 @@ def _session(port, ask, seconds, host='127.0.0.1', until=None):
     out, end = [], time.monotonic() + seconds
     with socket.create_connection((host, port), timeout=seconds + 10.0) as sock:
         sock.sendall(json.dumps(ask).encode('utf-8') + b'\n')
-        f = sock.makefile('rb')
-        while time.monotonic() < end and not (out and until is not None and until(out[-1])):
-            sock.settimeout(max(end - time.monotonic(), 0.0))
-            try:
-                line = f.readline()
-            except OSError:
-                break
-            if not line:
-                break
-            rec = json.loads(line)
-            out.extend([rec] if 'event' in rec else [])
+        with sock.makefile('rb') as f:
+            while time.monotonic() < end and not (out and until is not None and until(out[-1])):
+                sock.settimeout(max(end - time.monotonic(), 0.0))
+                try:
+                    line = f.readline()
+                except OSError:
+                    break
+                if not line:
+                    break
+                rec = json.loads(line)
+                out.extend([rec] if 'event' in rec else [])
     return out
 
 
@@ -476,15 +484,16 @@ def main(argv=None):
     ask = {'gate': spec} if spec is not None else {'watch': {'folder': args.analyzers}} if args.events else None
     with socket.create_connection(('127.0.0.1', args.attach)) as sock:
         sock.sendall(b'' if ask is None else json.dumps(ask).encode('utf-8') + b'\n')
-        f, k = sock.makefile('rb'), 0
-        for line in iter(f.readline, b''):
-            if ask is not None and 'event' not in json.loads(line):
-                continue
-            sys.stdout.write(line.decode('utf-8'))
-            sys.stdout.flush()
-            k += 1
-            if args.n and k >= args.n:
-                break
+        with sock.makefile('rb') as f:
+            k = 0
+            for line in iter(f.readline, b''):
+                if ask is not None and 'event' not in json.loads(line):
+                    continue
+                sys.stdout.write(line.decode('utf-8'))
+                sys.stdout.flush()
+                k += 1
+                if args.n and k >= args.n:
+                    break
     return 0
 
 
