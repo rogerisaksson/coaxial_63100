@@ -39,14 +39,18 @@ ankle = { ball_x = 0.039 }
 hip_yaw = { along_m = 0.129 }
 
 # One pack where the stock carries two, in its left bay, the right one left free for a second: 15S2P of the
-# library's power cell (`library/cells.toml`: 4.5 A h, 70 g, its maker's rest curve), 487 W h. Off its bus the
-# study draws 150 W on its feet or seated - its boards' own 129 of them - and 294 W walking, their mean a pass
-# (`tools/sim/bused.py`): three hours standing or an hour and a half of walking. The study's most, 2.8 kW hopping
-# down off a chair, is 30 A a cell and sags the bus 7 V; braked into, a full pack's bus rises 1 to 1.7 V. A case with
-# its BMS 0.45 kg: a 15S board for 40 to 60 A weighs 0.16 to 0.2 on makers' listings, the cells' holders, strips
-# and leads 0.1, a printed case 0.16. One pack on one side moves the robot's centre of mass 4 mm that way.
+# library's power cell (`library/cells.toml`: 4.5 A h, 70 g, its maker's rest curve). Full is its BMS's setting:
+# charged to 60 V and balanced from there or sooner, 4.0 V a cell, 0.83 of the cells' charge - kept near 0.8, their
+# wear. From there down to its least 48 V at rest the pack gives 345 of its 488 W h. Off its bus the study draws
+# 155 W on its feet - its boards' own 154 of them at 60 V - and 318 W walking, their mean a pass
+# (`tools/sim/bused.py`): two hours and a quarter standing, an hour and five minutes of walking. The study's most,
+# 2.6 kW hopping down off a chair, is 23 A a cell and sags the bus 5 V; braked into, a charged pack's bus rises
+# to 62.1 V at the most, under the 63 its boards run at. A case with its BMS 0.45 kg: a 15S board for 40 to 60 A
+# weighs 0.16 to 0.2 on makers' listings, the cells' holders, strips and leads 0.1, a printed case 0.16. One pack
+# on one side moves the robot's centre of mass 4 mm that way.
 [pack]
 cell = "power_21700"
+charge_v = 60.0
 case_kg = 0.45
 mounts = [[0.065, 0.17, -0.005]]
 

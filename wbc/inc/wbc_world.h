@@ -11,6 +11,9 @@
 #include "wbc_blas.h"
 #include "wbc_pass.h"
 
+/** The most pieces the packs' rest curve is laid in (dclink.KNOT). */
+#define WBC_LINK_KNOTS 16
+
 /** MuJoCo's model and data (mujoco/mjmodel.h, mujoco/mjdata.h), read in wbc_world.c alone. */
 struct mjModel_;
 struct mjData_;
@@ -108,6 +111,10 @@ typedef struct
   const double          *link_ohm;
   const double          *link_amps;
   const double          *link_loss;
+  double                *link_left;  /**< the share of the packs' charge in them (0-d), in and out */
+  const double          *link_knot;  /**< each piece of the packs' rest curve: its start, its span, its slope V a share (knots) */
+  const double          *link_span;
+  const double          *link_slope;
   const unsigned char   *switch_geom;/**< the robot's room's switch's geom and its hands', a byte a geom; NULL no room */
   const unsigned char   *hands;
   wbc_boxes_t           *boxes;      /**< the robot's gearboxes where any is stepped (`World.sprung`); NULL rigid */
@@ -116,14 +123,15 @@ typedef struct
   double                 onset_v;    /**< the link's bleed onset and clamp, V; its capacitance, F */
   double                 clamp_v;
   double                 link_f;
-  double                 pack_v;     /**< the robot's packs' volts, ohm and most charge, A */
+  double                 pack_v;     /**< the robot's packs' rest curve's foot, V, their ohm and most charge, A */
   double                 pack_ohm;
   double                 charge_a;
+  double                 per_a;      /**< the share of the packs' charge an amp takes a step */
   double                 step_s;     /**< a step, s; the switch's dead time, s */
   double                 switch_s;
   double                 switched;   /**< in and out: since the switch toggled, s; the lamp on */
   int                    lamp;
-  int                    spare;      /**< explicit: its ints a whole number of doubles */
+  int                    knots;      /**< the pieces of the packs' rest curve, WBC_LINK_KNOTS at the most */
 } wbc_steps_t;
 
 /** The robot's setpoints' rates over `span` s since their last stamp where it is past 1e-9 s, each

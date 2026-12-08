@@ -313,6 +313,11 @@ API int wbh_steps_size(void)
   return (int)sizeof(wbc_steps_t);
 }
 
+API int wbh_link_knots(void)
+{
+  return WBC_LINK_KNOTS;
+}
+
 API int wbh_boxes_size(void)
 {
   return (int)sizeof(wbc_boxes_t);

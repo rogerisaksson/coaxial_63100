@@ -50,10 +50,11 @@ class Steps(ctypes.Structure):
 
     _fields_ = ([(name, _vp) for name in ('pass_', 'd', 'blas', 'target', 'rate', 'was', 'link_v', 'link_peak',
                                            'link_bled', 'link_id', 'link_kt', 'link_ohm', 'link_amps', 'link_loss',
+                                           'link_left', 'link_knot', 'link_span', 'link_slope',
                                            'switch_geom', 'hands', 'boxes', 'stuck')]
                 + [(name, _d) for name in ('house_w', 'onset_v', 'clamp_v', 'link_f', 'pack_v', 'pack_ohm', 'charge_a',
-                                           'step_s', 'switch_s', 'switched')]
-                + [('lamp', _i), ('spare', _i)])
+                                           'per_a', 'step_s', 'switch_s', 'switched')]
+                + [('lamp', _i), ('knots', _i)])
 
 
 class Held(ctypes.Structure):
@@ -77,6 +78,7 @@ class Stuck(ctypes.Structure):
 def typed():
     """The library's steps typed, wbc_steps_t's and wbc_boxes_t's sizes the C's."""
     lib = wbc.library()
+    lib.wbh_link_knots.restype = _i
     for name, mirror in (('steps', Steps), ('boxes', Boxes), ('held', Held), ('stuck', Stuck)):
         size = getattr(lib, 'wbh_%s_size' % name)
         size.restype = _i
@@ -193,19 +195,24 @@ def laid(w):
     robot's world `w`: its pass's struct (`w.passing`), MuJoCo's data, the robot's setpoints, its DC link
     (`w.link`, laid anew by `w.reset`), its room's switch where its room is laid (`room.switch`), the
     robot's gearboxes where any is stepped (`boxed`), its contacts' slips (`w.stuck`, `machine.world.stiction`)."""
-    from machine.body import dclink, drives
+    from machine.body import dclink
     from machine.world import physics, room
     lib, link, point = typed(), w.link, wbc.pointer
+    if len(link['knot']) > lib.wbh_link_knots():
+        raise ValueError("the packs' rest curve is %d pieces, wbc_steps_t's most %d (WBC_LINK_KNOTS)"
+                         % (len(link['knot']), lib.wbh_link_knots()))
     masks = room.switch(w) if physics.ROOM else (None, None)
     boxes, held = boxed(w)
     s = Steps(pass_=ctypes.addressof(w.passing), d=w.data._address, blas=ctypes.addressof(motion.numpy_blas()),
               target=point(w.target), rate=point(w.rate), was=point(w.was),
-              **{'link_' + k: point(link[k]) for k in ('v', 'peak', 'bled', 'id', 'kt', 'ohm', 'amps', 'loss')},
+              **{'link_' + k: point(link[k]) for k in ('v', 'peak', 'bled', 'id', 'kt', 'ohm', 'amps', 'loss', 'left',
+                                                        'knot', 'span', 'slope')},
               switch_geom=None if masks[0] is None else point(masks[0], np.bool_),
               hands=None if masks[1] is None else point(masks[1], np.bool_),
               boxes=None if boxes is None else ctypes.addressof(boxes), stuck=ctypes.addressof(w.stuck[0]),
               house_w=link['house_w'], onset_v=dclink.ONSET_V, clamp_v=dclink.CLAMP_V, link_f=dclink.LINK_F,
-              pack_v=drives.PACK_V, pack_ohm=dclink.PACK_OHM, charge_a=dclink.CHARGE_A, step_s=physics.STEP_S,
+              pack_v=dclink.FOOT_V, pack_ohm=dclink.PACK_OHM, charge_a=dclink.CHARGE_A,
+              per_a=dclink.PER_AS * physics.STEP_S, knots=len(link['knot']), step_s=physics.STEP_S,
               switch_s=room.SWITCH_S, switched=getattr(w, 'switched', room.SWITCH_S), lamp=int(getattr(w, 'lamp', False)))
     at = ctypes.addressof(s)
     rated, before, after, paired = (functools.partial(getattr(lib, 'wbh_world_' + k), at)

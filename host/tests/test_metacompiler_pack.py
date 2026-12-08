@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """The robot's pack held to its cells: a named cell's figures, its rest curve, its bus under load.
 
-`machine.body.battery` on a build whose `[pack]` names a cell of `library/cells.toml`, and `tools/sim/bused.py`'s
-replay of a scene's power on it; a build whose pack names none has no curve and says so."""
+`machine.body.battery` on a build whose `[pack]` names a cell of `library/cells.toml`, `tools/sim/bused.py`'s
+replay of a scene's power on it, and the DC link's step on it (`machine.body.dclink`, its twin in C); a build
+whose pack names none has no curve and says so."""
 import json
 import os
 import subprocess
@@ -124,8 +125,100 @@ def test_a_scenes_power_is_replayed_on_the_pack(r):
             got.get('limits') == got.get('library') and got['limits'][1] > got['limits'][0], got)
 
 
+#: Two of the build's worlds laid alike, their setpoints swung alike a pass at a time as `test_tick` swings them -
+#: one's steps in C, the other's in python -, their links' bits compared at every pass.
+TWIN = '\n'.join((
+    'import math, numpy as np',
+    'from machine.body import battery, dclink, figure',
+    'from machine.world import physics',
+    'physics.ROOM, physics.CAMERA, physics.SIGHT = 0.0, 0.0, 0.0',
+    'clock, worlds = [0.0], [physics.World(), physics.World()]',
+    'for w in worlds:',
+    '    w.reset(figure.stand(), where=(0.0, figure.standing(), 0.0))',
+    '    w.clock = lambda: clock[0]',
+    'a, b = worlds',
+    'b.in_c, base, apart = False, a.target.copy(), 0',
+    'for k in range(1500):',
+    '    clock[0] = (k + 1) * physics.STEP_S',
+    '    for w in worlds:',
+    '        w.target[:] = base + 0.08 * math.sin(2.0 * math.pi * 1.3 * clock[0])',
+    '        w.advance()',
+    '    apart += any(a.link[n].tobytes() != b.link[n].tobytes() for n in ("v", "peak", "bled", "id", "left"))',
+    'print(json.dumps({"apart": apart, "in_c": a._steps is not None, "left": float(a.link["left"]),',
+    '    "charged": battery.CHARGED, "peak": float(a.link["peak"]), "bled": float(a.link["bled"]),',
+    '    "onset": dclink.ONSET_V, "clamp": dclink.CLAMP_V, "pieces": len(a.link["knot"])}))'))
+
+
+def test_full_is_where_the_bms_stops_the_charge(r):
+    """A pack's `charge_v` is what its BMS calls full: charged, the pack rests there, under its cells' curve's top;
+    the curve read the other way and its pieces as the link sums them are the curve's own; a pack that states
+    none, or names no cell, is charged to the whole of its charge."""
+    got = _told('from machine.body import battery, mechatronics\n'
+                'p, c = mechatronics.robot()["pack"], battery.CURVE\n'
+                'foot, knot, span, slope = battery.pieces()\n'
+                'summed = lambda left: foot + sum(s * min(max(left - k, 0.0), w) for k, w, s in zip(knot, span, slope))\n'
+                'marks = [0.0, 0.01, 0.137, 0.5, 0.829, 0.97, 1.0]\n'
+                'print(json.dumps({"charge_v": p["charge_v"], "rests": battery.rest_volts(battery.CHARGED),\n'
+                '    "charged": battery.CHARGED, "pack": battery.pack()["left"], "top": battery.rest_volts(1.0),\n'
+                '    "back": max(abs(battery.share_at(battery.rest_volts(m)) - m) for m in marks),\n'
+                '    "pieces": [len(knot), len(c) - 1, max(abs(summed(m) - battery.rest_volts(m)) for m in marks)],\n'
+                '    "wh": [battery.energy(0.0, 1.0), battery.WH, battery.energy(0.2, 0.5) + battery.energy(0.5, 0.8),\n'
+                '           battery.energy(0.2, 0.8), battery.energy(0.0, battery.CHARGED)]}))')
+    r.check('charged, the pack rests at the volts its BMS stops its charge at, under its curve\'s top, and a pack is laid so',
+            'rests' in got and abs(got['rests'] - got['charge_v']) < 1e-9 and got['charge_v'] < got['top']
+            and 0.0 < got['charged'] < 1.0 and got['pack'] == got['charged'], got)
+    r.check('the curve read the other way gives its share back; its pieces summed are its rest volts',
+            'back' in got and got['back'] < 1e-12 and got['pieces'][0] == got['pieces'][1] and got['pieces'][2] < 1e-9, got)
+    r.check('under the whole curve the pack holds its energy, two spans what their sum does, less of it as charged',
+            'wh' in got and abs(got['wh'][0] - got['wh'][1]) < 1e-9 and abs(got['wh'][2] - got['wh'][3]) < 1e-9
+            and got['wh'][4] < got['wh'][1], got)
+    bare = _told('from machine.body import battery, dclink, drives\n'
+                 'link = dclink.laid()\n'
+                 'print(json.dumps({"charged": battery.CHARGED, "rest": [dclink.REST_V, drives.PACK_V, float(link["v"])],\n'
+                 '    "left": float(link["left"]), "per": dclink.PER_AS, "slope": link["slope"].tolist()}))', robot=STOCK)
+    r.check('a pack that names no cell is charged whole and rests at its least volts: one flat piece, no charge taken',
+            bare.get('charged') == 1.0 and bare['rest'] == [bare['rest'][1]] * 3 and bare['left'] == 1.0
+            and bare['per'] == 0.0 and bare['slope'] == [0.0], bare)
+
+
+def test_the_link_rests_as_charged_and_its_charge_goes_with_its_amps(r):
+    """The DC link on a pack of named cells: laid at its rest volts as charged, its bleed between them and its
+    boards' ceiling; stepped with nothing asked of its drives it sags by its boards' own draw and the charge left
+    goes with its amps; braked into, its bus stands over its rest and its charge comes back."""
+    got = _told('import numpy as np\n'
+                'from machine.body import battery, dclink, figure\n'
+                'from tools.sim import bused\n'
+                'n, dt, link = len(figure.JOINTS), 0.001, dclink.laid()\n'
+                'laid = [float(link["v"]), dclink.REST_V, float(link["left"]), battery.CHARGED]\n'
+                'tau, speed, vadr = np.zeros(n), np.zeros(n), np.arange(n)\n'
+                'for _ in range(2000):\n'
+                '    dclink.step(link, tau, speed, vadr, dt)\n'
+                'idle, took = float(link["v"]), float(link["left"])\n'
+                'j = figure.JOINTS.index(dclink.DRIVEN[0])\n'
+                'tau[j], speed[j] = -30.0, 30.0\n'
+                'for _ in range(2000):\n'
+                '    dclink.step(link, tau, speed, vadr, dt)\n'
+                'print(json.dumps({"laid": laid, "idle": idle, "took": took, "house": float(link["house_w"]),\n'
+                '    "sag": battery.loaded(battery.rest_volts(took), float(link["house_w"])),\n'
+                '    "ah": battery.AH, "ohm": battery.OHM, "braked": float(link["v"]), "back": float(link["left"]),\n'
+                '    "bleed": [dclink.ONSET_V, dclink.CLAMP_V], "limits": bused.limits()}))')
+    r.check("laid, the link stands at its pack's rest volts as charged, its bleed's onset and clamp between them and its boards' ceiling",
+            'laid' in got and got['laid'][0] == got['laid'][1] and got['laid'][2] == got['laid'][3]
+            and got['laid'][1] < got['bleed'][0] < got['bleed'][1] <= got['limits'][0] < got['limits'][1], got)
+    r.check("two seconds of its boards' own draw sag the bus by its amps' ohms and take their amp seconds off its charge",
+            'idle' in got and abs(got['idle'] - got['sag']) < 1e-3
+            and abs((got['laid'][2] - got['took']) * 3600.0 * got['ah'] / (2.0 * got['house'] / got['idle']) - 1.0) < 0.01, got)
+    r.check('braked into, its bus stands over its rest volts and its charge comes back',
+            'braked' in got and got['braked'] > got['laid'][1] and got['took'] < got['back'], got)
+    twin = _told(TWIN)
+    r.check("the link's step in C is its step in python on the study's curve, bit for bit: its charge taken, its bleed tried",
+            twin.get('apart') == 0 and twin['in_c'] and twin['left'] < twin['charged'] and twin['pieces'] > 1
+            and twin['onset'] < twin['peak'] <= twin['clamp'] and twin['bled'] > 0.0, twin)
+
+
 ROSTER = (test_a_pack_that_names_its_cell_is_that_cell, test_a_cells_rest_volts_follow_its_curve,
-          test_the_bus_sags_taken_from_and_rises_braked_into, test_a_scenes_power_is_replayed_on_the_pack)
+          test_the_bus_sags_taken_from_and_rises_braked_into, test_a_scenes_power_is_replayed_on_the_pack,
+          test_full_is_where_the_bms_stops_the_charge, test_the_link_rests_as_charged_and_its_charge_goes_with_its_amps)
 
 
 def main(argv=None):

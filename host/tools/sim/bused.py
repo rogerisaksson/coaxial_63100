@@ -2,15 +2,15 @@
 """The robot's bus through its scenes on its pack: how high braking lifts it, how low it sags.
 
     COAXIAL_ROBOT=gynoid_mesomorph_medium_bought python -X utf8 tools/sim/bused.py      # the scenes, a row each
-    python -X utf8 tools/sim/bused.py gym:walk hop_down --left 1.0 0.9 0.5 0.2 --jobs 8
+    python -X utf8 tools/sim/bused.py gym:walk hop_down --left 1.0 0.83 0.5 0.2 --jobs 8
 
 Each scene is run once - the gym's walk and hop as `tools/sim/demand.py` runs them (`gym:` before its name), a
 bench scenario as `tools/sim/scenarios.py` does - and its drives' electrical power kept a pass: the work they do,
 braking negative, their copper and their boards' own (`dclink.step`'s load). That power is then taken from the
-pack as `machine.body.battery` has it, behind the boards' link capacitance, at each charge asked: the most the bus
-reaches - beside the most the boards run at and where their protection cuts in (`inverters.toml`: `volts`,
-`trip_v`) -, the least it sags to, the most a cell is charged with, and the scene's mean watts. The pack takes
-what is braked into it: no bleed, no BMS cutting the charge off.
+pack as `machine.body.battery` has it, behind the boards' link capacitance, at each charge asked - as charged, half
+and a fifth where none is -: the most the bus reaches, beside the most the boards run at and where their
+protection cuts in (`inverters.toml`: `volts`, `trip_v`), the least it sags to, the most a cell is charged with,
+and the scene's mean watts. The pack takes what is braked into it: no bleed, no BMS cutting the charge off.
 """
 import argparse
 import concurrent.futures
@@ -21,9 +21,9 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-#: The scenes run where none is named; a pass, s; the charges a scene is replayed at.
+#: The scenes run where none is named; a pass, s; the charges a scene is replayed at under the pack's charged one.
 SCENES = ('gym:walk', 'gym:hop', 'hop_down', 'hop_up', 'chair', 'bed', 'slope', 'slope_down', 'stairs_down')
-PASS_S, LEFT = 0.001, (1.0, 0.95, 0.9, 0.5, 0.2)
+PASS_S, LEFT = 0.001, (0.5, 0.2)
 
 
 def limits():
@@ -80,7 +80,7 @@ def replayed(watts, left, dt=PASS_S):
     return peak, least, charged
 
 
-def row(name, left=LEFT):
+def row(name, left):
     """{scene, stood, seconds, mean, peak and most braked watts, at {left: (most V, least V, A a cell)}}."""
     watts, stood = power(name)
     return {'scene': name, 'stood': stood, 'seconds': round(len(watts) * PASS_S, 2), 'mean_w': round(float(watts.mean()), 1),
@@ -93,7 +93,7 @@ def main(argv=None):
     from machine.errors import MachineError
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('scenes', nargs='*', default=SCENES, help="a bench scenario, or 'gym:walk', 'gym:hop'")
-    parser.add_argument('--left', nargs='+', type=float, default=LEFT, help='the shares of its charge the pack holds')
+    parser.add_argument('--left', nargs='+', type=float, default=None, help='the shares of its charge the pack holds')
     parser.add_argument('--jobs', type=int, default=max(1, (os.cpu_count() or 2) // 4), help='scenes run at once')
     parser.add_argument('--json', action='store_true', help='the rows as JSON')
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
@@ -101,6 +101,7 @@ def main(argv=None):
         battery.rest_volts(1.0)
     except MachineError as err:
         raise SystemExit(str(err)) from None
+    args.left = args.left or (round(battery.CHARGED, 3),) + LEFT
     with concurrent.futures.ProcessPoolExecutor(max(1, min(args.jobs, len(args.scenes)))) as pool:
         rows = list(pool.map(row, args.scenes, [tuple(args.left)] * len(args.scenes)))
     if args.json:
