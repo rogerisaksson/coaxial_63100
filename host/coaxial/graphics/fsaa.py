@@ -80,8 +80,8 @@ def raster_mesh_py(positions, normals, uv, materials, index, m, cam, centre, fsa
     out_c[..., :3] = np.where((any_h > 0)[..., None],
                               (rgb_s * 2 + safe_h[..., None]) // (2 * safe_h[..., None]), 0)
     h_rep = np.take_along_axis(cbuf[..., 3], rep_s[None], 0)[0].astype(int)
-    miss = (4 - any_h) if ns == 4 else np.zeros_like(any_h)
-    out_c[..., 3] = np.where(any_h > 0, np.where(h_rep >= 248, 255 - miss, h_rep + miss), 0)
+    miss = ((4 - any_h) * 4) if ns == 4 else np.zeros_like(any_h)
+    out_c[..., 3] = np.where(any_h > 0, np.where(h_rep >= 240, 255 - miss, h_rep + miss), 0)
     return out_d, out_c
 
 

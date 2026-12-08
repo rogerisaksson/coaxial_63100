@@ -288,12 +288,12 @@ static void rf_resolve_pixel(size_t pix, int ns, const int32_t *restrict idx,
   }
   const int     rep_s = (ns == 4 && fg_hits == 1 && any_hits >= 2 && sec_s >= 0) ? sec_s : best_s;
   const uint8_t h_rep = h_arr[rep_s];
-  const int     miss = (ns == 4) ? (4 - any_hits) : 0;
+  const int     miss = (ns == 4) ? ((4 - any_hits) * 4) : 0;
   out_depth[pix] = (double)obuf[base + (size_t)rep_s];
   out_rgba[pix * 4u] = (uint8_t)((sum_r * 2 + any_hits) / (2 * any_hits));
   out_rgba[pix * 4u + 1u] = (uint8_t)((sum_g * 2 + any_hits) / (2 * any_hits));
   out_rgba[pix * 4u + 2u] = (uint8_t)((sum_b * 2 + any_hits) / (2 * any_hits));
-  out_rgba[pix * 4u + 3u] = (h_rep >= 248u) ? (uint8_t)(255 - miss) : (uint8_t)((int)h_rep + miss);
+  out_rgba[pix * 4u + 3u] = (h_rep >= 240u) ? (uint8_t)(255 - miss) : (uint8_t)((int)h_rep + miss);
 }
 
 /** Rasterize indexed lit mesh with 4x RGSS (4-rooks) FSAA matching `gpu_lit.LitRaster`. */

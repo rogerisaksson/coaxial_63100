@@ -171,8 +171,8 @@ fn fs(@builtin(position) pos: vec4<f32>) -> FOut {
         rep_s = sec_s;
     }
     let h_rep = a_arr[rep_s];
-    let miss = u32(4 - any_hits);
-    let out_h = select(h_rep + miss, 255u - miss, h_rep >= 248u);
+    let miss = u32(4 - any_hits) * 4u;
+    let out_h = select(h_rep + miss, 255u - miss, h_rep >= 240u);
     out.ooz = d_arr[rep_s];
     out.colour = vec4<f32>(sum_rgb / f32(any_hits), f32(out_h) / 255.0);
     return out;
