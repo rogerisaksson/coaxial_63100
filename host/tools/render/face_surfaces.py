@@ -75,7 +75,7 @@ def _eval_diamond_z(x, y):
 
 
 #: The eye's display (m): a sphere of radius EYE_R, centred EYE_ZC ahead of the eye's mount, cut EYE_RIM off its axis.
-EYE_R, EYE_ZC, EYE_RIM = 0.0158, 0.0034, 0.0151
+EYE_R, EYE_ZC, EYE_RIM = 0.0158, 0.0014, 0.0151
 #: The inner cheek's front stands this far over the eye's display (mm): its 1.8 mm shell and the lashes' 0.15.
 ICHEEK_EYE_CLEAR = 1.95
 
