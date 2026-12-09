@@ -15,6 +15,13 @@ API int isa_avx(void)
   return (__builtin_cpu_supports("x86-64-v2") != 0) && (__builtin_cpu_supports("avx") != 0);
 }
 
+API int isa_fma3(void)
+{
+  __builtin_cpu_init();
+  return (__builtin_cpu_supports("x86-64-v2") != 0) && (__builtin_cpu_supports("avx") != 0) &&
+         (__builtin_cpu_supports("fma") != 0);
+}
+
 API int isa_avx2(void)
 {
   __builtin_cpu_init();
@@ -30,6 +37,7 @@ API int isa_avx512(void)
 #else
 
 API int isa_avx(void) { return 0; }
+API int isa_fma3(void) { return 0; }
 API int isa_avx2(void) { return 0; }
 API int isa_avx512(void) { return 0; }
 

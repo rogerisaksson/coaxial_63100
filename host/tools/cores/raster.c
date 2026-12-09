@@ -60,32 +60,43 @@ void rs_project(int n, const double *restrict pts, const double *restrict m9,
   const double cr0 = (c0 * m0 + c1 * m1) + c2 * m2;
   const double cr1 = (c0 * m3 + c1 * m4) + c2 * m5;
   const double cr2 = (c0 * m6 + c1 * m7) + c2 * m8;
-  const int    large = (n > 64);
-
-  for (int i = 0; i < n; i++)
+  if (n > 64)
   {
-    const size_t o = (size_t)i * 3u;
-    double       qx, qy, qz;
-    if (large)
+    for (int i = 0; i < n; i++)
     {
+      const size_t o = (size_t)i * 3u;
       const double px = pts[o], py = pts[o + 1u], pz = pts[o + 2u];
-      qx = ((px * m0 + py * m1) + pz * m2) - cr0;
-      qy = ((px * m3 + py * m4) + pz * m5) - cr1;
-      qz = ((px * m6 + py * m7) + pz * m8) - cr2;
+      const double qx = ((px * m0 + py * m1) + pz * m2) - cr0;
+      const double qy = ((px * m3 + py * m4) + pz * m5) - cr1;
+      const double qz = ((px * m6 + py * m7) + pz * m8) - cr2;
+      const double dz = distance - qz;
+      const double safe_dz = (dz != 0.0) ? dz : 1.0;
+      const double inv_dz = 1.0 / safe_dz;
+      const double wk = (dz != 0.0) ? inv_dz : 0.0;
+      const double sw = scale * wk;
+      sx[i] = cx + sw * qx;
+      sy[i] = cy - sw * aspect * qy;
+      w[i] = wk;
     }
-    else
+  }
+  else
+  {
+    for (int i = 0; i < n; i++)
     {
+      const size_t o = (size_t)i * 3u;
       const double dx = pts[o] - c0, dy = pts[o + 1u] - c1, dz0 = pts[o + 2u] - c2;
-      qx = (dx * m0 + dy * m1) + dz0 * m2;
-      qy = (dx * m3 + dy * m4) + dz0 * m5;
-      qz = (dx * m6 + dy * m7) + dz0 * m8;
+      const double qx = (dx * m0 + dy * m1) + dz0 * m2;
+      const double qy = (dx * m3 + dy * m4) + dz0 * m5;
+      const double qz = (dx * m6 + dy * m7) + dz0 * m8;
+      const double dz = distance - qz;
+      const double safe_dz = (dz != 0.0) ? dz : 1.0;
+      const double inv_dz = 1.0 / safe_dz;
+      const double wk = (dz != 0.0) ? inv_dz : 0.0;
+      const double sw = scale * wk;
+      sx[i] = cx + sw * qx;
+      sy[i] = cy - sw * aspect * qy;
+      w[i] = wk;
     }
-    const double dz = distance - qz;
-    const double wk = (dz != 0.0) ? (1.0 / dz) : 0.0;
-    const double sw = scale * wk;
-    sx[i] = cx + sw * qx;
-    sy[i] = cy - sw * aspect * qy;
-    w[i] = wk;
   }
 }
 
@@ -351,75 +362,182 @@ void rs_triangles(int nverts, const double *restrict pos, int ntris, const int32
   }
 }
 
+static const uint8_t RS_POP4[16] = {0u, 1u, 1u, 2u, 1u, 2u, 2u, 3u,
+                                    1u, 2u, 2u, 3u, 2u, 3u, 3u, 4u};
+
+static inline double rs_fma(double a, double b, double c)
+{
+#if defined(__FMA__) || defined(__ARM_FEATURE_FMA)
+  return fma(a, b, c);
+#else
+  return a * b + c;
+#endif
+}
+
+static inline uint8_t rs_prop_blk(const uint8_t *restrict dots, size_t o0, size_t o1, size_t o2,
+                                  size_t o3, size_t xb, int span)
+{
+  uint8_t blk = 0u;
+  for (int k = 0; k < span; k++)
+  {
+    blk |= (uint8_t)(dots[o0 + xb + (size_t)k] | dots[o1 + xb + (size_t)k] |
+                     dots[o2 + xb + (size_t)k] | dots[o3 + xb + (size_t)k]);
+  }
+  return blk;
+}
+
 /** Composite one bool Braille prop layer (`mode`: 0 normal, 1 over, 2 ALONE, 4 BLEND) into `ink`. */
 void rs_braille_prop(const uint8_t *restrict dots, const double *restrict prop_rgb, int is_3d,
                      int mode, const uint8_t *restrict cells, const uint8_t *restrict hits,
                      double *restrict ink, int width, int height)
 {
   const size_t fine_w = (size_t)width * 2u;
+  const size_t stride3 = is_3d ? 3u : 0u;
   for (int cy = 0; cy < height; cy++)
   {
-    const size_t y0 = (size_t)cy * 4u;
+    const size_t o0 = (size_t)cy * 4u * fine_w;
+    const size_t o1 = o0 + fine_w, o2 = o1 + fine_w, o3 = o2 + fine_w;
     const size_t row_off = (size_t)cy * (size_t)width;
-    for (int cx = 0; cx < width; cx++)
+    for (int cx0 = 0; cx0 < width; cx0 += 16)
     {
-      const size_t x0 = (size_t)cx * 2u;
-      int          pn = 0;
-      for (size_t dy = 0; dy < 4u; dy++)
-      {
-        const size_t off = (y0 + dy) * fine_w + x0;
-        pn += (dots[off] != 0u) + (dots[off + 1u] != 0u);
-      }
-      if (pn == 0)
+      const int end = (cx0 + 16 < width) ? (cx0 + 16) : width;
+      if (rs_prop_blk(dots, o0, o1, o2, o3, (size_t)cx0 * 2u, (end - cx0) * 2) == 0u)
       {
         continue;
       }
-      const size_t  idx = row_off + (size_t)cx;
-      const int     no_hit = (hits[idx] == 0u);
-      double       *dst = ink + idx * 3u;
-      const double *src = is_3d ? (prop_rgb + idx * 3u) : prop_rgb;
-      if (mode == 1 || mode == 4)
+      for (int cx = cx0; cx < end; cx++)
       {
-        if (mode == 4 && !no_hit)
+        const size_t x0 = (size_t)cx * 2u;
+        const int    pn = (dots[o0 + x0] != 0u) + (dots[o0 + x0 + 1u] != 0u) +
+                          (dots[o1 + x0] != 0u) + (dots[o1 + x0 + 1u] != 0u) +
+                          (dots[o2 + x0] != 0u) + (dots[o2 + x0 + 1u] != 0u) +
+                          (dots[o3 + x0] != 0u) + (dots[o3 + x0 + 1u] != 0u);
+        if (pn == 0)
         {
           continue;
         }
-        int pop = 0;
-        for (uint8_t b = cells[idx]; b != 0u; b &= (uint8_t)(b - 1u))
+        const size_t  idx = row_off + (size_t)cx;
+        double       *dst = ink + idx * 3u;
+        const double *src = prop_rgb + idx * stride3;
+        if (mode == 1)
         {
-          pop++;
+          const uint8_t cb = cells[idx];
+          const int     pop = (int)RS_POP4[cb & 15u] + (int)RS_POP4[cb >> 4u];
+          const double  sh = (double)pn / (double)(pop > 0 ? pop : 1);
+          const double  s16 = (sh * 1.6 < 1.0) ? (sh * 1.6) : 1.0;
+          const double  w = (hits[idx] == 0u) ? 1.0 : s16;
+          dst[0] = rs_fma(w, src[0] - dst[0], dst[0]);
+          dst[1] = rs_fma(w, src[1] - dst[1], dst[1]);
+          dst[2] = rs_fma(w, src[2] - dst[2], dst[2]);
         }
-        const double sh = (double)pn / (double)(pop > 0 ? pop : 1);
-        double       w;
-        if (mode == 4)
+        else if (mode == 4)
         {
-          double mx = dst[0] > dst[1] ? dst[0] : dst[1];
-          if (dst[2] > mx)
+          if (hits[idx] != 0u)
           {
-            mx = dst[2];
+            continue;
           }
-          w = (mx > 1.0) ? (0.35 + 0.55 * sh) : 1.0;
-          if (w > 0.88 && mx > 1.0)
-          {
-            w = 0.88;
-          }
+          const uint8_t cb = cells[idx];
+          const int     pop = (int)RS_POP4[cb & 15u] + (int)RS_POP4[cb >> 4u];
+          const double  sh = (double)pn / (double)(pop > 0 ? pop : 1);
+          double        mx = (dst[0] > dst[1]) ? dst[0] : dst[1];
+          mx = (dst[2] > mx) ? dst[2] : mx;
+          const double wb = (0.35 + 0.55 * sh < 0.88) ? (0.35 + 0.55 * sh) : 0.88;
+          const double w = (mx > 1.0) ? wb : 1.0;
+          dst[0] = rs_fma(w, src[0] - dst[0], dst[0]);
+          dst[1] = rs_fma(w, src[1] - dst[1], dst[1]);
+          dst[2] = rs_fma(w, src[2] - dst[2], dst[2]);
         }
-        else
+        else if (mode == 2 || hits[idx] == 0u)
         {
-          w = no_hit ? 1.0 : ((sh * 1.6 < 1.0) ? (sh * 1.6) : 1.0);
+          dst[0] = src[0];
+          dst[1] = src[1];
+          dst[2] = src[2];
         }
-        dst[0] += w * (src[0] - dst[0]);
-        dst[1] += w * (src[1] - dst[1]);
-        dst[2] += w * (src[2] - dst[2]);
-      }
-      else if (mode == 2 || no_hit)
-      {
-        dst[0] = src[0];
-        dst[1] = src[1];
-        dst[2] = src[2];
       }
     }
   }
+}
+
+/** Fused DOD Braille colour-key pack, carry-across-blanks, and flat SoA run-length encoder. */
+int64_t rs_braille_runs(const uint8_t *restrict cells, const double *restrict ink, int ink_step,
+                        int width, int height, int n_ov, const int32_t *restrict ov_r,
+                        const int32_t *restrict ov_c, const int64_t *restrict ov_k,
+                        int64_t *restrict key_buf, int32_t *restrict row_off,
+                        int32_t *restrict run_at, int32_t *restrict run_end,
+                        int64_t *restrict run_key)
+{
+  const size_t  n = (size_t)width * (size_t)height;
+  const int64_t step = (ink_step > 1) ? (int64_t)ink_step : 1;
+  if (step == 1)
+  {
+    for (size_t i = 0u; i < n; i++)
+    {
+      const size_t  o = i * 3u;
+      const int32_t r = (int32_t)ink[o];
+      const int32_t g = (int32_t)ink[o + 1u];
+      const int32_t b = (int32_t)ink[o + 2u];
+      const int32_t pk = (r << 16) | (g << 8) | b;
+      key_buf[i] = (int64_t)((cells[i] > 0u) ? pk : -1);
+    }
+  }
+  else
+  {
+    for (size_t i = 0u; i < n; i++)
+    {
+      const size_t  o = i * 3u;
+      const int64_t r = ((int64_t)ink[o] / step) * step;
+      const int64_t g = ((int64_t)ink[o + 1u] / step) * step;
+      const int64_t b = ((int64_t)ink[o + 2u] / step) * step;
+      key_buf[i] = (cells[i] > 0u) ? ((r << 16) | (g << 8) | b) : -1;
+    }
+  }
+  for (int j = 0; j < n_ov; j++)
+  {
+    key_buf[(size_t)ov_r[j] * (size_t)width + (size_t)ov_c[j]] = ov_k[j];
+  }
+  int32_t total = 0;
+  for (int r = 0; r < height; r++)
+  {
+    row_off[r] = total;
+    const int64_t *row_k = key_buf + (size_t)r * (size_t)width;
+    int64_t        carry = -1;
+    int32_t        start = total;
+    int64_t        cur_k = -1;
+    int32_t        cur_at = 0;
+    for (int c = 0; c < width; c++)
+    {
+      const int64_t raw = row_k[c];
+      carry = (raw >= 0) ? raw : carry;
+      const int64_t eff = (raw >= 0) ? raw : ((carry >= 0) ? (carry & 0xFFFFFFLL) : -1LL);
+      if (c == 0)
+      {
+        cur_k = eff;
+        cur_at = 0;
+      }
+      else if (eff != cur_k)
+      {
+        run_at[total] = cur_at;
+        run_end[total] = c;
+        run_key[total] = cur_k;
+        total++;
+        cur_k = eff;
+        cur_at = c;
+      }
+    }
+    if (carry < 0)
+    {
+      total = start;
+    }
+    else
+    {
+      run_at[total] = cur_at;
+      run_end[total] = width;
+      run_key[total] = cur_k;
+      total++;
+    }
+  }
+  row_off[height] = total;
+  return (int64_t)total;
 }
 
 /** Mark 4-neighbor-thinned swept rotor rim dots `(px[i], py[i])` into `rim` (`height x width`). */
@@ -441,5 +559,107 @@ void rs_rim_dots(const int32_t *restrict px, const int32_t *restrict py, int n,
       continue;
     }
     rim[o] = 1u;
+  }
+}
+
+/** Fused DOD swept-rotor ring projection, arc-length resample, and 4-neighbor thinning (`n_pts <= 256`). */
+void rs_swept_rings(int n_rings, int n_pts, const double *restrict rings,
+                    const double *restrict spots, const double *restrict turn9,
+                    const double *restrict at3, const double *restrict m9,
+                    const double *restrict c3, double distance, double scale, double cx, double cy,
+                    double aspect, double rim_every, int width, int height, uint8_t *restrict rim)
+{
+  if (n_rings <= 0 || n_pts <= 1 || n_pts > 256 || width <= 0 || height <= 0)
+  {
+    return;
+  }
+  const double t0 = turn9[0], t1 = turn9[1], t2 = turn9[2];
+  const double t3 = turn9[3], t4 = turn9[4], t5 = turn9[5];
+  const double t6 = turn9[6], t7 = turn9[7], t8 = turn9[8];
+  const double m0 = m9[0], m1 = m9[1], m2 = m9[2];
+  const double m3 = m9[3], m4 = m9[4], m5 = m9[5];
+  const double m6 = m9[6], m7 = m9[7], m8 = m9[8];
+  const double c0 = c3[0], c1 = c3[1], c2 = c3[2];
+  const double cr0 = (c0 * m0 + c1 * m1) + c2 * m2;
+  const double cr1 = (c0 * m3 + c1 * m4) + c2 * m5;
+  const double cr2 = (c0 * m6 + c1 * m7) + c2 * m8;
+  const size_t sw_row = (size_t)width;
+  double       sx[257], sy[257], sw[257], ds[256], knots[257];
+  uint8_t      seg[256];
+
+  for (int r = 0; r < n_rings; r++)
+  {
+    const double *ring = rings + (size_t)r * (size_t)n_pts * 3u;
+    const double *sp = spots + (size_t)r * 3u;
+    const double  hx = at3[0] + ((t0 * sp[0] + t1 * sp[1]) + t2 * sp[2]);
+    const double  hy = at3[1] + ((t3 * sp[0] + t4 * sp[1]) + t5 * sp[2]);
+    const double  hz = at3[2] + ((t6 * sp[0] + t7 * sp[1]) + t8 * sp[2]);
+    for (int i = 0; i < n_pts; i++)
+    {
+      const size_t o = (size_t)i * 3u;
+      const double rx = ring[o], ry = ring[o + 1u], rz = ring[o + 2u];
+      const double px = ((t0 * rx + t1 * ry) + t2 * rz) + hx;
+      const double py = ((t3 * rx + t4 * ry) + t5 * rz) + hy;
+      const double pz = ((t6 * rx + t7 * ry) + t8 * rz) + hz;
+      const double qx = ((px * m0 + py * m1) + pz * m2) - cr0;
+      const double qy = ((px * m3 + py * m4) + pz * m5) - cr1;
+      const double qz = ((px * m6 + py * m7) + pz * m8) - cr2;
+      const double dd = distance - qz;
+      const double safe_dd = (dd != 0.0) ? dd : 1.0;
+      const double inv_dd = 1.0 / safe_dd;
+      const double w = (dd != 0.0) ? inv_dd : 0.0;
+      const double sw_k = scale * w;
+      sx[i] = cx + sw_k * qx;
+      sy[i] = cy - sw_k * aspect * qy;
+      sw[i] = w;
+    }
+    sx[n_pts] = sx[0];
+    sy[n_pts] = sy[0];
+    sw[n_pts] = sw[0];
+    knots[0] = 0.0;
+    for (int i = 0; i < n_pts; i++)
+    {
+      const int    ok = (sw[i] > 0.0) & (sw[i + 1] > 0.0);
+      const double d = ok ? hypot(sx[i + 1] - sx[i], sy[i + 1] - sy[i]) : 0.0;
+      seg[i] = (uint8_t)ok;
+      ds[i] = d;
+      knots[i + 1] = knots[i] + d;
+    }
+    const double total = knots[n_pts];
+    if (total < 1.0)
+    {
+      continue;
+    }
+    int n_dot = (int)rint(total / rim_every);
+    n_dot = (n_dot < 1) ? 1 : n_dot;
+    const double step = total / (double)n_dot;
+    int          k = 0;
+    for (int i = 0; i < n_dot; i++)
+    {
+      const double ask = (double)i * step;
+      while (k + 1 < n_pts && knots[k + 1] <= ask)
+      {
+        k++;
+      }
+      if (!seg[k] || ds[k] <= 1e-9)
+      {
+        continue;
+      }
+      const int    j = (k + 1 < n_pts) ? (k + 1) : 0;
+      const double t = (ask - knots[k]) / ds[k];
+      const int    px = (int)rint(sx[k] + (sx[j] - sx[k]) * t);
+      const int    py = (int)rint(sy[k] + (sy[j] - sy[k]) * t);
+      if (px < 0 || px >= width || py < 0 || py >= height)
+      {
+        continue;
+      }
+      const size_t o = (size_t)py * sw_row + (size_t)px;
+      if (rim[o] || (py > 0 && rim[o - sw_row]) || (py + 1 < height && rim[o + sw_row]) ||
+          (px > 0 && rim[o - 1u]) || (px + 1 < width && rim[o + 1u]))
+      {
+        continue;
+      }
+      rim[o] = 1u;
+    }
   }
 }

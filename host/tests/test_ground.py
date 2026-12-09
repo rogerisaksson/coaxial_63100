@@ -291,8 +291,105 @@ def test_fsaa_braille_and_gpu_cpu_parity(report):
                      not errs and closed_err, (errs, closed_err))
 
 
+def test_dod_braille_and_swept_rings_parity(report):
+    """Fused C11 Braille prop, run-encoder, branchless cell fold, and swept-rings kernels match NumPy."""
+    import math
+    import numpy as np
+    from coaxial.graphics import engine, lit, quadcopter as qg, shapes
+    from machine.aircraft import quad
+    from tools.cores import raster as c_raster, raster_braille as c_braille
+    if c_raster.ensure() is None:
+        return
+    rng = np.random.default_rng(7)
+    w, h = 36, 18
+    wd, hd = w * 2, h * 4
+    depth = np.where(rng.random((hd, wd)) < 0.35, rng.uniform(0.1, 2.5, (hd, wd)), 0.0)
+    rgb = rng.integers(0, 256, (hd, wd, 4), dtype=np.uint8)
+    floor = np.where(rng.random((hd, wd)) < 0.25, rng.uniform(0.1, 1.0, (hd, wd)), 0.0)
+    over = rng.random((hd, wd)) < 0.06
+    alone = rng.random((hd, wd)) < 0.04
+    leaders = rng.random((hd, wd)) < 0.08
+    _, _, _, _, _, _, fl_ink, ld_ink = lit._const()
+    bc = c_raster.braille_cells(depth, rgb, floor, lit._noise64(), over, alone, leaders,
+                                fl_ink, ld_ink, w, h)
+    bp = lit._braille_cells_py(depth, rgb, floor, over, alone, leaders, fl_ink, ld_ink, w, h)
+    assert bc is not None
+    ink_err = float(np.max(np.abs(bc[2] - bp[2])))
+    report.check('branchless C11 rs_braille_cell empty+covered fold matches _braille_cells_py',
+                 np.array_equal(bc[0], bp[0]) and np.array_equal(bc[1], bp[1]) and ink_err <= 1e-12,
+                 'ink_err=%.2e' % ink_err)
+
+    pop = np.array([bin(i).count('1') for i in range(256)], np.uint8)
+    prop_err = 0.0
+    for mode in (0, 1, 2, 4):
+        for is_3d in (False, True):
+            dots = rng.random((hd, wd)) < 0.18
+            p_ink = rng.uniform(0.0, 255.0, (h, w, 3)) if is_3d else np.array([120.0, 180.0, 210.0])
+            ic, ip = bc[2].copy(), bc[2].copy()
+            ok_c = c_braille.braille_prop(dots, p_ink, mode, bc[0], bc[1], ic, w, h)
+            lit._prop_py(np, dots, p_ink, mode, bc[0], bc[1] == 0, pop, ip, w, h)
+            prop_err = max(prop_err, float(np.max(np.abs(ic - ip))) if ok_c else 999.0)
+    report.check('C11 rs_braille_prop matches _prop_py across modes (0, 1, 2, 4) and 1D/3D inks',
+                 prop_err <= 1e-12, 'max_err=%.2e' % prop_err)
+
+    cells_r = bc[0].copy()
+    cells_r[0, :] = 0
+    cells_r[h - 1, :] = 0
+    ov = {
+        (0, 4): (ord('A'), (12 << 40) | (34 << 32) | (56 << 24) | 0xAABBCC),
+        (2, 0): (ord('B'), 0x112233),
+        (2, 9): (ord('C'), (1 << 24) | 0x445566),
+        (6, w - 1): (ord('D'), (255 << 40) | (200 << 32) | (100 << 24) | 0x010203),
+    }
+    rc = c_braille.braille_runs(cells_r, bc[2], lit.INK_STEP, w, h, ov)
+    rp = lit._braille_runs_py(np, cells_r, bc[2], w, h, ov)
+    report.check('C11 rs_braille_runs matches _braille_runs_py on blank rows and 49-bit bg keys',
+                 rc == rp, 'mismatch' if rc != rp else 'bit-exact')
+
+    ang = np.arange(96) * (2.0 * math.pi / 96)
+    ring = np.stack([np.cos(ang), np.zeros_like(ang), np.sin(ang)], 1) * quad.DISC_R
+    rings_3d = np.asarray([ring] * 4, float)
+    spots_3d = np.asarray([(x, quad.DISC_M + 0.006, z) for x, z in quad.ROTOR_AT], float)
+    cam = engine.fine(engine.camera(110, 36, 0.8, distance=3.0))
+    ring_bad = 0
+    for _ in range(16):
+        turn = (shapes.turn_about('y', float(rng.uniform(-180, 180)))
+                @ shapes.turn_about('x', float(rng.uniform(-60, 60)))
+                @ shapes.turn_about('z', float(rng.uniform(-60, 60))))
+        at = rng.uniform(-1.5, 1.5, 3)
+        centre = at + rng.uniform(-0.3, 0.3, 3)
+        m_v = shapes.view(float(rng.uniform(-180, 180)), float(rng.uniform(-45, 45)))
+        rim_c = np.zeros((int(cam['height']), int(cam['width'])), bool)
+        rim_p = np.zeros((int(cam['height']), int(cam['width'])), bool)
+        ok_r = c_braille.swept_rings(rings_3d, spots_3d, turn, at, m_v, cam, centre, qg.RIM_EVERY, rim_c)
+        for rg, sp in zip(rings_3d, spots_3d):
+            hub = at + turn @ sp
+            sx, sy, sw = lit.project(rg @ turn.T + hub, m_v, cam, centre)
+            x1, y1, w1 = np.roll(sx, -1), np.roll(sy, -1), np.roll(sw, -1)
+            seg = (sw > 0.0) & (w1 > 0.0)
+            if not seg.any():
+                continue
+            ds = np.where(seg, np.hypot(x1 - sx, y1 - sy), 0.0)
+            total = float(ds.sum())
+            if total < 1.0:
+                continue
+            n_dot = max(1, int(round(total / qg.RIM_EVERY)))
+            knots, ask = np.r_[0.0, np.cumsum(ds)], np.arange(n_dot) * (total / n_dot)
+            kk = np.clip(np.searchsorted(knots, ask, side='right') - 1, 0, len(sx) - 1)
+            valid = seg[kk] & (ds[kk] > 1e-9)
+            kk, ask = kk[valid], ask[valid]
+            t_seg = (ask - knots[kk]) / ds[kk]
+            px = np.rint(sx[kk] + (x1[kk] - sx[kk]) * t_seg).astype(np.int32)
+            py = np.rint(sy[kk] + (y1[kk] - sy[kk]) * t_seg).astype(np.int32)
+            c_braille.rim_dots(px, py, rim_p)
+        if not ok_r or not np.array_equal(rim_c, rim_p):
+            ring_bad += 1
+    report.check('C11 rs_swept_rings matches NumPy arc resample across 16 random 3D poses',
+                 ring_bad == 0, '%d mismatches' % ring_bad)
+
+
 ROSTER = (test_the_floor_is_laid_at_once, test_wave7_c_kernels_match_python,
-          test_fsaa_braille_and_gpu_cpu_parity)
+          test_fsaa_braille_and_gpu_cpu_parity, test_dod_braille_and_swept_rings_parity)
 
 
 def main(argv=None):

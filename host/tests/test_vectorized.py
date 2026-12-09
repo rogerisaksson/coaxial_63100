@@ -107,7 +107,162 @@ def test_the_reader_bites(report, _c):
                  '; '.join('%s: %s, %s' % row for row in told))
 
 
-ROSTER = (test_no_function_loses_a_vectorised_loop, test_nothing_is_contracted, test_the_reader_bites)
+def _raster_flags(isa=None):
+    """Compiler flags for `raster.SOURCES`: `raster.FLAGS` for live host, or swapped to target `isa`."""
+    from tools.cores import build, raster
+    if isa is None:
+        return list(build.FLAGS) + list(raster.FLAGS)
+    own = set(build.native()) - {'-ffp-contract=off'}
+    return list(build.FLAGS) + [f for f in raster.FLAGS if f not in own] + list(build.TARGETS[isa])
+
+
+def _read_raster(cc, path, flg):
+    """`(loops_by_fn, fma_count, warn_count, asm_text)` for one UX raster C11 source."""
+    import subprocess
+    from tools.cores import vectorized
+    done = subprocess.run([cc, '-S', '-o', '-'] + flg + ['-fopt-info-vec-optimized', path],
+                          capture_output=True, text=True, encoding='utf-8', errors='replace')
+    if done.returncode:
+        raise RuntimeError('%s failed to compile: %s' % (os.path.basename(path), done.stderr[-400:]))
+    name = os.path.basename(path)
+    told = re.findall(re.escape(name) + r':(\d+):(\d+): optimized: loop vectorized', done.stderr)
+    at = {(int(line), int(col)) for line, col in told}
+    loops = {}
+    for fn, first, last in vectorized.spans(path):
+        held = sum(first <= line <= last for line, _col in at)
+        if held:
+            loops[fn] = held
+    fma = sum(bool(vectorized.FUSED.match(line)) for line in done.stdout.splitlines())
+    warns = sum('warning:' in line for line in done.stderr.splitlines())
+    return loops, fma, warns, done.stdout
+
+
+#: Hot UX/3D graphics C11 functions required to vectorise on every target ISA (x86 AVX..AVX-512, ARM SVE2/SME2).
+UX_VECTOR_REQUIRED = {
+    'raster.c': ('rs_moved', 'rs_project', 'rs_project_solid', 'rs_prop_blk', 'rs_braille_runs',
+                 'rs_swept_rings'),
+    'raster_cells.c': ('rs_braille_cell',),
+    'raster_fsaa.c': ('rf_project_lit', 'rf_scan_tri'),
+    'raster_strokes.c': ('rs_strokes_emit', 'rs_pose_parts', 'rs_fan_lit', 'rs_flush_run',
+                         'rs_ground_step'),
+    'raster_board.c': ('rs_triangles', 'rs_edge'),
+    'raster_draw.c': ('rs_ascii3d_resolve',),
+    'raster_inst.c': ('rs_csec_body',),
+    'raster_thermal.c': ('rt_thermal_rgb',),
+}
+
+
+#: UX raster sources allowed to emit hardware FMA3 / ARM FMA via explicit `fma()` under `-ffp-contract=off`.
+UX_FMA_ALLOWED = frozenset({'raster.c', 'raster_fsaa.c'})
+#: Targets whose ISA provides hardware FMA instructions (x86 FMA3/AVX2/AVX-512, ARM SVE2/SME2).
+FMA_ISAS = frozenset({'fma3', 'avx2', 'avx512', 'sve2', 'sme2'})
+
+
+def _ux_targets(cc):
+    """Host-arch targets probed for UX raster cores, including x86 `fma3` alongside `avx`, `avx2`, `avx512`."""
+    import subprocess
+    from tools.cores import build, vectorized
+    mach = vectorized.machine()
+    cands = ('avx', 'fma3', 'avx2', 'avx512') if mach == 'x86_64' else vectorized.BUILDS[mach]
+    return tuple(isa for isa in cands if not subprocess.run(
+        [cc, '-x', 'c', '-fsyntax-only'] + list(build.TARGETS[isa]) + ['-'], input='',
+        capture_output=True, text=True).returncode)
+
+
+def test_ux_raster_cores_vectorize_across_targets(report, _c):
+    """All 8 UX raster C11 sources vectorise every hot kernel across AVX/FMA3/AVX2/AVX-512 & ARM SVE2/SME2."""
+    from concurrent.futures import ThreadPoolExecutor
+    from tools.cores import build, raster, vectorized
+    cc = build.find_cc()
+    tgts = _ux_targets(cc)
+    jobs = [(isa, path) for isa in tgts for path in raster.SOURCES]
+    with ThreadPoolExecutor(min(vectorized.AT_ONCE, os.cpu_count() or 2)) as pool:
+        got = list(pool.map(lambda job: _read_raster(cc, job[1], _raster_flags(job[0])), jobs))
+    missing, stray_fma, no_fma, warns = [], [], [], []
+    total_loops, total_fma = 0, 0
+    for (isa, path), (loops, fma, warn, _asm) in zip(jobs, got):
+        name = os.path.basename(path)
+        total_loops += sum(loops.values())
+        if warn:
+            warns.append('%s@%s(%d)' % (name, isa, warn))
+        for fn in UX_VECTOR_REQUIRED.get(name, ()):
+            if loops.get(fn, 0) < 1:
+                missing.append('%s:%s@%s' % (name, fn, isa))
+        if name in UX_FMA_ALLOWED and isa in FMA_ISAS:
+            total_fma += fma
+            if fma < 1:
+                no_fma.append('%s@%s' % (name, isa))
+        elif fma:
+            stray_fma.append('%s@%s(%d)' % (name, isa, fma))
+    report.check('all 8 UX raster C11 cores vectorise every required kernel on %s' % ', '.join(tgts),
+                 not missing and not warns,
+                 'missing=%s warns=%s' % (missing[:6], warns[:6]) if (missing or warns)
+                 else '%d vectorised loops across %d targets' % (total_loops, len(tgts)))
+    report.check('UX raster C11 cores emit hardware FMA3/ARM-FMA where asked and 0 unintended contractions',
+                 not stray_fma and not no_fma,
+                 'stray=%s missing_fma=%s' % (stray_fma[:6], no_fma[:6]) if (stray_fma or no_fma)
+                 else '%d explicit FMA instructions across %s; 0 unintended'
+                 % (total_fma, ', '.join(t for t in tgts if t in FMA_ISAS)))
+
+
+def test_workstation_ux_builds_native_simd(report, _c):
+    """Workstation UX loads native-ISA raster library emitting machine-appropriate SIMD and FMA3 instructions."""
+    from tools.cores import build, raster, raster_braille, vectorized
+    cc = build.find_cc()
+    mach = vectorized.machine()
+    nat = build.native()
+    flags_ok = (all(f in raster.FLAGS for f in ('-O3', '-ffp-contract=off', '-fno-math-errno',
+                                                '-fno-trapping-math', '-fvect-cost-model=dynamic'))
+                and all(f in raster.FLAGS for f in nat))
+    lib = raster.ensure()
+    lib_path = build.library_path(raster.SOURCES, [], 'raster', raster.FLAGS)
+    syms_ok = (lib is not None and raster_braille._lib() is not None and os.path.exists(lib_path)
+               and all(hasattr(lib, s) for s in ('rs_project', 'rs_braille', 'rs_braille_prop',
+                                                 'rs_braille_runs', 'rs_swept_rings', 'rs_lit_mesh_fsaa')))
+    report.check('workstation UX builds and loads native-SIMD raster library (%s)' % ' '.join(nat),
+                 flags_ok and syms_ok,
+                 'flags_ok=%s syms_ok=%s path=%s' % (flags_ok, syms_ok, os.path.basename(lib_path)))
+
+    live_flags = _raster_flags(None)
+    r_loops, r_fma, r_warn, r_asm = _read_raster(cc, raster.SOURCE, live_flags)
+    f_loops, f_fma, f_warn, f_asm = _read_raster(cc, raster.FSAA_SOURCE, live_flags)
+    _c_loops, c_fma, c_warn, _c_asm = _read_raster(cc, raster.CELLS_SOURCE, live_flags)
+    asm = r_asm + '\n' + f_asm
+    isa_env = os.environ.get('COAXIAL_ISA', '')
+    want_fma = False
+    if mach == 'x86_64':
+        want_512 = (isa_env == 'avx512') or (not isa_env and build.held('avx512'))
+        want_256 = (isa_env in ('avx', 'fma3', 'avx2')) or (not isa_env and (build.held('avx2') or build.held('avx')))
+        want_fma = (isa_env in ('fma3', 'avx2', 'avx512')) or (not isa_env and build.held('fma3'))
+        if want_512:
+            simd_re, label = r'%zmm\d+', 'AVX-512 (zmm)'
+        elif want_256:
+            simd_re, label = r'%ymm\d+', 'AVX2+FMA3 (ymm)' if want_fma else 'AVX (ymm)'
+        else:
+            simd_re, label = r'%xmm\d+', 'SSE (xmm)'
+    elif mach == 'aarch64':
+        want_sve = (isa_env in ('sve2', 'sme2')) or (not isa_env and build.held('sve2'))
+        want_fma = True
+        if want_sve:
+            simd_re, label = r'\bz\d+\.[dsbh]\b', 'ARM SVE/SVE2+FMA (z-regs)'
+        else:
+            simd_re, label = r'\bv\d+\.(?:2d|4s|8h|16b)\b', 'ARM NEON+FMA (v-regs)'
+    else:
+        simd_re, label = r'.', mach
+    simd_hits = len(re.findall(simd_re, asm))
+    fma_hits = r_fma + f_fma
+    fma_ok = (fma_hits > 0 if want_fma else fma_hits == 0) and (c_fma == 0)
+    need_live = (all(r_loops.get(k, 0) >= 1 for k in UX_VECTOR_REQUIRED['raster.c'])
+                 and all(f_loops.get(k, 0) >= 1 for k in UX_VECTOR_REQUIRED['raster_fsaa.c']))
+    report.check('workstation UX native build emits %s SIMD + FMA with 0 warnings and 0 unintended FMA' % label,
+                 simd_hits > 0 and need_live and fma_ok and (r_warn + f_warn + c_warn == 0),
+                 '%s hits=%d fma=%d (cells_fma=%d) r_loops=%s f_loops=%s warn=%d'
+                 % (label, simd_hits, fma_hits, c_fma, r_loops, f_loops, r_warn + f_warn + c_warn))
+
+
+ROSTER = (test_no_function_loses_a_vectorised_loop, test_nothing_is_contracted,
+          test_the_reader_bites, test_ux_raster_cores_vectorize_across_targets,
+          test_workstation_ux_builds_native_simd)
 
 
 def main(argv=None):

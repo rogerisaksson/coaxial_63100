@@ -327,13 +327,19 @@ def _posed(pose, rotors, dense, see='shell'):
 def swept_rings(pose, rings_and_rotors, m, cam, centre):
     """[(dots, ink)]: each fast rotor's swept ring `(ring, spot)` dotted evenly along screen arc."""
     from coaxial.model.blocks import numpy as np
-    from tools.cores import raster as c_raster
+    from tools.cores import raster_braille as c_braille
     turn, at = np.asarray(pose['turn'], float), np.asarray(pose['at'], float)
     h, w_px = cam['height'], cam['width']
     rim = np.zeros((h, w_px), bool)
-    for (ring, spot), (_angle, w, *_heat) in rings_and_rotors:
-        if abs(w) < BLADES_RAD_S:
-            continue
+    fast = [(ring, spot) for (ring, spot), (_angle, w, *_heat) in rings_and_rotors if abs(w) >= BLADES_RAD_S]
+    if not fast:
+        return [(rim, RIM_INK)]
+    n0 = len(fast[0][0])
+    if all(len(rg) == n0 for rg, _sp in fast) and c_braille.swept_rings(
+            np.asarray([rg for rg, _sp in fast], float), np.asarray([sp for _rg, sp in fast], float),
+            turn, at, m, cam, centre, RIM_EVERY, rim):
+        return [(rim, RIM_INK)]
+    for ring, spot in fast:
         hub = at + turn @ np.asarray(spot, float)
         sx, sy, sw = project(ring @ turn.T + hub, m, cam, centre)
         x1, y1, w1 = np.roll(sx, -1), np.roll(sy, -1), np.roll(sw, -1)
@@ -352,7 +358,7 @@ def swept_rings(pose, rings_and_rotors, m, cam, centre):
         t = (ask - knots[k]) / ds[k]
         px = np.rint(sx[k] + (x1[k] - sx[k]) * t).astype(np.int32)
         py = np.rint(sy[k] + (y1[k] - sy[k]) * t).astype(np.int32)
-        if not c_raster.rim_dots(px, py, rim):
+        if not c_braille.rim_dots(px, py, rim):
             ok = (px >= 0) & (px < w_px) & (py >= 0) & (py < h)
             for y, x in zip(py[ok].tolist(), px[ok].tolist()):
                 if not (rim[y, x] or (y > 0 and rim[y - 1, x]) or (y + 1 < h and rim[y + 1, x])

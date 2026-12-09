@@ -185,9 +185,7 @@ fn vs(@location(0) p0: vec3<f32>, @location(1) p1: vec3<f32>, @location(2) p2: v
     let bend = select(vec2<f32>(0.0), dds_perp * min(1.0, bend_cap / max(perp_len, 1e-4)), perp_len > 1e-4);
     var disp = lin_disp + bend * (0.5 * frac * frac);
     let disp_len = length(disp);
-    if (disp_len > u.light.w) {
-        disp = disp * (u.light.w / max(disp_len, 1e-4));
-    }
+    disp = disp * min(1.0, u.light.w / max(disp_len, 1e-4));
     let s_k = s0 + disp;
 
     o.pos = vec4<f32>((s_k.x + 0.5) / u.cam0b.y * 2.0 - 1.0,
@@ -206,7 +204,7 @@ fn fs(i: MOut) -> @location(0) vec4<f32> {
                                       vec3<f32>(0.80, 0.83, 0.88), vec3<f32>(0.35, 0.85, 1.0));
     let n_len = length(i.n);
     var n = select(vec3<f32>(0.0, 0.0, 1.0), i.n / max(n_len, 1e-6), n_len > 1e-6);
-    if (n.z < 0.0) { n = -n; }
+    n = select(n, -n, n.z < 0.0);
     let key = max(dot(n, u.light.xyz), 0.0);
     let rim = pow(1.0 - clamp(n.z, 0.0, 1.0), 3.0);
     var base = palette[min(i.material, 3u)];

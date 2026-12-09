@@ -112,32 +112,70 @@ static void rs_braille_cell(int cx, int cy, int W, int H, const double *restrict
 {
   const int    x0 = cx * 2, y0 = cy * 4;
   const size_t stride = (size_t)W, ch = (size_t)channels;
-  int          cell_alone = 0;
+  const size_t r0 = (size_t)y0 * stride + (size_t)x0;
+  const size_t r1 = r0 + stride, r2 = r1 + stride, r3 = r2 + stride;
+  const double d_k[8] = {depth[r0], depth[r0 + 1u], depth[r1], depth[r1 + 1u],
+                         depth[r2], depth[r2 + 1u], depth[r3], depth[r3 + 1u]};
+  const int    any_d = (d_k[0] > 0.0) | (d_k[1] > 0.0) | (d_k[2] > 0.0) | (d_k[3] > 0.0) |
+                       (d_k[4] > 0.0) | (d_k[5] > 0.0) | (d_k[6] > 0.0) | (d_k[7] > 0.0);
+  if (!any_d)
+  {
+    /* DOD empty-mesh fast path (~85-90% of cells): zero RGB fetches, zero luminance/AO math. */
+    const double f0 = floor_b[r0], f1 = floor_b[r0 + 1u], f2 = floor_b[r1], f3 = floor_b[r1 + 1u];
+    const double f4 = floor_b[r2], f5 = floor_b[r2 + 1u], f6 = floor_b[r3], f7 = floor_b[r3 + 1u];
+    double       shine = f0;
+    shine = (f1 > shine) ? f1 : shine;
+    shine = (f2 > shine) ? f2 : shine;
+    shine = (f3 > shine) ? f3 : shine;
+    shine = (f4 > shine) ? f4 : shine;
+    shine = (f5 > shine) ? f5 : shine;
+    shine = (f6 > shine) ? f6 : shine;
+    shine = (f7 > shine) ? f7 : shine;
+    uint8_t ov_m = 0u, ld_m = 0u;
+    if (over != NULL)
+    {
+      ov_m = (uint8_t)(((over[r0] != 0u) ? 0x01u : 0u) | ((over[r0 + 1u] != 0u) ? 0x08u : 0u) |
+                       ((over[r1] != 0u) ? 0x02u : 0u) | ((over[r1 + 1u] != 0u) ? 0x10u : 0u) |
+                       ((over[r2] != 0u) ? 0x04u : 0u) | ((over[r2 + 1u] != 0u) ? 0x20u : 0u) |
+                       ((over[r3] != 0u) ? 0x40u : 0u) | ((over[r3 + 1u] != 0u) ? 0x80u : 0u));
+    }
+    if (leaders != NULL)
+    {
+      ld_m = (uint8_t)(((leaders[r0] != 0u) ? 0x01u : 0u) | ((leaders[r0 + 1u] != 0u) ? 0x08u : 0u) |
+                       ((leaders[r1] != 0u) ? 0x02u : 0u) | ((leaders[r1 + 1u] != 0u) ? 0x10u : 0u) |
+                       ((leaders[r2] != 0u) ? 0x04u : 0u) | ((leaders[r2 + 1u] != 0u) ? 0x20u : 0u) |
+                       ((leaders[r3] != 0u) ? 0x40u : 0u) | ((leaders[r3 + 1u] != 0u) ? 0x80u : 0u));
+    }
+    const uint8_t fg_m = (uint8_t)(ov_m | ld_m);
+    const uint8_t fl_m = (uint8_t)(((f0 > 0.0) ? 0x01u : 0u) | ((f1 > 0.0) ? 0x08u : 0u) |
+                                   ((f2 > 0.0) ? 0x02u : 0u) | ((f3 > 0.0) ? 0x10u : 0u) |
+                                   ((f4 > 0.0) ? 0x04u : 0u) | ((f5 > 0.0) ? 0x20u : 0u) |
+                                   ((f6 > 0.0) ? 0x40u : 0u) | ((f7 > 0.0) ? 0x80u : 0u));
+    *out_mask = (fg_m != 0u) ? fg_m : fl_m;
+    *out_hits = 0u;
+    const int any_lead = (ld_m != 0u);
+    out_rgb[0] = any_lead ? inks6[3] : (inks6[0] * shine);
+    out_rgb[1] = any_lead ? inks6[4] : (inks6[1] * shine);
+    out_rgb[2] = any_lead ? inks6[5] : (inks6[2] * shine);
+    return;
+  }
+  int cell_alone = 0;
   if (alone != NULL)
   {
-    for (int dy = 0; dy < 4 && !cell_alone; dy++)
-    {
-      const size_t r_off = (size_t)(y0 + dy) * stride + (size_t)x0;
-      cell_alone = (alone[r_off] != 0u) || (alone[r_off + 1u] != 0u);
-    }
+    cell_alone = (alone[r0] | alone[r0 + 1u] | alone[r1] | alone[r1 + 1u] |
+                  alone[r2] | alone[r2 + 1u] | alone[r3] | alone[r3 + 1u]) != 0u;
   }
-  double  d_k[8], lum_k[8], ao_k[8];
+  double  lum_k[8], ao_k[8];
   uint8_t cr_k[8], cg_k[8], cb_k[8], hand_k[8];
   int     sub_k[8], cov_sub[8], blit_k[8];
-  int     min_s = 16, max_s = 0, cell_fg = 0;
+  int     min_s = 16, max_s = 0;
   double  max_lum = -1.0;
-  double  shine = floor_b[(size_t)y0 * stride + (size_t)x0];
 
   for (int k = 0; k < 8; k++)
   {
     const int    y = y0 + (k >> 1), x = x0 + (k & 1);
     const size_t p = (size_t)y * stride + (size_t)x, co = p * ch;
-    const double d = depth[p], fl = floor_b[p];
-    if (d > 0.0 || (leaders != NULL && leaders[p] != 0u) || (over != NULL && over[p] != 0u))
-    {
-      cell_fg = 1;
-    }
-    d_k[k] = d;
+    const double d = d_k[k];
     ao_k[k] = 1.0;
     cr_k[k] = rgb[co];
     cg_k[k] = rgb[co + 1u];
@@ -146,25 +184,13 @@ static void rs_braille_cell(int cx, int cy, int W, int H, const double *restrict
     sub_k[k] = rs_sub_hits(hand_k[k], d);
     const int cs = (d > 0.0) ? sub_k[k] : 0;
     cov_sub[k] = cs;
-    if (cs < min_s)
-    {
-      min_s = cs;
-    }
-    if (cs > max_s)
-    {
-      max_s = cs;
-    }
+    min_s = (cs < min_s) ? cs : min_s;
+    max_s = (cs > max_s) ? cs : max_s;
     lum_k[k] = ((double)cr_k[k] * (0.2126 / 255.0) + (double)cg_k[k] * (0.7152 / 255.0)) +
                (double)cb_k[k] * (0.0722 / 255.0);
     blit_k[k] = 0;
-    if (fl > shine)
-    {
-      shine = fl;
-    }
-    if (d > 0.0 && sub_k[k] >= 8 && lum_k[k] > max_lum)
-    {
-      max_lum = lum_k[k];
-    }
+    const int is_solid = (d > 0.0) & (sub_k[k] >= 8);
+    max_lum = (is_solid && lum_k[k] > max_lum) ? lum_k[k] : max_lum;
   }
   int cut = max_s;
   if (min_s < max_s && min_s < 8)
@@ -209,91 +235,62 @@ static void rs_braille_cell(int cx, int cy, int W, int H, const double *restrict
   }
 
   uint8_t mask = 0u, hits = 0u;
-  int     right_n = 0, left_n = 0, any_lead = 0;
+  int     right_n = 0, left_n = 0;
   double  max_lit_d = 0.0;
 
   for (int k = 0; k < 8; k++)
   {
     const int     y = y0 + (k >> 1), x = x0 + (k & 1);
     const size_t  p = (size_t)y * stride + (size_t)x;
-    const double  d = d_k[k], fl = floor_b[p], lum = lum_k[k];
+    const double  d = d_k[k], lum = lum_k[k];
     const uint8_t hand = hand_k[k];
     const int     sub_h = sub_k[k];
     int           on_dot = 0;
     if (d > 0.0)
     {
       hits++;
-      if (channels > 3 && hand < 208u)
-      {
-        right_n += (hand < 96u) ? 1 : 0;
-        left_n += (hand >= 96u) ? 1 : 0;
-      }
+      const int is_tw = (channels > 3) & (hand < 208u);
+      right_n += is_tw & (hand < 96u);
+      left_n += is_tw & (hand >= 96u);
       const int    carved = (max_lum > 0.35) && (lum < 0.32 * max_lum) && (d <= bright_d * 1.04);
       const double th = 0.04 * d;
       const double th2 = 0.07 * d;
-      const size_t q0 = p - 1u, q1 = p + 1u, q2 = p - stride, q3 = p + stride;
+      const size_t q0 = (x > 0) ? (p - 1u) : p, q1 = (x + 1 < W) ? (p + 1u) : p;
+      const size_t q2 = (y > 0) ? (p - stride) : p, q3 = (y + 1 < H) ? (p + stride) : p;
       const double d0 = (x > 0) ? depth[q0] : 0.0;
       const double d1 = (x + 1 < W) ? depth[q1] : 0.0;
       const double d2 = (y > 0) ? depth[q2] : 0.0;
       const double d3 = (y + 1 < H) ? depth[q3] : 0.0;
-      double       nsum = 0.0, lsum = 0.0;
-      int          ncnt = 0;
-      if (d0 > 0.0 && fabs(d0 - d) <= th)
-      {
-        nsum += d0;
-        lsum += rs_lum_at(rgb, q0, ch);
-        ncnt++;
-      }
-      if (d1 > 0.0 && fabs(d1 - d) <= th)
-      {
-        nsum += d1;
-        lsum += rs_lum_at(rgb, q1, ch);
-        ncnt++;
-      }
-      if (d2 > 0.0 && fabs(d2 - d) <= th)
-      {
-        nsum += d2;
-        lsum += rs_lum_at(rgb, q2, ch);
-        ncnt++;
-      }
-      if (d3 > 0.0 && fabs(d3 - d) <= th)
-      {
-        nsum += d3;
-        lsum += rs_lum_at(rgb, q3, ch);
-        ncnt++;
-      }
+      const int    ok0 = (d0 > 0.0) & (fabs(d0 - d) <= th);
+      const int    ok1 = (d1 > 0.0) & (fabs(d1 - d) <= th);
+      const int    ok2 = (d2 > 0.0) & (fabs(d2 - d) <= th);
+      const int    ok3 = (d3 > 0.0) & (fabs(d3 - d) <= th);
+      const double nsum = (((ok0 ? d0 : 0.0) + (ok1 ? d1 : 0.0)) + (ok2 ? d2 : 0.0)) + (ok3 ? d3 : 0.0);
+      const double lsum = (((ok0 ? rs_lum_at(rgb, q0, ch) : 0.0) + (ok1 ? rs_lum_at(rgb, q1, ch) : 0.0)) +
+                           (ok2 ? rs_lum_at(rgb, q2, ch) : 0.0)) +
+                          (ok3 ? rs_lum_at(rgb, q3, ch) : 0.0);
+      const int ncnt = ok0 + ok1 + ok2 + ok3;
       static const int BDX[8] = {-2, 2, 0, 0, -1, 1, -1, 1};
       static const int BDY[8] = {0, 0, -2, 2, -1, -1, 1, 1};
       double           bsum = 0.0;
       int              bcnt = 0;
       for (int bi = 0; bi < 8; bi++)
       {
-        const int bx = x + BDX[bi], by = y + BDY[bi];
-        if (bx >= 0 && bx < W && by >= 0 && by < H)
-        {
-          const double db = depth[(size_t)by * stride + (size_t)bx];
-          if (db > 0.0 && fabs(db - d) <= th2)
-          {
-            bsum += db;
-            bcnt++;
-          }
-        }
+        const int    bx = x + BDX[bi], by = y + BDY[bi];
+        const int    in_b = (bx >= 0) & (bx < W) & (by >= 0) & (by < H);
+        const int    sx = in_b ? bx : 0, sy = in_b ? by : 0;
+        const double db = in_b ? depth[(size_t)sy * stride + (size_t)sx] : 0.0;
+        const int    okb = in_b & (db > 0.0) & (fabs(db - d) <= th2);
+        bsum += okb ? db : 0.0;
+        bcnt += okb;
       }
       const double cav_f = (ncnt >= 2) ? ((nsum / (double)ncnt - d) / d) : 0.0;
       const double cav_b = (bcnt >= 3) ? ((bsum / (double)bcnt - d) / d) : 0.0;
       const double cav =
         (ncnt >= 2 && bcnt >= 3) ? (0.6 * cav_f + 0.4 * cav_b) : ((ncnt >= 2) ? cav_f : cav_b);
-      double ao = 1.0;
-      if (cav > 0.0)
-      {
-        double att = cav * 14.0;
-        ao = 1.0 - ((att > 0.36) ? 0.36 : att);
-      }
-      else
-      {
-        double bst = (-cav) * 7.0;
-        ao = 1.0 + ((bst > 0.14) ? 0.14 : bst);
-      }
+      const double att = (cav * 14.0 > 0.36) ? 0.36 : (cav * 14.0);
+      const double bst = ((-cav) * 7.0 > 0.14) ? 0.14 : ((-cav) * 7.0);
+      const double ao = (cav > 0.0) ? (1.0 - att) : (1.0 + bst);
       ao_k[k] = ao;
       const double detail = (ncnt >= 2) ? (lum - lsum / (double)ncnt) : 0.0;
       double       s0 = d0, s1 = d1, s2 = d2, s3 = d3;
@@ -352,38 +349,22 @@ static void rs_braille_cell(int cx, int cy, int W, int H, const double *restrict
     {
       const int ld = (leaders != NULL && leaders[p] != 0u);
       const int ov = (over != NULL && over[p] != 0u);
-      any_lead |= ld;
-      on_dot = ld || ov || (!cell_fg && fl > 0.0);
+      on_dot = ld || ov;
     }
     mask = on_dot ? (uint8_t)(mask | RS_DOT_BITS[k]) : mask;
   }
   *out_mask = mask;
   *out_hits = hits;
-  if (hits == 0u)
-  {
-    out_rgb[0] = any_lead ? inks6[3] : (inks6[0] * shine);
-    out_rgb[1] = any_lead ? inks6[4] : (inks6[1] * shine);
-    out_rgb[2] = any_lead ? inks6[5] : (inks6[2] * shine);
-    return;
-  }
   int          fg_w = 0, fg_n = 0, bg_w = 0, bg_n = 0;
   const double fg_cut = max_lit_d * 0.96;
   for (int k = 0; k < 8; k++)
   {
-    if (!blit_k[k])
-    {
-      continue;
-    }
-    if (d_k[k] >= fg_cut)
-    {
-      fg_w += sub_k[k];
-      fg_n++;
-    }
-    else
-    {
-      bg_w += sub_k[k];
-      bg_n++;
-    }
+    const int is_fg = blit_k[k] & (d_k[k] >= fg_cut);
+    const int is_bg = blit_k[k] & (d_k[k] < fg_cut);
+    fg_w += is_fg ? sub_k[k] : 0;
+    fg_n += is_fg;
+    bg_w += is_bg ? sub_k[k] : 0;
+    bg_n += is_bg;
   }
   const int has_lit = (fg_n + bg_n > 0);
   const int pick_fg = (bg_n == 0 || fg_n >= 2 || fg_w >= bg_w);
@@ -412,51 +393,34 @@ static void rs_braille_cell(int cx, int cy, int W, int H, const double *restrict
   if (ref_k >= 0)
   {
     const int rr = (int)cr_k[ref_k], rg = (int)cg_k[ref_k], rb = (int)cb_k[ref_k];
-    double    r1 = 0.0, g1 = 0.0, b1 = 0.0, r2 = 0.0, g2 = 0.0, b2 = 0.0;
+    double    sr1 = 0.0, sg1 = 0.0, sb1 = 0.0, sr2 = 0.0, sg2 = 0.0, sb2 = 0.0;
     int       w1 = 0, n1 = 0, w2 = 0, n2 = 0;
     for (int k = 0; k < 8; k++)
     {
-      if (!sel_k[k])
-      {
-        continue;
-      }
       const int    dr = (int)cr_k[k] - rr, dg = (int)cg_k[k] - rg, db = (int)cb_k[k] - rb;
       const int    dist = ((dr < 0) ? -dr : dr) + ((dg < 0) ? -dg : dg) + ((db < 0) ? -db : db);
       const int    w = sub_k[k];
       const double wa = (double)w * ao_k[k];
-      if (dist <= 96)
-      {
-        r1 += wa * (double)cr_k[k];
-        g1 += wa * (double)cg_k[k];
-        b1 += wa * (double)cb_k[k];
-        w1 += w;
-        n1++;
-      }
-      else
-      {
-        r2 += wa * (double)cr_k[k];
-        g2 += wa * (double)cg_k[k];
-        b2 += wa * (double)cb_k[k];
-        w2 += w;
-        n2++;
-      }
+      const int    c1 = sel_k[k] & (dist <= 96);
+      const int    c2 = sel_k[k] & (dist > 96);
+      const double m1 = (double)c1, m2 = (double)c2;
+      sr1 += m1 * (wa * (double)cr_k[k]);
+      sg1 += m1 * (wa * (double)cg_k[k]);
+      sb1 += m1 * (wa * (double)cb_k[k]);
+      w1 += c1 * w;
+      n1 += c1;
+      sr2 += m2 * (wa * (double)cr_k[k]);
+      sg2 += m2 * (wa * (double)cg_k[k]);
+      sb2 += m2 * (wa * (double)cb_k[k]);
+      w2 += c2 * w;
+      n2 += c2;
     }
-    if (w1 >= w2)
-    {
-      ch_r = r1;
-      ch_g = g1;
-      ch_b = b1;
-      ch_w = w1;
-      ch_n = n1;
-    }
-    else
-    {
-      ch_r = r2;
-      ch_g = g2;
-      ch_b = b2;
-      ch_w = w2;
-      ch_n = n2;
-    }
+    const int pick1 = (w1 >= w2);
+    ch_r = pick1 ? sr1 : sr2;
+    ch_g = pick1 ? sg1 : sg2;
+    ch_b = pick1 ? sb1 : sb2;
+    ch_w = pick1 ? w1 : w2;
+    ch_n = pick1 ? n1 : n2;
   }
   double br = 0.0, bg = 0.0, bb = 0.0;
   if (ch_w > 0)

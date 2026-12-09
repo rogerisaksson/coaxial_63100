@@ -295,6 +295,8 @@ class LitRaster:
         self._lock = threading.RLock()
         self._extras: list = []
         self._last_resolved: tuple | None = None
+        self._u_buf: Any = None
+        self._u_light: tuple | None = None
         self._state: list = [self.uniform, self._mesh, self._targets, self._lock, self._extras, ()]
         self._finalizer = weakref.finalize(self, _release_lit, self._state)
 
@@ -416,14 +418,22 @@ class LitRaster:
         with self._lock:
             if self._state[0] is None:
                 raise RigError('the lit raster is closed')
-            mf = tuple(np.asarray(m, float).ravel())
-            self.device.queue.write_buffer(self.uniform, 0, np.concatenate([
-                np.asarray(mf[0:3] + (0.0,) + mf[3:6] + (0.0,) + mf[6:9] + (0.0,)),
-                [cam['cx'], cam['cy'], cam['scale'], cam.get('aspect', 0.5),
-                 distance, width, height, 1.0 if use_fsaa else 0.0,
-                 near, 1.0 / max(1e-6, near - far), LAYER_M, 0.0],
-                list(centre) + [0.0], list(unit(key)) + [0.0], list(unit(fill)) + [GLOSS]])
-                .astype(np.float32))
+            if self._u_buf is None:
+                self._u_buf = np.zeros(36, np.float32)
+            ub = self._u_buf
+            mf = np.asarray(m, np.float32).ravel()
+            ub[0:3], ub[3], ub[4:7], ub[7], ub[8:11], ub[11] = mf[0:3], 0.0, mf[3:6], 0.0, mf[6:9], 0.0
+            ub[12], ub[13], ub[14], ub[15] = cam['cx'], cam['cy'], cam['scale'], cam.get('aspect', 0.5)
+            ub[16], ub[17], ub[18], ub[19] = distance, width, height, 1.0 if use_fsaa else 0.0
+            ub[20], ub[21], ub[22], ub[23] = near, 1.0 / max(1e-6, near - far), LAYER_M, 0.0
+            ub[24:27], ub[27] = centre[0:3], 0.0
+            l_key = (tuple(key), tuple(fill))
+            if self._u_light is None or self._u_light[0] != l_key:
+                uk = unit(key)
+                uf = unit(fill)
+                self._u_light = (l_key, np.array([uk[0], uk[1], uk[2], 0.0, uf[0], uf[1], uf[2], GLOSS], np.float32))
+            ub[28:36] = self._u_light[1]
+            self.device.queue.write_buffer(self.uniform, 0, ub)
             buffers, indices, count = self._upload([pos_c, nrm_c, uv_c, mat_c], idx_c)
             (depth_t, colour_t, _z_t, _depth_hi, _colour_hi, res_group,
              depth_v, colour_v, z_v, dh_v, ch_v, stage_b, bpr, plane_sz) = self._targets_for(width, height, use_fsaa)
@@ -490,8 +500,11 @@ class LitRaster:
                 mapped: Any = stage_b.read_mapped()
                 raw = np.frombuffer(mapped, np.uint8)
                 w4 = width * 4
-                depth = np.ascontiguousarray(raw[:plane_sz].reshape(height, bpr)[:, :w4]).view(np.float32).copy()
-                colour = raw[plane_sz:plane_sz * 2].reshape(height, bpr)[:, :w4].reshape(height, width, 4).copy()
+                d_view = raw[:plane_sz].reshape(height, bpr)[:, :w4]
+                depth = (d_view.copy() if d_view.flags.c_contiguous else np.ascontiguousarray(d_view)).view(np.float32)
+                c_view = raw[plane_sz:plane_sz * 2].reshape(height, bpr)[:, :w4]
+                colour = (c_view.copy() if c_view.flags.c_contiguous
+                          else np.ascontiguousarray(c_view)).reshape(height, width, 4)
             finally:
                 stage_b.unmap()
         return depth, colour

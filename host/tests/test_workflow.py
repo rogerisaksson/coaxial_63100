@@ -135,7 +135,8 @@ def test_the_gate_builds_the_robots_c_for_its_target(report):
     found = set(build._host().split(','))
     off = set(os.environ.get('NPY_DISABLE_CPU_FEATURES', '').replace(',', ' ').split())
     probed = {isa: (build.held(isa), needs <= found) for isa, needs in
-              (('avx', {'X86_V2', 'AVX'}), ('avx2', {'X86_V3'})) if not needs & off}
+              (('avx', {'X86_V2', 'AVX'}), ('fma3', {'X86_V2', 'AVX', 'FMA3'}), ('avx2', {'X86_V3'}))
+              if not needs & off}
     report.check("the probe's targets numpy's sets", all(a == b for a, b in probed.values()), str(probed))
     isa, kept = linux.workflow()['env'].get('COAXIAL_ISA'), os.environ.pop('COAXIAL_ISA', None)
     try:
