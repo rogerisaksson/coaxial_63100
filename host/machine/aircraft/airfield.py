@@ -127,12 +127,14 @@ GUST_S = 0.6
 _OPEN, _OPEN_AT = _laid((LIFT_M, 0.0), (RUN_M, (-90.0, OPENING_M), (270.0, OPENING_M), PASS_M,
                                         (-45.0, OPENING_M), 2.0 * OPENING_M, (225.0, OPENING_M),
                                         RUN_IN_M))
+_DROP = tuple(_ramp((s - _OPEN_AT[3] + 2.0 * DESCENT_M) / (2.0 * DESCENT_M))
+              - _ramp((s - _OPEN_AT[4] + PULL_M) / PULL_M) for s in range(len(_OPEN)))
 _SIDE = tuple(_ramp((s - _OPEN_AT[3]) / DESCENT_M) - _ramp((s - _OPEN_AT[4] + PULL_M) / PULL_M)
               for s in range(len(_OPEN)))
 _HARR_S0 = _OPEN_AT[7] + 10.0
 _HARR = tuple(_ramp((s - _OPEN_AT[7]) / 12.0) for s in range(len(_OPEN)))
-OPENING = tuple(p + (HIGH_M - (HIGH_M - KNIFE_M) * k - (HIGH_M - HARRIER_H) * h, -k)
-                for p, k, h in zip(_OPEN, _SIDE, _HARR))
+OPENING = tuple(p + (HIGH_M - (HIGH_M - KNIFE_M) * d - (HIGH_M - HARRIER_H) * h, -k)
+                for p, d, k, h in zip(_OPEN, _DROP, _SIDE, _HARR))
 
 
 def _gate(s, wide, high, middle, across=None):

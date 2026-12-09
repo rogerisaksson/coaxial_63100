@@ -75,12 +75,20 @@ def test_a_wings_lift_slope_is_its_aspect_ratios(r):
     wing's span and chord (Helmbold) - a slender wing's pi/2 an aspect ratio at the one end, thin
     airfoil theory's 2 pi at the other, rising between."""
     from machine.aircraft import compile as craft, polars
+    from machine.aircraft.aerobat import form as aerobat_form
     from machine.body import mechatronics
     wing = mechatronics.crafts()['aerobat']
-    slope = polars.lift_slope(wing['wing_span_m'], wing['wing_chord_m'])
-    laid = _scalars(craft.blocks()['unlimited_3d_monoplane'][1])['cl_alpha']
-    r.check("the aerobat states no lift slope: its block's is its wing's aspect ratio's",
-            'cl_alpha' not in wing and laid == slope, (laid, slope))
+    span, chord, area, arm = polars.aerobat_geometry(wing)
+    k = span / (2.0 * aerobat_form.HALF)
+    slope = polars.lift_slope(span, chord)
+    blk = _scalars(craft.blocks()['unlimited_3d_monoplane'][1])
+    laid = blk['cl_alpha']
+    r.check("the aerobat states no lift slope, chord or tail arm: its block's come from its Extra form",
+            'cl_alpha' not in wing and 'wing_chord_m' not in wing and 'tail_arm_m' not in wing
+            and laid == slope
+            and blk['wing_area'] == area == round(aerobat_form.wing_area(k), 6)
+            and blk['tail_arm'] == arm == round(aerobat_form.tail_arm(k), 6),
+            (laid, slope, blk['wing_area'], area, blk['tail_arm'], arm))
     slopes = [polars.lift_slope(aspect, 1.0) for aspect in (1e-6, 1.0, 2.0, 5.0, 10.0, 1e3, 1e9)]
     r.check("a wing's lift slope rises with its aspect ratio, pi/2 of it slender, toward 2 pi a radian",
             all(a < b for a, b in zip(slopes, slopes[1:])) and slopes[-1] <= math.tau
@@ -106,7 +114,8 @@ def test_the_floors_friction_is_friction_alone(r):
             counted == round(float(env['kinetic_share']) * float(env['mu_dry']), 2), counted)
     blocks = craft.blocks()
     base = _scalars(blocks['unlimited_3d_monoplane'][1])
-    aspect = float(wing['wing_span_m']) / float(wing['wing_chord_m'])
+    span, chord, _area, _arm = polars.aerobat_geometry(wing)
+    aspect = span / chord
     r.check("the aerobat's drag due to lift and slipstream immersion are solved of its wing, tail and propeller",
             'span_efficiency' not in wing and 'propwash_share' not in wing
             and base['span_efficiency'] == polars.span_efficiency(wing)

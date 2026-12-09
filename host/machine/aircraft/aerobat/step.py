@@ -21,7 +21,7 @@ from machine.aircraft.so3_step import (DEG_TO_RAD, climb_np, dot3, ease_np, held
                                        stunt_step_np, toward_np, turn_heading, wrap_pi)
 from machine.aircraft.wing_step import (flare_np, lined_np, plane_np, run_np, whole_np, wing_lift_np,
                                         wing_moments_np)
-from machine.aircraft.wingborne import AIRBORNE_M, STALL_RAD, WHEELS_M, _WB
+from machine.aircraft.wingborne import AIRBORNE_M, RUN_EASE, STALL_RAD, TAIL_UP, WHEELS_M, _WB
 
 _LINED0, _LINED1 = _AB_CFG['lined_m'][0], _AB_CFG['lined_m'][1]
 _LINED_SPAN, _LINED_RAD_S, _LINED_M_S = _LINED1 - _LINED0, _AB_CFG['lined_rad_s'], _AB_CFG['lined_m_s']
@@ -233,7 +233,7 @@ def step_arrays(mem, inp, out):
     w_v_ask = np.where(landed, 0.0, np.minimum(w_vect_top, np.maximum(VECT_GOV_RAD_S, VECT_RATIO * w_p_ask)))
     w_v_cur = np.maximum(IDLE_RAD_S, np.where(has_lim & (sp1 > 1.0), sp1, w_v_ask))
     rud0 = np.clip((tau[1] + prop_drag_np(share, elev0, ail0, w_p_cur)) / (K_YAW * w_v_cur * w_v_cur), -1.0, 1.0)
-    back = ease_np((ROTATE_M_S - across_u) / (_AB_CFG['landed_pull_share'] * ROTATE_M_S))
+    back = ease_np(((TAIL_UP + RUN_EASE) * ROTATE_M_S - across_u) / (RUN_EASE * ROTATE_M_S))
     elev, rud = np.where(landed, (1.0 - back) * elev0 - back, elev0), np.where(landed, (1.0 - back) * rud0, rud0)
     bound_f = np.where((w_p_ask >= w_top) & (f_des > thrust), 1.0, 0.0) + 2.0 * np.where(np.abs(rud) >= SO3['sat_bound'], 1.0, 0.0)
     max_v = np.maximum(np.maximum(np.abs(vel[0]), np.abs(vel[1])), np.abs(vel[2]))
@@ -286,7 +286,7 @@ def blend_mppi(core, law, row, state, dt, ans, ov):
     if core.landed:
         vel = state['vel']
         across = libm.hypot(float(vel[0]) - core.wind[0], float(vel[2]) - core.wind[2])
-        back = ease((ROTATE_M_S - across) / (_AB_CFG['landed_pull_share'] * ROTATE_M_S))
+        back = ease(((TAIL_UP + RUN_EASE) * ROTATE_M_S - across) / (RUN_EASE * ROTATE_M_S))
         _pitch, elev, ail, rud = controls = (1.0, (1.0 - back) * elev - back, ail, (1.0 - back) * rud)
     bound = int(ans.speeds[0] >= ov[P.O_WTOP] and ov[P.O_FDES] > ov[P.O_THRUST]) | (
         int(abs(rud) >= SO3['sat_bound']) << 1)

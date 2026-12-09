@@ -60,3 +60,22 @@ the two hundred and fifty before these: [DONE_1-50](DONE_1-50.md),
     non-positive play); `test_sysid` gearbox wind-up error is 7.4 % worst
     (play 1.1 %) and all 20 chair sit/rise, slide-off and 220 N shove-fall
     sweeps (rigid and boxed) raise 0 false alarms (`test_wear` 15/15).
+4. The aerobat's aerodynamics from its form (`machine/aircraft/aerobat_form.py`,
+    `machine/aircraft/aerobat/form.py`, `machine/aircraft/crafts.toml`,
+    `machine/aircraft/polars.py`, `machine/aircraft/airframes.py`,
+    `machine/aircraft/compile.py`, `machine/aircraft/airfield.py`,
+    `machine/aircraft/aerobat/law.py`, `machine/aircraft/aerobat/step.py`,
+    `machine/aircraft/design.py`, `tools/dev/stated.py`,
+    `tests/test_metacompiler_crafts.py`, `docs/findings/aerobat.md`,
+    `docs/findings/aircraft.md`): removed typed `wing_chord_m` and `tail_arm_m`
+    from `crafts.toml` (stated ceiling 74 -> 72) and derived the aerobat's
+    planform wing area (0.346483 m^2), mean chord (`area / span`) and
+    stabiliser quarter-chord arm (0.670573 m) directly from `aerobat_form`
+    inside `machine.aircraft.compile`; aligned landed tail-pin elevator
+    pull-back with `[TAIL_UP, TAIL_UP + RUN_EASE] * ROTATE_M_S` to eliminate
+    post-touchdown relaunch (-0.40 m/s still-air touch, -0.25 to -0.35 m/s
+    gusty) and decoupled opening descent from knife-edge roll entry
+    (`airfield._DROP`) so the knife pass lower tip holds 0.040 m median
+    (0.037 m min, `span` >= 0.958, 12/12 wind openings held; `test_aerobat`
+    11/11, `test_metacompiler_crafts` 30/30, `test_compiled` 37/37,
+    `test_metacompiler` 37/37, `test_structure` 3 655/3 655).

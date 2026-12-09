@@ -15,7 +15,7 @@ configs via `machine.solver` and caching in `.cache/compiled/`.
 import math
 import os
 
-from machine.aircraft import airframes, design as _d, polars, solved
+from machine.aircraft import aerobat_form as _aerobat_form, airframes, design as _d, polars, solved
 from machine.body import mechatronics
 from machine.solver import aero as solver_aero, contacts, drivetrain, loops
 from motor.constants import AIR_GAMMA, AIR_GAS_CONSTANT, KELVIN_AT_ZERO_C
@@ -220,7 +220,8 @@ def _runtime_configs(env, crafts, mat, lib, inv, ar, aero_blk, pull_cfg, quad_im
     force_a = float(round(_d.AEROKIN_FORCE_A_SHARE * kp_q, -2))
     force_k = float(round(math.sqrt(0.5 * force_a)))
     nose_k = round(yaw_d_q / float(ctl['cascade_factor']), 1)
-    ar_wing = float(ae['wing_span_m']) / float(ae['wing_chord_m'])
+    a_span, a_chord, _a_area, _a_arm = polars.aerobat_geometry(ae)
+    ar_wing = a_span / a_chord
     m_ae, orb_v = float(ae['mass_kg']), float(ar['orbit_m_s'])
     mpc_points = _d.MPC_POINTS
     mpc_sag = round(0.5 * float(ar['floor_m']), 2)
@@ -347,14 +348,16 @@ def compile_spec(spec: str | os.PathLike[str] | dict):
         return _build_aircraft(spec)
     p = os.path.abspath(spec)
     srcs = mechatronics.craft_sources(p) + (os.path.abspath(__file__), os.path.abspath(airframes.__file__),
-                                            os.path.abspath(polars.__file__), os.path.abspath(_d.__file__))
+                                            os.path.abspath(polars.__file__), os.path.abspath(_d.__file__),
+                                            os.path.abspath(_aerobat_form.__file__))
     key = 'aircraft_' + mechatronics.cache_id(p)
     return mechatronics.compiled(key, srcs, lambda: _build_aircraft(mechatronics.crafts(p)))
 
 
 def _compiled():
     srcs = mechatronics.craft_sources() + (os.path.abspath(__file__), os.path.abspath(airframes.__file__),
-                                           os.path.abspath(polars.__file__), os.path.abspath(_d.__file__))
+                                           os.path.abspath(polars.__file__), os.path.abspath(_d.__file__),
+                                           os.path.abspath(_aerobat_form.__file__))
     return mechatronics.compiled('aircraft', srcs, _build_aircraft)
 
 

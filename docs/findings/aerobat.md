@@ -5,11 +5,12 @@ The 3D monoplane on two boards (`machine.aircraft.aerobat`,
 motors': [aircraft](aircraft.md).
 
 `machine.aircraft.aerobat`, `machine.aircraft.wingborne`: a 1.40 m, 2 kg 3D
-monoplane (wing 0.392 m^2, 51 g/dm^2; 0.016 m^2 of parasite drag; a 17x8
-propeller; a 0.48 m tail arm with a 0.046 m^2 stabiliser and a 0.035 fin; a
-fuselage 0.14 m deep, its form's 0.157 m^2 of side; inertias 0.070/0.046/0.093
-kg m^2) on a taildragger's wheels (0.26 m legs, the prop clear when level, the
-nose 12 deg up at rest).
+monoplane (wing 0.346 m^2 derived from `aerobat_form`, 58 g/dm^2; 0.016 m^2 of
+parasite drag; a 17x8 propeller; a 0.671 m tail arm derived from
+`aerobat_form` with a 0.046 m^2 stabiliser and a 0.035 fin; a fuselage 0.14 m
+deep, its form's 0.157 m^2 of side; inertias 0.078/0.044/0.104 kg m^2) on a
+taildragger's wheels (0.26 m legs, the prop clear when level, the nose 12 deg
+up at rest).
 
 - A 64-inch 3D plane's wing: on 1.30 x 0.26 m (59 g/dm^2) the aerobat stalled at
   9.4 m/s and turned on 32 m at 14 m/s; on 1.60 x 0.32 at 7.6 m/s. One size with
@@ -275,3 +276,14 @@ nose 12 deg up at rest).
   ground at the floor, 20 without, 21 before the deck - on the runway, its knife
   pass 15-25 s into turbulence among them, into the house 22 m beside it and
   a car, into gates 2 and 3.
+- Aerodynamics derived from `aerobat_form` (`polars.aerobat_geometry`,
+  `crafts.toml` 74 -> 72 keys): the Extra 300 planform gives 0.346483 m^2 wing
+  area (mean chord `area / span` = 0.2475 m, `ROTATE_M_S` 11.03 m/s) and
+  0.670573 m stabiliser quarter-chord arm (inertias 0.078/0.044/0.104 kg m^2).
+  Descending to pass height out of the turnaround (`airfield._DROP` finishing at
+  the knife-edge roll entry) holds the knife pass lower tip at 0.040 m median
+  (0.037 m min, `span` >= 0.958, 12/12 wind openings held), and deferring
+  landed tail-pin elevator pull-back to `[TAIL_UP, TAIL_UP + RUN_EASE] *
+  ROTATE_M_S` eliminates the high-speed rollout relaunch (-0.40 m/s still-air
+  touchdown; -0.25 to -0.35 m/s and 0.20-0.39 m off centreline across 11
+  completed gusty landings).

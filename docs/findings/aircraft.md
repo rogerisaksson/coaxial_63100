@@ -97,14 +97,15 @@ on the same. The 63100 stacks coaxial: under each motor, the helicopter's
 main under its mast, its tail's out from the boom's side.
 
 The Extra at the 1.4 m span, off a model 21.9 units across: fuselage 1.27 m
-to the spinner's tip, the stabiliser's quarter chord 0.67 m behind the
-centre of gravity at 27 % of the mean chord (the flight model's arm 0.48),
-the drawn wing 0.345 m^2 (the flight model's 0.392), the tail wheel 0.81 m.
+to the spinner's tip, the stabiliser's quarter chord 0.671 m behind the
+centre of gravity at 27 % of the mean chord, the drawn wing 0.346 m^2, the
+tail wheel 0.81 m.
 The aerobat's surfaces on hinge lines: the ailerons 28 %
 of the chord from 0.10 to 0.64 m out, the hinge swept 5 deg with the trailing
 edge; the elevator's halves behind 0.71 m; the
-rudder full height behind the fuselage's end. The flight model keeps its
-aerodynamics; its contacts are the drawing's - the wheels at 0.093 and
+rudder full height behind the fuselage's end. Both the flight model's wing area
+and tail arm (`machine.aircraft.compile`, `polars.aerobat_geometry`) and its
+contacts come from `aerobat_form` - the wheels at 0.093 and
 -0.819 m, 0.147 out; the fuselage four boxes along its sections, one box at
 the belly's depth to the tail having struck the runway rolling at 5.6 s. The
 low hover's floor 0.55 -> 0.74 m: at 0.55 the rudder's foot went 13 cm into

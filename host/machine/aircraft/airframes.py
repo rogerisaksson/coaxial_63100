@@ -56,8 +56,8 @@ def _craft_inertia(kind, cfg, mat, mot, lib=None):
         os_ = _d.ORNI_BODY_SCALE
         ixx, iyy, izz = solver_inertia.composite(parts, m, (os_[0] * shx, os_[1] * sh, os_[2] * l_sk), trim_axis=2)
     else:
-        ws, wc = float(cfg['wing_span_m']), float(cfg['wing_chord_m'])
-        pz, ta = float(cfg['prop_z_m']), float(cfg['tail_arm_m'])
+        ws, wc, _wa, ta = polars.aerobat_geometry(cfg)
+        pz = float(cfg['prop_z_m'])
         sa, fa = float(cfg['stab_area_m2']), float(cfg['fin_area_m2'])
         stab_b, fin_h = math.sqrt(sa * ws / wc), math.sqrt(2.0 * fa)
         a_prop = polars.rotor_spec(cfg, lb, 'propeller', 'prop_diameter_m', 'prop_pitch_m')
@@ -103,10 +103,10 @@ def arena(crafts, rho, g, lib=None):
     rest_rad = math.radians(float(ae['pitch_rest_deg']))
     ae_floor = round(abs(float(ae['strut_aft_m'])) * math.sin(rest_rad)
                      - (float(ae['skid_h_m']) + foot_r) * math.cos(rest_rad), 2)
-    a_span, a_chord = float(ae['wing_span_m']), float(ae['wing_chord_m'])
+    a_span, a_chord, a_area, _a_arm = polars.aerobat_geometry(ae)
     a_top = float(round(_d.ARENA_AERO_TOP_SPAN_X * a_span + _d.ARENA_AERO_TOP_CHORD_X * a_chord))
     v_stall = math.sqrt(2.0 * float(ae['mass_kg']) * g
-                        / (rho * a_span * a_chord * polars.lift_slope(a_span, a_chord) * math.radians(stall)))
+                        / (rho * a_area * polars.lift_slope(a_span, a_chord) * math.radians(stall)))
     return {
         'floor_m': floor_m, 'hover_m': hover_m, 'high_m': round(_d.ARENA_HIGH_HOVER_X * hover_m, 2), 'top_m': top_m,
         'least_pull': round(_d.ARENA_LEAST_PULL_G * g, 1), 'hover_lean_m_s2': lean,

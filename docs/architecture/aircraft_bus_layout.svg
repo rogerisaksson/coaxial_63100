@@ -118,7 +118,7 @@
 <rect x="394" y="476" width="124" height="54" rx="5" fill="#1e293b" stroke="#f472b6" stroke-width="1.3"/>
 <text x="400" y="490" fill="#f8fafc" font-size="10" font-weight="bold">#2 vect_drive</text>
 <text x="400" y="505" fill="#94a3b8" font-size="9">d01 / reg 0x0102</text>
-<text x="400" y="519" fill="#f472b6" font-size="9">63100 / 350 rad/s</text>
+<text x="400" y="519" fill="#f472b6" font-size="9">63100 / 346 rad/s</text>
 <line x1="588" y1="464" x2="588" y2="476" stroke="#f472b6" stroke-width="1.8"/>
 <rect x="528" y="476" width="124" height="54" rx="5" fill="#1e293b" stroke="#f472b6" stroke-width="1.3"/>
 <text x="534" y="490" fill="#f8fafc" font-size="10" font-weight="bold">#3 elevator</text>

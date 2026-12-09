@@ -14,7 +14,8 @@ from machine.aircraft.aerobat.observer import observe
 from machine.aircraft.aerobat.step import AERO_TAG, blend_mppi, step_arrays
 from machine.aircraft.helicopter.kit import (SO3, Answer, _mat_mul, _plan_hold, _rot_x, _smooth_target,
                                              _so3_torques, _step_hold, _stunt_step, _turn_heading)
-from machine.aircraft.wingborne import AIRBORNE_M, STALL_RAD, WHEELS_M, _WB, flare, lined, plane, run, toward, whole
+from machine.aircraft.wingborne import (AIRBORNE_M, RUN_EASE, STALL_RAD, TAIL_UP, WHEELS_M, _WB, flare, lined,
+                                        plane, run, toward, whole)
 from tools.cores import bodied
 
 FAST_M_S = _AB['fast_m_s']
@@ -290,7 +291,7 @@ class Core:
         _pitch, elev, ail, rud = controls = se3mpc.blended(
             self, law, row, state, r_des, (w_p_cur, w_v_cur), dt, (1.0, elev, ail, rud))
         if self.landed:
-            back = ease((ROTATE_M_S - math.hypot(u[0], u[2])) / (_AB['landed_pull_share'] * ROTATE_M_S))
+            back = ease(((TAIL_UP + RUN_EASE) * ROTATE_M_S - math.hypot(u[0], u[2])) / (RUN_EASE * ROTATE_M_S))
             _pitch, elev, ail, rud = controls = (1.0, (1.0 - back) * elev - back, ail, (1.0 - back) * rud)
         bound = int(w_p_ask >= w_top and f_des > thrust) | (int(abs(rud) >= SO3['sat_bound']) << 1)
         return (w_p_ask, w_v_ask), controls, (thrust, K_YAW * w_v_cur * w_v_cur * rud), bound

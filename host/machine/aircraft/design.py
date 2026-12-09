@@ -175,7 +175,7 @@ AERO_LAW = {
     'runway_behind_x': 0.5, 'runway_ahead_x': 2.5,
     'lined_h_m': 0.05, 'lined_h_span_m': 0.1,
     'verr_vh_m_s': 3.0, 'verr_wb_min': 0.2, 'verr_start_rad': 0.45, 'verr_span_rad': 0.25,
-    'landed_prop_g': 0.06, 'landed_pull_share': 0.25,
+    'landed_prop_g': 0.06,
     'ground_h_m': 0.025, 'ground_v_m_s': 0.03, 'ground_row_m': -0.012,
     'reset_h_m': 0.03, 'reset_v_m_s': 0.05, 'stop_row_m': -0.1,
     'knife_rotate_share': 0.8,

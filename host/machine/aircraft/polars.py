@@ -60,24 +60,42 @@ def prop_inertia(cfg, mat, lib=None, key='propeller', d_key='diameter_m'):
         chord_m=spec['chord_m']), digits)
 
 
+def aerobat_geometry(ae):
+    """Resolve `(wing_span, wing_chord, wing_area, tail_arm)` for an aerobat from `aerobat_form` unless overridden."""
+    from machine.aircraft import aerobat_form as form
+    span = float(ae['wing_span_m'])
+    k = span / (2.0 * form.HALF)
+    if 'wing_chord_m' in ae:
+        chord = float(ae['wing_chord_m'])
+        area = round(span * chord, 6)
+    else:
+        area = round(form.wing_area(k), 6)
+        chord = area / span
+    arm = float(ae['tail_arm_m']) if 'tail_arm_m' in ae else round(form.tail_arm(k), 6)
+    return span, chord, area, arm
+
+
 def span_efficiency(ae):
     """Whole-airframe span efficiency `e`, derived via `solver.aero.airframe_oswald` unless overridden."""
     if 'span_efficiency' in ae:
         return float(ae['span_efficiency'])
-    return solver_aero.airframe_oswald(ae['wing_span_m'], ae['wing_chord_m'], ae['cd0'])
+    span, chord, _area, _arm = aerobat_geometry(ae)
+    return solver_aero.airframe_oswald(span, chord, ae['cd0'])
 
 
 def propwash(ae, prop_d):
     """Slipstream tail lift immersion share, derived via `solver.aero.propwash_share` unless overridden."""
     if 'propwash_share' in ae:
         return float(ae['propwash_share'])
-    return solver_aero.propwash_share(prop_d, ae['wing_span_m'], ae['wing_chord_m'], ae['stab_area_m2'])
+    span, chord, _area, _arm = aerobat_geometry(ae)
+    return solver_aero.propwash_share(prop_d, span, chord, ae['stab_area_m2'])
 
 
 def cd_induced(ae):
     """A wing's drag due to lift by its lift coefficient squared, 1 / (pi e AR): `e` the airframe's own span
     efficiency (`span_efficiency`), its fuselage's and its viscous drag due to lift in it."""
-    ar = float(ae['wing_span_m']) / float(ae['wing_chord_m'])
+    span, chord, _area, _arm = aerobat_geometry(ae)
+    ar = span / chord
     return float(ae.get('cd_induced', round(1.0 / (math.pi * span_efficiency(ae) * ar), 3)))
 
 
@@ -183,12 +201,12 @@ def aero_blocks(crafts, mat, inv, rho, g=None, lib=None):
     o_pulse = float(or_.get('beat_pulse', solver_aero.flapping_beat_pulse(o_stroke, o_pitch)))
 
     ap = rotor_spec(ae, lb, 'propeller', 'prop_diameter_m', 'prop_pitch_m')
-    a_span, a_chord = float(ae['wing_span_m']), float(ae['wing_chord_m'])
-    a_area, a_pd, a_pp = round(a_span * a_chord, 6), ap['diameter_m'], ap['pitch_m']
+    a_span, a_chord, a_area, a_arm = aerobat_geometry(ae)
+    a_pd, a_pp = ap['diameter_m'], ap['pitch_m']
     a_ct, a_cp = ((float(ae['ct']), float(ae['cp'])) if 'ct' in ae
                   else solver_aero.propeller_bemt(a_pd, a_pp, blades=ap['blades']))
     a_kt, a_kq = round(kt(rho, a_ct, a_pd), 7), kq(rho, a_cp, a_pd)
-    a_stab, a_fin, a_arm = float(ae['stab_area_m2']), float(ae['fin_area_m2']), float(ae['tail_arm_m'])
+    a_stab, a_fin = float(ae['stab_area_m2']), float(ae['fin_area_m2'])
     a_span_eff, a_pw = span_efficiency(ae), propwash(ae, a_pd)
     el_lim = math.radians(float(ae['elevator_deg']))
     ai_lim = math.radians(float(ae['aileron_deg']))

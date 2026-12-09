@@ -33,7 +33,8 @@ SPECS = ('machine/library/*.toml', 'machine/humanoids/*.toml', 'machine/aircraft
 #: guards (`[guards]`): new construction - what its limbs and its trunk are built of in place of its shells -,
 #: no value the solver could derive.
 CEILING = {
-    'machine/aircraft/crafts.toml': 74,
+    # 72: aerobat wing_chord_m and tail_arm_m derived from Extra 300 geometry (`aerobat_form`)
+    'machine/aircraft/crafts.toml': 72,
     # 990: board_link_f moved from [pack] onto the inverter board's `[input]` stage in `inverters.toml`
     'machine/humanoids/gynoid_mesomorph_medium.toml': 990,
     # 119: the coaxial calf - new construction (its drives' places, parts, clamped levers, heel bar and its strut,

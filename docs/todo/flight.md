@@ -8,12 +8,6 @@
   laws; at each stage change the angular acceleration and the controls'
   step within the stage's own; the three flown whole on their instruments
   and in Dryden's scales.
-- **The aerobat's aerodynamics from its form** (aerobat.md, aircraft.md):
-  the aerobat's tail arm and wing area are typed in crafts.toml
-  (`tail_arm_m`, `wing_span_m` x `wing_chord_m`), not the drawn Extra's
-  (`form`). DOD: both derived from `form` by `machine.aircraft.compile`;
-  the aerobat's card flies whole, the knife pass's tip within 2 cm of its
-  4 cm over the runway.
 - **The aerobat in wind** (aerobat.md): the aerobat's page strikes in kept
   and turbulent winds - its knife pass, its final, its course, before the
   deck and on it. DOD: the aerobat's page on the tour and in kept winds,
