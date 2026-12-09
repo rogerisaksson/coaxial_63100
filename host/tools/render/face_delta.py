@@ -18,7 +18,7 @@ from tools.render import (  # noqa: E402
     face_audit, face_built, face_cranium as fc, face_delta_refs as _fdr,
     face_honeycomb as fh, face_laid as fl, face_ray as fr,
 )
-from tools.render.face_light import soft_lights  # noqa: E402
+from tools.render.face_light import lights  # noqa: E402
 
 VIEWS = (
     ('FRONT', 'front', 'robot 1_front.png'),
@@ -143,7 +143,7 @@ def _raster_canonical(lit_pack, pos_id, mat_id, preset_id, ht, lr):
     if lit_pack is not None:
         m2, cam2, _c = fr.gpu_camera_for(preset_id, ht, mult=2.0, cam_delta=cd)
         pos, nrm, uv, mat, idx = lit_pack
-        d_lit, rgba_lit = lr.raster(pos, nrm, uv, mat, idx, m2, cam2, centre, reach, *soft_lights(m2)) if lr else lit.splat(
+        d_lit, rgba_lit = lr.raster(pos, nrm, uv, mat, idx, m2, cam2, centre, reach, **lights(m2, centre, ht)) if lr else lit.splat(
             (pos, nrm, mat, uv), m2, cam2, centre)
         fg2 = d_lit > 0.0
         rgb = np.where(fg2[..., None], rgba_lit[..., :3].astype(np.float32),
