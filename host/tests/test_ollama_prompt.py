@@ -183,13 +183,18 @@ def test_prompt(report):
     # The prompt group once spliced into an answer mid-sentence:
     # print(answer, file=face.out) takes no lock, so nothing stopped a tick
     # writing at the same time.
+    in_first = threading.Event()
+    let_go = threading.Event()
+
     class SlowReal:
         def __init__(self):
             self.log = []
 
         def write(self, text):
             self.log.append(('start', text))
-            clock.sleep(0.06)
+            if text == 'FIRST':
+                in_first.set()
+                let_go.wait(2.0)
             self.log.append(('end', text))
 
         def flush(self):
@@ -204,13 +209,13 @@ def test_prompt(report):
 
     first = threading.Thread(target=lambda: tracked.write('FIRST'))
     first.start()
-    clock.sleep(0.02)                  # first is now inside its slow write()
+    in_first.wait(2.0)                 # first is now inside its write()
 
     second_done = []
     second = threading.Thread(
         target=lambda: (tracked.write('SECOND'), second_done.append(True)))
     second.start()
-    clock.sleep(0.02)                  # well within FIRST's write, before it ends
+    clock.sleep(0.02)                  # FIRST is held until let_go is set
 
     report.check("a second write through _Tracked - unguarded by the "
                  "caller, exactly how print(answer, file=face.out) is - "
@@ -218,6 +223,7 @@ def test_prompt(report):
                  'just start',
                  not second_done and slow_real.log == [('start', 'FIRST')],
                  slow_real.log)
+    let_go.set()
     first.join()
     second.join()
     report.check('and completes cleanly once the first is done, never '

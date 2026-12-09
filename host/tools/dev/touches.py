@@ -1,6 +1,6 @@
 """What a change to each part of the tree reaches: a path's prefix, its suites."""
 from tools.dev.suites import (AERO_CORE, MPPI_CORE, BENCH, BUSES, BOARD_MEM, BOOT, BOOT_CLIENT,
-                              BOOT_CORE, CI, VERIFIED, WORKFLOW, CONTAINER_RELAY, DEPENDS, ATLAS, PLACED, BROKER, COMPILED, TICK,
+                              BOOT_CORE, CI, VERIFIED, WORKFLOW, CONTAINER_RELAY, DEPENDS, ATLAS, PLACED, BROKER, TICK,
                               VECTORIZED, LIBM, PLATFORM, CONFORMANCE, PORTED, BORNE, REGISTRY, CLASSES, CONTROLLER, CORE,
                               CTRL_CORE, DAQ_API, DAQ_CORE, DRIVE, DRIVE_OBSERVER, DSP, ENGRAMS, HOTSWAP, KERNEL, SHIELD,
                               WAYFINDER, TUNE, EMULATOR, ERRANDS, FILTER, GVS, GROUND, HEATED,
