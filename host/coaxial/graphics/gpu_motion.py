@@ -184,7 +184,8 @@ class MeshBlur:
             self._targets.clear()
             _destroy(self.mesh_u, self.craft_u, self.noise_tex)
 
-    def render_mesh(self, width: int, height: int, lit, blocked_cells=None, object_only: bool = False):
+    def render_mesh(self, width: int, height: int, lit, blocked_cells=None, object_only: bool = False,
+                    chased: bool = False):
         """Standalone universal 3D per-vertex mesh motion blur (used by humanoid robot & 3D testbed)."""
         import wgpu
         from coaxial.model.blocks import numpy as np
@@ -192,7 +193,7 @@ class MeshBlur:
         with self._lock:
             if self._closed:
                 return []
-            spec = _mesh_spec(lit, w_px, h_px, object_only=object_only)
+            spec = _mesh_spec(lit, w_px, h_px, object_only=object_only, chased=chased)
             if spec is None:
                 return []
             _at, _mt, cell_t, dd, dc, acc_v, m_acc_v, cell_v, ddv, dcv, stage_b, bpr = self._targets_for(width, height)
@@ -283,7 +284,7 @@ class WorldBlur(MeshBlur):
         with self._lock:
             if self._closed:
                 return []
-            spec = _mesh_spec(lit, w_px, h_px) if (mesh_blur and lit is not None) else None
+            spec = _mesh_spec(lit, w_px, h_px, chased=gate is not None) if (mesh_blur and lit is not None) else None
             has_mesh = spec is not None
             if has_mesh:
                 has_vel = False

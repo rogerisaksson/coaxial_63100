@@ -306,7 +306,7 @@ class LitRaster:
             self._extras.append(resource)
         return resource
 
-    def _upload(self, arrays, index):
+    def _upload(self, arrays, index, reuse_slot: bool = False):
         import wgpu
         buffers, indices, count = self._mesh
         pos_c = arrays[0]
@@ -325,7 +325,8 @@ class LitRaster:
             self._state[5] = ring[1:]
             _destroy(*old_buffers[1:], old_indices, *old_ring)
         else:
-            self._pos_slot = (self._pos_slot + 1) % 3
+            if not reuse_slot:
+                self._pos_slot = (self._pos_slot + 1) % 3
             buffers[0] = self._pos_ring[self._pos_slot]
             self._state[5] = tuple(b for i, b in enumerate(self._pos_ring) if i != self._pos_slot)
         for buffer, a in zip(buffers, arrays):
@@ -434,7 +435,8 @@ class LitRaster:
                 self._u_light = (l_key, np.array([uk[0], uk[1], uk[2], 0.0, uf[0], uf[1], uf[2], GLOSS], np.float32))
             ub[28:36] = self._u_light[1]
             self.device.queue.write_buffer(self.uniform, 0, ub)
-            buffers, indices, count = self._upload([pos_c, nrm_c, uv_c, mat_c], idx_c)
+            same_clock = bool(clock is not None and self._mesh_hist and abs(float(clock) - self._mesh_hist[-1][9]) <= 1e-6)
+            buffers, indices, count = self._upload([pos_c, nrm_c, uv_c, mat_c], idx_c, reuse_slot=same_clock)
             (depth_t, colour_t, _z_t, _depth_hi, _colour_hi, res_group,
              depth_v, colour_v, z_v, dh_v, ch_v, stage_b, bpr, plane_sz) = self._targets_for(width, height, use_fsaa)
             encoder = self.device.create_command_encoder()
@@ -483,16 +485,20 @@ class LitRaster:
             self.device.queue.submit([encoder.finish()])
             self._last_resolved = (width, height, depth_t, colour_t, depth_v, colour_v)
             if clock is not None:
+                c_val = float(clock)
                 stride = max(1, len(pos_c) // 256)
                 snap = (buffers[0], buffers[1], buffers[3], indices, count, len(pos_c),
                         np.asarray(m, np.float32).reshape(3, 3).copy(),
                         np.asarray(centre, np.float32).ravel()[:3].copy(),
                         (float(cam['cx']), float(cam['cy']), float(cam['scale']),
                          float(cam.get('aspect', 0.5)), distance, float(width), float(height)),
-                        float(clock), pos_c[::stride].copy())
-                self._mesh_hist.append(snap)
-                if len(self._mesh_hist) > 3:
-                    del self._mesh_hist[:-3]
+                        c_val, pos_c[::stride].copy())
+                if self._mesh_hist and abs(c_val - self._mesh_hist[-1][9]) <= 1e-6:
+                    self._mesh_hist[-1] = snap
+                else:
+                    self._mesh_hist.append(snap)
+                    if len(self._mesh_hist) > 3:
+                        del self._mesh_hist[:-3]
             else:
                 self._mesh_hist.clear()
             stage_b.map_sync(wgpu.MapMode.READ)

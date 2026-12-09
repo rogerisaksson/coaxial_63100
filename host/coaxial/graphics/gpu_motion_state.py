@@ -6,12 +6,12 @@ from coaxial.graphics.lit import FLOOR_INK, KEY, project
 from coaxial.graphics.raster import BRAILLE_BITS, DOTS_X, DOTS_Y
 
 #: Stratified GPU shutter slices accumulated for world lines and 3D meshes.
-BLUR_SLICES, MESH_SLICES = 16, 12
+BLUR_SLICES, MESH_SLICES = 16, 16
 #: Maximum cached static scenery vertex buffers held on the GPU.
 MAX_VB_CACHE = 16
 #: Camera-cut guards, streak clamps (dots), mesh shutter span, and valid frame-delta bounds.
 CUT_DIST_M, CUT_YAW_DEG, CUT_M_NORM, CUT_SCALE_FRAC = 3.5, 35.0, 0.42, 0.18
-MAX_CRAFT_VEL_PX, MESH_SPAN_SCALE, MESH_MAX_DISP_PX = 16.5, 2.25, 16.5
+MAX_CRAFT_VEL_PX, MESH_SPAN_SCALE, MESH_MAX_DISP_PX = 12.0, 1.85, 8.5
 MIN_DT_S, MAX_DT_S = 0.004, 0.30
 
 _UNPACK_BITS = None
@@ -78,11 +78,14 @@ def _vp_pts(pts, m, c, cam):
     return np.stack([cam[0] + k * q[:, 0], cam[1] - k * cam[3] * q[:, 1], q[:, 2] * k * 0.72], axis=1)
 
 
-def _mesh_spec(lit, w_px: int, h_px: int, object_only: bool = False):
+def _mesh_spec(lit, w_px: int, h_px: int, object_only: bool = False, chased: bool = False):
     """Validate 2-to-3-frame GPU vertex history on `lit` and pack `UMesh` uniform + vertex bindings.
 
     With `object_only=True` (humanoid / turntable inspection), prior vertices are projected through
     the current camera so mouse orbit, scroll zoom, and pan never create spurious motion blur.
+    With `chased=True` (obstacle-course chase camera), camera orientation and zoom match `cam0` so
+    idle orbit settling and takeoff reach zoom-out never blur a straight or parked craft while roll,
+    pitch, yaw, and lateral jinks remain exact.
     """
     from coaxial.model.blocks import numpy as np
     hist = getattr(lit, '_mesh_hist', None)
@@ -98,6 +101,10 @@ def _mesh_spec(lit, w_px: int, h_px: int, object_only: bool = False):
         return None
     if object_only:
         m1, c1, cam1 = m0, c0, cam0
+    elif chased:
+        m1, cam1 = m0, cam0
+    else:
+        cam1 = cam0
     has_p2, p2, m2, c2, cam2, dt1, smp2 = 0.0, p1, m1, c1, cam1, dt0, smp1
     if len(hist) >= 3:
         s2 = hist[-3]
@@ -105,14 +112,20 @@ def _mesh_spec(lit, w_px: int, h_px: int, object_only: bool = False):
         if (s2[5] == nv0 and s2[4] == count and MIN_DT_S < dt_cand < MAX_DT_S
                 and (object_only or not _mesh_cut(m1, c1, cam1, s2[6], s2[7], s2[8]))):
             has_p2, p2, dt1, smp2 = 1.0, s2[0], dt_cand, s2[10]
-            m2, c2, cam2 = (m0, c0, cam0) if object_only else (s2[6], s2[7], s2[8])
+            if object_only:
+                m2, c2, cam2 = m0, c0, cam0
+            elif chased:
+                m2, c2, cam2 = m0, s2[7], cam0
+            else:
+                m2, c2, cam2 = s2[6], s2[7], cam0
     cam_h = max(float(cam0[6]), 32.0)
     dt0_eff, dt1_eff = max(dt0, 0.012), max(dt1, 0.012)
     vp0, vp1 = _vp_pts(smp0, m0, c0, cam0), _vp_pts(smp1, m1, c1, cam1)
-    # Normalize craft motion against its projected span so fast roll/pitch/side jinks stay responsive on chase cams.
+    # Gently assist compact chase-camera craft spans without amplifying close-up stunt views.
     if not object_only and len(vp0) >= 2:
         span_px = max(float(vp0[:, 0].max() - vp0[:, 0].min()), float(vp0[:, 1].max() - vp0[:, 1].min()))
-        ref_h = min(cam_h, max(cam_h * 0.24, 1.55 * span_px))
+        floor_k, span_k = (0.28, 1.65) if chased else (0.55, 2.80)
+        ref_h = min(cam_h, max(cam_h * floor_k, span_k * span_px))
     else:
         ref_h = cam_h
     inv_h = 1.0 / max(ref_h, 32.0)
@@ -122,7 +135,7 @@ def _mesh_spec(lit, w_px: int, h_px: int, object_only: bool = False):
     if has_p2 > 0.5 and len(smp2) == len(smp0):
         v1 = (vp1 - _vp_pts(smp2, m2, c2, cam2)) / dt1_eff
         max_a = float(np.linalg.norm((v0 - v1) / max(0.5 * (dt0_eff + dt1_eff), 0.012), axis=1).max()) * inv_h
-    if max_v < 0.16 and max_a < 0.95:
+    if max_v < 0.20 and max_a < 1.30:
         return None
     kv = np.asarray(KEY, np.float32)
     kv = kv / max(float(np.linalg.norm(kv)), 1e-6)

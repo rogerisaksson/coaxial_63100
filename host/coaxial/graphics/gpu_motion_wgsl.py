@@ -161,26 +161,26 @@ fn vs(@location(0) p0: vec3<f32>, @location(1) p1: vec3<f32>, @location(2) p2: v
     let xyz_spd = length(v3) * inv_h;
     let xyz_acc = length(a3) * inv_h;
 
-    // Resolution-independent nonlinear gate in viewport-heights/s & /s^2: silent when still,
-    // slow, or smoothly camera-locked; activates crisply on viewport X-Y-Z whips, banks & accelerations.
-    let g_xyz = pow(clamp((xyz_spd - 0.22) / 0.62, 0.0, 1.0), 1.25);
-    let g_xy = pow(clamp((xy_spd - 0.20) / 0.58, 0.0, 1.0), 1.30);
-    let moving = select(0.0, 1.0, xyz_spd > 0.08 || xy_spd > 0.07);
-    let g_acc = pow(clamp((xyz_acc - 0.95) / 4.40, 0.0, 1.0), 1.12) * moving;
-    let v_gain = clamp(max(max(g_xyz, g_xy), 0.95 * g_acc) + 0.30 * g_xyz * g_acc, 0.0, 1.0);
+    // Resolution-independent smooth nonlinear gate: zero cliff/tearing, silent on calm flight,
+    // tight physically synced phosphor streaks on fast roll, pitch, yaw, side jinks, and flybys.
+    let g_xyz = pow(clamp((xyz_spd - 0.24) / 0.70, 0.0, 1.0), 1.30);
+    let g_xy = pow(clamp((xy_spd - 0.22) / 0.66, 0.0, 1.0), 1.35);
+    let moving = smoothstep(0.08, 0.22, xy_spd);
+    let g_acc = pow(clamp((xyz_acc - 1.35) / 5.00, 0.0, 1.0), 1.25) * moving;
+    let v_gain = clamp(max(max(g_xyz, g_xy), 0.85 * g_acc) + 0.20 * g_xyz * g_acc, 0.0, 1.0);
 
     let slices = max(u.cam1b.z, 1.0);
     let frac = (f32(k) + 0.5) / slices;
-    let raw_span = u.cam1b.w * (1.28 + 1.55 * v_gain);
-    let span = select(0.0, min(raw_span, u.light.w / max(ds_px, 0.25)), v_gain >= 0.02);
+    let ramp = smoothstep(0.0, 0.22, v_gain);
+    let raw_span = u.cam1b.w * (0.40 + 1.25 * v_gain) * ramp;
+    let span = min(raw_span, u.light.w / max(ds_px, 0.25));
     let tau = frac * span;
-    // Bounded strictly-trailing curved path: linear motion trails straight behind, while
-    // perpendicular turn curvature bends smoothly by frac^2 (never diverging at tau > 1).
+    // Bounded strictly-trailing curved path tightly synced to the craft's real arc.
     let lin_disp = -ds0 * tau;
     let dir = select(vec2<f32>(0.0), ds0 / max(ds_px, 1e-4), ds_px > 1e-3);
     let dds_raw = select(vec2<f32>(0.0), ds0 - ds1 * clamp(dt0 / dt1, 0.25, 4.0), has_p2);
     let dds_perp = dds_raw - dir * dot(dds_raw, dir);
-    let bend_cap = 0.30 * length(lin_disp);
+    let bend_cap = 0.28 * length(lin_disp);
     let perp_len = length(dds_perp);
     let bend = select(vec2<f32>(0.0), dds_perp * min(1.0, bend_cap / max(perp_len, 1e-4)), perp_len > 1e-4);
     var disp = lin_disp + bend * (0.5 * frac * frac);
@@ -191,15 +191,15 @@ fn vs(@location(0) p0: vec3<f32>, @location(1) p1: vec3<f32>, @location(2) p2: v
     o.pos = vec4<f32>((s_k.x + 0.5) / u.cam0b.y * 2.0 - 1.0,
                       1.0 - (s_k.y + 0.5) / u.cam0b.z * 2.0, 0.5, 1.0);
     o.n = vec3<f32>(dot(u.m0_0.xyz, n0), dot(u.m0_1.xyz, n0), dot(u.m0_2.xyz, n0));
-    let e_gain = select(0.0, pow(v_gain, 0.62), v_gain >= 0.02);
-    o.gw = vec2<f32>(v_gain, e_gain * exp(-2.10 * frac) * (6.2 / slices));
+    let e_gain = pow(v_gain, 1.00) * ramp;
+    o.gw = vec2<f32>(v_gain, e_gain * exp(-2.50 * frac) * (3.2 / slices));
     o.material = material;
     return o;
 }
 
 @fragment
 fn fs(i: MOut) -> @location(0) vec4<f32> {
-    if (i.gw.x < 0.025) { discard; }
+    if (i.gw.y < 0.004) { discard; }
     var palette = array<vec3<f32>, 4>(vec3<f32>(0.58, 0.64, 0.72), vec3<f32>(0.96, 0.79, 0.69),
                                       vec3<f32>(0.80, 0.83, 0.88), vec3<f32>(0.35, 0.85, 1.0));
     let n_len = length(i.n);
@@ -272,12 +272,12 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
                 let ac = textureLoad(mesh_acc_tex, p, 0);
                 let ac_a = clamp(ac.a, 0.0, 64.0);
                 let ac_rgb = clamp(ac.rgb, vec3<f32>(0.0), vec3<f32>(64.0));
-                if (ac_a > 0.025) {
-                    let norm_e = clamp(ac_a / 1.25, 0.0, 1.0);
-                    let dens = 1.0 - exp(-2.55 * ac_a);
+                if (ac_a > 0.03) {
+                    let norm_e = clamp(ac_a / 1.35, 0.0, 1.0);
+                    let dens = 1.0 - exp(-2.05 * ac_a);
                     let g = sto_grain(p, f_id);
-                    let sc = pow(dens, 0.72) - g * 0.74;
-                    if (dens > 0.075 && sc > 0.0) {
+                    let sc = pow(dens, 0.78) - g * 0.78;
+                    if (dens > 0.08 && sc > 0.0) {
                         peak_d = max(peak_d, dens);
                         let true_c = min(vec3<f32>(1.0), (ac_rgb / max(ac_a, 1e-5)) * 1.32 + vec3<f32>(0.09));
                         let fade = 0.52 + 0.48 * pow(norm_e, 0.48);

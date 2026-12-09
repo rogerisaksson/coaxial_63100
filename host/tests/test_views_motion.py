@@ -139,7 +139,7 @@ def test_obstacle_course_roll_side_pitch_motion_blur(report):
     from coaxial.graphics import aerobat as aero_gfx, card, engine, gpu, gpu_motion, quadcopter, shapes
 
     gpu_motion.reset_motion()
-    w, h = 96, 32
+    w, h = 120, 36
     fine_q = engine.fine(engine.camera(w, h, 4.0, distance=4.0 * quadcopter.SIGHT, zoom=1.0))
     fine_a = engine.fine(engine.camera(w, h, 2.4, distance=2.4 * aero_gfx.SIGHT, zoom=1.0))
 
@@ -170,7 +170,7 @@ def test_obstacle_course_roll_side_pitch_motion_blur(report):
         ('quad_cruise', quadcopter._posed, r4, fine_q, 4.0,
          lambda k: ((k * 0.40, 2.0, 0.0), (12.0, 0.0, 0.0), shapes.turn_about('z', -18.0), (k * 0.40, 2.0, 0.0))),
         ('quad_roll', quadcopter._posed, r4, fine_q, 4.0,
-         lambda k: ((k * 0.35, 2.0, 0.0), (10.5, 0.0, 0.0), shapes.turn_about('z', k * 9.5), (k * 0.35, 2.0, 0.0))),
+         lambda k: ((k * 0.35, 2.0, 0.0), (10.5, 0.0, 0.0), shapes.turn_about('z', k * 14.0), (k * 0.35, 2.0, 0.0))),
         ('quad_pitch', quadcopter._posed, r4, fine_q, 4.0,
          lambda k: ((k * 0.35, 2.0 + 0.06 * k * k, 0.0), (10.5, 2.0 * k, 0.0), shapes.turn_about('x', k * 9.0),
                     (k * 0.35, 2.0, 0.0))),
@@ -201,14 +201,24 @@ def test_obstacle_course_roll_side_pitch_motion_blur(report):
                 pose = {'at': at, 'vel': vel, 'turn': turn, 'controls': (0.6, 0.0, 0.0, 0.0)}
                 pos, nrm, uv, mat, idx = posed_fn(pose, rot, False)
                 depth, _ = lr.raster(pos, nrm, uv, mat, idx, m0, fine, cen, reach * 1.5, clock=2.0 + k * dt)
-            out = wb.render_mesh(w, h, lr, gpu_motion.mask_vacated(depth))
+            out = wb.render_mesh(w, h, lr, gpu_motion.mask_vacated(depth), chased=True)
             got[label] = (sum(int(d[0].sum()) for d in out),
                           sum(int((d[0] & (depth > 0.0)).sum()) for d in out))
-    ok = (got['quad_cruise'] == (0, 0) and got['aero_cruise'] == (0, 0)
+        # Chase-camera zoom-out (reach pull) and idle yaw settle on a straight/parked craft emit zero mesh blur.
+        gpu_motion.reset_motion()
+        for k, (rch, yaw_k) in enumerate(((0.85, 30.0), (1.35, 38.0), (1.90, 46.0))):
+            fk = engine.fine(engine.camera(w, h, rch, distance=rch * aero_gfx.SIGHT, zoom=1.0))
+            pose = {'at': (k * 0.40, 2.0, 0.0), 'vel': (12.0, 0.0, 0.0), 'turn': level_aero,
+                    'controls': (0.6, 0.0, 0.0, 0.0)}
+            pos, nrm, uv, mat, idx = aero_gfx._posed(pose, r2, False)
+            depth, _ = lr.raster(pos, nrm, uv, mat, idx, shapes.view(yaw_k, 18.0), fk,
+                                 (k * 0.40, 2.0, 0.0), rch * 1.5, clock=5.0 + k * dt)
+        zoom_dots = sum(int(d[0].sum()) for d in wb.render_mesh(w, h, lr, gpu_motion.mask_vacated(depth), chased=True))
+    ok = (got['quad_cruise'] == (0, 0) and got['aero_cruise'] == (0, 0) and zoom_dots == 0
           and all(got[k][0] > 0 and got[k][1] == 0
                   for k in ('quad_roll', 'quad_pitch', 'quad_side', 'aero_roll', 'aero_pitch', 'aero_side')))
-    report.check('obstacle-course fast roll, pitch, and side maneuvers blur cleanly while straight cruise stays sharp',
-                 ok, str(got))
+    report.check('obstacle-course fast roll, pitch, and side maneuvers blur cleanly while straight cruise and zoom stay sharp',
+                 ok, f'{got} zoom_dots={zoom_dots}')
 
 
 ROSTER = (test_global_3d_per_vertex_motion_blur, test_ux_motion_blur_hard_accel_safety,
