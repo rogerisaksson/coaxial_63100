@@ -15,7 +15,7 @@ from coaxial.simulated.slots import Slots
 from coaxial.simulated.values import DCBUS_V
 from motor.catalog import BENCH_MOTOR
 from motor.pmsm import WINDING_J_PER_K, WINDING_K_PER_W
-from tools.cores import stand
+from tools.cores import defaults, stand
 
 #: world_drive.c's slots.
 _DRIVES = Slots(stand.SLOTS)
@@ -175,18 +175,9 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
     # -- the record -------------------------------------------------------
 
     #: What an uncommissioned board answers: the firmware's compiled-in
-    #: placeholders (board_cal.c), in SI, the same as the real record reads.
+    #: placeholders (`tools.cores.defaults`, `board_cal.c`), in SI.
     DEFAULTS = {
-        'motor_r': 0.05, 'motor_ld': 20e-6, 'motor_lq': 25e-6,
-        'motor_lambda': 0.005, 'motor_pole_pairs': 7.0,
-        'drv_kp': 0.1, 'drv_ki': 250.0,
-        'drv_l1': 0.1, 'drv_l2': 100.0,
-        'drv_inj_volts': 0.0, 'drv_inj_periods': 1.0, 'drv_inj_phase': 0.0,
-        'drv_eps_gain': 0.0, 'drv_i_max': 5.0,
-        'drv_i_trip': 100.0, 'drv_v_frac': 0.95, 'drv_sign': 1.0,
-        'drv_w_lo': 60.0, 'drv_w_hi': 120.0,
-        'drv_dt_step': 1.0, 'drv_sigma_i': 0.0, 'drv_trigger_ticks': 0.0,
-        # The record's winding, CAL_VERSION 12's defaults (board_cal.c).
+        **defaults.SIM_DRIVE_DEFAULTS,
         'winding_k_per_w': WINDING_K_PER_W, 'winding_j_per_k': WINDING_J_PER_K,
         'winding_limit_c': WINDING_LIMIT_C,
     }

@@ -16,22 +16,18 @@ import os
 
 from machine.aircraft import compile as aircraft_compile
 from machine.solver import contacts
-from tools.cores import mppi
+from tools.cores import defaults, mppi
 
 _MPC = aircraft_compile.part('mpc')
 K_FLOOR, C_FLOOR, TOUCH_M = _MPC['k_floor'], _MPC['c_floor'], _MPC['touch_m']
-#: The model's constants and cost weights in mppi.h's enum order.
-CONSTS = ('m', 'g', 'kt', 'kp', 'kr', 'ky', 'kd', 'rho', 'area', 'cla', 'span', 'stab', 'fin', 'arm', 'wq',
-          'stall', 'blend', 'cdl', 'j0', 'pitch', 'r', 'cla_a', 'cda', 'area_a', 'cd0', 'cdi', 'share',
-          'ix', 'iy', 'iz', 'kf', 'cf', 'side', 'adisc', 'pb', 'pl', 'ps', 'ifloor', 'wfloor', 'touch', 'skim',
-          'inflow_gain', 'cle_gain', 'slip_reg_sq', 'reserve_lim')
-WEIGHTS = ('x', 'y', 'z', 'speed', 'belly', 'nose', 'spin', 'reserve', 'touch', 'crash', 'ease', 'thrust', 'skim')
+#: The model's constants and cost weights generated into `mppi.h` (`tools.cores.defaults`).
+CONSTS, WEIGHTS = defaults.CONSTS, defaults.WEIGHTS
 #: The tail's lowest point a row's `skim` asks, m over the floor (`crafts.toml`).
 SKIM_M = _MPC['skim_m']
-#: Numerical sentinels mirrored from `mppi.h` (`MPPI_*`).
-POS_SLOPE, V2_EPS, SP_EPS, LOW_INIT, COST_CAP = 1e12, 1e-6, 1e-12, 1e3, 1e18
-#: A step's reference, mppi.h's MR_*: where each part starts in a row of REF.
-PLACE, SPEED, BELLY, NOSE, W_BELLY, W_NOSE, SKIM, W_SKIM, W_HEIGHT, REF = 0, 3, 6, 9, 12, 13, 14, 15, 16, 17
+#: Numerical sentinels generated into `mppi.h` (`MPPI_*`).
+POS_SLOPE, V2_EPS, SP_EPS, LOW_INIT, COST_CAP = defaults.SENTINELS
+#: A step's reference, `mppi.h`'s `MR_*`: where each part starts in a row of `REF`.
+PLACE, SPEED, BELLY, NOSE, W_BELLY, W_NOSE, SKIM, W_SKIM, W_HEIGHT, REF = defaults.REF_LAYOUT
 
 
 def observed(state):

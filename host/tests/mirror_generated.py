@@ -95,14 +95,15 @@ def test_generated_files_name_their_tools(r):
     """Every file a tool writes names the tool on its first line (`token_budget.GENERATED`), LF-only, and
     every tracked file saying so is one of theirs: the generators' outputs and the notices, one set."""
     from machine.body import mechatronics
-    from tools.cores import footprint, libm, manifest, model, reach, terms, vectorized
+    from tools.cores import defaults, footprint, libm, manifest, model, reach, terms, vectorized
     from tools.dev import cover, pinned, token_budget
     from tools.render import hosed, weighed
     from tools.sim import bom, dimensions, legload
     host = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     outputs = {footprint.PATH: footprint, reach.PATH: reach, terms.PATH: terms, model.HEADER: model,
                model.SOURCE: model, dimensions.PAGE: dimensions, bom.PAGE: bom, str(pinned.LOCK): pinned, cover.PAGE: cover,
-               vectorized.PATH: vectorized, libm.C_PATH: libm, libm.PY_PATH: libm}
+               vectorized.PATH: vectorized, libm.C_PATH: libm, libm.PY_PATH: libm,
+               defaults.DRIVE_HEADER: defaults, defaults.MPPI_HEADER: defaults}
     outputs.update((manifest.path(robot), manifest) for robot in mechatronics.robots())
     outputs.update(dict.fromkeys(hosed.outputs(), hosed))
     outputs.update(dict.fromkeys(weighed.outputs(), weighed))
@@ -132,8 +133,9 @@ def test_generated_files_name_their_tools(r):
 
 
 def test_mppi_header_mirrors_python(r):
-    """`mppi/inc/mppi.h` enum counts and sentinel macros match `machine.aircraft.se3mpc`."""
+    """`mppi/inc/mppi.h` matches `tools.cores.defaults.render_mppi()` and `machine.aircraft.se3mpc`."""
     from machine.aircraft import se3mpc
+    from tools.cores import defaults
     with open(os.path.join(REPO, 'mppi', 'inc', 'mppi.h'), encoding='utf-8') as f:
         hdr = f.read()
     consts = re.search(r'enum\s*\{([^}]*MP_CONSTS)\s*\};', hdr, flags=re.S)
@@ -143,15 +145,16 @@ def test_mppi_header_mirrors_python(r):
             'MPPI_SP_EPS': se3mpc.SP_EPS, 'MPPI_LOW_INIT': se3mpc.LOW_INIT,
             'MPPI_COST_CAP': se3mpc.COST_CAP}
     diffs = {k: (macros.get(k), v) for k, v in want.items() if macros.get(k) != v}
-    r.check('mppi.h MP_CONSTS matches se3mpc.CONSTS and sentinel macros match Python',
-            len(names) - 1 == len(se3mpc.CONSTS) and not diffs, (len(names) - 1, len(se3mpc.CONSTS), diffs))
+    r.check('mppi.h matches defaults.render_mppi(), se3mpc.CONSTS, and sentinel macros',
+            hdr == defaults.render_mppi() and len(names) - 1 == len(se3mpc.CONSTS) and not diffs,
+            (hdr == defaults.render_mppi(), len(names) - 1, len(se3mpc.CONSTS), diffs))
 
 
 def test_drive_defaults_mirror_firmware(r):
-    """`drive/inc/drive_defaults.h` matches `SimulatedDrive.DEFAULTS`, `tools.cores.drive.MODEL_DEFAULTS`,
-    and `board_cal.c` (`CAL_DEFAULTS`)."""
+    """`drive/inc/drive_defaults.h` matches `defaults.render_drive()`, `SimulatedDrive.DEFAULTS`,
+    `tools.cores.drive.MODEL_DEFAULTS`, and `board_cal.c` (`CAL_DEFAULTS`)."""
     from coaxial.simulated.drive.device import SimulatedDrive
-    from tools.cores import drive as drive_core
+    from tools.cores import defaults, drive as drive_core
     with open(os.path.join(REPO, 'drive', 'inc', 'drive_defaults.h'), encoding='utf-8') as f:
         hdr = f.read()
     raw = re.findall(r'#define\s+(DRIVE_[A-Z0-9_]+)\s+\(?([-+]?[0-9.eE+-]+)[uUlLfF]*\)?', hdr)
@@ -196,8 +199,9 @@ def test_drive_defaults_mirror_firmware(r):
     }
     cal_off = {k: (cal_vals.get(k), macros.get(m, -1.0) * s) for k, (m, s) in cal_map.items()
                if cal_vals.get(k) is None or abs(cal_vals[k] - macros.get(m, -1.0) * s) > 1e-3}
-    r.check('drive_defaults.h matches SimulatedDrive.DEFAULTS, MODEL_DEFAULTS, and board_cal.c',
-            not sim_off and not mdl_off and not cal_off, (sim_off, mdl_off, cal_off))
+    r.check('drive_defaults.h matches defaults.render_drive(), SimulatedDrive, MODEL_DEFAULTS, and board_cal.c',
+            hdr == defaults.render_drive() and not sim_off and not mdl_off and not cal_off,
+            (hdr == defaults.render_drive(), sim_off, mdl_off, cal_off))
 
 
 def test_no_unjustified_magic_constants(r):

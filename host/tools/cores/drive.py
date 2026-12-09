@@ -8,6 +8,7 @@ import weakref
 
 from motor.constants import TWO_PI
 from tools import REPO
+from tools.cores import defaults
 
 DRIVE = os.path.join(REPO, 'drive')
 SOURCES = [os.path.join(DRIVE, 'test', 'harness.c'),
@@ -37,10 +38,7 @@ STATES = ('theta_hat', 'omega_hat', 'theta_cmd', 'omega_cmd', 'id', 'iq',
 FIELDS = ('id', 'iq', 'vd', 'vq', 'eps', 'ih', 'vdc')
 MODEL = ('r', 'ld', 'lq', 'lambda', 'pole_pairs', 'sat', 'i_sat', 'j', 'b',
          'load', 'v_dt', 'i_knee', 'vdc', 'noise', 'theta0', 'sub')
-MODEL_DEFAULTS = {'r': 0.05, 'ld': 20e-6, 'lq': 25e-6, 'lambda': 0.005,
-                  'pole_pairs': 7.0, 'sat': 0.0, 'i_sat': 5.0, 'j': 2e-5,
-                  'b': 1e-5, 'load': 0.0, 'v_dt': 0.0, 'i_knee': 0.3,
-                  'vdc': 24.0, 'noise': 0.0, 'theta0': 0.0, 'sub': 4.0}
+MODEL_DEFAULTS = dict(defaults.MODEL_DEFAULTS)
 
 OFF, VOLT, HOLD, SENSORLESS, POLARITY = range(5)
 

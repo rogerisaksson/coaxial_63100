@@ -1,4 +1,4 @@
-/** drive_defaults.h - Single-source default parameters and numerical floors for the drive core. */
+/** drive_defaults.h - drive defaults: written by host/tools/cores/defaults.py, not by hand. */
 #ifndef DRIVE_DEFAULTS_H
 #define DRIVE_DEFAULTS_H
 
