@@ -30,10 +30,14 @@ def changed(texts):
 
 def failed(host, suites):
     """{(suite, check)} failing of `suites` run on the relay in `host`'s tree."""
-    argv = [sys.executable, '-X', 'utf8', os.path.join(host, 'tools', 'dev', 'run_tests.py')]
-    out = subprocess.run(argv + [a for s in sorted(suites) for a in ('--file', s)], cwd=host, text=True, errors='replace',
-                         capture_output=True, env=dict(os.environ, PYTHONPATH=host)).stdout
-    return set(FAILED.findall(out[out.rfind('Total:'):]))
+    argv = [sys.executable, '-X', 'utf8', os.path.join(host, 'tools', 'dev', 'run_tests.py'), '--measure']
+    env = dict(os.environ, PYTHONPATH=host, OPENBLAS_NUM_THREADS='1')
+    out = subprocess.run(argv + [a for s in sorted(suites) for a in ('--file', s)], cwd=host, text=True,
+                         errors='replace', capture_output=True, env=env).stdout
+    at = out.rfind('Total:')
+    if at < 0:
+        return {('<runner>', 'no tally')}
+    return set(FAILED.findall(out[at:]))
 
 
 def held(texts):
@@ -50,11 +54,16 @@ def held(texts):
         shutil.rmtree(tree)
         subprocess.run(['git', 'worktree', 'add', '--detach', tree, 'HEAD'], cwd=ROOT, check=True, capture_output=True)
         host = os.path.join(tree, 'host')
-        was = failed(host, suites)
         for path, text in files.items():
             with open(os.path.join(tree, path), 'w', encoding='utf-8', newline='') as f:
                 f.write(text)
         now = failed(host, suites)
+        retry = {s for s, _ in now if s != '<runner>'}
+        if retry:
+            subprocess.run(['git', 'checkout', 'HEAD', '--', *files], cwd=tree, check=True, capture_output=True)
+            was = failed(host, retry)
+        else:
+            was = set()
     finally:
         subprocess.run(['git', 'worktree', 'remove', '--force', tree], cwd=ROOT, capture_output=True)
         shutil.rmtree(tree, ignore_errors=True)

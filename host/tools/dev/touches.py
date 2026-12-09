@@ -1,13 +1,13 @@
 """What a change to each part of the tree reaches: a path's prefix, its suites."""
 from tools.dev.suites import (AERO_CORE, MPPI_CORE, BENCH, BUSES, BOARD_MEM, BOOT, BOOT_CLIENT,
-                              BOOT_CORE, CHAIR_SEATED, CI, VERIFIED, WORKFLOW, CONTAINER_RELAY, DEPENDS, ATLAS, PLACED, BROKER, COMPILED, TICK,
+                              BOOT_CORE, CI, VERIFIED, WORKFLOW, CONTAINER_RELAY, DEPENDS, ATLAS, PLACED, BROKER, COMPILED, TICK,
                               VECTORIZED, LIBM, PLATFORM, CONFORMANCE, PORTED, BORNE, REGISTRY, CLASSES, CONTROLLER, CORE,
-                              CTRL_CORE, DAQ_API, DAQ_CORE, DRIVE, DRIVE_OBSERVER, DSP, ENGRAMS, HOTSWAP, KERNEL, MOVE_HANDOVER, SHIELD,
+                              CTRL_CORE, DAQ_API, DAQ_CORE, DRIVE, DRIVE_OBSERVER, DSP, ENGRAMS, HOTSWAP, KERNEL, SHIELD,
                               WAYFINDER, TUNE, EMULATOR, ERRANDS, FILTER, GVS, GROUND, HEATED,
-                              LEAP, NATIVE, NATIVE_BODY, NATIVE_HEAT, NATIVE_SYSID, OLLAMA, ORTHO, POSTURES, FOURS,
-                              GROUNDWORK, SUBSTRATE, CRAWL, BEDSIDE, VAULT, BALLISTIC, FLOOR, PAINT,
+                              LEAP, NATIVE, NATIVE_BODY, NATIVE_HEAT, NATIVE_SYSID, OLLAMA, ORTHO,
+                              GROUNDWORK, BEDSIDE, PAINT,
                               QUADS, RENDER, REPLAYS, SCENES, SE3_CORE, SE3_GRIP, SENSORLESS, SHTP,
-                              SIGHT, SITUATION, SMART, STICTION, STREAMS, STRUCTURE, TERMS, THERMAL, THERMAL_APP,
+                              SIGHT, SMART, STICTION, STREAMS, STRUCTURE, TERMS, THERMAL, THERMAL_APP,
                               VIEWS, WBC, WBC_CORE, WIRE, WORLD_CORE, WRENCH)
 from tools.dev.touches_cores import CORES
 from tools.dev.touches_drawn import DRAWN
@@ -83,10 +83,6 @@ TOUCHES = (
     ('host/coaxial/graphics/inset.py',         QUADS + (SIGHT, 'test_views_humanoid.py')),
     ('host/coaxial/control/identify.py',       (STRUCTURE, NATIVE_SYSID)),
     ('host/tools/bench/sysid_drives.py',       (STRUCTURE, NATIVE_SYSID)),
-    ('host/lisp/humanoid/situations.lisp',           (SITUATION, FLOOR, ORTHO, SCENES)),
-    ('host/lisp/humanoid/meta_ast_autotuner.lisp',   (TUNE,)),
-    ('host/lisp/humanoid/suite/',                (DSP, TUNE, CHAIR_SEATED, MOVE_HANDOVER)),
-    ('host/lisp/humanoid/kernel/',             (DSP, KERNEL, POSTURES, FOURS, GROUNDWORK, SUBSTRATE, CRAWL, BEDSIDE, VAULT, BALLISTIC)),
     ('host/tools/sim/doorway.py',              (STRUCTURE, WAYFINDER)),
     ('host/tools/sim/margin.py',               (STRUCTURE, SHIELD)),
     ('wbc/inc/wbc_soa.h',                      (SHIELD, WBC_CORE)),
@@ -100,7 +96,6 @@ TOUCHES = (
     ('wbc/src/wbc_pass',                       (WBC_CORE, LEAP, EMULATOR, PORTED, BORNE, REGISTRY, TICK)),
     ('wbc/inc/wbc_pass.h',                     (WBC_CORE, LEAP, EMULATOR, PORTED, BORNE, REGISTRY, TICK)),
     ('host/tools/sim/observed.py',             (KERNEL,)),
-    ('host/lisp/humanoid/runway.lisp',               (DSP,)),
     ('host/coaxial/node.py',                   (CONTROLLER, 'test_mcp.py')),
     ('host/coaxial/devices/ctrl.py',           (CONTROLLER, STRUCTURE)),
     ('host/coaxial/simulated/ctrl.py',         (CONTROLLER, STRUCTURE)),

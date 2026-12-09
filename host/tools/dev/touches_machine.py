@@ -1,10 +1,12 @@
 """What a change to machine/ reaches: its folders' modules, a prefix each, and their suites."""
 from tools.dev.suites import (AERO_CORE, BALLISTIC, BEDSIDE, BUSES, CAMERA, CHAIR_SEATED, COMPILED, CONTROLLER, CRAWL,
-                              CTRL_CORE, CYCLIC, DSP, ENGRAMS, ERRANDS, FLOOR, FOURS, GATE, GROUNDWORK,
-                              GYNOID, HOTSWAP, INTROSPECT, KERNEL, LEAP, MOVE_HANDOVER, MPPI_CORE, NATIVE_SYSID, ORTHO, PORTED, BORNE, REGISTRY,
+                              CTRL_CORE, CYCLIC, DOCKS, DSP, ENGRAMS, ERRANDS, FLOOR, FOURS, GATE, GAZE, GROUNDWORK,
+                              GVS, GYNOID, HOTSWAP, INTROSPECT, KERNEL, LEAP, MOVE_HANDOVER, MPPI_CORE, NATIVE_BODY,
+                              NATIVE_SYSID, ORTHO, ORTHO_TEXTS, PORTED, BORNE, REGISTRY,
                               POSTURES, QUADS, REACH, RENDER, REPLAYS, SAYS, SCENES, SENSORLESS, SHIELD,
                               SIGHT, SITUATION, STREAMS, STRUCTURE, SUBSTRATE, SWEEP, SYSID, SYSID_LIVE,
-                              TERMS, THERMAL, TUNE, VAULT, WAYFINDER, WBC, WBC_CORE, WEAR, WRENCH, TICK, STICTION, PLACED, LIBM, PLATFORM)
+                              TERMS, THERMAL, TUNE, VAULT, WASD, WAYFINDER, WBC, WBC_CORE, WEAR, WRENCH, TICK, STICTION,
+                              PLACED, LIBM, PLATFORM)
 
 #: machine/'s rows of the path map (`touches.TOUCHES`) in its order: a module's before its folder's.
 MACHINE = (
@@ -78,6 +80,20 @@ MACHINE = (
     ('host/machine/process/engrams.py',            (STRUCTURE, ENGRAMS, HOTSWAP)),
     ('host/machine/process/hotswap',               (STRUCTURE, ENGRAMS, HOTSWAP, INTROSPECT)),
     ('host/machine/process/joints.py',             (STRUCTURE, TICK, MOVE_HANDOVER, CHAIR_SEATED, ERRANDS, ENGRAMS)),
+    ('host/lisp/humanoid/situations.lisp',         (SITUATION, FLOOR, ORTHO, SCENES)),
+    ('host/lisp/humanoid/meta_ast_autotuner.lisp', (TUNE,)),
+    ('host/lisp/humanoid/suite/',                  (DSP, TUNE, CHAIR_SEATED, MOVE_HANDOVER)),
+    ('host/lisp/humanoid/kernel/',                 (DSP, KERNEL, POSTURES, FOURS, GROUNDWORK, SUBSTRATE, CRAWL, BEDSIDE,
+                                                    VAULT, BALLISTIC)),
+    ('host/lisp/humanoid/runway.lisp',             (DSP,)),
+    ('host/lisp/humanoid/',                        (STRUCTURE, ORTHO_TEXTS, 'test_mirrors.py', GYNOID, WBC, WRENCH,
+                                                    LEAP, WASD, ORTHO, POSTURES, FOURS, GROUNDWORK, SUBSTRATE, CRAWL,
+                                                    BEDSIDE, VAULT, BALLISTIC, DSP, KERNEL, SHIELD, WAYFINDER, FLOOR,
+                                                    SITUATION, BUSES, WEAR, ERRANDS, DOCKS, CHAIR_SEATED,
+                                                    MOVE_HANDOVER, ENGRAMS, HOTSWAP, REPLAYS, SCENES, TUNE, GVS, SIGHT,
+                                                    CAMERA, GAZE, REACH, TERMS, NATIVE_BODY, 'test_views_humanoid.py',
+                                                    'test_views_floor.py', 'test_views_clothes.py',
+                                                    'test_views_built.py')),
     ('host/machine/',                          (CONTROLLER, GYNOID, SIGHT, CAMERA, REACH, TERMS, WBC, WBC_CORE, COMPILED, PORTED, BORNE, TICK, STICTION,
                                                 LEAP, WRENCH, SYSID, SYSID_LIVE, WEAR, ORTHO, POSTURES, FOURS, GROUNDWORK, SUBSTRATE, CRAWL, BEDSIDE, VAULT, BALLISTIC, FLOOR, SITUATION, BUSES, ERRANDS, CHAIR_SEATED, MOVE_HANDOVER, ENGRAMS, HOTSWAP, CYCLIC, REPLAYS, SCENES,
                                                 TUNE, KERNEL, 'test_simulated.py', 'test_mcp.py',
