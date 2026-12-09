@@ -34,7 +34,7 @@ static struct
   uint16_t arr_active;
   uint16_t trig_lead;
 } s = {
-  .derate = 1.0f, .i_max_cal = 0.0f, .trig_lead = 15U
+  .derate = 1.0f, .i_max_cal = 0.0f, .trig_lead = DRIVE_DEF_TRIG_LEAD_TICKS
 };
 
 void Board_DriveDerate(float factor)
@@ -128,12 +128,12 @@ void Board_DriveParamsFromCal(void)
     const uint16_t trig = (uint16_t)cal->drv_trigger_ticks;
     const uint16_t arr_nom = (uint16_t)s.arr;
 
-    s.trig_lead = (arr_nom > trig) ? (uint16_t)(arr_nom - trig) : 15U;
+    s.trig_lead = (arr_nom > trig) ? (uint16_t)(arr_nom - trig) : DRIVE_DEF_TRIG_LEAD_TICKS;
     (void)Board_SyncSetTrigger(trig);
   }
   else
   {
-    s.trig_lead = 15U;
+    s.trig_lead = DRIVE_DEF_TRIG_LEAD_TICKS;
   }
 }
 
@@ -146,11 +146,11 @@ void Board_DriveInit(void)
   const uint32_t ticks = 2U * arr;
   const uint32_t hz = Board_SysClkHz() / 2U;
   const float ts = ((ticks != 0U) && (hz != 0U))
-                   ? ((float)ticks / (float)hz) : 20e-6f;
+                   ? ((float)ticks / (float)hz) : DRIVE_DEF_TS_S;
 
   s.arr = (float)arr;
   s.arr_active = (uint16_t)arr;
-  s.trig_lead = 15U;
+  s.trig_lead = DRIVE_DEF_TRIG_LEAD_TICKS;
   drive_init(&s.drive, ts);
   s.drive.cycles = Board_Cycles;
   Board_DriveParamsFromCal();

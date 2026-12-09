@@ -10,8 +10,9 @@ import re
 import sys
 
 from tools.dev.focus import chosen
-from mirror_generated import (test_footprint_rows_hold_their_shape, test_generated_files_name_their_tools,
-                              test_mppi_header_mirrors_python, test_static_compiler_and_generators)
+from mirror_generated import (test_drive_defaults_mirror_firmware, test_footprint_rows_hold_their_shape,
+                              test_generated_files_name_their_tools, test_mppi_header_mirrors_python,
+                              test_static_compiler_and_generators)
 from structure_kit import OP_CLASSES, REPO, Report, sources
 
 
@@ -309,7 +310,7 @@ ROSTER = (test_subsystem_calls_resolve, test_limits_live_in_one_file, test_mirro
           test_dimensions_page_is_the_drives, test_the_bom_page_is_the_build,
           test_the_robots_manifest_is_its_build, test_static_compiler_and_generators,
           test_footprint_rows_hold_their_shape, test_generated_files_name_their_tools,
-          test_mppi_header_mirrors_python)
+          test_mppi_header_mirrors_python, test_drive_defaults_mirror_firmware)
 
 def main(argv=None):
     """Every test, or those the command line's words name, or its --shard k/n (tools.dev.focus)."""

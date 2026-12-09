@@ -61,6 +61,12 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
     #: ARR + 1, which is what `Board_PwmPeriod` answers.
     PERIOD = int(round(CLK / (2.0 * PWM_HZ))) + 1
     BEST_TRIGGER = 2300                          #: where the pickup is least
+    INIT_TRIGGER = 2360                          #: default TIM1 CCR5 sample point before scan
+    MODEL_J, MODEL_B, MODEL_SUB = 2e-5, 1e-5, 4.0
+    #: Representative STM32H753 ISR cycle and TIM1 exit tick telemetry constants for stand-in state().
+    SIM_ISR_LAST, SIM_ISR_FLOOR, SIM_EXIT_TICKS = 1450, 1620, 2921
+    SIM_CYCLES = {'sample': 610, 'step': 1690, 'advance': 620}
+    WINDING_LIMIT_C = 120.0
 
     #: Where the estimate starts, rad: off the rotor at theta0, as a board's is at power-up.
     THETA_HAT = 0.7
@@ -81,7 +87,7 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
         self._at = time.time()
         self._owed = 0.0
         self._pace: Optional[float] = None
-        self._trigger = 2360
+        self._trigger = self.INIT_TRIGGER
         self._mom = None
         self._cycles_max = 0
         #: The board wires these: MOE and whether the bridge switches on it, asked of whatever
@@ -101,10 +107,10 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
         self._counted = ((0.0, 0.0, 0.0), 0.0)
         self._model = {'r': self.R, 'ld': self.LD, 'lq': self.LQ,
                        'lambda': self.LAMBDA, 'pole_pairs': float(self.POLES),
-                       'sat': self.SAT, 'i_sat': self.I_SAT, 'j': 2e-5,
-                       'b': 1e-5, 'load': 0.0, 'v_dt': self.V_DT,
+                       'sat': self.SAT, 'i_sat': self.I_SAT, 'j': self.MODEL_J,
+                       'b': self.MODEL_B, 'load': 0.0, 'v_dt': self.V_DT,
                        'i_knee': self.I_KNEE, 'vdc': DCBUS_V, 'noise': 0.0,
-                       'theta0': 0.0, 'sub': 4.0}
+                       'theta0': 0.0, 'sub': self.MODEL_SUB}
         self._law.model_params(**self._model)
         self._lib.world_drive_rest(self._slot)
         self._law.set_theta(self.THETA_HAT)
@@ -182,7 +188,7 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
         'drv_dt_step': 1.0, 'drv_sigma_i': 0.0, 'drv_trigger_ticks': 0.0,
         # The record's winding, CAL_VERSION 12's defaults (board_cal.c).
         'winding_k_per_w': WINDING_K_PER_W, 'winding_j_per_k': WINDING_J_PER_K,
-        'winding_limit_c': 120.0,
+        'winding_limit_c': WINDING_LIMIT_C,
     }
 
     def params(self):
@@ -251,14 +257,15 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
             'vdc': law['vdc'],
             'eps': law['eps'], 'eps_amps': law['eps_amps'],
             'ih': law['ih'], 'e_bemf': law['e_bemf'], 'periods': int(row['periods']),
-            # isr_cycles_last, isr_cycles_max (1620 its floor), exit_ticks_max
+            # isr_cycles_last, isr_cycles_max (SIM_ISR_FLOOR its floor), exit_ticks_max
             # (op 0's MINOR 2) and cycles are the stand-in's constants, not
             # measurements.
-            'isr_cycles_last': 1450, 'isr_cycles_max': max(self._cycles_max, 1620),
+            'isr_cycles_last': self.SIM_ISR_LAST,
+            'isr_cycles_max': max(self._cycles_max, self.SIM_ISR_FLOOR),
             'pol_pos': law['pol_pos'], 'pol_neg': law['pol_neg'],
             'trigger': self._trigger if self._sync_armed() else 0, 'ts': self.TS,
-            'exit_ticks_max': 2921,
-            'cycles': {'sample': 610, 'step': 1690, 'advance': 620},
+            'exit_ticks_max': self.SIM_EXIT_TICKS,
+            'cycles': dict(self.SIM_CYCLES),
             'turns': int(law['turns']),
         }
 

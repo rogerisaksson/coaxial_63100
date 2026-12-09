@@ -11,31 +11,31 @@ static float clampf(float x, float lo, float hi)
 
 void drive_thermal_defaults(drive_thermal_params_t *tp, float ts)
 {
-  const float f_nom = (ts > 0.0f) ? (1.0f / ts) : 50000.0f;
+  const float f_nom = (ts > 0.0f) ? (1.0f / ts) : DRIVE_TH_DEF_FSW_HZ;
 
   memset(tp, 0, sizeof(*tp));
-  tp->r_ds0 = 0.0032f;          /* 3.2 mOhm at 25 C */
-  tp->alpha_r = 0.0042f;        /* +0.42 %/K silicon tempco */
-  tp->t_ref = 25.0f;            /* reference temperature T_0, deg C */
-  tp->e_sw = 2.5e-8f;           /* switching loss energy factor, W/(V*A*Hz) */
-  tp->r_th[0] = 0.50f;          /* R_jc: junction to case, K/W */
-  tp->r_th[1] = 1.20f;          /* R_cs: case to solder joint, K/W */
-  tp->r_th[2] = 4.50f;          /* R_sb: solder joint to PCB copper/NTC, K/W */
-  tp->c_th[0] = 0.008f;         /* C_j: silicon die thermal capacitance, J/K (~4 ms) */
-  tp->c_th[1] = 0.060f;         /* C_c: package slug thermal capacitance, J/K (~72 ms) */
-  tp->c_th[2] = 0.800f;         /* C_s: solder + local copper plane, J/K (~3.6 s) */
-  tp->tj_nom = 125.0f;          /* continuous MTTF ceiling T_{j,nom}, deg C */
-  tp->tj_max = 175.0f;          /* absolute silicon ceiling T_{j,max}, deg C */
-  tp->horizon_s = 0.025f;       /* prediction horizon Delta_t = 25 ms */
+  tp->r_ds0 = DRIVE_TH_DEF_R_DS0_OHM;          /* 3.2 mOhm at 25 C */
+  tp->alpha_r = DRIVE_TH_DEF_ALPHA_R;          /* +0.42 %/K silicon tempco */
+  tp->t_ref = DRIVE_TH_DEF_T_REF_C;            /* reference temperature T_0, deg C */
+  tp->e_sw = DRIVE_TH_DEF_E_SW;                /* switching loss energy factor, W/(V*A*Hz) */
+  tp->r_th[0] = DRIVE_TH_DEF_R_JC_KW;          /* R_jc: junction to case, K/W */
+  tp->r_th[1] = DRIVE_TH_DEF_R_CS_KW;          /* R_cs: case to solder joint, K/W */
+  tp->r_th[2] = DRIVE_TH_DEF_R_SB_KW;          /* R_sb: solder joint to PCB copper/NTC, K/W */
+  tp->c_th[0] = DRIVE_TH_DEF_C_J_JK;           /* C_j: silicon die thermal capacitance, J/K (~4 ms) */
+  tp->c_th[1] = DRIVE_TH_DEF_C_C_JK;           /* C_c: package slug thermal capacitance, J/K (~72 ms) */
+  tp->c_th[2] = DRIVE_TH_DEF_C_S_JK;           /* C_s: solder + local copper plane, J/K (~3.6 s) */
+  tp->tj_nom = DRIVE_TH_DEF_TJ_NOM_C;          /* continuous MTTF ceiling T_{j,nom}, deg C */
+  tp->tj_max = DRIVE_TH_DEF_TJ_MAX_C;          /* absolute silicon ceiling T_{j,max}, deg C */
+  tp->horizon_s = DRIVE_TH_DEF_HORIZON_S;      /* prediction horizon Delta_t = 25 ms */
   tp->f_sw_nom = f_nom;
-  tp->f_sw_min = 0.25f * f_nom; /* 25 % of nominal switching frequency floor */
-  tp->omega_sw_knee = 150.0f;   /* quasi-static electrical speed knee, rad/s */
+  tp->f_sw_min = DRIVE_TH_DEF_FSW_MIN_RATIO * f_nom; /* 25 % of nominal switching frequency floor */
+  tp->omega_sw_knee = DRIVE_TH_DEF_OMEGA_KNEE; /* quasi-static electrical speed knee, rad/s */
 }
 
 void drive_thermal_init(drive_t *d, float t_pcb)
 {
   const float f_nom = (d->tp.f_sw_nom > 0.0f) ? d->tp.f_sw_nom
-                      : ((d->ts > 0.0f) ? (1.0f / d->ts) : 50000.0f);
+                      : ((d->ts > 0.0f) ? (1.0f / d->ts) : DRIVE_TH_DEF_FSW_HZ);
 
   memset(&d->th, 0, sizeof(d->th));
   d->th.t_pcb = t_pcb;
@@ -46,17 +46,17 @@ void drive_thermal_init(drive_t *d, float t_pcb)
   d->th.tj_hat = t_pcb;
   d->th.tj_limit = d->tp.tj_nom;
   d->th.r_dson = d->tp.r_ds0
-                 * fmaxf(1.0f + d->tp.alpha_r * (t_pcb - d->tp.t_ref), 0.2f);
+                 * fmaxf(1.0f + d->tp.alpha_r * (t_pcb - d->tp.t_ref), DRIVE_TH_RDSON_MIN_FACTOR);
   d->th.f_sw = f_nom;
   d->th.ts_active = 1.0f / fmaxf(f_nom, 1.0f);
   d->th.v_mod_scale = 1.0f;
-  d->th.i_max_dyn = 1e6f;
+  d->th.i_max_dyn = DRIVE_TH_I_MAX_INIT_A;
   d->ts = d->th.ts_active;
 }
 
 void drive_set_pcb_temp(drive_t *d, float t_ntc)
 {
-  d->th.t_pcb = clampf(t_ntc, -55.0f, 300.0f);
+  d->th.t_pcb = clampf(t_ntc, DRIVE_TH_PCB_MIN_C, DRIVE_TH_PCB_MAX_C);
 }
 
 void drive_set_wep(drive_t *d, float gamma_wep)
@@ -76,7 +76,7 @@ float drive_thermal_step(drive_t *d, const float *i_abc, float vdc, float omega_
   const drive_thermal_params_t *tp = &d->tp;
   drive_thermal_state_t *th = &d->th;
   const float g_wep = clampf(th->gamma_wep, 0.0f, 1.0f);
-  const float dt = fmaxf(d->ts, 1e-7f);
+  const float dt = fmaxf(d->ts, DRIVE_TH_DT_MIN_S);
 
   /* 1. Continuous thermal ceiling interpolation: T_{j,limit}(gamma_WEP) */
   const float tj_lim = tp->tj_nom + g_wep * (tp->tj_max - tp->tj_nom);
@@ -91,8 +91,8 @@ float drive_thermal_step(drive_t *d, const float *i_abc, float vdc, float omega_
   const float v_link = fmaxf(vdc, 0.0f);
 
   /* 2. Dynamic PWM frequency downscaling at low |omega_e| and high load / WEP */
-  const float f_nom = fmaxf(tp->f_sw_nom, 1000.0f);
-  const float f_min = clampf(tp->f_sw_min, 500.0f, f_nom);
+  const float f_nom = fmaxf(tp->f_sw_nom, DRIVE_TH_FSW_NOM_FLOOR_HZ);
+  const float f_min = clampf(tp->f_sw_min, DRIVE_TH_FSW_MIN_FLOOR_HZ, f_nom);
   const float w_knee = fmaxf(tp->omega_sw_knee, 1.0f);
   const float eta_omega = 1.0f / (1.0f + fabsf(omega_e) / w_knee);
   const float i_base = fmaxf(d->p.i_max, 1.0f);
@@ -108,8 +108,8 @@ float drive_thermal_step(drive_t *d, const float *i_abc, float vdc, float omega_
   d->ts = ts_act;
 
   /* 3. Coupled loss model: P_loss = I^2 R_DS(on)(\hat{T}_j) + P_sw(Vdc, |I|, f_sw) */
-  const float r_dson = fmaxf(tp->r_ds0, 1e-6f)
-                       * fmaxf(1.0f + tp->alpha_r * (th->t_node[0] - tp->t_ref), 0.2f);
+  const float r_dson = fmaxf(tp->r_ds0, DRIVE_TH_R_DS0_FLOOR_OHM)
+                       * fmaxf(1.0f + tp->alpha_r * (th->t_node[0] - tp->t_ref), DRIVE_TH_RDSON_MIN_FACTOR);
   const float p_cond = i_abs * i_abs * r_dson;
   const float p_sw = fmaxf(tp->e_sw, 0.0f) * v_link * i_abs * f_sw;
   const float p_loss = p_cond + p_sw;
@@ -119,12 +119,12 @@ float drive_thermal_step(drive_t *d, const float *i_abc, float vdc, float omega_
 
   /* 4. Unconditionally stable 3x3 tridiagonal backward-Euler step anchored to T_NTC */
   const float inv_dt = 1.0f / dt;
-  const float g01 = 1.0f / fmaxf(tp->r_th[0], 1e-5f);
-  const float g12 = 1.0f / fmaxf(tp->r_th[1], 1e-5f);
-  const float g2b = 1.0f / fmaxf(tp->r_th[2], 1e-5f);
-  const float k0 = fmaxf(tp->c_th[0], 1e-6f) * inv_dt;
-  const float k1 = fmaxf(tp->c_th[1], 1e-6f) * inv_dt;
-  const float k2 = fmaxf(tp->c_th[2], 1e-6f) * inv_dt;
+  const float g01 = 1.0f / fmaxf(tp->r_th[0], DRIVE_TH_R_TH_FLOOR_KW);
+  const float g12 = 1.0f / fmaxf(tp->r_th[1], DRIVE_TH_R_TH_FLOOR_KW);
+  const float g2b = 1.0f / fmaxf(tp->r_th[2], DRIVE_TH_R_TH_FLOOR_KW);
+  const float k0 = fmaxf(tp->c_th[0], DRIVE_TH_C_TH_FLOOR_JK) * inv_dt;
+  const float k1 = fmaxf(tp->c_th[1], DRIVE_TH_C_TH_FLOOR_JK) * inv_dt;
+  const float k2 = fmaxf(tp->c_th[2], DRIVE_TH_C_TH_FLOOR_JK) * inv_dt;
 
   const float d0 = k0 + g01;
   const float d1 = k1 + g01 + g12;
@@ -159,9 +159,9 @@ float drive_thermal_step(drive_t *d, const float *i_abc, float vdc, float omega_
         of the 3-node Cauer network and positive-tempco R_DS(on)(T_{j,limit}) */
   const float dt_h = fmaxf(tp->horizon_s, dt);
   const float inv_dt_h = 1.0f / dt_h;
-  const float kh0 = fmaxf(tp->c_th[0], 1e-6f) * inv_dt_h;
-  const float kh1 = fmaxf(tp->c_th[1], 1e-6f) * inv_dt_h;
-  const float kh2 = fmaxf(tp->c_th[2], 1e-6f) * inv_dt_h;
+  const float kh0 = fmaxf(tp->c_th[0], DRIVE_TH_C_TH_FLOOR_JK) * inv_dt_h;
+  const float kh1 = fmaxf(tp->c_th[1], DRIVE_TH_C_TH_FLOOR_JK) * inv_dt_h;
+  const float kh2 = fmaxf(tp->c_th[2], DRIVE_TH_C_TH_FLOOR_JK) * inv_dt_h;
 
   const float dh2 = kh2 + g12 + g2b;
   const float inv_dh2 = 1.0f / dh2;
@@ -175,8 +175,8 @@ float drive_thermal_step(drive_t *d, const float *i_abc, float vdc, float omega_
   const float t1_at_lim = (rh1 + g01 * tj_lim) * inv_dh1;
   const float p_max = fmaxf((kh0 + g01) * tj_lim - kh0 * t0_new - g01 * t1_at_lim, 0.0f);
 
-  const float r_lim = fmaxf(tp->r_ds0, 1e-6f)
-                      * fmaxf(1.0f + tp->alpha_r * (tj_lim - tp->t_ref), 0.2f);
+  const float r_lim = fmaxf(tp->r_ds0, DRIVE_TH_R_DS0_FLOOR_OHM)
+                      * fmaxf(1.0f + tp->alpha_r * (tj_lim - tp->t_ref), DRIVE_TH_RDSON_MIN_FACTOR);
   const float b_sw = fmaxf(tp->e_sw, 0.0f) * v_link * f_sw;
   const float disc = b_sw * b_sw + 4.0f * r_lim * p_max;
   const float i_max_dyn = fmaxf((sqrtf(fmaxf(disc, 0.0f)) - b_sw) / (2.0f * r_lim), 0.0f);

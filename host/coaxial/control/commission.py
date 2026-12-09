@@ -2,74 +2,23 @@
 import math
 
 from coaxial.comm.hostclock import clock_of
+from coaxial.control import commission_fit as _cf
 from coaxial.model import sensorless
 from coaxial.errors import RigError
 
 from coaxial.devices.drive import DT_ROWS
 from motor.pmsm import RAD_S_PER_RPM, TWO_PI
 
-#: The dead-time fit's search: a grid this many steps a side over each
-#: span, and a second pass this far either side of the first's best.
-GRID_STEPS = 40
-REFINE = 0.3
-
-PHASES = ('Phase U', 'Phase V', 'Phase W')
-
-#: Volts on the gate driver supply below which the 2EDL8034 is in UVLO
-#: (7.3 V rising): under it nothing switches whatever TIM1 does.
-GATE_UVLO_V = 7.3
-
-
-def _fit_deadtime(points):
-    """(r, v_dt, i_knee, residual) from (amps, volts) pairs."""
-    def cost(v_dt, i_knee):
-        def f(i):
-            return v_dt * math.tanh(i / i_knee)
-        xs = [(i, v - (2.0 / 3.0) * (f(i) + f(i / 2.0))) for i, v in points]
-        sxx = sum(i * i for i, _ in xs)
-        r = sum(i * y for i, y in xs) / sxx if sxx > 0.0 else 0.0
-        return sum((y - r * i) ** 2 for i, y in xs), r
-
-    i_top = max(i for i, _ in points)
-    v_top = max(abs(v) for _, v in points)
-    best = (float('inf'), 0.0, 0.0, 0.0)
-    for pass_ in range(2):
-        span_v = (0.0, 2.0 * v_top + 0.1) if pass_ == 0 else (
-            max(0.0, best[1] * (1.0 - REFINE)), best[1] * (1.0 + REFINE) + 1e-3)
-        span_k = (0.02, i_top) if pass_ == 0 else (
-            max(0.01, best[2] * (1.0 - REFINE)), best[2] * (1.0 + REFINE))
-        for a in range(GRID_STEPS + 1):
-            v_dt = span_v[0] + (span_v[1] - span_v[0]) * a / GRID_STEPS
-            for b in range(GRID_STEPS + 1):
-                i_knee = span_k[0] + (span_k[1] - span_k[0]) * b / GRID_STEPS
-                err, r = cost(v_dt, i_knee)
-                if err < best[0]:
-                    best = (err, v_dt, i_knee, r)
-    err, v_dt, i_knee, r = best
-    return r, v_dt, i_knee, math.sqrt(err / len(points))
-
-
-def _harmonics(values, angles):
-    """Mean, and the amplitude and phase of cos(2 phi) and cos(4 phi) over an
-    evenly spread set of injection angles.
-    """
-    n = len(values)
-    mean = sum(values) / n
-    out = {'mean': mean}
-    for order in (2, 4):
-        re = sum((v - mean) * math.cos(order * a) for v, a in zip(values, angles))
-        im = sum((v - mean) * math.sin(order * a) for v, a in zip(values, angles))
-        out['h%d' % order] = 2.0 * math.hypot(re, im) / n
-        out['h%d_phase' % order] = math.atan2(im, re)
-    return out
+GRID_STEPS, REFINE, PHASES, GATE_UVLO_V = _cf.GRID_STEPS, _cf.REFINE, _cf.PHASES, _cf.GATE_UVLO_V
+_fit_deadtime, _harmonics = _cf._fit_deadtime, _cf._harmonics
 
 
 class Commissioning:
 
     """The steps, on one rig, and what each of them learnt."""
 
-    def __init__(self, rig, arm=None, log=None, i_h_max=1.0, f_min_hz=0.0,
-                 bw_est_hz=50.0, accel_sd=2000.0, rated_rpm=3000.0):
+    def __init__(self, rig, arm=None, log=None, i_h_max=_cf.DEF_I_H_MAX_A, f_min_hz=_cf.DEF_F_MIN_HZ,
+                 bw_est_hz=_cf.DEF_BW_EST_HZ, accel_sd=_cf.DEF_ACCEL_SD, rated_rpm=_cf.DEF_RATED_RPM):
         self.rig = rig
         #: The board's clock: every wait here is the motor's, in its seconds.
         self._clock = clock_of(rig)
@@ -97,7 +46,7 @@ class Commissioning:
     def gate_supply(self):
         """Volts on the gate driver supply, and whether it clears UVLO."""
         rows = {r['signal']: r for r in
-                self.rig.board.analog.read(samples=16)['channels']}
+                self.rig.board.analog.read(samples=_cf.GATE_SUPPLY_SAMPLES)['channels']}
         row = rows.get('Vgate')
         scale = self.rig.board.analog.scaling()['vgate'].scale
         volts = row['volts_at_pin'] * scale if row else None
@@ -136,7 +85,7 @@ class Commissioning:
         self._clock.sleep(seconds)
         return self.drive.read()
 
-    def _hold(self, settle=0.05, seconds=0.1, **setpoints):
+    def _hold(self, settle=_cf.HOLD_SETTLE_S, seconds=_cf.HOLD_WINDOW_S, **setpoints):
         """HOLD with these setpoints, and the window it produced."""
         self.drive.write(**setpoints)
         self.drive.hold()
@@ -154,12 +103,12 @@ class Commissioning:
             rows[name] = row
         return rows
 
-    def afe_noise(self, periods=2000, zero_vector=True):
+    def afe_noise(self, periods=_cf.NOISE_PERIODS, zero_vector=True):
         """Noise floor per channel with the gates off, and on the zero vector
         with the stage armed - the difference is switch pickup.
         """
         self.rig.board.afe.on()
-        self._clock.sleep(0.3)
+        self._clock.sleep(_cf.AFE_SETTLE_S)
         gd = self.rig.board.gate_drivers
         gd.configure(sync=True)
         off = self._noise_rows(self.drive.moments.read(periods))
@@ -169,7 +118,7 @@ class Commissioning:
             self._stage()
             half = (gd.state()['period'] - 1) // 2
             gd.write((half, half, half))
-            self._clock.sleep(0.05)
+            self._clock.sleep(_cf.ZV_SETTLE_S)
             zv = self._noise_rows(self.drive.moments.read(periods))
             gd.write((0, 0, 0))
             self.rig.gates.off()
@@ -197,9 +146,10 @@ class Commissioning:
         return {'isr_entry_us': entry * 1e6,
                 'isr_cost_us': ds['isr_cycles_max'] / sysclk * 1e6,
                 'isr_cost_cycles': ds['isr_cycles_max'],
-                'to_effect_periods': 2, 'to_effect_us': 2.0 * ds['ts'] * 1e6}
+                'to_effect_periods': _cf.PIPELINE_PERIODS,
+                'to_effect_us': float(_cf.PIPELINE_PERIODS) * ds['ts'] * 1e6}
 
-    def sample_point_scan(self, ticks=None, periods=500):
+    def sample_point_scan(self, ticks=None, periods=_cf.SCAN_PERIODS):
         """Move CCR5 across the period, on the zero vector, and keep the
         point with the least phase variance - after the ringing, before
         the next edge.
@@ -207,12 +157,13 @@ class Commissioning:
         gd = self.rig.board.gate_drivers
         period = gd.state()['period']
         if ticks is None:
-            ticks = [int(period * k / 12.0) for k in range(1, 12)] + [period - 16]
+            ticks = [int(period * k / float(_cf.SCAN_DIVS)) for k in range(1, _cf.SCAN_DIVS)] + [
+                period - _cf.SCAN_TAIL_TICKS]
         was = gd.state()['trigger']
         self._stage()
         half = (period - 1) // 2
         gd.write((half, half, half))
-        self._clock.sleep(0.05)
+        self._clock.sleep(_cf.ZV_SETTLE_S)
         table = []
         for t in ticks:
             gd.configure(trigger=t)
@@ -229,7 +180,7 @@ class Commissioning:
         self.results['sample_point'] = out
         return out
 
-    def offsets(self, periods=2000, apply=True, limit_codes=3000):
+    def offsets(self, periods=_cf.NOISE_PERIODS, apply=True, limit_codes=_cf.OFFSET_LIMIT_CODES):
         """Each phase's code at zero current becomes its offset."""
         m = self.drive.moments.read(periods)
         cal = self.rig.board.calibration.read()['channels']
@@ -246,7 +197,7 @@ class Commissioning:
         self.results['offsets'] = out
         return out
 
-    def gain_mismatch(self, amps=1.0, periods=1000, apply=True):
+    def gain_mismatch(self, amps=_cf.MISMATCH_AMPS, periods=_cf.MISMATCH_PERIODS, apply=True):
         """Relative gains from ia + ib + ic = 0 with current in all three: a
         current vector held on each phase axis in turn, and the three
         sums solved for the two gain ratios in least squares.
@@ -260,7 +211,7 @@ class Commissioning:
         for k in range(3):
             self.drive.write(id_ref=amps, iq_ref=0.0, theta=k * TWO_PI / 3.0)
             self.drive.hold()
-            self._clock.sleep(0.05)
+            self._clock.sleep(_cf.HOLD_SETTLE_S)
             m = self.drive.moments.read(periods)
             rows.append([m['channels'][n]['mean']
                          - (zero[n]['offset_raw'] if n in zero
@@ -268,7 +219,7 @@ class Commissioning:
                          for i, n in enumerate(PHASES)])
         self.drive.off()
         noise = max(m['channels'][n]['sd'] for n in PHASES)
-        if max(abs(v) for row in rows for v in row) < 5.0 * noise:
+        if max(abs(v) for row in rows for v in row) < _cf.MISMATCH_SNR * noise:
             out = {'measured': False,
                    'why': 'no current flowed - the stage is unpowered on '
                           'this bench, so the sums say nothing'}
@@ -281,7 +232,7 @@ class Commissioning:
         b1 = -sum(r[1] * r[0] for r in rows)
         b2 = -sum(r[2] * r[0] for r in rows)
         det = a11 * a22 - a12 * a12
-        if abs(det) < 1e-9 * abs(a11 * a22) or det == 0.0:
+        if abs(det) < _cf.DET_EPS * abs(a11 * a22) or det == 0.0:
             out = {'measured': False,
                    'why': 'the three sums are dependent - the current vector '
                           'did not move between the axes'}
@@ -304,7 +255,7 @@ class Commissioning:
 
     # -- step 2: the inverter ---------------------------------------------
 
-    def sign_check(self, volts=0.3, seconds=0.05, settle=0.15):
+    def sign_check(self, volts=_cf.SIGN_VOLTS, seconds=_cf.SIGN_SECONDS, settle=_cf.SIGN_SETTLE_S):
         """A small positive d voltage on phase a: the current it makes says
         which way the shunts read. `settle`: the rotor the steps before left
         turning stopped on the vector's own damping - a free one at -129
@@ -317,7 +268,7 @@ class Commissioning:
         self.drive.off()
         iid = w['fields']['id']['mean']
         sd = w['fields']['id']['sd']
-        if abs(iid) < 3.0 * sd:
+        if abs(iid) < _cf.SIGN_SNR * sd:
             out = {'measured': False, 'id': iid, 'sign': +1,
                    'why': 'no current answered the voltage - the stage is '
                           'unpowered, or the winding is open'}
@@ -328,8 +279,8 @@ class Commissioning:
         self.results['sign'] = out
         return out
 
-    def deadtime(self, currents=(0.25, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0),
-                 settle=0.05, seconds=0.1):
+    def deadtime(self, currents=_cf.DT_CURRENTS,
+                 settle=_cf.HOLD_SETTLE_S, seconds=_cf.HOLD_WINDOW_S):
         """vd against a held d current on phase a: R from the slope and the
         dead-time curve from what is left, unfolded per phase into the
         board's table.
@@ -340,14 +291,14 @@ class Commissioning:
             w = self._hold(settle, seconds, id_ref=amps, iq_ref=0.0, theta=0.0)
             points.append((w['fields']['id']['mean'], w['fields']['vd']['mean']))
         self.drive.off()
-        if max(abs(i) for i, _ in points) < 0.05:
+        if max(abs(i) for i, _ in points) < _cf.FLOW_FLOOR_A:
             out = {'measured': False, 'points': points,
                    'why': 'no current flowed - the stage is unpowered'}
             self.results['deadtime'] = out
             return out
         r, v_dt, i_knee, residual = _fit_deadtime(points)
-        step = max(currents) / 7.0
-        table = [v_dt * math.tanh(k * step / i_knee) for k in range(8)]
+        step = max(currents) / float(_cf.DT_TABLE_LEN - 1)
+        table = [v_dt * math.tanh(k * step / i_knee) for k in range(_cf.DT_TABLE_LEN)]
         params = {'motor_r': r, 'drv_dt_step': step}
         self._set_table(params, table)
         out = {'measured': True, 'r': r, 'v_dt': v_dt, 'i_knee': i_knee,
@@ -365,8 +316,8 @@ class Commissioning:
 
     # -- step 3: the motor ------------------------------------------------
 
-    def l_map(self, biases=(0.0, 1.0, 2.0, 3.0), points=8, v_inj=1.0,
-              periods=1, settle=0.05, seconds=0.1):
+    def l_map(self, biases=_cf.LMAP_BIASES, points=_cf.LMAP_POINTS, v_inj=_cf.LMAP_V_INJ,
+              periods=_cf.LMAP_PERIODS, settle=_cf.HOLD_SETTLE_S, seconds=_cf.HOLD_WINDOW_S):
         """L against bias current and injection angle, from V T / i_h."""
         self._stage()
         ts = 1.0 / self.fs
@@ -403,7 +354,8 @@ class Commissioning:
         self.results['l_map'] = out
         return out
 
-    def flux(self, amps=2.0, omega=300.0, accel=1500.0, seconds=0.2):
+    def flux(self, amps=_cf.FLUX_AMPS, omega=_cf.FLUX_OMEGA, accel=_cf.FLUX_ACCEL,
+             seconds=_cf.FLUX_SECONDS):
         """lambda from an I/f spin: the back-EMF in the command frame is v - R
         i - j omega L i, and its magnitude over omega is the flux.
         """
@@ -412,7 +364,7 @@ class Commissioning:
         self.drive.write(id_ref=amps, iq_ref=0.0, theta=0.0,
                          omega_target=omega, accel=accel)
         self.drive.hold()
-        w = self._window(omega / accel + 0.1, seconds)
+        w = self._window(omega / accel + _cf.FLUX_SETTLE_PAD_S, seconds)
         state = self.drive.state()
         self.drive.write(omega_target=0.0)
         self.drive.off()
@@ -422,7 +374,7 @@ class Commissioning:
         ed = vd - r * iid + omega * lq * iq
         eq = vq - r * iq - omega * ld * iid
         lam = math.hypot(ed, eq) / omega
-        measured = abs(iid) > 0.05 and lam > 0.0
+        measured = abs(iid) > _cf.FLOW_FLOOR_A and lam > 0.0
         out = {'measured': measured, 'lambda': lam,
                'load_angle': math.atan2(-ed, eq), 'omega': omega,
                'omega_hat': state['omega_hat'], 'e': (ed, eq)}
@@ -439,9 +391,9 @@ class Commissioning:
         return {'r': p['motor_r'], 'ld': p['motor_ld'],
                 'lq': p['motor_lq'], 'lambda': p['motor_lambda'],
                 'pole_pairs': p['motor_pole_pairs'] or 1.0,
-                'sigma_i': afe.get('sigma_i') or p['drv_sigma_i'] or 0.05,
-                'vdc': self.drive.state()['vdc'] or 24.0,
-                'i_max': p['drv_i_max'] or 5.0}
+                'sigma_i': afe.get('sigma_i') or p['drv_sigma_i'] or _cf.FALLBACK_SIGMA_I_A,
+                'vdc': self.drive.state()['vdc'] or _cf.FALLBACK_VDC_V,
+                'i_max': p['drv_i_max'] or _cf.FALLBACK_I_MAX_A}
 
     def budget(self):
         """f_inj and amplitude for the best SNR under the constraints."""
@@ -452,7 +404,7 @@ class Commissioning:
             k['ld'], k['lq'], k['sigma_i'], self.fs, self.bw_est_hz, k['vdc'],
             self.i_h_max, f_min_hz=self.f_min_hz, bw_i_hz=loop['bw_hz'])
         out = {'known': k, 'loop': loop, 'choice': choice,
-               'afe': 'sublime' if k['sigma_i'] < 0.01 else 'noisy'}
+               'afe': 'sublime' if k['sigma_i'] < _cf.SUBLIME_AFE_A else 'noisy'}
         self.results['budget'] = out
         return out
 
@@ -463,12 +415,12 @@ class Commissioning:
         dt = self.results.get('deadtime') or {}
         cross = sensorless.crossover(
             k['lambda'], k['r'], k['i_max'],
-            v_dt_residual=0.1 * (dt.get('v_dt') or 0.0) + 0.05,
+            v_dt_residual=_cf.DT_RESIDUAL_SHARE * (dt.get('v_dt') or 0.0) + _cf.DT_RESIDUAL_FLOOR_V,
             pole_pairs=k['pole_pairs'])
         params = {'drv_kp': loop['kp'], 'drv_ki': loop['ki'],
                   'drv_sigma_i': k['sigma_i'],
                   'drv_w_lo': cross['omega_e'],
-                  'drv_w_hi': 2.0 * cross['omega_e']}
+                  'drv_w_hi': _cf.W_HI_OVER_LO * cross['omega_e']}
         kal = None
         if c is not None:
             t_upd = 2.0 * c['periods'] / self.fs
@@ -483,13 +435,13 @@ class Commissioning:
         self.results['gains'] = out
         return out
 
-    def decide(self, threshold_db=10.0):
+    def decide(self, threshold_db=_cf.DECIDE_DB):
         """Injection when the budget clears the threshold at the largest
         amplitude the constraints allow; otherwise an I/f start and a
         saturation pulse for the polarity.
         """
         b = self.results.get('budget') or self.budget()
-        snr_db = b['choice']['snr_db'] if b['choice'] else -100.0
+        snr_db = b['choice']['snr_db'] if b['choice'] else _cf.NO_INJ_SNR_DB
         out = {'snr_db': snr_db, 'threshold_db': threshold_db,
                'method': sensorless.decide(snr_db, threshold_db)}
         self.results['decision'] = out
@@ -497,13 +449,13 @@ class Commissioning:
 
     # -- step 7: verification ---------------------------------------------
 
-    def polarity(self, volts=3.0, periods=8, gap=40):
+    def polarity(self, volts=_cf.POL_VOLTS, periods=_cf.POL_PERIODS, gap=_cf.POL_GAP):
         """Two pulses along theta_hat; the one that saturates peaks higher."""
         self._stage()
         self.drive.write(pol_volts=volts, pol_periods=periods, pol_gap=gap)
         before = self.drive.state()['theta_hat']
         self.drive.on('polarity')
-        self._clock.sleep((2 * periods + 2 * gap + 8) / self.fs + 0.02)
+        self._clock.sleep((2 * periods + 2 * gap + _cf.POL_MARGIN_PERIODS) / self.fs + _cf.POL_SETTLE_S)
         s = self.drive.state()
         flipped = s['pol_neg'] > s['pol_pos']
         if flipped:
@@ -513,7 +465,7 @@ class Commissioning:
         self.results['polarity'] = out
         return out
 
-    def verify(self, iq=0.5, seconds=1.0, lock=0.3):
+    def verify(self, iq=_cf.VERIFY_IQ_A, seconds=_cf.VERIFY_SECONDS, lock=_cf.VERIFY_LOCK_S):
         """Run sensorless, then judge the innovation: white by Ljung-Box, and
         its deviation as the sigma_theta proxy.
         """
@@ -528,10 +480,10 @@ class Commissioning:
         else:
             cross = (self.results.get('gains') or self.gains())['crossover']
             self.drive.write(id_ref=self._known()['i_max'] / 2.0,
-                             omega_target=1.5 * cross['omega_e'],
-                             accel=cross['omega_e'] * 2.0, theta=0.0)
+                             omega_target=_cf.IF_START_RATIO * cross['omega_e'],
+                             accel=cross['omega_e'] * _cf.IF_ACCEL_MULT, theta=0.0)
             self.drive.hold()
-            self._clock.sleep(0.75 + lock)
+            self._clock.sleep(_cf.IF_WAIT_S + lock)
             self.drive.on('sensorless')
         self.drive.write(iq_ref=iq)
         w = self._window(seconds / 2.0, seconds / 2.0)
@@ -558,7 +510,7 @@ class Commissioning:
         rpm = cross.get('rpm', float('nan'))
         min_pct = 100.0 * rpm / self.rated_rpm if self.rated_rpm else float('nan')
         line = sensorless.summary(
-            d.get('method') == 'injection', c.get('snr_db', -100.0), min_pct,
+            d.get('method') == 'injection', c.get('snr_db', _cf.NO_INJ_SNR_DB), min_pct,
             (g.get('loop') or {}).get('bw_hz', 0.0),
             v.get('sigma_theta_deg', float('nan')),
             100.0 * (v.get('omega_hat', 0.0) / RAD_S_PER_RPM
@@ -566,7 +518,7 @@ class Commissioning:
             if self.rated_rpm else float('nan'))
         return {'line': line, 'results': r}
 
-    def run(self, zero_vector=True, verify_seconds=1.0):
+    def run(self, zero_vector=True, verify_seconds=_cf.VERIFY_SECONDS):
         """Every step in order; the stage down whatever happens."""
         try:
             self.log('gate supply %s' % self.gate_supply())

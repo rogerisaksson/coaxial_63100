@@ -8,6 +8,13 @@ from motor.constants import KELVIN_AT_ZERO_C
 #: it that is a differential reading's span.
 ADC_CODES = 65536.0
 ADC_HALF_CODES = 32768.0
+#: Analog reference voltage (U2 REF2033, 3.3 V +/-0.05 %), V.
+VREF_V = 3.3
+#: Onboard thermistor and voltage divider nominal component values (schematic).
+NTC_R25_OHM, NTC_BETA_K, NTC_RFIXED_OHM, NTC_T25_C = 10000.0, 3380.0, 10000.0, 25.0
+DCBUS_R_TOP_OHM, DCBUS_R_BOTTOM_OHM = 49900.0, 2200.0
+RAIL5_R_TOP_OHM, RAIL5_R_BOTTOM_OHM = 10000.0, 10000.0
+VGATE_R_TOP_OHM, VGATE_R_BOTTOM_OHM = 57000.0, 10000.0
 #: The phase amplifier's feedback and gain resistors, ohm: a THS4551, 1.5k over 330.
 AFE_RF, AFE_RG = 1500.0, 330.0
 
@@ -15,8 +22,8 @@ AFE_RF, AFE_RG = 1500.0, 330.0
 class NtcParams:
     """A thermistor and the divider it sits in."""
 
-    def __init__(self, r25=10000.0, beta=3380.0, r_fixed=10000.0,
-                 t25_kelvin=KELVIN_AT_ZERO_C + 25.0, high_side=True, name=None):
+    def __init__(self, r25=NTC_R25_OHM, beta=NTC_BETA_K, r_fixed=NTC_RFIXED_OHM,
+                 t25_kelvin=KELVIN_AT_ZERO_C + NTC_T25_C, high_side=True, name=None):
         self.r25 = r25
         self.beta = beta
         self.r_fixed = r_fixed
@@ -47,7 +54,7 @@ class NtcParams:
 class DividerParams:
     """A resistive divider ahead of a single-ended ADC input."""
 
-    def __init__(self, r_top=49900.0, r_bottom=2200.0, vref=3.3, offset_v=0.0,
+    def __init__(self, r_top=DCBUS_R_TOP_OHM, r_bottom=DCBUS_R_BOTTOM_OHM, vref=VREF_V, offset_v=0.0,
                  name=None):
         self.r_top = r_top
         self.r_bottom = r_bottom
@@ -74,7 +81,7 @@ class ShuntParams:
     """A current shunt and the differential amplifier chain above it."""
 
     def __init__(self, r_shunt=inverter.SHUNT, gain=AFE_RF / AFE_RG,
-                 vref=3.3, name=None):
+                 vref=VREF_V, name=None):
         self.r_shunt = r_shunt
         self.gain = gain
         self.vref = vref
@@ -99,21 +106,21 @@ class ShuntParams:
         return self.volts_at_pin(raw) / self.volts_per_amp
 
 
-def differential_volts(raw, vref=3.3):
+def differential_volts(raw, vref=VREF_V):
     """A differential code is offset binary already centred by the firmware."""
     return raw / ADC_HALF_CODES * vref
 
 
-def single_ended_volts(raw, vref=3.3):
+def single_ended_volts(raw, vref=VREF_V):
     return raw / ADC_CODES * vref
 
 
 # This board as built - the FALLBACK, for a caller with no board to ask.
-NTC_ONBOARD = NtcParams(r25=10000.0, beta=3380.0, r_fixed=10000.0,
+NTC_ONBOARD = NtcParams(r25=NTC_R25_OHM, beta=NTC_BETA_K, r_fixed=NTC_RFIXED_OHM,
                         name='Murata NCU18XH103, onboard')
-DCBUS_ONBOARD = DividerParams(r_top=49900.0, r_bottom=2200.0, vref=3.3,
+DCBUS_ONBOARD = DividerParams(r_top=DCBUS_R_TOP_OHM, r_bottom=DCBUS_R_BOTTOM_OHM, vref=VREF_V,
                               name='onboard 49.9k/2.2k')
-PHASE_ONBOARD = ShuntParams(r_shunt=inverter.SHUNT, vref=3.3,
+PHASE_ONBOARD = ShuntParams(r_shunt=inverter.SHUNT, vref=VREF_V,
                             name='RU1||RU2 3.5 mohm, THS4551 1.5k/330')
 
 
@@ -140,9 +147,9 @@ def symbol(unit, signal=None):
 #: The two supply senses, off R113 and R119 on the MCU sheet. Named apart
 #: from the DC link because they are millivolts through a different divider
 #: - a unit says what a number is, not what scaled it.
-RAIL5_ONBOARD = DividerParams(r_top=10000.0, r_bottom=10000.0, vref=3.3,
+RAIL5_ONBOARD = DividerParams(r_top=RAIL5_R_TOP_OHM, r_bottom=RAIL5_R_BOTTOM_OHM, vref=VREF_V,
                               name='onboard R113 10k/10k')
-VGATE_ONBOARD = DividerParams(r_top=57000.0, r_bottom=10000.0, vref=3.3,
+VGATE_ONBOARD = DividerParams(r_top=VGATE_R_TOP_OHM, r_bottom=VGATE_R_BOTTOM_OHM, vref=VREF_V,
                               name='onboard R119 47k + R113 10k over 10k')
 
 #: What a set of parameters calls itself, so a reading says where its numbers
@@ -156,7 +163,7 @@ FROM_FALLBACK = "compiled-in fallback, the board sent no record"
 def from_calibration(cal):
     """The board's own scaling, out of `calibration.read()`."""
     p = cal.get('params', {})
-    vref = p.get('vref_uv', 3300000) / 1e6
+    vref = p.get('vref_uv', round(VREF_V * 1e6)) / 1e6
     where = FROM_RECORD if p else FROM_FALLBACK
 
     return {
@@ -164,15 +171,15 @@ def from_calibration(cal):
             r25=float(p.get('ntc_r25_ohm', NTC_ONBOARD.r25)),
             beta=p.get('ntc_beta_mk', NTC_ONBOARD.beta * 1000) / 1000.0,
             r_fixed=float(p.get('ntc_rfixed_ohm', NTC_ONBOARD.r_fixed)),
-            t25_kelvin=p.get('ntc_t25_ck', 29815) / 100.0,
+            t25_kelvin=p.get('ntc_t25_ck', round(NTC_ONBOARD.t25_kelvin * 100)) / 100.0,
             name=where),
         'dcbus': DividerParams(
             r_top=float(p.get('bus_r_top_ohm', DCBUS_ONBOARD.r_top)),
             r_bottom=float(p.get('bus_r_bottom_ohm', DCBUS_ONBOARD.r_bottom)),
             vref=vref, name=where),
         'phase': ShuntParams(
-            r_shunt=p.get('shunt_uohm', 3500) / 1e6,
-            gain=p.get('amp_gain_ppm', 4545455) / 1e6,
+            r_shunt=p.get('shunt_uohm', round(PHASE_ONBOARD.r_shunt * 1e6)) / 1e6,
+            gain=p.get('amp_gain_ppm', round(PHASE_ONBOARD.gain * 1e6)) / 1e6,
             vref=vref, name=where),
         'rail5': DividerParams(
             r_top=float(p.get('r5_r_top_ohm', RAIL5_ONBOARD.r_top)),
@@ -185,7 +192,7 @@ def from_calibration(cal):
     }
 
 
-def converter(unit, differential=False, vref=3.3, signal=None, params=None):
+def converter(unit, differential=False, vref=VREF_V, signal=None, params=None):
     """The board's conversion for a channel, chosen by the unit it reports."""
     p = params or {}
     if unit == 'mA':

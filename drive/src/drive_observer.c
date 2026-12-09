@@ -20,7 +20,7 @@ void drive_observer_init(drive_obs_t *o, const drive_params_t *p, float ts)
   {
     return;
   }
-  lam = (lam > 0.0f) ? lam : 1e-6f;
+  lam = (lam > 0.0f) ? lam : DRIVE_LAM_FLOOR_VS;
 
   o->wc = DRIVE_OBS_WC;
   o->cross = DRIVE_OBS_CROSS;
@@ -46,7 +46,7 @@ void drive_observer_init(drive_obs_t *o, const drive_params_t *p, float ts)
   o->dual_theta = 0.0f;
   o->flux_only = 0.0f;
   o->valid = false;
-  o->ts = (ts > 0.0f) ? ts : 20e-6f;
+  o->ts = (ts > 0.0f) ? ts : DRIVE_DEF_TS_S;
 }
 
 void drive_observer_sync(drive_obs_t *o, const drive_params_t *p,
@@ -65,7 +65,7 @@ void drive_observer_sync(drive_obs_t *o, const drive_params_t *p,
   o->omega = omega;
   if (p != NULL)
   {
-    const float lam = (p->lambda > 0.0f) ? p->lambda : 1e-6f;
+    const float lam = (p->lambda > 0.0f) ? p->lambda : DRIVE_LAM_FLOOR_VS;
     float sn, cs;
 
     drive_sincos(theta, &sn, &cs);

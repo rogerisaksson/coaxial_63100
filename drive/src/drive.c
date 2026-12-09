@@ -19,26 +19,26 @@ void drive_defaults(drive_params_t *p)
 {
   /* Placeholders. */
   memset(p, 0, sizeof(*p));
-  p->r = 0.05f;
-  p->ld = 20e-6f;
-  p->lq = 25e-6f;
-  p->lambda = 0.005f;
-  p->pole_pairs = 7.0f;
-  p->kp = 0.1f;
-  p->ki = 250.0f;
-  p->l1 = 0.1f;
-  p->l2 = 100.0f;
-  p->inj_volts = 0.0f;
-  p->inj_periods = 1U;
-  p->inj_phase = 0.0f;
-  p->eps_gain = 0.0f;
-  p->i_max = 5.0f;
-  p->i_trip = 20.0f;
-  p->v_frac = 0.95f;
-  p->sign = 1.0f;
-  p->w_lo = 60.0f;
-  p->w_hi = 120.0f;
-  p->dt_step = 1.0f;
+  p->r = DRIVE_DEF_R_OHM;
+  p->ld = DRIVE_DEF_LD_H;
+  p->lq = DRIVE_DEF_LQ_H;
+  p->lambda = DRIVE_DEF_LAMBDA_VS;
+  p->pole_pairs = DRIVE_DEF_POLE_PAIRS;
+  p->kp = DRIVE_DEF_KP_V_PER_A;
+  p->ki = DRIVE_DEF_KI_V_PER_AS;
+  p->l1 = DRIVE_DEF_L1;
+  p->l2 = DRIVE_DEF_L2_1_PER_S;
+  p->inj_volts = DRIVE_DEF_INJ_VOLTS;
+  p->inj_periods = DRIVE_DEF_INJ_PERIODS;
+  p->inj_phase = DRIVE_DEF_INJ_PHASE_RAD;
+  p->eps_gain = DRIVE_DEF_EPS_GAIN;
+  p->i_max = DRIVE_DEF_I_MAX_A;
+  p->i_trip = DRIVE_DEF_I_TRIP_A;
+  p->v_frac = DRIVE_DEF_V_FRAC;
+  p->sign = DRIVE_DEF_SIGN;
+  p->w_lo = DRIVE_DEF_W_LO_RAD_S;
+  p->w_hi = DRIVE_DEF_W_HI_RAD_S;
+  p->dt_step = DRIVE_DEF_DT_STEP_A;
 }
 
 static void loop_reset(drive_t *d)
@@ -69,7 +69,7 @@ void drive_init(drive_t *d, float ts)
   d->ts = ts;
   drive_defaults(&d->p);
   drive_thermal_defaults(&d->tp, ts);
-  drive_thermal_init(d, 25.0f);
+  drive_thermal_init(d, DRIVE_DEF_AMBIENT_C);
   drive_model_defaults(&d->model.p);
   drive_model_init(&d->model);
   d->source = DRIVE_SOURCE_ADC;
@@ -373,7 +373,7 @@ static float bemf_error(drive_t *d, float alpha, float beta, float w,
   const float eq = vqh - d->p.r * iqh - d->omega_hat * d->p.ld * idh;
   const float sg = (d->omega_hat >= 0.0f) ? 1.0f : -1.0f;
 
-  if ((fabsf(ed) + fabsf(eq)) < 1e-6f)
+  if ((fabsf(ed) + fabsf(eq)) < DRIVE_BEMF_EPS_V)
   {
     return 0.0f;
   }
@@ -715,7 +715,7 @@ bool drive_step(drive_t *d, const drive_sample_t *in, bool stage_enabled,
      toward 2*Vdc/sqrt3, while drive_hex_clamp projects onto the hexagon boundary. */
   const float v_mod = fmaxf(d->th.v_mod_scale, 1.0f);
   const float vmax = clampf(d->p.v_frac * v_mod * in->vdc * INV_SQRT3_F - amp,
-                            0.0f, 1e9f);
+                            0.0f, DRIVE_VMAX_CAP_V);
   float vd = 0.0f;
   float vq = 0.0f;
 

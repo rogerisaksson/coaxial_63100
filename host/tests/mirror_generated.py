@@ -145,3 +145,56 @@ def test_mppi_header_mirrors_python(r):
     diffs = {k: (macros.get(k), v) for k, v in want.items() if macros.get(k) != v}
     r.check('mppi.h MP_CONSTS matches se3mpc.CONSTS and sentinel macros match Python',
             len(names) - 1 == len(se3mpc.CONSTS) and not diffs, (len(names) - 1, len(se3mpc.CONSTS), diffs))
+
+
+def test_drive_defaults_mirror_firmware(r):
+    """`drive/inc/drive_defaults.h` matches `SimulatedDrive.DEFAULTS`, `tools.cores.drive.MODEL_DEFAULTS`,
+    and `board_cal.c` (`CAL_DEFAULTS`)."""
+    from coaxial.simulated.drive.device import SimulatedDrive
+    from tools.cores import drive as drive_core
+    with open(os.path.join(REPO, 'drive', 'inc', 'drive_defaults.h'), encoding='utf-8') as f:
+        hdr = f.read()
+    raw = re.findall(r'#define\s+(DRIVE_[A-Z0-9_]+)\s+\(?([-+]?[0-9.eE+-]+)[uUlLfF]*\)?', hdr)
+    macros = {k: float(v) for k, v in raw}
+    sim_map = {
+        'motor_r': 'DRIVE_DEF_R_OHM', 'motor_ld': 'DRIVE_DEF_LD_H', 'motor_lq': 'DRIVE_DEF_LQ_H',
+        'motor_lambda': 'DRIVE_DEF_LAMBDA_VS', 'motor_pole_pairs': 'DRIVE_DEF_POLE_PAIRS',
+        'drv_kp': 'DRIVE_DEF_KP_V_PER_A', 'drv_ki': 'DRIVE_DEF_KI_V_PER_AS',
+        'drv_l1': 'DRIVE_DEF_L1', 'drv_l2': 'DRIVE_DEF_L2_1_PER_S',
+        'drv_inj_volts': 'DRIVE_DEF_INJ_VOLTS', 'drv_inj_periods': 'DRIVE_DEF_INJ_PERIODS',
+        'drv_inj_phase': 'DRIVE_DEF_INJ_PHASE_RAD', 'drv_eps_gain': 'DRIVE_DEF_EPS_GAIN',
+        'drv_i_max': 'DRIVE_DEF_I_MAX_A', 'drv_v_frac': 'DRIVE_DEF_V_FRAC',
+        'drv_sign': 'DRIVE_DEF_SIGN', 'drv_w_lo': 'DRIVE_DEF_W_LO_RAD_S',
+        'drv_w_hi': 'DRIVE_DEF_W_HI_RAD_S', 'drv_dt_step': 'DRIVE_DEF_DT_STEP_A',
+    }
+    sim_off = {k: (SimulatedDrive.DEFAULTS.get(k), macros.get(m)) for k, m in sim_map.items()
+               if macros.get(m) is None or abs(SimulatedDrive.DEFAULTS.get(k, -1.0) - macros[m]) > 1e-9}
+    mdl_map = {
+        'r': 'DRIVE_DEF_R_OHM', 'ld': 'DRIVE_DEF_LD_H', 'lq': 'DRIVE_DEF_LQ_H',
+        'lambda': 'DRIVE_DEF_LAMBDA_VS', 'pole_pairs': 'DRIVE_DEF_POLE_PAIRS',
+        'sat': 'DRIVE_MODEL_DEF_SAT', 'i_sat': 'DRIVE_MODEL_DEF_I_SAT_A',
+        'j': 'DRIVE_MODEL_DEF_J_KGM2', 'b': 'DRIVE_MODEL_DEF_B_NMS',
+        'load': 'DRIVE_MODEL_DEF_LOAD_NM', 'v_dt': 'DRIVE_MODEL_DEF_V_DT_V',
+        'i_knee': 'DRIVE_MODEL_DEF_I_KNEE_A', 'vdc': 'DRIVE_MODEL_DEF_VDC_V',
+        'noise': 'DRIVE_MODEL_DEF_NOISE_A', 'theta0': 'DRIVE_MODEL_DEF_THETA0_RAD',
+        'sub': 'DRIVE_MODEL_DEF_SUB',
+    }
+    mdl_off = {k: (drive_core.MODEL_DEFAULTS.get(k), macros.get(m)) for k, m in mdl_map.items()
+               if macros.get(m) is None or abs(drive_core.MODEL_DEFAULTS.get(k, -1.0) - macros[m]) > 1e-9}
+    with open(os.path.join(REPO, 'board', 'src', 'board_cal.c'), encoding='utf-8') as f:
+        cal = f.read()
+    cal_vals = {k: float(v) for k, v in re.findall(r'\.(\w+)\s*=\s*(\d+)UL', cal)}
+    cal_map = {
+        'motor_r_uohm': ('DRIVE_DEF_R_OHM', 1e6), 'motor_ld_nh': ('DRIVE_DEF_LD_H', 1e9),
+        'motor_lq_nh': ('DRIVE_DEF_LQ_H', 1e9), 'motor_lambda_uvs': ('DRIVE_DEF_LAMBDA_VS', 1e6),
+        'motor_pole_pairs': ('DRIVE_DEF_POLE_PAIRS', 1.0), 'drv_kp_mv_per_a': ('DRIVE_DEF_KP_V_PER_A', 1e3),
+        'drv_ki_v_per_as': ('DRIVE_DEF_KI_V_PER_AS', 1.0), 'drv_l1_milli': ('DRIVE_DEF_L1', 1e3),
+        'drv_l2_milli': ('DRIVE_DEF_L2_1_PER_S', 1e3), 'drv_inj_periods': ('DRIVE_DEF_INJ_PERIODS', 1.0),
+        'drv_i_max_ma': ('DRIVE_DEF_I_MAX_A', 1e3), 'drv_v_frac_ppm': ('DRIVE_DEF_V_FRAC', 1e6),
+        'drv_sign': ('DRIVE_DEF_SIGN', 1.0), 'drv_w_lo_mrad_s': ('DRIVE_DEF_W_LO_RAD_S', 1e3),
+        'drv_w_hi_mrad_s': ('DRIVE_DEF_W_HI_RAD_S', 1e3), 'drv_dt_step_ma': ('DRIVE_DEF_DT_STEP_A', 1e3),
+    }
+    cal_off = {k: (cal_vals.get(k), macros.get(m, -1.0) * s) for k, (m, s) in cal_map.items()
+               if cal_vals.get(k) is None or abs(cal_vals[k] - macros.get(m, -1.0) * s) > 1e-3}
+    r.check('drive_defaults.h matches SimulatedDrive.DEFAULTS, MODEL_DEFAULTS, and board_cal.c',
+            not sim_off and not mdl_off and not cal_off, (sim_off, mdl_off, cal_off))

@@ -5,6 +5,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "drive_defaults.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif

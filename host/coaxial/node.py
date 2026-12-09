@@ -15,6 +15,7 @@ from coaxial.control.commission import Commissioning
 from coaxial.control.motion import started
 from coaxial.comm.session import standing
 from coaxial.errors import RigError
+from coaxial.simulated.drive.device import SimulatedDrive
 from coaxial.simulated.sto import PILOT_VOLTS
 from machine.rig.controller import Feedback
 from machine.rig.machine import Actuator
@@ -28,7 +29,16 @@ from motor.pmsm import RAD_S_PER_RPM
 #: 1e-5 (zeta 0.0013) rings at 30 Hz for seconds, and a 25 Hz loop pumps it until a pole
 #: slips.
 JOINT_B = 4e-3
-ROT_J, ROT_B = 2e-5, 1e-5
+ROT_J, ROT_B = SimulatedDrive.MODEL_J, SimulatedDrive.MODEL_B
+#: Default actuator spans, slew rates, currents, and bandwidths for board roles.
+JOINT_SPAN_DEG, JOINT_SLEW_DEG_S, JOINT_AMPS, JOINT_ALIGN_DIV = 90.0, 90.0, 2.0, 6.0
+SURFACE_SPAN_DEG, SURFACE_SLEW_DEG_S = 25.0, 120.0
+ROTOR_RPM_MAX, ROTOR_SLEW_RPM_S, ROTOR_AMPS, ROTOR_BW_HZ = 6000.0, 3000.0, 5.0, 3.0
+TORQUE_AMPS, TORQUE_SLEW_A_S = 5.0, 10.0
+#: Ring-test defaults, current-loop transport delay (s), and finite-swing compliance factor (20 deg elec).
+RING_AMPS, RING_STEP_DEG, RING_SETTLE_S, RING_WINDOW_S = 2.0, 20.0, 0.1, 0.35
+RING_DELAY_S, RING_SWING_CORR = 30e-6, 0.96
+_DRV_DEF = SimulatedDrive.DEFAULTS
 
 #: A rotor's start: its vector turned up to START times the record's crossover in START_S s -
 #: at 1.3 and 2 times it the bare rotor's swing about the vector had it under the crossover
@@ -126,7 +136,7 @@ class _OnDrive(Actuator):
 
     @property
     def poles(self):
-        return self.node.rig.drive.params().get('motor_pole_pairs') or 7
+        return self.node.rig.drive.params().get('motor_pole_pairs') or _DRV_DEF['motor_pole_pairs']
 
 
 class Joint(_OnDrive):
@@ -136,7 +146,7 @@ class Joint(_OnDrive):
     UNIT, READS, BACK, ALIGNS = 'deg', 'angle', 'deg', True
     MEASURES, COMMANDS = 'angle', 'theta'
 
-    def __init__(self, node, span=90.0, deg_s=90.0, amps=2.0):
+    def __init__(self, node, span=JOINT_SPAN_DEG, deg_s=JOINT_SLEW_DEG_S, amps=JOINT_AMPS):
         super().__init__(node)
         self.half, self.deg_s, self.amps = float(span), float(deg_s), float(amps)
 
@@ -157,7 +167,7 @@ class Joint(_OnDrive):
             drive.model.configure(b=JOINT_B, load=0.0)
         self._gates(arming)
         f.regulator.configure(theta0=drive.state()['theta_hat'])
-        drive.write(id_ref=self.amps / 6.0, iq_ref=0.0, theta=f.regulator.theta0 + math.pi / 2,
+        drive.write(id_ref=self.amps / JOINT_ALIGN_DIV, iq_ref=0.0, theta=f.regulator.theta0 + math.pi / 2,
                     omega_target=0.0)
         drive.hold()
 
@@ -175,7 +185,7 @@ class Surface(Joint):
 
     """A control surface: a joint of narrow span."""
 
-    def __init__(self, node, span=25.0, deg_s=120.0, amps=2.0):
+    def __init__(self, node, span=SURFACE_SPAN_DEG, deg_s=SURFACE_SLEW_DEG_S, amps=JOINT_AMPS):
         super().__init__(node, span, deg_s, amps)
 
 
@@ -185,7 +195,8 @@ class Rotor(_OnDrive):
 
     UNIT, BACK = 'rpm', 'rpm'
 
-    def __init__(self, node, rpm_max=6000.0, rpm_s=3000.0, amps=5.0, hz=3.0):
+    def __init__(self, node, rpm_max=ROTOR_RPM_MAX, rpm_s=ROTOR_SLEW_RPM_S,
+                 amps=ROTOR_AMPS, hz=ROTOR_BW_HZ):
         super().__init__(node)
         self.rpm_max, self.rpm_s, self.amps, self.hz = (float(v) for v in
                                                          (rpm_max, rpm_s, amps, hz))
@@ -195,7 +206,7 @@ class Rotor(_OnDrive):
 
     def feedback(self, name):
         p = self.node.rig.drive.params()
-        kt = 1.5 * self.poles * p.get('motor_lambda', 0.005)
+        kt = 1.5 * self.poles * p.get('motor_lambda', _DRV_DEF['motor_lambda'])
         return Feedback(SpeedPI(self.hz, self.amps, kt, ROT_J, ROT_B, scale=RAD_S_PER_RPM),
                         setpoint=name, measured=self.node.name + '.drive.omega_hat',
                         command=name + '.iq', sink='%s.drive.iq_ref' % self.node.name,
@@ -233,7 +244,7 @@ class Torque(Rotor):
     UNIT, BACK = 'A', 'amps'
     MEASURES = 'iq'
 
-    def __init__(self, node, amps=5.0, a_s=10.0):
+    def __init__(self, node, amps=TORQUE_AMPS, a_s=TORQUE_SLEW_A_S):
         super().__init__(node, amps=amps)
         self.a_s = float(a_s)
 
@@ -285,8 +296,8 @@ class Coaxial(Node):
         self.rig = rig
         self._carried = None
 
-    def identify(self, arming=None, again=False, amps=2.0, step_deg=20.0, settle=0.1,
-                 window=0.35):
+    def identify(self, arming=None, again=False, amps=RING_AMPS, step_deg=RING_STEP_DEG,
+                 settle=RING_SETTLE_S, window=RING_WINDOW_S):
         """What the shaft carries, by a ring test: held on `amps` of d current, the hold stepped
         `step_deg` electrical onto a phase's axis, the ring's frequency from the angle sensor's
         zero crossings.
@@ -333,15 +344,15 @@ class Coaxial(Node):
         wholes = sorted(b - a for a, b in zip(cross, cross[2:]))
         hz = 1.0 / wholes[len(wholes) // 2]             # the median: a gap in the reads moves none
         p = drive.params()
-        pp = float(p.get('motor_pole_pairs') or 7)
-        lam = float(p.get('motor_lambda') or 0.005)
-        r = float(p.get('motor_r') or 0.05)
-        ld = float(p.get('motor_ld') or 20e-6)
-        lq = float(p.get('motor_lq') or 25e-6)
-        kp = float(p.get('drv_kp') or 0.1)
-        ki = float(p.get('drv_ki') or 250.0)
+        pp = float(p.get('motor_pole_pairs') or _DRV_DEF['motor_pole_pairs'])
+        lam = float(p.get('motor_lambda') or _DRV_DEF['motor_lambda'])
+        r = float(p.get('motor_r') or _DRV_DEF['motor_r'])
+        ld = float(p.get('motor_ld') or _DRV_DEF['motor_ld'])
+        lq = float(p.get('motor_lq') or _DRV_DEF['motor_lq'])
+        kp = float(p.get('drv_kp') or _DRV_DEF['drv_kp'])
+        ki = float(p.get('drv_ki') or _DRV_DEF['drv_ki'])
         w = 2.0 * math.pi * hz
-        tau = 30e-6
+        tau = RING_DELAY_S
         gr = kp - ki * tau
         gi = - (ki / w + kp * w * tau)
         num_r = (gr + r) * amps
@@ -352,7 +363,7 @@ class Coaxial(Node):
         kt_eff = 1.5 * pp * (lam + (ld - lq) * amps)
         # The hold's compliance: current loop softness at the ring frequency,
         # with finite-amplitude swing correction (20 deg electrical).
-        k = 0.96 * kt_eff * pp * ratio
+        k = RING_SWING_CORR * kt_eff * pp * ratio
         self._carried = {'hz': hz, 'j': k / (w * w)}
         return self._carried
 

@@ -8,13 +8,23 @@ from typing import Any, Callable
 from coaxial.comm import protocol
 from coaxial.devices import scaling
 from coaxial.devices.calibration import CalibrationOps
-from coaxial.devices.scaling import ADC_CODES, ADC_HALF_CODES
+from coaxial.devices.scaling import ADC_CODES, ADC_HALF_CODES, VREF_V
 from coaxial.devices.thermal import THROTTLE_AT
 from coaxial.errors import DeviceStateError
 from coaxial.simulated.system import UNITS
 from coaxial.simulated.values import (AMPS_PER_CODE, CHANNELS, DRIFT, NOMINAL, _spread,
                                       phase_codes, quiet_code)
 from machine.rig.roles import Input, Output
+
+#: Simulated acquisition defaults and representative quiescent channel telemetry values.
+DEFAULT_RATE_HZ, READ_RATE_HZ = 2000.0, 1000.0
+DEFAULT_SAMPLES, NOISE_SAMPLES = 64, 200
+SIM_NTC_BASE_C, SIM_NTC_SWING_C, SIM_NTC_PERIOD_S = 31.4, 0.6, 30.0
+SIM_NTC_SPREAD_MK, SIM_NTC_RAW = 28.0, 40500
+SIM_PHASE_RIPPLE_A, SIM_PHASE_NOISE_A = 0.05, 0.01
+SIM_NOISE_SPAN_HALF, SIM_NOISE_STDDEV_UV = 6, 150
+SIM_DCBUS_V, SIM_DCBUS_SCALE = 24.5, 23.68
+SIM_DCBUS_RIPPLE_V, SIM_DCBUS_NOISE_V, SIM_DCBUS_RAW = 0.025, 0.004, 20375
 
 
 class SimulatedAfe(Output):
@@ -96,7 +106,7 @@ class SimulatedAnalog(Input):
         drive = self.drive
         amps, theta = drive._carrying() if drive is not None else (0.0, 0.0)
         omega = drive._omega() if drive is not None else 0.0
-        window = samples / float(rate or 2000.0)
+        window = samples / float(rate or DEFAULT_RATE_HZ)
         swing = amps * min(2.0, abs(omega) * window) / AMPS_PER_CODE / 2.0
         thermal = self.thermal
         for meta in CHANNELS:
@@ -119,49 +129,50 @@ class SimulatedAnalog(Input):
                 meta, mean, self._afe._on, self._random,
                 swing if meta['signal'] in ('Phase U', 'Phase V', 'Phase W')
                 else 0.0)
-        return {'samples': samples, 'rate_hz': rate or 2000.0,
+        return {'samples': samples, 'rate_hz': rate or DEFAULT_RATE_HZ,
                 'channels': chosen, 'locked': []}
 
     def ntc_temperature(self, adc_chan=None, ntc_params=None,
-                        samples=64, sample_rate=2000.0):
+                        samples=DEFAULT_SAMPLES, sample_rate=DEFAULT_RATE_HZ):
         """The NTC in the shape `Analog.ntc_temperature` returns it."""
-        celsius = 31.4 + 0.6 * math.sin(time.time() / 30.0)
+        celsius = SIM_NTC_BASE_C + SIM_NTC_SWING_C * math.sin(time.time() / SIM_NTC_PERIOD_S)
         return {
             'celsius': celsius,
-            'ohms': 10000.0,
-            'spread_millikelvin': 28.0,
+            'ohms': scaling.NTC_ONBOARD.r25,
+            'spread_millikelvin': SIM_NTC_SPREAD_MK,
             'params': 'simulated',
-            'mean_raw': 40500,
+            'mean_raw': SIM_NTC_RAW,
             'samples': samples,
         }
 
     def mask_all(self):
         return (1 << len(CHANNELS)) - 1
 
-    def phase_current(self, signal='Phase U', shunt=None, samples=64, sample_rate=2000.0):
+    def phase_current(self, signal='Phase U', shunt=None, samples=DEFAULT_SAMPLES, sample_rate=DEFAULT_RATE_HZ):
         """A phase at rest in the shape `Analog.phase_current` returns it."""
         shunt = shunt or scaling.PHASE_ONBOARD
         return {'amps': 0.0, 'volts_at_pin': shunt.volts_at_pin(ADC_HALF_CODES),
-                'ripple_amps': 0.05, 'noise_amps_rms': 0.01,
+                'ripple_amps': SIM_PHASE_RIPPLE_A, 'noise_amps_rms': SIM_PHASE_NOISE_A,
                 'full_scale_amps': shunt.full_scale_amps, 'params': 'simulated',
                 'mean_raw': ADC_HALF_CODES, 'samples': samples}
 
-    def noise(self, adc, samples=200):
+    def noise(self, adc, samples=NOISE_SAMPLES):
         """A quiet converter in the shape of the firmware's noise report."""
-        return {'samples': samples, 'mean_uv': 0, 'min_raw': -6, 'max_raw': 6,
-                'span_raw': 12, 'stddev_uv': 150}
+        return {'samples': samples, 'mean_uv': 0, 'min_raw': -SIM_NOISE_SPAN_HALF,
+                'max_raw': SIM_NOISE_SPAN_HALF, 'span_raw': 2 * SIM_NOISE_SPAN_HALF,
+                'stddev_uv': SIM_NOISE_STDDEV_UV}
 
     def dcbus_voltage(self, adc_chan=None, divider=None,
-                      samples=64, sample_rate=2000.0):
+                      samples=DEFAULT_SAMPLES, sample_rate=DEFAULT_RATE_HZ):
         """The DC link in the shape `Analog.dcbus_voltage` returns it."""
         return {
-            'volts': 24.5,
-            'volts_at_pin': 24.5 / 23.68,
-            'ripple_volts': 0.025,
-            'noise_volts_rms': 0.004,
-            'scale': 23.68,
+            'volts': SIM_DCBUS_V,
+            'volts_at_pin': SIM_DCBUS_V / SIM_DCBUS_SCALE,
+            'ripple_volts': SIM_DCBUS_RIPPLE_V,
+            'noise_volts_rms': SIM_DCBUS_NOISE_V,
+            'scale': SIM_DCBUS_SCALE,
             'params': 'simulated',
-            'mean_raw': 20375,
+            'mean_raw': SIM_DCBUS_RAW,
             'samples': samples,
         }
 
@@ -197,7 +208,7 @@ class SimulatedAnalog(Input):
     def state(self):
         return {'channels': CHANNELS}
 
-    def read(self, samples=64, sample_rate=1000.0, vref=3.3):
+    def read(self, samples=DEFAULT_SAMPLES, sample_rate=READ_RATE_HZ, vref=VREF_V):
         """Every channel with its table row merged in, like the real one."""
         table = {row['index']: row for row in CHANNELS}
         result = self.burst((1 << len(CHANNELS)) - 1, samples, sample_rate)

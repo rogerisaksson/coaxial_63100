@@ -98,7 +98,7 @@ float drive_hex_clamp(float *valpha, float *vbeta, float vdc, float v_frac)
   const float v2 = -0.5f * va - HALF_SQRT3_F * vb;
   const float lo = fminf(fminf(v0, v1), v2);
   const float hi = fmaxf(fmaxf(v0, v1), v2);
-  const float span = fmaxf(hi - lo, 1e-9f);
+  const float span = fmaxf(hi - lo, DRIVE_HEX_SPAN_EPS_V);
   const float v_lim = fmaxf(v_frac * vdc, 0.0f);
   const float scale = fminf(1.0f, v_lim / span);
 

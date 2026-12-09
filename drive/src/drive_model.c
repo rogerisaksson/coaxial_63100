@@ -19,22 +19,22 @@ void drive_model_defaults(drive_model_params_t *p)
   /* The order of magnitude of a small outrunner, the same set drive_defaults
      carries so a virtual run is consistent out of the box. */
   memset(p, 0, sizeof(*p));
-  p->r = 0.05f;
-  p->ld = 20e-6f;
-  p->lq = 25e-6f;
-  p->lambda = 0.005f;
-  p->pole_pairs = 7.0f;
-  p->sat = 0.0f;
-  p->i_sat = 5.0f;
-  p->j = 2e-5f;
-  p->b = 1e-5f;
-  p->load = 0.0f;
-  p->v_dt = 0.0f;
-  p->i_knee = 0.3f;
-  p->vdc = 24.0f;
-  p->noise = 0.0f;
-  p->theta0 = 0.0f;
-  p->sub = 4U;
+  p->r = DRIVE_DEF_R_OHM;
+  p->ld = DRIVE_DEF_LD_H;
+  p->lq = DRIVE_DEF_LQ_H;
+  p->lambda = DRIVE_DEF_LAMBDA_VS;
+  p->pole_pairs = DRIVE_DEF_POLE_PAIRS;
+  p->sat = DRIVE_MODEL_DEF_SAT;
+  p->i_sat = DRIVE_MODEL_DEF_I_SAT_A;
+  p->j = DRIVE_MODEL_DEF_J_KGM2;
+  p->b = DRIVE_MODEL_DEF_B_NMS;
+  p->load = DRIVE_MODEL_DEF_LOAD_NM;
+  p->v_dt = DRIVE_MODEL_DEF_V_DT_V;
+  p->i_knee = DRIVE_MODEL_DEF_I_KNEE_A;
+  p->vdc = DRIVE_MODEL_DEF_VDC_V;
+  p->noise = DRIVE_MODEL_DEF_NOISE_A;
+  p->theta0 = DRIVE_MODEL_DEF_THETA0_RAD;
+  p->sub = DRIVE_MODEL_DEF_SUB;
 }
 
 void drive_model_init(drive_model_t *m)
