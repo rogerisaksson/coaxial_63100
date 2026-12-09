@@ -9,7 +9,6 @@ The world is never seen: the robot's array is `machine.senses.edge`'s.
 (`machine.senses.estimate`).
 """
 import ctypes
-import functools
 import math
 import os
 
@@ -18,7 +17,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 import numpy as np
 
 from machine import libm
-from machine.law import barrier, brace, composer, latent, modal, release, schema, se2, somatic, supervisor
+from machine.law import barrier, brace, composer, impedance, latent, modal, release, schema, se2, somatic, supervisor, support
 from machine.body import bemf, capsules, figure, servos
 from machine.senses import estimate, field, grip, inekf, observer, situation, touch
 from machine.moves import cascade, emancipation, seated
@@ -82,10 +81,10 @@ def seen(g, dt):
 
 
 def _step_latent(g, dt):
-    """The robot's latent state stepped: `waits.woken_rows` and `latent.step` in C (`g['waits']`,
+    """The robot's latent state stepped: `waits.woken_rows` and `latent.step` compiled in C (`g['waits']`,
     `g['latent']`)."""
     g['waits'].woken(g['tab'], g['t'], dt)
-    return g['latent'](g['st'], g['tab'], g['t'], dt, g['out'])
+    return g['latent'](g['st'], latent.bucketed(g['tab'], g['_tab_pad']), g['t'], dt, g['out'])
 
 
 def surety(g, dt, ct=math.nan):
@@ -212,10 +211,10 @@ def _told(g):
 
 def laid(g):
     """The drive-side step laid in C (`wbc_pass.c`, `tools.cores.wbc.Drives`) pointing at `g`'s arrays once
-    (`g['cmd']`), with its latent step, upper-body coupling, ask, surety, touch, twist, table waits, brace and
-    borne read in C bit for bit (`tools.cores.motion`, `step`, `surety`, `touch`, `twist`, `wait`, `brace`,
-    `borne`), and the robot's estimate, grip, situation, poses, EKF, barrier, field, weighed shares,
-    clearances, wayfinder gap and cocoon's rooms compiled from numpy (`tools.cores.bodied`)."""
+    (`g['cmd']`), with its surety, touch, twist, table waits, brace and borne read in C bit for bit
+    (`tools.cores.motion`, `step`, `surety`, `touch`, `twist`, `wait`, `brace`, `borne`), and the robot's
+    latent step, upper-body coupling, ask, estimate, grip, situation, poses, EKF, barrier, field, weighed
+    shares, clearances, wayfinder gap and cocoon's rooms compiled from numpy (`tools.cores.bodied`)."""
     from machine.body import drives as body_drives, gait as body_gait
     from machine.body.figure import JOINTS
     from tools.cores import bodied, motion as c_motion, surety as c_surety, touch as c_touch, twist as c_twist
@@ -253,11 +252,12 @@ def laid(g):
     g.update(cascade.compiled())
     g['kept'] = bodied.on_args(seated.kept, 'kept', (0, 1, 2, 3, 4, 5))
     g['shield'] = bodied.on_args(schema.shield, 'shield', (0, 1, 2, 3, 4, 5, 6))
-    k, ask = c_motion.laid()
-    g['impedance'] = functools.partial(c_motion.asked, k, ask)
+    k = c_motion.laid()
+    g['impedance'] = bodied.on_args(impedance.ask, 'impedance', (0, 1, 2, 3))
     g['surety_field'] = c_surety.laid(k, g['sense'], g['y'], g['fr'], g['a'], g['st'], g['out'])
-    laid_ = c_motion.latent_laid()
-    g['latent'], g['couple'] = functools.partial(c_motion.stepped, laid_), functools.partial(c_motion.coupled, laid_)
+    g['latent'] = bodied.on_shapes(latent.step, 'latent', (0, 1, 2, 3, 4))
+    g['_tab_pad'] = latent.pads()
+    g['couple'] = bodied.on_args(support.couple, 'couple', (0, 1, 2, 3, 4, 5))
     body, joints = g['body'], g['joints']
     from tools.cores import borne as c_borne
     g['borne'] = c_borne.laid(body)

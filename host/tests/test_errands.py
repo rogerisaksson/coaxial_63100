@@ -90,7 +90,7 @@ def test_a_halting_row_waits_for_a_swing_only_while_the_robots_rhythm_turns(repo
     import numpy as np
     from machine.law import latent, modal, waits
     from tools.cores import motion as c_motion, wait as c_wait
-    k, _ask = c_motion.laid()
+    k = c_motion.laid()
 
     def waited(turns):
         tab, fr = np.zeros((1, latent.TABLE)), np.zeros(modal.FRAME)

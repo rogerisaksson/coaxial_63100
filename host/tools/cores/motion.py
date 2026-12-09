@@ -1,21 +1,15 @@
 """The robot's motion pass in C through ctypes, its python's bit for bit.
 
-The robot's ask (wbc_imp.c, wbc_stride.c, wbc_poise.c), its latent step and its upper body's coupling
-(wbc_law.c) on numpy's own OpenBLAS (wbc_blas.c); the structs they are laid on, filled of the modules that
-define their layouts and constants. The robot's surety field: `tools.cores.surety`; its step:
-`tools.cores.step`.
+The ask's shared layout struct (`wbc_imp_t`, read by `wbc_surety.c`, `wbc_touch.c`, `wbc_twist.c`,
+`wbc_wait.c`) and numpy's own OpenBLAS (`wbc_blas.c`); `latent.step`, `support.couple` and `impedance.ask`
+are compiled directly from Python (`tools.cores.bodied`).
 
-    k, ask = motion.laid()
-    motion.asked(k, ask, out, y, fr, a)     # `a` this pass, in place: impedance.ask(out, y, fr, a)
-    c = motion.latent_laid()
-    motion.stepped(c, st, tab, now, dt, out)    # latent.step(st, tab, now, dt, out)
-    dq = motion.coupled(c, q, qd, ref_q, ref_v, eso_z, out)  # support.couple(...)
+    k = motion.laid()                       # wbc_imp_t filled of the modules that define its layout
     motion.exact_host()                     # bit for bit here, or only within the last bits
 """
 import ctypes
 import functools
 import glob
-import math
 import os
 
 import numpy as np
@@ -90,35 +84,33 @@ def _doubles():
 
 @functools.lru_cache(maxsize=None)
 def _typed(fields):
-    """wbc_imp_t's mirror of its `fields`, its size the C's, and the step typed on it."""
+    """wbc_imp_t's mirror of its `fields`, its size the C's."""
     Imp = type('Imp', (ctypes.Structure,), {'_fields_': list(fields)})
     lib = wbc.library()
     lib.wbh_imp_size.restype = ctypes.c_int
-    lib.wbh_imp_ask.argtypes = [ctypes.POINTER(Imp)] + [ctypes.c_void_p] * 4
-    lib.wbh_imp_ask.restype = None
     if lib.wbh_imp_size() != ctypes.sizeof(Imp):
         raise ValueError('wbc_imp_t is %d bytes, its mirror %d' % (lib.wbh_imp_size(), ctypes.sizeof(Imp)))
-    return Imp, lib.wbh_imp_ask
+    return Imp
 
 
 def laid():
-    """(k, ask): wbc_imp_t filled of the constants as they are now - `tools.sim.ballistic` sets
-    them before the robot's session is laid -, and the step on it."""
+    """`k`: wbc_imp_t filled of the constants as they are now - `tools.sim.ballistic` sets
+    them before the robot's session is laid."""
     from machine.law import impedance, latent, modal, stride
     if (stride.ALONG, stride.LEFT, stride.UP) != (0, 1, 2) or modal.HANDS.shape != (modal.N, 2, 3):
-        raise ValueError('wbc_imp.c reads the robot\'s way along, left, up and its hands (n, 2, 3)')
+        raise ValueError('wbc_imp_t reads the robot\'s way along, left, up and its hands (n, 2, 3)')
     if modal.N > 16:
-        raise ValueError('wbc_imp.c lays %d modes at most, the robot has %d' % (16, modal.N))
+        raise ValueError('wbc_imp_t lays %d modes at most, the robot has %d' % (16, modal.N))
     ints = ([('n', modal.N)] + [(m, getattr(modal, m.upper())) for m in MODES]
             + [('o_' + o, _at(getattr(latent, o.upper()))) for o in OUT]
             + [('y_' + v, _at(getattr(modal, v.upper()))) for v in Y]
             + [('f_' + f, _at(getattr(modal, f.upper()))) for f in FR]
             + [('a_' + x, _at(getattr(modal, x.upper()))) for x in A])
     doubles = [(name, np.ndim(v) > 0, np.atleast_1d(np.asarray(v, dtype=float))) for name, v in _doubles()]
-    Imp, ask = _typed(tuple([(name, ctypes.c_int) for name, _v in ints]
-                            + [('free_by', ctypes.c_int * 3), ('hands', ctypes.c_void_p)]
-                            + [(name, ctypes.c_double * len(v) if many else ctypes.c_double)
-                               for name, many, v in doubles] + [('blas', Blas)]))
+    Imp = _typed(tuple([(name, ctypes.c_int) for name, _v in ints]
+                       + [('free_by', ctypes.c_int * 3), ('hands', ctypes.c_void_p)]
+                       + [(name, ctypes.c_double * len(v) if many else ctypes.c_double)
+                          for name, many, v in doubles] + [('blas', Blas)]))
     k = Imp(**{name: int(v) for name, v in ints}, blas=numpy_blas())
     k.free_by[:] = [int(i) for i in impedance.FREE_BY]
     k.kept = np.array(modal.HANDS, dtype=np.float64)
@@ -128,13 +120,7 @@ def laid():
             getattr(k, name)[:] = v.tolist()
         else:
             setattr(k, name, float(v[0]))
-    return k, ask
-
-
-def asked(k, ask, out, y, fr, a):
-    """`a`, the loop's ask this pass, in place - `impedance.ask(out, y, fr, a)` in C."""
-    ask(ctypes.byref(k), wbc.pointer(out), wbc.pointer(y), wbc.pointer(fr), wbc.pointer(a))
-    return a
+    return k
 @functools.lru_cache(maxsize=None)
 def exact_host(draws=1000):
     """Whether this host's numpy computes the robot's law's primitives as its law's C does, bit for
@@ -216,77 +202,6 @@ def numpy_blas():
                 einsum=(ctypes.c_int32 * 2)(*einsums()))
 
 
-#: wbc_law_t's ints and doubles in its order, by what fills them.
-LAW_INTS = ('n p driven z k d amp phase gain hz zmp yaw now from to t0 blend theta v0 v1 contig shape vals said at '
-            'lerp curve shaped table ref rate acc ks ds psi sway turns held yawed bend duck ducked manifold '
-            'manifolded slide slid asked held_to').split()
-LAW_DOUBLES = 'edge_s tau tau_v eso_0 eso_s sigma bleed'.split()
-
-
-class Law(ctypes.Structure):
-
-    """wbc_law_t: latent.step's and support.couple's layouts, their constants, numpy's BLAS."""
-
-    _fields_ = ([(name, ctypes.c_int) for name in LAW_INTS] + [(name, ctypes.c_double) for name in LAW_DOUBLES]
-                + [('pi', ctypes.c_void_p), ('gamma', ctypes.c_void_p), ('blas', Blas)])
-
-
-@functools.lru_cache(maxsize=None)
-def _law_typed():
-    """The core's latent step and coupling typed, wbc_law_t's size the C's."""
-    lib = wbc.library()
-    lib.wbh_law_size.restype = ctypes.c_int
-    if lib.wbh_law_size() != ctypes.sizeof(Law):
-        raise ValueError('wbc_law_t is %d bytes, its mirror %d' % (lib.wbh_law_size(), ctypes.sizeof(Law)))
-    lib.wbh_law_latent.argtypes = [ctypes.POINTER(Law), ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int,
-                                   ctypes.c_double, ctypes.c_double, ctypes.c_void_p, ctypes.c_void_p]
-    lib.wbh_law_couple.argtypes = [ctypes.POINTER(Law)] + [ctypes.c_void_p] * 7
-    lib.wbh_law_latent.restype = lib.wbh_law_couple.restype = None
-    return lib.wbh_law_latent, lib.wbh_law_couple
-
-
-def latent_laid():
-    """wbc_law_t filled of machine.law.latent, machine.texts.ortho and machine.law.support as they are now, and
-    its steps: (struct, latent, couple)."""
-    from machine.law import latent, support
-    from machine.texts import ortho
-    if ortho.N > 16 or ortho.P > 93 or len(ortho.MANIFOLDS) != 5 or support.DRIVEN > 32:
-        raise ValueError('wbc_law.c lays 16 modes, 93 parameters, 5 manifolds and 32 drives at most')
-    names = {'n': ortho.N, 'p': ortho.P, 'driven': support.DRIVEN, 'gain': latent.GAIN, 'hz': latent.HZ,
-             'zmp': latent.ZMP, 'yaw': latent.YAW, 't0': latent.T0, 'blend': latent.BLEND, 'theta': latent.THETA,
-             'contig': latent.CONTIG,
-             'at': latent.AT, 'lerp': latent.LERP, 'curve': latent.CURVE, 'table': latent.TABLE, 'turns': latent.TURNS,
-             'held': latent.HELD, 'yawed': latent.YAWED, 'slide': latent.SLIDE, 'slid': latent.SLID,
-             'held_to': latent.HELD_TO}
-    k = Law(**{name: int(names[name]) if name in names else _at(getattr(latent, name.upper())) for name in LAW_INTS},
-            edge_s=latent.EDGE_S, tau=math.tau, tau_v=support.TAU_V, eso_0=support.ESO_0, eso_s=support.ESO_S,
-            sigma=support.SIGMA, bleed=support.BLEED)
-    k.kept = (np.array(support.PI, dtype=np.float64), np.array(support.GAMMA, dtype=np.float64))
-    k.pi, k.gamma = wbc.pointer(k.kept[0]), wbc.pointer(k.kept[1])
-    k.blas = numpy_blas()
-    k.hit = np.zeros(64)
-    return (k,) + _law_typed()
-
-
-def stepped(laid_, st, tab, now, dt, out):
-    """`out` this pass, `st` blended - latent.step(st, tab, now, dt, out) in C."""
-    k, step, _couple = laid_
-    if len(k.hit) < len(tab):
-        k.hit = np.zeros(2 * len(tab))
-    step(ctypes.byref(k), wbc.pointer(st), wbc.pointer(tab), len(tab), float(now), float(dt), wbc.pointer(out),
-         wbc.address(k.hit))
-    return out
-
-
-def coupled(laid_, q, qd, ref_q, ref_v, eso_z, out):
-    """`dq`, out's REF shifted and `eso_z` bled - support.couple(q, qd, ref_q, ref_v, eso_z, out) in C."""
-    k, _step, couple = laid_
-    dq = np.empty(len(q))
-    couple(ctypes.byref(k), wbc.pointer(q), wbc.pointer(qd), wbc.pointer(ref_q), wbc.pointer(ref_v),
-           wbc.pointer(eso_z), wbc.pointer(out), wbc.address(dq))
-    return dq
-
-
 #: Every C or compiled hook `machine.law.motion.control` dispatches through on `g` (`sprung.laid` and `motion.laid`).
 HOOKS = ('sensed', 'solves', 'estimated', 'felt', 'weighed', 'clear', 'gap', 'rooms', 'outside', 'sloped', 'readings', 'read',
          'modes', 'pitched', 'capped', 'told_on', 'settling', 'bounds', 'gripped', 'sured', 'released', 'poses', 'ringed',
@@ -354,7 +269,7 @@ class _BracedTwin:
 
 def twins(g):
     """`g` rebound to the pure-python twins of every `HOOKS` entry `motion.control` calls, returning `g`."""
-    from machine.law import barrier, brace as py_brace, impedance, latent, modal, se2, somatic, support
+    from machine.law import barrier, brace as py_brace, modal, se2, somatic
     from machine.law import surety as py_surety, upright as law_upright
     from machine.law import waits as py_waits
     from machine.moves import emancipation
@@ -381,10 +296,10 @@ def twins(g):
         return py_touch.stepped(g['sense'], vel, g['y'], g['fr'], g['a'], g['st'], g['out'], g['rest'], g['touched'],
                                 soled, asked_now, twist_now, tw_on, heading, dt)
 
-    g.update(solves=(wrench.step, c_step.chain_laid(g['body'], None, True)), impedance=impedance.ask,
+    g.update(solves=(wrench.step, c_step.chain_laid(g['body'], None, True)),
              surety_field=lambda prev, dt, ct, t: py_surety.field(
                  g['sense'], g['y'], g['fr'], g['a'], g['st'], g['out'], prev, dt, ct, t),
-             latent=latent.step, couple=support.couple, borne=borne_twin, em_supports=emancipation.supports,
+             borne=borne_twin, em_supports=emancipation.supports,
              leaned=somatic.leaned, hull=barrier.hull, upright=law_upright.weighs, inekf_glue=None, touched_step=touched_twin,
              twist_step=lambda dt, vel, held, prior: se2.twisted(
                  g['sense'], vel, g['y'], g['fr'], g['a'], g['st'], g['out'], g['posture'], held, prior, g['twisted'],

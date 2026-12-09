@@ -1,4 +1,4 @@
-"""The robot's turns, its arms and its knees into the loop's ask (wbc_poses.c): `impedance.ask`'s last.
+"""The robot's turns, its arms and its knees into the loop's ask: `impedance.ask`'s last.
 
     posed.posed(out, y, fr, a, said, turned, up, folds, still)   # into `a`, `impedance.ask`'s pass
 """
@@ -75,7 +75,7 @@ def posed(out, y, fr, a, said, turned, up, folds, still):
     # own rate past AHEAD, a stride's instant throw left its knees undamped and the leap flew 0.20 s for 0.23;
     # at its own where it outran the told height's rate toward that height, 11 of the walk's leap's 27 starts
     # fell at the stop that followed (the told rate's: 1)
-    a[BEND_RATE] = (2.0 * AXIAL_M * fr[HIPS_BY] * rate[AXIAL] * float(abs(cosine) < 1.0) / LEG_M
+    a[BEND_RATE] = (2.0 * AXIAL_M * fr[HIPS_BY] * rate[AXIAL] * (np.abs(cosine) < 1.0) / LEG_M
                     / np.sqrt(np.maximum(1.0 - cosine * cosine, TINY))) * (1.0 - poise.clip(out[latent.HELD], 0.0, 1.0))
     # a sole asked up where the robot stands: its knee folded as its leg is shorter by the lift
     # under its hip. Striding, a limb's knee is its sole's place's alone

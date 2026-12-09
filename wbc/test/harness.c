@@ -4,7 +4,6 @@
 #include "wbc_beat.h"
 #include "wbc_registry.h"
 #include "wbc_imp.h"
-#include "wbc_law.h"
 #include "wbc_move.h"
 #include "wbc_np.h"
 #include "wbc_step.h"
@@ -321,11 +320,6 @@ API double wbh_pass_drawn(const wbc_world_t *w, const double *tau, const double 
   return wbc_pass_drawn(w, tau, speed, loss, driven, testing, ohm, housekeeping_w, switching_w);
 }
 
-API void wbh_imp_ask(const wbc_imp_t *k, const double *out, const double *y, const double *fr, double *a)
-{
-  wbc_imp_ask(k, out, y, fr, a);
-}
-
 API int wbh_imp_size(void)
 {
   return (int)sizeof(wbc_imp_t);
@@ -509,23 +503,6 @@ API void wbh_brace_blend(const wbc_brace_t *b, const double *M, const double *Ms
 API int wbh_brace_size(void)
 {
   return (int)sizeof(wbc_brace_t);
-}
-
-API void wbh_law_latent(const wbc_law_t *k, double *st, const double *tab, int ntab, double now, double dt,
-                        double *out, double *hit)
-{
-  wbc_law_latent(k, st, tab, ntab, now, dt, out, hit);
-}
-
-API void wbh_law_couple(const wbc_law_t *k, const double *q, const double *qd, const double *ref_q,
-                        const double *ref_v, double *eso_z, double *out, double *dq)
-{
-  wbc_law_couple(k, q, qd, ref_q, ref_v, eso_z, out, dq);
-}
-
-API int wbh_law_size(void)
-{
-  return (int)sizeof(wbc_law_t);
 }
 
 /** numpy's primitives as the robot's law's C computes them, `n` draws, through numpy's own OpenBLAS `l` and its

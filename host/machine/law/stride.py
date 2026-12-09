@@ -138,7 +138,7 @@ def split(split, support, turns, dt, start=0.0):
     stand 3 of 9, 5). The robot's whole rhythm is never turned to a landing: turned so, its stride left its
     sway behind and it fell."""
     held, gap = 1.0 - clip(support, 0.0, 1.0), split[0] - split[1]
-    return split + start - (1.0 - held) * (0.5 * (gap - 2.0 * np.pi * np.round(gap / (2.0 * np.pi))) * LIMBS) * min(1.0, turns * dt / (2.0 * np.pi))
+    return split + start - (1.0 - held) * (0.5 * (gap - 2.0 * np.pi * np.round(gap / (2.0 * np.pi))) * LIMBS) * np.minimum(1.0, turns * dt / (2.0 * np.pi))
 
 
 def first(need, still, rate, was, stood, drive, asked, lat, beyond, loads, phi, phi_w):
@@ -225,7 +225,7 @@ def ducked(duck, held, stance, stood, dt):
     depth of 0."""
     depth, attack, release = duck
     latch0, env0 = held
-    latch = np.maximum(latch0 * float(env0 < 1.0), np.maximum(stance - stood, 0.0).max())
+    latch = np.maximum(latch0 * (env0 < 1.0), np.maximum(stance - stood, 0.0).max())
     env = np.minimum(env0 + latch * dt / np.maximum(attack, dt)
                      - (1.0 - latch) * env0 * np.minimum(dt / np.maximum(release, dt), 1.0), 1.0)
     return np.array([latch, env]), -depth * np.array([env, (env - env0) / dt])

@@ -1,6 +1,6 @@
 """The robot's twist's step in C through ctypes (wbc_twist.c), its python's bit for bit.
 
-    k, ask = motion.laid()
+    k = motion.laid()
     step = twist.laid(k, y_in, y, fr, a, st, out, posture, state, words, waist, head)    # machine.law.se2.twisted
     step(dt, vel, held, prior)       # a pass: fr, st, out, posture, state and words in place
 """

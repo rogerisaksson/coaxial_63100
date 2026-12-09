@@ -18,7 +18,7 @@ import numpy as np
 from tools.dev.focus import chosen
 from machine.aircraft import aerobat, helicopter, ornithopter, quad, wingborne
 from gynoid_kit import Report
-from cores_kit import apart
+from cores_kit import apart, beside
 
 #: Configurations the robot's sensing is held at; the passes of its walk it is held over, its law every third.
 POSES, PASSES = 40, 3000
@@ -138,49 +138,13 @@ def test_the_robots_sensing_in_c_is_its_numpys(report, c):
                  not bad, "%d apart; %.0f us a call, numpy's %.0f" % (bad, spent['C'], spent['numpy']))
 
 
-def _copies(args):
-    """Each array copied, a dict's float arrays too - its others pinned (`arguments.tree_in`), the same."""
-    return [a.copy() if isinstance(a, np.ndarray) else {
-        k: v.copy() if isinstance(v, np.ndarray) and v.dtype.kind in 'fb' else v for k, v in a.items()}
-        if isinstance(a, dict) else a for a in args]
-
-
-def _arrays(args):
-    return [x for a in args for x in (a.values() if isinstance(a, dict) else (a,)) if isinstance(x, np.ndarray)]
-
-
-def _beside(real, fn, twin, tally, at=0):
-    """`real` (Compiled) as the robot's motion pass calls it, built and held at its first call, beside `fn` on
-    copies - the robot's body's `twin` at `at`, its state its own -: its result and arguments after, bit for bit
-    (`tally`)."""
-    from tools.cores import trace, trace_mj
-
-    def called(*args):
-        if real.c is None and real.why is None:
-            try:
-                real.wait(*_copies(args))
-            except (trace.Untraced, AssertionError, RuntimeError, OSError) as e:
-                tally[2] = e
-        ours = _copies(args)
-        if twin is not None:
-            trace_mj.copy_state(twin, args[at])
-            ours[at] = twin
-        want, got = fn(*ours), real(*args)
-        if real.c is not None:
-            shape = real.c.prog.shape
-            tally[0] += 1
-            tally[1] += apart(trace.leaves_of(shape, got), trace.leaves_of(shape, want))
-            tally[1] += apart(dict(enumerate(_arrays(args))), dict(enumerate(_arrays(ours))))
-        return got
-    return called
-
-
 def test_the_robots_law_in_c_as_it_walks(report, c):
     """The robot's motion's compiled parts - its estimate, its sensing, its grip's feel and floor, its situation,
-    its drive's cap, its ask's poses, its sensing flat (`motion.laid`) - at every pass of its motion over PASSES of
-    its walk, built at their first and held there, each beside its numpy on copies."""
+    its drive's cap, its ask, its latent step, its upper-body coupling, its ask's poses, its sensing flat
+    (`motion.laid`) - at every pass of its motion over PASSES of its walk, built at their first and held there,
+    each beside its numpy on copies."""
     from machine.senses import estimate, grip, situation
-    from machine.law import modal
+    from machine.law import impedance, latent, modal, support
     from machine.stack import wbc
     from machine.process import worker
     from tools.cores import motion as c_motion, trace_mj
@@ -188,11 +152,11 @@ def test_the_robots_law_in_c_as_it_walks(report, c):
     g = s['g']
     parts = {'estimated': estimate.step, 'sensed': wbc.sense, 'felt': grip.felt, 'outside': grip.outside,
              'readings': situation.readings, 'read': situation.read, 'gripped': situation.gripped, 'poses': modal.poses,
-             'modal_sensed': modal.sensed}
+             'modal_sensed': modal.sensed, 'latent': latent.step, 'couple': support.couple, 'impedance': impedance.ask}
     tallies, reals = {name: [0, 0, None] for name in parts}, {name: g[name] for name in parts}
     for name, fn in parts.items():
         twin = trace_mj.twin(g['body']) if name in ('sensed', 'estimated') else None
-        g[name] = _beside(g[name], fn, twin, tallies[name], 1 if name == 'estimated' else 0)
+        g[name] = beside(g[name], fn, twin, tallies[name], 1 if name == 'estimated' else 0)
     for _ in range(PASSES):
         worker.stepped(s)
     for name, tally in tallies.items():
@@ -310,6 +274,12 @@ def _nothing(x, e, m):
             x.sum() + e.sum())
 
 
+def _law_ops(x, y):
+    """copysign, remainder (%), round/rint, tile and ravel used by the compiled robot law."""
+    return (np.copysign(x, y), x % 1.5, np.remainder(x, np.abs(y) + 0.5), np.round(x * 3.0),
+            np.tile(x[:2], (2, 1)), (x + y).ravel())
+
+
 #: The tracer's numpy, a function each: (what it is, it, its arguments of a generator - every one traced).
 RULES = (('any and all', _truths, lambda r: (r.normal(size=(4, 9)), r.normal(size=(4, 9)), r.normal(size=(2, 3, 5)))),
          ('reductions over none', _nothing, lambda r: (r.normal(size=5), np.zeros(0), np.zeros((0, 3)))),
@@ -319,7 +289,8 @@ RULES = (('any and all', _truths, lambda r: (r.normal(size=(4, 9)), r.normal(siz
          ('diag, repeat and roll', _gathers, lambda r: (r.normal(size=(4, 9)), r.normal(size=5))),
          ('power and **', _powers, lambda r: (r.normal(size=(4, 9)), r.normal(size=(4, 9)), 0.75)),
          ('full and full_like', _fills, lambda r: (r.normal(size=(4, 9)), 0.25)),
-         ("matmul's operands as numpy laid them", _laid, lambda r: (r.normal(size=(5, 5)),)))
+         ("matmul's operands as numpy laid them", _laid, lambda r: (r.normal(size=(5, 5)),)),
+         ('copysign, remainder, round, tile and ravel', _law_ops, lambda r: (r.normal(size=(4, 3)), r.normal(size=(4, 3)))))
 
 
 def test_the_tracers_numpy_in_c(report, c):

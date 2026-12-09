@@ -266,17 +266,18 @@ def latched(y, rot, a, dt):
     its support however little it bears that pass: let go under the release while the robot's hands rested on the
     seat at 8-15 N after a dip, its capture point stepped it out of the crouch onto one sole (test_errands' chair)."""
     share, latched = y[PROP] + y[PALMS].sum(), a[PROPPED]
-    on = (1.0 - latched) * float(share >= PROP_ENGAGE)
-    under = latched * float(share < PROP_RELEASE) * float(y[PALMS].sum() <= 0.0)
+    on = (1.0 - latched) * (share >= PROP_ENGAGE)
+    under = latched * (share < PROP_RELEASE) * (y[PALMS].sum() <= 0.0)
     a[PROPPED_BELOW] = under * (a[PROPPED_BELOW] + dt)
     a[PROPPED_SINCE] = (1.0 - on) * (a[PROPPED_SINCE] + dt)
-    off = under * float(a[PROPPED_SINCE] >= PROP_BLANK_S) * float(a[PROPPED_BELOW] >= PROP_DWELL_S)
+    off = under * (a[PROPPED_SINCE] >= PROP_BLANK_S) * (a[PROPPED_BELOW] >= PROP_DWELL_S)
     a[PROPPED] = latched + on - off
     xs, zs = np.array([y[PROP_LO][0], y[PROP_HI][0]]), np.array([y[PROP_LO][2], y[PROP_HI][2]])
     way = np.stack([np.repeat(xs, 2), np.zeros(4), np.tile(zs, 2)], axis=1) @ rot.T
     box = np.concatenate([way[:, :2].min(axis=0), way[:, :2].max(axis=0)])
     a[PROPPED_BOX] = np.where(share >= PROP_RELEASE, box, a[PROPPED_BOX])
-    return a[PROPPED], (a[PROPPED_BOX][:2].copy(), a[PROPPED_BOX][2:].copy(), a[PROPPED])
+    propped = a[PROPPED].copy()
+    return propped, (a[PROPPED_BOX][:2].copy(), a[PROPPED_BOX][2:].copy(), propped)
 
 
 def named(g):

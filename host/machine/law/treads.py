@@ -5,7 +5,7 @@
     treads.floor_mean(along, rise, told, s0, s1)     # its mean height from s0 to s1
 
 Arrays in, arrays out and no branch (tests/test_ortho.py); `machine.law.impedance` lands with it, the robot's
-frame's map (`modal.MAP_ALONG`, `MAP_RISE`) the floor told; wbc_floor.c the same in C.
+frame's map (`modal.MAP_ALONG`, `MAP_RISE`) the floor told.
 """
 import os
 
@@ -17,6 +17,54 @@ from machine.body.figure import TOE_M
 from machine.law.poise import BIG, HALF_M, MARGIN_M, TINY, clip
 
 
+def _last_of(arr, told):
+    """`arr[max(int(told), 2) - 1]` by fixed-shape selection so `treads` traces statically."""
+    idx = np.arange(len(arr), dtype=float)
+    return np.where(idx == np.maximum(told, 2.0) - 1.0, arr, 0.0).sum()
+
+
+def _interp(x, along, rise, told):
+    """Piecewise-linear interpolation over the first `max(told, 2)` breakpoints, clamped at the ends."""
+    n = np.maximum(told, 2.0)
+    cells = np.arange(len(along) - 1, dtype=float)
+    a_end, r_end = _last_of(along, told), _last_of(rise, told)
+    seg = (cells[None, :] < n - 1.0) & (along[None, :-1] <= x[:, None]) & (x[:, None] < along[None, 1:])
+    span = np.maximum(along[1:] - along[:-1], TINY)
+    frac = (x[:, None] - along[None, :-1]) / span[None, :]
+    mid = np.where(seg, rise[None, :-1] + frac * (rise[None, 1:] - rise[None, :-1]), 0.0).sum(axis=1)
+    return np.where(x <= along[0], rise[0], np.where(x >= a_end, r_end, np.where(seg.any(axis=1), mid, r_end)))
+
+
+def _pick(along, rise, told, s_fore, s_com, reach, hold):
+    """Select each swing's flat tread within reach, keeping `hold` while it still fits."""
+    cells = np.arange(len(along) - 1, dtype=float)
+    # the last cell runs on past the map's end, as its height does (`floor_at`): drawn back to its
+    # band at the top landing's told end the robot stumbled, 37 cm short
+    a, b = along[:-1], np.where(cells == told - 2.0, BIG, along[1:])
+    on = cells < told - 1.0
+    # the heel may hang over the tread's edge behind, the toes stay MARGIN_M short of the riser ahead;
+    # the landing the band's point nearest its natural one (at the band's middle instead, a swing
+    # bound 4 mm past the flat's end was pulled 21 cm back behind its own sole), drawn on to the
+    # band's end as that comes within a step: landed 6-9 cm ahead of the robot's centre where the takes'
+    # feet land 14-25, the pull-up pushed it past the stance toe at 1.0 m/s (findings/stairs.md)
+    flat = on & (np.abs(rise[1:] - rise[:-1]) < TINY) & (b - a > HALF_M + TOE_M + 2.0 * MARGIN_M)
+    lo, hi = np.maximum(a + MARGIN_M, s_com - reach), np.minimum(b - HALF_M - TOE_M - MARGIN_M, s_com + reach)
+    fits = flat & (lo <= hi)
+    cost = np.abs(clip(s_fore[:, None], lo[None, :], hi[None, :]) - s_fore[:, None]) + BIG * (1.0 - fits)
+    is_best = cost == cost.min(axis=1, keepdims=True)
+    first = np.min(np.where(is_best, cells[None, :], BIG), axis=1, keepdims=True)
+    pick_new = cells[None, :] == first
+    pick_hold = cells[None, :] == np.maximum(hold, 0.0)[:, None]
+    held = (hold >= 0.0) & (pick_hold & fits[None, :]).any(axis=1)
+    return cells, a, b, on, lo, hi, np.where(held[:, None], pick_hold, pick_new), 1.0 * fits.any()
+
+
+def runs(along, rise, told, s_fore, s_com, reach, hold):
+    """Each chosen tread's run (m) without computing sweep heights or landings."""
+    _cells, a, b, _on, _lo, _hi, pick, any_ = _pick(along, rise, told, s_fore, s_com, reach, hold)
+    return any_ * np.where(pick, (b - a)[None, :], 0.0).sum(axis=1) + BIG * (1.0 - any_)
+
+
 def footholds(along, rise, told, s_meet, s_fore, s_now, s_com, reach, hold, gap, step):
     """Each swing's landing along a floor told the robot (`along`, `rise`, `told` breakpoints) moved onto
     the flat tread nearest where it will touch down (`s_fore`) that its whole sole fits within the robot's
@@ -26,51 +74,38 @@ def footholds(along, rise, told, s_meet, s_fore, s_now, s_com, reach, hold, gap,
     (`s_now`) and its landing; the landing's height over the floor felt (`gap` the told floor's
     over it); each tread's run; the tread landed on (-1 none). Nothing told, or no tread in reach,
     the landings as they are and the floor level."""
-    cells = np.arange(len(along) - 1)
-    # the last cell runs on past the map's end, as its height does (`floor_at`): drawn back to its
-    # band at the top landing's told end the robot stumbled, 37 cm short
-    a, b = along[:-1], np.where(cells == told - 2, BIG, along[1:])
-    on = cells < told - 1
-    # the heel may hang over the tread's edge behind, the toes stay MARGIN_M short of the riser ahead;
-    # the landing the band's point nearest its natural one (at the band's middle instead, a swing
-    # bound 4 mm past the flat's end was pulled 21 cm back behind its own sole), drawn on to the
-    # band's end as that comes within a step: landed 6-9 cm ahead of the robot's centre where the takes'
-    # feet land 14-25, the pull-up pushed it past the stance toe at 1.0 m/s (findings/stairs.md)
-    flat = on & (np.abs(rise[1:] - rise[:-1]) < TINY) & (b - a > HALF_M + TOE_M + 2.0 * MARGIN_M)
-    lo, hi = np.maximum(a + MARGIN_M, s_com - reach), np.minimum(b - HALF_M - TOE_M - MARGIN_M, s_com + reach)
-    fits = flat & (lo <= hi)
-    k = np.argmin(np.abs(clip(s_fore[:, None], lo[None, :], hi[None, :]) - s_fore[:, None]) + BIG * (1.0 - fits), axis=1)
-    held = (hold >= 0) & fits[np.maximum(hold, 0).astype(int)]
-    k = np.where(held, np.maximum(hold, 0).astype(int), k)
-    any_ = float(fits.any())
-    drawn = clip(s_meet, lo[k], hi[k])
-    pull = clip(1.0 - (hi[k] - drawn) / np.maximum(step, TINY), 0.0, 1.0)
-    s_new = s_meet + any_ * (drawn + (hi[k] - drawn) * pull - s_meet)
+    cells, a, b, on, lo, hi, pick, any_ = _pick(along, rise, told, s_fore, s_com, reach, hold)
+    lo_k = np.where(pick, lo[None, :], 0.0).sum(axis=1)
+    hi_k = np.where(pick, hi[None, :], 0.0).sum(axis=1)
+    drawn = clip(s_meet, lo_k, hi_k)
+    pull = clip(1.0 - (hi_k - drawn) / np.maximum(step, TINY), 0.0, 1.0)
+    s_new = s_meet + any_ * (drawn + (hi_k - drawn) * pull - s_meet)
     span_lo, span_hi = np.minimum(s_now, s_new) - HALF_M, np.maximum(s_now, s_new) + HALF_M + TOE_M
     over = on[None, :] & (b[None, :] >= span_lo[:, None]) & (a[None, :] <= span_hi[:, None])
-    n = max(int(told), 2)
-    ends = np.maximum(np.interp(span_lo, along[:n], rise[:n]), np.interp(span_hi, along[:n], rise[:n]))
+    ends = np.maximum(_interp(span_lo, along, rise, told), _interp(span_hi, along, rise, told))
     top = any_ * (np.maximum(np.max(np.where(over, rise[:-1][None, :], -BIG), axis=1), ends) + gap) - BIG * (1.0 - any_)
-    return (s_new, top, any_ * (rise[:-1][k] + gap), any_ * (b - a)[k] + BIG * (1.0 - any_),
-            any_ * k - (1.0 - any_))
+    land = any_ * (np.where(pick, rise[None, :-1], 0.0).sum(axis=1) + gap)
+    run = any_ * np.where(pick, (b - a)[None, :], 0.0).sum(axis=1) + BIG * (1.0 - any_)
+    cell = any_ * np.where(pick, cells[None, :], 0.0).sum(axis=1) - (1.0 - any_)
+    return s_new, top, land, run, cell
 
 
 def floor_at(along, rise, told, s):
     """A told floor's height under each `s` (m along it): the tread's it lies on, its ends' past them,
     0 with nothing told."""
-    n = max(int(told), 2)
-    x = clip(s, along[0], along[n - 1])[:, None]
-    on = (np.arange(len(along) - 1) < told - 1)[None, :] & (along[None, :-1] <= x) & (x < along[None, 1:])
-    return (told > 0) * (np.sum(np.where(on, rise[None, :-1], 0.0), axis=1) + (1.0 - on.any(axis=1)) * rise[n - 1])
+    a_end, r_end = _last_of(along, told), _last_of(rise, told)
+    x = clip(s, along[0], a_end)[:, None]
+    on = (np.arange(len(along) - 1, dtype=float) < told - 1.0)[None, :] & (along[None, :-1] <= x) & (x < along[None, 1:])
+    return (told > 0.0) * (np.sum(np.where(on, rise[None, :-1], 0.0), axis=1) + (1.0 - on.any(axis=1)) * r_end)
 
 
 def floor_mean(along, rise, told, s0, s1):
     """A told floor's mean height from `s0` to `s1` (m along it): its cells' integral, its ends'
     heights past them; 0 with nothing told."""
-    n = max(int(told), 2)
-    on = np.arange(len(along) - 1) < told - 1
+    a_end, r_end = _last_of(along, told), _last_of(rise, told)
+    on = np.arange(len(along) - 1, dtype=float) < told - 1.0
     s = np.array([s0, s1])
-    x = clip(s, along[0], along[n - 1])[:, None]
-    area = (rise[0] * np.minimum(s - along[0], 0.0) + rise[n - 1] * np.maximum(s - along[n - 1], 0.0)
+    x = clip(s, along[0], a_end)[:, None]
+    area = (rise[0] * np.minimum(s - along[0], 0.0) + r_end * np.maximum(s - a_end, 0.0)
             + np.sum(on[None, :] * rise[None, :-1] * (clip(x, along[None, :-1], along[None, 1:]) - along[None, :-1]), axis=1))
-    return (told > 0) * (area[1] - area[0]) / (s1 - s0)
+    return (told > 0.0) * (area[1] - area[0]) / (s1 - s0)

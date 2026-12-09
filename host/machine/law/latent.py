@@ -13,6 +13,7 @@ and the robot's rhythm's phases: what a mode is on its body, and what its drives
 it, are downstream's (`machine.law.modal`, `machine.stack.wbc`). One row a tick. In a synthesizer's terms - a
 sequencer of notes, an oscillator, envelopes, the generator's out - docs/architecture/synth.md.
 """
+import bisect
 import math
 import os
 
@@ -108,23 +109,56 @@ def table(wire, begin, rest):
     return tab
 
 
-#: No row: nothing said, never due.
+#: No row: nothing said, never due; padded table rows carry `_UNUSED_AT` in `AT`.
+_UNUSED_AT = 1e300
 _NONE = np.zeros((1, TABLE))
 _NONE[0, AT] = math.inf
+_PAD = np.zeros(TABLE)
+_PAD[AT] = _UNUSED_AT
+#: Fixed row buckets for compiled `step` shapes (`bodied.on_shapes`).
+BUCKETS = (0, 4, 8, 16, 32, 64, 128, 256, ROWS)
+
+
+def pads():
+    """Pre-allocated padded table buffers indexed by `BUCKETS` position."""
+    return tuple(np.broadcast_to(_PAD, (cap, TABLE)).copy() for cap in BUCKETS)
+
+
+def _copy_bucket(tab, buf, idx):
+    out = buf[idx]
+    n = len(tab)
+    out[:n] = tab
+    out[n:] = _PAD
+    return out
+
+
+def _keep_tab(tab, _buf, _idx):
+    return tab
+
+
+_BUCKET_PICK = (_copy_bucket, _keep_tab)
+
+
+def bucketed(tab, buf):
+    """`tab` padded to the next fixed `BUCKETS` capacity in `buf` (unchanged on exact hits)."""
+    n = len(tab)
+    idx = bisect.bisect_left(BUCKETS, n)
+    slot = min(idx, len(BUCKETS) - 1)
+    return _BUCKET_PICK[int(idx >= len(BUCKETS)) | int(BUCKETS[slot] == n)](tab, buf, slot)
 
 
 def _shaped(st, u):
     """(its share of the way, its slope, its bend) of the blend's shape (SHAPE) at `u`."""
-    c1, c2, c3, c4, c5 = (float(c) for c in st[SHAPE])
+    c1, c2, c3, c4, c5 = st[SHAPE]
     return (u * (c1 + u * (c2 + u * (c3 + u * (c4 + u * c5)))),
             c1 + u * (2.0 * c2 + u * (3.0 * c3 + u * (4.0 * c4 + u * (5.0 * c5)))),
             2.0 * c2 + u * (6.0 * c3 + u * (12.0 * c4 + u * (20.0 * c5))))
 
 
-def _rate(st, u, span):
-    """A blend's rate at `u` of its `span`: its shape's slope while it blends, a contiguous curve's
+def _rate(st, u, span, slope):
+    """A blend's rate at `u` of its `span`: its shape's `slope` while it blends, a contiguous curve's
     (CONTIG) the Hermite's from FROM to TO, V0 to V1."""
-    line = (st[TO] - st[FROM]) / span * _shaped(st, u)[1] * (u < 1.0)
+    line = (st[TO] - st[FROM]) / span * slope * (u < 1.0)
     hermite = ((6.0 * u * u - 6.0 * u) * st[FROM] + (3.0 * u * u - 4.0 * u + 1.0) * (span * st[V0])
                + (6.0 * u - 6.0 * u * u) * st[TO] + (3.0 * u * u - 2.0 * u) * (span * st[V1])) / span
     return line + st[CONTIG] * (hermite - line)
@@ -148,36 +182,43 @@ def step(st, tab, now, dt, out):
     acceleration -228 to +98 for its -36. A blend begins at the tick that met its row (T0):
     begun at the row's own time, up to a tick earlier, the chair's rise fell in 1 of 2 runs -
     a knife edge, not a law."""
-    due = (tab[:, AT] <= now + EDGE_S) & (tab[:, AT] > now - dt + EDGE_S)
-    rank = np.where(due, np.arange(len(tab), dtype=float), -1.0)
+    valid = tab[:, AT] < _UNUSED_AT
+    due = valid & (tab[:, AT] <= now + EDGE_S) & (tab[:, AT] > now - dt + EDGE_S)
+    idx = np.arange(len(tab), dtype=float)
+    rank = np.where(due, idx, -1.0)
     top = np.max(rank, initial=-1.0)
-    hit = (due & (rank == top)).astype(float)
-    came = np.minimum(hit.sum(), 1.0)
+    hit_b = due & (rank == top)
+    came = np.minimum(hit_b.astype(float).sum(), 1.0)
     span = np.maximum(st[BLEND], dt)
-    leaving = _rate(st, np.clip((now - st[T0]) / span, 0.0, 1.0), span)
+    u0 = np.clip((now - st[T0]) / span, 0.0, 1.0)
+    leaving = _rate(st, u0, span, _shaped(st, u0)[1])
     st[V0] += came * (leaving - st[V0])
     st[FROM] += came * (st[NOW] + st[CONTIG] * (st[TO] - st[NOW]) - st[FROM])
-    st[TO] += np.minimum(hit @ tab[:, SAID], 1.0) * (hit @ tab[:, VALS] - st[TO])
+    hit_row = np.where(hit_b[:, None], tab, 0.0).sum(axis=0)
+    st[TO] += np.minimum(hit_row[SAID], 1.0) * (hit_row[VALS] - st[TO])
     st[T0] += came * (now - st[T0])
-    st[BLEND] += came * (hit @ tab[:, LERP] - st[BLEND])
-    st[SHAPE] += came * (hit @ tab[:, SHAPED] - st[SHAPE])
+    st[BLEND] += came * (hit_row[LERP] - st[BLEND])
+    st[SHAPE] += came * (hit_row[SHAPED] - st[SHAPE])
     span = np.maximum(st[BLEND], dt)
-    ahead = tab[:, AT] > now + EDGE_S
-    has = float(ahead.any())
-    rows = np.concatenate([tab, _NONE])                          # a table may be empty
-    k = int(np.argmin(np.where(np.concatenate([ahead, [False]]), rows[:, AT], math.inf)))
-    after = np.where(rows[k, SAID] > 0.5, rows[k, VALS], st[TO])
-    st[V1] += came * (has * ((after - st[FROM]) / (span + np.maximum(rows[k, LERP], dt))) - st[V1])
-    contig = has * float(abs(rows[k, AT] - (hit @ tab[:, AT] + st[BLEND])) <= dt) * float(hit @ tab[:, CURVE])
+    ahead = valid & (tab[:, AT] > now + EDGE_S)
+    best_at = np.min(np.where(ahead, tab[:, AT], math.inf), initial=math.inf)
+    is_best = ahead & (tab[:, AT] == best_at)
+    first_i = np.min(np.where(is_best, idx, math.inf), initial=math.inf)
+    nxt_b = is_best & (idx == first_i)
+    has = np.minimum(nxt_b.astype(float).sum(), 1.0)
+    nxt_row = np.where(nxt_b[:, None], tab[:, :CURVE], 0.0).sum(axis=0)
+    after = np.where(nxt_row[SAID] > 0.5, nxt_row[VALS], st[TO])
+    st[V1] += came * (has * ((after - st[FROM]) / (span + np.maximum(nxt_row[LERP], dt))) - st[V1])
+    contig = has * (np.abs(nxt_row[AT] - (hit_row[AT] + st[BLEND])) <= dt) * hit_row[CURVE]
     st[CONTIG] += came * (contig - st[CONTIG])
     u = np.clip((now - st[T0] + dt) / span, 0.0, 1.0 + st[CONTIG] * dt / span)
     p = st[NOW]
-    share, _slope, bent = _shaped(st, u)
+    share, slope, bent = _shaped(st, u)
     line = st[FROM] + (st[TO] - st[FROM]) * share
     curve = ((2.0 * u * u * u - 3.0 * u * u + 1.0) * st[FROM] + (u * u * u - 2.0 * u * u + u) * (span * st[V0])
              + (3.0 * u * u - 2.0 * u * u * u) * st[TO] + (u * u * u - u * u) * (span * st[V1]))
     p[:] = line + st[CONTIG] * (curve - line)
-    rate = _rate(st, u, span)[Z]
+    rate = _rate(st, u, span, slope)[Z]
     flat = (st[TO] - st[FROM]) / (span * span) * bent * (u < 1.0)
     bend = (flat + st[CONTIG] * (((12.0 * u - 6.0) * st[FROM] + (6.0 * u - 4.0) * (span * st[V0]) + (6.0 - 12.0 * u)
                                   * st[TO] + (6.0 * u - 2.0) * (span * st[V1])) / (span * span) - flat))[Z]
@@ -185,9 +226,10 @@ def step(st, tab, now, dt, out):
     st[THETA] = (st[THETA] + turns * dt) % math.tau
     psi = st[THETA] + p[PHASE]
     sway = p[GAIN] * p[AMP]
-    out[REF] = p[Z] + sway * libm.sin(psi)
+    s_psi = libm.sin(psi)
+    out[REF] = p[Z] + sway * s_psi
     out[RATE] = rate + sway * turns * libm.cos(psi)
-    out[ACC] = bend - sway * turns * turns * libm.sin(psi)
+    out[ACC] = bend - sway * turns * turns * s_psi
     out[KS], out[DS], out[PSI], out[SWAY] = p[K], p[D], psi, sway
     out[TURNS], out[HELD], out[YAWED] = turns, p[ZMP], p[YAW]
     out[BEND] = bend

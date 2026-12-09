@@ -21,10 +21,10 @@ import threading
 import numpy as np
 
 #: The ufuncs an elementwise tree takes, by numpy's name; power's own (`trace_np.power`).
-UFUNCS = ('add', 'subtract', 'multiply', 'divide', 'negative', 'positive', 'sign', 'maximum', 'minimum',
-          'sqrt', 'absolute', 'square', 'reciprocal', 'sin', 'cos', 'tan', 'arcsin', 'arccos', 'arctan',
-          'arctan2', 'exp', 'log', 'hypot', 'floor', 'ceil', 'greater', 'greater_equal', 'less', 'less_equal',
-          'equal', 'not_equal', 'logical_and', 'logical_or', 'logical_not', 'isnan', 'invert')
+UFUNCS = ('add', 'subtract', 'multiply', 'divide', 'negative', 'positive', 'sign', 'copysign', 'remainder',
+          'rint', 'maximum', 'minimum', 'sqrt', 'absolute', 'square', 'reciprocal', 'sin', 'cos', 'tan', 'arcsin',
+          'arccos', 'arctan', 'arctan2', 'exp', 'log', 'hypot', 'floor', 'ceil', 'greater', 'greater_equal', 'less',
+          'less_equal', 'equal', 'not_equal', 'logical_and', 'logical_or', 'logical_not', 'isnan', 'invert')
 #: Files whose frames are the tracer's, not the robot's code's (`hide`).
 _HERE = {__file__}
 
@@ -215,6 +215,11 @@ class Traced:
             return self._view(got)
         raise Untraced('a reshape numpy copies at %s' % where())
 
+    def ravel(self, order='C'):
+        if order != 'C':
+            raise Untraced('a %r ravel at %s' % (order, where()))
+        return self.reshape(-1)
+
     def __getitem__(self, key):
         _static(key)
         got = self.view[key]
@@ -250,6 +255,7 @@ class Traced:
     __sub__, __rsub__ = _binary(np.subtract)
     __mul__, __rmul__ = _binary(np.multiply)
     __truediv__, __rtruediv__ = _binary(np.divide)
+    __mod__, __rmod__ = _binary(np.remainder)
     __gt__, __lt__ = _binary(np.greater)[0], _binary(np.less)[0]
     __ge__, __le__ = _binary(np.greater_equal)[0], _binary(np.less_equal)[0]
     __eq__, __ne__ = _binary(np.equal)[0], _binary(np.not_equal)[0]

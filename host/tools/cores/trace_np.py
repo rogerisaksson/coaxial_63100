@@ -239,6 +239,22 @@ def _repeat(prog, a, repeats, axis=None):
     return result
 
 
+def _tile(prog, a, reps):
+    """np.tile by static reps: a gather through numpy's own tile of `a`'s addresses."""
+    reps = _ints(reps)
+    got = np.tile(a.view, reps)
+    result = Traced(prog, prog.buffer(owner(got), 'temp'), got)
+    prog.add('gather', result.ref(), (a.buffer, np.tile(a.ref().addresses(), reps)))
+    return result
+
+
+def _round(prog, a, decimals=0, out=None):
+    """np.round / np.around at 0 decimals: numpy's rint (round-half-to-even)."""
+    if decimals != 0 or out is not None:
+        raise Untraced('np.round with decimals %r at %s' % (decimals, where()))
+    return np.rint(a)
+
+
 def _roll(prog, a, shift, axis=None):
     """np.roll by a static shift: a gather through numpy's own roll of `a`'s addresses - of every
     axis in their flattened order, numpy's own result C-ordered."""
@@ -374,4 +390,5 @@ FUNCTIONS = {'einsum': _einsum, 'cross': _cross,
              'any': lambda prog, x, *a, **k: truth(x, 'maximum', *a, **k),
              'all': lambda prog, x, *a, **k: truth(x, 'minimum', *a, **k),
              'full_like': lambda prog, *a, **k: full_like(prog, np.full_like, *a, **k),
-             'diag': _diag, 'repeat': _repeat, 'roll': _roll, 'solve': _solve, 'inv': _inv}
+             'diag': _diag, 'repeat': _repeat, 'tile': _tile, 'roll': _roll, 'round': _round, 'around': _round,
+             'solve': _solve, 'inv': _inv}

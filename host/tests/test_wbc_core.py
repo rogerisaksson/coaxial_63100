@@ -304,15 +304,16 @@ def test_the_step_in_c_strides_as_the_steps(report, c, b, rows):
 
 
 def test_the_robots_law_in_c_is_its_python_s(report, c, b, rows):
-    """wbc_law.c, wbc_imp.c and wbc_step.c beside Python over play_moves, chair and knobbed walk."""
+    """Compiled latent.step, support.couple, impedance.ask and wbc_step.c beside Python over play_moves, chair and knobbed walk."""
     import numpy as np
-    from machine.law import impedance, latent, modal, support
+    from cores_kit import wrap_law_hooks
+    from machine.law import latent, modal, motion as law_motion
     from machine.texts import ortho
     from machine.process import worker
     from tools.cores import motion, step
     from tools.sim import scenarios
     from machine.stack import chain, wrench
-    kept, tally, chained = (motion.asked, motion.stepped, motion.coupled, step._stepped), {}, step._step_typed()[1][1]
+    kept, tally, chained = (law_motion.laid, step._stepped), {}, step._step_typed()[1][1]
 
     def check(name, got, want):
         n, bad, apart = tally.get(name, (0, 0, 0))
@@ -320,36 +321,21 @@ def test_the_robots_law_in_c_is_its_python_s(report, c, b, rows):
         near = all(np.allclose(x, w, rtol=1e-9, atol=1e-12, equal_nan=True) for x, w in zip(got, want))
         tally[name] = (n + 1, bad + int(not same), apart + int(not near))
 
-    def asked(k, ask, out, y, fr, a):
-        want = impedance.ask(out.copy(), y.copy(), fr.copy(), a.copy())
-        got = kept[0](k, ask, out, y, fr, a)
-        check('ask', (got,), (want,))
-        return got
+    def wrap_laid(g):
+        kept[0](g)
+        wrap_law_hooks(g, check)
 
-    def stepped(laid_, st, tab, now, dt, out):
-        st_w, out_w = st.copy(), out.copy()
-        latent.step(st_w, tab, now, dt, out_w)
-        got = kept[1](laid_, st, tab, now, dt, out)
-        check('latent step', (st, got), (st_w, out_w))
-        return got
-
-    def coupled(laid_, q, qd, ref_q, ref_v, eso_z, out):
-        eso_w, out_w = eso_z.copy(), out.copy()
-        dq_w = support.couple(q, qd, ref_q, ref_v, eso_w, out_w)
-        dq = kept[2](laid_, q, qd, ref_q, ref_v, eso_z, out)
-        check('coupling', (dq, eso_z, out), (dq_w, eso_w, out_w))
-        return dq
     def solved(k, fn, v, b, s, ask):
         want = chain.step(b, s, ask, step.regime()) if fn is chained else wrench.step(b, s, ask)
         load = b.load.copy()
-        got = kept[3](k, fn, v, b, s, ask)
+        got = kept[1](k, fn, v, b, s, ask)
         fields = ('tau', 'qacc', 'bears', 'over', 'borne', 'scale')
         cops = [(x, y) for x, y in zip(got['cop'], want['cop']) if x is not None and y is not None]
         nones = [np.array([x is None for x in cop], float) for cop in (got['cop'], want['cop'])]
         check('whole-body step', [np.asarray(got[f], float) for f in fields] + [b.load, nones[0]] + [x for x, _y in cops],
               [np.asarray(want[f], float) for f in fields] + [load, nones[1]] + [y for _x, y in cops])
         return got
-    motion.asked, motion.stepped, motion.coupled, step._stepped = asked, stepped, coupled, solved
+    law_motion.laid, step._stepped = wrap_laid, solved
     try:
         for name in ('play_moves', 'chair'):
             scenarios.ran(name)
@@ -360,7 +346,7 @@ def test_the_robots_law_in_c_is_its_python_s(report, c, b, rows):
         while s['g']['t'] < WALK_S:
             worker.stepped(s)
     finally:
-        motion.asked, motion.stepped, motion.coupled, step._stepped = kept
+        law_motion.laid, step._stepped = kept
     report.check('the knobs bite', s['g']['a'][modal.DUCKING][1] > 0 > s['g']['out'][latent.REF][modal.WIDTH])
     exact = motion.exact_host()
     features = getattr(getattr(getattr(np, '_core', None), '_multiarray_umath', None), '__cpu_features__', {})

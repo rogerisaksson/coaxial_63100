@@ -225,20 +225,20 @@ def _landings(y, fr, a, rot, c, flat, xi, cruise, om, turns, wide, across, reach
     hold = np.where(stood > 0.5, -1.0, a[CELL])
     # the told floor over the felt one, anchored under the standing soles: anchored at the telling,
     # its observer's height drifted 1.2 cm/s on the landing and each swing was driven under the floor
-    gap = -(((stood + TINY) / (stood.sum() + 2.0 * TINY)) @ treads.floor_at(fr[MAP_ALONG], fr[MAP_RISE], told, s_now))
+    under_now = treads.floor_at(fr[MAP_ALONG], fr[MAP_RISE], told, s_now)
+    gap = -(((stood + TINY) / (stood.sum() + 2.0 * TINY)) @ under_now)
     step_s = np.pi / np.maximum(turns, TINY)
     left_s = step_s * (1.0 - u * flying)
     apart = stride.APART_M * np.minimum(wide / (2.0 * fr[W0]), 1.0) * (1.0 - flown)
     meet = stride.meets(xi, c, flat, cruise, om, turns, wide, across, reach, apart, fr[PLANTED], rest, fr[REST_ON])
     s_meet = (meet @ xz) @ way - start
-    run = treads.footholds(fr[MAP_ALONG], fr[MAP_RISE], told, s_meet, s_meet + cruise * left_s, s_now, s_com, reach, hold, gap, cruise * step_s)[3]
+    run = treads.runs(fr[MAP_ALONG], fr[MAP_RISE], told, s_meet + cruise * left_s, s_com, reach, hold)
     cruise = np.minimum(cruise, run.min() * turns / np.pi)
     meet = stride.meets(xi, c, flat, cruise, om, turns, wide, across, reach, apart, fr[PLANTED], rest, fr[REST_ON])
     s_meet = (meet @ xz) @ way - start
     s_new, top, land, _run, a[CELL] = treads.footholds(
         fr[MAP_ALONG], fr[MAP_RISE], told, s_meet, s_meet + cruise * left_s, s_now, s_com, reach, hold, gap, cruise * step_s)
-    adj = (told > 0) * (treads.floor_at(fr[MAP_ALONG], fr[MAP_RISE], told, s_now)
-                        - treads.floor_mean(fr[MAP_ALONG], fr[MAP_RISE], told, s_com - stride.STRIDE_M, s_com))
+    adj = (told > 0) * (under_now - treads.floor_mean(fr[MAP_ALONG], fr[MAP_RISE], told, s_com - stride.STRIDE_M, s_com))
     meet = meet + ((s_new - s_meet)[:, None] * way[None, :]) @ xz.T
     over = poise.clip((y[LOWEST] - fr[FLOOR] - top) / CLEAR_M, 0.0, 1.0)
     # each sole's landing and its aim this pass (`stride.guarded`), told in the ask

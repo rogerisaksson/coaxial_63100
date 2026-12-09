@@ -242,6 +242,9 @@ def on_shapes(fn, name, inputs, fresh=2, seed=1, sources=None, body=None):
     return Shaped((fn, name, list(inputs), body, fresh, seed, sources))
 
 
+_NDA = np.ndarray
+
+
 class Shaped(dict):
 
     """A Compiled by its inputs' shapes, named by them; `part` the one called last, its C and its last."""
@@ -251,12 +254,15 @@ class Shaped(dict):
     def __init__(self, at):
         super().__init__()
         self.at, self.part = at, None
+        self._inputs = tuple(at[2])
         for key in kept.shapes(at):
             self._ensure(key)
 
     def __call__(self, *args, paced=True):
-        part = self.part = self.get(tuple([getattr(args[k], 'shape', ()) for k in self.at[2]])) or self._part(args)
-        return part(*args, paced=paced)
+        key = tuple([args[k].shape if type(args[k]) is _NDA else (args[k].shape if hasattr(args[k], 'shape') else ())
+                     for k in self._inputs])
+        part = self.part = self.get(key) or self._part(args)
+        return part(*args) if paced else part(*args, paced=False)
 
     def wait(self, *args):
         """Built and held at `args`' shapes now: their C (Bound), or why it stays numpy raised."""
@@ -270,7 +276,8 @@ class Shaped(dict):
         return self[key]
 
     def _part(self, args):
-        key = tuple([getattr(args[k], 'shape', ()) for k in self.at[2]])
+        key = tuple([args[k].shape if type(args[k]) is _NDA else (args[k].shape if hasattr(args[k], 'shape') else ())
+                     for k in self._inputs])
         if key not in self:
             kept.keep_shape(self.at, key)
         self.part = self._ensure(key)

@@ -309,3 +309,22 @@ the two hundred before these: [DONE_1-50](DONE_1-50.md),
     `test_errands` 21/21, `test_leap` 23/23, `test_scenarios` 40/40,
     `test_wbc_core` 32/32, `test_wrench` 21/21, `test_borne` 7/7, `test_ported`
     17/17, `test_tick` 6/6, `test_quick` 12/12).
+50. The robot's law compiled from its Python (`tools/cores/trace.py`,
+    `tools/cores/trace_np.py`, `tools/cores/emit.py`, `tools/cores/bodied.py`,
+    `machine/law/latent.py`, `machine/law/treads.py`, `machine/law/impedance.py`,
+    `machine/law/poise.py`, `machine/law/posed.py`, `machine/law/stride.py`,
+    `machine/law/swing.py`, `machine/senses/borne.py`, `machine/law/motion.py`,
+    `tools/cores/motion.py`): extended the numpy-to-C11 tracer with `copysign`,
+    `remainder`, `rint`/`round`, `tile` and `.ravel()`, added fixed-shape
+    bucketed table padding (`latent.BUCKETS`) and branchless tread selection,
+    optimized `bodied.Shaped.__call__`, and wired `latent.step`,
+    `support.couple` and `impedance.ask` through `tools.cores.bodied` while
+    retiring the superseded hand ports (`wbc_law.c`, `wbc_law.h`, `wbc_imp.c`,
+    `wbc_latched.c`, `wbc_poses.c`, `wbc_swing.c`, `wbc_floor.c`,
+    `wbc_stride.h`, and unused helpers in `wbc_poise.c`/`wbc_stride.c`); all
+    three match Python bit for bit and run faster than the hand ports (`couple`
+    1.11 vs 2.80 us, `latent` 2.98 vs 3.55 us, `impedance` 8.77 vs 8.97 us;
+    `test_compiled` 34/34, `test_wbc_core` 32/32, `test_tick` 6/6,
+    `test_vectorized` 5/5, `test_ortho` 34/34, `test_ortho_texts` 27/27,
+    `test_structure` 3 607/3 607, `test_wasd` 30/30, `test_errands` 21/21,
+    `test_scenarios` 40/40).

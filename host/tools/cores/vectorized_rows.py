@@ -86,11 +86,6 @@ ROWS = {
             'taken': (4,),
             'wbc_cone_bounded': (4,),
         },
-        'wbc_floor.c': {
-            'floor_area': (1,),
-            'wbc_imp_floor_at': (1,),
-            'wbc_imp_landings': (2,),
-        },
         'wbc_gmo.c': {
             'accelerations': (2,),
             'along': (1,),
@@ -117,15 +112,8 @@ ROWS = {
         'wbc_hull.c': {
             'wbc_hull': (2,),
         },
-        'wbc_imp.c': {
-            'wbc_imp_ask': (21,),
-        },
         'wbc_inekf.c': {
             'wbc_inekf_laid': (1,),
-        },
-        'wbc_law.c': {
-            'wbc_law_couple': (3,),
-            'wbc_law_latent': (8,),
         },
         'wbc_libm.c': {
             'lm_reduce_far': (1,),
@@ -163,13 +151,6 @@ ROWS = {
         },
         'wbc_patch.c': {
             'wbc_patch_rows': (4,),
-        },
-        'wbc_poise.c': {
-            'spanned_of': (1,),
-            'wbc_imp_spanned': (1,),
-        },
-        'wbc_poses.c': {
-            'wbc_imp_poses': (2,),
         },
         'wbc_qp.c': {
             'dual': (6,),
@@ -236,21 +217,12 @@ ROWS = {
             'torques': (3,),
         },
         'wbc_stride.c': {
-            'wbc_imp_goes': (1,),
-            'wbc_imp_heels': (1,),
-            'wbc_imp_lates': (1,),
             'wbc_imp_pitched': (1,),
             'wbc_imp_reading': (4,),
-            'wbc_imp_rocks': (1,),
             'wbc_imp_under': (1,),
-            'wbc_imp_vaults': (1,),
         },
         'wbc_surety.c': {
             'wbc_imp_surety': (2,),
-        },
-        'wbc_swing.c': {
-            'wbc_imp_rested': (2,),
-            'wbc_imp_swings': (4,),
         },
         'wbc_touch.c': {
             'wbc_touch_step': (6,),
@@ -368,11 +340,6 @@ ROWS = {
             'taken': (3, 3),
             'wbc_cone_bounded': (4, 4),
         },
-        'wbc_floor.c': {
-            'floor_area': (1, 1),
-            'wbc_imp_floor_at': (1, 1),
-            'wbc_imp_interp': (1, 1),
-        },
         'wbc_gmo.c': {
             'accelerations': (2, 2),
             'along': (1, 1),
@@ -400,15 +367,8 @@ ROWS = {
         'wbc_hull.c': {
             'wbc_hull': (2, 2),
         },
-        'wbc_imp.c': {
-            'wbc_imp_ask': (16, 16),
-        },
         'wbc_inekf.c': {
             'wbc_inekf_laid': (3, 3),
-        },
-        'wbc_law.c': {
-            'wbc_law_couple': (3, 3),
-            'wbc_law_latent': (8, 8),
         },
         'wbc_libm.c': {
             'lm_reduce_run': (1, 1),
@@ -448,13 +408,6 @@ ROWS = {
         },
         'wbc_patch.c': {
             'wbc_patch_rows': (4, 4),
-        },
-        'wbc_poise.c': {
-            'spanned_of': (1, 1),
-            'wbc_imp_spanned': (1, 1),
-        },
-        'wbc_poses.c': {
-            'wbc_imp_poses': (2, 2),
         },
         'wbc_qp.c': {
             'dual': (4, 4),
@@ -521,16 +474,10 @@ ROWS = {
             'torques': (3, 3),
         },
         'wbc_stride.c': {
-            'wbc_imp_heels': (1, 1),
             'wbc_imp_reading': (4, 4),
-            'wbc_imp_vaults': (1, 1),
         },
         'wbc_surety.c': {
             'wbc_imp_surety': (1, 1),
-        },
-        'wbc_swing.c': {
-            'wbc_imp_rested': (1, 1),
-            'wbc_imp_swings': (4, 4),
         },
         'wbc_touch.c': {
             'wbc_touch_step': (5, 5),
@@ -645,12 +592,6 @@ ROWS = {
             'taken': (4, 4, 4),
             'wbc_cone_bounded': (4, 4, 4),
         },
-        'wbc_floor.c': {
-            'floor_area': (1, 1, 1),
-            'wbc_imp_floor_at': (1, 1, 1),
-            'wbc_imp_interp': (0, 1, 1),
-            'wbc_imp_landings': (2, 2, 2),
-        },
         'wbc_gmo.c': {
             'accelerations': (2, 2, 2),
             'along': (1, 1, 1),
@@ -678,15 +619,8 @@ ROWS = {
         'wbc_hull.c': {
             'wbc_hull': (2, 2, 2),
         },
-        'wbc_imp.c': {
-            'wbc_imp_ask': (21, 21, 21),
-        },
         'wbc_inekf.c': {
             'wbc_inekf_laid': (3, 3, 3),
-        },
-        'wbc_law.c': {
-            'wbc_law_couple': (3, 3, 3),
-            'wbc_law_latent': (10, 10, 10),
         },
         'wbc_libm.c': {
             'lm_reduce_run': (1, 1, 1),
@@ -728,13 +662,6 @@ ROWS = {
         },
         'wbc_patch.c': {
             'wbc_patch_rows': (4, 4, 4),
-        },
-        'wbc_poise.c': {
-            'spanned_of': (1, 1, 1),
-            'wbc_imp_spanned': (1, 1, 1),
-        },
-        'wbc_poses.c': {
-            'wbc_imp_poses': (2, 2, 2),
         },
         'wbc_qp.c': {
             'dual': (5, 5, 6),
@@ -803,22 +730,12 @@ ROWS = {
             'torques': (3, 3, 3),
         },
         'wbc_stride.c': {
-            'wbc_imp_goes': (1, 1, 1),
-            'wbc_imp_heels': (1, 1, 1),
-            'wbc_imp_hurried': (1, 1, 1),
-            'wbc_imp_lates': (1, 1, 1),
             'wbc_imp_pitched': (1, 1, 1),
             'wbc_imp_reading': (4, 4, 4),
-            'wbc_imp_rocks': (1, 1, 1),
             'wbc_imp_under': (1, 1, 1),
-            'wbc_imp_vaults': (1, 1, 1),
         },
         'wbc_surety.c': {
             'wbc_imp_surety': (3, 3, 3),
-        },
-        'wbc_swing.c': {
-            'wbc_imp_rested': (1, 1, 1),
-            'wbc_imp_swings': (5, 5, 5),
         },
         'wbc_touch.c': {
             'wbc_touch_step': (6, 6, 6),
@@ -934,12 +851,6 @@ ROWS = {
             'taken': (4, 4, 4),
             'wbc_cone_bounded': (4, 4, 4),
         },
-        'wbc_floor.c': {
-            'floor_area': (1, 1, 1),
-            'wbc_imp_floor_at': (1, 1, 1),
-            'wbc_imp_interp': (0, 1, 1),
-            'wbc_imp_landings': (2, 2, 2),
-        },
         'wbc_gmo.c': {
             'accelerations': (2, 2, 2),
             'along': (1, 1, 1),
@@ -968,15 +879,8 @@ ROWS = {
         'wbc_hull.c': {
             'wbc_hull': (2, 2, 2),
         },
-        'wbc_imp.c': {
-            'wbc_imp_ask': (21, 21, 21),
-        },
         'wbc_inekf.c': {
             'wbc_inekf_laid': (3, 3, 3),
-        },
-        'wbc_law.c': {
-            'wbc_law_couple': (2, 2, 2),
-            'wbc_law_latent': (10, 10, 10),
         },
         'wbc_libm.c': {
             'lm_reduce_run': (1, 1, 1),
@@ -1018,13 +922,6 @@ ROWS = {
         },
         'wbc_patch.c': {
             'wbc_patch_rows': (4, 4, 4),
-        },
-        'wbc_poise.c': {
-            'spanned_of': (1, 1, 1),
-            'wbc_imp_spanned': (1, 1, 1),
-        },
-        'wbc_poses.c': {
-            'wbc_imp_poses': (2, 2, 2),
         },
         'wbc_qp.c': {
             'dual': (5, 5, 6),
@@ -1093,22 +990,12 @@ ROWS = {
             'torques': (3, 3, 3),
         },
         'wbc_stride.c': {
-            'wbc_imp_goes': (1, 1, 1),
-            'wbc_imp_heels': (1, 1, 1),
-            'wbc_imp_hurried': (1, 1, 1),
-            'wbc_imp_lates': (1, 1, 1),
             'wbc_imp_pitched': (1, 1, 1),
             'wbc_imp_reading': (4, 4, 4),
-            'wbc_imp_rocks': (1, 1, 1),
             'wbc_imp_under': (1, 1, 1),
-            'wbc_imp_vaults': (1, 1, 1),
         },
         'wbc_surety.c': {
             'wbc_imp_surety': (3, 3, 3),
-        },
-        'wbc_swing.c': {
-            'wbc_imp_rested': (1, 1, 1),
-            'wbc_imp_swings': (5, 5, 5),
         },
         'wbc_touch.c': {
             'wbc_touch_step': (6, 6, 6),

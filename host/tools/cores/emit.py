@@ -29,7 +29,8 @@ from tools.cores.trace import Ref, Untraced
 #: npy_pow), 'power0' numpy's power at an exponent of stride 0 (`trace_np.power`); 'own_sin' and its like the
 #: robot's own libm's (`trace_np.own`: wbc_libm.h's, where 'sin' is the platform's).
 C_OF = {'add': '(%s + %s)', 'subtract': '(%s - %s)', 'multiply': '(%s * %s)', 'divide': '(%s / %s)',
-        'negative': '(-%s)', 'positive': '(%s)', 'sign': 'npsign(%s)', 'maximum': 'npmaximum(%s, %s)',
+        'negative': '(-%s)', 'positive': '(%s)', 'sign': 'npsign(%s)', 'copysign': 'copysign(%s, %s)',
+        'remainder': 'npmod(%s, %s)', 'rint': 'rint(%s)', 'maximum': 'npmaximum(%s, %s)',
         'minimum': 'npminimum(%s, %s)', 'sqrt': 'sqrt(%s)', 'absolute': 'fabs(%s)', 'square': '(%s * %s)',
         'reciprocal': '(1.0 / %s)', 'power': 'pow(%s, %s)', 'power0': 'nppow(%s, %s)',
         'sin': 'sin(%s)', 'cos': 'cos(%s)', 'tan': 'tan(%s)', 'arcsin': 'asin(%s)', 'arccos': 'acos(%s)',

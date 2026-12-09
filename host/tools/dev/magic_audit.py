@@ -67,10 +67,7 @@ EXEMPT_C = frozenset({
     'drive/src/drive_math.c',
     'thermal/src/thermal.c',
     'wbc/src/wbc_blas.c',
-    'wbc/src/wbc_imp.c',
-    'wbc/src/wbc_law.c',
     'wbc/src/wbc_libm.c',
-    'wbc/src/wbc_stride.c',
     'world/src/world_sto.c',
 })
 

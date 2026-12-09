@@ -6,12 +6,6 @@
   stand; a link's inertia about its centre as built under a correction.
   DOD: the tree's campaign on emulated boards end to end; a bench drive on
   COM4; a link's tensor corrected under a body's constraints.
-- **The robot's law compiled from its Python** (asked): numpy's own steps
-  traced on its arrays, emitted in C11 on `wbc_np.h`'s primitives at its
-  layout and held bit for bit as built (`tools.cores.held`); the rest of
-  its law ported by hand (`tools.cores.motion`). DOD: latent.step,
-  support.couple and impedance.ask generated, bit for bit, as fast as
-  their ports.
 - **The crafts' laws compiled from their Python** (asked): the
   helicopter's, the aerobat's and the ornithopter's `Core.step`, scalar
   Python the numpy tracer refuses (dicts, attributes, branches, a

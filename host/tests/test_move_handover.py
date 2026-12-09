@@ -52,13 +52,13 @@ def test_warm_move_bank_and_reset_keep_slots(report):
 
 
 def test_latent_multi_row_collision_atomic_in_c_and_python(report):
-    """Colliding latent rows inside one `dt = 2 ms` tick fire at most once in both Python and C11."""
+    """Colliding latent rows inside one `dt = 2 ms` tick fire at most once in both Python and compiled C11."""
     import numpy as np
     from machine.law import latent
     from machine.texts import ortho
-    from tools.cores import motion as c_motion
+    from tools.cores import bodied
 
-    c_law = c_motion.latent_laid()
+    c_step = bodied.on_shapes(latent.step, 'latent', (0, 1, 2, 3, 4))
     rest = np.zeros(latent.P)
     rest[latent.K.start:latent.K.start + latent.N] = 100.0
     rest[latent.D.start:latent.D.start + latent.N] = 10.0
@@ -73,15 +73,17 @@ def test_latent_multi_row_collision_atomic_in_c_and_python(report):
     tab[:, latent.LERP] = 0.001
     tab[:, latent.SHAPED] = latent.SHAPES[0]
 
+    tab_b = latent.bucketed(tab, latent.pads())
     st_py, st_c = latent.state(rest), latent.state(rest)
     out_py, out_c = np.zeros(latent.OUT), np.zeros(latent.OUT)
-    latent.step(st_py, tab, 1.0015, 0.002, out_py)
-    c_motion.stepped(c_law, st_c, tab, 1.0015, 0.002, out_c)
+    c_step.wait(st_c.copy(), tab_b, 1.0015, 0.002, out_c.copy())
+    latent.step(st_py, tab_b, 1.0015, 0.002, out_py)
+    c_step(st_c, tab_b, 1.0015, 0.002, out_c)
     man_py = out_py[latent.MANIFOLDED]
     man_c = out_c[latent.MANIFOLDED]
     diff = float(np.max(np.abs(out_py - out_c)))
     report.check('multi-row collision selects latest row bit-exact in Python and C11',
-                 diff == 0.0 and abs(float(man_c[1]) - 1.0) < 1e-12
+                 diff == 0.0 and c_step.c is not None and abs(float(man_c[1]) - 1.0) < 1e-12
                  and float(man_c.sum()) <= 1.0 + 1e-12 and float(man_c[ortho.PALMAR]) == 0.0,
                  'diff=%.2e man_c=%s' % (diff, [round(float(x), 4) for x in man_c]))
 

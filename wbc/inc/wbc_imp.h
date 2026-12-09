@@ -1,6 +1,6 @@
-/** wbc_imp.h - the robot's modes' springs on its body in C (wbc_imp.c, wbc_stride.c, wbc_poise.c): machine.law.impedance's
-    ask, with machine.law.modal's reading, machine.law.poise, machine.law.stride and flight.standing under it,
-    numpy's arithmetic operation for operation (wbc_np.h). Portable C11, the host's alone. */
+/** wbc_imp.h - shared ask layout and modal reading helpers in C (wbc_stride.c, wbc_poise.c), used by
+    wbc_surety.c, wbc_touch.c, wbc_twist.c and wbc_wait.c (numpy's arithmetic operation for operation, wbc_np.h).
+    Portable C11, the host's alone. */
 #ifndef WBC_IMP_H
 #define WBC_IMP_H
 
@@ -50,10 +50,6 @@ typedef struct
   wbc_blas_t    blas;
 } wbc_imp_t;
 
-/** `a`, the loop's ask this pass: latent.step's `out` rendered on the robot as it is sensed (`y`,
-    `fr`), `a` the pass before's in and this one's out (machine.law.impedance.ask). */
-void wbc_imp_ask(const wbc_imp_t *k, const double *out, const double *y, const double *fr, double *a);
-
 /** machine.law.modal.reading: the robot's modes `z` and their rates `zd` as it is, the soles
     in `stance` its standing ones; its legs (each hip from its ankle (2, 3), its
     length, that's rate), the robot's turns and their rates (3, 2). */
@@ -63,52 +59,16 @@ void wbc_imp_reading(const wbc_imp_t *k, const double *y, const double *fr, cons
 
 /** machine.law.modal.shortened: the robot's axial compression and its rate; under: the floor under
     each sole's middle, its rise along the robot's way returned; each sole's share of those that
-    stand. */
+    stand; pitched: each sole's floor pitch. */
 void   wbc_imp_shortened(const wbc_imp_t *k, const double len[2], const double rate[2], const double *fr,
                          const double stance[2], double axial[2]);
 double wbc_imp_under(const wbc_imp_t *k, const double *y, const double *fr, const double stance[2], double floors[2]);
-/** machine.senses.borne.latched (wbc_latched.c): the robot's support off its soles, 0 or 1, on its
-    comparator kept in `a`, its box's low and high corners along and across in the robot's way's frame (`rot`). */
-double wbc_imp_latched(const wbc_imp_t *k, const double *y, const double *fr, const double *rot, double *a,
-                       double lo[2], double hi[2]);
-/** What the robot asks of it: its modes' reference, rate, acceleration, springs and dampers. */
-typedef struct
-{
-  double ref[WBC_IMP_N], rate[WBC_IMP_N], acc[WBC_IMP_N], kp[WBC_IMP_N], kd[WBC_IMP_N];
-  double hands[WBC_IMP_N * 6];
-} wbc_imp_said_t;
-
-/** machine.law.posed.posed (wbc_poses.c): the robot's turns, its arms and its knees into `a`; `z` its modes
-    as it is, `up` how far each sole is asked up, `folds` which soles' knees are asked a fold, `still` its
-    rhythm's. */
-void wbc_imp_poses(const wbc_imp_t *k, const double *out, const double *y, const double *fr, double *a,
-                   const double *z, const wbc_imp_said_t *s, const double turn[3][2],
-                   const double rates[3][2], const double up[2], const double folds[2], double still);
-
-/** machine.law.swing.free and rested (wbc_swing.c). */
-void wbc_imp_swings(const wbc_imp_t *k, const double *y, const double *fr, const double v[3], double om,
-                    const double shod[2][3], const double floors[2], double rise, const wbc_imp_said_t *s,
-                    const double clear[3][2], const double stance[2], double cruise, double grounded, double propped,
-                    double got[2][3], double frame[3][3]);
-void wbc_imp_rested(const wbc_imp_t *k, const wbc_imp_said_t *s, const double *out, double grounded, const double aloft[2],
-                    const double limbs[2], const double floors[2], const double *y, const double shod[2][3],
-                    const double *rot, double *a);
 void   wbc_imp_shares(const wbc_imp_t *k, const double stance[2], double bears[2]);
+void   wbc_imp_pitched(const wbc_imp_t *k, const double ground[2], double pitched[2]);
 
 /** machine.law.poise.boxes: each sole's box (low, high; along, across) round its middle `flat`. */
 void wbc_imp_boxes(const wbc_imp_t *k, const double flat[2][2], const double edge[2], const double tilt[2],
                    double low[2][2], double high[2][2]);
-
-/** machine.law.poise.spanned: lo to hi grown over prop (low, high) as far as `by` has it. */
-void wbc_imp_spanned(const double lo[2], const double hi[2], const double plo[2], const double phi[2], double by,
-                     double slo[2], double shi[2]);
-
-/** machine.law.poise.stands: which soles stand, the robot's ZMP into `zmp`. `beat` sweep, off,
-    flying, toes; `bears` loads, over, felt; `prop` its low, high and how far. */
-void wbc_imp_stands(const wbc_imp_t *k, double zmp[2], const double xi[2], const double low[2][2],
-                    const double high[2][2], double om, double held, const double up[2], int swaying,
-                    const double beat[4][2], const double bears[3][2], double rising, double borne,
-                    const double stood[2], const double prop[2][2], double by, double driven, double stance[2]);
 
 /** machine.law.surety.field's reading of the robot's law's arrays, laid once: machine.senses.edge's
     offsets in y_in, machine.law.latent's in st and out, the arrays themselves. */

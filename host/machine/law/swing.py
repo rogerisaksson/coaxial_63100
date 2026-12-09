@@ -59,7 +59,7 @@ def free(y, fr, at, said, clear, stance, cruise, grounded, propped):
                      np.einsum('nia,n->ia', hands, rate) - speed, np.einsum('nia,n->ia', hands, acc)])
     off3[:, :, UP] += clear
     bears = (stance + TINY) / (stance.sum() + 2.0 * TINY)
-    off3 = off3 - stood * BETWEEN * (bears @ off3)[:, None, :]
+    off3 = off3 - stood * BETWEEN * (bears[0] * off3[:, 0] + bears[1] * off3[:, 1])[:, None, :]
     aloft = stood * (1.0 - stance)
     along = (soles @ rot.T)[:, ALONG]
     off3[0, :, UP] -= aloft * (bears @ (soles[:, 1] - y[LOWEST]) - rise * (along - bears @ along))

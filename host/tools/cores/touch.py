@@ -1,6 +1,6 @@
 """The robot's touch's filter in C through ctypes (wbc_touch.c), its python's bit for bit.
 
-    k, ask = motion.laid()
+    k = motion.laid()
     step = touch.laid(k, y_in, xmat, xpos, ids, tips, y, fr, a, st, out, rest, state)    # machine.senses.touch.stepped
     twist = step(asked, twist, tw_on, heading, dt, vel)       # a pass: out, a and state in place, the robot's twist back
 """

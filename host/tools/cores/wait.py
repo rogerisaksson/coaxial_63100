@@ -1,6 +1,6 @@
 """The rows of the robot's table that wait or wake it, in C through ctypes (wbc_wait.c), bit for bit.
 
-    k, ask = motion.laid()
+    k = motion.laid()
     waits = wait.laid(k, a, out, y, fr, st)                      # machine.law.waits.held_rows, risen_rows, woken_rows
     shift, first, held_s = waits.held(tab, t, dt, held_s)        # tab's times shifted in place
     shift, first, prop_until = waits.risen(tab, t, dt, prop_until)

@@ -1,6 +1,6 @@
 """The robot's surety field in C through ctypes (wbc_surety.c), its python's bit for bit.
 
-    k, ask = motion.laid()
+    k = motion.laid()
     field = surety.laid(k, y_in, y, fr, a, st, out)    # surety.field of them, laid once
     cur, vec = field(prev, dt, ct, t)                  # the field dt s on from prev; vec its (5,)
 """
