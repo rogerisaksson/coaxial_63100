@@ -44,21 +44,28 @@ class Serial(SerialBase):
         return self._limb.seconds()
 
     def close(self):
-        if getattr(self, 'is_open', False) and hasattr(self, '_limb'):
-            self._limb.detach()
+        was_open = getattr(self, 'is_open', False)
         self.is_open = False
+        if was_open and hasattr(self, '_limb'):
+            self._limb.detach()
 
     def _reconfigure_port(self, force_update=False):
         pass
 
     @property
     def in_waiting(self):
+        if not self.is_open:
+            raise serial.PortNotOpenError()
         self._answer += self._limb.take()
         return len(self._answer)
 
     def read(self, size=1):
+        if not self.is_open:
+            raise serial.PortNotOpenError()
         deadline = time.monotonic() + (self.timeout if self.timeout is not None else 1e9)
         while True:
+            if not self.is_open:
+                raise serial.PortNotOpenError()
             self._answer += self._limb.take()
             if len(self._answer) >= size or time.monotonic() >= deadline:
                 got, self._answer = bytes(self._answer[:size]), self._answer[size:]
@@ -66,11 +73,15 @@ class Serial(SerialBase):
             time.sleep(native.PACE_S)
 
     def write(self, data):
+        if not self.is_open:
+            raise serial.PortNotOpenError()
         data = bytes(data)
         self._limb.send(data)
         return len(data)
 
     def reset_input_buffer(self):
+        if not self.is_open:
+            raise serial.PortNotOpenError()
         self._limb.take()
         self._answer = bytearray()
 

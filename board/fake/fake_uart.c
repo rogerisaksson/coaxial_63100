@@ -105,12 +105,12 @@ void fake_console_poll(void)
 /* One pass of main()'s loop, as far as the fake builds it. */
 void fake_loop(void)
 {
+  link_poll();
   if (!link_busy())
   {
     Board_DaqPoll();
     Board_ThermalPoll();
   }
-  link_poll();
   fake_console_poll();
 }
 

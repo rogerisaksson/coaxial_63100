@@ -172,6 +172,7 @@ class Coaxial63100(Task, TaskStream, Acquisition):
         self._done_seen = 0
         self._cursor = 0
         self._lost = 0
+        self._on_close = []
 
     # -- opening and closing --------------------------------------------
 
@@ -372,6 +373,9 @@ class Coaxial63100(Task, TaskStream, Acquisition):
 
     def close(self):
         """Everything this session started, undone."""
+        while self._on_close:
+            with suppress(Exception):
+                self._on_close.pop()()
         if self._board is not None:
             # One try per step.
             for step in (self.stop, self._release_stage, self._release_afe):

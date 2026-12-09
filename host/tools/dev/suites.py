@@ -432,8 +432,10 @@ ALONE = (BENCH, PACE, CONFORMANCE, LIVE)
 #: Suites that hold a board to the wall's time, a page drawing beside it: alone where the host
 #: has four batons or fewer - CI's runner stood native's attitude page 4.7-8.3 s beside the
 #: others while it drew on; the rotor demo's switches spent 16.3 % of their
-#: margin where 20 is asked, a walking suite beside it (CI).
-REAL_TIME = (NATIVE, NATIVE_BODY, NATIVE_HEAT, NATIVE_SYSID, QUAD_PAGE, 'test_views_demo.py')
+#: margin where 20 is asked, a walking suite beside it (CI); a flight apart paced to the wall
+#: dropped to 1.04-1.14 s of 1.5 s beside sharded mirrors and atlas on two cores.
+REAL_TIME = (NATIVE, NATIVE_BODY, NATIVE_HEAT, NATIVE_SYSID, QUAD_PAGE, 'test_views_demo.py',
+             'test_views_flying.py')
 
 #: Suites that may reach the board's port: one at a time, beside the rest.
 PORT = ('test_mcp.py', 'test_parity.py')

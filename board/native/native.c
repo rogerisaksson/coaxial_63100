@@ -602,6 +602,7 @@ static void native_loop(void)
   native_sto_to();
   Board_StoKeepalive();
   Board_PowerPoll();
+  link_poll();
   if (!link_busy())
   {
     Board_ImuPoll();

@@ -4,7 +4,6 @@ Read off the gate drivers' state by a watcher on the view's rig: lit while the m
 heard, the chain releases FAULTOUT (PE15) and the drivers are supplied; otherwise dim, with why.
 """
 import threading
-import time
 from contextlib import suppress
 
 from rich.text import Text
@@ -21,14 +20,28 @@ SEEN = {'state': None}
 
 
 def watch(rig):
-    """Read the chain every EVERY_S while `rig` is open."""
+    """Read the chain every EVERY_S while `rig` is open; stopped and joined on `rig.close()`."""
+    stop = threading.Event()
+
     def run():
-        while rig.session is not None:
+        while not stop.is_set() and rig.session is not None:
             with suppress(RigError, OSError, AttributeError, KeyError):
                 SEEN['state'] = rig.board.gate_drivers.state()
-            time.sleep(EVERY_S)
+            stop.wait(EVERY_S)
         SEEN['state'] = None
-    threading.Thread(target=run, name='sto watch', daemon=True).start()
+
+    thread = threading.Thread(target=run, name='sto watch', daemon=True)
+
+    def halt():
+        stop.set()
+        if thread.is_alive() and threading.current_thread() is not thread:
+            thread.join(2.0)
+
+    on_close = getattr(rig, '_on_close', None)
+    if isinstance(on_close, list):
+        on_close.append(halt)
+    thread.start()
+    return halt
 
 
 def flag(state):
