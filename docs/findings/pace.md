@@ -78,7 +78,7 @@ tiers by the machine ([body](body.md), [emulation](emulation.md),
   the machine (`modes.TIERS`, said at boot; the BUSES box's row, the robot's
   headroom from `apart.paced`'s time stepped against the wall's): on 16 cores
   the robot's 27 boards in-process; native would take 3.0 and fit once the
-  robot's body is wired to it (todo/host.md); Renode 113.
+  robot's body is wired to it (DONE.md); Renode 113.
 - The robot's touch's filter in C (`wbc_touch.c`, `tools.cores.touch`; its
   memory one array, `touch.laid`, where seven keys of `g` were): bit for bit at
   4 001 passes of the robot's law over 12 s of its walk, 120 -> 9.5 us a

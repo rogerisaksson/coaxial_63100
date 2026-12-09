@@ -37,5 +37,5 @@ under [Subjects](#subjects).
 | The 32 base moves: each on the robot's loop, as its texts, or a gap with its prerequisite | [todo/moves.md](todo/moves.md) |
 | The bench: what the board has still to show | [todo/bench.md](todo/bench.md) |
 | Flight pages: the crafts' laws, courses and props, the aerobat in wind and its landing | [todo/flight.md](todo/flight.md) |
-| Host: CI, the robot's loop's cost and branches, the robot's law and the crafts' compiled, native://, identification, the papers, the buses, the prompt | [todo/host.md](todo/host.md) |
+| Host: no open items (retired to DONE.md; physical COM4 bench work in bench.md) | [todo/host.md](todo/host.md) |
 | The robot's wayfinder: its dock and its way round its things, planned apart | [todo/wayfinder.md](todo/wayfinder.md) |

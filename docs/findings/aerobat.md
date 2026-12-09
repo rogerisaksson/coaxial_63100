@@ -287,3 +287,12 @@ up at rest).
   ROTATE_M_S` eliminates the high-speed rollout relaunch (-0.40 m/s still-air
   touchdown; -0.25 to -0.35 m/s and 0.20-0.39 m off centreline across 11
   completed gusty landings).
+- Spent-pack landing across the full quad card (`aerobatics.fly` inverted/high
+  abort plus geometric propeller-tip clearance cap in `aerokin.step` from
+  `(h + DISC_M - DISC_HALF_M) / quad.reach()`): previously cutting power during
+  the low 0.45 m `orbit` or `unwind` (t = 16.25 s, 35.75 s) banked to 37-41 deg
+  while homing during `descend` and dipped a rotor tip into the floor at
+  h = 0.204 m. Bounding low-altitude lateral pull by the frame's own disc-tip
+  geometry clears all 226/226 `spent_at` cuts across the 52.02 s card (0.25 s
+  grid plus every stunt's peak tilt, start and midpoint) with zero floor
+  strikes (`test_quad` 26/26, `test_aerobat` 11/11).

@@ -286,14 +286,15 @@ def test_so3_observer_and_inverted_abort(report):
     import test_quad
     check_so3_observer_and_smooth(report)
     full, inv = test_quad.flown(), []
-    for kind in ('roll', 'flip'):
+    for kind, min_tilt in (('roll', 170.0), ('flip', 170.0), ('orbit', 20.0), ('unwind', 20.0)):
         cut = test_quad.flown(spent_at=max((r for r in full if r['name'] == kind), key=lambda r: r['tilt'])['t'])
         idx = next((i for i, r in enumerate(cut) if r['flat']), len(cut))
         way = [r for r in cut[idx:] if r['name'] in ('descend', 'land')]
-        inv.append((cut[idx - 1]['name'] == kind and cut[idx - 1]['tilt'] > 170.0,
+        inv.append((cut[idx - 1]['name'] == kind and cut[idx - 1]['tilt'] > min_tilt,
+                    all(r['hit'] is None for r in cut),
                     min(r['h'] for r in way if r['name'] == 'descend') >= quad.FLOOR_M - 0.02,
                     abs(way[-1]['h']) <= 0.005 and abs(way[-1]['v']) <= 0.05))
-    report.check('spent upside-down in the roll and the flip, the quad rights along its spin and lands still',
+    report.check('spent upside-down in roll/flip or low-banked in orbit/unwind, the quad lands with no strike',
                  all(all(row) for row in inv), str(inv))
 
 

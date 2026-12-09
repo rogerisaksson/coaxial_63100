@@ -46,7 +46,7 @@ def flown(share=1.0, base=False, spent_at=None):
                      'tilt': math.degrees(math.acos(max(-1.0, min(1.0, float(state['turn'][1][1]))))),
                      'heading': heading,
                      'thrust': sum(quad.K_THRUST * w * w for w in flight.w), 'least': min(flight.w),
-                     'spin': tuple(abs(float(s)) for s in state['spin']), 'flat': flat})
+                     'spin': tuple(abs(float(s)) for s in state['spin']), 'flat': flat, 'hit': flight.sky.hit})
         t += 0.01
     return tuple(rows)
 

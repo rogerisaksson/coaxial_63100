@@ -12,9 +12,6 @@
   and turbulent winds - its knife pass, its final, its course, before the
   deck and on it. DOD: the aerobat's page on the tour and in kept winds,
   none struck.
-- **A spent pack mid-turn-over** (aerobat.md): the quad's pack spent in
-  its roll or its flip, its way down begins upside down and strikes. DOD:
-  the quad's pack spent anywhere on its card, the quad lands.
 - **The courses on what the crafts have** (aerobat.md): the quad's course
   is planned on a fixed share of its pull (`course.PULL`), the
   helicopter's and the ornithopter's on 2.2 g (`course.TWIN_SPHERE`), not

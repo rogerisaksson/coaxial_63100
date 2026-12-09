@@ -99,3 +99,18 @@ the two hundred and fifty before these: [DONE_1-50](DONE_1-50.md),
     `test_chair_seated` 5/5, `test_wasd` 30/30, `test_wbc` 6/6, `test_wrench`
     21/21, `test_wbc_core` 32/32, `test_mirrors` 33/33, `test_vectorized` 5/5,
     `test_platform` 55/55, `test_structure` 3 655/3 655).
+6. A spent pack mid-turn-over (`machine/aircraft/aerokin.py`,
+    `machine/aircraft/aerobatics.py`, `tests/test_quad.py`,
+    `tests/test_aerobat.py`, `docs/findings/aerobat.md`, `docs/todo/flight.md`,
+    `docs/TODO.md`, `docs/findings/pace.md`): bounded low-altitude lateral
+    acceleration in `aerokin.step` by the frame's dimensionless propeller-tip
+    floor clearance (`(h + DISC_M - DISC_HALF_M) / quad.reach()`) alongside the
+    inverted/high-altitude spent abort in `aerobatics.fly`, preventing the
+    0.45 m `orbit`/`unwind` homing tilt from dipping a rotor tip into the floor
+    at h = 0.204 m; all 226/226 `spent_at` cuts across the quad's 52.02 s card
+    (0.25 s grid plus every stunt's start, midpoint and peak tilt) land cleanly
+    with zero strikes (`test_quad` 26/26, `test_aerobat` 11/11, `test_compiled`
+    37/37, `test_aero_core` 30/30, `test_views_flying` 14/14,
+    `test_views_quad` 30/30, `test_views_quad_flight` 19/19), and cleaned up
+    stale `todo/host.md` references in `docs/TODO.md` and
+    `docs/findings/pace.md`.

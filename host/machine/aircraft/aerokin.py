@@ -213,7 +213,9 @@ def step(law, row, frame, dt, pull, head=(0.0, 0.0), pitch=math.inf, spool=(0.0,
     light = row['light'] * quad.GRAVITY + float(law['doing'] == FALL) * min(
         1.5 * quad.GRAVITY, FALL_DRAG_SHARE * KD * max(0.0, float(frame['v'])))
     beside = math.sqrt(max(reach * reach - quad.GRAVITY ** 2, 0.0))
-    along = lean(law, row, frame['at'], frame['vel'], dt, min(row['lean'], beside))
+    sin_c = max(0.0, min(1.0, (float(frame['h']) + quad.DISC_M - quad.DISC_HALF_M) / quad.reach()))
+    clear = quad.GRAVITY * sin_c / math.sqrt(max(1.0 - sin_c * sin_c, 1e-12))
+    along = lean(law, row, frame['at'], frame['vel'], dt, min(row['lean'], beside, clear))
     # where the rotors' axis points for it in the world, against `light` of gravity at the
     # least; asked no further from where it points than AHEAD, round the axis it turns about
     # - the last pass's, where that is next to none: opposite, any way round is as short, and
