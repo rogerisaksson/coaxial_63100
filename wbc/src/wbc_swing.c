@@ -3,6 +3,7 @@
 #include "wbc_imp.h"
 #include "wbc_stride.h"
 #include "wbc_np.h"
+#include "wbc_libm_arc.h"
 #include "board_units.h"
 
 #include <math.h>
@@ -157,36 +158,32 @@ void wbc_imp_rested(const wbc_imp_t *k, const wbc_imp_said_t *s, const double *o
   }
 }
 
-void wbc_imp_split(const wbc_imp_t *k, const double *out, const double *y, const double *fr, double *a,
-                   const double stood[2], const double was[2], double still, double gone, double lat0,
-                   const double beyond[2], const double phi[2], double phi_w)
+void wbc_imp_pace(const wbc_imp_t *k, const double *out, const double *fr, const double *a, const double *rot,
+                  const double v[3], const double xi[2], const double s_rate[WBC_IMP_N], double way, double turns,
+                  double phi_w, double stepping, double lat0, double rest[2], double *cruise, double *pace,
+                  double *lat_dc, double *across, double *lift)
 {
   const double *sway = out + k->o_sway, *asked = out + k->o_asked;
-  const double  turns = out[k->o_turns];
-  const double  gap = a[k->a_split] - a[k->a_split + 1], pi2 = TAU_D, ad = fabs(asked[k->drive]), st = k->stirs;
-  const double  half = 0.5 * (gap - pi2 * rint(gap / pi2)), relax = npmin(1.0, (turns * fr[k->f_dt]) / pi2);
-  const double  idle = (double)(npmax(was[0], was[1]) < 0.5);
-  const double  fresh = ((still * (1.0 - npclip(sqrt(wbc_dot(&k->blas, out + k->o_rate, 1, out + k->o_rate, 1, k->n))
-                                                / k->tiny, 0.0, 1.0)))
-                         * (double)(a[k->a_need] > 0.5)) * idle;
-  const double  side = (double)((npmin(stood[0], stood[1]) > 0.5) && (idle > 0.5)
-                                && (fabs(sway[k->drive]) < k->first_drive_x * st)
-                                && (ad > k->tiny) && (ad < k->first_asked_x * st)
-                                && (fabs(lat0) > k->first_lat_x * st));
-  const double  k0 = k->limbs[0] * beyond[1] - k->tiny * y[k->y_load];
-  const double  k1 = k->limbs[1] * beyond[1] - k->tiny * y[k->y_load + 1];
-  double        sf = 0.0, ss = 0.0;
+  const double  resting = fr[k->f_rest_on];
+  const double  step_rate = npmax(turns, k->tiny) / PI_D;
+  double        cr, step_a, closing, ldc, closing_l, ac, dv2;
 
-  for (int b = 0; b < 2; b++)
-  {
-    const double t0 = ((-k->first_turn_x) * phi_w) - phi[b], pk = (b != 0) ? (double)(k1 > k0) : (double)(k0 >= k1);
-
-    sf += pk * npmod(-phi_w - phi[b], pi2);
-    ss += (double)(k->limbs[b] * lat0 > 0.0) * (t0 - pi2 * rint(t0 / pi2));
-  }
-  for (int b = 0; b < 2; b++)
-  {
-    a[k->a_split + b] = (a[k->a_split + b] + (fresh * (0.0 + sf) + ((1.0 - fresh) * side) * (0.0 + ss)))
-                        - (((1.0 - gone) * (half * k->limbs[b])) * relax);
-  }
+  rest[0] = rot[0] * fr[k->f_rest_at] + rot[2] * fr[k->f_rest_at + 1];
+  rest[1] = rot[3] * fr[k->f_rest_at] + rot[5] * fr[k->f_rest_at + 1];
+  cr = wbc_imp_cruises(k, way, sway[k->drive], turns, a[k->a_going], phi_w);
+  step_a = npclip(rest[0] - xi[0], -0.5 * k->reach_m, 0.5 * k->reach_m);
+  closing = npclip(step_a * step_rate, a[k->a_going] - k->ahead_m_s, a[k->a_going] + k->ahead_m_s);
+  cr = cr + resting * (closing - cr);
+  ldc = stepping * lat0;
+  closing_l = npclip(rest[1] - xi[1], (-k->rest_lat_reach_share) * k->reach_m,
+                     k->rest_lat_reach_share * k->reach_m) * step_rate;
+  ac = k->across_gain * ldc + resting * (closing_l - k->across_gain * ldc);
+  dv2 = wbc_sq((v[0] - cr) - k->half_m * s_rate[k->sagittal])
+        + wbc_sq((v[1] - ac) - fr[k->f_w0] * s_rate[k->lateral]);
+  *cruise = cr;
+  *pace = cr * (double)(fabs(asked[k->drive]) > k->tiny);
+  *lat_dc = ldc;
+  *across = ac;
+  *lift = npclip(((0.5 * dv2) * ((dv2 * dv2) / ((dv2 * dv2) + k->dv2_reg))) / (k->g * k->axial_m),
+                 0.0, k->lift_cap);
 }
