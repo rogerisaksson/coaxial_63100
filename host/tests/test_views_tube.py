@@ -318,9 +318,9 @@ def test_nostromo_3d_reticle_overlays(report):
     f_decay, sm_decay = reticle.motion_smear(floor1, sc1, still_pose, m_pan, cam_yaw + 4.0, 1.033, gate=2)
     fast_pose = dict(pose, vel=(14.0 * fx, 0.0, 14.0 * fz))
     f_fast, sm_fast = reticle.motion_smear(floor0, sc0, fast_pose, m, cam_yaw, 1.066, gate=2)
-    report.check('motion_smear produces temporal CRT phosphor decay on motion and extra speed smear',
-                 not sm_still and (f_still == floor0).all() and bool(sm_decay) and len(sm_fast) >= 2
-                 and (f_decay > floor1).any() and (f_fast > floor0).any(),
+    report.check('motion_smear keeps live floor thin while adding vacated-cell CRT phosphor trails',
+                 not sm_still and (f_still is floor0) and (f_decay is floor1) and (f_fast is floor0)
+                 and len(sm_decay) >= 2 and len(sm_fast) >= 3,
                  f'still={len(sm_still)} decay={len(sm_decay)} fast={len(sm_fast)}')
 
     # Verify 6-tuple gate specs (size + height) work cleanly without unpacking errors.

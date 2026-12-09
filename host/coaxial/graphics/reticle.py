@@ -8,7 +8,7 @@ import math
 
 from coaxial.graphics import scenery
 from coaxial.graphics.callouts import line
-from coaxial.graphics.lit import BLEND, project
+from coaxial.graphics.lit import BLEND, FLOOR_INK, project
 from coaxial.graphics.raster import DOTS_X, DOTS_Y
 from machine.aircraft import grounds
 
@@ -28,10 +28,10 @@ _SEEDS = tuple(
      ((k * 0.22074408460 + 0.41) % 1.0))
     for k in range(1, 27)
 )
-#: Per-renderer temporal CRT phosphor memory for ground, scenery objects, and turn-rate blur.
+#: Per-renderer 2-frame CRT phosphor memory (non-recursive raw masks, never thickens live lines).
 _MOTION = {
     't': None, 'yaw': 0.0, 'vel': (0.0, 0.0, 0.0),
-    'floor': None, 'sc1': None, 'sc2': None,
+    'f1': None, 'f2': None, 'sc1': None, 'sc2': None,
 }
 
 
@@ -267,9 +267,17 @@ def _radial_shift(arr, sx: int, sy: int):
     return out
 
 
+def _cell_free(dots):
+    """`(h_px, w_px)` bool mask True only inside `2x4` Braille cells containing zero dots."""
+    h, w = dots.shape
+    ch, cw = h // DOTS_Y, w // DOTS_X
+    empty = ~dots.reshape(ch, DOTS_Y, cw, DOTS_X).any(axis=(1, 3))
+    return empty[:, None, :, None].repeat(DOTS_Y, axis=1).repeat(DOTS_X, axis=3).reshape(h, w)
+
+
 def motion_smear(floor, scenery_props, pose, m, yaw: float, clock: float, gate=None):
-    """True 2-frame vectorized CRT phosphor persistence for ground and scenery objects, plus
-    extra directional/radial speed smear when tearing through the course or snapping turns."""
+    """Cell-masked 2-frame CRT phosphor persistence for ground and scenery objects, plus subtle
+    extra smear at high speed or sharp turns. Leaves live `floor` and scenery lines razor-thin."""
     from coaxial.model.blocks import numpy as np
     vel = pose.get('vel')
     vx, vy, vz = (float(vel[0]), float(vel[1]), float(vel[2])) if vel is not None else (0.0, 0.0, 0.0)
@@ -284,75 +292,90 @@ def motion_smear(floor, scenery_props, pose, m, yaw: float, clock: float, gate=N
             dyaw = ((float(yaw) - _MOTION['yaw'] + 180.0) % 360.0 - 180.0) / dt
             pvx, pvy, pvz = _MOTION['vel']
             acc = math.hypot(vx - pvx, vy - pvy, vz - pvz) / dt
-    if fresh or _MOTION['floor'] is None or _MOTION['floor'].shape != floor.shape:
-        _MOTION['floor'] = None
-        _MOTION['sc1'] = None
-        _MOTION['sc2'] = None
+    if fresh or _MOTION['f1'] is None or _MOTION['f1'].shape != floor.shape:
+        _MOTION['f1'] = _MOTION['f2'] = _MOTION['sc1'] = _MOTION['sc2'] = None
 
-    # Extra smear boost driven by high course speed, sharp yaw swing, or rapid velocity change.
     spd_scale = 1.0 if gate is not None else 0.55
     spd_b = spd_scale * max(0.0, min(1.0, (speed - 3.5) / 10.5))
     turn_b = max(0.0, min(1.0, (abs(dyaw) - 35.0) / 135.0))
     acc_b = max(0.0, min(1.0, (acc - 6.5) / 22.0))
     boost = min(1.0, max(spd_b, turn_b, acc_b))
 
-    # 1. Slow-decaying CRT phosphor ground accumulator (0.30 calm -> 0.46 full speed/turn).
-    f_mem = _MOTION['floor']
-    floor_out = floor if f_mem is None else np.maximum(floor, f_mem * (0.30 + 0.16 * boost))
-
-    # 2. Real 2-frame temporal CRT phosphor decay behind moving scenery objects (trees, gates, cars).
-    smear_props = []
     sc_dots, sc_ink = scenery_props[0] if scenery_props else (None, None)
+    f_now = floor > 0.02
+    live_occ = (f_now | sc_dots) if sc_dots is not None else f_now
+    # Phosphor ghosts paint strictly inside vacated 2x4 Braille cells so live lines stay 1-dot thin.
+    free = _cell_free(live_occ)
+    smear_props = []
+    f_rgb = np.asarray(FLOOR_INK, float)
     cool = np.array((0.90, 1.03, 1.06), float)
+
+    # 1. Non-recursive 2-frame CRT phosphor decay for ground grid (only in vacated cells).
+    f2 = _MOTION['f2']
+    if f2 is not None and f2.shape == floor.shape:
+        g2 = f2 & free
+        if _MOTION['f1'] is not None and _MOTION['f1'].shape == floor.shape:
+            g2 = g2 & _cell_free(_MOTION['f1'])
+        if g2.any():
+            smear_props.append((g2, tuple(int(c * (0.12 + 0.08 * boost)) for c in FLOOR_INK)))
+    f1 = _MOTION['f1']
+    if f1 is not None and f1.shape == floor.shape:
+        g1 = f1 & free
+        if g1.any():
+            smear_props.append((g1, tuple(int(c * (0.24 + 0.14 * boost)) for c in FLOOR_INK)))
+
+    # 2. Non-recursive 2-frame CRT phosphor decay behind moving scenery objects (trees, gates, cars).
     if sc_dots is not None and sc_ink is not None:
         sc2 = _MOTION['sc2']
         if sc2 is not None and sc2[0].shape == sc_dots.shape:
-            d2 = sc2[0] & ~sc_dots
+            d2 = sc2[0] & free
             if _MOTION['sc1'] is not None and _MOTION['sc1'][0].shape == sc_dots.shape:
-                d2 = d2 & ~_MOTION['sc1'][0]
+                d2 = d2 & _cell_free(_MOTION['sc1'][0])
             if d2.any():
-                smear_props.append((d2, np.clip(sc2[1] * (0.10 + 0.06 * boost) * cool, 0.0, 255.0)))
+                smear_props.append((d2, np.clip(sc2[1] * (0.12 + 0.07 * boost) * cool, 0.0, 255.0)))
         sc1 = _MOTION['sc1']
         if sc1 is not None and sc1[0].shape == sc_dots.shape:
-            d1 = sc1[0] & ~sc_dots
+            d1 = sc1[0] & free
             if d1.any():
-                smear_props.append((d1, np.clip(sc1[1] * (0.22 + 0.12 * boost) * cool, 0.0, 255.0)))
+                smear_props.append((d1, np.clip(sc1[1] * (0.24 + 0.14 * boost) * cool, 0.0, 255.0)))
 
-    # 3. Extra directional/radial sub-cell speed smear when flying fast or whipping turns.
-    if boost >= 0.15:
+    # 3. Extra directional/radial smear at high speed or sharp turns (strictly in vacated cells).
+    if boost >= 0.28:
         vx_c = float(m[0]) * vx + float(m[1]) * vy + float(m[2]) * vz
         vy_c = float(m[3]) * vx + float(m[4]) * vy + float(m[5]) * vz
         vz_c = float(m[6]) * vx + float(m[7]) * vy + float(m[8]) * vz
         pan_x, pan_y = -vx_c - 0.06 * dyaw, vy_c
-        step = 2 if boost > 0.62 else 1
+        step = 3 if boost > 0.65 else 2
         radial = max(0.0, -vz_c) > 1.15 * abs(pan_x) and abs(dyaw) < 48.0
         if radial:
-            f_shift = _radial_shift(floor, step, 1)
+            fg = _radial_shift(f_now, step, 2) & free
         else:
             sx = step if pan_x > 0.6 else (-step if pan_x < -0.6 else 0)
-            sy = 1 if pan_y > 1.8 else (-1 if pan_y < -1.8 else 0)
+            sy = 2 if pan_y > 1.8 else (-2 if pan_y < -1.8 else 0)
             if sx == 0 and sy == 0:
                 sx = step
-            f_shift = _shift2d(floor, sy, sx)
-        floor_out = np.maximum(floor_out, f_shift * (0.22 * boost))
+            fg = _shift2d(f_now, sy, sx) & free
+        if fg.any():
+            smear_props.append((fg, tuple(int(c * (0.20 * boost)) for c in f_rgb)))
         if sc_dots is not None and sc_ink is not None:
             if radial:
-                s_dots = _radial_shift(sc_dots, step, 1) & ~sc_dots
-                s_ink = np.maximum(_radial_shift(sc_ink, 1, 0), sc_ink) * (0.20 * boost)
+                s_dots = _radial_shift(sc_dots, step, 2) & free
+                s_ink = np.maximum(_radial_shift(sc_ink, 1, 0), sc_ink) * (0.22 * boost)
             else:
-                s_dots = _shift2d(sc_dots, sy, sx) & ~sc_dots
+                s_dots = _shift2d(sc_dots, sy, sx) & free
                 cy = 1 if sy > 0 else (-1 if sy < 0 else 0)
                 cx = 1 if sx > 0 else (-1 if sx < 0 else 0)
-                s_ink = np.maximum(_shift2d(sc_ink, cy, cx), sc_ink) * (0.20 * boost)
+                s_ink = np.maximum(_shift2d(sc_ink, cy, cx), sc_ink) * (0.22 * boost)
             if s_dots.any():
                 smear_props.append((s_dots, s_ink))
 
-    # Store current frame into temporal CRT phosphor ring buffer.
+    # Store strictly raw current masks (never accumulated output) so decay finishes in 2 frames.
     _MOTION['t'], _MOTION['yaw'], _MOTION['vel'] = t, float(yaw), (vx, vy, vz)
-    _MOTION['floor'] = floor_out
+    _MOTION['f2'] = _MOTION['f1']
+    _MOTION['f1'] = f_now
     _MOTION['sc2'] = _MOTION['sc1']
     _MOTION['sc1'] = (sc_dots, sc_ink) if sc_dots is not None else None
-    return floor_out, smear_props
+    return floor, smear_props
 
 
 def overlays(pose, m, cam, centre, width, height, reach, gate=None, field=None, wind=None, clock=0.0, inset=None):
