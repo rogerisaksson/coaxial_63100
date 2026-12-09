@@ -14,6 +14,7 @@ from machine.process import engrams
 from machine.process.engram_catalog import Engram
 
 _CORE_CACHE: dict[str, Any] = {}
+PROBE_SURED_HELD, PROBE_SURED_GIVE = 0.8, 0.2
 
 
 def _safe_ident(name: str) -> str:
@@ -252,7 +253,8 @@ def _hook_probe_args(g, hook: str):
         'sloped': lambda: (g['grip'], sits['grips']),
         'bounds': lambda: (g['s']['v'][body.act], float(g['sense'][edge.LINK][0])),
         'pitched': lambda: (g['y'], g['fr']),
-        'sured': lambda: (g['a'], g['posture'], np.zeros_like(g['posture']), g['brace'], 0.8, 0.2, 0.0, 0.0),
+        'sured': lambda: (g['a'], g['posture'], np.zeros_like(g['posture']), g['brace'],
+                          PROBE_SURED_HELD, PROBE_SURED_GIVE, 0.0, 0.0),
         'weighed': lambda: (g['observer'], g['told'], float(g['fr'][modal.WEIGHT]), dt),
         'modes': lambda: (g['y'], g['fr'], g['out']),
         'modal_sensed': lambda: (g['s'], list(g['loads']), g['y']),
@@ -263,7 +265,7 @@ def _hook_probe_args(g, hook: str):
         'surety_field': lambda: (float(g['surety']), dt, math.nan, float(g['t'])),
         'poses': lambda: (g['a'], g['y'], g['fr'], g['posture'], g['bend'], g['arms'],
                           g['reaches'], g['folds'], body.knees, g['weighed_w'], 0.0),
-        'gripped': lambda: (g['out'], float(g.get('held', 0.8)), g['a'][modal.STANCE],
+        'gripped': lambda: (g['out'], float(g.get('held', PROBE_SURED_HELD)), g['a'][modal.STANCE],
                             sits['caps'], g['into'], sits['floors'], float(sits['period']), g['eased'], dt),
         'readings': lambda: (g['y'], g['fr'], g['a'], g['grip'],
                              g['sense'][edge.TOUCH].reshape(-1, 3), float(g['fr'][modal.WEIGHT])),

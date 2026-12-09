@@ -23,6 +23,8 @@ from machine.body.compile import G_M_S2 as G
 _CROUCH_LEVER = 0.5 * (figure.THIGH + figure.SHANK) * libm.sin(math.radians(abs(figure.SQUAT['left_ankle'])))
 THROW_K = round(servos.SERVO['knee'][1] / (_CROUCH_LEVER * _CROUCH_LEVER), -2)
 KNEE = bemf.DRIVEN.index('left_knee')
+#: Spatial integration grid resolution for ballistic push energy quadrature.
+GRID_N = 4000
 
 
 def froude(v, leg):
@@ -82,7 +84,7 @@ def _push(depth, legs, n):
     return x - x[0], v, int(np.argmax(np.append(m * (acc[:-1] + G) <= 0.0, True))), lever
 
 
-def launch(depth, legs=2.0, n=4000):
+def launch(depth, legs=2.0, n=GRID_N):
     """(m/s, s, rad/s): the robot's hips' speed leaving the floor, the push's seconds and its knees' speed then,
     pushed from `depth` m under its straight legs by `legs` knees at their back-EMF bounds, their rotors spun with
     them, its weight against them. The robot's kinetic energy, its rotors' with it, gains the push's work
@@ -96,7 +98,7 @@ def rise(depth, legs, at):
     """m: the robot's hips' rise from the crouch `depth` m under its straight legs at `at` s into the
     robot's push (`launch`'s), its leaving's from its end on."""
     import numpy as np
-    up, v, k, _lever = _push(depth, legs, 4000)
+    up, v, k, _lever = _push(depth, legs, GRID_N)
     t = np.concatenate([[0.0], np.cumsum((up[1] - up[0]) / np.maximum(v[1:k + 1], 1e-9))])
     return np.interp(np.asarray(at, float), t, up[:k + 1])
 

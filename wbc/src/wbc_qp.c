@@ -13,6 +13,7 @@
 #define TOL 1e-9
 #define TINY 1e-12
 #define LOOSE 1e-5
+#define QR_WORK_LIN 65
 
 /** The dual's state: J0 = inv(L)' the Fortran view of inv(L) (Li), N = -A' the view of -A (NA, m by n), d = -b; the
     rows held in order (act, q of them) and their columns of N gathered as python lays them, F-ordered (Nq: row act[j]
@@ -315,7 +316,7 @@ int wbc_qp_solve(const wbc_blas_t *l, const double *restrict H, const double *re
   double *Qb = carve(&w, n * n), *Jb = carve(&w, n * n), *Rf = carve(&w, n * n);
   double *restrict x0 = carve(&w, n), *restrict dv = carve(&w, n), *restrict z = carve(&w, n);
   double *restrict r = carve(&w, n), *restrict t = carve(&w, n), *restrict ratio = carve(&w, n);
-  double *restrict dg = carve(&w, n), *gw = carve(&w, 4 * n * n + 8), *qw = carve(&w, 2 * n * n + 65 * n + 64);
+  double *restrict dg = carve(&w, n), *gw = carve(&w, 4 * n * n + 8), *qw = carve(&w, 2 * n * n + QR_WORK_LIN * n + 64);
   int     mk = 0, got;
   dual_t  s;
 
@@ -402,7 +403,7 @@ int wbc_qp_solve(const wbc_blas_t *l, const double *restrict H, const double *re
   s.l = l;
   s.n = n;
   s.m = mk;
-  s.nwork = 2 * n * n + 65 * n + 64;
+  s.nwork = 2 * n * n + QR_WORK_LIN * n + 64;
   s.Li = Li;
   s.NA = NA;
   s.d = d;

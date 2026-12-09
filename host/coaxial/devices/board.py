@@ -30,6 +30,9 @@ from typing import Any
 from coaxial.simulated import BROADCAST_REFUSAL
 from contextlib import suppress
 
+#: Default RS-485 bus baud rate, broadcast settle delay (s), and scan unit address ceiling.
+DEFAULT_BAUD, BROADCAST_SETTLE_S, DEFAULT_UNIT_MAX = 115200, 0.05, 16
+
 
 class Board:
     """One unit on one transport. Every method raises rather than reporting."""
@@ -94,7 +97,7 @@ class Board:
         return self.transport.request(self.unit, function, payload,
                                       exact_payload, timeout, reply_shape)
 
-    def broadcast(self, function, payload=b'', settle=0.05):
+    def broadcast(self, function, payload=b'', settle=BROADCAST_SETTLE_S):
         """Acted on by every unit on the wire, answered by none."""
         self.transport.broadcast(function, payload, settle=settle)
 
@@ -175,7 +178,7 @@ def _normalise(entry, default_port, default_baud):
     return spec + (default_baud, default_port)[len(spec) - 1:]
 
 
-def scan(units=range(1, 17), port='COM4', baud=115200):
+def scan(units=range(1, DEFAULT_UNIT_MAX + 1), port='COM4', baud=DEFAULT_BAUD):
     """Which unit ids answer on this bus, and what each one says it is."""
     wanted = list(units)
     if not wanted:
@@ -273,7 +276,7 @@ def _open_one(spec, transports, verify):
     return board
 
 
-def connect(units, port='COM4', baud=115200, verify=True):
+def connect(units, port='COM4', baud=DEFAULT_BAUD, verify=True):
     """Open the links and return one Board per entry, in the order given."""
     specs = [_normalise(entry, port, baud) for entry in units]
     transports = {}

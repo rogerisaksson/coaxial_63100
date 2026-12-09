@@ -13,6 +13,8 @@ from machine.moves import leap
 from machine.senses import situation
 from machine.texts import ortho
 
+DISPLAY_RATIO_CAP = 99.0
+
 
 @functools.cache
 def _state_mods():
@@ -100,7 +102,7 @@ def state(g, torque, power, watts, ratio, fallen_at, says=(), refused=None, head
             'seen': g['keep'].view() if g['keep'] is not None else None, 'things': g['things'], **dict(zip(('named', 'groups', 'buildings'), named(g))),
             'doing': doing(g), 'entry': g.get('active_entry'),
             'recover': None if fallen_at is None else RECOVER_S - (g['t'] - fallen_at),
-            'ratio': min(ratio, 99.0), 'headroom': min(headroom, 99.0), 'says': tuple(says), 'refused': refused,
+            'ratio': min(ratio, DISPLAY_RATIO_CAP), 'headroom': min(headroom, DISPLAY_RATIO_CAP), 'says': tuple(says), 'refused': refused,
             'buses': buses,
             'scenario': g.get('scenario', 'flat'), 'situation': situation.told(g['situations'], g['into']), 'horizon': horizon,
             'modes': list(zip(ortho.MODES, out[latent.REF][:k].tolist(), np.asarray(z)[:k].tolist(),

@@ -41,6 +41,8 @@ EPS, LOWER = 1e-6, 1e-3
 #: A held row's multiplier under the task alone, of the task's gradient, from which the levels
 #: below keep it held.
 STRONG = 1e-6
+#: Mehrotra fraction-to-the-boundary damping factor for interior-point steps.
+STEP_BACK = 0.99
 
 
 def _reflect(a, k, tau, x, j0):
@@ -227,7 +229,7 @@ def interior(H, g, A, b, most=60):
             dx, dl, ds = newton(s * lam + ds * dl - sigma * mu, C)
         except np.linalg.LinAlgError:
             return None, (), np.zeros(0)
-        a = 0.99 * min(reach(s, ds), reach(lam, dl))
+        a = STEP_BACK * min(reach(s, ds), reach(lam, dl))
         x, lam, s = x + a * dx, lam + a * dl, s + a * ds
     return None, (), np.zeros(0)
 

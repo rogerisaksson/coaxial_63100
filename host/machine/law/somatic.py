@@ -43,6 +43,7 @@ INGRESS, EGRESS = (kernel.transition(a, b, 'coulomb-slide')
 #: A pressing contact's load while the robot slides over it, of the robot's weight: sliding backward (deeper),
 #: forward.
 CAPS = np.array([INGRESS['normal-load-governor']['cap-fz-ratio'], EGRESS['normal-load-governor']['cap-fz-ratio']])
+FIST_STATE_LEN = 14
 #: The egress slide along the robot's way, m/s: forward off the seat through a rise's lean (`acts`).
 EGRESS_M_S = float(EGRESS['tangent-velocity-attractor'][0])
 #: The seated butt-scoot's clock, turns a minute (`xform-locomotion-seated-butt-scoot`): the robot's heels step in
@@ -77,7 +78,7 @@ def asked(g, s, out, told, ask):
     ask['edge'] = (float(edge[0]), float(edge[1]))
     fists = g.get('fists')
     if fists is None:
-        fists = g['fists'] = np.zeros(14)
+        fists = g['fists'] = np.zeros(FIST_STATE_LEN)
     palmar = float(told[ortho.PALMAR])
     if palmar > 0.0 or float(fists[3]) != 0.0 or float(fists[10]) != 0.0 or float(fists[4]) != 0.0 or float(fists[11]) != 0.0:
         ask['posture'], g['fists'] = g.get('kept', seated.kept)(g['y'], fr, palmar, ask['posture'], s['q'], fists)

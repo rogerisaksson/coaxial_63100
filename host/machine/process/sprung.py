@@ -388,20 +388,21 @@ def boot_humanoid(state, boot, say, ahead_cls, limb_cls):
     from machine.rig import modes
     from machine.rig.routines import TYPES
     drives = sum(len(s.actuators) for s in TYPES['gynoid'].body)
+    st0, st1, st2, st3 = _SP['boot_stages']
     with boot('LINKING HUMANOID') as step:
-        step(0.15, 'MUJOCO & LISP')
+        step(st0, 'MUJOCO & LISP')
         body = state['body'] = Running(realtime=not state.get('max', False), shown=0.0, ber=edge.LINE_BER)
         say('ok', 'body', '%.1f kg, %d drives, MuJoCo at 1 kHz in its own process%s'
             % (figure.mass(), drives, ', flat out' if state.get('max') else ', paced to the wall'))
         say('ok', 'tier', modes.told(os.cpu_count() or 1, drives))
         if state.get('emu_port'):
-            step(0.30, 'RENODE EXTREMITY BUS')
+            step(st1, 'RENODE EXTREMITY BUS')
             state['emu'] = emulated_limb(state, say, limb_cls)
-        step(0.45, 'SHADER, RASTER & MESHES')
+        step(st2, 'SHADER, RASTER & MESHES')
         ahead = state['ahead'] = ahead_cls('coaxial.graphics.gynoid', 'render')
         name = ahead.name or 'a process of its own, dots'
         say('ok', 'drawing', name)
-        step(0.90, 'SETTLING STAND')
+        step(st3, 'SETTLING STAND')
         for _ in range(int(_SP['boot_polls'])):
             first = body.latest()
             if first is not None or not body.alive():

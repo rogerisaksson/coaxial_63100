@@ -13,6 +13,11 @@ from motor.pmsm import RAD_S_PER_RPM, Parameters
 #: has wrapped rather than the shaft having moved.
 TURN = 360.0
 HALF_TURN = TURN / 2
+#: Default stepper/servo/velocity motion timings, plant inertia fallbacks, and startup crossover factors.
+ENERGIZE_SETTLE_S, STEP_DEG, SERVO_SETTLE_S = 0.05, 1.8, 0.35
+DEFAULT_ROT_J, DEFAULT_ROT_B = 2e-5, 1e-5
+MIN_RATE_HZ, DEFAULT_W_HI_RAD_S = 25.0, 120.0
+START_MULT, START_RAMP_S = 3.0, 0.4
 
 
 def _turned(delta):
@@ -72,7 +77,7 @@ class _Mode:
         self._theta_e = theta_e
         self.drive.write(theta=self._theta_e)
 
-    def _energize(self, amps, steps=6, settle=0.05):
+    def _energize(self, amps, steps=6, settle=ENERGIZE_SETTLE_S):
         """HOLD, with the current RAMPED - a stepper driver's soft energize."""
         self._theta_e = self.drive.state()['theta_hat']
         self.drive.write(id_ref=amps / steps, iq_ref=0.0,
@@ -114,7 +119,7 @@ class Stepper(_Mode):
                       self.deg_s, pitch)
         return self.position
 
-    def step(self, n=1, degrees=1.8):
+    def step(self, n=1, degrees=STEP_DEG):
         """`n` full steps of `degrees` each - the classic vocabulary."""
         return self.to(self.position + n * degrees)
 
@@ -134,7 +139,7 @@ class Servo(_Mode):
     RING = 0.25
     READ_GAP = 0.01
 
-    def __init__(self, device, amps, deg_s=90.0, settle=0.35):
+    def __init__(self, device, amps, deg_s=90.0, settle=SERVO_SETTLE_S):
         super().__init__(device)
         self.amps, self.deg_s = float(amps), float(deg_s)
         self.settle = float(settle)
@@ -245,7 +250,7 @@ class Velocity(_Mode):
     runs RATE_PER_HZ times its crossover `hz` at least.
     """
 
-    def __init__(self, device, amps, hz=3.0, j=2e-5, b=1e-5, load_k=0.0,
+    def __init__(self, device, amps, hz=3.0, j=DEFAULT_ROT_J, b=DEFAULT_ROT_B, load_k=0.0,
                  rate_hz=None, regulator=None, estimator=None):
         super().__init__(device)
         self.amps = float(amps)
@@ -256,7 +261,7 @@ class Velocity(_Mode):
             lq=p['motor_lq'], lam=p['motor_lambda'],
             poles=self.poles, j=j, b=b, measured=False)
         self.loop = Loop({'drive': Polled(lambda: whole(self.drive.state()))}, {'drive': self.drive},
-                         rate_hz=rate_hz or max(25.0, RATE_PER_HZ * hz), clock=self._clock.perf,
+                         rate_hz=rate_hz or max(MIN_RATE_HZ, RATE_PER_HZ * hz), clock=self._clock.perf,
                          sleep=self._clock.sleep)
         self.loop.add('speed', Feedback(
             regulator or SpeedPI.of(hz, float(amps), motor,
@@ -267,8 +272,8 @@ class Velocity(_Mode):
             estimate='w_hat'))
 
     def _start(self):
-        w_hi = float(self._params.get('drv_w_hi') or 120.0)
-        started(self.drive, self._clock.sleep, self.amps, 3.0 * w_hi, 0.4)
+        w_hi = float(self._params.get('drv_w_hi') or DEFAULT_W_HI_RAD_S)
+        started(self.drive, self._clock.sleep, self.amps, START_MULT * w_hi, START_RAMP_S)
         self.loop.parts['speed/measure'].reset()
         self.loop.parts['speed/measure'].y = self.rpm_now * RAD_S_PER_RPM
         ramp = self.loop.parts.get('speed/prefilter')
@@ -373,7 +378,7 @@ class Motion:
         self._armed()
         return Stepper(self._device, amps, deg_s)
 
-    def servo(self, amps, deg_s=90.0, settle=0.35):
+    def servo(self, amps, deg_s=90.0, settle=SERVO_SETTLE_S):
         self._armed()
         return Servo(self._device, amps, deg_s, settle)
 

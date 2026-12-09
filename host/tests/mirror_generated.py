@@ -198,3 +198,11 @@ def test_drive_defaults_mirror_firmware(r):
                if cal_vals.get(k) is None or abs(cal_vals[k] - macros.get(m, -1.0) * s) > 1e-3}
     r.check('drive_defaults.h matches SimulatedDrive.DEFAULTS, MODEL_DEFAULTS, and board_cal.c',
             not sim_off and not mdl_off and not cal_off, (sim_off, mdl_off, cal_off))
+
+
+def test_no_unjustified_magic_constants(r):
+    """Control-law Python modules and C11 cores carry zero unjustified inline magic literals."""
+    from tools.dev import magic_audit
+    found = magic_audit.breaches()
+    detail = '; '.join('%s:%d(%s)=%r' % row for row in found[:6])
+    r.check('magic_audit reports zero unjustified inline numeric literals', not found, detail)

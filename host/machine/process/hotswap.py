@@ -19,6 +19,7 @@ from machine.process.hotswap_cores import (
 )
 
 _MP_STATE: dict[str, Any] = {}
+DEFAULT_STEPS, REMOTE_TIMEOUT_S, SOCK_MIN_TIMEOUT_S = 500, 15.0, 0.05
 
 
 def swap(g, unit: Any, keep: str = '', s=None) -> dict[str, Any]:
@@ -420,7 +421,7 @@ def _mp_eval(task):
 
 
 def iterate(candidates: list[Any], *, s=None, checkpoint_name: str = 'default',
-            path: str | None = None, steps: int = 500, jobs: int = 0, **reload_kw) -> list[dict[str, Any]]:
+            path: str | None = None, steps: int = DEFAULT_STEPS, jobs: int = 0, **reload_kw) -> list[dict[str, Any]]:
     """Evaluate multiple LLM core/engram candidates from one MuJoCo state in-memory or in parallel."""
     from tools.dev import census
     compile_batch([item for cand in candidates for item in normalize_specs(cand)],
@@ -511,13 +512,14 @@ def tcp_command(s, command: dict[str, Any], told):
               'ok': False, 'why': str(exc)})
 
 
-def remote(port: int, payload: dict[str, Any], host: str = '127.0.0.1', timeout: float = 15.0) -> dict[str, Any]:
+def remote(port: int, payload: dict[str, Any], host: str = '127.0.0.1',
+           timeout: float = REMOTE_TIMEOUT_S) -> dict[str, Any]:
     """Send a live `hotswap` or `checkpoint` payload to an attached telemetry port and return reply."""
     end = time.monotonic() + timeout
     with socket.create_connection((host, int(port)), timeout=timeout) as sock, sock.makefile('rb') as f:
         sock.sendall(json.dumps(payload).encode('utf-8') + b'\n')
         while time.monotonic() < end:
-            sock.settimeout(max(0.05, end - time.monotonic()))
+            sock.settimeout(max(SOCK_MIN_TIMEOUT_S, end - time.monotonic()))
             try:
                 line = f.readline()
             except TimeoutError:

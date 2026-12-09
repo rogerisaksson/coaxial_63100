@@ -26,6 +26,7 @@ from machine.errors import MachineError
 LAND = 500
 #: A ring's row: the robot's edge array, then its drives' torques.
 WIDTH = edge.SENSED + len(JOINTS)
+ASIDE_CLOSE_S = 0.2
 
 
 def _steps(dt):
@@ -277,7 +278,7 @@ class Apart(Here):
         """The robot's windows read here from now on: said once, its process let go."""
         if self.aside is not None:
             print('the robot\'s wear apart ended, its windows read here: %s' % why, file=sys.stderr)
-            self.aside.close(0.2)
+            self.aside.close(ASIDE_CLOSE_S)
             self.aside, self.asked = None, 0
 
     def close(self, wait=1.0):

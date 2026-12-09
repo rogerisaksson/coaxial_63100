@@ -44,6 +44,8 @@ SEAT_BOX = {r: tuple(1e-3 * np.array(_REGISTRY['ischial-bilateral']['cop-bounds-
 #: point 1 cm outside a seat it lay 35 mm inside.
 ROOMS = np.array([float(borne._room(edge.SKIN.index(seg), np.asarray(p, float))[0]) if seg in edge.SKIN else 0.0
                   for _sh, seg, p, _n in observer.POINTS])
+#: Seat contact support band drop below CoM (m) and seated lap-rest detector bounds.
+COM_DROP_M, LAP_CLEAR, LAP_SEAT_MIN = 0.35, 0.05, 0.9
 
 
 def margin(point, pts, room, mask):
@@ -94,7 +96,7 @@ def supports(s, obs, told, floor, legs, loads, on=None):
     robot's hands and over."""
     from machine.senses.borne import LET
     held = [c for c in s.get('contacts', ()) if c['patch'] < LET]
-    top = max(floor, float(s.get('prop', (0.0, 0.0, (0.0, 0.0, 0.0)))[2][1]), float(s['com'][1]) - 0.35)
+    top = max(floor, float(s.get('prop', (0.0, 0.0, (0.0, 0.0, 0.0)))[2][1]), float(s['com'][1]) - COM_DROP_M)
     said = told_on(obs, told, top, on)
     corners = [f['pts'] for f in s['feet']]
     pts = np.concatenate([np.array([c['p'][[0, 2]] for c in held]).reshape(-1, 2), obs['points'][said][:, [0, 2]]]
@@ -285,8 +287,8 @@ def hipped(g, s, ask):
     if not (let[0] > 0.5 or let[1] > 0.5):
         return
     told = g['told']
-    lap = ((let > 0.5).all() and float(told[0]) < 0.05 and float(told[SEAT_ROWS[0]]) >= 0.9
-           and float(told[3]) < 0.05 and float(told[4]) < 0.05)
+    lap = ((let > 0.5).all() and float(told[0]) < LAP_CLEAR and float(told[SEAT_ROWS[0]]) >= LAP_SEAT_MIN
+           and float(told[3]) < LAP_CLEAR and float(told[4]) < LAP_CLEAR)
     if not len(turns) and not lap:
         return
     base = anatomy.on_thighs()[2] if lap else 0.0

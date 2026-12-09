@@ -6,6 +6,9 @@ from abc import ABC, abstractmethod
 from coaxial.comm.wire import Reader
 from machine.rig.roles import Input
 
+#: Default polled-sensor settling timeout and polling interval, s.
+SETTLED_TIMEOUT_S, SETTLED_POLL_S = 12.0, 0.3
+
 
 class PolledSensor(Input, ABC):
 
@@ -19,7 +22,7 @@ class PolledSensor(Input, ABC):
         return ('<%s - the board polls it; state() reads that record, '
                 'hold() takes the bus>' % type(self).__name__)
 
-    def settled(self, seconds=12.0, poll=0.3):
+    def settled(self, seconds=SETTLED_TIMEOUT_S, poll=SETTLED_POLL_S):
         """Wait for the poll loop to reach 'running', and say whether it did.
         """
         deadline = time.monotonic() + seconds

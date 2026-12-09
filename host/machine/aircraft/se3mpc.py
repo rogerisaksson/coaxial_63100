@@ -231,6 +231,9 @@ class Mppi:
         self._bufs: tuple | None = None
         self.cost = 0.0
 
+    #: Flattened rigid-body state length passed to C11 MPPI: pos(3) + R(9) + vel(3) + omega(3).
+    STATE_LEN = 18
+
     def _cpu_bufs(self, k: int, h: int):
         import numpy as np
         if self._bufs is None or self._bufs[0] != (k, h):
@@ -240,7 +243,7 @@ class Mppi:
                 np.empty((k, h, 4), dtype=np.float64),
                 np.empty((k, h, 4), dtype=np.float64),
                 np.empty(k, dtype=np.float64),
-                np.empty(18, dtype=np.float64),
+                np.empty(self.STATE_LEN, dtype=np.float64),
                 np.empty(4, dtype=np.float64),
                 np.empty(3, dtype=np.float64),
             )

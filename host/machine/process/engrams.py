@@ -20,6 +20,10 @@ _MODE_INDEX = {
     'axial': 0, 'lateral': 1, 'drive': 2, 'pitch': 3, 'sagittal': 4, 'lift': 5,
     'width': 6, 'list': 7, 'turn': 8, 'arms': 9, 'rock': 10, 'reach': 11, 'elbows': 12,
 }
+MIN_ENTER_MS = 20
+MUT_RATE_SPAN, MUT_PHASE_SPAN = (0.82, 1.18), (0.78, 1.18)
+MUT_PULLIN_MIN, MUT_PULLIN_DELTA = 0.14, (-0.02, 0.03)
+MUT_TEMPO_SPAN, MUT_AMP_SPAN = (0.84, 1.24), (0.86, 1.08)
 
 
 def _mode_id(key):
@@ -109,7 +113,7 @@ def _take_wire(take_key, spec):
             z[:, i] = z0[i] + sc * (z[:, i] - z0[i]) + off
     tempo = float(spec.get('tempo_scale', 1.0))
     enter_s = float(spec.get('enter_s', takes.ENTER_S))
-    enter_ms = max(20, int(round(1e3 * enter_s * tempo)))
+    enter_ms = max(MIN_ENTER_MS, int(round(1e3 * enter_s * tempo)))
     gaps = [enter_ms] + [max(10, int(round(1e3 * (t[k] - t[k - 1]) * tempo))) for k in range(1, len(t))]
     rows, at = [], 0
     for k in range(len(t)):
@@ -220,23 +224,24 @@ def variant(base_name, name, rng):
     spec: dict[str, Any] = {k: (dict(v) if isinstance(v, dict) else v) for k, v in base.spec.items()}
     if base.kind == 'sensed':
         tb = sensed.tables(spec['base'])
-        spec['rate_scale'] = round(float(spec.get('rate_scale', 1.0)) * rng.uniform(0.82, 1.18), 3)
+        spec['rate_scale'] = round(float(spec.get('rate_scale', 1.0)) * rng.uniform(*MUT_RATE_SPAN), 3)
         prs = dict(spec.get('phase_rate_scales', {}))
         active_phases = [n for n in tb.names if n != 'done']
         if active_phases:
             ph = rng.choice(active_phases)
-            prs[ph] = round(float(prs.get(ph, 1.0)) * rng.uniform(0.78, 1.18), 3)
+            prs[ph] = round(float(prs.get(ph, 1.0)) * rng.uniform(*MUT_PHASE_SPAN), 3)
             spec['phase_rate_scales'] = prs
         num_map = dict(zip(sensed.NUMBERS, tb.numbers))
         consts = dict(spec.get('constants', {}))
         if num_map.get('pull-in', 0.0) > 0.0:
-            consts['pull-in'] = round(max(0.14, float(consts.get('pull-in', num_map['pull-in'])) + rng.uniform(-0.02, 0.03)), 3)
+            consts['pull-in'] = round(
+                max(MUT_PULLIN_MIN, float(consts.get('pull-in', num_map['pull-in'])) + rng.uniform(*MUT_PULLIN_DELTA)), 3)
         if consts:
             spec['constants'] = consts
     elif base.kind == 'wire':
-        spec['tempo_scale'] = round(float(spec.get('tempo_scale', 1.0)) * rng.uniform(0.84, 1.24), 3)
+        spec['tempo_scale'] = round(float(spec.get('tempo_scale', 1.0)) * rng.uniform(*MUT_TEMPO_SPAN), 3)
         if 'take' in spec:
-            spec['amp_scale'] = round(float(spec.get('amp_scale', 1.0)) * rng.uniform(0.86, 1.08), 3)
+            spec['amp_scale'] = round(float(spec.get('amp_scale', 1.0)) * rng.uniform(*MUT_AMP_SPAN), 3)
     return Engram(name, base.slot, base.kind, base.task, base.stunt_ref,
                   'Parametric variant of %s' % base.name, spec)
 

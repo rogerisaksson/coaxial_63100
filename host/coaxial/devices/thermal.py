@@ -19,6 +19,8 @@ THROTTLE_AT = 0.90
 #: The step the board trims its margin in (THERMAL_MARGIN_STEP): the margin it reports stands
 #: within this of the cap it follows, the wire's ppm beside.
 MARGIN_STEP = 0.001
+#: Default settling time after changing thermal observer sample period, s.
+SAMPLE_SETTLE_S = 0.3
 
 
 def at_trip_cap(margin, cap):
@@ -417,7 +419,7 @@ class Thermal(Device, ThermalControl, device=protocol.DEVICE_THERMAL):
             raise RigError('the thermal clock is whole thermal seconds a second, not %r' % haste)
         return self._ack(ThermalOp.SET_CLOCK, pack(('u32', int(haste))))
 
-    def _set_sample(self, every_s, settle_s=0.3):
+    def _set_sample(self, every_s, settle_s=SAMPLE_SETTLE_S):
         return self._ack(ThermalOp.SET_SAMPLE, pack(
             ('u32', milli(every_s)), ('u32', milli(settle_s))))
 

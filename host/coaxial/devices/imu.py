@@ -99,6 +99,8 @@ ALL_BITS = 0x0F
 
 #: What `wake_test` answers for the two values that are not a time.
 WAKE_ANSWERS = {0xFFFF: None, 0xFFFE: 'busy'}
+#: Default wake-test timeout (ms).
+WAKE_TEST_MS = 200
 
 
 def _report(r):
@@ -270,7 +272,7 @@ class Imu(Device, ImuSensor, device=protocol.DEVICE_IMU):
         """Pulse NRSTN and collect what the part says coming up."""
         return Reader(self._op(ImuOp.RESET)).u8()
 
-    def wake_test(self, ms=200):
+    def wake_test(self, ms=WAKE_TEST_MS):
         """Milliseconds for H_INTN to answer PS0/WAKE on a drained part."""
         got = Reader(self._op(ImuOp.WAKE, pack(('u16', ms)))).u16()
         return WAKE_ANSWERS.get(got, got)

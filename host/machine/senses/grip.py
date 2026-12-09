@@ -46,6 +46,8 @@ UP = np.array([0.0, 1.0, 0.0])
 #: held, -1 bore none).
 FELT, SLIP, SHARES = slice(0, 2), slice(2, 5), slice(5, 5 + 2 * SEEN)
 READ = SHARES.stop
+#: Blend bandwidth fraction under the highest envelope grip bound.
+BAND_SHARE = 0.2
 
 
 def laid():
@@ -60,7 +62,7 @@ def outside(grip, grips):
     a turnabout's pivot, a shove's skid and a weave read 0.27 to 0.55 on a floor of 1.0, bounded its landings,
     and walking 80 N shoves fell 30 -> 25."""
     top = np.max(grips, initial=0.0)
-    out = np.clip((top - grip) / (0.2 * np.maximum(top, 1e-9)), 0.0, 1.0)
+    out = np.clip((top - grip) / (BAND_SHARE * np.maximum(top, 1e-9)), 0.0, 1.0)
     return MU + out * (grip - MU)
 
 
@@ -71,7 +73,7 @@ def sloped(grip, grips):
     grip is the floor's whole friction, round, and on the ice the robot planned past it at the corners in 76 %
     of its standing passes, its soles slid apart to a 0.45 m track and it fell."""
     top = np.max(grips, initial=0.0)
-    out = np.clip((top - grip) / (0.2 * np.maximum(top, 1e-9)), 0.0, 1.0)
+    out = np.clip((top - grip) / (BAND_SHARE * np.maximum(top, 1e-9)), 0.0, 1.0)
     return MU + out * (grip / np.sqrt(2.0) - MU)
 
 

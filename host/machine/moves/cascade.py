@@ -70,6 +70,10 @@ DIRECTIONS = 64
 
 _U = np.stack([libm.cos(np.arange(DIRECTIONS) * 2.0 * np.pi / DIRECTIONS),
                libm.sin(np.arange(DIRECTIONS) * 2.0 * np.pi / DIRECTIONS)], axis=1)
+#: Supine/aloft leg release retention, vertical drop, pitch rate, and hip-height slew bounds.
+HELD_KEEP, ALOFT_DROP_M, RISE_PITCH_RATE = 0.85, 0.38, 0.05
+DOWN_LO_M, DOWN_HI_M, UP_TRIM_M, BED_BEND_ADD = 0.08, 0.42, 0.04, 0.15
+RELEASED_ARITY, OPENING_ARITY = 14, 19
 
 
 def smooth(x):
@@ -121,7 +125,7 @@ def asked(was, sat, told, out, com, vcom, floor):
     """`step`'s ask, of arrays alone: (kept (2,), iota (2,), omega, the robot's capture point (2,)) - each leg
     kept released while its text tells its soles nothing off the floor, how far the robot's
     text asks it, the robot's pendulum's rate over `floor`."""
-    kept = (1.0 - sat) * (observer.said(told)[PLANTAR] < 0.10) * (was > 0.85)
+    kept = (1.0 - sat) * (observer.said(told)[PLANTAR] < 0.10) * (was > HELD_KEEP)
     iota = np.maximum(intent(told, out), kept)
     om = np.sqrt(modal.G / np.maximum(com[1] - floor, impedance.LOW_M))
     return kept, iota, om, com[[0, 2]] + vcom[[0, 2]] / om
@@ -132,7 +136,7 @@ def released(was, iota, eta, kept, sat, told, a, y, com, loads, fr, held, out, d
     legs' held references, rates and accelerations) - `eta` the physics' leave (`gate`), aloft or kept
     opened."""
     weight = fr[modal.WEIGHT]
-    aloft = (1.0 - sat) * (y[modal.LOWEST] - com[1] > -0.38) * (was > SHED[0]) * (observer.said(told)[PLANTAR] < 0.10)
+    aloft = (1.0 - sat) * (y[modal.LOWEST] - com[1] > -ALOFT_DROP_M) * (was > SHED[0]) * (observer.said(told)[PLANTAR] < 0.10)
     eta = np.maximum(eta, np.maximum(kept, aloft))
     # lain back, the robot's soles told nothing and neither leg lifted alone (the bed's side swings one, then the
     # other), its legs leave as one: a leg at a time, the first's push came onto the other's sole (76 ->
@@ -144,7 +148,7 @@ def released(was, iota, eta, kept, sat, told, a, y, com, loads, fr, held, out, d
     # lain back, the robot's soles told nothing and a leg already free: the other let go, its gate's leave or not.
     # Held by it, the robot's left leg stood alone under 0.06 of its told, pushed 368 N - its pelvis
     # 0.2 m up off the bed, what bore its unlatched - and swung as a stride's as its sole lifted, -13.6 rad/s
-    lying = (observer.said(told)[PLANTAR] < TOLD_NOTHING) * np.clip(told[DORSAL] / 0.10, 0.0, 1.0) * (was.max() > 0.85)
+    lying = (observer.said(told)[PLANTAR] < TOLD_NOTHING) * np.clip(told[DORSAL] / 0.10, 0.0, 1.0) * (was.max() > HELD_KEEP)
     let_go = np.maximum(window(gamma, (0.0, SHED[0])), np.maximum(np.maximum(nothing(told) * a[modal.PROPPED], lying), sat))
     leg = weight * (1.0 - 1.0 / fr[modal.HIPS_BY])
     freed = np.maximum(window(gamma, FREE) * np.minimum(np.maximum(1.0 - (loads - leg) / (FREED * weight), 0.0), 1.0),
@@ -172,7 +176,7 @@ def opening(let, q, fr, a, y, out, high, iota, freed, told, sat, posture, bend, 
     driven = (back != 0.0) * 1.0
     up = np.clip(impedance.LIMBS * out[latent.REF][modal.LIFT], 0.0, 1.0)
     up = up + driven * (np.clip(impedance.LIMBS * out[latent.REF][modal.LIFT], 0.0, ortho.REACH) - up)
-    rising = np.logical_and(out[latent.RATE][modal.PITCH] > 0.05, out[latent.RATE][modal.AXIAL] > 0.0) * 1.0
+    rising = np.logical_and(out[latent.RATE][modal.PITCH] > RISE_PITCH_RATE, out[latent.RATE][modal.AXIAL] > 0.0) * 1.0
     lifted = (1.0 - rising) * np.maximum(iota, freed * np.clip(told[DORSAL] / 0.10, 0.0, 1.0))
     # in bed as the robot's back is told to bear or its text lifts the leg - sat upright on a chair,
     # let go, it stays where the robot's seat put it: read as in bed there, the robot's hips went to 0.08 m
@@ -193,11 +197,11 @@ def opening(let, q, fr, a, y, out, high, iota, freed, told, sat, posture, bend, 
     reach = smooth(((y[modal.PROP_LO][1] - fr[modal.FLOOR]) / POPLITEAL - DANGLE[0]) / (DANGLE[1] - DANGLE[0]))
     hung = (let * a[modal.BORNE] * (1.0 * (pitch[1] >= -modal.RECLINED_RAD)) * reach
             * (1.0 - window(impedance.LIMBS * lift(out), (0.0, poise.LIFT_EPS))) * (1.0 - driven))
-    down = 0.42 * (1.0 - lifted) + 0.08 * lifted
-    high = (let * (high + dt * bed * (down - 0.04 * up - high) / SLEW_S)
+    down = DOWN_HI_M * (1.0 - lifted) + DOWN_LO_M * lifted
+    high = (let * (high + dt * bed * (down - UP_TRIM_M * up - high) / SLEW_S)
             + (1.0 - let) * np.sqrt(leg[:, modal.UP] * leg[:, modal.UP] + leg[:, modal.LEFT] * leg[:, modal.LEFT]))
     cosine = libm.cos(0.5 * fr[modal.KNEE]) - modal.AXIAL_M * out[latent.REF][modal.AXIAL] * fr[modal.HIPS_BY] / modal.LEG_M
-    bent = (1.0 - bed * (1.0 - rising)) * (2.0 * libm.arccos(np.clip(cosine, -1.0, 1.0)) - fr[modal.KNEE] - a[modal.BEND]) + 0.15 * bed * up
+    bent = (1.0 - bed * (1.0 - rising)) * (2.0 * libm.arccos(np.clip(cosine, -1.0, 1.0)) - fr[modal.KNEE] - a[modal.BEND]) + BED_BEND_ADD * bed * up
     said = posture[modal.CHAIN[:, 1]] + bend[modal.CHAIN[:, 1]] * bent
     # the placed knee solved from the text's knee `said` (the slewed reference carries dq and ran away straight):
     # the ankle as far ahead of the hip as that knee puts it at this height, less `back`, under the hip at most
@@ -255,5 +259,5 @@ def compiled():
     from tools.cores import bodied
     return {'leave': bodied.on_shapes(leave, 'leave', tuple(range(8))),
             'em_asked': bodied.on_args(asked, 'em_asked', tuple(range(7))),
-            'em_released': bodied.on_args(released, 'em_released', tuple(range(14))),
-            'em_opening': bodied.on_args(opening, 'em_opening', tuple(range(19)))}
+            'em_released': bodied.on_args(released, 'em_released', tuple(range(RELEASED_ARITY))),
+            'em_opening': bodied.on_args(opening, 'em_opening', tuple(range(OPENING_ARITY)))}

@@ -10,6 +10,8 @@
 #define VIEW(at, s0, s1) ((wbc_view_t){(at), (s0), (s1)})
 /** The predictor-corrector's steps at most (machine.stack.qp.interior's `most`). */
 #define STEPS 60
+/** Mehrotra fraction-to-the-boundary step damping (`qp.STEP_BACK`). */
+#define WBC_QP_STEP_BACK 0.99
 
 /** What the Newton step reads: A (m by n, the rows scaled), the residuals rd (n) and rp (m), the slacks s and
     multipliers lam (m), D = lam / s, the Cholesky factor C (n by n); w1 (m), w2 (n), t (n) and gw scratch. */
@@ -233,7 +235,7 @@ int wbc_qp_interior(const wbc_blas_t *l, const double *restrict H, const double 
     }
     a = reach(s, ds, m);
     a2 = reach(lam, dl, m);
-    a = 0.99 * (a2 < a ? a2 : a);
+    a = WBC_QP_STEP_BACK * (a2 < a ? a2 : a);
     for (int i = 0; i < n; i++)
     {
       x[i] = x[i] + a * dx[i];

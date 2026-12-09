@@ -51,6 +51,7 @@ START = (-110.0, 0.0)
 WEAVE = ((-30.0, 30.0), (60.0, 30.0), (-60.0, 30.0), (60.0, 30.0), (-30.0, 30.0))
 #: The lap: metres straight, or (deg, m) turned.
 LEGS = (219.0, (180.0, TURN_M), 8.0) + WEAVE + (91.0, (180.0, TURN_M))
+NEAR_LOOKAHEAD, HARRIER_RAMP_M, FLARE_SLOPE_M = 40, 18.0, 0.15
 
 
 def placed(along, across):
@@ -210,7 +211,7 @@ def _followed(track, k, seen, round_):
     vel, heading = seen.get('vel', (0.0, 0.0, 0.0)), seen.get('heading', RUNWAY_RAD)
     s, c = math.sin(RUNWAY_RAD), math.cos(RUNWAY_RAD)
     a, b, n = x * s + z * c, x * c - z * s, len(track)
-    near = range(n) if k is None else range(k, k + 40) if round_ else range(k, min(n, k + 40))
+    near = range(n) if k is None else range(k, k + NEAR_LOOKAHEAD) if round_ else range(k, min(n, k + NEAR_LOOKAHEAD))
     k = min(near, key=lambda i: (track[i % n][0] - a) ** 2 + (track[i % n][1] - b) ** 2) % n
     ds = max(-0.5, min(0.5, (a - track[k][0]) * math.cos(track[k][2]) + (b - track[k][1]) * math.sin(track[k][2])))
     fast = math.hypot(vel[0], vel[2])
@@ -229,7 +230,7 @@ def _open_step(route, start, end, hold):
     route['holds'] = (route.get('holds', ()), (hold,))[int(k >= end)]
     knife = _at(OPENING, s + LEAD_S[1] * PASS_M_S, False)[5]
     roll = HARRIER_ROLL * float(_HARR_S0 <= s <= _HARR_S0 + HARRIER_M)
-    slow = (OPEN_M_S - HARRIER_M_S) * _ramp((s - _HARR_S0) / 18.0)
+    slow = (OPEN_M_S - HARRIER_M_S) * _ramp((s - _HARR_S0) / HARRIER_RAMP_M)
     lead_h = LEAD_S[0] * (OPEN_M_S - slow)
     # Gusty, the aerobat's pass higher by its law's gusts (`aerokin.seen`): at KNIFE_M on the 17x8 the
     # page's tours sank it onto its tip 15 times in 47 crashes.
@@ -313,7 +314,7 @@ def approach(route, now):
     route['holds'] = (route.get('holds', ()), ('flared',))[int(here <= FLARE_H or (here < 1.0 and h <= FLARE_H))]
     left = max(0.0, _FLARE_AT - pt[0])
     speed = max(FINAL['speed'], min(run['v'], math.sqrt(FINAL['speed'] ** 2 + 2.0 * SLOW_M_S2 * left)))
-    sloped = float(FLARE_H < here < HIGH_M) * min(1.0, max(0.0, (h - FLARE_H) / 0.15))
+    sloped = float(FLARE_H < here < HIGH_M) * min(1.0, max(0.0, (h - FLARE_H) / FLARE_SLOPE_M))
     return dict(FINAL, turn=math.degrees(rate), height=max(FLARE_H, here), speed=speed,
                 climb=-sloped * GLIDE * max(speed, v_g))
 

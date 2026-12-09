@@ -39,6 +39,7 @@ from machine.stack.wbc import G, HELD_K, LIMIT_S, STOP_RAD, SWING_KD, turn_error
 #: posture's (kp, kd): lying down is slow, the gait's asked tens of rad/s^2; a twist's weight and gain.
 Regime = collections.namedtuple('Regime', 'lam task soft bleed mu anchor hold stick reg nreg turn swing posture tkp tkd pkp '
                                           'pkd twist vkd slide pin tilt')
+TANGENT_POLE, FOAM_FLOOR_M = 0.9, 0.02
 
 
 def chained(ask):
@@ -151,7 +152,7 @@ def frame(f0, f1, f2):
     """A contact's frame (3, 3), rows: its normal - the way (f0, f1, f2) of what bears it, up where none -, two tangents."""
     norm = math.sqrt(f0 * f0 + f1 * f1 + f2 * f2)
     n0, n1, n2 = (f0 / norm, f1 / norm, f2 / norm) if norm > 0.0 else (0.0, 1.0, 0.0)
-    e0, e1, e2 = (0.0, 0.0, 1.0) if abs(n0) > 0.9 else (1.0, 0.0, 0.0)
+    e0, e1, e2 = (0.0, 0.0, 1.0) if abs(n0) > TANGENT_POLE else (1.0, 0.0, 0.0)
     t0, t1, t2 = n1 * e2 - n2 * e1, n2 * e0 - n0 * e2, n0 * e1 - n1 * e0
     tn = math.sqrt(t0 * t0 + t1 * t1 + t2 * t2)
     t0, t1, t2 = t0 / tn, t1 / tn, t2 / tn
@@ -256,7 +257,7 @@ def gives_of(b, contacts, regime, compliant, tc=None):
     for c in contacts:
         k = int(c.get('body', 0))
         t = (tc or {}).get(b.m.body(k).name if k >= 0 else ('left', 'right')[-1 - k] + '_foot', 0.0)
-        out.append(regime.soft * libm.sq(t / foam) if t > 0.02 + 1e-9 else 0.0)
+        out.append(regime.soft * libm.sq(t / foam) if t > FOAM_FLOOR_M + 1e-9 else 0.0)
     return np.array(out)
 
 

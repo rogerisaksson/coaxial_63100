@@ -76,6 +76,7 @@ _UNITS = {'TILT_K': (0, -2), 'TILT_D': (0, -1), 'TURN_K': (0, -2), 'TURN_D': (0,
           'HELD_M': (1, 0), 'HELD_SPOT_M': (1, 0), 'HELD_M_S': (1, -1),
           'FORCE_W': (0, -1), 'FORCE_A': (0, -2), 'FORCE_K': (0, -1)}
 _BUILT = {}
+FALL_DRAG_SHARE = 0.2
 
 
 def sized():
@@ -210,7 +211,7 @@ def step(law, row, frame, dt, pull, head=(0.0, 0.0), pitch=math.inf, spool=(0.0,
     reach = max(LEAST * quad.GRAVITY, pull * min(1.0, max(0.0, 1.0 - through / pitch)))
     up_pull, law['doing'] = climb(row, frame['h'], frame['v'], reach - quad.GRAVITY, spool, dt)
     light = row['light'] * quad.GRAVITY + float(law['doing'] == FALL) * min(
-        1.5 * quad.GRAVITY, 0.2 * KD * max(0.0, float(frame['v'])))
+        1.5 * quad.GRAVITY, FALL_DRAG_SHARE * KD * max(0.0, float(frame['v'])))
     beside = math.sqrt(max(reach * reach - quad.GRAVITY ** 2, 0.0))
     along = lean(law, row, frame['at'], frame['vel'], dt, min(row['lean'], beside))
     # where the rotors' axis points for it in the world, against `light` of gravity at the

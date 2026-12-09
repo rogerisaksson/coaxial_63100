@@ -85,6 +85,8 @@ PARAMS = {
 SIGNED = ('drv_inj_phase', 'drv_eps_gain', 'drv_sign', 'winding_limit_c')
 #: The dead-time table's rows in the record, mV.
 DT_ROWS = tuple('drv_dt_mv%d' % k for k in range(8))
+#: Moments read timeout/poll interval (s) and legacy DriveOp.STATE reply head byte length (proto >= 24).
+MOMENTS_TIMEOUT_S, MOMENTS_POLL_S, STATE_HEAD_V24 = 5.0, 0.02, 99
 
 
 def to_wire(name, value):
@@ -166,7 +168,7 @@ class Moments(Input):
         """Start counting `periods`."""
         return self._drive._arm_moments(periods)
 
-    def read(self, count=None, timeout=5.0, poll=0.02):
+    def read(self, count=None, timeout=MOMENTS_TIMEOUT_S, poll=MOMENTS_POLL_S):
         """The moments so far: per channel mean, sd (codes), lowest, highest; `done`
         once `n` reached `want`. With `count`: trigger that many, wait, return."""
         if count is None:
@@ -269,7 +271,7 @@ class Drive(Device, DriveControl, device=protocol.DEVICE_DRIVE):
     def state(self):
         """What the drive is doing now, in SI."""
         minor = (getattr(self.board, 'version_info', None) or {}).get('proto_minor', 0)
-        shape = {'head': 99, 'stride': 0} if minor >= 24 else None
+        shape = {'head': STATE_HEAD_V24, 'stride': 0} if minor >= 24 else None
         r = Reader(self._op(DriveOp.STATE, reply_shape=shape))
         out = {'mode': MODE_NAMES.get(r.u8(), 'unknown'),
                'fault': FAULTS.get(r.u8(), 'unknown')}

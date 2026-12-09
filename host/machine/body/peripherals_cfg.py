@@ -107,6 +107,7 @@ SPRUNG = {
     'brake_d_axial_x': 1.3, 'brake_d_sag_x': 0.4,
     'reset_xy_m': 0.08, 'reset_y_m': 0.02, 'reset_tilt_deg': 2.0,
     'boot_polls': 1500, 'boot_poll_s': 0.01,
+    'boot_stages': (0.15, 0.30, 0.45, 0.90),
 }
 
 #: Autonomous tour preset speeds, disturbance and feed caps (`machine.way.tour`).

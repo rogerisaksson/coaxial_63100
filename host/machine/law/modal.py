@@ -173,6 +173,7 @@ HIPS = np.array([leg[:3] for leg in rounds.LEGS])
 CHAIN = np.array([leg[2:5] for leg in rounds.LEGS])
 FLEX = np.array([terms.TERMS[pt][1] for pt in (('hip', 'flexion'), ('knee', 'flexion'), ('ankle', 'dorsiflexion'))], float)
 ISCHIAL = ortho.MANIFOLDS.index('ischial')
+SOLE_LEAD_S, DORSAL_LO, DORSAL_HI, DORSAL_HEAD_SPAN = 0.05, 0.35, 0.85, 0.6
 
 
 def pitched(y, rot):
@@ -313,13 +314,13 @@ def poses(a, y, fr, posture, bend, arms, reaches, folds, knees, w, clear=0.0):
     # aside for 0.08 aimed - its walk's leap stood 57 of 100 starts on the coaxial calf, 97 on the stock's
     lat = fr[ROT].reshape(3, 3)[LEFT]
     signs = np.array([1.0, -1.0])
-    dl = signs * ((soles + 0.05 * speeds - soles[::-1]) @ lat)
+    dl = signs * ((soles + SOLE_LEAD_S * speeds - soles[::-1]) @ lat)
     sw_at = soles + (a[STANCE][::-1] * signs * np.maximum(clear - dl, 0.0))[:, None] * lat
     pose = posture + bend * a[BEND] + arms * a[SWUNG] + reaches * a[REACHED] + folds * a[ELBOWED]
     pose[list(knees)] += a[STANCE] * a[PREFOLD]
     pose[CHAIN] += w[ISCHIAL] * (seat(y, fr, pose) - pose[CHAIN])
-    dorsal = a[BORNE] * clip((-a[WANT][1] - 0.35) / (0.85 - 0.35), 0.0, 1.0)
-    headed = (1.0 - dorsal) * a[HEADED] + dorsal * (0.5 * np.pi / 0.6) * a[HEADED][0]
+    dorsal = a[BORNE] * clip((-a[WANT][1] - DORSAL_LO) / (DORSAL_HI - DORSAL_LO), 0.0, 1.0)
+    headed = (1.0 - dorsal) * a[HEADED] + dorsal * (0.5 * np.pi / DORSAL_HEAD_SPAN) * a[HEADED][0]
     rolled = (1.0 - dorsal) * a[ROLLED] * (libm.sq(libm.cos(headed)))
     turns = _turned(fr[HEADING] + headed, a[WANT], rolled)
     tips = _turned(fr[HEADING] + 0.0 * a[TIPPED], a[TIPPED], 0.0 * a[TIPPED])

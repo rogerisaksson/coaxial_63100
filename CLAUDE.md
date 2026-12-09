@@ -212,6 +212,7 @@ Evaluate the prompt and working tree before any tool call:
   + **Deadlock and hang audit (`docs/HANGS.md`):** `.\setup.ps1 -Hangs`
     (`host/requirements-hangs.txt`); `hang_audit.py` (`static-py`, `static-c`,
     `lockdep`, `watchdog`, `c-tsan`).
+  + **Constants (`docs/CONSTANTS.md`):** `magic_audit.py --check`.
   + Read only mapper-identified files and use/build selective probes
     (`falls.py`, `offered.py`, `wearing.py`, `inertias.py`,
     `python -m tools.cores.orders`, `--against TREE` for A/B).

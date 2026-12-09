@@ -3,10 +3,15 @@
 from coaxial.comm import protocol
 from coaxial.comm.wire import Reader, pack
 from coaxial.devices import scaling
+from coaxial.devices.scaling import VREF_V
 from coaxial.devices.afe import powered
 from coaxial.devices.subsystem import Subsystem, remembered
 from coaxial.errors import DeviceStateError, PayloadError
 from machine.rig.roles import Input
+
+#: Default acquisition burst rates (Hz) and sample counts for analog device reads.
+BURST_RATE_HZ, READ_RATE_HZ = 2000.0, 1000.0
+BURST_SAMPLES, NOISE_SAMPLES = 64, 200
 
 
 class Analog(Subsystem, Input):
@@ -140,7 +145,7 @@ class Analog(Subsystem, Input):
     def state(self):
         return {'channels': self.channels()}
 
-    def read(self, samples=64, sample_rate=1000.0, vref=3.3):
+    def read(self, samples=BURST_SAMPLES, sample_rate=READ_RATE_HZ, vref=VREF_V):
         """Every channel at once: its table row, its statistics, its volts at the pin."""
         table = self.channels()
         result = self.burst(self.mask_all(), samples, sample_rate)
@@ -163,7 +168,7 @@ class Analog(Subsystem, Input):
                 'channels': rows}
 
     def ntc_temperature(self, adc_chan=None, ntc_params=None,
-                        samples=64, sample_rate=2000.0):
+                        samples=BURST_SAMPLES, sample_rate=BURST_RATE_HZ):
         """Temperature in degrees Celsius."""
         ntc_params = ntc_params or self.scaling()['ntc']
         index = self.index_of('NTC') if adc_chan is None else adc_chan
@@ -181,7 +186,7 @@ class Analog(Subsystem, Input):
         }
 
     def dcbus_voltage(self, adc_chan=None, divider=None,
-                      samples=64, sample_rate=2000.0):
+                      samples=BURST_SAMPLES, sample_rate=BURST_RATE_HZ):
         """DC bus volts."""
         divider = divider or self.scaling()['dcbus']
         index = self.index_of('DC bus') if adc_chan is None else adc_chan
@@ -201,7 +206,7 @@ class Analog(Subsystem, Input):
         }
 
     def phase_current(self, signal='Phase U', shunt=None,
-                      samples=64, sample_rate=2000.0):
+                      samples=BURST_SAMPLES, sample_rate=BURST_RATE_HZ):
         """Phase current in amperes."""
         shunt = shunt or self.scaling()['phase']
         stats = self._one(self.index_of(signal), samples, sample_rate)
@@ -247,7 +252,7 @@ class Analog(Subsystem, Input):
         return result
 
     @powered
-    def noise(self, adc, samples=200):
+    def noise(self, adc, samples=NOISE_SAMPLES):
         """The firmware's own noise measurement on one ADC's phase channel."""
         reader = Reader(self.request(protocol.ADC_NOISE,
                                      pack(('u8', adc), ('u16', samples))))

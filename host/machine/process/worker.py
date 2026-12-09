@@ -16,6 +16,8 @@ from machine.eyes import vision
 from machine.identify import wear
 from machine.errors import BusFault, MachineError
 
+JUMP_CLEAR_S, JUMP_NONE_S, LATERAL_SWAY_EPS, GAIN_ACTIVE_EPS = 0.03, -9.0, 0.08, 0.05
+
 
 def _apply_say(g, gym, by, command, errand_step):
     from machine.way import errand
@@ -75,7 +77,7 @@ def heard(g, gym, command):
             g['target_heading'], g['has_heading'] = 0.0, 0.0
     if 'scenario' in command:
         sprung.reset_for_scenario(g, command['scenario'])
-    if ('say' in command or command.get('walk') or command.get('entries')) and g['st'][latent.NOW][latent.GAIN] < 1e-6 and g.get('_jump_until', -9.0) + 0.03 <= g['t']:
+    if ('say' in command or command.get('walk') or command.get('entries')) and g['st'][latent.NOW][latent.GAIN] < 1e-6 and g.get('_jump_until', JUMP_NONE_S) + JUMP_CLEAR_S <= g['t']:
         g['st'][latent.THETA] = 0.0
     if 'joints' in command:
         joints.said(g, command)
@@ -117,8 +119,8 @@ def heard(g, gym, command):
         # the walk from rest, once: a row laid ahead (a twist heard with it) is a start begun - laid again, each
         # row's targets summed (`latent.step`) and the robot ran backward into a fall at 2.5 s
         if has_walk and not (abs(float(g['out'][latent.SWAY][modal.DRIVE])) > stride.STIRS
-                             or abs(float(g['out'][latent.SWAY][modal.LATERAL])) > 0.08
-                             or g['st'][latent.NOW][latent.GAIN] > 0.05
+                             or abs(float(g['out'][latent.SWAY][modal.LATERAL])) > LATERAL_SWAY_EPS
+                             or g['st'][latent.NOW][latent.GAIN] > GAIN_ACTIVE_EPS
                              or (g['tab'][:, latent.AT] > g['t']).any()):
             gaits.start_mode(g, by, by['walk'], at=g['t'] + 0.001) if 'walk' in by else sprung.walked(g)
     for entry in command.get('entries', ()):

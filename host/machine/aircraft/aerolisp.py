@@ -23,6 +23,7 @@ UNITS = {'': 1.0, 'deg': math.pi / 180.0, 'rad': 1.0, 'rad_s': 1.0, 'deg_s': 1.0
 _VALUE = re.compile(r'^([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)([A-Za-z_]\w*)?$')
 _TOKEN = re.compile(r'[()]|[^\s()]+')
 _PACK_FMT = 'I I 6f 6f 6f I f 6f I 2f'
+TILT_LO, TILT_HI, NOSE_AMP_FLOOR = 0.1, 1.2, 0.2
 
 
 @dataclass
@@ -207,10 +208,10 @@ def payload_to_row(p, base_row, hover_thrust=_DEF_HOVER_N, orbit_speed=_DEF_ORBI
     for i, k in ((4, 'flip'), (5, 'roll')):
         if not nan(t[i]):
             row[k] = t[i] / math.tau if abs(t[i]) > 1e-6 else 0.0
-    if not (nan(t[1]) or nan(t[2])) and 0.1 < abs(t[1]) < 1.2 and abs(row.get('turn', 0.0)) > 10.0:
+    if not (nan(t[1]) or nan(t[2])) and TILT_LO < abs(t[1]) < TILT_HI and abs(row.get('turn', 0.0)) > 10.0:
         row.update(slide=orbit_speed, home=0.0)
     if p.cpg_enabled and abs(row.get('flip', 0.0)) <= 1e-6 and abs(row.get('roll', 0.0)) <= 1e-6:
-        row['nose'] = -3.0 if p.cpg_amplitudes[2] > 0.2 >= p.cpg_amplitudes[1] else -2.0
+        row['nose'] = -3.0 if p.cpg_amplitudes[2] > NOSE_AMP_FLOOR >= p.cpg_amplitudes[1] else -2.0
     elif (not nan(t[0]) and t[0] < 0.0) or (not nan(t[1]) and abs(t[1]) > 2.0):
         row['nose'] = -1.0
     elif not nan(t[1]) and abs(t[1]) <= 0.5 and not p.cpg_enabled:

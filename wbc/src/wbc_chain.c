@@ -12,6 +12,8 @@
 #define VIEW(at, s0, s1) ((wbc_view_t){(at), (s0), (s1)})
 /** Rows above posture at most. */
 #define PLAN_ROWS (6 + 12)
+/** Normal x-component threshold for switching tangent reference axis (`chain.TANGENT_POLE`). */
+#define WBC_TANGENT_POLE 0.9
 
 /** `count` doubles from `*at` on, the next carve 64-byte aligned. */
 static double *carve(double **at, int count)
@@ -40,7 +42,7 @@ static void frame(const double f[3], double Q[9])
     n1 = 1.0;
     n2 = 0.0;
   }
-  if (fabs(n0) > 0.9)
+  if (fabs(n0) > WBC_TANGENT_POLE)
   {
     e0 = 0.0;
     e2 = 1.0;

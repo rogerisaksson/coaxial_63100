@@ -171,7 +171,7 @@ static int taken(const wbc_step_t *p, wbc_geo_t *g, const double *restrict u0, d
         {
           return 1;
         }
-        memset(F, 0, (size_t)(26 * nu) * sizeof(double));
+        memset(F, 0, (size_t)(2 * 13 * nu) * sizeof(double));
         for (int k = 0; k < 2; k++)
         {
           for (int i = 0; i < 3; i++)
@@ -447,8 +447,8 @@ int wbc_within(wbc_step_t *p, wbc_geo_t *g, const double *restrict H0, const dou
     }
     if (g->inner)
     {
-      double *net = rest, *wide = net + 72, *M = wide + 72, *X = M + 36, *least = X + 72;
-      double *in = least + 144, *inner = in + 144, *more = inner + 144, w2[12];
+      double *net = rest, *wide = net + 6 * 12, *M = wide + 6 * 12, *X = M + 36, *least = X + 6 * 12;
+      double *in = least + 12 * 12, *inner = in + 12 * 12, *more = inner + 12 * 12, w2[12];
 
       for (int j = 0; j < 12; j++)
       {

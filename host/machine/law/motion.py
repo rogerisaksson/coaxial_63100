@@ -38,6 +38,7 @@ HOP_K = round(0.5 * (0.625 * modal.LIMB_KD[0] * figure.mass() + servos.SERVO['kn
 #: The robot's surety its brace takes it over below (`bw`), WEP surety floor and hop drive ceiling (`[gait.brace]`).
 BRACE_SURETY, WEP_SURETY_MIN, HOP_DRIVE_MAX = (
     brace.B['surety_thresh'], brace.B['wep_surety_min'], brace.B['hop_drive_max'])
+CAPPED_ARITY = 11
 def axial_k(st):
     """The robot's axial stiffness asked in its latent `st`, the stiffer of where it goes and where it
     comes from, N/m."""
@@ -231,7 +232,7 @@ def laid(g):
     g['read'] = bodied.on_args(situation.read, 'read', (0, 1))
     g['modes'] = bodied.on_args(modal.read, 'modes', (0, 1, 2))     # the robot's modes said to its page (`sprung.state`)
     g['pitched'] = bodied.on_args(modal.pitched, 'pitched', (0, 1))     # the robot's trunk reclined (`modal.given`)
-    g['capped'] = bodied.on_args(somatic.capped, 'capped', tuple(range(11)))     # the robot's ask's caps (`somatic.asked`)
+    g['capped'] = bodied.on_args(somatic.capped, 'capped', tuple(range(CAPPED_ARITY)))     # the robot's ask's caps (`somatic.asked`)
     g['told_on'] = bodied.on_args(emancipation.on_floor, 'told_on', tuple(range(6)))     # `emancipation.told_on`
     g['settling'] = bodied.on_args(emancipation.settling, 'settling', tuple(range(10)))     # `emancipation.settled`
     g['bounds'] = bodied.on_args(bemf.bounds, 'bounds', (0, 1))     # the robot's drives' torque bounds at their speeds

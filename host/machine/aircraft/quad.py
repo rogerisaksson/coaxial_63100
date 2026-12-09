@@ -90,6 +90,7 @@ _POWERS = {'MASS_KG': 3.0, 'ARM_M': 1.0, 'K_THRUST': 4.0, 'K_DRAG': 5.0, 'BODY_C
            'PITCH_M': 1.0, 'IDLE_RAD_S': -0.5, 'HOVER_M': 1.0, 'FLOOR_M': 1.0,
            'SPIN_S': 1.0}
 _BUILT = dict({name: globals()[name] for name in _POWERS}, HUB_M=HUB_M, INERTIA=INERTIA)
+FOOT_SPAN_SHARE = 0.7
 
 
 def sized(size=1.0):
@@ -156,7 +157,7 @@ def mjcf(things=(), geoms=None, pos=None, mass=None, inertia=None):
     if geoms is None:
         geoms = ''.join('<geom name="skid%d" type="sphere" size="%g" pos="%g %g %g"/>'
                         '<geom name="disc%d" type="cylinder" size="%g %g" pos="%g %g %g" '
-                        'euler="90 0 0"/>' % (k, FOOT_M, 0.7 * x, -SKID_M, 0.7 * z, k, DISC_R,
+                        'euler="90 0 0"/>' % (k, FOOT_M, FOOT_SPAN_SHARE * x, -SKID_M, FOOT_SPAN_SHARE * z, k, DISC_R,
                                               DISC_HALF_M, x, DISC_M, z)
                         for k, (x, z) in enumerate(ROTOR_AT))
         geoms += '<geom name="hub" type="box" size="%g %g %g"/>' % HUB_M

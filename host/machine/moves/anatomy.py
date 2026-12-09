@@ -25,6 +25,8 @@ THIGH_HIP_YAW_DEG, THIGH_SHOULDER_DEG, THIGH_SPINE_DEG = 12.0, -8.0, -4.0
 #: the robot's sensed angle and its goal past it; drawn toward its goal from the robot's sensed angle by its rate
 #: (deg) at most, yielding past it; to its goal at its rate but no straighter than it is.
 HELD, BLEND, RATE, FOLLOW, TOWARD, LEAST = 0.0, 1.0, 2.0, 3.0, 4.0, 5.0
+#: Bisection and golden-section brackets (deg) and iteration count for posture geometry solves.
+HEAD_BRACKET_DEG, ELBOW_BRACKET_DEG, SEARCH_ITERS = (-95.0, -70.0), (40.0, 85.0), 40
 
 
 def aimed(how, goal, x):
@@ -72,8 +74,8 @@ def _on_thighs_rad():
         tp_v, tR_m = np.asarray(tp, float), np.asarray(tR, float)
         return min(float((tp_v + tR_m @ p)[1] - r) for r, a, b in thighs[:1] for p in (a, b))
 
-    h_lo, h_hi = -95.0, -70.0
-    for _ in range(40):
+    h_lo, h_hi = HEAD_BRACKET_DEG
+    for _ in range(SEARCH_ITERS):
         mid = 0.5 * (h_lo + h_hi)
         h_lo, h_hi = (mid, h_hi) if seat_low(mid) > 0.0 else (h_lo, mid)
     deg = dict(figure.stand(), left_hip=0.5 * (h_lo + h_hi), left_knee=90.0,
@@ -99,10 +101,10 @@ def _on_thighs_rad():
 
     # Deepest hand-to-thigh contact on the flat-seat resting thigh (golden-section minimum in [40, 85] deg).
     phi = 0.5 * (math.sqrt(5.0) - 1.0)
-    lo, hi = 40.0, 85.0
+    lo, hi = ELBOW_BRACKET_DEG
     a, b = hi - phi * (hi - lo), lo + phi * (hi - lo)
     fa, fb = gap(a), gap(b)
-    for _ in range(40):
+    for _ in range(SEARCH_ITERS):
         if fa < fb:
             hi, b, fb = b, a, fa
             a = hi - phi * (hi - lo)

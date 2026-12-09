@@ -31,6 +31,8 @@ LOOP_HZ, ROW_S, RATE_HZ = 1000, 0.01, 100.0
 PHASES = (0, 1)
 SHAFT = 1 << [row['name'] for row in SENSOR_FIELDS].index('shaft angle')
 ROWS = [('t', 'f8'), ('q', 'f8'), ('ia', 'f8'), ('ib', 'f8')]
+#: Ramp step settle (s), trajectory upload chunk (rows), and final DAQ drain polls.
+ID_SETTLE_S, BATCH_ROWS, FINISH_POLLS = 0.05, 40, 30
 
 
 class _Slots:
@@ -43,14 +45,14 @@ def held(rig, amps=HOLD_A):
     poll's period, s - a record's snapshot is the last poll, half a period old in the mean)."""
     board, drive, clock = rig.board, rig.drive, clock_of(rig)
     board.afe.on()
-    board.transport.sleep(0.05)
+    board.transport.sleep(ID_SETTLE_S)
     rig.gates.on()
     theta0 = drive.state()['theta_hat']
     drive.write(id_ref=amps / RAMP, iq_ref=0.0, theta=theta0, omega_target=0.0)
     drive.hold()
     for k in range(1, RAMP + 1):
         drive.write(id_ref=amps * k / RAMP)
-        board.transport.sleep(0.05)
+        board.transport.sleep(ID_SETTLE_S)
     polled, since = board.angle.state()['updates'], clock.now()
     board.transport.sleep(0.5)
     angle = board.angle.state()
@@ -67,9 +69,9 @@ def played(rig, thetas, rate=RATE_HZ):
     layout = daq.configure(list(PHASES), clock='software', sample_rate=rate, sensors=SHAFT)
     rows = [(ROW_S, float(th)) for th in thetas] + [(0.0, float(thetas[-1]))]
     sent, free = 0, ctrl.state()['free']
-    while sent < len(rows) and free >= 40:
-        ctrl.rows(rows[sent:sent + 40])
-        sent, free = sent + 40, free - 40
+    while sent < len(rows) and free >= BATCH_ROWS:
+        ctrl.rows(rows[sent:sent + BATCH_ROWS])
+        sent, free = sent + BATCH_ROWS, free - BATCH_ROWS
     daq.start()
     ctrl.on()
     records, passes = [], 0
@@ -80,12 +82,12 @@ def played(rig, thetas, rate=RATE_HZ):
             if passes % 4 and sent < len(rows):
                 continue
             state = ctrl.state()
-            if sent < len(rows) and state['free'] >= 40:
-                ctrl.rows(rows[sent:sent + 40])
-                sent += 40
+            if sent < len(rows) and state['free'] >= BATCH_ROWS:
+                ctrl.rows(rows[sent:sent + BATCH_ROWS])
+                sent += BATCH_ROWS
             elif sent >= len(rows) and not state['playing'] and state['rows'] == 0:
                 break
-        for _ in range(30):
+        for _ in range(FINISH_POLLS):
             got = daq.acquire(255, layout)
             records += got
             if not got:

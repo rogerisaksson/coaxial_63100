@@ -23,6 +23,13 @@
 static const double ACTIVE = 1e-3;
 /** The level a swinging sole and its fold are laid on: beside the turns, as the python stack. */
 #define SWING_LEVEL 2
+/** Constraint group ID bases for active-set diagnostics and squared-norm zero guard. */
+#define GID_HEIGHT 1200
+#define GID_CONE   2000
+#define GID_ZMP    3000
+#define GID_TORQUE 4000
+#define GID_STANCE 5000
+#define NORM2_EPS  1e-24
 
 /** The variable a corner's force component is; the variable a sole's margin's slack is. */
 static int fvar(int k, int c, int axis)
@@ -141,7 +148,7 @@ static void lay_bounds(wbc_body_t *b, wbc_stack_t *s, const double u[WBC_N],
           a[fvar(k, c, 1)] = sign * s->fs / wbc_total_mass;
         }
       }
-      bound(s, 1, 1200 + (sign > 0), a, sign * ay + wbc_loop[WBC_LOOP_HEIGHT_BAND]);
+      bound(s, 1, GID_HEIGHT + (sign > 0), a, sign * ay + wbc_loop[WBC_LOOP_HEIGHT_BAND]);
     }
   }
   for (int k = 0; k < 2; k++)
@@ -158,7 +165,7 @@ static void lay_bounds(wbc_body_t *b, wbc_stack_t *s, const double u[WBC_N],
         a[fvar(k, c, 0)] = FACE[face][0];
         a[fvar(k, c, 2)] = FACE[face][1];
         a[fvar(k, c, 1)] = -wbc_loop[WBC_LOOP_MU];
-        bound(s, 2, 2000 + k * 100 + c * 10 + face, a, 0.0);
+        bound(s, 2, GID_CONE + k * 100 + c * 10 + face, a, 0.0);
       }
       memset(a, 0, sizeof(a));
       a[fvar(k, c, 1)] = -1.0;
@@ -178,10 +185,10 @@ static void lay_bounds(wbc_body_t *b, wbc_stack_t *s, const double u[WBC_N],
           a[fvar(k, c, 1)] = -sign * (wbc_sole_corner[c][axis] - edge);
         }
         a[svar(k, axis, side)] = -1.0;
-        bound(s, 3, 3000 + k * 10 + axis + side, a, 0.0);
+        bound(s, 3, GID_ZMP + k * 10 + axis + side, a, 0.0);
         memset(a, 0, sizeof(a));
         a[svar(k, axis, side)] = -1.0;
-        bound(s, 3, 5000 + k * 10 + axis + side, a, 0.0);
+        bound(s, 3, GID_STANCE + k * 10 + axis + side, a, 0.0);
       }
     }
   }
@@ -199,9 +206,9 @@ static void lay_bounds(wbc_body_t *b, wbc_stack_t *s, const double u[WBC_N],
 
       memset(a, 0, sizeof(a));
       a[d] = 1.0;
-      bound(s, 4, 4000 + j * 10 + 1, a, most);
+      bound(s, 4, GID_TORQUE + j * 10 + 1, a, most);
       a[d] = -1.0;
-      bound(s, 4, 4000 + j * 10, a, -least);
+      bound(s, 4, GID_TORQUE + j * 10, a, -least);
     }
   }
 }
@@ -644,7 +651,7 @@ void wbc_stack_step(wbc_body_t *b, wbc_stack_t *s, const wbc_frame_t *base,
       v += s->ga[i][m] * s->total[m];
     }
     out->residual = (v > out->residual) ? v : out->residual;
-    if ((v > -ACTIVE) && (s->gid[i] < 5000))
+    if ((v > -ACTIVE) && (s->gid[i] < GID_STANCE))
     {
       out->guarded[s->gkind[i]]++;
       if (active < WBC_EXTRA)
@@ -672,7 +679,7 @@ void wbc_stack_step(wbc_body_t *b, wbc_stack_t *s, const wbc_frame_t *base,
         got += s->la[i][v] * s->total[v];
         nrm += s->la[i][v] * s->la[i][v];
       }
-      got = fabs(got - s->lr[i]) / ((nrm > 1e-24) ? sqrt(nrm) : 1.0);
+      got = fabs(got - s->lr[i]) / ((nrm > NORM2_EPS) ? sqrt(nrm) : 1.0);
       worst = (got > worst) ? got : worst;
     }
     out->alpha[level] = worst;

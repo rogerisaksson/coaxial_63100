@@ -17,9 +17,10 @@ from machine.aircraft import airfield, course
 #: the pole 2.3 m. Low over the deck: at 12 m/s the helicopter's tilted rotor 0.54 m under its
 #: middle, its tips 0.3 m over the runway at LOW_M.
 ACROSS_M, OUT_M, BACK_M, TURN_M, HIGH_M, LOW_M, SPEED_M_S = -2.0, -30.0, 14.0, 1.5, 1.2, 0.85, 12.0
+DEFAULT_SMOOTH, LEAD_EXTRAP, RIB_STEPS = 4.8, 0.55, 24
 
 
-def smoothed(out, smooth=4.8):
+def smoothed(out, smooth=DEFAULT_SMOOTH):
     """`out` (`course.laid`) with its points, tangents, bends and curve smoothed over `smooth`
     samples, its conservative `swings` kept."""
     at, step, n = out['at'], out['step'], len(out['at'])
@@ -31,7 +32,7 @@ def smoothed(out, smooth=4.8):
                  for c in range(3)) for j in range(n)]
     at2 = [tuple(sum(w * at1[(j + m) % n][c] for m, w in zip(range(-hw, hw + 1), wt))
                  for c in range(3)) for j in range(n)]
-    at = [tuple(at1[j][c] + 0.55 * (at1[j][c] - at2[j][c]) for c in range(3)) for j in range(n)]
+    at = [tuple(at1[j][c] + LEAD_EXTRAP * (at1[j][c] - at2[j][c]) for c in range(3)) for j in range(n)]
     way = []
     for j in range(n):
         d = [b - a for a, b in zip(at[j - 1], at[(j + 1) % n])]
@@ -61,7 +62,7 @@ def track():
 
     def bend(along, way, h0, h1):
         return [(along + way * r * math.sin(t), c - r - way * r * math.cos(t), h0 + (h1 - h0) * t / math.pi)
-                for t in (k * math.pi / 24.0 for k in range(24))]
+                for t in (k * math.pi / float(RIB_STEPS) for k in range(RIB_STEPS))]
     points = (straight(0.0, OUT_M, c, HIGH_M) + bend(OUT_M, -1.0, HIGH_M, LOW_M)
               + straight(OUT_M, BACK_M, c - 2.0 * r, LOW_M) + bend(BACK_M, 1.0, LOW_M, HIGH_M)
               + straight(BACK_M, 0.0, c, HIGH_M))

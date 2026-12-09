@@ -466,6 +466,8 @@ thermal observer within 0.2 K of the thermistor after 120 s blind at 53.8 V;
   and C11
 - [docs/HANGS.md](docs/HANGS.md) - deadlock, lock-order, and infinite-loop
   checks for Python and C11
+- [docs/CONSTANTS.md](docs/CONSTANTS.md) - single-source constant policy and
+  magic-constant audit gate
 - [docs/RESULTS.md](docs/RESULTS.md) - the last measured run, as
   `host/tools/dev/cover.py` wrote it
 - [docs/FINDINGS.md](docs/FINDINGS.md) - what was measured and settled on the
