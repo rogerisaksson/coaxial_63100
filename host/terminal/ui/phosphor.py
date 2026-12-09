@@ -1,10 +1,4 @@
-"""CRT phosphor optics, switchable profiles, persistence, jolts, and ticker.
-
-Provides three live-switchable CRT phosphor profiles (`spinner`, `nostromo`, `amber` via
-`COAXIAL_PHOSPHOR` or `Ctrl+P`), radial CRT bezel vignetting and high-luma phosphor bloom,
-2-frame Braille phosphor persistence, telemetry-coupled horizontal sync jolts, and a two-tone
-`MA/GN/ON` hardware bus teletype ticker rendered strictly into blank HUD cells.
-"""
+"""CRT phosphor optics, switchable profiles, persistence, jolts, and ticker."""
 import functools
 import math
 import os
@@ -25,8 +19,7 @@ LABELS = {'spinner': 'SPINNER', 'nostromo': 'NOSTROMO [P39]', 'amber': 'AMBER-VT
 #: Hardware bus teletype identifier (magnetic spin-wave / 3-phase drive telemetry).
 TICKER_ID = 'MA/GN/ON'
 
-#: Per-profile ambient CRT palettes (snow, swell snow, scanline crest, scanline ghost, wake,
-#: bezel graticule, teletype ticker, jolt flash).
+#: Per-profile ambient CRT palettes (snow, swell, scanline, wake, graticule, ticker, jolt).
 def _styles(rgbs):
     return tuple(Style(color=Color.from_rgb(*rgb)) for rgb in rgbs)
 
@@ -69,8 +62,9 @@ _STATE = {
     'jolt_amp': 0.0,
     'jolt_tau': 0.18,
     'jolt_alarm': False,
-    'ticker': None,          # (t0, stamp, msg, alarm)
+    'ticker': None,
     'last_key': ('', -10.0),
+    'trail_until': -10.0,
 }
 _EPOCH = time.monotonic()
 
@@ -181,6 +175,12 @@ def ticker_text(now=None) -> str:
     return (prefix + body) if prefix else ''
 
 
+def hold_trail(seconds: float = 0.22, now=None):
+    """Suppress Braille persistence during camera orbit, zoom, or pan."""
+    t = time.monotonic() if now is None else now
+    _STATE['trail_until'] = max(_STATE['trail_until'], t + max(0.0, float(seconds)))
+
+
 def reset_transient():
     """Clear active jolt and ticker state (for deterministic tests)."""
     _STATE['jolt_t'] = -10.0
@@ -188,9 +188,10 @@ def reset_transient():
     _STATE['jolt_alarm'] = False
     _STATE['ticker'] = None
     _STATE['last_key'] = ('', -10.0)
+    _STATE['trail_until'] = -10.0
 
 
-#: Maximum bright Braille cells tracked per frame for phosphor persistence (bounds CPU & ANSI volume).
+#: Max bright Braille cells tracked per frame for persistence.
 MAX_TRAIL = 220
 
 
@@ -377,6 +378,10 @@ class PhosphorTrail:
         """Paint nonlinear viewport-detached Braille persistence into blank cells and record hot cells."""
         height, width = len(rows), len(rows[0].text)
         dt = t - self._last_t
+        if t < _STATE['trail_until']:
+            self._cells.clear()
+            self._last_t = t
+            return
         if (height, width) != self._size or dt < 0.0 or dt > 0.22:
             self._cells.clear()
             self._size = (height, width)

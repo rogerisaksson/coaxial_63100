@@ -227,6 +227,18 @@ def test_global_3d_per_vertex_motion_blur(report):
         report.check('global 3D mesh blur tracks fast humanoid limb swings while staying silent when standing',
                      g_counts[0] == (0, 0) and g_counts[1][0] > 0 and g_counts[1][1] == 0, str(g_counts))
 
+        # Orbiting, zooming, and panning with the mouse around a standing humanoid must emit zero blur.
+        gpu_motion.reset_motion()
+        who = gynoid.body(dressed=True, see=None, like=None, plates=False, own_head=False, built=False)
+        pos, nrm = who.pose(figure.stand())
+        for k in range(4):
+            om, ofine, ocen = gynoid._looked(72, 24, 50.0 + k * 14.0, 8.0 + k * 4.0, 1.0 + k * 0.14, (k * 0.08, 0.0))
+            depth, _ = lr.raster(pos, nrm, who.uv, who.materials, who.index, om, ofine, ocen,
+                                 gynoid.REACH * 1.4, clock=6.0 + k * 0.033)
+        orbit_dots = sum(int(d[0].sum()) for d in gpu_motion.mesh_blur_props(lr, 72, 24, depth))
+        report.check('mouse orbit, scroll zoom, and pan around standing humanoid produce zero motion blur',
+                     orbit_dots == 0, f'orbit_dots={orbit_dots}')
+
 
 def test_ux_motion_blur_hard_accel_safety(report):
     """Hard accelerations, near-plane history, zero normals, and peak world shutter stay bounded without glitches."""

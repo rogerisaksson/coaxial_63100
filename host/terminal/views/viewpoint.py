@@ -13,7 +13,7 @@ import math
 import time
 
 from coaxial.graphics import engine, gynoid
-from terminal.ui import console
+from terminal.ui import console, phosphor
 
 #: Where it starts - straight behind the robot (`yaw` 180 deg), tipped down a little -, degrees a
 #: key turns it, the orbit's degrees a second, a key's zoom step.
@@ -47,6 +47,7 @@ def turned(state, dx, dy):
     state['yaw'] += dx * DRAG_DEG[0]
     state['pitch'] = max(TIP_DEG[0], min(TIP_DEG[1], state['pitch'] + dy * DRAG_DEG[1]))
     state['looked'] = time.monotonic()
+    phosphor.hold_trail()
 
 
 def dragged(state, dx, dy):
@@ -54,10 +55,12 @@ def dragged(state, dx, dy):
     state['yaw'] += dx * DRAG_DEG[0]
     state['pitch'] = max(TIP_DEG[0], min(TIP_DEG[1], state['pitch'] + dy * DRAG_DEG[1]))
     state['dragging'] = True
+    phosphor.hold_trail()
 
 
 def zoomed(state, k):
     state['zoom'] = max(ZOOM[0], min(ZOOM[1], state['zoom'] * k))
+    phosphor.hold_trail()
 
 
 def moved(state, dx, dy, width, height):
@@ -67,12 +70,14 @@ def moved(state, dx, dy, width, height):
     m = gynoid.DISTANCE / cam['scale']
     x, y = state['pan']
     state['pan'] = (x - dx * m, y + 2.0 * dy * m)
+    phosphor.hold_trail()
 
 
 def orbited(state, t):
     """Turned ORBIT_DEG_S a second of the robot's time `t` while O orbits."""
     if state['orbit'] and state['last_t'] is not None:
         state['yaw'] += ORBIT_DEG_S * max(0.0, t - state['last_t'])
+        phosphor.hold_trail()
     state['last_t'] = t
 
 
@@ -104,6 +109,7 @@ def chased(state, heading, going, now):
     off = (math.degrees(heading) + YAW - state['yaw'] + 180.0) % 360.0 - 180.0
     state['yaw'] += off * k
     if returning:
+        phosphor.hold_trail()
         dp = PITCH - state.get('pitch', PITCH)
         state['pitch'] = state.get('pitch', PITCH) + dp * k
         if abs(off) < 0.5 and abs(dp) < 0.5:

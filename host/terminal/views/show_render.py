@@ -23,7 +23,7 @@ from coaxial.errors import RigError
 from coaxial.graphics import card, gpu, shading, wireframe
 from coaxial.graphics.crew import Crew
 from terminal.loader import answer
-from terminal.ui import bindings, screen as _screen
+from terminal.ui import bindings, phosphor, screen as _screen
 from terminal.ui.console import WHEEL_STEP, Keys
 from terminal.ui.rate import rate_of
 from terminal.ui.screen import paced
@@ -56,6 +56,7 @@ def turn(view, axis, deg):
     s = math.sin(h)
     spin_q = (axis[0] * s, axis[1] * s, axis[2] * s, math.cos(h))
     view['pose'] = normalise(_qmul(spin_q, view['pose']))
+    phosphor.hold_trail()
 
 
 def shown_angles(pose):
@@ -153,6 +154,7 @@ AXES3 = ((1, 0, 0), (0, 1, 0), (0, 0, 1))
 def _zoomed(view, key, _now):
     """+ -: nearer, farther, a wheel's step."""
     view['zoom'] = max(0.3, min(4.0, view['zoom'] * (1.0 + (WHEEL_STEP if key in '+=' else -WHEEL_STEP))))
+    phosphor.hold_trail()
 
 
 def _lit(_view, key, _now):
@@ -257,6 +259,7 @@ def loop(args, page, view, frame, last):
             if moved:
                 view['zoom'] = max(0.3, min(4.0,
                                             view['zoom'] * (1.0 + moved)))
+                phosphor.hold_trail()
             view['reports'] = keys.reports
             dx, dy = keys.dragged()
             if dx or dy:

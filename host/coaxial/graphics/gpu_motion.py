@@ -184,7 +184,7 @@ class MeshBlur:
             self._targets.clear()
             _destroy(self.mesh_u, self.craft_u, self.noise_tex)
 
-    def render_mesh(self, width: int, height: int, lit, blocked_cells=None):
+    def render_mesh(self, width: int, height: int, lit, blocked_cells=None, object_only: bool = False):
         """Standalone universal 3D per-vertex mesh motion blur (used by humanoid robot & 3D testbed)."""
         import wgpu
         from coaxial.model.blocks import numpy as np
@@ -192,7 +192,7 @@ class MeshBlur:
         with self._lock:
             if self._closed:
                 return []
-            spec = _mesh_spec(lit, w_px, h_px)
+            spec = _mesh_spec(lit, w_px, h_px, object_only=object_only)
             if spec is None:
                 return []
             _at, _mt, cell_t, dd, dc, acc_v, m_acc_v, cell_v, ddv, dcv, stage_b, bpr = self._targets_for(width, height)
@@ -367,12 +367,13 @@ def world_blur_for(lit):
     return wb
 
 
-def mesh_blur_props(lit, width: int, height: int, depth, floor=None, extra_props=()):
-    """Universal GPU per-vertex 3D motion-blur layer for any `LitRaster` mesh (robot, testbed, etc.)."""
+def mesh_blur_props(lit, width: int, height: int, depth, floor=None, extra_props=(),
+                    object_only: bool = True):
+    """Universal GPU per-vertex 3D motion-blur layer for `LitRaster` meshes (ignores mouse orbit/zoom)."""
     mb = mesh_blur_for(lit)
     if mb is None:
         return []
-    return mb.render_mesh(width, height, lit, mask_vacated(depth))
+    return mb.render_mesh(width, height, lit, mask_vacated(depth), object_only=object_only)
 
 
 def warm_craft(render_fn, rotor_count, lit=None):

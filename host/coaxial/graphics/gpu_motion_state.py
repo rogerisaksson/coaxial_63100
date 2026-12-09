@@ -78,8 +78,12 @@ def _vp_pts(pts, m, c, cam):
     return np.stack([cam[0] + k * q[:, 0], cam[1] - k * cam[3] * q[:, 1], q[:, 2] * k * 0.72], axis=1)
 
 
-def _mesh_spec(lit, w_px: int, h_px: int):
-    """Validate 2-to-3-frame GPU vertex history on `lit` and pack `UMesh` uniform + vertex bindings."""
+def _mesh_spec(lit, w_px: int, h_px: int, object_only: bool = False):
+    """Validate 2-to-3-frame GPU vertex history on `lit` and pack `UMesh` uniform + vertex bindings.
+
+    With `object_only=True` (humanoid / turntable inspection), prior vertices are projected through
+    the current camera so mouse orbit, scroll zoom, and pan never create spurious motion blur.
+    """
     from coaxial.model.blocks import numpy as np
     hist = getattr(lit, '_mesh_hist', None)
     if not hist or len(hist) < 2:
@@ -90,15 +94,18 @@ def _mesh_spec(lit, w_px: int, h_px: int):
     if nv0 != nv1 or count != cnt1 or count <= 0 or int(cam0[5]) != w_px or int(cam0[6]) != h_px:
         return None
     dt0 = t0 - t1
-    if not (MIN_DT_S < dt0 < MAX_DT_S) or _mesh_cut(m0, c0, cam0, m1, c1, cam1):
+    if not (MIN_DT_S < dt0 < MAX_DT_S) or (not object_only and _mesh_cut(m0, c0, cam0, m1, c1, cam1)):
         return None
+    if object_only:
+        m1, c1, cam1 = m0, c0, cam0
     has_p2, p2, m2, c2, cam2, dt1, smp2 = 0.0, p1, m1, c1, cam1, dt0, smp1
     if len(hist) >= 3:
         s2 = hist[-3]
         dt_cand = t1 - s2[9]
         if (s2[5] == nv0 and s2[4] == count and MIN_DT_S < dt_cand < MAX_DT_S
-                and not _mesh_cut(m1, c1, cam1, s2[6], s2[7], s2[8])):
-            has_p2, p2, m2, c2, cam2, dt1, smp2 = 1.0, s2[0], s2[6], s2[7], s2[8], dt_cand, s2[10]
+                and (object_only or not _mesh_cut(m1, c1, cam1, s2[6], s2[7], s2[8]))):
+            has_p2, p2, dt1, smp2 = 1.0, s2[0], dt_cand, s2[10]
+            m2, c2, cam2 = (m0, c0, cam0) if object_only else (s2[6], s2[7], s2[8])
     inv_h = 1.0 / max(float(cam0[6]), 32.0)
     dt0_eff, dt1_eff = max(dt0, 0.012), max(dt1, 0.012)
     vp0, vp1 = _vp_pts(smp0, m0, c0, cam0), _vp_pts(smp1, m1, c1, cam1)
