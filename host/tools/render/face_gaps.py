@@ -173,18 +173,21 @@ def measure():
     return {'seams': seams, 'all': {'p10': round(float(p10), 3), 'p50': round(float(p50), 3), 'p90': round(float(p90), 3),
                                     'spread': round(float(p90 / p10), 3), 'p50_off': round(abs(float(p50) - GAP_MM), 3)},
             'flush': {'worst': worst, 'max_offset_mm': off[worst] if worst else None},
-            'shells': shells(pan), 'crumples': crumples(pan)}
+            'shells': shells(pan), 'crumples': crumples(pan, phi)}
 
 
-def crumples(pan):
+def crumples(pan, phi):
     """Per plate: the share of its cap's interior edges whose two ends bend opposite ways past CRUMPLE_DEG of angle
     deficit (Gaussian curvature); a smooth saddle or dome keeps its sign over a region, a crumple flips it from
-    vertex to vertex. The most crumpled plate's share over all."""
+    vertex to vertex. The cap is its triangles in a cap's colour INSET_PX inside its footprint (signed distances
+    `phi`): past its fold's round, which amber plates share the cap's colour with. The most crumpled plate's share."""
     from tools.render import face_honeycomb as fh
     caps = np.array([fh.SHELL_CF, fh.AMBER_GOLD, fh.MOUTH_SCREEN], int)
     per = {}
-    for n, (_px, p, c, _f) in pan.items():
-        t = p[(c[:, None, :] == caps[None]).all(2).any(1)].reshape(-1, 3)
+    for n, (px, p, c, _f) in pan.items():
+        ij = np.clip(np.floor(px.mean(1) * SS).astype(int), 0, np.array(phi[n].shape[::-1]) - 1)
+        inner = phi[n][ij[:, 1], ij[:, 0]] < -INSET_PX
+        t = p[(c[:, None, :] == caps[None]).all(2).any(1) & inner].reshape(-1, 3)
         if len(t) < 150:
             continue
         _u, first, inv = np.unique(np.round(t, 4), axis=0, return_index=True, return_inverse=True)
