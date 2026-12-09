@@ -17,6 +17,7 @@ import json
 import math
 import os
 import tempfile
+import time
 import tomllib
 from typing import Any
 
@@ -69,6 +70,7 @@ MODES = ('axial_compression', 'lateral_shift', 'sagittal_drive', 'pitch_attitude
 
 _READ = {}
 _COMPILED = {}
+_START_NS = time.time_ns()
 
 
 def _toml(path):
@@ -212,6 +214,9 @@ def compiled(key: str, paths, builder) -> dict[str, Any]:
         except (OSError, ValueError, KeyError):
             pass
     payload = builder()
+    if any(p.endswith('.py') and s[0] > _START_NS for p, s in zip(ordered, sig)):
+        _COMPILED[key] = (sig, payload)
+        return payload
     os.makedirs(CACHE, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=CACHE, prefix=key + '.', suffix='.tmp')
     try:

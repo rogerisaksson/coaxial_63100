@@ -23,11 +23,18 @@ struct VOut {
 fn vs(@location(0) p: vec3<f32>, @location(1) col_kind: vec4<f32>,
       @builtin(instance_index) k: u32) -> VOut {
     let frac = (f32(k) + 0.5) / max(u.misc.w, 1.0);
-    let tau = frac * u.cam2.w;
+    let tau = clamp(frac * u.cam2.w, 0.0, 1.35);
     let ct = mix(u.centre.xyz, u.cprev.xyz, tau);
-    let rm0 = mix(u.m0.xyz, u.mp0.xyz, tau);
-    let rm1 = mix(u.m1.xyz, u.mp1.xyz, tau);
-    let rm2 = mix(u.m2.xyz, u.mp2.xyz, tau);
+    let m0_raw = mix(u.m0.xyz, u.mp0.xyz, tau);
+    let m1_raw = mix(u.m1.xyz, u.mp1.xyz, tau);
+    let m2_raw = mix(u.m2.xyz, u.mp2.xyz, tau);
+    // Re-orthonormalize camera basis so shutter > 1 never shears or degenerates world lines.
+    let l2 = length(m2_raw);
+    let rm2 = select(u.m2.xyz, m2_raw / max(l2, 1e-6), l2 > 1e-6);
+    let x0 = cross(m1_raw, rm2);
+    let l0 = length(x0);
+    let rm0 = select(m0_raw / max(length(m0_raw), 1e-6), x0 / max(l0, 1e-6), l0 > 1e-6);
+    let rm1 = cross(rm2, rm0);
     let q = p - ct;
     let tx = dot(rm0, q);
     let ty = dot(rm1, q);
@@ -58,11 +65,11 @@ fn fs(i: VOut) -> @location(0) vec4<f32> {
         if (size < u.misc.y) { discard; }
         let t = clamp((size - u.misc.y) / max(1.0 - u.misc.y, 1e-4), 0.0, 1.0);
         let share = u.misc.z + (1.0 - u.misc.z) * t;
-        let w = i.weight * fg * 1.05;
+        let w = clamp(i.weight * fg * 1.05, 0.0, 2.0);
         return vec4<f32>(i.col * share * w, w);
     }
     let share = 0.42 + 0.58 * clamp(size, 0.0, 1.0);
-    let w = i.weight * fg * 0.95;
+    let w = clamp(i.weight * fg * 0.95, 0.0, 2.0);
     return vec4<f32>(i.col * share * w, w);
 }
 """
@@ -107,11 +114,13 @@ fn vs(@location(0) p0: vec3<f32>, @location(1) p1: vec3<f32>, @location(2) p2: v
     let q0 = to_view(p0, u.c0.xyz, u.m0_0.xyz, u.m0_1.xyz, u.m0_2.xyz);
     let q1 = to_view(p1, u.c1.xyz, u.m1_0.xyz, u.m1_1.xyz, u.m1_2.xyz);
     let q2 = to_view(p2, u.c2.xyz, u.m2_0.xyz, u.m2_1.xyz, u.m2_2.xyz);
-    let dt0 = max(u.cam0b.w, 0.004);
-    let dt1 = max(u.cam1b.y, 0.004);
+    let dt0 = max(u.cam0b.w, 0.012);
+    let dt1 = max(u.cam1b.y, 0.012);
     let cw0 = u.cam0b.x - q0.z;
+    let cw1 = u.cam1b.x - q1.z;
+    let cw2 = u.cam2b.x - q2.z;
     var o: MOut;
-    if (cw0 <= 0.05) {
+    if (cw0 <= 0.12 || cw1 <= 0.12) {
         o.pos = vec4<f32>(0.0, 0.0, -2.0, 1.0);
         o.n = vec3<f32>(0.0, 0.0, 1.0);
         o.gw = vec2<f32>(0.0, 0.0);
@@ -127,17 +136,25 @@ fn vs(@location(0) p0: vec3<f32>, @location(1) p1: vec3<f32>, @location(2) p2: v
     let ds0 = s0 - s1;
     let ds1 = s1 - s2;
     let ds_px = length(ds0);
+    let max_jump = 0.45 * max(u.cam0b.y, u.cam0b.z);
+    if (ds_px > max_jump) {
+        o.pos = vec4<f32>(0.0, 0.0, -2.0, 1.0);
+        o.n = vec3<f32>(0.0, 0.0, 1.0);
+        o.gw = vec2<f32>(0.0, 0.0);
+        o.material = material;
+        return o;
+    }
     let v_xy = ds0 / dt0;
     let v_xy1 = ds1 / dt1;
-    let k0 = u.cam0.z / max(cw0, 0.1);
-    let k1 = u.cam1.z / max(u.cam1b.x - q1.z, 0.1);
-    let k2 = u.cam2.z / max(u.cam2b.x - q2.z, 0.1);
+    let k0 = u.cam0.z / max(cw0, 0.12);
+    let k1 = u.cam1.z / max(cw1, 0.12);
+    let k2 = u.cam2.z / max(cw2, 0.12);
     let vz0 = (q0.z * k0 - q1.z * k1) / dt0;
     let vz1 = (q1.z * k1 - q2.z * k2) / dt1;
     let v3 = vec3<f32>(v_xy.x, v_xy.y, vz0 * 0.72);
     let v3_prev = vec3<f32>(v_xy1.x, v_xy1.y, vz1 * 0.72);
-    let has_p2 = u.cam2b.y > 0.5;
-    let a3 = select(vec3<f32>(0.0), (v3 - v3_prev) / max(0.5 * (dt0 + dt1), 0.008), has_p2);
+    let has_p2 = (u.cam2b.y > 0.5) && (cw2 > 0.12);
+    let a3 = select(vec3<f32>(0.0), (v3 - v3_prev) / max(0.5 * (dt0 + dt1), 0.012), has_p2);
 
     let inv_h = 1.0 / max(u.cam0b.z, 32.0);
     let xy_spd = length(v_xy) * inv_h;
@@ -157,11 +174,21 @@ fn vs(@location(0) p0: vec3<f32>, @location(1) p1: vec3<f32>, @location(2) p2: v
     let raw_span = u.cam1b.w * (1.28 + 1.55 * v_gain);
     let span = select(0.0, min(raw_span, u.light.w / max(ds_px, 0.25)), v_gain >= 0.02);
     let tau = frac * span;
-    let dds_raw = select(vec2<f32>(0.0), ds0 - ds1 * (dt0 / dt1), has_p2);
-    let max_bend = 0.35 * ds_px + 0.4;
-    let dds = dds_raw * min(1.0, max_bend / max(length(dds_raw), 1e-4));
-    // Exact 3-point curved viewport trajectory through (s0, s1, s2).
-    let s_k = s0 - ds0 * tau + dds * (0.5 * tau * (tau - 1.0));
+    // Bounded strictly-trailing curved path: linear motion trails straight behind, while
+    // perpendicular turn curvature bends smoothly by frac^2 (never diverging at tau > 1).
+    let lin_disp = -ds0 * tau;
+    let dir = select(vec2<f32>(0.0), ds0 / max(ds_px, 1e-4), ds_px > 1e-3);
+    let dds_raw = select(vec2<f32>(0.0), ds0 - ds1 * clamp(dt0 / dt1, 0.25, 4.0), has_p2);
+    let dds_perp = dds_raw - dir * dot(dds_raw, dir);
+    let bend_cap = 0.30 * length(lin_disp);
+    let perp_len = length(dds_perp);
+    let bend = select(vec2<f32>(0.0), dds_perp * min(1.0, bend_cap / max(perp_len, 1e-4)), perp_len > 1e-4);
+    var disp = lin_disp + bend * (0.5 * frac * frac);
+    let disp_len = length(disp);
+    if (disp_len > u.light.w) {
+        disp = disp * (u.light.w / max(disp_len, 1e-4));
+    }
+    let s_k = s0 + disp;
 
     o.pos = vec4<f32>((s_k.x + 0.5) / u.cam0b.y * 2.0 - 1.0,
                       1.0 - (s_k.y + 0.5) / u.cam0b.z * 2.0, 0.5, 1.0);
@@ -177,7 +204,8 @@ fn fs(i: MOut) -> @location(0) vec4<f32> {
     if (i.gw.x < 0.025) { discard; }
     var palette = array<vec3<f32>, 4>(vec3<f32>(0.58, 0.64, 0.72), vec3<f32>(0.96, 0.79, 0.69),
                                       vec3<f32>(0.80, 0.83, 0.88), vec3<f32>(0.35, 0.85, 1.0));
-    var n = normalize(i.n);
+    let n_len = length(i.n);
+    var n = select(vec3<f32>(0.0, 0.0, 1.0), i.n / max(n_len, 1e-6), n_len > 1e-6);
     if (n.z < 0.0) { n = -n; }
     let key = max(dot(n, u.light.xyz), 0.0);
     let rim = pow(1.0 - clamp(n.z, 0.0, 1.0), 3.0);
@@ -190,7 +218,7 @@ fn fs(i: MOut) -> @location(0) vec4<f32> {
     if (i.material == 3u || (i.material & 536870912u) != 0u) { col = base * (0.75 + 0.25 * key); }
     let peak = max(max(col.r, col.g), col.b);
     if (peak < 0.06) { discard; }
-    let w = i.gw.y;
+    let w = clamp(i.gw.y, 0.0, 2.0);
     return vec4<f32>(clamp(col, vec3<f32>(0.0), vec3<f32>(1.0)) * w, w);
 }
 """
@@ -244,22 +272,24 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
                 let p = vec2<i32>(x0 + dx, y0 + dy);
                 if (textureLoad(craft_depth, p, 0).x > 0.0) { continue; }
                 let ac = textureLoad(mesh_acc_tex, p, 0);
-                if (ac.a > 0.025) {
-                    let norm_e = clamp(ac.a / 1.25, 0.0, 1.0);
-                    let dens = 1.0 - exp(-2.55 * ac.a);
+                let ac_a = clamp(ac.a, 0.0, 64.0);
+                let ac_rgb = clamp(ac.rgb, vec3<f32>(0.0), vec3<f32>(64.0));
+                if (ac_a > 0.025) {
+                    let norm_e = clamp(ac_a / 1.25, 0.0, 1.0);
+                    let dens = 1.0 - exp(-2.55 * ac_a);
                     let g = sto_grain(p, f_id);
                     let sc = pow(dens, 0.72) - g * 0.74;
                     if (dens > 0.075 && sc > 0.0) {
                         peak_d = max(peak_d, dens);
-                        let true_c = min(vec3<f32>(1.0), (ac.rgb / max(ac.a, 1e-5)) * 1.32 + vec3<f32>(0.09));
+                        let true_c = min(vec3<f32>(1.0), (ac_rgb / max(ac_a, 1e-5)) * 1.32 + vec3<f32>(0.09));
                         let fade = 0.52 + 0.48 * pow(norm_e, 0.48);
                         let lit_c = min(vec3<f32>(1.0), true_c * fade);
                         let k = u32(dy * 2 + dx);
                         if (sc > b1_sc) {
                             b2_k = b1_k; b2_sc = b1_sc; b2_col = b1_col; b2_w = b1_w;
-                            b1_k = k; b1_sc = sc; b1_col = lit_c; b1_w = ac.a;
+                            b1_k = k; b1_sc = sc; b1_col = lit_c; b1_w = ac_a;
                         } else if (sc > b2_sc) {
-                            b2_k = k; b2_sc = sc; b2_col = lit_c; b2_w = ac.a;
+                            b2_k = k; b2_sc = sc; b2_col = lit_c; b2_w = ac_a;
                         }
                     }
                 }
@@ -346,22 +376,24 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
             for (var dx = 0; dx < 2; dx = dx + 1) {
                 let p = vec2<i32>(x0 + dx, y0 + dy);
                 let ac = textureLoad(accum_tex, p, 0);
-                if (ac.a > 0.04) {
-                    let norm_e = clamp(ac.a / 1.6, 0.0, 1.0);
-                    let dens = (1.0 - exp(-2.15 * ac.a)) * (0.34 + 0.66 * w_gain);
+                let ac_a = clamp(ac.a, 0.0, 64.0);
+                let ac_rgb = clamp(ac.rgb, vec3<f32>(0.0), vec3<f32>(64.0));
+                if (ac_a > 0.04) {
+                    let norm_e = clamp(ac_a / 1.6, 0.0, 1.0);
+                    let dens = (1.0 - exp(-2.15 * ac_a)) * (0.34 + 0.66 * w_gain);
                     let g = sto_grain(p, f_id + 13.0);
                     let sc = pow(dens, 0.78) - g * 0.78;
                     if (dens > 0.10 && sc > 0.0) {
                         peak_d = max(peak_d, dens);
-                        let true_col = ac.rgb / max(ac.a, 1e-5);
+                        let true_col = ac_rgb / max(ac_a, 1e-5);
                         let fade = (0.48 + 0.52 * pow(norm_e, 0.50)) * (0.65 + 0.35 * w_gain);
                         let lit_c = min(vec3<f32>(1.0), (true_col * 1.15 + vec3<f32>(0.03)) * fade);
                         let k = u32(dy * 2 + dx);
                         if (sc > b1_sc) {
                             b2_k = b1_k; b2_sc = b1_sc; b2_col = b1_col; b2_w = b1_w;
-                            b1_k = k; b1_sc = sc; b1_col = lit_c; b1_w = ac.a;
+                            b1_k = k; b1_sc = sc; b1_col = lit_c; b1_w = ac_a;
                         } else if (sc > b2_sc) {
-                            b2_k = k; b2_sc = sc; b2_col = lit_c; b2_w = ac.a;
+                            b2_k = k; b2_sc = sc; b2_col = lit_c; b2_w = ac_a;
                         }
                     }
                 }

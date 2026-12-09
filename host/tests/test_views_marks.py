@@ -228,8 +228,101 @@ def test_global_3d_per_vertex_motion_blur(report):
                      g_counts[0] == (0, 0) and g_counts[1][0] > 0 and g_counts[1][1] == 0, str(g_counts))
 
 
+def test_ux_motion_blur_hard_accel_safety(report):
+    """Hard accelerations, near-plane history, zero normals, and peak world shutter stay bounded without glitches."""
+    from coaxial.graphics import aerobat as aero_gfx, card, engine, gpu, gpu_motion, gpu_motion_state, shapes
+    from coaxial.model.blocks import numpy as np
+    from machine.aircraft import grounds
+
+    found = card.adapter()
+    if found is None:
+        return
+    w, h = 96, 32
+    m0 = shapes.view(0.0, 10.0)
+    fine = engine.fine(engine.camera(w, h, 2.2, distance=10.0, zoom=1.0))
+    r2 = [(0.2, 220.0, 35.0, 32.0, 28.0)] * 2
+    with gpu.LitRaster(found=found) as lr:
+        wb = gpu_motion.world_blur_for(lr)
+        assert wb is not None
+        gpu_motion.reset_motion()
+        for k, at in enumerate(((0.0, 2.0, 0.0), (0.0, 2.0, 0.0), (0.14, 2.0, 0.45))):
+            pose = {'at': at, 'vel': (4.2, 0.0, 13.5), 'turn': ((1, 0, 0), (0, 1, 0), (0, 0, 1)),
+                    'controls': (1.0, 0.0, 0.0, 0.0)}
+            pos, nrm, uv, mat, idx = aero_gfx._posed(pose, r2, False)
+            depth, _ = lr.raster(pos, nrm, uv, mat, idx, m0, fine, (0.0, 2.0, 0.0), 3.0, clock=1.0 + k * 0.033)
+        out = wb.render_mesh(w, h, lr, gpu_motion.mask_vacated(depth))
+        cy, cx = np.nonzero(np.asarray(depth) > 0.0)
+        bx = np.nonzero(np.asarray(out[0][0]))[1] if out else np.array([], int)
+        by = np.nonzero(np.asarray(out[0][0]))[0] if out else np.array([], int)
+        pad = int(gpu_motion_state.MESH_MAX_DISP_PX) + 2
+        bounded = (len(bx) == 0 or (int(bx.min()) >= int(cx.min()) - pad and int(bx.max()) <= int(cx.max()) + 2
+                                    and int(by.min()) >= int(cy.min()) - pad and int(by.max()) <= int(cy.max()) + pad))
+        report.check('hard Z+X acceleration trails strictly behind craft without parabolic forward glitches',
+                     bounded, f'cx=[{int(cx.min())},{int(cx.max())}] bx={[int(bx.min()), int(bx.max())] if len(bx) else []}')
+
+        gpu_motion.reset_motion()
+        fine_near = engine.fine(engine.camera(w, h, 1.0, distance=1.2, zoom=1.0))
+        for k, z in enumerate((0.5, 1.35, 0.2)):
+            pose = {'at': (0.0, 2.0, z), 'vel': (0.0, 0.0, -30.0),
+                    'turn': ((1, 0, 0), (0, 1, 0), (0, 0, 1)), 'controls': (1.0, 0.0, 0.0, 0.0)}
+            pos, nrm, uv, mat, idx = aero_gfx._posed(pose, r2, False)
+            depth, _ = lr.raster(pos, np.zeros_like(nrm), uv, mat, idx, m0, fine_near,
+                                 (0.0, 2.0, 0.0), 3.0, clock=3.0 + k * 0.033)
+        near_out = wb.render_mesh(w, h, lr, gpu_motion.mask_vacated(depth))
+        near_dots = sum(int(d[0].sum()) for d in near_out)
+        report.check('near-plane previous-frame vertices and zero normals never explode across screen',
+                     near_dots == 0, f'near_dots={near_dots}')
+
+        m_prev = shapes.view(22.0, 10.0)
+        w_out = wb.render(m0, np.array([0.0, 2.0, 0.0]), m_prev, np.array([0.8, 2.0, 0.0]),
+                          fine, w, h, gate=2, line_=True, field=grounds, shutter=1.25, lit=lr,
+                          blocked_cells=gpu_motion.mask_vacated(depth), mesh_blur=False)
+        ok_rgb = all(bool(np.isfinite(p[1]).all()) for p in w_out)
+        report.check('world motion blur stays finite and bounded under peak shutter and sharp turn',
+                     ok_rgb and len(w_out) <= 2, f'layers={len(w_out)}')
+
+
+def test_ux_pages_and_cache_poison_guard(report):
+    """All 3D UX pages load cleanly and `mechatronics.compiled` refuses disk writes after live `.py` edits."""
+    import importlib
+    import os
+    import tempfile
+    from machine.aircraft import compile as aircraft_compile
+    from machine.body import mechatronics
+
+    names = ('aerobat', 'helicopter', 'ornithopter', 'quad', 'humanoid')
+    loaded = []
+    for name in names:
+        importlib.import_module('terminal.pages.' + name)
+        importlib.import_module('terminal.views.show_' + name)
+        loaded.append(name)
+    mj = aircraft_compile.part('mujoco')
+    report.check('every 3D UX page and view imports cleanly with required compiled mujoco entries',
+                 loaded == list(names) and 'helicopter' in mj and 'ornithopter' in mj,
+                 f'loaded={loaded} mj_has={("helicopter" in mj, "ornithopter" in mj)}')
+
+    with tempfile.TemporaryDirectory() as tmp:
+        py_src = os.path.join(tmp, 'live_mod.py')
+        with open(py_src, 'w', encoding='utf-8') as fh:
+            fh.write('X = 1\n')
+        future_ns = mechatronics._START_NS + 5_000_000_000
+        os.utime(py_src, ns=(future_ns, future_ns))
+        key = '_test_poison_guard_%d' % os.getpid()
+        cache_path = os.path.join(mechatronics.CACHE, key + '.json')
+        try:
+            got = mechatronics.compiled(key, (py_src,), lambda: {'stale': True})
+            report.check('mechatronics.compiled skips disk write when a .py source post-dates process start',
+                         got == {'stale': True} and not os.path.exists(cache_path),
+                         f'exists={os.path.exists(cache_path)}')
+        finally:
+            mechatronics._COMPILED.pop(key, None)
+            if os.path.exists(cache_path):
+                os.unlink(cache_path)
+
+
 ROSTER = (test_carbon_and_hard_shells_drawn_through_their_screens, test_a_body_beside_the_figure_is_the_guards_surface,
-          test_global_3d_per_vertex_motion_blur)
+          test_global_3d_per_vertex_motion_blur, test_ux_motion_blur_hard_accel_safety,
+          test_ux_pages_and_cache_poison_guard)
 
 
 def main(argv=None):

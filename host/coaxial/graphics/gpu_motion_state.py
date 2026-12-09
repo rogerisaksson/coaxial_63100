@@ -73,7 +73,7 @@ def _mesh_cut(m_a, c_a, cam_a, m_b, c_b, cam_b):
 def _vp_pts(pts, m, c, cam):
     from coaxial.model.blocks import numpy as np
     q = (pts - c) @ np.asarray(m, float).reshape(3, 3).T
-    cw = np.maximum(cam[4] - q[:, 2], 0.1)
+    cw = np.maximum(cam[4] - q[:, 2], 0.12)
     k = cam[2] / cw
     return np.stack([cam[0] + k * q[:, 0], cam[1] - k * cam[3] * q[:, 1], q[:, 2] * k * 0.72], axis=1)
 
@@ -100,13 +100,14 @@ def _mesh_spec(lit, w_px: int, h_px: int):
                 and not _mesh_cut(m1, c1, cam1, s2[6], s2[7], s2[8])):
             has_p2, p2, m2, c2, cam2, dt1, smp2 = 1.0, s2[0], s2[6], s2[7], s2[8], dt_cand, s2[10]
     inv_h = 1.0 / max(float(cam0[6]), 32.0)
+    dt0_eff, dt1_eff = max(dt0, 0.012), max(dt1, 0.012)
     vp0, vp1 = _vp_pts(smp0, m0, c0, cam0), _vp_pts(smp1, m1, c1, cam1)
-    v0 = (vp0 - vp1) / dt0
+    v0 = (vp0 - vp1) / dt0_eff
     max_v = (float(np.linalg.norm(v0, axis=1).max()) * inv_h) if len(v0) else 0.0
     max_a = 0.0
     if has_p2 > 0.5 and len(smp2) == len(smp0):
-        v1 = (vp1 - _vp_pts(smp2, m2, c2, cam2)) / dt1
-        max_a = float(np.linalg.norm((v0 - v1) / max(0.5 * (dt0 + dt1), 0.008), axis=1).max()) * inv_h
+        v1 = (vp1 - _vp_pts(smp2, m2, c2, cam2)) / dt1_eff
+        max_a = float(np.linalg.norm((v0 - v1) / max(0.5 * (dt0_eff + dt1_eff), 0.012), axis=1).max()) * inv_h
     if max_v < 0.18 and max_a < 1.25:
         return None
     kv = np.asarray(KEY, np.float32)
@@ -132,7 +133,7 @@ def _craft_vel(pose, at, m_arr, cam_snap, c_arr, prev, dt):
         return None
     dvx, dvy = float(sx_n[0] - sx_p[0]), float(sy_n[0] - sy_p[0])
     scr_mag = math.hypot(dvx, dvy)
-    scr_n = (scr_mag / dt) / max(float(cam_snap['height']), 32.0)
+    scr_n = (scr_mag / max(dt, 0.012)) / max(float(cam_snap['height']), 32.0)
     c_nl = min(1.0, max(0.0, (scr_n - 0.21) / 0.60)) ** 1.30
     scr_len = min(MAX_CRAFT_VEL_PX, scr_mag * (0.95 + 1.20 * c_nl)) if (1.6 <= scr_mag <= 34.0 and c_nl >= 0.025) else 0.0
     return (dvx / scr_mag * scr_len, dvy / scr_mag * scr_len) if scr_len >= 1.8 else None
@@ -168,11 +169,12 @@ def step_motion(pose, cam, m, centre, yaw: float, clock: float, gate=None):
             elif prev.get('settle', 0) > 0:
                 settle = prev['settle'] - 1
             else:
-                cam_speed = c_dist / dt
-                rot_s = max(abs(dyaw) / dt, (m_jump / dt) * 40.5)
+                dt_e = max(dt, 0.012)
+                cam_speed = c_dist / dt_e
+                rot_s = max(abs(dyaw) / dt_e, (m_jump / dt_e) * 40.5)
                 p_spd, p_rot = prev.get('cam_speed'), prev.get('rot_s')
-                cam_acc = abs(cam_speed - p_spd) / dt if p_spd is not None else 0.0
-                rot_acc = abs(rot_s - p_rot) / dt if p_rot is not None else 0.0
+                cam_acc = abs(cam_speed - p_spd) / dt_e if p_spd is not None else 0.0
+                rot_acc = abs(rot_s - p_rot) / dt_e if p_rot is not None else 0.0
                 w_drive = min(1.0, max(max(0.0, (cam_speed - 2.4) / 8.2), max(0.0, (rot_s - 22.0) / 75.0)))
                 w_base = w_drive ** 1.85
                 moving = cam_speed > 1.8 or rot_s > 15.0
@@ -181,7 +183,7 @@ def step_motion(pose, cam, m, centre, yaw: float, clock: float, gate=None):
                 w_eff = min(1.0, max(w_base, 0.85 * w_acc) + 0.30 * w_base * w_acc)
                 if w_eff >= 0.025:
                     m_prev, c_prev = prev['m'], prev['centre']
-                    world_shutter = 0.35 + 1.25 * w_eff
+                    world_shutter = min(1.25, 0.35 + 0.90 * w_eff)
                 if not chased:
                     craft_vel = _craft_vel(pose, at, m_arr, cam_snap, c_arr, prev, dt)
         elif prev.get('chased') != chased:
