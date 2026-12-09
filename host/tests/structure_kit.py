@@ -480,3 +480,18 @@ def test_twins_and_errand_rows(r):
             'relocalize' not in floored_src and 'relocalize' in joined_src
             and "('scan', 'check', 'walk', 'corner')" in step_er_src
             and 'STRIDE_M' in round_src and 'STRIDE_M' in step_er_src)
+
+
+def law_branches(names):
+    """Every `if`, ternary, or comprehension `if` across the listed `machine/` modules."""
+    out = []
+    for name in names:
+        with io.open(os.path.join(HOST, 'machine', *name.split('/')) + '.py', encoding='utf-8') as f:
+            tree = ast.parse(f.read())
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.If, ast.IfExp)):
+                out.append('%s:%d %s' % (name, node.lineno, type(node).__name__))
+            elif isinstance(node, ast.comprehension) and node.ifs:
+                out.append('%s:%d CompIf' % (name, node.ifs[0].lineno))
+    return out
+

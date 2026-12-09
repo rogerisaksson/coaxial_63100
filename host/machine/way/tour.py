@@ -78,23 +78,22 @@ _TWIST_THOUGHTS = {
 
 def format_cmd(kind, value=None):
     """Format a dispatched agent/LLM command for the viewport and HUD feed."""
-    if isinstance(kind, dict):
-        return ' '.join('%s=%s' % (k, format_cmd(k, v).split('=', 1)[-1]) for k, v in kind.items())
-    return _CMD_FMT.get(kind, lambda v: '%s=%s' % (kind, v))(value)
+    return {
+        True: lambda k, _v: ' '.join('%s=%s' % (key, format_cmd(key, val).split('=', 1)[-1]) for key, val in k.items()),
+        False: lambda k, v: _CMD_FMT.get(k, lambda val: '%s=%s' % (k, val))(v),
+    }[isinstance(kind, dict)](kind, value)
 
 
 def _twist_thought(value, label):
-    preset = _TWIST_THOUGHTS.get(tuple(value))
-    if preset:
-        return preset
     vx, vy = float(value[0]), float(value[1])
-    return next(text for cond, text in (
+    fallback = next(filter(lambda ct: ct[0], (
         (vx > _T['sprint_thought_m_s'], 'Sprint forward across the floor.'),
-        (vx > 0.0, 'Walk forward (%s).' % (label.lower() if label else 'steady gait')),
+        (vx > 0.0, 'Walk forward (%s).' % (label.lower() or 'steady gait')),
         (vx < 0.0, 'Walk backward carefully.'),
         (bool(vy), 'Sidestep laterally.'),
         (True, 'Turn in place.'),
-    ) if cond)
+    )))[1]
+    return _TWIST_THOUGHTS.get(tuple(value)) or fallback
 
 
 _KIND_THOUGHTS = {
@@ -125,8 +124,24 @@ def _say_plan(verb):
 
 def _stop_plan(_q, now):
     verb = _DOING_RISE.get(str((now or {}).get('doing', '')), 'stand')
-    cmd = {'say': verb} if verb != 'stand' else {'twist': STOP, 'say': 'stand'}
+    cmd = {'stand': {'twist': STOP, 'say': 'stand'}}.get(verb, {'say': verb})
     return {'thought': _SAY_THOUGHTS.get(verb, _SAY_THOUGHTS['stand']), 'cmds': [cmd], 'tour': False}
+
+
+def _rise_or(q, down, up):
+    return (down, up)[any(w in q for w in _RISE_WORDS)]
+
+
+def _strafe_plan(q, _now):
+    side, sgn = (('left', 1.0), ('right', -1.0))['right' in q]
+    return {'thought': 'Sidestepping %s at %.2f m/s.' % (side, _T['strafe_m_s']),
+            'cmds': [{'twist': (0.0, sgn * _T['strafe_m_s'], 0.0)}], 'tour': False}
+
+
+def _turn_plan(q, _now):
+    side, sgn = (('left', 1.0), ('right', -1.0))['right' in q]
+    return {'thought': 'Turning %s in place.' % side,
+            'cmds': [{'twist': (0.0, 0.0, sgn * _T['yaw_rad_s'])}], 'tour': False}
 
 
 PROMPT_RULES = (
@@ -135,14 +150,14 @@ PROMPT_RULES = (
     (('door', 'exit', 'outside', 'leave', 'go out'),
      lambda _q, _n: _say_plan('exit_door')),
     (('armchair', 'chair', 'sit'),
-     lambda q, _n: _say_plan('rise_chair' if any(w in q for w in _RISE_WORDS) else 'sit_chair')),
+     lambda q, _n: _say_plan(_rise_or(q, 'sit_chair', 'rise_chair'))),
     (('mattress', 'floor'),
-     lambda q, _n: _say_plan('rise_floor' if any(w in q for w in _RISE_WORDS) else 'lie_floor')),
+     lambda q, _n: _say_plan(_rise_or(q, 'lie_floor', 'rise_floor'))),
     (('bed', 'lie', 'sleep', 'rest'),
-     lambda q, _n: _say_plan('rise_bed' if any(w in q for w in _RISE_WORDS) else 'lie_bed')),
+     lambda q, _n: _say_plan(_rise_or(q, 'lie_bed', 'rise_bed'))),
     (('jump', 'hop', 'leap'),
      lambda q, _n: {'thought': _SAY_THOUGHTS['hop'],
-                    'cmds': [{'charge': 0.0 if ('short' in q or 'small' in q) else 1.0, 'say': 'hop'}], 'tour': False}),
+                    'cmds': [{'charge': float(not ('short' in q or 'small' in q)), 'say': 'hop'}], 'tour': False}),
     (('crouch', 'squat', 'duck'),
      lambda _q, _n: _say_plan('crouch')),
     (('run', 'sprint', 'jog'),
@@ -151,12 +166,8 @@ PROMPT_RULES = (
     (('back', 'reverse'),
      lambda _q, _n: {'thought': 'Walking backward at %.2f m/s.' % _T['back_m_s'],
                      'cmds': [{'twist': (-_T['back_m_s'], 0.0, 0.0)}], 'tour': False}),
-    (('sidestep', 'strafe'),
-     lambda q, _n: {'thought': 'Sidestepping %s at %.2f m/s.' % ('right' if 'right' in q else 'left', _T['strafe_m_s']),
-                    'cmds': [{'twist': (0.0, -_T['strafe_m_s'] if 'right' in q else _T['strafe_m_s'], 0.0)}], 'tour': False}),
-    (('turn', 'spin'),
-     lambda q, _n: {'thought': 'Turning %s in place.' % ('right' if 'right' in q else 'left'),
-                    'cmds': [{'twist': (0.0, 0.0, -_T['yaw_rad_s'] if 'right' in q else _T['yaw_rad_s'])}], 'tour': False}),
+    (('sidestep', 'strafe'), _strafe_plan),
+    (('turn', 'spin'), _turn_plan),
     (('stop', 'halt', 'stand', 'rise', 'get up'), _stop_plan),
 )
 
@@ -165,7 +176,11 @@ def _knows(q, words):
     """Whether a rule's `words` name the prompt `q`: a phrase within it, a word among its words -
     'run' within 'runt' sprinted the robot at a prompt that said nothing it knows."""
     toks = q.split()
-    return any((w in q) if ' ' in w else (w in toks) for w in words)
+    return any(w in (toks, q)[' ' in w] for w in words)
+
+
+_UNKNOWN_PROMPT = lambda _q, _n: {
+    'thought': 'No words I know in that - the chat hint lists what I take.', 'cmds': [], 'tour': False}
 
 
 def compile_prompt(text, now=None):
@@ -173,10 +188,11 @@ def compile_prompt(text, now=None):
     the operator's own language is englished before this (`coaxial_ollama.gynoid_words`). Words no
     rule knows move nothing: the unmatched default walked the robot's 0.69 m/s into the wall."""
     q = (text or '').strip().lower()
-    fn = next((fn for words, fn in PROMPT_RULES if _knows(q, words)),
-              lambda _q, _n: {'thought': 'No words I know in that - the chat hint lists what I take.',
-                              'cmds': [], 'tour': False})
+    fn = next(filter(lambda wf: _knows(q, wf[0]), PROMPT_RULES), (None, _UNKNOWN_PROMPT))[1]
     return fn(q, now)
+
+
+from machine.errors import noop as _noop
 
 
 class HouseTour:
@@ -188,7 +204,7 @@ class HouseTour:
         self.loop = loop
         self._ends = tuple(itertools.accumulate(float(s[1]) for s in self.steps))
         self._starts = (0.0,) + self._ends[:-1]
-        self.total_s = self._ends[-1] if self._ends else 0.0
+        self.total_s = (self._ends or (0.0,))[-1]
         self._events = tuple(
             (t0 + float(at), (s_idx, e_idx), label, kind, val)
             for s_idx, (t0, (label, _dur, evs)) in enumerate(zip(self._starts, self.steps))
@@ -203,13 +219,20 @@ class HouseTour:
 
     @property
     def step_idx(self):
-        return len(self.steps) if self.done else min(
-            bisect.bisect_right(self._ends, self.t - 1e-5), max(0, len(self.steps) - 1))
+        active = min(bisect.bisect_right(self._ends, self.t - 1e-5), max(0, len(self.steps) - 1))
+        return (active, len(self.steps))[self.done]
+
+    def _step_label(self, idx):
+        return self.steps[idx][0]
+
+    def _idle_label(self, _idx):
+        return ('IDLE', 'TOUR COMPLETE')[self.done]
 
     def current_label(self):
         """The step under way."""
         idx = self.step_idx
-        return 'TOUR COMPLETE' if self.done else (self.steps[idx][0] if 0 <= idx < len(self.steps) else 'IDLE')
+        in_range = (not self.done) and (0 <= idx < len(self.steps))
+        return (self._idle_label, self._step_label)[in_range](idx)
 
     def reset(self):
         """From the start."""
@@ -229,21 +252,23 @@ class HouseTour:
         state['chat_rows'] = rows[-chat_cap:]
         sent(kind, value, state)
 
-    def step(self, state, dt):
-        """`dt` s on: query the flat timeline table for due events and advance `self.t`."""
-        if self.done or not self.steps:
-            return
+    def _advance(self, state, dt):
         idx = self.step_idx
         t_end = self._ends[idx]
-        due = [ev for ev in self._events if ev[1][0] == idx and ev[0] <= self.t + 1e-9 and ev[1] not in self._dispatched]
+        due = filter(lambda ev: ev[1][0] == idx and ev[0] <= self.t + 1e-9 and ev[1] not in self._dispatched,
+                     self._events)
         for _at, key, label, kind, value in due:
             self._emit(key, label, kind, value, state)
         t_next = self.t + dt
-        self.t = t_end if (t_next >= t_end - 1e-5 and self.t < t_end - 1e-5) else t_next
+        at_edge = (t_next >= t_end - 1e-5) and (self.t < t_end - 1e-5)
+        self.t = (t_next, t_end)[at_edge]
         over = self.t >= self.total_s - 1e-5
         self.done = over and not self.loop
-        if over and self.loop:
-            self.reset()
+        (_noop, self.reset)[over and self.loop]()
+
+    def step(self, state, dt):
+        """`dt` s on: query the flat timeline table for due events and advance `self.t`."""
+        (self._advance, _noop)[self.done or not self.steps](state, dt)
 
 
 def _send_scene(value, state):

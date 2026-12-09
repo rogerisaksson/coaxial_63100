@@ -23,12 +23,11 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
-from machine import libm, libm_bound
+from machine import errors, libm, libm_bound
 from machine.body import drives, gait, linkage, peripherals
 from machine.body.compile import G_M_S2 as G
 from machine.stack import qp
 from machine.body.drives import kind
-from machine.errors import MachineError
 from machine.body.figure import ANKLE_H, BALL, HEEL, JOINTS, SOLE_HALF
 
 #: The robot's loop's numbers, its build's (`[gait.loop]`: each with what it was found at,
@@ -105,10 +104,71 @@ def turn_error(want, have):
     v = np.array([-w1 * x0 + x1 * w0 - y1 * z0 + z1 * y0,
                   -w1 * y0 + y1 * w0 - z1 * x0 + x1 * z0,
                   -w1 * z0 + z1 * w0 - x1 * y0 + y1 * x0])
-    if w < 0.0:
-        w, v = -w, -v
+    sign = 1.0 - 2.0 * float(w < 0.0)
+    w, v = sign * w, sign * v
     s = float(np.linalg.norm(v))
-    return v * (2.0 * libm.arctan2(s, w) / s) if s > 1e-12 else 2.0 * v
+    ok = s > 1e-12
+    return (2.0 * v, v * (2.0 * libm.arctan2(s, w) / (s + float(not ok))))[ok]
+
+
+def _load_identified(body):
+    from machine.identify import identified
+    return identified.correct(body, identified.load(identified.IDENTIFIED))
+
+
+def _no_identified(_b):
+    return []
+
+
+_IDENTIFIED_PICK = (_no_identified, _load_identified)
+
+
+def _keep_qp(x, active, slack, _E, _e, _Gh, _hh, _nx, _levels):
+    return x, active, slack
+
+
+def _fallback_qp(_x, _active, _slack, E, e, Gh, hh, nx, levels):
+    return _relaxed_qp(E, e, Gh, hh, nx, levels)
+
+
+_QP_PICK = (_keep_qp, _fallback_qp)
+
+
+def _cop_none(_corners, _load):
+    return None
+
+
+def _cop_corners(corners, load):
+    return corners[:, (0, 2)].T @ load / load.sum()
+
+
+_COP_PICK = (_cop_none, _cop_corners)
+
+
+def _jc_empty(_s, _stance, n):
+    return np.zeros((0, n))
+
+
+def _jc_stance(s, stance, n):
+    return np.concatenate([s['feet'][k]['Jc'].reshape(12, n) for k in stance])
+
+
+_JC_PICK = (_jc_empty, _jc_stance)
+
+
+def _bleed_kdot(s, _kdot):
+    return -MOMENTUM_K * s['k']
+
+
+def _given_kdot(_s, kdot):
+    return np.asarray(kdot)
+
+
+_KDOT_PICK = (_given_kdot, _bleed_kdot)
+
+
+def _empty_momentum(_s, _ask, _stance, _n, _nc, nx, _fs):
+    return np.zeros((0, nx)), np.zeros(0)
 
 
 class Body:
@@ -128,25 +188,19 @@ class Body:
         #: (`chain.bearing`)
         self.legs = tuple(m.body(name).id for name in ('left_thigh', 'left_shank', 'right_thigh', 'right_shank'))
         #: The robot's links and drives corrected as identified (`identified.correct`).
-        self.identified = []
-        if identified:
-            from machine.identify import identified
-            self.identified = identified.correct(self, identified.load(identified.IDENTIFIED))
+        self.identified = _IDENTIFIED_PICK[bool(identified)](self)
         # a sprung drive's link bears its own armature and, of its rotor behind the spring, what its board's
         # torque loop leaves, J / (1 + track): `gearbox.Boxes.step` replayed alone shows the coaxial calf's roll
         # 0.0334 kg m^2 at 0.5 Hz (link 0.0214, rotor 0.0625, track 4.2), 0.0838 unlooped, its pitch 0.328: with
         # the rotor whole and alone (0.0639, 0.289) the stock gynoid's walk's leap stood 119 of 121 starts for 121
-        for _i, joint, own in peripherals.mujoco()['strokes']:
-            if drives.series(joint) > 0.0:
-                dof = m.jnt_dofadr[m.joint(joint).id]
-                m.dof_armature[dof] = own + drives.armature(joint) / (1.0 + drives.track(joint))
+        for _i, joint, own in filter(lambda row: drives.series(row[1]) > 0.0, peripherals.mujoco()['strokes']):
+            dof = m.jnt_dofadr[m.joint(joint).id]
+            m.dof_armature[dof] = own + drives.armature(joint) / (1.0 + drives.track(joint))
 
         def robot_own(body):
-            while body:
-                if body == self.pelvis:
-                    return True
+            while body and body != self.pelvis:
                 body = m.body_parentid[body]
-            return False
+            return body == self.pelvis
 
         self.n = n = sum(robot_own(m.dof_bodyid[i]) for i in range(m.nv))
         vadr = np.array([m.jnt_dofadr[m.joint(j).id] for j in JOINTS])
@@ -158,9 +212,9 @@ class Body:
         self.free = np.array(sorted(set(range(n)) - set(self.act) - set(self.held)))
         self.passive = np.array([i >= 6 and i in self.free for i in range(n)])
         self.active_dof = ~self.passive
-        names = [j for j, p in zip(JOINTS, spring) if p is None]
-        self.clamp = np.array([min(servos.SERVO[kind(j)][0], drives.peak(j)) if servos.CLAMPED
-                               else servos.SERVO[kind(j)][0] for j in names])
+        names = [j for j, _p in filter(lambda jp: jp[1] is None, zip(JOINTS, spring))]
+        self.clamp = np.array([(servos.SERVO[kind(j)][0], min(servos.SERVO[kind(j)][0], drives.peak(j)))[
+                                   bool(servos.CLAMPED)] for j in names])
         self.wep = np.maximum(self.clamp, [drives.peak(j) for j in names])
         self.top = CLAMP_SHARE * self.clamp
         #: Each drive's load the last step, of its clamp as derated (`_currents`); those of
@@ -170,11 +224,12 @@ class Body:
         self.knees = (names.index('left_knee'), names.index('right_knee'))
         self.kt = np.array([drives.kt(j) for j in names])
         self.pairs = [(names.index(j), names.index(j[:-len(kind(j))] + linkage.PAIRS[kind(j)]))
-                      for j in names if kind(j) in linkage.PAIRS]
+                      for j in filter(lambda j: kind(j) in linkage.PAIRS, names)]
         self.single = np.ones(len(names), bool)
         for p, r in self.pairs:
             self.single[p] = self.single[r] = False
-        stops = [(k, m.jnt_range[m.joint(j).id]) for k, j in enumerate(names) if m.jnt_limited[m.joint(j).id]]
+        stops = [(k, m.jnt_range[m.joint(j).id])
+                 for k, j in filter(lambda kj: m.jnt_limited[m.joint(kj[1]).id], enumerate(names))]
         self.stops = np.array([k for k, _r in stops], int)
         self.stop_lo = np.array([r[0] for _k, r in stops])
         self.stop_hi = np.array([r[1] for _k, r in stops])
@@ -239,6 +294,12 @@ def sense(b, qpos, qvel):
             'k': b._am[:, :n] @ v, 'feet': feet, 'turns': turns, 'head': head}
 
 
+def _relaxed_qp(E, e, Gh, hh, nx, levels):
+    x, active, slack = qp.stack(E, e, np.zeros((0, nx)), np.zeros(0),
+                                [(np.zeros((0, nx)), np.zeros(0), Gh, hh, 1.0)] + levels)
+    return x, active[1:], slack
+
+
 def step(b, s, ask):
     """{tau, qacc, force, cop, bears, slack, held, over}: the stack solved for `ask` - stance (left,
     right) bools; com_acc (3,) m/s^2; turns (pelvis, trunk) quaternions; swing {side: (sole's
@@ -248,27 +309,22 @@ def step(b, s, ask):
     emergency power (none). `bears`: each sole's planned load, N; `over`: the drives asked past
     their clamps, whose boards must hold their derates off this step."""
     n = b.n
-    stance = [k for k in (0, 1) if ask['stance'][k]]
+    stance = list(filter(lambda k: ask['stance'][k], (0, 1)))
     nx = n + 12 * len(stance)
     held = _held(b, s, ask, stance)
     E, e, Gh, hh, T, t0, Th, th, nominal = held
     levels = _levels(b, s, ask, stance, held)
     key = tuple(stance)
     x, active, slack = qp.stack(E, e, Gh, hh, levels, b.warm.get(key, ()))
-    if x is None:
-        # The held rows cannot all be met: their least violation first, the levels under it.
-        x, active, slack = qp.stack(E, e, np.zeros((0, nx)), np.zeros(0),
-                                    [(np.zeros((0, nx)), np.zeros(0), Gh, hh, 1.0)] + levels)
-        active = active[1:]
-    if x is None:
-        raise MachineError('the whole-body stack found no solution')
+    x, active, slack = _QP_PICK[x is None](x, active, slack, E, e, Gh, hh, nx, levels)
+    x = errors.checked(x, 'the whole-body stack found no solution')
     b.warm[key] = active
     f = b.mass * G * x[n:].reshape(-1, 3)
     cop, bears = [], [0.0, 0.0]
     for j, k in enumerate(stance):
         load = f[4 * j:4 * j + 4, 1]
         bears[k] = float(load.sum())
-        cop.append(b.corners[:, (0, 2)].T @ load / load.sum() if load.sum() > 1e-6 else None)
+        cop.append(_COP_PICK[bool(load.sum() > 1e-6)](b.corners, load))
     b.load = np.abs(Th @ x + th) / nominal
     past = b.load > 1.0 + 1e-6
     over = past.copy()
@@ -286,29 +342,24 @@ def _held(b, s, ask, stance):
     n, fs = b.n, b.mass * G
     nc = 4 * len(stance)
     nx, M, h, v = n + 3 * nc, s['M'], s['h'], s['v']
-    Jc = (np.concatenate([s['feet'][k]['Jc'].reshape(12, n) for k in stance]) if stance
-          else np.zeros((0, n)))
+    Jc = _JC_PICK[bool(stance)](s, stance, n)
     JcT = Jc.T * fs
     T, t0 = np.hstack([M[b.act], -JcT[b.act]]), h[b.act]
     E, e = [np.hstack([M[b.free], -JcT[b.free]])], [-h[b.free]]
-    if len(b.held):
-        held = np.zeros((len(b.held), nx))
-        held[np.arange(len(b.held)), b.held] = 1.0
-        E.append(held)
-        e.append(-HELD_K * v[b.held])
+    held = np.zeros((len(b.held), nx))
+    held[np.arange(len(b.held)), b.held] = 1.0
+    E.append(held)
+    e.append(-HELD_K * v[b.held])
     for k in stance:
         f = s['feet'][k]
         E.append(np.hstack([f['J6'], np.zeros((6, 3 * nc))]))
         e.append(-f['dJv'] - CONTACT_K * (f['J6'] @ v))
-    Gs, hs = [], []
-    if nc:
-        cone = np.array([[1.0, -MU, 0.0], [-1.0, -MU, 0.0], [0.0, -MU, 1.0], [0.0, -MU, -1.0],
-                         [0.0, -1.0, 0.0]])
-        Gf = np.zeros((5 * nc, nx))
-        for i in range(nc):
-            Gf[5 * i:5 * i + 5, n + 3 * i:n + 3 * i + 3] = cone
-        Gs.append(Gf)
-        hs.append(np.tile([0.0, 0.0, 0.0, 0.0, -F_MIN_N / fs], nc))
+    cone = np.array([[1.0, -MU, 0.0], [-1.0, -MU, 0.0], [0.0, -MU, 1.0], [0.0, -MU, -1.0],
+                     [0.0, -1.0, 0.0]])
+    Gf = np.zeros((5 * nc, nx))
+    for i in range(nc):
+        Gf[5 * i:5 * i + 5, n + 3 * i:n + 3 * i + 3] = cone
+    Gs, hs = [Gf], [np.tile([0.0, 0.0, 0.0, 0.0, -F_MIN_N / fs], nc)]
     nominal = b.clamp * np.broadcast_to(np.asarray(ask.get('derate', 1.0), float), b.clamp.shape)
     granted = np.broadcast_to(np.asarray(ask.get('wep', False), bool), b.clamp.shape)
     # WEP's ceiling only for those whose soft rows are laid (`_levels`): unlaid, the head was
@@ -319,17 +370,29 @@ def _held(b, s, ask, stance):
     Th, th = _currents(b, T, t0)
     Gs += [Th, -Th]
     hs += [ceiling - th, ceiling + th]
-    if len(b.stops):
-        dof, q = b.act[b.stops], s['q'][b.stops]
-        ahead = q + v[dof] * LIMIT_S
-        stop = np.zeros((2 * len(dof), nx))
-        stop[np.arange(len(dof)), dof] = 1.0
-        stop[len(dof) + np.arange(len(dof)), dof] = -1.0
-        Gs.append(stop)
-        hs.append(np.concatenate([2.0 * (b.stop_hi - STOP_RAD - ahead) / (LIMIT_S * LIMIT_S),
-                                  -2.0 * (b.stop_lo + STOP_RAD - ahead) / (LIMIT_S * LIMIT_S)]))
+    dof, q = b.act[b.stops], s['q'][b.stops]
+    ahead = q + v[dof] * LIMIT_S
+    stop = np.zeros((2 * len(dof), nx))
+    stop[np.arange(len(dof)), dof] = 1.0
+    stop[len(dof) + np.arange(len(dof)), dof] = -1.0
+    Gs.append(stop)
+    hs.append(np.concatenate([2.0 * (b.stop_hi - STOP_RAD - ahead) / (LIMIT_S * LIMIT_S),
+                              -2.0 * (b.stop_lo + STOP_RAD - ahead) / (LIMIT_S * LIMIT_S)]))
     return (np.vstack(E), np.concatenate(e), np.vstack(Gs), np.concatenate(hs), T, t0, Th, th,
             nominal)
+
+
+def _momentum_rows(s, ask, stance, n, nc, nx, fs):
+    pts = np.concatenate([s['feet'][k]['pts'] for k in stance])
+    Ak = np.zeros((3, nx))
+    for i in range(nc):
+        Ak[:, n + 3 * i:n + 3 * i + 3] = _skew(pts[i] - s['com']) * fs
+    kdot = ask.get('kdot')
+    rhs = _KDOT_PICK[kdot is None](s, kdot)
+    return MOMENTUM_W * Ak, MOMENTUM_W * rhs
+
+
+_MOMENTUM_PICK = (_empty_momentum, _momentum_rows)
 
 
 def _form_level(b, s, ask, stance, held, up, ay):
@@ -337,25 +400,14 @@ def _form_level(b, s, ask, stance, held, up, ay):
     T, t0, Th, th, nominal = held[4:]
     n, v, nc, fs = b.n, s['v'], 4 * len(stance), b.mass * G
     nx = n + 3 * nc
-    A3, b3 = [], []
-    if nc:
-        A3.append(HEIGHT_W * up)
-        b3.append(HEIGHT_W * np.array([ay]))
-        pts = np.concatenate([s['feet'][k]['pts'] for k in stance])
-        Ak = np.zeros((3, nx))
-        for i in range(nc):
-            Ak[:, n + 3 * i:n + 3 * i + 3] = _skew(pts[i] - s['com']) * fs
-        kdot = ask.get('kdot')
-        A3.append(MOMENTUM_W * Ak)
-        b3.append(MOMENTUM_W * (-MOMENTUM_K * s['k'] if kdot is None else np.asarray(kdot)))
+    Ak, bk = _MOMENTUM_PICK[bool(nc)](s, ask, stance, n, nc, nx, fs)
     pose = np.zeros((len(b.act), nx))
     pose[np.arange(len(b.act)), b.act] = POSTURE_W
-    A3 += [pose, TORQUE_W * T / b.top[:, None]]
-    b3 += [POSTURE_W * (POSTURE_KD[0] * (np.asarray(ask['posture']) - s['q'])
-                        - POSTURE_KD[1] * v[b.act]), -TORQUE_W * t0 / b.top]
-    if nc:
-        A3.append(np.hstack([np.zeros((3 * nc, n)), FORCE_W * np.eye(3 * nc)]))
-        b3.append(np.zeros(3 * nc))
+    A3 = [HEIGHT_W * up, Ak, pose, TORQUE_W * T / b.top[:, None],
+          np.hstack([np.zeros((3 * nc, n)), FORCE_W * np.eye(3 * nc)])]
+    b3 = [HEIGHT_W * np.full(len(up), ay), bk,
+          POSTURE_W * (POSTURE_KD[0] * (np.asarray(ask['posture']) - s['q']) - POSTURE_KD[1] * v[b.act]),
+          -TORQUE_W * t0 / b.top, np.zeros(3 * nc)]
     near = b.near
     cap = nominal[near]
     return (np.vstack(A3), np.concatenate(b3),
@@ -369,7 +421,7 @@ def _levels(b, s, ask, stance, held):
     n, mass, v = b.n, b.mass, s['v']
     nc, fs = 4 * len(stance), mass * G
     nx = n + 3 * nc
-    A1, up = np.zeros((2 if nc else 0, nx)), np.zeros((1 if nc else 0, nx))
+    A1, up = np.zeros((2 * int(bool(nc)), nx)), np.zeros((int(bool(nc)), nx))
     for i in range(nc):
         A1[:, n + 3 * i:n + 3 * i + 3] = np.eye(3)[[0, 2]] * fs / mass
         up[0, n + 3 * i + 1] = fs / mass

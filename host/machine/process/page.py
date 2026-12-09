@@ -107,3 +107,59 @@ def state(g, torque, power, watts, ratio, fallen_at, says=(), refused=None, head
             'scenario': g.get('scenario', 'flat'), 'situation': situation.told(g['situations'], g['into']), 'horizon': horizon,
             'modes': list(zip(ortho.MODES, out[latent.REF][:k].tolist(), np.asarray(z)[:k].tolist(),
                               out[latent.KS][:k].tolist(), out[latent.DS][:k].tolist()))}
+
+
+def _page_noop(*_args):
+    return None
+
+
+def emulated_limb(state, say, limb_cls):
+    """Attach a Renode extremity bus limb to `state` and report its nodes via `say`."""
+    emu = limb_cls(state['emu_port'])
+    state['origin'] = emu.origin
+    say('ok', 'boards', '%d STM32H753 nodes on Renode (%s, %s)' % (len(emu.rigs), emu.limb, emu.origin.port))
+    return emu
+
+
+def _attach_emu(state, step, st1, say, limb_cls):
+    step(st1, 'RENODE EXTREMITY BUS')
+    state['emu'] = emulated_limb(state, say, limb_cls)
+
+
+def _push_first(state, first):
+    state['playback'].push([first])
+
+
+def boot_humanoid(state, boot, say, ahead_cls, limb_cls):
+    """Boot the humanoid worker, optional Renode limb, and renderer ahead of the terminal page."""
+    import os
+    import time
+    from machine.body import figure, peripherals
+    from machine.process.worker import Running
+    from machine.rig import modes
+    from machine.rig.routines import TYPES
+    from machine.senses import edge
+    sp = peripherals.world()['sprung']
+    drives = sum(len(s.actuators) for s in TYPES['gynoid'].body)
+    st0, st1, st2, st3 = sp['boot_stages']
+    with boot('LINKING HUMANOID') as step:
+        step(st0, 'MUJOCO & LISP')
+        body = state['body'] = Running(realtime=not state.get('max', False), shown=0.0, ber=edge.LINE_BER)
+        say('ok', 'body', '%.1f kg, %d drives, MuJoCo at 1 kHz in its own process%s'
+            % (figure.mass(), drives, (', paced to the wall', ', flat out')[bool(state.get('max'))]))
+        say('ok', 'tier', modes.told(os.cpu_count() or 1, drives))
+        (_page_noop, _attach_emu)[bool(state.get('emu_port'))](state, step, st1, say, limb_cls)
+        step(st2, 'SHADER, RASTER & MESHES')
+        ahead = state['ahead'] = ahead_cls('coaxial.graphics.gynoid', 'render')
+        name = ahead.name or 'a process of its own, dots'
+        say('ok', 'drawing', name)
+        step(st3, 'SETTLING STAND')
+        left, first = int(sp['boot_polls']), None
+        while left > 0 and first is None and body.alive():
+            first = body.latest()
+            left -= 1
+            (_page_noop, time.sleep)[first is None and body.alive() and left > 0](sp['boot_poll_s'])
+        (_page_noop, _push_first)[first is not None](state, first)
+        step()
+    return body, name
+

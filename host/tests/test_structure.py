@@ -6,7 +6,7 @@ import os
 import sys
 
 from tools.dev.focus import chosen
-from structure_kit import (HOST, NUMPY_AT_IMPORT, PACKAGES, TWINS, WIRE_ONLY, Report, depth, sources,
+from structure_kit import (HOST, NUMPY_AT_IMPORT, PACKAGES, TWINS, WIRE_ONLY, Report, depth, law_branches, sources,
                            svg_connectors_clear, test_twins_and_errand_rows)
 
 
@@ -295,8 +295,7 @@ def _word(node):
 
 def test_the_robots_law_reads_its_sensors_alone(r):
     """The robot's law names no world, none of its truth or ids, no shove and none of its modules; only the
-    model's posing writes qpos or qvel. A chair moved under the robot mid-hop, obstacles found by their ids and
-    the reaction a shove's newtons chose were in the law once."""
+    model's posing writes qpos or qvel."""
     named, posed = [], []
     for name in LAW:
         with open(os.path.join(HOST, 'machine', *name.split('/')) + '.py', encoding='utf-8') as f:
@@ -322,14 +321,17 @@ def test_the_robots_law_reads_its_sensors_alone(r):
             text = f.read()
         named += ['%s %s' % (name, word) for word in ('mujoco', 'mjData', 'mjModel', 'world', 'xfrc')
                   if word in text]
+    branched = law_branches(LAW)
     r.check("the robot's law, in python or C, names none of the world's state, ids, shove or modules",
             not named, ', '.join(named[:6]))
     r.check("only the robot's model's posing (wbc.sense, estimate.step) writes qpos or qvel", not posed,
             ', '.join(posed[:6]))
+    r.check("the robot's law modules have zero branches (%d modules)" % len(LAW),
+            not branched, ', '.join(branched[:6]))
 
 
 #: The robot's gym over its law, and the crafts' flight laws.
-GYM = ('process/sprung', 'process/worker', 'way/tour')
+GYM = ('process/sprung', 'process/worker', 'process/worker_heard', 'way/tour')
 AERO_LAWS = tuple('aircraft/' + n for n in ('aerokin', 'wingborne', 'helicopter/law', 'helicopter/kit',
                                               'ornithopter/law', 'aerobat/law'))
 MOVES = ('qpos', 'qvel', 'ctrl', 'xfrc_applied', 'qfrc_applied', 'mocap_pos', 'mocap_quat',
@@ -337,9 +339,7 @@ MOVES = ('qpos', 'qvel', 'ctrl', 'xfrc_applied', 'qfrc_applied', 'mocap_pos', 'm
 
 
 def test_the_gym_moves_the_robot_through_the_world_alone(r):
-    """The gym and the aircraft flight laws write none of the world's state or drive arrays directly: a lay, a
-    scene and a shove are the world's own calls (`physics.World.reset`, `.scenario`, `.push`), and drives are told
-    on their 10 Mbit/s RS485 Modbus RTU buses (`edge.LIMBS`, `edge.drive`, `CoaxialDrives`) alone."""
+    """Gym and aircraft laws write no world state directly; drives run over 10 Mbit/s RS485 buses."""
     from machine.senses import edge
     from machine.body import figure
     from machine.rig import layouts, routines

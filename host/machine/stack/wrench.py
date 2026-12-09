@@ -57,17 +57,152 @@ ARMED = np.array([float(DRIVEN[i].endswith(('shoulder', 'elbow'))) for i in UPPE
 #: Each upper drive's side, the robot's left 0 and its right 1, -1 neither: an arm whose hand bears is held
 #: by its contact, as a pressing contact's point is, not by its rows - held by both, the first hand down drove the
 #: robot's trunk round 8 cm at the other's and lifted it 5 cm off the seat.
-SIDES = np.array([0 if DRIVEN[i].startswith('left_') else 1 if DRIVEN[i].startswith('right_') else -1 for i in UPPER])
+SIDES = np.array([int(DRIVEN[i].startswith('right_')) - int(not DRIVEN[i].startswith(('left_', 'right_')))
+                  for i in UPPER])
 
 
 def _loose(contacts):
     """ARMED but where a hand bears (`contacts`' `carpal`, `side`): held by its contact."""
-    return ARMED * (1.0 - np.isin(SIDES, [int(c['side']) for c in contacts if c.get('carpal')]))
+    return ARMED * (1.0 - np.isin(SIDES, [int(c['side']) for c in filter(lambda c: c.get('carpal'), contacts)]))
 
 
 def _inv(A, damp2):
     """A's damped inverse, `damp2` lambda^2."""
     return np.linalg.solve(A.T @ A + damp2 * _EYE6, A.T)
+
+
+def _leg_free(k, leg, cols, f, twist, M, h, v, s, ask, want, swing, let_go, settle, T, E, t0, a6, asked):
+    hung = float(bool(let_go[k]))
+    kp, kd, freed = ask.get('open', (0.0, 0.0, np.zeros(2)))
+    opened = freed[k] * (kp * (np.asarray(ask['posture'])[leg] - s['q'][leg]) - kd * v[cols]) / np.diag(M)[cols]
+    opened = opened + (1.0 - freed[k]) * want[leg]
+    passive = -h[cols] / np.diag(M)[cols] - float(ask.get('hang_rate', 0.0)) * v[cols]
+    opened = opened + (float(ask.get('hang', (0.0, 0.0))[k]) * PASSIVE) * (passive - opened)
+    t0[cols] = want[leg] * (1.0 - hung)
+    E[cols, 6 * k:6 * k + 6] = hung * _EYE6
+    a6[6 * k:6 * k + 6] = hung * opened
+    asked[k] = hung
+
+
+def _leg_stance(k, leg, cols, f, twist, M, h, v, s, ask, want, swing, let_go, settle, T, E, t0, a6, asked):
+    inv = _inv(f['J6'][:, cols], DAMP * DAMP)
+    T[cols] = -inv @ f['J6'][:, :6]
+    t0[cols] = inv @ (settle[k] - f['dJv'] - CONTACT_K * twist)
+
+
+def _leg_swing(k, leg, cols, f, twist, M, h, v, s, ask, want, swing, let_go, settle, T, E, t0, a6, asked):
+    inv = _inv(f['J6'][:, cols], DAMP * DAMP)
+    T[cols] = -inv @ f['J6'][:, :6]
+    at, speed, acc, quat = swing[k]
+    a6[6 * k:6 * k + 3] = TURN_KD[0] * turn_error(quat, f['quat']) - TURN_KD[1] * twist[:3]
+    a6[6 * k + 3:6 * k + 6] = (np.asarray(acc) + SWING_KD[0] * (np.asarray(at) - f['sole'])
+                               + SWING_KD[1] * (np.asarray(speed) - twist[3:]))
+    asked[k] = 1.0
+    t0[cols] = -inv @ f['dJv']
+    E[cols, 6 * k:6 * k + 6] = inv
+
+
+_LEG_MODES = (_leg_free, _leg_swing, _leg_stance)
+
+
+def _passive_from_free(b, n):
+    return np.array([i >= 6 and i in b.free for i in range(n)])
+
+
+def _passive_own(b, _n):
+    return b.passive
+
+
+_PASSIVE_PICK = (_passive_own, _passive_from_free)
+
+
+def _col_weight(w):
+    return w[:, None]
+
+
+def _flat_weight(w):
+    return w
+
+
+_WEIGHT_SHAPE = (_flat_weight, _col_weight)
+
+
+def _wrench_bleed_kdot(s, _kdot):
+    return -MOMENTUM_K * s['k']
+
+
+def _wrench_given_kdot(_s, kdot):
+    return np.asarray(kdot)
+
+
+_KDOT_PICK = (_wrench_given_kdot, _wrench_bleed_kdot)
+
+
+def _no_kinetic(*_args):
+    return None
+
+
+def _build_kinetic(full, M, swung, spare, keep):
+    return full.T @ M @ full + np.diag(libm.sq(W_SWING * swung + spare) + keep * keep)
+
+
+_KINETIC_PICK = (_no_kinetic, _build_kinetic)
+
+
+def _no_net(*_args):
+    return None
+
+
+def _build_net(about, sumf):
+    return np.vstack([about[:, :12], sumf[:, :12]])
+
+
+_NET_PICK = (_no_net, _build_net)
+
+
+def _wrench_cop_none(_ml, _fy):
+    return None
+
+
+def _cop_of(ml, fy):
+    return np.array([ml[2], -ml[0]]) / fy
+
+
+_COP_PICK = (_wrench_cop_none, _cop_of)
+
+
+def _base_scale_one(*_args):
+    return 1.0
+
+
+def _base_scale_shrunk(tau, tau0, ptau, ptau0, sc, limit, plim):
+    zeros = np.zeros(len(limit))
+    return paired_shrunk(tau + (sc - 1.0) * (tau - tau0), zeros,
+                         ptau + (sc - 1.0) * (ptau - ptau0), zeros, limit, plim)
+
+
+_BASE_SCALE = (_base_scale_one, _base_scale_shrunk)
+
+
+def _keep_step(whole, tau, qdd, *_rest):
+    return 1.0, whole, tau, qdd
+
+
+def _shrink_step(whole, tau, _qdd, b, solve, H0, R0, rhs0, still, felt, geo, stride, torques, limit, plim, ptau):
+    stood, _first = solve(H0, R0.T @ np.concatenate(rhs0), [(S, r0) for S, _r, r0 in still], felt,
+                          -HEIGHT_BAND, HEIGHT_BAND, geo, stride)
+    tau0 = torques(stood)[0]
+    ptau0 = paired(tau0, b.pairs, b.kt)
+    sc = paired_shrunk(tau, tau0, ptau, ptau0, limit, plim)
+    u_s = whole + (sc - 1.0) * (whole - stood)
+    base_over = bool((np.abs(tau0) > limit).any() or (np.abs(ptau0) > plim).any())
+    s0 = _BASE_SCALE[base_over](tau, tau0, ptau, ptau0, sc, limit, plim)
+    u_f = (u_s, s0 * u_s)[bool(s0 < 1.0)]
+    car, qd = torques(u_f, s0)
+    return s0 * sc, u_f, car, qd
+
+
+_SHRINK_PICK = (_keep_step, _shrink_step)
 
 
 def _maps(b, s, ask, want):
@@ -84,44 +219,10 @@ def _maps(b, s, ask, want):
     for k, leg in enumerate(LEGS):
         f, cols = s['feet'][k], act[leg]
         twist = f['J6'] @ v
-        if not ask['stance'][k] and k not in swing:
-            # let go: an open chain (`machine.moves.emancipation`), each joint on its posture as the swing's
-            # row asks it, what its foot rests on holding it (`borne.read`), its own weight in the robot's
-            # dynamics; its hip's acceleration given, a squat's let-go hips pressed the robot's soles and
-            # stood it up off its hands on the floor; its knee and ankle hanging, the robot's
-            # heels held on the floor and its hips' extension lifted its pelvis 0.157 -> 0.25
-            # m. Not let go, on its posture
-            hung = float(bool(let_go[k]))
-            kp, kd, freed = ask.get('open', (0.0, 0.0, np.zeros(2)))
-            opened = freed[k] * (kp * (np.asarray(ask['posture'])[leg] - s['q'][leg]) - kd * v[cols]) / np.diag(M)[cols]
-            opened = opened + (1.0 - freed[k]) * want[leg]
-            # hung off a seat (`ask['hang']`, its share): its knee and ankle as gravity swings them, damped at the
-            # kernel's pendulum (`ask['hang_rate']`) - asked so, the robot's drives hold none of it and what its
-            # foot rests on bears its own weight; held on its chain instead its toes pressed a low chair's floor at
-            # 133 N
-            passive = -h[cols] / np.diag(M)[cols] - float(ask.get('hang_rate', 0.0)) * v[cols]
-            opened = opened + (float(ask.get('hang', (0.0, 0.0))[k]) * PASSIVE) * (passive - opened)
-            t0[cols] = want[leg] * (1.0 - hung)
-            E[cols, 6 * k:6 * k + 6] = hung * _EYE6
-            a6[6 * k:6 * k + 6] = hung * opened
-            asked[k] = hung
-            continue
-        inv = _inv(f['J6'][:, cols], DAMP * DAMP)
-        T[cols] = -inv @ f['J6'][:, :6]
-        if ask['stance'][k]:
-            t0[cols] = inv @ (settle[k] - f['dJv'] - CONTACT_K * twist)
-            continue
-        at, speed, acc, quat = swing[k]
-        a6[6 * k:6 * k + 3] = TURN_KD[0] * turn_error(quat, f['quat']) - TURN_KD[1] * twist[:3]
-        a6[6 * k + 3:6 * k + 6] = (np.asarray(acc) + SWING_KD[0] * (np.asarray(at) - f['sole'])
-                                   + SWING_KD[1] * (np.asarray(speed) - twist[3:]))
-        asked[k] = 1.0
-        t0[cols] = -inv @ f['dJv']
-        E[cols, 6 * k:6 * k + 6] = inv
+        mode = 2 * int(bool(ask['stance'][k])) + int((not ask['stance'][k]) and (k in swing))
+        _LEG_MODES[mode](k, leg, cols, f, twist, M, h, v, s, ask, want, swing, let_go, settle, T, E, t0, a6, asked)
     # the joints no drive holds by their own rows of the robot's dynamics
-    passive = getattr(b, 'passive', None)
-    if passive is None:
-        passive = np.array([i >= 6 and i in b.free for i in range(n)])
+    passive = _PASSIVE_PICK[getattr(b, 'passive', None) is None](b, n)
     active = ~passive
     m_pp = M[np.ix_(passive, passive)]
     pull = -np.linalg.solve(m_pp, M[np.ix_(passive, active)])
@@ -143,7 +244,7 @@ def step(b, s, ask, solve=None):
     not its rows'; `scale` what its drives carry of it; each sole's six unknowns in the first
     answer, the floor unbounded, and in the last; each GROUPS' residual. `solve` the answer's (`within`; the board's
     rounds `clipped.solve`)."""
-    solve = within if solve is None else solve
+    solve = solve or within
     contacts = s.get('contacts', ())
     stance = np.array([float(bool(k)) for k in ask['stance']])
     n, M, h, v, feet, act, mass = b.n, s['M'], s['h'], s['v'], s['feet'], b.act, b.mass
@@ -153,8 +254,7 @@ def step(b, s, ask, solve=None):
     turned, kdot = float(len(turns) > 0), ask.get('kdot')
     want = POSTURE_KD[0] * (np.asarray(ask['posture']) - s['q']) - POSTURE_KD[1] * v[act]
     T, E, t0, a6, asked = _maps(b, s, ask, want)
-    if k3:
-        E, a6 = np.hstack([E, np.zeros((n, k3))]), np.concatenate([a6, np.zeros(k3)])
+    E, a6 = np.hstack([E, np.zeros((n, k3))]), np.concatenate([a6, np.zeros(k3)])
     # the base's rows of the robot's dynamics: A base = Gm u - M_b E u - d
     Gm = np.zeros((6, nu))
     Gm[:, :6] = feet[0]['J6'][:, :6].T * stance[0]
@@ -169,9 +269,9 @@ def step(b, s, ask, solve=None):
     def lay(R, c, weight, c0=None, group=0):
         """A row = `c`, weighed; `c0` what it is with nothing asked, every acceleration 0."""
         c, w = np.atleast_1d(c), np.asarray(weight, float)
-        rows.append((w[:, None] if w.ndim else w) * (R if R.ndim == 2 else R[None, :]))
+        rows.append(_WEIGHT_SHAPE[bool(w.ndim)](w) * np.atleast_2d(R))
         rhs.append(w * c)
-        rhs0.append(w * np.broadcast_to(np.asarray(0.0 if c0 is None else c0, float), c.shape))
+        rhs0.append(w * np.broadcast_to(np.asarray((c0, 0.0)[c0 is None], float), c.shape))
         grouped.extend([group] * len(rhs[-1]))
 
     sumf, about = np.zeros((3, nu)), np.zeros((3, nu))
@@ -191,7 +291,8 @@ def step(b, s, ask, solve=None):
     for t, turn in zip(s['turns'], turns):
         left = -t['dJr'] - t['Jr'] @ full0
         lay(t['Jr'] @ full, TURN_KD[0] * turn_error(turn, t['quat']) - TURN_KD[1] * t['w'] + left, W_TURN * turned, left, group=2)
-    lay(_UPPER_ROWS if not k3 else np.eye(nu)[12:NU], want[UPPER], W_POSTURE * (1.0 + (ask.get('hold', 1.0) - 1.0) * _loose(contacts)), group=3)
+    lay((_UPPER_ROWS, np.eye(nu)[12:NU])[bool(k3)], want[UPPER],
+        W_POSTURE * (1.0 + (ask.get('hold', 1.0) - 1.0) * _loose(contacts)), group=3)
     edges, mu, strides = ask.get('edge', (0.0, 0.0)), ask.get('mu', (MU, MU)), float(ask.get('strides', 0.0))
     swung = np.concatenate([np.repeat(asked, 6), np.zeros(nu - 12)])
     resting = np.asarray(ask.get('rests', (0.0, 0.0)), float) * (1.0 - np.asarray(ask.get('let_go', (False, False)), float))
@@ -210,24 +311,24 @@ def step(b, s, ask, solve=None):
         j, depth = act[i], side * (stop - s['q'][i]) + width
         lay(full[j], stiff * side * max(depth, 0.0) - damp * v[j] - full0[j],
             W_STOP * np.clip((depth + reach * max(-side * v[j], 0.0)) / width, 0.0, 1.0), -full0[j], group=7)
-    lay(about, -MOMENTUM_K * s['k'] if kdot is None else np.asarray(kdot), W_MOMENT * grounded, group=8)
+    lay(about, _KDOT_PICK[kdot is None](s, kdot), W_MOMENT * grounded, group=8)
     part, inv_mg, inv_mgr = np.zeros(nu), 1.0 / (mass * G), 1.0 / (mass * G * ROOM[0])
     part[:12], part[NU:] = (inv_mgr, inv_mgr, inv_mgr, inv_mg, inv_mg, inv_mg) * 2, inv_mg
     spare = W_PART * np.concatenate([each, np.zeros(NU - 12), np.ones(k3)]) * part + W_AIR * np.concatenate([1.0 - each, np.zeros(nu - 12)])
     lay(np.diag(spare), np.zeros(nu), 1.0, group=9)
     R0, up = np.vstack(rows), sumf[1] / mass
-    H0 = R0.T @ R0 + 1e-12 * (_EYE_NU if not k3 else np.eye(nu))
-    frames, moment = [f['R'] for f in feet], (MOMENT if not k3 else np.concatenate([MOMENT, np.zeros(k3)]))
+    H0 = R0.T @ R0 + 1e-12 * (_EYE_NU, np.eye(nu))[bool(k3)]
+    frames, moment = [f['R'] for f in feet], (MOMENT, np.concatenate([MOMENT, np.zeros(k3)]))[bool(k3)]
     keep = W_KEEP * np.concatenate([each, np.zeros(nu - 12)]) * part
-    kinetic = (full.T @ M @ full + np.diag(libm.sq(W_SWING * swung + spare) + keep * keep)) if strides > 0.0 else None
-    net = np.vstack([about[:, :12], sumf[:, :12]]) if float(stance.min()) > 0.0 else None
+    kinetic = _KINETIC_PICK[strides > 0.0](full, M, swung, spare, keep)
+    net = _NET_PICK[float(stance.min()) > 0.0](about, sumf)
     geo, stride = (nu, k3, moment, part, up, sumf[1], mass, grounded, stance, frames, edges, mu, caps, slips, 1.0, net), (strides, kinetic)
     felt = [c['f'][1] for c in contacts]
 
     def torques(u, alpha=1.0):
         """(the drives' torques, every acceleration) at the unknowns `u`."""
-        qdd = full @ u + (full0 if alpha == 1.0 else alpha * full0)
-        tau = (M @ qdd + (h if alpha == 1.0 else alpha * h))[act]
+        qdd = full @ u + (alpha * full0, full0)[bool(alpha == 1.0)]
+        tau = (M @ qdd + (alpha * h, h)[bool(alpha == 1.0)])[act]
         for i, c in enumerate(contacts):
             tau = tau - c['J'][:, act].T @ u[NU + 3 * i:NU + 3 * i + 3]
         for k, f in enumerate(feet):
@@ -240,28 +341,18 @@ def step(b, s, ask, solve=None):
     limit, lo, hi = box(b, ask)
     tau, qdd = torques(whole)
     plim, ptau = paired_limit(limit, b.pairs, b.kt), paired(tau, b.pairs, b.kt)
-    if (np.abs(tau) > limit).any() or (np.abs(ptau) > plim).any():
-        stood, _first = solve(H0, R0.T @ np.concatenate(rhs0), [(S, r0) for S, _r, r0 in still], felt,
-                              -HEIGHT_BAND, HEIGHT_BAND, geo, stride)
-        tau0 = torques(stood)[0]
-        ptau0 = paired(tau0, b.pairs, b.kt)
-        scale = paired_shrunk(tau, tau0, ptau, ptau0, limit, plim)
-        u = whole + (scale - 1.0) * (whole - stood)
-        zeros = np.zeros(len(limit))
-        s0 = (paired_shrunk(tau + (scale - 1.0) * (tau - tau0), zeros, ptau + (scale - 1.0) * (ptau - ptau0), zeros,
-                            limit, plim)
-              if ((np.abs(tau0) > limit).any() or (np.abs(ptau0) > plim).any()) else 1.0)
-        scale, u = s0 * scale, (s0 * u if s0 < 1.0 else u)
-        carried, qdd = torques(u, s0)
-    else:
-        scale, u, carried = 1.0, whole, tau
+
+    needs_shrink = bool((np.abs(tau) > limit).any() or (np.abs(ptau) > plim).any())
+    scale, u, carried, qdd = _SHRINK_PICK[needs_shrink](
+        whole, tau, qdd, b, solve, H0, R0, rhs0, still, felt, geo, stride, torques, limit, plim, ptau)
     bears, cop = [0.0, 0.0], []
     for k, f in enumerate(feet):
         wk = stance[k] * u[6 * k:6 * k + 6]
         bears[k] = float(wk[4])
-        if ask['stance'][k]:
-            ml = f['R'].T @ wk[:3]
-            cop.append(np.array([ml[2], -ml[0]]) / wk[4] if wk[4] > 1e-6 else None)
+    for k in filter(lambda k: ask['stance'][k], range(len(feet))):
+        f, wk = feet[k], stance[k] * u[6 * k:6 * k + 6]
+        ml = f['R'].T @ wk[:3]
+        cop.append(_COP_PICK[bool(wk[4] > 1e-6)](ml, wk[4]))
     # the drives asked past their clamps and their loads: the ask's, before it was shrunk
     over, b.load = overloaded(tau, ptau, b.clamp, b.pairs, b.kt)
     return {'tau': np.clip(carried, lo, hi), 'qacc': qdd, 'bears': bears, 'cop': cop, 'over': over,

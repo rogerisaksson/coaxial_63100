@@ -295,3 +295,17 @@ the two hundred before these: [DONE_1-50](DONE_1-50.md),
     roots, 159/159 bench cases and 45/45 reached suites (0 failures), writing
     `gait_base.lisp` (stand axial stiffness 2985.9375, damping 597.5602, step
     lift 0.9953; [autotuner](findings/autotuner.md)).
+49. Branches out of the robot's code (`machine/errors.py`, `machine/moves/leap.py`,
+    `machine/senses/situation.py`, `machine/body/reach.py`, `machine/senses/borne.py`,
+    `machine/stack/wrench.py`, `machine/stack/wbc.py`, `machine/world/room.py`,
+    `machine/way/tour.py`, `machine/process/page.py`, `machine/process/sprung.py`,
+    `machine/process/worker.py`, `machine/process/worker_heard.py`,
+    `tests/structure_kit.py`, `tests/test_structure.py`): replaced remaining
+    `if`/`else`/ternary/comprehension branches across all 20 `LAW` modules and
+    the outer loop (`room`, `tour`, `sprung`, `worker` + `worker_heard`) with
+    flat dispatch tables, arithmetic, and `errors.require`/`errors.checked`;
+    added the AST zero-branch gate across all 20 `LAW` modules in
+    `test_structure.py` (`test_structure` 3 607/3 607, `test_wasd` 30/30,
+    `test_errands` 21/21, `test_leap` 23/23, `test_scenarios` 40/40,
+    `test_wbc_core` 32/32, `test_wrench` 21/21, `test_borne` 7/7, `test_ported`
+    17/17, `test_tick` 6/6, `test_quick` 12/12).

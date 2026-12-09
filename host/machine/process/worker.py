@@ -6,158 +6,21 @@ import math
 import os
 import queue
 import time
-from machine import libm
-from machine.process import apart, gaits, governed, sprung, worn
+from contextlib import suppress
+from machine.process import apart, gaits, governed, sprung, worker_heard as _wh, worn
 from machine.world import physics, referee, steps
 from machine.senses import edge
 from machine.way import peek, planner
 from machine.law import modal, se2
 from machine.eyes import vision
 from machine.identify import wear
-from machine.errors import BusFault, MachineError
+from machine.errors import BusFault, MachineError, noop as _noop
 
-JUMP_CLEAR_S, JUMP_NONE_S, LATERAL_SWAY_EPS, GAIN_ACTIVE_EPS = 0.03, -9.0, 0.08, 0.05
-
-
-def _apply_say(g, gym, by, command, errand_step):
-    from machine.way import errand
-    from machine.texts import maneuver
-    from machine.law import se2
-    sc = command['say']
-    sc_str = sprung.ALIASES.get(str(sc), str(sc))
-    if not errand_step and errand.start_errand(g, gym, sc_str, heard, gaits.heard_say, command.get('at')):
-        return
-    is_idx = (isinstance(sc, int) or (isinstance(sc, str) and sc.isdigit())) and 0 <= int(sc) < len(gym)
-    entry = gym[int(sc)] if is_idx else by.get(sc_str)
-    if entry is None:
-        return
-    if entry[0] == 'hop' and not errand_step and _cocoon().hop_blocked(g):
-        kt = g.get('_key_twist', (0.0, 0.0, 0.0))
-        g['_cocoon_cut'] = max(abs(kt[0]), abs(kt[1]), abs(kt[2])) > 1e-6
-        return gaits.twist_with_rise(g, gym, (0.0, 0.0, 0.0))
-    if entry[0] == 'hop' and 'charge' not in command and g.get('_jump_until', 0.0) <= g['t']:
-        g['_hop_charge'] = HOP_CHARGE
-    if 'twist' not in command and entry[0] != 'hop' and not (g.get('_twist_active') and entry[0] in se2.WASD_GAITS):
-        g['_twist_active'], g['_twist_stop_until'], g['_halt_at'] = False, 0.0, None
-        g['twist'] = g['governed'] = g['asked'] = (0.0, 0.0, 0.0)
-    if 'heading' not in command and entry[0] in gaits.TURN_ALL:
-        g['target_heading'], g['has_heading'] = 0.0, 0.0
-    if entry[0] != 'hop':
-        g.pop('_post_stunt', None)
-    from machine.moves import clocked
-    g['programs'] = dict(clocked.BOUND[entry[0]]) if entry[0] in clocked.BOUND else g['programs']
-    gaits.heard_say(g, gym, maneuver.said(g, entry, command.get('at')))
-
-
-@functools.cache
-def _heard_mods():
-    """Modules and valid command keys `heard` reads, laid once instead of imported every 1 kHz pass."""
-    from machine.law import latent, modal, se2, stride
-    from machine.moves import leap
-    from machine.process import joints
-    from machine.stack import wbc
-    valid = frozenset(sprung.HEARD) | frozenset(joints.HEARD) | {'_errand_cmd'}
-    return latent, modal, se2, stride, leap, joints, wbc, valid
-
-
-def heard(g, gym, command):
-    latent, modal, se2, stride, leap, joints, wbc, valid = _heard_mods()
-    errand_step = bool(command.get('_errand_cmd'))
-    if errand_step and len(command) == 2 and 'twist' in command:
-        g['_key_twist'], g['_cocoon_cut'] = (0.0, 0.0, 0.0), False
-        if not joints.scooted(g, command['twist']):
-            gaits.twist_with_rise(g, gym, command['twist'], False)
-        return
-    if not valid.issuperset(command):
-        unknown = sorted(set(command) - valid)
-        raise MachineError('the loop hears %s: not %s' % (', '.join(sprung.HEARD), ', '.join(unknown)))
-    if not errand_step and any(k in command for k in ('scenario', 'twist', 'say', 'walk', 'entries')):
-        g['_errand'] = None
-        if 'heading' not in command:
-            g['target_heading'], g['has_heading'] = 0.0, 0.0
-    if 'scenario' in command:
-        sprung.reset_for_scenario(g, command['scenario'])
-    if ('say' in command or command.get('walk') or command.get('entries')) and g['st'][latent.NOW][latent.GAIN] < 1e-6 and g.get('_jump_until', JUMP_NONE_S) + JUMP_CLEAR_S <= g['t']:
-        g['st'][latent.THETA] = 0.0
-    if 'joints' in command:
-        joints.said(g, command)
-    elif not errand_step and any(k in command for k in ('say', 'entries', 'scenario')):
-        joints.ended(g)
-    if errand_step or any(k in command for k in ('scenario', 'walk', 'entries')) or ('say' in command and command['say'] != 'hop'):
-        g['_key_twist'], g['_cocoon_cut'] = (0.0, 0.0, 0.0), False
-    if 'twist' in command and ('say' in command or not joints.scooted(g, command['twist'])):
-        if not errand_step and 'say' not in command:
-            raw = command['twist']
-            kt = (0.0, 0.0, 0.0) if raw is None else (float(raw[0]), float(raw[1]), float(raw[2]))
-            g['_key_twist'], g['_cocoon_cut'] = kt, False
-        if not errand_step and 'say' not in command and gaits.in_stunt_transient(g):
-            if gaits.rise_until(g) > g['t']:
-                tw_c = (0.0, 0.0, 0.0) if command['twist'] is None else _cocoon().refused(g, command['twist'])
-                g['_cocoon_cut'] = command['twist'] is not None and tw_c != g['_key_twist']
-                gaits.queue_post_rise(g, gym, tw_c)
-            elif g.get('_post_stunt') is not None:
-                tw_c = (0.0, 0.0, 0.0) if command['twist'] is None else _cocoon().refused(g, command['twist'])
-                g['_cocoon_cut'] = command['twist'] is not None and tw_c != g['_key_twist']
-                g['asked'] = (float(tw_c[0]), float(tw_c[1]), float(tw_c[2]))
-                g['governed'] = g['twist'] = (0.0, 0.0, 0.0)
-                g['_twist_active'] = max(abs(tw_c[0]), abs(tw_c[1]), abs(tw_c[2])) > 0.01
-        else:
-            tw = (command['twist'] if errand_step or 'say' in command or command['twist'] is None
-                  else _cocoon().refused(g, command['twist']))
-            if not errand_step and 'say' not in command and command['twist'] is not None:
-                g['_cocoon_cut'] = tw != g['_key_twist']
-            gaits.twist_with_rise(g, gym, tw, 'say' in command)
-    has_charge, has_say, has_walk = 'charge' in command, 'say' in command, bool(command.get('walk'))
-    if has_charge or has_say or has_walk:
-        by = {e[0]: e for e in gym}
-        if has_charge:
-            g['_hop_charge'] = max(0.0, min(1.0, float(command['charge'])))
-        if has_charge and not has_say and g.get('_jump_until', 0.0) > g['t']:
-            leap.update_leap_charge(g, by, se2._WALK_ON_WIRE, g['_hop_charge'])
-        if has_say:
-            _apply_say(g, gym, by, command, errand_step)
-        # the walk from rest, once: a row laid ahead (a twist heard with it) is a start begun - laid again, each
-        # row's targets summed (`latent.step`) and the robot ran backward into a fall at 2.5 s
-        if has_walk and not (abs(float(g['out'][latent.SWAY][modal.DRIVE])) > stride.STIRS
-                             or abs(float(g['out'][latent.SWAY][modal.LATERAL])) > LATERAL_SWAY_EPS
-                             or g['st'][latent.NOW][latent.GAIN] > GAIN_ACTIVE_EPS
-                             or (g['tab'][:, latent.AT] > g['t']).any()):
-            gaits.start_mode(g, by, by['walk'], at=g['t'] + 0.001) if 'walk' in by else sprung.walked(g)
-    for entry in command.get('entries', ()):
-        sprung.said(g, *entry)
-    if 'heading' in command:
-        g['has_heading'] = 0.0 if command['heading'] is None else 1.0
-        g['target_heading'] = 0.0 if command['heading'] is None else float(command['heading'])
-    if 'push' in command:
-        g['world'].push(command['push'], command.get('seconds', sprung.SHOVE_S))
-    if 'grip' in command:
-        g['grip'][:] = g['grip_prior'][:] = min(float(command['grip']), wbc.MU)
-    if 'floor' in command:
-        told_floor(g, command['floor'])
-
-
-def told_floor(g, profile):
-    """A floor told the robot into its frame's map (`modal.MAP_*`): (along, rise) m from where the
-    robot stands along its heading, its heights over the floor under the robot; None forgets it."""
-    import numpy as np
-    fr = g['fr']
-    fr[modal.MAP_N] = 0.0
-    if profile is None:
-        return
-    pts, hd = np.array(profile, float)[:modal.MAP_K], float(g['heading'])
-    fr[modal.MAP_AT], fr[modal.MAP_WAY] = (g['est']['pos'][0], g['est']['pos'][2]), (libm.sin(hd), libm.cos(hd))
-    fr[modal.MAP_ALONG][:len(pts)], fr[modal.MAP_RISE][:len(pts)] = pts[:, 0], pts[:, 1]
-    fr[modal.MAP_N] = float(len(pts))
-
-
-def told_rest(g, at):
-    """A point told the robot to come to rest over into its frame (`modal.REST_*`): x and z in its estimate's
-    frame; None forgets it."""
-    fr = g['fr']
-    fr[modal.REST_ON] = float(at is not None)
-    if at is not None:
-        fr[modal.REST_AT] = at
-
+JUMP_CLEAR_S, JUMP_NONE_S, LATERAL_SWAY_EPS, GAIN_ACTIVE_EPS = (
+    _wh.JUMP_CLEAR_S, _wh.JUMP_NONE_S, _wh.LATERAL_SWAY_EPS, _wh.GAIN_ACTIVE_EPS)
+ZERO_TWIST, TINY_TWIST, STANCE_FLOOR, PACE_REST_DIV, STATE_QUEUE_CAP = (
+    _wh.ZERO_TWIST, _wh.TINY_TWIST, 0.5, 4.0, 8)
+heard, told_floor, told_rest = _wh.heard, _wh.told_floor, _wh.told_rest
 
 #: A hop's charge, 0 to 1, when a `hop` is said without one (the page says it with; tools/sim/knobs.py `charge`).
 HOP_CHARGE = 0.0
@@ -169,21 +32,54 @@ TELEMETRY = 'COAXIAL_TELEMETRY'
 K = DT / sprung.AVERAGE_S
 
 
+def _identity(_s, value):
+    return value
+
+
+def _read_suite(texts):
+    from machine.texts import dsp
+    return dsp.read(dsp.SUITE, texts)
+
+
+_SUITE_OF = (_noop, _read_suite)
+
+
 def session(every=sprung.STACK_EVERY, walks=False, heard=None, texts=None, ber=0.0, tier='in-process'):
     """The robot's run on the loop, paced by nothing, of its texts `texts` ({key: text}: the robot's
     gym's and the suite's) where given, else their files': its world `g`, the gym and what it says,
     the last refusal, when the robot fell, its drives' torque, power and watts, the epoch - a world
     laid anew each - and the passes in it. Each command heard goes to `heard` (a list's append, a queue's put)
     as (epoch, pass, t, command), each epoch's lay first."""
-    from machine.texts import dsp
-    suite = None if texts is None else dsp.read(dsp.SUITE, texts)
+    suite = _SUITE_OF[texts is not None](texts)
     s = {'every': every, 'walks': walks, 'gym_name': sprung.GYMS[0], 'gym': sprung.entries(texts=texts, suite=suite),
          'texts': texts, 'suite': suite, 'each': [], 'links': [], 'tier': tier,
-         'refused': None, 'epoch': -1, 'ratio': 1.0, 'headroom': 1.0, 'heard': heard or (lambda entry: None),
+         'refused': None, 'epoch': -1, 'ratio': 1.0, 'headroom': 1.0, 'heard': heard or _noop,
          'ber': ber, 'worn': worn.Here(DT)}
     s['says'] = [s['gym_name']] + [entry[0] for entry in s['gym']]
     laid(s)
     return s
+
+
+def _close_keep(keep):
+    keep.close()
+
+
+def _close_prev_world(was):
+    (_noop, _close_keep)[was['keep'] is not None](was['keep'])
+    was['world'].close()
+
+
+def _carry_vision(g, was):
+    g['planner'], g['vision'] = was['planner'], was['vision']
+
+
+def _collect_cycles():
+    # the last world let go whole: its parts, its law's body and their MuJoCo data hang in cycles the
+    # collector alone frees, and its full passes count objects, blind to a world's native memory - left to
+    # them, 16 worlds laid anew held 914 MB, a pass freeing 632 MB in 78 ms. Passes till one finds none: a
+    # finalizer's garbage is freed a pass on
+    while gc.collect():
+        pass
 
 
 def laid(s):
@@ -191,19 +87,14 @@ def laid(s):
     planner and vision kept."""
     import numpy as np
     was = s.get('g')
-    if was is not None:
-        if was['keep'] is not None:
-            was['keep'].close()
-        was['world'].close()
-    g = s['g'] = sprung.laid(s['every'], texts=s['texts'], suite=s['suite'],
-                             gym=s['gym'] if s.get('gym_name') == sprung.GYMS[0] else None,
-                             tier=s.get('tier', 'in-process'))
     relaid = was is not None
-    if relaid:
-        g['planner'], g['vision'] = was['planner'], was['vision']
+    (_noop, _close_prev_world)[relaid](was)
+    g = s['g'] = sprung.laid(s['every'], texts=s['texts'], suite=s['suite'],
+                             gym=(None, s['gym'])[s.get('gym_name') == sprung.GYMS[0]],
+                             tier=s.get('tier', 'in-process'))
+    (_noop, _carry_vision)[relaid](g, was)
     del was
-    if s['walks']:
-        sprung.walked(g)
+    (_noop, sprung.walked)[bool(s['walks'])](g)
     edge.noise(g['world'], s['ber'], seed=s['epoch'] + 2)
     n = len(g['world'].peak)
     torque, power = np.zeros(n), np.zeros(n)
@@ -215,52 +106,93 @@ def laid(s):
     s['_post'] = quick_law.post_laid(s, K)
     s['worn'].laid(s['wear'])
     s['wear_told'] = wear.told(s['wear'])
-    if relaid:
-        # the last world let go whole: its parts, its law's body and their MuJoCo data hang in cycles the
-        # collector alone frees, and its full passes count objects, blind to a world's native memory - left to
-        # them, 16 worlds laid anew held 914 MB, a pass freeing 632 MB in 78 ms. Passes till one finds none: a
-        # finalizer's garbage is freed a pass on
-        while gc.collect():
-            pass
+    (_noop, _collect_cycles)[relaid]()
     s['heard']((s['epoch'], 0, g['t'], {'laid': {'every': s['every'], 'walks': s['walks'], 'gym': s['gym_name'],
                                                  'room': physics.ROOM, 'sight': physics.SIGHT}}))
+
+
+def _on_record(s, command):
+    from machine.process import watch
+    watch.recorded(s, command['record'])
+
+
+def _on_restart(s):
+    laid(s)
+    s['refused'] = None
+
+
+def _on_link(s, command):
+    from machine.process import tap
+    hook, link = tap.attached(command['link'])
+    s['each'].append(hook)
+    s['links'].append(link)
+
+
+def _on_checkpoint(s, command):
+    from machine.process import hotswap
+    s['hotswap_last'], s['refused'] = hotswap.apply_checkpoint(s, command['checkpoint']), None
+
+
+def _on_hotswap(s, command):
+    from machine.process import hotswap
+    s['hotswap_last'], s['refused'] = hotswap.apply_hotswap(s, command['hotswap']), None
+
+
+def _on_gym(s, command):
+    s['gym_name'], s['gym'] = command['gym'], sprung.entries(name=command['gym'], texts=s['texts'], suite=s['suite'])
+    s['says'], s['refused'] = [command['gym']] + [entry[0] for entry in s['gym']], None
+
+
+def _on_text(s, command):
+    s['refused'] = None
+    return dict(command, entries=sprung.entries(command['text']))
+
+
+def _on_scenario_applied(s):
+    s['fallen_at'] = None
+    s['worn'].emptied()
+
+
+_TEXT_CMD = (_identity, _on_text)
+
+
+def _apply_command(s, command):
+    s['heard']((s['epoch'], s['passes'], s['g']['t'], command))
+    (_noop, _on_restart)[bool(command.get('restart'))](s)
+    (_noop, _on_link)['link' in command](s, command)
+    try:
+        (_noop, _on_checkpoint)['checkpoint' in command](s, command)
+        (_noop, _on_hotswap)['hotswap' in command](s, command)
+        (_noop, _on_gym)[command.get('gym') in sprung.GYMS](s, command)
+        command = _TEXT_CMD['text' in command](s, command)
+        heard(s['g'], s['gym'], command)
+        (_noop, _on_scenario_applied)['scenario' in command](s)
+    except (SyntaxError, MachineError) as error:
+        s['refused'] = str(error)
+
+
+_APPLY_ROUTES = (_apply_command, _on_record)
 
 
 def apply(s, command):
     """`command` heard at this pass, logged before it is done; a restart lays a new epoch, a link a
     tuner's hook on each pass (`tap.attached`). A recording begun or ended (`watch.recorded`)
     is not the robot's own: never logged, never replayed."""
-    if 'record' in command:
-        from machine.process import watch
-        watch.recorded(s, command['record'])
-        return
-    s['heard']((s['epoch'], s['passes'], s['g']['t'], command))
-    if command.get('restart'):
-        laid(s)
-        s['refused'] = None
-    if 'link' in command:
-        from machine.process import tap
-        hook, link = tap.attached(command['link'])
-        s['each'].append(hook)
-        s['links'].append(link)
-    try:
-        if 'checkpoint' in command:
-            from machine.process import hotswap
-            s['hotswap_last'], s['refused'] = hotswap.apply_checkpoint(s, command['checkpoint']), None
-        if 'hotswap' in command:
-            from machine.process import hotswap
-            s['hotswap_last'], s['refused'] = hotswap.apply_hotswap(s, command['hotswap']), None
-        if command.get('gym') in sprung.GYMS:
-            s['gym_name'], s['gym'] = command['gym'], sprung.entries(name=command['gym'], texts=s['texts'], suite=s['suite'])
-            s['says'], s['refused'] = [command['gym']] + [entry[0] for entry in s['gym']], None
-        if 'text' in command:
-            command, s['refused'] = dict(command, entries=sprung.entries(command['text'])), None
-        heard(s['g'], s['gym'], command)
-        if 'scenario' in command:
-            s['fallen_at'] = None
-            s['worn'].emptied()
-    except (SyntaxError, MachineError) as error:
-        s['refused'] = str(error)
+    _APPLY_ROUTES['record' in command](s, command)
+
+
+def _spawn_vision_apart(up):
+    seen = vision.Apart()
+    seen.start()
+    up.append(seen)
+    return seen
+
+
+def _spawn_vision_here(_up):
+    return vision.Here()
+
+
+_SPAWN_VISION = (_spawn_vision_apart, _spawn_vision_here)
 
 
 def spawned(here=False):
@@ -273,11 +205,7 @@ def spawned(here=False):
         for p in (told, peeker):
             p.start()
             up.append(p)
-        if here:
-            return told, vision.Here(), peeker, worn.Apart(DT).start()
-        seen = vision.Apart()
-        seen.start()
-        up.append(seen)
+        seen = _SPAWN_VISION[bool(here)](up)
         return told, seen, peeker, worn.Apart(DT).start()
     except BaseException:
         for p in up:
@@ -285,13 +213,16 @@ def spawned(here=False):
         raise
 
 
+def _ready_keep(keep):
+    keep.ready()
+
+
 def readied(s):
     """The robot's processes apart booted before its first pass - its vision's C warm (`vision.Apart.ready`),
     its camera's model and renderer laid (`camera.Camera.ready`), its wear's body and regressor warm (`worn.ready`) -,
     beside its laying: its vision's boot held its first pass 0.66 s."""
     s['g']['vision'].ready()
-    if s['g']['keep'] is not None:
-        s['g']['keep'].ready()
+    (_noop, _ready_keep)[s['g']['keep'] is not None](s['g']['keep'])
     s['worn'].ready()
 
 
@@ -310,75 +241,130 @@ def _cocoon():
     return cocoon
 
 
-def stepped(s):
-    """A pass of the robot's world, judged: fallen, it lies RECOVER_S, then a new epoch is laid; shut down
-    by a bus (`edge.held`), its drives stay off till a restart."""
+def _step_shutdown(s):
     g, world = s['g'], s['g']['world']
-    if s['shutdown'] is not None:
-        g['t'] += DT
-        world.advance()
-        s['passes'] += 1
-        return None
-    if s['fallen_at'] is not None and g['t'] - s['fallen_at'] >= sprung.RECOVER_S:
-        return laid(s)
+    g['t'] += DT
+    world.advance()
+    s['passes'] += 1
+    return None
+
+
+def _clear_rest_on(_s, g):
+    g['fr'][modal.REST_ON] = 0.0
+
+
+def _step_errand_pass(s, g):
+    er_mod = _errand()
+    er_mod.step_errand(g, s['gym'], heard, gaits.heard_say)
+    told_rest(g, er_mod.resting(g))
+
+
+_ERRAND_PASS = (_clear_rest_on, _step_errand_pass)
+
+
+def _apply_cocoon_retry(s, g, kt, tw_c):
+    g['_cocoon_cut'] = (tw_c != kt) and _wh.twist_norm_gt(kt, TINY_TWIST)
+    gaits.twist_with_rise(g, s['gym'], tw_c)
+
+
+def _retry_cocoon_cut(s, g, kt, _can_check):
+    spd = math.hypot(float(g['est']['vel'][0]), float(g['est']['vel'][2]))
+    tw_c = _cocoon().refused(g, kt)
+    still = ((sprung.doing(g) in ('stand', 'rest')) and (spd < se2.HALT_M_S)
+             and (float(g['a'][modal.STANCE].min()) > STANCE_FLOOR))
+    fire = (not _wh.twist_norm_gt(kt, TINY_TWIST)) or (still and ((tw_c == kt) or (tw_c != g.get('asked'))))
+    (_noop, _apply_cocoon_retry)[fire](s, g, kt, tw_c)
+
+
+def _apply_cocoon_block(s, g, kt):
+    g['_cocoon_cut'] = (g.get('_errand') is None) and _wh.twist_norm_gt(kt, TINY_TWIST)
+    gaits.twist_with_rise(g, s['gym'], _cocoon().refused(g, g['asked']))
+
+
+def _check_cocoon_block(s, g, kt, can_check):
+    (_noop, _apply_cocoon_block)[can_check and bool(_cocoon().blocked(g))](s, g, kt)
+
+
+_COCOON_PASS = (_check_cocoon_block, _retry_cocoon_cut)
+
+
+def _step_cocoon(s, g):
+    kt = g.get('_key_twist', ZERO_TWIST)
+    can_check = not gaits.in_stunt_transient(g)
+    retry = can_check and bool(g.get('_cocoon_cut')) and (g.get('_errand') is None)
+    _COCOON_PASS[retry](s, g, kt, can_check)
+
+
+def _shut_worn(s):
+    s['worn'].shut(s['passes'])
+
+
+def _step_upright(s, g, world):
+    steps.ahead_early(g, world)
+    gaits.halted(g, s['gym'])
+    gaits.slowed(g)
+    _ERRAND_PASS[(g.get('_errand') is not None) or bool(g.get('relocalize'))](s, g)
+    governed.govern_twist(g, s['gym'], DT)
+    (_noop, _step_cocoon)[(g['n'] % g['every']) == 0](s, g)
+    sprung.passed(g, DT)
+    (_noop, _shut_worn)[bool(s['worn'].put(g['sense'], world.motor))](s)
+
+
+def _step_fallen(s, g, world):
+    # fallen the robot lies with its drives let go, as the bench's STO drops them: driven on
+    # through the fall the rest law fought the ground - 1 658 deg/s, 3 793 N into it
+    # supine, 40 deg/s and 45 N let go - the spasm of every fall and tipped lie.
+    s['worn'].emptied()
+    g['surety'] = 0.0
+    edge.felt(world, g['sense'])
+    edge.off(world)
+    g['t'] += DT
+    world.advance()
+
+
+_ACTIVE_BODY = (_step_upright, _step_fallen)
+
+
+def _set_wear_told(s, said):
+    s['wear_told'] = said
+
+
+def _step_wear_due(s, g):
+    # a part of the robot's wear's window a pass, or its read apart; its load laid LAND passes on
+    # (`worn`): in one pass the window held the robot's world 0.12 s
+    t_wear = time.perf_counter()
+    said = s['worn'].due(s['passes'], g)
+    (_noop, _set_wear_told)[said is not None](s, said)
+    s['_wear_s'] = time.perf_counter() - t_wear
+
+
+def _step_active(s):
+    g, world = s['g'], s['g']['world']
     try:
-        if s['fallen_at'] is None:
-            steps.ahead_early(g, world)
-            gaits.halted(g, s['gym'])
-            gaits.slowed(g)
-            if g.get('_errand') is not None or g.get('relocalize'):
-                er_mod = _errand()
-                er_mod.step_errand(g, s['gym'], heard, gaits.heard_say)
-                told_rest(g, er_mod.resting(g))
-            elif g['fr'][modal.REST_ON] != 0.0:
-                g['fr'][modal.REST_ON] = 0.0
-            governed.govern_twist(g, s['gym'], DT)
-            if g['n'] % g['every'] == 0:
-                kt = g.get('_key_twist', (0.0, 0.0, 0.0))
-                if g.get('_cocoon_cut') and g.get('_errand') is None and not gaits.in_stunt_transient(g):
-                    spd = math.hypot(float(g['est']['vel'][0]), float(g['est']['vel'][2]))
-                    tw_c = _cocoon().refused(g, kt)
-                    still = (sprung.doing(g) in ('stand', 'rest') and spd < se2.HALT_M_S
-                             and float(g['a'][modal.STANCE].min()) > 0.5)
-                    if max(abs(kt[0]), abs(kt[1]), abs(kt[2])) <= 1e-6 or (
-                            still and (tw_c == kt or tw_c != g.get('asked'))):
-                        g['_cocoon_cut'] = tw_c != kt and max(abs(kt[0]), abs(kt[1]), abs(kt[2])) > 1e-6
-                        gaits.twist_with_rise(g, s['gym'], tw_c)
-                elif not gaits.in_stunt_transient(g) and _cocoon().blocked(g):
-                    g['_cocoon_cut'] = g.get('_errand') is None and max(abs(kt[0]), abs(kt[1]), abs(kt[2])) > 1e-6
-                    gaits.twist_with_rise(g, s['gym'], _cocoon().refused(g, g['asked']))
-            sprung.passed(g, DT)
-            if s['worn'].put(g['sense'], world.motor):
-                s['worn'].shut(s['passes'])
-        else:
-            # fallen the robot lies with its drives let go, as the bench's STO drops them: driven on
-            # through the fall the rest law fought the ground - 1 658 deg/s, 3 793 N into it
-            # supine, 40 deg/s and 45 N let go - the spasm of every fall and tipped lie.
-            s['worn'].emptied()
-            g['surety'] = 0.0
-            edge.felt(world, g['sense'])
-            edge.off(world)
-            g['t'] += DT
-            world.advance()
-        if s['worn'].due_at is not None:
-            # a part of the robot's wear's window a pass, or its read apart; its load laid LAND passes on
-            # (`worn`): in one pass the window held the robot's world 0.12 s
-            t_wear = time.perf_counter()
-            said = s['worn'].due(s['passes'], g)
-            if said is not None:
-                s['wear_told'] = said
-            s['_wear_s'] = time.perf_counter() - t_wear
+        _ACTIVE_BODY[s['fallen_at'] is not None](s, g, world)
+        (_noop, _step_wear_due)[s['worn'].due_at is not None](s, g)
     except BusFault as fault:
         s['shutdown'], s['fallen_at'] = str(fault), g['t']
         edge.off(world)
     except MachineError:
         s['fallen_at'] = g['t']
     finally:
-        if world._ahead:
-            steps.behind(world)
+        (_noop, steps.behind)[bool(world._ahead)](world)
     s['_post']()
     for hook in s['each']:
         hook(s)
+
+
+_STEP_STATES = (_step_shutdown, laid, _step_active)
+
+
+def stepped(s):
+    """A pass of the robot's world, judged: fallen, it lies RECOVER_S, then a new epoch is laid; shut down
+    by a bus (`edge.held`), its drives stay off till a restart."""
+    g, fallen = s['g'], s['fallen_at']
+    recovering = (fallen is not None) and ((g['t'] - (0.0, fallen)[fallen is not None]) >= sprung.RECOVER_S)
+    state = (2 - int(recovering), 0)[s['shutdown'] is not None]
+    return _STEP_STATES[state](s)
 
 
 def told(s) -> dict:
@@ -387,6 +373,14 @@ def told(s) -> dict:
     return dict(sprung.state(s['g'], s['torque'], s['power'], s['watts'], s['ratio'], s['fallen_at'],
                              s['says'], s['refused'], s['headroom']), epoch=s['epoch'], wear=s['wear_told'],
                 shutdown=s['shutdown'], docks=peek.told(s))
+
+
+def _wake_prefetch(pf):
+    pf.hot()
+
+
+def _set_pace(s, ratio, headroom):
+    s['ratio'], s['headroom'] = ratio, headroom
 
 
 class Robot:
@@ -416,13 +410,57 @@ class Robot:
 
     def wake(self):
         pf = self.s['g'].get('_prefetch')
-        if pf is not None:
-            pf.hot()
+        (_noop, _wake_prefetch)[pf is not None](pf)
 
     def said(self, ratio, headroom=1.0):
-        if ratio is not None:
-            self.s['ratio'], self.s['headroom'] = ratio, headroom
+        (_noop, _set_pace)[ratio is not None](self.s, ratio, headroom)
         return told(self.s)
+
+
+def _attach_telemetry(s):
+    from machine.process import introspect
+    return introspect.attach(s, int(os.environ[TELEMETRY]))
+
+
+def _close_server(server):
+    with suppress(Exception):
+        server.shutdown()
+    with suppress(Exception):
+        server.server_close()
+
+
+def _stop_recording(s):
+    from machine.process import watch
+    with suppress(Exception):
+        watch.recorded(s, None)
+
+
+def _close_keep_safe(keep):
+    with suppress(Exception):
+        keep.close()
+
+
+def _close_session_world(g):
+    keep = g.get('keep')
+    (_noop, _close_keep_safe)[keep is not None](keep)
+    with suppress(Exception):
+        g['world'].close()
+
+
+def _close_session(s):
+    (_noop, _stop_recording)[s.get('recording') is not None](s)
+    for link in s.get('links', ()):
+        with suppress(Exception):
+            link.closed()
+    (_noop, _close_session_world)[s.get('g') is not None](s.get('g'))
+
+
+def _heard_put(heard_q):
+    return heard_q.put
+
+
+_HEARD_SINK = (_noop, _heard_put)
+_TELEMETRY_ATTACH = (_noop, _attach_telemetry)
 
 
 def run(commands, states, shown, heard=None, every=sprung.STACK_EVERY, walks=False, realtime=True, ber=0.0,
@@ -434,36 +472,16 @@ def run(commands, states, shown, heard=None, every=sprung.STACK_EVERY, walks=Fal
     booting, s, server = (), None, None
     try:
         booting = spawned()
-        s = session(every, walks, heard.put if heard is not None else None, ber=ber, tier=tier)
+        s = session(every, walks, _HEARD_SINK[heard is not None](heard), ber=ber, tier=tier)
         s['g']['planner'], s['g']['vision'], s['peeker'], s['worn'] = booting
         s['worn'].laid(s['wear'])
         readied(s)
-        if os.environ.get(TELEMETRY):
-            from machine.process import introspect
-            server = introspect.attach(s, int(os.environ[TELEMETRY]))
+        server = _TELEMETRY_ATTACH[bool(os.environ.get(TELEMETRY))](s)
         apart.paced(Robot(s), commands, states, shown=shown, realtime=realtime, say_s=sprung.SAY_S,
-                    rest_s=sprung.SAY_S / 4.0, slice_s=sprung.SLICE_S)
+                    rest_s=sprung.SAY_S / PACE_REST_DIV, slice_s=sprung.SLICE_S)
     finally:
-        from contextlib import suppress
-        if server is not None:
-            with suppress(Exception):
-                server.shutdown()
-            with suppress(Exception):
-                server.server_close()
-        if s is not None:
-            if s.get('recording') is not None:
-                from machine.process import watch
-                with suppress(Exception):
-                    watch.recorded(s, None)
-            for link in s.get('links', ()):
-                with suppress(Exception):
-                    link.closed()
-            if s.get('g') is not None:
-                if s['g'].get('keep') is not None:
-                    with suppress(Exception):
-                        s['g']['keep'].close()
-                with suppress(Exception):
-                    s['g']['world'].close()
+        (_noop, _close_server)[server is not None](server)
+        (_noop, _close_session)[s is not None](s)
         for part in booting:
             with suppress(Exception):
                 part.close()
@@ -478,8 +496,8 @@ class Running(apart.Apart):
     def __init__(self, every=sprung.STACK_EVERY, walks=False, realtime=True, shown=math.inf, ber=0.0,
                  tier='in-process'):
         self._heard = apart.CONTEXT.Queue()
-        super().__init__(run, self._heard, every, walks, realtime, ber, tier, states=8, kept=(self._heard,),
-                         shown=shown)
+        super().__init__(run, self._heard, every, walks, realtime, ber, tier, states=STATE_QUEUE_CAP,
+                         kept=(self._heard,), shown=shown)
 
     def send(self, **command):
         """{'say': the gym's entry by its place, in place of what was to come} | {'walk': True}:
@@ -499,4 +517,3 @@ class Running(apart.Apart):
         except queue.Empty:
             pass
         return out
-

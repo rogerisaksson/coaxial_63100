@@ -1,10 +1,5 @@
 # Host
 
-- **Branches out of the robot's code** (asked): `if`/`else`/ternaries
-  left in the law's modules (wrench, wbc, leap, se2, situation, borne,
-  reach) and the outer loop's (worker, tour, sprung, room). DOD: flat
-  tables and arithmetic a reader follows, a raise where it cannot;
-  test_structure holds the law's modules at 0.
 - **Identification on the robot** (identification.md): the tree's
   campaign (`machine.identify.sysid`) through its buses once the
   SIL moves its figure; the hips' yaw and roll armature untold on the

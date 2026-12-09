@@ -81,7 +81,7 @@ def step(ask, loads, s, hips, floor=0.0):
     swing.update({k: landing(k, hips[k], heading, libm.arctan2(feet[k]['R'][0][2], feet[k]['R'][2][2]),
                              s['com'], s['vcom'], (float(feet[k]['sole'][0]) - mid[0],
                                                    float(feet[k]['sole'][2]) - mid[1]))
-                  for k in (0, 1) if meant[k] and not stance[k]})
+                  for k in filter(lambda k: meant[k] and not stance[k], (0, 1))})
     # with no sole standing there is nothing to turn the robot against: asked, even as they were,
     # the stack spun its legs to hold its trunk still - the knees out at 3 rad/s with no
     # torque in them, on their stops as it landed
@@ -188,8 +188,7 @@ def _build_leap(base_wire, times_ms, blends_ms, spec, weights):
     rb = np.frombuffer(base_wire, latent.WIRE).copy()
     t0, t1, t2 = times_ms
     rb['at'][:3], rb['blend'][:3] = (0, t0, t0 + t1), blends_ms
-    if len(rb) > 3:
-        rb['at'][3], rb['blend'][3] = t0 + t1 + t2, ortho.REST_MS
+    rb['at'][3:4], rb['blend'][3:4] = t0 + t1 + t2, ortho.REST_MS
     w0, w1, w2, w3 = weights
     for r, col, a0, a1, a2, a3 in spec:
         rb['p'][r, col] = a0 * w0 + a1 * w1 + a2 * w2 + a3 * w3
@@ -244,7 +243,8 @@ def standing_leap(base_wire, fr, ch=0.0):
         # its lean let go over the push, leaving the held crouch over the throw's first row: straight on from the held
         # crouch its curve's first row asked the trunk 149 rad/s^2, its soles 175 N m of pitch, and a 5 ms hop stayed
         tb = push_ms * 1e-3
-        went = (0.5 * t * t / tb if t <= tb else t - 0.5 * tb) / (seconds - 0.5 * tb)
+        u = min(t, tb)
+        went = (0.5 * u * u / tb + max(0.0, t - tb)) / (seconds - 0.5 * tb)
         throw['p'][k, pitch] = LEAN * depth * (1.0 - min(went, 1.0))
         throw['p'][k, sagittal] = z_d[-1, modal.SAGITTAL] * depth
     # the robot's flight at the push's end speed, its legs long and soft (no height spring) and its

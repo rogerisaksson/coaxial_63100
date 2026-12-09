@@ -18,6 +18,7 @@ stop theirs; a foot landing pitched - `land` lays it flat.
 import math
 import os
 
+from machine import errors
 from machine.body import drives, figure, mechatronics
 from machine.body.figure import BALL, HEEL, HIP_DROP, HIP_HALF, SHANK, THIGH, TOE_M
 
@@ -61,17 +62,18 @@ def run(u, limits):
             j += 1
         best, k = max(best, (j - k, k)), j + 1
     count, first = best
-    if not count:
-        raise ValueError('nothing reached %g m up' % u)
+    errors.require(count, 'nothing reached %g m up' % u, ValueError)
 
     def end(k, step):
-        inside, outside = k * SCAN_M, (k + step) * SCAN_M if abs(k + step) <= n else step * edge
-        if abs(k) == n and held((0.0, u, step * edge), limits):
-            return math.copysign(LENGTH, step)
+        inside = k * SCAN_M
+        outside = (step * edge, (k + step) * SCAN_M)[abs(k + step) <= n]
+        at_edge = (abs(k) == n) and held((0.0, u, step * edge), limits)
         for _ in range(10):
             mid = 0.5 * (inside + outside)
-            inside, outside = (mid, outside) if held((0.0, u, mid), limits) else (inside, mid)
-        return inside
+            ok_mid = held((0.0, u, mid), limits)
+            inside = (inside, mid)[ok_mid]
+            outside = (mid, outside)[ok_mid]
+        return (inside, math.copysign(LENGTH, step))[at_edge]
 
     return end(first - n, -1), end(first + count - 1 - n, 1)
 
@@ -81,9 +83,9 @@ def sole(toes):
     on to its toes' tips; alike either side of its length."""
     _seg, _shape, (half, _hy, _hz), (x, _y, _z) = figure.CONTACTS[0]
     _seg, _shape, (toe_half, _ty, _tz), (toe_x, _y, _z) = figure.CONTACTS[1]
-    if x or toe_x or (toes and toe_half != half):
-        raise ValueError('a sole not alike either side: its mirror is not in the rows')
-    front = BALL + (TOE_M if toes else 0.0)
+    errors.require(not (x or toe_x or (toes and toe_half != half)),
+                   'a sole not alike either side: its mirror is not in the rows', ValueError)
+    front = BALL + TOE_M * float(bool(toes))
     return ((-half, -HEEL), (half, -HEEL), (half, front), (-half, front))
 
 
@@ -94,16 +96,15 @@ def rows():
     true = [run(_U0_RAW + _DU_RAW * k, limits) for k in range(count)]
     edge = [math.sqrt(LENGTH * LENGTH - u * u) for u in (_U0_RAW + _DU_RAW * k for k in range(count))]
     near = [range(max(0, k - 1), min(count, k + 2)) for k in range(count)]
-    back = [-LENGTH if all(true[j][0] <= -LENGTH for j in near[k]) else
-            math.ceil(max(max(true[j][0], -edge[j]) for j in near[k]) * 1e4) / 1e4
+    back = [(math.ceil(max(max(true[j][0], -edge[j]) for j in near[k]) * 1e4) / 1e4, -LENGTH)[
+                all(true[j][0] <= -LENGTH for j in near[k])]
             for k in range(count)]
-    fore = [LENGTH if all(true[j][1] >= LENGTH for j in near[k]) else
-            math.floor(min(min(true[j][1], edge[j]) for j in near[k]) * 1e4) / 1e4
+    fore = [(math.floor(min(min(true[j][1], edge[j]) for j in near[k]) * 1e4) / 1e4, LENGTH)[
+                all(true[j][1] >= LENGTH for j in near[k])]
             for k in range(count)]
     free = [b <= -LENGTH and f >= LENGTH for b, f in zip(back, fore)]
     top = free.index(True)
-    if not all(free[top:]):
-        raise ValueError("a bound over the rows' top, %g m up" % (_U0_RAW + _DU_RAW * top))
+    errors.require(all(free[top:]), "a bound over the rows' top, %g m up" % (_U0_RAW + _DU_RAW * top), ValueError)
     yaw, roll = limits['hip_yaw'], limits['ankle_roll']
     return {'LIMBS': (1.0, -1.0), 'THIGH': THIGH, 'SHANK': SHANK,
             'YAW': tuple(math.floor(abs(v) * 1e6) / 1e6 for v in yaw),
@@ -112,16 +113,23 @@ def rows():
             'SOLE': sole(False), 'FOOT': sole(True)}
 
 
-if mechatronics.ROBOT == mechatronics.STOCK:
-    from machine.body.reach_rows import ACROSS, BACK, DU, FOOT, FORE, LIMBS, SOLE, U0, YAW
-else:
-    _SRCS = mechatronics.robot_sources() + (
+def _stock_rows():
+    from machine.body import reach_rows as r
+    return {'LIMBS': r.LIMBS, 'YAW': r.YAW, 'ACROSS': r.ACROSS, 'U0': r.U0, 'DU': r.DU,
+            'BACK': r.BACK, 'FORE': r.FORE, 'SOLE': r.SOLE, 'FOOT': r.FOOT}
+
+
+def _compiled_rows():
+    srcs = mechatronics.robot_sources() + (
         __file__, mechatronics.__file__, figure.__file__, drives.__file__,
         os.path.join(os.path.dirname(__file__), 'linkage.py'))
-    _LAID = mechatronics.compiled('reach_' + mechatronics.cache_id(), _SRCS, rows)
-    LIMBS, YAW, ACROSS = _LAID['LIMBS'], _LAID['YAW'], _LAID['ACROSS']
-    U0, DU, BACK, FORE = _LAID['U0'], _LAID['DU'], _LAID['BACK'], _LAID['FORE']
-    SOLE, FOOT = _LAID['SOLE'], _LAID['FOOT']
+    return mechatronics.compiled('reach_' + mechatronics.cache_id(), srcs, rows)
+
+
+_LAID = (_compiled_rows, _stock_rows)[mechatronics.ROBOT == mechatronics.STOCK]()
+LIMBS, YAW, ACROSS = _LAID['LIMBS'], _LAID['YAW'], _LAID['ACROSS']
+U0, DU, BACK, FORE = _LAID['U0'], _LAID['DU'], _LAID['BACK'], _LAID['FORE']
+SOLE, FOOT = _LAID['SOLE'], _LAID['FOOT']
 
 
 def _run(u):
@@ -175,7 +183,7 @@ def land(limb, hip, heading, want, short=0.0, pitch=0.0):
     y, z = h * cp - z0 * sp, h * sp + z0 * cp
     far = math.sqrt(max(0.0, (THIGH + SHANK - short) ** 2 - y * y))
     d = math.hypot(x, z)
-    k = min(1.0, far / d) if d > 0.0 else 1.0
+    k = (1.0, min(1.0, far / (d + float(d == 0.0))))[d > 0.0]
     ax = max(-y * ACROSS[0], min(y * ACROSS[1], x * k))
     u = math.hypot(ax, y)
     back, fore = _run(u)
@@ -185,7 +193,7 @@ def land(limb, hip, heading, want, short=0.0, pitch=0.0):
     out = math.hypot(ax - x, az - z) + max(0.0, y - (THIGH + SHANK - short)) - min(0.0, inside)
     az0 = az * cp - y * sp
     ankle = (hip[0] - sign * ax * c - az0 * s, wy, hip[2] + sign * ax * s - az0 * c)
-    return (ankle, yaw), (inside if out <= 0.0 else -out)
+    return (ankle, yaw), (-out, inside)[out <= 0.0]
 
 
 def _corners(foot):
@@ -215,7 +223,6 @@ def clear(one, other):
     overlapping by that."""
     a, b = _corners(one), _corners(other)
     gap = max(_apart(a, b), _apart(b, a))
-    if gap <= 0.0:
-        return gap
-    return min(min(_to(p, q0, q1) for p in a for q0, q1 in zip(b, b[1:] + b[:1])),
+    dist = min(min(_to(p, q0, q1) for p in a for q0, q1 in zip(b, b[1:] + b[:1])),
                min(_to(p, q0, q1) for p in b for q0, q1 in zip(a, a[1:] + a[:1])))
+    return (dist, gap)[gap <= 0.0]

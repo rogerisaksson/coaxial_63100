@@ -21,7 +21,7 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
-from machine import libm
+from machine import errors, libm
 from machine.law import latent, modal, stride
 from machine.texts import ortho
 from machine.senses import touch
@@ -38,6 +38,17 @@ READINGS = ('grip', 'slope', 'borne', 'upright', 'pushed', 'raised')
 FIFTH = 0.2
 
 
+def _given_text(raw):
+    return raw
+
+
+def _default_text(_raw):
+    return ortho.source(ortho._FILE)
+
+
+_RAW_TEXT = (_given_text, _default_text)
+
+
 def text(text=None, here=None):
     """{names (S,), lo (S, R), hi (S, R), caps (S, N), grips (S,), floors (S, N), period} of each
     (defsituation NAME (READING below|above X) .. (blend_duration T) (latent_targets (MODE N) ..)
@@ -46,23 +57,22 @@ def text(text=None, here=None):
     with none; its floors under the robot's modes, -inf where unsaid; the longest blend a floor is said
     with, s (0 with none)."""
     here = here or os.path.dirname(ortho._FILE)
-    if text is None:
-        with open(ortho._FILE, encoding='utf-8') as f:
-            text = f.read()
+    raw = _RAW_TEXT[text is None](text)
     names, lo, hi, caps, floors, blends = [], [], [], [], [], []
-    for form in ortho._forms(text, here):
-        if not (isinstance(form, list) and form and form[0] == 'defsituation'):
-            continue
-        bounds = [c for c in form[2:] if isinstance(c, list) and c and c[0] in READINGS]
-        if len(form) < 3 or not isinstance(form[1], str) or not bounds:
-            raise SyntaxError('%s: (defsituation NAME (READING below|above X) .. (cpg_config ..)); a reading is %s'
-                              % (ortho.said(form)[:60], ', '.join(READINGS)))
+    forms = filter(lambda f: isinstance(f, list) and bool(f) and f[0] == 'defsituation', ortho._forms(raw, here))
+    for form in forms:
+        bounds = list(filter(lambda c: isinstance(c, list) and bool(c) and c[0] in READINGS, form[2:]))
+        errors.require(len(form) >= 3 and isinstance(form[1], str) and bool(bounds),
+                       '%s: (defsituation NAME (READING below|above X) .. (cpg_config ..)); a reading is %s'
+                       % (ortho.said(form)[:60], ', '.join(READINGS)), SyntaxError)
         low, high = np.full(len(READINGS), np.nan), np.full(len(READINGS), np.nan)
+        bound_dst = {'below': high, 'above': low}
         for c in bounds:
-            if len(c) != 3 or c[1] not in ('below', 'above') or not isinstance(c[2], float) or not c[2] or not math.isfinite(c[2]):
-                raise SyntaxError('%s: (%s below|above X), X a number and not 0' % (ortho.said(c), c[0]))
-            (high if c[1] == 'below' else low)[READINGS.index(c[0])] = c[2]
-        r = ortho._row([c for c in form[2:] if not any(c is b for b in bounds)], ortho._PAYLOAD)
+            errors.require(len(c) == 3 and c[1] in bound_dst and isinstance(c[2], float) and bool(c[2])
+                           and math.isfinite(c[2]),
+                           '%s: (%s below|above X), X a number and not 0' % (ortho.said(c), c[0]), SyntaxError)
+            bound_dst[c[1]][READINGS.index(c[0])] = c[2]
+        r = ortho._row(list(filter(lambda c: not any(c is b for b in bounds), form[2:])), ortho._PAYLOAD)
         names.append(form[1])
         lo.append(low)
         hi.append(high)
@@ -96,9 +106,9 @@ def read(table, r):
 
 def told(table, into, at=0.5):
     """The name of the situation the robot is deepest in, `at` or more of the way; '' in none."""
-    if not len(into) or into.max() < at:
-        return ''
-    return table['names'][int(np.argmax(into))]
+    padded = np.concatenate(([at - 1.0], np.asarray(into, float)))
+    best = int(np.argmax(padded))
+    return (('',) + tuple(table['names']))[best * int(padded[best] >= at)]
 
 
 def gripped(out, held, stance, caps, into, floors, period, eased, dt):

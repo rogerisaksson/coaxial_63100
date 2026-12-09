@@ -59,15 +59,12 @@ PROP_DWELL_S, PROP_BLANK_S = 1e-3 * _CMP['min-state-dwell-ms'], 1e-3 * _CMP['imp
 def _room(k, local):
     """(3,) m, skin segment `k`'s room round a point `local` of it (its frame): along the floor the radius of its
     capsule nearest the point, none a point."""
-    caps = CAPSULES[k]
-    if not caps:
-        return np.zeros(3)
     gaps = []
-    for r, a, b in caps:
+    for r, a, b in CAPSULES[k]:
         ab = b - a
         t = float(np.clip((local - a) @ ab / max(float(ab @ ab), 1e-12), 0.0, 1.0))
         gaps.append((float(np.linalg.norm(local - (a + t * ab))) - r, r))
-    return min(gaps)[1] * ALONG
+    return min(gaps, default=(0.0, 0.0))[1] * ALONG
 
 
 def _normal(k, local, R):
@@ -77,15 +74,17 @@ def _normal(k, local, R):
     the robot's edge has no contact normal (`edge.NORMAL`). Of the felt force instead, the robot's fists' 36-44 deg
     of real shear on a level seat tilted it and the robot's plan's cap and box about it set 7-21 N of the robot's
     hands' 50 up; of its pelvis's capsules on a bed it read 111 N across on 84 up."""
-    best = None
+    best = (math.inf, math.inf, np.zeros(3))
     for r, a, b in CAPSULES[k]:
         ab = b - a
         t = float(np.clip((local - a) @ ab / max(float(ab @ ab), 1e-12), 0.0, 1.0))
         q = local - (a + t * ab)
         here = float(np.linalg.norm(q)) - r
-        best = (here, r, q) if best is None or here < best[0] or (here == best[0] and r < best[1]) else best
-    size = 0.0 if best is None else float(np.linalg.norm(best[2]))
-    return -(R @ (best[2] / size)) if best is not None and size > 0.0 else np.array([0.0, 1.0, 0.0])
+        wins = (here < best[0]) or (here == best[0] and r < best[1])
+        best = (best, (here, r, q))[wins]
+    size = float(np.linalg.norm(best[2]))
+    ok = bool(CAPSULES[k]) and (size > 0.0)
+    return (np.array([0.0, 1.0, 0.0]), -(R @ (best[2] / (size + float(not ok)))))[ok]
 #: The segments one surface bears are one patch of the robot's step: the way of what bears it (`_normal`), the
 #: world's axis it is most along and its sign - a seat's, a bed's or a floor's all up, a backrest's or a wall's all
 #: one way across (the lodge's surfaces stand square; a yawed wall's split); by the push's way, the robot's fists'
@@ -99,17 +98,26 @@ CARPAL = 6
 LET = 3 * CARPAL
 
 
-def _points(k, push, at):
-    """((share, point in the segment's frame), ..) of skin segment `k`'s touch `push` at `at`: one, the robot's
-    pelvis's two ischia's (PELVIS) - a pivot's single point let the chain's plan spin it for free and it
-    pushed too little against the mattress's friction; two points slide at their box as the robot turns."""
-    if k != PELVIS:
-        return ((1.0, at),)
+def _pelvis_points(push, at):
     sat = float(np.clip(push[1] / max(float(np.linalg.norm(push)), 1e-9), 0.0, 1.0))
     left = float(np.clip((at[0] + figure.SEAT_X) / (2.0 * figure.SEAT_X), 0.0, 1.0))
     to_left = np.array([sat * (figure.SEAT_X - at[0]), 0.0, 0.0])
     to_right = np.array([sat * (-figure.SEAT_X - at[0]), 0.0, 0.0])
     return ((left, at + to_left), (1.0 - left, at + to_right))
+
+
+def _single_point(_push, at):
+    return ((1.0, at),)
+
+
+_POINT_PICK = (_single_point, _pelvis_points)
+
+
+def _points(k, push, at):
+    """((share, point in the segment's frame), ..) of skin segment `k`'s touch `push` at `at`: one, the robot's
+    pelvis's two ischia's (PELVIS) - a pivot's single point let the chain's plan spin it for free and it
+    pushed too little against the mattress's friction; two points slide at their box as the robot turns."""
+    return _POINT_PICK[bool(k == PELVIS)](push, at)
 
 
 #: (the robot's skin above its soles and the let-go feet, which of it is no hand) by the feet let go:
@@ -122,14 +130,79 @@ def _skin(soled):
     return skin, ~np.isin(skin, HANDS)
 
 
+def _init_skin(b):
+    b.skin = np.array([b.m.body(name).id for name in edge.SKIN])
+    b.jacs = np.zeros((3, b.m.nv)), np.zeros((3, b.m.nv))
+    return b.skin
+
+
+def _cached_skin(b):
+    return b.skin
+
+
+_SKIN_PICK = (_cached_skin, _init_skin)
+
+
 def laid(b):
     """The robot's skin's bodies in its law's model `b` and a point's Jacobian rows each way (3, nv), laid on `b` once
     (`b.skin`, `b.jacs`): what `read` walks, in python or in C (`tools.cores.borne`), and `emancipation.seated`'s
     rows."""
-    if getattr(b, 'skin', None) is None:
-        b.skin = np.array([b.m.body(name).id for name in edge.SKIN])
-        b.jacs = np.zeros((3, b.m.nv)), np.zeros((3, b.m.nv))
-    return b.skin
+    return _SKIN_PICK[getattr(b, 'skin', None) is None](b)
+
+
+def _add_points(b, s, ids, jp, jr, k, R, f, nrm, prop, carpal, side, let, give, push, at_k, low, high, contacts):
+    axis = int(np.argmax(np.abs(nrm)))
+    patch = 2 * axis + int(nrm[axis] < 0.0) + CARPAL * (1 + side) * int(carpal) + LET * (1 + side) * let
+    for share, local in _points(k, push, at_k):
+        p, room = b.d.xpos[ids[k]] + R @ local, _room(k, local)
+        low, high = np.where(prop, np.minimum(low, p - room), low), np.where(prop, np.maximum(high, p + room), high)
+        b.mj.mj_jac(b.m, b.d, jp, jr, p, ids[k])
+        J = jp[:, :b.n].copy()
+        b.mj.mj_jacDot(b.m, b.d, jp, jr, p, ids[k])
+        contacts.append({'p': p, 'f': share * f, 'n': nrm, 'J': J, 'dJv': jp[:, :b.n] @ s['v'], 'carpal': carpal,
+                         'side': side, 'patch': patch, 'room': float(room[0]), 'body': int(ids[k]), 'give': give})
+    return f[1] * float(k not in HANDS) * prop, low, high
+
+
+def _edge_normal(_k, _at_k, R, nrm_k):
+    return R @ nrm_k
+
+
+def _caps_normal(k, at_k, R, _nrm_k):
+    return _normal(k, at_k, R)
+
+
+_NORMAL_PICK = (_caps_normal, _edge_normal)
+
+
+def _skip_points(_b, _s, _ids, _jp, _jr, _k, _R, _f, _nrm, _prop, _carpal, _side, _let, _give,
+                 _push, _at_k, low, high, _contacts):
+    return 0.0, low, high
+
+
+_WALL_SKIP = (_add_points, _skip_points)
+
+
+def _body_name(m, idx):
+    return m.body(idx).name
+
+
+def _sole_name(_m, idx):
+    return 'sole%d' % (-1 - idx)
+
+
+_CONTACT_NAME = (_sole_name, _body_name)
+
+
+def _zero_vel(_j, _v):
+    return [0.0, 0.0, 0.0]
+
+
+def _jac_vel(j, v):
+    return (np.asarray(j, float) @ v).tolist()
+
+
+_CONTACT_VEL = (_zero_vel, _jac_vel)
 
 
 def read(b, s, y, weight, hands=0.0, let_go=(0.0, 0.0)):
@@ -150,52 +223,32 @@ def read(b, s, y, weight, hands=0.0, let_go=(0.0, 0.0)):
     are contacts like its pelvis (its sled's, `chain_qp.unknowns`): skipped while the robot
     sat, their static friction - 24 N against its hands' 93 on a chair's seat - braked a scoot the
     robot's plan believed it drove."""
-    m, d, n = b.m, b.d, b.n
+    d = b.d
     ids = laid(b)
     pushes, at, nrms = y[edge.TOUCH].reshape(-1, 3), y[edge.AT].reshape(-1, 3), y[edge.NORMAL].reshape(-1, 3)
     up, low, high, contacts, palms = 0.0, NOWHERE[0], NOWHERE[1], [], np.zeros(2)
-    soled = [touch.SOLES[k][0] for k in (0, 1) if let_go[k] > 0.5]
+    soled = [touch.SOLES[k][0] for k in filter(lambda k: let_go[k] > 0.5, (0, 1))]
     foot = {touch.SOLES[k][0]: k for k in (0, 1)}
     skin, handless = _SKINS.get(tuple(soled)) or _SKINS.setdefault(tuple(soled), _skin(soled))
-    pushed, untold = skin[pushes[skin].any(axis=1)], set() if hands > 0.0 else set(skin[~handless].tolist())
+    pushed, untold = skin[pushes[skin].any(axis=1)], (set(skin[~handless].tolist()), set())[bool(hands > 0.0)]
     jp, jr = b.jacs
-    for k in pushed:
-        R = d.xmat[ids[k]].reshape(3, 3)
-        f = R @ pushes[k]
-        if f[1] <= BEARS_N:
-            continue
-        give = float(y[edge.GIVE][k])
-        # a let-go foot is a contact, not what bears the robot off its soles: in its props' box its centre was asked
-        # out over its feet at the floor's grip, 5.9 m/s^2 each way, and a hand flew 0.7 m up
-        prop = float(k not in soled)
+    bearing = [(k, d.xmat[ids[k]].reshape(3, 3), d.xmat[ids[k]].reshape(3, 3) @ pushes[k]) for k in pushed]
+    eligible = []
+    for k, R, f in filter(lambda item: item[2][1] > BEARS_N, bearing):
         let = int(k in soled)
         side = int(k in HANDS[len(touch.ARMS[0]):]) + let * foot.get(k, 0)
         carpal = float(k in HANDS)
         palms[side] += f[1] * carpal
-        # an untold hand bears what it bears - the robot's support's share (`latched`) -, held still by nothing:
-        # dropped, its hands' 150-210 N off a chair's seat let its support go mid-rise and the
-        # robot's capture point stepped it in place
-        if k in untold:
-            continue
-        # the way its support pushes it: its contacts' normals as the robot's edge has them (`edge.NORMAL`, world,
-        # unit), its skin's own estimate where it has none (`_normal`), never against the push - a support
-        # only pushes
-        nrm = R @ nrms[k] if (nrms[k] != 0.0).any() else _normal(k, at[k], R)
+        eligible.append((k, R, f, float(k not in soled), let, side, carpal))
+    for k, R, f, prop, let, side, carpal in filter(lambda row: row[0] not in untold, eligible):
+        give = float(y[edge.GIVE][k])
+        nrm = _NORMAL_PICK[bool((nrms[k] != 0.0).any())](k, at[k], R, nrms[k])
         nrm = nrm / math.sqrt((float(nrm[0]) * float(nrm[0]) + float(nrm[1]) * float(nrm[1])) + float(nrm[2]) * float(nrm[2]))
-        nrm = -nrm if (float(nrm[0]) * float(f[0]) + float(nrm[1]) * float(f[1])) + float(nrm[2]) * float(f[2]) < 0.0 else nrm
-        if float(nrm[1]) <= WALL_Y:
-            continue
-        up += f[1] * float(k not in HANDS) * prop
-        axis = int(np.argmax(np.abs(nrm)))
-        patch = 2 * axis + int(nrm[axis] < 0.0) + CARPAL * (1 + side) * int(carpal) + LET * (1 + side) * let
-        for share, local in _points(k, pushes[k], at[k]):
-            p, room = d.xpos[ids[k]] + R @ local, _room(k, local)
-            low, high = np.where(prop, np.minimum(low, p - room), low), np.where(prop, np.maximum(high, p + room), high)
-            b.mj.mj_jac(m, d, jp, jr, p, ids[k])
-            J = jp[:, :n].copy()
-            b.mj.mj_jacDot(m, d, jp, jr, p, ids[k])
-            contacts.append({'p': p, 'f': share * f, 'n': nrm, 'J': J, 'dJv': jp[:, :n] @ s['v'], 'carpal': carpal,
-                             'side': side, 'patch': patch, 'room': float(room[0]), 'body': int(ids[k]), 'give': give})
+        dot = (float(nrm[0]) * float(f[0]) + float(nrm[1]) * float(f[1])) + float(nrm[2]) * float(f[2])
+        nrm = (nrm, -nrm)[dot < 0.0]
+        du, low, high = _WALL_SKIP[float(nrm[1]) <= WALL_Y](
+            b, s, ids, jp, jr, k, R, f, nrm, prop, carpal, side, let, give, pushes[k], at[k], low, high, contacts)
+        up += du
     held = np.isfinite(low[0])
     return (up / weight, np.where(held, low, 0.0), np.where(held, high, 0.0)), contacts, palms / weight
 
@@ -235,8 +288,9 @@ def named(g):
     m, v, out = g['body'].m, np.asarray(sc.get('v', ()), float), []
     for c in sc.get('contacts', ()):
         k = int(c.get('body', -1))
-        out.append({'body': m.body(k).name if k >= 0 else 'sole%d' % (-1 - k), 'patch': int(c.get('patch', 0)),
+        name = _CONTACT_NAME[k >= 0](m, k)
+        vel = _CONTACT_VEL[bool(len(v))](c['J'], v)
+        out.append({'body': name, 'patch': int(c.get('patch', 0)),
                     'p': [float(x) for x in c['p']], 'f': [float(x) for x in c['f']], 'n': [float(x) for x in c['n']],
-                    'give': float(c.get('give', 0.0)),
-                    'v': (np.asarray(c['J'], float) @ v).tolist() if len(v) else [0.0, 0.0, 0.0]})
+                    'give': float(c.get('give', 0.0)), 'v': vel})
     return out
