@@ -8,9 +8,14 @@ import itertools
 import math
 
 from machine import libm
+from machine.body import peripherals
 
-#: (twists, m/s and rad/s) a walk, a stop, an arc each way.
-WALK, STOP, LEFT, RIGHT = (0.69, 0.0, 0.0), (0.0, 0.0, 0.0), (0.69, 0.0, 0.7), (0.69, 0.0, -0.7)
+_T = peripherals.world()['tour']
+#: (twists, m/s and rad/s) a walk, a stop, an arc each way (`peripherals.world()['tour']`).
+WALK = (_T['walk_m_s'], 0.0, 0.0)
+STOP = (0.0, 0.0, 0.0)
+LEFT = (_T['walk_m_s'], 0.0, _T['yaw_rad_s'])
+RIGHT = (_T['walk_m_s'], 0.0, -_T['yaw_rad_s'])
 
 #: (label, seconds, [(at s, kind, value)]): kind 'scene', 'twist', 'say', 'push' (N, from
 #: the view's side), 'look' ((yaw, pitch) deg).
@@ -38,7 +43,7 @@ STEPS = [
     ('Weave', 10.0, [
         (0.0, 'scene', 'flat'), (0.5, 'twist', WALK), (1.5, 'twist', LEFT), (2.5, 'twist', WALK),
         (3.5, 'twist', RIGHT), (4.5, 'twist', WALK), (5.5, 'twist', STOP)]),
-    ('Shoved, 80 N', 6.0, [(0.0, 'scene', 'flat'), (1.0, 'push', 80.0)]),
+    ('Shoved, %.0f N' % _T['push_n'], 6.0, [(0.0, 'scene', 'flat'), (1.0, 'push', _T['push_n'])]),
 ]
 
 
@@ -84,7 +89,7 @@ def _twist_thought(value, label):
         return preset
     vx, vy = float(value[0]), float(value[1])
     return next(text for cond, text in (
-        (vx > 0.9, 'Sprint forward across the floor.'),
+        (vx > _T['sprint_thought_m_s'], 'Sprint forward across the floor.'),
         (vx > 0.0, 'Walk forward (%s).' % (label.lower() if label else 'steady gait')),
         (vx < 0.0, 'Walk backward carefully.'),
         (bool(vy), 'Sidestep laterally.'),
@@ -141,15 +146,17 @@ PROMPT_RULES = (
     (('crouch', 'squat', 'duck'),
      lambda _q, _n: _say_plan('crouch')),
     (('run', 'sprint', 'jog'),
-     lambda _q, _n: {'thought': 'Sprinting forward at 1.40 m/s.', 'cmds': [{'twist': (1.40, 0.0, 0.0)}], 'tour': False}),
+     lambda _q, _n: {'thought': 'Sprinting forward at %.2f m/s.' % _T['sprint_m_s'],
+                     'cmds': [{'twist': (_T['sprint_m_s'], 0.0, 0.0)}], 'tour': False}),
     (('back', 'reverse'),
-     lambda _q, _n: {'thought': 'Walking backward at 0.35 m/s.', 'cmds': [{'twist': (-0.35, 0.0, 0.0)}], 'tour': False}),
+     lambda _q, _n: {'thought': 'Walking backward at %.2f m/s.' % _T['back_m_s'],
+                     'cmds': [{'twist': (-_T['back_m_s'], 0.0, 0.0)}], 'tour': False}),
     (('sidestep', 'strafe'),
-     lambda q, _n: {'thought': 'Sidestepping %s at 0.50 m/s.' % ('right' if 'right' in q else 'left'),
-                    'cmds': [{'twist': (0.0, -0.50 if 'right' in q else 0.50, 0.0)}], 'tour': False}),
+     lambda q, _n: {'thought': 'Sidestepping %s at %.2f m/s.' % ('right' if 'right' in q else 'left', _T['strafe_m_s']),
+                    'cmds': [{'twist': (0.0, -_T['strafe_m_s'] if 'right' in q else _T['strafe_m_s'], 0.0)}], 'tour': False}),
     (('turn', 'spin'),
      lambda q, _n: {'thought': 'Turning %s in place.' % ('right' if 'right' in q else 'left'),
-                    'cmds': [{'twist': (0.0, 0.0, -0.70 if 'right' in q else 0.70)}], 'tour': False}),
+                    'cmds': [{'twist': (0.0, 0.0, -_T['yaw_rad_s'] if 'right' in q else _T['yaw_rad_s'])}], 'tour': False}),
     (('stop', 'halt', 'stand', 'rise', 'get up'), _stop_plan),
 )
 
@@ -213,12 +220,13 @@ class HouseTour:
         self._dispatched.add(key)
         th, cm = thought_for(kind, value, label), format_cmd(kind, value)
         self.last_thought, self.last_cmd = th, cm
-        self.history = (self.history + [(th, cm)])[-8:]
+        hist_cap, chat_cap = int(_T['history_cap']), int(_T['chat_rows_cap'])
+        self.history = (self.history + [(th, cm)])[-hist_cap:]
         state['llm_last'] = (th, cm)
-        state['llm_feed'] = (state.get('llm_feed', []) + [(th, cm)])[-8:]
+        state['llm_feed'] = (state.get('llm_feed', []) + [(th, cm)])[-hist_cap:]
         rows: list = list(state.get('chat_rows') or ())
         rows.extend([('label', '  tour [%s]: %s' % (label, cm)), (None, th)])
-        state['chat_rows'] = rows[-24:]
+        state['chat_rows'] = rows[-chat_cap:]
         sent(kind, value, state)
 
     def step(self, state, dt):
@@ -245,7 +253,7 @@ def _send_scene(value, state):
 
 def _send_push(value, state):
     yaw = math.radians(state.get('yaw', 180.0))
-    state['body'].send(push=(-value * libm.sin(yaw), 0.0, -value * libm.cos(yaw)), seconds=0.12)
+    state['body'].send(push=(-value * libm.sin(yaw), 0.0, -value * libm.cos(yaw)), seconds=_T['push_s'])
 
 
 def _send_look(value, state):

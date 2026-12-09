@@ -13,18 +13,20 @@ from concurrent.futures import ThreadPoolExecutor
 import ctypes
 import math
 
-from machine.body import compile as body_compile, drives
+from machine.body import compile as body_compile, drives, peripherals
 from machine.body.figure import JOINTS
 from machine.senses import edge
 from tools.cores import native
 from tools.cores.native_board import SEED
 
-#: Motor electrical assumptions for coaxial outrunners on the robot's body: 14-pole, 30 uH, 1.5 kHz FOC.
-POLE_PAIRS = 7.0
-INDUCTANCE_H = 30e-6
-FOC_BW_HZ = 1500.0
-#: RS485 extremity bus: 10 Mbit/s (1 us per byte).
-BUS_CHAR_US = 1
+_BUS = peripherals.bus()
+_SIL = _BUS['native']
+#: Motor electrical assumptions for coaxial outrunners on the robot's body (`peripherals.bus()['native']`).
+POLE_PAIRS = float(_SIL['pole_pairs'])
+INDUCTANCE_H = float(_SIL['inductance_h'])
+FOC_BW_HZ = float(_SIL['foc_bw_hz'])
+#: RS485 extremity bus character period derived from `bus['baud']` (10 bits/char).
+BUS_CHAR_US = int(_BUS['char_us'])
 
 
 def _bind(lib):
@@ -67,9 +69,9 @@ class _Slot:
         lam = self.kt_m / (1.5 * POLE_PAIRS)
         bw = 2.0 * math.pi * FOC_BW_HZ
         kp, ki = bw * INDUCTANCE_H, bw * float(sz.r)
-        i_max = max(2.5 * float(sz.amps), 100.0)
+        i_max = max(_SIL['i_max_scale'] * float(sz.amps), _SIL['i_max_floor_a'])
         rc = lib.native_body_attach(float(sz.r), INDUCTANCE_H, INDUCTANCE_H, lam, POLE_PAIRS,
-                                    vdc, kp, ki, i_max, 150.0)
+                                    vdc, kp, ki, i_max, float(_SIL['ntc_trip_c']))
         if rc != 0:
             raise RuntimeError('native board %s (unit %d) failed to arm (%d)' % (joint_name, unit, rc))
         self.tick_fn = ctypes.cast(lib.native_body_tick, ctypes.c_void_p).value
@@ -96,9 +98,10 @@ class _Limb:
 
     def step(self, iq_cmd, shaft_fn, q, qd, vdc, target_us):
         """Pack limb commands, run all boards in C (GIL released) and tally Modbus stats."""
+        lim_ma = int(_SIL['iq_clamp_ma'])
         for k, s in enumerate(self.slots):
             iq = iq_cmd[s.joint_idx]
-            self.iq_ma[k] = max(-200000, min(200000, int(round(iq * 1000.0))))
+            self.iq_ma[k] = max(-lim_ma, min(lim_ma, int(round(iq * 1000.0))))
             self.theta[k], self.omega[k] = shaft_fn(s.joint_idx, q, qd)
         self._run(self.ticks, self.n, self.units, self.iq_ma, self.theta, self.omega,
                   vdc, target_us, self.torques, self.errs)
@@ -220,7 +223,7 @@ class NativeBody:
         self._imu_buf[:] = (0.0, body_compile.G_M_S2, 0.0, wx, wy, wz, 0.0, 0.0, 0.0, qx, qy, qz, qw)
         self.slots[0].lib.native_imu(self._imu_buf)
 
-    def pilot(self, volts, hz=5000.0, noise=0.0):
+    def pilot(self, volts, hz=_SIL['pilot_hz'], noise=0.0):
         """Set the master STO pilot amplitude (V) on every board across all five buses."""
         for slot in self.slots:
             slot.lib.native_pilot(float(volts), float(hz), float(noise))

@@ -18,76 +18,33 @@ import math
 import weakref
 
 from machine import libm, libm_bound
-from machine.eyes.stereo import BASELINE_M, FOVY_DEG, H, W, _np, indices
+from machine.eyes.stereo import BASELINE_M, FOVY_DEG, H, W, _EY, _np, indices
 from machine.eyes.voxels import CELL_M, X_M, Z_M
-from machine.eyes import epipolar, gimbal, grids, ground, instances, squint, voxels
+from machine.eyes import epipolar, gimbal, grids, ground, instances, sight_looks as _looks, squint, voxels
 from machine.eyes.grids import coded, convex, joined_by, rim as _rim
 
 #: A look's points every EVERY'th pixel each way: at 640 x 480 the robot's map's 19 200 points a look as at
 #: 320 x 240 every second - its cost theirs, 45 ms a look against 161 every second -, each point's depth twice
 #: as fine.
-EVERY = 4
+EVERY = int(_EY['every'])
 
 #: A look LOOK_S apart. What the robot has not seen is open: its way is planned through it and again
 #: as it sees - held shut, a target unseen had no way and every first word a look round first, 14 s on
 #: 23 steps.
-LOOK_S = 0.5
+LOOK_S = float(_EY['look_s'])
 #: How far a look's pixels are kept (`Eyes.shot`), across the robot's map's floor (X_M, Z_M), m: its map takes
 #: those within FAR_M (`voxels.Map.add`), its picture tells the rest by their look (`Keep.hulls`).
 REACH_M = math.hypot(X_M[1] - X_M[0], Z_M[1] - Z_M[0])
 
-#: What the room's things are made to look like, for the eyes (`mjcf`): a kind's colour,
-#: speckled with a darker shade, the speckles a cube's on every face and one scale in space,
-#: the pattern SPECKLE_M long: a checker repeats, and so did speckles laid 12 a face - on the
-#: door 7 cm apart, 4.5 px at 3.4 m - and block matching matched one to the next: a thing
-#: 1.2 m high stood 1 m before it where nothing is. A lump's look is the kind nearest its
-#: cells' chromaticity (`_chroma`), whatever the light on it.
-SPECKLE_M = 4.0
-LOOKS = {'glass': ((0.55, 0.75, 1.0), (0.35, 0.5, 0.7)),
-         'wood': ((0.6, 0.38, 0.2), (0.35, 0.2, 0.1)),
-         'bed': ((0.3, 0.42, 0.85), (0.15, 0.22, 0.5)),
-         'door': ((0.55, 0.2, 0.12), (0.3, 0.1, 0.06)),
-         'lamp': ((0.95, 0.85, 0.3), (0.6, 0.52, 0.15)),
-         'switch': ((1.0, 1.0, 1.0), (0.6, 0.6, 0.6)),
-         'timber': ((0.27, 0.22, 0.20), (0.14, 0.11, 0.10)), 'roof': ((0.93, 0.95, 0.98), (0.75, 0.78, 0.82)),
-         'stone': ((0.58, 0.56, 0.52), (0.36, 0.35, 0.33)), 'rail': ((0.72, 0.75, 0.80), (0.45, 0.47, 0.50))}
-ALPHA = {'glass': 0.7}
+SPECKLE_M, LOOKS, ALPHA = _looks.SPECKLE_M, _looks.LOOKS, _looks.ALPHA
+INK, SPREAD = _looks.INK, _looks.SPREAD
+assets, lights = _looks.assets, _looks.lights
 
 #: The page's picture of the robot's view, pixels wide and high (`coaxial.graphics.inset`); a lump of one look
 #: smaller than a cell of it - its points every EVERY'th pixel each way - its picture leaves untold,
 #: points.
-VIEW = (32, 24)
+VIEW = tuple(int(v) for v in _EY['view'])
 LUMP = (W // VIEW[0]) * (H // VIEW[1]) // (EVERY * EVERY)
-#: Each class's ink for the page, (r, g, b) (`classes`); the classes under and over all else, one region each.
-INK = {'wall': (120, 190, 255), 'window': (160, 235, 255), 'post': (140, 160, 210), 'door': (255, 120, 90),
-       'railing': (175, 185, 205), 'roof': (235, 240, 250), 'ceiling': (210, 215, 235), 'floor': (150, 120, 90),
-       'stairs': (215, 155, 95), 'step': (215, 155, 95), 'platform': (195, 145, 95), 'lamp': (255, 230, 90),
-       'switch': (240, 240, 240), 'bed': (110, 140, 255), 'sofa': (200, 120, 160), 'table': (230, 170, 100),
-       'chair': (255, 190, 120), 'bench': (245, 175, 115), 'stool': (255, 175, 140), 'cabinet': (180, 140, 110),
-       'shelf': (205, 165, 125), 'veranda': (205, 160, 110), 'terrace': (185, 175, 160), 'ground': (125, 140, 115),
-       'cabin': (255, 215, 170), 'house': (255, 215, 170), 'thing': (200, 200, 200)}
-SPREAD = ('floor', 'ceiling', 'ground')
-
-
-def assets():
-    """The `<asset>` block, a speckled texture and a material a kind, and the model's extent
-    set to the room: the cameras clip nearer than a hundredth of it, and the floor's parked
-    patches made it 10 km."""
-    out = ['<statistic extent="8" center="0 1 1"/>', '<visual><global offwidth="%d" offheight="%d"/></visual>'
-           % (epipolar.FINE * W, epipolar.FINE * H), '<asset>']
-    for kind, (a, b) in list(LOOKS.items()) + [('floor', ground.LOOK)]:
-        out.append('<texture name="%s" type="cube" builtin="flat" rgb1="%g %g %g" mark="random" '
-                   'markrgb="%g %g %g" random="0.35" width="128" height="128"/>' % ((kind,) + a + b))
-        out.append('<material name="%s" texture="%s" texuniform="true" texrepeat="%g %g" '
-                   'rgba="1 1 1 %g"/>' % (kind, kind, 1.0 / SPECKLE_M, 1.0 / SPECKLE_M,
-                                         ALPHA.get(kind, 1.0)))
-    return out + ['</asset>']
-
-
-def lights():
-    """The room lit from its ceiling, for the eyes: the model has no light of its own."""
-    return ['<light pos="%g 2.2 %g" dir="0 -1 0" diffuse="0.9 0.9 0.9" specular="0.2 0.2 0.2"/>'
-            % at for at in ((-1.5, 0.0), (1.5, 0.0), (-1.5, 2.5), (1.5, 2.5))]
 
 
 def focal():
@@ -187,7 +144,7 @@ class Eyes:
         self.held = dict(held) if held is not None else {
             s: gimbal.played(self.held[s], gimbal.angles(s, gz, True), s, True) for s in ('left', 'right')}
         (lr, lc), (told, rc) = [(gimbal.eye(s, a, True), gimbal.place(s, a, True)) for s, a in self.held.items()]
-        for _ in range(2):
+        for _ in range(int(_EY['squint_iters'])):
             rr = told @ self.squint.turn()
             left, right, disp, kept, laid = epipolar.matched(seen.left, seen.right, lr, rr, rc - lc)
             start, again = self.squint.told(laid, left, right, disp, kept, lr, rr, rc - lc, gz, start)
@@ -206,7 +163,7 @@ class Eyes:
         kept = z < REACH_M
         at = gimbal.place('left', (0.0, 0.0), True)
         return (Seen(left, None, *eye_pose(head, gimbal.mounted('left', True), at)),
-                np.where(kept, focal() * BASELINE_M / np.maximum(z, 1e-6), 0.0), kept)
+                np.where(kept, focal() * BASELINE_M / np.maximum(z, _EY['depth_eps']), 0.0), kept)
 
     def truth(self, world):
         """The left eye's depth from the renderer's own buffer, m, each pixel its area's mean (`_area`): the
@@ -228,7 +185,7 @@ def _area(a):
 
 def depth(disp):
     """Depth along the eye's axis, m, from a disparity."""
-    return focal() * BASELINE_M / _np().maximum(disp, 1e-3)
+    return focal() * BASELINE_M / _np().maximum(disp, _EY['disp_eps'])
 
 
 def points(seen, disp, kept, every=EVERY):
@@ -238,7 +195,7 @@ def points(seen, disp, kept, every=EVERY):
     rows, cols = indices(np)
     sel = kept & (rows % every == 0) & (cols % every == 0)
     cam = epipolar.points(rows[sel], cols[sel], disp[sel], *seen.lay)
-    return cam @ seen.turn.T + seen.at, seen.left[sel].astype(np.float32) / 255.0, rows[sel], cols[sel]
+    return cam @ seen.turn.T + seen.at, seen.left[sel].astype(np.float32) / _EY['rgb_max'], rows[sel], cols[sel]
 
 
 class Look:
@@ -348,7 +305,7 @@ class Keep:
         index[r_g, c_g] = np.arange(len(off))
         xyz_grid[r_g, c_g] = xyz
         low_grid[r_g, c_g] = low
-        lumps = _split_lumps([index[g] for _j, g in joined_by(grid, voxels._BESIDE, xyz_grid, 0.5, low_grid) if len(index[g]) >= LUMP], xyz, low)
+        lumps = _split_lumps([index[g] for _j, g in joined_by(grid, voxels._BESIDE, xyz_grid, _EY['lump_join_m'], low_grid) if len(index[g]) >= LUMP], xyz, low)
         level = np.array([bool(low[i[0]]) for i in lumps], bool)
         ground = level & np.array([away[off[i]].max() >= REACH_M - voxels.CELL_M for i in lumps], bool)
         lo = np.array([xyz[i].min(axis=0) for i in lumps]).reshape(-1, 3)

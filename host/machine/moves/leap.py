@@ -18,6 +18,10 @@ from machine import libm
 from machine.body import gait, reach
 from machine.body.compile import G_M_S2 as G
 from machine.body.figure import ANKLE_H, BALL, HEEL
+from machine.moves import leap_queue as _queue
+
+_jog_resume_entry = _queue._jog_resume_entry
+update_leap_charge, stride_hop = _queue.update_leap_charge, _queue.stride_hop
 
 #: The robot's touch's and its leaps' numbers, its build's (`[gait.leap]`, `machine.body.gait`).
 _G = gait.table('leap')
@@ -49,7 +53,7 @@ def landing(limb, hip, heading, yaw, com, vcom, off, target=(0.0, 0.0), pitch=0.
     `pitch`."""
     dh, dz = target
     drop = reach.THIGH + reach.SHANK - LAND_DROP_M - dh
-    omega = math.sqrt(G / max(0.3, com[1] - (hip[1] - drop - ANKLE_H)))
+    omega = math.sqrt(G / max(_G['land_com_min_m'], com[1] - (hip[1] - drop - ANKLE_H)))
     c, s = libm.cos(yaw), libm.sin(yaw)
     want = ((com[0] + vcom[0] / omega + off[0] + (dz - MIDDLE) * s, hip[1] - drop,
              com[2] + vcom[2] / omega + off[1] + (dz - MIDDLE) * c), yaw)
@@ -84,12 +88,12 @@ def step(ask, loads, s, hips, floor=0.0):
     return dict(ask, stance=stance, swing=swing, turns=ask['turns'][:2 * any(stance)])
 
 
-#: Space hold window for progressive jump/leap charge: 5 ms tap (0.0) to 250 ms full hold (1.0).
-HOP_MIN_S, HOP_MAX_S = 0.005, 0.250
+#: Space hold window for progressive jump/leap charge (`[gait.leap]`).
+HOP_MIN_S, HOP_MAX_S = _G['hop_min_s'], _G['hop_max_s']
 
 
 def hop_charge(dt_s):
-    """Map Space hold duration `dt_s` in [HOP_MIN_S, HOP_MAX_S] (5 ms to 250 ms) to [0.0, 1.0]."""
+    """Map Space hold duration `dt_s` in [HOP_MIN_S, HOP_MAX_S] to [0.0, 1.0]."""
     return max(0.0, min(1.0, (float(dt_s) - HOP_MIN_S) / (HOP_MAX_S - HOP_MIN_S)))
 
 
@@ -100,9 +104,9 @@ JUMP = 'standing_jump'
 CROUCH_S, TAKEOFF_S = _G['crouch_s'], _G['takeoff_s']
 CROUCH, LEAN, STRAIGHT, LEAVES = _G['crouch'], _G['lean'], _G['straight'], _G['leaves_1_s']
 #: What a push asks of the knees' clamp, as `tools.sim.demand.PAST`: at the limit no margin.
-PUSH = 2.0 / 3.0
+PUSH = _G['push_share']
 #: A push's rows this far apart, ms, a sample of its curve each.
-PUSH_MS = 20
+PUSH_MS = int(_G['push_ms'])
 
 
 def _a_z(fr, z):
@@ -135,35 +139,46 @@ def bottom(fr, v_off):
     acceleration (`_a_z`), CROUCH at most: folded in flight as his, the robot had 0.07 m to brake 1.6
     m/s in and sank to the floor; from the crouch down, a tap's 0.7 m/s landed in a full squat."""
     import numpy as np
-    zs = np.linspace(STRAIGHT, CROUCH, 200)
+    zs = np.linspace(STRAIGHT, CROUCH, int(_G['bottom_samples']))
     v2 = np.concatenate([[0.0], np.cumsum(2.0 * np.array([_a_z(fr, z) for z in zs[1:]]) * (zs[1] - zs[0]))])
     return float(np.interp(v_off * v_off, v2, zs))
 
 
 def _leap_specs():
     from machine.law import latent, modal
-    z, k, d, amp, zmp, gain = latent.Z.start, latent.K.start, latent.D.start, latent.AMP.start, latent.ZMP, latent.GAIN
-    standing = (
-        (0, z + modal.AXIAL, 0.58, 0.48, 0.0, 0.0), (0, z + modal.SAGITTAL, -0.10, 0.0, 0.0, 0.0),
-        (0, z + modal.PITCH, 0.0, 0.0, 0.0, 0.0), (0, z + modal.ARMS, 0.0, -0.40, 0.0, 0.0),
-        (0, k + modal.AXIAL, 6000.0, 0.0, 0.0, 0.0), (0, d + modal.AXIAL, 900.0, 0.0, 0.0, 0.0),
-        (0, k + modal.SAGITTAL, 1200.0, 0.0, 0.0, 0.0), (0, d + modal.SAGITTAL, 400.0, 0.0, 0.0, 0.0),
+    z, k, d, zmp, gain = latent.Z.start, latent.K.start, latent.D.start, latent.ZMP, latent.GAIN
+    return (
+        (0, z + modal.AXIAL, _G['spec_load_axial'], _G['spec_load_axial_ch'], 0.0, 0.0),
+        (0, z + modal.SAGITTAL, _G['spec_load_sag'], 0.0, 0.0, 0.0),
+        (0, z + modal.PITCH, 0.0, 0.0, 0.0, 0.0), (0, z + modal.ARMS, 0.0, _G['spec_load_arms_ch'], 0.0, 0.0),
+        (0, k + modal.AXIAL, _G['spec_load_k_ax'], 0.0, 0.0, 0.0),
+        (0, d + modal.AXIAL, _G['spec_load_d_ax'], 0.0, 0.0, 0.0),
+        (0, k + modal.SAGITTAL, _G['spec_load_k_sag'], 0.0, 0.0, 0.0),
+        (0, d + modal.SAGITTAL, _G['spec_load_d_sag'], 0.0, 0.0, 0.0),
         (0, zmp, modal.SUPPORT, 0.0, 0.0, 0.0), (0, gain, 0.0, 0.0, 0.0, 0.0),
-        (1, z + modal.AXIAL, 0.20, -0.22, 0.0, 0.0), (1, k + modal.AXIAL, 2000.0, 0.0, 0.0, 0.0),
-        (1, d + modal.AXIAL, 600.0, 0.0, 0.0, 0.0), (1, z + modal.SAGITTAL, 0.0, 0.0, 0.0, 0.0),
-        (1, k + modal.SAGITTAL, 1200.0, 0.0, 0.0, 0.0), (1, d + modal.SAGITTAL, 400.0, 0.0, 0.0, 0.0),
+        (1, z + modal.AXIAL, _G['spec_throw_axial'], _G['spec_throw_axial_ch'], 0.0, 0.0),
+        (1, k + modal.AXIAL, _G['spec_throw_k_ax'], 0.0, 0.0, 0.0),
+        (1, d + modal.AXIAL, _G['spec_throw_d_ax'], 0.0, 0.0, 0.0),
+        (1, z + modal.SAGITTAL, 0.0, 0.0, 0.0, 0.0),
+        (1, k + modal.SAGITTAL, _G['spec_throw_k_sag'], 0.0, 0.0, 0.0),
+        (1, d + modal.SAGITTAL, _G['spec_throw_d_sag'], 0.0, 0.0, 0.0),
         (1, z + modal.PITCH, 0.0, 0.0, 0.0, 0.0), (1, k + modal.PITCH, 0.0, 0.0, 0.0, 0.0),
-        (1, d + modal.PITCH, 200.0, 0.0, 0.0, 0.0), (1, z + modal.ARMS, 0.0, 0.70, 0.0, 0.0),
+        (1, d + modal.PITCH, _G['spec_throw_d_pitch'], 0.0, 0.0, 0.0),
+        (1, z + modal.ARMS, 0.0, _G['spec_throw_arms_ch'], 0.0, 0.0),
         (1, zmp, modal.NONE, 0.0, 0.0, 0.0),
-        (2, z + modal.AXIAL, 0.36, 0.49, 0.0, 0.0), (2, z + modal.SAGITTAL, 0.0, 0.0, 0.0, 0.0),
-        (2, z + modal.PITCH, 0.0, 0.0, 0.0, 0.0), (2, z + modal.ARMS, 0.0, 0.0, 0.0, 0.0),
-        (2, k + modal.AXIAL, 3000.0, 0.0, 0.0, 0.0), (2, d + modal.AXIAL, 600.0, 0.0, 0.0, 0.0),
-        (2, k + modal.SAGITTAL, 600.0, 0.0, 0.0, 0.0), (2, d + modal.SAGITTAL, 300.0, 0.0, 0.0, 0.0),
-        (2, k + modal.PITCH, 1458.0, 0.0, 0.0, 0.0), (2, d + modal.PITCH, 292.0, 0.0, 0.0, 0.0),
-        (2, k + modal.LIFT, 2400.0, 3000.0, 0.0, 0.0), (2, d + modal.LIFT, 320.0, 0.0, 0.0, 0.0),
+        (2, z + modal.AXIAL, _G['spec_land_axial'], _G['spec_land_axial_ch'], 0.0, 0.0),
+        (2, z + modal.SAGITTAL, 0.0, 0.0, 0.0, 0.0), (2, z + modal.PITCH, 0.0, 0.0, 0.0, 0.0),
+        (2, z + modal.ARMS, 0.0, 0.0, 0.0, 0.0),
+        (2, k + modal.AXIAL, _G['spec_land_k_ax'], 0.0, 0.0, 0.0),
+        (2, d + modal.AXIAL, _G['spec_land_d_ax'], 0.0, 0.0, 0.0),
+        (2, k + modal.SAGITTAL, _G['spec_land_k_sag'], 0.0, 0.0, 0.0),
+        (2, d + modal.SAGITTAL, _G['spec_land_d_sag'], 0.0, 0.0, 0.0),
+        (2, k + modal.PITCH, _G['spec_land_k_pitch'], 0.0, 0.0, 0.0),
+        (2, d + modal.PITCH, _G['spec_land_d_pitch'], 0.0, 0.0, 0.0),
+        (2, k + modal.LIFT, _G['spec_land_k_lift'], _G['spec_land_k_lift_ch'], 0.0, 0.0),
+        (2, d + modal.LIFT, _G['spec_land_d_lift'], 0.0, 0.0, 0.0),
         (2, zmp, modal.SUPPORT, 0.0, 0.0, 0.0),
     )
-    return standing
 
 
 def _build_leap(base_wire, times_ms, blends_ms, spec, weights):
@@ -199,7 +214,7 @@ def standing_leap(base_wire, fr, ch=0.0):
     from machine.law import latent, modal
     from machine.texts import ortho, takes
     ch = max(0.0, min(1.0, float(ch)))
-    z0 = 0.58 + ch * (ballistic.crouch(fr) - 0.58)
+    z0 = _G['crouch_min'] + ch * (ballistic.crouch(fr) - _G['crouch_min'])
     a_z, seconds = pushed(fr, z0)
     n = max(2, int(math.ceil(1e3 * seconds / PUSH_MS)))
     push_ms = int(round(1e3 * seconds / n))
@@ -278,113 +293,6 @@ def stride_leap(fr, turns, now, label):
     jump's."""
     from machine.moves import ballistic
     return ballistic.bound(fr, turns, now, label)
-
-
-def update_leap_charge(g, by, walk_on_wire, ch):
-    """Stretch and scale the active leap trajectory in `g['tab']` while in the `load` phase."""
-    import numpy as np
-    from machine.law import latent
-    t_throw, t0 = g.get('_jump_throw', 0.0), g.get('_jump_t0', 0.0)
-    if g['t'] >= t_throw - 0.015 or 'hop' not in by or t0 <= 0.0:
-        return
-    in_stride = bool(g.get('_leap'))
-    wire, names, dur, dt_load_ms = (stride_leap(g['fr'], *g['_leap_at']) if in_stride
-                                    else standing_leap(by['hop'][1], g['fr'], ch))
-    new = latent.table(wire, t0, g['rest'])
-    # in stride the robot's first row's unsaid stay so, its rhythm runs on
-    new[0, latent.VALS] = np.where((new[0, latent.SAID] > 0.5) | in_stride, new[0, latent.VALS], g['rest'])
-    new[0, latent.SAID] = np.maximum(new[0, latent.SAID], float(not in_stride))
-    started = g['t'] >= t0 - 1e-4
-    if started and not in_stride:
-        g['st'][latent.TO] = np.where(new[0, latent.SAID] > 0.5, new[0, latent.VALS], g['st'][latent.TO])
-        g['st'][latent.BLEND] = new[0, latent.LERP]
-        g['st'][latent.THETA] = ((0.10 - (t0 + dt_load_ms * 0.001 - g['t'])) % 1.0) * math.tau
-    old_until, new_until = g.get('_jump_until', t0 + dur), t0 + dur
-    dt_shift = new_until - old_until
-    before = g['tab'][g['tab'][:, latent.AT] < t0 - 1e-4].copy()
-    after = g['tab'][g['tab'][:, latent.AT] > old_until + 0.002].copy()
-    after[:, latent.AT] += dt_shift
-    idx0 = int(started)
-    hop_rows = new[idx0:]
-    g['tab'] = np.concatenate([before, hop_rows, after])
-    kept_labels = [(w, n) for w, n in g['labels'] if w < t0 - 1e-4 or (w <= t0 + 1e-4 and started)]
-    hop_labels = [(float(w), names[i + idx0] if i + idx0 < len(names) else 'rest') for i, w in enumerate(hop_rows[:, latent.AT])]
-    after_labels = [(w + dt_shift, n) for w, n in g['labels'] if w > old_until + 0.002]
-    # the old ones kept to 16, as `se2.said` keeps them: all to 16 dropped the hop's load and throw, the robot did
-    # 'rest' through them, and the page's Space said a new hop on its
-    g['labels'] = kept_labels[-16:] + hop_labels + after_labels
-    g['_jump_until'], g['_jump_throw'] = new_until, t0 + dt_load_ms * 0.001
-
-
-def _jog_resume_entry(by):
-    import numpy as np
-    from machine.law import latent
-    rj = np.frombuffer(by['jog'][1], latent.WIRE)[:1].copy()
-    r1 = np.frombuffer(by['jog'][1], latent.WIRE)[1]
-    rj['p'][0, ~np.isnan(r1['p'])] = r1['p'][~np.isnan(r1['p'])]
-    rj['at'], rj['blend'] = (0,), (160,)
-    return ('jog', rj.tobytes(), ('run',))
-
-
-def _resume_gait(g, by, prev, in_fwd, t_go, walk_on_wire, said_fn):
-    from machine.texts import ortho
-    if prev == 'stand':
-        return
-    iw = by['init_walk'][1][:ortho.ROW.size] if (in_fwd and 'init_walk' in by) else None
-    if iw is not None:
-        said_fn(g, 'init_walk', iw, ('init_walk',), at=t_go, reset=True)
-    t_gait = t_go + (0.28 if iw is not None else 0.0)
-    entry = (('walk', walk_on_wire, ('walk',)) if prev == 'walk'
-             else (_jog_resume_entry(by) if (prev == 'jog' and 'jog' in by) else by.get(prev)))
-    if entry is not None:
-        said_fn(g, *entry, at=t_gait)
-
-
-def stride_hop(g, by, t0, spd, back_now, fwd_gaits, back_gaits, said_fn, walk_on_wire):
-    """Queue `hop` at `t0`: striding, the gather as the robot's swinging sole lands (`stride.beat`: the
-    share of its swing left at its rhythm's rate), the leap, the gait resumed."""
-    import numpy as np
-    from machine.law import latent, modal, se2, stride
-    tw = g.get('twist', (0.0, 0.0, 0.0))
-    tw_on = max(abs(float(v)) for v in tw) > 0.01
-    prev = ('stand' if not tw_on else g.get('active_entry') if g.get('active_entry') in (fwd_gaits + back_gaits)
-            else ('stand' if not g.get('_twist_active') else ('walk_back' if back_now else ('jog' if g.get('asked', (0.0,))[0] > se2.MARCH_FROM else 'walk'))))
-    flat = abs(float(g['fr'][modal.FLOOR]) - float(g.get('floor0', 0.0))) < 0.05
-    in_fwd = prev in ('walk', 'jog') and not back_now and flat and abs(float(tw[1])) < 0.05 and abs(float(tw[2])) < 0.05
-    moving = in_fwd or prev != 'stand' or spd > 0.15
-    out, a = g['out'], g['a']
-    _st, _way, _sw, _phi, on, _off, u, _fl, swung = stride.beat(
-        out[latent.SWAY][modal.DRIVE], out[latent.PSI][modal.DRIVE], out[latent.SWAY][modal.LATERAL],
-        out[latent.PSI][modal.LATERAL], float(out[latent.TURNS]), a[modal.SWINGS], a[modal.NEED], a[modal.LEAD],
-        a[modal.SPLIT], a[modal.BEGUN], a[modal.STANCE], stride.swings(out[latent.SWAY][modal.DRIVE], float(out[latent.TURNS]), a[modal.GOING]))
-    t0 = t0 + (float((on * (1.0 - u) * (1.0 - a[modal.BEGUN])).max()) / float(swung)
-               if in_fwd and float(swung) > 0.5 else 0.0)
-    ts, tg = se2.stand_lead(spd)
-    w_fast = max(0.0, min(1.0, (float(spd) - 0.55) / 0.20))
-    dt_stand, dt_b = max(0.45 + 0.15 * w_fast, ts), max(0.85 + 0.20 * w_fast, tg) * float(moving and not in_fwd)
-    if dt_b > 0.0 and '_brake_wire' in g:
-        brake = np.frombuffer(g.get('_brake_back_wire', g['_brake_wire']) if back_now else g['_brake_wire'], latent.WIRE).copy()
-        brake['blend'] = round(1e3 * ts)
-        said_fn(g, 'brake', brake.tobytes(), ('brake',), at=t0, reset=True)
-    if dt_b > 0.0 and '_brake_wire' in g and 'stand' in by:
-        said_fn(g, *by['stand'], at=t0 + dt_stand, reset=True)
-    t_hop, ch = t0 + dt_b, float(g.get('_hop_charge', 0.0))
-    # going on the robot's way it leaps in its stride, its rhythm on (`ballistic.bound`); else stands and hops
-    g['_leap_at'] = (float(out[latent.TURNS]), g['st'][latent.TO].copy(), 'run' if prev == 'jog' else prev)
-    wire, names, dur, dt_load_ms = (stride_leap(g['fr'], *g['_leap_at']) if in_fwd
-                                    else standing_leap(by['hop'][1], g['fr'], ch))
-    if dt_b == 0.0 and not in_fwd:
-        g['st'][latent.THETA] = ((0.10 - dt_load_ms * 0.001) % 1.0) * math.tau
-    said_fn(g, 'hop', wire, names, at=t_hop, reset=not in_fwd)
-    t_res = t_hop + dur
-    g['_jump_t0'], g['_jump_throw'], g['_jump_until'] = t_hop, t_hop + dt_load_ms * 0.001, t_res
-    g['_leap'], g['active_entry'] = in_fwd, prev
-    if not in_fwd:
-        g['governed'] = g['twist'] = (0.0, 0.0, 0.0)
-    if 'stand' in by and not in_fwd:
-        said_fn(g, *by['stand'], at=t_res + 0.01, reset=True)
-    if not in_fwd:
-        _resume_gait(g, by, prev, in_fwd, t_res + 0.70, walk_on_wire, said_fn)
 
 
 

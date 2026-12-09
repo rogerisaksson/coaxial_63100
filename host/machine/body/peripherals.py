@@ -46,6 +46,8 @@ def _build_peripherals():
         'observe_x': round(2.0 + 1.0 / law_div, 1),
         'play_nm': round(_c.PLAY_MESH_SHARE * drives.mesh('left_knee'), 1),
         'wear_window_s': float(math.ceil(_c.WEAR_WALK_CYCLES / walk_hz)),
+        'char_us': max(1, int(round(_c.BUS_BITS_PER_CHAR * 1e6 / int(bus_raw['baud'])))),
+        'native': dict(_c.NATIVE_SIL),
     }
 
     inv_k_name = mechatronics.primary_inverter(rbt, lib)
@@ -109,7 +111,7 @@ def _build_peripherals():
         'church': {s: float(v) for s, v in ey['church'].items()},
         'census': (cw, ch), 'window': cw, 'quantum': _c.SGM_QUANTUM,
         'p1': p1, 'p2': _c.SGM_P2_RATIO * p1, 'texture': _c.SGM_TEXTURE_MIN,
-        'unique': round(1.0 + _c.SGM_UNIQUE_NUM / p1, 2),
+        'unique': round(1.0 + _c.SGM_UNIQUE_NUM / p1, 2), **_c.SIGHT,
     }
 
     stacks = tuple(rbt['stacks'].values())
@@ -148,6 +150,7 @@ def _build_peripherals():
         'warm_c': round(amb + _c.WARM_SPAN_SHARE * (min_ceil - amb), 1),
         'virtual_span_deg': float(round(max(hi - lo for lo, hi in drives.TRAVEL.values()) * _c.VIRTUAL_SPAN_SHARE, -1)),
         'virtual_slew_deg_s': float(round(drives.speed('left_shoulder'), -2)),
+        'ambient_c': amb, 'sprung': dict(_c.SPRUNG), 'tour': dict(_c.TOUR),
     }
     return {'bus': bus_cfg, 'thermal': thermal_cfg, 'cooling': cooling_cfg,
             'harness': (kp_p, kd_p, kp_t, kd_t), 'eyes': eyes_cfg, 'world': world_cfg}

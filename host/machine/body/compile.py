@@ -330,7 +330,7 @@ def _gait(st):
         'rest_m_s': round(sqrt(_r.REST_DROP_PAD_SHARE * G_M_S2 * figure.PAD_M), 2),
         'land_drop_m': round(leg_m - _knee_chord(degrees(fold_rad)), 3),
         'land_short_m': round(leg_m - _knee_chord(2.0 * figure.STAND_KNEE), 3),
-        **_standing_jump(),
+        **_standing_jump(), **compile_laws.leap_extra(),
     }
     brace_tuck, brace_ax, brace_lat = compile_laws.brace_poses()
     return {
@@ -364,7 +364,7 @@ def _gait(st):
         'brace_tuck': brace_tuck, 'brace_ax': brace_ax, 'brace_lat': brace_lat,
         'waits': compile_laws.waits_gait(s_t),
         'drives': compile_laws.drives_gait(drives, s_l, s_t),
-        'se2': compile_laws.se2_gait(s_t),
+        'se2': {**compile_laws.se2_gait(s_t), **compile_laws.gaits_extra()},
     }
 
 

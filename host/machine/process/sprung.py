@@ -27,9 +27,11 @@ LEAK_S, STANDING_KP, WEP_HOLD_S, WEP_FILL = se2.LEAK_S, se2.STANDING_KP, se2.WEP
 KNEE_SOFT, KNEE_NM, STUNT_MODES, STUNT_PHASES = se2.KNEE_SOFT, se2.KNEE_NM, se2.STUNT_MODES, se2.STUNT_PHASES
 _FWD_GAITS, _BACK_GAITS = se2._FWD_GAITS, se2._BACK_GAITS
 
-_sprung_bus = peripherals.bus()
-RATE_HZ, SLICE_S, SAY_S, AVERAGE_S = round(1.0 / _sprung_bus['lockstep_s'], 1), 0.05, 1.0 / 60.0, 0.05
-SHOVES, SHOVE_S = {'nudge': 38.0, 'push': 80.0, 'shove': 120.0}, 0.12
+_sprung_bus, _W = peripherals.bus(), peripherals.world()
+_SP, AMBIENT_C, LOCKSTEP_S = _W['sprung'], float(_W['ambient_c']), float(_sprung_bus['lockstep_s'])
+RATE_HZ = round(1.0 / LOCKSTEP_S, 1)
+SLICE_S, SAY_S, AVERAGE_S = _SP['slice_s'], 1.0 / _SP['say_hz'], _SP['average_s']
+SHOVES, SHOVE_S = dict(_SP['shoves_n']), _SP['shove_s']
 #: The robot's state as its page hears it (`page`): the robot's stage, its tilt, its
 #: things named.
 named, tilt, staged, state = page.named, page.tilt, page.staged, page.state
@@ -51,21 +53,21 @@ BRAKE = (('(stream_inject (sequence_id 200) (blend_duration %dms) (latent_target
           ' (phase_offset mode_lateral_shift mode_sagittal_drive 108deg)'
           ' (phase_offset mode_pelvis_list mode_sagittal_drive 108deg))'
           ' (task_constraints (maintain_zmp (polygon dynamic_footprint))))')
-         % (round(1e3 * se2.BRAKE_S), se2._K_WALK, round(1.3 * se2._D_WALK, -1), se2._K_WALK, se2._D_WALK,
-            round(0.4 * se2._D_WALK, -1), se2._K_ROCK, se2._D_ROCK))
+         % (round(1e3 * se2.BRAKE_S), se2._K_WALK, round(_SP['brake_d_axial_x'] * se2._D_WALK, -1), se2._K_WALK, se2._D_WALK,
+            round(_SP['brake_d_sag_x'] * se2._D_WALK, -1), se2._K_ROCK, se2._D_ROCK))
 _TOUCH = (('(stream_inject (sequence_id 200) (blend_duration %dms) (latent_targets (mode_axial_compression 0.0)'
            ' (mode_lateral_shift 0.0) (mode_limb_lift 0.0) (mode_pelvis_list 0.0)) (impedance'
            ' (stiffness mode_axial_compression %g) (damping mode_axial_compression %g)'
            ' (stiffness mode_lateral_shift %g) (damping mode_lateral_shift %g)'
            ' (stiffness mode_pelvis_list %g) (damping mode_pelvis_list %g))'
            ' (cpg_config (enable false)) (task_constraints (maintain_zmp (polygon support_polygon))))')
-          % (round(1e3 * se2.STAND_S), 2.0 * se2._K_WALK, round(1.3 * se2._D_WALK, -1), 2.0 * se2._K_WALK,
+          % (round(1e3 * se2.STAND_S), 2.0 * se2._K_WALK, round(_SP['brake_d_axial_x'] * se2._D_WALK, -1), 2.0 * se2._K_WALK,
              se2._D_WALK, 0.5 * se2._K_WALK, 0.5 * se2._D_WALK))
 _BRAKE_WIRE, _BRAKE_BACK_WIRE, _TOUCH_WIRE = ortho.compiled(BRAKE)[0][''], ortho.compiled(BRAKE.replace('108deg', '-108deg'))[0][''], ortho.compiled(_TOUCH)[0]['']
-SERVO_SHARE = (0.5, 1.0)
+SERVO_SHARE = _SP['servo_share']
 INNER, ESO_WO, SOLVER = 'eso', _sprung_bus['eso_wo'], 'wrench'
 LEG_KINDS = ('hip_yaw', 'hip_roll', 'hip', 'knee', 'ankle', 'ankle_roll')
-STACK_EVERY, DOWN_DEG, DOWN_M = _sprung_bus['law_div'], 50.0, 0.45
+STACK_EVERY, DOWN_DEG, DOWN_M = _sprung_bus['law_div'], _SP['down_deg'], _SP['down_m']
 GYMS = (mechatronics.ROBOT, 'examples')
 
 
@@ -118,7 +120,7 @@ def statics_laid(every=1, inner=None):
     y[modal.CELLS] = sense[edge.CELLS]
     fr = statics.frame(y, body.mass, float(m.body_subtreemass[m.body('left_hip_yaw').id]), float(m.body_subtreemass[body.torso]),
                        float(m.body_subtreemass[m.body('left_upper_arm').id]), float(m.body_subtreemass[m.body('left_forearm').id]),
-                       float(np.mean(s['q'][list(body.knees)])), 0.001 * every)
+                       float(np.mean(s['q'][list(body.knees)])), LOCKSTEP_S * every)
     rest = statics.rest(fr)
     modes_g = gait.table('modes')
     k_g = float(fr[modal.WEIGHT] / fr[modal.H0])
@@ -148,7 +150,7 @@ def laid(every=1, inner=None, solver=None, texts=None, suite=None, gym=None, tie
     if tier == 'native':
         world.wire_native()
     st, tab = latent.state(rest), np.zeros((0, latent.TABLE))
-    out = latent.step(st.copy(), tab, 0.0, 0.001 * every, np.zeros(latent.OUT))
+    out = latent.step(st.copy(), tab, 0.0, LOCKSTEP_S * every, np.zeros(latent.OUT))
     joints = np.flatnonzero(body.driven)
     a, hw, q0 = np.zeros(modal.ASK), 0.5 * float(fr[modal.WEIGHT]), sense[edge.Q][joints]
     a[modal.STANCE] = 1.0
@@ -187,7 +189,7 @@ def laid(every=1, inner=None, solver=None, texts=None, suite=None, gym=None, tie
          '_brake_wire': _BRAKE_WIRE, '_stand_entry': next((e for e in gym if e[0] == 'stand'), None),
          'gym': gym, 'texts': texts, 'suite': suite,
          'heading': float(fr[modal.HEADING]), 'twist': (0.0, 0.0, 0.0), 'asked': (0.0, 0.0, 0.0), 'governed': (0.0, 0.0, 0.0),
-         'heat': heat.Heat.for_joints(JOINTS), 'temp': np.full(len(JOINTS), 25.0), 'scenario': 'flat',
+         'heat': heat.Heat.for_joints(JOINTS), 'temp': np.full(len(JOINTS), AMBIENT_C), 'scenario': 'flat',
          'touched': touch.laid(), 'twisted': se2.twist_laid(), 'words': se2.words_laid(),
          'solves': (solve_step, c_step.chain_laid(body, sensing, picked == 'stack')), 'sensed': sensing, 'told': np.zeros(len(ortho.MANIFOLDS)), 'weighed_w': observer.SOLES.copy(), 'emancipated': np.zeros(2), 'unanchored': np.ones(2), 'let_cap': np.full(2, np.inf), 'freed': np.zeros(2), 'emancipation': {'iota': np.zeros(2)}, 'held_ref': out[latent.REF][melt.LEGGED].copy(), 'q_open': s['q'].copy(), 'high': np.zeros(2), 'sat': 0.0, 'sat_off': 0.0, 'seat_on': 0.0, 'seat_near': 0.0, 'seat_f': np.zeros(4), 'knee_was': np.zeros(2), 'axial_off': 0.0, 'axial_was': float(out[latent.REF][modal.AXIAL]), 'rate_hz': RATE_HZ, 'observer': momentum.laid(body), 'field': field.laid(), 'inekf': inekf.laid(world.data.qpos[0:3], world.data.qpos[3:7]), 'registry': registry.laid(),
          'things': (), 'things_at': -math.inf,
@@ -221,8 +223,9 @@ def reset_for_scenario(g, scen):
     from machine.law import modal
     d, (x0, z0) = g['world'].data, floor.lay(scen)
     g['fr'][modal.MAP_N] = 0.0
-    if (math.hypot(float(d.qpos[0]) - x0, float(d.qpos[2]) - z0) > 0.08 or abs(float(d.qpos[1]) - g['rest_y']) > 0.02
-            or tilt(g) > 2.0 or doing(g) != 'rest' or len(g['tab']) > 0):
+    if (math.hypot(float(d.qpos[0]) - x0, float(d.qpos[2]) - z0) > _SP['reset_xy_m']
+            or abs(float(d.qpos[1]) - g['rest_y']) > _SP['reset_y_m']
+            or tilt(g) > _SP['reset_tilt_deg'] or doing(g) != 'rest' or len(g['tab']) > 0):
         relaid(g, where=(x0, z0))
     g['scenario'], g['bore'] = scen, (False, False)
     g['world'].scenario(scen)
@@ -253,10 +256,10 @@ def relaid(g, where=(0.0, 0.0), yaw=0.0):
     g['fr'][modal.FLOOR_AT] = g['y'][modal.SOLE].reshape(2, 3)[:, [0, 2]].mean(axis=0)
     g['fr'][modal.ROT] = np.array([sh, 0.0, ch, ch, 0.0, -sh, 0.0, 1.0, 0.0])
     g['st'][:] = latent.state(g['rest'])
-    g['out'][:] = latent.step(g['st'].copy(), g['tab'][:0], g['t'], 0.001 * g['every'], np.zeros(latent.OUT))
+    g['out'][:] = latent.step(g['st'].copy(), g['tab'][:0], g['t'], LOCKSTEP_S * g['every'], np.zeros(latent.OUT))
     g['a'][:], g['a'][modal.STANCE], g['ref_q'][:], g['ref_v'][:], g['hold'][:] = 0.0, 1.0, q0, 0.0, 0.0
     g['left'], g['eso'][:], g['surety'] = WEP_S, [q0, 0.0 * q0, 0.0 * q0], 1.0
-    g['heat'], g['temp'][:] = type(g['heat']).for_joints(), 25.0
+    g['heat'], g['temp'][:] = type(g['heat']).for_joints(), AMBIENT_C
     g['_twist_active'], g['_twist_stop_until'], g['twist'], g['asked'], g['governed'], g['twist_actual'] = (
         False, 0.0, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0))
     g['active_entry'], g['n'], g['_halt_at'], g['_jog_until'] = None, 0, None, 0.0
@@ -315,7 +318,7 @@ def _beat():
     return beat
 
 
-def passed(g, dt=0.001):
+def passed(g, dt=LOCKSTEP_S):
     """Step the robot's world a `dt` on: felt through its edge, its motion pass at `g['every']`,
     its drives' tick and boards told in one C call (`tools.cores.beat`), with `mj_step1` overlapped."""
     modal, motion, schema = _law()
@@ -399,13 +402,13 @@ def boot_humanoid(state, boot, say, ahead_cls, limb_cls):
         name = ahead.name or 'a process of its own, dots'
         say('ok', 'drawing', name)
         step(0.90, 'SETTLING STAND')
-        for _ in range(1500):
+        for _ in range(int(_SP['boot_polls'])):
             first = body.latest()
             if first is not None or not body.alive():
                 if first is not None:
                     state['playback'].push([first])
                 break
-            time.sleep(0.01)
+            time.sleep(_SP['boot_poll_s'])
         step()
     return body, name
 

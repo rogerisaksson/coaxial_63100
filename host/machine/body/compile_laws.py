@@ -250,3 +250,44 @@ def impedance_extra():
         'trunk_turn_gain': 1.10,
         'upright_gain_max': 0.05,
     }
+
+
+def leap_extra():
+    """Jump charge, trajectory discretization, stride-hop timing and leap stiffness table (`leap.py`)."""
+    return {
+        'hop_min_s': 0.005, 'hop_max_s': 0.250,
+        'push_share': 2.0 / 3.0, 'push_ms': 20,
+        'land_com_min_m': 0.3, 'bottom_samples': 200, 'crouch_min': 0.58,
+        'load_cutoff_s': 0.015, 'phase_lead': 0.10, 'tail_eps_s': 0.002, 'kept_labels': 16,
+        'jog_resume_ms': 160, 'init_walk_s': 0.28, 'twist_eps': 0.01, 'flat_m': 0.05,
+        'tw_eps': 0.05, 'moving_m_s': 0.15, 'fast_lo_m_s': 0.55, 'fast_span_m_s': 0.20,
+        'stand_base_s': 0.45, 'stand_fast_s': 0.15, 'brake_base_s': 0.85, 'brake_fast_s': 0.20,
+        'stand_pad_s': 0.01, 'resume_pad_s': 0.70,
+        'spec_load_axial': 0.58, 'spec_load_axial_ch': 0.48,
+        'spec_load_sag': -0.10, 'spec_load_arms_ch': -0.40,
+        'spec_load_k_ax': 6000.0, 'spec_load_d_ax': 900.0,
+        'spec_load_k_sag': 1200.0, 'spec_load_d_sag': 400.0,
+        'spec_throw_axial': 0.20, 'spec_throw_axial_ch': -0.22,
+        'spec_throw_k_ax': 2000.0, 'spec_throw_d_ax': 600.0,
+        'spec_throw_k_sag': 1200.0, 'spec_throw_d_sag': 400.0,
+        'spec_throw_d_pitch': 200.0, 'spec_throw_arms_ch': 0.70,
+        'spec_land_axial': 0.36, 'spec_land_axial_ch': 0.49,
+        'spec_land_k_ax': 3000.0, 'spec_land_d_ax': 600.0,
+        'spec_land_k_sag': 600.0, 'spec_land_d_sag': 300.0,
+        'spec_land_k_pitch': 1458.0, 'spec_land_d_pitch': 292.0,
+        'spec_land_k_lift': 2400.0, 'spec_land_k_lift_ch': 3000.0, 'spec_land_d_lift': 320.0,
+    }
+
+
+def gaits_extra():
+    """Gait transition, braking splice and post-jump handoff timings (`machine.process.gaits`)."""
+    return {
+        'sway_lead_s': 0.80, 'post_jump_pad_s': 0.02, 'post_jump_cut_s': 0.01,
+        'post_jump_brake_off_s': 0.01, 'post_jump_stand_s': 0.54,
+        'strafe_wide_ms': 450, 'strafe_narrow_ms': 160, 'brake_gain_floor': 0.04,
+        'retarget_pad_s': 0.15, 'init_splice_s': 0.18,
+        'off_shift': 0.15, 'off_axial': 0.25, 'off_load_n': 90.0,
+        'surety_min': 0.65, 'init_twist_min': 0.05, 'hold_horizon_s': 1.5, 'hold_pad_s': 0.05,
+        'strafe_opp_m_s': 0.28, 'sway_step_s': 0.90, 'touch_stand_s': 0.80, 'touch_start_s': 2.00,
+        'off_down_s': 0.55, 'off_other_s': 1.35, 'hop_stand_pad_s': 0.01, 'hop_phase_lead': 0.10,
+    }

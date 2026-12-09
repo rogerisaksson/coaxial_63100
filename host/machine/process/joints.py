@@ -39,7 +39,7 @@ import functools
 import os
 
 from machine import libm
-from machine.body import drives, figure
+from machine.body import drives, figure, peripherals
 from machine.body.servos import SERVO
 from machine.errors import MachineError
 from machine.law.se2 import BACK_SPEED, WALK_SPEED, YAW_RATE, doing
@@ -404,7 +404,7 @@ def played(g, world):
                 # from 36 deg to 5 and its centre of mass behind its soles' reach as its buttocks left the seat - 5 of
                 # 12 rises a pass apart stood in time, 12 with the latch at once (the frameless base build's 2 and 5)
                 if len(fut) and float(g['tab'][fut[0], latent.LATCH]) > 0.5:
-                    pull = max(0.0, float(g['tab'][fut[0], latent.AT]) - (g['t'] + 0.001))
+                    pull = max(0.0, float(g['tab'][fut[0], latent.AT]) - (g['t'] + peripherals.bus()['lockstep_s']))
                     g['tab'][fut, latent.AT] -= pull
                     g['labels'] = [(w - pull * (w > g['t']), n) for w, n in g['labels']]
             ended(g)

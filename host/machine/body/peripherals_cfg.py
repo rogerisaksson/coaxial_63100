@@ -83,3 +83,36 @@ UNIT_KT_MIN = 0.005
 UNIT_J_MIN = 0.002
 UNIT_F_MESH_SHARE = 0.1
 UNIT_KT_LOSS_SHARE = 0.1
+
+#: Native STM32H753 SIL electrical and FOC assumptions (`tools.cores.native_body`).
+BUS_BITS_PER_CHAR = 10.0
+NATIVE_SIL = {
+    'pole_pairs': 7.0, 'inductance_h': 30e-6, 'foc_bw_hz': 1500.0,
+    'i_max_scale': 2.5, 'i_max_floor_a': 100.0, 'ntc_trip_c': 150.0,
+    'iq_clamp_ma': 200000, 'pilot_hz': 5000.0,
+}
+
+#: Stereo sight rendering, subsampling and segmentation thresholds (`machine.eyes.sight`).
+SIGHT = {
+    'every': 4, 'look_s': 0.5, 'speckle_m': 4.0, 'view': (32, 24),
+    'speckle_random': 0.35, 'tex_px': 128, 'extent_m': 8, 'light_y_m': 2.2,
+    'lump_join_m': 0.5, 'squint_iters': 2, 'disp_eps': 1e-3, 'depth_eps': 1e-6, 'rgb_max': 255.0,
+}
+
+#: Runtime session timings, shove presets and fall-detection bounds (`machine.process.sprung`).
+SPRUNG = {
+    'slice_s': 0.05, 'say_hz': 60.0, 'average_s': 0.05,
+    'shoves_n': {'nudge': 38.0, 'push': 80.0, 'shove': 120.0}, 'shove_s': 0.12,
+    'servo_share': (0.5, 1.0), 'down_deg': 50.0, 'down_m': 0.45,
+    'brake_d_axial_x': 1.3, 'brake_d_sag_x': 0.4,
+    'reset_xy_m': 0.08, 'reset_y_m': 0.02, 'reset_tilt_deg': 2.0,
+    'boot_polls': 1500, 'boot_poll_s': 0.01,
+}
+
+#: Autonomous tour preset speeds, disturbance and feed caps (`machine.way.tour`).
+TOUR = {
+    'walk_m_s': 0.69, 'yaw_rad_s': 0.7, 'sprint_m_s': 1.40,
+    'back_m_s': 0.35, 'strafe_m_s': 0.50, 'sprint_thought_m_s': 0.9,
+    'push_n': SPRUNG['shoves_n']['push'], 'push_s': SPRUNG['shove_s'],
+    'history_cap': 8, 'chat_rows_cap': 24,
+}
