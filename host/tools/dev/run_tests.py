@@ -31,6 +31,7 @@ from tools.dev.runner import _results
 from tools.dev.scope import _plan, hold_model, release_model
 from tools.dev.suites import (ALL_SUITES, ALONE, ARITHMETIC, BENCHMARKS, CONFORMANCE, DEFAULT_SUITES,
                               FULL_EVERY, LIVE, NEEDS_BOARD, ROOT, STRUCTURES, TIERS)
+from tools.dev.suites_views import DRAWN
 from tools.target import find_board
 
 #: Suites on the relay (tools.dev.focus), a baton a physical core the pages leave (`background.cores`),
@@ -211,6 +212,20 @@ def _suites(args):
     return suites
 
 
+def _drawn():
+    """The coaxial build's mechanism (`coaxial.graphics.mecha_coax.meshes`) built once and kept in `.cache` before
+    the suites that draw it run (`suites_views.DRAWN`): out of every suite's timeout, as a container's C is warmed."""
+    import subprocess
+    import time
+    started = time.monotonic()
+    code = ('from machine.body import mechatronics as m; from coaxial.graphics import mecha_coax; '
+            'm.ROBOT == m.BASE or mecha_coax.meshes()')
+    run = subprocess.run([sys.executable, '-X', 'utf8', '-c', code], cwd=ROOT, capture_output=True, text=True,
+                         env=dict(os.environ, PYTHONPATH=str(ROOT)), encoding='utf-8', errors='replace')
+    print('relay: the robot drawn once in %.1f s%s' % (time.monotonic() - started, '' if run.returncode == 0 else
+                                                       ', its fault: ' + run.stderr.strip()[-200:]), flush=True)
+
+
 def _run_once(args, suites, tags, live_sections):
     """Run `suites` on `args.host` (or `args.container_pool` when set) and print one deterministic tally."""
     pool = getattr(args, 'container_pool', None)
@@ -225,6 +240,8 @@ def _run_once(args, suites, tags, live_sections):
     if args.part:
         k, n = args.part
         print('part %d of %d: %d suites - %s' % (k, n, len(suites), ', '.join(suites)), flush=True)
+    if pool is None and set(suites) & set(DRAWN):
+        _drawn()
 
     # The model is held here, released in the finally.
     holding = LIVE in suites and pool is None

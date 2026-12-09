@@ -14,3 +14,10 @@ VIEWS = ('test_views_terminal.py', 'test_views_front.py', 'test_views_rotor.py',
          'test_views_apps.py',
          'test_views_grove.py', 'test_views_built.py', 'test_views_ribbed.py', 'test_views_face.py',
          'test_views_stutters.py')
+#: The suites whose robot is drawn with the coaxial build's mechanism (`coaxial.graphics.mecha_coax`): CAD a
+#: fresh tree takes minutes to build, past a suite's timeout (test_views_face cut at 300 s on a cold runner) -
+#: built once before them on a relay (`run_tests`) and kept in `.cache`.
+DRAWN = ('test_ground.py', 'test_gynoid.py', 'test_render.py', 'test_views_bared.py', 'test_views_clothes.py',
+         'test_views_drawing.py', 'test_views_face.py', 'test_views_front.py', 'test_views_humanoid.py',
+         'test_views_lettering.py', 'test_views_likeness.py', 'test_views_marks.py', 'test_views_motion.py',
+         'test_views_prompt.py', 'test_views_seat.py')
