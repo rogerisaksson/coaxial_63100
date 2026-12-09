@@ -9,7 +9,7 @@
 #define WBC_DRIVEN 21
 #define WBC_HELD 4
 #define WBC_BUFFERS 12
-#define WBC_LOOP 24
+#define WBC_LOOP 40
 
 /** The world's gravity, m/s^2, down its y: -wbc_gravity[1] where a constant is asked. */
 #define WBC_GRAVITY 9.81
@@ -44,6 +44,22 @@
 #define WBC_LOOP_FORCE_W 21
 #define WBC_LOOP_HEIGHT_W 22
 #define WBC_LOOP_FOLD_W 23
+#define WBC_LOOP_EDGE_M 24
+#define WBC_LOOP_YAW_M 25
+#define WBC_LOOP_DAMP 26
+#define WBC_LOOP_W_COM 27
+#define WBC_LOOP_W_TURN 28
+#define WBC_LOOP_W_SWING 29
+#define WBC_LOOP_W_KNEE 30
+#define WBC_LOOP_W_POSTURE 31
+#define WBC_LOOP_W_HEIGHT 32
+#define WBC_LOOP_W_MOMENT 33
+#define WBC_LOOP_W_FOLD 34
+#define WBC_LOOP_W_STOP 35
+#define WBC_LOOP_W_PART 36
+#define WBC_LOOP_W_AIR 37
+#define WBC_LOOP_W_PIN 38
+#define WBC_LOOP_W_KEEP 39
 
 extern const int    wbc_parent[WBC_LINKS];   /**< a link's parent; -1, the world, under the pelvis */
 extern const double wbc_x[WBC_LINKS][12];    /**< its frame at rest in the parent's: R by rows, then p */

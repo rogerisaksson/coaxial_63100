@@ -35,8 +35,9 @@ from machine.law.upper import step_modal
 _AXIAL_K = tuple(block.start + latent.K.start + modal.AXIAL for block in (latent.TO, latent.FROM))
 _L_CR = 0.5 * modal.LEG_M * libm.sin(math.radians(abs(figure.SQUAT['left_ankle'])))
 HOP_K = round(0.5 * (0.625 * modal.LIMB_KD[0] * figure.mass() + servos.SERVO['knee'][1] / (_L_CR * _L_CR)), -2)
-#: The robot's surety its brace takes it over below (`bw`): a stumble.
-BRACE_SURETY = 0.58
+#: The robot's surety its brace takes it over below (`bw`), WEP surety floor and hop drive ceiling (`[gait.brace]`).
+BRACE_SURETY, WEP_SURETY_MIN, HOP_DRIVE_MAX = (
+    brace.B['surety_thresh'], brace.B['wep_surety_min'], brace.B['hop_drive_max'])
 def axial_k(st):
     """The robot's axial stiffness asked in its latent `st`, the stiffer of where it goes and where it
     comes from, N/m."""
@@ -148,7 +149,7 @@ def control(g, dt):
     bw = libm.sq(max(0.0, 1.0 - libm.quart(sr / BRACE_SURETY)))
     sw = 1.0 - bw
     _, _, d_ax, d_lat = g['surety_vec']
-    w_hop = float((axial_k(g['st']) > HOP_K) & (g['st'][latent.TO][latent.AMP][modal.DRIVE] < 0.1))
+    w_hop = float((axial_k(g['st']) > HOP_K) & (g['st'][latent.TO][latent.AMP][modal.DRIVE] < HOP_DRIVE_MAX))
     q_post = g['sured'](imp, g['posture'], dq, g['brace'], sw, bw, d_ax, d_lat)
     # the robot's legs as what bears it holds them, as far as it is sure of it: toppling, the
     # tuck's (`brace`)
@@ -189,7 +190,7 @@ def control(g, dt):
     # `got`
     g['solve_in'] = (dict(s, M=M, contacts=chain.bearing(s, g['loads'], ask['stance'], chained, g['emancipation']['iota'],
                                                           legs)),
-                     dict(ask, wep=bool((g['left'] > 0.0) & (sr > 0.25)), derate=g['_derate'], lo=lo, hi=hi))
+                     dict(ask, wep=bool((g['left'] > 0.0) & (sr > WEP_SURETY_MIN)), derate=g['_derate'], lo=lo, hi=hi))
     g['got'] = g['solves'][chained](body, *g['solve_in'])
     got = g['got']
     g['seat_sum'](g, s, got)
@@ -214,7 +215,7 @@ def laid(g):
     borne read in C bit for bit (`tools.cores.motion`, `step`, `surety`, `touch`, `twist`, `wait`, `brace`,
     `borne`), and the robot's estimate, grip, situation, poses, EKF, barrier, field, weighed shares,
     clearances, wayfinder gap and cocoon's rooms compiled from numpy (`tools.cores.bodied`)."""
-    from machine.body import drives as body_drives
+    from machine.body import drives as body_drives, gait as body_gait
     from machine.body.figure import JOINTS
     from tools.cores import bodied, motion as c_motion, surety as c_surety, touch as c_touch, twist as c_twist
     from tools.cores import brace as c_brace, wait as c_wait, wbc as cores
@@ -301,10 +302,20 @@ def laid(g):
     g['got'] = {'qacc': kept['qacc'].copy(), 'tau': kept['tau'].copy(), 'over': kept['over'].copy()}
     k, bus, _arrays = g['bus'] = supervisor.bus(names, g['rate_hz'])
     stop_width, _stiff, _damp, stop_reach = body.buffers[1]
+    d_g = body_gait.table('drives')
     p = cores.Drives(n=n, q_at=edge.Q.start, qd_at=edge.QD.start, qm_at=edge.QM.start, knee_nm=se2.KNEE_NM,
                      knee_soft=se2.KNEE_SOFT, leak_s=se2.LEAK_S, wep_hold_s=se2.WEP_HOLD_S,
                      bus_k=ctypes.addressof(k), bus=ctypes.addressof(bus), posture_kd=supervisor.POSTURE_KD,
-                     stop_width=stop_width, stop_reach=stop_reach)
+                     stop_width=stop_width, stop_reach=stop_reach,
+                     knee_under=d_g['knee_under_rad'], knee_pull=d_g['knee_pull_nms'],
+                     knee_ramp=d_g['knee_ramp_rad'], knee_ramp_span=d_g['knee_ramp_span_rad'],
+                     knee_stop_k=d_g['knee_stop_nm_rad'], knee_soft_max=d_g['knee_soft_max'],
+                     knee_ramp_max=d_g['knee_ramp_max'], passive_damp=d_g['passive_damp_1_s'],
+                     passive_j_cap=d_g['passive_j_cap_kg_m2'], qacc_max=d_g['qacc_max_rad_s2'],
+                     eso_z_share=d_g['eso_z_share'], eso_j_floor=d_g['eso_j_floor_kg_m2'],
+                     eso_q_band=d_g['eso_q_band_rad'], ref_v_max=d_g['ref_v_max_rad_s'],
+                     hop_neck_lo=d_g['hop_neck_lo_rad'], hop_neck_hi=d_g['hop_neck_hi_rad'],
+                     hop_head_lim=d_g['hop_head_lim_rad'])
     p.knee[0], p.knee[1] = body.knees
     p.cervical[0], p.cervical[1] = g['cervical']
     for name, arr in (('joints', kept['joints']), ('act', kept['act'])):

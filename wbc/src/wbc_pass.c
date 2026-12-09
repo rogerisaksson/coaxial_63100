@@ -19,7 +19,7 @@ void wbc_pass_drives(wbc_drives_t *p, double dt, double wo, double wo3, double y
   const double c3 = 3.0 * wo, c33 = (3.0 * wo) * wo;
   const double leak = npmin(1.0, dt / npmax(1e-6, p->leak_s * ys));
   const double bleed = npmin(1.0, leak * (1.0 - ys));
-  const double under = in_hop ? 0.0 : 0.02, pull = in_hop ? 0.0 : 35.0;
+  const double under = in_hop ? 0.0 : p->knee_under, pull = in_hop ? 0.0 : p->knee_pull;
   const double stood[2] = {stood0, stood1};
   double      *eso0 = p->eso, *eso1 = p->eso + n, *eso2 = p->eso + 2 * n;
 
@@ -36,23 +36,25 @@ void wbc_pass_drives(wbc_drives_t *p, double dt, double wo, double wo3, double y
     const int    j = p->knee[k];
     const double qk = p->y[p->q_at + p->joints[j]], qvk = p->y[p->qd_at + p->joints[j]];
     const double qk_stop = qk + (stood[k] * p->stop_reach) * npmin(0.0, qvk);
-    const double ramp = (p->stop_width > 0.0) ? npmax((0.20 - qk) / 0.15, (under - qk_stop) / p->stop_width)
-                                              : (0.20 - qk) / 0.15;
+    const double ramp = (p->stop_width > 0.0) ? npmax((p->knee_ramp - qk) / p->knee_ramp_span,
+                                                      (under - qk_stop) / p->stop_width)
+                                              : (p->knee_ramp - qk) / p->knee_ramp_span;
 
-    p->sb[j] = npclip(((p->knee_nm * npclip(1.0 - qk / p->knee_soft, 0.0, 3.0) + 2400.0 * npmax(0.0, under - qk))
-                       - (pull * npclip(ramp, 0.0, 1.5)) * npmin(0.0, qvk)) * ys,
+    p->sb[j] = npclip(((p->knee_nm * npclip(1.0 - qk / p->knee_soft, 0.0, p->knee_soft_max)
+                        + p->knee_stop_k * npmax(0.0, under - qk))
+                       - (pull * npclip(ramp, 0.0, p->knee_ramp_max)) * npmin(0.0, qvk)) * ys,
                       -p->clamp_j[j], p->clamp_j[j]);
   }
   for (int i = 0; i < n; i++)
   {
     const int    jo = p->joints[i];
     const double qm = p->y[p->qm_at + jo], qpos = p->y[p->q_at + jo], qvel = p->y[p->qd_at + jo];
-    const double b_pas = (1.0 - ys) * 25.0 * npmin(p->jeff[i], 0.6);
+    const double b_pas = (1.0 - ys) * p->passive_damp * npmin(p->jeff[i], p->passive_j_cap);
     double       qa = p->qacc[p->act[i]] * ys, asked, e;
 
     if (!in_hop)
     {
-      qa = npclip(qa, -250.0, 250.0);
+      qa = npclip(qa, -p->qacc_max, p->qacc_max);
     }
     asked = qa;
     qa = wbc_bus_ask(p->bus, i, dt, qa);
@@ -78,9 +80,9 @@ void wbc_pass_drives(wbc_drives_t *p, double dt, double wo, double wo3, double y
     }
     if (!in_hop || sw > 0.0)
     {
-      const double z_lim = (0.35 * p->clamp[i]) / npmax(0.05, p->jeff[i]);
+      const double z_lim = (p->eso_z_share * p->clamp[i]) / npmax(p->eso_j_floor, p->jeff[i]);
 
-      eso0[i] = npclip(eso0[i], q_obs - 0.08, q_obs + 0.08);
+      eso0[i] = npclip(eso0[i], q_obs - p->eso_q_band, q_obs + p->eso_q_band);
       eso2[i] = npclip(eso2[i], -z_lim, z_lim);
     }
     eso1[i] *= 1.0 - bleed;
@@ -90,7 +92,7 @@ void wbc_pass_drives(wbc_drives_t *p, double dt, double wo, double wo3, double y
     p->ref_v[i] = (1.0 - leak) * (p->ref_v[i] + qa * dt) + leak * ys * qvel;
     if (!in_hop)
     {
-      p->ref_v[i] = npclip(p->ref_v[i], -18.0, 18.0);
+      p->ref_v[i] = npclip(p->ref_v[i], -p->ref_v_max, p->ref_v_max);
     }
     p->ref_q[i] += (p->ref_v[i] * dt) + leak * (qpos - p->ref_q[i]);
     if (in_hop)
@@ -103,11 +105,11 @@ void wbc_pass_drives(wbc_drives_t *p, double dt, double wo, double wo3, double y
       {
         if (i == p->cervical[0])
         {
-          p->ref_q[i] = npclip(p->ref_q[i], -0.35, 0.45);
+          p->ref_q[i] = npclip(p->ref_q[i], p->hop_neck_lo, p->hop_neck_hi);
         }
         if (i == p->cervical[1])
         {
-          p->ref_q[i] = npclip(p->ref_q[i], -0.85, 0.85);
+          p->ref_q[i] = npclip(p->ref_q[i], -p->hop_head_lim, p->hop_head_lim);
         }
       }
     }

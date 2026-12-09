@@ -64,7 +64,7 @@ class Steps(ctypes.Structure):
                                            'switch_geom', 'hands', 'boxes', 'stuck')]
                 + [(name, _d) for name in ('onset_v', 'clamp_v', 'pack_v', 'pack_ohm', 'pack_l_h',
                                            'per_a', 'r1_ohm', 'tau1_s', 'r2_ohm', 'tau2_s', 'hyst_v',
-                                           'hyst_inv_as', 'c_th_j_k', 'r_th_k_w', 'r_temp_k', 'r_soc_low',
+                                           'hyst_inv_as', 'c_th_j_k', 'r_th_k_w', 'r_temp_k', 'r_soc_low', 'soc_low_knee',
                                            'coulomb_eff', 'ambient_c', 'temp_ref_k', 'temp_min_k', 'step_s',
                                            'switch_s', 'switched')]
                 + [('lamp', _i), ('knots', _i), ('nchains', _i), ('spare', _i)])
@@ -246,7 +246,8 @@ def laid(w):
               per_a=dclink.PER_AS * physics.STEP_S, r1_ohm=battery.R1_OHM, tau1_s=battery.TAU1_S,
               r2_ohm=battery.R2_OHM, tau2_s=battery.TAU2_S, hyst_v=battery.HYST_V, hyst_inv_as=battery.HYST_INV_AS,
               c_th_j_k=battery.C_TH_J_K, r_th_k_w=battery.R_TH_K_W, r_temp_k=battery.R_TEMP_K,
-              r_soc_low=battery.R_SOC_LOW, coulomb_eff=battery.COULOMB_EFF, ambient_c=battery.AMBIENT_C,
+              r_soc_low=battery.R_SOC_LOW, soc_low_knee=battery.SOC_LOW_KNEE,
+              coulomb_eff=battery.COULOMB_EFF, ambient_c=battery.AMBIENT_C,
               temp_ref_k=battery.TEMP_REF_K, temp_min_k=battery.TEMP_MIN_K,
               knots=len(link['knot']), nchains=len(dclink.CHAINS), spare=0, step_s=physics.STEP_S,
               switch_s=room.SWITCH_S, switched=getattr(w, 'switched', room.SWITCH_S), lamp=int(getattr(w, 'lamp', False)))

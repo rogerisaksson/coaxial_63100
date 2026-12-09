@@ -174,6 +174,7 @@ typedef struct
   double                 r_th_k_w;
   double                 r_temp_k;
   double                 r_soc_low;
+  double                 soc_low_knee;
   double                 coulomb_eff;
   double                 ambient_c;
   double                 temp_ref_k;

@@ -80,6 +80,14 @@ FOLD_RAD = _G['fold_rad']
 #: A swinging sole's pitch is the rock's: its heel HEEL_UP further up behind the robot, its toes as much less
 #: up ahead.
 HEEL_UP = _G['heel_up']
+#: Sidestep pre-hold, first-step gate and lateral foot-placement lead parameters (`[gait.stride]`).
+SIDE_HOLD_DRIVE_X, SIDE_HOLD_LAT_X = _G['side_hold_drive_x'], _G['side_hold_lat_x']
+FIRST_DRIVE_X, FIRST_ASKED_X, FIRST_LAT_X, FIRST_TURN_X = (
+    _G['first_drive_x'], _G['first_asked_x'], _G['first_lat_x'], _G['first_turn_x'])
+LED_MIN_M, LAT_LEAD_K = _G['led_min_m'], _G['lat_lead_k']
+LAT_LED_LO_M, LAT_LED_HI_M = _G['lat_led_lo_m'], _G['lat_led_hi_m']
+SIDE_THRESH_M_S, SIDE_SEA_M_S, SIDE_CRUISE_M_S, SIDE_RAMP_M_S = (
+    _G['side_thresh_m_s'], _G['side_sea_m_s'], _G['side_cruise_m_s'], _G['side_ramp_m_s'])
 
 
 def swings(drive, turns, going):
@@ -109,7 +117,8 @@ def beat(drive, psi, sway, lateral, turns, was, need, lead, split, begun, stood,
     sweep, phi = side * s, libm.arctan2(side * s, side * c)
     u = clip((0.5 * (phi / phi_w + 1.0) - begun) / (1.0 - begun) + lead, 0.0, 1.0)
     window = (phi > phi_w - np.pi) * (phi < phi_w) * (1.0 - (stood > 0.5) * (was <= 0.5) * (need <= TINY) * (sweep > EARLY))
-    side_hold = SEA_ROLL * (np.abs(drive) < 10.0 * STIRS) * (np.abs(lat) > 0.1 * STIRS) * stood * stood[::-1] * was * (phi > phi_w - np.pi - 0.5 * phi_w) * (phi <= phi_w - np.pi)
+    side_hold = (SEA_ROLL * (np.abs(drive) < SIDE_HOLD_DRIVE_X * STIRS) * (np.abs(lat) > SIDE_HOLD_LAT_X * STIRS)
+                 * stood * stood[::-1] * was * (phi > phi_w - np.pi - 0.5 * phi_w) * (phi <= phi_w - np.pi))
     came = np.maximum((stood * was * (u > 1.0 - FALL_U) * (u < 1.0))[::-1], side_hold) * (u <= 0.0)
     waits = was * (1.0 - stood) * stood[::-1]
     on = np.maximum(np.maximum(window * np.maximum(stood[::-1], 1.0 - stood), came), waits)
@@ -137,9 +146,9 @@ def first(need, still, rate, was, stood, drive, asked, lat, beyond, loads, phi, 
     key = LIMBS * beyond[LEFT] - TINY * loads
     pick = 1.0 * (key > key[::-1]) + 1.0 * (key == key[::-1]) * (LIMBS > 0.0)
     fresh = still * (1.0 - clip(np.linalg.norm(rate) / TINY, 0.0, 1.0)) * (need > 0.5) * (np.max(was) < 0.5)
-    side = (1.0 * (np.min(stood) > 0.5) * (np.max(was) < 0.5) * (np.abs(drive) < 0.5 * STIRS)
-            * (np.abs(asked) > TINY) * (np.abs(asked) < 4.0 * STIRS) * (np.abs(lat) > 0.1 * STIRS))
-    turn = -1.05 * phi_w - phi
+    side = (1.0 * (np.min(stood) > 0.5) * (np.max(was) < 0.5) * (np.abs(drive) < FIRST_DRIVE_X * STIRS)
+            * (np.abs(asked) > TINY) * (np.abs(asked) < FIRST_ASKED_X * STIRS) * (np.abs(lat) > FIRST_LAT_X * STIRS))
+    turn = -FIRST_TURN_X * phi_w - phi
     return (fresh * (pick @ np.mod(-phi_w - phi, 2.0 * np.pi))
             + (1.0 - fresh) * side * ((1.0 * (LIMBS * lat > 0.0)) @ (turn - 2.0 * np.pi * np.round(turn / (2.0 * np.pi)))))
 
@@ -175,9 +184,9 @@ def meets(xi, c, flat, cruise, om, turns, wide, across=0.0, reach=REACH_M, apart
     point meets it as the other lands."""
     step_s = np.pi / np.maximum(turns, TINY)
     grown = libm.exp(om * step_s)
-    led = LEADS * np.maximum((xi[ALONG] - c[ALONG]) - cruise / om, -0.04)
+    led = LEADS * np.maximum((xi[ALONG] - c[ALONG]) - cruise / om, -LED_MIN_M)
     s_ac = np.sign(across)
-    led_lat = s_ac * clip(s_ac * (xi[LEFT] - c[LEFT]) - 1.35 * np.abs(across) / om, -0.052, 0.042)
+    led_lat = s_ac * clip(s_ac * (xi[LEFT] - c[LEFT]) - LAT_LEAD_K * np.abs(across) / om, -LAT_LED_LO_M, LAT_LED_HI_M)
     meet = xi - np.stack([LAND_SHARE * (cruise * step_s / (grown - 1.0)) - led + 0.0 * LIMBS,
                           -led_lat - LIMBS * wide / (grown + 1.0)], axis=1)
     wide_lo, wide_hi, half_reach = (0.5 * wide) / (grown + 1.0), wide / (grown - 1.0), 0.5 * reach
@@ -188,8 +197,8 @@ def meets(xi, c, flat, cruise, om, turns, wide, across=0.0, reach=REACH_M, apart
     meet = meet + on * (told - meet)
     landed = c[ALONG] + clip(meet[:, ALONG] - c[ALONG], -reach, reach)
     side = flat[::-1, LEFT] + (flat[::-1, ALONG] - landed) * libm.tan(planted[::-1])
-    thresh = 0.07 - 0.06 * SEA_ROLL * (1.0 - clip(np.abs(cruise) / 0.05, 0.0, 1.0))
-    w_side = (1.0 - on) * clip((np.abs(across) - thresh) / 0.03, 0.0, 1.0)
+    thresh = SIDE_THRESH_M_S - SIDE_SEA_M_S * SEA_ROLL * (1.0 - clip(np.abs(cruise) / SIDE_CRUISE_M_S, 0.0, 1.0))
+    w_side = (1.0 - on) * clip((np.abs(across) - thresh) / SIDE_RAMP_M_S, 0.0, 1.0)
     span = apart + w_side * np.maximum(wide - apart, 0.0)
     return np.stack([landed, side + LIMBS * np.maximum(LIMBS * (meet[:, LEFT] - side), span / libm.cos(planted[::-1]))], axis=1)
 

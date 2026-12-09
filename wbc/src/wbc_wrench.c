@@ -21,15 +21,22 @@
 #define UPPER (WBC_DRIVEN - 12)
 
 static const double G = WBC_GRAVITY;
-/** machine/stack/wrench.py's: a sole's edge, m; a leg's solve's damping; the rows' weights. */
-static const double EDGE_M = 0.003, DAMP = 0.02;
-static const double W_COM = 1000.0, W_TURN = 30.0, W_SWING = 30.0, W_KNEE = 3.0, W_POSTURE = 1.0;
-static const double W_HEIGHT = 1.0, W_MOMENT = 0.3, W_FOLD = 3.0, W_STOP = 30.0, W_PART = 0.1;
-static const double W_AIR = 1e-3, W_PIN = 1e5;
-/* striding, a standing sole's wrench kept in the projection's metric, of its share of the robot's
-   weight: its soles pushed against each other move it by nothing
-   (machine/stack/wrench.py, W_KEEP) */
-static const double W_KEEP = 3.0;
+/** machine/stack/wrench.py's compiled `[gait.loop]` entries (`wbc_model.h`, `wbc_loop`). */
+#define EDGE_M    (wbc_loop[WBC_LOOP_EDGE_M])
+#define DAMP      (wbc_loop[WBC_LOOP_DAMP])
+#define W_COM     (wbc_loop[WBC_LOOP_W_COM])
+#define W_TURN    (wbc_loop[WBC_LOOP_W_TURN])
+#define W_SWING   (wbc_loop[WBC_LOOP_W_SWING])
+#define W_KNEE    (wbc_loop[WBC_LOOP_W_KNEE])
+#define W_POSTURE (wbc_loop[WBC_LOOP_W_POSTURE])
+#define W_HEIGHT  (wbc_loop[WBC_LOOP_W_HEIGHT])
+#define W_MOMENT  (wbc_loop[WBC_LOOP_W_MOMENT])
+#define W_FOLD    (wbc_loop[WBC_LOOP_W_FOLD])
+#define W_STOP    (wbc_loop[WBC_LOOP_W_STOP])
+#define W_PART    (wbc_loop[WBC_LOOP_W_PART])
+#define W_AIR     (wbc_loop[WBC_LOOP_W_AIR])
+#define W_PIN     (wbc_loop[WBC_LOOP_W_PIN])
+#define W_KEEP    (wbc_loop[WBC_LOOP_W_KEEP])
 
 static double clip(double x, double lo, double hi)
 {

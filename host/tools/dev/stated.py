@@ -62,8 +62,9 @@ CEILING = {
     # 35: a cell a pack is built of - its mass, charge, ohms, limits off its maker's sheet, and the fifteen points
     # of its rest volts by the charge left off its maker's discharge curve: parts bought, what no solver derives;
     # 46: its 2-RC polarization (r1/tau1, r2/tau2), OCV hysteresis (hyst_v, hyst_ah), thermal mass and resistance
-    # (c_th_j_k, r_th_k_w), Arrhenius activation (r_temp_k), low-SoC knee (r_soc_low), and coulombic efficiency
-    'machine/library/cells.toml': 46,
+    # (c_th_j_k, r_th_k_w), Arrhenius activation (r_temp_k), low-SoC knee (r_soc_low), and coulombic efficiency;
+    # 47: low-SoC ohmic knee threshold (soc_low_knee) paired with r_soc_low
+    'machine/library/cells.toml': 47,
     'machine/library/control.toml': 7,
     # 11: datasheet wave-drive gearboxes (B, A, S, B45: diameter, ratio, efficiency, backlash, L10 life); 27: two
     # planetary gearboxes as bought on their motors (P36_96, P40_57), each its maker's table's eight figures -

@@ -10,8 +10,8 @@
 
 #define NU WBC_U
 
-/** A sole's yaw moment's arm, m. */
-static const double YAW_M = 0.04;
+/** A sole's yaw moment's arm, m (`[gait.loop]`, `wbc_model.h`). */
+#define YAW_M (wbc_loop[WBC_LOOP_YAW_M])
 
 static double clip(double x, double lo, double hi)
 {

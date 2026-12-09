@@ -42,6 +42,9 @@ typedef struct
   double        limbs[2], stride_m, rock_rad, stirs, swing, swing_fast, pace_m_s, pace_fast_m_s, back, ahead_m_s, reach_m, apart_m, soon_s;
   double        rise_u, fall_u, rise_u2, fall_u2, arrive_u, leads, land_share, reach_m_s, reach_s, flat_k, heel_rad;
   double        heel_rad_s, dip_m, edge_rad, fold_rad, heel_up, sea_roll, map_k;
+  double        side_hold_drive_x, side_hold_lat_x, first_drive_x, first_asked_x, first_lat_x, first_turn_x;
+  double        led_min_m, lat_lead_k, lat_led_lo_m, lat_led_hi_m, side_thresh_m_s, side_sea_m_s, side_cruise_m_s, side_ramp_m_s;
+  double        across_gain, dv2_reg, lift_cap, dvh_reg, rest_lat_reach_share, hspin_reg, trunk_turn_gain;
   /* numpy's own OpenBLAS: the robot's law's 1-d dots and vector-matrix products taken as numpy takes them,
      the kernel its CPU picks (SkylakeX's on AVX-512 sums otherwise than Haswell's) */
   wbc_blas_t    blas;
@@ -121,6 +124,12 @@ typedef struct
   int           held_to_out;
   int           held_out;
   int           spare;     /**< explicit: its ints a whole number of doubles */
+  /** `[gait.surety]` parameters in `machine.law.surety.NAMES` order. */
+  double        jump_k_lo_n_m, jump_k_span_n_m, sole_load_share, ext_share, ext_gyro_rad_s, ext_vel_m_s, ext_tilt_rad;
+  double        probe_amp, probe_gyro_rad_s, probe_hz, ext_box_m, span_min_m, sup_base, sup_sum, sup_max, sup_stride;
+  double        sup_prop, cap_base, cap_span, wide_along_m, wide_across_m, gait_reach_m, dir_base, dir_exp, xi_scale_m;
+  double        vel_decay_s2_m2, tilt_rate_s, dir_up_m, dir_vel_s, dir_reg_m, att_tilt_rad, drop_tau_s, rise_tau_s;
+  double        borne_rise;
   const double *y_in;      /**< the robot's edge's array; modal's y, fr and a; its latent state and its out */
   const double *y;
   const double *fr;
@@ -149,7 +158,12 @@ typedef struct
   int           soles[2][2];  /**< each sole's foot and toes among the skin */
   const int    *ids;       /**< each skin index's body */
   const double *tips;      /**< the toes' tips (2, 3) */
-  double        resume_s, along_cos, felt_s, edge_m, touched_n;
+  double        touched_n, along_cos;
+  /** `[gait.touch]` parameters in `machine.senses.touch.C_NAMES` order. */
+  double        resume_s, felt_s, edge_m, edge_ramp_m, felt_ramp_s, opp_cos_band, drv_on, drv_band, blocked_m_s;
+  double        gain_on, gain_band, blocked_hold_s, act_ramp_s, brake_on_s, brake_off_s, set_brake, set_band, set_need;
+  double        stand_on_s, stand_off_s, brake_axial, brake_lateral, drv_floor, brake_k_axial_n_m, brake_k_lat_n_m;
+  double        brake_k_rock_n_m, brake_d_axial_n_s_m, brake_d_lat_n_s_m, brake_d_sag_n_s_m, brake_d_rock_n_s_m;
   const double *y_in, *xmat, *xpos, *y, *fr, *st, *rest;
   double       *a, *out, *state;  /**< written: the ask, the latent out, the filter's state */
 } wbc_touch_t;
@@ -208,6 +222,7 @@ typedef struct
   int        vals_amp, said_phase, vals_phase, st_now_gain, st_now_phase, st_theta;
   int        latch, st_now_z, st_from_z, st_v0_z, st_v1_z, rise, zmp, st_theta0;
   double     edge_s, tiny, phi_w;
+  double     halt_gain, held_turns, prop_linger_s, rise_axial_cap, wake_amp_gain, wake_gain_hi, wake_gain_band;
   wbc_blas_t blas;
 } wbc_wait_t;
 
@@ -268,6 +283,7 @@ typedef struct
   const double *brace, *clamp, *free_kp;
   double       *work;
   double        kd0, kd1, standing_kp;
+  double        tuck_kp_x, tuck_kd_x, tuck_qdd, cv_kp_x, cv_hop_kp_x, cv_kd_x, cv_hop_kd_x, cv_qdd;
   wbc_blas_t    blas;
 } wbc_brace_t;
 

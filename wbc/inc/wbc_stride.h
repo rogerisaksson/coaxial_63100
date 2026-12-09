@@ -79,4 +79,9 @@ double wbc_imp_floor_mean(const wbc_imp_t *k, const double *along, const double 
 void wbc_imp_flown(const double strode[2], const double off[2], const double stood[2], const double u[2], double thrown,
                    double up, double flown[2]);
 
+/** machine.law.stride.first / split: each limb's rhythm phase shift updated in `a[a_split]`. */
+void wbc_imp_split(const wbc_imp_t *k, const double *out, const double *y, const double *fr, double *a,
+                   const double stood[2], const double was[2], double still, double gone, double lat0,
+                   const double beyond[2], const double phi[2], double phi_w);
+
 #endif

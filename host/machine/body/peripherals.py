@@ -63,6 +63,10 @@ def _build_peripherals():
         'lookahead_s': round(math.sqrt(2.0) * tau_sw, 1),
         'recover_per_s': round(1.0 / (lam_jk + into_kw), 2),
         'trip_margin': margin, 'trip_recover_per_s': (1.0 - margin) / trip_rec_s,
+        'substep_s': 0.025, 'cooling_substep_s': 0.05,
+        'limb_air_k': 0.35, 'limb_air_max_rad_s': 4.0, 'rotor_air_k': 0.55,
+        'lam_air_share': 0.35, 'stator_air_share': 0.65, 'stator_rotor_share': 0.25,
+        'winding_stator_share': 0.35, 'winding_stator_min_k_w': 0.15,
     }
 
     inv_air = lib['inverters'][mechatronics.crafts()['shared']['inverter']]

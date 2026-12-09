@@ -10,13 +10,15 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
+from machine.body import gait
 from machine.law import impedance, latent, modal, stride
 from machine.moves import emancipation, leap
 from machine.senses import observer
 from machine.texts import ortho
 
-#: The robot's arms' modes, its hold's (`ask['hold']`).
+#: The robot's arms' modes, its hold's (`ask['hold']`), and the gait gain ceiling for rest weighing.
 ARMED = np.array([modal.ARMS, modal.REACH, modal.ELBOWS])
+GAIN_MAX = gait.table('impedance')['upright_gain_max']
 
 
 def weighs(g, s, told, ask, sw, w_hop):
@@ -33,7 +35,7 @@ def weighs(g, s, told, ask, sw, w_hop):
     up = float((~bool(bears.all())) & (pal_due <= 0.0) & (float(ask.get('reclined', 0.0)) <= 0.5)
                & (float(st[latent.TO][latent.ZMP]) < 0.5) & (abs(float(out[latent.SLID])) <= 1e-6))
     hold = max(1.0, float((out[latent.KS][ARMED] / g['rest'][latent.K][ARMED]).max()))
-    w_gait = min(1.0, max(0.0, (0.05 - float(st[latent.NOW][latent.GAIN])) / 0.05))
+    w_gait = min(1.0, max(0.0, (GAIN_MAX - float(st[latent.NOW][latent.GAIN])) / GAIN_MAX))
     w_drive = min(1.0, abs(float(st[latent.TO][latent.AMP][modal.DRIVE])) / stride.STIRS)
     foot = min(1.0, max(0.0, float(out[latent.HELD]) - 1.0))
     # a sole up while borne is no stride: counted one, lying back the robot's neck let go and flexed at 1034

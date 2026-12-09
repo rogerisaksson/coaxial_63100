@@ -19,8 +19,9 @@ MASSY = figure.mass() / float(_G['mass_kg'])
 #: rad/s, Hz, 1/s and s/m as its inverse root, 1/s^2 and rad/s^2 as its inverse, m as it, N and kg as the
 #: mass, N m as both; anything else - rad, deg, a share, m/s^2 - as it is.
 POWERS = (('_m_s', 0.5, 0.0), ('_rad_s', -0.5, 0.0), ('_hz', -0.5, 0.0), ('_1_s2', -1.0, 0.0), ('_rad_s2', -1.0, 0.0),
-          ('_1_s', -0.5, 0.0), ('_s_m', -0.5, 0.0), ('_nm', 1.0, 1.0), ('_n', 0.0, 1.0), ('_kg', 0.0, 1.0),
-          ('_m', 1.0, 0.0), ('_s', 0.5, 0.0))
+          ('_1_s', -0.5, 0.0), ('_s_m', -0.5, 0.0), ('_s2_m2', -1.0, 0.0), ('_n_s_m', -0.5, 1.0), ('_n_m', -1.0, 1.0),
+          ('_nm_rad', 1.0, 1.0), ('_nms', 1.5, 1.0), ('_kg_m2', 2.0, 1.0), ('_nm', 1.0, 1.0), ('_n', 0.0, 1.0),
+          ('_kg', 0.0, 1.0), ('_m', 1.0, 0.0), ('_s', 0.5, 0.0))
 
 
 def power(name):

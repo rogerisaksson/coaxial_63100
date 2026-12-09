@@ -26,6 +26,7 @@ UPWARD = np.array([0.0, 1.0, 0.0])
 AHEAD = _TABLE['ahead']
 #: Yaw momentum past its limit is bled this fast, 1/s.
 YAW_K = _TABLE['yaw_1_s']
+HSPIN_REG, TRUNK_TURN_GAIN = _TABLE['hspin_reg'], _TABLE['trunk_turn_gain']
 #: The robot's pelvis's axes a seat holds once it bears the robot - its list on its two ischia -, its pitch
 #: and turn its own: each let go, findings/spots.md and seat.md.
 SEAT_HOLDS = np.array([[0.0], [1.0], [0.0]])
@@ -44,9 +45,10 @@ def posed(out, y, fr, a, said, turned, up, folds, still):
     wh = fr[ROT].reshape(3, 3) @ y[HSPIN]
     dwh = np.array([wh[LEFT] - spun[0, 1], wh[ALONG] - spun[1, 1], 0.0])
     dwh4 = libm.sq(dwh * dwh)
-    spun = spun + 0.5 * still * (1.0 - PELVIS) * (dwh * dwh4 / (dwh4 + 0.04))[:, None]
+    spun = spun + 0.5 * still * (1.0 - PELVIS) * (dwh * dwh4 / (dwh4 + HSPIN_REG))[:, None]
     turn_dc = ref[TURN] - out[latent.SWAY][TURN] * libm.sin(out[latent.PSI][TURN])
-    aim = np.stack([fr[PITCH0] + PITCH_RAD * ref[PITCH], PELVIS * LIST_RAD * ref[LIST], TURN_RAD * (PELVIS * ref[TURN] + (1.0 - PELVIS) * 1.10 * turn_dc)])
+    aim = np.stack([fr[PITCH0] + PITCH_RAD * ref[PITCH], PELVIS * LIST_RAD * ref[LIST],
+                    TURN_RAD * (PELVIS * ref[TURN] + (1.0 - PELVIS) * TRUNK_TURN_GAIN * turn_dc)])
     aim_rate = np.stack([PITCH_RAD * rate[PITCH] + 0.0 * PELVIS, PELVIS * LIST_RAD * rate[LIST], PELVIS * TURN_RAD * rate[TURN]])
     aim_acc = np.stack([PITCH_RAD * acc[PITCH] + 0.0 * PELVIS, PELVIS * LIST_RAD * acc[LIST], PELVIS * TURN_RAD * acc[TURN]])
     by = np.array([PITCH, LIST, TURN])

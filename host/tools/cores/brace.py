@@ -19,7 +19,8 @@ class Brace(ctypes.Structure):
     _fields_ = ([(name, ctypes.c_int) for name in ('n', 'nd', 'ncv', 'nleg')]
                 + [(name, ctypes.c_void_p) for name in ('act', 'acv', 'cv', 'leg_joints', 'leg_len', 'brace', 'clamp',
                                                         'free_kp', 'work')]
-                + [(name, ctypes.c_double) for name in ('kd0', 'kd1', 'standing_kp')]
+                + [(name, ctypes.c_double) for name in ('kd0', 'kd1', 'standing_kp', 'tuck_kp_x', 'tuck_kd_x', 'tuck_qdd',
+                                                        'cv_kp_x', 'cv_hop_kp_x', 'cv_kd_x', 'cv_hop_kd_x', 'cv_qdd')]
                 + [('blas', c_motion.Blas)])
 
 
@@ -44,7 +45,7 @@ class Braced:
     their free stiffness `free_kp`; the arrays of a pass given at each call."""
 
     def __init__(self, b, rows, cv, acv, legs, free_kp):
-        from machine.law import se2
+        from machine.law import brace as py_brace, se2
         from machine.stack import wbc as law
         n, nd, ncv = b.n, len(b.act), len(cv)
         self.kept = [np.ascontiguousarray(a, dtype=np.int32) for a in (b.act, acv, cv, np.concatenate(legs),
@@ -52,7 +53,10 @@ class Braced:
         self.kept += [np.ascontiguousarray(a, dtype=np.float64) for a in (rows, b.clamp, free_kp)]
         self.work = np.zeros(2 * n * n + 8 * nd + 8 * ncv + nd * nd + ncv * ncv + 12 * (nd + ncv))
         self.s = Brace(n=n, nd=nd, ncv=ncv, nleg=len(legs), kd0=law.POSTURE_KD[0], kd1=law.POSTURE_KD[1],
-                       standing_kp=se2.STANDING_KP, blas=c_motion.numpy_blas())
+                       standing_kp=se2.STANDING_KP, tuck_kp_x=py_brace.TUCK_KP_X, tuck_kd_x=py_brace.TUCK_KD_X,
+                       tuck_qdd=py_brace.TUCK_QDD, cv_kp_x=py_brace.CV_KP_X, cv_hop_kp_x=py_brace.CV_HOP_KP_X,
+                       cv_kd_x=py_brace.CV_KD_X, cv_hop_kd_x=py_brace.CV_HOP_KD_X, cv_qdd=py_brace.CV_QDD,
+                       blas=c_motion.numpy_blas())
         for name, arr in zip(('act', 'acv', 'cv', 'leg_joints', 'leg_len'), self.kept[:5]):
             setattr(self.s, name, wbc.pointer(arr, np.int32))
         for name, arr in zip(('brace', 'clamp', 'free_kp'), self.kept[5:]):

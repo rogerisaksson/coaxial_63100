@@ -84,7 +84,8 @@ void wbc_brace_blend(const wbc_brace_t *b, const double *restrict M, const doubl
   wbc_matmul(&b->blas, lv, bv, q_brace, 0, 1, 1, 3, nd);
   for (int i = 0; i < nd; i++)
   {
-    qdd_br[i] = npclip((3.5 * b->kd0) * (q_brace[i] - q[i]) - (1.8 * b->kd1) * v[b->act[i]], -180.0, 180.0);
+    qdd_br[i] = npclip((b->tuck_kp_x * b->kd0) * (q_brace[i] - q[i]) - (b->tuck_kd_x * b->kd1) * v[b->act[i]],
+                       -b->tuck_qdd, b->tuck_qdd);
   }
   gathered(M, n, b->act, nd, sq, six);
   torques(&b->blas, sq, six, nd, qdd_br, qacc, h, b->act, tau_br, scratch);
@@ -101,17 +102,17 @@ void wbc_brace_blend(const wbc_brace_t *b, const double *restrict M, const doubl
     tau[i] = sw * tau[i] + bw * tau_br[i];
   }
   /* the cervical and shoulder dofs held to their posture as far as w_up */
-  kp_cv[0] = 3.2 * b->kd0;
-  kp_cv[1] = 3.2 * b->kd0;
-  kp_cv[2] = (1.0 + 2.2 * w_hop) * b->kd0;
-  kp_cv[3] = (1.0 + 2.2 * w_hop) * b->kd0;
-  kd_cv[0] = 1.8 * b->kd1;
-  kd_cv[1] = 1.8 * b->kd1;
-  kd_cv[2] = (1.0 + 0.8 * w_hop) * b->kd1;
-  kd_cv[3] = (1.0 + 0.8 * w_hop) * b->kd1;
+  kp_cv[0] = b->cv_kp_x * b->kd0;
+  kp_cv[1] = b->cv_kp_x * b->kd0;
+  kp_cv[2] = (1.0 + b->cv_hop_kp_x * w_hop) * b->kd0;
+  kp_cv[3] = (1.0 + b->cv_hop_kp_x * w_hop) * b->kd0;
+  kd_cv[0] = b->cv_kd_x * b->kd1;
+  kd_cv[1] = b->cv_kd_x * b->kd1;
+  kd_cv[2] = (1.0 + b->cv_hop_kd_x * w_hop) * b->kd1;
+  kd_cv[3] = (1.0 + b->cv_hop_kd_x * w_hop) * b->kd1;
   for (int j = 0; j < ncv; j++)
   {
-    qdd_cv[j] = npclip(kp_cv[j] * (posture[b->cv[j]] - q[b->cv[j]]) - kd_cv[j] * v[b->acv[j]], -130.0, 130.0);
+    qdd_cv[j] = npclip(kp_cv[j] * (posture[b->cv[j]] - q[b->cv[j]]) - kd_cv[j] * v[b->acv[j]], -b->cv_qdd, b->cv_qdd);
   }
   gathered(Ms, n, b->acv, ncv, sq4, six4);
   torques(&b->blas, sq4, six4, ncv, qdd_cv, qacc, h, b->acv, tau_cv, scratch4);

@@ -21,6 +21,7 @@ c_th_j_k = 68.0
 r_th_k_w = 15.0
 r_temp_k = 2400.0
 r_soc_low = 0.85
+soc_low_knee = 0.20
 coulomb_eff = 0.995
 charge_a = 13.5
 discharge_a = 45.0

@@ -65,7 +65,7 @@ void wbc_upright(const wbc_upright_t *u, const wbc_borne_t *b, const double *st,
     ratio = ((ratio > x) || (isnan(ratio) != 0)) ? ratio : x;
   }
   got[1]  = pymax(1.0, ratio);
-  w_gait  = pymin(1.0, pymax(0.0, (0.05 - st[u->st_now_gain]) / 0.05));
+  w_gait  = pymin(1.0, pymax(0.0, (u->gain_max - st[u->st_now_gain]) / u->gain_max));
   w_drive = pymin(1.0, fabs(st[u->st_to_drive]) / u->stirs);
   foot    = pymin(1.0, pymax(0.0, out[u->out_held] - 1.0));
   ease    = (1.0 - (a[u->a_strides] * (1.0 - a[u->a_borne]))) * w_gait;

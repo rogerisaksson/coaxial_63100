@@ -33,7 +33,7 @@ from machine.body.figure import ANKLE_H, BALL, HEEL, JOINTS, SOLE_HALF
 
 #: The robot's loop's numbers, its build's (`[gait.loop]`: each with what it was found at,
 #: `machine.body.gait`).
-_G = gait.table('loop')
+_G = LOOP = gait.table('loop')
 
 #: The friction pyramid's slope, inside the soles' elliptic cone of `mjcf.FRICTION` 1.0; a
 #: standing corner presses at least F_MIN_N.

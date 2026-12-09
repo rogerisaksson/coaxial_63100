@@ -50,12 +50,12 @@ void wbc_wait_held(const wbc_imp_t *k, const wbc_wait_t *w, double *tab, int n, 
   {
     const double *row = tab + r * w->table;
 
-    halts[r] = (unsigned char)(row[w->said_gain] > 0.5 && row[w->vals_gain] < 0.05);
+    halts[r] = (unsigned char)(row[w->said_gain] > 0.5 && row[w->vals_gain] < w->halt_gain);
   }
   active = stepping * (double)due_rows(w, tab, rows, halts, t, dt, &first);
   held = active * held_s;
   turns = out[k->o_turns];
-  within = (double)((turns > w->tiny) && (held <= (4.0 * w->phi_w) / npmax(turns, w->tiny)));
+  within = (double)((turns > w->tiny) && (held <= (w->held_turns * w->phi_w) / npmax(turns, w->tiny)));
   shift = (dt * active) * within;
   first = first - w->edge_s;
   shifted(w, tab, rows, shift, first);
@@ -74,7 +74,7 @@ void wbc_wait_risen(const wbc_imp_t *k, const wbc_wait_t *w, double *tab, int n,
    * latch) */
   const double  bears = y[k->y_prop] + (y[k->y_palms] + y[k->y_palms + 1]);
   const double  has_prop = (double)(bears >= k->prop_release);
-  const double  until = has_prop * (t + 0.06) + (1.0 - has_prop) * prop_until;
+  const double  until = has_prop * (t + w->prop_linger_s) + (1.0 - has_prop) * prop_until;
   const double  propped = (double)((bears >= k->prop_release) || (t <= until));
   const double  to_ax = st[w->st_to_z + k->axial], to_sag = st[w->st_to_z + k->sagittal], to_zmp = st[w->st_to_z + w->zmp];
   double        c[3], v[3], om, xi[2], sr[2][3], flat[2][2], edge[2], tilt[2], lo[2][2], hi[2][2], lmin[2], hmax[2];
@@ -82,7 +82,7 @@ void wbc_wait_risen(const wbc_imp_t *k, const wbc_wait_t *w, double *tab, int n,
 
   wbc_mv(&k->blas, rot, 3, 3, y + k->y_com, c);
   wbc_mv(&k->blas, rot, 3, 3, y + k->y_vcom, v);
-  om = sqrt(k->g / npmax(c[2] - fr[k->f_floor], 0.3));
+  om = sqrt(k->g / npmax(c[2] - fr[k->f_floor], k->low_m));
   wbc_mm3(&k->blas, y + k->y_sole, 2, rot, 1, &sr[0][0]);
   for (int b = 0; b < 2; b++)
   {
@@ -115,8 +115,8 @@ void wbc_wait_risen(const wbc_imp_t *k, const wbc_wait_t *w, double *tab, int n,
     const double  zmp = row[w->said_z + w->zmp] > 0.5 ? row[w->vals_z + w->zmp] : to_zmp;
     const int     over = sag >= -1.0 && zmp > 0.5;
 
-    rises[r] = (unsigned char)(row[w->said_z + k->axial] > 0.5 && row[w->vals_z + k->axial] < npmin(to_ax, 2.0) - 1e-6
-                               && over);
+    rises[r] = (unsigned char)(row[w->said_z + k->axial] > 0.5
+                               && row[w->vals_z + k->axial] < npmin(to_ax, w->rise_axial_cap) - 1e-6 && over);
   }
   shift = ((dt * propped) * outside) * (double)due_rows(w, tab, rows, rises, t, dt, &first);
   first = first - w->edge_s;
@@ -301,10 +301,11 @@ void wbc_wait_woken(const wbc_imp_t *k, const wbc_wait_t *w, const double *tab, 
       most = npmaximum(most, row[w->vals_amp + m]);
     }
     hit[r] = (double)((row[w->at] <= t + w->edge_s) && (row[w->at] > (t - dt) + w->edge_s));
-    w_row[r] = (double)(row[w->vals_gain] * most > 0.05);
+    w_row[r] = (double)(row[w->vals_gain] * most > w->wake_amp_gain);
     came += hit[r];
   }
-  wake = npmin(1.0, npmax(0.0, (0.04 - st[w->st_now_gain]) / 0.02)) * npmin(1.0, wbc_dot(&w->blas, hit, 1, w_row, 1, rows));
+  wake = npmin(1.0, npmax(0.0, (w->wake_gain_hi - st[w->st_now_gain]) / w->wake_gain_band))
+         * npmin(1.0, wbc_dot(&w->blas, hit, 1, w_row, 1, rows));
   /* the angle let go to the one laid for it (machine.law.latent.THETA0), kept till a row comes */
   st[w->st_theta] = st[w->st_theta] * (1.0 - wake) + wake * st[w->st_theta0];
   st[w->st_theta0] *= 1.0 - npmin(1.0, came);

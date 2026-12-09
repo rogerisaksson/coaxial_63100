@@ -9,6 +9,7 @@ import functools
 
 import numpy as np
 
+from machine.senses import touch as py_touch
 from tools.cores import wbc
 
 
@@ -20,7 +21,7 @@ class Touch(ctypes.Structure):
                                                    's_felt', 's_hold', 's_brake', 's_stand', 's_drv', 's_clear')]
                 + [('core', ctypes.c_int * 4), ('soles', (ctypes.c_int * 2) * 2)]
                 + [(name, ctypes.c_void_p) for name in ('ids', 'tips')]
-                + [(name, ctypes.c_double) for name in ('resume_s', 'along_cos', 'felt_s', 'edge_m', 'touched_n')]
+                + [(name, ctypes.c_double) for name in ('touched_n', 'along_cos') + py_touch.C_NAMES]
                 + [(name, ctypes.c_void_p) for name in ('y_in', 'xmat', 'xpos', 'y', 'fr', 'st', 'rest', 'a', 'out',
                                                         'state')])
 
@@ -50,8 +51,7 @@ def laid(k, y_in, xmat, xpos, ids, tips, y, fr, a, st, out, rest, state):
     t = Touch(touch_at=edge.TOUCH.start, st_now_gain=latent.NOW.start + latent.GAIN, st_to_gain=latent.TO.start + latent.GAIN,
               r_z=latent.Z.start, r_k=latent.K.start, r_d=latent.D.start, s_felt=touch.FELT.start, s_hold=touch.HOLD_S,
               s_brake=touch.U_BRAKE, s_stand=touch.U_STAND, s_drv=touch.U_DRV, s_clear=touch.CLEAR.start,
-              resume_s=touch.RESUME_S, along_cos=touch.ALONG_COS, felt_s=touch.FELT_S, edge_m=touch.EDGE_M,
-              touched_n=edge.TOUCHED_N)
+              touched_n=edge.TOUCHED_N, along_cos=touch.ALONG_COS, **{k: touch.T[k] for k in touch.C_NAMES})
     t.core[:] = list(touch.CORE)
     for s in range(2):
         t.soles[s][:] = list(touch.SOLES[s])

@@ -50,6 +50,8 @@ FALLS = np.array([0.0, 0.0, -G])
 #: Borne off the robot's soles this share of its weight, it is supported there wholly: its support
 #: region spans where, its centre of mass asked of its springs, not let fall.
 PROP_ON = _G['prop_on']
+ACROSS_GAIN, DV2_REG, LIFT_CAP, DVH_REG = _G['across_gain'], _G['dv2_reg'], _G['lift_cap'], _G['dvh_reg']
+REST_LAT_REACH_SHARE = _G['rest_lat_reach_share']
 
 
 def ask(out, y, fr, a):
@@ -99,14 +101,14 @@ def ask(out, y, fr, a):
     # along the way the centre of mass is damped to the cruise, not to the soles' middle: damped to that it
     # stopped between steps and each sole waited for its
     lat_dc = stepping * lat0
-    cruise, across, rest = _resting(fr, rot, xi, turns, a[GOING], stride.cruises(way, sway[DRIVE], turns, a[GOING], phi_w), 2.5 * lat_dc)
+    cruise, across, rest = _resting(fr, rot, xi, turns, a[GOING], stride.cruises(way, sway[DRIVE], turns, a[GOING], phi_w), ACROSS_GAIN * lat_dc)
     dv2 = libm.sq(v[ALONG] - cruise - HALF_M * rate[SAGITTAL]) + libm.sq(v[LEFT] - across - fr[W0] * rate[LATERAL])
     dvh = np.array([vh[ALONG] - v[ALONG] - HALF_M * PITCH_RAD * rate[PITCH], vh[LEFT] - v[LEFT], vh[UP] - v[UP]])
     dvh4 = libm.sq(dvh * dvh)
     # the robot's head's lag on its trunk's asked pitch is no speed of its centre's while something bears it;
     # thrown into a leap, horizontal head lag is gated while vertical head lift remains active.
-    dvh = 0.5 * still * (1.0 - propped) * np.array([1.0 - thrown, 1.0 - thrown, 1.0]) * dvh * dvh4 / (dvh4 + 0.02)
-    ref = ref + HOT[AXIAL] * stood.max() * still * poise.clip(0.5 * dv2 * (dv2 * dv2 / (dv2 * dv2 + 0.02)) / (G * AXIAL_M), 0.0, 0.25)
+    dvh = 0.5 * still * (1.0 - propped) * np.array([1.0 - thrown, 1.0 - thrown, 1.0]) * dvh * dvh4 / (dvh4 + DVH_REG)
+    ref = ref + HOT[AXIAL] * stood.max() * still * poise.clip(0.5 * dv2 * (dv2 * dv2 / (dv2 * dv2 + DV2_REG)) / (G * AXIAL_M), 0.0, LIFT_CAP)
     z = z - propped * HOT[LATERAL] * z[LATERAL]
     zd = (zd + HOT[SAGITTAL] * ((v[ALONG] - cruise + dvh[0]) / HALF_M - zd[SAGITTAL])
           + np.maximum(stepping, propped) * HOT[LATERAL] * ((v[LEFT] - across) / fr[W0] - zd[LATERAL])
@@ -193,7 +195,8 @@ def _resting(fr, rot, xi, turns, going, cruise, across):
     rate = np.maximum(turns, TINY) / np.pi
     step_a = poise.clip(rest[ALONG] - xi[ALONG], -0.5 * stride.REACH_M, 0.5 * stride.REACH_M)
     closing = poise.clip(step_a * rate, going - stride.AHEAD_M_S, going + stride.AHEAD_M_S)
-    closing_l = poise.clip(rest[LEFT] - xi[LEFT], -0.25 * stride.REACH_M, 0.25 * stride.REACH_M) * rate
+    lat_cap = REST_LAT_REACH_SHARE * stride.REACH_M
+    closing_l = poise.clip(rest[LEFT] - xi[LEFT], -lat_cap, lat_cap) * rate
     return cruise + fr[REST_ON] * (closing - cruise), across + fr[REST_ON] * (closing_l - across), rest
 
 

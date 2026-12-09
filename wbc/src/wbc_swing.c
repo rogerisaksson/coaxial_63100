@@ -1,7 +1,9 @@
 /** wbc_swing.c - a sole that does not stand (wbc_imp.h): machine.law.swing's free and rested, numpy's
     arithmetic operation for operation (wbc_np.h). Portable C11, the host's alone. */
 #include "wbc_imp.h"
+#include "wbc_stride.h"
 #include "wbc_np.h"
+#include "board_units.h"
 
 #include <math.h>
 
@@ -152,5 +154,39 @@ void wbc_imp_rested(const wbc_imp_t *k, const wbc_imp_said_t *s, const double *o
       *sa = *sa + rest * (kw[b][j] - *sa);
     }
     a[k->a_rests + b] = rest;
+  }
+}
+
+void wbc_imp_split(const wbc_imp_t *k, const double *out, const double *y, const double *fr, double *a,
+                   const double stood[2], const double was[2], double still, double gone, double lat0,
+                   const double beyond[2], const double phi[2], double phi_w)
+{
+  const double *sway = out + k->o_sway, *asked = out + k->o_asked;
+  const double  turns = out[k->o_turns];
+  const double  gap = a[k->a_split] - a[k->a_split + 1], pi2 = TAU_D, ad = fabs(asked[k->drive]), st = k->stirs;
+  const double  half = 0.5 * (gap - pi2 * rint(gap / pi2)), relax = npmin(1.0, (turns * fr[k->f_dt]) / pi2);
+  const double  idle = (double)(npmax(was[0], was[1]) < 0.5);
+  const double  fresh = ((still * (1.0 - npclip(sqrt(wbc_dot(&k->blas, out + k->o_rate, 1, out + k->o_rate, 1, k->n))
+                                                / k->tiny, 0.0, 1.0)))
+                         * (double)(a[k->a_need] > 0.5)) * idle;
+  const double  side = (double)((npmin(stood[0], stood[1]) > 0.5) && (idle > 0.5)
+                                && (fabs(sway[k->drive]) < k->first_drive_x * st)
+                                && (ad > k->tiny) && (ad < k->first_asked_x * st)
+                                && (fabs(lat0) > k->first_lat_x * st));
+  const double  k0 = k->limbs[0] * beyond[1] - k->tiny * y[k->y_load];
+  const double  k1 = k->limbs[1] * beyond[1] - k->tiny * y[k->y_load + 1];
+  double        sf = 0.0, ss = 0.0;
+
+  for (int b = 0; b < 2; b++)
+  {
+    const double t0 = ((-k->first_turn_x) * phi_w) - phi[b], pk = (b != 0) ? (double)(k1 > k0) : (double)(k0 >= k1);
+
+    sf += pk * npmod(-phi_w - phi[b], pi2);
+    ss += (double)(k->limbs[b] * lat0 > 0.0) * (t0 - pi2 * rint(t0 / pi2));
+  }
+  for (int b = 0; b < 2; b++)
+  {
+    a[k->a_split + b] = (a[k->a_split + b] + (fresh * (0.0 + sf) + ((1.0 - fresh) * side) * (0.0 + ss)))
+                        - (((1.0 - gone) * (half * k->limbs[b])) * relax);
   }
 }

@@ -26,7 +26,10 @@ class Wait(ctypes.Structure):
                                                    'contact', 'vals_amp', 'said_phase', 'vals_phase', 'st_now_gain',
                                                    'st_now_phase', 'st_theta', 'latch', 'st_now_z', 'st_from_z',
                                                    'st_v0_z', 'st_v1_z', 'rise', 'zmp', 'st_theta0')]
-                + [(name, ctypes.c_double) for name in ('edge_s', 'tiny', 'phi_w')] + [('blas', c_motion.Blas)])
+                + [(name, ctypes.c_double) for name in ('edge_s', 'tiny', 'phi_w', 'halt_gain', 'held_turns',
+                                                        'prop_linger_s', 'rise_axial_cap', 'wake_amp_gain',
+                                                        'wake_gain_hi', 'wake_gain_band')]
+                + [('blas', c_motion.Blas)])
 
 
 @functools.lru_cache(maxsize=None)
@@ -70,7 +73,7 @@ class Waits:
     `rows` (wbc_wait.c's), an empty one a laid row read nowhere."""
 
     def __init__(self, k, a, out, y, fr, st):
-        from machine.law import latent, stride
+        from machine.law import latent, stride, waits as py_waits
         self.w = Wait(table=latent.TABLE, at=latent.AT, vals_z=latent.VALS.start + latent.Z.start,
                       said_z=latent.SAID.start + latent.Z.start, vals_gain=latent.VALS.start + latent.GAIN,
                       contact=latent.CONTACT,
@@ -82,8 +85,10 @@ class Waits:
                       st_from_z=latent.FROM.start + latent.Z.start, st_v0_z=latent.V0.start + latent.Z.start,
                       st_v1_z=latent.V1.start + latent.Z.start, rise=latent.RISES,
                       zmp=latent.ZMP - latent.Z.start, st_theta0=latent.THETA0, edge_s=latent.EDGE_S, tiny=stride.TINY,
-                      phi_w=stride.PHI_W,
-                      blas=c_motion.numpy_blas())
+                      phi_w=stride.PHI_W, halt_gain=py_waits.HALT_GAIN, held_turns=py_waits.HELD_TURNS,
+                      prop_linger_s=py_waits.PROP_LINGER_S, rise_axial_cap=py_waits.RISE_AXIAL_CAP,
+                      wake_amp_gain=py_waits.WAKE_AMP_GAIN, wake_gain_hi=py_waits.WAKE_GAIN_HI,
+                      wake_gain_band=py_waits.WAKE_GAIN_BAND, blas=c_motion.numpy_blas())
         self.kept = (a, out, y, fr, st, np.zeros((1, latent.TABLE)))
         self.at = [wbc.pointer(arr) for arr in self.kept]
         self.k_kept = k

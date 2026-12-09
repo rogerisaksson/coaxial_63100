@@ -11,13 +11,13 @@ import numpy as np
 from machine import libm
 from machine.senses.borne import CARPAL, LET
 from machine.stack.rounds import NU
-from machine.stack.wbc import CONTACT_K, SLIDE_M_S
+from machine.stack.wbc import CONTACT_K, LOOP, SLIDE_M_S
 
 #: A contact's point held still, m/s^2, while it presses - one the step would have pull is let go, its
 #: point free: held still at nothing, a seat the robot rose from asked 5134 N of a sole; its push no more than
 #: GROW_N over what it bears: let to plan 311 N where a mattress's soft edge bore 107, the push behind
 #: the robot's centre of mass never came and it rolled back onto the bed.
-W_STILL = 1e4
+W_STILL = LOOP['w_still']
 
 _EYE3, _UP = np.eye(3), np.array([0.0, 1.0, 0.0])
 

@@ -78,6 +78,25 @@ double wbc_bedexit_step(const wbc_bedexit_t *b, double *state, double *cmd, cons
 #define WBC_SCOOT_MOVED  19
 #define WBC_SCOOT_STEPS  2
 
+/** How a scoot part reaches its goal (`machine.moves.scoot`: HELD..UNSEAT). */
+#define WBC_SCOOT_HOW_HELD    0
+#define WBC_SCOOT_HOW_RATE    1
+#define WBC_SCOOT_HOW_END     2
+#define WBC_SCOOT_HOW_START   3
+#define WBC_SCOOT_HOW_SETTING 4
+#define WBC_SCOOT_HOW_EVEN    5
+#define WBC_SCOOT_HOW_UNSEAT  6
+
+/** When a scoot phase ends (`machine.moves.scoot`: REACHED..LEANED). */
+#define WBC_SCOOT_END_REACHED 0
+#define WBC_SCOOT_END_BRACED  1
+#define WBC_SCOOT_END_SET     2
+#define WBC_SCOOT_END_STROKED 3
+#define WBC_SCOOT_END_ASKING  4
+#define WBC_SCOOT_END_OFF     5
+#define WBC_SCOOT_END_LEANED  6
+#define WBC_SCOOT_ENDS        7
+
 /** The floor scoot's state's slots: the phase, the step, each side's way this cycle, the heading aimed at,
     whether aimed. */
 enum

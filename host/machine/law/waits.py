@@ -15,9 +15,16 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
+from machine.body import gait
 from machine.law import impedance, latent, modal, poise, stride
 from machine.moves import leap
 from machine.senses import borne
+
+#: Compiled wait and rhythm-wake parameters (`[gait.waits]`).
+W = gait.table('waits')
+HALT_GAIN, HELD_TURNS, PROP_LINGER_S = W['halt_gain'], W['held_turns'], W['prop_linger_s']
+RISE_AXIAL_CAP, WAKE_AMP_GAIN = W['rise_axial_cap'], W['wake_amp_gain']
+WAKE_GAIN_HI, WAKE_GAIN_BAND = W['wake_gain_hi'], W['wake_gain_band']
 
 
 def held_rows(tab, a, out, t, dt, held_s):
@@ -27,12 +34,12 @@ def held_rows(tab, a, out, t, dt, held_s):
     (`g['waits']`, `laid`)."""
     stepping = float((a[modal.NEED] > 0.0) | (a[modal.SWINGS].max() > 0.0))
     at = tab[:, latent.AT]
-    halts = (tab[:, latent.SAID][:, latent.GAIN] > 0.5) & (tab[:, latent.VALS][:, latent.GAIN] < 0.05)
+    halts = (tab[:, latent.SAID][:, latent.GAIN] > 0.5) & (tab[:, latent.VALS][:, latent.GAIN] < HALT_GAIN)
     due = halts & (at <= t + latent.EDGE_S) & (at > t - dt + latent.EDGE_S)
     active = stepping * float(np.any(due))
     held = active * held_s
     turns = float(out[latent.TURNS])
-    within = float((turns > stride.TINY) & (held <= 4.0 * stride.PHI_W / max(turns, stride.TINY)))
+    within = float((turns > stride.TINY) & (held <= HELD_TURNS * stride.PHI_W / max(turns, stride.TINY)))
     shift = dt * active * within
     first = float(np.min(at, where=due, initial=math.inf)) - latent.EDGE_S
     at += shift * (at >= first)
@@ -49,11 +56,11 @@ def risen_rows(tab, y, fr, a, st, t, dt, prop_until):
     # off one sole at 500 N
     bears = float(y[modal.PROP] + y[modal.PALMS].sum())
     has_prop = float(bears >= borne.PROP_RELEASE)
-    until = has_prop * (t + 0.06) + (1.0 - has_prop) * prop_until
+    until = has_prop * (t + PROP_LINGER_S) + (1.0 - has_prop) * prop_until
     propped = float((bears >= borne.PROP_RELEASE) | (t <= until))
     rot = fr[modal.ROT].reshape(3, 3)
     c, v = rot @ y[modal.COM], rot @ y[modal.VCOM]
-    xi = c[:2] + v[:2] / math.sqrt(modal.G / max(float(c[2] - fr[modal.FLOOR]), 0.3))
+    xi = c[:2] + v[:2] / math.sqrt(modal.G / max(float(c[2] - fr[modal.FLOOR]), impedance.LOW_M))
     # over the soles that stand (`modal.STANCE`): a sole being placed, in the air, holds the robot's capture point up
     # nowhere
     off = poise.BIG * (1.0 - a[modal.STANCE])[:, None]
@@ -75,7 +82,7 @@ def risen_rows(tab, y, fr, a, st, t, dt, prop_until):
     # (`acts.SUPPORT`) - with its centre of mass told from the robot's heels' edge on (the sagittal's -1); ZMP
     # let go, or behind them, is a recline or lie
     over = (np.where(said[:, sag] > 0.5, vals[:, sag], to[sag]) >= -1.0) & zmp
-    rises = (said[:, axial] > 0.5) & (vals[:, axial] < min(float(to[axial]), 2.0) - 1e-6) & over
+    rises = (said[:, axial] > 0.5) & (vals[:, axial] < min(float(to[axial]), RISE_AXIAL_CAP) - 1e-6) & over
     due = rises & (at <= t + latent.EDGE_S) & (at > t - dt + latent.EDGE_S)
     shift = dt * propped * outside * float(np.any(due))
     first = float(np.min(at, where=due, initial=math.inf)) - latent.EDGE_S
@@ -203,8 +210,8 @@ def woken_rows(tab, st, t, dt):
     (`g['waits']`)."""
     hit = ((tab[:, latent.AT] <= t + latent.EDGE_S) & (tab[:, latent.AT] > t - dt + latent.EDGE_S)).astype(float)
     vals = tab[:, latent.VALS]
-    w_row = (vals[:, latent.GAIN] * vals[:, latent.AMP].max(axis=1) > 0.05).astype(float)
-    wake = min(1.0, max(0.0, (0.04 - float(st[latent.NOW][latent.GAIN])) / 0.02)) * min(1.0, float(hit @ w_row))
+    w_row = (vals[:, latent.GAIN] * vals[:, latent.AMP].max(axis=1) > WAKE_AMP_GAIN).astype(float)
+    wake = min(1.0, max(0.0, (WAKE_GAIN_HI - float(st[latent.NOW][latent.GAIN])) / WAKE_GAIN_BAND)) * min(1.0, float(hit @ w_row))
     st[latent.THETA] = st[latent.THETA] * (1.0 - wake) + wake * st[latent.THETA0]
     st[latent.THETA0] *= 1.0 - min(1.0, float(hit.sum()))
     w_ph = wake * np.minimum(hit @ tab[:, latent.SAID][:, latent.PHASE], 1.0)

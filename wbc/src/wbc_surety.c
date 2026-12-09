@@ -23,7 +23,7 @@ double wbc_imp_surety(const wbc_imp_t *k, const wbc_surety_t *s, double prev, do
   const double *y_in = s->y_in, *y = s->y, *fr = s->fr, *a = s->a, *st = s->st, *rot = fr + k->f_rot;
   const double *q = y_in + s->quat_at, *gyro = y_in + s->gyro_at, *acc = y_in + s->accel_at;
   const double  qw = q[0], qx = q[1], qj = q[2], qk = q[3], borne = a[k->a_borne];
-  const double  wide[2] = {0.04, 0.05};
+  const double  wide[2] = {s->wide_along_m, s->wide_across_m};
   double        c[3], v[3], sr[2][3], xi[2], flat[2][2], edge[2], tilt[2], lo[2][2], hi[2][2], up_w[3], r_y[3];
   double        loads[2], w[2], lo_1[2], hi_1[2], lmin[2], hmax[2], b_lo[2], b_hi[2], mid[2], span[2], cap[2];
   double        r_lo[2], r_hi[2], out_xi[2], s_dir[2], u_xy[2], e_vec[2], e3[3], d_xy[2], s_vec[2];
@@ -32,7 +32,7 @@ double wbc_imp_surety(const wbc_imp_t *k, const wbc_surety_t *s, double prev, do
 
   wbc_mv(&k->blas, rot, 3, 3, y + k->y_com, c);
   wbc_mv(&k->blas, rot, 3, 3, y + k->y_vcom, v);
-  om = sqrt(k->g / npmax(c[2] - fr[k->f_floor], 0.3));
+  om = sqrt(k->g / npmax(c[2] - fr[k->f_floor], k->low_m));
   wbc_mm3(&k->blas, y + k->y_sole, 2, rot, 1, &sr[0][0]);
   for (int b = 0; b < 2; b++)
   {
@@ -54,27 +54,30 @@ double wbc_imp_surety(const wbc_imp_t *k, const wbc_surety_t *s, double prev, do
   w_gyro = sqrt(wbc_dot(&k->blas, gyro, 1, gyro, 1, 3));
   wt = npmax(fr[k->f_weight], 1.0);
   k_ax = npmax(st[s->k_to], st[s->k_from]);
-  w_jump = npmin(1.0, npmax(0.0, (k_ax - 15000.0) / 5000.0));
+  w_jump = npmin(1.0, npmax(0.0, (k_ax - s->jump_k_lo_n_m) / s->jump_k_span_n_m));
   for (int b = 0; b < 2; b++)
   {
     loads[b] = npmaximum(y[k->y_load + b], y_in[s->load_at + b]);
-    w[b] = npmaximum(npclip(loads[b] / (0.25 * wt), 0.0, 1.0), w_jump);
+    w[b] = npmaximum(npclip(loads[b] / (s->sole_load_share * wt), 0.0, 1.0), w_jump);
   }
   f_soles = npsum(loads, 2) / wt;
   theta = (isnan(ct) ? tilt_deg(q) : ct) * DEG_TO_RAD_D;
   theta_e = npmax(0.0, theta - npmax(fabs(a[k->a_want]), borne * HALF_PI_D));
   v_norm = sqrt(wbc_dot(&k->blas, v, 1, v, 1, 3));
-  w_ext = npmin(1.0, npmax(0.0, (ap_y / k->g - f_soles) / 0.45))
-          * wbc_exp(((-wbc_sq(w_gyro / 1.2)) - wbc_sq(v_norm / 0.18)) - wbc_quart(theta_e / 0.65));
-  probe = ((0.008 * npmax(0.0, (4.0 * f_soles) * (1.0 - f_soles))) * wbc_exp(-wbc_sq(w_gyro / 0.6)))
-          * wbc_sin((TAU_D * 6.0) * t);
+  w_ext = npmin(1.0, npmax(0.0, (ap_y / k->g - f_soles) / s->ext_share))
+          * wbc_exp(((-wbc_sq(w_gyro / s->ext_gyro_rad_s)) - wbc_sq(v_norm / s->ext_vel_m_s))
+                    - wbc_quart(theta_e / s->ext_tilt_rad));
+  probe = ((s->probe_amp * npmax(0.0, (4.0 * f_soles) * (1.0 - f_soles)))
+           * wbc_exp(-wbc_sq(w_gyro / s->probe_gyro_rad_s)))
+          * wbc_sin((TAU_D * s->probe_hz) * t);
   w_sum = (w[0] + w[1]) + 1e-9;
   w_both = npmin(w[0], w[1]);
   w_air = npmax(npmax(npmax(0.0, 1.0 - s->out[s->held_to_out]), 1.0 - s->out[s->held_out]), w_jump);
   w_prop = npmax(npmax(w_ext, borne), w_air);
   w_stride = npmin(1.0, st[s->gain_now]) * npmin(1.0, npmax(0.0, s->out[s->held_out] - 1.0));
-  w_sup = npmin(1.0, (0.42 + npmax(0.30 * (w[0] + w[1]) + 0.22 * npmax(w[0], w[1]), 0.53 * w_stride)) + 0.55 * w_prop);
-  r_gait = 0.28 * npmin(1.0, st[s->gain_now]);
+  w_sup = npmin(1.0, (s->sup_base + npmax(s->sup_sum * (w[0] + w[1]) + s->sup_max * npmax(w[0], w[1]),
+                                          s->sup_stride * w_stride)) + s->sup_prop * w_prop);
+  r_gait = s->gait_reach_m * npmin(1.0, st[s->gain_now]);
   w_tilt = wbc_hypot(gyro[0], gyro[2]) * (1.0 - borne);
   {
     const wbc_view_t wv = {w, 2, 1}, lov = {&lo[0][0], 2, 1}, hiv = {&hi[0][0], 2, 1};
@@ -91,24 +94,25 @@ double wbc_imp_surety(const wbc_imp_t *k, const wbc_surety_t *s, double prev, do
     hi_1[j] = hi_1[j] / w_sum;
     lmin[j] = npminimum(lo[0][j], lo[1][j]);
     hmax[j] = npmaximum(hi[0][j], hi[1][j]);
-    b_lo[j] = ((1.0 - w_both) * lo_1[j] + w_both * lmin[j]) - w_ext * 0.16;
-    b_hi[j] = ((1.0 - w_both) * hi_1[j] + w_both * hmax[j]) + w_ext * 0.16;
+    b_lo[j] = ((1.0 - w_both) * lo_1[j] + w_both * lmin[j]) - w_ext * s->ext_box_m;
+    b_hi[j] = ((1.0 - w_both) * hi_1[j] + w_both * hmax[j]) + w_ext * s->ext_box_m;
     mid[j] = 0.5 * (b_lo[j] + b_hi[j]);
-    span[j] = npmaximum(0.5 * (b_hi[j] - b_lo[j]), 0.02);
-    cap[j] = w_sup * (0.85 + 0.15 * (span[j] / (span[j] + wide[j])));
+    span[j] = npmaximum(0.5 * (b_hi[j] - b_lo[j]), s->span_min_m);
+    cap[j] = w_sup * (s->cap_base + s->cap_span * (span[j] / (span[j] + wide[j])));
     r_lo[j] = npminimum(b_lo[j], lmin[j] - r_gait);
     r_hi[j] = npmaximum(b_hi[j], hmax[j] + r_gait);
     out_xi[j] = (xi[j] - npclip(xi[j], r_lo[j], r_hi[j])) * (1.0 - w_prop);
-    o = out_xi[j] / 0.24;
-    s_dir[j] = cap[j] * (0.45 + 0.55 * wbc_exp(((-(o * o)) - 0.04 * (vp * vp)) - wbc_sq(0.22 * w_tilt)));
+    o = out_xi[j] / s->xi_scale_m;
+    s_dir[j] = cap[j] * (s->dir_base + s->dir_exp * wbc_exp(((-(o * o)) - s->vel_decay_s2_m2 * (vp * vp))
+                                                            - wbc_sq(s->tilt_rate_s * w_tilt)));
     u_xy[j] = wbc_dot(&k->blas, up_w, 1, rot + 3 * j, 1, 3);
-    e_vec[j] = ((xi[j] - mid[j]) * (1.0 - w_ext) + 0.35 * u_xy[j]) + 0.15 * v[j];
+    e_vec[j] = ((xi[j] - mid[j]) * (1.0 - w_ext) + s->dir_up_m * u_xy[j]) + s->dir_vel_s * v[j];
   }
   e3[0] = e_vec[0];
   e3[1] = e_vec[1];
-  e3[2] = 0.08;
+  e3[2] = s->dir_reg_m;
   h = pyhypot(e3, 3);
-  f_att = wbc_sq(npmax(0.0, 1.0 - wbc_quart(theta_e / 1.20)));
+  f_att = wbc_sq(npmax(0.0, 1.0 - wbc_quart(theta_e / s->att_tilt_rad)));
   for (int j = 0; j < 2; j++)
   {
     d_xy[j] = e_vec[j] / h;
@@ -116,8 +120,8 @@ double wbc_imp_surety(const wbc_imp_t *k, const wbc_surety_t *s, double prev, do
   }
   raw = npsum(s_vec, 2) / 2.0;
   diff = raw - prev;
-  step = npmin(1.0, dt / 0.012) * npmin(diff, 0.0)
-         + (npmin(1.0, dt / 0.12) * npmax(wbc_cube(prev), 0.08 * borne)) * npmax(diff, 0.0);
+  step = npmin(1.0, dt / s->drop_tau_s) * npmin(diff, 0.0)
+         + (npmin(1.0, dt / s->rise_tau_s) * npmax(wbc_cube(prev), s->borne_rise * borne)) * npmax(diff, 0.0);
   vec[0] = s_vec[0];
   vec[1] = s_vec[1];
   vec[2] = d_xy[0];

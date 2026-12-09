@@ -29,7 +29,7 @@ void wbc_pass_heat_load(wbc_heat_t *h, const double *restrict torques, const dou
 void wbc_pass_heat(wbc_heat_t *h, double dt, const double *air, const double *rds, int envelope)
 {
   const double hh = dt * h->haste, amb = h->ambient_c;
-  const int    sub_n = (int)(hh / 0.025) + 1 > 1 ? (int)(hh / 0.025) + 1 : 1;
+  const int    sub_n = (int)(hh / h->substep_s) + 1 > 1 ? (int)(hh / h->substep_s) + 1 : 1;
   const double sub_h = hh / (double)sub_n;
 
   h->at += hh;
@@ -41,15 +41,16 @@ void wbc_pass_heat(wbc_heat_t *h, double dt, const double *air, const double *rd
     const double  board = sq * (h->scale[i] * h->scale[i]);
     const double  dt_sw = npmax(0.0, t[0] - amb);
     const double  rds_k = rds != NULL ? rds[i] : (1.0 + h->rds_alpha * dt_sw) + (h->rds_beta * dt_sw) * dt_sw;
-    const double  air_k = air != NULL ? air[i] : (1.0 + 0.35 * npmin(4.0, h->limb_rad_s[i])) / h->cloth_air[i];
-    const double  rot_for = 1.0 + 0.55 * sqrt(h->krpm[i]);
+    const double  air_k = air != NULL ? air[i]
+                                      : (1.0 + h->limb_air_k * npmin(h->limb_air_max, h->limb_rad_s[i])) / h->cloth_air[i];
+    const double  rot_for = 1.0 + h->rotor_air_k * sqrt(h->krpm[i]);
     const double  fet = (0.5 * board) * h->rds_ohm * rds_k;
     const double  sw_on = (h->gates[i] && !h->shorted[i]) ? 1.0 : 0.0;
     const double  p_sw = 3.0 * fet + h->switching_w * sw_on;
     const double  p_lam = (1.5 * board) * h->shunt_ohm + h->house_w[i];
     const double  p_win = (h->r[i] * sq) * (1.0 + COPPER_TEMPCO_PER_K * npmax(0.0, t[3] - amb));
-    const double  g_la = (0.35 * air_k) / h->lam_k_w[i];
-    const double  g_sa = ((0.65 * air_k) * (1.0 + 0.25 * (rot_for - 1.0))) / h->lam_k_w[i];
+    const double  g_la = (h->lam_air_share * air_k) / h->lam_k_w[i];
+    const double  g_sa = ((h->stator_air_share * air_k) * (1.0 + h->stator_rotor_share * (rot_for - 1.0))) / h->lam_k_w[i];
     const double  g_wa = (air_k * rot_for) / h->win_k_w[i];
     const double *cap4 = h->capacity + 4 * i;
     double        net[4] = {p_sw, p_sw, p_sw, p_sw}, die, cap, used[4], spent;

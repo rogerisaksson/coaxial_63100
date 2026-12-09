@@ -46,6 +46,7 @@ C_TH_J_K = float(_PACK.get('cell_c_th_j_k', 68.0)) * CELLS
 R_TH_K_W = float(_PACK.get('cell_r_th_k_w', 15.0)) / CELLS
 R_TEMP_K = float(_PACK.get('cell_r_temp_k', 2400.0))
 R_SOC_LOW = float(_PACK.get('cell_r_soc_low', 0.85))
+SOC_LOW_KNEE = float(_PACK.get('cell_soc_low_knee', 0.20))
 COULOMB_EFF = float(_PACK.get('cell_coulomb_eff', 0.995))
 
 
@@ -98,8 +99,8 @@ def temp_factor(temp_c):
 
 
 def soc_factor(left):
-    """Low-SoC ohmic resistance multiplier below 20% charge (unity at and above 20%)."""
-    u = max(0.0, (0.20 - float(left)) / 0.20)
+    """Low-SoC ohmic resistance multiplier below `SOC_LOW_KNEE` charge (unity at and above the knee)."""
+    u = max(0.0, (SOC_LOW_KNEE - float(left)) / SOC_LOW_KNEE)
     return 1.0 + R_SOC_LOW * u * u
 
 

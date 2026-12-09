@@ -16,9 +16,10 @@ static double hypot2(double a, double b)
 }
 
 /** machine.senses.touch.against: `tw` less any axis aimed into what the robot felt (`ox`, `oz`). */
-static void against(double ox, double oz, double heading, double along_cos, const double tw[3], double got[3])
+static void against(double ox, double oz, double heading, double along_cos, double felt_ramp_s, const double tw[3],
+                    double got[3])
 {
-  const double rem = hypot2(ox, oz), w = npmin(1.0, rem / 0.10);
+  const double rem = hypot2(ox, oz), w = npmin(1.0, rem / felt_ramp_s);
   const wbc_sc_t at = wbc_sc(heading);
   const double nx = ox / npmax(rem, 1e-9), nz = oz / npmax(rem, 1e-9), sh = at.s, ch = at.c;
   const double cx = sh * nx + ch * nz, cy = ch * nx - sh * nz;
@@ -74,23 +75,27 @@ void wbc_touch_step(const wbc_imp_t *k, const wbc_touch_t *t, const double asked
   state[t->s_felt + 1] = (1.0 - af) * oz_d + (af * t->felt_s) * nz;
   cv = (fx * vel[0] + fz * vel[2]) / npmax(fn * vn, 1e-9);
   drv0 = fabs(out0[k->o_sway + k->drive]);
-  w_opp = ((af * npmin(1.0, npmax(0.0, (t->along_cos - cv) / 0.15))) * npmin(1.0, npmax(0.0, (drv0 - 0.02) / 0.04)))
+  w_opp = ((af * npmin(1.0, npmax(0.0, (t->along_cos - cv) / t->opp_cos_band)))
+           * npmin(1.0, npmax(0.0, (drv0 - t->drv_on) / t->drv_band)))
           * (1.0 - a[k->a_borne]);
   a[k->a_going] = a[k->a_going] * (1.0 - w_opp);
-  against(state[t->s_felt], state[t->s_felt + 1], heading, t->along_cos, asked, tw);
+  against(state[t->s_felt], state[t->s_felt + 1], heading, t->along_cos, t->felt_ramp_s, asked, tw);
   for (int i = 0; i < 3; i++)
   {
     twist[i] = tw_on * tw[i] + (1.0 - tw_on) * twist[i];
   }
-  blocked = tw_on * npmin(1.0, npmax(0.0, (hypot2(asked[0], asked[1]) - hypot2(tw[0], tw[1])) / 0.05));
-  gain_on = npmin(1.0, npmax(0.0, (npmax(t->st[t->st_now_gain], t->st[t->st_to_gain]) - 0.02) / 0.02));
-  hold = gain_on * npmax(npmax(npmax(0.0, state[t->s_hold] - dt), blocked * 0.5), w_opp * t->resume_s);
+  blocked = tw_on * npmin(1.0, npmax(0.0, (hypot2(asked[0], asked[1]) - hypot2(tw[0], tw[1])) / t->blocked_m_s));
+  gain_on = npmin(1.0, npmax(0.0, (npmax(t->st[t->st_now_gain], t->st[t->st_to_gain]) - t->gain_on) / t->gain_band));
+  hold = gain_on * npmax(npmax(npmax(0.0, state[t->s_hold] - dt), blocked * t->blocked_hold_s), w_opp * t->resume_s);
   state[t->s_hold] = hold;
-  u_act = npmin(1.0, hold / 0.01);
-  u_b = npmin(1.0, npmax(0.0, state[t->s_brake] + (2.0 * u_act - 1.0) * (dt / (0.50 * u_act + 0.65 * (1.0 - u_act)))));
+  u_act = npmin(1.0, hold / t->act_ramp_s);
+  u_b = npmin(1.0, npmax(0.0, state[t->s_brake] + (2.0 * u_act - 1.0)
+                                                  * (dt / (t->brake_on_s * u_act + t->brake_off_s * (1.0 - u_act)))));
   need = a[k->a_need] + npmaximum(a[k->a_swings], a[k->a_swings + 1]);
-  u_set = (u_act * npmin(1.0, npmax(0.0, (u_b - 0.95) / 0.05))) * npmin(1.0, npmax(0.0, 1.0 - need / 0.05));
-  u_s = npmin(1.0, npmax(0.0, (state[t->s_stand] + u_set * (dt / 0.40)) - (1.0 - u_act) * (dt / 0.20)));
+  u_set = (u_act * npmin(1.0, npmax(0.0, (u_b - t->set_brake) / t->set_band)))
+          * npmin(1.0, npmax(0.0, 1.0 - need / t->set_need));
+  u_s = npmin(1.0, npmax(0.0, (state[t->s_stand] + u_set * (dt / t->stand_on_s))
+                              - (1.0 - u_act) * (dt / t->stand_off_s)));
   state[t->s_brake] = u_b;
   state[t->s_stand] = u_s;
   turns = out0[k->o_turns];
@@ -100,33 +105,34 @@ void wbc_touch_step(const wbc_imp_t *k, const wbc_touch_t *t, const double asked
     psi[m] = out0[k->o_psi + m];
     beat[m] = wbc_sc(psi[m]);
     z0[m] = out0[k->o_ref + m] - sway[m] * beat[m].s;
-    zb[m] = m == k->axial ? 0.04 : 0.0;
+    zb[m] = m == k->axial ? t->brake_axial : 0.0;
     z_new[m] = ((1.0 - u_b) * z0[m] + (u_b * (1.0 - u_s)) * zb[m]) + (u_b * u_s) * t->rest[t->r_z + m];
     sway_b[m] = 0.0;
   }
-  sway_b[k->lateral] = 0.12 * (1.0 - u_s);
+  sway_b[k->lateral] = t->brake_lateral * (1.0 - u_s);
   sway_b[k->lift] = sway[k->lift] * (1.0 - u_s);
   for (int m = 0; m < n; m++)
   {
     sway_new[m] = (1.0 - u_b) * sway[m] + u_b * sway_b[m];
   }
-  u_drv = npmin(1.0, npmax(0.0, (state[t->s_drv] * (1.0 - w_opp) + (1.0 - u_act) * (dt / 0.65)) - u_act * (dt / 0.50)));
+  u_drv = npmin(1.0, npmax(0.0, (state[t->s_drv] * (1.0 - w_opp) + (1.0 - u_act) * (dt / t->brake_off_s))
+                                - u_act * (dt / t->brake_on_s)));
   state[t->s_drv] = u_drv;
-  sway_new[k->drive] = u_drv * sway[k->drive] + ((1.0 - u_drv) * npmin(sway[k->drive], 0.04)) * (1.0 - u_b);
+  sway_new[k->drive] = u_drv * sway[k->drive] + ((1.0 - u_drv) * npmin(sway[k->drive], t->drv_floor)) * (1.0 - u_b);
   for (int m = 0; m < n; m++)
   {
     sine_new[m] = sway_new[m] * beat[m].s;
     kb[m] = out0[k->o_ks + m];
     db[m] = out0[k->o_ds + m];
   }
-  kb[k->axial] = 3000.0;
-  kb[k->lateral] = 3000.0;
+  kb[k->axial] = t->brake_k_axial_n_m;
+  kb[k->lateral] = t->brake_k_lat_n_m;
   kb[k->sagittal] = 0.0;
-  kb[k->rock] = 2400.0;
-  db[k->axial] = 800.0;
-  db[k->lateral] = 600.0;
-  db[k->sagittal] = 260.0;
-  db[k->rock] = 240.0;
+  kb[k->rock] = t->brake_k_rock_n_m;
+  db[k->axial] = t->brake_d_axial_n_s_m;
+  db[k->lateral] = t->brake_d_lat_n_s_m;
+  db[k->sagittal] = t->brake_d_sag_n_s_m;
+  db[k->rock] = t->brake_d_rock_n_s_m;
   for (int m = 0; m < n; m++)
   {
     out[k->o_ref + m] = z_new[m] + sine_new[m];
@@ -173,7 +179,7 @@ void wbc_touch_step(const wbc_imp_t *k, const wbc_touch_t *t, const double asked
     double edge[2];
 
     up[s] = npminimum(t->y[k->y_lowest + s], lowest[s]) - floors[s];
-    w_up[s] = npclip((up[s] - t->edge_m) / 0.004, 0.0, 1.0) * npmaximum(up[s], 0.0);
+    w_up[s] = npclip((up[s] - t->edge_m) / t->edge_ramp_m, 0.0, 1.0) * npmaximum(up[s], 0.0);
     for (int j = 0; j < 2; j++)
     {
       const double *p = pushed[s][j];

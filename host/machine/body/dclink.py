@@ -237,7 +237,7 @@ def step(link, tau, qvel, vadr, dt):
     g_bus, j_bus, dj_bus, coeffs = _tree_backward(link, i_mot, i_sink, zero, dt, inv_dt)
     t_k = np.maximum(temp_c + KELVIN_AT_ZERO_C, battery.TEMP_MIN_K)
     ft = libm.exp(battery.R_TEMP_K * (1.0 / t_k - 1.0 / battery.TEMP_REF_K))
-    u_low = np.maximum(0.0, (0.20 - left) / 0.20)
+    u_low = np.maximum(0.0, (battery.SOC_LOW_KNEE - left) / battery.SOC_LOW_KNEE)
     r_eff = (PACK_OHM * ft) * (1.0 + battery.R_SOC_LOW * (u_low * u_low))
     r1_eff, r2_eff = battery.R1_OHM * ft, battery.R2_OHM * ft
     rest = FOOT_V + link['slope'] @ np.minimum(np.maximum(left - link['knot'], 0.0), link['span'])
@@ -260,7 +260,7 @@ def step(link, tau, qvel, vadr, dt):
     temp_new = t_eq + a_th * (temp_c - t_eq)
     t_k_next = np.maximum(temp_new + KELVIN_AT_ZERO_C, battery.TEMP_MIN_K)
     ft_next = libm.exp(battery.R_TEMP_K * (1.0 / t_k_next - 1.0 / battery.TEMP_REF_K))
-    u_low_next = np.maximum(0.0, (0.20 - left_new) / 0.20)
+    u_low_next = np.maximum(0.0, (battery.SOC_LOW_KNEE - left_new) / battery.SOC_LOW_KNEE)
     r_next = (PACK_OHM * ft_next) * (1.0 + battery.R_SOC_LOW * (u_low_next * u_low_next))
     link['v'][()], link['left'][()], link['i_pack'][()] = v_new, left_new, drawn
     link['v_rc1'][()], link['v_rc2'][()], link['v_hyst'][()] = v_rc1_new, v_rc2_new, v_hyst_new

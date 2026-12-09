@@ -120,30 +120,7 @@ void wbc_imp_ask(const wbc_imp_t *k, const double *out, const double *y, const d
   lat0 = s.ref[k->lateral] - sway[k->lateral] * wbc_sin(psi[k->lateral]);
   wbc_imp_beat(k, sway[k->drive], psi[k->drive], sway[k->lateral], psi[k->lateral], turns, a + k->a_swings,
                a[k->a_need], a + k->a_lead, a + k->a_split, begun, stood, phi_w, gone, lat0, &stepping, &way, &swung, sweep, phi, on, off, u, flying);
-  {
-    const double gap = a[k->a_split] - a[k->a_split + 1], pi2 = TAU_D, ad = fabs(asked[k->drive]), st = k->stirs;
-    const double half = 0.5 * (gap - pi2 * rint(gap / pi2)), relax = npmin(1.0, (turns * fr[k->f_dt]) / pi2);
-    const double idle = (double)(npmax(was[0], was[1]) < 0.5);
-    const double fresh = ((still * (1.0 - npclip(sqrt(wbc_dot(&k->blas, out + k->o_rate, 1, out + k->o_rate, 1, n)) / k->tiny, 0.0, 1.0)))
-                          * (double)(a[k->a_need] > 0.5)) * idle;
-    const double side = (double)((npmin(stood[0], stood[1]) > 0.5) && (idle > 0.5) && (fabs(sway[k->drive]) < 0.5 * st)
-                                 && (ad > k->tiny) && (ad < 4.0 * st) && (fabs(lat0) > 0.1 * st));
-    const double k0 = k->limbs[0] * beyond[1] - k->tiny * y[k->y_load], k1 = k->limbs[1] * beyond[1] - k->tiny * y[k->y_load + 1];
-    double       sf = 0.0, ss = 0.0;
-
-    for (int b = 0; b < 2; b++)
-    {
-      const double t0 = (-1.05 * phi_w) - phi[b], pk = (b != 0) ? (double)(k1 > k0) : (double)(k0 >= k1);
-
-      sf += pk * npmod(-phi_w - phi[b], pi2);
-      ss += (double)(k->limbs[b] * lat0 > 0.0) * (t0 - pi2 * rint(t0 / pi2));
-    }
-    for (int b = 0; b < 2; b++)
-    {
-      a[k->a_split + b] = (a[k->a_split + b] + (fresh * (0.0 + sf) + ((1.0 - fresh) * side) * (0.0 + ss)))
-                          - (((1.0 - gone) * (half * k->limbs[b])) * relax);
-    }
-  }
+  wbc_imp_split(k, out, y, fr, a, stood, was, still, gone, lat0, beyond, phi, phi_w);
   a[k->a_swings] = off[0];
   a[k->a_swings + 1] = off[1];
   for (int m = 0; m < n; m++)
@@ -194,10 +171,11 @@ void wbc_imp_ask(const wbc_imp_t *k, const double *out, const double *y, const d
   pace = cruise * (double)(fabs(asked[k->drive]) > k->tiny);
   lat_dc = stepping * lat0;
   {
-    const double closing_l = npclip(rest[1] - xi[1], -0.25 * k->reach_m, 0.25 * k->reach_m)
+    const double closing_l = npclip(rest[1] - xi[1], (-k->rest_lat_reach_share) * k->reach_m,
+                                    k->rest_lat_reach_share * k->reach_m)
                              * (npmax(turns, k->tiny) / PI_D);
 
-    across = 2.5 * lat_dc + resting * (closing_l - 2.5 * lat_dc);
+    across = k->across_gain * lat_dc + resting * (closing_l - k->across_gain * lat_dc);
   }
   /* still, the robot's head's speed past its centre of mass's, shrunk where it is small,
      and the robot's height's spring lifted by what its speed off its rhythm's asks
@@ -205,7 +183,8 @@ void wbc_imp_ask(const wbc_imp_t *k, const double *out, const double *y, const d
   {
     const double dv2 = wbc_sq((v[0] - cruise) - k->half_m * s.rate[k->sagittal])
                        + wbc_sq((v[1] - across) - fr[k->f_w0] * s.rate[k->lateral]);
-    const double lift = npclip(((0.5 * dv2) * ((dv2 * dv2) / ((dv2 * dv2) + 0.02))) / (k->g * k->axial_m), 0.0, 0.25);
+    const double lift = npclip(((0.5 * dv2) * ((dv2 * dv2) / ((dv2 * dv2) + k->dv2_reg))) / (k->g * k->axial_m),
+                               0.0, k->lift_cap);
 
     const double hold[3] = {1.0 - gone, 1.0 - gone, 1.0};
 
@@ -216,7 +195,7 @@ void wbc_imp_ask(const wbc_imp_t *k, const double *out, const double *y, const d
     {
       const double sq = dvh[i] * dvh[i], dvh4 = sq * sq;
 
-      dvh[i] = (((((0.5 * still) * (1.0 - propped)) * hold[i]) * dvh[i]) * dvh4) / (dvh4 + 0.02);
+      dvh[i] = (((((0.5 * still) * (1.0 - propped)) * hold[i]) * dvh[i]) * dvh4) / (dvh4 + k->dvh_reg);
     }
     for (int m = 0; m < n; m++)
     {

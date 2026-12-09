@@ -64,6 +64,11 @@ AMBIENT_C, HASTE = float(_env['ambient_c']), _TH['haste']
 #: back TRIP_RECOVER_PER_S a heat second.
 THROTTLE_AT, LOOKAHEAD_S, RECOVER_PER_S = _TH['throttle_at'], _TH['lookahead_s'], _TH['recover_per_s']
 TRIP_MARGIN, TRIP_RECOVER_PER_S = _TH['trip_margin'], _TH['trip_recover_per_s']
+SUBSTEP_S, COOLING_SUBSTEP_S = _TH['substep_s'], _TH['cooling_substep_s']
+LIMB_AIR_K, LIMB_AIR_MAX_RAD_S, ROTOR_AIR_K = _TH['limb_air_k'], _TH['limb_air_max_rad_s'], _TH['rotor_air_k']
+LAM_AIR_SHARE, STATOR_AIR_SHARE, STATOR_ROTOR_SHARE = (
+    _TH['lam_air_share'], _TH['stator_air_share'], _TH['stator_rotor_share'])
+WINDING_STATOR_SHARE, WINDING_STATOR_MIN_K_W = _TH['winding_stator_share'], _TH['winding_stator_min_k_w']
 
 #: The status word: the gates on, the phases shorted, and the worst node's index above
 #: WORST_SHIFT.
@@ -115,7 +120,7 @@ class Heat:
         self._cloth_air = np.asarray(self.cloth_air, float)
         self._r = np.asarray(self.r, float)
         self._g_ls = 1.0 / np.asarray(self.mount_k_w, float)
-        self._g_ws = 1.0 / np.maximum(0.15, 0.35 * np.asarray(self.winding_k_w, float))
+        self._g_ws = 1.0 / np.maximum(WINDING_STATOR_MIN_K_W, WINDING_STATOR_SHARE * np.asarray(self.winding_k_w, float))
         self._lam_k_w = np.asarray(self.laminate_k_w, float)
         self._win_k_w = np.asarray(self.winding_k_w, float)
         self._cap = np.asarray(self.capacity, float).reshape(n, len(NODES))
@@ -126,7 +131,10 @@ class Heat:
                                  rds_beta=RDS_BETA, shunt_ohm=SHUNT_OHM, switching_w=self.switching_w,
                                  into_k_w=INTO_K_W, rth_jc=RTH_JC, lookahead_s=LOOKAHEAD_S, throttle_at=THROTTLE_AT,
                                  recover_per_s=RECOVER_PER_S, trip_margin=TRIP_MARGIN,
-                                 trip_recover_per_s=TRIP_RECOVER_PER_S, tj_max_c=TJ_MAX_C)
+                                 trip_recover_per_s=TRIP_RECOVER_PER_S, tj_max_c=TJ_MAX_C,
+                                 substep_s=SUBSTEP_S, limb_air_k=LIMB_AIR_K, limb_air_max=LIMB_AIR_MAX_RAD_S,
+                                 rotor_air_k=ROTOR_AIR_K, lam_air_share=LAM_AIR_SHARE,
+                                 stator_air_share=STATOR_AIR_SHARE, stator_rotor_share=STATOR_ROTOR_SHARE)
         for name, a in (('kt', self._kt), ('scale', self._scale), ('ratio_k', self._ratio_k),
                         ('cloth_air', self._cloth_air), ('r', self._r), ('g_ls', self._g_ls), ('g_ws', self._g_ws),
                         ('lam_k_w', self._lam_k_w), ('win_k_w', self._win_k_w), ('capacity', self._cap),
@@ -244,8 +252,8 @@ def held(joint, volts=None):
     rds_ohm, shunt_ohm, house_w = float(inv['rds_ohm']), float(inv['shunt_ohm']), float(inv['housekeeping_w'])
     ceiling_c = tuple(float(x) for x in inv['ceiling_c'])
     g_ls = 1.0 / mount_k_w
-    g_ws = 1.0 / max(0.15, 0.35 * winding_k_w)
-    g_la, g_sa, g_wa = 0.35 / laminate_k_w, 0.65 / laminate_k_w, 1.0 / winding_k_w
+    g_ws = 1.0 / max(WINDING_STATOR_MIN_K_W, WINDING_STATOR_SHARE * winding_k_w)
+    g_la, g_sa, g_wa = LAM_AIR_SHARE / laminate_k_w, STATOR_AIR_SHARE / laminate_k_w, 1.0 / winding_k_w
 
     def spent(torque):
         amps = torque / kt
@@ -333,7 +341,7 @@ def step_cooling(state, switch_watts, shunt_watts, dt, airspeed_m_s=0.0, cooling
     t_sh = float(state.get('shunts_c', amb))
     t_sink = float(state.get('sink_c', amb))
     p_sw, p_sh = max(0.0, float(switch_watts)), max(0.0, float(shunt_watts))
-    sub_n = max(1, int((float(dt) + 0.049999) / 0.05))
+    sub_n = max(1, int((float(dt) + (COOLING_SUBSTEP_S - 1e-6)) / COOLING_SUBSTEP_S))
     sub_dt = max(1e-9, float(dt) / sub_n)
     a_sw, a_sh = sub_dt / (c_sw * r_sw), sub_dt / (c_sh * r_sh)
     g_sw, g_sh = 1.0 / (r_sw * (1.0 + a_sw)), 1.0 / (r_sh * (1.0 + a_sh))

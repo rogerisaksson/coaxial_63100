@@ -13,17 +13,17 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 
 import numpy as np
 
+from machine.body import gait
 from machine.law import modal, se2
 from machine.stack import wbc
 
-#: The tuck's posture, rad, and its lean along (AX) and across (LAT) the robot's surety's direction.
-TUCK = {'spine': 0.45, 'neck': 0.35, 'left_hip_roll': 0.12, 'right_hip_roll': -0.12,
-        'left_hip': -1.05, 'right_hip': -1.05, 'left_knee': 1.45, 'right_knee': 1.45,
-        'left_ankle': -0.45, 'right_ankle': -0.45, 'left_shoulder': 0.80, 'right_shoulder': 0.80,
-        'left_elbow': 0.65, 'right_elbow': 0.65}
-AX = {'spine': -0.25, 'neck': -0.20, 'left_shoulder': 0.65, 'right_shoulder': 0.65,
-      'left_elbow': -0.40, 'right_elbow': -0.40}
-LAT = {'left_shoulder_roll': 0.45, 'right_shoulder_roll': 0.45, 'left_hip_roll': 0.15, 'right_hip_roll': 0.15}
+#: Compiled brace thresholds, gains and tuck posture rows (`[gait.brace]`, `compile_laws`).
+B = gait.table('brace')
+TUCK, AX, LAT = gait.table('brace_tuck'), gait.table('brace_ax'), gait.table('brace_lat')
+FALL_ACC_M_S2 = B['fall_acc_m_s2']
+TUCK_KP_X, TUCK_KD_X, TUCK_QDD = B['tuck_kp_x'], B['tuck_kd_x'], B['tuck_qdd_rad_s2']
+CV_KP_X, CV_HOP_KP_X = B['cv_kp_x'], B['cv_hop_kp_x']
+CV_KD_X, CV_HOP_KD_X, CV_QDD = B['cv_kd_x'], B['cv_hop_kd_x'], B['cv_qdd_rad_s2']
 
 
 def sured(imp, posture, dq, brace, sw, bw, d_ax, d_lat):
@@ -39,7 +39,7 @@ def sured(imp, posture, dq, brace, sw, bw, d_ax, d_lat):
     imp[modal.FOLD] *= sw
     imp[modal.FOLD_RATE] *= sw
     imp[modal.STRIDES] *= sw
-    imp[modal.COM_ACC] = np.stack([sw * imp[modal.COM_ACC][0], sw * imp[modal.COM_ACC][1] - bw * 2.5,
+    imp[modal.COM_ACC] = np.stack([sw * imp[modal.COM_ACC][0], sw * imp[modal.COM_ACC][1] - bw * FALL_ACC_M_S2,
                                    sw * imp[modal.COM_ACC][2]])
     return sw * (posture + dq) + bw * (np.stack([1.0, d_ax, d_lat]) @ brace)
 
@@ -61,13 +61,14 @@ def braced(M, Ms, q, v, h, posture, qacc, tau, over, sw, bw, d_ax, d_lat, w_hop,
     `cv` (dofs `acv`) held to their `posture` as far as `w_up` through the solve's `Ms`; its
     drives' inertia and its `legs`' stiffness off `free_kp` by their `stance`."""
     q_brace = np.array([1.0, d_ax, d_lat]) @ brace
-    qdd_br = np.clip(3.5 * wbc.POSTURE_KD[0] * (q_brace - q) - 1.8 * wbc.POSTURE_KD[1] * v[act], -180.0, 180.0)
+    qdd_br = np.clip(TUCK_KP_X * wbc.POSTURE_KD[0] * (q_brace - q) - TUCK_KD_X * wbc.POSTURE_KD[1] * v[act],
+                     -TUCK_QDD, TUCK_QDD)
     tau_br = np.clip(M[act, :][:, act] @ qdd_br + M[act, :6] @ qacc[:6] + h[act], -clamp, clamp)
     qacc[act] = sw * qacc[act] + bw * qdd_br
     tau[:] = sw * tau + bw * tau_br
-    kp_cv = np.array([3.2, 3.2, 1.0 + 2.2 * w_hop, 1.0 + 2.2 * w_hop]) * wbc.POSTURE_KD[0]
-    kd_cv = np.array([1.8, 1.8, 1.0 + 0.8 * w_hop, 1.0 + 0.8 * w_hop]) * wbc.POSTURE_KD[1]
-    qdd_cv = np.clip(kp_cv * (posture[cv] - q[cv]) - kd_cv * v[acv], -130.0, 130.0)
+    kp_cv = np.array([CV_KP_X, CV_KP_X, 1.0 + CV_HOP_KP_X * w_hop, 1.0 + CV_HOP_KP_X * w_hop]) * wbc.POSTURE_KD[0]
+    kd_cv = np.array([CV_KD_X, CV_KD_X, 1.0 + CV_HOP_KD_X * w_hop, 1.0 + CV_HOP_KD_X * w_hop]) * wbc.POSTURE_KD[1]
+    qdd_cv = np.clip(kp_cv * (posture[cv] - q[cv]) - kd_cv * v[acv], -CV_QDD, CV_QDD)
     tau_cv = Ms[acv, :][:, acv] @ qdd_cv + Ms[acv, :6] @ qacc[:6] + h[acv]
     qacc[acv] += w_up * (qdd_cv - qacc[acv])
     tau[cv] += w_up * (tau_cv - tau[cv])

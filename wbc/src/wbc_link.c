@@ -4,6 +4,7 @@
 #include "wbc_world.h"
 #include "wbc_libm.h"
 #include "wbc_np.h"
+#include "board_units.h"
 
 #include <math.h>
 
@@ -96,9 +97,9 @@ static double solve_battery(wbc_steps_t *s, double rest, double sink, double g_b
   const double left = s->link_left[0], v_rc1 = s->link_v_rc1[0], v_rc2 = s->link_v_rc2[0];
   const double v_hyst = s->link_v_hyst[0], temp_c = s->link_temp_c[0], i_pack_prev = s->link_i_pack[0];
   const double dt = s->step_s, inv_dt = 1.0 / dt;
-  const double t_k = npmaximum(temp_c + 273.15, s->temp_min_k);
+  const double t_k = npmaximum(temp_c + KELVIN_AT_ZERO_C_D, s->temp_min_k);
   const double ft = wbc_exp(s->r_temp_k * (1.0 / t_k - 1.0 / s->temp_ref_k));
-  const double u_low = npmaximum(0.0, (0.20 - left) / 0.20);
+  const double u_low = npmaximum(0.0, (s->soc_low_knee - left) / s->soc_low_knee);
   const double r_eff = (s->pack_ohm * ft) * (1.0 + s->r_soc_low * (u_low * u_low));
   const double r1_eff = s->r1_ohm * ft, r2_eff = s->r2_ohm * ft;
   const double emf = ((rest - v_rc1) - v_rc2) - v_hyst;
@@ -119,9 +120,9 @@ static double solve_battery(wbc_steps_t *s, double rest, double sink, double g_b
   const double a_th = wbc_exp(-dt / (s->r_th_k_w * s->c_th_j_k));
   const double t_eq = s->ambient_c + p_heat * s->r_th_k_w;
   const double temp_new = t_eq + a_th * (temp_c - t_eq);
-  const double t_k_next = npmaximum(temp_new + 273.15, s->temp_min_k);
+  const double t_k_next = npmaximum(temp_new + KELVIN_AT_ZERO_C_D, s->temp_min_k);
   const double ft_next = wbc_exp(s->r_temp_k * (1.0 / t_k_next - 1.0 / s->temp_ref_k));
-  const double u_low_next = npmaximum(0.0, (0.20 - left_new) / 0.20);
+  const double u_low_next = npmaximum(0.0, (s->soc_low_knee - left_new) / s->soc_low_knee);
   const double r_next = (s->pack_ohm * ft_next) * (1.0 + s->r_soc_low * (u_low_next * u_low_next));
 
   s->link_v[0] = v_new;

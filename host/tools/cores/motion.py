@@ -74,7 +74,18 @@ def _doubles():
             ('reach_m_s', stride.REACH_M_S), ('reach_s', stride.REACH_S), ('flat_k', stride.FLAT_K),
             ('heel_rad', stride.HEEL_RAD), ('heel_rad_s', stride.HEEL_RAD_S), ('dip_m', stride.DIP_M),
             ('edge_rad', stride.EDGE_RAD), ('fold_rad', stride.FOLD_RAD), ('heel_up', stride.HEEL_UP),
-            ('sea_roll', stride.SEA_ROLL), ('map_k', float(modal.MAP_K)))
+            ('sea_roll', stride.SEA_ROLL), ('map_k', float(modal.MAP_K)),
+            ('side_hold_drive_x', stride.SIDE_HOLD_DRIVE_X), ('side_hold_lat_x', stride.SIDE_HOLD_LAT_X),
+            ('first_drive_x', stride.FIRST_DRIVE_X), ('first_asked_x', stride.FIRST_ASKED_X),
+            ('first_lat_x', stride.FIRST_LAT_X), ('first_turn_x', stride.FIRST_TURN_X),
+            ('led_min_m', stride.LED_MIN_M), ('lat_lead_k', stride.LAT_LEAD_K),
+            ('lat_led_lo_m', stride.LAT_LED_LO_M), ('lat_led_hi_m', stride.LAT_LED_HI_M),
+            ('side_thresh_m_s', stride.SIDE_THRESH_M_S), ('side_sea_m_s', stride.SIDE_SEA_M_S),
+            ('side_cruise_m_s', stride.SIDE_CRUISE_M_S), ('side_ramp_m_s', stride.SIDE_RAMP_M_S),
+            ('across_gain', imp.ACROSS_GAIN), ('dv2_reg', imp.DV2_REG),
+            ('lift_cap', imp.LIFT_CAP), ('dvh_reg', imp.DVH_REG),
+            ('rest_lat_reach_share', imp.REST_LAT_REACH_SHARE), ('hspin_reg', posed.HSPIN_REG),
+            ('trunk_turn_gain', posed.TRUNK_TURN_GAIN))
 
 
 @functools.lru_cache(maxsize=None)

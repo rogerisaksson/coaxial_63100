@@ -12,7 +12,7 @@ import numpy as np
 from machine import libm
 from machine.stack import qp
 from machine.stack.rounds import CONE, COS16, GROW_N, NU, ROOM, YAW_M, taken
-from machine.stack.wbc import MU, G
+from machine.stack.wbc import LOOP, MU, G
 
 #: Striding, a standing sole's wrench kept in the projection's metric, of its share of the robot's weight:
 #: its soles pushed against each other change its motion by nothing; unkept the faces were met
@@ -24,7 +24,7 @@ from machine.stack.wbc import MU, G
 #: left; their wrenches kept at the rows' unbounded answer instead, the robot was laid off its bed's side and leant
 #: in a turn's single support); a sliding contact's push kept near what it bears, its friction given (unkept, the
 #: step let it go to be rid of its friction).
-W_KEEP = 3.0
+W_KEEP = LOOP['w_keep']
 #: A solve with no answer is solved again with this share of its largest diagonal on its free unknowns:
 #: falling on a ramp, two bearing points 16 mm apart left the rounds' matrix rank 21 of 27 (cond 2.9e19),
 #: their split said by no row, and the solve raised.

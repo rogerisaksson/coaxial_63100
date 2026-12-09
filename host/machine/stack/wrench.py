@@ -24,21 +24,20 @@ from machine.stack.pressed import W_STILL, patches
 from machine.stack.rounds import DRIVEN, KNEES, LEGS, MOMENT, NU, ROOM, UPPER
 from machine.stack.shrunk import box, overloaded, paired, paired_limit, paired_shrunk
 from machine.stack.within import W_KEEP, within
-from machine.stack.wbc import CONTACT_K, HEIGHT_BAND, HELD_K, MOMENTUM_K, MU, POSTURE_KD, SWING_KD, TURN_KD, G, turn_error
+from machine.stack.wbc import CONTACT_K, HEIGHT_BAND, HELD_K, LOOP, MOMENTUM_K, MU, POSTURE_KD, SWING_KD, TURN_KD, G, turn_error
 
 
-#: A leg's solve's damping: at 1e-3 a swung leg straight at the knee was asked 17 000 rad/s^2, at 0.05
+#: A leg's solve's damping (`[gait.loop]`): at 1e-3 a swung leg straight at the knee was asked 17 000 rad/s^2, at 0.05
 #: the robot left the floor 8 mm where 20.
-DAMP = 0.02
-#: The rows' weights. The robot's centre of mass along the floor, m/s^2, all but exact - sat (`ask['sat']`) as the
-#: robot's turns', its balance its trunk's and hips' (`xform-balance-biped-to-seated`): all but exact
-#: there its trunk could not come to its pitch without moving it, and sat back 30-50 deg, the robot's spine
-#: flexed 50 deg where its aim was -7 -; the turns and a swinging sole, rad/s^2 and m/s^2 - the sole at a third of the
-#: turns the walk fell at its 7th step -; the robot's standing knees' posture, rad/s^2 - at 1, 60 N felled its
-#: 2 times of 8 -; the posture, its height, its angular momentum (N m), a swinging knee's fold, a
-#: buffer; a wrench's parts in shares of its weight, a sole's acceleration left alone, a pinned part.
-W_COM, W_TURN, W_SWING, W_KNEE, W_POSTURE, W_HEIGHT, W_MOMENT = 1000.0, 30.0, 30.0, 3.0, 1.0, 1.0, 0.3
-W_FOLD, W_STOP, W_PART, W_AIR, W_PIN = 3.0, 30.0, 0.1, 1e-3, 1e5
+DAMP = LOOP['damp']
+#: The rows' weights (`[gait.loop]`). The robot's centre of mass along the floor, m/s^2, all but exact - sat
+#: (`ask['sat']`) as the robot's turns', its balance its trunk's and hips' (`xform-balance-biped-to-seated`):
+#: the turns and a swinging sole, rad/s^2 and m/s^2; the robot's standing knees' posture, rad/s^2; the posture,
+#: its height, its angular momentum (N m), a swinging knee's fold, a buffer; a wrench's parts in shares of its
+#: weight, a sole's acceleration left alone, a pinned part.
+W_COM, W_TURN, W_SWING, W_KNEE, W_POSTURE, W_HEIGHT, W_MOMENT = (
+    LOOP[k] for k in ('w_com', 'w_turn', 'w_swing', 'w_knee', 'w_posture', 'w_height', 'w_moment'))
+W_FOLD, W_STOP, W_PART, W_AIR, W_PIN = (LOOP[k] for k in ('w_fold', 'w_stop', 'w_part', 'w_air', 'w_pin'))
 #: The robot's rows' groups in the order they are laid: what `got['rows_free']` tells each one's weighted
 #: residual by.
 GROUPS = ('com', 'height', 'turns', 'posture', 'swing', 'knee', 'fold', 'stop', 'momentum', 'spare')

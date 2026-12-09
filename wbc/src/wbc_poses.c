@@ -27,7 +27,7 @@ void wbc_imp_poses(const wbc_imp_t *k, const double *out, const double *y, const
 
     for (int r = 0; r < 3; r++)
     {
-      const double sq = dwh[r] * dwh[r], dwh4 = sq * sq, shrunk = (dwh[r] * dwh4) / (dwh4 + 0.04);
+      const double sq = dwh[r] * dwh[r], dwh4 = sq * sq, shrunk = (dwh[r] * dwh4) / (dwh4 + k->hspin_reg);
 
       for (int b = 0; b < 2; b++)
       {
@@ -40,7 +40,7 @@ void wbc_imp_poses(const wbc_imp_t *k, const double *out, const double *y, const
   {
     const double p = k->pelvis[b];
     const double aim[3] = {fr[k->f_pitch0 + b] + k->pitch_rad * s->ref[k->pitch], (p * k->list_rad) * s->ref[k->list],
-                           k->turn_rad * (p * s->ref[k->turn] + ((1.0 - p) * 1.10) * turn_dc)};
+                           k->turn_rad * (p * s->ref[k->turn] + ((1.0 - p) * k->trunk_turn_gain) * turn_dc)};
     const double rate[3] = {k->pitch_rad * s->rate[k->pitch] + 0.0 * p, (p * k->list_rad) * s->rate[k->list],
                             (p * k->turn_rad) * s->rate[k->turn]};
     const double acc[3] = {k->pitch_rad * s->acc[k->pitch] + 0.0 * p, (p * k->list_rad) * s->acc[k->list],

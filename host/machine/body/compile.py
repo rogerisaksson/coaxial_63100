@@ -8,7 +8,7 @@ from math import acos, asin, atan2, cos, degrees, dist, hypot, isnan, pi, radian
 import os
 from typing import Any
 
-from machine.body import build, carried, drives, figure, looped, mechatronics
+from machine.body import build, carried, compile_laws, drives, figure, looped, mechatronics
 from machine.solver import loops
 
 _ENV, _BUILD, _LIB = mechatronics.environment(), mechatronics.robot(), mechatronics.library()
@@ -313,7 +313,7 @@ def _gait(st):
     walk_hz = round(0.5 * (w0 / pi + f_sw) * s_t, 2) / s_t
     walk_v = round(0.40 * sqrt(G_M_S2 * (st['h0'] - figure.HIP_DROP) / s_l), 2) * s_t
     run_v = round(sqrt(0.24) * v0 / s_t, 2) * s_t
-    loop_g = _loop_gait(v0, w_task, w_eso)
+    loop_g = {**_loop_gait(v0, w_task, w_eso), **compile_laws.wrench_loop(st, s_l)}
     k_task = loop_g['turn_1_s2']
     limb_k, poise_margin = 4.0 * k_task, 0.40 * figure.SOLE_HALF
     modes_g = _modes_gait(st, k_task, limb_k, poise_margin, loop_g['mu'])
@@ -330,6 +330,7 @@ def _gait(st):
         'land_short_m': round(leg_m - _knee_chord(2.0 * figure.STAND_KNEE), 3),
         **_standing_jump(),
     }
+    brace_tuck, brace_ax, brace_lat = compile_laws.brace_poses()
     return {
         'leg_m': leg_m, 'mass_kg': mass_kg, 'leg_kg': st['leg'][0],
         'modes': modes_g, 'rhythm': rhythm_g,
@@ -349,16 +350,24 @@ def _gait(st):
                       'going_s': round(t0 / s_t, 2) * s_t,
                       'ahead': 0.15, 'yaw_1_s': 0.5 * w_eso, 'throw_m_s2': throw_acc,
                       'low_m': round((figure.SHANK - figure.ANKLE_H - figure.PAD_M) / s_l, 2) * s_l,
-                      'low_leg': 0.5, 'prop_on': 0.15},
+                      'low_leg': 0.5, 'prop_on': 0.15, **compile_laws.impedance_extra()},
         'loop': loop_g, 'leap': leap,
-        'stride': _stride_gait(leg_m, v0, w_l, limb_k, walk_v, walk_hz, f_sw, fold_rad,
-                               loop_g['mu'], w_eso, modes_g, rhythm_g, s_t),
+        'stride': {**_stride_gait(leg_m, v0, w_l, limb_k, walk_v, walk_hz, f_sw, fold_rad,
+                                  loop_g['mu'], w_eso, modes_g, rhythm_g, s_t),
+                   **compile_laws.stride_extra(s_l, s_t)},
         'twist': _twist_gait(v0, w_l, w0, walk_v, run_v, walk_hz, s_t),
+        'surety': compile_laws.surety_gait(s_l, s_t),
+        'touch': compile_laws.touch_gait(s_l, s_t),
+        'brace': compile_laws.brace_gait(s_l),
+        'brace_tuck': brace_tuck, 'brace_ax': brace_ax, 'brace_lat': brace_lat,
+        'waits': compile_laws.waits_gait(s_t),
+        'drives': compile_laws.drives_gait(drives, s_l, s_t),
+        'se2': compile_laws.se2_gait(s_t),
     }
 
 
 def _core() -> dict[str, Any]:
-    srcs = mechatronics.body_sources() + (__file__, _TAKES_NPZ)
+    srcs = mechatronics.body_sources() + (__file__, compile_laws.__file__, _TAKES_NPZ)
 
     def build_core():
         st = _subtrees()

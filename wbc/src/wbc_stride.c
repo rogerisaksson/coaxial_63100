@@ -196,8 +196,8 @@ void wbc_imp_beat(const wbc_imp_t *k, double drive, double psi, double sway, dou
   {
     /* or from where the other came down, standing in the last FALL_U of its swing (stride.beat) */
     const double other = ((stood[1 - b] * was[1 - b]) * (double)(u[1 - b] > 1.0 - k->fall_u)) * (double)(u[1 - b] < 1.0);
-    const double side_hold = (((((k->sea_roll * (double)(fabs(drive) < 10.0 * k->stirs))
-                                 * (double)(fabs(lat) > 0.1 * k->stirs))
+    const double side_hold = (((((k->sea_roll * (double)(fabs(drive) < k->side_hold_drive_x * k->stirs))
+                                 * (double)(fabs(lat) > k->side_hold_lat_x * k->stirs))
                                 * stood[b]) * stood[1 - b]) * was[b])
                              * (double)(phi[b] > (phi_w - PI_D) - 0.5 * phi_w) * (double)(phi[b] <= phi_w - PI_D);
     const double came = npmax(other, side_hold) * (double)(u[b] <= 0.0);
@@ -249,10 +249,10 @@ void wbc_imp_meets(const wbc_imp_t *k, const double xi[2], const double c[3], co
                    double apart, const double planted[2], const double rest[2], double on, double meet[2][2])
 {
   const double step_s = PI_D / npmax(turns, k->tiny), grown = wbc_exp(om * step_s);
-  const double led = k->leads * npmax((xi[0] - c[0]) - cruise / om, -0.04), s_ac = npsign(across);
-  const double led_lat = s_ac * npclip(s_ac * (xi[1] - c[1]) - (1.35 * fabs(across)) / om, -0.052, 0.042);
-  const double thresh = 0.07 - (0.06 * k->sea_roll) * (1.0 - npclip(fabs(cruise) / 0.05, 0.0, 1.0));
-  const double w_side = (1.0 - on) * npclip((fabs(across) - thresh) / 0.03, 0.0, 1.0);
+  const double led = k->leads * npmax((xi[0] - c[0]) - cruise / om, -k->led_min_m), s_ac = npsign(across);
+  const double led_lat = s_ac * npclip(s_ac * (xi[1] - c[1]) - (k->lat_lead_k * fabs(across)) / om, -k->lat_led_lo_m, k->lat_led_hi_m);
+  const double thresh = k->side_thresh_m_s - (k->side_sea_m_s * k->sea_roll) * (1.0 - npclip(fabs(cruise) / k->side_cruise_m_s, 0.0, 1.0));
+  const double w_side = (1.0 - on) * npclip((fabs(across) - thresh) / k->side_ramp_m_s, 0.0, 1.0);
   const double span = apart + w_side * npmaximum(wide - apart, 0.0);
   const double wide_lo = (0.5 * wide) / (grown + 1.0), wide_hi = wide / (grown - 1.0), half_reach = 0.5 * reach;
 

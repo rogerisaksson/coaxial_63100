@@ -23,7 +23,7 @@ class Upright(ctypes.Structure):
                 + [('out_ks', _i * 3), ('rest_k', _i * 3)]
                 + [(name, _i) for name in ('a_strides', 'a_borne', 'told_isch', 'told_palmar', 'told_n', 'tab_cols',
                                            'tab_pal', 'pelvis', 'spare')]
-                + [(name, _d) for name in ('touch_n', 'tiny', 'prop_on', 'stirs')])
+                + [(name, _d) for name in ('touch_n', 'tiny', 'prop_on', 'stirs', 'gain_max')])
 
 
 @functools.lru_cache(maxsize=None)
@@ -54,7 +54,7 @@ def uprighted(g, read):
                 a_strides=modal.STRIDES, a_borne=modal.BORNE, told_isch=int(emancipation.SEAT_ROWS[0]),
                 told_palmar=ortho.PALMAR, told_n=len(ortho.MANIFOLDS), tab_cols=latent.TABLE, tab_pal=pal,
                 pelvis=g['body'].pelvis, touch_n=leap.TOUCH_N, tiny=TINY, prop_on=impedance.PROP_ON,
-                stirs=stride.STIRS)
+                stirs=stride.STIRS, gain_max=law.GAIN_MAX)
     u.out_ks[:] = [latent.KS.start + k for k in armed]
     u.rest_k[:] = [latent.K.start + k for k in armed]
     fn, t, got = _typed(), read.kept[0], np.zeros(7)

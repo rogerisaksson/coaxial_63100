@@ -14,7 +14,7 @@ import numpy as np
 
 from machine.body import drives
 from machine.body.figure import BALL, HEEL, JOINTS, SOLE_HALF
-from machine.stack.wbc import MU, G
+from machine.stack.wbc import LOOP, MU, G
 
 #: Among the driven joints: each leg's six, hip to sole; each knee; the rest, the robot's upper body's.
 DRIVEN = [j for j in JOINTS if drives.passive(j) is None]
@@ -28,14 +28,14 @@ NU = 12 + len(UPPER)
 MOMENT = np.array([1.0, 1.0, 1.0, 0.0, 0.0, 0.0] * 2 + [0.0] * len(UPPER))
 
 #: The centre of pressure's room in a sole, across and along, m: its edges less EDGE_M; a
-#: sole's yaw moment's arm, m.
-EDGE_M, YAW_M = 0.003, 0.04
+#: sole's yaw moment's arm, m (`[gait.loop]`).
+EDGE_M, YAW_M = LOOP['edge_m'], LOOP['yaw_m']
 ROOM = np.array([SOLE_HALF - EDGE_M, (BALL + HEEL) / 2.0 - EDGE_M])
 #: Rounds of a stride's faces (`taken`).
 ROUNDS = 4
 #: A contact's push no more than this over what it bears now, N a pass (`wrench.W_STILL`); sliding, no less than
 #: this under it (`within.bounds`).
-GROW_N = 30.0
+GROW_N = LOOP['grow_n']
 #: A contact's friction's sixteen-sided pyramid inscribed in its round cone (the world's: elliptic): its faces'
 #: directions on the world's x and z, k pi / 8, and their reach, cos(pi / 16) of the cone's - square roots alone, so
 #: the C's the same bits. The box pyramid planned a seat 1.41 of its friction across its corner, the robot slid off it;

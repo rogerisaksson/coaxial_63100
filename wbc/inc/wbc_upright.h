@@ -15,7 +15,7 @@ typedef struct
   int    out_slid, out_held, out_ks[3], rest_k[3];                   /* out's SLID, HELD, KS's arms; rest's K's */
   int    a_strides, a_borne, told_isch, told_palmar, told_n;         /* a's STRIDES, BORNE; told's seat, palms */
   int    tab_cols, tab_pal, pelvis, spare;                           /* the table's width, its palms' column */
-  double touch_n, tiny, prop_on, stirs;                              /* leap.TOUCH_N, observer.TINY, ... */
+  double touch_n, tiny, prop_on, stirs, gain_max;                    /* leap.TOUCH_N, observer.TINY, ... */
 } wbc_upright_t;
 
 /** control's weighing at a law pass: got[0] its seat's share sat upright (isch_w borne_w upright), got[1] its

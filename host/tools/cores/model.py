@@ -44,6 +44,11 @@ LOOP_KEYS = (
     ('TURN_W', 'turn_w'), ('MOMENTUM_W', 'momentum_w'), ('POSTURE_W', 'posture_w'),
     ('TORQUE_W', 'torque_w'), ('FORCE_W', 'force_w'), ('HEIGHT_W', 'height_w'),
     ('FOLD_W', 'fold_w'),
+    ('EDGE_M', 'edge_m'), ('YAW_M', 'yaw_m'), ('DAMP', 'damp'),
+    ('W_COM', 'w_com'), ('W_TURN', 'w_turn'), ('W_SWING', 'w_swing'),
+    ('W_KNEE', 'w_knee'), ('W_POSTURE', 'w_posture'), ('W_HEIGHT', 'w_height'),
+    ('W_MOMENT', 'w_moment'), ('W_FOLD', 'w_fold'), ('W_STOP', 'w_stop'),
+    ('W_PART', 'w_part'), ('W_AIR', 'w_air'), ('W_PIN', 'w_pin'), ('W_KEEP', 'w_keep'),
 )
 
 
