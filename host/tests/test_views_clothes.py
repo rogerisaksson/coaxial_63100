@@ -172,6 +172,26 @@ WORN = {'leg': 'from tools.render import leg_worn as w, leg_clamped as lc; b, c,
                '*a.dressed(f)[:2]) for k, f in (("rest", 0.0), ("bent 90", 90.0))}))'}
 
 
+def _build_env(host):
+    """Subprocess environment on `BUILD` pinned to single-threaded OpenBLAS under relay batons."""
+    env = dict(os.environ, PYTHONPATH=host, COAXIAL_ROBOT=BUILD)
+    env.setdefault('OPENBLAS_NUM_THREADS', '1')
+    return env
+
+
+def _told_build(code, fallback=None) -> Any:
+    """Run `code` in a subprocess on `BUILD` and parse its final JSON line."""
+    import json
+    import subprocess
+    host = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    run = subprocess.run([sys.executable, '-X', 'utf8', '-c', 'import json; ' + code], cwd=host,
+                         capture_output=True, text=True, env=_build_env(host))
+    if run.returncode == 0:
+        return json.loads(run.stdout.strip().splitlines()[-1])
+    err = {'failed': run.stderr[-400:]}
+    return (err, *fallback) if fallback is not None else err
+
+
 def test_nothing_cuts_through_the_worn_limbs(report):
     """Worn, nothing of the robot's cloth, its guards and its mechanism cuts through another (`tools.render.clips`, a
     triangle pair at a time): the sketched leg (`leg_worn`, at rest) and arm (`arm_worn`, at rest and its elbow
@@ -189,9 +209,8 @@ def test_nothing_cuts_through_the_worn_limbs(report):
     host = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     running = {}
     for limb, code in WORN.items():
-        env = dict(os.environ, PYTHONPATH=host, COAXIAL_ROBOT=BUILD)
         running[limb] = subprocess.Popen([sys.executable, '-X', 'utf8', '-c', 'import json; ' + code], cwd=host,
-                                         env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                                         env=_build_env(host), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     for limb, run in running.items():
         out, err = run.communicate()
         told = json.loads(out.strip().splitlines()[-1]) if run.returncode == 0 else {'failed': err[-400:]}
@@ -207,14 +226,7 @@ def test_the_builds_hoses_hang_as_laid(report):
     hose's own radius of it. And read off what the leg's and the arm's sketches draw (`tools.render.tees`): no hose
     bends tighter than its own least radius, and none laid still lies free between two holds - its fittings, its
     clips - longer than keeps its first bending mode, its ends held, over the rate the bus tells the drives at."""
-    import json
-    import subprocess
-    host = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    run = subprocess.run([sys.executable, '-X', 'utf8', '-c', 'import json; from tools.render import hosed; '
-                          'print(json.dumps(hosed.checked()))'], cwd=host, capture_output=True, text=True,
-                         env=dict(os.environ, PYTHONPATH=host, COAXIAL_ROBOT=BUILD))
-    told: Any = json.loads(run.stdout.strip().splitlines()[-1]) if run.returncode == 0 else {
-        'failed': run.stderr[-400:]}
+    told: Any = _told_build('from tools.render import hosed; print(json.dumps(hosed.checked()))')
     report.check("the build's hoses' file is its tool's output", told.get('laid') is True,
                  told.get('failed') or 'COAXIAL_ROBOT=%s python tools/render/hosed.py --write' % BUILD)
     bends = told.get('bends') or {}
@@ -238,14 +250,7 @@ def test_the_hip_holds_bends_and_clears(report):
     the scenarios ask - folded the deepest, swung back the farthest, turned out and in the most - no two links
     come within the least air; its hoses as drawn hold the leg's two rules (`tools.render.tees`); and in the leg,
     the knee folded to its travel's end, the thigh's neck stays clear of the shank's side - the ankle's leaf."""
-    import json
-    import subprocess
-    host = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    run = subprocess.run([sys.executable, '-X', 'utf8', '-c', 'import json; from tools.render import hip_checked; '
-                          'print(json.dumps(hip_checked.checked()))'], cwd=host, capture_output=True, text=True,
-                         env=dict(os.environ, PYTHONPATH=host, COAXIAL_ROBOT=BUILD))
-    told: Any = json.loads(run.stdout.strip().splitlines()[-1]) if run.returncode == 0 else {
-        'failed': run.stderr[-400:]}
+    told: Any = _told_build('from tools.render import hip_checked; print(json.dumps(hip_checked.checked()))')
     held, bends, air = (told.get(k) or {} for k in ('held', 'bends', 'clear'))
     report.check("every member holds the hip's loads at the margin", bool(held) and min(held.values()) >= 1.0,
                  told.get('failed') or held)
@@ -265,15 +270,8 @@ def test_the_hip_holds_bends_and_clears(report):
 def test_the_foot_swings_clear(report):
     """The coaxial build's foot through its ankle's travel (`tools.render.foot_swung`): no ankle part within 1 mm
     of the shank's side, no leaf within 1 mm of the foot's own or a lug, and every rod part holds `leaves.held`."""
-    import json
-    import subprocess
-    host = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    run = subprocess.run([sys.executable, '-X', 'utf8', '-c', 'import json; from tools.render import foot_swung; '
-                          't = foot_swung.swung(); t["corners"] = foot_swung.corners(); print(json.dumps(t))'],
-                         cwd=host, capture_output=True, text=True,
-                         env=dict(os.environ, PYTHONPATH=host, COAXIAL_ROBOT=BUILD))
-    told: Any = json.loads(run.stdout.strip().splitlines()[-1]) if run.returncode == 0 else {
-        'failed': run.stderr[-400:]}
+    told: Any = _told_build('from tools.render import foot_swung; '
+                            't = foot_swung.swung(); t["corners"] = foot_swung.corners(); print(json.dumps(t))')
     for key, what in (('shank', "nothing the ankle turns comes within a millimetre of the shank's side"),
                       ('own', "no leaf comes within a millimetre of the foot's own, the other leaf or a lug")):
         report.check("through the ankle's travel, " + what, (told.get(key) or [0.0])[0] >= 0.001,
@@ -292,15 +290,10 @@ def test_a_legs_prints_fit_the_plates(report):
     hold every piece a leg takes; and the hip's own - the yaw's band, yoke and block, the cradle, the thigh's arm
     and knuckle - filled to solids (`tools.render.solids`), hang nothing over their beds: no face of them without
     print under it within 45 degrees, but the cells' own noise."""
-    import json
-    import subprocess
-    host = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    run = subprocess.run([sys.executable, '-X', 'utf8', '-c', 'import json; from tools.render import prints, solids; '
-                          'print(json.dumps([prints.fitted(), sum(p[4] for p in prints.PIECES), solids.hung(), '
-                          'solids.NOISE_CM2]))'], cwd=host,
-                         capture_output=True, text=True, env=dict(os.environ, PYTHONPATH=host, COAXIAL_ROBOT=BUILD))
-    told, asked, hung, noise = json.loads(run.stdout.strip().splitlines()[-1]) if run.returncode == 0 else (
-        {'failed': run.stderr[-400:]}, 0, {}, 0.0)
+    told, asked, hung, noise = _told_build(
+        'from tools.render import prints, solids; '
+        'print(json.dumps([prints.fitted(), sum(p[4] for p in prints.PIECES), solids.hung(), solids.NOISE_CM2]))',
+        fallback=(0, {}, 0.0))
     report.check("every printed piece of a leg lies within a plate and under its height", told.get('over') == [],
                  told.get('failed') or told.get('over'))
     report.check('the plates hold every piece a leg takes', 0 < asked == told.get('pieces'), (told, asked))

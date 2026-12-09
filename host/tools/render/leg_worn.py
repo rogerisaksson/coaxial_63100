@@ -51,13 +51,26 @@ def _tris(corners, triangles, materials):
     return [(corners[t], _rgb(materials[t[0]])) for t in triangles]
 
 
+@functools.lru_cache(maxsize=8)
+def _leg_body(robot, dressed, like):
+    """Cached `(body, part_names, owner, index)` for `jeans` and `bent_guards`."""
+    import numpy as np
+    from coaxial.graphics import gynoid
+    _ = robot
+    body = gynoid.body(dressed=dressed, like=like, plates=True)
+    names = [p[0] for p in body.parts]
+    owner = np.repeat(np.arange(len(names)), [len(p[5][1]) for p in body.parts])
+    return body, names, owner, body.index.astype(int)
+
+
 def jeans(flex=0.0):
     """{part: tris}: the jeans' left legs as the page dresses the robot, the knee's frame (its thigh's, at the knee's
     pivot), the knee bent `flex` deg the way the sketch bends it."""
     import numpy as np
-    from coaxial.graphics import gynoid, likeness
-    body = gynoid.body(dressed=True, like=likeness.FOUND, plates=True)
-    root, names = ((0.0, 0.0, 0.0), np.eye(3)), [p[0] for p in body.parts]
+    from coaxial.graphics import likeness
+    from machine.body import mechatronics
+    body, names, owner, index = _leg_body(mechatronics.ROBOT, True, likeness.FOUND)
+    root = ((0.0, 0.0, 0.0), np.eye(3))
 
     def posed(deg):
         angles = {'left_knee': deg} if deg else {}
@@ -65,7 +78,6 @@ def jeans(flex=0.0):
         pos, _n = body.pose(angles, root=root, _frames=frames)
         turn, spot = frames[names.index('left_thigh')][0], frames[names.index('left_shank')][1]
         return (pos - spot) @ turn
-    owner, index = np.repeat(np.arange(len(names)), [len(p[5][1]) for p in body.parts]), body.index.astype(int)
     shin, deg = np.unique(index[owner == names.index(JEANS[1])]), flex
     if flex:                                             # the page's sign for the knee's bend, told by the shin's way
         ahead = posed(flex)[shin, 2].mean() - posed(0.0)[shin, 2].mean()
@@ -136,24 +148,34 @@ def _travel(step):
     return np.append(np.arange(0.0, end, step), end)
 
 
-@functools.lru_cache(maxsize=None)
+@functools.lru_cache(maxsize=8)
+def _guards_cached(robot, like, ahead, step):
+    """Cached `{segment: tuple(tris)}` of the leg's guards."""
+    import numpy as np
+    from machine.body.figure import THIGH
+    _ = robot
+    if not like:
+        return {'left_thigh': (), 'left_shank': ()}
+    _p, _c, still, turning = kc.bodies(ahead=ahead)
+    sh = lc.shank()
+    parts = dict({'knee ' + k: v for k, v in dict(still, **turning).items()}, **lc.thigh(ahead), **lc.hip(), **sh)
+    bent = [(knee_hose.knee(float(d)), float(d)) for d in _travel(step)]
+    moving = {'left_thigh': [t for c, _d in bent for v in c.values() for t in v],
+              'left_shank': [t for c, d in bent for v in c.values() for t in km._turn(v, -d)] + lc.swept()
+              + [t for v in knee_hose.ankle(lc.under(), sh['fork']).values() for t in v]}
+    got = worn(parts, {'left_thigh': np.array([0.0, THIGH, 0.0]), 'left_shank': np.zeros(3)},
+               {'left_thigh': 'thigh tube', 'left_shank': 'shank tube'}, moving)
+    return {k: tuple(v) for k, v in got.items()}
+
+
 def guards(ahead, step=15.0):
     """{segment: tris}: the robot's guards on the leg's thigh and shank, the knee's frame (`worn`): clear of the leg,
     of its cranks swept and of its cables, the knee's bent `step` deg at a time - as the thigh sees them on the
     thigh's, as the shank does on the shank's."""
-    import numpy as np
     from coaxial.graphics import likeness
-    from machine.body.figure import THIGH
-    if not likeness.FOUND:
-        return {'left_thigh': [], 'left_shank': []}
-    _p, _c, still, turning = kc.bodies(ahead=ahead)
-    parts = dict({'knee ' + k: v for k, v in dict(still, **turning).items()}, **lc.thigh(ahead), **lc.hip(), **lc.shank())
-    bent = [(knee_hose.knee(float(d)), float(d)) for d in _travel(step)]
-    moving = {'left_thigh': [t for c, _d in bent for v in c.values() for t in v],
-              'left_shank': [t for c, d in bent for v in c.values() for t in km._turn(v, -d)] + lc.swept()
-              + [t for v in knee_hose.ankle(lc.under(), lc.shank()['fork']).values() for t in v]}
-    return worn(parts, {'left_thigh': np.array([0.0, THIGH, 0.0]), 'left_shank': np.zeros(3)},
-                {'left_thigh': 'thigh tube', 'left_shank': 'shank tube'}, moving)
+    from machine.body import mechatronics
+    got = _guards_cached(mechatronics.ROBOT, likeness.FOUND, float(ahead), float(step))
+    return {k: list(v) for k, v in got.items()}
 
 
 def draped(cloth, under, worn=(), fall=None):
@@ -218,16 +240,29 @@ def dressed(ahead, flex=0.0):
     return bare, upper + km._turn(lower, flex), max(moved_u, moved_l)
 
 
+@functools.lru_cache(maxsize=8)
+def _bare_static(robot, like, ahead):
+    """Flex-independent static thigh and shank assemblies for `_bare`."""
+    _ = (robot, like)
+    _p, _c, still, turning = kc.bodies(ahead=ahead)
+    put = guards(ahead)
+    sh = lc.shank()
+    up = dict({'knee ' + k: v for k, v in still.items()}, **lc.thigh(ahead), **lc.hip(),
+              **{'guards thigh': put['left_thigh']})
+    down = dict({'knee ' + k: v for k, v in turning.items()}, **sh, **knee_hose.ankle(lc.under(), sh['fork']),
+                **{'guards shank': put['left_shank']})
+    return ({k: tuple(v) for k, v in up.items()}, {k: tuple(v) for k, v in down.items()})
+
+
 def _bare(ahead, flex=0.0):
     """({name: tris} the thigh's side, {name: tris} the shank's, its own frame): the leg's sketch, its guards and its
     cables, the knee's bent `flex` deg on the thigh's side."""
-    _p, _c, still, turning = kc.bodies(ahead=ahead)
-    put = guards(ahead)
-    up = dict({'knee ' + k: v for k, v in still.items()}, **lc.thigh(ahead), **lc.hip(), **knee_hose.knee(flex),
-              **{'guards thigh': put['left_thigh']})
-    down = dict({'knee ' + k: v for k, v in turning.items()}, **lc.shank(), **knee_hose.ankle(lc.under(), lc.shank()['fork']),
-                **{'guards shank': put['left_shank']})
-    return up, down
+    from coaxial.graphics import likeness
+    from machine.body import mechatronics
+    up_s, down_s = _bare_static(mechatronics.ROBOT, likeness.FOUND, float(ahead))
+    up = {k: list(v) for k, v in up_s.items()}
+    up.update(knee_hose.knee(flex))
+    return up, {k: list(v) for k, v in down_s.items()}
 
 
 def bent_cables(ahead, step=15.0):
@@ -247,11 +282,10 @@ def bent_guards(step=10.0):
     """{joint: triangle pairs crossing}: the page's robot bare, each elbow's and knee's guards against those across
     it, the joint bent `step` deg at a time to the end of its travel (`drives.TRAVEL`)."""
     import numpy as np
-    from coaxial.graphics import gynoid, likeness
-    from machine.body import drives
-    body = gynoid.body(dressed=False, like=likeness.FOUND, plates=True)
-    root, names = ((0.0, 0.0, 0.0), np.eye(3)), [p[0] for p in body.parts]
-    owner, index = np.repeat(np.arange(len(names)), [len(p[5][1]) for p in body.parts]), body.index.astype(int)
+    from coaxial.graphics import likeness
+    from machine.body import drives, mechatronics
+    body, names, owner, index = _leg_body(mechatronics.ROBOT, False, likeness.FOUND)
+    root = ((0.0, 0.0, 0.0), np.eye(3))
     out = {}
     for joint, a, b in (('left_elbow', 'upper_arm', 'forearm'), ('left_knee', 'thigh', 'shank')):
         end, out[joint] = drives.TRAVEL[joint.partition('_')[2]][1], 0

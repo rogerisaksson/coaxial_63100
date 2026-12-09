@@ -16,6 +16,7 @@ import argparse
 import functools
 import os
 import sys
+from typing import Any
 
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -25,12 +26,13 @@ if __package__ in (None, ''):
 STEPS = (3, 5)
 
 
-def _carried():
-    """{name: tris} of what the chest carries, the trunk's joint's frame, upright: the trunk's chest's parts, the
-    pectoral abduction drives and pushrods, and the torso's sketch - block, spine, drives, bay and shoulders."""
+@functools.lru_cache(maxsize=8)
+def _carried_cached(robot):
+    """Cached `{name: tuple(tris)}` of what the chest carries in the trunk joint's upright frame."""
     from tools.render import neck_mount as nm, shoulder_rolled as sr
     from tools.render import trunk_clamped as tc
     from tools.render import trunk_laid as tl
+    _ = robot
     out = {'trunk ' + name: tris for name, tris in tc.links()['chest'].items() if name != 'tube'}
     for name, tris in nm.posed(low=tc.seat()).items():
         if not name.endswith(' shoulder'):
@@ -38,7 +40,14 @@ def _carried():
     for side, right in (('left', False), ('right', True)):
         out[side + ' pectoral'] = [(tri - (0.0, tl.RAISED_M, 0.0), c)
                                    for tri, c in sr.chest(0.0, right=right)['pectoral']]
-    return out
+    return {k: tuple(v) for k, v in out.items()}
+
+
+def _carried():
+    """{name: tris} of what the chest carries, the trunk's joint's frame, upright: the trunk's chest's parts, the
+    pectoral abduction drives and pushrods, and the torso's sketch - block, spine, drives, bay and shoulders."""
+    from machine.body import mechatronics
+    return {k: list(v) for k, v in _carried_cached(mechatronics.ROBOT).items()}
 
 
 def _swept():
@@ -57,19 +66,26 @@ def _swept():
     return out
 
 
-@functools.lru_cache(maxsize=None)
-def guards():
-    """[(tri, colour)]: the trunk's guards on the figure's torso, the trunk's joint's frame, upright - none where no
-    likeness stands beside the tree."""
+@functools.lru_cache(maxsize=8)
+def _guards_cached(robot, like):
+    """Cached tuple of `(tri, colour)` for the trunk's guards."""
     import numpy as np
-    from coaxial.graphics import likeness
     from tools.render import leg_worn as lw
     from tools.render import trunk_laid as tl
-    if not likeness.FOUND:
-        return []
+    _ = robot
+    if not like:
+        return ()
     got = lw.worn(_carried(), {'torso': np.array((0.0, -tl.RAISED_M, 0.0))}, {'torso': 'neck spine'},
                   {'torso': _swept()})
-    return got.get('torso', [])
+    return tuple(got.get('torso', ()))
+
+
+def guards() -> list[Any]:
+    """[(tri, colour)]: the trunk's guards on the figure's torso, the trunk's joint's frame, upright - none where no
+    likeness stands beside the tree."""
+    from coaxial.graphics import likeness
+    from machine.body import mechatronics
+    return list(_guards_cached(mechatronics.ROBOT, likeness.FOUND))
 
 
 def crossing():

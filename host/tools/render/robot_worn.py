@@ -11,6 +11,7 @@ import sys
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+from tools.render import robot_drape as _rd  # noqa: E402
 from tools.render.face_laid import np_mod as _np  # noqa: E402
 
 NECK_RINGS = ((-0.040, 0.074, 0.058, -0.002), (-0.024, 0.065, 0.054, -0.002), (-0.010, 0.055, 0.049, -0.002),
@@ -21,38 +22,10 @@ NECK_RINGS = ((-0.040, 0.074, 0.058, -0.002), (-0.024, 0.065, 0.054, -0.002), (-
 NECK_Y, SKIN_TONED = (0.339, 0.462), (172, 138, 121)
 HEAD_LIKED = ('like_head', 'like_hair', 'like_fall')
 HEAD_SYM = ('head', 'jaw', 'nose', 'lips', 'left_ear', 'right_ear', 'left_eye', 'right_eye', 'hair', 'hair_fall')
-CLOTH_LIKE = tuple('like_' + s for s in ('torso', 'left_upper_arm', 'right_upper_arm', 'pelvis',
-                                         'left_thigh', 'right_thigh', 'left_shank', 'right_shank'))
-CLOTH_SYM = tuple('cloth_' + s for s in ('tee', 'seat') + tuple(
-    a + b for a in ('left_', 'right_') for b in ('bust', 'inner', 'sleeve', 'thigh', 'shin', 'leg')))
+CLOTH_LIKE, CLOTH_SYM = _rd.CLOTH_LIKE, _rd.CLOTH_SYM
 SEAT_STACK = tuple('roll ' + s for s in ('still', 'guard', 'lid', 'leads', 'ring'))
-
-
-def _step(x):
-    u = _np().clip(x, 0.0, 1.0)
-    return u * u * (3.0 - 2.0 * u)
-
-
-def _unit(x):
-    np = _np()
-    return x / np.maximum(np.linalg.norm(x, axis=-1, keepdims=True), 1e-12)
-
-
-def _accum(n_v, idx, fn):
-    np = _np()
-    out = np.zeros((n_v, 3))
-    for j in range(3):
-        np.add.at(out, idx[:, j], fn)
-    return out
-
-
-@functools.lru_cache(maxsize=None)
-def _body_cached(dressed=False, like=None):
-    from coaxial.graphics import gynoid
-    body = gynoid.body(dressed, None, like or None, bool(like) or (not dressed))
-    names, root = [p[0] for p in body.parts], ((0.0, 0.0, 0.0), _np().eye(3))
-    frames = body._frames({}, root)
-    return body, names, frames, body.pose({}, root=root, _frames=frames)[0]
+_step, _unit, _accum, _body_cached = _rd.drape_step, _rd.drape_unit, _rd.drape_accum, _rd.body_cached
+draped_clothes = _rd.draped_clothes
 
 
 def _skin_colour(like):
@@ -61,12 +34,14 @@ def _skin_colour(like):
     return fh.NECK_SKIN
 
 
-def neck_skin(nod=0.0, head_yaw=0.0, like=None):
-    """Smooth closed articulated cervical sheath and clavicle gorget in root frame."""
+@functools.lru_cache(maxsize=8)
+def _neck_skin_cached(robot, nod, head_yaw):
+    """Cached tuple of `(tri, rgb)` for the closed cervical sheath at `(nod, head_yaw)`."""
     from coaxial.graphics import lit
     from coaxial.graphics.shapes import finer, loft
     from tools.render import face_honeycomb as fh
-    np, (_b, nm, fr, _p), rgb = _np(), _body_cached(False, None), _skin_colour(like)
+    _ = robot
+    np, (_b, nm, fr, _p), rgb = _np(), _body_cached(False, None), _skin_colour(None)
     nat = fr[nm.index('neck')][1]
     hrel = fr[nm.index('head')][1] - nat
     c, tris, _u, _m = loft(finer(NECK_RINGS, -0.040, 0.074, 0.004), lit.paint(rgb), poles=(-0.044, 0.076))
@@ -79,7 +54,14 @@ def neck_skin(nod=0.0, head_yaw=0.0, like=None):
         a = np.radians(nod * _step((yn + 0.036) / 0.061))
         ca, sa, cy, cz = np.cos(a), np.sin(a), c[:, 1].copy(), c[:, 2].copy()
         c[:, 1], c[:, 2] = ca * cy - sa * cz, sa * cy + ca * cz
-    return [((c + nat)[t], fh.neck_band(yn, t)) for t in tris]
+    return tuple(((c + nat)[t], fh.neck_band(yn, t)) for t in tris)
+
+
+def neck_skin(nod=0.0, head_yaw=0.0, like=None):
+    """Smooth closed articulated cervical sheath and clavicle gorget in root frame."""
+    from machine.body import mechatronics
+    _ = like
+    return list(_neck_skin_cached(mechatronics.ROBOT, float(nod), float(head_yaw)))
 
 
 def trim_neck(nm_dict, nod=0.0):
@@ -92,21 +74,6 @@ def trim_neck(nm_dict, nod=0.0):
     lim = {'block', 'pipes', 'head hose'}
     return [(t, c) for n, ts in nm_dict.items() if not n.endswith(' shoulder') and n not in drop for t, c in ts
             if n not in lim or float(((t - piv) @ rx.T + piv if (rx is not None and n in nm.NODS) else t)[:, 1].max()) < NECK_Y[0]]
-
-
-def _weld_rgb(n_u, inv, tu, m, steps=4):
-    np = _np()
-    rgb, cnt = np.zeros((n_u, 3)), np.zeros((n_u, 1))
-    np.add.at(rgb, inv, np.stack([(m >> 16) & 255, (m >> 8) & 255, m & 255], 1))
-    np.add.at(cnt, inv, 1.0)
-    rgb /= np.maximum(cnt, 1.0)
-    src, dst = tu[:, [0, 1, 2, 1, 2, 0]].ravel(), tu[:, [1, 2, 0, 0, 1, 2]].ravel()
-    deg = np.maximum(np.bincount(src, minlength=n_u), 1)[:, None]
-    for _ in range(steps):
-        acc = np.zeros_like(rgb)
-        np.add.at(acc, src, rgb[dst])
-        rgb = 0.4 * rgb + 0.6 * (acc / deg)
-    return rgb
 
 
 def _extract_root(body, names, pos, wanted, norm=None):
@@ -124,18 +91,27 @@ def _extract_root(body, names, pos, wanted, norm=None):
     return out_tris, meshes
 
 
-def symbolic_head(nod=0.0, head_yaw=0.0, like=None, raw=False):
-    """Mecha-gynoid head and cervical carrier in root frame."""
+@functools.lru_cache(maxsize=8)
+def _symbolic_head_cached(robot, nod, head_yaw, raw):
+    """Cached mecha-gynoid head and cervical carrier in root frame."""
     from tools.render import face_built as fb
-    np, _ = _np(), like
+    _ = robot
+    np = _np()
     _b, names, fr, _p = _body_cached(False, None)
     torso_at = fr[names.index('torso')][1]
     parts = {k: v for k, v in fb.posed('neutral', nod=nod, head_yaw=head_yaw, plates=True, include_neck=True).items()
              if k != 'neck_skin'}
     if not raw:
-        return [(t + torso_at, c) for ts in parts.values() for t, c in ts]
+        return tuple((t + torso_at, c) for ts in parts.values() for t, c in ts)
     pos, nrm, uv, mat, idx = fb.lit_mesh(parts)
-    return [(pos + torso_at.astype(np.float32), idx.astype(int), uv, mat, nrm)]
+    return ((pos + torso_at.astype(np.float32), idx.astype(int), uv, mat, nrm),)
+
+
+def symbolic_head(nod=0.0, head_yaw=0.0, like=None, raw=False):
+    """Mecha-gynoid head and cervical carrier in root frame."""
+    from machine.body import mechatronics
+    _ = like
+    return list(_symbolic_head_cached(mechatronics.ROBOT, float(nod), float(head_yaw), bool(raw)))
 
 
 def _shoulder_xform(pts, shoulder, turn, roll):
@@ -167,10 +143,12 @@ def symbolic_hands(roll=0.0, turn=0.0, flex=0.0, like=None):
     return left + [((t * (-1.0, 1.0, 1.0))[::-1], col) for t, _c in left]
 
 
-def symbolic_shoes(dressed=False):
-    """Robot 1.0 symbolic shoes in root frame."""
+@functools.lru_cache(maxsize=8)
+def _symbolic_shoes_cached(robot, dressed):
+    """Cached tuple of `(tri, col)` for Robot 1.0 symbolic shoes in root frame."""
     from coaxial.graphics import livery, sneaker
     from tools.render import leg_worn as lw
+    _ = robot
     np, (_b, nm, fr, _p) = _np(), _body_cached(False, None)
     out, up = [], lw._rgb(livery.TUBE)
     trim, lace, cnt = (sneaker.GUM, sneaker.LACE, sneaker.COUNTER) if dressed else ((44, 46, 52), (54, 56, 62), (50, 52, 58))
@@ -182,7 +160,13 @@ def symbolic_shoes(dressed=False):
             rot, at = fr[nm.index(par)]
             c, col = (ms[0] + np.asarray(off, float)) @ rot.T + at, lace if 'lace' in sn else (cnt if 'counter' in sn else trim)
             out += [(c[t], col) for t in ms[1]]
-    return out
+    return tuple(out)
+
+
+def symbolic_shoes(dressed=False):
+    """Robot 1.0 symbolic shoes in root frame."""
+    from machine.body import mechatronics
+    return list(_symbolic_shoes_cached(mechatronics.ROBOT, bool(dressed)))
 
 
 def trim_leg(leg_tris, foot_y, dressed=False):
@@ -192,13 +176,14 @@ def trim_leg(leg_tris, foot_y, dressed=False):
         else float(t[:, 1].max()) >= foot_y + 0.002)]
 
 
-@functools.lru_cache(maxsize=None)
-def seat_nets():
-    """Bilateral buttock honeycomb nets and white rims over `hip_clamped`."""
+@functools.lru_cache(maxsize=8)
+def _seat_nets_cached(robot):
+    """Cached tuple of `(tri, col)` for bilateral buttock honeycomb nets and white rims."""
     from coaxial.graphics import livery, seat
     from coaxial.graphics.lit import PAINTED
     from machine.body.figure import HIP_DROP, HIP_HALF
     from tools.render import hip_clamped as hc, leg_worn as lw, trunk_clamped as tc, trunk_laid as tl
+    _ = robot
     np = _np()
     hip_spot, yaw_spot = np.array([HIP_HALF, -HIP_DROP, 0.0]), np.array([HIP_HALF, -HIP_DROP + 0.103, 0.0])
     links, p3, t3 = hc.links(), lambda ts: np.array(ts).reshape(-1, 3), lambda p: np.arange(len(p)).reshape(-1, 3)
@@ -215,8 +200,14 @@ def seat_nets():
     c_r, t_r, rc_r, rt_r = c_l * (-1.0, 1.0, 1.0), t_l[:, ::-1], rc_l * (-1.0, 1.0, 1.0), rt_l[:, ::-1]
     ink, pad = lw._rgb(livery.VOID), (234, 238, 244)
     cols = [lw._rgb(rm[t[0]]) if int(rm[t[0]]) >= PAINTED else pad for t in rt_l]
-    return ([(c_l[t], ink) for t in t_l] + [(c_r[t], ink) for t in t_r]
-            + [(rc_l[t], col) for t, col in zip(rt_l, cols)] + [(rc_r[t], col) for t, col in zip(rt_r, cols)])
+    return tuple([(c_l[t], ink) for t in t_l] + [(c_r[t], ink) for t in t_r]
+                 + [(rc_l[t], col) for t, col in zip(rt_l, cols)] + [(rc_r[t], col) for t, col in zip(rt_r, cols)])
+
+
+def seat_nets():
+    """Bilateral buttock honeycomb nets and white rims over `hip_clamped`."""
+    from machine.body import mechatronics
+    return list(_seat_nets_cached(mechatronics.ROBOT))
 
 
 def arm_parts_dressed(flex=0.0, turn=0.0, roll=0.0):
@@ -228,133 +219,6 @@ def arm_parts_dressed(flex=0.0, turn=0.0, roll=0.0):
     g_all = gd['left_upper_arm'] + gf
     ga = [(_shoulder_xform(t, sh, turn, roll), col) for t, col in g_all] if (turn or roll) else g_all
     return low + ga, [t for p in ad.values() for t in p] + ga
-
-
-def _drape_polar(corners, obs_pts, axis_a, axis_b, gap=0.0032, fall_at=None, max_push=0.020):
-    from scipy.ndimage import maximum_filter1d, uniform_filter1d
-    np, v, span = _np(), corners.copy(), axis_b - axis_a
-    u = span / max(float(np.linalg.norm(span)), 1e-6)
-    e1 = _unit(np.cross(u, np.array([0.0, 0.0, 1.0]) if abs(u[2]) < 0.85 else np.array([1.0, 0.0, 0.0])))
-    e2 = np.cross(u, e1)
-    cyl = lambda q: ((r := q - axis_a) @ u, np.hypot(x := r @ e1, z := r @ e2), x, z, (np.arctan2(z, x) / (2 * math.pi) * 64).astype(int) % 64)
-    sc, rc, xc, zc, bc = cyl(v)
-    s0, row_m = float(sc.min()) - 0.01, 0.006
-    nr = max(4, int((float(sc.max()) + 0.01 - s0) / row_m) + 1)
-    rf, bf = np.clip((sc - s0) / row_m, 0.0, nr - 1.0), np.mod(np.arctan2(zc, xc) / (2.0 * math.pi) * 64.0, 64.0)
-    r0, b0 = np.clip(np.floor(rf).astype(int), 0, nr - 1), np.floor(bf).astype(int) % 64
-    r1, b1, wr, wb = np.minimum(r0 + 1, nr - 1), (b0 + 1) % 64, rf - r0, bf - np.floor(bf)
-    bil = lambda g: (1.0 - wr) * ((1.0 - wb) * g[r0, b0] + wb * g[r0, b1]) + wr * ((1.0 - wb) * g[r1, b0] + wb * g[r1, b1])
-    f, rowc = lambda g, fn, n: fn(fn(g, n, 0, mode='nearest'), n, 1, mode='wrap'), np.clip(np.round(rf).astype(int), 0, nr - 1)
-    near = obs_pts[((obs_pts >= v.min(0) - 0.04) & (obs_pts <= v.max(0) + 0.04)).all(1)]
-    if len(near):
-        so, ro, _x, _z, bo = cyl(near)
-        keep, need, push = (so >= s0) & (so <= float(sc.max()) + 0.01) & (ro < 0.24), np.zeros((nr, 64)), np.zeros((nr, 64))
-        if keep.any():
-            np.maximum.at(need, (np.clip(((so[keep] - s0) / row_m).astype(int), 0, nr - 1), bo[keep]), ro[keep] + gap)
-        want = np.clip(bil(f(need, maximum_filter1d, 3)) - rc, 0.0, max_push)
-        np.maximum.at(push, (rowc, bc), want)
-        move = np.maximum(want, bil(f(f(push, maximum_filter1d, 3), uniform_filter1d, 11)))
-        if fall_at is not None:
-            hg, wide = max(0, int((fall_at - s0) / row_m)), np.zeros((nr, 64))
-            np.maximum.at(wide, (rowc, bc), rc + move)
-            wide[:hg] = np.maximum.accumulate(wide[:hg][::-1], 0)[::-1]
-            move = np.where(rowc < hg, np.maximum(move, 0.35 * (bil(wide) - rc) + 0.65 * move), move)
-        v += ((rc + move) / np.maximum(rc, 1e-6) - 1.0)[:, None] * (xc[:, None] * e1 + zc[:, None] * e2)
-    return v
-
-
-def _garment_bone(name, fd, nd):
-    np = _np()
-    if any(k in name for k in ('torso', 'tee', 'bust', 'pelvis', 'seat')):
-        return fd[nd.index('pelvis')][1] - (0.0, 0.14, 0.0), fd[nd.index('neck')][1], None
-    side = 'left_' if 'left' in name else 'right_'
-    if 'upper_arm' in name or 'sleeve' in name:
-        return fd[nd.index(side + 'upper_arm')][1], fd[nd.index(side + 'forearm')][1], None
-    if 'thigh' in name or 'inner' in name:
-        return fd[nd.index(side + 'thigh')][1], fd[nd.index(side + 'shank')][1], None
-    pa, pb = fd[nd.index(side + 'shank')][1], fd[nd.index(side + 'foot')][1]
-    return pb, pa, float(np.linalg.norm(pa - pb)) - 0.04
-
-
-def _slim_bust(corners, torso_y):
-    np, v, dy = _np(), corners.copy(), corners[:, 1] - torso_y
-    w = _step(1.0 - np.abs(dy - 0.205) / 0.095) * _step(1.0 - np.abs(v[:, 0]) / 0.135)
-    band = (dy > 0.11) & (dy < 0.30) & (v[:, 2] > 0.01)
-    v[:, 2] -= 0.24 * w * np.maximum(v[:, 2] - (float(np.percentile(v[band, 2], 40)) if band.any() else 0.070), 0.0)
-    return v
-
-
-def _fit_collar(corners, neck_at):
-    np, v = _np(), corners.copy()
-    nx, ny, nz = float(neck_at[0]), float(neck_at[1]), float(neck_at[2])
-    dx, dy, dz = v[:, 0] - nx, v[:, 1] - ny, v[:, 2] - nz
-    r = np.hypot(dx, dz)
-    w = _step((dy + 0.072) / 0.056) * _step((0.114 - r) / 0.032)
-    if not (w > 1e-4).any():
-        return v
-    fr = np.clip(dz / np.maximum(r, 1e-6), 0.0, 1.0)
-    sc = (r + w * (np.minimum(r, 0.049 + 0.004 * fr) - r) * 0.88) / np.maximum(r, 1e-6)
-    v[:, 0], v[:, 2], v[:, 1] = nx + dx * sc, nz + dz * sc, v[:, 1] + w * (0.015 + 0.028 * fr)
-    dy2, r2 = v[:, 1] - ny, np.hypot(v[:, 0] - nx, v[:, 2] - nz)
-    need = np.where(dy2 < 0.004, 0.052 + 0.026 * _step((-0.004 - dy2) / 0.034), 0.049)
-    m = (dy2 > -0.046) & (dy2 < 0.035) & (r2 < need) & (r2 > 1e-5)
-    if m.any():
-        s2 = need[m] / r2[m]
-        v[m, 0], v[m, 2] = nx + (v[m, 0] - nx) * s2, nz + (v[m, 2] - nz) * s2
-    return v
-
-
-def _cloth_normals(v, tris, vn0, mats):
-    from coaxial.graphics import lit
-    np = _np()
-    fn = np.cross(v[tris[:, 1]] - v[tris[:, 0]], v[tris[:, 2]] - v[tris[:, 0]])
-    _, inv = np.unique(np.round(v, 5), axis=0, return_inverse=True)
-    n_u, ti, vn_u = int(inv.max()) + 1, inv[tris], np.zeros((1, 3))
-    for use_vn in (False, True):
-        flp = (fn * (vn_u[ti] if use_vn else vn0[tris]).mean(1)).sum(1) < 0.0
-        if flp.any():
-            tris[flp, 1], tris[flp, 2] = tris[flp, 2].copy(), tris[flp, 1].copy()
-            fn[flp] = -fn[flp]
-        if not use_vn or flp.any():
-            vn_u = _accum(n_u, ti, fn)
-    norms = np.linalg.norm(vn_u, axis=1, keepdims=True)
-    vr = np.clip(np.rint(_weld_rgb(n_u, inv, ti, mats, 4)[inv]), 0, 255).astype(np.uint32)
-    vm = (mats.astype(np.uint32) & ~np.uint32(0xFFFFFF)) | np.uint32(lit.PAINTED | lit.WOVEN) | (vr[:, 0] << 16) | (vr[:, 1] << 8) | vr[:, 2]
-    return tris, np.where(norms[inv] > 1e-12, vn_u[inv] / np.maximum(norms[inv], 1e-12), _unit(vn0)), vm
-
-
-def draped_clothes(roll=0.0, turn=0.0, flex=0.0, obs_tris=(), like=None, raw=False):
-    from tools.render import leg_worn as lw, robot_built as rb
-    np, (bd, nd, _fd, _pd) = _np(), _body_cached(True, like)
-    root = ((0.0, 0.0, 0.0), np.eye(3))
-    ang = {'t_pose': 1.0} if abs(roll - rb.T_POSE_ROLL) < 1e-6 and not turn and not flex else {
-        'arms_out': roll, 'left_shoulder': turn, 'right_shoulder': turn, 'left_elbow': flex, 'right_elbow': flex}
-    fd = bd._frames(ang, root)
-    (pd_, norm_d), ty = bd.pose(ang, root=root, _frames=fd), float(fd[nd.index('torso')][1][1])
-    neck_at = fd[nd.index('neck')][1]
-    pts = np.vstack([t for t, _c in obs_tris]) if obs_tris else np.zeros((0, 3))
-    obs = pts[np.unique(np.floor(pts / 0.005).astype(np.int64), axis=0, return_index=True)[1]] if len(pts) else pts
-    tout, mout = [], []
-    for name in (CLOTH_LIKE if like else CLOTH_SYM):
-        if name not in nd:
-            continue
-        k = nd.index(name)
-        (lo, hi), tris = bd.spans[k], bd.parts[k][5][1].copy()
-        if tris is None or not len(tris):
-            continue
-        a, b, fs = _garment_bone(name, fd, nd)
-        is_slv = 'upper_arm' in name or 'sleeve' in name
-        v = _drape_polar(_slim_bust(pd_[lo:hi], ty) if (like and name == 'like_torso') else pd_[lo:hi], obs, a, b,
-                         gap=0.0048 if is_slv else 0.0032, fall_at=fs, max_push=0.024 if is_slv else 0.020)
-        if like and name == 'like_torso':
-            v = _fit_collar(v, neck_at)
-        mats = bd.materials[lo:hi]
-        if raw:
-            tris, vn, vm = _cloth_normals(v, tris, norm_d[lo:hi], mats)
-            mout.append((v, tris, bd.uv[lo:hi], vm, vn))
-        else:
-            tout += [(v[t], lw._rgb(mats[t[0]])) for t in tris]
-    return mout if raw else tout
 
 
 def apply_livery(tris):

@@ -17,6 +17,7 @@ by `linked` (`foot_swung` holds its air through the ankle's travel). The cables 
 board's cover, the foot's to the soles' box. Drawn from ahead, from the side, from behind and with the knee bent.
 """
 import argparse
+import functools
 import math
 import os
 import sys
@@ -50,13 +51,11 @@ SPREAD, HEEL, COVER_M = 50.0, ('foot', 'plate', 'soles', 'heel bar', 'leaf ankle
 STEEL = leaves.STEEL
 
 
-def lever(kind):
-    """(band, lug, the lug's faces): the tight clamp on an ankle drive's output ring - a slit band, its screws hid
-    (`sized.band`) - and its lug out to its rod's pin (`skeleton._rod`'s), the knee's frame: a plate between the
-    rod's fork's cheeks (`leaves`), from the band's inner face - the bed the two are printed on, as one - to GAP_X
-    past the pin (the faces, x), as wide round the pin as the ball's boss, its root spread SPREAD round the band,
-    up the side its rod never hangs."""
+@functools.lru_cache(maxsize=8)
+def _lever_cached(robot, kind):
+    """Cached `(tuple(band), tuple(lug), faces)` for `robot` and `kind`."""
     from machine.body import skeleton
+    _ = robot
     drive = kc.laid()['pitch' if kind == 'ankle' else 'roll'][0]
     _seg, hub, pin, _bend, _ball = skeleton._rod('left_', kind)
     (gx0, gx1, ring), (mx0, _mx1, _mr) = drive['gear'], drive['motor']
@@ -71,7 +70,18 @@ def lever(kind):
             for a in [math.radians(SPREAD) * i / 8.0 for i in range(9)]]
     lug = em._rounded(cl.filleted(leaves.hull(root + leaves.ring(pin[1:], leaves.BALL_M + 0.003))),
                       min(faces), max(faces), em.FRAME, axis=0, r=cl.EDGE_M, steps=1)
-    return band, lug, faces
+    return tuple(band), tuple(lug), faces
+
+
+def lever(kind):
+    """(band, lug, the lug's faces): the tight clamp on an ankle drive's output ring - a slit band, its screws hid
+    (`sized.band`) - and its lug out to its rod's pin (`skeleton._rod`'s), the knee's frame: a plate between the
+    rod's fork's cheeks (`leaves`), from the band's inner face - the bed the two are printed on, as one - to GAP_X
+    past the pin (the faces, x), as wide round the pin as the ball's boss, its root spread SPREAD round the band,
+    up the side its rod never hangs."""
+    from machine.body import mechatronics
+    band, lug, faces = _lever_cached(mechatronics.ROBOT, kind)
+    return list(band), list(lug), faces
 
 
 def linked(pitch=0.0, roll=0.0, bow=None):
@@ -89,26 +99,33 @@ def linked(pitch=0.0, roll=0.0, bow=None):
     return out
 
 
-def swept(turns=7):
-    """[(tri, colour)]: each ankle drive's lug and its whole rod, its leaves bowed as far as their stop lets them
-    (`leaves.stops`), at `turns` pitches through the ankle's travel, each at its roll's ends and middle: what a
-    guard by them clears."""
+@functools.lru_cache(maxsize=8)
+def _swept_cached(robot, turns):
+    """Cached tuple of `(tri, colour)` swept through the ankle's travel."""
     import numpy as np
     from machine.body import drives
+    _ = robot
     out, (r0, r1), bow = [], drives.TRAVEL['ankle_roll'], leaves.stops()['push'][0]
     for pitch in np.linspace(*drives.TRAVEL['ankle'], turns):
         for roll in (r0, 0.5 * (r0 + r1), r1):
             out += [t for name, part in linked(pitch, roll, bow).items() if name != 'bands' for t in part]
-    return out
+    return tuple(out)
 
 
-def covers():
-    """[(tri, colour)]: a printed cover on each ankle drive's gable, COVER_M thick and as far off what turns under
-    it: round the gearbox and out over all its lever's fork sweeps (`leaves.ends`, the travel's ends, the roll's and
-    the leaves' strokes with them), on three arms from the drive's own clamp, under the drive: ahead of its lever
-    and its rod, clear of the knee's pipes."""
+def swept(turns=7):
+    """[(tri, colour)]: each ankle drive's lug and its whole rod, its leaves bowed as far as their stop lets them
+    (`leaves.stops`), at `turns` pitches through the ankle's travel, each at its roll's ends and middle: what a
+    guard by them clears."""
+    from machine.body import mechatronics
+    return list(_swept_cached(mechatronics.ROBOT, int(turns)))
+
+
+@functools.lru_cache(maxsize=8)
+def _covers_cached(robot):
+    """Cached tuple of `(tri, colour)` for the printed ankle gable covers."""
     import numpy as np
     from machine.body import drives, linkage, skeleton
+    _ = robot
     out = []
     for kind in leaves.KINDS:
         _seg, hub, pin, _bend, _ball = skeleton._rod('left_', kind)
@@ -128,7 +145,16 @@ def covers():
             y, z = (hub[1] + (rim + 2.5 * COVER_M) * math.cos(math.radians(bearing)),
                     hub[2] + (rim + 2.5 * COVER_M) * math.sin(math.radians(bearing)))
             out += km._rod((way * (abs(faces[0]) - 0.008), y, z), (x0, y, z), 1.75 * COVER_M, em.FRAME)
-    return out
+    return tuple(out)
+
+
+def covers():
+    """[(tri, colour)]: a printed cover on each ankle drive's gable, COVER_M thick and as far off what turns under
+    it: round the gearbox and out over all its lever's fork sweeps (`leaves.ends`, the travel's ends, the roll's and
+    the leaves' strokes with them), on three arms from the drive's own clamp, under the drive: ahead of its lever
+    and its rod, clear of the knee's pipes."""
+    from machine.body import mechatronics
+    return list(_covers_cached(mechatronics.ROBOT))
 
 
 def _lifted(parts, word=''):
@@ -138,15 +164,34 @@ def _lifted(parts, word=''):
     return {word + name: [(tri + (0.0, THIGH, 0.0), c) for tri, c in tris] for name, tris in parts.items() if tris}
 
 
+@functools.lru_cache(maxsize=8)
+def _thigh_cached(robot):
+    """Cached `{name: tuple(tris)}` of the thigh above the knee's clamp."""
+    _ = robot
+    return {k: tuple(v) for k, v in _lifted(hc.links()['thigh']).items()}
+
+
 def thigh(ahead):
     """{name: tris} of the thigh above the knee's clamp, the knee's frame, as the hip's sketch lays it
     (`hip_clamped`): its head on the hip's pitch drive's hub, its arm down the hip's outer side and its knuckle
     in under the cradle, the tube on from that - radial at the hip, leant to pass `ahead` of the knee's axis
     (`kc.tilt`) - and the hose's riser. The hip is sketched for the line the build states (`stated`): no other."""
+    from machine.body import mechatronics
     from machine.errors import MachineError
     if abs(ahead - stated()) > 1e-9:
         raise MachineError('the hip is sketched %.4f m ahead of the knee, not %.4f' % (stated(), ahead))
-    return _lifted(hc.links()['thigh'])
+    return {k: list(v) for k, v in _thigh_cached(mechatronics.ROBOT).items()}
+
+
+@functools.lru_cache(maxsize=8)
+def _hip_cached(robot):
+    """Cached `{name: tuple(tris)}` of the hip above the thigh."""
+    _ = robot
+    links, out = hc.links(), {}
+    for link, word in (('roll', 'cradle '), ('yaw', 'yaw '), ('pelvis', 'pelvis ')):
+        out.update(_lifted(links[link], word))
+    out.update(_lifted({'hip hoses': hc.slung()}))
+    return {k: tuple(v) for k, v in out.items()}
 
 
 def hip():
@@ -154,10 +199,8 @@ def hip():
     cradle with the pitch drive ('cradle ...'), the yaw's block with the roll drive ('yaw ...'), the pelvis's yaw
     drive ('pelvis ...') - their boards under their guards, the bus between them - and its two hoses hung ('hip
     hoses')."""
-    links, out = hc.links(), {}
-    for link, word in (('roll', 'cradle '), ('yaw', 'yaw '), ('pelvis', 'pelvis ')):
-        out.update(_lifted(links[link], word))
-    return dict(out, **_lifted({'hip hoses': hc.slung()}))
+    from machine.body import mechatronics
+    return {k: list(v) for k, v in _hip_cached(mechatronics.ROBOT).items()}
 
 
 def under():
@@ -167,13 +210,12 @@ def under():
     return -SHANK + leaves.reach()[0] + AIR
 
 
-def shank():
-    """{name: tris} of the shank's side below the multi-clamp, the knee's frame straight: the tube to the fork on the
-    ankle's cross - its yoke over the rods' eyes however far the toes go down (`under`) -, the foot, the heel's horn
-    and shaft, each ankle drive's clamp and lug and its rod or leaf (`linked`)."""
-    import numpy as np
+@functools.lru_cache(maxsize=8)
+def _shank_cached(robot):
+    """Cached `{name: tuple(tris)}` of the shank's side below the multi-clamp."""
     from machine.body import skeleton
     from machine.body.figure import SHANK
+    _ = robot
     (_m0, _m1, _can), _gear, _ankles, _r_t, r_s = kc._stack()
     lay = kc.laid()
     bone = lay['bone']
@@ -219,7 +261,15 @@ def shank():
         heel += km._rod((b[0] + math.copysign(leaves.EYE_X, b[0]), y_h, z_h), (math.copysign(far, b[0]), y_h, z_h),
                         1.4 * leaves.SHAFT_M, STEEL)
     out['heel bar'] = heel
-    return out
+    return {k: tuple(v) for k, v in out.items()}
+
+
+def shank():
+    """{name: tris} of the shank's side below the multi-clamp, the knee's frame straight: the tube to the fork on the
+    ankle's cross - its yoke over the rods' eyes however far the toes go down (`under`) -, the foot, the heel's horn
+    and shaft, each ankle drive's clamp and lug and its rod or leaf (`linked`)."""
+    from machine.body import mechatronics
+    return {k: list(v) for k, v in _shank_cached(mechatronics.ROBOT).items()}
 
 
 def stop(ahead, step=2.5, coarse=4):

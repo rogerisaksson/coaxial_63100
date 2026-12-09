@@ -17,6 +17,7 @@ import functools
 import math
 import os
 import sys
+from typing import Any
 
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -30,28 +31,56 @@ from tools.render import mounting as m  # noqa: E402
 SLEEVE = 'like_left_upper_arm'
 
 
+@functools.lru_cache(maxsize=8)
+def _arm_body(robot, dressed, like):
+    """Cached `(body, part_names, owner, index)` for `laid`."""
+    import numpy as np
+    from coaxial.graphics import gynoid
+    _ = robot
+    body = gynoid.body(dressed=dressed, like=like, plates=True)
+    every = [p[0] for p in body.parts]
+    owner = np.repeat(np.arange(len(every)), [len(p[5][1]) for p in body.parts])
+    return body, every, owner, body.index.astype(int)
+
+
+@functools.lru_cache(maxsize=8)
+def _rest_joints(robot, like):
+    """Cached `(shoulder, wrist)` at rest (`dressed=False, angles=None`)."""
+    import numpy as np
+    body, every, _owner, _index = _arm_body(robot, False, like)
+    root = ((0.0, 0.0, 0.0), np.eye(3))
+    frames = body._frames({}, root)
+    turn, elbow = frames[every.index('left_upper_arm')][0], frames[every.index('left_forearm')][1]
+    shoulder, wrist = ((frames[every.index(n)][1] - elbow) @ turn for n in ('left_upper_arm', 'left_hand'))
+    return shoulder, wrist
+
+
 def laid(dressed, names, angles=None):
     """({part: tris}, shoulder, wrist): the page's parts `names` of the robot posed `angles` (else at rest), each in
     the upper arm's frame at the elbow's pivot, and the shoulder's and the wrist's joints there."""
     import numpy as np
-    from coaxial.graphics import gynoid, likeness
-    body = gynoid.body(dressed=dressed, like=likeness.FOUND, plates=True)
-    root, every = ((0.0, 0.0, 0.0), np.eye(3)), [p[0] for p in body.parts]
+    from coaxial.graphics import likeness
+    from machine.body import mechatronics
+    if not dressed and not names and not angles:
+        sh, wr = _rest_joints(mechatronics.ROBOT, likeness.FOUND)
+        return {}, sh.copy(), wr.copy()
+    body, every, owner, index = _arm_body(mechatronics.ROBOT, bool(dressed), likeness.FOUND)
+    root = ((0.0, 0.0, 0.0), np.eye(3))
     frames = body._frames(angles or {}, root)
     pos, _n = body.pose(angles or {}, root=root, _frames=frames)
     turn, elbow = frames[every.index('left_upper_arm')][0], frames[every.index('left_forearm')][1]
     local = (pos - elbow) @ turn
-    owner, index = np.repeat(np.arange(len(every)), [len(p[5][1]) for p in body.parts]), body.index.astype(int)
     parts = {n: lw._tris(local, index[owner == every.index(n)], body.materials) for n in names}
     shoulder, wrist = ((frames[every.index(n)][1] - elbow) @ turn for n in ('left_upper_arm', 'left_hand'))
     return parts, shoulder, wrist
 
 
-def placing():
-    """(turn, shift, bend): the sketch's frame to the page's - its x mirrored where its stack runs the other way and
-    shifted by its middle, its z mirrored where the page's elbow bends the forearm the other way."""
+@functools.lru_cache(maxsize=8)
+def _placing_cached(robot, like):
+    """Cached `(turn, shift, bend)` for `robot` and `like`."""
     import numpy as np
     from machine.body import drives, skeleton
+    _ = (robot, like)
     names = [p for p, *_ in drives.along('left_elbow')]
     xs = [(float(c[2][0]), c[5]) for c in skeleton.cans() if c[0] == 'left_elbow']
     way = 1.0 if xs[names.index('gear')][0] > sum(x for x, _h in xs) / len(xs) else -1.0
@@ -62,12 +91,21 @@ def placing():
     return np.diag([way, 1.0, bend]), np.array([mid, 0.0, 0.0]), bend
 
 
-def arm(flex=0.0, roll=0.0, turn=0.0):
-    """{name: tris} of the arm, the elbow's frame: the elbow's mount and its hose, the upper arm's tube up to its
-    foot under the shoulder's mount, that mount ('shoulder ...'), the forearm's tube down to the wrist; the forearm
-    bent `flex` deg, pitched `turn` deg and the arm raised `roll` deg about the shoulder's abduction axis."""
+def placing():
+    """(turn, shift, bend): the sketch's frame to the page's - its x mirrored where its stack runs the other way and
+    shifted by its middle, its z mirrored where the page's elbow bends the forearm the other way."""
+    from coaxial.graphics import likeness
+    from machine.body import mechatronics
+    turn, shift, bend = _placing_cached(mechatronics.ROBOT, likeness.FOUND)
+    return turn.copy(), shift.copy(), bend
+
+
+@functools.lru_cache(maxsize=16)
+def _arm_cached(robot, like, flex, roll, turn):
+    """Cached `{name: tuple(tris)}` of the arm at `(flex, roll, turn)`."""
     import numpy as np
     from tools.render import shoulder_mount as sm, shoulder_rolled as sr
+    _ = (robot, like)
     turn_p, shift, bend = placing()
     _page, shoulder, wrist = laid(False, ())
 
@@ -93,7 +131,17 @@ def arm(flex=0.0, roll=0.0, turn=0.0):
         out = {k: [((t - piv_a) @ rz.T + piv_a, col) for t, col in v] for k, v in out.items()}
     out.update({'shoulder ' + name: [(tri * (-1.0, 1.0, -1.0) + shoulder, c) for tri, c in tris]
                 for name, tris in sm.posed(turn, roll).items()})
-    return out
+    return {k: tuple(v) for k, v in out.items()}
+
+
+def arm(flex=0.0, roll=0.0, turn=0.0):
+    """{name: tris} of the arm, the elbow's frame: the elbow's mount and its hose, the upper arm's tube up to its
+    foot under the shoulder's mount, that mount ('shoulder ...'), the forearm's tube down to the wrist; the forearm
+    bent `flex` deg, pitched `turn` deg and the arm raised `roll` deg about the shoulder's abduction axis."""
+    from coaxial.graphics import likeness
+    from machine.body import mechatronics
+    got = _arm_cached(mechatronics.ROBOT, likeness.FOUND, float(flex), float(roll), float(turn))
+    return {k: list(v) for k, v in got.items()}
 
 
 def _swept(step=40.0):
@@ -111,16 +159,24 @@ def _swept(step=40.0):
     return out
 
 
-@functools.lru_cache(maxsize=None)
-def _guarded():
+@functools.lru_cache(maxsize=8)
+def _guarded_cached(robot, like):
+    """Cached `{segment: tuple(tris)}` of the arm's guards."""
+    import numpy as np
+    _ = robot
+    if not like:
+        return {'left_upper_arm': (), 'left_forearm': ()}
+    got = lw.worn(arm(), {'left_upper_arm': laid(False, ())[1], 'left_forearm': np.zeros(3)},
+                  {'left_upper_arm': 'upper arm tube', 'left_forearm': 'forearm tube'}, {'left_upper_arm': _swept()})
+    return {k: tuple(v) for k, v in got.items()}
+
+
+def _guarded() -> dict[str, list[Any]]:
     """{segment: tris}: the arm's guards, laid clear of the whole arm - the shoulder's mount with it -, the upper
     arm's of what turns with the forearm through the elbow's travel too (`_swept`)."""
-    import numpy as np
     from coaxial.graphics import likeness
-    if not likeness.FOUND:
-        return {'left_upper_arm': [], 'left_forearm': []}
-    return lw.worn(arm(), {'left_upper_arm': laid(False, ())[1], 'left_forearm': np.zeros(3)},
-                   {'left_upper_arm': 'upper arm tube', 'left_forearm': 'forearm tube'}, {'left_upper_arm': _swept()})
+    from machine.body import mechatronics
+    return {k: list(v) for k, v in _guarded_cached(mechatronics.ROBOT, likeness.FOUND).items()}
 
 
 def capped():

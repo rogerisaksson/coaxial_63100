@@ -42,17 +42,25 @@ CLOSE = {'hip': (('left_thigh', 'pelvis'), 0.20, (('ahead', 35.0, 10.0), ('behin
          'trunk': (('torso', 'neck'), 0.26, (('ahead', 35.0, 10.0), ('side', 90.0, 4.0), ('behind', 215.0, 10.0)))}
 
 
-@functools.lru_cache(maxsize=None)
-def _figure(dressed=False):
-    """(the page's plated body with likeness when present, part names, rest frames, rest corners)."""
+@functools.lru_cache(maxsize=8)
+def _figure_cached(robot, dressed, like):
+    """Cached `(body, names, rest_frames, rest_corners)` for `robot`, `dressed`, and `like`."""
     import numpy as np
-    from coaxial.graphics import gynoid, likeness
-    body = gynoid.body(dressed, None, likeness.FOUND, True)
+    from coaxial.graphics import gynoid
+    _ = robot
+    body = gynoid.body(dressed, None, like, True)
     names = [part[0] for part in body.parts]
     root = ((0.0, 0.0, 0.0), np.eye(3))
     frames = body._frames({}, root)
     pos, _n = body.pose({}, root=root, _frames=frames)
     return body, names, frames, pos
+
+
+def _figure(dressed=False):
+    """(the page's plated body with likeness when present, part names, rest frames, rest corners)."""
+    from coaxial.graphics import likeness
+    from machine.body import mechatronics
+    return _figure_cached(mechatronics.ROBOT, bool(dressed), likeness.FOUND)
 
 
 def _put(tris, segment, pivot):
@@ -167,34 +175,42 @@ def _posed_arm_cad(flex, turn, roll, bare_guards=True):
 _UNSET = object()
 
 
-@functools.lru_cache(maxsize=16)
-def whole(roll=0.0, dressed=False, turn=0.0, flex=0.0, nod=0.0, head_yaw=0.0, like=_UNSET):
-    """{name: tris} of the build in root frame (`pelvis`), standing (`turn` deg shoulder pitch, `roll` deg pectoral
-    abduction, `flex` deg elbow bend, `nod`/`head_yaw` deg head pose), bare or `dressed`, with Robot 1.0
-    shoes, buttock honeycomb nets (`seat`), smooth clothes, magenta livery and closed C1 `neck skin`."""
+@functools.lru_cache(maxsize=8)
+def _static_pelvis_torso(robot, like_found):
+    """Cached rest-pose `(foot_y, leg_l, leg_r, trunk_root, guards_t_root, nm_nh)` independent of `dressed`/`like`."""
     import numpy as np
-    from coaxial.graphics import likeness
     from tools.render import leg_clamped as lc, leg_shaped as ls, leg_worn as lw
-    from tools.render import neck_hosed as nh, neck_mount as nm, robot_worn as rw, shoulder_rolled as sr
+    from tools.render import neck_hosed as nh, neck_mount as nm
     from tools.render import trunk_clamped as tc, trunk_laid as tl, trunk_shaped as ts, trunk_worn as tw
-    like = likeness.FOUND if like is _UNSET else like
+    _ = (robot, like_found)
     _b, _nb, _fb, _pb = _figure(False)
     foot_y = float(_fb[_nb.index('left_foot')][1][1])
     leg = _put(ls.posed(lc.stated(), 0.0) + [t for part in lw.guards(lc.stated()).values() for t in part],
                'left_thigh', 'left_shank')
-    pec = sr.chest(roll, False)['pectoral'] + sr.chest(roll, True)['pectoral']
-    neck = rw.trim_neck(dict(nm.posed(low=tc.seat()), **nh.posed()), nod=nod)
+    nm_nh = {k: tuple(v) for k, v in dict(nm.posed(low=tc.seat()), **nh.posed()).items()}
     at = np.asarray(tl.joint()[0], float)
     trunk_rel = [t for (link, name), part in ts.posed().items() if link != 'hips' and name != 'tube' for t in part]
-    trunk = [(tri + at, colour) for tri, colour in trunk_rel]
-    guards_t = [(tri + at, colour) for tri, colour in tw.guards()]
+    trunk_root = _put([(tri + at, colour) for tri, colour in trunk_rel], 'pelvis', 'pelvis')
+    guards_root = _put([(tri + at, colour) for tri, colour in tw.guards()], 'pelvis', 'pelvis')
+    return foot_y, tuple(leg), tuple(_mirrored(leg)), tuple(trunk_root), tuple(guards_root), nm_nh
+
+
+@functools.lru_cache(maxsize=16)
+def _whole_cached(robot, like_found, roll, dressed, turn, flex, nod, head_yaw, like):
+    """Cached `{name: tuple(tris)}` of the build in root frame."""
+    from tools.render import robot_worn as rw, shoulder_rolled as sr
+    _ = (robot, like_found)
+    foot_y, leg_t, leg_rt, trunk_rt, guards_rt, nm_nh = _static_pelvis_torso(robot, like_found)
+    leg, leg_r = list(leg_t), list(leg_rt)
+    pec = sr.chest(roll, False)['pectoral'] + sr.chest(roll, True)['pectoral']
+    neck = rw.trim_neck(nm_nh, nod=nod)
     shoes = rw.symbolic_shoes(dressed=dressed)
     if dressed:
         arm_low_l, arm_full_l = rw.arm_parts_dressed(flex=flex, turn=turn, roll=roll)
         arm_full_root = _put(arm_full_l, 'left_upper_arm', 'left_forearm')
-        obs = (_put(pec, 'torso', 'torso') + _put(trunk + guards_t, 'pelvis', 'pelvis')
-               + rw.seat_nets() + leg + _mirrored(leg) + arm_full_root + _mirrored(arm_full_root))
-        cloth = rw.draped_clothes(roll=roll, turn=turn, flex=flex, obs_tris=obs, like=like)
+        obs = (_put(pec, 'torso', 'torso') + list(trunk_rt) + list(guards_rt)
+               + rw.seat_nets() + leg + leg_r + arm_full_root + _mirrored(arm_full_root))
+        cloth = rw.draped_clothes(roll=roll, turn=turn, flex=flex, obs_tris=obs, like=like, t_pose_roll=T_POSE_ROLL)
         leg_low = rw.trim_leg(leg, foot_y, dressed=True)
         arm = _put(arm_low_l, 'left_upper_arm', 'left_forearm')
         cad = {'left arm': arm, 'right arm': _mirrored(arm), 'left ankle': leg_low, 'right ankle': _mirrored(leg_low)}
@@ -203,7 +219,7 @@ def whole(roll=0.0, dressed=False, turn=0.0, flex=0.0, nod=0.0, head_yaw=0.0, li
         arm = _posed_arm_cad(flex, turn, roll, bare_guards=True)
         cad = {'left leg': leg_bare, 'right leg': _mirrored(leg_bare), 'left arm': arm, 'right arm': _mirrored(arm),
                'pectoral': _put(pec, 'torso', 'torso'), 'neck': _put(neck, 'torso', 'torso'),
-               'trunk': _put(trunk, 'pelvis', 'pelvis'), 'trunk guards': _put(guards_t, 'pelvis', 'pelvis')}
+               'trunk': list(trunk_rt), 'trunk guards': list(guards_rt)}
     out: dict[str, Any] = {k: rw.apply_livery(v) for k, v in cad.items()}
     if dressed:
         out['garments'] = cloth
@@ -213,7 +229,19 @@ def whole(roll=0.0, dressed=False, turn=0.0, flex=0.0, nod=0.0, head_yaw=0.0, li
     out['neck skin'] = rw.neck_skin(nod=nod, head_yaw=head_yaw, like=like)
     out['head'] = rw.symbolic_head(nod=nod, head_yaw=head_yaw, like=like)
     out['hands'] = rw.symbolic_hands(roll=roll, turn=turn, flex=flex, like=like)
-    return out
+    return {k: tuple(v) for k, v in out.items()}
+
+
+def whole(roll=0.0, dressed=False, turn=0.0, flex=0.0, nod=0.0, head_yaw=0.0, like=_UNSET):
+    """{name: tris} of the build in root frame (`pelvis`), standing (`turn` deg shoulder pitch, `roll` deg pectoral
+    abduction, `flex` deg elbow bend, `nod`/`head_yaw` deg head pose), bare or `dressed`, with Robot 1.0
+    shoes, buttock honeycomb nets (`seat`), smooth clothes, magenta livery and closed C1 `neck skin`."""
+    from coaxial.graphics import likeness
+    from machine.body import mechatronics
+    like = likeness.FOUND if like is _UNSET else like
+    got = _whole_cached(mechatronics.ROBOT, likeness.FOUND, float(roll), bool(dressed),
+                        float(turn), float(flex), float(nod), float(head_yaw), like)
+    return {k: list(v) for k, v in got.items()}
 
 
 def clasped():
