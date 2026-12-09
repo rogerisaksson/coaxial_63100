@@ -167,7 +167,7 @@ TELEMETRY = 'COAXIAL_TELEMETRY'
 K = DT / sprung.AVERAGE_S
 
 
-def session(every=sprung.STACK_EVERY, walks=False, heard=None, texts=None, ber=0.0):
+def session(every=sprung.STACK_EVERY, walks=False, heard=None, texts=None, ber=0.0, tier='in-process'):
     """The robot's run on the loop, paced by nothing, of its texts `texts` ({key: text}: the robot's
     gym's and the suite's) where given, else their files': its world `g`, the gym and what it says,
     the last refusal, when the robot fell, its drives' torque, power and watts, the epoch - a world
@@ -176,7 +176,7 @@ def session(every=sprung.STACK_EVERY, walks=False, heard=None, texts=None, ber=0
     from machine.texts import dsp
     suite = None if texts is None else dsp.read(dsp.SUITE, texts)
     s = {'every': every, 'walks': walks, 'gym_name': sprung.GYMS[0], 'gym': sprung.entries(texts=texts, suite=suite),
-         'texts': texts, 'suite': suite, 'each': [], 'links': [],
+         'texts': texts, 'suite': suite, 'each': [], 'links': [], 'tier': tier,
          'refused': None, 'epoch': -1, 'ratio': 1.0, 'headroom': 1.0, 'heard': heard or (lambda entry: None),
          'ber': ber, 'worn': worn.Here(DT)}
     s['says'] = [s['gym_name']] + [entry[0] for entry in s['gym']]
@@ -185,14 +185,17 @@ def session(every=sprung.STACK_EVERY, walks=False, heard=None, texts=None, ber=0
 
 
 def laid(s):
-    """A new epoch: the robot's world laid anew, standing (walking where the session `walks`); the last one's
-    camera ended, its planner and its vision kept, the rest of it collected."""
+    """A new epoch: the robot's world laid anew, standing (walking where `walks`); camera ended,
+    planner and vision kept."""
     import numpy as np
-    if s.get('g') is not None and s['g']['keep'] is not None:
-        s['g']['keep'].close()
     was = s.get('g')
+    if was is not None:
+        if was['keep'] is not None:
+            was['keep'].close()
+        was['world'].close()
     g = s['g'] = sprung.laid(s['every'], texts=s['texts'], suite=s['suite'],
-                             gym=s['gym'] if s.get('gym_name') == sprung.GYMS[0] else None)
+                             gym=s['gym'] if s.get('gym_name') == sprung.GYMS[0] else None,
+                             tier=s.get('tier', 'in-process'))
     relaid = was is not None
     if relaid:
         g['planner'], g['vision'] = was['planner'], was['vision']
@@ -423,20 +426,16 @@ class Robot:
         return told(self.s)
 
 
-def run(commands, states, shown, heard=None, every=sprung.STACK_EVERY, walks=False, realtime=True, ber=0.0):
-    """The worker: the robot stands on the loop, paced to the clock (`realtime`, or flat out without it);
-    commands heard - each put on `heard` at its pass -, the robot's state said. Laid, the robot stands at rest
-    unless `walks`. Run apart (`apart.paced`), no further than its lead past what the robot's page has
-    `shown`. The robot's registry's things are its eyes' (`physics.SIGHT`: its stereo pair drawn
-    and matched, its map classified), the robot's vision's panel their view - the world's boxes are the robot's
-    page's drawing alone; its planner and its vision (`vision.Apart`) spawned warm, the robot's
-    vision and its camera waited for warm before its first pass (`readied`); placed as a loop's
-    by the process it is run in (`apart.looped`)."""
+def run(commands, states, shown, heard=None, every=sprung.STACK_EVERY, walks=False, realtime=True, ber=0.0,
+        tier='in-process'):
+    """The worker: stands on the loop, paced (`realtime`) or flat out; commands logged to `heard`,
+    state said, led no further than `shown` (`apart.paced`). Vision, planner and wear boot warm
+    before the first pass (`readied`)."""
     physics.ROOM, physics.CAMERA, physics.SIGHT = 1.0, 1.0, 1.0
     booting, s, server = (), None, None
     try:
         booting = spawned()
-        s = session(every, walks, heard.put if heard is not None else None, ber=ber)
+        s = session(every, walks, heard.put if heard is not None else None, ber=ber, tier=tier)
         s['g']['planner'], s['g']['vision'], s['peeker'], s['worn'] = booting
         s['worn'].laid(s['wear'])
         readied(s)
@@ -460,9 +459,12 @@ def run(commands, states, shown, heard=None, every=sprung.STACK_EVERY, walks=Fal
             for link in s.get('links', ()):
                 with suppress(Exception):
                     link.closed()
-            if s.get('g') is not None and s['g'].get('keep') is not None:
+            if s.get('g') is not None:
+                if s['g'].get('keep') is not None:
+                    with suppress(Exception):
+                        s['g']['keep'].close()
                 with suppress(Exception):
-                    s['g']['keep'].close()
+                    s['g']['world'].close()
         for part in booting:
             with suppress(Exception):
                 part.close()
@@ -474,9 +476,10 @@ class Running(apart.Apart):
     and the commands it has `heard`, tell it what the robot's page has `shown` - from `shown`, none held
     back till told; laid, it stands at rest unless `walks`."""
 
-    def __init__(self, every=sprung.STACK_EVERY, walks=False, realtime=True, shown=math.inf, ber=0.0):
+    def __init__(self, every=sprung.STACK_EVERY, walks=False, realtime=True, shown=math.inf, ber=0.0,
+                 tier='in-process'):
         self._heard = apart.CONTEXT.Queue()
-        super().__init__(run, self._heard, every, walks, realtime, ber, states=8, kept=(self._heard,),
+        super().__init__(run, self._heard, every, walks, realtime, ber, tier, states=8, kept=(self._heard,),
                          shown=shown)
 
     def send(self, **command):

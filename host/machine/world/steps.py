@@ -8,10 +8,10 @@
 
 
 def alone(world):
-    """Whether nothing else is asked of `world`'s steps - no buses, no push, no harness, no lace -: C's between
-    MuJoCo's (`advanced`)."""
-    return (world.in_c and world.buses is None and world.hung is None and not world.laced and not world.pushed
-            and world.data.time >= world.push_until)
+    """Whether nothing else is asked of `world`'s steps - no buses, no native boards, no push, no harness, no lace -:
+    C's between MuJoCo's (`advanced`)."""
+    return (world.in_c and world.buses is None and world.native_body is None and world.hung is None
+            and not world.laced and not world.pushed and world.data.time >= world.push_until)
 
 
 def ahead(world):

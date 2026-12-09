@@ -358,8 +358,8 @@ def test_the_robots_tiers_by_the_machine(report):
     from machine.rig import modes
     from machine.process import worker
     fits = {name: ok for name, _c, ok in modes.afforded(16, 20)}
-    report.check('on 16 cores 20 boards fit in-process and native, not Renode; in-process chosen, the one wired',
-                 fits['in-process'] and fits['native'] and not fits['emulated'] and modes.chosen(16, 20) == 'in-process',
+    report.check('on 16 cores 20 boards fit in-process and native, not Renode; native chosen, wired',
+                 fits['in-process'] and fits['native'] and not fits['emulated'] and modes.chosen(16, 20) == 'native',
                  modes.told(16, 20))
     few = {name: ok for name, _c, ok in modes.afforded(2, 20)}
     report.check('on 2 cores in-process alone fits', few['in-process'] and not few['native'] and not few['emulated']

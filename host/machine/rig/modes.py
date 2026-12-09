@@ -30,7 +30,7 @@ DYNAMIC = ExecutionMode.DYNAMIC
 #: host's kind of core (docs/findings/emulation.md: a native board's layer 2.2 cores for 20 in a
 #: limb's lockstep, Renode 4.2 a board under the drive; its own process's SIL frames cost its
 #: boards none), and whether its body is wired to it (docs/todo/host.md, native://).
-TIERS = (('in-process', 0.0, True), ('native', 0.11, False), ('emulated', 4.2, False))
+TIERS = (('in-process', 0.0, True), ('native', 0.11, True), ('emulated', 4.2, False))
 #: The cores the robot's law's process and its page take beside its boards'.
 TAKEN = 2.0
 

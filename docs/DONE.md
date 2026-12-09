@@ -197,3 +197,15 @@ the two hundred before these: [DONE_1-50](DONE_1-50.md),
     hints and distinct descriptions for shared-patch rise rows; 9 of 9
     across 3 consecutive runs on `gemma4:e4b`, including `'res dig'` lying
     and seated `'stand up from the chair'` ([MODELS](MODELS.md)).
+42. `native://` idle-limb frame cost and full-body SIL wiring
+    (`board/src/board_sto.c`, `board/fake/fake_uart.c`,
+    `board/native/native_body.c`, `tools.cores.native_body`,
+    `machine.world.physics`, `machine.rig.modes`): `Board_StoKeepalive`
+    stays quiet when `AFE_ON` is low and `MOE` is clear, dropping 4-node
+    idle-limb latency from 19-32 ms (50 ms max) to 9.1 ms wire time; all
+    21 driven joints wired across five extremity buses (`World.wire_native`,
+    `worker.session(tier='native')`, `modes.TIERS`) running 50 kHz FOC,
+    STO interlock and 10 Mbit/s CRC-16 Modbus RTU frames in lockstep with
+    MuJoCo (2.83 m walk in 12 s, 0 falls, 0 comm errors, 0 overruns;
+    dropping STO pilot trips all 21 breaks; test_native_body, test_gynoid,
+    [emulation](findings/emulation.md)).

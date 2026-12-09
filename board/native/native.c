@@ -297,7 +297,12 @@ static void native_plant_to(uint64_t at)
   const float arr = (float)((TIM1->ARR != 0U) ? TIM1->ARR : 1U);
   float got[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
 
-  if (w.step != NULL)
+  if (native_body_is_attached())
+  {
+    native_body_step((float)n.active[0] / arr, (float)n.active[1] / arr,
+                     (float)n.active[2] / arr, native_driven(), ts, got);
+  }
+  else if (w.step != NULL)
   {
     float shaft[3];
 
@@ -322,7 +327,7 @@ static void native_plant_to(uint64_t at)
     n.window[leg] += (double)got[leg] * (double)got[leg] * (double)ts;
   }
   n.window[BOARD_PWM_PHASES] += (double)ts;
-  if (w.step != NULL)
+  if (native_body_is_attached() || (w.step != NULL))
   {
     afe.dc = got[3];
   }
@@ -747,6 +752,7 @@ void native_open(void)
 {
   memset(&n, 0, sizeof n);
   memset(&w, 0, sizeof w);
+  native_body_clear();
   memset(&native_tim1, 0, sizeof native_tim1);
   memset(&native_rcc, 0, sizeof native_rcc);
   native_adc_open();
@@ -829,4 +835,27 @@ void native_lockstep(void (*const *run_to)(uint64_t), int boards, uint64_t from,
 double native_seconds(void)
 {
   return (double)__atomic_load_n(&n.cycles, __ATOMIC_RELAXED) / (double)SystemCoreClock;
+}
+
+void native_body_set_motor(double pole_pairs, double vdc)
+{
+  w.pole_pairs = (pole_pairs > 0.0) ? pole_pairs : 1.0;
+  afe.dc = vdc;
+}
+
+void native_body_set_kinematics(double theta_mech, double omega_mech, double vdc)
+{
+  w.mechanical = theta_mech;
+  w.speed = omega_mech;
+  afe.dc = vdc;
+}
+
+double native_afe_v_per_a(void)
+{
+  return afe.v_per_a;
+}
+
+double native_ntc_celsius(void)
+{
+  return (double)n.seen.ntc_c;
 }

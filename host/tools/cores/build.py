@@ -8,8 +8,10 @@ import platform
 import re
 import subprocess
 import time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from shutil import which
+import tempfile
 
 from tools import REPO
 
@@ -94,18 +96,46 @@ def mujoco_headers():
             '-DMUJOCO_HEADER=%s' % (version.group(1) if version else ''))
 
 
+def _link_only(arg):
+    """Whether `arg` is a linker input/flag rather than a C compiler flag."""
+    return arg.endswith(('.dll', '.lib', '.a', '.so')) or arg.startswith(('-l', '-L', '-Wl,'))
+
+
 def build(cc, sources, includes, name, extra=()):
     """(path, warnings) for a shared library, built fresh every run; `extra` flags after the
     firmware's."""
     os.makedirs(OUT, exist_ok=True)
     lib = os.path.join(OUT, name + ('.dll' if os.name == 'nt' else '.so'))
     flags = [] if os.name == 'nt' else ['-fPIC', '-pthread']    # a .so on Linux; mingw warns on it
-    for path in includes:
-        flags += ['-I', path]
-    if os.environ.get('COAXIAL_GCOV'):
-        flags += GCOV
-    done = subprocess.run([cc, '-shared', '-o', lib] + FLAGS + list(extra) +
-                          sources + flags,
+    inc = [item for path in includes for item in ('-I', path)]
+    gcov = GCOV if os.environ.get('COAXIAL_GCOV') else []
+    extra = list(extra)
+    if (len(sources) >= 8 and not gcov and all(s.endswith('.c') for s in sources)
+            and not any(_link_only(a) for a in extra)):
+        cflags = FLAGS + extra + flags + inc
+        with tempfile.TemporaryDirectory(prefix=name + '_', dir=OUT) as tmp:
+            objs = [os.path.join(tmp, '%d.o' % i) for i in range(len(sources))]
+
+            def compile_one(pair):
+                src, obj = pair
+                return subprocess.run([cc, '-c', '-o', obj, src] + cflags,
+                                      capture_output=True, text=True, encoding='utf-8', errors='replace')
+
+            workers = min(len(sources), os.cpu_count() or 1)
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                results = list(pool.map(compile_one, zip(sources, objs)))
+            warnings = []
+            for done in results:
+                if done.returncode != 0:
+                    raise RuntimeError(done.stderr.strip()[-2000:])
+                warnings.extend(l for l in (done.stderr or '').splitlines() if 'warning:' in l)
+            linked = subprocess.run([cc, '-shared', '-o', lib] + objs + flags,
+                                    capture_output=True, text=True, encoding='utf-8', errors='replace')
+            if linked.returncode != 0:
+                raise RuntimeError(linked.stderr.strip()[-2000:])
+            warnings.extend(l for l in (linked.stderr or '').splitlines() if 'warning:' in l)
+            return lib, warnings
+    done = subprocess.run([cc, '-shared', '-o', lib] + FLAGS + extra + sources + flags + inc + gcov,
                           capture_output=True, text=True, encoding='utf-8',
                           errors='replace')
     if done.returncode != 0:

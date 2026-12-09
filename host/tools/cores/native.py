@@ -46,7 +46,8 @@ SOURCES = fakeboard.SOURCES + [
                  'board_sto.c', 'board_angle.c', 'board_imu.c', 'board_drive.c', 'board_ctrl.c',
                  'board_log.c')] + [
     os.path.join(REPO, 'board', 'native', name)
-    for name in ('native.c', 'native_adc.c', 'native_io.c', 'native_a1335.c', 'native_bno085.c')] + [
+    for name in ('native.c', 'native_adc.c', 'native_io.c', 'native_a1335.c', 'native_bno085.c',
+                 'native_body.c')] + [
     os.path.join(REPO, 'world', 'src', name)
     for name in ('world_heat.c', 'world_sto.c', 'world_parts.c', 'world_bno085.c')]
 

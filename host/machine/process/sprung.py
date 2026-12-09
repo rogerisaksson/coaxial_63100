@@ -132,9 +132,9 @@ def statics_laid(every=1, inner=None):
     return world, body, m, names, limbs, sense, est, s, y, fr, rest, rest_y
 
 
-def laid(every=1, inner=None, solver=None, texts=None, suite=None, gym=None):
-    """The robot stands on the floor on the loop, at rest: one dict of what a run holds - its gym's
-    entries of its texts `texts` and the suite `suite` where given (`entries`), both kept."""
+def laid(every=1, inner=None, solver=None, texts=None, suite=None, gym=None, tier='in-process'):
+    """The robot stands on the floor on the loop, at rest: one dict of what a run holds; `tier`
+    `'native'` wires its 21 joints to `native://` boards."""
     import numpy as np
     from machine.body import bends, heat, servos
     from machine.law import latent, melt, modal, motion
@@ -145,6 +145,8 @@ def laid(every=1, inner=None, solver=None, texts=None, suite=None, gym=None):
     from machine.body.figure import JOINTS
     inner = inner or INNER
     world, body, m, names, limbs, sense, est, s, y, fr, rest, rest_y = statics_laid(every=every, inner=inner)
+    if tier == 'native':
+        world.wire_native()
     st, tab = latent.state(rest), np.zeros((0, latent.TABLE))
     out = latent.step(st.copy(), tab, 0.0, 0.001 * every, np.zeros(latent.OUT))
     joints = np.flatnonzero(body.driven)

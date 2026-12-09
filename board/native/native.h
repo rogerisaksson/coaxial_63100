@@ -41,4 +41,14 @@ uint8_t bno085_transmit(uint8_t byte);
 bool bno085_interrupt(void);
 void bno085_tick(void);
 
+/* native_body.c: coupled rigid-body electrical PMSM plant and Modbus RTU tick. */
+void native_body_clear(void);
+bool native_body_is_attached(void);
+void native_body_step(float d0, float d1, float d2, bool driven, float ts, float *got);
+void native_body_set_motor(double pole_pairs, double vdc);
+void native_body_set_kinematics(double theta_mech, double omega_mech, double vdc);
+double native_afe_v_per_a(void);
+double native_ntc_celsius(void);
+void native_run_to(uint64_t us);
+
 #endif /* NATIVE_H */

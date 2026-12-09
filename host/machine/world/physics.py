@@ -110,6 +110,7 @@ class World:
         #: a step; the host's setpoints pending a broadcast and when they were written.
         self.buses: Any = None
         self.block: Any = None
+        self.native_body: Any = None
         self.bus_of = {}
         self.limit = self.peak.copy()
         self.pending, self.pending_at = {}, 0.0
@@ -195,8 +196,17 @@ class World:
         self.bus_of = self.buses.of
         atexit.register(self.close)
 
+    def wire_native(self):
+        """Wire the robot's driven joints to 21 `native://` STM32H753 boards across five extremity buses."""
+        from tools.cores.native_body import NativeBody
+        self.native_body = NativeBody(self)
+        atexit.register(self.close)
+
     def close(self):
-        """The buses' processes over, the block released."""
+        """The buses' processes and native boards over, the block released."""
+        if self.native_body is not None:
+            self.native_body.close()
+            self.native_body = None
         if self.buses is not None:
             self.buses.close()
             self.block.close()
@@ -243,6 +253,8 @@ class World:
         self.push_until, self.pushed, self.laced = -1.0, False, False
         self.hung, d.xfrc_applied[:] = None, 0.0
         self.model.tendon_range[self.lace_at] = (0.0, 10.0)
+        if self.native_body is not None:
+            self.native_body.reset(self)
         if self.buses is not None:
             self.buses.drain()
             self.block.hold[:] = self.target
@@ -308,6 +320,8 @@ class World:
                 self._ctrl(ctypes.byref(p), d.time - start, ahead.ctypes.data, wrate.ctypes.data)
             else:
                 self._ctrl(ctypes.byref(p), d.time - start, None, None)
+            if self.native_body is not None:
+                d.ctrl[:] = self.native_body.step(self, d.ctrl, STEP_S)
             self._motor(ctypes.byref(p), STEP_S)
             if self.sprung:
                 qvel, qacc = d.qvel[self.vadr], d.qacc[self.vadr]

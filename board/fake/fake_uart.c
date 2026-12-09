@@ -32,6 +32,7 @@ static struct
 } s_port[DEV_UART_COUNT];
 
 static uint32_t s_clock;
+static uint32_t s_char_us = FAKE_CHAR_US;
 
 static bool get(void *ctx, uint8_t *byte, uint32_t *tick)
 {
@@ -204,9 +205,16 @@ void fake_open(void)
   Board_BootInit();              /* main()'s order: the handover before link_init */
   memset(s_port, 0, sizeof s_port);
   s_clock = 0U;
+  s_char_us = FAKE_CHAR_US;
   link_init();
   Board_ThermalInit();
   link_open();
+}
+
+/** Microseconds a byte on the wire takes (87 at 115 200, 1 at 10 Mbit/s). */
+void fake_char_us(uint32_t us)
+{
+  s_char_us = (us > 0U) ? us : 1U;
 }
 
 /** A byte in on `port` at the line's pace, the stack pumped as it lands: a bus's share of a
@@ -217,11 +225,20 @@ void fake_hear(uint8_t port, uint8_t byte)
   {
     return;
   }
-  fake_advance(FAKE_CHAR_US);
+  fake_advance(s_char_us);
   s_port[port].in[s_port[port].head] = byte;
   s_port[port].at[s_port[port].head] = s_clock;
   s_port[port].head = (uint16_t)((s_port[port].head + 1U) % FAKE_BYTES);
   fake_advance(0U);
+}
+
+/** `len` bytes of a frame in on `port` at the line's pace, one call from the host. */
+void fake_hear_frame(uint8_t port, const uint8_t *data, uint16_t len)
+{
+  for (uint16_t k = 0U; k < len; k++)
+  {
+    fake_hear(port, data[k]);
+  }
 }
 
 /** What `port` sent since the last call, into `out`; its length. */

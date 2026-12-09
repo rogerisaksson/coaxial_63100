@@ -48,6 +48,7 @@ static struct
   uint32_t last_edge;
   uint32_t worst_gap;
   bool     high;       /* the level PA10 was last driven to */
+  bool     active;     /* whether the pump was running on the last pass */
 } s;
 
 /** Cycles between edges: 200 kHz of edges is the 100 kHz square wave the
@@ -65,12 +66,21 @@ static uint32_t sto_edge_cycles(void)
 
 void Board_StoKeepalive(void)
 {
+  /* Idle with AFE_ON low and MOE clear: main() sleeps in WFI between frames,
+     so the chain is already down; keeping PA10 quiet while a frame holds
+     main() out of WFI avoids waking the STO circuit on idle bystanders. */
+  if (!Board_AfeOn() && !Board_PwmIsEnabled())
+  {
+    s.active = false;
+    return;
+  }
+
   /* The longest gap between edges, in raw CYCCNT ticks - the RTU's rule
      applies here too: dividing cycles down moves the wrap off a power of two
      and the unsigned arithmetic breaks across it. */
   const uint32_t now = Board_Cycles();
   const uint32_t gap = now - s.last_edge;
-  const bool pumping = s.keepalive != 0U;
+  const bool pumping = s.active;
 
   /* Rate limited, not free-running. */
   if (pumping && (gap < sto_edge_cycles()))
@@ -82,6 +92,7 @@ void Board_StoKeepalive(void)
     s.worst_gap = gap;
   }
   s.last_edge = now;
+  s.active = true;
 
   /* PA10 into R72 330R, C71 100nF and the D10/D14/D15 diodes: a charge pump,
      so only edges deliver anything and a held level is worth exactly as much

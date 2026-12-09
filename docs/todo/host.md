@@ -16,10 +16,6 @@
   test_errands' viewport bed ([autotuner](../findings/autotuner.md)).
   DOD: a write held on the errands too (`tools/sim/gate.py`: the suites
   its files reach), written and committed.
-- **native://**: a limb's boards turn a world on a fixed mount, as
-  board/emu's; the robot's body is not wired to them (`modes.TIERS`), and
-  an idle limb pays more a frame than the wire (emulation.md). DOD: the
-  robot's balance and gait from the SIL.
 - **Identification on the robot** (identification.md): the tree's
   campaign (`machine.identify.sysid`) through its buses once the
   SIL moves its figure; the hips' yaw and roll armature untold on the

@@ -254,8 +254,20 @@ board's findings: [FINDINGS](../FINDINGS.md).
   A transaction 18, 41 and 77-85 ms of the wall on 1, 2 and 4 boards (the
   wire's 10), the pacer holding the lock through the substeps. The pump off a
   held regime's either way is a disturbance run from the state (world_sto.c,
-  HOLD_AWAY): held again 3 ms after the frame; 9, 13 and 32 ms. Left: the
-  rest of a limb awake t3.5 and each chain's 2 ms recovery at 1 us.
+  HOLD_AWAY): held again 3 ms after the frame; 9, 13 and 32 ms. Returning early
+  from `Board_StoKeepalive` while `AFE_ON` is low and `MOE` is clear keeps PA10
+  quiet on idle bystanders and holds 1, 2 and 4 boards flat at 8.9-9.1 ms wire
+  time (test_native_body).
+- The robot's body wired to `native://` (`tools.cores.native_body`,
+  `World.wire_native`, `worker.session(tier='native')`, `modes.TIERS`): 21
+  independent STM32H753 `native_board` libraries across the five extremity
+  buses (`edge.LIMBS`) with parallel ankle mixing, pelvis IMU piping into the
+  axis board's BNO085, 50 kHz TIM1 SVPWM + ADC1-3 FOC current regulation,
+  20-node thermal truth and 10 Mbit/s CRC-16 Modbus RTU `0x6E` setpoint frames
+  per 1 ms pass (`native_body_limb_tick`). Over 12 s of walking gait: 2.83 m
+  forward, 2.38 deg tilt, 0 falls, 252 000 CRC-16 frames, 0 comm errors, 0
+  overruns, 0 faults (0.55x RT); cutting the master STO pilot trips all 21
+  hardware breaks without bypass (test_native_body).
 
 ## Heat
 

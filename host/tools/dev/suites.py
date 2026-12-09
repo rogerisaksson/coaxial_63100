@@ -61,6 +61,7 @@ WIRE = 'test_wire.py'
 #: The real-time engine for SIL and HIL (tools.cores.native): the board layer's drive path on
 #: this host keeps the wall's time; the firmware's validation is EMULATOR's.
 NATIVE = 'test_native.py'
+NATIVE_BODY = 'test_native_body.py'
 NATIVE_HEAT = 'test_native_heat.py'
 #: A drive identified on its native board: held and swung by the board's loop, its DAQ the rows.
 NATIVE_SYSID = 'test_native_sysid.py'
@@ -272,7 +273,7 @@ PAINT = 'test_paint.py'
 DEFAULT_SUITES = (STRUCTURES + (CORE, SHTP, DRIVE, DRIVE_OBSERVER, FILTER, THERMAL, THERMAL_APP,
                                 DAQ_CORE, BOARD_MEM,
                                 BOOT_CORE, BOOT_CLIENT,
-                   CTRL_CORE, WORLD_CORE, WIRE, NATIVE, NATIVE_HEAT, NATIVE_SYSID, EMULATOR,
+                   CTRL_CORE, WORLD_CORE, WIRE, NATIVE, NATIVE_BODY, NATIVE_HEAT, NATIVE_SYSID, EMULATOR,
                    SENSORLESS,
                    BROKER, DAQ_API, CONTROLLER, GYNOID, SIGHT, CAMERA, GAZE, REACH, TERMS, GVS, REPLAYS, SCENES, WBC,
                    WBC_CORE, LEAP, WASD, WRENCH, CHAIN, QP, SYSID, SYSID_LIVE, COMPILED, QUICK, TICK, STICTION, VECTORIZED, LIBM, PLATFORM, PLACED, DEPENDS, CI, VERIFIED, WORKFLOW, CONTAINER_RELAY, SMART, PORTED, BORNE, REGISTRY, AFFORD, CLASSES, WEAR, ORTHO, POSTURES, FOURS, GROUNDWORK, SUBSTRATE, CRAWL, BEDSIDE, VAULT, BALLISTIC, DSP, KERNEL, SHIELD, WAYFINDER, SAYS, INTROSPECT, GATE, TUNE, FLOOR, SITUATION, BUSES, ERRANDS, DOCKS, CHAIR_SEATED, MOVE_HANDOVER, ENGRAMS, HOTSWAP,
@@ -381,6 +382,7 @@ JOINS = (
     (40, EMULATOR),
     # The SIL/HIL engine, not a validation: a compiler and two seconds of real time.
     (40, NATIVE),
+    (40, NATIVE_BODY),
     (40, NATIVE_HEAT),
     (40, NATIVE_SYSID),
     (45, 'test_mcp.py'),
@@ -431,7 +433,7 @@ ALONE = (BENCH, PACE, CONFORMANCE, LIVE)
 #: has four batons or fewer - CI's runner stood native's attitude page 4.7-8.3 s beside the
 #: others while it drew on; the rotor demo's switches spent 16.3 % of their
 #: margin where 20 is asked, a walking suite beside it (CI).
-REAL_TIME = (NATIVE, NATIVE_HEAT, NATIVE_SYSID, QUAD_PAGE, 'test_views_demo.py')
+REAL_TIME = (NATIVE, NATIVE_BODY, NATIVE_HEAT, NATIVE_SYSID, QUAD_PAGE, 'test_views_demo.py')
 
 #: Suites that may reach the board's port: one at a time, beside the rest.
 PORT = ('test_mcp.py', 'test_parity.py')

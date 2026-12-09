@@ -65,6 +65,7 @@
  "test_move_handover.py": 70.6,
  "test_mppi_core.py": 67.4,
  "test_native.py": 262.0,
+ "test_native_body.py": 60.0,
  "test_native_heat.py": 373.4,
  "test_native_sysid.py": 164.5,
  "test_ollama_board.py": 21.4,

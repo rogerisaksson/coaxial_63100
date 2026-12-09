@@ -158,7 +158,8 @@ def test_smart_selection(report):
                table.SE3_GRIP, table.SMART, table.STREAMS, table.BOOT} | set(table.OLLAMA)
     for percent, expect in ((25, quarter),
                             (75, quarter | {'test_parity.py', 'test_mcp.py', table.EMULATOR, table.PORTED,
-                                            table.NATIVE, table.NATIVE_HEAT, table.NATIVE_SYSID, table.CONFORMANCE, table.BENCH})):
+                                            table.NATIVE, table.NATIVE_BODY, table.NATIVE_HEAT, table.NATIVE_SYSID,
+                                            table.CONFORMANCE, table.BENCH})):
         suites, _ = table.plan_for(percent)
         report.check('%d %% is what it always was' % percent,
                      set(suites) == expect,
