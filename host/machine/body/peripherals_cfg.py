@@ -79,6 +79,9 @@ DEADBAND_KEEP_SHARE = 0.8
 SELF_HIT_CHUNK = 400
 SYSID_SUB_ACC_W = (0.6, 0.4)
 SYSID_RIGID_ACC_DT_S = 0.0095
+WEAR_MIN_ROWS = 6
+RING_PLAY_SHARE = 0.05
+SMOOTH_GUARD_TAU = 3.0
 
 #: Minimum parameter identification unit scales (`_identify`).
 UNIT_M_MIN = 0.02

@@ -142,12 +142,13 @@ def truth(lay, m):
     return theta
 
 
-def stepped(lay, theta):
-    """`theta` with each series drive's armature its servo's and its rotor's, as the world steps it
-    (`machine.world.physics`), where the robot's law lumps its rotor alone (`mjcf`)."""
+def stepped(lay, theta, boxed=False):
+    """`theta` with each stepped drive's armature its servo's and its rotor's, as the world steps it
+    (`machine.world.physics`: every drive when `boxed`, else series drives), where the robot's law
+    lumps its rotor alone (`mjcf`)."""
     out = theta.copy()
     for i, name in enumerate(lay['drives']):
-        if series(name):
+        if boxed or series(name):
             out[lay['drive'] + 3 * i] = armature(name) + servos.SERVO[kind(name)][3]
     return out
 
@@ -155,7 +156,7 @@ def stepped(lay, theta):
 _rotations = campaign.rotations
 
 
-def _state(lay, body, ys, dt, every, extra=None, at=None):
+def _state(lay, body, ys, dt, every, extra=None, at=None, boxed=False):
     """(qpos, qvel, qacc, a0, wacc, at) of the robot's edge arrays `ys` a step `dt` apart, every
     `every`th: its turn, spin and specific force its IMU's, its joints the robot's
     encoders'; a rate's difference over the step its acceleration; what the robot does not measure - the
@@ -177,7 +178,7 @@ def _state(lay, body, ys, dt, every, extra=None, at=None):
     a0 = np.einsum('nij,nj->ni', _rotations(then[:, edge.QUAT]), then[:, edge.ACCEL])
     wacc = (then[:, edge.QM] - 2.0 * now[:, edge.QM] + before[:, edge.QM])[:, lay['joint']] / (dt * dt)
     for i, (j, name) in enumerate(zip(lay['joint'], lay['drives'])):
-        if series(name):
+        if boxed or series(name):
             s0 = servos.SERVO[kind(name)][3]
             w0, w1 = pcfg.SYSID_SUB_ACC_W
             qdd_sub = (w0 * (then[:, edge.QD][:, j] - now[:, edge.QD][:, j])
@@ -187,14 +188,14 @@ def _state(lay, body, ys, dt, every, extra=None, at=None):
     return qpos, qvel, qacc, a0, wacc, at
 
 
-def rows(lay, body, ys, taus, dt, every=1, extra=None):
+def rows(lay, body, ys, taus, dt, every=1, extra=None, boxed=False):
     """(Y (N, driven, P), tau (N, driven)) of a campaign: `ys` (N + 1, SENSED) the robot's edge arrays a
     step `dt` apart, `taus` (N, JOINTS) its drives' torques over each step, every `every`th
     step kept (`_state`); a drive's row zero where it does not slide (STICK). Given no `extra`,
     its hems and its hair are integrated first (`campaign.hemming`) and ride in the regressor, a
     limb's rows zero where its pendulum's acceleration passes HEM_ACC_MAX - the stops' strikes,
     where the pendulum's model is least its own."""
-    return done(rowing(lay, body, ys, taus, dt, every, extra))
+    return done(rowing(lay, body, ys, taus, dt, every, extra, boxed))
 
 
 def done(parts):
@@ -206,7 +207,7 @@ def done(parts):
             return end.value
 
 
-def rowing(lay, body, ys, taus, dt, every=1, extra=None):
+def rowing(lay, body, ys, taus, dt, every=1, extra=None, boxed=False):
     """`rows` a part at a time: a generator yielding after each ROWS_AT states' regressor, `rows`'
     its return - one state's program the same over any number of them (`regressor.in_c`)."""
     import numpy as np
@@ -214,7 +215,7 @@ def rowing(lay, body, ys, taus, dt, every=1, extra=None):
     if extra is None and lay.get('hems'):
         own, _free = yield from campaign.hemming(lay, body, np.asarray(ys), dt, every)
         extra = own
-    qpos, qvel, qacc, a0, wacc, at = _state(lay, body, ys, dt, every, extra)
+    qpos, qvel, qacc, a0, wacc, at = _state(lay, body, ys, dt, every, extra, boxed=boxed)
     yield
     Y = np.empty((len(at), len(lay['driven']), len(lay['names'])))
     for s in range(0, len(at), ROWS_AT):
@@ -238,19 +239,20 @@ read = _fit.read
 misfit = _fit.misfit
 
 
-def free(lay, ys, every=1, stop_deg=STOP_DEG):
+def free(lay, ys, every=1, stop_deg=STOP_DEG, pad=None):
     """(N, driven) which drives' rows of `ys` (`rows`' arrays, every `every`th) the model holds
     on, walking: none of the drive's limb's joints within `stop_deg` of a stop, no skin touch
-    (LIMBS) or self-overlap from the sample before to the one after, ends unknown."""
+    (LIMBS) or self-overlap within `pad` steps (`every` by default), ends unknown."""
     import numpy as np
     ys_arr = np.asarray(ys)
     at = np.arange(0, len(ys_arr) - 1, every)
+    span = every if pad is None else max(every, int(pad))
     q, margin = ys_arr[at, edge.Q], math.radians(stop_deg)
     near = (q < lay['lo'] + margin) | (q > lay['hi'] - margin)
     touch = np.any(ys_arr[:, edge.TOUCH].reshape(len(ys_arr), -1, 3) != 0.0, axis=2)
     hit = ((touch.astype(int) @ lay['skin'].T) > 0) | campaign.self_hit(lay, ys_arr)
     cs = np.vstack([np.zeros((1, hit.shape[1]), int), np.cumsum(hit, axis=0)])
-    clear = (cs[np.minimum(at + every + 1, len(hit))] - cs[np.maximum(at - every, 0)]) == 0
+    clear = (cs[np.minimum(at + span + 1, len(hit))] - cs[np.maximum(at - span, 0)]) == 0
     stopped = (near.astype(int) @ lay['limb'].T) > 0
     ends = np.ones_like(clear)
     if len(at):

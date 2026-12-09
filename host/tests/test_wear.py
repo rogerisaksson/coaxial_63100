@@ -317,11 +317,67 @@ def test_the_campaign_kernels_in_c_are_python_s(report):
                  '%s %s' % (type(d1).__name__, type(d2).__name__))
 
 
+def test_no_false_alarm_on_chair_sit_rise_and_shove_fall(report):
+    """Sitting on a chair, rising and falling from a shove raise no wear alarm (rigid or boxed)."""
+    from machine.process import worker
+    from tools.sim import house, scenarios
+    alarms = []
+
+    def watch(s):
+        wt = s['wear_told']
+        if wt['alarms'] and (not alarms or alarms[-1] != wt['alarms']):
+            alarms.append(list(wt['alarms']))
+
+    chair_res = scenarios.ran('chair', laid=watch)
+    was_b = physics.BOXED
+    physics.BOXED = 1.0
+    try:
+        x, z, yaw = house.docked('sit_chair')[0]
+        w = house.Watch(x, z, yaw)
+        s, g = w.s, w.g
+        cmds = [(3.0, {'say': 'sit_chair'}), (10.5, {'say': 'rise_chair'})]
+        ci = 0
+        for _ in range(int(15.5 / worker.DT)):
+            while ci < len(cmds) and g['t'] >= cmds[ci][0]:
+                worker.apply(s, cmds[ci][1])
+                ci += 1
+            worker.stepped(s)
+            watch(s)
+        boxed_stood = s['fallen_at'] is None
+        s['worn'].close()
+        was_r, was_s = physics.ROOM, physics.SIGHT
+        physics.ROOM, physics.SIGHT = 0.0, 0.0
+        try:
+            s2 = worker.session()
+            g2 = s2['g']
+            shove_cmds = [(0.5, {'twist': (0.69, 0.0, 0.0)}), (3.7, {'push': (220.0, 0.0, 0.0), 'seconds': 0.35})]
+            ci2 = 0
+            for _ in range(int(7.0 / worker.DT)):
+                while ci2 < len(shove_cmds) and g2['t'] >= shove_cmds[ci2][0]:
+                    worker.apply(s2, shove_cmds[ci2][1])
+                    ci2 += 1
+                worker.stepped(s2)
+                watch(s2)
+                if s2['epoch'] > 0:
+                    break
+            shove_fell = s2['fallen_at'] is not None or s2['epoch'] > 0
+            s2['worn'].close()
+        finally:
+            physics.ROOM, physics.SIGHT = was_r, was_s
+    finally:
+        physics.BOXED = was_b
+    report.check('no false wear alarm through chair sit/rise (rigid and boxed) and a 220 N shove fall',
+                 chair_res['stood'] and chair_res['met'] and boxed_stood and shove_fell and not alarms,
+                 'chair=(%s,%s) boxed_stood=%s shove_fell=%s alarms=%s' % (
+                     chair_res['stood'], chair_res['met'], boxed_stood, shove_fell, alarms))
+
+
 ROSTER = (test_the_campaign_kernels_in_c_are_python_s,
           test_a_load_is_read_and_the_robots_wear_named,
           test_a_box_played_out_and_a_zero_slipped_are_named,
           test_a_load_on_the_robots_back_is_read_off_its_insoles,
-          test_the_robots_wear_apart_lands_as_here)
+          test_the_robots_wear_apart_lands_as_here,
+          test_no_false_alarm_on_chair_sit_rise_and_shove_fall)
 
 
 def main(argv=None):

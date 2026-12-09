@@ -180,6 +180,17 @@ def boxes(body, ys, taus, dt, armature, every=1):
                 mr = mean[i, rows]
                 J = float(mr @ mr / (mr @ second[i, rows]))
                 k, play, c, mesh, zero = fit(delta[i], rel[i], wacc[i], motor[i], mot3[i], J, w_nm, float(rounding[idx]))
+            w0, w1, w2, w3 = (wu_d[i, at + off] - zero for off in (-1, 0, 1, 2))
+            same = ((w0 > play) & (w1 > play) & (w2 > play) & (w3 > play)) | (
+                (w0 < -play) & (w1 < -play) & (w2 < -play) & (w3 < -play))
+            passed_s = motor[i] - J * wacc[i]
+            if (same & (np.abs(passed_s) > w_nm)).sum() >= 4 * WOUND_ROWS:
+                got = _box(delta[i, same], rel[i, same], passed_s[same], w_nm, float(rounding[idx]))
+                k, play, c, mesh, zero = got if (got[0] > 0.0 and got[1] > 0.0) else (0.0, 0.0, 0.0, 0.0, zero)
+            else:
+                k, play, c, mesh = 0.0, 0.0, 0.0, 0.0
+        else:
+            k, play, c, mesh = 0.0, 0.0, 0.0, 0.0
         ks = drives.series(joint_name)
         if ks > 0.0 and (k == 0.0 or drives.track(joint_name) > 0.0) and len(taus):
             zero = float(np.median(wu_d[i, :-1] - taus_d[i] / (1.0 / (1.0 / drives.wind(joint_name) + 1.0 / ks))))

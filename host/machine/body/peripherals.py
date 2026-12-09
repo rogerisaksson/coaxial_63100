@@ -198,6 +198,7 @@ def _service() -> dict[str, Any]:
     eff = min(float(lib['gearboxes'][s[1]]['efficiency']) for s in stacks)
     fatigue_cycles = min(float(lib['gearboxes'][s[1]]['l10_cycles']) for s in stacks)
     max_bl = max(float(lib['gearboxes'][s[1]]['backlash_deg']) for s in stacks)
+    min_bl = min(float(lib['gearboxes'][s[1]]['backlash_deg']) for s in stacks)
     loss_band = round(_c.LOSS_BAND_X * (1.0 - eff), 2)
     mesh_arm = max(_c.MESH_ARM_MIN_NM, round(drives.mesh('left_shoulder'), 1))
     pose, origin = figure.stand(), (0.0, figure.standing(), 0.0)
@@ -242,6 +243,7 @@ def _identify() -> dict[str, Any]:
     mesh_rad_s = min(float(lib['gearboxes'][s[1]].get(
         'mesh_rad_s', drives.wave_box(lib['gearboxes'][s[1]]).mesh_rad_s)) for s in stacks)
     max_bl = max(float(lib['gearboxes'][s[1]]['backlash_deg']) for s in stacks)
+    min_bl = min(float(lib['gearboxes'][s[1]]['backlash_deg']) for s in stacks)
     zeta = drives.zeta('neck')
     bus_hz = round(1.0 / float(b_cfg['lockstep_s']), 1)
     law_div, win_s = int(b_cfg['law_div']), float(b_cfg['wear_window_s'])
@@ -287,6 +289,9 @@ def _identify() -> dict[str, Any]:
             'prior': prior, 'noise': float(svc['friction'][1]), 'sigmas': sigmas,
             'every': every, 'window_s': win_s, 'box_windows': law_div,
             'hung_kg': round(0.5 * m_u, 3), 'alone_share': round(win_s / (win_s + 1.0), 2),
+            'min_rows': _c.WEAR_MIN_ROWS,
+            'ring_rad': round(_c.RING_PLAY_SHARE * math.radians(min_bl), 5),
+            'smooth_guard_s': round(_c.SMOOTH_GUARD_TAU / (math.tau * smooth_hz), 4),
         },
         'identified': {
             'units': {'m': m_u, 'hx': h_u, 'hy': h_u, 'hz': h_u,

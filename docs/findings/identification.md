@@ -241,9 +241,24 @@ by two of its doubt.
   arithmetic of one pass; its worst pass walking 118-146 -> 18.2 ms over
   three windows, its trajectory and its wear the same to the
   bit, the load laid and the page's report 19 passes later.
-- Sat on the lodge's chair the robot's wear filter named waist.kt 4.3 s in,
-  and spine, spine_roll and waist friction and kt as it slid off: the seat's
-  and the fall's forces read as the drives' drift.
+- Wear alarms off a seat and a fall (`machine.process.worker`,
+  `machine.identify.sysid`, `machine.identify.wear`, `machine.identify.campaign`,
+  `tests/test_wear.py`): earlier, sitting on the lodge's chair named `waist.kt`
+  4.3 s in and sliding off named `spine`/`spine_roll`/`waist`, while under
+  compliant gearboxes (`physics.BOXED = 1`) 1 ms thigh-to-chair impacts
+  (146.4 N, -32.08 N m) aliased past 200 Hz `edge.contacted` into unmasked 1 kHz
+  samples (`left_hip.f +8.60 N m`, `left_hip_yaw.f +7.76 N m`), sparse 1-2 row
+  windows broke Huber median scale, missing output-side servo armature in
+  `sysid.stepped`/`_state` biased `right_knee.kt` by -29 %, and backlash-wall
+  impacts in `campaign.boxes` underestimated `spine_roll`/`waist` stiffness by
+  31-38 %. Sampling `edge.contacted` at 1 kHz before `steps.ahead_early`,
+  smoothing compliant-gearbox windows at 10 Hz with a 3-tau contact guard and
+  full stepped output armature, filtering drives under `MIN_ROWS` (6) rows in
+  `wear.step`, and restricting `campaign.boxes` stiffness fits to pure 4-step
+  engaged stencils (rejecting non-positive play) brings `test_sysid` gearbox
+  wind-up error to 7.4 % worst (play 1.1 %) and raises 0 false alarms across all
+  20 chair sit/rise, slide-off and 220 N shove-fall sweeps on both rigid and
+  boxed worlds (`test_no_false_alarm_on_chair_sit_rise_and_shove_fall`).
 - On CI's runner (the host workflow at 1ea2c323) test_sysid_live rose past
   its 0.4 N m at the right knee, +0.58; here it held.
 

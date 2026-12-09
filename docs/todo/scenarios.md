@@ -8,7 +8,7 @@ mechanism, the scenes it serves its DOD; none an entry a case.
 1. **The robot's support, whatever bears it** (`machine.senses.borne`): a
    segment the skin feels pushed up is in its support region, grounds it
    and is a contact of its whole-body step; the board's step (`wbc_wrench.c`)
-   knows its soles alone. The floor's rise: item 14. DOD: chair, soft bed,
+   knows its soles alone. The floor's rise: item 13. DOD: chair, soft bed,
    floor mattress and floor, down and up, no fall called; the bed lain
    lengthwise from the errand's dock, its soles on the mattress, and risen
    (test_errands).
@@ -110,12 +110,7 @@ mechanism, the scenes it serves its DOD; none an entry a case.
     on its soles; each alone, tried, felled a walk, a turn, a leap or a seat.
     DOD: each on its loop at its text's numbers, every suite as green as the
     base.
-13. **Wear alarms off a seat and a fall**: the robot's wear filter
-    (`machine.identify.wear`) reads a seat's and a fall's forces as its
-    drives' drift and names it - sat on the lodge's chair, sliding off it
-    ([identification](../findings/identification.md)). DOD: no alarm through
-    the chair's sit, rise and a shove's fall.
-14. **The lie as a floor primitive** ([lie](../findings/lie.md)): told to,
+13. **The lie as a floor primitive** ([lie](../findings/lie.md)): told to,
     the robot lies down where it stands and rests limp (`se2.LIMP`); a rise
     from the floor is refused by its legs' reach (`machine.texts.maneuver`):
     below a pelvis of 0.51 m the compression pattern binds the ankle at
@@ -123,7 +118,7 @@ mechanism, the scenes it serves its DOD; none an entry a case.
     :metatarsal-equinus-bilateral manifold) or a tibial kneeling bus. DOD:
     laid supine the robot rises to a stand, 3 of 3; the lie flat, rolled
     within LIST.
-15. **The robot's posture a 1-jet a manifold** (asked; the kernel's
+14. **The robot's posture a 1-jet a manifold** (asked; the kernel's
     `canonical_posture_bundle.lisp`): `modal.poses` lays its legs as what
     bears it holds them (`latent.MANIFOLDED`) - soles, side and back the
     crouch's column, a seat its thigh (`modal.seat`), a let-go leg an open

@@ -124,6 +124,6 @@ done: [kernel](../findings/kernel.md).
     from the seat it reached, 3 of 3.
 18. **An errand said lying on the floor**: the tour's door after its
     mattress step stands the robot from the floor and it falls (introspect
-    findings); a rise_floor is refused by its legs (scenarios item 14), an
+    findings); a rise_floor is refused by its legs (scenarios item 13), an
     errand's walk is not. DOD: said lying, an errand refused by name, or
     walked after a rise that stands.

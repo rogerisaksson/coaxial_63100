@@ -46,3 +46,17 @@ the two hundred and fifty before these: [DONE_1-50](DONE_1-50.md),
     moved the physical COM4 bench drive item to `docs/todo/bench.md`
     (`test_sysid` 39/39, `test_sysid_live` 12/12, `test_native_sysid` 12/12,
     `test_wear` 14/14).
+3. Wear alarms off a seat and a fall (`machine/process/worker.py`,
+    `machine/identify/sysid.py`, `machine/identify/wear.py`,
+    `machine/identify/campaign.py`, `machine/body/peripherals.py`,
+    `machine/body/peripherals_cfg.py`, `tests/test_wear.py`,
+    `docs/findings/identification.md`): sampled `edge.contacted` at 1 kHz before
+    `steps.ahead_early` so 1 ms chair/floor impacts cannot alias past 200 Hz
+    touch masking, added output-side servo armature to `sysid.stepped`/`_state`
+    when compliant gearboxes are active (`physics.BOXED = 1`), smoothed boxed
+    wear windows at 10 Hz with a 3-tau contact guard and a `MIN_ROWS` (6)
+    per-drive row floor in `wear.step`, and restricted `campaign.boxes`
+    stiffness fits to pure 4-step backlash-clear stencils (rejecting
+    non-positive play); `test_sysid` gearbox wind-up error is 7.4 % worst
+    (play 1.1 %) and all 20 chair sit/rise, slide-off and 220 N shove-fall
+    sweeps (rigid and boxed) raise 0 false alarms (`test_wear` 15/15).

@@ -43,6 +43,7 @@ UNIT, PACE = dict(_wear['unit']), dict(_wear['pace'])
 PRIOR, NOISE, SIGMAS = _wear['prior'], _wear['noise'], _wear['sigmas']
 EVERY, WINDOW_S = _wear['every'], _wear['window_s']
 BOX_WINDOWS, HUNG_KG, ALONE_SHARE = _wear['box_windows'], _wear['hung_kg'], _wear['alone_share']
+MIN_ROWS, RING_RAD, SMOOTH_GUARD_S = _wear['min_rows'], _wear['ring_rad'], _wear['smooth_guard_s']
 PLAY, WIND, ZERO = campaign.BOX.index('play'), campaign.BOX.index('k'), campaign.BOX.index('zero')
 
 
@@ -88,7 +89,8 @@ def laid(body, build=None):
                     for k in range(len(lay['bodies']))], bool)
     hems = [k for k in np.flatnonzero(unm) if (lay['above'][k, lay['driven']] @ lay['limb']).any()]
     hem_limb = np.array([(lay['limb'] @ (lay['above'][k, lay['driven']] @ lay['limb'])) > 0 for k in hems], bool)
-    return {'lay': lay, 'body': body, 'nominal': nominal, 'names': names, 'unit': unit,
+    return {'lay': lay, 'body': body, 'nominal': nominal, 'nominal_boxed': sysid.stepped(lay, built, boxed=True),
+            'names': names, 'unit': unit,
             'pace': np.array([PACE[k] for k in kinds]), 'D': D * unit[:D.shape[1]], 'band': band,
             'z': np.zeros(len(names)), 'P': (PRIOR * PRIOR) * np.eye(len(names)), 'hours': 0.0, 'serviced_at': 0.0,
             'residual': np.zeros(n_d), 'read': np.zeros(n_d, int), 'armature': built[at:].reshape(n_d, 3)[:, 0].copy(),
@@ -124,10 +126,14 @@ def windowing(w, ys, taus, dt):
     import numpy as np
     lay = w['lay']
     ys_arr = np.asarray(ys)
+    wu = (ys_arr[:, edge.QM] - ys_arr[:, edge.Q])[:, lay['joint']][:, w['box_on']]
+    ringing = len(wu) > 1 and wu.size > 0 and float(np.median(np.ptp(wu, axis=0))) > RING_RAD
+    ys_id, taus_id = campaign.smoothed(ys_arr, taus, dt) if ringing else (ys_arr, taus)
+    pad = int(round(SMOOTH_GUARD_S / dt)) if ringing else EVERY
     yield
-    extra, hem_free = yield from _hemming(w, ys_arr, dt, EVERY)
-    Y, tau = yield from sysid.rowing(lay, w['body'], ys_arr, taus, dt, EVERY, extra)
-    held = sysid.free(lay, ys_arr, EVERY) & (((~hem_free).astype(int) @ w['hem_limb']) == 0)
+    extra, hem_free = yield from _hemming(w, ys_id, dt, EVERY)
+    Y, tau = yield from sysid.rowing(lay, w['body'], ys_id, taus_id, dt, EVERY, extra, boxed=ringing)
+    held = sysid.free(lay, ys_arr, EVERY, pad=pad) & (((~hem_free).astype(int) @ w['hem_limb']) == 0)
     Y *= held[:, :, None]
     tau = tau * held
     yield
@@ -136,8 +142,9 @@ def windowing(w, ys, taus, dt):
     keep = np.any(rows_ != 0.0, axis=1)
     movers, drive = w['D'].shape[1], np.tile(np.arange(n_d), n)
     if keep.any():
-        pred = rows_ @ w['nominal']
-        fric = w['nominal'][lay['drive']:].copy()
+        nom = w['nominal_boxed'] if ringing else w['nominal']
+        pred = rows_ @ nom
+        fric = nom[lay['drive']:].copy()
         fric[0::3] = 0.0
         sliding = rows_[:, lay['drive']:] @ fric
         A = np.zeros((n * n_d, movers + n_d))
@@ -180,6 +187,9 @@ def step(w, got):
     A, left, drive = got['A'], got['left'], got['drive']
     n_d = len(w['residual'])
     w['P'] = w['P'] + np.diag(libm.sq(w['pace']) * got['seconds'])
+    if len(left):
+        enough = np.bincount(drive, minlength=n_d)[drive] >= MIN_ROWS
+        A, left, drive = A[enough], left[enough], drive[enough]
     if len(left):
         sigma = np.maximum(NOISE, w['residual'])[drive]
         A, left = A / sigma[:, None], left / sigma

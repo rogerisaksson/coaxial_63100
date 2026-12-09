@@ -300,6 +300,7 @@ def _shut_worn(s):
 
 
 def _step_upright(s, g, world):
+    (_noop, edge.contacted)[bool(g['n'] % g['every'])](world, g['sense'])
     steps.ahead_early(g, world)
     gaits.halted(g, s['gym'])
     gaits.slowed(g)
