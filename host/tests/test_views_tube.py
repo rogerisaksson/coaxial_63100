@@ -307,9 +307,6 @@ def test_nostromo_3d_reticle_overlays(report):
 
     # GPU camera-shutter motion blur state & hardware pipeline verification.
     from coaxial.graphics import card, gpu, gpu_motion
-    from coaxial.model.blocks import numpy as np
-    pts0 = np.array([[0.0, 0.0, 0.0], [0.4, 0.0, 0.0], [0.0, 0.4, 0.0]], np.float32)
-    pts1 = pts0 + np.array([0.25 * fx, 0.08, 0.25 * fz], np.float32)
     still_pose = dict(pose, at=at, vel=(0.0, 0.0, 0.0))
     fast_pose = dict(pose, at=(at[0] + 0.35 * fx, at[1] + 0.08, at[2] + 0.35 * fz),
                      vel=(10.5 * fx, 1.5, 10.5 * fz),
@@ -317,15 +314,15 @@ def test_nostromo_3d_reticle_overlays(report):
     m_pan = shapes.view(cam_yaw + 3.5, 8.0)
     cen1 = (centre[0] + 0.35 * fx, centre[1], centre[2] + 0.35 * fz)
     gpu_motion.reset_motion()
-    cm0, (_mp0, _cp0, ws0) = gpu_motion.step_motion(still_pose, pts0, m, centre, cam_yaw, 1.0, gate=2)
-    cm1, (mp1, cp1, ws1) = gpu_motion.step_motion(fast_pose, pts1, m_pan, cen1, cam_yaw + 3.5, 1.033, gate=2)
+    cm0, (_mp0, _cp0, ws0) = gpu_motion.step_motion(still_pose, fine, m, centre, cam_yaw, 1.0, gate=2)
+    cm1, (mp1, cp1, ws1) = gpu_motion.step_motion(fast_pose, fine, m_pan, cen1, cam_yaw + 3.5, 1.033, gate=2)
     # Camera cut (> CUT_DIST_M) must suppress shutter blur cleanly.
     cen_cut = (centre[0] + 12.0, centre[1], centre[2])
-    cm_cut, (_mpc, _cpc, ws_cut) = gpu_motion.step_motion(fast_pose, pts1, m_pan, cen_cut, cam_yaw + 3.5, 1.066, gate=2)
+    cm_cut, (_mpc, _cpc, ws_cut) = gpu_motion.step_motion(fast_pose, fine, m_pan, cen_cut, cam_yaw + 3.5, 1.066, gate=2)
     report.check('gpu_motion.step_motion drives craft/world shutter on motion and suppresses camera cuts',
                  cm0 is None and ws0 == 0.0 and cm1 is not None and ws1 > 0.3
                  and cm_cut is None and ws_cut == 0.0,
-                 f'ws0={ws0:.2f} ws1={ws1:.2f} cm1={cm1 is not None} ws_cut={ws_cut:.2f}')
+                 f'ws0={ws0:.2f} ws1={ws1:.2f} cm1={cm1} ws_cut={ws_cut:.2f}')
 
     found_gpu = card.adapter()
     if found_gpu is not None:

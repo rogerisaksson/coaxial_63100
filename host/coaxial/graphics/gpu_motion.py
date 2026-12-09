@@ -13,211 +13,22 @@ import math
 import threading
 
 from coaxial.graphics.gpu_lit import _destroy, _read
-from coaxial.graphics.lit import FLOOR_INK
+from coaxial.graphics.gpu_motion_wgsl import WORLD_ACCUM_WGSL, WORLD_LIVE_WGSL, WORLD_RESOLVE_WGSL
+from coaxial.graphics.lit import FLOOR_INK, project
 from coaxial.graphics.raster import BRAILLE_BITS, DOTS_X, DOTS_Y, NOISE
 from coaxial.graphics import scenery
 from machine.aircraft import grounds
 
-#: Temporal shutter slices accumulated in Pass 2 (23 blurred slices + 1 live slice = 24 total).
-BLUR_SLICES = 23
+#: Symmetric Gaussian shutter slices accumulated in Pass 2 (`[-0.45, +0.55]` centered on live frame).
+BLUR_SLICES = 15
 #: Maximum cached static scenery vertex buffers held on the GPU.
 MAX_VB_CACHE = 16
-#: Minimum optical-flow camera displacement / speed bounds and camera-cut safety thresholds.
+#: Camera-cut guards, craft velocity blur clamp (dots), and valid frame-delta bounds.
 CUT_DIST_M = 3.5
 CUT_YAW_DEG = 35.0
-MAX_CRAFT_LAG_M = 0.45
+MAX_CRAFT_VEL_PX = 6.0
 MIN_DT_S = 0.004
 MAX_DT_S = 0.30
-
-WORLD_LIVE_WGSL = """
-struct U {
-    m0: vec4<f32>, m1: vec4<f32>, m2: vec4<f32>,
-    mp0: vec4<f32>, mp1: vec4<f32>, mp2: vec4<f32>,
-    centre: vec4<f32>,
-    cprev: vec4<f32>,
-    cam: vec4<f32>,   // cx, cy, scale, aspect
-    cam2: vec4<f32>,  // distance, width, height, shutter
-    misc: vec4<f32>,  // near_m, far_size, far_ink, slices
-};
-@group(0) @binding(0) var<uniform> u: U;
-
-struct VOut {
-    @builtin(position) pos: vec4<f32>,
-    @location(0) col: vec3<f32>,
-    @location(1) kind_depth: vec2<f32>,
-};
-
-@vertex
-fn vs(@location(0) p: vec3<f32>, @location(1) col_kind: vec4<f32>) -> VOut {
-    let q = p - u.centre.xyz;
-    let tx = dot(u.m0.xyz, q);
-    let ty = dot(u.m1.xyz, q);
-    let tz = dot(u.m2.xyz, q);
-    let cw = u.cam2.x - tz;
-    let nx0 = ((u.cam.x + 0.5) / u.cam2.y) * 2.0 - 1.0;
-    let ny0 = 1.0 - ((u.cam.y + 0.5) / u.cam2.z) * 2.0;
-    let cx = nx0 * cw + (2.0 * u.cam.z / u.cam2.y) * tx;
-    let cy = ny0 * cw + (2.0 * u.cam.z * u.cam.w / u.cam2.z) * ty;
-    let near_z = u.misc.x;
-    let far_z = 2000.0;
-    let cz = (cw - near_z) * (far_z / (far_z - near_z));
-    var o: VOut;
-    o.pos = vec4<f32>(cx, cy, cz, cw);
-    o.col = col_kind.rgb;
-    o.kind_depth = vec2<f32>(col_kind.w, cw);
-    return o;
-}
-
-@fragment
-fn fs(i: VOut) -> @location(0) vec4<f32> {
-    let size = u.cam2.x / max(i.kind_depth.y, 1e-4);
-    if (i.kind_depth.x > 0.5) {
-        if (size < u.misc.y) { discard; }
-        let t = clamp((size - u.misc.y) / max(1.0 - u.misc.y, 1e-4), 0.0, 1.0);
-        let share = u.misc.z + (1.0 - u.misc.z) * t;
-        return vec4<f32>(i.col * share, 1.0);
-    }
-    let share = 0.2 + 0.8 * clamp(size, 0.0, 1.0);
-    return vec4<f32>(i.col * share, 0.5);
-}
-"""
-
-WORLD_ACCUM_WGSL = """
-struct U {
-    m0: vec4<f32>, m1: vec4<f32>, m2: vec4<f32>,
-    mp0: vec4<f32>, mp1: vec4<f32>, mp2: vec4<f32>,
-    centre: vec4<f32>,
-    cprev: vec4<f32>,
-    cam: vec4<f32>,
-    cam2: vec4<f32>,
-    misc: vec4<f32>,
-};
-@group(0) @binding(0) var<uniform> u: U;
-
-struct VOut {
-    @builtin(position) pos: vec4<f32>,
-    @location(0) col: vec3<f32>,
-    @location(1) kind_depth: vec2<f32>,
-    @location(2) @interpolate(flat) weight: f32,
-};
-
-@vertex
-fn vs(@location(0) p: vec3<f32>, @location(1) col_kind: vec4<f32>,
-      @builtin(instance_index) k: u32) -> VOut {
-    let frac = (f32(k) + 1.0) / max(u.misc.w, 1.0);
-    let tau = frac * u.cam2.w;
-    let ct = mix(u.centre.xyz, u.cprev.xyz, tau);
-    let rm0 = mix(u.m0.xyz, u.mp0.xyz, tau);
-    let rm1 = mix(u.m1.xyz, u.mp1.xyz, tau);
-    let rm2 = mix(u.m2.xyz, u.mp2.xyz, tau);
-    let q = p - ct;
-    let tx = dot(rm0, q);
-    let ty = dot(rm1, q);
-    let tz = dot(rm2, q);
-    let cw = u.cam2.x - tz;
-    let nx0 = ((u.cam.x + 0.5) / u.cam2.y) * 2.0 - 1.0;
-    let ny0 = 1.0 - ((u.cam.y + 0.5) / u.cam2.z) * 2.0;
-    let cx = nx0 * cw + (2.0 * u.cam.z / u.cam2.y) * tx;
-    let cy = ny0 * cw + (2.0 * u.cam.z * u.cam.w / u.cam2.z) * ty;
-    let near_z = u.misc.x;
-    let far_z = 2000.0;
-    let cz = (cw - near_z) * (far_z / (far_z - near_z));
-    var o: VOut;
-    o.pos = vec4<f32>(cx, cy, cz, cw);
-    o.col = col_kind.rgb;
-    o.kind_depth = vec2<f32>(col_kind.w, cw);
-    o.weight = exp(-2.7 * frac);
-    return o;
-}
-
-@fragment
-fn fs(i: VOut) -> @location(0) vec4<f32> {
-    let size = u.cam2.x / max(i.kind_depth.y, 1e-4);
-    if (i.kind_depth.x > 0.5) {
-        if (size < u.misc.y) { discard; }
-        let t = clamp((size - u.misc.y) / max(1.0 - u.misc.y, 1e-4), 0.0, 1.0);
-        let share = u.misc.z + (1.0 - u.misc.z) * t;
-        let w = i.weight * (0.40 + 0.60 * t);
-        return vec4<f32>(i.col * share * w, w);
-    }
-    // Keep distant horizon ground calm while streaking foreground rushing floor lines cleanly.
-    let fg = smoothstep(0.22, 0.78, size);
-    if (fg < 0.02) { discard; }
-    let share = 0.2 + 0.8 * clamp(size, 0.0, 1.0);
-    let w = i.weight * fg * 0.65;
-    return vec4<f32>(i.col * share * w, w);
-}
-"""
-
-WORLD_RESOLVE_WGSL = """
-@group(0) @binding(0) var live_tex: texture_2d<f32>;
-@group(0) @binding(1) var accum_tex: texture_2d<f32>;
-@group(0) @binding(2) var noise_tex: texture_2d<f32>;
-
-@vertex
-fn vs(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4<f32> {
-    let x = f32((vi << 1u) & 2u) * 2.0 - 1.0;
-    let y = 1.0 - f32(vi & 2u) * 2.0;
-    return vec4<f32>(x, y, 0.0, 1.0);
-}
-
-@fragment
-fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
-    let cx = i32(pos.x);
-    let cy = i32(pos.y);
-    let x0 = cx * 2;
-    let y0 = cy * 4;
-    var bits = array<u32, 8>(1u, 8u, 2u, 16u, 4u, 32u, 64u, 128u);
-    var live_mask = 0u;
-    var live_rgb = vec3<f32>(0.0);
-    var live_prio = 0.0;
-    var live_n = 0.0;
-    var blur_mask = 0u;
-    var blur_rgb = vec3<f32>(0.0);
-    var blur_w = 0.0;
-    for (var k = 0u; k < 8u; k = k + 1u) {
-        let dx = i32(k & 1u);
-        let dy = i32(k >> 1u);
-        let q = vec2<i32>(x0 + dx, y0 + dy);
-        let lv = textureLoad(live_tex, q, 0);
-        if (lv.a > 0.1) {
-            live_mask = live_mask | bits[k];
-            if (lv.a > live_prio + 0.1) {
-                live_prio = lv.a;
-                live_rgb = lv.rgb;
-                live_n = 1.0;
-            } else if (lv.a >= live_prio - 0.1) {
-                live_rgb = live_rgb + lv.rgb;
-                live_n = live_n + 1.0;
-            }
-        } else {
-            let ac = textureLoad(accum_tex, q, 0);
-            if (ac.a > 0.08) {
-                let dens = 1.0 - exp(-0.82 * ac.a);
-                let bn = textureLoad(noise_tex, vec2<i32>(q.x & 63, q.y & 63), 0).x;
-                if (dens > 0.17 && pow(dens, 1.05) > bn) {
-                    blur_mask = blur_mask | bits[k];
-                    let true_col = ac.rgb / max(ac.a, 1e-5);
-                    let fade = 0.22 + 0.68 * dens;
-                    blur_rgb = blur_rgb + true_col * fade * ac.a;
-                    blur_w = blur_w + ac.a;
-                }
-            }
-        }
-    }
-    if (live_mask != 0u) {
-        return vec4<f32>(clamp(live_rgb / max(live_n, 1.0), vec3<f32>(0.0), vec3<f32>(1.0)),
-                         f32(live_mask) / 255.0);
-    }
-    if (blur_mask != 0u) {
-        // Quantize blur tails cleanly so adjacent streaked cells merge into single ANSI runs.
-        let c = clamp(blur_rgb / max(blur_w, 1e-5), vec3<f32>(0.0), vec3<f32>(1.0));
-        let q = round(c * 8.0) / 8.0;
-        return vec4<f32>(q, f32(blur_mask) / 255.0);
-    }
-    return vec4<f32>(0.0, 0.0, 0.0, 0.0);
-}
-"""
 
 _UNPACK_BITS = None
 _STATE = {}
@@ -461,24 +272,24 @@ def world_blur_for(lit):
     return wb
 
 
-def step_motion(pose, positions, m, centre, yaw: float, clock: float, gate=None):
-    """Track per-frame camera & craft pose to compute `(craft_motion, world_motion)` for GPU shutter blur.
+def step_motion(pose, cam, m, centre, yaw: float, clock: float, gate=None):
+    """Track per-frame camera & craft motion to compute `(craft_vel_px, (m_prev, c_prev, world_shutter))`.
 
-    Returns `(craft_motion, (m_prev, centre_prev, world_shutter))` where `craft_motion` is
-    `(pos_prev, m_prev_craft, centre_prev_craft, craft_shutter)` or `None` when static/fresh.
+    `craft_vel_px` is `(vx_px, vy_px)` in Braille dots for `LitRaster`'s post-FSAA directional blur
+    shader (or `None` when static/fresh), keeping 16x spatial FSAA completely untouched.
     """
     from coaxial.model.blocks import numpy as np
     vel = pose.get('vel')
     vx, vy, vz = (float(vel[0]), float(vel[1]), float(vel[2])) if vel is not None else (0.0, 0.0, 0.0)
     speed = math.hypot(vx, vy, vz)
     turn = np.asarray(pose['turn'], float)
-    pos_f32 = np.ascontiguousarray(positions, np.float32).reshape(-1, 3)
+    at = np.asarray(pose['at'], float).ravel()
     m_arr = np.asarray(m, float).ravel()
     c_arr = np.asarray(centre, float).ravel()
     t = float(clock)
 
     prev = _STATE.get('last')
-    craft_motion = None
+    craft_vel = None
     m_prev, c_prev, world_shutter = m_arr, c_arr, 0.0
 
     if prev is not None:
@@ -493,44 +304,43 @@ def step_motion(pose, positions, m, centre, yaw: float, clock: float, gate=None)
                 acc = math.hypot(vx - pvx, vy - pvy, vz - pvz) / dt
                 rot_rate = float(np.abs(turn - prev['turn']).sum()) / dt
                 cam_speed = c_dist / dt
-                # World shutter scales cleanly from subtle at cruise to rich optical flow at sprint/turns.
+                # Tight 180-deg cinema shutter for foreground/midground rushing scenery & ground.
                 w_drive = max(
-                    max(0.0, (cam_speed - 1.0) / 7.5),
-                    max(0.0, (dyaw_s - 10.0) / 85.0),
-                    (0.75 if gate is not None else 0.45) * max(0.0, (speed - 1.5) / 8.0),
+                    max(0.0, (cam_speed - 1.2) / 7.5),
+                    max(0.0, (dyaw_s - 12.0) / 85.0),
+                    (0.75 if gate is not None else 0.45) * max(0.0, (speed - 1.8) / 8.0),
                 )
-                if w_drive >= 0.05:
-                    # Cinema 180-220 deg shutter exposure: silky radial blur without blocky buildup.
-                    exposure = min(1.05, 0.58 + 0.45 * min(1.0, w_drive))
+                if w_drive >= 0.06:
+                    exposure = min(0.72, 0.36 + 0.36 * min(1.0, w_drive))
                     m_prev = m_arr + (prev['m'] - m_arr) * exposure
                     c_prev = c_arr + (prev['centre'] - c_arr) * exposure
-                    world_shutter = min(1.0, 0.35 + 0.65 * min(1.0, w_drive))
+                    world_shutter = min(1.0, 0.45 + 0.55 * min(1.0, w_drive))
 
                 c_drive = min(1.0, max(
-                    max(0.0, (speed - 1.2) / 7.0),
-                    max(0.0, (rot_rate - 0.5) / 3.8),
-                    max(0.0, (acc - 2.0) / 10.0),
-                    max(0.0, (dyaw_s - 14.0) / 85.0),
+                    max(0.0, (speed - 1.5) / 7.5),
+                    max(0.0, (rot_rate - 0.7) / 4.0),
+                    max(0.0, (acc - 2.4) / 10.0),
+                    max(0.0, (dyaw_s - 16.0) / 85.0),
                 ))
-                if c_drive >= 0.06 and prev['pos'].shape == pos_f32.shape:
-                    dp = prev['pos'] - pos_f32
-                    max_dp = float(np.linalg.norm(dp, axis=1).max()) if len(dp) else 0.0
-                    if max_dp <= 2.5:
-                        scale_p = min(1.0, MAX_CRAFT_LAG_M / max(max_dp, 1e-6))
-                        # In chase cam, blend modest camera lag so high-speed sprints get true-color
-                        # shutter blur on the craft body & rotors without detaching.
-                        lag = 0.42 if gate is not None else 1.0
-                        c_craft = c_arr + (prev['centre'] - c_arr) * lag
-                        m_craft = m_arr + (prev['m'] - m_arr) * lag
-                        p_prev_clamped = pos_f32 + dp * scale_p
-                        craft_motion = (p_prev_clamped, m_craft, c_craft,
-                                        min(1.0, 0.55 + 0.45 * c_drive))
+                if c_drive >= 0.08 and cam is not None:
+                    pts = np.asarray([at, prev['at']], float)
+                    sx, sy, sw = project(pts, m_arr, cam, c_arr)
+                    if sw[0] > 0.0 and sw[1] > 0.0:
+                        dvx, dvy = float(sx[0] - sx[1]), float(sy[0] - sy[1])
+                        mag = math.hypot(dvx, dvy)
+                        if 0.4 <= mag <= 24.0:
+                            scale_v = min(MAX_CRAFT_VEL_PX, max(1.8, mag * 0.75 + 1.8 * c_drive)) / mag
+                            craft_vel = (dvx * scale_v, dvy * scale_v)
+                        elif rot_rate >= 1.2:
+                            # Fast in-place flip/roll: soft horizontal-tilted motion streak.
+                            rlen = min(4.5, 1.4 + 0.7 * rot_rate)
+                            craft_vel = (rlen, 0.35 * rlen)
 
     _STATE['last'] = {
         't': t, 'm': m_arr.copy(), 'centre': c_arr.copy(), 'yaw': float(yaw),
-        'vel': (vx, vy, vz), 'turn': turn.copy(), 'pos': pos_f32.copy(),
+        'vel': (vx, vy, vz), 'turn': turn.copy(), 'at': at.copy(),
     }
-    return craft_motion, (m_prev, c_prev, world_shutter)
+    return craft_vel, (m_prev, c_prev, world_shutter)
 
 
 def reset_motion():

@@ -413,7 +413,7 @@ def render_craft(pose, rotors, width, height, yaw, pitch, reach, sight, base_rea
     centre = at if centre is None else np.asarray(centre, float)
     positions, normals, uv, materials, index = posed_fn(pose, rotors, False, see)
     craft_motion, (m_prev, c_prev, world_shutter) = (
-        gpu_motion.step_motion(pose, positions, m, centre, yaw, clock, gate)
+        gpu_motion.step_motion(pose, fine, m, centre, yaw, clock, gate)
         if world else (None, (m, centre, 0.0)))
     depth, rgb = raster_mesh(positions, normals, uv, materials, index, m, fine,
                              tuple(centre), float(np.linalg.norm(at - centre)) + base_reach, lit,
