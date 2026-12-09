@@ -19,6 +19,11 @@ WALK_S, SPLIT_S, TAKEN, STAND_S = 10.0, 5.5, 0.5, 8.0
 #: The robot's insoles' rows against the world's own model: its weight within this of itself, the moments
 #: within this of their swing or ABOUT_NM, N m - a sway's moment across 1.9 N m, along 18.
 WEIGHT, SWUNG, ABOUT_NM = 0.01, 0.05, 0.35
+#: Perturbed link centred inertia scales and synthetic triangle-inequality violation (`I0 + I1 < I2`)
+#: for `test_a_links_tensor_is_corrected_under_body_constraints`.
+TENSOR_SCALES = (('torso', (1.6, 1.4, 1.5)), ('left_thigh', (1.5, 1.5, 1.5)), ('right_thigh', (1.5, 1.5, 1.5)))
+BAD_INERTIA = (0.01, 0.0, 0.0, 0.01, 0.0, 0.05)
+TENSOR_RISE_NM = 0.1
 
 
 def _run(c, command, seconds, off):
@@ -122,7 +127,64 @@ def test_the_robots_weight_and_its_moments_are_read(report, c):
                  ', '.join('%s %.3f for %.3f' % (got['names'][i], got['theta'][i], true[i]) for i in moments))
 
 
-ROSTER = (test_the_robots_model_holds_on_its_walk, test_the_robots_weight_and_its_moments_are_read)
+def test_a_links_tensor_is_corrected_under_body_constraints(report, c):
+    """A link's centred inertia tensor is corrected under 3D rigid-body constraints (positive
+    principal moments and triangle inequalities): `identified.correct` refuses a tensor violating
+    `I0 + I1 > I2`, while perturbed link tensors move toward truth, keep every link realizable
+    and cut held-out misfit at least halfway without degrading any drive."""
+    from machine.errors import MachineError
+    from machine.identify import identified, sysid
+    from machine.stack import wbc
+    lay = c['lay']
+    fresh0 = wbc.Body(identified=False)
+    torso_id = fresh0.m.body('torso').id
+    k_torso = int(np.flatnonzero(lay['bodies'] == torso_id)[0])
+    th0 = sysid.truth(lay, fresh0.m)
+    m0, h0 = float(th0[10 * k_torso]), th0[10 * k_torso + 1:10 * k_torso + 4]
+    ic0 = th0[10 * k_torso + 4:10 * k_torso + 10] - sysid.shifted(m0, h0)
+    bad = {'torso.' + p: float(BAD_INERTIA[i] - ic0[i]) for i, p in enumerate(sysid.INERTIAL[4:])}
+    refused = False
+    try:
+        identified.correct(fresh0, bad)
+    except MachineError:
+        refused = True
+    report.check('identified.correct refuses a tensor violating the triangle inequality', refused)
+
+    world = physics.World()
+    for name, scale in TENSOR_SCALES:
+        bid = world.model.body(name).id
+        world.model.body_inertia[bid] *= np.array(scale)
+    world._mj.mj_setConst(world.model, world.data)
+    Y1, tau1, touched1, world = _campaign(c, 11, world, SHORT)
+    Y2, tau2, _touched2, world = _campaign(c, 12, world, SHORT)
+    deltas = identified.correction(lay, c['body'], Y1, tau1)
+    fresh = wbc.Body(identified=False)
+    identified.correct(fresh, deltas)
+    links = identified._links(lay, fresh.m, sysid.truth(lay, fresh.m))
+    report.check('nothing touched the robot and every corrected link satisfies rigid-body realizability',
+                 touched1 == 0 and all(row[5] for row in links), '%d steps touched' % touched1)
+    moved = []
+    for name, _scale in TENSOR_SCALES:
+        bid = c['body'].m.body(name).id
+        tr0, tr1, tr_t = (float(m.body_inertia[bid].sum()) for m in (c['body'].m, fresh.m, world.model))
+        moved.append((name, tr0, tr1, tr_t, tr0 < tr1 < tr_t))
+    report.check('perturbed links move their centred inertia toward truth: %s' % ', '.join(
+        '%s %.4f->%.4f (true %.4f)' % (n, a, b, t) for n, a, b, t, _ok in moved),
+                 all(ok for *_rest, ok in moved))
+    r_b = sysid.misfit(Y2, tau2, sysid.truth(lay, c['body'].m))
+    r_c = sysid.misfit(Y2, tau2, sysid.truth(lay, fresh.m))
+    r_t = sysid.misfit(Y2, tau2, sysid.truth(lay, world.model))
+    report.check('held-out misfit falls at least halfway to truth: build %.3f, corr %.3f, world %.3f N m' % (
+        r_b.mean(), r_c.mean(), r_t.mean()),
+                 r_c.mean() <= 0.5 * (r_b.mean() + r_t.mean()))
+    worse = r_c - r_b
+    report.check('and rises nowhere by more than %.1f N m' % TENSOR_RISE_NM,
+                 worse.max() < TENSOR_RISE_NM, 'worst +%.3f N m, %s' % (
+                     worse.max(), lay['drives'][int(np.argmax(worse))]))
+
+
+ROSTER = (test_the_robots_model_holds_on_its_walk, test_the_robots_weight_and_its_moments_are_read,
+          test_a_links_tensor_is_corrected_under_body_constraints)
 
 
 def main(argv=None):

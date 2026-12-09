@@ -31,3 +31,6 @@
 - **`CMD_LINK_SHARE_PCT`** 75. DOD: measured on a populated RS485 segment.
 - **The test line's limits** (`testline/plans/coaxial_63100_fct.yaml`).
   DOD: measured.
+- **Drive identification on COM4** (identification.md): a bench drive on
+  COM4 swung by `tools/bench/sysid_drives.py` and `coaxial.control.identify`.
+  DOD: J, b and gravity measured on a bench drive on COM4.

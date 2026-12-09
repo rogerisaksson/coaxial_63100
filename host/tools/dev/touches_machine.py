@@ -40,7 +40,7 @@ MACHINE = (
     ('host/machine/identify/sysid.py',                  (STRUCTURE, SYSID, SYSID_LIVE, NATIVE_SYSID)),
     ('host/machine/identify/regressor.py',              (STRUCTURE, SYSID, SYSID_LIVE, NATIVE_SYSID, WEAR)),
     ('host/machine/identify/campaign.py',               (STRUCTURE, SYSID, SYSID_LIVE, NATIVE_SYSID)),
-    ('host/machine/identify/identified.py',             (STRUCTURE, SYSID, SYSID_LIVE, WBC, WBC_CORE)),
+    ('host/machine/identify/identified.py',             (STRUCTURE, SYSID, SYSID_LIVE, NATIVE_SYSID, WBC, WBC_CORE)),
     ('host/machine/identify/wear.py',                   (STRUCTURE, WEAR)),
     ('host/machine/process/worn.py',                    (STRUCTURE, WEAR)),
     ('host/machine/senses/situation.py',              (STRUCTURE, SITUATION, FLOOR, SCENES, REPLAYS)),

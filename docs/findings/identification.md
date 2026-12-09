@@ -101,12 +101,25 @@ stand, its boards' currents its torques. What the robot's law senses:
   The correction laid over the build: a fresh campaign's residual 0.60 ->
   0.36 N m rms a drive, the world's own model 0.30 (the friction band, the
   hems); the trunk's rows 1.19 and 2.9 -> 0.28 and 0.18.
-- Not kept: each link's inertia about its centre moved too, held a body's
-  (positive moments, each pair over the third; 25 links' moves shrunk to
-  it) - build 0.73, corrected 0.45, the tensors too 0.51, the world's own
-  0.38 N m rms a drive, the centred moments 7.6 -> 16 % off the world's. The
-  stand's campaign tells a tensor only in the base's combinations, and freed
-  it takes the misfit that is not its own.
+- Constrained centred link inertia tensors (`identified._project_inertia`,
+  `identified._links`, `identified.shares`): every link's centred inertia is
+  fitted alongside `(m, h)` and `(J, b, f)` in the shared inertia unit
+  (`j_u = 0.01 kg m^2`, ridge scaled on the base columns so adding 168 tensor
+  columns does not soften base regularization), projected onto the convex
+  rigid-body cone (`mass >= KEPT * m0`, `eig_min >= KEPT * eig0[0]`, triangle
+  margin `eig[0] + eig[1] - eig[2] >= KEPT * (eig0[0] + eig0[1] - eig0[2])`),
+  cross-validated as its own held-out group against the residual remaining
+  after the held-out base move, and reconstructed with exact parallel-axis
+  shift. `identified.correct` enforces the full triangle inequalities
+  (`eig[0] + eig[1] > eig[2]`) and refuses unphysical tensors. On the world
+  15 % off the figure, held-out stand misfit falls 0.494 -> 0.208 N m (world
+  0.111) and walk misfit falls 0.424 -> 0.319 N m (world 0.283, 0.75 of the
+  way, worst drive rise +0.01 N m); with `torso` and thigh centred inertias
+  scaled 1.4-1.6x, all three move toward truth while held-out misfit falls
+  0.192 -> 0.145 N m (world 0.110, worst drive rise +0.062 N m) and every
+  link remains strictly realizable. Earlier naive attempt (not kept): freeing
+  tensors without separate held-out shares degraded stand misfit 0.45 -> 0.51
+  N m rms a drive.
 - The world with its gearboxes (`physics.BOXED`): the rotors ring at their
   mode (187 rad/s at a knee) through the campaign, in the motor's encoder and
   the torque that drives it; the armature read off its second differences
@@ -274,3 +287,14 @@ shaft.
 - The current vector's angle from two phases and the A1335 agree to 0.26 rad
   el rms on the hip's swing: the hold's lag, 0.3 rad el at 2.9 Hz, is what is
   read; the A1335's 12 bits are 0.088 deg.
+- Full 21-board tree campaign on `native://` (`World.wire_native()`,
+  `test_native_sysid.py`): 24 s stand excitation across all five extremity
+  buses runs 504 000 CRC-16 Modbus RTU `0x6E` frames (0 comm errors, 0 faults,
+  0 overruns, 0 steps touched, max NTC 28.3 C), identifying 258 base
+  parameters (condition 7.15e-4, worst drive residual 0.86 N m, mean 0.141
+  N m), Coulomb friction within 7.4 % across all 21 drives, viscous damping
+  within 0.045 N m s/rad, identifiable knee/ankle/elbow armatures within
+  0.9 %, and 109 of 136 trusted base parameters within 20 % (97 within 5 %);
+  `identified.correction` lays back a strictly realizable body model. All 21
+  rotors' armatures (including hip yaw and hip roll) are read within 1.2 %
+  inside gearbox play by `campaign.boxes`.

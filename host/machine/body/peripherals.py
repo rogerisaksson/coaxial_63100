@@ -289,7 +289,9 @@ def _identify() -> dict[str, Any]:
             'hung_kg': round(0.5 * m_u, 3), 'alone_share': round(win_s / (win_s + 1.0), 2),
         },
         'identified': {
-            'units': {'m': m_u, 'hx': h_u, 'hy': h_u, 'hz': h_u, 'J': j_u, 'b': b_u, 'f': f_u},
+            'units': {'m': m_u, 'hx': h_u, 'hy': h_u, 'hz': h_u,
+                      'Ixx': j_u, 'Ixy': j_u, 'Ixz': j_u, 'Iyy': j_u, 'Iyz': j_u, 'Izz': j_u,
+                      'J': j_u, 'b': b_u, 'f': f_u},
             'ridge': zeta, 'kept': KEPT,
         },
         'campaign': {

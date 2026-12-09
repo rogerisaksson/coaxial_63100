@@ -5,10 +5,12 @@
     identified.save(path, deltas, got)                  # kept as TOML; IDENTIFIED the robot's law's
     identified.correct(body, identified.load(path))     # laid over its law's model, whole
 
-Each link's mass and first moment and each drive's armature and friction move; a link's
-inertia about its centre stays as built and follows them about its origin, so every link stays
-a body. Each link's and each drive's share of the move is laid as far as it harms no drive on a
-campaign it was not fitted on (`shares`), one campaign's halves two (`halves`). `wbc.Body` lays IDENTIFIED
+Each link's mass, first moment and centred inertia tensor and each drive's armature and
+friction move; each link's centred inertia is projected onto the convex rigid-body cone
+(positive principal moments and triangle inequalities) and its origin inertia follows its mass
+and centre exactly, so every link stays a body. Each link's `(m, h)`, its centred tensor and
+each drive's share of the move is laid as far as it improves held-out campaigns (`shares`),
+one campaign's halves two (`halves`). `wbc.Body` lays IDENTIFIED
 over the robot's law's model when the file is there.
 """
 import os
@@ -30,7 +32,8 @@ IDENTIFIED = os.path.join(mechatronics.ROBOTS, mechatronics.ROBOT + '.identified
 
 def _links(lay, m, theta):
     """[(body, mass, centre, principal moments, axes, a body's)] of `theta`, every link: a
-    body's where its mass and its spatial inertia's moments are positive."""
+    body's where its mass, its centred inertia's principal moments and their triangle
+    inequalities (`eig[0] + eig[1] > eig[2]`) are positive."""
     import numpy as np
     out = []
     for k, b in enumerate(lay['bodies']):
@@ -38,31 +41,64 @@ def _links(lay, m, theta):
         about = np.zeros((3, 3))
         about[np.triu_indices(3)] = theta[10 * k + 4:10 * k + 10] - shifted(mass, h)
         eig, axes = np.linalg.eigh(about + np.triu(about, 1).T)
-        out.append((b, mass, h / mass if mass > 0.0 else np.zeros(3), eig, axes, mass > 0.0 and eig.min() > 0.0))
+        ok = bool(mass > 0.0 and eig[0] > 0.0 and float(eig[0] + eig[1]) > float(eig[2]))
+        out.append((b, mass, h / mass if mass > 0.0 else np.zeros(3), eig, axes, ok))
     return out
+
+
+def _project_inertia(about, eig0):
+    """Upper triangle (6,) of centred inertia `about` projected onto the convex rigid-body
+    cone about `eig0`: principal moments >= KEPT * eig0[0] and triangle margin
+    eig[0] + eig[1] - eig[2] >= KEPT * (eig0[0] + eig0[1] - eig0[2])."""
+    import numpy as np
+    up = np.triu_indices(3)
+    mat = np.zeros((3, 3))
+    mat[up] = about
+    eig, axes = np.linalg.eigh(mat + np.triu(mat, 1).T)
+    floor = KEPT * float(eig0[0])
+    margin = KEPT * max(0.0, float(eig0[0] + eig0[1] - eig0[2]))
+    eig = np.maximum(eig, floor)
+    gap = margin - float(eig[0] + eig[1] - eig[2])
+    if gap > 0.0:
+        step = gap / 3.0
+        eig = np.array([eig[0] + step, eig[1] + step, eig[2] - step])
+    return ((axes * eig) @ axes.T)[up]
+
+
+def _combine(lay, nominal, d_base, d_ten, share):
+    """Origin-parameter delta (P,) from `(d_base, d_ten)` and per-group `share`, applying the
+    exact parallel-axis shift so every link stays strictly inside the rigid-body cone."""
+    import numpy as np
+    delta = np.zeros(len(nominal))
+    delta[lay['drive']:] = d_base[lay['drive']:] * share[lay['drive']:]
+    for k in range(len(lay['bodies'])):
+        s = 10 * k
+        m0, h0 = float(nominal[s]), nominal[s + 1:s + 4]
+        am, ai = float(share[s]), float(share[s + 4])
+        dm, dh = am * float(d_base[s]), am * d_base[s + 1:s + 4]
+        delta[s], delta[s + 1:s + 4] = dm, dh
+        delta[s + 4:s + 10] = ai * d_ten[s + 4:s + 10] + shifted(m0 + dm, h0 + dh) - shifted(m0, h0)
+    return delta
 
 
 def correction(lay, body, Y, tau, *campaigns, ridge=RIDGE):
     """The correction on `body`'s model that fits `Y` (N, driven, P) to `tau` (N, driven) with
-    every parameter moved as little as the fit allows: each link's mass and first moment and
-    each drive's armature and friction, least squares on their moves in UNITS, `ridge` of the
-    regressor's mean column against each; a link's inertia about its
-    centre stays as built and its inertia about its origin follows its mass and centre
-    (linearised in the fit, exact in the result), so every link stays a body; no mass under
-    KEPT of itself, no drive parameter under none. {name: correction}. Given further
-    `campaigns` ((Y, tau) each) it fits them all, and each link's and each drive's share of the
-    move is laid as far as it harms no drive on a campaign it was not fitted on (`shares`):
-    fitted on the stand and its walk's first half, a shank's mass took its hem's torque and
-    raised the knee's misfit on the walk's second half 0.49 -> 2.13 N m while the drives' own
-    moves held - held out, the links' shares fall and the knee reads 0.43. Given none, the
-    campaign's own `halves` are held out against each other so: laid whole, the payload's
-    campaign moved the links it does not tell apart - the right foot's, toes', hem's, shank's -
-    and raised the right hip's misfit on a third campaign +0.093 N m; held out, +0.023, while the
-    arm's fell the same (3.28 -> 0.05)."""
+    every parameter moved as little as the fit allows: each link's mass, first moment and
+    centred inertia tensor and each drive's armature and friction, least squares on their moves
+    in UNITS, `ridge` of the regressor's mean base column against each; each link's centred
+    inertia is projected onto the convex rigid-body cone and its origin inertia follows its
+    mass and centre exactly, so every link stays a body; no mass under KEPT of itself, no drive
+    parameter under none. {name: correction}. Given further `campaigns` ((Y, tau) each) it fits
+    them all, and each link's `(m, h)`, its centred tensor and each drive's share of the move
+    is laid as far as it improves held-out campaigns (`shares`); given none, the campaign's own
+    `halves` are held out against each other."""
     import numpy as np
     rows = [(Y, tau)] + list(campaigns)
-    delta = _fit(lay, body, np.concatenate([r[0] for r in rows]), np.concatenate([r[1] for r in rows]), ridge)
-    delta = delta * shares(lay, body, rows if campaigns else halves(Y, tau), ridge)
+    nominal = truth(lay, body.m)
+    d_base, d_ten = _fit_parts(lay, body, np.concatenate([r[0] for r in rows]),
+                               np.concatenate([r[1] for r in rows]), ridge)
+    share = shares(lay, body, rows if campaigns else halves(Y, tau), ridge)
+    delta = _combine(lay, nominal, d_base, d_ten, share)
     return {n: float(d) for n, d in zip(lay['names'], delta) if d != 0.0}
 
 
@@ -77,76 +113,119 @@ def halves(Y, tau, stages=len(STAGES)):
 
 
 def shares(lay, body, rows, ridge=RIDGE):
-    """(P,) each column's share of a correction laid, 0 to 1: each link's ten and each drive's
-    three as one, the share of the move fitted on any one of `rows` ((Y, tau) campaigns) alone
-    that fits the rows of its drives on the others best - their misfit quadratic in the share,
-    least at r.p / p.p over them (r their misfit as built, p the group's move on their rows) -,
-    the least over the campaigns. Held to harm no drive at all (2 r.p / p.p a drive, the least)
-    it took 0.52 of the way the world's own model takes on its walk and 0.41 on CI's runner;
-    fitted best it takes 0.66 and still raises no drive."""
+    """(P,) each column's share of a correction laid, 0 to 1: each link's `(m, h)` (columns
+    0..3), each link's projected centred tensor (columns 4..9, judged on the residual left
+    after the held-out base move) and each drive's `(J, b, f)` as separate groups; each group
+    takes the least over held-out campaigns of min(1, max(0, r.p / p.p))."""
     import numpy as np
     nominal = truth(lay, body.m)
     n_b, n_d, P = len(lay['bodies']), len(lay['driven']), len(lay['names'])
-    groups = [(np.arange(10 * k, 10 * k + 10), np.flatnonzero(lay['above'][k, lay['driven']])) for k in range(n_b)]
-    groups += [(lay['drive'] + 3 * i + np.arange(3), np.array([i])) for i in range(n_d)]
+    mh_groups = [(10 * k, np.arange(10 * k, 10 * k + 10), np.flatnonzero(lay['above'][k, lay['driven']]))
+                 for k in range(n_b)]
+    dr_groups = [(lay['drive'] + 3 * i + np.arange(3), np.array([i])) for i in range(n_d)]
     share = np.ones(P)
-    fits = [_fit(lay, body, Yi, ti, ridge) for Yi, ti in rows]
-    for i, d in enumerate(fits):
+    fits = [_fit_parts(lay, body, Yi, ti, ridge) for Yi, ti in rows]
+    for i, (d_base, _d_ten) in enumerate(fits):
         for j, (Yh, th) in enumerate(rows):
             if j == i:
                 continue
-            for cols, drives in groups:
+            for s, cols, drives in mh_groups:
                 part = np.zeros(P)
-                part[cols] = d[cols]
+                part[cols] = d_base[cols]
+                rp = pp = 0.0
+                for k in drives:
+                    r0, p = th[:, k] - Yh[:, k] @ nominal, Yh[:, k] @ part
+                    rp, pp = rp + float(r0 @ p), pp + float(p @ p)
+                if pp > 0.0:
+                    share[s:s + 4] = np.minimum(share[s:s + 4], min(1.0, max(0.0, rp / pp)))
+            for cols, drives in dr_groups:
+                part = np.zeros(P)
+                part[cols] = d_base[cols]
                 rp = pp = 0.0
                 for k in drives:
                     r0, p = th[:, k] - Yh[:, k] @ nominal, Yh[:, k] @ part
                     rp, pp = rp + float(r0 @ p), pp + float(p @ p)
                 if pp > 0.0:
                     share[cols] = np.minimum(share[cols], min(1.0, max(0.0, rp / pp)))
+    for i, (d_base, d_ten) in enumerate(fits):
+        base_i = _combine(lay, nominal, d_base, np.zeros(P), share)
+        for j, (Yh, th) in enumerate(rows):
+            if j == i:
+                continue
+            res_i = th - Yh @ (nominal + base_i)
+            for s, _cols, drives in mh_groups:
+                tcols = np.arange(s + 4, s + 10)
+                part = np.zeros(P)
+                part[tcols] = d_ten[tcols]
+                rp = pp = 0.0
+                for k in drives:
+                    p = Yh[:, k] @ part
+                    rp, pp = rp + float(res_i[:, k] @ p), pp + float(p @ p)
+                if pp > 0.0:
+                    share[tcols] = np.minimum(share[tcols], min(1.0, max(0.0, rp / pp)))
     return share
 
 
-def _fit(lay, body, Y, tau, ridge):
-    """theta less the build's of the correction fitted to `Y` and `tau` (`correction`), (P,)."""
+def _fit_parts(lay, body, Y, tau, ridge):
+    """(d_base, d_ten) of the correction fitted to `Y` and `tau`: `d_base` (P,) holds each
+    link's mass, first moment and parallel-axis origin shift plus each drive's armature and
+    friction; `d_ten` (P,) holds each link's rigid-body-projected centred inertia move."""
     import numpy as np
     nominal = truth(lay, body.m)
-    n_b, n_d = len(lay['bodies']), len(lay['driven'])
-    rows_ = Y.reshape(-1, Y.shape[-1])
+    n_b, n_d, P = len(lay['bodies']), len(lay['driven']), len(nominal)
+    rows_ = Y.reshape(-1, P)
     left = tau.reshape(-1) - rows_ @ nominal
-    # z: each link's (m, hx, hy, hz), then each drive's (J, b, f), in UNITS; D theta's move a unit
-    # of each, a link's inertia about its origin following its mass and first moment.
-    moved = np.r_[(10 * np.arange(n_b)[:, None] + np.arange(4)).ravel(), lay['drive'] + np.arange(3 * n_d)]
-    kinds = np.array(INERTIAL[:4] * n_b + FRICTION * n_d)
+    kinds = np.array(INERTIAL * n_b + FRICTION * n_d)
     unit = np.array([UNITS[k] for k in kinds])
-    D = np.zeros((len(nominal), len(moved)))
-    D[moved, np.arange(len(moved))] = 1.0
+    # D: column j moves parameter j by unit[j]; a link's (m, h) columns carry the linearised
+    # parallel-axis shift into its origin inertia while its (Ixx..Izz) columns move its centred
+    # inertia directly.
+    D = np.eye(P)
     for k in range(n_b):
-        D[10 * k + 4:10 * k + 10, 4 * k:4 * k + 4] = following(float(nominal[10 * k]), nominal[10 * k + 1:10 * k + 4]).T
+        D[10 * k + 4:10 * k + 10, 10 * k:10 * k + 4] = following(
+            float(nominal[10 * k]), nominal[10 * k + 1:10 * k + 4]).T
     D *= unit
     G = D.T @ (rows_.T @ rows_) @ D
-    lam = ridge * float(np.sqrt(np.diag(G).mean()))
-    G += (lam * lam) * np.eye(len(moved))
+    base_cols = np.r_[(10 * np.arange(n_b)[:, None] + np.arange(4)).ravel(),
+                      lay['drive'] + np.arange(3 * n_d)]
+    lam = ridge * float(np.sqrt(np.diag(G)[base_cols].mean()))
+    G += (lam * lam) * np.eye(P)
     rhs = D.T @ (rows_.T @ left)
     # No mass under KEPT of itself, no drive parameter under none: a bound met is held there
     # and the rest fitted again.
-    low = np.where(kinds == 'm', -(1.0 - KEPT) * nominal[moved] / unit,
-                   np.where(np.isin(kinds, FRICTION), -nominal[moved] / unit, -np.inf))
-    held = np.zeros(len(moved), bool)
-    z = np.zeros(len(moved))
-    for _ in range(len(moved)):
+    low = np.where(kinds == 'm', -(1.0 - KEPT) * nominal / unit,
+                   np.where(np.isin(kinds, FRICTION), -nominal / unit, -np.inf))
+    held = np.zeros(P, bool)
+    z = np.zeros(P)
+    for _ in range(P):
         free = np.flatnonzero(~held)
         z[free] = np.linalg.solve(G[np.ix_(free, free)], rhs[free] - G[np.ix_(free, held)] @ z[held])
         under = (z < low) & ~held
         if not under.any():
             break
         held[under], z[under] = True, low[under]
-    theta = nominal.copy()
-    theta[moved] += z * unit
+    dz = z * unit
+    d_base, d_ten = np.zeros(P), np.zeros(P)
+    d_base[lay['drive']:] = dz[lay['drive']:]
+    up = np.triu_indices(3)
     for k in range(n_b):
-        link, was = theta[10 * k:10 * k + 10], nominal[10 * k:10 * k + 10]
-        link[4:] += shifted(float(link[0]), link[1:4]) - shifted(float(was[0]), was[1:4])
-    return theta - nominal
+        s = 10 * k
+        m0, h0 = float(nominal[s]), nominal[s + 1:s + 4]
+        dm, dh = float(dz[s]), dz[s + 1:s + 4]
+        d_base[s], d_base[s + 1:s + 4] = dm, dh
+        d_base[s + 4:s + 10] = shifted(m0 + dm, h0 + dh) - shifted(m0, h0)
+        ic0 = nominal[s + 4:s + 10] - shifted(m0, h0)
+        mat0 = np.zeros((3, 3))
+        mat0[up] = ic0
+        eig0 = np.linalg.eigvalsh(mat0 + np.triu(mat0, 1).T)
+        d_ten[s + 4:s + 10] = _project_inertia(ic0 + dz[s + 4:s + 10], eig0) - ic0
+    return d_base, d_ten
+
+
+def _fit(lay, body, Y, tau, ridge):
+    """theta less the build's of the correction fitted to `Y` and `tau` (`correction`), (P,)."""
+    d_base, d_ten = _fit_parts(lay, body, Y, tau, ridge)
+    return d_base + d_ten
 
 
 def save(path, deltas, got):
