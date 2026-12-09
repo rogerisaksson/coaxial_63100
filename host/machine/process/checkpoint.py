@@ -23,6 +23,7 @@ _BASE_STATIC_G = frozenset({
     'rng', 'q_lo', 'q_hi', 'clamp', 'wep_lim', 'free_kp', 'rate_hz', 'every', 'texts', 'suite',
     'bend', 'arms', 'reaches', 'folds', 'distal', 'distal_side', '_stand_entry', '_brake_wire',
     'drives', 'bus', 'tick', 'observer', 'heat', 'registry', 'bank', 'played', 'settled', '_prefetch', '_w_up',
+    '_touch_v', '_w_sw', '_held_pts', '_grip_xmat', '_v_act', '_loads_buf', '_edge_buf',
 })
 #: Derived caches on `g` (holding raw C mask addresses or identity-keyed memos) rebuilt on restore.
 _DERIVED_G = frozenset({'_falls_by', '_falls_down', '_falls_parts', '_falls_of', '_said_of', '_told_with',
@@ -42,8 +43,8 @@ def _static_g():
     """Return full set of static, derived, and explicitly-handled keys on `g`."""
     global _STATIC_CACHE
     if _STATIC_CACHE is None:
-        from tools.cores import motion as c_motion
-        _STATIC_CACHE = frozenset(c_motion.HOOKS) | _BASE_STATIC_G | _DERIVED_G
+        from tools.cores import motion as c_motion, quick_glue
+        _STATIC_CACHE = frozenset(c_motion.HOOKS) | frozenset(quick_glue.KEYS) | _BASE_STATIC_G | _DERIVED_G
     return _STATIC_CACHE
 
 

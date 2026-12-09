@@ -75,7 +75,12 @@ namespace Antmicro.Renode.Peripherals.UART
                 whole = frame.ToArray();
                 frame.Clear();
             }
-            Array.ForEach(whole, value => Host?.FromBus(value));
+            Host?.FromBus(whole);
+        }
+
+        public void ResetParser()
+        {
+            line.ResetParser();
         }
 
         /// <summary>The bus's rate, bits a second: 115 200 as the app starts, 10 000 000 as the
@@ -108,7 +113,7 @@ namespace Antmicro.Renode.Peripherals.UART
         public RS485_AdapterHost(RS485_AdapterBus bus)
         {
             this.bus = bus;
-            socket = new HostSocket(WriteChar);
+            socket = new HostSocket(WriteChar, bus.ResetParser);
             bus.Host = this;
         }
 
@@ -141,10 +146,14 @@ namespace Antmicro.Renode.Peripherals.UART
 
         public Parity ParityBit => Parity.None;
 
-        public void FromBus(byte value)
+        public void FromBus(byte[] data)
         {
-            socket.Send(value);
-            CharReceived?.Invoke(value);
+            socket.Send(data);
+            var handler = CharReceived;
+            if(handler != null)
+            {
+                Array.ForEach(data, value => handler(value));
+            }
         }
 
         private readonly RS485_AdapterBus bus;

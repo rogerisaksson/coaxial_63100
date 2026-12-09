@@ -14,15 +14,16 @@ using Antmicro.Renode.Time;
 
 namespace Antmicro.Renode.Peripherals.UART
 {
-    /// <summary>A TCP listener for a framed host wire with TCP_NODELAY and batched writes:
+    /// <summary>A TCP listener for a framed host wire with TCP_NODELAY and atomic frame writes:
     /// Renode's ServerSocketTerminal sends one byte per write with Nagle enabled, which on
     /// Windows loopback stalls bytes 1..N behind a 35-200 ms delayed ACK whenever the board
     /// runs near real time.</summary>
     public sealed class HostSocket
     {
-        public HostSocket(Action<byte> onByte)
+        public HostSocket(Action<byte> onByte, Action onConnect = null)
         {
             this.onByte = onByte;
+            this.onConnect = onConnect;
         }
 
         public void Listen(int port)
@@ -40,13 +41,22 @@ namespace Antmicro.Renode.Peripherals.UART
 
         public void Send(byte value)
         {
+            Send(new[] { value });
+        }
+
+        public void Send(byte[] data)
+        {
+            if(data == null || data.Length == 0)
+            {
+                return;
+            }
             lock(txLock)
             {
                 if(stream == null)
                 {
                     return;
                 }
-                tx.Enqueue(value);
+                tx.Enqueue(data);
                 Monitor.Pulse(txLock);
             }
         }
@@ -75,7 +85,6 @@ namespace Antmicro.Renode.Peripherals.UART
 
         private void AcceptLoop()
         {
-            var buf = new byte[4096];
             while(!closed)
             {
                 TcpClient accepted;
@@ -89,46 +98,62 @@ namespace Antmicro.Renode.Peripherals.UART
                 }
                 accepted.NoDelay = true;
                 var net = accepted.GetStream();
+                TcpClient prior;
                 lock(txLock)
                 {
-                    try { client?.Close(); } catch { }
+                    prior = client;
                     client = accepted;
                     stream = net;
                     tx.Clear();
                 }
-                try
+                if(prior != null)
                 {
-                    int n;
-                    while(!closed && (n = net.Read(buf, 0, buf.Length)) > 0)
-                    {
-                        for(var k = 0; k < n; k++)
-                        {
-                            onByte(buf[k]);
-                        }
-                    }
+                    try { prior.Close(); } catch { }
                 }
-                catch
+                onConnect?.Invoke();
+                var reader = new Thread(() => ReadLoop(accepted, net))
                 {
-                }
-                lock(txLock)
-                {
-                    if(ReferenceEquals(client, accepted))
-                    {
-                        client = null;
-                        stream = null;
-                    }
-                }
-                try { accepted.Close(); } catch { }
+                    IsBackground = true,
+                    Name = "HostSocket.Read"
+                };
+                reader.Start();
             }
+        }
+
+        private void ReadLoop(TcpClient accepted, NetworkStream net)
+        {
+            var buf = new byte[4096];
+            try
+            {
+                int n;
+                while(!closed && (n = net.Read(buf, 0, buf.Length)) > 0)
+                {
+                    for(var k = 0; k < n; k++)
+                    {
+                        onByte(buf[k]);
+                    }
+                }
+            }
+            catch
+            {
+            }
+            lock(txLock)
+            {
+                if(ReferenceEquals(client, accepted))
+                {
+                    client = null;
+                    stream = null;
+                }
+            }
+            try { accepted.Close(); } catch { }
         }
 
         private void WriteLoop()
         {
-            var batch = new byte[1024];
             while(!closed)
             {
                 NetworkStream target;
-                var count = 0;
+                byte[] chunk;
                 lock(txLock)
                 {
                     while(!closed && (tx.Count == 0 || stream == null))
@@ -140,16 +165,13 @@ namespace Antmicro.Renode.Peripherals.UART
                         break;
                     }
                     target = stream;
-                    while(tx.Count > 0 && count < batch.Length)
-                    {
-                        batch[count++] = tx.Dequeue();
-                    }
+                    chunk = tx.Dequeue();
                 }
-                if(count > 0 && target != null)
+                if(chunk != null && chunk.Length > 0 && target != null)
                 {
                     try
                     {
-                        target.Write(batch, 0, count);
+                        target.Write(chunk, 0, chunk.Length);
                     }
                     catch
                     {
@@ -159,8 +181,9 @@ namespace Antmicro.Renode.Peripherals.UART
         }
 
         private readonly Action<byte> onByte;
+        private readonly Action onConnect;
         private readonly object txLock = new object();
-        private readonly Queue<byte> tx = new Queue<byte>();
+        private readonly Queue<byte[]> tx = new Queue<byte[]>();
         private TcpListener listener;
         private TcpClient client;
         private NetworkStream stream;
@@ -189,24 +212,37 @@ namespace Antmicro.Renode.Peripherals.UART
                                    workMode: WorkMode.Periodic, eventEnabled: true);
             timer.Limit = BitsPerCharacter;
             timer.LimitReached += Deliver;
+            machine.LocalTimeSource.SyncHook += Drain;
         }
 
         public void Reset()
         {
-            lock(queue)
+            lock(inbox)
             {
-                queue.Clear();
+                inbox.Clear();
                 frame.Clear();
                 header = length = 0;
-                timer.Enabled = false;
+            }
+            queue.Clear();
+            timer.Enabled = false;
+        }
+
+        /// <summary>Reset only the inbound framing parser on a fresh TCP client connection.</summary>
+        public void ResetParser()
+        {
+            lock(inbox)
+            {
+                frame.Clear();
+                header = length = 0;
             }
         }
 
         /// <summary>A byte of the host's stream: two of a write's length, then the write, which
-        /// goes onto the line at its pace once all of it has come.</summary>
+        /// goes onto the line at its pace once all of it has come. Never touches Renode's timer
+        /// or bus from the socket thread (avoids AB-BA deadlock against ClockSource).</summary>
         public void Receive(byte value)
         {
-            lock(queue)
+            lock(inbox)
             {
                 if(header < 2)
                 {
@@ -222,17 +258,10 @@ namespace Antmicro.Renode.Peripherals.UART
                 }
                 for(var k = 0; k < frame.Count; k++)
                 {
-                    queue.Enqueue(new Pending { Value = frame[k], Starts = k == 0 });
+                    inbox.Enqueue(new Pending { Value = frame[k], Starts = k == 0 });
                 }
                 frame.Clear();
                 header = length = 0;
-                if(!timer.Enabled)
-                {
-                    timer.Frequency = Rate();
-                    timer.Limit = BitsPerCharacter + Owed(queue.Peek().Starts);
-                    timer.Value = timer.Limit;
-                    timer.Enabled = true;
-                }
             }
         }
 
@@ -242,24 +271,49 @@ namespace Antmicro.Renode.Peripherals.UART
             lastHeard = Now();
         }
 
+        private void PullInbox()
+        {
+            lock(inbox)
+            {
+                while(inbox.Count > 0)
+                {
+                    queue.Enqueue(inbox.Dequeue());
+                }
+            }
+        }
+
+        private void Drain(TimeInterval now)
+        {
+            PullInbox();
+            if(queue.Count > 0 && !timer.Enabled)
+            {
+                timer.Frequency = Rate();
+                timer.Limit = BitsPerCharacter + Owed(queue.Peek().Starts);
+                timer.Value = timer.Limit;
+                timer.Enabled = true;
+            }
+        }
+
         private void Deliver()
         {
-            byte value;
-            lock(queue)
+            PullInbox();
+            if(queue.Count == 0)
             {
-                value = queue.Dequeue().Value;
-                lastSent = Now();
-                if(queue.Count == 0)
-                {
-                    timer.Enabled = false;
-                }
-                else
-                {
-                    // The limit, and the count the timer reloaded from the last one's before
-                    // this ran.
-                    timer.Limit = BitsPerCharacter + Owed(queue.Peek().Starts);
-                    timer.Value = timer.Limit;
-                }
+                timer.Enabled = false;
+                return;
+            }
+            var value = queue.Dequeue().Value;
+            lastSent = Now();
+            if(queue.Count == 0)
+            {
+                timer.Enabled = false;
+            }
+            else
+            {
+                // The limit, and the count the timer reloaded from the last one's before
+                // this ran.
+                timer.Limit = BitsPerCharacter + Owed(queue.Peek().Starts);
+                timer.Value = timer.Limit;
             }
             deliver(value);
         }
@@ -294,6 +348,7 @@ namespace Antmicro.Renode.Peripherals.UART
         private readonly Func<uint> baud;
         private readonly Action<byte> deliver;
         private readonly LimitTimer timer;
+        private readonly Queue<Pending> inbox = new Queue<Pending>();
         private readonly Queue<Pending> queue = new Queue<Pending>();
         private readonly List<byte> frame = new List<byte>();
         private int header;
@@ -322,6 +377,7 @@ namespace Antmicro.Renode.Peripherals.UART
     {
         public UART_Line(IMachine machine, IUART uart)
         {
+            this.machine = machine;
             this.uart = uart;
             var rates = new UART_RateCache(machine, uart);
             line = new HostLine(machine, this, () =>
@@ -329,11 +385,18 @@ namespace Antmicro.Renode.Peripherals.UART
                 var rate = rates.Rate;
                 return rate > 0 ? (uint)Math.Round(rate) : uart.BaudRate;
             }, uart.WriteChar);
-            socket = new HostSocket(WriteChar);
-            // Full duplex: the UART's own bytes leave on another wire.
+            socket = new HostSocket(WriteChar, line.ResetParser);
+            machine.LocalTimeSource.SyncHook += FlushTx;
+            // Full duplex: buffer the UART's reply on virtual time and hand the frame over whole
+            // once the line has been quiet t3.5, so host scheduler stalls under load never split a
+            // reply mid-frame.
             uart.CharReceived += value =>
             {
-                socket.Send(value);
+                lock(txFrame)
+                {
+                    txFrame.Add(value);
+                    txAt = machine.LocalTimeSource.ElapsedVirtualTime.TotalSeconds;
+                }
                 CharReceived?.Invoke(value);
             };
         }
@@ -346,7 +409,26 @@ namespace Antmicro.Renode.Peripherals.UART
         public void Reset()
         {
             line.Reset();
+            lock(txFrame)
+            {
+                txFrame.Clear();
+            }
             socket.Reset();
+        }
+
+        private void FlushTx(TimeInterval now)
+        {
+            byte[] whole;
+            lock(txFrame)
+            {
+                if(txFrame.Count == 0 || now.TotalSeconds - txAt < line.Turnaround)
+                {
+                    return;
+                }
+                whole = txFrame.ToArray();
+                txFrame.Clear();
+            }
+            socket.Send(whole);
         }
 
         public void OnGPIO(int number, bool value)
@@ -368,8 +450,11 @@ namespace Antmicro.Renode.Peripherals.UART
 
         public Parity ParityBit => uart.ParityBit;
 
+        private readonly IMachine machine;
         private readonly IUART uart;
         private readonly HostLine line;
         private readonly HostSocket socket;
+        private readonly List<byte> txFrame = new List<byte>();
+        private double txAt;
     }
 }
