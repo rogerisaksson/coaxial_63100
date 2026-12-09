@@ -121,7 +121,7 @@ def turntable(view, width=52, height=18):
             return ''
         elapsed = time.monotonic() - view['opened']
         acts, half = ((BOARD_S, _draw), (ROBOT_S, _robot), (QUAD_S, _quad)), TORN_S / 2.0
-        if _STAGE.get('lit') is None or not _STAGE.get('acts_ready') or elapsed < half:
+        if _STAGE.get('lit') is None or elapsed < half:
             return _draw(view, width, height)
         into, act = elapsed % sum(seconds for seconds, _draws in acts), 0
         while into >= acts[act][0]:
