@@ -11,7 +11,7 @@ and its printed frame (`machine/body/prints/`); written by
 | 14 | bond, epoxy: a print on its bone |
 | 2 | crank and horn, printed plates |
 | 4 | crank, printed |
-| 4.51 | filament paht_cf, kg |
+| 4.58 | filament paht_cf, kg |
 | 17 | gearbox B, 1:30 |
 | 4 | gearbox B45, 1:45 |
 | 21 | inverter 100 mm |
