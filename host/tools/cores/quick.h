@@ -66,7 +66,7 @@ PyObject *quick_step(PyObject *self, PyObject *const *args, Py_ssize_t n);
 int       quick_part_ready(PyObject *module);
 PyObject *quick_missing(PyObject *self, PyObject *const *args, Py_ssize_t n);
 
-/* Hot law and 1 kHz loop glue in CPython C-API (quick_law.c, quick_loop.c, quick_glue.c). */
+/* Hot law and 1 kHz loop glue in CPython C-API (quick_law.c, quick_loop.c, quick_substep.c, quick_glue.c). */
 enum
 {
   LK_STANCE, LK_LET_GO, LK_COM_ACC, LK_TURNS, LK_POSTURE, LK_KDOT, LK_KNEE_RATE, LK_SETTLE, LK_EDGE,

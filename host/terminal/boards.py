@@ -85,6 +85,8 @@ class EmulatedLimb:
             self._shown.clear()
             angles = self._now['angles']
             for rig, joint in self.held:
+                if self._stop.is_set():
+                    break
                 try:
                     rig.board.drive.write(theta=math.radians(angles[joint]))
                     lost = 0
@@ -103,7 +105,10 @@ class EmulatedLimb:
     def close(self):
         self._stop.set()
         self._shown.set()
-        self._thread.join()
+        if self._thread.is_alive():
+            self._thread.join(timeout=5.0)
         self._off()
-        for rig in self.rigs:
-            rig.close()
+        rigs, self.rigs = list(self.rigs), []
+        for rig in rigs:
+            with suppress(Exception):
+                rig.close()

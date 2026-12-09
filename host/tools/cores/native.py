@@ -147,6 +147,29 @@ def _copy(path):
     return ctypes.CDLL(copy)
 
 
+def unload(lib):
+    """Unload a copied `ctypes.CDLL` from `_copy` and remove its temporary shared library file."""
+    import _ctypes
+    path = getattr(lib, '_name', None)
+    handle = getattr(lib, '_handle', None)
+    if handle:
+        try:
+            if os.name == 'nt':
+                _ctypes.FreeLibrary(handle)
+            else:
+                preload = os.environ.get('LD_PRELOAD', '')
+                if ('ASAN_OPTIONS' not in os.environ and 'TSAN_OPTIONS' not in os.environ
+                        and 'libasan' not in preload and 'libtsan' not in preload):
+                    _ctypes.dlclose(handle)
+        except OSError:
+            pass
+    if path and os.path.basename(path).startswith('native_copy_'):
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
 def afe_values():
     """The front end's transfer and spread from the repl the emulator loads: AFE_KEYS' order."""
     with open(AFE_REPL, encoding='utf-8') as f:

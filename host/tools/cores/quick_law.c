@@ -183,7 +183,11 @@ PyObject *quick_given_ctx(PyObject *self, PyObject *const *args, Py_ssize_t n)
   if (c == NULL)
     return PyErr_NoMemory();
   for (int i = 0; i < G_N_OFF; i++)
+  {
     c->off[i] = PyLong_AsSsize_t(PyTuple_GET_ITEM(args[0], i));
+    if (c->off[i] < 0 && !PyErr_Occurred())
+      PyErr_SetString(PyExc_ValueError, "given_ctx: negative offset");
+  }
   c->reclined_rad = PyFloat_AsDouble(args[1]);
   if (PyErr_Occurred())
   {
@@ -321,10 +325,10 @@ PyObject *quick_given(PyObject *self, PyObject *const *args, Py_ssize_t n)
   const given_t *c = PyCapsule_GetPointer(args[0], "quick.given");
   if (c == NULL)
     return NULL;
-  const double *a = quick_cf64(args[1], 93), *y = quick_cf64(args[2], 18);
+  const double *a = quick_cf64(args[1], 93), *y = quick_cf64(args[2], c->off[G_VSOLE] + 6);
   const double *sw = quick_cf64(args[3], 6), *pose = quick_cf64(args[4], 1);
   const double *turns = quick_cf64(args[5], 8), *tips = quick_cf64(args[6], 8);
-  const double *bend = quick_cf64(args[9], 1), *fr = quick_cf64(args[10], 9);
+  const double *bend = quick_cf64(args[9], 1), *fr = quick_cf64(args[10], c->off[G_ROT] + 9);
   const Py_ssize_t k0 = PyLong_AsSsize_t(args[7]), k1 = PyLong_AsSsize_t(args[8]);
   if (PyErr_Occurred() || a == NULL || y == NULL || sw == NULL || pose == NULL || turns == NULL
       || tips == NULL || bend == NULL || fr == NULL || k0 < 0 || k1 < 0)
@@ -523,7 +527,8 @@ PyObject *quick_held(PyObject *self, PyObject *const *args, Py_ssize_t n)
   }
   PyArrayObject *plan_a = (PyArrayObject *)args[5];
   if (!PyArray_IS_C_CONTIGUOUS(plan_a) || PyArray_DESCR(plan_a)->type_num != NPY_INT32
-      || PyArray_NDIM(plan_a) != 2 || PyArray_DIM(plan_a, 1) != 4)
+      || PyArray_NDIM(plan_a) != 2 || PyArray_DIM(plan_a, 1) != 4
+      || PyArray_NDIM((PyArrayObject *)args[7]) != 2 || PyArray_DIM((PyArrayObject *)args[7], 1) != 3)
     return Py_NewRef(args[13]);
   const npy_intp   nplan = PyArray_DIM(plan_a, 0);
   const npy_int32 *plan = (const npy_int32 *)PyArray_DATA(plan_a);
@@ -554,6 +559,7 @@ PyObject *quick_held(PyObject *self, PyObject *const *args, Py_ssize_t n)
   const npy_intp n1 = PyArray_DIM((PyArrayObject *)args[9], 0);
   if (PyArray_NDIM((PyArrayObject *)args[8]) != 2 || PyArray_NDIM((PyArrayObject *)args[9]) != 2
       || PyArray_DIM((PyArrayObject *)args[8], 1) != 3 || PyArray_DIM((PyArrayObject *)args[9], 1) != 3
+      || PyArray_NDIM((PyArrayObject *)args[10]) != 2 || PyArray_DIM((PyArrayObject *)args[10], 1) != 3
       || PyArray_DIM((PyArrayObject *)args[10], 0) != n0 + n1)
     return Py_NewRef(args[13]);
 

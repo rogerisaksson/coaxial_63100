@@ -20,6 +20,7 @@ import pickle
 import subprocess
 import sys
 import threading
+import time
 
 import numpy as np
 
@@ -195,7 +196,11 @@ def settled_cached(wait_s=2.0):
     """Wait for already-built cached libraries queued so far without blocking on fresh GCC builds."""
     with _LOCK:
         jobs = [job for job in _BUILDING.values() if job.get('cached') and not job['done'].is_set()]
-    return all(job['done'].wait(wait_s) for job in jobs)
+    deadline = time.monotonic() + wait_s
+    for job in jobs:
+        if not job['done'].wait(max(0.0, deadline - time.monotonic())):
+            return False
+    return True
 
 
 def settled(wait_s=None):

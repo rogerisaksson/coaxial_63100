@@ -24,10 +24,16 @@ static double dict_f64_or(PyObject *d, PyObject *k, double def, int *ok)
   return r;
 }
 
-static void scatter_i64(double *out, const npy_intp *idx, Py_ssize_t n, const double *src)
+static int scatter_i64(double *out, npy_intp nout, const npy_intp *idx, Py_ssize_t n, const double *src)
 {
   for (Py_ssize_t i = 0; i < n; i++)
+  {
+    if (idx[i] < 0 || idx[i] >= nout)
+      return 0;
+  }
+  for (Py_ssize_t i = 0; i < n; i++)
     out[idx[i]] = src[i];
+  return 1;
 }
 
 /* ---- quick_em_step helpers + entry -------------------------------------------------- */
@@ -36,21 +42,23 @@ static PyObject *em_store(PyObject *g, PyObject *out_o, PyObject *a_o, PyObject 
                           const npy_intp *r_idx, npy_intp nleg, PyObject *iota_o, PyObject *om_o, PyObject *xi_o,
                           PyObject *parts_o, PyObject *sup_o, PyObject *rel_res, PyObject *miss)
 {
-  double       *out = (double *)PyArray_DATA((PyArrayObject *)out_o);
-  double       *a_ptr = (double *)PyArray_DATA((PyArrayObject *)a_o);
-  double       *hr = (double *)PyArray_DATA((PyArrayObject *)hr_o);
-  const double *lg = quick_cf64(PyTuple_GET_ITEM(rel_res, 2), 2);
-  const double *hd = quick_cf64(PyTuple_GET_ITEM(rel_res, 6), nleg);
-  const double *rt = quick_cf64(PyTuple_GET_ITEM(rel_res, 7), nleg);
-  const double *ac = quick_cf64(PyTuple_GET_ITEM(rel_res, 8), nleg);
-  if (lg == NULL || hd == NULL || rt == NULL || ac == NULL)
+  double        *out = (double *)PyArray_DATA((PyArrayObject *)out_o);
+  const npy_intp nout = PyArray_SIZE((PyArrayObject *)out_o);
+  double        *a_ptr = (double *)PyArray_DATA((PyArrayObject *)a_o);
+  double        *hr = (double *)PyArray_DATA((PyArrayObject *)hr_o);
+  const double  *lg = quick_cf64(PyTuple_GET_ITEM(rel_res, 2), 2);
+  const double  *hd = quick_cf64(PyTuple_GET_ITEM(rel_res, 6), nleg);
+  const double  *rt = quick_cf64(PyTuple_GET_ITEM(rel_res, 7), nleg);
+  const double  *ac = quick_cf64(PyTuple_GET_ITEM(rel_res, 8), nleg);
+  if (lg == NULL || hd == NULL || rt == NULL || ac == NULL
+      || PyArray_SIZE((PyArrayObject *)hr_o) < nleg
+      || !scatter_i64(out, nout, r_idx, nleg, hd)
+      || !scatter_i64(out, nout, r_idx + nleg, nleg, rt)
+      || !scatter_i64(out, nout, r_idx + 2 * nleg, nleg, ac))
     return Py_NewRef(miss);
   a_ptr[lg_idx] = lg[0];
   a_ptr[lg_idx + 1] = lg[1];
   memcpy(hr, hd, (size_t)nleg * sizeof(double));
-  scatter_i64(out, r_idx, nleg, hd);
-  scatter_i64(out, r_idx + nleg, nleg, rt);
-  scatter_i64(out, r_idx + 2 * nleg, nleg, ac);
 
   PyObject *em_d = PyDict_New(), *gamma_o = PyTuple_GET_ITEM(rel_res, 1);
   int bad = (em_d == NULL
@@ -72,7 +80,12 @@ static PyObject *em_store(PyObject *g, PyObject *out_o, PyObject *a_o, PyObject 
 PyObject *quick_em_step(PyObject *self, PyObject *const *args, Py_ssize_t n)
 {
   (void)self;
-  if (n != 15 || !PyDict_Check(args[0]) || !PyDict_Check(args[1]))
+  if (n != 15)
+  {
+    PyErr_SetString(PyExc_TypeError, "em_step(...) expects 15 arguments");
+    return NULL;
+  }
+  if (!PyDict_Check(args[0]) || !PyDict_Check(args[1]))
     return Py_NewRef(args[14]);
   PyObject        *g = args[0], *s = args[1], *out_o = args[2], *told_o = args[3], *dt_o = args[4];
   PyObject        *loads_o = args[5], *no_rel = args[6], *asked_fn = args[7], *gated_fn = args[8], *rel_fn = args[9];
@@ -86,13 +99,16 @@ PyObject *quick_em_step(PyObject *self, PyObject *const *args, Py_ssize_t n)
   PyObject        *ld_o = PyDict_GetItemWithError(g, quick_lk[LK_LOADS]);
   PyObject        *com_o = PyDict_GetItemWithError(s, quick_lk[LK_COM]);
   PyObject        *vcom_o = PyDict_GetItemWithError(s, quick_lk[LK_VCOM]);
+  const Py_ssize_t fr_need = (w_idx > fl_idx ? w_idx : fl_idx) + 1;
   double          *loads = quick_wf64(loads_o, 2);
-  const double    *fr = quick_cf64(fr_o, 1);
-  if (PyErr_Occurred() || quick_wf64(out_o, 1) == NULL || loads == NULL || fr == NULL
+  const double    *fr = (w_idx >= 0 && fl_idx >= 0) ? quick_cf64(fr_o, fr_need) : NULL;
+  if (PyErr_Occurred() || lg_idx < 0 || quick_wf64(out_o, 1) == NULL || loads == NULL || fr == NULL
       || quick_wf64(a_o, lg_idx + 2) == NULL || quick_wf64(hr_o, 1) == NULL || y_o == NULL
       || quick_cf64(com_o, 3) == NULL || quick_cf64(vcom_o, 3) == NULL || ld_o == NULL
       || !(PyList_Check(ld_o) && PyList_GET_SIZE(ld_o) == 2)
-      || !PyArray_Check(leg_idx_o) || PyArray_DESCR((PyArrayObject *)leg_idx_o)->type_num != NPY_INTP)
+      || !PyArray_Check(leg_idx_o) || !PyArray_IS_C_CONTIGUOUS((PyArrayObject *)leg_idx_o)
+      || PyArray_NDIM((PyArrayObject *)leg_idx_o) != 2 || PyArray_DIM((PyArrayObject *)leg_idx_o, 0) < 3
+      || PyArray_DESCR((PyArrayObject *)leg_idx_o)->type_num != NPY_INTP)
   {
     PyErr_Clear();
     return Py_NewRef(miss);
@@ -118,7 +134,16 @@ PyObject *quick_em_step(PyObject *self, PyObject *const *args, Py_ssize_t n)
   }
   PyObject *was_o = PyDict_GetItemWithError(g, quick_lk[LK_EMANCIPATED]);
   if (was_o == NULL)
+  {
+    if (PyErr_Occurred())
+    {
+      Py_DECREF(sat_o);
+      Py_DECREF(fl_o);
+      return NULL;
+    }
     was_o = no_rel;
+  }
+  Py_INCREF(was_o);
   PyObject *ask_args[7] = {was_o, sat_o, told_o, out_o, com_o, vcom_o, fl_o};
   PyObject *ask_res = PyObject_Vectorcall(asked_fn, ask_args, 7, NULL);
   PyObject *g_res = NULL, *rel_res = NULL, *ret = NULL;
@@ -155,6 +180,7 @@ PyObject *quick_em_step(PyObject *self, PyObject *const *args, Py_ssize_t n)
   ret = em_store(g, out_o, a_o, hr_o, lg_idx, (const npy_intp *)PyArray_DATA((PyArrayObject *)leg_idx_o),
                  PyArray_DIM((PyArrayObject *)leg_idx_o, 1), iota_o, om_o, xi_o, parts_o, sup_o, rel_res, miss);
 done:
+  Py_DECREF(was_o);
   Py_DECREF(sat_o);
   Py_DECREF(fl_o);
   Py_XDECREF(ask_res);
@@ -264,10 +290,13 @@ static int somatic_tail(PyObject *g, PyObject *s, PyObject *ask, PyObject *fr_o,
   const double *ff = quick_cf64(cur_fists, 14);
   if (ff == NULL || palmar > 0.0 || ff[3] != 0.0 || ff[10] != 0.0 || ff[4] != 0.0 || ff[11] != 0.0)
   {
+    PyObject *gy = PyDict_GetItemWithError(g, quick_lk[LK_Y]);
+    PyObject *ap = PyDict_GetItemWithError(ask, quick_lk[LK_POSTURE]);
+    PyObject *sq = PyDict_GetItemWithError(s, quick_lk[LK_Q]);
+    if (gy == NULL || ap == NULL || sq == NULL)
+      return PyErr_Occurred() ? -1 : 1;
     PyObject *pal_o = PyFloat_FromDouble(palmar);
-    PyObject *k_args[6] = {PyDict_GetItemWithError(g, quick_lk[LK_Y]), fr_o, pal_o,
-                           PyDict_GetItemWithError(ask, quick_lk[LK_POSTURE]),
-                           PyDict_GetItemWithError(s, quick_lk[LK_Q]), cur_fists};
+    PyObject *k_args[6] = {gy, fr_o, pal_o, ap, sq, cur_fists};
     PyObject *kr = (pal_o != NULL) ? PyObject_Vectorcall(kept_fn, k_args, 6, NULL) : NULL;
     Py_XDECREF(pal_o);
     if (kr == NULL || !PyTuple_Check(kr) || PyTuple_GET_SIZE(kr) != 2)
@@ -285,6 +314,8 @@ static int somatic_tail(PyObject *g, PyObject *s, PyObject *ask, PyObject *fr_o,
   double    prop0 = (prop_o != NULL && PyTuple_Check(prop_o) && PyTuple_GET_SIZE(prop_o) >= 1)
                         ? PyFloat_AsDouble(PyTuple_GET_ITEM(prop_o, 0))
                         : 0.0;
+  if (PyErr_Occurred())
+    return -1;
   if (PyDict_SetItem(ask, quick_lk[LK_PROPPED], (prop0 >= prop_on) ? Py_True : Py_False) < 0)
     return -1;
 
@@ -298,6 +329,8 @@ static int somatic_tail(PyObject *g, PyObject *s, PyObject *ask, PyObject *fr_o,
     double a0 = PyFloat_AsDouble(PyTuple_GET_ITEM(tw_o, 0));
     double a1 = PyFloat_AsDouble(PyTuple_GET_ITEM(tw_o, 1));
     double a2 = PyFloat_AsDouble(PyTuple_GET_ITEM(tw_o, 2));
+    if (PyErr_Occurred())
+      return -1;
     tw_on = (a0 != 0.0 || a1 != 0.0 || a2 != 0.0);
   }
   int       ok = 1;
@@ -308,6 +341,10 @@ static int somatic_tail(PyObject *g, PyObject *s, PyObject *ask, PyObject *fr_o,
     phase = PyFloat_AsDouble(PyTuple_GET_ITEM(row_o, 0));
     last = PyFloat_AsDouble(PyTuple_GET_ITEM(row_o, 1));
   }
+  const double l0 = PyFloat_AsDouble(PyList_GET_ITEM(ld_o, 0));
+  const double l1 = PyFloat_AsDouble(PyList_GET_ITEM(ld_o, 1));
+  if (!ok || PyErr_Occurred())
+    return -1;
   if (tw_on)
   {
     phase = fmod(phase + (now - last) * row_bpm_60, 1.0);
@@ -322,8 +359,6 @@ static int somatic_tail(PyObject *g, PyObject *s, PyObject *ask, PyObject *fr_o,
   }
   Py_DECREF(nr);
 
-  const double l0 = PyFloat_AsDouble(PyList_GET_ITEM(ld_o, 0));
-  const double l1 = PyFloat_AsDouble(PyList_GET_ITEM(ld_o, 1));
   const double soles = (l0 + (0.0 + l1)) / weight;
   const double slide_along = (sl[0] * way[0] + sl[1] * way[1]) + sl[2] * way[2];
   double       s_cl = 1.0 - soles / two_rests;
@@ -363,25 +398,30 @@ PyObject *quick_somatic_asked(PyObject *self, PyObject *const *args, Py_ssize_t 
   const double     two_rests = PyFloat_AsDouble(PyTuple_GET_ITEM(consts, 5));
 
   double       *eb = quick_wf64(edge_buf_o, 2);
-  const double *out = quick_cf64(out_o, slid_idx + 1), *told = quick_cf64(told_o, pal_idx + 1);
+  const double *out = (slid_idx >= 0) ? quick_cf64(out_o, slid_idx + 1) : NULL;
+  const double *told = (pal_idx >= 0) ? quick_cf64(told_o, pal_idx + 1) : NULL;
   const double *way = quick_cf64(way_view, 3);
   PyObject     *fr_o = PyDict_GetItemWithError(g, quick_lk[LK_FR]);
-  const double *fr = quick_cf64(fr_o, wt_idx + 1);
+  const double *fr = (wt_idx >= 0) ? quick_cf64(fr_o, wt_idx + 1) : NULL;
   PyObject     *hips_o = PyDict_GetItemWithError(s, quick_lk[LK_HIPS]);
   PyObject     *feet_o = PyDict_GetItemWithError(s, quick_lk[LK_FEET]);
   PyObject     *ein = PyDict_GetItemWithError(ask, quick_lk[LK_EDGE]);
   PyObject     *ld_o = PyDict_GetItemWithError(g, quick_lk[LK_LOADS]);
+  const int     feet_ok = (feet_o != NULL)
+                          && ((PyList_Check(feet_o) && PyList_GET_SIZE(feet_o) >= 2)
+                              || (PyTuple_Check(feet_o) && PyTuple_GET_SIZE(feet_o) >= 2));
   if (PyErr_Occurred() || eb == NULL || out == NULL || told == NULL || way == NULL || fr == NULL
-      || hips_o == NULL || feet_o == NULL || ein == NULL || ld_o == NULL
+      || hips_o == NULL || !feet_ok || ein == NULL || ld_o == NULL
       || !PyTuple_Check(ein) || PyTuple_GET_SIZE(ein) != 2
-      || !(PyList_Check(ld_o) && PyList_GET_SIZE(ld_o) == 2)
-      || !(PyList_Check(feet_o) || PyTuple_Check(feet_o)))
+      || !(PyList_Check(ld_o) && PyList_GET_SIZE(ld_o) == 2))
   {
     PyErr_Clear();
     Py_RETURN_FALSE;
   }
   PyObject *f0_d = PyList_Check(feet_o) ? PyList_GET_ITEM(feet_o, 0) : PyTuple_GET_ITEM(feet_o, 0);
   PyObject *f1_d = PyList_Check(feet_o) ? PyList_GET_ITEM(feet_o, 1) : PyTuple_GET_ITEM(feet_o, 1);
+  if (!PyDict_Check(f0_d) || !PyDict_Check(f1_d))
+    Py_RETURN_FALSE;
   PyObject *sole0 = PyDict_GetItemWithError(f0_d, quick_lk[LK_SOLE]);
   PyObject *sole1 = PyDict_GetItemWithError(f1_d, quick_lk[LK_SOLE]);
   PyObject *sat_o = PyDict_GetItemWithError(g, quick_lk[LK_SAT]);
@@ -401,6 +441,10 @@ PyObject *quick_somatic_asked(PyObject *self, PyObject *const *args, Py_ssize_t 
     PyErr_Clear();
     Py_RETURN_FALSE;
   }
+  Py_INCREF(hips_o);
+  Py_INCREF(sole0);
+  Py_INCREF(sole1);
+  Py_INCREF(sat_o);
   PyObject *lev_o = z0, *prp_o = z0, *ln_res = NULL;
   if (nc_ptr == NULL || *nc_ptr != 0)
   {
@@ -408,6 +452,10 @@ PyObject *quick_somatic_asked(PyObject *self, PyObject *const *args, Py_ssize_t 
     ln_res = PyObject_Vectorcall(leaned_fn, l_args, 3, NULL);
     if (ln_res == NULL || !PyTuple_Check(ln_res) || PyTuple_GET_SIZE(ln_res) != 2)
     {
+      Py_DECREF(hips_o);
+      Py_DECREF(sole0);
+      Py_DECREF(sole1);
+      Py_DECREF(sat_o);
       Py_DECREF(wt_o);
       Py_DECREF(slid_o);
       Py_XDECREF(ln_res);
@@ -418,6 +466,10 @@ PyObject *quick_somatic_asked(PyObject *self, PyObject *const *args, Py_ssize_t 
   }
   PyObject *c_args[11] = {hips_o, sole0, sole1, told_o, edge_buf_o, rot_view, slid_o, wt_o, sat_o, lev_o, prp_o};
   PyObject *c_res = PyObject_Vectorcall(capped_fn, c_args, 11, NULL);
+  Py_DECREF(hips_o);
+  Py_DECREF(sole0);
+  Py_DECREF(sole1);
+  Py_DECREF(sat_o);
   Py_DECREF(wt_o);
   Py_DECREF(slid_o);
   Py_XDECREF(ln_res);

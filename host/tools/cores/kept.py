@@ -51,6 +51,7 @@ _DIGESTS: dict = {}
 _STAMP_LOCK = threading.Lock()
 _SAVER_LOCK = threading.Lock()
 _SAVER: list = [None]
+_SAVER_CLOSED: list = [False]
 _PENDING: list = []
 #: What `taken` tells a part not waiting while a kept library of its kind still loads: it asks again at its next call,
 #: numpy's meanwhile - waited for, the robot's loop stood 6 to 22 ms at a part laid anew on a shape it met first (its
@@ -91,21 +92,38 @@ def _save_digests():
             os.remove(whole)
 
 
-def _close_saver():
-    flush()
+def _drop_pending(fut):
     with _SAVER_LOCK:
+        with contextlib.suppress(ValueError):
+            _PENDING.remove(fut)
+
+
+def _close_saver():
+    with _SAVER_LOCK:
+        _SAVER_CLOSED[0] = True
         pool = _SAVER[0]
         _SAVER[0] = None
+        pending = list(_PENDING)
+        _PENDING.clear()
+    for fut in pending:
+        with contextlib.suppress(Exception):
+            fut.result()
     if pool is not None:
         pool.shutdown(wait=True)
 
 
-def _saver():
+def _submit_persist(*args):
     with _SAVER_LOCK:
+        if _SAVER_CLOSED[0]:
+            return None
+        _PENDING[:] = [f for f in _PENDING if not f.done()]
         if _SAVER[0] is None:
             _SAVER[0] = ThreadPoolExecutor(max_workers=1, thread_name_prefix='kept-save')
             atexit.register(_close_saver)
-        return _SAVER[0]
+        fut = _SAVER[0].submit(_persist, *args)
+        _PENDING.append(fut)
+    fut.add_done_callback(_drop_pending)
+    return fut
 
 
 def flush(timeout=None):
@@ -315,9 +333,7 @@ def store(part, prog, info, specs, lib, cfn, async_disk=False, source=None):
         return
     matmuls = held.matmuls(prog)
     if async_disk:
-        fut = _saver().submit(_persist, path, part.name, prog, info, specs, source, matmuls)
-        with _SAVER_LOCK:
-            _PENDING.append(fut)
+        _submit_persist(path, part.name, prog, info, specs, source, matmuls)
         return
     flush()
     _persist(path, part.name, prog, info, specs, source, matmuls)

@@ -422,7 +422,6 @@ def run_c_tsan(suites=None, jobs=4, image=leak_audit.RUNNER_IMAGE):
         't = t.replace("\'-Wall\'", "\'-g\', \'-fno-omit-frame-pointer\', \'-fsanitize=thread\', \'-Wall\'", 1)\n'
         't = t.replace("\'-Wconversion\'", "\'-Wno-conversion\'")\n'
         't = t.replace("\'-O3\'", "\'-O1\'").replace("\'-O2\'", "\'-O1\'")\n'
-        't = t.replace("capture_output=True, text=True,", "capture_output=True, text=True, env={k: v for k, v in os.environ.items() if k != \'LD_PRELOAD\'},")\n'
         'p.write_text(t, encoding="utf-8")\n'
         'Path("/tmp/tsan.supp").write_text("called_from_lib:libgallium\\ncalled_from_lib:libLLVM\\n", encoding="utf-8")\n'
         'tsan = subprocess.check_output(["gcc", "-print-file-name=libtsan.so"], text=True).strip()\n'
@@ -456,7 +455,8 @@ def run_c_tsan(suites=None, jobs=4, image=leak_audit.RUNNER_IMAGE):
     ) % (chosen, max(1, jobs))
     b64 = base64.b64encode(py_code.encode('utf-8')).decode('ascii')
     bash = (
-        'set -euo pipefail; mkdir -p /tmp/work; cp -a /src/. /tmp/work/; cd /tmp/work; '
+        'set -euo pipefail; mkdir -p /tmp/work; '
+        'tar -C /src --exclude=./build --exclude=./.git -cf - . | tar -C /tmp/work -xf -; cd /tmp/work; '
         'python -m pip install -q --no-deps --no-build-isolation -e host; '
         'echo %s | base64 -d > /tmp/run_tsan.py; python -X utf8 /tmp/run_tsan.py' % b64
     )

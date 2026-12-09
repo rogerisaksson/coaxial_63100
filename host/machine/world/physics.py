@@ -10,7 +10,6 @@ no buses runs the drives itself. The world advances when the loop reads it, to t
 on the setpoints written the pass before. The floor is y 0, a slab over a plane a hole deep, its
 events parked till placed (`World.terrain`); the robot's soles, toes, knees and knuckles alone touch it.
 """
-import atexit
 import ctypes
 import importlib
 import math
@@ -19,8 +18,8 @@ from typing import Any
 
 from machine import libm, libm_bound
 from machine.body import dclink, drives, gearbox, heat, peripherals
-from machine.world import boxed, floor, harness, loose, passing, room, shown, steps, stiction
-from machine.rig.buses import QUIET, Block, Buses
+from machine.world import boxed, floor, harness, loose, passing, room, shown, steps, stiction, wiring
+from machine.rig.buses import QUIET
 from machine.rig.controller import Batch
 from machine.errors import MachineError
 from machine.body.mjcf import LACE_HOLD_N, LACE_M, LOOSE, mjcf, stops
@@ -179,38 +178,15 @@ class World:
     def wire(self, limbs):
         """The boards on their buses: a bus a limb, `limbs` [[joint index, ..], ..], their
         processes in lockstep with the world over the block."""
-        self.block = Block(len(JOINTS), len(limbs))
-        self.block.gains[:] = self.gains.ravel()
-        self.block.limit[:] = self.limit
-        self.block.air[:] = self.block.rds[:] = self._np.ones(len(JOINTS))
-        self.block.envelope[0] = ENVELOPE
-        self.block.drive[:] = self._np.array(_mj['heat']).ravel()
-        self.block.rotor[:] = REFLECTED * ROTOR_FF * self._np.array(_mj['armature'])
-        self.block.scale[:] = self._np.ones(len(JOINTS))
-        self.block.emf[:] = self._np.array(_mj['emf'])
-        self.block.ohm[:] = self._np.array(_mj['phase_ohm'])
-        self.block.volts[0] = float(_mj['pack_phase_v'])
-        for i, r in self.pairs:
-            self.block.pair[i], self.block.pair[r] = r + 1, -(i + 1)
-        self.buses = Buses(self.block, limbs)
-        self.bus_of = self.buses.of
-        atexit.register(self.close)
+        wiring.wire_buses(self, limbs, _mj, ENVELOPE, REFLECTED, ROTOR_FF)
 
     def wire_native(self):
         """Wire the robot's driven joints to 21 `native://` STM32H753 boards across five extremity buses."""
-        from tools.cores.native_body import NativeBody
-        self.native_body = NativeBody(self)
-        atexit.register(self.close)
+        wiring.wire_native(self)
 
     def close(self):
         """The buses' processes and native boards over, the block released."""
-        if self.native_body is not None:
-            self.native_body.close()
-            self.native_body = None
-        if self.buses is not None:
-            self.buses.close()
-            self.block.close()
-            self.buses, self.block, self.bus_of = None, None, {}
+        wiring.close(self)
 
     def _park(self):
         floor.park(self)

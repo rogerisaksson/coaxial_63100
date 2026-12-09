@@ -101,6 +101,29 @@ def _link_only(arg):
     return arg.endswith(('.dll', '.lib', '.a', '.so')) or arg.startswith(('-l', '-L', '-Wl,'))
 
 
+def _compile_workers(count):
+    """Bound parallel C compiles to this process's CPU affinity and cgroup quota."""
+    affinity = getattr(os, 'sched_getaffinity', None)
+    cpus = len(affinity(0)) if affinity is not None else (os.cpu_count() or 1)
+    try:
+        with open('/sys/fs/cgroup/cpu.max', encoding='ascii') as f:
+            quota, period = f.read().split()[:2]
+        if quota != 'max' and int(period) > 0:
+            cpus = min(cpus, max(1, int(quota) // int(period)))
+    except (OSError, ValueError):
+        pass
+    return max(1, min(count, cpus))
+
+
+def _cc_env():
+    """Compiler environment without sanitizer `LD_PRELOAD` so `gcc` itself runs uninstrumented."""
+    if 'LD_PRELOAD' not in os.environ:
+        return None
+    env = dict(os.environ)
+    env.pop('LD_PRELOAD', None)
+    return env
+
+
 def build(cc, sources, includes, name, extra=()):
     """(path, warnings) for a shared library, built fresh every run; `extra` flags after the
     firmware's."""
@@ -110,6 +133,7 @@ def build(cc, sources, includes, name, extra=()):
     inc = [item for path in includes for item in ('-I', path)]
     gcov = GCOV if os.environ.get('COAXIAL_GCOV') else []
     extra = list(extra)
+    cc_env = _cc_env()
     if (len(sources) >= 8 and not gcov and all(s.endswith('.c') for s in sources)
             and not any(_link_only(a) for a in extra)):
         cflags = FLAGS + extra + flags + inc
@@ -118,25 +142,25 @@ def build(cc, sources, includes, name, extra=()):
 
             def compile_one(pair):
                 src, obj = pair
-                return subprocess.run([cc, '-c', '-o', obj, src] + cflags,
+                return subprocess.run([cc, '-c', '-o', obj, src] + cflags, env=cc_env,
                                       capture_output=True, text=True, encoding='utf-8', errors='replace')
 
-            workers = min(len(sources), os.cpu_count() or 1)
-            with ThreadPoolExecutor(max_workers=workers) as pool:
+            with ThreadPoolExecutor(max_workers=_compile_workers(len(sources))) as pool:
                 results = list(pool.map(compile_one, zip(sources, objs)))
             warnings = []
             for done in results:
                 if done.returncode != 0:
                     raise RuntimeError(done.stderr.strip()[-2000:])
                 warnings.extend(l for l in (done.stderr or '').splitlines() if 'warning:' in l)
-            linked = subprocess.run([cc, '-shared', '-o', lib] + objs + flags,
+            san = [f for f in FLAGS + extra if f.startswith('-fsanitize')]
+            linked = subprocess.run([cc, '-shared', '-o', lib] + objs + flags + san, env=cc_env,
                                     capture_output=True, text=True, encoding='utf-8', errors='replace')
             if linked.returncode != 0:
                 raise RuntimeError(linked.stderr.strip()[-2000:])
             warnings.extend(l for l in (linked.stderr or '').splitlines() if 'warning:' in l)
             return lib, warnings
     done = subprocess.run([cc, '-shared', '-o', lib] + FLAGS + extra + sources + flags + inc + gcov,
-                          capture_output=True, text=True, encoding='utf-8',
+                          env=cc_env, capture_output=True, text=True, encoding='utf-8',
                           errors='replace')
     if done.returncode != 0:
         raise RuntimeError(done.stderr.strip()[-2000:])

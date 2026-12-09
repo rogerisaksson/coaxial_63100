@@ -118,22 +118,39 @@ class NativeBody:
         self.pairs = [(int(p), int(r)) for p, r in world.pairs]
         self.pair_by = {p: (p, r, 0) for p, r in self.pairs}
         self.pair_by.update({r: (p, r, 1) for p, r in self.pairs})
+        self.limbs, self.slots, self.by_joint = [], [], {}
         self.pool = ThreadPoolExecutor(max_workers=len(edge.LIMBS))
 
         def build_limb(spec):
             name, joints = spec
             driven = [(JOINTS.index(j), j) for j in joints if world.driven[JOINTS.index(j)]]
-            slots = [_Slot(native._copy(board_path), unit, native.TERMINATE if unit == len(driven) else 0,
-                           idx, j, world.kt[idx], vdc, afe)
-                     for unit, (idx, j) in enumerate(driven, 1)]
+            slots = []
+            try:
+                for unit, (idx, j) in enumerate(driven, 1):
+                    lib = native._copy(board_path)
+                    try:
+                        slot = _Slot(lib, unit, native.TERMINATE if unit == len(driven) else 0,
+                                     idx, j, world.kt[idx], vdc, afe)
+                    except BaseException:
+                        native.unload(lib)
+                        raise
+                    slots.append(slot)
+            except BaseException:
+                for slot in slots:
+                    native.unload(slot.lib)
+                raise
             return _Limb(name, slots)
 
-        self.limbs = list(self.pool.map(build_limb, edge.LIMBS))
-        self.slots = [slot for limb in self.limbs for slot in limb.slots]
-        self.by_joint = {slot.joint_idx: slot for slot in self.slots}
-        self.us = int(round(max(s.lib.native_seconds() for s in self.slots) * 1e6))
-        self._imu_buf = (ctypes.c_double * 13)()
-        self.reset(world)
+        try:
+            self.limbs = list(self.pool.map(build_limb, edge.LIMBS))
+            self.slots = [slot for limb in self.limbs for slot in limb.slots]
+            self.by_joint = {slot.joint_idx: slot for slot in self.slots}
+            self.us = int(round(max(s.lib.native_seconds() for s in self.slots) * 1e6))
+            self._imu_buf = (ctypes.c_double * 13)()
+            self.reset(world)
+        except BaseException:
+            self.close()
+            raise
 
     def reset(self, world):
         """Zero phase currents and align every board's shaft pose to `world` after `World.reset`."""
@@ -168,12 +185,15 @@ class NativeBody:
 
     def step(self, world, ctrl, step_s):
         """Command all 21 boards via Modbus RTU, step 5 limbs in parallel and return joint torques."""
+        pool = self.pool
+        if pool is None:
+            raise RuntimeError('NativeBody is closed')
         q, qd = world.data.qpos[world.qadr], world.data.qvel[world.vadr]
         vdc = float(world.link['v'])
         iq_cmd = self._iq_targets(world, ctrl)
         target = self.us + max(1, int(round(step_s * 1e6)))
         self.us = target
-        futs = [self.pool.submit(limb.step, iq_cmd, self._shaft, q, qd, vdc, target)
+        futs = [pool.submit(limb.step, iq_cmd, self._shaft, q, qd, vdc, target)
                 for limb in self.limbs]
         for fut in futs:
             fut.result()
@@ -221,6 +241,18 @@ class NativeBody:
                 'comm_errors': errors, 'armed': armed, 'faults': faults,
                 'overruns': overruns, 'max_ntc_c': max_ntc}
 
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.close()
+
     def close(self):
-        """Shut down the limb thread pool cleanly."""
-        self.pool.shutdown(wait=True)
+        """Shut down the limb thread pool, unload all copied board libraries, and remove their files."""
+        pool, self.pool = self.pool, None
+        if pool is not None:
+            pool.shutdown(wait=True)
+        slots = list(self.slots) or [slot for limb in self.limbs for slot in limb.slots]
+        self.limbs, self.slots, self.by_joint = [], [], {}
+        for slot in slots:
+            native.unload(slot.lib)
