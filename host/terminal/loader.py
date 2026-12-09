@@ -332,10 +332,14 @@ def main(argv=None):
                 view = listing()[3][picked]
             page, name = view
             from terminal import compiling
-            from terminal.ui import ahead
+            from terminal.ui import ahead, phosphor
             compiling.stop()
             ahead.let_go_except(getattr(page, 'AHEAD', None))
+            if tubed:
+                phosphor.sync_lock(name.upper())
             code = run_page(page, name, args)
+            if tubed and code == TO_MENU:
+                phosphor.sync_lock('MAIN TERMINAL')
             opened = name if name in listing()[2] else None
             view = listing()[3].get(code)
             if view is None and code != TO_MENU:

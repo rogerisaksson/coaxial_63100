@@ -10,10 +10,14 @@ throughout: the shell underneath is never written. The shell's text is read off 
 `ReadConsoleOutputCharacterW`); where none can be read the tube opens on black.
 """
 import ctypes
+import math
 import os
+import re
 import shutil
 import sys
 import time
+
+_RGB_ESC = re.compile(r'\x1b\[(38|48);2;(\d+);(\d+);(\d+)m')
 
 #: The switch on and off, s.
 ON_S, OFF_S = 0.4, 0.3
@@ -92,15 +96,37 @@ def _line(under, s, width, height, ink=WHITE):
     return rows
 
 
+def _scale_ansi(line, gain):
+    """Scale truecolor ANSI RGB escapes in `line` by `gain` for CRT phosphor warm-up glow."""
+    if '\x1b[' not in line or abs(gain - 1.0) < 0.01:
+        return line
+
+    def repl(m):
+        code = m.group(1)
+        r = min(255, int(int(m.group(2)) * gain))
+        g = min(255, int(int(m.group(3)) * gain))
+        b = min(255, int(int(m.group(4)) * gain))
+        return '\x1b[%s;2;%d;%d;%dm' % (code, r, g, b)
+    return _RGB_ESC.sub(repl, line)
+
+
 def _on_frame(shell, lines):
-    """The tube warming over `shell` into `lines`: a dot, a line drawn out, the picture unfolding."""
+    """The tube warming over `shell` into `lines`: a dot, a line drawn out, the picture unfolding
+    with a brief phosphor intensity glow-up and gentle warm overshoot before settling."""
     def frame(u, width, height):
         under = _grey(shell, width, height)
         if u < DOT:
             return _line(under, 0.0, width, height)
         if u < LINE:
             return _line(under, _smooth((u - DOT) / (LINE - DOT)), width, height)
-        return _unfolded(lines, under, _smooth((u - LINE) / (1.0 - LINE)), width, height)
+        if u >= 0.98:
+            return list(lines[:height])
+        frac = (u - LINE) / (0.98 - LINE)
+        s = _smooth(min(1.0, frac / 0.85))
+        # Warm phosphor ramp from 0.48 up to subtle 1.12 incandescent peak, settling to 1.0.
+        gain = 0.48 + 0.52 * _smooth(frac) + 0.12 * math.sin(math.pi * max(0.0, (frac - 0.55) / 0.45))
+        warmed = [_scale_ansi(row, gain) for row in lines]
+        return _unfolded(warmed, under, s, width, height)
     return frame
 
 

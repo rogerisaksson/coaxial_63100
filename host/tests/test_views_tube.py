@@ -169,8 +169,153 @@ def test_asian_locales_and_wide_hud_alignment(report):
                  not sheared, str(sheared[:6]))
 
 
+def test_retrofuturism_phosphor_crt_suite(report):
+    """Switchable phosphor profiles (Ctrl+P), CRT vignette/bloom, 2-frame Braille persistence,
+    telemetry jolts, two-tone MA/GN/ON ticker, tube warm-up glow, and oscilloscope beam-head bloom."""
+    import re
+    from rich.cells import cell_len
+    from rich.console import Console
+    from rich.text import Text
+    from terminal.ui import bindings, chrome, phosphor, stage, tube
+    from terminal.views.quad import traces
+
+    try:
+        phosphor.reset_transient()
+        chrome._TRAIL.clear()
+        phosphor.set_profile('spinner')
+
+        # Ctrl+P cycles phosphor profiles cleanly without touching SHARED.
+        pad = bindings.page(())
+        seen_profiles = []
+        for _ in range(3):
+            leaving, rest = bindings.act_on(pad, ['\x10'], {})
+            seen_profiles.append((phosphor.profile(), leaving, rest))
+        report.check('Ctrl+P cycles spinner -> nostromo -> amber -> spinner with zero leftover keys',
+                     seen_profiles == [('nostromo', None, []), ('amber', None, []), ('spinner', None, [])],
+                     str(seen_profiles))
+
+        # Every phosphor profile + active alarm jolt + ticker preserves exact row cell widths.
+        bad_rows = []
+        for prof in phosphor.PROFILES:
+            phosphor.reset_transient()
+            chrome._TRAIL.clear()
+            phosphor.set_profile(prof)
+            phosphor.jolt(1.0, 'ALERT: AIRFRAME IMPACT // RESET', alarm=True)
+            buf = io.StringIO()
+            con = Console(file=buf, width=WIDTH, height=HEIGHT, force_terminal=True,
+                          color_system='truecolor', legacy_windows=False, theme=stage.THEME)
+            con.print(chrome.Crt(chrome.Chrome(Text('X \u28ff\u28ff\u28ff\u28ff\u28ff'), 'THERMAL OBSERVER')),
+                      end='')
+            raw = buf.getvalue()
+            plain = re.sub(r'\x1b\[[0-9;]*m', '', raw).splitlines()
+            widths = {cell_len(line) for line in plain}
+            if len(plain) != HEIGHT or widths != {WIDTH}:
+                bad_rows.append((prof, len(plain), sorted(widths)))
+            if prof != 'spinner' and '\x1b[38;2;' not in raw:
+                bad_rows.append((prof, 'missing truecolor phosphor grading'))
+        report.check('all three phosphor profiles and active CRT jolts keep every row exact width',
+                     not bad_rows, str(bad_rows))
+
+        # 2-frame Braille persistence trail ghosts moving bright Braille into vacated blank cells.
+        trail = phosphor.PhosphorTrail()
+        f1 = [chrome._Row([chrome.Segment('\u28ff' + ' ' * 19,
+                           chrome.Style(color=chrome.Color.from_rgb(220, 230, 240)))])
+              for _ in range(4)]
+        f2 = [chrome._Row([chrome.Segment(' ' * 20)]) for _ in range(4)]
+        free1 = bytearray([1] * (6 * 22))
+        trail.apply(f1, 10.0, free1, 22, 'spinner')
+        free2 = bytearray([1] * (6 * 22))
+        trail.apply(f2, 10.03, free2, 22, 'spinner')
+        ghosted = 0 in f2[0].put and f2[0].put[0][0] == '\u28ff'
+        report.check('PhosphorTrail paints 2-frame Braille afterglow into vacated blank cells',
+                     ghosted, str(f2[0].put))
+
+        # Flight telemetry transitions trigger jolts and two-tone MA/GN/ON ticker messages.
+        phosphor.reset_transient()
+        held = {}
+        phosphor.track_flight(held, {'crashes': 0, 'lap': {'gate': 1}, 'air': {'kind': 'calm'}, 'stage': 'hover'},
+                              rotors=[{'board_c': 40.0}], over=False)
+        phosphor.track_flight(held, {'crashes': 1, 'lap': {'gate': 2}, 'air': {'kind': 'gusts', 'wind': (3, 0, 4)},
+                                     'stage': 'dive', 'cells': {'left': 0.2, 'volts': 54.0}},
+                              rotors=[{'board_c': 74.0}], over=True)
+        amp, alarm = phosphor.jolt_level()
+        prefix, body, _is_al = phosphor.ticker_parts()
+        report.check('track_flight triggers CRT impact jolt and MA/GN/ON teletype ticker text',
+                     amp > 0.2 and alarm and prefix.startswith(phosphor.TICKER_ID) and bool(body),
+                     f'amp={amp:.2f} alarm={alarm} prefix={prefix!r} body={body!r}')
+
+        # Tube cold-start warm-up ramps ANSI truecolor intensity and settles to exact lines at u=1.0.
+        lit_lines = ['\x1b[38;2;200;160;120mrow %02d\x1b[0m' % r for r in range(HEIGHT)]
+        warm_fn = tube._on_frame([''] * HEIGHT, lit_lines)
+        mid = warm_fn((tube.LINE + 0.98) * 0.5, WIDTH, HEIGHT)
+        done = warm_fn(1.0, WIDTH, HEIGHT)
+        report.check('tube warm-up modulates ANSI RGB while unfolding and matches exact lines at u=1.0',
+                     done == lit_lines and mid[HEIGHT // 2] != lit_lines[HEIGHT // 2]
+                     and '\x1b[38;2;' in mid[HEIGHT // 2], mid[HEIGHT // 2])
+
+        # Oscilloscope traces apply incandescent beam-head bloom at the newest rightmost column.
+        tr = [(float(k), 0.5 + 0.2 * k, 61.0, 200.0 + 50.0 * k, 40.0 + k) for k in range(10)]
+        h_lines = traces.heights(tr, 9.0, 38)
+        joined = '\n'.join(h_lines)
+        report.check('oscilloscope traces highlight newest live column with beam-head bloom',
+                     traces.LEFT_HEAD in joined or traces.RIGHT_HEAD in joined, joined[:80])
+    finally:
+        phosphor.reset_transient()
+        phosphor.set_profile('spinner')
+        chrome._TRAIL.clear()
+
+
+def test_nostromo_3d_reticle_overlays(report):
+    """3D Nostromo world overlays (drop-line, wind streaks, horizon haze, gate corner reticle)
+    render cleanly on flying crafts with both 5-tuple and 6-tuple gate specs."""
+    import math
+    from coaxial.graphics import engine, ornithopter, quadcopter, reticle, shapes
+    from machine.aircraft import grounds
+
+    gx, gy, gz, heading = grounds.GATES[2][:4]
+    rad = math.radians(heading)
+    fx, fz = math.sin(rad), math.cos(rad)
+    at = (gx - 5.0 * fx, max(2.8, gy + 0.4), gz - 5.0 * fz)
+    pose = {'at': at, 'turn': ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
+            'vel': (5.0 * fx, 0.0, 5.0 * fz), 'h': at[1], 'controls': (0.4, 0.0, 0.0, 0.0)}
+    cam_yaw = (math.degrees(math.atan2(fx, fz)) + 190.0) % 360.0
+    m = shapes.view(cam_yaw, 8.0)
+    centre = (at[0] + 1.5 * fx, at[1] - 0.4, at[2] + 1.5 * fz)
+    fine = engine.fine(engine.camera(80, 28, 4.8, distance=22.0, zoom=1.0))
+
+    h_props = reticle.horizon_band(m, fine)
+    w_props = reticle.wind_streaks((4.0, 0.2, -3.0), 2.5, centre, 4.8, m, fine)
+    props, over = reticle.overlays(pose, m, fine, centre, 80, 28, 4.8, gate=2,
+                                   field=grounds, wind=(4.0, 0.2, -3.0), clock=2.5)
+    tags = ''.join(chr(cp) for (_r, _c), (cp, _k) in sorted((over or {}).items()))
+    report.check('reticle.overlays produces horizon, wind, drop-line, gate brackets, and ALT/GATE tags',
+                 bool(h_props) and bool(w_props) and len(props) >= 4 and 'M' in tags and 'G02' in tags,
+                 f'h={len(h_props)} w={len(w_props)} props={len(props)} tags={tags!r}')
+
+    # Verify 6-tuple gate specs (size + height) work cleanly without unpacking errors.
+    class _TallField:
+        GATES = ((gx, gy, gz, heading, 3.0, 2.2),)
+    g_props, g_over = reticle.gate_reticle(0, at, _TallField, m, fine, centre, 80, 28)
+    report.check('gate_reticle supports 6-tuple (width, height) gate definitions',
+                 bool(g_props) and bool(g_over), f'props={len(g_props)} over={len(g_over)}')
+
+    # Render both ornithopter and quadcopter end-to-end with wind + clock + gate enabled.
+    o_lines = ornithopter.render(pose, [(0.2, 120.0, 35.0, 32.0, 28.0)] * 2, 72, 24,
+                                 yaw=cam_yaw, pitch=14.0, reach=4.8, centre=centre,
+                                 colour=True, lit=None, gate=2, field=grounds,
+                                 wind=(4.0, 0.2, -3.0), clock=2.5)
+    q_lines = quadcopter.render(pose, [(0.2, 120.0, 35.0, 32.0, 28.0)] * 4, 72, 24,
+                                yaw=cam_yaw, pitch=14.0, reach=4.8, centre=centre,
+                                colour=True, lit=None, gate=2, field=grounds,
+                                wind=(4.0, 0.2, -3.0), clock=2.5)
+    report.check('ornithopter and quadcopter render cleanly with Nostromo 3D overlays active',
+                 len(o_lines) == 24 and len(q_lines) == 24,
+                 f'o={len(o_lines)} q={len(q_lines)}')
+
+
 ROSTER = (test_the_tube_switches_on_over_the_shell, test_the_tube_switches_off_from_the_last_frame,
-          test_a_frame_is_written_as_the_crt_lays_it, test_asian_locales_and_wide_hud_alignment)
+          test_a_frame_is_written_as_the_crt_lays_it, test_asian_locales_and_wide_hud_alignment,
+          test_retrofuturism_phosphor_crt_suite, test_nostromo_3d_reticle_overlays)
 
 
 def main(argv=None):

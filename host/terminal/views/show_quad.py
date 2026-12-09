@@ -37,7 +37,7 @@ from coaxial.draw.gauges import policy_word
 from coaxial.graphics import engine, inset, onboard, quadcopter
 from machine.aircraft import airfield, flightpack, gimbal, grounds, pull, quad
 from terminal.loader import answer
-from terminal.ui import bindings, recorder
+from terminal.ui import bindings, chrome, recorder
 from terminal.ui.console import WHEEL_STEP
 from terminal.ui.marquee import Marquee
 from terminal.views.quad import keys as craft_keys
@@ -376,13 +376,17 @@ def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, loo
             field=field, thrusts=thrusts_fn(frame, rotors) if held['arrows'] else None,
             line_=line_, see=quadcopter.LAYERS[held['see']],
             inset={**(carried(frame, now['aim'], gate, line_, width, height, field)
-                      if held['carried'] else {}), **recorder.corner(held.get('recording'), width)})
+                      if held['carried'] else {}), **recorder.corner(held.get('recording'), width)},
+            wind=(flight.get('air') or {}).get('wind'), clock=now['t'])
         asked.append((now, camera['yaw']))
         if lines is None:
             art, (shown, yaw) = _blank_art(width, height), (now, camera['yaw'])
         else:
             art = Marquee.of(lines, centred=True)
             shown, yaw = asked[max(0, len(asked) - 1 - drawing.behind)]
+        chrome.phosphor.track_flight(
+            held, shown['flight'], rotors=shown['rotors'],
+            over=any(r['amps'] > pull.I_MAX for r in shown['rotors']))
         shown_t = shown['t']
         tr_rows = list(trace) if not trace or trace[-1][0] <= shown_t else [
             row for row in trace if row[0] <= shown_t]

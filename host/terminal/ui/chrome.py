@@ -22,10 +22,13 @@ from rich.style import Style
 
 from coaxial.graphics.approach import AMBER, DATA, RED
 from machine.rig import hud_locale
+from terminal.ui import phosphor
 
 #: Active page HUD lettering (`{title: (name, status_tag, subtag)}`) and lock label from OS locale.
 KANA = hud_locale.pack()['pages']
 LOCKED = hud_locale.pack()['locked']
+jolt, log_event, sync_lock = phosphor.jolt, phosphor.log_event, phosphor.sync_lock
+_TRAIL = phosphor.PhosphorTrail()
 
 
 def hud_pack():
@@ -221,17 +224,45 @@ def _put(rows, r, c, text, style):
     return True
 
 
+def _put_ticker(rows, r, c, prefix, body, id_style, body_style, room):
+    """Write two-tone `MA/GN/ON` teletype line at `(r, c)` iff the entire visible span is blank."""
+    if room < len(prefix) + 4 or not (0 <= r < len(rows)):
+        return False
+    clip = body[:room - len(prefix)]
+    total = len(prefix) + len(clip)
+    row = rows[r]
+    if c < 0 or c + total > len(row.text) or not all(row.blank(c + i) for i in range(total)):
+        return False
+    _put(rows, r, c, prefix, id_style)
+    if clip:
+        _put(rows, r, c + len(prefix), clip, body_style)
+    return True
+
+
 def _dress(rows, title, lock, t):
     height, width = len(rows), len(rows[0].text)
     spans = [(r, span) for r, span in ((r, row.drawn()) for r, row in enumerate(rows)) if span]
     hp = hud_pack()
     kana = hp['pages'].get(title)
-    # The tags and the clock first: the lock goes round them.
+    prof = phosphor.profile()
+    pal = phosphor.palette(prof)
+    # The tags, teletype ticker, and clock first: the lock goes round them.
     if kana and height >= 6 and width >= 40:
         _put(rows, height - 1, 1, clock(t), INK['lock'])
+        prefix, body, is_alarm = phosphor.ticker_parts(t)
+        if prefix:
+            alarm = is_alarm or phosphor.jolt_level(t)[1]
+            id_ink = pal['jolt'] if alarm else pal['ticker_id']
+            body_ink = pal['jolt'] if alarm else pal['ticker']
+            room_above = max(0, width - hud_locale.display_width(kana[2]) - 4)
+            if not _put_ticker(rows, height - 2, 1, prefix, body, id_ink, body_ink, room_above):
+                room_low = max(0, width - hud_locale.display_width(kana[1]) - 16)
+                _put_ticker(rows, height - 1, 13, prefix, body, id_ink, body_ink, room_low)
         if int(t * 1.5) % 2 == 0:
             _put(rows, height - 1, width - hud_locale.display_width(kana[1]) - 1, kana[1], INK['tag'])
         _put(rows, height - 2, width - hud_locale.display_width(kana[2]) - 1, kana[2], INK['sub'])
+    badge = phosphor.BADGES.get(prof, 'SPN').strip()
+    locked_ok = False
     if lock and spans and height >= 8:
         top, bottom = spans[0][0] - 1, spans[-1][0] + 1
         left = min(span[0] for _r, span in spans) - 2
@@ -242,10 +273,22 @@ def _dress(rows, title, lock, t):
         if (top >= 0 and bottom < height and left >= 0 and right < width - 1
                 and all(rows[r].blank(c + i) for r, c, text in corners
                         for i in range(len(text)))):
+            locked_ok = True
             for r, c, text in corners:
                 _put(rows, r, c, text, INK['lock'])
             if int(t * 2.0) % 2 == 0:
                 _put(rows, top, left + 3, hp['locked'], INK['lock'])
+            if right - left > 18:
+                _put(rows, top, right - len(badge) - 2, badge, pal['graticule'])
+            # Subtle oscilloscope/bezel graticule ticks strictly in blank perimeter cells.
+            for c in range(left + 10, right - 6, 10):
+                _put(rows, top, c, '\u2575', pal['graticule'])
+                _put(rows, bottom, c, '\u2577', pal['graticule'])
+            for r in range(top + 4, bottom - 2, 6):
+                _put(rows, r, left, '\u2574', pal['graticule'])
+                _put(rows, r, right + 1, '\u2576', pal['graticule'])
+    if not locked_ok and kana and height >= 6 and width >= 40:
+        _put(rows, 0, width - len(badge) - 2, badge, pal['graticule'])
 
 
 class Crt:
@@ -262,8 +305,11 @@ class Crt:
         # through on None, there was no CRT at all (42f9432).
         options = options.update(height=options.height or console.height)
         rows = [_Row(line) for line in console.render_lines(self.inner, options, pad=True)]
+        prof = phosphor.profile()
         if rows and rows[0].text:
-            _crt(rows, time.monotonic())
+            _crt(rows, time.monotonic(), prof)
+            return phosphor.grade_lines([list(row.segments()) for row in rows],
+                                        len(rows), len(rows[0].text), prof)
         return [list(row.segments()) for row in rows]
 
     def __rich_console__(self, console, options):
@@ -280,8 +326,10 @@ def _pulse(t):
     return (wave * drift) ** 1.6
 
 
-def _crt(rows, t):
+def _crt(rows, t, prof=None):
     height, width = len(rows), len(rows[0].text)
+    prof = prof or phosphor.profile()
+    pal = phosphor.palette(prof)
     stride = width + 2
     free = bytearray(b'\x01' * (stride * (height + 2)))
     for r, row in enumerate(rows):
@@ -293,6 +341,8 @@ def _crt(rows, t):
                 bool(cell[0]) and cell[0] in BLANK and (cell[1] is None or cell[1].bgcolor is None))
             if not is_blank:
                 free[base + c] = 0
+    # 2-frame Braille phosphor persistence strictly in blank cells (before snow/scanline).
+    _TRAIL.apply(rows, t, free, stride, prof)
     rng = random.Random(int(t * NOISE_HZ))
     pulse = _pulse(t)
 
@@ -302,14 +352,17 @@ def _crt(rows, t):
         return (free[o - stride:o - stride + 3] == _FREE3
                 and free[o:o + 3] == _FREE3
                 and free[o + stride:o + stride + 3] == _FREE3)
+    jolt_amp = phosphor.apply_jolt(rows, t, rng, clear, free, stride, pal)
+    pulse_eff = min(1.0, pulse + 0.65 * jolt_amp)
     # The sweeping scanline: a whisper-thin 4x sub-row horizontal phosphor trace gliding down
     # over SWEEP_S, with a 1-sub-row ghost just behind it and a decaying sparkle wake.
     decay_dots = int(DECAY_ROWS * 4)
     beam_dot = (t / SWEEP_S) % 1.0 * (height * 4 + decay_dots + 1) - 1.0
     lead_i = int(math.floor(beam_dot))
     lead_r, lead_sub = divmod(lead_i, 4)
-    s_idx = min(len(SCAN_INK) - 1, int(pulse * len(SCAN_INK)))
-    scan_hi, scan_lo = SCAN_INK[s_idx], SCAN_GHOST[s_idx]
+    scan_pal, ghost_pal = pal['scan'], pal['ghost']
+    s_idx = min(len(scan_pal) - 1, int(pulse_eff * len(scan_pal)))
+    scan_hi, scan_lo = scan_pal[s_idx], ghost_pal[s_idx]
     if 0 <= lead_r < height:
         # Subtle analog shimmer: mostly continuous whisper hairline, micro-modulated along x.
         pair_bit = SCAN_PAIR[lead_sub]
@@ -334,23 +387,24 @@ def _crt(rows, t):
         if 0 <= sr < height:
             for c in rows[sr].put:
                 free[(sr + 1) * stride + c + 1] = 0
-    for _ in range(int((NOISE + NOISE_SWELL * pulse) * width * height)):
+    snow_lo, snow_hi, band_pal = pal['snow'], pal['swell'], pal['band']
+    for _ in range(int((NOISE + NOISE_SWELL * pulse_eff + 0.03 * jolt_amp) * width * height)):
         r, c = rng.randrange(height), rng.randrange(width)
         if clear(r, c):
             bits = 1 << rng.randrange(8)
-            if pulse > 0.35 and rng.random() < 0.14 * pulse:
+            if pulse_eff > 0.35 and rng.random() < 0.14 * pulse_eff:
                 bits |= 1 << rng.randrange(8)
-            palette = SNOW_SWELL if rng.random() < pulse else SNOW
+            palette = snow_hi if rng.random() < pulse_eff else snow_lo
             rows[r].put[c] = (chr(0x2800 + bits), rng.choice(palette))
             free[(r + 1) * stride + c + 1] = 0
     beam = beam_dot / 4.0
-    band_gain = 0.75 + 0.50 * pulse
+    band_gain = 0.75 + 0.50 * pulse_eff
     for r in range(max(0, int(beam - DECAY_ROWS)), min(height, int(beam) + 1)):
         level = 1.0 - (beam - r) / DECAY_ROWS
         if level <= 0.0:
             continue
-        idx = min(len(BAND_INK) - 1, int(level * (0.75 + 0.25 * pulse) * len(BAND_INK)))
-        ink = BAND_INK[idx]
+        idx = min(len(band_pal) - 1, int(level * (0.75 + 0.25 * pulse_eff) * len(band_pal)))
+        ink = band_pal[idx]
         for _ in range(int(BAND_DENSITY * band_gain * level * level * width)):
             c = rng.randrange(width)
             if clear(r, c):

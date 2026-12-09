@@ -26,6 +26,7 @@ POWER_W, POWER_STEP_W, BUS_V, TEMP_K, HEIGHT_ROWS, BUS_ROWS = 1000.0, 500.0, 6.0
 #: temperature's (both plots alike).
 RESET = '\x1b[0m'
 LEFT, RIGHT = '\x1b[38;5;51m', '\x1b[38;5;207m'
+LEFT_HEAD, RIGHT_HEAD = '\x1b[38;2;210;255;255m', '\x1b[38;2;255;210;255m'
 
 
 def height_y(h):
@@ -102,10 +103,16 @@ def plot(now, width, rows, left, right, rule=None, spikes=False):
     under = _dots(left[0], now, wide, rows, rule)
     over = _dots(right[0], now, wide, rows, spikes=spikes)
     lines = []
+    # Highlight the newest (rightmost) live sample column with incandescent oscilloscope beam bloom.
+    head_l = max((c for r in range(rows) for c, v in enumerate(under[r]) if v), default=-1)
+    head_r = max((c for r in range(rows) for c, v in enumerate(over[r]) if v), default=-1)
     for r in range(rows):
         row, ink = [], None
-        for a, b in zip(under[r], over[r]):
-            want = right[2] if b else left[2]
+        for c, (a, b) in enumerate(zip(under[r], over[r])):
+            if b:
+                want = RIGHT_HEAD if (c == head_r and right[2] == RIGHT) else right[2]
+            else:
+                want = LEFT_HEAD if (a and c == head_l and left[2] == LEFT) else left[2]
             if want != ink:
                 row.append(want)
                 ink = want

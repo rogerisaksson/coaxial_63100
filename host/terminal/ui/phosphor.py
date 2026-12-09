@@ -1,0 +1,489 @@
+"""CRT phosphor optics, switchable profiles, persistence, jolts, and ticker.
+
+Provides three live-switchable CRT phosphor profiles (`spinner`, `nostromo`, `amber` via
+`COAXIAL_PHOSPHOR` or `Ctrl+P`), radial CRT bezel vignetting and high-luma phosphor bloom,
+2-frame Braille phosphor persistence, telemetry-coupled horizontal sync jolts, and a two-tone
+`MA/GN/ON` hardware bus teletype ticker rendered strictly into blank HUD cells.
+"""
+import functools
+import math
+import os
+import time
+
+from rich.color import Color, ColorType
+from rich.segment import Segment
+from rich.style import Style
+
+from machine.rig import hud_locale
+
+#: Available CRT phosphor tube profiles, short bezel badges, and human labels.
+PROFILES = ('spinner', 'nostromo', 'amber')
+BADGES = {'spinner': 'SPN', 'nostromo': 'P39', 'amber': 'P3 '}
+LABELS = {'spinner': 'SPINNER', 'nostromo': 'NOSTROMO [P39]', 'amber': 'AMBER-VT [P3]'}
+#: Hardware bus teletype identifier (magnetic spin-wave / 3-phase drive telemetry).
+TICKER_ID = 'MA/GN/ON'
+
+#: Per-profile ambient CRT palettes (snow, swell snow, scanline crest, scanline ghost, wake,
+#: bezel graticule, teletype ticker, jolt flash).
+def _styles(rgbs):
+    return tuple(Style(color=Color.from_rgb(*rgb)) for rgb in rgbs)
+
+
+PALETTES = {
+    'spinner': {
+        'snow': _styles(((22, 32, 35), (28, 41, 45), (36, 52, 57))),
+        'swell': _styles(((32, 46, 51), (42, 60, 66), (52, 75, 82))),
+        'scan': _styles(tuple((22 + 4 * i, 35 + 6 * i, 39 + 7 * i) for i in range(4))),
+        'ghost': _styles(tuple((13 + 2 * i, 21 + 3 * i, 24 + 4 * i) for i in range(4))),
+        'band': _styles(tuple((32 + 5 * i, 46 + 7 * i, 51 + 8 * i) for i in range(8))),
+        'graticule': Style(color=Color.from_rgb(28, 48, 54)),
+        'ticker_id': Style(color=Color.from_rgb(235, 178, 62)),
+        'ticker': Style(color=Color.from_rgb(76, 185, 168)),
+        'jolt': Style(color=Color.from_rgb(228, 86, 62)),
+    },
+    'nostromo': {
+        'snow': _styles(((14, 34, 24), (20, 46, 32), (26, 58, 40))),
+        'swell': _styles(((22, 54, 36), (30, 70, 48), (40, 88, 60))),
+        'scan': _styles(tuple((14 + 3 * i, 42 + 8 * i, 28 + 5 * i) for i in range(4))),
+        'ghost': _styles(tuple((8 + 2 * i, 24 + 4 * i, 16 + 3 * i) for i in range(4))),
+        'band': _styles(tuple((20 + 4 * i, 52 + 8 * i, 34 + 6 * i) for i in range(8))),
+        'graticule': Style(color=Color.from_rgb(24, 58, 40)),
+        'ticker_id': Style(color=Color.from_rgb(122, 248, 162)),
+        'ticker': Style(color=Color.from_rgb(78, 205, 132)),
+        'jolt': Style(color=Color.from_rgb(232, 92, 58)),
+    },
+    'amber': {
+        'snow': _styles(((38, 24, 8), (48, 30, 10), (60, 38, 12))),
+        'swell': _styles(((56, 36, 12), (72, 46, 14), (88, 56, 18))),
+        'scan': _styles(tuple((44 + 8 * i, 28 + 5 * i, 8 + 2 * i) for i in range(4))),
+        'ghost': _styles(tuple((26 + 4 * i, 16 + 3 * i, 5 + i) for i in range(4))),
+        'band': _styles(tuple((54 + 8 * i, 34 + 5 * i, 10 + 2 * i) for i in range(8))),
+        'graticule': Style(color=Color.from_rgb(66, 42, 14)),
+        'ticker_id': Style(color=Color.from_rgb(255, 204, 84)),
+        'ticker': Style(color=Color.from_rgb(225, 152, 52)),
+        'jolt': Style(color=Color.from_rgb(245, 80, 46)),
+    },
+}
+
+_STATE = {
+    'profile': None,
+    'jolt_t': -10.0,
+    'jolt_amp': 0.0,
+    'jolt_tau': 0.18,
+    'jolt_alarm': False,
+    'ticker': None,          # (t0, stamp, msg, alarm)
+    'last_key': ('', -10.0),
+}
+_EPOCH = time.monotonic()
+
+
+def profile() -> str:
+    """Active CRT phosphor profile name (`spinner`, `nostromo`, or `amber`)."""
+    if _STATE['profile'] is not None:
+        return _STATE['profile']
+    env = (os.environ.get('COAXIAL_PHOSPHOR') or '').strip().lower()
+    if env in PROFILES:
+        return env
+    return 'spinner'
+
+
+def set_profile(name: str):
+    """Select active CRT phosphor profile (`spinner`, `nostromo`, `amber`)."""
+    norm = (name or 'spinner').strip().lower()
+    _STATE['profile'] = norm if norm in PROFILES else 'spinner'
+    return _STATE['profile']
+
+
+def cycle_profile() -> str:
+    """Advance to the next CRT phosphor profile, emitting a sync lock-in and ticker event."""
+    cur = profile()
+    nxt = PROFILES[(PROFILES.index(cur) + 1) % len(PROFILES)]
+    _STATE['profile'] = nxt
+    sync_lock('CRT/TUBE')
+    log_event('CRT/TUBE: %s' % LABELS[nxt])
+    return nxt
+
+
+def palette(name=None) -> dict:
+    """CRT snow, scanline, graticule, and ticker style palette for `name` (or active profile)."""
+    return PALETTES.get(name or profile(), PALETTES['spinner'])
+
+
+def jolt(strength=0.65, reason='', alarm=False, now=None):
+    """Trigger a decaying telemetry-coupled CRT sync jolt (`0..1`)."""
+    t = time.monotonic() if now is None else now
+    amp = max(0.0, min(1.0, float(strength)))
+    cur = jolt_level(t)[0]
+    if amp >= cur * 0.85:
+        _STATE['jolt_t'] = t
+        _STATE['jolt_amp'] = amp
+        _STATE['jolt_tau'] = 0.22 if alarm else 0.16
+        _STATE['jolt_alarm'] = bool(alarm)
+    if reason:
+        log_event(reason, now=t, alarm=alarm)
+
+
+def sync_lock(reason='', now=None):
+    """Trigger a brief horizontal sync lock-in shimmer on page switch or phosphor change."""
+    t = time.monotonic() if now is None else now
+    _STATE['jolt_t'] = t
+    _STATE['jolt_amp'] = 0.55
+    _STATE['jolt_tau'] = 0.13
+    _STATE['jolt_alarm'] = False
+    if reason:
+        log_event('BUS/SYNC // %s' % reason, now=t)
+
+
+def jolt_level(now=None) -> tuple:
+    """`(strength, is_alarm)` of any active CRT jolt/sync lock at `now`."""
+    t = time.monotonic() if now is None else now
+    age = t - _STATE['jolt_t']
+    if age < 0.0 or age > 1.2 or _STATE['jolt_amp'] <= 0.0:
+        return 0.0, False
+    val = _STATE['jolt_amp'] * math.exp(-age / max(0.05, _STATE['jolt_tau']))
+    return (val, _STATE['jolt_alarm']) if val > 0.05 else (0.0, False)
+
+
+def log_event(msg: str, now=None, alarm: bool = False):
+    """Queue a `MA/GN/ON` bus teletype event, deduplicating rapid repeats."""
+    if not msg:
+        return
+    t = time.monotonic() if now is None else now
+    last_msg, last_t = _STATE['last_key']
+    if msg == last_msg and t - last_t < 1.2:
+        return
+    _STATE['last_key'] = (msg, t)
+    mins, secs = divmod(max(0.0, t - _EPOCH), 60.0)
+    stamp = '%02d:%04.1f' % (mins % 100, secs)
+    _STATE['ticker'] = (t, stamp, msg.upper(), bool(alarm))
+
+
+def ticker_parts(now=None) -> tuple:
+    """`(prefix, body, is_alarm)` for the active two-tone `MA/GN/ON` teletype line, or `('', '', False)`."""
+    item = _STATE['ticker']
+    if item is None:
+        return '', '', False
+    t = time.monotonic() if now is None else now
+    t0, stamp, msg, is_alarm = item
+    age = t - t0
+    if age < 0.0 or age > 5.0:
+        return '', '', False
+    prefix = '%s %s ' % (TICKER_ID, '!!' if is_alarm else '::')
+    body = '[%s] %s' % (stamp, msg)
+    full = prefix + body
+    shown = min(len(full), max(len(prefix), int(age * 54.0) + len(prefix)))
+    cursor = '\u258d' if (shown < len(full) or int(t * 3.0) % 2 == 0) and age < 4.4 else ''
+    return prefix, body[:max(0, shown - len(prefix))] + cursor, is_alarm
+
+
+def ticker_text(now=None) -> str:
+    """Combined `MA/GN/ON` teletype status line at `now`, or empty string once expired."""
+    prefix, body, _alarm = ticker_parts(now)
+    return (prefix + body) if prefix else ''
+
+
+def reset_transient():
+    """Clear active jolt and ticker state (for deterministic tests)."""
+    _STATE['jolt_t'] = -10.0
+    _STATE['jolt_amp'] = 0.0
+    _STATE['jolt_alarm'] = False
+    _STATE['ticker'] = None
+    _STATE['last_key'] = ('', -10.0)
+
+
+@functools.lru_cache(maxsize=32)
+def vignette_bands(height: int, width: int) -> tuple:
+    """Cached `(height,)` tuple of `bytes` in `0..5`: radial CRT corner vignette falloff."""
+    h_den = max(1.0, (height - 1) * 0.5)
+    w_den = max(1.0, (width - 1) * 0.5)
+    rows = []
+    for r in range(height):
+        ny = (r - h_den) / h_den
+        ny2 = ny * ny
+        row = bytearray(width)
+        for c in range(width):
+            nx = (c - w_den) / w_den
+            # Zero falloff in central sweet spot (r2 <= 0.45), smooth rolloff to 5 in bezel corners.
+            r2 = nx * nx + ny2
+            t = max(0.0, min(1.0, (r2 - 0.45) / 1.55))
+            row[c] = int(t * 5.0 + 0.5)
+        rows.append(bytes(row))
+    return tuple(rows)
+
+
+def _tint_rgb(rgb: tuple, prof: str) -> tuple:
+    r, g, b = rgb
+    if prof == 'spinner':
+        return r, g, b
+    # Preserve hot alarm reds as vivid warning phosphor in monochrome modes.
+    if r >= 175 and g <= 85 and b <= 85:
+        if prof == 'nostromo':
+            return min(255, int(r * 0.96)), min(255, int(g * 0.65 + 75)), min(255, int(b * 0.55 + 25))
+        return min(255, int(r)), min(255, int(g * 0.55 + 32)), min(255, int(b * 0.4 + 12))
+    luma = 0.299 * r + 0.587 * g + 0.114 * b
+    if luma < 8.0:
+        return 0, 0, 0
+    if prof == 'nostromo':
+        return (min(255, int(luma * 0.24 + 4)),
+                min(255, int(luma * 1.04 + 6)),
+                min(255, int(luma * 0.62 + 4)))
+    # Warm P3 amber CRT phosphor.
+    return (min(255, int(luma * 1.06 + 8)),
+            min(255, int(luma * 0.66 + 3)),
+            min(255, int(luma * 0.14)))
+
+
+def _bloom_vignette(rgb: tuple, band: int, prof: str) -> tuple:
+    r, g, b = _tint_rgb(rgb, prof)
+    luma = 0.299 * r + 0.587 * g + 0.114 * b
+    if luma >= 210.0:
+        over = (luma - 210.0) / 45.0
+        if prof == 'nostromo':
+            r += int(24 * over)
+            g += int(28 * over)
+            b += int(22 * over)
+        elif prof == 'amber':
+            r += int(22 * over)
+            g += int(26 * over)
+            b += int(18 * over)
+        else:
+            r += int(14 * over)
+            g += int(12 * over)
+            b += int(8 * over)
+    if band > 0:
+        scale = 1.0 - 0.036 * band
+        r, g, b = int(r * scale), int(g * scale), int(b * scale)
+    return max(0, min(255, r)), max(0, min(255, g)), max(0, min(255, b))
+
+
+@functools.lru_cache(maxsize=8192)
+def grade_style(style, band: int, prof: str):
+    """Apply CRT phosphor profile, vignette `band` (`0..5`), and hot-luma bloom to `style`."""
+    if style is None:
+        return None
+    fg, bg = style.color, style.bgcolor
+    if prof == 'spinner':
+        if bg is not None or fg is None or fg.type != ColorType.TRUECOLOR:
+            return style
+        trip = fg.triplet
+        if trip is None:
+            return style
+        nr, ng, nb = _bloom_vignette((trip.red, trip.green, trip.blue), band, 'spinner')
+        if (nr, ng, nb) == (trip.red, trip.green, trip.blue):
+            return style
+        return style + Style(color=Color.from_rgb(nr, ng, nb))
+    new_fg = fg
+    if fg is None or fg.type == ColorType.DEFAULT:
+        nr, ng, nb = _bloom_vignette((185, 195, 195), 0 if bg is not None else band, prof)
+        new_fg = Color.from_rgb(nr, ng, nb)
+    elif fg.type in (ColorType.TRUECOLOR, ColorType.EIGHT_BIT, ColorType.STANDARD):
+        tc = fg.get_truecolor()
+        nr, ng, nb = _bloom_vignette((tc.red, tc.green, tc.blue), 0 if bg is not None else band, prof)
+        new_fg = Color.from_rgb(nr, ng, nb)
+    new_bg = bg
+    if bg is not None and bg.type in (ColorType.TRUECOLOR, ColorType.EIGHT_BIT, ColorType.STANDARD):
+        btc = bg.get_truecolor()
+        br, bg_, bb = _tint_rgb((btc.red, btc.green, btc.blue), prof)
+        new_bg = Color.from_rgb(br, bg_, bb)
+    return style + Style(color=new_fg, bgcolor=new_bg)
+
+
+@functools.lru_cache(maxsize=4096)
+def _decay_style(rgb: tuple, age: int, prof: str):
+    """Decayed P39/P1 phosphor persistence style for `age` 1 or 2 frames."""
+    gain = 0.42 if age == 1 else 0.19
+    tr, tg, tb = _tint_rgb(rgb, prof)
+    # Phosphor cools slightly toward tube tint as it decays.
+    if prof == 'spinner':
+        return Style(color=Color.from_rgb(int(tr * gain * 0.85), int(tg * gain * 1.05), int(tb * gain * 1.08)))
+    return Style(color=Color.from_rgb(int(tr * gain), int(tg * gain), int(tb * gain)))
+
+
+class PhosphorTrail:
+    """2-frame Braille phosphor persistence buffer for silky analog CRT motion afterglow."""
+
+    __slots__ = ('_size', '_last_t', '_cells')
+
+    def __init__(self):
+        self._size = (0, 0)
+        self._last_t = -10.0
+        self._cells = {}      # (r, c) -> (bits, (r, g, b), age)
+
+    def clear(self):
+        """Drop stored persistence cells."""
+        self._cells.clear()
+
+    def apply(self, rows, t: float, free: bytearray, stride: int, prof: str):
+        """Paint 2-frame Braille persistence into blank clear cells and record bright Braille."""
+        height, width = len(rows), len(rows[0].text)
+        dt = t - self._last_t
+        if (height, width) != self._size or dt < 0.0 or dt > 0.22:
+            self._cells.clear()
+            self._size = (height, width)
+        self._last_t = t
+        # Paint decayed ghosts from previous frame into currently blank cells.
+        nxt = {}
+        if self._cells:
+            for (r, c), (bits, rgb, age) in self._cells.items():
+                if age >= 2:
+                    continue
+                row = rows[r]
+                if row.blank(c) and free[(r + 1) * stride + c + 1]:
+                    row.put[c] = (chr(0x2800 + bits), _decay_style(rgb, age + 1, prof))
+                    free[(r + 1) * stride + c + 1] = 0
+                    nxt[(r, c)] = (bits, rgb, age + 1)
+        # Scan current frame's bright truecolor Braille dots (ignoring snow/scanline puts).
+        for r, row in enumerate(rows):
+            at = 0
+            for seg in row.segs:
+                text, style = seg.text, seg.style
+                single = hud_locale.is_single_cell(text)
+                if style is None or style.bgcolor is not None or style.color is None:
+                    at += len(text) if single else hud_locale.display_width(text)
+                    continue
+                fg = style.color
+                if fg.type != ColorType.TRUECOLOR or fg.triplet is None:
+                    at += len(text) if single else hud_locale.display_width(text)
+                    continue
+                rgb = (fg.triplet.red, fg.triplet.green, fg.triplet.blue)
+                luma = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]
+                if luma < 72.0:
+                    at += len(text) if single else hud_locale.display_width(text)
+                    continue
+                if single:
+                    for ch in text:
+                        oc = ord(ch)
+                        if 0x2801 <= oc <= 0x28FF and at < width:
+                            nxt[(r, at)] = (oc - 0x2800, rgb, 0)
+                        at += 1
+                else:
+                    for g, cw in hud_locale.clusters(text):
+                        if cw == 1 and len(g) == 1:
+                            oc = ord(g)
+                            if 0x2801 <= oc <= 0x28FF and at < width:
+                                nxt[(r, at)] = (oc - 0x2800, rgb, 0)
+                        at += cw
+        self._cells = nxt
+
+
+def grade_lines(lines: list, height: int, width: int, prof: str) -> list:
+    """Apply active phosphor profile, CRT corner vignette, and bright-core bloom to `lines`."""
+    bands = vignette_bands(height, width)
+    out = []
+    for r, segs in enumerate(lines):
+        vrow = bands[r] if r < height else b'\x00' * width
+        new_segs, at = [], 0
+        for seg in segs:
+            text, style = seg.text, seg.style
+            if not text:
+                new_segs.append(seg)
+                continue
+            single = hud_locale.is_single_cell(text)
+            w = len(text) if single else hud_locale.display_width(text)
+            if style is None:
+                if prof == 'spinner' or text.isspace():
+                    new_segs.append(seg)
+                    at += w
+                    continue
+                style = Style()
+            if prof == 'spinner' and (
+                style.bgcolor is not None or style.color is None
+                or style.color.type != ColorType.TRUECOLOR
+            ):
+                new_segs.append(seg)
+                at += w
+                continue
+            if not single or w <= 1 or at >= width:
+                b = vrow[min(at, width - 1)] if width else 0
+                new_segs.append(Segment(text, grade_style(style, b, prof)))
+                at += w
+                continue
+            # Split single-cell runs only where vignette band actually changes.
+            end = min(width, at + w)
+            seg_start = 0
+            cur_b = vrow[at]
+            for pos in range(at + 1, end):
+                nb = vrow[pos]
+                if nb != cur_b:
+                    cut = pos - at
+                    new_segs.append(Segment(text[seg_start:cut], grade_style(style, cur_b, prof)))
+                    seg_start, cur_b = cut, nb
+            new_segs.append(Segment(text[seg_start:], grade_style(style, cur_b, prof)))
+            at += w
+        out.append(new_segs)
+    return out
+
+
+def apply_jolt(rows, t: float, rng, clear_fn, free: bytearray, stride: int, pal: dict):
+    """Apply telemetry-coupled horizontal sync shear and static burst when a CRT jolt is active."""
+    amp, is_alarm = jolt_level(t)
+    if amp <= 0.05:
+        return amp
+    height, width = len(rows), len(rows[0].text)
+    if height < 6 or width < 20:
+        return amp
+    # 1..3 horizontal sync-tear scan bands across blank interior cells.
+    n_bands = 1 + int(amp * 2.5)
+    tear_ink = pal['jolt'] if is_alarm else pal['swell'][-1]
+    for _ in range(n_bands):
+        r = rng.randrange(2, height - 2)
+        c0 = rng.randrange(1, max(2, width - 12))
+        span = min(width - 1 - c0, rng.randrange(6, max(8, int(24 * amp) + 8)))
+        sub = (0x09, 0x12, 0x24, 0xC0)[rng.randrange(4)]
+        for c in range(c0, c0 + span):
+            if clear_fn(r, c) and rng.random() < 0.78:
+                bits = sub | ((1 << rng.randrange(8)) if rng.random() < 0.35 * amp else 0)
+                rows[r].put[c] = (chr(0x2800 + bits), tear_ink if rng.random() < 0.45 else pal['scan'][-1])
+                free[(r + 1) * stride + c + 1] = 0
+        # Subtle 1-cell horizontal sync shear on pure-Braille interior segments (exact width kept).
+        shift = 1 if rng.random() < 0.5 else -1
+        new_segs = []
+        for seg in rows[r].segs:
+            txt = seg.text
+            if (len(txt) >= 4 and seg.style is not None and seg.style.bgcolor is None
+                    and all(0x2800 <= ord(ch) <= 0x28FF for ch in txt)):
+                txt = (txt[-1] + txt[:-1]) if shift > 0 else (txt[1:] + txt[0])
+                new_segs.append(Segment(txt, seg.style))
+            else:
+                new_segs.append(seg)
+        rows[r].segs = new_segs
+    return amp
+
+
+def track_flight(held: dict, flight: dict, rotors=(), over: bool = False):
+    """Emit `MA/GN/ON` teletype events and CRT sync jolts on real flight telemetry transitions."""
+    crashes = int(flight.get('crashes', 0))
+    if held.get('prev_crashes') is not None and crashes > held['prev_crashes']:
+        jolt(1.0, 'BUS/TRIP: AIRFRAME IMPACT -> RESET', alarm=True)
+    held['prev_crashes'] = crashes
+    if over and not held.get('prev_wep'):
+        jolt(0.45, 'DSP/FOC: WEP OVERDRIVE ENGAGED')
+    held['prev_wep'] = over
+    lap = flight.get('lap')
+    cur_gate = lap['gate'] if lap else None
+    if held.get('prev_gate') is not None and cur_gate is not None and cur_gate != held['prev_gate']:
+        log_event('NAV/3D: GATE %02d CLEARED // NEXT G%02d' % (held['prev_gate'], cur_gate))
+    held['prev_gate'] = cur_gate
+    air = flight.get('air') or {}
+    kind = air.get('kind')
+    if held.get('prev_air') is not None and kind and kind != held['prev_air']:
+        w = air.get('wind') or (0.0, 0.0, 0.0)
+        log_event('VORTEX: %s %.1fM/S // VECTOR DRIFT' % (kind.upper(), math.hypot(float(w[0]), float(w[2]))))
+    held['prev_air'] = kind
+    peak_c = max((float(r['board_c']) for r in rotors if r.get('board_c') is not None), default=0.0)
+    hot = peak_c >= 70.0
+    if hot and not held.get('prev_hot'):
+        log_event('THM/8D: JUNCTION %.0fC // SOA WATCH' % peak_c)
+    held['prev_hot'] = hot
+    cells = flight.get('cells') or {}
+    soc = cells.get('left')
+    low_pack = soc is not None and float(soc) <= 0.25
+    if low_pack and not held.get('prev_low'):
+        log_event('PACK/63V: %.1fV // RESERVE WATCH' % float(cells.get('volts', 0.0)))
+    held['prev_low'] = low_pack
+    st = flight.get('stage')
+    if held.get('prev_stage') is not None and st != held['prev_stage'] and st in (
+        'full tilt', 'burn', 'swap', 'cool', 'dive', 'slash'
+    ):
+        log_event('NAV/3D: %s ENGAGED' % st.upper())
+    held['prev_stage'] = st

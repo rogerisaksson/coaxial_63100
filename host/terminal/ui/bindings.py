@@ -110,6 +110,10 @@ def act_on(pad, typed, state, now=None):
     UX['keyed'] = now if typed else UX['keyed']
     leaving, held, rest = None, [], []
     for key in typed:
+        if key == '\x10':
+            from terminal.ui import phosphor
+            phosphor.cycle_profile()
+            continue
         if key == '\t' and key in pad['keys']:
             _column(state, key, now)
             continue

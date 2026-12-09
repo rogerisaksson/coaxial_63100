@@ -13,7 +13,7 @@ a pole marked each metre up and what stands about the course are the quad's worl
 import math
 import weakref
 
-from coaxial.graphics import engine, scenery, shapes
+from coaxial.graphics import engine, reticle, scenery, shapes
 from coaxial.graphics.callouts import lines
 from coaxial.graphics.fsaa import raster_mesh
 from coaxial.graphics.lit import CORE, PLATE, braille, paint, project
@@ -404,7 +404,7 @@ def _arrows(pose, thrusts, m, cam, centre):
 
 def render_craft(pose, rotors, width, height, yaw, pitch, reach, sight, base_reach, centre,
                  colour, lit, world, gate, thrusts, line_, inset, see, lens,
-                 posed_fn, discs_fn, arrows_fn, course_mod=None):
+                 posed_fn, discs_fn, arrows_fn, course_mod=None, wind=None, clock=0.0):
     """Shared 3D braille craft renderer across quad, helicopter, ornithopter and aerobat."""
     from coaxial.model.blocks import numpy as np
     m = shapes.view(yaw, pitch)
@@ -421,13 +421,16 @@ def render_craft(pose, rotors, width, height, yaw, pitch, reach, sight, base_rea
                        props=own)
     scenery_props = (scenery.props(m, fine, centre, gate, line_) if course_mod is None
                      else scenery.props(m, fine, centre, gate, line_, course_mod))
-    return braille(depth, rgb, scenery.ground(m, fine, centre), width, height, colour, inset,
-                   props=scenery_props + own)
+    ret_props, merged_inset = reticle.overlays(
+        pose, m, fine, centre, width, height, reach, gate=gate, field=course_mod,
+        wind=wind, clock=clock, inset=inset)
+    return braille(depth, rgb, scenery.ground(m, fine, centre), width, height, colour, merged_inset,
+                   props=ret_props + scenery_props + own)
 
 
 def render(pose, rotors, width, height, yaw=30.0, pitch=18.0, reach=REACH, centre=None,
            colour=True, lit=None, world=True, gate=None, thrusts=None, line_=False, inset=None,
-           see='shell', lens=1.0, field=None):
+           see='shell', lens=1.0, field=None, wind=None, clock=0.0):
     """The quad at `pose` on its `rotors`, `width` x `height` cells, `reach` m framed about
     `centre` (the quad's middle) from SIGHT reaches off through a `lens` that much nearer:
     lines. `lit` a `gpu.LitRaster`, or None to splat the quad's dots here; `world` False the quad
@@ -437,5 +440,5 @@ def render(pose, rotors, width, height, yaw=30.0, pitch=18.0, reach=REACH, centr
     col): (codepoint, key)} laid over all; `see` a layer of LAYERS."""
     return render_craft(pose, rotors, width, height, yaw, pitch, reach, SIGHT, REACH, centre,
                         colour, lit, world, gate, thrusts, line_, inset, see, lens,
-                        _posed, _discs, _arrows, field)
+                        _posed, _discs, _arrows, field, wind=wind, clock=clock)
 
