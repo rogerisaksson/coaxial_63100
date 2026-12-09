@@ -223,7 +223,7 @@ def _plan_hold(core, along, dt, wg=0.0):
 
 
 def _step_hold(core, along, dt):
-    if along is None or not hasattr(core, '_al_cur'):
+    if not hasattr(core, '_al_cur'):
         return along
     s = min(1.0, dt / max(core._plan_dt, 1e-6))
     core._up_cur = core.up_pull = core._up_cur + (core._up_to - core._up_cur) * s
@@ -295,6 +295,33 @@ def _so3_torques(core, turn, r_des, w_ff, spin, inertia, kp, kd):
     return (inertia[0] * (kp[0] * er[0] + kd[0] * ew[0] - core.turn_hat[0]) + (inertia[2] - inertia[1]) * spin[1] * spin[2],
             inertia[1] * (kp[1] * er[1] + kd[1] * ew[1] - core.turn_hat[1]) + (inertia[0] - inertia[2]) * spin[2] * spin[0],
             inertia[2] * (kp[2] * er[2] + kd[2] * ew[2] - core.turn_hat[2]) + (inertia[1] - inertia[0]) * spin[0] * spin[1])
+
+
+def _dive_vertical(ay_raw, a_horiz, light_val, falling, gravity):
+    """`(ay_des, ay_use)` for the desired thrust axis and vertical thrust projection.
+
+    Keeps the thrust axis upright (`>= light_val * gravity`) when horizontal pull `a_horiz` is small
+    (hover, vertical free-fall burn) so the craft never flips upside down. During a banked dive
+    (`a_horiz` large and `ay_raw < light_val * gravity`), lets the thrust axis tilt smoothly to
+    horizontal and slightly past level (`-0.35 * a_horiz`) so cornering thrust does not lift the
+    craft out of the dive while falling.
+    """
+    dive_blend = max(0.0, min(1.0, (a_horiz - 0.3 * gravity) / (0.5 * gravity)))
+    ay_floor = (1.0 - dive_blend) * (light_val * gravity) + dive_blend * min(
+        light_val * gravity, -0.35 * a_horiz)
+    ay_des = max(ay_raw, ay_floor)
+    ay_use = min(0.0, ay_des) if falling else ay_des
+    return ay_des, ay_use
+
+
+def _gov_speed(gov, boost, stunt, inv, rate, rate_thr, along, f_des, weight, gravity):
+    """Governor speed target: full `gov * boost` in stunts or high thrust load (horizontal
+    cornering or vertical climb/dive thrust), ramped smoothly to prevent low-altitude chatter."""
+    if stunt or inv >= 0.5 or abs(rate) > rate_thr:
+        return gov * boost
+    load = max(math.hypot(along[0], along[1]) / gravity, abs(f_des) / weight - 1.0)
+    share = max(0.0, min(1.0, (load - 0.45) / 0.20))
+    return gov * (1.0 + (boost - 1.0) * share)
 
 
 class Answer:

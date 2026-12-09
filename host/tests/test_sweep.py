@@ -94,8 +94,47 @@ def test_the_routines_fly_the_airfield(report):
                  seen == [(None, 'house'), ('tree', None)], seen)
 
 
+def test_ornithopter_dive_and_governor(report):
+    """Banked dives tilt past level instead of floating over gate 7, and governor boost holds under vertical load."""
+    from machine.aircraft import aerobatics, aerokin, course, grounds, helicopter, ornithopter, pull, weather
+    from machine.aircraft.helicopter import kit
+    g = ornithopter.GRAVITY
+    ay_v, use_v = kit._dive_vertical(-15.0, 0.0, 0.5, True, g)
+    ay_b, use_b = kit._dive_vertical(-30.0, 16.0, 0.5, True, g)
+    w_climb = kit._gov_speed(370.0, 1.14, False, 0.0, 0.0, 1.0, (0.0, 0.0), 2.0 * 2.0 * g, 2.0 * g, g)
+    w_mid = kit._gov_speed(370.0, 1.14, False, 0.0, 0.0, 1.0, (0.55 * g, 0.0), 2.0 * g, 2.0 * g, g)
+    report.check('dive vector stays upright in vertical fall, tilts past level in banked dive, governor holds on thrust',
+                 ay_v > 0.0 and use_v == 0.0 and ay_b < 0.0 and use_b == ay_b
+                 and abs(w_climb - 370.0 * 1.14) < 1e-6 and 370.0 < w_mid < 370.0 * 1.14,
+                 'vert=(%.2f,%.2f) bank=(%.2f,%.2f) w=(%.1f,%.1f)' % (ay_v, use_v, ay_b, use_b, w_climb, w_mid))
+
+    solids, dt, tick, bad = grounds.solids(), 0.02, 0.002, []
+    for c, kind, seed in ((ornithopter, 'gusty', 4), (ornithopter, 'turbulent', 6), (helicopter, 'turbulent', 6)):
+        sky, core, law = c.Sky(solids), c.Core(), aerokin.fresh()
+        route, air = aerobatics.routine(course.TWIN_CARD), weather.air(seed, kind)
+        top, whole = c.K_THRUST * pull.held(pull.I_MAX) ** 2 / c.MASS_KG, aerokin.HEADROOM * c.PULL_MAX
+        max_g7_err = 0.0
+        for k in range(int(40.0 / dt)):
+            st = sky.state()
+            route['seen'] = dict(aerokin.seen(law, st, dt, c.COURSE_SPHERE, top), spent=False)
+            stage, row = aerobatics.fly(route, k * dt, ('held', 'fit') if law['held'] else ('fit',))
+            along = core.plan(law, row, st, dt, whole)
+            for _ in range(10):
+                ans = core.step(law, row, sky.state(), tick, whole, None, along)
+                weather.blown(air, tick)
+                sky.step(ans.speeds + ans.controls, tick, air)
+            if stage == 'lap' and (route.get('lap') or {}).get('gate') == 7:
+                max_g7_err = max(max_g7_err, sky.state()['h'] - row.get('height', sky.state()['h']))
+            if sky.hit is not None or ((route.get('lap') or {}).get('laps', 0) >= 1 and (route.get('lap') or {}).get('gate') == 9):
+                break
+        if sky.hit is not None or max_g7_err > 0.50:
+            bad.append((c.__name__.rpartition('.')[2], kind, seed, sky.hit, round(max_g7_err, 3)))
+    report.check('ornithopter and helicopter clear gate 7 dive in gusty and turbulent wind with < 0.50 m altitude error',
+                 not bad, str(bad))
+
+
 ROSTER = (test_the_quad_sweeps, test_the_helicopter_and_the_ornithopter_sweep,
-          test_the_routines_fly_the_airfield)
+          test_the_routines_fly_the_airfield, test_ornithopter_dive_and_governor)
 
 
 def main(argv=None):

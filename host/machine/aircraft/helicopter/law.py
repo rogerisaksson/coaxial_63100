@@ -7,9 +7,9 @@ from machine.aircraft.helicopter.airframe import (ATT_KD, ATT_KP, BODY_CDA, GOV_
                                          RHO, ROLL_KD, ROLL_KP, STUNT_BOOST, STUNT_YAW_RAD_S,
                                          TAIL_GOV_RAD_S, TAIL_M, TAIL_RATIO, TICTOC_HZ, TICTOC_RAD,
                                          YAW_KD, YAW_KP, _rotor_drag, _rotor_inflow)
-from machine.aircraft.helicopter.kit import (Answer, _course_rate, _mat_mul, _plan_hold, _rot_x,
-                                    _smooth_target, _so3_torques, _step_hold, _stunt_step,
-                                    _turn_heading)
+from machine.aircraft.helicopter.kit import (Answer, _course_rate, _dive_vertical, _gov_speed, _mat_mul,
+                                    _plan_hold, _rot_x, _smooth_target, _so3_torques, _step_hold,
+                                    _stunt_step, _turn_heading)
 from machine.aircraft.helicopter.observer import observe
 
 
@@ -67,10 +67,12 @@ class Core:
         if row['height'] < 0.0:
             return None, None, 0.0, False, 0.0, c, s, rate, along
         light_val, tail_prev = float(row.get('light', 0.5)), float(state.get('tail', 0.0))
-        ay_des = max(GRAVITY + self.up_pull - air_acc[1], light_val * GRAVITY)
-        acc_des = (along[0] - air_acc[0] - tail_prev * turn[0][0] / MASS_KG, ay_des,
-                   along[1] - air_acc[2] - tail_prev * turn[2][0] / MASS_KG)
-        ay_use = (1.0 - float(law.get('doing') == aerokin.FALL)) * ay_des
+        ax_des = along[0] - air_acc[0] - tail_prev * turn[0][0] / MASS_KG
+        az_des = along[1] - air_acc[2] - tail_prev * turn[2][0] / MASS_KG
+        ay_des, ay_use = _dive_vertical(
+            GRAVITY + self.up_pull - air_acc[1], math.hypot(ax_des, az_des),
+            light_val, law.get('doing') == aerokin.FALL, GRAVITY)
+        acc_des = (ax_des, ay_des, az_des)
         r_des, w_ff, f_des, stunt, inv = self._target_attitude(
             row, state, turn, yaw, rate, acc_des, ay_use, dt)
         return r_des, w_ff, f_des, stunt, inv, c, s, rate, along
@@ -84,8 +86,8 @@ class Core:
         w_top = limits[0] if limits else pull.held(pull.I_MAX)
         w_tail_top = limits[1] if limits else pull.held(pull.I_MAX)
         sp = state.get('speeds', (0.0, 0.0))
-        w_gov = GOV_RAD_S * (STUNT_BOOST if stunt or inv >= 0.5 or abs(rate) > STUNT_YAW_RAD_S
-                             or math.hypot(*along) > 0.5 * GRAVITY else 1.0)
+        w_gov = _gov_speed(GOV_RAD_S, STUNT_BOOST, stunt, inv, rate, STUNT_YAW_RAD_S,
+                           along, f_des, MASS_KG * GRAVITY, GRAVITY)
         w_ref = max(w_gov, float(sp[0] if sp[0] > 1.0 else self.Controls[0]))
         along_u = sum(u[a] * turn[a][1] for a in range(3))
         f_comp = f_des / max(INFLOW_FLOOR, _rotor_inflow(
@@ -107,7 +109,8 @@ class Core:
         observe(self, state, dt)
         t_in, s_in, v_in = state['turn'], state['spin'], state['vel']
         turn = t_in if (type(t_in) is tuple and type(t_in[0]) is tuple and type(t_in[0][0]) is float) \
-            else (t_in.tolist() if hasattr(t_in, 'tolist') else [[float(t_in[r][c]) for c in range(3)] for r in range(3)])
+            else (getattr(t_in, 'tolist')() if hasattr(t_in, 'tolist')
+                  else [[float(t_in[r][c]) for c in range(3)] for r in range(3)])
         spin = s_in if (type(s_in) is tuple and type(s_in[0]) is float) else [float(x) for x in s_in]
         vel = v_in if (type(v_in) is tuple and type(v_in[0]) is float) else [float(x) for x in v_in]
         u = (vel[0] - self.wind[0], vel[1] - self.wind[1], vel[2] - self.wind[2])
