@@ -378,10 +378,14 @@ def mesh_blur_props(lit, width: int, height: int, depth, floor=None, extra_props
 
 def warm_craft(render_fn, rotor_count, lit=None):
     """Pre-warm GPU rasterizer, motion-blur shaders, cffi types, craft mesh, and scenery off the frame loop."""
-    pose = {'at': (0.0, 2.0, 0.0), 'turn': ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
-            'vel': (0.0, 0.0, 0.0), 'h': 2.0, 'controls': (0.0, 0.0, 0.0, 0.0)}
+    from coaxial.graphics import shapes
     world_blur_for(lit)
-    render_fn(pose, [(0.0, 200.0, 35.0, 32.0, 28.0)] * rotor_count, 16, 8, lit=lit, world=True, gate=1, clock=0.0)
+    rot = [(0.0, 200.0, 35.0, 32.0, 28.0)] * rotor_count
+    # Three tiny frames exercise WorldBlur + MeshBlur pipelines so NVIDIA/Vulkan driver JIT finishes before frame 0.
+    for k, (x, yaw, roll_deg) in enumerate(((0.0, 30.0, 0.0), (0.45, 34.0, 12.0), (1.15, 39.0, 28.0))):
+        pose = {'at': (x, 2.0, 0.0), 'turn': shapes.turn_about('z', roll_deg),
+                'vel': (14.0 if k else 0.0, 0.0, 0.0), 'h': 2.0, 'controls': (0.0, 0.0, 0.0, 0.0)}
+        render_fn(pose, rot, 16, 8, yaw=yaw, centre=(x, 2.0, 0.0), lit=lit, world=True, gate=1, clock=k * 0.033)
     reset_motion()
 
 
@@ -390,6 +394,8 @@ def warm_gynoid(render_fn, lit=None):
     from coaxial.graphics import likeness
     from machine.body import figure
     mesh_blur_for(lit)
-    render_fn(figure.stand(), 16, 8, lit=lit, like=likeness.FOUND, own_head=True, built=True,
-              root=((0.0, figure.standing(), 0.0), figure.IDENT))
+    root = ((0.0, figure.standing(), 0.0), figure.IDENT)
+    render_fn(figure.stand(), 16, 8, lit=lit, like=likeness.FOUND, own_head=True, built=True, root=root, clock=0.0)
+    swung = dict(figure.stand(), right_shoulder=45.0)
+    render_fn(swung, 16, 8, lit=lit, like=likeness.FOUND, own_head=True, built=True, root=root, clock=0.033)
     reset_motion()

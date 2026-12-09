@@ -106,16 +106,23 @@ def _mesh_spec(lit, w_px: int, h_px: int, object_only: bool = False):
                 and (object_only or not _mesh_cut(m1, c1, cam1, s2[6], s2[7], s2[8]))):
             has_p2, p2, dt1, smp2 = 1.0, s2[0], dt_cand, s2[10]
             m2, c2, cam2 = (m0, c0, cam0) if object_only else (s2[6], s2[7], s2[8])
-    inv_h = 1.0 / max(float(cam0[6]), 32.0)
+    cam_h = max(float(cam0[6]), 32.0)
     dt0_eff, dt1_eff = max(dt0, 0.012), max(dt1, 0.012)
     vp0, vp1 = _vp_pts(smp0, m0, c0, cam0), _vp_pts(smp1, m1, c1, cam1)
+    # Normalize craft motion against its projected span so fast roll/pitch/side jinks stay responsive on chase cams.
+    if not object_only and len(vp0) >= 2:
+        span_px = max(float(vp0[:, 0].max() - vp0[:, 0].min()), float(vp0[:, 1].max() - vp0[:, 1].min()))
+        ref_h = min(cam_h, max(cam_h * 0.24, 1.55 * span_px))
+    else:
+        ref_h = cam_h
+    inv_h = 1.0 / max(ref_h, 32.0)
     v0 = (vp0 - vp1) / dt0_eff
     max_v = (float(np.linalg.norm(v0, axis=1).max()) * inv_h) if len(v0) else 0.0
     max_a = 0.0
     if has_p2 > 0.5 and len(smp2) == len(smp0):
         v1 = (vp1 - _vp_pts(smp2, m2, c2, cam2)) / dt1_eff
         max_a = float(np.linalg.norm((v0 - v1) / max(0.5 * (dt0_eff + dt1_eff), 0.012), axis=1).max()) * inv_h
-    if max_v < 0.18 and max_a < 1.25:
+    if max_v < 0.16 and max_a < 0.95:
         return None
     kv = np.asarray(KEY, np.float32)
     kv = kv / max(float(np.linalg.norm(kv)), 1e-6)
@@ -125,7 +132,7 @@ def _mesh_spec(lit, w_px: int, h_px: int, object_only: bool = False):
         [cam0[0], cam0[1], cam0[2], cam0[3], cam0[4], cam0[5], cam0[6], dt0],
         [cam1[0], cam1[1], cam1[2], cam1[3], cam1[4], dt1, float(MESH_SLICES), MESH_SPAN_SCALE],
         [cam2[0], cam2[1], cam2[2], cam2[3], kv[0], kv[1], kv[2], MESH_MAX_DISP_PX],
-        [cam2[4], has_p2, 0.0, 0.0],
+        [cam2[4], has_p2, inv_h, 0.0],
     ]).astype(np.float32)
     return u_mesh, (p0, p1, p2, n0, mat0, idx0, count)
 
@@ -153,6 +160,7 @@ def step_motion(pose, cam, m, centre, yaw: float, clock: float, gate=None):
     m_arr = np.asarray(m, float).ravel()
     c_arr = np.asarray(centre, float).ravel()
     vel_arr = np.asarray(pose['vel'], float).ravel() if pose.get('vel') is not None else None
+    turn_arr = np.asarray(pose['turn'], float).reshape(3, 3) if pose.get('turn') is not None else None
     cam_snap = dict(cam) if cam is not None else None
     chased = gate is not None
     scale = float(cam['scale']) if cam is not None and 'scale' in cam else 0.0
@@ -161,7 +169,7 @@ def step_motion(pose, cam, m, centre, yaw: float, clock: float, gate=None):
     prev = _STATE.get('last')
     craft_vel = None
     m_prev, c_prev, world_shutter = m_arr, c_arr, 0.0
-    settle, cam_speed, rot_s = 0, None, None
+    settle, cam_speed, rot_s, c_vel = 0, None, None, None
 
     if prev is not None:
         dt = t - prev['t']
@@ -177,20 +185,30 @@ def step_motion(pose, cam, m, centre, yaw: float, clock: float, gate=None):
                 settle = prev['settle'] - 1
             else:
                 dt_e = max(dt, 0.012)
+                c_vel = (c_arr - prev['centre']) / dt_e
                 cam_speed = c_dist / dt_e
                 rot_s = max(abs(dyaw) / dt_e, (m_jump / dt_e) * 40.5)
-                p_spd, p_rot = prev.get('cam_speed'), prev.get('rot_s')
-                cam_acc = abs(cam_speed - p_spd) / dt_e if p_spd is not None else 0.0
+                p_cvel, p_rot, p_vel, p_turn = prev.get('c_vel'), prev.get('rot_s'), prev.get('vel'), prev.get('turn')
+                # True 3D vector acceleration and body roll/pitch/yaw rate capture banking turns and surges in any axis.
+                cam_acc = float(np.linalg.norm((c_vel - p_cvel) / dt_e)) if p_cvel is not None else 0.0
+                craft_acc = (float(np.linalg.norm((vel_arr - p_vel) / dt_e))
+                             if (vel_arr is not None and p_vel is not None) else 0.0)
+                body_rot_s = 0.0
+                if turn_arr is not None and p_turn is not None:
+                    cos_a = max(-1.0, min(1.0, 0.5 * (float(np.trace(turn_arr @ p_turn.T)) - 1.0)))
+                    body_rot_s = math.degrees(math.acos(cos_a)) / dt_e
                 rot_acc = abs(rot_s - p_rot) / dt_e if p_rot is not None else 0.0
-                w_drive = min(1.0, max(max(0.0, (cam_speed - 2.4) / 8.2), max(0.0, (rot_s - 22.0) / 75.0)))
-                w_base = w_drive ** 1.85
-                moving = cam_speed > 1.8 or rot_s > 15.0
-                w_acc = (min(1.0, max(max(0.0, (cam_acc - 8.0) / 24.0),
-                                      max(0.0, (rot_acc - 90.0) / 260.0))) ** 1.35) if moving else 0.0
-                w_eff = min(1.0, max(w_base, 0.85 * w_acc) + 0.30 * w_base * w_acc)
+                w_drive = min(1.0, max(max(0.0, (cam_speed - 2.2) / 7.8), max(0.0, (rot_s - 16.0) / 62.0)))
+                w_base = w_drive ** 1.65
+                moving = cam_speed > 1.8 or rot_s > 14.0
+                w_acc = (min(1.0, max(max(0.0, (cam_acc - 7.0) / 22.0),
+                                      max(0.0, (craft_acc - 8.5) / 22.0),
+                                      max(0.0, (body_rot_s - 45.0) / 145.0),
+                                      max(0.0, (rot_acc - 75.0) / 230.0))) ** 1.25) if moving else 0.0
+                w_eff = min(1.0, max(w_base, 0.90 * w_acc) + 0.32 * w_base * w_acc)
                 if w_eff >= 0.025:
                     m_prev, c_prev = prev['m'], prev['centre']
-                    world_shutter = min(1.25, 0.35 + 0.90 * w_eff)
+                    world_shutter = min(1.35, 0.35 + 1.00 * w_eff)
                 if not chased:
                     craft_vel = _craft_vel(pose, at, m_arr, cam_snap, c_arr, prev, dt)
         elif prev.get('chased') != chased:
@@ -199,8 +217,10 @@ def step_motion(pose, cam, m, centre, yaw: float, clock: float, gate=None):
     _STATE['last'] = {
         't': t, 'm': m_arr.copy(), 'centre': c_arr.copy(), 'yaw': float(yaw),
         'at': at.copy(), 'vel': vel_arr.copy() if vel_arr is not None else None,
+        'turn': turn_arr.copy() if turn_arr is not None else None,
         'cam': cam_snap, 'chased': chased, 'scale': scale, 'settle': settle,
         'cam_speed': cam_speed, 'rot_s': rot_s,
+        'c_vel': c_vel.copy() if c_vel is not None else None,
     }
     return craft_vel, (m_prev, c_prev, world_shutter)
 

@@ -7,7 +7,7 @@ import functools
 
 import numpy as np
 
-from tools.cores.build import cached
+from tools.cores.build import cached, is_built
 from machine.texts import ortho
 from machine.stack.wbc import MU
 from tools.cores.model import built, rotation
@@ -164,6 +164,20 @@ def typed(lib):
                  'wbh_sil_line', 'wbh_sil_couple', 'wbh_sil_terminate', 'wbh_sil_health'):
         getattr(lib, name).restype = None
     return lib
+
+
+def current() -> bool:
+    """Whether the `wbc` C11 shared library is already loaded or compiled on disk."""
+    if library.cache_info().currsize > 0:
+        return True
+    from machine.body import mechatronics
+    name = 'wbc' if mechatronics.ROBOT == mechatronics.STOCK else 'wbc_' + mechatronics.cache_id()
+    return is_built(built(SOURCES), INCLUDES, name, FLAGS)
+
+
+def ensure():
+    """Compile and load the `wbc` C11 shared library."""
+    return library()
 
 
 @functools.lru_cache(maxsize=None)

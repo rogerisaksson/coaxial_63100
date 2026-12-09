@@ -48,6 +48,19 @@ _LOADING = threading.Lock()
 _BUILT: list = []
 
 
+def current() -> bool:
+    """Whether the `quick` C extension is already loaded or compiled on disk for this host."""
+    if _BUILT:
+        return True
+    extra = ('-O2', '-DQUICK_NUMPY=%s' % np.__version__, *interpreter())
+    return build.is_built(list(SOURCES), [sysconfig.get_paths()['include'], np.get_include()], 'quick', extra)
+
+
+def ensure():
+    """Build and load the `quick` C extension if a host C compiler is available."""
+    return module()
+
+
 def module():
     """The extension, built and loaded once a process, laid with numpy's ndarray and float64; None
     where it cannot be built here."""

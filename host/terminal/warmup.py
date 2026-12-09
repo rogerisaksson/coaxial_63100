@@ -1,5 +1,8 @@
 """Centered Braille progress screen shown before the menu while 3D and host C11 cores compile."""
 import math
+import os
+import subprocess
+import sys
 import threading
 import time
 
@@ -21,6 +24,61 @@ from terminal.ui.taskbar import footer
 #: Asymptotic creep parameters and dot rows lit in the upper and lower Braille bar rows.
 CREEP_TAU_S, CREEP_CAP = 1.8, 0.92
 WARMUP_ROWS = ((1, 2, 3), (0, 1, 2))
+_PROCS: list = []
+_PROCS_LOCK = threading.Lock()
+
+
+def _warm_group(group):
+    """Return a warmup runner compiling every cold C11 core in `group` sequentially within its slot."""
+    def _run(step):
+        cold = [(mod, lbl) for mod, lbl in group if not mod.current()]
+        for k, (mod, lbl) in enumerate(cold):
+            step((k + 0.1) / max(1, len(cold)), lbl)
+            mod.ensure()
+    return _run
+
+
+def _warm_robot_meshes(step):
+    """Build cold coaxial robot head/face/mecha `.npz` caches in a child process so the UI stays 30 FPS."""
+    from tools import REPO
+    host = os.path.join(REPO, 'host')
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join(p for p in (host, os.environ.get('PYTHONPATH')) if p))
+    code = ('from coaxial.graphics import head_coax; '
+            'head_coax.warm_robot_meshes(lambda s, d: print(f"{s:.2f}|{d}", flush=True))')
+    step(0.05, 'MECHA & FACE PARTITION')
+    proc = subprocess.Popen(
+        [sys.executable, '-X', 'utf8', '-c', code], cwd=host, env=env,
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding='utf-8', errors='replace')
+    with _PROCS_LOCK:
+        _PROCS.append(proc)
+    try:
+        for raw in proc.stdout or ():
+            share_s, sep, detail = raw.strip().partition('|')
+            if sep:
+                try:
+                    step(float(share_s), detail)
+                except ValueError:
+                    pass
+        proc.wait()
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        with _PROCS_LOCK:
+            if proc in _PROCS:
+                _PROCS.remove(proc)
+
+
+def _stop_procs():
+    """Terminate any running warmup child processes when the user exits the warmup curtain early."""
+    with _PROCS_LOCK:
+        procs = list(_PROCS)
+    for proc in procs:
+        if proc.poll() is None:
+            try:
+                proc.kill()
+            except OSError:
+                pass
 
 
 def braille_bar(share: float, cells: int) -> Text:
@@ -94,11 +152,12 @@ def compose(port: str, share: float, label: str, detail: str, elapsed: float, si
 
 
 def cold_tasks(port: str, simulated: bool, state: dict, include_preload: bool = True) -> list:
-    """Return `[(key, label, runner)]` for cold 3D/board/host C11 cores and STL decimates."""
+    """Return `[(key, label, runner)]` for cold 3D/board/host C11 cores, robot meshes, and STL decimates."""
     from coaxial.draw import orientation
-    from coaxial.graphics import preload as pickled
+    from coaxial.graphics import head_coax, preload as pickled
     from terminal import loader
-    from tools.cores import identify, native, prefetch, raster, vision, way
+    from tools.cores import (aero, identify, libm_quick, mppi, native, prefetch, quick, raster, stand,
+                             vision, way, wbc)
     from tools.target import current
 
     tasks = []
@@ -114,17 +173,22 @@ def cold_tasks(port: str, simulated: bool, state: dict, include_preload: bool = 
         tasks.append(('board', 'STM32H753 BOARD & WORLD C11',
                       lambda step: (step(0.1, 'FIRMWARE & WORLD SIL'),
                                     native.ensure())))
-    host_cores = ((prefetch, 'L1/L2/L3 CACHE LOADER C11'),
+    sim_cores = ((stand, 'STAND-IN & THERMAL C11'),
+                 (aero, 'FLIGHT AERO C11'),
+                 (mppi, 'MPPI TRAJECTORY C11'),
+                 (quick, 'FAST KERNEL GLUE C11'),
+                 (libm_quick, 'DETERMINISTIC LIBM C11'))
+    if any(not mod.current() for mod, _lbl in sim_cores):
+        tasks.append(('sim_cores', 'FLIGHT, STAND-IN & GLUE C11', _warm_group(sim_cores)))
+    host_cores = ((wbc, 'HUMANOID WBC C11'),
+                  (prefetch, 'L1/L2/L3 CACHE LOADER C11'),
                   (identify, 'SYSID & KINEMATICS C11'),
                   (vision, 'STEREO SGM & VOXELS C11'),
                   (way, 'WAYFINDER & GAPS C11'))
     if any(not mod.current() for mod, _lbl in host_cores):
-        def _warm_host_cores(step):
-            cold = [(mod, lbl) for mod, lbl in host_cores if not mod.current()]
-            for k, (mod, lbl) in enumerate(cold):
-                step((k + 0.1) / max(1, len(cold)), lbl)
-                mod.ensure()
-        tasks.append(('cores', 'VISION, WAY & CACHE C11', _warm_host_cores))
+        tasks.append(('cores', 'WBC, VISION & WAY C11', _warm_group(host_cores)))
+    if not head_coax.robot_meshes_current():
+        tasks.append(('robot_meshes', 'ROBOT 3D HEAD & MECHA MESHES', _warm_robot_meshes))
     if include_preload and not pickled.whole(pickled.load(orientation.MODEL)):
         def _warm_mesh(step):
             seen = [0]
@@ -165,28 +229,33 @@ def run_in_curtain(live, keys, page, port: str, tasks: list) -> bool:
                          daemon=True).start()
 
     shown = 0.0
-    while True:
-        now = time.monotonic()
-        elapsed = now - began
-        creep = CREEP_CAP * (1.0 - math.exp(-elapsed / CREEP_TAU_S))
-        with lock:
-            snap = [list(s) for s in slots]
-        done_n = sum(1 for s in snap if s[1])
-        all_done = done_n == len(snap)
-        eff = [1.0 if s[1] else max(s[0], creep) for s in snap]
-        shown = 1.0 if all_done else max(shown, min(0.99, sum(eff) / len(snap)))
-        active = next((s for s in snap if not s[1]), snap[-1])
-        step_no = len(snap) if all_done else min(len(snap), done_n + 1)
-        detail = 'STEP %d OF %d  %s' % (step_no, len(snap),
-                                        'READY' if all_done else active[3])
-        live.update(compose(port, shown, active[2], detail, elapsed, page.size),
-                    refresh=True)
-        if all_done:
-            time.sleep(0.06)
-            return True
-        leave, _moved, typed = paced(keys, max(0.0, (1.0 / FPS_CAP) - (time.monotonic() - now)))
-        if leave == 'quit' or any(k in ('q', 'Q') for k in typed):
-            return False
+    all_done = False
+    try:
+        while True:
+            now = time.monotonic()
+            elapsed = now - began
+            creep = CREEP_CAP * (1.0 - math.exp(-elapsed / CREEP_TAU_S))
+            with lock:
+                snap = [list(s) for s in slots]
+            done_n = sum(1 for s in snap if s[1])
+            all_done = done_n == len(snap)
+            eff = [1.0 if s[1] else max(s[0], creep) for s in snap]
+            shown = 1.0 if all_done else max(shown, min(0.99, sum(eff) / len(snap)))
+            active = next((s for s in snap if not s[1]), snap[-1])
+            step_no = len(snap) if all_done else min(len(snap), done_n + 1)
+            detail = 'STEP %d OF %d  %s' % (step_no, len(snap),
+                                            'READY' if all_done else active[3])
+            live.update(compose(port, shown, active[2], detail, elapsed, page.size),
+                        refresh=True)
+            if all_done:
+                time.sleep(0.06)
+                return True
+            leave, _moved, typed = paced(keys, max(0.0, (1.0 / FPS_CAP) - (time.monotonic() - now)))
+            if leave == 'quit' or any(k in ('q', 'Q') for k in typed):
+                return False
+    finally:
+        if not all_done:
+            _stop_procs()
 
 
 def ensure(port: str, tasks: list) -> bool:

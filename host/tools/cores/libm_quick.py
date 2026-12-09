@@ -34,6 +34,20 @@ ONE = ('sin', 'cos', 'tan', 'exp', 'expm1', 'log', 'arctan', 'arcsin', 'arccos',
 PAIR, TWO = ('sincos',), ('arctan2', 'hypot', 'power')
 
 
+def current() -> bool:
+    """Whether the `libm_quick` C extension is already loaded or compiled on disk for this host."""
+    if module.cache_info().currsize > 0:
+        return True
+    extra = ('-O2', *build.native(), '-DLIBM_QUICK_NUMPY=%s' % np.__version__, *quick.interpreter())
+    includes = [sysconfig.get_paths()['include'], np.get_include(), os.path.join(REPO, 'wbc', 'inc')]
+    return build.is_built(list(SOURCES), includes, 'libm_quick', extra)
+
+
+def ensure():
+    """Build and load the `libm_quick` C extension if a host C compiler is available."""
+    return module()
+
+
 @functools.lru_cache(maxsize=None)
 def module():
     """The extension, built (numpy's version in its flags: a build its headers') and loaded once a process; None

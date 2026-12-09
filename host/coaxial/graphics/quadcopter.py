@@ -439,7 +439,7 @@ def render_craft(pose, rotors, width, height, yaw, pitch, reach, sight, base_rea
                             gate=gate, line_=line_, field=course_mod,
                             shutter=world_shutter, craft_vel=craft_vel, lit=lit,
                             blocked_cells=gpu_motion.mask_vacated(depth, floor, scenery_props),
-                            mesh_blur=gate is None, blocked_mesh=gpu_motion.mask_vacated(depth))
+                            mesh_blur=True, blocked_mesh=gpu_motion.mask_vacated(depth))
                   if wb is not None else [])
     ret_back, ret_front, merged_inset = reticle.overlays(
         pose, m, fine, centre, width, height, reach, gate=gate, field=course_mod,

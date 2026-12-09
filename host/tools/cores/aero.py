@@ -16,7 +16,7 @@ import numpy as np
 from machine.aircraft import compile as aircraft_compile, quad
 from machine.body import mechatronics
 from tools import REPO
-from tools.cores.build import cached, native
+from tools.cores.build import cached, is_built, native
 
 SOURCES = [os.path.join(REPO, 'aero', name)
            for name in ('test/harness.c', 'src/aero.c', 'src/aero_turn.c', 'src/aero_share.c')]
@@ -86,6 +86,16 @@ class Out(ctypes.Structure):
     _fields_ = [('thrust', _f * ROTORS), ('asked', _f * WRENCH), ('gave', _f * WRENCH),
                 ('bound', _u), ('axis', _f * AXES), ('miss', _f * AXES), ('turned', _f * AXES),
                 ('pushed', _f * AXES), ('head', _f * 2), ('wind', _f * AXES)]
+
+
+def current() -> bool:
+    """Whether the `aero` C11 shared library is already loaded or compiled on disk."""
+    return library.cache_info().currsize > 0 or is_built(SOURCES, INCLUDES, 'aero', list(BUILT))
+
+
+def ensure():
+    """Compile and load the `aero` C11 shared library."""
+    return library()
 
 
 @functools.lru_cache(maxsize=None)

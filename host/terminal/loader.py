@@ -273,7 +273,6 @@ def main(argv=None):
     if interactive:
         from machine.process import placed
         placed.interactive()
-    kept(args, [by_name(args.name)[0]] if args.name else pages())
     state = fresh()
     tubed = sys.stdout.isatty() and not args.frames
     if interactive and not tubed:
@@ -295,6 +294,8 @@ def main(argv=None):
                                        include_preload=(args.name != 'humanoid'))
         if any(k == 'mesh' for k, _l, _f in boot_tasks):
             preloading = True
+    if not boot_tasks:
+        kept(args, [view[0]] if view is not None else pages())
     if args.name != 'humanoid' and not preloading:
         threading.Thread(target=preload, args=(state, None, interactive and not boot_tasks),
                          daemon=True).start()
@@ -308,6 +309,7 @@ def main(argv=None):
             ahead.let_go()
             return 0
         boot_tasks = []
+        kept(args, [view[0]])
     opened, code = None, 0
     try:
         while True:
@@ -317,6 +319,7 @@ def main(argv=None):
                     preloading = True
 
                 def _start_machines():
+                    kept(args, pages())
                     if sys.stdin.isatty():
                         from terminal import compiling
                         compiling.start([getattr(p, 'COMPILED', None) for p in pages()])

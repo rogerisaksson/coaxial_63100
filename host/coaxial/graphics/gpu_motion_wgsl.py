@@ -86,7 +86,7 @@ struct UMesh {
     cam1b: vec4<f32>,  // distance1, dt1, slices, span_scale
     cam2: vec4<f32>,   // cx2, cy2, scale2, aspect2
     light: vec4<f32>,  // key.x, key.y, key.z, max_disp_px
-    cam2b: vec4<f32>,  // distance2, has_prev2, 0, 0
+    cam2b: vec4<f32>,  // distance2, has_prev2, inv_ref_h, 0
 };
 @group(0) @binding(0) var<uniform> u: UMesh;
 
@@ -156,18 +156,18 @@ fn vs(@location(0) p0: vec3<f32>, @location(1) p1: vec3<f32>, @location(2) p2: v
     let has_p2 = (u.cam2b.y > 0.5) && (cw2 > 0.12);
     let a3 = select(vec3<f32>(0.0), (v3 - v3_prev) / max(0.5 * (dt0 + dt1), 0.012), has_p2);
 
-    let inv_h = 1.0 / max(u.cam0b.z, 32.0);
+    let inv_h = select(1.0 / max(u.cam0b.z, 32.0), u.cam2b.z, u.cam2b.z > 0.0);
     let xy_spd = length(v_xy) * inv_h;
     let xyz_spd = length(v3) * inv_h;
     let xyz_acc = length(a3) * inv_h;
 
     // Resolution-independent nonlinear gate in viewport-heights/s & /s^2: silent when still,
-    // slow, or smoothly camera-locked; activates crisply on viewport X-Y-Z whips & accelerations.
-    let g_xyz = pow(clamp((xyz_spd - 0.23) / 0.65, 0.0, 1.0), 1.25);
-    let g_xy = pow(clamp((xy_spd - 0.21) / 0.60, 0.0, 1.0), 1.30);
-    let moving = select(0.0, 1.0, xyz_spd > 0.19 || xy_spd > 0.17);
-    let g_acc = pow(clamp((xyz_acc - 1.35) / 5.50, 0.0, 1.0), 1.15) * moving;
-    let v_gain = clamp(max(max(g_xyz, g_xy), 0.92 * g_acc) + 0.28 * g_xyz * g_acc, 0.0, 1.0);
+    // slow, or smoothly camera-locked; activates crisply on viewport X-Y-Z whips, banks & accelerations.
+    let g_xyz = pow(clamp((xyz_spd - 0.22) / 0.62, 0.0, 1.0), 1.25);
+    let g_xy = pow(clamp((xy_spd - 0.20) / 0.58, 0.0, 1.0), 1.30);
+    let moving = select(0.0, 1.0, xyz_spd > 0.08 || xy_spd > 0.07);
+    let g_acc = pow(clamp((xyz_acc - 0.95) / 4.40, 0.0, 1.0), 1.12) * moving;
+    let v_gain = clamp(max(max(g_xyz, g_xy), 0.95 * g_acc) + 0.30 * g_xyz * g_acc, 0.0, 1.0);
 
     let slices = max(u.cam1b.z, 1.0);
     let frac = (f32(k) + 0.5) / slices;

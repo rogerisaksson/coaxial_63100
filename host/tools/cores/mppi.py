@@ -11,7 +11,7 @@ import os
 
 from tools import REPO
 from tools.cores.aero import BUILT
-from tools.cores.build import cached
+from tools.cores.build import cached, is_built
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SOURCES = [os.path.join(REPO, 'mppi', 'src', 'mppi_plane.c'), os.path.join(HERE, 'mppi_lanes.c'),
@@ -30,6 +30,16 @@ extern "C" __global__ void mppi_plane_grid(const double *x0, const double *u, co
                                      w_p, w_v, wind);
 }
 '''
+
+
+def current() -> bool:
+    """Whether the `mppi` C11 shared library is already loaded or compiled on disk."""
+    return library.cache_info().currsize > 0 or is_built(SOURCES, INCLUDES, 'mppi', list(BUILT))
+
+
+def ensure():
+    """Compile and load the `mppi` C11 shared library."""
+    return library()
 
 
 @functools.lru_cache(maxsize=1)

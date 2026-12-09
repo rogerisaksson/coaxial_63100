@@ -13,7 +13,7 @@ import threading
 
 from tools import REPO
 from tools.cores import drive
-from tools.cores.build import FAST, cached
+from tools.cores.build import FAST, cached, is_built
 
 SOURCES = ([os.path.join(REPO, 'world', 'src', name)
             for name in ('world_heat.c', 'world_stand.c', 'world_drive.c', 'world_sto.c')]
@@ -54,6 +54,16 @@ WINDOW_ROW = ('sq_u', 'sq_v', 'sq_w', 'link_amps', 'periods')
 #: world_drive_loop_read's row (WORLD_DRIVE_LOOP_ROW), in order: ctrl_loop_state_t's.
 LOOP_ROW = ('running', 'playing', 'measured', 'command', 'hz', 'rows', 'free', 'queued_s',
             'played', 'idle', 'blind', 'setpoint', 'ref', 'value', 'estimate', 'out')
+
+
+def current() -> bool:
+    """Whether the stand-in board C11 shared library is already loaded or compiled on disk."""
+    return library.cache_info().currsize > 0 or is_built(SOURCES, INCLUDES, 'stand', EXPORT)
+
+
+def ensure():
+    """Compile and load the stand-in board C11 shared library."""
+    return library()
 
 
 @functools.lru_cache(maxsize=None)

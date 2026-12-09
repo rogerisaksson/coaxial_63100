@@ -364,11 +364,41 @@ def test_interactive_ux_priority_guards_batch_and_ci(report):
                  and not placed.interactive_allowed(0x0020, {'CI': '1'}), '')
 
 
+def test_cold_warmup_covers_sim_cores_and_robot_meshes(report):
+    """`warmup.cold_tasks` schedules cold flight/stand-in/WBC C11 cores and coaxial robot head/mecha caches
+    before the menu opens, and `stand.warm` aborts cleanly without blocking on `_robot` when leaving."""
+    import threading
+    from coaxial.graphics import head_coax
+    from terminal import compiling, stand as term_stand, warmup
+    from tools.cores import aero, identify, libm_quick, mppi, prefetch, quick, raster, stand, vision, way, wbc
+
+    mods = (raster, stand, aero, mppi, quick, libm_quick, wbc, prefetch, identify, vision, way)
+    has_api = all(callable(getattr(m, 'current', None)) and callable(getattr(m, 'ensure', None)) for m in mods)
+    orig_rm, orig_st = head_coax.robot_meshes_current, stand.current
+    try:
+        head_coax.robot_meshes_current = lambda: False
+        stand.current = lambda: False
+        keys = [k for k, _lbl, _fn in warmup.cold_tasks('native://', True, {}, include_preload=False)]
+    finally:
+        head_coax.robot_meshes_current = orig_rm
+        stand.current = orig_st
+
+    stop = threading.Event()
+    stop.set()
+    compiling.note('test_dummy', 'BUILDING')
+    try:
+        term_stand.warm(stop=stop)
+    finally:
+        compiling.done('test_dummy')
+    report.check('cold warmup covers sim C11 cores and robot meshes while stand.warm yields cleanly on stop',
+                 has_api and 'sim_cores' in keys and 'robot_meshes' in keys, f'has_api={has_api} keys={keys}')
+
+
 ROSTER = (test_a_page_its_keys_the_terminals_after, test_esc_the_front_page, test_a_compiling_machines_entry_waits,
           test_leaving_sweeps_no_board_never_opened, test_tab_and_help_in_any_mode,
           test_the_robots_modes_before_its_rows, test_folded_into_the_page, test_the_drawing_takes_the_columns_room,
           test_a_paste_is_never_typed, test_a_chord_rearms_the_terminal, test_pre_menu_braille_warmup_bar,
-          test_interactive_ux_priority_guards_batch_and_ci)
+          test_interactive_ux_priority_guards_batch_and_ci, test_cold_warmup_covers_sim_cores_and_robot_meshes)
 
 
 def main(argv=None):

@@ -50,6 +50,50 @@ def terminal_parts(torso_at, neck_at, head_at, dressed=False):
     return [p for p in got if not (dressed and p[0] == 'mecha_collar')]
 
 
+def _rest_anchors():
+    """Return `(torso_at, neck_at, head_at)` for the neutral rest frame used by `mecha_coax.parts`."""
+    from coaxial.model.blocks import numpy as np
+    from machine.body import figure
+    at = {s: np.array(p) for s, (p, _t) in figure.frames({}, (0.0, 0.0, 0.0), figure.IDENT).items()}
+    return at['torso'], at['neck'], at['head']
+
+
+def robot_meshes_current() -> bool:
+    """Whether cached coaxial head, face-partition, and mechatronics `.npz` meshes are already on disk."""
+    from coaxial.graphics import mecha_coax
+    from coaxial.model.blocks import numpy as np
+    from machine.body import mechatronics
+    from tools.render import face_audit
+    if mechatronics.ROBOT == mechatronics.BASE:
+        return True
+    torso_at, neck_at, _head_at = _rest_anchors()
+    sh_c = tuple(np.round(np.asarray(neck_at, float) - np.asarray(torso_at, float), 6))
+    paths = (
+        face_audit._term_cache_path('term', sh_c),
+        os.path.join(_CACHE_DIR, 'head_coax_bare_%s.npz' % _sig()),
+        os.path.join(_CACHE_DIR, 'mecha_coax_%s.npz' % mecha_coax._sig()),
+    )
+    return all(os.path.isfile(p) for p in paths)
+
+
+def warm_robot_meshes(on_step=None):
+    """Build and cache coaxial mechatronics, face partition, and head `.npz` meshes off the UX loop."""
+    from coaxial.graphics import mecha_coax
+    from machine.body import mechatronics
+    if mechatronics.ROBOT == mechatronics.BASE:
+        return
+    if on_step is not None:
+        on_step(0.15, 'MECHA LINK MESHES')
+    mecha_coax.meshes()
+    if on_step is not None:
+        on_step(0.40, 'FACE PARTITION & HEAD SHELL')
+    torso_at, neck_at, head_at = _rest_anchors()
+    terminal_parts(torso_at, neck_at, head_at)
+    if on_step is not None:
+        on_step(0.85, 'BARE GIMBAL HEAD MESH')
+    bare_mesh()
+
+
 def apply(base_meshes, extra):
     """Return `(meshes, extra)` with legacy head/neck meshes and hair slots cleared for calibrated CAD."""
     from coaxial.model.blocks import numpy as np

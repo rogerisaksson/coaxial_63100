@@ -218,7 +218,14 @@ def warm(stop=None):
         # Board stays on screen for BOARD_S (14 s); wait 10 s before heavy robot/quad mesh warmup so menu picks stay instant.
         if stop is not None and stop.wait(10.0):
             return
-        from coaxial.graphics import card, gpu
+        if stop is not None:
+            from terminal import compiling
+            while compiling.STATE:
+                if stop.wait(0.5):
+                    return
+        from coaxial.graphics import card, gpu, head_coax
+        if not head_coax.robot_meshes_current():
+            return
         found = card.adapter()
         if found is not None:
             if stop is not None and stop.is_set():
