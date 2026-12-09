@@ -61,14 +61,14 @@ def _dense(lp, k=4):
 def _surfaces():
     """{loop: z(x, y)} of the plates' surfaces as their laws give them (no lids, no cut), canonical mm."""
     from tools.render import face_cranium as fc, face_facets as ff, face_flush as fflush, face_hull as fhull, face_jaw as fj, face_laid as fl
-    from tools.render import face_ray as fr
+    from tools.render import face_nose as fnose, face_ray as fr
     ck, pz = fc.cache_key(), fl.plate_z
     fid = lambda pid, side, fn, seams=(): ff.faceted_args(pid, side, fn, fr.project_uv_batch, fr.HEAD_SX, ck, seams)[0]
     eb, bs, e_oc, p = fflush.brow_surface(ck), fflush.brow_seams(ck), pz('face-outer-cheeks'), fc.cfg()
     ec = lambda x, y: (fhull.eval_side_midline_z(y) + p['chin_z0'] - p['chin_sx'] * (max(0.0, abs(float(x)) - fj.CHIN_KINK)
                        + 0.14 * min(abs(float(x)), fj.CHIN_KINK)) + fhull.panel_offset('jaw-chin-cap', float(x), float(y)))
     return {'TIARA_LOOP': pz('forehead-wings'), 'DIAMOND_LOOP': pz('forehead-diamond'), 'BROW_L_LOOP': fid('brow', 1.0, eb, bs),
-            'BROW_R_LOOP': fid('brow', -1.0, eb, bs), 'NOSE_LOOP': fl.nose_surface()[0], 'ICHEEK_L_LOOP': pz('face-inner-cheeks'),
+            'BROW_R_LOOP': fid('brow', -1.0, eb, bs), 'NOSE_LOOP': fnose.nose_surface()[0], 'ICHEEK_L_LOOP': pz('face-inner-cheeks'),
             'ICHEEK_R_LOOP': pz('face-inner-cheeks'), 'OCHEEK_L_LOOP': fid('ocheek', 1.0, e_oc), 'OCHEEK_R_LOOP': fid('ocheek', -1.0, e_oc),
             'MOUTH_LOOP': fj._eval_mouth_z, 'CHIN_LOOP': ec}
 
@@ -323,7 +323,7 @@ def _cut_for(key) -> dict[str, tuple[tuple[float, float], ...]]:
             return {k: tuple((float(x), float(y)) for x, y in v) for k, v in raw.items()}
         except (OSError, ValueError, TypeError):
             pass
-    from tools.render import face_honeycomb as fh
+    from tools.render import face_flush as fflush, face_honeycomb as fh
     saved_sf = fh.SCREW_FREE_PANELS
     _BUSY[0] = True
     fh.SCREW_FREE_PANELS = False
@@ -332,6 +332,7 @@ def _cut_for(key) -> dict[str, tuple[tuple[float, float], ...]]:
     finally:
         fh.SCREW_FREE_PANELS = saved_sf
         _BUSY[0] = False
+        fflush.forget()                    # laid from the traced outlines while the cut ran: a cold cache builds as a warm one
     tmp = f'{path}.{os.getpid()}.tmp'
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)

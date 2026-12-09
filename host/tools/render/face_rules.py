@@ -24,6 +24,11 @@ PRACTICES = (
     "softly rounded, never decals or black holes, at the reference's size and arched inward; the tip rounded; the "
     "upper-lip edge just under the nostril; a small white lip at the septum's foot, never hooked.",
     'No crumpled or smeared surfaces: plates are planes or smooth rounds, never numerics converged by force.',
+    'The mouth display sits under the plates around its upper lip, never level with them or standing out.',
+    "The nose's upper bridge, before its Y, low enough that the far eye shows past it in 3/4; where the diamond, the "
+    "brows and the nose's screw meet nothing stands out.",
+    "The plates' polygons around the eyes as robot_face_1's; the eye's outer side trimmed to a short tail.",
+    "The jaw frames' amber rims even and true, never warped.",
 )
 
 #: What a round measures against a bound: key, the requirement, the round's number (a dotted path in its results),
@@ -50,6 +55,8 @@ CHECKS = (
      'mm).', 'guards.icheek_nose_step_mm', '>=', 1.0),
     ('nose_no_tower', 'The nose never towers over the inner cheek (step at the seam, mm).', 'guards.icheek_nose_step_mm',
      '<=', 2.0),
+    ('mouth_inset', 'The mouth display under the inner cheeks along its upper lip (their caps apart at the seam, '
+     'median mm; - = the display under).', 'gaps.seams.icheek_L|mouth.offset_mm.1', '<=', -0.6),
     ('form_guards', 'Every form invariant holds (face_invariants.form_invariants_audit).', 'guards.all_form_ok', '==',
      True),
     ('no_crossings', 'No crossing parts in the neutral preset.', 'guards.crossings', '<=', 0),
@@ -57,12 +64,16 @@ CHECKS = (
 
 
 def value(results, path):
-    """The number at dotted `path` in a round's results, None where the round did not measure it."""
+    """The number at dotted `path` in a round's results (a part in digits indexes a list), None where the round did
+    not measure it."""
     cur = results
     for part in path.split('.'):
-        if not isinstance(cur, dict) or part not in cur:
+        if isinstance(cur, list) and part.isdigit() and int(part) < len(cur):
+            cur = cur[int(part)]
+        elif isinstance(cur, dict) and part in cur:
+            cur = cur[part]
+        else:
             return None
-        cur = cur[part]
     return cur
 
 

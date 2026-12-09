@@ -84,12 +84,14 @@ def curvature_fairness_audit():
 @fc.cached_panel
 def seam_continuity_audit():
     """How flush six coupled front plates meet: at every point of the line midway along their seam, the two caps'
-    planes apart along their mean normal (face_gaps.pair: depth across the gap itself left out), the largest median."""
-    from tools.render import face_gaps as fg
+    planes apart along their mean normal (face_gaps.pair: depth across the gap itself left out), the largest median;
+    the mouth display from its inset under the inner cheeks (face_jaw.MOUTH_INSET_MM), the others from flush."""
+    from tools.render import face_gaps as fg, face_jaw as fj
     built = {**fl.frontal_panels(), **fl.cheek_and_nose_panels(), **fl.lower_jaw_and_oled_panels()}
     pairs = (('brow_amber_keystone', 'brow_amber_tiara'), ('brow_amber_tiara', 'forehead_porcelain_L'),
              ('forehead_porcelain_L', 'cheek_outer_L'), ('cheek_inner_L', 'cheek_outer_L'),
              ('cheek_inner_L', 'flexible_oled_panel'), ('flexible_oled_panel', 'chin_amber_bridge'))
+    inset = {('cheek_inner_L', 'flexible_oled_panel'): fj.MOUTH_INSET_MM}
     keys = {k for ab in pairs for k in ab}
     pl = {k: fg.plate(built[k]) for k in keys}
     sz = fg._size()
@@ -98,7 +100,7 @@ def seam_continuity_audit():
     for pa, pb in pairs:
         rows = fg.pair(pl[pa], pl[pb], ph[pa], ph[pb])
         if len(rows):
-            meds.append(float(np.median(np.abs(rows[:, 3]))))
+            meds.append(float(np.median(np.abs(rows[:, 3] + inset.get((pa, pb), 0.0)))))
     return {'seam_med_max_mm': round(max(meds or [0.0]), 3)}
 
 

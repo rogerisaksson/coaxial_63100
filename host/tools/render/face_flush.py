@@ -16,6 +16,13 @@ _CACHE: dict = {}
 _PLANE: dict = {}
 
 
+def forget():
+    """Drop the brows' seam targets and plane: face_partition's cut lays them from the traced outlines while it runs,
+    and the plates are built from its cut ones."""
+    _CACHE.clear()
+    _PLANE.clear()
+
+
 def resample(loop, spacing):
     """Closed loop points every `spacing` px along its perimeter."""
     a = np.asarray(loop, float)

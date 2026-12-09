@@ -268,10 +268,11 @@ def test_the_face_round_reads_what_it_is_shown(report):
     report.check('two footprints 10 px apart: the gap 10 px wide along the line midway, wider only past their ends',
                  len(width) > 5 and abs(float(np.median(width)) - 10.0) < 0.6 and abs(float(width.min()) - 10.0) < 0.6,
                  (len(width), np.round(np.sort(width), 2)))
-    verdicts = {r[0]: r[-1] for r in face_rules.evaluate({'gaps': {'all': {'spread': 1.2, 'p50_off': 0.05}},
+    verdicts = {r[0]: r[-1] for r in face_rules.evaluate({'gaps': {'all': {'spread': 1.2, 'p50_off': 0.05},
+                                                                    'seams': {'icheek_L|mouth': {'offset_mm': [-1.6, -1.1, 0.1]}}},
                                                            'eyes': {'min_iou': 0.5}})}
-    report.check('the rules judge what a round measured and leave the rest unjudged',
-                 verdicts['even_gap'] == 'PASS' and verdicts['eyes_overlap'] == 'FAIL'
+    report.check('the rules judge what a round measured (a seam\'s median by its index) and leave the rest unjudged',
+                 verdicts['even_gap'] == 'PASS' and verdicts['eyes_overlap'] == 'FAIL' and verdicts['mouth_inset'] == 'PASS'
                  and verdicts['no_crossings'] == 'n/a', verdicts)
     from tools.render import face_camera as fcam
     pts = {'pair0R': (-12.4, 157.9, 66.1), 'pair0L': (12.6, 157.9, 66.1), 'pair1R': (-15.3, 198.7, 55.1),
