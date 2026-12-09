@@ -15,7 +15,7 @@ configs via `machine.solver` and caching in `.cache/compiled/`.
 import math
 import os
 
-from machine.aircraft import polars, solved
+from machine.aircraft import airframes, design as _d, polars, solved
 from machine.body import mechatronics
 from machine.solver import aero as solver_aero, contacts, drivetrain, loops
 from motor.constants import AIR_GAMMA, AIR_GAS_CONSTANT, KELVIN_AT_ZERO_C
@@ -29,7 +29,7 @@ _MOT = _LIB['motors'][_SHARED['motor']]
 _INV = _LIB['inverters'][_SHARED['inverter']]
 GRAVITY_M_S2 = float(_ENV['g_m_s2'])
 #: Main-rotor hover tip Mach number for a 550-class collective-pitch 3D helicopter.
-HELI_TIP_MACH = 0.65
+HELI_TIP_MACH = _d.HELI_TIP_MACH
 
 
 def _rotor(mot, inv, mat):
@@ -55,22 +55,23 @@ def _hover(qc, can_j, prop_j, rot_nm, q_kt, g):
 
 def _pull_cfg(qc, mot, inv, fp, can_j, prop_j, w_hover):
     vf = mechatronics.v_frac(inv)
-    v_min = round(float(fp['series']) * float(fp['cell_v'][0][1]) * 0.6)
-    v_max = math.ceil(float(inv['volts']) * 1.1 + 0.5)
-    w_nl = 3.0 * drivetrain.noload_rad_s(v_max, mot['pole_pairs'], mot['flux_vs'])
+    v_min = round(float(fp['series']) * float(fp['cell_v'][0][1]) * _d.PULL_V_MIN_SHARE)
+    v_max = math.ceil(float(inv['volts']) * _d.PULL_V_MAX_SHARE + _d.PULL_V_MAX_MARGIN_V)
+    w_nl = _d.PULL_OVERSPEED_X * drivetrain.noload_rad_s(v_max, mot['pole_pairs'], mot['flux_vs'])
     return {'rotors': int(qc['rotors']), 'can_j': can_j, 'prop_j': prop_j,
             'r': float(mot['ohm']), 'lq': float(mot['lq_h']),
             'lam': float(mot['flux_vs']), 'pairs': float(mot['pole_pairs']), 'b': float(mot['viscous_nms']),
             'i_max': float(inv['flight_amps']), 'i_wep': float(inv['wep_amps']), 'v_frac': vf,
-            'volts': (float(v_min), float(v_max), 0.5), 'charges': 41, 'over_rad_s': float(round(w_nl, -3)),
-            'halvings': 40, 'w_slew_rad_s': float(round(math.sqrt(2.0) * w_hover, -2))}
+            'volts': (float(v_min), float(v_max), _d.PULL_V_STEP_V), 'charges': _d.PULL_CHARGES,
+            'over_rad_s': float(round(w_nl, -3)), 'halvings': _d.PULL_HALVINGS,
+            'w_slew_rad_s': float(round(math.sqrt(2.0) * w_hover, -2))}
 
 
 ROTOR_CAN_J, ROTOR_MAX_NM = _rotor(_MOT, _INV, _mat)
-MAX_SYS_K = round(0.16 * float(_INV['pwm_hz']), 1)
+MAX_SYS_K = round(_d.MAX_SYS_K_PWM_SHARE * float(_INV['pwm_hz']), 1)
 #: The share of the force vector's turn rate a craft's frame is fed while the vector is pushed down in a
 #: descent (`aerokin.FORCE_SHARE`): the flight law's own, a quarter.
-FORCE_SHARE = 0.25
+FORCE_SHARE = _d.FORCE_SHARE
 
 
 def _orni_mjcf(or_, mat):
@@ -80,20 +81,20 @@ def _orni_mjcf(or_, mat):
     fz, az = float(or_['fore_z_m']), float(or_['aft_z_m'])
     saft, sfore = float(or_['strut_aft_m']), float(or_['strut_fore_m'])
     l_sk = sfore - saft
-    wing_half = solver_aero.disc_half_height(0.75 * ws)
-    boom_r = round(0.5 * float(mat['tubes']['stock'][8][0]) * 1e-3, 4)
+    wing_half = solver_aero.disc_half_height(_d.ORNI_WING_DISC_SHARE * ws)
+    boom_r = round(polars.stock_tube_r(mat, _d.ORNI_BOOM_OD_MM), 4)
     return {
-        'carapace_pos': (0.0, round(0.2 * shy, 3), fz),
-        'carapace_size': (shx, shy, round(0.8 * l_sk, 3)),
+        'carapace_pos': (0.0, round(_d.ORNI_CARAPACE_Y_SHARE * shy, 3), fz),
+        'carapace_size': (shx, shy, round(_d.ORNI_CARAPACE_L_SHARE * l_sk, 3)),
         'fore_pos': (0.0, shy, fz),
-        'fore_size': (round(0.85 * ws, 4), wing_half, round(0.5 * wc, 4)),
-        'aft_pos': (0.0, round(1.2 * shy, 3), az),
-        'aft_size': (round(0.75 * ws, 4), wing_half, round(0.45 * wc, 4)),
-        'boom_from': (0.0, round(0.4 * shy, 3), saft),
-        'boom_to': (0.0, round(0.4 * shy, 3), round(saft - ws, 3)),
+        'fore_size': (round(_d.ORNI_FORE_SPAN_SHARE * ws, 4), wing_half, round(0.5 * wc, 4)),
+        'aft_pos': (0.0, round(_d.ORNI_AFT_Y_SHARE * shy, 3), az),
+        'aft_size': (round(_d.ORNI_AFT_SPAN_SHARE * ws, 4), wing_half, round(_d.ORNI_AFT_CHORD_SHARE * wc, 4)),
+        'boom_from': (0.0, round(_d.ORNI_BOOM_Y_SHARE * shy, 3), saft),
+        'boom_to': (0.0, round(_d.ORNI_BOOM_Y_SHARE * shy, 3), round(saft - ws, 3)),
         'boom_r': boom_r,
-        'vtail_pos': (0.0, round(0.85 * shy, 3), round(saft - 0.95 * ws, 3)),
-        'vtail_size': (round(0.20 * ws, 3), shy, round(0.35 * wc, 3)),
+        'vtail_pos': (0.0, round(_d.ORNI_VTAIL_Y_SHARE * shy, 3), round(saft - _d.ORNI_VTAIL_Z_SHARE * ws, 3)),
+        'vtail_size': (round(_d.ORNI_VTAIL_SPAN_SHARE * ws, 3), shy, round(_d.ORNI_VTAIL_CHORD_SHARE * wc, 3)),
     }
 
 
@@ -101,13 +102,13 @@ def _control_and_traj_blocks(crafts, inv, ar, hover, amb, aero_blk, body_blk, pu
     step_s, vf = _step_s(inv), mechatronics.v_frac(inv)
     he, or_, ae = crafts['helicopter'], crafts['ornithopter'], crafts['aerobat']
     w_hover, spin_s = hover
-    idle = float(round(w_hover / math.sqrt(6.0)))
+    idle = float(round(w_hover / math.sqrt(_d.IDLE_HOVER_DIV_SQ)))
 
     a_sound = math.sqrt(AIR_GAMMA * AIR_GAS_CONSTANT * (amb + KELVIN_AT_ZERO_C))
     h_d = polars.rotor_spec(he, lib, 'main_rotor')['diameter_m']
     h_mw = round(HELI_TIP_MACH * a_sound / (0.5 * h_d), 1)
     h_tw = float(round(vf * h_mw))
-    gov_3g = 5.0 * round(w_hover * math.sqrt(3.0) / 5.0)
+    gov_3g = _d.GOV_3G_QUANTUM * round(w_hover * math.sqrt(3.0) / _d.GOV_3G_QUANTUM)
     o_mw = a_mw = gov_3g
     o_tw = float(round(o_mw * (1.0 - 0.5 * (float(or_['fore_z_m']) + float(or_['aft_z_m'])) / float(or_['wing_span_m']))))
     a_pw = float(aero_blk['unlimited_3d_monoplane'][1]['propwash_share'])
@@ -151,9 +152,9 @@ def _control_and_traj_blocks(crafts, inv, ar, hover, amb, aero_blk, body_blk, pu
     osc_heli = {'tictoc_frequency': tt_hz,
                 'tictoc_amplitude': math.radians(tt_base + 0.5 * float(he['collective_deg']))}
     osc_orni = {'tictoc_frequency': round(tt_hz * (1.0 + 0.5 * o_cl), 2),
-                'tictoc_amplitude': math.radians(tt_base + 0.125 * float(or_['pitch_deg']))}
+                'tictoc_amplitude': math.radians(tt_base + _d.OSC_ORNI_PITCH_SHARE * float(or_['pitch_deg']))}
     osc_aero = {'tictoc_frequency': tt_hz,
-                'tictoc_amplitude': math.radians(tt_base + 0.6 * float(ae['stall_deg']))}
+                'tictoc_amplitude': math.radians(tt_base + _d.OSC_AERO_STALL_SHARE * float(ae['stall_deg']))}
 
     ref_r = aero_blk['quad_x_16x14'][1]['disc_radius']
 
@@ -216,12 +217,12 @@ def _runtime_configs(env, crafts, mat, lib, inv, ar, aero_blk, pull_cfg, quad_im
     vf, step_s = mechatronics.v_frac(inv), _step_s(inv)
     kp_q = quad_imp['stiffness']['attitude_pitch']
     yaw_d_q = quad_imp['damping']['attitude_yaw']
-    force_a = float(round((2.0 / 3.0) * kp_q, -2))
+    force_a = float(round(_d.AEROKIN_FORCE_A_SHARE * kp_q, -2))
     force_k = float(round(math.sqrt(0.5 * force_a)))
     nose_k = round(yaw_d_q / float(ctl['cascade_factor']), 1)
     ar_wing = float(ae['wing_span_m']) / float(ae['wing_chord_m'])
     m_ae, orb_v = float(ae['mass_kg']), float(ar['orbit_m_s'])
-    mpc_points = 2
+    mpc_points = _d.MPC_POINTS
     mpc_sag = round(0.5 * float(ar['floor_m']), 2)
     mpc_zeta = round(float(ctl['damping_ratio']) / math.sqrt(2.0), 1)
     mpc_dt = round(0.5 / float(ins['gnss'][0]), 3)
@@ -229,18 +230,18 @@ def _runtime_configs(env, crafts, mat, lib, inv, ar, aero_blk, pull_cfg, quad_im
     kf = float(round(kf_raw, -1))
     _, cf_raw = contacts.penalty(m_ae, g, m_ae * g / kf, mpc_zeta, 0.0, mpc_points)
     skim_m, foot_r = float(ae['tail_contact_m']), float(sh['foot_r_m'])
-    mpc_w = contacts.bryson_mpc(mpc_sag, 0.5, math.radians(float(ctl['excursion_deg'])), skim_m)
+    mpc_w = contacts.bryson_mpc(mpc_sag, _d.MPC_BRYSON_HALF, math.radians(float(ctl['excursion_deg'])), skim_m)
     n_s, n_p = int(fp['series']), int(fp.get('parallel', 1))
     fp_ah = float(fp.get('ah', round(n_p * float(fp['cell_ah']), 4)))
     fp_ohm = float(fp.get('ohm', round(n_s * float(fp['cell_ohm']) / n_p + float(fp.get('lead_ohm', 0.0)), 6)))
 
     mu_dry, roll_mu = float(env['mu_dry']), float(ae['roll_mu'])
     tail_mu = round(0.5 * mu_dry, 2)
-    floor_solref = round(5.0 * step_s, 4)
-    skid_s = contacts.solref_period(0.05 * foot_r, g, floor_solref)
+    floor_solref = round(_d.CONTACT_SOLREF_STEPS * step_s, 4)
+    skid_s = contacts.solref_period(_d.SKID_PEN_SHARE * foot_r, g, floor_solref)
     wheel_s = contacts.solref_period(foot_r * foot_r, g, floor_solref)
-    tail_s = contacts.solref_period(0.08 * skim_m, g, floor_solref)
-    grip_s = contacts.solref_period(0.02 * skim_m, g, floor_solref)
+    tail_s = contacts.solref_period(_d.TAIL_PEN_SHARE * skim_m, g, floor_solref)
+    grip_s = contacts.solref_period(_d.GRIP_PEN_SHARE * skim_m, g, floor_solref)
     skid_arms = contacts.rolling_arms(foot_r, mu_dry, rolling=False)
     wheel_arms = contacts.rolling_arms(foot_r, roll_mu, rolling=True)
     a_pd = polars.rotor_spec(ae, lib, 'propeller', 'prop_diameter_m', 'prop_pitch_m')['diameter_m']
@@ -250,38 +251,40 @@ def _runtime_configs(env, crafts, mat, lib, inv, ar, aero_blk, pull_cfg, quad_im
         'pack': {'cells': n_s, 'ah': fp_ah, 'ohm': fp_ohm,
                  'reserve': float(fp['reserve']), 'cell_v': tuple((float(a), float(b)) for a, b in fp['cell_v'])},
         'pull': pull_cfg,
-        'aerokin': {'nose_k': nose_k, 'pace_s': 1.0, 'home_k': round(orb_v / float(ar['orbit_r_m']), 2),
-                    'headroom': round(2.0 * vf - 1.0, 2), 'max_tilt_rad': math.pi / 3.0, 'keep': 0.2,
-                    'force_w': float(round(0.8 * force_k)), 'force_a': force_a, 'force_k': force_k,
+        'aerokin': {'nose_k': nose_k, 'pace_s': _d.AEROKIN_PACE_S, 'home_k': round(orb_v / float(ar['orbit_r_m']), 2),
+                    'headroom': round(2.0 * vf - 1.0, 2), 'max_tilt_rad': math.pi / 3.0, 'keep': _d.AEROKIN_KEEP,
+                    'force_w': float(round(_d.AEROKIN_FORCE_W_X * force_k)), 'force_a': force_a, 'force_k': force_k,
                     'force_share': FORCE_SHARE},
-        'wingborne': {'alpha_rad': math.radians(ar['alpha_run_deg']), 'tail_up': 0.4,
+        'wingborne': {'alpha_rad': math.radians(ar['alpha_run_deg']), 'tail_up': _d.WING_TAIL_UP,
                       'climb_rad': math.radians(ar['climb_deg']),
-                      'airborne_m': round(ar['ae_hover_m'] - 0.5 * float(ar['floor_m']), 2), 'run_g': 1.2, 'climb_v': 1.3,
+                      'airborne_m': round(ar['ae_hover_m'] - 0.5 * float(ar['floor_m']), 2), 'run_g': _d.WING_RUN_G,
+                      'climb_v': _d.WING_CLIMB_V,
                       'alpha_max': math.radians(float(ae['stall_deg'])),
                       'stall_rad': math.radians(float(ae['stall_deg'])),
                       'stall_blend': math.radians(float(ae['stall_blend_deg'])),
                       'cd_lift': round(1.0 / (math.pi * solver_aero.oswald(ar_wing) * ar_wing), 2),
                       'pitch_rest': math.radians(float(ae['pitch_rest_deg'])),
-                      'harrier_rad': math.radians(ar['harrier_deg']), 'run_ease': 0.15, 'whole': (0.4, 0.6),
-                      'grip': mu_dry, 'grip_s': grip_s,
+                      'harrier_rad': math.radians(ar['harrier_deg']), 'run_ease': _d.WING_RUN_EASE,
+                      'whole': _d.WING_WHOLE_BAND, 'grip': mu_dry, 'grip_s': grip_s,
                       'wheels_m': mpc_sag,
                       'flare_s': round(2.0 * float(ar['descent_m_s']) / g, 1),
-                      'touch_m_s': round(float(ar['descent_m_s']) / 8.0, 2)},
+                      'touch_m_s': round(float(ar['descent_m_s']) / _d.WING_TOUCH_DIV, 2)},
         'aerobat': {'dive_m_s': float(ar['climb_m_s']), 'roll_mu': roll_mu,
                     'tail_mu': tail_mu,
                     'tail_s': tail_s, 'wheel_s': wheel_s,
-                    'touch_m': skim_m, 'fast_m_s': (orb_v, round(0.8 * ar['v_stall'], 1)),
+                    'touch_m': skim_m, 'fast_m_s': (orb_v, round(_d.AEROBAT_FAST_STALL_SHARE * ar['v_stall'], 1)),
                     'lined_m': (float(ar['top_m']), float(ar['orbit_r_m'])),
                     'lined_rad_s': math.radians(ar['alpha_run_deg']), 'lined_m_s': float(ar['nose_m_s']),
                     'authority': round(math.sqrt(0.5), 1),
                     'gust_slow_s': float(w['kinds']['gusty'][4]),
                     'gust_rms_s': round(2.0 * float(w['eddy_s']), 1),
-                    'gust_floor': round(1.5 * float(w['kinds']['constant'][5]), 2),
-                    'path_pole': inf_fl, 'push_s': round(5.0 / (0.01 / step_s), 1)},
+                    'gust_floor': round(_d.AEROBAT_GUST_FLOOR_X * float(w['kinds']['constant'][5]), 2),
+                    'path_pole': inf_fl,
+                    'push_s': round(_d.AEROBAT_PUSH_CYCLES / (_d.AEROBAT_PUSH_RATE_S / step_s), 1)},
         'mpc': {'k_floor': kf, 'c_floor': float(round(cf_raw)),
                 'sag_m': mpc_sag, 'zeta': mpc_zeta, 'dt_s': mpc_dt, 'points': mpc_points,
-                'skim_m': skim_m, 'touch_m': round(contacts.touch(m_ae, g, kf, 2.5), 2),
-                'weights': mpc_w},
+                'skim_m': skim_m, 'touch_m': round(contacts.touch(m_ae, g, kf, _d.MPC_TOUCH_G), 2),
+                'touch_g': _d.MPC_TOUCH_G, 'weights': mpc_w},
         'mujoco': {'timestep': step_s, 'gravity': g,
                    'skid_solref_s': skid_s, 'skid_mu': mu_dry,
                    'skid_torsion_m': skid_arms[0], 'skid_roll_m': skid_arms[1],
@@ -294,13 +297,13 @@ def _runtime_configs(env, crafts, mat, lib, inv, ar, aero_blk, pull_cfg, quad_im
         'gimbal': {'mount': tuple(float(x) for x in gm['mount']), 'follow': float(ar['climb_m_s']),
                    'nose_m_s': float(ar['nose_m_s']), 'tilt': math.radians(float(gm['tilt_deg'])),
                    'tilts': tuple(math.radians(float(x)) for x in gm['tilts_deg']),
-                   'look': 1.1, 'lean': 0.35, 'most': math.radians(float(ar['gimbal_most_deg'])),
-                   'lean_m_s': orb_v},
+                   'look': _d.GIMBAL_LOOK_X, 'lean': _d.GIMBAL_LEAN_X,
+                   'most': math.radians(float(ar['gimbal_most_deg'])), 'lean_m_s': orb_v},
         'instruments': {'att_rad': math.radians(float(ins['att_deg'])), 'att_s': float(ins['att_s']),
                         'gyro': math.radians(float(ins['gyro_deg_s_rt_hz'])),
                         'acc': float(ins['acc_ug_rt_hz']) * 1e-6 * g, 'gnss': tuple(float(x) for x in ins['gnss']),
                         'star': (float(ins['star'][0]), float(ins['star'][1]),
-                                 math.radians(float(ins['star'][2]) / 3600.0)),
+                                 math.radians(float(ins['star'][2]) / _d.ARCSEC_PER_DEG)),
                         'lose_s': float(ins['lose_s']), 'lost_s': tuple(float(x) for x in ins['lost_s']),
                         'keep_s': float(ins['keep_s']), 'gravity': g},
         'weather': {'air': {k: tuple(float(x) for x in v) for k, v in w['kinds'].items()},
@@ -324,9 +327,9 @@ def _build_aircraft(crafts=None):
     mot, inv = lib['motors'][sh['motor']], lib['inverters'][sh['inverter']]
     can_j, rot_nm = _rotor(mot, inv, mat)
     rho, g, amb = float(env['air_kg_m3']), float(env['g_m_s2']), float(env['ambient_c'])
-    ar = polars.arena(crafts, rho, g, lib)
+    ar = airframes.arena(crafts, rho, g, lib)
     aero_blk = polars.aero_blocks(crafts, mat, inv, rho, g, lib)
-    body_blk = polars.body_and_cooling_blocks(crafts, mat, mot, inv, env, g, lib)
+    body_blk = airframes.body_and_cooling_blocks(crafts, mat, mot, inv, env, g, lib)
     prop_j = polars.prop_inertia(crafts['quadcopter'], mat, lib)
     hover = _hover(crafts['quadcopter'], can_j, prop_j, rot_nm, aero_blk['quad_x_16x14'][1]['k_thrust'], g)
     pull_cfg = _pull_cfg(crafts['quadcopter'], mot, inv, env['flight_pack'], can_j, prop_j, hover[0])
@@ -341,13 +344,15 @@ def compile_spec(spec: str | os.PathLike[str] | dict):
     if isinstance(spec, dict):
         return _build_aircraft(spec)
     p = os.path.abspath(spec)
-    srcs = mechatronics.craft_sources(p) + (os.path.abspath(__file__), os.path.abspath(polars.__file__))
+    srcs = mechatronics.craft_sources(p) + (os.path.abspath(__file__), os.path.abspath(airframes.__file__),
+                                            os.path.abspath(polars.__file__), os.path.abspath(_d.__file__))
     key = 'aircraft_' + mechatronics.cache_id(p)
     return mechatronics.compiled(key, srcs, lambda: _build_aircraft(mechatronics.crafts(p)))
 
 
 def _compiled():
-    srcs = mechatronics.craft_sources() + (os.path.abspath(__file__), os.path.abspath(polars.__file__))
+    srcs = mechatronics.craft_sources() + (os.path.abspath(__file__), os.path.abspath(airframes.__file__),
+                                           os.path.abspath(polars.__file__), os.path.abspath(_d.__file__))
     return mechatronics.compiled('aircraft', srcs, _build_aircraft)
 
 

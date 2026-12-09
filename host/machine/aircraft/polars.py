@@ -1,13 +1,20 @@
-"""Static aerodynamic polars, arena kinematics, composite inertia, and heatsink blocks."""
+"""Static aerodynamic polars, rotor geometry, and drive-load shares."""
 import math
 
+from machine.aircraft import design as _d
 from machine.body import mechatronics
-from machine.solver import aero as solver_aero, inertia as solver_inertia
+from machine.solver import aero as solver_aero
 
 #: Helmbold 3D finite-wing lift-curve slope, re-exported from `machine.solver.aero`.
 lift_slope = solver_aero.lift_slope
-#: Foam-carbon wing and tail areal density (kg/m^2) and flapping carbon-membrane areal density (kg/m^2).
-WING_SKIN_KG_M2, MEMBRANE_KG_M2 = 0.55, 0.25
+
+
+def stock_tube_r(mat, od_mm):
+    """Outer radius (m) of the stock roll-wrapped carbon tube with outer diameter `od_mm` (`materials.toml`)."""
+    for od, _wall in mat['tubes']['stock']:
+        if float(od) == float(od_mm):
+            return 0.5 * float(od) * 1e-3
+    raise KeyError('no stock carbon tube of %.1f mm OD in materials.toml' % float(od_mm))
 
 
 def kt(rho, ct, d):
@@ -67,112 +74,6 @@ def propwash(ae, prop_d):
     return solver_aero.propwash_share(prop_d, ae['wing_span_m'], ae['wing_chord_m'], ae['stab_area_m2'])
 
 
-def _gyr(mass, gyr):
-    m = float(mass)
-    return tuple(round(m * float(r) * float(r), 6) for r in gyr)
-
-
-def _craft_inertia(kind, cfg, mat, mot, lib=None):
-    """Principal `(ixx, iyy, izz)` at `cfg['mass_kg']` from structural tubes, wings, skids, and drives."""
-    if 'gyration_m' in cfg:
-        return tuple(round(x, 3) for x in _gyr(cfg['mass_kg'], cfg['gyration_m']))
-    lb = mechatronics.library() if lib is None else lib
-    m = float(cfg['mass_kg'])
-    rho_cf, wall = float(mat['cf_kg_m3']), float(mat['min_wall_m'])
-    sx, sh = float(cfg['skid_span_m']), float(cfg['skid_h_m'])
-    saft, sfore = float(cfg['strut_aft_m']), float(cfg['strut_fore_m'])
-    l_sk, z_sk = sfore - saft, 0.5 * (sfore + saft)
-    if kind == 'helicopter':
-        tr = rotor_spec(cfg, lb, 'tail_rotor', 'tail_diameter_m')
-        l_b, rt = float(cfg['tail_boom_m']), 0.5 * tr['diameter_m']
-        h_can = float(mot['height_m'])
-        m_tail = 2.0 * solver_aero.blade_inertia(
-            2.0 * rt, rho_cf, wall, blades=tr['blades'], chord_m=tr['chord_m']) / max(1e-6, rt * rt) + 0.012
-        parts = [
-            solver_inertia.tube(0.006, wall, l_b + saft, rho_cf, 'z', (0.0, 0.0, 0.5 * (saft - l_b))),
-            solver_inertia.disc(m_tail, rt, 'x', (0.0, 0.0, -l_b)),
-            solver_inertia.tube(0.005, wall, l_sk, rho_cf, 'z', (sx, -sh, z_sk)),
-            solver_inertia.tube(0.005, wall, l_sk, rho_cf, 'z', (-sx, -sh, z_sk)),
-            solver_inertia.tube(0.005, wall, 2.0 * sx, rho_cf, 'x', (0.0, -0.5 * sh, sfore)),
-            solver_inertia.tube(0.005, wall, 2.0 * sx, rho_cf, 'x', (0.0, -0.5 * sh, saft)),
-        ]
-        ixx, iyy, izz = solver_inertia.composite(parts, m, (1.6 * sx, 1.5 * h_can, 0.7 * l_sk), trim_axis=2)
-    elif kind == 'ornithopter':
-        ws, wc = float(cfg['wing_span_m']), float(cfg['wing_chord_m'])
-        shx, shy = float(cfg['shoulder_x_m']), float(cfg['shoulder_y_m'])
-        fz, az = float(cfg['fore_z_m']), float(cfg['aft_z_m'])
-        m_wing = solver_inertia.tube(0.004, wall, ws, rho_cf, 'x')[0] + MEMBRANE_KG_M2 * ws * wc
-        parts = [
-            *(solver_inertia.box(m_wing, 0.8 * ws, 0.01, wc, (s * (shx + 0.30 * ws), shy, zw))
-              for s in (-1.0, 1.0) for zw in (fz, az)),
-            solver_inertia.tube(0.006, wall, ws, rho_cf, 'z', (0.0, 0.0, sfore - 0.5 * ws)),
-            solver_inertia.tube(0.005, wall, l_sk, rho_cf, 'z', (sx, -sh, z_sk)),
-            solver_inertia.tube(0.005, wall, l_sk, rho_cf, 'z', (-sx, -sh, z_sk)),
-        ]
-        ixx, iyy, izz = solver_inertia.composite(parts, m, (2.0 * shx, sh, 1.2 * l_sk), trim_axis=2)
-    else:
-        ws, wc = float(cfg['wing_span_m']), float(cfg['wing_chord_m'])
-        pz, ta = float(cfg['prop_z_m']), float(cfg['tail_arm_m'])
-        sa, fa = float(cfg['stab_area_m2']), float(cfg['fin_area_m2'])
-        stab_b, fin_h = math.sqrt(sa * ws / wc), math.sqrt(2.0 * fa)
-        a_prop = rotor_spec(cfg, lb, 'propeller', 'prop_diameter_m', 'prop_pitch_m')
-        d_can, h_can, pd = float(mot['can_m']), float(mot['height_m']), a_prop['diameter_m']
-        m_prop = prop_inertia(cfg, mat, lb, 'propeller', 'prop_diameter_m') / max(1e-6, 0.05 * pd * pd)
-        parts = [
-            solver_inertia.box(float(mot['kg']) + m_prop, d_can, h_can, d_can, (0.0, 0.55 * pz, 0.0)),
-            solver_inertia.tube(0.005, wall, ws, rho_cf, 'x', (0.0, 0.0, 0.02)),
-            solver_inertia.box(WING_SKIN_KG_M2 * ws * wc, 0.80 * ws, wc, 0.03, (0.0, 0.0, 0.02)),
-            solver_inertia.tube(0.017, wall, abs(saft), rho_cf, 'y', (0.0, 0.5 * saft, 0.0)),
-            solver_inertia.box(WING_SKIN_KG_M2 * (sa + fa), stab_b, 0.20, fin_h, (0.0, -ta, -0.25 * fin_h)),
-            solver_inertia.box(0.055, 0.03, 0.06, sh, (sx, sfore, 0.75 * sh)),
-            solver_inertia.box(0.055, 0.03, 0.06, sh, (-sx, sfore, 0.75 * sh)),
-        ]
-        ixx, iyy, izz = solver_inertia.composite(parts, m, (0.14, 0.20, 0.20), trim_axis=1)
-    return round(ixx, 3), round(iyy, 3), round(izz, 3)
-
-
-def arena(crafts, rho, g, lib=None):
-    lb = mechatronics.library() if lib is None else lib
-    sh, qc, ae = crafts['shared'], crafts['quadcopter'], crafts['aerobat']
-    foot_r, q_skid = float(sh['foot_r_m']), float(qc['skid_h_m'])
-    q_d = rotor_spec(qc, lb)['diameter_m']
-    q_arm, q_m = float(qc['arm_m']), float(qc['mass_kg'])
-    r_q = 0.5 * q_d
-    a_disc = float(qc['rotors']) * math.pi * r_q * r_q
-    v_h = math.sqrt(q_m * g / (2.0 * rho * a_disc))
-    floor_m = round(q_skid - foot_r, 1)
-    hover_m = round(q_arm, 2)
-    top_m = round(5.0 * hover_m, 2)
-    climb_m_s = round(v_h, 1)
-    gm = sh['gimbal']
-    most_deg = float(round(float(gm['tilts_deg'][1]) + float(gm['tilt_deg']), -1))
-    lean = float(round(g * math.tan(math.radians(most_deg))))
-    nose_m_s = round(0.25 * v_h, 1)
-    spot_tol = round(0.5 * q_arm, 2)
-    stall = float(ae['stall_deg'])
-    rest_rad = math.radians(float(ae['pitch_rest_deg']))
-    ae_floor = round(abs(float(ae['strut_aft_m'])) * math.sin(rest_rad)
-                     - (float(ae['skid_h_m']) + foot_r) * math.cos(rest_rad), 2)
-    a_span, a_chord = float(ae['wing_span_m']), float(ae['wing_chord_m'])
-    a_top = float(round(4.0 * a_span + 2.0 * a_chord))
-    v_stall = math.sqrt(2.0 * float(ae['mass_kg']) * g
-                        / (rho * a_span * a_chord * lift_slope(a_span, a_chord) * math.radians(stall)))
-    return {
-        'floor_m': floor_m, 'hover_m': hover_m, 'high_m': round(2.5 * hover_m, 2), 'top_m': top_m,
-        'least_pull': round(0.15 * g, 1), 'hover_lean_m_s2': lean,
-        'gimbal_most_deg': most_deg, 'nose_m_s': nose_m_s,
-        'climb_m_s': climb_m_s, 'descent_m_s': round(0.5 * v_h, 1),
-        'orbit_r_m': round(5.0 * q_d, 1), 'orbit_m_s': round(0.75 * v_h, 1),
-        'tictoc_hz': round(0.5 * climb_m_s / (top_m + floor_m), 2), 'tictoc_deg': 45.0,
-        'height_tol_m': round(2.0 * foot_r, 3), 'speed_tol_m_s': spot_tol,
-        'spot_tol_m': spot_tol, 'tilt_tol_rad': round(math.pi / 6.0, 1),
-        'ae_floor_m': ae_floor, 'ae_hover_m': round(ae_floor + 0.5 * q_arm, 1),
-        'ae_high_m': a_top, 'ae_top_m': a_top,
-        'alpha_run_deg': round(2.0 * stall / 3.0, 1), 'climb_deg': round(0.8 * stall, 1),
-        'harrier_deg': round(stall + 0.125 * float(ae['stall_blend_deg']), 1), 'v_stall': v_stall,
-    }
-
-
 def cd_induced(ae):
     """A wing's drag due to lift by its lift coefficient squared, 1 / (pi e AR): `e` the airframe's own span
     efficiency (`span_efficiency`), its fuselage's and its viscous drag due to lift in it."""
@@ -192,28 +93,28 @@ def _drive_loads(he, ae, inv, inf_fl, o_cl, o_pulse, a_pw):
     prof, ind, cyc = _heli_drag_shares(he, inf_fl)
     cd0, cdi = float(ae['cd0']), cd_induced(ae)
     wep_ratio = float(inv['wep_amps']) / float(inv['flight_amps'])
-    ae_tp = round(1.0 + 1.5 * a_pw * (cd0 + cdi), 2)
+    ae_tp = round(1.0 + _d.AERO_LOAD_TAIL_PW_X * a_pw * (cd0 + cdi), 2)
     return {
         'swashplate_tail_load': ('drive_load', {
-            'main_base': round(1.2 * prof, 2), 'main_collective': ind,
-            'main_cyclic': round(1.1 * cyc, 2), 'main_ceiling': round(1.0 + 0.5 * cyc, 2),
+            'main_base': round(_d.HELI_LOAD_BASE_X * prof, 2), 'main_collective': ind,
+            'main_cyclic': round(_d.HELI_LOAD_CYC_X * cyc, 2), 'main_ceiling': round(1.0 + 0.5 * cyc, 2),
             'tail_base': round(prof / math.sqrt(2.0), 2),
             'tail_pitch': round(1.0 + 0.5 * cyc, 2), 'tail_ceiling': 1.0,
         }),
         'ornithopter_wing_load': ('drive_load', {
             'main_base': round(inf_fl + 0.5 * o_cl, 2),
             'main_collective': round(1.0 + 2.0 * o_pulse + 0.5 * o_cl, 2),
-            'main_cyclic': round(inf_fl + (2.0 / 3.0) * o_pulse, 2),
-            'main_ceiling': round(1.0 + (5.0 / 6.0) * o_pulse, 2),
-            'tail_base': round(inf_fl + 0.3 * o_cl, 2),
-            'tail_pitch': round(1.0 + o_pulse + 0.3 * o_cl, 2),
-            'tail_ceiling': round(1.0 + (2.0 / 3.0) * o_pulse, 2),
+            'main_cyclic': round(inf_fl + _d.ORNI_LOAD_CYC_SHARE * o_pulse, 2),
+            'main_ceiling': round(1.0 + _d.ORNI_LOAD_CEIL_SHARE * o_pulse, 2),
+            'tail_base': round(inf_fl + _d.ORNI_LOAD_TAIL_CL_SHARE * o_cl, 2),
+            'tail_pitch': round(1.0 + o_pulse + _d.ORNI_LOAD_TAIL_CL_SHARE * o_cl, 2),
+            'tail_ceiling': round(1.0 + _d.ORNI_LOAD_CYC_SHARE * o_pulse, 2),
         }),
         'aerobat_prop_load': ('drive_load', {
-            'main_base': round(inf_fl - 0.3 * cd0, 2),
-            'main_collective': round(0.75 * a_pw + 0.3 * cdi, 2),
-            'main_cyclic': round(a_pw - 1.5 * cdi, 2),
-            'main_ceiling': round(wep_ratio / 0.6, 2),
+            'main_base': round(inf_fl - _d.AERO_LOAD_BASE_CD0_SHARE * cd0, 2),
+            'main_collective': round(_d.AERO_LOAD_COLL_PW_SHARE * a_pw + _d.AERO_LOAD_COLL_CDI_SHARE * cdi, 2),
+            'main_cyclic': round(a_pw - _d.AERO_LOAD_CYC_CDI_SHARE * cdi, 2),
+            'main_ceiling': round(wep_ratio / _d.AERO_LOAD_WEP_DIV, 2),
             'tail_base': round(inf_fl - a_pw * cd0, 2), 'tail_pitch': ae_tp, 'tail_ceiling': ae_tp,
         }),
     }
@@ -298,7 +199,7 @@ def aero_blocks(crafts, mat, inv, rho, g=None, lib=None):
         a_ky = round(float(ae['cn_rud']) * a_fin * a_arm, 8)
     else:
         w_hover = math.sqrt(float(qc['mass_kg']) * g / (float(qc['rotors']) * q_kt))
-        a_mw = 5.0 * round(w_hover * math.sqrt(3.0) / 5.0)
+        a_mw = _d.GOV_3G_QUANTUM * round(w_hover * math.sqrt(3.0) / _d.GOV_3G_QUANTUM)
         a_tw = float(round(a_mw * math.sqrt(0.5 * (1.0 + a_pw) * (1.0 - float(ae['cd0'])))))
         a_kp, a_kr, a_ky = solver_aero.control_moments(
             a_span, a_chord, a_stab, a_fin, a_arm, a_pd, ae['prop_z_m'], el_lim, ai_lim, ru_lim,
@@ -329,9 +230,9 @@ def aero_blocks(crafts, mat, inv, rho, g=None, lib=None):
             'k_pitch': round(o_kt * p_arm, 7), 'k_roll': round(o_kt * r_arm, 7),
             'k_yaw': round(o_kt * sh_x, 7), 'k_drag': o_kq,
             'inflow_floor': inf_fl, 'gear_ratio': o_gear, 'beat_pulse': o_pulse,
-            'profile_drag_share': round(inf_fl - 0.1 * o_pulse, 2),
-            'induced_drag_share': round(1.0 + 1.5 * o_pulse + 0.625 * o_cl, 2),
-            'cyclic_drag_share': round(1.6 * o_pulse, 2),
+            'profile_drag_share': round(inf_fl - _d.ORNI_PROF_PULSE_SHARE * o_pulse, 2),
+            'induced_drag_share': round(1.0 + _d.ORNI_IND_PULSE_SHARE * o_pulse + _d.ORNI_IND_CL_SHARE * o_cl, 2),
+            'cyclic_drag_share': round(_d.ORNI_CYC_PULSE_SHARE * o_pulse, 2),
         }),
         'unlimited_3d_monoplane': ('aero_surfaces', {
             'wing_span': a_span, 'wing_chord': a_chord, 'wing_area': a_area,
@@ -346,49 +247,4 @@ def aero_blocks(crafts, mat, inv, rho, g=None, lib=None):
             'propwash_share': a_pw, 'inflow_floor': inf_fl,
         }),
         **_drive_loads(he, ae, inv, inf_fl, o_cl, o_pulse, a_pw),
-    }
-
-
-def body_and_cooling_blocks(crafts, mat, mot, inv, env, g, lib=None):
-    lb = mechatronics.library() if lib is None else lib
-    sink = inv['heatsink']
-    qc, he, or_, ae = crafts['quadcopter'], crafts['helicopter'], crafts['ornithopter'], crafts['aerobat']
-    q_n, q_m, q_arm = float(qc['rotors']), float(qc['mass_kg']), float(qc['arm_m'])
-    q_c = round(q_m / q_n * q_arm * q_arm, 6)
-    qh_c = round(float(qc['heavy_kg']) / q_n * q_arm * q_arm, 6)
-    base_rb = {'mass': q_m, 'gravity': g, 'inertia_xx': q_c, 'inertia_yy': 2.0 * q_c, 'inertia_zz': q_c,
-               'skid_height': float(qc['skid_h_m']), 'foot_radius': float(crafts['shared']['foot_r_m'])}
-    quad_rb = {**base_rb, 'hub_x': float(qc['hub_m'][0]), 'hub_y': float(qc['hub_m'][1]), 'hub_z': float(qc['hub_m'][2])}
-
-    def pod(kind, cfg, frame='mass_kg'):
-        """A craft's body on its frame, or on its heavy one (`heavy_kg`): its radii of gyration kept."""
-        base_i = _craft_inertia(kind, cfg, mat, mot, lb)
-        scale = 1.0 if frame == 'mass_kg' else float(cfg[frame]) / float(cfg['mass_kg'])
-        ix, iy, iz = (x if frame == 'mass_kg' else round(x * scale, 6) for x in base_i)
-        return {**base_rb, 'mass': float(cfg[frame]), 'inertia_xx': ix, 'inertia_yy': iy, 'inertia_zz': iz,
-                'skid_height': float(cfg['skid_h_m']), 'skid_span': float(cfg['skid_span_m']),
-                'strut_aft': float(cfg['strut_aft_m']), 'strut_fore': float(cfg['strut_fore_m'])}
-
-    sink_m = float(sink['sink_mass_kg'])
-    sink_cap = round(sink_m * float(mat['aluminium_housing_j_k_kg']) + float(sink['spreader_j_k']), 1)
-    alu = {'sink_mass': sink_m, 'sink_capacity': sink_cap,
-           **{k: float(sink[k]) for k in ('r_switches_to_sink', 'r_shunts_to_sink',
-                                          'r_sink_to_air_natural', 'r_sink_to_air_forced')}}
-    fan_on, fan_full, fan_idle = mechatronics.fan_curve(inv, sink, float(env['ambient_c']))
-    fan = {'fan_temp_on': fan_on, 'fan_temp_full': fan_full, 'fan_idle_duty': fan_idle,
-           'fan_max_airflow': float(sink['fan_max_airflow']), 'fan_max_rpm': float(sink['fan_max_rpm'])}
-    return {
-        'base_airframe_2kg': ('rigid_body', base_rb),
-        'quad_x_body': ('rigid_body', quad_rb),
-        'quad_x_body_heavy': ('rigid_body', {**quad_rb, 'mass': float(qc['heavy_kg']),
-                                             'inertia_xx': qh_c, 'inertia_yy': 2.0 * qh_c, 'inertia_zz': qh_c}),
-        'heli_pod_boom_body': ('rigid_body', pod('helicopter', he)),
-        'heli_pod_boom_body_heavy': ('rigid_body', pod('helicopter', he, 'heavy_kg')),
-        'ornithopter_carapace_body': ('rigid_body', pod('ornithopter', or_)),
-        'ornithopter_carapace_body_heavy': ('rigid_body', pod('ornithopter', or_, 'heavy_kg')),
-        'aerobat_monoplane_body': ('rigid_body', pod('aerobat', ae)),
-        'aerobat_monoplane_body_heavy': ('rigid_body', pod('aerobat', ae, 'heavy_kg')),
-        'aluminium_finned_block': ('cooling', alu),
-        'temp_controlled_fan': ('cooling', fan),
-        'finned_aluminium_fan_sink': ('cooling', {**alu, **fan}),
     }

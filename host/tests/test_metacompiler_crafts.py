@@ -19,7 +19,8 @@ from tools.dev.focus import chosen
 from structure_kit import HOST, Report, sources
 
 #: The crafts' spec's compilers, where a key it states is read: its polars, its blocks and its resolver.
-CRAFT_SOLVERS = ('machine/aircraft/polars.py', 'machine/aircraft/compile.py', 'machine/body/mechatronics.py')
+CRAFT_SOLVERS = ('machine/aircraft/polars.py', 'machine/aircraft/compile.py',
+                 'machine/body/mechatronics.py', 'machine/aircraft/airframes.py')
 
 
 def _scalars(block) -> dict[str, float]:

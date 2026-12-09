@@ -8,7 +8,7 @@ from math import acos, asin, atan2, cos, degrees, dist, hypot, isnan, pi, radian
 import os
 from typing import Any
 
-from machine.body import build, carried, compile_laws, drives, figure, looped, mechatronics
+from machine.body import build, carried, compile_laws, compile_ratios as _r, drives, figure, looped, mechatronics
 from machine.solver import loops
 
 _ENV, _BUILD, _LIB = mechatronics.environment(), mechatronics.robot(), mechatronics.library()
@@ -116,13 +116,13 @@ def _servos(st):
     def wep_sat(joint):
         s = drives.of(joint)[1]
         # a motor over-driven, no more than its gearbox takes where its maker states that (`drives.taken`)
-        return min(drives.kt(joint) * s.amps * (s.rated / s.amps) ** (2.0 / 3.0), drives.taken(joint))
+        return min(drives.kt(joint) * s.amps * (s.rated / s.amps) ** _r.WEP_THERMAL_EXP, drives.taken(joint))
 
     leg_wep = wep_sat('left_knee')
     sp_wep = max(drives.peak('spine'), wep_sat('spine') - m_tr * G_M_S2 * r_tr)
     nk_whip = m_nk * G_M_S2 * r_nk + (j_nk_x + m_nk * r_nk * st['neck_span']) * (sp_wep / j_tr_x)
     hd_fall = m_hd * (sqrt(kp_nk / (j_nk_x + j_drv('neck'))) * sqrt(2.0 * G_M_S2 * h0)) * sqrt(j_hd_y / m_hd)
-    palm = w_tot / 3.0
+    palm = w_tot * _r.PALM_WEIGHT_SHARE
     mu_sole = float(_BUILD['elastomers']['sole']['friction'])
     return {
         'spine': sv('spine', sp_wep, gains['spine']),
@@ -144,7 +144,8 @@ def _servos(st):
         'ankle': sv('ankle', drives.peak('left_ankle') * zeta_opt, gains['ankle']),
         'ankle_roll': sv('ankle_roll', min(drives.peak('left_ankle_roll'), 0.5 * drives.peak('left_ankle')),
                          gains['ankle_roll']),
-        'foot': sv('foot', drives.TOE_K * atan2(figure.BALL, figure.ANKLE_H), (4.0 * drives.TOE_K, 0.1 * drives.TOE_K)),
+        'foot': sv('foot', drives.TOE_K * atan2(figure.BALL, figure.ANKLE_H),
+                   (_r.TOE_KP_X * drives.TOE_K, _r.TOE_KD_X * drives.TOE_K)),
     }
 
 
@@ -189,7 +190,7 @@ def _modes_gait(st, k_task, limb_k, poise_margin, mu):
         'rest_axial_w': sqrt(k_ax_spec / k_g_spec),
         'rest_lateral_share': round(((figure.HIP_HALF + w_sole) / w_sole) * k_sag_share, 4),
         'rest_sagittal_share': round(k_sag_share, 4),
-        'rest_axial_zeta': 1.0, 'rest_lateral_d_share': 0.5, 'rest_sagittal_zeta': sqrt(2.0 / 3.0),
+        'rest_axial_zeta': 1.0, 'rest_lateral_d_share': 0.5, 'rest_sagittal_zeta': sqrt(_r.REST_SAG_ZETA_SQ),
     }
 
 
@@ -203,15 +204,15 @@ def _rhythm_gait(st, v0, w_l, s_t):
     return {
         'moving': 0.02, 'moving_edge': 0.02, 'gain_on': 0.02, 'gain_edge': 0.03,
         'rest_lo': 0.05, 'rest_hi': 0.30, 'rest_drive': 0.60,
-        'edge_m_s': 0.004 * v0, 'edge_rad_s': 0.003 * w_l,
-        'still_rad_s': 0.014 * w_l, 'side_m_s': 0.015 * v0,
-        'turn_rad_s': 0.007 * w_l, 'turn_edge_rad_s': 0.0014 * w_l,
-        'spin_rad_s': 0.011 * w_l, 'spin_still_m_s': 0.018 * v0, 'backing_m_s': 0.018 * v0,
+        'edge_m_s': _r.EDGE_V_SHARE * v0, 'edge_rad_s': _r.EDGE_W_SHARE * w_l,
+        'still_rad_s': _r.STILL_W_SHARE * w_l, 'side_m_s': _r.SIDE_V_SHARE * v0,
+        'turn_rad_s': _r.TURN_W_SHARE * w_l, 'turn_edge_rad_s': _r.TURN_EDGE_W_SHARE * w_l,
+        'spin_rad_s': _r.SPIN_W_SHARE * w_l, 'spin_still_m_s': _r.BACKING_V_SHARE * v0, 'backing_m_s': _r.BACKING_V_SHARE * v0,
         'turn_dc': 0.40, 'turn_dc_side': 0.12, 'turn_blend': 0.18,
         'turning': 0.008, 'turning_edge': 0.004, 'turn_sway': 0.14,
-        'spin_fast_m_s': sqrt(0.075) * v0, 'spin_fast_edge_m_s': 0.018 * v0,
-        'spin_drive': 0.035, 'spin_drive_s_m': 1.0 / v0, 'spin_drive_from_m_s': 0.055 * v0,
-        'spin_lift': 0.85, 'slip_grip': 0.25, 'slip_grip_edge': 0.02, 'slip_m_s': 0.015 * v0,
+        'spin_fast_m_s': sqrt(_r.BALLISTIC_FROUDE_SQ) * v0, 'spin_fast_edge_m_s': _r.BACKING_V_SHARE * v0,
+        'spin_drive': 0.035, 'spin_drive_s_m': 1.0 / v0, 'spin_drive_from_m_s': _r.SLIDE_V_SHARE * v0,
+        'spin_lift': 0.85, 'slip_grip': 0.25, 'slip_grip_edge': 0.02, 'slip_m_s': _r.SIDE_V_SHARE * v0,
         'slip_hz': round(w0 * s_t / pi, 2) / s_t,
         'brisk_hz': round(f_brisk * s_t, 2) / s_t, 'quick_hz': round(f_quick * s_t, 2) / s_t,
         'run_drive': 0.85, 'run_boost': 1.08, 'run_arms': 1.00,
@@ -225,35 +226,36 @@ def _steer_gait(leg_m, v0, w_l, w0, w_task, w_law):
     tr_h = drives.TRAVEL['head'][1]
     w_sh = round(tr_w / (tr_w + tr_h), 2)
     return {
-        'slew_rad_s': 0.45 * w_l, 'side_told_m_s': 0.002 * v0, 'turn_told_rad_s': 0.0014 * w_l,
+        'slew_rad_s': _r.STEER_SLEW_W_SHARE * w_l, 'side_told_m_s': _r.SIDE_TOLD_V_SHARE * v0,
+        'turn_told_rad_s': _r.TURN_TOLD_W_SHARE * w_l,
         'along_s': round(2.0 / w_law, 4), 'across_s': 1.0 / w_task, 'told_s': round(1.0 / w_law, 4),
         'stance_turn': 0.75, 'stance_turn_load': 0.30, 'stance_turn_k': 3.0,
         'lag_rad': lag, 'lead_1_s': w_task,
-        'align_m_s': 0.018 * v0, 'align_side_m_s': 0.018 * v0,
-        'align_speed_m_s': 0.12 * v0, 'align_own_m_s': 0.055 * v0,
+        'align_m_s': _r.BACKING_V_SHARE * v0, 'align_side_m_s': _r.BACKING_V_SHARE * v0,
+        'align_speed_m_s': _r.ALIGN_SPEED_V_SHARE * v0, 'align_own_m_s': _r.SLIDE_V_SHARE * v0,
         'align_rad': round(atan2(2.0 * figure.HIP_HALF, 0.5 * leg_m + figure.ANKLE_H + figure.BALL), 2),
-        'align_1_s': 3.6 * w0, 'slack_rad': lag, 'flip_gain': 0.05, 'flip_drive': 0.02,
-        'look_drive': 0.04, 'look_on': 0.1, 'look_back_rad_s': 0.014 * w_l,
-        'look_turn_rad_s': 0.008 * w_l, 'look_rad': round(atan2(figure.UPPER_ARM, leg_m), 2),
-        'look_1_s': 0.5 * w_task, 'look_back_1_s': 0.05 * w_task,
+        'align_1_s': _r.ALIGN_W0_X * w0, 'slack_rad': lag, 'flip_gain': 0.05, 'flip_drive': 0.02,
+        'look_drive': 0.04, 'look_on': 0.1, 'look_back_rad_s': _r.STILL_W_SHARE * w_l,
+        'look_turn_rad_s': _r.LOOK_TURN_W_SHARE * w_l, 'look_rad': round(atan2(figure.UPPER_ARM, leg_m), 2),
+        'look_1_s': _r.LOOK_1_S_SHARE * w_task, 'look_back_1_s': _r.LOOK_BACK_1_S_SHARE * w_task,
         'waist_share': w_sh, 'head_share': round(1.0 + lag - w_sh, 2),
-        'clear_m': round(2.0 * (figure.SOLE_HALF + figure.PAD_M) + figure.SOLE_HALF / 3.0, 3),
+        'clear_m': round(2.0 * (figure.SOLE_HALF + figure.PAD_M) + figure.SOLE_HALF / _r.SOLE_MARGIN_DIV, 3),
     }
 
 
 def _loop_gait(v0, w_task, w_eso):
     k_task = round(w_task * w_task, 1)
-    k_swing, d_task = 16.0 * k_task, 2.0 * sqrt(k_task)
+    k_swing, d_task = _r.SWING_K_RATIO * k_task, 2.0 * sqrt(k_task)
     mu = round(_KIN_SHARE * _MU_DRY, 2)
     max_bl = max(float(_LIB['gearboxes'][s[1]]['backlash_deg']) for s in _BUILD['stacks'].values())
     return {
-        'mu': mu, 'f_min_n': 0.0, 'slide_m_s': 0.055 * v0,
-        'margin_m': figure.SOLE_HALF / 3.0, 'slack': 1e3,
+        'mu': mu, 'f_min_n': 0.0, 'slide_m_s': _r.SLIDE_V_SHARE * v0,
+        'margin_m': figure.SOLE_HALF / _r.SOLE_MARGIN_DIV, 'slack': 1e3,
         'height_band_m_s2': float(round(0.5 * mu * G_M_S2)), 'limit_s': 0.5 / w_task,
         'stop_rad': round(radians(max_bl) + ENC_RAD, 2),
         'contact_1_s': d_task, 'held_1_s': 0.5 * w_eso, 'clamp_share': 0.95, 'near': 0.6,
         'turn_1_s2': k_task, 'turn_1_s': d_task, 'posture_1_s2': k_task, 'posture_1_s': d_task,
-        'swing_1_s2': k_swing, 'swing_1_s': 2.0 * sqrt(k_swing), 'momentum_1_s': 0.3 * w_task,
+        'swing_1_s2': k_swing, 'swing_1_s': 2.0 * sqrt(k_swing), 'momentum_1_s': _r.MOMENTUM_1_S_SHARE * w_task,
         'height_1_s2': k_task, 'height_1_s': d_task, 'turn_w': 3.0, 'momentum_w': 0.3,
         'posture_w': 1.0, 'torque_w': 3.0, 'force_w': 1.0, 'height_w': 1.0, 'fold_w': 0.3,
     }
@@ -271,7 +273,7 @@ def _stride_gait(leg_m, v0, w_l, limb_k, walk_v, walk_hz, f_sw, fold_rad, mu, w_
         'pace_m_s': round((pace_walk + rhythm_g['edge_m_s']) / s_t, 2) * s_t,
         'pace_fast_m_s': round((rhythm_g['run_boost'] * pace_walk) / s_t, 2) * s_t,
         'back': 0.5, 'ahead_m_s': round(0.5 * mu * v0 / s_t, 1) * s_t,
-        'reach_m': round((0.45 * leg_m) / s_l, 2) * s_l,
+        'reach_m': round((_r.REACH_LEG_SHARE * leg_m) / s_l, 2) * s_l,
         'apart_m': round(2.0 * (figure.SOLE_HALF + figure.PAD_M), 3),
         'soon_s': 2.0 / w_eso, 'rise_u': 0.2, 'fall_u': 0.25, 'arrive_u': 0.9,
         'leads': 0.5, 'land_share': 1.0,
@@ -288,16 +290,16 @@ def _stride_gait(leg_m, v0, w_l, limb_k, walk_v, walk_hz, f_sw, fold_rad, mu, w_
 def _twist_gait(v0, w_l, w0, walk_v, run_v, walk_hz, s_t):
     s_l = figure.SCALE
     return {
-        'walk_m_s': walk_v, 'run_m_s': run_v, 'back_m_s': round(0.125 * v0, 2),
-        'strafe_m_s': round(0.18 * v0, 2),
+        'walk_m_s': walk_v, 'run_m_s': run_v, 'back_m_s': round(_r.BACK_V_SHARE * v0, 2),
+        'strafe_m_s': round(_r.STRAFE_V_SHARE * v0, 2),
         'yaw_rad_s': round(sqrt(2.0) * radians(drives.TRAVEL['hip_yaw'][1]) * walk_hz, 2),
-        'stairs_m_s': round(0.18 * v0, 2), 'ice_m_s': round(0.125 * v0, 2),
-        'slope_m_s': round(0.20 * v0, 2), 'ballistic_m_s': round(sqrt(0.075) * v0, 2),
-        'circle_m_s': round(0.20 * v0, 2), 'circle_rad_s': round(0.125 * w_l, 2),
+        'stairs_m_s': round(_r.STRAFE_V_SHARE * v0, 2), 'ice_m_s': round(_r.BACK_V_SHARE * v0, 2),
+        'slope_m_s': round(_r.SLOPE_V_SHARE * v0, 2), 'ballistic_m_s': round(sqrt(_r.BALLISTIC_FROUDE_SQ) * v0, 2),
+        'circle_m_s': round(_r.SLOPE_V_SHARE * v0, 2), 'circle_rad_s': round(_r.CIRCLE_W_SHARE * w_l, 2),
         'stop_m': round((walk_v / walk_hz) / s_l, 2) * s_l,
         'back_stop_m': round((figure.HEEL - figure.PAD_M) / s_l, 2) * s_l,
         'side_stop_m': round((figure.HIP_HALF + figure.SOLE_HALF) / s_l, 2) * s_l,
-        'stop_spread_m': round(walk_v / (8.0 * walk_hz * s_l), 2) * s_l,
+        'stop_spread_m': round(walk_v / (_r.STOP_SPREAD_DIV * walk_hz * s_l), 2) * s_l,
         'walk_hz': walk_hz, 'stand_s': round(round(0.5 * pi / (w0 * s_t), 1) * s_t, 3),
     }
 
@@ -311,11 +313,11 @@ def _gait(st):
     m_sw, r_sw, j_sw_x = st['swing_leg']
     f_sw = sqrt(m_sw * G_M_S2 * r_sw / (j_sw_x + drives.armature('left_hip'))) / pi
     walk_hz = round(0.5 * (w0 / pi + f_sw) * s_t, 2) / s_t
-    walk_v = round(0.40 * sqrt(G_M_S2 * (st['h0'] - figure.HIP_DROP) / s_l), 2) * s_t
-    run_v = round(sqrt(0.24) * v0 / s_t, 2) * s_t
+    walk_v = round(_r.WALK_FROUDE * sqrt(G_M_S2 * (st['h0'] - figure.HIP_DROP) / s_l), 2) * s_t
+    run_v = round(sqrt(_r.RUN_FROUDE_SQ) * v0 / s_t, 2) * s_t
     loop_g = {**_loop_gait(v0, w_task, w_eso), **compile_laws.wrench_loop(st, s_l)}
     k_task = loop_g['turn_1_s2']
-    limb_k, poise_margin = 4.0 * k_task, 0.40 * figure.SOLE_HALF
+    limb_k, poise_margin = _r.LIMB_K_RATIO * k_task, _r.POISE_MARGIN_SHARE * figure.SOLE_HALF
     modes_g = _modes_gait(st, k_task, limb_k, poise_margin, loop_g['mu'])
     bent = radians(figure.STAND_KNEE)
     fold_rad = round(2.0 * acos(cos(0.5 * bent) - 2.0 * figure.TOE_RY / leg_m) - bent, 2)
@@ -324,8 +326,8 @@ def _gait(st):
     throw_acc = round((2.0 * drives.peak('left_knee') / r90 - st['weight']) / m_eff, 1)
     rhythm_g = _rhythm_gait(st, v0, w_l, s_t)
     leap = {
-        'touch_n': round(st['unsprung_kg'] * G_M_S2, 1), 'touch_m': 0.4 * figure.PAD_M,
-        'rest_m_s': round(sqrt(0.2 * G_M_S2 * figure.PAD_M), 2),
+        'touch_n': round(st['unsprung_kg'] * G_M_S2, 1), 'touch_m': _r.TOUCH_PAD_SHARE * figure.PAD_M,
+        'rest_m_s': round(sqrt(_r.REST_DROP_PAD_SHARE * G_M_S2 * figure.PAD_M), 2),
         'land_drop_m': round(leg_m - _knee_chord(degrees(fold_rad)), 3),
         'land_short_m': round(leg_m - _knee_chord(2.0 * figure.STAND_KNEE), 3),
         **_standing_jump(),
@@ -335,7 +337,7 @@ def _gait(st):
         'leg_m': leg_m, 'mass_kg': mass_kg, 'leg_kg': st['leg'][0],
         'modes': modes_g, 'rhythm': rhythm_g,
         'steer': _steer_gait(leg_m, v0, w_l, w0, w_task, w_law),
-        'poise': {'margin_m': poise_margin, 'capture_s': round(2.0 / (3.0 * w0 * s_t), 2) * s_t,
+        'poise': {'margin_m': poise_margin, 'capture_s': round(2.0 / (_r.CAPTURE_DEN * w0 * s_t), 2) * s_t,
                   'lift_eps': 0.02, 'gate_m': figure.PAD_M, 'early': 0.3},
         # The robot's upper body posture admittance leads on velocity by tau_s (support.couple: err + tau (qd -
         # ref_v)), half the observer's period, pi/w_eso. Stated 0.08 by hand once and derived to 0.08 twice
@@ -345,7 +347,7 @@ def _gait(st):
         'support': {'tau_s': round(pi / (w_eso * s_t), 2) * s_t, 'eso_rad_s2': round(w_l * w_l, 1),
                     'eso_scale_rad_s2': round(2.0 * w_l * w_l, 1),
                     'sigma_rad': round(atan2(figure.UPPER_ARM + figure.FIST_R, leg_m), 2),
-                    'bleed': round(10.0 * w_l, 1)},
+                    'bleed': round(_r.BLEED_WL_X * w_l, 1)},
         'impedance': {'on_shift': 0.1, 'on_shift_1_s': round((w0 / pi) * s_t, 1) / s_t,
                       'going_s': round(t0 / s_t, 2) * s_t,
                       'ahead': 0.15, 'yaw_1_s': 0.5 * w_eso, 'throw_m_s2': throw_acc,
@@ -367,7 +369,7 @@ def _gait(st):
 
 
 def _core() -> dict[str, Any]:
-    srcs = mechatronics.body_sources() + (__file__, compile_laws.__file__, _TAKES_NPZ)
+    srcs = mechatronics.body_sources() + (__file__, compile_laws.__file__, _r.__file__, _TAKES_NPZ)
 
     def build_core():
         st = _subtrees()

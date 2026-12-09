@@ -1,0 +1,60 @@
+"""Dimensionless humanoid scaling ratios and Froude numbers for `machine.body.compile`.
+
+Collected in one module so `compile.py` carries zero unnamed magic multipliers while deriving
+Froude-similar servo and gait tables from hardware specs (`mechatronics`, `figure`, `drives`).
+"""
+
+#: Continuous-to-peak thermal over-drive exponent (I_rated / I_peak)^(2/3) and single-palm brace share.
+WEP_THERMAL_EXP = 2.0 / 3.0
+PALM_WEIGHT_SHARE = 1.0 / 3.0
+#: Passive toe-joint servo stiffness and damping multiples of `drives.TOE_K`.
+TOE_KP_X = 4.0
+TOE_KD_X = 0.1
+
+#: Dimensionless gait Froude numbers (Alexander & Jayes similarity: v / sqrt(g L)).
+WALK_FROUDE = 0.40
+RUN_FROUDE_SQ = 0.24
+BALLISTIC_FROUDE_SQ = 0.075
+
+#: Loop stiffness bandwidth ratios: swing (4x omega_task)^2, limb (2x omega_task)^2.
+SWING_K_RATIO = 16.0
+LIMB_K_RATIO = 4.0
+#: ZMP interior margin share of `figure.SOLE_HALF`, and contact-margin / sole-clearance divisors.
+POISE_MARGIN_SHARE = 0.40
+SOLE_MARGIN_DIV = 3.0
+CAPTURE_DEN = 3.0
+STOP_SPREAD_DIV = 8.0
+#: Rest sagittal damping ratio squared (zeta = sqrt(2/3)).
+REST_SAG_ZETA_SQ = 2.0 / 3.0
+
+#: Foot touch clearance and drop-speed height shares of `figure.PAD_M`.
+TOUCH_PAD_SHARE = 0.4
+REST_DROP_PAD_SHARE = 0.2
+
+#: Normalized speed/rate thresholds in multiples of leg Froude speed `v0` and frequency `w_l`.
+EDGE_V_SHARE = 0.004
+EDGE_W_SHARE = 0.003
+STILL_W_SHARE = 0.014
+SIDE_V_SHARE = 0.015
+TURN_W_SHARE = 0.007
+TURN_EDGE_W_SHARE = 0.0014
+SPIN_W_SHARE = 0.011
+BACKING_V_SHARE = 0.018
+SLIDE_V_SHARE = 0.055
+STEER_SLEW_W_SHARE = 0.45
+SIDE_TOLD_V_SHARE = 0.002
+TURN_TOLD_W_SHARE = 0.0014
+ALIGN_SPEED_V_SHARE = 0.12
+ALIGN_W0_X = 3.6
+LOOK_TURN_W_SHARE = 0.008
+LOOK_1_S_SHARE = 0.5
+LOOK_BACK_1_S_SHARE = 0.05
+MOMENTUM_1_S_SHARE = 0.3
+REACH_LEG_SHARE = 0.45
+BLEED_WL_X = 10.0
+
+#: Nominal twist command Froude speed and turn shares (`_twist_gait`).
+BACK_V_SHARE = 0.125
+STRAFE_V_SHARE = 0.18
+SLOPE_V_SHARE = 0.20
+CIRCLE_W_SHARE = 0.125
