@@ -284,43 +284,46 @@ def size_of(console):
             max(12, (size.height if size else 44) - 6))
 
 
+def _boot_craft(craft, gfx, flown_mod, labels, word, args, banner):
+    """Boot flight and `Ahead` GPU renderer in parallel."""
+    emu = not args.simulated and bool(args.port) and str(args.port).startswith('emulator://')
+    with boot('LINKING %s ROTORS' % word.upper()) as ready:
+        drawing = Ahead(gfx.__name__, 'render', waits=bool(args.frames), laid=True)
+        apart = flying.Flying(craft, flown_mod, len(labels), port=args.port if emu else None)
+        try:
+            said, d_name = apart.first(), drawing.name
+        except RuntimeError as exc:
+            say('fail', 'rotors', str(exc))
+            drawing.close()
+            apart.close()
+            return None
+        ready()
+    origin = said[0]['origin']
+    say('ok' if emu else 'warn', 'rotors',
+        ('%s STM32H753 boards on Renode (%s), %s on the 63100' % (word, origin.port, ', '.join(labels)))
+        if emu else (banner or ('two stand-in boards on the pilot, %s and %s on the 63100' % labels)))
+    say('ok', 'drawing', d_name or 'a process of its own, dots')
+    return apart, drawing, said, origin, emu
+
+
 def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, look_fn,
                    base_yaw=YAW, near_m=NEAR_M, banner=None, close_note=None):
-    """Run the interactive terminal view for any coaxial aircraft (`quad`, `helicopter`,
-    `ornithopter`, or `aerobat`): its flight apart (`flying`), played back on the page's clock -
-    steady (`Playback.steady`): in real time or slower, never run ahead."""
+    """Interactive terminal view for any coaxial aircraft (`quad`, `helicopter`, `ornithopter`, `aerobat`)."""
     labels = getattr(flown_mod, 'ROTORS', ROTORS)
     word = 'four' if len(labels) == 4 else 'two'
-    parser = argparse.ArgumentParser(description=(doc or '').splitlines()[0])
-    parser.add_argument('--port', help='taken, not used: %s stand-in boards fly' % word)
-    parser.add_argument('--simulated', action='store_true', help='taken: the rotors are')
-    parser.add_argument('--hz', type=float, default=FPS_CAP,
-                        help='screen refreshes per second, at most %.0f' % FPS_CAP)
-    parser.add_argument('--frames', type=int, default=0,
-                        help='stop after this many, instead of running until closed')
-    args = parser.parse_args(argv)
+    p = argparse.ArgumentParser(description=(doc or '').splitlines()[0])
+    p.add_argument('--port', help='%s stand-in boards fly' % word)
+    p.add_argument('--simulated', action='store_true')
+    p.add_argument('--hz', type=float, default=FPS_CAP, help='refresh rate, max %.0f' % FPS_CAP)
+    p.add_argument('--frames', type=int, default=0, help='stop after N frames')
+    args = p.parse_args(argv)
     craft_name = craft.__name__.rpartition('.')[2]
     if not args.frames:
         _compiled_craft(craft_name)
-    emu = not args.simulated and bool(args.port) and str(args.port).startswith('emulator://')
-    with boot('LINKING %s ROTORS' % word.upper()) as ready:
-        apart = flying.Flying(craft, flown_mod, len(labels), port=args.port if emu else None)
-        try:
-            said = apart.first()
-        except RuntimeError as exc:
-            say('fail', 'rotors', str(exc))
-            apart.close()
-            return 1
-        ready()
-    origin = said[0]['origin']
-    if emu:
-        say('ok', 'rotors', '%s STM32H753 boards on Renode (%s), %s on the 63100'
-            % (word, origin.port, ', '.join(labels)))
-    else:
-        say('warn', 'rotors', banner or ('two stand-in boards on the pilot, %s and %s on the 63100'
-                                         % labels))
-    drawing = Ahead(gfx.__name__, 'render', waits=bool(args.frames), laid=True)
-    say('ok', 'drawing', drawing.name or 'a process of its own, dots')
+    booted = _boot_craft(craft, gfx, flown_mod, labels, word, args, banner)
+    if booted is None:
+        return 1
+    apart, drawing, said, origin, emu = booted
     playback, trace = Playback.steady(flying.blend), collections.deque()
     asked = collections.deque(maxlen=ASKED_STATES)
     held = {'epoch': None, 'shown': None, 'arrows': True, 'line': True, 'carried': True, 'see': 0}
@@ -360,10 +363,14 @@ def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, loo
         if now['epoch'] != held['shown']:
             held['shown'] = now['epoch']
             camera.update(reach=near_m, yaw=base_yaw, pitch=SIDE_PITCH, t=None)
+            chrome._TRAIL.clear()
         frame, rotors, flight = now['frame'], now['rotors'], now['flight']
         dt = 0.0 if camera['t'] is None else now['t'] - camera['t']
         camera['t'] = now['t']
         chased = now['lined']
+        if held.get('prev_chased') is not None and held['prev_chased'] != chased:
+            chrome._TRAIL.clear()
+        held['prev_chased'] = chased
         reach, centre = look_fn(camera, {'heading': now['heading']}, flight['row'], frame, chased, dt)
         width, height = size_of(board_view)
         gate = (flight['lap'] or {}).get('gate', 1) if chased else None

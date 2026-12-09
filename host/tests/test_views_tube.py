@@ -333,20 +333,20 @@ def test_nostromo_3d_reticle_overlays(report):
     cm0, (_mp0, _cp0, ws0) = gpu_motion.step_motion(still_pose, fine, m, centre, cam_yaw, 1.0, gate=2)
     cm_slow, (_mps, _cps, ws_slow) = gpu_motion.step_motion(slow_pose, fine, m, cen_slow, cam_yaw + 0.2, 1.033, gate=2)
     cm1, (mp1, cp1, ws1) = gpu_motion.step_motion(fast_pose, fine, m_pan, cen1, cam_yaw + 3.7, 1.066, gate=2)
-    # Camera cut (> CUT_DIST_M) must suppress shutter blur cleanly.
     cen_cut = (centre[0] + 12.0, centre[1], centre[2])
-    cm_cut, (_mpc, _cpc, ws_cut) = gpu_motion.step_motion(fast_pose, fine, m_pan, cen_cut, cam_yaw + 3.7, 1.099, gate=2)
-    # Static spectator flyby: craft crosses viewport rapidly -> craft blur active, static world stays sharp.
+    cm_cut, (_, _, ws_cut) = gpu_motion.step_motion(fast_pose, fine, m_pan, cen_cut, cam_yaw + 3.7, 1.099, gate=2)
+    gpu_motion.reset_motion()
+    gpu_motion.step_motion(still_pose, fine, m, centre, cam_yaw, 1.5, gate=None)
+    cm_sw, (_, _, ws_sw) = gpu_motion.step_motion(fast_pose, fine, m_pan, cen1, cam_yaw + 3.5, 1.533, gate=1)
     gpu_motion.reset_motion()
     gpu_motion.step_motion(still_pose, fine, m, centre, cam_yaw, 2.0, gate=None)
-    flyby_pose = dict(pose, at=(at[0] + 0.40 * rx, at[1], at[2] + 0.40 * rz), vel=(12.0 * rx, 0.0, 12.0 * rz))
-    cm_fly, (_mpf, _cpf, ws_fly) = gpu_motion.step_motion(flyby_pose, fine, m, centre, cam_yaw, 2.033, gate=None)
-    report.check('gpu_motion.step_motion is nonlinear and viewport-relative (quiet slow, sharp chase craft, flyby wake)',
+    flyby = dict(pose, at=(at[0] + 0.40 * rx, at[1], at[2] + 0.40 * rz), vel=(12.0 * rx, 0.0, 12.0 * rz))
+    cm_fly, (_, _, ws_fly) = gpu_motion.step_motion(flyby, fine, m, centre, cam_yaw, 2.033, gate=None)
+    report.check('gpu_motion.step_motion is nonlinear, viewport-relative, and suppresses mode-switch cuts',
                  cm0 is None and ws0 == 0.0 and cm_slow is None and ws_slow == 0.0
                  and cm1 is None and ws1 > 0.3 and cm_cut is None and ws_cut == 0.0
-                 and cm_fly is not None and ws_fly == 0.0,
-                 f'ws0={ws0:.2f} ws_slow={ws_slow:.2f} ws1={ws1:.2f} cm1={cm1} '
-                 f'ws_cut={ws_cut:.2f} cm_fly={cm_fly} ws_fly={ws_fly:.2f}')
+                 and cm_sw is None and ws_sw == 0.0 and cm_fly is not None and ws_fly == 0.0,
+                 f'{ws0:.2f} {ws_slow:.2f} {ws1:.2f} {cm1} {ws_cut:.2f} {ws_sw:.2f} {cm_fly} {ws_fly:.2f}')
 
     found_gpu = card.adapter()
     if found_gpu is not None:

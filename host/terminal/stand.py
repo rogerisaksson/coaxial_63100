@@ -215,8 +215,8 @@ def warm(stop=None):
                 crew = None
             if stale_c is not None and stale_c is not _STAGE.get('crew'):
                 stale_c.close()
-        # Defer heavy robot face/mesh warmup briefly on live menu so opening a page avoids GIL contention.
-        if stop is not None and stop.wait(1.5):
+        # Board stays on screen for BOARD_S (14 s); wait 10 s before heavy robot/quad mesh warmup so menu picks stay instant.
+        if stop is not None and stop.wait(10.0):
             return
         from coaxial.graphics import card, gpu
         found = card.adapter()

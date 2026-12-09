@@ -129,17 +129,17 @@ def wind_streaks(wind, clock, centre, reach, m, cam, vel=None, course=False):
     rel_speed = math.hypot(rx, ry, rz)
     if rel_speed < 0.75:
         return []
-    u = min(1.0, (rel_speed - 0.75) / 8.25)
-    intensity = u ** 1.85
-    box = max(6.4, (2.40 if course else 2.55) * float(reach))
+    u = min(1.0, (rel_speed - 0.75) / 5.25)
+    intensity = u ** 1.65
+    box = max(5.6, (2.05 if course else 2.15) * float(reach))
     half = 0.5 * box
-    box_y = max(3.8, 0.62 * box)
+    box_y = max(3.6, 0.62 * box)
     cx, cy, cz = float(centre[0]), float(centre[1]), float(centre[2])
     y_lo = max(0.30, cy - 0.5 * box_y)
     # Elongated aerodynamic streamlines (never short raindrop dashes).
-    length = min(2.60 if course else 2.00, 0.72 + (0.175 if course else 0.155) * rel_speed)
+    length = min(2.50 if course else 1.95, 0.72 + (0.185 if course else 0.165) * rel_speed)
     dx, dy, dz = rx / rel_speed * length, ry / rel_speed * length, rz / rel_speed * length
-    count = max(3, min(26, int(round(3 + 23 * (u ** 1.35)))))
+    count = max(4, min(30, int(round(4 + 26 * (u ** 1.20)))))
     t = float(clock)
     segs = []
     for su, sv, sw in _SEEDS[:count]:
@@ -153,7 +153,7 @@ def wind_streaks(wind, clock, centre, reach, m, cam, vel=None, course=False):
         return []
     dots = np.zeros((cam['height'], cam['width']), bool)
     dots[ys, xs] = True
-    gain = round((0.12 + (1.03 if course else 0.96) * intensity) * 16.0) / 16.0
+    gain = round((0.14 + (1.12 if course else 1.02) * intensity) * 16.0) / 16.0
     ink = tuple(min(255, int(c * gain)) for c in WIND_INK)
     return [(dots, ink)]
 

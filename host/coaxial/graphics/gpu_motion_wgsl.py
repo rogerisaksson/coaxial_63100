@@ -44,8 +44,8 @@ fn vs(@location(0) p: vec3<f32>, @location(1) col_kind: vec4<f32>,
     o.pos = vec4<f32>(cx, cy, cz, cw);
     o.col = col_kind.rgb;
     o.kind_depth = vec2<f32>(col_kind.w, cw);
-    // Dual-exponential CRT oscilloscope phosphor decay: fast beam flash + silky lingering tail.
-    o.weight = 0.55 * exp(-3.4 * frac) + 0.45 * exp(-1.05 * frac);
+    // Fast exponential CRT oscilloscope phosphor decay: crisp edge wake, rapid clean falloff.
+    o.weight = exp(-4.8 * frac);
     return o;
 }
 
@@ -124,18 +124,18 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
                     let q = clamp(p + vec2<i32>(round(v * t)), vec2<i32>(0, 0), dims - vec2<i32>(1, 1));
                     if (textureLoad(craft_depth, q, 0).x > 0.0) {
                         let cq = textureLoad(craft_colour, q, 0);
-                        let w = 0.55 * exp(-3.4 * t) + 0.45 * exp(-1.05 * t);
+                        let w = exp(-4.6 * t);
                         slin = slin + (cq.rgb * cq.rgb) * w;
                         sw = sw + w;
                     }
                 }
-                if (sw > 0.045) {
-                    let dens = (1.0 - exp(-1.55 * sw)) * c_gain;
-                    let sc = pow(dens, 0.90) - g * 0.88;
-                    if (dens > 0.13 && sc > 0.0) {
+                if (sw > 0.04) {
+                    let dens = (1.0 - exp(-1.35 * sw)) * c_gain * 0.85;
+                    let sc = pow(dens, 0.92) - g * 0.90;
+                    if (dens > 0.14 && sc > 0.0) {
                         peak_d = max(peak_d, dens);
                         let true_c = sqrt(slin / max(sw, 1e-5));
-                        let gain = (0.30 + 0.30 * c_gain) + 0.36 * dens;
+                        let gain = (0.20 + 0.44 * pow(dens, 0.70)) * (0.50 + 0.50 * c_gain);
                         let lit_c = min(vec3<f32>(1.0), true_c * gain);
                         let k = u32(dy * 2 + dx);
                         if (sc > b1_sc) {
@@ -172,14 +172,15 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
             for (var dx = 0; dx < 2; dx = dx + 1) {
                 let p = vec2<i32>(x0 + dx, y0 + dy);
                 let ac = textureLoad(accum_tex, p, 0);
-                if (ac.a > 0.045) {
-                    let dens = (1.0 - exp(-1.9 * ac.a)) * w_gain;
+                if (ac.a > 0.04) {
+                    let norm_e = clamp(ac.a / 2.2, 0.0, 1.0);
+                    let dens = (1.0 - exp(-1.25 * ac.a)) * w_gain * 0.82;
                     let g = sto_grain(p, f_id + 13.0);
-                    let sc = pow(dens, 0.92) - g * 0.88;
+                    let sc = pow(dens, 0.94) - g * 0.90;
                     if (dens > 0.15 && sc > 0.0) {
                         peak_d = max(peak_d, dens);
                         let true_col = ac.rgb / max(ac.a, 1e-5);
-                        let fade = (0.28 + 0.30 * w_gain) + 0.38 * dens;
+                        let fade = (0.18 + 0.42 * pow(norm_e, 0.65)) * (0.45 + 0.55 * w_gain);
                         let lit_c = true_col * fade;
                         let k = u32(dy * 2 + dx);
                         if (sc > b1_sc) {

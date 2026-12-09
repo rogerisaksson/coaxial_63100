@@ -21,7 +21,9 @@ MAX_VB_CACHE = 16
 #: Camera-cut guards, craft streak clamp (dots), and valid frame-delta bounds.
 CUT_DIST_M = 3.5
 CUT_YAW_DEG = 35.0
-MAX_CRAFT_VEL_PX = 14.0
+CUT_M_NORM = 0.42
+CUT_SCALE_FRAC = 0.18
+MAX_CRAFT_VEL_PX = 9.5
 MIN_DT_S = 0.004
 MAX_DT_S = 0.30
 
@@ -246,8 +248,8 @@ class WorldBlur:
                     ]).astype(np.float32)
                     self.device.queue.write_buffer(self.uniform, 0, u_data)
                 self._frame_id = (self._frame_id + 1) & 1023
-                c_gain = min(1.0, max(0.0, (v_len - 1.5) / 7.5)) ** 1.35 if has_craft else 0.0
-                w_gain = min(1.0, max(0.0, float(shutter))) ** 0.85 if has_world else 0.0
+                c_gain = min(1.0, max(0.0, (v_len - 1.5) / 6.0)) ** 1.35 if has_craft else 0.0
+                w_gain = min(1.0, max(0.0, float(shutter) / 0.78)) ** 0.85 if has_world else 0.0
                 self.device.queue.write_buffer(
                     self.craft_u, 0,
                     np.array([vx_px, vy_px, 1.0 if has_craft else 0.0, 1.0 if has_world else 0.0,
@@ -322,6 +324,8 @@ def step_motion(pose, cam, m, centre, yaw: float, clock: float, gate=None):
     m_arr = np.asarray(m, float).ravel()
     c_arr = np.asarray(centre, float).ravel()
     cam_snap = dict(cam) if cam is not None else None
+    chased = gate is not None
+    scale = float(cam['scale']) if cam is not None and 'scale' in cam else 0.0
     t = float(clock)
 
     prev = _STATE.get('last')
@@ -330,12 +334,15 @@ def step_motion(pose, cam, m, centre, yaw: float, clock: float, gate=None):
 
     if prev is not None:
         dt = t - prev['t']
-        if MIN_DT_S < dt < MAX_DT_S:
+        if MIN_DT_S < dt < MAX_DT_S and prev.get('chased') == chased:
             dyaw = ((float(yaw) - prev['yaw'] + 180.0) % 360.0 - 180.0)
             dyaw_s = abs(dyaw) / dt
             dc = c_arr - prev['centre']
             c_dist = float(np.linalg.norm(dc))
-            if c_dist <= CUT_DIST_M and abs(dyaw) <= CUT_YAW_DEG:
+            m_jump = float(np.linalg.norm(m_arr - prev['m']))
+            prev_scale = prev.get('scale', 0.0)
+            scale_cut = prev_scale > 0.0 and scale > 0.0 and abs(scale / prev_scale - 1.0) > CUT_SCALE_FRAC
+            if c_dist <= CUT_DIST_M and abs(dyaw) <= CUT_YAW_DEG and m_jump <= CUT_M_NORM and not scale_cut:
                 cam_speed = c_dist / dt
                 # Nonlinear world motion blur driven purely by camera motion relative to the world.
                 w_drive = min(1.0, max(
@@ -344,13 +351,13 @@ def step_motion(pose, cam, m, centre, yaw: float, clock: float, gate=None):
                 ))
                 w_nl = w_drive ** 2.2
                 if w_nl >= 0.025:
-                    exposure = min(1.0, 0.25 + 0.75 * w_nl)
+                    exposure = min(0.82, 0.22 + 0.60 * w_nl)
                     m_prev = m_arr + (prev['m'] - m_arr) * exposure
                     c_prev = c_arr + (prev['centre'] - c_arr) * exposure
-                    world_shutter = min(1.0, w_nl)
+                    world_shutter = min(0.78, 0.78 * w_nl)
 
                 # Nonlinear craft motion blur driven strictly by viewport-relative pixel motion (never in chase cam).
-                if gate is None and cam_snap is not None and prev['cam'] is not None:
+                if not chased and cam_snap is not None and prev['cam'] is not None:
                     sx_n, sy_n, sw_n = project(at[None, :], m_arr, cam_snap, c_arr)
                     sx_p, sy_p, sw_p = project(prev['at'][None, :], prev['m'], prev['cam'], prev['centre'])
                     if sw_n[0] > 0.0 and sw_p[0] > 0.0:
@@ -361,13 +368,13 @@ def step_motion(pose, cam, m, centre, yaw: float, clock: float, gate=None):
                         c_drive = min(1.0, max(0.0, (scr_rate - 42.0) / 180.0))
                         c_nl = c_drive ** 2.2
                         if 1.4 <= scr_mag <= 30.0 and c_nl >= 0.03:
-                            target_len = min(MAX_CRAFT_VEL_PX, scr_mag * (0.55 + 0.95 * c_nl))
+                            target_len = min(MAX_CRAFT_VEL_PX, scr_mag * (0.45 + 0.70 * c_nl))
                             if target_len >= 1.5:
                                 craft_vel = (dvx / scr_mag * target_len, dvy / scr_mag * target_len)
 
     _STATE['last'] = {
         't': t, 'm': m_arr.copy(), 'centre': c_arr.copy(), 'yaw': float(yaw),
-        'at': at.copy(), 'cam': cam_snap,
+        'at': at.copy(), 'cam': cam_snap, 'chased': chased, 'scale': scale,
     }
     return craft_vel, (m_prev, c_prev, world_shutter)
 
@@ -379,6 +386,23 @@ def mask_vacated(depth, floor, scenery_props):
     if scenery_props:
         np.logical_or(occ_px, scenery_props[0][0], out=occ_px)
     return _cell_occ(occ_px)
+
+
+def warm_craft(render_fn, rotor_count, lit=None):
+    """Pre-warm GPU rasterizer, motion-blur shaders, cffi types, craft mesh, and scenery off the frame loop."""
+    pose = {'at': (0.0, 2.0, 0.0), 'turn': ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
+            'vel': (0.0, 0.0, 0.0), 'h': 2.0, 'controls': (0.0, 0.0, 0.0, 0.0)}
+    world_blur_for(lit)
+    render_fn(pose, [(0.0, 200.0, 35.0, 32.0, 28.0)] * rotor_count, 16, 8, lit=lit, world=True, gate=1, clock=0.0)
+    reset_motion()
+
+
+def warm_gynoid(render_fn, lit=None):
+    """Pre-warm humanoid meshes, face hull, and GPU/cffi pipelines inside `Ahead.serve`."""
+    from coaxial.graphics import likeness
+    from machine.body import figure
+    render_fn(figure.stand(), 16, 8, lit=lit, like=likeness.FOUND, own_head=True, built=True,
+              root=((0.0, figure.standing(), 0.0), figure.IDENT))
 
 
 def reset_motion():

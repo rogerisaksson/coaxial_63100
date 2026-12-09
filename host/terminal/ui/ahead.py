@@ -26,6 +26,7 @@ nothing it draws or warms may start a pool or a process crew (`coaxial.draw.ease
 itself).
 """
 import importlib
+import inspect
 import os
 import queue
 import sys
@@ -74,7 +75,15 @@ def serve(asks, drawn, module, function, lay=False):
             found = card.adapter()
             drawer = importlib.import_module(module)
             render = getattr(drawer, function)
-            getattr(drawer, 'warm', lambda: None)()
+            warm_fn = getattr(drawer, 'warm', None)
+            if warm_fn is not None:
+                if inspect.signature(warm_fn).parameters:
+                    warm_fn(_lit(held, found) if found is not None else None)
+                else:
+                    warm_fn()
+            elif module == 'coaxial.graphics.gynoid':
+                from coaxial.graphics.gpu_motion import warm_gynoid
+                warm_gynoid(render, _lit(held, found) if found is not None else None)
             drawn.put(('ready', found.info.get('device', 'GPU') if found is not None else None))
             while True:
                 ask = asks.get()

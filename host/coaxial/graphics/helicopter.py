@@ -283,3 +283,9 @@ def render(pose, rotors, width, height, yaw=30.0, pitch=18.0, reach=REACH, centr
                         colour, lit, world, gate, thrusts, line_, inset, see, lens, _posed, _discs,
                         lambda p, t, m, c, ctr: force_arrows(p, t, ARROWS, m, c, ctr), field,
                         wind=wind, clock=clock)
+
+
+def warm(lit=None):
+    """Warm helicopter mesh, scenery, and GPU/cffi pipelines inside `Ahead.serve`."""
+    from coaxial.graphics.gpu_motion import warm_craft
+    warm_craft(render, 2, lit)

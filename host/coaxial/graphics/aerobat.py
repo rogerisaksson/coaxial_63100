@@ -403,3 +403,9 @@ def render(pose, rotors, width, height, yaw=30.0, pitch=18.0, reach=REACH, centr
                         lambda p, t, m, c, ctr: force_arrows(p, t, ARROWS, m, c, ctr),
                         course_mod=field, wind=wind, clock=clock)
 
+
+def warm(lit=None):
+    """Warm aerobat mesh, scenery, and GPU/cffi pipelines inside `Ahead.serve`."""
+    from coaxial.graphics.gpu_motion import warm_craft
+    warm_craft(render, 2, lit)
+
