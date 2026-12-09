@@ -212,3 +212,11 @@ and `ids` behind so later observations in the same look matched the new thing
 as the evicted one. Resetting all slot attributes in `evicted_update` keeps a
 newly claimed slot met as its own kind and geometry on a full map
 (`test_registry.py`, C and numpy bit-exact).
+
+Undamped Gauss-Newton in `machine.eyes.ground.Mosaic.fixed` could step with a
+negative photometric gain (inverted brightness) or leap off the mosaic edge,
+dropping overlap and fit while stamping shifted voxels into `voxels.Map` and
+poisoning the floor mosaic. Requiring positive photometric gain, half-overlap
+preservation and monotone `fit` backtracking in `Mosaic.fixed` prevents those
+divergent steps and holds the lodge bed's long-side dock within 0.044 m of the
+true face (`test_docks.py`).

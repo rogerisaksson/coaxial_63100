@@ -212,6 +212,22 @@ class Mosaic:
         dv = ((m01 - m00) * (1 - fu) + (m11 - m10) * fu) / self.cell
         return m, du, dv, ok
 
+    def _fit(self, mean, told, w, g, e, pose):
+        """(q, du, dv, ok, n_ok, gain, r, fit) of floor points `w` at `pose` (theta, dx, dz), None under 4."""
+        q = _turned(w, pose[0])
+        m, du, dv, ok = self._sampled(mean, told, e[[0, 2]] + q + pose[1:])
+        n_ok = int(ok.sum())
+        if n_ok < 4:
+            return None
+        # the look's grey against the robot's mosaic's, scaled and shifted by its light: least squares in
+        # closed form
+        mo, go = m[ok], g[ok]
+        dm, dg = mo - mo.sum() / len(mo), go - go.sum() / len(go)
+        gain = float(dm @ dg) / max(float(dm @ dm), 1e-300)
+        r = dg - gain * dm
+        fit = 1.0 - float(r @ r) / max(float(dg @ dg), 1e-12)
+        return q, du, dv, ok, n_ok, gain, r, fit
+
     def fixed(self, xyz, grey, eye):
         """(fix (4,), its information (4, 4), its grey's fit): the turn about up through `eye`, rad, and the
         shift along x, y, z, m, that lays a look's floor - points `xyz` (n, 3) in the robot's estimate's
@@ -230,19 +246,16 @@ class Mosaic:
             return np.zeros(4), info, math.nan
         p, g, e = xyz[on], grey[on], np.asarray(eye, float)
         w = p[:, [0, 2]] - e[[0, 2]]
+        fit = math.nan
         for mean, told in self._kept():
+            cur = self._fit(mean, told, w, g, e, fix[[0, 1, 3]])
+            if cur is None:
+                return np.zeros(4), np.zeros((4, 4)), math.nan
+            ok_min = max(4, cur[4] // 2)
             for _ in range(ROUNDS):
-                q = _turned(w, fix[0])
-                m, du, dv, ok = self._sampled(mean, told, e[[0, 2]] + q + fix[[1, 3]])
-                if ok.sum() < 4:
+                q, du, dv, ok, _n_ok, gain, r, fit = cur
+                if gain <= 0.0:
                     return np.zeros(4), np.zeros((4, 4)), math.nan
-                # the look's grey against the robot's mosaic's, scaled and shifted by its light: least squares in
-                # closed form
-                mo, go = m[ok], g[ok]
-                dm, dg = mo - mo.sum() / len(mo), go - go.sum() / len(go)
-                gain = float(dm @ dg) / max(float(dm @ dm), 1e-300)
-                r = dg - gain * dm
-                fit = 1.0 - float(r @ r) / max(float(dg @ dg), 1e-12)
                 s_r = _scale(r)
                 wgt = _huber(r, s_r) / (s_r * s_r)
                 qo, duo, dvo = q[ok], du[ok], dv[ok]
@@ -253,10 +266,18 @@ class Mosaic:
                 lam, U = np.linalg.eigh(Jw.T @ J / np.outer(scale, scale))
                 U, lam = U[:, lam > self.finest], lam[lam > self.finest]
                 step = -U @ ((U.T @ (Jw.T @ r / scale)) / lam) / scale
-                fix[[0, 1, 3]] += step
                 # told no finer than the robot's mosaic's cell (`finest`): its points' errors within a look are one
                 # look's, not each their own - their sum's information said 1-4 mm
                 info[np.ix_([0, 1, 3], [0, 1, 3])] = np.outer(scale, scale) * self.finest * (U @ U.T)
+                accepted = False
+                for alpha in (1.0, 0.5, 0.25):
+                    cand = fix[[0, 1, 3]] + alpha * step
+                    nxt = self._fit(mean, told, w, g, e, cand)
+                    if nxt is not None and nxt[4] >= ok_min and nxt[5] > 0.0 and nxt[7] >= fit:
+                        fix[[0, 1, 3]], cur, fit, accepted = cand, nxt, nxt[7], True
+                        break
+                if not accepted:
+                    break
         # up again where they lie laid along the robot's floor
         fix[2], info[2, 2] = self._up(laid(p, e, np.array([fix[0], fix[1], 0.0, fix[3]])))
         return fix, info, fit

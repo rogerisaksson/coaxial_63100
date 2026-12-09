@@ -85,8 +85,47 @@ def test_the_bed_offers_its_long_side_and_its_foot_on_the_robots_eyes(report, _c
     _check(report, True, 'on the robot\'s eyes')
 
 
+def test_the_robots_floor_mosaic_holds_gain_and_descent(report, _c=None):
+    """The robot's floor mosaic (`machine.eyes.ground.Mosaic`): a shifted and turned speckled look recovers its
+    pose; an inverted-grey look with negative photometric gain returns zero fix and zero information rather than
+    diverging; an edge-shifted uncorrelated look never steps into worse fit or off half its overlap."""
+    import math
+    import numpy as np
+    from machine.eyes import ground
+    rng = np.random.default_rng(63100)
+    mosaic = ground.Mosaic(0.01)
+    gx, gz = np.meshgrid(np.linspace(-0.8, 0.8, 120), np.linspace(0.6, 2.2, 120))
+    pts = np.column_stack([gx.ravel(), np.zeros(gx.size), gz.ravel()])
+    base = 0.5 + 0.25 * np.sin(9.0 * pts[:, 0]) * np.cos(7.0 * pts[:, 2]) + 0.15 * np.cos(13.0 * pts[:, 0] + 5.0 * pts[:, 2])
+    for _ in range(ground.HITS):
+        mosaic.add(pts, base)
+    eye = np.array([0.0, 1.5, 0.0])
+    want = np.array([0.03, -0.025, 0.0, 0.02])
+    moved = ground.laid(pts, eye, -want)
+    fix, info, fit = mosaic.fixed(moved, 1.1 * base + 0.05, eye)
+    err = np.abs(fix - want)
+    report.check('a shifted and turned speckled look recovers its pose on the mosaic',
+                 err[0] < 0.005 and err[1] < 0.005 and err[3] < 0.005 and fit > 0.9,
+                 'fix %s want %s fit %.3f' % (np.round(fix, 4).tolist(), want.tolist(), fit))
+    inv_fix, inv_info, inv_fit = mosaic.fixed(pts, 1.0 - base, eye)
+    report.check('an inverted-grey look (negative gain) returns zero fix and zero information',
+                 np.all(inv_fix == 0.0) and np.all(inv_info == 0.0) and math.isnan(inv_fit),
+                 'fix %s fit %s' % (inv_fix.tolist(), inv_fit))
+    edge = np.column_stack([np.linspace(0.45, 0.95, 400), np.zeros(400), np.linspace(1.7, 2.3, 400)])
+    noise = rng.uniform(0.1, 0.9, len(edge))
+    efix, _einfo, efit = mosaic.fixed(edge, noise, eye)
+    kept = mosaic._kept()[-1]
+    e_ok0 = mosaic._fit(kept[0], kept[1], edge[:, [0, 2]] - eye[[0, 2]], noise, eye, np.zeros(3))
+    e_ok1 = mosaic._fit(kept[0], kept[1], edge[:, [0, 2]] - eye[[0, 2]], noise, eye, efix[[0, 1, 3]])
+    report.check('an edge uncorrelated look never steps into worse fit or below half overlap',
+                 (math.isnan(efit) and np.all(efix == 0.0))
+                 or (e_ok0 is not None and e_ok1 is not None and e_ok1[4] >= max(4, e_ok0[4] // 2) and e_ok1[5] > 0.0 and e_ok1[7] >= e_ok0[7] - 1e-12),
+                 'fix %s fit %s' % (np.round(efix, 4).tolist(), efit))
+
+
 ROSTER = (test_the_bed_offers_its_long_side_and_its_foot_on_the_worlds_boxes,
-          test_the_bed_offers_its_long_side_and_its_foot_on_the_robots_eyes)
+          test_the_bed_offers_its_long_side_and_its_foot_on_the_robots_eyes,
+          test_the_robots_floor_mosaic_holds_gain_and_descent)
 
 
 def main(argv=None):
