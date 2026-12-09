@@ -16,6 +16,8 @@ struct U {
     centre: vec4<f32>,
     key: vec4<f32>,
     fill: vec4<f32>,
+    mp0: vec4<f32>, mp1: vec4<f32>, mp2: vec4<f32>,
+    cprev: vec4<f32>,
 };
 @group(0) @binding(0) var<uniform> u: U;
 
@@ -29,16 +31,26 @@ struct VOut {
 
 @vertex
 fn vs(@location(0) p: vec3<f32>, @location(1) n: vec3<f32>, @location(2) uv: vec2<f32>,
-      @location(3) material: u32, @builtin(instance_index) s: u32) -> VOut {
+      @location(3) material: u32, @location(4) p_prev: vec3<f32>,
+      @builtin(instance_index) s: u32) -> VOut {
     let su = (s >> 2u) & 3u;
     let sv = s & 3u;
     let ro = vec2<f32>((f32(2u * (4u * su + sv)) - 15.0) / 32.0,
                        (f32(2u * (4u * sv + (3u - su))) - 15.0) / 32.0);
     let off = select(vec2<f32>(0.0, 0.0), ro, u.cam2.w > 0.5);
-    let q = p - u.centre.xyz;
-    let tx = dot(u.m0.xyz, q);
-    let ty = dot(u.m1.xyz, q);
-    let tz = dot(u.m2.xyz, q);
+    var t_ord = array<f32, 16>(
+        0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0,
+        3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+    let tau = select(0.0, (t_ord[s & 15u] / 15.0) * u.cprev.w, u.cam2.w > 0.5);
+    let pt = mix(p, p_prev, tau);
+    let ct = mix(u.centre.xyz, u.cprev.xyz, tau);
+    let rm0 = mix(u.m0.xyz, u.mp0.xyz, tau);
+    let rm1 = mix(u.m1.xyz, u.mp1.xyz, tau);
+    let rm2 = mix(u.m2.xyz, u.mp2.xyz, tau);
+    let q = pt - ct;
+    let tx = dot(rm0, q);
+    let ty = dot(rm1, q);
+    let tz = dot(rm2, q);
     let w = 1.0 / (u.cam2.x - tz);
     let under = 1.0 / (u.cam2.x - tz + select(0.0, u.near.z, (material & 67108864u) != 0u));
     let sx = u.cam.x + u.cam.z * w * tx;
@@ -48,7 +60,7 @@ fn vs(@location(0) p: vec3<f32>, @location(1) n: vec3<f32>, @location(2) uv: vec
                       1.0 - (sy - off.y + 0.5) / u.cam2.z * 2.0,
                       clamp((u.near.x - under) * u.near.y, 0.0, 1.0), 1.0);
     o.ooz = w;
-    o.n = vec3<f32>(dot(u.m0.xyz, n), dot(u.m1.xyz, n), dot(u.m2.xyz, n));
+    o.n = vec3<f32>(dot(rm0, n), dot(rm1, n), dot(rm2, n));
     o.uv = uv;
     o.material = material;
     return o;
@@ -212,13 +224,21 @@ def _destroy(*items):
 def _release_lit(state):
     """Destroy a LitRaster's GPU buffers and textures once, at close() or GC/exit."""
     with state[3]:
-        uniform, mesh, targets, _lock = state
+        uniform, mesh, targets, _lock, prev_buf, extras = state
+        for extra in extras:
+            if hasattr(extra, 'close'):
+                try:
+                    extra.close()
+                except Exception:
+                    pass
+        extras.clear()
         for old in targets.values():
             _destroy(*old)
         targets.clear()
         buffers, indices, _count = mesh
-        _destroy(*buffers, indices)
+        _destroy(*buffers, indices, prev_buf)
         state[1] = ((), None, 0)
+        state[4] = None
         if uniform is not None:
             state[0] = None
             _destroy(uniform)
@@ -244,11 +264,12 @@ class LitRaster:
             'binding': 0, 'visibility': wgpu.ShaderStage.VERTEX | wgpu.ShaderStage.FRAGMENT,
             'buffer': {'type': wgpu.BufferBindingType.uniform}}])
         self.uniform = device.create_buffer(
-            size=144, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
+            size=208, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
         self.group = device.create_bind_group(layout=layout, entries=[{
-            'binding': 0, 'resource': {'buffer': self.uniform, 'offset': 0, 'size': 144}}])
+            'binding': 0, 'resource': {'buffer': self.uniform, 'offset': 0, 'size': 208}}])
         attrs = ((wgpu.VertexFormat.float32x3, 12), (wgpu.VertexFormat.float32x3, 12),
-                 (wgpu.VertexFormat.float32x2, 8), (wgpu.VertexFormat.uint32, 4))
+                 (wgpu.VertexFormat.float32x2, 8), (wgpu.VertexFormat.uint32, 4),
+                 (wgpu.VertexFormat.float32x3, 12))
         self.pipeline = device.create_render_pipeline(
             layout=device.create_pipeline_layout(bind_group_layouts=[layout]),
             vertex={'module': shader, 'entry_point': 'vs', 'buffers': [
@@ -282,8 +303,27 @@ class LitRaster:
         self._mesh: tuple = ((), None, 0)
         self._targets: dict = {}
         self._lock = threading.RLock()
-        self._state: list = [self.uniform, self._mesh, self._targets, self._lock]
+        self._extras: list = []
+        self._state: list = [self.uniform, self._mesh, self._targets, self._lock, None, self._extras]
         self._finalizer = weakref.finalize(self, _release_lit, self._state)
+
+    def attach(self, resource):
+        """Register a device-sharing GPU helper so `close()` releases it cleanly alongside `LitRaster`."""
+        with self._lock:
+            self._extras.append(resource)
+        return resource
+
+    def _upload_prev(self, pos_prev):
+        import wgpu
+        buf = self._state[4]
+        if buf is None or buf.size != pos_prev.nbytes:
+            old = buf
+            buf = self.device.create_buffer(
+                size=pos_prev.nbytes, usage=wgpu.BufferUsage.VERTEX | wgpu.BufferUsage.COPY_DST)
+            self._state[4] = buf
+            _destroy(old)
+        self.device.queue.write_buffer(buf, 0, pos_prev)
+        return buf
 
     def _upload(self, arrays, index):
         import wgpu
@@ -353,9 +393,11 @@ class LitRaster:
         return False
 
     def raster(self, positions, normals, uv, material, index, m, cam, centre, reach,
-               key=KEY, fill=FILL, fsaa=None):
+               key=KEY, fill=FILL, fsaa=None, motion=None):
         """`(depth, colour)`: `(height, width)` f32 `ooz` (0 uncovered) and `(height, width, 4)` u8
-        RGB plus sub-dot coverage/screen byte, rendered at 16-rooks FSAA when `fsaa` is True."""
+        RGB plus sub-dot coverage/screen byte, rendered at 16-rooks FSAA when `fsaa` is True.
+        Optional `motion = (pos_prev, m_prev, centre_prev, shutter)` enables true 16-sample
+        spatio-temporal shutter motion blur directly inside the GPU super-sampling pass."""
         import wgpu
         from coaxial.model.blocks import numpy as np
         use_fsaa = self.fsaa if fsaa is None else bool(fsaa)
@@ -378,14 +420,29 @@ class LitRaster:
             if self._state[0] is None:
                 raise RigError('the lit raster is closed')
             mf = tuple(np.asarray(m, float).ravel())
+            prev_c = None
+            mpf, cprev, shutter = mf, list(centre), 0.0
+            if motion is not None and use_fsaa:
+                p_prev, m_prev, cen_prev, sh = motion
+                sh_f = float(sh)
+                if sh_f > 0.0 and p_prev is not None:
+                    p_arr = np.ascontiguousarray(p_prev, np.float32).reshape(-1, 3)
+                    if p_arr.shape == pos_c.shape:
+                        prev_c = p_arr
+                        mpf = tuple(np.asarray(m_prev, float).ravel())
+                        cprev = list(cen_prev)
+                        shutter = max(0.0, min(1.0, sh_f))
             self.device.queue.write_buffer(self.uniform, 0, np.concatenate([
                 np.asarray(mf[0:3] + (0.0,) + mf[3:6] + (0.0,) + mf[6:9] + (0.0,)),
                 [cam['cx'], cam['cy'], cam['scale'], cam.get('aspect', 0.5),
                  distance, width, height, 1.0 if use_fsaa else 0.0,
                  near, 1.0 / max(1e-6, near - far), LAYER_M, 0.0],
-                list(centre) + [0.0], list(unit(key)) + [0.0], list(unit(fill)) + [GLOSS]])
+                list(centre) + [0.0], list(unit(key)) + [0.0], list(unit(fill)) + [GLOSS],
+                np.asarray(mpf[0:3] + (0.0,) + mpf[3:6] + (0.0,) + mpf[6:9] + (0.0,)),
+                list(cprev) + [shutter]])
                 .astype(np.float32))
             buffers, indices, count = self._upload([pos_c, nrm_c, uv_c, mat_c], idx_c)
+            prev_buf = self._upload_prev(prev_c) if prev_c is not None else buffers[0]
             depth_t, colour_t, z_t, depth_hi, colour_hi, res_group = self._targets_for(
                 width, height, use_fsaa)
             encoder = self.device.create_command_encoder()
@@ -406,6 +463,7 @@ class LitRaster:
             rp.set_bind_group(0, self.group)
             for k, buffer in enumerate(buffers):
                 rp.set_vertex_buffer(k, buffer)
+            rp.set_vertex_buffer(4, prev_buf)
             rp.set_index_buffer(indices, wgpu.IndexFormat.uint32)
             if use_fsaa:
                 for s in range(16):

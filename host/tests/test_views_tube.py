@@ -305,52 +305,50 @@ def test_nostromo_3d_reticle_overlays(report):
                  g_fast != g_still and len(g_fast) == len(g_still),
                  f'still={len(g_still)} fast={len(g_fast)}')
 
-    # 3-frame CRT phosphor craft afterglow + 2-frame scenery motion blur + sparse foreground floor echo.
-    from coaxial.graphics import scenery
+    # GPU camera-shutter motion blur state & hardware pipeline verification.
+    from coaxial.graphics import card, gpu, gpu_motion
     from coaxial.model.blocks import numpy as np
-    fl0 = scenery.ground(m, fine, centre)
-    sc0 = scenery.props(m, fine, centre, 2, False, grounds)
-    m_pan = shapes.view(cam_yaw + 4.0, 8.0)
-    fl1 = scenery.ground(m_pan, fine, centre)
-    sc1 = scenery.props(m_pan, fine, centre, 2, False, grounds)
-    d_a = np.zeros((int(fine['height']), int(fine['width'])), float)
-    d_b = np.zeros_like(d_a)
-    d_a[30:42, 40:56] = 1.0
-    d_b[30:42, 44:60] = 1.0
-    at1 = (at[0] + 0.45 * fx, at[1] + 0.15, at[2] + 0.45 * fz)
-    at2 = (at[0] + 0.90 * fx, at[1] + 0.30, at[2] + 0.90 * fz)
+    pts0 = np.array([[0.0, 0.0, 0.0], [0.4, 0.0, 0.0], [0.0, 0.4, 0.0]], np.float32)
+    pts1 = pts0 + np.array([0.25 * fx, 0.08, 0.25 * fz], np.float32)
     still_pose = dict(pose, at=at, vel=(0.0, 0.0, 0.0))
-    stunt1 = dict(pose, at=at1, vel=(11.0 * fx, 1.5, 11.0 * fz),
-                  turn=((0.0, -1.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0)))
-    stunt2 = dict(pose, at=at2, vel=(11.0 * fx, 1.5, 11.0 * fz),
-                  turn=((-1.0, 0.0, 0.0), (0.0, -1.0, 0.0), (0.0, 0.0, 1.0)))
-    reticle._MOTION['t'] = None
-    sm_still = reticle.motion_smear(d_a, fl0, sc0, still_pose, cam_yaw, 1.0, gate=2, m=m, cam=fine, centre=centre)
-    sm_stunt1 = reticle.motion_smear(d_b, fl1, sc1, stunt1, cam_yaw + 4.0, 1.033, gate=2, m=m_pan, cam=fine, centre=centre)
-    sm_stunt2 = reticle.motion_smear(d_a, fl0, sc0, stunt2, cam_yaw + 8.0, 1.066, gate=2, m=m, cam=fine, centre=centre)
-    report.check('motion_smear produces connected craft blur and scenery/floor motion blur',
-                 not sm_still and len(sm_stunt1) >= 2 and len(sm_stunt2) >= 3,
-                 f'still={len(sm_still)} s1={len(sm_stunt1)} s2={len(sm_stunt2)}')
+    fast_pose = dict(pose, at=(at[0] + 0.35 * fx, at[1] + 0.08, at[2] + 0.35 * fz),
+                     vel=(10.5 * fx, 1.5, 10.5 * fz),
+                     turn=((0.0, -1.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0)))
+    m_pan = shapes.view(cam_yaw + 3.5, 8.0)
+    cen1 = (centre[0] + 0.35 * fx, centre[1], centre[2] + 0.35 * fz)
+    gpu_motion.reset_motion()
+    cm0, (_mp0, _cp0, ws0) = gpu_motion.step_motion(still_pose, pts0, m, centre, cam_yaw, 1.0, gate=2)
+    cm1, (mp1, cp1, ws1) = gpu_motion.step_motion(fast_pose, pts1, m_pan, cen1, cam_yaw + 3.5, 1.033, gate=2)
+    # Camera cut (> CUT_DIST_M) must suppress shutter blur cleanly.
+    cen_cut = (centre[0] + 12.0, centre[1], centre[2])
+    cm_cut, (_mpc, _cpc, ws_cut) = gpu_motion.step_motion(fast_pose, pts1, m_pan, cen_cut, cam_yaw + 3.5, 1.066, gate=2)
+    report.check('gpu_motion.step_motion drives craft/world shutter on motion and suppresses camera cuts',
+                 cm0 is None and ws0 == 0.0 and cm1 is not None and ws1 > 0.3
+                 and cm_cut is None and ws_cut == 0.0,
+                 f'ws0={ws0:.2f} ws1={ws1:.2f} cm1={cm1 is not None} ws_cut={ws_cut:.2f}')
 
-    # Chase-camera continuous blur: even when craft stays at identical screen pixels while advancing in 3D,
-    # projecting prior world `at` into the moved camera streams connected blur behind the craft without splitting.
-    at_next = (at[0] + 0.5 * fx, at[1], at[2] + 0.5 * fz)
-    cen_next = (centre[0] + 0.5 * fx, centre[1], centre[2] + 0.5 * fz)
-    chase0 = dict(pose, at=at, vel=(10.0 * fx, 0.0, 10.0 * fz))
-    chase1 = dict(pose, at=at_next, vel=(10.0 * fx, 0.0, 10.0 * fz))
-    empty_fl = np.zeros_like(fl0)
-    reticle._MOTION['t'] = None
-    reticle.motion_smear(d_a, empty_fl, (), chase0, cam_yaw, 2.0, gate=2, m=m, cam=fine, centre=centre)
-    sm_chase = reticle.motion_smear(d_a, empty_fl, (), chase1, cam_yaw, 2.033, gate=2, m=m, cam=fine, centre=cen_next)
-    # Disjoint prior craft silhouette with zero world displacement never detaches into a twin ghost.
-    d_far = np.zeros_like(d_a)
-    d_far[30:42, 96:112] = 1.0
-    reticle._MOTION['t'] = None
-    reticle.motion_smear(d_a, empty_fl, (), chase0, cam_yaw, 3.0, gate=2, m=m, cam=fine, centre=centre)
-    sm_jump = reticle.motion_smear(d_far, empty_fl, (), stunt1 | {'at': at}, cam_yaw, 3.033, gate=2, m=m, cam=fine, centre=centre)
-    report.check('motion_smear emits connected chase-cam blur and never spawns a detached twin craft',
-                 len(sm_chase) >= 1 and int(sm_chase[-1][0].sum()) > 0 and not sm_jump,
-                 f'chase_layers={len(sm_chase)} jump={len(sm_jump)}')
+    found_gpu = card.adapter()
+    if found_gpu is not None:
+        with gpu.LitRaster(found=found_gpu) as lr:
+            wb = gpu_motion.world_blur_for(lr)
+            assert wb is not None
+            wp_still = wb.render(m_pan, cen1, m_pan, cen1, fine, 80, 28, gate=2, line_=False,
+                                 field=grounds, shutter=0.0)
+            wp_blur = wb.render(m_pan, cen1, mp1, cp1, fine, 80, 28, gate=2, line_=False,
+                                field=grounds, shutter=ws1)
+            dots_still = int(wp_still[0][0].sum()) if wp_still else 0
+            dots_blur = int(wp_blur[0][0].sum()) if wp_blur else 0
+            # Render quad end-to-end on GPU across 2 consecutive moving frames.
+            gpu_motion.reset_motion()
+            q_gpu0 = quadcopter.render(still_pose, [(0.2, 120.0, 35.0, 32.0, 28.0)] * 4, 72, 24,
+                                       yaw=cam_yaw, pitch=14.0, reach=3.6, centre=centre,
+                                       colour=True, lit=lr, gate=2, field=grounds, clock=4.0)
+            q_gpu1 = quadcopter.render(fast_pose, [(0.8, 220.0, 35.0, 32.0, 28.0)] * 4, 72, 24,
+                                       yaw=cam_yaw + 3.5, pitch=14.0, reach=3.6, centre=cen1,
+                                       colour=True, lit=lr, gate=2, field=grounds, clock=4.033)
+        report.check('GPU WorldBlur and 16x temporal LitRaster render true-color motion blur cleanly',
+                     dots_blur > dots_still > 0 and len(q_gpu0) == 24 and len(q_gpu1) == 24,
+                     f'dots_still={dots_still} dots_blur={dots_blur}')
 
     # Verify 6-tuple gate specs (size + height) work cleanly without unpacking errors.
     class _TallField:
