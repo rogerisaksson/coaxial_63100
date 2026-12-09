@@ -22,6 +22,8 @@ GAP_MM = 1.7
 ADJ_PX, BAND_PX = 23.0, 8.0
 #: The front picture laid SS times finer; its midline column (px), about which the cut mirrors.
 SS, MID_PX = 2, 450.0
+#: The eyes' lids run between their corners' outer LID_BAND (share of the eye's width) at either end.
+LID_BAND = 0.15
 _BUSY = [False]
 
 
@@ -226,12 +228,38 @@ def _slot(a, m, phi, gp, med):
     return m
 
 
+def _fold_px():
+    """The fold's width across a plate's edge in front px (face_fold.FOLD_MM through the front camera)."""
+    from tools.render import face_fold as fold, face_ray as fr
+    u, _v, _w, _h = fr.project_uv_batch(np.array([(0.0, 130.0, 60.0), (10.0, 130.0, 60.0)]), 'front')
+    return fold.FOLD_MM * abs(float(u[1] - u[0])) / 10.0
+
+
+def _over_lids(phi, obst):
+    """robot_face_1's flat white ends at its eye's opening, ours a fold inside our outline: along the lids (each eye's
+    middle, LID_BAND of its width from either corner on) the plates reach a fold further over the eye and its cup keeps
+    a fold less, the corners and their tails as they are."""
+    fpx, band = _fold_px(), np.zeros(obst.shape[1], np.float32)
+    res: Any = nd.label(obst.any(0))
+    lab, n = res[0], int(res[1])
+    for k in range(1, int(n) + 1):
+        c = np.nonzero(lab == k)[0]
+        t = (np.arange(obst.shape[1]) - c.min()) / max(float(np.ptp(c)), 1.0)
+        s = np.clip(np.minimum(t, 1.0 - t) / LID_BAND - 1.0, 0.0, 1.0)
+        band = np.maximum(band, (s * s * (3.0 - 2.0 * s)).astype(np.float32))
+    w = np.clip(1.0 - (np.asarray(nd.distance_transform_edt(~obst), float) / SS - fpx) / (2.0 * fpx), 0.0, 1.0) * band[None, :]
+    r = int(round(fpx * SS))
+    shrunk = np.asarray(nd.binary_erosion(obst, structure=np.ones((2 * r + 1, 1), bool)), bool)
+    return {nm: (f - fpx * w).astype(np.float32) for nm, f in phi.items()}, np.where(band[None, :] > 0.5, shrunk, obst)
+
+
 def _cut():
     """{loop: outline (front px)} of every plate cut with the even gap."""
     loops, obst, frames = _inputs()
     phi = {nm: _sdf(_raster(lp)) for nm, lp in loops.items()}
     for nm in MIDLINE:
         phi[nm] = 0.5 * (phi[nm] + phi[nm][:, ::-1])
+    phi, obst = _over_lids(phi, obst)
     dense = {nm: _dense(loops[nm]) for nm in PANELS}
     trees = {nm: KDTree(dense[nm]) for nm in PANELS}
     adj = {nm: [b for b in PANELS if b != nm and float(trees[b].query(dense[nm])[0].min()) < ADJ_PX]
