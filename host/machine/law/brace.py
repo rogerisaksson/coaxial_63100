@@ -24,6 +24,8 @@ FALL_ACC_M_S2 = B['fall_acc_m_s2']
 TUCK_KP_X, TUCK_KD_X, TUCK_QDD = B['tuck_kp_x'], B['tuck_kd_x'], B['tuck_qdd_rad_s2']
 CV_KP_X, CV_HOP_KP_X = B['cv_kp_x'], B['cv_hop_kp_x']
 CV_KD_X, CV_HOP_KD_X, CV_QDD = B['cv_kd_x'], B['cv_hop_kd_x'], B['cv_qdd_rad_s2']
+#: Numerical floor inside the smooth rational neck-drift limiter (rad^2/s^4).
+NECK_EPS = 1e-18
 
 
 def sured(imp, posture, dq, brace, sw, bw, d_ax, d_lat):
@@ -76,7 +78,7 @@ def braced(M, Ms, q, v, h, posture, qacc, tau, over, sw, bw, d_ax, d_lat, w_hop,
     # while preserving any solver contact torque on the head/trunk (e.g. lying on the floor)
     lim = wbc.NECK_DRIFT * (1.0 - w_up[0])
     e_neck = qacc[acv[0]] - qdd_cv[0]
-    q_neck = qdd_cv[0] + e_neck * lim / np.sqrt(lim * lim + e_neck * e_neck + 1e-18)
+    q_neck = qdd_cv[0] + e_neck * lim / np.sqrt(lim * lim + e_neck * e_neck + NECK_EPS)
     qacc[acv[0]] += sw * (q_neck - qacc[acv[0]])
     qacc[acv[1:]] += w_up[1:] * (qdd_cv[1:] - qacc[acv[1:]])
     tau_cv[0] = np.clip((tau_s0 + float(M[acv[0], :] @ qacc)) - float(Ms[acv[0], :] @ qacc_s),

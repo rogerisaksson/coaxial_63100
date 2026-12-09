@@ -9,6 +9,9 @@
 
 #include <string.h>
 
+/** Numerical floor inside the smooth rational neck-drift limiter (rad^2/s^4). */
+#define WBC_NECK_EPS 1e-18
+
 void wbc_brace_scaled(const wbc_brace_t *b, const double *restrict M, const double *restrict w_up, double *restrict Ms)
 {
   const int n = b->n;
@@ -124,7 +127,7 @@ void wbc_brace_blend(const wbc_brace_t *b, const double *restrict M, const doubl
     /* cap neck acceleration drift smoothly during striding (0 when braced) and cancel full-body whip */
     const double lim = b->neck_drift * (1.0 - w_up[0]);
     const double e_neck = qacc[b->acv[0]] - qdd_cv[0];
-    const double q_neck = qdd_cv[0] + (e_neck * lim) / sqrt((lim * lim + e_neck * e_neck) + 1e-18);
+    const double q_neck = qdd_cv[0] + (e_neck * lim) / sqrt((lim * lim + e_neck * e_neck) + WBC_NECK_EPS);
 
     qacc[b->acv[0]] += sw * (q_neck - qacc[b->acv[0]]);
   }
