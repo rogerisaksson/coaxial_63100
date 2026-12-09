@@ -1,32 +1,27 @@
-"""GPU camera-shutter motion blur for 3D world scenery (trees, houses, gates, cars) and ground grid.
+"""Fine-scanline true-color GPU motion blur sharing `LitRaster`'s `wgpu` device.
 
-Uses wgpu on the active LitRaster device:
-1. Pass 1 draws depth-tested crisp live 3D edges (ground + scenery) in homogeneous clip space so
-   hardware clips segments crossing behind the eye cleanly.
-2. Pass 2 draws 23 stratified instanced temporal shutter slices into an `rgba16float` additive
-   accumulation target, tracing curved camera turns and radial forward optical flow in each
-   object's true RGB color.
-3. Pass 3 resolves dot-level blue-noise stochastic exposure directly into cell-resolution Braille
-   bitmasks and quantized true-color cell inks (leaving live edges single-dot crisp).
+Leaves live 16x Super-RGSS FSAA craft rasters, live 1-dot Bresenham floor grids, and live 1-dot
+scenery lines completely untouched, emitting only fine hairline true-color motion-blur streaks
+strictly in vacated Braille cells (never chunky blocks, never dark shadows).
 """
 import math
 import threading
 
 from coaxial.graphics.gpu_lit import _destroy, _read
-from coaxial.graphics.gpu_motion_wgsl import WORLD_ACCUM_WGSL, WORLD_LIVE_WGSL, WORLD_RESOLVE_WGSL
+from coaxial.graphics.gpu_motion_wgsl import MOTION_RESOLVE_WGSL, WORLD_ACCUM_WGSL
 from coaxial.graphics.lit import FLOOR_INK, project
 from coaxial.graphics.raster import BRAILLE_BITS, DOTS_X, DOTS_Y, NOISE
 from coaxial.graphics import scenery
 from machine.aircraft import grounds
 
-#: Symmetric Gaussian shutter slices accumulated in Pass 2 (`[-0.45, +0.55]` centered on live frame).
-BLUR_SLICES = 15
+#: Stratified world shutter slices accumulated on the GPU when moving.
+BLUR_SLICES = 12
 #: Maximum cached static scenery vertex buffers held on the GPU.
 MAX_VB_CACHE = 16
-#: Camera-cut guards, craft velocity blur clamp (dots), and valid frame-delta bounds.
+#: Camera-cut guards, craft streak clamp (dots), and valid frame-delta bounds.
 CUT_DIST_M = 3.5
 CUT_YAW_DEG = 35.0
-MAX_CRAFT_VEL_PX = 6.0
+MAX_CRAFT_VEL_PX = 7.5
 MIN_DT_S = 0.004
 MAX_DT_S = 0.30
 
@@ -42,6 +37,12 @@ def _bits_mask():
             [[BRAILLE_BITS[lane][y] for lane in range(DOTS_X)] for y in range(DOTS_Y)],
             dtype=np.uint8)[None, :, None, :]
     return _UNPACK_BITS
+
+
+def _cell_occ(dots):
+    """`(ch, cw)` bool grid True where a `2x4` Braille cell contains at least one dot."""
+    h, w = dots.shape
+    return dots.reshape(h // DOTS_Y, DOTS_Y, w // DOTS_X, DOTS_X).any(axis=(1, 3))
 
 
 def _pack_world_vertices(gate, line_, field):
@@ -65,7 +66,7 @@ def _pack_world_vertices(gate, line_, field):
 
 
 class WorldBlur:
-    """GPU 24-slice true-color shutter motion-blur renderer sharing `LitRaster`'s `wgpu` device."""
+    """GPU true-color fine-scanline motion-blur pass sharing `LitRaster`'s `wgpu` device."""
 
     def __init__(self, device):
         import wgpu
@@ -78,6 +79,8 @@ class WorldBlur:
 
         self.uniform = device.create_buffer(
             size=176, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
+        self.craft_u = device.create_buffer(
+            size=16, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
         u_layout = device.create_bind_group_layout(entries=[{
             'binding': 0, 'visibility': wgpu.ShaderStage.VERTEX | wgpu.ShaderStage.FRAGMENT,
             'buffer': {'type': wgpu.BufferBindingType.uniform}}])
@@ -87,17 +90,6 @@ class WorldBlur:
             {'format': wgpu.VertexFormat.float32x3, 'offset': 0, 'shader_location': 0},
             {'format': wgpu.VertexFormat.float32x4, 'offset': 12, 'shader_location': 1}]}]
         pipe_layout = device.create_pipeline_layout(bind_group_layouts=[u_layout])
-
-        live_mod = device.create_shader_module(code=WORLD_LIVE_WGSL)
-        self.live_pipe = device.create_render_pipeline(
-            layout=pipe_layout,
-            vertex={'module': live_mod, 'entry_point': 'vs', 'buffers': vbuf},
-            primitive={'topology': wgpu.PrimitiveTopology.line_list},
-            depth_stencil={'format': wgpu.TextureFormat.depth32float,
-                           'depth_write_enabled': True,
-                           'depth_compare': wgpu.CompareFunction.less_equal},
-            fragment={'module': live_mod, 'entry_point': 'fs', 'targets': [
-                {'format': wgpu.TextureFormat.rgba8unorm}]})
 
         acc_mod = device.create_shader_module(code=WORLD_ACCUM_WGSL)
         add_blend = {'src_factor': wgpu.BlendFactor.one, 'dst_factor': wgpu.BlendFactor.one,
@@ -118,15 +110,18 @@ class WorldBlur:
             {'texture': self.noise_tex}, noise_arr.tobytes(),
             {'bytes_per_row': 64 * 4, 'rows_per_image': 64}, (64, 64, 1))
 
-        res_mod = device.create_shader_module(code=WORLD_RESOLVE_WGSL)
+        res_mod = device.create_shader_module(code=MOTION_RESOLVE_WGSL)
         unfilt = {'sample_type': wgpu.TextureSampleType.unfilterable_float,
                   'view_dimension': wgpu.TextureViewDimension.d2, 'multisampled': False}
         filt = {'sample_type': wgpu.TextureSampleType.float,
                 'view_dimension': wgpu.TextureViewDimension.d2, 'multisampled': False}
         self.res_layout = device.create_bind_group_layout(entries=[
-            {'binding': 0, 'visibility': wgpu.ShaderStage.FRAGMENT, 'texture': filt},
+            {'binding': 0, 'visibility': wgpu.ShaderStage.FRAGMENT, 'texture': unfilt},
             {'binding': 1, 'visibility': wgpu.ShaderStage.FRAGMENT, 'texture': unfilt},
-            {'binding': 2, 'visibility': wgpu.ShaderStage.FRAGMENT, 'texture': unfilt}])
+            {'binding': 2, 'visibility': wgpu.ShaderStage.FRAGMENT, 'texture': filt},
+            {'binding': 3, 'visibility': wgpu.ShaderStage.FRAGMENT, 'texture': unfilt},
+            {'binding': 4, 'visibility': wgpu.ShaderStage.FRAGMENT,
+             'buffer': {'type': wgpu.BufferBindingType.uniform}}])
         self.res_pipe = device.create_render_pipeline(
             layout=device.create_pipeline_layout(bind_group_layouts=[self.res_layout]),
             vertex={'module': res_mod, 'entry_point': 'vs', 'buffers': []},
@@ -161,24 +156,21 @@ class WorldBlur:
         import wgpu
         w_px, h_px = width * DOTS_X, height * DOTS_Y
         for old in self._targets.values():
-            _destroy(*old[:4])
+            _destroy(*old)
         self._targets.clear()
         att_tex = wgpu.TextureUsage.RENDER_ATTACHMENT | wgpu.TextureUsage.TEXTURE_BINDING
-        live_t = self.device.create_texture(
-            size=(w_px, h_px, 1), format=wgpu.TextureFormat.rgba8unorm, usage=att_tex)
         acc_t = self.device.create_texture(
             size=(w_px, h_px, 1), format=wgpu.TextureFormat.rgba16float, usage=att_tex)
-        z_t = self.device.create_texture(
-            size=(w_px, h_px, 1), format=wgpu.TextureFormat.depth32float,
-            usage=wgpu.TextureUsage.RENDER_ATTACHMENT)
         cell_t = self.device.create_texture(
             size=(width, height, 1), format=wgpu.TextureFormat.rgba8unorm,
             usage=wgpu.TextureUsage.RENDER_ATTACHMENT | wgpu.TextureUsage.COPY_SRC)
-        res_group = self.device.create_bind_group(layout=self.res_layout, entries=[
-            {'binding': 0, 'resource': live_t.create_view()},
-            {'binding': 1, 'resource': acc_t.create_view()},
-            {'binding': 2, 'resource': self.noise_tex.create_view()}])
-        got = self._targets[key] = (live_t, acc_t, z_t, cell_t, res_group)
+        dummy_d = self.device.create_texture(
+            size=(w_px, h_px, 1), format=wgpu.TextureFormat.r32float,
+            usage=wgpu.TextureUsage.TEXTURE_BINDING)
+        dummy_c = self.device.create_texture(
+            size=(w_px, h_px, 1), format=wgpu.TextureFormat.rgba8unorm,
+            usage=wgpu.TextureUsage.TEXTURE_BINDING)
+        got = self._targets[key] = (acc_t, cell_t, dummy_d, dummy_c)
         return got
 
     def close(self):
@@ -187,76 +179,101 @@ class WorldBlur:
                 return
             self._closed = True
             for old in self._targets.values():
-                _destroy(*old[:4])
+                _destroy(*old)
             self._targets.clear()
             for buf, _n in self._vb_cache.values():
                 _destroy(buf)
             self._vb_cache.clear()
-            _destroy(self.uniform, self.noise_tex)
+            _destroy(self.uniform, self.craft_u, self.noise_tex)
 
     def render(self, m, centre, m_prev, centre_prev, cam, width: int, height: int,
-               gate=None, line_=False, field=None, shutter: float = 0.0):
-        """Return `[(dots, ink)]` for `lit.braille` combining live + GPU motion-blurred ground & scenery."""
+               gate=None, line_=False, field=None, shutter: float = 0.0,
+               craft_vel=None, lit=None, blocked_cells=None):
+        """Return `[(dots, ink)]` of fine true-color GPU motion-blur streaks strictly in vacated cells."""
         import wgpu
         from coaxial.model.blocks import numpy as np
+        has_world = float(shutter) > 0.01
+        vx_px, vy_px = (float(craft_vel[0]), float(craft_vel[1])) if craft_vel is not None else (0.0, 0.0)
+        has_craft = (vx_px * vx_px + vy_px * vy_px) >= 1.0 and lit is not None
+        if not has_world and not has_craft:
+            return []
         field = grounds if field is None else field
         with self._lock:
             if self._closed:
-                return None
-            vbuf, vcount = self._vb_for(gate, line_, field)
-            temp_vb = (vbuf, vcount) not in self._vb_cache.values()
+                return []
+            acc_t, cell_t, dummy_d, dummy_c = self._targets_for(width, height)
+            w_px, h_px = width * DOTS_X, height * DOTS_Y
+            c_depth_t, c_col_t = dummy_d, dummy_c
+            if has_craft:
+                last = getattr(lit, '_last_resolved', None)
+                if last is not None and last[0] == w_px and last[1] == h_px:
+                    c_depth_t, c_col_t = last[2], last[3]
+                else:
+                    has_craft = False
+            if not has_world and not has_craft:
+                return []
+
+            vbuf = None
+            vcount = 0
+            temp_vb = False
+            if has_world:
+                vbuf, vcount = self._vb_for(gate, line_, field)
+                temp_vb = (vbuf, vcount) not in self._vb_cache.values()
             try:
-                live_t, acc_t, z_t, cell_t, res_group = self._targets_for(width, height)
-                mf = tuple(np.asarray(m, float).ravel())
-                mpf = tuple(np.asarray(m_prev, float).ravel())
-                u_data = np.concatenate([
-                    np.asarray(mf[0:3] + (0.0,) + mf[3:6] + (0.0,) + mf[6:9] + (0.0,)),
-                    np.asarray(mpf[0:3] + (0.0,) + mpf[3:6] + (0.0,) + mpf[6:9] + (0.0,)),
-                    list(centre) + [0.0], list(centre_prev) + [0.0],
-                    [cam['cx'], cam['cy'], cam['scale'], cam.get('aspect', 0.5)],
-                    [cam['distance'], cam['width'], cam['height'], max(0.0, float(shutter))],
-                    [scenery.NEAR_M, scenery.FAR_SIZE, scenery.FAR_INK, float(BLUR_SLICES)],
-                ]).astype(np.float32)
-                self.device.queue.write_buffer(self.uniform, 0, u_data)
+                if has_world:
+                    mf = tuple(np.asarray(m, float).ravel())
+                    mpf = tuple(np.asarray(m_prev, float).ravel())
+                    u_data = np.concatenate([
+                        np.asarray(mf[0:3] + (0.0,) + mf[3:6] + (0.0,) + mf[6:9] + (0.0,)),
+                        np.asarray(mpf[0:3] + (0.0,) + mpf[3:6] + (0.0,) + mpf[6:9] + (0.0,)),
+                        list(centre) + [0.0], list(centre_prev) + [0.0],
+                        [cam['cx'], cam['cy'], cam['scale'], cam.get('aspect', 0.5)],
+                        [cam['distance'], cam['width'], cam['height'], max(0.0, float(shutter))],
+                        [scenery.NEAR_M, scenery.FAR_SIZE, scenery.FAR_INK, float(BLUR_SLICES)],
+                    ]).astype(np.float32)
+                    self.device.queue.write_buffer(self.uniform, 0, u_data)
+                self.device.queue.write_buffer(
+                    self.craft_u, 0,
+                    np.array([vx_px, vy_px, 1.0 if has_craft else 0.0, 1.0 if has_world else 0.0],
+                             np.float32))
+                res_group = self.device.create_bind_group(layout=self.res_layout, entries=[
+                    {'binding': 0, 'resource': acc_t.create_view()},
+                    {'binding': 1, 'resource': c_depth_t.create_view()},
+                    {'binding': 2, 'resource': c_col_t.create_view()},
+                    {'binding': 3, 'resource': self.noise_tex.create_view()},
+                    {'binding': 4, 'resource': {'buffer': self.craft_u, 'offset': 0, 'size': 16}}])
                 enc = self.device.create_command_encoder()
                 clr = {'load_op': wgpu.LoadOp.clear, 'store_op': wgpu.StoreOp.store,
                        'clear_value': (0, 0, 0, 0)}
 
-                # Pass 1: crisp depth-tested live edges.
-                rp1 = enc.begin_render_pass(
-                    color_attachments=[dict(clr, view=live_t.create_view())],
-                    depth_stencil_attachment={'view': z_t.create_view(), 'depth_clear_value': 1.0,
-                                              'depth_load_op': wgpu.LoadOp.clear,
-                                              'depth_store_op': wgpu.StoreOp.store})
-                rp1.set_pipeline(self.live_pipe)
-                rp1.set_bind_group(0, self.u_group)
-                rp1.set_vertex_buffer(0, vbuf)
-                rp1.draw(vcount)
+                # Pass 1: 12-slice instanced true-color world shutter accumulation (skipped if craft-only).
+                rp1 = enc.begin_render_pass(color_attachments=[dict(clr, view=acc_t.create_view())])
+                if has_world and vbuf is not None:
+                    rp1.set_pipeline(self.acc_pipe)
+                    rp1.set_bind_group(0, self.u_group)
+                    rp1.set_vertex_buffer(0, vbuf)
+                    rp1.draw(vcount, BLUR_SLICES)
                 rp1.end()
 
-                # Pass 2: 23-slice instanced true-color shutter accumulation (cleared even when static).
-                rp2 = enc.begin_render_pass(color_attachments=[dict(clr, view=acc_t.create_view())])
-                if shutter > 0.01:
-                    rp2.set_pipeline(self.acc_pipe)
-                    rp2.set_bind_group(0, self.u_group)
-                    rp2.set_vertex_buffer(0, vbuf)
-                    rp2.draw(vcount, BLUR_SLICES)
+                # Pass 2: fine-scanline cell-resolution resolve for craft + world streaks.
+                rp2 = enc.begin_render_pass(color_attachments=[dict(clr, view=cell_t.create_view())])
+                rp2.set_pipeline(self.res_pipe)
+                rp2.set_bind_group(0, res_group)
+                rp2.draw(3)
                 rp2.end()
-
-                # Pass 3: cell-resolution Braille bitmask + quantized true-color resolve.
-                rp3 = enc.begin_render_pass(color_attachments=[dict(clr, view=cell_t.create_view())])
-                rp3.set_pipeline(self.res_pipe)
-                rp3.set_bind_group(0, res_group)
-                rp3.draw(3)
-                rp3.end()
 
                 self.device.queue.submit([enc.finish()])
                 packed = _read(self.device.queue, cell_t, width, height, np.uint8).reshape(height, width, 4)
             finally:
-                if temp_vb:
+                if temp_vb and vbuf is not None:
                     _destroy(vbuf)
+
         mask = packed[..., 3]
-        dots = ((mask[:, None, :, None] & _bits_mask()) > 0).reshape(height * DOTS_Y, width * DOTS_X)
+        if blocked_cells is not None:
+            mask = np.where(blocked_cells, 0, mask)
+        if not mask.any():
+            return []
+        dots = ((mask[:, None, :, None] & _bits_mask()) > 0).reshape(h_px, w_px)
         ink = packed[..., :3].astype(float)
         return [(dots, ink)]
 
@@ -273,10 +290,10 @@ def world_blur_for(lit):
 
 
 def step_motion(pose, cam, m, centre, yaw: float, clock: float, gate=None):
-    """Track per-frame camera & craft motion to compute `(craft_vel_px, (m_prev, c_prev, world_shutter))`.
+    """Track per-frame camera & craft motion -> `(craft_vel_px, (m_prev, c_prev, world_shutter))`.
 
-    `craft_vel_px` is `(vx_px, vy_px)` in Braille dots for `LitRaster`'s post-FSAA directional blur
-    shader (or `None` when static/fresh), keeping 16x spatial FSAA completely untouched.
+    `craft_vel_px` points in the screen-space direction of the craft's trailing wake (`prev - now`)
+    for `MOTION_RESOLVE_WGSL`, leaving 16x spatial FSAA completely untouched.
     """
     from coaxial.model.blocks import numpy as np
     vel = pose.get('vel')
@@ -304,36 +321,35 @@ def step_motion(pose, cam, m, centre, yaw: float, clock: float, gate=None):
                 acc = math.hypot(vx - pvx, vy - pvy, vz - pvz) / dt
                 rot_rate = float(np.abs(turn - prev['turn']).sum()) / dt
                 cam_speed = c_dist / dt
-                # Tight 180-deg cinema shutter for foreground/midground rushing scenery & ground.
                 w_drive = max(
                     max(0.0, (cam_speed - 1.2) / 7.5),
                     max(0.0, (dyaw_s - 12.0) / 85.0),
                     (0.75 if gate is not None else 0.45) * max(0.0, (speed - 1.8) / 8.0),
                 )
                 if w_drive >= 0.06:
-                    exposure = min(0.72, 0.36 + 0.36 * min(1.0, w_drive))
+                    exposure = min(0.85, 0.45 + 0.40 * min(1.0, w_drive))
                     m_prev = m_arr + (prev['m'] - m_arr) * exposure
                     c_prev = c_arr + (prev['centre'] - c_arr) * exposure
                     world_shutter = min(1.0, 0.45 + 0.55 * min(1.0, w_drive))
 
                 c_drive = min(1.0, max(
-                    max(0.0, (speed - 1.5) / 7.5),
+                    max(0.0, (speed - 1.4) / 7.2),
                     max(0.0, (rot_rate - 0.7) / 4.0),
-                    max(0.0, (acc - 2.4) / 10.0),
+                    max(0.0, (acc - 2.2) / 10.0),
                     max(0.0, (dyaw_s - 16.0) / 85.0),
                 ))
                 if c_drive >= 0.08 and cam is not None:
                     pts = np.asarray([at, prev['at']], float)
                     sx, sy, sw = project(pts, m_arr, cam, c_arr)
                     if sw[0] > 0.0 and sw[1] > 0.0:
+                        # Direction from trailing pixel toward live craft (`now - prev`) so `p + v*t` samples craft.
                         dvx, dvy = float(sx[0] - sx[1]), float(sy[0] - sy[1])
                         mag = math.hypot(dvx, dvy)
                         if 0.4 <= mag <= 24.0:
-                            scale_v = min(MAX_CRAFT_VEL_PX, max(1.8, mag * 0.75 + 1.8 * c_drive)) / mag
+                            scale_v = min(MAX_CRAFT_VEL_PX, max(2.2, mag * 0.85 + 2.0 * c_drive)) / mag
                             craft_vel = (dvx * scale_v, dvy * scale_v)
                         elif rot_rate >= 1.2:
-                            # Fast in-place flip/roll: soft horizontal-tilted motion streak.
-                            rlen = min(4.5, 1.4 + 0.7 * rot_rate)
+                            rlen = min(5.0, 1.8 + 0.8 * rot_rate)
                             craft_vel = (rlen, 0.35 * rlen)
 
     _STATE['last'] = {
@@ -341,6 +357,14 @@ def step_motion(pose, cam, m, centre, yaw: float, clock: float, gate=None):
         'vel': (vx, vy, vz), 'turn': turn.copy(), 'at': at.copy(),
     }
     return craft_vel, (m_prev, c_prev, world_shutter)
+
+
+def mask_vacated(depth, floor, scenery_props):
+    """`(ch, cw)` bool occupancy grid of live craft, live floor, and live scenery cells."""
+    occ = _cell_occ(depth > 0.0) | _cell_occ(floor > 0.02)
+    if scenery_props:
+        occ = occ | _cell_occ(scenery_props[0][0])
+    return occ
 
 
 def reset_motion():

@@ -343,8 +343,8 @@ def test_nostromo_3d_reticle_overlays(report):
             q_gpu1 = quadcopter.render(fast_pose, [(0.8, 220.0, 35.0, 32.0, 28.0)] * 4, 72, 24,
                                        yaw=cam_yaw + 3.5, pitch=14.0, reach=3.6, centre=cen1,
                                        colour=True, lit=lr, gate=2, field=grounds, clock=4.033)
-        report.check('GPU WorldBlur and 16x temporal LitRaster render true-color motion blur cleanly',
-                     dots_blur > dots_still > 0 and len(q_gpu0) == 24 and len(q_gpu1) == 24,
+        report.check('GPU WorldBlur and pure 16x FSAA LitRaster render fine true-color motion blur cleanly',
+                     dots_still == 0 and dots_blur > 0 and len(q_gpu0) == 24 and len(q_gpu1) == 24,
                      f'dots_still={dots_still} dots_blur={dots_blur}')
 
     # Verify 6-tuple gate specs (size + height) work cleanly without unpacking errors.

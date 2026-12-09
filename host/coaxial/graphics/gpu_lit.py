@@ -5,9 +5,7 @@ import weakref
 
 from coaxial.errors import RigError
 from coaxial.graphics.card import adapter, device_of
-from coaxial.graphics.gpu_motion_wgsl import CRAFT_BLUR_WGSL
 from coaxial.graphics.lit import FILL, GLOSS, KEY, LAYER_M
-from coaxial.graphics.raster import NOISE
 
 LIT_WGSL = """
 struct U {
@@ -214,7 +212,7 @@ def _destroy(*items):
 def _release_lit(state):
     """Destroy a LitRaster's GPU buffers and textures once, at close() or GC/exit."""
     with state[3]:
-        uniform, mesh, targets, _lock, blur_res, extras = state
+        uniform, mesh, targets, _lock, extras = state
         for extra in extras:
             if hasattr(extra, 'close'):
                 try:
@@ -226,9 +224,8 @@ def _release_lit(state):
             _destroy(*old)
         targets.clear()
         buffers, indices, _count = mesh
-        _destroy(*buffers, indices, *blur_res)
+        _destroy(*buffers, indices)
         state[1] = ((), None, 0)
-        state[4] = ()
         if uniform is not None:
             state[0] = None
             _destroy(uniform)
@@ -289,41 +286,12 @@ class LitRaster:
             fragment={'module': res_shader, 'entry_point': 'fs', 'targets': [
                 {'format': wgpu.TextureFormat.r32float},
                 {'format': wgpu.TextureFormat.rgba8unorm}]})
-        from coaxial.model.blocks import numpy as np
-        self.blur_uniform = device.create_buffer(
-            size=16, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
-        noise_arr = np.ascontiguousarray(np.asarray(NOISE, np.float32) / 4096.0)
-        self.noise_tex = device.create_texture(
-            size=(64, 64, 1), format=wgpu.TextureFormat.r32float,
-            usage=wgpu.TextureUsage.TEXTURE_BINDING | wgpu.TextureUsage.COPY_DST)
-        device.queue.write_texture(
-            {'texture': self.noise_tex}, noise_arr.tobytes(),
-            {'bytes_per_row': 64 * 4, 'rows_per_image': 64}, (64, 64, 1))
-        blur_shader = device.create_shader_module(code=CRAFT_BLUR_WGSL)
-        unfilt = {'sample_type': wgpu.TextureSampleType.unfilterable_float,
-                  'view_dimension': wgpu.TextureViewDimension.d2, 'multisampled': False}
-        filt = {'sample_type': wgpu.TextureSampleType.float,
-                'view_dimension': wgpu.TextureViewDimension.d2, 'multisampled': False}
-        self.blur_layout = device.create_bind_group_layout(entries=[
-            {'binding': 0, 'visibility': wgpu.ShaderStage.FRAGMENT, 'texture': unfilt},
-            {'binding': 1, 'visibility': wgpu.ShaderStage.FRAGMENT, 'texture': filt},
-            {'binding': 2, 'visibility': wgpu.ShaderStage.FRAGMENT, 'texture': unfilt},
-            {'binding': 3, 'visibility': wgpu.ShaderStage.FRAGMENT,
-             'buffer': {'type': wgpu.BufferBindingType.uniform}}])
-        self.blur_pipeline = device.create_render_pipeline(
-            layout=device.create_pipeline_layout(bind_group_layouts=[self.blur_layout]),
-            vertex={'module': blur_shader, 'entry_point': 'vs', 'buffers': []},
-            primitive={'topology': wgpu.PrimitiveTopology.triangle_list,
-                       'cull_mode': wgpu.CullMode.none},
-            fragment={'module': blur_shader, 'entry_point': 'fs', 'targets': [
-                {'format': wgpu.TextureFormat.r32float},
-                {'format': wgpu.TextureFormat.rgba8unorm}]})
         self._mesh: tuple = ((), None, 0)
         self._targets: dict = {}
         self._lock = threading.RLock()
         self._extras: list = []
-        self._state: list = [self.uniform, self._mesh, self._targets, self._lock,
-                             (self.blur_uniform, self.noise_tex), self._extras]
+        self._last_resolved: tuple | None = None
+        self._state: list = [self.uniform, self._mesh, self._targets, self._lock, self._extras]
         self._finalizer = weakref.finalize(self, _release_lit, self._state)
 
     def attach(self, resource):
@@ -368,20 +336,11 @@ class LitRaster:
             size=(width, height, 1), format=wgpu.TextureFormat.r32float, usage=out)
         colour_t = self.device.create_texture(
             size=(width, height, 1), format=wgpu.TextureFormat.rgba8unorm, usage=out)
-        depth_b = self.device.create_texture(
-            size=(width, height, 1), format=wgpu.TextureFormat.r32float, usage=out)
-        colour_b = self.device.create_texture(
-            size=(width, height, 1), format=wgpu.TextureFormat.rgba8unorm, usage=out)
-        blur_group = self.device.create_bind_group(layout=self.blur_layout, entries=[
-            {'binding': 0, 'resource': depth_t.create_view()},
-            {'binding': 1, 'resource': colour_t.create_view()},
-            {'binding': 2, 'resource': self.noise_tex.create_view()},
-            {'binding': 3, 'resource': {'buffer': self.blur_uniform, 'offset': 0, 'size': 16}}])
         if not fsaa:
             z_t = self.device.create_texture(
                 size=(width, height, 1), format=wgpu.TextureFormat.depth32float,
                 usage=wgpu.TextureUsage.RENDER_ATTACHMENT)
-            got = (depth_t, colour_t, z_t, None, None, None, depth_b, colour_b, blur_group)
+            got = (depth_t, colour_t, z_t, None, None, None)
         else:
             depth_hi = self.device.create_texture(
                 size=(width * 4, height * 4, 1), format=wgpu.TextureFormat.r32float, usage=hi)
@@ -393,8 +352,7 @@ class LitRaster:
             res_group = self.device.create_bind_group(layout=self.res_layout, entries=[
                 {'binding': 0, 'resource': depth_hi.create_view()},
                 {'binding': 1, 'resource': colour_hi.create_view()}])
-            got = (depth_t, colour_t, z_hi, depth_hi, colour_hi, res_group,
-                   depth_b, colour_b, blur_group)
+            got = (depth_t, colour_t, z_hi, depth_hi, colour_hi, res_group)
         self._targets[key] = got
         return got
 
@@ -411,10 +369,9 @@ class LitRaster:
         return False
 
     def raster(self, positions, normals, uv, material, index, m, cam, centre, reach,
-               key=KEY, fill=FILL, fsaa=None, motion=None):
+               key=KEY, fill=FILL, fsaa=None):
         """`(depth, colour)`: `(height, width)` f32 `ooz` (0 uncovered) and `(height, width, 4)` u8
-        RGB plus sub-dot coverage/screen byte, rendered at pure 16-rooks FSAA when `fsaa` is True.
-        Optional `motion = (vx_px, vy_px)` runs a post-FSAA symmetric directional GPU blur pass."""
+        RGB plus sub-dot coverage/screen byte, rendered at pure 16-rooks FSAA when `fsaa` is True."""
         import wgpu
         from coaxial.model.blocks import numpy as np
         use_fsaa = self.fsaa if fsaa is None else bool(fsaa)
@@ -445,8 +402,8 @@ class LitRaster:
                 list(centre) + [0.0], list(unit(key)) + [0.0], list(unit(fill)) + [GLOSS]])
                 .astype(np.float32))
             buffers, indices, count = self._upload([pos_c, nrm_c, uv_c, mat_c], idx_c)
-            (depth_t, colour_t, z_t, depth_hi, colour_hi, res_group,
-             depth_b, colour_b, blur_group) = self._targets_for(width, height, use_fsaa)
+            depth_t, colour_t, z_t, depth_hi, colour_hi, res_group = self._targets_for(
+                width, height, use_fsaa)
             encoder = self.device.create_command_encoder()
             clear = {'load_op': wgpu.LoadOp.clear, 'store_op': wgpu.StoreOp.store,
                      'clear_value': (0, 0, 0, 0)}
@@ -484,21 +441,8 @@ class LitRaster:
                 rp_res.set_bind_group(0, res_group)
                 rp_res.draw(3)
                 rp_res.end()
-            out_d, out_c = depth_t, colour_t
-            if motion is not None and len(motion) == 2:
-                vx_px, vy_px = float(motion[0]), float(motion[1])
-                if vx_px * vx_px + vy_px * vy_px >= 1.44:
-                    self.device.queue.write_buffer(
-                        self.blur_uniform, 0, np.array([vx_px, vy_px, 0.0, 0.0], np.float32))
-                    rp_b = encoder.begin_render_pass(
-                        color_attachments=[dict(clear, view=depth_b.create_view()),
-                                           dict(clear, view=colour_b.create_view())])
-                    rp_b.set_pipeline(self.blur_pipeline)
-                    rp_b.set_bind_group(0, blur_group)
-                    rp_b.draw(3)
-                    rp_b.end()
-                    out_d, out_c = depth_b, colour_b
             self.device.queue.submit([encoder.finish()])
-            depth = _read(self.device.queue, out_d, width, height, np.float32)
-            colour = _read(self.device.queue, out_c, width, height, np.uint8)
+            self._last_resolved = (width, height, depth_t, colour_t)
+            depth = _read(self.device.queue, depth_t, width, height, np.float32)
+            colour = _read(self.device.queue, colour_t, width, height, np.uint8)
         return depth, colour.reshape(height, width, 4)
