@@ -49,6 +49,12 @@ STALE_READS = 2
 """The reads a reply lags the read that asked for it (ANGLE_STALE): what the loop saw
 was taken up to STALE_READS + 1 idle reads before the board is asked."""
 
+CRC_ERRORS_MINOR = 28
+"""Protocol minor from which LATEST appends the 4-byte `crc_errors` count."""
+
+LATEST_HEAD_BYTES = 19
+"""LATEST reply header size in bytes from `CRC_ERRORS_MINOR` onward."""
+
 
 def degrees(value):
     """`value`'s low twelve bits as degrees, 0 to 360."""
@@ -130,7 +136,7 @@ class Angle(Device, AngleSensor, device=protocol.DEVICE_ANGLE):
     def state(self):
         """The poll loop's shared record, and the reading in it."""
         minor = (getattr(self.board, 'version_info', None) or {}).get('proto_minor', 0)
-        shape = {'head': 19, 'stride': 0} if minor >= 28 else None
+        shape = {'head': LATEST_HEAD_BYTES, 'stride': 0} if minor >= CRC_ERRORS_MINOR else None
         r = Reader(self._op(AngleOp.LATEST, reply_shape=shape))
         got = {
             'loop': LOOP_STATES.get(r.u8(), 'unknown'),

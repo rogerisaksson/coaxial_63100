@@ -156,21 +156,21 @@ static inline double upper(double a, double b)
 /** e^x for x over -700: 2^k in the exponent field, e^r to r^8 (4e-10). */
 static double fexp(double x)
 {
-  if (x < -700.0)
+  if (x < EXP_FLOOR_D)
   {
     return 0.0;
   }
-  const double k = (double)(int64_t)(x * 1.4426950408889634 + 1024.5) - 1024.0;
-  const double r = x - k * 0.6931471805599453;
+  const double k = (double)(int64_t)(x * LOG2_E_D + DBL_BIAS_HALF_D) - 1024.0;
+  const double r = x - k * LN2_D;
   union
   {
     double  f;
     int64_t i;
   } u;
 
-  u.f = 1.0 + r * (1.0 + r * (0.5 + r * (1.0 / 6.0 + r * (1.0 / 24.0 + r * (1.0 / 120.0
-        + r * (1.0 / 720.0 + r * (1.0 / 5040.0 + r * (1.0 / 40320.0))))))));
-  u.i += (int64_t)((uint64_t)(int64_t)k << 52);
+  u.f = 1.0 + r * (1.0 + r * (0.5 + r * (1.0 / 6.0 + r * (1.0 / 24.0 + r * (1.0 / FACT5_D
+        + r * (1.0 / FACT6_D + r * (1.0 / FACT7_D + r * (1.0 / FACT8_D))))))));
+  u.i += (int64_t)((uint64_t)(int64_t)k << DBL_MANT_BITS);
   return u.f;
 }
 
@@ -184,7 +184,7 @@ static double flog(double x)
   } u;
 
   u.f = x;
-  int64_t k = ((u.i >> 52) & 0x7FF) - 1023;
+  int64_t k = ((u.i >> DBL_MANT_BITS) & 0x7FF) - 1023;
 
   u.i = (u.i & 0x000FFFFFFFFFFFFF) | 0x3FF0000000000000;
   if (u.f > SQRT2_D)
@@ -196,7 +196,7 @@ static double flog(double x)
   const double t2 = t * t;
 
   return (double)k * LN2_D
-         + 2.0 * t * (1.0 + t2 * (1.0 / 3.0 + t2 * (1.0 / 5.0 + t2 * (1.0 / 7.0 + t2 / 9.0))));
+         + 2.0 * t * (1.0 + t2 * (1.0 / 3.0 + t2 * (1.0 / ATANH5_D + t2 * (1.0 / ATANH7_D + t2 / ATANH9_D))));
 }
 
 /** The current forward through `d` at `v`, its slope into `g`. */
@@ -339,7 +339,7 @@ static double tp34(world_sto_t *s, double e, double r, double c, double *g)
 static void substep(world_sto_t *s, const world_sto_in_t *in)
 {
   const double dt = WORLD_STO_DT;
-  const double v5 = in->rail5 ? 5.0 : 0.0;
+  const double v5 = in->rail5 ? PILOT_TOP : 0.0;
   const double u1 = s->u1 ? v5 : 0.0;
   const double u2 = s->u2 ? v5 : 0.0;
 

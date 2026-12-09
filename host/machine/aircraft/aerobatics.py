@@ -79,6 +79,9 @@ KEYS = {'height': (1, 0), 'pace': (1, -1), 'climb': (1, -1), 'push': (1, -2), 's
         'z': (1, 0), 'lean': (1, -2), 'roll': (0, -1), 'flip': (0, -1)}
 _UNITS = {'ORBIT_M': (1, 0), 'TOP_M': (1, 0), 'HOVER_M': (1, 0)}
 _BUILT, _ROWS, _CARD = {}, [], []
+#: Minimum-jerk quintic s(x) = x^3 (10 - 15 x + 6 x^2) and first/second derivative scales 30, 60.
+_EASE_C3, _EASE_C4, _EASE_C5 = 10.0, 15.0, 6.0
+_EASE_VEL, _EASE_ACC = 30.0, 60.0
 
 
 def mix(a, b, k):
@@ -113,7 +116,7 @@ def ease(x):
     """The share of a move made `x` of the way through its time, at rest and unpulled at both
     ends: the least jerk a move has."""
     x = max(0.0, min(1.0, x))
-    return x * x * x * (10.0 - 15.0 * x + 6.0 * x * x)
+    return x * x * x * (_EASE_C3 - _EASE_C4 * x + _EASE_C5 * x * x)
 
 
 def eased(was, row, into, seconds):
@@ -121,8 +124,8 @@ def eased(was, row, into, seconds):
     there -, its height's own rate and pull on it."""
     over = max(seconds, 1e-12)
     x, span = max(float(seconds <= 0.0), min(1.0, into / over)), row['height'] - was['height']
-    there = dict(mix(was, row, ease(x)), climb=span * 30.0 * x * x * (1.0 - x) ** 2 / over,
-                 push=span * 60.0 * x * (1.0 - x) * (1.0 - 2.0 * x) / (over * over))
+    there = dict(mix(was, row, ease(x)), climb=span * _EASE_VEL * x * x * (1.0 - x) ** 2 / over,
+                 push=span * _EASE_ACC * x * (1.0 - x) * (1.0 - 2.0 * x) / (over * over))
     return (there, dict(row))[int(x >= 1.0)]
 
 

@@ -93,6 +93,17 @@ ORNI_VTAIL_Z_SHARE = 0.95
 ORNI_VTAIL_SPAN_SHARE = 0.20
 ORNI_VTAIL_CHORD_SHARE = 0.35
 
+#: Helicopter MuJoCo collision-hull shares of main-rotor radius (`helicopter.airframe.mjcf`).
+HELI_MJCF = {
+    'canopy_z': 0.16,
+    'canopy_size': (0.12, 0.1, 0.36),
+    'boom_y': 0.024,
+    'boom_z0': -0.1,
+    'boom_r': 0.028,
+    'fin_y': 0.04,
+    'fin_size': (0.02, 0.16, 0.06),
+}
+
 #: Governor, oscillator, aerokin, wingborne, aerobat, MPC, contact and gimbal ratios (`aircraft.compile`).
 IDLE_HOVER_DIV_SQ = 6.0
 GOV_3G_QUANTUM = 5.0

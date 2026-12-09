@@ -49,25 +49,20 @@ C_ROOTS = (
     'world/src',
 )
 
-#: Declarative hardware tables, geometry builders, OS affinity specs, and pure math polynomials.
+#: Declarative hardware tables, OS affinity specs, and peer-worktree modules in active flight.
 EXEMPT_PY = frozenset({
-    'host/machine/aircraft/aerobatics.py',
-    'host/machine/aircraft/helicopter/airframe.py',
     'host/machine/aircraft/senses.py',
     'host/machine/law/latent.py',
     'host/machine/law/stride.py',
     'host/machine/process/placed.py',
-    'host/coaxial/devices/angle.py',
-    'host/coaxial/devices/boot.py',
 })
 
-#: C11 files implementing pure polynomial approximations, Taylor factorials, CBLAS enums, or PCB netlists.
+#: C11 files implementing pure polynomial/Rodrigues approximations or CBLAS enums.
 EXEMPT_C = frozenset({
     'aero/src/aero_turn.c',
     'drive/src/drive_math.c',
     'wbc/src/wbc_blas.c',
     'wbc/src/wbc_libm.c',
-    'world/src/world_sto.c',
 })
 
 #: Small structural counts, unit conversions, and standard mathematical fractions/angles.

@@ -294,6 +294,7 @@ def _runtime_configs(env, crafts, mat, lib, inv, ar, aero_blk, pull_cfg, quad_im
                    'wheel_torsion_m': wheel_arms[0], 'wheel_roll_m': wheel_arms[1],
                    'prop_half_m': solver_aero.disc_half_height(a_pd),
                    'rotor_half_m': aero_blk['quad_x_16x14'][1]['disc_half_height'],
+                   'helicopter': dict(_d.HELI_MJCF),
                    'ornithopter': _orni_mjcf(crafts['ornithopter'], mat)},
         'gimbal': {'mount': tuple(float(x) for x in gm['mount']), 'follow': float(ar['climb_m_s']),
                    'nose_m_s': float(ar['nose_m_s']), 'tilt': math.radians(float(gm['tilt_deg'])),

@@ -31,6 +31,7 @@
 #define INV_TAU_D           0.15915494309189533577
 #define EULER_E_D           2.71828182845904523536
 #define LN2_D               0.69314718055994530942
+#define LOG2_E_D            1.44269504088896340736
 #define SQRT2_D             1.41421356237309504880
 #define INV_SQRT2_D         0.70710678118654752440
 #define SQRT3_D             1.73205080756887729353
@@ -38,6 +39,16 @@
 #define INV_SQRT3_D         0.57735026918962576451
 #define DEG_TO_RAD_D        (3.14159265358979323846 / 180.0)
 #define RAD_TO_DEG_D        (180.0 / 3.14159265358979323846)
+#define DBL_MANT_BITS       52
+#define DBL_BIAS_HALF_D     1024.5
+#define EXP_FLOOR_D         (-700.0)
+#define FACT5_D             120.0
+#define FACT6_D             720.0
+#define FACT7_D             5040.0
+#define FACT8_D             40320.0
+#define ATANH5_D            5.0
+#define ATANH7_D            7.0
+#define ATANH9_D            9.0
 
 #define KELVIN_AT_ZERO_C    273.15f
 #define KELVIN_AT_ZERO_C_D  273.15
