@@ -4,7 +4,7 @@ import pathlib
 import numpy as np
 from PIL import Image
 
-BACKGROUND = (18, 20, 24)
+BACKGROUND = (0, 0, 0)
 
 
 def head_parts(**pose):

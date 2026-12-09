@@ -147,7 +147,7 @@ def _raster_canonical(lit_pack, pos_id, mat_id, preset_id, ht, lr):
             (pos, nrm, mat, uv), m2, cam2, centre)
         fg2 = d_lit > 0.0
         rgb = np.where(fg2[..., None], rgba_lit[..., :3].astype(np.float32),
-                       np.array([18.0, 20.0, 24.0], np.float32)).reshape(h, 2, w, 2, 3).mean((1, 3))
+                       np.zeros(3, np.float32)).reshape(h, 2, w, 2, 3).mean((1, 3))
         cad_rgb = np.clip(np.rint(rgb), 0, 255).astype(np.uint8)
     else:
         cad_rgb = np.zeros((h, w, 3), np.uint8)
