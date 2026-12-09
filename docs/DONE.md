@@ -328,3 +328,21 @@ the two hundred before these: [DONE_1-50](DONE_1-50.md),
     `test_vectorized` 5/5, `test_ortho` 34/34, `test_ortho_texts` 27/27,
     `test_structure` 3 607/3 607, `test_wasd` 30/30, `test_errands` 21/21,
     `test_scenarios` 40/40).
+51. The crafts' laws compiled from their Python (`machine/aircraft/so3_pack.py`,
+    `machine/aircraft/so3_step.py`, `machine/aircraft/wing_step.py`,
+    `machine/aircraft/helicopter/step.py`, `machine/aircraft/ornithopter/step.py`,
+    `machine/aircraft/aerobat/step_obs.py`, `machine/aircraft/aerobat/step.py`,
+    `machine/aircraft/helicopter/law.py`, `machine/aircraft/ornithopter/law.py`,
+    `machine/aircraft/aerobat/law.py`, `machine/aircraft/helicopter/kit.py`,
+    `machine/aircraft/aerobat/observer.py`, `machine/aircraft/wingborne.py`,
+    `aero/test/harness.c`, `tools/cores/aero.py`, `tests/test_compiled.py`):
+    expressed the helicopter's, ornithopter's and aerobat's full `Core.step`
+    laws as readable branchless numpy over `machine.libm` and compiled all
+    three to C11 via `tools.cores.bodied.on_args` with per-variant cache tags,
+    retiring `aero/test/harness_so3.c` and all 11 hand-ported `aeh_*` helpers
+    from `aero/test/harness.c` and `tools/cores/aero.py`; all three match their
+    numpy bit for bit (0/18 apart) and their scalar `Core.step_py` to rounding
+    (`0.00e+00`, `6.94e-18`, `0.00e+00`; 35.6, 27.9 and 49.6 us/step;
+    `test_compiled` 37/37, `test_aerobat` 11/11, `test_helicopter` 20/20,
+    `test_aero_core` 30/30, `test_views_flying` 14/14, `test_quad` 26/26,
+    `test_vectorized` 5/5, `test_platform` 55/55, `test_structure` 3 644/3 644).

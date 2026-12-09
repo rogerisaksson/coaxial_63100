@@ -19,8 +19,7 @@ from tools import REPO
 from tools.cores.build import cached, native
 
 SOURCES = [os.path.join(REPO, 'aero', name)
-           for name in ('test/harness.c', 'test/harness_so3.c', 'src/aero.c', 'src/aero_turn.c',
-                        'src/aero_share.c')]
+           for name in ('test/harness.c', 'src/aero.c', 'src/aero_turn.c', 'src/aero_share.c')]
 INCLUDES = [os.path.join(REPO, 'aero', 'inc'), os.path.join(REPO, 'aero', 'src'),
             os.path.join(REPO, 'comms', 'inc')]
 #: Built as the firmware builds it (CMakeLists.txt) on this host's own instruction sets, nothing contracted
@@ -49,9 +48,7 @@ WO_TURN = round(1.0 / (_AK['wo_turn_spin_share'] * quad.SPIN_S + _AK['wo_turn_st
 WO_PULL, WO_WIND = float(_OBS['pull_bandwidth']), float(_OBS['wind_bandwidth'])
 RISE, LEAN = WO_WIND, round(math.tan(math.pi / 6.0), 1)
 
-_f, _u, _d = ctypes.c_float, ctypes.c_uint32, ctypes.c_double
-_d3, _d4, _d6, _d9, _d12 = _d * 3, _d * 4, _d * 6, _d * 9, _d * 12
-_dp = ctypes.POINTER(_d)
+_f, _u = ctypes.c_float, ctypes.c_uint32
 
 
 class Payload(ctypes.Structure):
@@ -111,22 +108,6 @@ def library():
                                ctypes.POINTER(_f * ROTORS), ctypes.POINTER(_f * ROTORS),
                                ctypes.POINTER(ctypes.c_double * ROTORS), ctypes.POINTER(_u)]
     lib.aeh_row.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.POINTER(_f * (MODES + AXES))]
-    lib.aeh_wing_lift.argtypes = [_dp, _dp, _dp, _dp]
-    lib.aeh_wing_moments.argtypes = [_dp, _dp, _dp, _dp, _dp]
-    lib.aeh_wing_jacobian.argtypes = [_dp, _dp, _dp, _d, _dp]
-    lib.aeh_observe_wind_spin.argtypes = [
-        _dp, _dp, _d, _d, _d, _dp, _dp, _dp, _dp, _d, _d, _dp, _dp, _dp]
-    lib.aeh_aerobat_observe.argtypes = [_dp, _dp, _dp, _dp, _dp, _dp, _dp, _dp, _dp]
-    lib.aeh_smooth_target.argtypes = [
-        _dp, ctypes.POINTER(ctypes.c_int), _dp, _d, _d, _d, _d, _d, _d, _dp, _dp]
-    lib.aeh_toward.argtypes = [_dp, _dp, _d, _dp]
-    lib.aeh_so3_torques.argtypes = [_dp, _dp, _dp, _dp, _dp, _dp, _dp, _dp, _dp]
-    lib.aeh_trimmed_torques.argtypes = [_dp, _dp, _dp, _dp, _dp, _dp, _dp, _dp, _dp, _dp, _dp]
-    lib.aeh_plane.argtypes = [_dp, _dp, _dp, _dp, _d, _dp, _d, _d, _dp]
-    lib.aeh_plane.restype = ctypes.c_int
-    lib.aeh_aerobat_attitude.argtypes = [
-        _dp, _dp, _dp, _dp, _dp, _dp, ctypes.POINTER(ctypes.c_int), _dp, _dp, _dp]
-    lib.aeh_aerobat_attitude.restype = _d
     return lib
 
 

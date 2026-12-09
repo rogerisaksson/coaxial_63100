@@ -287,7 +287,7 @@ def aircraft_software_layout_svg():
         ('#34d399', 'alpha, pull   wingborne.plane'),
         ('#fbbf24', 'acc, target_R helicopter.kit'),
         ('#fbbf24', 'w[%d], ctrl[4] aero/ &amp; laws' % quad.ROTORS),
-        ('#f472b6', 'aeh_world_t   10x RK2 substep'),
+        ('#f472b6', 'bodied C      substep &amp; step_arrays'),
         ('#f472b6', '%dS %.0f V LiPo  %.0f-%.0f A 63100' % (flightpack.PACK_CELLS, flightpack.open_volts(1.0), pull.I_MAX, pull.I_WEP)),
     )
     layers = (
@@ -319,8 +319,8 @@ def aircraft_software_layout_svg():
             ('ornithopter/law.py (se3)', 'stroke + pitch + roll_d', 'dive wing fold &amp; soar', 'out: 4x flapping controls'),
             ('aerobat/law.py (se3)', 'propeller + slipstream tail', 'WING.trimmed &amp; se3mpc blend', 'out: pitch, elev, ail, rud'),
         )),
-        ('C harness, MuJoCo sky &amp; 63100 drives (1 kHz)', (
-            ('aero/test/harness.c', 'aeh_step_heli/orni/aerobat', '10-substep RK2 aerodynamics', '0 direct qpos/qvel writes'),
+        ('compiled C, MuJoCo sky &amp; 63100 drives (1 kHz)', (
+            ('tools.cores.bodied', 'compiled craft step_arrays', 'quad &amp; wing MuJoCo substeps', '0 direct qpos/qvel writes'),
             ('quad/heli/orni/aerobat', 'MuJoCo 6-DOF rigid body', 'skids, wheels &amp; contacts', 'out: state(at,vel,turn,spin)'),
             ('CoaxialDrives &amp; motion', '2-%dx 63100 FOC boards' % quad.ROTORS, 'theta_hat phase-locked spin', 'out: actual rotor speeds'),
             ('flightpack.py (%dS LiPo)' % flightpack.PACK_CELLS, '%.1f V open, %.2f ohm sag' % (flightpack.open_volts(1.0), flightpack.PACK_OHM), 'regenerative braking charge', 'out: bus volts &amp; amps'),

@@ -1,0 +1,225 @@
+"""Flat array layouts and fast memoryview packers for compiled craft laws (`tools.cores.bodied`)."""
+import os
+
+from machine.aircraft import aerokin
+
+_DOING_MAP = {None: 0.0, aerokin.BURN: 1.0, aerokin.FALL: 2.0}
+_DOING_REV = (None, aerokin.BURN, aerokin.FALL)
+
+#: Persistent state vector `mem` offsets: common core + law state (`MEM_BASE`), aerobat tail (`MEM_AERO`).
+M_VEL, M_PUSH, M_WIND, M_SPIN, M_TURN = 0, 3, 6, 9, 12
+M_RPREV, M_HAS_R, M_UP, M_WFF = 15, 24, 25, 28
+M_BEGUN, M_FLIP, M_ROLL, M_PIRO, M_TIC, M_UP_PULL = 31, 32, 33, 34, 35, 36
+M_CTRL = 37
+M_AL_CUR, M_AL_TO, M_UP_CUR, M_UP_TO, M_WG_CUR, M_WG_TO, M_PLAN_DT, M_HAS_AL = 43, 45, 47, 48, 49, 50, 51, 52
+M_SPOT, M_SPEED, M_HEAD, M_DOING, M_HELD, M_SEQ = 53, 55, 57, 59, 60, 61
+MEM_BASE = 62
+M_WSLOW, M_GUST2, M_PSLOW = 62, 65, 66
+M_LANDED, M_LAST_ROLL, M_AIRBORNE, M_ROTATED = 69, 70, 71, 72
+M_WINGBORNE, M_WING_AIR, M_FLOOR = 73, 74, 75
+M_PREV_W, M_HAS_PW, M_W_GATE, M_HAS_WG, M_GUST = 76, 78, 79, 80, 81
+MEM_AERO = 82
+
+#: Per-pass input vector `inp` offsets: row fields, state fields, step arguments.
+(I_HEIGHT, I_PACE, I_CLIMB, I_PUSH, I_SPEED, I_SLIDE, I_X, I_Z, I_HOME, I_SURGE,
+ I_SWAY, I_LEAN, I_TURN, I_RAIL, I_FLIP, I_ROLL, I_NOSE, I_LIGHT, I_KNIFE, I_WING, I_LINED) = range(21)
+I_RMAT, I_SPIN, I_VEL, I_AT = 21, 30, 33, 36
+I_H, I_V, I_LIFT, I_TAIL, I_PHASE = 39, 40, 41, 42, 43
+I_SP, I_PCTRL = 44, 46
+I_DT, I_PULL, I_HAS_LIM, I_LIM, I_HAS_AL, I_ALONG, I_OUT_SP0 = 50, 51, 52, 53, 55, 56, 58
+IN_SIZE = 59
+
+#: Per-pass output vector `out` offsets: answer fields (`OUT_BASE`) and aerobat MPPI handoff (`OUT_AERO`).
+O_SPEEDS, O_CTRL, O_FORCES, O_HEAD, O_WIND, O_BOUND = 0, 2, 6, 8, 10, 13
+OUT_BASE = 14
+O_RDES, O_HAS_RDES, O_WCUR, O_RAW_CTRL, O_THRUST, O_WTOP, O_FDES = 14, 23, 24, 26, 30, 31, 32
+OUT_AERO = 33
+
+
+def tag_of(lisp_path):
+    """Sanitized C identifier stem for a craft manifest path so variants keep separate caches."""
+    stem = os.path.splitext(os.path.basename(lisp_path))[0]
+    return ''.join(ch if ch.isalnum() or ch == '_' else '_' for ch in stem)
+
+
+def buffers(mem_n, out_n):
+    """Allocate `(mem, inp, out, mem_v, inp_v, out_v)` contiguous float64 buffers and memoryviews."""
+    os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
+    import numpy as np
+    mem, inp, out = np.zeros(mem_n), np.zeros(IN_SIZE), np.zeros(out_n)
+    return mem, inp, out, memoryview(mem), memoryview(inp), memoryview(out)
+
+
+def write_common(mem, out, vel_hat, push_hat, wind, spin_hat, turn_hat, r_prev, has_r, up_filt, w_ff,
+                 flip, roll, piro, tic, up_pull, sp_out, ctrl_out, frc_out, use_plan, keep_prev, al_p,
+                 al_cur_h, up_p, up_cur_h, wg_p, wg_cur_h, dt, pdt_h, spot, l_speed, c, s, doing, held,
+                 seq, bound):
+    """Write common craft `mem` and `out` slots in place."""
+    import numpy as np
+    mem[M_VEL:M_VEL + 3], mem[M_PUSH:M_PUSH + 3], mem[M_WIND:M_WIND + 3] = vel_hat, push_hat, wind
+    mem[M_SPIN:M_SPIN + 3], mem[M_TURN:M_TURN + 3] = spin_hat, turn_hat
+    mem[M_RPREV:M_RPREV + 9], mem[M_HAS_R] = r_prev.ravel(), has_r
+    mem[M_UP:M_UP + 3], mem[M_WFF:M_WFF + 3], mem[M_BEGUN] = up_filt, w_ff, 1.0
+    mem[M_FLIP], mem[M_ROLL], mem[M_PIRO], mem[M_TIC], mem[M_UP_PULL] = flip, roll, piro, tic, up_pull
+    mem[M_CTRL:M_CTRL + 2], mem[M_CTRL + 2:M_CTRL + 6] = sp_out, ctrl_out
+    mem[M_AL_CUR:M_AL_CUR + 2] = np.where(use_plan, np.where(keep_prev, mem[M_AL_TO:M_AL_TO + 2], al_p), al_cur_h)
+    mem[M_AL_TO:M_AL_TO + 2] = np.where(use_plan, al_p, mem[M_AL_TO:M_AL_TO + 2])
+    mem[M_UP_CUR] = np.where(use_plan, np.where(keep_prev, mem[M_UP_TO], up_p), up_cur_h)
+    mem[M_UP_TO] = np.where(use_plan, up_p, mem[M_UP_TO])
+    mem[M_WG_CUR] = np.where(use_plan, np.where(keep_prev, mem[M_WG_TO], wg_p), wg_cur_h)
+    mem[M_WG_TO] = np.where(use_plan, wg_p, mem[M_WG_TO])
+    mem[M_PLAN_DT], mem[M_HAS_AL] = np.where(use_plan, dt, pdt_h), np.where(use_plan, 1.0, mem[M_HAS_AL])
+    mem[M_SPOT:M_SPOT + 2], mem[M_SPEED:M_SPEED + 2] = spot, l_speed
+    mem[M_HEAD], mem[M_HEAD + 1], mem[M_DOING], mem[M_HELD], mem[M_SEQ] = c, s, doing, held, seq
+    out[O_SPEEDS:O_SPEEDS + 2], out[O_CTRL:O_CTRL + 4], out[O_FORCES:O_FORCES + 2] = sp_out, ctrl_out, frc_out
+    out[O_HEAD], out[O_HEAD + 1], out[O_WIND:O_WIND + 3], out[O_BOUND] = c, s, wind, bound
+
+
+def pack_common(core, law, row, state, dt, pull_max, limits, along, mv, iv):
+    """Pack common craft `core`, `law`, `row` and `state` into pre-allocated memoryviews `mv`, `iv`."""
+    mv[0], mv[1], mv[2] = core.vel_hat[0], core.vel_hat[1], core.vel_hat[2]
+    mv[3], mv[4], mv[5] = core.push_hat[0], core.push_hat[1], core.push_hat[2]
+    mv[6], mv[7], mv[8] = core.wind[0], core.wind[1], core.wind[2]
+    mv[9], mv[10], mv[11] = core.spin_hat[0], core.spin_hat[1], core.spin_hat[2]
+    mv[12], mv[13], mv[14] = core.turn_hat[0], core.turn_hat[1], core.turn_hat[2]
+    rp = core.r_prev
+    if rp is not None:
+        r0, r1, r2 = rp
+        mv[15], mv[16], mv[17] = r0[0], r0[1], r0[2]
+        mv[18], mv[19], mv[20] = r1[0], r1[1], r1[2]
+        mv[21], mv[22], mv[23] = r2[0], r2[1], r2[2]
+        mv[M_HAS_R] = 1.0
+    else:
+        mv[M_HAS_R] = 0.0
+    uf = core.up_filt
+    if uf is not None:
+        mv[25], mv[26], mv[27] = uf[0], uf[1], uf[2]
+    wf = core.w_ff
+    mv[28], mv[29], mv[30] = wf[0], wf[1], wf[2]
+    mv[M_BEGUN] = 1.0 if core.begun else 0.0
+    mv[M_FLIP], mv[M_ROLL], mv[M_PIRO], mv[M_TIC] = core.flip_ang, core.roll_ang, core.piro_ang, core.tic_phase
+    mv[M_UP_PULL] = getattr(core, 'up_pull', 0.0)
+    cc = core.Controls
+    mv[37], mv[38], mv[39], mv[40], mv[41], mv[42] = cc[0], cc[1], cc[2], cc[3], cc[4], cc[5]
+    if hasattr(core, '_al_cur'):
+        mv[43], mv[44] = core._al_cur[0], core._al_cur[1]
+        mv[45], mv[46] = core._al_to[0], core._al_to[1]
+        mv[M_UP_CUR], mv[M_UP_TO] = core._up_cur, core._up_to
+        mv[M_WG_CUR], mv[M_WG_TO] = core._wg_cur, core._wg_to
+        mv[M_PLAN_DT], mv[M_HAS_AL] = core._plan_dt, 1.0
+    else:
+        mv[M_HAS_AL] = 0.0
+    sp_l, v_l, h_l = law['spot'], law['speed'], law['heading']
+    mv[53], mv[54], mv[55], mv[56], mv[57], mv[58] = sp_l[0], sp_l[1], v_l[0], v_l[1], h_l[0], h_l[1]
+    mv[M_DOING] = _DOING_MAP.get(law.get('doing'), 0.0)
+    mv[M_HELD] = 1.0 if law['held'] else 0.0
+    mv[M_SEQ] = float(law['sequence'])
+
+    iv[I_HEIGHT], iv[I_PACE] = float(row['height']), float(row['pace'])
+    iv[I_CLIMB], iv[I_PUSH] = float(row['climb']), float(row['push'])
+    iv[I_SPEED], iv[I_SLIDE] = float(row['speed']), float(row['slide'])
+    iv[I_X], iv[I_Z], iv[I_HOME] = float(row['x']), float(row['z']), float(row['home'])
+    iv[I_SURGE], iv[I_SWAY], iv[I_LEAN] = float(row['surge']), float(row['sway']), float(row['lean'])
+    iv[I_TURN], iv[I_RAIL] = float(row.get('turn', 0.0)), float(row.get('rail', 0.0))
+    iv[I_FLIP], iv[I_ROLL] = float(row.get('flip', 0.0)), float(row.get('roll', 0.0))
+    iv[I_NOSE], iv[I_LIGHT] = float(row.get('nose', 1.0)), float(row.get('light', 0.5))
+    iv[I_KNIFE], iv[I_WING], iv[I_LINED] = (
+        float(row.get('knife', 0.0)), float(row.get('wing', 1.0)), float(row.get('lined', 1.0)))
+    t_in = state['turn']
+    t0, t1, t2 = t_in[0], t_in[1], t_in[2]
+    iv[21], iv[22], iv[23] = float(t0[0]), float(t0[1]), float(t0[2])
+    iv[24], iv[25], iv[26] = float(t1[0]), float(t1[1]), float(t1[2])
+    iv[27], iv[28], iv[29] = float(t2[0]), float(t2[1]), float(t2[2])
+    s_in, v_in, a_in = state['spin'], state['vel'], state['at']
+    iv[30], iv[31], iv[32] = float(s_in[0]), float(s_in[1]), float(s_in[2])
+    iv[33], iv[34], iv[35] = float(v_in[0]), float(v_in[1]), float(v_in[2])
+    iv[36], iv[37], iv[38] = float(a_in[0]), float(a_in[1]), float(a_in[2])
+    iv[I_H], iv[I_V] = float(state['h']), float(state['v'])
+    iv[I_LIFT], iv[I_TAIL], iv[I_PHASE] = (
+        float(state.get('lift', 0.0)), float(state.get('tail', 0.0)), float(state.get('phase', 0.0)))
+    sp = state.get('speeds', (0.0, 0.0))
+    iv[44], iv[45] = float(sp[0]), float(sp[1])
+    pc = state.get('controls', cc[2:])
+    iv[46], iv[47], iv[48], iv[49] = float(pc[0]), float(pc[1]), float(pc[2]), float(pc[3])
+    iv[I_DT], iv[I_PULL] = float(dt), float(pull_max)
+    if limits:
+        iv[I_HAS_LIM], iv[53], iv[54] = 1.0, float(limits[0]), float(limits[1])
+    else:
+        iv[I_HAS_LIM], iv[53], iv[54] = 0.0, 0.0, 0.0
+    if along is not None:
+        iv[I_HAS_AL], iv[56], iv[57] = 1.0, float(along[0]), float(along[1])
+    else:
+        iv[I_HAS_AL], iv[56], iv[57] = 0.0, 0.0, 0.0
+    iv[I_OUT_SP0] = float(core.out.speeds[0])
+
+
+def unpack_common(core, law, mv, ov, answer_cls):
+    """Unpack common craft `core`, `law` and `Answer` from updated memoryviews `mv`, `ov`."""
+    core.vel_hat[:] = (mv[0], mv[1], mv[2])
+    core.push_hat[:] = (mv[3], mv[4], mv[5])
+    core.wind[:] = (mv[6], mv[7], mv[8])
+    core.spin_hat[:] = (mv[9], mv[10], mv[11])
+    core.turn_hat[:] = (mv[12], mv[13], mv[14])
+    if mv[M_HAS_R] > 0.5:
+        core.r_prev = ((mv[15], mv[16], mv[17]), (mv[18], mv[19], mv[20]), (mv[21], mv[22], mv[23]))
+        core.up_filt = (mv[25], mv[26], mv[27])
+    else:
+        core.r_prev, core.up_filt = None, None
+    core.w_ff = (mv[28], mv[29], mv[30])
+    core.begun = mv[M_BEGUN] > 0.5
+    core.flip_ang, core.roll_ang, core.piro_ang, core.tic_phase = mv[M_FLIP], mv[M_ROLL], mv[M_PIRO], mv[M_TIC]
+    core.up_pull = mv[M_UP_PULL]
+    core.Controls = (mv[37], mv[38], mv[39], mv[40], mv[41], mv[42])
+    if mv[M_HAS_AL] > 0.5:
+        core._al_cur, core._al_to = (mv[43], mv[44]), (mv[45], mv[46])
+        core._up_cur, core._up_to = mv[M_UP_CUR], mv[M_UP_TO]
+        core._wg_cur, core._wg_to = mv[M_WG_CUR], mv[M_WG_TO]
+        core._plan_dt = mv[M_PLAN_DT]
+    law['spot'] = [mv[53], mv[54]]
+    law['speed'] = (mv[55], mv[56])
+    law['heading'] = (mv[57], mv[58])
+    law['doing'] = _DOING_REV[int(round(mv[M_DOING]))]
+    law['held'] = mv[M_HELD] > 0.5
+    law['sequence'] = int(round(mv[M_SEQ]))
+    core.out = answer_cls((ov[0], ov[1]), (ov[2], ov[3], ov[4], ov[5]), (ov[6], ov[7]),
+                          (ov[8], ov[9]), (ov[10], ov[11], ov[12]), int(round(ov[O_BOUND])))
+    return core.out
+
+
+def pack_aero(core, law, row, state, dt, pull_max, limits, along, mv, iv):
+    """Pack aerobat `core`, `law`, `row`, `state` into memoryviews `mv`, `iv`."""
+    pack_common(core, law, row, state, dt, pull_max, limits, along, mv, iv)
+    ws, ps = core.wind_slow, core.push_slow
+    mv[62], mv[63], mv[64] = ws[0], ws[1], ws[2]
+    mv[M_GUST2] = core.gust2
+    mv[66], mv[67], mv[68] = ps[0], ps[1], ps[2]
+    mv[M_LANDED], mv[M_LAST_ROLL] = (1.0 if core.landed else 0.0), core._last_roll
+    mv[M_AIRBORNE], mv[M_ROTATED] = (1.0 if core.airborne else 0.0), core.rotated
+    mv[M_WINGBORNE], mv[M_WING_AIR], mv[M_FLOOR] = core.wingborne, core.wing_air, core.floor
+    pw = getattr(core, '_prev_w', None)
+    if pw is not None:
+        mv[76], mv[77], mv[M_HAS_PW] = pw[0], pw[1], 1.0
+    else:
+        mv[M_HAS_PW] = 0.0
+    wg = getattr(core, '_w_gate', None)
+    if wg is not None:
+        mv[M_W_GATE], mv[M_HAS_WG] = wg, 1.0
+    else:
+        mv[M_HAS_WG] = 0.0
+    mv[M_GUST] = float(law.get('gust', 0.0))
+
+
+def unpack_aero(core, law, mv, ov, answer_cls):
+    """Unpack aerobat `core`, `law` and `Answer` from updated memoryviews `mv`, `ov`."""
+    ans = unpack_common(core, law, mv, ov, answer_cls)
+    core.wind_slow = [mv[62], mv[63], mv[64]]
+    core.gust2 = mv[M_GUST2]
+    core.push_slow = [mv[66], mv[67], mv[68]]
+    core.landed, core._last_roll = mv[M_LANDED] > 0.5, mv[M_LAST_ROLL]
+    core.airborne, core.rotated = mv[M_AIRBORNE] > 0.5, mv[M_ROTATED]
+    core.wingborne, core.wing_air, core.floor = mv[M_WINGBORNE], mv[M_WING_AIR], mv[M_FLOOR]
+    if mv[M_HAS_PW] > 0.5:
+        core._prev_w = (mv[76], mv[77])
+    core._w_gate = mv[M_W_GATE] if mv[M_HAS_WG] > 0.5 else None
+    law['gust'] = mv[M_GUST]
+    return ans

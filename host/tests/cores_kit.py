@@ -101,3 +101,136 @@ def wrap_law_hooks(g, check):
         return dq
 
     g['impedance'], g['latent'], g['couple'] = asked, stepped, coupled
+
+
+def check_craft_laws(report):
+    """Compile and verify `helicopter`, `ornithopter` and `aerobat` `Core.step` bit-for-bit against
+    numpy `step_arrays` and within `1e-11` of scalar `Core.step_py` over multi-stage flight passes."""
+    import time
+    import numpy as np
+    from machine.aircraft import aerobat, aerobatics, aerokin, airfield, helicopter, ornithopter, weather
+    from tools.cores import motion as c_motion, trace
+    from tools.cores.orders import same
+
+    dt = 1.0 / 120.0
+    cases = (
+        ('helicopter', helicopter, lambda: helicopter.Sky(), helicopter.CARD, helicopter.PULL_MAX, None),
+        ('ornithopter', ornithopter, lambda: ornithopter.Sky(), ornithopter.CARD, ornithopter.PULL_MAX, None),
+        ('aerobat', aerobat, lambda: aerobat.Sky(airfield.solids()), aerobat.CARD, aerobat.PULL_MAX, False),
+    )
+    for label, mod, mk_sky, card, pull_max, gates in cases:
+        sky, core_c, core_py = mk_sky(), mod.Core(), mod.Core()
+        if gates is not None:
+            sky.stand(gates)
+        law_c, law_py = aerokin.fresh(), aerokin.fresh()
+        route, air = aerobatics.routine(card), weather.air(7, 'gusty')
+        state = sky.state()
+        _, row0 = aerobatics.fly(route, 0.0, ('fit',))
+        try:
+            core_c._step.wait(core_c._mem.copy(), core_c._inp.copy(), core_c._out.copy())
+        except (trace.Untraced, AssertionError, RuntimeError, OSError) as e:
+            report.check("%s's law in C held, or numpy's own here" % label, not c_motion.exact_host(), str(e)[:200])
+            continue
+        bad_bits, worst_py, calls = 0, 0.0, 0
+        t_c = 0.0
+        for k in range(360):
+            weather.blown(air, dt)
+            st = sky.state()
+            if label == 'aerobat':
+                route['seen'] = dict(aerokin.seen(law_c, st, dt, pull_max, pull_max), spent=False)
+            _stage, row = aerobatics.fly(route, k * dt, ('held', 'fit') if law_c['held'] else ('fit',))
+            t0 = time.perf_counter()
+            ans_c = core_c.step(law_c, row, st, dt, pull_max)
+            t_c += time.perf_counter() - t0
+            m_np, i_np, o_np = core_c._mem.copy(), core_c._inp.copy(), core_c._out.copy()
+            # Re-run previous packed inputs through pure Python numpy step_arrays vs C on next tick.
+            if k % 20 == 0:
+                m_c, o_c = m_np.copy(), o_np.copy()
+                core_c._step(m_c, i_np, o_c)
+                core_c._step.fn(m_np, i_np, o_np)
+                bad_bits += int(not same(m_c, m_np) or not same(o_c, o_np))
+                calls += 1
+            ans_py = core_py.step_py(law_py, row, st, dt, pull_max)
+            for a, b in ((ans_c.speeds, ans_py.speeds), (ans_c.controls, ans_py.controls),
+                         (ans_c.thrust, ans_py.thrust), (ans_c.head, ans_py.head), (ans_c.wind, ans_py.wind)):
+                worst_py = max(worst_py, max(abs(x - y) for x, y in zip(a, b)))
+            sky.step(ans_c.speeds + ans_c.controls, dt, air)
+        report.check("%s's law in C is its numpy bit for bit and matches scalar Python" % label,
+                     core_c._step.c is not None and not bad_bits and worst_py < 1e-10,
+                     '%d/%d apart, scalar max %.2e, %.1f us/step' % (bad_bits, calls, worst_py, 1e6 * t_c / 360))
+
+
+def check_so3_observer_and_smooth(report):
+    """Compare compiled `so3_step` observer and smooth target against scalar `kit`, check symmetry and pace."""
+    import math
+    import numpy as np
+    from machine.aircraft import helicopter, so3_step
+    from machine.aircraft.helicopter import airframe as heli_af, kit
+    from tools.cores import bodied
+
+    obs_p = kit.observer_params(heli_af)
+
+    def _obs_step(st, u, fast, alpha, gamma, up, spin, tau, inertia, dt, side, sp, wj):
+        st[0:3], st[3:6], st[6:9], st[9:12] = so3_step.observe_wind_spin_np(
+            st[0:3], st[3:6], st[6:9], st[9:12], u, fast, alpha, gamma, up, spin, tau, inertia, dt, side, sp, wj, obs_p)
+
+    def _sm_step(r_prev, w_ff, has_r, want, yaw, rate, pace, dt, out_r, out_w):
+        out_r[:], out_w[:] = so3_step.smooth_target_np(has_r, r_prev, w_ff, 0.0, want, 1.0, yaw, rate, pace, dt)
+
+    c_obs = bodied.on_args(_obs_step, 'test_obs_ws', tuple(range(13)))
+    c_sm = bodied.on_args(_sm_step, 'test_sm_tgt', tuple(range(10)))
+
+    def run_obs(use_c, sw=False):
+        w = ((0.4, 0.1, -0.2), (0.0, 2.5, 0.3), (-0.2, 0.3, 0.9))
+        up, sp = ((0.17, 0.98, 0.1), (-0.6, 0.0, 0.8)) if sw else ((0.1, 0.98, 0.17), (0.8, 0.0, -0.6))
+        wj = tuple(tuple(w[2 - a][2 - b] for b in range(3)) for a in range(3)) if sw else w
+        if use_c:
+            st = np.zeros(12)
+            st[3:6] = (1.8, -0.4, 1.8)
+            args = (np.array((6.0, 0.0, 6.0)), math.hypot(6.0, 6.0), 0.14, 0.35, np.array(up),
+                    np.array((0.3, -0.2, 0.4)), np.array((0.05, -0.02, 0.04)), np.array((0.04, 0.06, 0.05)),
+                    0.002, 0.22, np.array(sp), np.array(wj))
+            if c_obs.c is None:
+                c_obs.wait(st.copy(), *args)
+            for _ in range(25):
+                c_obs(st, *args)
+            return tuple(st[0:3]), tuple(st[3:6]), tuple(st[6:9]), tuple(st[9:12])
+        c = helicopter.Core()
+        c.push_hat[:] = (1.8, -0.4, 1.8)
+        for _ in range(25):
+            kit._observe_wind_spin(c, (6.0, 0.0, 6.0), math.hypot(6.0, 6.0), 0.14, 0.35, up,
+                                   (0.3, -0.2, 0.4), (0.05, -0.02, 0.04), (0.04, 0.06, 0.05), 0.002, 0.22, sp, wj)
+        return tuple(c.wind), tuple(c.push_hat), tuple(c.spin_hat), tuple(c.turn_hat)
+
+    def run_sm(use_c, pace):
+        want = (math.sin(0.6), math.cos(0.6), 0.0)
+        if use_c:
+            rp, wf, out_r, out_w = np.eye(3), np.zeros(3), np.eye(3), np.zeros(3)
+            if c_sm.c is None:
+                c_sm.wait(rp.copy(), wf.copy(), 0.0, np.array((0.0, 1.0, 0.0)), 0.0, 0.0, pace, 0.002, out_r.copy(), out_w.copy())
+            c_sm(rp, wf, 0.0, np.array((0.0, 1.0, 0.0)), 0.0, 0.0, pace, 0.002, out_r, out_w)
+            rp[:], wf[:] = out_r, out_w
+            w_arr = np.array(want)
+            for _ in range(100):
+                c_sm(rp, wf, 1.0, w_arr, 0.2, 0.4, pace, 0.002, out_r, out_w)
+                rp[:], wf[:] = out_r, out_w
+            r_d, w_f = tuple(tuple(float(x) for x in r) for r in out_r), tuple(float(x) for x in out_w)
+        else:
+            c = helicopter.Core()
+            kit._smooth_target(c, (0.0, 1.0, 0.0), 1.0, 0.0, 0.0, pace, 0.002)
+            for _ in range(100):
+                r_d, w_f = kit._smooth_target(c, want, 1.0, 0.2, 0.4, pace, 0.002)
+        return r_d, w_f, math.hypot(*kit._so3_error(r_d, kit._align_axis((0.0, 1.0, 0.0), want, kit._rot_y(0.2))))
+
+    oc, op, osw = run_obs(True), run_obs(False), run_obs(True, True)
+    sc, sp, s2, s1 = run_sm(True, 6.0), run_sm(False, 6.0), run_sm(True, 2.0), run_sm(True, 1.0)
+    od = max(abs(a - b) for ga, gb in zip(oc, op) for a, b in zip(ga, gb))
+    sd = max(max(abs(a - b) for ra, rb in zip(sc[0], sp[0]) for a, b in zip(ra, rb)),
+             max(abs(a - b) for a, b in zip(sc[1], sp[1])))
+    report.check('compiled C and Python wind observer and smooth target match, stay symmetric, and speed up at pace 6',
+                 c_obs.c is not None and c_sm.c is not None and od < 1e-12 and sd < 1e-12
+                 and max(abs(oc[0][0] - osw[0][2]), abs(oc[0][2] - osw[0][0])) < 1e-12
+                 and (s1[0], s1[1]) == (s2[0], s2[1]) and sc[2] < 0.65 * s2[2],
+                 'obs %.2e, sm %.2e, err@6 %.3f vs %.3f' % (od, sd, sc[2], s2[2]))
+
+

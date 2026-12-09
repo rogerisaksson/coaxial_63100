@@ -1,0 +1,363 @@
+"""Shared branchless numpy SO(3) and flight-law primitives for compiled craft steps (`bodied`).
+
+Uses `machine.libm` for every transcendental so traced C and Python match bit for bit on every host.
+"""
+import math
+
+from machine import libm
+from machine.aircraft import aerokin, grounds, pull, quad
+from machine.aircraft.helicopter import airframe as _heli_af
+from machine.aircraft.helicopter.kit import SO3
+
+#: Degree-to-radian factor, minimum-jerk polynomial coefficients, and precomputed flight bounds.
+DEG_TO_RAD = math.pi / 180.0
+_EASE_A, _EASE_B, _EASE_C = 10.0, 15.0, 6.0
+_GATE_RAD = grounds.GATES[0][3] * DEG_TO_RAD
+_HELD_COS = libm.cos(2.0 * aerokin.HELD_RAD)
+_IDLE_G = aerokin.idle()
+_SLEW_BASE = 0.5 * pull.ROTOR.kt * pull.I_WEP / pull.ROTOR.j
+_SLEW_LEAST = 0.5 * pull.ROTOR.kt * min(pull.I_WEP, pull.I_MAX) / pull.ROTOR.j
+_SLEW_SPAN = max(1e-6, pull.W_SLEW_RAD_S - quad.IDLE_RAD_S)
+PULL_HELD = pull.held(pull.I_MAX)
+_PI_SIN, _PI_COS = libm.sin(math.pi), libm.cos(math.pi)
+
+
+def dot3(a, b):
+    """3-vector dot product in left-associative scalar order."""
+    return (a[0] * b[0] + a[1] * b[1]) + a[2] * b[2]
+
+
+def norm3(a):
+    """Euclidean length of a 3-vector."""
+    import numpy as np
+    return np.sqrt((a[0] * a[0] + a[1] * a[1]) + a[2] * a[2])
+
+
+def unit3(a):
+    """Unit 3-vector, unchanged when its length is zero."""
+    import numpy as np
+    n = norm3(a)
+    return a / np.where(n > 0.0, n, 1.0)
+
+
+def mat_mul(a, b):
+    """3x3 matrix product without BLAS dispatch, matching scalar left-associative order."""
+    return (a[:, 0:1] * b[0:1, :] + a[:, 1:2] * b[1:2, :]) + a[:, 2:3] * b[2:3, :]
+
+
+def rot_x(r):
+    """Elementary rotation about body x."""
+    import numpy as np
+    s, c = libm.sincos(r)
+    return np.stack([np.stack([1.0, 0.0, 0.0]), np.stack([0.0, c, -s]), np.stack([0.0, s, c])])
+
+
+def rot_y(r):
+    """Elementary rotation about body y."""
+    import numpy as np
+    s, c = libm.sincos(r)
+    return np.stack([np.stack([c, 0.0, s]), np.stack([0.0, 1.0, 0.0]), np.stack([-s, 0.0, c])])
+
+
+def rot_z(r):
+    """Elementary rotation about body z."""
+    import numpy as np
+    s, c = libm.sincos(r)
+    return np.stack([np.stack([c, -s, 0.0]), np.stack([s, c, 0.0]), np.stack([0.0, 0.0, 1.0])])
+
+
+def ease_np(x):
+    """Minimum-jerk quintic ramp over `[0, 1]`."""
+    import numpy as np
+    t = np.clip(x, 0.0, 1.0)
+    return t * t * t * (_EASE_A - _EASE_B * t + _EASE_C * t * t)
+
+
+def wrap_pi(angle):
+    """Wrap `angle` into `[-pi, pi)`."""
+    import numpy as np
+    return np.remainder(angle + math.pi, math.tau) - math.pi
+
+
+def align_axis(from_u, to_u, mat):
+    """Minimal rotation taking `from_u` to `to_u`, left-multiplied onto `mat`."""
+    import numpy as np
+    w = np.cross(from_u, to_u)
+    d = 1.0 + dot3(from_u, to_u)
+    d_safe = np.where(d > 1e-4, d, 1.0)
+    cols = []
+    for col in (0, 1, 2):
+        v = mat[:, col]
+        u = np.cross(w, v)
+        wu = np.cross(w, u)
+        cols.append(v + u + wu / d_safe)
+    aligned = np.stack(cols, axis=1)
+    rx_pi = np.array([[1.0, 0.0, 0.0], [0.0, _PI_COS, -_PI_SIN], [0.0, _PI_SIN, _PI_COS]], dtype=float)
+    return np.where(d <= 1e-4, mat_mul(rx_pi, mat), aligned)
+
+
+def so3_error(r_cur, r_des):
+    """SO(3) logarithm error vector from `r_cur` to `r_des`."""
+    import numpy as np
+    e = mat_mul(r_cur.T, r_des)
+    vx, vy, vz = 0.5 * (e[2, 1] - e[1, 2]), 0.5 * (e[0, 2] - e[2, 0]), 0.5 * (e[1, 0] - e[0, 1])
+    sa = np.sqrt((vx * vx + vy * vy) + vz * vz)
+    ca = np.clip(0.5 * ((e[0, 0] + e[1, 1]) + e[2, 2] - 1.0), -1.0, 1.0)
+    px = np.sqrt(np.maximum(0.0, 0.5 * (e[0, 0] + 1.0)))
+    pi_vec = np.stack([-math.pi * np.where(px > 0.0, px, 1.0),
+                       math.pi * np.sqrt(np.maximum(0.0, 0.5 * (e[1, 1] + 1.0))),
+                       math.pi * np.sqrt(np.maximum(0.0, 0.5 * (e[2, 2] + 1.0)))])
+    sc = np.where(sa > 1e-5, libm.arctan2(sa, ca) / np.where(sa > 1e-5, sa, 1.0), 1.0)
+    return np.where((sa <= 1e-4) & (ca < 0.0), pi_vec, np.stack([vx * sc, vy * sc, vz * sc]))
+
+
+def _rodrigues(x, y, z, s, c):
+    import numpy as np
+    return np.stack([
+        np.stack([1.0 - c * (y * y + z * z), -s * z + c * x * y, s * y + c * x * z]),
+        np.stack([s * z + c * x * y, 1.0 - c * (x * x + z * z), -s * x + c * y * z]),
+        np.stack([-s * y + c * x * z, s * x + c * y * z, 1.0 - c * (x * x + y * y)]),
+    ])
+
+
+def exp_so3(vec):
+    """SO(3) exponential map of rotation vector `vec`."""
+    import numpy as np
+    x, y, z = vec[0], vec[1], vec[2]
+    a2 = (x * x + y * y) + z * z
+    a = np.sqrt(a2)
+    big = a > 1e-7
+    s = np.where(big, libm.sin(a) / np.where(big, a, 1.0), 1.0 - a2 / 6.0)
+    c = np.where(big, (1.0 - libm.cos(a)) / np.where(big, a2, 1.0), 0.5 - a2 / 24.0)
+    return _rodrigues(x, y, z, s, c)
+
+
+def toward_np(r, to, k):
+    """Attitude `k` of the way from `r` to `to` along the SO(3) geodesic."""
+    import numpy as np
+    vec = so3_error(r, to) * k
+    x, y, z = vec[0], vec[1], vec[2]
+    a2 = (x * x + y * y) + z * z
+    a = np.sqrt(a2)
+    big = a > 1e-9
+    s = np.where(big, libm.sin(a) / np.where(big, a, 1.0), 1.0)
+    c = np.where(big, (1.0 - libm.cos(a)) / np.where(big, a2, 1.0), 0.5)
+    return mat_mul(r, _rodrigues(x, y, z, s, c))
+
+
+def turn_heading(c0, s0, rate, dt):
+    """Advance heading unit vector `(c0, s0)` by `rate * dt` via Cayley step."""
+    import numpy as np
+    h = 0.5 * rate * dt
+    h2 = 1.0 - h * h
+    c, s = h2 * c0 - 2.0 * h * s0, 2.0 * h * c0 + h2 * s0
+    n = libm.hypot(c, s)
+    n = np.where(n > 0.0, n, 1.0)
+    return c / n, s / n
+
+
+def course_rate(c0, s0, height, turn_deg, slide, nose):
+    """Heading turn rate, rad/s: row turn or low-altitude gate alignment."""
+    import numpy as np
+    rate = turn_deg * DEG_TO_RAD
+    gate = (height < SO3['course_h_max']) & (np.abs(rate) <= 1e-6) & (np.abs(slide) <= 1e-6) & (nose > 0.0)
+    err = wrap_pi(_GATE_RAD - libm.arctan2(s0, c0))
+    cap = SO3['head_rate_max']
+    return np.where(gate, np.clip(SO3['head_kp'] * err, -cap, cap), rate)
+
+
+def spooled_np(w, w_pull, w_idle):
+    """Rotor spool times to `w_pull` and to `w_idle` on the drive slew ramp."""
+    import numpy as np
+    frac = np.clip((w - quad.IDLE_RAD_S) / _SLEW_SPAN, 0.0, 1.0)
+    slew = _SLEW_LEAST + frac * (_SLEW_BASE - _SLEW_LEAST)
+    return np.maximum(0.0, w_pull - w) / slew, np.maximum(0.0, w - w_idle) / slew
+
+
+def _allowed(over, brake, pole):
+    import numpy as np
+    near = brake / (pole * pole)
+    far = np.where(over > near, 1.0, 0.0)
+    return (1.0 - far) * pole * over + far * np.sqrt(2.0 * brake * np.maximum(over - 0.5 * near, 0.0))
+
+
+def climb_np(height, pace, climb_r, push_r, h, v, room, sp0, sp1, dt, kd):
+    """Branchless vertical guidance matching `aerokin.climb`: `(pull, doing_code)`."""
+    import numpy as np
+    gentle, pole = pace / aerokin.PACE_S, 0.5 * kd
+    rate = np.clip(climb_r, -pace, pace)
+    push = np.where(rate == climb_r, 1.0, 0.0) * np.clip(push_r, -gentle, gentle)
+    over = height - h
+    way = np.copysign(1.0, over)
+    up = np.where(way > 0.0, 1.0, 0.0)
+    left, toward, going = np.abs(over), way * (v - rate), way * v
+    stop = np.maximum(0.0, left - np.abs(v) * (np.where(up > 0.5, sp1, sp0) + dt))
+    hard = up * (quad.GRAVITY - _IDLE_G) + (1.0 - up) * room
+    soft = np.minimum(gentle, hard)
+    need = np.where(toward > 0.0, 1.0, 0.0) * pole * pole * (
+        stop - np.sqrt(np.maximum(0.0, stop * stop - (toward / pole) * (toward / pole))))
+    brake = np.minimum(hard, np.maximum(soft, need))
+    cruise = pace - way * rate
+    speed = np.minimum(_allowed(stop, brake, pole), cruise)
+    slows = np.minimum(np.minimum(brake, pole * pole * stop),
+                       kd * np.maximum(0.0, cruise - _allowed(stop, soft, pole)))
+    p_val = way * (np.minimum(kd * (way * rate + speed - np.maximum(going, 0.0)) - slows + way * push,
+                              up * np.minimum(gentle, room) + (1.0 - up) * gentle) - kd * np.minimum(going, 0.0))
+    dive = (1.0 - up) * np.where(v < 0.0, 1.0, 0.0) * np.where(rate < 0.0, 1.0, 0.0) * np.where(
+        push + quad.GRAVITY < 0.0, 1.0, 0.0)
+    p_val = (1.0 - dive) * p_val + dive * np.minimum(p_val, push)
+    far = (1.0 - up) * np.where(left > brake / (pole * pole), 1.0, 0.0)
+    return p_val, far * (1.0 + np.where(quad.GRAVITY + p_val <= _IDLE_G, 1.0, 0.0))
+
+
+def lean_np(spot, prev_sp, c, s, speed_r, slide_r, x_r, z_r, home_r, surge_r, sway_r, rail_r, at, vel, dt, most):
+    """Branchless horizontal guidance matching `aerokin.lean`: `(along[2], spot[2], speed[2])`."""
+    import numpy as np
+    way0, way1 = speed_r * s + slide_r * c, speed_r * c - slide_r * s
+    off0, off1 = spot[0] - x_r, spot[1] - z_r
+    on = rail_r * (off0 * way0 + off1 * way1) / ((way0 * way0 + way1 * way1) + 0.01)
+    off0, off1 = off0 - on * way0, off1 - on * way1
+    home = -home_r * np.minimum(aerokin.HOME_K, aerokin.HOME_M_S / np.maximum(libm.hypot(off0, off1), 1e-9))
+    sp0, sp1 = way0 + home * off0, way1 + home * off1
+    own0, own1 = surge_r * s + sway_r * c, surge_r * c - sway_r * s
+    spot_n = np.stack([spot[0] + sp0 * dt, spot[1] + sp1 * dt])
+    dt_s = np.where(np.abs(dt) > 1e-12, dt, 1e-12)
+    o0 = (sp0 - prev_sp[0]) / dt_s + own0 + aerokin.SPOT_KD * (sp0 - vel[0]) + aerokin.SPOT_KP * (spot_n[0] - at[0])
+    o1 = (sp1 - prev_sp[1]) / dt_s + own1 + aerokin.SPOT_KD * (sp1 - vel[2]) + aerokin.SPOT_KP * (spot_n[1] - at[2])
+    scale = np.minimum(1.0, most / np.maximum(libm.hypot(o0, o1), 1e-9))
+    return np.stack([o0 * scale, o1 * scale]), spot_n, np.stack([sp0, sp1])
+
+
+def observe_wind_spin_np(wind, push_hat, spin_hat, turn_hat, u, fast, alpha, gamma, up, spin, tau, inertia, dt,
+                         side, span, wing_j, obs_p):
+    """Coupled 2x2 Tikhonov wind observer and rotational disturbance ESO."""
+    import numpy as np
+    min_air, wo_wind, wind_reg, wo_turn, reg_share, turn_leak, turn_cap = obs_p
+    uh = np.where(fast > min_air, u / np.where(fast > min_air, fast, 1.0), 0.0)
+    m = (alpha * (np.eye(3) + uh[:, None] * uh[None, :]) + gamma * (up[:, None] * up[None, :])
+         + side * (span[:, None] * span[None, :]) + wing_j)
+    y0 = (m[0, 0] * push_hat[0] + m[1, 0] * push_hat[1]) + m[2, 0] * push_hat[2]
+    y2 = (m[0, 2] * push_hat[0] + m[1, 2] * push_hat[1]) + m[2, 2] * push_hat[2]
+    t00 = (m[0, 0] * m[0, 0] + m[1, 0] * m[1, 0]) + m[2, 0] * m[2, 0]
+    t22 = (m[0, 2] * m[0, 2] + m[1, 2] * m[1, 2]) + m[2, 2] * m[2, 2]
+    reg = wind_reg + reg_share * (t00 + t22)
+    s00, s22 = t00 + reg, t22 + reg
+    s02 = (m[0, 0] * m[0, 2] + m[1, 0] * m[1, 2]) + m[2, 0] * m[2, 2]
+    scale = (dt * wo_wind) / (s00 * s22 - s02 * s02)
+    dw0, dw2 = (s22 * y0 - s02 * y2) * scale, (s00 * y2 - s02 * y0) * scale
+    wind_n = np.stack([wind[0] + dw0, wind[1], wind[2] + dw2])
+    push_n = push_hat - (m[:, 0] * dw0 + m[:, 2] * dw2)
+    e = spin - spin_hat
+    spin_n = spin_hat + dt * (tau / inertia + turn_hat + 2.0 * wo_turn * e)
+    turn_n = np.clip((1.0 - turn_leak * dt) * turn_hat + dt * wo_turn * wo_turn * e, -turn_cap, turn_cap)
+    return wind_n, push_n, spin_n, turn_n
+
+
+def smooth_target_np(has_r, r_prev, w_ff_in, flip_ang, want_up, sign, yaw, rate, pace, dt):
+    """Rate- and acceleration-bounded SO(3) target filter matching `kit._smooth_target`."""
+    import numpy as np
+    r0 = align_axis(np.stack([0.0, sign, 0.0]), want_up, mat_mul(rot_y(yaw), rot_x(flip_ang)))
+    wt = np.stack([0.0, sign * rate, 0.0])
+    r_tr = mat_mul(align_axis(r_prev[:, 1], want_up, r_prev), rot_y(sign * rate * dt))
+    wy = np.maximum(0.0, sign * want_up[1])
+    r_t = mat_mul(r_tr, rot_y((wy * wy) * so3_error(r_tr, r0)[1]))
+    er = so3_error(r_prev, r_t)
+    boost = np.clip(SO3['smooth_pace_scale'] * (pace - SO3['smooth_pace_lo']), 0.0, 1.0)
+    pole = SO3['smooth_pole_base'] + SO3['smooth_pole_boost'] * boost
+    kd, a_p = SO3['smooth_kd_x'] * pole, pole * pole
+    a_max = SO3['smooth_amax_base'] + SO3['smooth_amax_boost'] * boost
+    w_max = SO3['smooth_wmax_base'] + SO3['smooth_wmax_boost'] * boost
+    d = np.abs(er)
+    near = a_p / (pole * pole)
+    far = np.where(d > near, 1.0, 0.0)
+    allow = np.copysign((1.0 - far) * pole * d + far * np.sqrt(2.0 * a_p * np.maximum(d - 0.5 * near, 0.0)), er)
+    w_ff_s = np.clip(w_ff_in + np.clip(kd * (allow + wt - w_ff_in), -a_max, a_max) * dt, -w_max, w_max)
+    r_des_s = mat_mul(r_prev, exp_so3(w_ff_s * dt))
+    cold = (has_r < 0.5) | (dt <= 1e-6)
+    return np.where(cold, r0, r_des_s), np.where(cold, wt, w_ff_s)
+
+
+def stunt_step_np(flip_ang, roll_ang, piro_ang, tic_phase, flips, rolls, nose_val, osc_amp, osc_hz,
+                  turn, yaw, rate, acc_des, dt):
+    """Open-loop stunt trajectory generator matching `kit._stunt_step`."""
+    import numpy as np
+    df, dr = -math.tau * flips * dt, -math.tau * rolls * dt
+    is_osc = np.abs(osc_amp) > 1e-6
+    tic0 = np.where(tic_phase == 0.0, np.where(turn[1, 1] > 0.0, math.pi, 0.0), tic_phase)
+    tic_osc = tic0 + math.tau * osc_hz * dt
+    ang0 = 0.5 * math.pi + osc_amp * libm.cos(tic_osc)
+    ang1 = 0.5 * math.pi + osc_amp * libm.cos(tic_osc + math.tau * osc_hz * dt)
+    use_z = nose_val <= SO3['nose_roll_axis']
+    rk0, rk1 = np.where(use_z, rot_z(ang0), rot_x(ang0)), np.where(use_z, rot_z(ang1), rot_x(ang1))
+    r_osc = mat_mul(rot_y(yaw), rk0)
+    rn_osc = mat_mul(rot_y(yaw + rate * dt), rk1)
+    fl_n, rl_n, pr_n = flip_ang + df, roll_ang + dr, piro_ang + rate * dt
+    b = rot_y(yaw - pr_n)
+    r_rot = mat_mul(mat_mul(b, rot_x(fl_n)), mat_mul(rot_z(rl_n), rot_y(pr_n)))
+    rn_rot = mat_mul(mat_mul(b, rot_x(fl_n + df)), mat_mul(rot_z(rl_n + dr), rot_y(pr_n + rate * dt)))
+    r_des = np.where(is_osc, r_osc, r_rot)
+    r_next = np.where(is_osc, rn_osc, rn_rot)
+    w_ff = so3_error(r_des, r_next) / np.maximum(dt, 1e-6)
+    r11 = turn[1, 1]
+    ay_s = np.where(is_osc, acc_des[1] * r11 / np.maximum(r11 * r11, SO3['stunt_r11_sq_min']),
+                    _heli_af.GRAVITY * 2.0 * r11)
+    f_des = _heli_af.MASS_KG * (ay_s + SO3['stunt_lat_share'] * (acc_des[0] * turn[0, 1] + acc_des[2] * turn[2, 1]))
+    return (r_des, w_ff, f_des, np.where(is_osc, 0.0, fl_n), np.where(is_osc, 0.0, rl_n),
+            np.where(is_osc, 0.0, pr_n), np.where(is_osc, tic_osc, 0.0))
+
+
+def so3_torques_np(turn, r_des, w_ff, spin, turn_hat, inertia, kp, kd):
+    """SO(3) attitude torques with gyroscopic and disturbance compensation."""
+    import numpy as np
+    er, ew = so3_error(turn, r_des), w_ff - spin
+    gyro = np.stack([(inertia[2] - inertia[1]) * spin[1] * spin[2],
+                     (inertia[0] - inertia[2]) * spin[2] * spin[0],
+                     (inertia[1] - inertia[0]) * spin[0] * spin[1]])
+    return inertia * (kp * er + kd * ew - turn_hat) + gyro
+
+
+def dive_vertical_np(ay_raw, a_horiz, light_val, falling, gravity):
+    """Banked-dive vertical thrust floor matching `kit._dive_vertical`."""
+    import numpy as np
+    blend = np.clip((a_horiz - SO3['dive_start_g'] * gravity) / (SO3['dive_span_g'] * gravity), 0.0, 1.0)
+    ay_floor = (1.0 - blend) * (light_val * gravity) + blend * np.minimum(
+        light_val * gravity, SO3['dive_tilt_share'] * a_horiz)
+    ay_des = np.maximum(ay_raw, ay_floor)
+    return ay_des, np.where(falling, np.minimum(0.0, ay_des), ay_des)
+
+
+def gov_speed_np(gov, boost, stunt, inv, rate, rate_thr, along, f_des, weight, gravity):
+    """Governor target speed matching `kit._gov_speed`."""
+    import numpy as np
+    load = np.maximum(libm.hypot(along[0], along[1]) / gravity, np.abs(f_des) / weight - 1.0)
+    share = np.clip((load - SO3['gov_load_start']) / SO3['gov_load_span'], 0.0, 1.0)
+    ramped = gov * (1.0 + (boost - 1.0) * share)
+    return np.where(stunt | (inv >= 0.5) | (np.abs(rate) > rate_thr), gov * boost, ramped)
+
+
+def step_hold_np(has_al, al_cur, al_to, up_cur, up_to, wg_cur, wg_to, plan_dt, along_in, up_pull_in, dt):
+    """Interpolate outer plan across inner ticks matching `kit._step_hold`."""
+    import numpy as np
+    s = np.minimum(1.0, dt / np.maximum(plan_dt, 1e-6))
+    al_n = al_cur + (al_to - al_cur) * s
+    up_n = up_cur + (up_to - up_cur) * s
+    wg_n = wg_cur + (wg_to - wg_cur) * s
+    dt_n = np.maximum(0.0, plan_dt - dt)
+    on = has_al > 0.5
+    return (np.where(on, al_n, along_in), np.where(on, al_n, al_cur), np.where(on, up_n, up_cur),
+            np.where(on, up_n, up_pull_in), np.where(on, wg_n, wg_cur), np.where(on, dt_n, plan_dt))
+
+
+def held_flag_np(stunt, height, h, vel, at, spot, r11, inv):
+    """Hover hold predicate matching the crafts' `law['held']` check."""
+    import numpy as np
+    max_v = np.maximum(np.maximum(np.abs(vel[0]), np.abs(vel[1])), np.abs(vel[2]))
+    sign_ok = np.where(inv >= 0.5, -r11, r11) >= _HELD_COS
+    return ((~stunt) & (np.abs(height - h) <= aerokin.HELD_M) & (max_v <= aerokin.HELD_M_S)
+            & (libm.hypot(at[0] - spot[0], at[2] - spot[1]) <= aerokin.HELD_SPOT_M) & sign_ok)
+
+
+def quad_inflow_np(along, w):
+    """Axial inflow factor matching `quad.inflow`."""
+    import numpy as np
+    return np.maximum(0.0, 1.0 - along / (quad.INFLOW_J0 * np.maximum(1.0, quad.PITCH_M * np.abs(w) / math.tau)))

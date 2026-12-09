@@ -3,43 +3,23 @@
 Rotations, the attitude's error and its torques, the heading's turn, a stunt's and a hover's
 target, the wind and spin observer, the answer.
 """
-import ctypes
 import math
 
 from machine.aircraft import compile as aircraft_compile, grounds
-from machine.body.figure import cross
 from machine.aircraft.helicopter import airframe as _heli_af
 from machine.aircraft.helicopter.airframe import GRAVITY, MASS_KG
+from machine.body.figure import cross
 
-_d3, _d7, _d9, _d12 = ctypes.c_double * 3, ctypes.c_double * 7, ctypes.c_double * 9, ctypes.c_double * 12
 SO3 = aircraft_compile.part('so3')
-SMOOTH_P = _d9(
-    SO3['smooth_pace_lo'], SO3['smooth_pace_scale'], SO3['smooth_pole_base'], SO3['smooth_pole_boost'],
-    SO3['smooth_kd_x'], SO3['smooth_amax_base'], SO3['smooth_amax_boost'],
-    SO3['smooth_wmax_base'], SO3['smooth_wmax_boost'])
 
 
 def observer_params(af):
-    """C observer parameter vector of `af` with shared SO(3) observer constants."""
-    return _d7(af.MIN_AIR_M_S, af.WO_WIND, af.WIND_REG, af.WO_TURN,
-               SO3['wind_reg_share'], SO3['turn_leak'], SO3['turn_cap'])
+    """Observer parameter tuple of `af` with shared SO(3) observer constants."""
+    return (af.MIN_AIR_M_S, af.WO_WIND, af.WIND_REG, af.WO_TURN,
+            SO3['wind_reg_share'], SO3['turn_leak'], SO3['turn_cap'])
 
 
 _OBS_P = observer_params(_heli_af)
-_STATE_IO, _U_BUF, _UP_BUF, _SPIN_BUF, _TAU_BUF, _INERTIA_BUF, _SPAN_BUF, _WING_BUF = (
-    _d12(), _d3(), _d3(), _d3(), _d3(), _d3(), _d3(), _d9())
-_LIB = False
-
-
-def _aero_lib():
-    global _LIB
-    if _LIB is False:
-        try:
-            from tools.cores import aero
-            _LIB = aero.library()
-        except Exception:
-            _LIB = None
-    return _LIB
 
 
 def _mat_mul(a, b):
@@ -90,12 +70,6 @@ def _align_axis(from_u, to_u, mat):
     return _mat_t(cols)
 
 
-_d15 = ctypes.c_double * 15
-_i2 = ctypes.c_int * 2
-_FILT_IO, _FLAGS_IO, _R_CUR_BUF, _R_DES_BUF, _W_FF_BUF, _TURN_HAT_BUF, _KP_BUF, _KD_BUF, _OUT3_BUF = (
-    _d15(), _i2(), _d9(), _d9(), _d3(), _d3(), _d3(), _d3(), _d3())
-
-
 def _so3_error(r_cur, r_des):
     e = _mat_mul(_mat_t(r_cur), r_des)
     vx, vy, vz = 0.5 * (e[2][1] - e[1][2]), 0.5 * (e[0][2] - e[2][0]), 0.5 * (e[1][0] - e[0][1])
@@ -128,34 +102,6 @@ def _course_rate(heading, row):
 def _observe_wind_spin(core, u, fast, alpha, gamma, up, spin, tau, inertia, dt, side=0.0, span=(0.0, 0.0, 0.0),
                        wing=None, obs_p=None):
     params = _OBS_P if obs_p is None else obs_p
-    lib = _aero_lib()
-    if lib is not None:
-        w0, w1, w2 = core.wind
-        p0, p1, p2 = core.push_hat
-        s0, s1, s2 = core.spin_hat
-        t0, t1, t2 = core.turn_hat
-        _STATE_IO[:] = (w0, w1, w2, p0, p1, p2, s0, s1, s2, t0, t1, t2)
-        _U_BUF[:] = u
-        _UP_BUF[:] = up
-        _SPIN_BUF[:] = spin
-        _TAU_BUF[:] = tau
-        _INERTIA_BUF[:] = inertia
-        _SPAN_BUF[:] = span
-        if wing is None:
-            wj = None
-        elif isinstance(wing, _d9):
-            wj = wing
-        else:
-            r0, r1, r2 = wing
-            _WING_BUF[:] = (r0[0], r0[1], r0[2], r1[0], r1[1], r1[2], r2[0], r2[1], r2[2])
-            wj = _WING_BUF
-        lib.aeh_observe_wind_spin(_STATE_IO, _U_BUF, fast, alpha, gamma, _UP_BUF, _SPIN_BUF,
-                                  _TAU_BUF, _INERTIA_BUF, dt, side, _SPAN_BUF, wj, params)
-        core.wind[:] = (_STATE_IO[0], _STATE_IO[1], _STATE_IO[2])
-        core.push_hat[:] = (_STATE_IO[3], _STATE_IO[4], _STATE_IO[5])
-        core.spin_hat[:] = (_STATE_IO[6], _STATE_IO[7], _STATE_IO[8])
-        core.turn_hat[:] = (_STATE_IO[9], _STATE_IO[10], _STATE_IO[11])
-        return
     min_air, wo_wind, wind_reg, wo_turn = params[0], params[1], params[2], params[3]
     reg_share, turn_leak, turn_cap = params[4], params[5], params[6]
     if wing is None:
@@ -245,25 +191,6 @@ def _step_hold(core, along, dt):
 
 
 def _smooth_target(core, want_up, sign, yaw, rate, pace, dt):
-    lib = _aero_lib()
-    if lib is not None:
-        has_up, has_r = core.up_filt is not None, core.r_prev is not None
-        _FLAGS_IO[0], _FLAGS_IO[1] = int(has_up), int(has_r)
-        if has_up:
-            _FILT_IO[0], _FILT_IO[1], _FILT_IO[2] = core.up_filt
-        if has_r:
-            r0, r1, r2 = core.r_prev
-            _FILT_IO[3:12] = (r0[0], r0[1], r0[2], r1[0], r1[1], r1[2], r2[0], r2[1], r2[2])
-        _FILT_IO[12], _FILT_IO[13], _FILT_IO[14] = core.w_ff
-        _UP_BUF[:] = want_up
-        lib.aeh_smooth_target(_FILT_IO, _FLAGS_IO, _UP_BUF, sign, yaw, rate, pace, dt,
-                              core.flip_ang, SMOOTH_P, _R_DES_BUF)
-        core.up_filt = (_FILT_IO[0], _FILT_IO[1], _FILT_IO[2])
-        core.r_prev = r_des = ((_R_DES_BUF[0], _R_DES_BUF[1], _R_DES_BUF[2]),
-                               (_R_DES_BUF[3], _R_DES_BUF[4], _R_DES_BUF[5]),
-                               (_R_DES_BUF[6], _R_DES_BUF[7], _R_DES_BUF[8]))
-        core.w_ff = w_ff = (_FILT_IO[12], _FILT_IO[13], _FILT_IO[14])
-        return r_des, w_ff
     r0 = _align_axis((0.0, sign, 0.0), want_up, _mat_mul(_rot_y(yaw), _rot_x(core.flip_ang)))
     if core.r_prev is None or dt <= 1e-6:
         core.up_filt, core.r_prev, core.w_ff = want_up, r0, (0.0, sign * rate, 0.0)
@@ -288,21 +215,6 @@ def _smooth_target(core, want_up, sign, yaw, rate, pace, dt):
 
 
 def _so3_torques(core, turn, r_des, w_ff, spin, inertia, kp, kd):
-    lib = _aero_lib()
-    if lib is not None:
-        t0, t1, t2 = turn
-        d0, d1, d2 = r_des
-        _R_CUR_BUF[:] = (t0[0], t0[1], t0[2], t1[0], t1[1], t1[2], t2[0], t2[1], t2[2])
-        _R_DES_BUF[:] = (d0[0], d0[1], d0[2], d1[0], d1[1], d1[2], d2[0], d2[1], d2[2])
-        _W_FF_BUF[:] = w_ff
-        _SPIN_BUF[:] = spin
-        _TURN_HAT_BUF[:] = core.turn_hat
-        _INERTIA_BUF[:] = inertia
-        _KP_BUF[:] = kp
-        _KD_BUF[:] = kd
-        lib.aeh_so3_torques(_R_CUR_BUF, _R_DES_BUF, _W_FF_BUF, _SPIN_BUF, _TURN_HAT_BUF,
-                            _INERTIA_BUF, _KP_BUF, _KD_BUF, _OUT3_BUF)
-        return (_OUT3_BUF[0], _OUT3_BUF[1], _OUT3_BUF[2])
     er, ew = _so3_error(turn, r_des), (w_ff[0] - spin[0], w_ff[1] - spin[1], w_ff[2] - spin[2])
     return (inertia[0] * (kp[0] * er[0] + kd[0] * ew[0] - core.turn_hat[0]) + (inertia[2] - inertia[1]) * spin[1] * spin[2],
             inertia[1] * (kp[1] * er[1] + kd[1] * ew[1] - core.turn_hat[1]) + (inertia[0] - inertia[2]) * spin[2] * spin[0],

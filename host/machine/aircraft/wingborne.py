@@ -17,17 +17,13 @@ on the air and over it by the angle the wing needs for what is asked across the 
 than ALPHA_MAX, its back rolled to that; leant against the air as a hover, the wing's 1.5 g
 turned a vertical line into a 45 deg tumble.
 """
-import ctypes
 import math
 
 from machine.aircraft import compile as aircraft_compile
 from machine.aircraft.aerobatics import ease
+from machine.aircraft.helicopter.kit import _mat_mul, _rot_x, _rot_y, _so3_error
 from machine.body.figure import cross
-from machine.aircraft.helicopter.kit import _aero_lib, _mat_mul, _rot_x, _rot_y, _so3_error
 
-_d3, _d6, _d8, _d9, _d21 = (
-    ctypes.c_double * 3, ctypes.c_double * 6, ctypes.c_double * 8, ctypes.c_double * 9, ctypes.c_double * 21)
-_R_BUF, _TO_BUF, _OUT_R = _d9(), _d9(), _d9()
 _WB = aircraft_compile.part('wingborne')
 
 ALPHA_RAD, TAIL_UP, CLIMB_RAD, AIRBORNE_M, RUN_G, CLIMB_V = (
@@ -46,16 +42,6 @@ def whole(w):
 
 def toward(r, to, k):
     """The attitude `k` of the way from `r` to `to` along SO(3)'s geodesic."""
-    lib = _aero_lib()
-    if lib is not None:
-        r0, r1, r2 = r
-        t0, t1, t2 = to
-        _R_BUF[:] = (r0[0], r0[1], r0[2], r1[0], r1[1], r1[2], r2[0], r2[1], r2[2])
-        _TO_BUF[:] = (t0[0], t0[1], t0[2], t1[0], t1[1], t1[2], t2[0], t2[1], t2[2])
-        lib.aeh_toward(_R_BUF, _TO_BUF, k, _OUT_R)
-        return ((_OUT_R[0], _OUT_R[1], _OUT_R[2]),
-                (_OUT_R[3], _OUT_R[4], _OUT_R[5]),
-                (_OUT_R[6], _OUT_R[7], _OUT_R[8]))
     e0, e1, e2 = _so3_error(r, to)
     x, y, z = k * e0, k * e1, k * e2
     a = math.sqrt((x * x + y * y) + z * z)
@@ -80,17 +66,6 @@ class Wing:
         self.side = side_area
         #: The speed the wing bears the weight at ALPHA_RAD, m/s.
         self.rotate = math.sqrt(2.0 * mass * gravity / (rho * area * cl_alpha * ALPHA_RAD))
-        self._w_lift = _d8(rho, side_area, area, cl_alpha, STALL_RAD, STALL_BLEND, CD_LIFT, _WB['fd_step'])
-        self._w_mom = _d6(self.q, tail_arm, stab_area, area, span, fin_area)
-        self._w_plane = _d21(
-            self.q, area, mass, cl_alpha, rho, side_area, gravity, self.rotate,
-            STALL_RAD, STALL_BLEND, CD_LIFT, ALPHA_MAX,
-            _WB['plane_back_boost'], _WB['plane_roll_kh_x'],
-            _WB['plane_post_start'], _WB['plane_post_span'],
-            _WB['plane_roll_kpitch_base'], _WB['plane_roll_kpitch_ka'],
-            _WB['plane_roll_klat_w'], _WB['plane_roll_klat_side'], float(_WB['plane_bisect_iters']))
-        self._u, self._turn, self._spin, self._out3, self._out9 = _d3(), _d9(), _d3(), _d3(), _d9()
-        self._acc, self._want = _d3(), _d3()
 
     def runway(self, lean):
         """The run, the climb and a hover's brake at `lean` m/s^2 laid end to end, m."""
@@ -104,13 +79,6 @@ class Wing:
         the air. Along the back the lift was a drag of L sin a: at 12 m/s, 9 deg, the thrust
         bore 39 % of the weight. The side's, a flat plate across the span, `rho S |u| u_x`
         against the slip: with the wings vertical, what holds a knife-edge up beside the thrust."""
-        lib = _aero_lib()
-        if lib is not None:
-            t0, t1, t2 = turn
-            self._u[:] = u
-            self._turn[:] = (t0[0], t0[1], t0[2], t1[0], t1[1], t1[2], t2[0], t2[1], t2[2])
-            lib.aeh_wing_lift(self._w_lift, self._u, self._turn, self._out3)
-            return (self._out3[0], self._out3[1], self._out3[2])
         span = [float(turn[a][0]) for a in range(3)]
         slip = -self.rho * self.side * math.sqrt(sum(x * x for x in u)) * sum(u[a] * span[a] for a in range(3))
         uy = max(0.0, sum(u[a] * float(turn[a][1]) for a in range(3)))
@@ -136,15 +104,7 @@ class Wing:
         return tuple(slip * span[a] + f_l * up[a] - f_d * air[a] for a in range(3))
 
     def jacobian(self, u, turn):
-        """Finite-difference Jacobian of `lift` over `u` divided by `mass`, as a flat 9-double
-        buffer for `_observe_wind_spin` (or 3x3 list when no C compiler is present)."""
-        lib = _aero_lib()
-        if lib is not None:
-            t0, t1, t2 = turn
-            self._u[:] = u
-            self._turn[:] = (t0[0], t0[1], t0[2], t1[0], t1[1], t1[2], t2[0], t2[1], t2[2])
-            lib.aeh_wing_jacobian(self._w_lift, self._u, self._turn, self.mass, self._out9)
-            return self._out9
+        """Finite-difference Jacobian of `-lift / mass` over `u` as a 3x3 list."""
         h_fd = _WB['fd_step']
         ends = [[self.lift([u[k] + d * (k == b) for k in range(3)], turn) for d in (h_fd, -h_fd)]
                 for b in range(3)]
@@ -163,14 +123,6 @@ class Wing:
         """The airframe's own moments about its axes, N m: the stabiliser's and the fin's lift
         at the arm turning the nose into the air it flies through and against its rates, the
         wing's against its roll - a tail slide's turn it over, the propwash's surfaces hold it."""
-        lib = _aero_lib()
-        if lib is not None:
-            t0, t1, t2 = turn
-            self._u[:] = u
-            self._turn[:] = (t0[0], t0[1], t0[2], t1[0], t1[1], t1[2], t2[0], t2[1], t2[2])
-            self._spin[:] = (qv[3], qv[4], qv[5])
-            lib.aeh_wing_moments(self._w_mom, self._u, self._turn, self._spin, self._out3)
-            return (self._out3[0], self._out3[1], self._out3[2])
         ux, uy, uz = (sum(u[a] * float(turn[a][k]) for a in range(3)) for k in range(3))
         wx, wy, wz = float(qv[3]), float(qv[4]), float(qv[5])
         q, qd = self.q * uy, self.q * abs(uy)
@@ -276,21 +228,6 @@ def plane(wing, turn, acc, u, w, want_up, knife=0.0, roll=0.0):
     along sin b` bearing what is asked up, the wing what is asked across - the span rolled to
     all of it, a gusty course's asks across rocked its belly 0.07-0.86 in a second; `roll` rad/s
     locks the reference frame to vertical (`upp`) during a continuous rolling harrier."""
-    lib = _aero_lib()
-    if lib is not None:
-        if w <= 0.0:
-            return None, want_up
-        t0, t1, t2 = turn
-        wing._turn[:] = (t0[0], t0[1], t0[2], t1[0], t1[1], t1[2], t2[0], t2[1], t2[2])
-        wing._acc[:] = acc
-        wing._u[:] = u
-        wing._want[:] = want_up
-        ok = lib.aeh_plane(wing._w_plane, wing._turn, wing._acc, wing._u, w, wing._want, knife, roll, wing._out9)
-        if not ok:
-            return None, want_up
-        r = wing._out9
-        return (((r[0], r[1], r[2]), (r[3], r[4], r[5]), (r[6], r[7], r[8])),
-                [wing._want[0], wing._want[1], wing._want[2]])
     fast = math.sqrt((u[0] * u[0] + u[1] * u[1]) + u[2] * u[2])
     if w <= 0.0 or fast <= 1e-3:
         return None, want_up

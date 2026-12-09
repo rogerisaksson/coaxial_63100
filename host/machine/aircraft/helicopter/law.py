@@ -1,16 +1,18 @@
 """The helicopter's SO(3) law: its attitude, its signed collective, its tail; its observer's."""
 import math
 
-from machine.aircraft import aerokin, pull
+from machine.aircraft import aerokin, pull, so3_pack as P
 from machine.aircraft.helicopter.airframe import (ATT_KD, ATT_KP, BODY_CDA, GOV_RAD_S, GRAVITY, IDLE_RAD_S,
-                                         INERTIA, INFLOW_FLOOR, K_CYC, K_TAIL, K_THRUST, MASS_KG,
-                                         RHO, ROLL_KD, ROLL_KP, STUNT_BOOST, STUNT_YAW_RAD_S,
-                                         TAIL_GOV_RAD_S, TAIL_M, TAIL_RATIO, TICTOC_HZ, TICTOC_RAD,
-                                         YAW_KD, YAW_KP, _rotor_drag, _rotor_inflow)
+                                                  INERTIA, INFLOW_FLOOR, K_CYC, K_TAIL, K_THRUST, MASS_KG, RHO,
+                                                  ROLL_KD, ROLL_KP, STUNT_BOOST, STUNT_YAW_RAD_S, TAIL_GOV_RAD_S,
+                                                  TAIL_M, TAIL_RATIO, TICTOC_HZ, TICTOC_RAD, YAW_KD, YAW_KP,
+                                                  _rotor_drag, _rotor_inflow)
 from machine.aircraft.helicopter.kit import (SO3, Answer, _course_rate, _dive_vertical, _gov_speed, _mat_mul,
-                                    _plan_hold, _rot_x, _smooth_target, _so3_torques, _step_hold,
-                                    _stunt_step, _turn_heading)
+                                             _plan_hold, _rot_x, _smooth_target, _so3_torques, _step_hold,
+                                             _stunt_step, _turn_heading)
 from machine.aircraft.helicopter.observer import observe
+from machine.aircraft.helicopter.step import HELI_TAG, step_arrays
+from tools.cores import bodied
 
 
 class Core:
@@ -18,9 +20,12 @@ class Core:
     """SO(3) attitude, signed collective and wind-observer core."""
 
     def __init__(self):
+        self._mem, self._inp, self._out, self._mem_v, self._inp_v, self._out_v = P.buffers(P.MEM_BASE, P.OUT_BASE)
+        self._step = bodied.on_args(step_arrays, 'heli_step_' + HELI_TAG, (0, 1, 2))
         self.reset()
 
     def reset(self):
+        self._mem[:] = 0.0
         self.vel_hat, self.push_hat, self.wind, self.spin_hat, self.turn_hat = ([0.0] * 3 for _ in range(5))
         self.begun, self.flip_ang, self.roll_ang, self.piro_ang, self.tic_phase = False, 0.0, 0.0, 0.0, 0.0
         self.r_prev, self.up_filt, self.w_ff, self.up_pull = None, None, (0.0, 0.0, 0.0), 0.0
@@ -107,6 +112,13 @@ class Core:
                 (K_THRUST * w_cur * w_cur * coll, K_TAIL * w_t_cur * w_t_cur * tail_p), bound)
 
     def step(self, law, row, state, dt, pull_max, limits=None, along=None):
+        """One pass of `dt` s on `row` and `state` through compiled `step_arrays`."""
+        P.pack_common(self, law, row, state, dt, pull_max, limits, along, self._mem_v, self._inp_v)
+        self._step(self._mem, self._inp, self._out)
+        return P.unpack_common(self, law, self._mem_v, self._out_v, Answer)
+
+    def step_py(self, law, row, state, dt, pull_max, limits=None, along=None):
+        """Reference scalar Python pass: `observe`, outer `setpoint`, inner `se3`."""
         observe(self, state, dt)
         t_in, s_in, v_in = state['turn'], state['spin'], state['vel']
         turn = t_in if (type(t_in) is tuple and type(t_in[0]) is tuple and type(t_in[0][0]) is float) \

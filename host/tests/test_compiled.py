@@ -18,7 +18,7 @@ import numpy as np
 from tools.dev.focus import chosen
 from machine.aircraft import aerobat, helicopter, ornithopter, quad, wingborne
 from gynoid_kit import Report
-from cores_kit import apart, beside
+from cores_kit import apart, beside, check_craft_laws
 
 #: Configurations the robot's sensing is held at; the passes of its walk it is held over, its law every third.
 POSES, PASSES = 40, 3000
@@ -409,8 +409,14 @@ def test_a_method_not_held_leaves_numpy(report, c):
                      '%s; %r' % (type(part.why).__name__, said.getvalue().strip()[:120]))
 
 
+def test_aircraft_laws_in_c_are_their_pythons(report, c):
+    """`helicopter`, `ornithopter` and `aerobat` `Core.step` compiled from Python bit for bit."""
+    check_craft_laws(report)
+
+
 ROSTER = (test_numpys_reductions_and_selections_in_c, test_the_robots_state_in_place_in_c, test_the_robots_sensing_in_c_is_its_numpys,
-          test_the_robots_law_in_c_as_it_walks, test_aircraft_substeps_in_c_are_their_numpys, test_the_tracers_numpy_in_c,
+          test_the_robots_law_in_c_as_it_walks, test_aircraft_substeps_in_c_are_their_numpys,
+          test_aircraft_laws_in_c_are_their_pythons, test_the_tracers_numpy_in_c,
           test_powers_and_a_singular_solve_as_numpy_runs_them, test_a_part_a_shape, test_a_method_not_held_leaves_numpy)
 
 

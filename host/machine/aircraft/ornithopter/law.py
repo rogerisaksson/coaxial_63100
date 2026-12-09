@@ -1,18 +1,20 @@
 """The ornithopter's SO(3) law: its attitude, its strokes' thrust, its wings' twist; its observer's."""
 import math
 
-from machine.aircraft import aerokin, pull
+from machine.aircraft import aerokin, pull, so3_pack as P
 from machine.aircraft.helicopter.kit import (SO3, Answer, _course_rate, _dive_vertical, _gov_speed, _mat_mul,
-                                    _plan_hold, _rot_x, _smooth_target, _so3_torques, _step_hold,
-                                    _stunt_step, _turn_heading)
-from machine.aircraft.ornithopter.airframe import (AFT_GOV_RAD_S, AFT_RATIO, AFT_Z, ATT_KD, ATT_KP,
-                                          BEAT_PULSE, FLAP_ROCK_HZ, FLAP_ROCK_RAD, FORE_Z,
-                                          GEAR_RATIO, GOV_RAD_S, GRAVITY, IDLE_RAD_S, INERTIA,
-                                          INFLOW_FLOOR, K_PITCH, K_ROLL, K_THRUST, K_YAW, MASS_KG,
-                                          RHO, ROLL_KD, ROLL_KP, STUNT_BOOST, STUNT_YAW_RAD_S,
-                                          YAW_KD, YAW_KP, _flap_inflow, _wing_cda, _wing_drag)
+                                             _plan_hold, _rot_x, _smooth_target, _so3_torques, _step_hold,
+                                             _stunt_step, _turn_heading)
+from machine.aircraft.ornithopter.airframe import (AFT_GOV_RAD_S, AFT_RATIO, AFT_Z, ATT_KD, ATT_KP, BEAT_PULSE,
+                                                   FLAP_ROCK_HZ, FLAP_ROCK_RAD, FORE_Z, GEAR_RATIO, GOV_RAD_S,
+                                                   GRAVITY, IDLE_RAD_S, INERTIA, INFLOW_FLOOR, K_PITCH, K_ROLL,
+                                                   K_THRUST, K_YAW, MASS_KG, RHO, ROLL_KD, ROLL_KP, STUNT_BOOST,
+                                                   STUNT_YAW_RAD_S, YAW_KD, YAW_KP, _flap_inflow, _wing_cda,
+                                                   _wing_drag)
 from machine.aircraft.ornithopter.observer import observe
+from machine.aircraft.ornithopter.step import ORNI_TAG, step_arrays
 from machine.aircraft.quad import STEP_S
+from tools.cores import bodied
 
 
 class Core:
@@ -20,10 +22,13 @@ class Core:
     """The 4-wing Dune ornithopter's SO(3) stroke-plane, wing-beat, and wind-observer core."""
 
     def __init__(self):
+        self._mem, self._inp, self._out, self._mem_v, self._inp_v, self._out_v = P.buffers(P.MEM_BASE, P.OUT_BASE)
+        self._step = bodied.on_args(step_arrays, 'orni_step_' + ORNI_TAG, (0, 1, 2))
         self.reset()
 
     def reset(self):
         """Reset observer and trajectory state."""
+        self._mem[:] = 0.0
         self.vel_hat, self.push_hat, self.wind = [0.0] * 3, [0.0] * 3, [0.0] * 3
         self.spin_hat, self.turn_hat = [0.0] * 3, [0.0] * 3
         self.begun, self.flip_ang, self.roll_ang = False, 0.0, 0.0
@@ -121,7 +126,13 @@ class Core:
                  0.5 * K_THRUST * w_a_cur * w_a_cur * stroke), bound)
 
     def step(self, law, row, state, dt, pull_max, limits=None, along=None):
-        """One pass of `dt` s on `row` and `state`: outer `setpoint` into inner `se3`."""
+        """One pass of `dt` s on `row` and `state` through compiled `step_arrays`."""
+        P.pack_common(self, law, row, state, dt, pull_max, limits, along, self._mem_v, self._inp_v)
+        self._step(self._mem, self._inp, self._out)
+        return P.unpack_common(self, law, self._mem_v, self._out_v, Answer)
+
+    def step_py(self, law, row, state, dt, pull_max, limits=None, along=None):
+        """Reference scalar Python pass: `observe`, outer `setpoint`, inner `se3`."""
         observe(self, state, dt)
         t_in, s_in, v_in = state['turn'], state['spin'], state['vel']
         turn = t_in if (type(t_in) is tuple and type(t_in[0]) is tuple and type(t_in[0][0]) is float) \

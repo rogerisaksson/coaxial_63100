@@ -2,20 +2,21 @@
 import math
 
 from machine import libm
-from machine.aircraft import aerokin, airfield, compile as aircraft_compile, se3mpc
+from machine.aircraft import aerokin, airfield, se3mpc, so3_pack as P
 from machine.aircraft.aerobatics import ease
 from machine.aircraft.aerobat.airframe import (A_DISC, ATT_KD, ATT_KP, FLOOR_M, GRAVITY, IDLE_RAD_S, INERTIA,
-                                      K_PITCH_Q, K_ROLL_Q, K_THRUST, K_YAW, MASS_KG, RHO, ROLL_KD,
-                                      ROLL_KP, ROTATE_M_S, RUNWAY_M, RUNWAY_RAD, VECT_GOV_RAD_S,
-                                      VECT_RATIO, W_TOP, WATERFALL_HZ, WATERFALL_RAD, WING, YAW_KD,
-                                      YAW_KP, _aero_cda, _aero_inflow, _prop_drag, prop_speed,
-                                      slipstream)
-from machine.aircraft.aerobat.observer import attitude_c, observe, trimmed_c
+                                               K_PITCH_Q, K_ROLL_Q, K_THRUST, K_YAW, MASS_KG, RHO, ROLL_KD,
+                                               ROLL_KP, ROTATE_M_S, RUNWAY_M, RUNWAY_RAD, VECT_GOV_RAD_S,
+                                               VECT_RATIO, W_TOP, WATERFALL_HZ, WATERFALL_RAD, WING, YAW_KD,
+                                               YAW_KP, _AB_CFG as _AB, _aero_cda, _aero_inflow, _prop_drag,
+                                               prop_speed, slipstream)
+from machine.aircraft.aerobat.observer import observe
+from machine.aircraft.aerobat.step import AERO_TAG, blend_mppi, step_arrays
 from machine.aircraft.helicopter.kit import (SO3, Answer, _mat_mul, _plan_hold, _rot_x, _smooth_target,
-                                    _so3_torques, _step_hold, _stunt_step, _turn_heading)
+                                             _so3_torques, _step_hold, _stunt_step, _turn_heading)
 from machine.aircraft.wingborne import AIRBORNE_M, STALL_RAD, WHEELS_M, _WB, flare, lined, plane, run, toward, whole
+from tools.cores import bodied
 
-_AB = aircraft_compile.part('aerobat')
 FAST_M_S = _AB['fast_m_s']
 LINED_M, LINED_RAD_S, LINED_M_S = _AB['lined_m'], _AB['lined_rad_s'], _AB['lined_m_s']
 AUTHORITY = _AB['authority']
@@ -44,10 +45,13 @@ class Core:
     def __init__(self):
         from machine.aircraft import aerobat
         self.mpc = se3mpc.Mppi(aerobat)
+        self._mem, self._inp, self._out, self._mem_v, self._inp_v, self._out_v = P.buffers(P.MEM_AERO, P.OUT_AERO)
+        self._step = bodied.on_args(step_arrays, 'aero_step_' + AERO_TAG, (0, 1, 2))
         self.reset()
 
     def reset(self):
         """Reset observer and trajectory state."""
+        self._mem[:] = 0.0
         self.mpc_on, self.mpc_wait = False, 0.0
         if getattr(self, 'mpc', None) is not None:
             self.mpc.nominal[:] = 0.0
@@ -127,16 +131,10 @@ class Core:
         w_on = self.wingborne * (w_ask if gate is None else gate)
         self._w_gate = None
         knife_eff = float(row.get('knife', 0.0)) + self.roll_ang
-        got_c = attitude_c(self, turn, (ax_des, ay_des, az_des), u, want_up, sign, yaw, rate, pace,
-                           dt, w_on, knife_eff, w_roll, whole(w_on))
-        if got_c is not None:
-            r_out, w_ff, k = got_c
-        else:
-            r_wing, want_up = plane(WING, turn, (ax_des, ay_des, az_des), u, w_on, want_up,
-                                    knife_eff, w_roll)
-            r_des, w_ff = _smooth_target(self, tuple(want_up), sign, yaw, rate, pace, dt)
-            k = whole(w_on) * (r_wing is not None)
-            r_out = toward(r_des, r_wing or r_des, k)
+        r_wing, want_up = plane(WING, turn, (ax_des, ay_des, az_des), u, w_on, want_up, knife_eff, w_roll)
+        r_des, w_ff = _smooth_target(self, tuple(want_up), sign, yaw, rate, pace, dt)
+        k = whole(w_on) * (r_wing is not None)
+        r_out = toward(r_des, r_wing or r_des, k)
         if not stunt and self.airborne and self.r_prev is not None and k >= SO3['sat_bound']:
             self.r_prev = r_out
         return (r_out,
@@ -265,8 +263,7 @@ class Core:
     def se3(self, law, row, state, turn, spin, u, r_des, w_ff, f_des, dt, reach, limits=None):
         """Inner dynamic SE(3) control and slipstream surface allocation for `(r_des, w_ff, f_des)`."""
         f_des = max(0.0, min(MASS_KG * reach, f_des))
-        got_t = trimmed_c(self, turn, r_des, w_ff, spin, u)
-        tau_x, tau_y, tau_z = got_t if got_t is not None else WING.trimmed(
+        tau_x, tau_y, tau_z = WING.trimmed(
             _so3_torques(self, turn, r_des, w_ff, spin, INERTIA, (ATT_KP, YAW_KP, ROLL_KP),
                          (ATT_KD, YAW_KD, ROLL_KD)), u, turn, spin)
         w_top = limits[0] if limits else W_TOP
@@ -299,56 +296,49 @@ class Core:
         return (w_p_ask, w_v_ask), controls, (thrust, K_YAW * w_v_cur * w_v_cur * rud), bound
 
     def step(self, law, row, state, dt, pull_max, limits=None, along=None):
-        """One pass of `dt` s on `row` and `state`: outer `setpoint` into inner `se3`."""
-        t_in, s_in, v_in, a_in = state['turn'], state['spin'], state['vel'], state['at']
-        turn = t_in if (type(t_in) is tuple and type(t_in[0]) is tuple and type(t_in[0][0]) is float) \
-            else getattr(t_in, 'tolist', lambda: [[float(x) for x in r] for r in t_in])()
-        spin = s_in if (type(s_in) is tuple and type(s_in[0]) is float) else getattr(s_in, 'tolist', lambda: [float(x) for x in s_in])()
-        vel = v_in if (type(v_in) is tuple and type(v_in[0]) is float) else getattr(v_in, 'tolist', lambda: [float(x) for x in v_in])()
-        at = a_in if (type(a_in) is tuple and type(a_in[0]) is float) else getattr(a_in, 'tolist', lambda: [float(x) for x in a_in])()
+        """One pass of `dt` s on `row` and `state` through compiled `step_arrays` and optional `se3mpc`."""
+        P.pack_aero(self, law, row, state, dt, pull_max, limits, along, self._mem_v, self._inp_v)
+        self._step(self._mem, self._inp, self._out)
+        ans = P.unpack_aero(self, law, self._mem_v, self._out_v, Answer)
+        if row.get('plan', 0.0) <= 0.0:
+            self.mpc_on = False
+            return ans
+        return blend_mppi(self, law, row, state, dt, ans, self._out_v) if self._out_v[P.O_HAS_RDES] > 0.5 else ans
+
+    def step_py(self, law, row, state, dt, pull_max, limits=None, along=None):
+        """Reference scalar Python pass: `observe`, outer `setpoint`, inner `se3`."""
+        turn = [[float(x) for x in r] for r in state['turn']]
+        spin, vel, at = ([float(x) for x in state[k]] for k in ('spin', 'vel', 'at'))
         observe(self, state, dt, turn, vel, spin)
-        a_slow, a_rms = min(1.0, dt / GUST_SLOW_S), min(1.0, dt / GUST_RMS_S)
+        a_slow, a_rms, a_push = min(1.0, dt / GUST_SLOW_S), min(1.0, dt / GUST_RMS_S), min(1.0, dt / PUSH_S)
         ws, wd = self.wind_slow, self.wind
-        ws0 = ws[0] + a_slow * (wd[0] - ws[0])
-        ws1 = ws[1] + a_slow * (wd[1] - ws[1])
-        ws2 = ws[2] + a_slow * (wd[2] - ws[2])
-        self.wind_slow = [ws0, ws1, ws2]
-        dw0, dw1, dw2 = wd[0] - ws0, wd[1] - ws1, wd[2] - ws2
-        self.gust2 += a_rms * (sum((dw0 * dw0, dw1 * dw1, dw2 * dw2)) - self.gust2)
+        self.wind_slow = [ws[a] + a_slow * (wd[a] - ws[a]) for a in (0, 1, 2)]
+        self.gust2 += a_rms * (sum((wd[a] - self.wind_slow[a]) * (wd[a] - self.wind_slow[a]) for a in (0, 1, 2)) - self.gust2)
         law['gust'] = max(0.0, math.sqrt(self.gust2) - GUST_FLOOR)
-        a_push = min(1.0, dt / PUSH_S)
         ps, ph = self.push_slow, self.push_hat
-        self.push_slow = [ps[0] + a_push * (ph[0] - ps[0]),
-                          ps[1] + a_push * (ph[1] - ps[1]),
-                          ps[2] + a_push * (ph[2] - ps[2])]
-        u, knife = (vel[0] - self.wind[0], vel[1] - self.wind[1], vel[2] - self.wind[2]), row.get('knife', 0.0)
+        self.push_slow = [ps[a] + a_push * (ph[a] - ps[a]) for a in (0, 1, 2)]
+        u, knife = (vel[0] - wd[0], vel[1] - wd[1], vel[2] - wd[2]), row.get('knife', 0.0)
         kh = max(abs(knife), min(1.0, abs(row.get('roll', 0.0)) * _WB['plane_roll_kh_x']))
-        k = flies(row, max(self.wingborne,
-                           kh * sum(x * x for x in u) / (_AB['knife_rotate_share'] * ROTATE_M_S) ** 2))
+        k = flies(row, max(self.wingborne, kh * sum(x * x for x in u) / (_AB['knife_rotate_share'] * ROTATE_M_S) ** 2))
         self.wingborne, self.wing_air = (row.get('wing', 1.0) * (x + k * (1.0 - x))
                                          for x in (self.wingborne, self.wing_air))
-        w_lift = WING.lift(u, turn)
         r_des, w_ff, f_des, stunt, inv, rh, c, s, target_yaw = self.setpoint(
-            law, row, state, turn, vel, at, u, w_lift, dt, pull_max, along)
+            law, row, state, turn, vel, at, u, WING.lift(u, turn), dt, pull_max, along)
         if r_des is None:
             if state['h'] < _AB['reset_h_m'] and max(abs(x) for x in vel) < _AB['reset_v_m_s']:
                 law['heading'] = c, s = math.cos(target_yaw), math.sin(target_yaw)
-            self.flip_ang = self.roll_ang = self.piro_ang = self.tic_phase = 0.0
+            self.flip_ang = self.roll_ang = self.piro_ang = self.tic_phase = self.rotated = 0.0
             self.r_prev, self.up_filt, self.w_ff, self.airborne = None, None, (0.0, 0.0, 0.0), False
-            self.rotated = 0.0
-            law['spot'] = [at[0], at[2]]
+            law['spot'], law['held'] = [at[0], at[2]], False
             ready = float(row['height'] > _AB['stop_row_m'] and not self.landed)
             w_p_ask, w_v_ask = ready * IDLE_RAD_S, ready * VECT_GOV_RAD_S
             if limits:
                 w_p_ask, w_v_ask = min(limits[0], w_p_ask), min(limits[1], w_v_ask)
-            controls = (0.0, 0.0, 0.0, 0.0)
-            self.Controls = (w_p_ask, w_v_ask) + controls
-            law['held'] = False
-            self.out = Answer((w_p_ask, w_v_ask), controls, (0.0, 0.0), (c, s), tuple(self.wind))
+            self.Controls = (w_p_ask, w_v_ask, 0.0, 0.0, 0.0, 0.0)
+            self.out = Answer((w_p_ask, w_v_ask), (0.0, 0.0, 0.0, 0.0), (0.0, 0.0), (c, s), tuple(self.wind))
             return self.out
-        reach = max(aerokin.LEAST * GRAVITY, pull_max)
         speeds, controls, forces, bound = self.se3(
-            law, row, state, turn, spin, u, r_des, w_ff, f_des, dt, reach, limits)
+            law, row, state, turn, spin, u, r_des, w_ff, f_des, dt, max(aerokin.LEAST * GRAVITY, pull_max), limits)
         self.Controls = speeds + controls
         sign_ok = (-turn[1][1] if inv >= 0.5 else turn[1][1]) >= math.cos(2.0 * aerokin.HELD_RAD)
         law['held'] = bool(
