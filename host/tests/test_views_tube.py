@@ -305,23 +305,25 @@ def test_nostromo_3d_reticle_overlays(report):
                  g_fast != g_still and len(g_fast) == len(g_still),
                  f'still={len(g_still)} fast={len(g_fast)}')
 
-    # Temporal 2-frame CRT phosphor decay + extra speed/turn smear on floor and scenery.
+    # 2-frame CRT phosphor craft afterglow on fast stunts/moves + sparse high-speed scenery echo.
     from coaxial.graphics import scenery
-    floor0 = scenery.ground(m, fine, centre)
+    from coaxial.model.blocks import numpy as np
     sc0 = scenery.props(m, fine, centre, 2, False, grounds)
     m_pan = shapes.view(cam_yaw + 4.0, 8.0)
-    floor1 = scenery.ground(m_pan, fine, centre)
     sc1 = scenery.props(m_pan, fine, centre, 2, False, grounds)
+    d_a = np.zeros((int(fine['height']), int(fine['width'])), float)
+    d_b = np.zeros_like(d_a)
+    d_a[30:42, 40:56] = 1.0
+    d_b[30:42, 62:78] = 1.0
     still_pose = dict(pose, vel=(0.0, 0.0, 0.0))
+    stunt_pose = dict(pose, vel=(11.0 * fx, 1.5, 11.0 * fz),
+                      turn=((0.0, -1.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0)))
     reticle._MOTION['t'] = None
-    f_still, sm_still = reticle.motion_smear(floor0, sc0, still_pose, m, cam_yaw, 1.0, gate=2)
-    f_decay, sm_decay = reticle.motion_smear(floor1, sc1, still_pose, m_pan, cam_yaw + 4.0, 1.033, gate=2)
-    fast_pose = dict(pose, vel=(14.0 * fx, 0.0, 14.0 * fz))
-    f_fast, sm_fast = reticle.motion_smear(floor0, sc0, fast_pose, m, cam_yaw, 1.066, gate=2)
-    report.check('motion_smear keeps live floor thin while adding vacated-cell CRT phosphor trails',
-                 not sm_still and (f_still is floor0) and (f_decay is floor1) and (f_fast is floor0)
-                 and len(sm_decay) >= 2 and len(sm_fast) >= 3,
-                 f'still={len(sm_still)} decay={len(sm_decay)} fast={len(sm_fast)}')
+    sm_still = reticle.motion_smear(d_a, sc0, still_pose, cam_yaw, 1.0, gate=2)
+    sm_stunt = reticle.motion_smear(d_b, sc1, stunt_pose, cam_yaw + 4.0, 1.033, gate=2)
+    report.check('motion_smear produces craft stunt phosphor afterglow and high-speed scenery echo',
+                 not sm_still and len(sm_stunt) >= 2,
+                 f'still={len(sm_still)} stunt={len(sm_stunt)}')
 
     # Verify 6-tuple gate specs (size + height) work cleanly without unpacking errors.
     class _TallField:

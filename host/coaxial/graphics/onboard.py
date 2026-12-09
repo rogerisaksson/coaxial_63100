@@ -27,13 +27,13 @@ SKY, GROUND = ((16, 40, 54), (4, 10, 20)), ((10, 26, 30), (2, 6, 8))
 #: height: further they close to a band under the horizon.
 APART = 3.0
 
-#: Pure airspeed radial streak tint and 20 deterministic 3D world-wrapped particle seeds for the gimbal.
-SPEED_INK = (128, 198, 214)
+#: Pure airspeed radial streak tint and 32 deterministic 3D world-wrapped particle seeds for the gimbal.
+SPEED_INK = (148, 218, 235)
 _SPEED_SEEDS = tuple(
     (((k * 0.61803398875) % 1.0),
      ((k * 0.32471795724 + 0.23) % 1.0),
      ((k * 0.22074408460 + 0.59) % 1.0))
-    for k in range(1, 21)
+    for k in range(1, 33)
 )
 
 
@@ -97,9 +97,9 @@ def _speed_streaks(eye, vel, m, cam, centre):
         return None, None
     from coaxial.model.blocks import numpy as np
     ex, ey, ez = float(eye[0]), float(eye[1]), float(eye[2])
-    box = 9.0
+    box = 7.2
     half = 0.5 * box
-    length = min(1.05, max(0.14, 0.075 * speed))
+    length = min(1.85, max(0.22, 0.125 * speed))
     dx, dy, dz = -vx / speed * length, -vy / speed * length, -vz / speed * length
     segs = []
     for su, sv, sw in _SPEED_SEEDS:
@@ -110,7 +110,7 @@ def _speed_streaks(eye, vel, m, cam, centre):
     ys, xs, _w, _which = scenery.strokes(np.asarray(segs, float), m, cam, centre)
     if not len(ys):
         return None, None
-    return ys, xs, min(0.68, 0.28 + 0.032 * speed)
+    return ys, xs, min(0.82, 0.34 + 0.040 * speed)
 
 
 def picture(eye, aim, gate=None, line_: object = False, field=grounds, vel=None):
