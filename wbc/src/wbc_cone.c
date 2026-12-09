@@ -18,7 +18,7 @@ static double clip(double x, double lo, double hi)
   return (x < lo) ? lo : ((x > hi) ? hi : x);
 }
 
-/** x with each standing sole's wrench inside its bounds - pressing, in its friction's pyramid,
+/** x with each standing sole's wrench inside its bounds - pressing, in its round friction cone,
     its centre of pressure in its room, toward its ball or heel as `edge` has it - into at;
     which parts moved into moved. */
 void wbc_cone_bounded(const wbc_body_t *b, const wbc_wrench_t *w, const wbc_ask_t *ask,
@@ -32,6 +32,9 @@ void wbc_cone_bounded(const wbc_body_t *b, const wbc_wrench_t *w, const wbc_ask_
     const double  cap[3] = {w->room[1] * fy, mu * YAW_M * fy, w->room[0] * fy};
     const double  lo0 = -cap[0] * (1.0 - 2.0 * ((e < 0.0) ? -e : 0.0));
     const double  hi0 = cap[0] * (1.0 - 2.0 * ((e > 0.0) ? e : 0.0));
+    const double  fh = sqrt(f[0] * f[0] + f[2] * f[2]), mf = mu * fy;
+    const double  over = (double)(fh > mf) * (double)(fh > 1e-12);
+    const double  sc = 1.0 + over * (mf / (fh + (1.0 - over)) - 1.0);
     double        ml[3], in[6];
 
     for (int i = 0; i < 3; i++)
@@ -45,9 +48,9 @@ void wbc_cone_bounded(const wbc_body_t *b, const wbc_wrench_t *w, const wbc_ask_
     {
       in[i] = r[3 * i] * ml[0] + r[3 * i + 1] * ml[1] + r[3 * i + 2] * ml[2];
     }
-    in[3] = clip(f[0], -mu * fy, mu * fy);
+    in[3] = f[0] * sc;
     in[4] = fy;
-    in[5] = clip(f[2], -mu * fy, mu * fy);
+    in[5] = f[2] * sc;
     for (int i = 0; i < 6; i++)
     {
       at[6 * k + i] += stance[k] * (in[i] - x[6 * k + i]);
@@ -59,42 +62,56 @@ void wbc_cone_bounded(const wbc_body_t *b, const wbc_wrench_t *w, const wbc_ask_
   }
 }
 
-/** x with each standing sole's wrench in its cone, as `bounded`, into at; the faces it is past
-    - six a sole: its moment about its own axes, then its force - into past, and each one's
-    share of the sole's push into to (machine.stack.wrench.faced). */
+/** x with each standing sole's wrench in its round friction cone, as `bounded`, into at;
+    the faces it is past into past, each one's share of the sole's push into to, and each sole's
+    radial friction unit direction into dirs (machine.stack.rounds.faced). */
 static void faced(const wbc_body_t *b, const wbc_wrench_t *w, const wbc_ask_t *ask,
                   const double stance[2], const double x[NU], double at[NU], double past[12],
-                  double to[12])
+                  double to[12], double dirs[2][2])
 {
   memcpy(at, x, NU * sizeof(double));
   for (int k = 0; k < 2; k++)
   {
     const double *r = b->t[wbc_sole[k]].r, *m = x + 6 * k, e = ask->edge[k], mu = ask->mu[k];
-    const double  high[6] = {w->room[1] * (1.0 - 2.0 * ((e > 0.0) ? e : 0.0)), mu * YAW_M, w->room[0],
-                             mu, 1.0, mu};
-    const double  low[6] = {-w->room[1] * (1.0 - 2.0 * ((e < 0.0) ? -e : 0.0)), -mu * YAW_M,
-                            -w->room[0], -mu, 0.0, -mu};
-    double        was[6], in[6], fy;
+    const double  high_m[3] = {w->room[1] * (1.0 - 2.0 * ((e > 0.0) ? e : 0.0)), mu * YAW_M, w->room[0]};
+    const double  low_m[3] = {-w->room[1] * (1.0 - 2.0 * ((e < 0.0) ? -e : 0.0)), -mu * YAW_M, -w->room[0]};
+    const double  fx = m[3], fy_raw = m[4], fz = m[5];
+    const double  fy = (fy_raw > 0.0) ? fy_raw : 0.0;
+    const double  fh = sqrt(fx * fx + fz * fz), mf = mu * fy;
+    const double  over = (double)(fh > mf) * (double)(fh > 1e-12), safe = fh + (1.0 - over);
+    const double  nx = over * (fx / safe), nz = over * (fz / safe), sc = 1.0 + over * (mf / safe - 1.0);
+    const double  past_r = stance[k] * (double)(fh - mf > 1e-9) * over;
+    double        was_m[3], in_m[3];
 
     for (int i = 0; i < 3; i++)
     {
-      was[i] = r[i] * m[0] + r[3 + i] * m[1] + r[6 + i] * m[2];
-      was[3 + i] = m[3 + i];
-    }
-    fy = (was[4] > 0.0) ? was[4] : 0.0;
-    for (int i = 0; i < 6; i++)
-    {
-      in[i] = clip(was[i], low[i] * fy, high[i] * fy);
-      past[6 * k + i] = stance[k] * ((fabs(in[i] - was[i]) > 1e-9) ? 1.0 : 0.0);
-      to[6 * k + i] = (was[i] < low[i] * fy) ? low[i] : high[i];
+      was_m[i] = r[i] * m[0] + r[3 + i] * m[1] + r[6 + i] * m[2];
     }
     for (int i = 0; i < 3; i++)
     {
-      const double world = r[3 * i] * in[0] + r[3 * i + 1] * in[1] + r[3 * i + 2] * in[2];
+      const double lo = low_m[i] * fy, hi = high_m[i] * fy;
 
-      at[6 * k + i] += stance[k] * (world - x[6 * k + i]);
-      at[6 * k + 3 + i] += stance[k] * (in[3 + i] - x[6 * k + 3 + i]);
+      in_m[i] = clip(was_m[i], lo, hi);
+      past[6 * k + i] = stance[k] * ((fabs(in_m[i] - was_m[i]) > 1e-9) ? 1.0 : 0.0);
+      to[6 * k + i] = (was_m[i] < lo) ? low_m[i] : high_m[i];
     }
+    past[6 * k + 3] = past_r;
+    past[6 * k + 4] = stance[k] * ((fabs(fy - fy_raw) > 1e-9) ? 1.0 : 0.0);
+    past[6 * k + 5] = past_r * (double)(fy <= 1e-12);
+    to[6 * k + 3] = mu;
+    to[6 * k + 4] = 0.0;
+    to[6 * k + 5] = 0.0;
+    dirs[k][0] = nx;
+    dirs[k][1] = nz;
+    for (int i = 0; i < 3; i++)
+    {
+      const double world_m = r[3 * i] * in_m[0] + r[3 * i + 1] * in_m[1] + r[3 * i + 2] * in_m[2];
+
+      at[6 * k + i] += stance[k] * (world_m - x[6 * k + i]);
+    }
+    at[6 * k + 3] += stance[k] * (fx * sc - x[6 * k + 3]);
+    at[6 * k + 4] += stance[k] * (fy - x[6 * k + 4]);
+    at[6 * k + 5] += stance[k] * (fz * sc - x[6 * k + 5]);
   }
 }
 
@@ -233,6 +250,7 @@ static void taken(const wbc_body_t *b, wbc_wrench_t *w, const wbc_ask_t *ask, co
   const double mass = wbc_total_mass, grounded = (stance[0] > stance[1]) ? stance[0] : stance[1];
   const double g = -wbc_gravity[1];
   double       met[13], share[13], rhs[13], lam[13], x[NU], unit[NU], past[12], to[12];
+  double       dirs[2][2], dir_r[2][2] = {{0.0}}, dir_t[2][2] = {{0.0}};
   double       level = 0.0, some = 0.0;
   int          have[12], on[13];
 
@@ -271,7 +289,20 @@ static void taken(const wbc_body_t *b, wbc_wrench_t *w, const wbc_ask_t *ask, co
       {
         cf[6 * k + a] = r[3 * a + i];
       }
-      cf[6 * k + i] += ((j < 12) && (i >= 3)) ? 1.0 : 0.0;
+      if ((j < 12) && (i == 3))
+      {
+        cf[6 * k + 3] = dir_r[k][0];
+        cf[6 * k + 5] = dir_r[k][1];
+      }
+      else if ((j < 12) && (i == 4))
+      {
+        cf[6 * k + 4] = 1.0;
+      }
+      else if ((j < 12) && (i == 5))
+      {
+        cf[6 * k + 3] = dir_t[k][0];
+        cf[6 * k + 5] = dir_t[k][1];
+      }
       cf[6 * k + 4] -= (j < 12) ? share[j] : 0.0;
       cf[4] += (j == 12) ? stance[0] / mass : 0.0;
       cf[10] += (j == 12) ? stance[1] / mass : 0.0;
@@ -324,13 +355,57 @@ static void taken(const wbc_body_t *b, wbc_wrench_t *w, const wbc_ask_t *ask, co
       }
       x[n] = v;
     }
-    faced(b, w, ask, stance, x, at, past, to);
+    faced(b, w, ask, stance, x, at, past, to, dirs);
     some = 0.0;
+    int other_new = 0;
+
     for (int j = 0; j < 12; j++)
     {
+      if ((j % 6 != 3) && (j % 6 != 5) && (past[j] > met[j]))
+      {
+        other_new = 1;
+      }
+    }
+    for (int k = 0; k < 2; k++)
+    {
+      if (past[6 * k + 3] > 0.0)
+      {
+        if (met[6 * k + 3] == 0.0 || other_new)
+        {
+          if (dir_r[k][0] != dirs[k][0] || dir_r[k][1] != dirs[k][1])
+          {
+            some += 1.0;
+          }
+          dir_r[k][0] = dirs[k][0];
+          dir_r[k][1] = dirs[k][1];
+        }
+        else if (met[6 * k + 5] == 0.0 && past[6 * k + 5] == 0.0)
+        {
+          const double cross = fabs(dir_r[k][0] * dirs[k][1] - dir_r[k][1] * dirs[k][0]);
+
+          if (cross > 1e-4)
+          {
+            dir_t[k][0] = dirs[k][0];
+            dir_t[k][1] = dirs[k][1];
+            past[6 * k + 5] = 1.0;
+            to[6 * k + 5] = to[6 * k + 3];
+          }
+        }
+      }
+      if (past[6 * k + 5] > 0.0 && met[6 * k + 5] == 0.0 && to[6 * k + 5] == 0.0)
+      {
+        dir_t[k][0] = -dirs[k][1];
+        dir_t[k][1] = dirs[k][0];
+      }
+    }
+    for (int j = 0; j < 12; j++)
+    {
+      const double add = (past[j] > met[j]) ? (past[j] - met[j]) : 0.0;
+      const double prev = share[j];
+
       share[j] += past[j] * (to[j] - share[j]);
       met[j] = (past[j] > met[j]) ? past[j] : met[j];
-      some += past[j];
+      some += add + fabs(share[j] - prev);
     }
   }
 }

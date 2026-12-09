@@ -26,7 +26,7 @@ PAST = 2
 
 def bounded(u, frames, stance, edge=(0.0, 0.0), mu=(MU, MU)):
     """`u` with each standing sole's wrench (moment, force; world) inside its bounds - pressing,
-    in its friction's pyramid (`mu` each's), its centre of pressure in its room -, and which
+    in its round friction cone (`mu` each's), its centre of pressure in its room -, and which
     parts moved. A sole on an `edge` - 1 its ball, -1 its heel, a share between - has its centre
     of pressure that far to it."""
     out = u.copy()
@@ -41,11 +41,12 @@ def bounded(u, frames, stance, edge=(0.0, 0.0), mu=(MU, MU)):
         mc = np.array([min(max(float(m[0]), lo0), hi0),
                        min(max(float(m[1]), -c1), c1),
                        min(max(float(m[2]), -c2), c2)])
+        fh = float(np.sqrt(fx * fx + fz * fz))
+        over = float(fh > mf) * float(fh > 1e-12)
+        sc = 1.0 + over * (mf / (fh + (1.0 - over)) - 1.0)
         inside = np.empty(6)
         inside[:3] = R @ mc
-        inside[3] = min(max(fx, -mf), mf)
-        inside[4] = fy
-        inside[5] = min(max(fz, -mf), mf)
+        inside[3], inside[4], inside[5] = fx * sc, fy, fz * sc
         out[6 * k:6 * k + 6] += stance[k] * (inside - uk)
     return out, (np.abs(out - u) > 1e-9).astype(float)
 
@@ -67,7 +68,10 @@ def pushed(u, bears, cap=np.inf, slips=None, give=1.0):
     slid = np.zeros((k, 3)) if slips is None else np.asarray(slips, float).reshape(k, 3)
     sliding, way = slid[:, :1], slid[:, 1:]
     speed = libm.hypot(way[:, 0], way[:, 1])
-    f[:, [0, 2]] = ((1.0 - sliding) * np.clip(f[:, [0, 2]], -MU * f[:, 1:2], MU * f[:, 1:2])
+    fh = libm.hypot(f[:, 0], f[:, 2])
+    cap_h = MU * f[:, 1]
+    sc = np.where((fh > cap_h) & (fh > 0.0), cap_h / np.where(fh > 0.0, fh, 1.0), 1.0)
+    f[:, [0, 2]] = ((1.0 - sliding) * (f[:, [0, 2]] * sc[:, None])
                     - sliding * MU * f[:, 1:2] * way / np.maximum(speed, 1e-12)[:, None])
     out[NU:NU + 3 * k] = f.ravel()
     return out, (np.abs(out - u) > 1e-9).astype(float)

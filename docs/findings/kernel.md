@@ -312,7 +312,7 @@ its torque 3 ms late) read within 0.11 dB and 1.7 deg.
   Butterworth at 42 Hz) lags 45.6 deg at 22 Hz and 30.1 at 15: the robot's hip's
   walking margins, 79 and 66 deg, go to 33 and 36, under the text's 38, and
   its standing 24.7 with the robot's gearboxes in goes under 0 - the turning
-  walk it felled alone (scenarios item 12). The cutoff that keeps 38 deg at both
+  walk it felled alone (scenarios item 11). The cutoff that keeps 38 deg at both
   walking is 46 Hz; standing with the gearboxes in no cutoff does.
 
 ## The lowering

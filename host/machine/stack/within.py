@@ -11,7 +11,7 @@ import numpy as np
 
 from machine import libm
 from machine.stack import qp
-from machine.stack.rounds import CONE, COS16, GROW_N, NU, ROOM, YAW_M, taken
+from machine.stack.rounds import CONE, COS16, GROW_N, NU, ROOM, YAW_M, floor_frame, taken
 from machine.stack.wbc import LOOP, MU, G
 
 #: Striding, a standing sole's wrench kept in the projection's metric, of its share of the robot's weight:
@@ -41,7 +41,8 @@ def solved(K, rhs, free):
 
 def bounds(nu, frames, stance, edges, mu, caps, pressed, bears, slips, give):
     """([rows], [right-hand sides]): each standing sole's bounds and each contact's as rows A u <= b, in wbc_rounds.c's
-    order - a sole pressing, its friction's pyramid along the world's x and z, its centre of pressure in its room
+    order - a sole pressing, its friction's pyramid along its floor axes (`rounds.floor_frame`),
+    its centre of pressure in its room
     along it (`edges`: 1 its ball, -1 its heel, a share between) and across it, its yaw moment's; a contact
     pressing, no more than GROW_N over what it `bears` nor its cap, of that `give` the robot's own to plan (none
     where it is not `pressed`), its friction within the sixteen-sided pyramid inscribed in its cone (`rounds.CONE`)
@@ -61,9 +62,10 @@ def bounds(nu, frames, stance, edges, mu, caps, pressed, bears, slips, give):
             continue
         fy, e, muk = 6 * k + 4, float(edges[k]), float(mu[k])
         row([(fy, -1.0)])
-        for f in (6 * k + 3, 6 * k + 5):
-            row([(f, 1.0), (fy, -muk)])
-            row([(f, -1.0), (fy, -muk)])
+        Rh = floor_frame(R)
+        cz, sz = float(Rh[0, 0]), float(Rh[0, 2])
+        for d1, d2 in CONE:
+            row([(6 * k + 3, d1 * cz + d2 * sz), (6 * k + 5, -d1 * sz + d2 * cz), (fy, -muk)])
         hi0, lo0 = ROOM[1] * (1.0 - 2.0 * max(e, 0.0)), -ROOM[1] * (1.0 - 2.0 * max(-e, 0.0))
         axis = [[(6 * k + i, float(R[i, j])) for i in range(3)] for j in range(3)]
         row(axis[0] + [(fy, -hi0)])

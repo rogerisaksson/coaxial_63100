@@ -107,7 +107,6 @@ static void bound(wbc_stack_t *s, int kind, int id, const double a[WBC_V], doubl
 static void lay_bounds(wbc_body_t *b, wbc_stack_t *s, const double u[WBC_N],
                        const wbc_ask_t *ask)
 {
-  static const double FACE[4][2] = {{1.0, 0.0}, {-1.0, 0.0}, {0.0, 1.0}, {0.0, -1.0}};
   double a[WBC_V], h;
 
   s->ineq = 0;
@@ -157,13 +156,19 @@ static void lay_bounds(wbc_body_t *b, wbc_stack_t *s, const double u[WBC_N],
     {
       continue;
     }
+    const double *r = b->t[wbc_sole[k]].r;
+    const double  ax = r[2], az = r[8], dn = sqrt(ax * ax + az * az);
+    const double  ok = (double)(dn > 1e-12), safe = dn + (1.0 - ok);
+    const double  cz = ok * (az / safe) + (1.0 - ok), sz = ok * (ax / safe);
+    const double  face_dir[4][2] = {{cz, -sz}, {-cz, sz}, {sz, cz}, {-sz, -cz}};
+
     for (int c = 0; c < 4; c++)
     {
       for (int face = 0; face < 4; face++)
       {
         memset(a, 0, sizeof(a));
-        a[fvar(k, c, 0)] = FACE[face][0];
-        a[fvar(k, c, 2)] = FACE[face][1];
+        a[fvar(k, c, 0)] = face_dir[face][0];
+        a[fvar(k, c, 2)] = face_dir[face][1];
         a[fvar(k, c, 1)] = -wbc_loop[WBC_LOOP_MU];
         bound(s, 2, GID_CONE + k * 100 + c * 10 + face, a, 0.0);
       }

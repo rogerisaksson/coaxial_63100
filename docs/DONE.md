@@ -79,3 +79,23 @@ the two hundred and fifty before these: [DONE_1-50](DONE_1-50.md),
     (0.037 m min, `span` >= 0.958, 12/12 wind openings held; `test_aerobat`
     11/11, `test_metacompiler_crafts` 30/30, `test_compiled` 37/37,
     `test_metacompiler` 37/37, `test_structure` 3 655/3 655).
+5. The robot's soles' friction a pyramid along them (`machine/stack/rounds.py`,
+    `machine/stack/within.py`, `machine/stack/clipped.py`,
+    `machine/stack/wbc.py`, `machine/senses/grip.py`, `wbc/src/wbc_rounds.c`,
+    `wbc/src/wbc_cone.c`, `wbc/src/wbc_stack.c`, `tests/test_wbc.py`,
+    `docs/findings/jerk.md`): replaced the world-axis sole friction square with
+    a sixteen-sided pyramid rotated to each standing sole's horizontal floor
+    frame (`floor_frame`, `CONE`) in `within.bounds` and `wbc_rounds.c`,
+    circular radial friction cones with two-tangent striding projection in
+    `rounds.faced`/`taken`, `clipped.bounded`/`pushed`, `wbc_rounds.c` and
+    `wbc_cone.c`, floor-frame corner pyramids in `wbc._held`/`wbc_stack.c`, and
+    `grip * COS16` inscription outside the dry envelope in `grip.sloped`,
+    preserving bit-for-bit Python/C parity (0/12 668 apart); single-step
+    saturated-friction torques agree within 1.0e-11 N m across 0, 11.25, 22.5,
+    37, 45, 90, -45, -135 and 180 deg (`within` 3.0e-12, `taken` 9.9e-12,
+    `clipped` 5.0e-12 N m), steady-walk head jerk holds 876-901 m/s^3 across
+    cardinal and 45 deg headings (1 056 at 22.5 deg; distance 9.30-9.31 m), and
+    every scene holds (`test_scenarios` 40/40, `test_errands` 21/21,
+    `test_chair_seated` 5/5, `test_wasd` 30/30, `test_wbc` 6/6, `test_wrench`
+    21/21, `test_wbc_core` 32/32, `test_mirrors` 33/33, `test_vectorized` 5/5,
+    `test_platform` 55/55, `test_structure` 3 655/3 655).

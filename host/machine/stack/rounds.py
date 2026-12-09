@@ -45,30 +45,52 @@ _C8, _S8 = float(np.sqrt(0.5 + 0.5 * _RH)), float(np.sqrt(0.5 - 0.5 * _RH))
 CONE = ((1.0, 0.0), (_C8, _S8), (_RH, _RH), (_S8, _C8), (0.0, 1.0), (-_S8, _C8), (-_RH, _RH), (-_C8, _S8),
         (-1.0, 0.0), (-_C8, -_S8), (-_RH, -_RH), (-_S8, -_C8), (0.0, -1.0), (_S8, -_C8), (_RH, -_RH), (_C8, -_S8))
 COS16 = float(np.sqrt(0.5 + 0.5 * _C8))
-_EYE3 = np.eye(3)
 _GIVES = 1e-9 * (np.arange(13) == 12)
+
+
+def floor_frame(R):
+    """Sole's horizontal floor frame `Rh` (columns: right, world up, forward on floor) from sole rotation `R`."""
+    ax, az = float(R[0, 2]), float(R[2, 2])
+    dn = float(np.sqrt(ax * ax + az * az))
+    ok = float(dn > 1e-12)
+    safe = dn + (1.0 - ok)
+    cz, sz = ok * (az / safe) + (1.0 - ok), ok * (ax / safe)
+    return np.array([[cz, 0.0, sz], [0.0, 1.0, 0.0], [-sz, 0.0, cz]])
 
 
 def faced(u, frames, stance, edge=(0.0, 0.0), mu=(MU, MU)):
     """`u` with each standing sole's wrench in its cone, as `bounded`; the faces it was past -
-    six a sole, its moment about its own axes (pitch, yaw, roll), then its force - and each
-    face's share of the sole's push: no part has a bound of its own."""
-    out, past, share = u.copy(), np.zeros(12), np.zeros(12)
+    six a sole, its moment about its own axes (pitch, yaw, roll), then its radial friction face,
+    normal and unloaded tangent -, each face's share of the sole's push, and each sole's radial
+    friction unit direction `(nx, nz)`."""
+    out, past, share, dirs = u.copy(), np.zeros(12), np.zeros(12), np.zeros((2, 2))
     for k, R in enumerate(frames):
-        was = np.empty(6)
-        was[:3], was[3:] = R.T @ u[6 * k:6 * k + 3], u[6 * k + 3:6 * k + 6]
-        fy = max(float(was[4]), 0.0)
+        was_m = R.T @ u[6 * k:6 * k + 3]
+        fx, fy_raw, fz = float(u[6 * k + 3]), float(u[6 * k + 4]), float(u[6 * k + 5])
+        fy = max(fy_raw, 0.0)
         ek, muk = float(edge[k]), float(mu[k])
-        low = -np.array([ROOM[1] * (1.0 - 2.0 * max(-ek, 0.0)), muk * YAW_M, ROOM[0], muk, 0.0, muk])
-        high = np.array([ROOM[1] * (1.0 - 2.0 * max(ek, 0.0)), muk * YAW_M, ROOM[0], muk, 1.0, muk])
-        lfy, hfy = low * fy, high * fy
-        inside = np.clip(was, lfy, hfy)
-        past[6 * k:6 * k + 6] = stance[k] * (np.abs(inside - was) > 1e-9)
-        share[6 * k:6 * k + 6] = np.where(was < lfy, low, high)
+        low_m = -np.array([ROOM[1] * (1.0 - 2.0 * max(-ek, 0.0)), muk * YAW_M, ROOM[0]])
+        high_m = np.array([ROOM[1] * (1.0 - 2.0 * max(ek, 0.0)), muk * YAW_M, ROOM[0]])
+        lfy, hfy = low_m * fy, high_m * fy
+        in_m = np.clip(was_m, lfy, hfy)
+        past[6 * k:6 * k + 3] = stance[k] * (np.abs(in_m - was_m) > 1e-9)
+        share[6 * k:6 * k + 3] = np.where(was_m < lfy, low_m, high_m)
+        fh, mf = float(np.sqrt(fx * fx + fz * fz)), muk * fy
+        over = float(fh > mf) * float(fh > 1e-12)
+        safe = fh + (1.0 - over)
+        nx, nz = over * (fx / safe), over * (fz / safe)
+        sc = 1.0 + over * (mf / safe - 1.0)
+        past_r = stance[k] * float(fh - mf > 1e-9) * over
+        past[6 * k + 3] = past_r
+        past[6 * k + 4] = stance[k] * float(abs(fy - fy_raw) > 1e-9)
+        past[6 * k + 5] = past_r * float(fy <= 1e-12)
+        share[6 * k + 3], share[6 * k + 4], share[6 * k + 5] = muk, 0.0, 0.0
+        dirs[k, 0], dirs[k, 1] = nx, nz
         w = np.empty(6)
-        w[:3], w[3:] = R @ inside[:3], inside[3:]
+        w[:3] = R @ in_m
+        w[3], w[4], w[5] = fx * sc, fy, fz * sc
         out[6 * k:6 * k + 6] += stance[k] * (w - u[6 * k:6 * k + 6])
-    return out, past, share
+    return out, past, share, dirs
 
 
 def taken(u0, metric, up, frames, stance, edge, band, grounded, mu):
@@ -77,14 +99,14 @@ def taken(u0, metric, up, frames, stance, edge, band, grounded, mu):
     `metric` - its kinetic energy's, a swinging sole's ask held. Traded among the rows, a row
     a joint, the robot's head was the cheapest moment about it and nodded 46 deg a stride; its
     centre of mass held as well, its trunk pitched 9 to 10 deg, or it was down at 12 s. A
-    face is a part of a sole's wrench its share of the sole's push, about the sole's own
-    axes; the robot's height's `band` is decided before the faces - after them a throw's soles,
-    asked to pull by its knees' rows, pressed nothing - and gives where a cone and it cannot
-    both be met."""
+    face is a part of a sole's moment about its own axes or its radial friction cone face; the
+    robot's height's `band` is decided before the faces - after them a throw's soles, asked to
+    pull by its knees' rows, pressed nothing - and gives where a cone and it cannot both be met."""
     Gi = np.linalg.inv(metric)
     F, N = np.zeros((13, u0.size)), np.zeros((13, u0.size))
     for k, R in enumerate(frames):
-        F[6 * k:6 * k + 3, 6 * k:6 * k + 3], F[6 * k + 3:6 * k + 6, 6 * k + 3:6 * k + 6] = R.T, _EYE3
+        F[6 * k:6 * k + 3, 6 * k:6 * k + 3] = R.T
+        F[6 * k + 4, 6 * k + 4] = 1.0
         N[6 * k:6 * k + 6, 6 * k + 4] = 1.0
     F[12] = up
     met, share, level, gives = np.zeros(13), np.zeros(13), np.zeros(13), _GIVES
@@ -96,7 +118,19 @@ def taken(u0, metric, up, frames, stance, edge, band, grounded, mu):
         met[12] = max(met[12], grounded * float(abs(past - G - ay) > 1e-9))
         C = met[:, None] * (F - share[:, None] * N)
         u = u0 - Gi @ C.T @ np.linalg.solve(C @ Gi @ C.T + np.diag(1.0 - met + gives), C @ u0 - met * level)
-        at, out, to = faced(u, frames, stance, edge, mu)
+        at, out, to, dirs = faced(u, frames, stance, edge, mu)
+        other_new = any(out[j] > met[j] for j in (0, 1, 2, 4, 6, 7, 8, 10))
+        for k in range(2):
+            if out[6 * k + 3] > 0.0:
+                if met[6 * k + 3] == 0.0 or other_new:
+                    F[6 * k + 3, 6 * k + 3], F[6 * k + 3, 6 * k + 5] = dirs[k, 0], dirs[k, 1]
+                elif met[6 * k + 5] == 0.0 and out[6 * k + 5] == 0.0:
+                    cross = abs(F[6 * k + 3, 6 * k + 3] * dirs[k, 1] - F[6 * k + 3, 6 * k + 5] * dirs[k, 0])
+                    if cross > 1e-4:
+                        F[6 * k + 5, 6 * k + 3], F[6 * k + 5, 6 * k + 5] = dirs[k, 0], dirs[k, 1]
+                        out[6 * k + 5], to[6 * k + 5] = 1.0, to[6 * k + 3]
+            if out[6 * k + 5] > 0.0 and met[6 * k + 5] == 0.0 and to[6 * k + 5] == 0.0:
+                F[6 * k + 5, 6 * k + 3], F[6 * k + 5, 6 * k + 5] = -dirs[k, 1], dirs[k, 0]
         share[:12] += out * (to - share[:12])
         met[:12] = np.maximum(met[:12], out)
     return at

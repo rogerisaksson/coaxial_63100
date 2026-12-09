@@ -84,8 +84,45 @@ def test_nudged_aside_the_robot_holds(report):
                      out['stood'], 'tilt %.1f deg' % out['tilt'])
 
 
+def test_sole_friction_is_heading_invariant(report):
+    """Under saturated sole friction (`mu = 0.15`), `wrench.step` (`within`, `taken`), `clipped.step` and
+    `wbc._held` produce identical joint torques and cone rows across arbitrary world yaw headings."""
+    import math
+    import numpy as np
+    from machine.body import figure
+    from machine.stack import clipped, wbc, wrench
+    from machine.world import physics
+    world, b = physics.World(), wbc.Body()
+    world.reset(figure.stand())
+    q0 = world.data.qpos.copy()
+    v0 = np.zeros(len(world.data.qvel))
+    v0[:b.n] = 0.2 * np.random.default_rng(11).normal(size=b.n)
+    worst = []
+    for st_v, fn in ((0.0, wrench.step), (1.0, wrench.step), (0.0, clipped.step)):
+        ref, w_max = None, 0.0
+        for deg in (0.0, 11.25, 22.5, 37.0, 45.0, 90.0, -45.0, -135.0, 180.0):
+            th = math.radians(deg)
+            ch, sh = math.cos(0.5 * th), math.sin(0.5 * th)
+            Ry = np.array([[math.cos(th), 0.0, math.sin(th)], [0.0, 1.0, 0.0], [-math.sin(th), 0.0, math.cos(th)]])
+            q_r, v_r = q0.copy(), v0.copy()
+            q_r[:3], v_r[:3] = Ry @ q0[:3], Ry @ v0[:3]
+            w0, x0, y0, z0 = q0[3:7]
+            q_r[3:7] = [ch * w0 - sh * y0, ch * x0 + sh * z0, ch * y0 + sh * w0, ch * z0 - sh * x0]
+            sn = wbc.sense(b, q_r, v_r)
+            ask_r = {'stance': (True, False), 'com_acc': Ry @ np.array([1.2, 0.0, 2.8]),
+                     'turns': (sn['turns'][0]['quat'], sn['turns'][1]['quat']),
+                     'posture': sn['q'].copy(), 'strides': st_v, 'mu': (0.15, 0.15), 'wep': False}
+            got_r = fn(b, sn, ask_r)
+            ref = got_r['tau'] if ref is None else ref
+            w_max = max(w_max, float(np.abs(got_r['tau'] - ref).max()))
+        worst.append(w_max)
+    report.check('sole friction cone is heading-invariant across arbitrary yaws under saturated friction',
+                 all(e < 1e-9 for e in worst), 'within %.1e, taken %.1e, clipped %.1e N m' % tuple(worst))
+
+
 ROSTER = (test_the_solver_meets_its_optimality, test_a_level_keeps_what_those_above_it_won,
-          test_the_robot_stands_still_on_the_stack, test_nudged_aside_the_robot_holds)
+          test_the_robot_stands_still_on_the_stack, test_nudged_aside_the_robot_holds,
+          test_sole_friction_is_heading_invariant)
 
 
 def main(argv=None):

@@ -8,7 +8,7 @@ mechanism, the scenes it serves its DOD; none an entry a case.
 1. **The robot's support, whatever bears it** (`machine.senses.borne`): a
    segment the skin feels pushed up is in its support region, grounds it
    and is a contact of its whole-body step; the board's step (`wbc_wrench.c`)
-   knows its soles alone. The floor's rise: item 13. DOD: chair, soft bed,
+   knows its soles alone. The floor's rise: item 12. DOD: chair, soft bed,
    floor mattress and floor, down and up, no fall called; the bed lain
    lengthwise from the errand's dock, its soles on the mattress, and risen
    (test_errands).
@@ -96,13 +96,7 @@ mechanism, the scenes it serves its DOD; none an entry a case.
     every spot, the page's prompt among them, no fall, no spasm; the
     viewport's bed errand 11 of 11 starts 1e-4 rad apart, the chair's 5 of 5
     (`tools/sim/offered.py`).
-11. **The robot's soles' friction a pyramid along them**: its step clips a
-    sole's force to mu along the world's x and z (`machine.stack.rounds`'
-    `bounded`, `pushed`, `faced`, `taken`; `wbc_rounds.c`, `wbc_cone.c`,
-    `wbc_stack.c` alike), so its walk differs by heading
-    ([jerk](../findings/jerk.md)). DOD: its walk the same every way, the
-    python twin bit for bit, no scene lost.
-12. **The anti-spasm insert's open stages** ([synth](../architecture/synth.md),
+11. **The anti-spasm insert's open stages** ([synth](../architecture/synth.md),
     [insert](../findings/insert.md), [kernel](../findings/kernel.md)): off the
     robot's loop - its velocity gate, its damped least squares on a swung leg
     (the heel's cap a woman's at lift with it), its D low-pass at 42 Hz, its
@@ -110,7 +104,7 @@ mechanism, the scenes it serves its DOD; none an entry a case.
     on its soles; each alone, tried, felled a walk, a turn, a leap or a seat.
     DOD: each on its loop at its text's numbers, every suite as green as the
     base.
-13. **The lie as a floor primitive** ([lie](../findings/lie.md)): told to,
+12. **The lie as a floor primitive** ([lie](../findings/lie.md)): told to,
     the robot lies down where it stands and rests limp (`se2.LIMP`); a rise
     from the floor is refused by its legs' reach (`machine.texts.maneuver`):
     below a pelvis of 0.51 m the compression pattern binds the ankle at
@@ -118,7 +112,7 @@ mechanism, the scenes it serves its DOD; none an entry a case.
     :metatarsal-equinus-bilateral manifold) or a tibial kneeling bus. DOD:
     laid supine the robot rises to a stand, 3 of 3; the lie flat, rolled
     within LIST.
-14. **The robot's posture a 1-jet a manifold** (asked; the kernel's
+13. **The robot's posture a 1-jet a manifold** (asked; the kernel's
     `canonical_posture_bundle.lisp`): `modal.poses` lays its legs as what
     bears it holds them (`latent.MANIFOLDED`) - soles, side and back the
     crouch's column, a seat its thigh (`modal.seat`), a let-go leg an open

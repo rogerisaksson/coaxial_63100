@@ -19,6 +19,7 @@ import numpy as np
 
 from machine import libm
 from machine.senses import edge
+from machine.stack.rounds import COS16
 from machine.stack.wbc import MU, SLIDE_M_S
 from machine.texts import kernel
 
@@ -67,14 +68,13 @@ def outside(grip, grips):
 
 
 def sloped(grip, grips):
-    """Each sole's grip as the robot's step bounds its shear by, a slope along each way across the floor
-    (`ask['mu']`): its law's own, MU, inside its envelope - a slope whose corners, sqrt(2) MU, lie inside a
-    floor's real 1.0 -, the felt grip's inscribed square as far as the robot is outside it (`outside`): a felt
-    grip is the floor's whole friction, round, and on the ice the robot planned past it at the corners in 76 %
-    of its standing passes, its soles slid apart to a 0.45 m track and it fell."""
+    """Each sole's grip as the robot's step bounds its shear by (`ask['mu']`): its law's own, MU,
+    inside its envelope - whose sixteen-sided corners, MU / COS16, lie well inside a floor's real
+    1.0 - and the felt grip's inscribed sixteen-gon (`grip * COS16`) as far as the robot is
+    outside it (`outside`), so a slick floor's corners never exceed its round cone."""
     top = np.max(grips, initial=0.0)
     out = np.clip((top - grip) / (BAND_SHARE * np.maximum(top, 1e-9)), 0.0, 1.0)
-    return MU + out * (grip / np.sqrt(2.0) - MU)
+    return MU + out * (grip * COS16 - MU)
 
 
 def felt(grip, seen, settled, frames, touch, slip, weight, dt, prior=MU):

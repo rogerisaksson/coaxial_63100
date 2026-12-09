@@ -354,11 +354,18 @@ def _held(b, s, ask, stance):
         f = s['feet'][k]
         E.append(np.hstack([f['J6'], np.zeros((6, 3 * nc))]))
         e.append(-f['dJv'] - CONTACT_K * (f['J6'] @ v))
-    cone = np.array([[1.0, -MU, 0.0], [-1.0, -MU, 0.0], [0.0, -MU, 1.0], [0.0, -MU, -1.0],
-                     [0.0, -1.0, 0.0]])
     Gf = np.zeros((5 * nc, nx))
-    for i in range(nc):
-        Gf[5 * i:5 * i + 5, n + 3 * i:n + 3 * i + 3] = cone
+    for j, k in enumerate(stance):
+        R = s['feet'][k]['R']
+        ax, az = float(R[0, 2]), float(R[2, 2])
+        dn = float(np.sqrt(ax * ax + az * az))
+        ok = float(dn > 1e-12)
+        safe = dn + (1.0 - ok)
+        cz, sz = ok * (az / safe) + (1.0 - ok), ok * (ax / safe)
+        cone = np.array([[cz, -MU, -sz], [-cz, -MU, sz], [sz, -MU, cz], [-sz, -MU, -cz], [0.0, -1.0, 0.0]])
+        for c in range(4):
+            i = 4 * j + c
+            Gf[5 * i:5 * i + 5, n + 3 * i:n + 3 * i + 3] = cone
     Gs, hs = [Gf], [np.tile([0.0, 0.0, 0.0, 0.0, -F_MIN_N / fs], nc)]
     nominal = b.clamp * np.broadcast_to(np.asarray(ask.get('derate', 1.0), float), b.clamp.shape)
     granted = np.broadcast_to(np.asarray(ask.get('wep', False), bool), b.clamp.shape)

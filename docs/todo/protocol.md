@@ -64,7 +64,7 @@ done: [kernel](../findings/kernel.md).
    channels through a bank's biquads and fields, a bank taken at its
    barrier (`tap.due`) in its run of the room's schedule
    (`tools/sim/runtime.py`); the kernel's gaits refused on the loop by
-   name till the insert's stages are on it (scenarios item 12). DOD: the
+   name till the insert's stages are on it (scenarios item 11). DOD: the
    room's schedule swapped in its run with no step in its torques; the
    tuner converged on it.
 9. **The door charged walking**: the page's click on the door mid-walk
@@ -124,6 +124,6 @@ done: [kernel](../findings/kernel.md).
     from the seat it reached, 3 of 3.
 18. **An errand said lying on the floor**: the tour's door after its
     mattress step stands the robot from the floor and it falls (introspect
-    findings); a rise_floor is refused by its legs (scenarios item 13), an
+    findings); a rise_floor is refused by its legs (scenarios item 12), an
     errand's walk is not. DOD: said lying, an errand refused by name, or
     walked after a rise that stands.
