@@ -43,7 +43,10 @@ def _nostril_ao_cols(radius=2.44, depth=2.0, shrink=0.6, n=16, grid=160):
 NOSTRIL_AO_COLS = _nostril_ao_cols()
 
 #: The plates whose facets blend into their law about the eye; every other faceted plate stays planes there.
-EYE_BLENDED = ('ocheek',)
+EYE_BLENDED = ()
+#: Faceted plates that rest on the eye's display grown by its clearance where they would dip behind it (the inner
+#: cheek's way): the facets stay planes, the clearance shell takes over past their kink, no blend.
+EYE_FLOORED = ('ocheek',)
 
 
 def _eye_soft_w(ax, fy):
@@ -138,6 +141,9 @@ def eval_faceted_z(pid, x, y, base_fn, cache_tok=None, seams=()):
         d2 = (qx - cx) ** 2 + (qy - cy) ** 2
         if d2 < best_d2:
             best_d2, z_f = d2, pa * qx + pb * qy + pc
+    if pid in EYE_FLOORED:
+        from tools.render import face_surfaces as fsurf
+        z_f = max(z_f, fsurf.eye_floor_z(x, y, fsurf.ICHEEK_EYE_CLEAR))
     w = _eye_soft_w(qx, qy) if pid in EYE_BLENDED else 0.0
     return (w * float(base_fn(x, y)) + (1.0 - w) * z_f) if w > 1e-4 else z_f
 
@@ -157,8 +163,51 @@ def crease_segments_px(pid, side, base_fn, project_uv_batch, head_sx, cache_tok=
     us, vs, _w, _h = project_uv_batch(np.array([(sgn * x, y, z) for x, y, z in pts3], float), 'front')
     uv = [(float(us[i]), -float(vs[i])) for i in range(len(pts3))]
     keep = lambda u, v: pid not in EYE_BLENDED or _eye_soft_w(0.5 * (pts3[u][0] + pts3[v][0]), 0.5 * (pts3[u][1] + pts3[v][1])) < 0.35
-    return tuple((uv[u], uv[v]) for (u, v), adj in e_adj.items()
+    segs = tuple((uv[u], uv[v]) for (u, v), adj in e_adj.items()
                  if len(adj) == 2 and keep(u, v) and float(np.dot(nrms[adj[0]], nrms[adj[1]])) < 0.9985)
+    return segs + (_floor_kinks(pid, side, base_fn, project_uv_batch, cache_tok, seams) if pid in EYE_FLOORED else ())
+
+
+def _floor_kinks(pid, side, base_fn, project_uv_batch, cache_tok, seams):
+    """The kink where a floored plate's facets meet the eye's clearance shell, as front px segments."""
+    import contourpy
+    from tools.render import face_surfaces as fsurf
+    np = fh.np_mod()
+    abs_x, pts3, _tris, _t = _poly_data(pid, base_fn, cache_tok, seams)
+    p3 = np.asarray(pts3, float)
+    xs = np.arange(float(p3[:, 0].min()) - 2.0, float(p3[:, 0].max()) + 2.0, 0.25)
+    ys = np.arange(float(p3[:, 1].min()) - 2.0, float(p3[:, 1].max()) + 2.0, 0.25)
+    sgn = float(side) if abs_x else 1.0
+    gap = np.array([[_facet_only(pid, sgn * x, y, base_fn, cache_tok, seams) - fsurf.eye_floor_z(sgn * x, y, fsurf.ICHEEK_EYE_CLEAR)
+                     for x in xs] for y in ys])
+    gap = np.where(np.isfinite(gap), gap, 50.0)
+    out = []
+    for line in contourpy.contour_generator(xs, ys, gap).lines(0.0):
+        q = np.asarray(line, float)[::8]
+        if len(q) < 2:
+            continue
+        z = np.array([fsurf.eye_floor_z(sgn * a, b, fsurf.ICHEEK_EYE_CLEAR) for a, b in q])
+        us, vs, _w, _h = project_uv_batch(np.c_[sgn * q[:, 0], q[:, 1], z], 'front')
+        out += [((float(us[i]), -float(vs[i])), (float(us[i + 1]), -float(vs[i + 1]))) for i in range(len(q) - 1)]
+    return tuple(out)
+
+
+def _facet_only(pid, x, y, base_fn, cache_tok, seams):
+    """The facets' own z at (x, y), no floor."""
+    abs_x, _pts3, _tris, t_info = _poly_data(pid, base_fn, cache_tok, seams)
+    qx, qy = (abs(float(x)) if abs_x else float(x)), float(y)
+    best_d2, z_f = 1e18, 0.0
+    for x0, y0, x1, y1, x2, y2, den, pa, pb, pc, cx, cy in t_info:
+        if abs(den) < 1e-12:
+            continue
+        w0 = ((y1 - y2) * (qx - x2) + (x2 - x1) * (qy - y2)) / den
+        w1 = ((y2 - y0) * (qx - x2) + (x0 - x2) * (qy - y2)) / den
+        if w0 >= -1e-6 and w1 >= -1e-6 and (1.0 - w0 - w1) >= -1e-6:
+            return pa * qx + pb * qy + pc
+        d2 = (qx - cx) ** 2 + (qy - cy) ** 2
+        if d2 < best_d2:
+            best_d2, z_f = d2, pa * qx + pb * qy + pc
+    return z_f
 
 
 def faceted_args(pid, side, base_fn, project_uv_batch, head_sx, cache_tok=None, seams=()):
