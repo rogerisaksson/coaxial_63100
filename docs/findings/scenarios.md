@@ -295,3 +295,21 @@ pass beside the world's floor under each sole (`tools/sim/trace.py`).
 ## The takes as scenarios
 
 Each take a scenario judged against its take: [stunts](stunts.md).
+
+## Surety field `out[latent.HELD_TO]`
+
+- Previously `machine.law.surety` and `wbc_surety.c` indexed `out[latent.ZMP]`
+  (`ortho.P` offset 67), which in `latent.OUT` landed on `PSI[DRIVE]` and
+  pulsed `w_air` to 1.0 every second even during flat walking. Replacing that
+  read with `out[latent.HELD_TO]` (`st[TO][ZMP]`) and raising the stride-borne
+  floor from `0.38 * w_stride` to `0.53 * w_stride` holds brake sole-chatter
+  windows without masking double-unloaded stumbles.
+- Paired with an 8 deg forward spine lean in `chair-mount`'s `:vault` and a
+  6 deg spine target in `chair-dismount`'s `:place` (`moves.lisp`) plus
+  under-seat stereo voxel filtering (`dock.py`), before vs after on the host:
+  9 s walk `184.7 J -> 184.7 J`, `z 0.668 -> 0.671 m`, `sr_min 0.860 -> 0.770`,
+  `sr_med 0.922 -> 0.914`; loose 5 kg `lodge_chair` pelvis depth `0.197 -> 0.217`
+  m, chair tilt `1.50 -> 0.69` deg, drift `0.025 -> 0.002` m; `play_reverse`
+  3/3 met (`2.25, 2.18, 2.33 -> 2.34, 2.25, 2.34` m), `tree` 3/3 met (`0.45,
+  0.31, 1.22 -> 0.42, 0.30, 0.97` m); `test_scenarios.py` 40/40,
+  `test_errands.py` 21/21, `test_chair_seated.py` 5/5, `offered.py chair` 9/9.

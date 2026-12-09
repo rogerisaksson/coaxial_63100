@@ -313,5 +313,14 @@ board's findings: [FINDINGS](../FINDINGS.md).
   echo alone unanswered (NoReplyError), the next answered; the nodes counted
   +7 +5 +3 and +3 +5 +1 comm errors for one, +7 +3 +9 and +9 +3 +5 for three
   in a row, against +0 +0 +0 in a clean run.
+- Root cause in `comms/src/link.c`: `link_poll()` called `pump()` even when
+  `take()` drained zero bytes, so `modbus_rtu_tick()` saw quiet gaps after a
+  corrupt frame as fresh framing resets on every idle bystander. Returning a
+  `bool` from `take()` and calling `pump()` only when bytes arrive holds the
+  3-node Renode limb at +1 +1 +1 per corrupt frame (`test_buses.py`).
+- Bus errors in `terminal.boards` and `terminal.views.humanoid_column` split
+  CRC refusals (`crc_err`), timed-out or refused writes (`write_lost`), and
+  refused arms (`arm_refused`) across `modbus` and `refused` rows so none
+  reads as a drive overcurrent or knock trip.
 - Since: 5 runs of 5 the applications paper trips the emulator - the lane's
   stop once, the two joints' poses four times.

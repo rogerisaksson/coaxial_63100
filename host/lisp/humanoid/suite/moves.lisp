@@ -137,12 +137,13 @@
      ;; under its shoulders and press sets them straight on the seat; open lifts hands clear and abducts hips; lap
      ;; rests both hands lightly on mid-thighs
      :phases [(:name :vault :ends :middle :next :open :again :lift :counts true
-               :goals (:shoulder [32.0 36.0] :elbow [locked 42.0] :hip [-90.0 30.0] :knee [90.0 30.0]))
+               :goals (:shoulder [20.0 36.0] :elbow [locked 42.0] :spine [8.0 35.0]
+                       :hip [-90.0 30.0] :knee [90.0 30.0]))
               (:name :lift :ends :stilled :next :reach :goals (:elbow [60.0 120.0]))
               (:name :reach :ends :reached :next :press :goals (:shoulder [0.0 60.0] :elbow [60.0 120.0]))
               (:name :press :ends :reached :next :vault :goals (:shoulder [0.0 30.0] :elbow [locked 60.0]))
               (:name :open :ends :reached :next :lap
-               :goals (:shoulder [-20.0 130.0] :elbow [95.0 175.0] :hip-yaw [12.0 80.0]
+               :goals (:shoulder [-20.0 130.0] :elbow [95.0 120.0] :spine [0.0 35.0] :hip-yaw [12.0 80.0]
                        :hip [-90.0 30.0] :knee [90.0 30.0]))
               (:name :lap :ends :stilled :next :done
                :goals (:shoulder [-8.0 50.0] :elbow [53.2 70.0] :hip-yaw [12.0 40.0] :spine [-4.0 35.0]))
@@ -159,7 +160,8 @@
     (:constants (:plant plant :tol tol)
      :holds true
      :phases [(:name :place :ends :reached :next :press :with [square]
-               :goals (:shoulder [-35.5 60.0] :elbow [63.9 120.0] :hip [-90.0 11.0] :knee [90.0 15.0]))
+               :goals (:shoulder [-35.5 60.0] :elbow [63.9 120.0] :spine [6.0 60.0]
+                       :hip [-90.0 11.0] :knee [90.0 15.0]))
               (:name :press :ends :reached :next :vault :goals (:shoulder [-23.3 30.0] :elbow [41.2 30.0]))
               (:name :vault :ends :feet :next :lean
                :goals (:shoulder [-45.0 20.0] :elbow [-5.0 30.0] :ankle [-5.0 30.0]))

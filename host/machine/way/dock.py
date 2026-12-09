@@ -170,8 +170,11 @@ def docked(at, things, floor, sc, box, standoff):
     if over and not seated.reaches(affordance.top(box)):
         return None
     across = seated.across() if over else across
+    under_top = max(affordance.bottom(box) + voxels.CELL_M, affordance.top(box) + 0.5 * voxels.CELL_M)
     things = [t for t in things if t is box or not (
-        affordance.top(t) <= affordance.bottom(box) + voxels.CELL_M + 1e-9 and affordance.covered(box, t) > 0.0)]
+        affordance.covered(box, t) > 0.0 and (
+            affordance.top(t) <= affordance.bottom(box) + voxels.CELL_M + 1e-9
+            or (affordance.bottom(t) < affordance.bottom(box) and affordance.top(t) <= under_top + 1e-9)))]
     cells = route.blocked(things, floor)
     far = walked(at, cells)
     s_dock = poise.HALF_M + standoff
@@ -249,8 +252,11 @@ def staged(laid, prev, yaw, things, floor, cells, sc, box, standoff):
     from machine.way import affordance, route
     if not laid or laid.get('d_stage') is None or docks()[sc][1] is not None:
         return laid
+    under_top = max(affordance.bottom(box) + voxels.CELL_M, affordance.top(box) + 0.5 * voxels.CELL_M)
     things = [t for t in things if t is box or not (
-        affordance.top(t) <= affordance.bottom(box) + voxels.CELL_M + 1e-9 and affordance.covered(box, t) > 0.0)]
+        affordance.covered(box, t) > 0.0 and (
+            affordance.top(t) <= affordance.bottom(box) + voxels.CELL_M + 1e-9
+            or (affordance.bottom(t) < affordance.bottom(box) and affordance.top(t) <= under_top + 1e-9)))]
     edge, hn, n = np.asarray(laid['edge'], float), float(laid['hn']), np.asarray(laid['face'], float)
     s_dock = poise.HALF_M + standoff
     outs = s_dock + np.arange(0.0, float(laid['d_stage']) - s_dock + 1e-9, 0.25 * voxels.CELL_M)

@@ -5,6 +5,7 @@
 #include "wbc_np.h"
 
 #include <math.h>
+#include <stdlib.h>
 
 /** cblas's enums. */
 enum
@@ -16,8 +17,9 @@ enum
   UPPER = 121
 };
 
-/** The largest solve laid on the stack. */
-#define MOST 128
+/** The largest solve laid on the stack, and the element cap for stack matmul copies. */
+#define MOST       128
+#define COPY_STACK 4096
 
 /** numpy's is_blasable2d, element strides: unit inner, outer at least the row. */
 static int blasable(ptrdiff_t s1, ptrdiff_t s2, int d2)
@@ -114,6 +116,77 @@ double wbc_dot(const wbc_blas_t *l, const double *a, ptrdiff_t sa, const double 
   return sum;
 }
 
+/** Copy an (r, c) strided view into C-ordered `dst`. */
+static void pack2d(wbc_view_t v, int r, int c, double *restrict dst)
+{
+  const double *restrict src = v.at;
+
+  for (int i = 0; i < r; i++)
+  {
+    for (int j = 0; j < c; j++)
+    {
+      dst[i * c + j] = src[i * v.s0 + j * v.s1];
+    }
+  }
+}
+
+/** numpy 2.5's 2-d matmul on views BLAS cannot take directly: copy non-blasable operands into C
+    order for gemm/syrk, and copy out when the destination is not blasable either. */
+static void copied_mm(const wbc_blas_t *l, wbc_view_t a, wbc_view_t b, double *o, ptrdiff_t o_m, ptrdiff_t o_p,
+                      int m, int n, int p, int i1, int i2)
+{
+  const int    oc = blasable(o_m, o_p, p), of = blasable(o_p, o_m, m);
+  const size_t na = i1 ? 0U : (size_t)m * (size_t)n;
+  const size_t nb = i2 ? 0U : (size_t)n * (size_t)p;
+  const size_t no = (oc || of) ? 0U : (size_t)m * (size_t)p;
+  const size_t need = na + nb + no;
+  double       stack[COPY_STACK];
+  double      *heap = (need > COPY_STACK) ? (double *)malloc(need * sizeof(double)) : NULL;
+  double      *buf = (need > COPY_STACK) ? heap : stack;
+
+  if (need > COPY_STACK && heap == NULL)
+  {
+    noblas(a, b, o, o_m, o_p, m, n, p);
+    return;
+  }
+  if (!i1)
+  {
+    pack2d(a, m, n, buf);
+    a = (wbc_view_t){buf, n, 1};
+  }
+  if (!i2)
+  {
+    double *bb = buf + na;
+
+    pack2d(b, n, p, bb);
+    b = (wbc_view_t){bb, p, 1};
+  }
+  if (oc)
+  {
+    matrixmatrix(l, a, b, o, o_m, m, n, p);
+  }
+  else if (of)
+  {
+    const wbc_view_t bt = {b.at, b.s1, b.s0}, at = {a.at, a.s1, a.s0};
+
+    matrixmatrix(l, bt, at, o, o_p, p, n, m);
+  }
+  else
+  {
+    double *ob = buf + na + nb;
+
+    matrixmatrix(l, a, b, ob, p, m, n, p);
+    for (int i = 0; i < m; i++)
+    {
+      for (int j = 0; j < p; j++)
+      {
+        o[i * o_m + j * o_p] = ob[i * p + j];
+      }
+    }
+  }
+  free(heap);
+}
+
 void wbc_matmul(const wbc_blas_t *l, wbc_view_t a, wbc_view_t b, double *o, ptrdiff_t o_m, ptrdiff_t o_p, int m,
                 int n, int p)
 {
@@ -134,13 +207,13 @@ void wbc_matmul(const wbc_blas_t *l, wbc_view_t a, wbc_view_t b, double *o, ptrd
     {
       noblas(a, b, o, o_m, o_p, m, n, p);
     }
-    else if (m == 1 && i2 && blasable(a.s1, 1, 1))
+    else if (m == 1 && i2 && blasable(a.s1, 1, 1) && o_p != 0)
     {
-      gemv(l, b.at, b.s1, b.s0, a.at, a.s1, o, o_p, p, n);
+      gemv(l, b.at, b.s1, b.s0, a.at, a.s1, o_p > 0 ? o : o + (ptrdiff_t)(p - 1) * o_p, o_p, p, n);
     }
-    else if (p == 1 && i1 && blasable(b.s0, 1, 1))
+    else if (p == 1 && i1 && blasable(b.s0, 1, 1) && o_m != 0)
     {
-      gemv(l, a.at, a.s0, a.s1, b.at, b.s0, o, o_m, m, n);
+      gemv(l, a.at, a.s0, a.s1, b.at, b.s0, o_m > 0 ? o : o + (ptrdiff_t)(m - 1) * o_m, o_m, m, n);
     }
     else
     {
@@ -159,7 +232,7 @@ void wbc_matmul(const wbc_blas_t *l, wbc_view_t a, wbc_view_t b, double *o, ptrd
   }
   else
   {
-    noblas(a, b, o, o_m, o_p, m, n, p);
+    copied_mm(l, a, b, o, o_m, o_p, m, n, p, i1, i2);
   }
 }
 

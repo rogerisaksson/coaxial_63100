@@ -170,8 +170,10 @@ uint32_t link_rx_count(void)
 static void pump(link_port_t *l, uint32_t now, bool faulted);
 
 /* One port's waiting bytes, up to LINK_TAKE_MAX - the first half of a pump. A byte that came
-   after the frame's silence closes that frame first, as a pass between them would have. */
-static void take(link_port_t *l, bool *faulted)
+   after the frame's silence closes that frame first, as a pass between them would have. Returns
+   true once the ring is drained (or faulted); false when LINK_TAKE_MAX stopped mid-burst so the
+   caller does not close the frame on `now` while its tail is already waiting in the ring. */
+static bool take(link_port_t *l, bool *faulted)
 {
   for (uint16_t k = 0U; k < LINK_TAKE_MAX; k++)
   {
@@ -181,11 +183,11 @@ static void take(link_port_t *l, bool *faulted)
     if (l->dev->fault(l->dev->ctx))
     {
       *faulted = true;
-      return;
+      return true;
     }
     if (!l->dev->get(l->dev->ctx, &byte, &at))
     {
-      return;
+      return true;
     }
     /* `at` is when the character arrived, which on the interrupt-driven
        ports is not when this loop reached it. */
@@ -196,6 +198,7 @@ static void take(link_port_t *l, bool *faulted)
     mb_rtu_on_byte(&l->rtu, byte, at);
     s.rx_count++;
   }
+  return false;
 }
 
 /* One port's pump at `now`, read after every port's byte this pass was taken - a clock read
@@ -234,12 +237,13 @@ void link_poll(void)
   /* The ports share one clock: read once a pass, not once a port - a register read is
      cheap on the part and costly in the emulator. */
   bool faulted[LINK_COUNT] = { false };
+  bool drained[LINK_COUNT] = { false };
 
   for (uint8_t i = 0U; i < LINK_COUNT; i++)
   {
     if (s.links[i].open)
     {
-      take(&s.links[i], &faulted[i]);
+      drained[i] = take(&s.links[i], &faulted[i]);
     }
   }
 
@@ -248,7 +252,7 @@ void link_poll(void)
 
   for (uint8_t i = 0U; i < LINK_COUNT; i++)
   {
-    if (s.links[i].open)
+    if (s.links[i].open && drained[i])
     {
       pump(&s.links[i], now, faulted[i]);
     }

@@ -39,14 +39,14 @@ class EmulatedLimb:
             self.origin = self.rigs[0].origin
             self.held = [(rig, joint) for rig, joint in zip(self.rigs, self.joints)
                          if drives.passive(joint) is None]
-            self.faults, self.shutdown, self._now = 0, None, {}
+            self.arm_refused, self.write_lost, self.shutdown, self._now = 0, 0, None, {}
             for rig, _joint in self.held:
                 try:
                     arm_stage(rig)
                     rig.board.drive.configure(source='model')
                     rig.board.drive.hold()
                 except RigError:
-                    self.faults += 1
+                    self.arm_refused += 1
             self._shown, self._stop = threading.Event(), threading.Event()
             self._thread = threading.Thread(target=self._run, daemon=True)
             self._thread.start()
@@ -57,16 +57,24 @@ class EmulatedLimb:
             self.rigs = []
             raise
 
+    @property
+    def faults(self):
+        """Total link refusals across arming and cyclic writes."""
+        return self.arm_refused + self.write_lost
+
     def sync(self, now):
         """The frame the page shows: its angles the drives' next."""
         self._now = now
         self._shown.set()
 
-    def badge(self, crc_err):
-        """The BUSES box's modbus row: the robot's buses, its drives on Renode, the CRC errors and apart
-        the emulated link's faults - a write timed out or refused -, SHUTDOWN past a round lost."""
-        return ('%dx10M %d emu crc %d lnk %d' % (len(edge.LIMBS), len(self.rigs), crc_err, self.faults)
+    def mode_badge(self):
+        """The BUSES box's modbus line: buses, emulated boards on Renode, SHUTDOWN past a round lost."""
+        return ('%dx10M %d emu' % (len(edge.LIMBS), len(self.rigs))
                 + ' SHUTDOWN' * bool(self.shutdown))
+
+    def badge(self, crc_err):
+        """The BUSES box's refused counts: frames refused by CRC, writes timed out or refused, arm refused."""
+        return 'crc %d write %d arm %d' % (crc_err, self.write_lost, self.arm_refused)
 
     def closed_note(self):
         return '%d Renode boards (%s) closed' % (len(self.rigs), self.limb)
@@ -81,7 +89,7 @@ class EmulatedLimb:
                     rig.board.drive.write(theta=math.radians(angles[joint]))
                     lost = 0
                 except LINK_FAULTS + (RigError,):
-                    self.faults, lost = self.faults + 1, lost + 1
+                    self.write_lost, lost = self.write_lost + 1, lost + 1
         if lost:
             self.shutdown = '%s: %d writes lost in a row, a round of its boards: drives off' % (self.limb, lost)
             self._off()

@@ -50,13 +50,12 @@ def field(y_in, y, fr, a, st, out, prev, dt, ct, t):
     b_lo = (1.0 - w_both) * lo_1 + w_both * lo.min(axis=0) - w_ext * 0.16
     b_hi = (1.0 - w_both) * hi_1 + w_both * hi.max(axis=0) + w_ext * 0.16
     mid, span = 0.5 * (b_lo + b_hi), np.maximum(0.5 * (b_hi - b_lo), 0.02)
-    # sure of the air where the rows let the polygon go (out[HELD]: a throw, a landing's
-    # absorption) - and, kept, the read at the ZMP's slot that is a mode's phase (out[57], PSI):
-    # the seats lie on it (the bed bore 0.00 of the robot without it; docs/TODO.md)
-    w_air = max(0.0, 1.0 - float(out[latent.ZMP]), 1.0 - float(out[latent.HELD]), w_jump)
+    # sure of the air where the rows let the polygon go (out[HELD] and the row's target out[HELD_TO]:
+    # a throw, a seat or bed's fade, a landing's absorption)
+    w_air = max(0.0, 1.0 - float(out[latent.HELD_TO]), 1.0 - float(out[latent.HELD]), w_jump)
     w_prop = max(w_ext, float(a[modal.BORNE]), w_air)
     w_stride = min(1.0, float(st[latent.NOW][latent.GAIN])) * min(1.0, max(0.0, float(out[latent.HELD]) - 1.0))
-    w_sup = min(1.0, 0.42 + max(0.30 * float(w[0] + w[1]) + 0.22 * float(max(w[0], w[1])), 0.38 * w_stride) + 0.55 * w_prop)
+    w_sup = min(1.0, 0.42 + max(0.30 * float(w[0] + w[1]) + 0.22 * float(max(w[0], w[1])), 0.53 * w_stride) + 0.55 * w_prop)
     cap = w_sup * (0.85 + 0.15 * (span / (span + np.array([0.04, 0.05]))))
     r_gait = 0.28 * min(1.0, float(st[latent.NOW][latent.GAIN]))
     r_lo, r_hi = np.minimum(b_lo, lo.min(axis=0) - r_gait), np.maximum(b_hi, hi.max(axis=0) + r_gait)

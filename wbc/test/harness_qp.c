@@ -31,3 +31,15 @@ API double wbh_npsum(const double *a, int n)
 {
   return npsum(a, n);
 }
+
+/** wbc_matmul on arbitrary strided 2-d views (for test_qp.py's numpy 2.5 parity check). */
+API void wbh_matmul_view(const double *a, int64_t as0, int64_t as1,
+                         const double *b, int64_t bs0, int64_t bs1,
+                         double *o, int64_t om, int64_t op,
+                         int m, int n, int p, const wbc_blas_t *blas)
+{
+  const wbc_view_t av = {a, (ptrdiff_t)as0, (ptrdiff_t)as1};
+  const wbc_view_t bv = {b, (ptrdiff_t)bs0, (ptrdiff_t)bs1};
+
+  wbc_matmul(blas, av, bv, o, (ptrdiff_t)om, (ptrdiff_t)op, m, n, p);
+}

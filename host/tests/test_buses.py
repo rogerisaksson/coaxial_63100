@@ -127,8 +127,8 @@ def test_a_corrupt_request_on_renode_is_one_lost(report):
         for rig in rigs:
             rig.close()
         protocol_emulator.release(url)
-    report.check('on Renode a corrupt request: that echo alone lost, silent; every node counted it',
-                 lost == [(0, 'NoReplyError')] and all(n >= 1 for n in seen), 'lost %s, comm errors %s' % (lost, seen))
+    report.check('on Renode a corrupt request: that echo alone lost, silent; every node counted it once',
+                 lost == [(0, 'NoReplyError')] and all(n == 1 for n in seen), 'lost %s, comm errors %s' % (lost, seen))
 
 
 def test_rs485_transmission_line_impedance_and_faults(report):
@@ -164,9 +164,43 @@ def test_rs485_transmission_line_impedance_and_faults(report):
                  and BUS in s['shutdown'], 'passes %d shutdown %s' % (passes, s['shutdown']))
 
 
+def test_the_buses_refused_counts_told_apart(report):
+    """BUSES' refused row names CRC, write, and arm refusals apart on both SIL and EmulatedLimb, fitting 40 cells."""
+    import io
+    from rich.console import Console
+    from terminal.boards import EmulatedLimb
+    from terminal.ui import stage
+    from terminal.views import humanoid_column
+    emu = EmulatedLimb.__new__(EmulatedLimb)
+    emu.limb, emu.rigs, emu.arm_refused, emu.write_lost, emu.shutdown = 'left_arm', [1, 2, 3, 4], 2, 3, None
+    nom = {'fallen': False, 'doing': 'rest', 'watts': 45.0, 'turn': (1, 0, 0, 0), 'loads': (150.0, 150.0),
+           'where': (0.0, 0.9, 0.0), 'cadence': 0.0, 'phase': 0.0, 'ratio': 1.0, 'speed': 0.0,
+           'velocity': (0.0, 0.0), 'twist': (0.0, 0.0, 0.0), 'angles': {}, 'torque': {}, 'power': {}, 'temp': {},
+           'peak': {}, 'buses': {'axis': (10, 4, 100, 0)}}
+    st = {'now': nom, 'recording': None, 'recorded': None, 'shown': 'torque', 'tour': None}
+
+    def rendered(extra):
+        buf = io.StringIO()
+        c40 = Console(file=buf, width=40, theme=stage.THEME, legacy_windows=False)
+        for box in humanoid_column.boxes({**st, **extra}, nom, 'dots'):
+            c40.print(box)
+        return buf.getvalue()
+
+    sil_txt, emu_txt = rendered({}), rendered({'emu': emu})
+    emu.shutdown = 'left_arm: 4 writes lost'
+    down_txt = rendered({'emu': emu})
+    ok = (emu.faults == 5 and emu.badge(4) == 'crc 4 write 3 arm 2'
+          and 'refused crc 4 write 0 arm 0' in sil_txt
+          and 'refused crc 4 write 3 arm 2' in emu_txt
+          and 'SHUTDOWN' in down_txt
+          and all('\u2026' not in t for t in (sil_txt, emu_txt, down_txt))
+          and all(w not in emu_txt.lower() for w in ('trip', 'overcurrent', 'knock', 'lnk ')))
+    report.check('CRC, write, and arm refusals named apart on SIL and Renode within 40 cells', ok, emu.badge(4))
+
+
 ROSTER = [test_a_burst_within_the_robots_horizon_is_ridden, test_a_systematic_fault_shuts_the_robot_down, test_the_line_noise_is_sporadic,
           test_the_plate_tells_crc_wear_and_shutdown, test_rs485_transmission_line_impedance_and_faults,
-          test_a_corrupt_request_on_renode_is_one_lost]
+          test_a_corrupt_request_on_renode_is_one_lost, test_the_buses_refused_counts_told_apart]
 
 
 def main(argv=None):

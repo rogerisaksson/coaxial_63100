@@ -157,8 +157,9 @@ def boxes(state, now, name):
     crc_err = sum(int(v[1]) for v in b_now.values() if len(v) > 1)
     emu = state.get('emu')
     out.append(hud('BUSES  10M RS485', [_bus_row(now, b, jnts) for b, jnts in edge.LIMBS] + [
-        ('  modbus', emu.badge(crc_err) if emu else ('5x10M 27/27 sil %4d crc' % crc_err)),
-        ('    tier', _tier_row(state, now, emu))]))
+        ('    modbus', emu.mode_badge() if emu else '5x10M 27/27 sil'),
+        ('   refused', emu.badge(crc_err) if emu else ('crc %d write 0 arm 0' % crc_err)),
+        ('      tier', _tier_row(state, now, emu))]))
     for sub in TYPES['gynoid'].body:
         out.append(hud(sub.name.replace('_', ' ').upper(), [
             _joint_row(now, j, j.split('_', 1)[-1] if sub.name != 'axis' else j, shown) for j in sub.actuators]))

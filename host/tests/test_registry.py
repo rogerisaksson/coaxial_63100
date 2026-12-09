@@ -282,8 +282,56 @@ def test_c11_vision_and_way_bit_exact_parity(report, _c):
                  'mixed=%s set_gen=%s big=%s bad=%s' % (h_mixed, h_set == h_gen, (big_x, 0) in h_big, bad_shape))
 
 
+def test_a_slot_taken_on_a_full_map_is_met_as_its_new_thing(report, _c):
+    """With every slot live (256), a thing evicting the least salient slot is met by later things in the same look
+    by its new kind, place, variance, and id (not the evicted slot's), and is not decayed by `_missed`; C matches
+    numpy bit for bit."""
+    from machine.eyes import registry
+    eye = np.eye(3)
+    head = {'pos': np.array([0.0, 1.5, 0.0]), 'quat': np.array([1.0, 0.0, 0.0, 0.0])}
+    base = [('chair', np.array([10.0 * (k % 16) + 20.0, 0.5, 10.0 * (k // 16) + 20.0]),
+             np.array([0.2, 0.2, 0.2]), eye, 1000 + k, 1.0) for k in range(registry.SLOTS)]
+
+    def filled(twin):
+        slots = registry.laid(twin=twin)
+        registry.seen(slots, base, head, 0.0, everywhere=True)
+        r = slots['rows']
+        r['salience'][:] = 5.0
+        r['salience'][0], r['salience'][1], r['salience'][2] = -2.0, -1.5, -1.0
+        r['var'][0] = 1.0
+        r['vel'][0] = np.array([4.0, 0.0, 0.0])
+        return slots
+
+    got, twin = filled(False), filled(True)
+    # 1) table evicts slot 0; 2) old chair at slot 0's old ahead must NOT match slot 0 (evicts slot 1);
+    # 3) old id 1000 must NOT match slot 0 (evicts slot 2); 4) duplicate table near new slot 0 matches slot 0!
+    old_ahead = np.array([24.0, 0.5, 20.0])
+    new_at = np.array([-50.0, 0.5, -50.0])
+    look = [
+        ('table', new_at, np.array([0.5, 0.4, 0.5]), eye, 9001, 1.0),
+        ('chair', old_ahead, np.array([0.5, 0.4, 0.5]), eye, 0, 1.0),
+        ('chair', np.array([-80.0, 0.5, -80.0]), np.array([0.2, 0.2, 0.2]), eye, 1000, 1.0),
+        ('table', new_at + np.array([0.01, 0.0, 0.0]), np.array([0.5, 0.4, 0.5]), eye, 0, 1.0),
+    ]
+    for slots in (got, twin):
+        registry.seen(slots, look, head, 1.0, everywhere=True)
+    apart, alike = _same(got, twin)
+    r = got['rows']
+    ok = (not apart and alike
+          and got['kinds'][0] == 'table' and int(r['id'][0]) == 9001
+          and abs(float(r['salience'][0]) - 2.0 * registry.HIT) < 1e-12
+          and abs(float(r['centre'][0, 0]) - (new_at[0] + 0.005)) < 1e-9
+          and got['kinds'][1] == 'chair' and abs(float(r['salience'][1]) - registry.HIT) < 1e-12
+          and got['kinds'][2] == 'chair' and int(r['id'][2]) == 1000
+          and abs(float(r['salience'][2]) - registry.HIT) < 1e-12)
+    report.check('an evicted slot on a full map is met strictly as its new thing, bit for bit in C and numpy',
+                 ok, 'apart=%s alike=%s kinds=%s sal=%s ids=%s'
+                 % (apart, alike, got['kinds'][:3], r['salience'][:3].tolist(), r['id'][:3].tolist()))
+
+
 ROSTER = (test_c11_vision_and_way_bit_exact_parity, test_the_robots_map_looks_in_c_as_in_numpy,
-          test_the_robots_lodge_looks_in_c_as_in_numpy, test_a_looks_rows_patched_as_laid_whole)
+          test_the_robots_lodge_looks_in_c_as_in_numpy, test_a_looks_rows_patched_as_laid_whole,
+          test_a_slot_taken_on_a_full_map_is_met_as_its_new_thing)
 
 
 def main(argv=None):

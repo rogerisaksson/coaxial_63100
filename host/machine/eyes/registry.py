@@ -200,12 +200,16 @@ def seen(slots, looks, head, t, everywhere=False, kept=None, changed=None):
     var, salience, vel, last = r['var'], r['salience'], r['vel'], r['last']
     seen_at, swell, drift = r['seen_at'], r['swell'], r['drift']
     matched = np.zeros(len(live), bool)
+    touched = np.zeros(len(live), bool)
     ahead = r['centre'][live] + vel[live] * (t - seen_at[live])[:, None]
     scale = var[live] + CELL2
     code = {}
-    alike = np.array([code.setdefault(n, len(code)) for n in names])[:, None] == [code.get(kinds[i], -1) for i in live]
+    codes = np.array([code.setdefault(n, len(code)) for n in names], int)
+    slot_codes = np.array([code.get(kinds[i], -1) for i in live], int)
+    lid = r['id'][live].copy()
+    alike = codes[:, None] == slot_codes[None, :]
     d2 = np.where(alike, _w2(centre, half, ahead, r['half'][live], scale), np.inf)
-    known = (ids[:, None] > 0) & (ids[:, None] == r['id'][live])
+    known = (ids[:, None] > 0) & (ids[:, None] == lid[None, :])
     d2 = np.where(known.any(axis=1)[:, None], np.where(known, 0.0, np.inf), d2)
     if len(live) and len(names):
         best = d2.argmin(axis=1)
@@ -215,7 +219,7 @@ def seen(slots, looks, head, t, everywhere=False, kept=None, changed=None):
     for k, name in enumerate(names):
         best = int(d2[k].argmin()) if len(live) else -1
         if best >= 0 and d2[k, best] <= GATE:
-            i, matched[best], d2[:, best] = int(live[best]), True, np.inf
+            i, matched[best], touched[best], d2[:, best] = int(live[best]), True, True, np.inf
             kinds[i] = name
             dt, move = max(t - seen_at[i], 1e-9), centre[k] - r['centre'][i]
             drift[i] += float(move @ move) / (var[i] + CELL2)
@@ -229,17 +233,37 @@ def seen(slots, looks, head, t, everywhere=False, kept=None, changed=None):
             last[i], seen_at[i], swell[i], r['shown'][i] = centre[k], t, 0.0, 1.0
             continue
         i = next(free, None)
-        if i is None:
-            # none free: the least salient's; a live slot so taken meets the things after it by its new half sizes
+        evicted = i is None
+        if evicted:
             i = int(np.argmin(np.where(on > 0.0, salience, np.inf)))
-            j = np.flatnonzero((live == i) & ~matched)
-            d2[k + 1:, j] = np.where(alike[k + 1:, j], _w2(centre[k + 1:], half[k + 1:], ahead[j], half[k:k + 1], scale[j]),
-                                     np.inf)
         for (field, _type, _shape), v in zip(SLOT, (1.0, 0, centre[k], half[k], R[k], CELL2, HIT, 0.0, centre[k], t, 0.0,
                                                     0.0, 0.0, 1.0, ids[k], clear[k])):
             r[field][i] = v
         kinds[i] = name
-    return _missed(slots, live, matched, t, eye, turn)
+        if evicted:
+            # none free: the least salient's; later things in this look meet it as its new thing
+            js = np.flatnonzero(live == i)
+            if len(js):
+                j = int(js[0])
+                old_id = int(lid[j])
+                matched[j], touched[j] = False, True
+                slot_codes[j], ahead[j], scale[j], lid[j] = codes[k], centre[k], CELL2 + CELL2, ids[k]
+                if k + 1 < len(names):
+                    alike[k + 1:, j] = codes[k + 1:] == codes[k]
+                    known[k + 1:, j] = (ids[k + 1:] > 0) & (ids[k + 1:] == ids[k])
+                    any_k = known[k + 1:].any(axis=1)
+                    d2[k + 1:, j] = np.where(
+                        alike[k + 1:, j] & ~any_k,
+                        _w2(centre[k + 1:], half[k + 1:], ahead[j:j + 1], half[k:k + 1], scale[j:j + 1])[:, 0], np.inf)
+                    re_row = (ids[k + 1:] > 0) & ((ids[k + 1:] == old_id) | (ids[k + 1:] == ids[k]))
+                    for q in (k + 1 + np.flatnonzero(re_row)).tolist():
+                        if known[q].any():
+                            d2[q] = np.where(known[q] & ~matched, 0.0, np.inf)
+                        else:
+                            d2[q] = np.where(
+                                alike[q] & ~matched,
+                                _w2(centre[q:q + 1], half[q:q + 1], ahead, r['half'][live], scale)[0], np.inf)
+    return _missed(slots, live, touched, t, eye, turn)
 
 
 def _seen_c(core, slots, names, centre, half, R, ids, clear, live, head, t, everywhere):

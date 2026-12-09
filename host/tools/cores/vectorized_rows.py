@@ -81,7 +81,7 @@ ROWS = {
             'wbc_classes_houses': (1,),
         },
         'wbc_cone.c': {
-            'faced': (3,),
+            'faced': (2,),
             'kinetic': (8,),
             'taken': (4,),
             'wbc_cone_bounded': (4,),
@@ -99,7 +99,7 @@ ROWS = {
             'expect': (3,),
             'own': (1,),
             'pushed': (1,),
-            'pushes': (6,),
+            'pushes': (5,),
             'shared': (1,),
             'split': (3,),
             'stage': (1,),
@@ -111,7 +111,6 @@ ROWS = {
         'wbc_gmo_factor.c': {
             'wbc_gmo_added': (4,),
             'wbc_gmo_joined': (1,),
-            'wbc_gmo_left': (1,),
             'wbc_gmo_lessened': (1,),
             'wbc_gmo_solve': (2,),
         },
@@ -304,6 +303,7 @@ ROWS = {
         },
         'wbc_blas.c': {
             'block': (6, 6),
+            'copied_mm': (1, 1),
             'matrixmatrix': (1, 1),
             'wbc_qr': (1, 1),
         },
@@ -466,6 +466,7 @@ ROWS = {
             'wbc_qp_interior': (14, 14),
         },
         'wbc_registry.c': {
+            'evicted_update': (1, 1),
             'eye_of': (1, 1),
             'seen_of': (3, 3),
             'took': (2, 2),
@@ -745,6 +746,7 @@ ROWS = {
             'wbc_qp_interior': (14, 14, 14),
         },
         'wbc_registry.c': {
+            'evicted_update': (1, 1, 1),
             'eye_of': (1, 1, 1),
             'seen_of': (3, 4, 4),
             'took': (2, 2, 2),
@@ -1034,6 +1036,7 @@ ROWS = {
             'wbc_qp_interior': (14, 14, 14),
         },
         'wbc_registry.c': {
+            'evicted_update': (1, 1, 1),
             'eye_of': (1, 1, 1),
             'seen_of': (4, 4, 4),
             'took': (2, 2, 2),

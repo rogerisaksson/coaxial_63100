@@ -115,7 +115,64 @@ def test_the_qr_in_c_is_its_numpy_twins(report):
     report.check('a QR of 39 rows by 20 on this host', us < 2000.0, '%.1f us' % us)
 
 
-ROSTER = (test_the_dual_active_set_in_c_is_the_stacks, test_the_qr_in_c_is_its_numpy_twins)
+def test_wbc_matmul_copies_strided_views_as_numpy(report):
+    """`wbc_matmul` copies non-blasable 2-d operands and outputs as numpy 2.5 does, matching
+    `np.matmul` bit for bit across strided, negative-stride, broadcast, syrk, and heap-sized views."""
+    import ctypes
+    import numpy as np
+    from tools.cores import motion, wbc as core
+    lib = core.library()
+    fn = lib.wbh_matmul_view
+    fn.argtypes = [ctypes.c_void_p, ctypes.c_int64, ctypes.c_int64,
+                   ctypes.c_void_p, ctypes.c_int64, ctypes.c_int64,
+                   ctypes.c_void_p, ctypes.c_int64, ctypes.c_int64,
+                   ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_void_p]
+    fn.restype = None
+    blas = motion.numpy_blas()
+    rng = np.random.default_rng(7)
+    A, B = rng.normal(size=(24, 24)), rng.normal(size=(24, 24))
+    Ac = np.ascontiguousarray(A[::2, ::2])
+    BigA, BigB = rng.normal(size=(140, 140)), rng.normal(size=(140, 140))
+    row = rng.normal(size=(1, 16))
+    cases = [
+        ('both strided', A[::2, ::2], B[::2, ::2], np.zeros((12, 12))),
+        ('col and row strided', A[:, ::2], B[::2, :], np.zeros((24, 24))),
+        ('left strided', A[::2, ::2], B[:12, :12], np.zeros((12, 12))),
+        ('right strided', A[:12, :12], B[::2, ::2], np.zeros((12, 12))),
+        ('negative outer stride', A[::-1, :], B, np.zeros((24, 24))),
+        ('negative inner stride', A[:, ::-1], B[::-1, :], np.zeros((24, 24))),
+        ('broadcast zero stride', np.broadcast_to(row, (12, 16)), B[:16, :10], np.zeros((12, 10))),
+        ('strided A @ A.T', A[:10:2, :16:2], A[:10:2, :16:2].T, np.zeros((5, 5))),
+        ('contig A @ A.T strided out', Ac[:5, :8], Ac[:5, :8].T, np.zeros((10, 10))[::2, ::2]),
+        ('strided a, b, and out', A[::2, ::2], B[::2, ::2], np.zeros((24, 24))[::2, ::2]),
+        ('strided a, b into F out', A[::2, ::2], B[::2, ::2], np.asfortranarray(np.zeros((12, 12)))),
+        ('heap copy 70x70 strided', BigA[::2, ::2], BigB[::2, ::2], np.zeros((70, 70))),
+    ]
+    bad = []
+    for name, xa, xb, out in cases:
+        want, got = np.zeros_like(out), np.zeros_like(out)
+        np.matmul(xa, xb, out=want)
+        fn(xa.ctypes.data, xa.strides[0] // 8, xa.strides[1] // 8,
+           xb.ctypes.data, xb.strides[0] // 8, xb.strides[1] // 8,
+           got.ctypes.data, got.strides[0] // 8, got.strides[1] // 8,
+           xa.shape[0], xa.shape[1], xb.shape[1], ctypes.addressof(blas))
+        if not np.array_equal(got, want):
+            bad.append('%s (max %.1e)' % (name, float(np.abs(got - want).max())))
+    v = rng.normal(size=(12,))
+    want_v, got_v = np.zeros(12)[::-1], np.zeros(12)[::-1]
+    np.matmul(Ac, v, out=want_v)
+    fn(Ac.ctypes.data, Ac.strides[0] // 8, Ac.strides[1] // 8,
+       v.ctypes.data, v.strides[0] // 8, 0,
+       got_v.ctypes.data, got_v.strides[0] // 8, 0,
+       12, 12, 1, ctypes.addressof(blas))
+    if not np.array_equal(got_v, want_v):
+        bad.append('gemv reversed out (max %.1e)' % float(np.abs(got_v - want_v).max()))
+    report.check('wbc_matmul matches numpy 2.5 bit for bit on strided views', not bad,
+                 '; '.join(bad[:4]) or '%d view shapes bit for bit' % (len(cases) + 1))
+
+
+ROSTER = (test_the_dual_active_set_in_c_is_the_stacks, test_the_qr_in_c_is_its_numpy_twins,
+          test_wbc_matmul_copies_strided_views_as_numpy)
 
 
 def main(argv=None):

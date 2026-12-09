@@ -204,3 +204,11 @@ dock's normal and returns its most, inside them, `_cornered` lays the same, and
 the robot walks between the nearest free corners 22 s (`stall_probe`). Told with
 nothing of the kind among the robot's things it looks first (`sprung.looked`):
 without SIGHT the stand-in sits as before.
+
+When all 256 registry slots are live (`machine.eyes.registry`, `wbc_registry.c`),
+evicting the least salient slot previously updated only its centre and half
+sizes, leaving the displaced thing's `kind`, `ahead`, `cov`, `turn`, `clear`
+and `ids` behind so later observations in the same look matched the new thing
+as the evicted one. Resetting all slot attributes in `evicted_update` keeps a
+newly claimed slot met as its own kind and geometry on a full map
+(`test_registry.py`, C and numpy bit-exact).

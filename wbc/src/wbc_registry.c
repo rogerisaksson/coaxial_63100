@@ -304,12 +304,81 @@ static void distances(wbc_registry_t *r, int nf, const int64_t *live, int nl, co
 }
 
 /** `seen`'s loop where its things' nearest gated slots are not each their own: in turn, the nearest gated live slot
-    taken, else a free slot, else the least salient's - its column met by the things after it at their new half
-    sizes, its old place -; each new. */
+    taken, else a free slot, else the least salient's - later things in the look meeting it as its new thing (kind,
+    place ahead, half sizes, variance and id). */
+static void evicted_update(wbc_registry_t *r, int nf, int k, const int64_t *live, int nl, int64_t *lcode, int64_t i)
+{
+  int j = -1;
+
+  for (int m = 0; m < nl; m++)
+  {
+    if (live[m] == i)
+    {
+      j = m;
+      break;
+    }
+  }
+  if (j < 0)
+  {
+    return;
+  }
+  const int64_t old_id = r->lid[j];
+
+  r->matched[j] = 0;
+  r->taken[j]   = 1;
+  lcode[j]      = r->fcode[k];
+  memcpy(r->ahead[j], r->fc[k], sizeof r->ahead[j]);
+  r->scale[j]   = r->cell2 + r->cell2;
+  r->lid[j]     = r->fid[k];
+  for (int q = k + 1; q < nf; q++)
+  {
+    double       *row   = r->d2 + (ptrdiff_t)q * nl;
+    const int64_t qid   = r->fid[q];
+    int           any_k = 0;
+
+    for (int m = 0; m < nl; m++)
+    {
+      any_k |= qid > 0 && qid == r->lid[m];
+    }
+    if (qid > 0 && (qid == old_id || qid == r->fid[k]))
+    {
+      for (int m = 0; m < nl; m++)
+      {
+        if (r->matched[m])
+        {
+          row[m] = INFINITY;
+        }
+        else if (any_k)
+        {
+          row[m] = qid == r->lid[m] ? 0.0 : INFINITY;
+        }
+        else
+        {
+          row[m] = r->fcode[q] == lcode[m]
+                       ? w2(r->fc[q], r->fh[q], r->ahead[m], r->half + 3 * live[m], r->scale[m])
+                       : INFINITY;
+        }
+      }
+    }
+    else
+    {
+      row[j] = !any_k && r->fcode[q] == lcode[j]
+                   ? w2(r->fc[q], r->fh[q], r->ahead[j], r->fh[k], r->scale[j])
+                   : INFINITY;
+    }
+  }
+}
+
 static void looped(wbc_registry_t *r, int nf, const int64_t *live, int nl, const int64_t *slot_codes, double t)
 {
-  int nfree = 0, next = 0;
+  int64_t lcode[WBC_REGISTRY_BOXES];
+  int     nfree = 0, next = 0;
 
+  for (int j = 0; j < nl; j++)
+  {
+    lcode[j]    = slot_codes[j];
+    r->taken[j] = 0;
+  }
   for (int s = 0; s < r->slots; s++)
   {
     if (r->on[s] == 0.0)
@@ -321,11 +390,13 @@ static void looped(wbc_registry_t *r, int nf, const int64_t *live, int nl, const
   {
     const int b = nl ? argmin(r->d2 + (ptrdiff_t)k * nl, nl) : -1;
     int64_t   i;
+    int       evicted = 0;
 
     if (b >= 0 && r->d2[(ptrdiff_t)k * nl + b] <= r->gate)
     {
       i = live[b];
       r->matched[b] = 1;
+      r->taken[b]   = 1;
       for (int q = 0; q < nf; q++)
       {
         r->d2[(ptrdiff_t)q * nl + b] = INFINITY;
@@ -340,6 +411,7 @@ static void looped(wbc_registry_t *r, int nf, const int64_t *live, int nl, const
     }
     else
     {
+      evicted = 1;
       i = 0;
       for (int s = 0; s < r->slots; s++)
       {
@@ -350,21 +422,17 @@ static void looped(wbc_registry_t *r, int nf, const int64_t *live, int nl, const
           i = s;
         }
       }
-      for (int j = 0; j < nl; j++)
-      {
-        if (live[j] != i || r->matched[j])
-        {
-          continue;
-        }
-        for (int q = k + 1; q < nf; q++)
-        {
-          r->d2[(ptrdiff_t)q * nl + j] =
-              r->fcode[q] == slot_codes[j] ? w2(r->fc[q], r->fh[q], r->ahead[j], r->fh[k], r->scale[j]) : INFINITY;
-        }
-      }
     }
     laid(r, k, i, t);
     r->slot_of[k] = (int)i;
+    if (evicted)
+    {
+      evicted_update(r, nf, k, live, nl, lcode, i);
+    }
+  }
+  for (int j = 0; j < nl; j++)
+  {
+    r->matched[j] = r->taken[j];
   }
 }
 

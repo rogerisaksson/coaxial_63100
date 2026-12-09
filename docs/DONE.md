@@ -159,3 +159,35 @@ the two hundred before these: [DONE_1-50](DONE_1-50.md),
     give, its turn told round it, a stop only where no arc of its slowest
     walk fits: 59 of the lodge's 60 corners, where a B-spline fitted 3 of
     56 plans (test_sight, [errands](findings/errands.md)).
+35. The host workflow green on main: on-line identification
+    (test_sysid_live) 7 of 7 within its 0.4 N m knee limit on both
+    workflows.
+36. `wbc_blas`'s matmul against numpy 2.5 (`wbc/src/wbc_blas.c`): non-unit
+    or negative-strided views packed into contiguous buffers before gemm
+    (and reversed-stride vectors in gemv), matching numpy 2.5 bit for bit
+    on strided views (test_qp).
+37. The surety field reads `out[latent.HELD_TO]` (`machine.law.surety`,
+    `wbc_surety.c`): the accidental `out[latent.ZMP]` read (drive phase
+    `PSI[DRIVE]`) replaced with the target row's ZMP hold and a 0.53
+    stride-borne floor, paired with an 8 deg vault forward lean and 6 deg
+    dismount spine target (`moves.lisp`) and under-seat stereo voxel
+    filtering (`dock.py`); held across test_scenarios 40/40, test_errands
+    21/21, test_chair_seated 5/5 and offered.py chair 9/9
+    ([scenarios](findings/scenarios.md)).
+38. The buses' errors told apart (`terminal.boards`,
+    `terminal.views.humanoid_column`): `EmulatedLimb` splits `arm_refused`
+    from `write_lost`, `badge` takes `crc_err` separately, and the column
+    names CRC errors, lost writes and refused arms on `modbus` and
+    `refused` rows without reading as drive trips (test_buses,
+    test_views_humanoid).
+39. A corrupt request costs each bystander one comm error
+    (`comms/src/link.c`): `take()` returns whether bytes arrived and
+    `link_poll()` calls `pump()` only on drained bytes, stopping empty
+    polls from tripping false t3.5 framing errors after a corrupt frame;
+    Renode 3-node limb `[1, 1, 1]` where `[7, 5, 3]` / `[3, 5, 1]` before
+    (test_buses, [emulation](findings/emulation.md)).
+40. A slot taken on a full map met as its new thing
+    (`machine.eyes.registry`, `wbc_registry.c`): evicted slots reset
+    `kind`, `ahead`, `cov`, `turn`, `seen_at`, `clear` and `ids` on the
+    eviction path, matching C and numpy bit for bit and verified on a full
+    256-slot map (test_registry, [sight](findings/sight.md)).

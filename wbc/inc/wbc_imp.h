@@ -115,10 +115,10 @@ typedef struct
   int           gyro_at;
   int           accel_at;
   int           load_at;
-  int           k_to;      /**< the axial stiffness asked and left in st, its gain now; out's ZMP */
+  int           k_to;      /**< the axial stiffness asked and left in st, its gain now; out's held ZMP */
   int           k_from;
   int           gain_now;
-  int           zmp_out;
+  int           held_to_out;
   int           held_out;
   int           spare;     /**< explicit: its ints a whole number of doubles */
   const double *y_in;      /**< the robot's edge's array; modal's y, fr and a; its latent state and its out */
