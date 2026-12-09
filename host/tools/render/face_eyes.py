@@ -69,6 +69,7 @@ def measure(pair_path, out=None, k=3):
         masks[side] = (a, b)
     res['min_iou'] = min(res[s]['iou'] for s in EYES)
     res['max_aspect_off'] = round(max(abs(res[s]['ours']['aspect'] / res[s]['ref']['aspect'] - 1.0) for s in EYES), 4)
+    res['max_aspect_over'] = round(max(res[s]['ours']['aspect'] / res[s]['ref']['aspect'] - 1.0 for s in EYES), 4)
     if out is not None:
         _overlay(ours, masks, pathlib.Path(out) / 'eyes.png', k)
     return res

@@ -1,4 +1,4 @@
-"""robot_face_1's own 3/4 camera, solved from its face's symmetry lines, never from a turned head."""
+"""robot_face_1's 3/4 camera, solved from its face's symmetry lines, posed as the user sees its head."""
 import math
 
 import numpy as np
@@ -88,12 +88,36 @@ def preset():
             'focal_px': 0.5 * h / th, 'w': w, 'h': h}
 
 
+#: The head as the user sees robot_face_1's in its 3/4 picture, over the solve: turned USER_TURN_DEG to its right,
+#: tilted USER_TILT_DEG to its left and USER_SCALE larger, about the brows' screws' midpoint (the user's reading of the
+#: two pictures side by side; the scale also from the silhouettes' heights).
+USER_TURN_DEG, USER_TILT_DEG, USER_SCALE = 3.5, 2.5, 1.04
+
+
+def posed(cam, pivot):
+    """`cam` (fit()'s) seeing the head turned, tilted and scaled by the user's pose about `pivot` (true mm): the camera
+    moved the other way round the head and nearer it, its turn, tilt and roll read again."""
+    a, b = math.radians(USER_TURN_DEG), math.radians(USER_TILT_DEG)
+    ry = np.array([[math.cos(a), 0.0, -math.sin(a)], [0.0, 1.0, 0.0], [math.sin(a), 0.0, math.cos(a)]])   # face toward -x
+    rz = np.array([[math.cos(b), math.sin(b), 0.0], [-math.sin(b), math.cos(b), 0.0], [0.0, 0.0, 1.0]])   # top toward +x
+    back, c = (rz @ ry).T, np.asarray(pivot, float)
+    out = dict(cam)
+    out['pos'] = (c + back @ (np.asarray(cam['pos'], float) - c) / USER_SCALE).tolist()
+    for k in ('right', 'up', 'fwd'):
+        out[k] = (back @ np.asarray(cam[k], float)).tolist()
+    o, fw, rt, up = (np.asarray(out[k], float) for k in ('pos', 'fwd', 'right', 'up'))
+    out.update({'turn_deg': round(math.degrees(math.atan2(-o[0], o[2])), 2), 'from_below_deg': round(math.degrees(math.asin(fw[1])), 2),
+                'roll_deg': round(math.degrees(math.atan2(rt[1], up[1])), 2)})
+    return out
+
+
 def solve(rest):
-    """robot_face_1's 3/4 camera from the head `rest` (face_shots.head_parts()): fit() on its symmetry features, with
-    how far (px, the most over them) face_ray's threeQuarter preset lays those features off it."""
+    """robot_face_1's 3/4 camera from the head `rest` (face_shots.head_parts()): fit() on its symmetry features, posed
+    as the user sees its head (posed()), with how far (px, the most over them) face_ray's threeQuarter preset lays those
+    features off it."""
     from tools.render import face_cranium as _fc, face_ray as fr  # noqa: F401  (face_cranium sets the presets' deltas)
     feat = _features(rest)
-    cam = fit(feat)
+    cam = posed(fit(feat), feat[ANCHOR][0])
     pts = np.array([p for p, _px in feat.values()])
     u, v, _w, _h = fr.project_uv_batch(pts / np.array([fr.HEAD_SX, 1.0, 1.0]), 'threeQuarter')
     cam['preset_drift_px'] = round(float(np.abs(np.c_[u, v] - project(cam, pts)).max()), 2)

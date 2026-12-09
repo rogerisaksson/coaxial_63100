@@ -10,8 +10,9 @@ PRACTICES = (
     'targets pressed into a fit.',
     "Creases only where robot_face_1's shading breaks; every other edge and surface rounded.",
     "Compare through exactly robot_face_1's perspective and scale: its 3/4 camera solved from its face's symmetry "
-    "lines (mirror pairs, midline, long verticals: face_camera) held in face_ray's threeQuarter preset, never a "
-    'hand-turned head and never fitted together with the shape; what differs there is shape.',
+    "lines (mirror pairs, midline, long verticals: face_camera), turned, tilted and scaled only as the user states "
+    "(face_camera's USER_ pose), held in face_ray's threeQuarter preset and never fitted together with the shape; "
+    'what differs there is shape.',
     'Keep the machine alive: at most two raster processes at once, the commit charge checked before every heavy '
     'run with 25 GB left free, heavy runs one after another.',
     "Every panel is a printed shell: its edge folded over a round into a wall in the panel's tone, at least 1.8 mm "
@@ -34,8 +35,8 @@ PRACTICES = (
 #: What a round measures against a bound: key, the requirement, the round's number (a dotted path in its results),
 #: how it compares, the bound.
 CHECKS = (
-    ('persp_camera', "The 3/4 view through robot_face_1's own camera: the preset lays the face's symmetry features "
-     'within 2 px of their fresh solve (px).', 'shots.camera.preset_drift_px', '<=', 2.0),
+    ('persp_camera', "The 3/4 view through robot_face_1's own camera, posed as the user states: the preset lays the "
+     "face's symmetry features within 2 px of their fresh solve (px).", 'shots.camera.preset_drift_px', '<=', 2.0),
     ('even_gap', 'One even gap between all panels: the gap in space spreads at most 1.35 times (p90 over p10).',
      'gaps.all.spread', '<=', 1.35),
     ('gap_size', 'The even gap 1.7 mm in space: the median within 0.15 mm of it.', 'gaps.all.p50_off', '<=', 0.15),
@@ -43,8 +44,8 @@ CHECKS = (
      'gaps.shells.dark_walls', '<=', 0),
     ('shell_thick', 'Every panel at least 1.8 mm thick (the thinnest, mm).', 'gaps.shells.min_thick_mm', '>=', 1.8),
     ('eyes_overlap', "The eye openings overlap robot_face_1's (IoU of the worse eye).", 'eyes.min_iou', '>=', 0.92),
-    ('eyes_compact', "Eyes as compact as robot_face_1's: width over height within 6 % (the worse eye).",
-     'eyes.max_aspect_off', '<=', 0.06),
+    ('eyes_compact', "Eyes as compact as robot_face_1's, never drawn out past it toward the temples: width over "
+     'height at most 6 % over its (the worse eye).', 'eyes.max_aspect_over', '<=', 0.06),
     ('cheek_nose_depth', "The inner cheek at robot_face_1's depth along the nose seam (side view, largest offset, mm).",
      'profile.nose_seam.max_abs', '<=', 1.5),
     ('cheek_outer_depth', "The inner cheek at robot_face_1's depth along the outer seam (side view, largest offset, "
