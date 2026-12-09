@@ -5,13 +5,24 @@ import math
 from tools.render import face_cranium as fc, face_hull as fhull, face_ray as fr
 
 
+#: Over the brows the forehead leans back RECLINE (mm per mm up) from the side midline, from RECLINE_Y up, its lean
+#: eased in over RECLINE_EASE: robot_face_1's tiara and keystone lean back as far as its side picture shows them.
+RECLINE, RECLINE_Y, RECLINE_EASE = 0.04, 158.0, 8.0
+
+
+def _recline_mm(fy):
+    """How far (mm) the forehead lies behind the side midline at height fy: none under RECLINE_Y, then straight."""
+    t = float(fy) - RECLINE_Y
+    return 0.0 if t <= 0.0 else RECLINE * (t * t / (2.0 * RECLINE_EASE) if t < RECLINE_EASE else t - 0.5 * RECLINE_EASE)
+
+
 def eval_cranio_z(ax, fy):
     ax, fy, s = abs(float(ax)), float(fy), fc._sstep
     z0 = fhull.eval_side_midline_z(min(206.0, max(105.0, fy)))
     rx = 52.0 - 3.2 * s(172.0, 202.0, fy)
     drop = 44.6 + 3.0 * s(166.0, 196.0, fy) + 3.2 * s(156.0, 140.0, fy)
     lat = 4.2 * s(41.0, 53.5, ax) * s(134.0, 148.0, fy) * s(185.5, 172.5, fy)
-    return z0 - drop * ((ax / rx) ** 2.16) - lat
+    return z0 - drop * ((ax / rx) ** 2.16) - lat - _recline_mm(fy)
 
 
 _eval_wing_z = eval_cranio_z
