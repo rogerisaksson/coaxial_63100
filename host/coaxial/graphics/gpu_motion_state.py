@@ -4,7 +4,6 @@ import weakref
 
 from coaxial.graphics.lit import FLOOR_INK, KEY, project
 from coaxial.graphics.raster import BRAILLE_BITS, DOTS_X, DOTS_Y
-from coaxial.graphics import scenery
 
 #: Stratified GPU shutter slices accumulated for world lines and 3D meshes.
 BLUR_SLICES, MESH_SLICES = 16, 10
@@ -40,6 +39,7 @@ def _cell_occ(dots):
 
 def _pack_world_vertices(gate, line_, field):
     """Interleaved `(N*2, 7)` float32 `(x, y, z, r, g, b, kind)` for ground grid + scenery edges."""
+    from coaxial.graphics import scenery
     from coaxial.model.blocks import numpy as np
     g_ends = np.asarray(scenery.grid()[0], np.float32).reshape(-1, 3)
     g_col = np.broadcast_to(

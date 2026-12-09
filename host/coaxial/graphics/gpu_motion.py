@@ -9,20 +9,17 @@ import threading
 
 from coaxial.graphics.gpu_lit import _destroy, _read
 from coaxial.graphics.gpu_motion_state import (BLUR_SLICES, MAX_VB_CACHE, MESH_SLICES, _bits_mask,
-                                               _mesh_spec, _pack_world_vertices, _pad3x4,
-                                               last_drift, mask_vacated, reset_motion,
-                                               step_motion, track_raster)
+                                               _mesh_spec, _pad3x4, last_drift, mask_vacated,
+                                               reset_motion, step_motion, track_raster)
 from coaxial.graphics.gpu_motion_wgsl import MESH_ACCUM_WGSL, MOTION_RESOLVE_WGSL, WORLD_ACCUM_WGSL
 from coaxial.graphics.lit import BLEND
 from coaxial.graphics.raster import DOTS_X, DOTS_Y, NOISE
-from coaxial.graphics import scenery
-from machine.aircraft import grounds
 
 _REEXPORTED = (BLUR_SLICES, MESH_SLICES, mask_vacated, reset_motion, step_motion)
 
 
-class WorldBlur:
-    """GPU true-color fine-scanline motion-blur pass sharing `LitRaster`'s `wgpu` device."""
+class MeshBlur:
+    """GPU true-color per-vertex 3D mesh motion-blur pass sharing `LitRaster`'s `wgpu` device."""
 
     def __init__(self, device):
         import wgpu
@@ -31,46 +28,32 @@ class WorldBlur:
         self._lock = threading.RLock()
         self._closed = False
         self._targets: dict = {}
-        self._vb_cache: dict = {}
         self._res_cache: tuple | None = None
         self._frame_id = 0
 
         u_use = wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST
-        self.uniform = device.create_buffer(size=176, usage=u_use)
         self.mesh_u = device.create_buffer(size=288, usage=u_use)
         self.craft_u = device.create_buffer(size=32, usage=u_use)
-        u_lay = device.create_bind_group_layout(entries=[{
+        self._u_lay = device.create_bind_group_layout(entries=[{
             'binding': 0, 'visibility': wgpu.ShaderStage.VERTEX | wgpu.ShaderStage.FRAGMENT,
             'buffer': {'type': wgpu.BufferBindingType.uniform}}])
-        self.u_group = device.create_bind_group(layout=u_lay, entries=[{
-            'binding': 0, 'resource': {'buffer': self.uniform, 'offset': 0, 'size': 176}}])
-        self.mesh_group = device.create_bind_group(layout=u_lay, entries=[{
+        self.mesh_group = device.create_bind_group(layout=self._u_lay, entries=[{
             'binding': 0, 'resource': {'buffer': self.mesh_u, 'offset': 0, 'size': 288}}])
-        p_lay = device.create_pipeline_layout(bind_group_layouts=[u_lay])
+        self._p_lay = device.create_pipeline_layout(bind_group_layouts=[self._u_lay])
         add = {'src_factor': wgpu.BlendFactor.one, 'dst_factor': wgpu.BlendFactor.one,
                'operation': wgpu.BlendOperation.add}
-        acc_tgt = [{'format': wgpu.TextureFormat.rgba16float, 'blend': {'color': add, 'alpha': add}}]
-
-        acc_mod = device.create_shader_module(code=WORLD_ACCUM_WGSL)
-        self.acc_pipe = device.create_render_pipeline(
-            layout=p_lay,
-            vertex={'module': acc_mod, 'entry_point': 'vs', 'buffers': [
-                {'array_stride': 28, 'step_mode': wgpu.VertexStepMode.vertex, 'attributes': [
-                    {'format': wgpu.VertexFormat.float32x3, 'offset': 0, 'shader_location': 0},
-                    {'format': wgpu.VertexFormat.float32x4, 'offset': 12, 'shader_location': 1}]}]},
-            primitive={'topology': wgpu.PrimitiveTopology.line_list},
-            fragment={'module': acc_mod, 'entry_point': 'fs', 'targets': acc_tgt})
+        self._acc_tgt = [{'format': wgpu.TextureFormat.rgba16float, 'blend': {'color': add, 'alpha': add}}]
 
         mesh_mod = device.create_shader_module(code=MESH_ACCUM_WGSL)
         m_attrs = ((wgpu.VertexFormat.float32x3, 12),) * 4 + ((wgpu.VertexFormat.uint32, 4),)
         self.mesh_pipe = device.create_render_pipeline(
-            layout=p_lay,
+            layout=self._p_lay,
             vertex={'module': mesh_mod, 'entry_point': 'vs', 'buffers': [
                 {'array_stride': sz, 'step_mode': wgpu.VertexStepMode.vertex,
                  'attributes': [{'format': fmt, 'offset': 0, 'shader_location': k}]}
                 for k, (fmt, sz) in enumerate(m_attrs)]},
             primitive={'topology': wgpu.PrimitiveTopology.triangle_list, 'cull_mode': wgpu.CullMode.none},
-            fragment={'module': mesh_mod, 'entry_point': 'fs', 'targets': acc_tgt})
+            fragment={'module': mesh_mod, 'entry_point': 'fs', 'targets': self._acc_tgt})
 
         noise_arr = np.ascontiguousarray(np.asarray(NOISE, np.float32) / 4096.0)
         self.noise_tex = device.create_texture(
@@ -100,22 +83,6 @@ class WorldBlur:
             primitive={'topology': wgpu.PrimitiveTopology.triangle_list, 'cull_mode': wgpu.CullMode.none},
             fragment={'module': res_mod, 'entry_point': 'fs',
                       'targets': [{'format': wgpu.TextureFormat.rgba8unorm}]})
-
-    def _vb_for(self, gate, line_, field):
-        import wgpu
-        ways = line_ if isinstance(line_, tuple) else getattr(line_, 'ways', None)
-        cache_key = (gate, bool(line_), ways if isinstance(ways, tuple) else None, id(field))
-        got = self._vb_cache.get(cache_key)
-        if got is not None and (ways is None or isinstance(ways, tuple)):
-            return got
-        verts = _pack_world_vertices(gate, line_, field)
-        buf = self.device.create_buffer_with_data(data=verts.tobytes(), usage=wgpu.BufferUsage.VERTEX)
-        entry = (buf, len(verts))
-        if ways is None or isinstance(ways, tuple):
-            while len(self._vb_cache) >= MAX_VB_CACHE:
-                _destroy(self._vb_cache.pop(next(iter(self._vb_cache)))[0])
-            self._vb_cache[cache_key] = entry
-        return entry
 
     def _targets_for(self, width: int, height: int):
         key = (width, height)
@@ -203,10 +170,7 @@ class WorldBlur:
             for old in self._targets.values():
                 _destroy(*old)
             self._targets.clear()
-            for buf, _n in self._vb_cache.values():
-                _destroy(buf)
-            self._vb_cache.clear()
-            _destroy(self.uniform, self.mesh_u, self.craft_u, self.noise_tex)
+            _destroy(self.mesh_u, self.craft_u, self.noise_tex)
 
     def render_mesh(self, width: int, height: int, lit, blocked_cells=None, drift=(0.0, 0.0, 0.0)):
         """Standalone universal 3D per-vertex mesh motion blur (used by humanoid robot & 3D testbed)."""
@@ -236,13 +200,64 @@ class WorldBlur:
             self.device.queue.submit([enc.finish()])
             return self._finish_read(cell_t, width, height, blocked_cells)
 
+
+class WorldBlur(MeshBlur):
+    """GPU true-color fine-scanline world + mesh motion-blur pass for flight views."""
+
+    def __init__(self, device):
+        import wgpu
+        super().__init__(device)
+        self._vb_cache: dict = {}
+        u_use = wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST
+        self.uniform = device.create_buffer(size=176, usage=u_use)
+        self.u_group = device.create_bind_group(layout=self._u_lay, entries=[{
+            'binding': 0, 'resource': {'buffer': self.uniform, 'offset': 0, 'size': 176}}])
+        acc_mod = device.create_shader_module(code=WORLD_ACCUM_WGSL)
+        self.acc_pipe = device.create_render_pipeline(
+            layout=self._p_lay,
+            vertex={'module': acc_mod, 'entry_point': 'vs', 'buffers': [
+                {'array_stride': 28, 'step_mode': wgpu.VertexStepMode.vertex, 'attributes': [
+                    {'format': wgpu.VertexFormat.float32x3, 'offset': 0, 'shader_location': 0},
+                    {'format': wgpu.VertexFormat.float32x4, 'offset': 12, 'shader_location': 1}]}]},
+            primitive={'topology': wgpu.PrimitiveTopology.line_list},
+            fragment={'module': acc_mod, 'entry_point': 'fs', 'targets': self._acc_tgt})
+
+    def _vb_for(self, gate, line_, field):
+        import wgpu
+        from coaxial.graphics.gpu_motion_state import _pack_world_vertices
+        ways = line_ if isinstance(line_, tuple) else getattr(line_, 'ways', None)
+        cache_key = (gate, bool(line_), ways if isinstance(ways, tuple) else None, id(field))
+        got = self._vb_cache.get(cache_key)
+        if got is not None and (ways is None or isinstance(ways, tuple)):
+            return got
+        verts = _pack_world_vertices(gate, line_, field)
+        buf = self.device.create_buffer_with_data(data=verts.tobytes(), usage=wgpu.BufferUsage.VERTEX)
+        entry = (buf, len(verts))
+        if ways is None or isinstance(ways, tuple):
+            while len(self._vb_cache) >= MAX_VB_CACHE:
+                _destroy(self._vb_cache.pop(next(iter(self._vb_cache)))[0])
+            self._vb_cache[cache_key] = entry
+        return entry
+
+    def close(self):
+        with self._lock:
+            if self._closed:
+                return
+            for buf, _n in self._vb_cache.values():
+                _destroy(buf)
+            self._vb_cache.clear()
+            _destroy(self.uniform)
+            super().close()
+
     def render(self, m, centre, m_prev, centre_prev, cam, width: int, height: int,
                gate=None, line_=False, field=None, shutter: float = 0.0,
                craft_vel=None, lit=None, blocked_cells=None, mesh_blur: bool = False,
                blocked_mesh=None):
         """Return `[(dots, ink)]` of fine true-color GPU motion-blur streaks strictly in vacated cells."""
         import wgpu
+        from coaxial.graphics import scenery
         from coaxial.model.blocks import numpy as np
+        from machine.aircraft import grounds
         has_world = float(shutter) > 0.02
         vx_px, vy_px = (float(craft_vel[0]), float(craft_vel[1])) if craft_vel is not None else (0.0, 0.0)
         v_len = math.hypot(vx_px, vy_px)
@@ -310,6 +325,18 @@ class WorldBlur:
                     _destroy(vbuf)
 
 
+def mesh_blur_for(lit):
+    """Lazily attach a shared `MeshBlur` pipeline to `lit` (`gpu.LitRaster`), or return None on CPU."""
+    if lit is None or not hasattr(lit, 'device'):
+        return None
+    mb = getattr(lit, '_world_blur', None) or getattr(lit, '_mesh_blur', None)
+    if mb is None:
+        mb = lit.attach(MeshBlur(lit.device))
+        lit._mesh_blur = mb
+    track_raster(lit)
+    return mb
+
+
 def world_blur_for(lit):
     """Lazily attach a shared `WorldBlur` pipeline to `lit` (`gpu.LitRaster`), or return None on CPU."""
     if lit is None or not hasattr(lit, 'device'):
@@ -324,10 +351,10 @@ def world_blur_for(lit):
 
 def mesh_blur_props(lit, width: int, height: int, depth, floor=None, extra_props=()):
     """Universal GPU per-vertex 3D motion-blur layer for any `LitRaster` mesh (robot, testbed, etc.)."""
-    wb = world_blur_for(lit)
-    if wb is None:
+    mb = mesh_blur_for(lit)
+    if mb is None:
         return []
-    return wb.render_mesh(width, height, lit, mask_vacated(depth))
+    return mb.render_mesh(width, height, lit, mask_vacated(depth))
 
 
 def warm_craft(render_fn, rotor_count, lit=None):
@@ -343,7 +370,7 @@ def warm_gynoid(render_fn, lit=None):
     """Pre-warm humanoid meshes, face hull, and GPU/cffi pipelines inside `Ahead.serve`."""
     from coaxial.graphics import likeness
     from machine.body import figure
-    world_blur_for(lit)
+    mesh_blur_for(lit)
     render_fn(figure.stand(), 16, 8, lit=lit, like=likeness.FOUND, own_head=True, built=True,
               root=((0.0, figure.standing(), 0.0), figure.IDENT))
     reset_motion()
