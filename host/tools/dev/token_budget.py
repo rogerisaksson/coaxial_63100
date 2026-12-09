@@ -74,14 +74,8 @@ HEAVY = {
     'host/tests/test_ollama_link.py': 9900,
     'host/tests/test_controller.py': 9800,
     'host/tests/test_sensorless.py': 9100,
-    'thermal/src/thermal.c': 8500,
-    'board/native/native.c': 6800,
     'host/tests/test_conformance.py': 7400,
     'host/tests/test_modbus_core.py': 7300,
-    'board/src/board_thermal.c': 7200,
-    'thermal/src/thermal_ident.c': 6400,
-    'board/src/board_adc.c': 6200,
-    'board/src/board_pwm.c': 6100,
     'host/tests/test_ollama_prompt.py': 6100,
 }
 

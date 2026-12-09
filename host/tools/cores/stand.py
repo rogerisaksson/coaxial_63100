@@ -18,7 +18,8 @@ from tools.cores.build import FAST, cached
 SOURCES = ([os.path.join(REPO, 'world', 'src', name)
             for name in ('world_heat.c', 'world_stand.c', 'world_drive.c', 'world_sto.c')]
            + [os.path.join(REPO, 'thermal', 'src', name)
-              for name in ('thermal.c', 'thermal_ident.c', 'thermal_app.c', 'thermal_run.c')]
+              for name in ('thermal.c', 'thermal_power.c', 'thermal_ident.c',
+                           'thermal_ident_shadow.c', 'thermal_app.c', 'thermal_run.c')]
            + [os.path.join(REPO, 'ctrl', 'src', name) for name in ('ctrl.c', 'ctrl_loop.c')]
            + [os.path.join(REPO, 'daq', 'src', 'daq.c'),
               os.path.join(REPO, 'filter', 'src', 'filter.c')]

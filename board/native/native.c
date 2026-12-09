@@ -12,60 +12,10 @@
    rest of the board API is the fake board's, weak there. A read of the cycle counter or the
    tick moves the clock, so a spin ends, and runs the interrupts due unless PRIMASK holds
    them. Driven by tools/cores/native.py. */
-#include "board.h"
-#include "board_drive.h"
-#include "board_hw.h"
-#include "board_irq.h"
-#include "board_power.h"
-#include "board_units.h"
-#include "link.h"
-#include "modbus_map.h"
-#include "native.h"
-#include "world_heat.h"
-#include "world_parts.h"
-#include "world_sto.h"
+#include "native_internal.h"
 
 #include <math.h>
 #include <string.h>
-
-/* The world core's flat bridge (world/src/world_emu.c), in a library of its own that a
-   limb's boards share. */
-typedef void (*native_step_t)(int node, float d0, float d1, float d2, int driven, float ts,
-                              float *out);
-typedef void (*native_shaft_t)(int node, float *out);
-
-/* TIM1's update interrupt (board/src/board_pwm.c). */
-void TIM1_UP_IRQHandler(void);
-
-/* The fake board's stack (board/fake/fake_uart.c). */
-void fake_open(void);
-void fake_clock_step(uint32_t us);
-void fake_console_poll(void);
-
-/* CubeMX's MX_TIM1_Init: ARR 2375, RCR 1, DTG 19, the break on and active low. */
-#define NATIVE_ARR         2375U
-#define NATIVE_RCR         1U
-#define NATIVE_DTG         19U
-/* TIM1's kernel is SYSCLK / 2: a tick is two cycles. */
-#define NATIVE_TICK_CYCLES 2U
-/* A read of the cycle counter, cycles: DWT's load and the loop around it. */
-#define NATIVE_READ_CYCLES 8U
-/* main()'s loop: a pass at least this often, us. */
-#define NATIVE_LOOP_US     20U
-/* The A1335's invented turn with no world: one every two virtual seconds, as Renode's. */
-#define NATIVE_TURN_S      2.0
-#define NATIVE_FULL_CODE   65535.0
-
-/* The heat, Coaxial63100_Plant.cs's: thermal.c's network as the truth (world_heat.c), a step
-   a tenth of a thermal second, in a room at 25 C. */
-#define HEAT_HZ            10U
-#define HEAT_AMBIENT_C     25.0f
-
-/* The STO chain, Coaxial63100_STO.cs's (world_sto.c): the master's pilot on A1/B1, sto.asc's
-   PAM8406 at 1.5 V and 5 kHz until the host sets another; PE15 high over FAULTOUT_V. */
-#define PILOT_V            1.5f
-#define PILOT_HZ           5000.0f
-#define FAULTOUT_V         1.65f
 
 TIM_TypeDef  native_tim1;
 TIM_TypeDef  native_tim7;
@@ -74,64 +24,9 @@ RCC_TypeDef  native_rcc;
 uint16_t native_ts_cal[2];
 uint32_t native_primask;
 
-typedef enum
-{
-  EDGE_UNDERFLOW,
-  EDGE_OVERFLOW,
-  EDGE_TRIGGER
-} native_edge_t;
-
-static struct
-{
-  uint64_t cycles;                /* SYSCLK's, since native_open */
-  uint64_t told_us;               /* how far the fake's microsecond clock has been told */
-  bool     in_isr;
-
-  uint64_t irqs;                  /* the NVIC's enables, a bit an IRQn */
-  uint64_t tick_at;               /* the next millisecond: SysTick's, the BNO085's */
-  uint64_t end;                   /* where the host's step ends: WFI sleeps no further */
-  uint32_t sr;                    /* TIM1's SR, its flags rc_w0 */
-  uint32_t rep;                   /* the repetition counter */
-  uint32_t active[BOARD_PWM_PHASES];  /* the compares' shadows */
-  native_edge_t edge;             /* the next edge, and when */
-  uint64_t edge_at;
-  uint64_t sto_dma_rem;
-  uint64_t over_at;               /* the last overflow */
-  uint64_t plant_at;              /* where the plant stands */
-
-  double   squares[BOARD_PWM_PHASES]; /* A^2 s a leg since the heat's last step */
-  double   squared_s;                  /* the seconds they cover */
-  float    mean_sq[BOARD_PWM_PHASES];  /* A^2 a leg, the last step's */
-  double   window[BOARD_PWM_PHASES + 1U]; /* A^2 s a leg and the seconds, since the host looked */
-  uint64_t heat_at;
-  world_heat_t heat;
-  float haste;                        /* the heat's clock, thermal s per virtual s */
-  float airspeed;                     /* m/s through the air: the heat flies in it */
-  thermal_sense_t seen;
-
-  world_sto_t sto;
-  uint64_t sto_at;                    /* where the chain stands, cycles */
-  float    pilot[3];                  /* the master's amplitude V and Hz, the far end's noise V */
-  bool     keepalive;                 /* PA10 */
-  bool     faultout;                  /* U11's Y: PE15, BKIN */
-} n;
-
-/* This board's node in its world, and its shaft unwrapped: the electrical angle over the
-   pole pairs, as Coaxial63100_Plant.cs turns the A1335. */
-static struct
-{
-  native_step_t  step;
-  native_shaft_t shaft;
-  int      node;
-  double   pole_pairs;
-  double   electrical;
-  double   mechanical;
-  double   speed;          /* rad/s mechanical */
-  bool     set;
-  double   degrees;
-} w;
-
-static world_afe_t afe;
+native_state_t       native_n;
+native_world_state_t native_w;
+world_afe_t          native_afe_state;
 
 /* The wiring, ADC1 = 0: board_adc.c's table as the schematic has it. */
 static const struct
@@ -165,30 +60,30 @@ uint32_t native_afe_code(uint8_t adc, uint32_t channel)
       pin = WIRED[k].pin;
     }
   }
-  afe.powered = Board_AfeOn();
-  return world_afe_code(&afe, pin);
+  native_afe_state.powered = Board_AfeOn();
+  return world_afe_code(&native_afe_state, pin);
 }
 
 /* ---- the clock and the plant -------------------------------------------------------- */
 
-static uint32_t native_cycles_per_us(void)
+uint32_t native_cycles_per_us(void)
 {
   return SystemCoreClock / 1000000U;
 }
 
 static void native_clock_to(uint64_t at)
 {
-  if (at <= n.cycles)
+  if (at <= native_n.cycles)
   {
     return;
   }
-  __atomic_store_n(&n.cycles, at, __ATOMIC_RELAXED);
+  __atomic_store_n(&native_n.cycles, at, __ATOMIC_RELAXED);
   const uint64_t us = at / native_cycles_per_us();
 
-  if (us > n.told_us)
+  if (us > native_n.told_us)
   {
-    fake_clock_step((uint32_t)(us - n.told_us));
-    n.told_us = us;
+    fake_clock_step((uint32_t)(us - native_n.told_us));
+    native_n.told_us = us;
   }
 }
 
@@ -200,21 +95,21 @@ static bool native_driven(void)
                          | TIM_CCER_CC3E | TIM_CCER_CC3NE;
 
   return ((TIM1->BDTR & TIM_BDTR_MOE) != 0U) && ((TIM1->CCER & outputs) == outputs)
-         && (afe.gate >= WORLD_STO_UVLO);
+         && (native_afe_state.gate >= WORLD_STO_UVLO);
 }
 
 /* TIM1's break: BKIN (PE15) active at BKP with BKE set sets BIF and holds MOE clear, AOE off;
    BIF clears only once BKIN has let go. */
 static void native_break(void)
 {
-  const bool active = n.faultout == ((TIM1->BDTR & TIM_BDTR_BKP) != 0U);
+  const bool active = native_n.faultout == ((TIM1->BDTR & TIM_BDTR_BKP) != 0U);
 
   if (((TIM1->BDTR & TIM_BDTR_BKE) == 0U) || !active)
   {
     return;
   }
-  n.sr |= TIM_SR_BIF;
-  TIM1->SR = n.sr;
+  native_n.sr |= TIM_SR_BIF;
+  TIM1->SR = native_n.sr;
   TIM1->BDTR &= ~TIM_BDTR_MOE;
 }
 
@@ -224,16 +119,16 @@ static uint32_t native_sto_dma_edges(uint64_t elapsed)
   if (((TIM7->CR1 & TIM_CR1_CEN) == 0U) || ((TIM7->DIER & TIM_DIER_UDE) == 0U)
       || ((DMA1_Stream2->CR & DMA_SxCR_EN) == 0U) || (DMA1_Stream2->NDTR == 0U))
   {
-    n.sto_dma_rem = 0U;
+    native_n.sto_dma_rem = 0U;
     return 0U;
   }
   const uint64_t per = (uint64_t)(TIM7->ARR + 1U) * (uint64_t)(TIM7->PSC + 1U) * NATIVE_TICK_CYCLES;
-  const uint64_t tot = elapsed + n.sto_dma_rem;
+  const uint64_t tot = elapsed + native_n.sto_dma_rem;
   const uint64_t want = (per > 0U) ? (tot / per) : 0U;
   const uint32_t ndtr = DMA1_Stream2->NDTR;
   const uint32_t got = (want < (uint64_t)ndtr) ? (uint32_t)want : ndtr;
 
-  n.sto_dma_rem = (got < ndtr) ? (tot - (uint64_t)got * per) : 0U;
+  native_n.sto_dma_rem = (got < ndtr) ? (tot - (uint64_t)got * per) : 0U;
   DMA1_Stream2->NDTR = ndtr - got;
   if (DMA1_Stream2->NDTR == 0U)
   {
@@ -244,46 +139,46 @@ static uint32_t native_sto_dma_edges(uint64_t elapsed)
 
 /* The chain on to the clock, PA10 as it stands: Cinj, Clevel and +15V7 into the front end,
    FAULTOUT onto PE15 and the break. */
-static void native_sto_to(void)
+void native_sto_to(void)
 {
-  if (n.cycles <= n.sto_at)
+  if (native_n.cycles <= native_n.sto_at)
   {
     return;
   }
-  const uint64_t elapsed = n.cycles - n.sto_at;
+  const uint64_t elapsed = native_n.cycles - native_n.sto_at;
   const uint32_t dma_edges = native_sto_dma_edges(elapsed);
   const world_sto_in_t in =
   {
-    n.pilot[0], n.pilot[1], n.pilot[2], (float)afe.dc, native_powered(), n.keepalive,
-    dma_edges, NULL
+    native_n.pilot[0], native_n.pilot[1], native_n.pilot[2], (float)native_afe_state.dc,
+    native_powered(), native_n.keepalive, dma_edges, NULL
   };
   world_sto_out_t out;
 
-  world_sto_step(&n.sto, &in, (float)((double)elapsed / (double)SystemCoreClock), &out);
+  world_sto_step(&native_n.sto, &in, (float)((double)elapsed / (double)SystemCoreClock), &out);
   if ((dma_edges & 1U) != 0U)
   {
-    n.keepalive = !n.keepalive;
+    native_n.keepalive = !native_n.keepalive;
   }
-  n.sto_at = n.cycles;
-  afe.cinj = out.cinj;
-  afe.clevel = out.clevel;
-  afe.gate = out.vgate;
-  n.faultout = out.faultout > FAULTOUT_V;
+  native_n.sto_at = native_n.cycles;
+  native_afe_state.cinj = out.cinj;
+  native_afe_state.clevel = out.clevel;
+  native_afe_state.gate = out.vgate;
+  native_n.faultout = out.faultout > FAULTOUT_V;
   native_break();
 }
 
 void native_keepalive(bool level)
 {
-  if (level != n.keepalive)
+  if (level != native_n.keepalive)
   {
     native_sto_to();
-    n.keepalive = level;
+    native_n.keepalive = level;
   }
 }
 
 bool native_faultout(void)
 {
-  return n.faultout;
+  return native_n.faultout;
 }
 
 /* The heat's step on the duties, MOE, the legs' mean squares, the link and the shaft: the
@@ -299,77 +194,78 @@ static void native_heat(void)
   load.switching = native_driven();
   for (uint8_t leg = 0U; leg < BOARD_PWM_PHASES; leg++)
   {
-    load.duty[leg] = (float)n.active[leg] / arr;
+    load.duty[leg] = (float)native_n.active[leg] / arr;
     /* Over the seconds the squares cover: a plant step across heat steps gives each its mean. */
-    if (n.squared_s > 0.0)
+    if (native_n.squared_s > 0.0)
     {
-      n.mean_sq[leg] = (float)(n.squares[leg] / n.squared_s);
+      native_n.mean_sq[leg] = (float)(native_n.squares[leg] / native_n.squared_s);
     }
-    load.phase_sq[leg] = n.mean_sq[leg];
-    n.squares[leg] = 0.0;
+    load.phase_sq[leg] = native_n.mean_sq[leg];
+    native_n.squares[leg] = 0.0;
   }
-  n.squared_s = 0.0;
-  load.link_volts = (float)afe.dc;
+  native_n.squared_s = 0.0;
+  load.link_volts = (float)native_afe_state.dc;
   load.link_amps = -1.0f;
-  load.speed_rpm = (float)(fabs(w.speed) * 60.0 / TAU_D);
-  load.airspeed_m_s = n.airspeed;
-  world_heat_step(&n.heat, &load, dt, &n.seen);
-  afe.ntc_c = n.seen.ntc_c;
-  afe.die_c = n.seen.mcu_c;
+  load.speed_rpm = (float)(fabs(native_w.speed) * 60.0 / TAU_D);
+  load.airspeed_m_s = native_n.airspeed;
+  world_heat_step(&native_n.heat, &load, dt, &native_n.seen);
+  native_afe_state.ntc_c = native_n.seen.ntc_c;
+  native_afe_state.die_c = native_n.seen.mcu_c;
 }
 
 /* The plant on to `at` on the compares in force, the front end's inputs after it. */
 static void native_plant_to(uint64_t at)
 {
-  if (at <= n.plant_at)
+  if (at <= native_n.plant_at)
   {
     return;
   }
-  const float ts = (float)(at - n.plant_at) / (float)SystemCoreClock;
+  const float ts = (float)(at - native_n.plant_at) / (float)SystemCoreClock;
   const float arr = (float)((TIM1->ARR != 0U) ? TIM1->ARR : 1U);
   float got[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
 
   if (native_body_is_attached())
   {
-    native_body_step((float)n.active[0] / arr, (float)n.active[1] / arr,
-                     (float)n.active[2] / arr, native_driven(), ts, got);
+    native_body_step((float)native_n.active[0] / arr, (float)native_n.active[1] / arr,
+                     (float)native_n.active[2] / arr, native_driven(), ts, got);
   }
-  else if (w.step != NULL)
+  else if (native_w.step != NULL)
   {
     float shaft[3];
 
-    w.step(w.node, (float)n.active[0] / arr, (float)n.active[1] / arr,
-           (float)n.active[2] / arr, native_driven() ? 1 : 0, ts, got);
-    w.shaft(w.node, shaft);
-    double turned = (double)shaft[0] - w.electrical;
+    native_w.step(native_w.node, (float)native_n.active[0] / arr, (float)native_n.active[1] / arr,
+                  (float)native_n.active[2] / arr, native_driven() ? 1 : 0, ts, got);
+    native_w.shaft(native_w.node, shaft);
+    double turned = (double)shaft[0] - native_w.electrical;
 
     turned -= TAU_D * floor(turned / TAU_D + 0.5);
-    w.electrical = (double)shaft[0];
-    w.mechanical += turned / w.pole_pairs;
-    w.speed = (double)shaft[1];
+    native_w.electrical = (double)shaft[0];
+    native_w.mechanical += turned / native_w.pole_pairs;
+    native_w.speed = (double)shaft[1];
   }
   for (uint8_t leg = 0U; leg < BOARD_PWM_PHASES; leg++)
   {
-    afe.amps[leg] = got[leg];
-    n.squares[leg] += (double)got[leg] * (double)got[leg] * (double)ts;
+    native_afe_state.amps[leg] = got[leg];
+    native_n.squares[leg] += (double)got[leg] * (double)got[leg] * (double)ts;
   }
-  n.squared_s += (double)ts;
+  native_n.squared_s += (double)ts;
   for (uint8_t leg = 0U; leg < BOARD_PWM_PHASES; leg++)
   {
-    n.window[leg] += (double)got[leg] * (double)got[leg] * (double)ts;
+    native_n.window[leg] += (double)got[leg] * (double)got[leg] * (double)ts;
   }
-  n.window[BOARD_PWM_PHASES] += (double)ts;
-  if (native_body_is_attached() || (w.step != NULL))
+  native_n.window[BOARD_PWM_PHASES] += (double)ts;
+  if (native_body_is_attached() || (native_w.step != NULL))
   {
-    afe.dc = got[3];
+    native_afe_state.dc = got[3];
   }
-  n.plant_at = at;
-  const uint64_t raw_step = (uint64_t)((double)SystemCoreClock / ((double)HEAT_HZ * n.haste));
+  native_n.plant_at = at;
+  const uint64_t raw_step = (uint64_t)((double)SystemCoreClock
+                                       / ((double)HEAT_HZ * native_n.haste));
   const uint64_t step = (raw_step > 0U) ? raw_step : 1U;
 
-  while ((n.plant_at - n.heat_at) >= step)
+  while ((native_n.plant_at - native_n.heat_at) >= step)
   {
-    n.heat_at += step;
+    native_n.heat_at += step;
     native_heat();
   }
 }
@@ -378,10 +274,10 @@ static void native_plant_to(uint64_t at)
 
 /* SR's flags are rc_w0: a write of 0 clears one, of 1 leaves it - `SR = ~UIF` clears UIF;
    the break then as BKIN stands. */
-static void native_reconcile(void)
+void native_reconcile(void)
 {
-  n.sr &= TIM1->SR;
-  TIM1->SR = n.sr;
+  native_n.sr &= TIM1->SR;
+  TIM1->SR = native_n.sr;
   native_break();
 }
 
@@ -390,18 +286,18 @@ static void native_update(bool overflow)
 {
   TIM1->CNT = overflow ? TIM1->ARR : 0U;
   TIM1->CR1 = overflow ? (TIM1->CR1 | TIM_CR1_DIR) : (TIM1->CR1 & ~TIM_CR1_DIR);
-  if (n.rep != 0U)
+  if (native_n.rep != 0U)
   {
-    n.rep--;
+    native_n.rep--;
     return;
   }
-  n.rep = TIM1->RCR;
-  n.active[0] = TIM1->CCR1;
-  n.active[1] = TIM1->CCR2;
-  n.active[2] = TIM1->CCR3;
+  native_n.rep = TIM1->RCR;
+  native_n.active[0] = TIM1->CCR1;
+  native_n.active[1] = TIM1->CCR2;
+  native_n.active[2] = TIM1->CCR3;
   native_reconcile();
-  n.sr |= TIM_SR_UIF;
-  TIM1->SR = n.sr;
+  native_n.sr |= TIM_SR_UIF;
+  TIM1->SR = native_n.sr;
   if ((TIM1->DIER & TIM_DIER_UIE) != 0U)
   {
     native_irq(TIM1_UP_IRQn, TIM1_UP_IRQHandler);
@@ -419,28 +315,28 @@ static void native_schedule(native_edge_t done, uint64_t at)
   switch (done)
   {
     case EDGE_UNDERFLOW:
-      n.edge = EDGE_OVERFLOW;
-      n.edge_at = at + half;
+      native_n.edge = EDGE_OVERFLOW;
+      native_n.edge_at = at + half;
       break;
     case EDGE_OVERFLOW:
-      n.over_at = at;
-      n.edge = trigger ? EDGE_TRIGGER : EDGE_UNDERFLOW;
-      n.edge_at = at + (trigger ? (uint64_t)(arr - TIM1->CCR5) * NATIVE_TICK_CYCLES : half);
+      native_n.over_at = at;
+      native_n.edge = trigger ? EDGE_TRIGGER : EDGE_UNDERFLOW;
+      native_n.edge_at = at + (trigger ? (uint64_t)(arr - TIM1->CCR5) * NATIVE_TICK_CYCLES : half);
       break;
     default:
-      n.edge = EDGE_UNDERFLOW;
-      n.edge_at = n.over_at + half;
+      native_n.edge = EDGE_UNDERFLOW;
+      native_n.edge_at = native_n.over_at + half;
       break;
   }
 }
 
 static void native_edge(void)
 {
-  const native_edge_t edge = n.edge;
-  const uint64_t at = n.edge_at;
+  const native_edge_t edge = native_n.edge;
+  const uint64_t at = native_n.edge_at;
 
   native_plant_to(at);
-  n.in_isr = true;
+  native_n.in_isr = true;
   if (edge == EDGE_TRIGGER)
   {
     native_adc_convert();
@@ -449,11 +345,11 @@ static void native_edge(void)
   {
     native_update(edge == EDGE_OVERFLOW);
   }
-  n.in_isr = false;
+  native_n.in_isr = false;
   native_schedule(edge, at);
 }
 
-static uint64_t native_cycles_per_ms(void)
+uint64_t native_cycles_per_ms(void)
 {
   return SystemCoreClock / 1000U;
 }
@@ -463,17 +359,17 @@ static void native_until(uint64_t target)
 {
   for (;;)
   {
-    const uint64_t edge = ((TIM1->CR1 & TIM_CR1_CEN) != 0U) ? n.edge_at : UINT64_MAX;
-    const uint64_t next = (edge < n.tick_at) ? edge : n.tick_at;
+    const uint64_t edge = ((TIM1->CR1 & TIM_CR1_CEN) != 0U) ? native_n.edge_at : UINT64_MAX;
+    const uint64_t next = (edge < native_n.tick_at) ? edge : native_n.tick_at;
 
     if (next > target)
     {
       break;
     }
     native_clock_to(next);
-    if (next == n.tick_at)
+    if (next == native_n.tick_at)
     {
-      n.tick_at += native_cycles_per_ms();
+      native_n.tick_at += native_cycles_per_ms();
       bno085_tick();
     }
     else
@@ -488,10 +384,10 @@ static void native_until(uint64_t target)
 
 void native_wait(uint64_t cycles)
 {
-  const uint64_t at = n.cycles + cycles;
+  const uint64_t at = native_n.cycles + cycles;
 
   native_reconcile();
-  if (n.in_isr || (native_primask != 0U))
+  if (native_n.in_isr || (native_primask != 0U))
   {
     native_clock_to(at);
     return;
@@ -502,7 +398,7 @@ void native_wait(uint64_t cycles)
 
 bool native_irq_enabled(int irq)
 {
-  return (irq >= 0) && (irq < 64) && (((n.irqs >> (unsigned)irq) & 1U) != 0U);
+  return (irq >= 0) && (irq < 64) && (((native_n.irqs >> (unsigned)irq) & 1U) != 0U);
 }
 
 void native_irq(int irq, void (*handler)(void))
@@ -511,11 +407,11 @@ void native_irq(int irq, void (*handler)(void))
   {
     return;
   }
-  const bool was = n.in_isr;
+  const bool was = native_n.in_isr;
 
-  n.in_isr = true;
+  native_n.in_isr = true;
   handler();
-  n.in_isr = was;
+  native_n.in_isr = was;
   native_reconcile();
 }
 
@@ -526,44 +422,44 @@ bool native_powered(void)
 
 double native_angle_celsius(void)
 {
-  return n.seen.afe_c;
+  return native_n.seen.afe_c;
 }
 
 /* The magnet's mechanical angle, degrees: the plant's, or as set, or an invented turn. */
 double native_shaft_degrees(void)
 {
-  if (w.set)
+  if (native_w.set)
   {
-    return w.degrees;
+    return native_w.degrees;
   }
-  if (w.step != NULL)
+  if (native_w.step != NULL)
   {
-    return w.mechanical * RAD_TO_DEG_D;
+    return native_w.mechanical * RAD_TO_DEG_D;
   }
-  return 360.0 * ((double)n.cycles / (double)SystemCoreClock) / NATIVE_TURN_S;
+  return 360.0 * ((double)native_n.cycles / (double)SystemCoreClock) / NATIVE_TURN_S;
 }
 
 uint32_t Board_Cycles(void)
 {
   native_wait(NATIVE_READ_CYCLES);
-  return (uint32_t)n.cycles;
+  return (uint32_t)native_n.cycles;
 }
 
 /* Asleep until an interrupt - SysTick's millisecond, the timer's edge where one is on - no
    further than the host's step; it runs as PRIMASK lets it. */
 void native_wfi(void)
 {
-  uint64_t at = n.tick_at;
+  uint64_t at = native_n.tick_at;
   const bool timer = (((TIM1->DIER & TIM_DIER_UIE) != 0U) && native_irq_enabled(TIM1_UP_IRQn))
                      || native_adc_armed();
 
-  if (timer && (n.edge_at < at))
+  if (timer && (native_n.edge_at < at))
   {
-    at = n.edge_at;
+    at = native_n.edge_at;
   }
-  if (n.end < at)
+  if (native_n.end < at)
   {
-    at = n.end;
+    at = native_n.end;
   }
   native_clock_to(at);
 }
@@ -571,7 +467,7 @@ void native_wfi(void)
 uint32_t HAL_GetTick(void)
 {
   native_wait(NATIVE_READ_CYCLES);
-  return (uint32_t)(n.cycles / native_cycles_per_ms());
+  return (uint32_t)(native_n.cycles / native_cycles_per_ms());
 }
 
 void HAL_Delay(uint32_t ms)
@@ -588,12 +484,12 @@ void HAL_NVIC_SetPriority(IRQn_Type irq, uint32_t preempt, uint32_t sub)
 
 void HAL_NVIC_EnableIRQ(IRQn_Type irq)
 {
-  n.irqs |= (uint64_t)1U << (unsigned)irq;
+  native_n.irqs |= (uint64_t)1U << (unsigned)irq;
 }
 
 void HAL_NVIC_DisableIRQ(IRQn_Type irq)
 {
-  n.irqs &= ~((uint64_t)1U << (unsigned)irq);
+  native_n.irqs &= ~((uint64_t)1U << (unsigned)irq);
 }
 
 /* One pass of main()'s loop, as main.c's USER CODE runs it. */
@@ -624,272 +520,14 @@ static void native_loop(void)
    every NATIVE_LOOP_US. */
 void fake_advance(uint32_t us)
 {
-  const uint64_t end = n.cycles + (uint64_t)us * native_cycles_per_us();
+  const uint64_t end = native_n.cycles + (uint64_t)us * native_cycles_per_us();
 
-  n.end = end;
+  native_n.end = end;
   do
   {
-    const uint64_t pass = n.cycles + (uint64_t)NATIVE_LOOP_US * native_cycles_per_us();
+    const uint64_t pass = native_n.cycles + (uint64_t)NATIVE_LOOP_US * native_cycles_per_us();
 
     native_until((pass < end) ? pass : end);
     native_loop();
-  } while (n.cycles < end);
-}
-
-/* ---- the host's side, through ctypes ------------------------------------------------ */
-
-/** The front end's phase transfer and spread (coaxial_63100_afe.repl), this board's errors
-    drawn from `seed`. */
-void native_afe(double volts_per_amp, double zero_volts, double gain_sigma, double zero_sigma,
-                double bus_sigma, uint32_t seed)
-{
-  world_afe_configure(&afe, volts_per_amp, zero_volts, gain_sigma, zero_sigma, bus_sigma, seed);
-}
-
-/** This board a node of a world (world/src/world_emu.c's step and shaft), its motor's pole
-    pairs to turn the shaft's electrical angle mechanical. */
-void native_world(void *step, void *shaft, int node, double pole_pairs)
-{
-  w.step = (native_step_t)step;
-  w.shaft = (native_shaft_t)shaft;
-  w.node = node;
-  w.pole_pairs = (pole_pairs > 0.0) ? pole_pairs : 1.0;
-  w.electrical = 0.0;
-  w.mechanical = 0.0;
-}
-
-/** What the three thermometers sit at in the world, C: the NTC's element, the MCU's die, the
-    A1335's - the truth a board's readings are held to. */
-void native_temperatures(double *out)
-{
-  out[0] = (double)n.seen.ntc_c;
-  out[1] = (double)n.seen.mcu_c;
-  out[2] = (double)n.seen.afe_c;
-}
-
-/** The world's A^2 s a leg and the seconds they cover since the last call: a window's mean
-    square the host divides out. */
-void native_squares(double *out)
-{
-  for (uint8_t k = 0U; k <= BOARD_PWM_PHASES; k++)
-  {
-    out[k] = n.window[k];
-    n.window[k] = 0.0;
-  }
-}
-
-/** The world's nodes, C, thermal.h's order: the truth an observer is held to. */
-void native_nodes(double *out)
-{
-  for (int i = 0; i < (int)THERMAL_NODES; i++)
-  {
-    out[i] = (double)n.heat.th.t[i];
-  }
-}
-
-/** The heat's clock, thermal s per virtual s: 1 until the rig sets the world's
-    (coaxial.model.thermal.HASTE) with the board's observer's (thermal op 13). */
-/** The world's room under this board: its ambient, C, air path and capacity scaled - a
-    situation, laid on as the stand-in lays its own. */
-void native_room(double ambient, double air, double capacity)
-{
-  world_heat_room(&n.heat, (float)ambient, (float)air, (float)capacity);
-}
-
-/** This board's heat mounted in `app`, thermal_app_t. */
-void native_application(int app)
-{
-  world_heat_application(&n.heat, (thermal_app_t)app);
-}
-
-/** The frame flown through the air at `m_s`, m/s: this board's heat's truth in it. */
-void native_airspeed(double m_s)
-{
-  n.airspeed = (float)m_s;
-}
-
-void native_haste(double haste)
-{
-  n.haste = (haste > 0.0) ? (float)haste : 1.0f;
-}
-
-/** The master's common-mode pilot on the bus: its amplifier's amplitude, V (0 none), and Hz;
-    the far end's 100 kHz common mode, V. */
-void native_pilot(double volts, double hz, double noise)
-{
-  native_sto_to();
-  n.pilot[0] = (float)volts;
-  n.pilot[1] = (float)hz;
-  n.pilot[2] = (float)noise;
-}
-
-/** The link a board without a world sits on, V: a world's plant sets its own. */
-void native_link(double volts)
-{
-  afe.dc = volts;
-}
-
-/** The magnet's angle as the host puts it, degrees, the plant's no longer. */
-void native_angle(double degrees)
-{
-  w.degrees = degrees;
-  w.set = true;
-}
-
-/* The handover slot a bootloader leaves (boot_hand_t), native_hand's; board_boot.c's reading
-   of it below - its image header takes the linker's addresses. */
-static struct
-{
-  bool    assigned;
-  uint8_t unit;
-  uint8_t position;
-  uint8_t flags;
-} h;
-
-/** What a bootloader leaves this board in the slot, before native_open: its unit, its
-    position down the limb, its flags (BOOT_FLAG_TERMINATE). */
-void native_hand(uint8_t unit, uint8_t position, uint8_t flags)
-{
-  h.assigned = true;
-  h.unit = unit;
-  h.position = position;
-  h.flags = flags;
-}
-
-void Board_BootInit(void)
-{
-  if (!h.assigned)
-  {
-    return;                          /* no bootloader assigned anything */
-  }
-  (void)modbus_map_set_unit_id(h.unit);
-  Board_SetTermination((h.flags & BOOT_FLAG_TERMINATE) != 0U);
-}
-
-board_identity_t Board_Identity(void)
-{
-  board_identity_t id;
-
-  memset(&id, 0, sizeof id);
-  id.assigned = h.assigned;
-  id.type = BOARD_BOOT_TYPE;
-  id.unit = modbus_map_unit_id();
-  id.position = h.assigned ? h.position : 0U;
-  id.flags = h.assigned ? h.flags : 0U;
-  return id;
-}
-
-/** Power on: the fake board's stack, TIM1 as CubeMX leaves it, then the board's init in
-    main()'s order. */
-void native_open(void)
-{
-  memset(&n, 0, sizeof n);
-  memset(&w, 0, sizeof w);
-  native_body_clear();
-  memset(&native_tim1, 0, sizeof native_tim1);
-  memset(&native_tim7, 0, sizeof native_tim7);
-  memset(&native_rcc, 0, sizeof native_rcc);
-  native_adc_open();
-  native_primask = 0U;
-  world_afe_init(&afe);
-  world_heat_init(&n.heat, HEAT_AMBIENT_C);
-  world_sto_init(&n.sto);
-  n.pilot[0] = PILOT_V;
-  n.pilot[1] = PILOT_HZ;
-  n.haste = 1.0f;
-  n.seen.ntc_c = n.seen.mcu_c = n.seen.afe_c = HEAT_AMBIENT_C;
-  afe.ntc_c = afe.die_c = HEAT_AMBIENT_C;
-  native_ts_cal[0] = (uint16_t)lround(world_afe_die_volts(&afe, 30.0) / afe.ref * NATIVE_FULL_CODE);
-  native_ts_cal[1] = (uint16_t)lround(world_afe_die_volts(&afe, 110.0) / afe.ref
-                                      * NATIVE_FULL_CODE);
-  n.tick_at = native_cycles_per_ms();
-  native_io_open();
-  a1335_open();
-  bno085_open();
-
-  fake_open();
-  RCC->APB2ENR = RCC_APB2ENR_TIM1EN;
-  TIM1->CR1 = TIM_CR1_CMS | TIM_CR1_ARPE;
-  TIM1->ARR = NATIVE_ARR;
-  TIM1->RCR = NATIVE_RCR;
-  TIM1->BDTR = NATIVE_DTG | TIM_BDTR_BKE;
-  n.rep = NATIVE_RCR;
-  (void)Board_PwmInit();
-  native_reconcile();
-  n.edge = EDGE_OVERFLOW;
-  n.edge_at = (uint64_t)NATIVE_ARR * NATIVE_TICK_CYCLES;
-  (void)Board_PwmSetDeadTime(Board_Cal()->deadtime_ns);
-  (void)Board_PwmSetDeadTimeSkew((int8_t)Board_Cal()->deadtime_skew);
-  Board_SyncDisarm();
-  Board_DriveInit();
-}
-
-/** `us` of the board's time. */
-void native_run(uint32_t us)
-{
-  fake_advance(us);
-}
-
-/** The board's clock on to `us` since native_open, if it stands short of it: a limb's boards
-    run to one time, none drifting by what its own reads added. */
-void native_run_to(uint64_t us)
-{
-  const uint64_t at = us * native_cycles_per_us();
-
-  if (at > n.cycles)
-  {
-    fake_advance((uint32_t)((at - n.cycles + native_cycles_per_us() - 1U)
-                            / native_cycles_per_us()));
-  }
-}
-
-/** A limb's boards - each its own copy of this library, `run_to` their native_run_to - from
-    `from` to `to` us together, `step` us at a time, in one call: a call a step held a board
-    to 21 % of real time. */
-void native_lockstep(void (*const *run_to)(uint64_t), int boards, uint64_t from, uint64_t to,
-                     uint64_t step)
-{
-  uint64_t at = from;
-
-  if (step == 0U)
-  {
-    step = (to > from) ? (to - from) : 1U;
-  }
-  while (at < to)
-  {
-    at = ((to - at) > step) ? (at + step) : to;
-    for (int k = 0; k < boards; k++)
-    {
-      run_to[k](at);
-    }
-  }
-}
-
-/** The board's clock since native_open, s. */
-double native_seconds(void)
-{
-  return (double)__atomic_load_n(&n.cycles, __ATOMIC_RELAXED) / (double)SystemCoreClock;
-}
-
-void native_body_set_motor(double pole_pairs, double vdc)
-{
-  w.pole_pairs = (pole_pairs > 0.0) ? pole_pairs : 1.0;
-  afe.dc = vdc;
-}
-
-void native_body_set_kinematics(double theta_mech, double omega_mech, double vdc)
-{
-  w.mechanical = theta_mech;
-  w.speed = omega_mech;
-  afe.dc = vdc;
-}
-
-double native_afe_v_per_a(void)
-{
-  return afe.v_per_a;
-}
-
-double native_ntc_celsius(void)
-{
-  return (double)n.seen.ntc_c;
+  } while (native_n.cycles < end);
 }

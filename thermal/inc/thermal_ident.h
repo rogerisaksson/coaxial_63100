@@ -145,6 +145,18 @@ float thermal_ident_margin(const thermal_ident_t *id, float floor);
     board's thirty-second intervals. */
 #define THERMAL_IDENT_BLIND_S 90.0f
 
+/** The slice the shadow and its sensitivities are stepped with - the core's
+    own, so the two integrate alike. */
+#define IDENT_DT_SLICE 0.25f
+
+/** Finite-difference steps: on a temperature, the largest perturbation any
+    node takes in kelvin - the sensitivity vector is scaled to it, so a
+    vector grown to tens of kelvin per unit is not probed tens of kelvin out
+    where the air path bends; on a scale, a fraction of it. */
+#define IDENT_EPS_T 0.5f
+#define IDENT_EPS_S 0.02f
+#define IDENT_EPS_AMB 0.5f
+
 #ifdef __cplusplus
 }
 #endif

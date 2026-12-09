@@ -42,12 +42,13 @@ from tools.emu.protocol_emulator import BODIES
 
 SOURCES = fakeboard.SOURCES + [
     os.path.join(REPO, 'board', 'src', name)
-    for name in ('board_pwm.c', 'board_sync.c', 'board_adc.c', 'board_io.c', 'board_power.c',
+    for name in ('board_pwm.c', 'board_pwm_dt.c', 'board_sync.c', 'board_adc.c',
+                 'board_adc_burst.c', 'board_io.c', 'board_power.c',
                  'board_sto.c', 'board_angle.c', 'board_imu.c', 'board_drive.c', 'board_ctrl.c',
                  'board_log.c')] + [
     os.path.join(REPO, 'board', 'native', name)
-    for name in ('native.c', 'native_adc.c', 'native_io.c', 'native_a1335.c', 'native_bno085.c',
-                 'native_body.c')] + [
+    for name in ('native.c', 'native_host.c', 'native_adc.c', 'native_io.c', 'native_a1335.c',
+                 'native_bno085.c', 'native_body.c')] + [
     os.path.join(REPO, 'world', 'src', name)
     for name in ('world_heat.c', 'world_sto.c', 'world_parts.c', 'world_bno085.c')]
 

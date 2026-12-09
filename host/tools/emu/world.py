@@ -41,7 +41,8 @@ SOURCES = [os.path.join(REPO, 'world', 'src', name)
     for name in ('drive.c', 'drive_math.c', 'drive_model.c', 'drive_observer.c',
                  'drive_thermal.c')] + [
     os.path.join(REPO, 'thermal', 'src', name)
-    for name in ('thermal.c', 'thermal_ident.c', 'thermal_app.c')]
+    for name in ('thermal.c', 'thermal_power.c', 'thermal_ident.c',
+                 'thermal_ident_shadow.c', 'thermal_app.c')]
 INCLUDES = [os.path.join(REPO, part) for part in ('world/inc', 'drive/inc', 'thermal/inc', 'comms/inc')]
 
 #: world.h's enums by the names the files use.

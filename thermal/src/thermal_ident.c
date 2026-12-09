@@ -1,23 +1,12 @@
-/** thermal_ident.c - Identification: shadow model, finite-difference sensitivities, RLS. */
-#include "thermal_ident.h"
+/** thermal_ident.c - Identification: recursive least-squares, covariance judgement and doubt. */
+#include "thermal_ident_internal.h"
 
 #include <math.h>
+#include <stddef.h>
 #include <string.h>
 #ifdef THERMAL_IDENT_TRACE
 #include <stdio.h>
 #endif
-
-/** The slice the shadow and its sensitivities are stepped with - the core's
-    own, so the two integrate alike. */
-#define IDENT_DT_SLICE 0.25f
-
-/** Finite-difference steps: on a temperature, the largest perturbation any
-    node takes in kelvin - the sensitivity vector is scaled to it, so a
-    vector grown to tens of kelvin per unit is not probed tens of kelvin out
-    where the air path bends; on a scale, a fraction of it. */
-#define IDENT_EPS_T 0.5f
-#define IDENT_EPS_S 0.02f
-#define IDENT_EPS_AMB 0.5f
 
 /** What the scales start out believed to, one sigma each: the air path and
     the spread are the ones a situation or a layout can double, the
@@ -99,10 +88,6 @@ static const float VAR_MAX[THERMAL_IDENT_PARAMS] = { 1.0f, 1.0f, 1.0f, 1.0f,
 #define IDENT_RATIO_UNCERTAIN  3.0f
 #define IDENT_STABLE_RUNS      5U
 
-/** Scratch for the finite differences: the observer is single-threaded and a
-    thermal_t is too big to put on the main loop's stack nine times a slice. */
-static thermal_t s_probe;
-
 static void clamp_scales(thermal_ident_t *id)
 {
   for (int k = 0; k < THERMAL_IDENT_RECORD; k++)
@@ -165,227 +150,6 @@ void thermal_ident_init(thermal_ident_t *id, float ambient_c, float noise_k)
 float thermal_ident_ambient(const thermal_ident_t *id)
 {
   return (id != NULL) ? id->scale[THERMAL_IDENT_AMBIENT] : NAN;
-}
-
-/** `out` = `base` with `scale` applied - the same rule for the observer's
-    configuration and for the probes the sensitivities are taken with. */
-static void apply(const float *scale, const thermal_cfg_t *base,
-                  thermal_cfg_t *out)
-{
-  *out = *base;
-  out->board_to_ambient = base->board_to_ambient * scale[THERMAL_IDENT_AIR];
-  for (int i = 0; i < THERMAL_NODES; i++)
-  {
-    thermal_node_cfg_t *n = &out->node[i];
-
-    if (n->area_share > 0.0f)
-    {
-      n->to_ambient = base->node[i].to_ambient * scale[THERMAL_IDENT_AIR];
-      n->capacity = base->node[i].capacity * scale[THERMAL_IDENT_CAPACITY];
-    }
-  }
-  /* The sources' edges into their patches: the first ten of the table. */
-  for (int e = 0; e < 10; e++)
-  {
-    out->r_edge[e] = base->r_edge[e] * scale[THERMAL_IDENT_SPREAD];
-  }
-  out->ntc_sees = base->ntc_sees * scale[THERMAL_IDENT_NTC];
-}
-
-void thermal_ident_apply(const thermal_ident_t *id, const thermal_cfg_t *base,
-                         thermal_cfg_t *out)
-{
-  if ((id == NULL) || (base == NULL) || (out == NULL))
-  {
-    return;
-  }
-  apply(id->scale, base, out);
-}
-
-/** The rate of every node, K/s, at a state and configuration: the net flows
-    over the capacities. */
-static void rates(const thermal_t *th, const thermal_power_t *p,
-                  float speed_rpm, float *out)
-{
-  float net[THERMAL_NODES];
-
-  thermal_net_flows(th, p, speed_rpm, net);
-  for (int i = 0; i < THERMAL_NODES; i++)
-  {
-    const float c = th->cfg.node[i].capacity;
-
-    out[i] = (c > 0.0f) ? (net[i] / c) : 0.0f;
-  }
-}
-
-/** dS_k/dt: J S_k, the probe scaled to IDENT_EPS_T at S_k's largest
-    component so the flows stay linear, plus df/ds_k - the room nudged
-    half a kelvin, a scale by a fraction. `f0` is the shadow's rates. */
-static void sensitivity_rate(const thermal_ident_t *id,
-                             const thermal_cfg_t *base,
-                             const thermal_power_t *p, float speed_rpm,
-                             const float *f0, int k, float *ds)
-{
-  float f1[THERMAL_NODES];
-  float largest = 0.0f;
-
-  for (int i = 0; i < THERMAL_NODES; i++)
-  {
-    largest = fmaxf(largest, fabsf(id->s[k][i]));
-  }
-  const float eps = (largest > 1.0e-6f) ? (IDENT_EPS_T / largest) : 1.0f;
-
-  s_probe = id->shadow;
-  for (int i = 0; i < THERMAL_NODES; i++)
-  {
-    s_probe.t[i] += eps * id->s[k][i];
-  }
-  rates(&s_probe, p, speed_rpm, f1);
-  for (int i = 0; i < THERMAL_NODES; i++)
-  {
-    ds[i] = (f1[i] - f0[i]) / eps;
-  }
-
-  float step;
-
-  s_probe = id->shadow;
-  if (k == THERMAL_IDENT_AMBIENT)
-  {
-    s_probe.ambient += IDENT_EPS_AMB;
-    step = IDENT_EPS_AMB;
-  }
-  else
-  {
-    float nudged[THERMAL_IDENT_PARAMS];
-
-    memcpy(nudged, id->scale, sizeof(nudged));
-    nudged[k] *= (1.0f + IDENT_EPS_S);
-    apply(nudged, base, &s_probe.cfg);
-    step = IDENT_EPS_S * id->scale[k];
-  }
-  rates(&s_probe, p, speed_rpm, f1);
-  for (int i = 0; i < THERMAL_NODES; i++)
-  {
-    ds[i] += (f1[i] - f0[i]) / step;
-  }
-}
-
-/** The shadow's thermistor and its sensitivities: the element follows the
-    weighted average at the laminate's lag, and for the NTC scale the
-    target itself moves. Held at a patch (the observer's own rule, bound
-    included), the element reads that patch and so does its sensitivity. */
-static void follow_ntc(thermal_ident_t *id, float dt_s)
-{
-  thermal_t *sh = &id->shadow;
-  const float tau = sh->cfg.ntc_tau_s;
-  const float share = (tau > 0.0f) ? fminf(dt_s / tau, 1.0f) : 1.0f;
-  const float f = fminf(fmaxf(sh->cfg.ntc_sees, 0.0f), 1.0f);
-  const int held = thermal_ntc_follow(sh, dt_s);
-
-  for (int k = 0; k < THERMAL_IDENT_PARAMS; k++)
-  {
-    if (held >= 0)
-    {
-      id->s_ntc[k] = id->s[k][held];
-      continue;
-    }
-    float target = (1.0f - f) * id->s[k][THERMAL_BOARD]
-                   + f * id->s[k][THERMAL_NTC_PATCH];
-
-    if ((k == THERMAL_IDENT_NTC) && (id->scale[k] > 0.0f))
-    {
-      target += (f / id->scale[k])
-                * (sh->t[THERMAL_NTC_PATCH] - sh->t[THERMAL_BOARD]);
-    }
-    id->s_ntc[k] += (target - id->s_ntc[k]) * share;
-  }
-}
-
-/** One slice of the shadow and its sensitivities. */
-static void propagate(thermal_ident_t *id, const thermal_cfg_t *base,
-                      const thermal_power_t *p, float speed_rpm, float dt_s)
-{
-  float f0[THERMAL_NODES];
-
-  rates(&id->shadow, p, speed_rpm, f0);
-  for (int k = 0; k < THERMAL_IDENT_PARAMS; k++)
-  {
-    float ds[THERMAL_NODES];
-
-    sensitivity_rate(id, base, p, speed_rpm, f0, k, ds);
-    for (int i = 0; i < THERMAL_NODES; i++)
-    {
-      id->s[k][i] += ds[i] * dt_s;
-    }
-  }
-  for (int i = 0; i < THERMAL_NODES; i++)
-  {
-    id->shadow.t[i] += f0[i] * dt_s;
-  }
-  follow_ntc(id, dt_s);
-}
-
-/** Seat the shadow on the observer and forget the sensitivities: the next
-    innovation is a prediction error from here. */
-static void reseat(thermal_ident_t *id, const thermal_t *th,
-                   const thermal_cfg_t *base, const thermal_power_t *p,
-                   float speed_rpm, const thermal_sense_t *seen)
-{
-  float f0[THERMAL_NODES];
-
-  id->shadow = *th;
-  id->shadow.ambient = id->scale[THERMAL_IDENT_AMBIENT];   /* the room as identified */
-  apply(id->scale, base, &id->shadow.cfg);
-  rates(&id->shadow, p, speed_rpm, f0);   /* the nodes' own K/s here */
-  memset(id->s, 0, sizeof(id->s));
-  memset(id->s_ntc, 0, sizeof(id->s_ntc));
-  id->horizon_s = 0.0f;
-  for (int j = 0; j < 3; j++)
-  {
-    id->seated[j] = false;
-  }
-  if ((seen == NULL) || (p == NULL))
-  {
-    return;
-  }
-  thermal_t *sh = &id->shadow;
-
-  if (!isnan(seen->ntc_c))
-  {
-    sh->ntc = seen->ntc_c;
-    id->seated[0] = true;
-    id->seat_reading[0] = seen->ntc_c;
-  }
-  static const thermal_node_t DIES[2] = { THERMAL_MCU, THERMAL_AFE };
-  const float readings[2] = { seen->mcu_c, seen->afe_c };
-
-  for (int d = 0; d < 2; d++)
-  {
-    if (isnan(readings[d]))
-    {
-      continue;
-    }
-    const thermal_node_t node = DIES[d];
-    const int edge = thermal_sink_edge(node);
-    const float at = readings[d] - p->watt[node] * sh->cfg.node[node].rth_die;
-
-    sh->t[node] = at;
-    if (edge >= 0)
-    {
-      const thermal_node_t patch = (thermal_node_t)thermal_edge(edge).b;
-      /* The observer's own algebra for the patch under a die, lag term
-         included: node - P R + C R dT/dt (thermal.c, anchor_die). */
-      const float per_r = -p->watt[node] + sh->cfg.node[node].capacity * f0[node];
-
-      sh->t[patch] = at + per_r * sh->cfg.r_edge[edge];
-      /* The seat itself depends on the spread: the patch is placed the die's
-         watts through a scaled edge below the node, so a sample judged from
-         here already owes that much to the scale. */
-      id->s[THERMAL_IDENT_SPREAD][patch] = per_r * base->r_edge[edge];
-    }
-    id->seated[1 + d] = true;
-    id->seat_reading[1 + d] = readings[d];
-  }
 }
 
 /** One recursive least-squares update on one thermometer's innovation. */
@@ -553,19 +317,6 @@ static void judge(thermal_ident_t *id)
   }
 }
 
-/* The shadow forward over dt_s, in the core's own slices. */
-static void advance(thermal_ident_t *id, const thermal_cfg_t *base,
-                    const thermal_power_t *p, float speed, float dt_s)
-{
-  for (float left = dt_s; left > 0.0f;)
-  {
-    const float slice = (left > IDENT_DT_SLICE) ? IDENT_DT_SLICE : left;
-
-    propagate(id, base, p, speed, slice);
-    left -= slice;
-  }
-}
-
 /* How far any seated thermometer has moved since its seat. */
 static float stirred(const thermal_ident_t *id, const float *readings)
 {
@@ -686,12 +437,12 @@ bool thermal_ident_step(thermal_ident_t *id, const thermal_t *th,
 
   if (!id->primed)
   {
-    reseat(id, th, base, p, speed, seen);
+    thermal_ident_reseat(id, th, base, p, speed, seen);
     id->primed = true;
     return false;
   }
 
-  advance(id, base, p, speed, dt_s);
+  thermal_ident_advance(id, base, p, speed, dt_s);
   id->horizon_s += dt_s;
   id->since_sample_s += dt_s;
 
@@ -714,7 +465,7 @@ bool thermal_ident_step(thermal_ident_t *id, const thermal_t *th,
        thermometers from a state ten minutes of the wrong scales made, and
        what it still carries in the nodes they do not reach is the state's
        error. */
-    reseat(id, th, base, p, speed, NULL);
+    thermal_ident_reseat(id, th, base, p, speed, NULL);
     id->settle_left = IDENT_SETTLE_SAMPLES;
     return false;
   }
@@ -723,7 +474,7 @@ bool thermal_ident_step(thermal_ident_t *id, const thermal_t *th,
       && (id->horizon_s >= THERMAL_IDENT_MIN_HORIZON_S))
   {
     id->settle_left--;
-    reseat(id, th, base, p, speed, seen);
+    thermal_ident_reseat(id, th, base, p, speed, seen);
     return false;
   }
 
@@ -731,13 +482,13 @@ bool thermal_ident_step(thermal_ident_t *id, const thermal_t *th,
   {
     const bool moved = learn(id, p, seen);
 
-    reseat(id, th, base, p, speed, seen);
+    thermal_ident_reseat(id, th, base, p, speed, seen);
     return moved;
   }
 
   if (id->horizon_s >= THERMAL_IDENT_MAX_HORIZON_S)
   {
-    reseat(id, th, base, p, speed, NULL);   /* nothing was read at this seat */
+    thermal_ident_reseat(id, th, base, p, speed, NULL);   /* nothing was read at this seat */
   }
   return false;
 }

@@ -65,7 +65,6 @@ EXEMPT_PY = frozenset({
 EXEMPT_C = frozenset({
     'aero/src/aero_turn.c',
     'drive/src/drive_math.c',
-    'thermal/src/thermal.c',
     'wbc/src/wbc_blas.c',
     'wbc/src/wbc_libm.c',
     'world/src/world_sto.c',
