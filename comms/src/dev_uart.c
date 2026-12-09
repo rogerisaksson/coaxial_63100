@@ -358,6 +358,18 @@ bool dev_uart_rs485(uint8_t index)
   return (index < DEV_UART_COUNT) && s_ports[index].echoes;
 }
 
+bool dev_uart_rx_pending(void)
+{
+  for (uint8_t i = 0U; i < DEV_UART_COUNT; i++)
+  {
+    if ((s_ports[i].head != s_ports[i].tail) || s_ports[i].faulted)
+    {
+      return true;
+    }
+  }
+  return false;
+}
+
 /* The RS485 pair's runtime rate. */
 static uint32_t s_rs485_baud = DEV_UART_BAUD;
 

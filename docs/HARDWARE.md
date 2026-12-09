@@ -75,9 +75,12 @@ past TP67's 543 mV. U4 (TPS3840, VIT- 3.0 / VIT+ 3.1 V) on Cinj lets RESET go
 -> R72 330 / C71 100 nF -> charge pump into Clevel, clamped by D10 at RESET's
 0.8 Cinj; Q10A on Clevel releases U11 (FAULTOUT = PGD) at 1.55 V, trips at
 1.52 V; FAULTOUT is PE15 (BKIN) and U9's enable for +15V7.
-main() sleeps in WFI with AFE_ON low and MOE clear: the keepalive then pauses
-up to a SysTick (1 ms), past the latch's hold. AFE_ON (the interlock's read) or
-MOE keeps it pumping; a gap over ~120 us drops Clevel with PA10 held low.
+main() sleeps in WFI while MOE, DAQ and the A1335 transfer are idle: with AFE_ON
+low PA10 stays quiet; with AFE_ON up and MOE clear a non-circular TIM7 -> DMAMUX1
+-> DMA1_Stream2 burst (512 words in AXI SRAM at 200 kHz, 2.56 ms) drives
+GPIOA->BSRR without touching TIM1_CH3, re-armed by main() on each SysTick wake so
+a stalled main() stops PA10 within 2.56 ms and drops Clevel in ~130 us; with MOE
+set main() pumps PA10 directly.
 Cinj (PC1) = recovered pilot, Clevel (PB1) = integrator, both straight to the
 pin: Cinj's 3.70 V is over VDDA and reads full scale.
 The model (`world/src/world_sto.c`): released 1.54 ms after the

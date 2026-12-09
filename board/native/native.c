@@ -68,6 +68,7 @@ void fake_console_poll(void);
 #define FAULTOUT_V         1.65f
 
 TIM_TypeDef  native_tim1;
+TIM_TypeDef  native_tim7;
 RCC_TypeDef  native_rcc;
 
 uint16_t native_ts_cal[2];
@@ -94,6 +95,7 @@ static struct
   uint32_t active[BOARD_PWM_PHASES];  /* the compares' shadows */
   native_edge_t edge;             /* the next edge, and when */
   uint64_t edge_at;
+  uint64_t sto_dma_rem;
   uint64_t over_at;               /* the last overflow */
   uint64_t plant_at;              /* where the plant stands */
 
@@ -216,6 +218,30 @@ static void native_break(void)
   TIM1->BDTR &= ~TIM_BDTR_MOE;
 }
 
+/* PA10 edges retired by TIM7 -> DMA1_Stream2 over `elapsed` cycles. */
+static uint32_t native_sto_dma_edges(uint64_t elapsed)
+{
+  if (((TIM7->CR1 & TIM_CR1_CEN) == 0U) || ((TIM7->DIER & TIM_DIER_UDE) == 0U)
+      || ((DMA1_Stream2->CR & DMA_SxCR_EN) == 0U) || (DMA1_Stream2->NDTR == 0U))
+  {
+    n.sto_dma_rem = 0U;
+    return 0U;
+  }
+  const uint64_t per = (uint64_t)(TIM7->ARR + 1U) * (uint64_t)(TIM7->PSC + 1U) * NATIVE_TICK_CYCLES;
+  const uint64_t tot = elapsed + n.sto_dma_rem;
+  const uint64_t want = (per > 0U) ? (tot / per) : 0U;
+  const uint32_t ndtr = DMA1_Stream2->NDTR;
+  const uint32_t got = (want < (uint64_t)ndtr) ? (uint32_t)want : ndtr;
+
+  n.sto_dma_rem = (got < ndtr) ? (tot - (uint64_t)got * per) : 0U;
+  DMA1_Stream2->NDTR = ndtr - got;
+  if (DMA1_Stream2->NDTR == 0U)
+  {
+    DMA1_Stream2->CR &= ~DMA_SxCR_EN;
+  }
+  return got;
+}
+
 /* The chain on to the clock, PA10 as it stands: Cinj, Clevel and +15V7 into the front end,
    FAULTOUT onto PE15 and the break. */
 static void native_sto_to(void)
@@ -224,14 +250,20 @@ static void native_sto_to(void)
   {
     return;
   }
+  const uint64_t elapsed = n.cycles - n.sto_at;
+  const uint32_t dma_edges = native_sto_dma_edges(elapsed);
   const world_sto_in_t in =
   {
-    n.pilot[0], n.pilot[1], n.pilot[2], (float)afe.dc, native_powered(), n.keepalive, 0U, NULL
+    n.pilot[0], n.pilot[1], n.pilot[2], (float)afe.dc, native_powered(), n.keepalive,
+    dma_edges, NULL
   };
   world_sto_out_t out;
 
-  world_sto_step(&n.sto, &in, (float)((double)(n.cycles - n.sto_at) / (double)SystemCoreClock),
-                 &out);
+  world_sto_step(&n.sto, &in, (float)((double)elapsed / (double)SystemCoreClock), &out);
+  if ((dma_edges & 1U) != 0U)
+  {
+    n.keepalive = !n.keepalive;
+  }
   n.sto_at = n.cycles;
   afe.cinj = out.cinj;
   afe.clevel = out.clevel;
@@ -754,6 +786,7 @@ void native_open(void)
   memset(&w, 0, sizeof w);
   native_body_clear();
   memset(&native_tim1, 0, sizeof native_tim1);
+  memset(&native_tim7, 0, sizeof native_tim7);
   memset(&native_rcc, 0, sizeof native_rcc);
   native_adc_open();
   native_primask = 0U;

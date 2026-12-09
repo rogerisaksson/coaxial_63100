@@ -30,8 +30,8 @@ GPIO_TypeDef native_gpio[PORTS];
 SPI_TypeDef  native_spi2;
 SPI_TypeDef  native_spi4;
 DMA_TypeDef  native_dma1;
-DMA_Stream_TypeDef native_dma1_stream[2];
-DMAMUX_Channel_TypeDef native_dmamux1[2];
+DMA_Stream_TypeDef native_dma1_stream[3];
+DMAMUX_Channel_TypeDef native_dmamux1[3];
 
 /* CubeMX's handles for the two buses. */
 SPI_HandleTypeDef hspi2 = { SPI2, { 0U } };

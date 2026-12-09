@@ -37,8 +37,3 @@
   its first red suite, one red a run, and docs/RESULTS.md carries an old
   run's tables. DOD: `cover.py --readme` whole, docs/RESULTS.md written by
   it.
-- **The orientation page slow on Renode** (asked): with AFE_ON up main()
-  spins for the keepalive's 200 kHz edges where an idle board sleeps in
-  WFI (emulation.md); a pump off TIM1_CH3 (PA10) changes the STO chain
-  (HARDWARE.md; [bench](bench.md)'s STO chain). DOD: the page at real time
-  on Renode, Clevel on the probe as before.

@@ -7,6 +7,7 @@ errors. Reads are the board's bytes as they come.
 
     serial.serial_for_url('frames://127.0.0.1:3456', 115200)    # tools.emu in the handlers
 """
+import socket
 import struct
 import urllib.parse
 
@@ -37,6 +38,9 @@ class Serial(protocol_socket.Serial):
 
     def open(self):
         super().open()
+        sock = getattr(self, '_socket', None)
+        if sock is not None:
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         vars(self).update(CLOCKS.get(self.port, {}))
 
     def from_url(self, url):

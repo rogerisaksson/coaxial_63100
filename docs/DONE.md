@@ -224,3 +224,17 @@ the two hundred before these: [DONE_1-50](DONE_1-50.md),
     in), Python glue ~8.8-9.0 % of a pass, bit-exact sha1s over walk, bed
     and chair (test_tick, test_ported, test_borne, test_quick,
     test_vectorized, [pace](findings/pace.md)).
+44. The orientation page at real time on Renode (`board/src/board_sto.c`,
+    `board/src/board_angle.c`, `comms/src/dev_uart.c`,
+    `board/emu/Coaxial63100_TIM7.cs`, `Coaxial63100_STO.cs`, `UART_Line.cs`,
+    `RS485_Adapter.cs`, `board/native/native.c`, `tools.emu.protocol_frames`):
+    replaced the AFE-up idle main-loop spin with a finite non-circular
+    TIM7 -> DMAMUX1 -> DMA1_Stream2 -> GPIOA->BSRR burst (512 words at
+    200 kHz, 2.56 ms lease renewed each SysTick) plus lazy
+    `Coaxial63100_TIM7.cs` and `Board_StoIdle()` WFI, and replaced Renode's
+    Nagle-bound `ServerSocketTerminal` with `TCP_NODELAY` batched
+    `HostSocket`; orientation page on Renode runs at 1.000x real time
+    (100.0 rotation vectors/s, load 1.000) with Clevel 2.855-2.87 V,
+    Cinj 3.30 V, +15V7 14.9 V, ~200 k pulses/s and worst_gap 2 375 cycles
+    (test_emulator 31/31, test_native 22/22, test_native_body 5/5,
+    [emulation](findings/emulation.md)).

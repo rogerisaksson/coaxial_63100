@@ -431,9 +431,7 @@ class Limb(Emulator):
                 'mach set "node1"', 'machine LoadPlatformDescription @%s' % LIMB_REPL,
                 'sysbus.gpioPortK.adapterBus Bus "limb"']
         out += ['sysbus.gpioPortK.adapterBus BaudRate %d' % self.baud] if self.baud else []
-        out += [
-                'emulation CreateServerSocketTerminal %d "limb-host" false' % self.port,
-                'connector Connect sysbus.gpioPortK.adapterHost limb-host', 'start']
+        out += ['sysbus.gpioPortK.adapterHost Listen %d' % self.port, 'start']
         return out
 
     def bus_rate(self, baud):

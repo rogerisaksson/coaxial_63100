@@ -43,13 +43,36 @@ namespace Antmicro.Renode.Peripherals.Analog
         /// released.</summary>
         public GPIO Faultout { get; }
 
+        /// <summary>Raised at the start of each Advance() so lazy DMA keepalive models flush.</summary>
+        public event Action BeforeAdvance;
+
         public void Reset()
         {
             pin = false;
             level = false;
             started = false;
             edges = 0;
+            dmaEdges = 0;
             Show(new float[Outputs]);
+        }
+
+        /// <summary>PA10 edges delivered by TIM7 + DMA1_Stream2 since the last sync.</summary>
+        public void Pump(int count, double period)
+        {
+            if(count <= 0)
+            {
+                return;
+            }
+            if((count & 1) != 0)
+            {
+                pin = !pin;
+            }
+            if(!started)
+            {
+                return;
+            }
+            dmaEdges += count;
+            worstGap = Math.Max(worstGap, period);
         }
 
         /// <summary>PA10, KEEPALIVE: the edge's instant kept for the next step.</summary>
@@ -164,6 +187,7 @@ namespace Antmicro.Renode.Peripherals.Analog
             {
                 return;
             }
+            BeforeAdvance?.Invoke();
             if(cpu == null)
             {
                 cpu = machine.SystemBus.GetCPUs().OfType<TranslationCPU>().First();
@@ -212,6 +236,7 @@ namespace Antmicro.Renode.Peripherals.Analog
                 steppedAt = now;
                 edgeAt = now;
                 edges = 0;
+                dmaEdges = 0;
                 level = pin;
                 return;
             }
@@ -220,7 +245,12 @@ namespace Antmicro.Renode.Peripherals.Analog
             {
                 level = pin;                    // no time for the edges to have pumped
                 edges = 0;
+                dmaEdges = 0;
                 return;
+            }
+            if(dmaEdges > 0)
+            {
+                edgeAt = now;
             }
             given[0] = (float)PilotVolts;
             given[1] = (float)PilotHz;
@@ -228,10 +258,13 @@ namespace Antmicro.Renode.Peripherals.Analog
             given[3] = (float)afe.DcBusVolts;
             given[4] = afe.Powered ? 1f : 0f;
             given[5] = level ? 1f : 0f;
-            stoStep(Node, (float)dt, given, edges, edges > 0 ? at : null, pins);
+            var totalEdges = edges + dmaEdges;
+            var times = (dmaEdges == 0 && edges > 0) ? at : null;
+            stoStep(Node, (float)dt, given, totalEdges, times, pins);
             level = pin;
             steppedAt = now;
             edges = 0;
+            dmaEdges = 0;
             Show(pins);
         }
 
@@ -290,6 +323,7 @@ namespace Antmicro.Renode.Peripherals.Analog
         private readonly float[] at = new float[Edges];
         private int node;
         private int edges;
+        private int dmaEdges;
         private TranslationCPU cpu;
         private double origin;
         private ulong mainAt;

@@ -20,6 +20,7 @@ typedef struct
   volatile uint32_t SR;
   volatile uint32_t CCER;
   volatile uint32_t CNT;
+  volatile uint32_t PSC;
   volatile uint32_t ARR;
   volatile uint32_t RCR;
   volatile uint32_t CCR1;
@@ -71,6 +72,7 @@ typedef struct
 
 typedef struct
 {
+  volatile uint32_t APB1LENR;
   volatile uint32_t APB2ENR;
 } RCC_TypeDef;
 
@@ -86,16 +88,18 @@ typedef struct
 } ADC_TypeDef;
 
 extern TIM_TypeDef  native_tim1;
+extern TIM_TypeDef  native_tim7;
 extern GPIO_TypeDef native_gpio[11];
 extern RCC_TypeDef  native_rcc;
 extern ADC_TypeDef  native_adc3;
 extern SPI_TypeDef  native_spi2;
 extern SPI_TypeDef  native_spi4;
 extern DMA_TypeDef  native_dma1;
-extern DMA_Stream_TypeDef native_dma1_stream[2];
-extern DMAMUX_Channel_TypeDef native_dmamux1[2];
+extern DMA_Stream_TypeDef native_dma1_stream[3];
+extern DMAMUX_Channel_TypeDef native_dmamux1[3];
 
 #define TIM1  (&native_tim1)
+#define TIM7  (&native_tim7)
 #define GPIOA (&native_gpio[0])
 #define GPIOB (&native_gpio[1])
 #define GPIOC (&native_gpio[2])
@@ -114,13 +118,16 @@ extern DMAMUX_Channel_TypeDef native_dmamux1[2];
 #define DMA1  (&native_dma1)
 #define DMA1_Stream0 (&native_dma1_stream[0])
 #define DMA1_Stream1 (&native_dma1_stream[1])
+#define DMA1_Stream2 (&native_dma1_stream[2])
 #define DMAMUX1_Channel0 (&native_dmamux1[0])
 #define DMAMUX1_Channel1 (&native_dmamux1[1])
+#define DMAMUX1_Channel2 (&native_dmamux1[2])
 
 typedef enum
 {
   DMA1_Stream0_IRQn = 11,
-  TIM1_UP_IRQn = 25
+  TIM1_UP_IRQn = 25,
+  TIM7_IRQn = 55
 } IRQn_Type;
 
 #define TIM_CR1_CEN          (0x1UL << 0U)
@@ -130,6 +137,7 @@ typedef enum
 #define TIM_CR2_MMS2         (0xFUL << 20U)
 #define TIM_TRGO2_OC5REF     (0x8UL << 20U)
 #define TIM_DIER_UIE         (0x1UL << 0U)
+#define TIM_DIER_UDE         (0x1UL << 8U)
 #define TIM_SR_UIF           (0x1UL << 0U)
 #define TIM_SR_BIF           (0x1UL << 7U)
 #define TIM_BDTR_DTG         (0xFFUL << 0U)
@@ -142,6 +150,7 @@ typedef enum
 #define TIM_CCER_CC2NE       (0x1UL << 6U)
 #define TIM_CCER_CC3E        (0x1UL << 8U)
 #define TIM_CCER_CC3NE       (0x1UL << 10U)
+#define RCC_APB1LENR_TIM7EN  (0x1UL << 5U)
 #define RCC_APB2ENR_TIM1EN   (0x1UL << 0U)
 #define GPIO_BSRR_BR0_Pos    (16U)
 
@@ -155,6 +164,8 @@ typedef enum
 #define DMA_SxCR_TCIE        (0x1UL << 4U)
 #define DMA_SxCR_DIR_0       (0x1UL << 6U)
 #define DMA_SxCR_MINC        (0x1UL << 10U)
+#define DMA_SxCR_PSIZE_1     (0x2UL << 11U)
+#define DMA_SxCR_MSIZE_1     (0x2UL << 13U)
 #define DMA_LIFCR_CFEIF0     (0x1UL << 0U)
 #define DMA_LIFCR_CDMEIF0    (0x1UL << 2U)
 #define DMA_LIFCR_CTEIF0     (0x1UL << 3U)
@@ -165,6 +176,12 @@ typedef enum
 #define DMA_LIFCR_CTEIF1     (0x1UL << 9U)
 #define DMA_LIFCR_CHTIF1     (0x1UL << 10U)
 #define DMA_LIFCR_CTCIF1     (0x1UL << 11U)
+#define DMA_LIFCR_CFEIF2     (0x1UL << 16U)
+#define DMA_LIFCR_CDMEIF2    (0x1UL << 18U)
+#define DMA_LIFCR_CTEIF2     (0x1UL << 19U)
+#define DMA_LIFCR_CHTIF2     (0x1UL << 20U)
+#define DMA_LIFCR_CTCIF2     (0x1UL << 21U)
+#define DMA_REQUEST_TIM7_UP  70U
 #define DMA_REQUEST_SPI4_RX  83U
 #define DMA_REQUEST_SPI4_TX  84U
 

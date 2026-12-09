@@ -642,6 +642,11 @@ void Board_AngleState(board_angle_state_t *out)
   }
 }
 
+bool Board_AngleBusy(void)
+{
+  return r.step != STEP_IDLE;
+}
+
 void Board_AngleHold(void)
 {
   s.state.loop = BOARD_ANGLE_LOOP_HELD;

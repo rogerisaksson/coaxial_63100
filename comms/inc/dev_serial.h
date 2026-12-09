@@ -64,6 +64,9 @@ uint32_t dev_uart_port_baud(uint8_t index);
     main() after the record loads and before link_init(). */
 bool dev_uart_set_rs485_baud(uint32_t baud);
 
+/** True if any serial port has an unread received byte or pending error. */
+bool dev_uart_rx_pending(void);
+
 #ifdef __cplusplus
 }
 #endif

@@ -4,6 +4,9 @@
 
 using System;
 using System.Collections.Generic;
+using System.Net;
+using System.Net.Sockets;
+using System.Threading;
 using Antmicro.Migrant;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Peripherals.Timers;
@@ -11,6 +14,158 @@ using Antmicro.Renode.Time;
 
 namespace Antmicro.Renode.Peripherals.UART
 {
+    /// <summary>A TCP listener for a framed host wire with TCP_NODELAY and batched writes:
+    /// Renode's ServerSocketTerminal sends one byte per write with Nagle enabled, which on
+    /// Windows loopback stalls bytes 1..N behind a 35-200 ms delayed ACK whenever the board
+    /// runs near real time.</summary>
+    public sealed class HostSocket
+    {
+        public HostSocket(Action<byte> onByte)
+        {
+            this.onByte = onByte;
+        }
+
+        public void Listen(int port)
+        {
+            Stop();
+            closed = false;
+            listener = new TcpListener(IPAddress.Loopback, port);
+            listener.Server.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+            listener.Start(4);
+            var accept = new Thread(AcceptLoop) { IsBackground = true, Name = "HostSocket.Accept" };
+            accept.Start();
+            var writer = new Thread(WriteLoop) { IsBackground = true, Name = "HostSocket.Write" };
+            writer.Start();
+        }
+
+        public void Send(byte value)
+        {
+            lock(txLock)
+            {
+                if(stream == null)
+                {
+                    return;
+                }
+                tx.Enqueue(value);
+                Monitor.Pulse(txLock);
+            }
+        }
+
+        public void Reset()
+        {
+            lock(txLock)
+            {
+                tx.Clear();
+            }
+        }
+
+        public void Stop()
+        {
+            closed = true;
+            try { listener?.Stop(); } catch { }
+            lock(txLock)
+            {
+                try { client?.Close(); } catch { }
+                client = null;
+                stream = null;
+                tx.Clear();
+                Monitor.PulseAll(txLock);
+            }
+        }
+
+        private void AcceptLoop()
+        {
+            var buf = new byte[4096];
+            while(!closed)
+            {
+                TcpClient accepted;
+                try
+                {
+                    accepted = listener.AcceptTcpClient();
+                }
+                catch
+                {
+                    break;
+                }
+                accepted.NoDelay = true;
+                var net = accepted.GetStream();
+                lock(txLock)
+                {
+                    try { client?.Close(); } catch { }
+                    client = accepted;
+                    stream = net;
+                    tx.Clear();
+                }
+                try
+                {
+                    int n;
+                    while(!closed && (n = net.Read(buf, 0, buf.Length)) > 0)
+                    {
+                        for(var k = 0; k < n; k++)
+                        {
+                            onByte(buf[k]);
+                        }
+                    }
+                }
+                catch
+                {
+                }
+                lock(txLock)
+                {
+                    if(ReferenceEquals(client, accepted))
+                    {
+                        client = null;
+                        stream = null;
+                    }
+                }
+                try { accepted.Close(); } catch { }
+            }
+        }
+
+        private void WriteLoop()
+        {
+            var batch = new byte[1024];
+            while(!closed)
+            {
+                NetworkStream target;
+                var count = 0;
+                lock(txLock)
+                {
+                    while(!closed && (tx.Count == 0 || stream == null))
+                    {
+                        Monitor.Wait(txLock);
+                    }
+                    if(closed)
+                    {
+                        break;
+                    }
+                    target = stream;
+                    while(tx.Count > 0 && count < batch.Length)
+                    {
+                        batch[count++] = tx.Dequeue();
+                    }
+                }
+                if(count > 0 && target != null)
+                {
+                    try
+                    {
+                        target.Write(batch, 0, count);
+                    }
+                    catch
+                    {
+                    }
+                }
+            }
+        }
+
+        private readonly Action<byte> onByte;
+        private readonly object txLock = new object();
+        private readonly Queue<byte> tx = new Queue<byte>();
+        private TcpListener listener;
+        private TcpClient client;
+        private NetworkStream stream;
+        private volatile bool closed;
+    }
     /// <summary>A host's writes onto an RTU line, a frame each (tools/emu/protocol_frames.py: its
     /// length ahead of it), one character time apart at the line's baud in virtual time. A frame
     /// goes on whole once all of it has come - Renode hands a write over in pieces, one to three
@@ -174,13 +329,24 @@ namespace Antmicro.Renode.Peripherals.UART
                 var rate = rates.Rate;
                 return rate > 0 ? (uint)Math.Round(rate) : uart.BaudRate;
             }, uart.WriteChar);
+            socket = new HostSocket(WriteChar);
             // Full duplex: the UART's own bytes leave on another wire.
-            uart.CharReceived += value => CharReceived?.Invoke(value);
+            uart.CharReceived += value =>
+            {
+                socket.Send(value);
+                CharReceived?.Invoke(value);
+            };
+        }
+
+        public void Listen(int port)
+        {
+            socket.Listen(port);
         }
 
         public void Reset()
         {
             line.Reset();
+            socket.Reset();
         }
 
         public void OnGPIO(int number, bool value)
@@ -204,5 +370,6 @@ namespace Antmicro.Renode.Peripherals.UART
 
         private readonly IUART uart;
         private readonly HostLine line;
+        private readonly HostSocket socket;
     }
 }

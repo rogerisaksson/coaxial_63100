@@ -196,6 +196,18 @@ uint32_t dev_uart_port_baud(uint8_t index)
   return 115200U;
 }
 
+bool dev_uart_rx_pending(void)
+{
+  for (uint8_t i = 0U; i < DEV_UART_COUNT; i++)
+  {
+    if (s_port[i].head != s_port[i].tail)
+    {
+      return true;
+    }
+  }
+  return false;
+}
+
 /* The host's side, through ctypes. */
 
 /** The record and the stack up, the console port in binary mode, as a host's 'm' leaves it. */

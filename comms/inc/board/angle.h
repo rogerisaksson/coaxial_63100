@@ -48,6 +48,7 @@ bool Board_AngleWrite(uint8_t reg, uint8_t value);
 
 /** Advance the angle sensor's poll loop. */
 void Board_AnglePoll(void);
+bool Board_AngleBusy(void);
 void Board_AngleState(board_angle_state_t *out);
 void Board_AngleHold(void);
 void Board_AngleResume(void);

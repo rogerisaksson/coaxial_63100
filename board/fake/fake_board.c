@@ -264,6 +264,11 @@ FAKE_WEAK bool Board_AngleWrite(uint8_t reg, uint8_t value)
   return false;
 }
 
+FAKE_WEAK bool Board_AngleBusy(void)
+{
+  return false;
+}
+
 FAKE_WEAK void Board_BootStay(void)
 {
 }

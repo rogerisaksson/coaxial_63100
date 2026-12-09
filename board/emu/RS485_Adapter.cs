@@ -108,11 +108,18 @@ namespace Antmicro.Renode.Peripherals.UART
         public RS485_AdapterHost(RS485_AdapterBus bus)
         {
             this.bus = bus;
+            socket = new HostSocket(WriteChar);
             bus.Host = this;
+        }
+
+        public void Listen(int port)
+        {
+            socket.Listen(port);
         }
 
         public void Reset()
         {
+            socket.Reset();
         }
 
         public void OnGPIO(int number, bool value)
@@ -136,9 +143,11 @@ namespace Antmicro.Renode.Peripherals.UART
 
         public void FromBus(byte value)
         {
+            socket.Send(value);
             CharReceived?.Invoke(value);
         }
 
         private readonly RS485_AdapterBus bus;
+        private readonly HostSocket socket;
     }
 }

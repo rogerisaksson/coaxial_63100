@@ -128,6 +128,12 @@ timer1: Timers.Coaxial63100_TIM1 @ sysbus <0x40010000, +0x400>
     frequency: 237500000
     UpdateInterrupt -> nvic@25
 
+// TIM7 counted lazily with DMA1_Stream2 for the STO keepalive burst (Coaxial63100_TIM7.cs).
+timer7: Timers.Coaxial63100_TIM7 @ sysbus <0x40001400, +0x400>
+    dma: dma1
+    sto: sto
+    frequency: 237500000
+
 // The cycle counter without a time sync a read, at the core's clock as the RCC sets it
 // (FastDWT.cs).
 dwt: Miscellaneous.FastDWT @ sysbus 0xE0001000
