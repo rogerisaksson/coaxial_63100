@@ -376,7 +376,7 @@ def hud(title, rows):
                  padding=(0, 1), expand=True)
 
 
-def viewport(title, art, corner='', page=None):
+def viewport(title, art, corner='', page=None, now=None):
     """The drawing - ANSI text, or a Marquee laid already - centred in a heavy
     frame that owns its region; `corner` (a `Rate.label()`) over its top-left
     cells; `page` its title, the house HUD over it (Chrome), None for a drawing
@@ -384,25 +384,25 @@ def viewport(title, art, corner='', page=None):
     drawing = art if isinstance(art, Marquee) else Marquee(art, centred=True)
     if not drawing.plain and isinstance(art, str):
         drawing = Align(Marquee(art), align='center', vertical='middle')
-    return Panel(Corner(drawing, corner) if page is None else Chrome(drawing, page, corner=corner),
+    return Panel(Corner(drawing, corner) if page is None else Chrome(drawing, page, corner=corner, now=now),
                  title=Text(' %s ' % title, style='name'),
                  title_align='left', box=box.HEAVY, border_style='frame',
                  padding=(0, 1), expand=True)
 
 
 def frame_of(console, origin, title, art, boxes, keys, art_title=None,
-             under=None, dressed=True, gauges=None, wrap=False, under_rows=None):
+             under=None, dressed=True, gauges=None, wrap=False, under_rows=None, now=None):
     """The template: title band (its `gauges` a Text after the name), viewport left,
     instruments right - hidden on Tab -, key bar - on two rows `wrap`ped -, `keys` the page's
     pad (`bindings.page`): its bar, its help over it on ? (`help_panel`); `under` the drawing
     a hud, `under_rows` of it shown where it slides (`taskbar.slid`), else all; `dressed` False
     for a drawing with a HUD of its own."""
-    keys, help = bar_of(keys, time.monotonic())
+    keys, help = bar_of(keys, time.monotonic() if now is None else now)
     panel, rows = help_panel(*help, width=console.width) if help else (None, 0)
     shown = bindings.UX['column']
     if not _fills(console):
         return Group(header(title, origin, gauges),
-                     viewport(art_title or title, art),
+                     viewport(art_title or title, art, now=now),
                      *([under] if under is not None else []),
                      *(boxes if shown else ()), *([panel] if panel is not None else []), footer(keys))
 
@@ -415,7 +415,7 @@ def frame_of(console, origin, title, art, boxes, keys, art_title=None,
         keys = list(keys) + [(UP + ' ' + DOWN, 'SCROLL')]
     whole = _laid(console, under is not None)
     page = title if dressed else None
-    drawn = viewport(art_title or title, art, rate, page)
+    drawn = viewport(art_title or title, art, rate, page, now=now)
     if under is None:
         whole['art'].update(drawn)
     else:

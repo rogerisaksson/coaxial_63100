@@ -86,13 +86,14 @@ def test_a_frame_is_written_as_the_crt_lays_it(report):
 
     con_f = _con(io.StringIO(), 110, 28, themed=True)
     orig = types.SimpleNamespace(kind='sim', real=False, port='native://', label='Simulated')
+    t_pin = 100.0
     lay = stage.frame_of(con_f, orig, 'QUAD ACRO FLYING', Marquee('\n'.join('\u28ff' * 60 for _ in range(18)), centred=True),
-                         [stage.hud('TEST', [('k', 'v')])], bindings.BARE)
+                         [stage.hud('TEST', [('k', 'v')])], bindings.BARE, now=t_pin)
     fast, opts = getattr(lay, '_crt_fast', None), con_f.options.update(height=28)
-    f_rows = chrome._compose_fast(con_f, opts, fast) if fast is not None else None
+    f_rows = chrome._compose_fast(con_f, opts, fast, now=t_pin) if fast is not None else None
     s_rows = [chrome._Row(ln) for ln in con_f.render_lines(lay, opts, pad=True)]
-    norm = lambda row: re.sub(r'T\+\d\d:\d\d\.\d', 'T+XX:XX.X', ''.join(s.text for s in row.segments()))
-    same_text = f_rows is not None and len(f_rows) == len(s_rows) == 28 and all(norm(a) == norm(b) for a, b in zip(f_rows, s_rows))
+    txt = lambda row: ''.join(s.text for s in row.segments())
+    same_text = f_rows is not None and len(f_rows) == len(s_rows) == 28 and all(txt(a) == txt(b) for a, b in zip(f_rows, s_rows))
     report.check('CRT fast viewport compositor matches Rich Layout cell-for-cell', same_text)
 
 
