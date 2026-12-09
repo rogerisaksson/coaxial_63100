@@ -17,16 +17,16 @@ DROP_INK = (78, 52, 16)
 DROP_WAKE_INK = (132, 86, 22)
 DROP_CREST_INK = (198, 132, 32)
 DROP_TAG_INK = (146, 110, 44)
-WIND_INK = (40, 88, 102)
+WIND_INK = (68, 152, 174)
 HORIZON_INK = (26, 62, 70)
 RETICLE_INK = (240, 206, 82)
 
-#: Deterministic 3D airflow/speed seed points in [0, 1)^3 (golden-ratio Halton sequence, 24 particles).
+#: Deterministic 3D airflow/speed seed points in [0, 1)^3 (golden-ratio Halton sequence, 36 particles).
 _SEEDS = tuple(
     (((k * 0.61803398875) % 1.0),
      ((k * 0.32471795724 + 0.17) % 1.0),
      ((k * 0.22074408460 + 0.41) % 1.0))
-    for k in range(1, 25)
+    for k in range(1, 37)
 )
 
 
@@ -127,13 +127,13 @@ def wind_streaks(wind, clock, centre, reach, m, cam, vel=None, course=False):
     vx, vy, vz = (float(vel[0]), float(vel[1]), float(vel[2])) if vel is not None else (0.0, 0.0, 0.0)
     rx, ry, rz = wx - vx, wy - vy, wz - vz
     rel_speed = math.hypot(rx, ry, rz)
-    if rel_speed < 0.35:
+    if rel_speed < 0.30:
         return []
-    box = max(5.8, (2.30 if course else 2.55) * float(reach))
+    box = max(5.2, (2.10 if course else 2.25) * float(reach))
     half = 0.5 * box
     cx, cy, cz = float(centre[0]), max(half * 0.45, float(centre[1])), float(centre[2])
-    scale = 0.115 if course else 0.095
-    length = min(1.55 if course else 1.05, max(0.18, scale * rel_speed))
+    scale = 0.135 if course else 0.115
+    length = min(1.85 if course else 1.25, max(0.24, scale * rel_speed))
     dx, dy, dz = rx / rel_speed * length, ry / rel_speed * length, rz / rel_speed * length
     t = float(clock)
     segs = []
@@ -148,7 +148,7 @@ def wind_streaks(wind, clock, centre, reach, m, cam, vel=None, course=False):
         return []
     dots = np.zeros((cam['height'], cam['width']), bool)
     dots[ys, xs] = True
-    gain = min(1.18, (0.72 if course else 0.66) + 0.036 * rel_speed)
+    gain = min(1.26, (0.86 if course else 0.80) + 0.040 * rel_speed)
     ink = tuple(min(255, int(c * gain)) for c in WIND_INK)
     return [(dots, ink)]
 

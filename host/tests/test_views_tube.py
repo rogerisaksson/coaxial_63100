@@ -81,6 +81,25 @@ def test_a_frame_is_written_as_the_crt_lays_it(report):
                  and got == want, '%d rows, %d as wide as the screen, %d as rich drew them'
                  % (len(got), sum(len(r) == WIDTH for r in got), sum(a == b for a, b in zip(got, want))))
 
+    # Fast compositor in Crt.lines must match Rich Layout cell-for-cell on frame_of + Marquee.
+    import types
+    from terminal.ui import bindings
+    from terminal.ui.marquee import Marquee
+    con_f = Console(file=io.StringIO(), force_terminal=True, width=110, height=28,
+                    color_system='truecolor', legacy_windows=False, theme=stage.THEME, highlight=False)
+    orig = types.SimpleNamespace(kind='sim', real=False, port='native://', label='Simulated')
+    art = Marquee('\n'.join('\u28ff' * 60 for _ in range(18)), centred=True)
+    lay = stage.frame_of(con_f, orig, 'QUAD ACRO FLYING', art, [stage.hud('TEST', [('k', 'v')])], bindings.BARE)
+    fast = getattr(lay, '_crt_fast', None)
+    opts = con_f.options.update(height=28)
+    f_rows = chrome._compose_fast(con_f, opts, fast) if fast is not None else None
+    s_rows = [chrome._Row(ln) for ln in con_f.render_lines(lay, opts, pad=True)]
+    same_text = (f_rows is not None and len(f_rows) == len(s_rows) == 28 and all(
+        re.sub(r'T\+\d\d:\d\d\.\d', 'T+XX:XX.X', ''.join(s.text for s in fr.segments()))
+        == re.sub(r'T\+\d\d:\d\d\.\d', 'T+XX:XX.X', ''.join(s.text for s in sr.segments()))
+        for fr, sr in zip(f_rows, s_rows)))
+    report.check('CRT fast viewport compositor matches Rich Layout cell-for-cell', same_text)
+
 
 def test_asian_locales_and_wide_hud_alignment(report):
     """Asian OS locales pick their country's script; non-Asian locales keep Japanese katakana;
@@ -333,6 +352,10 @@ def test_nostromo_3d_reticle_overlays(report):
                                  field=grounds, shutter=0.0)
             wp_blur = wb.render(m_pan, cen1, mp1, cp1, fine, 80, 28, gate=2, line_=False,
                                 field=grounds, shutter=ws1)
+            rg0 = wb._res_cache[1] if wb._res_cache else None
+            wb.render(m_pan, cen1, mp1, cp1, fine, 80, 28, gate=2, line_=False,
+                      field=grounds, shutter=ws1)
+            rg_reused = rg0 is not None and wb._res_cache is not None and wb._res_cache[1] is rg0
             dots_still = int(wp_still[0][0].sum()) if wp_still else 0
             dots_blur = int(wp_blur[0][0].sum()) if wp_blur else 0
             # Render quad end-to-end on GPU across 2 consecutive moving frames.
@@ -343,9 +366,9 @@ def test_nostromo_3d_reticle_overlays(report):
             q_gpu1 = quadcopter.render(fast_pose, [(0.8, 220.0, 35.0, 32.0, 28.0)] * 4, 72, 24,
                                        yaw=cam_yaw + 3.5, pitch=14.0, reach=3.6, centre=cen1,
                                        colour=True, lit=lr, gate=2, field=grounds, clock=4.033)
-        report.check('GPU WorldBlur and pure 16x FSAA LitRaster render fine true-color motion blur cleanly',
-                     dots_still == 0 and dots_blur > 0 and len(q_gpu0) == 24 and len(q_gpu1) == 24,
-                     f'dots_still={dots_still} dots_blur={dots_blur}')
+        report.check('GPU WorldBlur reuses cached bind group and renders fine true-color motion blur cleanly',
+                     dots_still == 0 and dots_blur > 0 and rg_reused and len(q_gpu0) == 24 and len(q_gpu1) == 24,
+                     f'dots_still={dots_still} dots_blur={dots_blur} rg_reused={rg_reused}')
 
     # Verify 6-tuple gate specs (size + height) work cleanly without unpacking errors.
     class _TallField:

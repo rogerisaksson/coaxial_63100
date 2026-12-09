@@ -336,11 +336,12 @@ class LitRaster:
             size=(width, height, 1), format=wgpu.TextureFormat.r32float, usage=out)
         colour_t = self.device.create_texture(
             size=(width, height, 1), format=wgpu.TextureFormat.rgba8unorm, usage=out)
+        depth_v, colour_v = depth_t.create_view(), colour_t.create_view()
         if not fsaa:
             z_t = self.device.create_texture(
                 size=(width, height, 1), format=wgpu.TextureFormat.depth32float,
                 usage=wgpu.TextureUsage.RENDER_ATTACHMENT)
-            got = (depth_t, colour_t, z_t, None, None, None)
+            got = (depth_t, colour_t, z_t, None, None, None, depth_v, colour_v, z_t.create_view(), None, None)
         else:
             depth_hi = self.device.create_texture(
                 size=(width * 4, height * 4, 1), format=wgpu.TextureFormat.r32float, usage=hi)
@@ -349,10 +350,10 @@ class LitRaster:
             z_hi = self.device.create_texture(
                 size=(width * 4, height * 4, 1), format=wgpu.TextureFormat.depth32float,
                 usage=wgpu.TextureUsage.RENDER_ATTACHMENT)
+            dh_v, ch_v, zh_v = depth_hi.create_view(), colour_hi.create_view(), z_hi.create_view()
             res_group = self.device.create_bind_group(layout=self.res_layout, entries=[
-                {'binding': 0, 'resource': depth_hi.create_view()},
-                {'binding': 1, 'resource': colour_hi.create_view()}])
-            got = (depth_t, colour_t, z_hi, depth_hi, colour_hi, res_group)
+                {'binding': 0, 'resource': dh_v}, {'binding': 1, 'resource': ch_v}])
+            got = (depth_t, colour_t, z_hi, depth_hi, colour_hi, res_group, depth_v, colour_v, zh_v, dh_v, ch_v)
         self._targets[key] = got
         return got
 
@@ -402,20 +403,19 @@ class LitRaster:
                 list(centre) + [0.0], list(unit(key)) + [0.0], list(unit(fill)) + [GLOSS]])
                 .astype(np.float32))
             buffers, indices, count = self._upload([pos_c, nrm_c, uv_c, mat_c], idx_c)
-            depth_t, colour_t, z_t, depth_hi, colour_hi, res_group = self._targets_for(
-                width, height, use_fsaa)
+            (depth_t, colour_t, _z_t, _depth_hi, _colour_hi, res_group,
+             depth_v, colour_v, z_v, dh_v, ch_v) = self._targets_for(width, height, use_fsaa)
             encoder = self.device.create_command_encoder()
             clear = {'load_op': wgpu.LoadOp.clear, 'store_op': wgpu.StoreOp.store,
                      'clear_value': (0, 0, 0, 0)}
             if use_fsaa:
-                assert depth_hi is not None and colour_hi is not None and res_group is not None
-                tgt_d, tgt_c = depth_hi, colour_hi
+                assert dh_v is not None and ch_v is not None and res_group is not None
+                tgt_dv, tgt_cv = dh_v, ch_v
             else:
-                tgt_d, tgt_c = depth_t, colour_t
+                tgt_dv, tgt_cv = depth_v, colour_v
             rp = encoder.begin_render_pass(
-                color_attachments=[dict(clear, view=tgt_d.create_view()),
-                                   dict(clear, view=tgt_c.create_view())],
-                depth_stencil_attachment={'view': z_t.create_view(), 'depth_clear_value': 1.0,
+                color_attachments=[dict(clear, view=tgt_dv), dict(clear, view=tgt_cv)],
+                depth_stencil_attachment={'view': z_v, 'depth_clear_value': 1.0,
                                           'depth_load_op': wgpu.LoadOp.clear,
                                           'depth_store_op': wgpu.StoreOp.store})
             rp.set_pipeline(self.pipeline)
@@ -435,14 +435,13 @@ class LitRaster:
             if use_fsaa:
                 assert res_group is not None
                 rp_res = encoder.begin_render_pass(
-                    color_attachments=[dict(clear, view=depth_t.create_view()),
-                                       dict(clear, view=colour_t.create_view())])
+                    color_attachments=[dict(clear, view=depth_v), dict(clear, view=colour_v)])
                 rp_res.set_pipeline(self.res_pipeline)
                 rp_res.set_bind_group(0, res_group)
                 rp_res.draw(3)
                 rp_res.end()
             self.device.queue.submit([encoder.finish()])
-            self._last_resolved = (width, height, depth_t, colour_t)
+            self._last_resolved = (width, height, depth_t, colour_t, depth_v, colour_v)
             depth = _read(self.device.queue, depth_t, width, height, np.float32)
             colour = _read(self.device.queue, colour_t, width, height, np.uint8)
         return depth, colour.reshape(height, width, 4)

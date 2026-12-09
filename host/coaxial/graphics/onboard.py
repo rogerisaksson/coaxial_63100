@@ -27,13 +27,13 @@ SKY, GROUND = ((16, 40, 54), (4, 10, 20)), ((10, 26, 30), (2, 6, 8))
 #: height: further they close to a band under the horizon.
 APART = 3.0
 
-#: Pure airspeed radial streak tint and 24 deterministic 3D world-wrapped particle seeds for the gimbal.
-SPEED_INK = (96, 158, 174)
+#: Pure airspeed radial streak tint and 30 deterministic 3D world-wrapped particle seeds for the gimbal.
+SPEED_INK = (132, 202, 220)
 _SPEED_SEEDS = tuple(
     (((k * 0.61803398875) % 1.0),
      ((k * 0.32471795724 + 0.23) % 1.0),
      ((k * 0.22074408460 + 0.59) % 1.0))
-    for k in range(1, 25)
+    for k in range(1, 31)
 )
 
 
@@ -97,9 +97,9 @@ def _speed_streaks(eye, vel, m, cam, centre):
         return None, None
     from coaxial.model.blocks import numpy as np
     ex, ey, ez = float(eye[0]), float(eye[1]), float(eye[2])
-    box = 8.4
+    box = 7.6
     half = 0.5 * box
-    length = min(1.25, max(0.16, 0.085 * speed))
+    length = min(1.55, max(0.20, 0.105 * speed))
     dx, dy, dz = -vx / speed * length, -vy / speed * length, -vz / speed * length
     segs = []
     for su, sv, sw in _SPEED_SEEDS:
@@ -110,7 +110,7 @@ def _speed_streaks(eye, vel, m, cam, centre):
     ys, xs, _w, _which = scenery.strokes(np.asarray(segs, float), m, cam, centre)
     if not len(ys):
         return None, None
-    return ys, xs, min(0.56, 0.24 + 0.025 * speed)
+    return ys, xs, min(0.72, 0.34 + 0.032 * speed)
 
 
 def picture(eye, aim, gate=None, line_: object = False, field=grounds, vel=None):
@@ -119,7 +119,7 @@ def picture(eye, aim, gate=None, line_: object = False, field=grounds, vel=None)
     `gate` is the one flown to next, its line with `line_`, and pure airspeed streaks with `vel`."""
     from coaxial.model.blocks import numpy as np
     (m, centre), cam = sight(eye, aim), lens()
-    ground = air(aim[1], aim[2] if len(aim) > 2 else 0.0)
+    ground = (air(aim[1], aim[2] if len(aim) > 2 else 0.0).astype(int) & 0xFC).astype(float)
     ways = line_ if isinstance(line_, tuple) else getattr(line_, 'ways', None)
     if (ways is None or isinstance(ways, tuple)) and scenery._hashable((ways, field)):
         all_ends, pitch, inks, palette = _scene_cached(gate, bool(line_), ways, field)
@@ -131,6 +131,7 @@ def picture(eye, aim, gate=None, line_: object = False, field=grounds, vel=None)
     reach = np.concatenate([np.sqrt(cam['scale'] * max(0.0, float(eye[1])) * pitch / APART),
                             np.full(len(inks) - len(pitch), np.inf)])
     ys, xs, which, share = scenery.drawn(all_ends, m, cam, centre, reach)
+    share = np.rint(share * 16.0) * (1.0 / 16.0)
     dots = np.zeros((HIGH * DOTS_Y, WIDE * DOTS_X), bool)
     ink = ground.copy()
     # Lay subtle pure-airspeed streaks behind scenery edges so gates and terrain stay crisp.
@@ -140,7 +141,7 @@ def picture(eye, aim, gate=None, line_: object = False, field=grounds, vel=None)
         dots[sy, sx] = True
         s_rgb = np.asarray(SPEED_INK, float)
         sr, sc = sy // DOTS_Y, sx // DOTS_X
-        ink[sr, sc] = ground[sr, sc] + (s_rgb - ground[sr, sc]) * gain
+        ink[sr, sc] = ground[sr, sc] + (s_rgb - ground[sr, sc]) * (round(gain * 16.0) / 16.0)
     dots[ys, xs] = True
     rows, cols = ys // DOTS_Y, xs // DOTS_X
     ink[rows, cols] = ground[rows, cols] + (

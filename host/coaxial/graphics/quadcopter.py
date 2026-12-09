@@ -422,9 +422,10 @@ def render_craft(pose, rotors, width, height, yaw, pitch, reach, sight, base_rea
     if not world:
         return braille(depth, rgb, np.zeros(depth.shape), width, height, colour, inset,
                        props=own)
-    floor = scenery.ground(m, fine, centre)
+    floor = np.rint(scenery.ground(m, fine, centre) * 12.0) * (1.0 / 12.0)
     scenery_props = (scenery.props(m, fine, centre, gate, line_) if course_mod is None
                      else scenery.props(m, fine, centre, gate, line_, course_mod))
+    scenery_props = [(d, (c.astype(int) & 0xF0).astype(float)) for d, c in scenery_props]
     wb = gpu_motion.world_blur_for(lit)
     blur_props = (wb.render(m, centre, m_prev, c_prev, fine, width, height,
                             gate=gate, line_=line_, field=course_mod,

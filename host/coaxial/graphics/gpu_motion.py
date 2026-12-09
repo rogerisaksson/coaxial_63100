@@ -15,13 +15,13 @@ from coaxial.graphics import scenery
 from machine.aircraft import grounds
 
 #: Stratified world shutter slices accumulated on the GPU when moving.
-BLUR_SLICES = 12
+BLUR_SLICES = 16
 #: Maximum cached static scenery vertex buffers held on the GPU.
 MAX_VB_CACHE = 16
 #: Camera-cut guards, craft streak clamp (dots), and valid frame-delta bounds.
 CUT_DIST_M = 3.5
 CUT_YAW_DEG = 35.0
-MAX_CRAFT_VEL_PX = 7.5
+MAX_CRAFT_VEL_PX = 14.0
 MIN_DT_S = 0.004
 MAX_DT_S = 0.30
 
@@ -41,8 +41,10 @@ def _bits_mask():
 
 def _cell_occ(dots):
     """`(ch, cw)` bool grid True where a `2x4` Braille cell contains at least one dot."""
+    from coaxial.model.blocks import numpy as np
     h, w = dots.shape
-    return dots.reshape(h // DOTS_Y, DOTS_Y, w // DOTS_X, DOTS_X).any(axis=(1, 3))
+    u16 = np.ascontiguousarray(dots, np.bool_).view(np.uint16).reshape(h // DOTS_Y, DOTS_Y, w // DOTS_X)
+    return (u16[:, 0] | u16[:, 1] | u16[:, 2] | u16[:, 3]) != 0
 
 
 def _pack_world_vertices(gate, line_, field):
@@ -76,6 +78,7 @@ class WorldBlur:
         self._closed = False
         self._targets: dict = {}
         self._vb_cache: dict = {}
+        self._res_cache: tuple | None = None
 
         self.uniform = device.create_buffer(
             size=176, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
@@ -109,6 +112,7 @@ class WorldBlur:
         device.queue.write_texture(
             {'texture': self.noise_tex}, noise_arr.tobytes(),
             {'bytes_per_row': 64 * 4, 'rows_per_image': 64}, (64, 64, 1))
+        self._noise_v = self.noise_tex.create_view()
 
         res_mod = device.create_shader_module(code=MOTION_RESOLVE_WGSL)
         unfilt = {'sample_type': wgpu.TextureSampleType.unfilterable_float,
@@ -158,6 +162,7 @@ class WorldBlur:
         for old in self._targets.values():
             _destroy(*old)
         self._targets.clear()
+        self._res_cache = None
         att_tex = wgpu.TextureUsage.RENDER_ATTACHMENT | wgpu.TextureUsage.TEXTURE_BINDING
         acc_t = self.device.create_texture(
             size=(w_px, h_px, 1), format=wgpu.TextureFormat.rgba16float, usage=att_tex)
@@ -170,7 +175,10 @@ class WorldBlur:
         dummy_c = self.device.create_texture(
             size=(w_px, h_px, 1), format=wgpu.TextureFormat.rgba8unorm,
             usage=wgpu.TextureUsage.TEXTURE_BINDING)
-        got = self._targets[key] = (acc_t, cell_t, dummy_d, dummy_c)
+        got = self._targets[key] = (
+            acc_t, cell_t, dummy_d, dummy_c,
+            acc_t.create_view(), cell_t.create_view(), dummy_d.create_view(), dummy_c.create_view(),
+        )
         return got
 
     def close(self):
@@ -178,6 +186,7 @@ class WorldBlur:
             if self._closed:
                 return
             self._closed = True
+            self._res_cache = None
             for old in self._targets.values():
                 _destroy(*old)
             self._targets.clear()
@@ -201,13 +210,15 @@ class WorldBlur:
         with self._lock:
             if self._closed:
                 return []
-            acc_t, cell_t, dummy_d, dummy_c = self._targets_for(width, height)
+            acc_t, cell_t, dummy_d, dummy_c, acc_v, cell_v, dummy_dv, dummy_cv = self._targets_for(width, height)
             w_px, h_px = width * DOTS_X, height * DOTS_Y
-            c_depth_t, c_col_t = dummy_d, dummy_c
+            c_depth_t, c_col_t, c_depth_v, c_col_v = dummy_d, dummy_c, dummy_dv, dummy_cv
             if has_craft:
                 last = getattr(lit, '_last_resolved', None)
                 if last is not None and last[0] == w_px and last[1] == h_px:
                     c_depth_t, c_col_t = last[2], last[3]
+                    c_depth_v = last[4] if len(last) > 4 else c_depth_t.create_view()
+                    c_col_v = last[5] if len(last) > 5 else c_col_t.create_view()
                 else:
                     has_craft = False
             if not has_world and not has_craft:
@@ -236,27 +247,32 @@ class WorldBlur:
                     self.craft_u, 0,
                     np.array([vx_px, vy_px, 1.0 if has_craft else 0.0, 1.0 if has_world else 0.0],
                              np.float32))
-                res_group = self.device.create_bind_group(layout=self.res_layout, entries=[
-                    {'binding': 0, 'resource': acc_t.create_view()},
-                    {'binding': 1, 'resource': c_depth_t.create_view()},
-                    {'binding': 2, 'resource': c_col_t.create_view()},
-                    {'binding': 3, 'resource': self.noise_tex.create_view()},
-                    {'binding': 4, 'resource': {'buffer': self.craft_u, 'offset': 0, 'size': 16}}])
+                rg_key = (width, height, id(c_depth_t), id(c_col_t))
+                if self._res_cache is not None and self._res_cache[0] == rg_key:
+                    res_group = self._res_cache[1]
+                else:
+                    res_group = self.device.create_bind_group(layout=self.res_layout, entries=[
+                        {'binding': 0, 'resource': acc_v},
+                        {'binding': 1, 'resource': c_depth_v},
+                        {'binding': 2, 'resource': c_col_v},
+                        {'binding': 3, 'resource': self._noise_v},
+                        {'binding': 4, 'resource': {'buffer': self.craft_u, 'offset': 0, 'size': 16}}])
+                    self._res_cache = (rg_key, res_group)
                 enc = self.device.create_command_encoder()
                 clr = {'load_op': wgpu.LoadOp.clear, 'store_op': wgpu.StoreOp.store,
                        'clear_value': (0, 0, 0, 0)}
 
-                # Pass 1: 12-slice instanced true-color world shutter accumulation (skipped if craft-only).
-                rp1 = enc.begin_render_pass(color_attachments=[dict(clr, view=acc_t.create_view())])
+                # Pass 1: stratified instanced true-color world shutter accumulation (skipped if craft-only).
                 if has_world and vbuf is not None:
+                    rp1 = enc.begin_render_pass(color_attachments=[dict(clr, view=acc_v)])
                     rp1.set_pipeline(self.acc_pipe)
                     rp1.set_bind_group(0, self.u_group)
                     rp1.set_vertex_buffer(0, vbuf)
                     rp1.draw(vcount, BLUR_SLICES)
-                rp1.end()
+                    rp1.end()
 
                 # Pass 2: fine-scanline cell-resolution resolve for craft + world streaks.
-                rp2 = enc.begin_render_pass(color_attachments=[dict(clr, view=cell_t.create_view())])
+                rp2 = enc.begin_render_pass(color_attachments=[dict(clr, view=cell_v)])
                 rp2.set_pipeline(self.res_pipe)
                 rp2.set_bind_group(0, res_group)
                 rp2.draw(3)
@@ -322,35 +338,41 @@ def step_motion(pose, cam, m, centre, yaw: float, clock: float, gate=None):
                 rot_rate = float(np.abs(turn - prev['turn']).sum()) / dt
                 cam_speed = c_dist / dt
                 w_drive = max(
-                    max(0.0, (cam_speed - 1.2) / 7.5),
-                    max(0.0, (dyaw_s - 12.0) / 85.0),
-                    (0.75 if gate is not None else 0.45) * max(0.0, (speed - 1.8) / 8.0),
+                    max(0.0, (cam_speed - 0.65) / 5.8),
+                    max(0.0, (dyaw_s - 7.0) / 65.0),
+                    (0.85 if gate is not None else 0.55) * max(0.0, (speed - 0.9) / 6.2),
                 )
-                if w_drive >= 0.06:
-                    exposure = min(0.85, 0.45 + 0.40 * min(1.0, w_drive))
+                if w_drive >= 0.05:
+                    exposure = min(1.0, 0.58 + 0.42 * min(1.0, w_drive))
                     m_prev = m_arr + (prev['m'] - m_arr) * exposure
                     c_prev = c_arr + (prev['centre'] - c_arr) * exposure
-                    world_shutter = min(1.0, 0.45 + 0.55 * min(1.0, w_drive))
+                    world_shutter = min(1.0, 0.58 + 0.42 * min(1.0, w_drive))
 
                 c_drive = min(1.0, max(
-                    max(0.0, (speed - 1.4) / 7.2),
-                    max(0.0, (rot_rate - 0.7) / 4.0),
-                    max(0.0, (acc - 2.2) / 10.0),
-                    max(0.0, (dyaw_s - 16.0) / 85.0),
+                    max(0.0, (speed - 0.75) / 5.5),
+                    max(0.0, (rot_rate - 0.45) / 3.2),
+                    max(0.0, (acc - 1.4) / 8.5),
+                    max(0.0, (dyaw_s - 10.0) / 65.0),
                 ))
-                if c_drive >= 0.08 and cam is not None:
+                if c_drive >= 0.06 and cam is not None:
                     pts = np.asarray([at, prev['at']], float)
                     sx, sy, sw = project(pts, m_arr, cam, c_arr)
+                    dvx, dvy, mag = 0.0, 0.0, 0.0
                     if sw[0] > 0.0 and sw[1] > 0.0:
-                        # Direction from trailing pixel toward live craft (`now - prev`) so `p + v*t` samples craft.
                         dvx, dvy = float(sx[0] - sx[1]), float(sy[0] - sy[1])
                         mag = math.hypot(dvx, dvy)
-                        if 0.4 <= mag <= 24.0:
-                            scale_v = min(MAX_CRAFT_VEL_PX, max(2.2, mag * 0.85 + 2.0 * c_drive)) / mag
-                            craft_vel = (dvx * scale_v, dvy * scale_v)
-                        elif rot_rate >= 1.2:
-                            rlen = min(5.0, 1.8 + 0.8 * rot_rate)
-                            craft_vel = (rlen, 0.35 * rlen)
+                    if mag < 0.8 and speed >= 0.9:
+                        back = at - np.array([vx * dt, vy * dt, vz * dt], float)
+                        sx2, sy2, sw2 = project(np.asarray([at, back], float), m_arr, cam, c_arr)
+                        if sw2[0] > 0.0 and sw2[1] > 0.0:
+                            dvx, dvy = float(sx2[0] - sx2[1]), float(sy2[0] - sy2[1])
+                            mag = math.hypot(dvx, dvy)
+                    if 0.3 <= mag <= 28.0:
+                        scale_v = min(MAX_CRAFT_VEL_PX, max(4.2, mag * 1.15 + 4.5 * c_drive)) / mag
+                        craft_vel = (dvx * scale_v, dvy * scale_v)
+                    elif rot_rate >= 0.75:
+                        rlen = min(8.5, 3.6 + 1.5 * rot_rate)
+                        craft_vel = (rlen, 0.30 * rlen)
 
     _STATE['last'] = {
         't': t, 'm': m_arr.copy(), 'centre': c_arr.copy(), 'yaw': float(yaw),
@@ -361,10 +383,11 @@ def step_motion(pose, cam, m, centre, yaw: float, clock: float, gate=None):
 
 def mask_vacated(depth, floor, scenery_props):
     """`(ch, cw)` bool occupancy grid of live craft, live floor, and live scenery cells."""
-    occ = _cell_occ(depth > 0.0) | _cell_occ(floor > 0.02)
+    from coaxial.model.blocks import numpy as np
+    occ_px = (depth > 0.0) | (floor > 0.02)
     if scenery_props:
-        occ = occ | _cell_occ(scenery_props[0][0])
-    return occ
+        np.logical_or(occ_px, scenery_props[0][0], out=occ_px)
+    return _cell_occ(occ_px)
 
 
 def reset_motion():

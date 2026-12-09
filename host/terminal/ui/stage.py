@@ -425,12 +425,21 @@ def frame_of(console, origin, title, art, boxes, keys, art_title=None,
         whole['top'].update(drawn)
         whole['under'].update(under)
         whole['under'].size = under_rows or _rows_of(under) + 2
-    whole['hud'].update((Group(*boxes) if boxes else Text('')) if shown else rail())
-    whole['hud'].size = column()
-    whole['header'].update(header(title, origin, gauges))
+    hud_r = (Group(*boxes) if boxes else Text('')) if shown else rail()
+    hud_w = column()
+    whole['hud'].update(hud_r)
+    whole['hud'].size = hud_w
+    hdr = header(title, origin, gauges)
+    whole['header'].update(hdr)
     bar = footer(keys, console.width if wrap else 0)
-    whole['footer'].update(Group(panel, bar) if panel is not None else bar)
-    whole['footer'].size = bar.row_count + rows
+    ftr = Group(panel, bar) if panel is not None else bar
+    ftr_h = bar.row_count + rows
+    whole['footer'].update(ftr)
+    whole['footer'].size = ftr_h
+    setattr(whole, '_crt_fast', (
+        (hdr, ftr, ftr_h, hud_r, hud_w, art, art_title or title, rate, page)
+        if (under is None and isinstance(art, Marquee) and art.plain and art.centred) else None
+    ))
     return whole
 
 

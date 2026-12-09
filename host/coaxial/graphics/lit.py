@@ -374,68 +374,75 @@ def braille(depth, rgb, floor, width, height, colour=True, overlay=None, leaders
     `overlay` {(row, col): (codepoint, key)} (`callouts`)."""
     from tools.cores import raster as c_raster
     np, _k, _f, _h, _p, _bits, floor_ink, leader_ink = _const()
-    over, alone = None, None
+    over = alone = None
+    if leaders is not None:
+        leaders = leaders.copy()
     for dots, _ink, *on_top in props:
-        if on_top and on_top[0] == TINT:
+        m = on_top[0] if on_top else 0
+        if m == TINT:
             continue
-        if on_top and on_top[0] and on_top[0] != BLEND:
-            over = dots if over is None else (over | dots)
-            if on_top[0] == ALONE:
-                alone = dots if alone is None else (alone | dots)
+        if m and m != BLEND:
+            over = dots.copy() if over is None else over.__ior__(dots)
+            if m == ALONE:
+                alone = dots.copy() if alone is None else alone.__ior__(dots)
         else:
-            leaders = dots if leaders is None else (leaders | dots)
+            leaders = dots.copy() if leaders is None else leaders.__ior__(dots)
     folded = c_raster.braille_cells(depth, rgb, floor, _noise64(), over, alone, leaders,
                                     floor_ink, leader_ink, width, height)
-    if folded is None:
-        cells, hits, ink = _braille_cells_py(depth, rgb, floor, over, alone, leaders,
-                                             floor_ink, leader_ink, width, height)
-    else:
-        cells, hits, ink = folded
+    cells, hits, ink = (_braille_cells_py(depth, rgb, floor, over, alone, leaders,
+                                          floor_ink, leader_ink, width, height)
+                        if folded is None else folded)
     text = np.where(cells > 0, BRAILLE + cells.astype(int), ord(' ')).tolist()
     for (row, col), (char, _ink) in (overlay or {}).items():
         text[row][col] = char
     if not colour:
         return [''.join(map(chr, row)) for row in text]
     no_hit = hits == 0
-    pop = None
+    pop = _CACHED.setdefault('pop', np.array([bin(i).count('1') for i in range(256)], np.uint8))
     for dots, prop_ink, *on_top in props:
-        dc = dots.reshape(height, DOTS_Y, width, DOTS_X)
-        if on_top and on_top[0] == TINT:       # toward its ink by its mean over each cell, on what is lit
-            share = dc.sum(axis=(1, 3)) / float(DOTS_X * DOTS_Y) * (hits > 0)
-            ink = ink + share[..., None] * (np.asarray(prop_ink, float) - ink)
+        m = on_top[0] if on_top else 0
+        p = np.asarray(prop_ink, float)
+        if m == TINT:
+            sh = dots.reshape(height, DOTS_Y, width, DOTS_X).sum((1, 3)) / 8.0
+            nz = (sh > 0) & ~no_hit
+            if nz.any():
+                ink[nz] += sh[nz, None] * ((p[nz] if p.ndim == 3 else p) - ink[nz])
             continue
-        if on_top and on_top[0] and on_top[0] != ALONE:
-            if pop is None:
-                pop = np.unpackbits(cells[:, :, None], axis=2).sum(axis=2)
-            pn = dc.astype(int).sum(axis=(1, 3))
-            share = pn / np.maximum(pop, 1)
-            w = (np.where((pn > 0) & no_hit, np.where(ink.max(-1) > 1, np.clip(0.35 + 0.55 * share, 0, 0.88), 1), 0)
-                 if on_top[0] == BLEND else np.where(no_hit, (pn > 0).astype(float), np.minimum(1.0, share * 1.6)))
-            ink = ink + w[..., None] * (np.asarray(prop_ink, float) - ink)
+        b = np.ascontiguousarray(dots, np.bool_)
+        if m and m != ALONE:
+            u8 = b.view(np.uint8).reshape(height, DOTS_Y, width, DOTS_X)
+            pn = (u8[:, 0] + u8[:, 1] + u8[:, 2] + u8[:, 3]).sum(2)
+            nz = (pn > 0) & no_hit if m == BLEND else pn > 0
+            if nz.any():
+                sh = pn[nz] / np.maximum(pop[cells[nz]], 1)
+                w = (np.where(ink[nz].max(-1) > 1, np.clip(0.35 + 0.55 * sh, 0, 0.88), 1)
+                     if m == BLEND else np.where(no_hit[nz], 1, np.minimum(1, sh * 1.6)))
+                ink[nz] += w[:, None] * ((p[nz] if p.ndim == 3 else p) - ink[nz])
             continue
-        on = dc.any(axis=(1, 3))
-        on = on if on_top and on_top[0] else on & no_hit
-        ink = np.where(on[..., None], np.asarray(prop_ink, float), ink)
+        u = b.view(np.uint16).reshape(height, DOTS_Y, width)
+        on = (u[:, 0] | u[:, 1] | u[:, 2] | u[:, 3]) != 0
+        if not m:
+            on &= no_hit
+        if on.any():
+            ink[on] = p[on] if p.ndim == 3 else p
     ink = (ink.astype(int) // INK_STEP) * INK_STEP
     key = np.where(cells > 0, (ink[..., 0] << 16) | (ink[..., 1] << 8) | ink[..., 2], -1)
-    for (row, col), (_char, packed) in (overlay or {}).items():
-        key[row, col] = packed
-    # A blank cell takes its left neighbour's ink, not its ground.
-    left = np.maximum.accumulate(np.where(key >= 0, np.arange(width), 0), axis=1)
-    carried = np.take_along_axis(key, left, axis=1)
+    for (r, c), (_ch, pk) in (overlay or {}).items():
+        key[r, c] = pk
+    left = np.maximum.accumulate(np.where(key >= 0, np.arange(width), 0), 1)
+    carried = np.take_along_axis(key, left, 1)
     key = np.where((key < 0) & (carried >= 0), carried & 0xFFFFFF, carried)
-    # A row's runs where a cell's key differs from its left one's, found in numpy: the Python
-    # only over the runs.
-    lines, bounds, inked = [], key[:, 1:] != key[:, :-1], (key.max(axis=1) >= 0).tolist()
+    lines, bounds, inked = [], key[:, 1:] != key[:, :-1], (key.max(1) >= 0).tolist()
     for row, keys, steps, any_ink in zip(text, key.tolist(), bounds, inked):
         out, at, ground = [], 0, False
         line = ''.join(map(chr, row))
         for end in (np.flatnonzero(steps) + 1).tolist() + [width]:
-            if keys[at] >= 0:
-                out.append(_escape(keys[at]))
-                if ground and keys[at] < 1 << 24:
+            k = keys[at]
+            if k >= 0:
+                out.append(_escape(k))
+                if ground and k < 1 << 24:
                     out.append(NO_GROUND)
-                ground = keys[at] >= 1 << 24
+                ground = k >= 1 << 24
             out.append(line[at:end])
             at = end
         lines.append(''.join(out) + (ansi.RESET if any_ink else ''))

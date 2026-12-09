@@ -13,8 +13,10 @@ page draws is covered, and a piece with no room is left out whole. KANA names ea
 import functools
 import math
 import random
+import re
 import time
 
+from rich import box
 from rich.cells import cell_len
 from rich.color import Color
 from rich.segment import Segment
@@ -23,6 +25,7 @@ from rich.style import Style
 from coaxial.graphics.approach import AMBER, DATA, RED
 from machine.rig import hud_locale
 from terminal.ui import phosphor
+from terminal.ui.marquee import HAS_WIDE
 
 #: Active page HUD lettering (`{title: (name, status_tag, subtag)}`) and lock label from OS locale.
 KANA = hud_locale.pack()['pages']
@@ -76,12 +79,14 @@ BLANK = ' \u2800'
 #: A wide character's second cell in a row's cells.
 WIDE = '\0'
 _FREE3 = b'\x01\x01\x01'
+_NONBLANK = re.compile(r'[^ \u2800]+')
+_BG1 = re.compile(rb'\x01+')
 
 
 @functools.lru_cache(maxsize=4096)
 def _seg_cells(text):
     """`(width, clusters_or_None)`: `None` when every char in `text` is a single terminal cell."""
-    if hud_locale.is_single_cell(text):
+    if not text or text.isascii() or HAS_WIDE(text) is None or hud_locale.is_single_cell(text):
         return len(text), None
     items = hud_locale.clusters(text)
     if len(items) == len(text) and all(w == 1 for _g, w in items):
@@ -95,22 +100,36 @@ class _Row:
     (`text`, a wide one's second WIDE) and backgrounds (`bg`) for the blank tests, and the cells
     `put` over it, {cell: (char, style)}."""
 
-    __slots__ = ('segs', 'text', 'bg', 'put')
+    __slots__ = ('segs', 'text', 'bg', 'put', 'single')
 
     def __init__(self, line):
-        self.segs, self.put = [seg for seg in line if not seg.control], {}
-        parsed = [_seg_cells(seg.text) for seg in self.segs]
-        if all(items is None for _w, items in parsed):
-            self.text = ''.join(seg.text for seg in self.segs)
+        segs = [seg for seg in line if not seg.control]
+        self.segs, self.put = segs, {}
+        has_wide = HAS_WIDE
+        if not any(s.text and not s.text.isascii() and has_wide(s.text) is not None for s in segs):
+            self.text = ''.join(s.text for s in segs)
             self.bg, at = bytearray(len(self.text)), 0
-            for seg in self.segs:
+            for seg in segs:
                 end = at + len(seg.text)
                 if seg.style is not None and seg.style.bgcolor is not None:
                     self.bg[at:end] = b'\x01' * (end - at)
                 at = end
+            self.single = True
+            return
+        parsed = [(len(s.text), None) if (not s.text or s.text.isascii() or has_wide(s.text) is None)
+                  else _seg_cells(s.text) for s in segs]
+        if all(items is None for _w, items in parsed):
+            self.text = ''.join(s.text for s in segs)
+            self.bg, at = bytearray(len(self.text)), 0
+            for seg in segs:
+                end = at + len(seg.text)
+                if seg.style is not None and seg.style.bgcolor is not None:
+                    self.bg[at:end] = b'\x01' * (end - at)
+                at = end
+            self.single = True
             return
         chars, self.bg = [], bytearray()
-        for (_w, items), seg in zip(parsed, self.segs):
+        for (_w, items), seg in zip(parsed, segs):
             text, style = seg.text, seg.style
             back = b'\x01' if style is not None and style.bgcolor is not None else b'\x00'
             if items is None:
@@ -121,6 +140,7 @@ class _Row:
                 chars.append(g[-1] + WIDE if cw == 2 else g[-1])
                 self.bg += back * cw
         self.text = ''.join(chars)
+        self.single = False
 
     def blank(self, c):
         """Whether cell `c` shows nothing: a blank char and no background of its own."""
@@ -148,9 +168,12 @@ class _Row:
             yield from self.segs
             return
         puts, k, at = sorted(self.put), 0, 0
+        has_wide, row_single = HAS_WIDE, self.single
         for seg in self.segs:
             text, style = seg.text, seg.style
-            width, items = _seg_cells(text)
+            width, items = ((len(text), None)
+                            if (row_single or not text or text.isascii() or has_wide(text) is None)
+                            else _seg_cells(text))
             here = []
             while k < len(puts) and puts[k] < at + width:
                 here.append(puts[k])
@@ -193,7 +216,12 @@ class Chrome:
             lines = console.render_lines(self.inner, options, pad=True)
         else:
             t = time.monotonic()
-            rows = [_Row(line) for line in console.render_lines(self.inner, options, pad=True)]
+            if (getattr(self.inner, 'plain', False) and getattr(self.inner, 'centred', False)
+                    and hasattr(self.inner, 'rows')):
+                raw_lines = self.inner.rows(options)
+            else:
+                raw_lines = console.render_lines(self.inner, options, pad=True)
+            rows = [_Row(line) for line in raw_lines]
             if rows:
                 _dress(rows, self.title if self.tags else None, self.lock, t)
             lines = [list(row.segments()) for row in rows]
@@ -297,6 +325,60 @@ def _dress(rows, title, lock, t):
         _put(rows, 0, width - len(badge) - 2, badge, pal['graticule'])
 
 
+def _compose_fast(console, options, fast):
+    """Compose `stage.frame_of` directly into `_Row` objects in a single pass (zero Panel/Layout/Row re-parse)."""
+    hdr, ftr, ftr_h, hud_r, hud_w, art, art_title, corner, page = fast
+    width, height = options.max_width, options.height or console.height
+    body_h = height - 1 - ftr_h
+    vp_w = width - hud_w
+    if body_h < 3 or vp_w < 8 or hud_w < 1:
+        return None
+    t_txt = '  %s  ' % art_title
+    t_w = cell_len(t_txt)
+    if t_w > vp_w - 4:
+        return None
+    hdr_rows = [_Row(l) for l in console.render_lines(hdr, options.update(width=width, height=1), pad=True)]
+    ftr_rows = [_Row(l) for l in console.render_lines(ftr, options.update(width=width, height=ftr_h), pad=True)]
+    hud_rows = [_Row(l) for l in console.render_lines(hud_r, options.update(width=hud_w, height=body_h), pad=True)]
+    in_w, in_h = vp_w - 4, body_h - 2
+    vp_raw = art.rows(options.update(width=in_w, height=in_h))
+    v_rows = [_Row(line) for line in vp_raw]
+    if page is not None and v_rows:
+        _dress(v_rows, page, True, time.monotonic())
+    wide = cell_len(corner) if corner else 0
+    if v_rows and 0 < wide < in_w:
+        r_sty = console.get_style('rate')
+        r0 = v_rows[0]
+        if r0.single and corner.isascii():
+            for ci, ch in enumerate(corner):
+                r0.put[ci] = (ch, r_sty)
+        else:
+            cut = list(Segment.divide(list(r0.segments()), [wide, in_w]))
+            v_rows[0] = _Row([Segment(corner, r_sty)] + (cut[1] if len(cut) > 1 else []))
+    b_sty = console.get_style('frame')
+    n_sty = console.get_style('name')
+    bx = box.HEAVY.substitute(options)
+    rem = vp_w - 3 - t_w
+    top_vp = [Segment(bx.top_left + bx.top, b_sty), Segment(t_txt, n_sty),
+              Segment(bx.top * rem + bx.top_right, b_sty)]
+    bot_vp = [Segment(bx.bottom_left + bx.bottom * (vp_w - 2) + bx.bottom_right, b_sty)]
+    l_ch, r_ch = bx.mid_left + ' ', ' ' + bx.mid_right
+    l_seg, r_seg = Segment(l_ch, b_sty), Segment(r_ch, b_sty)
+    pad2 = b'\x00\x00'
+    body = [_Row(top_vp + hud_rows[0].segs)]
+    for i in range(in_h):
+        vr, hr = v_rows[i], hud_rows[i + 1]
+        m = _Row.__new__(_Row)
+        m.segs = [l_seg, *vr.segs, r_seg, *hr.segs]
+        m.text = l_ch + vr.text + r_ch + hr.text
+        m.bg = pad2 + vr.bg + pad2 + hr.bg
+        m.put = {c + 2: v for c, v in vr.put.items()} if vr.put else {}
+        m.single = vr.single and hr.single
+        body.append(m)
+    body.append(_Row(bot_vp + hud_rows[body_h - 1].segs))
+    return hdr_rows + body + ftr_rows
+
+
 class Crt:
     """`inner` on an old CRT: its snow in the blank cells, its refresh sweep under all
     that has no background of its own."""
@@ -310,12 +392,16 @@ class Crt:
         # A screen-mode Live gives no height: the screen's, as a Layout takes it. Passed
         # through on None, there was no CRT at all (42f9432).
         options = options.update(height=options.height or console.height)
-        rows = [_Row(line) for line in console.render_lines(self.inner, options, pad=True)]
+        fast = getattr(self.inner, '_crt_fast', None)
+        rows = _compose_fast(console, options, fast) if fast is not None else None
+        if rows is None:
+            rows = [_Row(line) for line in console.render_lines(self.inner, options, pad=True)]
         prof = phosphor.profile()
         if rows and rows[0].text:
             _crt(rows, time.monotonic(), prof)
+            singles = [r.single and not any(len(ch) > 1 or ch == '' for ch, _ in r.put.values()) for r in rows]
             return phosphor.grade_lines([list(row.segments()) for row in rows],
-                                        len(rows), len(rows[0].text), prof)
+                                        len(rows), len(rows[0].text), prof, singles=singles)
         return [list(row.segments()) for row in rows]
 
     def __rich_console__(self, console, options):
@@ -341,12 +427,17 @@ def _crt(rows, t, prof=None):
     for r, row in enumerate(rows):
         base = (r + 1) * stride + 1
         txt, bg, put = row.text, row.bg, row.put
-        for c in range(width):
-            cell = put.get(c)
-            is_blank = (txt[c] in BLANK and not bg[c]) if cell is None else (
-                bool(cell[0]) and cell[0] in BLANK and (cell[1] is None or cell[1].bgcolor is None))
-            if not is_blank:
-                free[base + c] = 0
+        for m in _NONBLANK.finditer(txt):
+            a, b = m.span()
+            free[base + a:base + b] = bytes(b - a)
+        if 1 in bg:
+            for m in _BG1.finditer(bg):
+                a, b = m.span()
+                free[base + a:base + b] = bytes(b - a)
+        if put:
+            for c, cell in put.items():
+                is_blank = bool(cell[0]) and cell[0] in BLANK and (cell[1] is None or cell[1].bgcolor is None)
+                free[base + c] = 1 if is_blank else 0
     # 2-frame Braille phosphor persistence strictly in blank cells (before snow/scanline).
     _TRAIL.apply(rows, t, free, stride, prof)
     rng = random.Random(int(t * NOISE_HZ))
@@ -355,9 +446,9 @@ def _crt(rows, t, prof=None):
     def clear(r, c):
         """Off any text or line by a cell: a dot beside one reads as part of it."""
         o = (r + 1) * stride + c
-        return (free[o - stride:o - stride + 3] == _FREE3
-                and free[o:o + 3] == _FREE3
-                and free[o + stride:o + stride + 3] == _FREE3)
+        return bool(free[o + 1] and free[o] and free[o + 2]
+                    and free[o - stride:o - stride + 3] == _FREE3
+                    and free[o + stride:o + stride + 3] == _FREE3)
     jolt_amp = phosphor.apply_jolt(rows, t, rng, clear, free, stride, pal)
     pulse_eff = min(1.0, pulse + 0.65 * jolt_amp)
     # The sweeping scanline: a whisper-thin 4x sub-row horizontal phosphor trace gliding down

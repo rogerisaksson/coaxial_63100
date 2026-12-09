@@ -8,6 +8,7 @@ Provides three live-switchable CRT phosphor profiles (`spinner`, `nostromo`, `am
 import functools
 import math
 import os
+import re
 import time
 
 from rich.color import Color, ColorType
@@ -15,6 +16,7 @@ from rich.segment import Segment
 from rich.style import Style
 
 from machine.rig import hud_locale
+from terminal.ui.marquee import HAS_WIDE
 
 #: Available CRT phosphor tube profiles, short bezel badges, and human labels.
 PROFILES = ('spinner', 'nostromo', 'amber')
@@ -320,37 +322,39 @@ def _decay_style(rgb: tuple, age: int, prof: str):
     return Style(color=Color.from_rgb(int(tr * gain), int(tg * gain), int(tb * gain)))
 
 
-def _record_row(nxt: dict, r: int, segs, width: int):
+_HAS_LIT_BR = re.compile(r'[\u2801-\u28ff]').search
+
+
+def _record_row(nxt: dict, r: int, segs, width: int, hot_c: dict, row_single: bool = False):
     """Scan one row's segments and record intense specular/hot Braille cells into `nxt`."""
-    at = 0
+    at, has_wide, has_br = 0, HAS_WIDE, _HAS_LIT_BR
     for seg in segs:
         text = seg.text
         if not text:
             continue
         n = len(text)
-        if n == 1:
-            oc = ord(text)
-            if 0x2801 <= oc <= 0x28FF:
-                style = seg.style
-                fg = style.color if (style is not None and style.bgcolor is None) else None
-                trip = fg.triplet if (fg is not None and fg.type == ColorType.TRUECOLOR) else None
-                if trip is not None and trip.red * 3 + trip.green * 6 + trip.blue >= 1550 and at < width:
-                    nxt[(r, at)] = (oc - 0x2800, (trip.red & 0xF0, trip.green & 0xF0, trip.blue & 0xF0), 0)
-                at += 1
-            else:
-                at += 1 if (oc < 0x0300 or 0x2500 <= oc <= 0x28FF) else hud_locale.display_width(text)
+        style = seg.style
+        if style is None:
+            at += n if (row_single or text.isascii() or has_wide(text) is None) else hud_locale.display_width(text)
+            continue
+        sid = id(style)
+        qrgb = hot_c.get(sid)
+        if qrgb is None:
+            fg = style.color if style.bgcolor is None else None
+            trip = fg.triplet if (fg is not None and fg.type == ColorType.TRUECOLOR) else None
+            qrgb = ((trip.red & 0xF0, trip.green & 0xF0, trip.blue & 0xF0)
+                    if (trip is not None and trip.red * 3 + trip.green * 6 + trip.blue >= 1550) else False)
+            hot_c[sid] = qrgb
+        if not qrgb:
+            at += n if (row_single or text.isascii() or has_wide(text) is None) else hud_locale.display_width(text)
             continue
         if text.isascii():
             at += n
             continue
-        style = seg.style
-        single = hud_locale.is_single_cell(text)
-        fg = style.color if (style is not None and style.bgcolor is None) else None
-        trip = fg.triplet if (fg is not None and fg.type == ColorType.TRUECOLOR) else None
-        if trip is None or trip.red * 3 + trip.green * 6 + trip.blue < 1550:
+        single = row_single or has_wide(text) is None or hud_locale.is_single_cell(text)
+        if has_br(text) is None:
             at += n if single else hud_locale.display_width(text)
             continue
-        qrgb = (trip.red & 0xF0, trip.green & 0xF0, trip.blue & 0xF0)
         if single:
             for ch in text:
                 oc = ord(ch)
@@ -399,10 +403,11 @@ class PhosphorTrail:
                     free[(r + 1) * stride + c + 1] = 0
                     if len(nxt) < MAX_TRAIL:
                         nxt[(r, c)] = (bits, rgb, age + 1)
+        hot_c = {}
         for r, row in enumerate(rows):
             if len(nxt) >= MAX_TRAIL:
                 break
-            _record_row(nxt, r, row.segs, width)
+            _record_row(nxt, r, row.segs, width, hot_c, getattr(row, 'single', False))
         self._cells = nxt
 
 
@@ -415,15 +420,13 @@ def _cached_grade(scache: dict, style, band: int, prof: str):
     return gs
 
 
-def grade_lines(lines: list, height: int, width: int, prof: str) -> list:
+def grade_lines(lines: list, height: int, width: int, prof: str, singles=None) -> list:
     """Apply active phosphor profile, CRT corner vignette, and bright-core bloom to `lines`."""
-    bands = vignette_bands(height, width)
-    is_spinner = prof == 'spinner'
-    default_style = Style()
-    scache = {}
-    out = []
+    bands, is_spinner, default_style, has_wide = vignette_bands(height, width), prof == 'spinner', Style(), HAS_WIDE
+    scache, s_cls, out = {}, {}, []
     for r, segs in enumerate(lines):
         vrow = bands[r] if r < height else b'\x00' * width
+        row_s = bool(singles and singles[r])
         new_segs, at = [], 0
         append = new_segs.append
         for seg in segs:
@@ -432,11 +435,7 @@ def grade_lines(lines: list, height: int, width: int, prof: str) -> list:
                 append(seg)
                 continue
             n = len(text)
-            if n == 1:
-                oc = ord(text)
-                single = oc < 0x0300 or 0x2500 <= oc <= 0x28FF or hud_locale.is_single_cell(text)
-                w = 1 if single else hud_locale.display_width(text)
-            elif text.isascii():
+            if row_s or text.isascii() or has_wide(text) is None:
                 w, single = n, True
             else:
                 single = hud_locale.is_single_cell(text)
@@ -449,16 +448,17 @@ def grade_lines(lines: list, height: int, width: int, prof: str) -> list:
                     continue
                 style = default_style
             if is_spinner:
-                fg = style.color
-                if style.bgcolor is not None or fg is None or fg.type != ColorType.TRUECOLOR or fg.triplet is None:
-                    append(seg)
-                    at += w
-                    continue
-                b0 = vrow[at] if at < width else 0
-                end = min(width, at + w)
-                b1 = vrow[end - 1] if end > at else b0
-                trip = fg.triplet
-                if b0 == 0 and b1 == 0 and trip.red < 215 and trip.green < 215 and trip.blue < 215:
+                sid = id(style)
+                cls = s_cls.get(sid)
+                if cls is None:
+                    fg = style.color
+                    if style.bgcolor is not None or fg is None or fg.type != ColorType.TRUECOLOR or fg.triplet is None:
+                        cls = 2
+                    else:
+                        tr = fg.triplet
+                        cls = 1 if (tr.red < 215 and tr.green < 215 and tr.blue < 215) else 0
+                    s_cls[sid] = cls
+                if cls == 2 or (cls == 1 and (at >= width or (vrow[at] == 0 and vrow[min(width, at + w) - 1] == 0))):
                     append(seg)
                     at += w
                     continue

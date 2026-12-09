@@ -39,6 +39,7 @@ def _slide(extra):
 #: One SGR sequence, its parameters captured; and any escape at all, for
 #: the line that carries something else.
 _SGR = re.compile(r'\x1b\[([0-9;]*)m')
+HAS_WIDE = re.compile(r'[^\x00-\x7f\u2500-\u259f\u2800-\u28ff]').search
 
 #: rich Styles by (foreground, background) Color, made once: a moving
 #: attitude frame carries ~700 runs of ~230 colours, and building a
@@ -96,7 +97,7 @@ _SGR_DONE = {}
 
 #: A list of these that would stop being a cache is a session's worth of
 #: art gone wrong; the cap only bounds it.
-SGR_KEPT = 4096
+SGR_KEPT = 8192
 
 
 def _sgr_effect(params):
@@ -141,7 +142,7 @@ def _runs_of(line):
         effect = _SGR_DONE.get(params)
         if effect is None:
             if len(_SGR_DONE) >= SGR_KEPT:
-                _SGR_DONE.clear()
+                _SGR_DONE.pop(next(iter(_SGR_DONE)))
             effect = _SGR_DONE[params] = _sgr_effect(params)
         if effect is False:
             return None
@@ -191,7 +192,8 @@ def laid(art):
                 palette.append(key)
             line.append((text, at))
         runs.append(line)
-        widths.append(cell_len(''.join(text for text, _at in got)))
+        plain = ''.join(text for text, _at in got)
+        widths.append(len(plain) if (plain.isascii() or HAS_WIDE(plain) is None) else cell_len(plain))
     return palette, runs, widths
 
 
@@ -272,14 +274,12 @@ class Marquee:
             yield from line
             yield newline
 
-    def _centred(self, options):
-        """The marquee's lines in the middle of the region, as Align(center, middle) put them: the
-        widest line's width (no more than the region's), each line padded to it, the region's excess
-        left - its half, rounded down - and right, blank lines above - half - and below."""
+    def rows(self, options):
+        """Pre-padded `list[list[Segment]]` of exact `options.max_width` x `options.height` when
+        centred and plain, bypassing redundant Rich `render_lines`/`cell_len` passes in `Chrome`."""
         width = min(self.wide, options.max_width)
         extra = self.wide - width
         at = _slide(extra) if extra > 0 else 0
-        # A line left whole keeps the width it was measured at; one cropped is measured anew.
         lines = [_cropped(line, at, width) if at or wide > width else line
                  for line, wide in zip(self.lines, self.widths)]
         wides = [wide if line is whole else sum(cell_len(seg.text) for seg in line)
@@ -290,20 +290,32 @@ class Marquee:
         right = excess - left if excess > 0 else 0
         top = bottom = 0
         if options.height is not None:
-            top = (options.height - len(lines)) // 2
-            bottom = options.height - top - len(lines)
-        blank, newline = Segment(' ' * options.max_width + '\n'), Segment.line()
-        for _ in range(top):
-            yield blank
+            top = max(0, (options.height - len(lines)) // 2)
+            bottom = max(0, options.height - top - len(lines))
+            if len(lines) > options.height:
+                lines, wides = lines[:options.height], wides[:options.height]
+        blank = [Segment(' ' * options.max_width)]
+        lseg = Segment(' ' * left) if left else None
+        rseg = Segment(' ' * right) if right else None
+        out = [list(blank) for _ in range(top)]
         for line, wide in zip(lines, wides):
-            if left:
-                yield Segment(' ' * left)
-            yield from line
+            row = []
+            if lseg is not None:
+                row.append(lseg)
+            row.extend(line)
             short = shape - wide
             if short > 0:
-                yield Segment(' ' * short)
-            if right:
-                yield Segment(' ' * right)
-            yield newline
+                row.append(Segment(' ' * short))
+            if rseg is not None:
+                row.append(rseg)
+            out.append(row)
         for _ in range(bottom):
-            yield blank
+            out.append(list(blank))
+        return out
+
+    def _centred(self, options):
+        """The marquee's lines in the middle of the region, as Align(center, middle) put them."""
+        newline = Segment.line()
+        for row in self.rows(options):
+            yield from row
+            yield newline
