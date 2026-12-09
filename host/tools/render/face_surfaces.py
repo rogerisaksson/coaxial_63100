@@ -16,13 +16,26 @@ def _recline_mm(fy):
     return 0.0 if t <= 0.0 else RECLINE * (t * t / (2.0 * RECLINE_EASE) if t < RECLINE_EASE else t - 0.5 * RECLINE_EASE)
 
 
+#: Round the keystone the forehead lies CENTRE_DIP_MM back at the midline, none by |x| CENTRE_X (the brows' screws,
+#: where robot_face_1's 3/4 camera is anchored), easing in over the nose's root (CENTRE_FROM_Y to CENTRE_FULL_Y) and
+#: out under the crown (CENTRE_TOP_Y - 15 to CENTRE_TOP_Y): robot_face_1's keystone stands no further out from its
+#: brows than its 3/4 picture shows it, while the root and the brows' inner ends by it stay.
+CENTRE_DIP_MM, CENTRE_X, CENTRE_FROM_Y, CENTRE_FULL_Y, CENTRE_TOP_Y = 2.25, 12.0, 160.0, 168.0, 200.0
+
+
+def centre_dip_mm(ax, fy):
+    """How far (mm) the forehead's middle lies back at (|x|, y): smooth from the midline out to CENTRE_X."""
+    a, s = min(abs(float(ax)) / CENTRE_X, 1.0), fc._sstep
+    return CENTRE_DIP_MM * (1.0 - a * a) ** 2 * s(CENTRE_FROM_Y, CENTRE_FULL_Y, fy) * s(CENTRE_TOP_Y, CENTRE_TOP_Y - 15.0, fy)
+
+
 def eval_cranio_z(ax, fy):
     ax, fy, s = abs(float(ax)), float(fy), fc._sstep
     z0 = fhull.eval_side_midline_z(min(206.0, max(105.0, fy)))
     rx = 52.0 - 3.2 * s(172.0, 202.0, fy)
     drop = 44.6 + 3.0 * s(166.0, 196.0, fy) + 3.2 * s(156.0, 140.0, fy)
     lat = 4.2 * s(41.0, 53.5, ax) * s(134.0, 148.0, fy) * s(185.5, 172.5, fy)
-    return z0 - drop * ((ax / rx) ** 2.16) - lat - _recline_mm(fy)
+    return z0 - drop * ((ax / rx) ** 2.16) - lat - _recline_mm(fy) - centre_dip_mm(ax, fy)
 
 
 _eval_wing_z = eval_cranio_z
