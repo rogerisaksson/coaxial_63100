@@ -23,11 +23,12 @@ class PolledSensor(Input, ABC):
                 'hold() takes the bus>' % type(self).__name__)
 
     def settled(self, seconds=SETTLED_TIMEOUT_S, poll=SETTLED_POLL_S):
-        """Wait for the poll loop to reach 'running', and say whether it did.
+        """Wait for the poll loop to reach 'running' with a reading, and say whether it did.
         """
         deadline = time.monotonic() + seconds
         while True:
-            if self.state()['loop'] == 'running':
+            state = self.state()
+            if state['loop'] == 'running' and (not self.READING or self.READING in state):
                 return True
             if time.monotonic() >= deadline:
                 return False

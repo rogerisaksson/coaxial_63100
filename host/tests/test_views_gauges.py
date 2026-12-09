@@ -403,11 +403,46 @@ def test_a_held_peak_falls_ever_faster(report):
                  'cells %s of %d changed' % (moved, len(bare)))
 
 
+def test_the_buses_refused_counts_told_apart(report):
+    """BUSES' refused row names CRC, write, and arm refusals apart on SIL and EmulatedLimb in 40 cells."""
+    import io
+    from rich.console import Console
+    from terminal.boards import EmulatedLimb
+    from terminal.ui import stage
+    from terminal.views import humanoid_column
+    emu = EmulatedLimb.__new__(EmulatedLimb)
+    emu.limb, emu.rigs, emu.arm_refused, emu.write_lost, emu.shutdown = 'left_arm', [1, 2, 3, 4], 2, 3, None
+    nom = {'fallen': False, 'doing': 'rest', 'watts': 45.0, 'turn': (1, 0, 0, 0), 'loads': (150.0, 150.0),
+           'where': (0.0, 0.9, 0.0), 'cadence': 0.0, 'phase': 0.0, 'ratio': 1.0, 'speed': 0.0,
+           'velocity': (0.0, 0.0), 'twist': (0.0, 0.0, 0.0), 'angles': {}, 'torque': {}, 'power': {}, 'temp': {},
+           'peak': {}, 'buses': {'axis': (10, 4, 100, 0)}}
+    st = {'now': nom, 'recording': None, 'recorded': None, 'shown': 'torque', 'tour': None}
+
+    def rendered(extra):
+        buf = io.StringIO()
+        c40 = Console(file=buf, width=40, theme=stage.THEME, legacy_windows=False)
+        for box in humanoid_column.boxes({**st, **extra}, nom, 'dots'):
+            c40.print(box)
+        return buf.getvalue()
+
+    sil_txt, emu_txt = rendered({}), rendered({'emu': emu})
+    emu.shutdown = 'left_arm: 4 writes lost'
+    down_txt = rendered({'emu': emu})
+    ok = (emu.faults == 5 and emu.badge(4) == 'crc 4 write 3 arm 2'
+          and 'refused crc 4 write 0 arm 0' in sil_txt
+          and 'refused crc 4 write 3 arm 2' in emu_txt
+          and 'SHUTDOWN' in down_txt
+          and all('\u2026' not in t for t in (sil_txt, emu_txt, down_txt))
+          and all(w not in emu_txt.lower() for w in ('trip', 'overcurrent', 'knock', 'lnk ')))
+    report.check('CRC, write, and arm refusals named apart on SIL and Renode within 40 cells', ok, emu.badge(4))
+
+
 ROSTER = (test_the_soa_legend_reads_the_whole_soa, test_every_gauge_shows_its_own_scale,
           test_the_dial_is_round_on_this_terminal, test_the_sweep_decays_behind_the_needle,
           test_the_face_wears_its_two_scales,
           test_the_power_face_has_its_middle_at_half_a_kilowatt,
-          test_every_frame_corner_on_the_map_is_a_right_angle, test_a_held_peak_falls_ever_faster)
+          test_every_frame_corner_on_the_map_is_a_right_angle, test_a_held_peak_falls_ever_faster,
+          test_the_buses_refused_counts_told_apart)
 
 def main(argv=None):
     """Every test, or those the command line's words name, or its --shard k/n (tools.dev.focus)."""

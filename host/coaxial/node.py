@@ -274,10 +274,12 @@ class Coaxial(Node):
 
     def __init__(self, rig, name=None):
         board = rig.board
-        world_drive = getattr(getattr(board.transport, 'serial', None), 'world_drive', None)
+        serial = getattr(board.transport, 'serial', None)
+        world_drive = getattr(serial, 'world_drive', None)
         if world_drive:
             rig.drive.configure(**world_drive(rig.origin.unit))
-            rig.drive.model.configure()
+            world_model = getattr(serial, 'world_model', None)
+            rig.drive.model.configure(**(world_model(rig.origin.unit) if world_model else {}))
         identity = board.system.version()
         i_max = rig.drive.params().get('drv_i_max')
         currents = {'id_ref': (-i_max, i_max), 'iq_ref': (-i_max, i_max)} if i_max else {}

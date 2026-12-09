@@ -17,6 +17,7 @@ import os
 import sys
 import tomllib
 
+from coaxial.model.thermal import BOARD_CAL_RISE_K
 from coaxial.simulated.values import DCBUS_V
 from tools import REPO
 from tools.cores.build import build, find_cc
@@ -32,10 +33,6 @@ AFE = 'sysbus.gpioPortB.afe'
 #: The link a board without a world sits on, V: the stand-in's. A world names its own (`link`),
 #: its motors' else.
 LINK_VOLTS = DCBUS_V
-#: The thermistor a board without a world sits at, C: passive self-heating (+10 K over 25 C
-#: ambient, thermal.c's `board_cal_rise_k`). Exact 25.00 C sits on the 10k/10k divider's mid-scale
-#: blind spot, indistinguishable from an unpowered reference.
-IDLE_NTC_C = 35.0
 
 SOURCES = [os.path.join(REPO, 'world', 'src', name)
            for name in ('world.c', 'world_emu.c', 'world_heat.c', 'world_sto.c', 'world_parts.c',
@@ -54,6 +51,9 @@ LOADS = {'free': 0, 'joint': 1, 'rotor': 2, 'wheel': 3}
 #: of the robot's body for it.
 with open(os.path.join(REPO, 'host', 'machine', 'library', 'world.toml'), 'rb') as _f:
     _WORLD = tomllib.load(_f)
+#: The thermistor a board without a world sits at, C: ambient (`world.toml`) plus the calibrated
+#: passive rise (`coaxial.model.thermal.BOARD_CAL_RISE_K`), off the 10k/10k mid-scale blind spot.
+IDLE_NTC_C = float(_WORLD['ambient_c']) + BOARD_CAL_RISE_K
 #: What a file leaves out, in world.h's order: its gravity and its air the world's own (`world.toml`).
 BODY = (('mass', 0.0), ('gravity', float(_WORLD['g_m_s2'])), ('slope_deg', 0.0), ('crr', 0.0), ('cda', 0.0),
         ('rho', float(_WORLD['air_kg_m3'])), ('rider', 0.0), ('kick', 0.0), ('duty', 0.0))
@@ -189,33 +189,61 @@ def mounted(world):
     return (world or {}).get('application', STILL)
 
 
+def _node_motor(world, unit):
+    """The motor profile name for `unit` (1-based) in `world`, or None."""
+    nodes = (world or {}).get('nodes', ())
+    if not nodes or unit < 1:
+        return None
+    if len(nodes) == 1:
+        return nodes[0]['motor']
+    return nodes[unit - 1]['motor'] if unit <= len(nodes) else None
+
+
 def drive_params(world, unit):
     """The `drive` record for `unit` (1-based) in `world`, or {}."""
-    nodes = (world or {}).get('nodes', ())
-    if not 1 <= unit <= len(nodes):
+    motor = _node_motor(world, unit)
+    if motor is None:
         return {}
-    with open(os.path.join(PROFILES, nodes[unit - 1]['motor'] + '.json'), encoding='utf-8') as f:
+    with open(os.path.join(PROFILES, motor + '.json'), encoding='utf-8') as f:
         return dict(json.load(f)['drive'])
 
 
-def commands(world, node, lib, first):
+def model_params(world, unit):
+    """The electrical `model` parameters for `unit` (1-based) in `world`, or {}. Mechanical
+    inertia, damping and load are left out so the world's own plant load stays intact."""
+    motor = _node_motor(world, unit)
+    if motor is None:
+        return {}
+    with open(os.path.join(PROFILES, motor + '.json'), encoding='utf-8') as f:
+        model = dict(json.load(f)['model'])
+    for mech in ('j', 'b', 'load'):
+        model.pop(mech, None)
+    if 'link' in (world or {}):
+        model['vdc'] = float(world['link'])
+    return model
+
+
+def commands(world, node, lib, first, count=None):
     """The monitor's lines for the board at `node` (0-based) in `world`: the world itself set
-    up by the `first`."""
+    up by the `first`; a single-node world repeats its node across `count` boards."""
     nodes = world['nodes']
+    repeat = len(nodes) == 1 and count and count > 1
+    total = count if repeat else len(nodes)
     out = []
     if first:
         body = world.get('body', {})
-        out += ['%s World "%s" %d' % (PLANT, lib.replace(os.sep, '/'), len(nodes)),
+        out += ['%s World "%s" %d' % (PLANT, lib.replace(os.sep, '/'), total),
                 '%s Body %d %s' % (PLANT, BODIES[body.get('kind', 'ground')],
                                    ' '.join(_decimal(v) for v in _values(body, BODY)))]
-    if node >= len(nodes):
+    if node >= total:
         return out
-    load_ = nodes[node].get('load', {})
+    spec = nodes[0] if repeat else nodes[node]
+    load_ = spec.get('load', {})
     out += ['%s Node %d' % (PLANT, node),
             '%s Load %d %s' % (PLANT, LOADS[load_.get('kind', 'free')],
                                ' '.join(_decimal(v) for v in _values(load_, LOAD))),
             '%s Motor %s' % (PLANT, ' '.join(_decimal(v) for v in _motor(
-                nodes[node]['motor'], world.get('link'))))]
+                spec['motor'], world.get('link'))))]
     if 'link' in world:
         out.append('%s DcBusVolts %s' % (AFE, _decimal(world['link'])))
     if 'application' in world:

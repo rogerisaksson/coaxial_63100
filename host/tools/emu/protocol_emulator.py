@@ -21,6 +21,7 @@ import urllib.parse
 import serial
 from serial.serialutil import SerialBase
 
+from tools.emu import world as worlds
 from tools.emu.body import Body
 from tools.emu.emulator import FAITHFUL_MIPS, IDLE_MIPS, Emulator, Limb
 
@@ -122,6 +123,7 @@ class Serial(SerialBase):
             self.room = emu.room
             self.mount, self.mounted = emu.mount, emu.mounted()
             self.world_drive = emu.world_drive
+            self.world_model = lambda unit=1, w=emu.world: worlds.model_params(w, unit)
             self.drag = emu.drag
             self.model = emu.model
             self.model_reset = getattr(emu, 'model_reset', None)

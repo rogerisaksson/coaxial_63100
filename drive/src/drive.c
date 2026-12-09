@@ -371,7 +371,11 @@ static float bemf_error(drive_t *d, float alpha, float beta, float w,
 
   const float ed = vdh - d->p.r * idh + d->omega_hat * d->p.lq * iqh;
   const float eq = vqh - d->p.r * iqh - d->omega_hat * d->p.ld * idh;
-  const float sg = (d->omega_hat >= 0.0f) ? 1.0f : -1.0f;
+  /* Below w_hi, braking across zero speed can flip eq before omega_hat crosses
+     zero; orienting by eq prevents a +/-pi jump across zero speed. */
+  const float sg = (fabsf(d->omega_hat) < d->p.w_hi)
+                   ? ((eq >= 0.0f) ? 1.0f : -1.0f)
+                   : ((d->omega_hat >= 0.0f) ? 1.0f : -1.0f);
 
   if ((fabsf(ed) + fabsf(eq)) < DRIVE_BEMF_EPS_V)
   {
@@ -398,6 +402,7 @@ static void rotor_observer(drive_t *d, float alpha, float beta, bool injecting,
   const float e_b = bemf_error(d, alpha, beta, w, c, s);
   bool have = false;
   float e = 0.0f;
+  float g = 1.0f;
 
   d->e_bemf = e_b;
   if (d->p.lambda > 0.0f)
@@ -417,16 +422,25 @@ static void rotor_observer(drive_t *d, float alpha, float beta, bool injecting,
   else if ((w > 0.0f) && (d->mode != DRIVE_OFF) && (d->mode != DRIVE_POLARITY))
   {
     /* Past the injection, or a command frame past the back-EMF's speed: the estimate on
-       the back-EMF. Off or pulsing, nothing is driven to read it by. */
+       the back-EMF, its PLL bandwidth scaled smoothly by w across [w_lo, w_hi] with
+       constant damping so barely crossing w_lo does not slam full gain onto a drifted
+       angle. Off or pulsing, nothing is driven to read it by. */
     e = e_b;
+    g = w;
     have = true;
   }
 
   if (have)
   {
     e = e - TWO_PI_F * floorf((e + PI_F) * INV_TWO_PI_F);   /* to (-pi, pi] */
-    d->theta_hat += d->p.l1 * e;
-    d->omega_hat += d->p.l2 * e;
+    d->theta_hat += g * d->p.l1 * e;
+    d->omega_hat += (g * g) * d->p.l2 * e;
+    if ((d->p.lambda > 0.0f) && (d->vdc > 0.0f))
+    {
+      const float w_cap = 2.0f * (d->p.v_frac * d->vdc * INV_SQRT3_F) / d->p.lambda;
+
+      d->omega_hat = clampf(d->omega_hat, -w_cap, w_cap);
+    }
     d->eps = e;
     window_innovation(&d->win, e);
   }

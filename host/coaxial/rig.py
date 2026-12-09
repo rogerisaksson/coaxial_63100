@@ -13,7 +13,7 @@ from coaxial.comm import broker, session as sessionmod
 from coaxial.comm.transport import Transport
 from coaxial.control.motion import Motion
 from coaxial.devices import boot as bootmod
-from coaxial.devices.board import Board
+from coaxial.devices.board import Board, url_transport
 from coaxial.devices.gates import GateStage
 from coaxial.errors import LINK_FAULTS, ConnectError, RigError
 from coaxial.model import thermal
@@ -271,10 +271,18 @@ class Coaxial63100(Task, TaskStream, Acquisition):
         found = bootmod.host_image()
         if found is None or self.port is None:
             return False
-        try:
-            transport = Transport(self.port, self.baud)
-        except ConnectError:
-            return False
+        shared = url_transport(self.port, self.baud)
+        if shared is not None:
+            serial = getattr(shared, 'serial', None)
+            units = getattr(serial, 'units', None)
+            if getattr(serial, 'console', True) or (units is not None and self.unit not in units):
+                return False
+            transport = shared
+        else:
+            try:
+                transport = Transport(self.port, self.baud)
+            except ConnectError:
+                return False
         app_baud = bootmod.to_bootloader(transport)
         try:
             try:
@@ -289,7 +297,8 @@ class Coaxial63100(Task, TaskStream, Acquisition):
         finally:
             # The port back at the application's rate: a bus's adapter is the rig's too.
             transport.set_baud(app_baud)
-            transport.close()
+            if shared is None:
+                transport.close()
         self.image_loaded = (path, True)
         return True
 

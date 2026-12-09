@@ -185,8 +185,14 @@ def _model(zoom=1.0, least=0):
     """
     divisions = next(d for upto, d in LODS
                      if d >= least and (upto is None or zoom < upto))
+    path = orientation.MODEL
     try:
-        solid = _decimated(orientation.MODEL, divisions)
+        stamp = os.path.getmtime(path)
+        if (path, divisions, stamp) not in solids._MESHES:
+            bundle = preload.load(path)
+            if bundle is not None:
+                _adopt(path, bundle)
+        solid = _decimated(path, divisions)
     except (OSError, ValueError):
         solid = _parametric()
     return _edges(), solid

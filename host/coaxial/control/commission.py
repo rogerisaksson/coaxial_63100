@@ -53,9 +53,7 @@ class Commissioning:
         return {'volts': volts, 'powered': volts is not None and volts > GATE_UVLO_V}
 
     def _stage(self):
-        """The stage armed as `arm` allows, AFE_ON up first: the converters' reference the
-        steps measure through, and +5 for the STO chain's pilot detector on the schematic's
-        board - the drivers' supply."""
+        """Arm the stage as `arm` allows, with AFE_ON up for converters and STO."""
         if self.rig.gates.is_on():
             return
         if self.arm is None:
@@ -80,7 +78,13 @@ class Commissioning:
 
     def _window(self, settle, seconds):
         """A window over `seconds`, after `settle` seconds discarded."""
-        self._clock.sleep(settle)
+        left = float(settle)
+        while left > 0.0:
+            step = min(left, 1.0)
+            self._clock.sleep(step)
+            left -= step
+            if left > 0.0:
+                self.drive.state()
         self.drive.read()
         self._clock.sleep(seconds)
         return self.drive.read()
@@ -134,10 +138,7 @@ class Commissioning:
         return out
 
     def latency(self):
-        """From the sample to the duty that answers it, measured where it
-        can be: the interrupt's own entry offset and its cost in cycles,
-        and the two periods the pipeline adds by construction.
-        """
+        """Sample-to-duty latency: ISR entry offset, cycle cost, and two-period pipeline."""
         gd = self.rig.board.gate_drivers.state()
         ds = self.drive.state()
         sysclk = self.rig.board.system.clock()['sysclk_hz']
@@ -246,8 +247,9 @@ class Commissioning:
         out = {'measured': True, 'relative_gain': dict(zip(PHASES, rel)),
                'mismatch_pct': 100.0 * (max(rel) - min(rel))}
         if apply:
+            span = sum(1.0 + cal[k]['gain_ppm'] * 1e-6 for k in range(3)) / 3.0
             for k, name in enumerate(PHASES):
-                ppm = int(round((1.0 / rel[k] - 1.0) * 1e6))
+                ppm = int(round((span / rel[k] - 1.0) * 1e6))
                 self.rig.board.calibration.set_channel(
                     k, cal[k]['offset_raw'], ppm)
         self.results['gain_mismatch'] = out
@@ -356,30 +358,39 @@ class Commissioning:
 
     def flux(self, amps=_cf.FLUX_AMPS, omega=_cf.FLUX_OMEGA, accel=_cf.FLUX_ACCEL,
              seconds=_cf.FLUX_SECONDS):
-        """lambda from an I/f spin: the back-EMF in the command frame is v - R
-        i - j omega L i, and its magnitude over omega is the flux.
-        """
+        """lambda from an I/f spin, backing off accel if a flywheel slips poles."""
         self._stage()
         p = self.drive.params()
-        self.drive.write(id_ref=amps, iq_ref=0.0, theta=0.0,
-                         omega_target=omega, accel=accel)
-        self.drive.hold()
-        w = self._window(omega / accel + _cf.FLUX_SETTLE_PAD_S, seconds)
-        state = self.drive.state()
-        self.drive.write(omega_target=0.0)
-        self.drive.off()
-        f = w['fields']
-        iid, iq, vd, vq = (f[k]['mean'] for k in ('id', 'iq', 'vd', 'vq'))
         r, ld, lq = p['motor_r'], p['motor_ld'], p['motor_lq']
-        ed = vd - r * iid + omega * lq * iq
-        eq = vq - r * iq - omega * ld * iid
-        lam = math.hypot(ed, eq) / omega
-        measured = abs(iid) > _cf.FLOW_FLOOR_A and lam > 0.0
-        out = {'measured': measured, 'lambda': lam,
-               'load_angle': math.atan2(-ed, eq), 'omega': omega,
-               'omega_hat': state['omega_hat'], 'e': (ed, eq)}
-        if measured:
-            self.drive.configure(motor_lambda=lam)
+        i_max = p['drv_i_max'] or _cf.FALLBACK_I_MAX_A
+        hi = min(i_max, max(amps, _cf.FLUX_BACKOFF_SHARE * i_max))
+        out = None
+        tries = ((amps, accel),) + tuple((hi, accel / d) for d in _cf.FLUX_BACKOFF_DIVS)
+        for cur, rate in tries:
+            if rate < accel:
+                self.drive.write(vd=cur * r, vq=0.0, theta=math.pi / 2.0)
+                self.drive.on('volt')
+                self._clock.sleep(_cf.FLUX_ALIGN_Q_S)
+                self.drive.write(vd=cur * r, vq=0.0, theta=0.0)
+                self._clock.sleep(_cf.FLUX_ALIGN_D_S)
+            self.drive.write(id_ref=cur, iq_ref=0.0, theta=0.0, omega_target=omega, accel=rate)
+            self.drive.hold()
+            w = self._window(omega / rate + _cf.FLUX_SETTLE_PAD_S, seconds)
+            state = self.drive.state()
+            self.drive.write(omega_target=0.0)
+            self.drive.off()
+            f = w['fields']
+            iid, iq, vd, vq = (f[k]['mean'] for k in ('id', 'iq', 'vd', 'vq'))
+            ed, eq = vd - r * iid + omega * lq * iq, vq - r * iq - omega * ld * iid
+            lam, angle = math.hypot(ed, eq) / omega, math.atan2(-ed, eq)
+            out = {'measured': abs(iid) > _cf.FLOW_FLOOR_A and lam > 0.0, 'lambda': lam,
+                   'load_angle': angle, 'omega': omega,
+                   'omega_hat': state['omega_hat'], 'e': (ed, eq)}
+            if (not out['measured']
+                    or (eq > 0.0 and abs(state['omega_hat'] - omega) < _cf.FLUX_LOCK_TOL * omega)):
+                break
+        if out['measured']:
+            self.drive.configure(motor_lambda=out['lambda'])
         self.results['flux'] = out
         return out
 

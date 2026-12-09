@@ -27,6 +27,7 @@ class Serial(SerialBase):
         self.room = self._limb.room
         self.mount, self.mounted = self._limb.mount, self._limb.mounted()
         self.world_drive = self._limb.world_drive
+        self.world_model = self._limb.world_model
         self.drag = self._limb.drag
         self.model = self._limb.model
         self.model_reset = self._limb.model_reset

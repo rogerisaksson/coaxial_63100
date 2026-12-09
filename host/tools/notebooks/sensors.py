@@ -134,6 +134,10 @@ ansi.image(orientation.render((q['i'], q['j'], q['k'], q['real']), 100, 30, wire
                                    gauss, kelvin)
 from coaxial.devices.scaling import KELVIN_AT_ZERO_C
 
+if not device.afe.is_on():
+    daq.enable()
+    angle.settled()
+    imu.settled()
 st = angle.state()
 print({k: st.get(k) for k in ('loop', 'updates', 'errors', 'register_name', 'value', 'degrees', 'crc')})
 clock = angle.clock()

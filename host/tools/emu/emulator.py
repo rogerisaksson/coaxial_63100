@@ -172,7 +172,8 @@ class Emulator:
         if self.world is None:
             return chain + ['%s DcBusVolts %s' % (worlds.AFE, worlds._decimal(worlds.LINK_VOLTS)),
                             '%s NtcCelsius %s' % (worlds.AFE, worlds._decimal(worlds.IDLE_NTC_C))]
-        return chain + worlds.commands(self.world, node, library, first=node == 0)
+        return chain + worlds.commands(self.world, node, library, first=node == 0,
+                                       count=getattr(self, 'nodes', 1))
 
     def start(self):
         renode = find_renode()

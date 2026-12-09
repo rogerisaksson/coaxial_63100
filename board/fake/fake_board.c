@@ -397,6 +397,15 @@ FAKE_WEAK void Board_DriveModelReset(void)
 {
 }
 
+FAKE_WEAK bool Board_DriveModelMeanSquare(float *out)
+{
+  if (out != NULL)
+  {
+    out[0] = out[1] = out[2] = 0.0f;
+  }
+  return false;
+}
+
 FAKE_WEAK void Board_DriveMoments(drive_moments_t *out)
 {
   if (out != NULL)

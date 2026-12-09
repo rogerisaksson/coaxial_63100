@@ -131,6 +131,25 @@ def tally(ledger=LEDGER):
     return len(snap.tree(pids, own)) + running - len(pids) + cores, owed, running, cores
 
 
+def nested(ledger=LEDGER):
+    """Whether this process runs inside a live job booked in `ledger` (a nested relay whose
+    parent is blocked waiting on it and already counted in `tally`)."""
+    snap = census.Snapshot()
+    me, pids = os.getpid(), []
+    with suppress(OSError):
+        for name in os.listdir(ledger):
+            if name.startswith('.'):
+                continue
+            try:
+                with open(os.path.join(ledger, name), encoding='utf-8') as f:
+                    job = json.load(f)
+            except (OSError, ValueError):
+                continue
+            if job.get('pid') is not None and census.alive(job['relay']) and census.alive(job['pid']):
+                pids.append(job['pid'])
+    return me in snap.tree(pids)
+
+
 def admitted(gb, start, name, busy=None):
     """A process begun outside a relay (`start()`) where the machine's commit holds `gb` over every
     relay's owed and RESERVE_GB and `busy()` is not, booked in the ledger as `name` under its lock

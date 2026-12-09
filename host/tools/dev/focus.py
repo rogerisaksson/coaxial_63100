@@ -25,8 +25,8 @@ import time
 from contextlib import suppress
 
 from tools.dev import arithmetic, background, census
-from tools.dev.bookings import (LEDGER, POLL_S, RESERVE_GB, WORKER_GB, _Locked, booked, queued, tally,
-                                waiting)
+from tools.dev.bookings import (LEDGER, POLL_S, RESERVE_GB, WORKER_GB, _Locked, booked, nested,
+                                queued, tally, waiting)
 from tools.dev.suites import ROOT, asked
 
 if os.name == 'nt':
@@ -261,6 +261,8 @@ def relay(jobs, batons=None, bench=False, ledger=LEDGER, runner=None):
                         # of it wait for; one wider than the width, the width.
                         job = next((j for j in waiting if fits(j, room)
                                     and used + min(j.cores, width) + ahead[j is wide] <= width), None)
+                        if job is None and not held['running'] and nested(ledger):
+                            job = next((j for j in waiting if fits(j, room)), None)
                         if job is not None:
                             waiting.remove(job)
                             held['running'] += 1

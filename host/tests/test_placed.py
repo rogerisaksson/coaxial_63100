@@ -261,7 +261,7 @@ def test_a_job_is_sent_its_emulator_s_cores(report):
     itself where they are free, else to any of the processors given, booked in the ledger while it runs - and
     counted there by its cores alone, its process left out of its job's (`focus.tally`)."""
     from machine.process import placed
-    from tools.dev import census, focus, ledger
+    from tools.dev import bookings, census, focus, ledger
     from tools.emu.probes import Cored
     cores = [mask for _klass, mask in placed.topology()[0]]
     if len(cores) < 2:
@@ -305,6 +305,11 @@ def test_a_job_is_sent_its_emulator_s_cores(report):
 
         pair = cores[-1] | cores[-2]
         with_sent, with_none = bound(pair, 1), bound(0, 2)
+        nest = os.path.join(folder, '%d-1' % os.getpid())
+        focus.booked(nest, 0.0, os.getpid())
+        nested_ok = bookings.nested(folder)
+        os.remove(nest)
+        nested_ok = nested_ok and not bookings.nested(folder)
     (mine, sent), (_plain, none) = [(int(mask, 16), int(rest, 16)) for mask, rest in said]
     held = len(whole(mine)) == 1 or mine == placed.now()
     along = sent == 0 or (len(whole(sent)) == 2 and not sent & mine)
@@ -317,7 +322,7 @@ def test_a_job_is_sent_its_emulator_s_cores(report):
                  'with the process that started it',
                  held and along and none == 0 and booked == [3 if sent else 0, 0]
                  and with_sent == (pair, 0, False, 0, []) and itself and with_none[2] and with_none[3] >= 1
-                 and len(listed) == 1,
+                 and len(listed) == 1 and nested_ok,
                  'mine %x, sent %x, plain sent %x, booked %s; sent %x: %s; none sent: %s of %x'
                  % (mine, sent, none, booked, pair, with_sent, with_none, sum(cores)))
 

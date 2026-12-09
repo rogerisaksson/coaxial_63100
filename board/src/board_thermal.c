@@ -353,7 +353,22 @@ static void load_now(thermal_load_t *load)
                     ? ((float)Board_PwmGetDuty(i) / (float)period) : 0.0f;
   }
 
-  if (Board_SyncArmed())
+  const drive_t *d = Board_Drive();
+  if ((d != NULL) && (d->source == DRIVE_SOURCE_MODEL))
+  {
+    float drain[BOARD_PWM_PHASES];
+
+    if (Board_SyncArmed())
+    {
+      (void)Board_SyncMeanSquare(drain);
+    }
+    for (uint8_t i = 0U; i < BOARD_PWM_PHASES; i++)
+    {
+      load->phase_amps[i] = d->model.i_abc[i];
+    }
+    (void)Board_DriveModelMeanSquare(load->phase_sq);
+  }
+  else if (Board_SyncArmed())
   {
     board_sync_sample_t sample;
 

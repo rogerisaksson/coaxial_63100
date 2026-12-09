@@ -57,6 +57,10 @@ const char *Board_DriveModelParam(uint8_t id, int32_t value);
 /** The rotor back to theta0, at rest, the pipeline empty. */
 void Board_DriveModelReset(void);
 
+/** Mean square phase currents (A^2) from the virtual model since the last
+    call, then zeroed. False if no model samples ran since. */
+bool Board_DriveModelMeanSquare(float *out);
+
 /** From ADC3's injected end-of-sequence: the triple in raw centred codes,
     the DC link raw single-ended. */
 void Board_DriveOnSample(const int16_t *phase, uint32_t dcbus_raw);

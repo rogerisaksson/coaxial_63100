@@ -134,14 +134,9 @@ board's findings: [FINDINGS](../FINDINGS.md).
   stayed latched through the clear, and the Release image's board group ran
   past 240 s. An emulated board's sleep reads its virtual clock as it goes; a
   group has 480 s.
-- CI's firmware job red on and off, four times from 8112407:
-  conformance's Renode exited on a DllNotFoundException for its world library
-  (build/hosttest/world_emu_<pid>.so). Each test group's process swept every
-  world library not locked before building its own; Windows locks a loaded
-  one, Linux none, and a group's sweep unlinked another's before its Renode
-  loaded it. The sweep removes only libraries whose process has ended
-  (`tools.emu.world.sweep`); the log's tail is on the commit as a comment,
-  readable without a login.
+- CI's firmware job exited on `DllNotFoundException` for `world_emu_<pid>.so`:
+  Linux does not lock loaded libraries, so another group's sweep unlinked it
+  before Renode loaded it. `tools.emu.world.sweep` now removes only ended PIDs.
 - With `proven_dispatch` the host skipped t3.5 after any proven request: the
   addressed board closes a frame on its CRC, the rest of a limb on the
   silence, so a frame for another unit ran into the last and went unanswered.
@@ -182,7 +177,12 @@ board's findings: [FINDINGS](../FINDINGS.md).
   With AFE-on WFI at real time, `Board_ThermalPoll` drew one RNG step between
   conformance reads, stepping seed 63100 across four straight 32769 codes.
   `afe_mid` now uses 0.5 * Vref (exact 32768) and an unworlded board sits at
-  passive idle 35.0 C (`world.IDLE_NTC_C`).
+  passive idle (`world.IDLE_NTC_C` from `world.toml` and `BOARD_CAL_RISE_K`).
+- All 12 non-`machines` papers pass `--compare` (0 errors): `drive.c` scales
+  BEMF PLL by `w` and clamps `omega_hat` (`2*vmax/lambda`); `board_thermal.c`
+  reads `Board_DriveModelMeanSquare` on model source; `commission.py` keeps
+  `gain_ppm` span and backs off `flux()`; `enable()` always claims host AFE and
+  `settled()` waits for `READING`.
 
 ## Pages
 

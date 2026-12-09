@@ -33,6 +33,9 @@ static struct
   float arr;
   uint16_t arr_active;
   uint16_t trig_lead;
+  /** Accumulated model phase squares (A^2) for thermal when source is model. */
+  float model_sq_sum[BOARD_PWM_PHASES];
+  uint32_t model_sq_n;
 } s = {
   .derate = 1.0f, .i_max_cal = 0.0f, .trig_lead = DRIVE_DEF_TRIG_LEAD_TICKS
 };
@@ -156,6 +159,8 @@ void Board_DriveInit(void)
   Board_DriveParamsFromCal();
   s.owned = false;
   s.cycles_max = 0U;
+  s.model_sq_sum[0] = s.model_sq_sum[1] = s.model_sq_sum[2] = 0.0f;
+  s.model_sq_n = 0U;
   s.ready = true;
 }
 
@@ -272,6 +277,8 @@ const char *Board_DriveSetSource(uint8_t source)
   const uint32_t masked = Board_IrqHold();
   s.drive.source = (source != 0U) ? DRIVE_SOURCE_MODEL : DRIVE_SOURCE_ADC;
   drive_model_init(&s.drive.model);
+  s.model_sq_sum[0] = s.model_sq_sum[1] = s.model_sq_sum[2] = 0.0f;
+  s.model_sq_n = 0U;
   Board_IrqRelease(masked);
   return NULL;
 }
@@ -320,7 +327,36 @@ void Board_DriveModelReset(void)
 {
   const uint32_t masked = Board_IrqHold();
   drive_model_init(&s.drive.model);
+  s.model_sq_sum[0] = s.model_sq_sum[1] = s.model_sq_sum[2] = 0.0f;
+  s.model_sq_n = 0U;
   Board_IrqRelease(masked);
+}
+
+bool Board_DriveModelMeanSquare(float *out)
+{
+  if (out == NULL)
+  {
+    return false;
+  }
+  const uint32_t masked = Board_IrqHold();
+  const uint32_t n = s.model_sq_n;
+  const float sum[BOARD_PWM_PHASES] = {
+    s.model_sq_sum[0], s.model_sq_sum[1], s.model_sq_sum[2]
+  };
+  s.model_sq_sum[0] = s.model_sq_sum[1] = s.model_sq_sum[2] = 0.0f;
+  s.model_sq_n = 0U;
+  Board_IrqRelease(masked);
+  if (n == 0U)
+  {
+    out[0] = out[1] = out[2] = 0.0f;
+    return false;
+  }
+  const float inv = 1.0f / (float)n;
+  for (uint8_t k = 0U; k < BOARD_PWM_PHASES; k++)
+  {
+    out[k] = sum[k] * inv;
+  }
+  return true;
 }
 
 void Board_DriveSetTheta(int32_t microradians)
@@ -493,6 +529,15 @@ void Board_DriveOnSample(const int16_t *phase, uint32_t dcbus_raw)
   const bool trip = (s.drive.source == DRIVE_SOURCE_MODEL)
                     ? drive_step_virtual(&s.drive, &out)
                     : drive_step(&s.drive, &in, enabled, &out);
+  if (s.drive.source == DRIVE_SOURCE_MODEL)
+  {
+    for (uint8_t k = 0U; k < BOARD_PWM_PHASES; k++)
+    {
+      const float amp = s.drive.model.i_abc[k];
+      s.model_sq_sum[k] += amp * amp;
+    }
+    s.model_sq_n++;
+  }
 
   if (trip)
   {

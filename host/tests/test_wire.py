@@ -85,6 +85,13 @@ def test_settings_are_taken(report, rig):
              ('ctrl.drop', b.ctrl.drop), ('drive.set_theta', lambda: b.drive.set_theta(0.5)),
              ('calibration.defaults', b.calibration.defaults)]
     raised = ran(calls)
+    b.afe.off()
+    rig.daq.enable()
+    b.afe.off()
+    rig.daq.enable()
+    reclaimed = b.afe.is_on()
+    rig.daq.disable()
+    report.check('daq.enable reclaims AFE_ON even when dropped behind _afe_held', reclaimed)
     report.check('settings are taken, the firmware acknowledging each',
                  not raised, '%d settings%s' % (len(calls), '; ' + str(raised) if raised else ''))
 
@@ -328,6 +335,34 @@ def test_the_bench_conformance_holds(report, rig):
                  done.returncode == 0, '; '.join([lines[-1]] + failed[:3]))
 
 
+def test_commissioning_span_and_flywheel(report, _rig):
+    """gain_mismatch preserves front-end gain_ppm span and flux() recovers lambda on a flywheel."""
+    from coaxial.control.commission import Commissioning
+    from coaxial.simulated import SimulatedDrive
+    from machine.rig.modes import SIMULATED
+
+    sim = Coaxial63100(execution_mode=SIMULATED, power_afe=True).open()
+    try:
+        c = Commissioning(sim, arm=dict(bypass_sto=True, ignore_interlock=True))
+        cal = sim.board.calibration
+        c0 = cal.read()['channels'][:3]
+        for k in range(3):
+            cal.set_channel(k, c0[k]['offset_raw'], 500000)
+        c.gain_mismatch(periods=50)
+        sp = sum(1.0 + x['gain_ppm'] * 1e-6 for x in cal.read()['channels'][:3]) / 3.0
+        report.check('gain_mismatch preserves front-end gain_ppm span', abs(sp - 1.5) < 0.01, '%.4f' % sp)
+        for k in range(3):
+            cal.set_channel(k, c0[k]['offset_raw'], c0[k]['gain_ppm'])
+        sim.drive.model.configure(j=8e-3, b=5e-4, load=0.0, v_dt=0.0)
+        sim.drive.model.reset()
+        fl = c.flux()
+        report.check('flux recovers lambda on an 8e-3 flywheel via accel backoff',
+                     fl['measured'] and abs(fl['lambda'] - SimulatedDrive.LAMBDA) < 0.1 * SimulatedDrive.LAMBDA,
+                     str(fl))
+    finally:
+        sim.close()
+
+
 def main():
     report = Report()
     if find_cc() is None:
@@ -342,7 +377,7 @@ def main():
                      test_acquisition_answers_or_refuses,
                      test_the_acquisition_records_decode, test_the_application_is_laid,
                      test_the_record_survives_a_save, test_the_frames_core_answers,
-                     test_the_bench_conformance_holds):
+                     test_the_bench_conformance_holds, test_commissioning_span_and_flywheel):
             print('\n-- %s --' % test.__name__[5:].replace('_', ' '))
             test(report, rig)
     finally:

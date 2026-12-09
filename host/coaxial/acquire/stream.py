@@ -35,9 +35,8 @@ class TaskStream:
 
     def enable(self):
         """Power the analog front end for this session."""
-        if not self._afe_held:
-            self.board.afe.on()
-            self._afe_held = True
+        self.board.afe.on()
+        self._afe_held = True
         return self
 
     def disable(self):

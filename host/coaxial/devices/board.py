@@ -214,6 +214,14 @@ def _drop_url_transport(transport):
             _URL_TRANSPORTS.pop(key, None)
 
 
+def url_transport(port, baud):
+    """The open shared Transport for a URL `(port, baud)`, or None if none is open."""
+    if '://' not in str(port):
+        return None
+    held = _URL_TRANSPORTS.get((str(port), int(baud)))
+    return held if held is not None and held.is_open else None
+
+
 def _reach(port, baud):
     """The broker for this port, started if there is not one yet; a URL - fakeboard://,
     emulator://, native:// - is this process's own, shared across boards on it."""

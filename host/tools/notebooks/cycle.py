@@ -39,7 +39,7 @@ for leg in legs:
     rig = leg.rig
     rig.drive.off()
     rig.drive.configure(source='model')
-    rig.drive.model.configure(j=8e-3, b=5e-4, load=0.0)
+    rig.drive.model.configure(j=8e-3, b=5e-4, load=0.0, v_dt=0.0)
     Commissioning(rig).gains()
     rig.board.afe.on()                  # +5 for the STO chain: the drivers' supply
     rig.gates.on(bypass_sto=True, ignore_interlock=True)

@@ -270,6 +270,9 @@ class Limb:
     def world_drive(self, unit=1):
         return worlds.drive_params(self.world.spec if self.world else None, unit)
 
+    def world_model(self, unit=1):
+        return worlds.model_params(self.world.spec if self.world else None, unit)
+
     def airspeed(self, m_s):
         """Every board's frame flown through the air at `m_s`, m/s: their heat's truth in it."""
         with self.lock:

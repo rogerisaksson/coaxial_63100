@@ -18,6 +18,10 @@ import os
 import re
 import sys
 
+HOST = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+if sys.path[:1] != [HOST]:
+    sys.path.insert(0, HOST)
+
 from tools import notebooks
 from tools.dev.focus import Job, relay
 from tools.notebooks.parts import KERNEL, KERNEL_DISPLAY
@@ -106,6 +110,9 @@ def execute(path, out_dir, timeout=CELL_S):
     warnings.filterwarnings('ignore', message='Proactor event loop does not implement add_reader')
 
     book = nbformat.read(path, as_version=4)
+    prev = os.environ.get('PYTHONPATH')
+    if (prev or '').split(os.pathsep)[0] != HOST:
+        os.environ['PYTHONPATH'] = HOST + (os.pathsep + prev if prev else '')
     try:
         NotebookClient(book, timeout=timeout, kernel_name=KERNEL,
                        resources={'metadata': {'path': out_dir}},
@@ -113,6 +120,11 @@ def execute(path, out_dir, timeout=CELL_S):
     except NoSuchKernel:
         return ('kernel %s is not registered on this python: '
                 'make_notebooks.py --kernel install' % KERNEL)
+    finally:
+        if prev is None:
+            os.environ.pop('PYTHONPATH', None)
+        else:
+            os.environ['PYTHONPATH'] = prev
     book.metadata.pop('widgets', None)
     for one in book.cells:
         for output in one.get('outputs', []):

@@ -238,3 +238,19 @@ the two hundred before these: [DONE_1-50](DONE_1-50.md),
     Cinj 3.30 V, +15V7 14.9 V, ~200 k pulses/s and worst_gap 2 375 cycles
     (test_emulator 31/31, test_native 22/22, test_native_body 5/5,
     [emulation](findings/emulation.md)).
+45. The papers on the stand-in against the emulator (`drive/src/drive.c`,
+    `board/src/board_drive.c`, `board/src/board_thermal.c`,
+    `coaxial.acquire.stream`, `coaxial.devices.sensor`, `coaxial.control.commission`,
+    `coaxial.node`, `coaxial.rig`, `tools.emu.world`, `tools.notebooks`,
+    `tools.dev.bookings`, `tools.dev.focus`): scaled BEMF PLL bandwidth smoothly
+    across `[w_lo, w_hi]`, oriented `bemf_error` by `eq` below `w_hi` and clamped
+    `omega_hat` to `2 * vmax / lambda` to eliminate zero-speed stop overcurrent
+    trips; isolated model-source thermal mean-square currents from mismatched shunt
+    readings and configured world electrical model parameters on `Coaxial` nodes;
+    preserved front-end `gain_ppm` span in `gain_mismatch()` and added flywheel
+    accel backoff in `flux()`; made `TaskStream.enable()` idempotent and
+    `PolledSensor.settled()` wait for `READING`; fixed multi-node single-world
+    replication, nested relay booking and worktree-isolated notebook execution.
+    All 12 non-`machines` papers run cleanly on both stand-in and emulator with
+    matching physics; `notebook_examples/` regenerated via `current.py`
+    ([emulation](findings/emulation.md)).

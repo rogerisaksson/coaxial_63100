@@ -114,8 +114,15 @@ draw(cruise_log, 'the cruise, drag x %.1f from %.1f to %.1f s' % (GUST, GUST_FRO
         'Two joints on one wire',
         md('One board a joint on one segment: `shoulder` unit 1, `elbow` unit 2. The elbow '
            'carries 0.01 N.m.'),
-        code('''shoulder = device
-elbow = Coaxial63100(port=PORT, unit=2, execution_mode=MODE).open()
+        code('''arm_port = 'emulator://?nodes=2&world=bench' if MODE is ExecutionMode.EMULATED else PORT
+shoulder = (Coaxial63100(port=arm_port, unit=1, execution_mode=MODE).open()
+            if arm_port != PORT else device)
+if shoulder is not device:
+    shoulder.drive.configure(source='model')
+    shoulder.drive.model.configure(j=2e-5, b=1e-5, load=0.0)
+    shoulder.daq.enable()
+    shoulder.gates.on(bypass_sto=True, ignore_interlock=True)
+elbow = Coaxial63100(port=arm_port, unit=2, execution_mode=MODE).open()
 elbow.drive.configure(source='model')
 elbow.drive.model.configure(j=2e-5, b=1e-5, load=0.01)
 elbow.daq.enable()
@@ -133,10 +140,11 @@ with shoulder.motion.servo(amps=2.0) as s, elbow.motion.servo(amps=2.0) as e:
         reached.append((a, b, got_a, s.error, s.swing, got_b, e.error, e.swing))
         print('pose (%5.1f, %5.1f)  shoulder %6.2f err %5.2f swing %4.2f   elbow %6.2f err %5.2f swing %4.2f'
               % reached[-1])
-elbow.gates.off()
-elbow.drive.model.configure(load=0.0)
-elbow.drive.configure(source='adc')
-elbow.close()
+for joint in (elbow,) + ((shoulder,) if shoulder is not device else ()):
+    joint.gates.off()
+    joint.drive.model.configure(load=0.0)
+    joint.drive.configure(source='adc')
+    joint.close()
 print(elbow)'''),
     ),
     section(
@@ -152,6 +160,10 @@ print(elbow)'''),
         time.sleep(every)
     return rows
 
+if not device.gates.is_on() or 'host' not in device.board.afe.state().get('users', ()):
+    device.daq.enable()
+    device.angle.settled()
+    device.gates.on(bypass_sto=True, ignore_interlock=True)
 with device.motion.servo(amps=3.0, settle=0.3) as hold:
     landed = hold.to(30.0, tol=0.25)
     print('held at %.2f deg, error %.2f, swing %.2f' % (landed, hold.error, hold.swing))

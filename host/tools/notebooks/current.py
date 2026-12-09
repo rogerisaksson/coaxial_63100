@@ -20,6 +20,10 @@ import json
 import os
 import sys
 
+_HOST = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+if sys.path[:1] != [_HOST]:
+    sys.path.insert(0, _HOST)
+
 from tools import notebooks
 from tools.notebooks import make_notebooks
 from tools.notebooks.make_notebooks import NOTEBOOKS, OUT_DIR

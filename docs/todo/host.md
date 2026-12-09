@@ -27,12 +27,6 @@
   namedtuple), their hot helpers ported by hand (`aero/test/harness.c`'s
   `aeh_*`); the quad's law is the firmware's `aero.c`. DOD: the three
   steps generated from their Python, bit for bit, the hand ports gone.
-- **The papers on the stand-in against the emulator** (asked,
-  `make_notebooks.py --compare`): the motion paper's stop ramp through the
-  sensorless crossover trips the stand-in at overcurrent; the applications
-  paper's servo and velocity cells trip the emulator (emulation.md). DOD:
-  every paper alike on both but where a world's physics says otherwise
-  (the machines paper's, on the stand-in).
 - **The gate under coverage cut short** (`cover.py --readme`): it stops at
   its first red suite, one red a run, and docs/RESULTS.md carries an old
   run's tables. DOD: `cover.py --readme` whole, docs/RESULTS.md written by
