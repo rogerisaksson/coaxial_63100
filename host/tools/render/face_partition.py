@@ -1,0 +1,252 @@
+"""The face plates' outlines cut from one partition with an even gap in space between neighbours."""
+import functools
+from typing import Any
+
+import numpy as np
+from PIL import Image, ImageDraw
+from scipy import ndimage as nd
+from scipy.spatial import KDTree
+
+#: The plates cut, the right ones mirrored from the left, the midline ones made symmetric.
+PANELS = ('TIARA_LOOP', 'DIAMOND_LOOP', 'BROW_L_LOOP', 'BROW_R_LOOP', 'NOSE_LOOP', 'ICHEEK_L_LOOP', 'ICHEEK_R_LOOP',
+          'OCHEEK_L_LOOP', 'OCHEEK_R_LOOP', 'MOUTH_LOOP', 'CHIN_LOOP')
+MIRROR = {'BROW_R_LOOP': 'BROW_L_LOOP', 'ICHEEK_R_LOOP': 'ICHEEK_L_LOOP', 'OCHEEK_R_LOOP': 'OCHEEK_L_LOOP'}
+MIDLINE = ('TIARA_LOOP', 'DIAMOND_LOOP', 'NOSE_LOOP', 'MOUTH_LOOP', 'CHIN_LOOP')
+#: The even gap (mm, in space on the plates' own surfaces as the front camera casts them).
+GAP_MM = 1.7
+#: Plates whose outlines come within ADJ_PX (front px) share a seam; past it the traced outline returns over BAND_PX.
+ADJ_PX, BAND_PX = 23.0, 8.0
+#: The front picture laid SS times finer; its midline column (px), about which the cut mirrors.
+SS, MID_PX = 2, 450.0
+_BUSY = [False]
+
+
+def _cam():
+    from tools.render import face_ray as fr
+    return fr.CANONICAL_CAMERAS['front']
+
+
+def _grid():
+    return int(2 * MID_PX * SS), int(_cam()['h']) * SS
+
+
+def _raster(lp):
+    w, h = _grid()
+    im = Image.new('1', (w, h), 0)
+    ImageDraw.Draw(im).polygon([(float(x) * SS, float(y) * SS) for x, y in lp], fill=1)
+    return np.asarray(im, bool)
+
+
+def _sdf(m):
+    """Signed distance (1x px) to the mask's crack boundary, negative inside."""
+    inside, outside = np.asarray(nd.distance_transform_edt(m), float), np.asarray(nd.distance_transform_edt(~m), float)
+    return (np.where(m, -(inside - 0.5), outside - 0.5) / SS).astype(np.float32)
+
+
+def _mirror(lp):
+    return np.c_[2 * MID_PX - lp[:, 0], lp[:, 1]][::-1]
+
+
+def _dense(lp, k=4):
+    return np.vstack([lp[i] + (lp[(i + 1) % len(lp)] - lp[i]) * t for i in range(len(lp)) for t in np.linspace(0, 1, k, endpoint=False)])
+
+
+def _surfaces():
+    """{loop: z(x, y)} of the plates' surfaces as their laws give them (no lids, no cut), canonical mm."""
+    from tools.render import face_cranium as fc, face_facets as ff, face_flush as fflush, face_hull as fhull, face_jaw as fj, face_laid as fl
+    from tools.render import face_ray as fr
+    ck, pz = fc.cache_key(), fl.plate_z
+    fid = lambda pid, side, fn, seams=(): ff.faceted_args(pid, side, fn, fr.project_uv_batch, fr.HEAD_SX, ck, seams)[0]
+    eb, bs, e_oc, p = fflush.brow_surface(ck), fflush.brow_seams(ck), pz('face-outer-cheeks'), fc.cfg()
+    ec = lambda x, y: (fhull.eval_side_midline_z(y) + p['chin_z0'] - p['chin_sx'] * (max(0.0, abs(float(x)) - fj.CHIN_KINK)
+                       + 0.14 * min(abs(float(x)), fj.CHIN_KINK)) + fhull.panel_offset('jaw-chin-cap', float(x), float(y)))
+    return {'TIARA_LOOP': pz('forehead-wings'), 'DIAMOND_LOOP': pz('forehead-diamond'), 'BROW_L_LOOP': fid('brow', 1.0, eb, bs),
+            'BROW_R_LOOP': fid('brow', -1.0, eb, bs), 'NOSE_LOOP': fl.nose_surface()[0], 'ICHEEK_L_LOOP': pz('face-inner-cheeks'),
+            'ICHEEK_R_LOOP': pz('face-inner-cheeks'), 'OCHEEK_L_LOOP': fid('ocheek', 1.0, e_oc), 'OCHEEK_R_LOOP': fid('ocheek', -1.0, e_oc),
+            'MOUTH_LOOP': fj._eval_mouth_z, 'CHIN_LOOP': ec}
+
+
+def _inputs():
+    """The traced outlines (eye corners rounded; the mouth rimmed into its opening), the eye cups' mask every plate keeps
+    clear and the jaw frames' (grown by the mouth's rim) the mouth keeps clear, in the front picture."""
+    from tools.render import face_contours as fcon, face_facets as ff, face_jaw as fj, face_ray as fr
+    loops = {nm: np.asarray(ff.round_eye_loop(nm, fcon.traced_loop(nm)), float) for nm in PANELS if nm not in MIRROR}
+    loops['MOUTH_LOOP'] = np.asarray(fj.rimmed_mouth_loop(fcon.traced_loop), float)
+    loops.update({r: _mirror(loops[left]) for r, left in MIRROR.items()})
+    cup = np.asarray(ff.round_eye_loop('EYE_CUP_L_LOOP', fcon.traced_loop('EYE_CUP_L_LOOP')), float)
+    obst, frames = _raster(cup) | _raster(_mirror(cup)), np.zeros(_grid()[::-1], bool)
+    for tris in fj.jaw_frames():
+        uv = np.c_[fr.project_uv_batch(np.asarray(fr.head_to_canon(np.asarray([t for t, _c in tris], float).reshape(-1, 3)), float), 'front')[:2]]
+        w, h = _grid()
+        im = Image.new('1', (w, h), 0)
+        dr = ImageDraw.Draw(im)
+        for t in uv.reshape(-1, 3, 2) * SS:
+            dr.polygon([tuple(q) for q in t], fill=1)
+        frames |= np.asarray(im, bool)
+    return loops, obst, np.asarray(nd.binary_dilation(frames, iterations=int(fj.MOUTH_RIM_PX * SS)), bool)
+
+
+def _area2(p):
+    return float(np.sum(p[:, 0] * np.roll(p[:, 1], -1) - np.roll(p[:, 0], -1) * p[:, 1]))
+
+
+def _at(f, q):
+    return nd.map_coordinates(f, [q[:, 1] * SS - 0.5, q[:, 0] * SS - 0.5], order=1, mode='nearest')
+
+
+def _trace(m):
+    from tools.render import face_ray as fr
+    return np.asarray(fr.trace_exact_crack_polygon(m, rdp_eps=0.62 * SS), float) / SS
+
+
+def _splice(orig, traced, free):
+    """`orig` vertex for vertex where `free`; between the free runs, `traced` (densified to 1 px) from the point
+    nearest the run's last free vertex to the point nearest the next run's first."""
+    if free.all():
+        return orig
+    if not free.any():
+        return traced
+    if _area2(orig) * _area2(traced) < 0.0:
+        traced = traced[::-1]
+    nt = len(traced)
+    seg = lambda p: int(np.argmin([np.hypot(*(traced[s] + np.clip(np.dot(p - traced[s], traced[(s + 1) % nt] - traced[s])
+                                                                  / max(np.dot(traced[(s + 1) % nt] - traced[s], traced[(s + 1) % nt] - traced[s]), 1e-12), 0.0, 1.0)
+                                              * (traced[(s + 1) % nt] - traced[s]) - p)) for s in range(nt)]))
+    n = len(orig)
+    i0 = next(i for i in range(n) if free[i] and not free[i - 1])
+    order = [(i0 + k) % n for k in range(n)]
+    out, k = [], 0
+    while k < n:
+        if free[order[k]]:
+            out.append(orig[order[k]])
+            k += 1
+            continue
+        j = k
+        while j < n and not free[order[j]]:
+            j += 1
+        sa, sb = seg(orig[order[k - 1]]), seg(orig[order[j % n]])
+        span = (sb - sa) % nt or (nt if j - k > 0.5 * n else 0)    # one free vertex bounding the run: all the way round
+        out += [traced[(sa + 1 + t) % nt] for t in range(span)]
+        k = j
+    return np.asarray(out, float)
+
+
+def _sym_mid(q):
+    """The outline's right half (x > MID_PX) between its two midline crossings, mirrored onto the left."""
+    n, sx = len(q), q[:, 0] - MID_PX
+    mids = []
+    for i in range(n):
+        a0, a1 = q[i], q[(i + 1) % n]
+        if sx[i] * sx[(i + 1) % n] < 0.0 or (sx[i] == 0.0 and sx[(i + 1) % n] != 0.0):
+            tt = 0.0 if a1[0] == a0[0] else (MID_PX - a0[0]) / (a1[0] - a0[0])
+            mids.append((i, np.array([MID_PX, a0[1] + tt * (a1[1] - a0[1])])))
+    mids.sort(key=lambda r: r[1][1])
+    (i0, m0), (i1, m1) = mids[0], mids[-1]
+    walk = lambda s, e: [q[(s + 1 + k) % n] for k in range((e - s) % n)]
+    half = walk(i0, i1)
+    if not half or np.mean([p[0] for p in half]) < MID_PX:
+        half = walk(i1, i0)[::-1]
+    right = np.asarray([m0] + [p for p in half if p[0] > MID_PX + 1e-6] + [m1], float)
+    return np.vstack([right, np.c_[2 * MID_PX - right[-2:0:-1, 0], right[-2:0:-1, 1]]])
+
+
+def _gap_px(loops, phi, adj, obst):
+    """The even gap in front px along every seam (KDTree of the samples, px each): GAP_MM over the front camera's mm
+    per px across the seam on the line midway, the two plates' surfaces averaged; smoothed over 7 neighbours."""
+    from tools.render import face_ray as fr
+    ez, cam, hx, w = _surfaces(), _cam(), np.array([fr.HEAD_SX, 1.0, 1.0]), _grid()[0]
+    lift = lambda nm, u, v: np.asarray(fr.project_ray_z(float(u), float(v), cam, ez[nm])[0], float) * hx
+    samples, gpx = [], []
+    for a in PANELS:
+        for b in adj[a]:
+            if b < a or a in MIRROR or b in MIRROR:
+                continue
+            d, s = phi[a] - phi[b], phi[a] + phi[b]
+            ys, xs = np.nonzero((np.abs(d) < 0.5) & (s < ADJ_PX) & ~obst)
+            _u, first = np.unique((ys // (2 * SS)) * w + xs // (2 * SS), return_index=True)
+            gy, gx = np.gradient(d)
+            for y, x in zip(ys[first], xs[first]):
+                n = np.array([gx[y, x], gy[y, x]])
+                n /= max(float(np.hypot(*n)), 1e-9)
+                u, v = (x + 0.5) / SS, (y + 0.5) / SS
+                mm = [float(np.linalg.norm(lift(nm, u + 0.5 * n[0], v + 0.5 * n[1]) - lift(nm, u - 0.5 * n[0], v - 0.5 * n[1]))) for nm in (a, b)]
+                for uu in ((u,) if a in MIDLINE and b in MIDLINE else (u, 2 * MID_PX - u)):
+                    samples.append((uu, v))
+                    gpx.append(GAP_MM / (0.5 * (mm[0] + mm[1])))
+    samples, gpx = np.asarray(samples), np.asarray(gpx)
+    tree = KDTree(samples)
+    return tree, np.array([float(np.median(gpx[tree.query(q, k=7)[1]])) for q in samples])
+
+
+def _slot(a, m, phi, gp, med):
+    """A midline plate's own slot on the midline kept an even gap wide."""
+    w, inside, hc = _grid()[0], phi[a] < 0.0, int(MID_PX * SS)
+    r = int(0.5 * ADJ_PX * SS)
+    lft, rgt = inside[:, hc - r:hc].any(1), inside[:, hc:hc + r].any(1)
+    res: Any = nd.label(~inside[:, hc] & ~inside[:, hc - 1] & lft & rgt)
+    lab, n = res[0], int(res[1])
+    cols = np.abs((np.arange(w) + 0.5) / SS - MID_PX)[None, :]
+    for k in range(1, int(n) + 1):
+        rows = np.nonzero(lab == k)[0]
+        if len(rows) < 2 * med * SS:
+            continue
+        r0, r1 = rows.min(), rows.max()
+        r1 += int(ADJ_PX * SS) if not (lft[r1 + 1] and rgt[r1 + 1]) else 0
+        r0 -= int(ADJ_PX * SS) if not (lft[r0 - 1] and rgt[r0 - 1]) else 0
+        band = np.zeros_like(m)
+        band[max(r0, 0):r1 + 1, :] = True
+        m &= ~(band & (cols < 0.5 * gp))
+    return m
+
+
+def _cut():
+    """{loop: outline (front px)} of every plate cut with the even gap."""
+    loops, obst, frames = _inputs()
+    phi = {nm: _sdf(_raster(lp)) for nm, lp in loops.items()}
+    for nm in MIDLINE:
+        phi[nm] = 0.5 * (phi[nm] + phi[nm][:, ::-1])
+    adj = {nm: [b for b in PANELS if b != nm and float(KDTree(_dense(loops[b])).query(_dense(loops[nm]))[0].min()) < ADJ_PX]
+           for nm in PANELS}
+    tree, gpx = _gap_px(loops, phi, adj, obst)
+    med, out = float(np.median(gpx)), {}
+    for a in PANELS:
+        if a in MIRROR:
+            continue
+        psi = np.min(np.stack([phi[b] for b in adj[a]]), 0) if adj[a] else np.full_like(phi[a], 1e6)
+        g = phi[a] + psi
+        gp = np.full(g.shape, med, np.float32)
+        ys, xs = np.nonzero(g < ADJ_PX + BAND_PX)
+        gp[ys, xs] = gpx[tree.query(np.c_[(xs + 0.5) / SS, (ys + 0.5) / SS])[1]]
+        t = np.clip((g - ADJ_PX) / BAND_PX, 0.0, 1.0)
+        wt = t * t * (3.0 - 2.0 * t)
+        m = (phi[a] - psi < -(gp + wt * (g - gp))) & ~obst & ~(frames if a == 'MOUTH_LOOP' else False)
+        if a in MIDLINE:
+            m = _slot(a, m, phi, gp, med)
+            h = int(MID_PX * SS)
+            m[:, :h] = m[:, h:][:, ::-1]
+        res: Any = nd.label(m)
+        lab, nl = res[0], int(res[1])
+        if nl > 1:
+            m = lab == (1 + int(np.argmax(nd.sum(m, lab, range(1, int(nl) + 1)))))
+        out[a] = _splice(loops[a], _trace(m), _at(wt, loops[a]) >= 0.999)
+        if a in MIDLINE:
+            out[a] = _sym_mid(out[a])
+    out.update({r: _mirror(out[left]) for r, left in MIRROR.items()})
+    return {k: tuple((float(x), float(y)) for x, y in v) for k, v in out.items()}
+
+
+@functools.lru_cache(maxsize=4)
+def _cut_for(key) -> dict[str, tuple[tuple[float, float], ...]]:
+    _BUSY[0] = True
+    try:
+        return _cut()
+    finally:
+        _BUSY[0] = False
+
+
+def loop(name):
+    """Plate `name`'s outline cut with the even gap (front px), None for any other loop or while the cut is laid."""
+    from tools.render import face_contours as fcon, face_cranium as fc
+    if name not in PANELS or _BUSY[0]:
+        return None
+    return _cut_for((fc.cache_key(), fcon.CONTOURS_PACKED, GAP_MM))[name]

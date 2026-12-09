@@ -1,7 +1,8 @@
 """Face plate surface laws z(x, y) in canonical mm, each plate with its fitted grid."""
+import functools
 import math
 
-from tools.render import face_cranium as fc, face_hull as fhull
+from tools.render import face_cranium as fc, face_hull as fhull, face_ray as fr
 
 
 def eval_cranio_z(ax, fy):
@@ -73,8 +74,120 @@ def _eval_diamond_z(x, y):
     return eval_cranio_z(x, fy) + 0.30 + 0.70 * max(0.0, 1.0 - abs(float(x)) / KEY_X - abs(fy - KEY_Y) / KEY_H)
 
 
+#: The eye's display (m): a sphere of radius EYE_R, centred EYE_ZC ahead of the eye's mount, cut EYE_RIM off its axis.
+EYE_R, EYE_ZC, EYE_RIM = 0.0158, 0.0034, 0.0151
+#: The inner cheek's front stands this far over the eye's display (mm): its 1.8 mm shell and the lashes' 0.15.
+ICHEEK_EYE_CLEAR = 1.95
+
+
+@functools.lru_cache(maxsize=None)
+def _eye_centre():
+    from machine.eyes import gimbal, stereo
+    return 0.5 * float(stereo.BASELINE_M), float(gimbal.EYES[1]), float(gimbal.EYES[2]) + EYE_ZC
+
+
+def eye_floor_z(x, y, off):
+    """Canonical z over (x, y) of the eye's display grown by `off` canonical mm (its sphere grown, rounded about its
+    rim), -inf off it: what rests on the eye stands there."""
+    (cx, cy, cz), d, ze = _eye_centre(), off * fr.SCALE_M, math.sqrt(EYE_R ** 2 - EYE_RIM ** 2)
+    r = math.hypot(abs(float(x)) * fr.SCALE_M * fr.HEAD_SX - cx, float(y) * fr.SCALE_M + fr.ORIGIN_HEAD_M[1] - cy)
+    zh = (math.sqrt((EYE_R + d) ** 2 - r * r) if r <= EYE_RIM * (1.0 + d / EYE_R)
+          else ze + math.sqrt(max(0.0, d * d - (r - EYE_RIM) ** 2)) if r < EYE_RIM + d else -math.inf)
+    return (cz + zh - fr.ORIGIN_HEAD_M[2]) / fr.SCALE_M
+
+
+#: Plates riding another plate's fitted grid: the keystone rides the tiara's, the two amber forehead pieces flush at
+#: their seam but for the keystone's own lift.
+GRID_OF = {'forehead-diamond': 'forehead-wings'}
+
+
 def plate_z(pid):
-    """Surface z(x, y) mm of the plates on panel grid `pid`: their law plus the fitted grid offset."""
+    """Surface z(x, y) mm of the plates on panel grid `pid`: their law plus the fitted grid offset, the inner cheek
+    cut by its two planes."""
     law = {'face-brows': _eval_brow_z, 'face-inner-cheeks': _eval_icheek_z, 'face-outer-cheeks': _eval_ocheek_z, 'forehead-wings': eval_cranio_z,
            'forehead-diamond': _eval_diamond_z}[pid]
-    return lambda x, y: law(x, y) + fhull.panel_offset(pid, float(x), float(y))
+    raw = lambda x, y: law(x, y) + fhull.panel_offset(GRID_OF.get(pid, pid), float(x), float(y))
+    if pid == 'face-inner-cheeks':
+        return lambda x, y: max(_icheek_cut(raw, abs(float(x)), float(y)), eye_floor_z(x, y, ICHEEK_EYE_CLEAR))
+    return raw
+
+
+#: The inner cheek's planes (z = a x + b y + c, |x|): P over the red edge, D under it; the edge from E0 to E1.
+ICHEEK_P, ICHEEK_D, ICHEEK_EDGE, ICHEEK_ARM = (-0.544787, -0.204079, 88.931039), (-1.098979, 0.098551, 69.056219), ((28.02, 115.53), (19.86, 103.19)), 133.5
+#: The strip above the eye's inner corner (y >= ICHEEK_ARM): ICHEEK_P carried on, tilted up to meet the brow.
+ICHEEK_U = (-0.544787, 0.592139, -17.364121)
+
+
+#: The inner cheek's kink curves are laid in points this far apart (mm): its triangulation snaps closer ones together.
+KINK_MM = 2.0
+
+
+def icheek_kinks(step=0.25):
+    """Where the inner cheek's surface (plate_z) changes piece, as canonical (|x|, y) polylines: the edge between its
+    planes P and D, the line where the strip U begins, where its law dips under the cut plane, and where the eye's
+    clearance shell rises over the cut: the creases its triangulation follows."""
+    import contourpy
+    import numpy as np
+    raw = lambda x, y: _eval_icheek_z(x, y) + fhull.panel_offset('face-inner-cheeks', float(x), float(y))
+    xs, ys = np.arange(0.0, 42.0, step), np.arange(92.0, 168.0, step)
+    gx, gy = np.meshgrid(xs, ys)
+    law = np.vectorize(lambda x, y: raw(x, y))(gx, gy)
+    upper = lambda x, y: ((x - ICHEEK_EDGE[0][0]) * (ICHEEK_EDGE[0][1] - ICHEEK_EDGE[1][1]) + (y - ICHEEK_EDGE[0][1]) * (ICHEEK_EDGE[1][0] - ICHEEK_EDGE[0][0])
+                          ) * ((12.0 - ICHEEK_EDGE[0][0]) * (ICHEEK_EDGE[0][1] - ICHEEK_EDGE[1][1]) + (120.0 - ICHEEK_EDGE[0][1]) * (ICHEEK_EDGE[1][0] - ICHEEK_EDGE[0][0])) > 0.0
+    def plane_at(x, y):
+        a, b, c = ICHEEK_U if y >= ICHEEK_ARM else (ICHEEK_P if upper(x, y) else ICHEEK_D)
+        return a * x + b * y + c
+    plane = np.vectorize(plane_at)(gx, gy)
+    cut = np.minimum(law, plane)
+    shell = np.vectorize(lambda x, y: eye_floor_z(x, y, ICHEEK_EYE_CLEAR))(gx, gy)
+    out = [list(ICHEEK_EDGE), [(0.0, ICHEEK_ARM), (42.0, ICHEEK_ARM)]]
+    for field in (law - plane, np.where(np.isfinite(shell), cut - shell, 50.0)):
+        for raw_line in contourpy.contour_generator(xs, ys, field).lines(0.0):
+            line = np.asarray(raw_line, float)
+            arc = np.r_[0.0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))]
+            if arc[-1] < KINK_MM:
+                continue
+            s = np.linspace(0.0, arc[-1], int(arc[-1] // KINK_MM) + 2)      # the triangulation snaps closer points
+            out.append([(float(np.interp(v, arc, line[:, 0])), float(np.interp(v, arc, line[:, 1]))) for v in s])
+    return out
+
+
+def icheek_crease_px(side):
+    """The inner cheek's kink curves (icheek_kinks) on side `side` as front-picture crease segments (u, -v)."""
+    import numpy as np
+    e_ic, segs = plate_z('face-inner-cheeks'), []
+    for line in icheek_kinks():
+        q = np.asarray(line, float)
+        if len(q) == 2:                              # a straight piece edge: points along it
+            q = np.array([q[0] + (q[1] - q[0]) * k / 8.0 for k in range(9)])
+        us, vs, _w, _h = fr.project_uv_batch(np.array([(side * x, y, e_ic(x, y)) for x, y in q], float), 'front')
+        segs += [((float(us[i]), -float(vs[i])), (float(us[i + 1]), -float(vs[i + 1]))) for i in range(len(q) - 1)]
+    return tuple(segs)
+
+
+def _icheek_cut(raw, x, y):
+    z = raw(x, y)
+    (x0, y0), (x1, y1) = ICHEEK_EDGE
+    upper = ((x - x0) * (y0 - y1) + (y - y0) * (x1 - x0)) * ((12.0 - x0) * (y0 - y1) + (120.0 - y0) * (x1 - x0)) > 0.0
+    a, b, c = ICHEEK_U if y >= ICHEEK_ARM else (ICHEEK_P if upper else ICHEEK_D)
+    return min(z, a * x + b * y + c)
+
+
+#: The inner cheek's medial boundary (y, |x| mm, the plate's loop on the cheek) and how much it rolls down along the
+#: nose seam (y, mm): what the nose plate's step over it lacks of 1.0 mm as the two plates are built; the drop fades
+#: over ICHEEK_SEAM_W mm into the cheek.
+ICHEEK_MEDIAL = ((100.13, 9.944), (100.47, 8.872), (100.49, 10.881), (102.34, 8.957), (104.17, 9.395), (105.99, 9.834), (107.81, 10.272), (109.63, 10.706), (111.44, 11.145), (112.53, 11.053), (113.62, 10.967), (115.19, 10.610), (116.76, 10.253), (118.33, 9.896), (119.89, 9.541), (121.46, 9.186), (123.35, 9.187), (124.65, 9.365), (125.95, 9.543), (127.85, 9.988), (129.38, 10.211), (130.91, 10.434), (131.65, 11.145), (132.76, 10.969), (133.88, 10.796), (135.36, 11.153), (136.48, 11.241), (137.59, 11.331), (138.10, 10.309), (139.07, 9.558), (140.68, 9.198), (142.29, 8.836), (143.90, 8.476), (145.51, 8.120), (147.00, 7.946), (148.72, 7.532), (149.59, 9.715), (150.04, 11.310), (150.19, 8.873), (150.44, 7.118), (151.15, 8.385), (152.12, 7.898), (152.16, 6.706), (153.77, 6.572))
+ICHEEK_SEAM_LACK = ((100, 0.267), (101, 0.331), (102, 0.548), (103, 0.497), (104, 0.416), (105, 0.000), (106, 0.000), (107, 0.000), (108, 0.000), (109, 0.000), (110, 0.000), (111, 0.213), (112, 0.543), (113, 0.745), (114, 0.745), (115, 0.228), (116, 0.187), (117, 0.176), (118, 0.139), (119, 0.000), (120, 0.000), (121, 0.000), (122, 0.000), (123, 0.000), (124, 0.000), (125, 0.000), (126, 0.059), (127, 0.099), (128, 0.135), (129, 0.327), (130, 0.240), (131, 0.267), (132, 0.415), (133, 0.415), (134, 0.351), (135, 0.319), (136, 0.274), (137, 0.234), (138, 0.651), (139, 0.707), (140, 0.959), (141, 1.147), (142, 1.215), (143, 0.827), (144, 0.820), (145, 0.872), (146, 0.729), (147, 0.509), (148, 0.545), (149, 0.656), (150, 0.643), (151, 0.644), (152, 0.734), (153, 0.877))
+ICHEEK_SEAM_W = 2.0
+
+
+def _icheek_seam_roll(x, y):
+    import numpy as np
+    ax, fy = abs(float(x)), float(y)
+    my, ly = [m[0] for m in ICHEEK_MEDIAL], [r[0] for r in ICHEEK_SEAM_LACK]
+    if not (my[0] <= fy <= my[-1] and ly[0] <= fy <= ly[-1]):
+        return 0.0
+    d = ax - float(np.interp(fy, my, [m[1] for m in ICHEEK_MEDIAL]))
+    if d >= ICHEEK_SEAM_W:
+        return 0.0
+    return float(np.interp(fy, ly, [r[1] for r in ICHEEK_SEAM_LACK])) * (1.0 - max(0.0, d) / ICHEEK_SEAM_W) ** 2

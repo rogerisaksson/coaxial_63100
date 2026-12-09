@@ -8,6 +8,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools.render import csg, face_cranium as fc, face_honeycomb as fh, face_laid as fl, neck_mount as nm  # noqa: E402
+from tools.render.face_surfaces import EYE_R, EYE_RIM, EYE_ZC  # noqa: E402
 from tools.render.robot_worn import NECK_RINGS  # noqa: E402
 
 PRESETS = {
@@ -59,7 +60,7 @@ def oled_driver_module():
 
 def eye_oled_local():
     """Build undeformed pure spherical eye OLED with circular iris and camera hole."""
-    np, fn, r_eye, zc, r_max = fl.np_mod(), 68, fl.EYE_R, fl.EYE_ZC, fl.EYE_RIM
+    np, fn, r_eye, zc, r_max = fl.np_mod(), 68, EYE_R, EYE_ZC, EYE_RIM
     ang = np.linspace(0.0, 2.0 * math.pi, fn, endpoint=False)
     ca, sa = np.cos(ang), np.sin(ang)
 
@@ -221,7 +222,10 @@ def lit_mesh(parts_dict):
         raw, cols = np.array([t for t, _c in tris], np.float64), np.array([c for _t, c in tris], np.uint32)
         crease = 68.0 if key in ('nasal_bridge', 'oled_screen', 'left_eye_oled', 'right_eye_oled', *flat_keys) else (
             44.0 if key in ('cranium_dome', 'cranium_occipital', 'neck_skin') else 50.0)
-        vn, fc_ = _normals(raw, cols, crease, 68.0 if key == 'oled_screen' else (36.0 if key == 'nasal_bridge' else 26.0)), raw.reshape(-1, 3)
+        faceted = key in ('nasal_bridge', 'left_maxilla', 'right_maxilla', 'left_brow', 'right_brow')
+        from tools.render import face_facet_specs as ffs
+        wh = 68.0 if key == 'oled_screen' else (ffs.NOSE_SHADE_DEG if key == 'nasal_bridge' else (math.degrees(math.acos(0.9985)) if faceted else 26.0))
+        vn, fc_ = _normals(raw, cols, crease, wh), raw.reshape(-1, 3)
         gloss = ((cols == fh.OPTIC_GLASS).all(1) | (cols == fh.OPTIC_SCLERA).all(1) | (cols == fh.TITANIUM).all(1)
                  | (cols == fh.BOLT_RIM).all(1) | (cols == (90, 96, 104)).all(1)
                  | ((key in ('left_eye_oled', 'right_eye_oled')) & (cols[:, 2] >= 36))

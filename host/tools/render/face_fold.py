@@ -1,0 +1,161 @@
+"""A printed face panel's edges: its cap inset FOLD_MM and rounded into a wall; its holes bored."""
+import math
+
+from tools.render import face_honeycomb as fh
+
+#: A face panel's edge as robot_face_1's side view shows it (the brow's lower edge at 3.76 px/mm: a round of ~3.4 px
+#: into a lit wall): the front rounds over FOLD_MM (FOLD_N bands) into a wall in the panel's edge tone, down to the
+#: panel's thickness - a printed shell's edge, not a sheet's.
+FOLD_MM, FOLD_N = 0.9, 6
+
+
+def clamped_inset(poly_ccw, dist, h_loops=()):
+    """`poly_ccw` inset by `dist` px vertex for vertex: each vertex along its corner's bisector by the miter length,
+    no further than 0.45 of the way to the opposite outline or a hole, the depth smoothed along the loop; where two
+    inset edges still cross (a corner rounded tighter than the inset) their vertices move in less."""
+    np = fh.np_mod()
+    from scipy import ndimage as nd
+    p = np.asarray(poly_ccw, float)
+    n = len(p)
+    unit = lambda v: v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-9)
+    t_in, t_out = unit(p - np.roll(p, 1, 0)), unit(np.roll(p, -1, 0) - p)
+    left = lambda v: np.c_[-v[:, 1], v[:, 0]]
+    m = unit(left(t_in) + left(t_out))
+    d = np.asarray(dist, float) / np.clip((left(t_in) * m).sum(1), 0.25, 1.0)
+    reach = np.full(n, np.inf)
+    for a, b, own in [(p, np.roll(p, -1, 0), True)] + [(np.asarray(h, float), np.roll(np.asarray(h, float), -1, 0), False) for h in h_loops]:
+        e = b - a
+        den = m[:, None, 0] * e[None, :, 1] - m[:, None, 1] * e[None, :, 0]
+        w = a[None, :, :] - p[:, None, :]
+        ok = np.abs(den) > 1e-12
+        sd = np.where(ok, den, 1.0)
+        tt = (w[..., 0] * e[None, :, 1] - w[..., 1] * e[None, :, 0]) / sd
+        ss = (w[..., 0] * m[:, None, 1] - w[..., 1] * m[:, None, 0]) / sd
+        hitm = ok & (ss >= 0.0) & (ss <= 1.0) & (tt > 1e-6)
+        if own:                                  # not the two edges at the vertex itself
+            k = np.arange(n)
+            hitm[k, k] = False
+            hitm[k, (k - 1) % n] = False
+        reach = np.minimum(reach, np.where(hitm, tt, np.inf).min(1))
+    d = nd.uniform_filter1d(nd.minimum_filter1d(np.minimum(d, 0.45 * reach), 5, mode='wrap'), 5, mode='wrap')
+    i, j = np.triu_indices(n, 2)
+    keep = ~((i == 0) & (j == n - 1))
+    i, j = i[keep], j[keep]
+    cr = lambda o, a, b: (a[..., 0] - o[..., 0]) * (b[..., 1] - o[..., 1]) - (a[..., 1] - o[..., 1]) * (b[..., 0] - o[..., 0])
+    for _ in range(24):
+        q = p + d[:, None] * m
+        a0, a1, b0, b1 = q[i], q[(i + 1) % n], q[j], q[(j + 1) % n]
+        x = (cr(a0, a1, b0) * cr(a0, a1, b1) < 0.0) & (cr(b0, b1, a0) * cr(b0, b1, a1) < 0.0)
+        if not x.any():
+            return _unbunch(q)
+        d[np.unique(np.r_[i[x], (i[x] + 1) % n, j[x], (j[x] + 1) % n])] *= 0.7
+    return _unbunch(p + d[:, None] * m)
+
+
+#: Inset vertices nearer each other than this (px) share one place: a sharp inner corner bunches its inset, and two cap
+#: corners a fraction of a pixel apart leave a needle in the cap's triangulation beside them.
+BUNCH_PX = 0.7
+
+
+def _unbunch(q):
+    """`q` with each run of consecutive vertices nearer than BUNCH_PX laid on its mean (the ring keeps its length)."""
+    np = fh.np_mod()
+    q = np.array(q, float)
+    n, k = len(q), 0
+    while k < n:
+        j = k
+        while j + 1 < n and float(np.hypot(*(q[j + 1] - q[j]))) < BUNCH_PX:
+            j += 1
+        if j > k:
+            q[k:j + 1] = q[k:j + 1].mean(0)
+        k = j + 1
+    return q
+
+
+def drop_flat_close(outer, cap, turn_deg=4.0, near_px=2.0, same_px=0.25):
+    """Outline and cap without the cap vertices that neither turn (both rings straighter than `turn_deg` there)
+    nor stand `near_px` from a neighbour, nor any within `same_px` of one (where an inset folds two together): the cap
+    triangulates without slivers along its rim."""
+    np = fh.np_mod()
+    o, c = [tuple(v) for v in outer], [tuple(v) for v in cap]
+    turn = lambda q: np.degrees(np.arccos(np.clip(-((np.roll(q, 1, 0) - q) * (np.roll(q, -1, 0) - q)).sum(1) / np.maximum(
+        np.linalg.norm(np.roll(q, 1, 0) - q, axis=1) * np.linalg.norm(np.roll(q, -1, 0) - q, axis=1), 1e-12), -1.0, 1.0)))
+    while len(c) > 8:
+        qc, qo = np.asarray(c, float), np.asarray(o, float)
+        near = np.minimum(np.linalg.norm(np.roll(qc, 1, 0) - qc, axis=1), np.linalg.norm(np.roll(qc, -1, 0) - qc, axis=1))
+        flat = np.nonzero(((turn(qc) < turn_deg) & (turn(qo) < turn_deg) & (near < near_px)) | (near < same_px))[0]
+        drop = set()
+        for k in flat:
+            if (k - 1) % len(c) not in drop and (k + 1) % len(c) not in drop:
+                drop.add(int(k))
+        if not drop:
+            break
+        o, c = [v for k, v in enumerate(o) if k not in drop], [v for k, v in enumerate(c) if k not in drop]
+    return o, c
+
+
+def fold_setup(pixel_loop, cam_spec, eval_plane_z):
+    """(bevel outset px, bevel depth mm, inset per vertex) of a folded panel seen through `cam_spec`: FOLD_MM across
+    the edge on the panel's own surface `eval_plane_z`."""
+    from tools.render import face_ray as fr
+    np = fh.np_mod()
+    cu, cv = float(np.mean([p[0] for p in pixel_loop])), float(np.mean([p[1] for p in pixel_loop]))
+    p0, p1 = (np.asarray(fr.project_ray_z(cu + du, cv, cam_spec, eval_plane_z)[0], float) for du in (0.0, 10.0))
+
+    def inset_fn(poly):
+        q = np.asarray(poly, float)
+        t = np.roll(q, -1, 0) - np.roll(q, 1, 0)
+        t /= np.maximum(np.linalg.norm(t, axis=1, keepdims=True), 1e-9)
+        pa = np.array([fr.project_ray_z(u, -v, cam_spec, eval_plane_z)[0] for u, v in q], float)
+        pb = np.array([fr.project_ray_z(u - ty, -(v + tx), cam_spec, eval_plane_z)[0] for (u, v), (tx, ty) in zip(q, t)], float)
+        return FOLD_MM / np.maximum(np.linalg.norm(pb - pa, axis=1), 1e-6)
+    return FOLD_MM * 10.0 / max(float(np.linalg.norm(p1 - p0)), 1e-6), FOLD_MM, inset_fn
+
+
+def edge_colours(col, rim_col):
+    """(edge tone, dark wall tone) of a panel of colour `col`: the round and wall a printed shell shows at its edge."""
+    ch_c = (214, 217, 224) if col == fh.SHELL_CF else ((174, 173, 184) if col == fh.MOUTH_SCREEN else ((212, 144, 52) if col == fh.AMBER_GOLD else rim_col))
+    return ch_c, ((64, 68, 76) if col in (fh.SHELL_CF, fh.MOUTH_SCREEN) else ((118, 78, 28) if col == fh.AMBER_GOLD else rim_col))
+
+
+def fold_walls(cap_rim, round_c, wall_top, wall_mid, back_rim, col, ch_c, rim_col):
+    """The fold's triangles: a quarter round in FOLD_N bands from the cap's rim to the wall's top about the round's
+    centre ring `round_c`, the wall down to its middle ring, its foot to the back's rim (amber rounds in the cap's
+    colour, others in the edge tone)."""
+    rings = [cap_rim] + [round_c + (cap_rim - round_c) * (1.0 - math.sin(t)) + (wall_top - round_c) * (1.0 - math.cos(t))
+                         for t in (0.5 * math.pi * k / FOLD_N for k in range(1, FOLD_N))] + [wall_top]
+    fold_c, tris = (col if col == fh.AMBER_GOLD else ch_c), []
+    for ra, rb in zip(rings[1:], rings[:-1]):
+        tris += fh._stitch_rings(ra, rb, fold_c)
+    return tris + fh._stitch_rings(wall_mid, wall_top, ch_c) + fh._stitch_rings(back_rim, wall_mid, rim_col)
+
+
+def bore_ring(hole, centre, axis, cam_spec, eval_plane_z):
+    """(s, d) -> the ring of a hole (front px) bored along `axis` (its x turned to the hole's side): the hole shrunk
+    to share `s` about its centre on the panel's surface, moved `d` mm along the axis (head m)."""
+    from tools.render import face_ray as fr
+    np = fh.np_mod()
+    ax3 = np.asarray(axis, float) * [1.0 if float(centre[0]) >= 450.0 else -1.0, 1.0, 1.0]
+    return lambda s, d: np.array([fr.canon_to_head(tuple(np.asarray(fr.project_ray_z(centre[0] + s * (u - centre[0]), -(centre[1] + s * (v - centre[1])),
+                                                                                       cam_spec, eval_plane_z)[0], float) + d * ax3)) for u, v in hole])
+
+
+def miter_inset_same_len(poly_ccw, dist, h_loops=()):
+    np = fh.np_mod()
+    pts, fd = np.asarray(poly_ccw, float), float(dist)
+    n, lim, h_all = len(pts), 1.48 * abs(fd), (np.vstack(h_loops) if (fd > 0.0 and h_loops) else None)
+    out = np.zeros_like(pts)
+    for i in range(n):
+        e0, e1 = pts[i] - pts[(i - 1) % n], pts[(i + 1) % n] - pts[i]
+        l0, l1 = max(float(np.linalg.norm(e0)), 1e-9), max(float(np.linalg.norm(e1)), 1e-9)
+        n0, n1 = np.array([-e0[1] / l0, e0[0] / l0]), np.array([-e1[1] / l1, e1[0] / l1])
+        mit = n0 + n1
+        ml, nd = float(np.linalg.norm(mit)), float(np.dot(n0, n1))
+        uv = n0 if ml < 1e-6 else (mit / ml)
+        st = fd if ml < 1e-6 else max(-lim, min(lim, fd / max(0.58, float(np.dot(uv, n0)))))
+        if fd > 0.0 and nd < 0.45:
+            st = min(st, max(0.25, (0.28 if nd < 0.0 else 0.45) * min(l0, l1)))
+        if h_all is not None and st > 0.8:
+            st = min(st, max(0.8, float(np.sqrt(((h_all - pts[i]) ** 2).sum(axis=1)).min()) - 2.4))
+        out[i] = pts[i] + st * uv
+    return out

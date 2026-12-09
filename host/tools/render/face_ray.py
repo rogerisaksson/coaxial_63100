@@ -8,7 +8,7 @@ from typing import Any
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.render import csg, face_facets as ff, face_honeycomb as fh  # noqa: E402
+from tools.render import csg, face_facets as ff, face_fold as fold, face_honeycomb as fh, face_mesh as fm  # noqa: E402
 
 SCALE_M, HEAD_SX = 0.001292, 1.048
 _SV = (SCALE_M * HEAD_SX, SCALE_M, SCALE_M)
@@ -18,7 +18,7 @@ ORIGIN_HEAD_M = (0.0, -0.0798, 0.0390)
 CANONICAL_CAMERAS = {
     'front': {'fov': 11.4, 'pos': (0.0, 125.0, 1180.0), 'target': (0.0, 121.0, -14.0), 'w': 896, 'h': 1200},
     'profile90': {'fov': 12.1, 'pos': (-1125.0, 148.0, -12.0), 'target': (8.0, 121.0, -12.0), 'w': 1200, 'h': 896},
-    'threeQuarter': {'fov': 11.8, 'pos': (-882.97, 32.01, 765.14), 'target': (-41.81, 118.53, 15.57), 'w': 1200, 'h': 896},
+    'threeQuarter': {'fov': 11.8, 'pos': (-882.86, 23.04, 765.73), 'target': (-42.85, 118.68, 15.98), 'w': 1200, 'h': 896},
     'rear': {'fov': 12.2, 'pos': (0.0, 134.0, -1125.0), 'target': (0.0, 117.0, -38.0), 'w': 896, 'h': 1200},
 }
 _SPEC_TO_PRESET = {id(v): k for k, v in CANONICAL_CAMERAS.items()}
@@ -194,27 +194,6 @@ def trace_exact_crack_polygon(mask, rdp_eps=0.52):
     return simplify_closed_rdp(mid, rdp_eps)
 
 
-def _miter_inset_same_len(poly_ccw, dist, h_loops=()):
-    np = fh.np_mod()
-    pts, fd = np.asarray(poly_ccw, float), float(dist)
-    n, lim, h_all = len(pts), 1.48 * abs(fd), (np.vstack(h_loops) if (fd > 0.0 and h_loops) else None)
-    out = np.zeros_like(pts)
-    for i in range(n):
-        e0, e1 = pts[i] - pts[(i - 1) % n], pts[(i + 1) % n] - pts[i]
-        l0, l1 = max(float(np.linalg.norm(e0)), 1e-9), max(float(np.linalg.norm(e1)), 1e-9)
-        n0, n1 = np.array([-e0[1] / l0, e0[0] / l0]), np.array([-e1[1] / l1, e1[0] / l1])
-        mit = n0 + n1
-        ml, nd = float(np.linalg.norm(mit)), float(np.dot(n0, n1))
-        uv = n0 if ml < 1e-6 else (mit / ml)
-        st = fd if ml < 1e-6 else max(-lim, min(lim, fd / max(0.58, float(np.dot(uv, n0)))))
-        if fd > 0.0 and nd < 0.45:
-            st = min(st, max(0.25, (0.28 if nd < 0.0 else 0.45) * min(l0, l1)))
-        if h_all is not None and st > 0.8:
-            st = min(st, max(0.8, float(np.sqrt(((h_all - pts[i]) ** 2).sum(axis=1)).min()) - 2.4))
-        out[i] = pts[i] + st * uv
-    return out
-
-
 def _hole_loops_uv(holes_px, fn=20):
     np = fh.np_mod()
     out, m2_f = [], []
@@ -285,7 +264,7 @@ def _smooth_arcs(pts, passes=2, min_seg=4.4):
     return out
 
 
-def _prepare_panel_poly(raw_uv, h_loops, m2_flags, corner_r_px, bevel_outset_px):
+def _prepare_panel_poly(raw_uv, h_loops, m2_flags, corner_r_px, bevel_outset_px, inset_fn=None):
     np = fh.np_mod()
     ori = lambda ps, e=0.3: csg.oriented(csg.clean2d(ps, eps=e), ccw=True, clean=True)
     uniq = lambda ps: len({(round(float(p[0]), 4), round(float(p[1]), 4)) for p in ps}) == len(ps) and _simple2d(ps)
@@ -304,7 +283,10 @@ def _prepare_panel_poly(raw_uv, h_loops, m2_flags, corner_r_px, bevel_outset_px)
             if len(fil) >= 4 and uniq(fil):
                 uv_outer = fil
         for ins in ((ins_w, 1.8, 0.9, 0.35, 0.0) if ins_w > 0.15 else (0.0,)):
-            cand = ori(_miter_inset_same_len(uv_outer, ins, h_loops), 0.18) if ins > 0.0 else uv_outer
+            dist = inset_fn(uv_outer) if (inset_fn is not None and ins == ins_w) else ins
+            cand = [tuple(q) for q in fold.clamped_inset(uv_outer, dist, h_loops)] if ins > 0.0 else uv_outer
+            if ins > 0.0:
+                uv_outer, cand = fold.drop_flat_close(uv_outer, cand)
             if len(cand) == len(uv_outer) and area(cand) > 12.0 and uniq(cand):
                 ca_np, hl_safe = np.asarray(cand, float), []
                 for hl in h_loops:
@@ -313,20 +295,24 @@ def _prepare_panel_poly(raw_uv, h_loops, m2_flags, corner_r_px, bevel_outset_px)
                     hl_safe.append((hc + 0.65 * (ha - hc)) if dm < 1.8 else ha)
                 tp, te = csg.bridge_holes(cand, holes=hl_safe, clean=False)
                 if len(te) == len(tp) - 2:
-                    return (uv_outer if ins > 0.0 else _miter_inset_same_len(cand, -0.30)), cand, tp, te, hl_safe, m2_flags
+                    return (uv_outer if ins > 0.0 else fold.miter_inset_same_len(cand, -0.30)), cand, tp, te, hl_safe, m2_flags
     uv_outer = ori(simplify_closed_rdp(raw_uv, 4.2), 0.45)
     tp, te = csg.bridge_holes(uv_outer, holes=(), clean=False)
-    return _miter_inset_same_len(uv_outer, -0.30), uv_outer, tp, te, [], []
+    return fold.miter_inset_same_len(uv_outer, -0.30), uv_outer, tp, te, [], []
 
 
 def camera_ray_planar_panel(pixel_loop, cam_spec, eval_plane_z, crease_lines_px=(),
                             bevel_outset_px=2.8, bevel_depth_mm=0.68, thickness_mm=3.6,
                             col=fh.SHELL_CF, rim_col=fh.SEAM_SILVER, holes_px=(),
-                            bolts_px=(), grid_subdiv=None, corner_r_px=6.6, inward_x=0.0):
+                            bolts_px=(), grid_subdiv=None, corner_r_px=6.6, inward_x=0.0, bore_axis=None):
     """Watertight camera-ray panel with rounds and bevel."""
     np, _ = fh.np_mod(), grid_subdiv
+    folded = col in (fh.SHELL_CF, fh.MOUTH_SCREEN, fh.AMBER_GOLD)
+    if folded:                                   # the cap inset by the fold as the camera sees the panel there
+        bevel_outset_px, bevel_depth_mm, inset_fn = fold.fold_setup(pixel_loop, cam_spec, eval_plane_z)
     h_loops, m2_f = _hole_loops_uv(holes_px)
-    uv_o, uv_f, fp, fe, h_loops, m2_f = _prepare_panel_poly([(float(x), -float(y)) for x, y in pixel_loop], h_loops, m2_f, corner_r_px, bevel_outset_px)
+    uv_o, uv_f, fp, fe, h_loops, m2_f = _prepare_panel_poly([(float(x), -float(y)) for x, y in pixel_loop], h_loops, m2_f, corner_r_px,
+                                                            bevel_outset_px, inset_fn if folded else None)
     pk = lambda p: (round(float(p[0]), 4), round(float(p[1]), 4))
     fv2, c2i = [], {}
     for p in fp:
@@ -336,7 +322,8 @@ def camera_ray_planar_panel(pixel_loop, cam_spec, eval_plane_z, crease_lines_px=
     hcs = [[c2i[pk(p)] for p in hl] for hl in h_loops]
     hce = {(min(hc[i], hc[(i + 1) % len(hc)]), max(hc[i], hc[(i + 1) % len(hc)])) for hc in hcs for i in range(len(hc))}
     ft = [(a, b, c) for i0, i1, i2 in fe for a, b, c in ((c2i[pk(fp[int(i0)])], c2i[pk(fp[int(i1)])], c2i[pk(fp[int(i2)])]),) if a != b and b != c and c != a]
-    ft, bc, ouv = ff.refine_cap_with_creases(fv2, ft, ouv, bc, hce, crease_segs=crease_lines_px, max_edge=9.8, rim_edge=5.8)
+    ft, bc, ouv = fm.refine_cap_with_creases(fv2, ft, ouv, bc, hce, crease_segs=crease_lines_px, max_edge=9.8, rim_edge=5.8)
+    ft, bc, ouv = fm.collapse_micro_edges(fv2, ft, bc, ouv)
 
     bd, th = float(bevel_depth_mm), float(thickness_mm)
     md = max(bd + 0.05, th - 0.25)
@@ -347,16 +334,21 @@ def camera_ray_planar_panel(pixel_loop, cam_spec, eval_plane_z, crease_lines_px=
     fa, ba = np.array([canon_to_head(p) for p, _ in fpn]), np.array([off3(p, n, th) for p, n in fpn])
     op, mp = np.array([off3(p, n, bd) for p, n in opn]), np.array([off3(p, n, md) for p, n in opn])
     tris = [(np.stack((fa[a], fa[b], fa[c])), col) for a, b, c in ft] + [(np.stack((ba[a], ba[c], ba[b])), rim_col) for a, b, c in ft]
-    is_p = col in (fh.SHELL_CF, fh.MOUTH_SCREEN)
-    ch_c = (214, 217, 224) if col == fh.SHELL_CF else ((174, 173, 184) if col == fh.MOUTH_SCREEN else ((212, 144, 52) if col == fh.AMBER_GOLD else rim_col))
-    wl_c = (64, 68, 76) if is_p else ((118, 78, 28) if col == fh.AMBER_GOLD else rim_col)
-    for pa, pb, pc in ((op, fa[bc], ch_c), (mp, op, wl_c), (ba[bc], mp, rim_col)):
-        tris += fh._stitch_rings(pa, pb, pc)
+    is_p, (ch_c, wl_c) = col in (fh.SHELL_CF, fh.MOUTH_SCREEN), fold.edge_colours(col, rim_col)
+    if folded:                                   # a quarter round from the cap's edge to the wall's top, the wall, its foot
+        tris += fold.fold_walls(fa[bc], np.array([off3(p, n, 0.0) for p, n in opn]), op, mp, ba[bc], col, ch_c, rim_col)
+    else:
+        for pa, pb, pc in ((op, fa[bc], ch_c), (mp, op, wl_c), (ba[bc], mp, rim_col)):
+            tris += fh._stitch_rings(pa, pb, pc)
     for hl, hi, is_m2 in zip(h_loops, hcs, m2_f):
         if (not is_m2) and len(hi) >= 12 and is_p:
             hc, rf, shm, nh = np.mean(hl, 0), min(2.0, th - 0.35), 0.6, len(hi)
-            frg = lambda s, d: np.array([off3(*project_ray_z(hc[0] + s * (u - hc[0]), -(hc[1] + s * (v - hc[1]) + (1 - s) * 4.0), cam_spec, eval_plane_z), d * (0.72 if v < hc[1] else 1.08)) for u, v in hl])
-            rgs = [fa[hi]] + [frg(1 - shm * math.sin(a), rf * (1 - math.cos(a))) for a in (0.5 * math.pi * k / 8 for k in range(1, 9))]
+            if bore_axis is not None:                # bored along the axis from the rim, straight walls tapering to the centre
+                frg = fold.bore_ring(hl, hc, bore_axis, cam_spec, eval_plane_z)
+            else:
+                frg = lambda s, d: np.array([off3(*project_ray_z(hc[0] + s * (u - hc[0]), -(hc[1] + s * (v - hc[1]) + (1 - s) * 4.0), cam_spec, eval_plane_z), d * (0.72 if v < hc[1] else 1.08)) for u, v in hl])
+            nb = len(ff.NOSTRIL_AO_COLS)                 # one ring per shading band of the rounded rim
+            rgs = [fa[hi]] + [frg(1 - shm * math.sin(a), rf * (1 - math.cos(a))) for a in (0.5 * math.pi * k / nb for k in range(1, nb + 1))]
             for ra, rb, bc_c in zip(rgs[1:], rgs[:-1], ff.NOSTRIL_AO_COLS):
                 tris += fh._stitch_rings(ra, rb, bc_c)
             r1, b1 = rgs[-1], ba[hi]

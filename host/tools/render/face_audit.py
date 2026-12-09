@@ -88,14 +88,8 @@ def mesh_and_seam_audit():
     occ_step = fc_mod.occipital_crown_step_mm()
     cp_p = fl.cheek_and_nose_panels()
     vn = fr.head_to_canon(np.vstack([t for t, _ in cp_p['nose_porcelain'] if _ == fh.SHELL_CF]))
-    vi = fr.head_to_canon(np.vstack([t for t, _ in cp_p['cheek_inner_L'] if _ == fh.SHELL_CF]))
-    in_steps = []
-    for fy in (116.0, 124.0, 132.0, 140.0):  # over the eyes the root's V band stands proud of the inner cheek
-        sn = vn[(vn[:, 0] > 5.8) & (np.abs(vn[:, 1] - fy) < 2.5), 2]
-        si_m = vi[(vi[:, 0] < 14.5) & (np.abs(vi[:, 1] - fy) < 2.5), 2]
-        if len(sn) and len(si_m):
-            in_steps.append(abs(float(sn.min()) - float(si_m.max())))
-    in_step = max(in_steps or [0.0])
+    from tools.render import face_gaps
+    in_step = face_gaps.nose_step(cp_p)  # at the seam, edge to edge along the plates' mean normal, as a face round reads it
     import math
     from machine.eyes import gimbal, stereo
     from tools.render import face_built as fb_mod, face_facets as ff_mod, face_hull as fhull_mod
@@ -111,7 +105,7 @@ def mesh_and_seam_audit():
     gl_step = float(vn[(vn[:, 0] < 4.0) & (np.abs(vn[:, 1] - 155.0) < 3.0), 2].max() - vb[(vb[:, 0] < 18.0) & (np.abs(vb[:, 1] - 155.0) < 3.0), 2].max())
     ec_l = np.asarray(fcon.active_loop('EYE_CUP_L_LOOP'), float)
     mp = ec_l[int(np.argmin(ec_l[:, 0]))]
-    m3 = np.asarray(fr.project_ray_z(mp[0], mp[1], fcam, lambda x, y: fl._eval_icheek_z(x, y) + fhull_mod.panel_offset('face-inner-cheeks', x, y))[0], float)
+    m3 = np.asarray(fr.project_ray_z(mp[0], mp[1], fcam, fl.plate_z('face-inner-cheeks'))[0], float)
     op_c = np.array([fr.head_to_canon(p) for p in np.vstack([t for t, _ in cp_p['orbital_pillar_L']])])
     ms_c = op_c[(op_c[:, 0] < 14.0) & (op_c[:, 1] >= 130.0) & (op_c[:, 1] <= 148.0)]
     med_z = float(m3[2] - max(float(eo_c[:, 2].max()), float(ms_c[:, 2].max()) if len(ms_c) else 0.0))

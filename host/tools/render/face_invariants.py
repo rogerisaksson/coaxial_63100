@@ -13,8 +13,7 @@ from scipy import ndimage  # noqa: E402
 from coaxial.graphics.shapes import view  # noqa: E402
 from tools.render import (  # noqa: E402
     clips, face_audit as fa, face_built as fb, face_contours as fcon, face_cranium as fc,
-    face_facets as ff, face_honeycomb as fh, face_hull as fhull, face_laid as fl, face_ray as fr, face_surfaces as fsurf,
-)
+    face_facets as ff, face_honeycomb as fh, face_hull as fhull, face_laid as fl, face_ray as fr, )
 
 
 def _cap_curvature(tris, cap_cols):
@@ -82,28 +81,17 @@ def curvature_fairness_audit():
 
 
 def seam_continuity_audit():
-    """Measure median 3D Z-step across all six coupled front facial panel seams."""
-    po, p_cfg, fcam = fhull.panel_offset, fc.cfg(), fr.CANONICAL_CAMERAS['front']
-    evs = {
-        'forehead-diamond': lambda x, y: fsurf.eval_cranio_z(x, y) + 0.30 + po('forehead-diamond', x, y),
-        'forehead-wings': lambda x, y: fsurf.eval_cranio_z(x, y) + po('forehead-wings', x, y),
-        'face-brows': lambda x, y: fl._eval_brow_z(x, y) + po('face-brows', x, y),
-        'face-inner-cheeks': lambda x, y: fl._eval_icheek_z(x, y) + po('face-inner-cheeks', x, y),
-        'face-outer-cheeks': lambda x, y: fl._eval_ocheek_z(x, y) + po('face-outer-cheeks', x, y),
-        'face-oled-mouth': fl._eval_mouth_z,
-        'jaw-chin-cap': lambda x, y: fhull.eval_side_midline_z(y) + p_cfg['chin_z0'] - p_cfg['chin_sx'] * (math.hypot(abs(float(x)), 5.8) - 5.8) + po('jaw-chin-cap', x, y),
-    }
-    lmap = {'forehead-diamond': 'DIAMOND_LOOP', 'forehead-wings': 'TIARA_LOOP', 'face-brows': 'BROW_L_LOOP',
-            'face-inner-cheeks': 'ICHEEK_L_LOOP', 'face-outer-cheeks': 'OCHEEK_L_LOOP', 'face-oled-mouth': 'MOUTH_LOOP', 'jaw-chin-cap': 'CHIN_LOOP'}
+    """How flush six coupled front plates meet: at every point of the line midway along their seam, the two caps'
+    planes apart along their mean normal (face_gaps.pair: depth across the gap itself left out), the largest median."""
+    from tools.render import face_gaps as fg
+    built = {**fl.frontal_panels(), **fl.cheek_and_nose_panels(), **fl.lower_jaw_and_oled_panels()}
     meds = []
-    for pa, pb in (('forehead-diamond', 'forehead-wings'), ('forehead-wings', 'face-brows'), ('face-brows', 'face-outer-cheeks'),
-                   ('face-inner-cheeks', 'face-outer-cheeks'), ('face-inner-cheeks', 'face-oled-mouth'), ('face-oled-mouth', 'jaw-chin-cap')):
-        la, lb = np.asarray(fcon.active_loop(lmap[pa]), float), np.asarray(fcon.active_loop(lmap[pb]), float)
-        d = np.sqrt(((la[:, None, :] - lb[None, :, :]) ** 2).sum(2))
-        diffs = [abs(fr.project_ray_z(la[i, 0], la[i, 1], fcam, evs[pa])[0][2] - fr.project_ray_z(lb[int(np.argmin(d[i])), 0], lb[int(np.argmin(d[i])), 1], fcam, evs[pb])[0][2])
-                 for i in np.unique(np.where(d < 16.0)[0]) if d[i].min() < 16.0]
-        if diffs:
-            meds.append(float(np.median(diffs)))
+    for pa, pb in (('brow_amber_keystone', 'brow_amber_tiara'), ('brow_amber_tiara', 'forehead_porcelain_L'),
+                   ('forehead_porcelain_L', 'cheek_outer_L'), ('cheek_inner_L', 'cheek_outer_L'),
+                   ('cheek_inner_L', 'flexible_oled_panel'), ('flexible_oled_panel', 'chin_amber_bridge')):
+        rows = fg.pair(fg.plate(built[pa]), fg.plate(built[pb]))
+        if len(rows):
+            meds.append(float(np.median(np.abs(rows[:, 3]))))
     return {'seam_med_max_mm': round(max(meds or [0.0]), 3)}
 
 
@@ -232,7 +220,9 @@ def crown_tiara_arc_audit():
     op = np.asarray(op)
     hx = np.arange(0.0, op[:, 0].max() - 1.0, 1.0)
     hy = np.array([op[np.abs(op[:, 0] - x) < 0.6, 1].max() for x in hx])
-    ti = 1e3 * np.vstack([t for t, c in fl.frontal_panels()['brow_amber_tiara'] if c == fh.AMBER_GOLD])
+    tl, wing = np.asarray(ff.round_eye_loop('TIARA_LOOP', fcon.active_loop('TIARA_LOOP')), float), fl.plate_z('forehead-wings')
+    dense = np.vstack([tl[i] + (tl[(i + 1) % len(tl)] - tl[i]) * s for i in range(len(tl)) for s in np.linspace(0, 1, 8, endpoint=False)])
+    ti = 1e3 * np.array([fr.canon_to_head(fr.project_ray_z(u, v, fr.CANONICAL_CAMERAS['front'], wing)[0]) for u, v in dense])
     tx = np.arange(-50.0, 50.1, 2.0)
     rt = _circle_r(tx, np.array([ti[np.abs(ti[:, 0] - x) < 1.0, 1].max() for x in tx]))
     m, k = hx <= 50.0, hx <= 0.7 * hx[-1]
@@ -322,7 +312,7 @@ def form_invariants_audit():
                        and 38.0 <= ma['nose_columella_deg'] <= 45.0
                        and ma['nose_nasion_bulge_mm'] <= 0.60 and ma['nose_bridge_sag_mm'] >= -0.45)
 
-    nose_base_ok = bool(ma['icheek_nose_step_mm'] <= 1.45 and ma['nose_brow_glabella_step_mm'] <= 2.25)
+    nose_base_ok = bool(1.0 <= ma['icheek_nose_step_mm'] <= 2.0 and ma['nose_brow_glabella_step_mm'] <= 2.25)
 
     nhs = [h for h in ff.sculpt_nose_holes(fcon.active_holes('NOSE_LOOP'), fc.cfg().get('nose_wx', 1.0)) if not h[5]]
     ao_set = frozenset(ff.NOSTRIL_AO_COLS)

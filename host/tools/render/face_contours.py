@@ -17,33 +17,33 @@ LOOP_NAMES = (
 )
 
 CONTOURS_PACKED = (
-    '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'
-    'iLObg/9wZ3kptBxe/B88pchF'
+    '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'
+    'CiTY3PDfPXleCq9Elv4Hy5PLRQ=='
 )
 
 PANEL_HOLES_PX: dict[str, tuple[tuple[float, ...], ...]] = {
@@ -128,7 +128,14 @@ def unpack_contours_hex(hx: str) -> dict[str, tuple[tuple[float, float], ...]]:
 
 
 def active_loop(name):
-    """Return active full-resolution contour tuple `name` merged with `FACE_CONTOURS_JSON`."""
+    """Loop `name` as the plates are cut: face_partition's even-gap outline for a face plate, else traced_loop."""
+    from tools.render import face_partition
+    cut = face_partition.loop(name)
+    return cut if cut is not None else traced_loop(name)
+
+
+def traced_loop(name):
+    """Return the traced full-resolution contour tuple `name` merged with `FACE_CONTOURS_JSON`."""
     if _UNPACK_CACHE[0] != CONTOURS_PACKED or _UNPACK_CACHE[1] is None:
         _UNPACK_CACHE[0], _UNPACK_CACHE[1] = CONTOURS_PACKED, unpack_contours_hex(CONTOURS_PACKED)
     raw = os.environ.get('FACE_CONTOURS_JSON')

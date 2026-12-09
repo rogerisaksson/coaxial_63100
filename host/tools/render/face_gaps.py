@@ -4,13 +4,13 @@ from PIL import Image, ImageDraw
 from scipy import ndimage as nd
 from scipy.spatial import KDTree
 
+from tools.render.face_partition import GAP_MM  # the even gap the panels keep between them (mm, in space)
+
 #: Panels whose front footprints come within this many px are neighbours sharing a seam; a seam's ends, where its
 #: two edges part past this, are left out.
 ADJ_PX = 23.0
 #: The front picture is laid SS times finer for the footprints.
 SS = 2
-#: The even gap the panels keep between them (mm, in space).
-GAP_MM = 1.7
 #: The face's plates as face_laid builds them, by the name a round reports them under.
 PLATES = {'brow_amber_keystone': 'diamond', 'brow_amber_tiara': 'tiara', 'forehead_porcelain_L': 'brow_L',
           'forehead_porcelain_R': 'brow_R', 'nose_porcelain': 'nose', 'cheek_inner_L': 'icheek_L',
@@ -213,12 +213,15 @@ def crumples(pan, phi):
 
 
 def shells(pan):
-    """Per plate its thickness (the span in depth of its points within 6 px of its footprint's centre, screws left
-    out, mm) and its triangles in a dark wall's colour; the thinnest and the dark ones over all."""
+    """Per printed plate (the mouth's flexible OLED is no printed shell) its thickness (the span in depth of its points
+    within 6 px of its footprint's centre, screws left out, mm) and its triangles in a dark wall's colour; the thinnest
+    and the dark ones over all."""
     from tools.render import face_honeycomb as fh
     bolts = np.array([fh.BOLT_RIM, fh.BOLT_SOCK], int)
     per, dark = {}, 0
     for n, (px, p, c, _f) in pan.items():
+        if n == 'mouth':
+            continue
         own = ~(c[:, None, :] == bolts[None]).all(2).any(1)
         flat_px, flat_p = px[own].reshape(-1, 2), p[own].reshape(-1, 3)
         near = np.hypot(*(flat_px - np.median(flat_px, 0)).T) < 6.0

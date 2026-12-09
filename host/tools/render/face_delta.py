@@ -16,6 +16,7 @@ from scipy import ndimage  # noqa: E402
 
 from tools.dev import token_budget  # noqa: E402
 from tools.render import face_audit, face_built, face_contours as fcon, face_cranium as fc, face_honeycomb as fh, face_laid as fl, face_ray as fr  # noqa: E402
+from tools.render.face_light import soft_lights  # noqa: E402
 
 VIEWS = (
     ('FRONT', 'front', 'robot 1_front.png'),
@@ -52,7 +53,7 @@ _REF_CACHE: dict[str, dict[str, dict[str, Any]]] = {}
 
 
 def segment_reference_panels(rgba, preset_id):
-    """Segment full-resolution (`896x1200` / `1200x896`) ground-truth panel masks preserving holes & slots."""
+    """The reference's panel masks at full resolution, holes and slots kept."""
     if preset_id in ('front', 'profile90'):
         out = fcon.segment_front_and_side(rgba, preset_id)
         return {k: v for k, v in out.items() if int(v.sum()) >= 80}
@@ -109,7 +110,7 @@ def pack_id_group(pid, tris_list, shift):
 
 
 def build_id_groups_stl():
-    """Return `{pid: (pos_f32, mat_u32)}` for all 20 `.stl`-quantized CAD part groups in torso frame."""
+    """`{pid: (pos_f32, mat_u32)}` of the `.stl`-quantized part groups, torso frame."""
     from coaxial.graphics import lit
     from coaxial.graphics.shapes import finer, loft
     from tools.render.robot_worn import NECK_RINGS
@@ -182,7 +183,7 @@ def _raster_canonical(lit_pack, pos_id, mat_id, preset_id, ht, lr):
     if lit_pack is not None:
         m2, cam2, _c = fr.gpu_camera_for(preset_id, ht, mult=2.0, cam_delta=cd)
         pos, nrm, uv, mat, idx = lit_pack
-        d_lit, rgba_lit = lr.raster(pos, nrm, uv, mat, idx, m2, cam2, centre, reach) if lr else lit.splat(
+        d_lit, rgba_lit = lr.raster(pos, nrm, uv, mat, idx, m2, cam2, centre, reach, *soft_lights(m2)) if lr else lit.splat(
             (pos, nrm, mat, uv), m2, cam2, centre)
         fg2 = d_lit > 0.0
         rgb = np.where(fg2[..., None], rgba_lit[..., :3].astype(np.float32),
@@ -241,7 +242,7 @@ def _save_png(arr, path):
 
 
 def _save_full_res_diffs(out_p, tag, vname, ref_rgb, ref_fg, cad_rgb, cad_fg, part_idx, seg, part_names, masks=None):
-    """Write standalone 1:1 full-res CAD and multi-modal discrepancy PNGs (ID + gap + bezel + intrusion + leak)."""
+    """Write the 1:1 CAD picture and its discrepancy picture (ids, gaps, bezels, intrusions, leaks)."""
     _save_png(cad_rgb, out_p / f'cad_full_{tag}_{vname}.png')
     diff_vis = (0.44 * ref_rgb.astype(np.float32) + 0.44 * cad_rgb.astype(np.float32)).astype(np.uint8)
     diff_vis[~(ref_fg | cad_fg)] = (12, 14, 18)
@@ -262,7 +263,7 @@ def _save_full_res_diffs(out_p, tag, vname, ref_rgb, ref_fg, cad_rgb, cad_fg, pa
 
 
 def measure(ref_dir, out_dir=None, tag='current', prev_json=None, use_gpu=True, fast_check=False, prebuilt=None):
-    """Run full-resolution (`896x1200` / `1200x896`) UNMASKED (`0 px` edge forgiveness) `.stl` diff."""
+    """The four views' full-resolution unmasked `.stl` diff."""
     from coaxial.graphics import gpu
     ref_p, lr = pathlib.Path(ref_dir), None
     if use_gpu:
