@@ -5,13 +5,14 @@ from tools.dev.suites import (AERO_CORE, MPPI_CORE, BENCH, BUSES, BOARD_MEM, BOO
                               CTRL_CORE, DAQ_API, DAQ_CORE, DRIVE, DRIVE_OBSERVER, DSP, ENGRAMS, HOTSWAP, KERNEL, SHIELD,
                               WAYFINDER, TUNE, EMULATOR, ERRANDS, FILTER, GVS, GROUND, HEATED,
                               LEAP, NATIVE, NATIVE_BODY, NATIVE_HEAT, NATIVE_SYSID, OLLAMA, ORTHO,
-                              GROUNDWORK, BEDSIDE, PAINT,
+                              PAINT,
                               QUADS, RENDER, REPLAYS, SCENES, SE3_CORE, SE3_GRIP, SENSORLESS, SHTP,
                               SIGHT, SMART, STICTION, STREAMS, STRUCTURE, TERMS, THERMAL, THERMAL_APP,
                               VIEWS, WBC, WBC_CORE, WIRE, WORLD_CORE, WRENCH)
 from tools.dev.touches_cores import CORES
 from tools.dev.touches_drawn import DRAWN
 from tools.dev.touches_machine import MACHINE
+from tools.dev.touches_tests import TESTS
 
 # What a change to each part of the tree can plausibly have broken.
 TOUCHES = (
@@ -149,14 +150,7 @@ TOUCHES = (
     ('host/tools/cores/',                      (WIRE, NATIVE, NATIVE_BODY, NATIVE_HEAT)),
     ('host/tools/dev/counts.py',               ('test_ollama_runner.py',)),
     ('host/tests/takes/',                      (ORTHO, SCENES)),
-    ('host/tests/aero_kit.py',                 (AERO_CORE, WIRE, EMULATOR)),
-    ('host/tests/cores_kit.py',                (WBC_CORE, COMPILED)),
-    ('host/tests/emulator_kit.py',             (EMULATOR,)),
-    ('host/tests/ground_kit.py',               (GROUNDWORK, BEDSIDE)),
-    ('host/tests/atlas_kit.py',                ('test_views_atlas.py',)),
-    ('host/tests/controller_kit.py',           (CONTROLLER,)),
-    ('host/tests/ollama_docs_kit.py',          ('test_ollama_tools.py',)),
-    ('host/tests/ollama_intent_kit.py',        ('test_ollama_prompt.py',)),
+) + TESTS + (
     ('host/tests/',                            ()),          # decided by name below
     # Firmware and protocol: the byte-level master is the point of it - but the
     # portable core is also compiled and run on this host, which is the only

@@ -69,14 +69,6 @@ HEAVY = {
     'host/tests/test_simulated.py': 22300,
     'host/tests/test_render.py': 18100,
     'host/tests/test_thermal_core.py': 17300,
-    'host/tests/test_ollama_tools.py': 14100,
-    'host/tests/test_ollama_runner.py': 11400,
-    'host/tests/test_ollama_link.py': 9900,
-    'host/tests/test_controller.py': 9800,
-    'host/tests/test_sensorless.py': 9100,
-    'host/tests/test_conformance.py': 7400,
-    'host/tests/test_modbus_core.py': 7300,
-    'host/tests/test_ollama_prompt.py': 6100,
 }
 
 #: What is read, by extension.
