@@ -12,13 +12,14 @@
 #define STO_SUPPLY "Vgate"
 
 /** Non-circular TIM7 -> DMAMUX1 -> DMA1_Stream2 -> GPIOA->BSRR keepalive burst
-    while AFE_ON is up with MOE clear: 512 edges at 200 kHz = 2.56 ms. main()
-    re-arms the stream on every SysTick wake (1 ms) while sleeping in WFI in
-    between; if main() stalls, DMA exhausts the burst in <= 2.56 ms and stops
-    in hardware, collapsing Clevel in 130 us without touching TIM1_CH3. */
+    while AFE_ON is up or MOE is set: 1024 edges at 200 kHz = 5.12 ms. main()
+    re-arms the stream once fewer than 768 edges (3.84 ms) remain, while
+    sleeping in WFI between SysTicks when idle or servicing brief SPI/IMU waits;
+    if main() stalls, DMA exhausts the burst in <= 5.12 ms and stops in
+    hardware, collapsing Clevel in 130 us without touching TIM1_CH3. */
 #define STO_DMA_HZ      200000U
-#define STO_DMA_EDGES   512U
-#define STO_DMA_REARM   384U
+#define STO_DMA_EDGES   1024U
+#define STO_DMA_REARM   768U
 #define STO_DMA_STREAM  DMA1_Stream2
 #define STO_DMA_MUX     DMAMUX1_Channel2
 #define STO_DMA_FLAGS   (DMA_LIFCR_CTCIF2 | DMA_LIFCR_CHTIF2 | DMA_LIFCR_CTEIF2 \
@@ -63,11 +64,8 @@ static bool STO_ReadOne(const char *signal, int32_t *raw, int32_t *microvolts, i
 static struct
 {
   uint32_t keepalive;
-  uint32_t last_edge;
   uint32_t worst_gap;
   uint32_t dma_seen;     /* NDTR snapshot from the last accounting pass */
-  bool     high;         /* the level PA10 was last driven to */
-  bool     active;       /* whether the pump was running on the last pass */
   bool     dma_ready;    /* TIM7 + DMA1_Stream2 configured */
   bool     dma_on;       /* TIM7 + DMA1_Stream2 currently pumping PA10 */
 } s;
@@ -104,8 +102,6 @@ static void sto_dma_account(void)
     {
       s.worst_gap = edge;
     }
-    s.active = true;
-    s.last_edge = Board_Cycles();
   }
 }
 
@@ -186,53 +182,19 @@ static void sto_dma_stop(void)
 
 void Board_StoKeepalive(void)
 {
-  const bool afe = Board_AfeOn();
-  const bool pwm = Board_PwmIsEnabled();
-
   /* Idle with AFE_ON low and MOE clear: main() sleeps in WFI between frames,
      so the chain is already down; keeping PA10 quiet while a frame holds
      main() out of WFI avoids waking the STO circuit on idle bystanders. */
-  if (!afe && !pwm)
+  if (!Board_AfeOn() && !Board_PwmIsEnabled())
   {
     sto_dma_stop();
-    s.active = false;
     return;
   }
 
-  /* AFE_ON up with MOE clear: renew the finite DMA keepalive burst so main()
-     sleeps in WFI between SysTicks without starving Clevel. */
-  if (!pwm)
-  {
-    sto_dma_rearm();
-    return;
-  }
-
-  /* Under the drive (MOE set): stop TIM7/DMA and pump PA10 directly from
-     main() as before. */
-  sto_dma_stop();
-  const uint32_t now = Board_Cycles();
-  const uint32_t gap = now - s.last_edge;
-  const bool pumping = s.active;
-
-  /* Rate limited, not free-running. */
-  if (pumping && (gap < sto_edge_cycles()))
-  {
-    return;
-  }
-  if (pumping && (gap > s.worst_gap))
-  {
-    s.worst_gap = gap;
-  }
-  s.last_edge = now;
-  s.active = true;
-
-  /* PA10 into R72 330R, C71 100nF and the D10/D14/D15 diodes: a charge pump,
-     so only edges deliver anything and a held level is worth exactly as much
-     as a stopped CPU. The edge off the level kept here: BSRR alone, no read of
-     ODR first - a register read is cheap on the part and costly in the emulator. */
-  s.high = !s.high;
-  HAL_GPIO_WritePin(GPIOA, GPIO_PIN_10, s.high ? GPIO_PIN_SET : GPIO_PIN_RESET);
-  s.keepalive++;
+  /* AFE_ON up or MOE set: renew the finite non-circular DMA keepalive burst so
+     PA10 keeps pumping across WFI sleeps and brief SPI/IMU waits while still
+     stopping in hardware within <= 5.12 ms if main() stalls. */
+  sto_dma_rearm();
 }
 
 void Board_StoKeepaliveReset(void)

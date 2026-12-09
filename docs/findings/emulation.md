@@ -206,14 +206,16 @@ board's findings: [FINDINGS](../FINDINGS.md).
   keepalive, 200 kHz of BSRR writes at 1.4 us each (HARDWARE.md: AFE_ON keeps
   it pumping for the interlock's read). The REPORT box says the clock's pace.
   + A 66.7 kHz TIM7 interrupt with WFI ran 4.46-6.02 wall s a virtual s on
-    Renode (67 k IRQ + WFI SyncTime transitions/s). Moving the AFE-up idle
-    keepalive to a finite non-circular TIM7 -> DMAMUX1 -> DMA1_Stream2 ->
-    GPIOA->BSRR burst (512 words at 200 kHz, 2.56 ms lease renewed by main()
-    each SysTick) with lazy `Coaxial63100_TIM7.cs` and `Board_StoIdle()` WFI
-    brings AFE-on idle and the orientation page to 1.000 wall s a virtual s
-    (100.0 rotation vectors/s, load 1.000; mpu=True 4.54 -> 1.000 idle, 5.88 ->
-    1.42 orient), holding Clevel at 2.855-2.87 V, Cinj at 3.30 V, +15V7 at
-    14.9 V, ~200 k pulses/s and worst_gap 2 375 cycles (5.0 us).
+    Renode (67 k IRQ + WFI SyncTime transitions/s). Moving the keepalive to a
+    finite non-circular TIM7 -> DMAMUX1 -> DMA1_Stream2 -> GPIOA->BSRR burst
+    (1024 words at 200 kHz, 5.12 ms lease renewed by main() at 768 remaining
+    for both AFE_ON and MOE) with lazy `Coaxial63100_TIM7.cs` and
+    `Board_StoIdle()` WFI brings AFE-on idle and the orientation page to 1.000
+    wall s a virtual s (100.0 rotation vectors/s, load 1.000; mpu=True 4.54 ->
+    1.000 idle, 5.88 -> 1.42 orient), holding Clevel at 2.855-2.87 V, Cinj at
+    3.30 V, +15V7 at 14.9 V, ~200 k pulses/s and worst_gap 2 375 cycles (5.0
+    us), and keeps PA10 pumping across `Board_ImuDrain()`'s 2 ms delays after
+    re-arming `MOE` (`test_native.py`).
   + Running Renode at real time exposed a 35-200 ms Windows loopback TCP
     split after byte 0 on Renode's `ServerSocketTerminal` (1-byte writes with
     Nagle enabled, tripping `Transport._arrives()`'s 5-8 ms quiet window).

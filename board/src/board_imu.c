@@ -822,6 +822,7 @@ uint8_t Board_ImuDrain(uint8_t limit)
     if (len == 0U)
     {
       quiet++;
+      Board_StoKeepalive();
       HAL_Delay(2U);
       Board_StoKeepalive();
       continue;
