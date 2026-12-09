@@ -51,6 +51,10 @@ def views():
 
 #: A view gets this long to draw its two frames and exit.
 VIEW_TIMEOUT = 120
+#: What a view draws that a tree builds once and keeps (`.cache`), built before the view is timed, and how long that
+#: may take, s: VIEW_TIMEOUT guards against a view that hangs, not against a fresh tree's first CAD build of the
+#: robot's mechanism (`coaxial.graphics.mecha_coax.meshes`) - past 240 s on a cold tree, the view 11 s after it.
+WARM, WARM_TIMEOUT = {'show_humanoid.py': 'from coaxial.graphics import mecha_coax; mecha_coax.meshes()'}, 1800
 
 
 #: A view out of time says this many of its last lines.
@@ -63,6 +67,9 @@ def run_view(name):
     pipe otherwise, and the suite sat on it -, its last words and its
     processes' stacks said first (`tools.dev.runner.run_captured`)."""
     from tools.dev.runner import run_captured
+    if name in WARM:                                     # what it keeps, built first, out of its timeout
+        subprocess.run([sys.executable, '-X', 'utf8', '-c', WARM[name]], cwd=HOST, capture_output=True,
+                       timeout=WARM_TIMEOUT, check=False)
     where = 'terminal' if name == 'menu.py' else os.path.join('terminal', 'views')
     done = run_captured(
         [sys.executable, '-X', 'utf8', os.path.join(where, name),

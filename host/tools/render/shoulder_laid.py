@@ -40,6 +40,9 @@ RIB_UP = 0.0055
 TURNS, GAP_M = 2.25, 0.0012
 #: Bearing of the stop rib and drum fitting with the arm at mid-travel, deg from up toward behind.
 MIDDLE_DEG = 180.0
+#: The one way the arm's socket's flange moves its screws out by (`elbow_mount.flanged`): its saddle passes the
+#: abduction's yoke across the other - moved both ways, the saddle came 0.25 mm off the yoke at +63 deg.
+ALONG = 0
 #: Centring bore, mm, and carbon plate thickness step, mm.
 BORE, STEP = 6.0, 0.5
 

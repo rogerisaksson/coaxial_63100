@@ -2,7 +2,7 @@
 # Each printed piece as the build prints it (its `[frame]`): the link it rides, how many the robot takes (2: the right
 # side's the left's mirror), its mass kg, its centre m and its inertia about it (ixx, iyy, izz, ixy, ixz,
 # iyz) kg m^2 in that link's frame, the robot at rest, and whether it sits on carbon - a limb's tube, the
-# foot's plate -, where the build bonds it. 130 pieces, 11.124 kg the robot, 14 of them bonded.
+# foot's plate -, where the build bonds it. 130 pieces, 11.120 kg the robot, 14 of them bonded.
 
 ["block"]
 on = "left_hip_yaw"
@@ -327,9 +327,9 @@ bonded = false
 ["upper arm saddle"]
 on = "left_upper_arm"
 sides = 2
-kg = 0.0293
+kg = 0.0272
 at = [0.0001, -0.0613, 0.0000]
-inertia = [0.00001548, 0.00002983, 0.00001561, 0.00000000, 0.00000000, 0.00000000]
+inertia = [0.00001895, 0.00002728, 0.00000950, 0.00000000, 0.00000000, 0.00000000]
 bonded = false
 
 ["upper bay clamp"]

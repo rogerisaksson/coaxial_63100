@@ -58,10 +58,10 @@ def crossed():
 
 
 def checked():
-    """{'sr.held', 'air', 'travel', 'reaches', 'bend', 'length', 'lever', 'crossing'}: suite checks."""
+    """{'held', 'air', 'travel', 'reaches', 'bend', 'length', 'lever', 'crossing'}: suite checks."""
     from machine.body import mechatronics
     from tools.render import hung
-    return {'sr.held': round(min(sr.held().values()), 3), 'air': round(1e3 * aired(), 2), 'travel': sr.TRAVEL,
+    return {'held': round(min(sr.held().values()), 3), 'air': round(1e3 * aired(), 2), 'travel': sr.TRAVEL,
             'reaches': sr.TRAVEL[1] + sl.pivot()[1],
             'bend': (round(1e3 * sr.span_least(), 1), 1e3 * float(mechatronics.materials()['hoses']['bus'][4])),
             'length': round(1e3 * hung.long(sr.span()), 1), 'lever': round(sr.linkage()['eff'], 3), 'crossing': crossed()}

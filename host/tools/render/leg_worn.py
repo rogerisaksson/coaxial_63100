@@ -33,9 +33,11 @@ from tools.render import mounting as m  # noqa: E402
 ROW_M, BEARINGS, FINE_M, GAP_M, EASE, STEP_M = 0.005, 72, 0.004, 0.008, 8, 0.002
 #: The jeans' legs as the page's likeness cuts them (`plated.BLENDS`).
 JEANS = ('like_left_thigh', 'like_left_shank')
-#: The leg's cables (`knee_hose`), and the parts each runs into - its channel's - never through.
+#: The leg's cables (`knee_hose`), and the parts each runs into - its channel's - never through, and what runs in
+#: it: the knee's pipes carry the knee's and the calf's drives' leads, their boards' branches off the bus.
 CABLES = ('knee pipes', 'knee hose', 'ankle pipe', 'ankle hose')
-CHANNELS = {'knee pipes': ('knee board cover', 'knee collar', 'knee saddle', 'knee shank seat'),
+CHANNELS = {'knee pipes': ('knee board cover', 'knee collar', 'knee saddle', 'knee shank seat', 'knee knee leads',
+                           'knee calf leads'),
             'ankle pipe': ('fork',),
             'ankle hose': ('foot box',)}
 

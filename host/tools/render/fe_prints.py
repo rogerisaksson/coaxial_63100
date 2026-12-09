@@ -4,8 +4,8 @@
     fe_prints.read(name)      # {'kind', 'drives', 'margin', 'grams', 'h', 'cells', 'held', 'loaded'}
 
 A piece is read in its sketch's frame amid the sketch's other parts (`scene`), voxelled on its bed - its layers
-up, as it prints - at the finest voxel that keeps it under CELLS. Its voxels within CONTACT voxels of another
-part bear on that part. A part named a drive (`fe_scenes.DRIVE`, its last word: a unit's still side, its output
+up, as it prints - at the finest voxel that keeps it under CELLS. The piece's voxels within CONTACT voxels of
+another part bear on that part. A part named a drive (`fe_scenes.DRIVE`, its last word: a unit's still side, its output
 ring, the unit drawn whole) loads the piece where it bears with its joint's loads at the margin (`knee_loads.loads`,
 the joint by `fe_scenes.JOINTS` from the sketch and the part's first word): its swing about the drive's axis, the
 larger of its lateral and torsional moments about either axis across it, its axial force along and across it - six
@@ -118,8 +118,9 @@ def _loads(joint):
 def _housings(others, parts, middles, room, h, knee_frame):
     """{drive part: [across, up, deep] MPa}: each drive the piece grips, its housing mounted in the band's bore
     (`topo.housed`: its wall's stretch) - a clamped housing carries across the piece's bore as the piece put together
-    does. Its axis along the knee's frame's x where the sketch's loads are laid in that frame (`knee_frame`: its
-    drives all coaxial with x, measured), else its spread's (`_axis`); its radius and its length its drawing's."""
+    does. A housing's axis lies along the knee's frame's x where the sketch's loads are laid in that frame
+    (`knee_frame`: its drives all coaxial with x, measured), else along its spread's (`_axis`); its radius and its
+    length are its drawing's."""
     import numpy as np
     from tools.render import topo
     out = {}

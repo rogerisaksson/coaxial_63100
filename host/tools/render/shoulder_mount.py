@@ -105,7 +105,7 @@ def still():
 def _saddle(lay):
     """Compact PAHT-CF upper-arm saddle under Stage 2's slit band, grown cleanly along +x without overhang."""
     tube, out = lay['tube'], lay['band'][2]
-    half = em.flanged(tube, kl.loads('shoulder'))[2]
+    half = em.flanged(tube, kl.loads('shoulder'), sl.ALONG)[2]
     x_half, z_seat = half[1] + 0.002, half[0] + 0.002
     y_hi, y_lo = -(out - 0.002), -lay['top']
     prof = cl.filleted([(y_hi, -z_seat - 0.004), (y_hi, z_seat + 0.004), (y_lo, z_seat), (y_lo, -z_seat)], r=0.0025)
@@ -153,8 +153,8 @@ def turning():
     lid = em._drum(g_out, g0, g0 + cv.WALL_M, cv.BLACK)
     e = tube - 0.0012 - em.BORE_R - 0.003
     arm = kl.loads('shoulder')
-    dress, limb = em._limb(-lay['down'], -1.0, tube, -e, 'torx', False, arm)
-    seat = em._rounded(em._oval(em.flanged(tube, arm)[2]), -lay['top'], -lay['down'], em.PLATE, r=0.002) + dress + limb
+    dress, limb = em._limb(-lay['down'], -1.0, tube, -e, 'torx', False, arm, sl.ALONG)
+    seat = em._rounded(em._oval(em.flanged(tube, arm, sl.ALONG)[2]), -lay['top'], -lay['down'], em.PLATE, r=0.002) + dress + limb
     line = sl.coil(0.0, 400)
     return {'drive': drive, 'leads': [], 'guard': guard, 'lid': lid, 'housing': _housing(lay, can, ring),
             'arm saddle': _saddle(lay), 'arm seat': seat,

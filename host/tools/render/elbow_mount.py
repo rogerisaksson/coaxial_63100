@@ -87,17 +87,24 @@ def _stack():
     return still, laid[names.index('gear')], radius('upper_arm', -1), radius('forearm', 1)
 
 
-def flanged(tube, ld):
+def flanged(tube, ld, along=None):
     """(the collar, its flange's screws (x, z), the flange's oval's half-widths (x, z)), m, of a limb's socket on a
     tube `tube` m round whose mouth bears `ld` (`knee_loads.loads`' keys): the collar the least that holds
     (`knee_loads.collared` - printed standing up its tube, its bending across its layers), the screws moved out
-    from BOLTS_PAST till their heads clear it by HEAD_AIR, the oval as far out again."""
+    from BOLTS_PAST till their heads clear it by HEAD_AIR - both ways at once, or `along` one way alone (0 or 1: a
+    flange with no room across the other) -, the oval as far out again."""
     from tools.render import knee_loads as kl, sockets
     collar = 1e-3 * sockets.collared(ld, 1e3 * tube, sockets.stock_wall(1e3 * tube), 2e3 * BORE_R)
     u, v = tube + BOLTS_PAST[0], tube + BOLTS_PAST[1]
     reach = tube + 1e-3 * (kl.BOND + kl.SCREWS['M4'][1]) + collar + HEAD_AIR   # a screw's middle off the axis
-    shift = max(0.0, 0.5 * (math.sqrt(2.0 * reach ** 2 - (u - v) ** 2) - u - v))
-    return collar, (u + shift, v + shift), (tube + OVAL_PAST[0] + shift, tube + OVAL_PAST[1] + shift)
+    if along is None:
+        shift = (max(0.0, 0.5 * (math.sqrt(2.0 * reach ** 2 - (u - v) ** 2) - u - v)),) * 2
+    else:
+        own, other = (u, v) if along == 0 else (v, u)
+        out = max(0.0, math.sqrt(max(reach ** 2 - other ** 2, 0.0)) - own)
+        shift = (out, 0.0) if along == 0 else (0.0, out)
+    return (collar, (u + shift[0], v + shift[1]),
+            (tube + OVAL_PAST[0] + shift[0], tube + OVAL_PAST[1] + shift[1]))
 
 
 def _oval(half):
@@ -123,12 +130,12 @@ def _drum(r, x0, x1, colour, at=(0.0, 0.0), soft=0.0015):
     return _rounded(m._circle(r, 48, at), x0, x1, colour, axis=0, r=soft)
 
 
-def _limb(face, way, tube, dx, socket, apart, ld):
+def _limb(face, way, tube, dx, socket, apart, ld, along=None):
     """The seat's face dressed at `face` on the joint's middle - a brass insert's mouth round each screw's hole - and
     the tube's flange, spigot, collar, tube and screws off it toward `way`, the bore `dx` off the axis, its mouth
-    bearing `ld` (`flanged`): (dressing, limb)."""
+    bearing `ld`, its screws moved out `along` (`flanged`): (dressing, limb)."""
     import numpy as np
-    collar, (bx, bz), half = flanged(tube, ld)
+    collar, (bx, bz), half = flanged(tube, ld, along)
     outline, at0, bore = _oval(half), (0.0, 0.0), (dx, 0.0)
     holes = [np.array(p) for p in ((bx, bz), (-bx, bz), (-bx, -bz), (bx, -bz))]
     e, rs = way * 0.0002, tube - 0.001 - 0.0002
