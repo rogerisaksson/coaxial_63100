@@ -119,7 +119,7 @@ def taken(u0, metric, up, frames, stance, edge, band, grounded, mu):
         C = met[:, None] * (F - share[:, None] * N)
         u = u0 - Gi @ C.T @ np.linalg.solve(C @ Gi @ C.T + np.diag(1.0 - met + gives), C @ u0 - met * level)
         at, out, to, dirs = faced(u, frames, stance, edge, mu)
-        both = (stance[0] > 0.0) and (stance[1] > 0.0)
+        both = (stance[0] > 0.0) and (stance[1] > 0.0) and (float(up @ u) > G / 3.0)
         other_new = any(out[j] > met[j] for j in (0, 1, 2, 4, 6, 7, 8, 10))
         for k in range(2):
             if out[6 * k + 3] > 0.0:

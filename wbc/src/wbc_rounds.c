@@ -274,7 +274,8 @@ static int taken(const wbc_step_t *p, wbc_geo_t *g, const double *restrict u0, d
     have_prev = 1;
     faced(p, g, u, at, out, to, dirs);
     const double rh = sqrt(0.5), c8 = sqrt(0.5 + 0.5 * rh), s8 = sqrt(0.5 - 0.5 * rh);
-    const int    both = (g->stance[0] > 0.0) && (g->stance[1] > 0.0);
+    const int    both = (g->stance[0] > 0.0) && (g->stance[1] > 0.0)
+                        && (wbc_dot(&p->blas, g->up, 1, u, 1, nu) > p->g / 3.0);
     int          other_new = 0;
 
     for (int i = 0; i < 12; i++)

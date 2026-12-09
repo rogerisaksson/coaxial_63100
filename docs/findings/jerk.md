@@ -217,9 +217,10 @@ strafes 2.9, turns 3.8, a spin 4.4, a hop down 11.1, the chair 11.6, the weave
   sole's horizontal floor frame (`rounds.floor_frame`, `rounds.CONE` in
   `within.bounds` and `wbc_rounds.c`, inscribed via `grip * COS16` in
   `grip.sloped` outside the dry envelope), circular radial cones with
-  two-tangent striding projection (symmetric `+-pi/8` wedge in double support
-  when `fh * cos(pi/8) > mu * fy`, single tangent + second tangent after moments
-  settle otherwise) in `rounds.faced`/`taken`, `clipped.bounded`,
+  two-tangent striding projection (symmetric `+-pi/8` wedge in floor-supported
+  double support `up @ u > g / 3` when `fh * cos(pi/8) > mu * fy`, single
+  tangent + second tangent after moments settle otherwise) in
+  `rounds.faced`/`taken`, `clipped.bounded`,
   `clipped.pushed`, `wbc_rounds.c` and `wbc_cone.c`, and floor-frame corner
   pyramids in `wbc._held` / `wbc_stack.c` makes single-step torques rotationally
   invariant within 1.1e-11 N m across 0, 11.25, 22.5, 37, 45, 90, -45, -135 and
@@ -229,7 +230,7 @@ strafes 2.9, turns 3.8, a spin 4.4, a hop down 11.1, the chair 11.6, the weave
   dry forward-to-reverse braking drops to 0.36 deg / 8.2 deg/s / 561 deg/s^2,
   and every scene holds (`test_scenarios` 40/40, `test_errands` 21/21,
   `test_chair_seated` 5/5, `test_wasd` 30/30, `test_ortho` 34/34,
-  `test_wbc_core` 32/32, `test_wbc` 6/6).
+  `test_floor` 19/19, `test_wbc_core` 32/32, `test_wbc` 6/6).
 - Mid-stride forward-to-reverse braking (`W -> S`, `Shift+W -> S`, dry and ice):
   previously `w_up[0]` zeroed `Ms[neck, :6]` while braced and dropped spine,
   waist and leg coupling from `tau_cv[0]`, leaving the neck nodding up to

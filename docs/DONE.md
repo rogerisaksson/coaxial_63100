@@ -99,9 +99,9 @@ the two hundred and fifty before these: [DONE_1-50](DONE_1-50.md),
     `clipped` 5.0e-12 N m), steady-walk head jerk holds 868-940 m/s^3 across
     all seven headings (distance 9.28-9.31 m), and every scene holds
     (`test_scenarios` 40/40, `test_errands` 21/21, `test_chair_seated` 5/5,
-    `test_wasd` 30/30, `test_ortho` 34/34, `test_wbc` 6/6, `test_wrench` 21/21,
-    `test_wbc_core` 32/32, `test_mirrors` 33/33, `test_vectorized` 5/5,
-    `test_platform` 55/55, `test_structure` 3 691/3 691).
+    `test_wasd` 30/30, `test_ortho` 34/34, `test_floor` 19/19, `test_wbc` 6/6,
+    `test_wrench` 21/21, `test_wbc_core` 32/32, `test_mirrors` 33/33,
+    `test_vectorized` 9/9, `test_platform` 55/55, `test_structure` 3 698/3 698).
 6. A spent pack mid-turn-over (`machine/aircraft/aerokin.py`,
     `machine/aircraft/aerobatics.py`, `tests/test_quad.py`,
     `tests/test_aerobat.py`, `docs/findings/aerobat.md`, `docs/todo/flight.md`,

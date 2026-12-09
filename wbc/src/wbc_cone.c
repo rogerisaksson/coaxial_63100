@@ -360,7 +360,8 @@ static void taken(const wbc_body_t *b, wbc_wrench_t *w, const wbc_ask_t *ask, co
     faced(b, w, ask, stance, x, at, past, to, dirs);
     some = 0.0;
     const double rh = sqrt(0.5), c8 = sqrt(0.5 + 0.5 * rh), s8 = sqrt(0.5 - 0.5 * rh);
-    const int    both = (stance[0] > 0.0) && (stance[1] > 0.0);
+    const int    both = (stance[0] > 0.0) && (stance[1] > 0.0)
+                        && ((stance[0] * x[4] + stance[1] * x[10]) / mass > g / 3.0);
     int          other_new = 0;
 
     for (int j = 0; j < 12; j++)
