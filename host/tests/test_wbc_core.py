@@ -23,9 +23,8 @@ physics.BOXED = 1.0
 #: Configurations compared, and how far the core may sit from MuJoCo (m, kg m^2, N m).
 POSES, APART = 40, 1e-9
 
-#: States the step in C is compared on, three asks each, and how far its torques (N m) and
-#: loads (N) may sit from `machine.stack.wrench`'s: both solve the same normal equations, two soles
-#: standing leave what they share between them to 1e-7 of the largest curvature.
+#: States compared in C, three asks each, and tolerance on torques (N m) and loads (N)
+#: against `machine.stack.wrench` (two soles share to 1e-7 of peak curvature).
 STEPS, STEP_APART = 12, 5e-3
 #: The walk from rest for the striding step, s: it sets out at 5 and strides from there.
 WALK_S = 9.0
@@ -286,10 +285,7 @@ def test_the_step_in_c_strides_as_the_steps(report, c, b, rows):
         ours, theirs = python(body, s, ask), wrench_step(body, s, ask, c)
         soles = sum(bool(k) for k in ask['stance']) * (float(ask.get('strides', 0.0)) > 0.0)
         if soles:
-            # on two soles the drives' torques carry the force the soles share between them, free
-            # in both: judged by what it moves - the robot's accelerations and its soles' loads.
-            # Standing on both with nothing pinned a stride began, the torques 2.2e-2 N m apart, the
-            # accelerations 3.6e-3 rad/s^2
+            # two soles leave their shared internal force free; check accelerations and sole loads
             count[soles] += 1
             worst[soles] = max(worst[soles], float(np.abs(ours['tau'] - theirs['tau']).max()) if soles == 1 else 0.0,
                                float(np.abs(ours['qacc'] - theirs['qacc']).max()),
@@ -308,10 +304,7 @@ def test_the_step_in_c_strides_as_the_steps(report, c, b, rows):
 
 
 def test_the_robots_law_in_c_is_its_python_s(report, c, b, rows):
-    """wbc_law.c, wbc_imp.c and wbc_step.c (`tools.cores.motion`) beside `latent.step`,
-    `support.couple`, `impedance.ask` and `wrench.step` at every pass of the motion over a player's
-    moves - a walk, turns, a strafe, back, a sprint, a stop -, a sit on a chair and up, and the walk
-    ducked and narrowed by a row: every field the same, bit for bit."""
+    """wbc_law.c, wbc_imp.c and wbc_step.c beside Python over play_moves, chair and knobbed walk."""
     import numpy as np
     from machine.law import impedance, latent, modal, support
     from machine.texts import ortho
@@ -402,7 +395,10 @@ def test_the_loop_stands_as_the_python_stack(report, c, b, rows):
                  '%d at the edge, the active set changed %d times' % (ours['held'], ours['passes']))
     base, q, u, _T = core.state_of(b)
     us = 1e6 * c.stack_seconds(base, q, u, ask, 100)
-    report.check('a tick of the loop on this host', us < 5000.0, '%.0f us' % us)
+    if os.environ.get('COAXIAL_GCOV'):
+        report.skip('a tick of the loop on this host', '%.0f us (gcov -O0)' % us)
+    else:
+        report.check('a tick of the loop on this host', us < 5000.0, '%.0f us' % us)
 
 
 def test_the_robot_stands_on_the_loop(report, c, b, rows):
@@ -438,7 +434,8 @@ def main(argv=None):
     for test in chosen(ROSTER, sys.argv[1:] if argv is None else argv):
         print('\n-- %s --' % test.__name__[5:].replace('_', ' '))
         test(report, c, b, rows)
-    print('\n%d passed, %d failed' % (report.passed, report.failed))
+    print('\n%d passed, %d failed%s' % (report.passed, report.failed,
+                                        ', %d skipped' % report.skipped if report.skipped else ''))
     return 1 if report.failed else 0
 
 

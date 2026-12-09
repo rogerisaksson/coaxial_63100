@@ -27,6 +27,8 @@ import sys
 import tempfile
 import textwrap
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
 from tools import REPO
 from tools.cores.build import OUT
 from tools.dev.readme import MARKS, RESULTS
@@ -50,7 +52,7 @@ TOOLS = {'tools/bench': 'a board', 'tools/target': 'a board', 'tools/thermal': '
          'tools/dev': 'the gate and by hand', 'tools/emu': 'the emulator suite'}
 
 #: The runner's line a suite: its name, checks passed, failed, seconds - or CRASHED.
-SUITE_RE = re.compile(r'^(test_\w+\.py)\s+(\d+) passed, (\d+) failed\s+([\d.]+)s$')
+SUITE_RE = re.compile(r'^(test_\w+\.py)\s+(\d+) passed, (\d+) failed(?:, \d+ skipped)?\s+([\d.]+)s$')
 CRASH_RE = re.compile(r'^(test_\w+\.py)\s+CRASHED')
 TOTAL_RE = re.compile(r'^Total: ~?(\d+)\s+Passed: (\d+), Skipped: ~?(\d+), Failed: (\d+)')
 
@@ -66,10 +68,10 @@ def run():
     os.makedirs(WHERE, exist_ok=True)
     for stale in glob.glob(os.path.join(OUT, '*.gcda')) + glob.glob(PY_DATA + '*'):
         os.remove(stale)
-    env = dict(os.environ, COVERAGE_FILE=PY_DATA, COAXIAL_GCOV='1')
+    env = dict(os.environ, COVERAGE_FILE=PY_DATA, COAXIAL_GCOV='1', PYTHONPATH=str(ROOT))
     suites, total = [], None
     with subprocess.Popen([sys.executable, '-m', 'coverage', 'run',
-                           os.path.join('tools', 'dev', 'run_tests.py'), '--offline'],
+                           os.path.join('tools', 'dev', 'run_tests.py'), '--offline', '--measure'],
                           cwd=ROOT, env=env, stdout=subprocess.PIPE, text=True,
                           encoding='utf-8', errors='replace') as proc:
         for line in proc.stdout or ():

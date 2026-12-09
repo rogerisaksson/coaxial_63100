@@ -341,7 +341,9 @@ def program(session, op='card', text='', machine='humanoid', **_):
     if op == 'start':
         if live is None or live.status in ('stopped', 'tripped', 'fault'):
             lives[machine] = live = Live(built).start()
-        return 'started, failsafe %s | %s' % (built.failsafe, built.status(changed=True))
+        status = built.status(changed=True)
+        live.touch()
+        return 'started, failsafe %s | %s' % (built.failsafe, status)
     if op in ('send', 'wait', 'stop'):
         if live is None:
             raise MachineError('%s is not live - op=start first' % machine)

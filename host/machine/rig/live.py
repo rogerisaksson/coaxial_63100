@@ -42,6 +42,7 @@ class Live:
         self._cond = threading.Condition(self._lock)
         self._thread, self._stopping, self._passed = None, False, threading.Event()
         self._until, self._partial, self._block = 0.0, '', []
+        self._idle, self._parsing = self._clock(), 0
         self.status, self.reason, self.errors, self.waits, self.played = 'stopped', None, [], [], 0
         self.events, self._heard = [], 0
         if self._failsafe:
@@ -59,25 +60,38 @@ class Live:
             return (sum(seq.seconds() for _, seq in self._chunks)
                     + max(0.0, self._until - self._clock()))
 
+    def touch(self):
+        """Reset the silence timer once the caller can send again."""
+        with self._lock:
+            self._idle = self._clock()
+
     def send(self, text):
         """Queue a chunk: None, or why not - in a line, for the writer to act on."""
         if self.status in ('tripped', 'fault', 'stopped'):
             return 'refused: the machine is %s%s' % (self.status,
                                                      ' - ' + self.reason if self.reason else '')
+        with self._lock:
+            self._parsing += 1
         try:
-            seq = self._parse(text)
-        except (MachineError, ValueError) as exc:
-            self.errors.append(str(exc).splitlines()[-1])
-            if len(self.errors) > 256:
-                del self.errors[:-50]
-            return 'refused: ' + self.errors[-1]
-        with self._cond:
-            if self.buffered() + seq.seconds() > self.horizon:
-                return 'refused: %.2f s buffered, the horizon %.2f s - send when it drains' % (
-                    self.buffered(), self.horizon)
-            self._chunks.append((self._clock(), seq))
-            self._cond.notify_all()
-        return None
+            try:
+                seq = self._parse(text)
+            except (MachineError, ValueError) as exc:
+                self.errors.append(str(exc).splitlines()[-1])
+                if len(self.errors) > 256:
+                    del self.errors[:-50]
+                return 'refused: ' + self.errors[-1]
+            with self._cond:
+                if self.buffered() + seq.seconds() > self.horizon:
+                    return 'refused: %.2f s buffered, the horizon %.2f s - send when it drains' % (
+                        self.buffered(), self.horizon)
+                now = self._clock()
+                self._chunks.append((now, seq))
+                self._idle = now
+                self._cond.notify_all()
+            return None
+        finally:
+            with self._lock:
+                self._parsing -= 1
 
     def feed(self, text):
         """Text as the model writes it: each finished line checked and queued at once, so
@@ -154,7 +168,9 @@ class Live:
 
     def _play(self):
         loop = self.machine.loop
-        idle, failed = self._clock(), False
+        with self._lock:
+            self._idle = self._clock()
+        failed = False
         try:
             while not self._stopping:
                 with self._cond:
@@ -172,13 +188,16 @@ class Live:
                     finally:
                         self._alarmed()
                     self.played += 1
-                    idle = self._clock()
                     with self._cond:
+                        self._idle = self._clock()
                         self._until = 0.0
                         self._cond.notify_all()
                     continue
                 loop.run(loop.pause, watch=self._limits)
-                if not failed and self._failsafe and self._clock() - idle > self.timeout:
+                with self._lock:
+                    silent = (not self._chunks and not self._parsing
+                              and self._clock() - self._idle > self.timeout)
+                if not failed and self._failsafe and silent:
                     self._event('failsafe', 'nothing sent for %.2f s' % self.timeout)
                     self._parse(self._failsafe).play(loop)
                     failed = True

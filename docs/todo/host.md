@@ -27,7 +27,3 @@
   namedtuple), their hot helpers ported by hand (`aero/test/harness.c`'s
   `aeh_*`); the quad's law is the firmware's `aero.c`. DOD: the three
   steps generated from their Python, bit for bit, the hand ports gone.
-- **The gate under coverage cut short** (`cover.py --readme`): it stops at
-  its first red suite, one red a run, and docs/RESULTS.md carries an old
-  run's tables. DOD: `cover.py --readme` whole, docs/RESULTS.md written by
-  it.

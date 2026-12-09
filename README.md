@@ -431,17 +431,19 @@ log = cyclic.run((edge,), TABLE, f, CYCLES, PERIOD)
 
 ## 10 Results
 
-Generated at `647aea1` by `python host/tools/dev/cover.py --readme`:
-one offline run (`host/tools/dev/run_tests.py --offline`), the Python under
+Generated at `81f1dadb` by `python host/tools/dev/cover.py --readme`: one
+offline run (`host/tools/dev/run_tests.py --offline`), the Python under
 coverage.py, the C under gcov. ST's generated code - CubeMX's core/, startup and
 cmake/stm32cubemx/, the HAL - is not counted.
 
 | Code | Lines | Covered |
 | --- | ---: | ---: |
-| **Host**: host/'s Python, the emulation's C | 36162 | **76.5 %** |
-| **Target**: the firmware's C, the target-only files uncovered | 9618 | **72.5 %** |
+| **Host**: host/'s Python, the emulation's C | 119424 | **76.3 %** |
+| **Target**: the firmware's C, the target-only files uncovered | 10658 | **76.8 %** |
 
-3866 checks in 32 suites: 3866 passed, 0 failed; 323 skipped, a board's.
+8298 checks in 157 suites: 8298 passed, 0 failed; 9 skipped, a board's.
+
+Each suite and each part: [docs/RESULTS.md](docs/RESULTS.md).
 
 **Bench.** The bench board is unmodified (R93 on +5): AFE_ON high unpowers
 its drivers, and no current is measured while switching there. Measured:

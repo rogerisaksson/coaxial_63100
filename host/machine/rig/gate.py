@@ -366,7 +366,7 @@ class Scope:
             jobs.put(None)
         for thr in threads:
             if thr is not threading.current_thread():
-                thr.join(timeout=5.0)
+                thr.join(timeout=30.0)
         if writer is not None:
             if writer.poll() is None:
                 try:

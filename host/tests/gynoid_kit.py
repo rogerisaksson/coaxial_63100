@@ -4,7 +4,11 @@ import math
 
 class Report:
     def __init__(self):
-        self.passed = self.failed = 0
+        self.passed = self.failed = self.skipped = 0
+
+    def skip(self, name, why):
+        self.skipped += 1
+        print('  SKIP  %-58s %s' % (name, why))
 
     def check(self, name, ok, detail=''):
         self.passed += bool(ok)

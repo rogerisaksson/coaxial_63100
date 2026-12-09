@@ -371,11 +371,7 @@ static float bemf_error(drive_t *d, float alpha, float beta, float w,
 
   const float ed = vdh - d->p.r * idh + d->omega_hat * d->p.lq * iqh;
   const float eq = vqh - d->p.r * iqh - d->omega_hat * d->p.ld * idh;
-  /* Below w_hi, braking across zero speed can flip eq before omega_hat crosses
-     zero; orienting by eq prevents a +/-pi jump across zero speed. */
-  const float sg = (fabsf(d->omega_hat) < d->p.w_hi)
-                   ? ((eq >= 0.0f) ? 1.0f : -1.0f)
-                   : ((d->omega_hat >= 0.0f) ? 1.0f : -1.0f);
+  const float sg = (d->omega_hat >= 0.0f) ? 1.0f : -1.0f;
 
   if ((fabsf(ed) + fabsf(eq)) < DRIVE_BEMF_EPS_V)
   {
