@@ -166,7 +166,70 @@ def test_a_body_beside_the_figure_is_the_guards_surface(report):
                  sorted(n for n in dressed if n.startswith(('form_', 'guard_'))))
 
 
-ROSTER = (test_carbon_and_hard_shells_drawn_through_their_screens, test_a_body_beside_the_figure_is_the_guards_surface)
+def test_global_3d_per_vertex_motion_blur(report):
+    """Global 3D per-vertex GPU motion blur works across aircraft torque rolls and articulated robot limbs,
+    staying strictly silent when stationary or moving slowly and never overwriting live mesh cells."""
+    import math
+    from coaxial.graphics import aerobat as aero_gfx, card, engine, gpu, gpu_motion, gynoid, shapes
+    from machine.body import figure
+
+    gpu_motion.reset_motion()
+    m0 = shapes.view(30.0, 12.0)
+    fine = engine.fine(engine.camera(72, 24, 2.0, distance=7.5, zoom=1.0))
+    p0 = {'at': (0.0, 2.0, 0.0), 'vel': (0.0, 0.0, 0.0), 'turn': ((1, 0, 0), (0, 1, 0), (0, 0, 1))}
+    gpu_motion.step_motion(p0, fine, m0, (0.0, 2.0, 0.0), 30.0, 1.0, gate=1)
+    gpu_motion.step_motion(p0, fine, m0, (0.04, 2.0, 0.0), 30.0, 1.033, gate=1)
+    _, (_, _, ws_slow) = gpu_motion.step_motion(p0, fine, m0, (0.08, 2.0, 0.0), 30.0, 1.066, gate=1)
+    _, (_, _, ws_snap) = gpu_motion.step_motion(p0, fine, shapes.view(34.5, 12.0), (0.36, 2.0, 0.0), 34.5, 1.099, gate=1)
+    report.check('world motion blur stays silent on slow drift and activates on fast viewport acceleration',
+                 ws_slow == 0.0 and ws_snap > 0.35, f'ws_slow={ws_slow:.2f} ws_snap={ws_snap:.2f}')
+
+    found = card.adapter()
+    if found is None:
+        return
+    r2 = [(0.2, 220.0, 35.0, 32.0, 28.0)] * 2
+    nose_up = shapes.turn_about('x', 90.0)
+    with gpu.LitRaster(found=found) as lr:
+        wb = gpu_motion.world_blur_for(lr)
+        assert wb is not None
+        counts = []
+        for rate_dps in (0.0, 8.0, 260.0):
+            gpu_motion.reset_motion()
+            for k in range(3):
+                t = 2.0 + k * 0.033
+                turn = nose_up @ shapes.turn_about('y', rate_dps * (k * 0.033))
+                pose = {'at': (0.0, 2.0, 0.0), 'vel': (0.0, 0.0, 0.0), 'turn': turn,
+                        'controls': (0.5, 0.0, 0.0, 0.0)}
+                pos, nrm, uv, mat, idx = aero_gfx._posed(pose, r2, False)
+                depth, _ = lr.raster(pos, nrm, uv, mat, idx, m0, fine, (0.0, 2.0, 0.0), 2.5, clock=t)
+            out = wb.render_mesh(72, 24, lr, gpu_motion.mask_vacated(depth))
+            dots = sum(int(d[0].sum()) for d in out)
+            overlap = sum(int((d[0] & (depth > 0.0)).sum()) for d in out)
+            counts.append((dots, overlap))
+        report.check('torque-roll pure rotation blurs wingtips in vacated cells with zero slow/static blur',
+                     counts[0] == (0, 0) and counts[1] == (0, 0) and counts[2][0] > 0 and counts[2][1] == 0,
+                     str(counts))
+
+        g_counts = []
+        for amp_deg in (0.0, 95.0):
+            gpu_motion.reset_motion()
+            who = gynoid.body(dressed=True, see=None, like=None, plates=False, own_head=False, built=False)
+            gm, gfine, gcen = gynoid._looked(72, 24, 50.0, 8.0, 1.0, (0.0, 0.0))
+            for k in range(4):
+                tk = k * 0.033
+                ang = dict(figure.stand(), right_shoulder=amp_deg * math.sin(2.0 * math.pi * 2.4 * tk))
+                pos, nrm = who.pose(ang)
+                depth, _ = lr.raster(pos, nrm, who.uv, who.materials, who.index, gm, gfine, gcen,
+                                     gynoid.REACH * 1.4, clock=5.0 + tk)
+            out = wb.render_mesh(72, 24, lr, gpu_motion.mask_vacated(depth))
+            g_counts.append((sum(int(d[0].sum()) for d in out),
+                             sum(int((d[0] & (depth > 0.0)).sum()) for d in out)))
+        report.check('global 3D mesh blur tracks fast humanoid limb swings while staying silent when standing',
+                     g_counts[0] == (0, 0) and g_counts[1][0] > 0 and g_counts[1][1] == 0, str(g_counts))
+
+
+ROSTER = (test_carbon_and_hard_shells_drawn_through_their_screens, test_a_body_beside_the_figure_is_the_guards_surface,
+          test_global_3d_per_vertex_motion_blur)
 
 
 def main(argv=None):

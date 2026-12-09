@@ -1,0 +1,242 @@
+"""Temporal kinematics, acceleration gating, and GPU uniform packing for 3D motion blur."""
+import math
+import weakref
+
+from coaxial.graphics.lit import FLOOR_INK, KEY, project
+from coaxial.graphics.raster import BRAILLE_BITS, DOTS_X, DOTS_Y
+from coaxial.graphics import scenery
+
+#: Stratified GPU shutter slices accumulated for world lines and 3D meshes.
+BLUR_SLICES, MESH_SLICES = 16, 10
+#: Maximum cached static scenery vertex buffers held on the GPU.
+MAX_VB_CACHE = 16
+#: Camera-cut guards, streak clamps (dots), mesh shutter span, and valid frame-delta bounds.
+CUT_DIST_M, CUT_YAW_DEG, CUT_M_NORM, CUT_SCALE_FRAC = 3.5, 35.0, 0.42, 0.18
+MAX_CRAFT_VEL_PX, MESH_SPAN_SCALE, MESH_MAX_DISP_PX = 14.0, 1.95, 13.0
+MIN_DT_S, MAX_DT_S = 0.004, 0.30
+
+_UNPACK_BITS = None
+_STATE: dict = {}
+_TRACKED: weakref.WeakSet = weakref.WeakSet()
+
+
+def _bits_mask():
+    global _UNPACK_BITS
+    if _UNPACK_BITS is None:
+        from coaxial.model.blocks import numpy as np
+        _UNPACK_BITS = np.array(
+            [[BRAILLE_BITS[lane][y] for lane in range(DOTS_X)] for y in range(DOTS_Y)],
+            dtype=np.uint8)[None, :, None, :]
+    return _UNPACK_BITS
+
+
+def _cell_occ(dots):
+    """`(ch, cw)` bool grid True where a `2x4` Braille cell contains at least one dot."""
+    from coaxial.model.blocks import numpy as np
+    h, w = dots.shape
+    u16 = np.ascontiguousarray(dots, np.bool_).view(np.uint16).reshape(h // DOTS_Y, DOTS_Y, w // DOTS_X)
+    return (u16[:, 0] | u16[:, 1] | u16[:, 2] | u16[:, 3]) != 0
+
+
+def _pack_world_vertices(gate, line_, field):
+    """Interleaved `(N*2, 7)` float32 `(x, y, z, r, g, b, kind)` for ground grid + scenery edges."""
+    from coaxial.model.blocks import numpy as np
+    g_ends = np.asarray(scenery.grid()[0], np.float32).reshape(-1, 3)
+    g_col = np.broadcast_to(
+        np.array([FLOOR_INK[0] / 255.0, FLOOR_INK[1] / 255.0, FLOOR_INK[2] / 255.0, 0.0], np.float32),
+        (len(g_ends), 4))
+    g_v = np.concatenate([g_ends, g_col], axis=1)
+    s_ends, s_inks = scenery.edges(gate, line_, field)
+    s_ends_f = np.asarray(s_ends, np.float32).reshape(-1, 3)
+    if len(s_ends_f) == 0:
+        return np.ascontiguousarray(g_v, np.float32)
+    pal = np.asarray(list(scenery.INKS.values()), np.float32) / 255.0
+    edge_rgb = np.repeat(pal[np.asarray(s_inks, np.int32)], 2, axis=0)
+    s_v = np.concatenate([s_ends_f, edge_rgb, np.ones((len(s_ends_f), 1), np.float32)], axis=1)
+    return np.ascontiguousarray(np.vstack([g_v, s_v]), np.float32)
+
+
+def _pad3x4(m3):
+    from coaxial.model.blocks import numpy as np
+    mf = tuple(np.asarray(m3, np.float32).ravel())
+    return np.asarray(mf[0:3] + (0.0,) + mf[3:6] + (0.0,) + mf[6:9] + (0.0,), np.float32)
+
+
+def _mesh_cut(m_a, c_a, cam_a, m_b, c_b, cam_b):
+    from coaxial.model.blocks import numpy as np
+    if float(np.linalg.norm(c_a - c_b)) > CUT_DIST_M or float(np.linalg.norm(m_a - m_b)) > CUT_M_NORM:
+        return True
+    s_a, s_b = float(cam_a[2]), float(cam_b[2])
+    return s_a > 0.0 and s_b > 0.0 and abs(s_a / s_b - 1.0) > CUT_SCALE_FRAC
+
+
+def _mesh_spec(lit, w_px: int, h_px: int, drift=(0.0, 0.0, 0.0)):
+    """Validate 2-to-3-frame GPU vertex history on `lit` and pack `UMesh` uniform + vertex bindings."""
+    from coaxial.model.blocks import numpy as np
+    hist = getattr(lit, '_mesh_hist', None)
+    if not hist or len(hist) < 2:
+        return None
+    s0, s1 = hist[-1], hist[-2]
+    p0, n0, mat0, idx0, count, nv0, m0, c0, cam0, t0, smp0 = s0
+    p1, _n1, _mat1, _idx1, cnt1, nv1, m1, c1, cam1, t1, smp1 = s1
+    if nv0 != nv1 or count != cnt1 or count <= 0 or int(cam0[5]) != w_px or int(cam0[6]) != h_px:
+        return None
+    dt0 = t0 - t1
+    if not (MIN_DT_S < dt0 < MAX_DT_S) or _mesh_cut(m0, c0, cam0, m1, c1, cam1):
+        return None
+    has_p2, p2, m2, c2, dt1, smp2 = 0.0, p1, m1, c1, dt0, smp1
+    if len(hist) >= 3:
+        s2 = hist[-3]
+        dt_cand = t1 - s2[9]
+        if (s2[5] == nv0 and s2[4] == count and MIN_DT_S < dt_cand < MAX_DT_S
+                and not _mesh_cut(m1, c1, cam1, s2[6], s2[7], s2[8])):
+            has_p2, p2, m2, c2, dt1, smp2 = 1.0, s2[0], s2[6], s2[7], dt_cand, s2[10]
+    dr = np.asarray(drift, np.float32).ravel()[:3]
+    q0_s, q1_s = (smp0 - c0) @ m0.T, (smp1 - c1) @ m1.T
+    v0_s = (q0_s - q1_s) / dt0 + dr
+    max_v = float(np.linalg.norm(v0_s, axis=1).max()) if len(v0_s) else 0.0
+    max_a = 0.0
+    if has_p2 > 0.5 and len(smp2) == len(smp0):
+        v1_s = (q1_s - (smp2 - c2) @ m2.T) / dt1 + dr
+        max_a = float(np.linalg.norm((v0_s - v1_s) / max(0.5 * (dt0 + dt1), 0.008), axis=1).max())
+    if max_v < 0.65 and max_a < 7.2:
+        return None
+    kv = np.asarray(KEY, np.float32)
+    kv = kv / max(float(np.linalg.norm(kv)), 1e-6)
+    u_mesh = np.concatenate([
+        _pad3x4(m0), _pad3x4(m1), _pad3x4(m2),
+        [c0[0], c0[1], c0[2], 0.0, c1[0], c1[1], c1[2], 0.0, c2[0], c2[1], c2[2], 0.0],
+        [cam0[0], cam0[1], cam0[2], cam0[3], cam0[4], cam0[5], cam0[6], dt0],
+        [cam1[0], cam1[1], cam1[2], cam1[3], cam1[4], dt1, float(MESH_SLICES), MESH_SPAN_SCALE],
+        [dr[0], dr[1], dr[2], has_p2, kv[0], kv[1], kv[2], MESH_MAX_DISP_PX],
+    ]).astype(np.float32)
+    return u_mesh, (p0, p1, p2, n0, mat0, idx0, count)
+
+
+def _craft_vel(pose, at, m_arr, cam_snap, c_arr, prev, dt):
+    """Nonlinear spectator craft blur velocity `(vx_px, vy_px)` gated by viewport speed and acceleration."""
+    from coaxial.model.blocks import numpy as np
+    if cam_snap is None or prev['cam'] is None:
+        return None
+    sx_n, sy_n, sw_n = project(at[None, :], m_arr, cam_snap, c_arr)
+    sx_p, sy_p, sw_p = project(prev['at'][None, :], prev['m'], prev['cam'], prev['centre'])
+    if sw_n[0] <= 0.0 or sw_p[0] <= 0.0:
+        return None
+    dvx, dvy = float(sx_n[0] - sx_p[0]), float(sy_n[0] - sy_p[0])
+    scr_mag = math.hypot(dvx, dvy)
+    c_nl = min(1.0, max(0.0, (scr_mag / dt - 36.0) / 145.0)) ** 1.75
+    scr_len = min(MAX_CRAFT_VEL_PX, scr_mag * (0.85 + 1.05 * c_nl)) if (1.4 <= scr_mag <= 30.0 and c_nl >= 0.025) else 0.0
+    air_len, avx, avy = 0.0, 0.0, 0.0
+    vel = pose.get('vel')
+    if vel is not None:
+        v3 = np.asarray(vel, float).ravel()
+        spd = float(np.linalg.norm(v3))
+        acc_v = pose.get('acc')
+        c_acc = (float(np.linalg.norm(np.asarray(acc_v, float).ravel())) if acc_v is not None
+                 else (float(np.linalg.norm(v3 - prev['vel'])) / dt if prev.get('vel') is not None else 0.0))
+        a_nl = min(1.0, max(0.0, (spd - 2.2) / 6.8)) ** 1.55
+        j_nl = (min(1.0, max(0.0, (c_acc - 8.0) / 22.0)) ** 1.35) if spd > 0.8 else 0.0
+        drive = min(1.0, max(a_nl, 0.85 * j_nl) + 0.25 * a_nl * j_nl)
+        if drive >= 0.03:
+            sx_b, sy_b, sw_b = project((at - v3 * dt)[None, :], m_arr, cam_snap, c_arr)
+            if sw_b[0] > 0.0:
+                avx, avy = float(sx_n[0] - sx_b[0]), float(sy_n[0] - sy_b[0])
+                amag = math.hypot(avx, avy)
+                if amag >= 1.6:
+                    air_len = min(MAX_CRAFT_VEL_PX, max(3.2, min(amag * 0.65, 14.0)) * (0.45 + 0.55 * drive))
+    if air_len > scr_len and air_len >= 1.8:
+        am = math.hypot(avx, avy)
+        return (avx / am * air_len, avy / am * air_len)
+    return (dvx / scr_mag * scr_len, dvy / scr_mag * scr_len) if scr_len >= 1.5 else None
+
+
+def step_motion(pose, cam, m, centre, yaw: float, clock: float, gate=None):
+    """Track per-frame viewport-relative camera & craft motion -> `(craft_vel_px, (m_prev, c_prev, world_shutter))`."""
+    from coaxial.model.blocks import numpy as np
+    at = np.asarray(pose['at'], float).ravel()
+    m_arr = np.asarray(m, float).ravel()
+    c_arr = np.asarray(centre, float).ravel()
+    vel_arr = np.asarray(pose['vel'], float).ravel() if pose.get('vel') is not None else None
+    cam_snap = dict(cam) if cam is not None else None
+    chased = gate is not None
+    scale = float(cam['scale']) if cam is not None and 'scale' in cam else 0.0
+    t = float(clock)
+
+    prev = _STATE.get('last')
+    craft_vel, spec_drift = None, (0.0, 0.0, 0.0)
+    m_prev, c_prev, world_shutter = m_arr, c_arr, 0.0
+    settle, cam_speed, rot_s = 0, None, None
+
+    if prev is not None:
+        dt = t - prev['t']
+        if MIN_DT_S < dt < MAX_DT_S and prev.get('chased') == chased:
+            dyaw = ((float(yaw) - prev['yaw'] + 180.0) % 360.0 - 180.0)
+            c_dist = float(np.linalg.norm(c_arr - prev['centre']))
+            m_jump = float(np.linalg.norm(m_arr - prev['m']))
+            prev_scale = prev.get('scale', 0.0)
+            scale_cut = prev_scale > 0.0 and scale > 0.0 and abs(scale / prev_scale - 1.0) > CUT_SCALE_FRAC
+            if c_dist > CUT_DIST_M or abs(dyaw) > CUT_YAW_DEG or m_jump > CUT_M_NORM or scale_cut:
+                settle = 1
+            elif prev.get('settle', 0) > 0:
+                settle = prev['settle'] - 1
+            else:
+                cam_speed = c_dist / dt
+                rot_s = max(abs(dyaw) / dt, (m_jump / dt) * 40.5)
+                p_spd, p_rot = prev.get('cam_speed'), prev.get('rot_s')
+                cam_acc = abs(cam_speed - p_spd) / dt if p_spd is not None else 0.0
+                rot_acc = abs(rot_s - p_rot) / dt if p_rot is not None else 0.0
+                w_drive = min(1.0, max(max(0.0, (cam_speed - 2.4) / 8.2), max(0.0, (rot_s - 22.0) / 75.0)))
+                w_base = w_drive ** 1.85
+                moving = cam_speed > 1.8 or rot_s > 15.0
+                w_acc = (min(1.0, max(max(0.0, (cam_acc - 8.0) / 24.0),
+                                      max(0.0, (rot_acc - 90.0) / 260.0))) ** 1.35) if moving else 0.0
+                w_eff = min(1.0, max(w_base, 0.85 * w_acc) + 0.30 * w_base * w_acc)
+                if w_eff >= 0.025:
+                    m_prev, c_prev = prev['m'], prev['centre']
+                    world_shutter = 0.35 + 1.25 * w_eff
+                if not chased:
+                    craft_vel = _craft_vel(pose, at, m_arr, cam_snap, c_arr, prev, dt)
+                    if vel_arr is not None:
+                        spd = float(np.linalg.norm(vel_arr))
+                        a_nl = min(1.0, max(0.0, (spd - 3.2) / 7.5)) ** 1.65
+                        if a_nl >= 0.03:
+                            spec_drift = tuple((m_arr.reshape(3, 3) @ vel_arr * (0.28 * a_nl)).tolist())
+        elif prev.get('chased') != chased:
+            settle = 1
+
+    _STATE['last'] = {
+        't': t, 'm': m_arr.copy(), 'centre': c_arr.copy(), 'yaw': float(yaw),
+        'at': at.copy(), 'vel': vel_arr.copy() if vel_arr is not None else None,
+        'cam': cam_snap, 'chased': chased, 'scale': scale, 'settle': settle,
+        'cam_speed': cam_speed, 'rot_s': rot_s, 'spec_drift': spec_drift,
+    }
+    return craft_vel, (m_prev, c_prev, world_shutter)
+
+
+def mask_vacated(depth, floor=None, scenery_props=()):
+    """`(ch, cw)` bool occupancy grid of live mesh, live floor, and live scenery cells."""
+    from coaxial.model.blocks import numpy as np
+    occ_px = (depth > 0.0) if floor is None else ((depth > 0.0) | (floor > 0.02))
+    if scenery_props:
+        np.logical_or(occ_px, scenery_props[0][0], out=occ_px)
+    return _cell_occ(occ_px)
+
+
+def track_raster(lit):
+    """Register `lit` weakly so `reset_motion()` immediately clears its GPU mesh history."""
+    if lit is not None:
+        _TRACKED.add(lit)
+
+
+def reset_motion():
+    """Clear stored temporal shutter history (used by tests and view resets)."""
+    _STATE.clear()
+    for lr in list(_TRACKED):
+        hist = getattr(lr, '_mesh_hist', None)
+        if hist is not None:
+            hist.clear()
+
+
+def last_drift():
+    """Latest spectator airspeed drift vector `(dx, dy, dz)` in camera space, or zero."""
+    return (_STATE.get('last') or {}).get('spec_drift', (0.0, 0.0, 0.0))

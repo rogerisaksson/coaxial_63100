@@ -6,8 +6,8 @@ offset. Without `root`, the lowest foot stands on y = 0.
 import math
 from typing import Any
 
-from coaxial.graphics import (arrows as _arrows, drape, drums, engine, form, head_coax, hoses, likeness, marks,
-                              mecha_coax, mechanism, panels, plated, seat, sneaker, under)
+from coaxial.graphics import (arrows as _arrows, drape, drums, engine, form, gpu_motion, head_coax, hoses,
+                              likeness, marks, mecha_coax, mechanism, panels, plated, seat, sneaker, under)
 from coaxial.graphics.callouts import callouts, line, packed
 from coaxial.graphics.fsaa import raster_mesh
 from coaxial.graphics.lit import CORE, MESH, PAINTED, PLATE, SKIN, braille, grid, paint, project
@@ -442,42 +442,40 @@ def cells(points, width, height, yaw=30.0, pitch=8.0, zoom=1.0, travel=(0.0, 0.0
 def render(angles, width, height, yaw=30.0, pitch=8.0, zoom=1.0, colour=True, travel=(0.0, 0.0),
            lit=None, root=None, labels=None, heat=None, props=None, legend=None, dressed=True, dents=None,
            mark=None, around=False, see=None, pan=(0.0, 0.0), inset=None, arrows=None, horizon=None, rounds=None,
-           like=None, hosed=None, own_head=False, built=False):
+           like=None, hosed=None, own_head=False, built=False, clock=None):
     """Render the robot at `angles` into `width` x `height` braille lines."""
     who = body(dressed, see, like if not see else None, not dressed and not see, own_head=own_head, built=built)
-    m, fine, centre = _looked(width, height, yaw, pitch, zoom, pan)
+    m, fine, centre = v = _looked(width, height, yaw, pitch, zoom, pan)
     mats = _heated(who, heat)
     frames, wired, laid = who._frames(angles, root), [], None
     if see == 'actuators':
-        depth, rgb, wired = _wired(who, frames, root, m, fine, centre)
+        depth, rgb, wired = _wired(who, frames, root, *v)
     else:
         pos, norm = laid = who.pose(angles, root=root, _frames=frames)
-        depth, rgb = raster_mesh(pos, norm, who.uv, mats, who.index, m, fine, centre, REACH * 1.4, lit)
+        depth, rgb = raster_mesh(pos, norm, who.uv, mats, who.index, *v, REACH * 1.4, lit, clock=clock)
     overlay = leaders = None
     if labels:
         pivots, rest = who.pivots(angles, root=root, _frames=frames), who._rest_pivots
         names = [j for j in labels if j in pivots]
-
-        def dots_of(points):
-            sx, sy, _w = project(points, m, fine, centre)
-            return list(zip(sx.tolist(), sy.tolist()))
+        dots_of = lambda pts: list(zip(*(a.tolist() for a in project(pts, *v)[:2])))
         overlay, leaders = callouts(labels, dict(zip(names, dots_of([pivots[j] for j in names]))),
                                     dict(zip(names, dots_of([rest[j] for j in names]))),
                                     width, height, height - (1 if legend else 0),
                                     _band(depth, width) if around else None)
     if legend:
-        overlay = dict(overlay or {})
-        for col, (char, fg, bg) in enumerate(legend[:width]):
-            overlay[(height - 1, col)] = (ord(char), packed(fg, bg))
+        overlay = {**(overlay or {}), **{(height - 1, c): (ord(ch), packed(fg, bg))
+                                         for c, (ch, fg, bg) in enumerate(legend[:width])}}
     if mark is not None:
-        overlay = _marked(overlay, mark, m, fine, centre, travel, width, height)
+        overlay = _marked(overlay, mark, *v, travel, width, height)
     if inset:
         overlay = {**(overlay or {}), **inset}
-    return braille(depth, rgb, grid(m, fine, centre, travel), width, height, colour, overlay,
-                   leaders, prop_lines(props or (), m, fine, centre, travel, dents, rounds)
-                   + _arrows.layers(arrows, m, fine, centre, travel) + wired
-                   + hoses.layers(who, frames, hosed, travel, m, fine, centre, depth)
-                   + marks.layers(who, laid or (lambda: who.pose(angles, root=root, _frames=frames)), m, fine, centre, depth)
-                   + [(dots, ink) for segs, ink in (horizon or ())
-                      for dots in (_arrows._rasterize(segs, m, fine, centre, travel),) if dots is not None])
+    fl = grid(*v, travel)
+    mb = gpu_motion.mesh_blur_props(lit, width, height, depth, fl) if (clock is not None and see != 'actuators') else []
+    return braille(depth, rgb, fl, width, height, colour, overlay, leaders,
+                   mb + prop_lines(props or (), *v, travel, dents, rounds)
+                   + _arrows.layers(arrows, *v, travel) + wired
+                   + hoses.layers(who, frames, hosed, travel, *v, depth)
+                   + marks.layers(who, laid or (lambda: who.pose(angles, root=root, _frames=frames)), *v, depth)
+                   + [(d, ink) for segs, ink in (horizon or ())
+                      for d in (_arrows._rasterize(segs, *v, travel),) if d is not None])
 

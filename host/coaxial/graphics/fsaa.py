@@ -97,12 +97,12 @@ def raster_mesh_py(positions, normals, uv, materials, index, m, cam, centre, fsa
 
 
 def raster_mesh(positions, normals, uv, materials, index, m, cam, centre, reach=1.0, card=None,
-                fsaa=True):
+                fsaa=True, clock=None):
     """`(depth, colour)` for an indexed lit mesh on `card` (`LitRaster`) or SIMD C11 16x FSAA."""
     if card is not None:
-        return (card.raster(positions, normals, uv, materials, index, m, cam, centre, reach)
+        return (card.raster(positions, normals, uv, materials, index, m, cam, centre, reach, clock=clock)
                 if fsaa else card.raster(positions, normals, uv, materials, index, m, cam, centre,
-                                         reach, fsaa=False))
+                                         reach, fsaa=False, clock=clock))
     from tools.cores import raster_draw
     got = raster_draw.lit_mesh_fsaa(positions, normals, uv, materials, index, m, cam, centre,
                                     UNDER, LAYER_M, fsaa)

@@ -1,4 +1,4 @@
-"""WGSL shaders for non-blocky, true-color fine-scanline GPU motion blur on craft and 3D world."""
+"""WGSL shaders for non-blocky, true-color fine-scanline GPU motion blur on 3D meshes and world."""
 
 WORLD_ACCUM_WGSL = """
 struct U {
@@ -45,38 +45,155 @@ fn vs(@location(0) p: vec3<f32>, @location(1) col_kind: vec4<f32>,
     o.col = col_kind.rgb;
     o.kind_depth = vec2<f32>(col_kind.w, cw);
     // Exponential CRT oscilloscope phosphor decay: visible edge wake, clean rapid tail fade.
-    o.weight = exp(-2.75 * frac);
+    o.weight = exp(-2.25 * frac);
     return o;
 }
 
 @fragment
 fn fs(i: VOut) -> @location(0) vec4<f32> {
     let size = u.cam2.x / max(i.kind_depth.y, 1e-4);
-    let fg = smoothstep(0.18, 0.65, size);
+    let fg = smoothstep(0.14, 0.52, size);
     if (fg < 0.04) { discard; }
     if (i.kind_depth.x > 0.5) {
         if (size < u.misc.y) { discard; }
         let t = clamp((size - u.misc.y) / max(1.0 - u.misc.y, 1e-4), 0.0, 1.0);
         let share = u.misc.z + (1.0 - u.misc.z) * t;
-        let w = i.weight * fg * 0.95;
+        let w = i.weight * fg * 1.05;
         return vec4<f32>(i.col * share * w, w);
     }
-    let share = 0.22 + 0.78 * clamp(size, 0.0, 1.0);
-    let w = i.weight * fg * 0.78;
+    let share = 0.42 + 0.58 * clamp(size, 0.0, 1.0);
+    let w = i.weight * fg * 0.95;
     return vec4<f32>(i.col * share * w, w);
+}
+"""
+
+MESH_ACCUM_WGSL = """
+struct UMesh {
+    m0_0: vec4<f32>, m0_1: vec4<f32>, m0_2: vec4<f32>,
+    m1_0: vec4<f32>, m1_1: vec4<f32>, m1_2: vec4<f32>,
+    m2_0: vec4<f32>, m2_1: vec4<f32>, m2_2: vec4<f32>,
+    c0: vec4<f32>, c1: vec4<f32>, c2: vec4<f32>,
+    cam0: vec4<f32>,   // cx, cy, scale, aspect
+    cam0b: vec4<f32>,  // distance, width, height, dt0
+    cam1: vec4<f32>,   // cx1, cy1, scale1, aspect1
+    cam1b: vec4<f32>,  // distance1, dt1, slices, span_scale
+    drift: vec4<f32>,  // drift_x, drift_y, drift_z (view-space m/s), has_prev2
+    light: vec4<f32>,  // key.x, key.y, key.z, max_disp_px
+};
+@group(0) @binding(0) var<uniform> u: UMesh;
+
+struct MOut {
+    @builtin(position) pos: vec4<f32>,
+    @location(0) n: vec3<f32>,
+    @location(1) gw: vec2<f32>,
+    @location(2) @interpolate(flat) material: u32,
+};
+
+fn to_view(p: vec3<f32>, c: vec3<f32>, r0: vec3<f32>, r1: vec3<f32>, r2: vec3<f32>) -> vec3<f32> {
+    let q = p - c;
+    return vec3<f32>(dot(r0, q), dot(r1, q), dot(r2, q));
+}
+
+fn to_scr(q: vec3<f32>, cam: vec4<f32>, dist: f32) -> vec2<f32> {
+    let w = 1.0 / max(dist - q.z, 0.05);
+    return vec2<f32>(cam.x + cam.z * w * q.x, cam.y - cam.z * cam.w * w * q.y);
+}
+
+@vertex
+fn vs(@location(0) p0: vec3<f32>, @location(1) p1: vec3<f32>, @location(2) p2: vec3<f32>,
+      @location(3) n0: vec3<f32>, @location(4) material: u32,
+      @builtin(instance_index) k: u32) -> MOut {
+    let q0 = to_view(p0, u.c0.xyz, u.m0_0.xyz, u.m0_1.xyz, u.m0_2.xyz);
+    let q1 = to_view(p1, u.c1.xyz, u.m1_0.xyz, u.m1_1.xyz, u.m1_2.xyz);
+    let q2 = to_view(p2, u.c2.xyz, u.m2_0.xyz, u.m2_1.xyz, u.m2_2.xyz);
+    let dt0 = max(u.cam0b.w, 0.004);
+    let dt1 = max(u.cam1b.y, 0.004);
+    let v_cam = (q0 - q1) / dt0;
+    let v_prev = (q1 - q2) / dt1;
+    let v_eff = v_cam + u.drift.xyz;
+    let a_cam = select(vec3<f32>(0.0), (v_cam - v_prev) / max(0.5 * (dt0 + dt1), 0.008), u.drift.w > 0.5);
+    let spd3 = length(v_eff);
+    let acc3 = length(a_cam);
+    let s0 = to_scr(q0, u.cam0, u.cam0b.x);
+    let s1 = to_scr(q0 - v_eff * dt0, u.cam0, u.cam0b.x);
+    let ds_px = length(s0 - s1);
+    let scr_spd = ds_px / dt0;
+
+    // Nonlinear per-vertex gate: silent when slow/stationary/pivot-axis; responds to fast sweeps,
+    // articulated limb whips, flapping wings, and 3D radial/centripetal accelerations (torque rolls).
+    let g_vel = pow(clamp((spd3 - 0.74) / 1.85, 0.0, 1.0), 1.30);
+    let g_scr = pow(clamp((scr_spd - 28.0) / 130.0, 0.0, 1.0), 1.55);
+    let moving = select(0.0, 1.0, spd3 > 0.70 || scr_spd > 24.0);
+    let g_acc = pow(clamp((acc3 - 7.5) / 22.0, 0.0, 1.0), 1.15) * moving;
+    let v_gain = clamp(max(max(g_vel, g_scr), 0.94 * g_acc) + 0.25 * g_vel * g_acc, 0.0, 1.0);
+
+    let slices = max(u.cam1b.z, 1.0);
+    let frac = (f32(k) + 0.5) / slices;
+    let raw_span = u.cam1b.w * (1.45 + 1.85 * v_gain);
+    let span = select(0.0, min(raw_span, u.light.w / max(ds_px, 0.25)), v_gain >= 0.02);
+    let tau = frac * span;
+    let dq = v_eff * dt0;
+    let ddq_raw = a_cam * (dt0 * dt0);
+    let max_bend = 0.35 * length(dq) + 0.015;
+    let ddq = ddq_raw * min(1.0, max_bend / max(length(ddq_raw), 1e-5));
+    // 3-point curved 3D arc through (q0, q1, q2) preserving circular roll & perspective depth arcs.
+    let q_s = q0 - dq * tau + ddq * (0.5 * tau * (tau - 1.0));
+    let cw = u.cam0b.x - q_s.z;
+
+    var o: MOut;
+    if (cw <= 0.05) {
+        o.pos = vec4<f32>(0.0, 0.0, -2.0, 1.0);
+        o.n = vec3<f32>(0.0, 0.0, 1.0);
+        o.gw = vec2<f32>(0.0, 0.0);
+        o.material = material;
+        return o;
+    }
+    let w = 1.0 / cw;
+    let sx = u.cam0.x + u.cam0.z * w * q_s.x;
+    let sy = u.cam0.y - u.cam0.z * u.cam0.w * w * q_s.y;
+    o.pos = vec4<f32>((sx + 0.5) / u.cam0b.y * 2.0 - 1.0,
+                      1.0 - (sy + 0.5) / u.cam0b.z * 2.0, 0.5, 1.0);
+    o.n = vec3<f32>(dot(u.m0_0.xyz, n0), dot(u.m0_1.xyz, n0), dot(u.m0_2.xyz, n0));
+    let e_gain = select(0.0, pow(v_gain, 0.72), v_gain >= 0.02);
+    o.gw = vec2<f32>(v_gain, e_gain * exp(-2.35 * frac) * (5.2 / slices));
+    o.material = material;
+    return o;
+}
+
+@fragment
+fn fs(i: MOut) -> @location(0) vec4<f32> {
+    if (i.gw.x < 0.025) { discard; }
+    var palette = array<vec3<f32>, 4>(vec3<f32>(0.58, 0.64, 0.72), vec3<f32>(0.96, 0.79, 0.69),
+                                      vec3<f32>(0.80, 0.83, 0.88), vec3<f32>(0.35, 0.85, 1.0));
+    var n = normalize(i.n);
+    if (n.z < 0.0) { n = -n; }
+    let key = max(dot(n, u.light.xyz), 0.0);
+    let rim = pow(1.0 - clamp(n.z, 0.0, 1.0), 3.0);
+    var base = palette[min(i.material, 3u)];
+    if (i.material >= 16777216u) {
+        let c = i.material & 16777215u;
+        base = vec3<f32>(f32((c >> 16u) & 255u), f32((c >> 8u) & 255u), f32(c & 255u)) / 255.0;
+    }
+    var col = base * (0.28 + 0.82 * key) + vec3<f32>(0.72, 0.84, 1.0) * rim * 0.48;
+    if (i.material == 3u || (i.material & 536870912u) != 0u) { col = base * (0.75 + 0.25 * key); }
+    let peak = max(max(col.r, col.g), col.b);
+    if (peak < 0.06) { discard; }
+    let w = i.gw.y;
+    return vec4<f32>(clamp(col, vec3<f32>(0.0), vec3<f32>(1.0)) * w, w);
 }
 """
 
 MOTION_RESOLVE_WGSL = """
 struct MU {
-    vel: vec4<f32>,    // vx_px, vy_px, has_craft, has_world
-    phase: vec4<f32>,  // frame_id, craft_gain, world_gain, 0
+    vel: vec4<f32>,    // vx_px, vy_px, has_craft_vel, has_world
+    phase: vec4<f32>,  // frame_id, craft_gain, world_gain, has_mesh_acc
 };
 @group(0) @binding(0) var accum_tex: texture_2d<f32>;
 @group(0) @binding(1) var craft_depth: texture_2d<f32>;
 @group(0) @binding(2) var craft_colour: texture_2d<f32>;
 @group(0) @binding(3) var noise_tex: texture_2d<f32>;
 @group(0) @binding(4) var<uniform> m_u: MU;
+@group(0) @binding(5) var mesh_acc_tex: texture_2d<f32>;
 
 // Spatiotemporal CRT phosphor grain: R2-shifted void-and-cluster blue noise + Jimenez IGN.
 fn sto_grain(p: vec2<i32>, f: f32) -> f32 {
@@ -105,7 +222,52 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     let f_id = m_u.phase.x;
     var bits = array<u32, 8>(1u, 8u, 2u, 16u, 4u, 32u, 64u, 128u);
 
-    // 1. Craft stochastic CRT oscilloscope phosphor decay (pure 16x FSAA VRAM read, nonlinear gain).
+    // 1. Universal 3D per-vertex mesh CRT oscilloscope phosphor decay (wings, arms, limbs, hulls).
+    if (m_u.phase.w > 0.5) {
+        var b1_k = 0u; var b1_sc = -1.0; var b1_col = vec3<f32>(0.0); var b1_w = 0.0;
+        var b2_k = 0u; var b2_sc = -1.0; var b2_col = vec3<f32>(0.0); var b2_w = 0.0;
+        var peak_d = 0.0;
+        for (var dy = 0; dy < 4; dy = dy + 1) {
+            for (var dx = 0; dx < 2; dx = dx + 1) {
+                let p = vec2<i32>(x0 + dx, y0 + dy);
+                if (textureLoad(craft_depth, p, 0).x > 0.0) { continue; }
+                let ac = textureLoad(mesh_acc_tex, p, 0);
+                if (ac.a > 0.03) {
+                    let norm_e = clamp(ac.a / 1.35, 0.0, 1.0);
+                    let dens = 1.0 - exp(-2.25 * ac.a);
+                    let g = sto_grain(p, f_id);
+                    let sc = pow(dens, 0.78) - g * 0.78;
+                    if (dens > 0.09 && sc > 0.0) {
+                        peak_d = max(peak_d, dens);
+                        let true_c = min(vec3<f32>(1.0), (ac.rgb / max(ac.a, 1e-5)) * 1.28 + vec3<f32>(0.08));
+                        let fade = 0.46 + 0.54 * pow(norm_e, 0.52);
+                        let lit_c = min(vec3<f32>(1.0), true_c * fade);
+                        let k = u32(dy * 2 + dx);
+                        if (sc > b1_sc) {
+                            b2_k = b1_k; b2_sc = b1_sc; b2_col = b1_col; b2_w = b1_w;
+                            b1_k = k; b1_sc = sc; b1_col = lit_c; b1_w = ac.a;
+                        } else if (sc > b2_sc) {
+                            b2_k = k; b2_sc = sc; b2_col = lit_c; b2_w = ac.a;
+                        }
+                    }
+                }
+            }
+        }
+        if (b1_sc > 0.0) {
+            var m_mask = bits[b1_k];
+            var rgb = b1_col * b1_w;
+            var wsum = b1_w;
+            if (b2_sc > 0.0 && peak_d > 0.30) {
+                m_mask = m_mask | bits[b2_k];
+                rgb = rgb + b2_col * b2_w;
+                wsum = wsum + b2_w;
+            }
+            let out_c = floor(clamp(rgb / max(wsum, 1e-5), vec3<f32>(0.0), vec3<f32>(1.0)) * 7.0 + 0.5) * (32.0 / 255.0);
+            return vec4<f32>(out_c.r, out_c.g, out_c.b + (1.0 / 255.0), f32(m_mask) / 255.0);
+        }
+    }
+
+    // 2. Fallback 2D velocity craft streak (when caller supplies explicit craft_vel without mesh history).
     if (m_u.vel.z > 0.5 && m_u.phase.y > 0.02) {
         let v = m_u.vel.xy;
         let c_gain = m_u.phase.y;
@@ -157,12 +319,12 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
                 rgb = rgb + b2_col * b2_w;
                 wsum = wsum + b2_w;
             }
-            let out_c = clamp(rgb / max(wsum, 1e-5), vec3<f32>(0.0), vec3<f32>(1.0));
-            return vec4<f32>(round(out_c * 8.0) / 8.0, f32(c_mask) / 255.0);
+            let out_c = floor(clamp(rgb / max(wsum, 1e-5), vec3<f32>(0.0), vec3<f32>(1.0)) * 7.0 + 0.5) * (32.0 / 255.0);
+            return vec4<f32>(out_c.r, out_c.g, out_c.b + (1.0 / 255.0), f32(c_mask) / 255.0);
         }
     }
 
-    // 2. World stochastic CRT oscilloscope phosphor decay (nonlinear gain, zero slow-motion halos).
+    // 3. World & obstacle course stochastic CRT oscilloscope phosphor decay (nonlinear + accel-gated).
     if (m_u.vel.w > 0.5 && m_u.phase.z > 0.02) {
         let w_gain = m_u.phase.z;
         var b1_k = 0u; var b1_sc = -1.0; var b1_col = vec3<f32>(0.0); var b1_w = 0.0;
@@ -173,15 +335,15 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
                 let p = vec2<i32>(x0 + dx, y0 + dy);
                 let ac = textureLoad(accum_tex, p, 0);
                 if (ac.a > 0.04) {
-                    let norm_e = clamp(ac.a / 1.9, 0.0, 1.0);
-                    let dens = (1.0 - exp(-1.90 * ac.a)) * (0.28 + 0.72 * w_gain);
+                    let norm_e = clamp(ac.a / 1.6, 0.0, 1.0);
+                    let dens = (1.0 - exp(-2.15 * ac.a)) * (0.34 + 0.66 * w_gain);
                     let g = sto_grain(p, f_id + 13.0);
-                    let sc = pow(dens, 0.84) - g * 0.84;
-                    if (dens > 0.11 && sc > 0.0) {
+                    let sc = pow(dens, 0.78) - g * 0.78;
+                    if (dens > 0.10 && sc > 0.0) {
                         peak_d = max(peak_d, dens);
                         let true_col = ac.rgb / max(ac.a, 1e-5);
-                        let fade = (0.28 + 0.56 * pow(norm_e, 0.60)) * (0.55 + 0.45 * w_gain);
-                        let lit_c = true_col * fade;
+                        let fade = (0.48 + 0.52 * pow(norm_e, 0.50)) * (0.65 + 0.35 * w_gain);
+                        let lit_c = min(vec3<f32>(1.0), (true_col * 1.15 + vec3<f32>(0.03)) * fade);
                         let k = u32(dy * 2 + dx);
                         if (sc > b1_sc) {
                             b2_k = b1_k; b2_sc = b1_sc; b2_col = b1_col; b2_w = b1_w;
@@ -197,13 +359,13 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
             var w_mask = bits[b1_k];
             var rgb = b1_col * b1_w;
             var wsum = b1_w;
-            if (b2_sc > 0.0 && peak_d > 0.35) {
+            if (b2_sc > 0.0 && peak_d > 0.30) {
                 w_mask = w_mask | bits[b2_k];
                 rgb = rgb + b2_col * b2_w;
                 wsum = wsum + b2_w;
             }
-            let out_c = clamp(rgb / max(wsum, 1e-5), vec3<f32>(0.0), vec3<f32>(1.0));
-            return vec4<f32>(round(out_c * 8.0) / 8.0, f32(w_mask) / 255.0);
+            let out_c = floor(clamp(rgb / max(wsum, 1e-5), vec3<f32>(0.0), vec3<f32>(1.0)) * 7.0 + 0.5) * (32.0 / 255.0);
+            return vec4<f32>(out_c.r, out_c.g, out_c.b, f32(w_mask) / 255.0);
         }
     }
     return vec4<f32>(0.0, 0.0, 0.0, 0.0);

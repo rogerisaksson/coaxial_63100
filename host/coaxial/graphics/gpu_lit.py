@@ -212,7 +212,7 @@ def _destroy(*items):
 def _release_lit(state):
     """Destroy a LitRaster's GPU buffers and textures once, at close() or GC/exit."""
     with state[3]:
-        uniform, mesh, targets, _lock, extras = state
+        uniform, mesh, targets, _lock, extras, ring = state
         for extra in extras:
             if hasattr(extra, 'close'):
                 try:
@@ -224,8 +224,9 @@ def _release_lit(state):
             _destroy(*old)
         targets.clear()
         buffers, indices, _count = mesh
-        _destroy(*buffers, indices)
+        _destroy(*buffers, indices, *ring)
         state[1] = ((), None, 0)
+        state[5] = ()
         if uniform is not None:
             state[0] = None
             _destroy(uniform)
@@ -287,11 +288,14 @@ class LitRaster:
                 {'format': wgpu.TextureFormat.r32float},
                 {'format': wgpu.TextureFormat.rgba8unorm}]})
         self._mesh: tuple = ((), None, 0)
+        self._pos_ring: tuple = ()
+        self._pos_slot: int = 0
+        self._mesh_hist: list = []
         self._targets: dict = {}
         self._lock = threading.RLock()
         self._extras: list = []
         self._last_resolved: tuple | None = None
-        self._state: list = [self.uniform, self._mesh, self._targets, self._lock, self._extras]
+        self._state: list = [self.uniform, self._mesh, self._targets, self._lock, self._extras, ()]
         self._finalizer = weakref.finalize(self, _release_lit, self._state)
 
     def attach(self, resource):
@@ -303,18 +307,25 @@ class LitRaster:
     def _upload(self, arrays, index):
         import wgpu
         buffers, indices, count = self._mesh
+        pos_c = arrays[0]
         if (not buffers or len(buffers) != len(arrays)
                 or any(b.size != a.nbytes for b, a in zip(buffers, arrays))
                 or len(index) != count):
-            old_buffers, old_indices = buffers, indices
-            buffers = [self.device.create_buffer(
-                size=a.nbytes, usage=wgpu.BufferUsage.VERTEX | wgpu.BufferUsage.COPY_DST)
-                for a in arrays]
+            old_buffers, old_indices, old_ring = buffers, indices, self._pos_ring
+            v_use = wgpu.BufferUsage.VERTEX | wgpu.BufferUsage.COPY_DST
+            ring = tuple(self.device.create_buffer(size=pos_c.nbytes, usage=v_use) for _ in range(3))
+            buffers = [ring[0]] + [self.device.create_buffer(size=a.nbytes, usage=v_use) for a in arrays[1:]]
             indices = self.device.create_buffer(
                 size=index.nbytes, usage=wgpu.BufferUsage.INDEX | wgpu.BufferUsage.COPY_DST)
             count = len(index)
+            self._pos_ring, self._pos_slot, self._mesh_hist = ring, 0, []
             self._mesh = self._state[1] = (buffers, indices, count)
-            _destroy(*old_buffers, old_indices)
+            self._state[5] = ring[1:]
+            _destroy(*old_buffers[1:], old_indices, *old_ring)
+        else:
+            self._pos_slot = (self._pos_slot + 1) % 3
+            buffers[0] = self._pos_ring[self._pos_slot]
+            self._state[5] = tuple(b for i, b in enumerate(self._pos_ring) if i != self._pos_slot)
         for buffer, a in zip(buffers, arrays):
             self.device.queue.write_buffer(buffer, 0, a)
         self.device.queue.write_buffer(indices, 0, index)
@@ -362,6 +373,8 @@ class LitRaster:
         with self._lock:
             self._finalizer()
             self._mesh = ((), None, 0)
+            self._pos_ring = ()
+            self._mesh_hist = []
             self._last_resolved = None
 
     def __enter__(self):
@@ -372,7 +385,7 @@ class LitRaster:
         return False
 
     def raster(self, positions, normals, uv, material, index, m, cam, centre, reach,
-               key=KEY, fill=FILL, fsaa=None):
+               key=KEY, fill=FILL, fsaa=None, clock=None):
         """`(depth, colour)`: `(height, width)` f32 `ooz` (0 uncovered) and `(height, width, 4)` u8
         RGB plus sub-dot coverage/screen byte, rendered at pure 16-rooks FSAA when `fsaa` is True."""
         import wgpu
@@ -444,6 +457,19 @@ class LitRaster:
                 rp_res.end()
             self.device.queue.submit([encoder.finish()])
             self._last_resolved = (width, height, depth_t, colour_t, depth_v, colour_v)
+            if clock is not None:
+                stride = max(1, len(pos_c) // 256)
+                snap = (buffers[0], buffers[1], buffers[3], indices, count, len(pos_c),
+                        np.asarray(m, np.float32).reshape(3, 3).copy(),
+                        np.asarray(centre, np.float32).ravel()[:3].copy(),
+                        (float(cam['cx']), float(cam['cy']), float(cam['scale']),
+                         float(cam.get('aspect', 0.5)), distance, float(width), float(height)),
+                        float(clock), pos_c[::stride].copy())
+                self._mesh_hist.append(snap)
+                if len(self._mesh_hist) > 3:
+                    del self._mesh_hist[:-3]
+            else:
+                self._mesh_hist.clear()
             depth = _read(self.device.queue, depth_t, width, height, np.float32)
             colour = _read(self.device.queue, colour_t, width, height, np.uint8)
         return depth, colour.reshape(height, width, 4)

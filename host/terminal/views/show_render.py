@@ -86,7 +86,7 @@ _ROBOT_MESH: dict = {}
 
 def _render_robot(pose, width, height, zoom=1.0, colour=True, lit_r=None):
     """Render the full coaxial Robot 2.0 body in truecolor Braille using `gynoid` + `mecha_coax`."""
-    from coaxial.graphics import engine, gynoid, likeness, lit
+    from coaxial.graphics import engine, gpu_motion, gynoid, likeness, lit
     from coaxial.model.blocks import numpy as np
     from machine.body import figure
     who = gynoid.body(dressed=False, see=None, like=likeness.FOUND, plates=True, own_head=True, built=True)
@@ -102,11 +102,13 @@ def _render_robot(pose, width, height, zoom=1.0, colour=True, lit_r=None):
     m = matrix(pose)
     fine = engine.fine(engine.camera(width, height, reach * 0.88, distance=2.6, zoom=zoom))
     c0 = np.zeros(3, dtype=np.float32)
+    mb = []
     if lit_r is not None:
-        depth, rgba = lit_r.raster(pos_c, nrm, uv, mat, idx, m, fine, c0, reach * 1.35)
+        depth, rgba = lit_r.raster(pos_c, nrm, uv, mat, idx, m, fine, c0, reach * 1.35, clock=time.monotonic())
+        mb = gpu_motion.mesh_blur_props(lit_r, width, height, depth)
     else:
         depth, rgba = lit.splat((pos_c, nrm, mat, uv), m, fine, c0)
-    return '\n'.join(lit.braille(depth, rgba, np.zeros_like(depth), width, height, colour)), int(len(idx))
+    return '\n'.join(lit.braille(depth, rgba, np.zeros_like(depth), width, height, colour, props=mb)), int(len(idx))
 
 
 def compose(view, size, rate=''):

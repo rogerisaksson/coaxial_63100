@@ -416,7 +416,8 @@ def render_craft(pose, rotors, width, height, yaw, pitch, reach, sight, base_rea
         gpu_motion.step_motion(pose, fine, m, centre, yaw, clock, gate)
         if world else (None, (m, centre, 0.0)))
     depth, rgb = raster_mesh(positions, normals, uv, materials, index, m, fine,
-                             tuple(centre), float(np.linalg.norm(at - centre)) + base_reach, lit)
+                             tuple(centre), float(np.linalg.norm(at - centre)) + base_reach, lit,
+                             clock=clock if world else None)
     own = ([] if see == 'bare' else discs_fn(pose, rotors, m, fine, centre)) + (
         arrows_fn(pose, thrusts, m, fine, centre) if thrusts is not None else [])
     if not world:
@@ -430,7 +431,8 @@ def render_craft(pose, rotors, width, height, yaw, pitch, reach, sight, base_rea
     blur_props = (wb.render(m, centre, m_prev, c_prev, fine, width, height,
                             gate=gate, line_=line_, field=course_mod,
                             shutter=world_shutter, craft_vel=craft_vel, lit=lit,
-                            blocked_cells=gpu_motion.mask_vacated(depth, floor, scenery_props))
+                            blocked_cells=gpu_motion.mask_vacated(depth, floor, scenery_props),
+                            mesh_blur=gate is None, blocked_mesh=gpu_motion.mask_vacated(depth))
                   if wb is not None else [])
     ret_back, ret_front, merged_inset = reticle.overlays(
         pose, m, fine, centre, width, height, reach, gate=gate, field=course_mod,
