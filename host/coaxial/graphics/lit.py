@@ -29,11 +29,8 @@ from machine.rig import ansi
 MESH, SKIN, PLATE, CORE = 0, 1, 2, 3
 PAINTED, WOVEN, UNDER, TWILL, HARD, GLOW = 1 << 24, 1 << 25, 1 << 26, 1 << 27, 1 << 28, 1 << 29
 LAYER_M, GLOSS, GLINT, SHEEN, HARD_RIM = 0.03, 0.9, 160.0, (0.6, 28.0), 0.3
-#: A prop drawn over all and alone in its cells (`braille`'s props): a mark on a shell. TINT, a
-#: prop of coverage - 0 to 1 a dot - that lights no dot and tints its cells toward its ink by
-#: how much of them it covers: a mark too fine for the dots, filtered as a texture's coarse
-#: level is - drawn a dot at a time, text at a few dots a cap was clutter.
-ALONE, TINT = 2, 3
+#: Prop modes (`braille`): ALONE owns cells; TINT tints by coverage; BLEND mixes under mesh by dot share.
+ALONE, TINT, BLEND = 2, 3, 4
 
 
 def paint(rgb, woven=False, twill=False, hard=False):
@@ -381,7 +378,7 @@ def braille(depth, rgb, floor, width, height, colour=True, overlay=None, leaders
     for dots, _ink, *on_top in props:
         if on_top and on_top[0] == TINT:
             continue
-        if on_top and on_top[0]:
+        if on_top and on_top[0] and on_top[0] != BLEND:
             over = dots if over is None else (over | dots)
             if on_top[0] == ALONE:
                 alone = dots if alone is None else (alone | dots)
@@ -411,7 +408,9 @@ def braille(depth, rgb, floor, width, height, colour=True, overlay=None, leaders
             if pop is None:
                 pop = np.unpackbits(cells[:, :, None], axis=2).sum(axis=2)
             pn = dc.astype(int).sum(axis=(1, 3))
-            w = np.where(no_hit, (pn > 0).astype(float), np.minimum(1.0, pn * 1.6 / np.maximum(pop, 1)))
+            share = pn / np.maximum(pop, 1)
+            w = (np.where((pn > 0) & no_hit, np.where(ink.max(-1) > 1, np.clip(0.35 + 0.55 * share, 0, 0.88), 1), 0)
+                 if on_top[0] == BLEND else np.where(no_hit, (pn > 0).astype(float), np.minimum(1.0, share * 1.6)))
             ink = ink + w[..., None] * (np.asarray(prop_ink, float) - ink)
             continue
         on = dc.any(axis=(1, 3))

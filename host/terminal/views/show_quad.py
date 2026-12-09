@@ -204,7 +204,8 @@ def carried(frame, aim, gate, line_, width, height, field=grounds):
     eye = gimbal.lens(frame['at'], frame['turn'])
     note = '' if gate is None else 'GATE %d  %.0f m' % (
         gate, math.dist(eye, field.GATES[gate % len(field.GATES)][:3]))
-    return inset.docked(onboard.picture(eye, aim, gate, line_, field), width, height, 'GIMBAL', note)
+    return inset.docked(onboard.picture(eye, aim, gate, line_, field, vel=frame.get('vel')),
+                        width, height, 'GIMBAL', note)
 
 
 def wheeled(zoomed, moved):

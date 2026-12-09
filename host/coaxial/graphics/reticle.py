@@ -8,7 +8,7 @@ import math
 
 from coaxial.graphics import scenery
 from coaxial.graphics.callouts import line
-from coaxial.graphics.lit import project
+from coaxial.graphics.lit import BLEND, project
 from coaxial.graphics.raster import DOTS_X, DOTS_Y
 from machine.aircraft import grounds
 
@@ -17,16 +17,16 @@ DROP_INK = (78, 52, 16)
 DROP_WAKE_INK = (132, 86, 22)
 DROP_CREST_INK = (198, 132, 32)
 DROP_TAG_INK = (146, 110, 44)
-WIND_INK = (30, 66, 72)
-HORIZON_INK = (24, 58, 66)
+WIND_INK = (54, 118, 134)
+HORIZON_INK = (26, 62, 70)
 RETICLE_INK = (240, 206, 82)
 
-#: Deterministic 3D dust/wind seed points in [0, 1)^3 (golden-ratio Halton sequence, 16 sparse particles).
+#: Deterministic 3D airflow seed points in [0, 1)^3 (golden-ratio Halton sequence, 26 particles).
 _SEEDS = tuple(
     (((k * 0.61803398875) % 1.0),
      ((k * 0.32471795724 + 0.17) % 1.0),
      ((k * 0.22074408460 + 0.41) % 1.0))
-    for k in range(1, 17)
+    for k in range(1, 27)
 )
 
 
@@ -105,7 +105,7 @@ def drop_line(at, m, cam, centre, width, height, taken=(), clock=0.0):
             dots = np.zeros((cam['height'], cam['width']), bool)
             dots[ys, xs] = True
             ink = tuple(max(14, min(255, int(c * gain))) for c in base_rgb)
-            props.append((dots, ink))
+            props.append((dots, ink, BLEND))
 
     tag_ink = tuple(max(20, min(255, int(c * shimmer))) for c in DROP_TAG_INK)
     overlay = {}
@@ -117,24 +117,28 @@ def drop_line(at, m, cam, centre, width, height, taken=(), clock=0.0):
     return props, overlay
 
 
-def wind_streaks(wind, clock, centre, reach, m, cam):
-    """Subtle sparse 3D airflow streaks drifting gently along live `wind` vector around `centre`."""
-    if wind is None:
+def wind_streaks(wind, clock, centre, reach, m, cam, vel=None):
+    """Subtle, clearly visible 3D airflow and speed streaks driven by relative air velocity
+    (`wind - vel`), so wind gusts drift across the scene and fast course flights stream past."""
+    if wind is None and vel is None:
         return []
     from coaxial.model.blocks import numpy as np
-    wx, wy, wz = float(wind[0]), float(wind[1]), float(wind[2])
-    speed = math.hypot(wx, wy, wz)
-    box = max(6.0, 2.8 * float(reach))
+    wx, wy, wz = (float(wind[0]), float(wind[1]), float(wind[2])) if wind is not None else (0.0, 0.0, 0.0)
+    vx, vy, vz = (float(vel[0]), float(vel[1]), float(vel[2])) if vel is not None else (0.0, 0.0, 0.0)
+    # Relative airflow past the craft/chase camera: ambient wind minus aircraft velocity.
+    rx, ry, rz = wx - vx, wy - vy, wz - vz
+    rel_speed = math.hypot(rx, ry, rz)
+    if rel_speed < 0.35:
+        return []
+    box = max(6.5, 2.8 * float(reach))
     half = 0.5 * box
     cx, cy, cz = float(centre[0]), max(half * 0.45, float(centre[1])), float(centre[2])
-    if speed >= 0.35:
-        length = min(0.58, max(0.08, 0.095 * speed))
-        dx, dy, dz = wx / speed * length, wy / speed * length, wz / speed * length
-    else:
-        dx, dy, dz = 0.0, -0.05, 0.0
+    length = min(1.10, max(0.16, 0.085 * rel_speed))
+    dx, dy, dz = rx / rel_speed * length, ry / rel_speed * length, rz / rel_speed * length
     t = float(clock)
     segs = []
     for su, sv, sw in _SEEDS:
+        # Advect in world space by ambient wind; moving `centre` naturally streams particles at `-vel`.
         px = cx + ((su * box + wx * t - cx) % box) - half
         py = max(0.15, cy + ((sv * box + wy * t - cy) % box) - half)
         pz = cz + ((sw * box + wz * t - cz) % box) - half
@@ -143,13 +147,9 @@ def wind_streaks(wind, clock, centre, reach, m, cam):
     ys, xs, _w, _which = scenery.strokes(ends, m, cam, centre)
     if not len(ys):
         return []
-    # Dotted airy filaments so speed-lines stay understated and never clutter the 3D view.
-    keep = ((xs + ys) & 1) == 0
-    if not keep.any():
-        return []
     dots = np.zeros((cam['height'], cam['width']), bool)
-    dots[ys[keep], xs[keep]] = True
-    gain = min(1.16, 0.68 + 0.08 * speed)
+    dots[ys, xs] = True
+    gain = min(1.38, 0.78 + 0.05 * rel_speed)
     ink = tuple(min(255, int(c * gain)) for c in WIND_INK)
     return [(dots, ink)]
 
@@ -239,7 +239,11 @@ def overlays(pose, m, cam, centre, width, height, reach, gate=None, field=None, 
     runways) while still yielding to the 3D craft mesh."""
     taken = set(inset) if inset else set()
     at = pose['at']
-    back_props = horizon_band(m, cam) + wind_streaks(wind, clock, centre, reach, m, cam)
+    vel = pose.get('vel')
+    # On the obstacle course (chase cam) stream full relative velocity; in spectator view blend softly.
+    flow_vel = vel if gate is not None else (
+        None if vel is None else tuple(0.45 * float(c) for c in vel))
+    back_props = horizon_band(m, cam) + wind_streaks(wind, clock, centre, reach, m, cam, vel=flow_vel)
     d_props, d_over = drop_line(at, m, cam, centre, width, height, taken, clock=clock)
     taken |= set(d_over)
     g_props, g_over = gate_reticle(gate, at, field, m, cam, centre, width, height, taken)

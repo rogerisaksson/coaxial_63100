@@ -27,6 +27,15 @@ SKY, GROUND = ((16, 40, 54), (4, 10, 20)), ((10, 26, 30), (2, 6, 8))
 #: height: further they close to a band under the horizon.
 APART = 3.0
 
+#: Pure airspeed radial streak tint and 20 deterministic 3D world-wrapped particle seeds for the gimbal.
+SPEED_INK = (128, 198, 214)
+_SPEED_SEEDS = tuple(
+    (((k * 0.61803398875) % 1.0),
+     ((k * 0.32471795724 + 0.23) % 1.0),
+     ((k * 0.22074408460 + 0.59) % 1.0))
+    for k in range(1, 21)
+)
+
 
 @functools.lru_cache(maxsize=None)
 def lens():
@@ -78,10 +87,36 @@ def _scene_cached(gate, has_line, ways, field):
     return np.vstack([floor, ends]), pitch, all_inks, palette
 
 
-def picture(eye, aim, gate=None, line_: object = False, field=grounds):
+def _speed_streaks(eye, vel, m, cam, centre):
+    """Pure airspeed 3D radial streaks (no ambient wind) rushing past the onboard gimbal lens."""
+    if vel is None:
+        return None, None
+    vx, vy, vz = float(vel[0]), float(vel[1]), float(vel[2])
+    speed = math.hypot(vx, vy, vz)
+    if speed < 1.2:
+        return None, None
+    from coaxial.model.blocks import numpy as np
+    ex, ey, ez = float(eye[0]), float(eye[1]), float(eye[2])
+    box = 9.0
+    half = 0.5 * box
+    length = min(1.05, max(0.14, 0.075 * speed))
+    dx, dy, dz = -vx / speed * length, -vy / speed * length, -vz / speed * length
+    segs = []
+    for su, sv, sw in _SPEED_SEEDS:
+        px = ex + ((su * box - ex) % box) - half
+        py = max(0.15, ey + ((sv * box - ey) % box) - half)
+        pz = ez + ((sw * box - ez) % box) - half
+        segs.extend(((px, py, pz), (px + dx, py + dy, pz + dz)))
+    ys, xs, _w, _which = scenery.strokes(np.asarray(segs, float), m, cam, centre)
+    if not len(ys):
+        return None, None
+    return ys, xs, min(0.68, 0.28 + 0.032 * speed)
+
+
+def picture(eye, aim, gate=None, line_: object = False, field=grounds, vel=None):
     """The picture's body (`inset.dotted`) from the lens at `eye` looking as `aim` has it
     (`sight`): the ground's grid and what stands on `field`, with the course's gates where
-    `gate` is the one flown to next and its line with `line_`."""
+    `gate` is the one flown to next, its line with `line_`, and pure airspeed streaks with `vel`."""
     from coaxial.model.blocks import numpy as np
     (m, centre), cam = sight(eye, aim), lens()
     ground = air(aim[1], aim[2] if len(aim) > 2 else 0.0)
@@ -97,9 +132,17 @@ def picture(eye, aim, gate=None, line_: object = False, field=grounds):
                             np.full(len(inks) - len(pitch), np.inf)])
     ys, xs, which, share = scenery.drawn(all_ends, m, cam, centre, reach)
     dots = np.zeros((HIGH * DOTS_Y, WIDE * DOTS_X), bool)
+    ink = ground.copy()
+    # Lay subtle pure-airspeed streaks behind scenery edges so gates and terrain stay crisp.
+    sp = _speed_streaks(eye, vel, m, cam, centre)
+    if sp[0] is not None:
+        sy, sx, gain = sp
+        dots[sy, sx] = True
+        s_rgb = np.asarray(SPEED_INK, float)
+        sr, sc = sy // DOTS_Y, sx // DOTS_X
+        ink[sr, sc] = ground[sr, sc] + (s_rgb - ground[sr, sc]) * gain
     dots[ys, xs] = True
     rows, cols = ys // DOTS_Y, xs // DOTS_X
-    ink = ground.copy()
     ink[rows, cols] = ground[rows, cols] + (
         palette[inks[which]] - ground[rows, cols]) * share[:, None]
     return inset.dotted(dots, ink, ground)

@@ -270,7 +270,7 @@ def test_nostromo_3d_reticle_overlays(report):
     """3D Nostromo world overlays (drop-line, wind streaks, horizon haze, gate corner reticle)
     render cleanly on flying crafts with both 5-tuple and 6-tuple gate specs."""
     import math
-    from coaxial.graphics import engine, ornithopter, quadcopter, reticle, shapes
+    from coaxial.graphics import engine, onboard, ornithopter, quadcopter, reticle, shapes
     from machine.aircraft import grounds
 
     gx, gy, gz, heading = grounds.GATES[2][:4]
@@ -285,17 +285,25 @@ def test_nostromo_3d_reticle_overlays(report):
     fine = engine.fine(engine.camera(80, 28, 4.8, distance=22.0, zoom=1.0))
 
     h_props = reticle.horizon_band(m, fine)
-    w_props = reticle.wind_streaks((4.0, 0.2, -3.0), 2.5, centre, 4.8, m, fine)
+    w_props = reticle.wind_streaks((4.0, 0.2, -3.0), 2.5, centre, 4.8, m, fine, vel=(6.0 * fx, 0.0, 6.0 * fz))
+    v_only = reticle.wind_streaks(None, 2.5, centre, 4.8, m, fine, vel=(10.0 * fx, 0.0, 10.0 * fz))
     d0, _ = reticle.drop_line(at, m, fine, centre, 80, 28, clock=0.15)
     d1, _ = reticle.drop_line(at, m, fine, centre, 80, 28, clock=0.45)
     rises = len(d0) >= 3 and len(d1) >= 3 and (d0[2][0] != d1[2][0]).any()
     b_props, f_props, over = reticle.overlays(pose, m, fine, centre, 80, 28, 4.8, gate=2,
                                               field=grounds, wind=(4.0, 0.2, -3.0), clock=2.5)
     tags = ''.join(chr(cp) for (_r, _c), (cp, _k) in sorted((over or {}).items()))
-    report.check('reticle.overlays produces horizon, wind, traveling normal wave, gate brackets, and tags',
-                 bool(h_props) and bool(w_props) and rises and len(b_props) >= 2 and len(f_props) >= 3
-                 and 'M' in tags and 'G02' in tags,
-                 f'h={len(h_props)} w={len(w_props)} rises={rises} b={len(b_props)} f={len(f_props)} tags={tags!r}')
+    report.check('reticle.overlays produces horizon, wind/speed streaks, traveling normal wave, gate brackets',
+                 bool(h_props) and bool(w_props) and bool(v_only) and rises
+                 and len(b_props) >= 2 and len(f_props) >= 3 and 'M' in tags and 'G02' in tags,
+                 f'h={len(h_props)} w={len(w_props)} v={len(v_only)} rises={rises} b={len(b_props)} f={len(f_props)} tags={tags!r}')
+
+    # Onboard gimbal renders pure airspeed streaks (without ambient wind) when flying fast.
+    g_still = onboard.picture(at, (rad, 0.0, 0.0), gate=2, field=grounds, vel=(0.0, 0.0, 0.0))
+    g_fast = onboard.picture(at, (rad, 0.0, 0.0), gate=2, field=grounds, vel=(14.0 * fx, 0.0, 14.0 * fz))
+    report.check('onboard gimbal renders pure airspeed streaks at flight speed',
+                 g_fast != g_still and len(g_fast) == len(g_still),
+                 f'still={len(g_still)} fast={len(g_fast)}')
 
     # Verify 6-tuple gate specs (size + height) work cleanly without unpacking errors.
     class _TallField:
