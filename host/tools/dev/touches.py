@@ -57,7 +57,7 @@ TOUCHES = (
     ('host/terminal/ui/ahead.py',              (NATIVE, *VIEWS)),
     ('host/coaxial/draw/ascii3d.py',           ('test_simulated.py',)),
     ('host/coaxial/draw/desk.py',              ('test_simulated.py',)),
-    ('host/coaxial/draw/dial.py',              ('test_simulated.py',)),
+    ('host/coaxial/draw/dial',                 ('test_simulated.py',)),
     ('host/coaxial/graphics/mesh.py',          ('test_simulated.py',)),
 ) + MACHINE + DRAWN + (
     ('host/coaxial/graphics/quadcopter.py',    QUADS + (RENDER,)),
@@ -131,7 +131,7 @@ TOUCHES = (
     ('host/tools/sim/hop.py',                  (STRUCTURE, LEAP, WRENCH)),
     ('host/tools/sim/demand.py',               (STRUCTURE,)),
     ('host/tools/sim/ortho.py',                (STRUCTURE, ORTHO)),
-    ('host/tools/sim/gvs.py',                  (STRUCTURE, GVS)),
+    ('host/tools/sim/gvs',                     (STRUCTURE, GVS)),
     ('host/tools/sim/replay.py',               (STRUCTURE, REPLAYS)),
     ('host/tools/sim/scenarios.py',            (STRUCTURE, SCENES)),
     ('host/tools/sim/engram_mc.py',            (STRUCTURE, ENGRAMS)),
@@ -182,7 +182,7 @@ TOUCHES = (
     ('host/coaxial/model/sensorless.py',       (SENSORLESS,)),
     ('host/motor/',                            (SENSORLESS, DRIVE, DRIVE_OBSERVER,
                                                 CONTROLLER)),
-    ('host/coaxial/control/commission.py',     (SENSORLESS,)),
+    ('host/coaxial/control/commission',        (SENSORLESS,)),
     ('host/tools/bench/commission.py',         (STRUCTURE, SENSORLESS)),
     # The stage constants and the host control loops are design arithmetic with
     # closed-form checks; the Monte Carlo drives the compiled law.

@@ -16,13 +16,11 @@ import math
 import os
 from typing import Any
 
-from machine import libm, libm_bound
-from machine.body import dclink, drives, gearbox, heat, peripherals
-from machine.world import boxed, floor, harness, loose, passing, room, shown, steps, stiction, wiring
-from machine.rig.buses import QUIET
+from machine import libm_bound
+from machine.body import dclink, gearbox, peripherals
+from machine.world import floor, harness, loose, passing, queries, room, steps, stiction, wiring
 from machine.rig.controller import Batch
-from machine.errors import MachineError
-from machine.body.mjcf import LACE_HOLD_N, LACE_M, LOOSE, mjcf, stops
+from machine.body.mjcf import LOOSE, mjcf, stops
 from machine.body.figure import JOINTS
 
 _mj = peripherals.mujoco()
@@ -335,135 +333,65 @@ class World:
         loose.stick(self.model, d, self.furnished, self.in_c)
 
     def _stroked(self):
-        """The joints a rod drives (`linkage.RODS`) as their angles have them: the ratio
-        over their size's to their boards, the rotor seen to MuJoCo and their boards' feed, the
-        drag and a short's damping to MuJoCo."""
-        m, b = self.model, self.block
-        for i, joint, base, free in self.strokes:
-            s = drives.ratio(joint, math.degrees(self.data.qpos[self.qadr[i]])) / drives.ratio(joint)
-            b.scale[i] = s
-            seen = drives.armature(joint) * s * s
-            m.dof_armature[self.vadr[i]] = base if self.boxes.sprung[i] else base + REFLECTED * (seen - base)
-            self.boxes.j[i] = seen
-            b.rotor[i] = REFLECTED * ROTOR_FF * seen
-            m.dof_frictionloss[self.vadr[i]] = (0.0 if self.unhinged[i]
-                                                else BACKDRIVE * drives.backdrive(joint) * s)
-            m.dof_damping[self.vadr[i]] = free + (self.damping[i] * s * s if self.shorted[i]
-                                                  and not self.boxes.sprung[i] else 0.0)
+        queries.stroked(self, REFLECTED, ROTOR_FF, BACKDRIVE)
 
     def dents(self):
         """Where the robot's mattress gives under it (`shown.dents`)."""
-        return shown.dents(self, self._np)
+        return queries.dents(self)
 
     def props(self):
-        """What lies on the floor (`shown.props`), and a lace snagged: ('lace', from, to), shoe
-        to shoe."""
-        m, d = self.model, self.data
-        out = shown.props(self) + (boxed.props(self) if ROOM else [])
-        if self.laced:
-            out.append(('lace', tuple(d.site_xpos[m.site('lace_left').id]),
-                        tuple(d.site_xpos[m.site('lace_right').id])))
-        return out
+        """What lies on the floor (`shown.props`), and a snagged lace."""
+        return queries.props(self, ROOM)
 
     def rounds(self, props):
-        """Whether each of `props` (`props()`') is round - the lodge's (`boxed.rounds`) -, the page drawing it so."""
-        lodge, laced = (boxed.rounds(self) if ROOM else []), int(bool(self.laced))
-        return [False] * (len(props) - len(lodge) - laced) + lodge + [False] * laced
+        """Whether each of `props` is round (`boxed.rounds`)."""
+        return queries.rounds(self, props, ROOM)
 
     def lace(self):
-        """The robot's left shoe's lace snagged on its right shoe: LACE_M of it between them, or as
-        far apart as they are now."""
-        self.model.tendon_range[self.lace_at] = (
-            0.0, max(LACE_M, float(self.data.ten_length[self.lace_at])))
-        self.laced = True
+        """Snag the robot's left shoe's lace on its right shoe."""
+        queries.lace(self)
 
     def _unlace(self):
-        """The lace pulled off its snag: its tension LACE_HOLD_N."""
-        d = self.data
-        pull = sum(abs(d.efc_force[i]) for i in range(d.nefc)
-                   if d.efc_type[i] == self._mj.mjtConstraint.mjCNSTR_LIMIT_TENDON
-                   and d.efc_id[i] == self.lace_at)
-        if pull >= LACE_HOLD_N:
-            self.model.tendon_range[self.lace_at] = (0.0, 10.0)
-            self.laced = False
+        queries.unlace(self)
 
     def push(self, force, seconds):
         """A shove on the torso, world newtons, for `seconds`."""
-        self.push_n = self._np.array(force, float)
-        self.push_until = self.data.time + seconds
+        queries.push(self, force, seconds)
 
     def hang(self):
-        """The robot's pelvis hung where it is in a harness (`machine.world.harness`): springs to its place
-        and its turn."""
-        self.hung = (self.data.qpos[0:3].copy(), self.data.qpos[3:7].copy())
+        """Hang the robot's pelvis where it is in a harness."""
+        queries.hang(self)
 
     def pull(self):
-        """What a load cell in the harness reads (`harness.pull`): its force on the robot's pelvis, world, N,
-        and its moment about the robot's pelvis's origin, world, N m."""
-        return harness.pull(self.data, self._np, self.hung, self.pelvis)
+        """Force and moment read by a load cell in the harness."""
+        return queries.pull(self)
 
     def glitch(self, joint, kind, seconds=0.0, celsius=WARM_C):
-        """Drive `joint`'s board glitched: 'soa' its switches SOA_RDS times their on-resistance
-        for `seconds`, 'hot' its nodes at `celsius` at once. What it does of it, and says of it,
-        is its own (`machine.body.heat`)."""
-        if self.buses is None:
-            raise MachineError('a glitch is a board\'s: this world has no buses')
-        i = JOINTS.index(joint)
-        if kind == 'soa':
-            if self.glitch_at is not None:
-                self.block.rds[self.glitch_at] = 1.0
-            self.block.rds[i], self.glitch_at = SOA_RDS, i
-            self.glitch_until = self.data.time + seconds
-        elif kind == 'hot':
-            self.block.warm[i] = celsius
-        else:
-            raise MachineError('no glitch %r: soa or hot' % kind)
+        """Glitch drive `joint`'s board ('soa' or 'hot')."""
+        queries.glitch(self, joint, kind, seconds, celsius, SOA_RDS)
 
     def arm(self, index):
-        """A joint's board's gates on again: the host's gate write, with the next pass."""
-        self.shorted[index], self.cut[index], self.testing[index] = False, False, 0.0
-        self.model.dof_damping[self.vadr[index]] = self.free[index]
-        if index in self.bus_of:
-            self.bus_of[index].arm(index)
+        """Re-arm joint `index`'s board gates on the next pass."""
+        queries.arm(self, index)
 
     def short(self, index):
-        """A joint's board's phases shorted through the low sides: the host's gate write, with
-        the next pass."""
-        self.shorted[index], self.cut[index], self.testing[index] = True, False, 0.0
-        self.model.dof_damping[self.vadr[index]] = self.free[index] + (
-            0.0 if self.boxes.sprung[index] else self.damping[index])
-        if index in self.bus_of:
-            self.bus_of[index].short(index)
+        """Short joint `index`'s board phases through the low sides."""
+        queries.short(self, index)
 
     def off(self, index):
-        """A joint's board's gates off - no torque, nothing switched: the host's gate write, with
-        the next pass."""
-        self.shorted[index], self.cut[index], self.testing[index] = False, True, 0.0
-        self.model.dof_damping[self.vadr[index]] = self.free[index]
-        if index in self.bus_of:
-            self.bus_of[index].off(index)
+        """Turn joint `index`'s board gates off (zero torque)."""
+        queries.off(self, index)
 
     def test(self, index, amps):
-        """A cut board checking itself on a d-axis current, `amps`: no torque, drawn."""
-        self.testing[index] = amps
+        """Run a cut board's d-axis check current `amps`."""
+        queries.test(self, index, amps)
 
     def drawn(self):
-        """What the robot's drives draw now, W: the work they do - braking gives nothing back -, their
-        copper's heat and their boards' own, housekeeping each, switching neither shorted nor
-        cut but checking (`test`), and that check's copper."""
-        cache = self.__dict__.get('_drawn_cache')
-        sprung = self.sprung
-        if cache is None or cache[0] != sprung:
-            p = self.passing
-            cache = self._drawn_cache = (
-                sprung, (ctypes.byref(p), self._at(self.motor) if sprung else p.ctrl,
-                         self._at(self.boxes.w) if sprung else None, *self._drawn_of,
-                         heat.HOUSEKEEPING_W, heat.SWITCHING_W))
-        return self._drawn(*cache[1])
+        """Instantaneous electrical power drawn by the robot's drives, W."""
+        return queries.drawn(self)
 
     def reading(self, index):
-        """(degrees, deg/s, C, spent, derate, status) of a joint's drive as its board last
-        answered the host (`machine.rig.buses`) - with no bus the world's own angle, cool."""
+        """(degrees, deg/s, C, spent, derate, status) of a joint's drive."""
         self.advance()
         return self._reading(index)
 
@@ -478,65 +406,27 @@ class World:
         return dict(zip(self.keys, [float(v) for i in self.named for v in self._reading(i)]))
 
     def _reading(self, index):
-        if index in self.bus_of:
-            return self.bus_of[index].reading(index)
-        d = self.data
-        return ((math.degrees(d.qpos[self.qadr[index]]), math.degrees(d.qvel[self.vadr[index]]))
-                + QUIET[2:])
+        return queries.raw_reading(self, index)
 
     def angle(self, index):
         """(degrees, deg/s) of a joint as its board last answered the host."""
         return self.reading(index)[:2]
 
     def _of(self, names):
-        """The geoms of the segments whose names end in one of `names`."""
-        m = self.model
-        of = self._geoms = getattr(self, '_geoms', {})
-        if names not in of:
-            of[names] = [g for g in range(m.ngeom)
-                         if m.body(m.geom_bodyid[g]).name.endswith(tuple(names))]
-        return of[names]
+        return queries.of_geoms(self, names)
 
     def gap(self, one, other, reach=0.3):
-        """The least distance, m, between the geoms of segments `one` and those of `other`
-        (`_of`; negative: into each other), `reach` at most."""
-        return min(self._mj.mj_geomDistance(self.model, self.data, a, b, reach, None)
-                   for a in self._of(one) for b in self._of(other))
+        """Least distance, m, between the geoms of segments `one` and `other`."""
+        return queries.gap(self, one, other, reach=reach)
 
     def lifted(self, names):
-        """The least distance, m, from segments `names`' geoms (`_of`) to the floor's slab."""
-        slab = [self.model.geom(n).id for n in ('slab_a', 'slab_b')]
-        return min(self._mj.mj_geomDistance(self.model, self.data, a, b, 0.5, None)
-                   for a in self._of(names) for b in slab)
+        """Least distance, m, from segments `names`' geoms to the floor slab."""
+        return queries.lifted(self, names)
 
     def loose(self):
-        """{hinge: degrees} of what hangs loose on the robot (`LOOSE`): the jeans' legs from its
-        shins, its hair from its head."""
-        return dict(zip(LOOSE, map(math.degrees, self.data.qpos[self.loose_at])))
+        """{hinge: degrees} of what hangs loose on the robot (`LOOSE`)."""
+        return queries.loose_hinges(self)
 
     def pose(self):
-        """The pelvis and the body: place, turn (quaternion), speeds (world), the centre of mass,
-        the head's turn (its IMU, head_q*), each sole's load (N), and since the reset the drives'
-        work done and braked and their heat (J), and the torque they held (N m s)."""
-        self.advance()
-        d, m, np = self.data, self.model, self._np
-        omega = (d.xmat[self.pelvis].reshape(3, 3) @ d.qvel[3:6]).tolist()
-        loads, force = [0.0, 0.0], np.zeros(6)
-        if d.ncon:
-            on = self.soles[m.geom_bodyid[d.contact.geom]].any(axis=1)
-            for side in (0, 1):
-                for i in np.flatnonzero(on[:, side]).tolist():
-                    self._mj.mj_contactForce(m, d, i, force)
-                    loads[side] += float(force[0])
-        if LOAD_S and self.borne_at is not None:
-            k = 1.0 - libm.exp(-(d.time - self.borne_at) / LOAD_S)
-            loads = [w + k * (v - w) for w, v in zip(self.borne, loads)]
-        self.borne, self.borne_at = loads, d.time
-        com, v = d.subtree_com[self.pelvis].tolist(), d.qvel[0:3].tolist()
-        return dict(zip(('x', 'y', 'z', 'qw', 'qx', 'qy', 'qz'), d.qpos[0:7].tolist()),
-                    **dict(zip(('head_qw', 'head_qx', 'head_qy', 'head_qz'),
-                               d.xquat[self.head].tolist())),
-                    vx=v[0], vy=v[1], vz=v[2], wx=omega[0], wy=omega[1], wz=omega[2],
-                    com_x=com[0], com_y=com[1], com_z=com[2], left_load=loads[0],
-                    right_load=loads[1], t=d.time, work=self.work, brake=self.brake,
-                    heat=self.heat, effort=self.effort)
+        """Pelvis pose, speeds, CoM, head quaternion, sole loads, and energy totals."""
+        return queries.pose(self, LOAD_S)
