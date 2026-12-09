@@ -312,8 +312,9 @@ def world_blur_for(lit):
     return wb
 
 
-def _craft_vel(at, m_arr, cam_snap, c_arr, prev, dt):
-    """Viewport-relative nonlinear craft blur velocity `(vx_px, vy_px)` for spectator view, or None."""
+def _craft_vel(pose, at, m_arr, cam_snap, c_arr, prev, dt):
+    """Nonlinear spectator craft blur velocity `(vx_px, vy_px)` combining viewport shift and fast flight velocity."""
+    from coaxial.model.blocks import numpy as np
     if cam_snap is None or prev['cam'] is None:
         return None
     sx_n, sy_n, sw_n = project(at[None, :], m_arr, cam_snap, c_arr)
@@ -323,18 +324,35 @@ def _craft_vel(at, m_arr, cam_snap, c_arr, prev, dt):
     dvx, dvy = float(sx_n[0] - sx_p[0]), float(sy_n[0] - sy_p[0])
     scr_mag = math.hypot(dvx, dvy)
     c_nl = min(1.0, max(0.0, (scr_mag / dt - 36.0) / 145.0)) ** 1.75
-    if not (1.4 <= scr_mag <= 30.0) or c_nl < 0.025:
-        return None
-    target_len = min(MAX_CRAFT_VEL_PX, scr_mag * (0.85 + 1.05 * c_nl))
-    return (dvx / scr_mag * target_len, dvy / scr_mag * target_len) if target_len >= 1.5 else None
+    scr_len = min(MAX_CRAFT_VEL_PX, scr_mag * (0.85 + 1.05 * c_nl)) if (1.4 <= scr_mag <= 30.0 and c_nl >= 0.025) else 0.0
+    # When spectator tracking pans smoothly with a fast craft, project world velocity above 2.0 m/s nonlinearly.
+    air_len, avx, avy = 0.0, 0.0, 0.0
+    vel = pose.get('vel')
+    if vel is not None:
+        v3 = np.asarray(vel, float).ravel()
+        spd = float(np.linalg.norm(v3))
+        if spd > 2.0:
+            sx_b, sy_b, sw_b = project((at - v3 * dt)[None, :], m_arr, cam_snap, c_arr)
+            if sw_b[0] > 0.0:
+                avx, avy = float(sx_n[0] - sx_b[0]), float(sy_n[0] - sy_b[0])
+                amag = math.hypot(avx, avy)
+                a_nl = min(1.0, (spd - 2.0) / 6.5) ** 1.45
+                if amag >= 1.8 and a_nl >= 0.03:
+                    air_len = min(MAX_CRAFT_VEL_PX, max(3.2, min(amag * 0.65, 14.0)) * (0.45 + 0.55 * a_nl))
+    if air_len > scr_len and air_len >= 1.8:
+        am = math.hypot(avx, avy)
+        return (avx / am * air_len, avy / am * air_len)
+    if scr_len >= 1.5:
+        return (dvx / scr_mag * scr_len, dvy / scr_mag * scr_len)
+    return None
 
 
 def step_motion(pose, cam, m, centre, yaw: float, clock: float, gate=None):
     """Track per-frame viewport-relative camera & craft motion -> `(craft_vel_px, (m_prev, c_prev, world_shutter))`.
 
-    World blur responds nonlinearly to camera motion relative to the world (`cam_speed`, `dyaw_s`);
-    craft blur responds nonlinearly strictly to viewport-relative screen displacement (`proj(now) - proj(prev)`),
-    staying crisp and blur-free when riding behind the craft or during slow movement.
+    World blur responds nonlinearly to camera motion relative to the world (`cam_speed`, `rot_deg_s`);
+    craft blur responds nonlinearly in spectator view (`not chased`) to viewport displacement and fast
+    flight velocity, staying crisp and blur-free when riding behind the craft or during slow movement.
     """
     from coaxial.model.blocks import numpy as np
     at = np.asarray(pose['at'], float).ravel()
@@ -363,14 +381,15 @@ def step_motion(pose, cam, m, centre, yaw: float, clock: float, gate=None):
             elif prev.get('settle', 0) > 0:
                 settle = prev['settle'] - 1
             else:
+                rot_s = max(abs(dyaw) / dt, (m_jump / dt) * 40.5)
                 w_drive = min(1.0, max(max(0.0, (c_dist / dt - 2.2) / 7.8),
-                                       max(0.0, (abs(dyaw) / dt - 20.0) / 75.0)))
+                                       max(0.0, (rot_s - 20.0) / 75.0)))
                 w_nl = w_drive ** 1.85
                 if w_nl >= 0.025:
                     m_prev, c_prev = prev['m'], prev['centre']
                     world_shutter = 0.35 + 1.00 * w_nl
                 if not chased:
-                    craft_vel = _craft_vel(at, m_arr, cam_snap, c_arr, prev, dt)
+                    craft_vel = _craft_vel(pose, at, m_arr, cam_snap, c_arr, prev, dt)
         elif prev.get('chased') != chased:
             settle = 1
 

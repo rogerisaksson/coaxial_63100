@@ -119,23 +119,23 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
                 let g = sto_grain(p, f_id);
                 var slin = vec3<f32>(0.0);
                 var sw = 0.0;
-                for (var s = 1; s <= 8; s = s + 1) {
-                    let t = (f32(s) - 0.5 + g * 0.85) / 8.0;
+                for (var s = 1; s <= 10; s = s + 1) {
+                    let t = (f32(s) - 0.5 + g * 0.85) / 10.0;
                     let q = clamp(p + vec2<i32>(round(v * t)), vec2<i32>(0, 0), dims - vec2<i32>(1, 1));
                     if (textureLoad(craft_depth, q, 0).x > 0.0) {
                         let cq = textureLoad(craft_colour, q, 0);
-                        let w = exp(-3.0 * t);
+                        let w = exp(-2.35 * t);
                         slin = slin + (cq.rgb * cq.rgb) * w;
                         sw = sw + w;
                     }
                 }
                 if (sw > 0.04) {
-                    let dens = (1.0 - exp(-1.85 * sw)) * (0.30 + 0.70 * c_gain);
-                    let sc = pow(dens, 0.84) - g * 0.84;
-                    if (dens > 0.11 && sc > 0.0) {
+                    let dens = (1.0 - exp(-1.95 * sw)) * (0.35 + 0.65 * c_gain);
+                    let sc = pow(dens, 0.80) - g * 0.82;
+                    if (dens > 0.10 && sc > 0.0) {
                         peak_d = max(peak_d, dens);
-                        let true_c = sqrt(slin / max(sw, 1e-5));
-                        let gain = (0.30 + 0.56 * pow(dens, 0.62)) * (0.55 + 0.45 * c_gain);
+                        let true_c = min(vec3<f32>(1.0), sqrt(slin / max(sw, 1e-5)) * 1.25 + vec3<f32>(0.07));
+                        let gain = (0.36 + 0.56 * pow(dens, 0.58)) * (0.58 + 0.42 * c_gain);
                         let lit_c = min(vec3<f32>(1.0), true_c * gain);
                         let k = u32(dy * 2 + dx);
                         if (sc > b1_sc) {
