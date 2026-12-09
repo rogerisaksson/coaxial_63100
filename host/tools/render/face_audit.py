@@ -9,7 +9,7 @@ if __package__ in (None, ''):
 import numpy as np  # noqa: E402
 from scipy import ndimage  # noqa: E402
 
-from tools.render import face_contours as fcon, face_laid as fl, face_ray as fr  # noqa: E402
+from tools.render import face_contours as fcon, face_cranium as fc, face_laid as fl, face_ray as fr  # noqa: E402
 
 
 def mat_classes(rgb, fg, is_cad=False):
@@ -65,6 +65,7 @@ def _crown_and_brows_aux(rgba, preset_id, base_seg):
     return aux
 
 
+@fc.cached_panel
 def mesh_and_seam_audit():
     """Audit 3D porcelain cap sliver/flipped triangles, tiara-crown gap, and occipital-crown step."""
     from tools.render import face_cranium as fc_mod, face_honeycomb as fh

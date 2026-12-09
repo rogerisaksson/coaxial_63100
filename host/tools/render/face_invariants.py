@@ -63,6 +63,7 @@ def _cap_curvature(tris, cap_cols):
     return round(float(np.sum((h_curv[int2] ** 2) * va[int2])), 3), round(100.0 * float((k_curv[int2] < -2e-4).mean()), 1), round(max_asp, 1)
 
 
+@fc.cached_panel
 def curvature_fairness_audit():
     """Measure discrete cotangent Willmore energy, aspect ratio, and Gaussian saddle percentage."""
     dp, fp, cp = fc.cranium_dome_panels(), fl.frontal_panels(), fl.cheek_and_nose_panels()
@@ -80,16 +81,22 @@ def curvature_fairness_audit():
             'forehead_saddle_pct': fh_c[1], 'cheek_saddle_pct': ic_c[1]}
 
 
+@fc.cached_panel
 def seam_continuity_audit():
     """How flush six coupled front plates meet: at every point of the line midway along their seam, the two caps'
     planes apart along their mean normal (face_gaps.pair: depth across the gap itself left out), the largest median."""
     from tools.render import face_gaps as fg
     built = {**fl.frontal_panels(), **fl.cheek_and_nose_panels(), **fl.lower_jaw_and_oled_panels()}
+    pairs = (('brow_amber_keystone', 'brow_amber_tiara'), ('brow_amber_tiara', 'forehead_porcelain_L'),
+             ('forehead_porcelain_L', 'cheek_outer_L'), ('cheek_inner_L', 'cheek_outer_L'),
+             ('cheek_inner_L', 'flexible_oled_panel'), ('flexible_oled_panel', 'chin_amber_bridge'))
+    keys = {k for ab in pairs for k in ab}
+    pl = {k: fg.plate(built[k]) for k in keys}
+    sz = fg._size()
+    ph = {k: fg.sdf(fg.footprint(fg.shown(pl[k])[0], sz)) for k in keys}
     meds = []
-    for pa, pb in (('brow_amber_keystone', 'brow_amber_tiara'), ('brow_amber_tiara', 'forehead_porcelain_L'),
-                   ('forehead_porcelain_L', 'cheek_outer_L'), ('cheek_inner_L', 'cheek_outer_L'),
-                   ('cheek_inner_L', 'flexible_oled_panel'), ('flexible_oled_panel', 'chin_amber_bridge')):
-        rows = fg.pair(fg.plate(built[pa]), fg.plate(built[pb]))
+    for pa, pb in pairs:
+        rows = fg.pair(pl[pa], pl[pb], ph[pa], ph[pb])
         if len(rows):
             meds.append(float(np.median(np.abs(rows[:, 3]))))
     return {'seam_med_max_mm': round(max(meds or [0.0]), 3)}

@@ -32,6 +32,31 @@ TUNING = {
 }
 
 _CFG_CACHE: list[Any] = ['', TUNING]
+_PANEL_CACHES: list[dict[Any, Any]] = []
+
+
+def clear_panel_caches():
+    """Flush every `cached_panel` entry across the face render modules."""
+    for slot in _PANEL_CACHES:
+        slot.clear()
+
+
+def cached_panel(fn):
+    """Cache `fn()` by `cache_key()` while screws are enabled (`not ck[4]`)."""
+    slot: dict[Any, Any] = {}
+    _PANEL_CACHES.append(slot)
+
+    @functools.wraps(fn)
+    def _wrap():
+        ck = cache_key()
+        if ck[4]:
+            return fn()
+        if ck not in slot:
+            slot.clear()
+            slot[ck] = fn()
+        res = slot[ck]
+        return dict(res) if isinstance(res, dict) else res
+    return _wrap
 
 
 def _active_cam_delta(pid):
@@ -205,6 +230,7 @@ def _sc_band_plate(r_hi, r_lo, c0, c1, off_mm, use_arch=False):
     return tris
 
 
+@cached_panel
 def cranium_dome_panels():
     """Return `{panel_name: tris}` for all 9 (`3x3`) crown armor plates."""
     off, out = cfg()['crown_off'] + 2.05, {}
@@ -230,6 +256,7 @@ def eval_temple_abs_x(y_mm, z_mm):
     return max(32.0, min(65.95, base + 0.30 - cy - cz + po))
 
 
+@cached_panel
 def temporal_amber_vents():
     """Return `(left, right)` sculpted temple honeycomb modules."""
     bolts = ((416.0, 220.2, 1.00), (699.9, 238.0, 1.00), (479.0, 302.0, 1.00), (629.8, 336.0, 1.00))
@@ -258,6 +285,7 @@ def _flat_plate(ctr_mm, nrm_v, pts_uv_mm, bolts_uv_mm, bsc=0.80, col=CRANIUM_DAR
     return tris
 
 
+@cached_panel
 def mastoid_panels_left():
     """Return `{name: tris}` for conformal lower-occipital `+X` mastoid armor plate."""
     pt, nrm = sample_head_surface_mm(2.26, -26.0)
@@ -274,6 +302,7 @@ def _box_mm(xr, yr, zr, col, ch=0.6):
     return fr.canon_tris_to_head(csg.extrude(csg.box2d(xr, yr), a=zr[0], b=zr[1], axis=2, colour=col, chamfer=ch).tris())
 
 
+@cached_panel
 def occipital_panels():
     """Return `{panel_name: tris}` for occipital plates, nape yoke and X-truss."""
     p, off, xc = cfg(), cfg()['crown_off'] + 2.05, (44, 48, 54)
@@ -383,6 +412,7 @@ def neck_hull_panels():
     return out
 
 
+@cached_panel
 def neck_armor_panels():
     """Return `{panel_name: tris}` in `neck` frame for spine, blades, throat hoses and bust."""
     out = neck_hull_panels()

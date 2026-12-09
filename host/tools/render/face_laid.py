@@ -14,7 +14,13 @@ from tools.render.face_honeycomb import (
     PANEL_RIM, SHELL_CF, TITANIUM, mirror_x, np_mod, rev, shell_patch, socket_bolt,
 )
 
-_LINER_CACHE, _STATIC_CACHE, _EAR_CACHE = {}, {}, {}
+class _PanelCacheProxy(dict):
+    def clear(self):
+        super().clear()
+        fc.clear_panel_caches()
+
+
+_STATIC_CACHE = _PanelCacheProxy()
 
 
 @functools.lru_cache(maxsize=None)
@@ -144,15 +150,9 @@ def inner_liner_panels():
     return {'cranial_liner_L': ll + el, 'cranial_liner_R': lr + er}
 
 
+@fc.cached_panel
 def inner_liner():
-    ck = fc.cache_key()
-    all_t = lambda: [t for ts in inner_liner_panels().values() for t in ts]
-    if ck[4]:
-        return all_t()
-    if ck not in _LINER_CACHE:
-        _LINER_CACHE.clear()
-        _LINER_CACHE[ck] = all_t()
-    return _LINER_CACHE[ck]
+    return [t for ts in inner_liner_panels().values() for t in ts]
 
 
 compute_heatsink = fc.compute_heatsink
@@ -163,6 +163,7 @@ def _front_plate(ln, fn_z, col=SHELL_CF, rim=CRANIUM_RIM, bd=0.68, th=3.6, cr=6.
     return fr.camera_ray_planar_panel(ff.round_eye_loop(ln, fcon.active_loop(ln)), fr.CANONICAL_CAMERAS['front'], ez, cs, bev, bd, th, col, rim, fcon.active_holes(ln), corner_r_px=cr)
 
 
+@fc.cached_panel
 def frontal_panels():
     fp, eb, ed, bs = _front_plate, fflush.brow_surface(fc.cache_key()), plate_z('forehead-diamond'), fflush.brow_seams(fc.cache_key())
     return {'brow_amber_keystone': fp('DIAMOND_LOOP', ed, AMBER_GOLD, AMBER_DARK, 0.46, 2.3, bev=0.85),
@@ -265,6 +266,7 @@ def nose_surface():
     return _nose_ruled(lambda x, y: e_ir(edge[min(edge, key=lambda r: abs(r - float(y)))], y), fc.cache_key())
 
 
+@fc.cached_panel
 def cheek_and_nose_panels():
     p, fcam, fp = fc.cfg(), fr.CANONICAL_CAMERAS['front'], _front_plate
     zlug = fr.canon_tris_to_head(csg.extrude(csg.filleted2d(csg.box2d((148.0, 153.0), (-26.0, -22.0)), r=0.6), a=55.8, b=57.8, axis=0, colour=CHASSIS_CF, chamfer=0.3).tris())
@@ -301,32 +303,24 @@ def oled_mouth_pixels(smile=0.0, jaw_open=0.0):
     return fcon.build_oled_mouth_pixels(_eval_mouth_z, smile, jaw_open)
 
 
+@fc.cached_panel
 def static_plates():
     """Build static head plates."""
-    ck = fc.cache_key()
-    if not ck[4] and ck in _STATIC_CACHE:
-        return _STATIC_CACHE[ck]
     fp, cp, jp = frontal_panels(), cheek_and_nose_panels(), lower_jaw_and_oled_panels()
     lt, rt = fc.temporal_amber_vents()
     lm = fc.mastoid_armor_plates()
-    res = {'cranium_frontal': [t for ts in fp.values() for t in ts], 'cranium_dome': fc.cranium_dome_plates(),
-           'cranium_occipital': fc.occipital_and_xbrace(), 'left_temporal': lt, 'right_temporal': rt,
-           'left_mastoid': lm, 'right_mastoid': mirror_x(lm), 'left_orbital_pillar': cp['orbital_pillar_L'],
-           'right_orbital_pillar': cp['orbital_pillar_R'], 'nasal_bridge': cp['nose_porcelain'],
-           'left_maxilla': cp['cheek_outer_L'] + cp['cheek_inner_L'], 'right_maxilla': cp['cheek_outer_R'] + cp['cheek_inner_R'],
-           'oled_bezel': jp['oled_carrier_bezel'] + jp['chin_amber_bridge'] + jp['jaw_amber_rear_L'] + jp['jaw_amber_rear_R'] + jp['jaw_amber_front_L'] + jp['jaw_amber_front_R'],
-           'oled_screen': jp['flexible_oled_panel']}
-    if not ck[4]:
-        _STATIC_CACHE.clear()
-        _STATIC_CACHE[ck] = res
-    return res
+    return {'cranium_frontal': [t for ts in fp.values() for t in ts], 'cranium_dome': fc.cranium_dome_plates(),
+            'cranium_occipital': fc.occipital_and_xbrace(), 'left_temporal': lt, 'right_temporal': rt,
+            'left_mastoid': lm, 'right_mastoid': mirror_x(lm), 'left_orbital_pillar': cp['orbital_pillar_L'],
+            'right_orbital_pillar': cp['orbital_pillar_R'], 'nasal_bridge': cp['nose_porcelain'],
+            'left_maxilla': cp['cheek_outer_L'] + cp['cheek_inner_L'], 'right_maxilla': cp['cheek_outer_R'] + cp['cheek_inner_R'],
+            'oled_bezel': jp['oled_carrier_bezel'] + jp['chin_amber_bridge'] + jp['jaw_amber_rear_L'] + jp['jaw_amber_rear_R'] + jp['jaw_amber_front_L'] + jp['jaw_amber_front_R'],
+            'oled_screen': jp['flexible_oled_panel']}
 
 
+@fc.cached_panel
 def ear_microphones():
     """Build upright ear pods."""
-    ck = fc.cache_key()
-    if not ck[4] and ck in _EAR_CACHE:
-        return _EAR_CACHE[ck]
     np, p = np_mod(), fc.cfg()
     re_m, pt_mm, nrm0 = p['ear_r'] * fr.SCALE_M, *fc.sample_head_surface_mm(p['ear_phi'], p['ear_y'])
     rc = re_m + 0.0012
@@ -349,11 +343,7 @@ def ear_microphones():
     mx = float(np.vstack([t for t, _ in left])[:, 0].max())
     if mx > ec + 0.0001:
         left = [(t * (ec / mx, 1.0, 1.0), c) for t, c in left]
-    res = {'left_ear_mic': left, 'right_ear_mic': mirror_x(left)}
-    if not ck[4]:
-        _EAR_CACHE.clear()
-        _EAR_CACHE[ck] = res
-    return res
+    return {'left_ear_mic': left, 'right_ear_mic': mirror_x(left)}
 
 
 @functools.lru_cache(maxsize=None)

@@ -4,7 +4,7 @@ from PIL import Image, ImageDraw
 from scipy import ndimage as nd
 from scipy.spatial import KDTree
 
-from tools.render.face_partition import GAP_MM  # the even gap the panels keep between them (mm, in space)
+from tools.render.face_partition import GAP_MM, grad_at  # the even gap the panels keep between them (mm, in space)
 
 #: Panels whose front footprints come within this many px are neighbours sharing a seam; a seam's ends, where its
 #: two edges part past this, are left out.
@@ -114,8 +114,13 @@ def midline(pa, pb):
     ys, xs = np.nonzero((np.abs(d) <= 0.5) & (s < ADJ_PX) & (s > 0.0))
     _u, first = np.unique((ys // (2 * SS)) * pa.shape[1] + xs // (2 * SS), return_index=True)
     ys, xs = ys[first], xs[first]
-    unit = lambda g: (lambda n: n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9))(np.c_[g[1][ys, xs], g[0][ys, xs]])
-    return np.c_[(xs + 0.5) / SS, (ys + 0.5) / SS], s[ys, xs], unit(np.gradient(pa)), unit(np.gradient(pb)), pa[ys, xs], pb[ys, xs]
+
+    def unit(arr):
+        gy, gx = grad_at(arr, ys, xs)
+        n = np.c_[gx, gy]
+        return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+
+    return np.c_[(xs + 0.5) / SS, (ys + 0.5) / SS], s[ys, xs], unit(pa), unit(pb), pa[ys, xs], pb[ys, xs]
 
 
 def _side(px, v, phi):

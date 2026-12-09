@@ -1,5 +1,9 @@
 """The face plates' outlines cut from one partition with an even gap in space between neighbours."""
 import functools
+import hashlib
+import json
+import math
+import os
 from typing import Any
 
 import numpy as np
@@ -150,12 +154,34 @@ def _sym_mid(q):
     return np.vstack([right, np.c_[2 * MID_PX - right[-2:0:-1, 0], right[-2:0:-1, 1]]])
 
 
+def grad_at(arr, ys, xs):
+    """Exact 2D finite-difference `(gy, gx)` of `arr` at `(ys, xs)`, matching `np.gradient` on interior and borders."""
+    h, w = arr.shape
+    y0, y1 = np.maximum(ys - 1, 0), np.minimum(ys + 1, h - 1)
+    x0, x1 = np.maximum(xs - 1, 0), np.minimum(xs + 1, w - 1)
+    gy = (arr[y1, xs].astype(float) - arr[y0, xs].astype(float)) / np.maximum(y1 - y0, 1)
+    gx = (arr[ys, x1].astype(float) - arr[ys, x0].astype(float)) / np.maximum(x1 - x0, 1)
+    return gy, gx
+
+
 def _gap_px(loops, phi, adj, obst):
     """The even gap in front px along every seam (KDTree of the samples, px each): GAP_MM over the front camera's mm
     per px across the seam on the line midway, the two plates' surfaces averaged; smoothed over 7 neighbours."""
     from tools.render import face_ray as fr
-    ez, cam, hx, w = _surfaces(), _cam(), np.array([fr.HEAD_SX, 1.0, 1.0]), _grid()[0]
-    lift = lambda nm, u, v: np.asarray(fr.project_ray_z(float(u), float(v), cam, ez[nm])[0], float) * hx
+    ez, cam, w = _surfaces(), _cam(), _grid()[0]
+    (ox, oy, oz), _t, (fx, fy, fz), (rx, ry, rz), (ux, uy, uz), _d, th, _a, wc, hc, dcx, dcy = fr._cam_basis(cam)
+    isc, cx, cy, isx, hsx = th / (0.5 * hc), 0.5 * wc - 0.5 + dcx, 0.5 * hc - 0.5 + dcy, 1.0 / fr.HEAD_SX, fr.HEAD_SX
+
+    def lift(nm, u, v):
+        sx, sy = (float(u) - cx) * isc, (cy - float(v)) * isc
+        dx, dy, dz_d = fx + rx * sx + ux * sy, fy + ry * sx + uy * sy, fz + rz * sx + uz * sy
+        il = 1.0 / max(math.sqrt(dx * dx + dy * dy + dz_d * dz_d), 1e-12)
+        dx, dy, dz_d = dx * il, dy * il, dz_d * il
+        ef = ez[nm]
+        tm = fr._secant_t(lambda t: (oz + t * dz_d) - float(ef((ox + t * dx) * isx, oy + t * dy)), 900.0, 1320.0, 200.0, 2200.0)
+        x, y = (ox + tm * dx) * isx, oy + tm * dy
+        return np.array([x * hsx, y, float(ef(x, y))], float)
+
     samples, gpx = [], []
     for a in PANELS:
         for b in adj[a]:
@@ -164,9 +190,10 @@ def _gap_px(loops, phi, adj, obst):
             d, s = phi[a] - phi[b], phi[a] + phi[b]
             ys, xs = np.nonzero((np.abs(d) < 0.5) & (s < ADJ_PX) & ~obst)
             _u, first = np.unique((ys // (2 * SS)) * w + xs // (2 * SS), return_index=True)
-            gy, gx = np.gradient(d)
-            for y, x in zip(ys[first], xs[first]):
-                n = np.array([gx[y, x], gy[y, x]])
+            ys_f, xs_f = ys[first], xs[first]
+            gy, gx = grad_at(d, ys_f, xs_f)
+            for k, (y, x) in enumerate(zip(ys_f, xs_f)):
+                n = np.array([gx[k], gy[k]])
                 n /= max(float(np.hypot(*n)), 1e-9)
                 u, v = (x + 0.5) / SS, (y + 0.5) / SS
                 mm = [float(np.linalg.norm(lift(nm, u + 0.5 * n[0], v + 0.5 * n[1]) - lift(nm, u - 0.5 * n[0], v - 0.5 * n[1]))) for nm in (a, b)]
@@ -205,7 +232,9 @@ def _cut():
     phi = {nm: _sdf(_raster(lp)) for nm, lp in loops.items()}
     for nm in MIDLINE:
         phi[nm] = 0.5 * (phi[nm] + phi[nm][:, ::-1])
-    adj = {nm: [b for b in PANELS if b != nm and float(KDTree(_dense(loops[b])).query(_dense(loops[nm]))[0].min()) < ADJ_PX]
+    dense = {nm: _dense(loops[nm]) for nm in PANELS}
+    trees = {nm: KDTree(dense[nm]) for nm in PANELS}
+    adj = {nm: [b for b in PANELS if b != nm and float(trees[b].query(dense[nm])[0].min()) < ADJ_PX]
            for nm in PANELS}
     tree, gpx = _gap_px(loops, phi, adj, obst)
     med, out = float(np.median(gpx)), {}
@@ -235,13 +264,54 @@ def _cut():
     return {k: tuple((float(x), float(y)) for x, y in v) for k, v in out.items()}
 
 
+@functools.lru_cache(maxsize=1)
+def _source_sig():
+    render_dir = os.path.dirname(os.path.abspath(__file__))
+    h = hashlib.sha256()
+    for name in sorted(os.listdir(render_dir)):
+        if name.startswith('face_') and name.endswith('.py'):
+            path = os.path.join(render_dir, name)
+            if os.path.isfile(path):
+                h.update(name.encode('utf-8'))
+                with open(path, 'rb') as handle:
+                    h.update(handle.read())
+    return h.hexdigest()[:16]
+
+
+def _disk_cache_path(key):
+    h = hashlib.sha256(f'{_source_sig()}|{key!r}'.encode('utf-8')).hexdigest()[:16]
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+    return os.path.join(root, '.cache', 'compiled', f'face_partition_{h}.json')
+
+
 @functools.lru_cache(maxsize=4)
 def _cut_for(key) -> dict[str, tuple[tuple[float, float], ...]]:
+    path = _disk_cache_path(key)
+    if os.path.isfile(path):
+        try:
+            with open(path, encoding='utf-8') as handle:
+                raw = json.load(handle)
+            return {k: tuple((float(x), float(y)) for x, y in v) for k, v in raw.items()}
+        except (OSError, ValueError, TypeError):
+            pass
+    from tools.render import face_honeycomb as fh
+    saved_sf = fh.SCREW_FREE_PANELS
     _BUSY[0] = True
+    fh.SCREW_FREE_PANELS = False
     try:
-        return _cut()
+        res = _cut()
     finally:
+        fh.SCREW_FREE_PANELS = saved_sf
         _BUSY[0] = False
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = f'{path}.{os.getpid()}.tmp'
+        with open(tmp, 'w', encoding='utf-8') as handle:
+            json.dump(res, handle, separators=(',', ':'))
+        os.replace(tmp, path)
+    except OSError:
+        pass
+    return res
 
 
 def loop(name):
@@ -249,4 +319,5 @@ def loop(name):
     from tools.render import face_contours as fcon, face_cranium as fc
     if name not in PANELS or _BUSY[0]:
         return None
-    return _cut_for((fc.cache_key(), fcon.CONTOURS_PACKED, GAP_MM))[name]
+    ck = fc.cache_key()
+    return _cut_for((ck[:4], ck[5:], fcon.CONTOURS_PACKED, GAP_MM))[name]

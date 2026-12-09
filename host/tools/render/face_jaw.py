@@ -17,6 +17,7 @@ _eval_mouth_z = _eval_mouth_base
 CHIN_KINK = 4.6
 
 
+@fc.cached_panel
 def jaw_front():
     """The left front jaw frame (its honeycomb, rim and bolts)."""
     jf_lp = ((718.5, 498.2), (760.0, 523.0), (770.5, 599.0), (821.5, 642.0), (799.0, 682.5), (636.5, 614.2))
@@ -47,6 +48,7 @@ MOUTH_RIM_PX = 14.5
 MOUTH_RAIL = (2.0, 2.85, 80.5)
 
 
+@fc.cached_panel
 def lower_jaw_and_oled_panels():
     """Build OLED, bezel, chin and jaw honeycombs."""
     p, fcam, al, prh, np = fc.cfg(), fr.CANONICAL_CAMERAS['front'], fcon.active_loop, fr.profile_ray_honeycomb, np_mod()
