@@ -12,14 +12,8 @@ from coaxial.graphics.callouts import LEADER_INK
 from coaxial.graphics.raster import BRAILLE, BRAILLE_BITS, DOTS_X, DOTS_Y, NOISE
 from machine.rig import ansi
 
-#: A corner's material, as `gpu.LIT_WGSL` colours it; past PAINTED the colour it wears, WOVEN with
-#: it a cloth's: no highlight and a faint rim - cloth is seldom glossy. UNDER with it, the corner
-#: lies under a garment: drawn where it stands, it is taken LAYER_M further from the eye where
-#: the nearest is told - what a garment covers never shows through it, bent or pressed, while what
-#: stands more than that before it still hides it. A card tells it a pixel, the dots a dot.
-#: TWILL: carbon fibre under clear coat (highlight GLOSS, drawn through a twill screen in `braille`).
-#: HARD: solid plate (no screen, rim HARD_RIM); with TWILL, carbon plate keeping all but weave rib.
-#: Carbon coat glints (GLINT) over a sharp sheen (SHEEN) so faces never wash flat white.
+#: Corner materials (`gpu.LIT_WGSL`): past PAINTED carries RGB; WOVEN cloth; UNDER offset
+#: LAYER_M back for garments; TWILL carbon weave (GLOSS/GLINT/SHEEN); HARD solid plate (HARD_RIM).
 MESH, SKIN, PLATE, CORE = 0, 1, 2, 3
 PAINTED, WOVEN, UNDER, TWILL, HARD, GLOW = 1 << 24, 1 << 25, 1 << 26, 1 << 27, 1 << 28, 1 << 29
 LAYER_M, GLOSS, GLINT, SHEEN, HARD_RIM = 0.03, 0.9, 160.0, (0.6, 28.0), 0.3
@@ -216,20 +210,12 @@ def _mask(height, width):
     return got
 
 
-#: A twill's rib, dots: a 2/2 twill's diagram a dot a thread - of RIB dots along a row the
-#: darkest light keeps two, a row down them a dot aside; a highlight fills the rib. A hard
-#: shell's twill keeps every dot whose screen is under HARDS: three of four, the fourth its rib.
+#: Twill rib pitch (dots) and hard-shell twill threshold.
 RIB, HARDS = 4, 0.75
 
 
 def _screened(mask, hand):
-    """`mask`, the blue noise a dot's light is held to, with a twill's screen where `hand` (a
-    dot's each, `_light`'s fourth) is under 208: its ribs rising to the right under 96, to the
-    left over that - the weave's two halves meet in a V where a surface faces the eye -, a
-    hard shell's twill (HARDS, a quarter over its hand) its rib's one dot in RIB alone, the
-    rest through: carbon as a plate, solid, its weave a hatch; and none, every dot through,
-    from there under 248: a hard shell's. The twills are kept whole a raster's size and copied
-    in where theirs: told a twill's dot at a time it took 2.8 ms at 300 x 300."""
+    """Apply twill/hard-shell dot screens to blue-noise `mask` according to per-dot `hand`."""
     np = _const()[0]
     if not (hand < 240).any():
         return mask
@@ -245,17 +231,12 @@ def _screened(mask, hand):
     return out
 
 
-#: Carbon's weave at a cell's scale: a tow TOW cells wide along a row, a row down it a cell
-#: aside - a 2/2 twill's diagram a cell a thread -, the tows that lie under WEFT darker. A
-#: dot's screen is too fine to tell from afar: a body 17 cells wide in it read as grey mail.
+#: Cell-scale 2/2 twill carbon weave: TOW cells wide, weft dimmed by WEFT.
 TOW, WEFT = 2, 0.6
 
 
 def _towed(hand, covered, hits, height, width):
-    """(height, width): what a cell's ink is toned by for carbon's weave - 1 where none of its
-    dots is a twill's (`hand`, a dot's screen, under 208 where `covered`), 1 - WEFT where all
-    are and its tow lies under: tows TOW cells wide, a row down them a cell aside, to the right
-    where its dots' ribs rise right and to the left where left."""
+    """Cell-scale carbon-weave ink multiplier from per-dot `hand` and `covered` counts."""
     np = _const()[0]
     cells = np.where(covered, hand, 255).reshape(height, DOTS_Y, width, DOTS_X)
     right, left = (cells < 96).sum(axis=(1, 3)), ((cells >= 96) & (cells < 208)).sum(axis=(1, 3))
@@ -361,6 +342,42 @@ def _braille_cells_py(depth, rgb, floor, over, alone, leaders, floor_ink, leader
     return cells, hits, np.where((cell(lead).any((1, 3)) & (hits == 0))[..., None], leader_ink, ink)
 
 
+class _LaidLines(list):
+    """ANSI line list carrying pre-split `(rows, cuts, key, ok_rows, width)` for zero-regex `marquee.laid`."""
+
+    __slots__ = ('_raw_runs',)
+
+    def __init__(self, items, raw_runs):
+        super().__init__(items)
+        self._raw_runs = raw_runs
+
+
+def _prop_py(np, dots, prop_ink, m, cells, no_hit, pop, ink, width, height):
+    """Pure-NumPy fallback for `c_raster.braille_prop`."""
+    p = np.asarray(prop_ink, float)
+    if m == TINT:
+        sh = dots.reshape(height, DOTS_Y, width, DOTS_X).sum((1, 3)) / 8.0
+        nz = (sh > 0) & ~no_hit
+        if nz.any():
+            ink[nz] += sh[nz, None] * ((p[nz] if p.ndim == 3 else p) - ink[nz])
+    elif m and m != ALONE:
+        u8 = np.ascontiguousarray(dots, np.bool_).view(np.uint8).reshape(height, DOTS_Y, width, DOTS_X)
+        pn = (u8[:, 0] + u8[:, 1] + u8[:, 2] + u8[:, 3]).sum(2)
+        nz = (pn > 0) & no_hit if m == BLEND else pn > 0
+        if nz.any():
+            sh = pn[nz] / np.maximum(pop[cells[nz]], 1)
+            w = (np.where(ink[nz].max(-1) > 1, np.clip(0.35 + 0.55 * sh, 0, 0.88), 1)
+                 if m == BLEND else np.where(no_hit[nz], 1, np.minimum(1, sh * 1.6)))
+            ink[nz] += w[:, None] * ((p[nz] if p.ndim == 3 else p) - ink[nz])
+    else:
+        u = np.ascontiguousarray(dots, np.bool_).view(np.uint16).reshape(height, DOTS_Y, width)
+        on = (u[:, 0] | u[:, 1] | u[:, 2] | u[:, 3]) != 0
+        if not m:
+            on &= no_hit
+        if on.any():
+            ink[on] = p[on] if p.ndim == 3 else p
+
+
 def braille(depth, rgb, floor, width, height, colour=True, overlay=None, leaders=None,
             props=()):
     """Dot rasters down to ANSI braille cells: screened body dots (`_screened`, `_towed`),
@@ -398,29 +415,12 @@ def braille(depth, rgb, floor, width, height, colour=True, overlay=None, leaders
         return rows
     no_hit = hits == 0
     pop = _CACHED.setdefault('pop', np.array([bin(i).count('1') for i in range(256)], np.uint8))
+    if not ink.flags.c_contiguous or ink.dtype != np.float64:
+        ink = np.ascontiguousarray(ink, np.float64)
     for dots, prop_ink, *on_top in props:
-        m, p = (on_top[0] if on_top else 0), np.asarray(prop_ink, float)
-        if m == TINT:
-            sh = dots.reshape(height, DOTS_Y, width, DOTS_X).sum((1, 3)) / 8.0
-            nz = (sh > 0) & ~no_hit
-            if nz.any():
-                ink[nz] += sh[nz, None] * ((p[nz] if p.ndim == 3 else p) - ink[nz])
-        elif m and m != ALONE:
-            u8 = np.ascontiguousarray(dots, np.bool_).view(np.uint8).reshape(height, DOTS_Y, width, DOTS_X)
-            pn = (u8[:, 0] + u8[:, 1] + u8[:, 2] + u8[:, 3]).sum(2)
-            nz = (pn > 0) & no_hit if m == BLEND else pn > 0
-            if nz.any():
-                sh = pn[nz] / np.maximum(pop[cells[nz]], 1)
-                w = (np.where(ink[nz].max(-1) > 1, np.clip(0.35 + 0.55 * sh, 0, 0.88), 1)
-                     if m == BLEND else np.where(no_hit[nz], 1, np.minimum(1, sh * 1.6)))
-                ink[nz] += w[:, None] * ((p[nz] if p.ndim == 3 else p) - ink[nz])
-        else:
-            u = np.ascontiguousarray(dots, np.bool_).view(np.uint16).reshape(height, DOTS_Y, width)
-            on = (u[:, 0] | u[:, 1] | u[:, 2] | u[:, 3]) != 0
-            if not m:
-                on &= no_hit
-            if on.any():
-                ink[on] = p[on] if p.ndim == 3 else p
+        m = int(on_top[0]) if on_top else 0
+        if not c_raster.braille_prop(dots, prop_ink, m, cells, hits, ink, width, height):
+            _prop_py(np, dots, prop_ink, m, cells, no_hit, pop, ink, width, height)
     ink = (ink.astype(int) // INK_STEP) * INK_STEP
     key = np.where(cells > 0, (ink[..., 0] << 16) | (ink[..., 1] << 8) | ink[..., 2], -1)
     for (r, c), (_ch, pk) in (overlay or {}).items():
@@ -431,14 +431,17 @@ def braille(depth, rgb, floor, width, height, colour=True, overlay=None, leaders
     cuts = [[] for _ in range(height)]
     for r, c in zip(rs.tolist(), (cs + 1).tolist()):
         cuts[r].append(c)
-    lines = []
-    for r, (line, ends, ok) in enumerate(zip(rows, cuts, (key.max(1) >= 0).tolist())):
+    ok_rows = (key.max(1) >= 0).tolist()
+    lines, raw_k = [], []
+    for r, (line, ends, ok) in enumerate(zip(rows, cuts, ok_rows)):
         if not ok:
             lines.append(line)
+            raw_k.append(None)
             continue
-        out, at, bg = [], 0, False
+        out, at, bg, kr = [], 0, False, []
         for end in (*ends, width):
             k = int(key[r, at])
+            kr.append((at, end, k))
             if k >= 0:
                 out.append(_escape(k))
                 if bg and k < 1 << 24:
@@ -447,7 +450,9 @@ def braille(depth, rgb, floor, width, height, colour=True, overlay=None, leaders
             out.append(line[at:end])
             at = end
         lines.append(''.join(out) + ansi.RESET)
-    return lines
+        raw_k.append(kr)
+    single = not overlay or all(ch < 0x1100 or 0x2800 <= ch <= 0x28FF for ch, _ink in overlay.values())
+    return _LaidLines(lines, (rows, raw_k, width, single))
 
 
 #: A channel's step in the drawn ink.

@@ -73,12 +73,13 @@ struct UMesh {
     m1_0: vec4<f32>, m1_1: vec4<f32>, m1_2: vec4<f32>,
     m2_0: vec4<f32>, m2_1: vec4<f32>, m2_2: vec4<f32>,
     c0: vec4<f32>, c1: vec4<f32>, c2: vec4<f32>,
-    cam0: vec4<f32>,   // cx, cy, scale, aspect
-    cam0b: vec4<f32>,  // distance, width, height, dt0
+    cam0: vec4<f32>,   // cx0, cy0, scale0, aspect0
+    cam0b: vec4<f32>,  // distance0, width, height, dt0
     cam1: vec4<f32>,   // cx1, cy1, scale1, aspect1
     cam1b: vec4<f32>,  // distance1, dt1, slices, span_scale
-    drift: vec4<f32>,  // drift_x, drift_y, drift_z (view-space m/s), has_prev2
+    cam2: vec4<f32>,   // cx2, cy2, scale2, aspect2
     light: vec4<f32>,  // key.x, key.y, key.z, max_disp_px
+    cam2b: vec4<f32>,  // distance2, has_prev2, 0, 0
 };
 @group(0) @binding(0) var<uniform> u: UMesh;
 
@@ -108,51 +109,62 @@ fn vs(@location(0) p0: vec3<f32>, @location(1) p1: vec3<f32>, @location(2) p2: v
     let q2 = to_view(p2, u.c2.xyz, u.m2_0.xyz, u.m2_1.xyz, u.m2_2.xyz);
     let dt0 = max(u.cam0b.w, 0.004);
     let dt1 = max(u.cam1b.y, 0.004);
-    let v_cam = (q0 - q1) / dt0;
-    let v_prev = (q1 - q2) / dt1;
-    let v_eff = v_cam + u.drift.xyz;
-    let a_cam = select(vec3<f32>(0.0), (v_cam - v_prev) / max(0.5 * (dt0 + dt1), 0.008), u.drift.w > 0.5);
-    let spd3 = length(v_eff);
-    let acc3 = length(a_cam);
-    let s0 = to_scr(q0, u.cam0, u.cam0b.x);
-    let s1 = to_scr(q0 - v_eff * dt0, u.cam0, u.cam0b.x);
-    let ds_px = length(s0 - s1);
-    let scr_spd = ds_px / dt0;
-
-    // Nonlinear per-vertex gate: silent when slow/stationary/pivot-axis; responds to fast sweeps,
-    // articulated limb whips, flapping wings, and 3D radial/centripetal accelerations (torque rolls).
-    let g_vel = pow(clamp((spd3 - 0.74) / 1.85, 0.0, 1.0), 1.30);
-    let g_scr = pow(clamp((scr_spd - 28.0) / 130.0, 0.0, 1.0), 1.55);
-    let moving = select(0.0, 1.0, spd3 > 0.70 || scr_spd > 24.0);
-    let g_acc = pow(clamp((acc3 - 7.5) / 22.0, 0.0, 1.0), 1.15) * moving;
-    let v_gain = clamp(max(max(g_vel, g_scr), 0.94 * g_acc) + 0.25 * g_vel * g_acc, 0.0, 1.0);
-
-    let slices = max(u.cam1b.z, 1.0);
-    let frac = (f32(k) + 0.5) / slices;
-    let raw_span = u.cam1b.w * (1.45 + 1.85 * v_gain);
-    let span = select(0.0, min(raw_span, u.light.w / max(ds_px, 0.25)), v_gain >= 0.02);
-    let tau = frac * span;
-    let dq = v_eff * dt0;
-    let ddq_raw = a_cam * (dt0 * dt0);
-    let max_bend = 0.35 * length(dq) + 0.015;
-    let ddq = ddq_raw * min(1.0, max_bend / max(length(ddq_raw), 1e-5));
-    // 3-point curved 3D arc through (q0, q1, q2) preserving circular roll & perspective depth arcs.
-    let q_s = q0 - dq * tau + ddq * (0.5 * tau * (tau - 1.0));
-    let cw = u.cam0b.x - q_s.z;
-
+    let cw0 = u.cam0b.x - q0.z;
     var o: MOut;
-    if (cw <= 0.05) {
+    if (cw0 <= 0.05) {
         o.pos = vec4<f32>(0.0, 0.0, -2.0, 1.0);
         o.n = vec3<f32>(0.0, 0.0, 1.0);
         o.gw = vec2<f32>(0.0, 0.0);
         o.material = material;
         return o;
     }
-    let w = 1.0 / cw;
-    let sx = u.cam0.x + u.cam0.z * w * q_s.x;
-    let sy = u.cam0.y - u.cam0.z * u.cam0.w * w * q_s.y;
-    o.pos = vec4<f32>((sx + 0.5) / u.cam0b.y * 2.0 - 1.0,
-                      1.0 - (sy + 0.5) / u.cam0b.z * 2.0, 0.5, 1.0);
+    // Pure viewport/camera-relative 3D (X, Y, Z) motion in scale-invariant viewport-dot units.
+    // Camera-locked steady motion cancels identically to ~0; viewport X/Y whips, torque-roll tips,
+    // flapping wings, and fast articulated limbs retain exact 3D viewport velocity and acceleration.
+    let s0 = to_scr(q0, u.cam0, u.cam0b.x);
+    let s1 = to_scr(q1, u.cam1, u.cam1b.x);
+    let s2 = to_scr(q2, u.cam2, u.cam2b.x);
+    let ds0 = s0 - s1;
+    let ds1 = s1 - s2;
+    let ds_px = length(ds0);
+    let v_xy = ds0 / dt0;
+    let v_xy1 = ds1 / dt1;
+    let k0 = u.cam0.z / max(cw0, 0.1);
+    let k1 = u.cam1.z / max(u.cam1b.x - q1.z, 0.1);
+    let k2 = u.cam2.z / max(u.cam2b.x - q2.z, 0.1);
+    let vz0 = (q0.z * k0 - q1.z * k1) / dt0;
+    let vz1 = (q1.z * k1 - q2.z * k2) / dt1;
+    let v3 = vec3<f32>(v_xy.x, v_xy.y, vz0 * 0.72);
+    let v3_prev = vec3<f32>(v_xy1.x, v_xy1.y, vz1 * 0.72);
+    let has_p2 = u.cam2b.y > 0.5;
+    let a3 = select(vec3<f32>(0.0), (v3 - v3_prev) / max(0.5 * (dt0 + dt1), 0.008), has_p2);
+
+    let inv_h = 1.0 / max(u.cam0b.z, 32.0);
+    let xy_spd = length(v_xy) * inv_h;
+    let xyz_spd = length(v3) * inv_h;
+    let xyz_acc = length(a3) * inv_h;
+
+    // Resolution-independent nonlinear gate in viewport-heights/s & /s^2: silent when still,
+    // slow, or smoothly camera-locked; activates crisply on viewport X-Y-Z whips & accelerations.
+    let g_xyz = pow(clamp((xyz_spd - 0.28) / 0.85, 0.0, 1.0), 1.45);
+    let g_xy = pow(clamp((xy_spd - 0.26) / 0.80, 0.0, 1.0), 1.55);
+    let moving = select(0.0, 1.0, xyz_spd > 0.22 || xy_spd > 0.20);
+    let g_acc = pow(clamp((xyz_acc - 1.60) / 7.50, 0.0, 1.0), 1.25) * moving;
+    let v_gain = clamp(max(max(g_xyz, g_xy), 0.90 * g_acc) + 0.25 * g_xyz * g_acc, 0.0, 1.0);
+
+    let slices = max(u.cam1b.z, 1.0);
+    let frac = (f32(k) + 0.5) / slices;
+    let raw_span = u.cam1b.w * (1.20 + 1.45 * v_gain);
+    let span = select(0.0, min(raw_span, u.light.w / max(ds_px, 0.25)), v_gain >= 0.02);
+    let tau = frac * span;
+    let dds_raw = select(vec2<f32>(0.0), ds0 - ds1 * (dt0 / dt1), has_p2);
+    let max_bend = 0.35 * ds_px + 0.4;
+    let dds = dds_raw * min(1.0, max_bend / max(length(dds_raw), 1e-4));
+    // Exact 3-point curved viewport trajectory through (s0, s1, s2).
+    let s_k = s0 - ds0 * tau + dds * (0.5 * tau * (tau - 1.0));
+
+    o.pos = vec4<f32>((s_k.x + 0.5) / u.cam0b.y * 2.0 - 1.0,
+                      1.0 - (s_k.y + 0.5) / u.cam0b.z * 2.0, 0.5, 1.0);
     o.n = vec3<f32>(dot(u.m0_0.xyz, n0), dot(u.m0_1.xyz, n0), dot(u.m0_2.xyz, n0));
     let e_gain = select(0.0, pow(v_gain, 0.72), v_gain >= 0.02);
     o.gw = vec2<f32>(v_gain, e_gain * exp(-2.35 * frac) * (5.2 / slices));

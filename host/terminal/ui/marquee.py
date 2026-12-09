@@ -171,11 +171,53 @@ def _cropped(segments, at, width):
     return out
 
 
+_PACKED_COLOR: dict = {}
+
+
+def _laid_packed(raw_runs):
+    """Fast path for `lit.braille` pre-split `(rows, raw_k, width, single)` without ANSI regex."""
+    rows, raw_k, width, single = raw_runs
+    palette, places, runs = [], {}, []
+    pcol, has_wide = _PACKED_COLOR, HAS_WIDE
+    widths = [width] * len(rows) if single else []
+    for line, kr in zip(rows, raw_k):
+        if not single:
+            widths.append(width if (line.isascii() or has_wide(line) is None) else cell_len(line))
+        if kr is None:
+            runs.append([(line, -1)])
+            continue
+        r_runs = []
+        for at, end, k in kr:
+            if k < 0:
+                r_runs.append((line[at:end], -1))
+                continue
+            idx = places.get(k)
+            if idx is None:
+                pair = pcol.get(k)
+                if pair is None:
+                    fg = Color.from_rgb((k >> 16) & 255, (k >> 8) & 255, k & 255)
+                    bg = None
+                    if k >= 1 << 24:
+                        b = (k >> 24) - 1
+                        bg = Color.from_rgb((b >> 16) & 255, (b >> 8) & 255, b & 255)
+                    if len(pcol) >= SGR_KEPT:
+                        pcol.pop(next(iter(pcol)))
+                    pair = pcol[k] = (fg, bg)
+                idx = places[k] = len(palette)
+                palette.append(pair)
+            r_runs.append((line[at:end], idx))
+        runs.append(r_runs)
+    return palette, runs, widths
+
+
 def laid(art):
     """`art` - ANSI lines, or their text - read as `Marquee` reads it into what pickles small, for a process
     apart to read it and the page to take it (`Marquee.of`): (its colours [(foreground, background)], each line's
     runs [(text, its colours' place, -1 none)] - the line itself where it carries an escape this does not read -,
     each line's width in cells, None for such a line)."""
+    raw_runs = getattr(art, '_raw_runs', None)
+    if raw_runs is not None:
+        return _laid_packed(raw_runs)
     palette, places, runs, widths = [], {}, [], []
     for raw in art.split('\n') if isinstance(art, str) else art:
         got = _runs_of(raw)

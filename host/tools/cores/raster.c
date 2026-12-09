@@ -350,3 +350,96 @@ void rs_triangles(int nverts, const double *restrict pos, int ntris, const int32
     }
   }
 }
+
+/** Composite one bool Braille prop layer (`mode`: 0 normal, 1 over, 2 ALONE, 4 BLEND) into `ink`. */
+void rs_braille_prop(const uint8_t *restrict dots, const double *restrict prop_rgb, int is_3d,
+                     int mode, const uint8_t *restrict cells, const uint8_t *restrict hits,
+                     double *restrict ink, int width, int height)
+{
+  const size_t fine_w = (size_t)width * 2u;
+  for (int cy = 0; cy < height; cy++)
+  {
+    const size_t y0 = (size_t)cy * 4u;
+    const size_t row_off = (size_t)cy * (size_t)width;
+    for (int cx = 0; cx < width; cx++)
+    {
+      const size_t x0 = (size_t)cx * 2u;
+      int          pn = 0;
+      for (size_t dy = 0; dy < 4u; dy++)
+      {
+        const size_t off = (y0 + dy) * fine_w + x0;
+        pn += (dots[off] != 0u) + (dots[off + 1u] != 0u);
+      }
+      if (pn == 0)
+      {
+        continue;
+      }
+      const size_t  idx = row_off + (size_t)cx;
+      const int     no_hit = (hits[idx] == 0u);
+      double       *dst = ink + idx * 3u;
+      const double *src = is_3d ? (prop_rgb + idx * 3u) : prop_rgb;
+      if (mode == 1 || mode == 4)
+      {
+        if (mode == 4 && !no_hit)
+        {
+          continue;
+        }
+        int pop = 0;
+        for (uint8_t b = cells[idx]; b != 0u; b &= (uint8_t)(b - 1u))
+        {
+          pop++;
+        }
+        const double sh = (double)pn / (double)(pop > 0 ? pop : 1);
+        double       w;
+        if (mode == 4)
+        {
+          double mx = dst[0] > dst[1] ? dst[0] : dst[1];
+          if (dst[2] > mx)
+          {
+            mx = dst[2];
+          }
+          w = (mx > 1.0) ? (0.35 + 0.55 * sh) : 1.0;
+          if (w > 0.88 && mx > 1.0)
+          {
+            w = 0.88;
+          }
+        }
+        else
+        {
+          w = no_hit ? 1.0 : ((sh * 1.6 < 1.0) ? (sh * 1.6) : 1.0);
+        }
+        dst[0] += w * (src[0] - dst[0]);
+        dst[1] += w * (src[1] - dst[1]);
+        dst[2] += w * (src[2] - dst[2]);
+      }
+      else if (mode == 2 || no_hit)
+      {
+        dst[0] = src[0];
+        dst[1] = src[1];
+        dst[2] = src[2];
+      }
+    }
+  }
+}
+
+/** Mark 4-neighbor-thinned swept rotor rim dots `(px[i], py[i])` into `rim` (`height x width`). */
+void rs_rim_dots(const int32_t *restrict px, const int32_t *restrict py, int n,
+                 int width, int height, uint8_t *restrict rim)
+{
+  const size_t sw = (size_t)width;
+  for (int i = 0; i < n; i++)
+  {
+    const int x = px[i], y = py[i];
+    if (x < 0 || x >= width || y < 0 || y >= height)
+    {
+      continue;
+    }
+    const size_t o = (size_t)y * sw + (size_t)x;
+    if (rim[o] || (y > 0 && rim[o - sw]) || (y + 1 < height && rim[o + sw]) ||
+        (x > 0 && rim[o - 1u]) || (x + 1 < width && rim[o + 1u]))
+    {
+      continue;
+    }
+    rim[o] = 1u;
+  }
+}

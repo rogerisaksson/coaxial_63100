@@ -6,11 +6,12 @@ aircraft maneuvers, obstacle courses, and articulated robot meshes.
 """
 import math
 import threading
+from typing import Any
 
-from coaxial.graphics.gpu_lit import _destroy, _read
+from coaxial.graphics.gpu_lit import _destroy
 from coaxial.graphics.gpu_motion_state import (BLUR_SLICES, MAX_VB_CACHE, MESH_SLICES, _bits_mask,
-                                               _mesh_spec, _pad3x4, last_drift, mask_vacated,
-                                               reset_motion, step_motion, track_raster)
+                                               _mesh_spec, _pad3x4, mask_vacated, reset_motion,
+                                               step_motion, track_raster)
 from coaxial.graphics.gpu_motion_wgsl import MESH_ACCUM_WGSL, MOTION_RESOLVE_WGSL, WORLD_ACCUM_WGSL
 from coaxial.graphics.lit import BLEND
 from coaxial.graphics.raster import DOTS_X, DOTS_Y, NOISE
@@ -32,13 +33,13 @@ class MeshBlur:
         self._frame_id = 0
 
         u_use = wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST
-        self.mesh_u = device.create_buffer(size=288, usage=u_use)
+        self.mesh_u = device.create_buffer(size=304, usage=u_use)
         self.craft_u = device.create_buffer(size=32, usage=u_use)
         self._u_lay = device.create_bind_group_layout(entries=[{
             'binding': 0, 'visibility': wgpu.ShaderStage.VERTEX | wgpu.ShaderStage.FRAGMENT,
             'buffer': {'type': wgpu.BufferBindingType.uniform}}])
         self.mesh_group = device.create_bind_group(layout=self._u_lay, entries=[{
-            'binding': 0, 'resource': {'buffer': self.mesh_u, 'offset': 0, 'size': 288}}])
+            'binding': 0, 'resource': {'buffer': self.mesh_u, 'offset': 0, 'size': 304}}])
         self._p_lay = device.create_pipeline_layout(bind_group_layouts=[self._u_lay])
         add = {'src_factor': wgpu.BlendFactor.one, 'dst_factor': wgpu.BlendFactor.one,
                'operation': wgpu.BlendOperation.add}
@@ -105,10 +106,14 @@ class MeshBlur:
             size=(w_px, h_px, 1), format=wgpu.TextureFormat.r32float, usage=wgpu.TextureUsage.TEXTURE_BINDING)
         dummy_c = self.device.create_texture(
             size=(w_px, h_px, 1), format=wgpu.TextureFormat.rgba8unorm, usage=wgpu.TextureUsage.TEXTURE_BINDING)
+        bpr = ((4 * width + 255) // 256) * 256
+        stage_b = self.device.create_buffer(
+            size=max(256, bpr * height),
+            usage=wgpu.BufferUsage.COPY_DST | wgpu.BufferUsage.MAP_READ)
         got = self._targets[key] = (
             acc_t, m_acc_t, cell_t, dummy_d, dummy_c,
             acc_t.create_view(), m_acc_t.create_view(), cell_t.create_view(),
-            dummy_d.create_view(), dummy_c.create_view())
+            dummy_d.create_view(), dummy_c.create_view(), stage_b, bpr)
         return got
 
     def _res_group_for(self, width, height, acc_v, m_acc_v, c_depth_t, c_col_t, c_depth_v, c_col_v):
@@ -123,9 +128,16 @@ class MeshBlur:
         self._res_cache = (rg_key, rg)
         return rg
 
-    def _finish_read(self, cell_t, width, height, blocked_cells, blocked_mesh=None):
+    def _finish_read(self, stage_b, bpr, width, height, blocked_cells, blocked_mesh=None):
+        import wgpu
         from coaxial.model.blocks import numpy as np
-        packed = _read(self.device.queue, cell_t, width, height, np.uint8).reshape(height, width, 4)
+        stage_b.map_sync(wgpu.MapMode.READ)
+        try:
+            mapped: Any = stage_b.read_mapped()
+            raw = np.frombuffer(mapped, np.uint8)
+            packed = raw[:bpr * height].reshape(height, bpr)[:, :width * 4].reshape(height, width, 4).copy()
+        finally:
+            stage_b.unmap()
         is_mesh = (packed[..., 2] & 1) != 0
         rgb = (packed[..., :3] & 0xFE).astype(float)
         raw_m = packed[..., 3]
@@ -172,7 +184,7 @@ class MeshBlur:
             self._targets.clear()
             _destroy(self.mesh_u, self.craft_u, self.noise_tex)
 
-    def render_mesh(self, width: int, height: int, lit, blocked_cells=None, drift=(0.0, 0.0, 0.0)):
+    def render_mesh(self, width: int, height: int, lit, blocked_cells=None):
         """Standalone universal 3D per-vertex mesh motion blur (used by humanoid robot & 3D testbed)."""
         import wgpu
         from coaxial.model.blocks import numpy as np
@@ -180,10 +192,10 @@ class MeshBlur:
         with self._lock:
             if self._closed:
                 return []
-            spec = _mesh_spec(lit, w_px, h_px, drift)
+            spec = _mesh_spec(lit, w_px, h_px)
             if spec is None:
                 return []
-            _at, _mt, cell_t, dd, dc, acc_v, m_acc_v, cell_v, ddv, dcv = self._targets_for(width, height)
+            _at, _mt, cell_t, dd, dc, acc_v, m_acc_v, cell_v, ddv, dcv, stage_b, bpr = self._targets_for(width, height)
             cd_t, cc_t, cd_v, cc_v, _ok = self._craft_views(lit, w_px, h_px, dd, dc, ddv, dcv)
             self._frame_id = (self._frame_id + 1) & 1023
             self.device.queue.write_buffer(
@@ -197,12 +209,16 @@ class MeshBlur:
             rp.set_bind_group(0, rg)
             rp.draw(3)
             rp.end()
+            enc.copy_texture_to_buffer(
+                {'texture': cell_t},
+                {'buffer': stage_b, 'offset': 0, 'bytes_per_row': bpr, 'rows_per_image': height},
+                (width, height, 1))
             self.device.queue.submit([enc.finish()])
-            return self._finish_read(cell_t, width, height, blocked_cells)
+            return self._finish_read(stage_b, bpr, width, height, blocked_cells)
 
 
 class WorldBlur(MeshBlur):
-    """GPU true-color fine-scanline world + mesh motion-blur pass for flight views."""
+    """GPU world-scenery and 3D-mesh motion-blur pass for aircraft views."""
 
     def __init__(self, device):
         import wgpu
@@ -261,21 +277,19 @@ class WorldBlur(MeshBlur):
         has_world = float(shutter) > 0.02
         vx_px, vy_px = (float(craft_vel[0]), float(craft_vel[1])) if craft_vel is not None else (0.0, 0.0)
         v_len = math.hypot(vx_px, vy_px)
-        has_vel = v_len >= 1.5 and lit is not None
-        if not has_world and not has_vel and not (mesh_blur and lit is not None):
-            return []
-        field = grounds if field is None else field
+        has_vel = v_len >= 1.8 and lit is not None
         w_px, h_px = width * DOTS_X, height * DOTS_Y
+        field = grounds if field is None else field
         with self._lock:
             if self._closed:
                 return []
-            spec = _mesh_spec(lit, w_px, h_px, last_drift()) if (mesh_blur and lit is not None) else None
+            spec = _mesh_spec(lit, w_px, h_px) if (mesh_blur and lit is not None) else None
             has_mesh = spec is not None
             if has_mesh:
                 has_vel = False
             if not has_world and not has_vel and not has_mesh:
                 return []
-            _at, _mt, cell_t, dd, dc, acc_v, m_acc_v, cell_v, ddv, dcv = self._targets_for(width, height)
+            _at, _mt, cell_t, dd, dc, acc_v, m_acc_v, cell_v, ddv, dcv, stage_b, bpr = self._targets_for(width, height)
             cd_t, cc_t, cd_v, cc_v, has_res = self._craft_views(lit, w_px, h_px, dd, dc, ddv, dcv)
             if has_vel and not has_res:
                 has_vel = False
@@ -318,8 +332,12 @@ class WorldBlur(MeshBlur):
                 rp2.set_bind_group(0, rg)
                 rp2.draw(3)
                 rp2.end()
+                enc.copy_texture_to_buffer(
+                    {'texture': cell_t},
+                    {'buffer': stage_b, 'offset': 0, 'bytes_per_row': bpr, 'rows_per_image': height},
+                    (width, height, 1))
                 self.device.queue.submit([enc.finish()])
-                return self._finish_read(cell_t, width, height, blocked_cells, blocked_mesh)
+                return self._finish_read(stage_b, bpr, width, height, blocked_cells, blocked_mesh)
             finally:
                 if temp_vb and vbuf is not None:
                     _destroy(vbuf)

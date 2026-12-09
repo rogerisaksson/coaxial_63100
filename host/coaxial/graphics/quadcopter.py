@@ -325,9 +325,9 @@ def _posed(pose, rotors, dense, see='shell'):
 
 
 def swept_rings(pose, rings_and_rotors, m, cam, centre):
-    """[(dots, ink)]: each fast rotor's swept ring `(ring, spot)` where `abs(w) >= BLADES_RAD_S`,
-    its rim dotted evenly along screen arc length."""
+    """[(dots, ink)]: each fast rotor's swept ring `(ring, spot)` dotted evenly along screen arc."""
     from coaxial.model.blocks import numpy as np
+    from tools.cores import raster as c_raster
     turn, at = np.asarray(pose['turn'], float), np.asarray(pose['at'], float)
     h, w_px = cam['height'], cam['width']
     rim = np.zeros((h, w_px), bool)
@@ -350,13 +350,14 @@ def swept_rings(pose, rings_and_rotors, m, cam, centre):
         valid = seg[k] & (ds[k] > 1e-9)
         k, ask = k[valid], ask[valid]
         t = (ask - knots[k]) / ds[k]
-        px = np.rint(sx[k] + (x1[k] - sx[k]) * t).astype(int)
-        py = np.rint(sy[k] + (y1[k] - sy[k]) * t).astype(int)
-        ok = (px >= 0) & (px < w_px) & (py >= 0) & (py < h)
-        for y, x in zip(py[ok].tolist(), px[ok].tolist()):
-            if not (rim[y, x] or (y > 0 and rim[y - 1, x]) or (y + 1 < h and rim[y + 1, x])
-                    or (x > 0 and rim[y, x - 1]) or (x + 1 < w_px and rim[y, x + 1])):
-                rim[y, x] = True
+        px = np.rint(sx[k] + (x1[k] - sx[k]) * t).astype(np.int32)
+        py = np.rint(sy[k] + (y1[k] - sy[k]) * t).astype(np.int32)
+        if not c_raster.rim_dots(px, py, rim):
+            ok = (px >= 0) & (px < w_px) & (py >= 0) & (py < h)
+            for y, x in zip(py[ok].tolist(), px[ok].tolist()):
+                if not (rim[y, x] or (y > 0 and rim[y - 1, x]) or (y + 1 < h and rim[y + 1, x])
+                        or (x > 0 and rim[y, x - 1]) or (x + 1 < w_px and rim[y, x + 1])):
+                    rim[y, x] = True
     return [(rim, RIM_INK)]
 
 
@@ -444,13 +445,7 @@ def render_craft(pose, rotors, width, height, yaw, pitch, reach, sight, base_rea
 def render(pose, rotors, width, height, yaw=30.0, pitch=18.0, reach=REACH, centre=None,
            colour=True, lit=None, world=True, gate=None, thrusts=None, line_=False, inset=None,
            see='shell', lens=1.0, field=None, wind=None, clock=0.0):
-    """The quad at `pose` on its `rotors`, `width` x `height` cells, `reach` m framed about
-    `centre` (the quad's middle) from SIGHT reaches off through a `lens` that much nearer:
-    lines. `lit` a `gpu.LitRaster`, or None to splat the quad's dots here; `world` False the quad
-    alone, nothing under it or about it; `field` what stands about it (`grounds`, or
-    `airfield`); `gate` the course's gates stood too, the one of that number lit, and `line_`
-    the line it asks through them; `thrusts` each rotor's, N, its arrow; `inset` cells {(row,
-    col): (codepoint, key)} laid over all; `see` a layer of LAYERS."""
+    """Render quadcopter at `pose` on `rotors` in `width` x `height` cells (`render_craft`)."""
     return render_craft(pose, rotors, width, height, yaw, pitch, reach, SIGHT, REACH, centre,
                         colour, lit, world, gate, thrusts, line_, inset, see, lens,
                         _posed, _discs, _arrows, field, wind=wind, clock=clock)

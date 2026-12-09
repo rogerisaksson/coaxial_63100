@@ -70,7 +70,15 @@ def _mesh_cut(m_a, c_a, cam_a, m_b, c_b, cam_b):
     return s_a > 0.0 and s_b > 0.0 and abs(s_a / s_b - 1.0) > CUT_SCALE_FRAC
 
 
-def _mesh_spec(lit, w_px: int, h_px: int, drift=(0.0, 0.0, 0.0)):
+def _vp_pts(pts, m, c, cam):
+    from coaxial.model.blocks import numpy as np
+    q = (pts - c) @ np.asarray(m, float).reshape(3, 3).T
+    cw = np.maximum(cam[4] - q[:, 2], 0.1)
+    k = cam[2] / cw
+    return np.stack([cam[0] + k * q[:, 0], cam[1] - k * cam[3] * q[:, 1], q[:, 2] * k * 0.72], axis=1)
+
+
+def _mesh_spec(lit, w_px: int, h_px: int):
     """Validate 2-to-3-frame GPU vertex history on `lit` and pack `UMesh` uniform + vertex bindings."""
     from coaxial.model.blocks import numpy as np
     hist = getattr(lit, '_mesh_hist', None)
@@ -84,22 +92,22 @@ def _mesh_spec(lit, w_px: int, h_px: int, drift=(0.0, 0.0, 0.0)):
     dt0 = t0 - t1
     if not (MIN_DT_S < dt0 < MAX_DT_S) or _mesh_cut(m0, c0, cam0, m1, c1, cam1):
         return None
-    has_p2, p2, m2, c2, dt1, smp2 = 0.0, p1, m1, c1, dt0, smp1
+    has_p2, p2, m2, c2, cam2, dt1, smp2 = 0.0, p1, m1, c1, cam1, dt0, smp1
     if len(hist) >= 3:
         s2 = hist[-3]
         dt_cand = t1 - s2[9]
         if (s2[5] == nv0 and s2[4] == count and MIN_DT_S < dt_cand < MAX_DT_S
                 and not _mesh_cut(m1, c1, cam1, s2[6], s2[7], s2[8])):
-            has_p2, p2, m2, c2, dt1, smp2 = 1.0, s2[0], s2[6], s2[7], dt_cand, s2[10]
-    dr = np.asarray(drift, np.float32).ravel()[:3]
-    q0_s, q1_s = (smp0 - c0) @ m0.T, (smp1 - c1) @ m1.T
-    v0_s = (q0_s - q1_s) / dt0 + dr
-    max_v = float(np.linalg.norm(v0_s, axis=1).max()) if len(v0_s) else 0.0
+            has_p2, p2, m2, c2, cam2, dt1, smp2 = 1.0, s2[0], s2[6], s2[7], s2[8], dt_cand, s2[10]
+    inv_h = 1.0 / max(float(cam0[6]), 32.0)
+    vp0, vp1 = _vp_pts(smp0, m0, c0, cam0), _vp_pts(smp1, m1, c1, cam1)
+    v0 = (vp0 - vp1) / dt0
+    max_v = (float(np.linalg.norm(v0, axis=1).max()) * inv_h) if len(v0) else 0.0
     max_a = 0.0
     if has_p2 > 0.5 and len(smp2) == len(smp0):
-        v1_s = (q1_s - (smp2 - c2) @ m2.T) / dt1 + dr
-        max_a = float(np.linalg.norm((v0_s - v1_s) / max(0.5 * (dt0 + dt1), 0.008), axis=1).max())
-    if max_v < 0.65 and max_a < 7.2:
+        v1 = (vp1 - _vp_pts(smp2, m2, c2, cam2)) / dt1
+        max_a = float(np.linalg.norm((v0 - v1) / max(0.5 * (dt0 + dt1), 0.008), axis=1).max()) * inv_h
+    if max_v < 0.22 and max_a < 1.45:
         return None
     kv = np.asarray(KEY, np.float32)
     kv = kv / max(float(np.linalg.norm(kv)), 1e-6)
@@ -108,14 +116,14 @@ def _mesh_spec(lit, w_px: int, h_px: int, drift=(0.0, 0.0, 0.0)):
         [c0[0], c0[1], c0[2], 0.0, c1[0], c1[1], c1[2], 0.0, c2[0], c2[1], c2[2], 0.0],
         [cam0[0], cam0[1], cam0[2], cam0[3], cam0[4], cam0[5], cam0[6], dt0],
         [cam1[0], cam1[1], cam1[2], cam1[3], cam1[4], dt1, float(MESH_SLICES), MESH_SPAN_SCALE],
-        [dr[0], dr[1], dr[2], has_p2, kv[0], kv[1], kv[2], MESH_MAX_DISP_PX],
+        [cam2[0], cam2[1], cam2[2], cam2[3], kv[0], kv[1], kv[2], MESH_MAX_DISP_PX],
+        [cam2[4], has_p2, 0.0, 0.0],
     ]).astype(np.float32)
     return u_mesh, (p0, p1, p2, n0, mat0, idx0, count)
 
 
 def _craft_vel(pose, at, m_arr, cam_snap, c_arr, prev, dt):
-    """Nonlinear spectator craft blur velocity `(vx_px, vy_px)` gated by viewport speed and acceleration."""
-    from coaxial.model.blocks import numpy as np
+    """Nonlinear viewport-relative craft blur velocity `(vx_px, vy_px)` (used only as 2D fallback)."""
     if cam_snap is None or prev['cam'] is None:
         return None
     sx_n, sy_n, sw_n = project(at[None, :], m_arr, cam_snap, c_arr)
@@ -124,30 +132,10 @@ def _craft_vel(pose, at, m_arr, cam_snap, c_arr, prev, dt):
         return None
     dvx, dvy = float(sx_n[0] - sx_p[0]), float(sy_n[0] - sy_p[0])
     scr_mag = math.hypot(dvx, dvy)
-    c_nl = min(1.0, max(0.0, (scr_mag / dt - 36.0) / 145.0)) ** 1.75
-    scr_len = min(MAX_CRAFT_VEL_PX, scr_mag * (0.85 + 1.05 * c_nl)) if (1.4 <= scr_mag <= 30.0 and c_nl >= 0.025) else 0.0
-    air_len, avx, avy = 0.0, 0.0, 0.0
-    vel = pose.get('vel')
-    if vel is not None:
-        v3 = np.asarray(vel, float).ravel()
-        spd = float(np.linalg.norm(v3))
-        acc_v = pose.get('acc')
-        c_acc = (float(np.linalg.norm(np.asarray(acc_v, float).ravel())) if acc_v is not None
-                 else (float(np.linalg.norm(v3 - prev['vel'])) / dt if prev.get('vel') is not None else 0.0))
-        a_nl = min(1.0, max(0.0, (spd - 2.2) / 6.8)) ** 1.55
-        j_nl = (min(1.0, max(0.0, (c_acc - 8.0) / 22.0)) ** 1.35) if spd > 0.8 else 0.0
-        drive = min(1.0, max(a_nl, 0.85 * j_nl) + 0.25 * a_nl * j_nl)
-        if drive >= 0.03:
-            sx_b, sy_b, sw_b = project((at - v3 * dt)[None, :], m_arr, cam_snap, c_arr)
-            if sw_b[0] > 0.0:
-                avx, avy = float(sx_n[0] - sx_b[0]), float(sy_n[0] - sy_b[0])
-                amag = math.hypot(avx, avy)
-                if amag >= 1.6:
-                    air_len = min(MAX_CRAFT_VEL_PX, max(3.2, min(amag * 0.65, 14.0)) * (0.45 + 0.55 * drive))
-    if air_len > scr_len and air_len >= 1.8:
-        am = math.hypot(avx, avy)
-        return (avx / am * air_len, avy / am * air_len)
-    return (dvx / scr_mag * scr_len, dvy / scr_mag * scr_len) if scr_len >= 1.5 else None
+    scr_n = (scr_mag / dt) / max(float(cam_snap['height']), 32.0)
+    c_nl = min(1.0, max(0.0, (scr_n - 0.26) / 0.80)) ** 1.55
+    scr_len = min(MAX_CRAFT_VEL_PX, scr_mag * (0.85 + 1.05 * c_nl)) if (1.8 <= scr_mag <= 30.0 and c_nl >= 0.025) else 0.0
+    return (dvx / scr_mag * scr_len, dvy / scr_mag * scr_len) if scr_len >= 1.8 else None
 
 
 def step_motion(pose, cam, m, centre, yaw: float, clock: float, gate=None):
@@ -163,7 +151,7 @@ def step_motion(pose, cam, m, centre, yaw: float, clock: float, gate=None):
     t = float(clock)
 
     prev = _STATE.get('last')
-    craft_vel, spec_drift = None, (0.0, 0.0, 0.0)
+    craft_vel = None
     m_prev, c_prev, world_shutter = m_arr, c_arr, 0.0
     settle, cam_speed, rot_s = 0, None, None
 
@@ -196,11 +184,6 @@ def step_motion(pose, cam, m, centre, yaw: float, clock: float, gate=None):
                     world_shutter = 0.35 + 1.25 * w_eff
                 if not chased:
                     craft_vel = _craft_vel(pose, at, m_arr, cam_snap, c_arr, prev, dt)
-                    if vel_arr is not None:
-                        spd = float(np.linalg.norm(vel_arr))
-                        a_nl = min(1.0, max(0.0, (spd - 3.2) / 7.5)) ** 1.65
-                        if a_nl >= 0.03:
-                            spec_drift = tuple((m_arr.reshape(3, 3) @ vel_arr * (0.28 * a_nl)).tolist())
         elif prev.get('chased') != chased:
             settle = 1
 
@@ -208,7 +191,7 @@ def step_motion(pose, cam, m, centre, yaw: float, clock: float, gate=None):
         't': t, 'm': m_arr.copy(), 'centre': c_arr.copy(), 'yaw': float(yaw),
         'at': at.copy(), 'vel': vel_arr.copy() if vel_arr is not None else None,
         'cam': cam_snap, 'chased': chased, 'scale': scale, 'settle': settle,
-        'cam_speed': cam_speed, 'rot_s': rot_s, 'spec_drift': spec_drift,
+        'cam_speed': cam_speed, 'rot_s': rot_s,
     }
     return craft_vel, (m_prev, c_prev, world_shutter)
 
@@ -235,8 +218,3 @@ def reset_motion():
         hist = getattr(lr, '_mesh_hist', None)
         if hist is not None:
             hist.clear()
-
-
-def last_drift():
-    """Latest spectator airspeed drift vector `(dx, dy, dz)` in camera space, or zero."""
-    return (_STATE.get('last') or {}).get('spec_drift', (0.0, 0.0, 0.0))

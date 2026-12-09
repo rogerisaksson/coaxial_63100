@@ -92,6 +92,10 @@ def _lib():
     lib.rs_ground.restype = None
     lib.rs_pose_parts.argtypes = [i32, vp, vp, vp, vp, vp, vp, vp]
     lib.rs_pose_parts.restype = None
+    lib.rs_braille_prop.argtypes = [vp, vp, i32, i32, vp, vp, vp, i32, i32]
+    lib.rs_braille_prop.restype = None
+    lib.rs_rim_dots.argtypes = [vp, vp, i32, i32, i32, vp]
+    lib.rs_rim_dots.restype = None
     return lib
 
 
@@ -444,3 +448,38 @@ def pose_parts(parts_p_n, turns9, spots3, total_n: int):
     lib.rs_pose_parts(nparts, p_ptrs.ctypes.data, n_ptrs.ctypes.data, counts.ctypes.data,
                       t_c.ctypes.data, s_c.ctypes.data, out_p.ctypes.data, out_n.ctypes.data)
     return out_p, out_n
+
+
+def braille_prop(dots, prop_ink, mode: int, cells, hits, ink, width: int, height: int) -> bool:
+    """Composite one bool `lit.braille` prop layer into `ink` in C (`TINT`=3 uses float NumPy)."""
+    if mode == 3:
+        return False
+    lib = _lib()
+    if lib is None:
+        return False
+    d_c = (dots.view(np.uint8) if getattr(dots, 'dtype', None) == np.bool_ and dots.flags.c_contiguous
+           else np.ascontiguousarray(dots, dtype=np.uint8))
+    p_c = (prop_ink if getattr(prop_ink, 'dtype', None) == np.float64 and prop_ink.flags.c_contiguous
+           else np.ascontiguousarray(prop_ink, dtype=np.float64))
+    c_c = cells if cells.dtype == np.uint8 and cells.flags.c_contiguous else np.ascontiguousarray(cells, np.uint8)
+    h_c = hits if hits.dtype == np.uint8 and hits.flags.c_contiguous else np.ascontiguousarray(hits, np.uint8)
+    lib.rs_braille_prop(d_c.ctypes.data, p_c.ctypes.data, 1 if p_c.ndim == 3 else 0,
+                        int(mode), c_c.ctypes.data, h_c.ctypes.data, ink.ctypes.data,
+                        int(width), int(height))
+    return True
+
+
+def rim_dots(px, py, rim) -> bool:
+    """Stamp 4-neighbor-thinned rotor rim dots into `rim` in C, or return `False` without C."""
+    lib = _lib()
+    if lib is None:
+        return False
+    px_c = np.ascontiguousarray(px, dtype=np.int32).ravel()
+    py_c = np.ascontiguousarray(py, dtype=np.int32).ravel()
+    fast = rim.dtype == np.bool_ and rim.flags.c_contiguous
+    r_c = rim.view(np.uint8) if fast else np.ascontiguousarray(rim, dtype=np.uint8)
+    lib.rs_rim_dots(px_c.ctypes.data, py_c.ctypes.data, len(px_c),
+                    int(r_c.shape[1]), int(r_c.shape[0]), r_c.ctypes.data)
+    if not fast:
+        rim[...] = r_c.astype(bool)
+    return True

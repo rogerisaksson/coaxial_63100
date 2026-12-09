@@ -80,6 +80,28 @@ BLANK = ' \u2800'
 WIDE = '\0'
 _NONBLANK = re.compile(r'[^ \u2800]+')
 _BG1 = re.compile(rb'\x01+')
+_ZERO_BG: dict = {}
+
+
+def _zero_bg(n: int) -> bytes:
+    got = _ZERO_BG.get(n)
+    if got is None:
+        if len(_ZERO_BG) >= 64:
+            _ZERO_BG.clear()
+        got = _ZERO_BG[n] = bytes(n)
+    return got
+
+
+def _bg_of(segs, n: int):
+    if not any(s.style is not None and s.style.bgcolor is not None for s in segs):
+        return _zero_bg(n)
+    bg, at = bytearray(n), 0
+    for seg in segs:
+        end = at + len(seg.text)
+        if seg.style is not None and seg.style.bgcolor is not None:
+            bg[at:end] = b'\x01' * (end - at)
+        at = end
+    return bg
 
 
 @functools.lru_cache(maxsize=4096)
@@ -104,28 +126,15 @@ class _Row:
     def __init__(self, line):
         segs = [seg for seg in line if not seg.control]
         self.segs, self.put = segs, {}
-        has_wide = HAS_WIDE
-        if not any(s.text and not s.text.isascii() and has_wide(s.text) is not None for s in segs):
-            self.text = ''.join(s.text for s in segs)
-            self.bg, at = bytearray(len(self.text)), 0
-            for seg in segs:
-                end = at + len(seg.text)
-                if seg.style is not None and seg.style.bgcolor is not None:
-                    self.bg[at:end] = b'\x01' * (end - at)
-                at = end
-            self.single = True
+        text = ''.join(s.text for s in segs)
+        if not text or text.isascii() or HAS_WIDE(text) is None:
+            self.text, self.bg, self.single = text, _bg_of(segs, len(text)), True
             return
+        has_wide = HAS_WIDE
         parsed = [(len(s.text), None) if (not s.text or s.text.isascii() or has_wide(s.text) is None)
                   else _seg_cells(s.text) for s in segs]
         if all(items is None for _w, items in parsed):
-            self.text = ''.join(s.text for s in segs)
-            self.bg, at = bytearray(len(self.text)), 0
-            for seg in segs:
-                end = at + len(seg.text)
-                if seg.style is not None and seg.style.bgcolor is not None:
-                    self.bg[at:end] = b'\x01' * (end - at)
-                at = end
-            self.single = True
+            self.text, self.bg, self.single = text, _bg_of(segs, len(text)), True
             return
         chars, self.bg = [], bytearray()
         for (_w, items), seg in zip(parsed, segs):
@@ -181,8 +190,21 @@ class _Row:
                 yield seg
                 at += width
                 continue
-            cells = list(text) if items is None else [
-                piece for g, cw in items for piece in ((g, '') if cw == 2 else (g,))]
+            if items is None:
+                prev = 0
+                for c in here:
+                    off = c - at
+                    if off > prev:
+                        yield Segment(text[prev:off], style)
+                    put_ch, put_style = self.put[c]
+                    if put_ch:
+                        yield Segment(put_ch, put_style)
+                    prev = off + 1
+                if prev < width:
+                    yield Segment(text[prev:], style)
+                at += width
+                continue
+            cells = [piece for g, cw in items for piece in ((g, '') if cw == 2 else (g,))]
             for c in here:
                 cells[c - at] = None
             run = []
@@ -423,16 +445,17 @@ def _crt(rows, t, prof=None):
     pal = phosphor.palette(prof)
     stride = width + 2
     free = bytearray(b'\x01' * (stride * (height + 2)))
+    zeros = _zero_bg(width)
     for r, row in enumerate(rows):
         base = (r + 1) * stride + 1
         txt, bg, put = row.text, row.bg, row.put
         for m in _NONBLANK.finditer(txt):
             a, b = m.span()
-            free[base + a:base + b] = bytes(b - a)
+            free[base + a:base + b] = zeros[:b - a]
         if 1 in bg:
             for m in _BG1.finditer(bg):
                 a, b = m.span()
-                free[base + a:base + b] = bytes(b - a)
+                free[base + a:base + b] = zeros[:b - a]
         if put:
             for c, cell in put.items():
                 is_blank = bool(cell[0]) and cell[0] in BLANK and (cell[1] is None or cell[1].bgcolor is None)
@@ -446,8 +469,8 @@ def _crt(rows, t, prof=None):
         """Off any text or line by a cell: a dot beside one reads as part of it."""
         o = (r + 1) * stride + c
         return bool(free[o + 1] and free[o] and free[o + 2]
-                    and free[o - stride:o - stride + 3] == phosphor.FREE3
-                    and free[o + stride:o + stride + 3] == phosphor.FREE3)
+                    and free[o - stride] and free[o - stride + 1] and free[o - stride + 2]
+                    and free[o + stride] and free[o + stride + 1] and free[o + stride + 2])
     jolt_amp = phosphor.apply_jolt(rows, t, rng, clear, free, stride, pal)
     pulse_eff = min(1.0, pulse + 0.65 * jolt_amp)
     # The sweeping scanline: a whisper-thin 4x sub-row horizontal phosphor trace gliding down

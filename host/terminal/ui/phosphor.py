@@ -374,11 +374,7 @@ class PhosphorTrail:
         self._cells.clear()
 
     def apply(self, rows, t: float, free: bytearray, stride: int, prof: str):
-        """Paint nonlinear viewport-detached Braille persistence into blank cells and record hot Braille.
-
-        Cells still touching a live silhouette (1-cell slow drift or riding behind a robot/craft) are
-        suppressed, and low viewport-change fractions fade nonlinearly to zero.
-        """
+        """Paint nonlinear viewport-detached Braille persistence into blank cells and record hot cells."""
         height, width = len(rows), len(rows[0].text)
         dt = t - self._last_t
         if (height, width) != self._size or dt < 0.0 or dt > 0.22:
@@ -423,12 +419,21 @@ def _cached_grade(scache: dict, style, band: int, prof: str):
     return gs
 
 
+@functools.lru_cache(maxsize=32)
+def _v_spans(height: int, width: int) -> tuple:
+    return tuple((row.find(0), row.rfind(0) + 1) for row in vignette_bands(height, width))
+
+
 def grade_lines(lines: list, height: int, width: int, prof: str, singles=None) -> list:
     """Apply active phosphor profile, CRT corner vignette, and bright-core bloom to `lines`."""
-    bands, is_spinner, default_style, has_wide = vignette_bands(height, width), prof == 'spinner', Style(), HAS_WIDE
+    bands, spans = vignette_bands(height, width), _v_spans(height, width)
+    is_spinner, default_style, has_wide, tc = prof == 'spinner', Style(), HAS_WIDE, ColorType.TRUECOLOR
     scache, s_cls, out = {}, {}, []
     for r, segs in enumerate(lines):
-        vrow = bands[r] if r < height else b'\x00' * width
+        if r < height:
+            vrow, (v0, v1) = bands[r], spans[r]
+        else:
+            vrow, v0, v1 = b'\x00' * width, 0, width
         row_s = bool(singles and singles[r])
         new_segs, at = [], 0
         append = new_segs.append
@@ -438,7 +443,9 @@ def grade_lines(lines: list, height: int, width: int, prof: str, singles=None) -
                 append(seg)
                 continue
             n = len(text)
-            if row_s or text.isascii() or has_wide(text) is None:
+            if row_s:
+                w, single = n, True
+            elif text.isascii() or has_wide(text) is None:
                 w, single = n, True
             else:
                 single = hud_locale.is_single_cell(text)
@@ -455,13 +462,13 @@ def grade_lines(lines: list, height: int, width: int, prof: str, singles=None) -
                 cls = s_cls.get(sid)
                 if cls is None:
                     fg = style.color
-                    if style.bgcolor is not None or fg is None or fg.type != ColorType.TRUECOLOR or fg.triplet is None:
+                    if style.bgcolor is not None or fg is None or fg.type != tc or fg.triplet is None:
                         cls = 2
                     else:
                         tr = fg.triplet
                         cls = 1 if (tr.red < 215 and tr.green < 215 and tr.blue < 215) else 0
                     s_cls[sid] = cls
-                if cls == 2 or (cls == 1 and (at >= width or (vrow[at] == 0 and vrow[min(width, at + w) - 1] == 0))):
+                if cls == 2 or (cls == 1 and (at >= width or (v0 >= 0 and v0 <= at and at + w <= v1))):
                     append(seg)
                     at += w
                     continue

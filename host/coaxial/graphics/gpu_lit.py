@@ -349,11 +349,17 @@ class LitRaster:
         colour_t = self.device.create_texture(
             size=(width, height, 1), format=wgpu.TextureFormat.rgba8unorm, usage=out)
         depth_v, colour_v = depth_t.create_view(), colour_t.create_view()
+        bpr = ((4 * width + 255) // 256) * 256
+        plane_sz = bpr * height
+        stage_b = self.device.create_buffer(
+            size=max(256, plane_sz * 2),
+            usage=wgpu.BufferUsage.COPY_DST | wgpu.BufferUsage.MAP_READ)
         if not fsaa:
             z_t = self.device.create_texture(
                 size=(width, height, 1), format=wgpu.TextureFormat.depth32float,
                 usage=wgpu.TextureUsage.RENDER_ATTACHMENT)
-            got = (depth_t, colour_t, z_t, None, None, None, depth_v, colour_v, z_t.create_view(), None, None)
+            got = (depth_t, colour_t, z_t, None, None, None, depth_v, colour_v, z_t.create_view(), None, None,
+                   stage_b, bpr, plane_sz)
         else:
             depth_hi = self.device.create_texture(
                 size=(width * 4, height * 4, 1), format=wgpu.TextureFormat.r32float, usage=hi)
@@ -365,7 +371,8 @@ class LitRaster:
             dh_v, ch_v, zh_v = depth_hi.create_view(), colour_hi.create_view(), z_hi.create_view()
             res_group = self.device.create_bind_group(layout=self.res_layout, entries=[
                 {'binding': 0, 'resource': dh_v}, {'binding': 1, 'resource': ch_v}])
-            got = (depth_t, colour_t, z_hi, depth_hi, colour_hi, res_group, depth_v, colour_v, zh_v, dh_v, ch_v)
+            got = (depth_t, colour_t, z_hi, depth_hi, colour_hi, res_group, depth_v, colour_v, zh_v, dh_v, ch_v,
+                   stage_b, bpr, plane_sz)
         self._targets[key] = got
         return got
 
@@ -419,7 +426,7 @@ class LitRaster:
                 .astype(np.float32))
             buffers, indices, count = self._upload([pos_c, nrm_c, uv_c, mat_c], idx_c)
             (depth_t, colour_t, _z_t, _depth_hi, _colour_hi, res_group,
-             depth_v, colour_v, z_v, dh_v, ch_v) = self._targets_for(width, height, use_fsaa)
+             depth_v, colour_v, z_v, dh_v, ch_v, stage_b, bpr, plane_sz) = self._targets_for(width, height, use_fsaa)
             encoder = self.device.create_command_encoder()
             clear = {'load_op': wgpu.LoadOp.clear, 'store_op': wgpu.StoreOp.store,
                      'clear_value': (0, 0, 0, 0)}
@@ -455,6 +462,14 @@ class LitRaster:
                 rp_res.set_bind_group(0, res_group)
                 rp_res.draw(3)
                 rp_res.end()
+            encoder.copy_texture_to_buffer(
+                {'texture': depth_t},
+                {'buffer': stage_b, 'offset': 0, 'bytes_per_row': bpr, 'rows_per_image': height},
+                (width, height, 1))
+            encoder.copy_texture_to_buffer(
+                {'texture': colour_t},
+                {'buffer': stage_b, 'offset': plane_sz, 'bytes_per_row': bpr, 'rows_per_image': height},
+                (width, height, 1))
             self.device.queue.submit([encoder.finish()])
             self._last_resolved = (width, height, depth_t, colour_t, depth_v, colour_v)
             if clock is not None:
@@ -470,6 +485,13 @@ class LitRaster:
                     del self._mesh_hist[:-3]
             else:
                 self._mesh_hist.clear()
-            depth = _read(self.device.queue, depth_t, width, height, np.float32)
-            colour = _read(self.device.queue, colour_t, width, height, np.uint8)
-        return depth, colour.reshape(height, width, 4)
+            stage_b.map_sync(wgpu.MapMode.READ)
+            try:
+                mapped: Any = stage_b.read_mapped()
+                raw = np.frombuffer(mapped, np.uint8)
+                w4 = width * 4
+                depth = np.ascontiguousarray(raw[:plane_sz].reshape(height, bpr)[:, :w4]).view(np.float32).copy()
+                colour = raw[plane_sz:plane_sz * 2].reshape(height, bpr)[:, :w4].reshape(height, width, 4).copy()
+            finally:
+                stage_b.unmap()
+        return depth, colour
