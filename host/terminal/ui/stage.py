@@ -285,7 +285,7 @@ DYNAMIC_CHIP = Text(' DYNAMIC ', style='chip.dynamic')
 TREE_CHIP = Text(' TREE ', style='chip.tree')
 
 
-def band_of(name, extra='', tag=None, gauges=None):
+def band_of(name, extra='', tag=None, gauges=None, now=None):
     """The band every page wears: `name` hard left, its kana and `extra` dim after it, a
     page's `gauges` (Text) after them, the clock and `tag` right with one cell of air before
     the band's end.
@@ -297,26 +297,26 @@ def band_of(name, extra='', tag=None, gauges=None):
     if gauges is not None:
         left.append('   ')
         left.append_text(gauges)
-    return band(left, _Ticking(tag))
+    return band(left, _Ticking(tag, now=now))
 
 
 class _Ticking(Text):
     """The band's right end - the clock, then `tag` - read when it is drawn, so a
     frame shown again between draws keeps time."""
 
-    def __init__(self, tag):
+    def __init__(self, tag, now=None):
         super().__init__()
-        self._tag = tag
+        self._tag, self._at = tag, now
         self.append_text(self._now())
 
     def _now(self):
-        return Text.assemble((clock() + '  ', 'bar.dim'), self._tag or '', (' ', 'bar.dim'))
+        return Text.assemble((clock(self._at) + '  ', 'bar.dim'), self._tag or '', (' ', 'bar.dim'))
 
     def __rich_console__(self, console, options):
         yield from self._now().__rich_console__(console, options)
 
 
-def header(title, origin, gauges=None):
+def header(title, origin, gauges=None, now=None):
     """A view's band: its name, the port, the view's `gauges`, the STO chain's chip and the
     meaning chip right."""
     where = ("PORT: %s" % origin.port if origin.real
@@ -324,7 +324,7 @@ def header(title, origin, gauges=None):
     tag = chip(origin)
     sto = sto_chip()
     return band_of(title, where, Text.assemble(sto, ' ', tag) if sto is not None else tag,
-                   gauges)
+                   gauges, now=now)
 
 
 #: Cells the title band is set in from the left edge: at 0 it stood out
@@ -401,7 +401,7 @@ def frame_of(console, origin, title, art, boxes, keys, art_title=None,
     panel, rows = help_panel(*help, width=console.width) if help else (None, 0)
     shown = bindings.UX['column']
     if not _fills(console):
-        return Group(header(title, origin, gauges),
+        return Group(header(title, origin, gauges, now=now),
                      viewport(art_title or title, art, now=now),
                      *([under] if under is not None else []),
                      *(boxes if shown else ()), *([panel] if panel is not None else []), footer(keys))
@@ -429,7 +429,7 @@ def frame_of(console, origin, title, art, boxes, keys, art_title=None,
     hud_w = column()
     whole['hud'].update(hud_r)
     whole['hud'].size = hud_w
-    hdr = header(title, origin, gauges)
+    hdr = header(title, origin, gauges, now=now)
     whole['header'].update(hdr)
     bar = footer(keys, console.width if wrap else 0)
     ftr = Group(panel, bar) if panel is not None else bar
