@@ -12,18 +12,19 @@ from coaxial.graphics.lit import project
 from coaxial.graphics.raster import DOTS_X, DOTS_Y
 from machine.aircraft import grounds
 
-#: Nostromo tactical overlay inks (RGB).
-DROP_INK = (225, 165, 55)
-WIND_INK = (54, 112, 118)
-HORIZON_INK = (26, 64, 72)
-RETICLE_INK = (255, 222, 88)
+#: Nostromo tactical overlay inks (RGB): subdued rising altimeter normal, whisper wind, horizon, gate.
+DROP_INK = (118, 92, 42)
+DROP_TAG_INK = (152, 120, 56)
+WIND_INK = (30, 66, 72)
+HORIZON_INK = (24, 58, 66)
+RETICLE_INK = (240, 206, 82)
 
-#: Deterministic 3D dust/wind seed points in [0, 1)^3 (golden-ratio Halton sequence, 32 particles).
+#: Deterministic 3D dust/wind seed points in [0, 1)^3 (golden-ratio Halton sequence, 16 sparse particles).
 _SEEDS = tuple(
     (((k * 0.61803398875) % 1.0),
      ((k * 0.32471795724 + 0.17) % 1.0),
      ((k * 0.22074408460 + 0.41) % 1.0))
-    for k in range(1, 33)
+    for k in range(1, 17)
 )
 
 
@@ -41,47 +42,56 @@ def _put_tag(overlay, taken, row, col, text, packed, width, height):
         overlay[(row, col + i)] = (ord(ch), packed)
 
 
-def drop_line(at, m, cam, centre, width, height, taken=()):
-    """Nostromo dashed vertical drop-line from `at` to ground `(x, 0, z)`, floor cross, and altitude tag."""
+def drop_line(at, m, cam, centre, width, height, taken=(), clock=0.0):
+    """Subdued vertical altimeter normal climbing upward from floor `(x, 0, z)` to `at` with subtle shimmer."""
     from coaxial.model.blocks import numpy as np
     x, y, z = float(at[0]), float(at[1]), float(at[2])
     if y <= 0.28:
         return [], {}
+    t = float(clock)
     segs = []
-    # Dashed vertical drop-line from just beneath the craft down to the floor plane.
-    top_y = max(0.05, y - 0.14)
-    n_dash = min(20, max(2, int(top_y / 0.38)))
-    step = top_y / n_dash
-    for k in range(n_dash):
-        y0 = 0.02 + k * step
-        y1 = min(top_y, y0 + 0.52 * step)
-        segs.extend(((x, y0, z), (x, y1, z)))
-    # Ground cross (+) and compact inner diamond on y = 0.01.
-    r_c, r_d = 0.34, 0.14
+    # Rising dotted/dashed altimeter pulses climbing upward along the vertical normal toward the craft.
+    top_y = max(0.08, y - 0.14)
+    period = max(0.34, min(0.68, top_y / max(3.0, min(11.0, top_y * 2.1))))
+    dash_len = 0.44 * period
+    phase = (t * 1.15) % period
+    y0 = 0.02 + phase - period
+    while y0 < top_y:
+        a = max(0.02, y0)
+        b = min(top_y, y0 + dash_len)
+        if b - a > 0.03:
+            segs.extend(((x, a, z), (x, b, z)))
+        y0 += period
+    # Subdued ground target cross (+) on y = 0.01.
+    r_c = 0.30
     segs.extend((
         (x - r_c, 0.01, z), (x + r_c, 0.01, z),
         (x, 0.01, z - r_c), (x, 0.01, z + r_c),
-        (x - r_d, 0.01, z), (x, 0.01, z + r_d),
-        (x, 0.01, z + r_d), (x + r_d, 0.01, z),
-        (x + r_d, 0.01, z), (x, 0.01, z - r_d),
-        (x, 0.01, z - r_d), (x - r_d, 0.01, z),
     ))
     ends = np.asarray(segs, float)
     ys, xs, _w, _which = scenery.strokes(ends, m, cam, centre)
     dots = np.zeros((cam['height'], cam['width']), bool)
     if len(ys):
-        dots[ys, xs] = True
+        # Gentle deterministic CRT dot flicker along the rising normal beam.
+        tick = int(t * 18.0)
+        keep = ((ys * 29 + xs * 17 + tick * 13) & 7) != 0
+        if keep.any():
+            dots[ys[keep], xs[keep]] = True
+    # Soft organic shimmer modulation on the subdued normal ink & altitude readout.
+    shimmer = 0.84 + 0.16 * math.sin(t * 21.0 + 1.9 * math.sin(t * 6.7))
+    ink = tuple(max(18, min(255, int(c * shimmer))) for c in DROP_INK)
+    tag_ink = tuple(max(24, min(255, int(c * (0.90 + 0.10 * shimmer)))) for c in DROP_TAG_INK)
     overlay = {}
     sx, sy, sw = project(np.array([[x, 0.01, z]], float), m, cam, centre)
     if sw[0] > 0.0:
         r_tag = int(sy[0] // DOTS_Y)
         c_tag = int(sx[0] // DOTS_X) + 2
-        _put_tag(overlay, taken, r_tag, c_tag, '%.1fM' % y, _pack(DROP_INK), width, height)
-    return ([(dots, DROP_INK)] if dots.any() else []), overlay
+        _put_tag(overlay, taken, r_tag, c_tag, '%.1fM' % y, _pack(tag_ink), width, height)
+    return ([(dots, ink)] if dots.any() else []), overlay
 
 
 def wind_streaks(wind, clock, centre, reach, m, cam):
-    """3D drifting wind/dust streaks advecting along live `wind` vector around `centre`."""
+    """Subtle sparse 3D airflow streaks drifting gently along live `wind` vector around `centre`."""
     if wind is None:
         return []
     from coaxial.model.blocks import numpy as np
@@ -90,11 +100,11 @@ def wind_streaks(wind, clock, centre, reach, m, cam):
     box = max(6.0, 2.8 * float(reach))
     half = 0.5 * box
     cx, cy, cz = float(centre[0]), max(half * 0.45, float(centre[1])), float(centre[2])
-    if speed >= 0.25:
-        length = min(1.20, max(0.14, 0.19 * speed))
+    if speed >= 0.35:
+        length = min(0.58, max(0.08, 0.095 * speed))
         dx, dy, dz = wx / speed * length, wy / speed * length, wz / speed * length
     else:
-        dx, dy, dz = 0.0, -0.08, 0.0
+        dx, dy, dz = 0.0, -0.05, 0.0
     t = float(clock)
     segs = []
     for su, sv, sw in _SEEDS:
@@ -106,10 +116,13 @@ def wind_streaks(wind, clock, centre, reach, m, cam):
     ys, xs, _w, _which = scenery.strokes(ends, m, cam, centre)
     if not len(ys):
         return []
+    # Dotted airy filaments so speed-lines stay understated and never clutter the 3D view.
+    keep = ((xs + ys) & 1) == 0
+    if not keep.any():
+        return []
     dots = np.zeros((cam['height'], cam['width']), bool)
-    dots[ys, xs] = True
-    # Brighten streaks subtly with stronger gusts so turbulent wind visibly intensifies.
-    gain = min(1.45, 0.72 + 0.15 * speed)
+    dots[ys[keep], xs[keep]] = True
+    gain = min(1.16, 0.68 + 0.08 * speed)
     ink = tuple(min(255, int(c * gain)) for c in WIND_INK)
     return [(dots, ink)]
 
@@ -198,7 +211,7 @@ def overlays(pose, m, cam, centre, width, height, reach, gate=None, field=None, 
     taken = set(inset) if inset else set()
     at = pose['at']
     props = horizon_band(m, cam) + wind_streaks(wind, clock, centre, reach, m, cam)
-    d_props, d_over = drop_line(at, m, cam, centre, width, height, taken)
+    d_props, d_over = drop_line(at, m, cam, centre, width, height, taken, clock=clock)
     props += d_props
     taken |= set(d_over)
     g_props, g_over = gate_reticle(gate, at, field, m, cam, centre, width, height, taken)

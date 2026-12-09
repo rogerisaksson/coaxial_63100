@@ -191,9 +191,13 @@ def reset_transient():
     _STATE['last_key'] = ('', -10.0)
 
 
+#: Maximum bright Braille cells tracked per frame for phosphor persistence (bounds CPU & ANSI volume).
+MAX_TRAIL = 220
+
+
 @functools.lru_cache(maxsize=32)
 def vignette_bands(height: int, width: int) -> tuple:
-    """Cached `(height,)` tuple of `bytes` in `0..5`: radial CRT corner vignette falloff."""
+    """Cached `(height,)` tuple of `bytes` in `0..2`: smooth radial CRT corner vignette falloff."""
     h_den = max(1.0, (height - 1) * 0.5)
     w_den = max(1.0, (width - 1) * 0.5)
     rows = []
@@ -203,10 +207,12 @@ def vignette_bands(height: int, width: int) -> tuple:
         row = bytearray(width)
         for c in range(width):
             nx = (c - w_den) / w_den
-            # Zero falloff in central sweet spot (r2 <= 0.45), smooth rolloff to 5 in bezel corners.
+            # Zero falloff across central 75% sweet spot (r2 <= 0.62), smooth 2-step corner rolloff.
             r2 = nx * nx + ny2
-            t = max(0.0, min(1.0, (r2 - 0.45) / 1.55))
-            row[c] = int(t * 5.0 + 0.5)
+            if r2 > 1.25:
+                row[c] = 2
+            elif r2 > 0.62:
+                row[c] = 1
         rows.append(bytes(row))
     return tuple(rows)
 
@@ -251,23 +257,37 @@ def _bloom_vignette(rgb: tuple, band: int, prof: str) -> tuple:
             g += int(12 * over)
             b += int(8 * over)
     if band > 0:
-        scale = 1.0 - 0.036 * band
+        scale = 0.92 if band == 1 else 0.84
         r, g, b = int(r * scale), int(g * scale), int(b * scale)
     return max(0, min(255, r)), max(0, min(255, g)), max(0, min(255, b))
 
 
-@functools.lru_cache(maxsize=8192)
+@functools.lru_cache(maxsize=4096)
+def _plain_rgb_style(rq: int, gq: int, bq: int, band: int, prof: str):
+    """Fast cached plain foreground-only Style for quantized 5-bit RGB colors."""
+    nr, ng, nb = _bloom_vignette((rq, gq, bq), band, prof)
+    return Style(color=Color.from_rgb(nr, ng, nb))
+
+
+@functools.lru_cache(maxsize=2048)
 def grade_style(style, band: int, prof: str):
-    """Apply CRT phosphor profile, vignette `band` (`0..5`), and hot-luma bloom to `style`."""
+    """Apply CRT phosphor profile, vignette `band` (`0..2`), and hot-luma bloom to `style`."""
     if style is None:
         return None
     fg, bg = style.color, style.bgcolor
+    # Fast path for plain foreground-only truecolor styles (99% of 3D Braille/graphics segments).
+    if (bg is None and fg is not None and fg.type == ColorType.TRUECOLOR and fg.triplet is not None
+            and not (style.bold or style.dim or style.italic or style.underline
+                     or style.blink or style.reverse or style.strike)):
+        trip = fg.triplet
+        r, g, b = trip.red, trip.green, trip.blue
+        if prof == 'spinner' and band == 0 and r < 215 and g < 215 and b < 215:
+            return style
+        return _plain_rgb_style(r & 0xF8, g & 0xF8, b & 0xF8, band, prof)
     if prof == 'spinner':
-        if bg is not None or fg is None or fg.type != ColorType.TRUECOLOR:
+        if bg is not None or fg is None or fg.type != ColorType.TRUECOLOR or fg.triplet is None:
             return style
         trip = fg.triplet
-        if trip is None:
-            return style
         nr, ng, nb = _bloom_vignette((trip.red, trip.green, trip.blue), band, 'spinner')
         if (nr, ng, nb) == (trip.red, trip.green, trip.blue):
             return style
@@ -278,50 +298,95 @@ def grade_style(style, band: int, prof: str):
         new_fg = Color.from_rgb(nr, ng, nb)
     elif fg.type in (ColorType.TRUECOLOR, ColorType.EIGHT_BIT, ColorType.STANDARD):
         tc = fg.get_truecolor()
-        nr, ng, nb = _bloom_vignette((tc.red, tc.green, tc.blue), 0 if bg is not None else band, prof)
+        nr, ng, nb = _bloom_vignette((tc.red & 0xF8, tc.green & 0xF8, tc.blue & 0xF8),
+                                     0 if bg is not None else band, prof)
         new_fg = Color.from_rgb(nr, ng, nb)
     new_bg = bg
     if bg is not None and bg.type in (ColorType.TRUECOLOR, ColorType.EIGHT_BIT, ColorType.STANDARD):
         btc = bg.get_truecolor()
-        br, bg_, bb = _tint_rgb((btc.red, btc.green, btc.blue), prof)
+        br, bg_, bb = _tint_rgb((btc.red & 0xF8, btc.green & 0xF8, btc.blue & 0xF8), prof)
         new_bg = Color.from_rgb(br, bg_, bb)
     return style + Style(color=new_fg, bgcolor=new_bg)
 
 
-@functools.lru_cache(maxsize=4096)
+@functools.lru_cache(maxsize=1024)
 def _decay_style(rgb: tuple, age: int, prof: str):
-    """Decayed P39/P1 phosphor persistence style for `age` 1 or 2 frames."""
-    gain = 0.42 if age == 1 else 0.19
+    """Subtle decayed phosphor persistence style for `age` 1 or 2 frames."""
+    gain = 0.26 if age == 1 else 0.11
     tr, tg, tb = _tint_rgb(rgb, prof)
-    # Phosphor cools slightly toward tube tint as it decays.
     if prof == 'spinner':
-        return Style(color=Color.from_rgb(int(tr * gain * 0.85), int(tg * gain * 1.05), int(tb * gain * 1.08)))
+        return Style(color=Color.from_rgb(int(tr * gain * 0.86), int(tg * gain * 1.04), int(tb * gain * 1.08)))
     return Style(color=Color.from_rgb(int(tr * gain), int(tg * gain), int(tb * gain)))
 
 
+def _record_row(nxt: dict, r: int, segs, width: int):
+    """Scan one row's segments and record intense specular/hot Braille cells into `nxt`."""
+    at = 0
+    for seg in segs:
+        text = seg.text
+        if not text:
+            continue
+        n = len(text)
+        if n == 1:
+            oc = ord(text)
+            if 0x2801 <= oc <= 0x28FF:
+                style = seg.style
+                fg = style.color if (style is not None and style.bgcolor is None) else None
+                trip = fg.triplet if (fg is not None and fg.type == ColorType.TRUECOLOR) else None
+                if trip is not None and trip.red * 3 + trip.green * 6 + trip.blue >= 1550 and at < width:
+                    nxt[(r, at)] = (oc - 0x2800, (trip.red & 0xF0, trip.green & 0xF0, trip.blue & 0xF0), 0)
+                at += 1
+            else:
+                at += 1 if (oc < 0x0300 or 0x2500 <= oc <= 0x28FF) else hud_locale.display_width(text)
+            continue
+        if text.isascii():
+            at += n
+            continue
+        style = seg.style
+        single = hud_locale.is_single_cell(text)
+        fg = style.color if (style is not None and style.bgcolor is None) else None
+        trip = fg.triplet if (fg is not None and fg.type == ColorType.TRUECOLOR) else None
+        if trip is None or trip.red * 3 + trip.green * 6 + trip.blue < 1550:
+            at += n if single else hud_locale.display_width(text)
+            continue
+        qrgb = (trip.red & 0xF0, trip.green & 0xF0, trip.blue & 0xF0)
+        if single:
+            for ch in text:
+                oc = ord(ch)
+                if 0x2801 <= oc <= 0x28FF and at < width and len(nxt) < MAX_TRAIL:
+                    nxt[(r, at)] = (oc - 0x2800, qrgb, 0)
+                at += 1
+        else:
+            for g, cw in hud_locale.clusters(text):
+                if cw == 1 and len(g) == 1 and 0x2801 <= ord(g) <= 0x28FF and at < width and len(nxt) < MAX_TRAIL:
+                    nxt[(r, at)] = (ord(g) - 0x2800, qrgb, 0)
+                at += cw
+        if len(nxt) >= MAX_TRAIL:
+            return
+
+
 class PhosphorTrail:
-    """2-frame Braille phosphor persistence buffer for silky analog CRT motion afterglow."""
+    """Bounded 2-frame Braille phosphor persistence buffer for subtle high-luma CRT afterglow."""
 
     __slots__ = ('_size', '_last_t', '_cells')
 
     def __init__(self):
         self._size = (0, 0)
         self._last_t = -10.0
-        self._cells = {}      # (r, c) -> (bits, (r, g, b), age)
+        self._cells = {}      # (r, c) -> (bits, (rq, gq, bq), age)
 
     def clear(self):
         """Drop stored persistence cells."""
         self._cells.clear()
 
     def apply(self, rows, t: float, free: bytearray, stride: int, prof: str):
-        """Paint 2-frame Braille persistence into blank clear cells and record bright Braille."""
+        """Paint subtle 2-frame Braille persistence into blank cells and record bright foreground Braille."""
         height, width = len(rows), len(rows[0].text)
         dt = t - self._last_t
         if (height, width) != self._size or dt < 0.0 or dt > 0.22:
             self._cells.clear()
             self._size = (height, width)
         self._last_t = t
-        # Paint decayed ghosts from previous frame into currently blank cells.
         nxt = {}
         if self._cells:
             for (r, c), (bits, rgb, age) in self._cells.items():
@@ -331,84 +396,92 @@ class PhosphorTrail:
                 if row.blank(c) and free[(r + 1) * stride + c + 1]:
                     row.put[c] = (chr(0x2800 + bits), _decay_style(rgb, age + 1, prof))
                     free[(r + 1) * stride + c + 1] = 0
-                    nxt[(r, c)] = (bits, rgb, age + 1)
-        # Scan current frame's bright truecolor Braille dots (ignoring snow/scanline puts).
+                    if len(nxt) < MAX_TRAIL:
+                        nxt[(r, c)] = (bits, rgb, age + 1)
         for r, row in enumerate(rows):
-            at = 0
-            for seg in row.segs:
-                text, style = seg.text, seg.style
-                single = hud_locale.is_single_cell(text)
-                if style is None or style.bgcolor is not None or style.color is None:
-                    at += len(text) if single else hud_locale.display_width(text)
-                    continue
-                fg = style.color
-                if fg.type != ColorType.TRUECOLOR or fg.triplet is None:
-                    at += len(text) if single else hud_locale.display_width(text)
-                    continue
-                rgb = (fg.triplet.red, fg.triplet.green, fg.triplet.blue)
-                luma = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]
-                if luma < 72.0:
-                    at += len(text) if single else hud_locale.display_width(text)
-                    continue
-                if single:
-                    for ch in text:
-                        oc = ord(ch)
-                        if 0x2801 <= oc <= 0x28FF and at < width:
-                            nxt[(r, at)] = (oc - 0x2800, rgb, 0)
-                        at += 1
-                else:
-                    for g, cw in hud_locale.clusters(text):
-                        if cw == 1 and len(g) == 1:
-                            oc = ord(g)
-                            if 0x2801 <= oc <= 0x28FF and at < width:
-                                nxt[(r, at)] = (oc - 0x2800, rgb, 0)
-                        at += cw
+            if len(nxt) >= MAX_TRAIL:
+                break
+            _record_row(nxt, r, row.segs, width)
         self._cells = nxt
+
+
+def _cached_grade(scache: dict, style, band: int, prof: str):
+    key = (id(style), band)
+    gs = scache.get(key)
+    if gs is None:
+        gs = grade_style(style, band, prof)
+        scache[key] = gs
+    return gs
 
 
 def grade_lines(lines: list, height: int, width: int, prof: str) -> list:
     """Apply active phosphor profile, CRT corner vignette, and bright-core bloom to `lines`."""
     bands = vignette_bands(height, width)
+    is_spinner = prof == 'spinner'
+    default_style = Style()
+    scache = {}
     out = []
     for r, segs in enumerate(lines):
         vrow = bands[r] if r < height else b'\x00' * width
         new_segs, at = [], 0
+        append = new_segs.append
         for seg in segs:
-            text, style = seg.text, seg.style
+            text = seg.text
             if not text:
-                new_segs.append(seg)
+                append(seg)
                 continue
-            single = hud_locale.is_single_cell(text)
-            w = len(text) if single else hud_locale.display_width(text)
+            n = len(text)
+            if n == 1:
+                oc = ord(text)
+                single = oc < 0x0300 or 0x2500 <= oc <= 0x28FF or hud_locale.is_single_cell(text)
+                w = 1 if single else hud_locale.display_width(text)
+            elif text.isascii():
+                w, single = n, True
+            else:
+                single = hud_locale.is_single_cell(text)
+                w = n if single else hud_locale.display_width(text)
+            style = seg.style
             if style is None:
-                if prof == 'spinner' or text.isspace():
-                    new_segs.append(seg)
+                if is_spinner or text.isspace():
+                    append(seg)
                     at += w
                     continue
-                style = Style()
-            if prof == 'spinner' and (
-                style.bgcolor is not None or style.color is None
-                or style.color.type != ColorType.TRUECOLOR
-            ):
-                new_segs.append(seg)
-                at += w
-                continue
+                style = default_style
+            if is_spinner:
+                fg = style.color
+                if style.bgcolor is not None or fg is None or fg.type != ColorType.TRUECOLOR or fg.triplet is None:
+                    append(seg)
+                    at += w
+                    continue
+                b0 = vrow[at] if at < width else 0
+                end = min(width, at + w)
+                b1 = vrow[end - 1] if end > at else b0
+                trip = fg.triplet
+                if b0 == 0 and b1 == 0 and trip.red < 215 and trip.green < 215 and trip.blue < 215:
+                    append(seg)
+                    at += w
+                    continue
             if not single or w <= 1 or at >= width:
-                b = vrow[min(at, width - 1)] if width else 0
-                new_segs.append(Segment(text, grade_style(style, b, prof)))
+                b = vrow[at] if at < width else (vrow[width - 1] if width else 0)
+                gs = _cached_grade(scache, style, b, prof)
+                append(seg if gs is style else Segment(text, gs))
                 at += w
                 continue
-            # Split single-cell runs only where vignette band actually changes.
             end = min(width, at + w)
-            seg_start = 0
-            cur_b = vrow[at]
+            b0, b1 = vrow[at], vrow[end - 1]
+            if b0 == b1:
+                gs = _cached_grade(scache, style, b0, prof)
+                append(seg if gs is style else Segment(text, gs))
+                at += w
+                continue
+            seg_start, cur_b = 0, b0
             for pos in range(at + 1, end):
                 nb = vrow[pos]
                 if nb != cur_b:
                     cut = pos - at
-                    new_segs.append(Segment(text[seg_start:cut], grade_style(style, cur_b, prof)))
+                    append(Segment(text[seg_start:cut], _cached_grade(scache, style, cur_b, prof)))
                     seg_start, cur_b = cut, nb
-            new_segs.append(Segment(text[seg_start:], grade_style(style, cur_b, prof)))
+            append(Segment(text[seg_start:], _cached_grade(scache, style, cur_b, prof)))
             at += w
         out.append(new_segs)
     return out
