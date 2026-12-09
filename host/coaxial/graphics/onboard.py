@@ -88,29 +88,33 @@ def _scene_cached(gate, has_line, ways, field):
 
 
 def _speed_streaks(eye, vel, m, cam, centre):
-    """Pure airspeed 3D radial streaks (no ambient wind) rushing past the onboard gimbal lens."""
+    """Nonlinear pure-airspeed 3D radial streaks (no ambient wind): silent at hover/creep, crisp at speed."""
     if vel is None:
         return None, None
     vx, vy, vz = float(vel[0]), float(vel[1]), float(vel[2])
     speed = math.hypot(vx, vy, vz)
-    if speed < 1.2:
+    if speed < 1.8:
         return None, None
     from coaxial.model.blocks import numpy as np
+    u = min(1.0, (speed - 1.8) / 10.2)
+    intensity = u ** 1.85
     ex, ey, ez = float(eye[0]), float(eye[1]), float(eye[2])
-    box = 7.6
+    box, box_y = 8.4, 5.4
     half = 0.5 * box
-    length = min(1.55, max(0.20, 0.105 * speed))
+    y_lo = max(0.25, ey - 0.5 * box_y)
+    length = min(2.20, 0.55 + 0.135 * speed)
     dx, dy, dz = -vx / speed * length, -vy / speed * length, -vz / speed * length
+    count = max(4, min(22, int(round(4 + 18 * (u ** 1.35)))))
     segs = []
-    for su, sv, sw in _SPEED_SEEDS:
+    for su, sv, sw in _SPEED_SEEDS[:count]:
         px = ex + ((su * box - ex) % box) - half
-        py = max(0.15, ey + ((sv * box - ey) % box) - half)
+        py = y_lo + ((sv * box_y - y_lo) % box_y)
         pz = ez + ((sw * box - ez) % box) - half
         segs.extend(((px, py, pz), (px + dx, py + dy, pz + dz)))
     ys, xs, _w, _which = scenery.strokes(np.asarray(segs, float), m, cam, centre)
     if not len(ys):
         return None, None
-    return ys, xs, min(0.72, 0.34 + 0.032 * speed)
+    return ys, xs, 0.05 + 0.61 * intensity
 
 
 def picture(eye, aim, gate=None, line_: object = False, field=grounds, vel=None):

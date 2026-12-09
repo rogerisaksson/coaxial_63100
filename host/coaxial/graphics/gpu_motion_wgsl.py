@@ -70,7 +70,7 @@ fn fs(i: VOut) -> @location(0) vec4<f32> {
 MOTION_RESOLVE_WGSL = """
 struct MU {
     vel: vec4<f32>,    // vx_px, vy_px, has_craft, has_world
-    phase: vec4<f32>,  // frame_id, 0, 0, 0
+    phase: vec4<f32>,  // frame_id, craft_gain, world_gain, 0
 };
 @group(0) @binding(0) var accum_tex: texture_2d<f32>;
 @group(0) @binding(1) var craft_depth: texture_2d<f32>;
@@ -105,9 +105,10 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     let f_id = m_u.phase.x;
     var bits = array<u32, 8>(1u, 8u, 2u, 16u, 4u, 32u, 64u, 128u);
 
-    // 1. Craft stochastic CRT oscilloscope phosphor decay (pure 16x FSAA VRAM read, max 2 organic grains/cell).
-    if (m_u.vel.z > 0.5) {
+    // 1. Craft stochastic CRT oscilloscope phosphor decay (pure 16x FSAA VRAM read, nonlinear gain).
+    if (m_u.vel.z > 0.5 && m_u.phase.y > 0.02) {
         let v = m_u.vel.xy;
+        let c_gain = m_u.phase.y;
         var b1_k = 0u; var b1_sc = -1.0; var b1_col = vec3<f32>(0.0); var b1_w = 0.0;
         var b2_k = 0u; var b2_sc = -1.0; var b2_col = vec3<f32>(0.0); var b2_w = 0.0;
         var peak_d = 0.0;
@@ -129,12 +130,12 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
                     }
                 }
                 if (sw > 0.045) {
-                    let dens = 1.0 - exp(-1.55 * sw);
-                    let sc = pow(dens, 0.88) - g * 0.88;
-                    if (dens > 0.11 && sc > 0.0) {
+                    let dens = (1.0 - exp(-1.55 * sw)) * c_gain;
+                    let sc = pow(dens, 0.90) - g * 0.88;
+                    if (dens > 0.13 && sc > 0.0) {
                         peak_d = max(peak_d, dens);
                         let true_c = sqrt(slin / max(sw, 1e-5));
-                        let gain = 0.60 + 0.36 * dens;
+                        let gain = (0.30 + 0.30 * c_gain) + 0.36 * dens;
                         let lit_c = min(vec3<f32>(1.0), true_c * gain);
                         let k = u32(dy * 2 + dx);
                         if (sc > b1_sc) {
@@ -151,7 +152,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
             var c_mask = bits[b1_k];
             var rgb = b1_col * b1_w;
             var wsum = b1_w;
-            if (b2_sc > 0.0 && peak_d > 0.40) {
+            if (b2_sc > 0.0 && peak_d > 0.42) {
                 c_mask = c_mask | bits[b2_k];
                 rgb = rgb + b2_col * b2_w;
                 wsum = wsum + b2_w;
@@ -161,8 +162,9 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
         }
     }
 
-    // 2. World stochastic CRT oscilloscope phosphor decay (all 8 sub-dots, max 2 organic grains/cell, zero stubs).
-    if (m_u.vel.w > 0.5) {
+    // 2. World stochastic CRT oscilloscope phosphor decay (nonlinear gain, zero slow-motion halos).
+    if (m_u.vel.w > 0.5 && m_u.phase.z > 0.02) {
+        let w_gain = m_u.phase.z;
         var b1_k = 0u; var b1_sc = -1.0; var b1_col = vec3<f32>(0.0); var b1_w = 0.0;
         var b2_k = 0u; var b2_sc = -1.0; var b2_col = vec3<f32>(0.0); var b2_w = 0.0;
         var peak_d = 0.0;
@@ -171,13 +173,13 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
                 let p = vec2<i32>(x0 + dx, y0 + dy);
                 let ac = textureLoad(accum_tex, p, 0);
                 if (ac.a > 0.045) {
-                    let dens = 1.0 - exp(-2.1 * ac.a);
+                    let dens = (1.0 - exp(-1.9 * ac.a)) * w_gain;
                     let g = sto_grain(p, f_id + 13.0);
-                    let sc = pow(dens, 0.90) - g * 0.86;
-                    if (dens > 0.14 && sc > 0.0) {
+                    let sc = pow(dens, 0.92) - g * 0.88;
+                    if (dens > 0.15 && sc > 0.0) {
                         peak_d = max(peak_d, dens);
                         let true_col = ac.rgb / max(ac.a, 1e-5);
-                        let fade = 0.58 + 0.38 * dens;
+                        let fade = (0.28 + 0.30 * w_gain) + 0.38 * dens;
                         let lit_c = true_col * fade;
                         let k = u32(dy * 2 + dx);
                         if (sc > b1_sc) {
@@ -194,7 +196,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
             var w_mask = bits[b1_k];
             var rgb = b1_col * b1_w;
             var wsum = b1_w;
-            if (b2_sc > 0.0 && peak_d > 0.44) {
+            if (b2_sc > 0.0 && peak_d > 0.46) {
                 w_mask = w_mask | bits[b2_k];
                 rgb = rgb + b2_col * b2_w;
                 wsum = wsum + b2_w;

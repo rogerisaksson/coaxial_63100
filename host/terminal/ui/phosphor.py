@@ -31,39 +31,35 @@ def _styles(rgbs):
     return tuple(Style(color=Color.from_rgb(*rgb)) for rgb in rgbs)
 
 
+def _ramp(r0, g0, b0, dr, dg, db, n):
+    return _styles(tuple((r0 + dr * i, g0 + dg * i, b0 + db * i) for i in range(n)))
+
+
+def _sty(r, g, b):
+    return Style(color=Color.from_rgb(r, g, b))
+
+
 PALETTES = {
     'spinner': {
         'snow': _styles(((22, 32, 35), (28, 41, 45), (36, 52, 57))),
         'swell': _styles(((32, 46, 51), (42, 60, 66), (52, 75, 82))),
-        'scan': _styles(tuple((22 + 4 * i, 35 + 6 * i, 39 + 7 * i) for i in range(4))),
-        'ghost': _styles(tuple((13 + 2 * i, 21 + 3 * i, 24 + 4 * i) for i in range(4))),
-        'band': _styles(tuple((32 + 5 * i, 46 + 7 * i, 51 + 8 * i) for i in range(8))),
-        'graticule': Style(color=Color.from_rgb(28, 48, 54)),
-        'ticker_id': Style(color=Color.from_rgb(235, 178, 62)),
-        'ticker': Style(color=Color.from_rgb(76, 185, 168)),
-        'jolt': Style(color=Color.from_rgb(228, 86, 62)),
+        'scan': _ramp(22, 35, 39, 4, 6, 7, 4), 'ghost': _ramp(13, 21, 24, 2, 3, 4, 4),
+        'band': _ramp(32, 46, 51, 5, 7, 8, 8), 'graticule': _sty(28, 48, 54),
+        'ticker_id': _sty(235, 178, 62), 'ticker': _sty(76, 185, 168), 'jolt': _sty(228, 86, 62),
     },
     'nostromo': {
         'snow': _styles(((14, 34, 24), (20, 46, 32), (26, 58, 40))),
         'swell': _styles(((22, 54, 36), (30, 70, 48), (40, 88, 60))),
-        'scan': _styles(tuple((14 + 3 * i, 42 + 8 * i, 28 + 5 * i) for i in range(4))),
-        'ghost': _styles(tuple((8 + 2 * i, 24 + 4 * i, 16 + 3 * i) for i in range(4))),
-        'band': _styles(tuple((20 + 4 * i, 52 + 8 * i, 34 + 6 * i) for i in range(8))),
-        'graticule': Style(color=Color.from_rgb(24, 58, 40)),
-        'ticker_id': Style(color=Color.from_rgb(122, 248, 162)),
-        'ticker': Style(color=Color.from_rgb(78, 205, 132)),
-        'jolt': Style(color=Color.from_rgb(232, 92, 58)),
+        'scan': _ramp(14, 42, 28, 3, 8, 5, 4), 'ghost': _ramp(8, 24, 16, 2, 4, 3, 4),
+        'band': _ramp(20, 52, 34, 4, 8, 6, 8), 'graticule': _sty(24, 58, 40),
+        'ticker_id': _sty(122, 248, 162), 'ticker': _sty(78, 205, 132), 'jolt': _sty(232, 92, 58),
     },
     'amber': {
         'snow': _styles(((38, 24, 8), (48, 30, 10), (60, 38, 12))),
         'swell': _styles(((56, 36, 12), (72, 46, 14), (88, 56, 18))),
-        'scan': _styles(tuple((44 + 8 * i, 28 + 5 * i, 8 + 2 * i) for i in range(4))),
-        'ghost': _styles(tuple((26 + 4 * i, 16 + 3 * i, 5 + i) for i in range(4))),
-        'band': _styles(tuple((54 + 8 * i, 34 + 5 * i, 10 + 2 * i) for i in range(8))),
-        'graticule': Style(color=Color.from_rgb(66, 42, 14)),
-        'ticker_id': Style(color=Color.from_rgb(255, 204, 84)),
-        'ticker': Style(color=Color.from_rgb(225, 152, 52)),
-        'jolt': Style(color=Color.from_rgb(245, 80, 46)),
+        'scan': _ramp(44, 28, 8, 8, 5, 2, 4), 'ghost': _ramp(26, 16, 5, 4, 3, 1, 4),
+        'band': _ramp(54, 34, 10, 8, 5, 2, 8), 'graticule': _sty(66, 42, 14),
+        'ticker_id': _sty(255, 204, 84), 'ticker': _sty(225, 152, 52), 'jolt': _sty(245, 80, 46),
     },
 }
 
@@ -247,18 +243,8 @@ def _bloom_vignette(rgb: tuple, band: int, prof: str) -> tuple:
     luma = 0.299 * r + 0.587 * g + 0.114 * b
     if luma >= 210.0:
         over = (luma - 210.0) / 45.0
-        if prof == 'nostromo':
-            r += int(24 * over)
-            g += int(28 * over)
-            b += int(22 * over)
-        elif prof == 'amber':
-            r += int(22 * over)
-            g += int(26 * over)
-            b += int(18 * over)
-        else:
-            r += int(14 * over)
-            g += int(12 * over)
-            b += int(8 * over)
+        dr, dg, db = ((24, 28, 22) if prof == 'nostromo' else (22, 26, 18) if prof == 'amber' else (14, 12, 8))
+        r, g, b = r + int(dr * over), g + int(dg * over), b + int(db * over)
     if band > 0:
         scale = 0.92 if band == 1 else 0.84
         r, g, b = int(r * scale), int(g * scale), int(b * scale)
@@ -313,13 +299,16 @@ def grade_style(style, band: int, prof: str):
 
 
 @functools.lru_cache(maxsize=1024)
-def _decay_style(rgb: tuple, age: int, prof: str):
-    """Subtle decayed phosphor persistence style for `age` 1 or 2 frames."""
-    gain = 0.26 if age == 1 else 0.11
+def _decay_style(rgb: tuple, age: int, prof: str, level: int = 8):
+    """Subtle nonlinear decayed phosphor persistence style for `age` 1 or 2 frames."""
+    gain = (0.26 if age == 1 else 0.11) * (level / 8.0)
     tr, tg, tb = _tint_rgb(rgb, prof)
     if prof == 'spinner':
         return Style(color=Color.from_rgb(int(tr * gain * 0.86), int(tg * gain * 1.04), int(tb * gain * 1.08)))
     return Style(color=Color.from_rgb(int(tr * gain), int(tg * gain), int(tb * gain)))
+
+
+FREE3 = b'\x01\x01\x01'
 
 
 _HAS_LIT_BR = re.compile(r'[\u2801-\u28ff]').search
@@ -385,7 +374,11 @@ class PhosphorTrail:
         self._cells.clear()
 
     def apply(self, rows, t: float, free: bytearray, stride: int, prof: str):
-        """Paint subtle 2-frame Braille persistence into blank cells and record bright foreground Braille."""
+        """Paint nonlinear viewport-detached Braille persistence into blank cells and record hot Braille.
+
+        Cells still touching a live silhouette (1-cell slow drift or riding behind a robot/craft) are
+        suppressed, and low viewport-change fractions fade nonlinearly to zero.
+        """
         height, width = len(rows), len(rows[0].text)
         dt = t - self._last_t
         if (height, width) != self._size or dt < 0.0 or dt > 0.22:
@@ -394,15 +387,25 @@ class PhosphorTrail:
         self._last_t = t
         nxt = {}
         if self._cells:
+            detached = []
             for (r, c), (bits, rgb, age) in self._cells.items():
                 if age >= 2:
                     continue
-                row = rows[r]
-                if row.blank(c) and free[(r + 1) * stride + c + 1]:
-                    row.put[c] = (chr(0x2800 + bits), _decay_style(rgb, age + 1, prof))
-                    free[(r + 1) * stride + c + 1] = 0
-                    if len(nxt) < MAX_TRAIL:
-                        nxt[(r, c)] = (bits, rgb, age + 1)
+                o = (r + 1) * stride + c
+                if (rows[r].blank(c) and free[o + 1] and free[o] and free[o + 2]
+                        and free[o - stride:o - stride + 3] == FREE3
+                        and free[o + stride:o + stride + 3] == FREE3):
+                    detached.append((r, c, bits, rgb, age))
+            if detached:
+                ratio = len(detached) / len(self._cells)
+                strength = min(1.0, max(0.0, (ratio - 0.18) / 0.62)) ** 2.0
+                level = int(round(strength * 8.0))
+                if level >= 1:
+                    for r, c, bits, rgb, age in detached:
+                        rows[r].put[c] = (chr(0x2800 + bits), _decay_style(rgb, age + 1, prof, level))
+                        free[(r + 1) * stride + c + 1] = 0
+                        if len(nxt) < MAX_TRAIL:
+                            nxt[(r, c)] = (bits, rgb, age + 1)
         hot_c = {}
         for r, row in enumerate(rows):
             if len(nxt) >= MAX_TRAIL:

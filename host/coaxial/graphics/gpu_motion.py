@@ -202,9 +202,10 @@ class WorldBlur:
         """Return `[(dots, ink)]` of fine true-color GPU motion-blur streaks strictly in vacated cells."""
         import wgpu
         from coaxial.model.blocks import numpy as np
-        has_world = float(shutter) > 0.01
+        has_world = float(shutter) > 0.02
         vx_px, vy_px = (float(craft_vel[0]), float(craft_vel[1])) if craft_vel is not None else (0.0, 0.0)
-        has_craft = (vx_px * vx_px + vy_px * vy_px) >= 1.0 and lit is not None
+        v_len = math.hypot(vx_px, vy_px)
+        has_craft = v_len >= 1.5 and lit is not None
         if not has_world and not has_craft:
             return []
         field = grounds if field is None else field
@@ -245,10 +246,12 @@ class WorldBlur:
                     ]).astype(np.float32)
                     self.device.queue.write_buffer(self.uniform, 0, u_data)
                 self._frame_id = (self._frame_id + 1) & 1023
+                c_gain = min(1.0, max(0.0, (v_len - 1.5) / 7.5)) ** 1.35 if has_craft else 0.0
+                w_gain = min(1.0, max(0.0, float(shutter))) ** 0.85 if has_world else 0.0
                 self.device.queue.write_buffer(
                     self.craft_u, 0,
                     np.array([vx_px, vy_px, 1.0 if has_craft else 0.0, 1.0 if has_world else 0.0,
-                              float(self._frame_id), 0.0, 0.0, 0.0], np.float32))
+                              float(self._frame_id), c_gain, w_gain, 0.0], np.float32))
                 rg_key = (width, height, id(c_depth_t), id(c_col_t))
                 if self._res_cache is not None and self._res_cache[0] == rg_key:
                     res_group = self._res_cache[1]
@@ -308,19 +311,17 @@ def world_blur_for(lit):
 
 
 def step_motion(pose, cam, m, centre, yaw: float, clock: float, gate=None):
-    """Track per-frame camera & craft motion -> `(craft_vel_px, (m_prev, c_prev, world_shutter))`.
+    """Track per-frame viewport-relative camera & craft motion -> `(craft_vel_px, (m_prev, c_prev, world_shutter))`.
 
-    `craft_vel_px` points in the screen-space direction of the craft's trailing wake (`prev - now`)
-    for `MOTION_RESOLVE_WGSL`, leaving 16x spatial FSAA completely untouched.
+    World blur responds nonlinearly to camera motion relative to the world (`cam_speed`, `dyaw_s`);
+    craft blur responds nonlinearly strictly to viewport-relative screen displacement (`proj(now) - proj(prev)`),
+    staying crisp and blur-free when riding behind the craft or during slow movement.
     """
     from coaxial.model.blocks import numpy as np
-    vel = pose.get('vel')
-    vx, vy, vz = (float(vel[0]), float(vel[1]), float(vel[2])) if vel is not None else (0.0, 0.0, 0.0)
-    speed = math.hypot(vx, vy, vz)
-    turn = np.asarray(pose['turn'], float)
     at = np.asarray(pose['at'], float).ravel()
     m_arr = np.asarray(m, float).ravel()
     c_arr = np.asarray(centre, float).ravel()
+    cam_snap = dict(cam) if cam is not None else None
     t = float(clock)
 
     prev = _STATE.get('last')
@@ -335,50 +336,38 @@ def step_motion(pose, cam, m, centre, yaw: float, clock: float, gate=None):
             dc = c_arr - prev['centre']
             c_dist = float(np.linalg.norm(dc))
             if c_dist <= CUT_DIST_M and abs(dyaw) <= CUT_YAW_DEG:
-                pvx, pvy, pvz = prev['vel']
-                acc = math.hypot(vx - pvx, vy - pvy, vz - pvz) / dt
-                rot_rate = float(np.abs(turn - prev['turn']).sum()) / dt
                 cam_speed = c_dist / dt
-                w_drive = max(
-                    max(0.0, (cam_speed - 0.65) / 5.8),
-                    max(0.0, (dyaw_s - 7.0) / 65.0),
-                    (0.85 if gate is not None else 0.55) * max(0.0, (speed - 0.9) / 6.2),
-                )
-                if w_drive >= 0.05:
-                    exposure = min(1.0, 0.58 + 0.42 * min(1.0, w_drive))
+                # Nonlinear world motion blur driven purely by camera motion relative to the world.
+                w_drive = min(1.0, max(
+                    max(0.0, (cam_speed - 2.4) / 8.5),
+                    max(0.0, (dyaw_s - 22.0) / 88.0),
+                ))
+                w_nl = w_drive ** 2.2
+                if w_nl >= 0.025:
+                    exposure = min(1.0, 0.25 + 0.75 * w_nl)
                     m_prev = m_arr + (prev['m'] - m_arr) * exposure
                     c_prev = c_arr + (prev['centre'] - c_arr) * exposure
-                    world_shutter = min(1.0, 0.58 + 0.42 * min(1.0, w_drive))
+                    world_shutter = min(1.0, w_nl)
 
-                c_drive = min(1.0, max(
-                    max(0.0, (speed - 0.75) / 5.5),
-                    max(0.0, (rot_rate - 0.45) / 3.2),
-                    max(0.0, (acc - 1.4) / 8.5),
-                    max(0.0, (dyaw_s - 10.0) / 65.0),
-                ))
-                if c_drive >= 0.06 and cam is not None:
-                    pts = np.asarray([at, prev['at']], float)
-                    sx, sy, sw = project(pts, m_arr, cam, c_arr)
-                    dvx, dvy, mag = 0.0, 0.0, 0.0
-                    if sw[0] > 0.0 and sw[1] > 0.0:
-                        dvx, dvy = float(sx[0] - sx[1]), float(sy[0] - sy[1])
-                        mag = math.hypot(dvx, dvy)
-                    if mag < 0.8 and speed >= 0.9:
-                        back = at - np.array([vx * dt, vy * dt, vz * dt], float)
-                        sx2, sy2, sw2 = project(np.asarray([at, back], float), m_arr, cam, c_arr)
-                        if sw2[0] > 0.0 and sw2[1] > 0.0:
-                            dvx, dvy = float(sx2[0] - sx2[1]), float(sy2[0] - sy2[1])
-                            mag = math.hypot(dvx, dvy)
-                    if 0.3 <= mag <= 28.0:
-                        scale_v = min(MAX_CRAFT_VEL_PX, max(4.2, mag * 1.15 + 4.5 * c_drive)) / mag
-                        craft_vel = (dvx * scale_v, dvy * scale_v)
-                    elif rot_rate >= 0.75:
-                        rlen = min(8.5, 3.6 + 1.5 * rot_rate)
-                        craft_vel = (rlen, 0.30 * rlen)
+                # Nonlinear craft motion blur driven strictly by viewport-relative pixel motion (never in chase cam).
+                if gate is None and cam_snap is not None and prev['cam'] is not None:
+                    sx_n, sy_n, sw_n = project(at[None, :], m_arr, cam_snap, c_arr)
+                    sx_p, sy_p, sw_p = project(prev['at'][None, :], prev['m'], prev['cam'], prev['centre'])
+                    if sw_n[0] > 0.0 and sw_p[0] > 0.0:
+                        dvx = float(sx_n[0] - sx_p[0])
+                        dvy = float(sy_n[0] - sy_p[0])
+                        scr_mag = math.hypot(dvx, dvy)
+                        scr_rate = scr_mag / dt
+                        c_drive = min(1.0, max(0.0, (scr_rate - 42.0) / 180.0))
+                        c_nl = c_drive ** 2.2
+                        if 1.4 <= scr_mag <= 30.0 and c_nl >= 0.03:
+                            target_len = min(MAX_CRAFT_VEL_PX, scr_mag * (0.55 + 0.95 * c_nl))
+                            if target_len >= 1.5:
+                                craft_vel = (dvx / scr_mag * target_len, dvy / scr_mag * target_len)
 
     _STATE['last'] = {
         't': t, 'm': m_arr.copy(), 'centre': c_arr.copy(), 'yaw': float(yaw),
-        'vel': (vx, vy, vz), 'turn': turn.copy(), 'at': at.copy(),
+        'at': at.copy(), 'cam': cam_snap,
     }
     return craft_vel, (m_prev, c_prev, world_shutter)
 

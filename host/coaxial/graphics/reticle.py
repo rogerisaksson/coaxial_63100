@@ -118,8 +118,8 @@ def drop_line(at, m, cam, centre, width, height, taken=(), clock=0.0):
 
 
 def wind_streaks(wind, clock, centre, reach, m, cam, vel=None, course=False):
-    """Crisp 3D airflow and speed streaks driven by relative air velocity (`wind - vel`):
-    subtle ambient wind drift while hovering, exhilarating speed rush when riding the course."""
+    """Elongated 3D wind and airspeed streamlines driven nonlinearly by relative airflow (`wind - vel`):
+    silent in calm air, whisper-faint at slow drift, and sleek sweeping filaments in brisk wind or speed."""
     if wind is None and vel is None:
         return []
     from coaxial.model.blocks import numpy as np
@@ -127,19 +127,24 @@ def wind_streaks(wind, clock, centre, reach, m, cam, vel=None, course=False):
     vx, vy, vz = (float(vel[0]), float(vel[1]), float(vel[2])) if vel is not None else (0.0, 0.0, 0.0)
     rx, ry, rz = wx - vx, wy - vy, wz - vz
     rel_speed = math.hypot(rx, ry, rz)
-    if rel_speed < 0.30:
+    if rel_speed < 0.75:
         return []
-    box = max(5.2, (2.10 if course else 2.25) * float(reach))
+    u = min(1.0, (rel_speed - 0.75) / 8.25)
+    intensity = u ** 1.85
+    box = max(6.4, (2.40 if course else 2.55) * float(reach))
     half = 0.5 * box
-    cx, cy, cz = float(centre[0]), max(half * 0.45, float(centre[1])), float(centre[2])
-    scale = 0.135 if course else 0.115
-    length = min(1.85 if course else 1.25, max(0.24, scale * rel_speed))
+    box_y = max(3.8, 0.62 * box)
+    cx, cy, cz = float(centre[0]), float(centre[1]), float(centre[2])
+    y_lo = max(0.30, cy - 0.5 * box_y)
+    # Elongated aerodynamic streamlines (never short raindrop dashes).
+    length = min(2.60 if course else 2.00, 0.72 + (0.175 if course else 0.155) * rel_speed)
     dx, dy, dz = rx / rel_speed * length, ry / rel_speed * length, rz / rel_speed * length
+    count = max(3, min(26, int(round(3 + 23 * (u ** 1.35)))))
     t = float(clock)
     segs = []
-    for su, sv, sw in _SEEDS:
+    for su, sv, sw in _SEEDS[:count]:
         px = cx + ((su * box + wx * t - cx) % box) - half
-        py = max(0.15, cy + ((sv * box + wy * t - cy) % box) - half)
+        py = y_lo + ((sv * box_y + wy * t - y_lo) % box_y)
         pz = cz + ((sw * box + wz * t - cz) % box) - half
         segs.extend(((px, py, pz), (px + dx, py + dy, pz + dz)))
     ends = np.asarray(segs, float)
@@ -148,7 +153,7 @@ def wind_streaks(wind, clock, centre, reach, m, cam, vel=None, course=False):
         return []
     dots = np.zeros((cam['height'], cam['width']), bool)
     dots[ys, xs] = True
-    gain = min(1.26, (0.86 if course else 0.80) + 0.040 * rel_speed)
+    gain = round((0.12 + (1.03 if course else 0.96) * intensity) * 16.0) / 16.0
     ink = tuple(min(255, int(c * gain)) for c in WIND_INK)
     return [(dots, ink)]
 

@@ -78,7 +78,6 @@ BLANK = ' \u2800'
 
 #: A wide character's second cell in a row's cells.
 WIDE = '\0'
-_FREE3 = b'\x01\x01\x01'
 _NONBLANK = re.compile(r'[^ \u2800]+')
 _BG1 = re.compile(rb'\x01+')
 
@@ -447,8 +446,8 @@ def _crt(rows, t, prof=None):
         """Off any text or line by a cell: a dot beside one reads as part of it."""
         o = (r + 1) * stride + c
         return bool(free[o + 1] and free[o] and free[o + 2]
-                    and free[o - stride:o - stride + 3] == _FREE3
-                    and free[o + stride:o + stride + 3] == _FREE3)
+                    and free[o - stride:o - stride + 3] == phosphor.FREE3
+                    and free[o + stride:o + stride + 3] == phosphor.FREE3)
     jolt_amp = phosphor.apply_jolt(rows, t, rng, clear, free, stride, pal)
     pulse_eff = min(1.0, pulse + 0.65 * jolt_amp)
     # The sweeping scanline: a whisper-thin 4x sub-row horizontal phosphor trace gliding down
