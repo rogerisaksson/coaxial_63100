@@ -1,7 +1,7 @@
 """What a change to host/tests/'s shared kit modules reaches: each kit, its owning suites."""
 from tools.dev.suites import (
     AERO_CORE, BEDSIDE, COMPILED, CONFORMANCE, CONTROLLER, CORE, EMULATOR,
-    GROUNDWORK, SENSORLESS, WBC_CORE, WIRE,
+    GROUNDWORK, RENDER, SENSORLESS, THERMAL, WBC_CORE, WIRE,
 )
 
 #: host/tests/'s kit rows of the path map (`touches.TOUCHES`), before `('host/tests/', ())`.
@@ -18,6 +18,17 @@ TESTS = (
     ('host/tests/modbus_rtu_kit.py',           (CORE,)),
     ('host/tests/sensorless_commission_kit.py', (SENSORLESS,)),
     ('host/tests/sensorless_thermal_kit.py',   (SENSORLESS,)),
+    ('host/tests/thermal_ident_kit.py',        (THERMAL,)),
+    ('host/tests/thermal_budget_kit.py',       (THERMAL,)),
+    ('host/tests/thermal_losses_kit.py',       (THERMAL,)),
+    ('host/tests/render_outline_kit.py',       (RENDER,)),
+    ('host/tests/render_stereo_kit.py',        (RENDER,)),
+    ('host/tests/render_halftone_kit.py',      (RENDER,)),
+    ('host/tests/render_approach_kit.py',      (RENDER,)),
+    ('host/tests/simulated_ascii_kit.py',      ('test_simulated.py',)),
+    ('host/tests/simulated_desk_kit.py',       ('test_simulated.py',)),
+    ('host/tests/simulated_gates_kit.py',      ('test_simulated.py',)),
+    ('host/tests/simulated_thermal_kit.py',    ('test_simulated.py',)),
     ('host/tests/ollama_docs_kit.py',          ('test_ollama_tools.py',)),
     ('host/tests/ollama_tools_debug_kit.py',   ('test_ollama_tools.py',)),
     ('host/tests/ollama_tools_replies_kit.py', ('test_ollama_tools.py',)),

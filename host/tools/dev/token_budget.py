@@ -65,11 +65,7 @@ BUDGET = 6000
 #: The files still over BUDGET, each capped where it stood when the budget came in: a split
 #: takes one off, none may grow, and a new file over the budget fails test_structure.
 #: Tokens.
-HEAVY = {
-    'host/tests/test_simulated.py': 22300,
-    'host/tests/test_render.py': 18100,
-    'host/tests/test_thermal_core.py': 17300,
-}
+HEAVY: dict[str, int] = {}
 
 #: What is read, by extension.
 EXTENSIONS = ('.py', '.c', '.h', '.cs', '.md', '.ps1', '.lisp')
