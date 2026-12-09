@@ -1,0 +1,49 @@
+"""Declarative JSON loader and atomic writer for calibrated face CAD parameters and contours."""
+import json
+import os
+import pathlib
+from typing import Any
+
+CALIBRATION_PATH = pathlib.Path(__file__).with_name('face_calibration.json')
+
+
+def load_calibration() -> dict[str, Any]:
+    """Read `face_calibration.json` as `{tuning, contours_packed, panel_holes_px}`."""
+    raw = json.loads(CALIBRATION_PATH.read_text(encoding='utf-8'))
+    holes = {
+        k: tuple(
+            tuple(int(v) if i == 5 and float(v).is_integer() else float(v) for i, v in enumerate(h))
+            for h in vs
+        )
+        for k, vs in raw['panel_holes_px'].items()
+    }
+    return {
+        'tuning': {k: float(v) for k, v in raw['tuning'].items()},
+        'contours_packed': str(raw['contours_packed']),
+        'panel_holes_px': holes,
+    }
+
+
+def update_calibration(tuning=None, contours_packed=None, panel_holes_px=None) -> None:
+    """Atomically update one or more sections of `face_calibration.json`."""
+    raw = json.loads(CALIBRATION_PATH.read_text(encoding='utf-8'))
+    if tuning is not None:
+        ks = list(raw['tuning'])
+        merged = {k: round(float(tuning[k]), 4) for k in ks if k in tuning}
+        for k, v in tuning.items():
+            if k not in merged:
+                merged[k] = round(float(v), 4)
+        raw['tuning'] = merged
+    if contours_packed is not None:
+        raw['contours_packed'] = str(contours_packed)
+    if panel_holes_px is not None:
+        raw['panel_holes_px'] = {
+            k: [[round(float(h[0]), 1), round(float(h[1]), 1), round(float(h[2]), 2),
+                 round(float(h[3]), 2), round(float(h[4]), 3),
+                 int(round(float(h[5]))) if float(h[5]).is_integer() else round(float(h[5]), 3)]
+                for h in vs]
+            for k, vs in panel_holes_px.items()
+        }
+    tmp = CALIBRATION_PATH.with_name(f'{CALIBRATION_PATH.name}.{os.getpid()}.tmp')
+    tmp.write_text(json.dumps(raw, indent=2) + '\n', encoding='utf-8', newline='\n')
+    os.replace(tmp, CALIBRATION_PATH)

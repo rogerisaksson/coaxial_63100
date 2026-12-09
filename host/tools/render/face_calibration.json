@@ -1,0 +1,274 @@
+{
+  "tuning": {
+    "crown_top": 88.45,
+    "rx_scale": 1.092,
+    "zf_scale": 1.0511,
+    "zb_scale": 0.996,
+    "diam_z0": 0.0,
+    "diam_sx": 0.14,
+    "diam_sy": 0.04,
+    "wing_zi": 0.0,
+    "wing_zo": 0.1255,
+    "wing_sx": 1.465,
+    "brow_zm": 0.0,
+    "brow_zt": 0.255,
+    "brow_sx": 1.45,
+    "icheek_z0": 78.4,
+    "icheek_sx": 1.025,
+    "ocheek_z0": 94.6,
+    "ocheek_sx": 1.518,
+    "nose_dz": -0.7257,
+    "nose_wx": 1.0,
+    "nose_tip": 0.0177,
+    "oled_z0": 0.3083,
+    "oled_sx": 1.1425,
+    "oled_sy": 1.4747,
+    "chin_z0": 0.7116,
+    "chin_sx": 0.55,
+    "chin_sy": 0.0,
+    "jaw_f_x0": 14.2,
+    "jaw_f_sy": 0.4139,
+    "jaw_f_sz": 0.5047,
+    "jaw_r_x0": 5.8,
+    "jaw_r_sy": 0.484,
+    "jaw_r_sz": 0.4358,
+    "temp_xa": 63.8,
+    "temp_xp": 66.8,
+    "crown_off": -0.8799,
+    "occ_off": -0.7176,
+    "ear_phi": 1.86,
+    "ear_y": -12.38,
+    "ear_inset": -4.85,
+    "ear_r": 20.5,
+    "spine_dz": 0.7078,
+    "blade_r": 37.6543,
+    "bust_rx": 1.0565,
+    "cam_f_dy": 0.0,
+    "cam_s_dz": -0.16,
+    "cam_p_dx": 0.0,
+    "cam_b_dy": -1.2
+  },
+  "contours_packed": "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",
+  "panel_holes_px": {
+    "TIARA_LOOP": [
+      [
+        368.8,
+        186.2,
+        6.83,
+        5.97,
+        -0.333,
+        1
+      ],
+      [
+        536.1,
+        185.4,
+        6.99,
+        5.33,
+        0.591,
+        1
+      ],
+      [
+        705.5,
+        277.8,
+        6.49,
+        3.14,
+        1.124,
+        1
+      ],
+      [
+        198.8,
+        277.7,
+        6.99,
+        3.32,
+        -1.045,
+        1
+      ]
+    ],
+    "DIAMOND_LOOP": [
+      [
+        451.8,
+        238.8,
+        10.15,
+        9.91,
+        -0.487,
+        1
+      ],
+      [
+        451.9,
+        344.7,
+        11.49,
+        11.17,
+        0.207,
+        1
+      ]
+    ],
+    "BROW_R_LOOP": [
+      [
+        189.1,
+        365.2,
+        11.52,
+        4.89,
+        -1.405,
+        1
+      ],
+      [
+        384.1,
+        403.3,
+        13.03,
+        12.9,
+        -0.764,
+        1
+      ]
+    ],
+    "BROW_L_LOOP": [
+      [
+        714.2,
+        366.9,
+        10.43,
+        4.45,
+        1.4,
+        1
+      ],
+      [
+        519.4,
+        403.2,
+        13.11,
+        12.68,
+        -1.324,
+        1
+      ]
+    ],
+    "NOSE_LOOP": [
+      [
+        451.3,
+        426.3,
+        13.79,
+        13.69,
+        0.372,
+        1
+      ],
+      [
+        411.1,
+        634.5,
+        11.0,
+        6.66,
+        -1.182,
+        1
+      ],
+      [
+        420.7,
+        675.5,
+        11.33,
+        6.38,
+        0.083,
+        1
+      ],
+      [
+        478.9,
+        674.9,
+        9.41,
+        5.68,
+        -0.112,
+        1
+      ],
+      [
+        449.4,
+        681.1,
+        4.54,
+        3.93,
+        -1.187,
+        0
+      ]
+    ],
+    "ICHEEK_R_LOOP": [
+      [
+        354.8,
+        582.4,
+        9.48,
+        9.03,
+        0.983,
+        1
+      ],
+      [
+        311.9,
+        658.0,
+        14.44,
+        11.95,
+        1.224,
+        1
+      ]
+    ],
+    "ICHEEK_L_LOOP": [
+      [
+        542.8,
+        582.1,
+        9.47,
+        8.64,
+        0.974,
+        1
+      ],
+      [
+        588.4,
+        657.7,
+        14.77,
+        11.77,
+        -1.048,
+        1
+      ]
+    ],
+    "OCHEEK_R_LOOP": [
+      [
+        178.1,
+        431.4,
+        9.15,
+        3.91,
+        1.446,
+        1
+      ],
+      [
+        176.2,
+        582.1,
+        8.15,
+        3.7,
+        1.436,
+        1
+      ]
+    ],
+    "OCHEEK_L_LOOP": [
+      [
+        724.6,
+        433.1,
+        9.15,
+        4.05,
+        -1.323,
+        1
+      ],
+      [
+        726.0,
+        582.5,
+        8.15,
+        3.63,
+        -1.421,
+        1
+      ]
+    ],
+    "CHIN_LOOP": [
+      [
+        408.2,
+        903.9,
+        10.35,
+        8.0,
+        0.665,
+        1
+      ],
+      [
+        489.0,
+        904.2,
+        9.5,
+        7.37,
+        -0.664,
+        1
+      ]
+    ]
+  }
+}

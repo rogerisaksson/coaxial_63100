@@ -25,7 +25,6 @@ import math
 import sys
 import threading
 import time
-import webbrowser
 
 from rich.segment import Segment
 
@@ -33,10 +32,10 @@ from coaxial.comm.session import Origin
 from terminal.loader import answer
 from terminal.ui import bindings
 from terminal.ui.marquee import Marquee, styled
-from terminal.ui.screen import ENTER_KEYS, FPS_CAP, PORT, run_view, say
+from terminal.ui.screen import FPS_CAP, PORT, run_view, say
 from terminal.ui.stage import boot, frame_of, stage
 from terminal.ui.taskbar import room
-from terminal.views.atlas import aim, apps, leaves, mirror, panel, scene
+from terminal.views.atlas import aim, apps, keys as _keys, leaves, mirror, panel, scene
 from tools.dev import atlas, atlas_flow
 from tools.dev.atlas_tree import FILE, FOLDER, KINDS, LAYER, LAYERS, SYMBOL, build
 
@@ -240,145 +239,11 @@ def listing(state, mid):
     return -1
 
 
-def turned(state, dx, dy):
-    """A left drag of (dx, dy) cells, or an arrow's: the tree turned with it, tipped within TIP_DEG - the
-    mirror's moved (`moved`)."""
-    cam = state['cam']
-    if state['mirror']:
-        return moved(state, dx, dy)
-    cam['yaw'] -= dx * DRAG_DEG[0]
-    cam['pitch'] = max(TIP_DEG[0], min(TIP_DEG[1], cam['pitch'] + dy * DRAG_DEG[1]))
-
-
-def moved(state, dx, dy):
-    """A right drag of (dx, dy) cells: what was under it stays under it, the target moved in the view's
-    plane."""
-    v, cam = state['view'], state['cam']
-    if v is None:
-        return
-    m = cam['distance'] / v['focal']
-    cam['target'] = tuple(t - v['r'][k] * 2 * dx * m + v['u'][k] * 4 * dy * m for k, t in enumerate(cam['target']))
-    state['goal']['target'] = cam['target']
-
-
-def zoomed(state, k):
-    """The camera `k` times nearer, within DISTANCE - in the mirror no farther than its frame -; held."""
-    cam, far = state['cam'], frame(state, state['focus'])[1] if state['mirror'] else DISTANCE[1]
-    cam['distance'] = state['goal']['distance'] = max(DISTANCE[0], min(far, cam['distance'] / k))
-
-
-def wheeled(state, _keys, moved_by):
-    """The wheel's notches in a frame (screen.WHEEL_STEP each, up nearer): the zoom e to their sum, so each
-    notch is the same step in and out."""
-    if moved_by:
-        zoomed(state, math.exp(moved_by))
-
-
-def mouse(state):
-    """`run_view`'s mouse for the page, held from its start: a left drag turns the tree, a right drag moves
-    it, the wheel brings it near, a left click opens the node under it."""
-    return {'mouse': True, 'select': frozenset(),
-            'on_input': lambda keys, moved_by: wheeled(state, keys, moved_by),
-            'on_click': lambda col, row: clicked(state, col, row) if col < room(state['size'][0]) + 2 else None,
-            'on_drag': lambda dx, dy: turned(state, dx, dy), 'on_pan': lambda dx, dy: moved(state, dx, dy)}
-
-
-def clicked(state, col, row):
-    """A left click at the screen's (col, row): the node drawn nearest it opened, within CLICK_DOTS."""
-    width, height = state['size']
-    across, down = state['art']
-    x = 2 * (col - 2 - (room(width) - across) // 2) + 1
-    y = 4 * (row - 2 - (height - 4 - down) // 2 - 1) + 2
-    fell = state['fell']
-    near = min(fell, key=lambda n: (fell[n][0] - x) ** 2 + (fell[n][1] - y) ** 2, default=None)
-    if near is not None and math.hypot(fell[near][0] - x, fell[near][1] - y) <= CLICK_DOTS:
-        opening(state, near)
-
-
-def _keyed(state, key, _now):
-    """F1 to F12, 1 to 9 and 0: the node whose name carries the key opened."""
-    k = (FKEYS.index(key) if key in FKEYS else DIGITS.index(key))
-    nodes = list(keyed(state))
-    if k < len(nodes):
-        opening(state, nodes[k])
-
-
-def _paged(state, key, _now):
-    """PGUP PGDN: the keys on the twelve before or after."""
-    state['page'] = max(0, state['page'] + (1 if key == 'pagedown' else -1))
-
-
-def _upped(state, _key, _now):
-    """BKSP: the node open closed, the one above it open - in the applications up a subtree to the tree, then
-    the branch above."""
-    tree, focus = state['tree'], state['focus']
-    if state['find'] is None and focus >= 0:
-        focused(state, -1 if _apping(state) and apps.anchor(tree, focus) == focus else tree.up[focus])
-    elif _apping(state) and state['app'] is not None and state['find'] is None:
-        opening(state, apps.clades(tree)['up'][state['app']] or 0)
-
-
-def _middled(state, _key, _now):
-    """ENTER: the child nearest the viewport opened (`panel.middle`) - in the mirror the node lit."""
-    v, fell = state['view'], state['fell']
-    mid = None if v is None else mirror.middle(placed(state), fell, v, state['art'][0]) if state['mirror'] \
-        else panel.middle(fell, v, set(context(state)))
-    if mid is not None:
-        opening(state, mid)
-
-
-def _turned(state, key, _now):
-    """The arrows: the tree turned and tipped a step."""
-    turned(state, {'left': -1, 'right': 1}.get(key, 0) * KEY_DEG[0] / DRAG_DEG[0],
-           {'up': -1, 'down': 1}.get(key, 0) * KEY_DEG[1] / DRAG_DEG[1])
-
-
-def _homed(state, _key, _now):
-    """HOME: the view turned back - the mirror's to face it -, the node open framed."""
-    home = scene.camera(0.0, 0.0) if state['mirror'] else scene.camera()
-    state['cam']['yaw'], state['cam']['pitch'] = home['yaw'], home['pitch']
-    state['goal']['target'], state['goal']['distance'] = frame(state, state['focus'])
-
-
-def _finding(state, _key, _now):
-    """/: a word to find, typed."""
-    state['find'], state['typing'], state['page'] = '', True, 0
-
-
-def _web(state, _key, _now):
-    """W: the same atlas as a page (tools/dev/atlas.py --html), opened in the browser."""
-    path = atlas.page(state['tree'])
-    webbrowser.open('file:///' + path.replace('\\', '/'))
-    state['said'] = 'page: ' + panel.fit(path, 30, tail=True)
-
-
-#: The page's keys, rows of the terminal's one table (`terminal.ui.bindings`).
-ROWS = (
-    ('ATLAS', 'F1-F12', 'the node whose name carries the key opened, 1 to 9 and 0 the same',
-     (('F1-F12', 'OPEN'),), dict.fromkeys(FKEYS + DIGITS, _keyed)),
-    ('ATLAS', 'PGUP PGDN', 'the keys on the next twelve or the last', (('PGDN', 'MORE'),),
-     dict.fromkeys(('pageup', 'pagedown'), _paged)),
-    ('ATLAS', 'BKSP', 'the node open closed, the one above it open', (('BKSP', 'UP'),),
-     dict.fromkeys(('\x08', '\x7f'), _upped)),
-    ('ATLAS', 'ENTER', 'the child nearest the viewport opened; a click the node under it',
-     (('ENTER', 'NEAREST'),), dict.fromkeys(ENTER_KEYS, _middled)),
-    ('ATLAS', 'ARROWS', 'the tree turned and tipped; a left drag the same, a right drag moves it, the '
-     'wheel brings it near', (), dict.fromkeys(('left', 'right', 'up', 'down'), _turned)),
-    ('ATLAS', '+ -', 'nearer, farther', (), {'+': lambda s, _k, _n: zoomed(s, ZOOM_KEY),
-                                           '=': lambda s, _k, _n: zoomed(s, ZOOM_KEY),
-                                           '-': lambda s, _k, _n: zoomed(s, 1.0 / ZOOM_KEY)}),
-    ('ATLAS', 'HOME', 'the view turned back, the node open framed', (), {'home': _homed}),
-    ('ATLAS', 'O', 'the tree orbits, or stops', (('O', 'ORBIT'),),
-     bindings.cased('o', lambda s, _k, _n: s.update(orbit=not s['orbit']))),
-    ('ATLAS', 'D', "a system's dataflow - the page or branch chosen, the robot's where none is -, laid out "
-     'the way it goes; D again the next system', (('D', 'DATAFLOW'),), bindings.cased('d', _flowed)),
-    ('ATLAS', 'M', 'the dataflow, and back to the tree', (), bindings.cased('m', _mirrored)),
-    ('ATLAS', 'A', "the applications' tree at the trunk, a page's folders lit; at it the layers and back",
-     (('A', 'APPS'),), bindings.cased('a', _apps)),
-    ('ATLAS', '/', 'a word found in every name, signature, brief and text; its hits on the keys',
-     (('/', 'FIND'),), {'/': _finding}),
-    ('ATLAS', 'W', 'the same atlas as a page, in the browser', (('W', 'WEB'),), bindings.cased('w', _web)),
-)
+turned, moved, zoomed, wheeled = _keys.turned, _keys.moved, _keys.zoomed, _keys.wheeled
+mouse, clicked = _keys.mouse, _keys.clicked
+_keyed, _paged, _upped, _middled = _keys._keyed, _keys._paged, _keys._upped, _keys._middled
+_turned, _homed, _finding, _web = _keys._turned, _keys._homed, _keys._finding, _keys._web
+ROWS = _keys.rows_for(FKEYS, DIGITS, ZOOM_KEY, _flowed, _mirrored, _apps)
 PAD = bindings.page(ROWS, take=panel.typed)
 
 

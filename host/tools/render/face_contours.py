@@ -4,10 +4,11 @@ import json
 import math
 import os
 import pathlib
-import re
 import struct
 import zlib
 from typing import Any
+
+from tools.render import face_calibration as fcal
 
 LOOP_NAMES = (
     'TIARA_LOOP', 'DIAMOND_LOOP', 'BROW_L_LOOP', 'BROW_R_LOOP', 'NOSE_LOOP',
@@ -16,48 +17,9 @@ LOOP_NAMES = (
     'PROF_TEMPLE_LOOP', 'PROF_JAW_FRONT_LOOP', 'PROF_JAW_REAR_LOOP',
 )
 
-CONTOURS_PACKED = (
-    'eNo1lH9MG+cZxx+f78535x8cxgZjzAAXjAkpYVlTpVmgCZMY2zKFVVmbKZMWrVPFpKglUhZVqrZeFPWftX90UaVVVaZt'
-    'Ujs1UjRlWlYlbGosOhqaAHEokIM4xjGOwfYZjH34fvrevSyqTp/3uefuvff5vrrv+/DwAxAYxwVilDhJj7nH/eNt49Gx'
-    'b58+eHJwdGj4+cgBbm/xULov5UipYiG+eTMX25qu3Ffj2owxY8bMO2pGerSWWhJeRQNIVu4ZU6oAcAFlAYe3YYq5R8ks'
-    'fvkFpPY8as347jAxcoacoeKO+8y0O1Z/synuFf0pJqWl54tfcguRu8N3Rj8/OXl6euzeuDj+eLwwVjmp94Eg0j+3n0cB'
-    'bvBoS5gmuIaRn7b2sCEIGK7EgXLdzE/KHuFv6AIU+CItm4p5G2p2mszYJKMkF9a3s+Lso+mZf+eXy9tboufrwGrLE0++'
-    '5Un9uqVzljPHWSP/6gHhU+YSKXwOTmDIdkwTHHUJ1+AF2N841Njs5jh/V/g3ZHBu9Oqv8/WSTXgJLaIiyqizZtxVgimX'
-    'iEeJuey72JpDRV3eWrtrKavzhQcgCVW4bHk3cYl3qY9Irxfnv7KBr9Cz2mexawfk+iKds11cuyxJaglEeUouQVyeJTNM'
-    'cbdKL0gov3X1j3PXyGz4Xf9DrtpcGcrvz2Ntt9FRuQkYE8s1sfIdNAoC7Win1+wZImUvR8tdcle5S+1SI9+gfXMfocJk'
-    'x//pIMN6ROvWo5huLapHhVa4AO7WwPOeti57h72d6LB3EB1WR60d01XzPA7cca/hSW8jXdREfVlbxnFZXyGT1Cq5SiV3'
-    'UVfw9VBd0R4+jU8pP5QxZTFVy1gnQPir4xOaY3yhxj0N7jOZEPAmpdEEq/F4Ow57zw4PlNaAePWNIuUE18aJUqfSO8Uu'
-    'uhN8vF3sTDyXGDHqgGeYnIW/rQ35z/pOUayHPEYyZD/TTo6SDESZNldTcE/gAOWreoQF6yIsuGVY4EWywGxohCjshwFk'
-    '3hdE9AqCB6QK0i6UWvcnvqTGmRQZl+Udm0orT4QUOofMVOZ9LPwMPU1nxs12/Ow9UFpUfQfJrt2aaj/P171KMeAjn9KD'
-    'V74C5j5c5wsgohuOgiqaCyUsoYLV/BZVy5QUuBtccuWYxyCSKnlttyaO19nyKeOsNFTg7SHIEYwKJWM7cSMxIybiqURp'
-    'sTKlKIulxMZVkKmdNxp4psFGOXjocTpqDMkD66AtnJMhOBNqqDQu+TKc+gsQRp29NI/cFNsMz5AMPqMTYDJwBPNDLHYE'
-    'cw4TxvlbSqBSrxAWrROWp0xY/nRQr6sSljsdtLhLr1t08pli8JZNlxKf6no1m88ait3QkVEl9K2CcgOWTVX9p5pCnwxl'
-    'O6Uj/w0mm4wQ+FQXtFVqtXV7rvZEmZjISItbuLGYO4q1zG36/1G3RpQZfYAcC/jB5+p1OYEz6Cqne7ODt+gyW7UMSsG7'
-    'WCSO0BRrUSxHewaPeoMcTXMctkiv7JP9MLYxYDI04alr9R/nvFb3DiuSKWaxPuObGH7C5uzrtZq9ze0CHxOCJioYPnK4'
-    '0zcURKfUdvXHeOPdysiWn6ANTrfZKYPNB6tBnU6c1H23UDGbfGTply5Z1XTWqlQtfRvHQtmyyrpl6YpV2VI24B1ThSQ2'
-    '0XuYG5jPcB4zd9viMMLpI3bdbfC2wyDwjnPOXafvhah60BQ+hgQ6vv5s0YmESbiC2o6RIeEPqNmWfC0T3fSkw/MRbOCX'
-    '0HmIzeTV2coCaHajlgGVlEAC1cyAYddqCzDrzjOx5/DE32Nvza+kk5vljJj8CC+1bpGZtut48VfAaXu24XgzLtkJB8ko'
-    'sxd2LcOYPhDO0x+4V50pLuEivo/CMNzjiDDdDsEEgG4tovZoMIGSxM2EnKqu7nSDcJatd4Rhex8EWOeP3L31Id/wcL/r'
-    'W1aJu++epbLh2OGEb7LRcJC8SSZALs3AdTkuxzZ2W+U2MjTqceeNzplooj91fO27CrvYD8I7ZL0jAvXdthaX60V2n7vR'
-    'Gw1wRGc0FI0eY1tQnUbF1Q86ReZjUmVMZhmhnKEl9ViiJIviZlYq7RgqqZopEEuk2QktSt/cQfE7hajahigNpO1VuxYC'
-    'oY8+Zw/fHpk9PTe+9GZWEKCM8ECDcAF8u0MU3nzhre/9bKB5j94njKGvQXgdxeF+41f6nyf/8uWHmffND70xRtwUxtEI'
-    'En6HXsZtWhhwfuUIM4N9YW97iG0gQ+RpbLF25jATcHf37x085O9FTelD+eEFK6c8RilpLp+RJTVfTeez1ZSakrKbC1Ky'
-    'uiGvb4ulRcW11JgOzuOfxKPwUhsIy2yzoxu92Or1vNzn9UQ4r6evkQyv9E28Nn1i4pfVxnx4aTBNzn+2MpmfK28m/vPg'
-    'CiTY3PDfPXleCq9Elv4Hy5PLRQ=='
-)
-
-PANEL_HOLES_PX: dict[str, tuple[tuple[float, ...], ...]] = {
-    'TIARA_LOOP': ((368.8, 186.2, 6.83, 5.97, -0.333, 1), (536.1, 185.4, 6.99, 5.33, 0.591, 1), (705.5, 277.8, 6.49, 3.14, 1.124, 1), (198.8, 277.7, 6.99, 3.32, -1.045, 1),),
-    'DIAMOND_LOOP': ((451.8, 238.8, 10.15, 9.91, -0.487, 1), (451.9, 344.7, 11.49, 11.17, 0.207, 1),),
-    'BROW_R_LOOP': ((189.1, 365.2, 11.52, 4.89, -1.405, 1), (384.1, 403.3, 13.03, 12.90, -0.764, 1),),
-    'BROW_L_LOOP': ((714.2, 366.9, 10.43, 4.45, 1.400, 1), (519.4, 403.2, 13.11, 12.68, -1.324, 1),),
-    'NOSE_LOOP': ((451.3, 426.3, 13.79, 13.69, 0.372, 1), (411.1, 634.5, 11.00, 6.66, -1.182, 1), (420.7, 675.5, 11.33, 6.38, 0.083, 1), (478.9, 674.9, 9.41, 5.68, -0.112, 1), (449.4, 681.1, 4.54, 3.93, -1.187, 0),),
-    'ICHEEK_R_LOOP': ((354.8, 582.4, 9.48, 9.03, 0.983, 1), (311.9, 658.0, 14.44, 11.95, 1.224, 1),),
-    'ICHEEK_L_LOOP': ((542.8, 582.1, 9.47, 8.64, 0.974, 1), (588.4, 657.7, 14.77, 11.77, -1.048, 1),),
-    'OCHEEK_R_LOOP': ((178.1, 431.4, 9.15, 3.91, 1.446, 1), (176.2, 582.1, 8.15, 3.70, 1.436, 1),),
-    'OCHEEK_L_LOOP': ((724.6, 433.1, 9.15, 4.05, -1.323, 1), (726.0, 582.5, 8.15, 3.63, -1.421, 1),),
-    'CHIN_LOOP': ((408.2, 903.9, 10.35, 8.00, 0.665, 1), (489.0, 904.2, 9.50, 7.37, -0.664, 1),),
-}
+_CAL_INIT = fcal.load_calibration()
+CONTOURS_PACKED: str = _CAL_INIT['contours_packed']
+PANEL_HOLES_PX: dict[str, tuple[tuple[float, ...], ...]] = _CAL_INIT['panel_holes_px']
 
 def eval_nose_z_mm(x_mm, y_mm, zr, dz=0.0, tip_dz=0.0):
     """Evaluate C2-smooth compact mecha nose `Z(X, Y)` locked to dorsal `zr`."""
@@ -316,20 +278,13 @@ def extract_reference_contours_and_holes(ref_dir):
 
 
 def bake_contours_into_source(loops_dict, holes_dict=None):
-    """Write `CONTOURS_PACKED` and `PANEL_HOLES_PX` into `face_contours.py`."""
+    """Persist converged `CONTOURS_PACKED` and `PANEL_HOLES_PX` into `face_calibration.json`."""
     global CONTOURS_PACKED, PANEL_HOLES_PX
     cur = {nm: (loops_dict[nm] if nm in loops_dict else active_loop(nm)) for nm in LOOP_NAMES}
     packed = pack_contours_hex(cur)
-    cp_txt = 'CONTOURS_PACKED = (\n' + '\n'.join(f"    '{packed[i:i + 92]}'" for i in range(0, len(packed), 92)) + '\n)'
-    p = pathlib.Path(__file__)
-    src = re.sub(r"CONTOURS_PACKED\s*=\s*(?:''|\(\n(?:\s+'[^']*'\n)+\))", cp_txt, p.read_text(encoding='utf-8'), count=1)
+    fcal.update_calibration(contours_packed=packed, panel_holes_px=holes_dict if holes_dict else None)
     if holes_dict:
-        hl = ['PANEL_HOLES_PX: dict[str, tuple[tuple[float, ...], ...]] = {'] + [
-            f"    '{k}': ({', '.join(f'({h[0]:.1f}, {h[1]:.1f}, {h[2]:.2f}, {h[3]:.2f}, {h[4]:.3f}, {h[5]:.0f})' for h in vs)},),"
-            for k, vs in holes_dict.items()] + ['}']
-        src = re.sub(r'PANEL_HOLES_PX:\s*dict\[[^\n]+\n(?:\s+[^\n]+\n)*\}', '\n'.join(hl), src, count=1)
-        PANEL_HOLES_PX = dict(holes_dict)
-    p.write_text(src, encoding='utf-8', newline='\n')
+        PANEL_HOLES_PX = {k: tuple(tuple(h) for h in vs) for k, vs in holes_dict.items()}
     CONTOURS_PACKED = packed
     _UNPACK_CACHE[:] = [None, None]
     _ENV_CACHE[:] = [None, None]

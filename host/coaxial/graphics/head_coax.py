@@ -15,7 +15,7 @@ def _sig():
     h = hashlib.sha256()
     paths = [os.path.abspath(__file__)] + [
         os.path.join(render_dir, name) for name in sorted(os.listdir(render_dir))
-        if name.startswith('face_') and name.endswith('.py')]
+        if name.startswith('face_') and name.endswith(('.py', '.json'))]
     for path in paths:
         if os.path.isfile(path):
             h.update(os.path.basename(path).encode('utf-8'))

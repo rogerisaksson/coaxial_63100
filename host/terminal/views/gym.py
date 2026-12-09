@@ -13,18 +13,16 @@ the gym's text (`sprung.entries`), the other text (`sprung.GYMS`) read anew each
 stepped through, shoves sent along the view, and LATENT shows each mode, its reading, and its spring.
 """
 import math
-import time
 
 from rich.text import Text
 
 from coaxial.draw import gauges
 from coaxial.graphics import balloons, gynoid
-from machine.way import errand, tour
+from machine.way import errand
 from machine.eyes import sight
 from machine.process import sprung
 from terminal.ui.stage import hud
-from terminal.ui.taskbar import HELP_S, slid
-from terminal.views import fkeys, scanner, viewpoint
+from terminal.views import fkeys, gym_chat as _chat, scanner, viewpoint
 
 #: A digit says the gym's entry of its place: 1 the first, 0 the tenth.
 DIGITS = '1234567890'
@@ -305,127 +303,9 @@ def toggle_tour(state):
     state['chat_rows'] = rows[-24:]
 
 
-def warm(state):
-    """The page's model looked up and loaded off the page's thread (`gynoid.warm`), its name in
-    `state['model']`; none here, nothing."""
-    import threading
-    threading.Thread(target=_warmed, args=(state,), daemon=True).start()
-
-
-def _warmed(state):
-    from coaxial_ollama import gynoid
-    from coaxial_ollama.client import OllamaError
-    name = state['model'] = state.get('model') or gynoid.model()
-    if name:
-        try:
-            gynoid.warm(name)
-        except (OllamaError, OSError):
-            pass
-
-
-def release(state):
-    """The page's model's memory handed back as the page closes (`gynoid.release`); none asked, nothing."""
-    from coaxial_ollama import gynoid
-    from coaxial_ollama.client import OllamaError
-    if state.get('model'):
-        try:
-            gynoid.release(state['model'])
-        except (OllamaError, OSError):
-            pass
-
-
-def open_prompt(state):
-    """The LLM prompt bar for the robot opened, held motion keys released, the page's
-    model warmed while the prompt is typed."""
-    if state.get('model'):
-        warm(state)
-    state['llm_prompt'] = {'open': True, 'text': ''}
-    pad = state.get('pad')
-    if isinstance(pad, dict):
-        pad['keys'] = dict.fromkeys(pad.get('keys') or ('w', 's', 'a', 'd', 'q', 'e', 'shift'), False)
-        pad['last_seen'] = {}
-        if pad.get('setpoint') not in (None, (0.0, 0.0, 0.0)) and state.get('body') is not None:
-            pad['setpoint'] = (0.0, 0.0, 0.0)
-            state['body'].send(twist=(0.0, 0.0, 0.0))
-
-
-def submit_prompt(state, text=None):
-    """A prompt said: the local model asked on a thread of its own when one is here
-    (`coaxial_ollama.gynoid`, any language), its plan dispatched on the page's thread as it
-    lands (`drain_plan`); none here, the keyword rules (`tour.compile_prompt`)."""
-    import threading
-    from coaxial_ollama import gynoid
-    q = (text if text is not None else (state.get('llm_prompt') or {}).get('text', '')).strip()
-    state['llm_prompt'] = {'open': False, 'text': ''}
-    if not q:
-        return None
-    state['llm_prompt_last'] = q
-    rows: list = list(state.get('chat_rows') or ())
-    rows.append(('value', '> ' + q))
-    name = state['model'] = gynoid.model()
-    if name:
-        state['chat_rows'] = (rows + [('label', '  thinking (%s) ...' % name)])[-24:]
-        state['asking'] = threading.Thread(target=_asked, args=(state, q, name), daemon=True)
-        state['asking'].start()
-        return None
-    state['chat_rows'] = rows[-24:]
-    return _dispatch(state, tour.compile_prompt(q, state.get('now')))
-
-
-def _asked(state, q, name):
-    """The model's plan of `q` into `state['plan_ready']`; the model failing, the keyword rules'."""
-    from coaxial_ollama import gynoid
-    from coaxial_ollama.client import OllamaError
-    now = state.get('now') or {}
-    try:
-        plan = gynoid.plan(q, now.get('doing', 'rest'), name)
-    except (OllamaError, OSError, ValueError, RuntimeError):
-        plan = tour.compile_prompt(q, now)
-    state['plan_ready'] = plan
-
-
-def drain_plan(state):
-    """A plan the model has landed, dispatched on the page's thread; None with none."""
-    plan = state.pop('plan_ready', None)
-    return None if plan is None else _dispatch(state, plan)
-
-
-def _dispatch(state, plan):
-    """A plan into the robot's body and the chat: the tour begun, else each command sent."""
-    rows: list = list(state.get('chat_rows') or ())
-    if plan.get('tour'):
-        tr = state['tour'] = tour.HouseTour(loop=True)
-        entry = (plan['thought'], tr.last_cmd)
-        state['llm_last'] = entry
-        state['llm_feed'] = (state.get('llm_feed', []) + [entry])[-8:]
-        rows.extend([('label', '  cmd: ' + tr.last_cmd), (None, plan['thought'])])
-        state['chat_rows'] = rows[-24:]
-        return plan
-    cancel_tour(state)
-    pad = state.get('pad')
-    if isinstance(pad, dict):
-        pad['keys'] = dict.fromkeys(pad.get('keys') or ('w', 's', 'a', 'd', 'q', 'e', 'shift'), False)
-        pad['last_seen'], pad['setpoint'] = {}, (0.0, 0.0, 0.0)
-    for cmd in plan.get('cmds', ()):
-        cm = tour.format_cmd(cmd, None)
-        entry = (plan['thought'], cm)
-        state['llm_last'] = entry
-        state['llm_feed'] = (state.get('llm_feed', []) + [entry])[-8:]
-        rows.append(('label', '  cmd: ' + cm))
-        if state.get('body') is not None:
-            state['body'].send(**cmd)
-    rows.append((None, plan['thought']))
-    state['chat_rows'] = rows[-24:]
-    return plan
-
-
-def refused_told(state, now):
-    """A refusal into the chat pane, once per reason: the say's answer lives where the prompt was
-    typed - on the status row alone, 25 characters, 'lay on floor' looked like nothing happening."""
-    why = (now or {}).get('refused')
-    if why and why != state.get('refused_shown'):
-        state['refused_shown'] = why
-        state['chat_rows'] = (list(state.get('chat_rows') or ()) + [('label', 'REFUSED: %s' % why)])[-24:]
+warm, _warmed, release = _chat.warm, _chat._warmed, _chat.release
+open_prompt, submit_prompt, _asked = _chat.open_prompt, _chat.submit_prompt, _chat._asked
+drain_plan, _dispatch, refused_told = _chat.drain_plan, _chat._dispatch, _chat.refused_told
 
 
 def status(now):
@@ -473,47 +353,5 @@ def boxes(now, tour=None):
             hud('SAY  ' + gym_name.upper(), say_rows)]
 
 
-#: The robot's chat's lines, its prompt's among them; its braille's steps a second.
-CHAT_ROWS, SPIN_HZ = 4, 8.0
-CHAT_GREETING = ('name', 'GYNOID LLM AGENT - press / to prompt, H for autonomous house tour')
-
-
-def drawer(state, now):
-    """The rows the robot's chat takes under the viewport at the clock `now`: CHAT_ROWS and its frame as
-    much as is up, slid as ?'s help (`taskbar.slid`) - up while its prompt is open and HELP_S
-    after its last line, the greeting's as the page opens."""
-    held = state.setdefault('drawer', {'up': 0.0, 'framed': now, 'last': None, 'said': now})
-    last = (state.get('chat_rows') or [None])[-1]
-    if last is not held['last']:
-        held['last'], held['said'] = last, now
-    wanted = bool((state.get('llm_prompt') or {}).get('open')) or now - held['said'] < HELP_S
-    held['rows'] = round(slid(held, wanted, now) * (CHAT_ROWS + 2))
-    return held['rows']
-
-
-def chat_box(state, width=80):
-    """The robot's chat's transcript and prompt, its lead a braille turning (`recorder.SPIN`)."""
-    from terminal.ui.recorder import SPIN
-    rows: list = list(state.get('chat_rows') or (CHAT_GREETING,))
-    tail = rows[-(CHAT_ROWS - 1):]
-    while len(tail) < CHAT_ROWS - 1:
-        tail.insert(0, ('label', ''))
-    body = Text(no_wrap=True, overflow='ellipsis')
-    room = max(20, width - 4)
-    for i, (style, line) in enumerate(tail):
-        if i:
-            body.append('\n')
-        body.append(str(line)[:room], style=style or 'value')
-    lp = state.get('llm_prompt') or {}
-    open_p, entry = bool(lp.get('open')), str(lp.get('text', ''))
-    blink = int(time.monotonic() * 2.0) % 2 == 0
-    lead = SPIN[int(time.monotonic() * SPIN_HZ) % len(SPIN)]
-    body.append('\n')
-    body.append('  %s ' % lead, style='value')
-    if open_p or entry:
-        body.append(entry[:max(1, room - 6)], style='value')
-        body.append('_' if (open_p and blink) else ' ', style='value')
-    else:
-        body.append('press / to talk to the robot (e.g. "lie on the bed", "sit in the chair", "tour")'[:max(1, room - 5)],
-                    style='label')
-    return hud('GYNOID CHAT  LLM / AGENT', [body])
+CHAT_ROWS, SPIN_HZ, CHAT_GREETING = _chat.CHAT_ROWS, _chat.SPIN_HZ, _chat.CHAT_GREETING
+drawer, chat_box = _chat.drawer, _chat.chat_box

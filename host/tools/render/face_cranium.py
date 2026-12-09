@@ -9,27 +9,14 @@ from typing import Any
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.render import csg, face_contours as fcon, face_hull as fhull, face_ray as fr, face_vault as fv  # noqa: E402
+from tools.render import csg, face_calibration as fcal, face_contours as fcon, face_hull as fhull, face_ray as fr, face_vault as fv  # noqa: E402
 from tools.render.face_honeycomb import (
     AMBER_DARK, BAFFLE_DARK, BOLT_RIM, CRANIUM_DARK, CRANIUM_RIM, FRAME_VOID,
     HEX_DARK, TITANIUM, curved_honeycomb_bay, curved_poly_plate, mirror_x, np_mod, place_screw, socket_bolt,
     standard_torx_screw, throat_bellows_hoses, turn_tris, rot,
 )
 
-TUNING = {
-    'crown_top': 88.4500, 'rx_scale': 1.0920, 'zf_scale': 1.0511, 'zb_scale': 0.9960,
-    'diam_z0': 0.0000, 'diam_sx': 0.1400, 'diam_sy': 0.0400, 'wing_zi': 0.0000,
-    'wing_zo': 0.1255, 'wing_sx': 1.4650, 'brow_zm': 0.0000, 'brow_zt': 0.2550,
-    'brow_sx': 1.4500, 'icheek_z0': 78.4000, 'icheek_sx': 1.0250, 'ocheek_z0': 94.6000,
-    'ocheek_sx': 1.5180, 'nose_dz': -0.7257, 'nose_wx': 1.0000, 'nose_tip': 0.0177,
-    'oled_z0': 0.3083, 'oled_sx': 1.1425, 'oled_sy': 1.4747, 'chin_z0': 0.7116,
-    'chin_sx': 0.5500, 'chin_sy': 0.0000, 'jaw_f_x0': 14.2000, 'jaw_f_sy': 0.4139,
-    'jaw_f_sz': 0.5047, 'jaw_r_x0': 5.8000, 'jaw_r_sy': 0.4840, 'jaw_r_sz': 0.4358,
-    'temp_xa': 63.8000, 'temp_xp': 66.8000, 'crown_off': -0.8799, 'occ_off': -0.7176,
-    'ear_phi': 1.8600, 'ear_y': -12.3800, 'ear_inset': -4.8500, 'ear_r': 20.5000,
-    'spine_dz': 0.7078, 'blade_r': 37.6543, 'bust_rx': 1.0565, 'cam_f_dy': 0.0000,
-    'cam_s_dz': -0.1600, 'cam_p_dx': 0.0000, 'cam_b_dy': -1.2000,
-}
+TUNING: dict[str, float] = fcal.load_calibration()['tuning']
 
 _CFG_CACHE: list[Any] = ['', TUNING]
 _PANEL_CACHES: list[dict[Any, Any]] = []

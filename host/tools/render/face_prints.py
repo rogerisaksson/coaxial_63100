@@ -4,7 +4,6 @@ import argparse
 import json
 import os
 import pathlib
-import re
 import struct
 import sys
 
@@ -13,7 +12,7 @@ if __package__ in (None, ''):
 
 import numpy as np  # noqa: E402
 
-from tools.render import csg, face_built, face_cranium as fc, face_honeycomb as fh, face_laid as fl  # noqa: E402
+from tools.render import csg, face_built, face_calibration as fcal, face_cranium as fc, face_honeycomb as fh, face_laid as fl  # noqa: E402
 from tools.render import face_print_opt as fpo, prints as pr, solids  # noqa: E402
 
 PLATE_M, TALL_M, CORNER_M, AIR_M = pr.PLATE_M, pr.TALL_M, pr.CORNER_M, pr.AIR_M
@@ -21,13 +20,10 @@ write_3mf = fpo.write_3mf
 
 
 def _bake_tuning_into_source(best):
-    """Update `TUNING` in `face_cranium.py` cleanly when `--converge` finds improved parameters."""
-    p, ks = pathlib.Path(fc.__file__), list(fc.TUNING)
-    src = p.read_text(encoding='utf-8')
-    rows = ['    ' + ' '.join(f"'{k}': {best[k]:.4f}," for k in ks[i:i + 4]) for i in range(0, len(ks), 4)]
-    new_src = re.sub(r'TUNING\s*=\s*\{[^}]+\}', '\n'.join(['TUNING = {', *rows, '}']), src, count=1)
-    p.write_text(new_src, encoding='utf-8', newline='\n')
+    """Persist converged `TUNING` into `face_calibration.json` and update `face_cranium.TUNING`."""
+    fcal.update_calibration(tuning=best)
     fc.TUNING.update(best)
+    fc._CFG_CACHE[:] = ['', fc.TUNING]
 
 
 def assembled_panels(screw_free=True):
