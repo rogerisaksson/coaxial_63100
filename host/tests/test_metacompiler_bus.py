@@ -245,7 +245,7 @@ def test_physical_five_bus_routing_and_stub_topology(r):
                     'dist_pred = float((lk["stub_r"][dist] + lk["r_in"][dist]) * lk["i_in"][dist])\n'
                     'cab_pred = float(lk["seg_r"] @ (lk["i_seg"] ** 2) + lk["stub_r"] @ (lk["i_in"] ** 2))\n'
                     'driven_stubs = [dc["stub_m"][i] for ch in dc["chains"] for i in ch]\n'
-                    'j_head, j_sh, j_kn = (figure.JOINTS.index(k) for k in ("head", "left_shoulder", "left_knee"))\n'
+                    'j_head, j_nk, j_kn = (figure.JOINTS.index(k) for k in ("head", "neck", "left_knee"))\n'
                     'print(json.dumps({"dc_limbs": dc["limb_m"], "pack_feed_m": dc["pack_feed_m"], "total_m": dc["total_m"],\n'
                     '    "rs_m": {k: v["length_m"] for k, v in rs.items()}, "rs_stub_m": cables.RS485_STUB_M,\n'
                     '    "rs_ok": [rs_ok["gamma_stub"], rs_ok["v_eye_nom"], rs_ok["z_eff_ohm"]],\n'
@@ -254,7 +254,7 @@ def test_physical_five_bus_routing_and_stub_topology(r):
                     '    "prox": [float(lk["i_seg"][prox]), float(lk["i_in"][prox]), prox_drop, prox_pred],\n'
                     '    "dist": [float(lk["i_in"][dist]), dist_drop, dist_pred, float(lk["stub_r"][dist]), float(lk["r_in"][dist])],\n'
                     '    "cab_err": abs(float(lk["cable_w"]) - cab_pred),\n'
-                    '    "phase_m": [dc["phase_m"][j_head], dc["phase_m"][j_sh], dc["phase_m"][j_kn], cables.COAX_PHASE_M]}))')
+                    '    "phase_m": [dc["phase_m"][j_head], dc["phase_m"][j_nk], dc["phase_m"][j_kn], cables.COAX_PHASE_M]}))')
     dm, rm = got['dc_limbs'], got['rs_m']
     r.check('5 routed DC and RS-485 buses have distinct symmetric leg/arm/axis lengths matching the ~4.9 m harness',
             len(dm) == 5 and len(rm) == 5 and abs(dm['left_leg'] - dm['right_leg']) < 1e-9
@@ -272,7 +272,8 @@ def test_physical_five_bus_routing_and_stub_topology(r):
             and got['prox'][2] < 0.005 and abs(got['dist'][1] - got['dist'][2]) < 1e-6
             and got['dist'][3] > 0.35 * (got['dist'][3] + got['dist'][4]) and got['cab_err'] < 1e-9,
             (got['dc_stub_range'], got['prox'], got['dist'], got['cab_err']))
-    r.check('routed remote phase leads exceed coaxial motor pigtails (head > shoulder > coaxial)',
+    r.check("routed remote phase leads exceed coaxial motor pigtails (head > neck > coaxial): the study's boards"
+            " bayed off their units are its neck's and head's, its shoulders' ride their units",
             got['phase_m'][0] > got['phase_m'][1] > got['phase_m'][2] == got['phase_m'][3] > 0.02, got['phase_m'])
 
 

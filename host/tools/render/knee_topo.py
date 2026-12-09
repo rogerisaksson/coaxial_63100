@@ -64,7 +64,9 @@ def grid(lo, hi, h, keep):
     if hasattr(mesh, 'remove_unused_nodes'):
         mesh = mesh.remove_unused_nodes()
     cells = np.floor((mesh.p[:, mesh.t].mean(axis=1).T - np.asarray(lo)) / h).astype(int)
-    return mesh, Basis(mesh, ElementVector(ElementHex1())), cells
+    # One quadrature point: the basis is read for its numbering alone - the stiffness is the unit cube's (`unit`) -,
+    # and its default 64 points an element held 143 kB an element (54 030 voxels: 7.7 GB).
+    return mesh, Basis(mesh, ElementVector(ElementHex1()), intorder=1), cells
 
 
 def neighbours(cells, reach):
@@ -231,48 +233,6 @@ def _cone_phi(phi, j0, slope=1.0):
     return out
 
 
-def _project_45(p, tris, max_deg=44.5, iters=220):
-    """Project vertices in `p` so non-bed downward faces slope <= `max_deg` off vertical while `y = 0` stays flat."""
-    import numpy as np
-    v = p.copy()
-    v[:, 1] -= float(v[:, 1].min())
-    bed_v = v[:, 1] <= 0.05
-    v[bed_v, 1] = 0.0
-    sin_m, cos_m = math.sin(math.radians(max_deg)), math.cos(math.radians(max_deg))
-    cx_m, cz_m = float(v[:, 0].mean()), float(v[:, 2].mean())
-    for _ in range(iters):
-        t = v[tris]
-        cr = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
-        area2 = np.linalg.norm(cr, axis=1)
-        ny = cr[:, 1] / (area2 + 1e-30)
-        bad = (t[:, :, 1].max(axis=1) > 0.12) & (ny < -sin_m) & (area2 > 1e-10)
-        if not bad.any():
-            break
-        tb, fb = t[bad], tris[bad]
-        n_bad = cr[bad] / (area2[bad, None] + 1e-30)
-        nh = np.hypot(n_bad[:, 0], n_bad[:, 2])
-        cent = tb.mean(axis=1)[:, [0, 2]] - np.array((cx_m, cz_m))
-        cn = np.linalg.norm(cent, axis=1, keepdims=True) + 1e-12
-        uh = np.where((nh > 1e-6)[:, None], n_bad[:, [0, 2]] / (nh[:, None] + 1e-12), cent / cn)
-        n_tar = np.c_[uh[:, 0] * cos_m, np.full(len(tb), -sin_m), uh[:, 1] * cos_m]
-        imin = np.argmin(tb[:, :, 1], axis=1)
-        p0 = tb[np.arange(len(tb)), imin]
-        dv, cnt = np.zeros_like(v), np.zeros((len(v), 1))
-        for kc in range(3):
-            idx = fb[:, kc]
-            dot = np.einsum('ij,ij->i', tb[:, kc] - p0, n_tar)
-            move = (dot > 0.0) & (~bed_v[idx]) & (idx != fb[np.arange(len(tb)), imin])
-            if move.any():
-                im = idx[move]
-                np.add.at(dv, im, -0.8 * dot[move, None] * n_tar[move])
-                np.add.at(cnt, im, 1.0)
-        mv = (cnt[:, 0] > 0) & (~bed_v)
-        if not mv.any():
-            break
-        v[mv] += dv[mv] / cnt[mv]
-    return v[tris]
-
-
 def _sdf(solid, kept, h, fine=2, sigma=1.05, room=None):
     """(buttressed solid, smooth SDF `phi0`, cone-clamped SDF `phi1`) on `h / fine`-mm grid."""
     import numpy as np
@@ -288,68 +248,6 @@ def _sdf(solid, kept, h, fine=2, sigma=1.05, room=None):
     d = np.where(k_ext, np.maximum(d_raw, 0.35), d_raw)
     phi0 = np.asarray(ndimage.zoom(ndimage.gaussian_filter(d, sigma), fine, order=3), float) * float(h)
     return s_but, phi0, _cone_phi(phi0, 2 * fine)
-
-
-def surfaced(solid, kept, h, fine=2, sigma=1.05, rounds=6, room=None):
-    """(n, 3, 3) mm: a closed 2-manifold surface net on a <=45-deg self-supporting tricubic SDF of `solid`,
-    relaxed tangentially and projected onto y = 0 flat bed with every overhanging face <= 45 deg off vertical."""
-    import numpy as np
-    from scipy import ndimage
-    h = float(h)
-    if not solid.any():
-        return np.zeros((0, 3, 3))
-    step = h / fine
-    _s_but, _phi0, phi = _sdf(solid, kept, h, fine, sigma, room)
-    phi = np.minimum(phi, (((np.arange(int(phi.shape[1])) + 0.5) / fine - 2.0) * h)[None, :, None])
-    ins = phi > 0.0
-    e0, e1, e2 = ins[:-1] != ins[1:], ins[:, :-1] != ins[:, 1:], ins[:, :, :-1] != ins[:, :, 1:]
-    cell = np.zeros(np.array(phi.shape) - 1, bool)
-    for a in (0, 1):
-        for b in (0, 1):
-            cell |= e0[:, a:cell.shape[1] + a, b:cell.shape[2] + b]
-            cell |= e1[a:cell.shape[0] + a, :, b:cell.shape[2] + b]
-            cell |= e2[a:cell.shape[0] + a, b:cell.shape[1] + b, :]
-    cid, ijk = -np.ones(cell.shape, int), np.argwhere(cell)
-    if not len(ijk):
-        return np.zeros((0, 3, 3))
-    cid[cell] = np.arange(len(ijk))
-    p, parts = (ijk.astype(float) + 1.0) * step - 2.0 * h, []
-    for axis, mask in ((0, e0[:, 1:-1, 1:-1]), (1, e1[1:-1, :, 1:-1]), (2, e2[1:-1, 1:-1, :])):
-        ii, jj, kk = np.nonzero(mask)
-        if axis == 0:
-            jj, kk = jj + 1, kk + 1
-            q = np.c_[cid[ii, jj - 1, kk - 1], cid[ii, jj, kk - 1], cid[ii, jj, kk], cid[ii, jj - 1, kk]]
-        elif axis == 1:
-            ii, kk = ii + 1, kk + 1
-            q = np.c_[cid[ii - 1, jj, kk - 1], cid[ii - 1, jj, kk], cid[ii, jj, kk], cid[ii, jj, kk - 1]]
-        else:
-            ii, jj = ii + 1, jj + 1
-            q = np.c_[cid[ii - 1, jj - 1, kk], cid[ii, jj - 1, kk], cid[ii, jj, kk], cid[ii - 1, jj, kk]]
-        flip = ins[ii, jj, kk][:, None]
-        parts += [np.where(flip, q[:, [0, 1, 2]], q[:, [0, 2, 1]]), np.where(flip, q[:, [0, 2, 3]], q[:, [0, 3, 2]])]
-    tris = np.vstack(parts)
-    edges = np.vstack([tris[:, [0, 1]], tris[:, [1, 2]], tris[:, [2, 0]],
-                       tris[:, [1, 0]], tris[:, [2, 1]], tris[:, [0, 2]]])
-    deg = np.maximum(np.bincount(edges[:, 0], minlength=len(p)).astype(float)[:, None], 1.0)
-    for _ in range(rounds):
-        bed = p[:, 1] <= 0.25 * step
-        g = (p + 2.0 * h) / step - 0.5
-        grad = np.column_stack([ndimage.map_coordinates(phi, (g + 0.5 * np.eye(3)[k]).T, order=1, mode='nearest')
-                                - ndimage.map_coordinates(phi, (g - 0.5 * np.eye(3)[k]).T, order=1, mode='nearest')
-                                for k in range(3)]) / step
-        n2 = np.sum(grad * grad, axis=1, keepdims=True) + 1e-8
-        for scale in (0.48, -0.45):
-            acc = np.zeros_like(p)
-            np.add.at(acc, edges[:, 0], p[edges[:, 1]])
-            lap = acc / deg - p
-            tang = lap - (np.sum(lap * grad, axis=1, keepdims=True) / n2) * grad
-            p = p + np.where(bed[:, None], 0.30 * np.c_[lap[:, 0], np.zeros(len(p)), lap[:, 2]], scale * tang)
-        g = (p + 2.0 * h) / step - 0.5
-        val = ndimage.map_coordinates(phi, g.T, order=1, mode='nearest')
-        dp = np.clip(val[:, None] / n2, -0.5 * step, 0.5 * step) * grad
-        p = p - np.where(bed[:, None], np.c_[dp[:, 0], np.zeros(len(p)), dp[:, 2]], dp)
-        p[:, 1] = np.where(bed, 0.0, np.maximum(p[:, 1], 0.1 * step))
-    return _project_45(p, tris)
 
 
 def stl(path, mesh, solid):

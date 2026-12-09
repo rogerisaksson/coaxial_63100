@@ -1,7 +1,7 @@
-"""The pelvis's free room for the trunk's yoke, and the yoke framed in it as a stack of flat plates.
+"""The pelvis's room for the trunk's yoke, and the yoke framed in it over the hips' plates.
 
     got = trunk_room.room()        # {'room': bool [x, y, z], 'lo': (3,) m, 'h': m}, the pelvis's frame
-    lay = trunk_room.plates()      # [(name, x0, x1, outer, [hole])]: each plate's x's, its outline (y, z) m
+    lay = trunk_room.plates()      # {'keel': [(x0, x1, loops)], 'side': [...]}: each slab's x's, its outlines (y, z)
     parts = trunk_room.parts()     # {'frame <name>': [(tri, colour)]} the trunk's joint's frame, both sides
 
 What stands round the pelvis's yoke: the hips' yaw drives - band, guard, lid, a drum at each slice of its height
@@ -10,11 +10,11 @@ scenarios ask (`hip_laid.POSED`, a cell more each way) and each yaw drive's hose
 drives, yokes, cranks and rods, the cross but its pitch pin, which the yoke's eyes hold - over the trunk's travel.
 The room keeps AIR_M off all of it and no farther back than the rods' pins' seats; worked out once a build and
 kept (`roomed.kept`), as every source it reads stands.
-The yoke is a stack of flat plates printed on their faces - no overhang -, each as thick as its x's: the keel
-across the middle under the chest's rings, then a side's plate out to where the yaw drives' guards begin, its web
-plate into the band's wall, and two arms out to the rods' forks. A plate's outline is the room through all its
-x's (`roomed.outline`) round what it reaches - the keel below the joint, the plates the eyes round the pitch pin,
-the arms the pins' line -, the web plate's with the band's height out to its wall besides.
+The yoke stands on the pelvis's plates round the yaw drives' housings (`trunk_plates`), over their top: a stack
+of flat slabs printed on their faces - no overhang -, each as thick as its x's: the keel across the middle under
+the chest's rings, then a side's slabs out to the rods' forks. A slab's outline is the room over the plates
+through all its x's (`roomed.outline`) round what it reaches - the keel under the joint, the side the eyes round
+the pitch pin and the pins' line -; each print a CAD solid, its slabs stood up their x's (`cad`).
 """
 import functools
 
@@ -76,9 +76,10 @@ def _work():
 
     def fill(points, mirrored=True):                            # one pose's parts, filled, onto what is occupied
         big = roomed.Grid(lo - pad, hi + pad, H_M)
-        big.mark(points)
-        if mirrored:
-            big.mark(points * mirror)
+        for part in (points if isinstance(points, list) else [points]):     # a part at a time: no pose-wide array
+            big.mark(part)
+            if mirrored:
+                big.mark(part * mirror)
         occupied[...] |= big.closed()[cut]
     pelvis = hc.links()['pelvis']
     fill(np.concatenate([km._points(tris, step) for tris in pelvis.values() if tris]) + hip)
@@ -110,8 +111,8 @@ def _work():
     (r0, r1), (p0, p1) = tl.travel()
     for r in np.linspace(r0, r1, ROLLS):                        # the chest over the trunk's travel
         for p in np.linspace(p0, p1, PITCHES):
-            fill(np.concatenate([km._points(tris, step) for (_link, name), tris in tc.moved(float(r), float(p)).items()
-                                 if name != 'pitch pin' and tris]) + j, mirrored=False)
+            fill([km._points(tris, step) + j for (_link, name), tris in tc.moved(float(r), float(p)).items()
+                  if name != 'pitch pin' and tris], mirrored=False)
     return {'room': roomed.free(occupied, H_M, AIR_M), 'lo': grid.lo, 'h': np.array(H_M)}
 
 
@@ -122,66 +123,52 @@ def room():
 
 
 def _x(name):
-    """(x0, x1) m of a plate, the left side's: the keel's from the middle to where the room first holds the eyes
-    round the pitch pin, the side's on to where the yaw drives' guards begin, the web's into the band's wall, two
-    arms on out to the rods' forks' inner faces."""
+    """(x0, x1) m of a slab run, the left side's: the keel's from the middle to where the room first holds the eyes
+    round the pitch pin, the side's on to the rods' forks' inner faces - the outer half and the arm, which seat
+    the rods' pins, the side's outer half."""
     import numpy as np
-    from tools.render import hip_clamped as hc, hip_laid as hl, trunk_clamped as tc, trunk_laid as tl, trunk_rods as tr
+    from tools.render import trunk_clamped as tc, trunk_laid as tl, trunk_rods as tr
     got = room()
     free, lo, h = got['room'], got['lo'], float(got['h'])
-    j, hip = tl.joint()
+    j = tl.joint()[0]
     xs = lo[0] + (np.arange(free.shape[0]) + 0.5) * h
     iy, iz = int((j[1] - lo[1]) / h), int((j[2] - lo[2]) / h)
     eye = float(min(x for x, col in zip(xs, free) if x >= tc.ARM_X and col[iy, iz]))
-    guard = np.array([t for t, _c in hc.links()['pelvis']['yaw guard']], float).reshape(-1, 3)
-    edge = hip[0] - float(np.hypot(guard[:, 0], guard[:, 2]).max()) - AIR_M - h       # where the guards begin
-    wall = hip[0] - hl.stacks()['yaw']['motor'][2] - tc.WEB_IN                       # into the band's wall
     fork = tl.BALL[0] - tr.LEAN_M                                                    # the rods' forks' inner faces
-    middle = 0.5 * (wall + fork)
-    return {'keel': (0.0, eye), 'side': (eye, edge), 'web': (edge, wall), 'outer': (wall, middle),
-            'arm': (middle, fork)}[name]
+    middle = 0.5 * (eye + fork)
+    return {'keel': (0.0, eye), 'side': (eye, fork), 'outer': (middle, 0.5 * (middle + fork)),
+            'arm': (0.5 * (middle + fork), fork)}[name]
 
 
 def reach():
-    """(from, to) m across of the plates that seat a rod's pin: the outer's and the arm's, the left side's."""
+    """(from, to) m across of the slabs that seat a rod's pin: the outer's and the arm's, the left side's."""
     return _x('outer')[0], _x('arm')[1]
-
-
-def collar():
-    """(y0, y1, inner radius, outer radius) m: the collar round each yaw drive's band that the frame's side
-    stands on - from the band's foot to under its drive's leads, its bore the band's outside, out to AIR_M short
-    of the least the hip's yaw link sweeps round the band there -, the pelvis's frame."""
-    import numpy as np
-    from tools.render import hip_clamped as hc, knee_mount as km, trunk_laid as tl
-    hip, pelvis = tl.joint()[1], hc.links()['pelvis']
-    leads = np.array([t for t, _c in pelvis['yaw leads']], float).reshape(-1, 3)
-    still = np.array([t for t, _c in pelvis['yaw still']], float).reshape(-1, 3)
-    band = np.array([t for t, _c in pelvis['yaw band']], float).reshape(-1, 3)
-    y0, y1 = hip[1] + float(band[:, 1].min()) + 0.001, hip[1] + float(leads[:, 1].min()) - AIR_M
-    swept = np.concatenate([km._points([t for part in hc.links()['yaw'].values() for t in part], 0.002)
-                            @ hc.turn(float(w), 0.0, 0.0)[0].T for w in np.arange(*YAWED, 2.5)])
-    swept = swept[(swept[:, 1] >= y0 - hip[1]) & (swept[:, 1] <= y1 - hip[1])]
-    reach = float(np.hypot(swept[:, 0], swept[:, 2]).min()) if len(swept) else float(np.hypot(still[:, 0], still[:, 2]).max())
-    return y0, y1, float(np.hypot(band[:, 0], band[:, 2]).max()), reach - AIR_M
 
 
 @functools.lru_cache(maxsize=None)
 def plates():
     """{'keel': [(x0, x1, loops)], 'side': [(x0, x1, loops), ...]}: the yoke's two prints, their slabs - x's m
-    and [(outer (k, 2), [hole])] (y, z) m -: the keel across the middle (x from -x1 to x1), the room's through
-    all of it below the chest; the left side's (the right its mirror) a slab a voxel of the room, from the eyes
-    out to the rods' forks, each the room's there and no wider than the slab inside it - it only narrows outward
-    and prints as one on its inner face -, those over the guards' gap down onto the band's collar besides."""
+    and [(outer (k, 2), [hole])] (y, z) m -: the keel across the middle (x from -x1 to x1), the room's over the
+    pelvis's plates through all of it below the chest; the left side's (the right its mirror) a slab a voxel of
+    the room, from the eyes out to the rods' forks, each the room's there and no wider than the slab inside it -
+    it only narrows outward and prints as one on its inner face."""
     import numpy as np
-    from tools.render import trunk_laid as tl
+    from tools.render import trunk_laid as tl, trunk_plates as tp
     got = room()
-    free, lo, h = got['room'], got['lo'], float(got['h'])
+    lo, h = got['lo'], float(got['h'])
     j, ball = tl.joint()[0], tl.BALL
-    y0, y1, _r0, _r1 = collar()
-    xs, ys = (lo[k] + (np.arange(free.shape[k]) + 0.5) * h for k in (0, 1))
-    rows = ((ys >= y0) & (ys <= y1))[:, None]
-    eye, edge, wall, fork = _x('keel')[1], _x('web')[0], _x('web')[1], _x('arm')[1]
-    seeds = [(j[1], j[2]), (j[1] - 0.060, -0.040), (0.5 * (y0 + y1), -0.010), (ball[1] + j[1], ball[2])]
+    xs, ys = (lo[k] + (np.arange(got['room'].shape[k]) + 0.5) * h for k in (0, 1))
+    floor = tp.stack()[1]
+    free = got['room'] & (ys >= floor - 2.0 * h)[None, :, None]      # down past the plates: cut flush at `solid`
+    eye, fork = _x('keel')[1], _x('arm')[1]
+    ys_, zs_ = (lo[k] + (np.arange(got['room'].shape[k]) + 0.5) * h for k in (1, 2))
+
+    def deepest(section):                                # the middle of a section's widest free region
+        from scipy import ndimage
+        far = np.asarray(ndimage.distance_transform_edt(section), float)
+        k = np.unravel_index(int(np.argmax(far)), far.shape)
+        return float(ys_[k[0]]), float(zs_[k[1]])
+    seeds = [(j[1], j[2]), (ball[1] + j[1], ball[2])]
 
     def traced(section, among):
         loops = []
@@ -191,12 +178,10 @@ def plates():
                 loops.append(got_)
         return loops
     keel = free[(xs >= 0.0) & (xs <= eye)].all(axis=0)
-    out = {'keel': [(0.0, eye, traced(keel, seeds[1:2]))], 'side': []}
+    out = {'keel': [(0.0, eye, traced(keel, [deepest(keel)]))], 'side': []}
     inside, slabs = None, []
     for x in xs[(xs >= eye) & (xs <= fork)]:
         section = free[int(round((x - lo[0]) / h - 0.5))]
-        if edge <= x <= wall + 0.5 * h and inside is not None:   # down onto the collar where the slab inside is
-            section = section | (inside & rows)
         section = section if inside is None else section & inside
         if inside is not None and np.array_equal(section, inside):
             slabs[-1][1] = x + 0.5 * h
@@ -204,32 +189,44 @@ def plates():
             slabs.append([max(x - 0.5 * h, eye), x + 0.5 * h, section])
         inside = section
     slabs[-1][1] = min(slabs[-1][1], fork)
-    out['side'] = [(a, b, traced(section, seeds)) for a, b, section in slabs]
+    out['side'] = [(a, b, traced(section, seeds + [deepest(section)])) for a, b, section in slabs]
     return out
+
+
+def solid(name):
+    """The keel or the left side as a CAD solid, mm, the pelvis's frame: each slab's outlines - their corners
+    rounded - stood up its x's, the slabs one solid (`cad`), cut flush on the pelvis's plates' top."""
+    import cadquery as cq
+    from tools.render import csg, trunk_plates as tp
+    slabs = []
+    for x0, x1, loops in plates()[name]:
+        lo, hi = (-x1, x1) if name == 'keel' else (x0, x1)
+        for outer, holes in loops:
+            ring = [csg.filleted2d(outer, r=0.003)] + [csg.filleted2d(hole, r=0.002) for hole in holes]
+            work = cq.Workplane('YZ', origin=(1e3 * lo, 0.0, 0.0))
+            for loop in ring:
+                work = work.polyline([(1e3 * v, 1e3 * w) for v, w in loop]).close()
+            slabs.append(work.extrude(1e3 * (hi - lo)).val())
+    assert slabs, 'no slab of the ' + name
+    floor = 1e3 * tp.stack()[1]
+    below = cq.Solid.makeBox(400.0, 400.0, 400.0, cq.Vector(-200.0, floor - 400.0, -200.0))
+    body = (slabs[0].fuse(*slabs[1:]) if len(slabs) > 1 else slabs[0]).cut(below)     # fused once, cut once
+    return cq.Workplane('XY').add(body)
 
 
 def parts():
-    """{'frame keel', 'frame side', 'frame collar' ... : [(tri, colour)]}: the yoke's prints and the bands' collars,
-    the trunk's joint's frame - the keel across the middle, each other part the left side's and its mirror ('...
-    right') -, the faces they print on and away from chamfered."""
-    from tools.render import csg, elbow_mount as em, trunk_laid as tl
-    j, hip = tl.joint()
-    shift = (0.0, -j[1], -j[2])
+    """{'frame keel', 'frame side', 'frame plate a' ... : [(tri, colour)]}: the yoke's prints over the pelvis's
+    plates and the plates (`trunk_plates`), the trunk's joint's frame - the keel across the middle, each other the
+    left side's and its mirror ('... right')."""
+    import inspect
+    import numpy as np
+    from tools.render import cad, elbow_mount as em, trunk_laid as tl, trunk_plates as tp
+    j = tl.joint()[0]
+    shift = np.array((0.0, -j[1], -j[2]))
     out = {}
-    for name, slabs in plates().items():
-        tris = []
-        for k, (x0, x1, loops) in enumerate(slabs):
-            lo, hi = (-x1, x1) if name == 'keel' else (x0, x1)
-            ends = (0.0008 if k == 0 else 0.0, 0.0008 if k == len(slabs) - 1 else 0.0)
-            for outer, holes in loops:
-                node = csg.extrude(csg.filleted2d(outer, r=0.003), tuple(csg.filleted2d(hole, r=0.002) for hole in holes),
-                                   a=lo, b=hi, axis=0, colour=em.FRAME, chamfer_lo=ends[0], chamfer_hi=ends[1])
-                tris += [(t + shift, c) for t, c in node.tris()]
-        out['frame ' + name] = tris
-    y0, y1, r0, r1 = collar()
-    ring = csg.extrude(csg.circle2d(r1, 64, (hip[2], hip[0])), (csg.circle2d(r0, 64, (hip[2], hip[0])),),
-                       a=y0, b=y1, axis=1, colour=em.FRAME, chamfer_lo=0.0006, chamfer_hi=0.0006)
-    out['frame collar'] = [(t + shift, c) for t, c in ring.tris()]
-    for name in [n for n in out if n != 'frame keel']:
-        out[name + ' right'] = [((t * (-1.0, 1.0, 1.0))[::-1], c) for t, c in out[name]]
-    return out
+    for name in NAMES:
+        tris = cad.drawn('trunk frame ' + name, lambda name=name: solid(name), repr(plates()[name]),
+                         inspect.getsource(solid), tp.stack())
+        out['frame ' + name] = [(t + shift, em.FRAME) for t in tris]
+    out['frame side right'] = [((t * (-1.0, 1.0, 1.0))[::-1], c) for t, c in out['frame side']]
+    return {**out, **tp.parts()}

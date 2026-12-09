@@ -13,10 +13,10 @@ import sys
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.render import elbow_mount as em  # noqa: E402
 from tools.render import hip_laid as hl  # noqa: E402
 from tools.render import knee_loads as kl  # noqa: E402
 from tools.render import sized as ks  # noqa: E402
+from tools.render import sockets  # noqa: E402
 
 
 def checks():
@@ -35,7 +35,7 @@ def checks():
     reach = 1e3 * (pitch['gear'][1] + hl.arm_x() + 0.5 * hl.ARM_M) + 9.0        # the arm's middle to the tube's line
     # The knuckle between the tube and the arm, its section whole - the jog, its chin, its swell -: bent about both,
     # twisted by the swing and pulled at once. The arm's foot at the knuckle's upper screws, its pad on: one section.
-    collar = 1e-3 * kl.tube()[0] + em.COLLAR_M
+    collar = 1e-3 * kl.tube()[0] + sockets.knuckle_collar()
     whole = [(1e3 * r, 1e3 * w) for r, w in hl.jog(collar + hl.NOSE_M, collar)]
     out['knuckle'] = (ks.borne(whole, (mz + fy * reach, my), mx, fx), allow)
     row, face, pad = 1e3 * hl.KNUCKLE_AT[0][0], reach - 0.5 * thick - 9.0, 1e3 * hl.PAD_M

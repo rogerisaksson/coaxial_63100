@@ -28,6 +28,7 @@ from tools.render import knee_loads as kl  # noqa: E402
 from tools.render import knee_mount as km  # noqa: E402
 from tools.render import mounting as m  # noqa: E402
 from tools.render import neck_laid as nl  # noqa: E402
+from tools.render import primitives  # noqa: E402
 from tools.render import shoulder_laid as sl  # noqa: E402
 from tools.render import sized  # noqa: E402
 
@@ -75,15 +76,8 @@ def _crossbar_block(lay):
         bore = [(yc + bored * math.cos(a), zc + bored * math.sin(a)) for a in angs[::-1]]
         return np.c_[np.full(2 * len(angs), x), np.array(rim + bore)]
     rings = [ring_x(x) for x in sorted({-lay['side'], b0 - 0.0006, b0 - 0.0005, b1 + 0.0005, b1 + 0.007, lay['side']})]
-    out = [t for a, b in zip(rings[:-1], rings[1:]) for i in range(len(a)) for j in ((i + 1) % len(a),)
-           for t in ((np.array((a[i], a[j], b[j])), em.FRAME), (np.array((a[i], b[j], b[i])), em.FRAME))]
-    for cap, flip in ((rings[0], True), (rings[-1], False)):
-        n = len(angs)
-        for j in range(n - 1):
-            q = (cap[j], cap[j + 1], cap[2 * n - 2 - j], cap[2 * n - 1 - j])
-            out += [(np.array((q[0], q[2], q[1]) if flip else (q[0], q[1], q[2])), em.FRAME),
-                    (np.array((q[0], q[3], q[2]) if flip else (q[0], q[2], q[3])), em.FRAME)]
-    half_x, half_z = tube + em.OVAL_PAST[0], tube + em.OVAL_PAST[1]
+    out = [(t, em.FRAME) for t in primitives.lofted(rings)]   # ruled through its rings: a CAD solid
+    half_x, half_z = em.flanged(tube, kl.loads('spine'))[2]
     waist = 1e-3 * sized.neck(2e3 * half_x, 'spine')
     pad_y = yc + 0.016
     out += em._rounded(cl.filleted(cl.necked((yc, zc), lay['bore'] - 0.001, pad_y, (-0.026, 0.024), 0.050)),
@@ -118,9 +112,11 @@ def still(socket='torx', low=None):
     block = _crossbar_block(lay) + _neck_clamp(lay)
     foot = seat_y - nl.SEAT_M
     e = tube - 0.0012 - em.BORE_R - 0.003
-    dress, limb = em._limb(foot, -1.0, tube, -e, socket, False)
+    spine_ld = kl.loads('spine')
+    dress, limb = em._limb(foot, -1.0, tube, -e, socket, False, spine_ld)
     low = float(_spine()[1]) if low is None else low
-    spine = (_put(em._rounded(em._oval(tube), seat_y, foot, em.PLATE, r=0.002) + dress + limb, (0.0, 0.0, spine_z))
+    spine = (_put(em._rounded(em._oval(em.flanged(tube, spine_ld)[2]), seat_y, foot, em.PLATE, r=0.002) + dress + limb,
+                  (0.0, 0.0, spine_z))
              + m._prism(m._circle(tube, 40, (0.0, spine_z)), low, foot - em.FLANGE_M, em.CARBON))
     neck = _put(em._drum(can, m0, m1, em.SERVO) + em._drum(ring, h0, h1, em.GEAR), (0.0, ny, nz))
     return {'block': block, 'spine': spine, 'neck drive': neck, **_bay(), **_shoulders()}
@@ -153,7 +149,8 @@ def _bay():
     at, rear, front = bayed()
     r_b, can, ring = st['board'][0], lay['head']['can'], lay['head']['gear']
     wall = 1e-3 * kl.WALL + 0.0045
-    reach = em.OVAL_PAST[1] - CLAMP_M[1] - 0.001 + nl.AIR_M              # the puck's face clear of the spine's foot's
+    foot = em.flanged(tube, kl.loads('spine'))[2][1] - tube                 # the spine's foot's flange past its tube
+    reach = foot - CLAMP_M[1] - 0.001 + nl.AIR_M                            # the puck's face clear of that flange
     nose = min(ring, lay['seat'][0] - nl.SEAT_M - em.FLANGE_M - nl.AIR_M - at[1])     # flange, its nose under it
     drive = hc._drive({'board': rear + (r_b,), 'motor': (front[1], -reach, can), 'gear': (-reach, 0.0, nose)}, wall,
                       math.pi, leave=math.pi)

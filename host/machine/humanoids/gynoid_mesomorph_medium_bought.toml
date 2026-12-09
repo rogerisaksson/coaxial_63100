@@ -97,7 +97,11 @@ head = [[0.1, 0.0, 0.09, 0.03]]
 reserve = 1.25
 chest = "block"
 solid = [
-    "upper pectoral mount", "trunk frame keel", "trunk frame side", "trunk frame collar", "trunk lever", "block",
-    "yoke", "thigh arm", "thigh knuckle",
+    "upper pectoral mount", "trunk frame keel", "trunk frame side", "trunk frame plate a", "trunk frame plate b",
+    "trunk frame plate c", "trunk lever", "block", "yoke", "thigh arm", "thigh knuckle",
     "stator clamp",
 ]
+# A yaw drive's housing's shell round a unit on its own bearing: a stock carbon tube sawn to a ring and bonded
+# (`[tubes]`, the least whose bore clears the unit's can), where a printed shell's layers could not carry the
+# joint's tilt from its keeper up into the pelvis's plates.
+shell = "tube"

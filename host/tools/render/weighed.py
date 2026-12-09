@@ -56,6 +56,10 @@ UPPER = {
 TRUNK = {'pelvis': 'pelvis', 'chest': 'torso', 'left crank': 'torso'}
 #: A piece's corners off the whole's drawing at the most, m: past it the piece is not where the whole stands it.
 OFF_M = 1e-9
+#: The memory a worker drawing pieces as CAD solids takes at the most, bytes: the pool is no wider than it leaves.
+WORKER_B = 2.0e9
+#: The most the weighing process itself holds, bytes: the whole stood in place, 1.88 GB at its peak measured.
+MAIN_B = 4.0e9
 #: The carbon a print is bonded to, by its part's name in a sketch: the limbs' bones - tubes, and their ends as
 #: the joints' sketches draw them again -, the foot's plate. The spine's tube is not told to be bonded on; a pin
 #: turning in its bushings, a yoke cut from a sheet are carbon as well, and no bond.
@@ -113,7 +117,7 @@ def stood():
     if held is None:
         raise MachineError('the trunk upright: a rod does not reach its crank')
     for name, _sketch, parts, _way, count in prints.trunk():
-        tris, link = prints.piece(name)[0], tc.PRINTS[parts[0]][0]
+        tris, link = prints.piece(name)[0], tc.printed()[0][parts[0]][0]
         if 'crank' in link:                                # on its drive, where its rod holds it (`tc.posed`)
             tris = hf._put(cl.tilted(tris, held[0][0] - math.radians(tl.CRANK[1]), tl.HUB[1:]), tl.turn(0.0, 0.0)[1])
         out.append((name, TRUNK[link], count, put([(t + joint, c) for t, c in tris], 'pelvis', 'pelvis')))
@@ -227,7 +231,7 @@ def laid(jobs=None):
     """{piece: {'on': the link it rides, 'sides', 'kg', 'at': its centre m, 'inertia': (ixx, iyy, izz, ixy, ixz,
     iyz) about it kg m^2, that link's frame, 'bonded': whether it sits on carbon}}: the build's printed frame, each
     piece stood where the whole draws it (OFF_M) and weighed, a process a core the batch is left
-    (`background.cores`) unless `jobs` says."""
+    (`background.cores`) and no more than the free memory holds at WORKER_B each, unless `jobs` says."""
     import concurrent.futures
     import multiprocessing
     from machine.errors import MachineError
@@ -237,8 +241,11 @@ def laid(jobs=None):
     if astray:
         raise MachineError('pieces off the whole as drawn, m: %s' % astray)
     glued = bonded(rows)
-    with concurrent.futures.ProcessPoolExecutor(max_workers=min(len(rows), jobs or max(1, background.cores())),
-                                                mp_context=multiprocessing.get_context('spawn')) as pool:
+    roomy = background.roomy(WORKER_B / 2 ** 30)        # a worker draws pieces as CAD solids: WORKER_B each
+    with concurrent.futures.ProcessPoolExecutor(max_workers=min(len(rows), jobs or max(1, min(background.cores(), roomy))),
+                                                mp_context=multiprocessing.get_context('spawn'),
+                                                initializer=background.guarded,      # each its own guard: one deep in a
+                                                initargs=(2.0 * WORKER_B / 2 ** 30,)) as pool:  # CAD call hears no parent
         out = dict(pool.map(_row, sorted(rows, key=lambda row: -len(row[3]))))
     return {name: dict(row, bonded=glued[name]) for name, row in out.items()}
 
@@ -271,8 +278,10 @@ def outputs():
 
 if __name__ == '__main__':
     from tools.cores import written
+    from tools.dev import background
     if '--write' not in sys.argv[1:]:
         sys.exit(__doc__)
+    background.guarded(MAIN_B / 2 ** 30)
     page = text()
     os.makedirs(os.path.dirname(path()), exist_ok=True)
     written(path(), page)

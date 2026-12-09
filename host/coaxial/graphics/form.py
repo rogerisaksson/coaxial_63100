@@ -80,7 +80,7 @@ def joints(v, t):
     in_arm[np.concatenate([ids for _y, ids in arms])] = True
     # The arm's line: the way its corners lie longest, down it; its middle a slice at a time.
     mid = own.mean(axis=0)
-    way = np.linalg.svd(own - mid)[2][0]
+    way = np.linalg.svd(own - mid, full_matrices=False)[2][0]
     way = way * (-1.0 if way[1] > 0.0 else 1.0)
     along = (own - mid) @ way
     at = np.arange(along.min(), along.max(), 0.02)

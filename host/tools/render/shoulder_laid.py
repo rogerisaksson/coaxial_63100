@@ -22,6 +22,7 @@ from tools.render import elbow_mount as em  # noqa: E402
 from tools.render import knee_loads as kl  # noqa: E402
 from tools.render import sized  # noqa: E402
 from tools.render import tees  # noqa: E402
+from tools.render import sockets  # noqa: E402
 
 #: Pitch stops, deg, positive the arm ahead: human extension (`BACK`), farthest non-fall swing (`SWUNG`), overhead (`AHEAD`).
 BACK, SWUNG, AHEAD = -60.0, 77.0, 180.0
@@ -69,13 +70,17 @@ def carried():
 
 
 def _mouth(collar, bar, tilt, ld, push):
-    """Highest principal stress, MPa, in a printed socket at a tube's mouth (`spigot` + `collar` mm)."""
+    """How many times over a printed socket at a tube's mouth (`spigot` + `collar` mm) carries its loads: its highest
+    principal stress within the allowable, its stress along the tube within ACROSS of it - printed standing up its
+    tube (`prints.py`), the mouth's bending runs across its layers (`knee_loads.collared`)."""
+    from machine.body import structural
     r, wall, _s = bar
     rings = [(r - wall - kl.BOND, BORE)] + ([(r + kl.BOND + collar, r + kl.BOND)] if collar else [])
     second = sum(math.pi / 4.0 * (a ** 4 - b ** 4) for a, b in rings)
     area, far = sum(math.pi * (a * a - b * b) for a, b in rings), max(a for a, _b in rings)
     normal, shear = tilt * far / second + push / area, ld['swing'] * far / (2.0 * second)
-    return normal / 2.0 + math.hypot(normal / 2.0, shear)
+    allow = structural.PAHT_CF[2]
+    return min(allow / (normal / 2.0 + math.hypot(normal / 2.0, shear)), kl.ACROSS * allow / max(normal, 1e-9))
 
 
 @functools.lru_cache(maxsize=None)
@@ -88,7 +93,8 @@ def sizes():
     reach = 1e3 * (pivot()[0] - BLOCK_M)
     bar = sized.tube(tilt + ld['axial'] * reach, ld['swing'], push)
     arbor = sized.tube(tilt, ld['swing'], push, 1e3 * ARBOR_M)
-    collar = next((c for c in range(0, 13) if _mouth(c, arbor, tilt, ld, push) <= allow), 12)
+    collar = next((c for c in range(0, sockets.COLLARS) if _mouth(c, arbor, tilt, ld, push) >= 1.0),
+                  sockets.COLLARS)
     studs = max(1e3 * ARBOR_M + kl.BOND + collar + 1e3 * WASHER_M + 0.5, kl.HUB[1] + 4.5)
     disc = studs + 1e3 * WASHER_M + 1.0
     pull = 2.0 * tilt / (STUDS * studs) + push / STUDS
@@ -275,7 +281,7 @@ def held():
     return {'hub screws': m5 / (0.8 * hub), 'hub slip at 1x': kl.FRICTION * (m5 - 0.8 * hub / k) / (slide / k),
             'studs': m4 / (0.8 * pull), 'plate': carbon * wide * sz['plate'] ** 2 / (6.0 * pull * (sz['studs'] - circle)),
             'foot': kl.ACROSS * allow * wide * sz['foot'] ** 2 / (6.0 * pull * (1e3 * WASHER_M + 0.5)),
-            'mouth': allow / _mouth(sz['collar'], arbor, tilt, ld, push),
+            'mouth': _mouth(sz['collar'], arbor, tilt, ld, push),
             'spigot': allow * 2.0 * spigot * deep * deep / (6.0 * tilt),
             'crossbar': carbon / bar[2], 'arbor': carbon / arbor[2], 'arm tube': carbon / arm[2],
             'washers': allow * washer / pull, 'stud holes': allow * 4.0 * sz['foot'] * STUDS * sz['studs'] / ld['swing'],

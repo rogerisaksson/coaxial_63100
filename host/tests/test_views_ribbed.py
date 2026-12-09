@@ -207,10 +207,100 @@ def test_a_makers_step_becomes_the_model_the_drawing_reads(report):
                  and abs((told.get('neck') or 0.0) - 15.0) < 0.1, (told.get('top'), told.get('rim'), told.get('neck')))
 
 
+def test_a_cut_through_a_voxel_bar_reads_the_handbooks_stresses(report):
+    """`tools.render.fe_sections` on voxel bars with the handbook's answers: a 30 x 10 bar laid along the grid reads
+    its bending either way and its twist within 2 %, turned 30 degrees in it within 10 % over; a round bar and a tube
+    24 voxels across read their twist within 20 % over and their pull within 2 % - never under. And `fe_net` passes
+    the trunk's lever's cuts what statics carries there, by its nodes: the same stresses within 1 %."""
+    told: Any = _told(
+        'import numpy as np; from tools.render import fe_net, fe_sections as fs, trunk_shaped as ts\n'
+        'def cut(section, force, moment):\n'
+        '    room = np.repeat(section[:, :, None], 40, axis=2); load = np.zeros_like(room); load[:, :, :2] = room[:, :, :2]\n'
+        '    mid, way = np.array((section.shape[0] / 2, section.shape[1] / 2, 20.0)), np.array((0.0, 0.0, 1.0))\n'
+        '    c = fs.plane(room, np.argwhere(room) + 0.5, 1.0, mid, way, fs.SAMPLE)\n'
+        '    about = (np.argwhere(load) + 0.5).mean(axis=0)\n'
+        '    return fs._stresses(c, mid, way, [np.argwhere(load) + 0.5], [(load, force, moment, about)], fs.SAMPLE)[0]\n'
+        'yy, xx = np.mgrid[0:44, 0:44] + 0.5; m = 1.0e5; out = {"bars": []}\n'
+        'for turn in (0.0, 30.0):\n'
+        '    c, s = np.cos(np.radians(turn)), np.sin(np.radians(turn))\n'
+        '    rect = ((np.abs((xx - 22) * c + (yy - 22) * s) <= 15) & (np.abs((yy - 22) * c - (xx - 22) * s) <= 5)).T\n'
+        '    out["bars"].append([cut(rect, (0, 0, 0), (-s * m, c * m, 0)) / (6 * m / 9000.0),\n'
+        '                        cut(rect, (0, 0, 0), (c * m, s * m, 0)) / (6 * m / 3000.0),\n'
+        '                        cut(rect, (0, 0, 0), (0, 0, m)) / (m / (0.267 * 3000.0))])\n'
+        'disc = np.hypot(xx - 22, yy - 22) <= 12.0; tube = disc & (np.hypot(xx - 22, yy - 22) > 8.0)\n'
+        'out["round"] = [cut(disc, (0, 0, 0), (0, 0, m)) / (2 * m / (np.pi * 12.0 ** 3)),\n'
+        '                cut(tube, (0, 0, 0), (0, 0, m)) / (m * 12.0 / (np.pi * (12.0 ** 4 - 8.0 ** 4) / 2)),\n'
+        '                cut(disc, (0, 0, 3.0e3), (0, 0, 0)) / (3.0e3 / (np.pi * 144.0))]\n'
+        'case = ts.cases()["lever"]; h = case["h"]; mesh, basis, _c, own, forces, _t = fe_net._solved(case)\n'
+        'mids = mesh.p[:, mesh.t].mean(axis=1).T; centres = (np.argwhere(case["room"]) + 0.5) * h\n'
+        'held = (np.argwhere(case["held"]) + 0.5) * h; out["nodes"] = []\n'
+        'for parts, each in zip(case["loads"], forces):\n'
+        '    patches = [(np.argwhere(p) + 0.5) * h for p, _f, _m, _a in parts]\n'
+        '    a, b = np.vstack(patches).mean(axis=0), held.mean(axis=0); way = (b - a) / np.linalg.norm(b - a)\n'
+        '    for share in (0.3, 0.4):\n'
+        '        at = a + share * (b - a); c = fs.plane(case["room"], centres, h, at, way, fs.SAMPLE)\n'
+        '        statics = fs._stresses(c, at, way, patches, parts, fs.SAMPLE)[0]\n'
+        '        nodal = fe_net._netted(case, (mesh, basis, own, centres, mids), {"parts": parts, "each": each}, at,\n'
+        '                               way, fs.SAMPLE)\n'
+        '        out["nodes"].append(None if nodal is None else nodal[0] / statics)\n'
+        'print(json.dumps(out))')
+    bars, round_, nodes = told.get('bars') or [], told.get('round') or [], told.get('nodes') or []
+    report.check('laid along the grid its bending either way and its twist read within 2 % of the handbook',
+                 len(bars) == 2 and all(1.0 <= r <= 1.02 or abs(r - 1.0) <= 0.002 for r in bars[0]),
+                 told.get('failed') or bars)
+    report.check('turned 30 degrees in the grid they read within 10 % over, never under',
+                 len(bars) == 2 and all(1.0 <= r <= 1.10 for r in bars[1]), bars)
+    report.check('a round bar and a tube read their twist within 20 % over and the bar its pull within 2 %',
+                 len(round_) == 3 and all(1.0 <= r <= 1.20 for r in round_[:2]) and 1.0 <= round_[2] <= 1.02,
+                 round_)
+    report.check("by the FE's nodes the lever's cuts carry what statics carries there: the stresses within 1 %",
+                 len(nodes) == 4 and all(r is not None and abs(r - 1.0) <= 0.01 for r in nodes), nodes)
+
+
+def test_the_foot_is_read_as_the_beam_it_is_sized_as(report):
+    """`tools.render.foot_checked`: the keel holds at its own sizing (`foot.depth`: the least depth that holds, a
+    margin of one to a half millimetre's step), the plate within carbon's allowable, the bond's local shear within
+    the shear its printed face yields at (`materials.toml`'s [bond]), the cheeks and pillars under the leg's force;
+    the registry reads the foot's half by it - its FE is held all over by the whole foot drawn round it."""
+    told: Any = _told(
+        'from tools.render import fe_prints, foot_checked\n'
+        'print(json.dumps({"got": foot_checked.read(), "registry": fe_prints.read("foot half")}))')
+    got, registry = told.get('got') or {}, told.get('registry') or {}
+    report.check('the keel holds at its own sizing: a margin of one, no more than its depth step leaves over',
+                 0.999 <= (got.get('keel') or 0.0) <= 1.05, told.get('failed') or got)
+    report.check("the plate, the bond, the cheeks and the pillars each within what bears them",
+                 all((got.get(k) or 0.0) >= 1.0 for k in ('plate', 'bond', 'cheeks', 'pillars')), got)
+    report.check('the registry reads the foot half as that beam, its margin the least of them',
+                 registry.get('kind') == 'beam' and registry.get('margin') == got.get('margin'), registry)
+
+
+def test_a_drawn_hose_is_read_as_the_arc_it_was_drawn_on(report):
+    """`tools.render.tees`: a hose drawn on quarter circles of 20, 30 and 50 mm - in a plane where the rods' frame
+    (`primitives.rod`) never switches its reference and in two where it does - reads back (`tightest`) within 1 %
+    under its radius, its chords' middles', and a straight one past a metre: what is drawn is what is held,
+    whatever a cylinder's count is at its radius and however the kernel splits its caps."""
+    told: Any = _told(
+        'import numpy as np; from tools.render import tees\n'
+        't, got = np.linspace(0.0, 0.5 * np.pi, 200), []\n'
+        'for r in (0.02, 0.03, 0.05):\n'
+        '    for v in ((0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (0.0, 0.28, 0.96)):\n'
+        '        arc = r * (np.cos(t)[:, None] * np.array((1.0, 0.0, 0.0)) + np.sin(t)[:, None] * np.array(v))\n'
+        '        got.append(tees.tightest(tees.hose(arc)) / r)\n'
+        'line = np.c_[np.linspace(0.0, 0.1, 50), np.zeros(50), np.linspace(0.0, 0.1, 50)]\n'
+        'print(json.dumps({"arcs": got, "straight": tees.tightest(tees.hose(line))}))')
+    arcs = told.get('arcs') or []
+    report.check('each arc reads its own radius, within 1 % under it',
+                 len(arcs) == 9 and all(0.99 <= a <= 1.0 for a in arcs), told.get('failed') or arcs)
+    report.check('a straight hose reads straight: past a metre', (told.get('straight') or 0.0) > 1.0,
+                 told.get('straight'))
+
+
 ROSTER = [test_a_piece_built_in_cad_is_told_as_its_faces, test_a_shell_round_a_lattice_carries_the_trial,
           test_walls_run_the_way_the_loads_do,
           test_a_ribbed_piece_is_a_solid_with_its_fasteners_bored, test_the_coupon_holds_every_fit_a_step_either_way,
-          test_a_makers_step_becomes_the_model_the_drawing_reads]
+          test_a_makers_step_becomes_the_model_the_drawing_reads,
+          test_a_cut_through_a_voxel_bar_reads_the_handbooks_stresses,
+          test_the_foot_is_read_as_the_beam_it_is_sized_as, test_a_drawn_hose_is_read_as_the_arc_it_was_drawn_on]
 
 
 def main(argv=None):

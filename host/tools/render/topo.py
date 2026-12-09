@@ -3,9 +3,10 @@
     python -X utf8 tools/render/topo.py            # a trial piece - a bracket on its bed - told
 
 `knee_topo`'s SIMP optimiser on voxels: `case` holds room, kept/held masks and wrench loads; `printed` and `_back`
-enforce 45-deg self-support layer by layer (or `extruded` uniform columns); conjugate gradients solve displacements
-and `shaped` caches under `.cache/topo` the first cut whose `stood` + `propped` solid (and `surfaced_margin`) holds
-within PAHT-CF allowable and `ACROSS_SHARE` either way. `faced` meshes `outlined` prisms or smooth `surfaced` solids.
+enforce 45-deg self-support layer by layer (or `extruded` uniform columns, a column that keeps a voxel printed
+whole); conjugate gradients solve displacements and `shaped` caches under `.cache/topo` the first cut whose `stood` +
+`propped` solid (and `surfaced_margin`) holds within PAHT-CF allowable and `ACROSS_SHARE` either way. `faced` draws an
+extruded cut as its CAD solid (`outlined`).
 """
 import hashlib
 import math
@@ -17,12 +18,17 @@ if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools.render import knee_topo as kt  # noqa: E402
+from tools.render import topo_solve  # noqa: E402
 from tools.render.topo_outline import outlined  # noqa: E402
 
 #: The penalty, the optimality step's largest move, its rounds, the void's share of the solid's modulus; the
 #: printing filter's power, its least's rounding and the density its most is exact at; the levels a solid is cut at.
 PENALTY, MOVE, ROUNDS, VOID = 3.0, 0.2, 60, 1e-3
 SHARP, EPS, HALF, LEVELS = 40.0, 1e-4, 0.5, (0.5, 0.4, 0.3, 0.2)
+#: How far off a load's patch or a hold the stress is read, mm: next to one the FE's stress grows with every refinement
+#: (the knuckle's room 0.98 -> 0.74 from 3 to 2 mm voxels; a stator clamp's band 142 -> 247 MPa from 3 to 1.5), 3 to 6
+#: mm off it converges - a quarter of the piece at the least left to read (`fe_prints` reads its pieces so too).
+READ_OFF_MM = 3.0
 
 
 def case(name, room, kept, held, loads, h, share, extruded=False, mounted=None):
@@ -170,16 +176,13 @@ def propped(grid, need, room):
 
 
 def faced(got, c):
-    """(n, 3, 3) mm in the bed's frame: a shaped case's solid drawn smooth (`outlined` when constant-section
-    extruded, else `surfaced`)."""
-    import numpy as np
-    if c.get('extruded'):
-        layers = got['solid'].transpose(1, 0, 2)
-        active = [layer for layer in layers if layer.any()]
-        if active and all(np.array_equal(layer, active[0]) for layer in active[1:]):
-            return outlined(got['solid'], got['h'])
-        return kt.surfaced(got['solid'], c['kept'], got['h'], sigma=0.85)
-    return kt.surfaced(got['solid'], c['kept'], got['h'], room=c.get('room'))
+    """(n, 3, 3) mm in the bed's frame: a shaped case's solid as the CAD solid it prints (`outlined`: its layers'
+    outlines extruded up its bed) - a print is a prism up its bed, so only a case shaped extruded is drawn; a
+    free-form cut is the optimiser's reading, never a drawing."""
+    from machine.errors import MachineError
+    if not c.get('extruded'):
+        raise MachineError('%s was shaped free-form: only a shape extruded up its bed is drawn' % c['name'])
+    return outlined(got['solid'], got['h'])
 
 
 def surfaced_margin(got, c):
@@ -239,30 +242,6 @@ def _meshed(c):
     return mesh, basis, cells, fixed, loads
 
 
-def _moved(basis, k0, young, loads, free, starts, also=None):
-    """[displacements] of the load cases by conjugate gradients, each from `starts`' (left there for the next);
-    `also` [(a voxel's stiffness, each voxel's modulus)] more materials laid in with the first."""
-    import numpy as np
-    from scipy.sparse import coo_matrix, diags
-    from scipy.sparse.linalg import cg
-    ed = basis.element_dofs
-    n = ed.shape[1]
-    rows = np.broadcast_to(ed[:, None, :], (24, 24, n)).ravel()
-    cols = np.broadcast_to(ed[None, :, :], (24, 24, n)).ravel()
-    each = k0[:, :, None] * young[None, None, :]
-    for more, moduli in also or ():
-        each = each + more[:, :, None] * moduli[None, None, :]
-    stiff = coo_matrix((each.ravel(), (rows, cols)), shape=(basis.N, basis.N)).tocsr()[free][:, free]
-    pre = diags(1.0 / stiff.diagonal())                  # Jacobi's: the diagonal's inverse
-    out = []
-    for k, f in enumerate(loads):
-        starts[k] = cg(stiff, f[free], x0=starts[k], rtol=1e-4, maxiter=8000, M=pre)[0]
-        u = np.zeros(basis.N)
-        u[free] = starts[k]
-        out.append(u)
-    return out
-
-
 def optimise(c, log=None):
     """(the printed densities a voxel, mesh, basis, cells, fixed, loads) of a case: the least summed compliance
     its share of the room gives, printed."""
@@ -272,7 +251,11 @@ def optimise(c, log=None):
     shape, e0 = c['room'].shape, 1e3 * structural.PAHT_CF[0]
     free = np.setdiff1d(np.arange(basis.N), fixed)
     own, stiff = _own(c, cells)
+    column = np.unique(cells[:, 0] * shape[2] + cells[:, 2], return_inverse=True)[1]
     kept = c['kept'][tuple(cells.T)] | ~own              # what is mounted is not the piece's to shape
+    if c.get('extruded'):                                # a prism up its bed: a column that keeps a voxel of its own
+        mine = (c['kept'][tuple(cells.T)] & own).astype(float)   # prints whole - nothing kept over a pocket's roof
+        kept = kept | ((np.bincount(column, weights=mine)[column] > 0.0) & own)
     weights, sums = kt.neighbours(cells, kt.REACH)
     k0, ed = kt.unit(c['h']), basis.element_dofs
 
@@ -283,7 +266,6 @@ def optimise(c, log=None):
 
     def taken(g):
         return g[cells[:, 1], cells[:, 0], cells[:, 2]]
-    column = np.unique(cells[:, 0] * shape[2] + cells[:, 2], return_inverse=True)[1]
     design = (~kept).astype(float)
     count = np.maximum(np.bincount(column, weights=design), 1.0)
 
@@ -306,7 +288,7 @@ def optimise(c, log=None):
         phys, keep = physical(soft)
         young = np.where(own, e0 * (VOID + (1.0 - VOID) * phys ** PENALTY), stiff)
         sens, compliance = np.zeros(len(x)), 0.0
-        for u in _moved(basis, k0, young, loads, free, starts):
+        for u in topo_solve.moved(basis, k0, young, loads, free, starts):
             ce = np.einsum('ie,ij,je->e', u[ed], k0, u[ed])
             compliance += float((young * ce).sum())
             sens -= PENALTY * e0 * (1.0 - VOID) * phys ** (PENALTY - 1.0) * ce
@@ -333,7 +315,8 @@ def _digest(c):
     """A case's content as a name: its arrays, its loads, its voxel, its share and the method's own numbers."""
     import numpy as np
     h = hashlib.sha256(repr((c['h'], c['share'], PENALTY, MOVE, ROUNDS, VOID, SHARP, EPS, LEVELS, kt.REACH,
-                             'either way', 'kept whole', 'kept solid, propped', c.get('extruded', False))).encode())
+                             'either way', 'kept whole', 'kept solid, propped', 'kept columns whole', READ_OFF_MM,
+                             c.get('extruded', False))).encode())
     for part in (c['room'], c['kept'], c['held']):
         h.update(np.packbits(part).tobytes() + repr(part.shape).encode())
     if 'mounted' in c:
@@ -353,18 +336,35 @@ def ready(c):
     return os.path.isfile(_path(c))
 
 
+def _read(c, cells, kept):
+    """Which of a case's meshed voxels its stress is read on: its own, not kept, READ_OFF_MM off its loads' patches
+    and its holds - nearer only as far as leaves a quarter of the piece to read."""
+    import numpy as np
+    from scipy import ndimage
+    own = _own(c, cells)[0]
+    entry = c['held'] | np.any([p for parts in c['loads'] for p, _f, _m, _a in parts], axis=0)
+    for off in range(int(math.ceil(READ_OFF_MM / c['h'])), -1, -1):
+        band = np.asarray(ndimage.binary_dilation(entry, iterations=off), bool) if off else entry
+        read = own & ~kept & ~band[tuple(cells.T)]
+        if read.sum() >= 0.25 * own.sum():
+            return read
+    return own & ~kept
+
+
 def _margin(c, mesh, basis, fixed, loads, solid, kept, cells):
     """How many times over a case's `solid` (bool a voxel) carries its loads, each either way: the principal stress
     within the printed polymer's allowable, the stress up the layers within ACROSS of it, read in what is the
-    piece's own and not kept - what is mounted in it carrying with it."""
+    piece's own and not kept, READ_OFF_MM off its patches and holds (`_read`) - what is mounted in it carrying with
+    it."""
     import numpy as np
     from machine.body import structural
     h, e0, allow = c['h'], 1e3 * structural.PAHT_CF[0], structural.PAHT_CF[2]
     own, stiff = _own(c, cells)
     free, k0 = np.setdiff1d(np.arange(basis.N), fixed), kt.unit(h)
     young = np.where(own, np.where(solid, e0, e0 * VOID), stiff)
-    moved = _moved(basis, k0, young, loads, free, [None] * len(loads))
-    worst = kt.stresses(basis, mesh, k0, young, loads, fixed, h, e0, moved + [-u for u in moved])[solid & ~kept & own]
+    moved = topo_solve.moved(basis, k0, young, loads, free, [None] * len(loads))
+    worst = kt.stresses(basis, mesh, k0, young, loads, fixed, h, e0, moved + [-u for u in moved])[solid & _read(c, cells,
+                                                                                                          kept)]
     return float(min(allow / worst[:, 0].max(), kt.ACROSS_SHARE * allow / max(worst[:, 3].max(), 1e-9)))
 
 

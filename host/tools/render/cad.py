@@ -21,7 +21,7 @@ from typing import Any
 
 #: How far a told face's triangles stand off its surface at the most, mm, and how far they turn from it, rad; the
 #: decimals of a metre a told corner keeps - a nanometre: what lies past it differs from one process to the next.
-FINE, ANGLE, DIGITS = 0.02, 0.1, 9
+FINE, ANGLE, DIGITS = 0.05, 0.2, 9
 
 
 def _plane(y0, at=(0.0, 0.0)):

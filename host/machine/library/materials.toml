@@ -17,7 +17,40 @@ min_wall_m = 0.001
 # The least wall a piece of the frame is printed with, m (`tools/render/knee_loads.py`'s WALL).
 print_wall_m = 0.003
 
-# Isotropic / in-plane elastic modulus E (GPa), shear modulus G (GPa) and allowable stress (MPa).
+# The printed frame's filament as its maker's data sheet states it and as it conditions: a PA12-based long-chain
+# polyamide with chopped carbon (the grade this build's density and layer share are: `paht_cf_kg_m3`, the layer share
+# 0.5 ~ 47 / 92 of `knee_loads.ACROSS`). Dry, annealed bars, 100 % infill: tensile strength along the layers (x-y)
+# and across them (z), Young's modulus x-y and z, flexural strength x-y and z, MPa; then the share of its stiffness
+# and strength it loses conditioned at 25 C / 55 % RH (about 0.88 % water: 12-18 % - few amide groups in PA12; a
+# PA6-based CF grade loses 40-45 %, and a short-fibre-heavy high-temperature grade 39 % of its x-y strength with only
+# 18 MPa across its layers): a piece is sized from the conditioned values. Printed polyamide/carbon fibre's apparent
+# fracture toughness runs 1.8-5.6 MPa m^0.5 (a 2021 study of polyamide/carbon fibre for fused filament fabrication):
+# a critical distance (1/pi)(K/70 MPa)^2 of 0.2-2 mm, finer than the FE's voxels - its notch peaks are no reading
+# (`tools/render/fe_prints.py`, `fe_sections.py`). The filament's fibres wear a soft counterface: a joint's bush is
+# the tribological filament's (`[bushes]`), never this one. Under a bolt's preload the filament creeps: a tie rod
+# clamps it through a carbon sleeve, the one steel in the robot the tie rod itself.
+[filament]
+paht_cf = [92.0, 47.0, 3860.0, 2180.0, 125.0, 61.0, 0.15]
+
+# A carbon-to-print bond: a sleeve over both faces of the carbon - a tube's spigot inside and its collar outside,
+# both from the socket's base (a flat plate bonds by its keel's footprint alone: a printed pan under the plate would
+# take some 3 % of the shear) -, the carbon matte and roughened hard with coarse paper, a toughened epoxy, the
+# printed face as printed rough enough to key it. The bond's line, mm; the shear its printed face yields at under
+# the adhesive (the face's, below the adhesive's own) and the adhesive's shear modulus, MPa; its plastic strain. A bond
+# is checked by its local shear (`tools/render/knee_loads.py`, `foot_checked.py`), never against a single lap's
+# average: lap coupons of printed polyamide part at 1.6 MPa (fused-filament PA-CF, a room-temperature epoxy, faces
+# as printed) to 3.7-5.0 (blasted powder-bed PA12, structural epoxies and a urethane) over their laps, their peaks
+# at the laps' ends - a printed coupon of the build's own is to pin it. Holes drilled through the carbon inside the
+# sleeve, the epoxy keyed through them, are a repair, never the design.
+[bond]
+line_mm = 0.2
+face_shear_mpa = 20.0
+shear_modulus_mpa = 1000.0
+plastic_strain = 0.3
+
+# Isotropic / in-plane elastic modulus E (GPa), shear modulus G (GPa) and allowable stress (MPa). The printed frame's
+# 4.5 GPa sits above its filament's 3.86 dry and about 3.3 conditioned along its layers (`[filament]`; 2.18 and about
+# 1.85 across them): restated when the model's stiffnesses are laid again with the whole relay.
 [solids]
 carbon = [70.0, 20.0, 300.0]
 hm_carbon = [130.0, 30.0, 300.0]
@@ -27,13 +60,15 @@ steel = [200.0, 80.0, 250.0]
 aluminium = [70.0, 26.0, 160.0]
 
 # Stock roll-wrapped carbon tubes: [outer_diameter_mm, wall_m], as bought - 3k twill, a metre long, sawn to length
-# (the bones' 40 x 36 mm) -, and the solids' row their `laminate` is.
+# (the bones' 40 x 36 mm) -, and the solids' row their `laminate` is. The widest, 104 x 100 mm (3k twill over
+# unidirectional, 500 mm or a metre, several makers' catalogue size), is sawn into rings: a drive's housing's
+# shell, bonded where a printed shell's layers could not carry the joint's tilt (`[frame] shell`).
 [tubes]
 laminate = "carbon"
 stock = [
     [8.0, 0.001], [10.0, 0.001], [12.0, 0.001], [14.0, 0.001], [16.0, 0.001],
     [18.0, 0.001], [20.0, 0.001], [22.0, 0.001], [25.0, 0.001],
-    [30.0, 0.002], [35.0, 0.002], [40.0, 0.002], [50.0, 0.002],
+    [30.0, 0.002], [35.0, 0.002], [40.0, 0.002], [50.0, 0.002], [104.0, 0.002],
 ]
 
 # The robot's hose across a joint (`machine.world.hoses`, the sketches' `knee_hose` and `elbow_mount`): [outer radius

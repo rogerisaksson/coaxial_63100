@@ -29,6 +29,7 @@ from tools.render import elbow_mount as em  # noqa: E402
 from tools.render import knee_loads as kl  # noqa: E402
 from tools.render import shoulder_laid as sl  # noqa: E402
 from tools.render import sized  # noqa: E402
+from tools.render import sockets  # noqa: E402
 
 #: How far over the neck's axis the head's motor's band begins, m (0.472 m up the torso): from its root on the
 #: crown's floor, 2 mm under that, the likeness's head's skin, turned through the head's travel, keeps 48 mm off the
@@ -120,10 +121,7 @@ def sizes():
     plate = next(t for t in range(int(kl.WALL + kl.SCREWS['M5'][2]), 60)      # no thinner than sinks its screws
                  if 6.0 * head['axial'] * span / 4.0 / (2.0 * (can + 1e3 * PAST_M) * t * t) <= allow)
     carrier = next(sl.STEP * n for n in range(int(kl.WALL / sl.STEP), 60) if _carried(sl.STEP * n, ring) <= carbon)
-    tube = (1e3 * placed()['spine'][1], 2.0, 0.0)
-    bend = math.hypot(spine['swing'], spine['lateral'])
-    collar = next((c for c in range(0, 13) if sl._mouth(c, tube, bend, {'swing': spine['torsion']}, spine['axial'])
-                   <= allow), 12)
+    collar = round(1e3 * em.flanged(placed()['spine'][1], spine)[0])   # the spine's foot's, as it is drawn
     bar = sl.sizes()['bar'][0]
     long_ = 2e3 * (sl.BLOCK_M - INSIDE_M)
     asked = sized.leant(2.0 * arm['swing'], math.hypot(arm['lateral'], arm['torsion']), bar, long_)
@@ -220,9 +218,10 @@ def held():
     tube = sized.tube(math.hypot(spine['swing'], spine['lateral']), spine['torsion'], spine['axial'],
                       1e3 * lay['seat'][2])
     out['spine tube'] = carbon / tube[2]
-    out['spine foot'] = allow / sl._mouth(sz['collar'], (tube[0], tube[1], 0.0), math.hypot(spine['swing'],
-                                          spine['lateral']), {'swing': spine['torsion']}, spine['axial'])
-    reach = (1e3 * lay['seat'][2] + 1e3 * em.BOLTS_PAST[0], 1e3 * lay['seat'][2] + 1e3 * em.BOLTS_PAST[1])
+    most, along = sockets.mouth(sz['collar'], spine, 1e3 * lay['seat'][2], sockets.stock_wall(1e3 * lay['seat'][2]),
+                           2e3 * em.BORE_R)
+    out['spine foot'] = min(allow / most, kl.ACROSS * allow / along)   # printed standing: its bending across
+    reach = tuple(1e3 * v for v in em.flanged(lay['seat'][2], spine)[1])
     pull = spine['swing'] / (4.0 * reach[1]) + spine['lateral'] / (4.0 * reach[0]) + spine['axial'] / 4.0
     out['spine foot screws'] = m4 / (0.8 * pull)
     arm, mount = placed(), sl.laid()                     # the drum's rib, turned up, leans in over the plate

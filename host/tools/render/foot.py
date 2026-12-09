@@ -25,6 +25,9 @@ PILLAR_M, BRIDGE_M = 0.010, 0.008
 #: toward the arch, m; the soles' soft polymer (TPU).
 PLATE_T, TOE_UP, ARCH_IN = 0.003, 0.004, 0.02
 TPU = (70, 96, 108)
+#: The least half width a lofted sole's or plate's end keeps, m: an end is no knife edge - one nozzle's line across
+#: (`ribbed.LINE`) at the least.
+TIP_M = 0.21e-3
 
 
 def sole_run():
@@ -59,7 +62,7 @@ def _loft(zs, width, y_lo, y_hi, colour, round_m=0.0015, k=3):
     """A body lofted along z through rounded cross-sections, each `width` either side and from `y_lo` up to `y_hi`."""
     import numpy as np
     rings = []
-    for z, w, lo, hi in zip(zs, width, y_lo, y_hi):
+    for z, w, lo, hi in zip(zs, np.maximum(width, TIP_M), y_lo, y_hi):
         r = max(0.0, min(round_m, 0.45 * (hi - lo), 0.95 * w))
         pts = []
         for cx, cy, a0 in ((w - r, hi - r, 0.0), (r - w, hi - r, 0.5 * math.pi), (r - w, lo + r, math.pi),
@@ -67,15 +70,9 @@ def _loft(zs, width, y_lo, y_hi, colour, round_m=0.0015, k=3):
             pts += [(cx + r * math.cos(a0 + 0.5 * math.pi * i / k), cy + r * math.sin(a0 + 0.5 * math.pi * i / k))
                     for i in range(k + 1)]
         rings.append(np.array([(x, y, z) for x, y in pts]))
-    tris, n = [], len(rings[0])
-    for a, b in zip(rings[:-1], rings[1:]):
-        for i in range(n):
-            j = (i + 1) % n
-            tris += [(np.array((a[i], a[j], b[j])), colour), (np.array((a[i], b[j], b[i])), colour)]
-    for cap in (rings[0], rings[-1]):
-        c = cap.mean(axis=0)
-        tris += [(np.array((c, cap[i], cap[(i + 1) % n])), colour) for i in range(n)]
-    return tris
+    from tools.render import primitives                  # a CAD loft through the rings
+    solid = primitives.lofted(rings)
+    return [(t, colour) for t in solid]
 
 
 def _ears(poly):
@@ -105,15 +102,10 @@ def _ears(poly):
 def _slab(outline, x0, x1, colour):
     """[(tri, colour)]: the profile `outline` [(y, z)] - simple, not convex - from x0 to x1 across."""
     import numpy as np
+    from tools.render import primitives                  # a CAD prism (`primitives.prism`)
     p = np.asarray(outline, float)
-    lo, hi = np.c_[np.full(len(p), x0), p], np.c_[np.full(len(p), x1), p]
-    tris = []
-    for i in range(len(p)):
-        j = (i + 1) % len(p)
-        tris += [(np.array((lo[i], lo[j], hi[j])), colour), (np.array((lo[i], hi[j], hi[i])), colour)]
-    for i, j, k in _ears(p):
-        tris += [(np.array((lo[i], lo[k], lo[j])), colour), (np.array((hi[i], hi[j], hi[k])), colour)]
-    return tris
+    solid = primitives.prism(p, x0, x1, 0)
+    return [(t, colour) for t in solid]
 
 
 def depth(zs):

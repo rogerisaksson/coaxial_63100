@@ -14,6 +14,14 @@ measures it (`widths`, `machine_detector.host`).
     from tools.dev import background; background.lower()
     background.cores()                       # the physical cores the batch is left
     background.widths()                      # the jobs at once it may run: (28,) here, (2, 4) on a runner
+    background.guarded(most_gb=8.0)          # this process ends itself before it takes the machine's memory
+    background.roomy(each_gb=2.0)            # how many workers of that size SHARE of the free memory holds
+
+A heavy batch - a pool drawing CAD pieces, a voxel FE - is held to memory as well: `guarded` watches its own
+private bytes and the machine's free memory and ends the process, told, before it passes `most_gb` or leaves less
+than FLOOR_GB free, so a run that swells cannot take the desk down with it. Free is the less of the commit charge
+left (`census.free_commit_gb`) and the RAM available: the commit counts the page file too - 54 GB of it free
+while 37 GB of RAM was, a pool sized by it paged the desk -; and a pool takes SHARE of it at the most (`roomy`).
 """
 import ctypes
 import os
@@ -33,8 +41,15 @@ BELOW_NORMAL, NICE = 0x4000, 10
 PAGE_CORES, DESK_CORES = 4, 2
 #: What a CI service sets true in the environment of its jobs.
 RUNNER = 'CI'
+#: The free memory a guarded batch always leaves the machine, GB, and how often its guard looks, s.
+FLOOR_GB, LOOK_S = 6.0, 0.2
+#: The share of the memory free over FLOOR_GB a pool takes as it starts: the rest the desk's and its other sessions'.
+SHARE = 0.5
 #: A job's limit of its priority (JOB_OBJECT_LIMIT_PRIORITY_CLASS) and its basic limits' information class.
 LIMIT_PRIORITY, BASIC_LIMITS = 0x20, 2
+#: A job's limit of each process's committed memory, the leave it gives the processes they start to stand outside it
+#: (JOB_OBJECT_LIMIT_PROCESS_MEMORY, _SILENT_BREAKAWAY_OK), and its extended limits' information class.
+LIMIT_PROCESS_MEMORY, SILENT_BREAKAWAY, EXTENDED_LIMITS = 0x100, 0x1000, 9
 _JOB = None
 
 
@@ -43,6 +58,12 @@ class _Limits(ctypes.Structure):
     _fields_ = [('user_time', ctypes.c_int64), ('job_time', ctypes.c_int64), ('flags', ctypes.c_uint32),
                 ('min_set', ctypes.c_size_t), ('max_set', ctypes.c_size_t), ('processes', ctypes.c_uint32),
                 ('affinity', ctypes.c_size_t), ('priority', ctypes.c_uint32), ('scheduling', ctypes.c_uint32)]
+
+
+class _Extended(ctypes.Structure):
+    """JOBOBJECT_EXTENDED_LIMIT_INFORMATION."""
+    _fields_ = [('basic', _Limits), ('io', ctypes.c_uint64 * 6), ('process_memory', ctypes.c_size_t),
+                ('job_memory', ctypes.c_size_t), ('peak_process', ctypes.c_size_t), ('peak_job', ctypes.c_size_t)]
 
 
 def runner(environ=None):
@@ -111,3 +132,64 @@ def lower():
             os.sched_setaffinity(0, set(range(spare, threads)))
     if spare:
         os.environ[placed.GIVEN] = '%x' % given
+
+
+def _free_gb():
+    """The memory the machine has free, GB: its RAM available, no more than its commit charge left (Windows')."""
+    import psutil
+    ram, commit = psutil.virtual_memory().available / 2 ** 30, census.free_commit_gb()
+    return ram if commit is None else min(ram, commit)
+
+
+def roomy(each_gb):
+    """How many workers of `each_gb` SHARE of the machine's free memory over FLOOR_GB holds, one at the least."""
+    return max(1, int(SHARE * (_free_gb() - FLOOR_GB) / each_gb))
+
+
+_CAPS: list = []
+
+
+def _capped(most_gb):
+    """This process held to `most_gb` of committed memory by the system itself, on a desk (Windows: a job's process
+    memory limit, the processes it starts left outside it to hold their own): an allocation past it fails at once,
+    a MemoryError, where a watching thread waits on whatever holds the interpreter - one long call in C took a
+    process to 56 GB of the 10 asked and the desk to 0.9 GB free before the thread was heard. Whether it holds."""
+    if sys.platform != 'win32':
+        return False
+    kernel = getattr(ctypes, 'windll').kernel32
+    kernel.GetCurrentProcess.restype = kernel.CreateJobObjectW.restype = ctypes.c_void_p
+    kernel.SetInformationJobObject.argtypes = (ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32)
+    kernel.AssignProcessToJobObject.argtypes = (ctypes.c_void_p, ctypes.c_void_p)
+    info = _Extended()
+    info.basic.flags = LIMIT_PROCESS_MEMORY | SILENT_BREAKAWAY
+    info.process_memory = int(most_gb * 2 ** 30)
+    job = kernel.CreateJobObjectW(None, None)
+    held = bool(job and kernel.SetInformationJobObject(job, EXTENDED_LIMITS, ctypes.byref(info), ctypes.sizeof(info))
+                and kernel.AssignProcessToJobObject(job, kernel.GetCurrentProcess()))
+    _CAPS.append(job)                                    # the job lives while its handle does
+    return held
+
+
+def guarded(most_gb=None):
+    """Hold this process to `most_gb` by the system (`_capped`), and watch it from a thread of its own: past
+    `most_gb` of its own private bytes, or the machine left under FLOOR_GB free, it is ended - told on stderr, exit
+    code 3 - before the desk runs out of memory."""
+    import threading
+    import time
+    import psutil
+    me = psutil.Process()
+    if most_gb is not None and not _capped(most_gb) and sys.platform == 'win32':
+        sys.stderr.write('background.guarded: the system would not hold this process to %.1f GB\n' % most_gb)
+
+    def watch():
+        while True:
+            info = me.memory_info()
+            held = getattr(info, 'private', info.rss) / 2 ** 30
+            free = _free_gb()
+            if (most_gb is not None and held > most_gb) or free < FLOOR_GB:
+                sys.stderr.write('background.guarded: %.1f GB held, %.1f GB free (most %s, floor %.1f) - ended\n'
+                                 % (held, free, most_gb, FLOOR_GB))
+                sys.stderr.flush()
+                os._exit(3)
+            time.sleep(LOOK_S)
+    threading.Thread(target=watch, name='guarded', daemon=True).start()

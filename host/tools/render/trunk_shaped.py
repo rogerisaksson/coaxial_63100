@@ -18,7 +18,6 @@ its place, `told` what each kept; with OUT_DIR the solids are written as STL, on
 """
 import os
 import sys
-import types
 
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -26,7 +25,6 @@ if __package__ in (None, ''):
 from tools.render import elbow_mount as em  # noqa: E402
 from tools.render import hip_laid as hl  # noqa: E402
 from tools.render import knee_loads as kl  # noqa: E402
-from tools.render import knee_topo as kt  # noqa: E402
 from tools.render import topo  # noqa: E402
 from tools.render import trunk_clamped as tc  # noqa: E402
 from tools.render import trunk_laid as tl  # noqa: E402
@@ -47,7 +45,7 @@ def _room(name, h):
         plates = [(tri, c) for part, tris in tc.links()['pelvis'].items() if part.startswith('frame ')
                   for tri, c in tris if tuple(c) == em.FRAME]
         return topo.filled(plates, (1.0, 0.0, 0.0), h, FINE)
-    link, way = tc.PRINTS[name]
+    link, way = tc.printed()[0][name]
     return topo.filled([(tri, c) for tri, c in tc.links()[link][name] if tuple(c) == em.FRAME], way, h, FINE)
 
 
@@ -90,7 +88,7 @@ def _yoke(name, h, share):
                 + [load(eyes, -sum(pulls), -twist, none)])
     loads = ([holding(pose, moment) for pose, moment in tl.cases()]
              + [[load(eyes, (0.0, -spine['axial'], 0.0), (0.0, spine['torsion'], 0.0), none)]])
-    return topo.case('trunk ' + name, room, held | eyes | boss, held, loads, h, share)
+    return topo.case('trunk ' + name, room, held | eyes | boss, held, loads, h, share, extruded=True)
 
 
 def _lever(name, h, share):
@@ -106,7 +104,7 @@ def _lever(name, h, share):
     loads = [[load(bore, tr.worst() * np.array(way), (0.0, 0.0, 0.0), about)]
              for way in ((0.0, out[0], out[1]), (0.0, -out[1], out[0]))]
     kept = (hub <= 1e3 * lay['rim'] + ROUND_MM) | (round_pin <= 1e3 * (tr.PIN_R[1] + tr.EYE_M))
-    return topo.case('trunk ' + name, room, kept, hub <= 1e3 * lay['ring'] + ROUND_MM, loads, h, share)
+    return topo.case('trunk ' + name, room, kept, hub <= 1e3 * lay['ring'] + ROUND_MM, loads, h, share, extruded=True)
 
 
 def cases():
@@ -121,7 +119,7 @@ def shaped(name, log=None):
 
 
 def drawn(name):
-    """[(tri, colour)] of a shaped print's voxels' faces, the joint's frame, m - None where the print is not
+    """[(tri, colour)] of a shaped print's CAD solid (`topo.faced`), the joint's frame, m - None where the print is not
     shaped yet, or its solid does not carry its loads or lost a voxel told to stay."""
     case = cases()[name]
     if not topo.ready(case):
@@ -152,16 +150,16 @@ def told(log=None):
 
 
 def main(argv=None):
-    import numpy as np
+    """Shape each print, tell it, and write its CAD solid's faces as an STL, mm, where a folder is named."""
+    from tools.render import csg
     out = (sys.argv[1:] if argv is None else argv)[:1]
     for name, got in told(log=print).items():
         print('%-7s %6.1f g of %6.1f g at %.1f, margin x%.2f, %d hung, %d kept voxels lost' % (
             name, got['grams'], got['room'], got['level'], got['margin'], got['hung'], got['lost']))
         if out:
-            solid = shaped(name)
             os.makedirs(out[0], exist_ok=True)
-            kt.stl(os.path.join(out[0], 'trunk_%s.stl' % name), types.SimpleNamespace(p=solid['points'], t=solid['cells']),
-                   np.ones(solid['cells'].shape[1], bool))
+            csg.stl([(t, None) for t in topo.faced(shaped(name), cases()[name])],
+                    os.path.join(out[0], 'trunk_%s.stl' % name), scale=1.0)
     return 0
 
 

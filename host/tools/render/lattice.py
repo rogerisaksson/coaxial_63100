@@ -33,6 +33,7 @@ if __package__ in (None, ''):
 
 from tools.render import knee_topo as kt  # noqa: E402
 from tools.render import topo  # noqa: E402
+from tools.render import topo_solve  # noqa: E402
 
 #: The sparsest lattice's triangle's side, walls deep - a wall that long between two crossings buckles a third
 #: past the polymer's allowable (`allowed`) -, and how many levels a column has: a lattice of that side, of half
@@ -187,7 +188,7 @@ def graded(c, log=None):
         solid = level == LEVELS - 1
         dense = np.where(own, np.where(solid, young, young * np.where(skin, share, mixed[level, 1])), mounted)
         sparse = np.where(own & ~solid & ~skin, young * mixed[level, 0], 0.0)
-        moved = topo._moved(basis, k_solid, dense, loads, free, starts, also=[(k_open, sparse)])
+        moved = topo_solve.moved(basis, k_solid, dense, loads, free, starts, also=[(k_open, sparse)])
         asked = np.zeros(len(cells))
         for strain in _strains(basis, mesh, h, moved):
             most, lift = _solids(strain, young)

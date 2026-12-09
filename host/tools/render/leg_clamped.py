@@ -203,6 +203,20 @@ def hip():
     return {k: list(v) for k, v in _hip_cached(mechatronics.ROBOT).items()}
 
 
+def _foot_loads(lever):
+    """The shank's foot's mouth's loads at the margin (`knee_loads.loads`' keys, N mm and N): the leg's forces as the
+    ankle's cross passes them - its row's, the knee's measured push where a build has none -, their moments about the
+    mouth `lever` m over the cross's axis, and the shank's own twist (the knee's torsion)."""
+    import numpy as np
+    from machine.body import mechatronics, structural
+    from tools.render import knee_loads as kl
+    row = mechatronics.load_table().get('knee')
+    across, up, ahead = structural.MARGIN * np.array(row['force'] if row else (0.0, kl.measured('knee')['axial'], 0.0),
+                                                     float)
+    return {'swing': abs(ahead) * 1e3 * lever, 'lateral': abs(across) * 1e3 * lever,
+            'torsion': kl.loads('knee')['torsion'], 'axial': abs(up)}
+
+
 def under():
     """The fork's yoke's underside, m up the knee's frame: AIR over the rods' eyes where the toes are farthest down
     (`leaves.reach`)."""
@@ -220,7 +234,9 @@ def _shank_cached(robot):
     lay = kc.laid()
     bone = lay['bone']
     out = {}
-    reach, deep = r_s + em.OVAL_PAST[0], r_s + em.OVAL_PAST[1]
+    lever = under() + 1e-3 * ks.yoke(2e3 * ARM_X, 2e3 * (r_s + em.OVAL_PAST[1])) + em.SEAT_M + em.FLANGE_M + SHANK
+    foot_ld = _foot_loads(lever)                         # the mouth over the ankle's axis as the fork stands on it
+    reach, deep = em.flanged(r_s, foot_ld)[2]
     ahead = kc.shank_line()                  # the shank's own line, nearly through the drives' axis
     z_s = (ahead - deep, ahead + deep)
     yoke = 1e-3 * ks.yoke(2e3 * ARM_X, 2e3 * deep)     # the least that spans the arms under the tube's axial load
@@ -238,7 +254,7 @@ def _shank_cached(robot):
     out['fork'] = fork
     face_f = y_b + em.SEAT_M
     e = r_s - 0.0012 - em.BORE_R - 0.003
-    dress, limb = em._limb(face_f, 1.0, r_s, -e, 'torx', False)
+    dress, limb = em._limb(face_f, 1.0, r_s, -e, 'torx', False, foot_ld)
     out['fork flange'] = [(tri + (bone, 0.0, ahead), c) for tri, c in dress + limb]
     _top, low = kc.seats(ahead)
     out['shank tube'] = m._prism(m._circle(r_s, 40, (bone, ahead)), face_f + em.FLANGE_M,

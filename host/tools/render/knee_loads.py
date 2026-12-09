@@ -5,7 +5,8 @@
 The loads are what the knees carried, measured, all at once, times the structural margin (`structural.MARGIN`): the
 swing (no less than the knee's gearbox's shock torque, `drives.shock`), the lateral, the torsion and the axial
 (MEASURED). The printed polymer is `materials.toml`'s paht_cf along its layers and ACROSS of that across them. Each
-size comes out of its check: the collar round the tube's mouth where the spigot alone falls short, the flange's
+size comes out of its check: the collar round the tube's mouth where the spigot alone falls short (`sockets`: the
+mouth printed standing up its tube, its bending across the layers within ACROSS of the allowable), the flange's
 thickness, the output arm's thickness, each joint's screws the least size that neither parts at the margin nor slips
 at once (preload, friction). `--fem` holds the printed spigot part to linear elasticity on voxels (scikit-fem): the
 tube bonded on, the loads on its far end, the flange's face held down as its preload keeps it and its sleeves held.
@@ -21,15 +22,17 @@ if __package__ in (None, ''):
 
 from machine.body import mechatronics  # noqa: E402
 
+_BONDED = mechatronics.materials()['bond']
 #: Printed interlayer strength as a share of in-layer (CF-filled PC/PA datasheets: 40-60 %); the bond's line and
 #: the least printed wall (`materials.toml`), mm.
-ACROSS, BOND, WALL = 0.5, 0.2, 1e3 * float(mechatronics.materials()['print_wall_m'])
+ACROSS, BOND, WALL = 0.5, float(_BONDED['line_mm']), 1e3 * float(mechatronics.materials()['print_wall_m'])
 #: 12.9 socket screws: preload at 70 % of proof (970 MPa) on the stress area, N, and the head's radius and height,
-#: mm; friction on steel sleeves; a toughened epoxy on a printed face: plastic shear (the face's, below the
-#: adhesive's), shear modulus, MPa, and plastic strain.
+#: mm; friction on steel sleeves; the bond (`materials.toml`'s [bond]): its printed face's plastic shear (below the
+#: adhesive's own), the adhesive's shear modulus, MPa, and its plastic strain.
 SCREWS = {'M4': (0.7 * 970.0 * 8.78, 3.5, 4.0), 'M5': (0.7 * 970.0 * 14.2, 4.25, 5.0),
           'M6': (0.7 * 970.0 * 20.1, 5.0, 6.0)}
-FRICTION, TAU_P, G_ADH, GAMMA_P = 0.15, 20.0, 1000.0, 0.3
+FRICTION, TAU_P, G_ADH, GAMMA_P = (0.15, float(_BONDED['face_shear_mpa']), float(_BONDED['shear_modulus_mpa']),
+                                   float(_BONDED['plastic_strain']))
 #: The flange about a tube r round: its oval's half-widths r and these across and along the swing, its power, its
 #: four screws r and these off the axis either way, mm; the spigot's insertion and the collar's length as shares of
 #: the tube's width; the two flanges' gap where they pass at the joint's last bend, mm. The output hub's and the
@@ -150,27 +153,11 @@ def spigot(joint='knee'):
     return rs, rb, rs - rb - WALL
 
 
-def _discs(collar, joint='knee'):
-    r, _wall = tube(joint)
-    rs, rb, e = spigot(joint)
-    discs = [(rs, 0.0, 1.0), (rb, -e, -1.0)]
-    return discs + ([(r + BOND + collar, 0.0, 1.0), (r + BOND, 0.0, -1.0)] if collar else [])
-
-
 def root(collar, ld, joint='knee'):
     """The highest principal stress, MPa, at the tube's mouth in the printed spigot (and collar), all loads at once."""
-    discs = _discs(collar, joint)
-    area = sum(s * math.pi * r * r for r, _x, s in discs)
-    xc = sum(s * math.pi * r * r * x for r, x, s in discs) / area
-    ix = sum(s * math.pi * r ** 4 / 4.0 for r, _x, s in discs)
-    iz = sum(s * (math.pi * r ** 4 / 4.0 + math.pi * r * r * (x - xc) ** 2) for r, x, s in discs)
-    c = max(r for r, _x, s in discs if s > 0)
-    shear = ld['torsion'] * c / (ix + iz)
-
-    def principal(t):
-        normal = ld['swing'] * c * math.sin(t) / ix + ld['lateral'] * (c * math.cos(t) - xc) / iz + ld['axial'] / area
-        return normal / 2.0 + math.hypot(normal / 2.0, shear)
-    return max(principal(math.radians(d)) for d in range(360))
+    from tools.render import sockets
+    r, thick = tube(joint)
+    return sockets.mouth(collar, ld, r, thick, MOUNTED[joint][2])[0]
 
 
 def _least(sizes_ok):
@@ -187,7 +174,8 @@ def sizes(collar=None, flange=None, joint='knee'):
     e_print, allow = 1e3 * structural.PAHT_CF[0], structural.PAHT_CF[2]
     r, wall = tube(joint)
     if collar is None:
-        collar = next((w for w in [0] + list(range(int(WALL), 13)) if root(w, ld, joint) <= allow), 12)
+        from tools.render import sockets
+        collar = sockets.collared(ld, r, wall, MOUNTED[joint][2])
     rs, rb, _e = spigot(joint)
     i_sp = math.pi / 4.0 * (rs ** 4 - rb ** 4)
     i_col = math.pi / 4.0 * ((r + BOND + collar) ** 4 - (r + BOND) ** 4) if collar else 0.0

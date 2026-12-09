@@ -131,7 +131,7 @@ def worn(parts, lifts, tubes, swept=None):
         surfaces[seg] = (corners, by)
         tube = np.concatenate([tri for tri, _c in parts[tubes[seg]]]) - up
         mid = tube.mean(axis=0)
-        way = np.linalg.svd(tube - mid)[2][0]
+        way = np.linalg.svd(tube - mid, full_matrices=False)[2][0]   # not U: (n, n) for n points
         reach = (tube - mid) @ way
         runs[seg], stands[seg] = [(mid + way * reach.min(), mid + way * reach.max(), 0.0)], _standing(KDTree(at))
     out = {}

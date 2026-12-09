@@ -41,22 +41,12 @@ NAMES = {'cradle': 'bridge + clamp', 'sleeve': 'sleeve + clamp', 'saddle': 'sadd
 
 
 def _prism(outline, a, b, colour, axis=1):
-    """[(triangle (3, 3), colour)]: the prism of the 2-d `outline` (k, 2) from `a` to `b` along `axis`."""
+    """[(triangle (3, 3), colour)]: the prism of the 2-d `outline` (k, 2) from `a` to `b` along `axis` - a CAD
+    solid (`primitives.prism`)."""
     import numpy as np
-    k = len(outline)
-
-    def lay(h):
-        cols = [outline[:, 0], outline[:, 1]]
-        cols.insert(axis, np.full(k, h))
-        return np.c_[cols[0], cols[1], cols[2]]
-    low, high = lay(a), lay(b)
-    middle_low, middle_high = low.mean(axis=0), high.mean(axis=0)
-    tris = []
-    for i in range(k):
-        j = (i + 1) % k
-        tris += [(low[i], low[j], high[j]), (low[i], high[j], high[i]),
-                 (middle_low, low[j], low[i]), (middle_high, high[i], high[j])]
-    return [(np.array(t), colour) for t in tris]
+    from tools.render import primitives
+    solid = primitives.prism(outline, a, b, axis)
+    return [(t, colour) for t in solid]
 
 
 def _box(x0, x1, w, y0, y1, colour):
@@ -102,21 +92,12 @@ def _cylinder_x(r, x0, x1, colour, k=40, at=(0.0, 0.0)):
 
 
 def _band_x(inner, outer, x0, x1, colour, k=48, gap=None):
-    """[(triangle, colour)]: a band round the x axis between radii, open over `gap` (rad, rad) where a window is."""
+    """[(triangle, colour)]: a band round the x axis between radii, open over `gap` (rad, rad) where a window is - a
+    CAD solid (`primitives.band`)."""
     import numpy as np
-    t = np.arange(k + 1) * 2.0 * math.pi / k
-    keep = [i for i in range(k) if gap is None or not (gap[0] < t[i] < gap[1] or gap[0] < t[i + 1] < gap[1])]
-    tris = []
-    for i in keep:
-        for r in (outer, inner):
-            p = [np.array([x, r * math.cos(t[n]), r * math.sin(t[n])]) for x, n in ((x0, i), (x0, i + 1),
-                                                                                    (x1, i + 1), (x1, i))]
-            tris += [(np.array((p[0], p[1], p[2])), colour), (np.array((p[0], p[2], p[3])), colour)]
-        for x in (x0, x1):
-            q = [np.array([x, r * math.cos(t[n]), r * math.sin(t[n])]) for r, n in ((inner, i), (outer, i),
-                                                                                    (outer, i + 1), (inner, i + 1))]
-            tris += [(np.array((q[0], q[1], q[2])), colour), (np.array((q[0], q[2], q[3])), colour)]
-    return tris
+    from tools.render import primitives
+    solid = primitives.band(inner, outer, x0, x1, gap)
+    return [(t, colour) for t in solid]
 
 
 def _holder(holder, can, ring, m0, g0, g1):

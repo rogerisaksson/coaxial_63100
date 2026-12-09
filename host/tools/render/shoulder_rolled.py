@@ -1,11 +1,9 @@
 """The shoulder's abduction: pectoral drive, clamped crank and carbon pushrod to a direct clevis.
 
-    COAXIAL_ROBOT=gynoid_mesomorph_medium_coax python -X utf8 tools/render/shoulder_rolled.py OUT.png
-
 Each pectoral MN6007+B sits in `shoulder_shaped` (`PEC_AT`, +z) and drives Stage 1's integral clevis
-(`Z_HORN`, `TRAVEL` -30..+95 deg) via a clamped crank (`sized.band`) and pushrod in `shoulder_laid`'s frame.
+(`Z_HORN`, `TRAVEL` -30..+95 deg) via a clamped crank (`sized.band`) and pushrod in `shoulder_laid`'s frame;
+`shoulder_checked` sweeps it for air and crossings and draws its sheet.
 """
-import argparse
 import functools
 import math
 import os
@@ -16,7 +14,7 @@ if __package__ in (None, ''):
 
 from tools.render import (  # noqa: E402
     clamped as cl, csg, elbow_mount as em, hip_frame as hf,
-    knee_mount as km, leaves, mounting as m, shoulder_kinematics as _sk, shoulder_laid as sl, sized, tees,
+    knee_mount as km, leaves, shoulder_kinematics as _sk, sized, tees,
 )
 
 KIND, TRAVEL, X_ABD, PEC_AT = _sk.KIND, _sk.TRAVEL, _sk.X_ABD, _sk.PEC_AT
@@ -30,13 +28,16 @@ pectoral, carried, laid = _sk.pectoral, _sk.carried, _sk.laid
 
 
 def _ann(r_in, r_out, z0, z1, col, at=(0.0, 0.0)):
-    """Annular cylinder from `z0` to `z1` along z around `at` (`csg`)."""
-    return csg.extrude(csg.circle2d(r_out, 24, at), (csg.circle2d(r_in, 24, at),), z0, z1, axis=2, colour=col).tris()
+    """Annular cylinder from `z0` to `z1` along z around `at`, a CAD solid (`primitives`)."""
+    from tools.render import primitives
+    outer, inner = csg.circle2d(r_out, 24, at), csg.circle2d(r_in, 24, at)
+    return [(t, col) for t in primitives.shaped(outer, (inner,), z0, z1, 2)]
 
 
 def _plate(pts, bore, z0, z1):
-    """Chamfered carbon plate extruded along z with `bore` hole."""
-    return csg.extrude(pts, (bore,), z0, z1, axis=2, colour=em.CARBON, chamfer_lo=0.0008, chamfer_hi=0.0008).tris()
+    """Chamfered carbon plate extruded along z with `bore` hole, a CAD solid (`primitives`)."""
+    from tools.render import primitives
+    return [(t, em.CARBON) for t in primitives.shaped(pts, (bore,), z0, z1, 2, 0.0008, 0.0008)]
 
 
 def _hull(*rings):
@@ -286,70 +287,3 @@ def posed(roll=0.0, chest_parts=False):
     if chest_parts:
         out['pectoral'] = to_sketch(chest(roll)['pectoral'])
     return out
-
-
-@functools.lru_cache(maxsize=None)
-def aired(step=5.0, ease=3.0):
-    """Least air, m, between Stage-1 turning parts + Stage 2 and the fixed fork across `TRAVEL`."""
-    import numpy as np
-    from tools.render import shoulder_mount as sm
-    piv, h, near = np.array([X_ABD, 0.0, 0.0]), 0.006, laid()['pin'] + BUSH_M + 0.003
-    fixed = km._points([t for t in parts()['still'] if np.hypot(t[0][:, 0] - X_ABD, t[0][:, 1]).min() > near - 0.001]
-                       + sm.still()['crossbar'], 0.002)
-    keys = km._key(np.floor(fixed / h).astype(np.int64))
-    order = np.argsort(keys)
-    mov_pts = km._points(parts()['yoke']
-                         + [t for k, v in sm.still().items() if k != 'crossbar' for t in v]
-                         + [t for v in sm.turning().values() for t in v if t[0][:, 1].min() > -laid()['down']], 0.002)
-    moving = mov_pts[np.hypot(mov_pts[:, 0] - X_ABD, mov_pts[:, 1]) > near] - piv
-    out = 9.0
-    for roll in np.arange(TRAVEL[0] + ease, TRAVEL[1] - ease + 0.1, step):
-        c, s = math.cos(math.radians(roll)), math.sin(math.radians(roll))
-        out = min(out, float(km._least(keys[order], fixed[order], moving @ np.array([[c, s, 0.0], [-s, c, 0.0], [0.0, 0.0, 1.0]]).T + piv, h)))
-    return out
-
-
-@functools.lru_cache(maxsize=None)
-def crossed():
-    """Triangle crossings across `TRAVEL`: bilateral overlap plus moving crank/rod vs stack/arm."""
-    from tools.render import clips, shoulder_mount as sm
-    still, total = _pectoral_still(), 0
-    for roll in (TRAVEL[0], -15.0, 0.0, 45.0, 90.0, TRAVEL[1]):
-        cr = _crank_parts(roll)
-        mov = [t for k, v in cr.items() if k != 'ring' for t in v]
-        left = still + [t for v in cr.values() for t in v]
-        sh_p = sm.posed(0.0, roll)
-        total += (clips.crossed(left, [((t * (-1.0, 1.0, 1.0))[::-1], c) for t, c in left])
-                  + clips.crossed(mov, still) + clips.crossed(cr['rod'], to_torso(sh_p['housing'] + sh_p['arm saddle'])))
-    return total
-
-
-def checked():
-    """{'held', 'air', 'travel', 'reaches', 'bend', 'length', 'lever', 'crossing'}: suite checks."""
-    from machine.body import mechatronics
-    from tools.render import hung
-    return {'held': round(min(held().values()), 3), 'air': round(1e3 * aired(), 2), 'travel': TRAVEL,
-            'reaches': TRAVEL[1] + sl.pivot()[1],
-            'bend': (round(1e3 * span_least(), 1), 1e3 * float(mechatronics.materials()['hoses']['bus'][4])),
-            'length': round(1e3 * hung.long(span()), 1), 'lever': round(linkage()['eff'], 3), 'crossing': crossed()}
-
-
-def main(argv=None):
-    """Render 4-view abduction contact sheet and print safety margins."""
-    from PIL import Image
-    from tools.render import shoulder_mount as sm
-    ap = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
-    ap.add_argument('out')
-    args = ap.parse_args(argv)
-    views = ((0.0, 28.0, 14.0), (0.0, -155.0, 14.0), (TRAVEL[1], 25.0, 12.0), (TRAVEL[0], 35.0, 12.0))
-    sheet = Image.new('RGB', (760 * len(views), 800), (18, 18, 18))
-    for i, (roll, yaw, tilt) in enumerate(views):
-        tris = [t for part in sm.posed(0.0, roll, chest=True).values() for t in part]
-        sheet.paste(m.draw(tris, yaw=yaw, pitch=tilt, px=760, half=0.19, centre=(0.04, -0.05, -0.04)), (760 * i, 40))
-    sheet.save(args.out)
-    print(args.out, checked(), {k: round(v, 2) for k, v in held().items()})
-    return 0
-
-
-if __name__ == '__main__':
-    sys.exit(main())

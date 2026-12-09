@@ -39,7 +39,7 @@ from tools.render import neck_laid as nl  # noqa: E402
 from tools.render import sized as ks  # noqa: E402
 from tools.render import trunk_laid as tl  # noqa: E402
 from tools.render import trunk_rods as tr  # noqa: E402
-from tools.render import trunk_room as tm  # noqa: E402
+from tools.render import trunk_plates as tp, trunk_room as tm  # noqa: E402
 from tools.render import trunk_yokes as ty  # noqa: E402
 
 #: The cross: its block's half side, its pitch pin's radius and reach either side - through the pelvis's plates -,
@@ -80,12 +80,28 @@ PRINTS = {'web': ('pelvis', (0.0, 0.0, 1.0)), 'yoke': ('pelvis', (0.0, -1.0, 0.0
           'lever': ('left crank', (1.0, 0.0, 0.0))}
 #: How many of a print a robot has where it is not one, nor one a side drawn on the left.
 COUNTS: dict = {}
-if tm.stated():                                          # a frame: its plates printed flat in place of the yoke
+if tm.stated():                     # a frame: its slabs printed on their faces over the plates round the yaw drives
     del PRINTS['yoke'], PRINTS['web']
     for _name in tm.NAMES:
         PRINTS['frame ' + _name] = ('pelvis', (1.0, 0.0, 0.0))
         COUNTS['frame ' + _name] = 1 if _name == 'keel' else 2
-    PRINTS['frame collar'], COUNTS['frame collar'] = ('pelvis', (0.0, 1.0, 0.0)), 2
+
+
+def printed():
+    """({print: (its link, its way)}, {print: how many}): PRINTS and COUNTS, a frame's plates round the yaw drives
+    with them - their ways worked out (`trunk_plates.ways`), so asked for only when the prints are."""
+    if not tm.stated():
+        return dict(PRINTS), dict(COUNTS)
+    ways = {'frame ' + name: ('pelvis', way) for name, way in tp.ways().items()}
+    return {**PRINTS, **ways}, {**COUNTS, **{name: 2 for name in ways}}
+
+
+def _bar(outline, back, rear):
+    """[(tri, colour)]: the yoke's bar across the back, its ends chamfered as `csg.extrude` chamfers them - a CAD
+    solid (`primitives.shaped`)."""
+    from tools.render import csg, primitives
+    solid = primitives.shaped(outline, (), back, rear, 2, 0.0010, 0.0010, 0.85)
+    return [(t, em.FRAME) for t in solid]
 
 
 def _seat_y():
@@ -178,8 +194,7 @@ def _stood():
         return {**tm.parts(), 'pins': pin + _mirrored(pin)}
     out = {'web': hf._prism(hf._box((-half, half), (low, high)), WEB_Z[0], WEB_Z[1], em.FRAME, 2),
             'yoke': (side + _mirrored(side) + hf._slab(np.array(roof), BASE_Z[0], BASE_Z[1], em.FRAME, 2, False)
-                     + csg.extrude(csg.filleted2d(bar, r=0.002), (), a=back, b=rear, axis=2,
-                                   colour=em.FRAME, chamfer=0.0010, slope=0.85).tris()),
+                     + _bar(csg.filleted2d(bar, r=0.002), back, rear)),
             'pins': pin + _mirrored(pin)}
     return out
 
@@ -188,6 +203,7 @@ def _chest():
     """{part: tris} of what the chest carries, upright: the pair, the clamp and the collar, the two yokes, the seat,
     the tube's foot and a stub of the tube."""
     import numpy as np
+    from tools.render import knee_loads as kl
     stacks, at = _pair()
     c0, c1, bore, outside = kc.laid()['cage']
     still, bands = [], {}
@@ -221,8 +237,8 @@ def _chest():
         out['collar'] += _mirrored(boss)
     out.update(ty.drawn())
     _seat, spine_z, tube = nl.laid()['seat']
-    oval, top = em._oval(tube) + (0.0, spine_z), _seat_y()
-    half_x, half_z = tube + em.OVAL_PAST[0], tube + em.OVAL_PAST[1]
+    half_x, half_z = em.flanged(tube, kl.loads('spine'))[2]   # the spine's foot's flange, as wide as its collar asks
+    oval, top = em._oval((half_x, half_z)) + (0.0, spine_z), _seat_y()
     out['seat'] = hf._slab(cl.cupped(at, outside + 0.001, top, (spine_z - half_z, spine_z + half_z), below=False),
                            -half_x, half_x, em.FRAME, rounded=False)
     out['tube foot'] = (m._prism(oval, top, top + nl.SEAT_M, em.PLATE, axis=1)

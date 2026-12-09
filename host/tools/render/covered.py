@@ -101,28 +101,11 @@ def _arc(inner, outer, x0, x1, at, toward, half, k=180):
 def _face(x0, x1, within, pads, void=None, ink=BLACK):
     """The honeycomb from x0 to x1: an open net of struts - the cage's cells (`clamped.CELL_M` across,
     `clamped.STRUT_M` struts) -, each strut's middle `within` of the axis and off `void` ((y, z), radius), and a solid
-    pad `pads` [((y, z), radius)]; in `ink`."""
+    pad `pads` [((y, z), radius)]; in `ink` - a CAD solid (`honeycombs.netted`)."""
     import numpy as np
-    tris = []
-    for at, r in pads:
-        tris += m._cylinder_x(r, x0, x1, ink, k=24, at=tuple(at))
-    a = cl.CELL_M
-    corner = a / math.sqrt(3.0)                          # a cell's corners off its middle
-    turns = [np.array([math.cos(t), math.sin(t)]) * corner for t in np.radians(np.arange(30.0, 390.0, 60.0))]
-    rows = int(math.ceil(within / (0.5 * math.sqrt(3.0) * a))) + 1
-    for j in range(-rows, rows + 1):
-        for i in range(-rows, rows + 1):
-            mid = np.array([(i + 0.5 * (j % 2)) * a, j * 0.5 * math.sqrt(3.0) * a])
-            for k in range(3):                           # three sides a cell: every side once
-                p, q = mid + turns[k], mid + turns[k + 1]
-                half = 0.5 * (p + q)
-                if (np.hypot(*half) > within or any(np.hypot(*(half - at)) < r for at, r in pads)
-                        or (void is not None and np.hypot(*(half - void[0])) < void[1] + 0.5 * corner)):
-                    continue
-                d = (q - p) / np.linalg.norm(q - p)
-                w = np.array([-d[1], d[0]]) * 0.5 * cl.STRUT_M
-                tris += m._prism(np.array([p + w, q + w, q - w, p - w]), x0, x1, ink, axis=0)
-    return tris
+    from tools.render import honeycombs
+    solid = honeycombs.netted(x0, x1, within, cl.CELL_M, cl.STRUT_M, pads, void)
+    return [(t, ink) for t in solid]
 
 
 def _notch(inner, outlet):

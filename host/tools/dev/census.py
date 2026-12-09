@@ -60,16 +60,18 @@ def physical_cores():
     return os.cpu_count() or 1
 
 
+class _Status(ctypes.Structure):
+    """MEMORYSTATUSEX - its class made once: made a call, a guard asking five times a second grew by each one."""
+    _fields_ = [('length', ctypes.c_uint32), ('load', ctypes.c_uint32)] + [
+        (name, ctypes.c_uint64) for name in ('phys', 'phys_free', 'commit', 'commit_free',
+                                             'virtual', 'virtual_free', 'extended')]
+
+
 def free_commit_gb():
     """The commit charge still free, GB; None off Windows."""
     if os.name != 'nt':
         return None
-
-    class Status(ctypes.Structure):
-        _fields_ = [('length', ctypes.c_uint32), ('load', ctypes.c_uint32)] + [
-            (name, ctypes.c_uint64) for name in ('phys', 'phys_free', 'commit', 'commit_free',
-                                                 'virtual', 'virtual_free', 'extended')]
-    status = Status(length=ctypes.sizeof(Status))
+    status = _Status(length=ctypes.sizeof(_Status))
     if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
         return None
     return status.commit_free / 2 ** 30

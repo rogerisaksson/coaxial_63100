@@ -58,7 +58,7 @@ CEILING = {
     # 75: its trunk's drives' lay - the joint's height over the yaw drives, a hub, a crank, a pelvis's pin -,
     # searched for its own units among what its chest carries: where its drives stand is construction; 76: its
     # pelvis's yoke a frame of plates out of its room; 78: the frame's three prints solid
-    'machine/humanoids/gynoid_mesomorph_medium_bought.toml': 78,
+    'machine/humanoids/gynoid_mesomorph_medium_bought.toml': 81,
     'machine/humanoids/gynoid_mesomorph_medium_coax.toml': 188,
     'machine/humanoids/gynoid_mesomorph_medium_packs.toml': 2,
     'machine/humanoids/gynoid_mesomorph_medium_performance.toml': 9,
@@ -93,7 +93,7 @@ CEILING = {
     # unit's flange - what a drive's drums are laid from; 94: the hard elastomer under a joint's shims - its
     # modulus, the strain it bears, its thickness -, the faces' air gone with it; 95: the load the faces are
     # shimmed to bear at rest; 98: what a joint's fit weighs by - aluminium's density, the bush's, the elastomer's
-    'machine/library/materials.toml': 98,
+    'machine/library/materials.toml': 111,
     # 82: the three bought units' motors (G8115, G8108, G4310), six figures each off their maker's table, and
     # the two's rotor's share of their mass, which their maker's stated inertia gives
     'machine/library/motors.toml': 82,

@@ -49,136 +49,18 @@ def turned(stations, slit, colour=em.FRAME, k=48, gap=None):
                  (xb, ib + (eb if ci else 0.0), ob - (eb if co else 0.0))] if ci or co else tail)
     laid_out = head + list(stations[1:-1]) + tail
     gap = (0.0 if slit is None else em.SLIT_M / min(r for _x, r, _o in stations)) if gap is None else gap
-    turns = np.linspace((slit or 0.0) + 0.5 * gap, (slit or 0.0) + 2.0 * math.pi - 0.5 * gap, k)
-
-    def outline(x, inner, outer):
-        rim = [(x, outer * math.cos(a), outer * math.sin(a)) for a in turns]
-        bore = [(x, inner * math.cos(a), inner * math.sin(a)) for a in turns[::-1]]
-        return np.array(rim + bore)
-    layers = [outline(*s) for s in laid_out]
-    tris, n = [], 2 * k
-    for lo, hi in zip(layers[:-1], layers[1:]):
-        for i in range(n):
-            j = (i + 1) % n
-            tris += [(np.array((lo[i], lo[j], hi[j])), colour), (np.array((lo[i], hi[j], hi[i])), colour)]
-    for cap in (layers[0], layers[-1]):
-        for j in range(k - 1):
-            q = (cap[j], cap[j + 1], cap[n - 2 - j], cap[n - 1 - j])
-            tris += [(np.array((q[0], q[1], q[2])), colour), (np.array((q[0], q[2], q[3])), colour)]
-    return tris
+    from tools.render import primitives                  # the profile revolved, a CAD solid
+    solid = primitives.turned(laid_out, (slit or 0.0) + 0.5 * gap, 2.0 * math.pi - gap)
+    return [(t, colour) for t in solid]
 
 
-def honeycomb(inner, outer, x0, x1, colour=em.FRAME, gap=None, gaps=None):
+def honeycomb(inner, outer, x0, x1, colour=em.FRAME, gap=None):
     """A cage's wall round x between radii from x0 to x1: a gabled solid rim at each end, and between them whole rows
     of honeycomb cells with upright sides and 45-degree roofs at `outer` - printable along x either way with zero
-    bridges; open over `gap` (rad, rad, from +y toward +z) or `gaps`, framed by upright border posts."""
-    import numpy as np
-    open_ = gaps or (gap, gap)
-    mid = 0.5 * (inner + outer)
-    n = max(6, int(round(2.0 * math.pi * mid / CELL_M)))
-    a, circ, slope = 2.0 * math.pi * mid / n, 2.0 * math.pi * mid, outer / mid
-    roof, edge = 0.5 * a * slope, 0.0015
-    x_lo, x_hi = x0 + edge + roof, x1 - edge - roof
-    if x_hi <= x_lo + 0.002:
-        return m._band_x(inner, outer, x0, x1, colour, k=96, gap=open_[0])
-    rows = max(1, int(round((x_hi - x_lo - SIDE_M) / (SIDE_M + roof))))
-    side = (x_hi - x_lo - rows * roof) / (rows + 1)
-
-    def in_gap(u, g):
-        if not g:
-            return False
-        span = (g[1] - g[0]) % (2.0 * math.pi)
-        return ((u / mid - g[0]) % (2.0 * math.pi)) < span
-
-    def at(u, x, r):
-        return np.array((x, r * math.cos(u / mid), r * math.sin(u / mid)))
-
-    def quad(p0, p1, p2, p3):
-        return [(np.array((p0, p1, p2)), colour), (np.array((p0, p2, p3)), colour)]
-
-    tris = []
-
-    def add_strut(p, q):
-        d = q - p
-        ln = float(np.linalg.norm(d))
-        if ln < 1e-6:
-            return
-        d /= ln
-        p, q = p - 0.35 * STRUT_M * d, q + 0.35 * STRUT_M * d
-        w = np.array([-d[1], d[0]]) * 0.5 * STRUT_M
-        corners = [p + w, q + w, q - w, p - w]
-        ri = [at(u, x, inner) for u, x in corners]
-        ro = [at(u, x, outer) for u, x in corners]
-        for s in range(4):
-            e = (s + 1) % 4
-            tris.extend([(np.array((ri[s], ri[e], ro[e])), colour), (np.array((ri[s], ro[e], ro[s])), colour)])
-        tris.extend(quad(ro[0], ro[1], ro[2], ro[3]) + quad(ri[0], ri[3], ri[2], ri[1]))
-
-    posts, seen = [], set()
-    for g in open_:
-        if g is not None and g not in seen:
-            seen.add(g)
-            posts += [(g[0] * mid - 0.5 * STRUT_M) % circ, (g[1] * mid + 0.5 * STRUT_M) % circ]
-    for up in posts:
-        add_strut(np.array([up, x0 + 0.4 * STRUT_M]), np.array([up, x1 - 0.4 * STRUT_M]))
-
-    def clip_seg(u, xb, du):
-        p, q = np.array([u, xb]), np.array([u + du, xb + roof])
-        if not any(in_gap(u + s * du, g) for s in np.linspace(0.0, 1.0, 9) for g in open_):
-            return p, q
-        for post in posts:
-            dp = ((post - u + 0.5 * circ) % circ) - 0.5 * circ
-            if du * dp > 0.0 and abs(dp) < abs(du) and not any(in_gap(u + 0.5 * dp, g) for g in open_):
-                return p, np.array([u + dp, xb + roof * (dp / du)])
-        return None
-
-    bot_u, top_u = list(posts), list(posts)
-    for row in range(rows + 1):
-        xa = x_lo + row * (side + roof)
-        xb = xa + side
-        ya, yb = (x_lo - 0.0005 if row == 0 else xa), (x_hi + 0.0005 if row == rows else xb)
-        for i in range(n):
-            u = (i + 0.5 * (row % 2)) * a
-            if not any(in_gap(u, g) for g in open_):
-                add_strut(np.array([u, ya]), np.array([u, yb]))
-                (bot_u if row == 0 else []).append(u % circ)
-                (top_u if row == rows else []).append(u % circ)
-            for du in ((-0.5 * a, 0.5 * a) if row < rows else ()):
-                seg = clip_seg(u, xb, du)
-                if seg is not None:
-                    add_strut(*seg)
-
-    def dist(u, anchors):
-        if not anchors:
-            return 0.0
-        return min(abs(((u - s + 0.5 * circ) % circ) - 0.5 * circ) for s in anchors)
-
-    def rim_strip(g, anchors, low_end):
-        steps = 8 * n
-        if g:
-            u0 = (g[1] * mid) % circ
-            span = circ - ((g[1] - g[0]) % (2.0 * math.pi)) * mid
-            us = np.linspace(u0, u0 + span, max(8, int(round(steps * span / circ)) + 1))
-        else:
-            us = np.linspace(0.0, circ, steps + 1)
-        xs = [(max(x0 + 0.001, x_lo - slope * max(0.0, dist(u, anchors) - 0.35 * STRUT_M)) if low_end
-               else min(x1 - 0.001, x_hi + slope * max(0.0, dist(u, anchors) - 0.35 * STRUT_M))) for u in us]
-        for (u0, xa), (u1, xb) in zip(zip(us[:-1], xs[:-1]), zip(us[1:], xs[1:])):
-            a0, a1, b0, b1 = (x0, x0, xa, xb) if low_end else (xa, xb, x1, x1)
-            tris.extend(quad(at(u0, a0, outer), at(u1, a1, outer), at(u1, b1, outer), at(u0, b0, outer)))
-            tris.extend(quad(at(u0, a0, inner), at(u0, b0, inner), at(u1, b1, inner), at(u1, a1, inner)))
-            tris.extend(quad(at(u0, a0, inner), at(u1, a1, inner), at(u1, a1, outer), at(u0, a0, outer)))
-            tris.extend(quad(at(u0, b0, inner), at(u0, b0, outer), at(u1, b1, outer), at(u1, b1, inner)))
-        if g:
-            u_s, u_e = us[0], us[-1]
-            a_s, b_s = (x0, xs[0]) if low_end else (xs[0], x1)
-            a_e, b_e = (x0, xs[-1]) if low_end else (xs[-1], x1)
-            tris.extend(quad(at(u_s, a_s, inner), at(u_s, a_s, outer), at(u_s, b_s, outer), at(u_s, b_s, inner)))
-            tris.extend(quad(at(u_e, a_e, inner), at(u_e, b_e, inner), at(u_e, b_e, outer), at(u_e, a_e, outer)))
-
-    rim_strip(open_[0], bot_u, True)
-    rim_strip(open_[1], top_u, False)
-    return tris
+    bridges; open over `gap` (rad, rad, from +y toward +z), framed by upright border posts: a CAD solid
+    (`honeycombs.caged`)."""
+    from tools.render import honeycombs
+    return [(t, colour) for t in honeycombs.caged(inner, outer, x0, x1, CELL_M, SIDE_M, STRUT_M, 0.0015, gap)]
 
 
 def slotted(inner, outer, x0, x1, slots=(), colour=em.FRAME, k=192):

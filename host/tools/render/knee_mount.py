@@ -47,18 +47,11 @@ def _oval():
 
 
 def _rod(a, b, r, colour, k=12):
-    """A round rod from `a` to `b`, `r` round."""
+    """A round rod from `a` to `b`, `r` round: a CAD cylinder (`primitives.rod`)."""
     import numpy as np
-    a, b = np.asarray(a, float), np.asarray(b, float)
-    d = (b - a) / np.linalg.norm(b - a)
-    e = np.cross(d, [0.0, 0.0, 1.0] if abs(d[2]) < 0.9 else [1.0, 0.0, 0.0])
-    e /= np.linalg.norm(e)
-    f = np.cross(d, e)
-    t = np.arange(k) * 2.0 * math.pi / k
-    ring = r * (np.cos(t)[:, None] * e + np.sin(t)[:, None] * f)
-    lo, hi = a + ring, b + ring
-    return [(np.array(tri), colour) for i in range(k) for tri in
-            ((lo[i], lo[(i + 1) % k], hi[(i + 1) % k]), (lo[i], hi[(i + 1) % k], hi[i]))]
+    from tools.render import primitives
+    solid = primitives.rod(a, b, r)
+    return [(t, colour) for t in solid]
 
 
 def _wire(points, r, colour=CABLE):
@@ -66,13 +59,15 @@ def _wire(points, r, colour=CABLE):
 
 
 def _ribbon(yz, x0, x1, colour=CABLE):
-    """A flat cable along the (y, z) path across x0..x1."""
+    """A flat cable FLAT_M thick along the (y, z) path across x0..x1: its section - the path's two sides FLAT_M/2
+    off it - extruded (`m._prism`)."""
     import numpy as np
-    tris = []
-    for (ya, za), (yb, zb) in zip(yz[:-1], yz[1:]):
-        p = [np.array(q) for q in ((x0, ya, za), (x1, ya, za), (x1, yb, zb), (x0, yb, zb))]
-        tris += [(np.array((p[0], p[1], p[2])), colour), (np.array((p[0], p[2], p[3])), colour)]
-    return tris
+    from tools.render import primitives
+    path = np.asarray(yz, float)
+    way = np.gradient(path, axis=0)
+    side = np.c_[-way[:, 1], way[:, 0]] / np.linalg.norm(way, axis=1)[:, None] * (FLAT_M / 2.0)
+    solid = primitives.prism(np.r_[path + side, (path - side)[::-1]], x0, x1, 0)
+    return [(t, colour) for t in solid]
 
 
 def _ring_y(inner, outer, y0, y1, cx, colour):
@@ -148,8 +143,7 @@ def _block(shape, comb, over, top, x0, x1):
                         m.PRINTED, axis=0)
     else:
         tris = m._box(x0, x1, top, 0.0, top, m.PRINTED) + m._band_x(0.008, top, x0, x0 + END_M, m.PRINTED)
-        tris += [tri for tri in m._band_x(over, top, x0 + END_M, x1, m.PRINTED, gap=(-1.0, 0.5 * math.pi))
-                 if min(tri[0][:, 1]) < 1e-9]
+        tris += m._band_x(over, top, x0 + END_M, x1, m.PRINTED, gap=(-0.5 * math.pi, 0.5 * math.pi))  # y <= 0
     if not comb:
         return tris
     r = top + 0.0003

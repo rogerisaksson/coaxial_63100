@@ -26,6 +26,7 @@ import argparse
 import math
 import os
 import sys
+from typing import Any
 
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -45,8 +46,9 @@ from tools.render import sized as ks  # noqa: E402
 from tools.render import tees  # noqa: E402
 
 #: The yaw's travel the hose is hung through, deg; its riser's fitting off the yaw's axis and the thigh's off the
-#: pitch's, m; the thigh's riser's z behind the hip's axis, m.
-YAWED, RISER_M, THIGH_M, RISER_Z = (-30.0, 30.0), 0.091, 0.086, -0.006
+#: pitch's, m; the thigh's riser's z behind the hip's axis, m - folded deepest, rolled in, it passes under the yaw
+#: drive's still housing (the study's 0.9 mm off it at -0.006).
+YAWED, RISER_M, THIGH_M, RISER_Z = (-30.0, 30.0), 0.091, 0.086, -0.009
 #: How far the yaw's hose's two pipes lean back, rad: their mouths rise, the hose an arch over the lid, never a
 #: straight slack one that may bow down onto it.
 LEANT = math.radians(15.0)
@@ -63,7 +65,48 @@ def _local(stack, flip):
     return {p: ((-b, -a, r) if flip else (a, b, r)) for p, (a, b, r) in stack.items()}
 
 
-def _drive(stack, wall, entry, far=None, travel=None, leave=0.0, come=None, through=False, fit=None):
+def _tube(can):
+    """(bore, outside) m of the least stock carbon tube (`[tubes]`) whose bore clears a unit's `can` m by the fit's
+    play - a housing's shell where the build bonds one (`[frame] shell`) -, else None: a printed shell."""
+    from machine.body import fits, mechatronics, structural
+    if mechatronics.robot().get('frame', {}).get('shell') != 'tube':
+        return None
+    return next(((r - t, r) for r, t in sorted(structural.TUBES) if r - t >= can + fits.FIT[0]), None)
+
+
+def _shell(span, tube, leads):
+    """A housing's shell sawn off a stock carbon tube (`_tube`): a ring (bore, outside) m along x over `span` (from,
+    to) m, its wall cut away AIR_M round where the drive's `leads` [(tri, colour)] cross it - a CAD solid told in
+    the drive's frame (`cad`: built up its y, turned onto x)."""
+    import numpy as np
+    from tools.render import cad, roomed
+    bore, out = tube
+    p = km._points(leads, 0.001) if leads else np.zeros((0, 3))
+    p = p[(np.hypot(p[:, 1], p[:, 2]) <= out + kc.AIR_M) & (p[:, 0] >= span[0] - kc.AIR_M) & (p[:, 0] <= span[1] + kc.AIR_M)]
+    cuts = []
+    if len(p):
+        b = np.degrees(np.arctan2(p[:, 1], p[:, 2])) % 360.0
+        order = np.sort(b)
+        gaps = np.diff(np.r_[order, order[0] + 360.0])
+        ends = np.where(gaps > 10.0)[0]
+        pad = math.degrees(kc.AIR_M / bore)
+        for n, k in enumerate(ends if len(ends) else [len(order) - 1]):
+            b0 = order[(k + 1) % len(order)]
+            b1 = b0 + (order[ends[(n + 1) % len(ends)]] - b0) % 360.0 if len(ends) else b0 + 360.0
+            sel = (b - b0) % 360.0 <= (b1 - b0) + 1e-6
+            cuts.append((float(b0) - pad, float(b1) + pad, max(float(p[sel, 0].min()) - kc.AIR_M, span[0]),
+                         min(float(p[sel, 0].max()) + kc.AIR_M, span[1])))
+
+    def make():
+        ring: Any = cad.sector(1e3 * bore, 1e3 * out, 0.0, 360.0, 1e3 * span[0], 1e3 * span[1]).val()
+        notches: list[Any] = [cad.sector(1e3 * bore - 1.0, 1e3 * out + 1.0, b0, b1, 1e3 * x0 - 0.5, 1e3 * x1 + 0.5).val()
+                   for b0, b1, x0, x1 in cuts]
+        return ring.cut(*notches) if notches else ring  # every notch in one cut
+    tris = cad.drawn('shell', make, tube, span, roomed.digest(repr(np.round(cuts, 6).tolist())))
+    return [(t[:, [1, 2, 0]], em.CARBON) for t in tris]
+
+
+def _drive(stack, wall, entry, far=None, travel=None, leave=0.0, come=None, through=False, fit=None, tube=None):
     """{'still', 'ring', 'band', 'guard', 'lid', 'leads' and, with a hose, 'pipe', 'fitting', 'drum'} of a drive drawn
     along x, its gearbox at +x: its board (the model where it lies beside the tree) on its motor's back, the motor,
     the gearbox's still housing; its turning output ring; a slit band `wall` thick round its motor; its guard's
@@ -87,11 +130,13 @@ def _drive(stack, wall, entry, far=None, travel=None, leave=0.0, come=None, thro
         at = pad
     turn = cv.turned(at)
     laid = (b0, b1, (0.0, 0.0), b1, turn)
+    leads = boards.leads(*laid, band_r) + boards.wired(*laid, entry, pad, b1 - face, not through)
     out = {'still': ((boards.placed(*laid) or em._drum(r_b, b0, b1, em.BOARD)) + em._drum(can, m0, m1, em.SERVO)
                      + em._drum(ring, g0, split, em.GEAR)),
            'ring': em._drum(ring, split, g1, em.OUTPUT),
-           'band': cl.turned([(m0 + 0.002, can, band_r), (m1 - 0.002, can, band_r)], None if fit else 0.5 * math.pi),
-           'leads': boards.leads(*laid, band_r) + boards.wired(*laid, entry, pad, b1 - face, not through),
+           'band': (_shell((m0 + 0.002, g0), tube, leads) if fit and tube else
+                    cl.turned([(m0 + 0.002, can, band_r), (m1 - 0.002, can, band_r)], None if fit else 0.5 * math.pi)),
+           'leads': leads,
            'guard': cv.cover(face, m0, r_b, band_r, outlet=pad, window=boards.window(turn), lidded=True),
            'lid': cv.lid(face, r_b, band_r, marks, pad, turn=turn)}
     if fit:
@@ -146,10 +191,12 @@ def _built():
     wall = (hl.shell('hip_yaw', stack['motor'][2]) if hl.caught('hip_yaw')
             else 1e-3 * ks.band(hl.loads()['moment'][1], 1e3 * stack['motor'][2],
                                 1e3 * (stack['motor'][1] - stack['motor'][0] - 0.004)))
-    yaw = _drive(stack, wall, math.pi, far=-0.5 * math.pi, travel=YAWED, come=(-1.0, 0.0), fit=hl.caught('hip_yaw'))
+    yaw = _drive(stack, wall, math.pi, far=-0.5 * math.pi, travel=YAWED, come=(-1.0, 0.0), fit=hl.caught('hip_yaw'),
+                 tube=_tube(stack['motor'][2]))
     yaw['pipe'], mouth_y, way_y = _leant(yaw['pipe'], yaw['fitting'], yaw['at'], (0.0, -1.0), LEANT)
     inlet = _leant([], yaw['inlet'], yaw['at'], (0.0, -1.0), LEANT)[1]
-    yaw['trunk'] = tees.hose([inlet + (0.0, -TRUNK_M, 0.0), inlet])                 # in from the pelvis's hub
+    rise = TRUNK_M * np.array((-math.sin(LEANT), -math.cos(LEANT), 0.0))   # in from the pelvis's hub, rising to it
+    yaw['trunk'] = tees.hose([inlet + rise, inlet])      # as its pipes lean: clear over the knuckle folded up under it
     out['pelvis'].update({'yaw ' + k: hf._put(yaw[k], hf._along('yaw'))
                           for k in ('still', 'band', 'guard', 'lid', 'leads', 'pipe', 'trunk')})
     out['yaw']['yaw ring'] = hf._put(yaw['ring'], hf._along('yaw'))

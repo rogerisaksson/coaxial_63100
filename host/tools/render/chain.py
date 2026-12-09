@@ -20,16 +20,11 @@ ACCENT = (176, 226, 36)
 def _square(points, at, u, v, n, ink):
     """[(tri, colour)]: the 2-d outline `points` [(a, b)] at `at` in the face's axes (u, v), raised along n."""
     import numpy as np
+    from tools.render import primitives                  # a CAD solid stood off the face
     flat = np.asarray(points, float)
     lo = at + flat[:, :1] * u + flat[:, 1:] * v
-    hi = lo + n * PROUD_M
-    tris = []
-    for i in range(len(flat)):
-        j = (i + 1) % len(flat)
-        tris += [(np.array((lo[i], lo[j], hi[j])), ink), (np.array((lo[i], hi[j], hi[i])), ink)]
-    mid_hi = hi.mean(axis=0)
-    tris += [(np.array((mid_hi, hi[i], hi[(i + 1) % len(flat)])), ink) for i in range(len(flat))]
-    return tris
+    solid = primitives.raised(lo, n, PROUD_M)
+    return [(t, ink) for t in solid]
 
 
 def mark(kind, at, normal, up=(0.0, 1.0, 0.0)):

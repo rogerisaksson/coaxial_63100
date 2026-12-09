@@ -134,5 +134,7 @@ def kept(name, key, make, folder='rooms'):
             return {k: got[k] for k in got.files}
     out = make()
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    np.savez_compressed(path, **out)
+    spare = '%s.%d.npz' % (path[:-4], os.getpid())      # laid whole, then put in place: no process reads half
+    np.savez_compressed(spare, **out)
+    os.replace(spare, path)
     return out

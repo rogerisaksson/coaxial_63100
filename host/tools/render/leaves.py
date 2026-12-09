@@ -42,16 +42,11 @@ KINDS = ('ankle', 'ankle_roll')
 
 
 def sphere(c, r, colour, k=10):
-    """A ball `r` round about `c`."""
+    """A ball `r` round about `c`: a CAD sphere (`primitives.ball`)."""
     import numpy as np
-    rows = [[np.asarray(c, float) + r * np.array([math.sin(t) * math.cos(p), math.cos(t), math.sin(t) * math.sin(p)])
-             for p in np.linspace(0.0, 2.0 * math.pi, 2 * k + 1)] for t in np.linspace(0.0, math.pi, k + 1)]
-    tris = []
-    for i in range(k):
-        for j in range(2 * k):
-            a, b, cc, d = rows[i][j], rows[i][j + 1], rows[i + 1][j + 1], rows[i + 1][j]
-            tris += [(np.array((a, b, cc)), colour), (np.array((a, cc, d)), colour)]
-    return tris
+    from tools.render import primitives
+    solid = primitives.ball(c, r)
+    return [(t, colour) for t in solid]
 
 
 def hull(points):

@@ -40,14 +40,16 @@ CASES = {
     'stator-clamp': 'leg_shaped.cases()["stator clamp"]',
 }
 #: The sketches whose sheets are drawn; the checks told: {name: the expression that tells them}.
-SHEETS = ('shoulder_rolled', 'shoulder_hosed', 'shoulder_mount', 'shoulder_shaped', 'arm_worn', 'trunk_shaped')
+SHEETS = ('shoulder_checked', 'shoulder_hosed', 'shoulder_mount', 'shoulder_shaped', 'arm_worn', 'trunk_shaped')
 CHECKS = {'shoulder-held': 'shoulder_laid.held()', 'shoulder': 'shoulder_mount.checked()',
-          'abduction': 'shoulder_rolled.checked()', 'shoulder-bus': 'shoulder_hosed.checked()',
+          'abduction': 'shoulder_checked.checked()', 'shoulder-bus': 'shoulder_hosed.checked()',
           'neck': 'neck_mount.checked()', 'neck-hose': 'neck_hosed.checked()', 'hip': 'hip_held.checks()'}
 #: Each kind's commit, GB, and time, s: a shape the longest - the hood's room, a kilogram solid on 3 mm voxels, ran
 #: past two hours.
 KINDS = {'shape': (2.5, 21600.0), 'lattice': (2.5, 7200.0), 'whole': (2.5, 3600.0), 'sheet': (2.5, 3600.0),
          'check': (1.5, 3600.0)}
+#: The most the batch's own process holds, GB, its jobs apart (`background.guarded`).
+GUARD_GB = 4.0
 
 
 def _code(kind, name, out):
@@ -102,7 +104,8 @@ def _told(output):
 
 
 def main(argv=None):
-    from tools.dev import focus
+    from tools.dev import background, focus
+    background.guarded(GUARD_GB)                        # a voxel FE swells: ended before it takes the desk's memory
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('asked', nargs='*', help="a kind - shape, whole, sheet, check - or 'kind:name'")
     parser.add_argument('--out', default=os.path.join(os.getcwd(), 'sheets'), help='where the sheets go')

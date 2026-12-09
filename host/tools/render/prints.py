@@ -21,10 +21,11 @@ import sys
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from machine.body import drives  # noqa: E402
+from machine.body import drives, mechatronics  # noqa: E402
 from tools.render import chain  # noqa: E402
 from tools.render import covered as cv  # noqa: E402
 from tools.render import elbow_mount as em  # noqa: E402
+from tools.render import knee_loads as kl  # noqa: E402
 from tools.render import mounting as m  # noqa: E402
 
 #: The printer's plate: 256 mm square, 250 mm tall with filament cutter active, front-left cutter
@@ -55,6 +56,8 @@ PIECES = (
     ('pitch leaf', 'rods', ('leaf ankle',), IN, 1), ('roll leaf', 'rods', ('leaf ankle_roll',), IN, 1),
     ('pitch leaf stem', 'rods', ('stem ankle',), Z, 1), ('roll leaf stem', 'rods', ('stem ankle_roll',), Z, 1),
     ('foot half', 'shank', ('foot half',), X, 2))
+if mechatronics.robot().get('frame', {}).get('shell') == 'tube':    # the yaw's shell a carbon ring: bought, sawn
+    PIECES = tuple(row for row in PIECES if row[0] != 'yaw band')
 #: The pieces told by other inks than PRINTED: the seats' own, and the clamps' without their seats.
 INKS = {'thigh shim': (em.PLATE,), 'shank shim': (em.PLATE,), 'fork shim': (em.PLATE,),
         'upper bay puck': (em.FRAME,)}
@@ -67,15 +70,16 @@ def trunk():
     """The trunk's printed pieces, rows as PIECES': `trunk_clamped.PRINTS`, each grown the way stated there - one a
     side where it is drawn on the left."""
     from tools.render import trunk_clamped as tc
-    return tuple(('trunk ' + name, 'trunk', (name,), way, tc.COUNTS.get(name, 2 if link.startswith('left ') else 1))
-                 for name, (link, way) in tc.PRINTS.items())
+    rows, counts = tc.printed()
+    return tuple(('trunk ' + name, 'trunk', (name,), way, counts.get(name, 2 if link.startswith('left ') else 1))
+                 for name, (link, way) in rows.items())
 
 
 @functools.lru_cache(maxsize=None)
 def _trunk():
     """{part: tris}: the trunk's printed parts as its sketch draws them."""
     from tools.render import trunk_clamped as tc
-    return {name: tc.links()[link][name] for name, (link, _way) in tc.PRINTS.items()}
+    return {name: tc.links()[link][name] for name, (link, _way) in tc.printed()[0].items()}
 
 
 #: (name, way, count) of each printed PAHT-CF piece of the arms, shoulders, neck and torso bay (`upper`) - the
@@ -134,8 +138,9 @@ def _upper():
     return {'elbow stator band': stator_b, 'elbow stator saddle': stator_s, 'elbow rotor clamp': rotor_c,
             'elbow cover': cv.cover(*cover, outlet=fit[4], window=boards.window(turn)),
             'elbow lid': cv.lid(cover[0], cover[2], cover[3], fit[3], fit[4]),
-            'elbow foot': em._limb(top + em.SEAT_M, 1.0, arm_in, 0.0, 'torx', False)[1],
-            'forearm head': em._limb(-(low + em.ROTOR_M + em.SEAT_M), -1.0, arm_out, 0.0, 'torx', False)[1],
+            'elbow foot': em._limb(top + em.SEAT_M, 1.0, arm_in, 0.0, 'torx', False, kl.loads('elbow'))[1],
+            'forearm head': em._limb(-(low + em.ROTOR_M + em.SEAT_M), -1.0, arm_out, 0.0, 'torx', False,
+                                     kl.loads('elbow'))[1],
             'crossbar foot': s_still['crossbar foot'], 'shoulder block': s_still['block'],
             'shoulder housing': s_turn['housing'], 'arm saddle': s_turn['arm saddle'],
             'shoulder guard': s_turn['guard'], 'shoulder lid': s_turn['lid'],
@@ -201,7 +206,7 @@ def _tube(name):
     sketch, part = ON_TUBE[name]
     points = np.concatenate([tri for tri, c in _drawn()[sketch][part] if tuple(c) == em.CARBON])
     middle = points.mean(axis=0)
-    return middle, np.linalg.svd(points - middle)[2][0], points
+    return middle, np.linalg.svd(points - middle, full_matrices=False)[2][0], points
 
 
 def cut():

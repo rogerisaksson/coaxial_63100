@@ -14,7 +14,7 @@ import sys
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.render import csg  # noqa: E402
+from tools.render import csg, primitives  # noqa: E402
 from tools.render import elbow_mount as em  # noqa: E402
 from tools.render import shoulder_rolled as sr  # noqa: E402
 from tools.render import topo  # noqa: E402
@@ -46,13 +46,14 @@ def _block():
 def foot():
     """(x0, x1, y0, y1, z): the lower arch's foot's face on the trunk's drives' housing, the left mount's, the
     torso's frame, m - None where the mount cradles the spine alone (`_block`)."""
-    pectoral_csg()
+    pectoral()
     return _FOOT.get('face')
 
 
 @functools.lru_cache(maxsize=None)
-def pectoral_csg():
-    """Parametric closed-manifold CSG `Node` for the left pectoral mount in `torso` m (bed flat at `z = z_top`)."""
+def pectoral():
+    """[(tri, colour)]: the left pectoral mount in `torso` m (bed flat at `z = z_top`) as CAD solids
+    (`primitives`) - its collar extruded, its two bells revolved, its two arches lofted through their rings."""
     import math
     import numpy as np
     from tools.render import neck_laid as nl
@@ -74,8 +75,8 @@ def pectoral_csg():
                + [(x_min, y_bot1), (x_min, y_bot0), (0.058, y_bot0)]
                + [(cx + 0.0685 * math.cos(a), cy + 0.0685 * math.sin(a)) for a in ang_hi])
     arc_in = [(cx + r_in * math.cos(a), cy + r_in * math.sin(a)) for a in np.linspace(th1, th0, 49)]
-    collar = csg.extrude(csg.filleted2d(arc_out + arc_in, r=0.003), (), a=0.1068, b=z_top, axis=2,
-                         colour=em.FRAME, chamfer_lo=0.0014, chamfer_hi=0.0011)
+    rim = csg.filleted2d(arc_out + arc_in, r=0.003)
+    collar = [(t, em.FRAME) for t in primitives.shaped(rim, (), 0.1068, z_top, 2, 0.0014, 0.0011)]
 
     # Thick 12 mm axisymmetric conical bells (bed-level chamfer kept crisp <=37 deg; top corners rounded).
     top_rz = list(csg.filleted2d([(0.0685, 0.062), (0.0580, 0.0235), (0.0566, 0.022), (0.0474, 0.022),
@@ -86,10 +87,9 @@ def pectoral_csg():
         r_c = 0.0565 - (z_c - 0.062) / (0.1008 - 0.062) * (0.0565 - r_in)
         top_rz = [(0.0685, z_c + 0.0015), (0.0670, z_c), (r_c + 0.0015, z_c), (r_c, z_c + 0.0015)]
     rz = [(r_in, z_top - 0.0016), (r_in + 0.0012, z_top), (0.0673, z_top), (0.0685, z_top - 0.0016)] + top_rz + [(r_in, 0.1008)]
-    bell_top = csg.revolve_profile(rz, angle=math.radians(39.0), start=math.radians(62.0), axis=2,
-                                   at=(cx, cy), fn=24, end_chamfer=0.0015, bed_z=None, slope=1.55, colour=em.FRAME)
-    bell_bot = csg.revolve_profile(rz, angle=math.radians(90.0), start=math.radians(270.0), axis=2,
-                                   at=(cx, cy), fn=24, end_chamfer=0.0015, bed_z=None, slope=1.55, colour=em.FRAME)
+    bell_top, bell_bot = ([(t, em.FRAME) for t in primitives.revolved(rz, math.radians(span), math.radians(start), 2,
+                                                                       (cx, cy), 0.0015)]
+                          for span, start in ((39.0, 62.0), (90.0, 270.0)))
 
     r_sp = sp_r + 0.0006
     ang = math.radians(38.0)
@@ -148,8 +148,9 @@ def pectoral_csg():
             bot_rings.append(_rect(x0 + low - ch, x1 - low + ch, y0_b + low, y1_b - low, float(z)))
             if abs(z - block[0]) < 1e-9:
                 _FOOT['face'] = (x0, x1, y0_b, y1_b, float(z))
-    return csg.union(collar, bell_top, bell_bot, csg.loft(top_rings, colour=em.FRAME),
-                     csg.loft(bot_rings, colour=em.FRAME))
+    return (collar + bell_top + bell_bot
+            + [(t, em.FRAME) for t in primitives.lofted(top_rings)]
+            + [(t, em.FRAME) for t in primitives.lofted(bot_rings)])
 
 
 @functools.lru_cache(maxsize=None)
@@ -158,7 +159,7 @@ def _room(up=UP):
     parametric pectoral mount voxelized."""
     import numpy as np
     pec, st, lay_n = sr.pectoral(), sr.stack(), nl_seat_and_xy()
-    tris = pectoral_csg().tris()
+    tris = pectoral()
     way = (0.0, 0.0, -1.0) if up > 0 else (1.0, 0.0, 0.0)
     room, turn, corner, (x, y, z) = topo.filled(tris, way, H_MM, fine=3)
     cx, cy = 1e3 * pec['xy'][0], 1e3 * pec['xy'][1]
@@ -203,7 +204,7 @@ def case(share=SHARE, up=UP):
         _th, _cp, _hp, u_rod = sr.crank_at(deg)
         f_vec = tuple(float(sgn * rod_f * v) for v in u_rod)
         loads.append([load(f_vec, (0.0, 0.0, sgn * own), (cx, cy, z_crank))])
-    return topo.case('shoulder hood', room, kept, held, loads, H_MM, share, mounted=motor)
+    return topo.case('shoulder hood', room, kept, held, loads, H_MM, share, extruded=True, mounted=motor)
 
 
 def shaped(log=None, share=SHARE, up=UP):
@@ -214,13 +215,13 @@ def shaped(log=None, share=SHARE, up=UP):
 @functools.lru_cache(maxsize=None)
 def sketched(up=UP):
     """[(tri, colour)] of the parametric <=45-deg self-supporting pectoral CSG mount in `torso` m."""
-    return pectoral_csg().tris()
+    return pectoral()
 
 
 @functools.lru_cache(maxsize=None)
 def drawn(share=SHARE, up=UP):
     """[(tri, colour)] of the clean parametric pectoral CSG mount in `torso` m (zero voxel artifacts)."""
-    return pectoral_csg().tris()
+    return pectoral()
 
 
 def told(log=None, share=SHARE, up=UP):

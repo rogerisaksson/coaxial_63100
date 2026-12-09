@@ -32,9 +32,9 @@ from tools.render import hung
 from tools.render import knee_mount as km
 from tools.render import mounting as m
 
-#: The hose's radius (`materials.toml` [hoses]) and its corrugation's pitch, m; the drives' magenta, the
-#: corrugation's valleys darker.
-HOSE_R, PITCH = float(mechatronics.materials()['hoses']['bus'][0]), 0.003
+#: The hose's radius (`materials.toml` [hoses]) and its corrugation's pitch, m, its valleys' radius a share of its
+#: crests'; the drives' magenta, the corrugation's valleys darker.
+HOSE_R, PITCH, VALLEY = float(mechatronics.materials()['hoses']['bus'][0]), 0.003, 0.84
 HOSE, HOSE_DEEP = (255, 48, 200), (186, 30, 142)
 #: The black pipes: their bends' radius to their middle and their own radius, m, their colour.
 PIPE, PIPE_INK = (0.009, 0.0055), (22, 22, 26)
@@ -62,7 +62,7 @@ def hose(points, r=HOSE_R):
     path = np.c_[[np.interp(np.arange(0.0, seg[-1], PITCH), seg, pts[:, k]) for k in range(3)]].T
     tris = []
     for i, (a, b) in enumerate(zip(path[:-1], path[1:])):
-        tris += km._rod(a, b, r if i % 2 else 0.84 * r, HOSE if i % 2 else HOSE_DEEP)
+        tris += km._rod(a, b, r if i % 2 else VALLEY * r, HOSE if i % 2 else HOSE_DEEP)
     return tris
 
 
@@ -249,14 +249,26 @@ def clipped(path, parts, r=HOSE_R, free=(False, False)):
 
 
 def lines(tris):
-    """[(k, 3)]: the centre line of each hose drawn in `tris` [(tri, colour)] - `hose`'s rods by their inks, a rod's
-    triangles' middle a point of its line, a new line where two rods stand apart."""
+    """[(k, 3)]: the centre line of each hose drawn in `tris` [(tri, colour)] - `hose`'s rods, a rod one run of its
+    ink (crest and valley take turns), no longer than a rod of the hose's own radius is (`km._rod` tells a CAD
+    cylinder: its count is its radius's) -, a rod's surface's middle a point of its line - its triangles' centres
+    weighted by their areas, its caps' and its side's middles however the kernel splits them -, a new line where two
+    rods stand apart."""
+    import itertools
     import numpy as np
-    per = len(km._rod(np.zeros(3), np.array([1.0, 0.0, 0.0]), 1.0, HOSE))
-    rods = [tri for tri, ink in tris if tuple(ink) in (HOSE, HOSE_DEEP)]
-    mids = np.array([np.mean(rods[i:i + per], axis=(0, 1)) for i in range(0, len(rods) - per + 1, per)])
+    per: dict[tuple, int] = {ink: len(km._rod(np.zeros(3), np.array([PITCH, 0.0, 0.0]), r, ink))
+                             for ink, r in ((HOSE, HOSE_R), (HOSE_DEEP, VALLEY * HOSE_R))}
+    mids = []
+    for ink, run in itertools.groupby(tris, key=lambda tri: tuple(tri[1])):
+        if ink not in per:
+            continue
+        rods = np.asarray([tri for tri, _ink in run])
+        for rod in np.split(rods, range(per[ink], len(rods), per[ink])):
+            area = np.linalg.norm(np.cross(rod[:, 1] - rod[:, 0], rod[:, 2] - rod[:, 0]), axis=1)
+            mids.append(area @ rod.mean(axis=1) / area.sum())
     if len(mids) < 3:
         return []
+    mids = np.array(mids)
     cut = np.r_[0, np.nonzero(np.linalg.norm(np.diff(mids, axis=0), axis=1) > 1.5 * PITCH)[0] + 1, len(mids)]
     return [mids[i:j] for i, j in zip(cut[:-1], cut[1:]) if j - i >= 3]
 

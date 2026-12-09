@@ -32,6 +32,7 @@ from tools.render import elbow_mount as em  # noqa: E402
 from tools.render import hip_laid as hl  # noqa: E402
 from tools.render import knee_loads as kl  # noqa: E402
 from tools.render import topo  # noqa: E402
+from tools.render import sockets  # noqa: E402
 
 #: The prints shaped: {name: (its voxel, mm, the share of what is the optimiser's to shape that it may keep)};
 #: how far round a screw's axis its boss is kept and loaded, and past a seat's face its voxels are, mm. Every room
@@ -57,13 +58,16 @@ def _room(name, h):
     return room, turn, corner, (x, y, z), (c * y - s * z, s * y + c * z)
 
 
-def _loads(patch, turn, corner):
-    """The hip's loads at the margin on `patch`, about the hip's middle, in the bed's frame: each force and each
-    moment alone, and all at once."""
+def _loads(patch, turn, corner, below=None):
+    """The hip's loads at the margin on `patch`, in the bed's frame: each force and each moment alone, and all at
+    once - about the hip's middle (a piece held at the hip's own height, its root then bears the hip's moment), or
+    for a piece held and loaded down the thigh (`below` its voxel, mm) where the force acts on it, the patch's
+    middle: the thigh's moment falls from the hip toward the foot, so a force's lever from the hip's middle is no
+    load of such a piece, its moment no more than the hip's."""
     import numpy as np
     ld = hl.loads()
     force, moment, none = np.array(ld['force'], float), np.array(ld['moment'], float), np.zeros(3)
-    about = -corner                                       # the hip's middle, the frame's origin, on the bed
+    about = (np.argwhere(patch) + 0.5).mean(axis=0) * below if below else -corner   # mm on the bed
 
     def load(f, m):
         return [(patch, turn @ f, turn @ m, about)]
@@ -93,7 +97,7 @@ def _arm(name, h, share):
     kept = (held | ((x >= face) & (x <= x1) & (r <= head + SEAT_MM))
             | ((x >= 1e3 * split) & (x <= face) & (r <= 1e3 * r_q + kl.WALL + SEAT_MM)))
     bosses = _screws(x, yu, zu, pad, x1)
-    return topo.case(name, room, kept | bosses, held, _loads(bosses & room, turn, corner), h, share, extruded=False)
+    return topo.case(name, room, kept | bosses, held, _loads(bosses & room, turn, corner), h, share, extruded=True)
 
 
 def _knuckle(name, h, share):
@@ -103,12 +107,13 @@ def _knuckle(name, h, share):
     from tools.render import knee_clamped as kc
     room, turn, corner, (x, y, z), (yu, zu) = _room(name, h)
     x0 = 1e3 * (hl.stacks()['pitch']['gear'][1] + hl.ARM_X)
-    bone, tube = 1e3 * kc.laid()['bone'], 1e3 * (kc._stack()[3] + em.COLLAR_M + 0.0002)
+    bone, tube = 1e3 * kc.laid()['bone'], 1e3 * (kc._stack()[3] + sockets.knuckle_collar() + 0.0002)
     held = _screws(x, yu, zu, -1e9, x0 - 1e3 * hl.PAD_M)
     low = -1e3 * hl.JOG[1]                                # the collar's top, the tube's way down from it
     seat = (np.hypot(x - bone, zu) <= tube + SEAT_MM) & (yu <= low + SEAT_MM)
     bed_face = room & (np.arange(room.shape[1])[None, :, None] == 0)
-    return topo.case(name, room, held | seat | bed_face, held, _loads(seat & room, turn, corner), h, share)
+    return topo.case(name, room, held | seat | bed_face, held, _loads(seat & room, turn, corner, h), h, share,
+                     extruded=True)
 
 
 def _block_screws(x, y, z, z0, z1):
@@ -131,7 +136,7 @@ def _yoke(name, h, share):
     seat = (np.hypot(x, z) <= 1e3 * st['yaw']['gear'][2] + SEAT_MM) & (y <= low + 1.0)
     held = (np.hypot(x, z) <= 1e3 * hl.HUB_R) & (y >= low - 1.5 * h) & (y <= low + 1.0)
     bosses = _block_screws(x, y, z, back, back + 1e3 * hl.EAR_M + 2.0 * BOSS_MM)
-    return topo.case(name, room, seat | bosses, held, _loads(bosses & room, turn, corner), h, share)
+    return topo.case(name, room, seat | bosses, held, _loads(bosses & room, turn, corner), h, share, extruded=True)
 
 
 def _block(name, h, share):
@@ -170,7 +175,7 @@ def _block(name, h, share):
         return [(bore, turn @ (f + push), turn @ m, -corner),
                 (cans > 0.0 if cans.any() else band, -(turn @ push), np.zeros(3), mesh)]
     loads = _loads(bore, turn, corner)[:5] + [rolled(np.zeros(3), np.zeros(3)), rolled(force, across)]
-    return topo.case(name, room, ears | band | bore, held, loads, h, share, extruded=False, mounted=cans)
+    return topo.case(name, room, ears | band | bore, held, loads, h, share, extruded=True, mounted=cans)
 
 
 def _knee_loads(patch, turn, corner):
@@ -211,8 +216,8 @@ def cases():
 
 
 def drawn(name):
-    """[(tri, colour)] of a shaped print's voxels' faces, its sketch's frame, m - None where it is not shaped yet, or
-    its solid does not carry its loads or lost a voxel told to stay."""
+    """[(tri, colour)] of a shaped print's CAD solid (`topo.faced`), its sketch's frame, m - None where it is not
+    shaped yet, or its solid does not carry its loads or lost a voxel told to stay."""
     case = cases()[name]
     if not topo.ready(case):
         return None

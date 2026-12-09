@@ -35,12 +35,14 @@ from tools.render import knee_mount as km  # noqa: E402
 from tools.render import mounting as m  # noqa: E402
 from tools.render import tees  # noqa: E402
 
-#: Drawn, not sized: the flange about a tube r round, near square and its longer way across the axis so the clamps
-#: print without overhang (half-widths r + these along the axis and across it, power), its
-#: screws (r + these off the axis), its thickness, the collar's wall and the spigot's and collar's lengths as shares
-#: of the tube's width, the bore, the least gap kept turning, m.
-OVAL_PAST, POWER, BOLTS_PAST, FLANGE_M, COLLAR_M = (0.008, 0.010), 4.0, (0.0015, 0.002), 0.009, 0.003
+#: The flange about a tube r round, near square and its longer way across the axis so the clamps print without
+#: overhang (half-widths r + these along the axis and across it, power), its screws (r + these off the axis) - both
+#: moved out as far as the collar asks (`flanged`) -, its thickness, the spigot's and collar's lengths as shares of
+#: the tube's width, the bore, the least gap kept turning, m; the air a screw's head (an M4's, `knee_loads.SCREWS`)
+#: keeps off the collar, m.
+OVAL_PAST, POWER, BOLTS_PAST, FLANGE_M = (0.008, 0.010), 4.0, (0.0015, 0.002), 0.009
 SPIGOT_SHARE, COLLAR_SHARE, BORE_R, CLEAR_M = 1.25, 0.375, 0.007 / 2.0, 0.001
+HEAD_AIR = 0.001
 #: The stator's saddle's height over the stack, the seats' height, the rotor's saddle's height under it and its air
 #: over the stator's board - drawn in, its saddle ending near where the board begins, the servo's plugs clear behind;
 #: an M4's head; m.
@@ -85,42 +87,35 @@ def _stack():
     return still, laid[names.index('gear')], radius('upper_arm', -1), radius('forearm', 1)
 
 
-def _oval(r):
+def flanged(tube, ld):
+    """(the collar, its flange's screws (x, z), the flange's oval's half-widths (x, z)), m, of a limb's socket on a
+    tube `tube` m round whose mouth bears `ld` (`knee_loads.loads`' keys): the collar the least that holds
+    (`knee_loads.collared` - printed standing up its tube, its bending across its layers), the screws moved out
+    from BOLTS_PAST till their heads clear it by HEAD_AIR, the oval as far out again."""
+    from tools.render import knee_loads as kl, sockets
+    collar = 1e-3 * sockets.collared(ld, 1e3 * tube, sockets.stock_wall(1e3 * tube), 2e3 * BORE_R)
+    u, v = tube + BOLTS_PAST[0], tube + BOLTS_PAST[1]
+    reach = tube + 1e-3 * (kl.BOND + kl.SCREWS['M4'][1]) + collar + HEAD_AIR   # a screw's middle off the axis
+    shift = max(0.0, 0.5 * (math.sqrt(2.0 * reach ** 2 - (u - v) ** 2) - u - v))
+    return collar, (u + shift, v + shift), (tube + OVAL_PAST[0] + shift, tube + OVAL_PAST[1] + shift)
+
+
+def _oval(half):
+    """(n, 2) the flange's oval of half-widths `half` (x, z), m (`flanged`)."""
     import numpy as np
     t = np.arange(96) * 2.0 * math.pi / 96
     c, s = np.cos(t), np.sin(t)
-    a, b = r + OVAL_PAST[0], r + OVAL_PAST[1]
+    a, b = half
     return np.c_[np.sign(c) * np.abs(c) ** (2 / POWER) * a, np.sign(s) * np.abs(s) ** (2 / POWER) * b]
 
 
 def _rounded(outline, a, b, colour, axis=1, r=0.002, steps=4):
-    """The prism of the 2-d `outline` from `a` to `b` along `axis`, its edges rounded `r` round: the mechanism soft."""
+    """The prism of the 2-d `outline` from `a` to `b` along `axis`, its edges rounded `r` round: the mechanism soft -
+    a CAD solid (`primitives.rounded`)."""
     import numpy as np
-    pts = np.asarray(outline, float)
-    a, b = min(a, b), max(a, b)
-    r = min(r, 0.45 * (b - a))
-    area = 0.5 * float(np.sum(pts[:, 0] * np.roll(pts[:, 1], -1) - np.roll(pts[:, 0], -1) * pts[:, 1]))
-    t1, t2 = pts - np.roll(pts, 1, axis=0), np.roll(pts, -1, axis=0) - pts
-    n = (np.c_[t1[:, 1], -t1[:, 0]] / np.linalg.norm(t1, axis=1, keepdims=True)
-         + np.c_[t2[:, 1], -t2[:, 0]] / np.linalg.norm(t2, axis=1, keepdims=True))
-    n *= (1.0 if area > 0 else -1.0) / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
-    rings = ([(a + r * (1 - math.sin(th)), r * (1 - math.cos(th))) for th in np.linspace(0.5 * math.pi, 0.0, steps + 1)]
-             + [(b - r * (1 - math.sin(th)), r * (1 - math.cos(th))) for th in np.linspace(0.0, 0.5 * math.pi, steps + 1)])
-
-    def lay(flat, h):
-        cols = [flat[:, 0], flat[:, 1]]
-        cols.insert(axis, np.full(len(flat), h))
-        return np.c_[cols[0], cols[1], cols[2]]
-    layers = [lay(pts - inset * n, h) for h, inset in rings]
-    k, tris = len(pts), []
-    for lo, hi in zip(layers[:-1], layers[1:]):
-        for i in range(k):
-            j = (i + 1) % k
-            tris += [(np.array((lo[i], lo[j], hi[j])), colour), (np.array((lo[i], hi[j], hi[i])), colour)]
-    for cap in (layers[0], layers[-1]):
-        mid = cap.mean(axis=0)
-        tris += [(np.array((mid, cap[i], cap[(i + 1) % k])), colour) for i in range(k)]
-    return tris
+    from tools.render import primitives
+    solid = primitives.rounded(outline, a, b, axis, r)
+    return [(t, colour) for t in solid]
 
 
 def _drum(r, x0, x1, colour, at=(0.0, 0.0), soft=0.0015):
@@ -128,13 +123,13 @@ def _drum(r, x0, x1, colour, at=(0.0, 0.0), soft=0.0015):
     return _rounded(m._circle(r, 48, at), x0, x1, colour, axis=0, r=soft)
 
 
-def _limb(face, way, tube, dx, socket, apart):
+def _limb(face, way, tube, dx, socket, apart, ld):
     """The seat's face dressed at `face` on the joint's middle - a brass insert's mouth round each screw's hole - and
-    the tube's flange, spigot, collar, tube and screws off it toward `way`, the bore `dx` off the axis: (dressing,
-    limb)."""
+    the tube's flange, spigot, collar, tube and screws off it toward `way`, the bore `dx` off the axis, its mouth
+    bearing `ld` (`flanged`): (dressing, limb)."""
     import numpy as np
-    outline, at0, bore = _oval(tube), (0.0, 0.0), (dx, 0.0)
-    bx, bz = tube + BOLTS_PAST[0], tube + BOLTS_PAST[1]
+    collar, (bx, bz), half = flanged(tube, ld)
+    outline, at0, bore = _oval(half), (0.0, 0.0), (dx, 0.0)
     holes = [np.array(p) for p in ((bx, bz), (-bx, bz), (-bx, -bz), (bx, -bz))]
     e, rs = way * 0.0002, tube - 0.001 - 0.0002
     dress = []
@@ -149,7 +144,8 @@ def _limb(face, way, tube, dx, socket, apart):
     limb += m._prism(m._circle(rs, 40, at0), deck, deck + way * (length - 0.002), FRAME)
     limb += m._prism(m._circle(rs - 0.001, 40, at0), deck + way * (length - 0.002), deck + way * length, FRAME)
     lo, hi = sorted((deck, deck + way * COLLAR_SHARE * 2.0 * tube))
-    limb += km._ring_y(tube + 0.0002, tube + 0.0002 + COLLAR_M, lo, hi, 0.0, FRAME)
+    if collar > 0.0:
+        limb += km._ring_y(tube + 0.0002, tube + 0.0002 + collar, lo, hi, 0.0, FRAME)
     pull = deck + way * (length + 0.012 if apart else 0.0)
     end = pull + way * 0.06
     limb += m._prism(m._circle(tube, 40, at0), pull, end, CARBON)
@@ -174,28 +170,14 @@ def _mark(at, normal):
 
 def _band(inner, outer, x0, x1, slit, colour=FRAME, r=0.002, k=48, steps=3):
     """A thick clamp band round the stack between radii, from x0 to x1, its edges rounded `r`: only its slit at
-    `slit` (y = r cos) shows - its pinch screws lie in its wall across the slit, out of sight."""
+    `slit` (y = r cos) shows - its pinch screws lie in its wall across the slit, out of sight. The band's section turned
+    round x (`primitives.revolved`), its corners true arcs - no more than 0.45 of its wall or width."""
     import numpy as np
+    from tools.render import primitives
     gap = SLIT_M / inner
-    turns = np.linspace(slit + 0.5 * gap, slit + 2.0 * math.pi - 0.5 * gap, k)
-
-    def outline(inset):
-        rim = [((outer - inset) * math.cos(a), (outer - inset) * math.sin(a)) for a in turns]
-        bore = [((inner + inset) * math.cos(a), (inner + inset) * math.sin(a)) for a in turns[::-1]]
-        return np.array(rim + bore)
-    rings = ([(x0 + r * (1 - math.sin(th)), r * (1 - math.cos(th))) for th in np.linspace(0.5 * math.pi, 0.0, steps + 1)]
-             + [(x1 - r * (1 - math.sin(th)), r * (1 - math.cos(th))) for th in np.linspace(0.0, 0.5 * math.pi, steps + 1)])
-    layers = [np.c_[np.full(2 * k, x), outline(inset)] for x, inset in rings]
-    tris, n = [], 2 * k
-    for lo, hi in zip(layers[:-1], layers[1:]):
-        for i in range(n):
-            j = (i + 1) % n
-            tris += [(np.array((lo[i], lo[j], hi[j])), colour), (np.array((lo[i], hi[j], hi[i])), colour)]
-    for cap in (layers[0], layers[-1]):
-        for j in range(k - 1):
-            q = (cap[j], cap[j + 1], cap[n - 2 - j], cap[n - 1 - j])
-            tris += [(np.array((q[0], q[1], q[2])), colour), (np.array((q[0], q[2], q[3])), colour)]
-    return tris
+    solid = primitives.revolved([(inner, x0), (outer, x0), (outer, x1), (inner, x1)], 2.0 * math.pi - gap,
+                                slit + 0.5 * gap, 0, rounded=min(r, 0.45 * (outer - inner), 0.45 * abs(x1 - x0)))
+    return [(t, colour) for t in solid]
 
 
 def _laid():
@@ -219,7 +201,8 @@ def _laid():
     over = max(can + 0.002, guard[2] + cv.FIT_M)         # the saddles clear of the cover
     first = split + 0.0025                               # the rotor's band clear of the still housing
     rotor = ring + 1e-3 * sized.band(swing, 1e3 * ring, 1e3 * (g1 - first))
-    seat = (arm_in + OVAL_PAST[1], arm_in + OVAL_PAST[0])
+    half = flanged(arm_in, kl.loads('elbow'))[2]
+    seat = (half[1], half[0])
     return (still_parts, (g0, g1, ring), arm_in, arm_out, can, motor, board, seat, split, (back, x1, band), cover,
             guard, over, (first, rotor), swing)
 
@@ -260,7 +243,7 @@ def _stator(motor, back, x1, band, end, outside, over, top, rotor, narrow, reach
     """(stator band, stator saddle): the motor's slit band with a 45-degree pedestal grown along -x, and its bolted
     saddle grown off its flat seat along -y."""
     import numpy as np
-    from tools.render import clamped as cl, covered as cv, foot as ft, sized
+    from tools.render import clamped as cl, covered as cv, primitives, sized
     seat, waist = (-narrow, narrow), 1e-3 * sized.neck(2e3 * reach, 'elbow')
     join, r_lo, r_hi = over + 0.004, band - 0.001, outside + cv.FIT_M
 
@@ -269,10 +252,7 @@ def _stator(motor, back, x1, band, end, outside, over, top, rotor, narrow, reach
                           0.0015)
         return np.c_[np.full(len(pts), x), pts]
     rings = [ring_p(x) for x in sorted({-reach, end, min(end + (r_hi - r_lo), x1), x1})]
-    ped = [t for a, b in zip(rings[:-1], rings[1:]) for i in range(len(a)) for j in ((i + 1) % len(a),)
-           for t in ((np.array((a[i], a[j], b[j])), FRAME), (np.array((a[i], b[j], b[i])), FRAME))]
-    for cap, flip in ((rings[0], True), (rings[-1], False)):
-        ped += [(cap[[i, k, j] if flip else [i, j, k]], FRAME) for i, j, k in ft._ears(cap[:, 1:])]
+    ped = [(t, FRAME) for t in primitives.lofted(rings)]  # ruled through its rings: a CAD solid
     sad = (_rounded(cl.filleted(cl.necked((0.0, 0.0), join, top, seat, waist)), -reach, x1 + 0.0005, FRAME, axis=0,
                     r=cl.EDGE_M, steps=1)
            + _rounded(cl.filleted(cl.necked((0.0, 0.0), rotor + ROTOR_AIR, top, seat, waist)), x1, reach, FRAME, axis=0,
@@ -284,6 +264,7 @@ def bodies(apart=False, flex=0.0, socket='torx', hosed=True):
     """(parts, cables, still, turning) of the elbow, the forearm's side turned by `flex` degrees; its hose hung
     unless not `hosed`."""
     from tools.render import boards, clamped as cl, covered as cv
+    from tools.render import knee_loads as kl
     from tools.render import sized
     (still_parts, (g0, g1, ring), arm_in, arm_out, can, motor, board, (narrow, reach), split, (back, x1, band), cover,
      (face, end, outside), over, (first, rotor), swing) = _laid()
@@ -313,10 +294,11 @@ def bodies(apart=False, flex=0.0, socket='torx', hosed=True):
         return tris
     stator_b, stator_s = _stator(motor, back, x1, band, end, outside, over, top, rotor, narrow, reach, swing)
     holder = stator_b + stator_s
-    holder += _rounded(_oval(arm_in), top - 0.002, face_t, PLATE, r=0.002)
+    elbow = kl.loads('elbow')
+    holder += _rounded(_oval(flanged(arm_in, elbow)[2]), top - 0.002, face_t, PLATE, r=0.002)
     stack += (cv.cover(*cover, outlet=fitted[4], window=boards.window(turn))
               + cv.lid(cover[0], cover[2], cover[3], fitted[3], fitted[4]) + fitted[1] if fitted else cv.cover(*cover))
-    dress, limb = _limb(face_t, 1.0, arm_in, -e, socket, apart)
+    dress, limb = _limb(face_t, 1.0, arm_in, -e, socket, apart, elbow)
     holder += dress + limb
     low = over + ROTOR_AIR                               # the rotor's saddle under the stack, the servo's own
     bottom = low + ROTOR_M                               # plugs at its board clear of it
@@ -324,10 +306,10 @@ def bodies(apart=False, flex=0.0, socket='torx', hosed=True):
     output = _drum(ring, split, g1, OUTPUT)                                    # the output ring, turning
     tail = -reach                                        # the rotor's saddle from its seat's back to its clamp
     turning = clamp(ring, first, g1, -bottom, (tail, g1), [(tail, first, low)])   # under the stack, clear of it
-    turning += _rounded(_oval(arm_out), -(bottom - 0.002), face_s, PLATE, r=0.002)
+    turning += _rounded(_oval(flanged(arm_out, elbow)[2]), -(bottom - 0.002), face_s, PLATE, r=0.002)
     pipe_s = tees.outlet((tail, -(low + ROTOR_M / 2.0), 0.0), 1.0, tail - face + tees.STUB_M)[0]   # past the cover
     turning += pipe_s + _mark((g1, -(low + ROTOR_M / 2.0), 0.0), (1.0, 0.0, 0.0))
-    dress, limb = _limb(face_s, -1.0, arm_out, -e, socket, apart)
+    dress, limb = _limb(face_s, -1.0, arm_out, -e, socket, apart, elbow)
     turning += dress + limb
     cables = tees.hose(hung.path(fitted[0], flex)) if fitted else []   # hung from its fittings, its own lie
     run = FLANGE_M + 0.07

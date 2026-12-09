@@ -316,13 +316,13 @@ def clasped():
 def t_posed():
     """{'dy', 'hand_dy', 'hand_x', 'pec_cross'}: verify horizontal collinear T-pose geometry and pectoral clearance."""
     import numpy as np
-    from tools.render import arm_worn as aw, shoulder_rolled as sr
+    from tools.render import arm_worn as aw, shoulder_checked as sc, shoulder_rolled as sr
     _p, sh, wr = aw.laid(False, ())
     pts = _put(_pose_arm_local([(np.array([sh, np.zeros(3), wr]), (0, 0, 0))], 0.0, T_POSE_ROLL),
                'left_upper_arm', 'left_forearm')[0][0]
     lh = np.vstack([t for t, _c in _head_and_hands(T_POSE_ROLL)['hands'] if t[:, 0].mean() > 0])
     return {'dy': abs(float(pts[1, 1] - pts[0, 1])), 'hand_dy': abs(float(lh[:, 1].mean() - pts[0, 1])),
-            'hand_x': float(lh[:, 0].max()), 'pec_cross': int(sr.checked()['crossing'])}
+            'hand_x': float(lh[:, 0].max()), 'pec_cross': int(sc.checked()['crossing'])}
 
 
 def sheets(out, px=2400, dressed=False):

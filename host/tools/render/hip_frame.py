@@ -26,6 +26,7 @@ from tools.render import knee_loads as kl
 from tools.render import knee_mount as km
 from tools.render import mounting as m
 from tools.render import tees
+from tools.render import sockets
 
 #: Steel's ink.
 STEEL = (200, 204, 212)
@@ -35,6 +36,19 @@ STEEL = (200, 204, 212)
 CAP, SLIT = 1.5, math.radians(130.0)
 #: A root's round, m; the crown's back edge and the cheeks' front ends, z m.
 ROOT_M, CROWN_AFT, CHEEK_FORE = 0.004, -0.045, -0.005
+
+
+def _cut_collar(inner, outer, ys, cx, face):
+    """[(tri, colour)]: a collar round y between radii about x = `cx`, from ys[0] to ys[1], cut flat at x = `face` -
+    a CAD loft of its outline less its bore (`primitives.lofted`)."""
+    import numpy as np
+    from tools.render import primitives
+    t = np.linspace(0.0, 2.0 * math.pi, 97)[:-1]
+    ring, hole = (np.c_[cx + r * np.cos(t), r * np.sin(t)] for r in (outer, inner))
+    ring[:, 0] = np.minimum(ring[:, 0], face)            # the arc's points past the face laid onto it: a flat
+    lift = lambda xz, y: np.c_[xz[:, 0], np.full(len(xz), y), xz[:, 1]]
+    solid = primitives.lofted([lift(ring, ys[0]), lift(ring, ys[1])], [[lift(hole, ys[0]), lift(hole, ys[1])]])
+    return [(tri, em.FRAME) for tri in solid]
 
 
 def _along(which):
@@ -58,15 +72,28 @@ def _box(u, v):
     return np.array([(u[0], v[0]), (u[1], v[0]), (u[1], v[1]), (u[0], v[1])])
 
 
+def _lofted(rings, holes=(), colour=em.FRAME):
+    """[(tri, colour)]: the solid through `rings` [(k, 3)] less each hole's run of rings - a CAD loft
+    (`primitives.lofted`)."""
+    from tools.render import primitives
+    return [(t, colour) for t in primitives.lofted(rings, holes)]
+
+
+def _shaped(outline, holes, a, b, axis, colour, chamfer_lo=0.0, chamfer_hi=0.0, slope=1.30):
+    """[(tri, colour)]: `outline` less `holes` from `a` to `b` along `axis`, its ends chamfered as `csg.extrude`
+    chamfers them - a CAD solid (`primitives.shaped`)."""
+    from tools.render import csg, primitives
+    solid = primitives.shaped(outline, holes, a, b, axis, chamfer_lo, chamfer_hi, slope)
+    return [(t, colour) for t in solid]
+
+
 def _slab(outline, a, b, colour, axis=0, rounded=True, chamfer_lo=0.0, chamfer_hi=0.0, slope=1.30):
     """A profile - simple, not convex (`foot._slab` or chamfered `csg.extrude`), its corners rounded ROOT_M unless
     not `rounded` - from `a` to `b`: its outline (y, z) along x, or (x, y) along z (`axis` 2)."""
     import numpy as np
     pts = cl.filleted(outline, ROOT_M) if rounded else np.asarray(outline, float)
     if chamfer_lo > 0.0 or chamfer_hi > 0.0:
-        from tools.render import csg
-        return csg.extrude(pts, (), a=a, b=b, axis=axis, colour=colour,
-                           chamfer_lo=chamfer_lo, chamfer_hi=chamfer_hi, slope=slope).tris()
+        return _shaped(pts, (), a, b, axis, colour, chamfer_lo, chamfer_hi, slope)
     tris = foot._slab(pts, a, b, colour)
     return tris if axis == 0 else [(tri[:, (1, 2, 0)], c) for tri, c in tris]
 
@@ -188,11 +215,11 @@ def yoke(low, back):
     r_fl = ring_xz(floor)
     r_fl_in = csg.inset2d(r_fl, 0.0011, outer=True)
     ys_lo = [floor, floor + 0.00143] + list(np.linspace(floor + 0.003, low, 4))
-    yoke_lo = csg.loft([xz_y(r_fl_in if k == 0 else ring_xz(y), y) for k, y in enumerate(ys_lo)], colour=em.FRAME)
+    yoke_lo = _lofted([xz_y(r_fl_in if k == 0 else ring_xz(y), y) for k, y in enumerate(ys_lo)])
     bore = [(bore_r * math.cos(a), bore_r * math.sin(a)) for a in np.linspace(0.0, 2.0 * math.pi, 49)[:-1]]
     bore_hi = [((bore_r + 0.0010) * math.cos(a), (bore_r + 0.0010) * math.sin(a))
                for a in np.linspace(0.0, 2.0 * math.pi, 49)[:-1]]
-    out, reach = yoke_lo.tris(), hl.ribbed()
+    out, reach = yoke_lo, hl.ribbed()
     if reach > bore_r:                                   # a keeper round the hub: a rib a cheek, outside its reach
 
         def rib(y, s):                                   # its outline at `y`: its front end back as it rises
@@ -204,15 +231,14 @@ def yoke(low, back):
             return csg.oriented(np.array([(s * x, z) for x, z in run]), ccw=True, clean=False)
         ys = list(np.linspace(low, top_y - 0.00143, 5))
         for s in (1.0, -1.0):
-            out += csg.loft([xz_y(rib(y, s), y) for y in ys]
-                            + [xz_y(csg.inset2d(rib(ys[-1], s), 0.0011, outer=True), top_y)], colour=em.FRAME).tris()
+            out += _lofted([xz_y(rib(y, s), y) for y in ys] + [xz_y(csg.inset2d(rib(ys[-1], s), 0.0011, outer=True), top_y)])
     else:
         ys_hi = [low, top_y - 0.0013, top_y]
-        out += csg.loft([xz_y(ring_xz(y), y) for y in ys_hi], colour=em.FRAME,
-                        holes=[[xz_y(bore, low), xz_y(bore, top_y - 0.0013), xz_y(bore_hi, top_y)]]).tris()
+        out += _lofted([xz_y(ring_xz(y), y) for y in ys_hi],
+                       [[xz_y(bore, low), xz_y(bore, top_y - 0.0013), xz_y(bore_hi, top_y)]])
     for s in (-1.0, 1.0):
         fin = csg.filleted2d(_box(sorted((s * bore_r, s * outer_x)), (top_y, hl.FIN[0])), r=0.0018)
-        out += csg.extrude(fin, (), a=back, b=hl.FIN[1], axis=2, colour=em.FRAME, chamfer=0.0009, slope=0.85).tris()
+        out += _shaped(fin, (), back, hl.FIN[1], 2, em.FRAME, 0.0009, 0.0009, 0.85)
     return {'yoke': out, 'hub screws': _sunk(_ring(), floor, -1.0, 1, em.HEAD)}
 
 
@@ -243,8 +269,8 @@ def block(stack, wall, low):
                 for q, c in ((r, at[:2]), (hl.NEEDLE[0], (0.0, 0.0)))]
     stops = [(m0 + 0.002, edge, can), (m0 + 0.002 + 1.3 * edge, 0.0, can), (m1, 0.0, can), (cone, 0.0, r_g + 0.001),
              (g1 - 1.3 * edge, 0.0, r_g + 0.001), (g1, edge, r_g + 0.001)]
-    out += csg.loft([csg._lay2d(csg.inset2d(frame, c, True), z, 2) for z, c, _r in stops],
-                    holes=list(zip(*[bored(z, r) for z, _c, r in stops])), colour=em.FRAME).tris()
+    out += _lofted([csg._lay2d(csg.inset2d(frame, c, True), z, 2) for z, c, _r in stops],
+                   [list(run) for run in zip(*[bored(z, r) for z, _c, r in stops])])
     round_r, over = hl.BLOCK_AT[0][0], hl.ROLL_AT[1]                    # the rear ring's arc, through the screws
     rg_arc = [(round_r * math.sin(a), over - round_r * math.cos(a)) for a in np.linspace(0.30, -0.82, 13)]
 
@@ -256,8 +282,8 @@ def block(stack, wall, low):
 
     r_b0 = csg.inset2d(rear_ring(b0), 0.0011, outer=True)
     zs_blk = [b0, b0 + 0.00143] + list(np.linspace(b0 + 0.003, m0 + 0.002, 10)) + [g1]
-    out += csg.loft([np.c_[r_b0 if k == 0 else rear_ring(z), np.full(len(r_b0), z)]
-                     for k, z in enumerate(zs_blk)], holes=[[bored(z, can)[1] for z in zs_blk]], colour=em.FRAME).tris()
+    out += _lofted([np.c_[r_b0 if k == 0 else rear_ring(z), np.full(len(r_b0), z)] for k, z in enumerate(zs_blk)],
+                   [[bored(z, can)[1] for z in zs_blk]])
     screws = []
     for way in (1.0, -1.0):
         spots, dowel = [(way * x, y) for x, y in hl.BLOCK_AT], (hl.BARREL[0], hl.BARREL[0])
@@ -282,7 +308,7 @@ def thigh(stack, riser):
     x1, head, cup, pad = x0 + hl.ARM_M, hl.HEAD_R, r_q + 0.0005, x0 - hl.PAD_M
     (aft, fore), (ahead, up), (top, low) = hl.ARM_Z, hl.ARM_CUT, hl.JOG
     tube_r, bone = kc._stack()[3], kc.laid()['bone']
-    collar, skirt = tube_r + em.COLLAR_M + 0.0002, r_q + 1e-3 * kl.WALL
+    collar, skirt = tube_r + sockets.knuckle_collar() + 0.0002, r_q + 1e-3 * kl.WALL
     xi, start, chin = bone - collar, (hl.ARM_FROM, hl.ARM_NECK), collar + hl.NOSE_M
 
     def flat(points):                                    # (reach, w) to a slab's outline (y, z)
@@ -307,7 +333,9 @@ def thigh(stack, riser):
     circle = 1e-3 * kl.HUB[1]
     ring = m._band_x(circle - 0.5 * hl.STRAP_M, circle + 0.5 * hl.STRAP_M, x1 - 0.002, x1 + 0.0002, STEEL)
     knuckle = _slab(flat(hl.jog(chin, collar)), xi, pad, em.FRAME, chamfer_lo=0.0010, chamfer_hi=0.0010, slope=0.85)
-    knuckle += km._ring_y(tube_r + 0.0002, collar, -low - em.COLLAR_SHARE * 2.0 * tube_r, -low, bone, em.FRAME)
+    y_c, face_k = (-low - em.COLLAR_SHARE * 2.0 * tube_r, -low), bone + sockets.knuckle_face()
+    knuckle += (_cut_collar(tube_r + 0.0002, collar, y_c, bone, face_k) if bone + collar > face_k     # cut flat at
+                else km._ring_y(tube_r + 0.0002, collar, y_c[0], y_c[1], bone, em.FRAME))           # the pad's face
     knuckle += m._prism(m._circle(1e-3 * kl.spigot()[0], 32, (bone, 0.0)), -low - kl.SPIGOT_SHARE * 2.0 * tube_r, -low,
                         em.FRAME)
     spots = [(-r, w) for r, w in hl.KNUCKLE_AT]

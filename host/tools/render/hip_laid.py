@@ -79,7 +79,7 @@ CROWN_M, HUB_R, CHEEK_M, BORE_M, CROWN_Z = 0.014, 0.028, 0.030, 0.0022, 0.0245
 #: down - and its z behind and ahead of that axis below; the jog's reach (from, to), its z and how much of its
 #: back top corner is cut off; m.
 ARM_IN, ARM_MIN, HEAD_M, ARM_FROM, ARM_NECK, ARM_Z = 0.004, 0.033, 0.002, 0.058, -0.047, (-0.058, 0.006)
-JOG, JOG_Z, JOG_CUT = (0.106, 0.156), (-0.034, 0.0), 0.014
+JOG, JOG_Z, JOG_CUT = (0.106, 0.166), (-0.034, 0.0), 0.014
 #: Where the knuckle may be more than the jog, by what sweeps past the thigh through every pose asked (each other
 #: link's points in the thigh's frame, 2.5 deg of pitch a step, cells of 2 mm): ahead of it the pelvis's yaw band
 #: comes no nearer than 16 mm at 128..136 mm down the thigh, 18 at 140, 22 at 148, 28 at 156 - a chin of 45 degrees

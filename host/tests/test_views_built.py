@@ -24,11 +24,11 @@ def _told(code):
 
 def test_the_shoulder_holds_turns_and_keeps_its_coil(report):
     """The coaxial shoulder (`tools.render.shoulder_mount`, `shoulder_laid`): loads at margin, clearance, bus coil,
-    human pitch travel, pectoral abduction past T (`shoulder_rolled`), front/back clasps, bus and arm guards."""
+    human pitch travel, pectoral abduction past T (`shoulder_checked`), front/back clasps, bus and arm guards."""
     from coaxial.graphics import likeness
     got: Any = _told('from coaxial.graphics import likeness; '
                      'from tools.render import arm_worn as a, robot_built as b, shoulder_hosed as h, '
-                     'shoulder_mount as s, shoulder_rolled as r; '
+                     'shoulder_mount as s, shoulder_checked as r; '
                      'print(json.dumps({"mount": s.checked(), "raised": r.checked(), "bus": h.checked(), '
                      '"capped": {"crossing": a.capped()} if likeness.FOUND else None, '
                      '"clasp": b.clasped() if likeness.FOUND else None, '
@@ -185,10 +185,10 @@ def test_a_print_shaped_by_its_loads_stands_on_its_bed(report):
     told: Any = _told('import numpy as np; from tools.render import solids, topo; g = topo.shaped(topo.trial(), fresh=True); '
                       'layers = g["solid"].transpose(1, 0, 2); c = dict(topo.trial(), extruded=True); '
                       'e = topo.shaped(c, fresh=True); s, own = e["solid"], ~c["kept"]; '
-                      'pg = solids.printable(topo.faced(g, topo.trial())); pe = solids.printable(topo.faced(e, c)); '
+                      'pe = solids.printable(topo.faced(e, c)); '
                       'sm = round(topo.surfaced_margin(g, topo.trial()), 3); '
                       'print(json.dumps({"grams": g["grams"], "room": g["room"], "margin": g["margin"], '
-                      '"whole": topo.whole(topo.trial())["margin"], "pg": pg, "pe": pe, "sm": sm, '
+                      '"whole": topo.whole(topo.trial())["margin"], "pe": pe, "sm": sm, '
                       '"lost": g["lost"], "hung": int((layers & ~topo.stood(layers)).sum()), '
                       '"prism": bool((((s & own).any(axis=1) == (s | ~own).all(axis=1)) | ~own.any(axis=1)).all()), '
                       '"extruded lost": e["lost"], "faces": len(topo.outlined(s, e["h"])), "margin x": e["margin"]}))')
@@ -199,14 +199,11 @@ def test_a_print_shaped_by_its_loads_stands_on_its_bed(report):
                  told.get('failed') or (told.get('grams'), told.get('room'), told.get('margin'), told.get('whole')))
     report.check('every voxel told to stay is kept, and none hangs over the bed',
                  told.get('lost') == 0 and told.get('hung') == 0, (told.get('lost'), told.get('hung')))
-    pg: Any = told.get('pg') or {}
     pe: Any = told.get('pe') or {}
-    report.check('surfaced trial parts stay closed on a flat bed with <=45-deg overhangs and carry their loads',
-                 pg.get('over_cm2', 1.0) <= 0.05 and pg.get('worst_deg', 90.0) <= 45.0 and pg.get('open', 1) == 0
-                 and pg.get('bed_cm2', 0.0) >= 2.0 and (told.get('sm') or 0.0) >= 1.0
-                 and pe.get('over_cm2', 1.0) <= 0.05 and pe.get('worst_deg', 90.0) <= 45.0
-                 and pe.get('open', 1) == 0 and pe.get('bed_cm2', 0.0) >= 0.4,
-                 (pg, pe, told.get('sm')))
+    report.check('the trial cut free-form carries its loads smoothed, and cut extruded its CAD prism stays closed on '
+                 'a flat bed with <=45-deg overhangs',
+                 (told.get('sm') or 0.0) >= 1.0 and pe.get('over_cm2', 1.0) <= 0.05 and pe.get('worst_deg', 90.0) <= 45.0
+                 and pe.get('open', 1) == 0 and pe.get('bed_cm2', 0.0) >= 0.4, (pe, told.get('sm')))
     report.check('extruded, it is a prism up its bed that carries the load, keeps what it was told to and is drawn smooth',
                  bool(told.get('prism')) and told.get('extruded lost') == 0 and (told.get('faces') or 0) > 0
                  and (told.get('margin x') or 0.0) >= 1.0,
@@ -237,7 +234,8 @@ def _check_rooms(report, label, exprs):
         report.check('cached %s weigh less than their rooms, hold, keep their seats and hang nothing' % label,
                      all(0.0 < d['grams'] < d['room'] and d['margin'] >= 1.0 and d['lost'] == 0 and d['hung'] == 0
                          for d in shaped.values()), shaped)
-        report.check('cached surfaced %s stand closed on a flat bed within 45 deg and carry their loads' % label,
+        report.check('cached %s drawn as their CAD prisms stand closed on a flat bed within 45 deg and carry their '
+                     'loads' % label,
                      all(d['print']['over_cm2'] <= 0.05 and d['print']['worst_deg'] <= 45.0
                          and d['print']['open'] == 0 and d['print']['bed_cm2'] >= 8.0 and d['surf_margin'] >= 1.0
                          for d in shaped.values()), shaped)

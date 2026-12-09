@@ -29,7 +29,7 @@ if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools.render import knee_topo as kt  # noqa: E402
-from tools.render import lattice, topo  # noqa: E402
+from tools.render import lattice, topo, topo_solve  # noqa: E402
 
 #: The ways a wall runs across the bed, deg from the room's first axis; the rounds `sized` takes at the most, how
 #: little its shares move when it ends, how far a round moves a share toward what it is asked (a full step
@@ -114,7 +114,7 @@ def _asked(m, fill, side):
     column, young, allow = m['column'], m['young'], m['allow']
     dense = np.where(m['own'], np.where(m['open'], 0.0, young * np.where(m['skin'], side[column], 1.0)), m['mounted'])
     more = [(k, np.where(m['open'], young * fill[w][column], 0.0)) for w, k in enumerate(m['ways'])]
-    moved = topo._moved(m['basis'], m['solid'], dense, m['loads'], m['free'], m['starts'], also=more)
+    moved = topo_solve.moved(m['basis'], m['solid'], dense, m['loads'], m['free'], m['starts'], also=more)
     walls, solid = np.zeros((len(WAYS), len(column))), np.zeros(len(column))
     for strain in lattice._strains(m['basis'], m['mesh'], m['h'], moved):
         most, lift = lattice._solids(strain, young)

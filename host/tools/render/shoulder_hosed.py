@@ -77,6 +77,7 @@ def _ends():
 def laid():
     """{'still', 'lever', 'saddle': fitting/pipe tris, 'up', 'down': hose centre lines (k, 3)}."""
     import numpy as np
+    from tools.render import knee_loads as kl
     lay_r, lay_s = sr.laid(), sl.laid()
     ends = _ends()
     still_fit, _b0 = _fitting(*ends['still'], lay_r['fork'][1])
@@ -90,7 +91,7 @@ def laid():
     up = tees.laid(elbow_in, -way_in, c_in, c_dir)
     # Run 2 (`down`, on Stage 2 rotor): from coil stem (`c_line[-1]`) outside housing into rear-bottom saddle pipe!
     tube = lay_s['tube']
-    z_sad = tube + em.OVAL_PAST[0] + 0.002
+    z_sad = em.flanged(tube, kl.loads('shoulder'))[2][0] + 0.002
     y_sad = -0.5 * (lay_s['band'][2] + lay_s['top'])
     saddle_pipe, s_end, s_way = _pipe((0.0, y_sad, z_sad), (0.0, 0.0, 1.0), (0.0, 1.0, 0.0), (0.60, 0.80))
     r_clear = lay_s['bore'] + sl.DRUM_M + tees.HOSE_R + 0.004

@@ -1,17 +1,19 @@
-"""A shaped prism drawn smooth: its layers' outlines stacked as watertight prisms on its bed.
+"""A shaped prism drawn smooth: its layers' outlines extruded up its bed as one CAD solid.
 
     tris = topo_outline.outlined(solid, h)          # as `topo.faced` draws a prism up its bed
+
+Each run of like layers is its smoothed outlines' face - a hole in the ring round it - stood from the run's floor
+to its roof, the runs fused in one boolean (CadQuery, kept as `primitives` keeps its own).
 """
 
 
-def outlined(solid, h, fine=4, blur=0.6):
-    """(n, 3, 3) mm in the bed's frame: a `solid` [across, up, deep] of `h`-mm voxels drawn as the prisms it
-    stacks, smooth and watertight: outward-wound side walls, bottom bed cap (n_y = -1) and top cap (n_y = +1)."""
+def _runs(solid, h, fine, blur):
+    """[(z0, z1, rings [(k, 2) (deep, across) mm, the solid on their left])]: each run of like layers up the bed with
+    its outlines, a smoothed field's at half."""
     import contourpy
     import numpy as np
     from scipy import ndimage
-    from scipy.spatial import Delaunay
-    layers, out, k = solid.transpose(1, 0, 2), [], 0
+    layers, runs, k = solid.transpose(1, 0, 2), [], 0
     while k < len(layers):
         j = k + 1
         while j < len(layers) and np.array_equal(layers[j], layers[k]):
@@ -26,20 +28,50 @@ def outlined(solid, h, fine=4, blur=0.6):
                 ring = pts[:-1] if len(pts) > 3 and np.linalg.norm(pts[0] - pts[-1]) < 1e-6 else pts
                 if len(ring) >= 3:
                     rings.append(ring)
-            z0, z1 = k * h, j * h
-            for ring in rings:                           # (deep, across) mm, field > 0.5 on the left
-                for i in range(len(ring)):
-                    (d0, a0), (d1, a1) = ring[i], ring[(i + 1) % len(ring)]
-                    out += [((a0, z0, d0), (a1, z0, d1), (a1, z1, d1)), ((a0, z0, d0), (a1, z1, d1), (a0, z1, d0))]
-            points = np.concatenate(rings)
-            simplices = Delaunay(points).simplices
-            middle = points[simplices].mean(axis=1) / h * fine + 2.0 * fine - 0.5
-            inside = ndimage.map_coordinates(field, [middle[:, 1], middle[:, 0]], order=1) > 0.5
-            for s in simplices[inside]:
-                d, a = points[s].T
-                ccw = (d[1] - d[0]) * (a[2] - a[0]) - (a[1] - a[0]) * (d[2] - d[0]) > 0.0
-                top_order = (0, 1, 2) if ccw else (0, 2, 1)
-                out.append(tuple((a[i], z0, d[i]) for i in reversed(top_order)))
-                out.append(tuple((a[i], z1, d[i]) for i in top_order))
+            runs.append((k * h, j * h, rings))
         k = j
-    return np.array(out, float).reshape(-1, 3, 3)
+    return runs
+
+
+def _inside(point, ring):
+    """Whether `point` (2,) lies in the closed `ring` (k, 2), even-odd."""
+    import numpy as np
+    x, y = point
+    a, b = ring, np.roll(ring, -1, axis=0)
+    cross = (a[:, 1] > y) != (b[:, 1] > y)
+    at = a[:, 0] + (y - a[:, 1]) * (b[:, 0] - a[:, 0]) / np.where(cross, b[:, 1] - a[:, 1], 1.0)
+    return bool(np.count_nonzero(cross & (x < at)) % 2)
+
+
+def _cad(runs):
+    """(n, 3, 3) mm: the runs' faces - each outline that is no hole with the holes nested straight in it - stood up
+    the bed and fused once."""
+    import numpy as np
+    from tools.render import primitives
+    key = [(round(z0, 9), round(z1, 9), b''.join(np.round(r, 9).tobytes() for r in rings)) for z0, z1, rings in runs]
+
+    def make():
+        import cadquery as cq
+        bodies = []
+        for z0, z1, rings in runs:
+            depth = [sum(_inside(r[0], q) for j, q in enumerate(rings) if j != i) for i, r in enumerate(rings)]
+
+            def wire(ring, z0=z0):                       # (deep, across) mm laid at the run's floor: (across, up, deep)
+                return cq.Wire.makePolygon([cq.Vector(a, z0, d) for d, a in ring], close=True)
+            for i, ring in enumerate(rings):
+                if depth[i] % 2:
+                    continue
+                holes = [q for j, q in enumerate(rings) if depth[j] == depth[i] + 1 and _inside(q[0], ring)]
+                face = cq.Face.makeFromWires(wire(ring), [wire(q) for q in holes])
+                bodies.append(cq.Solid.extrudeLinear(face, cq.Vector(0.0, z1 - z0, 0.0)))
+        return bodies[0].fuse(*bodies[1:]).clean() if len(bodies) > 1 else bodies[0]
+    tris = primitives._kept('outlined', make, *key)
+    return 1e3 * tris
+
+
+def outlined(solid, h, fine=4, blur=0.6):
+    """(n, 3, 3) mm in the bed's frame: a `solid` [across, up, deep] of `h`-mm voxels drawn as the prisms it
+    stacks, smooth and watertight: a CAD solid (`_cad`)."""
+    import numpy as np
+    runs = _runs(solid, h, fine, blur)
+    return _cad(runs) if runs else np.zeros((0, 3, 3))
