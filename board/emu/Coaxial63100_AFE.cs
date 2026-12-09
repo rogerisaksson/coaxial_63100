@@ -66,7 +66,7 @@ namespace Antmicro.Renode.Peripherals.Analog
         /// <summary>The volts the ADC converts on `pin` (world_pin_t).</summary>
         public double PinVolts(int pin)
         {
-            return bound ? afeVolts(node, pin) : referenceVolts * 32768.0 / FullScaleCode;
+            return bound ? afeVolts(node, pin) : referenceVolts * 0.5;
         }
 
         public double PinVolts(string signal)

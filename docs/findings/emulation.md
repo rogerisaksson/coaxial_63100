@@ -177,6 +177,12 @@ board's findings: [FINDINGS](../FINDINGS.md).
   transfer: a limb's log 2.2-3.2 GB in one paper, 20 MB at error level.
 - A `frames://` socket waits on its emulator's clock
   (`protocol_frames.CLOCKS`), as `emulator://` does.
+- An unworlded emulator left `NtcCelsius` at 25.0 C (the 10k/10k divider's
+  exact Vref/2 blind spot) while `afe_mid` divided by 65535 (rounding to 32769).
+  With AFE-on WFI at real time, `Board_ThermalPoll` drew one RNG step between
+  conformance reads, stepping seed 63100 across four straight 32769 codes.
+  `afe_mid` now uses 0.5 * Vref (exact 32768) and an unworlded board sits at
+  passive idle 35.0 C (`world.IDLE_NTC_C`).
 
 ## Pages
 
@@ -205,23 +211,16 @@ board's findings: [FINDINGS](../FINDINGS.md).
   vectors a second, a read 12 ms. The floor is main() spinning for the
   keepalive, 200 kHz of BSRR writes at 1.4 us each (HARDWARE.md: AFE_ON keeps
   it pumping for the interlock's read). The REPORT box says the clock's pace.
-  + A 66.7 kHz TIM7 interrupt with WFI ran 4.46-6.02 wall s a virtual s on
-    Renode (67 k IRQ + WFI SyncTime transitions/s). Moving the keepalive to a
+  + A 66.7 kHz TIM7 ISR with WFI ran 4.46-6.02 wall s/virtual s on Renode. A
     finite non-circular TIM7 -> DMAMUX1 -> DMA1_Stream2 -> GPIOA->BSRR burst
-    (1024 words at 200 kHz, 5.12 ms lease renewed by main() at 768 remaining
-    for both AFE_ON and MOE) with lazy `Coaxial63100_TIM7.cs` and
-    `Board_StoIdle()` WFI brings AFE-on idle and the orientation page to 1.000
-    wall s a virtual s (100.0 rotation vectors/s, load 1.000; mpu=True 4.54 ->
-    1.000 idle, 5.88 -> 1.42 orient), holding Clevel at 2.855-2.87 V, Cinj at
-    3.30 V, +15V7 at 14.9 V, ~200 k pulses/s and worst_gap 2 375 cycles (5.0
-    us), and keeps PA10 pumping across `Board_ImuDrain()`'s 2 ms delays after
-    re-arming `MOE` (`test_native.py`).
-  + Running Renode at real time exposed a 35-200 ms Windows loopback TCP
-    split after byte 0 on Renode's `ServerSocketTerminal` (1-byte writes with
-    Nagle enabled, tripping `Transport._arrives()`'s 5-8 ms quiet window).
-    Replacing the terminal with `HostSocket` (`UART_Line.cs`, `TCP_NODELAY`
-    plus batched writes) and setting `TCP_NODELAY` in `protocol_frames.py`
-    eliminates the stalls across both consoles and limbs.
+    (1024 words at 200 kHz, 5.12 ms lease renewed at 768 left for both AFE_ON
+    and MOE) with lazy `Coaxial63100_TIM7.cs` and `Board_StoIdle()` WFI brings
+    AFE-on idle and orient to 1.000 wall s/virtual s (100.0 vectors/s; mpu=True
+    4.54 -> 1.000 idle, 5.88 -> 1.42 orient), holding Clevel 2.86 V, Cinj 3.30
+    V, +15V7 14.9 V, worst_gap 5.0 us, across `Board_ImuDrain()` delays.
+  + Real-time Renode hit 35-200 ms Windows loopback TCP splits on
+    `ServerSocketTerminal` (1-byte Nagle writes). `HostSocket` (`UART_Line.cs`,
+    batched + `TCP_NODELAY`) and `protocol_frames.py` `TCP_NODELAY` remove them.
 - native:// had no console: after 0x48 gave the line back a board went silent
   for every later session in the process, the tty's next page on the
   stand-in. The fake board takes 'm' again.

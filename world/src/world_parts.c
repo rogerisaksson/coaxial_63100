@@ -28,7 +28,7 @@ static double rng_gauss(uint64_t *rng)
 
 static double afe_mid(const world_afe_t *a)
 {
-  return a->ref * 32768.0 / PARTS_FULL_CODE;
+  return a->ref * 0.5;
 }
 
 static double afe_phase(const world_afe_t *a, uint8_t leg)

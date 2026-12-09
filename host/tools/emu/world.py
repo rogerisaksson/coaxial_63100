@@ -32,6 +32,10 @@ AFE = 'sysbus.gpioPortB.afe'
 #: The link a board without a world sits on, V: the stand-in's. A world names its own (`link`),
 #: its motors' else.
 LINK_VOLTS = DCBUS_V
+#: The thermistor a board without a world sits at, C: passive self-heating (+10 K over 25 C
+#: ambient, thermal.c's `board_cal_rise_k`). Exact 25.00 C sits on the 10k/10k divider's mid-scale
+#: blind spot, indistinguishable from an unpowered reference.
+IDLE_NTC_C = 35.0
 
 SOURCES = [os.path.join(REPO, 'world', 'src', name)
            for name in ('world.c', 'world_emu.c', 'world_heat.c', 'world_sto.c', 'world_parts.c',
