@@ -9,7 +9,7 @@ from scipy import ndimage as nd
 REGIONS = {
     'front': {'eyes': (200, 700, 430, 580), 'nose': (370, 530, 380, 730), 'cheeks': (260, 640, 420, 740)},
     'side': {'eye_cheek': (780, 960, 360, 580), 'brow': (700, 900, 250, 420), 'mouth': (700, 960, 520, 760)},
-    'pose': {'eyes': (680, 960, 280, 480), 'nose_cheek': (760, 900, 380, 540), 'face': (640, 1000, 180, 680)},
+    'persp': {'eyes': (680, 960, 280, 480), 'nose_cheek': (760, 900, 380, 540), 'face': (640, 1000, 180, 680)},
 }
 #: An edge: the smoothed luminance gradient over this share of the picture's 99.5th percentile.
 EDGE_SHARE = 0.22

@@ -20,21 +20,76 @@ PLATES = {'brow_amber_keystone': 'diamond', 'brow_amber_tiara': 'tiara', 'forehe
 DARK_WALLS = ((64, 68, 76), (118, 78, 28))
 #: A vertex bends (angle deficit, deg) past this before its sign counts toward crumpling.
 CRUMPLE_DEG = 0.3
+#: A triangle shows the plate's surface to the front camera when its normal's z is over this share (cos 66 deg).
+FACING = 0.4
+#: A seam's ends, where its two edges part, are the points wider than this times its median width.
+ENDS = 1.6
+#: A plate's surface normal at a seam: the area-weighted mean normal of its facing triangles within NORMAL_PX (front
+#: px) of the edge and at least INSET_PX inside its footprint, past its fold's round (0.9 mm, up to 4 px).
+NORMAL_PX, INSET_PX = 10.0, 5.0
+#: Seams stepped by the user's design, left out of how flush the plates are: the nose stands over the inner cheeks
+#: (face_rules' nose checks hold that step).
+STEPPED = ('icheek_L|nose', 'icheek_R|nose')
+
+
+def plate(tris):
+    """(front px n x 3 x 2, canonical points n x 3 x 3, colours n x 3, facing n) of one built plate's triangles, its
+    mounting lugs left out; `facing` marks those that show its surface to the front camera (|normal z| over FACING:
+    its cap and the upper round of its fold, not the walls and back behind them). None if it has none."""
+    from tools.render import face_honeycomb as fh, face_ray as fr
+    tris = [(t, c) for t, c in tris if tuple(c) != tuple(fh.CHASSIS_CF)]
+    if not tris:
+        return None
+    v = np.asarray(fr.head_to_canon(np.vstack([np.asarray(t, float) for t, _c in tris])), float).reshape(-1, 3, 3)
+    n = np.cross(v[:, 1] - v[:, 0], v[:, 2] - v[:, 0])
+    facing = np.abs(n[:, 2]) > FACING * np.maximum(np.linalg.norm(n, axis=1), 1e-12)
+    u, w, _a, _b = fr.project_uv_batch(v.reshape(-1, 3), 'front')
+    return np.c_[u, w].reshape(-1, 3, 2), v, np.array([c for _t, c in tris], int), facing
+
+
+def shown(p):
+    """A plate's surface as the front camera sees it: the front px and canonical points of its facing triangles."""
+    return p[0][p[3]], p[1][p[3]]
 
 
 def panels():
-    """{name: (front px n x 3 x 2, canonical points n x 3 x 3, colours n x 3)} of the face's plates as built."""
-    from tools.render import face_honeycomb as fh, face_laid as fl, face_ray as fr
+    """{name: plate(...)} of the face's plates as built."""
+    from tools.render import face_laid as fl
     built = {**fl.frontal_panels(), **fl.cheek_and_nose_panels(), **fl.lower_jaw_and_oled_panels()}
-    out = {}
-    for key, name in PLATES.items():
-        tris = [(t, c) for t, c in built.get(key, ()) if tuple(c) != tuple(fh.CHASSIS_CF)]
-        if not tris:
-            continue
-        v = np.asarray(fr.head_to_canon(np.vstack([np.asarray(t, float) for t, _c in tris])), float)
-        u, w, _a, _b = fr.project_uv_batch(v, 'front')
-        out[name] = (np.c_[u, w].reshape(-1, 3, 2), v.reshape(-1, 3, 3), np.array([c for _t, c in tris], int))
-    return out
+    return {name: p for key, name in PLATES.items() if (p := plate(built.get(key, ()))) is not None}
+
+
+def _size():
+    from tools.render import face_ray as fr
+    cam = fr.CANONICAL_CAMERAS['front']
+    return int(cam['w']) * SS, int(cam['h']) * SS
+
+
+def pair(pa, pb, phi_a=None, phi_b=None):
+    """Two plates' seam (plate() each; their footprints' signed distances when already laid): per point on the line
+    midway, (width px, gap mm across the surfaces, step mm between the edges along the caps' mean normal, offset mm of
+    the two caps' planes along it at the seam's midpoint: 0 where both are cut from one surface; + = the second
+    stands out)."""
+    (pxa, va), (pxb, vb) = shown(pa), shown(pb)
+    phi_a = sdf(footprint(pxa, _size())) if phi_a is None else phi_a
+    phi_b = sdf(footprint(pxb, _size())) if phi_b is None else phi_b
+    ta, tb = _side(pxa, va, phi_a), _side(pxb, vb, phi_b)
+    q, width, na, nb, da, db = midline(phi_a, phi_b)
+    rows = []
+    for k in range(len(q)):
+        (ea, ma, ca), (eb, mb, cb) = _edge(ta, q[k] - da[k] * na[k]), _edge(tb, q[k] - db[k] * nb[k])
+        n = (ma + mb) / max(float(np.linalg.norm(ma + mb)), 1e-9)
+        d, m = eb - ea, 0.5 * (ea + eb)
+        step = float(d @ n)
+        off = float(mb @ (cb - m)) / max(float(mb @ n), 1e-9) - float(ma @ (ca - m)) / max(float(ma @ n), 1e-9)
+        rows.append((float(width[k]), float(np.linalg.norm(d - step * n)), step, off))
+    return np.array(rows).reshape(-1, 4)
+
+
+def nose_step(built):
+    """The nose's median step over the left inner cheek at their seam (mm), from cheek_and_nose_panels()' plates."""
+    rows = pair(plate(built['cheek_inner_L']), plate(built['nose_porcelain']))
+    return float(np.median(rows[:, 2])) if len(rows) else 0.0
 
 
 def footprint(tri_px, size):
@@ -63,10 +118,30 @@ def midline(pa, pb):
     return np.c_[(xs + 0.5) / SS, (ys + 0.5) / SS], s[ys, xs], unit(np.gradient(pa)), unit(np.gradient(pb)), pa[ys, xs], pb[ys, xs]
 
 
-def _front_point(tree, pts, q):
-    """The panel's foremost point within 2 px of front px q (its edge as the front camera meets it)."""
+def _side(px, v, phi):
+    """One plate's seam sampler from its shown triangles (front px, canonical points) and footprint distances phi:
+    (KDTree of its vertices' front px, the vertices in true mm, KDTree of the front px centroids of its triangles
+    INSET_PX inside the footprint, their area-weighted normals facing the camera and their centroids, true mm)."""
+    from tools.render import face_ray as fr
+    t = v * np.array([fr.HEAD_SX, 1.0, 1.0])
+    nrm = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
+    nrm *= np.where(nrm[:, 2] < 0.0, -1.0, 1.0)[:, None]
+    c = px.mean(1)
+    ij = np.clip(np.floor(c * SS).astype(int), 0, np.array(phi.shape[::-1]) - 1)
+    inner = phi[ij[:, 1], ij[:, 0]] < -INSET_PX
+    inner = inner if inner.sum() >= 3 else np.ones(len(c), bool)
+    return KDTree(px.reshape(-1, 2)), t.reshape(-1, 3), KDTree(c[inner]), nrm[inner], t.mean(1)[inner]
+
+
+def _edge(side, q):
+    """The plate's foremost point within 2 px of front px q (its edge as the front camera meets it, true mm), its
+    cap's unit normal there and a point of the cap's plane (NORMAL_PX, past the fold), from _side()."""
+    tree, pts, ctree, nrm, cen = side
     near = tree.query_ball_point(q, 2.0) or [int(tree.query(q)[1])]
-    return pts[max(near, key=lambda k: pts[k, 2])]
+    ring = ctree.query_ball_point(q, NORMAL_PX) or [int(ctree.query(q)[1])]
+    n, w = nrm[ring].sum(0), np.linalg.norm(nrm[ring], axis=1)
+    return (pts[max(near, key=lambda k: pts[k, 2])], n / max(float(np.linalg.norm(n)), 1e-12),
+            (cen[ring] * w[:, None]).sum(0) / max(float(w.sum()), 1e-12))
 
 
 def _pct(x):
@@ -74,32 +149,30 @@ def _pct(x):
 
 
 def measure():
-    """Per pair of neighbouring plates: the gap's width in the front picture (px), in space between their edges'
-    foremost points (mm) and the step (mm, + = the second stands out), p10/p50/p90; over all seams; the shells."""
-    from tools.render import face_ray as fr
-    cam, hx = fr.CANONICAL_CAMERAS['front'], np.array([fr.HEAD_SX, 1.0, 1.0])
-    size = (int(cam['w']) * SS, int(cam['h']) * SS)
+    """Per pair of neighbouring plates: the gap's width in the front picture (px), across the surfaces between their
+    edges' foremost points (mm, the step along the surfaces' mean normal taken out), that step and the caps' offset
+    (mm, + = the second stands out), p10/p50/p90; over all seams; how flush the plates are (the seam whose caps lie
+    furthest apart, STEPPED left out, by the larger of its offset's p10 and p90); the shells and crumples."""
     pan = panels()
-    phi = {n: sdf(footprint(px, size)) for n, (px, _p, _c) in pan.items()}
-    trees = {n: (KDTree(px.reshape(-1, 2)), p.reshape(-1, 3)) for n, (px, p, _c) in pan.items()}
+    phi = {n: sdf(footprint(shown(p)[0], _size())) for n, p in pan.items()}
     names, seams, every = sorted(pan), {}, []
     for i, a in enumerate(names):
         for b in names[i + 1:]:
             if float((phi[a] + phi[b]).min()) > ADJ_PX:
                 continue
-            q, width, na, nb, da, db = midline(phi[a], phi[b])
-            if len(q) < 8:
+            r = pair(pan[a], pan[b], phi[a], phi[b])
+            r = r[r[:, 0] <= ENDS * np.median(r[:, 0])] if len(r) else r
+            if len(r) < 8:
                 continue
-            rows = []
-            for k in range(len(q)):
-                ea, eb = _front_point(*trees[a], q[k] - da[k] * na[k]), _front_point(*trees[b], q[k] - db[k] * nb[k])
-                rows.append((width[k], float(np.linalg.norm((eb - ea) * hx)), float(eb[2] - ea[2])))
-            r = np.array(rows)
-            seams[a + '|' + b] = {'n': len(r), 'px': _pct(r[:, 0]), 'mm': _pct(r[:, 1]), 'step_mm': _pct(r[:, 2])}
+            seams[a + '|' + b] = {'n': len(r), 'px': _pct(r[:, 0]), 'mm': _pct(r[:, 1]), 'step_mm': _pct(r[:, 2]),
+                                  'offset_mm': _pct(r[:, 3])}
             every += list(r[:, 1])
     p10, p50, p90 = np.percentile(every, [10, 50, 90]) if every else (np.nan,) * 3
+    off = {k: max(abs(v['offset_mm'][0]), abs(v['offset_mm'][2])) for k, v in seams.items() if k not in STEPPED}
+    worst = max(off, key=lambda k: off[k]) if off else None
     return {'seams': seams, 'all': {'p10': round(float(p10), 3), 'p50': round(float(p50), 3), 'p90': round(float(p90), 3),
                                     'spread': round(float(p90 / p10), 3), 'p50_off': round(abs(float(p50) - GAP_MM), 3)},
+            'flush': {'worst': worst, 'max_offset_mm': off[worst] if worst else None},
             'shells': shells(pan), 'crumples': crumples(pan)}
 
 
@@ -110,7 +183,7 @@ def crumples(pan):
     from tools.render import face_honeycomb as fh
     caps = np.array([fh.SHELL_CF, fh.AMBER_GOLD, fh.MOUTH_SCREEN], int)
     per = {}
-    for n, (_px, p, c) in pan.items():
+    for n, (_px, p, c, _f) in pan.items():
         t = p[(c[:, None, :] == caps[None]).all(2).any(1)].reshape(-1, 3)
         if len(t) < 150:
             continue
@@ -142,7 +215,7 @@ def shells(pan):
     from tools.render import face_honeycomb as fh
     bolts = np.array([fh.BOLT_RIM, fh.BOLT_SOCK], int)
     per, dark = {}, 0
-    for n, (px, p, c) in pan.items():
+    for n, (px, p, c, _f) in pan.items():
         own = ~(c[:, None, :] == bolts[None]).all(2).any(1)
         flat_px, flat_p = px[own].reshape(-1, 2), p[own].reshape(-1, 3)
         near = np.hypot(*(flat_px - np.median(flat_px, 0)).T) < 6.0

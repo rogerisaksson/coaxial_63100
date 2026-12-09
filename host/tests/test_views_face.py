@@ -273,6 +273,21 @@ def test_the_face_round_reads_what_it_is_shown(report):
     report.check('the rules judge what a round measured and leave the rest unjudged',
                  verdicts['even_gap'] == 'PASS' and verdicts['eyes_overlap'] == 'FAIL'
                  and verdicts['no_crossings'] == 'n/a', verdicts)
+    from tools.render import face_camera as fcam
+    pts = {'pair0R': (-12.4, 157.9, 66.1), 'pair0L': (12.6, 157.9, 66.1), 'pair1R': (-15.3, 198.7, 55.1),
+           'pair1L': (15.9, 198.9, 54.7), 'pair2R': (-8.0, 64.3, 49.0), 'pair2L': (7.1, 64.3, 49.3),
+           'lensR': (-24.9, 139.5, 40.3), 'lensL': (24.5, 139.4, 40.7), 'keystone': (0.2, 168.7, 66.4)}
+    pts = {k: np.array(v) for k, v in pts.items()}
+    pts.update({f'mid{k}': 0.5 * (pts[f'pair{k}R'] + pts[f'pair{k}L']) for k in range(3)})
+    pts.update({f'down{k}': np.array([xy[0], xy[1], z]) for k, ((xy, _px), z) in
+                enumerate(zip(fcam.DOWN, (30.6, 29.9, 23.3, 10.4, 26.4, 53.7, 70.1, 39.3, 49.0)))})
+    known = fcam.preset()
+    turn = fcam._rot(np.array([0.06, 0.17, 0.02])) @ np.c_[known['right'], known['up'], known['fwd']]
+    known.update(pos=known['pos'] + np.array([160.0, -60.0, 140.0]), right=turn[:, 0], up=turn[:, 1], fwd=turn[:, 2])
+    got = fcam.fit({k: (p, fcam.project(known, p)[0]) for k, p in pts.items()})
+    miss = max(float(np.abs(fcam.project(got, p) - fcam.project(known, p)).max()) for p in pts.values())
+    report.check("a known 3/4 camera solved back from the face's symmetry lines alone: every point within 0.05 px",
+                 miss < 0.05 and float(np.dot(got['fwd'], known['fwd'])) > np.cos(np.radians(0.05)), (miss, got['turn_deg']))
 
 
 ROSTER = (test_the_mechanical_face_clears_plates_gimbals_and_neck,

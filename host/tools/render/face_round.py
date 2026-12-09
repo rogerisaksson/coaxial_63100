@@ -16,7 +16,7 @@ import time
 #: The stages of a round, in the order they run.
 STAGES = ('shots', 'diffs', 'gaps', 'eyes', 'profile', 'pixels', 'guards')
 #: The pictures diffed and zoomed (face_diffs.REGIONS), by the name of their reference | ours file.
-DIFFED = ('front', 'side', 'pose')
+DIFFED = ('front', 'side', 'persp')
 
 
 def _guards():
@@ -43,12 +43,14 @@ def _diffs(out):
 
 
 def run(ref_dir, out, skip=()):
-    """Every stage not in `skip`, its results and seconds; the requirements judged; round.json written."""
+    """Every stage not in `skip`, its results and seconds (a skipped stage keeps what the round already in `out`
+    measured, as its pictures stay); the requirements judged; round.json written."""
     from tools.render import face_eyes, face_gaps, face_profile, face_rules, face_shots
     out = pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    res: dict = {'seconds': {}}
-    steps = {'shots': lambda: {'files': face_shots.shoot(ref_dir, out)},
+    kept = json.loads((out / 'round.json').read_text(encoding='utf-8')) if (out / 'round.json').exists() else {}
+    res: dict = {'seconds': {}, **{s: kept[s] for s in skip if s in kept}}
+    steps = {'shots': lambda: face_shots.shoot(ref_dir, out),
              'diffs': lambda: _diffs(out),
              'gaps': face_gaps.measure,
              'eyes': lambda: face_eyes.measure(out / 'ref_ours_front.png', out),
@@ -81,6 +83,10 @@ def report(res, out, earlier=None):
     for key, text, v, how, bound, verdict in res['rules']:
         lines.append('| %s | %s (`%s`) | %s | %s %s | %s |' % (verdict, text, key, _fmt(v), how, _fmt(bound), _fmt(before.get(key))))
     lines += ['', '## Numbers', '']
+    cam = res.get('shots', {}).get('camera')
+    if cam:
+        lines.append("- **3/4 camera (robot_face_1's own, from its symmetry lines; the preset's drift from it)**: `%s`" % json.dumps(
+            {k: cam.get(k) for k in ('turn_deg', 'from_below_deg', 'roll_deg', 'distance_mm', 'preset_drift_px', 'residuals_px')}))
     for name in ('pixels', 'eyes', 'profile', 'guards'):
         if name in res:
             body = {k: v for k, v in res[name].items() if k != 'rows'} if isinstance(res[name], dict) else res[name]
@@ -89,7 +95,9 @@ def report(res, out, earlier=None):
         lines.append('- **gaps (all seams, mm in space)**: `%s`' % json.dumps(res['gaps']['all']))
         lines.append('- **shells**: `%s`' % json.dumps(res['gaps']['shells']))
         lines.append('- **crumples (flipped curvature, %% of interior edges)**: `%s`' % json.dumps(res['gaps']['crumples']))
-        lines += ['  - %s: px %s, mm %s, step %s' % (k, v['px'], v['mm'], v['step_mm']) for k, v in res['gaps']['seams'].items()]
+        lines.append('- **flush (caps apart at the seam, mm; the worst seam)**: `%s`' % json.dumps(res['gaps'].get('flush')))
+        lines += ['  - %s: px %s, mm %s, step %s, offset %s' % (k, v['px'], v['mm'], v['step_mm'], v.get('offset_mm'))
+                  for k, v in res['gaps']['seams'].items()]
     lines += ['', '## Pictures', '']
     lines += ['- ' + p.name for p in sorted(pathlib.Path(out).glob('*.png'))]
     (pathlib.Path(out) / 'round.md').write_text('\n'.join(lines) + '\n', encoding='utf-8')

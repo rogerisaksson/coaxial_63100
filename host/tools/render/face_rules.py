@@ -9,8 +9,9 @@ PRACTICES = (
     'front, side and 3/4 pictures, planes and polygons through them; no law terms, Gaussian bumps, blends or seam '
     'targets pressed into a fit.',
     "Creases only where robot_face_1's shading breaks; every other edge and surface rounded.",
-    "Compare the 3/4 view at the user's pose: the head turned toward the robot's right (face_shots.POSE: nod +1, "
-    'yaw -22, roll +7).',
+    "Compare through exactly robot_face_1's perspective and scale: its 3/4 camera solved from its face's symmetry "
+    "lines (mirror pairs, midline, long verticals: face_camera) held in face_ray's threeQuarter preset, never a "
+    'hand-turned head and never fitted together with the shape; what differs there is shape.',
     'Keep the machine alive: at most two raster processes at once, the commit charge checked before every heavy '
     'run with 25 GB left free, heavy runs one after another.',
     "Every panel is a printed shell: its edge folded over a round into a wall in the panel's tone, at least 1.8 mm "
@@ -28,6 +29,8 @@ PRACTICES = (
 #: What a round measures against a bound: key, the requirement, the round's number (a dotted path in its results),
 #: how it compares, the bound.
 CHECKS = (
+    ('persp_camera', "The 3/4 view through robot_face_1's own camera: the preset lays the face's symmetry features "
+     'within 2 px of their fresh solve (px).', 'shots.camera.preset_drift_px', '<=', 2.0),
     ('even_gap', 'One even gap between all panels: the gap in space spreads at most 1.35 times (p90 over p10).',
      'gaps.all.spread', '<=', 1.35),
     ('gap_size', 'The even gap 1.7 mm in space: the median within 0.15 mm of it.', 'gaps.all.p50_off', '<=', 0.15),
@@ -43,8 +46,10 @@ CHECKS = (
      'mm).', 'profile.outer_seam.max_abs', '<=', 1.5),
     ('no_crumples', 'No crumpled plate: at most 1 % of any cap\'s interior edges bend opposite ways at their two ends '
      '(the most crumpled plate, %).', 'gaps.crumples.max_flipped_pct', '<=', 1.0),
-    ('nose_seam_seen', 'The nose stands over the inner cheek so that the seam shows from the side (mm).',
-     'guards.icheek_nose_step_mm', '>=', 1.0),
+    ('nose_seam_seen', 'The nose stands over the inner cheek so that the seam shows from the side (step at the seam, '
+     'mm).', 'guards.icheek_nose_step_mm', '>=', 1.0),
+    ('nose_no_tower', 'The nose never towers over the inner cheek (step at the seam, mm).', 'guards.icheek_nose_step_mm',
+     '<=', 2.0),
     ('form_guards', 'Every form invariant holds (face_invariants.form_invariants_audit).', 'guards.all_form_ok', '==',
      True),
     ('no_crossings', 'No crossing parts in the neutral preset.', 'guards.crossings', '<=', 0),
