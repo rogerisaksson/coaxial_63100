@@ -3,17 +3,18 @@ from tools.render import csg, face_contours as fcon, face_cranium as fc, face_hu
 from tools.render.face_honeycomb import AMBER_DARK, AMBER_GOLD, BAFFLE_DARK, CHASSIS_CF, FRAME_VOID, MOUTH_SCREEN, mirror_x, np_mod
 
 
-#: The mouth display sits MOUTH_INSET_MM under the inner cheeks along its upper lip, as robot_face_1's plates overhang
-#: it, never level with them or standing out: its law set back LIP_RECESS_MM there, easing in from its lower lip
-#: (LIP_FROM_Y) to its upper lip's edge under the nose (LIP_EDGE_Y), over the length its smooth bend needs.
-MOUTH_INSET_MM, LIP_RECESS_MM, LIP_FROM_Y, LIP_EDGE_Y = 1.3, 2.0, 82.0, 100.0
+#: The mouth display sits MOUTH_INSET_MM under the plates along its whole top edge, as robot_face_1's plates overhang
+#: it, never level with them or standing out: its law set back LIP_SET_A + LIP_SET_B r^2 (r = |x| / 30) there, the
+#: depths the built seams with the inner cheeks ask for (the display stood 0.6 mm proud of them beside the nose, 1.9 mm
+#: at its upper corners), easing in from its lower lip (LIP_FROM_Y) to its upper lip's edge (LIP_EDGE_Y).
+MOUTH_INSET_MM, LIP_SET_A, LIP_SET_B, LIP_FROM_Y, LIP_EDGE_Y = 1.5, 1.66, 2.32, 82.0, 100.0
 
 
 def _eval_mouth_base(x, y):
     p, fy = fc.cfg(), float(y)
     t, r2 = (fy - 88.0) / 18.0, (float(x) / 30.0) ** 2
     s = min(max((fy - LIP_FROM_Y) / (LIP_EDGE_Y - LIP_FROM_Y), 0.0), 1.0)
-    return (58.680 + p['oled_z0'] + 7.380 * t + 1.420 * t * t - LIP_RECESS_MM * s * s * (3.0 - 2.0 * s)
+    return (58.680 + p['oled_z0'] + 7.380 * t + 1.420 * t * t - (LIP_SET_A + LIP_SET_B * r2) * s * s * (3.0 - 2.0 * s)
             - (18.180 - 6.580 * t - 2.680 * t * t) * r2 - 12.600 * r2 * r2)
 
 

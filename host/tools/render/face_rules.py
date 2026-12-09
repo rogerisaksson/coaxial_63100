@@ -57,6 +57,10 @@ CHECKS = (
      '<=', 2.0),
     ('mouth_inset', 'The mouth display under the inner cheeks along its upper lip (their caps apart at the seam, '
      'median mm; - = the display under).', 'gaps.seams.icheek_L|mouth.offset_mm.1', '<=', -0.6),
+    ('mouth_inset_even', 'The mouth display under the inner cheeks along its whole top edge, its corners too (the '
+     'shallowest tenth of the seam, mm).', 'gaps.seams.icheek_L|mouth.offset_mm.2', '<=', -0.5),
+    ('keystone_lean', "The keystone stands out no further than robot_face_1's from the brows' screws (the 3/4 "
+     "camera solve's keystone residual, px).", 'shots.camera.residuals_px.mid0-keystone.0', '<=', 4.0),
     ('form_guards', 'Every form invariant holds (face_invariants.form_invariants_audit).', 'guards.all_form_ok', '==',
      True),
     ('no_crossings', 'No crossing parts in the neutral preset.', 'guards.crossings', '<=', 0),
