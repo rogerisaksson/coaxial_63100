@@ -6,12 +6,12 @@ from coaxial.graphics.lit import FLOOR_INK, KEY, project
 from coaxial.graphics.raster import BRAILLE_BITS, DOTS_X, DOTS_Y
 
 #: Stratified GPU shutter slices accumulated for world lines and 3D meshes.
-BLUR_SLICES, MESH_SLICES = 16, 10
+BLUR_SLICES, MESH_SLICES = 16, 12
 #: Maximum cached static scenery vertex buffers held on the GPU.
 MAX_VB_CACHE = 16
 #: Camera-cut guards, streak clamps (dots), mesh shutter span, and valid frame-delta bounds.
 CUT_DIST_M, CUT_YAW_DEG, CUT_M_NORM, CUT_SCALE_FRAC = 3.5, 35.0, 0.42, 0.18
-MAX_CRAFT_VEL_PX, MESH_SPAN_SCALE, MESH_MAX_DISP_PX = 14.0, 1.95, 13.0
+MAX_CRAFT_VEL_PX, MESH_SPAN_SCALE, MESH_MAX_DISP_PX = 16.5, 2.25, 16.5
 MIN_DT_S, MAX_DT_S = 0.004, 0.30
 
 _UNPACK_BITS = None
@@ -107,7 +107,7 @@ def _mesh_spec(lit, w_px: int, h_px: int):
     if has_p2 > 0.5 and len(smp2) == len(smp0):
         v1 = (vp1 - _vp_pts(smp2, m2, c2, cam2)) / dt1
         max_a = float(np.linalg.norm((v0 - v1) / max(0.5 * (dt0 + dt1), 0.008), axis=1).max()) * inv_h
-    if max_v < 0.22 and max_a < 1.45:
+    if max_v < 0.18 and max_a < 1.25:
         return None
     kv = np.asarray(KEY, np.float32)
     kv = kv / max(float(np.linalg.norm(kv)), 1e-6)
@@ -133,8 +133,8 @@ def _craft_vel(pose, at, m_arr, cam_snap, c_arr, prev, dt):
     dvx, dvy = float(sx_n[0] - sx_p[0]), float(sy_n[0] - sy_p[0])
     scr_mag = math.hypot(dvx, dvy)
     scr_n = (scr_mag / dt) / max(float(cam_snap['height']), 32.0)
-    c_nl = min(1.0, max(0.0, (scr_n - 0.26) / 0.80)) ** 1.55
-    scr_len = min(MAX_CRAFT_VEL_PX, scr_mag * (0.85 + 1.05 * c_nl)) if (1.8 <= scr_mag <= 30.0 and c_nl >= 0.025) else 0.0
+    c_nl = min(1.0, max(0.0, (scr_n - 0.21) / 0.60)) ** 1.30
+    scr_len = min(MAX_CRAFT_VEL_PX, scr_mag * (0.95 + 1.20 * c_nl)) if (1.6 <= scr_mag <= 34.0 and c_nl >= 0.025) else 0.0
     return (dvx / scr_mag * scr_len, dvy / scr_mag * scr_len) if scr_len >= 1.8 else None
 
 

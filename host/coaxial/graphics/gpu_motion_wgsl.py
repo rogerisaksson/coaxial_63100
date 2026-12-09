@@ -146,15 +146,15 @@ fn vs(@location(0) p0: vec3<f32>, @location(1) p1: vec3<f32>, @location(2) p2: v
 
     // Resolution-independent nonlinear gate in viewport-heights/s & /s^2: silent when still,
     // slow, or smoothly camera-locked; activates crisply on viewport X-Y-Z whips & accelerations.
-    let g_xyz = pow(clamp((xyz_spd - 0.28) / 0.85, 0.0, 1.0), 1.45);
-    let g_xy = pow(clamp((xy_spd - 0.26) / 0.80, 0.0, 1.0), 1.55);
-    let moving = select(0.0, 1.0, xyz_spd > 0.22 || xy_spd > 0.20);
-    let g_acc = pow(clamp((xyz_acc - 1.60) / 7.50, 0.0, 1.0), 1.25) * moving;
-    let v_gain = clamp(max(max(g_xyz, g_xy), 0.90 * g_acc) + 0.25 * g_xyz * g_acc, 0.0, 1.0);
+    let g_xyz = pow(clamp((xyz_spd - 0.23) / 0.65, 0.0, 1.0), 1.25);
+    let g_xy = pow(clamp((xy_spd - 0.21) / 0.60, 0.0, 1.0), 1.30);
+    let moving = select(0.0, 1.0, xyz_spd > 0.19 || xy_spd > 0.17);
+    let g_acc = pow(clamp((xyz_acc - 1.35) / 5.50, 0.0, 1.0), 1.15) * moving;
+    let v_gain = clamp(max(max(g_xyz, g_xy), 0.92 * g_acc) + 0.28 * g_xyz * g_acc, 0.0, 1.0);
 
     let slices = max(u.cam1b.z, 1.0);
     let frac = (f32(k) + 0.5) / slices;
-    let raw_span = u.cam1b.w * (1.20 + 1.45 * v_gain);
+    let raw_span = u.cam1b.w * (1.28 + 1.55 * v_gain);
     let span = select(0.0, min(raw_span, u.light.w / max(ds_px, 0.25)), v_gain >= 0.02);
     let tau = frac * span;
     let dds_raw = select(vec2<f32>(0.0), ds0 - ds1 * (dt0 / dt1), has_p2);
@@ -166,8 +166,8 @@ fn vs(@location(0) p0: vec3<f32>, @location(1) p1: vec3<f32>, @location(2) p2: v
     o.pos = vec4<f32>((s_k.x + 0.5) / u.cam0b.y * 2.0 - 1.0,
                       1.0 - (s_k.y + 0.5) / u.cam0b.z * 2.0, 0.5, 1.0);
     o.n = vec3<f32>(dot(u.m0_0.xyz, n0), dot(u.m0_1.xyz, n0), dot(u.m0_2.xyz, n0));
-    let e_gain = select(0.0, pow(v_gain, 0.72), v_gain >= 0.02);
-    o.gw = vec2<f32>(v_gain, e_gain * exp(-2.35 * frac) * (5.2 / slices));
+    let e_gain = select(0.0, pow(v_gain, 0.62), v_gain >= 0.02);
+    o.gw = vec2<f32>(v_gain, e_gain * exp(-2.10 * frac) * (6.2 / slices));
     o.material = material;
     return o;
 }
@@ -244,15 +244,15 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
                 let p = vec2<i32>(x0 + dx, y0 + dy);
                 if (textureLoad(craft_depth, p, 0).x > 0.0) { continue; }
                 let ac = textureLoad(mesh_acc_tex, p, 0);
-                if (ac.a > 0.03) {
-                    let norm_e = clamp(ac.a / 1.35, 0.0, 1.0);
-                    let dens = 1.0 - exp(-2.25 * ac.a);
+                if (ac.a > 0.025) {
+                    let norm_e = clamp(ac.a / 1.25, 0.0, 1.0);
+                    let dens = 1.0 - exp(-2.55 * ac.a);
                     let g = sto_grain(p, f_id);
-                    let sc = pow(dens, 0.78) - g * 0.78;
-                    if (dens > 0.09 && sc > 0.0) {
+                    let sc = pow(dens, 0.72) - g * 0.74;
+                    if (dens > 0.075 && sc > 0.0) {
                         peak_d = max(peak_d, dens);
-                        let true_c = min(vec3<f32>(1.0), (ac.rgb / max(ac.a, 1e-5)) * 1.28 + vec3<f32>(0.08));
-                        let fade = 0.46 + 0.54 * pow(norm_e, 0.52);
+                        let true_c = min(vec3<f32>(1.0), (ac.rgb / max(ac.a, 1e-5)) * 1.32 + vec3<f32>(0.09));
+                        let fade = 0.52 + 0.48 * pow(norm_e, 0.48);
                         let lit_c = min(vec3<f32>(1.0), true_c * fade);
                         let k = u32(dy * 2 + dx);
                         if (sc > b1_sc) {
@@ -269,7 +269,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
             var m_mask = bits[b1_k];
             var rgb = b1_col * b1_w;
             var wsum = b1_w;
-            if (b2_sc > 0.0 && peak_d > 0.30) {
+            if (b2_sc > 0.0 && peak_d > 0.24) {
                 m_mask = m_mask | bits[b2_k];
                 rgb = rgb + b2_col * b2_w;
                 wsum = wsum + b2_w;
