@@ -11,7 +11,7 @@ BLUR_SLICES, MESH_SLICES = 16, 16
 MAX_VB_CACHE = 16
 #: Camera-cut guards, streak clamps (dots), mesh shutter span, and valid frame-delta bounds.
 CUT_DIST_M, CUT_YAW_DEG, CUT_M_NORM, CUT_SCALE_FRAC = 3.5, 35.0, 0.42, 0.18
-MAX_CRAFT_VEL_PX, MESH_SPAN_SCALE, MESH_MAX_DISP_PX = 12.0, 1.85, 8.5
+MAX_CRAFT_VEL_PX, MESH_SPAN_SCALE, MESH_MAX_DISP_PX = 14.0, 2.05, 11.5
 MIN_DT_S, MAX_DT_S = 0.004, 0.30
 
 _UNPACK_BITS = None
@@ -124,7 +124,7 @@ def _mesh_spec(lit, w_px: int, h_px: int, object_only: bool = False, chased: boo
     # Gently assist compact chase-camera craft spans without amplifying close-up stunt views.
     if not object_only and len(vp0) >= 2:
         span_px = max(float(vp0[:, 0].max() - vp0[:, 0].min()), float(vp0[:, 1].max() - vp0[:, 1].min()))
-        floor_k, span_k = (0.28, 1.65) if chased else (0.55, 2.80)
+        floor_k, span_k = (0.28, 1.65) if chased else (0.50, 2.55)
         ref_h = min(cam_h, max(cam_h * floor_k, span_k * span_px))
     else:
         ref_h = cam_h

@@ -172,7 +172,7 @@ fn vs(@location(0) p0: vec3<f32>, @location(1) p1: vec3<f32>, @location(2) p2: v
     let slices = max(u.cam1b.z, 1.0);
     let frac = (f32(k) + 0.5) / slices;
     let ramp = smoothstep(0.0, 0.22, v_gain);
-    let raw_span = u.cam1b.w * (0.40 + 1.25 * v_gain) * ramp;
+    let raw_span = u.cam1b.w * (0.45 + 1.35 * v_gain) * ramp;
     let span = min(raw_span, u.light.w / max(ds_px, 0.25));
     let tau = frac * span;
     // Bounded strictly-trailing curved path tightly synced to the craft's real arc.
@@ -191,8 +191,8 @@ fn vs(@location(0) p0: vec3<f32>, @location(1) p1: vec3<f32>, @location(2) p2: v
     o.pos = vec4<f32>((s_k.x + 0.5) / u.cam0b.y * 2.0 - 1.0,
                       1.0 - (s_k.y + 0.5) / u.cam0b.z * 2.0, 0.5, 1.0);
     o.n = vec3<f32>(dot(u.m0_0.xyz, n0), dot(u.m0_1.xyz, n0), dot(u.m0_2.xyz, n0));
-    let e_gain = pow(v_gain, 1.00) * ramp;
-    o.gw = vec2<f32>(v_gain, e_gain * exp(-2.50 * frac) * (3.2 / slices));
+    let e_gain = pow(v_gain, 0.85) * ramp;
+    o.gw = vec2<f32>(v_gain, e_gain * exp(-2.25 * frac) * (4.6 / slices));
     o.material = material;
     return o;
 }
@@ -272,12 +272,12 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
                 let ac = textureLoad(mesh_acc_tex, p, 0);
                 let ac_a = clamp(ac.a, 0.0, 64.0);
                 let ac_rgb = clamp(ac.rgb, vec3<f32>(0.0), vec3<f32>(64.0));
-                if (ac_a > 0.03) {
-                    let norm_e = clamp(ac_a / 1.35, 0.0, 1.0);
-                    let dens = 1.0 - exp(-2.05 * ac_a);
+                if (ac_a > 0.025) {
+                    let norm_e = clamp(ac_a / 1.30, 0.0, 1.0);
+                    let dens = 1.0 - exp(-2.35 * ac_a);
                     let g = sto_grain(p, f_id);
-                    let sc = pow(dens, 0.78) - g * 0.78;
-                    if (dens > 0.08 && sc > 0.0) {
+                    let sc = pow(dens, 0.74) - g * 0.76;
+                    if (dens > 0.075 && sc > 0.0) {
                         peak_d = max(peak_d, dens);
                         let true_c = min(vec3<f32>(1.0), (ac_rgb / max(ac_a, 1e-5)) * 1.32 + vec3<f32>(0.09));
                         let fade = 0.52 + 0.48 * pow(norm_e, 0.48);
