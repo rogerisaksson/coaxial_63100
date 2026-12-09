@@ -22,13 +22,15 @@ _eval_mouth_z = _eval_mouth_base
 
 #: Where the chin cap's law breaks slope (|x| mm): its flat middle meets its sides in two creases.
 CHIN_KINK = 4.6
+#: The jaw frames' amber rim (side camera px): as wide as robot_face_1's in its side picture, the amber frames' widest.
+JAW_RIM_PX = 15.0
 
 
 @fc.cached_panel
 def jaw_front():
     """The left front jaw frame (its honeycomb, rim and bolts)."""
     jf_lp = ((718.5, 498.2), (760.0, 523.0), (770.5, 599.0), (821.5, 642.0), (799.0, 682.5), (636.5, 614.2))
-    return fr.profile_ray_honeycomb(jf_lp, 1, fcon.eval_jaw_front_x, 11.0, 10.6, 0.80, 2.26, 0.56,
+    return fr.profile_ray_honeycomb(jf_lp, 1, fcon.eval_jaw_front_x, JAW_RIM_PX, 10.6, 0.80, 2.26, 0.56,
                                     bolts_px=((744.0, 536.0, 0.94), (792.0, 661.0, 0.90)))
 
 
@@ -73,6 +75,6 @@ def lower_jaw_and_oled_panels():
         kinks += [((float(us[i]), -float(vs[i])), (float(us[i + 1]), -float(vs[i + 1]))) for i in range(len(us) - 1)]
     chin = fr.camera_ray_planar_panel(al('CHIN_LOOP'), fcam, ec, tuple(kinks), 0.80, 0.42, 2.15, AMBER_GOLD, AMBER_DARK, fcon.active_holes('CHIN_LOOP'), corner_r_px=0.0)
     jr_lp = ((631.0, 454.0), (714.0, 495.0), (632.0, 611.0), (579.0, 516.0))
-    jr = prh(jr_lp, 1, fcon.eval_jaw_rear_x, 11.0, 11.0, 0.80, 2.26, 0.56, bolts_px=((633.0, 476.0, 0.96),))
+    jr = prh(jr_lp, 1, fcon.eval_jaw_rear_x, JAW_RIM_PX, 11.0, 0.80, 2.26, 0.56, bolts_px=((633.0, 476.0, 0.96),))
     return {'oled_carrier_bezel': bezel + subm, 'flexible_oled_panel': oled, 'chin_amber_bridge': chin,
             'jaw_amber_rear_L': jr, 'jaw_amber_rear_R': mirror_x(jr), 'jaw_amber_front_L': jf, 'jaw_amber_front_R': mirror_x(jf)}
