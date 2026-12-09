@@ -45,6 +45,10 @@ def _there(box, at, swept=0.0):
     return at is None or swept >= math.tau or affordance.distance(box, at) <= stride.STRIDE_M
 
 
+#: Heading alignment tolerance, rad, within which a nearby dockable face can run its stunt in place.
+_READY_YAW_RAD = 0.6
+
+
 def _ready_here(g, sc, hit, at):
     """Whether `hit` within a stride is already behind the robot's heels on a dockable face so the stunt can run in
     place."""
@@ -57,10 +61,10 @@ def _ready_here(g, sc, hit, at):
     if g is None or sc is None or not (physics.ROOM or g.get('eyes')):
         return True
     sf = furniture.seen(g, sc, at, hit[4])
-    if sf is None or not (0.0 <= sf[1] <= stride.STRIDE_M and abs(sf[2]) <= 0.5 * sf[5] and abs(sf[3]) < 0.6):
+    if sf is None or not (0.0 <= sf[1] <= stride.STRIDE_M and abs(sf[2]) <= 0.5 * sf[5] and abs(sf[3]) < _READY_YAW_RAD):
         return False
     yaw = edge.yaw(g['sense'])
-    return not hit[5] or any(abs(se2.wrap_angle(fh + _FACES.get(sc, 0.0) - yaw)) < 0.6 for fh in hit[5])
+    return not hit[5] or any(abs(se2.wrap_angle(fh + _FACES.get(sc, 0.0) - yaw)) < _READY_YAW_RAD for fh in hit[5])
 
 
 def _within(sc, hit, g=None, at=None):

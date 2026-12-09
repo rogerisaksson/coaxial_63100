@@ -3,7 +3,7 @@
 import math
 
 from coaxial.devices.scaling import (ADC_CODES, ADC_HALF_CODES, AFE_RF, AFE_RG, KELVIN_AT_ZERO_C, NTC_ONBOARD,
-                                     PHASE_ONBOARD)
+                                     PHASE_ONBOARD, VREF_V)
 
 #: The stand-in's clock, as the board reports it: 475 MHz, the cycle
 #: counter at that rate, HCLK at half.
@@ -60,12 +60,12 @@ DCBUS_V = NOMINAL[5] * 78.15 / ADC_CODES
 VGATE_PIN_RATIO = 10.0 / 67.0
 #: The MCU's temperature sensor at 30 C and a kelvin, V (the part's typicals, native.c's and
 #: Coaxial63100_AFE.cs's): the die channel reads its die, not mid-scale's 545 C.
-DIE_V_AT_30, DIE_V_PER_K = 0.62, 0.002
+DIE_V_AT_30, DIE_V_PER_K, DIE_REF_C = 0.62, 0.002, 30.0
 
 
 def die_code(celsius):
     """The die channel's code at `celsius`."""
-    return (DIE_V_AT_30 + (celsius - 30.0) * DIE_V_PER_K) / 3.3 * ADC_CODES
+    return (DIE_V_AT_30 + (celsius - DIE_REF_C) * DIE_V_PER_K) / VREF_V * ADC_CODES
 
 
 def ntc_code(celsius):
@@ -81,7 +81,7 @@ def ntc_code(celsius):
 
 def pin_code(volts):
     """A single-ended pin's code at `volts`, the converter's range clipping it."""
-    return max(0.0, min(ADC_CODES, volts / 3.3 * ADC_CODES))
+    return max(0.0, min(ADC_CODES, volts / VREF_V * ADC_CODES))
 
 
 def quiet_code(index, thermal=None, sto=None):
@@ -118,6 +118,7 @@ RIPPLE = {0: 60.0, 1: 60.0, 2: 60.0, 3: 40.0, 4: 150.0, 5: 700.0,
 #: which reads as decoration rather than as memory.
 GUST_CHANCE = 0.14
 GUST = 2.8
+SPREAD_REACH_MIN, SPREAD_EDGE_MIN = 0.55, 0.7
 
 
 #: Radians a phase lags the one before it.
@@ -149,7 +150,7 @@ def _spread(meta, mean, powered, rng, extra=0.0):
     if not powered:
         return {'mean_raw': mean, 'min_raw': int(mean), 'max_raw': int(mean)}
 
-    reach = RIPPLE[index] * rng.uniform(0.55, 1.0)
+    reach = RIPPLE[index] * rng.uniform(SPREAD_REACH_MIN, 1.0)
     if rng.random() < GUST_CHANCE:
         reach *= GUST
     # What the motor moved within the burst, on top of the noise.
@@ -157,8 +158,8 @@ def _spread(meta, mean, powered, rng, extra=0.0):
 
     floor, ceiling = ((-32768, 32767) if meta['differential']
                       else (0, 65535))
-    low = max(floor, mean - reach * rng.uniform(0.7, 1.0))
-    high = min(ceiling, mean + reach * rng.uniform(0.7, 1.0))
+    low = max(floor, mean - reach * rng.uniform(SPREAD_EDGE_MIN, 1.0))
+    high = min(ceiling, mean + reach * rng.uniform(SPREAD_EDGE_MIN, 1.0))
     return {'mean_raw': mean, 'min_raw': int(low), 'max_raw': int(high)}
 
 

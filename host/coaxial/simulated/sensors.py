@@ -127,6 +127,9 @@ class SimulatedImu(ImuSensor):
     VECTORS = (('accelerometer', 0x01, 8, 'm/s^2', (0.0, 0.0, G)),
                ('gyroscope', 0x02, 9, 'rad/s', (0.0, 0.0, 0.0)),
                ('magnetometer', 0x03, 4, 'uT', (22.0, -3.0, 41.0)))
+    VEC_NOISE_SD = 0.02
+    SPI2_KERNEL_HZ, SPI2_BITRATE_HZ = 190000000, 1484375
+    WAKE_DEFAULT_MS = 200
 
     def _vectors(self, got):
         """The three vectors, present only when enabled."""
@@ -135,7 +138,7 @@ class SimulatedImu(ImuSensor):
             if report not in self._enabled:
                 got[name] = None
                 continue
-            value = [v + random.gauss(0.0, 0.02) for v in rest]
+            value = [v + random.gauss(0.0, self.VEC_NOISE_SD) for v in rest]
             got[name] = {
                 'accuracy': 'high',
                 'unit': unit,
@@ -162,19 +165,24 @@ class SimulatedImu(ImuSensor):
             raise ValueError('channel %r is not one of the six' % (channel,))
 
     def probe(self, length=4, select=True):
-        return {'kernel_hz': 190000000, 'bitrate_hz': 1484375,
+        return {'kernel_hz': self.SPI2_KERNEL_HZ, 'bitrate_hz': self.SPI2_BITRATE_HZ,
                 'raw': bytes(length)}
 
     def pins(self):
         return [{'pin': 'PB%d' % p, 'signal': name, 'bits': imu.ALL_BITS,
                  'held': False} for p, name in sorted(imu.SPI2_PINS.items())]
 
-    def wake_test(self, ms=200):
+    def wake_test(self, ms=WAKE_DEFAULT_MS):
         return 0
 
 
 class SimulatedAngle(AngleSensor):
     """The A1335 without an A1335."""
+
+    ROOM_TEMP_K = 296.0
+    MAGNET_GAUSS = 380
+    UPDATES_PER_READ = 37
+    SPI4_KERNEL_HZ, SPI4_BITRATE_HZ = 118750000, 1855468
     def __init__(self):
         self._at = time.monotonic()
         self._updates = 0
@@ -204,14 +212,14 @@ class SimulatedAngle(AngleSensor):
             # wired one, else a room's 296 K.
             thermal = self.thermal
             kelvin = (KELVIN_AT_ZERO_C + thermal._die('afe')
-                      if thermal is not None else 296.0)
+                      if thermal is not None else self.ROOM_TEMP_K)
             return 0xF000 | (int(kelvin * 8.0) & 0x0FFF)
         if register == angle.FIELD:
-            return 0xE000 | 380                # gauss, a magnet in place
+            return 0xE000 | self.MAGNET_GAUSS  # gauss, a magnet in place
         return 0x8000
 
     def state(self):
-        self._updates += 37
+        self._updates += self.UPDATES_PER_READ
         value = self._value(self._reg)
         got = {
             'loop': 'held' if self._held else 'running',
@@ -247,7 +255,7 @@ class SimulatedAngle(AngleSensor):
         return self._reg
 
     def clock(self):
-        return {'kernel_hz': 118750000, 'bitrate_hz': 1855468}
+        return {'kernel_hz': self.SPI4_KERNEL_HZ, 'bitrate_hz': self.SPI4_BITRATE_HZ}
 
     def hold(self):
         self._held = True

@@ -11,6 +11,7 @@ class SimulatedClock(Timebase):
 
     NOMINAL_HZ = SYSCLK_HZ
     SKEW = 1 - 12e-6
+    TRIGGER_SETTLE_S = 0.05
 
     def __init__(self):
         self._seq = 0
@@ -23,7 +24,7 @@ class SimulatedClock(Timebase):
         return int((time.time() - self._t0) * self.NOMINAL_HZ
                    * self.SKEW) % (1 << 32)
 
-    def trigger(self, settle=0.05):
+    def trigger(self, settle=TRIGGER_SETTLE_S):
         self._latched = self._cycles()
         self._seq += 1
 

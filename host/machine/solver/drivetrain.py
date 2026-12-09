@@ -26,6 +26,10 @@ LOBE_SHEAR_INV = 512.0
 FOC_DECIMATION, STEP_DECIMATION = 20.0, 5.0
 #: Clamped-clamped Euler-Bernoulli fundamental mode factor `(beta_1 L)^2 = 4.73004^2`.
 FIRST_CLAMPED_MODE = 22.37
+#: Wave-drive axial length over bore, flexspline torsional ring divisor, cam bore share, and mesh loss share.
+LENGTH_BORE_SHARE, RING_STIFFNESS_DIV, CAM_BORE_SHARE, FRICTION_LOSS_SHARE = 0.4, 35.0, 0.8, 0.2
+#: Half-minute seconds per half-revolution (`60 / 2`) converting `rad/s` (`pi / 30`) to `rpm`.
+RPM_HALF_TURN = 30.0
 
 
 class WaveBox(NamedTuple):
@@ -49,16 +53,16 @@ def wave_box(diameter_m, efficiency, g_gpa, allow_mpa, rho_kg_m3, min_wall_m):
     d2 = d * d
     d3 = d2 * d
     fill = round(1.0 - BORE_SHARE * BORE_SHARE, 2)
-    length_share = round(0.4 * BORE_SHARE, 2)
+    length_share = round(LENGTH_BORE_SHARE * BORE_SHARE, 2)
     mass_kg = fill * float(rho_kg_m3) * 0.25 * math.pi * length_share * d3
     r_b = 0.5 * BORE_SHARE
     rb3_over_l = (r_b * r_b * r_b) / length_share
-    k_raw = (2.0 * math.pi / 35.0) * g_pa * float(min_wall_m) * rb3_over_l * d2
+    k_raw = (2.0 * math.pi / RING_STIFFNESS_DIV) * g_pa * float(min_wall_m) * rb3_over_l * d2
     stiffness = float(round(k_raw, -2))
     shock = round((allow_pa / LOBE_SHEAR_INV) * d3, 1)
     loss = 1.0 - eff
     drag = (loss * (g_pa * 1e-5) / LOBE_SHEAR_INV) * d3
-    cam_d = 0.8 * BORE_SHARE
+    cam_d = CAM_BORE_SHARE * BORE_SHARE
     cam_d2 = cam_d * cam_d
     input_j = round(0.5 * cam_d2 * cam_d2, 2)
     return WaveBox(
@@ -70,8 +74,8 @@ def wave_box(diameter_m, efficiency, g_gpa, allow_mpa, rho_kg_m3, min_wall_m):
         drag_nm=drag,
         input_j_share=input_j,
         zeta=round(3.0 * loss, 4),
-        friction_share=round(0.2 * loss, 4),
-        mesh_rad_s=round(0.2 * loss, 4),
+        friction_share=round(FRICTION_LOSS_SHARE * loss, 4),
+        mesh_rad_s=round(FRICTION_LOSS_SHARE * loss, 4),
     )
 
 
@@ -128,7 +132,7 @@ def fitted(nose_m, hub, play_m, print_m, pad_m, band_m, bush_m, least_m, disc_m,
 
 def kv_from_flux(pole_pairs, flux_vs):
     """Three-phase SVPWM line-to-line velocity constant, rpm/V, from `pole_pairs` and `flux_vs`."""
-    return 30.0 / (math.pi * math.sqrt(3.0) * float(pole_pairs) * float(flux_vs))
+    return RPM_HALF_TURN / (math.pi * math.sqrt(3.0) * float(pole_pairs) * float(flux_vs))
 
 
 def peak_torque(pole_pairs, flux_vs, amps):

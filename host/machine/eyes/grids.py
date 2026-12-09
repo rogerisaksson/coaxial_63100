@@ -155,11 +155,15 @@ def convex_xy(at):
     return np.array(convex(list(map(tuple, np.asarray(at).tolist()))), float).reshape(-1, 2)
 
 
+#: Exact integer range bound for IEEE-754 float64 convex-hull fast path (`2^52`).
+_F64_EXACT_INT = 1 << 52
+
+
 def convex(pts):
     """The convex hull of (x, y) points, counter-clockwise (Andrew's monotone chain)."""
     if isinstance(pts, (list, tuple)) and len(pts) >= 8:
         all_int = all(len(p) == 2 and type(p[0]) is int and type(p[1]) is int
-                      and abs(p[0]) < (1 << 52) and abs(p[1]) < (1 << 52) for p in pts)
+                      and abs(p[0]) < _F64_EXACT_INT and abs(p[1]) < _F64_EXACT_INT for p in pts)
         all_flt = not all_int and all(len(p) == 2 and type(p[0]) is float and type(p[1]) is float for p in pts)
         if all_int or all_flt:
             from tools.cores import vision

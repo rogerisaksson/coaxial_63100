@@ -12,10 +12,15 @@
    7 per-leg nodes, 8 drive, 9 RS485 baud, 10 lookahead, 11 undriven mask,
    12 winding, 13 twenty-node network, 14 identified scales, 15 margin floor
    (nothing identified is kept), 16 application. */
-#define CAL_VERSION 16U
+#define CAL_VERSION     16U
+#define CAL_VER_PRE_APP 15U
+#define CAL_VER_SCALES  14U
+#define CAL_VER_TWENTY  13U
 
 #define CAL_FLOOR_AT offsetof(board_cal_t, soa_margin_floor_ppm)
 #define CAL_APP_AT   offsetof(board_cal_t, thermal_app)
+#define CAL_BAUD_MIN 9600U
+#define CAL_BAUD_MAX 921600U
 
 /** The versions a stored record is taken from: the bytes of it kept, where its CRC is. */
 static const struct
@@ -25,9 +30,9 @@ static const struct
   size_t crc_at;
 } CAL_EARLIER[] =
 {
-  { 15U, CAL_APP_AT, CAL_APP_AT },
-  { 14U, CAL_FLOOR_AT, CAL_FLOOR_AT + 4U * sizeof(uint32_t) },
-  { 13U, CAL_FLOOR_AT, CAL_FLOOR_AT },
+  { CAL_VER_PRE_APP, CAL_APP_AT, CAL_APP_AT },
+  { CAL_VER_SCALES, CAL_FLOOR_AT, CAL_FLOOR_AT + 4U * sizeof(uint32_t) },
+  { CAL_VER_TWENTY, CAL_FLOOR_AT, CAL_FLOOR_AT },
 };
 
 /* The image written is padded to whole flash words; the record is a few hundred
@@ -340,7 +345,7 @@ bool Board_CalSetParam(uint8_t id, uint32_t value)
      fitting the deadman's numbers, above 921600 nothing on this bench has
      been measured (the THVD1450 itself is rated 50 Mbps). */
   if ((id == BOARD_CAL_LINK_RATE)
-      && ((value < 9600U) || (value > 921600U)))
+      && ((value < CAL_BAUD_MIN) || (value > CAL_BAUD_MAX)))
   {
     return false;
   }

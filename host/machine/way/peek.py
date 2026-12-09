@@ -23,6 +23,8 @@ def _dock():
 
 #: The verbs the robot's page rings docks for (`scanner.AFFORDANCES`), and the classes that are no seats.
 VERBS, NO_SEAT = ('sit_chair', 'lie_bed', 'exit_door'), ('table', 'platform', 'step', 'stairs', 'bed')
+#: Translation threshold, m, inside which a recent peek round stays valid without re-asking.
+_PEEK_STILL_M = 0.05
 
 
 def _goes(g):
@@ -93,7 +95,7 @@ def peeked(s):
         rd = st['round']
         if rd is not None and st['docks'] and rd[3] is g['things'] and g['t'] - rd[0] < 0.5:
             q = furniture.where(g)
-            if abs(float(q[0]) - rd[1]) < 0.05 and abs(float(q[2]) - rd[2]) < 0.05:
+            if abs(float(q[0]) - rd[1]) < _PEEK_STILL_M and abs(float(q[2]) - rd[2]) < _PEEK_STILL_M:
                 return
         st['todo'] = _goes(g)
         live = {_key(verb, box) for verb, box in st['todo']}

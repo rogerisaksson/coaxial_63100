@@ -7,6 +7,7 @@ from machine.rig.roles import Endpoint
 #: RTU's silences above 19 200 baud in the part's raw DWT cycles at 475 MHz:
 #: t1.5 750 us, t3.5 1750 us.
 T15_TICKS, T35_TICKS = 356250, 831250
+DEFAULT_BAUD, CONSOLE_SEEN_FRAMES = 115200, 42
 
 
 class SimulatedLink(Endpoint):
@@ -40,9 +41,9 @@ class SimulatedLink(Endpoint):
             raise ValueError('port %r is not one of the three' % (port,))
         rs485 = port != 0
         # The console carries the conversation; the two RS485 pairs see no frame.
-        seen = 0 if rs485 else 42
+        seen = 0 if rs485 else CONSOLE_SEEN_FRAMES
         return {'port': port, 'name': protocol.PORTS[port], 'rs485': rs485,
-                'open': True, 'baud': 115200, 'unit_id': 1,
+                'open': True, 'baud': DEFAULT_BAUD, 'unit_id': 1,
                 't15_ticks': T15_TICKS, 't35_ticks': T35_TICKS,
                 'bus_message': seen, 'bus_comm_error': 0, 'server_message': seen,
                 'server_exception': 0, 'server_no_response': 0,
@@ -105,7 +106,8 @@ DEFAULT_BUS = 'AX'
 #: What each position's shaft carries, kg.m2, lighter outward along a limb: the stand-in's
 #: truth, found by measurement (`coaxial.node.Coaxial.identify`), never sent. The pelvis,
 #: the default unit, keeps the bare rotor's 2e-5.
-LOAD_J = {'pelvis': 2.0e-5, 'waist': 1.7e-5, 'neck': 1.4e-5, 'head': 1.2e-5,
+DEFAULT_LOAD_J = 2.0e-5
+LOAD_J = {'pelvis': DEFAULT_LOAD_J, 'waist': 1.7e-5, 'neck': 1.4e-5, 'head': 1.2e-5,
           'shoulder': 2.6e-5, 'elbow': 2.1e-5, 'wrist': 1.7e-5, 'gripper': 1.4e-5,
           'hip': 3.2e-5, 'knee': 2.6e-5, 'ankle': 2.0e-5, 'foot': 1.6e-5}
 
@@ -117,4 +119,4 @@ def bus_nodes(label):
 
 def load_j(where):
     """The shaft's inertia at `where` ('left knee'), 2e-5 where no position is known."""
-    return LOAD_J.get(where.rpartition(' ')[2], 2.0e-5)
+    return LOAD_J.get(where.rpartition(' ')[2], DEFAULT_LOAD_J)

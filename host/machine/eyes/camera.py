@@ -199,7 +199,9 @@ class Camera:
     def view(self):
         return self.seen
 
-    def close(self, wait=5.0):
+    CLOSE_WAIT_S = 5.0
+
+    def close(self, wait=CLOSE_WAIT_S):
         """The robot's map apart ended (`aside.Aside.close`), its warm ask written first."""
         self._warmed()
         self._aside.close(wait)

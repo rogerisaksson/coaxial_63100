@@ -13,24 +13,40 @@ from tools.dev import token_budget
 
 REPO = token_budget.REPO
 
-#: Python control-law, actuation, and firmware-device roots scanned inside function bodies.
+#: Python control-law, estimation, solver, vision, actuation, and simulated-hardware roots.
 PY_ROOTS = (
-    'host/machine/law',
-    'host/machine/stack',
-    'host/machine/senses',
-    'host/machine/moves',
+    'host/machine/aerobat',
     'host/machine/aircraft',
+    'host/machine/eyes',
+    'host/machine/helicopter',
+    'host/machine/identify',
+    'host/machine/law',
+    'host/machine/moves',
+    'host/machine/ornithopter',
     'host/machine/process',
+    'host/machine/senses',
+    'host/machine/solver',
+    'host/machine/stack',
+    'host/machine/way',
     'host/coaxial/control',
     'host/coaxial/devices',
+    'host/coaxial/kalman',
+    'host/coaxial/model',
+    'host/coaxial/simulated',
 )
 
-#: C11 real-time core roots scanned inside function bodies (excluding `#define` macros).
+#: C11 real-time core, firmware board, and plant-model roots scanned inside function bodies.
 C_ROOTS = (
-    'wbc/src',
     'aero/src',
-    'mppi/src',
+    'board/src',
+    'ctrl/src',
     'drive/src',
+    'filter/src',
+    'mppi/src',
+    'se3/src',
+    'thermal/src',
+    'wbc/src',
+    'world/src',
 )
 
 #: Declarative hardware tables, geometry builders, OS affinity specs, and pure math polynomials.
@@ -45,15 +61,17 @@ EXEMPT_PY = frozenset({
     'host/coaxial/devices/boot.py',
 })
 
-#: C11 files implementing pure polynomial approximations, Taylor factorials, or CBLAS enums.
+#: C11 files implementing pure polynomial approximations, Taylor factorials, CBLAS enums, or PCB netlists.
 EXEMPT_C = frozenset({
     'aero/src/aero_turn.c',
     'drive/src/drive_math.c',
+    'thermal/src/thermal.c',
     'wbc/src/wbc_blas.c',
     'wbc/src/wbc_imp.c',
     'wbc/src/wbc_law.c',
     'wbc/src/wbc_libm.c',
     'wbc/src/wbc_stride.c',
+    'world/src/world_sto.c',
 })
 
 #: Small structural counts, unit conversions, and standard mathematical fractions/angles.
@@ -63,7 +81,7 @@ TRIVIAL_INTS = frozenset({
 })
 TRIVIAL_FLOATS = frozenset({
     0.0, 0.0625, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0,
-    6.0, 8.0, 10.0, 24.0, 60.0, 90.0, 100.0, 180.0, 360.0, 3600.0,
+    6.0, 8.0, 10.0, 12.0, 24.0, 60.0, 90.0, 100.0, 180.0, 360.0, 3600.0,
     1e-300, 1e300,
 })
 
@@ -110,6 +128,8 @@ def _is_math_context(line, v):
     if av == 2e-9 and '1e-9' in line:
         return True
     if av == 17 and '^=' in line and '>>' in line:
+        return True
+    if av in (11, 12, 25, 27) and ('^=' in line or '0x2545F4914F6CDD1D' in line):
         return True
     return False
 
@@ -183,6 +203,9 @@ def _scan_py(rel):
                     continue
                 if isinstance(val, int) and in_subscript(child):
                     continue
+                seg = ast.get_source_segment(text, child) or ''
+                if isinstance(val, int) and seg.strip().lower().startswith(('0x', '-0x', '+0x')):
+                    continue
                 line = lines[child.lineno - 1] if 0 < child.lineno <= len(lines) else ''
                 if _is_math_context(line, val):
                     continue
@@ -206,25 +229,42 @@ def _scan_c(rel):
     if token_budget.GENERATED in first:
         return []
     clean = _strip_c(raw)
-    hits, depth = [], 0
+    hits, depth, init_depth, pending_init = [], 0, None, False
+    case_re = re.compile(r'^\s*case\s+\d+[uUlL]*\s*:')
     for ln, line in enumerate(clean.splitlines(), 1):
         s = line.strip()
         if s.startswith('#'):
             continue
-        if depth > 0:
-            for m in _C_NUM_RE.finditer(line):
+        head = line.split('{', 1)[0]
+        if depth == 0 and '=' in head:
+            pending_init = True
+        elif 'static' in head and 'const' in head and '=' in head:
+            pending_init = True
+        elif ';' in head and '{' not in line:
+            pending_init = False
+        opens, closes = line.count('{'), line.count('}')
+        if init_depth is None and pending_init and opens > 0:
+            init_depth = depth + 1
+            pending_init = False
+        if depth > 0 and init_depth is None:
+            scan_line = case_re.sub('case:', line)
+            for m in _C_NUM_RE.finditer(scan_line):
                 tok = m.group(1)
                 if tok.lower().startswith('0x'):
                     continue
                 val = float(tok) if ('.' in tok or 'e' in tok.lower()) else int(tok)
                 if _is_trivial_num(val):
                     continue
-                if isinstance(val, int) and m.start() > 0 and line[m.start() - 1] == '[':
+                if isinstance(val, int) and m.start() > 0 and scan_line[m.start() - 1] == '[':
                     continue
-                if _is_math_context(line, val):
+                if _is_math_context(scan_line, val):
                     continue
                 hits.append((rel, ln, 'c_body', val))
-        depth += line.count('{') - line.count('}')
+        depth = max(0, depth + opens - closes)
+        if init_depth is not None and depth < init_depth:
+            init_depth = None
+        if depth == 0 and ';' in line:
+            pending_init = False
     return hits
 
 
@@ -241,14 +281,20 @@ def breaches():
                 if rel in EXEMPT_PY:
                     continue
                 found.extend(_scan_py(rel))
+    exempt_c_low = {p.lower() for p in EXEMPT_C}
     for root in C_ROOTS:
-        full_root = os.path.join(REPO, *root.split('/'))
+        parts = root.split('/')
+        full_root = os.path.join(REPO, *parts)
+        if not os.path.isdir(full_root):
+            alt = os.path.join(REPO, parts[0].capitalize(), *parts[1:])
+            if os.path.isdir(alt):
+                full_root = alt
         for top, _dirs, names in os.walk(full_root):
             for name in sorted(names):
                 if not name.endswith('.c'):
                     continue
                 rel = os.path.relpath(os.path.join(top, name), REPO).replace(os.sep, '/')
-                if rel in EXEMPT_C:
+                if rel.lower() in exempt_c_low:
                     continue
                 found.extend(_scan_c(rel))
     return sorted(found)

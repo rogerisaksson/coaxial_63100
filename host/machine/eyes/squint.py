@@ -30,6 +30,8 @@ TILE, REACH, SIDE = 32, 3, 2
 HUBER, STEPS = 1.345, 3
 #: The robot's pictures blurred by a normal SMOOTH px wide for their matches' places (`_smoothed`), px.
 SMOOTH = 1.0
+#: Bilinear interior margin past `1 px` and Gaussian consistency factor `1 / Phi^-1(3/4)` for MAD.
+BORDER_PAD_PX, MAD_NORMAL_SCALE = 1.001, 1.4826
 
 
 def _vee(R):
@@ -167,7 +169,7 @@ def _followed(g, lw, y, x, slope):
     flat = np.zeros(len(y), dtype=bool)
     for _ in range(WINDOW):
         yy, xx = y[:, None, None] + o[None, :, None] + 0.0 * lean, x[:, None, None] + lean
-        inside = ((yy >= 0.0) & (yy <= h - 1.001) & (xx >= 0.0) & (xx <= w_img - 1.001)).all(axis=(1, 2))
+        inside = ((yy >= 0.0) & (yy <= h - BORDER_PAD_PX) & (xx >= 0.0) & (xx <= w_img - BORDER_PAD_PX)).all(axis=(1, 2))
         iy = np.clip(np.floor(yy).astype(np.int64), 0, h - 2)
         ix = np.clip(np.floor(xx).astype(np.int64), 0, w_img - 2)
         fy, fx = yy - iy, xx - ix
@@ -230,7 +232,7 @@ class Squint:
         prior, off, d = np.linalg.inv(start[1]), _vee(epipolar.turn(self.w) @ epipolar.turn(-start[0])), np.zeros(3)
         for _ in range(STEPS):
             e = r + J @ d
-            spread = 1.4826 * float(np.median(np.abs(e)))
+            spread = MAD_NORMAL_SCALE * float(np.median(np.abs(e)))
             if spread <= 0.0:
                 return start, False
             k = HUBER * spread

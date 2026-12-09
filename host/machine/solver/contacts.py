@@ -13,6 +13,9 @@ turns physical position, attitude, and clearance tolerances into predictive roll
 """
 import math
 
+#: Hertzian rolling-contact torsional friction divisor and rolling-resistance arm divisor.
+ROLLING_TORSION_DIV, ROLLING_ARM_DIV = 2.25, 150.0
+
 
 def penalty(mass, gravity, sag_m, zeta, dt=0.0, points=1):
     """`(stiffness N/m, damping N s/m)` per contact point for `mass` under `gravity` sagging `sag_m`,
@@ -36,8 +39,8 @@ def solref_period(sag_m, gravity, floor_s=0.0):
 def rolling_arms(foot_r_m, mu, rolling=False):
     """`(torsional_m, rolling_m)` Hertzian contact friction arms from sphere/wheel radius `foot_r_m`."""
     r = float(foot_r_m)
-    torsion = round((float(mu) * r / 2.25) if rolling else (r / 3.0), 3)
-    return torsion, round(r / 150.0, 4)
+    torsion = round((float(mu) * r / ROLLING_TORSION_DIV) if rolling else (r / 3.0), 3)
+    return torsion, round(r / ROLLING_ARM_DIV, 4)
 
 
 def bryson_mpc(sag_m, spot_m, exc_rad, skim_m):

@@ -8,6 +8,17 @@
 #define PARTS_FULL_CODE 65535.0
 #define A1335_STA       0x8003U
 #define A1335_FIELD_DEF 500U
+#define AFE_DEF_REF_V   3.3
+#define AFE_DEF_RAIL5_V 5.0
+#define AFE_DEF_TEMP_C  25.0
+#define AFE_DIE_REF_C   30.0
+#define AFE_DEF_V_PER_A 0.025
+#define AFE_DEF_BUS_TOP 49900.0
+#define AFE_DEF_BUS_BOT 2200.0
+#define AFE_DEF_NTC_B   3380.0
+#define AFE_DEF_VG_TOP  57000.0
+#define AFE_DEF_DIE_V30 0.62
+#define AFE_DEF_DIE_K   0.002
 
 /* xorshift64*, uniform on (0, 1]. */
 static double rng_uniform(uint64_t *rng)
@@ -41,7 +52,7 @@ static double afe_phase(const world_afe_t *a, uint8_t leg)
 
 double world_afe_die_volts(const world_afe_t *a, double celsius)
 {
-  return a->die_at30 + (celsius - 30.0) * a->die_per_k;
+  return a->die_at30 + (celsius - AFE_DIE_REF_C) * a->die_per_k;
 }
 
 static double afe_nominal(const world_afe_t *a, world_pin_t pin)
@@ -56,7 +67,7 @@ static double afe_nominal(const world_afe_t *a, world_pin_t pin)
     case WORLD_PIN_NTC:
     {
       const double ohms = a->ntc_r25 * exp(a->ntc_beta * (1.0 / (a->ntc_c + KELVIN_AT_ZERO_C_D)
-                                                          - 1.0 / (25.0 + KELVIN_AT_ZERO_C_D)));
+                                                          - 1.0 / (AFE_DEF_TEMP_C + KELVIN_AT_ZERO_C_D)));
       return a->ref * a->ntc_fixed / (ohms + a->ntc_fixed);
     }
     case WORLD_PIN_RAIL5:  return a->rail5 * a->r5_bottom / (a->r5_top + a->r5_bottom);
@@ -85,27 +96,27 @@ void world_afe_reset(world_afe_t *a)
   a->powered = false;
   a->amps[0] = a->amps[1] = a->amps[2] = 0.0;
   a->dc = a->clevel = a->cinj = a->gate = 0.0;
-  a->ntc_c = a->die_c = 25.0;
-  a->rail5 = 5.0;
+  a->ntc_c = a->die_c = AFE_DEF_TEMP_C;
+  a->rail5 = AFE_DEF_RAIL5_V;
   world_afe_draw(a, a->seed);
 }
 
 void world_afe_init(world_afe_t *a)
 {
   memset(a, 0, sizeof *a);
-  a->ref = 3.3;
-  a->v_per_a = 0.025;
-  a->bus_top = 49900.0;
-  a->bus_bottom = 2200.0;
+  a->ref = AFE_DEF_REF_V;
+  a->v_per_a = AFE_DEF_V_PER_A;
+  a->bus_top = AFE_DEF_BUS_TOP;
+  a->bus_bottom = AFE_DEF_BUS_BOT;
   a->ntc_r25 = 10000.0;
-  a->ntc_beta = 3380.0;
+  a->ntc_beta = AFE_DEF_NTC_B;
   a->ntc_fixed = 10000.0;
   a->r5_top = 10000.0;
   a->r5_bottom = 10000.0;
-  a->gate_top = 57000.0;
+  a->gate_top = AFE_DEF_VG_TOP;
   a->gate_bottom = 10000.0;
-  a->die_at30 = 0.62;
-  a->die_per_k = 0.002;
+  a->die_at30 = AFE_DEF_DIE_V30;
+  a->die_per_k = AFE_DEF_DIE_K;
   a->noise = 0.0001;
   a->seed = 0x63100001U;
   world_afe_reset(a);

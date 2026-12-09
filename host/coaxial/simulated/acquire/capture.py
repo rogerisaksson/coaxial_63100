@@ -9,6 +9,9 @@ class SimulatedCapture(Ring):
     """The measurement ring, without measurements."""
 
     DEPTH = 1024
+    STEP_TICKS_LO, STEP_TICKS_HI = 9000, 10000
+    PHASE_BASE, PHASE_JITTER = (1400, -9020, -650, 1385), 60
+    ANGLE_SAMPLE, IMU_JITTER = (24442, 8, 32, 0), 16384
 
     def __init__(self):
         self._mask = 0
@@ -18,16 +21,18 @@ class SimulatedCapture(Ring):
         self._dropped = 0
 
     def _fill(self):
+        b0, b1, b2, b3 = self.PHASE_BASE
+        jit = self.PHASE_JITTER
         for src in (0, 1, 2):
             if not self._mask >> src & 1:
                 continue
             for _ in range(4):
-                self._at += random.randint(9000, 10000)
-                v = {0: (1400 + random.randint(-60, 60),
-                         -9020 + random.randint(-60, 60),
-                         -650 + random.randint(-60, 60), 1385),
-                     1: (24442, 8, 32, 0),
-                     2: (random.randint(-16384, 16384),) * 4}[src]
+                self._at += random.randint(self.STEP_TICKS_LO, self.STEP_TICKS_HI)
+                v = {0: (b0 + random.randint(-jit, jit),
+                         b1 + random.randint(-jit, jit),
+                         b2 + random.randint(-jit, jit), b3),
+                     1: self.ANGLE_SAMPLE,
+                     2: (random.randint(-self.IMU_JITTER, self.IMU_JITTER),) * 4}[src]
                 self._pending.append({'at': self._at & MASK32,
                                       'source': ('phases', 'angle', 'imu')[src],
                                       'seq': self._seq[src] & 0xFF,

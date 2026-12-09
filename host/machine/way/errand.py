@@ -210,6 +210,10 @@ def resting(g):
     return (rest[0] - float(q[0]) + float(est[0]), rest[1] - float(q[2]) + float(est[2]))
 
 
+#: Fraction of nominal `se2.WALK_SPEED` held while pushing open a door leaf.
+_DOOR_PACE_SHARE = 0.65
+
+
 def step_errand(g, gym, heard_fn, heard_say_fn):
     """Advance an active room errand (`sit_chair`, `lie_bed`, `exit_door`): the robot's place in the dock's
     frame, its stop, its aim - its curve, its next stop, else its normal line -, the robot's planner's
@@ -263,7 +267,7 @@ def step_errand(g, gym, heard_fn, heard_say_fn):
             gap, closing = se2.closing(vx_w, vz_w, stop[0] - gx, stop[1] - gz)
             door_push = phase == 'door' and len(way) <= 1
             off = max(0.0, gap - stride.STRIDE_M - voxels.CELL_M)
-            door_pace = math.sqrt(libm.sq(0.65 * se2.WALK_SPEED) + 2.0 * route.BRAKE * max(0.0, s_par - stride.STRIDE_M))
+            door_pace = math.sqrt(libm.sq(_DOOR_PACE_SHARE * se2.WALK_SPEED) + 2.0 * route.BRAKE * max(0.0, s_par - stride.STRIDE_M))
             walk_pace = min(se2.WALK_SPEED, door_pace if door_push
                             else (math.sqrt(route.CORNER_SPEED * route.CORNER_SPEED + 2.0 * route.BRAKE * off) if len(way) > 1 else se2.WALK_SPEED))
             way_hd = e['hdd'] if door_push else libm.arctan2(stop[0] - gx, stop[1] - gz)

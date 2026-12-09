@@ -136,11 +136,13 @@ class SimulatedSystem:
                 {'name': 'ADC calibrated', 'status': 'pass', 'value': 1},
                 {'name': 'flash checksum', 'status': 'info', 'value': 0}]
 
+    ADC_KERNEL_HZ = 37500000
+
     def clock(self):
         return {'sysclk_hz': SYSCLK_HZ, 'hclk_hz': SYSCLK_HZ // 2,
                 'cycle_counter': 0, 'ticks_per_us': TICKS_PER_US, 'source': 'PLL1',
                 # PLL2 at 75 MHz through the ADCs' DIV2 prescaler.
-                'adc_hz': 37500000}
+                'adc_hz': self.ADC_KERNEL_HZ}
 
 
 class SimulatedGpio(Input, Output):

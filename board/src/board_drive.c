@@ -416,8 +416,8 @@ static void commit_duties(const drive_out_t *out, bool enabled)
   if (enabled && out->driven)
   {
     uint16_t ticks[BOARD_PWM_PHASES];
-    const float f_nom = fmaxf(s.drive.tp.f_sw_nom, 1000.0f);
-    const float f_act = fminf(fmaxf(s.drive.th.f_sw, 500.0f), f_nom);
+    const float f_nom = fmaxf(s.drive.tp.f_sw_nom, DRIVE_TH_FSW_NOM_FLOOR_HZ);
+    const float f_act = fminf(fmaxf(s.drive.th.f_sw, DRIVE_TH_FSW_MIN_FLOOR_HZ), f_nom);
     const uint16_t arr_dyn = (uint16_t)rounded(s.arr * (f_nom / f_act));
 
     if ((arr_dyn >= 64U) && (arr_dyn != s.arr_active) && Board_PwmSetPeriod(arr_dyn))

@@ -34,6 +34,7 @@ class DriveCapture:
 
     #: The shunt chains' gain mismatch the commissioning has to find.
     GAIN = (1.0, 1.01, 0.995)
+    EXTREME_SD = 3.5
 
     @_rotor_locked
     def _take_window(self):
@@ -80,7 +81,7 @@ class DriveCapture:
             if k < 3:
                 mean += self.GAIN[k] * iabc[k] / self.APC
             channels[name] = {'mean': mean, 'sd': sd,
-                              'lo': int(mean - 3.5 * sd), 'hi': int(mean + 3.5 * sd)}
+                              'lo': int(mean - self.EXTREME_SD * sd), 'hi': int(mean + self.EXTREME_SD * sd)}
         return {'done': bool(want) and n >= want, 'n': n, 'want': want,
                 'trigger': self._trigger, 'channels': channels}
 

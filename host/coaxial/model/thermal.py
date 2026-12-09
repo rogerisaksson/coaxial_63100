@@ -198,6 +198,8 @@ EDGES = (
 #: The winding's edge into the stator, the stator's into the rotor, and the first of the mount's six edges:
 #: the stator onto patches U, V, W, left, bottom, right (`thermal_app` lays a board's mount on them).
 EDGE_WINDING_STATOR, EDGE_STATOR_ROTOR, EDGE_MOUNT_FIRST = 22, 23, 24
+BOARD_SOURCES = 10
+RAD_REF_C, STEADY_ROUNDS, RDS_REF_C, SINE_AVG_OVER_RMS = 26.85, 4000, 25.0, 0.9
 
 
 def sink_edge(node):
@@ -205,8 +207,8 @@ def sink_edge(node):
     is the air - the same rule as `thermal_sink_edge`.
     """
     for index, (a, _b, _r) in enumerate(EDGES):
-        if a == node and index < 10 or (node == 'winding' and index == 22) \
-                or (node == 'stator' and index == 23):
+        if a == node and index < BOARD_SOURCES or (node == 'winding' and index == EDGE_WINDING_STATOR) \
+                or (node == 'stator' and index == EDGE_STATOR_ROTOR):
             return index
     return None
 
@@ -308,7 +310,7 @@ def net_flows(temps, power, cfg=None, ambient=AMBIENT, speed_rpm=0.0):
         def bracket(a_c, b_c):
             a, b = a_c + KELVIN_AT_ZERO_C, b_c + KELVIN_AT_ZERO_C
             return (a * a + b * b) * (a + b)
-        room = bracket(26.85, 26.85)
+        room = bracket(RAD_REF_C, RAD_REF_C)
         for n in LAMINATE:
             g = rad * cfg['area_share'][n] * bracket(temps[n], temps['stator']) / room
             flow = g * (temps[n] - temps['stator'])
@@ -322,7 +324,7 @@ def net_flows(temps, power, cfg=None, ambient=AMBIENT, speed_rpm=0.0):
     return net
 
 
-def steady(power, cfg=CFG, ambient=AMBIENT, speed_rpm=0.0, rounds=4000):
+def steady(power, cfg=CFG, ambient=AMBIENT, speed_rpm=0.0, rounds=STEADY_ROUNDS):
     """Equilibrium temperature per node for a power split, degrees C."""
     temps = dict((n, ambient) for n in ALL_NODES)
     joins = dict((n, []) for n in ALL_NODES)
@@ -401,7 +403,7 @@ def power_estimate(load, phase_c=None, loss=None):
     for leg, (driver, phase) in enumerate(zip(DRIVERS, PHASES)):
         rds = loss['rds_on']
         if phase_c is not None and not math.isnan(phase_c[leg]):
-            d = phase_c[leg] - 25.0
+            d = phase_c[leg] - RDS_REF_C
             rds *= max(0.5, 1.0 + loss['rds_alpha'] * d + loss['rds_beta'] * d * d)
         sq = squares[leg] if squares[leg] > 0.0 else amps[leg] * amps[leg]
         irms = math.sqrt(sq)
@@ -414,7 +416,7 @@ def power_estimate(load, phase_c=None, loss=None):
             out['regulators'] += per_leg * (1.0 - loss['driver_share'])
             gate = 2.0 * loss['q_g'] * loss['v_drive'] * loss['f_sw']
             out[driver] += (link * irms * loss['t_switch_s'] * loss['f_sw']
-                            + 2.0 * loss['v_sd'] * 0.9 * irms * (load.get('t_dead_s') or 0.0)
+                            + 2.0 * loss['v_sd'] * SINE_AVG_OVER_RMS * irms * (load.get('t_dead_s') or 0.0)
                             * loss['f_sw'] + gate)
             if loss['buck_eff'] > 0.0:
                 out['regulators'] += gate * (1.0 / loss['buck_eff'] - 1.0)

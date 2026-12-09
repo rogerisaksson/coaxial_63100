@@ -106,6 +106,10 @@ def knee_amps(vdc, t_dead=T_DEAD):
     return 2.0 * qoss(vdc) / t_dead
 
 
+#: LM5069 hot-swap UVLO/OVLO comparator reference (V) and current-limit sense threshold (V).
+LM5069_REF_V, LM5069_SENSE_TRIP_V = 2.5, 0.055
+
+
 def input_stage():
     """Resolved coaxial_63100 power-input impedance stage (`inverters.toml`, `hot_swap.asc`)."""
     inp = _INV['input']
@@ -120,8 +124,9 @@ def input_stage():
             'c_total_f': c_bulk + c_damp, 'r_sense_ohm': r_sense, 'r_hs_ohm': r_hs,
             'l_cmc_h': l_cmc, 'l_dm_cmc_h': l_dm_cmc, 'r_cmc_ohm': r_cmc_tot,
             'l_pcb_h': l_pcb, 'c_emi_f': c_emi, 'r_in_ohm': r_cmc_tot + r_hs, 'l_in_h': l_dm_cmc + l_pcb,
-            'r_div_ohm': r_div, 'g_div_s': 1.0 / r_div, 'uvlo_v': 2.5 * r_div / (r19 + r21),
-            'ovlo_v': 2.5 * r_div / r21, 'i_lim_a': 0.055 / r_sense, 'tvs_v': float(inp['tvs_v'])}
+            'r_div_ohm': r_div, 'g_div_s': 1.0 / r_div, 'uvlo_v': LM5069_REF_V * r_div / (r19 + r21),
+            'ovlo_v': LM5069_REF_V * r_div / r21, 'i_lim_a': LM5069_SENSE_TRIP_V / r_sense,
+            'tvs_v': float(inp['tvs_v'])}
 
 
 def input_impedance(f_hz):

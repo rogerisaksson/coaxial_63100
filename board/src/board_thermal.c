@@ -220,6 +220,8 @@ static void network_refresh(void)
   thermal_run_refresh(&s.run);
 }
 
+#define THERMAL_DEFAULT_START_C 25.0f
+
 void Board_ThermalInit(void)
 {
   thermal_cfg_t base;
@@ -229,7 +231,7 @@ void Board_ThermalInit(void)
      reads mid-scale. */
   int32_t raw = 0, centi = 0;
   const bool have = Board_AfeOn() && Board_Ntc(&raw, &centi);
-  const float start_c = have ? ((float)centi / CENTI_PER_UNIT) : 25.0f;
+  const float start_c = have ? ((float)centi / CENTI_PER_UNIT) : THERMAL_DEFAULT_START_C;
 
   network_from_cal(&base);
   losses_from_cal(&loss);

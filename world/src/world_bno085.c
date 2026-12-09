@@ -7,6 +7,11 @@
 
 #define BNO_HEADER            4U
 #define BNO_TICK_HZ           1000U
+#define BNO_TUMBLE_PERIOD_S   25.6
+#define BNO_SW_PART_BASE      10003606U
+#define BNO_SW_BUILD          324U
+#define BNO_ROT_ACC_RAD       0.05
+#define BNO_REPORT_MARGIN     20U
 
 #define CHANNEL_EXECUTABLE    1U
 #define CHANNEL_CONTROL       2U
@@ -43,8 +48,8 @@ void world_bno085_reset(world_bno085_t *b)
 void world_bno085_open(world_bno085_t *b)
 {
   memset(b, 0, sizeof *b);
-  b->roll_rate = TAU_D / 25.6;
-  b->pitch_rate = (2.0 * TAU_D) / 25.6;
+  b->roll_rate = TAU_D / BNO_TUMBLE_PERIOD_S;
+  b->pitch_rate = (2.0 * TAU_D) / BNO_TUMBLE_PERIOD_S;
   b->attitude[0] = 1.0;
   world_bno085_reset(b);
 }
@@ -91,8 +96,8 @@ static void bno_product_id(world_bno085_t *b, uint8_t entry)
   cargo[1] = 1U;
   cargo[2] = 3U;
   cargo[3] = 2U;
-  bno_put_u32(&cargo[4], 10003606U + entry);
-  bno_put_u32(&cargo[8], 324U);
+  bno_put_u32(&cargo[4], BNO_SW_PART_BASE + entry);
+  bno_put_u32(&cargo[8], BNO_SW_BUILD);
   bno_send(b, CHANNEL_CONTROL, cargo, sizeof cargo);
 }
 
@@ -432,7 +437,7 @@ static uint32_t bno_report(world_bno085_t *b, uint8_t id, uint8_t *out)
       }
       if (id == ROTATION_VECTOR)
       {
-        n += bno_q(&out[n], 0.05, 4096.0);
+        n += bno_q(&out[n], BNO_ROT_ACC_RAD, 4096.0);
       }
       break;
     default:
@@ -468,7 +473,7 @@ void world_bno085_tick(world_bno085_t *b, bool powered)
   for (uint8_t id = 0U; id < WORLD_BNO_FEATURES; id++)
   {
     if (!b->feature[id].on || (++b->feature[id].elapsed < b->feature[id].interval)
-        || ((n + 20U) > sizeof reports))
+        || ((n + BNO_REPORT_MARGIN) > sizeof reports))
     {
       continue;
     }

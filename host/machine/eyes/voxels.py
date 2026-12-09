@@ -33,7 +33,7 @@ from machine.world import room
 #: TOLD looks with HITS points in it, NEAR_M to FAR_M from the eye; its own radius, inflating what it plans round
 #: (`figure.WIDE_HALF` and half a cell).
 CELL_M, X_M, Z_M, FLOOR_M, CEIL_M = 0.1, (-3.5, 3.5), (-2.0, 5.0), 0.08, 2.3
-HITS, TOLD, NEAR_M, FAR_M = 3, 2, 0.7, 3.5
+HITS, TOLD, NEAR_M, FAR_M, RAY_STEP_VOXELS = 3, 2, 0.7, 3.5, 0.8
 RADIUS_M = figure.WIDE_HALF + 0.5 * CELL_M
 #: What the robot may not stand in: a thing over its ankle and under the doorway's top - it steps over
 #: lower, walks under higher, pushes the door aside (`route.blocked`).
@@ -127,7 +127,7 @@ class Map:
         self.looks, self._made = self.looks + 1, None
         return flat
 
-    def _seen_through(self, eye, xyz, hit_cnt=None, step=0.8):
+    def _seen_through(self, eye, xyz, hit_cnt=None, step=RAY_STEP_VOXELS):
         """The voxels each ray from `eye` crossed short of its point by a voxel, `step` voxels a sample, up to the
         first occupied voxel, counted free where at least as many distinct rays crossed as hit that voxel this look;
         a sample over a voxel's `top` does not clear what lies low in that layer."""

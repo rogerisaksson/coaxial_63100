@@ -32,7 +32,7 @@ QUANTUM = _EY['quantum']
 #: The paths aggregated, (dx, dy) a pixel each step, in this order on both the card and the CPU.
 PATHS = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1), (1, -1), (-1, 1))
 #: A grey in fixed point: the luma's weights in thousandths, rounded half up.
-LUMA = (299, 587, 114)
+LUMA, LUMA_SCALE = (299, 587, 114), 1000
 
 #: The switch: 0 keeps stereo matching on the CPU.
 ENV = 'COAXIAL_GPU'
@@ -178,7 +178,7 @@ def indices(xp, dtype: type = int):
 def _grey(rgb, xp):
     """(H, W) int64: a picture's grey in fixed point (LUMA), the same integers on the card and the CPU."""
     c = xp.asarray(rgb).astype(xp.int64)
-    return (LUMA[0] * c[..., 0] + LUMA[1] * c[..., 1] + LUMA[2] * c[..., 2] + 500) // 1000
+    return (LUMA[0] * c[..., 0] + LUMA[1] * c[..., 1] + LUMA[2] * c[..., 2] + LUMA_SCALE // 2) // LUMA_SCALE
 
 
 def _boxed(a, r, xp=None):

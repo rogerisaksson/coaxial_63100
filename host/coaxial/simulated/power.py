@@ -7,7 +7,7 @@ from coaxial.devices.power import named
 from coaxial.errors import RigError
 from coaxial.model import inverter
 from coaxial.model.inverter import GATE_UVLO_V
-from coaxial.devices.scaling import ADC_CODES, ADC_HALF_CODES
+from coaxial.devices.scaling import ADC_CODES, ADC_HALF_CODES, VREF_V
 from coaxial.simulated import sto
 from coaxial.simulated.values import (DCBUS_V, NOMINAL, VGATE_PIN_RATIO, phase_codes,
                                       quiet_code)
@@ -35,6 +35,7 @@ class SimulatedGateDrivers(GateControl):
     FAULTOUT, BIF latched while it is low and the break enabled, MOE cleared by it."""
 
     PERIOD = 2376
+    PIN_MID_UV = int(round(0.5 * VREF_V * 1e6))
     #: DTG's step at 237.5 MHz, ps.
     DTS_PS = 4210
     #: The record's dead time as Board_PwmInit writes it: DTG 15, 63.2 ns (inverter.T_DEAD);
@@ -99,8 +100,8 @@ class SimulatedGateDrivers(GateControl):
     @staticmethod
     def _pin(volts):
         """A single-ended pin's code and microvolts, the converter's range clipping it."""
-        code = int(round(max(0.0, min(ADC_CODES, volts / 3.3 * ADC_CODES))))
-        return code, int(round(code / ADC_CODES * 3.3e6))
+        code = int(round(max(0.0, min(ADC_CODES, volts / VREF_V * ADC_CODES))))
+        return code, int(round(code / ADC_CODES * (VREF_V * 1e6)))
 
     def state(self):
         # The keepalive's edges at the measured idle rate and the triple's updates at the PWM's,
@@ -116,7 +117,7 @@ class SimulatedGateDrivers(GateControl):
         phase, dcbus, ntc = self._latched()
         afe = self._afe_on()
         pilot, level = ((self._pin(chain.cinj), self._pin(chain.clevel)) if afe
-                        else ((int(ADC_HALF_CODES), 1650000),) * 2)
+                        else ((int(ADC_HALF_CODES), self.PIN_MID_UV),) * 2)
         return {
             'pwm_ready': True, 'pwm_enabled': self._enabled,
             'fault': self._fault,
@@ -149,7 +150,7 @@ class SimulatedGateDrivers(GateControl):
             # reference down.
             'nfault': chain.faultout,
             'vgate_mv': None if self._armed else int(round(
-                (min(chain.vgate * VGATE_PIN_RATIO, 3.3) if afe else 1.65)
+                (min(chain.vgate * VGATE_PIN_RATIO, VREF_V) if afe else 0.5 * VREF_V)
                 / VGATE_PIN_RATIO * 1000.0)),
         }
 

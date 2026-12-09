@@ -87,12 +87,15 @@ class SimulatedThermal(ThermalControl):
 
     #: The tour judged this often while it runs, model s: a minute's call once took it whole.
     TOUR_STEP_S = 5.0
+    DEFAULT_EVERY_S, DEFAULT_SETTLE_S, CONFIG_SETTLE_S = 30.0, 0.5, 0.3
+    WALL_ADVANCE_CAP_S, SETTLE_HORIZON_S, IDLE_SEEN_AGO_S = 5.0, 7200.0, 0.4
+    NET_EDGES_AT, TRUTH_MCU_DIE_AT, TRUTH_AFE_DIE_AT = 100, 21, 22
 
     def __init__(self, sample=None, situation='bench', seed=7):
         self._slot = _HEATS.take(self)
         self._lib = stand.library()
         #: The board's cadence, 30 s (THERMAL_SAMPLE_EVERY_MS), and its settle.
-        self._every_s, self._settle_s = 30.0, 0.5
+        self._every_s, self._settle_s = self.DEFAULT_EVERY_S, self.DEFAULT_SETTLE_S
         #: The sampler: phase currents and whether the bridge switches - no temperatures.
         self._sample = sample or (lambda: {'amps': (0.0, 0.0, 0.0), 'switching': False})
         #: The stand-in board wires these: its AFE rail, the drive's hold on the meter, what
@@ -194,7 +197,7 @@ class SimulatedThermal(ThermalControl):
         was, self._at = self._at, now
         if was is None:
             return
-        elapsed = min(now - was, 5.0)
+        elapsed = min(now - was, self.WALL_ADVANCE_CAP_S)
         if elapsed <= 0.0:
             return
         # The situation switches on the wall clock, when switching is on.
@@ -230,7 +233,7 @@ class SimulatedThermal(ThermalControl):
         """Both boards at their equilibria for `seen`'s power - as a board is after an hour of
         idling: where a test starts that asks what idling teaches."""
         with self._lock:
-            self._lib.world_stand_settle(self._slot, self._row(seen, False), 7200.0)
+            self._lib.world_stand_settle(self._slot, self._row(seen, False), self.SETTLE_HORIZON_S)
 
     # ---- what the board's device answers --------------------------------------------------
 
@@ -244,7 +247,7 @@ class SimulatedThermal(ThermalControl):
                 'settled': settled or not sampled,
                 'sample_every_s': self._every_s, 'sample_settle_s': self._settle_s,
                 'afe': _none(v[24]), 'mcu': _none(v[25]),
-                'seen_s_ago': _m(v[27] / 1000.0) if sampled else 0.4,
+                'seen_s_ago': _m(v[27] / 1000.0) if sampled else self.IDLE_SEEN_AGO_S,
                 'steps': int(v[29]), 'error': _c(expected - ntc),
                 'junction_over': [_c(x) for x in v[33:36]], 'speed_rpm': int(v[30])}
 
@@ -275,8 +278,8 @@ class SimulatedThermal(ThermalControl):
         v = self._view(stand.NETWORK)
         fields = ('capacity', 'to_ambient', 'area_share', 'rth_die', 'forced')
         nodes = {n: dict(zip(fields, v[5 * k:5 * k + 5])) for k, n in enumerate(self.NODES)}
-        edges = [(self.NODES[int(v[100 + 3 * e])], self.NODES[int(v[101 + 3 * e])],
-                  v[102 + 3 * e]) for e in range(len(thermal.EDGES))]
+        edges = [(self.NODES[int(v[base])], self.NODES[int(v[base + 1])], v[base + 2])
+                 for base in (self.NET_EDGES_AT + 3 * e for e in range(len(thermal.EDGES)))]
         return {'nodes': nodes, 'edges': edges}
 
     def identification(self):
@@ -309,7 +312,7 @@ class SimulatedThermal(ThermalControl):
         """A die in the truth now, C: its node plus its watts through R_th,JC - what the part on
         it reads live (the A1335's TSEN)."""
         self._advance()
-        return self._view(stand.TRUTH)[21 if name == 'mcu' else 22]
+        return self._view(stand.TRUTH)[self.TRUTH_MCU_DIE_AT if name == 'mcu' else self.TRUTH_AFE_DIE_AT]
 
     # ---- the record's thermal fields, as device 9 writes them -----------------------------
 
@@ -321,7 +324,7 @@ class SimulatedThermal(ThermalControl):
         self._lib.world_stand_envelope(self._slot, limits, undriven, self._throttle_at,
                                        self.LOOKAHEAD_S, self._margin_floor)
 
-    def _set_sample(self, every_s, settle_s=0.3):
+    def _set_sample(self, every_s, settle_s=CONFIG_SETTLE_S):
         self._every_s, self._settle_s = every_s, settle_s
         self._lib.world_stand_every(self._slot, int(round(float(every_s) * 1000.0)))
         return True

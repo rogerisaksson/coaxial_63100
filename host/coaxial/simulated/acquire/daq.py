@@ -129,6 +129,12 @@ class SimulatedDaq(Acquisition):
         return (int(v.get('x', 0.0) * scale), int(v.get('y', 0.0) * scale),
                 int(v.get('z', 0.0) * scale), 3)
 
+    DUTY_NOISE_SD = 0.02
+    TIM1_PERIOD_US, SW_PERIOD_US = 20.0, 47.0
+    WINDOW_VAR_CODES = 1210.0
+    LATEST_POLL_S = 0.002
+    LATEST_BURST_LO, LATEST_BURST_HI, LATEST_STEP_TICKS, LIVE_SPREAD_CODES = 8, 40, 9500, 60
+
     def _pin_duty(self, signal):
         gate = self.GATES.get(signal)
         if gate is not None:
@@ -136,7 +142,7 @@ class SimulatedDaq(Acquisition):
         level = self.STEADY.get(signal, 0.0)
         if level in (0.0, 1.0):
             return level
-        return min(1.0, max(0.0, level + self._noise() * 0.02))
+        return min(1.0, max(0.0, level + self._noise() * self.DUTY_NOISE_SD))
 
     def _gate_duty(self, leg, high):
         theta, _amps, index, delta = self._last_spin
@@ -161,7 +167,7 @@ class SimulatedDaq(Acquisition):
         self._owed = max(self._owed - (time.time() - began), -self.SLEEP_FLOOR)
 
     def _period_us(self):
-        base = 20.0 if (self._cfg or {}).get('clock') == 'tim1' else 47.0
+        base = self.TIM1_PERIOD_US if (self._cfg or {}).get('clock') == 'tim1' else self.SW_PERIOD_US
         cfg = self._cfg or {}
         if not cfg.get('accumulate'):
             return float(cfg.get('interval_us') or base)
@@ -435,7 +441,7 @@ class SimulatedDaq(Acquisition):
             sh = math.sin(half)
             boxcar = (math.sin(took * half) / (took * sh)
                       if (took > 1 and abs(sh) > 1e-7) else 1.0)
-            spread = math.sqrt(took * 1210.0)
+            spread = math.sqrt(took * self.WINDOW_VAR_CODES)
             for _ in range(windows):
                 self._at = (self._at + max(1, int(win_us * TICKS_PER_US))) & MASK32
                 self._last_spin = self._spin(win_us * 1e-6)
@@ -473,26 +479,27 @@ class SimulatedDaq(Acquisition):
         """Records out of raw record bytes, decoded by the board's own wire format (`Daq.decode`)."""
         return Daq._decode(blob, layout or self.layout()) if blob else []
 
-    def latest(self, layout=None, block=True, timeout=2.0, poll=0.002):
+    def latest(self, layout=None, block=True, timeout=2.0, poll=LATEST_POLL_S):
         if not self._running and not block:
             return None
         if not self._running:
             raise RigError('no sample in %.1f s - is the task running? '
                            '(simulated)' % timeout)
         layout = layout or self.layout()
-        base = random.randint(8, 40)
-        self._at = (self._at + base * 9500) & MASK32
+        base = random.randint(self.LATEST_BURST_LO, self.LATEST_BURST_HI)
+        self._at = (self._at + base * self.LATEST_STEP_TICKS) & MASK32
         drive = self.drive
         amps, theta = drive._carrying() if drive is not None else (0.0, 0.0)
         digital = random.getrandbits(len(self.PINS))
+        sp = self.LIVE_SPREAD_CODES
         for idx, f in enumerate(layout['fields']):
             n = base - random.randint(0, 1)
             centre = self._trimmed(f['channel'], quiet_code(f['channel'], self.thermal, self.sto)
                                    + phase_codes(f['signal'], amps, theta))
-            self._core.live_insert(idx, centre - 60, self._at, digital)
-            self._core.live_insert(idx, centre + 60, self._at, digital)
+            self._core.live_insert(idx, centre - sp, self._at, digital)
+            self._core.live_insert(idx, centre + sp, self._at, digital)
             for _ in range(max(0, n - 2)):
-                self._core.live_insert(idx, centre + random.randint(-60, 60), self._at, digital)
+                self._core.live_insert(idx, centre + random.randint(-sp, sp), self._at, digital)
         _fresh, first, last, dig, slots = self._core.take_live()
         out = {'first': first, 'last': last, 'sum': {}, 'count': {},
                'lowest': {}, 'highest': {}}

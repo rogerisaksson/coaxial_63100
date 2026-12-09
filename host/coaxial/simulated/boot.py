@@ -85,9 +85,11 @@ class SimulatedBoot(BootControl):
             self._state = 1
         self.session = session
 
+    UID_BITS = 96
+
     def who(self, bits=0, prefix=b''):
-        mine = int.from_bytes(self.uid, 'big') >> (96 - bits) if bits else 0
-        theirs = int.from_bytes(bytes(prefix).ljust(12, b'\0'), 'big') >> (96 - bits) if bits else 0
+        mine = int.from_bytes(self.uid, 'big') >> (self.UID_BITS - bits) if bits else 0
+        theirs = int.from_bytes(bytes(prefix).ljust(12, b'\0'), 'big') >> (self.UID_BITS - bits) if bits else 0
         if mine != theirs:
             return None
         return {'uid': self.uid.hex(), 'type': self.type,

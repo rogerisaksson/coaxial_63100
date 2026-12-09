@@ -39,6 +39,7 @@ _EYE_R = ((-1.0, 0.0, 0.0), (0.0, libm.cos(math.radians(DOWN_DEG)), libm.sin(mat
 #: Three 5 V micro-servos in the head (across, down, vergence) fed from the head DC-bus tap via buck:
 #: holding power (W/servo), full-slew power at RATE (W/servo), accel surge (J/(rad/s^2)), stall cap (W), buck eta.
 SERVO_HOLD_W, SERVO_SLEW_W, SERVO_ACCEL_J, SERVO_STALL_W, SERVO_BUCK_EFF = 0.15, 2.5, 0.015, 6.0, 0.88
+SERVO_ACCEL_CAP_RAD_S2 = 500.0
 
 
 def turned(a):
@@ -143,7 +144,7 @@ def servo_power(was, now, vel_was, dt, rate):
     p_rail = 0.0
     for w, w0 in zip(vel, vel_was):
         slew = min(abs(w) / rate, 1.5)
-        acc = min(abs(w - w0) * inv_dt, 500.0)
+        acc = min(abs(w - w0) * inv_dt, SERVO_ACCEL_CAP_RAD_S2)
         p_rail += SERVO_HOLD_W + min(SERVO_SLEW_W * slew + SERVO_ACCEL_J * acc, SERVO_STALL_W)
     return p_rail / SERVO_BUCK_EFF, vel
 

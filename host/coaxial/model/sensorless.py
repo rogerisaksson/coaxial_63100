@@ -18,6 +18,10 @@ INJ_OVER_LOOP = 8.0
 #: where the estimator still averages it. Backed off to 20 dB after the filter, native's
 #: 0.057 V left 2.5 rad an update, noise wrapped flat with no angle in it.
 UPDATE_SD_MAX = math.pi / 6.0
+#: Amplitude decibels per decade (`20 * log10`), plus default injection, current-loop, and Riccati design knobs.
+DB_PER_DECADE = 20.0
+DEF_V_HEADROOM, DEF_TARGET_DB = 0.2, 20.0
+DEF_NOISE_FRAC, DEF_MAX_FRAC, KALMAN_ITERS = 0.02, 0.05, 2000
 
 
 def enob(sd_codes, bits=16):
@@ -60,12 +64,12 @@ def snr(v_inj, periods, ld, lq, sigma_i, bw_hz, fs, ts):
     if gain <= 0.0 or noise <= 0.0:
         return -100.0, math.pi
     sigma_theta = noise / gain
-    return 20.0 * math.log10(1.0 / sigma_theta), sigma_theta
+    return DB_PER_DECADE * math.log10(1.0 / sigma_theta), sigma_theta
 
 
 def choose_injection(ld, lq, sigma_i, fs, bw_hz, vdc, i_h_max, f_min_hz=0.0,
-                     bw_i_hz=0.0, v_headroom=0.2, max_periods=8,
-                     target_db=20.0):
+                     bw_i_hz=0.0, v_headroom=DEF_V_HEADROOM, max_periods=8,
+                     target_db=DEF_TARGET_DB):
     """The injection with the best SNR under the constraints."""
     ts = 1.0 / fs
     best = None
@@ -89,7 +93,7 @@ def choose_injection(ld, lq, sigma_i, fs, bw_hz, vdc, i_h_max, f_min_hz=0.0,
         # SNR is proportional to the volts: back off to the target, but no further than
         # keeps an update's noise inside UPDATE_SD_MAX.
         most = best['v_inj']
-        v_inj = most * 10.0 ** ((target_db - best['snr_db']) / 20.0)
+        v_inj = most * 10.0 ** ((target_db - best['snr_db']) / DB_PER_DECADE)
         linear = (update_noise(sigma_i, best['periods']) / UPDATE_SD_MAX
                   / abs(demod_gain(1.0, ts, ld, lq)))
         limited_by = 'target'
@@ -105,7 +109,7 @@ def choose_injection(ld, lq, sigma_i, fs, bw_hz, vdc, i_h_max, f_min_hz=0.0,
     return best
 
 
-def current_loop(r, l, fs, sigma_i, vdc, noise_frac=0.02, max_frac=0.05):
+def current_loop(r, l, fs, sigma_i, vdc, noise_frac=DEF_NOISE_FRAC, max_frac=DEF_MAX_FRAC):
     """Bandwidth and PI gains for the current loop."""
     bw_sample = fs * max_frac
     kp_max = noise_frac * vdc / sigma_i if sigma_i > 0.0 else float('inf')
@@ -116,7 +120,7 @@ def current_loop(r, l, fs, sigma_i, vdc, noise_frac=0.02, max_frac=0.05):
             'limited_by': 'sampling' if bw_sample <= bw_noise else 'noise'}
 
 
-def kalman_gains(sigma_theta_upd, t_upd, accel_sd, iterations=2000):
+def kalman_gains(sigma_theta_upd, t_upd, accel_sd, iterations=KALMAN_ITERS):
     """Steady-state Kalman gains for a constant-velocity angle model."""
     t = t_upd
     q11, q12, q22 = (accel_sd ** 2 * t ** 3 / 3.0, accel_sd ** 2 * t ** 2 / 2.0,
@@ -209,7 +213,9 @@ class FluxObserver(_BackEmfObserver):
 
     """The rotor angle from the stator flux linkage, stationary frame."""
 
-    def __init__(self, r, l, wc=20.0):
+    DEFAULT_WC = 20.0
+
+    def __init__(self, r, l, wc=DEFAULT_WC):
         super().__init__()
         self.r, self.l, self.wc = r, l, wc
         self.psi_alpha = self.psi_beta = 0.0
@@ -242,7 +248,9 @@ class ExtendedStateObserver(_BackEmfObserver):
 
     """The rotor angle from an extended state observer - ADRC's estimator."""
 
-    def __init__(self, r, l, wo=3000.0):
+    DEFAULT_WO = 3000.0
+
+    def __init__(self, r, l, wo=DEFAULT_WO):
         super().__init__()
         self.r, self.l, self.wo = r, l, wo
         self.i_alpha = self.i_beta = 0.0
@@ -273,8 +281,9 @@ class AdaptiveLuenberger(_BackEmfObserver):
     #: two feed on one residual, and whichever is allowed to move fast
     #: owns it.
     ADAPT_CORNER = 20.0
+    DEFAULT_GAIN = 3000.0
 
-    def __init__(self, r, l, gain=3000.0, ki=3000.0, gamma=0.0):
+    def __init__(self, r, l, gain=DEFAULT_GAIN, ki=DEFAULT_GAIN, gamma=0.0):
         super().__init__()
         self.r_hat, self.l = r, l
         self.gain, self.ki, self.gamma = gain, ki, gamma
@@ -308,7 +317,9 @@ class DualFluxObserver(_BackEmfObserver):
 
     """Two flux models correcting each other, with a PLL on the result."""
 
-    def __init__(self, r, l, lam, cross=200.0, kp=200.0, ki=8000.0):
+    DEFAULT_CROSS, DEFAULT_KI = 200.0, 8000.0
+
+    def __init__(self, r, l, lam, cross=DEFAULT_CROSS, kp=DEFAULT_CROSS, ki=DEFAULT_KI):
         super().__init__()
         self.r, self.l, self.lam = r, l, lam
         self.cross, self.kp, self.ki = cross, kp, ki
@@ -342,7 +353,9 @@ class SlidingModeObserver(_BackEmfObserver):
 
     """The rotor angle from a sliding-mode current observer."""
 
-    def __init__(self, r, l, k, wc=500.0, boundary=0.5):
+    DEFAULT_WC = 500.0
+
+    def __init__(self, r, l, k, wc=DEFAULT_WC, boundary=0.5):
         super().__init__()
         self.r, self.l, self.k, self.wc = r, l, k, wc
         self.boundary = boundary

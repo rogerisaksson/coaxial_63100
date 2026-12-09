@@ -14,6 +14,9 @@ hand-entered radii of gyration. Pure functions of numbers and arrays.
 """
 import math
 
+#: Default central avionics/battery pod dimensions `(lx, ly, lz)`, m, for CoM trim in `composite`.
+DEFAULT_POD_M = (0.12, 0.12, 0.18)
+
 
 def seen(mass, dof, held=None):
     """The inertia (kg m^2 at a hinge, kg along a slide) the drive at coordinate `dof` sees of the mass
@@ -63,7 +66,7 @@ def disc(mass, radius, axis='y', center=(0.0, 0.0, 0.0)):
             tuple(j_axis if a == axis else j_diam for a in 'xyz'))
 
 
-def composite(parts, total_mass=None, pod_size=(0.12, 0.12, 0.18), trim_axis=2):
+def composite(parts, total_mass=None, pod_size=DEFAULT_POD_M, trim_axis=2):
     """Principal `(ixx, iyy, izz)` about the composite CoM of `parts`; when `total_mass` exceeds the
     structural parts' sum, the remaining drive and pack mass sits in a central pod trimmed along
     `trim_axis` so the composite CoM lies on the main thrust line."""

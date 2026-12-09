@@ -11,6 +11,8 @@
 #include <math.h>
 #include <string.h>
 
+#define EMU_DEFAULT_GRAVITY 9.81f
+
 static struct
 {
   world_t        world;
@@ -38,7 +40,7 @@ void emu_world_reset(int motors)
   memset(s.t, 0, sizeof(s.t));
   memset(s.attached, 0, sizeof(s.attached));
   s.world.motors = (uint8_t)((motors > (int)WORLD_MOTORS) ? WORLD_MOTORS : (unsigned)motors);
-  s.world.body.gravity = 9.81f;
+  s.world.body.gravity = EMU_DEFAULT_GRAVITY;
   world_init(&s.world);
 }
 

@@ -541,6 +541,9 @@ void stand_sto_init(void *mem)
   world_sto_init((world_sto_t *)mem);
 }
 
+#define STO_PUMP_EDGES_HZ   200000.0f
+#define STO_FAULTOUT_HIGH_V 1.6f
+
 void stand_sto_step(void *mem, float dt, const float *in, int pumping, float *out)
 {
   world_sto_t *s = (world_sto_t *)mem;
@@ -551,7 +554,7 @@ void stand_sto_step(void *mem, float dt, const float *in, int pumping, float *ou
   while ((left > 0.0f) || !ran)
   {
     const float step = (left > 100e-6f) ? 100e-6f : ((left > 0.0f) ? left : 1e-6f);
-    const uint32_t edges = (pumping != 0) ? (uint32_t)(step * 200000.0f) : 0U;
+    const uint32_t edges = (pumping != 0) ? (uint32_t)(step * STO_PUMP_EDGES_HZ) : 0U;
     const world_sto_in_t chain =
     {
       in[0], in[1], in[2], in[3], in[4] != 0.0f,
@@ -569,7 +572,7 @@ void stand_sto_step(void *mem, float dt, const float *in, int pumping, float *ou
   }
   out[0] = pins.cinj;
   out[1] = pins.clevel;
-  out[2] = (pins.faultout > 1.6f) ? 1.0f : 0.0f;
+  out[2] = (pins.faultout > STO_FAULTOUT_HIGH_V) ? 1.0f : 0.0f;
   out[3] = pins.vgate;
 }
 

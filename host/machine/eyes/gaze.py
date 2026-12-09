@@ -39,6 +39,8 @@ RATE = math.radians(60.0) / 0.1
 MAIN, TAU = (0.025, 0.0022), 0.13
 #: The robot's gaze at rest, rad.
 REST = (0.0, 0.0, 0.0)
+#: Walking floor-anchor gimbal reach clamp, near-range clearance pad (m), yaw re-anchor share, and quintic peak/mean ratio.
+ANCHOR_REACH_SHARE, ANCHOR_NEAR_PAD_M, ANCHOR_YAW_SHARE, MIN_JERK_PEAK_X = 0.95, 0.35, 0.9, 1.875
 #: Looks a place of a way the robot scans is held for: what it shows the robot's own by then, its registry's
 #: HIT a look to its TAKEN.
 HELD = math.ceil(registry.TAKEN / registry.HIT)
@@ -199,12 +201,12 @@ def _anchored(g):
         return None
     np = _np()
     a_c, _, _ = _bearings(head, p)
-    a_c, down = max(-0.95 * YAW, min(0.95 * YAW, a_c)), math.radians(DOWN_DEG) + 0.95 * PITCH[1]
+    a_c, down = max(-ANCHOR_REACH_SHARE * YAW, min(ANCHOR_REACH_SHARE * YAW, a_c)), math.radians(DOWN_DEG) + ANCHOR_REACH_SHARE * PITCH[1]
     R = _frame(head['quat'])
     mid = np.asarray(head['pos'], float) + R @ (np.asarray(EYES, float) - np.array([0.5 * BASELINE_M, 0.0, 0.0]))
     ray = R @ np.array([libm.sin(a_c) * libm.cos(down), -libm.sin(down), libm.cos(a_c) * libm.cos(down)])
     dist = (float(mid[1]) - _floor(g)) / max(-float(ray[1]), 0.25)
-    q = tuple(map(float, mid + min(FAR_M, max(NEAR_M + 0.35, dist)) * ray))
+    q = tuple(map(float, mid + min(FAR_M, max(NEAR_M + ANCHOR_NEAR_PAD_M, dist)) * ray))
     return q if _reached(head, q) else None
 
 
@@ -265,7 +267,7 @@ def _quintic(u):
 def saccade(a):
     """s: a saccade's time over `a` rad - the main sequence's (MAIN), no shorter than a minimum jerk's peak (1.875 of
     its mean pace) the robot's servos reach (RATE)."""
-    return max(MAIN[0] + MAIN[1] * math.degrees(a), 1.875 * a / RATE)
+    return max(MAIN[0] + MAIN[1] * math.degrees(a), MIN_JERK_PEAK_X * a / RATE)
 
 
 def moved(g):
@@ -331,7 +333,7 @@ def asked(g, gz):
         # a sawtooth
         head, a, ahead = _head(g), st['anchor'], _anchored(g)
         if (a is None or ahead is None or not _reached(head, a) or not _shows(head, toward(head, a), ahead)
-                or math.dist(a, ahead) > 0.35 and abs(_bearings(head, ahead)[0]) >= 0.9 * YAW):
+                or math.dist(a, ahead) > ANCHOR_NEAR_PAD_M and abs(_bearings(head, ahead)[0]) >= ANCHOR_YAW_SHARE * YAW):
             st['anchor'], st['jump'] = ahead, True
     elif st['fix'] is None and st['exploring']:
         _told_of(g, st, gz)

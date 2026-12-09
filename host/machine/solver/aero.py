@@ -25,6 +25,11 @@ LARRABEE_AR = 7.5
 ZERO_THRUST_SLIP, WAKE_INFLOW_FLOOR = 1.05, 0.35
 #: Advancing-blade NACA 0012 transonic drag-divergence Mach ceiling.
 TRANSONIC_DD_MACH = 0.73
+#: Lifting-line Oswald slope, Hoerner fuselage-viscous factor, and hub collision half-thickness share.
+OSWALD_K, HOERNER_VISCOUS_K, DISC_HALF_H_SHARE = 0.02, 0.42, 0.02
+#: Default propeller/rotor blade aspect ratios, thin-shell moment factor, and Prandtl tip-loss floors.
+PROP_DEFAULT_AR, SHELL_INERTIA_SHARE, ROTOR_DEFAULT_AR = 6.5, 0.2, 11.0
+PHI_SIN_FLOOR, PRANDTL_TIP_FLOOR = 0.03, 0.05
 
 
 def lift_slope(span, chord):
@@ -36,13 +41,13 @@ def lift_slope(span, chord):
 
 def oswald(aspect):
     """Clean tapered wing lifting-line Oswald span efficiency `1 / (1 + 0.02 AR)`."""
-    return 1.0 / (1.0 + 0.02 * float(aspect))
+    return 1.0 / (1.0 + OSWALD_K * float(aspect))
 
 
 def airframe_oswald(span, chord, cd0):
     """Whole-airframe span efficiency including Hoerner fuselage carry-over and viscous lift drag."""
     ar = float(span) / float(chord)
-    return round(1.0 / (1.0 / oswald(ar) + 0.42 * math.pi * ar * float(cd0)), 2)
+    return round(1.0 / (1.0 / oswald(ar) + HOERNER_VISCOUS_K * math.pi * ar * float(cd0)), 2)
 
 
 def _elliptic_immersion(eta):
@@ -62,7 +67,7 @@ def propwash_share(prop_diameter, wing_span, wing_chord, stab_area):
 
 def disc_half_height(diameter_m):
     """Collision cylinder axial half-thickness, m, of a propeller or rotor hub (`0.02 D`)."""
-    return round(0.02 * float(diameter_m), 3)
+    return round(DISC_HALF_H_SHARE * float(diameter_m), 3)
 
 
 def flapping_beat_pulse(stroke_rad, pitch_rad):
@@ -86,12 +91,12 @@ def glauert_flap(chord_share):
     return 1.0 - (math.acos(2.0 * e - 1.0) - 2.0 * math.sqrt(e * (1.0 - e))) / math.pi
 
 
-def blade_inertia(diameter_m, rho_kg_m3, wall_m, blades=2, chord_m=None, aspect=6.5):
+def blade_inertia(diameter_m, rho_kg_m3, wall_m, blades=2, chord_m=None, aspect=PROP_DEFAULT_AR):
     """Rotational inertia, kg m^2, of a tapered thin-shell propeller of `diameter_m` and `wall_m`."""
     r = 0.5 * float(diameter_m)
     chord = float(chord_m) if chord_m is not None else r / float(aspect)
     m_shell = float(blades) * (2.0 * chord * float(wall_m)) * r * float(rho_kg_m3)
-    return 0.2 * m_shell * r * r
+    return SHELL_INERTIA_SHARE * m_shell * r * r
 
 
 def _bemt_strip(blades, sigma, cl_a, cd0, theta_fn, elliptic):
@@ -102,8 +107,8 @@ def _bemt_strip(blades, sigma, cl_a, cd0, theta_fn, elliptic):
         x = HUB_SHARE + (i + 0.5) * dx
         sig_x = sigma * (4.0 / math.pi) * math.sqrt(max(0.0, 1.0 - x * x)) if elliptic else sigma
         th = theta_fn(x)
-        s_phi = max(0.03, math.sin(0.25 * th))
-        f_tip = max(0.05, (2.0 / math.pi) * math.acos(
+        s_phi = max(PHI_SIN_FLOOR, math.sin(0.25 * th))
+        f_tip = max(PRANDTL_TIP_FLOOR, (2.0 / math.pi) * math.acos(
             min(1.0, math.exp(-0.5 * blades * (1.0 - x) / (x * s_phi)))))
         b = sig_x * cl_a / (16.0 * f_tip)
         lam = math.sqrt(b * b + 2.0 * b * th * x) - b
@@ -128,7 +133,7 @@ def propeller_bemt(diameter_m, pitch_m, blades=2, cd0=SECTION_CD0):
 
 
 def rotor_bemt(diameter_m, pitch_rad, gear_ratio=1.0, step_up=False, blades=2, chord_m=None,
-               aspect=11.0, cd0=SECTION_CD0):
+               aspect=ROTOR_DEFAULT_AR, cd0=SECTION_CD0):
     """Collective-pitch symmetric rotor `(C_T, C_P)` referred to the motor shaft across `gear_ratio`."""
     d, th, g = float(diameter_m), float(pitch_rad), float(gear_ratio)
     r = 0.5 * d

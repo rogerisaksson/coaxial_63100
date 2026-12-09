@@ -53,6 +53,8 @@ _FREE: list = [None, (0.0, 0.0), -math.inf]
 #: How far off that place the clearance is measured anew, m - a pace's matter alone, any length gives the same
 #: answers - and what a clearance is trusted short of, m: rounding's.
 _AGAIN, _SLACK = 0.05, 1e-9
+#: Turn-in-place pelvis carry check angle, deg, and in-stride leap flight/landing horizon, s.
+_SPIN_CARRY_DEG, _HOP_LAND_S = 45.0, 0.35
 
 
 def _seen(g):
@@ -128,7 +130,7 @@ def _spin_blocked(g, wz, cut=False):
     things = _seen(g)
     if not (physics.ROOM or g.get('eyes')) or g.get('_errand') or not things or _rising(g):
         return False
-    cf, cl = footprint.carry(45.0, math.copysign(1.0, wz))
+    cf, cl = footprint.carry(_SPIN_CARRY_DEG, math.copysign(1.0, wz))
     carry_m = math.hypot(cf, cl)
     if carry_m <= 1e-6:
         return False
@@ -150,7 +152,7 @@ def hop_blocked(g):
     q = furniture.where(g)
     room = ahead(_boxes(things, True), (float(q[0]), float(q[2])), (vx / max(vh, 1e-9), vz / max(vh, 1e-9)),
                  g.get('rooms')) - wayfinder.MARGIN
-    return vh > se2.HALT_M_S and _stop(vh) + 0.35 * vh >= room
+    return vh > se2.HALT_M_S and _stop(vh) + _HOP_LAND_S * vh >= room
 
 
 def _other_blocked(g, way, v_along):

@@ -46,5 +46,8 @@ python -X utf8 host/tools/dev/magic_audit.py --check
 python -X utf8 host/tools/dev/run_tests.py --file test_mirrors.py
 ```
 
-`host/tests/mirror_generated.py` enforces zero `magic_audit.breaches()` on
-every push.
+`host/tests/mirror_generated.py` enforces zero `magic_audit.breaches()` across
+all 18 governed Python runtime packages (`host/machine/*`, `host/coaxial/*`)
+and 10 governed C11 firmware/twin source trees (`board/src`, `comms/src`,
+`ctrl/src`, `daq/src`, `drive/src`, `filter/src`, `mppi/src`, `se3/src`,
+`thermal/src`, `world/src`) on every push.

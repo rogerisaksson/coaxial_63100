@@ -15,7 +15,7 @@ from coaxial.simulated.analog import SimulatedAfe, SimulatedAnalog, SimulatedCal
 from coaxial.simulated.boot import SimulatedBoot
 from coaxial.simulated.ctrl import SimulatedCtrl
 from coaxial.simulated.drive.device import SimulatedDrive
-from coaxial.simulated.link import (DEFAULT_BUS, SIMULATED_BUSES, SimulatedLink,
+from coaxial.simulated.link import (DEFAULT_BAUD, DEFAULT_BUS, SIMULATED_BUSES, SimulatedLink,
                                     _BroadcastRefuses, bus_nodes, load_j)
 from coaxial.simulated import sto
 from coaxial.simulated.power import SimulatedGateDrivers, SimulatedPower
@@ -34,7 +34,8 @@ class SimulatedBoard:
     #: What it answers when asked its bitrate. There is no wire, so this is
     #: the rate it pretends to run at - enough for arithmetic about a link,
     #: and it is `origin.interface` that says the link is not real.
-    baud = 115200
+    baud = DEFAULT_BAUD
+    PROTO_COMMANDS = 21
 
     def __init__(self, unit=1, bus=DEFAULT_BUS):
         self.unit = int(unit)
@@ -50,7 +51,7 @@ class SimulatedBoard:
             # will at the bench.
             'proto_major': 2, 'proto_minor': 24, 'firmware': 'simulated',
             'device': name, 'mcu': 'STM32H753 (simulated)',
-            'build': 'simulated', 'commands': 21, 'type': kind,
+            'build': 'simulated', 'commands': self.PROTO_COMMANDS, 'type': kind,
             # Says what it is and that it is invented, in the same line, so a
             # list of five devices cannot be read as five real ones.
             'description': 'SIMULATED three-phase BLDC inverter at the %s'
@@ -258,8 +259,9 @@ class SimulatedSession:
     # `coaxial_mcp.bus._interface`, where the port alone would call a bus
     # label an RS485 segment.
     simulated = True
+    SCAN_UNIT_STOP = 17
 
-    def __init__(self, port=None, baud=115200, unit=1, bus=DEFAULT_BUS,
+    def __init__(self, port=None, baud=DEFAULT_BAUD, unit=1, bus=DEFAULT_BUS,
                  **_kwargs):
         # Takes what a real Session takes, so a caller that always builds "the
         # session" the same way is one fewer branch to keep in step.
@@ -279,7 +281,7 @@ class SimulatedSession:
         return [(label, serves)
                 for label, (serves, _) in sorted(SIMULATED_BUSES.items())]
 
-    def scan(self, units=range(1, 17), bus=None):
+    def scan(self, units=range(1, SCAN_UNIT_STOP), bus=None):
         """[(unit, version)] for the nodes in `units` on one bus."""
         label = bus or self.bus
         nodes = bus_nodes(label)
