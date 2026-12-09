@@ -101,7 +101,7 @@ def laid(s):
     _paired, averaged, address = referee.passing()
     from tools.cores import quick_law
     s.update(fallen_at=None, shutdown=None, torque=torque, power=power, watts=0.0, epoch=s['epoch'] + 1,
-             passes=0, wear=wear.laid(g['body']),
+             passes=0, wear=wear.laid(g['body']), _wear_y=np.zeros(edge.SENSED),
              _avg=(averaged, ctypes.byref(g['world'].passing), address(torque), address(power)))
     s['_post'] = quick_law.post_laid(s, K)
     s['worn'].laid(s['wear'])
@@ -299,16 +299,31 @@ def _shut_worn(s):
     s['worn'].shut(s['passes'])
 
 
+def _wear_row_law(_s, g):
+    return g['sense']
+
+
+def _wear_row_nonlaw(s, g):
+    y, w = g['sense'], s['_wear_y']
+    w[:edge.LOAD.start] = y[:edge.LOAD.start]
+    w[edge.TAU.start:edge.GIVE.start] = y[edge.TAU.start:edge.GIVE.start]
+    return w
+
+
+_WEAR_ROW = (_wear_row_law, _wear_row_nonlaw)
+
+
 def _step_upright(s, g, world):
-    (_noop, edge.contacted)[bool(g['n'] % g['every'])](world, g['sense'])
+    non_law = bool(g['n'] % g['every'])
+    (_noop, edge.contacts_into)[non_law](world, s['_wear_y'])
     steps.ahead_early(g, world)
     gaits.halted(g, s['gym'])
     gaits.slowed(g)
     _ERRAND_PASS[(g.get('_errand') is not None) or bool(g.get('relocalize'))](s, g)
     governed.govern_twist(g, s['gym'], DT)
-    (_noop, _step_cocoon)[(g['n'] % g['every']) == 0](s, g)
+    (_noop, _step_cocoon)[not non_law](s, g)
     sprung.passed(g, DT)
-    (_noop, _shut_worn)[bool(s['worn'].put(g['sense'], world.motor))](s)
+    (_noop, _shut_worn)[bool(s['worn'].put(_WEAR_ROW[non_law](s, g), world.motor))](s)
 
 
 def _step_fallen(s, g, world):

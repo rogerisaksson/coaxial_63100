@@ -177,6 +177,14 @@ def contacted(world, y):
     return y
 
 
+_contacted = contacted
+
+
+def contacts_into(world, y):
+    """`y`'s contact slices read without advancing the law's read stream (a wear ring's non-law pass)."""
+    return _contacted(world, y)
+
+
 def touched(y):
     """(SKIN,) each segment's touch, N."""
     return np.linalg.norm(y[TOUCH].reshape(-1, 3), axis=1)

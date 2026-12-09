@@ -119,16 +119,28 @@ def taken(u0, metric, up, frames, stance, edge, band, grounded, mu):
         C = met[:, None] * (F - share[:, None] * N)
         u = u0 - Gi @ C.T @ np.linalg.solve(C @ Gi @ C.T + np.diag(1.0 - met + gives), C @ u0 - met * level)
         at, out, to, dirs = faced(u, frames, stance, edge, mu)
+        both = (stance[0] > 0.0) and (stance[1] > 0.0)
         other_new = any(out[j] > met[j] for j in (0, 1, 2, 4, 6, 7, 8, 10))
         for k in range(2):
             if out[6 * k + 3] > 0.0:
-                if met[6 * k + 3] == 0.0 or other_new:
-                    F[6 * k + 3, 6 * k + 3], F[6 * k + 3, 6 * k + 5] = dirs[k, 0], dirs[k, 1]
-                elif met[6 * k + 5] == 0.0 and out[6 * k + 5] == 0.0:
-                    cross = abs(F[6 * k + 3, 6 * k + 3] * dirs[k, 1] - F[6 * k + 3, 6 * k + 5] * dirs[k, 0])
-                    if cross > 1e-4:
-                        F[6 * k + 5, 6 * k + 3], F[6 * k + 5, 6 * k + 5] = dirs[k, 0], dirs[k, 1]
+                if met[6 * k + 3] == 0.0:
+                    fx, fy, fz = float(u[6 * k + 3]), max(float(u[6 * k + 4]), 0.0), float(u[6 * k + 5])
+                    fh = float(np.sqrt(fx * fx + fz * fz))
+                    if both and out[6 * k + 5] == 0.0 and fh * _C8 > float(mu[k]) * fy:
+                        nx, nz = dirs[k, 0], dirs[k, 1]
+                        F[6 * k + 3, 6 * k + 3], F[6 * k + 3, 6 * k + 5] = nx * _C8 - nz * _S8, nx * _S8 + nz * _C8
+                        F[6 * k + 5, 6 * k + 3], F[6 * k + 5, 6 * k + 5] = nx * _C8 + nz * _S8, -nx * _S8 + nz * _C8
                         out[6 * k + 5], to[6 * k + 5] = 1.0, to[6 * k + 3]
+                    else:
+                        F[6 * k + 3, 6 * k + 3], F[6 * k + 3, 6 * k + 5] = dirs[k, 0], dirs[k, 1]
+                elif met[6 * k + 5] == 0.0 and out[6 * k + 5] == 0.0:
+                    if other_new:
+                        F[6 * k + 3, 6 * k + 3], F[6 * k + 3, 6 * k + 5] = dirs[k, 0], dirs[k, 1]
+                    else:
+                        cross = abs(F[6 * k + 3, 6 * k + 3] * dirs[k, 1] - F[6 * k + 3, 6 * k + 5] * dirs[k, 0])
+                        if cross > 1e-4:
+                            F[6 * k + 5, 6 * k + 3], F[6 * k + 5, 6 * k + 5] = dirs[k, 0], dirs[k, 1]
+                            out[6 * k + 5], to[6 * k + 5] = 1.0, to[6 * k + 3]
             if out[6 * k + 5] > 0.0 and met[6 * k + 5] == 0.0 and to[6 * k + 5] == 0.0:
                 F[6 * k + 5, 6 * k + 3], F[6 * k + 5, 6 * k + 5] = -dirs[k, 1], dirs[k, 0]
         share[:12] += out * (to - share[:12])

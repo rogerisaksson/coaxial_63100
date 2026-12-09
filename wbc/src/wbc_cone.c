@@ -81,7 +81,7 @@ static void faced(const wbc_body_t *b, const wbc_wrench_t *w, const wbc_ask_t *a
     const double  over = (double)(fh > mf) * (double)(fh > 1e-12), safe = fh + (1.0 - over);
     const double  nx = over * (fx / safe), nz = over * (fz / safe), sc = 1.0 + over * (mf / safe - 1.0);
     const double  past_r = stance[k] * (double)(fh - mf > 1e-9) * over;
-    double        was_m[3], in_m[3];
+    double        was_m[3], in_m[3], in[6];
 
     for (int i = 0; i < 3; i++)
     {
@@ -105,13 +105,15 @@ static void faced(const wbc_body_t *b, const wbc_wrench_t *w, const wbc_ask_t *a
     dirs[k][1] = nz;
     for (int i = 0; i < 3; i++)
     {
-      const double world_m = r[3 * i] * in_m[0] + r[3 * i + 1] * in_m[1] + r[3 * i + 2] * in_m[2];
-
-      at[6 * k + i] += stance[k] * (world_m - x[6 * k + i]);
+      in[i] = r[3 * i] * in_m[0] + r[3 * i + 1] * in_m[1] + r[3 * i + 2] * in_m[2];
     }
-    at[6 * k + 3] += stance[k] * (fx * sc - x[6 * k + 3]);
-    at[6 * k + 4] += stance[k] * (fy - x[6 * k + 4]);
-    at[6 * k + 5] += stance[k] * (fz * sc - x[6 * k + 5]);
+    in[3] = fx * sc;
+    in[4] = fy;
+    in[5] = fz * sc;
+    for (int i = 0; i < 6; i++)
+    {
+      at[6 * k + i] += stance[k] * (in[i] - x[6 * k + i]);
+    }
   }
 }
 
@@ -357,7 +359,9 @@ static void taken(const wbc_body_t *b, wbc_wrench_t *w, const wbc_ask_t *ask, co
     }
     faced(b, w, ask, stance, x, at, past, to, dirs);
     some = 0.0;
-    int other_new = 0;
+    const double rh = sqrt(0.5), c8 = sqrt(0.5 + 0.5 * rh), s8 = sqrt(0.5 - 0.5 * rh);
+    const int    both = (stance[0] > 0.0) && (stance[1] > 0.0);
+    int          other_new = 0;
 
     for (int j = 0; j < 12; j++)
     {
@@ -370,25 +374,50 @@ static void taken(const wbc_body_t *b, wbc_wrench_t *w, const wbc_ask_t *ask, co
     {
       if (past[6 * k + 3] > 0.0)
       {
-        if (met[6 * k + 3] == 0.0 || other_new)
+        if (met[6 * k + 3] == 0.0)
         {
-          if (dir_r[k][0] != dirs[k][0] || dir_r[k][1] != dirs[k][1])
+          const double fx = x[6 * k + 3], fy = (x[6 * k + 4] > 0.0) ? x[6 * k + 4] : 0.0, fz = x[6 * k + 5];
+          const double fh = sqrt(fx * fx + fz * fz);
+
+          if (both && past[6 * k + 5] == 0.0 && fh * c8 > ask->mu[k] * fy)
           {
-            some += 1.0;
+            const double nx = dirs[k][0], nz = dirs[k][1];
+
+            dir_r[k][0] = nx * c8 - nz * s8;
+            dir_r[k][1] = nx * s8 + nz * c8;
+            dir_t[k][0] = nx * c8 + nz * s8;
+            dir_t[k][1] = -nx * s8 + nz * c8;
+            past[6 * k + 5] = 1.0;
+            to[6 * k + 5] = to[6 * k + 3];
           }
-          dir_r[k][0] = dirs[k][0];
-          dir_r[k][1] = dirs[k][1];
+          else
+          {
+            dir_r[k][0] = dirs[k][0];
+            dir_r[k][1] = dirs[k][1];
+          }
         }
         else if (met[6 * k + 5] == 0.0 && past[6 * k + 5] == 0.0)
         {
-          const double cross = fabs(dir_r[k][0] * dirs[k][1] - dir_r[k][1] * dirs[k][0]);
-
-          if (cross > 1e-4)
+          if (other_new)
           {
-            dir_t[k][0] = dirs[k][0];
-            dir_t[k][1] = dirs[k][1];
-            past[6 * k + 5] = 1.0;
-            to[6 * k + 5] = to[6 * k + 3];
+            if (dir_r[k][0] != dirs[k][0] || dir_r[k][1] != dirs[k][1])
+            {
+              some += 1.0;
+            }
+            dir_r[k][0] = dirs[k][0];
+            dir_r[k][1] = dirs[k][1];
+          }
+          else
+          {
+            const double cross = fabs(dir_r[k][0] * dirs[k][1] - dir_r[k][1] * dirs[k][0]);
+
+            if (cross > 1e-4)
+            {
+              dir_t[k][0] = dirs[k][0];
+              dir_t[k][1] = dirs[k][1];
+              past[6 * k + 5] = 1.0;
+              to[6 * k + 5] = to[6 * k + 3];
+            }
           }
         }
       }

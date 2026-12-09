@@ -47,19 +47,22 @@ the two hundred and fifty before these: [DONE_1-50](DONE_1-50.md),
     (`test_sysid` 39/39, `test_sysid_live` 12/12, `test_native_sysid` 12/12,
     `test_wear` 14/14).
 3. Wear alarms off a seat and a fall (`machine/process/worker.py`,
-    `machine/identify/sysid.py`, `machine/identify/wear.py`,
-    `machine/identify/campaign.py`, `machine/body/peripherals.py`,
-    `machine/body/peripherals_cfg.py`, `tests/test_wear.py`,
-    `docs/findings/identification.md`): sampled `edge.contacted` at 1 kHz before
-    `steps.ahead_early` so 1 ms chair/floor impacts cannot alias past 200 Hz
-    touch masking, added output-side servo armature to `sysid.stepped`/`_state`
-    when compliant gearboxes are active (`physics.BOXED = 1`), smoothed boxed
-    wear windows at 10 Hz with a 3-tau contact guard and a `MIN_ROWS` (6)
-    per-drive row floor in `wear.step`, and restricted `campaign.boxes`
-    stiffness fits to pure 4-step backlash-clear stencils (rejecting
-    non-positive play); `test_sysid` gearbox wind-up error is 7.4 % worst
-    (play 1.1 %) and all 20 chair sit/rise, slide-off and 220 N shove-fall
-    sweeps (rigid and boxed) raise 0 false alarms (`test_wear` 15/15).
+    `machine/senses/edge.py`, `machine/identify/sysid.py`,
+    `machine/identify/wear.py`, `machine/identify/campaign.py`,
+    `machine/body/peripherals.py`, `machine/body/peripherals_cfg.py`,
+    `tests/test_wear.py`, `docs/findings/identification.md`): sampled contacts
+    at 1 kHz via `edge.contacts_into` into a dedicated wear scratch buffer
+    `_wear_y` on non-law passes before `steps.ahead_early` (leaving the law's
+    `edge.contacted` stream untouched for `test_gate` 4/4) so 1 ms chair/floor
+    impacts cannot alias past 200 Hz touch masking, added output-side servo
+    armature to `sysid.stepped`/`_state` when compliant gearboxes are active
+    (`physics.BOXED = 1`), smoothed boxed wear windows at 10 Hz with a 3-tau
+    contact guard and a `MIN_ROWS` (6) per-drive row floor in `wear.step`, and
+    restricted `campaign.boxes` stiffness fits to pure 4-step backlash-clear
+    stencils (rejecting non-positive play); `test_sysid` gearbox wind-up error
+    is 7.4 % worst (play 1.1 %) and all 20 chair sit/rise, slide-off and 220 N
+    shove-fall sweeps (rigid and boxed) raise 0 false alarms (`test_wear`
+    15/15).
 4. The aerobat's aerodynamics from its form (`machine/aircraft/aerobat_form.py`,
     `machine/aircraft/aerobat/form.py`, `machine/aircraft/crafts.toml`,
     `machine/aircraft/polars.py`, `machine/aircraft/airframes.py`,
@@ -91,14 +94,14 @@ the two hundred and fifty before these: [DONE_1-50](DONE_1-50.md),
     `wbc_cone.c`, floor-frame corner pyramids in `wbc._held`/`wbc_stack.c`, and
     `grip * COS16` inscription outside the dry envelope in `grip.sloped`,
     preserving bit-for-bit Python/C parity (0/12 668 apart); single-step
-    saturated-friction torques agree within 1.0e-11 N m across 0, 11.25, 22.5,
-    37, 45, 90, -45, -135 and 180 deg (`within` 3.0e-12, `taken` 9.9e-12,
-    `clipped` 5.0e-12 N m), steady-walk head jerk holds 876-901 m/s^3 across
-    cardinal and 45 deg headings (1 056 at 22.5 deg; distance 9.30-9.31 m), and
-    every scene holds (`test_scenarios` 40/40, `test_errands` 21/21,
-    `test_chair_seated` 5/5, `test_wasd` 30/30, `test_wbc` 6/6, `test_wrench`
-    21/21, `test_wbc_core` 32/32, `test_mirrors` 33/33, `test_vectorized` 5/5,
-    `test_platform` 55/55, `test_structure` 3 655/3 655).
+    saturated-friction torques agree within 1.1e-11 N m across 0, 11.25, 22.5,
+    37, 45, 90, -45, -135 and 180 deg (`within` 3.0e-12, `taken` 1.1e-11,
+    `clipped` 5.0e-12 N m), steady-walk head jerk holds 868-940 m/s^3 across
+    all seven headings (distance 9.28-9.31 m), and every scene holds
+    (`test_scenarios` 40/40, `test_errands` 21/21, `test_chair_seated` 5/5,
+    `test_wasd` 30/30, `test_ortho` 34/34, `test_wbc` 6/6, `test_wrench` 21/21,
+    `test_wbc_core` 32/32, `test_mirrors` 33/33, `test_vectorized` 5/5,
+    `test_platform` 55/55, `test_structure` 3 691/3 691).
 6. A spent pack mid-turn-over (`machine/aircraft/aerokin.py`,
     `machine/aircraft/aerobatics.py`, `tests/test_quad.py`,
     `tests/test_aerobat.py`, `docs/findings/aerobat.md`, `docs/todo/flight.md`,

@@ -217,17 +217,19 @@ strafes 2.9, turns 3.8, a spin 4.4, a hop down 11.1, the chair 11.6, the weave
   sole's horizontal floor frame (`rounds.floor_frame`, `rounds.CONE` in
   `within.bounds` and `wbc_rounds.c`, inscribed via `grip * COS16` in
   `grip.sloped` outside the dry envelope), circular radial cones with
-  two-tangent striding projection in `rounds.faced`/`taken`, `clipped.bounded`,
+  two-tangent striding projection (symmetric `+-pi/8` wedge in double support
+  when `fh * cos(pi/8) > mu * fy`, single tangent + second tangent after moments
+  settle otherwise) in `rounds.faced`/`taken`, `clipped.bounded`,
   `clipped.pushed`, `wbc_rounds.c` and `wbc_cone.c`, and floor-frame corner
   pyramids in `wbc._held` / `wbc_stack.c` makes single-step torques rotationally
-  invariant within 1.0e-11 N m across 0, 11.25, 22.5, 37, 45, 90, -45, -135 and
-  180 deg under saturated friction (`mu = 0.15`; within 3.0e-12, taken 9.9e-12,
-  clipped 5.0e-12 N m). Steady-walk head jerk holds 876-901 m/s^3 across 0, 45,
-  90, -45, -135 and 180 deg (1 056 at 22.5 deg; pelvis 813-954, distance
-  9.30-9.31 m), dry forward-to-reverse braking drops to 0.33 deg / 7.6 deg/s /
-  510 deg/s^2, and every scene holds (`test_scenarios` 40/40, `test_errands`
-  21/21, `test_chair_seated` 5/5, `test_wasd` 30/30, `test_wbc_core` 32/32,
-  `test_wbc` 6/6).
+  invariant within 1.1e-11 N m across 0, 11.25, 22.5, 37, 45, 90, -45, -135 and
+  180 deg under saturated friction (`mu = 0.15`; within 3.0e-12, taken 1.1e-11,
+  clipped 5.0e-12 N m). Steady-walk head jerk holds 868-940 m/s^3 across 0,
+  22.5, 45, 90, -45, -135 and 180 deg (pelvis 812-885, distance 9.28-9.31 m),
+  dry forward-to-reverse braking drops to 0.36 deg / 8.2 deg/s / 561 deg/s^2,
+  and every scene holds (`test_scenarios` 40/40, `test_errands` 21/21,
+  `test_chair_seated` 5/5, `test_wasd` 30/30, `test_ortho` 34/34,
+  `test_wbc_core` 32/32, `test_wbc` 6/6).
 - Mid-stride forward-to-reverse braking (`W -> S`, `Shift+W -> S`, dry and ice):
   previously `w_up[0]` zeroed `Ms[neck, :6]` while braced and dropped spine,
   waist and leg coupling from `tau_cv[0]`, leaving the neck nodding up to

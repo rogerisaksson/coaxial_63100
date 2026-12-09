@@ -273,7 +273,9 @@ static int taken(const wbc_step_t *p, wbc_geo_t *g, const double *restrict u0, d
     plevel12 = level[12];
     have_prev = 1;
     faced(p, g, u, at, out, to, dirs);
-    int other_new = 0;
+    const double rh = sqrt(0.5), c8 = sqrt(0.5 + 0.5 * rh), s8 = sqrt(0.5 - 0.5 * rh);
+    const int    both = (g->stance[0] > 0.0) && (g->stance[1] > 0.0);
+    int          other_new = 0;
 
     for (int i = 0; i < 12; i++)
     {
@@ -286,21 +288,46 @@ static int taken(const wbc_step_t *p, wbc_geo_t *g, const double *restrict u0, d
     {
       if (out[6 * k + 3] > 0.0)
       {
-        if (met[6 * k + 3] == 0.0 || other_new)
+        if (met[6 * k + 3] == 0.0)
         {
-          dir_r[k][0] = dirs[k][0];
-          dir_r[k][1] = dirs[k][1];
+          const double fx = u[6 * k + 3], fy = pymax(u[6 * k + 4], 0.0), fz = u[6 * k + 5];
+          const double fh = sqrt(fx * fx + fz * fz);
+
+          if (both && out[6 * k + 5] == 0.0 && fh * c8 > g->mu[k] * fy)
+          {
+            const double nx = dirs[k][0], nz = dirs[k][1];
+
+            dir_r[k][0] = nx * c8 - nz * s8;
+            dir_r[k][1] = nx * s8 + nz * c8;
+            dir_t[k][0] = nx * c8 + nz * s8;
+            dir_t[k][1] = -nx * s8 + nz * c8;
+            out[6 * k + 5] = 1.0;
+            to[6 * k + 5] = to[6 * k + 3];
+          }
+          else
+          {
+            dir_r[k][0] = dirs[k][0];
+            dir_r[k][1] = dirs[k][1];
+          }
         }
         else if (met[6 * k + 5] == 0.0 && out[6 * k + 5] == 0.0)
         {
-          const double cross = fabs(dir_r[k][0] * dirs[k][1] - dir_r[k][1] * dirs[k][0]);
-
-          if (cross > 1e-4)
+          if (other_new)
           {
-            dir_t[k][0] = dirs[k][0];
-            dir_t[k][1] = dirs[k][1];
-            out[6 * k + 5] = 1.0;
-            to[6 * k + 5] = to[6 * k + 3];
+            dir_r[k][0] = dirs[k][0];
+            dir_r[k][1] = dirs[k][1];
+          }
+          else
+          {
+            const double cross = fabs(dir_r[k][0] * dirs[k][1] - dir_r[k][1] * dirs[k][0]);
+
+            if (cross > 1e-4)
+            {
+              dir_t[k][0] = dirs[k][0];
+              dir_t[k][1] = dirs[k][1];
+              out[6 * k + 5] = 1.0;
+              to[6 * k + 5] = to[6 * k + 3];
+            }
           }
         }
       }
