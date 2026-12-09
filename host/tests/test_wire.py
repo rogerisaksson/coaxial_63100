@@ -337,11 +337,13 @@ def test_the_bench_conformance_holds(report, rig):
 
 def test_commissioning_span_and_flywheel(report, _rig):
     """gain_mismatch preserves front-end gain_ppm span and flux() recovers lambda on a flywheel."""
+    from coaxial.comm.hostclock import Told
     from coaxial.control.commission import Commissioning
     from coaxial.simulated import SimulatedDrive
     from machine.rig.modes import SIMULATED
 
     sim = Coaxial63100(execution_mode=SIMULATED, power_afe=True).open()
+    sim.board.host_clock = Told(sim.board.drive.paced)
     try:
         c = Commissioning(sim, arm=dict(bypass_sto=True, ignore_interlock=True))
         cal = sim.board.calibration
