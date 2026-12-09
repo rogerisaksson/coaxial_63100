@@ -305,6 +305,24 @@ def test_nostromo_3d_reticle_overlays(report):
                  g_fast != g_still and len(g_fast) == len(g_still),
                  f'still={len(g_still)} fast={len(g_fast)}')
 
+    # Temporal 2-frame CRT phosphor decay + extra speed/turn smear on floor and scenery.
+    from coaxial.graphics import scenery
+    floor0 = scenery.ground(m, fine, centre)
+    sc0 = scenery.props(m, fine, centre, 2, False, grounds)
+    m_pan = shapes.view(cam_yaw + 4.0, 8.0)
+    floor1 = scenery.ground(m_pan, fine, centre)
+    sc1 = scenery.props(m_pan, fine, centre, 2, False, grounds)
+    still_pose = dict(pose, vel=(0.0, 0.0, 0.0))
+    reticle._MOTION['t'] = None
+    f_still, sm_still = reticle.motion_smear(floor0, sc0, still_pose, m, cam_yaw, 1.0, gate=2)
+    f_decay, sm_decay = reticle.motion_smear(floor1, sc1, still_pose, m_pan, cam_yaw + 4.0, 1.033, gate=2)
+    fast_pose = dict(pose, vel=(14.0 * fx, 0.0, 14.0 * fz))
+    f_fast, sm_fast = reticle.motion_smear(floor0, sc0, fast_pose, m, cam_yaw, 1.066, gate=2)
+    report.check('motion_smear produces temporal CRT phosphor decay on motion and extra speed smear',
+                 not sm_still and (f_still == floor0).all() and bool(sm_decay) and len(sm_fast) >= 2
+                 and (f_decay > floor1).any() and (f_fast > floor0).any(),
+                 f'still={len(sm_still)} decay={len(sm_decay)} fast={len(sm_fast)}')
+
     # Verify 6-tuple gate specs (size + height) work cleanly without unpacking errors.
     class _TallField:
         GATES = ((gx, gy, gz, heading, 3.0, 2.2),)

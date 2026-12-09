@@ -421,11 +421,13 @@ def render_craft(pose, rotors, width, height, yaw, pitch, reach, sight, base_rea
                        props=own)
     scenery_props = (scenery.props(m, fine, centre, gate, line_) if course_mod is None
                      else scenery.props(m, fine, centre, gate, line_, course_mod))
+    floor, smear_props = reticle.motion_smear(
+        scenery.ground(m, fine, centre), scenery_props, pose, m, yaw, clock, gate)
     ret_back, ret_front, merged_inset = reticle.overlays(
         pose, m, fine, centre, width, height, reach, gate=gate, field=course_mod,
         wind=wind, clock=clock, inset=inset)
-    return braille(depth, rgb, scenery.ground(m, fine, centre), width, height, colour, merged_inset,
-                   props=ret_back + scenery_props + ret_front + own)
+    return braille(depth, rgb, floor, width, height, colour, merged_inset,
+                   props=ret_back + smear_props + scenery_props + ret_front + own)
 
 
 def render(pose, rotors, width, height, yaw=30.0, pitch=18.0, reach=REACH, centre=None,
