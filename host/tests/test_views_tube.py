@@ -305,25 +305,47 @@ def test_nostromo_3d_reticle_overlays(report):
                  g_fast != g_still and len(g_fast) == len(g_still),
                  f'still={len(g_still)} fast={len(g_fast)}')
 
-    # 2-frame CRT phosphor craft afterglow on fast stunts/moves + sparse high-speed scenery echo.
+    # 3-frame CRT phosphor craft afterglow + 2-frame scenery motion blur + sparse foreground floor echo.
     from coaxial.graphics import scenery
     from coaxial.model.blocks import numpy as np
+    fl0 = scenery.ground(m, fine, centre)
     sc0 = scenery.props(m, fine, centre, 2, False, grounds)
     m_pan = shapes.view(cam_yaw + 4.0, 8.0)
+    fl1 = scenery.ground(m_pan, fine, centre)
     sc1 = scenery.props(m_pan, fine, centre, 2, False, grounds)
     d_a = np.zeros((int(fine['height']), int(fine['width'])), float)
     d_b = np.zeros_like(d_a)
-    d_a[30:42, 40:56] = 1.0
-    d_b[30:42, 62:78] = 1.0
+    d_c = np.zeros_like(d_a)
+    d_d = np.zeros_like(d_a)
+    d_a[30:42, 32:48] = 1.0
+    d_b[30:42, 54:70] = 1.0
+    d_c[30:42, 76:92] = 1.0
+    d_d[30:42, 98:114] = 1.0
     still_pose = dict(pose, vel=(0.0, 0.0, 0.0))
     stunt_pose = dict(pose, vel=(11.0 * fx, 1.5, 11.0 * fz),
                       turn=((0.0, -1.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0)))
     reticle._MOTION['t'] = None
-    sm_still = reticle.motion_smear(d_a, sc0, still_pose, cam_yaw, 1.0, gate=2)
-    sm_stunt = reticle.motion_smear(d_b, sc1, stunt_pose, cam_yaw + 4.0, 1.033, gate=2)
-    report.check('motion_smear produces craft stunt phosphor afterglow and high-speed scenery echo',
-                 not sm_still and len(sm_stunt) >= 2,
-                 f'still={len(sm_still)} stunt={len(sm_stunt)}')
+    sm_still = reticle.motion_smear(d_a, fl0, sc0, still_pose, cam_yaw, 1.0, gate=2, m=m, cam=fine, centre=centre)
+    sm_stunt1 = reticle.motion_smear(d_b, fl1, sc1, stunt_pose, cam_yaw + 4.0, 1.033, gate=2, m=m_pan, cam=fine, centre=centre)
+    sm_stunt2 = reticle.motion_smear(d_c, fl0, sc0, stunt_pose, cam_yaw + 8.0, 1.066, gate=2, m=m, cam=fine, centre=centre)
+    sm_stunt3 = reticle.motion_smear(d_d, fl1, sc1, stunt_pose, cam_yaw + 12.0, 1.099, gate=2, m=m_pan, cam=fine, centre=centre)
+    report.check('motion_smear produces 3-frame craft phosphor echo and scenery/floor motion blur',
+                 not sm_still and len(sm_stunt1) >= 2 and len(sm_stunt2) >= 3 and len(sm_stunt3) >= 4,
+                 f'still={len(sm_still)} s1={len(sm_stunt1)} s2={len(sm_stunt2)} s3={len(sm_stunt3)}')
+
+    # Chase-camera wake compensation: even when craft stays at identical screen pixels while advancing in 3D,
+    # projecting prior world `at` into the moved camera pulls the phosphor wake cleanly behind the craft.
+    at_next = (at[0] + 0.5 * fx, at[1], at[2] + 0.5 * fz)
+    cen_next = (centre[0] + 0.5 * fx, centre[1], centre[2] + 0.5 * fz)
+    chase0 = dict(pose, at=at, vel=(10.0 * fx, 0.0, 10.0 * fz))
+    chase1 = dict(pose, at=at_next, vel=(10.0 * fx, 0.0, 10.0 * fz))
+    empty_fl = np.zeros_like(fl0)
+    reticle._MOTION['t'] = None
+    reticle.motion_smear(d_a, empty_fl, (), chase0, cam_yaw, 2.0, gate=2, m=m, cam=fine, centre=centre)
+    sm_chase = reticle.motion_smear(d_a, empty_fl, (), chase1, cam_yaw, 2.033, gate=2, m=m, cam=fine, centre=cen_next)
+    report.check('motion_smear emits camera-compensated craft wake during steady chase flight',
+                 len(sm_chase) >= 1 and int(sm_chase[-1][0].sum()) > 0,
+                 f'chase_layers={len(sm_chase)}')
 
     # Verify 6-tuple gate specs (size + height) work cleanly without unpacking errors.
     class _TallField:
