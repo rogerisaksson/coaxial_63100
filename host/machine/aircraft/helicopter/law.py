@@ -7,7 +7,7 @@ from machine.aircraft.helicopter.airframe import (ATT_KD, ATT_KP, BODY_CDA, GOV_
                                          RHO, ROLL_KD, ROLL_KP, STUNT_BOOST, STUNT_YAW_RAD_S,
                                          TAIL_GOV_RAD_S, TAIL_M, TAIL_RATIO, TICTOC_HZ, TICTOC_RAD,
                                          YAW_KD, YAW_KP, _rotor_drag, _rotor_inflow)
-from machine.aircraft.helicopter.kit import (Answer, _course_rate, _dive_vertical, _gov_speed, _mat_mul,
+from machine.aircraft.helicopter.kit import (SO3, Answer, _course_rate, _dive_vertical, _gov_speed, _mat_mul,
                                     _plan_hold, _rot_x, _smooth_target, _so3_torques, _step_hold,
                                     _stunt_step, _turn_heading)
 from machine.aircraft.helicopter.observer import observe
@@ -29,7 +29,8 @@ class Core:
 
     def _target_attitude(self, row, state, turn, yaw, rate, acc_des, ay_use, dt):
         flips, rolls, nose_val = float(row.get('flip', 0.0)), float(row.get('roll', 0.0)), float(row.get('nose', 1.0))
-        tictoc, inv = (TICTOC_RAD if nose_val <= -1.5 else 0.0), (1.0 if -1.5 < nose_val <= -0.5 else 0.0)
+        tictoc = TICTOC_RAD if nose_val <= SO3['nose_tictoc'] else 0.0
+        inv = 1.0 if SO3['nose_tictoc'] < nose_val <= SO3['nose_inv'] else 0.0
         ax_des, ay_des, az_des = acc_des
         stunt = abs(flips) > 1e-6 or abs(rolls) > 1e-6 or abs(tictoc) > 1e-6
         if stunt:
@@ -101,7 +102,7 @@ class Core:
         w_t_cur = max(IDLE_RAD_S, float(sp[1]) if limits and sp[1] > 1.0 else w_t_ask)
         tail_p = max(-1.0, min(1.0, f_tail_des / (K_TAIL * w_t_cur * w_t_cur)))
         controls = (coll, cyc_p, cyc_r, tail_p)
-        bound = int(abs(coll) >= 0.999) | (int(abs(tail_p) >= 0.999) << 1)
+        bound = int(abs(coll) >= SO3['sat_bound']) | (int(abs(tail_p) >= SO3['sat_bound']) << 1)
         return ((w_ask, w_t_ask), controls,
                 (K_THRUST * w_cur * w_cur * coll, K_TAIL * w_t_cur * w_t_cur * tail_p), bound)
 
@@ -119,7 +120,7 @@ class Core:
         if r_des is None:
             self.flip_ang = self.roll_ang = self.piro_ang = self.tic_phase = 0.0
             self.r_prev, self.up_filt, self.w_ff = None, None, (0.0, 0.0, 0.0)
-            w_ask, w_t_ask = (GOV_RAD_S, TAIL_GOV_RAD_S) if row['height'] > -0.1 else (IDLE_RAD_S, IDLE_RAD_S)
+            w_ask, w_t_ask = (GOV_RAD_S, TAIL_GOV_RAD_S) if row['height'] > SO3['stop_row_m'] else (IDLE_RAD_S, IDLE_RAD_S)
             if limits:
                 w_ask, w_t_ask = min(limits[0], w_ask), min(limits[1], w_t_ask)
             self.Controls, law['held'] = (w_ask, w_t_ask, 0.0, 0.0, 0.0, 0.0), False

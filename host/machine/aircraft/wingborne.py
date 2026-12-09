@@ -25,8 +25,8 @@ from machine.aircraft.aerobatics import ease
 from machine.body.figure import cross
 from machine.aircraft.helicopter.kit import _aero_lib, _mat_mul, _rot_x, _rot_y, _so3_error
 
-_d3, _d4, _d6, _d8, _d9 = (
-    ctypes.c_double * 3, ctypes.c_double * 4, ctypes.c_double * 6, ctypes.c_double * 8, ctypes.c_double * 9)
+_d3, _d6, _d8, _d9, _d21 = (
+    ctypes.c_double * 3, ctypes.c_double * 6, ctypes.c_double * 8, ctypes.c_double * 9, ctypes.c_double * 21)
 _R_BUF, _TO_BUF, _OUT_R = _d9(), _d9(), _d9()
 _WB = aircraft_compile.part('wingborne')
 
@@ -80,9 +80,15 @@ class Wing:
         self.side = side_area
         #: The speed the wing bears the weight at ALPHA_RAD, m/s.
         self.rotate = math.sqrt(2.0 * mass * gravity / (rho * area * cl_alpha * ALPHA_RAD))
-        self._w_lift = _d4(rho, side_area, area, cl_alpha)
+        self._w_lift = _d8(rho, side_area, area, cl_alpha, STALL_RAD, STALL_BLEND, CD_LIFT, _WB['fd_step'])
         self._w_mom = _d6(self.q, tail_arm, stab_area, area, span, fin_area)
-        self._w_plane = _d8(self.q, area, mass, cl_alpha, rho, side_area, gravity, self.rotate)
+        self._w_plane = _d21(
+            self.q, area, mass, cl_alpha, rho, side_area, gravity, self.rotate,
+            STALL_RAD, STALL_BLEND, CD_LIFT, ALPHA_MAX,
+            _WB['plane_back_boost'], _WB['plane_roll_kh_x'],
+            _WB['plane_post_start'], _WB['plane_post_span'],
+            _WB['plane_roll_kpitch_base'], _WB['plane_roll_kpitch_ka'],
+            _WB['plane_roll_klat_w'], _WB['plane_roll_klat_side'], float(_WB['plane_bisect_iters']))
         self._u, self._turn, self._spin, self._out3, self._out9 = _d3(), _d9(), _d3(), _d3(), _d9()
         self._acc, self._want = _d3(), _d3()
 
@@ -139,9 +145,10 @@ class Wing:
             self._turn[:] = (t0[0], t0[1], t0[2], t1[0], t1[1], t1[2], t2[0], t2[1], t2[2])
             lib.aeh_wing_jacobian(self._w_lift, self._u, self._turn, self.mass, self._out9)
             return self._out9
-        ends = [[self.lift([u[k] + d * (k == b) for k in range(3)], turn) for d in (0.1, -0.1)]
+        h_fd = _WB['fd_step']
+        ends = [[self.lift([u[k] + d * (k == b) for k in range(3)], turn) for d in (h_fd, -h_fd)]
                 for b in range(3)]
-        return [[(ends[b][1][a] - ends[b][0][a]) / (0.2 * self.mass) for b in range(3)]
+        return [[(ends[b][1][a] - ends[b][0][a]) / (2.0 * h_fd * self.mass) for b in range(3)]
                 for a in range(3)]
 
     def trimmed(self, tau, u, turn, spin):
@@ -225,8 +232,8 @@ def run(wing, core, v_fwd, h, yaw, rate, up=math.inf):
     r_des = _mat_mul(_rot_y(yaw), _rot_x(pitch))
     core.r_prev, core.w_ff = r_des, (0.0, rate, 0.0)
     g = wing.gravity
-    f_run = wing.mass * max(0.20 * g, min(RUN_G * g, 2.5 * (CLIMB_V * wing.rotate - v_fwd)
-                                           + g * math.sin(0.5 * math.pi - pitch)))
+    f_run = wing.mass * max(_WB['run_min_g'] * g, min(RUN_G * g, _WB['run_kp'] * (CLIMB_V * wing.rotate - v_fwd)
+                                                      + g * math.sin(0.5 * math.pi - pitch)))
     return r_des, (0.0, rate, 0.0), f_run
 
 
@@ -244,13 +251,19 @@ def flare(wing, v_fwd, h, v, yaw, rate, r11, lat_err=0.0):
     # to the nose where it is the wing's own, the plane touched at 0.64 m/s at 7-10 deg.
     q_fl = wing.q * wing.area * max(1.0, v_fwd * v_fwd)
     sink = max(TOUCH_M_S, h / FLARE_S)
-    a_fl = min(HARRIER_RAD, max(0.0, m * max(0.0, g - 6.0 * (sink + v)) / q_fl + math.atan2(v, max(1.0, v_fwd))))
+    a_fl = min(HARRIER_RAD, max(0.0, m * max(0.0, g - _WB['flare_sink_kp'] * (sink + v)) / q_fl
+                                + math.atan2(v, max(1.0, v_fwd))))
     rolled = PITCH_REST + (0.5 * math.pi - PITCH_REST) * ease((v_fwd / wing.rotate - TAIL_UP) / RUN_EASE)
-    air = ease((h - 0.02) / 0.02) * ease((v_fwd - 1.5) / 1.0)
-    bank = max(-0.15, min(0.15, 0.08 * lat_err)) * ease((h - 0.04) / 0.08) * ease((v_fwd - 2.0) / 1.5)
+    air = (ease((h - _WB['flare_air_h']) / _WB['flare_air_h_span'])
+           * ease((v_fwd - _WB['flare_air_v']) / _WB['flare_air_v_span']))
+    bmax = _WB['flare_bank_max']
+    bank = (max(-bmax, min(bmax, _WB['flare_bank_kp'] * lat_err))
+            * ease((h - _WB['flare_bank_h']) / _WB['flare_bank_h_span'])
+            * ease((v_fwd - _WB['flare_bank_v']) / _WB['flare_bank_v_span']))
     r0 = _mat_mul(_rot_y(yaw), _rot_x(rolled + air * (0.5 * math.pi - a_fl - rolled)))
     r_des = _mat_mul(r0, _rot_y(bank)) if bank != 0.0 else r0
-    f_des = m * max(0.0, g - 3.0 * (0.4 + v)) * r11 if v_fwd <= 2.0 and r11 > 0.4 and h > 0.04 else 0.0
+    f_des = (m * max(0.0, g - _WB['flare_idle_kp'] * (_WB['flare_idle_sink'] + v)) * r11
+             if v_fwd <= _WB['flare_idle_v'] and r11 > _WB['flare_idle_r11'] and h > _WB['flare_idle_h'] else 0.0)
     return r_des, (0.0, rate, 0.0), f_des
 
 
@@ -304,10 +317,10 @@ def plane(wing, turn, acc, u, w, want_up, knife=0.0, roll=0.0):
     if under < 0.0:
         d, sign, need = back, -1.0, -under
     else:
-        d = [perp[a] + max(0.0, 3.0 - size) * back[a] for a in range(3)]
+        d = [perp[a] + max(0.0, _WB['plane_back_boost'] - size) * back[a] for a in range(3)]
         n = math.sqrt((d[0] * d[0] + d[1] * d[1]) + d[2] * d[2]) or 1.0
         d, sign, need = [x / n for x in d], 1.0, size
-    kh = max(ka, min(1.0, abs(roll) * 4.0))
+    kh = max(ka, min(1.0, abs(roll) * _WB['plane_roll_kh_x']))
     d = [(1.0 - kh) * d[a] + kh * upp[a] for a in range(3)]
     n = math.sqrt((d[0] * d[0] + d[1] * d[1]) + d[2] * d[2]) or 1.0
     d = [x / n for x in d]
@@ -317,7 +330,7 @@ def plane(wing, turn, acc, u, w, want_up, knife=0.0, roll=0.0):
     sign_w = 1.0 if kh > 0.5 else sign
     hi = ALPHA_MAX
     lo = 0.0
-    for _ in range(10):
+    for _ in range(int(_WB['plane_bisect_iters'])):
         mid = 0.5 * (lo + hi)
         flat = min(1.0, max(0.0, (mid - STALL_RAD) / STALL_BLEND))
         c_lin = wing.cl_alpha * mid
@@ -332,14 +345,16 @@ def plane(wing, turn, acc, u, w, want_up, knife=0.0, roll=0.0):
     a_pre = 0.5 * (lo + hi)
     if sign_w > 0.0:
         a_post = math.atan2(need_w, al_pos + 2.0 * k_w / wing.cl_alpha)
-        s_st = ease((need_w / max(k_w * ALPHA_MAX, 1e-9) - 0.90) / 0.20)
+        s_st = ease((need_w / max(k_w * ALPHA_MAX, 1e-9) - _WB['plane_post_start']) / _WB['plane_post_span'])
         a_pre += s_st * max(0.0, a_post - a_pre)
     alpha = sign_w * a_pre
     k_side = wing.rho * wing.side * fast * fast / wing.mass + al_pos
     a_knife = math.atan2(up_ask, k_side)
-    k_pitch = (0.28 + 0.22 * ka) * kh if abs(roll) > 1e-6 else ka
+    k_pitch = ((_WB['plane_roll_kpitch_base'] + _WB['plane_roll_kpitch_ka'] * ka) * kh
+               if abs(roll) > 1e-6 else ka)
     alpha += k_pitch * (a_knife - alpha)
-    k_lat = 0.35 * k_w + 0.65 * k_side if abs(roll) > 1e-6 else k_w
+    k_lat = (_WB['plane_roll_klat_w'] * k_w + _WB['plane_roll_klat_side'] * k_side
+             if abs(roll) > 1e-6 else k_w)
     a_cross = min(ALPHA_MAX, across_n / max(k_lat, 1e-9)) / (across_n or 1.0)
     # Asked to slow, a propeller pulling one way, the plane pulls up: its speed goes into height until
     # the hover's law has it; coasting on it ran 45 m into a tree.
@@ -363,6 +378,8 @@ def lined(runway, heading, vel, at, h, rotate):
     way = math.copysign(1.0, heading[0] * math.cos(runway) + heading[1] * math.sin(runway)) if heading else 1.0
     rc, rs = way * math.cos(runway), way * math.sin(runway)
     v_al = rs * vel[0] + rc * vel[2]
-    crab = math.atan2(rc * (vel[0] + 2.0 * at[0]) - rs * (vel[2] + 2.0 * at[2]), max(rotate, v_al))
-    on = max(min(1.0, max(0.0, 10.0 * (h - 0.1))), ease((v_al - 1.0) / 2.0))
+    kp = _WB['lined_pos_kp']
+    crab = math.atan2(rc * (vel[0] + kp * at[0]) - rs * (vel[2] + kp * at[2]), max(rotate, v_al))
+    on = max(min(1.0, max(0.0, _WB['lined_h_slope'] * (h - _WB['lined_h']))),
+             ease((v_al - _WB['lined_v']) / _WB['lined_v_span']))
     return runway + 0.5 * math.pi * (1.0 - way) - crab * on

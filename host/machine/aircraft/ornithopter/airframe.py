@@ -51,13 +51,16 @@ GEAR_RATIO, BEAT_PULSE = _FW['gear_ratio'], _FW['beat_pulse']
 PULL_MAX = (GOV_RAD_S * STUNT_BOOST) ** 2 * K_THRUST / MASS_KG
 
 
+_SO3 = aircraft_compile.part('so3')
+
+
 def drive_loads(controls, _share=1.0):
     """External load scales `(scale_fore, scale_aft)` on the FORE and AFT 63100 wing drives."""
     stroke, pitch_t, roll_d, yaw_t = controls
     return (min(_DL['main_ceiling'], _DL['main_base'] + _DL['main_collective'] * (
                 stroke * stroke + _DL['main_cyclic'] * (pitch_t * pitch_t + roll_d * roll_d))),
             min(_DL['tail_ceiling'], _DL['tail_base'] + _DL['main_collective'] * (
-                0.85 * stroke * stroke + 0.5 * _DL['tail_pitch'] * yaw_t * yaw_t)))
+                _SO3['orni_tail_stroke_w'] * stroke * stroke + 0.5 * _DL['tail_pitch'] * yaw_t * yaw_t)))
 
 
 def wing_kinematics(controls, speeds):
@@ -66,8 +69,10 @@ def wing_kinematics(controls, speeds):
     w_mean = 0.5 * (float(speeds[0]) + float(speeds[1]))
     beat_hz = w_mean / (math.tau * GEAR_RATIO)
     stroke_deg = stroke * STROKE_DEG
-    folded = max(0.0, min(1.0, -stroke - 0.10)) if stroke < -0.10 else (
-        INFLOW_FLOOR if w_mean < 0.625 * IDLE_RAD_S else 0.12 * abs(pitch_t))
+    fold_s = _SO3['orni_fold_stroke']
+    folded = max(0.0, min(1.0, -stroke - fold_s)) if stroke < -fold_s else (
+        INFLOW_FLOOR if w_mean < _SO3['orni_fold_idle_share'] * IDLE_RAD_S
+        else _SO3['orni_fold_pitch_share'] * abs(pitch_t))
     return beat_hz, stroke_deg, folded * FOLD_DEG
 
 

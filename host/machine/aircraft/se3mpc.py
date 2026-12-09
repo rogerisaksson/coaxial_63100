@@ -23,10 +23,13 @@ K_FLOOR, C_FLOOR, TOUCH_M = _MPC['k_floor'], _MPC['c_floor'], _MPC['touch_m']
 #: The model's constants and cost weights in mppi.h's enum order.
 CONSTS = ('m', 'g', 'kt', 'kp', 'kr', 'ky', 'kd', 'rho', 'area', 'cla', 'span', 'stab', 'fin', 'arm', 'wq',
           'stall', 'blend', 'cdl', 'j0', 'pitch', 'r', 'cla_a', 'cda', 'area_a', 'cd0', 'cdi', 'share',
-          'ix', 'iy', 'iz', 'kf', 'cf', 'side', 'adisc', 'pb', 'pl', 'ps', 'ifloor', 'wfloor', 'touch', 'skim')
+          'ix', 'iy', 'iz', 'kf', 'cf', 'side', 'adisc', 'pb', 'pl', 'ps', 'ifloor', 'wfloor', 'touch', 'skim',
+          'inflow_gain', 'cle_gain', 'slip_reg_sq', 'reserve_lim')
 WEIGHTS = ('x', 'y', 'z', 'speed', 'belly', 'nose', 'spin', 'reserve', 'touch', 'crash', 'ease', 'thrust', 'skim')
 #: The tail's lowest point a row's `skim` asks, m over the floor (`crafts.toml`).
 SKIM_M = _MPC['skim_m']
+#: Numerical sentinels mirrored from `mppi.h` (`MPPI_*`).
+POS_SLOPE, V2_EPS, SP_EPS, LOW_INIT, COST_CAP = 1e12, 1e-6, 1e-12, 1e3, 1e18
 #: A step's reference, mppi.h's MR_*: where each part starts in a row of REF.
 PLACE, SPEED, BELLY, NOSE, W_BELLY, W_NOSE, SKIM, W_SKIM, W_HEIGHT, REF = 0, 3, 6, 9, 12, 13, 14, 15, 16, 17
 
@@ -70,7 +73,7 @@ def constants(craft):
     kf = float(round(kf_raw, -1))
     _, cf_raw = contacts.penalty(m_c, g_c, m_c * g_c / kf, zeta, 0.0, pts)
     cf = float(round(cf_raw))
-    touch = round(contacts.touch(m_c, g_c, kf, 2.5), 2)
+    touch = round(contacts.touch(m_c, g_c, kf, _MPC['touch_g']), 2)
     return dict(m=craft.MASS_KG, g=craft.GRAVITY, kt=craft.K_THRUST, kp=craft.K_PITCH_Q, kr=craft.K_ROLL_Q,
                 ky=craft.K_YAW, kd=craft.K_DRAG, rho=w.rho, area=w.area, cla=w.cl_alpha, span=w.span,
                 stab=w.stab, fin=w.fin, arm=w.arm, wq=w.q, stall=wingborne.STALL_RAD,
@@ -79,7 +82,9 @@ def constants(craft):
                 cd0=craft.CD0, cdi=craft.CD_INDUCED, share=craft.PROPWASH_SHARE, ix=ix, iy=iy, iz=iz,
                 kf=kf, cf=cf, side=w.side, adisc=craft.A_DISC, pb=craft.PROP_BASE,
                 pl=craft.PROP_LOAD, ps=craft.PROP_SURF, ifloor=craft.INFLOW_FLOOR,
-                wfloor=craft.WAKE_FLOOR_M_S, touch=touch, skim=getattr(craft, 'TOUCH_M', SKIM_M))
+                wfloor=craft.WAKE_FLOOR_M_S, touch=touch, skim=getattr(craft, 'TOUCH_M', SKIM_M),
+                inflow_gain=_MPC['inflow_gain'], cle_gain=_MPC['cle_gain'],
+                slip_reg_sq=_MPC['slip_reg_sq'], reserve_lim=_MPC['reserve_lim'])
 
 
 def points(craft):
@@ -90,7 +95,8 @@ def points(craft):
     r, z = craft.PROP_R, craft.PROP_Z
     tail = [tuple(p) + (0.0, craft.TAIL_MU) for p in craft.FORM['tail']]
     wheels = [(x_sc * sx, by, bz, craft.FOOT_M, craft.ROLL_MU) for sx in (-craft.SKID_X, craft.SKID_X)
-              for by, bz, x_sc in ((craft.STRUT_Z[0], craft.GEAR_TAIL_Z, 0.45), (craft.STRUT_Z[1], craft.GEAR_MAIN_Z, 1.0))]
+              for by, bz, x_sc in ((craft.STRUT_Z[0], craft.GEAR_TAIL_Z, _MPC['tailwheel_x_share']),
+                                   (craft.STRUT_Z[1], craft.GEAR_MAIN_Z, 1.0))]
     rest = [tuple(p) for p in craft.FORM['tips']] + [(r, z, 0.0), (-r, z, 0.0), (0.0, z, r), (0.0, z, -r)]
     return np.array(tail + wheels, float), len(tail), np.array(rest, float)
 
@@ -116,8 +122,8 @@ class Batch:
         self.inertia = xp.asarray(craft.INERTIA, dtype=xp.float64)
 
     def pos(self, x):
-        """mppi_plane.c's POS: 1 over 0, 0 at or under it, a ramp below 1e-12."""
-        return self.xp.minimum(1.0, self.xp.maximum(0.0, x * 1e12))
+        """mppi_plane.c's POS: 1 over 0, 0 at or under it, a ramp below 1 / POS_SLOPE."""
+        return self.xp.minimum(1.0, self.xp.maximum(0.0, x * POS_SLOPE))
 
     def forces(self, v, r, w, u, w_p, w_v, wind):
         """(force (K, 3) world, torque (K, 3) body) of states (v, r, w) under controls `u` (K, 4)."""
@@ -128,22 +134,23 @@ class Batch:
         along, speed = (air * nose).sum(1), xp.sqrt((air * air).sum(1))
         vh = xp.hypot(air[:, 0], air[:, 2])
         j = xp.maximum(0.0, 1.0 - along / (k['j0'] * max(1.0, k['pitch'] * abs(w_p) / math.tau)))
-        share = j * (1.0 + 0.04 * k['cla_a'] * xp.minimum(k['ifloor'], vh / max(w_p * k['r'], k['wfloor'])))
+        share = j * (1.0 + k['inflow_gain'] * k['cla_a']
+                     * xp.minimum(k['ifloor'], vh / max(w_p * k['r'], k['wfloor'])))
         lift = k['kt'] * w_p * w_p * share
         uy, uz = xp.maximum(0.0, along), (air * belly).sum(1)
         v2 = uy * uy + uz * uz
-        on = self.pos(uy) * self.pos(v2 - 1e-6)
+        on = self.pos(uy) * self.pos(v2 - V2_EPS)
         alpha = xp.arctan2(uz, on * uy + (1.0 - on))
         flat = xp.clip((xp.abs(alpha) - k['stall']) / k['blend'], 0.0, 1.0)
         sa, ca, c_lin = xp.sin(alpha), xp.cos(alpha), k['cla'] * alpha
         c_l = (1.0 - flat) * c_lin + flat * 2.0 * sa * ca
         c_d = (1.0 - flat) * k['cdl'] * c_lin * c_lin + flat * 2.0 * sa * sa
         q = on * 0.5 * k['rho'] * k['area'] * v2
-        sp = xp.sqrt(xp.maximum(v2, 1e-12))[:, None]
+        sp = xp.sqrt(xp.maximum(v2, SP_EPS))[:, None]
         dirn, up = (uy[:, None] * nose + uz[:, None] * belly) / sp, (uz[:, None] * nose - uy[:, None] * belly) / sp
         ux = (air * span).sum(1)
         slip = -k['rho'] * k['side'] * speed * ux
-        cl_eff = 0.12 * k['cla_a'] * k['share'] * xp.hypot(elev, ail)
+        cl_eff = k['cle_gain'] * k['cla_a'] * k['share'] * xp.hypot(elev, ail)
         cda = k['cda'] + k['area_a'] * (k['cd0'] + k['cdi'] * cl_eff * cl_eff)
         drag = (0.5 * k['rho'] * cda * speed)[:, None] * air
         force = (lift[:, None] * nose + (q * c_l)[:, None] * up - (q * c_d)[:, None] * dirn
@@ -167,7 +174,7 @@ class Batch:
         n = self.pos(pen) * xp.maximum(0.0, k['kf'] * pen - k['cf'] * vp[:, :, 1])
         slip = vp.copy()
         slip[:, :, 1] = 0.0
-        f = -(contacts[:, 4] * n)[:, :, None] * slip / xp.sqrt((slip * slip).sum(2) + 0.01)[:, :, None]
+        f = -(contacts[:, 4] * n)[:, :, None] * slip / xp.sqrt((slip * slip).sum(2) + k['slip_reg_sq'])[:, :, None]
         f[:, :, 1] += n
         return f.sum(1), xp.einsum('kji,kj->ki', r, xp.cross(arm, f).sum(1))
 
@@ -179,7 +186,7 @@ class Batch:
         v1 = v + dt * (force + ff) / self.k['m']
         w1 = w + dt * (torque + ft - xp.cross(w, self.inertia * w)) / self.inertia
         th = xp.sqrt((w1 * w1).sum(1)) * dt
-        e = w1 * dt / xp.maximum(th, 1e-12)[:, None]
+        e = w1 * dt / xp.maximum(th, SP_EPS)[:, None]
         kx = xp.zeros(r.shape)
         kx[:, 0, 1], kx[:, 0, 2], kx[:, 1, 2] = -e[:, 2], e[:, 1], -e[:, 0]
         kx[:, 1, 0], kx[:, 2, 0], kx[:, 2, 1] = e[:, 2], -e[:, 1], e[:, 0]
@@ -199,12 +206,13 @@ class Mppi:
     #: The cost's weights in mppi.h's order, solved by Bryson's rule (`aircraft.compile.part('mpc')`).
     W = {n: float(_MPC['weights'][n]) for n in WEIGHTS}
 
-    def __init__(self, craft, k=None, h=32, dt=None, sigma=(0.05, 0.15, 0.15, 0.15), share=0.1, ar=0.85,
-                 xp=None, seed=0):
+    def __init__(self, craft, k=None, h=_MPC['horizon'], dt=None, sigma=_MPC['sigma'],
+                 share=_MPC['share'], ar=_MPC['ar'], xp=None, seed=0):
         dt = float(_MPC['dt_s']) if dt is None else dt
         self.xp = xp = backend() if xp is None else xp
         card = xp.__name__ != 'numpy'
-        self.k, self.h, self.dt, self.share, self.ar = k or (4096 if card else 512), h, dt, share, ar
+        self.k = k or (_MPC['gpu_rollouts'] if card else _MPC['cpu_rollouts'])
+        self.h, self.dt, self.share, self.ar = h, dt, share, ar
         self.sigma = xp.asarray(sigma, dtype=xp.float64)
         self.lo, self.hi = xp.asarray([0.0, -1.0, -1.0, -1.0]), xp.asarray([1.0, 1.0, 1.0, 1.0])
         self.nominal = xp.zeros((h, 4))
@@ -248,7 +256,8 @@ class Mppi:
                 self.dt, w_p, w_v, np.asarray(wind, float)]
         if xp is not np:
             cost = xp.zeros(k)
-            self.run(((k + 127) // 128,), (128,), tuple(
+            blk = int(_MPC['cuda_block'])
+            self.run(((k + blk - 1) // blk,), (blk,), tuple(
                 np.int32(a) if isinstance(a, int) else np.float64(a) if isinstance(a, float)
                 else xp.ascontiguousarray(xp.asarray(a, dtype=xp.float64)) for a in args) + (cost,))
             return cost
@@ -273,15 +282,15 @@ class Mppi:
             cost += W['belly'] * s[W_BELLY] * (1.0 - (r[:, :, 2] * s[BELLY:BELLY + 3]).sum(1))
             cost += W['nose'] * s[W_NOSE] * (1.0 - (r[:, :, 1] * s[NOSE:NOSE + 3]).sum(1))
             cost += W['spin'] * (w * w).sum(1)
-            cost += W['reserve'] * (xp.maximum(0.0, xp.abs(u[:, t, 1:]) - 0.5) ** 2).sum(1)
+            cost += W['reserve'] * (xp.maximum(0.0, xp.abs(u[:, t, 1:]) - self.model.k['reserve_lim']) ** 2).sum(1)
             ys = p[:, 1, None] + xp.einsum('kj,nj->kn', r[:, 1, :], c[:, :3]) - c[:, 3]
             cost += W['touch'] * (xp.maximum(0.0, -self.model.k['touch'] - ys) ** 2).sum(1)
-            cost += W['skim'] * s[W_SKIM] * (xp.minimum(1e3, ys[:, :ns].min(1)) - s[SKIM]) ** 2
+            cost += W['skim'] * s[W_SKIM] * (xp.minimum(LOW_INIT, ys[:, :ns].min(1)) - s[SKIM]) ** 2
             ys = p[:, 1, None] + xp.einsum('kj,nj->kn', r[:, 1, :], self.rest)
             cost += W['crash'] * (xp.maximum(0.0, self.model.k['skim'] - ys) ** 2).sum(1)
             cost += W['ease'] * ((u[:, t] - last) ** 2).sum(1) + W['thrust'] * u[:, t, 0] ** 2
             last = u[:, t]
-        return xp.fmin(cost, 1e18)
+        return xp.fmin(cost, COST_CAP)
 
     def solve(self, x, ref, w_p, w_v, wind=(0.0, 0.0, 0.0), prior=None):
         """The controls for now at `x` (`observed`), asked `ref` (h, REF) at its steps; `prior`,
@@ -369,8 +378,9 @@ def reference(mpc, law, row, r_des, rest):
     ref[:, BELLY:BELLY + 3] = [r_des[a][2] for a in range(3)]
     ref[:, NOSE:NOSE + 3] = [r_des[a][1] for a in range(3)]
     skims = min(1.0, max(0.0, row.get('skim', 0.0)))
-    ref[:, W_BELLY], ref[:, W_NOSE], ref[:, SKIM], ref[:, W_SKIM] = 12.0, 2.2 - 2.0 * skims, SKIM_M, skims
-    ref[:, W_HEIGHT] = 1.0 - 0.95 * skims
+    ref[:, W_BELLY], ref[:, W_NOSE], ref[:, SKIM], ref[:, W_SKIM] = (
+        _MPC['ref_w_belly'], _MPC['ref_w_nose_base'] - _MPC['ref_w_nose_skim'] * skims, SKIM_M, skims)
+    ref[:, W_HEIGHT] = 1.0 - _MPC['ref_w_height_skim'] * skims
     return ref
 
 

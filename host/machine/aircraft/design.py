@@ -122,3 +122,69 @@ AEROBAT_PUSH_CYCLES = 5.0
 GIMBAL_LOOK_X = 1.1
 GIMBAL_LEAN_X = 0.35
 ARCSEC_PER_DEG = 3600.0
+
+#: Shared aerobat propeller inflow/surface-drag coefficients and tailwheel track share.
+AERO_INFLOW_GAIN = 0.04
+AERO_CLE_GAIN = 0.12
+AERO_TAILWHEEL_X_SHARE = 0.45
+
+#: Runtime tables merged into `aircraft.compile.part(...)` for MPC, wing-borne, aerobat, SO(3), and senses.
+QUAD_CORE = {
+    'weigh_lift': 3.0, 'weigh_heading': 1.0,
+    'wo_turn_spin_share': 0.25, 'wo_turn_step_x': 2.5,
+}
+MPC_LAW = {
+    'inflow_gain': AERO_INFLOW_GAIN, 'cle_gain': AERO_CLE_GAIN,
+    'tailwheel_x_share': AERO_TAILWHEEL_X_SHARE,
+    'slip_reg_sq': 0.01, 'reserve_lim': 0.5,
+    'horizon': 32, 'sigma': (0.05, 0.15, 0.15, 0.15), 'share': 0.1, 'ar': 0.85,
+    'gpu_rollouts': 4096, 'cpu_rollouts': 512, 'cuda_block': 128,
+    'ref_w_belly': 12.0, 'ref_w_nose_base': 2.2, 'ref_w_nose_skim': 2.0, 'ref_w_height_skim': 0.95,
+}
+WING_LAW = {
+    'fd_step': 0.1, 'run_min_g': 0.20, 'run_kp': 2.5,
+    'flare_sink_kp': 6.0, 'flare_air_h': 0.02, 'flare_air_h_span': 0.02,
+    'flare_air_v': 1.5, 'flare_air_v_span': 1.0,
+    'flare_bank_max': 0.15, 'flare_bank_kp': 0.08,
+    'flare_bank_h': 0.04, 'flare_bank_h_span': 0.08,
+    'flare_bank_v': 2.0, 'flare_bank_v_span': 1.5,
+    'flare_idle_v': 2.0, 'flare_idle_r11': 0.4, 'flare_idle_h': 0.04,
+    'flare_idle_kp': 3.0, 'flare_idle_sink': 0.4,
+    'plane_back_boost': 3.0, 'plane_roll_kh_x': 4.0, 'plane_bisect_iters': 10,
+    'plane_post_start': 0.90, 'plane_post_span': 0.20,
+    'plane_roll_kpitch_base': 0.28, 'plane_roll_kpitch_ka': 0.22,
+    'plane_roll_klat_w': 0.35, 'plane_roll_klat_side': 0.65,
+    'lined_pos_kp': 2.0, 'lined_h': 0.1, 'lined_h_slope': 10.0,
+    'lined_v': 1.0, 'lined_v_span': 2.0,
+}
+AERO_LAW = {
+    'inflow_gain': AERO_INFLOW_GAIN, 'cle_gain': AERO_CLE_GAIN,
+    'tailwheel_x_share': AERO_TAILWHEEL_X_SHARE,
+    'fast_speed_m_s': 5.0, 'roll_default_hz': 0.7, 'takeoff_pace_max': 20.0,
+    'runway_behind_x': 0.5, 'runway_ahead_x': 2.5,
+    'lined_h_m': 0.05, 'lined_h_span_m': 0.1,
+    'verr_vh_m_s': 3.0, 'verr_wb_min': 0.2, 'verr_start_rad': 0.45, 'verr_span_rad': 0.25,
+    'landed_prop_g': 0.06, 'landed_pull_share': 0.25,
+    'ground_h_m': 0.025, 'ground_v_m_s': 0.03, 'ground_row_m': -0.012,
+    'reset_h_m': 0.03, 'reset_v_m_s': 0.05, 'stop_row_m': -0.1,
+    'knife_rotate_share': 0.8,
+}
+SO3_LAW = {
+    'wind_reg_share': 0.1, 'turn_leak': 2.5, 'turn_cap': 12.0,
+    'obs_h_m': 0.03, 'inflow_edge_max_x': 4.0,
+    'smooth_pace_lo': 2.0, 'smooth_pace_scale': 0.25,
+    'smooth_pole_base': 5.5, 'smooth_pole_boost': 2.0, 'smooth_kd_x': 4.0,
+    'smooth_amax_base': 60.0, 'smooth_amax_boost': 52.5,
+    'smooth_wmax_base': 6.0, 'smooth_wmax_boost': 2.0,
+    'course_h_max': 2.0, 'course_h_default': 9.0, 'head_rate_max': 2.4, 'head_kp': 3.0,
+    'stunt_r11_sq_min': 0.34, 'stunt_lat_share': 0.35,
+    'dive_start_g': 0.3, 'dive_span_g': 0.5, 'dive_tilt_share': -0.35,
+    'gov_load_start': 0.45, 'gov_load_span': 0.20,
+    'nose_tictoc': -1.5, 'nose_roll_axis': -2.5, 'nose_inv': -0.5,
+    'sat_bound': 0.999, 'stop_row_m': -0.1,
+    'orni_tail_stroke_w': 0.85, 'orni_fold_stroke': 0.10,
+    'orni_fold_idle_share': 0.625, 'orni_fold_pitch_share': 0.12,
+}
+INSTRUMENTS_LAW = {
+    'kalman_iters': 200, 'outage_jitter': (0.5, 1.5),
+}

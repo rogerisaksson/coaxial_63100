@@ -1,7 +1,7 @@
 """The ornithopter's observer: its velocity, the push on it and the wind, its spin and the turn on it."""
 import math
 
-from machine.aircraft.helicopter.kit import _observe_wind_spin, observer_params
+from machine.aircraft.helicopter.kit import SO3, _observe_wind_spin, observer_params
 from machine.aircraft.ornithopter import airframe as _orni_af
 from machine.aircraft.ornithopter.airframe import (GRAVITY, INERTIA, K_PITCH, K_ROLL, K_YAW, MASS_KG,
                                                    RHO, WING_SPAN, WO_PULL, WO_TURN, _flap_inflow, _wing_cda,
@@ -20,7 +20,7 @@ def observe(core, state, dt):
     vel = v_in if (type(v_in) is tuple and type(v_in[0]) is float) else [float(x) for x in v_in]
     spin = s_in if (type(s_in) is tuple and type(s_in[0]) is float) else [float(x) for x in s_in]
     h = float(state['h'])
-    if not (h > 0.03 and core.begun):
+    if not (h > SO3['obs_h_m'] and core.begun):
         core.vel_hat, core.spin_hat, core.begun = list(vel), list(spin), True
         core.push_hat = [p * max(0.0, 1.0 - WO_PULL * dt) for p in core.push_hat]
         core.turn_hat = [t * max(0.0, 1.0 - WO_TURN * dt) for t in core.turn_hat]
@@ -45,7 +45,7 @@ def observe(core, state, dt):
         core.vel_hat[a] += dt * (acc + 2.0 * WO_PULL * off)
         core.push_hat[a] += dt * WO_PULL * WO_PULL * off
     gamma = (abs(float(state.get('lift', 0.0))) / (2.0 * MASS_KG * w_eq * WING_SPAN)
-             if w_eq > 1.0 and abs(s_along) < 4.0 * w_eq * WING_SPAN else 0.0)
+             if w_eq > 1.0 and abs(s_along) < SO3['inflow_edge_max_x'] * w_eq * WING_SPAN else 0.0)
     q_w = _wing_drag(stroke, pitch_t, roll_d, w_eq)
     tau = (K_PITCH * w_sq * pitch_t - (INERTIA[2] - INERTIA[1]) * spin[1] * spin[2],
            K_YAW * w_a * w_a * yaw_t - q_w - (INERTIA[0] - INERTIA[2]) * spin[2] * spin[0],

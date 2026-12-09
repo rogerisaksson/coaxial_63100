@@ -6,17 +6,23 @@ target, the wind and spin observer, the answer.
 import ctypes
 import math
 
-from machine.aircraft import grounds
+from machine.aircraft import compile as aircraft_compile, grounds
 from machine.body.figure import cross
 from machine.aircraft.helicopter import airframe as _heli_af
 from machine.aircraft.helicopter.airframe import GRAVITY, MASS_KG
 
-_d3, _d4, _d9, _d12 = ctypes.c_double * 3, ctypes.c_double * 4, ctypes.c_double * 9, ctypes.c_double * 12
+_d3, _d7, _d9, _d12 = ctypes.c_double * 3, ctypes.c_double * 7, ctypes.c_double * 9, ctypes.c_double * 12
+SO3 = aircraft_compile.part('so3')
+SMOOTH_P = _d9(
+    SO3['smooth_pace_lo'], SO3['smooth_pace_scale'], SO3['smooth_pole_base'], SO3['smooth_pole_boost'],
+    SO3['smooth_kd_x'], SO3['smooth_amax_base'], SO3['smooth_amax_boost'],
+    SO3['smooth_wmax_base'], SO3['smooth_wmax_boost'])
 
 
 def observer_params(af):
-    """C observer parameter vector `(min_air_speed, wo_wind, wind_reg, wo_turn)` of `af`."""
-    return _d4(af.MIN_AIR_M_S, af.WO_WIND, af.WIND_REG, af.WO_TURN)
+    """C observer parameter vector of `af` with shared SO(3) observer constants."""
+    return _d7(af.MIN_AIR_M_S, af.WO_WIND, af.WIND_REG, af.WO_TURN,
+               SO3['wind_reg_share'], SO3['turn_leak'], SO3['turn_cap'])
 
 
 _OBS_P = observer_params(_heli_af)
@@ -111,9 +117,11 @@ def _turn_heading(heading, rate, dt):
 
 def _course_rate(heading, row):
     rate = math.radians(row.get('turn', 0.0))
-    if row.get('height', 9.0) < 2.0 and abs(rate) <= 1e-6 and abs(row.get('slide', 0.0)) <= 1e-6 and row.get('nose', 1.0) > 0.0:
+    if (row.get('height', SO3['course_h_default']) < SO3['course_h_max'] and abs(rate) <= 1e-6
+            and abs(row.get('slide', 0.0)) <= 1e-6 and row.get('nose', 1.0) > 0.0):
         err = (math.radians(grounds.GATES[0][3]) - math.atan2(heading[1], heading[0]) + math.pi) % math.tau - math.pi
-        return max(-2.4, min(2.4, 3.0 * err))
+        cap = SO3['head_rate_max']
+        return max(-cap, min(cap, SO3['head_kp'] * err))
     return rate
 
 
@@ -149,6 +157,7 @@ def _observe_wind_spin(core, u, fast, alpha, gamma, up, spin, tau, inertia, dt, 
         core.turn_hat[:] = (_STATE_IO[9], _STATE_IO[10], _STATE_IO[11])
         return
     min_air, wo_wind, wind_reg, wo_turn = params[0], params[1], params[2], params[3]
+    reg_share, turn_leak, turn_cap = params[4], params[5], params[6]
     if wing is None:
         wing = ((0.0,) * 3,) * 3
     uh = tuple(u[a] / fast if fast > min_air else 0.0 for a in range(3))
@@ -158,7 +167,7 @@ def _observe_wind_spin(core, u, fast, alpha, gamma, up, spin, tau, inertia, dt, 
     y2 = (m[0][2] * core.push_hat[0] + m[1][2] * core.push_hat[1]) + m[2][2] * core.push_hat[2]
     t00 = (m[0][0] * m[0][0] + m[1][0] * m[1][0]) + m[2][0] * m[2][0]
     t22 = (m[0][2] * m[0][2] + m[1][2] * m[1][2]) + m[2][2] * m[2][2]
-    reg = wind_reg + 0.1 * (t00 + t22)
+    reg = wind_reg + reg_share * (t00 + t22)
     s00, s22 = t00 + reg, t22 + reg
     s02 = (m[0][0] * m[0][2] + m[1][0] * m[1][2]) + m[2][0] * m[2][2]
     scale = (dt * wo_wind) / (s00 * s22 - s02 * s02)
@@ -170,7 +179,8 @@ def _observe_wind_spin(core, u, fast, alpha, gamma, up, spin, tau, inertia, dt, 
     for a in range(3):
         e = spin[a] - core.spin_hat[a]
         core.spin_hat[a] += dt * (tau[a] / inertia[a] + core.turn_hat[a] + 2.0 * wo_turn * e)
-        core.turn_hat[a] = max(-12.0, min(12.0, (1.0 - 2.5 * dt) * core.turn_hat[a] + dt * wo_turn * wo_turn * e))
+        core.turn_hat[a] = max(-turn_cap, min(turn_cap, (1.0 - turn_leak * dt) * core.turn_hat[a]
+                                              + dt * wo_turn * wo_turn * e))
 
 
 def _stunt_step(core, flips, rolls, nose_val, osc_amp, osc_hz, turn, yaw, rate, acc_des, dt):
@@ -181,7 +191,7 @@ def _stunt_step(core, flips, rolls, nose_val, osc_amp, osc_hz, turn, yaw, rate, 
             core.tic_phase = math.pi if turn[1][1] > 0.0 else 0.0
         core.flip_ang = core.roll_ang = core.piro_ang = 0.0
         core.tic_phase += math.tau * osc_hz * dt
-        rk = _rot_z if nose_val <= -2.5 else _rot_x
+        rk = _rot_z if nose_val <= SO3['nose_roll_axis'] else _rot_x
         r_des = _mat_mul(_rot_y(yaw), rk(0.5 * math.pi + osc_amp * math.cos(core.tic_phase)))
         r_next = _mat_mul(_rot_y(yaw + rate * dt), rk(0.5 * math.pi + osc_amp * math.cos(core.tic_phase + math.tau * osc_hz * dt)))
     else:
@@ -192,8 +202,8 @@ def _stunt_step(core, flips, rolls, nose_val, osc_amp, osc_hz, turn, yaw, rate, 
         r_next = _mat_mul(_mat_mul(b, _rot_x(core.flip_ang + df)), _mat_mul(_rot_z(core.roll_ang + dr), _rot_y(core.piro_ang + rate * dt)))
     w_ff = tuple(x / max(dt, 1e-6) for x in _so3_error(r_des, r_next))
     r11, (ax, ay, az) = turn[1][1], acc_des
-    ay_s = GRAVITY * 2.0 * r11 if abs(osc_amp) <= 1e-6 else ay * r11 / max(r11 * r11, 0.34)
-    return r_des, w_ff, MASS_KG * (ay_s + 0.35 * (ax * turn[0][1] + az * turn[2][1]))
+    ay_s = GRAVITY * 2.0 * r11 if abs(osc_amp) <= 1e-6 else ay * r11 / max(r11 * r11, SO3['stunt_r11_sq_min'])
+    return r_des, w_ff, MASS_KG * (ay_s + SO3['stunt_lat_share'] * (ax * turn[0][1] + az * turn[2][1]))
 
 
 def _exp_so3(x, y, z):
@@ -247,7 +257,7 @@ def _smooth_target(core, want_up, sign, yaw, rate, pace, dt):
         _FILT_IO[12], _FILT_IO[13], _FILT_IO[14] = core.w_ff
         _UP_BUF[:] = want_up
         lib.aeh_smooth_target(_FILT_IO, _FLAGS_IO, _UP_BUF, sign, yaw, rate, pace, dt,
-                              core.flip_ang, _R_DES_BUF)
+                              core.flip_ang, SMOOTH_P, _R_DES_BUF)
         core.up_filt = (_FILT_IO[0], _FILT_IO[1], _FILT_IO[2])
         core.r_prev = r_des = ((_R_DES_BUF[0], _R_DES_BUF[1], _R_DES_BUF[2]),
                                (_R_DES_BUF[3], _R_DES_BUF[4], _R_DES_BUF[5]),
@@ -263,9 +273,11 @@ def _smooth_target(core, want_up, sign, yaw, rate, pace, dt):
     wy = max(0.0, sign * want_up[1])
     r_t = _mat_mul(r_tr, _rot_y((wy * wy) * _so3_error(r_tr, r0)[1]))
     er = _so3_error(r_ref, r_t)
-    boost = max(0.0, min(1.0, 0.25 * (pace - 2.0)))
-    pole = 5.5 + 2.0 * boost
-    kd, a_p, a_max, w_max = 4.0 * pole, pole * pole, 60.0 + 52.5 * boost, 6.0 + 2.0 * boost
+    boost = max(0.0, min(1.0, SO3['smooth_pace_scale'] * (pace - SO3['smooth_pace_lo'])))
+    pole = SO3['smooth_pole_base'] + SO3['smooth_pole_boost'] * boost
+    kd, a_p = SO3['smooth_kd_x'] * pole, pole * pole
+    a_max = SO3['smooth_amax_base'] + SO3['smooth_amax_boost'] * boost
+    w_max = SO3['smooth_wmax_base'] + SO3['smooth_wmax_boost'] * boost
     wt = (0.0, sign * rate, 0.0)
     w_ff = tuple(max(-w_max, min(w_max, core.w_ff[a] + max(
         -a_max, min(a_max, kd * (_allowed_rate(er[a], a_p, pole) + wt[a] - core.w_ff[a]))) * dt))
@@ -306,9 +318,9 @@ def _dive_vertical(ay_raw, a_horiz, light_val, falling, gravity):
     horizontal and slightly past level (`-0.35 * a_horiz`) so cornering thrust does not lift the
     craft out of the dive while falling.
     """
-    dive_blend = max(0.0, min(1.0, (a_horiz - 0.3 * gravity) / (0.5 * gravity)))
+    dive_blend = max(0.0, min(1.0, (a_horiz - SO3['dive_start_g'] * gravity) / (SO3['dive_span_g'] * gravity)))
     ay_floor = (1.0 - dive_blend) * (light_val * gravity) + dive_blend * min(
-        light_val * gravity, -0.35 * a_horiz)
+        light_val * gravity, SO3['dive_tilt_share'] * a_horiz)
     ay_des = max(ay_raw, ay_floor)
     ay_use = min(0.0, ay_des) if falling else ay_des
     return ay_des, ay_use
@@ -320,7 +332,7 @@ def _gov_speed(gov, boost, stunt, inv, rate, rate_thr, along, f_des, weight, gra
     if stunt or inv >= 0.5 or abs(rate) > rate_thr:
         return gov * boost
     load = max(math.hypot(along[0], along[1]) / gravity, abs(f_des) / weight - 1.0)
-    share = max(0.0, min(1.0, (load - 0.45) / 0.20))
+    share = max(0.0, min(1.0, (load - SO3['gov_load_start']) / SO3['gov_load_span']))
     return gov * (1.0 + (boost - 1.0) * share)
 
 

@@ -36,6 +36,7 @@ LOSE_S, LOST_S = _INS['lose_s'], _INS['lost_s']
 #: The seconds of the estimate kept to meet a fix taken behind it.
 KEEP_S = _INS['keep_s']
 GRAVITY = _INS['gravity']
+KALMAN_ITERS, OUTAGE_JITTER = int(_INS['kalman_iters']), _INS['outage_jitter']
 
 
 def _gains(rate, pos_m, vel_m, acc):
@@ -45,7 +46,7 @@ def _gains(rate, pos_m, vel_m, acc):
     t, q = 1.0 / rate, acc * acc
     q = ((q * t ** 4 / 4.0, q * t ** 3 / 2.0), (q * t ** 3 / 2.0, q * t * t))
     p, k = ((pos_m * pos_m, 0.0), (0.0, vel_m * vel_m)), []
-    for _ in range(200):
+    for _ in range(KALMAN_ITERS):
         m = ((p[0][0] + 2.0 * t * p[0][1] + t * t * p[1][1] + q[0][0], p[0][1] + t * p[1][1] + q[0][1]),
              (p[0][1] + t * p[1][1] + q[1][0], p[1][1] + q[1][1]))
         s = (m[0][0] + pos_m * pos_m, m[0][1], m[1][0], m[1][1] + vel_m * vel_m)
@@ -66,7 +67,7 @@ def eyes(seed=1, lose=True):
     dice = random.Random(seed)
     return {'dice': dice, 't': 0.0, 'err': [0.0] * 3, 'p': [0.0] * 3, 'v': [0.0] * 3, 'was': None,
             'hist': collections.deque(), 'fixes': collections.deque(), 'gnss': 0.0, 'star': 0.0,
-            'lost': False, 'until': dice.uniform(0.5, 1.5) * LOSE_S if lose else math.inf,
+            'lost': False, 'until': dice.uniform(*OUTAGE_JITTER) * LOSE_S if lose else math.inf,
             'seen': None}
 
 
@@ -100,7 +101,7 @@ def read(eyes, state, dt):
     t = eyes['t'] = eyes['t'] + dt
     if t >= eyes['until']:
         eyes['lost'] = not eyes['lost']
-        eyes['until'] = t + (dice.uniform(*LOST_S) if eyes['lost'] else dice.uniform(0.5, 1.5) * LOSE_S)
+        eyes['until'] = t + (dice.uniform(*LOST_S) if eyes['lost'] else dice.uniform(*OUTAGE_JITTER) * LOSE_S)
     if eyes['lost']:
         eyes['err'][:] = [e + GYRO * math.sqrt(dt) * g(0.0, 1.0) for e in eyes['err']]
     else:

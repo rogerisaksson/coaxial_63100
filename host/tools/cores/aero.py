@@ -13,7 +13,7 @@ import struct
 
 import numpy as np
 
-from machine.aircraft import quad
+from machine.aircraft import compile as aircraft_compile, quad
 from machine.body import mechatronics
 from tools import REPO
 from tools.cores.build import cached, native
@@ -41,10 +41,11 @@ PACK = 'I I %df %df %df I f %df I %df' % (MODES, MODES, MODES, MODES, TASKS)
 #: height's constraint is come to at, 1/s; the most the air may lean the rotors' axis off its
 #: ask, a tangent; the rate a push is laid to the wind at, rad/s.
 _OBS = quad.DYNAMICS['observers']
+_AK = aircraft_compile.part('aerokin')
 _OBS_FACTOR = float(mechatronics.control()['observer_factor'])
-WEIGH_LIFT, WEIGH_HEADING = 3.0, 1.0
+WEIGH_LIFT, WEIGH_HEADING = _AK['weigh_lift'], _AK['weigh_heading']
 WEIGH_TILT = _OBS_FACTOR * WEIGH_LIFT
-WO_TURN = round(1.0 / (0.25 * quad.SPIN_S + 2.5 * quad.STEP_S), 1)
+WO_TURN = round(1.0 / (_AK['wo_turn_spin_share'] * quad.SPIN_S + _AK['wo_turn_step_x'] * quad.STEP_S), 1)
 WO_PULL, WO_WIND = float(_OBS['pull_bandwidth']), float(_OBS['wind_bandwidth'])
 RISE, LEAN = WO_WIND, round(math.tan(math.pi / 6.0), 1)
 
@@ -117,13 +118,14 @@ def library():
         _dp, _dp, _d, _d, _d, _dp, _dp, _dp, _dp, _d, _d, _dp, _dp, _dp]
     lib.aeh_aerobat_observe.argtypes = [_dp, _dp, _dp, _dp, _dp, _dp, _dp, _dp, _dp]
     lib.aeh_smooth_target.argtypes = [
-        _dp, ctypes.POINTER(ctypes.c_int), _dp, _d, _d, _d, _d, _d, _d, _dp]
+        _dp, ctypes.POINTER(ctypes.c_int), _dp, _d, _d, _d, _d, _d, _d, _dp, _dp]
     lib.aeh_toward.argtypes = [_dp, _dp, _d, _dp]
     lib.aeh_so3_torques.argtypes = [_dp, _dp, _dp, _dp, _dp, _dp, _dp, _dp, _dp]
     lib.aeh_trimmed_torques.argtypes = [_dp, _dp, _dp, _dp, _dp, _dp, _dp, _dp, _dp, _dp, _dp]
     lib.aeh_plane.argtypes = [_dp, _dp, _dp, _dp, _d, _dp, _d, _d, _dp]
     lib.aeh_plane.restype = ctypes.c_int
-    lib.aeh_aerobat_attitude.argtypes = [_dp, _dp, _dp, _dp, _dp, _dp, ctypes.POINTER(ctypes.c_int), _dp, _dp]
+    lib.aeh_aerobat_attitude.argtypes = [
+        _dp, _dp, _dp, _dp, _dp, _dp, ctypes.POINTER(ctypes.c_int), _dp, _dp, _dp]
     lib.aeh_aerobat_attitude.restype = _d
     return lib
 

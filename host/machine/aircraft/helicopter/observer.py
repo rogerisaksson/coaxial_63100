@@ -4,7 +4,7 @@ import math
 from machine.aircraft.helicopter.airframe import (BODY_CDA, GRAVITY, INERTIA, K_CYC, K_TAIL, MASS_KG, RHO,
                                          ROTOR_R, TAIL_M, WO_PULL, WO_TURN, _rotor_drag,
                                          _rotor_inflow)
-from machine.aircraft.helicopter.kit import (_observe_wind_spin)
+from machine.aircraft.helicopter.kit import SO3, _observe_wind_spin
 
 
 def observe(core, state, dt):
@@ -17,7 +17,7 @@ def observe(core, state, dt):
     vel = v_in if (type(v_in) is tuple and type(v_in[0]) is float) else [float(x) for x in v_in]
     spin = s_in if (type(s_in) is tuple and type(s_in[0]) is float) else [float(x) for x in s_in]
     h = float(state['h'])
-    if not (h > 0.03 and core.begun):
+    if not (h > SO3['obs_h_m'] and core.begun):
         core.vel_hat, core.spin_hat, core.begun = list(vel), list(spin), True
         core.push_hat = [p * max(0.0, 1.0 - WO_PULL * dt) for p in core.push_hat]
         core.turn_hat = [t * max(0.0, 1.0 - WO_TURN * dt) for t in core.turn_hat]
@@ -38,7 +38,7 @@ def observe(core, state, dt):
         core.vel_hat[a] += dt * (acc + 2.0 * WO_PULL * off)
         core.push_hat[a] += dt * WO_PULL * WO_PULL * off
     gamma = (abs(float(state.get('lift', 0.0))) / (2.0 * MASS_KG * w_m * ROTOR_R)
-             if w_m > 1.0 and abs(s_along) < 4.0 * w_m * ROTOR_R else 0.0)
+             if w_m > 1.0 and abs(s_along) < SO3['inflow_edge_max_x'] * w_m * ROTOR_R else 0.0)
     q_m = _rotor_drag(coll, cyc_p, cyc_r, w_m)
     tau = (K_CYC * w_m * w_m * cyc_p - (INERTIA[2] - INERTIA[1]) * spin[1] * spin[2],
            TAIL_M * K_TAIL * w_t * w_t * tail_p - q_m - (INERTIA[0] - INERTIA[2]) * spin[2] * spin[0],

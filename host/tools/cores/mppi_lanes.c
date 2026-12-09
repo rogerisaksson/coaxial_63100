@@ -36,7 +36,7 @@ static inline double mmin_c(double x, double c)
 
 static inline double mpos(double x)
 {
-  return mmin_c(mmax_c(0.0, x * 1e12), 1.0);
+  return mmin_c(mmax_c(0.0, x * MPPI_POS_SLOPE), 1.0);
 }
 
 MPPI_STREAMING static MPPI_FLATTEN void rollout_block(const double *restrict x0, const double *const *restrict u_lane,
@@ -90,10 +90,11 @@ MPPI_STREAMING static MPPI_FLATTEN void rollout_block(const double *restrict x0,
   const double wind_x = wind[0], wind_y = wind[1], wind_z = wind[2], mg = mass * k[MP_GRAVITY];
   const double j_den = k[MP_J0] * mmax_c(1.0, k[MP_PITCH] * fabs(w_p) / TAU_D);
   const double wake_den = mmax_c(k[MP_WAKE_FLOOR], w_p * k[MP_PROP_R]);
-  const double c_inf = 0.04 * k[MP_CL_ALPHA_A], inf_fl = k[MP_INFLOW_FLOOR];
+  const double c_inf = k[MP_INFLOW_GAIN] * k[MP_CL_ALPHA_A], inf_fl = k[MP_INFLOW_FLOOR];
   const double k_thr_wp2 = k[MP_K_THRUST] * wp2, stall = k[MP_STALL], blend = k[MP_BLEND];
   const double cl_a = k[MP_CL_ALPHA], cd_l = k[MP_CD_LIFT], rho = k[MP_RHO], area = k[MP_AREA];
-  const double neg_rho_side = -rho * k[MP_SIDE], k_cle = 0.12 * k[MP_CL_ALPHA_A] * k[MP_SHARE];
+  const double neg_rho_side = -rho * k[MP_SIDE], k_cle = k[MP_CLE_GAIN] * k[MP_CL_ALPHA_A] * k[MP_SHARE];
+  const double slip_reg_sq = k[MP_SLIP_REG_SQ], reserve_lim = k[MP_RESERVE_LIM];
   const double cda = k[MP_CDA], area_a = k[MP_AREA_A], cd0 = k[MP_CD0], cdi = k[MP_CDI];
   const double wq = k[MP_WQ], a_disc = k[MP_A_DISC], arm = k[MP_ARM], span2 = SQ(0.25 * k[MP_SPAN]);
   const double p_base = k[MP_PROP_BASE], p_load = k[MP_PROP_LOAD], p_surf = k[MP_PROP_SURF];
@@ -132,7 +133,7 @@ MPPI_STREAMING static MPPI_FLATTEN void rollout_block(const double *restrict x0,
       const double share = jj * (1.0 + c_inf * mmin_c(vh / wake_den, inf_fl));
       const double lift = k_thr_wp2 * share;
       const double uy = mmax_c(0.0, along), uz = ax * bx + ay * by + az * bz, v2 = uy * uy + uz * uz;
-      const double on = mpos(uy) * mpos(v2 - 1e-6);
+      const double on = mpos(uy) * mpos(v2 - MPPI_V2_EPS);
       const double alpha = wbc_arctan2(uz, on * uy + (1.0 - on));
       const double flat = mmin_c(mmax_c(0.0, (fabs(alpha) - stall) / blend), 1.0);
       double       alo, aq;
@@ -140,7 +141,7 @@ MPPI_STREAMING static MPPI_FLATTEN void rollout_block(const double *restrict x0,
       const double sa = lm_sin_at(ah, alo, aq, alpha), ca = lm_cos_at(ah, alo, aq), cln = cl_a * alpha;
       const double cl = (1.0 - flat) * cln + flat * 2.0 * sa * ca;
       const double cd = (1.0 - flat) * cd_l * cln * cln + flat * 2.0 * sa * sa;
-      const double q_dyn = on * 0.5 * rho * area * v2, sp = sqrt(mmax_c(1e-12, v2));
+      const double q_dyn = on * 0.5 * rho * area * v2, sp = sqrt(mmax_c(MPPI_SP_EPS, v2));
       const double dx = (uy * nx + uz * bx) / sp, dy = (uy * ny + uz * by) / sp, dz = (uy * nz + uz * bz) / sp;
       const double lx = (uz * nx - uy * bx) / sp, ly = (uz * ny - uy * by) / sp, lz = (uz * nz - uy * bz) / sp;
       const double slip = neg_rho_side * air * uxb;
@@ -179,7 +180,7 @@ MPPI_STREAMING static MPPI_FLATTEN void rollout_block(const double *restrict x0,
         const double vp1 = vy[l] + wwz[l] * a0 - wwx[l] * a2;
         const double vp2 = vz[l] + wwx[l] * a1 - wwy[l] * a0;
         const double nf = mpos(pen) * mmax_c(0.0, k_fl * pen - c_fl * vp1);
-        const double sl = sqrt(vp0 * vp0 + vp2 * vp2 + 0.01);
+        const double sl = sqrt(vp0 * vp0 + vp2 * vp2 + slip_reg_sq);
         const double f0 = -b4 * nf * vp0 / sl, f1 = nf, f2 = -b4 * nf * vp2 / sl;
 
         Fx[l] += f0;
@@ -220,7 +221,7 @@ MPPI_STREAMING static MPPI_FLATTEN void rollout_block(const double *restrict x0,
       double       tlo, tq;
       const double th = lm_reduce(tt_ok, &tlo, &tq);
       const double s1 = lm_sin_at(th, tlo, tq, tt_ok), c1 = 1.0 - lm_cos_at(th, tlo, tq);
-      const double inv_tt = dt / mmax_c(1e-12, tt);
+      const double inv_tt = dt / mmax_c(MPPI_SP_EPS, tt);
       const double e0 = w0 * inv_tt, e1 = w1 * inv_tt, e2 = w2 * inv_tt;
       const double inc0 = 1.0 + c1 * (-e2 * e2 - e1 * e1);
       const double inc1 = -s1 * e2 + c1 * (e0 * e1);
@@ -267,8 +268,8 @@ MPPI_STREAMING static MPPI_FLATTEN void rollout_block(const double *restrict x0,
       step_c += wb_w * rwb * (1.0 - (rn2_m * rb0 + rn5_m * rb1 + rn8_m * rb2));
       step_c += wn_w * rwn * (1.0 - (rn1_m * rn0 + rn4_m * rn1 + rn7_m * rn2));
       step_c += wspin_w * (w0 * w0 + w1 * w1 + w2 * w2);
-      step_c += wres_w * (SQ(mmax_c(0.0, fabs(u1_t) - 0.5)) + SQ(mmax_c(0.0, fabs(u2_t) - 0.5))
-                          + SQ(mmax_c(0.0, fabs(u3_t) - 0.5)));
+      step_c += wres_w * (SQ(mmax_c(0.0, fabs(u1_t) - reserve_lim)) + SQ(mmax_c(0.0, fabs(u2_t) - reserve_lim))
+                          + SQ(mmax_c(0.0, fabs(u3_t) - reserve_lim)));
       step_c += wease_w * (SQ(u0_t - last[0][l]) + SQ(u1_t - last[1][l])
                            + SQ(u2_t - last[2][l]) + SQ(u3_t - last[3][l]));
       step_c += wthr_w * u0_t * u0_t;
@@ -277,7 +278,7 @@ MPPI_STREAMING static MPPI_FLATTEN void rollout_block(const double *restrict x0,
       last[2][l] = u2_t;
       last[3][l] = u3_t;
       acc[l] = step_c;
-      low[l] = 1e3;
+      low[l] = MPPI_LOW_INIT;
     }
     for (int ci = 0; ci < nc; ci++)
     {
@@ -320,7 +321,7 @@ MPPI_STREAMING static MPPI_FLATTEN void rollout_block(const double *restrict x0,
   }
   for (int l = 0; l < MPPI_LANES; l++)
   {
-    out[l] = mmin_c(acc[l], 1e18);
+    out[l] = mmin_c(acc[l], MPPI_COST_CAP);
     far_out[l] = far_acc[l];
   }
 }

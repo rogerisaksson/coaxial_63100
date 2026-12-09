@@ -11,8 +11,8 @@
 #endif
 
 #define SQ(a) ((a) * (a))
-/* 1 over 0, 0 at or under it, a ramp below 1e-12: a step the data takes, as arithmetic. */
-#define POS(x) fmin(1.0, fmax(0.0, (x) * 1e12))
+/* 1 over 0, 0 at or under it, a ramp below 1 / MPPI_POS_SLOPE: a step the data takes, as arithmetic. */
+#define POS(x) fmin(1.0, fmax(0.0, (x) * MPPI_POS_SLOPE))
 
 MPPI_FN double mppi_plane_rollout(const double *MPPI_RESTRICT x0, const double *MPPI_RESTRICT u,
                                   const double *MPPI_RESTRICT ref, const double *MPPI_RESTRICT k,
@@ -34,10 +34,11 @@ MPPI_FN double mppi_plane_rollout(const double *MPPI_RESTRICT x0, const double *
     const double wx = wind[0], wy = wind[1], wz = wind[2], mg = mass * k[MP_GRAVITY];
     const double j_den = k[MP_J0] * fmax(1.0, k[MP_PITCH] * fabs(w_p) / TAU_D);
     const double wake_den = fmax(w_p * k[MP_PROP_R], k[MP_WAKE_FLOOR]);
-    const double c_inf = 0.04 * k[MP_CL_ALPHA_A], inf_fl = k[MP_INFLOW_FLOOR];
+    const double c_inf = k[MP_INFLOW_GAIN] * k[MP_CL_ALPHA_A], inf_fl = k[MP_INFLOW_FLOOR];
     const double k_thr_wp2 = k[MP_K_THRUST] * wp2, stall = k[MP_STALL], blend = k[MP_BLEND];
     const double cl_a = k[MP_CL_ALPHA], cd_l = k[MP_CD_LIFT], rho = k[MP_RHO], area = k[MP_AREA];
-    const double neg_rho_side = -rho * k[MP_SIDE], k_cle = 0.12 * k[MP_CL_ALPHA_A] * k[MP_SHARE];
+    const double neg_rho_side = -rho * k[MP_SIDE], k_cle = k[MP_CLE_GAIN] * k[MP_CL_ALPHA_A] * k[MP_SHARE];
+    const double slip_reg_sq = k[MP_SLIP_REG_SQ], reserve_lim = k[MP_RESERVE_LIM];
     const double cda = k[MP_CDA], area_a = k[MP_AREA_A], cd0 = k[MP_CD0], cdi = k[MP_CDI];
     const double wq = k[MP_WQ], a_disc = k[MP_A_DISC], arm = k[MP_ARM], span2 = SQ(0.25 * k[MP_SPAN]);
     const double p_base = k[MP_PROP_BASE], p_load = k[MP_PROP_LOAD], p_surf = k[MP_PROP_SURF];
@@ -62,13 +63,13 @@ MPPI_FN double mppi_plane_rollout(const double *MPPI_RESTRICT x0, const double *
         const double lift = k_thr_wp2 * share;
         /* the wing nose first, to and past its stall (wingborne.Wing.lift) */
         const double uy = fmax(0.0, along), uz = ax * bx + ay * by + az * bz, v2 = uy * uy + uz * uz;
-        const double on = POS(uy) * POS(v2 - 1e-6);
+        const double on = POS(uy) * POS(v2 - MPPI_V2_EPS);
         const double alpha = atan2(uz, on * uy + (1.0 - on));
         const double flat = fmin(1.0, fmax(0.0, (fabs(alpha) - stall) / blend));
         const double sa = sin(alpha), ca = cos(alpha), cln = cl_a * alpha;
         const double cl = (1.0 - flat) * cln + flat * 2.0 * sa * ca;
         const double cd = (1.0 - flat) * cd_l * cln * cln + flat * 2.0 * sa * sa;
-        const double q = on * 0.5 * rho * area * v2, sp = sqrt(fmax(v2, 1e-12));
+        const double q = on * 0.5 * rho * area * v2, sp = sqrt(fmax(v2, MPPI_SP_EPS));
         const double dx = (uy * nx + uz * bx) / sp, dy = (uy * ny + uz * by) / sp, dz = (uy * nz + uz * bz) / sp;
         const double lx = (uz * nx - uy * bx) / sp, ly = (uz * ny - uy * by) / sp, lz = (uz * nz - uy * bz) / sp;
         /* the side, a plate across the span, against the slip */
@@ -100,7 +101,7 @@ MPPI_FN double mppi_plane_rollout(const double *MPPI_RESTRICT x0, const double *
             const double vp[3] = {v[0] + ww[1] * a[2] - ww[2] * a[1], v[1] + ww[2] * a[0] - ww[0] * a[2],
                                   v[2] + ww[0] * a[1] - ww[1] * a[0]};
             const double nf = POS(pen) * fmax(0.0, k_fl * pen - c_fl * vp[1]);
-            const double sl = sqrt(vp[0] * vp[0] + vp[2] * vp[2] + 0.01);
+            const double sl = sqrt(vp[0] * vp[0] + vp[2] * vp[2] + slip_reg_sq);
             const double f[3] = {-b[4] * nf * vp[0] / sl, nf, -b[4] * nf * vp[2] / sl};
             for (int i = 0; i < 3; i++) F[i] += f[i];
             tw[0] += a[1] * f[2] - a[2] * f[1];
@@ -118,7 +119,7 @@ MPPI_FN double mppi_plane_rollout(const double *MPPI_RESTRICT x0, const double *
         }
         const double tt = sqrt(w[0] * w[0] + w[1] * w[1] + w[2] * w[2]) * dt, s1 = sin(tt), c1 = 1.0 - cos(tt);
         double e[3], kx[9], inc[9], Rn[9];
-        for (int i = 0; i < 3; i++) e[i] = w[i] * dt / fmax(tt, 1e-12);
+        for (int i = 0; i < 3; i++) e[i] = w[i] * dt / fmax(tt, MPPI_SP_EPS);
         kx[0] = 0.0; kx[1] = -e[2]; kx[2] = e[1]; kx[3] = e[2]; kx[4] = 0.0; kx[5] = -e[0];
         kx[6] = -e[1]; kx[7] = e[0]; kx[8] = 0.0;
         for (int i = 0; i < 3; i++)
@@ -139,13 +140,13 @@ MPPI_FN double mppi_plane_rollout(const double *MPPI_RESTRICT x0, const double *
         cost += wn_w * rf[MR_W_NOSE]
                 * (1.0 - (R[1] * rf[MR_NOSE] + R[4] * rf[MR_NOSE + 1] + R[7] * rf[MR_NOSE + 2]));
         cost += wspin_w * (w[0] * w[0] + w[1] * w[1] + w[2] * w[2]);
-        for (int j = 1; j < 4; j++) cost += wres_w * SQ(fmax(0.0, fabs(ut[j]) - 0.5));
+        for (int j = 1; j < 4; j++) cost += wres_w * SQ(fmax(0.0, fabs(ut[j]) - reserve_lim));
         for (int n = 0; n < nc; n++) {
             const double *b = c + 5 * n;
             cost += wtouch_w
                     * SQ(fmax(0.0, -touch - (p[1] + R[3] * b[0] + R[4] * b[1] + R[5] * b[2] - b[3])));
         }
-        double low = 1e3;
+        double low = MPPI_LOW_INIT;
         for (int n = 0; n < ns; n++) {
             const double *b = c + 5 * n;
             low = fmin(low, p[1] + R[3] * b[0] + R[4] * b[1] + R[5] * b[2] - b[3]);
@@ -161,7 +162,7 @@ MPPI_FN double mppi_plane_rollout(const double *MPPI_RESTRICT x0, const double *
         }
         cost += wthr_w * ut[0] * ut[0];
     }
-    return fmin(cost, 1e18);
+    return fmin(cost, MPPI_COST_CAP);
 }
 
 #ifndef __CUDACC_RTC__

@@ -1,6 +1,7 @@
 """Static compiler, footprint and generated-file mirror checks (`test_mirrors.py` sibling)."""
 import inspect
 import os
+import re
 import subprocess
 import tempfile
 
@@ -128,3 +129,19 @@ def test_generated_files_name_their_tools(r):
             if token_budget.GENERATED.encode() in f.readline() and key(full) not in theirs:
                 strays.append(key(full))
     r.check('every tracked file saying a tool writes it is one of theirs', not strays, strays)
+
+
+def test_mppi_header_mirrors_python(r):
+    """`mppi/inc/mppi.h` enum counts and sentinel macros match `machine.aircraft.se3mpc`."""
+    from machine.aircraft import se3mpc
+    with open(os.path.join(REPO, 'mppi', 'inc', 'mppi.h'), encoding='utf-8') as f:
+        hdr = f.read()
+    consts = re.search(r'enum\s*\{([^}]*MP_CONSTS)\s*\};', hdr, flags=re.S)
+    names = [tok.strip() for tok in consts.group(1).split(',') if tok.strip()] if consts else []
+    macros = {m: float(v) for m, v in re.findall(r'#define\s+(MPPI_[A-Z0-9_]+)\s+([0-9.eE+-]+)', hdr)}
+    want = {'MPPI_POS_SLOPE': se3mpc.POS_SLOPE, 'MPPI_V2_EPS': se3mpc.V2_EPS,
+            'MPPI_SP_EPS': se3mpc.SP_EPS, 'MPPI_LOW_INIT': se3mpc.LOW_INIT,
+            'MPPI_COST_CAP': se3mpc.COST_CAP}
+    diffs = {k: (macros.get(k), v) for k, v in want.items() if macros.get(k) != v}
+    r.check('mppi.h MP_CONSTS matches se3mpc.CONSTS and sentinel macros match Python',
+            len(names) - 1 == len(se3mpc.CONSTS) and not diffs, (len(names) - 1, len(se3mpc.CONSTS), diffs))

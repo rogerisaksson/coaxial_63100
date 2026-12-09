@@ -7,8 +7,8 @@ from machine.aircraft.aerobat.airframe import (ATT_KD, ATT_KP, DIVE_M_S, GRAVITY
                                                K_YAW, MASS_KG, PROP_R, RHO, ROLL_KD, ROLL_KP, ROTATE_M_S, WING,
                                                WO_PULL, WO_TURN, YAW_KD, YAW_KP, _aero_cda, _aero_inflow,
                                                _prop_drag, slipstream)
-from machine.aircraft.helicopter.kit import (_FILT_IO, _FLAGS_IO, _OUT3_BUF, _R_CUR_BUF, _R_DES_BUF, _SPIN_BUF,
-                                             _TURN_HAT_BUF, _W_FF_BUF, _aero_lib, _observe_wind_spin,
+from machine.aircraft.helicopter.kit import (SMOOTH_P, SO3, _FILT_IO, _FLAGS_IO, _OUT3_BUF, _R_CUR_BUF, _R_DES_BUF,
+                                             _SPIN_BUF, _TURN_HAT_BUF, _W_FF_BUF, _aero_lib, _observe_wind_spin,
                                              observer_params)
 
 _AER_OBS = observer_params(_aero_af)
@@ -40,7 +40,7 @@ def observe(core, state, dt, turn=None, vel=None, spin=None):
         s_in = state['spin']
         spin = s_in if (type(s_in) is tuple and type(s_in[0]) is float) else [float(x) for x in s_in]
     h = float(state['h'])
-    if not (h > 0.03 and core.begun):
+    if not (h > SO3['obs_h_m'] and core.begun):
         core.vel_hat, core.spin_hat, core.begun = list(vel), list(spin), True
         core.push_hat = [p * max(0.0, 1.0 - WO_PULL * dt) for p in core.push_hat]
         core.turn_hat = [t * max(0.0, 1.0 - WO_TURN * dt) for t in core.turn_hat]
@@ -72,7 +72,7 @@ def observe(core, state, dt, turn=None, vel=None, spin=None):
     core.wing_air = min(1.0, flat / ROTATE_M_S) ** 2 * dive
     core.wingborne = min(1.0, min(flat, vh) / ROTATE_M_S) ** 2 * dive
     gamma = (abs(lift_raw) / (2.0 * MASS_KG * w_p * PROP_R)
-             if w_p > 1.0 and abs(s_along) < 4.0 * w_p * PROP_R else 0.0)
+             if w_p > 1.0 and abs(s_along) < SO3['inflow_edge_max_x'] * w_p * PROP_R else 0.0)
     q_p = _prop_drag(share, elev, ail, w_p)
     lib = _aero_lib()
     if lib is not None:
@@ -141,7 +141,7 @@ def attitude_c(core, turn, acc_des, u, want_up, sign, yaw, rate, pace, dt, w_on,
     _FILT_IO[12], _FILT_IO[13], _FILT_IO[14] = core.w_ff
     _ATT_SCALARS[:] = (sign, yaw, rate, pace, dt, core.flip_ang, w_on, knife_eff, w_roll, w_whole)
     k = lib.aeh_aerobat_attitude(WING._w_plane, WING._turn, WING._acc, WING._u, WING._want,
-                                 _FILT_IO, _FLAGS_IO, _ATT_SCALARS, WING._out9)
+                                 _FILT_IO, _FLAGS_IO, _ATT_SCALARS, SMOOTH_P, WING._out9)
     core.up_filt = (_FILT_IO[0], _FILT_IO[1], _FILT_IO[2])
     core.r_prev = ((_FILT_IO[3], _FILT_IO[4], _FILT_IO[5]),
                    (_FILT_IO[6], _FILT_IO[7], _FILT_IO[8]),

@@ -117,7 +117,7 @@ def mjcf(things=()):
                 % ((name,) + tuple(box[0]) + tuple(box[1]) + (on,)) for name, box, on in boxes)
     m += ('<geom name="prop" type="cylinder" pos="0 %g 0" size="%g %g" euler="90 0 0" contype="1" '
           'conaffinity="1"/>' % (PROP_Z, PROP_R, PROP_HALF_M))
-    wheels = ((STRUT_Z[0], GEAR_TAIL_Z, 0.45), (STRUT_Z[1], GEAR_MAIN_Z, 1.0))
+    wheels = ((STRUT_Z[0], GEAR_TAIL_Z, _AB_CFG['tailwheel_x_share']), (STRUT_Z[1], GEAR_MAIN_Z, 1.0))
     for k, (sx, (by, bz, x_sc)) in enumerate((sx, w) for sx in (-SKID_X, SKID_X) for w in wheels):
         m += ('<geom name="skid%d" type="sphere" pos="%g %g %g" size="%g" '
               'priority="1" solref="%g 1" friction="%g %g %g"/>'
@@ -134,7 +134,7 @@ def _prop_drag(share, elev, ail, w):
 
 
 def _aero_cda(elev=0.0, ail=0.0):
-    cl_eff = 0.12 * CL_ALPHA * PROPWASH_SHARE * math.hypot(elev, ail)
+    cl_eff = _AB_CFG['cle_gain'] * CL_ALPHA * PROPWASH_SHARE * math.hypot(elev, ail)
     return BODY_CDA + WING_AREA * (CD0 + CD_INDUCED * cl_eff * cl_eff)
 
 
@@ -142,7 +142,7 @@ def _aero_inflow(along, v_horiz, w_p):
     """The propeller's thrust's share of the static at `w_p` rad/s, the air `along` its axis and
     `v_horiz` across: none at INFLOW_J0 of its pitch's speed, more edgewise."""
     return (max(0.0, 1.0 - along / (INFLOW_J0 * max(1.0, BLADE_PITCH * abs(w_p) / math.tau)))
-            * (1.0 + 0.04 * CL_ALPHA * min(INFLOW_FLOOR, v_horiz / max(w_p * PROP_R, WAKE_FLOOR_M_S))))
+            * (1.0 + _AB_CFG['inflow_gain'] * CL_ALPHA * min(INFLOW_FLOOR, v_horiz / max(w_p * PROP_R, WAKE_FLOOR_M_S))))
 
 
 def prop_speed(thrust, along, v_horiz):
@@ -150,7 +150,7 @@ def prop_speed(thrust, along, v_horiz):
     the root of `K_THRUST w^2 _aero_inflow` = thrust, edgewise where the static's root has it."""
     c, need = along * math.tau / (INFLOW_J0 * BLADE_PITCH), max(0.0, thrust) / K_THRUST
     w = 0.5 * (c + math.sqrt(c * c + 4.0 * need))
-    edge = 1.0 + 0.04 * CL_ALPHA * min(INFLOW_FLOOR, v_horiz / max(w * PROP_R, WAKE_FLOOR_M_S))
+    edge = 1.0 + _AB_CFG['inflow_gain'] * CL_ALPHA * min(INFLOW_FLOOR, v_horiz / max(w * PROP_R, WAKE_FLOOR_M_S))
     return 0.5 * (c + math.sqrt(c * c + 4.0 * need / edge))
 
 

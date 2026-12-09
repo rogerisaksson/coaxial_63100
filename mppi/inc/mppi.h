@@ -7,14 +7,22 @@
  * points. One source for the host's CPU (gcc, ctypes) and its card (NVRTC); machine/se3mpc.py is
  * its numpy twin. The firmware builds none of it. */
 
-/* The model's constants, in this order (machine.se3mpc.CONSTS). */
+/* The model's constants, in this order (machine.aircraft.se3mpc.CONSTS). */
 enum {
     MP_MASS, MP_GRAVITY, MP_K_THRUST, MP_K_PITCH, MP_K_ROLL, MP_K_YAW, MP_K_DRAG, MP_RHO, MP_AREA,
     MP_CL_ALPHA, MP_SPAN, MP_STAB, MP_FIN, MP_ARM, MP_WQ, MP_STALL, MP_BLEND, MP_CD_LIFT, MP_J0,
     MP_PITCH, MP_PROP_R, MP_CL_ALPHA_A, MP_CDA, MP_AREA_A, MP_CD0, MP_CDI, MP_SHARE, MP_IX, MP_IY,
     MP_IZ, MP_K_FLOOR, MP_C_FLOOR, MP_SIDE, MP_A_DISC, MP_PROP_BASE, MP_PROP_LOAD, MP_PROP_SURF,
-    MP_INFLOW_FLOOR, MP_WAKE_FLOOR, MP_TOUCH, MP_SKIM, MP_CONSTS
+    MP_INFLOW_FLOOR, MP_WAKE_FLOOR, MP_TOUCH, MP_SKIM, MP_INFLOW_GAIN, MP_CLE_GAIN, MP_SLIP_REG_SQ,
+    MP_RESERVE_LIM, MP_CONSTS
 };
+
+/* Branchless step ramp, numerical guards, tail-skim height sentinel, and rollout cost ceiling. */
+#define MPPI_POS_SLOPE 1e12
+#define MPPI_V2_EPS    1e-6
+#define MPPI_SP_EPS    1e-12
+#define MPPI_LOW_INIT  1e3
+#define MPPI_COST_CAP  1e18
 
 /* The cost's weights, in this order (machine.se3mpc.Mppi.W); each a sum over the steps. */
 enum {

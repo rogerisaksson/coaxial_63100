@@ -12,11 +12,6 @@
 #define API
 #endif
 
-#define AERO_PASS_STALL_RAD   (15.0 * DEG_TO_RAD_D)
-#define AERO_PASS_STALL_BLEND (8.0 * DEG_TO_RAD_D)
-#define AERO_PASS_ALPHA_MAX   (15.0 * DEG_TO_RAD_D)
-#define AERO_PASS_CD_LIFT     0.07
-
 /** sizeof the memory, the payload, the frame, a reading, an answer. */
 API unsigned aeh_size(int which)
 {
@@ -62,10 +57,12 @@ static inline double clamp_d(double x, double lo, double hi)
   return (a < hi) ? a : hi;
 }
 
-/** Airframe force in world axes (`wingborne.Wing.lift`); w = {rho, side, area, cl_alpha}. */
-API void aeh_wing_lift(const double w[4], const double u[3], const double turn[9], double out[3])
+/** Airframe force in world axes (`wingborne.Wing.lift`);
+    w = {rho, side, area, cl_alpha, stall_rad, stall_blend, cd_lift, fd_step}. */
+API void aeh_wing_lift(const double w[8], const double u[3], const double turn[9], double out[3])
 {
   const double rho = w[0], side = w[1], area = w[2], cl_alpha = w[3];
+  const double stall_rad = w[4], stall_blend = w[5], cd_lift = w[6];
   const double span[3] = {turn[0], turn[3], turn[6]};
   const double u2 = sum3(u[0] * u[0], u[1] * u[1], u[2] * u[2]);
   const double u_span = sum3(u[0] * span[0], u[1] * span[1], u[2] * span[2]);
@@ -85,11 +82,11 @@ API void aeh_wing_lift(const double w[4], const double u[3], const double turn[9
   {
     const double alpha = atan2(uz, uy);
     const double a_abs = fabs(alpha);
-    const double flat = clamp_d((a_abs - AERO_PASS_STALL_RAD) / AERO_PASS_STALL_BLEND, 0.0, 1.0);
+    const double flat = clamp_d((a_abs - stall_rad) / stall_blend, 0.0, 1.0);
     const double sa = sin(alpha), ca = cos(alpha);
     const double c_lin = cl_alpha * alpha;
     const double c_l = (1.0 - flat) * c_lin + ((flat * 2.0) * sa) * ca;
-    const double c_d = ((1.0 - flat) * AERO_PASS_CD_LIFT * c_lin) * c_lin + ((flat * 2.0) * sa) * sa;
+    const double c_d = ((1.0 - flat) * cd_lift * c_lin) * c_lin + ((flat * 2.0) * sa) * sa;
     const double q = (0.5 * rho * area) * v2;
     const double f_l = q * c_l, f_d = q * c_d;
     const double speed = sqrt(v2);
@@ -123,10 +120,11 @@ API void aeh_wing_moments(const double w[6], const double u[3], const double tur
 }
 
 /** Finite-difference wing lift Jacobian (`aerobat.observer.observe`) in one C pass. */
-API void aeh_wing_jacobian(const double w[4], const double u[3], const double turn[9], double mass,
+API void aeh_wing_jacobian(const double w[8], const double u[3], const double turn[9], double mass,
                            double out[9])
 {
-  const double denom = 0.2 * mass;
+  const double h = w[7];
+  const double denom = (2.0 * h) * mass;
 
   for (int b = 0; b < 3; b++)
   {
@@ -134,8 +132,8 @@ API void aeh_wing_jacobian(const double w[4], const double u[3], const double tu
     double u_neg[3] = {u[0], u[1], u[2]};
     double f_pos[3], f_neg[3];
 
-    u_pos[b] += 0.1;
-    u_neg[b] -= 0.1;
+    u_pos[b] += h;
+    u_neg[b] -= h;
     aeh_wing_lift(w, u_pos, turn, f_pos);
     aeh_wing_lift(w, u_neg, turn, f_neg);
     for (int a = 0; a < 3; a++)
@@ -147,18 +145,19 @@ API void aeh_wing_jacobian(const double w[4], const double u[3], const double tu
 
 /** Wind and spin observer step (`helicopter.kit._observe_wind_spin`).
     state_io = {wind[3], push_hat[3], spin_hat[3], turn_hat[3]},
-    obs_p = {min_air_m_s, wo_wind, wind_reg, wo_turn}. */
+    obs_p = {min_air_m_s, wo_wind, wind_reg, wo_turn, wind_reg_share, turn_leak, turn_cap}. */
 API void aeh_observe_wind_spin(double state_io[12], const double u[3], double fast, double alpha,
                                double gamma, const double up[3], const double spin[3],
                                const double tau[3], const double inertia[3], double dt,
                                double side, const double span[3], const double wing_j[9],
-                               const double obs_p[4])
+                               const double obs_p[7])
 {
   double      *wind = state_io;
   double      *push_hat = state_io + 3;
   double      *spin_hat = state_io + 6;
   double      *turn_hat = state_io + 9;
   const double min_air = obs_p[0], wo_wind = obs_p[1], wind_reg = obs_p[2], wo_turn = obs_p[3];
+  const double reg_share = obs_p[4], turn_leak = obs_p[5], turn_cap = obs_p[6];
   double       uh[3], m[3][3];
 
   for (int a = 0; a < 3; a++)
@@ -181,7 +180,7 @@ API void aeh_observe_wind_spin(double state_io[12], const double u[3], double fa
     const double y2 = sum3(m[0][2] * push_hat[0], m[1][2] * push_hat[1], m[2][2] * push_hat[2]);
     const double t00 = (m[0][0] * m[0][0] + m[1][0] * m[1][0]) + m[2][0] * m[2][0];
     const double t22 = (m[0][2] * m[0][2] + m[1][2] * m[1][2]) + m[2][2] * m[2][2];
-    const double reg = wind_reg + 0.1 * (t00 + t22);
+    const double reg = wind_reg + reg_share * (t00 + t22);
     const double s00 = t00 + reg, s22 = t22 + reg;
     const double s02 = sum3(m[0][0] * m[0][2], m[1][0] * m[1][2], m[2][0] * m[2][2]);
     const double scale = (dt * wo_wind) / (s00 * s22 - s02 * s02);
@@ -200,15 +199,15 @@ API void aeh_observe_wind_spin(double state_io[12], const double u[3], double fa
     const double e = spin[a] - spin_hat[a];
 
     spin_hat[a] += dt * ((tau[a] / inertia[a] + turn_hat[a]) + (2.0 * wo_turn) * e);
-    turn_hat[a] = clamp_d((1.0 - 2.5 * dt) * turn_hat[a] + ((dt * wo_turn) * wo_turn) * e,
-                          -12.0, 12.0);
+    turn_hat[a] = clamp_d((1.0 - turn_leak * dt) * turn_hat[a] + ((dt * wo_turn) * wo_turn) * e,
+                          -turn_cap, turn_cap);
   }
 }
 
 /** Combined aerobat observer tail (`aerobat.observer.observe`). */
 API void aeh_aerobat_observe(double state_io[15], const double vel[3], const double spin[3],
-                             const double turn[9], const double w_lift[4], const double w_mom[6],
-                             const double inertia[3], const double obs_p[4],
+                             const double turn[9], const double w_lift[8], const double w_mom[6],
+                             const double inertia[3], const double obs_p[7],
                              const double params[17])
 {
   const double *wind = state_io;

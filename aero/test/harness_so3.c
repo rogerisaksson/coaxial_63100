@@ -12,11 +12,6 @@
 #define API
 #endif
 
-#define AERO_PASS_STALL_RAD   (15.0 * DEG_TO_RAD_D)
-#define AERO_PASS_STALL_BLEND (8.0 * DEG_TO_RAD_D)
-#define AERO_PASS_ALPHA_MAX   (15.0 * DEG_TO_RAD_D)
-#define AERO_PASS_CD_LIFT     0.07
-
 API void aeh_wing_moments(const double w[6], const double u[3], const double turn[9],
                           const double spin[3], double out[3]);
 
@@ -118,22 +113,26 @@ static inline double ease_d(double x)
   return 0.5 * (1.0 - cos(PI_D * t));
 }
 
-static double aeh_plane_alpha(double k_w, double cl_alpha, double along, double need, double sign)
+static double aeh_plane_alpha(const double w_plane[21], double k_w, double cl_alpha, double along,
+                              double need, double sign)
 {
+  const double stall_rad = w_plane[8], stall_blend = w_plane[9], cd_lift = w_plane[10];
+  const double alpha_max = w_plane[11], post_start = w_plane[14], post_span = w_plane[15];
+  const int    iters = (int)w_plane[20];
   const double al_pos = (along > 0.0) ? along : 0.0;
-  double       hi = AERO_PASS_ALPHA_MAX;
+  double       hi = alpha_max;
   double       lo = 0.0;
   const double k_over_cla = k_w / cl_alpha;
   double       a_pre;
 
-  for (int i = 0; i < 10; i++)
+  for (int i = 0; i < iters; i++)
   {
     const double mid = 0.5 * (lo + hi);
-    const double flat = clamp_d((mid - AERO_PASS_STALL_RAD) / AERO_PASS_STALL_BLEND, 0.0, 1.0);
+    const double flat = clamp_d((mid - stall_rad) / stall_blend, 0.0, 1.0);
     const double c_lin = cl_alpha * mid;
     const double sm = sin(mid), cm = cos(mid);
     const double a_w = k_over_cla * ((1.0 - flat) * c_lin + ((flat * 2.0) * sm) * cm);
-    const double d_w = k_over_cla * (((1.0 - flat) * AERO_PASS_CD_LIFT * c_lin) * c_lin
+    const double d_w = k_over_cla * (((1.0 - flat) * cd_lift * c_lin) * c_lin
                                      + (flat * 2.0) * (sm * sm));
 
     if (need - (al_pos + d_w) * tan(mid) > a_w) lo = mid;
@@ -143,8 +142,8 @@ static double aeh_plane_alpha(double k_w, double cl_alpha, double along, double 
   if (sign > 0.0)
   {
     const double a_post = atan2(need, al_pos + 2.0 * k_over_cla);
-    const double kw_max = k_w * AERO_PASS_ALPHA_MAX;
-    const double s_st = ease_d((need / ((kw_max > 1e-9) ? kw_max : 1e-9) - 0.90) / 0.20);
+    const double kw_max = k_w * alpha_max;
+    const double s_st = ease_d((need / ((kw_max > 1e-9) ? kw_max : 1e-9) - post_start) / post_span);
     const double diff = a_post - a_pre;
 
     if (diff > 0.0) a_pre += s_st * diff;
@@ -239,7 +238,7 @@ static inline double allowed_rate_d(double e, double a_p, double pole)
 
 API void aeh_smooth_target(double filt_io[15], int flags[2], const double want_in[3],
                            double sign, double yaw, double rate, double pace, double dt,
-                           double flip_ang, double r_des_out[9])
+                           double flip_ang, const double smooth_p[9], double r_des_out[9])
 {
   double      *up_filt = filt_io;
   double      *r_prev = filt_io + 3;
@@ -263,10 +262,11 @@ API void aeh_smooth_target(double filt_io[15], int flags[2], const double want_i
   {
     const double prev_y[3] = {r_prev[1], r_prev[4], r_prev[7]};
     const double wy = (sign * want_in[1] > 0.0) ? (sign * want_in[1]) : 0.0;
-    const double boost = clamp_d(0.25 * (pace - 2.0), 0.0, 1.0);
-    const double pole = 5.5 + 2.0 * boost;
-    const double kd = 4.0 * pole, a_p = pole * pole;
-    const double a_max = 60.0 + 52.5 * boost, w_max = 6.0 + 2.0 * boost;
+    const double boost = clamp_d(smooth_p[1] * (pace - smooth_p[0]), 0.0, 1.0);
+    const double pole = smooth_p[2] + smooth_p[3] * boost;
+    const double kd = smooth_p[4] * pole, a_p = pole * pole;
+    const double a_max = smooth_p[5] + smooth_p[6] * boost;
+    const double w_max = smooth_p[7] + smooth_p[8] * boost;
     const double wt[3] = {0.0, sign * rate, 0.0};
     double       aligned[9], ry_dt[9], r_tr[9], err0[3], ry_wy[9], r_t[9], er[3], d_exp[9];
 
@@ -335,7 +335,7 @@ API void aeh_so3_torques(const double turn[9], const double r_des[9], const doub
            + ((inertia[1] - inertia[0]) * spin[0]) * spin[1];
 }
 
-API int aeh_plane(const double w_plane[8], const double turn[9], const double acc[3],
+API int aeh_plane(const double w_plane[21], const double turn[9], const double acc[3],
                   const double u[3], double w, double want_io[3], double knife,
                   double roll, double r_des_out[9])
 {
@@ -348,6 +348,9 @@ API int aeh_plane(const double w_plane[8], const double turn[9], const double ac
   {
     const double q = w_plane[0], area = w_plane[1], mass = w_plane[2], cl_alpha = w_plane[3];
     const double rho = w_plane[4], side = w_plane[5], gravity = w_plane[6];
+    const double alpha_max = w_plane[11], back_boost = w_plane[12], roll_kh_x = w_plane[13];
+    const double kpitch_base = w_plane[16], kpitch_ka = w_plane[17];
+    const double klat_w = w_plane[18], klat_side = w_plane[19];
     const double v_hat[3] = {u[0] / fast, u[1] / fast, u[2] / fast};
     const double along = sum3(acc[0] * v_hat[0], acc[1] * v_hat[1], acc[2] * v_hat[2]);
     const double perp[3] = {acc[0] - along * v_hat[0], acc[1] - along * v_hat[1],
@@ -380,13 +383,13 @@ API int aeh_plane(const double w_plane[8], const double turn[9], const double ac
     }
     else
     {
-      const double boost = (3.0 - size > 0.0) ? (3.0 - size) : 0.0;
+      const double boost = (back_boost - size > 0.0) ? (back_boost - size) : 0.0;
 
       for (int a = 0; a < 3; a++) d[a] = perp[a] + boost * back[a];
       unit3(d);
       sign = 1.0; need = size;
     }
-    kh = fabs(roll) * 4.0;
+    kh = fabs(roll) * roll_kh_x;
     if (kh > 1.0) kh = 1.0;
     if (ka > kh) kh = ka;
     for (int a = 0; a < 3; a++) d[a] = (1.0 - kh) * d[a] + kh * upp[a];
@@ -395,19 +398,19 @@ API int aeh_plane(const double w_plane[8], const double turn[9], const double ac
     al_pos = (along > 0.0) ? along : 0.0;
     need_w = (1.0 - kh) * need + kh * ((up_ask > 0.0) ? up_ask : 0.0);
     sign_w = (kh > 0.5) ? 1.0 : sign;
-    alpha = aeh_plane_alpha(k_w, cl_alpha, along, need_w, sign_w);
+    alpha = aeh_plane_alpha(w_plane, k_w, cl_alpha, along, need_w, sign_w);
     {
       const double k_side = (((rho * side) * fast) * fast) / mass + al_pos;
-      const double k_lat = (fabs(roll) > 1e-6) ? (0.35 * k_w + 0.65 * k_side) : k_w;
+      const double k_lat = (fabs(roll) > 1e-6) ? (klat_w * k_w + klat_side * k_side) : k_w;
 
       a_knife = atan2(up_ask, k_side);
-      k_pitch = (fabs(roll) > 1e-6) ? ((0.28 + 0.22 * ka) * kh) : ka;
+      k_pitch = (fabs(roll) > 1e-6) ? ((kpitch_base + kpitch_ka * ka) * kh) : ka;
       alpha += k_pitch * (a_knife - alpha);
-      a_cross = clamp_d(across_n / ((k_lat > 1e-9) ? k_lat : 1e-9), -1e9, AERO_PASS_ALPHA_MAX)
+      a_cross = clamp_d(across_n / ((k_lat > 1e-9) ? k_lat : 1e-9), -1e9, alpha_max)
                 / ((across_n != 0.0) ? across_n : 1.0);
     }
     {
-      const double slow_a = (1.0 - kh) * AERO_PASS_ALPHA_MAX * clamp_d((-sign_w * along) / gravity, 0.0, 1.0);
+      const double slow_a = (1.0 - kh) * alpha_max * clamp_d((-sign_w * along) / gravity, 0.0, 1.0);
       if (slow_a > alpha) alpha = slow_a;
     }
     ca = cos(alpha); sa = sin(alpha);
@@ -449,9 +452,9 @@ API void aeh_trimmed_torques(const double turn[9], const double r_des[9], const 
   out[2] = tau[2] - own_m[2];
 }
 
-API double aeh_aerobat_attitude(const double w_plane[8], const double turn[9], const double acc[3],
+API double aeh_aerobat_attitude(const double w_plane[21], const double turn[9], const double acc[3],
                                 const double u[3], double want_io[3], double filt_io[15], int flags[2],
-                                const double scalars[10], double r_out[9])
+                                const double scalars[10], const double smooth_p[9], double r_out[9])
 {
   const double sign = scalars[0], yaw = scalars[1], rate = scalars[2], pace = scalars[3];
   const double dt = scalars[4], flip_ang = scalars[5], w_on = scalars[6];
@@ -464,7 +467,7 @@ API double aeh_aerobat_attitude(const double w_plane[8], const double turn[9], c
   {
     has_wing = aeh_plane(w_plane, turn, acc, u, w_on, want_io, knife_eff, w_roll, r_wing);
   }
-  aeh_smooth_target(filt_io, flags, want_io, sign, yaw, rate, pace, dt, flip_ang, r_des);
+  aeh_smooth_target(filt_io, flags, want_io, sign, yaw, rate, pace, dt, flip_ang, smooth_p, r_des);
   k = w_whole * (double)(has_wing != 0);
   aeh_toward(r_des, (has_wing != 0) ? r_wing : r_des, k, r_out);
   return k;

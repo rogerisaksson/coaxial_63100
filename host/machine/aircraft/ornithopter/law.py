@@ -2,7 +2,7 @@
 import math
 
 from machine.aircraft import aerokin, pull
-from machine.aircraft.helicopter.kit import (Answer, _course_rate, _dive_vertical, _gov_speed, _mat_mul,
+from machine.aircraft.helicopter.kit import (SO3, Answer, _course_rate, _dive_vertical, _gov_speed, _mat_mul,
                                     _plan_hold, _rot_x, _smooth_target, _so3_torques, _step_hold,
                                     _stunt_step, _turn_heading)
 from machine.aircraft.ornithopter.airframe import (AFT_GOV_RAD_S, AFT_RATIO, AFT_Z, ATT_KD, ATT_KP,
@@ -35,7 +35,8 @@ class Core:
 
     def _target_attitude(self, row, state, turn, yaw, rate, acc_des, ay_use, dt):
         flips, rolls, nose_val = float(row.get('flip', 0.0)), float(row.get('roll', 0.0)), float(row.get('nose', 1.0))
-        rock_amp, inv = (FLAP_ROCK_RAD if nose_val <= -1.5 else 0.0), (1.0 if -1.5 < nose_val <= -0.5 else 0.0)
+        rock_amp = FLAP_ROCK_RAD if nose_val <= SO3['nose_tictoc'] else 0.0
+        inv = 1.0 if SO3['nose_tictoc'] < nose_val <= SO3['nose_inv'] else 0.0
         ax_des, ay_des, az_des = acc_des
         stunt = abs(flips) > 1e-6 or abs(rolls) > 1e-6 or abs(rock_amp) > 1e-6
         if stunt:
@@ -114,7 +115,7 @@ class Core:
         yaw_t = max(-1.0, min(1.0, (tau_y + _wing_drag(stroke, pitch_t, roll_d, math.sqrt(w_sq_cur)))
                               / (K_YAW * w_a_cur * w_a_cur)))
         controls = (stroke, pitch_t, roll_d, yaw_t)
-        bound = int(abs(stroke) >= 0.999) | (int(abs(yaw_t) >= 0.999) << 1)
+        bound = int(abs(stroke) >= SO3['sat_bound']) | (int(abs(yaw_t) >= SO3['sat_bound']) << 1)
         return ((w_f_ask, w_a_ask), controls,
                 (0.5 * K_THRUST * w_f_cur * w_f_cur * stroke,
                  0.5 * K_THRUST * w_a_cur * w_a_cur * stroke), bound)
@@ -145,8 +146,8 @@ class Core:
         if r_des is None:
             self.flip_ang = self.roll_ang = self.piro_ang = self.tic_phase = 0.0
             self.r_prev, self.up_filt, self.w_ff = None, None, (0.0, 0.0, 0.0)
-            w_f_ask = GOV_RAD_S if row['height'] > -0.1 else IDLE_RAD_S
-            w_a_ask = AFT_GOV_RAD_S if row['height'] > -0.1 else IDLE_RAD_S
+            w_f_ask = GOV_RAD_S if row['height'] > SO3['stop_row_m'] else IDLE_RAD_S
+            w_a_ask = AFT_GOV_RAD_S if row['height'] > SO3['stop_row_m'] else IDLE_RAD_S
             if limits:
                 w_f_ask, w_a_ask = min(limits[0], w_f_ask), min(limits[1], w_a_ask)
             controls = (0.0, 0.0, 0.0, 0.0)
