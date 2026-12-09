@@ -13,6 +13,8 @@ laying's body's own objects, that body bound anew. Kept on disk beside the libra
 every source a trace reads and the host it was held on (`stamp`): one of them changed, none is taken; a nested
 function's, never - its cells were its process's.
 """
+import atexit
+from concurrent.futures import ThreadPoolExecutor
 import contextlib
 import copy
 import functools
@@ -20,6 +22,7 @@ import hashlib
 import os
 import pickle
 import sys
+import threading
 import time
 
 import numpy as np
@@ -45,6 +48,10 @@ _HELD: dict = {}
 _READ: set = set()
 #: In-process content digests keyed by path -> ((size, mtime_ns), sha1_hex) so timestamp-only touches do not restamp.
 _DIGESTS: dict = {}
+_STAMP_LOCK = threading.Lock()
+_SAVER_LOCK = threading.Lock()
+_SAVER: list = [None]
+_PENDING: list = []
 #: What `taken` tells a part not waiting while a kept library of its kind still loads: it asks again at its next call,
 #: numpy's meanwhile - waited for, the robot's loop stood 6 to 22 ms at a part laid anew on a shape it met first (its
 #: legs' leave at each new count of what bears it, seated), a library its build had lost a compile's whole.
@@ -84,6 +91,33 @@ def _save_digests():
             os.remove(whole)
 
 
+def _close_saver():
+    flush()
+    with _SAVER_LOCK:
+        pool = _SAVER[0]
+        _SAVER[0] = None
+    if pool is not None:
+        pool.shutdown(wait=True)
+
+
+def _saver():
+    with _SAVER_LOCK:
+        if _SAVER[0] is None:
+            _SAVER[0] = ThreadPoolExecutor(max_workers=1, thread_name_prefix='kept-save')
+            atexit.register(_close_saver)
+        return _SAVER[0]
+
+
+def flush(timeout=None):
+    """Wait for any background `store(..., async_disk=True)` disk writes to complete."""
+    with _SAVER_LOCK:
+        pending = list(_PENDING)
+        _PENDING.clear()
+    for fut in pending:
+        with contextlib.suppress(Exception):
+            fut.result(timeout=timeout)
+
+
 @functools.cache
 def stamp():
     """Every source a trace reads - its path, size and time written -, its build (`COAXIAL_ROBOT`) and the host it is
@@ -91,14 +125,17 @@ def stamp():
     digest; once a process."""
     from importlib import metadata
     from machine.body import mechatronics
-    _load_digests()
-    now_ns, dirty = time.time_ns(), [False]
-    out = hashlib.sha1()
-    for root in SOURCES:
-        _stamped(root, out, now_ns, dirty)
-    if dirty[0]:
-        _save_digests()
-    out.update(('%s %s %s %s %s' % (sys.version, np.__version__, metadata.version('mujoco'), build._host(),
+    with _STAMP_LOCK:
+        _load_digests()
+        now_ns, dirty = time.time_ns(), [False]
+        out = hashlib.sha1()
+        for root in SOURCES:
+            _stamped(root, out, now_ns, dirty)
+        if dirty[0]:
+            _save_digests()
+    mj = sys.modules.get('mujoco')
+    mj_ver = getattr(mj, '__version__', None) or metadata.version('mujoco')
+    out.update(('%s %s %s %s %s' % (sys.version, np.__version__, mj_ver, build._host(),
                                     mechatronics.ROBOT)).encode())
     return out.hexdigest()
 
@@ -159,6 +196,7 @@ def current(machine=None):
 def marked(machine=None):
     """This stamp written as the one `machine`'s parts (the robot's, None) were compiled whole under - written whole,
     then put in place."""
+    flush()
     path = _compiled(machine)
     whole = '%s.%d' % (path, os.getpid())
     os.makedirs(KEPT, exist_ok=True)
@@ -246,18 +284,14 @@ def warm(part):
         _HELD.setdefault(key, []).append((prog, info, specs, held.building(source, part.name, matmul, info['solves'])))
 
 
-def store(part, prog, info, specs, lib, cfn):
-    """Part `part`'s program and its build held: here, and on disk under this stamp - written whole, then put in
-    place, as another process may write it too; a source kept already, not again."""
-    from tools.cores import emit, held
-    _HELD.setdefault(_key(part), []).append((prog, info, specs, lib, cfn))
-    path = _file(part)
-    if path is None:
+def _persist(path, name, prog, info, specs, source, matmuls):
+    """Write a held program to `path` under the current stamp if its source is not already stored."""
+    from tools.cores import emit
+    src = emit.c(prog, name)[0] if source is None else source
+    programs = _kept(path)
+    if any(p[3] == src for p in programs):
         return
-    source, programs = emit.c(prog, part.name)[0], _kept(path)
-    if any(p[3] == source for p in programs):
-        return
-    programs.append((prog, info, specs, source, held.matmuls(prog)))
+    programs.append((prog, info, specs, src, matmuls))
     whole = '%s.%d' % (path, os.getpid())
     try:
         os.makedirs(KEPT, exist_ok=True)
@@ -268,6 +302,25 @@ def store(part, prog, info, specs, lib, cfn):
         # a constant pickle cannot carry (a module the robot's body keeps): held in this process alone
         with contextlib.suppress(OSError):
             os.remove(whole)
+
+
+def store(part, prog, info, specs, lib, cfn, async_disk=False, source=None):
+    """Part `part`'s program and its build held: here, and on disk under this stamp - written whole, then put in
+    place, as another process may write it too; a source kept already, not again. With `async_disk`, disk
+    persistence and stamping run on a background thread so a paced loop never stalls."""
+    from tools.cores import held
+    _HELD.setdefault(_key(part), []).append((prog, info, specs, lib, cfn))
+    path = _file(part)
+    if path is None:
+        return
+    matmuls = held.matmuls(prog)
+    if async_disk:
+        fut = _saver().submit(_persist, path, part.name, prog, info, specs, source, matmuls)
+        with _SAVER_LOCK:
+            _PENDING.append(fut)
+        return
+    flush()
+    _persist(path, part.name, prog, info, specs, source, matmuls)
 
 
 def taken(part, args, bound, waited=True):

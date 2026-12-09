@@ -84,6 +84,7 @@ class Compiled(_PART):
         self.job: dict | None = None
         self.c: Bound | None = None
         self.why: Exception | None = None
+        self._source: str | None = None
         self.looked = False
         self.order, _COUNT[0] = _COUNT[0], _COUNT[0] + 1
         _MADE.add(self)
@@ -146,11 +147,11 @@ class Compiled(_PART):
             for e in prog.externs:
                 e.root = None
             self.made = (prog, info, None, specs)
-            kept.store(self, prog, info, specs, lib, cfn)
+            kept.store(self, prog, info, specs, lib, cfn, async_disk=paced, source=self._source)
         if self.body is not None:
             b = args[self.body]
             if any(getattr(b, k, None) is not v for k, v in prog.consts.items()):
-                self.made = self.job = self.c = None
+                self.made = self.job = self.c = self._source = None
                 return
             self.c.bind(b)
         if self.c.fits(args) is None:
@@ -188,6 +189,7 @@ class Compiled(_PART):
                                   after=lambda prog, got: arguments.rebound(prog, got, specs))
         specs.extend(('guard', k, (), args[k]) for k in range(len(args)) if k not in self.inputs and k != self.body)
         source, info = emit.c(prog, self.name)
+        self._source = source
         self.made, self.job = (prog, info, twin, specs), held.building(source, self.name, held.matmuls(prog), info['solves'])
 
     def _hold(self, c, args, twin):

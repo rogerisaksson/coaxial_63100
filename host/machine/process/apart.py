@@ -63,7 +63,7 @@ def paced(world, commands, states, shown=None, lead_s=LEAD_S, realtime=True, say
     seconds it spent that the pace leaves out; `rest_s` the loop's least turn while it waits."""
     put(states, world.said(None))
     wake = getattr(world, 'wake', None)
-    wall0 = wall_said = last_wall = time.perf_counter()
+    wall0 = wall_said = time.perf_counter()
     sim0, said_at, spent, ran, ratio, headroom = world.t, 0.0, 0.0, 0.0, 1.0, 1.0
     passes = 0
     while True:
@@ -84,8 +84,6 @@ def paced(world, commands, states, shown=None, lead_s=LEAD_S, realtime=True, say
             if not realtime:
                 due = world.t + slice_s
             else:
-                if began - last_wall > slice_s:
-                    wall0, sim0 = began, world.t
                 due = sim0 + (began - wall0)
                 if due - world.t > slice_s:
                     due = world.t + slice_s
@@ -125,7 +123,6 @@ def paced(world, commands, states, shown=None, lead_s=LEAD_S, realtime=True, say
                 time.sleep(rest)
                 if wake is not None:
                     wake()
-                last_wall = time.perf_counter()
 
 
 def looped(target, *args):
