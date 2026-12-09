@@ -428,7 +428,7 @@ def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None):
             link = threading.Thread(target=_watch_link, args=(args.port, stop),
                                     daemon=True)
             link.start()
-        warm = threading.Thread(target=stand.warm, daemon=True)
+        warm = threading.Thread(target=stand.warm, args=(None if args.frames else stop,), daemon=True)
         warm.start()
         if preload is None and not args.frames and not any(
                 k == 'mesh' for k, _l, _f in (warmup_tasks or ())):

@@ -79,11 +79,12 @@ class WorldBlur:
         self._targets: dict = {}
         self._vb_cache: dict = {}
         self._res_cache: tuple | None = None
+        self._frame_id: int = 0
 
         self.uniform = device.create_buffer(
             size=176, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
         self.craft_u = device.create_buffer(
-            size=16, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
+            size=32, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
         u_layout = device.create_bind_group_layout(entries=[{
             'binding': 0, 'visibility': wgpu.ShaderStage.VERTEX | wgpu.ShaderStage.FRAGMENT,
             'buffer': {'type': wgpu.BufferBindingType.uniform}}])
@@ -243,10 +244,11 @@ class WorldBlur:
                         [scenery.NEAR_M, scenery.FAR_SIZE, scenery.FAR_INK, float(BLUR_SLICES)],
                     ]).astype(np.float32)
                     self.device.queue.write_buffer(self.uniform, 0, u_data)
+                self._frame_id = (self._frame_id + 1) & 1023
                 self.device.queue.write_buffer(
                     self.craft_u, 0,
-                    np.array([vx_px, vy_px, 1.0 if has_craft else 0.0, 1.0 if has_world else 0.0],
-                             np.float32))
+                    np.array([vx_px, vy_px, 1.0 if has_craft else 0.0, 1.0 if has_world else 0.0,
+                              float(self._frame_id), 0.0, 0.0, 0.0], np.float32))
                 rg_key = (width, height, id(c_depth_t), id(c_col_t))
                 if self._res_cache is not None and self._res_cache[0] == rg_key:
                     res_group = self._res_cache[1]
@@ -256,7 +258,7 @@ class WorldBlur:
                         {'binding': 1, 'resource': c_depth_v},
                         {'binding': 2, 'resource': c_col_v},
                         {'binding': 3, 'resource': self._noise_v},
-                        {'binding': 4, 'resource': {'buffer': self.craft_u, 'offset': 0, 'size': 16}}])
+                        {'binding': 4, 'resource': {'buffer': self.craft_u, 'offset': 0, 'size': 32}}])
                     self._res_cache = (rg_key, res_group)
                 enc = self.device.create_command_encoder()
                 clr = {'load_op': wgpu.LoadOp.clear, 'store_op': wgpu.StoreOp.store,

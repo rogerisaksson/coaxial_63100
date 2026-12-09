@@ -44,7 +44,8 @@ fn vs(@location(0) p: vec3<f32>, @location(1) col_kind: vec4<f32>,
     o.pos = vec4<f32>(cx, cy, cz, cw);
     o.col = col_kind.rgb;
     o.kind_depth = vec2<f32>(col_kind.w, cw);
-    o.weight = exp(-1.35 * frac);
+    // Dual-exponential CRT oscilloscope phosphor decay: fast beam flash + silky lingering tail.
+    o.weight = 0.55 * exp(-3.4 * frac) + 0.45 * exp(-1.05 * frac);
     return o;
 }
 
@@ -67,11 +68,25 @@ fn fs(i: VOut) -> @location(0) vec4<f32> {
 """
 
 MOTION_RESOLVE_WGSL = """
+struct MU {
+    vel: vec4<f32>,    // vx_px, vy_px, has_craft, has_world
+    phase: vec4<f32>,  // frame_id, 0, 0, 0
+};
 @group(0) @binding(0) var accum_tex: texture_2d<f32>;
 @group(0) @binding(1) var craft_depth: texture_2d<f32>;
 @group(0) @binding(2) var craft_colour: texture_2d<f32>;
 @group(0) @binding(3) var noise_tex: texture_2d<f32>;
-@group(0) @binding(4) var<uniform> m_u: vec4<f32>; // vx_px, vy_px, has_craft, has_world
+@group(0) @binding(4) var<uniform> m_u: MU;
+
+// Spatiotemporal CRT phosphor grain: R2-shifted void-and-cluster blue noise + Jimenez IGN.
+fn sto_grain(p: vec2<i32>, f: f32) -> f32 {
+    let ox = i32(floor(fract(f * 0.7548776662) * 64.0));
+    let oy = i32(floor(fract(f * 0.5698402910) * 64.0));
+    let bn = textureLoad(noise_tex, vec2<i32>((p.x + ox) & 63, (p.y + oy) & 63), 0).x;
+    let fp = vec2<f32>(p) + vec2<f32>(f * 5.588238, f * 5.588238);
+    let ign = fract(52.9829189 * fract(dot(fp, vec2<f32>(0.06711056, 0.00583715))));
+    return mix(bn, ign, 0.42);
+}
 
 @vertex
 fn vs(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4<f32> {
@@ -87,89 +102,105 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     let x0 = cx * 2;
     let y0 = cy * 4;
     let dims = vec2<i32>(textureDimensions(craft_depth));
+    let f_id = m_u.phase.x;
     var bits = array<u32, 8>(1u, 8u, 2u, 16u, 4u, 32u, 64u, 128u);
 
-    // 1. Craft true-color fine-scanline motion streaks (reads pure 16x FSAA VRAM directly, zero depth edit).
-    if (m_u.z > 0.5) {
-        var c_mask = 0u;
-        var c_lin = vec3<f32>(0.0);
-        var c_w = 0.0;
-        let v = m_u.xy;
-        // Alternating scanline rows dy = 1 and dy = 3 keep streaks hairline-thin (never solid 8-dot blocks).
-        for (var dy = 1; dy < 4; dy = dy + 2) {
+    // 1. Craft stochastic CRT oscilloscope phosphor decay (pure 16x FSAA VRAM read, max 2 organic grains/cell).
+    if (m_u.vel.z > 0.5) {
+        let v = m_u.vel.xy;
+        var b1_k = 0u; var b1_sc = -1.0; var b1_col = vec3<f32>(0.0); var b1_w = 0.0;
+        var b2_k = 0u; var b2_sc = -1.0; var b2_col = vec3<f32>(0.0); var b2_w = 0.0;
+        var peak_d = 0.0;
+        for (var dy = 0; dy < 4; dy = dy + 1) {
             for (var dx = 0; dx < 2; dx = dx + 1) {
                 let p = vec2<i32>(x0 + dx, y0 + dy);
                 if (textureLoad(craft_depth, p, 0).x > 0.0) { continue; }
+                let g = sto_grain(p, f_id);
                 var slin = vec3<f32>(0.0);
                 var sw = 0.0;
                 for (var s = 1; s <= 8; s = s + 1) {
-                    let t = f32(s) / 8.0;
+                    let t = (f32(s) - 0.5 + g * 0.85) / 8.0;
                     let q = clamp(p + vec2<i32>(round(v * t)), vec2<i32>(0, 0), dims - vec2<i32>(1, 1));
-                    let dq = textureLoad(craft_depth, q, 0).x;
-                    if (dq > 0.0) {
+                    if (textureLoad(craft_depth, q, 0).x > 0.0) {
                         let cq = textureLoad(craft_colour, q, 0);
-                        let w = exp(-1.25 * t);
+                        let w = 0.55 * exp(-3.4 * t) + 0.45 * exp(-1.05 * t);
                         slin = slin + (cq.rgb * cq.rgb) * w;
                         sw = sw + w;
                     }
                 }
-                if (sw > 0.05) {
-                    let dens = 1.0 - exp(-1.65 * sw);
-                    let bn = textureLoad(noise_tex, vec2<i32>(p.x & 63, p.y & 63), 0).x;
-                    if (dens > 0.12 && pow(dens, 0.80) > bn * 0.80) {
-                        let k = u32(dy * 2 + dx);
-                        c_mask = c_mask | bits[k];
+                if (sw > 0.045) {
+                    let dens = 1.0 - exp(-1.55 * sw);
+                    let sc = pow(dens, 0.88) - g * 0.88;
+                    if (dens > 0.11 && sc > 0.0) {
+                        peak_d = max(peak_d, dens);
                         let true_c = sqrt(slin / max(sw, 1e-5));
-                        let gain = 0.66 + 0.32 * dens;
-                        c_lin = c_lin + min(vec3<f32>(1.0), true_c * gain) * sw;
-                        c_w = c_w + sw;
+                        let gain = 0.60 + 0.36 * dens;
+                        let lit_c = min(vec3<f32>(1.0), true_c * gain);
+                        let k = u32(dy * 2 + dx);
+                        if (sc > b1_sc) {
+                            b2_k = b1_k; b2_sc = b1_sc; b2_col = b1_col; b2_w = b1_w;
+                            b1_k = k; b1_sc = sc; b1_col = lit_c; b1_w = sw;
+                        } else if (sc > b2_sc) {
+                            b2_k = k; b2_sc = sc; b2_col = lit_c; b2_w = sw;
+                        }
                     }
                 }
             }
         }
-        if (c_mask != 0u) {
-            let rgb = clamp(c_lin / max(c_w, 1e-5), vec3<f32>(0.0), vec3<f32>(1.0));
-            return vec4<f32>(round(rgb * 6.0) / 6.0, f32(c_mask) / 255.0);
+        if (b1_sc > 0.0) {
+            var c_mask = bits[b1_k];
+            var rgb = b1_col * b1_w;
+            var wsum = b1_w;
+            if (b2_sc > 0.0 && peak_d > 0.40) {
+                c_mask = c_mask | bits[b2_k];
+                rgb = rgb + b2_col * b2_w;
+                wsum = wsum + b2_w;
+            }
+            let out_c = clamp(rgb / max(wsum, 1e-5), vec3<f32>(0.0), vec3<f32>(1.0));
+            return vec4<f32>(round(out_c * 6.0) / 6.0, f32(c_mask) / 255.0);
         }
     }
 
-    // 2. World true-color peak-scanline hairline streaks (max 2 dots/cell on strongest sub-row, zero blocks).
-    if (m_u.w > 0.5) {
-        var best_dy = 0;
-        var best_row_a = 0.0;
+    // 2. World stochastic CRT oscilloscope phosphor decay (all 8 sub-dots, max 2 organic grains/cell, zero stubs).
+    if (m_u.vel.w > 0.5) {
+        var b1_k = 0u; var b1_sc = -1.0; var b1_col = vec3<f32>(0.0); var b1_w = 0.0;
+        var b2_k = 0u; var b2_sc = -1.0; var b2_col = vec3<f32>(0.0); var b2_w = 0.0;
+        var peak_d = 0.0;
         for (var dy = 0; dy < 4; dy = dy + 1) {
-            let a0 = textureLoad(accum_tex, vec2<i32>(x0, y0 + dy), 0).a;
-            let a1 = textureLoad(accum_tex, vec2<i32>(x0 + 1, y0 + dy), 0).a;
-            let ra = a0 + a1;
-            if (ra > best_row_a) {
-                best_row_a = ra;
-                best_dy = dy;
-            }
-        }
-        if (best_row_a > 0.055) {
-            var w_mask = 0u;
-            var w_rgb = vec3<f32>(0.0);
-            var w_sum = 0.0;
             for (var dx = 0; dx < 2; dx = dx + 1) {
-                let p = vec2<i32>(x0 + dx, y0 + best_dy);
+                let p = vec2<i32>(x0 + dx, y0 + dy);
                 let ac = textureLoad(accum_tex, p, 0);
-                if (ac.a > 0.055) {
-                    let dens = 1.0 - exp(-2.3 * ac.a);
-                    let bn = textureLoad(noise_tex, vec2<i32>(p.x & 63, p.y & 63), 0).x;
-                    if (dens > 0.16 && pow(dens, 0.85) > bn * 0.80) {
-                        let k = u32(best_dy * 2 + dx);
-                        w_mask = w_mask | bits[k];
+                if (ac.a > 0.045) {
+                    let dens = 1.0 - exp(-2.1 * ac.a);
+                    let g = sto_grain(p, f_id + 13.0);
+                    let sc = pow(dens, 0.90) - g * 0.86;
+                    if (dens > 0.14 && sc > 0.0) {
+                        peak_d = max(peak_d, dens);
                         let true_col = ac.rgb / max(ac.a, 1e-5);
-                        let fade = 0.64 + 0.34 * dens;
-                        w_rgb = w_rgb + true_col * fade * ac.a;
-                        w_sum = w_sum + ac.a;
+                        let fade = 0.58 + 0.38 * dens;
+                        let lit_c = true_col * fade;
+                        let k = u32(dy * 2 + dx);
+                        if (sc > b1_sc) {
+                            b2_k = b1_k; b2_sc = b1_sc; b2_col = b1_col; b2_w = b1_w;
+                            b1_k = k; b1_sc = sc; b1_col = lit_c; b1_w = ac.a;
+                        } else if (sc > b2_sc) {
+                            b2_k = k; b2_sc = sc; b2_col = lit_c; b2_w = ac.a;
+                        }
                     }
                 }
             }
-            if (w_mask != 0u) {
-                let c = clamp(w_rgb / max(w_sum, 1e-5), vec3<f32>(0.0), vec3<f32>(1.0));
-                return vec4<f32>(round(c * 6.0) / 6.0, f32(w_mask) / 255.0);
+        }
+        if (b1_sc > 0.0) {
+            var w_mask = bits[b1_k];
+            var rgb = b1_col * b1_w;
+            var wsum = b1_w;
+            if (b2_sc > 0.0 && peak_d > 0.44) {
+                w_mask = w_mask | bits[b2_k];
+                rgb = rgb + b2_col * b2_w;
+                wsum = wsum + b2_w;
             }
+            let out_c = clamp(rgb / max(wsum, 1e-5), vec3<f32>(0.0), vec3<f32>(1.0));
+            return vec4<f32>(round(out_c * 6.0) / 6.0, f32(w_mask) / 255.0);
         }
     }
     return vec4<f32>(0.0, 0.0, 0.0, 0.0);

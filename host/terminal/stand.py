@@ -121,7 +121,7 @@ def turntable(view, width=52, height=18):
             return ''
         elapsed = time.monotonic() - view['opened']
         acts, half = ((BOARD_S, _draw), (ROBOT_S, _robot), (QUAD_S, _quad)), TORN_S / 2.0
-        if _STAGE.get('lit') is None or elapsed < half:
+        if _STAGE.get('lit') is None or not _STAGE.get('acts_ready') or elapsed < half:
             return _draw(view, width, height)
         into, act = elapsed % sum(seconds for seconds, _draws in acts), 0
         while into >= acts[act][0]:
@@ -185,45 +185,77 @@ _STAGE: dict = {'ready': False}
 _LOCK = threading.RLock()
 
 
-def warm():
-    """The stand's solids built, and the robot and the quad once on the card where one answers."""
+def warm(stop=None):
+    """The stand's solids built, then robot and quad warmed unless `stop` signals leaving the menu."""
     with _LOCK:
-        if _STAGE['ready'] or _STAGE.get('warming'):
+        if (_STAGE['ready'] and _STAGE.get('acts_ready')) or _STAGE.get('warming'):
             return
         _STAGE['warming'] = True
         gen = _STAGE.get('gen', 0)
+        board_done = _STAGE['ready']
     crew = lit = None
     try:
-        _draw({'pose': (0.0, 0.0, 0.0, 1.0), 'zoom': SWELL_FROM}, 8, 4, crew=None)
-        # On the card where one answers: 64 ms a frame at 52x18 on the CPU.
-        from coaxial.graphics import card, gpu, shading
-        crew = gpu.card_crew(art=shading._face())
+        if not board_done:
+            if stop is not None and stop.is_set():
+                return
+            _draw({'pose': (0.0, 0.0, 0.0, 1.0), 'zoom': SWELL_FROM}, 8, 4, crew=None)
+            if stop is not None and stop.is_set():
+                return
+            # On the card where one answers: 64 ms a frame at 52x18 on the CPU.
+            from coaxial.graphics import card, gpu, shading
+            crew = gpu.card_crew(art=shading._face())
+            stale_c = None
+            with _LOCK:
+                if _STAGE.get('gen', 0) != gen:
+                    stale_c = crew
+                else:
+                    stale_c = _STAGE.get('crew')
+                    _STAGE['crew'] = crew
+                    _STAGE['ready'] = True
+                crew = None
+            if stale_c is not None and stale_c is not _STAGE.get('crew'):
+                stale_c.close()
+        # Defer heavy robot face/mesh warmup briefly on live menu so opening a page avoids GIL contention.
+        if stop is not None and stop.wait(1.5):
+            return
+        from coaxial.graphics import card, gpu
         found = card.adapter()
         if found is not None:
+            if stop is not None and stop.is_set():
+                return
             lit = gpu.LitRaster(found=found)
+            if stop is not None and stop.is_set():
+                lit.close()
+                lit = None
+                return
             _robot({'opened': time.monotonic(), 'spun': 0.0}, 8, 4, lit=lit)
+            if stop is not None and stop.is_set():
+                lit.close()
+                lit = None
+                return
             _quad({'opened': time.monotonic(), 'spun': 0.0}, 8, 4, lit=lit)
+        stale_l = None
+        with _LOCK:
+            if _STAGE.get('gen', 0) != gen:
+                stale_l = lit
+            else:
+                stale_l = _STAGE.get('lit')
+                _STAGE['lit'] = lit
+                _STAGE['acts_ready'] = True
+            lit = None
+        if stale_l is not None and stale_l is not _STAGE.get('lit'):
+            stale_l.close()
     except BaseException:
         for item in (crew, lit):
             if item is not None:
                 item.close()
         with _LOCK:
-            _STAGE['warming'] = False
             if _STAGE.get('gen', 0) == gen:
                 _STAGE['ready'] = True
         raise
-    stale = []
-    with _LOCK:
-        _STAGE['warming'] = False
-        if _STAGE.get('gen', 0) != gen:
-            stale = [crew, lit]
-        else:
-            stale = [_STAGE.get('crew'), _STAGE.get('lit')]
-            _STAGE['crew'], _STAGE['lit'] = crew, lit
-            _STAGE['ready'] = True
-    for item in stale:
-        if item is not None and item is not _STAGE.get('crew') and item is not _STAGE.get('lit'):
-            item.close()
+    finally:
+        with _LOCK:
+            _STAGE['warming'] = False
 
 
 def close():
@@ -231,6 +263,7 @@ def close():
     with _LOCK:
         _STAGE['gen'] = _STAGE.get('gen', 0) + 1
         _STAGE['ready'] = False
+        _STAGE['acts_ready'] = False
         items = [_STAGE.pop(key, None) for key in ('crew', 'lit')]
     for item in items:
         if item is not None:

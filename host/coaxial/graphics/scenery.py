@@ -129,10 +129,10 @@ def _box(x, z, wide, deep, low, high, heading=0.0):
 
 
 def _rwy(along, across):
-    """A point `(along, across)` m on the aerobat's runway (`aerobat.RUNWAY_RAD`), in world `(x, y, z)`."""
-    from machine.aircraft import aerobat
-    rc, rs = math.cos(aerobat.RUNWAY_RAD), math.sin(aerobat.RUNWAY_RAD)
-    return (along * rs + across * rc, 0.01, along * rc - across * rs)
+    """A point `(along, across)` m on the aerobat's runway (`airfield.RUNWAY_RAD`), in world `(x, y, z)`."""
+    from machine.aircraft import airfield
+    x, z = airfield.placed(along, across)
+    return (x, 0.01, z)
 
 
 @functools.lru_cache(maxsize=None)
