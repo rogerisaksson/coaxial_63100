@@ -44,8 +44,8 @@ fn vs(@location(0) p: vec3<f32>, @location(1) col_kind: vec4<f32>,
     o.pos = vec4<f32>(cx, cy, cz, cw);
     o.col = col_kind.rgb;
     o.kind_depth = vec2<f32>(col_kind.w, cw);
-    // Fast exponential CRT oscilloscope phosphor decay: crisp edge wake, rapid clean falloff.
-    o.weight = exp(-4.8 * frac);
+    // Exponential CRT oscilloscope phosphor decay: visible edge wake, clean rapid tail fade.
+    o.weight = exp(-2.75 * frac);
     return o;
 }
 
@@ -124,18 +124,18 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
                     let q = clamp(p + vec2<i32>(round(v * t)), vec2<i32>(0, 0), dims - vec2<i32>(1, 1));
                     if (textureLoad(craft_depth, q, 0).x > 0.0) {
                         let cq = textureLoad(craft_colour, q, 0);
-                        let w = exp(-4.6 * t);
+                        let w = exp(-3.0 * t);
                         slin = slin + (cq.rgb * cq.rgb) * w;
                         sw = sw + w;
                     }
                 }
                 if (sw > 0.04) {
-                    let dens = (1.0 - exp(-1.35 * sw)) * c_gain * 0.85;
-                    let sc = pow(dens, 0.92) - g * 0.90;
-                    if (dens > 0.14 && sc > 0.0) {
+                    let dens = (1.0 - exp(-1.85 * sw)) * (0.30 + 0.70 * c_gain);
+                    let sc = pow(dens, 0.84) - g * 0.84;
+                    if (dens > 0.11 && sc > 0.0) {
                         peak_d = max(peak_d, dens);
                         let true_c = sqrt(slin / max(sw, 1e-5));
-                        let gain = (0.20 + 0.44 * pow(dens, 0.70)) * (0.50 + 0.50 * c_gain);
+                        let gain = (0.30 + 0.56 * pow(dens, 0.62)) * (0.55 + 0.45 * c_gain);
                         let lit_c = min(vec3<f32>(1.0), true_c * gain);
                         let k = u32(dy * 2 + dx);
                         if (sc > b1_sc) {
@@ -152,13 +152,13 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
             var c_mask = bits[b1_k];
             var rgb = b1_col * b1_w;
             var wsum = b1_w;
-            if (b2_sc > 0.0 && peak_d > 0.42) {
+            if (b2_sc > 0.0 && peak_d > 0.34) {
                 c_mask = c_mask | bits[b2_k];
                 rgb = rgb + b2_col * b2_w;
                 wsum = wsum + b2_w;
             }
             let out_c = clamp(rgb / max(wsum, 1e-5), vec3<f32>(0.0), vec3<f32>(1.0));
-            return vec4<f32>(round(out_c * 6.0) / 6.0, f32(c_mask) / 255.0);
+            return vec4<f32>(round(out_c * 16.0) / 16.0, f32(c_mask) / 255.0);
         }
     }
 
@@ -173,14 +173,14 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
                 let p = vec2<i32>(x0 + dx, y0 + dy);
                 let ac = textureLoad(accum_tex, p, 0);
                 if (ac.a > 0.04) {
-                    let norm_e = clamp(ac.a / 2.2, 0.0, 1.0);
-                    let dens = (1.0 - exp(-1.25 * ac.a)) * w_gain * 0.82;
+                    let norm_e = clamp(ac.a / 1.9, 0.0, 1.0);
+                    let dens = (1.0 - exp(-1.90 * ac.a)) * (0.28 + 0.72 * w_gain);
                     let g = sto_grain(p, f_id + 13.0);
-                    let sc = pow(dens, 0.94) - g * 0.90;
-                    if (dens > 0.15 && sc > 0.0) {
+                    let sc = pow(dens, 0.84) - g * 0.84;
+                    if (dens > 0.11 && sc > 0.0) {
                         peak_d = max(peak_d, dens);
                         let true_col = ac.rgb / max(ac.a, 1e-5);
-                        let fade = (0.18 + 0.42 * pow(norm_e, 0.65)) * (0.45 + 0.55 * w_gain);
+                        let fade = (0.28 + 0.56 * pow(norm_e, 0.60)) * (0.55 + 0.45 * w_gain);
                         let lit_c = true_col * fade;
                         let k = u32(dy * 2 + dx);
                         if (sc > b1_sc) {
@@ -197,13 +197,13 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
             var w_mask = bits[b1_k];
             var rgb = b1_col * b1_w;
             var wsum = b1_w;
-            if (b2_sc > 0.0 && peak_d > 0.46) {
+            if (b2_sc > 0.0 && peak_d > 0.35) {
                 w_mask = w_mask | bits[b2_k];
                 rgb = rgb + b2_col * b2_w;
                 wsum = wsum + b2_w;
             }
             let out_c = clamp(rgb / max(wsum, 1e-5), vec3<f32>(0.0), vec3<f32>(1.0));
-            return vec4<f32>(round(out_c * 6.0) / 6.0, f32(w_mask) / 255.0);
+            return vec4<f32>(round(out_c * 16.0) / 16.0, f32(w_mask) / 255.0);
         }
     }
     return vec4<f32>(0.0, 0.0, 0.0, 0.0);

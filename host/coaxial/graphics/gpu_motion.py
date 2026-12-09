@@ -23,7 +23,7 @@ CUT_DIST_M = 3.5
 CUT_YAW_DEG = 35.0
 CUT_M_NORM = 0.42
 CUT_SCALE_FRAC = 0.18
-MAX_CRAFT_VEL_PX = 9.5
+MAX_CRAFT_VEL_PX = 14.0
 MIN_DT_S = 0.004
 MAX_DT_S = 0.30
 
@@ -248,8 +248,8 @@ class WorldBlur:
                     ]).astype(np.float32)
                     self.device.queue.write_buffer(self.uniform, 0, u_data)
                 self._frame_id = (self._frame_id + 1) & 1023
-                c_gain = min(1.0, max(0.0, (v_len - 1.5) / 6.0)) ** 1.35 if has_craft else 0.0
-                w_gain = min(1.0, max(0.0, float(shutter) / 0.78)) ** 0.85 if has_world else 0.0
+                c_gain = min(1.0, max(0.0, (v_len - 1.4) / 7.6)) ** 0.90 if has_craft else 0.0
+                w_gain = min(1.0, max(0.0, float(shutter) / 1.15)) ** 0.80 if has_world else 0.0
                 self.device.queue.write_buffer(
                     self.craft_u, 0,
                     np.array([vx_px, vy_px, 1.0 if has_craft else 0.0, 1.0 if has_world else 0.0,
@@ -346,15 +346,14 @@ def step_motion(pose, cam, m, centre, yaw: float, clock: float, gate=None):
                 cam_speed = c_dist / dt
                 # Nonlinear world motion blur driven purely by camera motion relative to the world.
                 w_drive = min(1.0, max(
-                    max(0.0, (cam_speed - 2.4) / 8.5),
-                    max(0.0, (dyaw_s - 22.0) / 88.0),
+                    max(0.0, (cam_speed - 2.2) / 7.8),
+                    max(0.0, (dyaw_s - 20.0) / 75.0),
                 ))
-                w_nl = w_drive ** 2.2
+                w_nl = w_drive ** 1.85
                 if w_nl >= 0.025:
-                    exposure = min(0.82, 0.22 + 0.60 * w_nl)
-                    m_prev = m_arr + (prev['m'] - m_arr) * exposure
-                    c_prev = c_arr + (prev['centre'] - c_arr) * exposure
-                    world_shutter = min(0.78, 0.78 * w_nl)
+                    m_prev = prev['m']
+                    c_prev = prev['centre']
+                    world_shutter = 0.35 + 1.00 * w_nl
 
                 # Nonlinear craft motion blur driven strictly by viewport-relative pixel motion (never in chase cam).
                 if not chased and cam_snap is not None and prev['cam'] is not None:
@@ -365,10 +364,10 @@ def step_motion(pose, cam, m, centre, yaw: float, clock: float, gate=None):
                         dvy = float(sy_n[0] - sy_p[0])
                         scr_mag = math.hypot(dvx, dvy)
                         scr_rate = scr_mag / dt
-                        c_drive = min(1.0, max(0.0, (scr_rate - 42.0) / 180.0))
-                        c_nl = c_drive ** 2.2
-                        if 1.4 <= scr_mag <= 30.0 and c_nl >= 0.03:
-                            target_len = min(MAX_CRAFT_VEL_PX, scr_mag * (0.45 + 0.70 * c_nl))
+                        c_drive = min(1.0, max(0.0, (scr_rate - 36.0) / 145.0))
+                        c_nl = c_drive ** 1.75
+                        if 1.4 <= scr_mag <= 30.0 and c_nl >= 0.025:
+                            target_len = min(MAX_CRAFT_VEL_PX, scr_mag * (0.85 + 1.05 * c_nl))
                             if target_len >= 1.5:
                                 craft_vel = (dvx / scr_mag * target_len, dvy / scr_mag * target_len)
 

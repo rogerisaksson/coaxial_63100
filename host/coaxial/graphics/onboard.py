@@ -96,15 +96,15 @@ def _speed_streaks(eye, vel, m, cam, centre):
     if speed < 1.6:
         return None, None
     from coaxial.model.blocks import numpy as np
-    u = min(1.0, (speed - 1.6) / 6.4)
-    intensity = u ** 1.65
+    u = min(1.0, (speed - 1.6) / 7.4)
+    intensity = u ** 1.50
     ex, ey, ez = float(eye[0]), float(eye[1]), float(eye[2])
     box, box_y = 7.2, 4.8
     half = 0.5 * box
     y_lo = max(0.25, ey - 0.5 * box_y)
-    length = min(2.15, 0.55 + 0.145 * speed)
+    length = min(1.75, 0.50 + 0.120 * speed)
     dx, dy, dz = -vx / speed * length, -vy / speed * length, -vz / speed * length
-    count = max(5, min(28, int(round(5 + 23 * (u ** 1.20)))))
+    count = max(4, min(20, int(round(4 + 16 * (u ** 1.15)))))
     segs = []
     for su, sv, sw in _SPEED_SEEDS[:count]:
         px = ex + ((su * box - ex) % box) - half
@@ -114,7 +114,7 @@ def _speed_streaks(eye, vel, m, cam, centre):
     ys, xs, _w, _which = scenery.strokes(np.asarray(segs, float), m, cam, centre)
     if not len(ys):
         return None, None
-    return ys, xs, 0.06 + 0.70 * intensity
+    return ys, xs, 0.06 + 0.52 * intensity
 
 
 def picture(eye, aim, gate=None, line_: object = False, field=grounds, vel=None):
