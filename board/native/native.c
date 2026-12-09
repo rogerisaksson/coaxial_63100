@@ -54,8 +54,6 @@ void fake_console_poll(void);
 #define NATIVE_LOOP_US     20U
 /* The A1335's invented turn with no world: one every two virtual seconds, as Renode's. */
 #define NATIVE_TURN_S      2.0
-#define NATIVE_ADCS        3U
-#define NATIVE_RANKS       4U
 #define NATIVE_FULL_CODE   65535.0
 
 /* The heat, Coaxial63100_Plant.cs's: thermal.c's network as the truth (world_heat.c), a step
@@ -71,13 +69,6 @@ void fake_console_poll(void);
 
 TIM_TypeDef  native_tim1;
 RCC_TypeDef  native_rcc;
-ADC_TypeDef  native_adc3;
-static ADC_TypeDef native_adc1;
-static ADC_TypeDef native_adc2;
-
-ADC_HandleTypeDef hadc1 = { &native_adc1, { 0U }, 0U };
-ADC_HandleTypeDef hadc2 = { &native_adc2, { 0U }, 0U };
-ADC_HandleTypeDef hadc3 = { &native_adc3, { 0U }, 0U };
 
 uint16_t native_ts_cal[2];
 uint32_t native_primask;
@@ -105,15 +96,6 @@ static struct
   uint64_t edge_at;
   uint64_t over_at;               /* the last overflow */
   uint64_t plant_at;              /* where the plant stands */
-
-  struct
-  {
-    uint32_t channel;             /* the regular group's rank 1 */
-    uint32_t rank[NATIVE_RANKS];  /* the injected sequence */
-    uint32_t ranks;
-    bool     injected;
-    bool     it;
-  } adc[NATIVE_ADCS];
 
   double   squares[BOARD_PWM_PHASES]; /* A^2 s a leg since the heat's last step */
   double   squared_s;                  /* the seconds they cover */
@@ -170,7 +152,7 @@ static const struct
 };
 
 /* The code `adc` converts on `channel`: AFE_ON off, the reference unpowered, mid-scale. */
-static uint32_t afe_code(uint8_t adc, uint32_t channel)
+uint32_t native_afe_code(uint8_t adc, uint32_t channel)
 {
   world_pin_t pin = WORLD_PIN_NONE;
 
@@ -198,8 +180,8 @@ static void native_clock_to(uint64_t at)
   {
     return;
   }
-  n.cycles = at;
-  const uint64_t us = n.cycles / native_cycles_per_us();
+  __atomic_store_n(&n.cycles, at, __ATOMIC_RELAXED);
+  const uint64_t us = at / native_cycles_per_us();
 
   if (us > n.told_us)
   {
@@ -345,7 +327,8 @@ static void native_plant_to(uint64_t at)
     afe.dc = got[3];
   }
   n.plant_at = at;
-  const uint64_t step = (uint64_t)((double)SystemCoreClock / ((double)HEAT_HZ * n.haste));
+  const uint64_t raw_step = (uint64_t)((double)SystemCoreClock / ((double)HEAT_HZ * n.haste));
+  const uint64_t step = (raw_step > 0U) ? raw_step : 1U;
 
   while ((n.plant_at - n.heat_at) >= step)
   {
@@ -388,34 +371,10 @@ static void native_update(bool overflow)
   }
 }
 
-/* TRGO2: each started injected group converts, then ADC3's interrupt. */
-static void native_convert(void)
-{
-  ADC_HandleTypeDef *const handles[NATIVE_ADCS] = { &hadc1, &hadc2, &hadc3 };
-
-  TIM1->CNT = TIM1->CCR5;
-  for (uint8_t k = 0U; k < NATIVE_ADCS; k++)
-  {
-    if (n.adc[k].injected)
-    {
-      volatile uint32_t *const jdr = &handles[k]->Instance->JDR1;
-      for (uint32_t r = 0U; r < n.adc[k].ranks; r++) { jdr[r] = afe_code(k, n.adc[k].rank[r]); }
-    }
-  }
-  if (n.adc[2].injected && n.adc[2].it)
-  {
-    ADC3->ISR |= ADC_FLAG_JEOC | ADC_FLAG_JEOS;
-    if (Board_SyncIrq())
-    {
-      ADC3->ISR &= ~(ADC_FLAG_JEOC | ADC_FLAG_JEOS);
-    }
-  }
-}
-
 /* The edge after `done`, which fell at `at`. */
 static void native_schedule(native_edge_t done, uint64_t at)
 {
-  const uint32_t arr = TIM1->ARR;
+  const uint32_t arr = (TIM1->ARR != 0U) ? TIM1->ARR : 1U;
   const uint64_t half = (uint64_t)arr * NATIVE_TICK_CYCLES;
   const bool trigger = ((TIM1->CR2 & TIM_CR2_MMS2) == TIM_TRGO2_OC5REF)
                        && (TIM1->CCR5 != 0U) && (TIM1->CCR5 <= arr);
@@ -447,7 +406,7 @@ static void native_edge(void)
   n.in_isr = true;
   if (edge == EDGE_TRIGGER)
   {
-    native_convert();
+    native_adc_convert();
   }
   else
   {
@@ -559,7 +518,7 @@ void native_wfi(void)
 {
   uint64_t at = n.tick_at;
   const bool timer = (((TIM1->DIER & TIM_DIER_UIE) != 0U) && native_irq_enabled(TIM1_UP_IRQn))
-                     || (n.adc[2].injected && n.adc[2].it);
+                     || native_adc_armed();
 
   if (timer && (n.edge_at < at))
   {
@@ -598,87 +557,6 @@ void HAL_NVIC_EnableIRQ(IRQn_Type irq)
 void HAL_NVIC_DisableIRQ(IRQn_Type irq)
 {
   n.irqs &= ~((uint64_t)1U << (unsigned)irq);
-}
-
-static uint8_t native_adc(const ADC_HandleTypeDef *hadc)
-{
-  return (hadc == &hadc1) ? 0U : (hadc == &hadc2) ? 1U : 2U;
-}
-
-HAL_StatusTypeDef HAL_ADC_Init(ADC_HandleTypeDef *hadc)
-{
-  (void)hadc;
-  return HAL_OK;
-}
-
-HAL_StatusTypeDef HAL_ADC_ConfigChannel(ADC_HandleTypeDef *hadc, const ADC_ChannelConfTypeDef *c)
-{
-  n.adc[native_adc(hadc)].channel = c->Channel;
-  return HAL_OK;
-}
-
-HAL_StatusTypeDef HAL_ADC_Start(ADC_HandleTypeDef *hadc)
-{
-  (void)hadc;
-  return HAL_OK;
-}
-
-HAL_StatusTypeDef HAL_ADC_PollForConversion(ADC_HandleTypeDef *hadc, uint32_t timeout_ms)
-{
-  (void)timeout_ms;
-  hadc->Instance->DR = afe_code(native_adc(hadc), n.adc[native_adc(hadc)].channel);
-  return HAL_OK;
-}
-
-uint32_t HAL_ADC_GetValue(const ADC_HandleTypeDef *hadc)
-{
-  return hadc->Instance->DR;
-}
-
-HAL_StatusTypeDef HAL_ADC_Stop(ADC_HandleTypeDef *hadc)
-{
-  (void)hadc;
-  return HAL_OK;
-}
-
-HAL_StatusTypeDef HAL_ADCEx_InjectedConfigChannel(ADC_HandleTypeDef *hadc,
-                                                  const ADC_InjectionConfTypeDef *c)
-{
-  const uint8_t k = native_adc(hadc);
-
-  if ((c->InjectedRank < 1U) || (c->InjectedRank > NATIVE_RANKS))
-  {
-    return HAL_ERROR;
-  }
-  n.adc[k].rank[c->InjectedRank - 1U] = c->InjectedChannel;
-  n.adc[k].ranks = c->InjectedNbrOfConversion;
-  return HAL_OK;
-}
-
-HAL_StatusTypeDef HAL_ADCEx_InjectedStart(ADC_HandleTypeDef *hadc)
-{
-  n.adc[native_adc(hadc)].injected = true;
-  return HAL_OK;
-}
-
-HAL_StatusTypeDef HAL_ADCEx_InjectedStart_IT(ADC_HandleTypeDef *hadc)
-{
-  n.adc[native_adc(hadc)].injected = true;
-  n.adc[native_adc(hadc)].it = true;
-  return HAL_OK;
-}
-
-HAL_StatusTypeDef HAL_ADCEx_InjectedStop(ADC_HandleTypeDef *hadc)
-{
-  n.adc[native_adc(hadc)].injected = false;
-  return HAL_OK;
-}
-
-HAL_StatusTypeDef HAL_ADCEx_InjectedStop_IT(ADC_HandleTypeDef *hadc)
-{
-  n.adc[native_adc(hadc)].injected = false;
-  n.adc[native_adc(hadc)].it = false;
-  return HAL_OK;
 }
 
 /* One pass of main()'s loop, as main.c's USER CODE runs it. */
@@ -871,9 +749,7 @@ void native_open(void)
   memset(&w, 0, sizeof w);
   memset(&native_tim1, 0, sizeof native_tim1);
   memset(&native_rcc, 0, sizeof native_rcc);
-  memset(&native_adc1, 0, sizeof native_adc1);
-  memset(&native_adc2, 0, sizeof native_adc2);
-  memset(&native_adc3, 0, sizeof native_adc3);
+  native_adc_open();
   native_primask = 0U;
   world_afe_init(&afe);
   world_heat_init(&n.heat, HEAT_AMBIENT_C);
@@ -935,6 +811,10 @@ void native_lockstep(void (*const *run_to)(uint64_t), int boards, uint64_t from,
 {
   uint64_t at = from;
 
+  if (step == 0U)
+  {
+    step = (to > from) ? (to - from) : 1U;
+  }
   while (at < to)
   {
     at = ((to - at) > step) ? (at + step) : to;
@@ -948,5 +828,5 @@ void native_lockstep(void (*const *run_to)(uint64_t), int boards, uint64_t from,
 /** The board's clock since native_open, s. */
 double native_seconds(void)
 {
-  return (double)n.cycles / (double)SystemCoreClock;
+  return (double)__atomic_load_n(&n.cycles, __ATOMIC_RELAXED) / (double)SystemCoreClock;
 }

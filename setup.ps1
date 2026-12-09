@@ -59,6 +59,8 @@
     Include the optional 3D mesh export, GLB and visual diff/delta toolchain (host/requirements-3d.txt).
 .PARAMETER Leaks
     Include the optional memory and resource leak analysis toolchain (host/requirements-leaks.txt).
+.PARAMETER Hangs
+    Include the optional deadlock and infinite-loop analysis toolchain (host/requirements-hangs.txt).
 #>
 [CmdletBinding()]
 param(
@@ -86,7 +88,8 @@ param(
     [string]$PythonVersion,
     [switch]$AllowScripts,
     [switch]$Mesh3D,
-    [switch]$Leaks
+    [switch]$Leaks,
+    [switch]$Hangs
 )
 
 $ErrorActionPreference = 'Continue'

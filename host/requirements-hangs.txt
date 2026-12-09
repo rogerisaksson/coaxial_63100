@@ -1,0 +1,9 @@
+# Optional deadlock, lock-order, and infinite-loop analysis toolchain for Python and C11.
+# Installed via .\setup.ps1 -Hangs (or: python -m pip install -r host/requirements-hangs.txt -c host/constraints.txt).
+# Kept separate from host/requirements.txt so bench PCs and CI stay unaffected.
+# External native tools used by host/tools/dev/hang_audit.py:
+#   - py-spy (installed below; live Python + native C stack sampling without pausing the target)
+#   - cppcheck (WinLibs MinGW beside gcc; optional static C11 analyzer)
+#   - docker + coaxial-runner (Linux ThreadSanitizer -fsanitize=thread deadlock and data-race checks)
+py-spy>=0.4.0
+pytest-timeout>=2.3.0

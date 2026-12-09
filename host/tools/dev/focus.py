@@ -83,7 +83,16 @@ def last_words(proc):
         with suppress(subprocess.TimeoutExpired):
             proc.wait(timeout=SAY_S)
     kill_tree(proc.pid, known)
-    return proc.communicate()
+    try:
+        return proc.communicate(timeout=SAY_S)
+    except subprocess.TimeoutExpired:
+        for pipe in (proc.stdout, proc.stderr, proc.stdin):
+            if pipe is not None:
+                with suppress(OSError):
+                    pipe.close()
+        with suppress(OSError, subprocess.TimeoutExpired):
+            proc.wait(timeout=2.0)
+        return '', ''
 
 
 def environment():

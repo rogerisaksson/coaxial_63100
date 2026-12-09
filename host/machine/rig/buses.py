@@ -71,7 +71,10 @@ def _exactly(sock, count):
     """`count` bytes from the socket."""
     chunks, got = [], 0
     while got < count:
-        chunk = sock.recv(count - got)
+        try:
+            chunk = sock.recv(count - got)
+        except TimeoutError as exc:
+            raise MachineError('the bus timed out') from exc
         if not chunk:
             raise MachineError('the bus closed')
         chunks.append(chunk)
@@ -174,7 +177,12 @@ class Segment:
         self.sock: Any = None
 
     def accept(self):
-        self.sock, _ = self.server.accept()
+        self.server.settimeout(STALL_S)
+        try:
+            self.sock, _ = self.server.accept()
+        except TimeoutError as exc:
+            raise MachineError('the bus timed out waiting for host') from exc
+        self.sock.settimeout(STALL_S)
         self.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         self.server.close()
 
@@ -348,7 +356,8 @@ class Bus:
 
     def __init__(self, block, link, indices, port):
         self.block, self.link, self.indices = block, link, list(indices)
-        self.sock = socket.create_connection((HOST, port))
+        self.sock = socket.create_connection((HOST, port), timeout=STALL_S)
+        self.sock.settimeout(STALL_S)
         self.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         self.polls = b''.join(rtu.poll(unit) for unit in range(1, len(self.indices) + 1))
         self.heard: dict[int, tuple] = {i: QUIET for i in self.indices}
@@ -492,7 +501,10 @@ class Buses:
                 process.wait(2.0)
             except subprocess.TimeoutExpired:
                 process.kill()
-                process.wait()
+                try:
+                    process.wait(2.0)
+                except subprocess.TimeoutExpired:
+                    pass
         self.processes, self.each, self.of = [], [], {}
 
 

@@ -91,8 +91,12 @@ def _curve(a, u, b, v, length, n):
     if long(0.0) >= length:
         raise MachineError('a hose %.4f m long cannot reach %.4f m' % (length, long(0.0)))
     lo, hi = 0.0, length
-    while long(hi) < length:
+    for _ in range(100):
+        if not (long(hi) < length):
+            break
         hi *= 2.0
+    else:
+        raise MachineError('hose handle length did not converge for %.4f m' % length)
     for _ in range(50):
         mid = 0.5 * (lo + hi)
         lo, hi = (mid, hi) if long(mid) < length else (lo, mid)

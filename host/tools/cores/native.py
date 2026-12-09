@@ -35,6 +35,7 @@ from tools import REPO
 from tools.cores import fakeboard
 from tools.cores.build import FAST, OUT, cached, find_cc, is_built
 from tools.cores.model import built
+from tools.cores.native_board import Board, World
 from tools.cores.native_trace import TRACE, make_limbs, track_limbs, traced
 from tools.emu import world as worlds
 from tools.emu.protocol_emulator import BODIES
@@ -45,7 +46,7 @@ SOURCES = fakeboard.SOURCES + [
                  'board_sto.c', 'board_angle.c', 'board_imu.c', 'board_drive.c', 'board_ctrl.c',
                  'board_log.c')] + [
     os.path.join(REPO, 'board', 'native', name)
-    for name in ('native.c', 'native_io.c', 'native_a1335.c', 'native_bno085.c')] + [
+    for name in ('native.c', 'native_adc.c', 'native_io.c', 'native_a1335.c', 'native_bno085.c')] + [
     os.path.join(REPO, 'world', 'src', name)
     for name in ('world_heat.c', 'world_sto.c', 'world_parts.c', 'world_bno085.c')]
 
@@ -93,9 +94,6 @@ T35_US = 1750
 AFE_REPL = os.path.join(REPO, 'board', 'emu', 'coaxial_63100_afe.repl')
 AFE_KEYS = ('PhaseVoltsPerAmp', 'PhaseZeroVolts', 'PhaseGainSigma', 'PhaseZeroSigmaVolts',
             'BusGainSigma')
-
-#: A board's seed, its unit beside: tools.emu seeds each node's front end from its UID.
-SEED = 0x63100000
 
 _BUILT = {}
 _COPIES = itertools.count()
@@ -162,103 +160,6 @@ def afe_values():
     return values
 
 
-class World:
-    """A limb's world (board/emu/worlds): the world core's library, a copy a limb, its nodes
-    the limb's motors."""
-
-    def __init__(self, name):
-        self.spec = worlds.load(name)
-        lib = self.lib = _copy(_libraries()[1])
-        for call in ('emu_world_body', 'emu_world_load', 'emu_plant_attach', 'emu_world_motor',
-                     'emu_world_drag', 'emu_world_model', 'emu_plant_reset'):
-            getattr(lib, call).restype = None
-        lib.emu_world_drag.argtypes = [ctypes.c_int, ctypes.c_float, ctypes.c_float]
-        lib.emu_world_model.argtypes = [ctypes.c_int, ctypes.c_float, ctypes.c_float, ctypes.c_float]
-        lib.emu_plant_reset.argtypes = [ctypes.c_int]
-        nodes = self.spec['nodes']
-        body = self.spec.get('body', {})
-        lib.emu_world_reset(len(nodes))
-        lib.emu_world_body(worlds.BODIES[body.get('kind', 'ground')],
-                           *[ctypes.c_float(v) for v in worlds._values(body, worlds.BODY)])
-        for node, spec in enumerate(nodes):
-            load = spec.get('load', {})
-            lib.emu_world_load(node, worlds.LOADS[load.get('kind', 'free')],
-                               *[ctypes.c_float(v) for v in worlds._values(load, worlds.LOAD)])
-            lib.emu_plant_attach(node, *[ctypes.c_float(v) for v in worlds._motor(
-                spec['motor'], self.spec.get('link'))])
-        self.step = ctypes.cast(lib.emu_plant_step, ctypes.c_void_p).value
-        self.shaft = ctypes.cast(lib.emu_plant_state, ctypes.c_void_p).value
-
-    def pole_pairs(self, node):
-        return worlds._motor(self.spec['nodes'][node]['motor'])[4]
-
-
-class Board:
-    """One board powered on: a copy of the library, on its world's `node` if it has one."""
-
-    def __init__(self, unit, world=None, node=0, hand=None):
-        """`hand`: (position, flags) as a bootloader leaves them, else none left."""
-        lib = self.lib = _copy(_libraries()[0])
-        lib.fake_hear.argtypes = [ctypes.c_uint8, ctypes.c_uint8]
-        lib.fake_said.restype = ctypes.c_uint16
-        lib.fake_said.argtypes = [ctypes.c_uint8, ctypes.POINTER(ctypes.c_uint8), ctypes.c_uint16]
-        lib.native_run.argtypes = [ctypes.c_uint32]
-        lib.native_run_to.argtypes = [ctypes.c_uint64]
-        lib.native_lockstep.argtypes = [ctypes.POINTER(ctypes.c_void_p), ctypes.c_int,
-                                        ctypes.c_uint64, ctypes.c_uint64, ctypes.c_uint64]
-        lib.native_lockstep.restype = None
-        lib.native_seconds.restype = ctypes.c_double
-        lib.native_shaft_degrees.restype = ctypes.c_double
-        lib.native_afe.argtypes = [ctypes.c_double] * 5 + [ctypes.c_uint32]
-        lib.native_world.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int,
-                                     ctypes.c_double]
-        lib.native_hand.argtypes = [ctypes.c_uint8] * 3
-        lib.native_angle.argtypes = [ctypes.c_double]
-        lib.native_imu.argtypes = [ctypes.POINTER(ctypes.c_double)]
-        lib.native_pilot.argtypes = [ctypes.c_double] * 3
-        lib.native_link.argtypes = [ctypes.c_double]
-        lib.native_room.argtypes = [ctypes.c_double] * 3
-        lib.native_airspeed.argtypes = [ctypes.c_double]
-        if hand is not None:
-            lib.native_hand(unit, *hand)
-        lib.native_open()
-        lib.native_afe(*afe_values(), SEED | unit)
-        lib.native_link((world.spec if world else {}).get('link', worlds.LINK_VOLTS))
-        if world is not None:
-            lib.native_application(APPLICATIONS.index(worlds.mounted(world.spec)))
-        if world is not None and node < len(world.spec['nodes']):
-            lib.native_world(world.step, world.shaft, node, world.pole_pairs(node))
-        self.unit = unit
-        self.run_to = ctypes.cast(lib.native_run_to, ctypes.c_void_p).value
-        self._out = (ctypes.c_uint8 * fakeboard.ANSWER)()
-
-    def said(self, port):
-        """What the board sent on `port` since the last call."""
-        n = self.lib.fake_said(port, self._out, fakeboard.ANSWER)
-        return bytes(self._out[:n])
-
-    def seconds(self):
-        return self.lib.native_seconds()
-
-    def temperatures(self):
-        """The world's NTC element, MCU die and A1335 die under this board, C."""
-        out = (ctypes.c_double * 3)()
-        self.lib.native_temperatures(out)
-        return tuple(out)
-
-    def nodes(self):
-        """The world's thermal nodes under this board, C, thermal.h's order."""
-        out = (ctypes.c_double * 20)()
-        self.lib.native_nodes(out)
-        return tuple(out)
-
-    def squares(self):
-        """Each leg's mean square in the world since the last call, A^2."""
-        out = (ctypes.c_double * 4)()
-        self.lib.native_squares(out)
-        return tuple(sq / out[3] for sq in out[:3]) if out[3] > 0.0 else (0.0, 0.0, 0.0)
-
-
 class Limb:
     """Boards on one bus - unit i at position i, the last closing the termination - over one
     world, a thread holding their clocks to the wall's in lockstep. `nodes` 0: one board, its
@@ -266,15 +167,18 @@ class Limb:
 
     def __init__(self, nodes, world=None):
         self.console = not nodes
-        self.world = World(world) if world else None
+        board_path, world_path = _libraries()
+        self.world = World(world, _copy(world_path)) if world else None
         self.mounting = worlds.mounted(self.world.spec if self.world else None)
-        self.boards = [Board(unit, self.world, unit - 1,
-                             None if self.console else (unit, TERMINATE if unit == nodes else 0))
+        self.lock = threading.RLock()
+        afe = afe_values()
+        self.boards = [Board(_copy(board_path), afe, unit, self.world, unit - 1,
+                             None if self.console else (unit, TERMINATE if unit == nodes else 0),
+                             lock=self.lock)
                        for unit in range(1, max(1, nodes) + 1)]
         self.port = CONSOLE_PORT if self.console else BUS_PORT
         self.units = tuple(board.unit for board in self.boards)
         self._steps = (ctypes.c_void_p * len(self.boards))(*[b.run_to for b in self.boards])
-        self.lock = threading.Lock()
         self._us = 0
         self._line = 0                 # the line's last activity, us of the limb's clock
         self._start = time.monotonic()
@@ -299,7 +203,8 @@ class Limb:
 
     def seconds(self):
         """The limb's clock, s."""
-        return self.boards[0].seconds()
+        with self.lock:
+            return self.boards[0].seconds()
 
     def load(self):
         """Wall s a board s since last measured, at least 1: the transport's time scale, as

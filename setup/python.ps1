@@ -124,6 +124,33 @@ print('\n'.join(tomllib.load(open(r'HOST_PATH\pyproject.toml', 'rb'))['build-sys
         }
     }
 
+    # The optional deadlock and infinite-loop analysis toolchain (host/requirements-hangs.txt; installs
+    # the live native stack sampler `py-spy` and `pytest-timeout`) is checked where present and installed
+    # only when flagged in with -Hangs: bench PCs and CI stay unaffected.
+    $hangsReq = Join-Path $Host_ 'requirements-hangs.txt'
+    if ($present -and (Test-Path $hangsReq)) {
+        $lacksHangs = Invoke-Host -Python $Python -Arguments ($probe + $hangsReq)
+        if (($LASTEXITCODE -eq 0) -and [string]::IsNullOrWhiteSpace($lacksHangs)) {
+            Write-Item 'requirements-hangs' 'ok' 'all present'
+        } elseif ($Hangs) {
+            Write-Item 'requirements-hangs' 'missing' $lacksHangs
+            if (Confirm-Step 'pip install -r host/requirements-hangs.txt -c host/constraints.txt ?') {
+                & $Python -m pip install --disable-pip-version-check -r $hangsReq @through
+                if ($LASTEXITCODE -eq 0) {
+                    Write-Item 'requirements-hangs' 'done' 'installed'
+                } else {
+                    Write-Item 'requirements-hangs' 'failed' "pip exit $LASTEXITCODE"
+                    Add-Todo 'pip install -r host/requirements-hangs.txt failed - read the output above'
+                }
+            } else {
+                Add-Todo 'python -m pip install -r host/requirements-hangs.txt -c host/constraints.txt'
+            }
+        } else {
+            Write-Item 'requirements-hangs' 'missing' ('optional (-Hangs) - deadlock and infinite-loop analysis toolchain: ' + $lacksHangs)
+            Add-Todo -Optional '.\setup.ps1 -Hangs   (or: python -m pip install -r host/requirements-hangs.txt -c host/constraints.txt)'
+        }
+    }
+
     # The face rounds against robot_face_1 (host/requirements-face.txt): every package there rides
     # requirements.txt at the same floor, so a lack here is a todo, never an install of its own.
     $faceReq = Join-Path $Host_ 'requirements-face.txt'

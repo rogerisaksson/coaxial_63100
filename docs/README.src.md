@@ -417,6 +417,8 @@ thermal observer within 0.2 K of the thermistor after 120 s blind at 53.8 V;
 - [docs/ENGRAMS.md](docs/ENGRAMS.md) - hot-swappable motor engrams and stunt similarity
 - [docs/LEAKS.md](docs/LEAKS.md) - memory and resource leak checks for Python
   and C11
+- [docs/HANGS.md](docs/HANGS.md) - deadlock, lock-order, and infinite-loop
+  checks for Python and C11
 - [docs/RESULTS.md](docs/RESULTS.md) - the last measured run, as
   `host/tools/dev/cover.py` wrote it
 - [docs/FINDINGS.md](docs/FINDINGS.md) - what was measured and settled on the

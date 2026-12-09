@@ -61,6 +61,8 @@ class _Mode:
         spring is never asked to span more than a few degrees at once.
         """
         step = math.radians(pitch) * self.poles
+        if not (math.isfinite(theta_e) and math.isfinite(self._theta_e) and step > 0.0 and deg_s > 0.0):
+            raise ValueError('invalid slew parameters: theta_e=%r deg_s=%r pitch=%r' % (theta_e, deg_s, pitch))
         pause = pitch / deg_s
         while abs(theta_e - self._theta_e) > step:
             self._check()

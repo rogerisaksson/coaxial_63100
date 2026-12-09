@@ -209,6 +209,9 @@ Evaluate the prompt and working tree before any tool call:
     `pytest-leaks`, `memray --container`, `c-static` for `cppcheck` +
     `gcc -fanalyzer`, `c-asan` for Linux ASan/UBSan) alongside
     `python -X utf8 host/tools/sim/leaks.py` (`relays`, `recordings`, `pages`).
+  + **Deadlock and hang audit (`docs/HANGS.md`):** `.\setup.ps1 -Hangs`
+    (`host/requirements-hangs.txt`); `hang_audit.py` (`static-py`, `static-c`,
+    `lockdep`, `watchdog`, `c-tsan`).
   + Read only mapper-identified files and use/build selective probes
     (`falls.py`, `offered.py`, `wearing.py`, `inertias.py`,
     `python -m tools.cores.orders`, `--against TREE` for A/B).

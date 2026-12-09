@@ -30,12 +30,20 @@ def edge(along, tilt, inner, outer):
     return along / (math.pi * (a - b)) + 4.0 * tilt * outer / (math.pi * (a * a - b * b))
 
 
+#: Hard iteration ceiling for discrete sizing loops so invalid inputs cannot spin forever.
+_MAX_STEPS = 100000
+
+
 def flange(along, tilt, inner, allow_pa, least, step):
     """The faces' outer radius, m: `least` m of face, wider by `step` till their edge bears no more than `allow_pa`."""
+    if not (step > 0.0 and allow_pa > 0.0 and least > 0.0):
+        raise ValueError('flange requires positive step, allow_pa, and least')
     outer = inner + least
-    while edge(along, tilt, inner, outer) > allow_pa:
+    for _ in range(_MAX_STEPS):
+        if edge(along, tilt, inner, outer) <= allow_pa:
+            return outer
         outer += step
-    return outer
+    raise ValueError('flange did not converge within %d steps' % _MAX_STEPS)
 
 
 def width(load, bore, allow_pa, least):
@@ -66,18 +74,21 @@ def keeper(edge_pa, wide, lever, allow_pa, least, step):
     """How thick, m, a keeper ring is: a plate held along its ties' circle, the faces' edge pressure `edge_pa` on
     a face `wide` m across, `lever` m from that circle to the face's middle - bent to `allow_pa` at the circle,
     `least` m at least and thicker by `step`."""
+    if not (step > 0.0 and allow_pa > 0.0):
+        raise ValueError('keeper requires positive step and allow_pa')
     thick = least
-    while 6.0 * edge_pa * wide * lever > allow_pa * thick * thick:
+    for _ in range(_MAX_STEPS):
+        if 6.0 * edge_pa * wide * lever <= allow_pa * thick * thick:
+            return thick
         thick += step
-    return thick
+    raise ValueError('keeper did not converge within %d steps' % _MAX_STEPS)
 
 
 def ties(load, each, least):
     """How many ties hold `load` N, each no more than `each` N: `least` at least."""
-    count = least
-    while load > count * each:
-        count += 1
-    return count
+    if not each > 0.0:
+        raise ValueError('ties requires positive per-tie capacity')
+    return max(least, math.ceil(load / each)) if load > 0.0 else least
 
 
 def stiff(modulus_pa, wide, thick):
@@ -101,10 +112,15 @@ def mounted(torque, count, radius, bore, modulus_pa, strain, turn, pad, least, s
     the elastomer, bearing its screw's share of `torque` N m on the screw's bore `bore` m, strains no more than
     `strain` (`stiff`: the bush's length its face, `pad` its layer) and the unit winds no more than `turn` rad
     in it (`wound`) - tight, not a soft seat."""
+    limit = min(turn, strain * pad / radius)
+    if not (step > 0.0 and limit > 0.0 and least > 0.0):
+        raise ValueError('mounted requires positive step, least, and allowable wind')
     thick = least
-    while (wound(torque, count, radius, bore, modulus_pa, pad, thick) > min(turn, strain * pad / radius)):
+    for _ in range(_MAX_STEPS):
+        if wound(torque, count, radius, bore, modulus_pa, pad, thick) <= limit:
+            return thick
         thick += step
-    return thick
+    raise ValueError('mounted did not converge within %d steps' % _MAX_STEPS)
 
 
 def wound(torque, count, radius, bore, modulus_pa, pad, thick):
@@ -116,7 +132,11 @@ def wound(torque, count, radius, bore, modulus_pa, pad, thick):
 def rim(tilt, inside, allow_pa, least, step):
     """How thick, m, the wall of a round rim `inside` m in radius is to carry a tilt N m along itself - the cap's
     rim, between its flange and its front -: a thin ring bent to `allow_pa`, `least` m at least, thicker by `step`."""
+    if not (step > 0.0 and allow_pa > 0.0):
+        raise ValueError('rim requires positive step and allow_pa')
     wall = least
-    while tilt > allow_pa * math.pi * (inside + 0.5 * wall) * (inside + 0.5 * wall) * wall:
+    for _ in range(_MAX_STEPS):
+        if tilt <= allow_pa * math.pi * (inside + 0.5 * wall) * (inside + 0.5 * wall) * wall:
+            return wall
         wall += step
-    return wall
+    raise ValueError('rim did not converge within %d steps' % _MAX_STEPS)

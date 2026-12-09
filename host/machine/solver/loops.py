@@ -80,8 +80,12 @@ def natural(dead_s, zeta, margin_rad, lags_s=()):
     if not slow > 0.0:
         return math.inf
     low, high = 0.0, 1.0 / slow
-    while _margin(high, zeta, dead_s, lags_s) > margin_rad:
+    for _ in range(100):
+        if not (_margin(high, zeta, dead_s, lags_s) > margin_rad):
+            break
         low, high = high, 2.0 * high
+    else:
+        raise ValueError('loop phase margin bracket did not converge')
     for _ in range(HALVINGS):
         mid = 0.5 * (low + high)
         low, high = (mid, high) if _margin(mid, zeta, dead_s, lags_s) > margin_rad else (low, mid)
@@ -148,8 +152,12 @@ def rate_natural(dead_s, margin_rad, lags_s=()):
     if not lags_s:
         return (0.5 * math.pi - margin_rad) / dead_s
     low, high = 0.0, (0.5 * math.pi - margin_rad) / slow
-    while _rate_margin(high, dead_s, lags_s) > margin_rad:
+    for _ in range(100):
+        if not (_rate_margin(high, dead_s, lags_s) > margin_rad):
+            break
         low, high = high, 2.0 * high
+    else:
+        raise ValueError('rate loop phase margin bracket did not converge')
     for _ in range(HALVINGS):
         mid = 0.5 * (low + high)
         low, high = (mid, high) if _rate_margin(mid, dead_s, lags_s) > margin_rad else (low, mid)

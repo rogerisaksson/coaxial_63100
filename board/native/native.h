@@ -18,6 +18,12 @@ double native_angle_celsius(void);
 double native_shaft_degrees(void);
 void native_keepalive(bool level);
 bool native_faultout(void);
+uint32_t native_afe_code(uint8_t adc, uint32_t channel);
+
+/* native_adc.c: ADC1-3 peripheral handles and TRGO2 injected conversion. */
+void native_adc_open(void);
+bool native_adc_armed(void);
+void native_adc_convert(void);
 
 /* native_io.c: the pins and the SPI buses. */
 void native_io_open(void);

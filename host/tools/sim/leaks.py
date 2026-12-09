@@ -142,9 +142,22 @@ def recordings(count=3, passes=60):
     return {'hooks': len(s['each']) - hooks, 'writers': len(_writers(me)) - ran, 'sizes': sizes}
 
 
+def _close_stderr(proc):
+    """Close `proc.stderr` and reap `proc` with a bounded wait."""
+    if proc.stderr is not None:
+        try:
+            proc.stderr.close()
+        except OSError:
+            pass
+    try:
+        proc.wait(timeout=2.0)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
 def _page(host, name, frames):
     """Page `name` drawn `frames` in a process of its own on `host`, booked in the ledger: its result, or why none."""
-    from tools.dev import ledger
+    from tools.dev import focus, ledger
     with ledger.reserved(1, PAGE_GB, 'leaks %s %d' % (name, frames)):
         # a page that sticks says where (its threads' stacks on stderr) and ends, a minute before it is cut
         proc = subprocess.Popen([sys.executable, '-X', 'utf8', '-c', CHILD, name, str(frames), str(PAGE_S - 60.0)],
@@ -154,17 +167,17 @@ def _page(host, name, frames):
         try:
             err = proc.communicate(timeout=PAGE_S)[1]
         except subprocess.TimeoutExpired:
-            proc.kill()
-            err = 'cut at %.0f s\n' % PAGE_S + proc.communicate()[1]
+            focus.kill_tree(proc.pid)
+            try:
+                tail = proc.communicate(timeout=5.0)[1]
+            except subprocess.TimeoutExpired:
+                _close_stderr(proc)
+                tail = ''
+            err = 'cut at %.0f s\n' % PAGE_S + tail
         except BaseException:
             if proc.poll() is None:
-                proc.kill()
-            if proc.stderr is not None:
-                try:
-                    proc.stderr.close()
-                except OSError:
-                    pass
-            proc.wait()
+                focus.kill_tree(proc.pid)
+            _close_stderr(proc)
             raise
     found = re.findall(r'RESULT(\{.*\})', err)
     if found:

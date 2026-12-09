@@ -69,7 +69,13 @@ class Aside:
     def ended(self):
         """What its end said: its exit code, waited for."""
         p = self.process
-        return '%s ended, exit code %s' % (self.name, p.wait() if p is not None else None)
+        if p is None:
+            return '%s ended, exit code None' % self.name
+        try:
+            code = p.wait(timeout=2.0)
+        except subprocess.TimeoutExpired:
+            code = 'still running'
+        return '%s ended, exit code %s' % (self.name, code)
 
     def close(self, wait=1.0):
         """The process ended: None sent, stdin closed, `wait` s to exit, then killed and reaped."""
@@ -97,7 +103,10 @@ class Aside:
             process.wait(timeout=wait)
         except subprocess.TimeoutExpired:
             process.kill()
-            process.wait()
+            try:
+                process.wait(timeout=2.0)
+            except subprocess.TimeoutExpired:
+                pass
 
 
 def _heard(out, answers):

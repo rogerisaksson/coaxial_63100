@@ -127,6 +127,20 @@ def staged_tree(scratch):
     return tree
 
 
+def _close_setup_pipes(run):
+    """Close `run`'s pipes and wait briefly so orphaned children cannot hang setup checks."""
+    for pipe in (run.stdout, run.stderr):
+        if pipe is not None:
+            try:
+                pipe.close()
+            except OSError:
+                pass
+    try:
+        run.wait(timeout=2.0)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
 def _setup(tree, env):
     """One setup.ps1 -Check from `tree`: past SETUP_S its whole process tree is killed - a
     child still holding the pipes kept `subprocess.run`'s timeout from ever ending."""
@@ -137,17 +151,15 @@ def _setup(tree, env):
         out, err = run.communicate(timeout=SETUP_S)
     except subprocess.TimeoutExpired:
         subprocess.run(['taskkill', '/F', '/T', '/PID', str(run.pid)], capture_output=True)
-        out, err = run.communicate()
+        try:
+            out, err = run.communicate(timeout=5.0)
+        except subprocess.TimeoutExpired:
+            _close_setup_pipes(run)
+            out, err = '', ''
         err += 'did not finish in %d s' % SETUP_S
     except BaseException:
         subprocess.run(['taskkill', '/F', '/T', '/PID', str(run.pid)], capture_output=True)
-        for pipe in (run.stdout, run.stderr):
-            if pipe is not None:
-                try:
-                    pipe.close()
-                except OSError:
-                    pass
-        run.wait()
+        _close_setup_pipes(run)
         raise
     return subprocess.CompletedProcess(run.args, run.returncode, out, err)
 

@@ -28,9 +28,15 @@ def huber(efficiency=EFFICIENCY):
     def of(c):
         inside = 2.0 * unit.cdf(c) - 1.0
         return inside * inside / (inside - 2.0 * c * unit.pdf(c) + 2.0 * c * c * (1.0 - unit.cdf(c)))
+    if not 0.0 < efficiency < 1.0:
+        raise ValueError('huber efficiency must lie strictly between 0 and 1: %g' % efficiency)
     lo, hi = 0.0, 1.0
-    while of(hi) < efficiency:
+    for _ in range(100):
+        if not (of(hi) < efficiency):
+            break
         lo, hi = hi, 2.0 * hi
+    else:
+        raise ValueError('huber threshold bracket did not converge for %g' % efficiency)
     while True:
         mid = 0.5 * (lo + hi)
         if not lo < mid < hi:

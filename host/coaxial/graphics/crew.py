@@ -95,13 +95,18 @@ def split(height, workers):
 def _serve(conn, solids, art):
     """One worker: the solids and the art held from the start, then a
     band a message until None."""
-    _load(solids, art)
-    while True:
-        job = conn.recv()
-        if job is None:
-            break
-        conn.send(_band(job))
-    conn.close()
+    try:
+        _load(solids, art)
+        while True:
+            try:
+                job = conn.recv()
+            except (EOFError, OSError):
+                break
+            if job is None:
+                break
+            conn.send(_band(job))
+    finally:
+        conn.close()
 
 
 #: How long a worker gets to leave on its own before it is terminated.
@@ -191,9 +196,13 @@ class Crew:
         conns = self._live()
         bands = split(cam['height'], self.workers)
         which = self._which(solid)
-        for conn, band in zip(conns, bands):
-            conn.send((which, m, cam, beam, sun_min, band, shading))
-        self.pending = len(bands)
+        sent = 0
+        try:
+            for conn, band in zip(conns, bands):
+                conn.send((which, m, cam, beam, sun_min, band, shading))
+                sent += 1
+        finally:
+            self.pending = sent
 
     def collect(self):
         """The frame `submit` sent, waited for and concatenated in band
@@ -204,8 +213,19 @@ class Crew:
         if not self.pending:
             raise RigError('nothing is in flight')
         conns = self._live()
-        strips = [conn.recv() for conn in conns[:self.pending]]
+        procs = self.procs or ()
+        count = self.pending
         self.pending = 0
+        strips = []
+        for idx, conn in enumerate(conns[:count]):
+            proc = procs[idx] if idx < len(procs) else None
+            while not conn.poll(0.5):
+                if proc is not None and not proc.is_alive():
+                    raise RigError('crew worker %d exited (%s)' % (idx, proc.exitcode))
+            try:
+                strips.append(conn.recv())
+            except (EOFError, OSError) as exc:
+                raise RigError('crew worker %d closed its pipe' % idx) from exc
         whole = [[] if isinstance(field, list) else bytearray()
                  for field in strips[0]]
         for strip in strips:

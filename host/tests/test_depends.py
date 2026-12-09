@@ -194,10 +194,60 @@ def test_leak_audit_probes_and_markers(report):
                  pl['mode'] in ('pytest-leaks', 'unavailable') and pl['returncode'] == 0, pl)
 
 
+def test_hang_audit_static_lockdep_and_watchdog(report):
+    """`tools.dev.hang_audit` and `hang_static` detect lock-order cycles, self-deadlocks, and spins."""
+    import threading
+    from tools.dev import hang_audit, hang_static
+    with tempfile.TemporaryDirectory() as top:
+        bad_py = os.path.join(top, 'bad.py')
+        _written(bad_py,
+                 'import subprocess\n'
+                 'def f(a_lock, b_lock):\n'
+                 '    with a_lock:\n'
+                 '        with b_lock:\n'
+                 '            pass\n'
+                 '    with b_lock:\n'
+                 '        with a_lock:\n'
+                 '            pass\n'
+                 '    p = subprocess.Popen(["x"], stdout=subprocess.PIPE)\n'
+                 '    p.wait()\n')
+        py_hits = hang_static.check_py_static([bad_py])
+        rules = {h['rule'] for h in py_hits}
+        bad_c = os.path.join(top, 'bad.c')
+        _written(bad_c, 'void f(unsigned n) { for (unsigned i = n; i >= 0; i--) {} }\n')
+        c_rep = hang_static.check_c_static([bad_c], run_cppcheck=False)
+        c_rules = {h['rule'] for h in c_rep['findings']}
+    report.check('hang_static catches static AB-BA lock cycle, Popen+PIPE+wait, and unsigned >= 0 C loop',
+                 'PY_LOCK_ORDER_CYCLE' in rules and 'PY_POPEN_PIPE_WAIT' in rules
+                 and 'C_UNSIGNED_GE_ZERO' in c_rules, (rules, c_rules))
+    with hang_audit.lockdep_guard(strict=False) as dep:
+        la, lb = threading.Lock(), threading.Lock()
+        with la:
+            with lb:
+                pass
+        with lb:
+            with la:
+                pass
+    dep_rules = {f['rule'] for f in dep.findings}
+    report.check('Lockdep detects runtime AB-BA lock-order inversion without requiring a live deadlock',
+                 'LOCK_ORDER_CYCLE' in dep_rules, dep.findings)
+    spin = hang_audit.watch_command([sys.executable, '-c', 'x = 0\nwhile True:\n    x += 1\n'],
+                                    timeout_s=0.4, sample_s=0.15)
+    report.check('watch_command terminates a spinning process and classifies it as non-ok',
+                 spin['status'] in ('INFINITE_LOOP_OR_SPIN', 'STALLED_MIXED', 'DEADLOCK_OR_WAIT'),
+                 spin.get('summary'))
+    with tempfile.TemporaryDirectory() as top:
+        ok_py = os.path.join(top, 'test_ok.py')
+        _written(ok_py, 'def test_fast():\n    assert 1 + 1 == 2\n')
+        pt = hang_audit.check_pytest_timeout(suite=ok_py, timeout_s=10.0)
+    report.check('check_pytest_timeout reports cleanly with or without pytest-timeout installed',
+                 pt['mode'] in ('pytest-timeout', 'unavailable') and pt['returncode'] == 0, pt)
+
+
 ROSTER = (test_a_requirement_is_asked_by_the_name_it_writes, test_the_lock_pins_what_is_asked,
           test_windows_linux_and_ci_run_the_same_modules, test_a_module_s_distribution_is_written,
           test_the_tree_writes_what_it_asks, test_a_commit_removes_recordings_older_than_two_days,
-          test_leak_audit_probes_and_markers)
+          test_leak_audit_probes_and_markers, test_hang_audit_static_lockdep_and_watchdog)
 
 
 def main(argv=None):

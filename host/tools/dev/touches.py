@@ -258,6 +258,8 @@ TOUCHES = (
     ('host/tools/dev/pinned.py',               (DEPENDS, STRUCTURE)),
     ('host/tools/dev/depends.py',              (DEPENDS, STRUCTURE)),
     ('host/tools/dev/leak_audit.py',           (DEPENDS, STRUCTURE)),
+    ('host/tools/dev/hang_audit.py',           (DEPENDS, STRUCTURE)),
+    ('host/tools/dev/hang_static.py',          (DEPENDS, STRUCTURE)),
     ('host/tools/dev/pre_commit.py',           (DEPENDS, VERIFIED, STRUCTURE)),
     ('host/tools/dev/ci.py',                   (CI, VERIFIED, WORKFLOW, STRUCTURE)),
     # A commit told of its tree's whole relays: the relay keeps them, the pre-commit reads them (test_verified).
