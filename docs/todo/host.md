@@ -53,8 +53,3 @@
   WFI (emulation.md); a pump off TIM1_CH3 (PA10) changes the STO chain
   (HARDWARE.md; [bench](bench.md)'s STO chain). DOD: the page at real time
   on Renode, Clevel on the probe as before.
-- **The robot's prompt on the page's model** (MODELS.md): on gemma4:e4b
-  test_live_gynoid passes 7 of 8, 'res dig' lying picking lie_floor; no
-  case asks 'stand up from the chair' seated. DOD:
-  tests/test_live_gynoid.py green 3 of 3 runs on `gynoid.MODELS`' model,
-  a seated 'stand up from the chair' among its cases.

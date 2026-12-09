@@ -61,21 +61,38 @@ def command(row):
     return takes.told(row['op']) if row['kind'] == 'take' else dict(row['command'])
 
 
+def _brief(text):
+    """First clause of a catalog row's `said` text, trimmed for the model's prompt."""
+    head = text.split('. ')[0].split('; ')[0].strip()
+    return head[:110].rstrip(' ,:-') if len(head) > 110 else head
+
+
 def plan(text, doing, name, rows=None, timeout=60.0):
     """The page's plan {'thought', 'cmds', 'tour'} of the operator's `text`, the robot's `doing` now, as the
-    model `name` chooses among `choices`; null chosen, nothing moves."""
+    model `name` chooses among `choices`; 'none' or null chosen, nothing moves."""
     from coaxial_ollama.client import Ollama
+    from machine.law import se2
     rows = choices(rows)
-    # null in the op's enum, the sources' own words a line each; a fits flag before the op, the kinds
-    # beside the lines, the request put in English first no better. Takes in one list with the robot's own
-    # rows stood in for them ('go forward' running_forward, 'stand up from the chair' sit_to_stand): named
-    # after.
-    schema = {'type': 'object', 'properties': {'op': {'enum': list(rows) + [None]}}, 'required': ['op']}
-    own = '; '.join('%s: %s' % (op, r['said']) for op, r in rows.items() if r['kind'] != 'take')
-    system = ('You map what an operator tells a humanoid robot, in any language, to exactly one of the '
-              'robot\'s operations. A request for anything the robot cannot do with its body - cooking, a '
-              'question, chatter - is null. The robot\'s operations: ' + own + ". Mocap takes, a person's "
-              'recorded motion the robot replays, only when the operator asks for that take: '
+    from_posture = {op: posture for posture, op in se2.RISE_OF.items()}
+    # 'none' in a string enum alongside the ops: gemma4:e4b skips null in mixed-type enums when
+    # think=False, while rows.get still treats both 'none' and JSON null as no-op. Each op's
+    # description is trimmed to its opening clause with its RISE_OF posture noted; mocap takes
+    # stay listed after so they never crowd out the robot's own rows.
+    schema = {'type': 'object', 'properties': {'op': {'type': 'string', 'enum': ['none'] + list(rows)}},
+              'required': ['op']}
+    lines = []
+    for op, r in rows.items():
+        if r['kind'] == 'take':
+            continue
+        when = ' (when robot is %s)' % from_posture[op] if op in from_posture else ''
+        lines.append('%s%s: %s' % (op, when, _brief(r['said'])))
+    own = '; '.join(lines)
+    system = ('You map what an operator tells a humanoid robot, in any language, to exactly one operation '
+              'name or "none". Choose "none" for anything not in the robot\'s body operations (such as '
+              'cooking, baking, questions, chatter). Use the robot\'s current posture to pick the matching '
+              'rise operation (for example rise_floor when floor_rest, rise_chair when seated, rise_bed '
+              'when bed_rest). Robot operations: ' + own + ". Mocap takes (only if the operator explicitly "
+              'asks for that recorded take): '
               + ', '.join(op for op, r in rows.items() if r['kind'] == 'take') + '. Answer JSON {"op": ...}.')
     reply = Ollama(name, fmt=schema, timeout=timeout, num_ctx=NUM_CTX, think=False, keep_alive=KEEP).chat(
         [{'role': 'system', 'content': system}, {'role': 'user', 'content': '%s (the robot is now: %s)' % (text, doing)}])

@@ -7,8 +7,11 @@ fall's epoch, its drives' clamps, a refusal's words, how far it went - against w
 meant. Skipped where no model is here (`coaxial_ollama.gynoid.model`).
 """
 import math
+import os
 import sys
 from types import SimpleNamespace as SN
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tools.dev.focus import chosen
 from views_kit import Report
@@ -176,10 +179,24 @@ def test_rise_from_the_floor_refused_by_name(report):
                  'sent %s, refused %r, doing %s' % (sent, (s.get('refused') or '')[:80], sprung.doing(s['g'])))
 
 
+def test_stand_up_from_the_chair_while_seated(report):
+    """'stand up from the chair' while seated: rise_chair said, standing at rest within 12 s, unfallen."""
+    from machine.process import sprung
+    case = 'stand up from the chair while seated'
+    if _model(report, case) is None:
+        return
+    s, _st, sent = _said('stand up from the chair',
+                         before=({'scenario': 'chair_behind'}, {'say': 'sit_chair'}), lead_s=7.0)
+    took = _steps(s, 12.0, lambda s: sprung.doing(s['g']) == 'rest' and s['g'].get('played') is None)
+    report.check(case, sent == [{'say': 'rise_chair'}] and took is not None and s['fallen_at'] is None
+                 and _where(s)[1] > 0.75,
+                 'sent %s, rest at %s s, pelvis %.3f, fallen %s' % (sent, took, _where(s)[1], s['fallen_at']))
+
+
 ROSTER = (test_lie_down_on_the_floor_said_in_swedish, test_sit_on_the_chair_said_in_swedish,
           test_lie_on_the_bed_said_in_english, test_out_through_the_door_said_in_swedish,
           test_walk_forward_said_in_swedish, test_dance_said_in_swedish, test_nothing_the_robot_can_do_moves_nothing,
-          test_rise_from_the_floor_refused_by_name)
+          test_rise_from_the_floor_refused_by_name, test_stand_up_from_the_chair_while_seated)
 
 
 def main(argv=None):

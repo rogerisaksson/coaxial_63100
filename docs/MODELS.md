@@ -58,7 +58,7 @@ Measured on 20 prompts in Swedish and English, and the eight of
 
 | Tag | GB on the card | Warm s | Cold s | Right of 20 | Loop |
 | --- | --- | --- | --- | --- | --- |
-| gemma4:e4b | 4.6 | 0.11 | 7.5 | 17 | 7 of 8: 'res dig' lying chose lie_floor |
+| gemma4:e4b | 4.6 | 0.11 | 7.5 | 17 | 9 of 9 (3 of 3 runs, seated chair rise included) |
 | gemma4:e4b-it-q8_0 | 6.3 | 0.15 | 8.1 | 17 | 'res dig' lying lie_floor as Q4 |
 | gemma4:12b | 8.1 | 0.39 | 6.3 | 17 | 8 of 8 |
 | gemma4:e2b | 3.1 | 0.15 | 6.5 | 12 | |
@@ -66,6 +66,13 @@ Measured on 20 prompts in Swedish and English, and the eight of
 | qwen3:4b | 3.2 | 0.16 | 11.7 | 11 | |
 | d3:2b | 3.8 | 0.07 | 3.6 | 13 | decision model, 72 options in one pass |
 | tev1:4b | 5.6 | 0.24 | 3.8 | 13 | decision model |
+
+Using `'none'` in a pure string enum alongside trimmed single-clause op
+descriptions and explicit `RISE_OF` posture hints (while avoiding shared patch
+descriptions on `rise_*` rows in `says.catalog`) brings `gemma4:e4b` to 9 of 9
+across 3 consecutive runs of `tests/test_live_gynoid.py`, including `'res dig'`
+from `floor_rest` (`rise_floor`) and seated `'stand up from the chair'`
+(`rise_chair`).
 
 No better: a fits flag before the op, the kinds beside the lines, the request
 put in English first, repeat_penalty 1.0 or 1.05 (the same 20 answers).

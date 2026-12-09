@@ -57,12 +57,15 @@ def catalog(texts=None, suite=None):
         rows.append({'op': sc, 'kind': 'errand', 'command': {'say': sc}, 'optional': {'at': 'the (x, z) of the thing meant'},
                      'affords': affords.__name__, 'faces': faces.__name__, 'source': 'dock.docks',
                      'said': 'walks to the nearest thing among the robot\'s own that affords it - %s' % doc})
+    seen_patch = set()
     for name, (patch, under, stages) in maneuver.PLAYED.items():
         if name in docks:
             continue
+        desc = name.replace('_', ' ') if patch in seen_patch else said.get(patch, name.replace('_', ' '))
+        seen_patch.add(patch)
         rows.append({'op': name, 'kind': 'stunt', 'command': {'say': name}, 'patch': patch,
                      'rises_from': under, 'phases': sorted(set(stages.values())), 'source': 'maneuver.PLAYED',
-                     'said': said.get(patch, name.replace('_', ' '))})
+                     'said': desc})
     told = {r['op'] for r in rows}
     for label, _wire, names in sprung.entries(texts=texts, suite=suite):
         if label in told:

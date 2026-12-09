@@ -191,3 +191,9 @@ the two hundred before these: [DONE_1-50](DONE_1-50.md),
     `kind`, `ahead`, `cov`, `turn`, `seen_at`, `clear` and `ids` on the
     eviction path, matching C and numpy bit for bit and verified on a full
     256-slot map (test_registry, [sight](findings/sight.md)).
+41. The robot's prompt on the page's model (`coaxial_ollama.gynoid`,
+    `machine.texts.says`, `test_live_gynoid.py`): pure string enum with
+    `'none'`, trimmed single-clause op descriptions, `RISE_OF` posture
+    hints and distinct descriptions for shared-patch rise rows; 9 of 9
+    across 3 consecutive runs on `gemma4:e4b`, including `'res dig'` lying
+    and seated `'stand up from the chair'` ([MODELS](MODELS.md)).
