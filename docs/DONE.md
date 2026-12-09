@@ -209,3 +209,18 @@ the two hundred before these: [DONE_1-50](DONE_1-50.md),
     MuJoCo (2.83 m walk in 12 s, 0 falls, 0 comm errors, 0 overruns;
     dropping STO pilot trips all 21 breaks; test_native_body, test_gynoid,
     [emulation](findings/emulation.md)).
+43. The robot's loop's Python round its compiled parts and MuJoCo
+    (`wbc/src/wbc_world.c`, `wbc/test/harness_world.c`,
+    `tools/cores/quick_law.c`, `quick_loop.c`, `quick_glue.c`,
+    `tools.cores.quick_law`, `tools.cores.quick_glue`,
+    `machine.law.motion`, `machine.process.worker`, `machine.world.steps`):
+    fused MuJoCo substep loop in `wbh_world_advance`, moved hot 1 kHz and
+    law-pass glue (`given`, `shielded`, `held`, `beside_fill`, `drives`,
+    `told`, `seat_f`, `post`, `stalest`, `field_due`, `twist_step`,
+    `touch_step`, `waits_backs`, `surety`, `em_step`, `em_opened`,
+    `somatic_asked`) into `_quick` C-API, and overlapped `inekf_points` and
+    non-seated `borne` with `wbc_gmo_step`; full walk pass 382 -> 330 us
+    mean / 403 -> 353 us worst (x2.83/x3.03, under 400 us with every step
+    in), Python glue ~8.8-9.0 % of a pass, bit-exact sha1s over walk, bed
+    and chair (test_tick, test_ported, test_borne, test_quick,
+    test_vectorized, [pace](findings/pace.md)).

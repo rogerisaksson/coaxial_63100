@@ -102,6 +102,7 @@ def typed():
                              ('after', [_vp], None), ('join_before', [_vp, _d], None),
                              ('ahead_pelvis', [_vp, _vp, _vp, _vp], _i),
                              ('split_after', [_vp, _vp, _vp, _vp], _i),
+                             ('advance', [_vp, _vp, _vp, _vp, _d, _d, _i], _i),
                              ('posed', [_vp, _vp, _vp, _i, _i, _vp, _i, _vp, _i, _vp, _vp, _vp, _vp, _vp], None),
                              ('paired', [_vp, _vp, _vp, _d], _i), ('ahead', [_vp, _vp, _vp], _i),
                              ('behind', [], _i), ('held', [_vp, _vp], _i), ('stuck', [_vp, _vp], None),
@@ -124,14 +125,14 @@ def _mujoco_dll():
 
 @functools.lru_cache(maxsize=None)
 def staged():
-    """(a stage begun on the thread of the robot's C's beside its law, its join, MuJoCo's `mj_step1` where
-    its library holds it): the robot's step's first half for `machine.world.steps.ahead`; None where MuJoCo's
-    library is not found beside its package."""
+    """(a stage begun on the thread of the robot's C's beside its law, its join, MuJoCo's `mj_step1`, `mj_step2`
+    where its library holds them): None where MuJoCo's library is not found beside its package."""
     mj_dll = _mujoco_dll()
     if mj_dll is None:
         return None
     lib = typed()
-    return lib.wbh_world_ahead, lib.wbh_world_behind, ctypes.cast(mj_dll.mj_step1, _vp).value
+    return (lib.wbh_world_ahead, lib.wbh_world_behind, ctypes.cast(mj_dll.mj_step1, _vp).value,
+            ctypes.cast(mj_dll.mj_step2, _vp).value)
 
 
 @functools.lru_cache(maxsize=None)
@@ -261,7 +262,8 @@ def laid(w):
                 None if stg is None else functools.partial(lib.wbh_world_split_after, at, stg[2], w.model._address,
                                                            w.data._address),
                 None if stg is None else functools.partial(lib.wbh_world_ahead_pelvis, at, stg[2], w.model._address,
-                                                           w.data._address))
+                                                           w.data._address),
+                None if stg is None else functools.partial(lib.wbh_world_advance, at, stg[2], stg[3], w.model._address))
     return at, rated, before, after, paired, s, (link, masks, boxes, held, chain_idx, chain_off, chain_len)
 
 

@@ -205,6 +205,9 @@ void wbc_world_contacts_after(wbc_steps_t *s);
 void wbc_world_rest_after(wbc_steps_t *s);
 void wbc_world_after(wbc_steps_t *s);
 
+/** MuJoCo's current simulation time (`s->d->time`), s. */
+double wbc_world_time(const wbc_steps_t *s);
+
 /** Implicit Norton tree sweep + 2-RC electro-thermal battery + distributed per-board bleed helper (wbc_link.c). */
 void wbc_world_link_step(wbc_steps_t *s, int n, const double *i_mot, const double *i_sink, double rest,
                          double *v_new_out, double *share_out);

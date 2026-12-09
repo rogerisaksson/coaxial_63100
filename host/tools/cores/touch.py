@@ -60,11 +60,14 @@ def laid(k, y_in, xmat, xpos, ids, tips, y, fr, a, st, out, rest, state):
     t.ids, t.tips = wbc.pointer(t.kept[0], np.int32), wbc.pointer(t.kept[1])
     for name, arr in zip(('y_in', 'xmat', 'xpos', 'y', 'fr', 'a', 'st', 'out', 'rest', 'state'), t.kept[2:12]):
         setattr(t, name, wbc.pointer(arr))
-    asked, twist = np.zeros(3), np.zeros(3)
-    step, at, tp, ap, wp = _typed(), ctypes.addressof(k), ctypes.byref(t), asked.ctypes.data, twist.ctypes.data
+    asked, twist = (ctypes.c_double * 3)(), (ctypes.c_double * 3)()
+    step, at, tp = _typed(), ctypes.addressof(k), ctypes.byref(t)
+    ap, wp, ptr = ctypes.addressof(asked), ctypes.addressof(twist), wbc.pointer
 
     def stepped(asked_now, twist_now, tw_on, heading, dt, vel):
-        asked[:], twist[:] = asked_now, twist_now
-        step(at, tp, ap, wp, tw_on, heading, dt, wbc.pointer(vel))
-        return tuple(twist.tolist())
+        asked[0], asked[1], asked[2] = asked_now[0], asked_now[1], asked_now[2]
+        twist[0], twist[1], twist[2] = twist_now[0], twist_now[1], twist_now[2]
+        step(at, tp, ap, wp, tw_on, heading, dt, ptr(vel))
+        return (twist[0], twist[1], twist[2])
+    stepped.laid = (at, ctypes.addressof(t), step, t)
     return stepped

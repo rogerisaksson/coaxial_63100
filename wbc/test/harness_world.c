@@ -442,6 +442,39 @@ API int wbh_world_split_after(wbc_steps_t *s, wbh_stage_t stage, const void *mod
   return pending;
 }
 
+API int wbh_world_advance(wbc_steps_t *s, wbh_stage_t step1, wbh_stage_t step2, const void *model,
+                          double span, double now, int ahead)
+{
+  const double start = wbc_world_time(s);
+
+  wbc_world_rated(s, span);
+  while (wbc_world_time(s) < now - 1e-9)
+  {
+    const double since = wbc_world_time(s) - start;
+
+    if (ahead != 0)
+    {
+      ahead = 0;
+      wbh_world_join_before(s, since);
+    }
+    else
+    {
+      step1(model, s->d);
+      wbc_world_before(s, since);
+    }
+    step2(model, s->d);
+    if (wbc_world_time(s) < now - 1e-9)
+    {
+      ahead = wbh_world_split_after(s, step1, model, s->d);
+    }
+    else
+    {
+      wbc_world_after(s);
+    }
+  }
+  return ahead;
+}
+
 API void wbh_world_posed(wbc_kinematics_t kin, const struct mjModel_ *m, struct mjData_ *d, int n, int nq,
                          const double *qpos, int nb, const int *bodies, int nj, const int *jnt,
                          double *xpos, double *xmat, double *axis, double *anchor)

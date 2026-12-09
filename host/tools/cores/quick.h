@@ -66,4 +66,49 @@ PyObject *quick_step(PyObject *self, PyObject *const *args, Py_ssize_t n);
 int       quick_part_ready(PyObject *module);
 PyObject *quick_missing(PyObject *self, PyObject *const *args, Py_ssize_t n);
 
+/* Hot law and 1 kHz loop glue in CPython C-API (quick_law.c, quick_loop.c, quick_glue.c). */
+enum
+{
+  LK_STANCE, LK_LET_GO, LK_COM_ACC, LK_TURNS, LK_POSTURE, LK_KDOT, LK_KNEE_RATE, LK_SETTLE, LK_EDGE,
+  LK_STRIDES, LK_BORNE, LK_RESTS, LK_RECLINED, LK_SWING, LK_FOLD,
+  LK_D, LK_H, LK_WHICH, LK_SPILL, LK_HELD,
+  LK_SURETY, LK_LEFT, LK_SURETY_VEC, LK_SURETY_PROBE,
+  LK_QACC, LK_TAU, LK_OVER, LK_CORNER,
+  LK_FLOOR0, LK_HEADING, LK_TARGET_HEADING, LK_HAS_HEADING, LK_TWIST, LK_TWIST_ACTUAL,
+  LK_TWIST_ACTIVE, LK_TWIST_STOP, LK_T, LK_W_BACK, LK_BACKING_YAW, LK_TWIST_CLEAR,
+  LK_EST, LK_VEL, LK_GRIP_PRIOR, LK_GOVERNED, LK_ASKED, LK_TAB, LK_HELD_S, LK_PROP_UNTIL,
+  LK_LOADS, LK_SEAT_ON, LK_SEAT_NEAR, LK_SAT, LK_EMANCIPATED, LK_UNANCHORED, LK_LET_CAP, LK_FREED,
+  LK_HELD_REF, LK_EMANCIPATION, LK_IOTA, LK_ETA, LK_PARTS, LK_XI, LK_OM, LK_SUPPORT,
+  LK_COM, LK_VCOM, LK_Q, LK_HIGH, LK_Q_OPEN, LK_Q_LO, LK_Q_HI, LK_OPEN, LK_LET_HOLD, LK_HANG, LK_HANG_RATE,
+  LK_HIPS, LK_FEET, LK_SOLE, LK_PROP, LK_SLIDE, LK_FZ_CAP, LK_HAND_CAP, LK_SLID_CAP,
+  LK_PROPPED, LK_FISTS, LK_PLAYED, LK_ROW, LK_FREE, LK_A, LK_Y, LK_FR, LK_BEND,
+  LK_COUNT
+};
+
+extern PyObject *quick_lk[LK_COUNT];
+
+int           quick_law_ready(void);
+const double *quick_cf64(PyObject *o, Py_ssize_t min_size);
+double       *quick_wf64(PyObject *o, Py_ssize_t min_size);
+PyObject     *quick_tuple2_f64(double a, double b);
+PyObject     *quick_tuple3_f64(double a, double b, double c);
+PyObject     *quick_given_ctx(PyObject *self, PyObject *const *args, Py_ssize_t n);
+PyObject     *quick_given(PyObject *self, PyObject *const *args, Py_ssize_t n);
+PyObject     *quick_shielded(PyObject *self, PyObject *const *args, Py_ssize_t n);
+PyObject     *quick_held(PyObject *self, PyObject *const *args, Py_ssize_t n);
+PyObject     *quick_beside_fill(PyObject *self, PyObject *const *args, Py_ssize_t n);
+PyObject     *quick_drives(PyObject *self, PyObject *const *args, Py_ssize_t n);
+PyObject     *quick_told(PyObject *self, PyObject *const *args, Py_ssize_t n);
+PyObject     *quick_seat_f(PyObject *self, PyObject *const *args, Py_ssize_t n);
+PyObject     *quick_post(PyObject *self, PyObject *const *args, Py_ssize_t n);
+PyObject     *quick_stalest(PyObject *self, PyObject *const *args, Py_ssize_t n);
+PyObject     *quick_field_due(PyObject *self, PyObject *const *args, Py_ssize_t n);
+PyObject     *quick_twist_step(PyObject *self, PyObject *const *args, Py_ssize_t n);
+PyObject     *quick_touch_step(PyObject *self, PyObject *const *args, Py_ssize_t n);
+PyObject     *quick_waits_backs(PyObject *self, PyObject *const *args, Py_ssize_t n);
+PyObject     *quick_surety(PyObject *self, PyObject *const *args, Py_ssize_t n);
+PyObject     *quick_em_step(PyObject *self, PyObject *const *args, Py_ssize_t n);
+PyObject     *quick_em_opened(PyObject *self, PyObject *const *args, Py_ssize_t n);
+PyObject     *quick_somatic_asked(PyObject *self, PyObject *const *args, Py_ssize_t n);
+
 #endif

@@ -61,9 +61,12 @@ def laid(k, y_in, y, fr, a, st, out, posture, state, words, waist, head):
     t.kept = (y_in, y, a, fr, st, out, posture, state, words, k)
     for name, arr in zip(('y_in', 'y', 'a', 'fr', 'st', 'out', 'posture', 'state', 'words'), t.kept[:9]):
         setattr(t, name, wbc.pointer(arr))
-    step, at, tp = _typed(), ctypes.addressof(k), ctypes.byref(t)
+    step, at, tp, ptr = _typed(), ctypes.addressof(k), ctypes.byref(t), wbc.pointer
+    nd, f64 = np.ndarray, np.float64
 
     def stepped(dt, vel, held, prior):
-        step(at, tp, dt, wbc.pointer(vel), wbc.pointer(np.ascontiguousarray(held, dtype=np.float64)),
-             wbc.pointer(np.ascontiguousarray(prior, dtype=np.float64)))
+        h = held if (type(held) is nd and held.dtype == f64 and held.flags.c_contiguous) else np.ascontiguousarray(held, dtype=f64)
+        p = prior if (type(prior) is nd and prior.dtype == f64 and prior.flags.c_contiguous) else np.ascontiguousarray(prior, dtype=f64)
+        step(at, tp, dt, ptr(vel), ptr(h), ptr(p))
+    stepped.laid = (at, ctypes.addressof(t), step, t)
     return stepped

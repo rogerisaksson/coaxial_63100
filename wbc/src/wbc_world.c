@@ -399,6 +399,11 @@ void wbc_world_after(wbc_steps_t *s)
   wbc_world_rest_after(s);
 }
 
+double wbc_world_time(const wbc_steps_t *s)
+{
+  return s->d->time;
+}
+
 /* which of a contact's two slips each of its friction rows reads - along its plane (0) or about (3) - and on which
    of its frame's rows: its two tangents, its normal, its two tangents */
 static const int slip_of[5] = {0, 0, 3, 3, 3};

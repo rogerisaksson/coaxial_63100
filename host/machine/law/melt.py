@@ -39,6 +39,9 @@ def melting(g, _out, told, _weighed, _dt):
     legs weigh resting, or its melt or its rest kept off zero. Else its share and its rest are
     0, its melt held at 0 and the robot's springs times 1.0 - nothing: its rest is no step (`composer`). Told
     nothing - the robot's walk's -, it had been reckoned at work, 34 us a law pass."""
+    if not any(told.tolist()):
+        return (g.get('melt', 0.0) != 0.0 or g.get('rested', 0.0) != 0.0
+                or g.get('melt_was', 0.0) != 0.0 or g.get('rested_was', 0.0) != 0.0)
     said, soles = max(float(told.sum()), 1.0), float(told[0])
     return ((float(told[1:].sum()) != 0.0 and soles <= 0.0) or 0.0 < soles <= 2.0 * RESTS * said
             or g.get('melt', 0.0) != 0.0 or g.get('rested', 0.0) != 0.0

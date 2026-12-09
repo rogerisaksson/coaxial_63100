@@ -349,13 +349,14 @@ def twins(g):
     from machine.moves import emancipation
     from machine.senses import borne as py_borne, edge, touch as py_touch
     from machine.stack import wrench
-    from tools.cores import bodied, step as c_step
+    from tools.cores import bodied, quick_law, step as c_step
     for name in HOOKS:
         v = g[name]
         if isinstance(v, bodied.Compiled):
             g[name] = v.fn
         elif isinstance(v, bodied.Shaped):
             g[name] = v.at[0]
+    quick_law.twins(g)
 
     def borne_twin(b, s, y, weight, hands=0.0, let_go=(0.0, 0.0), g_=None):
         prop, contacts, palms = py_borne.read(b, s, y, weight, hands, let_go)

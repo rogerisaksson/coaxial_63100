@@ -1,9 +1,6 @@
 #!/usr/bin/env python3
-"""The robot's drives' pass in one C call (`tools.cores.tick`, wbc_pass_tick; in its pass's, `tools.cores.beat`, its felt before
-it between the robot's law's passes) beside its python (`motion.drives_twin`, edge.felt, observer.felt, inekf.felt) -
-from the same state at every STRIDE-th pass lying into a bed, resting limp there, rising and walking, every array, the
-robot's master bus and the numbers it writes the same bits -, and a move's pass (`tools.cores.played`) beside its
-python's."""
+"""The robot's C pass (`tools.cores.tick`, `beat`, `world`, `played`) compared bit for bit against its
+Python twins through bed lie, limp rest, rise, and walk."""
 import ctypes
 import os
 import sys
@@ -377,9 +374,9 @@ def test_the_robots_motion_control_in_c_is_its_python_twins(report, _c):
     import gc
     from machine.law import motion
     from machine.process import worker
-    from tools.cores import motion as c_motion
+    from tools.cores import motion as c_motion, quick_law
     from tools.sim import told
-    skip = CONTROL_SKIP | set(c_motion.HOOKS)
+    skip = CONTROL_SKIP | set(c_motion.HOOKS) | set(quick_law.KEYS)
     tally = {'passes': 0, 'apart': 0, 'law_bad': 0, 'solve_bad': 0, 'law_err': 0.0, 'err': 0.0}
     chains, pair, real, told_at = set(), [], motion.control, []
 

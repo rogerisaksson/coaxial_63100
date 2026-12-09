@@ -139,6 +139,20 @@ class Waits:
         got = self.all.tolist()
         return tuple(zip(got[0:10:2], got[1:10:2])), got[10], got[11]
 
+    def backs_fast(self, tab, t, dt, held_s, prop_until):
+        """`backs` returning `None` for shifts when all five shifts are zero (skips tuple packing)."""
+        a = self.all
+        a[10], a[11] = held_s, prop_until
+        n = len(tab)
+        if n > self.rows:
+            raise ValueError('wbc_wait.c lays %d rows at most, the robot\'s table has %d' % (self.rows, n))
+        self.backs_c(self.k, self.wp, wbc.pointer(tab) if n else self.at[5], n, self.at[0], self.at[1], self.at[2],
+                     self.at[3], self.at[4], t, dt, self.ap)
+        got = a.tolist()
+        if not (got[0] or got[2] or got[4] or got[6] or got[8]):
+            return None, got[10], got[11]
+        return tuple(zip(got[0:10:2], got[1:10:2])), got[10], got[11]
+
     def latched(self, tab, t, dt):
         """`machine.law.waits.latched_rows`: the robot's vector latched in `st` where it is by the rows of `tab`
         due."""

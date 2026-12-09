@@ -387,7 +387,11 @@ def beside(obs, g, body, limbs, qpos, qvel, dt, mid=None):
         ahead(obs, qpos, qvel, dt)
     try:
         s = g['sensed'](body, qpos, qvel)
-        _beside_fill(g, body, limbs, s, qpos)
+        fill = g.get('beside_fill')
+        if fill is not None:
+            fill(g, body, s, qpos)
+        else:
+            _beside_fill(g, body, limbs, s, qpos)
         if obs.get('_ahead') and 'clear' in g and 'schema_body' in g:
             g['_near'] = g['clear'](g['schema_body'], s, g['schema_at'])
         if mid is not None:

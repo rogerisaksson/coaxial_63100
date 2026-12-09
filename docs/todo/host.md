@@ -1,12 +1,5 @@
 # Host
 
-- **The robot's loop's Python round its compiled parts and MuJoCo**
-  (asked): the glue between the solve, the law's compiled parts and
-  MuJoCo's step, and the law's own statements between them
-  ([pace](../findings/pace.md)). DOD: the loop at the solve's and MuJoCo's
-  cost alone, the glue under 10 % of a pass; the walk's pass under 400 us
-  with every step in; the trajectory's sha1 the same over the walk, the
-  lie and a chair.
 - **Branches out of the robot's code** (asked): `if`/`else`/ternaries
   left in the law's modules (wrench, wbc, leap, se2, situation, borne,
   reach) and the outer loop's (worker, tour, sprung, room). DOD: flat

@@ -61,19 +61,21 @@ def peeked(s):
     """A pass of the robot's peeks (`s['peeker']`, a planner of their own): its answer taken where ready - a
     thing the robot reaches none of dropped -, the next thing asked; a round over, things gone dropped; a new
     epoch all of them."""
-    g, planner = s['g'], s.get('peeker')
+    planner = s.get('peeker')
     if planner is None:
         return
     st = s.get('peek')
+    if st is not None and st['epoch'] == s['epoch']:
+        poll = st['poll']
+        st['poll'] = poll + 1
+        if poll % 10 != 0:
+            return
+    g = s['g']
     if st is None:
-        st = s['peek'] = {'epoch': None, 'docks': {}, 'todo': [], 'asked': None, 'poll': 0,
+        st = s['peek'] = {'epoch': s['epoch'], 'docks': {}, 'todo': [], 'asked': None, 'poll': 1,
                           'round': None, 'things_ref': None, 'things_list': None}
-    if st['epoch'] != s['epoch']:
-        st.update(epoch=s['epoch'], docks={}, todo=[], poll=0, round=None, things_ref=None, things_list=None)
-    poll = st['poll']
-    st['poll'] = poll + 1
-    if poll % 10 != 0:
-        return
+    elif st['epoch'] != s['epoch']:
+        st.update(epoch=s['epoch'], docks={}, todo=[], poll=1, round=None, things_ref=None, things_list=None)
     told = planner.ready()
     if told is not None and st['asked'] is not None and st['asked'][0] == st['epoch']:
         _epoch, verb, box = st['asked']

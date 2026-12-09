@@ -18,10 +18,10 @@ os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
 import numpy as np
 
 from machine import libm
-from machine.law import barrier, brace, composer, latent, melt, modal, release, schema, se2, somatic, supervisor, waits
+from machine.law import barrier, brace, composer, latent, modal, release, schema, se2, somatic, supervisor
 from machine.body import bemf, capsules, figure, servos
 from machine.senses import estimate, field, grip, inekf, observer, situation, touch
-from machine.moves import cascade, emancipation, leap, seated
+from machine.moves import cascade, emancipation, seated
 from machine.stack import chain
 from machine.senses import edge
 from machine.texts import ortho
@@ -118,33 +118,33 @@ def control(g, dt):
     stiffness by their stance."""
     body, ev, y_in = g['body'], g['every'], g['sense']
     g['t_law'] = g['t']
-    s = g['s'] = seen(g, dt * ev)
+    s = g['s'] = g['seen_fn'](g, dt * ev)
     y = g['modal_sensed'](s, g['loads'], g['y'])
     y[modal.CELLS] = y_in[edge.CELLS]
     y[modal.GRIP] = g['held']
     g['into'] = g['read'](g['situations'], g['readings'](
-        y, g['fr'], g['a'], g['grip'], y_in[edge.TOUCH].reshape(-1, 3), float(g['fr'][modal.WEIGHT])))
-    waits.backs(g, dt * ev)
+        y, g['fr'], g['a'], g['grip'], g['_touch_v'], float(g['fr'][modal.WEIGHT])))
+    g['waits_backs'](g, dt * ev)
     out = _step_latent(g, dt * ev)
     # the robot's legs released as told and as what else bears its allows (`emancipation`): weighed, its hands told,
     # unfelt, kept them standing
     told = g['told'] = out[latent.MANIFOLDED].copy()
     weighed = g['weighed_w'] = g['weighed'](g['observer'], told, float(g['fr'][modal.WEIGHT]), dt * ev)
     out[latent.HELD] *= weighed[0]
-    melt.step(g, out, told, weighed, dt * ev)
-    emancipation.step(g, s, out, told, dt * ev)
-    unfelt, lean = float(weighed[0] - observer.said(told)[0]), float(told[ortho.FURNITURE].sum())
-    g['seek'](g['field'], field.due(g['tab'], g['t'], dt * ev), y, lean, float(g['st'][latent.TO][latent.Z][modal.AXIAL]), dt * ev, out)
-    se2.step_physical_twist(g, dt * ev, out)
+    g['melt_step'](g, out, told, weighed, dt * ev)
+    g['em_step'](g, s, out, told, dt * ev)
+    unfelt, lean = g['unfelt_lean'](told, weighed)
+    g['seek'](g['field'], g['field_due'](g, dt * ev), y, lean, float(g['st'][latent.TO][latent.Z][modal.AXIAL]), dt * ev, out)
+    g['twist_fn'](g, dt * ev, out)
     sits = g['situations']
     g['gripped'](out, g['held'], g['a'][modal.STANCE], sits['caps'], g['into'], sits['floors'], sits['period'], g['eased'], dt * ev)
-    touch.step(g, out, dt * ev)
+    g['touch_fn'](g, out, dt * ev)
     dq, imp = step_modal(g, s, y, y_in, out)
     w_back = float(g.get('_w_back', 0.0))
     imp[modal.HEADED][1] += w_back * (float(g.get('_backing_yaw', 0.0)) - imp[modal.HEADED][1])
     gauge = wayfinder.gauged(g, s)
     imp[modal.HEADED][1] += gauge
-    sr = surety(g, dt * ev)
+    sr = g['surety_fn'](g, dt * ev)
     bw = libm.sq(max(0.0, 1.0 - libm.quart(sr / BRACE_SURETY)))
     sw = 1.0 - bw
     _, _, d_ax, d_lat = g['surety_vec']
@@ -153,31 +153,29 @@ def control(g, dt):
     # the robot's legs as what bears it holds them, as far as it is sure of it: toppling, the
     # tuck's (`brace`)
     posed = g['poses'](imp, y, g['fr'], q_post, g['bend'], g['arms'], g['reaches'], g['folds'], body.knees,
-                       weighed * sw, g.get('_twist_clear', 0.0) * sw)
-    ask = g['ask'] = modal.given(imp, y, posed, body.knees, g['bend'], g['fr'], g['pitched'])
+                       np.multiply(weighed, sw, out=g['_w_sw']), g.get('_twist_clear', 0.0) * sw)
+    ask = g['ask'] = g['given'](g, imp, y, posed)
     lg = g['a'][modal.LET_GO]
     ask['let_cap'], ask['sat'] = g['let_cap'], max(g['sat'], float(g['a'][modal.BORNE]) * max(float(lg[0]), float(lg[1])))
-    ask['com_acc'] = emancipation.settled(emancipation.counterweighted(ask['com_acc'], g), g, s)
-    emancipation.opened(g, s, ask, dt * ev)
-    somatic.asked(g, s, out, told, ask)
-    bears = y_in[edge.LOAD] >= leap.TOUCH_N
+    ask['com_acc'] = g['em_settled'](g, ask['com_acc'], s)
+    g['em_opened'](g, s, ask, dt * ev)
+    g['somatic_asked'](g, s, out, told, ask)
     # control's weighing between its parts at once (`upright.weighs`, its C `g['upright']`): what it reads, none of
     # them writes before it is read below
     seat, hold, w_neck, w_base, w_hop_base, w_hop_base2, pelvic = g['upright'](g, s, told, ask, sw, w_hop)
     ask['sat'] = max(ask['sat'], seat)
     g['observer']['slide'][:] = ask['slide']
-    held, rest = emancipation.held(g, s, bears, unfelt)
+    held, rest = g['em_held'](g, s, unfelt)
     g['support'] = held
     ask['com_acc'] = barrier.barred(ask['com_acc'], s['com'], s['vcom'], float(g['fr'][modal.OMEGA]), held, rest, g['ringed'],
                                     g['hull'])
     barrier.ahead(g['ringed'], g['ringed_ahead'])
     ask['posture'][g['head_idx']] -= gauge
-    ask['posture'], g['schema'] = schema.shielded(body, observer.cleared(g, s), s, ask,
-                                                  float(y_in[edge.LINK][0]), g['shield'])
+    ask['posture'], g['schema'] = g['shielded'](g, observer.cleared(g, s), s, ask, float(y_in[edge.LINK][0]))
     ask['mu'] = g['_mu']
     ask['hold'] = hold
     w_up = g['_w_up']
-    w_up[:] = (w_neck, w_base, w_hop_base, w_hop_base2)
+    w_up[0], w_up[1], w_up[2], w_up[3] = w_neck, w_base, w_hop_base, w_hop_base2
     M = g['braced'].scaled(s['M'], w_up)
     lo, hi = g['_bounds']
     # the robot's rise's gate keeps closed chains only as they leave it, never taking it into them
@@ -194,14 +192,9 @@ def control(g, dt):
                      dict(ask, wep=bool((g['left'] > 0.0) & (sr > 0.25)), derate=g['_derate'], lo=lo, hi=hi))
     g['got'] = g['solves'][chained](body, *g['solve_in'])
     got = g['got']
-    # each seat corner's push summed in python's floats, the same additions in the same order as into the array: a
-    # numpy element's read and write a contact were 1 us each, lain on the bed 16 of them
-    seat_f = [0.0] * len(g['seat_f'])
-    for c, f in zip(s.get('contacts', ()), got.get('borne', ())):
-        seat_f[c.get('corner', 0)] += float(f[1]) * float('corner' in c)
-    g['seat_f'][:] = seat_f
+    g['seat_sum'](g, s, got)
     st_f = g['_stance_f']
-    st_f[:] = ask['stance']
+    st_f[0], st_f[1] = ask['stance']
     g['jeff'], g['leg_kp'] = g['braced'].blend(s['M'], M, s['q'], s['v'], s['h'], ask['posture'], got['qacc'], got['tau'],
                                                got['over'], sw, bw, d_ax, d_lat, w_hop, w_up, st_f)
     _told(g)
@@ -212,11 +205,7 @@ def control(g, dt):
 def _told(g):
     """The solve's answer and the robot's drives' inertia told its drives' step (`g['drives']`'s
     arrays, `laid`): what it reads every pass till the robot's law's next."""
-    got, kept = g['got'], g['drives'][1]
-    kept['qacc'][:] = got['qacc']
-    kept['tau'][:] = got['tau']
-    kept['jeff'][:] = g['jeff']
-    kept['over'][:] = got['over']
+    g['told_fn'](g)
 
 
 def laid(g):
@@ -330,8 +319,9 @@ def laid(g):
     p.sea = cores.pointer(kept['sea'])
     g['cmd'] = {'target': g['ref_q'], 'feed': kept['feed'], 'limit': kept['limit'].copy()}
     g['drives'] = (p, kept, cores.library().wbh_pass_drives)
-    from tools.cores import tick
+    from tools.cores import quick_law, tick
     g['tick'] = tick.laid(g, HOP_K, se2.WEP_S, se2.WEP_FILL)
+    quick_law.laid(g)
 
 
 def drives(g, dt, step):
@@ -341,12 +331,7 @@ def drives(g, dt, step):
     the tick alone, `tools.cores.tick`; the robot's pass's, `tools.cores.beat`, its law's joints told the
     robot's boards after it, the robot's felt before it where it is both), how far the robot rests limp told it
     (`se2.limp`); `drives_twin` its python."""
-    _at, _tick, t, vec = g['tick']
-    at, tick = step
-    t.surety, t.left = g['surety'], g['left']
-    tick(at, dt, g['t'], g['wo'], se2.limp(g))
-    s_ax, s_lat, d_ax, d_lat, g['surety_probe'] = vec.tolist()
-    g['surety'], g['surety_vec'], g['left'] = t.surety, (s_ax, s_lat, d_ax, d_lat), t.left
+    g['quick_drives'](g, dt, step)
 
 
 def drives_twin(g, dt):

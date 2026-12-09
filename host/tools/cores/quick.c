@@ -398,6 +398,42 @@ static PyMethodDef methods[] = {
    "step(stepper, k, b, s, ask): the step's answer (quick_step.c), or its miss."},
   {"missing", (PyCFunction)(void (*)(void))quick_missing, METH_FASTCALL,
    "missing(miss, slow): what a part's runner gives back where it misses, held for Part's calls (quick_part.c)."},
+  {"given_ctx", (PyCFunction)(void (*)(void))quick_given_ctx, METH_FASTCALL,
+   "given_ctx(offsets, reclined_rad, miss): modal.given layout laid once."},
+  {"given", (PyCFunction)(void (*)(void))quick_given, METH_FASTCALL,
+   "given(ctx, ...): modal.given in CPython C-API."},
+  {"shielded", (PyCFunction)(void (*)(void))quick_shielded, METH_FASTCALL,
+   "shielded(...): schema.shielded fast path in CPython C-API."},
+  {"beside_fill", (PyCFunction)(void (*)(void))quick_beside_fill, METH_FASTCALL,
+   "beside_fill(...): observer beside + _sense_mid gather in C."},
+  {"held", (PyCFunction)(void (*)(void))quick_held, METH_FASTCALL,
+   "held(...): emancipation.held fast path in C."},
+  {"drives", (PyCFunction)(void (*)(void))quick_drives, METH_FASTCALL,
+   "drives(...): motion.drives direct C call + dict sync."},
+  {"told", (PyCFunction)(void (*)(void))quick_told, METH_FASTCALL,
+   "told(...): motion._told array copies in C."},
+  {"seat_f", (PyCFunction)(void (*)(void))quick_seat_f, METH_FASTCALL,
+   "seat_f(contacts, borne, out): sum seat corner forces into out in C."},
+  {"post", (PyCFunction)(void (*)(void))quick_post, METH_FASTCALL,
+   "post(...): worker 1 kHz paired + averaged + drawn in one C call."},
+  {"stalest", (PyCFunction)(void (*)(void))quick_stalest, METH_FASTCALL,
+   "stalest(fn_ptr, passes): edge.held SIL bus stalest check in C."},
+  {"field_due", (PyCFunction)(void (*)(void))quick_field_due, METH_FASTCALL,
+   "field_due(tab, c_col, a_col, lo, hi, miss): field.due scan in C."},
+  {"twist_step", (PyCFunction)(void (*)(void))quick_twist_step, METH_FASTCALL,
+   "twist_step(...): se2.step_physical_twist + wbh_twist_step in C."},
+  {"touch_step", (PyCFunction)(void (*)(void))quick_touch_step, METH_FASTCALL,
+   "touch_step(...): touch.step + wbh_touch_step in C."},
+  {"waits_backs", (PyCFunction)(void (*)(void))quick_waits_backs, METH_FASTCALL,
+   "waits_backs(...): waits.backs + wbh_wait_backs in C."},
+  {"surety", (PyCFunction)(void (*)(void))quick_surety, METH_FASTCALL,
+   "surety(...): motion.surety + wbh_imp_surety in C."},
+  {"em_step", (PyCFunction)(void (*)(void))quick_em_step, METH_FASTCALL,
+   "em_step(...): emancipation.step in CPython C-API."},
+  {"em_opened", (PyCFunction)(void (*)(void))quick_em_opened, METH_FASTCALL,
+   "em_opened(...): emancipation.opened in CPython C-API."},
+  {"somatic_asked", (PyCFunction)(void (*)(void))quick_somatic_asked, METH_FASTCALL,
+   "somatic_asked(...): somatic.asked in CPython C-API."},
   {NULL, NULL, 0, NULL}};
 
 static struct PyModuleDef quick = {PyModuleDef_HEAD_INIT, "_quick",
@@ -408,7 +444,7 @@ PyMODINIT_FUNC PyInit__quick(void)
 {
   import_array();
   PyObject *m = PyModule_Create(&quick);
-  if (m != NULL && (quick_part_ready(m) < 0 || quick_run_ready() < 0))
+  if (m != NULL && (quick_part_ready(m) < 0 || quick_run_ready() < 0 || quick_law_ready() < 0))
     Py_CLEAR(m);
   return m;
 }

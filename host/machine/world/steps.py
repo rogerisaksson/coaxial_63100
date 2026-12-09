@@ -68,36 +68,41 @@ def _laid(world):
 
 def advanced(world, now, room):
     """`world` on to `now` as `physics.World.advance` steps it where nothing else is asked of its steps - no buses, no
-    push, no harness, no lace -: its setpoints' rates and stamp, then a step at a time MuJoCo's step's first half
-    where none was begun beside (the robot's drives and gearboxes stepped beside it where one was), the contacts'
-    friction rows sprung to where they stuck (C, `stiction`), MuJoCo's step's second half (its own binding, as its
-    first: its errors Python's), the contacts' slips yielded and, its `room` laid, its room's switch read before the
-    next step's first half begins beside the boxes' move, their meters and the robot's link (C)."""
+    push, no harness, no lace -: one C call (`wbh_world_advance`) driving MuJoCo's halves, gearboxes, stiction, meters
+    and DC link, falling back to Python where MuJoCo's shared library is unavailable."""
     _at, rated, before, after, _paired, s, _kept = _laid(world)
-    join_before, split_after, _ahead_early = s._fused
+    join_before, split_after, _ahead_early, advance_c = s._fused
     d = world.data
     if room:
         s.switched, s.lamp = getattr(world, 'switched', s.switch_s), int(getattr(world, 'lamp', False))
-    rated(now - world.stamp)
+    span = now - world.stamp
     world.stamp = now
-    start, mj, m = d.time, world._mj, world.model
-    try:
-        while d.time < now - 1e-9:
-            since = d.time - start
+    if advance_c is not None:
+        try:
+            world._ahead = bool(advance_c(span, now, int(world._ahead)))
+        finally:
             if world._ahead:
-                world._ahead = False
-                join_before(since)
-            else:
-                mj.mj_step1(m, d)
-                before(since)
-            mj.mj_step2(m, d)
-            if d.time < now - 1e-9 and split_after is not None:
-                world._ahead = bool(split_after())
-            else:
-                after()
-    finally:
-        if world._ahead:
-            behind(world)
+                behind(world)
+    else:
+        rated(span)
+        start, mj, m = d.time, world._mj, world.model
+        try:
+            while d.time < now - 1e-9:
+                since = d.time - start
+                if world._ahead:
+                    world._ahead = False
+                    join_before(since)
+                else:
+                    mj.mj_step1(m, d)
+                    before(since)
+                mj.mj_step2(m, d)
+                if d.time < now - 1e-9 and split_after is not None:
+                    world._ahead = bool(split_after())
+                else:
+                    after()
+        finally:
+            if world._ahead:
+                behind(world)
     if room:
         world.switched, world.lamp = s.switched, bool(s.lamp)
     world.at = d.time

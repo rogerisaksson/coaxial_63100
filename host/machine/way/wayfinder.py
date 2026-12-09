@@ -108,8 +108,10 @@ def gauged(g, s):
     to be kept against it; the gap in C (`g['gap']`, `machine.law.motion.laid`)."""
     schema, vision = _schema()
     vision.joined(g)
+    if g.get('_errand') is None:
+        return 0.0
     p = g['inekf']['p'] if g.get('eyes') else g['est']['pos']
     floor = min(float(f['sole'][1]) for f in s['feet']) - float(g['est']['pos'][1]) + float(p[1])
     at = (float(p[0]), float(p[2]))
-    return float(g.get('_errand') is not None) * ahead(schema.room(g.get('things', ())), at, g['heading'],
-                                                        float(g.get('twist', (0.0,))[0]), floor, MARGIN, g['gap'])
+    return ahead(schema.room(g.get('things', ())), at, g['heading'], float(g.get('twist', (0.0,))[0]),
+                 floor, MARGIN, g['gap'])

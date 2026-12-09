@@ -239,3 +239,27 @@ tiers by the machine ([body](body.md), [emulation](emulation.md),
   pass's small calls told once (e5d7ff19), the loop on a cache of its own
   (f8e0756f); `borne.read` in C (e6966624). Left: `modal.given` 30 us, the
   ask's ~120 us of statements between the compiled parts.
+- The robot's loop's remaining Python glue moved into the `_quick` C-API
+  extension (`tools/cores/quick_law.c`, `quick_loop.c`, `quick_glue.c`,
+  bound by `tools.cores.quick_law` / `quick_glue`) and `wbh_world_advance`
+  (`wbc/src/wbc_world.c`, `wbc/test/harness_world.c`): the MuJoCo substep
+  loop (`steps.advanced`), `modal.given`, `schema.shielded`,
+  `emancipation.held` (including `observer.bearing` scan),
+  `observer._beside_fill`, `motion.drives`, `motion._told`, seat-corner
+  force sum, `worker.stepped` post-step (`paired` + `averaged` + `drawn`),
+  `edge.held` (`wbh_sil_stalest`), `field.due`, `se2.step_physical_twist`,
+  `touch.step`, `waits.backs`, `motion.surety`, `emancipation.step`,
+  `emancipation.opened`, and `somatic.asked` run in C, while `inekf_points`
+  and non-seated `borne` overlap with `wbc_gmo_step` inside
+  `observer.beside` (`obs:behind` wait 61.6 -> 5.9 us/law). On the
+  32-core host (`pace.py`): full walk (every step in - camera, stereo,
+  vision, room, planner, wear) 382 -> 330 us/pass (worst 403 -> 353 us,
+  x2.48/x2.62 -> x2.83/x3.03); blind walk x2.64/x2.81 -> x3.02/x3.23
+  (`passes e52baaf0fef901a2`, `qpos 1668b4d6213c`), blind bed
+  x1.70/x2.51 -> x1.84/x2.73 (`passes 7f0e295581fa56d3`,
+  `qpos 71754163dc0c`), blind chair x2.18/x2.63 -> x2.39/x2.96
+  (`passes 770e81f93e8c349b`, `qpos c2c86e9ee61e`); bare `sprung.passed`
+  261.5 us/pass (x3.82), bare `worker.stepped` 299.0 us/pass (x3.34),
+  Python glue ~8.8-9.0 % of a pass, and `test_tick` verifies every law
+  pass bit for bit against the pure-Python twins across walk, told-rest
+  and bed lie.

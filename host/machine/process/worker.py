@@ -206,9 +206,11 @@ def laid(s):
     n = len(g['world'].peak)
     torque, power = np.zeros(n), np.zeros(n)
     _paired, averaged, address = referee.passing()
+    from tools.cores import quick_law
     s.update(fallen_at=None, shutdown=None, torque=torque, power=power, watts=0.0, epoch=s['epoch'] + 1,
              passes=0, wear=wear.laid(g['body']),
              _avg=(averaged, ctypes.byref(g['world'].passing), address(torque), address(power)))
+    s['_post'] = quick_law.post_laid(s, K)
     s['worn'].laid(s['wear'])
     s['wear_told'] = wear.told(s['wear'])
     if relaid:
@@ -372,12 +374,7 @@ def stepped(s):
     finally:
         if world._ahead:
             steps.behind(world)
-    if s['fallen_at'] is None and referee.fallen(g, world):
-        s['fallen_at'] = g['t']
-    s['passes'] += 1
-    avg_fn, p_ref, t_at, p_at = s['_avg']
-    avg_fn(p_ref, K, t_at, p_at)
-    s['watts'] += K * (world.drawn() - s['watts'])
+    s['_post']()
     for hook in s['each']:
         hook(s)
 

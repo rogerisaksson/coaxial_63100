@@ -406,6 +406,12 @@ def held(world, passes):
     st = _STALEST
     if st is None:
         st = _STALEST = _stalest()
+    if st[2] is not None:
+        hit = st[2](st[3], passes)
+        if hit is not None:
+            from machine.errors import BusFault
+            raise BusFault('%s: %d setpoints refused in a row, past the robot\'s horizon: drives off' % (LIMBS[hit[1]][0], hit[0]))
+        return
     run = st[0]()
     if run > passes:
         from machine.errors import BusFault
@@ -416,8 +422,12 @@ def held(world, passes):
 def _stalest():
     """The robot's buses' longest run refused read (wbc_sil_stalest), bound once to the int its bus goes in:
     built and imported each pass, the robot's check was 3.9 us of it."""
+    from tools.cores import quick
     at = ctypes.c_int(-1)
-    return functools.partial(_cores().library().wbh_sil_stalest, ctypes.byref(at)), at
+    fn = _cores().library().wbh_sil_stalest
+    q = quick.module()
+    fp = ctypes.cast(fn, ctypes.c_void_p).value if q is not None else 0
+    return functools.partial(fn, ctypes.byref(at)), at, (None if q is None else q.stalest), fp
 
 
 def off(world):

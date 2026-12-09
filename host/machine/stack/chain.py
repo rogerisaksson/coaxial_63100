@@ -126,11 +126,14 @@ def bearing(s, loads, stance, chained, shed=(0.0, 0.0), legs=()):
     robot's hands are told to bear - `motion`) is the chains' sled alone: the upright step bears it on
     the kernel's cone, its soles, its hands and its seat; with its thighs'
     points in it its seated balance never asked for the robot's hands and the scoot began on none."""
+    contacts = s.get('contacts', ())
+    if not chained and not contacts:
+        return []
     soles = [{'p': f['sole'], 'f': np.array([0.0, float(loads[k]) * (1.0 - float(shed[k])), 0.0]),
               'n': np.array([0.0, 1.0, 0.0]), 'J': np.ascontiguousarray(f['J6'][3:6]),
               'dJv': np.asarray(f['dJv'][3:6], float), 'patch': 0, 'side': k, 'body': -1 - k}
              for k, f in enumerate(s['feet']) if chained and stance[k]]
-    return [c for c in s.get('contacts', ()) if chained or int(c.get('body', -1)) not in legs] + soles
+    return [c for c in contacts if chained or int(c.get('body', -1)) not in legs] + soles
 
 
 def regime(said):
