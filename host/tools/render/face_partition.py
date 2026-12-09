@@ -1,4 +1,5 @@
 """The face plates' outlines cut from one partition with an even gap in space between neighbours."""
+from contextlib import suppress
 import functools
 import hashlib
 import json
@@ -331,14 +332,15 @@ def _cut_for(key) -> dict[str, tuple[tuple[float, float], ...]]:
     finally:
         fh.SCREW_FREE_PANELS = saved_sf
         _BUSY[0] = False
+    tmp = f'{path}.{os.getpid()}.tmp'
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        tmp = f'{path}.{os.getpid()}.tmp'
         with open(tmp, 'w', encoding='utf-8') as handle:
             json.dump(res, handle, separators=(',', ':'))
         os.replace(tmp, path)
     except OSError:
-        pass
+        with suppress(OSError):
+            os.remove(tmp)
     return res
 
 

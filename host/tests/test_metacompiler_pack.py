@@ -22,8 +22,10 @@ STUDY, STOCK, SHEET_WH = 'gynoid_mesomorph_medium_bought', 'gynoid_mesomorph_med
 
 def _told(code, robot=STUDY) -> Any:
     """What `code` prints as JSON on its last line, run on `robot`'s build - or {'error': its last line}."""
+    env = dict(os.environ, COAXIAL_ROBOT=robot, PYTHONPATH=HOST)
+    env.setdefault('OPENBLAS_NUM_THREADS', '1')
     out = subprocess.run([sys.executable, '-X', 'utf8', '-c', 'import json\n' + code], cwd=HOST, capture_output=True,
-                         text=True, env=dict(os.environ, COAXIAL_ROBOT=robot, PYTHONPATH=HOST))
+                         text=True, env=env)
     lines = out.stdout.strip().splitlines()
     return json.loads(lines[-1]) if out.returncode == 0 and lines else {'error': (out.stderr.strip().splitlines() or [''])[-1]}
 

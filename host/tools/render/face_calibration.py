@@ -45,5 +45,9 @@ def update_calibration(tuning=None, contours_packed=None, panel_holes_px=None) -
             for k, vs in panel_holes_px.items()
         }
     tmp = CALIBRATION_PATH.with_name(f'{CALIBRATION_PATH.name}.{os.getpid()}.tmp')
-    tmp.write_text(json.dumps(raw, indent=2) + '\n', encoding='utf-8', newline='\n')
-    os.replace(tmp, CALIBRATION_PATH)
+    try:
+        tmp.write_text(json.dumps(raw, indent=2) + '\n', encoding='utf-8', newline='\n')
+        os.replace(tmp, CALIBRATION_PATH)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise

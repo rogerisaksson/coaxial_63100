@@ -247,9 +247,57 @@ def test_the_last_green_commit_is_the_reference(report):
                  ci.main(['--red']) == 2 and ci.WORKFLOW == 'gate.yml' and tuple(ci.JOBS) == ('host', 'firmware', 'arch'))
 
 
+def test_c_builds_bound_their_workers_and_claim_one_builder(report):
+    """`build._compile_workers` honours OS CPU affinity on Windows and Linux so pinned relay batons spawn only their
+    core's C compilers; `build._claimed` publishes its `pid@node` marker atomically so concurrent waiters elect one
+    builder without unlinking a live 0-byte marker."""
+    import subprocess
+    import tempfile
+    from machine.process import placed
+    host = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, PYTHONPATH=host)
+    mask, held = placed.claim()
+    try:
+        if mask:
+            child = subprocess.Popen(
+                [sys.executable, '-X', 'utf8', '-c',
+                 'import sys; from tools.cores import build; sys.stdin.readline(); '
+                 'print(build._compile_workers(64), flush=True)'],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
+            bound = placed.bind(child.pid, mask)
+            workers = int(child.communicate('\n')[0].strip() or '0')
+            want = bin(mask).count('1')
+            report.check('pinned process bounds _compile_workers to its affinity mask',
+                         (not bound) or workers == want, 'bound=%s mask=%x workers=%d want=%d' % (bound, mask, workers, want))
+        else:
+            from tools.cores import build
+            report.check('_compile_workers stays positive when no core is free to bind',
+                         1 <= build._compile_workers(64) <= 64)
+    finally:
+        placed.free(held)
+    claim_script = (
+        'import os, sys, time; from tools.cores import build\n'
+        'build.OUT = sys.argv[1]; lib = os.path.join(sys.argv[1], "probe.dll")\n'
+        'got = build._claimed(lib)\n'
+        'if got:\n'
+        '    time.sleep(0.35)\n'
+        '    with open(lib, "wb") as f:\n'
+        '        f.write(b"ok")\n'
+        '    build._unmarked(lib + ".building")\n'
+        'print("1" if got else "0", flush=True)\n'
+    )
+    with tempfile.TemporaryDirectory() as tmp:
+        procs = [subprocess.Popen([sys.executable, '-X', 'utf8', '-c', claim_script, tmp],
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+                 for _ in range(8)]
+        claims = [p.communicate(timeout=30)[0].strip() for p in procs]
+    report.check('eight processes racing on a cold C build elect one builder and seven waiters',
+                 claims.count('1') == 1 and claims.count('0') == 7, str(claims))
+
+
 ROSTER = (test_the_jobs_take_their_inputs_kept, test_the_runner_here_is_gate_yml_s,
           test_the_gate_builds_the_robots_c_for_its_target, test_the_gate_s_parts_cover_its_suites,
-          test_the_last_green_commit_is_the_reference)
+          test_the_last_green_commit_is_the_reference, test_c_builds_bound_their_workers_and_claim_one_builder)
 
 
 def main(argv=None):

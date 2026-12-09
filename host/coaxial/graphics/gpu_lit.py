@@ -332,6 +332,7 @@ class LitRaster:
         for old in self._targets.values():
             _destroy(*old)
         self._targets.clear()
+        self._last_resolved = None
         depth_t = self.device.create_texture(
             size=(width, height, 1), format=wgpu.TextureFormat.r32float, usage=out)
         colour_t = self.device.create_texture(
@@ -361,6 +362,7 @@ class LitRaster:
         with self._lock:
             self._finalizer()
             self._mesh = ((), None, 0)
+            self._last_resolved = None
 
     def __enter__(self):
         return self

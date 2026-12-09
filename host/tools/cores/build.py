@@ -101,10 +101,27 @@ def _link_only(arg):
     return arg.endswith(('.dll', '.lib', '.a', '.so')) or arg.startswith(('-l', '-L', '-Wl,'))
 
 
+def _process_cpus():
+    """Logical processors available to this process under OS CPU affinity."""
+    affinity = getattr(os, 'sched_getaffinity', None)
+    if affinity is not None:
+        return len(affinity(0))
+    if os.name == 'nt':
+        from ctypes import wintypes
+        proc_mask, sys_mask = ctypes.c_size_t(0), ctypes.c_size_t(0)
+        k32 = ctypes.WinDLL('kernel32')
+        k32.GetCurrentProcess.restype = wintypes.HANDLE
+        k32.GetProcessAffinityMask.argtypes = [wintypes.HANDLE, ctypes.c_void_p, ctypes.c_void_p]
+        k32.GetProcessAffinityMask.restype = wintypes.BOOL
+        if k32.GetProcessAffinityMask(k32.GetCurrentProcess(), ctypes.byref(proc_mask), ctypes.byref(sys_mask)):
+            if proc_mask.value:
+                return bin(proc_mask.value).count('1')
+    return os.cpu_count() or 1
+
+
 def _compile_workers(count):
     """Bound parallel C compiles to this process's CPU affinity and cgroup quota."""
-    affinity = getattr(os, 'sched_getaffinity', None)
-    cpus = len(affinity(0)) if affinity is not None else (os.cpu_count() or 1)
+    cpus = _process_cpus()
     try:
         with open('/sys/fs/cgroup/cpu.max', encoding='ascii') as f:
             quota, period = f.read().split()[:2]
@@ -273,35 +290,51 @@ def _claimed(lib):
     os.makedirs(OUT, exist_ok=True)
     marker = lib + '.building'
     node = platform.node()
+    stamp = '%d@%s' % (os.getpid(), node)
+    tmp = '%s.%d' % (marker, os.getpid())
     while True:
+        claimed = False
         try:
-            fd = os.open(marker, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-        except (FileExistsError, PermissionError):
+            with open(tmp, 'w', encoding='utf-8') as f:
+                f.write(stamp)
             try:
-                with open(marker, encoding='utf-8') as f:
-                    pid, _at, host = f.read().partition('@')
-                written = os.path.getmtime(marker)
+                os.link(tmp, marker)
+                claimed = True
+            except (FileExistsError, PermissionError):
+                pass
             except OSError:
-                pid = host = ''
-                written = 0.0
+                fd = os.open(marker, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                try:
+                    f = os.fdopen(fd, 'w', encoding='utf-8')
+                except BaseException:
+                    os.close(fd)
+                    raise
+                with f:
+                    f.write(stamp)
+                claimed = True
+        except (FileExistsError, PermissionError):
+            pass
+        finally:
+            _unmarked(tmp)
+        if claimed:
             if os.path.exists(lib):
-                return False
-            # its writer, not its pid: a killed builder's pid given again to a later process held its waiters
-            if host != node or not pid.isdigit() or not alive_since(int(pid), written):
                 _unmarked(marker)
-            time.sleep(0.2)
-            continue
+                return False
+            return True
         try:
-            f = os.fdopen(fd, 'w', encoding='utf-8')
-        except BaseException:
-            os.close(fd)
-            raise
-        with f:
-            f.write('%d@%s' % (os.getpid(), node))
+            written = os.path.getmtime(marker)
+            with open(marker, encoding='utf-8') as f:
+                pid, _at, host = f.read().partition('@')
+        except OSError:
+            pid = host = ''
+            written = 0.0
         if os.path.exists(lib):
-            _unmarked(marker)
             return False
-        return True
+        fresh_empty = not pid and written > 0.0 and (time.time() - written) < 2.0
+        # its writer, not its pid: a killed builder's pid given again to a later process held its waiters
+        if not fresh_empty and (host != node or not pid.isdigit() or not alive_since(int(pid), written)):
+            _unmarked(marker)
+        time.sleep(0.2)
 
 
 #: A world run here: -O3 on this host's own instruction sets (`native`, the robot's cores' too: one set of them

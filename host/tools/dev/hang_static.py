@@ -206,7 +206,8 @@ def _hs_scan_py_file(path):
     """Run all Python static hang/deadlock rules on one file; return `(hits, lock_edges)`."""
     rel = os.path.relpath(path, REPO).replace('\\', '/')
     try:
-        src = open(path, encoding='utf-8', errors='replace').read()
+        with open(path, encoding='utf-8', errors='replace') as handle:
+            src = handle.read()
         tree = ast.parse(src, filename=rel)
     except (OSError, SyntaxError):
         return [], []
@@ -292,7 +293,8 @@ def _hs_scan_c_file(path):
     """Scan one C11 file for unsigned underflow loops, if-cond_wait, and unguarded spin loops."""
     rel = os.path.relpath(path, REPO).replace('\\', '/')
     try:
-        src = open(path, encoding='utf-8', errors='replace').read()
+        with open(path, encoding='utf-8', errors='replace') as handle:
+            src = handle.read()
     except OSError:
         return []
     lines = src.splitlines()
