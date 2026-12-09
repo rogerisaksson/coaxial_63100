@@ -30,10 +30,10 @@ _SEEDS = tuple(
      ((k * 0.22074408460 + 0.41) % 1.0))
     for k in range(1, 25)
 )
-#: Per-renderer CRT phosphor memory: 3-frame craft wake/stunt echo, 2-frame scenery blur, 1-frame near floor.
+#: Per-renderer CRT phosphor memory: connected craft blur, 2-frame scenery blur, 1-frame near floor.
 _MOTION = {
-    't': None, 'yaw': 0.0, 'vel': (0.0, 0.0, 0.0), 'turn': None, 'at': None, 's_at': None,
-    'c1': None, 'c2': None, 'c3': None, 'sc1': None, 'sc2': None, 'f1': None,
+    't': None, 'yaw': 0.0, 'vel': (0.0, 0.0, 0.0), 'turn': None, 'at': None,
+    'c1': None, 'sc1': None, 'sc2': None, 'f1': None,
 }
 
 
@@ -256,46 +256,79 @@ def _scale_ink(rgb, gain: float):
     return tuple(min(255, int(c * gain)) for c in rgb)
 
 
-def _shift_mask(mask, dx: int, dy: int):
-    """Translate a 2D bool raster by `(dx, dy)` dots with zero-fill along the frame border."""
-    if mask is None or (dx == 0 and dy == 0):
-        return mask
-    from coaxial.model.blocks import numpy as np
-    h, w = mask.shape
-    out = np.zeros_like(mask)
-    sx0, sx1 = max(0, -dx), min(w, w - dx)
-    sy0, sy1 = max(0, -dy), min(h, h - dy)
-    if sx0 < sx1 and sy0 < sy1:
-        out[sy0 + dy:sy1 + dy, sx0 + dx:sx1 + dx] = mask[sy0:sy1, sx0:sx1]
-    return out
+def _stamp_shifted(dst, patch, y0: int, x0: int, dx: int, dy: int):
+    """OR `patch` (sourced at `(y0, x0)`) into `dst` shifted by `(dx, dy)` dots, clipped to bounds."""
+    h, w = dst.shape
+    ph, pw = patch.shape
+    ty0, tx0 = y0 + dy, x0 + dx
+    py0, px0 = max(0, -ty0), max(0, -tx0)
+    py1, px1 = min(ph, h - ty0), min(pw, w - tx0)
+    if py0 < py1 and px0 < px1:
+        dst[ty0 + py0:ty0 + py1, tx0 + px0:tx0 + px1] |= patch[py0:py1, px0:px1]
 
 
-def _camera_wake_shift(at, m, cam, centre, fresh: bool):
-    """`(dx, dy, s_now)`: screen-space pixel offset by which chase-camera tracking cancelled the
-    craft's world displacement since the prior frame, plus current projected screen anchor."""
-    if at is None or m is None or cam is None or centre is None:
-        return 0, 0, None
+def _trail_vector(at, m, cam, centre, fresh: bool):
+    """`(tx, ty)`: screen-space pixel vector from the craft's live position back to its prior world
+    position projected in the current camera (works identically in chase and spectator cameras)."""
+    if fresh or at is None or _MOTION['at'] is None or m is None or cam is None or centre is None:
+        return 0.0, 0.0
     from coaxial.model.blocks import numpy as np
-    sx, sy, sw = project(np.asarray([at], float), m, cam, centre)
-    s_now = (float(sx[0]), float(sy[0])) if sw[0] > 0.0 else None
-    if fresh or _MOTION['at'] is None or _MOTION['s_at'] is None:
-        return 0, 0, s_now
-    px, py, pw = project(np.asarray([_MOTION['at']], float), m, cam, centre)
-    if pw[0] <= 0.0:
-        return 0, 0, s_now
-    rdx = float(px[0]) - _MOTION['s_at'][0]
-    rdy = float(py[0]) - _MOTION['s_at'][1]
-    if abs(rdx) + abs(rdy) > 32.0:
-        return 0, 0, s_now
-    return (int(round(max(-14.0, min(14.0, rdx * 1.75)))),
-            int(round(max(-14.0, min(14.0, rdy * 1.75)))), s_now)
+    pts = np.asarray([at, _MOTION['at']], float)
+    sx, sy, sw = project(pts, m, cam, centre)
+    if sw[0] <= 0.0 or sw[1] <= 0.0:
+        return 0.0, 0.0
+    tx, ty = float(sx[1] - sx[0]), float(sy[1] - sy[0])
+    return (0.0, 0.0) if math.hypot(tx, ty) > 36.0 else (tx, ty)
+
+
+def _craft_blur_props(craft_now, prev_c, tx: float, ty: float, craft_move: float, rot_rate: float):
+    """Continuous, connected optical CRT motion blur streaming directly off the live craft edges."""
+    if craft_move < 0.06 or not craft_now.any():
+        return []
+    from coaxial.model.blocks import numpy as np
+    rows = np.flatnonzero(craft_now.any(axis=1))
+    cols = np.flatnonzero(craft_now.any(axis=0))
+    y0, y1 = int(rows[0]), int(rows[-1]) + 1
+    x0, x1 = int(cols[0]), int(cols[-1]) + 1
+    patch = craft_now[y0:y1, x0:x1]
+    near_b = np.zeros_like(craft_now)
+    far_b = np.zeros_like(craft_now)
+    dist = math.hypot(tx, ty)
+    if dist >= 0.6:
+        ux, uy = tx / dist, ty / dist
+        streak = min(11.5, max(2.5, dist * 1.05 + 3.6 * craft_move))
+        n_near = min(5, max(2, int(round(min(5.0, streak)))))
+        for step in range(1, n_near + 1):
+            _stamp_shifted(near_b, patch, y0, x0, int(round(ux * step)), int(round(uy * step)))
+        n_far = int(round(streak))
+        if n_far > n_near:
+            for step in range(n_near + 1, n_far + 1):
+                _stamp_shifted(far_b, patch, y0, x0, int(round(ux * step)), int(round(uy * step)))
+    # Rotational blur on flips/rolls ONLY while `prev_c` remains physically connected to `craft_now`.
+    if rot_rate >= 1.0 and prev_c is not None and prev_c.shape == craft_now.shape and (prev_c & craft_now).any():
+        near_b |= prev_c
+
+    occ_c = _cell_occ(craft_now)
+    near_b = _mask_free(near_b, occ_c)
+    near_b[1::2, :] = False
+    props = []
+    if far_b.any():
+        blk = occ_c | _cell_occ(near_b) if near_b.any() else occ_c
+        far_b = _mask_free(far_b, blk)
+        far_b[1::2, :] = False
+        far_b[0::4, :] = False
+        if far_b.any():
+            props.append((far_b, _scale_ink(CRAFT_ECHO_INK, 0.24 + 0.12 * craft_move)))
+    if near_b.any():
+        props.append((near_b, _scale_ink(CRAFT_ECHO_INK, 0.40 + 0.20 * craft_move)))
+    return props
 
 
 def motion_smear(depth, floor, scenery_props, pose, yaw: float, clock: float, gate=None,
                  m=None, cam=None, centre=None):
-    """Expressive yet FPS-safe CRT motion blur: camera-compensated 3-frame phosphor echo behind
-    the aircraft during course runs and stunts, uniform-phosphor 2-frame CRT scanline motion blur
-    on moving scenery, and a sparse near-foreground floor echo while keeping live lines razor-thin."""
+    """Connected, FPS-safe CRT motion blur: continuous 1-dot-stepped directional phosphor smear
+    attached directly to the live aircraft (never a detached twin), uniform-phosphor 2-frame CRT
+    scanline blur on moving scenery, and sparse near-floor echo with razor-thin live lines."""
     from coaxial.model.blocks import numpy as np
     vel = pose.get('vel')
     vx, vy, vz = (float(vel[0]), float(vel[1]), float(vel[2])) if vel is not None else (0.0, 0.0, 0.0)
@@ -316,19 +349,16 @@ def motion_smear(depth, floor, scenery_props, pose, yaw: float, clock: float, ga
                 rot_rate = float(np.abs(turn - _MOTION['turn']).sum()) / dt
     craft_now = depth > 0.0
     if fresh or _MOTION['c1'] is None or _MOTION['c1'].shape != craft_now.shape:
-        _MOTION['c1'] = _MOTION['c2'] = _MOTION['c3'] = _MOTION['sc1'] = _MOTION['sc2'] = _MOTION['f1'] = None
+        _MOTION['c1'] = _MOTION['sc1'] = _MOTION['sc2'] = _MOTION['f1'] = None
         fresh = True
 
-    dx, dy, s_now = _camera_wake_shift(at, m, cam, centre, fresh)
-    c1 = _shift_mask(_MOTION['c1'], dx, dy)
-    c2 = _shift_mask(_MOTION['c2'], dx, dy)
-    c3 = _shift_mask(_MOTION['c3'], dx, dy)
+    tx, ty = _trail_vector(at, m, cam, centre, fresh)
 
-    # Responsive craft motion blur: fires on stunts, flips, rolls, climbs, dives, or brisk flight.
+    # Responsive craft motion blur: fires on sprints, climbs, dives, flips, rolls, and turns.
     craft_move = min(1.0, max(
-        max(0.0, (speed - 0.8) / 7.5),
+        max(0.0, (speed - 1.0) / 7.5),
         max(0.0, (acc - 2.2) / 12.0),
-        max(0.0, (rot_rate - 0.5) / 4.2),
+        max(0.0, (rot_rate - 0.6) / 4.2),
         max(0.0, (abs(dyaw) - 18.0) / 95.0),
     ))
     # Responsive scenery motion blur: engages cleanly whenever objects sweep across the view.
@@ -363,47 +393,23 @@ def motion_smear(depth, floor, scenery_props, pose, yaw: float, clock: float, ga
             if d2.any():
                 dim_env = d2 if dim_env is None else (dim_env | d2)
         if dim_env is not None:
-            smear_props.append((dim_env, _scale_ink(SCENERY_ECHO_INK, 0.30 + 0.16 * sc_boost)))
+            smear_props.append((dim_env, _scale_ink(SCENERY_ECHO_INK, 0.24 + 0.12 * sc_boost)))
             dim_env = None
-        # 2. Luminous 1st-frame CRT scanline motion blur behind moving scenery (trees, gates, cars).
+        # 2. Translucent 1st-frame CRT scanline motion blur behind moving scenery (trees, gates, cars).
         if sc1_m is not None and sc1_m.shape == sc_dots.shape:
             d1 = _mask_free(sc1_m, occ_sc)
             d1[1::2, :] = False
             if d1.any():
-                smear_props.append((d1, _scale_ink(SCENERY_ECHO_INK, 0.52 + 0.26 * sc_boost)))
+                smear_props.append((d1, _scale_ink(SCENERY_ECHO_INK, 0.40 + 0.20 * sc_boost)))
     if dim_env is not None:
-        smear_props.append((dim_env, _scale_ink(FLOOR_INK, 0.32 + 0.16 * sc_boost)))
+        smear_props.append((dim_env, _scale_ink(FLOOR_INK, 0.26 + 0.14 * sc_boost)))
 
-    # 3. Expressive 3-frame CRT phosphor echo behind the aircraft on course sprints, moves, and stunts.
-    if craft_move >= 0.05:
-        occ_c = _cell_occ(craft_now)
-        occ_c1 = _cell_occ(c1) if (c1 is not None and c1.shape == craft_now.shape) else None
-        occ_c2 = _cell_occ(c2) if (c2 is not None and c2.shape == craft_now.shape) else None
-        if c3 is not None and c3.shape == craft_now.shape:
-            blk3 = occ_c
-            if occ_c1 is not None:
-                blk3 = blk3 | occ_c1
-            if occ_c2 is not None:
-                blk3 = blk3 | occ_c2
-            g3 = _mask_free(c3, blk3)
-            g3[1::2, :] = False
-            if g3.any():
-                smear_props.append((g3, _scale_ink(CRAFT_ECHO_INK, 0.26 + 0.14 * craft_move)))
-        if c2 is not None and c2.shape == craft_now.shape:
-            blk2 = (occ_c | occ_c1) if occ_c1 is not None else occ_c
-            g2 = _mask_free(c2, blk2)
-            g2[1::2, :] = False
-            if g2.any():
-                smear_props.append((g2, _scale_ink(CRAFT_ECHO_INK, 0.42 + 0.22 * craft_move)))
-        if c1 is not None and c1.shape == craft_now.shape:
-            g1 = _mask_free(c1, occ_c)
-            if g1.any():
-                smear_props.append((g1, _scale_ink(CRAFT_ECHO_INK, 0.62 + 0.28 * craft_move)))
+    # 3. Continuous, connected CRT motion blur attached directly to the live aircraft edges.
+    smear_props.extend(_craft_blur_props(craft_now, _MOTION['c1'], tx, ty, craft_move, rot_rate))
 
     _MOTION['t'], _MOTION['yaw'], _MOTION['vel'], _MOTION['turn'] = t, float(yaw), (vx, vy, vz), turn
     _MOTION['at'] = (float(at[0]), float(at[1]), float(at[2])) if at is not None else None
-    _MOTION['s_at'] = s_now
-    _MOTION['c3'], _MOTION['c2'], _MOTION['c1'] = c2, c1, craft_now
+    _MOTION['c1'] = craft_now
     _MOTION['sc2'], _MOTION['sc1'] = _MOTION['sc1'], sc_dots
     _MOTION['f1'] = f_now
     return smear_props
