@@ -240,8 +240,9 @@ def test_retrofuturism_phosphor_crt_suite(report):
                               rotors=[{'board_c': 74.0}], over=True)
         amp, alarm = phosphor.jolt_level()
         prefix, body, _is_al = phosphor.ticker_parts()
-        report.check('track_flight triggers CRT impact jolt and MA/GN/ON teletype ticker text',
-                     amp > 0.2 and alarm and prefix.startswith(phosphor.TICKER_ID) and bool(body),
+        report.check('track_flight triggers CRT impact jolt and pure-ASCII MA/GN/ON teletype ticker',
+                     amp > 0.2 and alarm and prefix.startswith(phosphor.TICKER_ID)
+                     and bool(body) and (prefix + body).isascii(),
                      f'amp={amp:.2f} alarm={alarm} prefix={prefix!r} body={body!r}')
 
         # Tube cold-start warm-up ramps ANSI truecolor intensity and settles to exact lines at u=1.0.
@@ -285,15 +286,16 @@ def test_nostromo_3d_reticle_overlays(report):
 
     h_props = reticle.horizon_band(m, fine)
     w_props = reticle.wind_streaks((4.0, 0.2, -3.0), 2.5, centre, 4.8, m, fine)
-    d0, _ = reticle.drop_line(at, m, fine, centre, 80, 28, clock=0.05)
-    d1, _ = reticle.drop_line(at, m, fine, centre, 80, 28, clock=0.35)
-    rises = len(d0) >= 2 and len(d1) >= 2 and (d0[0][0] != d1[0][0]).any() and (d0[1][0] != d1[1][0]).any()
-    props, over = reticle.overlays(pose, m, fine, centre, 80, 28, 4.8, gate=2,
-                                   field=grounds, wind=(4.0, 0.2, -3.0), clock=2.5)
+    d0, _ = reticle.drop_line(at, m, fine, centre, 80, 28, clock=0.15)
+    d1, _ = reticle.drop_line(at, m, fine, centre, 80, 28, clock=0.45)
+    rises = len(d0) >= 3 and len(d1) >= 3 and (d0[2][0] != d1[2][0]).any()
+    b_props, f_props, over = reticle.overlays(pose, m, fine, centre, 80, 28, 4.8, gate=2,
+                                              field=grounds, wind=(4.0, 0.2, -3.0), clock=2.5)
     tags = ''.join(chr(cp) for (_r, _c), (cp, _k) in sorted((over or {}).items()))
-    report.check('reticle.overlays produces horizon, wind, rising drop-line, gate brackets, and ALT/GATE tags',
-                 bool(h_props) and bool(w_props) and rises and len(props) >= 4 and 'M' in tags and 'G02' in tags,
-                 f'h={len(h_props)} w={len(w_props)} rises={rises} props={len(props)} tags={tags!r}')
+    report.check('reticle.overlays produces horizon, wind, traveling normal wave, gate brackets, and tags',
+                 bool(h_props) and bool(w_props) and rises and len(b_props) >= 2 and len(f_props) >= 3
+                 and 'M' in tags and 'G02' in tags,
+                 f'h={len(h_props)} w={len(w_props)} rises={rises} b={len(b_props)} f={len(f_props)} tags={tags!r}')
 
     # Verify 6-tuple gate specs (size + height) work cleanly without unpacking errors.
     class _TallField:

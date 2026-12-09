@@ -12,10 +12,11 @@ from coaxial.graphics.lit import project
 from coaxial.graphics.raster import DOTS_X, DOTS_Y
 from machine.aircraft import grounds
 
-#: Nostromo tactical overlay inks (RGB): subdued rising normal, outward ground pulse, whisper wind, gate.
-DROP_INK = (96, 74, 34)
-DROP_PULSE_INK = (158, 124, 58)
-DROP_TAG_INK = (146, 114, 52)
+#: Nostromo tactical overlay inks (RGB): deep amber base, warm copper wake, amber wave crest.
+DROP_INK = (78, 52, 16)
+DROP_WAKE_INK = (132, 86, 22)
+DROP_CREST_INK = (198, 132, 32)
+DROP_TAG_INK = (146, 110, 44)
 WIND_INK = (30, 66, 72)
 HORIZON_INK = (24, 58, 66)
 RETICLE_INK = (240, 206, 82)
@@ -43,70 +44,70 @@ def _put_tag(overlay, taken, row, col, text, packed, width, height):
         overlay[(row, col + i)] = (ord(ch), packed)
 
 
+def _wave_segs(x, z, top_y, r_arm, u0, u1):
+    """3D segments covering fraction `[u0, u1]` of the vertical normal and all four ground-cross arms."""
+    segs = []
+    ya, yb = 0.01 + u0 * top_y, 0.01 + u1 * top_y
+    if yb - ya > 0.02:
+        segs.extend(((x, ya, z), (x, yb, z)))
+    ra, rb = u0 * r_arm, u1 * r_arm
+    if rb - ra > 0.015:
+        segs.extend((
+            (x + ra, 0.01, z), (x + rb, 0.01, z),
+            (x - ra, 0.01, z), (x - rb, 0.01, z),
+            (x, 0.01, z + ra), (x, 0.01, z + rb),
+            (x, 0.01, z - ra), (x, 0.01, z - rb),
+        ))
+    return segs
+
+
 def drop_line(at, m, cam, centre, width, height, taken=(), clock=0.0):
-    """Subdued vertical normal and floor cross with a synchronized pulse radiating from their
-    intersection both upward toward `at` and outward along the ground cross with subtle flicker."""
+    """Subdued amber vertical normal and floor cross with a smooth semi-brisk wave traveling
+    from their ground intersection both upward to `at` and outward along all four cross arms."""
     from coaxial.model.blocks import numpy as np
     x, y, z = float(at[0]), float(at[1]), float(at[2])
     if y <= 0.28:
         return [], {}
     t = float(clock)
-    # Shared pulse cycle born at the ground-normal intersection (x, 0.01, z).
-    pulse = (t * 1.65) % 1.0
-    top_y = max(0.08, y - 0.14)
-    period = max(0.36, min(0.68, top_y / max(3.0, min(11.0, top_y * 2.1))))
-    dash_len = 0.44 * period
+    top_y = max(0.10, y - 0.14)
+    r_arm = 0.56
+    # Calm, steady subdued base guide: dotted vertical normal + 4-arm ground cross.
+    n_dash = min(18, max(3, int(top_y / 0.34)))
+    step = top_y / n_dash
     base_segs = []
-    # Rising dashed vertical normal climbing out of the intersection toward the craft.
-    y0 = 0.02 + pulse * period - period
-    while y0 < top_y:
-        a = max(0.02, y0)
-        b = min(top_y, y0 + dash_len)
-        if b - a > 0.03:
-            base_segs.extend(((x, a, z), (x, b, z)))
-        y0 += period
-    # Subdued static ground cross (+) anchored at the intersection y = 0.01.
-    r_c = 0.28
+    for k in range(n_dash):
+        y0 = 0.02 + k * step
+        base_segs.extend(((x, y0, z), (x, min(top_y, y0 + 0.48 * step), z)))
     base_segs.extend((
-        (x - r_c, 0.01, z), (x + r_c, 0.01, z),
-        (x, 0.01, z - r_c), (x, 0.01, z + r_c),
+        (x - r_arm, 0.01, z), (x + r_arm, 0.01, z),
+        (x, 0.01, z - r_arm), (x, 0.01, z + r_arm),
     ))
-    # Synchronized outward-pulsing wave: 4 radial arm surges + expanding floor diamond + root normal crest.
-    r0 = 0.04 + 0.34 * pulse
-    r1 = min(0.46, r0 + 0.14)
-    rr = 0.07 + 0.35 * pulse
-    y_crest0 = 0.02 + pulse * min(top_y * 0.85, period)
-    y_crest1 = min(top_y, y_crest0 + 0.42 * period)
-    pulse_segs = [
-        (x + r0, 0.01, z), (x + r1, 0.01, z),
-        (x - r0, 0.01, z), (x - r1, 0.01, z),
-        (x, 0.01, z + r0), (x, 0.01, z + r1),
-        (x, 0.01, z - r0), (x, 0.01, z - r1),
-        (x - rr, 0.01, z), (x, 0.01, z + rr),
-        (x, 0.01, z + rr), (x + rr, 0.01, z),
-        (x + rr, 0.01, z), (x, 0.01, z - rr),
-        (x, 0.01, z - rr), (x - rr, 0.01, z),
-    ]
-    if y_crest1 - y_crest0 > 0.03:
-        pulse_segs.extend(((x, y_crest0, z), (x, y_crest1, z)))
+    # Semi-brisk 1.35 Hz traveling wave: crest + softer wake flowing from intersection (u=0) -> tips/hull (u=1).
+    s = (t * 1.35) % 1.0
+    env = 1.0 if s < 0.72 else max(0.32, (1.0 - s) / 0.28)
+    # Subtle analog shimmer (±6% luminance), never strobing or dropping dots randomly.
+    shimmer = 0.94 + 0.06 * math.sin(t * 17.0 + 1.3 * math.sin(t * 5.3))
+    w_lo, w_hi = max(0.0, s - 0.26), max(0.0, s - 0.07)
+    c_lo, c_hi = max(0.0, s - 0.09), min(1.0, s + 0.04)
+    wake_segs = _wave_segs(x, z, top_y, r_arm, w_lo, w_hi) if w_hi > w_lo else []
+    crest_segs = _wave_segs(x, z, top_y, r_arm, c_lo, c_hi) if c_hi > c_lo else []
 
-    tick = int(t * 18.0)
-    shimmer = 0.84 + 0.16 * math.sin(t * 21.0 + 1.9 * math.sin(t * 6.7))
     props = []
-    for segs, base_rgb, fade, mask in (
-        (base_segs, DROP_INK, shimmer, 7),
-        (pulse_segs, DROP_PULSE_INK, shimmer * (1.0 - 0.62 * pulse), 3),
+    for segs, base_rgb, gain in (
+        (base_segs, DROP_INK, shimmer),
+        (wake_segs, DROP_WAKE_INK, shimmer * env),
+        (crest_segs, DROP_CREST_INK, shimmer * env),
     ):
+        if not segs:
+            continue
         ys, xs, _w, _which = scenery.strokes(np.asarray(segs, float), m, cam, centre)
         if len(ys):
-            keep = ((ys * 29 + xs * 17 + tick * 13) & mask) != 0
-            if keep.any():
-                dots = np.zeros((cam['height'], cam['width']), bool)
-                dots[ys[keep], xs[keep]] = True
-                ink = tuple(max(16, min(255, int(c * fade))) for c in base_rgb)
-                props.append((dots, ink))
+            dots = np.zeros((cam['height'], cam['width']), bool)
+            dots[ys, xs] = True
+            ink = tuple(max(14, min(255, int(c * gain))) for c in base_rgb)
+            props.append((dots, ink))
 
-    tag_ink = tuple(max(24, min(255, int(c * (0.90 + 0.10 * shimmer)))) for c in DROP_TAG_INK)
+    tag_ink = tuple(max(20, min(255, int(c * shimmer))) for c in DROP_TAG_INK)
     overlay = {}
     sx, sy, sw = project(np.array([[x, 0.01, z]], float), m, cam, centre)
     if sw[0] > 0.0:
@@ -233,14 +234,15 @@ def gate_reticle(gate, at, field, m, cam, centre, width, height, taken=()):
 
 
 def overlays(pose, m, cam, centre, width, height, reach, gate=None, field=None, wind=None, clock=0.0, inset=None):
-    """Combined 3D Nostromo world props and overlay dict for `quadcopter.render_craft`."""
+    """`(back_props, front_props, overlay)` for `quadcopter.render_craft`: horizon and wind stay
+    behind scenery; tactical drop-line and gate reticle sit cleanly over scenery (including white
+    runways) while still yielding to the 3D craft mesh."""
     taken = set(inset) if inset else set()
     at = pose['at']
-    props = horizon_band(m, cam) + wind_streaks(wind, clock, centre, reach, m, cam)
+    back_props = horizon_band(m, cam) + wind_streaks(wind, clock, centre, reach, m, cam)
     d_props, d_over = drop_line(at, m, cam, centre, width, height, taken, clock=clock)
-    props += d_props
     taken |= set(d_over)
     g_props, g_over = gate_reticle(gate, at, field, m, cam, centre, width, height, taken)
-    props += g_props
+    front_props = d_props + g_props
     merged = {**d_over, **g_over, **(inset or {})}
-    return props, (merged or None)
+    return back_props, front_props, (merged or None)

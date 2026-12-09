@@ -246,23 +246,14 @@ def _dress(rows, title, lock, t):
     kana = hp['pages'].get(title)
     prof = phosphor.profile()
     pal = phosphor.palette(prof)
-    # The tags, teletype ticker, and clock first: the lock goes round them.
+    # Clock and tags sit in fixed bottom corners; lock brackets surround the drawing.
     if kana and height >= 6 and width >= 40:
         _put(rows, height - 1, 1, clock(t), INK['lock'])
-        prefix, body, is_alarm = phosphor.ticker_parts(t)
-        if prefix:
-            alarm = is_alarm or phosphor.jolt_level(t)[1]
-            id_ink = pal['jolt'] if alarm else pal['ticker_id']
-            body_ink = pal['jolt'] if alarm else pal['ticker']
-            room_above = max(0, width - hud_locale.display_width(kana[2]) - 4)
-            if not _put_ticker(rows, height - 2, 1, prefix, body, id_ink, body_ink, room_above):
-                room_low = max(0, width - hud_locale.display_width(kana[1]) - 16)
-                _put_ticker(rows, height - 1, 13, prefix, body, id_ink, body_ink, room_low)
         if int(t * 1.5) % 2 == 0:
             _put(rows, height - 1, width - hud_locale.display_width(kana[1]) - 1, kana[1], INK['tag'])
         _put(rows, height - 2, width - hud_locale.display_width(kana[2]) - 1, kana[2], INK['sub'])
     badge = phosphor.BADGES.get(prof, 'SPN').strip()
-    locked_ok = False
+    locked_box = None
     if lock and spans and height >= 8:
         top, bottom = spans[0][0] - 1, spans[-1][0] + 1
         left = min(span[0] for _r, span in spans) - 2
@@ -273,21 +264,36 @@ def _dress(rows, title, lock, t):
         if (top >= 0 and bottom < height and left >= 0 and right < width - 1
                 and all(rows[r].blank(c + i) for r, c, text in corners
                         for i in range(len(text)))):
-            locked_ok = True
+            locked_box = (top, bottom, left, right)
             for r, c, text in corners:
                 _put(rows, r, c, text, INK['lock'])
             if int(t * 2.0) % 2 == 0:
                 _put(rows, top, left + 3, hp['locked'], INK['lock'])
             if right - left > 18:
                 _put(rows, top, right - len(badge) - 2, badge, pal['graticule'])
-            # Subtle oscilloscope/bezel graticule ticks strictly in blank perimeter cells.
             for c in range(left + 10, right - 6, 10):
                 _put(rows, top, c, '\u2575', pal['graticule'])
-                _put(rows, bottom, c, '\u2577', pal['graticule'])
             for r in range(top + 4, bottom - 2, 6):
                 _put(rows, r, left, '\u2574', pal['graticule'])
                 _put(rows, r, right + 1, '\u2576', pal['graticule'])
-    if not locked_ok and kana and height >= 6 and width >= 40:
+    # Pin the MA/GN/ON teletype ticker to one deterministic row so it never wraps or hops rows.
+    if kana and height >= 6 and width >= 40:
+        prefix, body, is_alarm = phosphor.ticker_parts(t)
+        if prefix:
+            alarm = is_alarm or phosphor.jolt_level(t)[1]
+            id_ink = pal['jolt'] if alarm else pal['ticker_id']
+            body_ink = pal['jolt'] if alarm else pal['ticker']
+            if locked_box is not None:
+                _top, bottom, left, right = locked_box
+                _put_ticker(rows, bottom, left + 3, prefix, body, id_ink, body_ink, right - left - 4)
+            else:
+                room_low = max(0, width - hud_locale.display_width(kana[1]) - 16)
+                _put_ticker(rows, height - 1, 13, prefix, body, id_ink, body_ink, room_low)
+    if locked_box is not None:
+        _top, bottom, left, right = locked_box
+        for c in range(left + 10, right - 6, 10):
+            _put(rows, bottom, c, '\u2577', pal['graticule'])
+    elif kana and height >= 6 and width >= 40:
         _put(rows, 0, width - len(badge) - 2, badge, pal['graticule'])
 
 

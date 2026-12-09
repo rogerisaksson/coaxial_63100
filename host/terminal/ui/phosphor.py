@@ -172,7 +172,8 @@ def ticker_parts(now=None) -> tuple:
     body = '[%s] %s' % (stamp, msg)
     full = prefix + body
     shown = min(len(full), max(len(prefix), int(age * 54.0) + len(prefix)))
-    cursor = '\u258d' if (shown < len(full) or int(t * 3.0) % 2 == 0) and age < 4.4 else ''
+    # Pure ASCII 1-cell cursor avoids East Asian Ambiguous width wrapping in terminals.
+    cursor = '_' if (shown < len(full) or int(t * 3.0) % 2 == 0) and age < 4.4 else ''
     return prefix, body[:max(0, shown - len(prefix))] + cursor, is_alarm
 
 
