@@ -22,6 +22,9 @@ def _drawing_first(argv):
 
 
 if __name__ == '__main__':
+    if sys.stdin.isatty() and '--frames' not in sys.argv:
+        from machine.process import placed
+        placed.interactive()
     _drawing_first(sys.argv[1:])
     from .loader import main
     sys.exit(main())

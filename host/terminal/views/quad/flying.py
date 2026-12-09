@@ -51,6 +51,97 @@ def _copy(val):
     return val.copy() if hasattr(val, 'copy') else val
 
 
+def snap_cut(camera, now, chased, near_m, base_yaw, chase_pitch, side_pitch):
+    """Snap chase/spectator camera cleanly across a stunt<->course scene cut."""
+    yaw_c = (math.degrees(math.atan2(now['heading'][1], now['heading'][0])) + 180.0) % 360.0
+    camera.update(reach=near_m, yaw=yaw_c if chased else base_yaw,
+                  pitch=chase_pitch if chased else side_pitch, lens=1.0, t=None)
+    camera.pop('gaze', None)
+
+
+def park(rotors):
+    """Shut every rotor completely off (0 rpm, 0 A, stationary blades) without disturbing thermal state."""
+    for r in rotors:
+        board = r['rig'].board
+        board.ctrl.off()
+        board.ctrl.drop()
+        board.drive.off()
+        board.drive.model.reset()
+        board.drive.set_theta(0.0)
+        r.update(w=0.0, w_hat=0.0, iq=0.0, amps=0.0, ask=0.0, cut=True, spin_t=None)
+
+
+def parked(rotors, sky, flight, dt):
+    """Hold the quad dead-off and stationary on the pad while advancing pack, weather, and thermal observers."""
+    from machine.aircraft import quad
+    from machine.body import heat as mheat
+    if any(not r['cut'] for r in rotors):
+        park(rotors)
+    cells, air = flight['cells'], flight.get('air')
+    flightpack.drawn(cells, 0.0, dt)
+    told, through = weather.airspeeds(sky.state(False), air)
+    for r in rotors:
+        heat = r['rig'].board.thermal
+        heat.fast_forward(dt * heat.HASTE, live=True)
+        heat.airspeed(told, truth=through)
+        if 'cooling' in r:
+            mheat.step_board_cooling(
+                r['cooling'], 0.0, cells['volts'], dt * heat.HASTE, through, quad.COOLING, switching=False)
+    if air is not None:
+        weather.blown(air, dt)
+
+
+def start_step(rotors, sky, flight, dt):
+    """Advance sensorless open-loop align+ramp from 0 rpm in real-time `dt` increments without blocking."""
+    from coaxial.control.motion import SETTLE_S
+    from machine.aircraft import pull, quad
+    from machine.body import heat as mheat
+    cells, air, watts = flight['cells'], flight.get('air'), 0.0
+    for r in rotors:
+        board = r['rig'].board
+        drive, loop = board.drive, board.ctrl
+        idle = quad.IDLE_RAD_S * r['pairs']
+        st = r.get('spin_t')
+        if st is None:
+            loop.off()
+            loop.drop()
+            drive.model.configure(b=pull.ROTOR.b, load=0.0, vdc=cells['volts'])
+            drive.write(id_ref=qflight.START_A, iq_ref=0.0, theta=drive.state()['theta_hat'],
+                        omega_target=idle, accel=idle / (0.75 * qflight.START_S))
+            drive.hold()
+            st = 0.0
+        nxt = st + dt
+        if st < qflight.START_S <= nxt:
+            drive.paced(qflight.START_S - st)
+            drive.write(id_ref=0.0)
+            drive.on('sensorless')
+            if nxt - qflight.START_S > 1e-9:
+                drive.paced(nxt - qflight.START_S)
+            motor = drive.model.read()
+            r['w'], r['w_hat'] = motor['omega'] / r['pairs'], (motor.get('omega_hat') or 0.0) / r['pairs']
+            r['angle'] = (r['angle'] + r['w'] * dt) % math.tau
+        else:
+            qflight.turned(r, dt)
+        watts += qflight.stated(r)
+        drive.model.configure(b=pull.ROTOR.b, vdc=cells['volts'], load=quad.K_DRAG * r['w'] * abs(r['w']))
+        r['spin_t'] = nxt
+        if nxt >= qflight.START_S + SETTLE_S - 1e-9:
+            loop.rows([(0.0, quad.IDLE_RAD_S)])
+            loop.on()
+            r.update(ask=quad.IDLE_RAD_S, cut=False, spin_t=None)
+    flightpack.drawn(cells, watts, dt)
+    told, through = weather.airspeeds(sky.state(False), air)
+    for r in rotors:
+        heat = r['rig'].board.thermal
+        heat.fast_forward(dt * heat.HASTE, live=True)
+        heat.airspeed(told, truth=through)
+        if 'cooling' in r:
+            mheat.step_board_cooling(
+                r['cooling'], r.get('amps') or 0.0, cells['volts'], dt * heat.HASTE, through, quad.COOLING)
+    if air is not None:
+        weather.blown(air, dt)
+
+
 def arm_emulated(rig, clock=1, warm_s=100.0, room='bench', rotor_m=None):
     """Arm an emulated STM32H753 board (`emulator://`) for flight and pair it with a local C
     stand-in slot for 1 kHz inner substeps."""
@@ -227,7 +318,7 @@ class Flying(apart.Apart):
 def blend(a, b, k):
     """The frame and the rotors `k` of the way from state `a` to `b`: places, speeds and the turn
     - made a rotation again - between them, a rotor's angle on at its speed; across a reset, `b`."""
-    if a['epoch'] != b['epoch']:
+    if a['epoch'] != b['epoch'] or a.get('lined') != b.get('lined'):
         return {}
     fa, fb = a['frame'], b['frame']
     frame = dict(fb)

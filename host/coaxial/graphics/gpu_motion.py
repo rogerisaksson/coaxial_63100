@@ -15,7 +15,7 @@ from coaxial.graphics import scenery
 from machine.aircraft import grounds
 
 #: Stratified world shutter slices accumulated on the GPU when moving.
-BLUR_SLICES = 16
+BLUR_SLICES = 12
 #: Maximum cached static scenery vertex buffers held on the GPU.
 MAX_VB_CACHE = 16
 #: Camera-cut guards, craft streak clamp (dots), and valid frame-delta bounds.
@@ -312,6 +312,23 @@ def world_blur_for(lit):
     return wb
 
 
+def _craft_vel(at, m_arr, cam_snap, c_arr, prev, dt):
+    """Viewport-relative nonlinear craft blur velocity `(vx_px, vy_px)` for spectator view, or None."""
+    if cam_snap is None or prev['cam'] is None:
+        return None
+    sx_n, sy_n, sw_n = project(at[None, :], m_arr, cam_snap, c_arr)
+    sx_p, sy_p, sw_p = project(prev['at'][None, :], prev['m'], prev['cam'], prev['centre'])
+    if sw_n[0] <= 0.0 or sw_p[0] <= 0.0:
+        return None
+    dvx, dvy = float(sx_n[0] - sx_p[0]), float(sy_n[0] - sy_p[0])
+    scr_mag = math.hypot(dvx, dvy)
+    c_nl = min(1.0, max(0.0, (scr_mag / dt - 36.0) / 145.0)) ** 1.75
+    if not (1.4 <= scr_mag <= 30.0) or c_nl < 0.025:
+        return None
+    target_len = min(MAX_CRAFT_VEL_PX, scr_mag * (0.85 + 1.05 * c_nl))
+    return (dvx / scr_mag * target_len, dvy / scr_mag * target_len) if target_len >= 1.5 else None
+
+
 def step_motion(pose, cam, m, centre, yaw: float, clock: float, gate=None):
     """Track per-frame viewport-relative camera & craft motion -> `(craft_vel_px, (m_prev, c_prev, world_shutter))`.
 
@@ -331,49 +348,35 @@ def step_motion(pose, cam, m, centre, yaw: float, clock: float, gate=None):
     prev = _STATE.get('last')
     craft_vel = None
     m_prev, c_prev, world_shutter = m_arr, c_arr, 0.0
+    settle = 0
 
     if prev is not None:
         dt = t - prev['t']
         if MIN_DT_S < dt < MAX_DT_S and prev.get('chased') == chased:
             dyaw = ((float(yaw) - prev['yaw'] + 180.0) % 360.0 - 180.0)
-            dyaw_s = abs(dyaw) / dt
-            dc = c_arr - prev['centre']
-            c_dist = float(np.linalg.norm(dc))
+            c_dist = float(np.linalg.norm(c_arr - prev['centre']))
             m_jump = float(np.linalg.norm(m_arr - prev['m']))
             prev_scale = prev.get('scale', 0.0)
             scale_cut = prev_scale > 0.0 and scale > 0.0 and abs(scale / prev_scale - 1.0) > CUT_SCALE_FRAC
-            if c_dist <= CUT_DIST_M and abs(dyaw) <= CUT_YAW_DEG and m_jump <= CUT_M_NORM and not scale_cut:
-                cam_speed = c_dist / dt
-                # Nonlinear world motion blur driven purely by camera motion relative to the world.
-                w_drive = min(1.0, max(
-                    max(0.0, (cam_speed - 2.2) / 7.8),
-                    max(0.0, (dyaw_s - 20.0) / 75.0),
-                ))
+            if c_dist > CUT_DIST_M or abs(dyaw) > CUT_YAW_DEG or m_jump > CUT_M_NORM or scale_cut:
+                settle = 1
+            elif prev.get('settle', 0) > 0:
+                settle = prev['settle'] - 1
+            else:
+                w_drive = min(1.0, max(max(0.0, (c_dist / dt - 2.2) / 7.8),
+                                       max(0.0, (abs(dyaw) / dt - 20.0) / 75.0)))
                 w_nl = w_drive ** 1.85
                 if w_nl >= 0.025:
-                    m_prev = prev['m']
-                    c_prev = prev['centre']
+                    m_prev, c_prev = prev['m'], prev['centre']
                     world_shutter = 0.35 + 1.00 * w_nl
-
-                # Nonlinear craft motion blur driven strictly by viewport-relative pixel motion (never in chase cam).
-                if not chased and cam_snap is not None and prev['cam'] is not None:
-                    sx_n, sy_n, sw_n = project(at[None, :], m_arr, cam_snap, c_arr)
-                    sx_p, sy_p, sw_p = project(prev['at'][None, :], prev['m'], prev['cam'], prev['centre'])
-                    if sw_n[0] > 0.0 and sw_p[0] > 0.0:
-                        dvx = float(sx_n[0] - sx_p[0])
-                        dvy = float(sy_n[0] - sy_p[0])
-                        scr_mag = math.hypot(dvx, dvy)
-                        scr_rate = scr_mag / dt
-                        c_drive = min(1.0, max(0.0, (scr_rate - 36.0) / 145.0))
-                        c_nl = c_drive ** 1.75
-                        if 1.4 <= scr_mag <= 30.0 and c_nl >= 0.025:
-                            target_len = min(MAX_CRAFT_VEL_PX, scr_mag * (0.85 + 1.05 * c_nl))
-                            if target_len >= 1.5:
-                                craft_vel = (dvx / scr_mag * target_len, dvy / scr_mag * target_len)
+                if not chased:
+                    craft_vel = _craft_vel(at, m_arr, cam_snap, c_arr, prev, dt)
+        elif prev.get('chased') != chased:
+            settle = 1
 
     _STATE['last'] = {
         't': t, 'm': m_arr.copy(), 'centre': c_arr.copy(), 'yaw': float(yaw),
-        'at': at.copy(), 'cam': cam_snap, 'chased': chased, 'scale': scale,
+        'at': at.copy(), 'cam': cam_snap, 'chased': chased, 'scale': scale, 'settle': settle,
     }
     return craft_vel, (m_prev, c_prev, world_shutter)
 

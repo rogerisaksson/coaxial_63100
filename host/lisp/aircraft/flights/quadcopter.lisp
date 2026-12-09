@@ -75,8 +75,8 @@
   (base high) (flip -1.25))
 
 (defroutine quadcopter
-  (stage idle (stunt down) (duration 2.0s) (ramp 0.0s) (gate fit))
-  (stage spool (stunt pressed) (duration 2.5s) (ramp 2.5s))
+  (stage idle (stunt down) (duration 3.2s) (ramp 0.0s) (gate fit))
+  (stage spool (stunt pressed) (duration 0.60s) (ramp 0.60s))
   (stage lift (stunt launch) (duration 3.0s) (ramp 0.0s))
   (stage hover (stunt hover) (duration 3.0s) (ramp 0.0s))
   (stage pirouette (stunt pirouette) (duration 3.0s) (ramp 2.0s))

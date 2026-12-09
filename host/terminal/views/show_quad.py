@@ -314,12 +314,13 @@ def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, loo
     p = argparse.ArgumentParser(description=(doc or '').splitlines()[0])
     p.add_argument('--port', help='%s stand-in boards fly' % word)
     p.add_argument('--simulated', action='store_true')
-    p.add_argument('--hz', type=float, default=FPS_CAP, help='refresh rate, max %.0f' % FPS_CAP)
-    p.add_argument('--frames', type=int, default=0, help='stop after N frames')
+    p.add_argument('--hz', type=float, default=FPS_CAP)
+    p.add_argument('--frames', type=int, default=0)
     args = p.parse_args(argv)
     craft_name = craft.__name__.rpartition('.')[2]
     if not args.frames:
         _compiled_craft(craft_name)
+    board_view = stage()
     booted = _boot_craft(craft, gfx, flown_mod, labels, word, args, banner)
     if booted is None:
         return 1
@@ -352,7 +353,6 @@ def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, loo
         playback.push(states)
 
     took(said)
-    board_view = stage()
     terminal = board_view.is_terminal
     leaving = None
 
@@ -369,7 +369,8 @@ def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, loo
         camera['t'] = now['t']
         chased = now['lined']
         if held.get('prev_chased') is not None and held['prev_chased'] != chased:
-            chrome._TRAIL.clear()
+            flying.snap_cut(camera, now, chased, near_m, base_yaw, PITCH, SIDE_PITCH)
+            dt = 0.0
         held['prev_chased'] = chased
         reach, centre = look_fn(camera, {'heading': now['heading']}, flight['row'], frame, chased, dt)
         width, height = size_of(board_view)
@@ -392,12 +393,16 @@ def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, loo
         else:
             art = Marquee.of(lines, centred=True)
             shown, yaw = asked[max(0, len(asked) - 1 - drawing.behind)]
+        cut = (shown['epoch'], shown['lined'])
+        if held.get('shown_cut') != cut:
+            held['shown_cut'] = cut
+            chrome._TRAIL.clear()
         chrome.phosphor.track_flight(
             held, shown['flight'], rotors=shown['rotors'],
             over=any(r['amps'] > pull.I_MAX for r in shown['rotors']))
         shown_t = shown['t']
         tr_rows = list(trace) if not trace or trace[-1][0] <= shown_t else [
-            row for row in trace if row[0] <= shown_t]
+            r for r in trace if r[0] <= shown_t]
         return compose_fn(board_view, origin, shown['rotors'], shown['frame'], shown['flight'],
                           tr_rows, shown_t, art, yaw=yaw)
 

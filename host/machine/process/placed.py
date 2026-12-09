@@ -417,7 +417,7 @@ def raised(ui: bool = False, loop: bool = False) -> bool:
     if ui:
         os.environ[INTERACTIVE] = '1'
     ok = bool(kernel.SetPriorityClass(proc, getattr(subprocess, 'ABOVE_NORMAL_PRIORITY_CLASS', _ABOVE_CLASS)))
-    if ok and want_ux and (ui or loop):
+    if ok and want_ux:
         kernel.SetThreadPriority(kernel.GetCurrentThread(), _THREAD_ABOVE_NORMAL)
     return ok
 

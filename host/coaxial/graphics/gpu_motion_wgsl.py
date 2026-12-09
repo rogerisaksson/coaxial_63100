@@ -158,7 +158,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
                 wsum = wsum + b2_w;
             }
             let out_c = clamp(rgb / max(wsum, 1e-5), vec3<f32>(0.0), vec3<f32>(1.0));
-            return vec4<f32>(round(out_c * 16.0) / 16.0, f32(c_mask) / 255.0);
+            return vec4<f32>(round(out_c * 8.0) / 8.0, f32(c_mask) / 255.0);
         }
     }
 
@@ -203,7 +203,7 @@ fn fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
                 wsum = wsum + b2_w;
             }
             let out_c = clamp(rgb / max(wsum, 1e-5), vec3<f32>(0.0), vec3<f32>(1.0));
-            return vec4<f32>(round(out_c * 16.0) / 16.0, f32(w_mask) / 255.0);
+            return vec4<f32>(round(out_c * 8.0) / 8.0, f32(w_mask) / 255.0);
         }
     }
     return vec4<f32>(0.0, 0.0, 0.0, 0.0);

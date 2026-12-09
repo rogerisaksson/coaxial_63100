@@ -17,15 +17,9 @@ from machine.rig import ansi
 #: lies under a garment: drawn where it stands, it is taken LAYER_M further from the eye where
 #: the nearest is told - what a garment covers never shows through it, bent or pressed, while what
 #: stands more than that before it still hides it. A card tells it a pixel, the dots a dot.
-#: TWILL with it, a carbon fibre's under a clear coat: a highlight GLOSS strong, and its dots
-#: drawn through a twill's screen in place of the blue noise (`braille`), the weave seen in them.
-#: HARD with it, a hard shell's - a plate: every dot of it drawn, through no screen, its rim
-#: HARD_RIM: under the whole rim a black frame's edges were blue, a hue no pictured robot
-#: wears; with TWILL too, a carbon plate's: every dot but its weave's rib. A carbon's coat glints, GLINT sharp
-#: where a paint's highlight is 40, and under the glint lies a sheen, SHEEN's first at the
-#: most and its second sharp - a grey streak down a limb, never white: with a paint's
-#: highlight what faced the light - a chest, a seat from behind - was a white card, a body
-#: white plastic; with the glint alone it was a flat shadow.
+#: TWILL: carbon fibre under clear coat (highlight GLOSS, drawn through a twill screen in `braille`).
+#: HARD: solid plate (no screen, rim HARD_RIM); with TWILL, carbon plate keeping all but weave rib.
+#: Carbon coat glints (GLINT) over a sharp sheen (SHEEN) so faces never wash flat white.
 MESH, SKIN, PLATE, CORE = 0, 1, 2, 3
 PAINTED, WOVEN, UNDER, TWILL, HARD, GLOW = 1 << 24, 1 << 25, 1 << 26, 1 << 27, 1 << 28, 1 << 29
 LAYER_M, GLOSS, GLINT, SHEEN, HARD_RIM = 0.03, 0.9, 160.0, (0.6, 28.0), 0.3
@@ -392,25 +386,27 @@ def braille(depth, rgb, floor, width, height, colour=True, overlay=None, leaders
     cells, hits, ink = (_braille_cells_py(depth, rgb, floor, over, alone, leaders,
                                           floor_ink, leader_ink, width, height)
                         if folded is None else folded)
-    text = np.where(cells > 0, BRAILLE + cells.astype(int), ord(' ')).tolist()
-    for (row, col), (char, _ink) in (overlay or {}).items():
-        text[row][col] = char
+    lut = _CACHED.get('b_u32')
+    if lut is None:
+        lut = _CACHED['b_u32'] = np.array([32] + [BRAILLE + i for i in range(1, 256)], np.uint32)
+    raw = lut[cells]
+    for (r, c), (ch, _ink) in (overlay or {}).items():
+        raw[r, c] = ch
+    s = raw.tobytes().decode('utf-32-le')
+    rows = [s[r * width:(r + 1) * width] for r in range(height)]
     if not colour:
-        return [''.join(map(chr, row)) for row in text]
+        return rows
     no_hit = hits == 0
     pop = _CACHED.setdefault('pop', np.array([bin(i).count('1') for i in range(256)], np.uint8))
     for dots, prop_ink, *on_top in props:
-        m = on_top[0] if on_top else 0
-        p = np.asarray(prop_ink, float)
+        m, p = (on_top[0] if on_top else 0), np.asarray(prop_ink, float)
         if m == TINT:
             sh = dots.reshape(height, DOTS_Y, width, DOTS_X).sum((1, 3)) / 8.0
             nz = (sh > 0) & ~no_hit
             if nz.any():
                 ink[nz] += sh[nz, None] * ((p[nz] if p.ndim == 3 else p) - ink[nz])
-            continue
-        b = np.ascontiguousarray(dots, np.bool_)
-        if m and m != ALONE:
-            u8 = b.view(np.uint8).reshape(height, DOTS_Y, width, DOTS_X)
+        elif m and m != ALONE:
+            u8 = np.ascontiguousarray(dots, np.bool_).view(np.uint8).reshape(height, DOTS_Y, width, DOTS_X)
             pn = (u8[:, 0] + u8[:, 1] + u8[:, 2] + u8[:, 3]).sum(2)
             nz = (pn > 0) & no_hit if m == BLEND else pn > 0
             if nz.any():
@@ -418,34 +414,39 @@ def braille(depth, rgb, floor, width, height, colour=True, overlay=None, leaders
                 w = (np.where(ink[nz].max(-1) > 1, np.clip(0.35 + 0.55 * sh, 0, 0.88), 1)
                      if m == BLEND else np.where(no_hit[nz], 1, np.minimum(1, sh * 1.6)))
                 ink[nz] += w[:, None] * ((p[nz] if p.ndim == 3 else p) - ink[nz])
-            continue
-        u = b.view(np.uint16).reshape(height, DOTS_Y, width)
-        on = (u[:, 0] | u[:, 1] | u[:, 2] | u[:, 3]) != 0
-        if not m:
-            on &= no_hit
-        if on.any():
-            ink[on] = p[on] if p.ndim == 3 else p
+        else:
+            u = np.ascontiguousarray(dots, np.bool_).view(np.uint16).reshape(height, DOTS_Y, width)
+            on = (u[:, 0] | u[:, 1] | u[:, 2] | u[:, 3]) != 0
+            if not m:
+                on &= no_hit
+            if on.any():
+                ink[on] = p[on] if p.ndim == 3 else p
     ink = (ink.astype(int) // INK_STEP) * INK_STEP
     key = np.where(cells > 0, (ink[..., 0] << 16) | (ink[..., 1] << 8) | ink[..., 2], -1)
     for (r, c), (_ch, pk) in (overlay or {}).items():
         key[r, c] = pk
-    left = np.maximum.accumulate(np.where(key >= 0, np.arange(width), 0), 1)
-    carried = np.take_along_axis(key, left, 1)
+    carried = np.take_along_axis(key, np.maximum.accumulate(np.where(key >= 0, np.arange(width), 0), 1), 1)
     key = np.where((key < 0) & (carried >= 0), carried & 0xFFFFFF, carried)
-    lines, bounds, inked = [], key[:, 1:] != key[:, :-1], (key.max(1) >= 0).tolist()
-    for row, keys, steps, any_ink in zip(text, key.tolist(), bounds, inked):
-        out, at, ground = [], 0, False
-        line = ''.join(map(chr, row))
-        for end in (np.flatnonzero(steps) + 1).tolist() + [width]:
-            k = keys[at]
+    rs, cs = np.nonzero(key[:, 1:] != key[:, :-1])
+    cuts = [[] for _ in range(height)]
+    for r, c in zip(rs.tolist(), (cs + 1).tolist()):
+        cuts[r].append(c)
+    lines = []
+    for r, (line, ends, ok) in enumerate(zip(rows, cuts, (key.max(1) >= 0).tolist())):
+        if not ok:
+            lines.append(line)
+            continue
+        out, at, bg = [], 0, False
+        for end in (*ends, width):
+            k = int(key[r, at])
             if k >= 0:
                 out.append(_escape(k))
-                if ground and k < 1 << 24:
+                if bg and k < 1 << 24:
                     out.append(NO_GROUND)
-                ground = k >= 1 << 24
+                bg = k >= 1 << 24
             out.append(line[at:end])
             at = end
-        lines.append(''.join(out) + (ansi.RESET if any_ink else ''))
+        lines.append(''.join(out) + ansi.RESET)
     return lines
 
 

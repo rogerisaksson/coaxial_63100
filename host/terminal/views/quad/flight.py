@@ -244,17 +244,33 @@ def step(rotors, sky, route, law, flight, clock, dt):
         wreck = flight['wreck'] = {'what': frame['hit'], 'for': 0.0}
         flight['crashes'] += 1
     if wreck is None:
+        from terminal.views.quad import flying
+        was_lined = lined(route)
         told = senses.told(flight.get('eyes'), frame)
         route['seen'] = dict(aerokin.seen(law, told, dt, flight['pull'], flight['top']),
                              spent=spent)
         name, row = aerobatics.fly(route, clock, [word for word, holds in (
             ('held', law['held']), ('spent', spent), ('fit', fit)) if holds])
+        now_lined = lined(route)
+        if now_lined != was_lined:
+            sky.stand(now_lined)
+            sky.reset()
+            begun(law, flight)
+            flying.park(rotors)
         flight.update(pull=have, share=have / (aerokin.HEADROOM * flight['top']), row=row)
-        spool = tuple(max(s) for s in zip(*[aerokin.spooled(
-            r['w'], quad.speed_for(have * quad.MASS_KG / 4.0), LEAST_RAD_S) for r in rotors]))
-        flown(rotors, sky, core, aero.payload(aerokin.step(
-            law, row, told, dt, have, tuple(core.out.head), route['seen']['pitch'], spool)),
-            flight, dt)
+        if name == 'idle':
+            flying.parked(rotors, sky, flight, dt)
+        elif name == 'spool' and any(r['cut'] for r in rotors):
+            flying.start_step(rotors, sky, flight, dt)
+        else:
+            for r in rotors:
+                if r['cut']:
+                    spun(r)
+            spool = tuple(max(s) for s in zip(*[aerokin.spooled(
+                r['w'], quad.speed_for(have * quad.MASS_KG / 4.0), LEAST_RAD_S) for r in rotors]))
+            flown(rotors, sky, core, aero.payload(aerokin.step(
+                law, row, told, dt, have, tuple(core.out.head), route['seen']['pitch'], spool)),
+                flight, dt)
     else:
         name = CRASHED
         wreck['for'] += dt

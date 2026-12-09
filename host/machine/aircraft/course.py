@@ -322,11 +322,11 @@ def flown(route, line_, laps, word, most_m_s, lag=0.0):
                 turn=math.degrees(turn))
 
 
-def _card(giver):
+def _card(giver, spool_s=2.5):
     """The course's flight on `giver`'s line: off the quad's pad (`grounds.PADS`) straight into its
     laps on all its sphere, and down on the pad - its descent not held: on its skids 0.25 m off
     its spot in gusts, asked to hold it, a quad leant over and struck."""
-    return (('idle', DOWN, 2.0, 0.0, 'fit'), ('spool', PRESSED, 2.5, 2.5, ''),
+    return (('idle', DOWN, 2.0, 0.0, 'fit'), ('spool', PRESSED, spool_s, spool_s, ''),
             ('lap', giver, 0.0, 0.0, 'lapped'), ('level', GRID, 1.5, 1.0, 'held'),
             ('descend', OVER, 1.5, 1.5, ''), ('land', PRESSED, 3.0, 3.0, ''))
 
@@ -334,4 +334,4 @@ def _card(giver):
 #: The course's flights: the quad's on the line laid for it, the two-drive crafts' on theirs on
 #: TWIN_SPHERE, m/s^2, their laws on all they have - at 2.2 g none struck in seventeen airs, still,
 #: gusty and turbulent, a lap in 18 s where 24 at 1.5; at 2.5 the helicopter in three of nine.
-CARD, TWIN_CARD, TWIN_SPHERE = _card(line), _card(twin), 2.2 * quad.GRAVITY
+CARD, TWIN_CARD, TWIN_SPHERE = _card(line, 0.60), _card(twin), 2.2 * quad.GRAVITY
