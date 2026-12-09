@@ -12,9 +12,10 @@ from coaxial.graphics.lit import project
 from coaxial.graphics.raster import DOTS_X, DOTS_Y
 from machine.aircraft import grounds
 
-#: Nostromo tactical overlay inks (RGB): subdued rising altimeter normal, whisper wind, horizon, gate.
-DROP_INK = (118, 92, 42)
-DROP_TAG_INK = (152, 120, 56)
+#: Nostromo tactical overlay inks (RGB): subdued rising normal, outward ground pulse, whisper wind, gate.
+DROP_INK = (96, 74, 34)
+DROP_PULSE_INK = (158, 124, 58)
+DROP_TAG_INK = (146, 114, 52)
 WIND_INK = (30, 66, 72)
 HORIZON_INK = (24, 58, 66)
 RETICLE_INK = (240, 206, 82)
@@ -43,43 +44,68 @@ def _put_tag(overlay, taken, row, col, text, packed, width, height):
 
 
 def drop_line(at, m, cam, centre, width, height, taken=(), clock=0.0):
-    """Subdued vertical altimeter normal climbing upward from floor `(x, 0, z)` to `at` with subtle shimmer."""
+    """Subdued vertical normal and floor cross with a synchronized pulse radiating from their
+    intersection both upward toward `at` and outward along the ground cross with subtle flicker."""
     from coaxial.model.blocks import numpy as np
     x, y, z = float(at[0]), float(at[1]), float(at[2])
     if y <= 0.28:
         return [], {}
     t = float(clock)
-    segs = []
-    # Rising dotted/dashed altimeter pulses climbing upward along the vertical normal toward the craft.
+    # Shared pulse cycle born at the ground-normal intersection (x, 0.01, z).
+    pulse = (t * 1.65) % 1.0
     top_y = max(0.08, y - 0.14)
-    period = max(0.34, min(0.68, top_y / max(3.0, min(11.0, top_y * 2.1))))
+    period = max(0.36, min(0.68, top_y / max(3.0, min(11.0, top_y * 2.1))))
     dash_len = 0.44 * period
-    phase = (t * 1.15) % period
-    y0 = 0.02 + phase - period
+    base_segs = []
+    # Rising dashed vertical normal climbing out of the intersection toward the craft.
+    y0 = 0.02 + pulse * period - period
     while y0 < top_y:
         a = max(0.02, y0)
         b = min(top_y, y0 + dash_len)
         if b - a > 0.03:
-            segs.extend(((x, a, z), (x, b, z)))
+            base_segs.extend(((x, a, z), (x, b, z)))
         y0 += period
-    # Subdued ground target cross (+) on y = 0.01.
-    r_c = 0.30
-    segs.extend((
+    # Subdued static ground cross (+) anchored at the intersection y = 0.01.
+    r_c = 0.28
+    base_segs.extend((
         (x - r_c, 0.01, z), (x + r_c, 0.01, z),
         (x, 0.01, z - r_c), (x, 0.01, z + r_c),
     ))
-    ends = np.asarray(segs, float)
-    ys, xs, _w, _which = scenery.strokes(ends, m, cam, centre)
-    dots = np.zeros((cam['height'], cam['width']), bool)
-    if len(ys):
-        # Gentle deterministic CRT dot flicker along the rising normal beam.
-        tick = int(t * 18.0)
-        keep = ((ys * 29 + xs * 17 + tick * 13) & 7) != 0
-        if keep.any():
-            dots[ys[keep], xs[keep]] = True
-    # Soft organic shimmer modulation on the subdued normal ink & altitude readout.
+    # Synchronized outward-pulsing wave: 4 radial arm surges + expanding floor diamond + root normal crest.
+    r0 = 0.04 + 0.34 * pulse
+    r1 = min(0.46, r0 + 0.14)
+    rr = 0.07 + 0.35 * pulse
+    y_crest0 = 0.02 + pulse * min(top_y * 0.85, period)
+    y_crest1 = min(top_y, y_crest0 + 0.42 * period)
+    pulse_segs = [
+        (x + r0, 0.01, z), (x + r1, 0.01, z),
+        (x - r0, 0.01, z), (x - r1, 0.01, z),
+        (x, 0.01, z + r0), (x, 0.01, z + r1),
+        (x, 0.01, z - r0), (x, 0.01, z - r1),
+        (x - rr, 0.01, z), (x, 0.01, z + rr),
+        (x, 0.01, z + rr), (x + rr, 0.01, z),
+        (x + rr, 0.01, z), (x, 0.01, z - rr),
+        (x, 0.01, z - rr), (x - rr, 0.01, z),
+    ]
+    if y_crest1 - y_crest0 > 0.03:
+        pulse_segs.extend(((x, y_crest0, z), (x, y_crest1, z)))
+
+    tick = int(t * 18.0)
     shimmer = 0.84 + 0.16 * math.sin(t * 21.0 + 1.9 * math.sin(t * 6.7))
-    ink = tuple(max(18, min(255, int(c * shimmer))) for c in DROP_INK)
+    props = []
+    for segs, base_rgb, fade, mask in (
+        (base_segs, DROP_INK, shimmer, 7),
+        (pulse_segs, DROP_PULSE_INK, shimmer * (1.0 - 0.62 * pulse), 3),
+    ):
+        ys, xs, _w, _which = scenery.strokes(np.asarray(segs, float), m, cam, centre)
+        if len(ys):
+            keep = ((ys * 29 + xs * 17 + tick * 13) & mask) != 0
+            if keep.any():
+                dots = np.zeros((cam['height'], cam['width']), bool)
+                dots[ys[keep], xs[keep]] = True
+                ink = tuple(max(16, min(255, int(c * fade))) for c in base_rgb)
+                props.append((dots, ink))
+
     tag_ink = tuple(max(24, min(255, int(c * (0.90 + 0.10 * shimmer)))) for c in DROP_TAG_INK)
     overlay = {}
     sx, sy, sw = project(np.array([[x, 0.01, z]], float), m, cam, centre)
@@ -87,7 +113,7 @@ def drop_line(at, m, cam, centre, width, height, taken=(), clock=0.0):
         r_tag = int(sy[0] // DOTS_Y)
         c_tag = int(sx[0] // DOTS_X) + 2
         _put_tag(overlay, taken, r_tag, c_tag, '%.1fM' % y, _pack(tag_ink), width, height)
-    return ([(dots, ink)] if dots.any() else []), overlay
+    return props, overlay
 
 
 def wind_streaks(wind, clock, centre, reach, m, cam):

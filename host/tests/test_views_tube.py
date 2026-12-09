@@ -285,9 +285,9 @@ def test_nostromo_3d_reticle_overlays(report):
 
     h_props = reticle.horizon_band(m, fine)
     w_props = reticle.wind_streaks((4.0, 0.2, -3.0), 2.5, centre, 4.8, m, fine)
-    d0, _ = reticle.drop_line(at, m, fine, centre, 80, 28, clock=0.0)
-    d1, _ = reticle.drop_line(at, m, fine, centre, 80, 28, clock=0.22)
-    rises = bool(d0) and bool(d1) and (d0[0][0] != d1[0][0]).any()
+    d0, _ = reticle.drop_line(at, m, fine, centre, 80, 28, clock=0.05)
+    d1, _ = reticle.drop_line(at, m, fine, centre, 80, 28, clock=0.35)
+    rises = len(d0) >= 2 and len(d1) >= 2 and (d0[0][0] != d1[0][0]).any() and (d0[1][0] != d1[1][0]).any()
     props, over = reticle.overlays(pose, m, fine, centre, 80, 28, 4.8, gate=2,
                                    field=grounds, wind=(4.0, 0.2, -3.0), clock=2.5)
     tags = ''.join(chr(cp) for (_r, _c), (cp, _k) in sorted((over or {}).items()))
