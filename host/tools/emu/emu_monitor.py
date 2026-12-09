@@ -1,4 +1,5 @@
 """Renode script builders, speed pacing, readiness checks, and TCP monitor transport."""
+import math
 import os
 import re
 import socket
@@ -61,6 +62,12 @@ MPU_OFF = 'sysbus SetHookBeforePeripheralWrite sysbus.nvic "value = value & ~1" 
 
 #: Wall s the emulation's speed is taken over once up.
 SCALE_S = 1.0
+#: Upper multiplier on `awake_scale` and hard cap for Renode's instantaneous `Current load`:
+#: a single-quantum host preemption or GC pause spikes `Current load` into hundreds or
+#: Infinity, stretching silent replies past the watchdog even once virtual time has elapsed;
+#: `Transport._first_byte` still waits on the real virtual clock up to `STALL_X * budget`.
+LOAD_CEILING_X = 4.0
+MAX_TIME_SCALE = 60.0
 _AWAKE_LOCK = threading.Lock()
 
 #: Renode above the host's other apps on Windows, which stretched its pace between two
@@ -153,10 +160,20 @@ def virtual_seconds(emu):
 
 
 def load(emu):
-    """Renode's Current load - wall seconds a virtual second, lately - at least 1: the
-    Transport's time scale, asked each transaction."""
+    """Renode's Current load - wall seconds a virtual second, lately - at least `awake_scale`,
+    bounded against single-quantum preemption spikes and non-finite readings."""
     said_m = re.search(r'Current load: (\S+)', emu.command('emulation GetTimeSourceInfo'))
-    return max(emu.awake_scale, float(said_m.group(1))) if said_m else emu.time_scale
+    if not said_m:
+        return emu.time_scale
+    try:
+        current = float(said_m.group(1))
+    except ValueError:
+        return emu.time_scale
+    if not math.isfinite(current) or current <= 0.0:
+        return emu.time_scale
+    floor = max(1.0, min(emu.awake_scale, MAX_TIME_SCALE))
+    ceiling = min(max(floor * LOAD_CEILING_X, floor), MAX_TIME_SCALE)
+    return min(max(floor, current), max(floor, ceiling))
 
 
 def awake(emu, seconds=SCALE_S):
@@ -172,11 +189,12 @@ def awake(emu, seconds=SCALE_S):
 
 
 def measure(emu, seconds=SCALE_S):
-    """`time_scale` over `seconds` of wall time, at least 1."""
+    """`time_scale` over `seconds` of wall time, in `[1.0, MAX_TIME_SCALE]`."""
     virtual, wall = emu.virtual_seconds(), time.monotonic()
     time.sleep(seconds)
     virtual2, wall2 = emu.virtual_seconds(), time.monotonic()
-    emu.time_scale = max(1.0, (wall2 - wall) / max(virtual2 - virtual, 1e-9))
+    raw = (wall2 - wall) / max(virtual2 - virtual, 1e-9)
+    emu.time_scale = min(max(1.0, raw), MAX_TIME_SCALE)
     return emu.time_scale
 
 

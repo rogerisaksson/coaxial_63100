@@ -357,10 +357,45 @@ def test_commissioning_span_and_flywheel(report, _rig):
         sim.drive.model.reset()
         fl = c.flux()
         report.check('flux recovers lambda on an 8e-3 flywheel via accel backoff',
-                     fl['measured'] and abs(fl['lambda'] - SimulatedDrive.LAMBDA) < 0.1 * SimulatedDrive.LAMBDA,
+                     fl is not None and fl['measured']
+                     and abs(fl['lambda'] - SimulatedDrive.LAMBDA) < 0.1 * SimulatedDrive.LAMBDA,
                      str(fl))
     finally:
         sim.close()
+
+
+def test_transport_and_monitor_scale_guards(report, rig):
+    """Renode preemption spikes and non-finite loads stay bounded on monitor and transport."""
+    import types
+    from tools.emu import emu_monitor as mon
+
+    def fake_emu(line, awake=10.0, last=10.0):
+        return types.SimpleNamespace(awake_scale=awake, time_scale=last, command=lambda _cmd: line)
+
+    spike = mon.load(fake_emu('Current load: 900.0', awake=10.0))
+    inf_val = mon.load(fake_emu('Current load: Infinity', awake=10.0, last=11.0))
+    sym_val = mon.load(fake_emu('Current load: \u221e', awake=10.0, last=11.0))
+    nan_val = mon.load(fake_emu('Current load: NaN', awake=10.0, last=11.0))
+    normal = mon.load(fake_emu('Current load: 24.5', awake=10.0))
+    report.check('emu_monitor.load clamps single-quantum spikes and rejects non-finite values',
+                 spike == 40.0 and inf_val == 11.0 and sym_val == 11.0 and nan_val == 11.0 and normal == 24.5,
+                 'spike=%r inf=%r sym=%r nan=%r normal=%r' % (spike, inf_val, sym_val, nan_val, normal))
+
+    tr = rig.board.transport
+    saved_scale, saved_timeout = tr.time_scale, tr.serial.timeout
+    try:
+        tr.time_scale = float('inf')
+        tr.time_scale = float('nan')
+        tr.time_scale = 0.0
+        kept = tr.time_scale
+        tr.time_scale = 100.0
+        capped_timeout = tr.serial.timeout
+    finally:
+        tr.time_scale = saved_scale
+        tr.serial.timeout = saved_timeout
+    report.check('Transport.time_scale rejects non-finite scales and caps serial.timeout',
+                 kept == saved_scale and capped_timeout == tr.MAX_READ_SLICE,
+                 'kept=%r capped_timeout=%r' % (kept, capped_timeout))
 
 
 def main():
@@ -377,7 +412,8 @@ def main():
                      test_acquisition_answers_or_refuses,
                      test_the_acquisition_records_decode, test_the_application_is_laid,
                      test_the_record_survives_a_save, test_the_frames_core_answers,
-                     test_the_bench_conformance_holds, test_commissioning_span_and_flywheel):
+                     test_the_bench_conformance_holds, test_commissioning_span_and_flywheel,
+                     test_transport_and_monitor_scale_guards):
             print('\n-- %s --' % test.__name__[5:].replace('_', ' '))
             test(report, rig)
     finally:

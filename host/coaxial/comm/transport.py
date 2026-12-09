@@ -1,5 +1,6 @@
 """Modbus RTU over a serial port: framing, addressing, checksum."""
 import importlib
+import math
 import struct
 import threading
 import time
@@ -96,6 +97,10 @@ class Transport:
     #: Renode's clock carried ahead between reads ended a wait early and a late reply was read.
     STALL_X = 30.0
 
+    #: Cap on a single serial.read slice, s: keeps _first_byte and _read_exactly polling the
+    #: board clock under high time_scale instead of stalling inside one select() call.
+    MAX_READ_SLICE = 0.25
+
     _time_scale = 1.0
 
     MAX_FRAME = HEAD_BYTES + MAX_PAYLOAD + CRC_BYTES
@@ -151,8 +156,10 @@ class Transport:
 
     @time_scale.setter
     def time_scale(self, scale):
+        if not (math.isfinite(scale) and scale > 0.0):
+            return
         self._time_scale = scale
-        self.serial.timeout = self.QUIET_TIME * scale
+        self.serial.timeout = min(self.QUIET_TIME * scale, self.MAX_READ_SLICE)
 
     def sleep(self, seconds):
         """`seconds` of the board's."""
@@ -175,7 +182,7 @@ class Transport:
         if self.time_scale_source is not None and time.monotonic() - self._rescaled > self.RESCALE_S:
             self._rescaled = time.monotonic()
             scale = self.time_scale_source()
-            if abs(scale - self._time_scale) > 0.1 * self._time_scale:
+            if math.isfinite(scale) and scale > 0.0 and abs(scale - self._time_scale) > 0.1 * self._time_scale:
                 self.time_scale = scale
 
     # -- pyserial failures, translated ------------------------------------
