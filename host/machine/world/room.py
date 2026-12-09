@@ -293,10 +293,7 @@ def _cached_switch(world):
     return world._room_switch
 
 
-_SWITCH_PICK = (_cached_switch, _init_switch)
-
-
 def _switch_laid(world):
     """(the masks, their addresses, wbc_pass_paired, an array's address) on `world`, laid at the first ask."""
-    return _SWITCH_PICK[getattr(world, '_room_switch', None) is None](world)
+    return (_cached_switch, _init_switch)[getattr(world, '_room_switch', None) is None](world)
 

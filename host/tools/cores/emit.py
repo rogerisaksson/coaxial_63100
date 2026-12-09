@@ -165,9 +165,10 @@ def _einsum(w, st, order):
                                                                         zip(cstrides(np.shape(r[1])), idx)]))
 
     def run(place):
+        inner_lets = perm[-1]
         terms = []
-        for j in range(sizes[perm[-1]]):
-            at = dict(place, **{perm[-1]: str(j)})
+        for combo in itertools.product(*[range(sizes[x]) for x in inner_lets]):
+            at = dict(place, **{x: str(v) for x, v in zip(inner_lets, combo)})
             factors = [factor(r, [at[x] for x in lets]) for lets, r in zip(ops, refs)]
             terms.append((factors[0], None) if len(factors) < 2 else (factors[0], factors[1]) if len(factors) < 3
                          else ('(' + ' * '.join(factors[:2]) + ')', factors[2]))

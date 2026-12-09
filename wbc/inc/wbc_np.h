@@ -22,15 +22,24 @@ static inline double npmin(double a, double b)
 }
 
 /** numpy's maximum and minimum: the first where it wins outright or is nan, else the second -
-    at a tie of zeros the second, as maxpd and minpd give it. */
+    at a tie of zeros x86 maxpd/minpd take the second while Arm64 NEON/SVE2 fmax/fmin take +0.0
+    for maximum and -0.0 for minimum. */
 static inline double npmaximum(double a, double b)
 {
+#if defined(__aarch64__)
+  return (a != a) ? a : ((a > b) ? a : ((a == 0.0 && b == 0.0) ? (a + b) : b));
+#else
   return (a != a) ? a : ((a > b) ? a : b);
+#endif
 }
 
 static inline double npminimum(double a, double b)
 {
+#if defined(__aarch64__)
+  return (a != a) ? a : ((a < b) ? a : ((a == 0.0 && b == 0.0) ? -((-a) + (-b)) : b));
+#else
   return (a != a) ? a : ((a < b) ? a : b);
+#endif
 }
 
 /** numpy's nan_to_num: nan 0, an infinity the largest finite of its sign. */

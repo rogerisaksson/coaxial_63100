@@ -26,7 +26,7 @@ import numpy as np
 
 from tools import REPO
 from tools.cores import build, emit, layout, orders, trace, trace_mj, trace_np
-from tools.cores.wbc import FLAGS, INCLUDES
+from tools.cores.wbc_sources import FLAGS, INCLUDES
 
 #: Generated C as the robot's chain's library is built, at -O3: a loop nest a statement, numpy's arithmetic
 #: the same at every level (ISO C contracts nothing), the regressor 8.0 -> 5.95 ms at 400 states.

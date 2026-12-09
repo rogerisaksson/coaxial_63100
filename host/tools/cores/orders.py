@@ -118,11 +118,12 @@ def products(st, perm, values=None):
     return A, B
 
 
-def grouped(A, B, n, inner):
-    """A * B (..., n summed axes)'s terms: each run along the last summed in `inner`, added to zero in
-    turn over the outer ones in order."""
-    if n == 1:
-        return summed(A, B, inner)
+def grouped(A, B, n, inner, flat=False):
+    """A * B (..., n summed axes)'s terms: where `flat` (or n == 1), all n axes coalesced into
+    one run summed in `inner` (as numpy's einsum coalesces contiguous trailing contracted axes);
+    else each run along the last summed in `inner`, added to zero in turn over the outer ones."""
+    if n == 1 or flat:
+        return summed(A.reshape(*A.shape[:-n], -1), B.reshape(*B.shape[:-n], -1), inner)
     acc = np.zeros(A.shape[:-n])
     for idx in itertools.product(*[range(m) for m in A.shape[-n:-1]]):
         at = (Ellipsis,) + idx + (slice(None),)
@@ -141,29 +142,42 @@ def _drawn(r, v, rng):
 
 
 def _fits(st, values, value, found):
-    """The (permutation, order)s of `found` whose sum of the terms of `values` is `value` bit for bit."""
-    return [(perm, o) for perm, o in found if same(grouped(*products(st, perm, values), len(perm), o), value)]
+    """The (permutation, order, flat)s of `found` whose sum of the terms of `values` is `value` bit for bit."""
+    return [(perm, o, flat) for perm, o, flat in found
+            if same(grouped(*products(st, perm, values), len(perm), o, flat), value)]
 
 
 def ordered(st):
-    """(the summed letters outer to inner, the inner run's order) numpy summed an einsum's terms in,
-    as its result shows - where it fits more than one, as its result on DRAWS laid as its operands
-    are shows: the first permutation with an order of ORDERS bit for bit, a plain sum where the
-    terms cannot tell; the fused orders tried where no unfused one fits (an Arm's)."""
+    """(the summed letters outer to inner - a coalesced inner group joined as one string -, the
+    inner run's order) numpy summed an einsum's terms in, as its result and DRAWS dense draws laid
+    as its operands show: unfused orders tried first and verified against dense draws so sparse or
+    zero traced inputs never mask an Arm FMA kernel; fused orders tried where unfused fail."""
     _ops, _out, contracted = letters(st)
     perms = list(itertools.permutations(contracted))
+    flats = (False, True) if len(contracted) > 1 else (False,)
+    found = []
     for fma in (False, True):
-        found = _fits(st, None, st.value, [(p, o) for p in perms for o in ORDERS if o.endswith('fma') == fma])
+        cand = [(p, o, fl) for p in perms for fl in flats for o in ORDERS if o.endswith('fma') == fma]
+        found = _fits(st, None, st.value, cand)
+        if not found:
+            continue
+        if len(found) > 1 or not fma:
+            rng = np.random.default_rng(SEED)
+            for _ in range(DRAWS):
+                draws = [_drawn(r, v, rng) for r, v in zip(st.args[1], st.args[2])]
+                narrowed = _fits(st, draws, np.einsum(st.args[0], *draws), found)
+                if not narrowed:
+                    found = []
+                    break
+                found = narrowed
         if found:
             break
-    rng = np.random.default_rng(SEED)
-    for _ in range(DRAWS if len(found) > 1 else 0):
-        draws = [_drawn(r, v, rng) for r, v in zip(st.args[1], st.args[2])]
-        found = _fits(st, draws, np.einsum(st.args[0], *draws), found) or found
     if not found:
         raise Untraced('einsum %r in no order numpy sums in (%s)' % (st.args[0], st.where))
-    perm = found[0][0]
-    return perm, 'seq' if (perm, 'seq') in found else found[0][1]
+    perm, order, flat = found[0]
+    if (perm, 'seq', flat) in found:
+        order = 'seq'
+    return ((''.join(perm),), order) if flat else (perm, order)
 
 
 def told(seed=SEED):

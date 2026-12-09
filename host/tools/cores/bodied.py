@@ -25,7 +25,8 @@ import numpy as np
 
 from tools.cores import arguments, emit, glue, held, kept, layout, quick, trace, trace_mj
 from tools.cores.glue import F64
-from tools.cores.wbc import address
+
+address = quick.addressing()
 
 #: A trace or a hold no sooner than SPREAD_S after the last, any part's, s: nine traced in the law's first pass
 #: held it 47.6 ms.
