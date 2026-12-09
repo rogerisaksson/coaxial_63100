@@ -22,10 +22,18 @@ def _orbit_dish_mm(ax, fy):
     return 1.8 * math.exp(-(((abs(float(ax)) - 18.5) / 12.0) ** 2 + ((float(fy) - 138.2) / 12.0) ** 2))
 
 
+#: The brows wrap back BROW_FLAT_MM less toward the temples than the tiara and keystone over them (the lateral drop of
+#: the law they share, at its reach), easing out to the tiara between BROW_FLAT_FULL_Y and BROW_FLAT_NONE_Y where the
+#: two laws meet: robot_face_1's brows end by its temple frames in its side and 3/4 pictures, while the tiara and the
+#: crown over it stay where they were.
+BROW_FLAT_MM, BROW_FLAT_FULL_Y, BROW_FLAT_NONE_Y = 4.6, 160.0, 176.0
+
+
 def _eval_brow_z(x, y):
     ax, fy = abs(float(x)), float(y)
     arch = 2.1 * math.exp(-(((ax - 23.0) / 18.0) ** 2 + ((fy - 158.5) / 8.0) ** 2))
-    return eval_cranio_z(ax, fy) + arch
+    rx = 52.0 - 3.2 * fc._sstep(172.0, 202.0, fy)
+    return eval_cranio_z(ax, fy) + arch + BROW_FLAT_MM * ((ax / rx) ** 2.16) * fc._sstep(BROW_FLAT_NONE_Y, BROW_FLAT_FULL_Y, fy)
 
 
 #: The nasion's saddle in the mask, the '<' drawn on the side view: depth (mm), vertex height, upper and lower arm
