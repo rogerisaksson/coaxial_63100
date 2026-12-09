@@ -5,10 +5,6 @@
   reach) and the outer loop's (worker, tour, sprung, room). DOD: flat
   tables and arithmetic a reader follows, a raise where it cannot;
   test_structure holds the law's modules at 0.
-- **The autotuner's write** (asked): no tuned step kept since one broke
-  test_errands' viewport bed ([autotuner](../findings/autotuner.md)).
-  DOD: a write held on the errands too (`tools/sim/gate.py`: the suites
-  its files reach), written and committed.
 - **Identification on the robot** (identification.md): the tree's
   campaign (`machine.identify.sysid`) through its buses once the
   SIL moves its figure; the hips' yaw and roll armature untold on the

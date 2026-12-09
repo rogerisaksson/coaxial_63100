@@ -104,3 +104,15 @@ six classes, 33 keys (32 in the suite's names); its step's numbers its own (lamb
   compared by name). On the bed-breaking step counts hid it: the bare
   worktree failed the chair's rise (seated 1.48 s, never stood), the step
   the viewport's bed instead, one each. Refused, the write halves its move.
+- Run with `host/lisp/humanoid/` scoped to its 45 suites
+  (`tools/dev/touches_machine.py`) and `gate.held` checking the candidate first
+  (re-checking `HEAD` only on failing suites): `runtime.py --steps 8 --write`
+  converged on `walk` (`|r|` 9.3817 -> 9.2473, tank bleed 85.07 -> 82.30 J,
+  405 -> 403 J/m; stand axial stiffness 3000 -> 2775, damping 600 -> 560.963,
+  step lift 1.0 -> 0.925). The full move held elsewhere (38 of 38 roots) and on
+  the bench (159 of 159 met) but failed `test_errands.py` (low-chair rise in
+  the room); halving rejected 0.5, 0.25 and 0.125 on `patch-stealth-crouch-on-ice`
+  and `tree@-0.0002`, and passed every gate at 0.0625 of its move (38 of 38
+  roots, 159 of 159 bench cases, 45 of 45 suites with 0 failing): written and
+  committed to `host/lisp/humanoid/gait_base.lisp` (2985.9375, 597.5602,
+  0.9953).

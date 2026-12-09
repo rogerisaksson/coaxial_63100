@@ -285,3 +285,13 @@ the two hundred before these: [DONE_1-50](DONE_1-50.md),
     21/21, `test_floor` 19/19, `test_scenarios` 40/40, `test_chair_seated` 5/5,
     `test_ported` 17/17, `test_borne` 7/7, `test_vectorized` 5/5,
     [jerk](findings/jerk.md)).
+48. The autotuner's write (`host/tools/dev/touches.py`,
+    `host/tools/dev/touches_machine.py`, `host/tools/sim/gate.py`,
+    `host/lisp/humanoid/gait_base.lisp`): scoped `host/lisp/humanoid/` to its
+    45 humanoid suites and switched `gate.held()` to run the candidate first
+    and re-check `HEAD` only on suites that fail; ran `runtime.py --steps 8
+    --write` through convergence, halving past an errands low-chair regression
+    at 1.0 and ice/tree regressions at 0.5-0.125 until 0.0625 passed 38/38
+    roots, 159/159 bench cases and 45/45 reached suites (0 failures), writing
+    `gait_base.lisp` (stand axial stiffness 2985.9375, damping 597.5602, step
+    lift 0.9953; [autotuner](findings/autotuner.md)).
