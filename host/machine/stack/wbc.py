@@ -76,6 +76,8 @@ TURN_W, MOMENTUM_W, POSTURE_W, TORQUE_W, FORCE_W, HEIGHT_W = (_G[k + '_w'] for k
 
 #: A swinging knee's fold's weight against its sole's m/s^2.
 FOLD_W = _G['fold_w']
+#: Smooth neck drift ceiling while striding, rad/s^2, and dry-floor braking arm hold gain (`[gait.loop]`).
+NECK_DRIFT, ARM_BRAKE = _G['neck_drift_rad_s2'], _G['arm_brake']
 
 
 def _currents(b, T, t0):

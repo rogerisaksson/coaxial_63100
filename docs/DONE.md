@@ -267,3 +267,21 @@ the two hundred before these: [DONE_1-50](DONE_1-50.md),
     trips during command parsing/status reads and widened `gate.Scope` writer
     shutdown join so queued recordings finish flushing under load; regenerated
     `docs/RESULTS.md` and `README.md` with 0 failures across all offline suites.
+47. Head, neck and arm braking/reversal stability (`machine/body/compile.py`,
+    `machine/stack/wbc.py`, `machine/law/brace.py`, `machine/law/upright.py`,
+    `wbc/inc/wbc_imp.h`, `wbc/inc/wbc_upright.h`, `wbc/src/wbc_brace.c`,
+    `wbc/src/wbc_upright.c`, `wbc/test/harness_borne.c`, `tools/cores/brace.py`,
+    `tools/cores/upright.py`, `tests/test_wasd.py`): derived Froude-scaled
+    `neck_drift_rad_s2` and `arm_brake` once in `compile._loop_gait`; added a
+    smooth rational striding neck-drift guard plus contact-preserving full-body
+    Newton-Euler inertial cancellation `(tau_s0 + M[neck, :] @ qacc) -
+    Ms[neck, :] @ qacc_s` in `brace` and `wbc_brace.c`, and grip-squared
+    reversal arm bracing in `upright` and `wbc_upright.c` (arms brace on dry
+    reversals, stay free as reaction inertia on ice beside `situations.lisp`'s
+    crouch); worst dry forward-to-reverse neck peaks drop from 6.17 deg /
+    168 deg/s / 9 852 deg/s^2 (shoulders 392 deg/s) to 0.39 deg / 10.0 deg/s /
+    629 deg/s^2 (shoulders 150 deg/s), ice to 0.10 deg / 0.6 deg/s / 76 deg/s^2,
+    bit-exact C vs Python and vectorized (`test_wasd` 30/30, `test_errands`
+    21/21, `test_floor` 19/19, `test_scenarios` 40/40, `test_chair_seated` 5/5,
+    `test_ported` 17/17, `test_borne` 7/7, `test_vectorized` 5/5,
+    [jerk](findings/jerk.md)).

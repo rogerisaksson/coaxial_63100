@@ -20,7 +20,8 @@ class Brace(ctypes.Structure):
                 + [(name, ctypes.c_void_p) for name in ('act', 'acv', 'cv', 'leg_joints', 'leg_len', 'brace', 'clamp',
                                                         'free_kp', 'work')]
                 + [(name, ctypes.c_double) for name in ('kd0', 'kd1', 'standing_kp', 'tuck_kp_x', 'tuck_kd_x', 'tuck_qdd',
-                                                        'cv_kp_x', 'cv_hop_kp_x', 'cv_kd_x', 'cv_hop_kd_x', 'cv_qdd')]
+                                                        'cv_kp_x', 'cv_hop_kp_x', 'cv_kd_x', 'cv_hop_kd_x', 'cv_qdd',
+                                                        'neck_drift')]
                 + [('blas', c_motion.Blas)])
 
 
@@ -56,7 +57,7 @@ class Braced:
                        standing_kp=se2.STANDING_KP, tuck_kp_x=py_brace.TUCK_KP_X, tuck_kd_x=py_brace.TUCK_KD_X,
                        tuck_qdd=py_brace.TUCK_QDD, cv_kp_x=py_brace.CV_KP_X, cv_hop_kp_x=py_brace.CV_HOP_KP_X,
                        cv_kd_x=py_brace.CV_KD_X, cv_hop_kd_x=py_brace.CV_HOP_KD_X, cv_qdd=py_brace.CV_QDD,
-                       blas=c_motion.numpy_blas())
+                       neck_drift=law.NECK_DRIFT, blas=c_motion.numpy_blas())
         for name, arr in zip(('act', 'acv', 'cv', 'leg_joints', 'leg_len'), self.kept[:5]):
             setattr(self.s, name, wbc.pointer(arr, np.int32))
         for name, arr in zip(('brace', 'clamp', 'free_kp'), self.kept[5:]):

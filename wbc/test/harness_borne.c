@@ -55,7 +55,9 @@ API int wbh_upright_size(void)
 
 API void wbh_upright(const wbc_upright_t *u, const wbc_borne_t *b, const double *st, const double *out, const double *a,
                      const double *rest, const double *told, const double *tab, int rows, double load0, double load1,
-                     double weight, double reclined, double sw, double w_hop, double *got)
+                     double weight, double reclined, double sw, double w_hop, double held0, double held1,
+                     double w_back, double *got)
 {
-  wbc_upright(u, b, st, out, a, rest, told, tab, rows, load0, load1, weight, reclined, sw, w_hop, got);
+  wbc_upright(u, b, st, out, a, rest, told, tab, rows, load0, load1, weight, reclined, sw, w_hop, held0, held1, w_back,
+              got);
 }

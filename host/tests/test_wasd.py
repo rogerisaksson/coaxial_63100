@@ -250,8 +250,70 @@ def test_a_sidestep_lifts_its_leading_sole_and_closes_neutral(report):
                  res['fell_at'] is None and res['met'], (res['fell_at'], res['met']))
 
 
+def _reverse_run(scenario, walk_s, gap_s, spd):
+    """Run one forward-to-reverse transition on `scenario`: (neck_deg, neck_dps, neck_dps2, sh_dps, fell)."""
+    from machine.law import se2
+    from machine.process import worker
+    s = worker.session()
+    worker.apply(s, {'scenario': scenario})
+    for _ in range(1000):
+        worker.stepped(s)
+    g = s['g']
+    world = g['world']
+    qadr = int(world.qadr[g['joints'][g['cervical'][0]]])
+    vadr = int(world.model.jnt_dofadr[world.model.joint('neck').id])
+    sh_v = [int(world.model.jnt_dofadr[world.model.joint(n).id]) for n in ('left_shoulder', 'right_shoulder')]
+    worker.apply(s, {'twist': (spd, 0.0, 0.0)})
+    for _ in range(int(walk_s * 1000)):
+        worker.stepped(s)
+    if gap_s > 0.0:
+        worker.apply(s, {'twist': (0.0, 0.0, 0.0)})
+        for _ in range(int(gap_s * 1000)):
+            worker.stepped(s)
+    worker.apply(s, {'twist': (-se2.BACK_SPEED, 0.0, 0.0)})
+    prev_v, peak = float(world.data.qvel[vadr]), [0.0, 0.0, 0.0, 0.0]
+    for _ in range(3000):
+        worker.stepped(s)
+        cur_v = float(world.data.qvel[vadr])
+        peak[0] = max(peak[0], abs(math.degrees(float(world.data.qpos[qadr]))))
+        peak[1] = max(peak[1], abs(math.degrees(cur_v)))
+        peak[2] = max(peak[2], abs(math.degrees((cur_v - prev_v) / 1e-3)))
+        peak[3] = max(peak[3], max(abs(math.degrees(float(world.data.qvel[j]))) for j in sh_v))
+        prev_v = cur_v
+    return peak[0], peak[1], peak[2], peak[3], s['fallen_at']
+
+
+def test_the_robots_neck_stays_level_when_reversing(report):
+    """Walking or sprinting forward on W then reversing on S across stride phases (dry and ice): the robot holds
+    its neck pitch level without nodding or falling, and braces its arms against dry-floor braking flail."""
+    from machine.law import se2
+    cases = ((2.0, 0.0, se2.WALK_SPEED, 'walk 2.0s -> S'),
+             (2.3, 0.0, se2.WALK_SPEED, 'walk 2.3s -> S'),
+             (2.6, 0.0, se2.WALK_SPEED, 'walk 2.6s -> S'),
+             (2.5, 0.3, se2.WALK_SPEED, 'walk 2.5s -> 0.3s gap -> S'),
+             (2.5, 0.0, se2.RUN_SPEED, 'sprint 2.5s -> S'))
+    worst = [0.0, 0.0, 0.0, 0.0, None, '']
+    for walk_s, gap_s, spd, label in cases:
+        q_d, v_d, a_d, sh_d, fell = _reverse_run('flat', walk_s, gap_s, spd)
+        if q_d > worst[0]:
+            worst[0], worst[5] = q_d, label
+        worst[1], worst[2], worst[3] = max(worst[1], v_d), max(worst[2], a_d), max(worst[3], sh_d)
+        if fell is not None and worst[4] is None:
+            worst[4] = (label, fell)
+    report.check('dry forward-to-reverse across %d cases keeps neck level (<= 2 deg, <= 35 deg/s, <= 1500 deg/s^2) and arms braced (<= 300 deg/s)'
+                 % len(cases),
+                 worst[4] is None and worst[0] <= 2.0 and worst[1] <= 35.0 and worst[2] <= 1500.0 and worst[3] <= 300.0,
+                 'worst(%s): %.2f deg, %.1f deg/s, %.0f deg/s^2, sh %.0f deg/s, fell=%s'
+                 % (worst[5], worst[0], worst[1], worst[2], worst[3], worst[4]))
+    iq, iv, ia, ish, ifell = _reverse_run('ice', 2.5, 0.0, se2.WALK_SPEED)
+    report.check('ice forward-to-reverse keeps neck level without falling (<= 2 deg, <= 35 deg/s, <= 1500 deg/s^2)',
+                 ifell is None and iq <= 2.0 and iv <= 35.0 and ia <= 1500.0,
+                 '%.2f deg, %.1f deg/s, %.0f deg/s^2, sh %.0f deg/s, fell=%s' % (iq, iv, ia, ish, ifell))
+
+
 ROSTER = [test_the_keys_that_move_the_robots_are_one_twist, test_the_pages_keys_drive_the_robot,
-          test_a_sidestep_lifts_its_leading_sole_and_closes_neutral] + [_play(name) for name in player.PLAYS]
+          test_a_sidestep_lifts_its_leading_sole_and_closes_neutral,
+          test_the_robots_neck_stays_level_when_reversing] + [_play(name) for name in player.PLAYS]
 
 
 def main(argv=None):

@@ -35,13 +35,15 @@ static double column_max(const double *tab, int rows, int cols, int col, double 
 
 void wbc_upright(const wbc_upright_t *u, const wbc_borne_t *b, const double *st, const double *out, const double *a,
                  const double *rest, const double *told, const double *tab, int rows, double load0, double load1,
-                 double weight, double reclined, double sw, double w_hop, double got[7])
+                 double weight, double reclined, double sw, double w_hop, double held0, double held1, double w_back,
+                 double got[7])
 {
   pysum_t up       = {0.0, 0.0, 0};
   double  pelvic   = 0.0;
   double  ratio    = out[u->out_ks[0]] / rest[u->rest_k[0]];
   int     both     = (load0 >= u->touch_n) && (load1 >= u->touch_n);
   double  isch_w, borne_w, pal_due, upright, w_gait, w_drive, foot, ease, w_base, g_on, brake;
+  double  grip_s, hold;
 
   /* what bears the robot's pelvis: its contacts' push up, Python's sum */
   for (int c = 0; c < b->nc; c++)
@@ -64,7 +66,7 @@ void wbc_upright(const wbc_upright_t *u, const wbc_borne_t *b, const double *st,
 
     ratio = ((ratio > x) || (isnan(ratio) != 0)) ? ratio : x;
   }
-  got[1]  = pymax(1.0, ratio);
+  hold    = pymax(1.0, ratio);
   w_gait  = pymin(1.0, pymax(0.0, (u->gain_max - st[u->st_now_gain]) / u->gain_max));
   w_drive = pymin(1.0, fabs(st[u->st_to_drive]) / u->stirs);
   foot    = pymin(1.0, pymax(0.0, out[u->out_held] - 1.0));
@@ -72,6 +74,8 @@ void wbc_upright(const wbc_upright_t *u, const wbc_borne_t *b, const double *st,
   w_base  = sw * pymax(w_hop, ease);
   g_on    = pymax(st[u->st_to_gain], st[u->st_now_gain]);
   brake   = (foot * (1.0 - w_drive)) * g_on;
+  grip_s  = pymin(1.0, pymax(0.0, pymin(held0, held1) / u->mu));
+  got[1]  = pymax(hold, 1.0 + (u->arm_brake * (grip_s * grip_s)) * w_back);
   got[2]  = sw * pymax(w_hop, pymax(ease, brake));
   got[3]  = w_base;
   got[4]  = w_hop * w_base;

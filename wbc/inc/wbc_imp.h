@@ -283,7 +283,7 @@ typedef struct
   const double *brace, *clamp, *free_kp;
   double       *work;
   double        kd0, kd1, standing_kp;
-  double        tuck_kp_x, tuck_kd_x, tuck_qdd, cv_kp_x, cv_hop_kp_x, cv_kd_x, cv_hop_kd_x, cv_qdd;
+  double        tuck_kp_x, tuck_kd_x, tuck_qdd, cv_kp_x, cv_hop_kp_x, cv_kd_x, cv_hop_kd_x, cv_qdd, neck_drift;
   wbc_blas_t    blas;
 } wbc_brace_t;
 

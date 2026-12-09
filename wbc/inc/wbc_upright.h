@@ -15,7 +15,7 @@ typedef struct
   int    out_slid, out_held, out_ks[3], rest_k[3];                   /* out's SLID, HELD, KS's arms; rest's K's */
   int    a_strides, a_borne, told_isch, told_palmar, told_n;         /* a's STRIDES, BORNE; told's seat, palms */
   int    tab_cols, tab_pal, pelvis, spare;                           /* the table's width, its palms' column */
-  double touch_n, tiny, prop_on, stirs, gain_max;                    /* leap.TOUCH_N, observer.TINY, ... */
+  double touch_n, tiny, prop_on, stirs, gain_max, mu, arm_brake;     /* leap.TOUCH_N, observer.TINY, wbc.MU, ... */
 } wbc_upright_t;
 
 /** control's weighing at a law pass: got[0] its seat's share sat upright (isch_w borne_w upright), got[1] its
@@ -24,6 +24,7 @@ typedef struct
     trunk `reclined`, its surety's weight `sw` and its hop's `w_hop`. */
 void wbc_upright(const wbc_upright_t *u, const wbc_borne_t *b, const double *st, const double *out, const double *a,
                  const double *rest, const double *told, const double *tab, int rows, double load0, double load1,
-                 double weight, double reclined, double sw, double w_hop, double got[7]);
+                 double weight, double reclined, double sw, double w_hop, double held0, double held1, double w_back,
+                 double got[7]);
 
 #endif

@@ -256,8 +256,10 @@ def _loop_gait(v0, w_task, w_eso):
         'contact_1_s': d_task, 'held_1_s': 0.5 * w_eso, 'clamp_share': 0.95, 'near': 0.6,
         'turn_1_s2': k_task, 'turn_1_s': d_task, 'posture_1_s2': k_task, 'posture_1_s': d_task,
         'swing_1_s2': k_swing, 'swing_1_s': 2.0 * sqrt(k_swing), 'momentum_1_s': _r.MOMENTUM_1_S_SHARE * w_task,
-        'height_1_s2': k_task, 'height_1_s': d_task, 'turn_w': 3.0, 'momentum_w': 0.3,
+        'height_1_s2': k_task, 'height_1_s': d_task, 'neck_drift_rad_s2': _r.NECK_DRIFT_SHARE * k_task,
+        'turn_w': 3.0, 'momentum_w': 0.3,
         'posture_w': 1.0, 'torque_w': 3.0, 'force_w': 1.0, 'height_w': 1.0, 'fold_w': 0.3,
+        'arm_brake': _r.ARM_BRAKE_X,
     }
 
 

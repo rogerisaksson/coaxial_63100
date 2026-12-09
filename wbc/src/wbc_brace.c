@@ -76,8 +76,12 @@ void wbc_brace_blend(const wbc_brace_t *b, const double *restrict M, const doubl
   double *restrict       sq = tau_br + nd, *restrict six = sq + nd * nd, *restrict scratch = six + nd * 6;
   double *restrict       qdd_cv = scratch + 2 * nd, *restrict tau_cv = qdd_cv + ncv, *restrict sq4 = tau_cv + ncv;
   double *restrict       six4 = sq4 + ncv * ncv, *restrict scratch4 = six4 + ncv * 6;
+  double *restrict       qacc_s = scratch4 + 2 * ncv;
+  const double           tau_s0 = tau[b->cv[0]];
   double                 kp_cv[4], kd_cv[4];
   int                    at = 0;
+
+  memcpy(qacc_s, qacc, (size_t)n * sizeof(double));
 
   /* the tuck's posture by the robot's surety's direction, its torques through the robot's inertia
    * */
@@ -116,9 +120,25 @@ void wbc_brace_blend(const wbc_brace_t *b, const double *restrict M, const doubl
   }
   gathered(Ms, n, b->acv, ncv, sq4, six4);
   torques(&b->blas, sq4, six4, ncv, qdd_cv, qacc, h, b->acv, tau_cv, scratch4);
-  for (int j = 0; j < ncv; j++)
+  {
+    /* cap neck acceleration drift smoothly during striding (0 when braced) and cancel full-body whip */
+    const double lim = b->neck_drift * (1.0 - w_up[0]);
+    const double e_neck = qacc[b->acv[0]] - qdd_cv[0];
+    const double q_neck = qdd_cv[0] + (e_neck * lim) / sqrt((lim * lim + e_neck * e_neck) + 1e-18);
+
+    qacc[b->acv[0]] += sw * (q_neck - qacc[b->acv[0]]);
+  }
+  for (int j = 1; j < ncv; j++)
   {
     qacc[b->acv[j]] += w_up[j] * (qdd_cv[j] - qacc[b->acv[j]]);
+  }
+  tau_cv[0] = npclip((tau_s0 + wbc_dot(&b->blas, M + b->acv[0] * n, 1, qacc, 1, n))
+                     - wbc_dot(&b->blas, Ms + b->acv[0] * n, 1, qacc_s, 1, n),
+                     -clamp[b->cv[0]], clamp[b->cv[0]]);
+  tau[b->cv[0]] += sw * (tau_cv[0] - tau[b->cv[0]]);
+  over[b->cv[0]] = (unsigned char)(over[b->cv[0]] && (sw < 0.5));
+  for (int j = 1; j < ncv; j++)
+  {
     tau[b->cv[j]] += w_up[j] * (tau_cv[j] - tau[b->cv[j]]);
     over[b->cv[j]] = (unsigned char)(over[b->cv[j]] && (w_up[j] < 0.5));
   }

@@ -23,7 +23,7 @@ class Upright(ctypes.Structure):
                 + [('out_ks', _i * 3), ('rest_k', _i * 3)]
                 + [(name, _i) for name in ('a_strides', 'a_borne', 'told_isch', 'told_palmar', 'told_n', 'tab_cols',
                                            'tab_pal', 'pelvis', 'spare')]
-                + [(name, _d) for name in ('touch_n', 'tiny', 'prop_on', 'stirs', 'gain_max')])
+                + [(name, _d) for name in ('touch_n', 'tiny', 'prop_on', 'stirs', 'gain_max', 'mu', 'arm_brake')])
 
 
 @functools.lru_cache(maxsize=None)
@@ -33,7 +33,7 @@ def _typed():
     lib.wbh_upright_size.restype = _i
     if lib.wbh_upright_size() != ctypes.sizeof(Upright):
         raise ValueError('wbc_upright_t is %d bytes, its mirror %d' % (lib.wbh_upright_size(), ctypes.sizeof(Upright)))
-    lib.wbh_upright.argtypes = ([ctypes.POINTER(Upright), ctypes.POINTER(Borne)] + [_vp] * 6 + [_i] + [_d] * 6
+    lib.wbh_upright.argtypes = ([ctypes.POINTER(Upright), ctypes.POINTER(Borne)] + [_vp] * 6 + [_i] + [_d] * 9
                                 + [_vp])
     lib.wbh_upright.restype = None
     return lib.wbh_upright
@@ -46,6 +46,7 @@ def uprighted(g, read):
     from machine.law import impedance, latent, modal, stride, upright as law
     from machine.moves import emancipation, leap
     from machine.senses.observer import TINY
+    from machine.stack import wbc as law_wbc
     from machine.texts import ortho
     to, now, pal = latent.TO.start, latent.NOW.start, latent.MANIFOLD.start + ortho.PALMAR
     armed = [int(k) for k in law.ARMED]
@@ -54,7 +55,7 @@ def uprighted(g, read):
                 a_strides=modal.STRIDES, a_borne=modal.BORNE, told_isch=int(emancipation.SEAT_ROWS[0]),
                 told_palmar=ortho.PALMAR, told_n=len(ortho.MANIFOLDS), tab_cols=latent.TABLE, tab_pal=pal,
                 pelvis=g['body'].pelvis, touch_n=leap.TOUCH_N, tiny=TINY, prop_on=impedance.PROP_ON,
-                stirs=stride.STIRS, gain_max=law.GAIN_MAX)
+                stirs=stride.STIRS, gain_max=law.GAIN_MAX, mu=law_wbc.MU, arm_brake=law_wbc.ARM_BRAKE)
     u.out_ks[:] = [latent.KS.start + k for k in armed]
     u.rest_k[:] = [latent.K.start + k for k in armed]
     fn, t, got = _typed(), read.kept[0], np.zeros(7)
@@ -63,10 +64,10 @@ def uprighted(g, read):
 
     def upright(g_, s, told, ask, sw, w_hop):
         told_, tab = np.ascontiguousarray(told, dtype=np.float64), np.ascontiguousarray(g_['tab'], dtype=np.float64)
-        loads = g_['loads']
+        loads, held = g_['loads'], g_['held']
         fn(at, born, laid[0], laid[1], laid[2], laid[3], wbc.pointer(told_), wbc.address(tab), len(tab),
            float(loads[0]), float(loads[1]), float(g_['fr'][modal.WEIGHT]), float(ask.get('reclined', 0.0)), sw, w_hop,
-           laid[4])
+           float(held[0]), float(held[1]), float(g_.get('_w_back', 0.0)), laid[4])
         seat, hold, w_neck, w_base, w_hb, w_hb2, pelvic = got.tolist()
         return seat, hold, w_neck, w_base, w_hb, w_hb2, pelvic > 0.0
     upright.kept = (u, read, st, out, a, rest, got)

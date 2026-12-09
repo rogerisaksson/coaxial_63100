@@ -213,6 +213,23 @@ strafes 2.9, turns 3.8, a spin 4.4, a hop down 11.1, the chair 11.6, the weave
   head's peaks are 2 499, 2 276 and 2 252 m/s^3 where 0, 90 and 180 deg give
   585, 597 and 576 - its step's friction pyramid the world's x and z. Along each
   sole's floor axes 577, 578 and 593; that table's chair missed its goal.
+- Mid-stride forward-to-reverse braking (`W -> S`, `Shift+W -> S`, dry and ice):
+  previously `w_up[0]` zeroed `Ms[neck, :6]` while braced and dropped spine,
+  waist and leg coupling from `tau_cv[0]`, leaving the neck nodding up to
+  6.17 deg / 168 deg/s / 9 852 deg/s^2 on dry floor (3.18 deg / 27 deg/s /
+  1 888 deg/s^2 on ice) and shoulders flailing at 392 deg/s. Replaced with a
+  smooth rational neck drift cap (`NECK_DRIFT` from `compile._loop_gait`,
+  0 when braced) plus contact-preserving full-body Newton-Euler inertial
+  cancellation `(tau_s0 + M[neck, :] @ qacc) - Ms[neck, :] @ qacc_s`
+  (`machine.law.brace`, `wbc_brace.c`) so lying contacts stay balanced while
+  braking whip is cancelled, and grip-squared reversal arm bracing
+  (`ARM_BRAKE * grip_s^2 * w_back` in `machine.law.upright`, `wbc_upright.c`)
+  so arms brace on dry reversals and stay free as reaction inertia alongside
+  the slippery-floor crouch on ice. Worst peaks across five dry transitions drop
+  to 0.39 deg / 10.0 deg/s / 629 deg/s^2 (shoulders 150 deg/s) and on ice to
+  0.10 deg / 0.6 deg/s / 76 deg/s^2 (shoulders 79 deg/s); `floor_rest` residual
+  velocity stays 0.8 deg/s (`test_wasd`, `test_errands`, `test_floor`,
+  `test_chair_seated`, `test_scenarios`).
 
 ## The anti-spasm insert
 

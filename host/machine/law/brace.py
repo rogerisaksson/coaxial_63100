@@ -60,6 +60,8 @@ def braced(M, Ms, q, v, h, posture, qacc, tau, over, sw, bw, d_ax, d_lat, w_hop,
     `d_lat`, through the robot's inertia `M` (`act` the driven dofs) -, the cervical and shoulder joints
     `cv` (dofs `acv`) held to their `posture` as far as `w_up` through the solve's `Ms`; its
     drives' inertia and its `legs`' stiffness off `free_kp` by their `stance`."""
+    qacc_s = qacc.copy()
+    tau_s0 = float(tau[cv[0]])
     q_brace = np.array([1.0, d_ax, d_lat]) @ brace
     qdd_br = np.clip(TUCK_KP_X * wbc.POSTURE_KD[0] * (q_brace - q) - TUCK_KD_X * wbc.POSTURE_KD[1] * v[act],
                      -TUCK_QDD, TUCK_QDD)
@@ -70,8 +72,18 @@ def braced(M, Ms, q, v, h, posture, qacc, tau, over, sw, bw, d_ax, d_lat, w_hop,
     kd_cv = np.array([CV_KD_X, CV_KD_X, 1.0 + CV_HOP_KD_X * w_hop, 1.0 + CV_HOP_KD_X * w_hop]) * wbc.POSTURE_KD[1]
     qdd_cv = np.clip(kp_cv * (posture[cv] - q[cv]) - kd_cv * v[acv], -CV_QDD, CV_QDD)
     tau_cv = Ms[acv, :][:, acv] @ qdd_cv + Ms[acv, :6] @ qacc[:6] + h[acv]
-    qacc[acv] += w_up * (qdd_cv - qacc[acv])
-    tau[cv] += w_up * (tau_cv - tau[cv])
-    over[cv] = over[cv] & (w_up < 0.5)
+    # cap neck acceleration drift smoothly during striding (0 when braced) and cancel full-body whip
+    # while preserving any solver contact torque on the head/trunk (e.g. lying on the floor)
+    lim = wbc.NECK_DRIFT * (1.0 - w_up[0])
+    e_neck = qacc[acv[0]] - qdd_cv[0]
+    q_neck = qdd_cv[0] + e_neck * lim / np.sqrt(lim * lim + e_neck * e_neck + 1e-18)
+    qacc[acv[0]] += sw * (q_neck - qacc[acv[0]])
+    qacc[acv[1:]] += w_up[1:] * (qdd_cv[1:] - qacc[acv[1:]])
+    tau_cv[0] = np.clip((tau_s0 + float(M[acv[0], :] @ qacc)) - float(Ms[acv[0], :] @ qacc_s),
+                        -clamp[cv[0]], clamp[cv[0]])
+    tau[cv[0]] += sw * (tau_cv[0] - tau[cv[0]])
+    tau[cv[1:]] += w_up[1:] * (tau_cv[1:] - tau[cv[1:]])
+    over[cv[0]] = over[cv[0]] & (sw < 0.5)
+    over[cv[1:]] = over[cv[1:]] & (w_up[1:] < 0.5)
     return np.diag(M)[act], np.concatenate([free_kp[leg] * (1.0 + (se2.STANDING_KP - 1.0) * float(stance[k]))
                                             for k, leg in enumerate(legs)])

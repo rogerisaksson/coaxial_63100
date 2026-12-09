@@ -14,6 +14,7 @@ from machine.body import gait
 from machine.law import impedance, latent, modal, stride
 from machine.moves import emancipation, leap
 from machine.senses import observer
+from machine.stack import wbc
 from machine.texts import ortho
 
 #: The robot's arms' modes, its hold's (`ask['hold']`), and the gait gain ceiling for rest weighing.
@@ -42,9 +43,14 @@ def weighs(g, s, told, ask, sw, w_hop):
     # deg/s
     rest = (1.0 - float(g['a'][modal.STRIDES]) * (1.0 - float(g['a'][modal.BORNE]))) * w_gait
     w_base = sw * max(w_hop, rest)
-    # the robot's neck holds pitch through a brake and its blend into stand (`NOW[GAIN]`), and when seated
+    # the robot's neck holds pitch through a brake and its blend into stand (`NOW[GAIN]`), and when seated;
+    # arms brace against reversal whip in proportion to squared floor grip, staying free as reaction
+    # inertia on slippery floors
     g_on = max(float(st[latent.TO][latent.GAIN]), float(st[latent.NOW][latent.GAIN]))
     brake = foot * (1.0 - w_drive) * g_on
+    held = g['held']
+    grip_s = min(1.0, max(0.0, min(float(held[0]), float(held[1])) / wbc.MU))
+    hold = max(hold, 1.0 + wbc.ARM_BRAKE * (grip_s * grip_s) * float(g.get('_w_back', 0.0)))
     w_neck = sw * max(w_hop, max(rest, brake))
     pelvic = any(int(c.get('body', -1)) == pelvis for c in s.get('contacts', ()))
     return float(isch_w * borne_w * up), hold, w_neck, w_base, w_hop * w_base, w_hop * w_base, pelvic
