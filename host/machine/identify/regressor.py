@@ -81,8 +81,9 @@ def regressor(lay, body, qpos, qvel, qacc, a0, wacc=None, frames=None):
         cols, rows_ = slice(10 * k, 10 * k + 10), np.flatnonzero(above[k])
         Y[:, force, cols] = fw
         Y[:, moment, cols] = np.einsum('nji,njc->nic', R, nw - np.cross(p[:, :, None], fw, axis=1))
-        Y[:, rows_, cols] = (np.einsum('nhi,nic->nhc', sw[:, rows_], nw)
-                             + np.einsum('nhi,nic->nhc', su[:, rows_], fw))
+        if len(rows_):
+            Y[:, rows_, cols] = (np.einsum('nhi,nic->nhc', sw[:, rows_], nw)
+                                 + np.einsum('nhi,nic->nhc', su[:, rows_], fw))
     at = lay['drive']
     for i, (h, dof) in enumerate(zip(lay['driven'], lay['dof'])):
         Y[:, h, at + 3 * i] = qacc[:, dof] if wacc is None else wacc[:, i]

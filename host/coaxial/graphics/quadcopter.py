@@ -13,12 +13,15 @@ a pole marked each metre up and what stands about the course are the quad's worl
 import math
 import weakref
 
-from coaxial.graphics import engine, gpu_motion, reticle, scenery, shapes
+from coaxial.graphics import gpu_motion, shapes
 from coaxial.graphics.callouts import lines
-from coaxial.graphics.fsaa import raster_mesh
-from coaxial.graphics.lit import CORE, PLATE, braille, paint, project
+from coaxial.graphics.craft_view import BLADES_RAD_S as BLADES_RAD_S, RIM_EVERY as RIM_EVERY, RIM_INK as RIM_INK
+from coaxial.graphics.craft_view import render_craft as render_craft, swept_rings as swept_rings
+from coaxial.graphics.lit import CORE, PLATE, paint, project
 from machine.rig import ansi
 from machine.aircraft import quad
+
+_REEXPORTED = (RIM_EVERY, RIM_INK)
 
 #: The camera: the eye's distance in reaches framed, and the reach the quad fills, m - the
 #: propellers' tips 0.68 m out.
@@ -55,11 +58,6 @@ LAYERS = ('shell', 'frame', 'pack', 'bare')
 CARBON, MASK, PROP, SKIN = (70, 74, 84), (30, 110, 64), (205, 205, 200), (188, 194, 204)
 #: A tactical drone's slate and its black fittings; a racer's red; a pack's cells.
 SLATE, DARK, ACCENT, CELLS = (86, 92, 100), (34, 36, 40), (214, 62, 50), (226, 196, 64)
-
-#: The speed below which a propeller shows its blades, rad/s; the swept disc's rim, a dot
-#: every RIM_EVERY of its line, and the inks.
-BLADES_RAD_S, RIM_EVERY = 20.0, 2
-RIM_INK = (120, 132, 150)
 
 #: A thrust's arrow up its rotor's axis from the hub, m a newton - a rotor's top, 54 N, 1.35 m,
 #: a hover's 4.9 N 0.12 m -, its head a fifth of it, and its ink.
@@ -324,49 +322,6 @@ def _posed(pose, rotors, dense, see='shell'):
     return pose_meshes(pose, rotors, dense, frame, moving)
 
 
-def swept_rings(pose, rings_and_rotors, m, cam, centre):
-    """[(dots, ink)]: each fast rotor's swept ring `(ring, spot)` dotted evenly along screen arc."""
-    from coaxial.model.blocks import numpy as np
-    from tools.cores import raster_braille as c_braille
-    turn, at = np.asarray(pose['turn'], float), np.asarray(pose['at'], float)
-    h, w_px = cam['height'], cam['width']
-    rim = np.zeros((h, w_px), bool)
-    fast = [(ring, spot) for (ring, spot), (_angle, w, *_heat) in rings_and_rotors if abs(w) >= BLADES_RAD_S]
-    if not fast:
-        return [(rim, RIM_INK)]
-    n0 = len(fast[0][0])
-    if all(len(rg) == n0 for rg, _sp in fast) and c_braille.swept_rings(
-            np.asarray([rg for rg, _sp in fast], float), np.asarray([sp for _rg, sp in fast], float),
-            turn, at, m, cam, centre, RIM_EVERY, rim):
-        return [(rim, RIM_INK)]
-    for ring, spot in fast:
-        hub = at + turn @ np.asarray(spot, float)
-        sx, sy, sw = project(ring @ turn.T + hub, m, cam, centre)
-        x1, y1, w1 = np.roll(sx, -1), np.roll(sy, -1), np.roll(sw, -1)
-        seg = (sw > 0.0) & (w1 > 0.0)
-        if not seg.any():
-            continue
-        ds = np.where(seg, np.hypot(x1 - sx, y1 - sy), 0.0)
-        total = float(ds.sum())
-        if total < 1.0:
-            continue
-        n = max(1, int(round(total / RIM_EVERY)))
-        knots, ask = np.r_[0.0, np.cumsum(ds)], np.arange(n) * (total / n)
-        k = np.clip(np.searchsorted(knots, ask, side='right') - 1, 0, len(sx) - 1)
-        valid = seg[k] & (ds[k] > 1e-9)
-        k, ask = k[valid], ask[valid]
-        t = (ask - knots[k]) / ds[k]
-        px = np.rint(sx[k] + (x1[k] - sx[k]) * t).astype(np.int32)
-        py = np.rint(sy[k] + (y1[k] - sy[k]) * t).astype(np.int32)
-        if not c_braille.rim_dots(px, py, rim):
-            ok = (px >= 0) & (px < w_px) & (py >= 0) & (py < h)
-            for y, x in zip(py[ok].tolist(), px[ok].tolist()):
-                if not (rim[y, x] or (y > 0 and rim[y - 1, x]) or (y + 1 < h and rim[y + 1, x])
-                        or (x > 0 and rim[y, x - 1]) or (x + 1 < w_px and rim[y, x + 1])):
-                    rim[y, x] = True
-    return [(rim, RIM_INK)]
-
-
 _DISC_RING = None
 
 
@@ -407,45 +362,6 @@ def _arrows(pose, thrusts, m, cam, centre):
         ib = np.concatenate([b + 1, b + 2, b + 3])
         lines(drawn, sx[ia], sy[ia], sx[ib], sy[ib])
     return [(drawn, ARROW_INK, True)]
-
-
-def render_craft(pose, rotors, width, height, yaw, pitch, reach, sight, base_reach, centre,
-                 colour, lit, world, gate, thrusts, line_, inset, see, lens,
-                 posed_fn, discs_fn, arrows_fn, course_mod=None, wind=None, clock=0.0):
-    """Shared 3D braille craft renderer across quad, helicopter, ornithopter and aerobat."""
-    from coaxial.model.blocks import numpy as np
-    m = shapes.view(yaw, pitch)
-    fine = engine.fine(engine.camera(width, height, reach, distance=sight * reach, zoom=lens))
-    at = np.asarray(pose['at'], float)
-    centre = at if centre is None else np.asarray(centre, float)
-    positions, normals, uv, materials, index = posed_fn(pose, rotors, False, see)
-    craft_vel, (m_prev, c_prev, world_shutter) = (
-        gpu_motion.step_motion(pose, fine, m, centre, yaw, clock, gate)
-        if world else (None, (m, centre, 0.0)))
-    depth, rgb = raster_mesh(positions, normals, uv, materials, index, m, fine,
-                             tuple(centre), float(np.linalg.norm(at - centre)) + base_reach, lit,
-                             clock=clock if world else None)
-    own = ([] if see == 'bare' else discs_fn(pose, rotors, m, fine, centre)) + (
-        arrows_fn(pose, thrusts, m, fine, centre) if thrusts is not None else [])
-    if not world:
-        return braille(depth, rgb, np.zeros(depth.shape), width, height, colour, inset,
-                       props=own)
-    floor = np.rint(scenery.ground(m, fine, centre) * 12.0) * (1.0 / 12.0)
-    scenery_props = (scenery.props(m, fine, centre, gate, line_) if course_mod is None
-                     else scenery.props(m, fine, centre, gate, line_, course_mod))
-    scenery_props = [(d, (c.astype(int) & 0xF0).astype(float)) for d, c in scenery_props]
-    wb = gpu_motion.world_blur_for(lit)
-    blur_props = (wb.render(m, centre, m_prev, c_prev, fine, width, height,
-                            gate=gate, line_=line_, field=course_mod,
-                            shutter=world_shutter, craft_vel=craft_vel, lit=lit,
-                            blocked_cells=gpu_motion.mask_vacated(depth, floor, scenery_props),
-                            mesh_blur=True, blocked_mesh=gpu_motion.mask_vacated(depth))
-                  if wb is not None else [])
-    ret_back, ret_front, merged_inset = reticle.overlays(
-        pose, m, fine, centre, width, height, reach, gate=gate, field=course_mod,
-        wind=wind, clock=clock, inset=inset)
-    return braille(depth, rgb, floor, width, height, colour, merged_inset,
-                   props=ret_back + blur_props + scenery_props + ret_front + own)
 
 
 def render(pose, rotors, width, height, yaw=30.0, pitch=18.0, reach=REACH, centre=None,

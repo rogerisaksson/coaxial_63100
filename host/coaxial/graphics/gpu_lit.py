@@ -112,6 +112,7 @@ class LitRaster:
         self._pos_slot: int = 0
         self._mesh_hist: list = []
         self._targets: dict = {}
+        self._targets_gen: int = 0
         self._lock = threading.RLock()
         self._extras: list = []
         self._last_resolved: tuple | None = None
@@ -125,6 +126,12 @@ class LitRaster:
         with self._lock:
             self._extras.append(resource)
         return resource
+
+    def detach(self, resource):
+        """Unregister a superseded GPU helper from `LitRaster`'s cleanup list."""
+        with self._lock:
+            if resource in self._extras:
+                self._extras.remove(resource)
 
     def _upload(self, arrays, index, reuse_slot: bool = False):
         import wgpu
@@ -166,6 +173,7 @@ class LitRaster:
         for old in self._targets.values():
             _destroy(*old)
         self._targets.clear()
+        self._targets_gen += 1
         self._last_resolved = None
         depth_t = self.device.create_texture(
             size=(width, height, 1), format=wgpu.TextureFormat.r32float, usage=out)
@@ -308,7 +316,7 @@ class LitRaster:
                 {'buffer': stage_b, 'offset': plane_sz, 'bytes_per_row': bpr, 'rows_per_image': height},
                 (width, height, 1))
             self.device.queue.submit([encoder.finish()])
-            self._last_resolved = (width, height, depth_t, colour_t, depth_v, colour_v)
+            self._last_resolved = (width, height, depth_t, colour_t, depth_v, colour_v, self._targets_gen)
             if clock is not None:
                 c_val = float(clock)
                 stride = max(1, len(pos_c) // 256)

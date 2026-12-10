@@ -139,8 +139,8 @@ def _read_raster(cc, path, flg):
 
 #: Hot UX/3D graphics C11 functions required to vectorise on every target ISA (x86 AVX..AVX-512, ARM SVE2/SME2).
 UX_VECTOR_REQUIRED = {
-    'raster.c': ('rs_moved', 'rs_project', 'rs_project_solid', 'rs_prop_blk', 'rs_braille_runs',
-                 'rs_swept_rings'),
+    'raster.c': ('rs_moved', 'rs_project', 'rs_project_solid', 'rs_prop_blk'),
+    'raster_rim.c': ('rs_braille_runs', 'rs_swept_rings'),
     'raster_cells.c': ('rs_braille_cell',),
     'raster_fsaa.c': ('rf_project_lit', 'rf_scan_tri'),
     'raster_strokes.c': ('rs_strokes_emit', 'rs_pose_parts', 'rs_fan_lit', 'rs_flush_run',

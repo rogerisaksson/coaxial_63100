@@ -1,7 +1,9 @@
 """Compact decimated mechanical head and face meshes for the coaxial humanoid build."""
+import contextlib
 import functools
 import hashlib
 import os
+import threading
 from typing import Any
 
 _CACHE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
@@ -37,9 +39,18 @@ def bare_mesh():
     got = fa._weld_part_mesh(bare, (0.0, 0.0, 0.0), voxel_m=0.0032)
     os.makedirs(_CACHE_DIR, exist_ok=True)
     arrays: dict[str, Any] = {'c': got[0], 't': got[1], 'u': got[2], 'm': got[3]}
-    tmp = '%s.%d.npz' % (path, os.getpid())
-    np.savez(tmp, **arrays)
-    os.replace(tmp, path)
+    tmp = '%s.%d.%d.npz' % (path, os.getpid(), threading.get_ident())
+    try:
+        np.savez(tmp, **arrays)
+        try:
+            os.replace(tmp, path)
+        except PermissionError:
+            if not os.path.isfile(path):
+                raise
+    finally:
+        with contextlib.suppress(OSError):
+            if os.path.exists(tmp):
+                os.remove(tmp)
     return got
 
 

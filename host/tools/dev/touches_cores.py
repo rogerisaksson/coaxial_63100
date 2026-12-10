@@ -63,6 +63,7 @@ CORES = (
     ('host/tools/cores/raster_draw.c',         (STRUCTURE, RENDER, PAINT, *VIEWS)),
     ('host/tools/cores/raster_inst.c',         (STRUCTURE, RENDER, PAINT, *VIEWS)),
     ('host/tools/cores/raster_fsaa.c',         (STRUCTURE, RENDER, PAINT, *VIEWS)),
+    ('host/tools/cores/raster_rim.c',          (STRUCTURE, RENDER, PAINT, *VIEWS)),
     ('host/tools/cores/vision.py',             (STRUCTURE, REGISTRY, SIGHT, GAZE)),
     ('host/tools/cores/vision.c',              (STRUCTURE, REGISTRY, SIGHT, GAZE)),
     ('host/tools/cores/way.py',                (STRUCTURE, REGISTRY, WAYFINDER, REACH, DOCKS, SIGHT)),

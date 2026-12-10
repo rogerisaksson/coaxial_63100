@@ -7,6 +7,7 @@ import os
 import platform
 import re
 import subprocess
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
@@ -234,6 +235,10 @@ def is_built(sources, includes, name, extra=(), heads=None):
         return False
 
 
+_ACTIVE_LOCK = threading.Lock()
+_ACTIVE_MARKERS: set[str] = set()
+
+
 def cached(sources, includes, name, extra=(), heads=None):
     """(path, warnings) of a library built once for these sources', their headers' and the
     flags' bytes, shared by every process that asks - a stand-in opened in each of a gate's
@@ -244,12 +249,13 @@ def cached(sources, includes, name, extra=(), heads=None):
     lib = library_path(sources, includes, name, extra, heads)
     if os.path.exists(lib) or not _claimed(lib):
         return lib, []
+    marker = lib + '.building'
     try:
         cc = find_cc()
         if cc is None:
             raise RuntimeError('%s is C built on this host, and there is no C compiler here '
                                '(setup.ps1 installs one)' % name)
-        made, warnings = build(cc, sources, includes, '%s_%d' % (name, os.getpid()), extra)
+        made, warnings = build(cc, sources, includes, '%s_%d_%d' % (name, os.getpid(), threading.get_ident()), extra)
         try:
             os.replace(made, lib)
         except OSError:
@@ -257,7 +263,9 @@ def cached(sources, includes, name, extra=(), heads=None):
         _pruned(lib, name)
         return lib, warnings
     finally:
-        _unmarked(lib + '.building')
+        _unmarked(marker)
+        with _ACTIVE_LOCK:
+            _ACTIVE_MARKERS.discard(marker)
 
 
 def _pruned(lib, name):
@@ -265,7 +273,7 @@ def _pruned(lib, name):
     1757 cores, 1.2 GB, one core 1015 times -, and a build its process could not lay (`cached`) after it went; one a
     process holds stays, as Windows removes no open file."""
     from tools.dev.census import alive
-    own = re.compile(re.escape(name) + r'_(?:([0-9a-f]{12})|(\d+))\.(?:dll|so)$')
+    own = re.compile(re.escape(name) + r'_(?:([0-9a-f]{12})|(\d+)(?:_\d+)?)\.(?:dll|so)$')
     for other in glob.glob(os.path.join(OUT, glob.escape(name) + '_*')):
         built = own.match(os.path.basename(other))
         if other != lib and built and (built.group(1) or not alive(int(built.group(2)))):
@@ -291,9 +299,17 @@ def _claimed(lib):
     os.makedirs(OUT, exist_ok=True)
     marker = lib + '.building'
     node = platform.node()
-    stamp = '%d@%s' % (os.getpid(), node)
-    tmp = '%s.%d' % (marker, os.getpid())
+    own_pid = os.getpid()
+    stamp = '%d@%s' % (own_pid, node)
+    tmp = '%s.%d.%d' % (marker, own_pid, threading.get_ident())
     while True:
+        with _ACTIVE_LOCK:
+            in_process = marker in _ACTIVE_MARKERS
+        if in_process:
+            if os.path.exists(lib):
+                return False
+            time.sleep(0.05)
+            continue
         claimed = False
         try:
             with open(tmp, 'w', encoding='utf-8') as f:
@@ -321,6 +337,8 @@ def _claimed(lib):
             if os.path.exists(lib):
                 _unmarked(marker)
                 return False
+            with _ACTIVE_LOCK:
+                _ACTIVE_MARKERS.add(marker)
             return True
         try:
             written = os.path.getmtime(marker)
@@ -332,8 +350,12 @@ def _claimed(lib):
         if os.path.exists(lib):
             return False
         fresh_empty = not pid and written > 0.0 and (time.time() - written) < 2.0
+        same_stale = False
+        if host == node and pid.isdigit() and int(pid) == own_pid:
+            with _ACTIVE_LOCK:
+                same_stale = marker not in _ACTIVE_MARKERS
         # its writer, not its pid: a killed builder's pid given again to a later process held its waiters
-        if not fresh_empty and (host != node or not pid.isdigit() or not alive_since(int(pid), written)):
+        if same_stale or (not fresh_empty and (host != node or not pid.isdigit() or not alive_since(int(pid), written))):
             _unmarked(marker)
         time.sleep(0.2)
 

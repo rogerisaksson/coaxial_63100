@@ -209,11 +209,12 @@ def warm(stop=None):
                 if _STAGE.get('gen', 0) != gen:
                     stale_c = crew
                 else:
-                    stale_c = _STAGE.get('crew')
+                    old_c = _STAGE.get('crew')
                     _STAGE['crew'] = crew
                     _STAGE['ready'] = True
+                    stale_c = old_c if old_c is not crew else None
                 crew = None
-            if stale_c is not None and stale_c is not _STAGE.get('crew'):
+            if stale_c is not None:
                 stale_c.close()
         # Board stays on screen for BOARD_S (14 s); wait 10 s before heavy robot/quad mesh warmup so menu picks stay instant.
         if stop is not None and stop.wait(10.0):
@@ -246,11 +247,12 @@ def warm(stop=None):
             if _STAGE.get('gen', 0) != gen:
                 stale_l = lit
             else:
-                stale_l = _STAGE.get('lit')
+                old_l = _STAGE.get('lit')
                 _STAGE['lit'] = lit
                 _STAGE['acts_ready'] = True
+                stale_l = old_l if old_l is not lit else None
             lit = None
-        if stale_l is not None and stale_l is not _STAGE.get('lit'):
+        if stale_l is not None:
             stale_l.close()
     except BaseException:
         for item in (crew, lit):

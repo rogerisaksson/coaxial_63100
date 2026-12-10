@@ -7,6 +7,7 @@ processes. The GPU draws the dot raster - `engine.raster`'s contract, 100 ms -> 
 faces tie and f32 rounds another way than f64. COAXIAL_GPU=0 keeps every frame on the CPU.
 """
 import threading
+import weakref
 
 from coaxial.errors import RigError
 from coaxial.graphics.card import adapter, device_of
@@ -68,35 +69,60 @@ fn fs(i: VOut) -> FOut {
 
 #: id(device) -> (device, bind group layout, pipeline): the shader compiled once a device.
 _PIPELINES = {}
+_PIPELINES_LOCK = threading.Lock()
 
 
 def _pipeline(device):
     """The raster's bind group layout and render pipeline on `device`."""
     import wgpu
-    got = _PIPELINES.get(id(device))
-    if got is not None and got[0] is device:
-        return got[1], got[2]
-    shader = device.create_shader_module(code=WGSL)
-    layout = device.create_bind_group_layout(entries=[{
-        'binding': 0, 'visibility': wgpu.ShaderStage.VERTEX | wgpu.ShaderStage.FRAGMENT,
-        'buffer': {'type': wgpu.BufferBindingType.uniform}}])
-    pipeline = device.create_render_pipeline(
-        layout=device.create_pipeline_layout(bind_group_layouts=[layout]),
-        vertex={'module': shader, 'entry_point': 'vs', 'buffers': [
-            {'array_stride': 12, 'step_mode': wgpu.VertexStepMode.vertex, 'attributes': [
-                {'format': wgpu.VertexFormat.float32x3, 'offset': 0, 'shader_location': 0}]},
-            {'array_stride': 4, 'step_mode': wgpu.VertexStepMode.vertex, 'attributes': [
-                {'format': wgpu.VertexFormat.uint32, 'offset': 0, 'shader_location': 1}]}]},
-        primitive={'topology': wgpu.PrimitiveTopology.triangle_list,
-                   'cull_mode': wgpu.CullMode.none},
-        depth_stencil={'format': wgpu.TextureFormat.depth32float,
-                       'depth_write_enabled': True,
-                       'depth_compare': wgpu.CompareFunction.less},
-        fragment={'module': shader, 'entry_point': 'fs', 'targets': [
-            {'format': wgpu.TextureFormat.r32float},
-            {'format': wgpu.TextureFormat.r32uint}]})
-    _PIPELINES[id(device)] = (device, layout, pipeline)
-    return layout, pipeline
+    with _PIPELINES_LOCK:
+        got = _PIPELINES.get(id(device))
+        if got is not None and got[0] is device:
+            return got[1], got[2]
+        shader = device.create_shader_module(code=WGSL)
+        layout = device.create_bind_group_layout(entries=[{
+            'binding': 0, 'visibility': wgpu.ShaderStage.VERTEX | wgpu.ShaderStage.FRAGMENT,
+            'buffer': {'type': wgpu.BufferBindingType.uniform}}])
+        pipeline = device.create_render_pipeline(
+            layout=device.create_pipeline_layout(bind_group_layouts=[layout]),
+            vertex={'module': shader, 'entry_point': 'vs', 'buffers': [
+                {'array_stride': 12, 'step_mode': wgpu.VertexStepMode.vertex, 'attributes': [
+                    {'format': wgpu.VertexFormat.float32x3, 'offset': 0, 'shader_location': 0}]},
+                {'array_stride': 4, 'step_mode': wgpu.VertexStepMode.vertex, 'attributes': [
+                    {'format': wgpu.VertexFormat.uint32, 'offset': 0, 'shader_location': 1}]}]},
+            primitive={'topology': wgpu.PrimitiveTopology.triangle_list,
+                       'cull_mode': wgpu.CullMode.none},
+            depth_stencil={'format': wgpu.TextureFormat.depth32float,
+                           'depth_write_enabled': True,
+                           'depth_compare': wgpu.CompareFunction.less},
+            fragment={'module': shader, 'entry_point': 'fs', 'targets': [
+                {'format': wgpu.TextureFormat.r32float},
+                {'format': wgpu.TextureFormat.r32uint}]})
+        _PIPELINES[id(device)] = (device, layout, pipeline)
+        return layout, pipeline
+
+
+def _release_gpu_raster(state):
+    """Destroy a `GpuRaster`'s textures and buffers once, at close() or GC."""
+    with state[0]:
+        for old in state[2].values():
+            _destroy(*old)
+        state[2].clear()
+        if not state[1]:
+            state[1] = True
+            _destroy(*state[3])
+            state[3] = ()
+
+
+def _release_gpu_crew(state):
+    """Close every cached `GpuRaster` held by a `GpuCrew` once, at close() or GC."""
+    with state[0]:
+        rasters = state[1]
+        state[1] = None
+        if rasters is not None:
+            for _solid, raster in rasters.values():
+                raster.close()
+            rasters.clear()
 
 
 class GpuRaster:
@@ -129,6 +155,8 @@ class GpuRaster:
         self._targets = {}
         self._closed = False
         self._lock = threading.RLock()
+        self._state = [self._lock, False, self._targets, (self.corners, self.flags, self.uniform)]
+        self._finalizer = weakref.finalize(self, _release_gpu_raster, self._state)
 
     def _targets_for(self, width, height):
         got = self._targets.get((width, height))
@@ -148,12 +176,8 @@ class GpuRaster:
 
     def close(self):
         with self._lock:
-            for old in self._targets.values():
-                _destroy(*old)
-            self._targets.clear()
-            if not self._closed:
-                self._closed = True
-                _destroy(self.corners, self.flags, self.uniform)
+            self._closed = True
+            self._finalizer()
 
     def __enter__(self):
         return self
@@ -233,6 +257,8 @@ class GpuCrew:
         self._lock = threading.RLock()
         #: id -> (solid, its GpuRaster): the solid held so its id stays its own.
         self.rasters: dict | None = {}
+        self._state = [self._lock, self.rasters]
+        self._finalizer = weakref.finalize(self, _release_gpu_crew, self._state)
         try:
             for solid in solids:
                 self._raster_of(solid)
@@ -264,10 +290,8 @@ class GpuCrew:
 
     def close(self):
         with self._lock:
-            rasters, self.rasters = self.rasters, None
-            if rasters is not None:
-                for _solid, raster in rasters.values():
-                    raster.close()
+            self.rasters = None
+            self._finalizer()
 
     def __enter__(self):
         return self

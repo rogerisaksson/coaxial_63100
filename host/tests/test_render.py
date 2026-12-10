@@ -32,12 +32,16 @@ WIDTH, HEIGHT = 100, 50
 
 class Report:
     def __init__(self):
-        self.passed = self.failed = 0
+        self.passed = self.failed = self.skipped = 0
 
     def check(self, name, ok, detail=''):
         self.passed += bool(ok)
         self.failed += (not ok)
         print('  %s  %-58s %s' % ('PASS' if ok else 'FAIL', name, detail))
+
+    def skip(self, name, detail=''):
+        self.skipped += 1
+        print('  SKIP  %-58s %s' % (name, detail))
 
 
 def quat_pose(rx, ry, rz, order='xyz'):
@@ -202,6 +206,85 @@ def test_chain(report):
                      share >= 0.995, '%.1f%% inre' % (100 * share))
 
 
+def test_gpu_motion_resources_aba_and_raster_bounds(report):
+    """Verify raster OOB/near-plane bounds, GPU ABA generation tracking, finalizers, and lock order."""
+    import gc
+    import time
+    import numpy as np
+    from coaxial.graphics import card, craft_view, gpu, gpu_motion, shapes
+    from tools.cores import raster as c_raster, raster_braille as c_braille
+    from tools.dev import hang_audit
+
+    # 1. C11 raster_rim bounds: OOB overlay coords ignored; near-plane swept rings stay finite and fast.
+    cells = np.ones((4, 6), dtype=np.uint8)
+    ink = np.full((4, 6, 3), 120.0, dtype=np.float64)
+    runs = c_braille.braille_runs(
+        cells, ink, 1, 6, 4, {(-1, 0): ('x', 1), (99, 2): ('x', 1), (1, -2): ('x', 1),
+                              (1, 99): ('x', 1), (1, 2): ('x', 0xFF0000)})
+    oob_ok = runs is not None and len(runs[0]) == 5
+    k_ang = np.arange(32) * (2.0 * np.pi / 32.0)
+    ring = np.stack([np.cos(k_ang), np.zeros_like(k_ang), np.sin(k_ang)], 1) * 0.5
+    cam = {'width': 48, 'height': 32, 'distance': 0.5000001, 'scale': 800.0, 'cx': 24.0, 'cy': 16.0, 'aspect': 0.5}
+    rim = np.zeros((32, 48), dtype=bool)
+    t0 = time.monotonic()
+    c_braille.swept_rings(np.asarray([ring]), np.asarray([[0.0, 0.0, 0.0]]), np.eye(3), np.zeros(3),
+                          np.eye(3), cam, np.zeros(3), 2.0, rim)
+    c_braille.swept_rings(np.asarray([ring]), np.asarray([[0.0, 0.0, 0.0]]), np.eye(3), np.zeros(3),
+                          np.eye(3), cam, np.zeros(3), 0.0, rim)
+    py_rim = craft_view.swept_rings({'turn': np.eye(3), 'at': np.zeros(3)},
+                                    [((ring, (0.0, 0.0, 0.0)), (0.0, 100.0))], np.eye(3), cam, np.zeros(3))
+    dt_rim = time.monotonic() - t0
+    lib = c_raster._lib()
+    bad_ch_ok = True
+    if lib is not None:
+        out_c = np.zeros((2, 2), dtype=np.uint8)
+        out_h = np.zeros((2, 2), dtype=np.uint8)
+        out_i = np.zeros((2, 2, 3), dtype=np.float64)
+        lib.rs_braille(np.zeros((8, 4)).ctypes.data, np.zeros((8, 4, 2), np.uint8).ctypes.data, 2,
+                       np.zeros((8, 4)).ctypes.data, np.zeros((64, 64)).ctypes.data, None, None, None,
+                       np.zeros(6).ctypes.data, 2, 2, out_c.ctypes.data, out_h.ctypes.data, out_i.ctypes.data)
+        bad_ch_ok = int(out_c.sum()) == 0
+    report.check('raster_rim and craft_view guard OOB overlays, channels<3, and near-plane swept rings cleanly',
+                 oob_ok and dt_rim < 1.0 and len(py_rim) == 1 and bad_ch_ok,
+                 f'oob={oob_ok} dt={dt_rim:.3f}s ch={bad_ch_ok}')
+
+    found = card.adapter()
+    if found is None:
+        report.skip('GPU motion blur ABA, upgrade cleanup, finalizer, and lockdep check', 'no GPU adapter')
+        return
+    # 2. ABA target generation counter, MeshBlur -> WorldBlur upgrade cleanup, finalizers, and lock order.
+    with hang_audit.lockdep_guard(strict=False) as dep:
+        with gpu.LitRaster(found=found) as lr:
+            g0 = lr._targets_gen
+            lr._targets_for(16, 16, True)
+            g1 = lr._targets_gen
+            lr._targets_for(24, 16, True)
+            g2 = lr._targets_gen
+            mb = gpu_motion.mesh_blur_for(lr)
+            wb = gpu_motion.world_blur_for(lr)
+            upgraded_ok = (mb is not None and wb is not None and mb._closed
+                           and mb not in lr._extras and getattr(lr, '_mesh_blur', None) is None)
+            pos = np.array([[0.0, 0.0, 0.0], [0.5, 0.0, 0.0], [0.0, 0.5, 0.0]], dtype=np.float32)
+            nrm = np.array([[0.0, 0.0, 1.0]] * 3, dtype=np.float32)
+            uv = np.zeros((3, 2), dtype=np.float32)
+            mat = np.zeros(3, dtype=np.uint32)
+            idx = np.array([0, 1, 2], dtype=np.uint32)
+            fk = engine.fine(engine.camera(16, 8, 1.0, distance=3.0))
+            for k in range(3):
+                lr.raster(pos + np.float32(k * 0.05), nrm, uv, mat, idx, shapes.view(20.0, 10.0), fk,
+                          (0.0, 0.0, 0.0), 1.5, clock=0.1 * k)
+            assert wb is not None
+            wb.render_mesh(16, 8, lr, np.zeros((8, 16), dtype=bool))
+        orphan = gpu_motion.WorldBlur(gpu.device_of(found))
+        state = orphan._state
+        del orphan
+        gc.collect()
+        finalized = bool(state[1])
+    report.check('GPU motion blur increments target gen, cleans superseded MeshBlur, finalizes on GC, and has 0 lock cycles',
+                 g1 > g0 and g2 > g1 and upgraded_ok and finalized and not dep.findings,
+                 f'gen=({g0},{g1},{g2}) upgraded={upgraded_ok} fin={finalized} lockdep={len(dep.findings)}')
+
+
 def main():
     report = Report()
     print('\n-- the robot --')
@@ -233,7 +316,9 @@ def main():
     test_the_approach_at_its_edges(report)
     test_ladder(report)
     test_the_alphabet(report)
-    print('\n%d passed, %d failed' % (report.passed, report.failed))
+    test_gpu_motion_resources_aba_and_raster_bounds(report)
+    tail = ', %d skipped' % report.skipped if report.skipped else ''
+    print('\n%d passed, %d failed%s' % (report.passed, report.failed, tail))
     return 1 if report.failed else 0
 
 

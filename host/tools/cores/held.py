@@ -141,9 +141,18 @@ def built(source, name, matmul, heads=None):
     key = hashlib.sha1(source.encode()).hexdigest()[:12]
     path = os.path.join(folder, '%s_%s.c' % (name, key))
     if not os.path.exists(path):
-        with open(path + '.%d' % os.getpid(), 'w', encoding='utf-8', newline='\n') as f:
-            f.write(source)
-        os.replace(path + '.%d' % os.getpid(), path)
+        tmp = '%s.%d.%d' % (path, os.getpid(), threading.get_ident())
+        try:
+            with open(tmp, 'w', encoding='utf-8', newline='\n') as f:
+                f.write(source)
+            os.replace(tmp, path)
+        except BaseException:
+            if os.path.exists(tmp):
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+            raise
     far = any(call in source for call in FAR)
     return build.cached([path] + ([BLAS_C] if matmul else []) + ([LIBM_C] if far else []), INCLUDES, '%s_%s' % (name, key),
                         GENERATED + ((FAR_ONLY,) if far else ()), heads)[0]
@@ -320,9 +329,18 @@ def batched(fn, args, inputs, name, fresh=2, seed=1, made_of=None):
     held(run, fn, args, inputs, shapes, fresh, seed, name, prog, flat=True)
     run.source, run.info, run.prog = source, info, prog
     if note is not None:
-        with open(note + '.%d' % os.getpid(), 'w', encoding='utf-8') as f:
-            json.dump({'lib': made, 'ins': rest, 'outs': outs, 'doubles': info['doubles'], 'matmul': matmul}, f)
-        os.replace(note + '.%d' % os.getpid(), note)
+        tmp = '%s.%d.%d' % (note, os.getpid(), threading.get_ident())
+        try:
+            with open(tmp, 'w', encoding='utf-8') as f:
+                json.dump({'lib': made, 'ins': rest, 'outs': outs, 'doubles': info['doubles'], 'matmul': matmul}, f)
+            os.replace(tmp, note)
+        except BaseException:
+            if os.path.exists(tmp):
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+            raise
     return run
 
 
@@ -345,9 +363,18 @@ def refused(name, made_of, rest, why):
     """A build this host cannot make kept as such: not tried again for the same arithmetic."""
     note = _note(name, made_of, rest)
     os.makedirs(os.path.dirname(note), exist_ok=True)
-    with open(note + '.%d' % os.getpid(), 'w', encoding='utf-8') as f:
-        json.dump({'lib': None, 'why': str(why)}, f)
-    os.replace(note + '.%d' % os.getpid(), note)
+    tmp = '%s.%d.%d' % (note, os.getpid(), threading.get_ident())
+    try:
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump({'lib': None, 'why': str(why)}, f)
+        os.replace(tmp, note)
+    except BaseException:
+        if os.path.exists(tmp):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+        raise
 
 
 def apart(module, fn, payload, key):

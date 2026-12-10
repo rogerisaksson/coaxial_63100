@@ -190,6 +190,8 @@ class Compiled(_PART):
                                   after=lambda prog, got: arguments.rebound(prog, got, specs))
         specs.extend(('guard', k, (), args[k]) for k in range(len(args)) if k not in self.inputs and k != self.body)
         source, info = emit.c(prog, self.name)
+        for st in prog.statements:
+            st.value = None
         self._source = source
         self.made, self.job = (prog, info, twin, specs), held.building(source, self.name, held.matmuls(prog), info['solves'])
 

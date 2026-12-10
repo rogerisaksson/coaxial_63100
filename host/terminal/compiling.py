@@ -10,6 +10,7 @@ not chosen till its machine is done (`busy`, `said`); the terminal on its way ou
     compiling.said('robot')                 # 'ROBOT: STANDING: 12 OF 34 BUILT ON 6 CORES  0:41', None when done
     compiling.stop()                        # the compile ended, its machines left as they stand
 """
+import subprocess
 import threading
 import time
 
@@ -17,8 +18,10 @@ import time
 #: is under way; a machine not here is done or was never behind.
 STATE: dict = {}
 _LOCK = threading.Lock()
-#: The compile's process while it runs.
+#: The compile's process while it runs, and one-shot atexit guard plus reap timeout (s).
 _RUN: list = [None]
+_ATEXIT: list = [False]
+_STOP_WAIT_S = 1.0
 #: The braille spinner in front of a compiling row or pre-menu bar, SPIN_HZ frames a second.
 SPIN, SPIN_HZ = '\u28fe\u28fd\u28fb\u28bf\u287f\u28df\u28ef\u28f7', 10.0
 #: Shared C11 / 3D warmup targets per page name (`board`: `native://` C11 firmware/world,
@@ -67,17 +70,22 @@ def start(machines):
     STATE; none behind, none started. The machines it compiles."""
     import atexit
     from tools.sim import warmed
-    if _RUN[0] is not None:
-        return []
+    with _LOCK:
+        if _RUN[0] is not None:
+            return []
     behind = warmed.behind(machines)
     if not behind:
         return []
     began = time.monotonic()
     with _LOCK:
+        if _RUN[0] is not None:
+            return []
         STATE.update({m: [0.0, 'WAITING', began] for m in behind})
-    run = _RUN[0] = warmed.started(behind)
-    # Windows ends no child with its parent: a terminal closed mid-compile left it building on.
-    atexit.register(stop)
+        run = _RUN[0] = warmed.started(behind)
+        if not _ATEXIT[0]:
+            # Windows ends no child with its parent: a terminal closed mid-compile left it building on.
+            atexit.register(stop)
+            _ATEXIT[0] = True
     threading.Thread(target=_read, args=(run, behind), name='compiling', daemon=True).start()
     return behind
 
@@ -101,7 +109,8 @@ def _read(run, behind):
         with _LOCK:
             for m in behind:
                 STATE.pop(m, None)
-        _RUN[0] = None
+            if _RUN[0] is run:
+                _RUN[0] = None
 
 
 def busy(machine):
@@ -124,6 +133,14 @@ def said(machine, now=None):
 
 def stop():
     """The compile ended where it runs: its machines left as they stand, compiled again when next behind."""
-    run = _RUN[0]
+    with _LOCK:
+        run = _RUN[0]
     if run is not None and run.poll() is None:
-        run.kill()
+        try:
+            run.kill()
+        except OSError:
+            pass
+        try:
+            run.wait(timeout=_STOP_WAIT_S)
+        except (OSError, subprocess.TimeoutExpired):
+            pass

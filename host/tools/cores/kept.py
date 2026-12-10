@@ -81,7 +81,7 @@ def _save_digests():
     if len(_DIGESTS) > 2048:
         for k in list(_DIGESTS)[:-1536]:
             del _DIGESTS[k]
-    whole = '%s.%d' % (_DIGESTS_FILE, os.getpid())
+    whole = '%s.%d.%d' % (_DIGESTS_FILE, os.getpid(), threading.get_ident())
     try:
         os.makedirs(KEPT, exist_ok=True)
         with open(whole, 'wb') as f:
@@ -216,11 +216,16 @@ def marked(machine=None):
     then put in place."""
     flush()
     path = _compiled(machine)
-    whole = '%s.%d' % (path, os.getpid())
+    whole = '%s.%d.%d' % (path, os.getpid(), threading.get_ident())
     os.makedirs(KEPT, exist_ok=True)
-    with open(whole, 'w', encoding='ascii') as f:
-        f.write(stamp())
-    os.replace(whole, path)
+    try:
+        with open(whole, 'w', encoding='ascii') as f:
+            f.write(stamp())
+        os.replace(whole, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.remove(whole)
+        raise
 
 
 def _kept(path):
@@ -266,7 +271,7 @@ def keep_shape(at, key):
     if key in known:
         return
     known.append(key)
-    whole = '%s.%d' % (path, os.getpid())
+    whole = '%s.%d.%d' % (path, os.getpid(), threading.get_ident())
     try:
         os.makedirs(KEPT, exist_ok=True)
         with open(whole, 'wb') as f:
@@ -310,7 +315,7 @@ def _persist(path, name, prog, info, specs, source, matmuls):
     if any(p[3] == src for p in programs):
         return
     programs.append((prog, info, specs, src, matmuls))
-    whole = '%s.%d' % (path, os.getpid())
+    whole = '%s.%d.%d' % (path, os.getpid(), threading.get_ident())
     try:
         os.makedirs(KEPT, exist_ok=True)
         with open(whole, 'wb') as f:
@@ -322,12 +327,58 @@ def _persist(path, name, prog, info, specs, source, matmuls):
             os.remove(whole)
 
 
+def _rebound_specs(specs, args):
+    """Rebind value-equal `guard` and `pin` spec entries to `args`'s own objects; None if any differ."""
+    out = None
+    for idx, spec in enumerate(specs):
+        if spec[0] not in ('guard', 'pin'):
+            continue
+        kind, k, path, val = spec
+        try:
+            got = args[k]
+            for step in path:
+                got = got[step]
+        except (KeyError, IndexError, TypeError):
+            return None
+        if got is val:
+            continue
+        if not same(got, val):
+            return None
+        if out is None:
+            out = list(specs)
+        out[idx] = (kind, k, path, got)
+    return specs if out is None else out
+
+
+def _same_entry(prog_a, specs_a, prog_b, specs_b):
+    """Whether two held entries carry identical body constants and pin/guard specs."""
+    if prog_a.consts.keys() != prog_b.consts.keys() or len(specs_a) != len(specs_b):
+        return False
+    if not all(same(prog_a.consts[k], prog_b.consts[k]) for k in prog_a.consts):
+        return False
+    for a, b in zip(specs_a, specs_b):
+        if a[0] != b[0] or a[1:3] != b[1:3]:
+            return False
+        if a[0] in ('guard', 'pin') and not same(a[3], b[3]):
+            return False
+        if a[0] not in ('guard', 'pin', 'array') and a[3:] != b[3:]:
+            return False
+    return True
+
+
 def store(part, prog, info, specs, lib, cfn, async_disk=False, source=None):
     """Part `part`'s program and its build held: here, and on disk under this stamp - written whole, then put in
     place, as another process may write it too; a source kept already, not again. With `async_disk`, disk
     persistence and stamping run on a background thread so a paced loop never stalls."""
     from tools.cores import held
-    _HELD.setdefault(_key(part), []).append((prog, info, specs, lib, cfn))
+    bucket = _HELD.setdefault(_key(part), [])
+    entry = (prog, info, specs, lib, cfn)
+    for k, existing in enumerate(bucket):
+        if len(existing) == 5 and _same_entry(existing[0], existing[2], prog, specs):
+            bucket[k] = entry
+            break
+    else:
+        bucket.append(entry)
     path = _file(part)
     if path is None:
         return
@@ -341,7 +392,7 @@ def store(part, prog, info, specs, lib, cfn, async_disk=False, source=None):
 
 def taken(part, args, bound, waited=True):
     """(program, info, specs, a `bound` - `bodied.Bound` - of its build on `args`) of a program held for `part`'s
-    kind that `args` fit - its body's constants rebound to `args`' body where they are of the same bits, a kept one's
+    kind that `args` fit - its body's constants and equal-value guards rebound to `args`'s own objects, a kept one's
     library waited for where it still loads, or LOADING where not `waited` -; None where none fits."""
     warm(part)
     held_here = _HELD.get(_key(part), [])
@@ -361,7 +412,10 @@ def taken(part, args, bound, waited=True):
                 continue
             prog = copy.copy(prog)
             prog.consts = {name: getattr(b, name) for name in prog.consts}
-        c = bound(lib, cfn, prog, info, specs, part.body, part.sources)
+        rebound = _rebound_specs(specs, args)
+        if rebound is None:
+            continue
+        c = bound(lib, cfn, prog, info, rebound, part.body, part.sources)
         if part.body is not None:
             try:
                 c.bind(args[part.body])
@@ -369,17 +423,19 @@ def taken(part, args, bound, waited=True):
                 # a body of other shapes (`trace.Untraced`: a 46-dof body's mass matrix, the program a 47's): not it
                 continue
         if c.fits(args) is not None:
-            return prog, info, specs, c
+            return prog, info, rebound, c
     return None
 
 
 def same(a, b):
-    """Whether two constants of a trace are the same: one object, arrays of one type, shape and bits, numbers or
-    words of one type and value, sequences of one type whose items are."""
+    """Whether two constants of a trace are the same: one object, arrays or NumPy scalars of one type, shape and bits,
+    numbers or words of one type and value, sequences of one type whose items are."""
     if a is b:
         return True
     if isinstance(a, np.ndarray) and isinstance(b, np.ndarray):
         return a.dtype == b.dtype and a.shape == b.shape and a.tobytes() == b.tobytes()
+    if isinstance(a, np.generic) and isinstance(b, np.generic):
+        return a.dtype == b.dtype and a.tobytes() == b.tobytes()
     if type(a) is not type(b):
         return False
     if isinstance(a, (list, tuple)):

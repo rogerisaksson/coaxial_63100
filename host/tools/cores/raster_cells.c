@@ -468,7 +468,7 @@ void rs_braille(const double *restrict depth, const uint8_t *restrict rgb, int c
                 int height, uint8_t *restrict out_cells, uint8_t *restrict out_hits,
                 double *restrict out_ink)
 {
-  if (width <= 0 || height <= 0)
+  if (width <= 0 || height <= 0 || channels < 3)
   {
     return;
   }

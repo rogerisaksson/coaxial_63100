@@ -1,7 +1,9 @@
 """Decimated CAD mechatronics for every coaxial humanoid drive, clamp and leaf linkage."""
+import contextlib
 import functools
 import hashlib
 import os
+import threading
 from typing import Any
 
 from coaxial.graphics import drums, guards, head_coax, plated, sneaker
@@ -230,9 +232,18 @@ def meshes():
     got = {**_build_trunk_and_torso(), **_build_arm_and_leg()}
     os.makedirs(head_coax._CACHE_DIR, exist_ok=True)
     arrays: dict[str, Any] = {k + suf: arr for k, vals in got.items() for suf, arr in zip(('_c', '_t', '_u', '_m'), vals)}
-    tmp = '%s.%d.npz' % (path, os.getpid())
-    np.savez(tmp, **arrays)
-    os.replace(tmp, path)
+    tmp = '%s.%d.%d.npz' % (path, os.getpid(), threading.get_ident())
+    try:
+        np.savez(tmp, **arrays)
+        try:
+            os.replace(tmp, path)
+        except PermissionError:
+            if not os.path.isfile(path):
+                raise
+    finally:
+        with contextlib.suppress(OSError):
+            if os.path.exists(tmp):
+                os.remove(tmp)
     return got
 
 

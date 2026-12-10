@@ -21,11 +21,30 @@ from terminal.ui.screen import FPS_CAP, paced
 from terminal.ui.stage import band_of, curtain, stage
 from terminal.ui.taskbar import footer
 
-#: Asymptotic creep parameters and dot rows lit in the upper and lower Braille bar rows.
-CREEP_TAU_S, CREEP_CAP = 1.8, 0.92
+#: Asymptotic creep parameters, reap timeout, and dot rows lit in the upper and lower Braille bar rows.
+CREEP_TAU_S, CREEP_CAP, PROC_REAP_S = 1.8, 0.92, 2.0
 WARMUP_ROWS = ((1, 2, 3), (0, 1, 2))
 _PROCS: list = []
+_PROCS_STOPPED: list = [False]
 _PROCS_LOCK = threading.Lock()
+
+
+def _close_proc(proc):
+    """Terminate if running, close stdout pipe, and reap `proc` within `PROC_REAP_S`."""
+    if proc.poll() is None:
+        try:
+            proc.kill()
+        except OSError:
+            pass
+    if proc.stdout is not None:
+        try:
+            proc.stdout.close()
+        except OSError:
+            pass
+    try:
+        proc.wait(timeout=PROC_REAP_S)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
 
 
 def _warm_group(group):
@@ -50,7 +69,14 @@ def _warm_robot_meshes(step):
         [sys.executable, '-X', 'utf8', '-c', code], cwd=host, env=env,
         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding='utf-8', errors='replace')
     with _PROCS_LOCK:
-        _PROCS.append(proc)
+        if _PROCS_STOPPED[0]:
+            aborted = True
+        else:
+            aborted = False
+            _PROCS.append(proc)
+    if aborted:
+        _close_proc(proc)
+        return
     try:
         for raw in proc.stdout or ():
             share_s, sep, detail = raw.strip().partition('|')
@@ -59,11 +85,12 @@ def _warm_robot_meshes(step):
                     step(float(share_s), detail)
                 except ValueError:
                     pass
-        proc.wait()
+        try:
+            proc.wait(timeout=PROC_REAP_S)
+        except subprocess.TimeoutExpired:
+            pass
     finally:
-        if proc.poll() is None:
-            proc.kill()
-            proc.wait()
+        _close_proc(proc)
         with _PROCS_LOCK:
             if proc in _PROCS:
                 _PROCS.remove(proc)
@@ -72,13 +99,10 @@ def _warm_robot_meshes(step):
 def _stop_procs():
     """Terminate any running warmup child processes when the user exits the warmup curtain early."""
     with _PROCS_LOCK:
+        _PROCS_STOPPED[0] = True
         procs = list(_PROCS)
     for proc in procs:
-        if proc.poll() is None:
-            try:
-                proc.kill()
-            except OSError:
-                pass
+        _close_proc(proc)
 
 
 def braille_bar(share: float, cells: int) -> Text:
@@ -223,6 +247,8 @@ def run_in_curtain(live, keys, page, port: str, tasks: list) -> bool:
     """Run `tasks` concurrently inside an active `curtain(page)`, returning `False` on quit."""
     if not tasks:
         return True
+    with _PROCS_LOCK:
+        _PROCS_STOPPED[0] = False
     lock = threading.Lock()
     slots = [[0.0, False, label, 'COMPILING'] for _key, label, _fn in tasks]
     began = time.monotonic()

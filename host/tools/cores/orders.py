@@ -123,7 +123,8 @@ def grouped(A, B, n, inner, flat=False):
     one run summed in `inner` (as numpy's einsum coalesces contiguous trailing contracted axes);
     else each run along the last summed in `inner`, added to zero in turn over the outer ones."""
     if n == 1 or flat:
-        return summed(A.reshape(*A.shape[:-n], -1), B.reshape(*B.shape[:-n], -1), inner)
+        k = math.prod(A.shape[-n:])
+        return summed(A.reshape(*A.shape[:-n], k), B.reshape(*B.shape[:-n], k), inner)
     acc = np.zeros(A.shape[:-n])
     for idx in itertools.product(*[range(m) for m in A.shape[-n:-1]]):
         at = (Ellipsis,) + idx + (slice(None),)

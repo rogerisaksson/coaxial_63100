@@ -4,9 +4,11 @@ Leaves live 16x Super-RGSS FSAA meshes, 1-dot floor grids, and 1-dot scenery lin
 emitting fine true-color CRT phosphor streaks strictly in vacated Braille cells across all 3D
 aircraft maneuvers, obstacle courses, and articulated robot meshes.
 """
+import contextlib
 import math
 import threading
 from typing import Any
+import weakref
 
 from coaxial.graphics.gpu_lit import _destroy
 from coaxial.graphics.gpu_motion_state import (BLUR_SLICES, MAX_VB_CACHE, MESH_SLICES, _bits_mask,
@@ -17,6 +19,27 @@ from coaxial.graphics.lit import BLEND
 from coaxial.graphics.raster import DOTS_X, DOTS_Y, NOISE
 
 _REEXPORTED = (BLUR_SLICES, MESH_SLICES, mask_vacated, reset_motion, step_motion)
+
+
+def _release_blur(state):
+    """Destroy a `MeshBlur` or `WorldBlur` instance's GPU buffers and textures once, at close() or GC."""
+    with state[0]:
+        if state[1]:
+            return
+        state[1] = True
+        vb_cache = state[4]
+        if vb_cache is not None:
+            for buf, _n in vb_cache.values():
+                _destroy(buf)
+            vb_cache.clear()
+        if state[5] is not None:
+            _destroy(state[5])
+            state[5] = None
+        for old in state[2].values():
+            _destroy(*old)
+        state[2].clear()
+        _destroy(*state[3])
+        state[3] = ()
 
 
 class MeshBlur:
@@ -84,6 +107,8 @@ class MeshBlur:
             primitive={'topology': wgpu.PrimitiveTopology.triangle_list, 'cull_mode': wgpu.CullMode.none},
             fragment={'module': res_mod, 'entry_point': 'fs',
                       'targets': [{'format': wgpu.TextureFormat.rgba8unorm}]})
+        self._state: list = [self._lock, False, self._targets, (self.mesh_u, self.craft_u, self.noise_tex), None, None]
+        self._finalizer = weakref.finalize(self, _release_blur, self._state)
 
     def _targets_for(self, width: int, height: int):
         key = (width, height)
@@ -116,8 +141,8 @@ class MeshBlur:
             dummy_d.create_view(), dummy_c.create_view(), stage_b, bpr)
         return got
 
-    def _res_group_for(self, width, height, acc_v, m_acc_v, c_depth_t, c_col_t, c_depth_v, c_col_v):
-        rg_key = (width, height, id(c_depth_t), id(c_col_t))
+    def _res_group_for(self, width, height, acc_v, m_acc_v, c_depth_t, c_col_t, c_depth_v, c_col_v, gen=0):
+        rg_key = (width, height, id(c_depth_t), id(c_col_t), gen)
         if self._res_cache is not None and self._res_cache[0] == rg_key:
             return self._res_cache[1]
         rg = self.device.create_bind_group(layout=self.res_layout, entries=[
@@ -156,9 +181,10 @@ class MeshBlur:
         last = getattr(lit, '_last_resolved', None) if lit is not None else None
         if last is not None and last[0] == w_px and last[1] == h_px:
             cd_t, cc_t = last[2], last[3]
+            gen = last[6] if len(last) > 6 else 0
             return (cd_t, cc_t, last[4] if len(last) > 4 else cd_t.create_view(),
-                    last[5] if len(last) > 5 else cc_t.create_view(), True)
-        return dummy_d, dummy_c, dummy_dv, dummy_cv, False
+                    last[5] if len(last) > 5 else cc_t.create_view(), gen, True)
+        return dummy_d, dummy_c, dummy_dv, dummy_cv, 0, False
 
     def _encode_mesh(self, enc, clr, m_acc_v, spec):
         import wgpu
@@ -175,14 +201,9 @@ class MeshBlur:
 
     def close(self):
         with self._lock:
-            if self._closed:
-                return
             self._closed = True
             self._res_cache = None
-            for old in self._targets.values():
-                _destroy(*old)
-            self._targets.clear()
-            _destroy(self.mesh_u, self.craft_u, self.noise_tex)
+            self._finalizer()
 
     def render_mesh(self, width: int, height: int, lit, blocked_cells=None, object_only: bool = False,
                     chased: bool = False):
@@ -190,32 +211,36 @@ class MeshBlur:
         import wgpu
         from coaxial.model.blocks import numpy as np
         w_px, h_px = width * DOTS_X, height * DOTS_Y
-        with self._lock:
-            if self._closed:
+        lit_lock = getattr(lit, '_lock', None)
+        with (lit_lock if lit_lock is not None else contextlib.nullcontext()):
+            if lit is not None and getattr(lit, '_state', [True])[0] is None:
                 return []
-            spec = _mesh_spec(lit, w_px, h_px, object_only=object_only, chased=chased)
-            if spec is None:
-                return []
-            _at, _mt, cell_t, dd, dc, acc_v, m_acc_v, cell_v, ddv, dcv, stage_b, bpr = self._targets_for(width, height)
-            cd_t, cc_t, cd_v, cc_v, _ok = self._craft_views(lit, w_px, h_px, dd, dc, ddv, dcv)
-            self._frame_id = (self._frame_id + 1) & 1023
-            self.device.queue.write_buffer(
-                self.craft_u, 0, np.array([0.0, 0.0, 0.0, 0.0, float(self._frame_id), 0.0, 0.0, 1.0], np.float32))
-            rg = self._res_group_for(width, height, acc_v, m_acc_v, cd_t, cc_t, cd_v, cc_v)
-            enc = self.device.create_command_encoder()
-            clr = {'load_op': wgpu.LoadOp.clear, 'store_op': wgpu.StoreOp.store, 'clear_value': (0, 0, 0, 0)}
-            self._encode_mesh(enc, clr, m_acc_v, spec)
-            rp = enc.begin_render_pass(color_attachments=[dict(clr, view=cell_v)])
-            rp.set_pipeline(self.res_pipe)
-            rp.set_bind_group(0, rg)
-            rp.draw(3)
-            rp.end()
-            enc.copy_texture_to_buffer(
-                {'texture': cell_t},
-                {'buffer': stage_b, 'offset': 0, 'bytes_per_row': bpr, 'rows_per_image': height},
-                (width, height, 1))
-            self.device.queue.submit([enc.finish()])
-            return self._finish_read(stage_b, bpr, width, height, blocked_cells)
+            with self._lock:
+                if self._closed or self._state[1]:
+                    return []
+                spec = _mesh_spec(lit, w_px, h_px, object_only=object_only, chased=chased)
+                if spec is None:
+                    return []
+                _at, _mt, cell_t, dd, dc, acc_v, m_acc_v, cell_v, ddv, dcv, stage_b, bpr = self._targets_for(width, height)
+                cd_t, cc_t, cd_v, cc_v, gen, _ok = self._craft_views(lit, w_px, h_px, dd, dc, ddv, dcv)
+                self._frame_id = (self._frame_id + 1) & 1023
+                self.device.queue.write_buffer(
+                    self.craft_u, 0, np.array([0.0, 0.0, 0.0, 0.0, float(self._frame_id), 0.0, 0.0, 1.0], np.float32))
+                rg = self._res_group_for(width, height, acc_v, m_acc_v, cd_t, cc_t, cd_v, cc_v, gen)
+                enc = self.device.create_command_encoder()
+                clr = {'load_op': wgpu.LoadOp.clear, 'store_op': wgpu.StoreOp.store, 'clear_value': (0, 0, 0, 0)}
+                self._encode_mesh(enc, clr, m_acc_v, spec)
+                rp = enc.begin_render_pass(color_attachments=[dict(clr, view=cell_v)])
+                rp.set_pipeline(self.res_pipe)
+                rp.set_bind_group(0, rg)
+                rp.draw(3)
+                rp.end()
+                enc.copy_texture_to_buffer(
+                    {'texture': cell_t},
+                    {'buffer': stage_b, 'offset': 0, 'bytes_per_row': bpr, 'rows_per_image': height},
+                    (width, height, 1))
+                self.device.queue.submit([enc.finish()])
+                return self._finish_read(stage_b, bpr, width, height, blocked_cells)
 
 
 class WorldBlur(MeshBlur):
@@ -227,6 +252,8 @@ class WorldBlur(MeshBlur):
         self._vb_cache: dict = {}
         u_use = wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST
         self.uniform = device.create_buffer(size=176, usage=u_use)
+        self._state[4] = self._vb_cache
+        self._state[5] = self.uniform
         self.u_group = device.create_bind_group(layout=self._u_lay, entries=[{
             'binding': 0, 'resource': {'buffer': self.uniform, 'offset': 0, 'size': 176}}])
         acc_mod = device.create_shader_module(code=WORLD_ACCUM_WGSL)
@@ -257,14 +284,7 @@ class WorldBlur(MeshBlur):
         return entry
 
     def close(self):
-        with self._lock:
-            if self._closed:
-                return
-            for buf, _n in self._vb_cache.values():
-                _destroy(buf)
-            self._vb_cache.clear()
-            _destroy(self.uniform)
-            super().close()
+        super().close()
 
     def render(self, m, centre, m_prev, centre_prev, cam, width: int, height: int,
                gate=None, line_=False, field=None, shutter: float = 0.0,
@@ -281,77 +301,85 @@ class WorldBlur(MeshBlur):
         has_vel = v_len >= 1.8 and lit is not None
         w_px, h_px = width * DOTS_X, height * DOTS_Y
         field = grounds if field is None else field
-        with self._lock:
-            if self._closed:
+        lit_lock = getattr(lit, '_lock', None)
+        with (lit_lock if lit_lock is not None else contextlib.nullcontext()):
+            if lit is not None and getattr(lit, '_state', [True])[0] is None:
                 return []
-            spec = _mesh_spec(lit, w_px, h_px, chased=gate is not None) if (mesh_blur and lit is not None) else None
-            has_mesh = spec is not None
-            if has_mesh:
-                has_vel = False
-            if not has_world and not has_vel and not has_mesh:
-                return []
-            _at, _mt, cell_t, dd, dc, acc_v, m_acc_v, cell_v, ddv, dcv, stage_b, bpr = self._targets_for(width, height)
-            cd_t, cc_t, cd_v, cc_v, has_res = self._craft_views(lit, w_px, h_px, dd, dc, ddv, dcv)
-            if has_vel and not has_res:
-                has_vel = False
-            if not has_world and not has_vel and not has_mesh:
-                return []
-            vbuf, vcount, temp_vb = None, 0, False
-            if has_world:
-                vbuf, vcount = self._vb_for(gate, line_, field)
-                temp_vb = (vbuf, vcount) not in self._vb_cache.values()
-            try:
+            with self._lock:
+                if self._closed or self._state[1]:
+                    return []
+                spec = _mesh_spec(lit, w_px, h_px, chased=gate is not None) if (mesh_blur and lit is not None) else None
+                has_mesh = spec is not None
+                if has_mesh:
+                    has_vel = False
+                if not has_world and not has_vel and not has_mesh:
+                    return []
+                _at, _mt, cell_t, dd, dc, acc_v, m_acc_v, cell_v, ddv, dcv, stage_b, bpr = self._targets_for(width, height)
+                cd_t, cc_t, cd_v, cc_v, gen, has_res = self._craft_views(lit, w_px, h_px, dd, dc, ddv, dcv)
+                if has_vel and not has_res:
+                    has_vel = False
+                if not has_world and not has_vel and not has_mesh:
+                    return []
+                vbuf, vcount, temp_vb = None, 0, False
                 if has_world:
-                    u_data = np.concatenate([
-                        _pad3x4(m), _pad3x4(m_prev), list(centre) + [0.0], list(centre_prev) + [0.0],
-                        [cam['cx'], cam['cy'], cam['scale'], cam.get('aspect', 0.5)],
-                        [cam['distance'], cam['width'], cam['height'], max(0.0, float(shutter))],
-                        [scenery.NEAR_M, scenery.FAR_SIZE, scenery.FAR_INK, float(BLUR_SLICES)],
-                    ]).astype(np.float32)
-                    self.device.queue.write_buffer(self.uniform, 0, u_data)
-                self._frame_id = (self._frame_id + 1) & 1023
-                c_gain = min(1.0, max(0.0, (v_len - 1.4) / 7.6)) ** 0.90 if has_vel else 0.0
-                w_gain = min(1.0, max(0.0, float(shutter) / 1.15)) ** 0.80 if has_world else 0.0
-                self.device.queue.write_buffer(
-                    self.craft_u, 0,
-                    np.array([vx_px, vy_px, 1.0 if has_vel else 0.0, 1.0 if has_world else 0.0,
-                              float(self._frame_id), c_gain, w_gain, 1.0 if has_mesh else 0.0], np.float32))
-                rg = self._res_group_for(width, height, acc_v, m_acc_v, cd_t, cc_t, cd_v, cc_v)
-                enc = self.device.create_command_encoder()
-                clr = {'load_op': wgpu.LoadOp.clear, 'store_op': wgpu.StoreOp.store, 'clear_value': (0, 0, 0, 0)}
-                if has_world and vbuf is not None:
-                    rp1 = enc.begin_render_pass(color_attachments=[dict(clr, view=acc_v)])
-                    rp1.set_pipeline(self.acc_pipe)
-                    rp1.set_bind_group(0, self.u_group)
-                    rp1.set_vertex_buffer(0, vbuf)
-                    rp1.draw(vcount, BLUR_SLICES)
-                    rp1.end()
-                if has_mesh and spec is not None:
-                    self._encode_mesh(enc, clr, m_acc_v, spec)
-                rp2 = enc.begin_render_pass(color_attachments=[dict(clr, view=cell_v)])
-                rp2.set_pipeline(self.res_pipe)
-                rp2.set_bind_group(0, rg)
-                rp2.draw(3)
-                rp2.end()
-                enc.copy_texture_to_buffer(
-                    {'texture': cell_t},
-                    {'buffer': stage_b, 'offset': 0, 'bytes_per_row': bpr, 'rows_per_image': height},
-                    (width, height, 1))
-                self.device.queue.submit([enc.finish()])
-                return self._finish_read(stage_b, bpr, width, height, blocked_cells, blocked_mesh)
-            finally:
-                if temp_vb and vbuf is not None:
-                    _destroy(vbuf)
+                    vbuf, vcount = self._vb_for(gate, line_, field)
+                    temp_vb = (vbuf, vcount) not in self._vb_cache.values()
+                try:
+                    if has_world:
+                        u_data = np.concatenate([
+                            _pad3x4(m), _pad3x4(m_prev), list(centre) + [0.0], list(centre_prev) + [0.0],
+                            [cam['cx'], cam['cy'], cam['scale'], cam.get('aspect', 0.5)],
+                            [cam['distance'], cam['width'], cam['height'], max(0.0, float(shutter))],
+                            [scenery.NEAR_M, scenery.FAR_SIZE, scenery.FAR_INK, float(BLUR_SLICES)],
+                        ]).astype(np.float32)
+                        self.device.queue.write_buffer(self.uniform, 0, u_data)
+                    self._frame_id = (self._frame_id + 1) & 1023
+                    c_gain = min(1.0, max(0.0, (v_len - 1.4) / 7.6)) ** 0.90 if has_vel else 0.0
+                    w_gain = min(1.0, max(0.0, float(shutter) / 1.15)) ** 0.80 if has_world else 0.0
+                    self.device.queue.write_buffer(
+                        self.craft_u, 0,
+                        np.array([vx_px, vy_px, 1.0 if has_vel else 0.0, 1.0 if has_world else 0.0,
+                                  float(self._frame_id), c_gain, w_gain, 1.0 if has_mesh else 0.0], np.float32))
+                    rg = self._res_group_for(width, height, acc_v, m_acc_v, cd_t, cc_t, cd_v, cc_v, gen)
+                    enc = self.device.create_command_encoder()
+                    clr = {'load_op': wgpu.LoadOp.clear, 'store_op': wgpu.StoreOp.store, 'clear_value': (0, 0, 0, 0)}
+                    if has_world and vbuf is not None:
+                        rp1 = enc.begin_render_pass(color_attachments=[dict(clr, view=acc_v)])
+                        rp1.set_pipeline(self.acc_pipe)
+                        rp1.set_bind_group(0, self.u_group)
+                        rp1.set_vertex_buffer(0, vbuf)
+                        rp1.draw(vcount, BLUR_SLICES)
+                        rp1.end()
+                    if has_mesh and spec is not None:
+                        self._encode_mesh(enc, clr, m_acc_v, spec)
+                    rp2 = enc.begin_render_pass(color_attachments=[dict(clr, view=cell_v)])
+                    rp2.set_pipeline(self.res_pipe)
+                    rp2.set_bind_group(0, rg)
+                    rp2.draw(3)
+                    rp2.end()
+                    enc.copy_texture_to_buffer(
+                        {'texture': cell_t},
+                        {'buffer': stage_b, 'offset': 0, 'bytes_per_row': bpr, 'rows_per_image': height},
+                        (width, height, 1))
+                    self.device.queue.submit([enc.finish()])
+                    return self._finish_read(stage_b, bpr, width, height, blocked_cells, blocked_mesh)
+                finally:
+                    if temp_vb and vbuf is not None:
+                        _destroy(vbuf)
 
 
 def mesh_blur_for(lit):
     """Lazily attach a shared `MeshBlur` pipeline to `lit` (`gpu.LitRaster`), or return None on CPU."""
     if lit is None or not hasattr(lit, 'device'):
         return None
-    mb = getattr(lit, '_world_blur', None) or getattr(lit, '_mesh_blur', None)
-    if mb is None:
-        mb = lit.attach(MeshBlur(lit.device))
-        lit._mesh_blur = mb
+    lit_lock = getattr(lit, '_lock', None)
+    with (lit_lock if lit_lock is not None else contextlib.nullcontext()):
+        if getattr(lit, '_state', [True])[0] is None:
+            return None
+        mb = getattr(lit, '_world_blur', None) or getattr(lit, '_mesh_blur', None)
+        if mb is None:
+            mb = lit.attach(MeshBlur(lit.device))
+            lit._mesh_blur = mb
     track_raster(lit)
     return mb
 
@@ -360,10 +388,20 @@ def world_blur_for(lit):
     """Lazily attach a shared `WorldBlur` pipeline to `lit` (`gpu.LitRaster`), or return None on CPU."""
     if lit is None or not hasattr(lit, 'device'):
         return None
-    wb = getattr(lit, '_world_blur', None)
-    if wb is None:
-        wb = lit.attach(WorldBlur(lit.device))
-        lit._world_blur = wb
+    lit_lock = getattr(lit, '_lock', None)
+    with (lit_lock if lit_lock is not None else contextlib.nullcontext()):
+        if getattr(lit, '_state', [True])[0] is None:
+            return None
+        wb = getattr(lit, '_world_blur', None)
+        if wb is None:
+            old_mb = getattr(lit, '_mesh_blur', None)
+            wb = lit.attach(WorldBlur(lit.device))
+            lit._world_blur = wb
+            if old_mb is not None:
+                if hasattr(lit, 'detach'):
+                    lit.detach(old_mb)
+                lit._mesh_blur = None
+                old_mb.close()
     track_raster(lit)
     return wb
 
