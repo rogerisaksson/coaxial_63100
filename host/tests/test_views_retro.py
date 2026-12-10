@@ -282,7 +282,7 @@ def test_docked_foc_panel_and_braille_o_radar(report):
     next_dots = sum(bin(cp - 0x2800).count('1') for cp, pk in rad_q.values()
                     if pk == next_pk and 0x2801 <= cp <= 0x28FF)
     report.check('radar adapts range between grounds and airfield and draws hollow Braille O gate rings',
-                 18.0 <= r_quad <= 24.0 and 62.0 <= r_aero <= 86.0 and r_aero > 2.5 * r_quad
+                 18.0 <= r_quad <= 24.0 and 50.0 <= r_aero <= 70.0 and r_aero > 2.5 * r_quad
                  and ('RADAR %.0fM' % r_quad) in q_txt and ('RADAR %.0fM' % r_aero) in a_txt
                  and next_dots >= 6,
                  f'r_quad={r_quad:.1f} r_aero={r_aero:.1f} next_dots={next_dots}')

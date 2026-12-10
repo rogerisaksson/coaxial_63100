@@ -318,8 +318,14 @@ def test_aerobat_gusty_landings(report):
 
 def test_aerobat_page_in_wind(report):
     """The aerobat's live two-board page flies calm, gusty and turbulent air with zero strikes."""
-    from aero_kit import check_aerobat_page_in_wind
+    from aerobat_kit import check_aerobat_page_in_wind
     check_aerobat_page_in_wind(report)
+
+
+def test_aerobat_torque_roll_and_course(report):
+    """Torque-roll holds the tail fin steady still and in wind; tightened course pushes 3.2+ g cleanly."""
+    from aerobat_kit import check_aerobat_torque_roll_and_course
+    check_aerobat_torque_roll_and_course(report)
 
 
 ROSTER = (
@@ -328,6 +334,7 @@ ROSTER = (
     test_aerobat_speed_bank,
     test_aerobat_gusty_landings,
     test_aerobat_page_in_wind,
+    test_aerobat_torque_roll_and_course,
     test_every_craft_flies_as_built,
     test_aeroblocks_static_scaling,
     test_so3_observer_and_inverted_abort,

@@ -395,30 +395,3 @@ def check_rotary_lqr_hold(report):
                      {k: round(v, 3) for k, v in over.items()},
                      {k: round(v, 3) for k, v in gust_pos.items()},
                      {k: round(v, 3) for k, v in gust_h.items()}))
-
-
-def check_aerobat_page_in_wind(report):
-    """The aerobat's live two-board page flies its opening and course in calm, gusty and turbulent air with no strike."""
-    from coaxial import Coaxial63100, SIMULATED
-    from machine.aircraft import aerobat, aerobatics, aerokin, airfield, weather
-    from terminal.views.aerobat import flight as af
-    rows = []
-    for kind, seed in (('calm', 1), ('gusty', 3), ('turbulent', 1)):
-        rotors = [af.arm(Coaxial63100(execution_mode=SIMULATED).open()) for _ in range(2)]
-        try:
-            sky, route, law, fl = aerobat.Sky(airfield.solids()), aerobatics.routine(af.CARD), aerokin.fresh(), af.fresh()
-            fl['air'] = weather.air(seed, kind=kind)
-            clock, seen = 0.0, set()
-            for _ in range(int(75.0 / 0.02)):
-                for clock, _fr in af.passed(rotors, sky, route, law, fl, clock, 0.02):
-                    seen.add(fl['stage'])
-                if fl['crashes'] > 0:
-                    break
-            rows.append((kind, seed, fl['crashes'], 'prop-hang' in seen and 'knife pass' in seen))
-        finally:
-            for r in rotors:
-                r['rig'].board.drive.off()
-                r['rig'].gates.off()
-                r['rig'].close()
-    report.check('aerobat live two-board page flies calm, gusty and turbulent winds with zero strikes',
-                 all(c == 0 and ok for _k, _s, c, ok in rows), str(rows))

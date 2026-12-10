@@ -309,3 +309,17 @@ up at rest).
   across `still`, `calm`/`constant`/`changing`/`gusty`/`turbulent` (seeds 1/3/7,
   220-240 s) and six 400 s tours (seeds 1..6; `test_aerobat` 14/14 including
   `test_aerobat_page_in_wind`, retiring `todo/flight.md` aerobat-in-wind).
+- Torque-roll tail-fin pinning and peak-envelope obstacle course (`design.py`,
+  `so3_pack.py`, `aerobat/{airframe,observer,step_obs,law,step}.py`,
+  `flights/aerobat.lisp`, `airfield.py`): 4-angle roll quadrature
+  (`spin_lift_eff`), center-of-percussion cyclic feedforward
+  `g / (g + TAIL_PIN_M * (2 w)^2)`, softened spin LQR (`0.80 / 0.50`),
+  latched gust altitude margin (`M_TR_MARG`), unlocked yaw-rate cap (`lean_top`
+  vs `align_top`), `220 deg/s` `torque_roll` and 7.5 s settled `prop-hang` cut
+  tail-fin excursion from 9.6 to 0.8 cm still (0.1 deg tilt), from 15.4 cm /
+  7.9 deg to 4.1 cm / 1.7 deg in 4 m/s wind, and turbulent vertical bob from
+  13.0 to 4.2 cm; tightening `airfield.py` to 447 m at 19.0 m/s (+2.0 m/s
+  knife, 11 m turns, 50 deg / 12 m slalom, 4.4 / 4.6x2.7 / 5.6 / 2.85x4.4 m
+  gates, 9.5 m/s vertical pace, 60 m/s^2 lean) cuts still laps from 27.1 /
+  31.9 s to 21.2 / 23.4 s at 20.6 m/s and 3.60 g with 0/22 live-page strikes
+  and 0/24 gusty/turbulent gate misses (`test_aerobat` 16/16).

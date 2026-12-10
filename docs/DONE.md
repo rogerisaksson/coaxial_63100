@@ -228,3 +228,25 @@ the two hundred and fifty before these: [DONE_1-50](DONE_1-50.md),
     `test_metacompiler_solver` 32/32, `test_quad` 26/26, `test_quad_course`
     21/21, `test_quad_streams` 55/55, `test_platform` 55/55, `test_structure`
     3 713/3 713).
+13. Aerobat torque-roll tail-fin stabilization and peak-envelope obstacle
+    course (`machine/aircraft/design.py`, `machine/aircraft/so3_pack.py`,
+    `machine/aircraft/airfield.py`,
+    `machine/aircraft/aerobat/{__init__,airframe,observer,step_obs,law,step}.py`,
+    `lisp/aircraft/flights/aerobat.lisp`, `tests/aerobat_kit.py`,
+    `tests/aero_kit.py`, `tests/test_aerobat.py`, `docs/findings/aerobat.md`):
+    pinned the aerobat's tail fin during hover `torque-roll` via 4-angle roll
+    quadrature, center-of-percussion cyclic feedforward (`TAIL_PIN_M`),
+    softened hover-spin horizontal LQR (`spin_kp_share = 0.80`,
+    `spin_kd_share = 0.50`), latched gust altitude margin (`M_TR_MARG`),
+    unlocked yaw-rate ceiling (`lean_top`), 220 deg/s `torque_roll` and 7.5 s
+    settled `prop-hang`, reducing tail-fin excursion from 9.6 to 0.8 cm still
+    (0.1 deg tilt), 15.4 cm / 7.9 deg to 4.1 cm / 1.7 deg in 4 m/s wind, and
+    turbulent vertical bob from 13.0 to 4.2 cm with bit-exact Python/NumPy/C
+    parity (`0.00e+00`); tightened the airfield obstacle course from 519 to
+    447 m (19.0 m/s cruise, +2.0 m/s knife, 11 m turns, 50 deg / 12 m high-G
+    slalom, 0.9 m limbo, 8.5 m hoop, 4.4 / 4.6x2.7 / 5.6 / 2.85x4.4 m gates,
+    9.5 m/s vertical pace, 60 m/s^2 lean), dropping still laps from 27.1 /
+    31.9 s to 21.2 / 23.4 s at 20.6 m/s and 3.60 g with 0/22 live-page strikes
+    and 0/24 gusty/turbulent misses (`test_aerobat` 16/16, `test_compiled` 3/3,
+    `test_helicopter` 22/22, `test_platform` 55/55, `test_structure`
+    3 725/3 725).
