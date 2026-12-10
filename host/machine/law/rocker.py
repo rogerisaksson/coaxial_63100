@@ -1,6 +1,7 @@
 """How a sole rolls: the robot's rock pitches it, a knee folds before its swing, a standing heel rises.
 
     tip, tipping, tipped = rocker.rocks(rock, rate, acc)    # each sole's pitch as the robot's rock has it
+    damped = rocker.settles(kp, kd)                         # a swinging sole's pitch's damping, its landing's
     fold, short = rocker.folds(off, loads, bent)            # a knee's fold before its swing, rad and m
     rocked, flatten, pin, round, reach = rocker.heels(sole, hips, floor, long, short, off, tip, stance, stepping, was, dt, ground)
     level = rocker.pitched(ground)                          # the floor's pitch as the robot's soles take it
@@ -26,6 +27,15 @@ def rocks(rock, rate, acc):
     behind the robot, its toes up ahead (`rock` the robot's rock's reference, `rate`, `acc` its own)."""
     heel = ROCK_RAD * (1.0 + HEEL_UP * np.sign(LIMBS * rock))
     return heel * LIMBS * rock, heel * LIMBS * rate, heel * LIMBS * acc
+
+
+def settles(kp, kd):
+    """A swinging sole's pitch's damping, 1/s: its rock's own (`kd`), no less over the root of its stiffness (`kp`)
+    than the swing's place's spring is damped near its landing (`stride.goes`: 6 over the time left squared, damped
+    4 over it - 4/sqrt(6) of the root). On 101's `damping global 65` alone (0.49 of critical) a swinging sole came
+    down turning 1.27 rad/s, landed at up to 4.4 of the robot's weight, both soles down 34 ms, and the robot tipped
+    past 8 deg in 7 of 13 laid turnings; its rock damped as at rest, 0.51 rad/s, 2.0 and 80 ms, in none."""
+    return np.maximum(kd, 4.0 / np.sqrt(6.0) * np.sqrt(kp))
 
 
 def folds(off, loads, bent):
