@@ -40,7 +40,7 @@ from rich.theme import Theme
 
 from coaxial.comm import broker
 from machine.process import placed
-from terminal.ui import bindings
+from terminal.ui import bindings, crt_fx, phosphor
 from terminal.ui.chrome import Chrome, Crt, clock, hud_pack
 from terminal.ui.marquee import Marquee
 from terminal.ui.sto import chip as sto_chip
@@ -384,9 +384,11 @@ def viewport(title, art, corner='', page=None, now=None):
     drawing = art if isinstance(art, Marquee) else Marquee(art, centred=True)
     if not drawing.plain and isinstance(art, str):
         drawing = Align(Marquee(art), align='center', vertical='middle')
+    t_now = time.monotonic() if now is None else now
+    border = crt_fx.frame_style('frame', t_now, phosphor.profile())
     return Panel(Corner(drawing, corner) if page is None else Chrome(drawing, page, corner=corner, now=now),
                  title=Text(' %s ' % title, style='name'),
-                 title_align='left', box=box.HEAVY, border_style='frame',
+                 title_align='left', box=box.HEAVY, border_style=border,
                  padding=(0, 1), expand=True)
 
 

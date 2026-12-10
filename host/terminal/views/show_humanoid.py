@@ -24,7 +24,7 @@ from terminal.views.humanoid_column import RAD_S, actual, boxes, telemetry_core
 from terminal.views.humanoid_keys import CHARGE_MAX_N, PAD, charging, clicked, frame, heard, left, pad, rows_of
 from terminal.views.playback import Playback
 from terminal.views.scanner import VisionScanner, docked_vision
-from terminal.ui import bindings, recorder, screen as _screen
+from terminal.ui import bindings, crt_fx, recorder, screen as _screen
 from terminal.ui.ahead import Ahead
 from terminal.ui.marquee import Marquee
 from terminal.ui.screen import PORT, FPS_CAP, closing, run_view, say
@@ -322,6 +322,9 @@ def main(argv=None):
         # Drawn ahead: this frame shows the state its drawing was asked at, its boxes too - built where the column
         # shows them (Tab): hidden, the rail stands in its place and they were a quarter of the page's own work.
         art, shown = _draw_viewport(state, now, w_vp, h_vp, terminal)
+        _b, _th, _st, tag = telemetry_core(shown)
+        crt_fx.set_stress(0.95 if tag == 'CRITICAL' else (0.55 if tag == 'ALERT' else 0.0),
+                          alarm=tag == 'CRITICAL')
         column = boxes(state, shown, name) if bindings.UX['column'] else []
         return frame_of(board_view, state['origin'], TITLE, art, column, PAD,
                         under=chat_box(state, w_vp) if below else None, under_rows=below,

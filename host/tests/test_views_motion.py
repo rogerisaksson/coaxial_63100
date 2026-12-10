@@ -221,8 +221,136 @@ def test_obstacle_course_roll_side_pitch_motion_blur(report):
                  ok, f'{got} zoom_dots={zoom_dots}')
 
 
+def test_crt_optics_degauss_halation_and_reactive_chrome(report):
+    """Degauss coil wave, 1-cell phosphor halation, RGB jolt fringe, and telemetry-reactive chrome."""
+    import io
+    import re
+    from rich.cells import cell_len
+    from rich.color import Color
+    from rich.console import Console
+    from rich.segment import Segment
+    from rich.style import Style
+    from rich.text import Text
+    from terminal.ui import chrome, crt_fx, phosphor, stage
+
+    try:
+        phosphor.reset_transient()
+        phosphor.set_profile('spinner')
+        phosphor.cycle_profile()
+        u_now, env_now = crt_fx.degauss_level()
+        _u_end, env_end = crt_fx.degauss_level(crt_fx._FX['degauss_t'] + crt_fx.DEGAUSS_S + 0.05)
+        report.check('Ctrl+P / cycle_profile triggers a decaying magnetic de-gauss wave',
+                     0.0 <= u_now < 1.0 and env_now > 0.2 and env_end == 0.0,
+                     f'u={u_now:.3f} env={env_now:.3f} end={env_end:.3f}')
+
+        bad = []
+        w, h = 80, 22
+        for prof in phosphor.PROFILES:
+            phosphor.reset_transient()
+            phosphor.set_profile(prof)
+            t0 = 100.0
+            crt_fx.trigger_degauss(t0)
+            phosphor.jolt(0.9, 'BUS/TRIP: TEST', alarm=True, now=t0)
+            crt_fx.set_stress(0.9, alarm=True, now=t0)
+            was = chrome.time.monotonic
+            chrome.time.monotonic = lambda: t0 + 0.08
+            try:
+                buf = io.StringIO()
+                con = Console(file=buf, force_terminal=True, width=w, height=h,
+                              color_system='truecolor', legacy_windows=False, theme=stage.THEME)
+                body = Text.assemble(('  \u28ff\u28ff\u28ff\u28ff\u28ff\u28ff  ', Style(color=Color.from_rgb(245, 220, 120))),
+                                     ('\u6f22\u5b57', Style(color=Color.from_rgb(240, 240, 240))))
+                con.print(chrome.Crt(chrome.Chrome(body, 'QUAD ACRO FLYING', now=t0 + 0.08)), end='')
+            finally:
+                chrome.time.monotonic = was
+            plain = re.sub(r'\x1b\[[0-9;]*m', '', buf.getvalue()).splitlines()
+            if len(plain) != h or {cell_len(ln) for ln in plain} != {w}:
+                bad.append((prof, len(plain), sorted({cell_len(ln) for ln in plain})))
+        report.check('degauss, halation, jolt fringe, and wide glyphs keep exact row width across all profiles',
+                     not bad, str(bad))
+
+        hot = Style(color=Color.from_rgb(250, 230, 180))
+        rows = [chrome._Row([Segment(' ' * 24)]) for _ in range(4)]
+        rows[1] = chrome._Row([Segment('   ', None), Segment('\u28ff\u28ff', hot), Segment(' ' * 19, None)])
+        stride = 26
+        free = bytearray([1] * (stride * 6))
+        free[2 * stride + 4] = 0
+        free[2 * stride + 5] = 0
+        placed = crt_fx.apply_halation(rows, free, stride, 'spinner')
+        left_ok = 2 in rows[1].put and rows[1].put[2][0] == chr(0x2800 + crt_fx.HUG_LEFT_DOT)
+        right_ok = 5 in rows[1].put and rows[1].put[5][0] == chr(0x2800 + crt_fx.HUG_RIGHT_DOT)
+        report.check('apply_halation bleeds dim edge-hugging dots strictly into blank neighbors',
+                     placed == 2 and left_ok and right_ok and 3 not in rows[1].put and 4 not in rows[1].put,
+                     f'placed={placed} keys={sorted(rows[1].put)}')
+
+        crt_fx.reset_fx()
+        base_f = Style(color=Color.from_rgb(0, 95, 95))
+        calm_f = crt_fx.frame_style(base_f, 50.0, 'spinner')
+        crt_fx.set_stress(0.85, alarm=False, now=50.0)
+        wep_f = crt_fx.frame_style(base_f, 50.05, 'spinner')
+        crt_fx.set_stress(1.0, alarm=True, now=50.0)
+        al_f = crt_fx.frame_style(base_f, 50.05, 'spinner')
+        hb_idle = crt_fx.heartbeat(50.0, False, False, phosphor.palette('spinner'))
+        hb_al = crt_fx.heartbeat(50.0, True, True, phosphor.palette('spinner'))
+        report.check('reactive chrome preserves base style at rest and warms border/heartbeat under stress',
+                     calm_f is base_f and wep_f != base_f and al_f != wep_f and hb_idle[0] == '\u25c7'
+                     and hb_al[0] in ('\u25c8', '\u25c7'),
+                     f'calm={calm_f is base_f} wep={wep_f} al={al_f} hb={(hb_idle[0], hb_al[0])}')
+    finally:
+        phosphor.reset_transient()
+        phosphor.set_profile('spinner')
+
+
+def test_avionics_compass_fpm_and_ground_wash(report):
+    """Sliding heading compass tape, gate bearing caret, course FPM/bank HUD, and low-hover wash."""
+    import math
+    from coaxial.graphics import engine, reticle, shapes
+    from machine.aircraft import grounds
+
+    gx, gy, gz, heading = grounds.GATES[2][:4]
+    rad = math.radians(heading)
+    fx, fz = math.sin(rad), math.cos(rad)
+    at = (gx - 6.0 * fx, 0.55, gz - 6.0 * fz)
+    cam_yaw = (math.degrees(math.atan2(fx, fz)) + 180.0) % 360.0
+    m = shapes.view(cam_yaw, 10.0)
+    m_back = shapes.view((cam_yaw + 150.0) % 360.0, 10.0)
+    centre = (at[0] + 1.5 * fx, at[1], at[2] + 1.5 * fz)
+    fine = engine.fine(engine.camera(96, 32, 3.5, distance=14.0, zoom=1.0))
+
+    tape_fwd = reticle.compass_tape(at, m, 96, 32, gate=2, field=grounds)
+    tape_back = reticle.compass_tape(at, m_back, 96, 32, gate=2, field=grounds)
+    row1_fwd = ''.join(chr(cp) for (r, _c), (cp, _k) in sorted(tape_fwd.items()) if r == 1)
+    row1_back = ''.join(chr(cp) for (r, _c), (cp, _k) in sorted(tape_back.items()) if r == 1)
+    blocked = {(0, c) for c in range(96)}
+    tape_yield = reticle.compass_tape(at, m, 96, 32, gate=2, field=grounds, taken=blocked)
+    report.check('compass_tape draws sliding scale, gate caret/clamp, and yields to taken cells',
+                 bool(tape_fwd) and any(ch in row1_fwd for ch in ('\u25be', '\u25c6'))
+                 and any(ch in row1_back for ch in ('\u25c2', '\u25b8')) and not tape_yield,
+                 f'fwd={row1_fwd!r} back={row1_back!r} yield={len(tape_yield)}')
+
+    pose_fast = {'at': at, 'vel': (9.0 * fx, 0.3, 9.0 * fz), 'turn': shapes.turn_about('z', 22.0)}
+    pose_slow = {'at': at, 'vel': (0.5 * fx, 0.0, 0.5 * fz), 'turn': shapes.turn_about('z', 0.0)}
+    hud_fast = reticle.flight_hud(pose_fast, m, fine, centre, gate=2)
+    hud_slow = reticle.flight_hud(pose_slow, m, fine, centre, gate=2)
+    hud_off = reticle.flight_hud(pose_fast, m, fine, centre, gate=None)
+    report.check('flight_hud renders FPM and bank ticks at course speed and stays silent slow/off-course',
+                 len(hud_fast) == 2 and not hud_slow and not hud_off,
+                 f'fast={len(hud_fast)} slow={len(hud_slow)} off={len(hud_off)}')
+
+    g_low0 = reticle.ground_effect(at, m, fine, centre, clock=0.10)
+    g_low1 = reticle.ground_effect(at, m, fine, centre, clock=0.35)
+    g_mid = reticle.ground_effect((at[0], 2.5, at[2]), m, fine, (centre[0], 2.5, centre[2]), clock=0.10)
+    g_hi = reticle.ground_effect((at[0], 6.0, at[2]), m, fine, (centre[0], 6.0, centre[2]), clock=0.10)
+    wash_moves = len(g_low0) >= 2 and len(g_low1) >= 2 and (g_low0[1][0] != g_low1[1][0]).any()
+    report.check('ground_effect draws contact shadow + expanding low-hover wash and fades with altitude',
+                 len(g_low0) >= 2 and wash_moves and len(g_mid) == 1 and not g_hi,
+                 f'low={len(g_low0)} moves={wash_moves} mid={len(g_mid)} hi={len(g_hi)}')
+
+
 ROSTER = (test_global_3d_per_vertex_motion_blur, test_ux_motion_blur_hard_accel_safety,
-          test_obstacle_course_roll_side_pitch_motion_blur)
+          test_obstacle_course_roll_side_pitch_motion_blur,
+          test_crt_optics_degauss_halation_and_reactive_chrome,
+          test_avionics_compass_fpm_and_ground_wash)
 
 
 def main(argv=None):

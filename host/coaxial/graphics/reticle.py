@@ -1,8 +1,9 @@
-"""Nostromo 3D overlays: drop-line, wind streaks, horizon haze, and gate reticle.
+"""Nostromo 3D overlays: drop-line, wind, horizon haze, avionics HUD, and ground wash.
 
 Each helper returns `(props, overlay)` compatible with `coaxial.graphics.lit.braille`, drawing
-strictly behind foreground meshes (horizon haze, wind filaments, floor drop-line) or as compact
-tactical HUD brackets and altitude/range tags that yield to any docked gimbal inset.
+strictly behind foreground meshes (horizon haze, ground contact footprint, rotor downwash ripples,
+wind filaments) or as compact tactical HUD elements (drop-line, gate brackets, sliding heading
+compass, course flight-path marker) that yield cleanly to any docked gimbal inset.
 """
 import math
 
@@ -19,7 +20,26 @@ DROP_CREST_INK = (198, 132, 32)
 DROP_TAG_INK = (146, 110, 44)
 WIND_INK = (68, 152, 174)
 HORIZON_INK = (26, 62, 70)
+HORIZON_MIST_INK = (16, 40, 48)
 RETICLE_INK = (240, 206, 82)
+#: Sliding top-edge compass tape inks and geometry (width in cells, deg/cell, minimum viewport).
+COMPASS_INK = (46, 118, 128)
+COMPASS_CARD_INK = (88, 176, 188)
+COMPASS_LUBBER_INK = (196, 152, 54)
+COMPASS_SPAN, COMPASS_DEG_CELL, COMPASS_MIN_W, COMPASS_MIN_H = 29, 3.0, 56, 14
+#: Course Flight-Path Marker (FPM) and outer bank-reference chevron inks and thresholds.
+FPM_INK = (76, 178, 192)
+BANK_INK = (54, 128, 142)
+FPM_MIN_SPD, FPM_LEAD_M = 2.2, 6.0
+#: Altitude-coupled ground contact footprint and low-hover rotor downwash ripple constants.
+SHADOW_TOP_M = 4.5
+SHADOW_INK = (34, 78, 86)
+WASH_LO_M, WASH_TOP_M, WASH_HZ = 0.06, 1.45, 1.45
+WASH_R0, WASH_R1 = 0.24, 1.15
+WASH_INK = (94, 174, 192)
+RING_N = 16
+_CARDINALS = {0: 'N', 90: 'E', 180: 'S', 270: 'W'}
+_RING_UNIT = tuple((math.cos(k * math.tau / RING_N), math.sin(k * math.tau / RING_N)) for k in range(RING_N))
 
 #: Deterministic 3D airflow/speed seed points in [0, 1)^3 (golden-ratio Halton sequence, 36 particles).
 _SEEDS = tuple(
@@ -160,7 +180,7 @@ def wind_streaks(wind, clock, centre, reach, m, cam, vel=None, course=False):
 
 
 def horizon_band(m, cam):
-    """Whisper-thin dotted atmospheric horizon shimmer across the far horizon behind the scene."""
+    """Multi-tier dotted atmospheric horizon shimmer across the far horizon behind the scene."""
     from coaxial.model.blocks import numpy as np
     # Camera forward direction in world xz is -row 2 of view matrix `m` (`tz < 0` in front).
     fx, fz = -float(m[6]), -float(m[8])
@@ -190,7 +210,186 @@ def horizon_band(m, cam):
     ok2 = (hy2 >= 0) & (hy2 < h_px)
     if ok2.any():
         dots[hy2[ok2], xs2[ok2]] = True
-    return [(dots, HORIZON_INK)]
+    # Soft wet-neon lower/upper horizon haze band fading distant scenery into the sky line.
+    mist = np.zeros((h_px, w_px), bool)
+    for start, step, dy in ((2, 5, 2), (4, 9, -4)):
+        xm = np.arange(start, w_px, step)
+        hm = np.rint(sy[0] + slope * (xm - sx[0])).astype(int) + dy
+        okm = (hm >= 0) & (hm < h_px)
+        if okm.any():
+            mist[hm[okm], xm[okm]] = True
+    out = [(dots, HORIZON_INK)]
+    if mist.any():
+        out.append((mist, HORIZON_MIST_INK))
+    return out
+
+
+def ground_effect(at, m, cam, centre, clock=0.0):
+    """Altitude-coupled ground contact footprint and low-hover rotor downwash Braille ripples."""
+    from coaxial.model.blocks import numpy as np
+    x, y, z = float(at[0]), float(at[1]), float(at[2])
+    if y < -0.4 or y > SHADOW_TOP_M:
+        return []
+    out = []
+    # Soft altitude-fading ground contact ellipse grounding every takeoff, hover, and low pass.
+    h_pos = max(0.0, y)
+    prox = max(0.0, 1.0 - h_pos / SHADOW_TOP_M) ** 1.3
+    r_sh = 0.24 + 0.12 * min(h_pos, 2.5)
+    sh_segs = []
+    for k in range(0, RING_N, 2):
+        ca, sa = _RING_UNIT[k]
+        cb, sb = _RING_UNIT[(k + 1) % RING_N]
+        sh_segs.extend(((x + r_sh * ca, 0.01, z + r_sh * sa), (x + r_sh * cb, 0.01, z + r_sh * sb)))
+    if h_pos < 0.85:
+        r_in = 0.45 * r_sh
+        sh_segs.extend(((x - r_in, 0.01, z), (x + r_in, 0.01, z), (x, 0.01, z - r_in), (x, 0.01, z + r_in)))
+    ys, xs, _w, _which = scenery.strokes(np.asarray(sh_segs, float), m, cam, centre)
+    if len(ys):
+        dots = np.zeros((cam['height'], cam['width']), bool)
+        dots[ys, xs] = True
+        gain = 0.35 + 0.65 * prox
+        ink = tuple(max(12, min(255, int(c * gain))) for c in SHADOW_INK)
+        out.append((dots, ink, BLEND))
+    # Outward-expanding concentric downwash ripples while hovering/skimming low over the pad.
+    if WASH_LO_M <= y <= WASH_TOP_M:
+        g_prox = max(0.0, 1.0 - (y - WASH_LO_M) / (WASH_TOP_M - WASH_LO_M)) ** 1.4
+        t = float(clock)
+        for ring_i in (0, 1):
+            phase = (t * WASH_HZ + ring_i * 0.5) % 1.0
+            fade = g_prox * ((1.0 - phase) ** 1.25)
+            if fade <= 0.08:
+                continue
+            rad = WASH_R0 + (WASH_R1 - WASH_R0) * phase
+            spin = t * (0.9 if ring_i == 0 else -0.7)
+            c_s, s_s = math.cos(spin), math.sin(spin)
+            w_segs = []
+            for k in range(0, RING_N, 2):
+                ca, sa = _RING_UNIT[k]
+                cb, sb = _RING_UNIT[(k + 1) % RING_N]
+                ra_x, ra_z = ca * c_s - sa * s_s, ca * s_s + sa * c_s
+                rb_x, rb_z = cb * c_s - sb * s_s, cb * s_s + sb * c_s
+                w_segs.extend(((x + rad * ra_x, 0.01, z + rad * ra_z), (x + rad * rb_x, 0.01, z + rad * rb_z)))
+            wys, wxs, _ww, _wwh = scenery.strokes(np.asarray(w_segs, float), m, cam, centre)
+            if len(wys):
+                wdots = np.zeros((cam['height'], cam['width']), bool)
+                wdots[wys, wxs] = True
+                wink = tuple(max(14, min(255, int(c * fade))) for c in WASH_INK)
+                out.append((wdots, wink, BLEND))
+    return out
+
+
+def compass_tape(at, m, width, height, gate=None, field=None, taken=()):
+    """Top-edge sliding heading compass tape with an amber next-gate bearing caret (`G##`)."""
+    if width < COMPASS_MIN_W or height < COMPASS_MIN_H:
+        return {}
+    fx, fz = -float(m[6]), -float(m[8])
+    if math.hypot(fx, fz) < 1e-6:
+        return {}
+    half = COMPASS_SPAN // 2
+    right_lim = min((c for r, c in taken if r in (0, 1) and c >= 20), default=width - 8) - 2
+    left_lim = 12
+    if right_lim - left_lim < COMPASS_SPAN:
+        return {}
+    mid = max(left_lim + half, min(right_lim - half - 1, width // 2))
+    c0 = mid - half
+    if any((0, c) in taken for c in range(c0, c0 + COMPASS_SPAN)):
+        return {}
+    cam_hdg = math.degrees(math.atan2(fx, fz)) % 360.0
+    p_scale, p_card, p_lub = _pack(COMPASS_INK), _pack(COMPASS_CARD_INK), _pack(COMPASS_LUBBER_INK)
+    overlay = {(0, c0): (ord('\u2576'), p_scale), (0, c0 + COMPASS_SPAN - 1): (ord('\u2574'), p_scale)}
+    occupied = {0, COMPASS_SPAN - 1}
+    for k in range(1, COMPASS_SPAN - 1):
+        if k in occupied:
+            continue
+        deg = (cam_hdg + (k - half) * COMPASS_DEG_CELL) % 360.0
+        rem = ((deg + 7.5) % 15.0) - 7.5
+        if abs(rem) >= 0.5 * COMPASS_DEG_CELL:
+            continue
+        tick = int(round(deg / 15.0) * 15) % 360
+        if tick in _CARDINALS:
+            overlay[(0, c0 + k)] = (ord(_CARDINALS[tick]), p_card)
+            occupied.add(k)
+        elif tick % 30 == 0 and k + 1 < COMPASS_SPAN - 1 and (k + 1) not in occupied:
+            lbl = '%02d' % (tick // 10)
+            overlay[(0, c0 + k)] = (ord(lbl[0]), p_scale)
+            overlay[(0, c0 + k + 1)] = (ord(lbl[1]), p_scale)
+            occupied.update((k, k + 1))
+        else:
+            overlay[(0, c0 + k)] = (ord('\u00b7'), p_scale)
+            occupied.add(k)
+    lub_at = (1, mid)
+    if lub_at not in taken:
+        overlay[lub_at] = (ord('\u25b4'), p_lub)
+    if gate is not None:
+        f = field or grounds
+        gates = getattr(f, 'GATES', None) or ()
+        if 0 <= gate < len(gates) and len(gates[gate]) >= 3:
+            gx, gz = float(gates[gate][0]), float(gates[gate][2])
+            g_hdg = math.degrees(math.atan2(gx - float(at[0]), gz - float(at[2]))) % 360.0
+            diff = (g_hdg - cam_hdg + 180.0) % 360.0 - 180.0
+            gk = int(round(half + diff / COMPASS_DEG_CELL))
+            p_gate = _pack(RETICLE_INK)
+            if gk < 1:
+                pos, ch = (1, c0), '\u25c2'
+            elif gk > COMPASS_SPAN - 2:
+                pos, ch = (1, c0 + COMPASS_SPAN - 1), '\u25b8'
+            elif c0 + gk == mid:
+                pos, ch = (1, mid), '\u25c6'
+            else:
+                pos, ch = (1, c0 + gk), '\u25be'
+            if pos not in taken:
+                overlay[pos] = (ord(ch), p_gate)
+    return overlay
+
+
+def flight_hud(pose, m, cam, centre, gate=None):
+    """Course Flight-Path Marker (velocity vector pipper) and subtle bank-reference horizon ticks."""
+    if gate is None:
+        return []
+    vel = pose.get('vel')
+    if vel is None:
+        return []
+    vx, vy, vz = float(vel[0]), float(vel[1]), float(vel[2])
+    spd = math.hypot(vx, vy, vz)
+    if spd < FPM_MIN_SPD:
+        return []
+    from coaxial.model.blocks import numpy as np
+    at = pose['at']
+    ax, ay, az = float(at[0]), float(at[1]), float(at[2])
+    lead = (ax + FPM_LEAD_M * vx / spd, ay + FPM_LEAD_M * vy / spd, az + FPM_LEAD_M * vz / spd)
+    sx, sy, sw = project(np.array([lead, (ax, ay, az)], float), m, cam, centre)
+    h_px, w_px = int(cam['height']), int(cam['width'])
+    out = []
+    if sw[0] > 0.0 and 8.0 <= sx[0] <= w_px - 8.0 and 8.0 <= sy[0] <= h_px - 8.0:
+        px, py = float(sx[0]), float(sy[0])
+        fpm = np.zeros((h_px, w_px), bool)
+        line(fpm, (px - 5.0, py), (px - 2.0, py))
+        line(fpm, (px + 2.0, py), (px + 5.0, py))
+        line(fpm, (px, py - 4.0), (px, py - 2.0))
+        iy, ix = int(round(py + 2.0)), int(round(px))
+        if 0 <= iy < h_px and 0 <= ix < w_px:
+            fpm[iy, ix] = True
+        if fpm.any():
+            out.append((fpm, FPM_INK, BLEND))
+    turn = pose.get('turn')
+    if turn is not None and sw[1] > 0.0 and 16.0 <= sx[1] <= w_px - 16.0 and 12.0 <= sy[1] <= h_px - 12.0:
+        # Column 0 of `turn` is craft body-right; project into view XY for crisp screen-plane bank angle.
+        rx, ry, rz = float(turn[0][0]), float(turn[1][0]), float(turn[2][0])
+        vrx = float(m[0]) * rx + float(m[1]) * ry + float(m[2]) * rz
+        vry = float(m[3]) * rx + float(m[4]) * ry + float(m[5]) * rz
+        if math.hypot(vrx, vry) > 0.25:
+            roll = math.atan2(-vry, vrx)
+            c_r, s_r = math.cos(roll), math.sin(roll)
+            rad = max(12.0, min(20.0, 0.14 * min(w_px, h_px)))
+            cx_d, cy_d = float(sx[1]), float(sy[1])
+            ticks = np.zeros((h_px, w_px), bool)
+            for sign in (-1.0, 1.0):
+                p0 = (cx_d + sign * rad * c_r, cy_d + sign * rad * s_r)
+                p1 = (cx_d + sign * (rad + 5.0) * c_r, cy_d + sign * (rad + 5.0) * s_r)
+                line(ticks, p0, p1)
+            if ticks.any():
+                out.append((ticks, BANK_INK, BLEND))
+    return out
 
 
 def gate_reticle(gate, at, field, m, cam, centre, width, height, taken=()):
@@ -248,11 +447,15 @@ def overlays(pose, m, cam, centre, width, height, reach, gate=None, field=None, 
     course = gate is not None
     # On the course (chase camera riding with the craft) stream relative airspeed; in spectator view show ambient wind.
     flow_vel = vel if course else None
-    back_props = horizon_band(m, cam) + wind_streaks(
-        wind, clock, centre, reach, m, cam, vel=flow_vel, course=course)
+    back_props = (horizon_band(m, cam)
+                  + ground_effect(at, m, cam, centre, clock=clock)
+                  + wind_streaks(wind, clock, centre, reach, m, cam, vel=flow_vel, course=course))
     d_props, d_over = drop_line(at, m, cam, centre, width, height, taken, clock=clock)
     taken |= set(d_over)
     g_props, g_over = gate_reticle(gate, at, field, m, cam, centre, width, height, taken)
-    front_props = d_props + g_props
-    merged = {**d_over, **g_over, **(inset or {})}
+    taken |= set(g_over)
+    c_over = compass_tape(at, m, width, height, gate=gate, field=field, taken=taken)
+    h_props = flight_hud(pose, m, cam, centre, gate=gate)
+    front_props = d_props + g_props + h_props
+    merged = {**c_over, **d_over, **g_over, **(inset or {})}
     return back_props, front_props, (merged or None)

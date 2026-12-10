@@ -23,7 +23,7 @@ from rich.style import Style
 
 from coaxial.graphics.approach import AMBER, DATA, RED
 from machine.rig import hud_locale
-from terminal.ui import chrome_row, phosphor
+from terminal.ui import chrome_row, crt_fx, phosphor
 
 #: Active page HUD lettering (`{title: (name, status_tag, subtag)}`) and lock label from OS locale.
 KANA = hud_locale.pack()['pages']
@@ -155,6 +155,10 @@ def _dress(rows, title, lock, t):
             _put(rows, height - 1, width - hud_locale.display_width(kana[1]) - 1, kana[1], INK['tag'])
         _put(rows, height - 2, width - hud_locale.display_width(kana[2]) - 1, kana[2], INK['sub'])
     badge = phosphor.BADGES.get(prof, 'SPN').strip()
+    prefix, body, is_alarm = phosphor.ticker_parts(t) if (kana and height >= 6 and width >= 40) else ('', '', False)
+    j_amp, j_alarm = phosphor.jolt_level(t)
+    alarm = is_alarm or j_alarm or crt_fx.stress_level(t)[1]
+    lock_ink = crt_fx.lock_style(INK['lock'], t, prof)
     locked_box = None
     if lock and spans and height >= 8:
         top, bottom = spans[0][0] - 1, spans[-1][0] + 1
@@ -168,11 +172,14 @@ def _dress(rows, title, lock, t):
                         for i in range(len(text)))):
             locked_box = (top, bottom, left, right)
             for r, c, text in corners:
-                _put(rows, r, c, text, INK['lock'])
+                _put(rows, r, c, text, lock_ink)
             if int(t * 2.0) % 2 == 0:
-                _put(rows, top, left + 3, hp['locked'], INK['lock'])
+                _put(rows, top, left + 3, hp['locked'], lock_ink)
             if right - left > 18:
                 _put(rows, top, right - len(badge) - 2, badge, pal['graticule'])
+                if right - left > 22:
+                    hb_ch, hb_sty = crt_fx.heartbeat(t, bool(prefix) or j_amp > 0.1, alarm, pal)
+                    _put(rows, top, right - len(badge) - 4, hb_ch, hb_sty)
             for c in range(left + 10, right - 6, 10):
                 _put(rows, top, c, '\u2575', pal['graticule'])
             for r in range(top + 4, bottom - 2, 6):
@@ -180,9 +187,7 @@ def _dress(rows, title, lock, t):
                 _put(rows, r, right + 1, '\u2576', pal['graticule'])
     # Pin the MA/GN/ON teletype ticker to one deterministic row so it never wraps or hops rows.
     if kana and height >= 6 and width >= 40:
-        prefix, body, is_alarm = phosphor.ticker_parts(t)
         if prefix:
-            alarm = is_alarm or phosphor.jolt_level(t)[1]
             id_ink = pal['jolt'] if alarm else pal['ticker_id']
             body_ink = pal['jolt'] if alarm else pal['ticker']
             if locked_box is not None:
@@ -197,6 +202,13 @@ def _dress(rows, title, lock, t):
             _put(rows, bottom, c, '\u2577', pal['graticule'])
     elif kana and height >= 6 and width >= 40:
         _put(rows, 0, width - len(badge) - 2, badge, pal['graticule'])
+        if width >= 48:
+            hb_ch, hb_sty = crt_fx.heartbeat(t, bool(prefix) or j_amp > 0.1, alarm, pal)
+            _put(rows, 0, width - len(badge) - 4, hb_ch, hb_sty)
+    # Subtle glass-bezel registration ticks in extreme blank corners.
+    if kana and height >= 10 and width >= 50:
+        for cr, cc in ((0, 0), (0, width - 1), (height - 1, 0), (height - 1, width - 1)):
+            _put(rows, cr, cc, '\u00b7', pal['graticule'])
 
 
 def _compose_fast(console, options, fast, now=None):
@@ -217,8 +229,9 @@ def _compose_fast(console, options, fast, now=None):
     in_w, in_h = vp_w - 4, body_h - 2
     vp_raw = art.rows(options.update(width=in_w, height=in_h))
     v_rows = [_Row(line) for line in vp_raw]
+    t_now = time.monotonic() if now is None else now
     if page is not None and v_rows:
-        _dress(v_rows, page, True, time.monotonic() if now is None else now)
+        _dress(v_rows, page, True, t_now)
     wide = cell_len(corner) if corner else 0
     if v_rows and 0 < wide < in_w:
         r_sty = console.get_style('rate')
@@ -229,7 +242,7 @@ def _compose_fast(console, options, fast, now=None):
         else:
             cut = list(Segment.divide(list(r0.segments()), [wide, in_w]))
             v_rows[0] = _Row([Segment(corner, r_sty)] + (cut[1] if len(cut) > 1 else []))
-    b_sty = console.get_style('frame')
+    b_sty = crt_fx.frame_style(console.get_style('frame'), t_now, phosphor.profile())
     n_sty = console.get_style('name')
     bx = box.HEAVY.substitute(options)
     rem = vp_w - 3 - t_w
@@ -313,8 +326,9 @@ def _crt(rows, t, prof=None):
             for c, cell in put.items():
                 is_blank = bool(cell[0]) and cell[0] in BLANK and (cell[1] is None or cell[1].bgcolor is None)
                 free[base + c] = 1 if is_blank else 0
-    # 2-frame Braille phosphor persistence strictly in blank cells (before snow/scanline).
+    # 2-frame Braille phosphor persistence and soft 1-cell halation in blank cells (before snow/scanline).
     _TRAIL.apply(rows, t, free, stride, prof)
+    crt_fx.apply_halation(rows, free, stride, prof)
     rng = random.Random(int(t * NOISE_HZ))
     pulse = _pulse(t)
 
@@ -324,8 +338,10 @@ def _crt(rows, t, prof=None):
         return bool(free[o + 1] and free[o] and free[o + 2]
                     and free[o - stride] and free[o - stride + 1] and free[o - stride + 2]
                     and free[o + stride] and free[o + stride + 1] and free[o + stride + 2])
-    jolt_amp = phosphor.apply_jolt(rows, t, rng, clear, free, stride, pal)
-    pulse_eff = min(1.0, pulse + 0.65 * jolt_amp)
+    jolt_amp = phosphor.apply_jolt(rows, t, rng, clear, free, stride, pal, prof)
+    degauss_amp = crt_fx.apply_degauss(rows, t, rng, clear, free, stride, prof, pal)
+    stress_amp = crt_fx.stress_level(t)[0]
+    pulse_eff = min(1.0, pulse + 0.65 * jolt_amp + 0.35 * degauss_amp + 0.25 * stress_amp)
     # The sweeping scanline: a whisper-thin 4x sub-row horizontal phosphor trace gliding down
     # over SWEEP_S, with a 1-sub-row ghost just behind it and a decaying sparkle wake.
     decay_dots = int(DECAY_ROWS * 4)

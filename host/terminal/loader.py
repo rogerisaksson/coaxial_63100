@@ -233,6 +233,9 @@ def kept(args, listed):
 def run_page(page, name, args):
     """One page in this process: its answer."""
     try:
+        if not getattr(args, 'frames', 0):
+            from terminal.ui import phosphor
+            phosphor.sync_lock(name.upper())
         return page.run(args, name)
     except KeyboardInterrupt:
         return 0

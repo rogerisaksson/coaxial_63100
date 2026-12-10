@@ -10,6 +10,7 @@ from rich.segment import Segment
 from rich.style import Style
 
 from machine.rig import hud_locale
+from terminal.ui import crt_fx
 from terminal.ui.marquee import HAS_WIDE
 
 #: Available CRT phosphor tube profiles, short bezel badges, and human labels.
@@ -87,11 +88,12 @@ def set_profile(name: str):
 
 
 def cycle_profile() -> str:
-    """Advance to the next CRT phosphor profile, emitting a sync lock-in and ticker event."""
+    """Advance to the next CRT phosphor profile, firing de-gauss, sync lock-in, and ticker event."""
     cur = profile()
     nxt = PROFILES[(PROFILES.index(cur) + 1) % len(PROFILES)]
     _STATE['profile'] = nxt
     sync_lock('CRT/TUBE')
+    crt_fx.trigger_degauss()
     log_event('CRT/TUBE: %s' % LABELS[nxt])
     return nxt
 
@@ -116,12 +118,13 @@ def jolt(strength=0.65, reason='', alarm=False, now=None):
 
 
 def sync_lock(reason='', now=None):
-    """Trigger a brief horizontal sync lock-in shimmer on page switch or phosphor change."""
+    """Trigger a brief horizontal sync lock-in shimmer and vertical settle on page or tube switch."""
     t = time.monotonic() if now is None else now
     _STATE['jolt_t'] = t
     _STATE['jolt_amp'] = 0.55
     _STATE['jolt_tau'] = 0.13
     _STATE['jolt_alarm'] = False
+    crt_fx.trigger_sync(t)
     if reason:
         log_event('BUS/SYNC // %s' % reason, now=t)
 
@@ -182,13 +185,14 @@ def hold_trail(seconds: float = 0.22, now=None):
 
 
 def reset_transient():
-    """Clear active jolt and ticker state (for deterministic tests)."""
+    """Clear active jolt, de-gauss, stress, and ticker state (for deterministic tests)."""
     _STATE['jolt_t'] = -10.0
     _STATE['jolt_amp'] = 0.0
     _STATE['jolt_alarm'] = False
     _STATE['ticker'] = None
     _STATE['last_key'] = ('', -10.0)
     _STATE['trail_until'] = -10.0
+    crt_fx.reset_fx()
 
 
 #: Max bright Braille cells tracked per frame for persistence.
@@ -503,46 +507,17 @@ def grade_lines(lines: list, height: int, width: int, prof: str, singles=None) -
     return out
 
 
-def apply_jolt(rows, t: float, rng, clear_fn, free: bytearray, stride: int, pal: dict):
-    """Apply telemetry-coupled horizontal sync shear and static burst when a CRT jolt is active."""
+def apply_jolt(rows, t: float, rng, clear_fn, free: bytearray, stride: int, pal: dict, prof=None):
+    """Apply telemetry-coupled horizontal sync shear, static burst, and RGB fringe when active."""
     amp, is_alarm = jolt_level(t)
-    if amp <= 0.05:
-        return amp
-    height, width = len(rows), len(rows[0].text)
-    if height < 6 or width < 20:
-        return amp
-    # 1..3 horizontal sync-tear scan bands across blank interior cells.
-    n_bands = 1 + int(amp * 2.5)
-    tear_ink = pal['jolt'] if is_alarm else pal['swell'][-1]
-    for _ in range(n_bands):
-        r = rng.randrange(2, height - 2)
-        c0 = rng.randrange(1, max(2, width - 12))
-        span = min(width - 1 - c0, rng.randrange(6, max(8, int(24 * amp) + 8)))
-        sub = (0x09, 0x12, 0x24, 0xC0)[rng.randrange(4)]
-        for c in range(c0, c0 + span):
-            if clear_fn(r, c) and rng.random() < 0.78:
-                bits = sub | ((1 << rng.randrange(8)) if rng.random() < 0.35 * amp else 0)
-                rows[r].put[c] = (chr(0x2800 + bits), tear_ink if rng.random() < 0.45 else pal['scan'][-1])
-                free[(r + 1) * stride + c + 1] = 0
-        # Subtle 1-cell horizontal sync shear on pure-Braille interior segments (exact width kept).
-        shift = 1 if rng.random() < 0.5 else -1
-        new_segs = []
-        for seg in rows[r].segs:
-            txt = seg.text
-            if (len(txt) >= 4 and seg.style is not None and seg.style.bgcolor is None
-                    and all(0x2800 <= ord(ch) <= 0x28FF for ch in txt)):
-                txt = (txt[-1] + txt[:-1]) if shift > 0 else (txt[1:] + txt[0])
-                new_segs.append(Segment(txt, seg.style))
-            else:
-                new_segs.append(seg)
-        rows[r].segs = new_segs
-    return amp
+    return crt_fx.apply_jolt_bands(rows, amp, is_alarm, rng, clear_fn, free, stride, pal, prof or profile())
 
 
 def track_flight(held: dict, flight: dict, rotors=(), over: bool = False):
-    """Emit `MA/GN/ON` teletype events and CRT sync jolts on real flight telemetry transitions."""
+    """Emit `MA/GN/ON` teletype events, CRT sync jolts, and reactive stress on flight telemetry."""
     crashes = int(flight.get('crashes', 0))
-    if held.get('prev_crashes') is not None and crashes > held['prev_crashes']:
+    crashed = held.get('prev_crashes') is not None and crashes > held['prev_crashes']
+    if crashed:
         jolt(1.0, 'BUS/TRIP: AIRFRAME IMPACT -> RESET', alarm=True)
     held['prev_crashes'] = crashes
     if over and not held.get('prev_wep'):
@@ -576,3 +551,5 @@ def track_flight(held: dict, flight: dict, rotors=(), over: bool = False):
     ):
         log_event('NAV/3D: %s ENGAGED' % st.upper())
     held['prev_stage'] = st
+    stress = 1.0 if (crashed or st == 'crashed') else (0.72 if (hot or low_pack) else (0.55 if over else 0.0))
+    crt_fx.set_stress(stress, alarm=crashed or st == 'crashed' or low_pack)
