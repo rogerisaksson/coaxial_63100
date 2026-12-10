@@ -34,7 +34,13 @@ static inline double rr_clamp01(double v)
   return (lo < 1.0) ? lo : 1.0;
 }
 
-/** Branchless SIMD FLIR ironbow grading directly on raster depth + RGBA buffer.
+static inline float rr_clamp01f(float v)
+{
+  const float lo = (v > 0.0f) ? v : 0.0f;
+  return (lo < 1.0f) ? lo : 1.0f;
+}
+
+/** Branchless unit-stride SoA SIMD FLIR ironbow grading directly on raster depth + RGBA buffer.
  *  Cold airframe maps to deep indigo/violet; hot motor/board/sink thermal parts blaze
  *  crimson -> molten amber -> incandescent white scaled by live peak temperature `peak_c`.
  */
@@ -45,40 +51,57 @@ void rs_flir_grade(const double *restrict depth, uint8_t *restrict rgba, int n_p
   {
     return;
   }
-  const double span_c = (peak_c - ambient_c > 1.0) ? (peak_c - ambient_c) : 1.0;
-  const double hot_boost = rr_clamp01(span_c * (1.0 / 65.0));
-  for (int i = 0; i < n_px; i++)
+  const float span_c = (float)((peak_c - ambient_c > 1.0) ? (peak_c - ambient_c) : 1.0);
+  const float hot_boost = rr_clamp01f(span_c * (1.0f / 65.0f));
+  const float warm_k = 0.65f + 0.55f * hot_boost;
+  const float lum_k = 0.36f + 0.16f * hot_boost;
+  float       r_in[64];
+  float       g_in[64];
+  float       b_in[64];
+  float       r_out[64];
+  float       g_out[64];
+  float       b_out[64];
+  for (int base = 0; base < n_px; base += 64)
   {
-    const double d = depth[i];
-    const size_t o = (size_t)i * 4u;
-    const double r0 = (double)rgba[o] * (1.0 / 255.0);
-    const double g0 = (double)rgba[o + 1u] * (1.0 / 255.0);
-    const double b0 = (double)rgba[o + 2u] * (1.0 / 255.0);
-    const double lum = 0.299 * r0 + 0.587 * g0 + 0.114 * b0;
-    /* Warm red/amber chroma marks live thermal-painted cans, boards, and heatsinks. */
-    const double warm_raw = (r0 - b0) * 0.95 + (r0 - g0) * 0.35;
-    const double warm = (warm_raw > 0.0) ? warm_raw : 0.0;
-    const double heat = rr_clamp01(0.14 + 0.36 * lum + warm * (0.65 + 0.55 * hot_boost) +
-                                   0.16 * hot_boost * lum);
-    /* 4-segment ironbow ramp: 0..0.28 indigo->violet, 0.28..0.56 violet->crimson,
-     * 0.56..0.82 crimson->amber, 0.82..1.00 amber->incandescent white. */
-    const double t0 = rr_clamp01(heat * (1.0 / 0.28));
-    const double t1 = rr_clamp01((heat - 0.28) * (1.0 / 0.28));
-    const double t2 = rr_clamp01((heat - 0.56) * (1.0 / 0.26));
-    const double t3 = rr_clamp01((heat - 0.82) * (1.0 / 0.18));
-    const double fr = 12.0 + 48.0 * t0 + 136.0 * t1 + 54.0 * t2 + 5.0 * t3;
-    const double fg = 14.0 + 10.0 * t0 + 18.0 * t1 + 128.0 * t2 + 80.0 * t3;
-    const double fb = 52.0 + 78.0 * t0 - 38.0 * t1 - 68.0 * t2 + 206.0 * t3;
-    const int    ir = (int)(fr + 0.5);
-    const int    ig = (int)(fg + 0.5);
-    const int    ib = (int)(fb + 0.5);
-    const uint8_t cr = (uint8_t)((ir < 0) ? 0 : ((ir > 255) ? 255 : ir));
-    const uint8_t cg = (uint8_t)((ig < 0) ? 0 : ((ig > 255) ? 255 : ig));
-    const uint8_t cb = (uint8_t)((ib < 0) ? 0 : ((ib > 255) ? 255 : ib));
-    const uint8_t cov = (uint8_t)(d > 0.0);
-    rgba[o] = cov ? cr : rgba[o];
-    rgba[o + 1u] = cov ? cg : rgba[o + 1u];
-    rgba[o + 2u] = cov ? cb : rgba[o + 2u];
+    const int n = (n_px - base < 64) ? (n_px - base) : 64;
+    for (int j = 0; j < n; j++)
+    {
+      const size_t o = (size_t)(base + j) * 4u;
+      r_in[j] = (float)rgba[o] * (1.0f / 255.0f);
+      g_in[j] = (float)rgba[o + 1u] * (1.0f / 255.0f);
+      b_in[j] = (float)rgba[o + 2u] * (1.0f / 255.0f);
+    }
+    /* Pure unit-stride float SIMD loop (8-wide AVX/AVX2, 16-wide AVX-512, SVE2/SME2). */
+    for (int j = 0; j < n; j++)
+    {
+      const float r0 = r_in[j];
+      const float g0 = g_in[j];
+      const float b0 = b_in[j];
+      const float lum = 0.299f * r0 + 0.587f * g0 + 0.114f * b0;
+      const float warm_raw = (r0 - b0) * 0.95f + (r0 - g0) * 0.35f;
+      const float warm = (warm_raw > 0.0f) ? warm_raw : 0.0f;
+      const float heat = rr_clamp01f(0.14f + lum_k * lum + warm * warm_k);
+      const float t0 = rr_clamp01f(heat * (1.0f / 0.28f));
+      const float t1 = rr_clamp01f((heat - 0.28f) * (1.0f / 0.28f));
+      const float t2 = rr_clamp01f((heat - 0.56f) * (1.0f / 0.26f));
+      const float t3 = rr_clamp01f((heat - 0.82f) * (1.0f / 0.18f));
+      const float fr = 12.0f + 48.0f * t0 + 136.0f * t1 + 54.0f * t2 + 5.0f * t3;
+      const float fg = 14.0f + 10.0f * t0 + 18.0f * t1 + 128.0f * t2 + 80.0f * t3;
+      const float fb = 52.0f + 78.0f * t0 - 38.0f * t1 - 68.0f * t2 + 206.0f * t3;
+      r_out[j] = (fr < 0.0f) ? 0.0f : ((fr > 255.0f) ? 255.0f : fr);
+      g_out[j] = (fg < 0.0f) ? 0.0f : ((fg > 255.0f) ? 255.0f : fg);
+      b_out[j] = (fb < 0.0f) ? 0.0f : ((fb > 255.0f) ? 255.0f : fb);
+    }
+    for (int j = 0; j < n; j++)
+    {
+      if (depth[base + j] > 0.0)
+      {
+        const size_t o = (size_t)(base + j) * 4u;
+        rgba[o] = (uint8_t)(int)(r_out[j] + 0.5f);
+        rgba[o + 1u] = (uint8_t)(int)(g_out[j] + 0.5f);
+        rgba[o + 2u] = (uint8_t)(int)(b_out[j] + 0.5f);
+      }
+    }
   }
 }
 
