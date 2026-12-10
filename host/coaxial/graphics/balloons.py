@@ -114,11 +114,10 @@ def _risen(bottom, left, right, taken, rings=frozenset()):
 
 
 def _placed(tags, width, height, shut, rings=frozenset()):
-    """[(bottom, left, right, (row, col), text, key, tip)]: where each of `tags` stands - lower screen
-    rows placed first so higher balloons stack cleanly above without leapfrogging, left of `shut`."""
+    """[(bottom, left, right, (row, col), text, key, tip)]: where each of `tags` stands - risen
+    over those before it and any dock `rings`, left of `shut` -, those with room."""
     taken = []
-    ordered = sorted(tags, key=lambda item: (-item[0][0], item[1]))
-    for (row, col), key, word in ordered:
+    for (row, col), key, word in tags:
         (row, col, tip), text = _seen_at(row, col, width, height, shut), ' %s %s ' % (key, word)
         wide = len(text) + 2
         left = max(0, min(width - wide, col - wide // 2))
