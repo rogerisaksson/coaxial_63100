@@ -38,25 +38,29 @@ RUNWAY_ALONG = (-20.5, 30.0)
 #: The aerobat's lap at SPEED_M_S: at 20 m/s its 17x8 on a pack sagged to 48 V, its top 600 rad/s
 #: and its pitch's speed 20 m/s, could not hold it and hung nose-high at 4-9 m/s into the slalom's
 #: pylons.
-SPEED_M_S, TURN_M, HIGH_M, LOW_M, TOP_M, LAPS = 16.0, 12.0, 3.0, 1.2, 10.0, 2
+SPEED_M_S, TURN_M, HIGH_M, LOW_M, TOP_M, LAPS = 19.0, 11.0, 3.0, 0.9, 8.5, 2
 #: The point on the line the aerobat turns for, s ahead over the floor (L1, ArduPlane's), its rate
 #: at the most; the height and the knife read so far ahead, s. The line's tangent crabbed onto it
 #: over a second (`wingborne.lined`) put the aerobat 3.9 m off the hoop in gusts.
-L1_S, TURN_RAD_S, LEAD_S = 0.7, math.radians(120.0), (0.8, 0.5)
+L1_S, TURN_RAD_S, LEAD_S = 0.7, math.radians(170.0), (0.8, 0.5)
 #: The aerobat faster on its side, m/s: at 14 m/s in gusts its wings swung 34 deg off upright in the gate.
-KNIFE_M_S = 4.0
-#: A pylon's side and the knife gate's width, m: an air race's, twice the wings plus the pylon,
+KNIFE_M_S = 2.0
+#: A pylon's side and the knife gate's width, m: an air race's, 1.75x the wings plus the pylon,
 #: taken with the aerobat on its side by the rule - at 1.5 m, narrower than them, gusts put it
 #: 1.6 m off in knife-edge.
 PYLON_M = 0.4
-SLOT_M = round(2.0 * _AS['wing_span'] + PYLON_M, 2)
+SLOT_M = round(1.75 * _AS['wing_span'] + PYLON_M, 2)
 REST_M = round(_RB['skid_height'] + _RB['foot_radius'], 2)
 #: Where the lap starts, (along, across) the runway from its end: the near turn's exit.
-START = (-110.0, 0.0)
-#: The slalom, (deg, m) turned, + toward the far side: its peaks 4 m either side of its pylons.
-WEAVE = ((-30.0, 30.0), (60.0, 30.0), (-60.0, 30.0), (60.0, 30.0), (-30.0, 30.0))
+START = (-80.0, 0.0)
+#: The slalom, (deg, m) turned, + toward the far side: rapid high-G reversals round three pylons.
+_WEAVE_DEG, _WEAVE_R, _LEAD_IN_M, _FRONT_M = 50.0, 12.0, 8.0, 184.0
+_BACK_M = _FRONT_M - _LEAD_IN_M - 8.0 * _WEAVE_R * libm.sin(_WEAVE_DEG * math.pi / 180.0)
+WEAVE = ((-_WEAVE_DEG, _WEAVE_R), (2.0 * _WEAVE_DEG, _WEAVE_R), (-2.0 * _WEAVE_DEG, _WEAVE_R),
+         (2.0 * _WEAVE_DEG, _WEAVE_R), (-_WEAVE_DEG, _WEAVE_R))
 #: The lap: metres straight, or (deg, m) turned.
-LEGS = (219.0, (180.0, TURN_M), 8.0) + WEAVE + (91.0, (180.0, TURN_M))
+LEGS = (_FRONT_M, (180.0, TURN_M), _LEAD_IN_M) + WEAVE + (_BACK_M, (180.0, TURN_M))
+LAP_PACE_M_S, LAP_LEAN_M_S2 = 9.5, 60.0
 NEAR_LOOKAHEAD, HARRIER_RAMP_M, FLARE_SLOPE_M = 40, 18.0, 0.15
 
 
@@ -93,10 +97,10 @@ def _laid(start=START, legs=LEGS):
 _LAP, _STARTS = _laid()
 #: Where along the lap, m: the air gate, the limbo, the hoop at the far turn's top, the pylons
 #: at the slalom's middle arcs, the slot.
-S_GATE, S_LIMBO = 154.0, 179.0
+S_GATE, S_LIMBO = 120.0, 144.0
 S_HOOP = _STARTS[1] + 0.5 * math.pi * TURN_M
 S_PYLONS = tuple(_STARTS[k] + 0.5 * (_STARTS[k + 1] - _STARTS[k]) for k in (4, 5, 6))
-S_SLOT = _STARTS[8] + 30.0
+S_SLOT = _STARTS[8] + 0.45 * _BACK_M
 
 
 def _bump(d, w):
@@ -104,8 +108,8 @@ def _bump(d, w):
 
 
 #: The lap's line: [(along, across, heading, 1/m turned, m high, knife)] a metre apart.
-TRACK = tuple(p + (HIGH_M - (HIGH_M - LOW_M) * _bump(s - S_LIMBO, 30.0) + (TOP_M - HIGH_M) * _bump(s - S_HOOP, 55.0),
-                   1.0 if abs(s - S_SLOT) <= 8.0 else _bump(abs(s - S_SLOT) - 8.0, 22.0))
+TRACK = tuple(p + (HIGH_M - (HIGH_M - LOW_M) * _bump(s - S_LIMBO, 28.0) + (TOP_M - HIGH_M) * _bump(s - S_HOOP, 48.0),
+                   1.0 if abs(s - S_SLOT) <= 7.0 else _bump(abs(s - S_SLOT) - 7.0, 18.0))
               for s, p in enumerate(_LAP))
 
 
@@ -151,9 +155,9 @@ def _gate(s, wide, high, middle, across=None):
 
 #: The gates in the order flown, (x, y, z, heading, wide, high): the air gate, the limbo bar,
 #: the hoop, the pylons on the slalom's middle line, the slot.
-GATES = (_gate(S_GATE, 8.0, 8.0, 4.0), _gate(S_LIMBO, 8.0, 2.8, 1.4),
-         _gate(S_HOOP, 6.0, 6.0, TOP_M)) + tuple(
-    _gate(s, PYLON_M, 8.0, 4.0, _LAP[_STARTS[4]][1]) for s in S_PYLONS) + (_gate(S_SLOT, SLOT_M, 7.0, 3.5),)
+GATES = (_gate(S_GATE, 4.4, 4.4, 2.7), _gate(S_LIMBO, 4.6, 2.7, 1.35),
+         _gate(S_HOOP, 5.6, 5.6, TOP_M)) + tuple(
+    _gate(s, PYLON_M, 8.0, 4.0, _LAP[_STARTS[4]][1]) for s in S_PYLONS) + (_gate(S_SLOT, SLOT_M, 4.4, 2.7),)
 
 #: What stands always: a tree line down the far side and across the far end, (x, z, m high,
 #: crown m); the hangar by the runway's start, (x, z, wide, deep, wall, ridge); two cars by it.
@@ -209,7 +213,7 @@ def line(route, now):
     knife = _at(TRACK, s + LEAD_S[1] * SPEED_M_S, True)[5]
     h_cur, h_lead = _at(TRACK, s, True)[4], _at(TRACK, s + LEAD_S[0] * SPEED_M_S, True)[4]
     h_cmd = min(h_cur, h_lead) if s <= S_LIMBO + 2.0 else h_lead
-    return dict(CRUISE, turn=math.degrees(rate), height=h_cmd,
+    return dict(CRUISE, turn=math.degrees(rate), height=h_cmd, pace=LAP_PACE_M_S, lean=LAP_LEAN_M_S2,
                 knife=knife, speed=SPEED_M_S + KNIFE_M_S * knife, lined=0.0)
 
 
