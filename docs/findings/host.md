@@ -297,3 +297,24 @@ The board's findings: [FINDINGS](../FINDINGS.md).
   jobs in (`focus.LEDGER`), each counted at what it has still to commit,
   measured and booked under one lock: two relays side by side, room for 3
   jobs of 2 GB, held 5 before, room for 2 held 2 after.
+- Branchless SIMD and SoA DoD sweep across wayfinding, stereo/grid vision and
+  3D raster cores (`way.c`, `vision.c`, `vision_grid.c`, `vision.py`,
+  `raster_fsaa.c`, `raster_drape.c`, `raster_retro.c`, `quick_part.c`,
+  `raster_braille.py`), locked in `test_vectorized.py` across x86 AVX..AVX-512
+  and ARM SVE2/SME2 with 0 warnings and 0 unintended FMA:
+  + `way.c`: 64-element SoA tiles and 2-phase branchless SIMD (`wy_apart`
+    4.53 -> 3.50 ms, `wy_costed` 4.34 -> 2.62 ms with 0 -> 9 vectorised loops,
+    `wy_gaps` 13.31 -> 5.07 ms via SoA directions and 4-wide `wbc_arctan2`),
+    0 bits apart across 113 786 gaps and 60 floors.
+  + `vision.c`, `vision_grid.c` and `vision.py`: loop-interchanged 256-wide L1
+    SoA `vs_census_rows` (0 -> 5 vectorised loops), division-free symmetric
+    half-offset `vs_grid_cc` (0 -> 2-3 vectorised loops) and specialized slice
+    unpack in `grid_joined` (42.57 -> 9.80 ms on 10 k random components,
+    2.41 -> 0.90 ms on room blobs).
+  + `raster_fsaa.c`, `raster_drape.c`, `raster_retro.c`, `quick_part.c` and
+    `raster_braille.py`: dirty-bbox clear/resolve, compile-time `RS_ROOK_W`
+    and single-surface resolve fast path in `lit_mesh_fsaa` (2.37 -> 0.62 ms),
+    SoA-vectorised `rs_drape_row` / `rs_drape_finish` (0 -> 4-5 vectorised
+    loops), branchless SIMD empty-tile skip in `rs_flir_grade` (0.35 -> 0.013
+    ms on sparse craft depth), and zero-allocation CPython C-API
+    `unpack_overlay` (~3.2 -> 0.028 ms on 1 330 overlay cells).

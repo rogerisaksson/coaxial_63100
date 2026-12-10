@@ -141,6 +141,93 @@ static inline void vs_write_coord(int64_t *coords_out, int32_t ndim, int32_t str
   }
 }
 
+static inline void vs_uf_union(int32_t *restrict parent_buf, int32_t p, int32_t q)
+{
+  int32_t ra = p, rb = q;
+  while (parent_buf[ra] != ra)
+  {
+    parent_buf[ra] = parent_buf[parent_buf[ra]];
+    ra = parent_buf[ra];
+  }
+  while (parent_buf[rb] != rb)
+  {
+    parent_buf[rb] = parent_buf[parent_buf[rb]];
+    rb = parent_buf[rb];
+  }
+  if (ra < rb)
+  {
+    parent_buf[rb] = ra;
+  }
+  else if (rb < ra)
+  {
+    parent_buf[ra] = rb;
+  }
+}
+
+static int32_t vs_pack_offs(const int32_t *restrict offs3, int32_t n_off, int32_t d1, int32_t d2,
+                            int32_t *restrict ko0, int32_t *restrict ko1, int32_t *restrict ko2,
+                            ptrdiff_t *restrict kdf)
+{
+  if (n_off <= 0 || n_off > 32)
+  {
+    return -1;
+  }
+  bool sym = true;
+  for (int32_t o = 0; o < n_off; o++)
+  {
+    const int32_t a0 = offs3[3 * o], a1 = offs3[3 * o + 1], a2 = offs3[3 * o + 2];
+    if (a0 == 0 && a1 == 0 && a2 == 0)
+    {
+      continue;
+    }
+    bool found = false;
+    for (int32_t j = 0; j < n_off; j++)
+    {
+      if (offs3[3 * j] == -a0 && offs3[3 * j + 1] == -a1 && offs3[3 * j + 2] == -a2)
+      {
+        found = true;
+        break;
+      }
+    }
+    if (!found)
+    {
+      sym = false;
+      break;
+    }
+  }
+  int32_t k = 0;
+  for (int32_t o = 0; o < n_off; o++)
+  {
+    const int32_t a0 = offs3[3 * o], a1 = offs3[3 * o + 1], a2 = offs3[3 * o + 2];
+    if (a0 == 0 && a1 == 0 && a2 == 0)
+    {
+      continue;
+    }
+    if (sym && !((a0 < 0) || (a0 == 0 && a1 < 0) || (a0 == 0 && a1 == 0 && a2 < 0)))
+    {
+      continue;
+    }
+    bool dup = false;
+    for (int32_t j = 0; j < k; j++)
+    {
+      if (ko0[j] == a0 && ko1[j] == a1 && ko2[j] == a2)
+      {
+        dup = true;
+        break;
+      }
+    }
+    if (!dup)
+    {
+      ko0[k] = a0;
+      ko1[k] = a1;
+      ko2[k] = a2;
+      kdf[k] = ((ptrdiff_t)a0 * (ptrdiff_t)d1 + (ptrdiff_t)a1) * (ptrdiff_t)d2 + (ptrdiff_t)a2;
+      k++;
+    }
+  }
+  return k;
+}
+
 int32_t vs_grid_cc(const uint8_t *restrict on_u8, const int64_t *restrict codes, int32_t ndim, int32_t d0, int32_t d1,
                    int32_t d2, const int32_t *restrict offs3, int32_t n_off, int32_t *restrict pos_buf,
                    int32_t *restrict parent_buf, int32_t *restrict aux_buf, int64_t *restrict coords_out,
@@ -153,24 +240,35 @@ int32_t vs_grid_cc(const uint8_t *restrict on_u8, const int64_t *restrict codes,
   {
     return 0;
   }
-  int32_t k_act = 0;
-  size_t  f = 0U;
-  for (int32_t i0 = 0; i0 < d0; i0++)
+  const size_t n_tot = (size_t)d0 * (size_t)d1 * (size_t)d2;
+  int32_t      k_act = 0;
+  if (codes != NULL)
   {
-    for (int32_t i1 = 0; i1 < d1; i1++)
+    for (size_t f = 0U; f < n_tot; f++)
     {
-      for (int32_t i2 = 0; i2 < d2; i2++, f++)
+      if (codes[f] >= 0)
       {
-        const bool active = (codes != NULL) ? (codes[f] >= 0) : (on_u8[f] != 0U);
-        if (!active)
-        {
-          pos_buf[f] = -1;
-          continue;
-        }
         pos_buf[f] = k_act;
-        parent_buf[k_act] = k_act;
         aux_buf[k_act] = (int32_t)f;
         k_act++;
+      }
+      else
+      {
+        pos_buf[f] = -1;
+      }
+    }
+  }
+  else
+  {
+    for (size_t f = 0U; f < n_tot; f++)
+    {
+      if (on_u8[f] != 0U)
+      {
+        pos_buf[f] = k_act++;
+      }
+      else
+      {
+        pos_buf[f] = -1;
       }
     }
   }
@@ -180,40 +278,113 @@ int32_t vs_grid_cc(const uint8_t *restrict on_u8, const int64_t *restrict codes,
   }
   for (int32_t p = 0; p < k_act; p++)
   {
-    const int32_t fp = aux_buf[p];
-    const int32_t i2 = fp % d2;
-    const int32_t t = fp / d2;
-    const int32_t i1 = t % d1;
-    const int32_t i0 = t / d1;
-    for (int32_t o = 0; o < n_off; o++)
+    parent_buf[p] = p;
+  }
+  int32_t   ko0[32], ko1[32], ko2[32];
+  ptrdiff_t kdf[32];
+  const int32_t k_off = vs_pack_offs(offs3, n_off, d1, d2, ko0, ko1, ko2, kdf);
+  if (k_off > 0)
+  {
+    int32_t min0 = 0, max0 = 0, min1 = 0, max1 = 0, min2 = 0, max2 = 0;
+    for (int32_t o = 0; o < k_off; o++)
     {
-      const int32_t n0 = i0 + offs3[3 * o + 0];
-      const int32_t n1 = i1 + offs3[3 * o + 1];
-      const int32_t n2 = i2 + offs3[3 * o + 2];
-      if (((uint32_t)n0 < (uint32_t)d0) && ((uint32_t)n1 < (uint32_t)d1) && ((uint32_t)n2 < (uint32_t)d2))
+      if (ko0[o] < min0) min0 = ko0[o];
+      if (ko0[o] > max0) max0 = ko0[o];
+      if (ko1[o] < min1) min1 = ko1[o];
+      if (ko1[o] > max1) max1 = ko1[o];
+      if (ko2[o] < min2) min2 = ko2[o];
+      if (ko2[o] > max2) max2 = ko2[o];
+    }
+    const int32_t lo0 = -min0, hi0 = d0 - max0;
+    const int32_t lo1 = -min1, hi1 = d1 - max1;
+    const int32_t lo2 = -min2, hi2 = d2 - max2;
+    size_t        f = 0U;
+    for (int32_t i0 = 0; i0 < d0; i0++)
+    {
+      const bool in0 = (i0 >= lo0) && (i0 < hi0);
+      for (int32_t i1 = 0; i1 < d1; i1++)
       {
-        const size_t  nf = ((size_t)n0 * (size_t)d1 + (size_t)n1) * (size_t)d2 + (size_t)n2;
-        const int32_t q = pos_buf[nf];
-        if ((q >= 0) && ((codes == NULL) || (codes[(size_t)fp] == codes[nf])))
+        const bool in01 = in0 && (i1 >= lo1) && (i1 < hi1);
+        for (int32_t i2 = 0; i2 < d2; i2++, f++)
         {
-          int32_t ra = p, rb = q;
-          while (parent_buf[ra] != ra)
+          const int32_t p = pos_buf[f];
+          if (p < 0)
           {
-            parent_buf[ra] = parent_buf[parent_buf[ra]];
-            ra = parent_buf[ra];
+            continue;
           }
-          while (parent_buf[rb] != rb)
+          if (in01 && (i2 >= lo2) && (i2 < hi2))
           {
-            parent_buf[rb] = parent_buf[parent_buf[rb]];
-            rb = parent_buf[rb];
+            if (codes == NULL)
+            {
+              for (int32_t o = 0; o < k_off; o++)
+              {
+                const int32_t q = pos_buf[(size_t)((ptrdiff_t)f + kdf[o])];
+                if (q >= 0)
+                {
+                  vs_uf_union(parent_buf, p, q);
+                }
+              }
+            }
+            else
+            {
+              const int64_t cp = codes[f];
+              for (int32_t o = 0; o < k_off; o++)
+              {
+                const size_t  nf = (size_t)((ptrdiff_t)f + kdf[o]);
+                const int32_t q = pos_buf[nf];
+                if ((q >= 0) && (cp == codes[nf]))
+                {
+                  vs_uf_union(parent_buf, p, q);
+                }
+              }
+            }
           }
-          if (ra < rb)
+          else
           {
-            parent_buf[rb] = ra;
+            for (int32_t o = 0; o < k_off; o++)
+            {
+              const int32_t n0 = i0 + ko0[o], n1 = i1 + ko1[o], n2 = i2 + ko2[o];
+              if (((uint32_t)n0 < (uint32_t)d0) && ((uint32_t)n1 < (uint32_t)d1) && ((uint32_t)n2 < (uint32_t)d2))
+              {
+                const size_t  nf = (size_t)((ptrdiff_t)f + kdf[o]);
+                const int32_t q = pos_buf[nf];
+                if ((q >= 0) && ((codes == NULL) || (codes[f] == codes[nf])))
+                {
+                  vs_uf_union(parent_buf, p, q);
+                }
+              }
+            }
           }
-          else if (rb < ra)
+        }
+      }
+    }
+  }
+  else if (k_off < 0)
+  {
+    size_t f = 0U;
+    for (int32_t i0 = 0; i0 < d0; i0++)
+    {
+      for (int32_t i1 = 0; i1 < d1; i1++)
+      {
+        for (int32_t i2 = 0; i2 < d2; i2++, f++)
+        {
+          const int32_t p = pos_buf[f];
+          if (p < 0)
           {
-            parent_buf[ra] = rb;
+            continue;
+          }
+          for (int32_t o = 0; o < n_off; o++)
+          {
+            const int32_t n0 = i0 + offs3[3 * o + 0], n1 = i1 + offs3[3 * o + 1], n2 = i2 + offs3[3 * o + 2];
+            if (((uint32_t)n0 < (uint32_t)d0) && ((uint32_t)n1 < (uint32_t)d1) && ((uint32_t)n2 < (uint32_t)d2))
+            {
+              const size_t  nf = ((size_t)n0 * (size_t)d1 + (size_t)n1) * (size_t)d2 + (size_t)n2;
+              const int32_t q = pos_buf[nf];
+              if ((q >= 0) && ((codes == NULL) || (codes[f] == codes[nf])))
+              {
+                vs_uf_union(parent_buf, p, q);
+              }
+            }
           }
         }
       }
@@ -226,12 +397,20 @@ int32_t vs_grid_cc(const uint8_t *restrict on_u8, const int64_t *restrict codes,
   }
   if (codes != NULL)
   {
-    for (int32_t p = 0; p < k_act; p++)
+    size_t f = 0U;
+    for (int32_t i0 = 0; i0 < d0; i0++)
     {
-      const int32_t fp = aux_buf[p];
-      const int32_t i2 = fp % d2;
-      const int32_t t = fp / d2;
-      vs_write_coord(coords_out, ndim, k_act, p, t / d1, t % d1, i2);
+      for (int32_t i1 = 0; i1 < d1; i1++)
+      {
+        for (int32_t i2 = 0; i2 < d2; i2++, f++)
+        {
+          const int32_t p = pos_buf[f];
+          if (p >= 0)
+          {
+            vs_write_coord(coords_out, ndim, k_act, p, i0, i1, i2);
+          }
+        }
+      }
     }
     return k_act;
   }
@@ -240,11 +419,11 @@ int32_t vs_grid_cc(const uint8_t *restrict on_u8, const int64_t *restrict codes,
   {
     if (parent_buf[p] == p)
     {
-      pos_buf[p] = n_comp;
+      aux_buf[p] = n_comp;
       starts_out[n_comp] = 0;
       n_comp++;
     }
-    starts_out[pos_buf[parent_buf[p]]] += 1;
+    starts_out[aux_buf[parent_buf[p]]] += 1;
   }
   int32_t acc = 0;
   for (int32_t g = 0; g < n_comp; g++)
@@ -255,13 +434,21 @@ int32_t vs_grid_cc(const uint8_t *restrict on_u8, const int64_t *restrict codes,
     acc += cnt;
   }
   starts_out[n_comp] = acc;
-  for (int32_t p = 0; p < k_act; p++)
+  size_t f = 0U;
+  for (int32_t i0 = 0; i0 < d0; i0++)
   {
-    const int32_t fp = aux_buf[p];
-    const int32_t i2 = fp % d2;
-    const int32_t t = fp / d2;
-    const int32_t dst = label_out[pos_buf[parent_buf[p]]]++;
-    vs_write_coord(coords_out, ndim, k_act, dst, t / d1, t % d1, i2);
+    for (int32_t i1 = 0; i1 < d1; i1++)
+    {
+      for (int32_t i2 = 0; i2 < d2; i2++, f++)
+      {
+        const int32_t p = pos_buf[f];
+        if (p >= 0)
+        {
+          const int32_t dst = label_out[aux_buf[parent_buf[p]]]++;
+          vs_write_coord(coords_out, ndim, k_act, dst, i0, i1, i2);
+        }
+      }
+    }
   }
   return n_comp;
 }

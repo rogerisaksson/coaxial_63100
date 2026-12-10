@@ -369,7 +369,14 @@ def grid_joined(on, offsets):
     k_act = int(st_b[n_comp])
     c_tight = coords[:ndim * k_act].reshape(ndim, k_act)
     st = st_b[:n_comp + 1].tolist()
-    return [tuple(c_tight[d, st[g]:st[g + 1]] for d in range(ndim)) for g in range(n_comp)]
+    if ndim == 3:
+        c0, c1, c2 = c_tight[0], c_tight[1], c_tight[2]
+        return [(c0[a:b], c1[a:b], c2[a:b]) for a, b in zip(st, st[1:])]
+    if ndim == 2:
+        c0, c1 = c_tight[0], c_tight[1]
+        return [(c0[a:b], c1[a:b]) for a, b in zip(st, st[1:])]
+    c0 = c_tight[0]
+    return [(c0[a:b],) for a, b in zip(st, st[1:])]
 
 
 def grid_cc_codes(codes, offsets):

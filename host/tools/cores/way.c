@@ -7,77 +7,173 @@
 #include "wbc_libm_arc.h"
 
 #define WY_MAX_K 128
+#define WY_TILE 64
 
 void wy_apart(int32_t n_pts, const double *restrict pts, int32_t m_things, const double *restrict centres,
               const double *restrict axes, const double *restrict half, double *restrict out)
 {
-  for (int32_t i = 0; i < n_pts; i++)
+  double cx[WY_TILE], cz[WY_TILE], a00[WY_TILE], a01[WY_TILE];
+  double a10[WY_TILE], a11[WY_TILE], h0[WY_TILE], h1[WY_TILE];
+
+  for (int32_t jb = 0; jb < m_things; jb += WY_TILE)
   {
-    const double  px = pts[(size_t)i * 2U + 0U];
-    const double  pz = pts[(size_t)i * 2U + 1U];
-    double       *row = &out[(size_t)i * (size_t)m_things];
-    for (int32_t j = 0; j < m_things; j++)
+    const int32_t mb = (m_things - jb < WY_TILE) ? (m_things - jb) : WY_TILE;
+    for (int32_t k = 0; k < mb; k++)
     {
-      const double off0 = px - centres[(size_t)j * 2U + 0U];
-      const double off1 = pz - centres[(size_t)j * 2U + 1U];
-      const size_t ao = (size_t)j * 4U;
-      const double t0 = (0.0 + axes[ao + 0U] * off0) + axes[ao + 1U] * off1;
-      const double t1 = (0.0 + axes[ao + 2U] * off0) + axes[ao + 3U] * off1;
-      const double r0 = fabs(t0) - half[(size_t)j * 2U + 0U];
-      const double r1 = fabs(t1) - half[(size_t)j * 2U + 1U];
-      const double d0 = lm_sel(r0 <= 0.0, 0.0, r0);
-      const double d1 = lm_sel(r1 <= 0.0, 0.0, r1);
-      row[j] = wbc_hypot(d0, d1);
+      const size_t j = (size_t)(jb + k);
+      cx[k] = centres[j * 2U + 0U];
+      cz[k] = centres[j * 2U + 1U];
+      a00[k] = axes[j * 4U + 0U];
+      a01[k] = axes[j * 4U + 1U];
+      a10[k] = axes[j * 4U + 2U];
+      a11[k] = axes[j * 4U + 3U];
+      h0[k] = half[j * 2U + 0U];
+      h1[k] = half[j * 2U + 1U];
+    }
+    for (int32_t i = 0; i < n_pts; i++)
+    {
+      const double  px = pts[(size_t)i * 2U + 0U];
+      const double  pz = pts[(size_t)i * 2U + 1U];
+      double *restrict row = &out[(size_t)i * (size_t)m_things + (size_t)jb];
+      for (int32_t k = 0; k < mb; k++)
+      {
+        const double off0 = px - cx[k];
+        const double off1 = pz - cz[k];
+        const double t0 = (0.0 + a00[k] * off0) + a01[k] * off1;
+        const double t1 = (0.0 + a10[k] * off0) + a11[k] * off1;
+        const double r0 = fabs(t0) - h0[k];
+        const double r1 = fabs(t1) - h1[k];
+        const double d0 = lm_sel(r0 <= 0.0, 0.0, r0);
+        const double d1 = lm_sel(r1 <= 0.0, 0.0, r1);
+        row[k] = wbc_hypot(d0, d1);
+      }
     }
   }
 }
 
-static inline bool wy_box_check(double px, double pz, size_t j, const double *restrict centres,
-                                const double *restrict axes, const double *restrict half, double mj,
-                                double *restrict min_m)
+static void wy_tile_box(int32_t nb, const double *restrict px, const double *restrict pz, double cx, double cz,
+                        double a00, double a01, double a10, double a11, double h0, double h1, double mj,
+                        double *restrict min_m, uint8_t *restrict blk)
 {
-  const double off0 = px - centres[j * 2U + 0U];
-  const double off1 = pz - centres[j * 2U + 1U];
-  const size_t ao = j * 4U;
-  const double t0 = (0.0 + axes[ao + 0U] * off0) + axes[ao + 1U] * off1;
-  const double t1 = (0.0 + axes[ao + 2U] * off0) + axes[ao + 3U] * off1;
-  const double r0 = fabs(t0) - half[j * 2U + 0U];
-  const double r1 = fabs(t1) - half[j * 2U + 1U];
-  const double hi_r = (r0 > r1) ? r0 : r1;
+  double  r0_a[WY_TILE], r1_a[WY_TILE];
+  uint8_t need[WY_TILE];
+  uint8_t any_need = 0U;
 
-  if (!lm_nan(r0) && !lm_nan(r1) && hi_r > mj && (hi_r - mj) >= *min_m)
+  for (int32_t b = 0; b < nb; b++)
   {
-    return false;
+    const double off0 = px[b] - cx;
+    const double off1 = pz[b] - cz;
+    const double t0 = (0.0 + a00 * off0) + a01 * off1;
+    const double t1 = (0.0 + a10 * off0) + a11 * off1;
+    const double r0 = fabs(t0) - h0;
+    const double r1 = fabs(t1) - h1;
+    r0_a[b] = r0;
+    r1_a[b] = r1;
+    const double hi_r = lm_sel(r0 > r1, r0, r1);
+    const double cur = min_m[b];
+    const bool   nan_any = lm_nan(r0) | lm_nan(r1);
+    const bool   both_pos = (r0 > 0.0) & (r1 > 0.0);
+    const bool   fin_edge = (!nan_any) & (!both_pos) & (hi_r < INFINITY);
+    const double edge_d = lm_sel(hi_r > 0.0, hi_r, 0.0);
+    const bool   edge_blk = fin_edge & (edge_d <= mj);
+    const double edge_diff = edge_d - mj;
+    const bool   edge_take = fin_edge & (!edge_blk) & (!lm_nan(cur)) & ((edge_diff < cur) | lm_nan(edge_diff));
+    blk[b] = (uint8_t)(blk[b] | (uint8_t)edge_blk);
+    min_m[b] = lm_sel(edge_take, edge_diff, cur);
+    const bool    skip_corner = (!nan_any) & (hi_r > mj) & ((hi_r - mj) >= cur);
+    const uint8_t n_b = (uint8_t)((!fin_edge) & (!skip_corner) & (blk[b] == 0U));
+    need[b] = n_b;
+    any_need = (uint8_t)(any_need | n_b);
   }
-  double dj;
-  if (r0 <= 0.0 && r1 <= 0.0)
+  if (any_need != 0U)
   {
-    dj = 0.0;
+    for (int32_t b = 0; b < nb; b++)
+    {
+      if (need[b] == 0U)
+      {
+        continue;
+      }
+      const double r0 = r0_a[b], r1 = r1_a[b];
+      const double d0 = lm_sel(r0 <= 0.0, 0.0, r0);
+      const double d1 = lm_sel(r1 <= 0.0, 0.0, r1);
+      const double dj = wbc_hypot(d0, d1);
+      if (dj <= mj)
+      {
+        blk[b] = 1U;
+      }
+      else
+      {
+        const double diff = dj - mj;
+        const double cur = min_m[b];
+        const bool   take = (!lm_nan(cur)) & ((diff < cur) | lm_nan(diff));
+        min_m[b] = lm_sel(take, diff, cur);
+      }
+    }
   }
-  else if (r0 <= 0.0 && r1 >= 0.0 && r1 < INFINITY)
+}
+
+static void wy_tile_box_ap(int32_t nb, const double *restrict px, const double *restrict pz, double cx, double cz,
+                           double a00, double a01, double a10, double a11, double h0, double h1, double m0j,
+                           double ahj, const double *restrict om_s, const double *restrict s_arr,
+                           double *restrict min_m, uint8_t *restrict blk)
+{
+  double  r0_a[WY_TILE], r1_a[WY_TILE], mj_a[WY_TILE];
+  uint8_t need[WY_TILE];
+  uint8_t any_need = 0U;
+
+  for (int32_t b = 0; b < nb; b++)
   {
-    dj = r1 + 0.0;
+    const double mj = om_s[b] * m0j + s_arr[b] * ahj;
+    const double off0 = px[b] - cx;
+    const double off1 = pz[b] - cz;
+    const double t0 = (0.0 + a00 * off0) + a01 * off1;
+    const double t1 = (0.0 + a10 * off0) + a11 * off1;
+    const double r0 = fabs(t0) - h0;
+    const double r1 = fabs(t1) - h1;
+    r0_a[b] = r0;
+    r1_a[b] = r1;
+    mj_a[b] = mj;
+    const double hi_r = lm_sel(r0 > r1, r0, r1);
+    const double cur = min_m[b];
+    const bool   nan_any = lm_nan(r0) | lm_nan(r1);
+    const bool   both_pos = (r0 > 0.0) & (r1 > 0.0);
+    const bool   fin_edge = (!nan_any) & (!both_pos) & (hi_r < INFINITY);
+    const double edge_d = lm_sel(hi_r > 0.0, hi_r, 0.0);
+    const bool   edge_blk = fin_edge & (edge_d <= mj);
+    const double edge_diff = edge_d - mj;
+    const bool   edge_take = fin_edge & (!edge_blk) & (!lm_nan(cur)) & ((edge_diff < cur) | lm_nan(edge_diff));
+    blk[b] = (uint8_t)(blk[b] | (uint8_t)edge_blk);
+    min_m[b] = lm_sel(edge_take, edge_diff, cur);
+    const bool    skip_corner = (!nan_any) & (hi_r > mj) & ((hi_r - mj) >= cur);
+    const uint8_t n_b = (uint8_t)((!fin_edge) & (!skip_corner) & (blk[b] == 0U));
+    need[b] = n_b;
+    any_need = (uint8_t)(any_need | n_b);
   }
-  else if (r1 <= 0.0 && r0 >= 0.0 && r0 < INFINITY)
+  if (any_need != 0U)
   {
-    dj = r0 + 0.0;
+    for (int32_t b = 0; b < nb; b++)
+    {
+      if (need[b] == 0U)
+      {
+        continue;
+      }
+      const double r0 = r0_a[b], r1 = r1_a[b], mj = mj_a[b];
+      const double d0 = lm_sel(r0 <= 0.0, 0.0, r0);
+      const double d1 = lm_sel(r1 <= 0.0, 0.0, r1);
+      const double dj = wbc_hypot(d0, d1);
+      if (dj <= mj)
+      {
+        blk[b] = 1U;
+      }
+      else
+      {
+        const double diff = dj - mj;
+        const double cur = min_m[b];
+        const bool   take = (!lm_nan(cur)) & ((diff < cur) | lm_nan(diff));
+        min_m[b] = lm_sel(take, diff, cur);
+      }
+    }
   }
-  else
-  {
-    const double d0 = lm_sel(r0 <= 0.0, 0.0, r0);
-    const double d1 = lm_sel(r1 <= 0.0, 0.0, r1);
-    dj = wbc_hypot(d0, d1);
-  }
-  if (dj <= mj)
-  {
-    return true;
-  }
-  const double diff = dj - mj;
-  if (diff < *min_m || lm_nan(diff))
-  {
-    *min_m = lm_nan(*min_m) ? *min_m : diff;
-  }
-  return false;
 }
 
 void wy_costed(int32_t n_pts, const double *restrict pts, int32_t m_things, const double *restrict centres,
@@ -87,58 +183,111 @@ void wy_costed(int32_t n_pts, const double *restrict pts, int32_t m_things, cons
                double decay_m, int32_t has_unk, double w_unk, const double *restrict seen, int32_t clear_first,
                double *restrict out_cost)
 {
-  for (int32_t i = 0; i < n_pts; i++)
-  {
-    const double px = pts[(size_t)i * 2U + 0U];
-    const double pz = pts[(size_t)i * 2U + 1U];
-    double       min_m = INFINITY;
-    bool         blocked = false;
+  double  px[WY_TILE], pz[WY_TILE], min_m[WY_TILE];
+  double  s_arr[WY_TILE], om_s[WY_TILE], cl_arr[WY_TILE], uk_arr[WY_TILE];
+  uint8_t blk[WY_TILE];
 
+  for (int32_t base = 0; base < n_pts; base += WY_TILE)
+  {
+    const int32_t nb = (n_pts - base < WY_TILE) ? (n_pts - base) : WY_TILE;
+    for (int32_t b = 0; b < nb; b++)
+    {
+      const size_t i = (size_t)(base + b);
+      px[b] = pts[i * 2U + 0U];
+      pz[b] = pts[i * 2U + 1U];
+      min_m[b] = INFINITY;
+      blk[b] = 0U;
+    }
     for (int32_t j = 0; j < m_things; j++)
     {
       if (aperture_on != 0 && hit[j] != 0U)
       {
         continue;
       }
-      if (wy_box_check(px, pz, (size_t)j, centres, axes, half, margin0[j], &min_m))
+      const size_t jj = (size_t)j;
+      wy_tile_box(nb, px, pz, centres[jj * 2U + 0U], centres[jj * 2U + 1U],
+                  axes[jj * 4U + 0U], axes[jj * 4U + 1U], axes[jj * 4U + 2U], axes[jj * 4U + 3U],
+                  half[jj * 2U + 0U], half[jj * 2U + 1U], margin0[jj], min_m, blk);
+    }
+    if (aperture_on != 0)
+    {
+      uint8_t any_open = 0U;
+      for (int32_t b = 0; b < nb; b++)
       {
-        blocked = true;
-        break;
+        any_open = (uint8_t)(any_open | (uint8_t)(blk[b] == 0U));
+      }
+      if (any_open != 0U)
+      {
+        for (int32_t b = 0; b < nb; b++)
+        {
+          const double ox = px[b] - tx;
+          const double oz = pz[b] - tz;
+          const double oh = wbc_hypot(ox, oz);
+          const double denom = lm_sel(oh >= 1e-9, oh, 1e-9);
+          const double cos_t = ((0.0 + ox * fx) + oz * fz) / denom;
+          const double sv = wbc_power(0.5 * (1.0 + cos_t), cone_exp);
+          s_arr[b] = sv;
+          om_s[b] = 1.0 - sv;
+        }
+        for (int32_t j = 0; j < m_things; j++)
+        {
+          if (hit[j] == 0U)
+          {
+            continue;
+          }
+          const size_t jj = (size_t)j;
+          wy_tile_box_ap(nb, px, pz, centres[jj * 2U + 0U], centres[jj * 2U + 1U],
+                         axes[jj * 4U + 0U], axes[jj * 4U + 1U], axes[jj * 4U + 2U], axes[jj * 4U + 3U],
+                         half[jj * 2U + 0U], half[jj * 2U + 1U], margin0[jj], ahead_h[jj],
+                         om_s, s_arr, min_m, blk);
+        }
       }
     }
-    if (!blocked && aperture_on != 0)
+    if (has_clear != 0)
     {
-      const double ox = px - tx;
-      const double oz = pz - tz;
-      const double oh = wbc_hypot(ox, oz);
-      const double denom = (oh >= 1e-9) ? oh : 1e-9;
-      const double cos_t = ((0.0 + ox * fx) + oz * fz) / denom;
-      const double s = wbc_power(0.5 * (1.0 + cos_t), cone_exp);
-      const double om_s = 1.0 - s;
-      for (int32_t j = 0; j < m_things; j++)
+      for (int32_t b = 0; b < nb; b++)
       {
-        if (hit[j] == 0U)
-        {
-          continue;
-        }
-        const double mj = om_s * margin0[j] + s * ahead_h[j];
-        if (wy_box_check(px, pz, (size_t)j, centres, axes, half, mj, &min_m))
-        {
-          blocked = true;
-          break;
-        }
+        const double mm = min_m[b];
+        const double pos_m = lm_sel(lm_nan(mm), mm, lm_sel(mm > 0.0, mm, 0.0));
+        cl_arr[b] = w_clear * wbc_exp(-pos_m / decay_m);
       }
-    }
-    if (blocked)
-    {
-      out_cost[i] = INFINITY;
     }
     else
     {
-      const double pos_m = lm_nan(min_m) ? min_m : ((min_m > 0.0) ? min_m : 0.0);
-      const double cl = (has_clear != 0) ? (w_clear * wbc_exp(-pos_m / decay_m)) : 0.0;
-      const double uk = (has_unk != 0) ? (w_unk * (1.0 - seen[i])) : 0.0;
-      out_cost[i] = (clear_first != 0) ? ((1.0 + cl) + uk) : ((1.0 + uk) + cl);
+      for (int32_t b = 0; b < nb; b++)
+      {
+        cl_arr[b] = 0.0;
+      }
+    }
+    if (has_unk != 0)
+    {
+      const double *restrict sb = &seen[(size_t)base];
+      for (int32_t b = 0; b < nb; b++)
+      {
+        uk_arr[b] = w_unk * (1.0 - sb[b]);
+      }
+    }
+    else
+    {
+      for (int32_t b = 0; b < nb; b++)
+      {
+        uk_arr[b] = 0.0;
+      }
+    }
+    double *restrict ob = &out_cost[(size_t)base];
+    if (clear_first != 0)
+    {
+      for (int32_t b = 0; b < nb; b++)
+      {
+        ob[b] = lm_sel(blk[b] != 0U, INFINITY, (1.0 + cl_arr[b]) + uk_arr[b]);
+      }
+    }
+    else
+    {
+      for (int32_t b = 0; b < nb; b++)
+      {
+        ob[b] = lm_sel(blk[b] != 0U, INFINITY, (1.0 + uk_arr[b]) + cl_arr[b]);
+      }
     }
   }
 }
@@ -149,7 +298,7 @@ int32_t wy_gaps(int32_t n_poses, const double *restrict poses, const double *res
                 const double *restrict axes, const double *restrict half, double two_pi, double step_rad,
                 double cos_pi_k, double *restrict out)
 {
-  double ndirs[2 * WY_MAX_K];
+  double nd0[WY_MAX_K], nd1[WY_MAX_K];
   double at_dot_d[WY_MAX_K];
 
   if (k_dirs <= 0 || k_dirs > WY_MAX_K)
@@ -170,8 +319,8 @@ int32_t wy_gaps(int32_t n_poses, const double *restrict poses, const double *res
     {
       const double d0 = cos_phi[k] * ah0 + sin_phi[k] * lf0;
       const double d1 = cos_phi[k] * ah1 + sin_phi[k] * lf1;
-      ndirs[(size_t)k * 2U + 0U] = d0;
-      ndirs[(size_t)k * 2U + 1U] = d1;
+      nd0[k] = d0;
+      nd1[k] = d1;
       at_dot_d[k] = (0.0 + at0 * d0) + at1 * d1;
     }
     for (int32_t m = 0; m < m_things; m++)
@@ -188,32 +337,39 @@ int32_t wy_gaps(int32_t n_poses, const double *restrict poses, const double *res
       const double  a10 = axes[ao + 2U], a11 = axes[ao + 3U];
       const double  h0 = half[(size_t)m * 2U + 0U];
       const double  h1 = half[(size_t)m * 2U + 1U];
-      const double *tw = &toward[(size_t)m * (size_t)k_dirs];
-      double        mine = -INFINITY;
+      const double *restrict tw = &toward[(size_t)m * (size_t)k_dirs];
+      double        vbuf[WY_MAX_K];
 
       for (int32_t k = 0; k < k_dirs; k++)
       {
-        const double d0 = ndirs[(size_t)k * 2U + 0U];
-        const double d1 = ndirs[(size_t)k * 2U + 1U];
+        const double d0 = nd0[k], d1 = nd1[k];
         const double sp0 = fabs((0.0 + a00 * d0) + a01 * d1);
         const double sp1 = fabs((0.0 + a10 * d0) + a11 * d1);
         const double least = ((0.0 + c0 * d0) + c1 * d1) - ((0.0 + sp0 * h0) + sp1 * h1);
-        const double v = (least - at_dot_d[k]) - tw[k];
-        if (k == 0 || v > mine || lm_nan(v))
-        {
-          mine = lm_nan(mine) ? mine : v;
-        }
+        vbuf[k] = (least - at_dot_d[k]) - tw[k];
       }
-      const double ax_list[4][2] = {{a00, a01}, {a10, a11}, {-a00, -a01}, {-a10, -a11}};
-      const double hb_list[4] = {h0, h1, h0, h1};
-      double       theirs = -INFINITY;
-
+      double mine = vbuf[0];
+      for (int32_t k = 1; k < k_dirs; k++)
+      {
+        const double v = vbuf[k];
+        const bool   take = (!lm_nan(mine)) & ((v > mine) | lm_nan(v));
+        mine = lm_sel(take, v, mine);
+      }
+      const double ax0_4[4] = {a00, a10, -a00, -a10};
+      const double ax1_4[4] = {a01, a11, -a01, -a11};
+      const double hb_4[4] = {h0, h1, h0, h1};
+      double       ang_4[4];
       for (int32_t a = 0; a < 4; a++)
       {
-        const double ax0 = ax_list[a][0], ax1 = ax_list[a][1];
-        const double y_val = (0.0 + ax0 * lf0) + ax1 * lf1;
-        const double x_val = (0.0 + ax0 * ah0) + ax1 * ah1;
-        double       ang = fmod(wbc_arctan2(y_val, x_val), two_pi);
+        const double y_val = (0.0 + ax0_4[a] * lf0) + ax1_4[a] * lf1;
+        const double x_val = (0.0 + ax0_4[a] * ah0) + ax1_4[a] * ah1;
+        ang_4[a] = wbc_arctan2(y_val, x_val);
+      }
+      double theirs = -INFINITY;
+      for (int32_t a = 0; a < 4; a++)
+      {
+        const double raw = ang_4[a];
+        double       ang = (fabs(raw) < two_pi) ? raw : fmod(raw, two_pi);
         if (lm_nan(ang))
         {
           theirs = ang;
@@ -245,9 +401,9 @@ int32_t wy_gaps(int32_t n_poses, const double *restrict poses, const double *res
         const int32_t bin1 = (bin0 + 1) % k_dirs;
         const double  tw_max = (tw[bin0] >= tw[bin1]) ? tw[bin0] : tw[bin1];
         const double  bound = tw_max / cos_pi_k;
-        const double  c_ax = (0.0 + c0 * ax0) + c1 * ax1;
-        const double  at_ax = (0.0 + at0 * ax0) + at1 * ax1;
-        const double  v = ((c_ax - hb_list[a]) - at_ax) - bound;
+        const double  c_ax = (0.0 + c0 * ax0_4[a]) + c1 * ax1_4[a];
+        const double  at_ax = (0.0 + at0 * ax0_4[a]) + at1 * ax1_4[a];
+        const double  v = ((c_ax - hb_4[a]) - at_ax) - bound;
         if (a == 0 || v > theirs || lm_nan(v))
         {
           theirs = lm_nan(theirs) ? theirs : v;

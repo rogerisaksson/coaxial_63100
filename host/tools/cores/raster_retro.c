@@ -62,6 +62,15 @@ void rs_flir_grade(const double *restrict depth, uint8_t *restrict rgba, int n_p
   for (int base = 0; base < n_px; base += 64)
   {
     const int n = (n_px - base < 64) ? (n_px - base) : 64;
+    int       any = 0;
+    for (int j = 0; j < n; j++)
+    {
+      any |= (depth[base + j] > 0.0);
+    }
+    if (!any)
+    {
+      continue;
+    }
     for (int j = 0; j < n; j++)
     {
       const size_t o = (size_t)(base + j) * 4u;

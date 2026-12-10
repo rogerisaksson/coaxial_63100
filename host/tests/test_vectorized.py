@@ -151,6 +151,16 @@ UX_VECTOR_REQUIRED = {
     'raster_draw.c': ('rs_ascii3d_resolve',),
     'raster_inst.c': ('rs_csec_body',),
     'raster_thermal.c': ('rt_thermal_rgb',),
+    'raster_drape.c': ('rs_drape_row', 'rs_drape_finish'),
+}
+
+
+#: Hot wayfinding and stereo/grid vision C11 kernels required to vectorise on every target ISA.
+CORE_VECTOR_REQUIRED = {
+    'way.c': ('wy_apart', 'wy_tile_box', 'wy_tile_box_ap', 'wy_costed', 'wy_gaps'),
+    'vision.c': ('vs_grey_u8', 'vs_box_i64', 'vs_census_rows', 'vs_sgm_step_u8',
+                 'vs_horiz_task', 'vs_chain_task', 'vs_select_window_task', 'vs_voxel_add'),
+    'vision_grid.c': ('vs_grid_cc',),
 }
 
 
@@ -196,7 +206,7 @@ def test_ux_raster_cores_vectorize_across_targets(report, _c):
                 no_fma.append('%s@%s' % (name, isa))
         elif fma:
             stray_fma.append('%s@%s(%d)' % (name, isa, fma))
-    report.check('all 8 UX raster C11 cores vectorise every required kernel on %s' % ', '.join(tgts),
+    report.check('all 12 UX raster C11 cores vectorise every required kernel on %s' % ', '.join(tgts),
                  not missing and not warns,
                  'missing=%s warns=%s' % (missing[:6], warns[:6]) if (missing or warns)
                  else '%d vectorised loops across %d targets' % (total_loops, len(tgts)))
@@ -267,9 +277,46 @@ def test_workstation_ux_builds_native_simd(report, _c):
                  % (label, simd_hits, fma_hits, c_fma, r_loops, f_loops, r_warn + f_warn + c_warn))
 
 
+def test_way_and_vision_cores_vectorize_across_targets(report, _c):
+    """Wayfinding (`way.c`) and vision (`vision.c`, `vision_grid.c`) hot loops vectorise on every target ISA."""
+    from concurrent.futures import ThreadPoolExecutor
+    from tools.cores import build, vectorized, vision, way
+    cc = build.find_cc()
+    tgts = _ux_targets(cc)
+    own = set(build.native()) - {'-ffp-contract=off'}
+
+    def _core_flags(base_flags, includes, isa):
+        return (list(build.FLAGS) + [f for f in base_flags if f not in own]
+                + list(build.TARGETS[isa]) + [x for d in includes for x in ('-I', d)])
+
+    specs = [(way.WAY_C, way.WAY_FLAGS, way.WAY_INCLUDES),
+             (vision.VISION_C, vision.VISION_FLAGS, ()),
+             (vision.VISION_GRID_C, vision.VISION_FLAGS, ())]
+    jobs = [(isa, path, _core_flags(fl, inc, isa)) for isa in tgts for path, fl, inc in specs]
+    with ThreadPoolExecutor(min(vectorized.AT_ONCE, os.cpu_count() or 2)) as pool:
+        got = list(pool.map(lambda job: _read_raster(cc, job[1], job[2]), jobs))
+    missing, stray_fma, warns, total_loops = [], [], [], 0
+    for (isa, path, _fl), (loops, fma, warn, _asm) in zip(jobs, got):
+        name = os.path.basename(path)
+        total_loops += sum(loops.values())
+        if warn:
+            warns.append('%s@%s(%d)' % (name, isa, warn))
+        for fn in CORE_VECTOR_REQUIRED.get(name, ()):
+            if loops.get(fn, 0) < 1:
+                missing.append('%s:%s@%s' % (name, fn, isa))
+        if fma:
+            stray_fma.append('%s@%s(%d)' % (name, isa, fma))
+    report.check('way and vision C11 cores vectorise every required kernel on %s with 0 warnings and 0 FMA'
+                 % ', '.join(tgts), not missing and not warns and not stray_fma,
+                 'missing=%s warns=%s fma=%s' % (missing[:6], warns[:6], stray_fma[:6])
+                 if (missing or warns or stray_fma)
+                 else '%d vectorised loops across %d targets; 0 warnings, 0 unintended FMA'
+                 % (total_loops, len(tgts)))
+
+
 ROSTER = (test_no_function_loses_a_vectorised_loop, test_nothing_is_contracted,
           test_the_reader_bites, test_ux_raster_cores_vectorize_across_targets,
-          test_workstation_ux_builds_native_simd)
+          test_workstation_ux_builds_native_simd, test_way_and_vision_cores_vectorize_across_targets)
 
 
 def main(argv=None):

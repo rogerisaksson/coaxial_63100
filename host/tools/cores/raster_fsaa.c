@@ -21,6 +21,11 @@ static const double RS_ROOK_Y[16] = {
   -9.0 / 32.0,  -1.0 / 32.0, 7.0 / 32.0,  15.0 / 32.0, -11.0 / 32.0, -3.0 / 32.0,
   5.0 / 32.0,   13.0 / 32.0, -13.0 / 32.0, -5.0 / 32.0, 3.0 / 32.0,   11.0 / 32.0,
   -15.0 / 32.0, -7.0 / 32.0, 1.0 / 32.0,  9.0 / 32.0};
+static const double RS_ROOK_W[16] = {
+  0x1.19a6a1a539286p-1, 0x1.6f578f41e1a9ep-1, 0x1.6f578f41e1a9ep-1, 0x1.19a6a1a539286p-1,
+  0x1.6f578f41e1a9ep-1, 0x1.df1ab529fdd42p-1, 0x1.df1ab529fdd42p-1, 0x1.6f578f41e1a9ep-1,
+  0x1.6f578f41e1a9ep-1, 0x1.df1ab529fdd42p-1, 0x1.df1ab529fdd42p-1, 0x1.6f578f41e1a9ep-1,
+  0x1.19a6a1a539286p-1, 0x1.6f578f41e1a9ep-1, 0x1.6f578f41e1a9ep-1, 0x1.19a6a1a539286p-1};
 
 static void rf_project_lit(int nverts, const double *restrict pos, const double *restrict nrm,
                            const uint32_t *restrict materials, const double *restrict m9,
@@ -322,7 +327,7 @@ static void rf_resolve_pixel(size_t pix, int ns, const double *restrict rw, int 
     return;
   }
   int           any_hits = 0, best_s = -1;
-  float         best_o = 0.0f;
+  float         best_o = 0.0f, min_o = INFINITY;
   double        sum_r = 0.0, sum_g = 0.0, sum_b = 0.0, sum_w = 0.0;
   uint8_t       h_arr[16];
   const size_t  nv = (size_t)nverts;
@@ -348,6 +353,10 @@ static void rf_resolve_pixel(size_t pix, int ns, const double *restrict rw, int 
     {
       best_o = oo;
       best_s = s;
+    }
+    if (oo < min_o)
+    {
+      min_o = oo;
     }
     if (tid != prev_tid)
     {
@@ -401,28 +410,35 @@ static void rf_resolve_pixel(size_t pix, int ns, const double *restrict rw, int 
     memset(out_rgba + pix * 4u, 0, 4u);
     return;
   }
-  int         fg_hits = 0, bg_s = best_s;
-  float       bg_o = 0.0f;
+  int         rep_s = best_s;
   const float cut = best_o * 0.96f;
-  for (int s = 0; s < ns; s++)
+  if (ns > 1 && !(min_o >= cut))
   {
-    const size_t si = base + (size_t)s;
-    if (tbuf[si] < 0)
+    int   fg_hits = 0, bg_s = best_s;
+    float bg_o = 0.0f;
+    for (int s = 0; s < ns; s++)
     {
-      continue;
+      const size_t si = base + (size_t)s;
+      if (tbuf[si] < 0)
+      {
+        continue;
+      }
+      const float oo = obuf[si];
+      if (oo >= cut)
+      {
+        fg_hits++;
+      }
+      else if (oo > bg_o)
+      {
+        bg_o = oo;
+        bg_s = s;
+      }
     }
-    const float oo = obuf[si];
-    if (oo >= cut)
+    if (fg_hits * 3 < any_hits && any_hits > fg_hits)
     {
-      fg_hits++;
-    }
-    else if (oo > bg_o)
-    {
-      bg_o = oo;
-      bg_s = s;
+      rep_s = bg_s;
     }
   }
-  const int     rep_s = (ns > 1 && fg_hits * 3 < any_hits && any_hits > fg_hits) ? bg_s : best_s;
   const uint8_t h_rep = h_arr[rep_s];
   const int     miss = (ns == 16) ? (16 - any_hits) : 0;
   const double  inv_w = 1.0 / ((sum_w > 1e-12) ? sum_w : 1e-12);
@@ -450,19 +466,11 @@ void rs_lit_mesh_fsaa(int nverts, const double *restrict pos, const double *rest
     return;
   }
   const int    ns = fsaa ? 16 : 1;
-  double       rw[16];
-  for (int s = 0; s < 16; s++)
-  {
-    rw[s] = exp(-2.0 * (RS_ROOK_X[s] * RS_ROOK_X[s] + RS_ROOK_Y[s] * RS_ROOK_Y[s]));
-  }
   const size_t npix = (size_t)width * (size_t)height;
-  const size_t nsub = npix * (size_t)ns;
-  memset(zbuf, 0, nsub * sizeof(float));
-  memset(tbuf, 0xFF, nsub * sizeof(int32_t));
+  memset(out_depth, 0, npix * sizeof(double));
+  memset(out_rgba, 0, npix * 4u);
   if (nverts <= 0 || ntris <= 0)
   {
-    memset(out_depth, 0, npix * sizeof(double));
-    memset(out_rgba, 0, npix * 4u);
     return;
   }
   rf_project_lit(nverts, pos, nrm, materials, m9, centre, cam7[0], cam7[1], cam7[2], cam7[3],
@@ -470,6 +478,39 @@ void rs_lit_mesh_fsaa(int nverts, const double *restrict pos, const double *rest
 
   const size_t  nv = (size_t)nverts;
   const double *vx = vbuf, *vy = vx + nv, *vw = vy + nv, *vuw = vw + nv;
+  double        bmin_x = INFINITY, bmax_x = -INFINITY, bmin_y = INFINITY, bmax_y = -INFINITY;
+  for (size_t i = 0u; i < nv; i++)
+  {
+    if (vw[i] > 0.0)
+    {
+      const double x = vx[i], y = vy[i];
+      bmin_x = (x < bmin_x) ? x : bmin_x;
+      bmax_x = (x > bmax_x) ? x : bmax_x;
+      bmin_y = (y < bmin_y) ? y : bmin_y;
+      bmax_y = (y > bmax_y) ? y : bmax_y;
+    }
+  }
+  const double pad = fsaa ? 0.46875 : 0.0;
+  const double w_lim = (double)(width - 1), h_lim = (double)(height - 1);
+  if (!(bmax_x + pad >= 0.0 && bmin_x - pad <= w_lim && bmax_y + pad >= 0.0 && bmin_y - pad <= h_lim))
+  {
+    return;
+  }
+  const int bx0 = (bmin_x - pad <= 0.0) ? 0 : (int)ceil(bmin_x - pad);
+  const int bx1 = (bmax_x + pad >= w_lim) ? (width - 1) : (int)floor(bmax_x + pad);
+  const int by0 = (bmin_y - pad <= 0.0) ? 0 : (int)ceil(bmin_y - pad);
+  const int by1 = (bmax_y + pad >= h_lim) ? (height - 1) : (int)floor(bmax_y + pad);
+  if (bx0 > bx1 || by0 > by1)
+  {
+    return;
+  }
+  const size_t span_sub = (size_t)(bx1 - bx0 + 1) * (size_t)ns;
+  for (int py = by0; py <= by1; py++)
+  {
+    const size_t off = ((size_t)py * (size_t)width + (size_t)bx0) * (size_t)ns;
+    memset(zbuf + off, 0, span_sub * sizeof(float));
+    memset(tbuf + off, 0xFF, span_sub * sizeof(int32_t));
+  }
   for (int t = 0; t < ntris; t++)
   {
     if ((uint32_t)t >= 0x40000000u)
@@ -506,9 +547,13 @@ void rs_lit_mesh_fsaa(int nverts, const double *restrict pos, const double *rest
     }
   }
 
-  for (size_t pix = 0u; pix < npix; pix++)
+  for (int py = by0; py <= by1; py++)
   {
-    rf_resolve_pixel(pix, ns, rw, nverts, idx, materials, uv, vbuf, obuf, tbuf, bbuf, key3, fill3,
-                     half3, pal12, out_depth, out_rgba);
+    const size_t row = (size_t)py * (size_t)width;
+    for (int px = bx0; px <= bx1; px++)
+    {
+      rf_resolve_pixel(row + (size_t)px, ns, RS_ROOK_W, nverts, idx, materials, uv, vbuf, obuf,
+                       tbuf, bbuf, key3, fill3, half3, pal12, out_depth, out_rgba);
+    }
   }
 }

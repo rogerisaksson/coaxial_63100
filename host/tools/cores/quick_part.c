@@ -105,6 +105,73 @@ static PyTypeObject part_type = {
   .tp_new = made,
 };
 
+static int quick_wbuf_ok(PyObject *o, int type_num, Py_ssize_t min_len, void **out)
+{
+  if (quick_ndarray == NULL || !PyObject_TypeCheck(o, quick_ndarray))
+    return 0;
+  const PyArrayObject_fields *a = (const PyArrayObject_fields *)o;
+  if (!(a->flags & NPY_ARRAY_C_CONTIGUOUS) || !(a->flags & NPY_ARRAY_WRITEABLE) || a->nd != 1
+      || a->descr->type_num != type_num || !PyArray_ISNBO(a->descr->byteorder) || a->dimensions[0] < min_len)
+    return 0;
+  *out = a->data;
+  return 1;
+}
+
+PyObject *quick_unpack_overlay(PyObject *self, PyObject *const *args, Py_ssize_t n)
+{
+  (void)self;
+  if (n != 5)
+    return PyLong_FromLong(-1);
+  if (!PyDict_CheckExact(args[0]))
+    return PyLong_FromLong(-1);
+  const Py_ssize_t count = PyDict_GET_SIZE(args[0]);
+  void            *pr = NULL, *pc = NULL, *pch = NULL, *pk = NULL;
+  if (!quick_wbuf_ok(args[1], NPY_INT32, count, &pr) || !quick_wbuf_ok(args[2], NPY_INT32, count, &pc)
+      || !quick_wbuf_ok(args[3], NPY_UINT32, count, &pch) || !quick_wbuf_ok(args[4], NPY_INT64, count, &pk))
+    return PyLong_FromLong(-1);
+  int32_t  *ov_r = (int32_t *)pr;
+  int32_t  *ov_c = (int32_t *)pc;
+  uint32_t *ov_ch = (uint32_t *)pch;
+  int64_t  *ov_k = (int64_t *)pk;
+  Py_ssize_t pos = 0, i = 0;
+  PyObject  *key = NULL, *val = NULL;
+  while (PyDict_Next(args[0], &pos, &key, &val))
+  {
+    if (!PyTuple_CheckExact(key) || PyTuple_GET_SIZE(key) != 2
+        || !PyTuple_CheckExact(val) || PyTuple_GET_SIZE(val) != 2)
+      return PyLong_FromLong(-1);
+    PyObject *ro = PyTuple_GET_ITEM(key, 0);
+    PyObject *co = PyTuple_GET_ITEM(key, 1);
+    PyObject *cho = PyTuple_GET_ITEM(val, 0);
+    PyObject *ko = PyTuple_GET_ITEM(val, 1);
+    const long rv = PyLong_AsLong(ro);
+    const long cv = PyLong_AsLong(co);
+    uint32_t   chv;
+    if (PyUnicode_CheckExact(cho))
+    {
+      if (PyUnicode_GET_LENGTH(cho) != 1)
+        return PyLong_FromLong(-1);
+      chv = (uint32_t)PyUnicode_READ_CHAR(cho, 0);
+    }
+    else
+    {
+      chv = (uint32_t)PyLong_AsUnsignedLong(cho);
+    }
+    const long long kv = PyLong_AsLongLong(ko);
+    if (PyErr_Occurred())
+    {
+      PyErr_Clear();
+      return PyLong_FromLong(-1);
+    }
+    ov_r[i] = (int32_t)rv;
+    ov_c[i] = (int32_t)cv;
+    ov_ch[i] = chv;
+    ov_k[i] = (int64_t)kv;
+    i++;
+  }
+  return PyLong_FromSsize_t(i);
+}
+
 int quick_part_ready(PyObject *module)
 {
   runner_name = PyUnicode_InternFromString("runner");

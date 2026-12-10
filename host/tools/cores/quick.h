@@ -67,6 +67,7 @@ PyObject *quick_step(PyObject *self, PyObject *const *args, Py_ssize_t n);
 /* Part, a compiled part called from C, readied on the module; missing(miss, slow): its runner's misses (quick_part.c). */
 int       quick_part_ready(PyObject *module);
 PyObject *quick_missing(PyObject *self, PyObject *const *args, Py_ssize_t n);
+PyObject *quick_unpack_overlay(PyObject *self, PyObject *const *args, Py_ssize_t n);
 
 /* Hot law and 1 kHz loop glue in CPython C-API (quick_law.c, quick_loop.c, quick_substep.c, quick_glue.c). */
 enum

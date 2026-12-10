@@ -315,3 +315,13 @@ the two hundred and fifty before these: [DONE_1-50](DONE_1-50.md),
     `test_views_quad_flight` 19/19, `test_views_flying` 14/14, `test_aerobat`
     17/17, `test_views_gnarly` 10/10, `test_compiled` 3/3, `test_platform`
     55/55, `test_structure` 3 776/3 776).
+17. Branchless SIMD and SoA DoD sweep across wayfinding, vision and 3D raster
+    (`tools/cores/{way,vision,vision_grid,raster_fsaa,raster_drape}.c`,
+    `tools/cores/{raster_retro,quick,quick_part}.c`,
+    `tools/cores/{vision,raster_braille}.py`, `tests/test_vectorized.py`,
+    `docs/findings/host.md`): SoA tile SIMD in `way.c` (`wy_gaps` 13.3 -> 5.1,
+    `wy_costed` 4.3 -> 2.6 ms), SIMD `vs_census_rows`, division-free
+    `vs_grid_cc` (42.6 -> 9.8 / 2.4 -> 0.9 ms), dirty-bbox `lit_mesh_fsaa`
+    (2.37 -> 0.62 ms), SoA `raster_drape.c`, empty-tile `rs_flir_grade`
+    (0.35 -> 0.013 ms) and C-API `unpack_overlay` (~3.2 -> 0.028 ms), gated
+    in `test_vectorized` (10/10).

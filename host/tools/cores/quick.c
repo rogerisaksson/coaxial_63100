@@ -458,6 +458,8 @@ static PyMethodDef methods[] = {
    "em_opened(...): emancipation.opened in CPython C-API."},
   {"somatic_asked", (PyCFunction)(void (*)(void))quick_somatic_asked, METH_FASTCALL,
    "somatic_asked(...): somatic.asked in CPython C-API."},
+  {"unpack_overlay", (PyCFunction)(void (*)(void))quick_unpack_overlay, METH_FASTCALL,
+   "unpack_overlay(dict, ov_r, ov_c, ov_ch, ov_k): unpack overlay dict straight into SoA buffers."},
   {NULL, NULL, 0, NULL}};
 
 static struct PyModuleDef quick = {PyModuleDef_HEAD_INIT, "_quick",

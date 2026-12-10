@@ -140,6 +140,24 @@ def _run_bufs(width: int, height: int):
     return bufs[1:]
 
 
+_QUICK_OV: list = [None]
+
+
+def _quick_unpack():
+    fn = _QUICK_OV[0]
+    if fn is not None:
+        return fn or None
+    from tools.cores import quick
+    if not quick.current():
+        with raster._DEFER_LOCK:
+            if raster._DEFER[0] > 0:
+                return None
+    mod = quick.module()
+    fn = getattr(mod, 'unpack_overlay', None) if mod is not None else None
+    _QUICK_OV[0] = fn if fn is not None else False
+    return fn
+
+
 def unpack_overlay(overlay):
     """Unpack `{(r, c): (ch, pk)}` once into contiguous TLS arrays `(n, ov_r, ov_c, ov_ch, ov_k)`."""
     if not overlay:
@@ -153,13 +171,18 @@ def unpack_overlay(overlay):
         _tls.ov_c = np.empty(cap, np.int32)
         _tls.ov_ch = np.empty(cap, np.uint32)
         _tls.ov_k = np.empty(cap, np.int64)
+    ov_r, ov_c, ov_ch, ov_k = _tls.ov_r, _tls.ov_c, _tls.ov_ch, _tls.ov_k
+    c_fn = _quick_unpack()
+    if c_fn is not None:
+        got = c_fn(overlay, ov_r, ov_c, ov_ch, ov_k)
+        if got == n:
+            return n, ov_r, ov_c, ov_ch, ov_k
     rs, cs, chs, ks = [], [], [], []
     for (r, c), (ch, pk) in overlay.items():
         rs.append(r)
         cs.append(c)
         chs.append(ord(ch) if isinstance(ch, str) else ch)
         ks.append(pk)
-    ov_r, ov_c, ov_ch, ov_k = _tls.ov_r, _tls.ov_c, _tls.ov_ch, _tls.ov_k
     ov_r[:n], ov_c[:n], ov_ch[:n], ov_k[:n] = rs, cs, chs, ks
     return n, ov_r, ov_c, ov_ch, ov_k
 

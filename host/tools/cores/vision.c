@@ -65,35 +65,74 @@ void vs_box_i64(const int64_t *restrict src, int64_t *restrict dst, int64_t *res
   }
 }
 
+#define VS_CENSUS_TILE 256
+
+static inline void vs_census_clamp(const int64_t *restrict rrow, int32_t width, int32_t xb, int32_t dx,
+                                   int32_t ka, int32_t kb, const int64_t *restrict c_lo, const int64_t *restrict c_hi,
+                                   uint64_t *restrict dk, uint64_t *restrict bt)
+{
+  for (int32_t k = ka; k < kb; k++)
+  {
+    const int64_t n = rrow[(size_t)vs_clamp_i32(xb + k + dx, 0, width - 1)];
+    dk[k] = (dk[k] << 1U) | (uint64_t)(n < c_lo[k]);
+    bt[k] = (bt[k] << 1U) | (uint64_t)(n > c_hi[k]);
+  }
+}
+
 static void vs_census_rows(const int64_t *restrict g, uint64_t *restrict dark, uint64_t *restrict bright,
                            int32_t height, int32_t width, int32_t ya, int32_t yb, int32_t rx, int32_t ry,
                            int64_t quantum)
 {
+  int64_t  c_lo[VS_CENSUS_TILE], c_hi[VS_CENSUS_TILE];
+  uint64_t dk[VS_CENSUS_TILE], bt[VS_CENSUS_TILE];
+
   for (int32_t y = ya; y < yb; y++)
   {
-    for (int32_t x = 0; x < width; x++)
+    const size_t ybase = (size_t)y * (size_t)width;
+    for (int32_t xb = 0; xb < width; xb += VS_CENSUS_TILE)
     {
-      const size_t  idx = (size_t)y * (size_t)width + (size_t)x;
-      const int64_t c = g[idx];
-      uint64_t      dk = 0U, bt = 0U;
+      const int32_t  nb = (width - xb < VS_CENSUS_TILE) ? (width - xb) : VS_CENSUS_TILE;
+      const int64_t *restrict grow = &g[ybase + (size_t)xb];
+      for (int32_t k = 0; k < nb; k++)
+      {
+        const int64_t c = grow[k];
+        c_lo[k] = c - quantum;
+        c_hi[k] = c + quantum;
+        dk[k] = 0U;
+        bt[k] = 0U;
+      }
+      const int32_t ia = (xb < rx) ? (rx - xb) : 0;
+      const int32_t ib = (xb + nb > width - rx) ? (width - rx - xb) : nb;
       for (int32_t dy = -ry; dy <= ry; dy++)
       {
-        const int32_t yy = vs_clamp_i32(y + dy, 0, height - 1);
-        const size_t  rbase = (size_t)yy * (size_t)width;
+        const int64_t *restrict rrow = &g[(size_t)vs_clamp_i32(y + dy, 0, height - 1) * (size_t)width];
         for (int32_t dx = -rx; dx <= rx; dx++)
         {
           if (dx == 0 && dy == 0)
-          {
             continue;
+          if (ia < ib)
+          {
+            vs_census_clamp(rrow, width, xb, dx, 0, ia, c_lo, c_hi, dk, bt);
+            const int64_t *restrict nr = &rrow[(size_t)(xb + dx)];
+            for (int32_t k = ia; k < ib; k++)
+            {
+              const int64_t n = nr[k];
+              dk[k] = (dk[k] << 1U) | (uint64_t)(n < c_lo[k]);
+              bt[k] = (bt[k] << 1U) | (uint64_t)(n > c_hi[k]);
+            }
+            vs_census_clamp(rrow, width, xb, dx, ib, nb, c_lo, c_hi, dk, bt);
           }
-          const int32_t xx = vs_clamp_i32(x + dx, 0, width - 1);
-          const int64_t n = g[rbase + (size_t)xx];
-          dk = (dk << 1U) | (uint64_t)(n < (c - quantum));
-          bt = (bt << 1U) | (uint64_t)(n > (c + quantum));
+          else
+            vs_census_clamp(rrow, width, xb, dx, 0, nb, c_lo, c_hi, dk, bt);
         }
       }
-      dark[idx] = dk;
-      bright[idx] = bt;
+      uint64_t *restrict drow = &dark[ybase + (size_t)xb];
+      uint64_t *restrict brow = &bright[ybase + (size_t)xb];
+      for (int32_t k = 0; k < nb; k++)
+      {
+        drow[k] = dk[k];
+        brow[k] = bt[k];
+      }
     }
   }
 }
@@ -198,26 +237,30 @@ static void vs_cost_task(void *raw, int32_t tid, int32_t nt)
   const vs_sgm_ctx_t *c = (const vs_sgm_ctx_t *)raw;
   const int32_t       ya = (tid * c->height) / nt;
   const int32_t       yb = ((tid + 1) * c->height) / nt;
-  const size_t        row_elems = (size_t)c->width * (size_t)c->d_stride;
+  const int32_t       width = c->width, d_count = c->d_count, d_stride = c->d_stride;
+  const uint64_t *restrict dl = c->dl, *restrict bl = c->bl;
+  const uint64_t *restrict dr = c->dr, *restrict br = c->br;
+  uint8_t *restrict cost_u8 = c->cost_u8;
+  const size_t        row_elems = (size_t)width * (size_t)d_stride;
   if (ya < yb)
   {
     memset(&c->total_hwd[(size_t)ya * row_elems], 0, (size_t)(yb - ya) * row_elems * sizeof(float));
   }
   for (int32_t y = ya; y < yb; y++)
   {
-    const size_t rbase = (size_t)y * (size_t)c->width;
-    for (int32_t x = 0; x < c->width; x++)
+    const size_t rbase = (size_t)y * (size_t)width;
+    for (int32_t x = 0; x < width; x++)
     {
-      const int32_t  d_lim = (x + 1 < c->d_count) ? (x + 1) : c->d_count;
+      const int32_t  d_lim = (x + 1 < d_count) ? (x + 1) : d_count;
       const size_t   j = rbase + (size_t)x;
-      uint8_t       *crow = &c->cost_u8[j * (size_t)c->d_stride];
-      const uint64_t dlj = c->dl[j], blj = c->bl[j];
+      uint8_t *restrict crow = &cost_u8[j * (size_t)d_stride];
+      const uint64_t dlj = dl[j], blj = bl[j];
       for (int32_t d = 0; d < d_lim; d++)
       {
         const size_t k = j - (size_t)d;
-        crow[d] = (uint8_t)(vs_popcount64(dlj ^ c->dr[k]) + vs_popcount64(blj ^ c->br[k]));
+        crow[d] = (uint8_t)(vs_popcount64(dlj ^ dr[k]) + vs_popcount64(blj ^ br[k]));
       }
-      for (int32_t d = d_lim; d < c->d_stride; d++)
+      for (int32_t d = d_lim; d < d_stride; d++)
       {
         crow[d] = 255U;
       }
