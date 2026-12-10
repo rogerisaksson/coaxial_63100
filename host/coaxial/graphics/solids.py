@@ -1,6 +1,7 @@
 """The STL as solids."""
 import functools
 import os
+import sys
 
 from coaxial.graphics import crew, mesh
 from coaxial.draw import orientation
@@ -46,11 +47,16 @@ def _bore_keep(corner):
 
 
 def _forget():
-    """Every solid this process holds, and the slab planes measured off
-    them.
-    """
+    """Every solid this process holds, and the slab planes and outlines measured off them."""
     _MESHES.clear()
     _PLANES.clear()
+    for mod_name, attr in (('coaxial.graphics.creases', '_OUTLINES'),
+                           ('coaxial.graphics.stereotype', '_STEREO'),
+                           ('coaxial.graphics.wireframe', '_REACH')):
+        mod = sys.modules.get(mod_name)
+        cache = getattr(mod, attr, None) if mod is not None else None
+        if isinstance(cache, dict):
+            cache.clear()
 
 
 #: Decimates kept before the cache is emptied - six LODs and the shadow
@@ -152,9 +158,11 @@ def _slab_planes(solid):
     """(top, bottom) of `solid`'s slab, from its vertices (`_slab_top`,
     `_slab_bottom`), once per solid."""
     got = _PLANES.get(id(solid))
-    if got is None:
-        if len(_PLANES) > MESHES_KEPT:
-            _PLANES.clear()
-        top = _slab_top(solid[0])
-        got = _PLANES[id(solid)] = (top, _slab_bottom(solid[0], top))
-    return got
+    if got is not None and got[0] is solid:
+        return got[1]
+    if len(_PLANES) > MESHES_KEPT:
+        _PLANES.clear()
+    top = _slab_top(solid[0])
+    planes = (top, _slab_bottom(solid[0], top))
+    _PLANES[id(solid)] = (solid, planes)
+    return planes

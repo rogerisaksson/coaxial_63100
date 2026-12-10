@@ -226,10 +226,13 @@ def _open_orientation_window(session):
         return ('a live view needs its own console and this is not Windows - '
                 'run: python terminal/views/show_orientation.py --port %s' % port)
 
-    subprocess.Popen(
+    viewers = vars(session).setdefault('viewers', [])
+    viewers[:] = [p for p in viewers if p.poll() is None]
+    proc = subprocess.Popen(
         [sys.executable, script, '--port', str(port)],
         creationflags=subprocess.CREATE_NEW_CONSOLE,
         cwd=os.path.dirname(tools_dir))
+    viewers.append(proc)
 
     return ('orientation: a window is drawing the board live from %s. '
             'Ctrl+C in it to stop; it puts the IMU back as it found it.'

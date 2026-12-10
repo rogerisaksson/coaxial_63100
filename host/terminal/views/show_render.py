@@ -92,14 +92,17 @@ def _render_robot(pose, width, height, zoom=1.0, colour=True, lit_r=None):
     from machine.body import figure
     who = gynoid.body(dressed=False, see=None, like=likeness.FOUND, plates=True, own_head=True, built=True)
     key = id(who)
-    if key not in _ROBOT_MESH:
+    got = _ROBOT_MESH.get(key)
+    if got is None or got[0] is not who:
+        if len(_ROBOT_MESH) >= 4:
+            _ROBOT_MESH.clear()
         pos, nrm = who.pose(figure.stand())
         ctr = 0.5 * (pos.min(axis=0) + pos.max(axis=0))
         pos_c = (pos - ctr).astype(np.float32)
         reach = float(np.linalg.norm(pos_c, axis=1).max())
-        _ROBOT_MESH[key] = (pos_c, nrm.astype(np.float32), who.uv.astype(np.float32),
-                            who.materials.astype(np.uint32), who.index.astype(np.uint32), reach)
-    pos_c, nrm, uv, mat, idx, reach = _ROBOT_MESH[key]
+        got = _ROBOT_MESH[key] = (who, pos_c, nrm.astype(np.float32), who.uv.astype(np.float32),
+                                  who.materials.astype(np.uint32), who.index.astype(np.uint32), reach)
+    _who, pos_c, nrm, uv, mat, idx, reach = got
     m = matrix(pose)
     fine = engine.fine(engine.camera(width, height, reach * 0.88, distance=2.6, zoom=zoom))
     c0 = np.zeros(3, dtype=np.float32)
@@ -217,19 +220,20 @@ def main(argv=None):
         turn(view, (0, 1, 0), float(args.yaw))
     if args.pitch:
         turn(view, (1, 0, 0), float(args.pitch))
-    found = card.adapter()
-    if found is not None:
-        view['lit'] = gpu.LitRaster(found=found)
-    if args.workers > 0:
-        view['crew'] = Crew(wireframe._lods(), art=shading._face(),
-                            workers=args.workers)
-    elif found is not None:
-        view['crew'] = gpu.GpuCrew(wireframe._lods(), art=shading._face(), found=found)
-    frame, last = 0, time.monotonic()
-
+    was_dusk, was_spot = shading.DUSK, shading.SPOT
     try:
+        found = card.adapter()
+        if found is not None:
+            view['lit'] = gpu.LitRaster(found=found)
+        if args.workers > 0:
+            view['crew'] = Crew(wireframe._lods(), art=shading._face(),
+                                workers=args.workers)
+        elif found is not None:
+            view['crew'] = gpu.GpuCrew(wireframe._lods(), art=shading._face(), found=found)
+        frame, last = 0, time.monotonic()
         return loop(args, page, view, frame, last)
     finally:
+        shading.DUSK, shading.SPOT = was_dusk, was_spot
         if view.get('crew'):
             view['crew'].close()
         if view.get('lit'):

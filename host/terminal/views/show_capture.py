@@ -294,15 +294,19 @@ def main(argv=None):
         drain(rig, task['layout'], view)
         task['layout'] = adapt(rig, task['layout'], args, view)
 
-    feed = Feed(take, period=1.0 / FEED_HZ).start()
-
+    feed = None
     try:
+        feed = Feed(take, period=1.0 / FEED_HZ).start()
         leaving = run_view(board_view, terminal, 1.0 / max(args.hz, 0.5), args.frames,
                            lambda: compose(origin, board_view, task['layout'], view,
                                            panel_width()), pad=bindings.FLAT)
     finally:
-        feed.stop()
-        done = put_back(board)
+        if feed is not None:
+            feed.stop()
+        try:
+            done = put_back(board)
+        except RigError as exc:
+            done = [('putting it back', 'FAILED: %s' % exc)]
         rig.close()
         done.append(('AFE_ON', 'back the way it was found'))
         sys.stdout.write('\n')

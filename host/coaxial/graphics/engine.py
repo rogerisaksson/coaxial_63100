@@ -40,7 +40,8 @@ def camera(width, height, reach, distance=3.2, zoom=1.0, tip=0.0,
     """Projection constants for a frame: everything project() needs."""
     t = math.radians(tip)
     ct, st = math.cos(t), math.sin(t)
-    bound = 2.0 * reach / math.sqrt(distance * distance - reach * reach)
+    reach = max(1e-9, float(reach))
+    bound = 2.0 * reach / math.sqrt(max(1e-9, distance * distance - reach * reach))
     scale = zoom * min(0.94 * width / bound, 0.92 * height / (0.5 * bound))
     return {'view': (1.0, 0.0, 0.0, 0.0, ct, st, 0.0, -st, ct),
             'scale': scale, 'cx': width / 2.0, 'cy': height * lift,
@@ -54,7 +55,8 @@ def project(cam, m, point):
     tx = m[0] * x + m[1] * y + m[2] * z
     ty = m[3] * x + m[4] * y + m[5] * z
     tz = m[6] * x + m[7] * y + m[8] * z
-    w = 1.0 / (cam['distance'] - tz)
+    dz = cam['distance'] - tz
+    w = 1.0 / (dz if abs(dz) > 1e-9 else (1e-9 if dz >= 0.0 else -1e-9))
     # `aspect` is the row's share of the column's scale: 0.5 for a character
     # cell, about twice as tall as wide; 1.0 for the braille dot raster `fine`
     # makes, whose samples are square.
@@ -299,6 +301,8 @@ def shade(depth, top, sun, cam, m, pivot, slope, floor,
     if art_w:
         ink_of = _DENSE.get(id(dense))
         if ink_of is None or ink_of[0] is not dense:
+            if len(_DENSE) >= 16:
+                _DENSE.clear()
             ink_of = _DENSE[id(dense)] = (dense, np.asarray(dense))
         aix, aiy, arise, inside = _art_hit(m, u, v, distance, tz, back, art_w, art_h, plane)
         hit = lid & inside

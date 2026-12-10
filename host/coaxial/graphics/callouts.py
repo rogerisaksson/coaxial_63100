@@ -15,11 +15,14 @@ def line(dots, a, b):
     """The dots from `a` to `b`, (x, y) dot coordinates, set in `dots`: clipped to them
     (Liang-Barsky, the boundaries in turn), a dot a step of its longer side - numpy's linspace -,
     rounded to its nearest."""
+    import math
     import numpy as np
     h, w = dots.shape
     if h <= 0 or w <= 0:
         return
     ax, ay, bx, by = float(a[0]), float(a[1]), float(b[0]), float(b[1])
+    if not (math.isfinite(ax) and math.isfinite(ay) and math.isfinite(bx) and math.isfinite(by)):
+        return
     dx, dy = bx - ax, by - ay
     t0, t1 = 0.0, 1.0
     for p, q in ((-dx, ax), (dx, (w - 1) - ax), (-dy, ay), (dy, (h - 1) - ay)):
@@ -64,7 +67,8 @@ def lines_twin(dots, ax, ay, bx, by):
         return
     ax, ay, bx, by = (np.asarray(v, float).ravel() for v in (ax, ay, bx, by))
     dx, dy = bx - ax, by - ay
-    t0, t1, alive = np.zeros(ax.shape), np.ones(ax.shape), np.ones(ax.shape, bool)
+    t0, t1 = np.zeros(ax.shape), np.ones(ax.shape)
+    alive = np.isfinite(ax) & np.isfinite(ay) & np.isfinite(bx) & np.isfinite(by)
     with np.errstate(divide='ignore', invalid='ignore'):
         for p, q in ((-dx, ax), (dx, (w - 1) - ax), (-dy, ay), (dy, (h - 1) - ay)):
             alive &= ~((p == 0.0) & (q < 0.0))

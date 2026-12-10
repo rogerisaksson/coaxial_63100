@@ -238,7 +238,12 @@ void rs_shade(int width, int height, const double *restrict depth, const uint8_t
 
 static inline int64_t rs_blend_glow(double heat, const int64_t *restrict rgb, int max_lo)
 {
-  const double clamped = (heat < 0.0) ? 0.0 : heat;
+  if (max_lo < 0)
+  {
+    return (rgb[0] << 16) | (rgb[1] << 8) | rgb[2];
+  }
+  const double hi_lim = (double)(max_lo + 1);
+  const double clamped = (!isfinite(heat) || heat < 0.0) ? 0.0 : ((heat > hi_lim) ? hi_lim : heat);
   int          lo = (int)clamped;
   if (lo < 0)
   {
@@ -300,7 +305,7 @@ void rs_paint_glow(int width, int height, const uint8_t *restrict cls,
         t += 0.30 * pool * pool;
       }
       double rel = 0.0;
-      if (py > 1 && px < width - 2 && cls[at - (size_t)width + 1u] != 0u &&
+      if (bare != NULL && py > 1 && px < width - 2 && cls[at - (size_t)width + 1u] != 0u &&
           cls[at - 2u * (size_t)width + 2u] != 0u)
       {
         rel = tanh(9.0 * ((bare[at] + bare[at - 2u * (size_t)width + 2u]) -
@@ -314,7 +319,7 @@ void rs_paint_glow(int width, int height, const uint8_t *restrict cls,
       if (has_key)
       {
         double klit = 0.77;
-        if (px > 0 && px < width - 1 && py > 0 && py < height - 1 && cls[at - 1u] != 0u &&
+        if (bare != NULL && px > 0 && px < width - 1 && py > 0 && py < height - 1 && cls[at - 1u] != 0u &&
             cls[at + 1u] != 0u && cls[at - (size_t)width] != 0u && cls[at + (size_t)width] != 0u)
         {
           const double gx = (bare[at + 1u] - bare[at - 1u]) * rig6[0];

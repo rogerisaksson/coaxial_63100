@@ -376,7 +376,7 @@ bool Board_AdcRead(uint8_t index, int32_t *raw, int32_t *microvolts, int32_t *sc
   if (d->unit == ADC_UNIT_NTC)
   {
     const float c = NTC_VoltsToCelsius(v);
-    *scaled = isnan(c) ? 0 : (int32_t)(c * CENTI_PER_UNIT);
+    *scaled = (!isfinite(c)) ? 0 : (int32_t)(c * CENTI_PER_UNIT);
   }
 
   if (d->unit == ADC_UNIT_PHASE)
@@ -389,7 +389,7 @@ bool Board_AdcRead(uint8_t index, int32_t *raw, int32_t *microvolts, int32_t *sc
     /* The die's own factory calibration, read from system memory. */
     const float c = die_celsius(*raw);
 
-    *scaled = isnan(c) ? 0 : (int32_t)(c * CENTI_PER_UNIT);
+    *scaled = (!isfinite(c)) ? 0 : (int32_t)(c * CENTI_PER_UNIT);
   }
 
   /* The two rails behind a divider: the record's resistors, and no reading
@@ -508,8 +508,8 @@ bool Board_Ntc(int32_t *raw, int32_t *centidegc)
 
   const float c = NTC_VoltsToCelsius(v);
 
-  /* NAN at the divider rails, where the resistance is not recoverable. */
-  if (isnan(c))
+  /* NAN/Inf at the divider rails, where the resistance is not recoverable. */
+  if (!isfinite(c))
   {
     return false;
   }

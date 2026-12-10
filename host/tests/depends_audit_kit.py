@@ -162,3 +162,125 @@ def test_round2_audit_c11_bounds_comm_and_cleanup(report):
     ahead.let_go_except(None)
     report.check('ahead.is_warm catches background worker failure without raising and evicts dead worker',
                  not warm_res and not still_kept, (warm_res, still_kept))
+
+
+def test_round3_audit_c11_ipc_caches_and_nan(report):
+    """Verify Round-3 C11 bounds, `quick.walk` UAF/negative-start guards, `Planner` crash recovery, and NaN/knife-edge UI resilience."""
+    import ctypes
+    import math
+    import numpy as np
+    from coaxial.graphics import onboard
+    from coaxial.simulated import SimulatedSession
+    from machine.errors import MachineError
+    from machine.rig import buses
+    from machine.way import planner
+    from terminal.views.quad import traces
+    from tools.cores import bodied, identify, quick, way
+
+    # 1. `quick.walk` rejects negative `start` and retains synthesized non-dict `__getitem__` leaves in `w->held` (no UAF or leak).
+    import gc
+    import weakref
+    ext = quick.module()
+    assert ext is not None
+    rows = np.zeros((1, quick.WIDTH), dtype=np.int64)
+    rows[0, :8] = (0, 0, 1, 0, 0, 0, 1, 2)
+    words = np.zeros(1, dtype=np.uint64)
+    sc = np.zeros(1, dtype=np.float64)
+    own = np.zeros(1, dtype=np.uint64)
+    ctx = ext.context(rows.ctypes.data, 1, ('v',), words.ctypes.data, sc.ctypes.data, own.ctypes.data)
+    neg_rejected = False
+    try:
+        ext.walk((np.zeros(2),), ctx, -1)
+    except ValueError:
+        neg_rejected = True
+
+    synth_refs = []
+
+    class _SynthMap:
+        def __getitem__(self, k):
+            if k != 'v':
+                raise KeyError(k)
+            arr = np.array([3.0, 7.0], dtype=np.float64)
+            synth_refs.append(weakref.ref(arr))
+            return arr
+
+    walk_ok = ext.walk((_SynthMap(),), ctx, 0) == 1
+    kept_alive = bool(synth_refs) and synth_refs[0]() is not None
+    read_vals = list((ctypes.c_double * 2).from_address(int(words[0]))) if walk_ok else []
+    ext.walk((_SynthMap(),), ctx, 0)
+    gc.collect()
+    replaced_freed = synth_refs[0]() is None and synth_refs[1]() is not None
+    del ctx
+    gc.collect()
+    dropped_freed = synth_refs[1]() is None
+    uaf_ok = walk_ok and kept_alive and read_vals == [3.0, 7.0] and replaced_freed and dropped_freed
+    report.check('quick.walk rejects negative start and retains synthesized __getitem__ leaf buffers across C call',
+                 neg_rejected and uaf_ok, (neg_rejected, walk_ok, kept_alive, read_vals, replaced_freed, dropped_freed))
+
+    # 2. `Planner` resets dead `_aside` process on child crash so subsequent `start()` respawns cleanly; `Block.close()` is idempotent.
+    pl = planner.Planner()
+    pl.start()
+    assert pl._aside.process is not None
+    pl._aside.process.kill()
+    pl._aside.process.wait(timeout=2.0)
+    crashed_cleanly = False
+    deadline = time.monotonic() + 3.0
+    while time.monotonic() < deadline and pl._told_q.empty():
+        time.sleep(0.02)
+    pl.asked_at, pl._wait = 0.0, 0.0
+    try:
+        pl.answer(1.0)
+    except MachineError:
+        crashed_cleanly = True
+    reset_after_crash = pl._aside.process is None
+    pl.start()
+    respawned = pl._aside.process is not None and pl._aside.process.poll() is None
+    pl.close()
+
+    blk = buses.Block(4, 2)
+    blk.close()
+    blk.close()
+    sim = SimulatedSession()
+    stopped_live = []
+    vars(sim)['lives'] = {'x': type('L', (), {'stop': staticmethod(lambda: stopped_live.append(1))})()}
+    sim.close()
+    report.check('Planner resets and respawns after child crash, Block.close is idempotent, and SimulatedSession.close stops programs',
+                 crashed_cleanly and reset_after_crash and respawned and stopped_live == [1],
+                 (crashed_cleanly, reset_after_crash, respawned, stopped_live))
+
+    # 3. `onboard.air` 90-degree knife-edge roll (`roll = pi/2`) and `traces.plot` NaN/Inf samples never raise.
+    knife = onboard.air(0.1, math.pi / 2.0)
+    knife_ok = bool(np.isfinite(knife).all())
+    nan_trace = [(0.0, float('nan'), float('nan'), float('nan'), 25.0), (0.5, 1.2, 48.0, float('inf'), 30.0)]
+    h_rows = traces.heights(nan_trace, 1.0, 48)
+    b_rows = traces.buses(nan_trace, 1.0, 48)
+    report.check('onboard.air knife-edge roll and traces.heights/buses with NaN/Inf render cleanly',
+                 knife_ok and len(h_rows) > 0 and len(b_rows) > 0, (knife_ok, len(h_rows), len(b_rows)))
+
+    # 4. `way.c` `wy_astar` negative/NaN cost cycle immunity and `identify.c` NaN `dt` rejection.
+    lib_w = way._lib()
+    lib_id = identify.ensure()
+    astar_ok = True
+    if lib_w is not None:
+        neg_cost = np.full((4, 4), -5.0, dtype=np.float64)
+        neg_cost[1, 1] = float('nan')
+        spent = np.empty(16, dtype=np.float64)
+        came = np.empty(16, dtype=np.int32)
+        hf = np.empty(64, dtype=np.float64)
+        hn = np.empty(64, dtype=np.int32)
+        op = np.empty(32, dtype=np.int32)
+        rc_w = lib_w.wy_astar(neg_cost.ctypes.data, 4, 4, 0, 0, 3, 3,
+                              spent.ctypes.data, came.ctypes.data, hf.ctypes.data, hn.ctypes.data, 64, op.ctypes.data)
+        astar_ok = rc_w == 0
+    id_ok = True
+    if lib_id is not None:
+        z = np.zeros((4, 16), dtype=np.float64)
+        zi = np.zeros(4, dtype=np.int32)
+        rc_id = lib_id.id_hem_anchor(
+            2, 16, 0, 4, 7, 10, 12, ctypes.c_double(float('nan')), z.ctypes.data,
+            0, z.ctypes.data, z.ctypes.data, zi.ctypes.data,
+            0, zi.ctypes.data, z.ctypes.data, z.ctypes.data,
+            z.ctypes.data, z.ctypes.data, z.ctypes.data)
+        id_ok = rc_id == -1
+    report.check('wy_astar terminates on negative/NaN costs and id_hem_anchor rejects NaN dt',
+                 astar_ok and id_ok, (astar_ok, id_ok))

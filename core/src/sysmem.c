@@ -66,8 +66,10 @@ void *_sbrk(ptrdiff_t incr)
     __sbrk_heap_end = &_end;
   }
 
-  /* Protect heap from growing into the reserved MSP stack */
-  if (__sbrk_heap_end + incr > max_heap)
+  /* Protect heap from underflowing &_end or growing into the reserved MSP stack */
+  if ((incr < 0 && (size_t)(-incr) > (size_t)(__sbrk_heap_end - &_end))
+      || (incr > 0 && ((__sbrk_heap_end >= max_heap)
+                       || ((size_t)incr > (size_t)(max_heap - __sbrk_heap_end)))))
   {
     errno = ENOMEM;
     return (void *)-1;

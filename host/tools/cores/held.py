@@ -391,7 +391,14 @@ def apart(module, fn, payload, key):
     def busy():
         try:
             with open(marker, encoding='utf-8') as f:
-                return census.alive(json.load(f)['pid'])
+                meta = json.load(f)
+            if census.alive_since(meta['pid'], float(meta.get('at', time.time()))):
+                return True
+            try:
+                os.remove(marker)
+            except OSError:
+                pass
+            return False
         except (OSError, ValueError, KeyError):
             return False
     path = os.path.join(folder, 'payload_%d_%d.pkl' % (os.getpid(), next(_count)))
@@ -405,16 +412,45 @@ def apart(module, fn, payload, key):
     env = dict(os.environ, OPENBLAS_NUM_THREADS='1',
                PYTHONPATH=os.pathsep.join([host] + [p for p in os.environ.get('PYTHONPATH', '').split(os.pathsep) if p]))
     def start():
-        with open(log_path, 'w', encoding='utf-8') as log:
-            proc = subprocess.Popen([sys.executable, '-c', code, path, marker], cwd=host, env=env, stdout=log,
-                                    stderr=subprocess.STDOUT)
+        now = time.time()
         with open(marker, 'w', encoding='utf-8') as f:
-            json.dump({'pid': proc.pid}, f)
+            json.dump({'pid': os.getpid(), 'at': now}, f)
+        try:
+            with open(log_path, 'w', encoding='utf-8') as log:
+                proc = subprocess.Popen([sys.executable, '-c', code, path, marker], cwd=host, env=env, stdout=log,
+                                        stderr=subprocess.STDOUT)
+        except BaseException:
+            for stale_p in (marker, log_path):
+                try:
+                    os.remove(stale_p)
+                except OSError:
+                    pass
+            raise
+        try:
+            with open(marker, 'w', encoding='utf-8') as f:
+                json.dump({'pid': proc.pid, 'at': now}, f)
+        except OSError:
+            pass
+        if proc.poll() is not None:
+            try:
+                os.remove(marker)
+            except OSError:
+                pass
         setattr(proc, '_apart_cleanup', (path, marker, log_path))
         return proc
-    got = bookings.admitted(APART_GB, start, 'apart', busy)
+    try:
+        got = bookings.admitted(APART_GB, start, 'apart', busy)
+    except BaseException:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+        raise
     if got is None:
-        os.remove(path)
+        try:
+            os.remove(path)
+        except OSError:
+            pass
     return got
 
 
@@ -427,15 +463,21 @@ def found(name, made_of, rest):
                         kept_['doubles'], kept_['matmul'])
 
 
+_held_tls = threading.local()
+
+
 def _batched_run(path, name, rest, outs, doubles, matmul):
     """A batched build's callable: its states' arrays in, fn's outputs over as many states out, a tuple
     of views of one block."""
     lib, cfn = loaded(path, name, batch=True)
-    work = np.empty(max(1, doubles))
+    need = max(1, doubles)
     lapack = ctypes.addressof(blas()) if matmul else None
     spans, total = layout.blocks(outs)
 
     def run(*arrays):
+        work = getattr(_held_tls, 'work', None)
+        if work is None or len(work) < need:
+            work = _held_tls.work = np.empty(need)
         ins = [np.ascontiguousarray(a, dtype=float) for a in arrays]
         n = len(ins[0])
         if [a.shape for a in ins] != [(n,) + tuple(r) for r in rest]:

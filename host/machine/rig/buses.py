@@ -18,6 +18,7 @@ import socket
 import subprocess
 import sys
 import time
+from contextlib import suppress
 from multiprocessing import resource_tracker, shared_memory
 from typing import Any
 
@@ -112,26 +113,37 @@ class Block:
                 self.shm = shared_memory.SharedMemory(name=name)   # tracker unlinks at exit
                 if os.name != 'nt':
                     resource_tracker.unregister(self.shm._name, 'shared_memory')
-        buf: Any = self.shm.buf
-        if name is None:
-            buf[:size] = bytes(size)
         self.name, self.owner = self.shm.name, name is None
         self.joints, self.buses, self.views = joints, buses, []
-        at = 0
-        for field, fmt, spec in FIELDS:
-            n = 8 * _count(spec, joints, buses)
-            view = buf[at:at + n].cast(fmt)
-            setattr(self, field, view)
-            self.views.append(view)
-            at += n
+        self._closed = False
+        try:
+            buf: Any = self.shm.buf
+            if name is None:
+                buf[:size] = bytes(size)
+            at = 0
+            for field, fmt, spec in FIELDS:
+                n = 8 * _count(spec, joints, buses)
+                view = buf[at:at + n].cast(fmt)
+                setattr(self, field, view)
+                self.views.append(view)
+                at += n
+        except BaseException:
+            self.close()
+            raise
 
     def close(self):
+        if getattr(self, '_closed', False):
+            return
+        self._closed = True
         for view in self.views:
             view.release()
         self.views = []
-        self.shm.close()
-        if self.owner:
-            self.shm.unlink()
+        try:
+            self.shm.close()
+        finally:
+            if self.owner:
+                with suppress(FileNotFoundError):
+                    self.shm.unlink()
 
 
 # -- the process ---------------------------------------------------------------------------
@@ -194,6 +206,7 @@ class Segment:
             self.framed[k], self.accel[k], self.seen[k] = False, 0.0, b.hold[i]
         self.inbox.clear()
         self.mail.clear()
+        self.snaps.clear()
         self.free_at = now
         self.heat, self.heat_at = heat.Heat(self.drives), now
 
@@ -228,6 +241,8 @@ class Segment:
             self.hold(now)
         if b.marked[0] != self.marked:
             self.marked = b.marked[0]
+            while len(self.snaps) >= 32:
+                self.snaps.pop(next(iter(self.snaps)))
             self.snaps[self.marked] = copy.deepcopy([getattr(self, k) for k in MARKED])
         if b.backed[0] != self.backed:
             self.backed = b.backed[0]

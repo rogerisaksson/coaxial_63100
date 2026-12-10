@@ -159,7 +159,10 @@ class Ollama(Model):
             with urllib.request.urlopen(request, timeout=self.timeout) as reply:
                 return json.loads(reply.read().decode('utf-8'))
         except urllib.error.HTTPError as exc:
-            detail = exc.read().decode('utf-8', 'replace')[:400]
+            try:
+                detail = exc.read().decode('utf-8', 'replace')[:400]
+            finally:
+                exc.close()
             raise OllamaError('%s %s: %s' % (path, exc.code, detail)) from exc
         except urllib.error.URLError as exc:
             raise OllamaError(
@@ -172,6 +175,8 @@ class Ollama(Model):
                                         timeout=30.0) as reply:
                 return json.loads(reply.read().decode('utf-8'))
         except (urllib.error.URLError, urllib.error.HTTPError) as exc:
+            if isinstance(exc, urllib.error.HTTPError):
+                exc.close()
             raise OllamaError(
                 'cannot reach ollama at %s (%s). Is `ollama serve` running?'
                 % (self.host, exc)) from exc

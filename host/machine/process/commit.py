@@ -13,7 +13,7 @@ def head():
     outside a repository. Asked each time, never kept: a page's session outlives commits."""
     try:
         run = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=os.path.dirname(introspect.RECORDINGS),
-                             capture_output=True, text=True)
-    except OSError:
+                             capture_output=True, text=True, timeout=2.0)
+    except (OSError, subprocess.TimeoutExpired):
         return None
     return (run.stdout.strip() if run.returncode == 0 else '') or None

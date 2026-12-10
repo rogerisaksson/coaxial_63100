@@ -198,14 +198,35 @@ static inline double npsum_s(const double *a, long n, long s)
 static inline double pyhypot(const double *x, int n)
 {
   double vec[8], top = 0.0, csum = 1.0, frac1 = 0.0, frac2 = 0.0, s, pr_hi, pr_lo, sm_hi, h, scale;
-  int    top_e;
+  int    top_e, any_nan = 0;
 
+  if (n <= 0)
+  {
+    return 0.0;
+  }
+  if (n > 8)
+  {
+    n = 8;
+  }
   for (int i = 0; i < n; i++)
   {
-    vec[i] = fabs(x[i]);
-    top = vec[i] > top ? vec[i] : top;
+    const double ax = fabs(x[i]);
+    if (isinf(ax))
+    {
+      return INFINITY;
+    }
+    if (isnan(ax))
+    {
+      any_nan = 1;
+    }
+    vec[i] = ax;
+    top = ax > top ? ax : top;
   }
-  if (top == 0.0 || n <= 1)
+  if (any_nan)
+  {
+    return NAN;
+  }
+  if (top == 0.0 || n == 1)
   {
     return top;
   }

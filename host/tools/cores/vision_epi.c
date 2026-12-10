@@ -339,6 +339,7 @@ static void vs_warp_task(void *raw, int32_t tid, int32_t nt)
   const size_t         npix = (size_t)c->height * (size_t)c->width;
   const int32_t        fw = 2 * c->width;
   const int32_t        aw = fw - 1;
+  const int32_t        max_idx = (2 * c->height - 1) * aw;
   const int64_t        whole = ((int64_t)1 << (2 * c->bits)) * 4;
   const int64_t        half = whole >> 1;
   const size_t         pa = ((size_t)tid * npix) / (size_t)nt;
@@ -358,6 +359,10 @@ static void vs_warp_task(void *raw, int32_t tid, int32_t nt)
     for (size_t k = 0U; k < 4U; k++)
     {
       const int32_t idx = c->at4[k * npix + p];
+      if (idx < 0 || idx >= max_idx)
+      {
+        continue;
+      }
       const int64_t w = (int64_t)c->wt4[k * npix + p];
       const int32_t r = idx / aw;
       const int32_t col = idx - r * aw;
@@ -382,7 +387,7 @@ static void vs_warp_task(void *raw, int32_t tid, int32_t nt)
 void vs_warp_u8(const uint8_t *restrict src, const int32_t *restrict at4, const int32_t *restrict wt4,
                 const uint8_t *restrict on_mask, int32_t height, int32_t width, int32_t bits, uint8_t *restrict dst)
 {
-  if ((height <= 0) || (width <= 0) || (bits < 0) || (bits > 30))
+  if ((height <= 0) || (width <= 0) || (bits < 0) || (bits > 25))
   {
     return;
   }
@@ -530,8 +535,8 @@ void vs_stereo_post(const int64_t *restrict gl, const int64_t *restrict best, co
                     int64_t *restrict vsum_buf, double *restrict disp_out, uint8_t *restrict kept_out)
 {
   const size_t  npix = (size_t)height * (size_t)width;
-  const int32_t win = 2 * rad + 1;
-  const double  w2 = (double)(win * win);
+  const double  win = 2.0 * (double)rad + 1.0;
+  const double  w2 = win * win;
   int64_t      *box_d = vsum_buf + (size_t)width;
   int64_t      *box_e = box_d + npix;
 

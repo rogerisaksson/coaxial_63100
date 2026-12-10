@@ -458,8 +458,10 @@ static void current_loop(drive_t *d, float id, float iq, float vmax,
                          float w_e, float *vd, float *vq)
 {
   const float i_lim = fminf(d->p.i_max, d->th.i_max_dyn);
-  const float id_ref = clampf(d->sp.id_ref, -i_lim, i_lim);
-  const float iq_ref = clampf(d->sp.iq_ref, -i_lim, i_lim);
+  const float id_in = isfinite(d->sp.id_ref) ? d->sp.id_ref : 0.0f;
+  const float iq_in = isfinite(d->sp.iq_ref) ? d->sp.iq_ref : 0.0f;
+  const float id_ref = clampf(id_in, -i_lim, i_lim);
+  const float iq_ref = clampf(iq_in, -i_lim, i_lim);
   const float ed = id_ref - id;
   const float eq = iq_ref - iq;
   const float vd_u = d->p.kp * ed + d->xd - w_e * d->p.lq * iq;
@@ -549,7 +551,7 @@ static bool tripped(drive_t *d, const float *i, bool stage_enabled)
   }
   for (uint8_t k = 0U; k < DRIVE_PHASES; k++)
   {
-    if (fabsf(i[k]) > d->p.i_trip)
+    if (!(fabsf(i[k]) <= d->p.i_trip))
     {
       d->fault = DRIVE_FAULT_OVERCURRENT;
       d->mode = DRIVE_OFF;

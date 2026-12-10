@@ -31,6 +31,7 @@ import os
 import queue
 import sys
 import threading
+import time
 import traceback
 import types
 
@@ -62,6 +63,8 @@ def serve(asks, drawn, module, function, lay=False):
     here where `lay` (`marquee.laid`: the page's own reading of them was a quarter of its work) -; its
     prints kept off the page's terminal, a fault said as its trace."""
     from terminal.ui import marquee
+    for each in (asks, drawn):
+        each.cancel_join_thread()
     null = os.open(os.devnull, os.O_WRONLY)
     os.dup2(null, 1)
     os.dup2(null, 2)
@@ -212,24 +215,32 @@ class Ahead:
         if proc is None:
             return
         try:
-            self._asks.put_nowait(None)
-        except (queue.Full, OSError, ValueError):
-            pass
-        proc.join(timeout=wait)
-        if proc.is_alive():
-            proc.terminate()
-            proc.join(timeout=wait)
-        for each in (self._asks, self._drawn):
             try:
-                each.close()
-            except (OSError, ValueError):
+                self._asks.put_nowait(None)
+            except (queue.Full, OSError, ValueError):
                 pass
-        if not proc.is_alive():
-            try:
-                proc.close()
-            except ValueError:
-                pass
-            self._process = None
+            until = time.monotonic() + wait
+            while proc.is_alive() and time.monotonic() < until:
+                try:
+                    self._drawn.get_nowait()
+                except (queue.Empty, OSError, ValueError):
+                    pass
+                proc.join(timeout=min(0.05, max(0.0, until - time.monotonic())))
+        finally:
+            if proc.is_alive():
+                proc.terminate()
+                proc.join(timeout=min(0.2, wait))
+            for each in (self._asks, self._drawn):
+                try:
+                    each.close()
+                except (OSError, ValueError):
+                    pass
+            if not proc.is_alive():
+                try:
+                    proc.close()
+                except ValueError:
+                    pass
+                self._process = None
 
 
 #: Drawings started before the page that draws with them, by (module, function).

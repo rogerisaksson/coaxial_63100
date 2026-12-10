@@ -135,7 +135,7 @@ def _rwy(along, across):
     return (x, 0.01, z)
 
 
-@functools.lru_cache(maxsize=None)
+@functools.lru_cache(maxsize=16)
 def standing(field=grounds):
     """(ends, inks): every edge of what stands whatever is flown on `field` (`grounds`,
     `airfield`) - the pole, the trees, the houses, the cars, the masts - its ends (2n, 3) and
@@ -194,7 +194,7 @@ def runway():
            for k in range(int((hi - lo - 7.7) / 3.2) + 1)])})
 
 
-@functools.lru_cache(maxsize=None)
+@functools.lru_cache(maxsize=64)
 def gates(ahead, field=grounds):
     """(ends, inks) of the `field`'s course's gates, the one `ahead` lit and doubled."""
     edges = {'gate': [], 'next': []}

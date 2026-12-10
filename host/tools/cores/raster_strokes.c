@@ -452,13 +452,15 @@ int rs_ground_shaded(int nseg, const double *restrict fx, const double *restrict
       }
       acc_depth[slot] += gd;
       acc_dots[slot] += 1;
-      line_bits[slot] |= (1ull << (uint32_t)lid);
+      const uint32_t ulid = (lid >= 0 && lid < 64) ? (uint32_t)lid : 63u;
+      line_bits[slot] |= (1ull << ulid);
       if (fade > acc_fade[slot])
       {
         acc_fade[slot] = fade;
       }
     }
   }
+  const double r_safe = (reach > 1e-9) ? reach : 1e-9;
   for (int s = 0; s < m; s++)
   {
     uint64_t bits = line_bits[s];
@@ -468,10 +470,16 @@ int rs_ground_shaded(int nseg, const double *restrict fx, const double *restrict
       bits &= (bits - 1ull);
       nlines++;
     }
+    if (nlines < 1)
+    {
+      nlines = 1;
+    }
     const double g = acc_hz[s]
                        ? 128.0
-                       : (118.0 * pow(0.4, ((acc_depth[s] / (double)acc_dots[s]) - near_depth) / reach));
-    out_grey[s] = (int64_t)((g * acc_fade[s]) / sqrt((double)nlines) + 0.5);
+                       : (118.0 * pow(0.4, ((acc_depth[s] / (double)acc_dots[s]) - near_depth) / r_safe));
+    const double raw_g = (g * acc_fade[s]) / sqrt((double)nlines);
+    const double cl_g = (!isfinite(raw_g) || raw_g < 0.0) ? 0.0 : ((raw_g > 255.0) ? 255.0 : raw_g);
+    out_grey[s] = (int64_t)(cl_g + 0.5);
   }
   return m;
 }

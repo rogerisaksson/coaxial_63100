@@ -244,38 +244,32 @@ def _link(args):
                    execution_mode=mode_of(args))
     if rig is None:
         return None
-    origin, board = rig.origin, rig.board
-    if not origin.real:
-        # The stand-in on the dyno's sink as an emulated board's world has it, and touring its
-        # rooms as the identification earns them: TH OBS walks UNCR, CONV, STABLE on the foot.
-        rig.thermal.configure(application=worlds.mounted(worlds.load('dyno')))
-        rig.thermal.situation('tour')
-    if args.source is None:
-        # An emulated board's plant is its motor (board/emu/worlds/bench.json, the demo's
-        # flywheel): driven, its currents heat the board and its NTC reads them.
-        args.source = 'adc' if origin.real and _screen.demo(origin) else 'model'
-    was_on = board.afe.is_on()
-    # An emulated or simulated board follows the schematic: its stage's supply is the STO
-    # chain's, whose pilot detector runs off AFE_ON.
-    want_afe = args.afe or args.source == 'adc' or _screen.demo(origin)
-    if want_afe != was_on:
-        board.afe.write(want_afe)
-        time.sleep(0.3)
-    if origin.real and _screen.demo(origin):
-        # An emulated board's NTC every 2 s of its time, as the thermal page takes it: at the
-        # record's 30 the identification moved a step every 3 wall s at the pages' haste.
-        board.thermal.configure(sample_every_s=2.0)
-    say('ok' if origin.real else 'warn', 'link',
-        '%s - %s' % (origin.label, standing(origin)))
-    # The demo's defaults first: `preflight` hands `args` to the model.
-    view_step = demo_defaults(args, origin)
-    demo_stage(rig, origin)
     try:
+        origin, board = rig.origin, rig.board
+        if not origin.real:
+            rig.thermal.configure(application=worlds.mounted(worlds.load('dyno')))
+            rig.thermal.situation('tour')
+        if args.source is None:
+            args.source = 'adc' if origin.real and _screen.demo(origin) else 'model'
+        was_on = board.afe.is_on()
+        want_afe = args.afe or args.source == 'adc' or _screen.demo(origin)
+        if want_afe != was_on:
+            board.afe.write(want_afe)
+            time.sleep(0.3)
+        if origin.real and _screen.demo(origin):
+            board.thermal.configure(sample_every_s=2.0)
+        say('ok' if origin.real else 'warn', 'link',
+            '%s - %s' % (origin.label, standing(origin)))
+        view_step = demo_defaults(args, origin)
+        demo_stage(rig, origin)
         return rig, preflight(rig, args, _screen.demo(origin)), was_on, view_step
     except RigError as exc:
         say('fail', 'drive', str(exc))
         rig.close()
         return None
+    except BaseException:
+        rig.close()
+        raise
 
 
 def _sized(args, board_view):
@@ -301,20 +295,23 @@ def _restore_view(rig, board, view, was_on, console):
     """Restore motor stage, drive mode, AFE rail and print the closing summary."""
     done = []
     try:
-        if view.get('world_drag'):
-            view['world_drag'](0.0, 0.0)
-            done.append(('world', 'the demo\'s loads off its shaft'))
-        board.drive.off()
-        done.append(('drive', 'off, the compares released'))
-        board.drive.configure(source='adc')
-        rig.gates.off()
-        done.append(('gate stage', 'disarmed, MOE clear, the break back'))
-        board.gate_drivers.configure(sync=False)
-        if board.afe.is_on() != was_on:
-            board.afe.write(was_on)
-        done.append(('AFE_ON', 'back the way it was found'))
-    except RigError as exc:
-        done.append(('putting it back', 'FAILED: %s' % exc))
-    rig.close()
+        for label, msg, act in (
+                ('world', 'the demo\'s loads off its shaft',
+                 (lambda: view['world_drag'](0.0, 0.0)) if view.get('world_drag') else None),
+                ('drive', 'off, the compares released',
+                 lambda: (board.drive.off(), board.drive.configure(source='adc'))),
+                ('gate stage', 'disarmed, MOE clear, the break back',
+                 lambda: (rig.gates.off(), board.gate_drivers.configure(sync=False))),
+                ('AFE_ON', 'back the way it was found',
+                 lambda: board.afe.write(was_on) if board.afe.is_on() != was_on else None)):
+            if act is None:
+                continue
+            try:
+                act()
+                done.append((label, msg))
+            except RigError as exc:
+                done.append((label, 'FAILED: %s' % exc))
+    finally:
+        rig.close()
     sys.stdout.write('\n')
     closing(done, console, 0)

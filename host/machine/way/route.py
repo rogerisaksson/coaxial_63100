@@ -272,6 +272,8 @@ def _widest(cells, p, a, b, lo, hi):
     lo_s, hi_s = lo, hi
     while hi_s - lo_s > 0.5 * voxels.CELL_M:
         mid = 0.5 * (lo_s + hi_s)
+        if not (lo_s < mid < hi_s):
+            break
         lo_s, hi_s = (mid, hi_s) if check(mid) else (lo_s, mid)
     return lo_s
 

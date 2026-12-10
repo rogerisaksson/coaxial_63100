@@ -211,8 +211,9 @@ class _Claude:
             'command': sys.executable,
             'args': ['-m', 'coaxial_mcp', '--port', port],
             'env': {'PYTHONUNBUFFERED': '1'}}}}
-        self.config = os.path.join(tempfile.gettempdir(),
-                                   'coaxial_mcp_config.json')
+        self.config = os.path.join(
+            tempfile.gettempdir(),
+            'coaxial_mcp_config_%d_%d.json' % (os.getpid(), id(self)))
         with open(self.config, 'w', encoding='utf-8') as f:
             json.dump(spec, f)
 
@@ -225,9 +226,14 @@ class _Claude:
         """
         proc = self.proc
         if proc and proc.poll() is None:
-            proc.kill()
+            from tools.dev import focus
+            focus.kill_tree(proc.pid)
+            with suppress(OSError):
+                proc.kill()
             with suppress(OSError, subprocess.TimeoutExpired):
                 proc.wait(timeout=2.0)
+        with suppress(OSError):
+            os.remove(self.config)
 
     def _tell(self, event, answer):
         """One stream-json event: tool calls to the transcript as they
@@ -268,7 +274,10 @@ class _Claude:
             drained.join(timeout=5.0)
         finally:
             if proc.poll() is None:
-                proc.kill()
+                from tools.dev import focus
+                focus.kill_tree(proc.pid)
+                with suppress(OSError):
+                    proc.kill()
                 with suppress(OSError, subprocess.TimeoutExpired):
                     proc.wait(timeout=2.0)
             for pipe in (proc.stdout, proc.stderr):
@@ -334,8 +343,10 @@ def _sent(line, script, state, chat):
     script.say('value', '> ' + line)
     script.pin = None
     state['busy'] = True
-    threading.Thread(target=_turn, args=(chat, line, script, state),
-                     daemon=True).start()
+    thr = threading.Thread(target=_turn, args=(chat, line, script, state),
+                           daemon=True)
+    state['turn_thread'] = thr
+    thr.start()
     return True
 
 
@@ -514,6 +525,9 @@ def main():
     finally:
         if chat is not None:
             chat.close()
+        turn_thr = state.get('turn_thread')
+        if turn_thr is not None and turn_thr.is_alive():
+            turn_thr.join(timeout=1.0)
 
 
 def _run(a, page, console, script, state, chat, origin):

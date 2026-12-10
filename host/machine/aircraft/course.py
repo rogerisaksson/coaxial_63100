@@ -93,7 +93,9 @@ def sized():
         _ROWS.extend((row, dict(row)) for row in (RACE, GRID))
     quad.rescaled(globals(), _UNITS, _BUILT)
     CARD = resized(_SET['CARD'], _ROWS)
+    _LINES.clear()
     track.cache_clear()
+    braked.cache_clear()
 
 
 
@@ -111,7 +113,7 @@ def _span(a, b, u):
     return tuple(out)
 
 
-@functools.lru_cache(maxsize=None)
+@functools.lru_cache(maxsize=16)
 def track(ways=None):
     """The course's line through its gates (`laid`): where WAYS crosses them, or across and up
     their middles as `ways` has it (`TWIN_WAYS`) - for a craft WAYS was not laid for."""
@@ -168,6 +170,8 @@ def laid(fine, marks):
            'length': length, 'step': step, 'gates': where, 'laid': next(_LAID),
            'next': [next((g for g, mark in enumerate(where) if mark > j * step), 0)
                     for j in range(n)]}
+    while len(_LINES) >= 32:
+        _LINES.pop(next(iter(_LINES)))
     _LINES[out['laid']] = out
     return out
 

@@ -23,6 +23,7 @@ import inspect
 import json
 import os
 import queue
+import socket
 import socketserver
 import sys
 import threading
@@ -32,6 +33,8 @@ from machine.process.introspect_client import events, gated, main, read
 
 #: A client's queue of snapshots; past it the oldest is dropped - the loop never waits on a reader.
 QUEUED = 64
+#: Poll and reader-join slice for a client socket, s.
+CLIENT_POLL_S = 0.1
 #: Where every recording goes - a page's R, a gate's windows: the repo's own folder.
 RECORDINGS = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))),
                           'recordings')
@@ -274,11 +277,12 @@ class _Client(socketserver.StreamRequestHandler):
         c = {'q': queue.Queue(QUEUED), 'watch': None, 'gate': None, 'end': False}
         with srv.lock:
             srv.clients.append(c)
-        threading.Thread(target=self._asked, args=(srv, c), daemon=True).start()
+        reader = threading.Thread(target=self._asked, args=(srv, c), daemon=True)
+        reader.start()
         try:
             while True:
                 try:
-                    line = c['q'].get(timeout=0.1)
+                    line = c['q'].get(timeout=CLIENT_POLL_S)
                 except queue.Empty:
                     if c['end']:
                         break
@@ -290,7 +294,11 @@ class _Client(socketserver.StreamRequestHandler):
             pass
         finally:
             with srv.lock:
+                c['end'] = True
                 srv.clients.remove(c)
+            with contextlib.suppress(OSError):
+                self.connection.shutdown(socket.SHUT_RD)
+            reader.join(timeout=CLIENT_POLL_S)
             srv.commands.put((c, None))
 
     def _asked(self, srv, c):
@@ -316,6 +324,8 @@ def _commanded(s, scope, c, command):
     """A client's `command` at a pass of session `s`: events, a gate, or live `hotswap` / `checkpoint`."""
     from machine.process import watch
     from machine.errors import MachineError
+    if command is not None and c.get('end'):
+        return
     if command is not None and ('hotswap' in command or 'checkpoint' in command):
         from machine.process import hotswap
         return hotswap.tcp_command(s, command, lambda n: _put(c['q'], json.dumps(_plain(n)).encode('utf-8')))

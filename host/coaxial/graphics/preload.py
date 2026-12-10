@@ -119,9 +119,16 @@ def save(bundle, where=None):
     os.makedirs(where, exist_ok=True)
     final = os.path.join(where, named(bundle['stamp']))
     tmp = final + '.%d.tmp' % os.getpid()
-    with open(tmp, 'wb') as out:
-        pickle.dump(bundle, out, protocol=pickle.HIGHEST_PROTOCOL)
-    os.replace(tmp, final)
+    try:
+        with open(tmp, 'wb') as out:
+            pickle.dump(bundle, out, protocol=pickle.HIGHEST_PROTOCOL)
+        os.replace(tmp, final)
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
     _pruned(where)
     return os.path.getsize(final)
 

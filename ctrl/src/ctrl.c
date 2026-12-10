@@ -66,7 +66,11 @@ static float wrap(ctrl_part_t *part, float dt, float x)
 
 static float low_pass(ctrl_part_t *part, float dt, float x)
 {
-  part->y += dt / (part->p[0] + dt) * (x - part->y);
+  const float den = part->p[0] + dt;
+  if (den > 0.0f)
+  {
+    part->y += (dt / den) * (x - part->y);
+  }
   return part->y;
 }
 
@@ -92,9 +96,13 @@ static float speed_kalman(ctrl_part_t *part, float dt, float measured, float com
     part->y = measured;
     return part->y;
   }
-  part->y += dt * (p[0] * command - p[2] * part->y) / p[1];
+  if (fabsf(p[1]) > 0.0f)
+  {
+    part->y += dt * (p[0] * command - p[2] * part->y) / p[1];
+  }
   part->was += p[3] * dt;
-  gain_k = part->was / (part->was + p[4]);
+  const float den = part->was + p[4];
+  gain_k = (den > 0.0f) ? (part->was / den) : 0.0f;
   part->y += gain_k * (measured - part->y);
   part->was *= 1.0f - gain_k;
   return part->y;

@@ -33,6 +33,9 @@ LIVE = weakref.WeakSet()
 #: Closing, a state is read off each queue every DRAIN_S s while the world ends.
 DRAIN_S = 0.01
 
+#: Terminated after close's wait, the process is joined TERM_JOIN_S s at the most.
+TERM_JOIN_S = 0.2
+
 
 def put(states, item):
     """`item` on `states`, the oldest dropped while it is full."""
@@ -131,6 +134,9 @@ def looped(target, *args):
     anything, so every process it starts leaves it that group. The robot's worker and each craft's flight alike -
     placed each by its own target, the robot's crafts' flights were placed as any other process, their pace 2-6 %
     under."""
+    for each in args[:2]:
+        if hasattr(each, 'cancel_join_thread'):
+            each.cancel_join_thread()
     placed.placed(True)
     target(*args)
 
@@ -198,28 +204,30 @@ class Apart:
         if proc is None:
             return
         try:
-            self._commands.put_nowait(None)
-        except (queue.Full, OSError, ValueError):
-            pass
-        until = time.monotonic() + wait
-        while proc.is_alive() and time.monotonic() < until:
-            for each in (self._states,) + self._kept:
+            try:
+                self._commands.put_nowait(None)
+            except (queue.Full, OSError, ValueError):
+                pass
+            until = time.monotonic() + wait
+            while proc.is_alive() and time.monotonic() < until:
+                for each in (self._states,) + self._kept:
+                    try:
+                        each.get_nowait()
+                    except (queue.Empty, OSError, ValueError):
+                        pass
+                proc.join(timeout=DRAIN_S)
+        finally:
+            if proc.is_alive():
+                proc.terminate()
+                proc.join(timeout=min(TERM_JOIN_S, wait))
+            for each in (self._commands, self._states) + self._kept:
                 try:
-                    each.get_nowait()
-                except (queue.Empty, OSError, ValueError):
+                    each.close()
+                except (OSError, ValueError):
                     pass
-            proc.join(timeout=DRAIN_S)
-        if proc.is_alive():
-            proc.terminate()
-            proc.join(timeout=wait)
-        for each in (self._commands, self._states) + self._kept:
-            try:
-                each.close()
-            except (OSError, ValueError):
-                pass
-        if not proc.is_alive():
-            try:
-                proc.close()
-            except ValueError:
-                pass
-            self._process = None
+            if not proc.is_alive():
+                try:
+                    proc.close()
+                except ValueError:
+                    pass
+                self._process = None

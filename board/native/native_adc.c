@@ -113,7 +113,8 @@ HAL_StatusTypeDef HAL_ADCEx_InjectedConfigChannel(ADC_HandleTypeDef *hadc,
 {
   const uint8_t k = native_adc_index(hadc);
 
-  if ((c->InjectedRank < 1U) || (c->InjectedRank > NATIVE_RANKS))
+  if ((c->InjectedRank < 1U) || (c->InjectedRank > NATIVE_RANKS)
+      || (c->InjectedNbrOfConversion > NATIVE_RANKS))
   {
     return HAL_ERROR;
   }

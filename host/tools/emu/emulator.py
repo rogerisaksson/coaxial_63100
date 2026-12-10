@@ -102,28 +102,28 @@ class Emulator:
         return _mon.planted(self, node)
 
     def start(self):
-        renode = find_renode()
-        if renode is None:
-            raise RuntimeError('no Renode: set RENODE, put renode on PATH, or unpack the '
-                               'portable build under %LOCALAPPDATA%/renode')
-        if not os.path.exists(self.elf):
-            raise RuntimeError('no image at %s - build it first' % self.elf)
-        os.makedirs(WORK, exist_ok=True)
-        composed = os.path.join(WORK, 'run_%d.resc' % self.port)
-        with open(composed, 'w', encoding='utf-8') as f:
-            f.write('\n'.join(self.script()) + '\n')
-        # A limb's own config and monitor history: Renode rewrites the history after every command,
-        # and a body's limbs sharing %APPDATA%'s collided - an IOException, the limb gone.
-        config = os.path.join(WORK, 'renode_%d.config' % self.port)
-        with open(config, 'w', encoding='utf-8') as f:
-            f.write('[general]\nhistory-path = %s\n'
-                    % os.path.join(WORK, 'history_%d' % self.port))
-        # The log beside them, what Renode said as it went (CI's Release runs); the last run's
-        # alone kept (`probes.swept`)
-        own = os.path.join(WORK, 'renode_%d.log' % self.port)
-        self._own, self.log = self.log in (None, own), self.log or own
-        self._sink = open(self.log, 'w', encoding='utf-8')
         try:
+            renode = find_renode()
+            if renode is None:
+                raise RuntimeError('no Renode: set RENODE, put renode on PATH, or unpack the '
+                                   'portable build under %LOCALAPPDATA%/renode')
+            if not os.path.exists(self.elf):
+                raise RuntimeError('no image at %s - build it first' % self.elf)
+            os.makedirs(WORK, exist_ok=True)
+            composed = os.path.join(WORK, 'run_%d.resc' % self.port)
+            with open(composed, 'w', encoding='utf-8') as f:
+                f.write('\n'.join(self.script()) + '\n')
+            # A limb's own config and monitor history: Renode rewrites the history after every command,
+            # and a body's limbs sharing %APPDATA%'s collided - an IOException, the limb gone.
+            config = os.path.join(WORK, 'renode_%d.config' % self.port)
+            with open(config, 'w', encoding='utf-8') as f:
+                f.write('[general]\nhistory-path = %s\n'
+                        % os.path.join(WORK, 'history_%d' % self.port))
+            # The log beside them, what Renode said as it went (CI's Release runs); the last run's
+            # alone kept (`probes.swept`)
+            own = os.path.join(WORK, 'renode_%d.log' % self.port)
+            self._own, self.log = self.log in (None, own), self.log or own
+            self._sink = open(self.log, 'w', encoding='utf-8')
             self.process = subprocess.Popen(
                 [renode, '--disable-gui', '--plain', '--config', config, '-P', str(self.monitor),
                  '-e', 'include @%s' % composed.replace(os.sep, '/')],

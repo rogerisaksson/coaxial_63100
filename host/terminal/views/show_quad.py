@@ -134,7 +134,7 @@ def wheeled(zoomed, moved):
         zoomed(ZOOM_STEP ** (moved / WHEEL_STEP))
 
 
-@functools.lru_cache(maxsize=None)
+@functools.lru_cache(maxsize=16)
 def drawn_radius(build):
     """How far the craft `build('frame')` draws reaches from its middle, m: framed by its view's
     reach, the quad (0.46 m against 0.8) drew 51 braille cells and the others twice its size."""
@@ -154,15 +154,16 @@ def watch(camera, frame, eye, build, sight, dt):
     k = min(1.0, dt / LEAD_S) if dt > 0.0 and 'gaze' in camera else 1.0
     gaze = camera['gaze'] = tuple(g + (a - g) * k for g, a in zip(camera.get('gaze', aim), aim))
     dx, dy, dz = (g - e for g, e in zip(gaze, eye))
-    d = math.hypot(math.hypot(dx, dz), dy)
+    d = max(1e-6, math.hypot(math.hypot(dx, dz), dy))
+    sight = max(1e-6, float(sight))
     up, rho = math.atan2(dy, max(0.5, math.hypot(dx, dz))), math.atan2(radius, d)
     cam = engine.camera(400, 100, 1.0, distance=sight)
     half_tan = cam['height'] / cam['scale']
-    framed = [half_tan / math.tan(min(1.5, rho / share)) for share in (FILL, FILL_MIN)]
-    horizon = half_tan / math.tan(min(1.5, 0.5 * abs(up) + rho + HORIZON_RAD))
+    framed = [half_tan / math.tan(min(1.5, max(1e-6, rho / share))) for share in (FILL, FILL_MIN)]
+    horizon = half_tan / math.tan(min(1.5, max(1e-6, 0.5 * abs(up) + rho + HORIZON_RAD)))
     kept = max(0.0, min(1.0, (UP_FADE[1] - abs(up)) / (UP_FADE[1] - UP_FADE[0])))
-    want = framed[0] ** (1.0 - kept) * max(framed[1], min(framed[0], horizon)) ** kept * camera['zoom']
-    lens = camera.get('lens', want)
+    want = max(1e-6, framed[0] ** (1.0 - kept) * max(framed[1], min(framed[0], horizon)) ** kept * camera['zoom'])
+    lens = max(1e-6, camera.get('lens', want))
     lens = camera['lens'] = lens * (want / lens) ** (min(1.0, dt / LENS_S) if dt > 0.0 else 1.0)
     half = math.atan(half_tan / lens)
     room = max(0.0, 0.9 * half - rho)
@@ -185,7 +186,7 @@ def look(camera, law, row, frame, chased, dt, near_m=NEAR_M, chase_m=CHASE_M, ba
     x, y, z = (float(c) for c in frame['at'])
     want = chase_m if row['height'] > 0.0 else near_m
     camera['reach'] += (want - camera['reach']) * min(1.0, dt / PULL_S)
-    reach = camera['reach'] / camera['zoom']
+    reach = max(1e-3, camera['reach'] / max(1e-6, camera['zoom']))
     trail = max(-TRAIL_SHARE * reach, min(TRAIL_SHARE * reach, TRAIL_S * frame['v']))
     pitch = camera.get('pitch', SIDE_PITCH)
     heading = math.degrees(math.atan2(law['heading'][1], law['heading'][0]))
@@ -209,14 +210,25 @@ def _boot_craft(craft, gfx, flown_mod, labels, word, args, banner):
     emu = not args.simulated and bool(args.port) and str(args.port).startswith('emulator://')
     with boot('LINKING %s ROTORS' % word.upper()) as ready:
         drawing = Ahead(gfx.__name__, 'render', waits=bool(args.frames), laid=True)
-        apart = flying.Flying(craft, flown_mod, len(labels), port=args.port if emu else None)
+        apart = None
         try:
+            apart = flying.Flying(craft, flown_mod, len(labels), port=args.port if emu else None)
             said, d_name = apart.first(), drawing.name
         except RuntimeError as exc:
             say('fail', 'rotors', str(exc))
-            drawing.close()
-            apart.close()
+            try:
+                if apart is not None:
+                    apart.close()
+            finally:
+                drawing.close()
             return None
+        except BaseException:
+            try:
+                if apart is not None:
+                    apart.close()
+            finally:
+                drawing.close()
+            raise
         ready()
     origin = said[0]['origin']
     say('ok' if emu else 'warn', 'rotors',
@@ -346,8 +358,10 @@ def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, loo
             written = recorder.ended(held)
         except OSError as exc:
             written = 'not written: %s' % exc
-        apart.close(wait=3.0)
-        drawing.close()
+        try:
+            apart.close(wait=3.0)
+        finally:
+            drawing.close()
         sys.stdout.write('\n')
         closing([('rotors', close_note or ('%s drives off, gates off, %s %s closed'
                                            % (word, word, 'Renode boards' if emu else 'stand-ins')))]

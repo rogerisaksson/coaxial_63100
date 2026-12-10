@@ -29,7 +29,8 @@ void wbc_pass_heat_load(wbc_heat_t *h, const double *restrict torques, const dou
 void wbc_pass_heat(wbc_heat_t *h, double dt, const double *air, const double *rds, int envelope)
 {
   const double hh = dt * h->haste, amb = h->ambient_c;
-  const int    sub_n = (int)(hh / h->substep_s) + 1 > 1 ? (int)(hh / h->substep_s) + 1 : 1;
+  const double raw_sub = (h->substep_s > 0.0 && isfinite(hh / h->substep_s)) ? floor(hh / h->substep_s) + 1.0 : 1.0;
+  const int    sub_n = (raw_sub >= 1000000.0) ? 1000000 : ((raw_sub > 1.0) ? (int)raw_sub : 1);
   const double sub_h = hh / (double)sub_n;
 
   h->at += hh;

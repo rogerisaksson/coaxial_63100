@@ -7,6 +7,7 @@
 #include "wbc_world.h"
 #include "wbc_gmo.h"
 
+#include <math.h>
 #include <string.h>
 
 #ifdef _WIN32
@@ -447,10 +448,15 @@ API int wbh_world_advance(wbc_steps_t *s, wbh_stage_t step1, wbh_stage_t step2, 
 {
   const double start = wbc_world_time(s);
 
+  if (!isfinite(now))
+  {
+    return ahead;
+  }
   wbc_world_rated(s, span);
   while (wbc_world_time(s) < now - 1e-9)
   {
-    const double since = wbc_world_time(s) - start;
+    const double prev_t = wbc_world_time(s);
+    const double since = prev_t - start;
 
     if (ahead != 0)
     {
@@ -463,6 +469,11 @@ API int wbh_world_advance(wbc_steps_t *s, wbh_stage_t step1, wbh_stage_t step2, 
       wbc_world_before(s, since);
     }
     step2(model, s->d);
+    if (!(wbc_world_time(s) > prev_t))
+    {
+      wbc_world_after(s);
+      break;
+    }
     if (wbc_world_time(s) < now - 1e-9)
     {
       ahead = wbh_world_split_after(s, step1, model, s->d);

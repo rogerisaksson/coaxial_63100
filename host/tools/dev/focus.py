@@ -149,7 +149,7 @@ def watchdog(seconds):
     faulthandler.dump_traceback_later(seconds, exit=True)
 
 
-def run(job, env=None, ledger=None, bench=False, procs=None):
+def run(job, env=None, ledger=None, bench=False, procs=None, aborted=None):
     """One job in a process of its own on a core of its own while it runs (`placed.claim`: moved among the batch's
     cores by the system, a job of 28 touched 40 in 5 s, nine moves a second, a tenth less work done), the rest of
     `job.cores` taken with it and sent along (SENT) for the Renode it starts, all of them or none (on its host's
@@ -176,6 +176,8 @@ def run(job, env=None, ledger=None, bench=False, procs=None):
                 placed.bind(proc.pid, claims[0][0])
                 if procs is not None:
                     procs.add(proc.pid)
+                if aborted is not None and aborted.is_set():
+                    kill_tree(proc.pid)
                 if ledger is not None:
                     with suppress(OSError), _Locked():
                         booked(ledger, job.gb, proc.pid, cores=len(claims) if len(claims) > 1 else 0)
@@ -198,6 +200,24 @@ def run(job, env=None, ledger=None, bench=False, procs=None):
 
 
 waiting_ticket = waiting
+RELAY_JOIN_S = 0.5
+
+
+def _stop_relay(aborted, turn, waiting_q, runner, tickets, procs, baton_threads):
+    """Wake, drain, clear tickets, and join baton threads when `relay()` exits."""
+    aborted.set()
+    with turn:
+        waiting_q.clear()
+        turn.notify_all()
+    if runner is None:
+        for path in tickets:
+            waiting_ticket(path, 0)
+    elif hasattr(runner, 'abort'):
+        runner.abort()
+    for pid in list(procs):
+        kill_tree(pid)
+    for thr in baton_threads:
+        thr.join(timeout=RELAY_JOIN_S)
 
 
 def relay(jobs, batons=None, bench=False, ledger=LEDGER, runner=None):
@@ -295,8 +315,8 @@ def relay(jobs, batons=None, bench=False, ledger=LEDGER, runner=None):
         while (taken := take()) is not None:
             job, path = taken
             try:
-                ended.put((job,) + (runner(job) if runner is not None else run(job, env, path, bench, procs)))
-            except OSError as exc:
+                ended.put((job,) + (runner(job) if runner is not None else run(job, env, path, bench, procs, aborted)))
+            except Exception as exc:
                 ended.put((job, '%s: %s' % (type(exc).__name__, exc), 1, 0.0))
             finally:
                 if path is not None:
@@ -309,8 +329,12 @@ def relay(jobs, batons=None, bench=False, ledger=LEDGER, runner=None):
                     turn.notify_all()
 
     procs = set()
+    aborted = threading.Event()
+    baton_threads = []
     for _ in range(max(1, min(count, batons or background.cores()))):
-        threading.Thread(target=baton, name='baton', daemon=True).start()
+        thr = threading.Thread(target=baton, name='baton', daemon=True)
+        thr.start()
+        baton_threads.append(thr)
     try:
         for _ in range(count):
             got = None
@@ -321,13 +345,7 @@ def relay(jobs, batons=None, bench=False, ledger=LEDGER, runner=None):
                     raise KeyboardInterrupt("the relay's console is gone: who started the relay stopped it")
             yield got
     finally:
-        with turn:
-            waiting.clear()
-            turn.notify_all()
-        if runner is not None and hasattr(runner, 'abort'):
-            runner.abort()
-        for pid in list(procs):
-            kill_tree(pid)
+        _stop_relay(aborted, turn, waiting, runner, tickets, procs, baton_threads)
 
 
 def run_groups(path, groups, timeout, batons=None):

@@ -10,11 +10,16 @@ from machine.rig import ansi
 from tools.cores import raster
 
 _draw_tls = threading.local()
-_MESH_CACHE: dict = {}
-_TINT_CACHE: dict = {}
-_SHADE_LUT: dict = {}
 _THERMAL_CONST: list = [None]
 _LIT_CONST: list = [None]
+
+
+def _tls_dict(attr: str) -> dict:
+    d = getattr(_draw_tls, attr, None)
+    if d is None:
+        d = {}
+        setattr(_draw_tls, attr, d)
+    return d
 
 
 @functools.lru_cache(maxsize=1)
@@ -66,12 +71,13 @@ def _lib():
 
 def _model_arrays(model):
     pos, idx, nrm = model
+    cache = _tls_dict('mesh')
     key = (id(pos), id(idx), id(nrm))
-    hit = _MESH_CACHE.get(key)
+    hit = cache.get(key)
     if hit is None or hit[0] is not pos or hit[1] is not idx or hit[2] is not nrm:
-        if len(_MESH_CACHE) >= 16:
-            _MESH_CACHE.clear()
-        hit = _MESH_CACHE[key] = (
+        if len(cache) >= 16:
+            cache.clear()
+        hit = cache[key] = (
             pos, idx, nrm,
             np.ascontiguousarray(pos, dtype=np.float64),
             np.ascontiguousarray(idx, dtype=np.int32),
@@ -83,11 +89,12 @@ def _model_arrays(model):
 def _tints_array(tints):
     if tints is None:
         return None
-    hit = _TINT_CACHE.get(id(tints))
+    cache = _tls_dict('tint')
+    hit = cache.get(id(tints))
     if hit is None or hit[0] is not tints:
-        if len(_TINT_CACHE) >= 16:
-            _TINT_CACHE.clear()
-        hit = _TINT_CACHE[id(tints)] = (tints, np.ascontiguousarray(tints, dtype=np.int32))
+        if len(cache) >= 16:
+            cache.clear()
+        hit = cache[id(tints)] = (tints, np.ascontiguousarray(tints, dtype=np.int32))
     return hit[1]
 
 
@@ -129,15 +136,16 @@ def ascii3d_raster(model, matrix, distance, scale, cx, cy, cols, top, bottom, la
 def _shades_lut(shades):
     if shades is None:
         return None
-    hit = _SHADE_LUT.get(id(shades))
+    cache = _tls_dict('shade')
+    hit = cache.get(id(shades))
     if hit is None or hit[0] is not shades:
-        if len(_SHADE_LUT) >= 16:
-            _SHADE_LUT.clear()
+        if len(cache) >= 16:
+            cache.clear()
         lut = np.repeat(np.arange(256, dtype=np.int32)[:, None], 3, axis=1)
         for k, triple in shades.items():
             if 0 <= k < 256:
                 lut[k] = triple
-        hit = _SHADE_LUT[id(shades)] = (shades, np.ascontiguousarray(lut.ravel(), dtype=np.int32))
+        hit = cache[id(shades)] = (shades, np.ascontiguousarray(lut.ravel(), dtype=np.int32))
     return hit[1]
 
 

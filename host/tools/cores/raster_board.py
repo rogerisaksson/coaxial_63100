@@ -8,9 +8,21 @@ import numpy as np
 from tools.cores import raster
 
 _BOARD_TLS = threading.local()
-_ART_CACHE: dict = {}
 _ART_CAP = 16
-_PACKED_RUNS: dict = {}
+
+
+def _art_cache() -> dict:
+    cache = getattr(_BOARD_TLS, 'art', None)
+    if cache is None:
+        cache = _BOARD_TLS.art = {}
+    return cache
+
+
+def _packed_cache() -> dict:
+    cache = getattr(_BOARD_TLS, 'packed', None)
+    if cache is None:
+        cache = _BOARD_TLS.packed = {}
+    return cache
 
 
 @functools.lru_cache(maxsize=1)
@@ -130,11 +142,12 @@ def shade_arrays(depth_c, top_c, sun_c, cam, m, pivot: float, slope: float, floo
     if art and m9[8] >= 0.0:
         _rows, aw, ah, dense = art
         if aw > 0 and ah > 0:
-            hit = _ART_CACHE.get(id(dense))
+            art_c = _art_cache()
+            hit = art_c.get(id(dense))
             if hit is None or hit[0] is not dense:
-                while len(_ART_CACHE) >= _ART_CAP:
-                    del _ART_CACHE[next(iter(_ART_CACHE))]
-                hit = _ART_CACHE[id(dense)] = (dense, np.ascontiguousarray(dense, dtype=np.int32))
+                while len(art_c) >= _ART_CAP:
+                    del art_c[next(iter(art_c))]
+                hit = art_c[id(dense)] = (dense, np.ascontiguousarray(dense, dtype=np.int32))
             art_ptr, art_w, art_h = hit[1].ctypes.data, int(aw), int(ah)
     s_ptr, s_n, s_ext, s_vecs_ptr = 0, 0, 1.0, 0
     s_vecs = None
@@ -220,8 +233,9 @@ def paint_edge(width: int, height: int, reached_u8, heat, colour: bool, edge_tbl
 
 def packed_runs(runs, key=None, cap: int = 192):
     """Pre-flatten `ground._runs` polylines for `ground_shaded`, cached by `key`."""
-    if key is not None and key in _PACKED_RUNS:
-        return _PACKED_RUNS[key]
+    p_cache = _packed_cache()
+    if key is not None and key in p_cache:
+        return p_cache[key]
     kept = [r for r in runs if len(r[1]) > 1]
     if not kept:
         return None
@@ -237,9 +251,9 @@ def packed_runs(runs, key=None, cap: int = 192):
     out = (p[:, 0], p[:, 1], p[:, 2], seg_s, ids[run_of], fades[run_of],
            len(labels), labels.get('horizon', -1))
     if key is not None:
-        if len(_PACKED_RUNS) >= cap:
-            _PACKED_RUNS.clear()
-        _PACKED_RUNS[key] = out
+        if len(p_cache) >= cap:
+            p_cache.clear()
+        p_cache[key] = out
     return out
 
 
@@ -259,15 +273,17 @@ def ground_step_shaded(static, r_list, width: int, height: int, step: int, cap: 
     lib = _lib()
     if lib is None:
         return None
+    p_cache = _packed_cache()
+    art_c = _art_cache()
     key = ('step', id(static), width, height, step)
-    pk_hit = _PACKED_RUNS.get(key)
+    pk_hit = p_cache.get(key)
     if pk_hit is not None and pk_hit[0] is static:
         pk = pk_hit[1]
     else:
-        st_hit = _ART_CACHE.get(('fan', id(static)))
+        st_hit = art_c.get(('fan', id(static)))
         if st_hit is None or st_hit[0] is not static:
-            while len(_ART_CACHE) >= _ART_CAP:
-                del _ART_CACHE[next(iter(_ART_CACHE))]
+            while len(art_c) >= _ART_CAP:
+                del art_c[next(iter(art_c))]
             sky_y = np.array([pt[1] for pt in static['horizon']], dtype=np.float64)
             fan = static['fan']
             pts = np.array([pt for _k, run in fan for pt in run], dtype=np.float64).reshape(-1, 4)
@@ -275,8 +291,8 @@ def ground_step_shaded(static, r_list, width: int, height: int, step: int, cap: 
             starts = np.array([0] + list(np.cumsum(lens)), dtype=np.int32)
             lids_map: dict = {}
             lids = np.array([lids_map.setdefault(k, 1 + len(lids_map)) for k, _r in fan], np.int32)
-            st_hit = _ART_CACHE[('fan', id(static))] = (static, sky_y, pts, starts, lids,
-                                                        1 + len(lids_map))
+            st_hit = art_c[('fan', id(static))] = (static, sky_y, pts, starts, lids,
+                                                   1 + len(lids_map))
         _, sky_y, fan_pts, fan_starts, fan_lids, base_lid = st_hit
         r6, r_lids = [], []
         hrow = static['hrow']
@@ -315,9 +331,9 @@ def ground_step_shaded(static, r_list, width: int, height: int, step: int, cap: 
             return None
         pk = (fx_b[:np_cnt].copy(), fy_b[:np_cnt].copy(), fd_b[:np_cnt].copy(),
               ss_b[:ns_cnt].copy(), sl_b[:ns_cnt].copy(), sf_b[:ns_cnt].copy(), n_labels, 0)
-        if len(_PACKED_RUNS) >= cap:
-            _PACKED_RUNS.clear()
-        _PACKED_RUNS[key] = (static, pk)
+        if len(p_cache) >= cap:
+            p_cache.clear()
+        p_cache[key] = (static, pk)
     near_d = float(static['near_depth'])
     fx, fy = roll(pk[0], pk[1]) if roll is not None else (pk[0], pk[1])
     return ground_shaded(fx, fy, pk[2], pk[3], pk[4], pk[5], pk[6], pk[7],

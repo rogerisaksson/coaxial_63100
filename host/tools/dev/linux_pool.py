@@ -115,11 +115,17 @@ class Pool:
             self.env = environment(info, self.arch, self.isa, self.cpu, links=links, float_cpus=self.float_cpus)
             self._laid = minor, tag, found, tar, len(sets)
             first = self._booked(0, sets[0], say=lambda what: print('linux: ' + what, flush=True))
-            self._joining = [threading.Thread(target=self._join, args=(idx, cpus), name='linux-r%d' % (idx + 1),
-                                              daemon=True) for idx, cpus in enumerate(sets[1:], 1)]
-            for thread in self._joining:
-                thread.start()
-            self._slots.append(self._started(0, sets[0], first))
+            owned = False
+            try:
+                self._joining = [threading.Thread(target=self._join, args=(idx, cpus), name='linux-r%d' % (idx + 1),
+                                                  daemon=True) for idx, cpus in enumerate(sets[1:], 1)]
+                for thread in self._joining:
+                    thread.start()
+                owned = True
+                self._slots.append(self._started(0, sets[0], first))
+            finally:
+                if not owned:
+                    first.__exit__(None, None, None)
             self.width = len(sets)
             self._warm_c()
             self.host = self._measure(self._slots[0][0], self._slots[0][3], self._slots[0][4])

@@ -39,17 +39,29 @@ void Board_CtrlState(board_ctrl_state_t *out)
 
 const char *Board_CtrlSlot(uint8_t slot, uint8_t kind, const float *params, uint8_t n)
 {
-  return ctrl_loop_slot(&s, slot, kind, params, n);
+  const uint32_t masked = Board_IrqHold();
+  const char    *err = ctrl_loop_slot(&s, slot, kind, params, n);
+
+  Board_IrqRelease(masked);
+  return err;
 }
 
 const char *Board_CtrlWire(uint8_t measured, uint8_t command, uint16_t hz)
 {
-  return ctrl_loop_wire(&s, Board_DriveTs(), measured, command, hz);
+  const uint32_t masked = Board_IrqHold();
+  const char    *err = ctrl_loop_wire(&s, Board_DriveTs(), measured, command, hz);
+
+  Board_IrqRelease(masked);
+  return err;
 }
 
 const char *Board_CtrlRows(const uint16_t *ms, const float *setpoint, uint8_t n)
 {
-  return ctrl_loop_rows(&s, ms, setpoint, n);
+  const uint32_t masked = Board_IrqHold();
+  const char    *err = ctrl_loop_rows(&s, ms, setpoint, n);
+
+  Board_IrqRelease(masked);
+  return err;
 }
 
 void Board_CtrlClear(void)

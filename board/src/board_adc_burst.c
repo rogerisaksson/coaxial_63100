@@ -55,7 +55,9 @@ bool Board_CalSpan(uint8_t index, int32_t reference, int32_t *measured)
     return false;
   }
 
-  const int32_t after = raw - offset;
+  const int64_t diff64 = (int64_t)raw - (int64_t)offset;
+  const int32_t after = (diff64 < (int64_t)INT32_MIN) ? INT32_MIN
+                        : ((diff64 > (int64_t)INT32_MAX) ? INT32_MAX : (int32_t)diff64);
 
   *measured = after;
 

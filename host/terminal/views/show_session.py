@@ -113,40 +113,42 @@ def main():
         session.afe_found = session_afe_found
         session.imu_started = imu_started
         session.duty = min(1.0, max(0.0, a.duty))
-        start_activities(session, a.start)
-        if a.sequence:
-            session.plan = Plan(a.sequence, a.duty)
-        sampled = [time.time()]
-
-        # The round of reads on its own thread: a frame draws at the screen's pace, not the
-        # link's - an emulated board's is several times slower than a real one's.
-        feed = Feed(lambda: snapshot(session), period=1.0 / FEED_HZ).start()
-
-        def draw():
-            return frame(session, dashboard, session.note, feed.latest)
-
-        def tick():
-            # The thermal observer is blind while the stage is armed, so a run
-            # that never stands down is a run it estimates from end to end.
-            if (a.sample_every > 0 and 'switching' in session.running
-                    and time.time() - sampled[0] >= a.sample_every):
-                session.sample()
-                sampled[0] = time.time()
-            if session.plan is None:
-                return False
-            if session.plan.advance(session, time.time()):
-                session.note = session.plan.caption(time.time())
-                return False
-            return session.plan.done()      # the last step ran: the run ends
-
         leaving = None
+        feed = None
         try:
+            start_activities(session, a.start)
+            if a.sequence:
+                session.plan = Plan(a.sequence, a.duty)
+            sampled = [time.time()]
+
+            # The round of reads on its own thread: a frame draws at the screen's pace, not the
+            # link's - an emulated board's is several times slower than a real one's.
+            feed = Feed(lambda: snapshot(session), period=1.0 / FEED_HZ).start()
+
+            def draw():
+                return frame(session, dashboard, session.note, feed.latest)
+
+            def tick():
+                # The thermal observer is blind while the stage is armed, so a run
+                # that never stands down is a run it estimates from end to end.
+                if (a.sample_every > 0 and 'switching' in session.running
+                        and time.time() - sampled[0] >= a.sample_every):
+                    session.sample()
+                    sampled[0] = time.time()
+                if session.plan is None:
+                    return False
+                if session.plan.advance(session, time.time()):
+                    session.note = session.plan.caption(time.time())
+                    return False
+                return session.plan.done()      # the last step ran: the run ends
+
             # The arrows are the duty's here, and the dashboard is a grid of
             # instruments with no column to scroll.
             leaving = run_view(dashboard, console, 1.0 / max(a.hz, 0.2),
                                a.frames, draw, tick=tick, scroll_keys=False, pad=PAD, state=session)
         finally:
-            feed.stop()
+            if feed is not None:
+                feed.stop()
             print()
             teardown(session, console, 0, hold=answer(leaving) == 0)
 

@@ -80,8 +80,8 @@ void wbc_brace_blend(const wbc_brace_t *b, const double *restrict M, const doubl
   double *restrict       qdd_cv = scratch + 2 * nd, *restrict tau_cv = qdd_cv + ncv, *restrict sq4 = tau_cv + ncv;
   double *restrict       six4 = sq4 + ncv * ncv, *restrict scratch4 = six4 + ncv * 6;
   double *restrict       qacc_s = scratch4 + 2 * ncv;
-  const double           tau_s0 = tau[b->cv[0]];
-  double                 kp_cv[4], kd_cv[4];
+  const double           tau_s0 = (ncv > 0) ? tau[b->cv[0]] : 0.0;
+  double                 kp_cv[16], kd_cv[16];
   int                    at = 0;
 
   memcpy(qacc_s, qacc, (size_t)n * sizeof(double));
@@ -109,16 +109,11 @@ void wbc_brace_blend(const wbc_brace_t *b, const double *restrict M, const doubl
     tau[i] = sw * tau[i] + bw * tau_br[i];
   }
   /* the cervical and shoulder dofs held to their posture as far as w_up */
-  kp_cv[0] = b->cv_kp_x * b->kd0;
-  kp_cv[1] = b->cv_kp_x * b->kd0;
-  kp_cv[2] = (1.0 + b->cv_hop_kp_x * w_hop) * b->kd0;
-  kp_cv[3] = (1.0 + b->cv_hop_kp_x * w_hop) * b->kd0;
-  kd_cv[0] = b->cv_kd_x * b->kd1;
-  kd_cv[1] = b->cv_kd_x * b->kd1;
-  kd_cv[2] = (1.0 + b->cv_hop_kd_x * w_hop) * b->kd1;
-  kd_cv[3] = (1.0 + b->cv_hop_kd_x * w_hop) * b->kd1;
-  for (int j = 0; j < ncv; j++)
+  for (int j = 0; j < ncv && j < 16; j++)
   {
+    const int is_hop = j >= 2;
+    kp_cv[j] = (is_hop ? (1.0 + b->cv_hop_kp_x * w_hop) : b->cv_kp_x) * b->kd0;
+    kd_cv[j] = (is_hop ? (1.0 + b->cv_hop_kd_x * w_hop) : b->cv_kd_x) * b->kd1;
     qdd_cv[j] = npclip(kp_cv[j] * (posture[b->cv[j]] - q[b->cv[j]]) - kd_cv[j] * v[b->acv[j]], -b->cv_qdd, b->cv_qdd);
   }
   gathered(Ms, n, b->acv, ncv, sq4, six4);

@@ -32,7 +32,7 @@ typedef struct
 {
   float    s1[FILTER_MAX_SECTIONS];
   float    s2[FILTER_MAX_SECTIONS];
-  int32_t  box_sum;
+  int64_t  box_sum;
   uint16_t box_n;
   uint16_t out_n;
   uint32_t taken;     /**< input samples seen since the last reset */

@@ -18,6 +18,7 @@ on the camera only when it is slower than that.
     view = cam.view()                    # (thumbnail, hulls) of the last look told (`sight.Keep.view`)
     cam.close()
 """
+from contextlib import suppress
 import queue
 import threading
 
@@ -114,7 +115,12 @@ class Camera:
             # the robot's model sent by a thread of its own, its write the first down the pipe (`_said`): the robot's map
             # apart booting, its 3 MB written here held the robot's laying till it read them
             warm = (_binary(world.model), None, None, None, None, None, False)
-            self._warming = threading.Thread(target=self._aside.send, args=(warm,), daemon=True)
+
+            def _send_warm():
+                with suppress(MachineError):
+                    self._aside.send(warm)
+
+            self._warming = threading.Thread(target=_send_warm, daemon=True)
             self._warming.start()
         except BaseException:
             self._aside.close()
@@ -166,6 +172,7 @@ class Camera:
             except queue.Empty:
                 return self.sent
             if told is None:
+                self._ready, self.sent = False, False
                 raise MachineError(self._aside.ended())
             if self._ready:
                 self._ready = False
@@ -178,6 +185,7 @@ class Camera:
         ended without them."""
         told = self._told_q.get()
         if told is None:
+            self._ready, self.sent = False, False
             raise MachineError(self._aside.ended())
         return told
 
@@ -207,8 +215,15 @@ class Camera:
 
     def close(self, wait=CLOSE_WAIT_S):
         """The robot's map apart ended (`aside.Aside.close`), its warm ask written first."""
-        self._warmed()
-        self._aside.close(wait)
+        try:
+            if self._warming is not None:
+                self._warming.join(timeout=min(1.0, wait))
+        finally:
+            self._aside.close(wait)
+            if self._warming is not None:
+                self._warming.join(timeout=0.5)
+                self._warming = None
+            self._ready, self.sent = False, False
 
 
 def _binary(model):

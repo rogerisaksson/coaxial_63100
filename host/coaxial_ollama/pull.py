@@ -189,7 +189,10 @@ def events(tag, host=DEFAULT_HOST, timeout=TIMEOUT_S):
                     raise OllamaError('the daemon sent a line that is not '
                                       'JSON: %r' % raw[:80]) from exc
     except urllib.error.HTTPError as exc:
-        detail = exc.read().decode('utf-8', 'replace')[:400]
+        try:
+            detail = exc.read().decode('utf-8', 'replace')[:400]
+        finally:
+            exc.close()
         raise OllamaError('/api/pull %s: %s' % (exc.code, detail)) from exc
     except urllib.error.URLError as exc:
         raise OllamaError('cannot reach ollama at %s (%s). Is `ollama serve` '

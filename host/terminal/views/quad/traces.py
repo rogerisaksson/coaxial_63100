@@ -54,7 +54,8 @@ def _dots(points, now, wide, rows, rule=None, spikes=False):
             cells[y // 4][x // 2] |= braille.BIT[x % 2][y % 4]
 
     def row_of(share):
-        return dots_y - 1 - int(round(max(0.0, min(1.0, share)) * (dots_y - 1)))
+        s_val = share if math.isfinite(share) else 0.0
+        return dots_y - 1 - int(round(max(0.0, min(1.0, s_val)) * (dots_y - 1)))
     if rule is not None:
         for x in range(0, dots_x, 3):
             dot(x, row_of(rule))
@@ -63,6 +64,8 @@ def _dots(points, now, wide, rows, rule=None, spikes=False):
     sums, counts, peaks, extras = [0.0] * dots_x, [0] * dots_x, [-math.inf] * dots_x, {}
     base_x = dots_x - 1
     for t, share in points:
+        if not (math.isfinite(t) and math.isfinite(share) and math.isfinite(now)):
+            continue
         x = int(round((1.0 - (now - t) / TRACE_S) * base_x))
         if 0 <= x < dots_x:
             sums[x] += share
@@ -140,8 +143,9 @@ def plot(now, width, rows, left, right, rule=None, spikes=False):
 def _range(values, least, steps=1):
     """(low, high) whole about `values`, `least` apart at least and a whole number a step of
     `steps`."""
-    high = math.ceil(max(values))
-    low = min(high - least, math.floor(min(values)))
+    finite = [v for v in values if math.isfinite(v)] or [0.0]
+    high = math.ceil(max(finite))
+    low = min(high - least, math.floor(min(finite)))
     return high - steps * math.ceil((high - low) / steps), high
 
 
@@ -150,7 +154,7 @@ def heights(trace, now, width):
     its right, to the half kilowatt over its most, a pass's most a spike."""
     marks = {HEIGHT_ROWS - 1 - min(HEIGHT_ROWS - 1, int(height_y(m) * (HEIGHT_ROWS - 1) + 0.5)):
              '%g' % m for m in MARKS}
-    max_w = max((w for _t, _h, _v, w, _c in trace), default=0.0)
+    max_w = max((w for _t, _h, _v, w, _c in trace if math.isfinite(w)), default=0.0)
     top = max(POWER_W, POWER_STEP_W * math.ceil(max_w / POWER_STEP_W))
     return plot(now, width, HEIGHT_ROWS,
                 ([(t, height_y(h)) for t, h, _v, _w, _c in trace], marks, LEFT),

@@ -190,6 +190,7 @@ def _compiled(lay, given, arrays, wait):
             _drop_reg_child(_BUILT.pop(next(iter(_BUILT)))[2])
         _BUILT[key] = (lay, held.found('regressor', made_of, key[2]), None, -RETRY_S)
     _lay, run, child, sought = _BUILT[key]
+    deadline = time.monotonic() + 60.0 if wait else 0.0
     while run is None:
         if child is not None:
             if not wait and child[0].poll() is None:
@@ -209,6 +210,8 @@ def _compiled(lay, given, arrays, wait):
         child = held.apart(__name__, 'build', (lay, given, [a[:held.STATES].copy() for a in arrays]),
                            held.digest(made_of, list(key[2])))
         if child is None and wait:
+            if time.monotonic() >= deadline:
+                break
             time.sleep(1.0)
     _BUILT[key] = (lay, run, child, sought)
     return run

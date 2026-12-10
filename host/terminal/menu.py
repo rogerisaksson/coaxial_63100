@@ -429,11 +429,12 @@ def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None):
         warmup_tasks = warmup.cold_tasks(args.port, args.simulated, state)
 
     stop = threading.Event()
-    learn = link = warm = None
+    broker_thr = learn = link = warm = None
 
     def _start_watchers():
-        nonlocal learn, link, warm
-        threading.Thread(target=_watch_broker, args=(stop,), daemon=True).start()
+        nonlocal broker_thr, learn, link, warm
+        broker_thr = threading.Thread(target=_watch_broker, args=(stop,), daemon=True)
+        broker_thr.start()
         if args.simulated:
             _BROKER['board'] = False
             learn = threading.Thread(target=_learn, args=(args.port, True),
@@ -495,8 +496,11 @@ def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None):
                 stand.grab(view, keys, moved, time.monotonic())
     finally:
         stop.set()
-        if link is not None:
-            link.join(timeout=1.0)
+        for thr in (link, broker_thr, learn, warm):
+            if thr is not None and thr.is_alive():
+                thr.join(timeout=0.5)
+        if preload is None:
+            stand.close()
 
 
 if __name__ == '__main__':

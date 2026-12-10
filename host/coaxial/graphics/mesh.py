@@ -178,5 +178,7 @@ def facets(path, divisions=GRID):
     stamp = (path, divisions, os.path.getmtime(path))
     got = _FACETS.get(stamp)
     if got is None:
+        if len(_FACETS) >= 16:
+            _FACETS.clear()
         got = _FACETS[stamp] = _clustered(loaded(path), divisions)
     return got

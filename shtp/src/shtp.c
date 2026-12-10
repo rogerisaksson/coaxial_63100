@@ -50,12 +50,12 @@ bool shtp_parse_header(const uint8_t *raw, shtp_header_t *out)
 size_t shtp_build(uint8_t *buf, size_t cap, uint8_t channel, uint8_t seq,
                   const uint8_t *payload, size_t len)
 {
-  const size_t total = SHTP_HEADER_LEN + len;
-
-  if ((buf == NULL) || (total > cap) || (total > SHTP_LENGTH_MASK))
+  if ((buf == NULL) || (len > SHTP_LENGTH_MASK - SHTP_HEADER_LEN)
+      || (cap < SHTP_HEADER_LEN) || (len > cap - SHTP_HEADER_LEN))
   {
     return 0U;
   }
+  const size_t total = SHTP_HEADER_LEN + len;
 
   buf[0] = (uint8_t)total;
   buf[1] = (uint8_t)(total >> 8);

@@ -91,6 +91,11 @@ class Planner:
         """The process spawned, where it is not yet."""
         if self._aside.process is not None:
             return
+        while True:
+            try:
+                self._told_q.get_nowait()
+            except queue.Empty:
+                break
         self._things = None
         self._aside.start().heard(self._told_q)
 
@@ -102,6 +107,7 @@ class Planner:
         a row every look, its things whole 1.35 ms an ask."""
         self.start()
         if self.asked_at is not None:
+            self.asked_at = None
             self._told()
         things, was = ask['things'], self._things
         moved = None if was is None or len(things) != len(was) else [
@@ -129,7 +135,9 @@ class Planner:
     def _told(self):
         told = self._told_q.get()
         if told is None:
-            raise MachineError(self._aside.ended())
+            why = self._aside.ended()
+            self.close()
+            raise MachineError(why)
         return told
 
     def close(self, wait=1.0):

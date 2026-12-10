@@ -671,9 +671,15 @@ API void wbh_sil_health(int bus_id, double *out)
 
 API long long wbh_rcu_at(const void *block, int what, int k)
 {
-  const int64_t at[3] = {wbc_rcu_ring_at(k), wbc_rcu_slots_at(block, k), wbc_rcu_bank_at(block, k)};
-
-  return (long long)at[what];
+  if (what == 0)
+  {
+    return (long long)wbc_rcu_ring_at(k);
+  }
+  if (block == NULL || what < 1 || what > 2)
+  {
+    return 0;
+  }
+  return (long long)(what == 1 ? wbc_rcu_slots_at(block, k) : wbc_rcu_bank_at(block, k));
 }
 
 API int wbh_rcu_tap(void *block, int ring, const double *sample, int n)

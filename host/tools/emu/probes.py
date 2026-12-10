@@ -40,11 +40,24 @@ def tied(process):
     if os.name != 'nt':
         return None
     kernel = ctypes.windll.kernel32
+    kernel.CreateJobObjectW.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    kernel.CreateJobObjectW.restype = ctypes.c_void_p
+    kernel.SetInformationJobObject.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32]
+    kernel.SetInformationJobObject.restype = ctypes.c_int
+    kernel.AssignProcessToJobObject.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    kernel.AssignProcessToJobObject.restype = ctypes.c_int
+    kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+    kernel.CloseHandle.restype = ctypes.c_int
     job = kernel.CreateJobObjectW(None, None)
+    if not job:
+        return None
     limits = _Limits()
     limits.flags = 0x2400                                  # KILL_ON_JOB_CLOSE | DIE_ON_UNHANDLED_EXCEPTION
-    kernel.SetInformationJobObject(job, 9, ctypes.byref(limits), ctypes.sizeof(limits))
-    kernel.AssignProcessToJobObject(job, ctypes.c_void_p(int(process._handle)))
+    ok_info = kernel.SetInformationJobObject(ctypes.c_void_p(job), 9, ctypes.byref(limits), ctypes.sizeof(limits))
+    ok_proc = ok_info and kernel.AssignProcessToJobObject(ctypes.c_void_p(job), ctypes.c_void_p(int(process._handle)))
+    if not ok_proc:
+        kernel.CloseHandle(ctypes.c_void_p(job))
+        return None
     return job
 
 
@@ -53,6 +66,7 @@ def untied(job):
     if os.name == 'nt' and job:
         kernel = ctypes.windll.kernel32
         kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+        kernel.CloseHandle.restype = ctypes.c_int
         kernel.CloseHandle(ctypes.c_void_p(job))
 
 

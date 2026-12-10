@@ -31,7 +31,6 @@ import itertools
 import json
 import math
 import os
-import pickle
 import queue
 import re
 import subprocess
@@ -41,7 +40,9 @@ import time
 import typing
 
 from machine.process import introspect
-from machine.rig.gated import read, told
+from machine.rig.gated import close_writer, piped as _piped, read, told, writes as _writes, written
+
+_REEXPORT = (written,)
 
 #: Where gates are written, a file an arming (`introspect.RECORDINGS`).
 CAPTURES = introspect.RECORDINGS
@@ -172,6 +173,7 @@ class Scope:
         before."""
         s['heard'] = self.was if self.was is not None else s['heard']
         self.gates, self.rings, self.polled, self.was, self.last, self.clock = {}, {}, [], None, None, None
+        self.close()
 
     def _laid(self, s):
         """The rings the robot's gates' streams need, as deep as the longest window and a law pass: those
@@ -343,18 +345,19 @@ class Scope:
 
     def _told(self, writer):
         """Each gate written, told to its client with the records it holds; the writer's pipe closed
-        (`close`), the writer's process waited for."""
+        (`close`)."""
         try:
             for line in writer.stdout:
                 job, n = json.loads(line)
-                told, notice = self.pending.pop(job)
-                told(dict(notice, records=n))
+                entry = self.pending.pop(job, None)
+                if entry is not None:
+                    told_fn, notice = entry
+                    told_fn(dict(notice, records=n))
         finally:
             try:
                 writer.stdout.close()
             except OSError:
                 pass
-            writer.wait()
 
     def close(self):
         """The writer let go: its queue ended, `_piped` closing the pipe after the gates queued, the writer's
@@ -362,80 +365,7 @@ class Scope:
         Scope kept a process and two threads for the robot's session."""
         writer, jobs, threads = self.writer, self.jobs, self._threads
         self.writer, self.jobs, self._threads = None, None, ()
-        if jobs is not None:
-            jobs.put(None)
-        for thr in threads:
-            if thr is not threading.current_thread():
-                thr.join(timeout=30.0)
-        if writer is not None:
-            if writer.poll() is None:
-                try:
-                    writer.terminate()
-                except OSError:
-                    pass
-                try:
-                    writer.wait(timeout=2.0)
-                except subprocess.TimeoutExpired:
-                    try:
-                        writer.kill()
-                    except OSError:
-                        pass
-                    try:
-                        writer.wait(timeout=2.0)
-                    except (OSError, subprocess.TimeoutExpired):
-                        pass
-            for pipe in (writer.stdin, writer.stdout):
-                if pipe is not None:
-                    try:
-                        pipe.close()
-                    except OSError:
-                        pass
-
-
-def _piped(writer, jobs):
-    """Each gate of `jobs` pickled into the writer's pipe; the queue ended (`Scope.close`), the pipe closed."""
-    try:
-        for job in iter(jobs.get, None):
-            try:
-                pickle.dump(job, writer.stdin, protocol=pickle.HIGHEST_PROTOCOL)
-                writer.stdin.flush()
-            except OSError:
-                break
-    finally:
-        try:
-            writer.stdin.close()
-        except OSError:
-            pass
-
-
-def _writes(pipe, done):
-    """The writer's process: each gate its parent pipes in written (`written`), its metadata the commit
-    HEAD stood at as the writer began (`commit.head`: git apart from the robot's loop), its records told
-    back a JSON line each; the pipe closed - its parent gone -, it ends."""
-    from machine.process import commit
-    sha = commit.head()
-    while True:
-        try:
-            job, path, meta, taken, trailer = pickle.load(pipe)
-        except EOFError:
-            return 0
-        done.write(json.dumps([job, written(path, dict(meta, commit=sha), taken, trailer)]) + '\n')
-        done.flush()
-
-
-def written(path, meta, taken, trailer):
-    """A gate's lines appended to `path`: its metadata, its records in time - one instant's in its
-    streams' order -, its trailer. How many records."""
-    from machine.process import introspect
-    order = list(taken)
-    keys = sorted((t, o, i) for o, name in enumerate(order) for i, t in enumerate(taken[name][0]))
-    with open(path, 'a', encoding='utf-8') as f:
-        f.write(json.dumps({'gate': introspect._plain(meta)}) + '\n')
-        for t, o, i in keys:
-            v = taken[order[o]][1][i]
-            f.write(json.dumps({'t': t, 's': order[o], 'v': v.tolist() if hasattr(v, 'tolist') else introspect._plain(v)}) + '\n')
-        f.write(json.dumps({'gated': dict(trailer, records={n: len(taken[n][0]) for n in order})}) + '\n')
-    return len(keys)
+        close_writer(writer, jobs, threads, self.pending)
 
 
 def main(argv=None):

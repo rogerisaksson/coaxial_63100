@@ -40,8 +40,9 @@ void ctrl_loop_step(ctrl_loop_t *l, drive_t *d, float angle_deg)
   const bool amps = l->command == CTRL_LOOP_IQ_REF;
   /* A current asked is carried as far as the drive's clamp, its derate in it, and its
      link's volts. */
-  const float u = ctrl_runner_step(&l->r, l->dt, x,
-                                   amps ? fminf(d->p.i_max, drive_room(d)) : INFINITY);
+  const float raw_u = ctrl_runner_step(&l->r, l->dt, x,
+                                       amps ? fminf(d->p.i_max, drive_room(d)) : INFINITY);
+  const float u = isfinite(raw_u) ? raw_u : 0.0f;
 
   if (amps)
   {

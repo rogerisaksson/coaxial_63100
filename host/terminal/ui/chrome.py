@@ -14,6 +14,7 @@ import math
 import random
 import re
 import time
+import weakref
 
 from rich import box
 from rich.cells import cell_len
@@ -75,7 +76,7 @@ def clock(now=None):
 BLANK, WIDE, _Row, _zero_bg = chrome_row.BLANK, chrome_row.WIDE, chrome_row._Row, chrome_row._zero_bg
 _NONBLANK = re.compile(r'[^ \u2800]+')
 _BG1 = re.compile(rb'\x01+')
-_FTR_CACHE: dict = {}
+_FTR_CACHE: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 _SNAP_TICK = [-1]
 
 
@@ -232,14 +233,17 @@ def _compose_fast(console, options, fast, now=None):
     hdr_rows = [_Row(l) for l in console.render_lines(hdr, options.update(width=width, height=1), pad=True)]
     ftr_key = getattr(ftr, '_fast_key', None)
     if ftr_key is not None:
-        ck = (id(console), width, ftr_h, ftr_key)
-        cached = _FTR_CACHE.get(ck)
+        by_con = _FTR_CACHE.get(console)
+        if by_con is None:
+            by_con = _FTR_CACHE[console] = {}
+        ck = (width, ftr_h, ftr_key)
+        cached = by_con.get(ck)
         if cached is None:
-            if len(_FTR_CACHE) >= 32:
-                _FTR_CACHE.clear()
+            if len(by_con) >= 16:
+                by_con.clear()
             raw_f = console.render_lines(ftr, options.update(width=width, height=ftr_h), pad=True)
             cached = tuple((r.segs, r.text, r.bg, r.single) for r in (_Row(l) for l in raw_f))
-            _FTR_CACHE[ck] = cached
+            by_con[ck] = cached
         ftr_rows = []
         for s_f, t_f, b_f, sg_f in cached:
             rf = _Row.__new__(_Row)

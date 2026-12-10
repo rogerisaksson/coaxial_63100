@@ -85,6 +85,9 @@ def main(argv=None):
         say('fail', 'task', str(exc))
         rig.close()
         return 1
+    except BaseException:
+        rig.close()
+        raise
     if chain is None:
         say('warn', 'low pass', 'none - the loop could not be measured, '
                                 'so the window averages instead')
@@ -147,44 +150,43 @@ def watch(rig, args, layout, chain, params):
         host['peak'] = max(host['peak'], host['held'])
         return clock['state']
 
-    # Not tied to the frame rate.
-    feed = Feed(read, period=1.0 / FEED_HZ).start()
-
-    def draw():
-        # Re-fitted every frame: the bars shrink with the tty instead of
-        # overflowing the frame and sliding.
-        bridge.bar = bar_in(board_view.size.width or 100)
-        # Everything queued since the last frame, taken in one go.
-        records = [inbox.popleft() for _ in range(len(inbox))]
-        host['held'] = len(inbox)
-        if records:
-            last['rows'] = scale(rows_from(records, layout), params)
-            last['pins'] = duties_from(records)
-        rows = last['rows']
-        if not rows:
-            said = ('no reading: %s' % feed.error if feed.error
-                    else 'waiting for the first block')
-            return frame_of(board_view, origin, 'METER BRIDGE', said,
-                            [buffer_box(feed.latest, host, link)],
-                            bindings.BARE,
-                            art_title='ANALOGUE')
-        face = bridge.update(rows, colour=console)
-        for row in rows:
-            row['params'] = params
-        return frame_of(board_view, origin, 'METER BRIDGE', face,
-                        [legend(rows, held),
-                         chain_box(chain, clock['sweeps'], len(rows)),
-                         buffer_box(feed.latest, host, link)],
-                        bindings.BARE,
-                        art_title='ANALOGUE',
-                        under=digital_box(last['pins'], bridge.bar + 30))
-
+    feed = None
     try:
+        # Not tied to the frame rate.
+        feed = Feed(read, period=1.0 / FEED_HZ).start()
+
+        def draw():
+            bridge.bar = bar_in(board_view.size.width or 100)
+            records = [inbox.popleft() for _ in range(len(inbox))]
+            host['held'] = len(inbox)
+            if records:
+                last['rows'] = scale(rows_from(records, layout), params)
+                last['pins'] = duties_from(records)
+            rows = last['rows']
+            if not rows:
+                said = ('no reading: %s' % feed.error if feed.error
+                        else 'waiting for the first block')
+                return frame_of(board_view, origin, 'METER BRIDGE', said,
+                                [buffer_box(feed.latest, host, link)],
+                                bindings.BARE,
+                                art_title='ANALOGUE')
+            face = bridge.update(rows, colour=console)
+            for row in rows:
+                row['params'] = params
+            return frame_of(board_view, origin, 'METER BRIDGE', face,
+                            [legend(rows, held),
+                             chain_box(chain, clock['sweeps'], len(rows)),
+                             buffer_box(feed.latest, host, link)],
+                            bindings.BARE,
+                            art_title='ANALOGUE',
+                            under=digital_box(last['pins'], bridge.bar + 30))
+
         leaving = run_view(board_view, console, period, args.frames, draw)
     finally:
         # Stopped before anything puts the board back: never two threads on
         # one serial transport.
-        feed.stop()
+        if feed is not None:
+            feed.stop()
         done = [('acquisition', 'task stopped')]
         rig.close()
         done.append(('AFE_ON', 'back the way it was found'))

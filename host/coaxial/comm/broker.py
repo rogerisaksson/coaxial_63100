@@ -202,20 +202,8 @@ class _Handler(socketserver.StreamRequestHandler):
                 socketserver.StreamRequestHandler.finish(self)
         # The last session takes it down, after `linger`.
         if last and self.server.until_idle:
-            threading.Thread(target=self._stand_down_when_idle,
+            threading.Thread(target=_stand_down_when_idle, args=(self.server,),
                              daemon=True).start()
-
-    def _stand_down_when_idle(self):
-        deadline = time.monotonic() + self.server.linger
-        while time.monotonic() < deadline:
-            time.sleep(0.5)
-            with self.server.lock:
-                if self.server.clients:
-                    return                     # somebody came back - stay up
-        with self.server.lock:
-            if self.server.clients:
-                return
-        self.server.shutdown()
 
     def _release(self):
         """Give up this client's use, if it had one. True if it was the last."""
@@ -245,10 +233,11 @@ class _Handler(socketserver.StreamRequestHandler):
     def _answer(self, message):
         served = self.server
         op = message.get('op')
-        if op in ('request', 'broadcast') and not self.uses:
+        if op in ('request', 'broadcast', 'daq_stream', 'daq_take') and not self.uses:
             self.uses = True
             with served.lock:
                 served.clients += 1
+                served.ever_used = True
         try:
             return self._do(served, op, message)
         except errors.RigError as exc:
@@ -392,6 +381,7 @@ class _Server(socketserver.ThreadingTCPServer):
     #: test's clients. stand_down stays immediate for whoever asks for the
     #: port by name.
     linger = 45.0
+    ever_used = False
 
     #: The shared ring, and the thread that fills it. One reader of the
     #: board, many readers of the ring: the link is a single wire and a
@@ -443,7 +433,8 @@ class _Server(socketserver.ThreadingTCPServer):
             self.stream_unit = unit
             self._stop_stream = threading.Event()
             self._streamer = threading.Thread(
-                target=_stream_loop, args=(self, self._stop_stream),
+                target=_stream_loop,
+                args=(self, self.fanout, self.stream_unit, self._stop_stream),
                 name='broker-daq', daemon=True)
             self.streaming = True
             self._streamer.start()
@@ -489,13 +480,25 @@ class _Server(socketserver.ThreadingTCPServer):
                                       exact_payload, timeout, reply_shape)
 
 
-def _stream_loop(served, stop):
+def _stand_down_when_idle(served, initial=False):
+    """Shut `served` down once zero clients remain attached across `served.linger` s."""
+    deadline = time.monotonic() + served.linger
+    while time.monotonic() < deadline:
+        time.sleep(min(0.5, max(0.01, deadline - time.monotonic())))
+        with served.lock:
+            if served.clients or (initial and getattr(served, 'ever_used', False)):
+                return                     # somebody came back - stay up
+    with served.lock:
+        if served.clients or (initial and getattr(served, 'ever_used', False)):
+            return
+    served.shutdown()
+
+
+def _stream_loop(served, fanout, unit, stop):
     """Drain the board into the ring until told to stop."""
 
     payload = bytes([protocol.DEVICE_DAQ, 4, 0])
-    stride = served.fanout.stride
-    # The unit the client asked for, not 1.
-    unit = served.stream_unit
+    stride = fanout.stride
     idle = 0.002
     while not stop.is_set():
         try:
@@ -510,7 +513,7 @@ def _stream_loop(served, stop):
             continue
         got = reply[0] if reply else 0
         if got:
-            served.fanout.put(reply[1:1 + got * stride])
+            fanout.put(reply[1:1 + got * stride])
         else:
             stop.wait(idle)
 
@@ -630,7 +633,10 @@ def serve(port, baud=115200, address=(HOST, PORT), transport=None,
         server.lock = threading.Lock()
         server.until_idle = until_idle
         server.linger = linger
+        server.ever_used = False
         threading.Thread(target=server.tick, args=(quiet,), daemon=True).start()
+        if until_idle and linger > 0.0:
+            threading.Thread(target=_stand_down_when_idle, args=(server, True), daemon=True).start()
 
         # The kind too: debug probe or RS485.
         with open(where, 'w', encoding='utf-8') as handle:

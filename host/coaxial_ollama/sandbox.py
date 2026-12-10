@@ -46,6 +46,42 @@ def clip_ends(text, limit=LIMIT, head_share=HEAD_SHARE):
         text[:head], cut, text[len(text) - tail:] if tail else '')
 
 
+def run_captured(argv, timeout, cwd=None):
+    """Run `argv` up to `timeout` s, killing its full process tree and closing pipes on timeout."""
+    kw = {'start_new_session': True} if os.name != 'nt' else {}
+    proc = subprocess.Popen(argv, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            text=True, encoding='utf-8', errors='replace', **kw)
+    try:
+        out, err = proc.communicate(timeout=timeout)
+        return subprocess.CompletedProcess(argv, proc.returncode, out or '', err or '')
+    except BaseException:
+        if proc.poll() is None:
+            if os.name == 'nt':
+                subprocess.run(['taskkill', '/F', '/T', '/PID', str(proc.pid)],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            else:
+                try:
+                    import signal
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except OSError:
+                    pass
+            try:
+                proc.kill()
+            except OSError:
+                pass
+        for pipe in (proc.stdout, proc.stderr):
+            if pipe is not None:
+                try:
+                    pipe.close()
+                except OSError:
+                    pass
+        try:
+            proc.wait(timeout=2.0)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        raise
+
+
 class Shell:
     """Allowlisted process launcher."""
 
@@ -89,10 +125,7 @@ class Shell:
         argv = self.check(command)
         self.history.append(command)
         try:
-            done = subprocess.run(argv, cwd=self.cwd, capture_output=True,
-                                  text=True, encoding='utf-8',
-                                  errors='replace',
-                                  timeout=timeout or self.timeout)
+            done = run_captured(argv, timeout or self.timeout, cwd=self.cwd)
         except subprocess.TimeoutExpired:
             return 'TIMEOUT after %.0fs: %s' % (timeout or self.timeout, command)
         except OSError as exc:

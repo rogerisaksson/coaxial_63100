@@ -67,8 +67,8 @@ fn fs(i: VOut) -> FOut {
 """
 
 
-#: id(device) -> (device, bind group layout, pipeline): the shader compiled once a device.
-_PIPELINES = {}
+#: device -> (bind group layout, pipeline): the shader compiled once a device.
+_PIPELINES: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 _PIPELINES_LOCK = threading.Lock()
 
 
@@ -76,9 +76,9 @@ def _pipeline(device):
     """The raster's bind group layout and render pipeline on `device`."""
     import wgpu
     with _PIPELINES_LOCK:
-        got = _PIPELINES.get(id(device))
-        if got is not None and got[0] is device:
-            return got[1], got[2]
+        got = _PIPELINES.get(device)
+        if got is not None:
+            return got
         shader = device.create_shader_module(code=WGSL)
         layout = device.create_bind_group_layout(entries=[{
             'binding': 0, 'visibility': wgpu.ShaderStage.VERTEX | wgpu.ShaderStage.FRAGMENT,
@@ -98,8 +98,8 @@ def _pipeline(device):
             fragment={'module': shader, 'entry_point': 'fs', 'targets': [
                 {'format': wgpu.TextureFormat.r32float},
                 {'format': wgpu.TextureFormat.r32uint}]})
-        _PIPELINES[id(device)] = (device, layout, pipeline)
-        return layout, pipeline
+        got = _PIPELINES[device] = (layout, pipeline)
+        return got
 
 
 def _release_gpu_raster(state):
@@ -171,7 +171,9 @@ class GpuRaster:
             for old in self._targets.values():
                 _destroy(*old)
             self._targets.clear()                  # one size at a time: the window's
-            got = self._targets[(width, height)] = made
+            got = self._targets[(width, height)] = (
+                made[0], made[1], made[2],
+                made[0].create_view(), made[1].create_view(), made[2].create_view())
         return got
 
     def close(self):
@@ -217,14 +219,14 @@ class GpuRaster:
                  distance, width, height, 0.0, near, 1.0 / (near - far), 0.0, 0.0],
                 np.float32).tobytes())
             queue.write_buffer(self.flags, 0, self._face_flags(m, beam, sun_min).tobytes())
-            depth_t, flag_t, z_t = self._targets_for(width, height)
+            depth_t, flag_t, _z_t, depth_v, flag_v, z_v = self._targets_for(width, height)
             encoder = self.device.create_command_encoder()
             colour = {'load_op': wgpu.LoadOp.clear, 'store_op': wgpu.StoreOp.store,
                       'clear_value': (0, 0, 0, 0)}
             rp = encoder.begin_render_pass(
-                color_attachments=[dict(colour, view=depth_t.create_view()),
-                                   dict(colour, view=flag_t.create_view())],
-                depth_stencil_attachment={'view': z_t.create_view(), 'depth_clear_value': 1.0,
+                color_attachments=[dict(colour, view=depth_v),
+                                   dict(colour, view=flag_v)],
+                depth_stencil_attachment={'view': z_v, 'depth_clear_value': 1.0,
                                           'depth_load_op': wgpu.LoadOp.clear,
                                           'depth_store_op': wgpu.StoreOp.store})
             rp.set_pipeline(self.pipeline)

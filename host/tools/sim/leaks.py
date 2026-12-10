@@ -182,7 +182,8 @@ def _page(host, name, frames):
     found = re.findall(r'RESULT(\{.*\})', err)
     if found:
         return json.loads(found[-1])
-    stuck = [line.strip() for line in err.splitlines() if line.strip().startswith('File ')]
+    stuck = ([line.strip() for line in err.splitlines() if line.strip().startswith('File ')]
+             if ('Timeout (' in err or err.startswith('cut at ')) else [])
     return 'stuck at %s' % ' <- '.join(stuck[:3]) if stuck else (err.strip().splitlines() or ['no result'])[-1]
 
 

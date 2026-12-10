@@ -105,10 +105,12 @@ class EmulatedLimb:
     def close(self):
         self._stop.set()
         self._shown.set()
-        if self._thread.is_alive():
-            self._thread.join(timeout=5.0)
-        self._off()
-        rigs, self.rigs = list(self.rigs), []
-        for rig in rigs:
-            with suppress(Exception):
-                rig.close()
+        try:
+            if self._thread.is_alive():
+                self._thread.join(timeout=5.0)
+            self._off()
+        finally:
+            rigs, self.rigs = list(self.rigs), []
+            for rig in rigs:
+                with suppress(Exception):
+                    rig.close()

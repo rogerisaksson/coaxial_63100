@@ -93,13 +93,20 @@ def alive(pid):
                 os.kill(pid, 0)
                 return True
             return False
-        handle = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid)
+        k = ctypes.windll.kernel32
+        k.OpenProcess.argtypes = [ctypes.c_uint32, ctypes.c_int, ctypes.c_uint32]
+        k.OpenProcess.restype = ctypes.c_void_p
+        k.GetExitCodeProcess.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32)]
+        k.GetExitCodeProcess.restype = ctypes.c_int
+        k.CloseHandle.argtypes = [ctypes.c_void_p]
+        k.CloseHandle.restype = ctypes.c_int
+        handle = k.OpenProcess(0x1000, 0, pid)
         if not handle:
             return False
         code = ctypes.c_uint32()
-        ctypes.windll.kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
-        ctypes.windll.kernel32.CloseHandle(handle)
-        return code.value == 259
+        ok = k.GetExitCodeProcess(ctypes.c_void_p(handle), ctypes.byref(code))
+        k.CloseHandle(ctypes.c_void_p(handle))
+        return bool(ok) and code.value == 259
 
 
 def alive_since(pid, at):
@@ -133,14 +140,26 @@ def _parents():
                     ('module', ctypes.c_ulong), ('threads', ctypes.c_ulong), ('parent', ctypes.c_ulong),
                     ('base', ctypes.c_long), ('flags', ctypes.c_ulong), ('exe', ctypes.c_char * 260)]
     k = ctypes.windll.kernel32
+    k.CreateToolhelp32Snapshot.argtypes = [ctypes.c_uint32, ctypes.c_uint32]
     k.CreateToolhelp32Snapshot.restype = ctypes.c_void_p
-    snap, e, out = ctypes.c_void_p(k.CreateToolhelp32Snapshot(2, 0)), Entry(), {}
+    k.Process32First.argtypes = [ctypes.c_void_p, ctypes.POINTER(Entry)]
+    k.Process32First.restype = ctypes.c_int
+    k.Process32Next.argtypes = [ctypes.c_void_p, ctypes.POINTER(Entry)]
+    k.Process32Next.restype = ctypes.c_int
+    k.CloseHandle.argtypes = [ctypes.c_void_p]
+    k.CloseHandle.restype = ctypes.c_int
+    raw = k.CreateToolhelp32Snapshot(2, 0)
+    if not raw or raw == ctypes.c_void_p(-1).value:
+        return {}
+    snap, e, out = ctypes.c_void_p(raw), Entry(), {}
     e.size = ctypes.sizeof(Entry)
-    ok = k.Process32First(snap, ctypes.byref(e))
-    while ok:
-        out[e.pid] = e.parent
-        ok = k.Process32Next(snap, ctypes.byref(e))
-    k.CloseHandle(snap)
+    try:
+        ok = k.Process32First(snap, ctypes.byref(e))
+        while ok:
+            out[e.pid] = e.parent
+            ok = k.Process32Next(snap, ctypes.byref(e))
+    finally:
+        k.CloseHandle(snap)
     return out
 
 

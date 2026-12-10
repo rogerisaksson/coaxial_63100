@@ -298,8 +298,14 @@ def main():
             done.append(('switching', 'FAILED: %s' % exc))
         finally:
             feed.stop()
-            done += (put_back(rig, load) + (stop_motor(rig) if motor is not None else [])
-                     + afe_back(rig, was_on))
+            for step_fn in (lambda: put_back(rig, load),
+                            (lambda: stop_motor(rig)) if motor is not None else None,
+                            lambda: afe_back(rig, was_on)):
+                if step_fn is not None:
+                    try:
+                        done += step_fn()
+                    except RigError as exc:
+                        done.append(('putting it back', 'FAILED: %s' % exc))
             sys.stdout.write('\n')
             closing(done, console, 0)
 

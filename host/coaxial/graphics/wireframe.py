@@ -145,7 +145,7 @@ def _adopt(path, bundle):
     exact, loops = bundle['exact']
     solids._MESHES[(path, OUTLINE_EXACT, stamp)] = exact
     creases._OUTLINES[id(exact)] = (exact, loops)
-    stereotype._STEREO[id(loops)] = bundle['prims']
+    stereotype._STEREO[id(loops)] = (loops, bundle['prims'])
     return len(bundle['lods']), len(loops), len(bundle['prims'])
 
 
@@ -254,14 +254,14 @@ def _cells(solid, m, cam, crew, face, foreign):
         if folded is not None:
             buf_c, top_c, sun_c, cov_c, reach_c = folded
             if not face:
-                return buf_c.tolist(), cov_c.tolist(), bytearray(reach_c.tobytes()), None, None, None, None
+                return buf_c, cov_c, bytearray(reach_c.tobytes()), None, None, None, None
             shaded = raster_board.shade_arrays(
                 buf_c, top_c, sun_c, cam, m, PIVOT, SLOPE, FLOOR,
                 None if foreign else _face(), None if foreign else _shadowmap(m),
                 SHADOW_DIM, BIAS, planes, engine.TONE_DEPTH)
             if shaded is not None:
                 cls_b, levels_c, bare_c, seed_c = shaded
-                return (buf_c.tolist(), cov_c.tolist(), bytearray(reach_c.tobytes()),
+                return (buf_c, cov_c, bytearray(reach_c.tobytes()),
                         cls_b, levels_c, bare_c, seed_c)
     buf, topf, sun, coverage, reached = _raster(solid, m, cam, crew)
     if not face:
@@ -304,10 +304,10 @@ def _painted(solid, m, cam, cells, colour, persist, foreign):
     return cells[0], paint.painted(cells, cam, m, colour, persist, foreign)
 
 
-def _hold(persist, key, m, cells, buf, layer, settles):
+def _hold(persist, key, m, cells, buf, layer, settles, solid_ref=None):
     if persist is not None:
         persist['face'] = {'key': key, 'm': m, 'raw': cells, 'buf': buf,
-                           'cells': layer, 'settles': settles}
+                           'cells': layer, 'settles': settles, 'solid': solid_ref}
 
 
 def _face_layer(solid, m, cam, crew, colour, persist, foreign, key):
@@ -315,8 +315,9 @@ def _face_layer(solid, m, cam, crew, colour, persist, foreign, key):
     tone)` for every cell it paints - HELD in `persist` under `key` and
     replayed while the pose is the one held, else drawn and held.
     """
+    solid_ref = solid if foreign else None
     held = persist.get('face') if persist is not None else None
-    if held is not None and held['key'] != key:
+    if held is not None and (held['key'] != key or held.get('solid') is not solid_ref):
         held = None                           # another pose: start over
     if held is not None and held['settles'] >= FACE_SETTLE:
         return held['buf'], held['cells']
@@ -324,7 +325,7 @@ def _face_layer(solid, m, cam, crew, colour, persist, foreign, key):
     cells = (held['raw'] if held is not None
              else _cells(solid, m, cam, crew, True, foreign))
     buf, layer = _painted(solid, m, cam, cells, colour, persist, foreign)
-    _hold(persist, key, m, cells, buf, layer, settles)
+    _hold(persist, key, m, cells, buf, layer, settles, solid_ref)
     return buf, layer
 
 
@@ -336,7 +337,10 @@ def _face_ahead(solid, m, cam, crew, colour, persist, foreign, key):
     """`(key, m, buf, layer)` of the pose to PAINT - one pose behind the one
     asked for while the board moves.
     """
+    solid_ref = solid if foreign else None
     held = persist.get('face')
+    if held is not None and held.get('solid') is not solid_ref:
+        held = None
     flight = persist.get('flight')
     framing = key[:POSE] + key[POSE + 1:]
 
@@ -351,12 +355,12 @@ def _face_ahead(solid, m, cam, crew, colour, persist, foreign, key):
                      None if foreign else _shadowmap(pose_m), SHADOW_DIM,
                      BIAS, not foreign,
                      None if foreign else _slab_planes(solid)))
-        persist['flight'] = {'key': pose_key, 'm': pose_m}
+        persist['flight'] = {'key': pose_key, 'm': pose_m, 'solid': solid_ref}
 
     def paint(pose_key, pose_m, cells, settles):
         buf, layer = _painted(solid, pose_m, cam, cells, colour, persist,
                               foreign)
-        _hold(persist, pose_key, pose_m, cells, buf, layer, settles)
+        _hold(persist, pose_key, pose_m, cells, buf, layer, settles, solid_ref)
         return pose_key, pose_m, buf, layer
 
     if held is not None and held['key'] == key:
@@ -369,9 +373,9 @@ def _face_ahead(solid, m, cam, crew, colour, persist, foreign, key):
     if flight is not None:
         cells = crew.collect()
         persist['flight'] = None
-        if flight['key'] == key:              # rested on the pose in flight
+        if flight['key'] == key and flight.get('solid') is solid_ref:
             return paint(key, m, cells, 0)
-        if same_framing(flight['key']):
+        if flight.get('solid') is solid_ref and same_framing(flight['key']):
             send(key, m)
             return paint(flight['key'], flight['m'], cells, 0)
     send(key, m)

@@ -205,7 +205,8 @@ def lean(law, row, at, vel, dt, most, free_share=1.0):
     law['spot'] = [spot[0] + bleed * (float(at[0]) - spot[0]), spot[1] + bleed * (float(at[2]) - spot[1])]
     kp = SPOT_KP + hold * (LQR_KP - SPOT_KP)
     kd = (SPOT_KD + hold * (LQR_KD - SPOT_KD)) * (1.0 + free * FREE_KD_BOOST)
-    out = [(speed[k] - prev[k]) / dt + own[k] + kd * (speed[k] - float(vel[axis]))
+    dt_safe = max(dt, 1e-9)
+    out = [(speed[k] - prev[k]) / dt_safe + own[k] + kd * (speed[k] - float(vel[axis]))
            + kp * (law['spot'][k] - float(at[axis])) for k, axis in enumerate((0, 2))]
     law['speed'] = speed
     scale = min(1.0, most / max(math.hypot(out[0], out[1]), 1e-9))
@@ -234,7 +235,8 @@ def _slew_force(law, raw_want, dt):
     e = cross(w_cur, raw_want)
     e_norm = math.sqrt(sum(x * x for x in e))
     theta = libm.arctan2(e_norm, sum(a * b for a, b in zip(w_cur, raw_want)))
-    w_mag = min(FORCE_W, FORCE_K * theta, math.sqrt(2.0 * FORCE_A * theta), theta / dt)
+    dt_safe = max(dt, 1e-9)
+    w_mag = min(FORCE_W, FORCE_K * theta, math.sqrt(2.0 * FORCE_A * theta), theta / dt_safe)
     e_unit = [x / max(e_norm, 1e-9) for x in e]
     dw = [w_mag * e_unit[k] - w_rate[k] for k in range(3)]
     dw_norm = math.sqrt(sum(x * x for x in dw))
@@ -244,7 +246,9 @@ def _slew_force(law, raw_want, dt):
     d_rot = cross(w_rate, w_cur)
     w_next = [w_cur[k] + d_rot[k] * dt for k in range(3)]
     w_norm = math.sqrt(sum(x * x for x in w_next))
-    law['force'] = want = [x / w_norm for x in w_next]
+    has_w = float(w_norm > 1e-12)
+    inv_w = has_w / max(w_norm, 1e-12)
+    law['force'] = want = [x * inv_w + (1.0 - has_w) * w_cur[k] for k, x in enumerate(w_next)]
     return want, w_rate, a_rate
 
 

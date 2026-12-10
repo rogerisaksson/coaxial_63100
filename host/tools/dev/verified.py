@@ -204,9 +204,10 @@ def verify(argv=None):
                     if line.startswith(('Total:', '  test_', 'verified:'))]
             print('verify: %s exit %d\n%s' % (name, proc.returncode, '\n'.join(tail)), flush=True)
     finally:
+        from tools.dev import focus
         for proc, out in started.values():
             if proc.poll() is None:
-                proc.terminate()
+                focus.kill_tree(proc.pid)
                 try:
                     proc.wait(timeout=5.0)
                 except subprocess.TimeoutExpired:

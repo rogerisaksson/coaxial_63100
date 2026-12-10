@@ -91,9 +91,15 @@ def heard(state, entries):
     for entry in entries:
         if 'laid' in entry[3]:
             state['log'] = []
-        state.setdefault('log', []).append(entry)
+        log = state.setdefault('log', [])
+        log.append(entry)
+        if len(log) > 4096:
+            del log[:-2048]
         if state.get('recording') is not None:
-            state['pending'].append(entry)
+            pending = state['pending']
+            pending.append(entry)
+            if len(pending) > 4096:
+                del pending[:-2048]
 
 
 def rows_of(state, said):

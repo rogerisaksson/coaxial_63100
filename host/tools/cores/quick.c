@@ -14,7 +14,7 @@ static PyObject *py_pointer, *ty_f64, *ty_i32, *ty_bool;
 static PyObject *laid(PyObject *self, PyObject *const *args, Py_ssize_t n)
 {
   (void)self;
-  if (n != 2 || !PyType_Check(args[0]))
+  if (n != 2 || !PyType_Check(args[0]) || !PyArray_DescrCheck(args[1]))
   {
     PyErr_SetString(PyExc_TypeError, "laid(numpy.ndarray, numpy's float64)");
     return NULL;
@@ -52,11 +52,21 @@ static PyObject *data(PyObject *self, PyObject *a)
   return PyLong_FromVoidPtr(((PyArrayObject_fields *)a)->data);
 }
 
+void quick_walk_release(const walk_t *w)
+{
+  if (w == NULL || w->held == NULL)
+    return;
+  for (Py_ssize_t r = 0; r < w->n; r++)
+    Py_CLEAR(w->held[r]);
+}
+
 static void dropped(PyObject *capsule)
 {
   walk_t *w = PyCapsule_GetPointer(capsule, "quick.walk");
   if (w == NULL)
     return;
+  quick_walk_release(w);
+  PyMem_Free(w->held);
   Py_XDECREF(w->keys);
   PyMem_Free(w->rows);
   PyMem_Free(w);
@@ -86,8 +96,11 @@ static PyObject *context(PyObject *self, PyObject *const *args, Py_ssize_t n)
   if (w == NULL)
     return PyErr_NoMemory();
   w->rows = PyMem_Malloc((size_t)(count > 0 ? count : 1) * WIDTH * sizeof *w->rows);
-  if (w->rows == NULL)
+  w->held = PyMem_Calloc((size_t)(count > 0 ? count : 1), sizeof *w->held);
+  if (w->rows == NULL || w->held == NULL)
   {
+    PyMem_Free(w->rows);
+    PyMem_Free(w->held);
     PyMem_Free(w);
     return PyErr_NoMemory();
   }
@@ -102,6 +115,7 @@ static PyObject *context(PyObject *self, PyObject *const *args, Py_ssize_t n)
   if (capsule == NULL)
   {
     Py_DECREF(w->keys);
+    PyMem_Free(w->held);
     PyMem_Free(w->rows);
     PyMem_Free(w);
   }
@@ -192,16 +206,23 @@ static PyObject *walk(PyObject *self, PyObject *const *args, Py_ssize_t n)
   const Py_ssize_t start = PyLong_AsSsize_t(args[2]);
   if (w == NULL || (start == -1 && PyErr_Occurred()))
     return NULL;
+  if (start < 0)
+  {
+    PyErr_SetString(PyExc_ValueError, "walk: negative start");
+    return NULL;
+  }
   return PyLong_FromSsize_t(quick_walked(w, args[0], start));
 }
 
 Py_ssize_t quick_walked(const walk_t *w, PyObject *given, Py_ssize_t start)
 {
+  if (start < 0)
+    return -1;
   const int listed = PyList_Check(given);
   for (Py_ssize_t r = start; r < w->n; r++)
   {
     const int64_t *row = w->rows + r * WIDTH;
-    if (row[ARG] >= (listed ? PyList_GET_SIZE(given) : PyTuple_GET_SIZE(given)))
+    if (row[ARG] < 0 || row[ARG] >= (listed ? PyList_GET_SIZE(given) : PyTuple_GET_SIZE(given)))
       return -1;
     PyObject *a = listed ? PyList_GET_ITEM(given, row[ARG]) : PyTuple_GET_ITEM(given, row[ARG]);
     PyObject *owned_a = NULL;
@@ -240,7 +261,10 @@ Py_ssize_t quick_walked(const walk_t *w, PyObject *given, Py_ssize_t start)
       }
     }
     const int done = laid_leaf(w, row, a);
-    Py_XDECREF(owned_a);
+    if (done && owned_a != NULL && w->held != NULL)
+      Py_XSETREF(w->held[r], owned_a);
+    else
+      Py_XDECREF(owned_a);
     if (!done)
       return r;
   }

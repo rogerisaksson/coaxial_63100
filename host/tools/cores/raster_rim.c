@@ -12,6 +12,14 @@ int64_t rs_braille_runs(const uint8_t *restrict cells, const double *restrict in
                         int32_t *restrict run_at, int32_t *restrict run_end,
                         int64_t *restrict run_key)
 {
+  if (width <= 0 || height <= 0)
+  {
+    if (height == 0)
+    {
+      row_off[0] = 0;
+    }
+    return 0;
+  }
   const size_t  n = (size_t)width * (size_t)height;
   const int64_t step = (ink_step > 1) ? (int64_t)ink_step : 1;
   if (step == 1)
@@ -19,10 +27,13 @@ int64_t rs_braille_runs(const uint8_t *restrict cells, const double *restrict in
     for (size_t i = 0u; i < n; i++)
     {
       const size_t  o = i * 3u;
-      const int32_t r = (int32_t)ink[o];
-      const int32_t g = (int32_t)ink[o + 1u];
-      const int32_t b = (int32_t)ink[o + 2u];
-      const int32_t pk = (r << 16) | (g << 8) | b;
+      const double  dr = (ink[o] > 0.0) ? ((ink[o] < 255.0) ? ink[o] : 255.0) : 0.0;
+      const double  dg = (ink[o + 1u] > 0.0) ? ((ink[o + 1u] < 255.0) ? ink[o + 1u] : 255.0) : 0.0;
+      const double  db = (ink[o + 2u] > 0.0) ? ((ink[o + 2u] < 255.0) ? ink[o + 2u] : 255.0) : 0.0;
+      const int32_t r = (int32_t)dr;
+      const int32_t g = (int32_t)dg;
+      const int32_t b = (int32_t)db;
+      const int32_t pk = (int32_t)(((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b);
       key_buf[i] = (int64_t)((cells[i] > 0u) ? pk : -1);
     }
   }
@@ -30,11 +41,14 @@ int64_t rs_braille_runs(const uint8_t *restrict cells, const double *restrict in
   {
     for (size_t i = 0u; i < n; i++)
     {
-      const size_t  o = i * 3u;
-      const int64_t r = ((int64_t)ink[o] / step) * step;
-      const int64_t g = ((int64_t)ink[o + 1u] / step) * step;
-      const int64_t b = ((int64_t)ink[o + 2u] / step) * step;
-      key_buf[i] = (cells[i] > 0u) ? ((r << 16) | (g << 8) | b) : -1;
+      const size_t   o = i * 3u;
+      const double   dr = (ink[o] > 0.0) ? ((ink[o] < 255.0) ? ink[o] : 255.0) : 0.0;
+      const double   dg = (ink[o + 1u] > 0.0) ? ((ink[o + 1u] < 255.0) ? ink[o + 1u] : 255.0) : 0.0;
+      const double   db = (ink[o + 2u] > 0.0) ? ((ink[o + 2u] < 255.0) ? ink[o + 2u] : 255.0) : 0.0;
+      const uint64_t r = (uint64_t)(((int64_t)dr / step) * step);
+      const uint64_t g = (uint64_t)(((int64_t)dg / step) * step);
+      const uint64_t b = (uint64_t)(((int64_t)db / step) * step);
+      key_buf[i] = (cells[i] > 0u) ? (int64_t)((r << 16) | (g << 8) | b) : -1;
     }
   }
   for (int j = 0; j < n_ov; j++)

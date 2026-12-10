@@ -91,6 +91,8 @@ def _unfolded(lines, under, s, width, height):
 
 def _line(under, s, width, height, ink=WHITE):
     """`under` with a beam across its centre, `s` of the width drawn out - a dot at 0."""
+    if width <= 0 or height <= 0 or not under:
+        return list(under)
     rows, mid = list(under), height // 2
     half = max(1, round(s * width / 2))
     rows[mid] = ' ' * (width // 2 - half) + _bg(ink, min(width, 2 * half)) + ' ' * max(0, width - width // 2 - half)
@@ -178,6 +180,8 @@ def _off_frame(lines):
 
 
 def _played(frame, seconds):
+    if seconds <= 0.0:
+        return
     width, height = shutil.get_terminal_size()
     began = time.monotonic()
     while (u := (time.monotonic() - began) / seconds) < 1.0:

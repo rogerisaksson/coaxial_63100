@@ -43,6 +43,7 @@ typedef struct
 {
   char      *k;                           /* the struct's memory, its step's C */
   int      (*step)(void *);
+  int        busy;
   Py_ssize_t off[FIELDS], most, pointed, npointed, nd;
   double     mu;                          /* the ask's friction where none is given (machine.stack.wbc.MU) */
   double    *spread;                      /* a derate, lo or hi given as a number, broadcast: three of nd each */
@@ -66,13 +67,14 @@ static void dropped(PyObject *capsule)
   PyMem_Free(t);
 }
 
-/* An ndarray of native float64, C-contiguous and aligned: its data; else NULL. */
-static double *f64(PyObject *o)
+/* An ndarray of native float64, C-contiguous and aligned with at least `min_elems`: its data; else NULL. */
+static double *f64(PyObject *o, npy_intp min_elems)
 {
   if (o == NULL || !PyArray_Check(o))
     return NULL;
   PyArrayObject *a = (PyArrayObject *)o;
-  if (PyArray_TYPE(a) != NPY_DOUBLE || !PyArray_IS_C_CONTIGUOUS(a) || !PyArray_ISALIGNED(a) || !PyArray_ISNOTSWAPPED(a))
+  if (PyArray_TYPE(a) != NPY_DOUBLE || !PyArray_IS_C_CONTIGUOUS(a) || !PyArray_ISALIGNED(a) || !PyArray_ISNOTSWAPPED(a)
+      || PyArray_SIZE(a) < min_elems)
     return NULL;
   return (double *)PyArray_DATA(a);
 }
@@ -104,7 +106,7 @@ static int fill(PyObject *o, double *d, Py_ssize_t n, Py_ssize_t cols)
     const npy_intp *dims = PyArray_DIMS(a);
     const int       laid = cols ? (PyArray_NDIM(a) == 2 && dims[0] == n / cols && dims[1] == cols)
                                 : (PyArray_NDIM(a) == 1 && dims[0] == n);
-    const double   *src = f64(o);
+    const double   *src = f64(o, n);
 
     if (!laid || src == NULL)
       return 0;
@@ -197,7 +199,7 @@ static double *spread(PyObject *o, double *buf, Py_ssize_t nd, double none)
 {
   double x = none;
   if (o != NULL && PyArray_Check(o) && PyArray_NDIM((PyArrayObject *)o) == 1)
-    return PyArray_DIMS((PyArrayObject *)o)[0] == nd ? f64(o) : NULL;
+    return PyArray_DIMS((PyArrayObject *)o)[0] == nd ? f64(o, nd) : NULL;
   if (o != NULL && !real(o, &x))
     return NULL;
   for (Py_ssize_t i = 0; i < nd; i++)
@@ -265,7 +267,7 @@ static int touched(step_t *t, PyObject *s)
 
     ok = PyDict_Check(c);
     for (int j = 0; ok && j < 5; j++)
-      ok = (FP(t, ptrs[j][1])[at] = f64(got(c, ptrs[j][0], &bad))) != NULL;
+      ok = (FP(t, ptrs[j][1])[at] = f64(got(c, ptrs[j][0], &bad), j == 0 ? 3 * (*FI(t, F_N)) : 3)) != NULL;
     ok = ok && (((o = got(c, K_PATCH, &bad)) == NULL && !bad) || whole(o, &patch));
     ok = ok && (((o = got(c, K_BODY, &bad)) == NULL && !bad) || whole(o, &body));
     ok = ok && (((o = got(c, K_GIVE, &bad)) == NULL && !bad) || real(o, &give));
@@ -369,16 +371,16 @@ static int asked(step_t *t, PyObject *ask)
 }
 
 /* The robot's ask's arrays and its body's (`_stepped`'s): posture, derate, clamp, WEP, mass, lo and hi; 0 where not as
- * laid. */
-static int arrays(step_t *t, PyObject *b, PyObject *ask)
+ * laid. Caller owns `held_refs[0..1]` (`clamp`, `wep`) across GIL-released execution. */
+static int arrays(step_t *t, PyObject *b, PyObject *ask, PyObject *held_refs[2])
 {
   int       bad = 0;
   PyObject *clamp = PyObject_GetAttr(b, K[K_CLAMP]), *wep = PyObject_GetAttr(b, K[K_WEP]);
   PyObject *mass = PyObject_GetAttr(b, K[K_MASS]);
   double   *at;
-  int       ok = clamp != NULL && wep != NULL && mass != NULL && (*FP(t, F_CLAMP) = f64(clamp)) != NULL
-           && (*FP(t, F_WEP_NM) = f64(wep)) != NULL && real(mass, FD(t, F_MASS))
-           && (*FP(t, F_POSTURE) = f64(got(ask, K_POSTURE, &bad))) != NULL;
+  int       ok = clamp != NULL && wep != NULL && mass != NULL && (*FP(t, F_CLAMP) = f64(clamp, t->nd)) != NULL
+           && (*FP(t, F_WEP_NM) = f64(wep, t->nd)) != NULL && real(mass, FD(t, F_MASS))
+           && (*FP(t, F_POSTURE) = f64(got(ask, K_POSTURE, &bad), t->nd)) != NULL;
 
   ok = ok && (at = spread(got(ask, K_DERATE, &bad), t->spread, t->nd, 1.0)) != NULL && !bad;
   if (ok)
@@ -390,9 +392,17 @@ static int arrays(step_t *t, PyObject *b, PyObject *ask)
   if (ok)
     *FP(t, F_HI) = at;
   PyErr_Clear();
-  Py_XDECREF(clamp);
-  Py_XDECREF(wep);
   Py_XDECREF(mass);
+  if (ok)
+  {
+    held_refs[0] = clamp;
+    held_refs[1] = wep;
+  }
+  else
+  {
+    Py_XDECREF(clamp);
+    Py_XDECREF(wep);
+  }
   return ok;
 }
 
@@ -420,7 +430,15 @@ static PyObject *answer(step_t *t, PyObject *b)
   PyObject *cop = PyList_New(copn), *over = PyArray_SimpleNew(1, &n_over, NPY_BOOL);
   PyObject *bears = Py_BuildValue("[dd]", FD(t, F_BEARS)[0], FD(t, F_BEARS)[1]);
   for (int side = 0; cop != NULL && side < copn; side++)
-    PyList_SET_ITEM(cop, side, FI(t, F_COP_NONE)[side] ? Py_NewRef(Py_None) : copied(FD(t, F_COP) + 2 * side, 1, 2, 0));
+  {
+    PyObject *item = FI(t, F_COP_NONE)[side] ? Py_NewRef(Py_None) : copied(FD(t, F_COP) + 2 * side, 1, 2, 0);
+    if (item == NULL)
+    {
+      Py_CLEAR(cop);
+      break;
+    }
+    PyList_SET_ITEM(cop, side, item);
+  }
   if (over != NULL)
     for (int i = 0; i < nd; i++)
       ((npy_bool *)PyArray_DATA((PyArrayObject *)over))[i] = FI(t, F_OVER)[i] != 0;
@@ -465,12 +483,20 @@ PyObject *quick_stepper(PyObject *self, PyObject *const *args, Py_ssize_t n)
   t->pointed = PyLong_AsSsize_t(args[4]);
   t->npointed = PyLong_AsSsize_t(args[5]);
   t->mu = PyFloat_AsDouble(args[6]);
-  if (PyErr_Occurred())
+  if (PyErr_Occurred() || t->k == NULL || t->step == NULL)
   {
+    if (!PyErr_Occurred())
+      PyErr_SetString(PyExc_ValueError, "stepper: null kernel or step pointer");
     PyMem_Free(t);
     return NULL;
   }
   t->nd = *FI(t, F_ND);
+  if (t->nd < 0)
+  {
+    PyMem_Free(t);
+    PyErr_SetString(PyExc_ValueError, "stepper: negative nd");
+    return NULL;
+  }
   if ((t->spread = PyMem_Calloc(3 * (size_t)t->nd + 1, sizeof(double))) == NULL)
   {
     PyMem_Free(t);
@@ -503,15 +529,26 @@ PyObject *quick_step(PyObject *self, PyObject *const *args, Py_ssize_t n)
   if (t == NULL)
     return NULL;
   PyObject *kobj = args[1], *b = args[2], *s = args[3], *ask = args[4];
-  int       bad = 0;
-  if (!PyDict_Check(s) || !PyDict_Check(ask) || !pointed(t, kobj, s)
-      || (*FP(t, F_M) = f64(got(s, K_M, &bad))) == NULL || bad || !touched(t, s) || !asked(t, ask) || !sides(t, ask)
-      || !arrays(t, b, ask))
+  if (t->busy)
     return Py_NewRef(t->miss);
+  const npy_intp nn = *FI(t, F_N);
+  PyObject      *held_refs[2] = {NULL, NULL};
+  int            bad = 0;
+  t->busy = 1;
+  if (!PyDict_Check(s) || !PyDict_Check(ask) || !pointed(t, kobj, s)
+      || (*FP(t, F_M) = f64(got(s, K_M, &bad), nn * nn)) == NULL || bad || !touched(t, s) || !asked(t, ask) || !sides(t, ask)
+      || !arrays(t, b, ask, held_refs))
+  {
+    t->busy = 0;
+    return Py_NewRef(t->miss);
+  }
   int r;
   Py_BEGIN_ALLOW_THREADS
   r = t->step(t->k);
   Py_END_ALLOW_THREADS
+  t->busy = 0;
+  Py_XDECREF(held_refs[0]);
+  Py_XDECREF(held_refs[1]);
   if (r)
   {
     PyErr_SetString(t->singular, "Singular matrix");

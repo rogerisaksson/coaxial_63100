@@ -29,7 +29,7 @@ def _release_blur(state):
         state[1] = True
         vb_cache = state[4]
         if vb_cache is not None:
-            for buf, _n in vb_cache.values():
+            for _f, buf, _n in vb_cache.values():
                 _destroy(buf)
             vb_cache.clear()
         if state[5] is not None:
@@ -142,15 +142,16 @@ class MeshBlur:
         return got
 
     def _res_group_for(self, width, height, acc_v, m_acc_v, c_depth_t, c_col_t, c_depth_v, c_col_v, gen=0):
-        rg_key = (width, height, id(c_depth_t), id(c_col_t), gen)
-        if self._res_cache is not None and self._res_cache[0] == rg_key:
-            return self._res_cache[1]
+        rc = self._res_cache
+        if (rc is not None and rc[0] == (width, height, gen)
+                and rc[1]() is c_depth_t and rc[2]() is c_col_t):
+            return rc[3]
         rg = self.device.create_bind_group(layout=self.res_layout, entries=[
             {'binding': 0, 'resource': acc_v}, {'binding': 1, 'resource': c_depth_v},
             {'binding': 2, 'resource': c_col_v}, {'binding': 3, 'resource': self._noise_v},
             {'binding': 4, 'resource': {'buffer': self.craft_u, 'offset': 0, 'size': 32}},
             {'binding': 5, 'resource': m_acc_v}])
-        self._res_cache = (rg_key, rg)
+        self._res_cache = ((width, height, gen), weakref.ref(c_depth_t), weakref.ref(c_col_t), rg)
         return rg
 
     def _finish_read(self, stage_b, bpr, width, height, blocked_cells, blocked_mesh=None):
@@ -270,18 +271,19 @@ class WorldBlur(MeshBlur):
         import wgpu
         from coaxial.graphics.gpu_motion_state import _pack_world_vertices
         ways = line_ if isinstance(line_, tuple) else getattr(line_, 'ways', None)
+        can_cache = ways is None or isinstance(ways, tuple)
         cache_key = (gate, bool(line_), ways if isinstance(ways, tuple) else None, id(field))
-        got = self._vb_cache.get(cache_key)
-        if got is not None and (ways is None or isinstance(ways, tuple)):
-            return got
+        got = self._vb_cache.get(cache_key) if can_cache else None
+        if got is not None and got[0] is field:
+            return got[1], got[2], False
         verts = _pack_world_vertices(gate, line_, field)
         buf = self.device.create_buffer_with_data(data=verts.tobytes(), usage=wgpu.BufferUsage.VERTEX)
-        entry = (buf, len(verts))
-        if ways is None or isinstance(ways, tuple):
+        if can_cache:
             while len(self._vb_cache) >= MAX_VB_CACHE:
-                _destroy(self._vb_cache.pop(next(iter(self._vb_cache)))[0])
-            self._vb_cache[cache_key] = entry
-        return entry
+                _destroy(self._vb_cache.pop(next(iter(self._vb_cache)))[1])
+            self._vb_cache[cache_key] = (field, buf, len(verts))
+            return buf, len(verts), False
+        return buf, len(verts), True
 
     def close(self):
         super().close()
@@ -322,8 +324,7 @@ class WorldBlur(MeshBlur):
                     return []
                 vbuf, vcount, temp_vb = None, 0, False
                 if has_world:
-                    vbuf, vcount = self._vb_for(gate, line_, field)
-                    temp_vb = (vbuf, vcount) not in self._vb_cache.values()
+                    vbuf, vcount, temp_vb = self._vb_for(gate, line_, field)
                 try:
                     if has_world:
                         u_data = np.concatenate([

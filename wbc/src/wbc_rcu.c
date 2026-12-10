@@ -46,13 +46,18 @@ int wbc_rcu_tap(void *block, int ring, const double *sample, int n)
   const int64_t r = wbc_rcu_ring_at(ring);
   const int64_t head = atomic_load_explicit(word(block, r + WBC_RCU_HEAD), memory_order_relaxed);
   const int64_t slots = got(block, r + WBC_RCU_SLOTS);
+  const int64_t width = got(block, r + WBC_RCU_WIDTH);
 
+  if (slots <= 0 || n < 0 || n > width)
+  {
+    return 0;
+  }
   if (head - got(block, r + WBC_RCU_TAIL) >= slots)
   {
     atomic_fetch_add_explicit(word(block, r + WBC_RCU_DROPPED), 1, memory_order_relaxed);
     return 0;
   }
-  memcpy((double *)block + got(block, r + WBC_RCU_AT) + (head % slots) * wbc_rcu_lines(got(block, r + WBC_RCU_WIDTH)),
+  memcpy((double *)block + got(block, r + WBC_RCU_AT) + (head % slots) * wbc_rcu_lines(width),
          sample, (size_t)n * sizeof(double));
   atomic_store_explicit(word(block, r + WBC_RCU_HEAD), head + 1, memory_order_release);
   return 1;
@@ -68,8 +73,17 @@ int64_t wbc_rcu_taken(void *block, double *table, int64_t *rows)
   {
     return 0;
   }
-  bank = (const double *)block + wbc_rcu_bank_at(block, (int)got(block, WBC_RCU_BANK));
+  const int b = (int)got(block, WBC_RCU_BANK);
+  if (b < 0 || b >= 2 || cols < 0 || capacity < 0)
+  {
+    return 0;
+  }
+  bank = (const double *)block + wbc_rcu_bank_at(block, b);
   *rows = got(block, WBC_RCU_ROWS);
+  if (*rows < 0 || *rows > capacity)
+  {
+    return 0;
+  }
   for (int64_t c = 0; c < cols; c++)
   {
     memcpy(table + c * capacity, bank + c * wbc_rcu_lines(capacity), (size_t)*rows * sizeof(double));

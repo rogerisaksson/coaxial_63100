@@ -158,6 +158,7 @@ enum
 typedef struct
 {
   Py_ssize_t off[G_N_OFF];
+  Py_ssize_t min_a;
   double     reclined_rad;
   PyObject  *miss;
 } given_t;
@@ -182,11 +183,17 @@ PyObject *quick_given_ctx(PyObject *self, PyObject *const *args, Py_ssize_t n)
   given_t *c = PyMem_Calloc(1, sizeof *c);
   if (c == NULL)
     return PyErr_NoMemory();
+  static const Py_ssize_t g_width[G_N_OFF] = {
+    2, 2, 3, 1, 3, 1, 12, 2, 1, 1, 2, 2, 2, 2, 2, 0, 6, 0
+  };
+  c->min_a = 93;
   for (int i = 0; i < G_N_OFF; i++)
   {
     c->off[i] = PyLong_AsSsize_t(PyTuple_GET_ITEM(args[0], i));
     if (c->off[i] < 0 && !PyErr_Occurred())
       PyErr_SetString(PyExc_ValueError, "given_ctx: negative offset");
+    else if (g_width[i] > 0 && c->off[i] + g_width[i] > c->min_a)
+      c->min_a = c->off[i] + g_width[i];
   }
   c->reclined_rad = PyFloat_AsDouble(args[1]);
   if (PyErr_Occurred())
@@ -325,7 +332,7 @@ PyObject *quick_given(PyObject *self, PyObject *const *args, Py_ssize_t n)
   const given_t *c = PyCapsule_GetPointer(args[0], "quick.given");
   if (c == NULL)
     return NULL;
-  const double *a = quick_cf64(args[1], 93), *y = quick_cf64(args[2], c->off[G_VSOLE] + 6);
+  const double *a = quick_cf64(args[1], c->min_a), *y = quick_cf64(args[2], c->off[G_VSOLE] + 6);
   const double *sw = quick_cf64(args[3], 6), *pose = quick_cf64(args[4], 1);
   const double *turns = quick_cf64(args[5], 8), *tips = quick_cf64(args[6], 8);
   const double *bend = quick_cf64(args[9], 1), *fr = quick_cf64(args[10], c->off[G_ROT] + 9);
@@ -353,7 +360,7 @@ PyObject *quick_given(PyObject *self, PyObject *const *args, Py_ssize_t n)
     return (rrc < 0) ? NULL : Py_NewRef(c->miss);
 
   PyObject *ask = PyDict_New(), *swing = PyDict_New(), *fold = PyDict_New();
-  PyObject *t_turns = given_turns(args[5], turns, (long long)a[c->off[G_TURNED]] > 0);
+  PyObject *t_turns = given_turns(args[5], turns, trunc(a[c->off[G_TURNED]]) > 0.0);
   if (ask == NULL || swing == NULL || fold == NULL || t_turns == NULL
       || given_limbs(c, a, y, sw, pose, args[6], tips, ks, fs, sts, swing, fold) < 0)
   {

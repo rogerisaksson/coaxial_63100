@@ -290,10 +290,14 @@ class SimulatedSession:
 
     def use(self, unit, bus=None):
         """Point this session at another node, and another bus with it."""
-        if bus is not None:
+        if bus is not None and bus != self.bus:
+            self.close()
             self.bus = self.port = bus
         self.unit = int(unit)
         self._board = SimulatedBoard(self.unit, self.bus)
+        self._board.baud = self.baud
+        if isinstance(self._board.daq, SimulatedDaq):
+            self._board.daq.baud = self.baud
         self._info = None
         return self.unit
 
@@ -318,7 +322,27 @@ class SimulatedSession:
         return self._info
 
     def close(self):
-        pass
+        held = vars(self)
+        for live in list(held.pop('lives', {}).values()):
+            try:
+                live.stop()
+            except Exception:
+                pass
+        held.pop('machines', None)
+        nodes = held.pop('nodes', None)
+        if nodes is not None:
+            try:
+                nodes.close()
+            except Exception:
+                pass
+        for proc in held.pop('viewers', ()):
+            try:
+                if proc.poll() is None:
+                    proc.terminate()
+                proc.wait(timeout=0.5)
+            except Exception:
+                pass
+        self._info = None
 
     def reset(self):
-        pass
+        self.close()

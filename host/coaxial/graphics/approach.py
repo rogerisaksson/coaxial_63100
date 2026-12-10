@@ -288,7 +288,7 @@ def put(grid, tone, row, col, text, ink, clear=False, buf=None):
     for g, cw in hud_locale.clusters(text):
         c = col + off
         if (0 <= c and c + cw <= width and (g != ' ' or clear)
-                and not (buf and any(buf[row * width + c + k] for k in range(cw)))):
+                and not (buf is not None and len(buf) > 0 and any(buf[row * width + c + k] for k in range(cw)))):
             grid[row][c], tone[row][c] = g, ink
             if cw == 2:
                 grid[row][c + 1], tone[row][c + 1] = '', ink

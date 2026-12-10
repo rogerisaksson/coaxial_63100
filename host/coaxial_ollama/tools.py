@@ -347,9 +347,8 @@ class Toolbox:
         if action != 'both':
             argv.append('--%s-only' % action)
         try:
-            done = subprocess.run(argv, capture_output=True, text=True,
-                                  encoding='utf-8', errors='replace',
-                                  timeout=600)
+            from .sandbox import run_captured
+            done = run_captured(argv, 600)
         except subprocess.TimeoutExpired:
             return 'ERR build_firmware timed out after 600s'
         except OSError as exc:
@@ -399,9 +398,8 @@ class Toolbox:
         if args.get('conformance'):
             argv.append('--conformance')
         try:
-            done = subprocess.run(argv, capture_output=True, text=True,
-                                  encoding='utf-8', errors='replace',
-                                  timeout=300)
+            from .sandbox import run_captured
+            done = run_captured(argv, 300)
         except subprocess.TimeoutExpired:
             return 'ERR run_tests timed out after 300s'
         except OSError as exc:

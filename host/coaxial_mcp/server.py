@@ -22,6 +22,7 @@ SERVER_NAME = 'coaxial-63100'
 def build(session, level=detailmod.FULL):
     """The server, at one level of documentation."""
     server = Server(SERVER_NAME)
+    call_lock = anyio.Lock()
 
     @server.list_tools()
     async def list_tools():
@@ -48,7 +49,8 @@ def build(session, level=detailmod.FULL):
                 # letting the SDK wrap a traceback the model has to read.
                 return render.error(exc)
 
-        text = await anyio.to_thread.run_sync(run)
+        async with call_lock:
+            text = await anyio.to_thread.run_sync(run)
         return [types.TextContent(type='text', text=text)]
 
     return server

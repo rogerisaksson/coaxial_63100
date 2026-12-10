@@ -292,8 +292,10 @@ def main(argv=None):
         parser.add_argument(flag, type=float, default=None)
     parser.add_argument('--pan', type=float, nargs=2, default=None)
     args, board_view = parser.parse_args(argv), stage()
+    was_tel = None
     if args.telemetry:
         from machine.process import worker as _worker
+        was_tel = (_worker.TELEMETRY, os.environ.get(_worker.TELEMETRY))
         os.environ[_worker.TELEMETRY] = str(args.telemetry)
     terminal, body, leaving, name = board_view.is_terminal, None, None, 'a process of its own, dots'
     emu_port = args.port if (not args.simulated and str(args.port).startswith('emulator://')) else None
@@ -358,19 +360,30 @@ def main(argv=None):
                                pad=PAD, state=state, **viewpoint.mouse(state, lambda: size_of(
                                    board_view, args, below=state['drawer']['rows']), clicked))
     finally:
+        if was_tel is not None:
+            if was_tel[1] is None:
+                os.environ.pop(was_tel[0], None)
+            else:
+                os.environ[was_tel[0]] = was_tel[1]
         # a recording R left running written first, the robot's loop's own let go before its process ends
         try:
             written = left(state)
         except OSError as exc:
             written = 'not written: %s' % exc
-        gym.release(state)
-        if state.get('emu') is not None:
-            state['emu'].close()
-        body = body or state.get('body')
-        if body is not None:
-            body.close()
-        if state.get('ahead') is not None:
-            state['ahead'].close()
+        try:
+            gym.release(state)
+        finally:
+            try:
+                if state.get('emu') is not None:
+                    state['emu'].close()
+            finally:
+                try:
+                    body = body or state.get('body')
+                    if body is not None:
+                        body.close()
+                finally:
+                    if state.get('ahead') is not None:
+                        state['ahead'].close()
         sys.stdout.write('\n')
         emu = state.get('emu')
         closing([('body', 'stopped, the robot\'s process ended'),

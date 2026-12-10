@@ -54,7 +54,7 @@ typedef struct
   void      *fn, *fixed[6], *block_at[2];
   int64_t   *turn;
   Py_ssize_t body_at, total, nleaves;
-  int        returns;
+  int        returns, busy;
 } run_t;
 
 /* A runner (`quick_runner`): a part's call laid once, on an object the collector walks. A Bound holds its runner and
@@ -577,19 +577,32 @@ PyObject *quick_runner(PyObject *self, PyObject *const *args, Py_ssize_t n)
 
 PyObject *quick_run_direct(PyObject *runner, PyObject *given)
 {
-  const run_t *r = ((runner_t *)runner)->r;
+  run_t *r = ((runner_t *)runner)->r;
   if (r->bound == NULL)
   {
     PyErr_SetString(PyExc_ReferenceError, "run: a runner the collector cleared");
     return NULL;
   }
+  if (r->busy)
+    return Py_NewRef(r->miss);
+  r->busy = 1;
+  const walk_t *w = PyCapsule_GetPointer(r->walk, "quick.walk");
+  if (w == NULL)
+  {
+    r->busy = 0;
+    return NULL;
+  }
   int       fits = headed(r, given);
   if (fits == 1)
     fits = walked(r, given);
-  if (fits < 0)
-    return NULL;
   if (fits != 1)
+  {
+    quick_walk_release(w);
+    r->busy = 0;
+    if (fits < 0)
+      return NULL;
     return Py_NewRef(fits == 2 ? r->slow : r->miss);
+  }
   PyObject *flat = NULL;
   void     *at = NULL;
   if (r->total)
@@ -607,6 +620,8 @@ PyObject *quick_run_direct(PyObject *runner, PyObject *given)
   else
     ((part_v)(uintptr_t)r->fn)(NULL, at, r->fixed[0], r->fixed[1], r->fixed[2], r->fixed[3], r->fixed[4], r->fixed[5]);
   Py_END_ALLOW_THREADS
+  quick_walk_release(w);
+  r->busy = 0;
   if (bad)
   {
     PyErr_SetString(r->singular, "Singular matrix");

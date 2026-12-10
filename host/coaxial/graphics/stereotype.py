@@ -45,14 +45,15 @@ def _stereotypes():
     ztop, zbase)."""
     solid, loops = _outline_source()
     got = _STEREO.get(id(loops))
-    if got is None:
-        if len(_STEREO) > OUTLINES_KEPT:
-            _STEREO.clear()
-        pos = solid[0]
-        top = _slab_top(pos)
-        got = _STEREO[id(loops)] = _stereotype_loops(
-            pos, loops, top, _slab_bottom(pos, top))
-    return got
+    if got is not None and got[0] is loops:
+        return got[1]
+    if len(_STEREO) > OUTLINES_KEPT:
+        _STEREO.clear()
+    pos = solid[0]
+    top = _slab_top(pos)
+    prims = _stereotype_loops(pos, loops, top, _slab_bottom(pos, top))
+    _STEREO[id(loops)] = (loops, prims)
+    return prims
 
 
 def _stereotype_loops(pos, loops, top, bottom):

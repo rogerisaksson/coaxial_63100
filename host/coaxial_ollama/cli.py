@@ -272,6 +272,7 @@ def _turn(chat, face, line):
     the answer printed under a stopped prompt.
     """
     asked = False
+    stopped = False
     try:
         done = chat.command(line)
         if done is None:
@@ -283,18 +284,24 @@ def _turn(chat, face, line):
             # No note when the lock moves.
             done = chat.ask(line)
         # Stop ticking before the answer prints, not after.
+        stopped = True
         face.stop(chat.link_ok)
         print(done, file=face.out)
     except SystemExit:
+        stopped = True
         face.stop(chat.link_ok)
         return True
     except (RigError, ValueError, OllamaError) as exc:
         # A dead board and a dead model backend are the same shape of failure
         # here: something the session doesn't own crashed mid-turn.
         asked = True
+        stopped = True
         face.stop(False)
         print('%s: %s%s' % (type(exc).__name__, exc, render.hint(exc)),
               file=face.out)
+    finally:
+        if not stopped:
+            face.stop(False)
     if asked:
         chat.history = []
     return False

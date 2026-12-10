@@ -33,6 +33,8 @@ def stop_limbs(limbs, timeout=2.0):
     for limb in items:
         if limb._thread.is_alive():
             limb._thread.join(timeout=timeout)
+        if hasattr(limb, 'close'):
+            limb.close(timeout=0.0)
 
 
 def make_limbs(pairs, make):

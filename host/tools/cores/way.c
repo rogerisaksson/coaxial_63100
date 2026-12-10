@@ -230,7 +230,14 @@ int32_t wy_gaps(int32_t n_poses, const double *restrict poses, const double *res
         {
           ang = 0.0;
         }
-        int32_t bin0 = ((int32_t)floor(ang / step_rad)) % k_dirs;
+        if (!(step_rad > 0.0) || !isfinite(ang / step_rad))
+        {
+          ang = 0.0;
+        }
+        const double  q_ang = (step_rad > 0.0) ? floor(ang / step_rad) : 0.0;
+        int32_t       bin0 = (isfinite(q_ang) && q_ang >= -2147483648.0 && q_ang <= 2147483647.0)
+                                 ? (((int32_t)q_ang) % k_dirs)
+                                 : 0;
         if (bin0 < 0)
         {
           bin0 += k_dirs;
@@ -265,7 +272,11 @@ int32_t wy_astar(const double *restrict cost, int32_t nx, int32_t nz, int32_t si
   static const int32_t dj[8] = {0, 0, 1, -1, 1, -1, 1, -1};
   const double         root2 = sqrt(2.0);
   const double         step_w[8] = {1.0, 1.0, 1.0, 1.0, root2, root2, root2, root2};
-  const int32_t        ncells = nx * nz;
+  if (nx <= 0 || nz <= 0 || (int64_t)nx * (int64_t)nz > INT32_MAX || heap_cap < 1)
+  {
+    return -1;
+  }
+  const int32_t ncells = nx * nz;
 
   if (si < 0 || si >= nx || sj < 0 || sj >= nz || gi < 0 || gi >= nx || gj < 0 || gj >= nz)
   {
@@ -322,9 +333,13 @@ int32_t wy_astar(const double *restrict cost, int32_t nx, int32_t nz, int32_t si
       for (int32_t cur = goal_n; cur >= 0; cur = came[cur])
       {
         len++;
+        if (len > ncells)
+        {
+          return -1;
+        }
       }
       int32_t pos = len - 1;
-      for (int32_t cur = goal_n; cur >= 0; cur = came[cur])
+      for (int32_t cur = goal_n; cur >= 0 && pos >= 0; cur = came[cur])
       {
         out_path[(size_t)pos * 2U + 0U] = cur / nz;
         out_path[(size_t)pos * 2U + 1U] = cur % nz;
@@ -334,6 +349,10 @@ int32_t wy_astar(const double *restrict cost, int32_t nx, int32_t nz, int32_t si
     }
     const int32_t hi = here / nz, hj = here % nz;
     const double  chere = cost[here];
+    if (!(chere >= 0.0) || isinf(chere))
+    {
+      continue;
+    }
     const double  shere = spent[here];
     for (int32_t dir = 0; dir < 8; dir++)
     {
@@ -344,7 +363,7 @@ int32_t wy_astar(const double *restrict cost, int32_t nx, int32_t nz, int32_t si
       }
       const int32_t nxt = ni * nz + nj;
       const double  cnxt = cost[nxt];
-      if (isinf(cnxt))
+      if (!(cnxt >= 0.0) || isinf(cnxt))
       {
         continue;
       }
@@ -424,12 +443,12 @@ int32_t wy_walked(const uint8_t *restrict blocked, int32_t nx, int32_t nz, int32
   static const int32_t di[8] = {-1, -1, -1, 0, 0, 1, 1, 1};
   static const int32_t dj[8] = {-1, 0, 1, -1, 1, -1, 0, 1};
   const double         step_w[8] = {w_diag, w_card, w_diag, w_card, w_card, w_diag, w_card, w_diag};
-  const int32_t        ncells = nx * nz;
-
-  if (nx <= 0 || nz <= 0 || si < 0 || si >= nx || sj < 0 || sj >= nz || heap_cap < 1)
+  if (nx <= 0 || nz <= 0 || (int64_t)nx * (int64_t)nz > INT32_MAX
+      || si < 0 || si >= nx || sj < 0 || sj >= nz || heap_cap < 1)
   {
     return -1;
   }
+  const int32_t ncells = nx * nz;
   for (int32_t k = 0; k < ncells; k++)
   {
     out[k] = INFINITY;

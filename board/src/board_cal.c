@@ -495,8 +495,8 @@ bool Board_CalChannel(uint8_t index, int32_t *offset_raw, int32_t *gain_ppm)
 int32_t Board_CalApply(uint8_t index, int32_t raw)
 {
   const uint32_t k = (index < BOARD_CAL_CHANNELS) ? index : BOARD_CAL_CHANNELS;
-  const int64_t scaled = (int64_t)(raw - s_laid[k].offset)
-                         * (s_laid[k].gain + ((int32_t)1 << CAL_SCALE_Q));
+  const int64_t scaled = ((int64_t)raw - (int64_t)s_laid[k].offset)
+                         * ((int64_t)s_laid[k].gain + ((int64_t)1 << CAL_SCALE_Q));
 
   return (int32_t)((scaled + ((int64_t)1 << (CAL_SCALE_Q - 1))) >> CAL_SCALE_Q);
 }

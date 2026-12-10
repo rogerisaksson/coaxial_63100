@@ -274,6 +274,13 @@ class Session:
                 nodes.close()
             except Exception:
                 pass
+        for proc in held.pop('viewers', ()):
+            try:
+                if proc.poll() is None:
+                    proc.terminate()
+                proc.wait(timeout=0.5)
+            except Exception:
+                pass
         if self._board is None:
             return
         try:

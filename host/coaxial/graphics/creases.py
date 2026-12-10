@@ -221,7 +221,7 @@ def _outline_source():
     except (OSError, ValueError):
         solid = _parametric()
     got = _OUTLINES.get(id(solid))
-    if got is not None:
+    if got is not None and got[0] is solid:
         return got
     if len(_OUTLINES) > OUTLINES_KEPT:
         _OUTLINES.clear()

@@ -240,7 +240,8 @@ static void labelled(int n, const int32_t *whole, work_t *w, int32_t *one)
 
   for (int a = 0; a < n; a++)
   {
-    w->label[a] = whole[a];
+    const int32_t wa = whole[a];
+    w->label[a] = (wa >= 0 && wa < n) ? wa : a;
   }
   while (same == 0)
   {
@@ -260,7 +261,8 @@ static void labelled(int n, const int32_t *whole, work_t *w, int32_t *one)
     same = 1;
     for (int a = 0; a < n; a++)
     {
-      w->hop[a] = w->low[w->low[a]];
+      const int32_t la = w->low[a];
+      w->hop[a] = (la >= 0 && la < n) ? w->low[la] : a;
       if (w->hop[a] != w->label[a])
       {
         same = 0;

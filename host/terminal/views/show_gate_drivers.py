@@ -418,7 +418,7 @@ def main(argv=None):
                 'layout': layout, 'override': bench and not args.interlock,
                 'bench': bench, 'pilot': True,
                 'deadtime_ns': state['deadtime'] * 1e9
-                               / (2.0 * (state['period'] - 1) * inverter.FSW),
+                               / (2.0 * max(1, state['period'] - 1) * inverter.FSW),
                 'scaling': board.analog.scaling()}
 
         board_view = stage()
@@ -436,21 +436,20 @@ def main(argv=None):
     finally:
         done = []
         if view is not None:
-            try:
-                if not refused:
-                    rig.stop()
-                    done.append(('acquisition', 'task stopped'))
-                rig.gates.off()
-                done.append(('gate stage', 'disarmed, MOE clear'))
-                done.append(('BKIN', 'back in circuit'))
-                if not view['pilot']:
-                    rig.pilot(PILOT_VOLTS)
-                    done.append(('pilot', 'the master\'s back on'))
-                if was_on is not None and board.afe.is_on() != was_on:
-                    board.afe.write(was_on)
-                done.append(('AFE_ON', 'back the way it was found'))
-            except RigError as exc:
-                done.append(('putting it back', 'FAILED: %s' % exc))
+            for label, msg, act in (
+                    ('acquisition', 'task stopped', (lambda: rig.stop()) if not refused else None),
+                    ('gate stage', 'disarmed, MOE clear', lambda: rig.gates.off()),
+                    ('BKIN', 'back in circuit', lambda: None),
+                    ('pilot', 'the master\'s back on', (lambda: rig.pilot(PILOT_VOLTS)) if not view['pilot'] else None),
+                    ('AFE_ON', 'back the way it was found',
+                     lambda: board.afe.write(was_on) if (was_on is not None and board.afe.is_on() != was_on) else None)):
+                if act is None:
+                    continue
+                try:
+                    act()
+                    done.append((label, msg))
+                except RigError as exc:
+                    done.append((label, 'FAILED: %s' % exc))
         rig.close()
         if view is not None:
             sys.stdout.write('\n')

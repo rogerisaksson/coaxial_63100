@@ -352,12 +352,16 @@ class Mppi:
                 u[0] = xp.clip(xp.asarray(prior, dtype=xp.float64), self.lo, self.hi)
             noise = u - self.nominal[None]
             cost = self.costs(x, u, ref, w_p, w_v, wind)
+        if not xp.isfinite(cost).all():
+            cost = xp.where(xp.isfinite(cost), cost, COST_CAP)
         c_min = float(cost.min())
         gap = cost - c_min
         idx = min(k - 1, max(1, int(self.share * k)))
         lam = max(1e-6, float(xp.partition(gap, idx)[idx]))    # a share of them weighs
         weight = xp.exp(-gap / lam)
-        self.nominal = self.nominal + (weight[:, None, None] * noise).sum(0) / weight.sum()
+        w_sum = float(weight.sum())
+        if w_sum > 0.0 and math.isfinite(w_sum):
+            self.nominal = self.nominal + (weight[:, None, None] * noise).sum(0) / w_sum
         out = self.nominal[0].copy()
         self.nominal = xp.concatenate((self.nominal[1:], self.nominal[-1:]))
         self.cost = c_min

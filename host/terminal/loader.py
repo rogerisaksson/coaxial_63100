@@ -284,7 +284,11 @@ def main(argv=None):
         threading.Thread(target=_warm_raster, name='warm-raster', daemon=True).start()
     if args.frames and not args.name:
         threading.Thread(target=preload, args=(state, None, False), daemon=True).start()
-        return front_page(args, None, state)
+        try:
+            return front_page(args, None, state)
+        finally:
+            from terminal import stand
+            stand.close()
     if tubed:
         from terminal.ui import stage, tube
         tube.on()

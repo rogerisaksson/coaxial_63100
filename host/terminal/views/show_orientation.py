@@ -340,42 +340,49 @@ def _launched(args, drawing, warmed):
     if rig is None:
         return None
     with boot('BRINGING THE PART UP') as step:
-        origin, board = rig.origin, rig.board
-        step(0.12, 'BNO085 LINKED')
-        pool = drawn.bands(args, step) if drawing is None else None
-        step(0.78, 'THE PART')
-        part = capability(board)
-        if part is None:
-            say('fail', 'capability',
-                'this board reports no IMU among its parts')
-            if pool is not None:
-                pool.close()
-            rig.close()
-            return None
+        pool = None
         try:
-            preflight(board, part)
-        except RigError as exc:
-            say('fail', part['power'] or 'supply',
-                'could not power %s: %s' % (part['name'], exc))
-            if pool is not None:
-                pool.close()
-            rig.close()
-            return None
-        step(0.86, 'ROTATION VECTOR')
-        pid = start_reporting(board, args.interval_us)
-        if pid is None:
-            # One retry, after the loop has settled: the first launch after the
-            # rail rises can catch the part mid-advertisement.
-            board.imu.settled()
+            origin, board = rig.origin, rig.board
+            step(0.12, 'BNO085 LINKED')
+            pool = drawn.bands(args, step) if drawing is None else None
+            step(0.78, 'THE PART')
+            part = capability(board)
+            if part is None:
+                say('fail', 'capability',
+                    'this board reports no IMU among its parts')
+                if pool is not None:
+                    pool.close()
+                rig.close()
+                return None
+            try:
+                preflight(board, part)
+            except RigError as exc:
+                say('fail', part['power'] or 'supply',
+                    'could not power %s: %s' % (part['name'], exc))
+                if pool is not None:
+                    pool.close()
+                rig.close()
+                return None
+            step(0.86, 'ROTATION VECTOR')
             pid = start_reporting(board, args.interval_us)
-        if pid is None:
+            if pid is None:
+                # One retry, after the loop has settled: the first launch after the
+                # rail rises can catch the part mid-advertisement.
+                board.imu.settled()
+                pid = start_reporting(board, args.interval_us)
+            if pid is None:
+                if pool is not None:
+                    pool.close()
+                rig.close()
+                return None
+            step(0.95, 'DRAWING')
+            drawing, pool = drawn.where(args, step, drawing, pool, warmed)
+            shop = drawn.workshop(args)
+        except BaseException:
             if pool is not None:
                 pool.close()
             rig.close()
-            return None
-        step(0.95, 'DRAWING')
-        drawing, pool = drawn.where(args, step, drawing, pool, warmed)
-        shop = drawn.workshop(args)
+            raise
     say('ok' if origin.real else 'warn', 'link',
         '%s - %s' % (origin.label, standing(origin)))
     say('wait', 'drawing',
@@ -462,7 +469,10 @@ def main(argv=None):
             pool.close()
         if state['drawing'] is not None and state['drawing']['ahead'] is not None:
             state['drawing']['ahead'].close()
-        done = put_back(board, part)
+        try:
+            done = put_back(board, part)
+        except RigError as exc:
+            done = [('putting it back', 'FAILED: %s' % exc)]
         rig.close()
         done.append((part['power'] or 'supply',
                      'back the way it was found'))

@@ -57,7 +57,10 @@ def air(tilt, roll=0.0):
     sx, sy, _w = project([(1e4 * math.sin(a), 0.0, 1e4 * math.cos(a)) for a in (-0.3, 0.3)],
                          m, lens(), centre)
     cols = (np.arange(WIDE) + 0.5) * DOTS_X
-    horizon = (sy[0] + (sy[1] - sy[0]) / (sx[1] - sx[0]) * (cols - sx[0]))[None, :]
+    dx = sx[1] - sx[0]
+    if abs(dx) < 1e-6:
+        dx = 1e-6 if dx >= 0.0 else -1e-6
+    horizon = (sy[0] + (sy[1] - sy[0]) / dx * (cols - sx[0]))[None, :]
     top = (np.arange(HIGH) * float(DOTS_Y))[:, None]
     over = np.clip((horizon - top) / DOTS_Y, 0.0, 1.0)[..., None]
     off = (top + DOTS_Y / 2.0 - horizon) / (HIGH * DOTS_Y)

@@ -9,8 +9,10 @@ from rich.segment import Segment
 from rich.style import Style
 
 from machine.rig import hud_locale
-from terminal.ui import crt_fx, crt_retro
+from terminal.ui import crt_fx, crt_retro, phosphor_trail
 from terminal.ui.marquee import HAS_WIDE
+from terminal.ui.phosphor_trail import (FREE3, MAX_TRAIL, PhosphorTrail, _decay_style,
+                                        _record_row, bind_state, tint_rgb as _tint_rgb)
 
 #: Available CRT phosphor tube profiles, short bezel badges, and human labels.
 PROFILES = ('spinner', 'nostromo', 'amber')
@@ -66,6 +68,7 @@ _STATE = {
     'last_key': ('', -10.0),
     'trail_until': -10.0,
 }
+bind_state(_STATE)
 _EPOCH = time.monotonic()
 
 
@@ -197,8 +200,8 @@ def reset_transient():
     crt_retro.reset_retro()
 
 
-#: Max bright Braille cells tracked per frame for persistence.
-MAX_TRAIL = 220
+_TRUECOLOR = ColorType.TRUECOLOR
+_REEXPORTED = (FREE3, MAX_TRAIL, PhosphorTrail, _decay_style, _record_row, phosphor_trail)
 
 
 @functools.lru_cache(maxsize=32)
@@ -221,28 +224,6 @@ def vignette_bands(height: int, width: int) -> tuple:
                 row[c] = 1
         rows.append(bytes(row))
     return tuple(rows)
-
-
-def _tint_rgb(rgb: tuple, prof: str) -> tuple:
-    r, g, b = rgb
-    if prof == 'spinner':
-        return r, g, b
-    # Preserve hot alarm reds as vivid warning phosphor in monochrome modes.
-    if r >= 175 and g <= 85 and b <= 85:
-        if prof == 'nostromo':
-            return min(255, int(r * 0.96)), min(255, int(g * 0.65 + 75)), min(255, int(b * 0.55 + 25))
-        return min(255, int(r)), min(255, int(g * 0.55 + 32)), min(255, int(b * 0.4 + 12))
-    luma = 0.299 * r + 0.587 * g + 0.114 * b
-    if luma < 8.0:
-        return 0, 0, 0
-    if prof == 'nostromo':
-        return (min(255, int(luma * 0.24 + 4)),
-                min(255, int(luma * 1.04 + 6)),
-                min(255, int(luma * 0.62 + 4)))
-    # Warm P3 amber CRT phosphor.
-    return (min(255, int(luma * 1.06 + 8)),
-            min(255, int(luma * 0.66 + 3)),
-            min(255, int(luma * 0.14)))
 
 
 def _bloom_vignette(rgb: tuple, band: int, prof: str, odd: bool = False) -> tuple:
@@ -268,21 +249,10 @@ def _plain_rgb_style(rq: int, gq: int, bq: int, band: int, prof: str, odd: bool 
     return Style(color=Color.from_rgb(nr, ng, nb))
 
 
-@functools.lru_cache(maxsize=4096)
-def grade_style(style, band: int, prof: str, odd: bool = False):
-    """Apply CRT phosphor profile, vignette `band` (`0..2`), interlace parity `odd`, and bloom."""
-    if style is None:
-        return None
+@functools.lru_cache(maxsize=1024)
+def _grade_styled(style, band: int, prof: str, odd: bool = False):
+    """Cached CRT phosphor grading for styled (bold/dim/background/indexed) Rich `Style` objects."""
     fg, bg = style.color, style.bgcolor
-    # Fast path for plain foreground-only truecolor styles (99% of 3D Braille/graphics segments).
-    if (bg is None and fg is not None and fg.type == ColorType.TRUECOLOR and fg.triplet is not None
-            and not (style.bold or style.dim or style.italic or style.underline
-                     or style.blink or style.reverse or style.strike)):
-        trip = fg.triplet
-        r, g, b = trip.red, trip.green, trip.blue
-        if prof == 'spinner' and band == 0 and not odd and r < 215 and g < 215 and b < 215:
-            return style
-        return _plain_rgb_style(r & 0xF8, g & 0xF8, b & 0xF8, band, prof, odd)
     if prof == 'spinner':
         if bg is not None or fg is None or fg.type != ColorType.TRUECOLOR or fg.triplet is None:
             return style
@@ -309,125 +279,21 @@ def grade_style(style, band: int, prof: str, odd: bool = False):
     return style + Style(color=new_fg, bgcolor=new_bg)
 
 
-@functools.lru_cache(maxsize=1024)
-def _decay_style(rgb: tuple, age: int, prof: str, level: int = 8):
-    """Subtle nonlinear decayed phosphor persistence style for `age` 1 or 2 frames."""
-    gain = (0.26 if age == 1 else 0.11) * (level / 8.0)
-    tr, tg, tb = _tint_rgb(rgb, prof)
-    if prof == 'spinner':
-        return Style(color=Color.from_rgb(int(tr * gain * 0.86), int(tg * gain * 1.04), int(tb * gain * 1.08)))
-    return Style(color=Color.from_rgb(int(tr * gain), int(tg * gain), int(tb * gain)))
-
-
-FREE3 = b'\x01\x01\x01'
-
-
-def _record_row(nxt: dict, r: int, segs, width: int, hot_c: dict, row_single: bool = False):
-    """Scan one row's segments and record intense specular/hot Braille cells into `nxt`."""
-    at, has_wide, has_br = 0, HAS_WIDE, crt_fx.HAS_LIT_BR
-    for seg in segs:
-        text = seg.text
-        if not text:
-            continue
-        n = len(text)
-        style = seg.style
-        if style is None:
-            at += n if (row_single or text.isascii() or has_wide(text) is None) else hud_locale.display_width(text)
-            continue
-        sid = id(style)
-        qrgb = hot_c.get(sid)
-        if qrgb is None:
-            fg = style.color if style.bgcolor is None else None
-            trip = fg.triplet if (fg is not None and fg.type == ColorType.TRUECOLOR) else None
-            qrgb = ((trip.red & 0xF0, trip.green & 0xF0, trip.blue & 0xF0)
-                    if (trip is not None and trip.red * 3 + trip.green * 6 + trip.blue >= 1550) else False)
-            hot_c[sid] = qrgb
-        if not qrgb:
-            at += n if (row_single or text.isascii() or has_wide(text) is None) else hud_locale.display_width(text)
-            continue
-        if text.isascii():
-            at += n
-            continue
-        single = row_single or has_wide(text) is None or hud_locale.is_single_cell(text)
-        if has_br(text) is None:
-            at += n if single else hud_locale.display_width(text)
-            continue
-        if single:
-            for ch in text:
-                oc = ord(ch)
-                if 0x2801 <= oc <= 0x28FF and at < width and len(nxt) < MAX_TRAIL:
-                    nxt[(r, at)] = (oc - 0x2800, qrgb, 0)
-                at += 1
-        else:
-            for g, cw in hud_locale.clusters(text):
-                if cw == 1 and len(g) == 1 and 0x2801 <= ord(g) <= 0x28FF and at < width and len(nxt) < MAX_TRAIL:
-                    nxt[(r, at)] = (ord(g) - 0x2800, qrgb, 0)
-                at += cw
-        if len(nxt) >= MAX_TRAIL:
-            return
-
-
-class PhosphorTrail:
-    """Bounded 2-frame Braille phosphor persistence buffer for subtle high-luma CRT afterglow."""
-
-    __slots__ = ('_size', '_last_t', '_cells')
-
-    def __init__(self):
-        self._size = (0, 0)
-        self._last_t = -10.0
-        self._cells = {}      # (r, c) -> (bits, (rq, gq, bq), age)
-
-    def clear(self):
-        """Drop stored persistence cells."""
-        self._cells.clear()
-
-    def paint(self, rows, t: float, free: bytearray, stride: int, prof: str):
-        """Paint detached persistence into blank cells and return a fresh `nxt` dict (or `None` if held)."""
-        height, width = len(rows), len(rows[0].text)
-        dt = t - self._last_t
-        if t < _STATE['trail_until']:
-            self._cells.clear()
-            self._last_t = t
-            return None
-        if (height, width) != self._size or dt < 0.0 or dt > 0.22:
-            self._cells.clear()
-            self._size = (height, width)
-        self._last_t = t
-        nxt = {}
-        if self._cells:
-            detached = []
-            for (r, c), (bits, rgb, age) in self._cells.items():
-                if age >= 2:
-                    continue
-                o = (r + 1) * stride + c
-                if (rows[r].blank(c) and free[o + 1] and free[o] and free[o + 2]
-                        and free[o - stride:o - stride + 3] == FREE3
-                        and free[o + stride:o + stride + 3] == FREE3):
-                    detached.append((r, c, bits, rgb, age))
-            if detached:
-                ratio = len(detached) / len(self._cells)
-                strength = min(1.0, max(0.0, (ratio - 0.18) / 0.62)) ** 2.0
-                level = int(round(strength * 8.0))
-                if level >= 1:
-                    for r, c, bits, rgb, age in detached:
-                        rows[r].put[c] = (chr(0x2800 + bits), _decay_style(rgb, age + 1, prof, level))
-                        free[(r + 1) * stride + c + 1] = 0
-                        if len(nxt) < MAX_TRAIL:
-                            nxt[(r, c)] = (bits, rgb, age + 1)
-        return nxt
-
-    def apply(self, rows, t: float, free: bytearray, stride: int, prof: str):
-        """Paint nonlinear viewport-detached Braille persistence into blank cells and record hot cells."""
-        nxt = self.paint(rows, t, free, stride, prof)
-        if nxt is None:
-            return
-        width = len(rows[0].text)
-        hot_c = {}
-        for r, row in enumerate(rows):
-            if len(nxt) >= MAX_TRAIL:
-                break
-            _record_row(nxt, r, row.segs, width, hot_c, getattr(row, 'single', False))
-        self._cells = nxt
+def grade_style(style, band: int, prof: str, odd: bool = False):
+    """Apply CRT phosphor profile, vignette `band` (`0..2`), interlace parity `odd`, and bloom."""
+    if style is None:
+        return None
+    fg, bg = style._color, style._bgcolor
+    # Fast path for plain foreground-only truecolor styles (99% of 3D Braille/graphics segments):
+    # routes directly to quantized 5-bit `_plain_rgb_style` without retaining unquantized 24-bit Styles.
+    if (bg is None and fg is not None and fg.type == _TRUECOLOR and fg.triplet is not None
+            and not style._attributes and style._link is None):
+        trip = fg.triplet
+        r, g, b = trip.red, trip.green, trip.blue
+        if prof == 'spinner' and band == 0 and not odd and r < 215 and g < 215 and b < 215:
+            return style
+        return _plain_rgb_style(r & 0xF8, g & 0xF8, b & 0xF8, band, prof, odd)
+    return _grade_styled(style, band, prof, odd)
 
 
 def grade_lines(lines: list, height: int, width: int, prof: str, singles=None) -> list:

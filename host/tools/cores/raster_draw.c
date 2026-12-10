@@ -440,9 +440,9 @@ void rs_lit_shade_win(int npix, int npts, const int32_t *restrict win, const dou
                       const double *restrict fill3, const double *restrict half3,
                       const double *restrict pal12, uint8_t *restrict out_rgba)
 {
-  int32_t   seen_pt[512];
-  uint32_t  seen_rgba[512];
-  uint32_t *dst32 = (uint32_t *)out_rgba;
+  int32_t  seen_pt[512];
+  uint32_t seen_rgba[512];
+  uint32_t zero_rgba = 0u;
   for (int i = 0; i < 512; i++)
   {
     seen_pt[i] = -1;
@@ -451,16 +451,17 @@ void rs_lit_shade_win(int npix, int npts, const int32_t *restrict win, const dou
 
   for (int i = 0; i < npix; i++)
   {
+    uint8_t      *dst4 = out_rgba + (size_t)i * 4u;
     const int32_t pt = win[i];
     if ((pt < 0) || (pt >= npts))
     {
-      dst32[i] = 0u;
+      memcpy(dst4, &zero_rgba, 4u);
       continue;
     }
     const int slot = (int)((uint32_t)pt & 511u);
     if (seen_pt[slot] == pt)
     {
-      dst32[i] = seen_rgba[slot];
+      memcpy(dst4, &seen_rgba[slot], 4u);
       continue;
     }
     const size_t n_off = (size_t)pt * 3u, u_off = (size_t)pt * 2u;
@@ -563,6 +564,6 @@ void rs_lit_shade_win(int npix, int npts, const int32_t *restrict win, const dou
     memcpy(&packed, bytes4, 4u);
     seen_pt[slot] = pt;
     seen_rgba[slot] = packed;
-    dst32[i] = packed;
+    memcpy(dst4, &packed, 4u);
   }
 }

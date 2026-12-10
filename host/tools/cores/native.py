@@ -193,26 +193,52 @@ class Limb:
     def __init__(self, nodes, world=None):
         self.console = not nodes
         board_path, world_path = _libraries()
-        self.world = World(world, _copy(world_path)) if world else None
-        self.mounting = worlds.mounted(self.world.spec if self.world else None)
-        self.lock = threading.RLock()
-        afe = afe_values()
-        self.boards = [Board(_copy(board_path), afe, unit, self.world, unit - 1,
-                             None if self.console else (unit, TERMINATE if unit == nodes else 0),
-                             lock=self.lock)
-                       for unit in range(1, max(1, nodes) + 1)]
-        self.port = CONSOLE_PORT if self.console else BUS_PORT
-        self.units = tuple(board.unit for board in self.boards)
-        self._steps = (ctypes.c_void_p * len(self.boards))(*[b.run_to for b in self.boards])
-        self._us = 0
-        self._line = 0                 # the line's last activity, us of the limb's clock
-        self._start = time.monotonic()
-        self._stop = threading.Event()
-        self._wake = threading.Event()
-        self._open = 0
-        self._asked, self._load = (self._start, 0), 1.0
-        self._thread = threading.Thread(target=self._pace, name='native limb', daemon=True)
-        self._thread.start()
+        self.world = None
+        self.boards = []
+        self._closed = False
+        try:
+            self.world = World(world, _copy(world_path)) if world else None
+            self.mounting = worlds.mounted(self.world.spec if self.world else None)
+            self.lock = threading.RLock()
+            afe = afe_values()
+            for unit in range(1, max(1, nodes) + 1):
+                self.boards.append(Board(
+                    _copy(board_path), afe, unit, self.world, unit - 1,
+                    None if self.console else (unit, TERMINATE if unit == nodes else 0),
+                    lock=self.lock))
+            self.port = CONSOLE_PORT if self.console else BUS_PORT
+            self.units = tuple(board.unit for board in self.boards)
+            self._steps = (ctypes.c_void_p * len(self.boards))(*[b.run_to for b in self.boards])
+            self._us = 0
+            self._line = 0                 # the line's last activity, us of the limb's clock
+            self._start = time.monotonic()
+            self._stop = threading.Event()
+            self._wake = threading.Event()
+            self._open = 0
+            self._asked, self._load = (self._start, 0), 1.0
+            self._thread = threading.Thread(target=self._pace, name='native limb', daemon=True)
+            self._thread.start()
+        except BaseException:
+            for board in self.boards:
+                unload(board.lib)
+            if self.world is not None:
+                unload(self.world.lib)
+            raise
+
+    def close(self, timeout=2.0):
+        """Stop the pacer thread and unload temporary per-board and world shared libraries."""
+        self._stop.set()
+        self._wake.set()
+        if self._thread.is_alive() and self._thread is not threading.current_thread():
+            self._thread.join(timeout=timeout)
+        if not self._thread.is_alive():
+            with self.lock:
+                if not self._closed:
+                    self._closed = True
+                    for board in self.boards:
+                        unload(board.lib)
+                    if self.world is not None:
+                        unload(self.world.lib)
 
     def attach(self):
         """Mark one serial handle open on this limb and wake the real-time pacer if parked."""
@@ -280,15 +306,21 @@ class Limb:
             for board in self.boards:
                 board.lib.native_airspeed(m_s)
 
+    def _check_unit(self, unit):
+        if not 1 <= unit <= len(self.boards):
+            raise IndexError('unit %d out of range 1..%d' % (unit, len(self.boards)))
+
     def drag(self, k_drag, torque, unit=1):
         """The unit's load in its world laid live: its drag, N m per (rad/s)^2, and a torque
         against its turning, N m - a page's propeller and its stage."""
+        self._check_unit(unit)
         if self.world is not None:
             with self.lock:
                 self.world.lib.emu_world_drag(unit - 1, k_drag, torque)
 
     def model(self, j=None, b=None, load=None, unit=1):
         """The unit's motor model parameters laid live: J, b, and load torque."""
+        self._check_unit(unit)
         if self.world is not None:
             with self.lock:
                 self.world.lib.emu_world_model(
@@ -299,6 +331,7 @@ class Limb:
 
     def model_reset(self, unit=1):
         """The unit's rotor back to rest at theta0."""
+        self._check_unit(unit)
         if self.world is not None:
             with self.lock:
                 self.world.lib.emu_plant_reset(unit - 1)
@@ -405,12 +438,14 @@ class Limb:
 
     def angle(self, unit, degrees):
         """The unit's magnet put at `degrees`, the plant's no longer: a test, a script."""
+        self._check_unit(unit)
         with self.lock:
             self.boards[unit - 1].lib.native_angle(degrees)
 
     def imu(self, unit, readings):
         """The unit's BNO085 reads `readings` - accel xyz m/s^2, gyro xyz rad/s, mag xyz uT,
         quaternion i j k real - in place of its tumble: a SIL's body."""
+        self._check_unit(unit)
         with self.lock:
             self.boards[unit - 1].lib.native_imu((ctypes.c_double * 13)(*readings))
 

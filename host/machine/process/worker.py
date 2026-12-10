@@ -249,6 +249,9 @@ def _step_shutdown(s):
     g['t'] += DT
     world.advance()
     s['passes'] += 1
+    s['_post']()
+    for hook in s['each']:
+        hook(s)
     return None
 
 
@@ -424,7 +427,8 @@ class Robot:
 
     def step(self):
         stepped(self.s)
-        peek.peeked(self.s)
+        with suppress(MachineError):
+            peek.peeked(self.s)
         return self.s.pop('_wear_s', 0.0)
 
     def wake(self):

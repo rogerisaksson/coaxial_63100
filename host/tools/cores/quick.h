@@ -34,6 +34,7 @@ typedef struct
   Py_ssize_t      n;
   int64_t        *rows;
   PyObject       *keys;
+  PyObject      **held;
   uint64_t       *words;
   double         *scalars;
   const uint64_t *own_at;
@@ -50,6 +51,7 @@ extern PyArray_Descr *quick_f64;
 /* The walk from row `start` over `given` (a tuple or a list): n all laid, -1 a path not there, -2 another error (its
  * exception cleared), else the row Python lays. */
 Py_ssize_t quick_walked(const walk_t *w, PyObject *given, Py_ssize_t start);
+void       quick_walk_release(const walk_t *w);
 
 /* runner(...) and run(runner, args), the runner's type readied with the module (quick_run.c). */
 PyObject *quick_runner(PyObject *self, PyObject *const *args, Py_ssize_t n);

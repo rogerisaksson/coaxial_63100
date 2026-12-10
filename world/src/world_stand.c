@@ -7,11 +7,11 @@
 #include <math.h>
 #include <string.h>
 
-static world_stand_t s[WORLD_STANDS];
+static world_stand_t g_stands[WORLD_STANDS];
 
 static world_stand_t *at(int i)
 {
-  return ((i >= 0) && (i < WORLD_STANDS)) ? &s[i] : NULL;
+  return ((i >= 0) && (i < WORLD_STANDS)) ? &g_stands[i] : NULL;
 }
 
 /** The thermometers' noise: uniform in +-k, xorshift32 - deterministic from the seed. */
@@ -206,7 +206,14 @@ static bool cycle_on(world_stand_t *b, int32_t *index)
   const float since = ((float)b->clock_ms / 1000.0f) - b->cycle[3];
   const float whole = b->cycle[1] + b->cycle[2];
 
-  *index = (int32_t)floorf(since / whole);
+  if (!(whole > 0.0f) || !isfinite(since / whole))
+  {
+    *index = 0;
+    return false;
+  }
+  const double idx_d = floor((double)since / (double)whole);
+  *index = (idx_d < (double)INT32_MIN) ? INT32_MIN
+           : ((idx_d > (double)INT32_MAX) ? INT32_MAX : (int32_t)idx_d);
   bool on = ((since - ((float)*index * whole)) < b->cycle[1]) && (*index != b->cycle_trip);
 
   if (on && b->run.budget.tripped)
@@ -288,8 +295,8 @@ static thermal_sense_t truth_slice(world_stand_t *b, const thermal_load_t *load,
 void world_stand_run(int i, const float *in, float seconds, float *out)
 {
   world_stand_t *b = at(i);
-  const float ms_f = (isfinite(seconds) && (seconds > 0.0f)) ? (seconds * 1000.0f) : 0.0f;
-  uint32_t left = (ms_f >= (float)UINT32_MAX) ? UINT32_MAX : (uint32_t)lrintf(ms_f);
+  const double ms_d = (isfinite(seconds) && (seconds > 0.0f)) ? ((double)seconds * 1000.0) : 0.0;
+  uint32_t left = (ms_d >= 4294967295.0) ? UINT32_MAX : (uint32_t)llrint(ms_d);
   bool stage = true;
   bool judged = false;
   float applied = 1.0f;
@@ -357,8 +364,8 @@ void world_stand_settle(int i, const float *in, float seconds)
 {
   world_stand_t *b = at(i);
   const thermal_sense_t none = { NAN, NAN, NAN };
-  const float ms_f = (isfinite(seconds) && (seconds > 0.0f)) ? (seconds * 1000.0f) : 0.0f;
-  uint32_t left = (ms_f >= (float)UINT32_MAX) ? UINT32_MAX : (uint32_t)lrintf(ms_f);
+  const double ms_d = (isfinite(seconds) && (seconds > 0.0f)) ? ((double)seconds * 1000.0) : 0.0;
+  uint32_t left = (ms_d >= 4294967295.0) ? UINT32_MAX : (uint32_t)llrint(ms_d);
 
   if (b == NULL)
   {

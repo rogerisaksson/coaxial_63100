@@ -84,6 +84,10 @@ static void id_pose_block(int m, int stride, int quat_at, int q_at, const double
   for (int k = 1; k < nb; k++)
   {
     const int     pk = (int)parent[k];
+    if (pk < 0 || pk >= k)
+    {
+      continue;
+    }
     const double *bp = b_pos + 3 * k;
     const double *br = b_rot + 9 * k;
     const int     j0 = (int)j_span[2 * k];
@@ -110,7 +114,15 @@ static void id_pose_block(int m, int stride, int quat_at, int q_at, const double
 
     for (int jn = j0; jn < j1; jn++)
     {
+      if (jn < 0 || jn >= ID_MAX_JOINTS)
+      {
+        break;
+      }
       const int     ji = (int)j_idx[jn];
+      if (ji < 0 || q_at + ji < 0 || q_at + ji >= stride)
+      {
+        continue;
+      }
       const double *ax = j_ax + 3 * jn;
       const double *jp = j_pos + 3 * jn;
       const uint8_t has_jp = j_has_pos[jn];
@@ -179,6 +191,10 @@ static void id_caps_block(int ncaps, const int32_t *restrict ck, const double *r
   for (int c = 0; c < ncaps; c++)
   {
     const int     b = (int)ck[c];
+    if (b < 0 || b >= ID_MAX_BODIES)
+    {
+      continue;
+    }
     const double * end_a = ca + 3 * c;
     const double * end_b = cb + 3 * c;
 
@@ -245,7 +261,9 @@ int id_self_hit(int n, int stride, int quat_at, int q_at, const double *restrict
                 const double *restrict rad_sq, int ndrv, const uint8_t *restrict pdrv,
                 const uint64_t *restrict pdrv_mask, uint8_t *restrict out)
 {
-  if (nb > ID_MAX_BODIES || nj_tot > ID_MAX_JOINTS || ncaps > ID_MAX_CAPS || ndrv < 0)
+  if (nb <= 0 || nb > ID_MAX_BODIES || nj_tot < 0 || nj_tot > ID_MAX_JOINTS
+      || ncaps < 0 || ncaps > ID_MAX_CAPS || ndrv < 0 || stride < 1
+      || quat_at < 0 || quat_at + 4 > stride || q_at < 0)
   {
     return -1;
   }
@@ -279,6 +297,10 @@ int id_self_hit(int n, int stride, int quat_at, int q_at, const double *restrict
     {
       const int    ia = (int)pair_a[p];
       const int    ib = (int)pair_b[p];
+      if (ia < 0 || ia >= ncaps || ib < 0 || ib >= ncaps)
+      {
+        continue;
+      }
       const double rsq = reach_sq[p];
       double       dm2[ID_LANES];
       int          any_near = 0;
@@ -496,7 +518,10 @@ int id_hem_anchor(int n, int stride, int quat_at, int gyro_at, int accel_at, int
                   const double *restrict end_pos, double *restrict ap_out,
                   double *restrict om_out, double *restrict alb_out)
 {
-  if (nlinks < 0 || nlinks > ID_MAX_CHAIN || nj_tot < 0 || nj_tot > ID_MAX_JOINTS || dt <= 0.0)
+  if (nlinks < 0 || nlinks > ID_MAX_CHAIN || nj_tot < 0 || nj_tot > ID_MAX_JOINTS
+      || !(dt > 0.0) || !isfinite(dt) || stride < 1 || quat_at < 0 || quat_at + 4 > stride
+      || gyro_at < 0 || gyro_at + 3 > stride || accel_at < 0 || accel_at + 3 > stride
+      || q_at < 0 || qd_at < 0)
   {
     return -1;
   }
