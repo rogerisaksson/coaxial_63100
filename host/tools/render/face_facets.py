@@ -297,6 +297,17 @@ _IC_UPPER_ARC = (
 )
 
 
+def _crossing(a, b, p, q):
+    """Where the line through a, b crosses the segment p-q, else None."""
+    d1, d2 = (b[0] - a[0], b[1] - a[1]), (q[0] - p[0], q[1] - p[1])
+    den = d1[0] * d2[1] - d1[1] * d2[0]
+    if abs(den) < 1e-9:
+        return None
+    t = ((p[0] - a[0]) * d2[1] - (p[1] - a[1]) * d2[0]) / den
+    u = ((p[0] - a[0]) * d1[1] - (p[1] - a[1]) * d1[0]) / den
+    return (a[0] + t * d1[0], a[1] + t * d1[1]) if 0.0 <= u <= 1.0 else None
+
+
 def round_eye_loop(ln, loop_pts):
     """Shape wasp-stinger eye and steep inner upper lid contours."""
     if not (ln.startswith('OCHEEK_') or ln.startswith('ICHEEK_')):
@@ -309,6 +320,36 @@ def round_eye_loop(ln, loop_pts):
     if (i1 - i0) % n > (i0 - i1) % n:
         i0, i1, arc = i1, i0, list(reversed(arc))
     return (pts[:i0] + arc + pts[i1 + 1:]) if i0 <= i1 else (arc + pts[i1 + 1:i0])
+
+
+def eye_seam_mitre(ln, loop_pts):
+    """A cheek plate's outline with its corner on the seam between the cheeks under the eye run straight on to the
+    lower lid's line (from the inner cheek's arc's lower end to the outer cheek's arc point beside the seam, whose last
+    point lies on the seam), the bevel's points under that line giving way: both cheeks' corners sharp on the eye's
+    edge, as robot_face_1's, not bevelled 6 px short of it. The partition cuts the plain outlines; this is the plates'."""
+    if not (ln.startswith('OCHEEK_') or ln.startswith('ICHEEK_')):
+        return loop_pts
+    out = [(float(x), float(y)) for x, y in loop_pts]
+    s = -1 if sum(p[0] for p in out) < 450 * len(out) else 1
+    side = lambda a: [(450 + s * (450 - ax), ay) for ax, ay in a]
+    oc, ic = side(_OC_EYE_ARC), side(_IC_UPPER_ARC)
+    seam, lid = oc[-1], (max(ic[0], ic[-1], key=lambda q: q[1]), oc[-2])
+    k = min(range(len(out)), key=lambda i: math.hypot(out[i][0] - seam[0], out[i][1] - seam[1]))
+    if math.hypot(out[k][0] - seam[0], out[k][1] - seam[1]) < 15.0:
+        a, b = out[k - 1], out[(k + 1) % len(out)]
+        up, down = (a, b) if a[1] < b[1] else (b, a)
+        c = _crossing(down, out[k], *lid)
+        if c is not None and c[1] < out[k][1]:
+            below = lambda q: q[1] > lid[0][1] + (q[0] - lid[0][0]) * (lid[1][1] - lid[0][1]) / (lid[1][0] - lid[0][0]) + 1.5
+            rot = out[k:] + out[:k]
+            rot = [rot[0]] + (rot[1:][::-1] if up is a else rot[1:])       # the seam's corner, then toward the eye
+            rest = rot[1:]
+            for _ in range(4):                       # the bevel's points under the lid's line give way to the corner
+                if rest and below(rest[0]) and math.hypot(rest[0][0] - c[0], rest[0][1] - c[1]) < 12.0:
+                    rest = rest[1:]
+            rot = [c] + rest                         # the seam's old corner on the line to it: the corner takes its place
+            out = [rot[0]] + rot[1:][::-1] if up is a else rot
+    return out
 
 
 #: The nostrils' openings (front px): centre off the midline, half-width, half-height and row; larger, grown outward
