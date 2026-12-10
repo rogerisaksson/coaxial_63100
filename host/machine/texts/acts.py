@@ -118,9 +118,12 @@ def _crossfade(p, then, at, modes, body):
     """A cross-fade: the furniture taking the robot - its ZMP let go, its knees held where its hips met the
     seat (bent on, its feet came off the floor), its legs at its post-contact gain -, then its trunk settled
     on it, its centre of mass where it sits so (`seated.com`; left at its heels its law folded the robot over
-    it and stood it up), back as it leaned over its descent, its time and curve, its sagittal shift at rest's
-    stiffness; or its soles, its ZMP engaged and its slide over the seat ended. Settled as the seat took the robot, or after it in its 0.32 s, its
-    centre of mass asked 11 cm back at 5.4 m/s^2, its soles pushed its hips 2 cm up off it."""
+    it and stood it up), back as it leaned over its descent, its time and curve, its legs still at their
+    post-contact gain; or its soles, its ZMP engaged and its slide over the seat ended. Settled as the seat took the
+    robot, or after it in its 0.32 s, its centre of mass asked 11 cm back at 5.4 m/s^2, its soles pushed its hips 2 cm
+    up off it; at its rest's stiffness, its soles gripping, its legs lifted it off the lodge's loose 5 kg chair, slid it
+    8 cm out and its trunk fell back 37 deg onto its fists, the chair tipped 11 deg: its sit passed 1 of 18 starts,
+    19 of 21 so."""
     plantar, ms, shape = p['to-bus'] in PLANTAR, p['transfer-time-ms'], _curve(p)
     seat = not plantar and at['seat'] is not None
     at['knee'] = seated.knee(seated.sat(at['seat']), at['ankle']) if seat else at['knee']
@@ -134,8 +137,7 @@ def _crossfade(p, then, at, modes, body):
     at['weighs'], at['trunk'] = fade.weighs, settle if settle is not None and seat else at.get('trunk', 0.0)
     return [fade] + ([Phase('contact', 'settle', leaned, leaned, {
         'mode_pitch_attitude': settle / modes['mode_pitch_attitude'][0],
-        'mode_sagittal_shift': seated.com(at['knee'], at['ankle'], settle, modes, body)},
-        {'mode_sagittal_shift': sprung('mode_sagittal_shift', 1.0, 1.0, modes)}, None, None, shape=curve)]
+        'mode_sagittal_shift': seated.com(at['knee'], at['ankle'], settle, modes, body)}, {}, None, None, shape=curve)]
         if settle is not None and seat else [])
 
 
