@@ -6,6 +6,7 @@
     art = stand.turntable(view, width, height)    # what it shows now
     threading.Thread(target=stand.warm).start()   # its solids, off the frame loop
 """
+from functools import partial
 import math
 import threading
 import time
@@ -122,9 +123,9 @@ def turntable(view, width=52, height=18):
         lit_ref = _STAGE.get('lit')
         crew_ref = _STAGE.get('crew')
     elapsed = time.monotonic() - view['opened']
-    draw_board = lambda v, w, h: _draw(v, w, h, crew=crew_ref)
-    draw_robot = lambda v, w, h: _robot(v, w, h, lit=lit_ref)
-    draw_quad = lambda v, w, h: _quad(v, w, h, lit=lit_ref)
+    draw_board = partial(_draw, crew=crew_ref) if _draw is _STAND_ACTS[0] else _draw
+    draw_robot = partial(_robot, lit=lit_ref) if _robot is _STAND_ACTS[1] else _robot
+    draw_quad = partial(_quad, lit=lit_ref) if _quad is _STAND_ACTS[2] else _quad
     acts, half = ((BOARD_S, draw_board), (ROBOT_S, draw_robot), (QUAD_S, draw_quad)), TORN_S / 2.0
     if lit_ref is None or elapsed < half:
         return draw_board(view, width, height)
@@ -181,6 +182,9 @@ def _draw(view, width, height, crew=_UNSET):
     return wireframe.render(view['pose'], width, height, zoom=view['zoom'],
                             horizon=False, tip=0.0, lift=0.5,
                             least=wireframe.CREW_LEAST, crew=use_crew)
+
+
+_STAND_ACTS = (_draw, _robot, _quad)
 
 
 #: The turntable's solids build off the frame loop: the page is up in the

@@ -80,7 +80,7 @@ def submit_prompt(state, text=None):
     gen = state['_ask_gen'] = state.get('_ask_gen', 0) + 1
     rows: list = list(state.get('chat_rows') or ())
     rows.append(('value', '> ' + q))
-    name = state['model'] = state.get('model') if 'model' in state else gynoid.model()
+    name = state['model'] = state.get('model') or gynoid.model()
     if name:
         state['chat_rows'] = (rows + [('label', '  thinking (%s) ...' % name)])[-24:]
         state['asking'] = threading.Thread(target=_asked, args=(state, q, name, gen), daemon=True)
