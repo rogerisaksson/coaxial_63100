@@ -93,6 +93,7 @@ def _inputs():
     MOUTH_REACH_PX from robot_face_1's own display outline (the display never past robot_face_1's)."""
     from tools.render import face_contours as fcon, face_facets as ff, face_jaw as fj, face_ray as fr
     loops = {nm: np.asarray(ff.round_eye_loop(nm, fcon.traced_loop(nm)), float) for nm in PANELS if nm not in MIRROR}
+    loops['NOSE_LOOP'], loops['ICHEEK_L_LOOP'] = _narrowed(loops['NOSE_LOOP'], loops['ICHEEK_L_LOOP'])
     loops['MOUTH_LOOP'] = np.asarray(fj.rimmed_mouth_loop(fcon.traced_loop), float)
     loops.update({r: _mirror(loops[left]) for r, left in MIRROR.items()})
     cup = np.asarray(ff.round_eye_loop('EYE_CUP_L_LOOP', fcon.traced_loop('EYE_CUP_L_LOOP')), float)
@@ -108,6 +109,34 @@ def _inputs():
     reach = _sdf(_raster(fcon.traced_loop('MOUTH_LOOP')))
     past = 0.5 * (reach + reach[:, ::-1]) > fj.MOUTH_REACH_PX
     return loops, obst, np.asarray(nd.binary_dilation(frames, iterations=int(fj.MOUTH_RIM_PX * SS)), bool) | past
+
+
+#: The inner cheek's outline follows the narrowed nose (face_facet_specs.NOSE_WIDTH) within NARROW_PX[0] (front px) of
+#: the traced nose, fading out over NARROW_PX[1] more: its seam moves in with the nose, the eye's corner stays.
+NARROW_PX = (10.0, 8.0)
+
+
+def _narrowed(nose, cheek):
+    """The traced nose drawn in about the midline to its width (face_facets.nose_width_px) row by row, and the inner
+    cheek's outline along it moved in as far as the nose's edge beside it."""
+    from tools.render import face_facets as ff
+    s = np.array([ff.nose_width_px(v) for v in nose[:, 1]])
+    out = np.c_[MID_PX + (nose[:, 0] - MID_PX) * s, nose[:, 1]]
+    edge, a, b = [], nose, np.roll(nose, -1, 0)  # the traced nose's edge on the cheek's side, per row it spans
+    for v in np.arange(np.ceil(nose[:, 1].min()), np.floor(nose[:, 1].max()) + 1.0):
+        hit = (a[:, 1] - v) * (b[:, 1] - v) <= 0.0
+        hit &= a[:, 1] != b[:, 1]
+        if hit.any():
+            t = (v - a[hit, 1]) / (b[hit, 1] - a[hit, 1])
+            edge.append((v, float((a[hit, 0] + t * (b[hit, 0] - a[hit, 0])).max())))
+    ev = np.array(edge)
+    moved = cheek.copy()
+    for k, (u, v) in enumerate(cheek):
+        if ev[0, 0] <= v <= ev[-1, 0]:
+            ue = float(np.interp(v, ev[:, 0], ev[:, 1]))
+            w = min(1.0, max(0.0, (NARROW_PX[0] + NARROW_PX[1] - (u - ue)) / NARROW_PX[1]))
+            moved[k, 0] = u + w * (ue - MID_PX) * (ff.nose_width_px(v) - 1.0)
+    return out, moved
 
 
 def _area2(p):

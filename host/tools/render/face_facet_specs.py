@@ -489,3 +489,22 @@ NOSE_RULED = {
 #: The nose's shading split (deg): just under the least fold along its polygon's lines, over the turn of its
 #: ruled faces between neighbouring mesh triangles, so the faces shade smooth and the lines stay sharp.
 NOSE_SHADE_DEG = 10.789
+
+#: The nose narrower than robot_face_1's front tracing (the user: its base a little narrower, the nose a little too
+#: wide; its 3/4 picture shows the bridge's sides 9-17 px further in): its width over the traced one by height (y mm,
+#: share), the base, the bridge, the root at the forehead's cross as traced.
+NOSE_WIDTH = ((96.0, 0.94), (110.0, 0.94), (117.0, 0.76), (140.0, 0.76), (148.0, 1.0), (170.0, 1.0))
+
+
+def nose_width(y):
+    """The nose's width over the traced one at height y (mm): NOSE_WIDTH, straight between its rows."""
+    fy = min(max(float(y), NOSE_WIDTH[0][0]), NOSE_WIDTH[-1][0])
+    for (y0, s0), (y1, s1) in zip(NOSE_WIDTH[:-1], NOSE_WIDTH[1:]):
+        if fy <= y1:
+            return s0 + (s1 - s0) * (fy - y0) / (y1 - y0)
+    return NOSE_WIDTH[-1][1]
+
+
+FACET_SPECS['nose'] = (FACET_SPECS['nose'][0], tuple((vx * nose_width(vy), vy, dz) for vx, vy, dz in FACET_SPECS['nose'][1]),
+                       FACET_SPECS['nose'][2])
+NOSE_RULED = {k: tuple((y, xi * nose_width(y), di, xo * nose_width(y), do) for y, xi, di, xo, do in v) for k, v in NOSE_RULED.items()}

@@ -358,9 +358,25 @@ def eye_seam_mitre(ln, loop_pts):
 NOSTRIL_X, NOSTRIL_RX, NOSTRIL_RY, NOSTRIL_Y = 29.3, 16.4, 11.0, 678.7
 
 
+def nose_width_px(v):
+    """face_facet_specs.nose_width at the front picture's row v (px): the height its ray meets at the nose's depth."""
+    from tools.render import face_facet_specs as ffs, face_ray as fr
+    return ffs.nose_width(fr.project_ray_z(450.0, float(v), fr.CANONICAL_CAMERAS['front'], lambda x, y: 60.0)[0][1])
+
+
+def _drawn_in(cx, cy):
+    """A nose bore's column as the nose is drawn in (nose_width_px): as far in as the traced nose's edge on its side
+    moves at its row, so it keeps its inset from the edge."""
+    from tools.render import face_contours as fcon
+    lp, sd = fcon.traced_loop('NOSE_LOOP'), (-1.0 if cx < 450.0 else 1.0)
+    us = [a[0] + (cy - a[1]) / (b[1] - a[1]) * (b[0] - a[0]) for a, b in zip(lp, lp[1:] + lp[:1]) if (a[1] - cy) * (b[1] - cy) <= 0.0 and a[1] != b[1]]
+    half = max([sd * (u - 450.0) for u in us] or [0.0])
+    return 450.0 + sd * max(0.0, abs(cx - 450.0) - half * (1.0 - nose_width_px(cy)))
+
+
 def sculpt_nose_holes(raw_holes, sx):
-    """Build nose bores plus strictly two arched rounded elliptical nostrils."""
+    """Build nose bores (drawn in with the nose, _drawn_in) plus strictly two arched rounded elliptical nostrils."""
     return tuple((450 + (-1 if cx < 450 else 1) * NOSTRIL_X * sx, NOSTRIL_Y, NOSTRIL_RX * sx, NOSTRIL_RY,
-                  (-1 if cx < 450 else 1) * 0.36, 0) if (cy > 662 and abs(cx - 450) > 10) else (cx, cy, h[2] * sx, h[3], h[4], h[5])
+                  (-1 if cx < 450 else 1) * 0.36, 0) if (cy > 662 and abs(cx - 450) > 10) else (_drawn_in(cx, cy), cy, h[2] * sx, h[3], h[4], h[5])
                  for h in raw_holes for cx, cy in ((450 + (h[0] - 450) * sx, float(h[1])),)
                  if not (cy > 662 and abs(cx - 450) <= 10))

@@ -96,7 +96,7 @@ def _nose_ruled(seam, ck):
 #: BRIDGE_LINE_Y), easing in to BRIDGE_DROP_MM by the eyes (BRIDGE_FULL_Y to BRIDGE_HOLD_Y) and back to nothing where
 #: its arms reach its root (BRIDGE_ROOT_Y): robot_face_1's far eye shows past the bridge in 3/4, the root as it was.
 BRIDGE_HINGE_Y, BRIDGE_LINE_Y, BRIDGE_FULL_Y, BRIDGE_HOLD_Y, BRIDGE_ROOT_Y = 113.0, 131.5, 137.5, 140.0, 147.5
-BRIDGE_DROP_MM = 2.5
+BRIDGE_DROP_MM = 3.5
 
 
 def _dorsum_drop(y):
