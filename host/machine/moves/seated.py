@@ -302,13 +302,13 @@ def kept(y, fr, palmar, posture, q, fists):
     them off its seat), and is pressed into the seat to its told share by the kernel's admittance (SEEK_M_S,
     YIELD_NS_M) at a gain bounded by the seat's stiffness as identified - the secant of its felt force over
     its sink since the touch (`_at` of the robot's arm as sensed), the admittance's critical stiffness
-    YIELD_NS_M / dt before any -, the press leading the fist by a seek step at most, so it waits for the arm
-    and never fights a floor (led by the reach's error LEAD instead it pressed the robot off the lean, the
-    solve shrunk to 0.01): dead-beat on a rigid floor, a slow sink on foam that creeps (a mattress: 1 cm in
+    YIELD_NS_M / dt before any -, the press leading the fist by LEAD in the air to break the elbow's stiction
+    and by a seek step at most once borne, so it waits for the arm and never fights a floor (led by LEAD while
+    borne it pressed the robot off the lean, the solve shrunk to 0.01): dead-beat on a rigid floor, a slow sink on foam that creeps (a mattress: 1 cm in
     bore 0 N, 2-7 cm 30-50 N and crept 1-3 cm/s; pressed a fixed centimetre instead the fists bore nothing
     there and fought the rigid floor, and the floor scoot fell back). Either point is reached under the
     robot's pelvis's pitch as sensed, its spine's bend and its trunk's roll (each shoulder's
-    height, `reach`), its elbow FOLD_MARGIN straighter, no straighter than standing; told no share the
+    height, `reach`), its elbow FOLD_MARGIN straighter, no straighter than straight; told no share the
     latch lets go; a point off the seat (the sled gaits' anchors, LEAD) or pressed under it (the hitch's,
     READ) is never taken up, and a fist once borne is kept though the ask drifts a millimetre out of that band
     (gated each tick the latch flickered off mid-stage and the scenario was hauled up). Held at its joints
@@ -343,10 +343,10 @@ def kept(y, fr, palmar, posture, q, fists):
     stiff = known * felt / np.maximum(sink, 1e-6) + (1.0 - known) * YIELD_NS_M / dt
     rate = np.clip((0.5 * palmar * weight - felt) / np.maximum(YIELD_NS_M, stiff * dt), -SEEK_M_S, SEEK_M_S)
     press = on * np.maximum(np.minimum(np.stack([fists[4], fists[11]]) + rate * dt,
-                                       np.maximum(up - where, 0.0) + SEEK_M_S * dt), 0.0)
+                                       np.maximum(up - where, 0.0) + (1.0 - borne) * LEAD + SEEK_M_S * dt), 0.0)
     pu, pa = _turned(-pitch[0], up - (tall - high_at) - press, ahead - (along - at))
     shoulder, elbow = reach(np.stack([pu, pa]), spine, high)
-    elbow = np.maximum(elbow - FOLD_MARGIN, STAND_ELBOW)
+    elbow = np.maximum(elbow - FOLD_MARGIN, 0.0)
     out = posture.copy()
     out[IDX] = posture[IDX] + np.stack([on[0], on[0], on[1], on[1]]) * (np.stack([shoulder[0], elbow[0], shoulder[1], elbow[1]]) - posture[IDX])
     return out, np.stack([up[0], ahead[0], at[0], borne[0], press[0], touched[0], high_at[0],

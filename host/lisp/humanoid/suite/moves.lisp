@@ -130,20 +130,20 @@
 (defmove chair-mount []
   (let [;; the robot's elbows locked at their stop (deg); still under the robot's speed (m/s); a stroke again while
         ;; this short of the seat's middle (m), the strokes at most; a goal reached within tol deg
-        locked -5.0 still 0.01 near 0.05 strokes 6.0 tol 1e-6]
+        locked -5.0 still 0.01 near 0.03 strokes 6.0 tol 1e-6]
     (:constants (:still still :near near :strokes strokes :tol tol)
      :holds true
      ;; vault rows the robot's pelvis back over its fists; lift sets it down as its fists come up; reach brings them
      ;; under its shoulders and press sets them straight on the seat; open lifts hands clear and abducts hips; lap
      ;; rests both hands lightly on mid-thighs
-     :phases [(:name :vault :ends :middle :next :open :again :lift :counts true
+     :phases [(:name :vault :ends :middle :next :lift
                :goals (:shoulder [20.0 36.0] :elbow [locked 42.0] :spine [8.0 35.0]
                        :hip [-90.0 30.0] :knee [90.0 30.0]))
-              (:name :lift :ends :stilled :next :reach :goals (:elbow [60.0 120.0]))
+              (:name :lift :ends :stilled :next :open :again :reach :counts true :goals (:elbow [60.0 120.0]))
               (:name :reach :ends :reached :next :press :goals (:shoulder [0.0 60.0] :elbow [60.0 120.0]))
               (:name :press :ends :reached :next :vault :goals (:shoulder [0.0 30.0] :elbow [locked 60.0]))
               (:name :open :ends :reached :next :lap
-               :goals (:shoulder [-20.0 130.0] :elbow [95.0 120.0] :spine [0.0 35.0] :hip-yaw [12.0 80.0]
+               :goals (:shoulder [-8.0 130.0] :elbow [95.0 120.0] :spine [0.0 35.0] :hip-yaw [12.0 80.0]
                        :hip [-90.0 30.0] :knee [90.0 30.0]))
               (:name :lap :ends :stilled :next :done
                :goals (:shoulder [-8.0 50.0] :elbow [53.2 70.0] :hip-yaw [12.0 40.0] :spine [-4.0 35.0]))

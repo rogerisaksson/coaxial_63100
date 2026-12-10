@@ -92,7 +92,8 @@ def _envelope(p, at, modes, body):
             'mode_pelvis_turn': at['turn']}
     at['swung'] = seat['mode_arm_swing'] if seen else at.get('swung', 0.0)
     targets.update({m: v * seen / modes[m][0] for m, v in seat.items()} if seen or sat else {})
-    targets.update({'mode_arm_reach': -2.8, 'mode_arm_fold': 1.8} if reclines else {})
+    targets.update((_over_seat(at.get('trunk', 0.0), modes) if at.get('sought') else
+                    {'mode_arm_reach': -2.8, 'mode_arm_fold': 1.8}) if reclines else {})
     targets.update(dict.fromkeys(ARMS, 0.0) if sat and at.get('palmed') else {})
     targets.update({'mode_pitch_attitude': trunk / modes['mode_pitch_attitude'][0]} if 'axial-counterweight' in p else {})
     # held at the robot's rest's springs, as `_paced` paces it: on its stand's sagittal 300 its centre of mass
@@ -223,11 +224,20 @@ def _recline(p, then, at, modes, body):
     return [Phase('recline', what, ms, ms, targets, springs, None, None, weighs=weighs, slide=p.get('slide-speed-mps'))]
 
 
+def _over_seat(trunk, modes):
+    """The arm modes setting the robot's fists a fist's height over the seat (`_sought`)."""
+    deg = dict(figure.stand(), spine=math.degrees(trunk))
+    ahead = figure.frames(deg, (0.0, 0.0, 0.0), figure.IDENT)['left_upper_arm'][0][2] - 0.10
+    shoulder, elbow = seated.fisted(seated.ON + 2.0 * figure.FIST_R, ahead, trunk)
+    return {'mode_arm_reach': shoulder / modes['mode_arm_reach'][0],
+            'mode_arm_fold': (elbow - math.radians(deg['left_elbow'])) / modes['mode_arm_fold'][0]}
+
+
 def _sought(p, then, at, modes, body):
     """A seek onto an auxiliary manifold: the kernel's carpal seat boost (its `splice-auxiliary-manifold` on
     the robot's carpal heels) on a seat over its shins (`seated.POPLITEAL`), reached by its arm sweep's seek
-    (`drive-appendage-admittance`): its fists lifted a fist's height over it under its shoulders, set on it
-    pressed as its hips are (`impedance.PROP_ON`) at the kernel's seek (SEEK_M_S), told the weight law's share
+    (`drive-appendage-admittance`): its fists lifted a fist's height over it under its shoulders, sought onto it
+    (`seated.ON`, pressed by `seated.kept`) at the kernel's seek (SEEK_M_S), told the weight law's share
     as they come down - what bore the robot the rest as it was split -, held where they bear once each does
     (`ortho.PALMED`). On the lodge's 0.47 m chair both bore, 9.7 cm onto it, 1 mm off the robot's model: swung
     back from its descent's counterweight one met the seat's front face 3 cm under its top, and told nothing
@@ -257,7 +267,7 @@ def _sought(p, then, at, modes, body):
     on, over = seated.ON, 2.0 * figure.FIST_R
     reach = max(math.dist(figure.fist(dict(deg, left_shoulder=math.degrees(s)))[1:], (on + over, ahead))
                 for s in (at.get('swung', 0.0), -at.get('swung', 0.0)))
-    lift, down = 1e3 * reach / SEEK_M_S, 1e3 * (over + pressed) / SEEK_M_S
+    lift, down = 1e3 * reach / SEEK_M_S, 1e3 * over / SEEK_M_S
 
     def arms(up):
         shoulder, elbow = seated.fisted(up, ahead, trunk)
@@ -268,7 +278,7 @@ def _sought(p, then, at, modes, body):
     rest = {m: sprung(m, 1.0, 1.0, modes) for m in ARMS}
     held = {m: sprung(m, wrench.W_STILL / wrench.W_POSTURE, 1.0, modes) for m in ARMS}
     return [Phase('contact', 'carpal-reach', lift, lift, arms(on + over), rest, None, None),
-            Phase('contact', 'carpal-seek', down, down, arms(on - pressed), rest, None, None, weighs=pan),
+            Phase('contact', 'carpal-seek', down, down, arms(on), rest, None, None, weighs=pan),
             Phase('contact', p['patch-id'], 20, 20, {}, held, None, ('palmar',), weighs=pan)]
 
 

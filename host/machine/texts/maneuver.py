@@ -142,13 +142,17 @@ def _phases(name, seen=None, got=None):
           'behind': seen[1] if seen else standoff(name, given) + 0.5 * (figure.BALL + figure.HEEL),
           'aside': seen[2] if seen else 0.0, 'turn': seen[3] if seen else 0.0, 'deep': seen[4] if seen else None,
           'across': seen[5] if seen and len(seen) > 5 else None,
-          'reclines': any(op == 'stage-sequential-manifold' for op, _p, _t in g['_events'][first:])}
-    out, own, bound = [], [], []
+          'reclines': any(op == 'stage-sequential-manifold' for op, _p, _t in g['_events'][first:]),
+          'sought': any(op == 'seek-auxiliary-manifold' for op, _p, _t in g['_events'][first:])}
+    springs, out, own, bound = {m: modes[m][1] for m in modes}, [], [], []
     for k, (op, p, then) in enumerate(g['_events']):
         if op not in ACTS:
             raise MachineError('refused: %s, no phase of the robot\'s own for it' % op)
-        made = [_paced(_armed(_placed(_held(phase, p), p, modes), modes), modes)
-                for phase in ACTS[op](p, then, at, modes, body)]
+        made = []
+        for phase in ACTS[op](p, then, at, modes, body):
+            q = _paced(_armed(_placed(_held(phase, p), p, modes), modes), modes, springs)
+            springs.update({m: kd[0] for m, kd in q.springs.items()})
+            made.append(q)
         out, own = out + made, own + [k >= first] * len(made)
         bound += [_program(p, at) if i == 0 else None for i in range(len(made))]
     out = supported([p._replace(ms=GRAIN_MS) if k + 1 < len(out) and out[k + 1].waits and p.stage == 'descent' else p
@@ -191,13 +195,15 @@ def _armed(p, modes):
                                **p.springs})
 
 
-def _paced(p, modes):
+def _paced(p, modes, springs=None):
     """`p` no quicker than the springs follow its curve: its time stretched as far as brings the curve's
     bandwidth, the root of its greatest |S''| over its time (`curves.BENT`), under each of its targets'
-    natural frequency, the root of its mode's stiffness over its mass (`defrobot.read`). The suite's 350 ms
-    preload asked the robot's centre of mass 11.7 m/s^2 and its drives carried 0.20 of the ask: the seat let
-    it go 0.16 s in and a sole rose; at 575 ms it stood 6 times of 6."""
-    wn = min((math.sqrt(modes[m][1] / modes[m][3]) for m in p.targets), default=math.inf)
+    natural frequency, the root of its mode's active stiffness over its mass (`defrobot.read`). The suite's
+    350 ms preload asked the robot's centre of mass 11.7 m/s^2 and its drives carried 0.20 of the ask: the
+    seat let it go 0.16 s in and a sole rose; at 575 ms it stood 6 times of 6."""
+    cur = {m: modes[m][1] for m in modes} if springs is None else springs
+    ks = (0.5 * (cur[m] + p.springs[m][0]) if m in p.springs else cur[m] for m in p.targets)
+    wn = min((math.sqrt(k / modes[m][3]) for m, k in zip(p.targets, ks) if k > 0.0), default=math.inf)
     least = 1e3 * math.sqrt(curves.BENT[p.shape]) / wn
     return p._replace(ms=max(p.ms, least), blend=max(p.blend, least))
 
