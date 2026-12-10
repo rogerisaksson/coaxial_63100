@@ -88,10 +88,25 @@ def _box(name, nose, tail, half, bottom, top, material):
                              (K * half, 0.5 * (top - bottom), 0.5 * K * (nose - tail)), material))
 
 
+def heatsink_strip(board_r=BOARD_R, height=SINK_H, axis='y', material=None):
+    """Finned aluminium heatsink strip across the power stage (`tools/render/boards.py`: 70x25 mm on 100 mm disc)."""
+    mat = material if material is not None else paint(DARK)
+    hl, hw, hh = 0.70 * board_r, 0.25 * board_r, 0.5 * height
+    base_h, fin_n = 0.20 * height, 5
+    fin_hw = 0.34 * hw / fin_n
+    blocks = [shapes.box((0.0, hh - 0.5 * base_h, 0.24 * board_r), (hl, 0.5 * base_h, hw), mat)]
+    fin_h = height - base_h
+    fin_y = -hh + 0.5 * fin_h
+    for i in range(fin_n):
+        z = 0.24 * board_r - hw + fin_hw + (2.0 * (hw - fin_hw) * i / max(1, fin_n - 1))
+        blocks.append(shapes.box((0.0, fin_y, z), (hl, 0.5 * fin_h, fin_hw), mat))
+    return shapes.lain(shapes.joined(blocks), axis)
+
+
 def drive(x, y, z, length=MOTOR_L, sink=None):
-    """A drive's stack up y from `y` at (x, z): the heatsink, the 63100 board, the motor
-    `length` long, as [(name, mesh)] to suffix; `sink` its material."""
-    stack = ((SINK_H, lambda: shapes.drum(SINK_R, SINK_H, 'y', sink or paint(DARK)), 'sink'),
+    """A drive's stack up y from `y` at (x, z): the 17 g finned heatsink strip, the 63100 board,
+    the motor `length` long, as [(name, mesh)] to suffix; `sink` its material."""
+    stack = ((SINK_H, lambda: heatsink_strip(BOARD_R, SINK_H, 'y', sink), 'sink'),
              (BOARD_H, lambda: shapes.drum(BOARD_R, BOARD_H, 'y', paint(MASK)), 'board'),
              (length, lambda: shapes.drum(MOTOR_R, length, 'y', PLATE), 'can'))
     out, top = [], y

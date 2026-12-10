@@ -17,7 +17,7 @@ from coaxial.graphics.helicopter import force_arrows
 from coaxial.graphics.lit import CORE, PLATE, paint, project
 from coaxial.graphics.quadcopter import (BLADES_RAD_S, BOARD_H, BOARD_R, CARBON, CELLS,
                                          MASK, MOTOR_R, RIM_EVERY, RIM_INK, SHAFT_R, SINK_H,
-                                         SINK_R, Mesh, _at, pose_meshes, render_craft)
+                                         Mesh, _at, heatsink_strip, pose_meshes, render_craft)
 from machine.aircraft import ornithopter as orni_phys
 
 #: The camera: the eye's distance in reaches framed, and the reach the ornithopter fills, m -
@@ -69,7 +69,7 @@ def _drive(k, z, frame):
         return out
     stack = ((MOTOR_L, lambda: shapes.drum(MOTOR_R, MOTOR_L, 'z', PLATE), 'can'),
              (BOARD_H, lambda: shapes.drum(BOARD_R, BOARD_H, 'z', paint(MASK)), 'board'),
-             (SINK_H, lambda: shapes.drum(SINK_R, SINK_H, 'z', paint(CARBON)), 'sink'))
+             (SINK_H, lambda: heatsink_strip(BOARD_R, SINK_H, 'z', paint(CARBON)), 'sink'))
     back = z
     for h, mesh, name in stack:
         out.append((name + str(k), _at(mesh(), None, (0.0, MOTOR_Y, back - h / 2.0))))

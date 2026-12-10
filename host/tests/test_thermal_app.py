@@ -100,6 +100,15 @@ def test_each_application_sheds_as_its_reasons_say(report, lib):
                  < min(t[a]['board'] for a in ('still', 'enclosure', 'fan_sink')),
                  'PAO %.1f C, oil %.1f' % (t['immersion_pao']['board'],
                                           t['immersion_oil']['board']))
+    sink_hover = _steady('air_sink', HOVER_RPM)
+    sink_fast = _steady('air_sink', thermal_app.air_rpm('air_sink', HOVER_RPM, 18.0))
+    report.check('17 g finned strip (air_sink) cools leg patches and switches below bare airstream and drops with airspeed',
+                 t['air_sink']['patch_v'] < t['airstream']['patch_v'] - 10.0
+                 and sink_hover['driver_v'] < hover[1]['driver_v'] - 5.0
+                 and sink_fast['patch_v'] < sink_hover['patch_v'] - 2.0,
+                 'rest pat %.1f vs %.1f C; hover drv %.1f vs %.1f C; 18 m/s pat %.1f C' % (
+                     t['air_sink']['patch_v'], t['airstream']['patch_v'],
+                     sink_hover['driver_v'], hover[1]['driver_v'], sink_fast['patch_v']))
 
 
 def test_the_stand_in_is_mounted(report, lib):

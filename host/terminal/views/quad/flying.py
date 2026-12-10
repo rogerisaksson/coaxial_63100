@@ -71,10 +71,26 @@ def park(rotors):
         r.update(w=0.0, w_hat=0.0, iq=0.0, amps=0.0, ask=0.0, cut=True, spin_t=None)
 
 
+def board_airflow(rotor, through):
+    """Effective airflow across the 17 g board heatsink strip (m/s): flight airspeed plus rotor wash."""
+    from coaxial.model import thermal_app
+    rpm = abs(float(rotor.get('w') or 0.0)) * 60.0 / math.tau
+    wash = thermal_app.WASH_M_S_PER_KRPM[thermal_app.APPLICATIONS.index(qflight.APPLICATION)] * rpm / 1000.0
+    return math.hypot(max(0.0, float(through)), wash)
+
+
+def step_sink(rotor, amps, volts, dt, through, cooling, switching=True):
+    """Step a rotor board's 17 g finned aluminium heatsink strip in combined flight airspeed and wash."""
+    if 'cooling' not in rotor:
+        return
+    from machine.body import heat as mheat
+    mheat.step_board_cooling(
+        rotor['cooling'], amps, volts, dt, board_airflow(rotor, through), cooling, switching=switching)
+
+
 def parked(rotors, sky, flight, dt):
     """Hold the quad dead-off and stationary on the pad while advancing pack, weather, and thermal observers."""
     from machine.aircraft import quad
-    from machine.body import heat as mheat
     if any(not r['cut'] for r in rotors):
         park(rotors)
     cells, air = flight['cells'], flight.get('air')
@@ -84,9 +100,7 @@ def parked(rotors, sky, flight, dt):
         heat = r['rig'].board.thermal
         heat.airspeed(told, truth=through)
         heat.fast_forward(dt * heat.HASTE, live=True)
-        if 'cooling' in r:
-            mheat.step_board_cooling(
-                r['cooling'], 0.0, cells['volts'], dt * heat.HASTE, through, quad.COOLING, switching=False)
+        step_sink(r, 0.0, cells['volts'], dt * heat.HASTE, through, quad.COOLING, switching=False)
     if air is not None:
         weather.blown(air, dt)
 
@@ -95,7 +109,6 @@ def start_step(rotors, sky, flight, dt):
     """Advance sensorless open-loop align+ramp from 0 rpm in real-time `dt` increments without blocking."""
     from coaxial.control.motion import SETTLE_S
     from machine.aircraft import pull, quad
-    from machine.body import heat as mheat
     cells, air, watts = flight['cells'], flight.get('air'), 0.0
     for r in rotors:
         board = r['rig'].board
@@ -135,9 +148,7 @@ def start_step(rotors, sky, flight, dt):
         heat = r['rig'].board.thermal
         heat.airspeed(told, truth=through)
         heat.fast_forward(dt * heat.HASTE, live=True)
-        if 'cooling' in r:
-            mheat.step_board_cooling(
-                r['cooling'], r.get('amps') or 0.0, cells['volts'], dt * heat.HASTE, through, quad.COOLING)
+        step_sink(r, r.get('amps') or 0.0, cells['volts'], dt * heat.HASTE, through, quad.COOLING)
     if air is not None:
         weather.blown(air, dt)
 

@@ -76,10 +76,9 @@ CRASHED, CRASH_S = 'crashed', 4.0
 STRUCK = {'tree': 'into a tree', 'house': 'into a house', 'car': 'into a car',
           'mast': 'into the mast', 'floor': 'on the floor'}
 
-#: What a board is mounted in: its rotor's wash, 2.5 K/W off the laminate in a hover against
-#: the bench's 8.33 (thermal_app.c). On 8.33 the pack's 63 V had the gate stage at 0.65-0.72
-#: of its envelope in a hover and every board throttling by the corkscrew.
-APPLICATION = 'airstream'
+#: What a board is mounted in: its 17 g finned aluminium strip (`tools/render/boards.py`)
+#: in its rotor's wash and flight airstream (`thermal_app.c`).
+APPLICATION = 'air_sink'
 
 
 def arm(rig, clock=1, warm_s=100.0, room='bench', rotor_m=pull.ROTOR):
@@ -126,7 +125,9 @@ def arm(rig, clock=1, warm_s=100.0, room='bench', rotor_m=pull.ROTOR):
              'slot': drive._slot, 'buf': (ctypes.c_double * 5)()}
     spun(rotor)
     if warm_s:
+        from terminal.views.quad import flying
         board.thermal.fast_forward(warm_s, live=True)
+        flying.step_sink(rotor, 0.0, flightpack.open_volts(1.0), warm_s, 0.0, quad.COOLING)
     return rotor
 
 
@@ -318,14 +319,13 @@ def fallen(rotors, sky, flight, dt, cut=True):
                               load=rm.drag * rotor['w'] * abs(rotor['w']))
     flightpack.drawn(cells, watts, dt)
     told, through = weather.airspeeds(sky.state(False), air)
+    from terminal.views.quad import flying
     for rotor in rotors:
         heat = rotor['rig'].board.thermal
         heat.airspeed(told, truth=through)
         heat.fast_forward(dt * heat.HASTE, live=True)
-        if 'cooling' in rotor:
-            mheat.step_board_cooling(
-                rotor['cooling'], rotor.get('amps') or 0.0, cells['volts'], dt * heat.HASTE,
-                through, quad.COOLING, switching=not rotor.get('cut'))
+        flying.step_sink(rotor, rotor.get('amps') or 0.0, cells['volts'], dt * heat.HASTE,
+                         through, quad.COOLING, switching=not rotor.get('cut'))
     if air is not None:
         weather.blown(air, dt)
     if hasattr(sky, '_rotors'):
@@ -369,14 +369,12 @@ def _step_bus_and_heat(rotors, sky, flight, dt, cooling=quad.COOLING):
     flightpack.drawn(cells, watts, dt)
     flight['over'] += dt * float(max(rotor['amps'] for rotor in rotors) > pull.I_MAX)
     told, through = weather.airspeeds(sky.state(False), air)
+    from terminal.views.quad import flying
     for rotor in rotors:
         heat = rotor['rig'].board.thermal
         heat.airspeed(told, truth=through)
         heat.fast_forward(dt * heat.HASTE, live=True)
-        if 'cooling' in rotor:
-            mheat.step_board_cooling(
-                rotor['cooling'], rotor.get('amps') or 0.0, volts, dt * heat.HASTE, through,
-                cooling)
+        flying.step_sink(rotor, rotor.get('amps') or 0.0, volts, dt * heat.HASTE, through, cooling)
 
 
 def flown(rotors, sky, core, payload, flight, dt):

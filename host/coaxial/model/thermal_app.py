@@ -6,30 +6,37 @@ reason - until a test cycle runs in the application.
 import copy
 import math
 
-from coaxial.model.thermal import EDGE_MOUNT_FIRST
+from coaxial.model.thermal import EDGE_MOUNT_FIRST, PATCHES
 
 #: thermal_app_t, in order: still air (a bench), a rotor's wash (a drone's), a sealed finned
 #: aluminium housing, a fan's finned sink, a liquid's cold plate, PAO, transformer oil, a
-#: joint's holder on its motor or gearbox.
+#: joint's holder on its motor or gearbox, and a 17 g finned aluminium strip on the power stage
+#: in rotor wash and flight airstream (`tools/render/boards.py`).
 APPLICATIONS = ('still', 'airstream', 'enclosure', 'fan_sink', 'cold_plate', 'immersion_pao',
-                'immersion_oil', 'joint')
+                'immersion_oil', 'joint', 'air_sink')
 STILL = APPLICATIONS[0]
 
 #: Per application: the laminate's air path over the still air's and its forced gain per
 #: sqrt(krpm); a leg's switches into their patch, K/W, 0 the still air's; each leg's patch
 #: and the other rim patches onto the body, K/W, 0 open; the body's (the stator's) air path
 #: over the still air's, the J/K it gains and its forced gain; the bell's air path.
-LAMINATE_AIR = (1.0, 1.0, 3.0, 1.0, 1.0, 0.06, 0.08, 1.0)
-LAMINATE_FORCED = (0.3, 1.9, 0.0, 0.3, 0.3, 0.2, 0.2, 0.3)
-LEG_INTO = (0.0, 0.0, 4.0, 3.0, 2.0, 0.0, 0.0, 4.0)
-LEG_MOUNT = (0.0, 0.0, 2.0, 1.5, 1.0, 0.0, 0.0, 2.0)
-RIM_MOUNT = (0.0, 0.0, 20.0, 20.0, 20.0, 0.0, 0.0, 20.0)
-BODY_AIR = (1.0, 1.0, 0.6, 0.25, 0.03, 0.1, 0.12, 0.8)
-BODY_CAPACITY = (0.0, 0.0, 270.0, 180.0, 100.0, 0.0, 0.0, 250.0)
-BODY_FORCED = (0.5, 1.5, 0.0, 0.0, 0.0, 0.2, 0.2, 0.5)
-BELL_AIR = (1.0, 1.0, 1.0, 1.0, 1.0, 0.1, 0.12, 1.0)
+LAMINATE_AIR = (1.0, 1.0, 3.0, 1.0, 1.0, 0.06, 0.08, 1.0, 1.0)
+LAMINATE_FORCED = (0.3, 1.9, 0.0, 0.3, 0.3, 0.2, 0.2, 0.3, 1.9)
+LEG_INTO = (0.0, 0.0, 4.0, 3.0, 2.0, 0.0, 0.0, 4.0, 0.0)
+LEG_MOUNT = (0.0, 0.0, 2.0, 1.5, 1.0, 0.0, 0.0, 2.0, 0.0)
+RIM_MOUNT = (0.0, 0.0, 20.0, 20.0, 20.0, 0.0, 0.0, 20.0, 0.0)
+BODY_AIR = (1.0, 1.0, 0.6, 0.25, 0.03, 0.1, 0.12, 0.8, 1.0)
+BODY_CAPACITY = (0.0, 0.0, 270.0, 180.0, 100.0, 0.0, 0.0, 250.0, 0.0)
+BODY_FORCED = (0.5, 1.5, 0.0, 0.0, 0.0, 0.2, 0.2, 0.5, 1.5)
+BELL_AIR = (1.0, 1.0, 1.0, 1.0, 1.0, 0.1, 0.12, 1.0, 1.0)
 #: A rotor's wash over its speed, m/s per krpm, where the wash is the air; 0 where it is not.
-WASH_M_S_PER_KRPM = (0.0, 4.32, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+WASH_M_S_PER_KRPM = (0.0, 4.32, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 4.32)
+#: Power-stage 17 g finned aluminium strip (`boards.py`): air path multiplier, added J/K on
+#: patch_u/v/w, and aluminium base-bar K/W bridging edges 10..11 (U-V and V-W).
+LEG_PATCH_AIR = (1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.22)
+LEG_PATCH_CAP = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 17.0)
+LEG_BRIDGE = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 5.0)
+EDGE_LEG_BRIDGE_FIRST = 10
 
 #: The host's word on the airspeed holds this long, wall s (THERMAL_AIRSPEED_HOLD_MS), and
 #: goes to this at the most, m/s (THERMAL_AIRSPEED_MAX_MM_S).
@@ -60,6 +67,15 @@ def applied(cfg, app):
             out['edges'][leg] = LEG_INTO[k]
         out['edges'][EDGE_MOUNT_FIRST + leg] = LEG_MOUNT[k]
         out['edges'][EDGE_MOUNT_FIRST + 3 + leg] = RIM_MOUNT[k]
+    if LEG_PATCH_AIR[k] != 1.0 or LEG_PATCH_CAP[k] > 0.0:
+        leg_share = sum(out['area_share'][p] for p in PATCHES[:3])
+        for p in PATCHES[:3]:
+            out['to_ambient'][p] *= LEG_PATCH_AIR[k]
+            if LEG_PATCH_CAP[k] > 0.0 and leg_share > 0.0:
+                out['capacity'][p] += LEG_PATCH_CAP[k] * (out['area_share'][p] / leg_share)
+    if LEG_BRIDGE[k] > 0.0:
+        out['edges'][EDGE_LEG_BRIDGE_FIRST] = LEG_BRIDGE[k]
+        out['edges'][EDGE_LEG_BRIDGE_FIRST + 1] = LEG_BRIDGE[k]
     out['to_ambient']['stator'] *= BODY_AIR[k]
     out['capacity']['stator'] += BODY_CAPACITY[k]
     out['forced']['stator'] = BODY_FORCED[k]

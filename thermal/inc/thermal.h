@@ -51,10 +51,11 @@ typedef enum
 
 /** The first of the mount's six: the stator onto the rim patches U, V, W, left, bottom,
     right, open on a bench. */
-#define THERMAL_EDGE_WINDING_STATOR 22
-#define THERMAL_EDGE_STATOR_ROTOR   23
-#define THERMAL_EDGE_MOUNT_FIRST    24
-#define THERMAL_EDGE_MOUNTS         6
+#define THERMAL_EDGE_LEG_BRIDGE_FIRST 10
+#define THERMAL_EDGE_WINDING_STATOR   22
+#define THERMAL_EDGE_STATOR_ROTOR     23
+#define THERMAL_EDGE_MOUNT_FIRST      24
+#define THERMAL_EDGE_MOUNTS           6
 
 typedef struct
 {
@@ -315,6 +316,7 @@ typedef enum
   THERMAL_APP_IMMERSION_PAO,  /**< immersed in PAO */
   THERMAL_APP_IMMERSION_OIL,  /**< immersed in transformer oil */
   THERMAL_APP_JOINT,          /**< its legs on a holder on its motor or gearbox: a joint's */
+  THERMAL_APP_AIR_SINK,       /**< 17 g finned aluminium strip on power stage in rotor wash */
   THERMAL_APPS
 } thermal_app_t;
 

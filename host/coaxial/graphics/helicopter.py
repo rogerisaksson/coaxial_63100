@@ -18,7 +18,7 @@ from coaxial.graphics.callouts import line
 from coaxial.graphics.lit import CORE, PLATE, paint, project
 from coaxial.graphics.quadcopter import (ARROW_HEAD, ARROW_INK, ARROW_M_PER_N, BLADES_RAD_S,
                                          BOARD_H, BOARD_R, CARBON, CELLS, MASK, PROP, SHAFT_R,
-                                         SINK_H, SINK_R, SKIN, Mesh, _at, drive, pose_meshes,
+                                         SINK_H, SKIN, Mesh, _at, drive, heatsink_strip, pose_meshes,
                                          render_craft, swept_rings)
 from machine.aircraft import helicopter as heli_phys
 from machine.aircraft.helicopter import form
@@ -126,10 +126,10 @@ def _tail_drive():
     """The tail's stack out from the boom's side to its rotor: the sink, the 63100 board, the
     can."""
     x, out = -K * form.BOOM[3], []
-    for h, r, name, material in ((SINK_H, SINK_R, 'sink1', paint(CARBON)),
-                                 (BOARD_H, BOARD_R, 'board1', paint(MASK)),
-                                 (TAIL_MOTOR[1], TAIL_MOTOR[0], 'can1', PLATE)):
-        out.append((name, _at(shapes.drum(r, h, 'x', material), None, (x - h / 2.0, TAIL_AT[1], TAIL_AT[2]))))
+    for h, mesh, name in ((SINK_H, lambda: heatsink_strip(BOARD_R, SINK_H, 'x', paint(CARBON)), 'sink1'),
+                          (BOARD_H, lambda: shapes.drum(BOARD_R, BOARD_H, 'x', paint(MASK)), 'board1'),
+                          (TAIL_MOTOR[1], lambda: shapes.drum(TAIL_MOTOR[0], TAIL_MOTOR[1], 'x', PLATE), 'can1')):
+        out.append((name, _at(mesh(), None, (x - h / 2.0, TAIL_AT[1], TAIL_AT[2]))))
         x -= h
     return out
 
