@@ -2,6 +2,7 @@
 
     risen = vault.vaults(legs, v, shod, along, propped, pressed, axial_m, hips_by, low, high, reach, duck, heeled, striding, asked, kp, kd,
                          full, dt, hold)
+    vault = vault.vaulted(xi, c, flat, stood, om, asked)   # s: till its centre is a reach past a standing sole
 
 Arrays in, arrays out and no branch (tests/test_ortho.py); `machine.law.impedance` renders with it, the
 robot's heel's rise and the height it reaches for from `machine.law.rocker.heels`.
@@ -14,8 +15,8 @@ import numpy as np
 
 from machine import libm
 from machine.body.compile import G_M_S2 as G
-from machine.law.poise import TINY, clip
-from machine.law.stride import EDGE_RAD, UP
+from machine.law.poise import BIG, TINY, clip
+from machine.law.stride import ALONG, EDGE_RAD, REACH_M, UP
 
 
 def vaults(legs, v, shod, along, propped, pressed, axial_m, hips_by, low, high, reach, duck, heeled, striding, asked, kp, kd,
@@ -52,3 +53,20 @@ def vaults(legs, v, shod, along, propped, pressed, axial_m, hips_by, low, high, 
             + legs[1] * stretch) / np.maximum(legs[0][:, UP], low))
     held = kp * (reach + duck[0] * hips_by - high) + kd * (duck[1] * hips_by - hips_by * v[UP])
     return arc + striding * push * clip(heeled / EDGE_RAD, 0.0, 1.0) * (held - arc)
+
+
+def vaulted(xi, c, flat, stood, om, asked):
+    """How long till the robot's centre `c` is a leg's reach (REACH_M) past a sole that stands (`stood`),
+    along its way (2-d `flat`, the soles' places), s: its inverted pendulum's from where it is and where its
+    capture point `xi` is, told to stop - its rows asking no drive (`asked`), as its landings' cruise has it;
+    BIG while they ask one (its walk's own steps), with no sole standing or its capture point not past one.
+    A swing landed after that lands no further ahead of the robot than its reach while the sole it stood on
+    is further behind, its centre lower and its knee bent: told to stop as its walk sped up, as a swing
+    began over a sole set short (0.04 m ahead), the robot vaulted that sole 0.454 m behind in the swing's
+    0.42 s, landed 3.6 cm low on a knee bent 38 deg (8 a stop out of its walk's pace), stopped in 0.16 s
+    and fell back - 10 of 36 phases."""
+    way = np.copysign(1.0, xi[ALONG] - c[ALONG])
+    past, lead = way * (c[ALONG] - flat[:, ALONG]), way * (xi[ALONG] - flat[:, ALONG])
+    root = np.sqrt(np.maximum(REACH_M * REACH_M + (lead - past) * (lead - past) - past * past, 0.0))
+    due = libm.log(np.maximum((REACH_M + root) / np.maximum(lead, TINY), 1.0)) / om + BIG * (1.0 - stood)
+    return np.minimum(due[0], due[1]) + BIG * (np.abs(asked) > TINY)

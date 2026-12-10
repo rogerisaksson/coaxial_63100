@@ -4,7 +4,7 @@
     stepping, way, sweep, phi, on, off, u, flying, swung = stride.beat(drive, psi, sway, lateral, turns, was, need, lead, split, begun, stood, phi_w, thrown)
     start = stride.first(need, still, rate, was, beyond, loads, phi, phi_w)    # rad: a step begun at once
     split = stride.split(split, support, turns, dt, start)   # rad: each limb's own shift
-    hurry = stride.hurried(aside, om, u, swung, kp)                  # (2,), 1 unhurried
+    hurry = stride.hurried(aside, om, u, swung, kp, vault)           # (2,), 1 unhurried
     cruise = stride.cruises(way, drive, turns, going, phi_w)    # the speed its drive makes of its steps
     meet = stride.meets(xi, c, flat, cruise, om, turns, wide)       # where each sole lands (2, 2)
     clear = stride.clears(u, flying, swung, high, tip, tipping, tilt, late)     # (3, 2), over the floor
@@ -28,7 +28,7 @@ import numpy as np
 from machine import libm
 from machine.body import drives as _drives, gait
 from machine.body.figure import TOE_M
-from machine.law.poise import EARLY, HALF_M, TINY, clip
+from machine.law.poise import BIG, EARLY, HALF_M, TINY, clip
 
 SEA_ROLL = float(_drives.track('left_ankle_roll') > 0.0)
 
@@ -153,16 +153,18 @@ def first(need, still, rate, was, stood, drive, asked, lat, beyond, loads, phi, 
             + (1.0 - fresh) * side * ((1.0 * (LIMBS * lat > 0.0)) @ (turn - 2.0 * np.pi * np.round(turn / (2.0 * np.pi)))))
 
 
-def hurried(aside, om, u, rate, kp):
+def hurried(aside, om, u, rate, kp, vault=BIG):
     """How many times its rhythm's `rate` (1/s) each swing's share `u` goes: 1, or as fast as lands it before
     the robot's capture point - `aside` m across past the soles that stood, its own side of them, growing as
-    e^(omega t) - is a leg's reach (REACH_M) past them, in its spring's own time at the soonest (`kp`, 1/s^2:
-    `goes`). Along the robot's way its capture point runs past them every step of a walk, and hurried swings
-    from 10 s of its plain walk on; with no sole standing it read 1000 m, a swing slammed down 3 times its
-    pace and the robot fell. A limb's stance let go, a turn reversed landed its swing 0.54 s on and the robot
-    fell; its whole rhythm hurried for it turned its pelvis with it and spun it 1.9 rad."""
-    due = libm.log(np.maximum(REACH_M / np.maximum(aside, TINY), 1.0)) / om
+    e^(omega t) - is a leg's reach (REACH_M) past them, or before `vault` s (`vault.vaulted`), in its spring's own
+    time at the soonest (`kp`, 1/s^2: `goes`). Along the robot's way its capture point runs past them every
+    step of a walk, and hurried swings from 10 s of its plain walk on; with no sole standing it read 1000 m, a
+    swing slammed down 3 times its pace and the robot fell. A limb's stance let go, a turn reversed landed its
+    swing 0.54 s on and the robot fell; its whole rhythm hurried for it turned its pelvis with it and spun it
+    1.9 rad."""
+    due = np.minimum(libm.log(np.maximum(REACH_M / np.maximum(aside, TINY), 1.0)) / om, vault)
     return np.maximum(1.0, (1.0 - u) / (np.maximum(rate, TINY) * np.maximum(due, np.sqrt(6.0 / kp))))
+
 
 
 def cruises(way, drive, turns, going, phi_w):

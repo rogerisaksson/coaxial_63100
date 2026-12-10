@@ -87,14 +87,14 @@ def ask(out, y, fr, a):
         a[SWINGS], a[NEED], a[LEAD], a[SPLIT], begun, stood, phi_w, thrown, lat0)
     a[SWINGS], a[SPLIT] = off, stride.split(a[SPLIT], out[latent.HELD], turns, fr[DT], stride.first(a[NEED], still, out[latent.RATE], a[SWINGS], stood, sway[DRIVE], out[latent.ASKED][DRIVE], lat0, beyond, y[LOAD], phi, phi_w))
     kp, kd, swung = out[latent.KS] / fr[MASS], out[latent.DS] / fr[MASS], swung / (1.0 - begun)
-    # a swing goes ahead of its rhythm as far as lands it before the robot's capture point is a reach across
-    # past the soles that stood, its own side of them - along the way too while its rhythm is still, no stride
-    # pacing its steps: landed from the run's held leap its capture point ran on at 1.6 m/s, a swing at the
-    # still rhythm's pace took 0.40 s and the robot went over a sole's ball
+    # a swing goes ahead of its rhythm as far as lands it before the robot's capture point is a reach across past the
+    # soles that stood, its own side of them - along the way too while its rhythm is still, no stride pacing its steps:
+    # landed from the run's held leap its capture point ran on at 1.6 m/s, a swing at the still rhythm's pace took
+    # 0.40 s and the robot went over a sole's ball; told to stop, before it vaults a reach past one (`vault.vaulted`)
     aside = stood.max() * np.maximum(np.maximum(LIMBS * beyond[LEFT], 0.0), still * np.abs(beyond[ALONG]))
     # past a lone standing sole's own side no swing reaches: never in a plain walk
     a[OUTSIDE] = (stood * (stood.sum() < 1.5)) @ np.maximum(LIMBS * beyond[LEFT], 0.0)
-    hurry = 1.0 + flying * (stride.hurried(aside, om, u, swung, kp[FREE_BY][:2]) - 1.0)
+    hurry = 1.0 + flying * (stride.hurried(aside, om, u, swung, kp[FREE_BY][:2], vault.vaulted(xi, c, flat, stood, om, out[latent.ASKED][DRIVE])) - 1.0)
     a[LEAD] = on * (a[LEAD] + fr[DT] * swung * (hurry - 1.0))
     # a limb strides as far as the stride or its own swing has it
     limbs = np.maximum(stepping, off)
