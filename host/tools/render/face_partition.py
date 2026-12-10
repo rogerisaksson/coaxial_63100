@@ -89,7 +89,8 @@ def _surfaces():
 
 def _inputs():
     """The traced outlines (eye corners rounded; the mouth rimmed into its opening), the eye cups' mask every plate keeps
-    clear and the jaw frames' (grown by the mouth's rim) the mouth keeps clear, in the front picture."""
+    clear and the mask the mouth keeps clear, in the front picture: the jaw frames grown by its rim and all past
+    MOUTH_REACH_PX from robot_face_1's own display outline (the display never past robot_face_1's)."""
     from tools.render import face_contours as fcon, face_facets as ff, face_jaw as fj, face_ray as fr
     loops = {nm: np.asarray(ff.round_eye_loop(nm, fcon.traced_loop(nm)), float) for nm in PANELS if nm not in MIRROR}
     loops['MOUTH_LOOP'] = np.asarray(fj.rimmed_mouth_loop(fcon.traced_loop), float)
@@ -104,7 +105,9 @@ def _inputs():
         for t in uv.reshape(-1, 3, 2) * SS:
             dr.polygon([tuple(q) for q in t], fill=1)
         frames |= np.asarray(im, bool)
-    return loops, obst, np.asarray(nd.binary_dilation(frames, iterations=int(fj.MOUTH_RIM_PX * SS)), bool)
+    reach = _sdf(_raster(fcon.traced_loop('MOUTH_LOOP')))
+    past = 0.5 * (reach + reach[:, ::-1]) > fj.MOUTH_REACH_PX
+    return loops, obst, np.asarray(nd.binary_dilation(frames, iterations=int(fj.MOUTH_RIM_PX * SS)), bool) | past
 
 
 def _area2(p):
