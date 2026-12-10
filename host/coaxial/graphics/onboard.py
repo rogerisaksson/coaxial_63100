@@ -117,6 +117,9 @@ def _speed_streaks(eye, vel, m, cam, centre):
     return ys, xs, 0.06 + 0.52 * intensity
 
 
+#: Optical nose-camera OSD crosshair ink (subdued Nostromo lens cyan-ash, yields to scenery).
+OSD_INK = (78, 146, 156)
+OSD_MIX = 0.70
 #: Gimbal camera-shutter motion blur constants (nonlinear onset, exposure cap, slices, decay).
 BLUR_LIN_LO, BLUR_LIN_SPAN = 2.2, 9.5
 BLUR_ANG_LO, BLUR_ANG_SPAN = 0.55, 2.8
@@ -235,6 +238,27 @@ def _apply_gimbal_blur(dots, ink, ground, sharp_cells, all_ends, inks, palette, 
         ink[has_b] = ground[has_b] + (mean_rgb - ground[has_b]) * blend[:, None]
 
 
+def _apply_osd(dots, ink, ground, sharp_cells, roll: float):
+    """Paint open central optical crosshair and edge bank ticks strictly into unoccupied cells."""
+    h_px, w_px = HIGH * DOTS_Y, WIDE * DOTS_X
+    cx, cy = w_px // 2, h_px // 2
+    dy = max(-14, min(14, int(round(math.tan(max(-0.7, min(0.7, roll))) * 10.0))))
+    pts = (
+        (cx - 5, cy), (cx - 4, cy), (cx + 3, cy), (cx + 4, cy),
+        (cx, cy - 4), (cx, cy - 3), (cx, cy + 2), (cx, cy + 3),
+        (1, cy - dy), (2, cy - dy), (w_px - 3, cy + dy), (w_px - 2, cy + dy),
+    )
+    for px, py in pts:
+        if 0 <= px < w_px and 0 <= py < h_px:
+            r, c = py // DOTS_Y, px // DOTS_X
+            if not sharp_cells[r, c]:
+                dots[py, px] = True
+                g = ground[r, c]
+                ink[r, c] = (g[0] + (OSD_INK[0] - g[0]) * OSD_MIX,
+                             g[1] + (OSD_INK[1] - g[1]) * OSD_MIX,
+                             g[2] + (OSD_INK[2] - g[2]) * OSD_MIX)
+
+
 def picture(eye, aim, gate=None, line_: object = False, field=grounds, vel=None, clock=None):
     """The picture's body (`inset.dotted`) from the lens at `eye` looking as `aim` has it
     (`sight`): the ground's grid and what stands on `field`, with the course's gates where
@@ -277,4 +301,5 @@ def picture(eye, aim, gate=None, line_: object = False, field=grounds, vel=None,
     rows, cols = ys // DOTS_Y, xs // DOTS_X
     ink[rows, cols] = ground[rows, cols] + (
         palette[inks[which]] - ground[rows, cols]) * share[:, None]
+    _apply_osd(dots, ink, ground, sharp_cells, aim[2] if len(aim) > 2 else 0.0)
     return inset.dotted(dots, ink, ground)

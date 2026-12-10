@@ -32,7 +32,7 @@ from terminal.compiling import SPIN, SPIN_HZ
 from terminal import loader
 from terminal import readout
 from terminal import stand
-from terminal.ui import bindings, screen as _screen
+from terminal.ui import ahead, bindings, screen as _screen
 from terminal.ui.console import Keys
 from terminal.ui.marquee import Marquee
 from terminal.ui.rate import Corner, rate_of
@@ -56,6 +56,10 @@ LISTED = ENTRIES + (('Q', 'QUIT', 'leave the terminal'),)
 #: its control system compiles (`terminal.compiling`).
 MACHINES = tuple(getattr(page, 'COMPILED', None) for page in loader.pages())
 NEEDS = tuple(compiling.needs_of(page) for page in loader.pages())
+AHEADS = tuple(getattr(page, 'AHEAD', None) for page in loader.pages())
+#: Teletype sweep speed (chars/s) when stepping the front-page selection cursor.
+TELETYPE_CPS = 280.0
+_PICK_STATE = {'at': -1, 't': -10.0}
 
 
 def _compiling(at, now=None):
@@ -188,12 +192,26 @@ def masthead(port):
     return band_of('COAXIAL 63100', 'PORT: %s' % port, tag)
 
 
+def _engine_led(at: int, selected: bool):
+    """`(glyph, style)` status LED showing warm preloaded 3D `Ahead` workers on ready entries."""
+    pair = AHEADS[at] if at < len(AHEADS) else None
+    if pair is None:
+        return (' ', 'menu.pick' if selected else '')
+    if ahead.is_warm(pair):
+        return ('\u25cf', 'led.warm')
+    return ('\u25cb', 'menu.pick.dim' if selected else 'led.cold')
+
+
 def roster(picked):
     """The access list."""
     # Every row is one line, picked or not: a framed highlight changed the
     # list's height and the page jumped on each keypress.
     lines, wide = [Text('')], max(18, *(len(name) + 1 for _key, name, _what in LISTED))
     now = time.monotonic()
+    if _PICK_STATE['at'] == -1:
+        _PICK_STATE['at'], _PICK_STATE['t'] = picked, now - 1.0
+    elif _PICK_STATE['at'] != picked:
+        _PICK_STATE['at'], _PICK_STATE['t'] = picked, now
     pages = hud_pack()['pages'] or KANA
     for i, (key, name, what) in enumerate(LISTED):
         kana = hud_locale.pad_cells(pages[name][0], 12) if name in pages else ' ' * 12
@@ -204,11 +222,18 @@ def roster(picked):
                                 (key, 'greyed'), ('  ', ''),
                                 (name.ljust(wide), 'greyed'), (kana, 'greyed'), ('  COMPILING ' + busy, 'label'))
         elif i == picked:
-            row = Text.assemble((' > ', 'value'), (key, 'value'),
-                                ('  ', ''), (name.ljust(wide), 'value'),
-                                (kana, 'name'), ('  ' + what.upper(), 'label'))
+            led_g, led_s = _engine_led(i, True)
+            desc = what.upper()
+            age = max(0.0, now - _PICK_STATE['t'])
+            shown = min(len(desc), max(4, int(age * TELETYPE_CPS)))
+            tail = desc[:shown] + ('_' if shown < len(desc) else '')
+            caret = '\u25b8' if int(now * 3.0) % 2 == 0 else '\u25b9'
+            row = Text.assemble((' ' + caret, 'menu.pick'), (led_g, led_s), (' ', 'menu.pick'),
+                                (key, 'menu.pick'), ('  ', 'menu.pick'), (name.ljust(wide), 'menu.pick'),
+                                (kana, 'menu.pick.name'), ('  ' + tail + ' ', 'menu.pick.dim'))
         else:
-            row = Text.assemble('   ', (key, 'label'), ('  ', ''),
+            led_g, led_s = _engine_led(i, False)
+            row = Text.assemble('  ', (led_g, led_s), ' ', (key, 'label'), ('  ', ''),
                                 (name.ljust(wide), 'label'), (kana, 'frame.hud'),
                                 ('  ' + what.upper(), 'label'))
         # Cropped, never wrapped: on a narrow tty a wrapped row doubled the

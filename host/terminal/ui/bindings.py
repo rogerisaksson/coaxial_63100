@@ -17,8 +17,10 @@ from collections import Counter
 
 #: The terminal's: the instruments' column out - folded to a rail at first -; the page's keys
 #: asked up (?), how far up they are, when a key was last typed, when they were last drawn
-#: (`taskbar.helped`).
-UX = {'column': False, 'help': False, 'up': 0.0, 'keyed': 0.0, 'framed': 0.0}
+#: (`taskbar.helped`), and the last keycap flashed in the footer (`flash`).
+UX = {'column': False, 'help': False, 'up': 0.0, 'keyed': 0.0, 'framed': 0.0, 'flash': ('', -10.0)}
+#: Keycap aliases for footer tactile flash matching (`act_on`, `taskbar.footer`).
+_FLASH_NAMES = {'\x10': '^P', '\t': 'TAB', '\x1b': 'ESC', ' ': 'SPACE'}
 #: A key bound to HELD the page holds; PASS a mode hands a key on.
 HELD, PASS = None, 'pass'
 #: A key typed again within REPEAT_S of its act is its repeat (`once`).
@@ -47,9 +49,19 @@ def cased(letter, act):
     return {letter: act, letter.upper(): act}
 
 
-def _column(_state, _key, _now):
-    """Tab: the instruments' column hidden, or shown."""
+def _flash_name(key):
+    """Canonical footer keycap token for tactile press illumination."""
+    if key in _FLASH_NAMES:
+        return _FLASH_NAMES[key]
+    return key.upper() if isinstance(key, str) and len(key) <= 6 else ''
+
+
+def _column(_state, _key, now):
+    """Tab: the instruments' column hidden, or shown, with a crisp CRT sync lock-in."""
+    from terminal.ui import crt_fx
     UX['column'] = not UX['column']
+    UX['flash'] = ('TAB', now)
+    crt_fx.trigger_sync(now)
 
 
 def _helped(_state, _key, _now):
@@ -113,6 +125,7 @@ def act_on(pad, typed, state, now=None):
         if key == '\x10':
             from terminal.ui import phosphor
             phosphor.cycle_profile()
+            UX['flash'] = ('^P', now)
             continue
         if key == '\t' and key in pad['keys']:
             _column(state, key, now)
@@ -130,6 +143,7 @@ def act_on(pad, typed, state, now=None):
         if act is None:
             rest.append(key)
             continue
+        UX['flash'] = (_flash_name(key), now)
         leaving = leaving or act(state, key, now)
     if held and pad['hold'] is not None:
         pad['hold'](state, held, now)

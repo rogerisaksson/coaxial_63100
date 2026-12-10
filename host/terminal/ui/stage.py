@@ -59,11 +59,19 @@ THEME = Theme({
     'name':       'bold color(44)',                # what things are called
     'label':      'color(66)',                     # the street
     'value':      'color(214)',                    # the light source
+    'value.flash': 'bold color(229)',              # transient phosphor pulse on discrete state shift
     'frame':      'color(23)',                     # the viewport's edge
     'frame.hud':  'color(66)',                     # an instrument's edge
     'rate':       '#2c5258',                       # the frame rate, in the background
+    'rate.warn':  'color(214)',                    # frame budget warning tint
     'keys':       'color(242) on grey15',
     'keys.key':   'bold color(44) on grey15',
+    'keys.lit':   'bold color(214) on color(23)',  # illuminated tactile console switch
+    'menu.pick':  'bold color(214) on #0d2329',    # illuminated front-page active row
+    'menu.pick.name': 'bold color(51) on #0d2329',
+    'menu.pick.dim':  'color(109) on #0d2329',
+    'led.warm':   'color(43)',                     # pre-warmed Ahead engine status LED
+    'led.cold':   'color(239)',                    # cold / unstarted engine LED
     'chip.live':  'black on green3',
     'chip.sim':   'black on yellow3',
     'chip.emu':   'black on #3cafb9',
@@ -186,47 +194,58 @@ def strip(court):
 
 @contextmanager
 def boot(label, console=None):
-    """A brisk amber progress strip over whatever the block actually does (`strip`)."""
-
-
+    """A brisk MU/TH/UR Braille progress capsule over whatever the block actually does."""
     court = console or stage()
     if not court.is_terminal:
         yield lambda *args: None
         return
 
-    bar = strip(court)
-    task = bar.add_task(label, total=100)
+    from terminal.warmup import boot_panel
+    began = time.monotonic()
+    state = {'share': 0.0, 'label': label, 'ceiling': 0.90, 'closed': False}
+    lock = threading.Lock()
     stop = threading.Event()
-    closed = []
-    ceiling = [90.0]
+    live_bar = Live(boot_panel(label, 0.0, 0.0, began, court.size.width),
+                    console=court, screen=False, auto_refresh=False, transient=True)
+
+    def _paint():
+        now = time.monotonic()
+        with lock:
+            sh, txt = state['share'], state['label']
+        live_bar.update(boot_panel(txt, sh, now - began, now, court.size.width), refresh=True)
 
     def creep():
         while not stop.is_set():
-            if bar.tasks[0].completed < ceiling[0]:
-                bar.update(task, advance=1.5)
-            time.sleep(0.03)
+            with lock:
+                if state['share'] < state['ceiling']:
+                    state['share'] = min(state['ceiling'], state['share'] + 0.015)
+            _paint()
+            stop.wait(0.04)
 
     def finish():
-        """The bar to the end and gone - once."""
-        if closed:
-            return
-        closed.append(True)
+        """Run the capsule to 100% and dismiss cleanly once."""
+        with lock:
+            if state['closed']:
+                return
+            state['closed'] = True
+            state['share'] = 1.0
         stop.set()
         walker.join(timeout=0.5)
-        bar.update(task, completed=100)
+        _paint()
         time.sleep(0.06)
-        bar.stop()
+        live_bar.stop()
 
     def step(share=None, text=None):
         if share is None:
             finish()
             return
-        done = max(bar.tasks[0].completed, 100.0 * share)
-        ceiling[0] = min(95.0, 100.0 * share + 8.0)
-        bar.update(task, completed=done,
-                   description=text if text else bar.tasks[0].description)
+        with lock:
+            state['share'] = max(state['share'], min(1.0, float(share)))
+            state['ceiling'] = min(0.95, float(share) + 0.08)
+            if text:
+                state['label'] = text
 
-    bar.start()
+    live_bar.start()
     walker = threading.Thread(target=creep, daemon=True)
     walker.start()
     try:
@@ -349,19 +368,46 @@ def band(*cells):
     return bar
 
 
+#: Transient phosphor flash hold (s) and bounded cache cap for discrete HUD status shifts.
+HUD_FLASH_S, MAX_HUD_KEYS = 0.20, 64
+_HUD_PREV: dict = {}
+
+
+def _hud_flashed(key: tuple, plain: str, orig_style, now: float) -> bool:
+    """True for `HUD_FLASH_S` after a discrete HUD status/alarm field transitions."""
+    is_status = (orig_style == 'alarm') or (bool(plain) and plain.isupper() and len(plain) <= 22
+                                            and '.' not in plain and ',' not in plain)
+    if not is_status:
+        return False
+    prev = _HUD_PREV.get(key)
+    if prev is None:
+        if len(_HUD_PREV) >= MAX_HUD_KEYS:
+            _HUD_PREV.pop(next(iter(_HUD_PREV)))
+        _HUD_PREV[key] = (plain, -10.0)
+        return False
+    was_txt, flash_t = prev
+    if plain != was_txt:
+        _HUD_PREV[key] = (plain, now)
+        return True
+    return 0.0 <= now - flash_t <= HUD_FLASH_S
+
+
 def hud(title, rows):
     """One instrument: labels recede, values glow, rounded frame. Lines of one Text, not a
     grid: seven grids measured their columns every frame, a third of the rotor page's.
     """
     width = max((len(str(row[0])) for row in rows if isinstance(row, tuple)), default=0)
     body = Text(no_wrap=True, overflow='ellipsis')
+    t_now = time.monotonic()
     for i, row in enumerate(rows):
         if i:
             body.append('\n')
         if isinstance(row, tuple):
-            body.append('%*s ' % (width, row[0]), style='label')
+            lbl = str(row[0])
+            body.append('%*s ' % (width, lbl), style='label')
             value = row[1]
         else:
+            lbl = ''
             # No labels, no column for them: a full row of 36 was 37 with its blank, and
             # TUBES' last tube an ellipsis.
             body.append(' ' * (width + 1 if width else 0))
@@ -369,7 +415,11 @@ def hud(title, rows):
         if not isinstance(value, Text):
             value = Text.from_ansi(str(value)) if isinstance(row, str) else Text(str(value))
         value = value.copy()
-        value.style = value.style or 'value'
+        orig_style = value.style
+        if lbl and _hud_flashed((title, lbl), value.plain.strip(), orig_style, t_now) and orig_style != 'alarm':
+            value.style = 'value.flash'
+        else:
+            value.style = orig_style or 'value'
         body.append_text(value)
     return Panel(body, title=Text(title, style='name'), title_align='left',
                  box=box.ROUNDED, border_style='frame.hud',
@@ -399,14 +449,15 @@ def frame_of(console, origin, title, art, boxes, keys, art_title=None,
     pad (`bindings.page`): its bar, its help over it on ? (`help_panel`); `under` the drawing
     a hud, `under_rows` of it shown where it slides (`taskbar.slid`), else all; `dressed` False
     for a drawing with a HUD of its own."""
-    keys, help = bar_of(keys, time.monotonic() if now is None else now)
+    t_now = time.monotonic() if now is None else now
+    keys, help = bar_of(keys, t_now)
     panel, rows = help_panel(*help, width=console.width) if help else (None, 0)
     shown = bindings.UX['column']
     if not _fills(console):
         return Group(header(title, origin, gauges, now=now),
                      viewport(art_title or title, art, now=now),
                      *([under] if under is not None else []),
-                     *(boxes if shown else ()), *([panel] if panel is not None else []), footer(keys))
+                     *(boxes if shown else ()), *([panel] if panel is not None else []), footer(keys, now=t_now))
 
     # The column is paged here, for every view at once; the key bar says so
     # only while there is something to scroll to.
@@ -433,7 +484,7 @@ def frame_of(console, origin, title, art, boxes, keys, art_title=None,
     whole['hud'].size = hud_w
     hdr = header(title, origin, gauges, now=now)
     whole['header'].update(hdr)
-    bar = footer(keys, console.width if wrap else 0)
+    bar = footer(keys, console.width if wrap else 0, now=t_now)
     ftr = Group(panel, bar) if panel is not None else bar
     ftr_h = bar.row_count + rows
     whole['footer'].update(ftr)

@@ -24,31 +24,54 @@ from terminal.ui.scroll import HUD_WIDTH
 
 #: The terminal's own pairs on every bar (`bindings.SHARED`): at its right end, never cut.
 TERMINAL_PAIRS = frozenset(pair for row in bindings.SHARED for pair in row[3])
+#: Tactile footer keycap illumination hold (s) and CRT tube shortcut displayed in `?` help.
+KEY_FLASH_S = 0.22
+TUBE_HELP = ('^P', 'CRT phosphor tube (SPN/P39/P3)')
 
 
-def _paired(key, what):
-    """KEY: WHAT on the bar's strip."""
-    pair = Text(style='keys')
+def _lit_key(now=None):
+    """Active flashed keycap token within `KEY_FLASH_S` of the last bound press, or `''`."""
+    flash_k, flash_t = bindings.UX.get('flash', ('', -10.0))
+    if not flash_k:
+        return ''
+    t = time.monotonic() if now is None else float(now)
+    return flash_k if 0.0 <= t - flash_t <= KEY_FLASH_S else ''
+
+
+def _key_matches(label, flash_k):
+    if not flash_k or not label:
+        return False
+    up = str(label).upper()
+    return up == flash_k or flash_k in up.replace(' ', '/').split('/')
+
+
+def _paired(key, what, lit=False):
+    """KEY: WHAT on the bar's strip, illuminated in amber while `lit`."""
+    base = 'keys.lit' if lit else 'keys'
+    pair = Text(style=base)
     if key:
-        pair.append(key, style='keys.key')
-        pair.append(': ', style='keys')
+        pair.append(key, style='keys.lit' if lit else 'keys.key')
+        pair.append(': ', style=base)
     if isinstance(what, Text):
         pair.append_text(what)
     else:
-        pair.append(what, style='keys')
+        pair.append(what, style=base)
     return pair
 
 
-def footer(pairs, width=0):
+def footer(pairs, width=0, now=None):
     """The key bar: KEY: WHAT pairs on a reversed strip, terminal style - the page's from the left,
     broken between pairs onto a second row where `width` cells hold them not on one, cut where
     they meet the terminal's own (TERMINAL_PAIRS) at its right end."""
+    lit_k = _lit_key(now)
     theirs = [p for p in pairs if isinstance(p[1], str) and p in TERMINAL_PAIRS]
-    right = Text('   ', style='keys') + Text('  |  ', style='keys').join(_paired(*p) for p in theirs)
+    right = Text('   ', style='keys') + Text('  |  ', style='keys').join(
+        _paired(*p, lit=_key_matches(p[0], lit_k)) for p in theirs)
     right.append('  ', style='keys')
     room = max(1, width - right.cell_len) if width else 0
     rows = [Text('  ', style='keys')]
-    for i, pair in enumerate(_paired(*p) for p in pairs if p not in theirs):
+    for i, p in enumerate(p for p in pairs if p not in theirs):
+        pair = _paired(*p, lit=_key_matches(p[0], lit_k))
         if i and room and len(rows) < 2 and rows[-1].cell_len + 5 + pair.cell_len > room:
             rows.append(Text('  ', style='keys'))
         elif i:
@@ -168,27 +191,40 @@ def rail():
     return _RAIL
 
 
+def _with_tube_help(groups):
+    """Display copy of help `groups` adding the universal `^P` CRT tube shortcut to TERMINAL."""
+    out = []
+    for title, pairs in groups:
+        if title == 'TERMINAL' and not any(k == '^P' for k, _w in pairs):
+            out.append((title, tuple(pairs) + (TUBE_HELP,)))
+        else:
+            out.append((title, pairs))
+    return tuple(out)
+
+
 def help_rows(groups, up):
     """How many rows of the help are up: `up` of a title row and its longest group's."""
-    return round(up * (1 + max(len(pairs) for _title, pairs in groups)))
+    shown = _with_tube_help(groups)
+    return round(up * (1 + max(len(pairs) for _title, pairs in shown)))
 
 
 def help_panel(groups, up, width=150):
     """(the help's top `up` of its rows on the bar's strip, how many rows): `groups` ((title,
     ((key, what), ..)), ..) in equal columns across `width`, a title over each, nothing
     wrapped - None and 0 with nothing up."""
-    rows = help_rows(groups, up)
+    shown = _with_tube_help(groups)
+    rows = help_rows(shown, up)
     if rows <= 0:
         return None, 0
-    column = max(12, (width - 2) // len(groups))
-    columns = [column] * (len(groups) - 1) + [max(column, width - 2 - column * (len(groups) - 1))]
+    column = max(12, (width - 2) // len(shown))
+    columns = [column] * (len(shown) - 1) + [max(column, width - 2 - column * (len(shown) - 1))]
     grid = Table.grid(padding=0)
     grid.add_column(width=2)
     for wide in columns:
         grid.add_column(width=wide)
     for r in range(rows):
         cells = [Text('  ', style='keys')]
-        for (title, pairs), wide in zip(groups, columns):
+        for (title, pairs), wide in zip(shown, columns):
             keys = max(len(key) for key, _what in pairs) + 1
             cell = Text(style='keys', no_wrap=True, overflow='ellipsis')
             if r == 0:

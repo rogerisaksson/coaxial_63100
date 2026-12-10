@@ -24,6 +24,7 @@ from rich.style import Style
 from coaxial.graphics.approach import AMBER, DATA, RED
 from machine.rig import hud_locale
 from terminal.ui import chrome_row, crt_fx, phosphor
+from terminal.ui.rate import rate_of
 
 #: Active page HUD lettering (`{title: (name, status_tag, subtag)}`) and lock label from OS locale.
 KANA = hud_locale.pack()['pages']
@@ -102,7 +103,8 @@ class Chrome:
         wide = cell_len(self.corner)
         if lines and 0 < wide < options.max_width:
             cut = list(Segment.divide(lines[0], [wide, options.max_width]))
-            lines[0] = [Segment(self.corner, console.get_style('rate'))] + (cut[1] if len(cut) > 1 else [])
+            lines[0] = [Segment(self.corner, console.get_style(rate_of(console).style_name()))] + (
+                cut[1] if len(cut) > 1 else [])
         for line in lines:
             yield from line
             yield newline
@@ -234,9 +236,9 @@ def _compose_fast(console, options, fast, now=None):
         _dress(v_rows, page, True, t_now)
     wide = cell_len(corner) if corner else 0
     if v_rows and 0 < wide < in_w:
-        r_sty = console.get_style('rate')
+        r_sty = console.get_style(rate_of(console).style_name())
         r0 = v_rows[0]
-        if r0.single and corner.isascii():
+        if r0.single and all(ord(ch) < 128 or 0x2800 <= ord(ch) <= 0x28FF for ch in corner):
             for ci, ch in enumerate(corner):
                 r0.put[ci] = (ch, r_sty)
         else:

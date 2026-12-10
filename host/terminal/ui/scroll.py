@@ -33,6 +33,8 @@ BOX_BORDER = 2
 #: The scroll affordances. Triangles rather than dots: they are not part
 #: of the picture, they are something to click.
 UP, DOWN = chr(0x25B4), chr(0x25BE)
+#: Page-window position pips (visible box vs off-screen box) and max pip count before compacting.
+PIP_ON, PIP_OFF, MAX_PIPS = chr(0x25AA), chr(0x25AB), 12
 
 #: Cells of drag per box scrolled. About a box's own height, so the
 #: column moves at the hand's speed rather than flying.
@@ -66,6 +68,15 @@ def _height_of(box):
     return 1
 
 
+def _pips(at: int, seen: int, total: int) -> str:
+    """Compact visual window indicator (`▪` visible, `▫` off-screen) for the side HUD column."""
+    if total <= 0:
+        return ''
+    if total <= MAX_PIPS:
+        return ''.join(PIP_ON if at <= i < seen else PIP_OFF for i in range(total))
+    return '%d-%d/%d' % (at + 1, seen, total)
+
+
 def paged(console, boxes):
     """The instrument column, windowed, with an arrow where it continues."""
     state = scroll_state(console)
@@ -94,11 +105,12 @@ def paged(console, boxes):
         taken += heights[at]
         at += 1
     state['pages'] = (state['at'], at, len(boxes))
+    pips = _pips(state['at'], at, len(boxes))
     if state['at']:
-        out.insert(0, Text(' %s  %s above' % (UP, state['at']),
+        out.insert(0, Text(' %s  %s above  %s' % (UP, state['at'], pips),
                            style='keys'))
     if at < len(boxes):
-        out.append(Text(' %s  %d more' % (DOWN, len(boxes) - at),
+        out.append(Text(' %s  %d more  %s' % (DOWN, len(boxes) - at, pips),
                         style='keys'))
     return out
 

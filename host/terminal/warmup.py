@@ -120,6 +120,23 @@ def remaining_text(share: float) -> str:
     return '%d%% REMAINING' % max(0, min(100, int(round(100.0 * (1.0 - clamped)))))
 
 
+def boot_panel(label: str, share: float, elapsed_s: float, now: float, width: int = 58):
+    """Compact MU/TH/UR Braille progress capsule for `stage.boot` page transitions."""
+    from terminal.ui import phosphor
+    cells = max(20, min(42, width - 16))
+    spin = SPIN[int(now * SPIN_HZ) % len(SPIN)]
+    mins, secs = divmod(max(0, int(elapsed_s)), 60)
+    pct = max(0, min(100, int(round(max(0.0, min(1.0, share)) * 100.0))))
+    head = Text.assemble(
+        (spin + ' ', 'value'), ('[%s]' % str(label).upper(), 'name'),
+        ('   %3d%%   %d:%02d' % (pct, mins, secs), 'label'),
+    )
+    body = Group(head, braille_bar(share, cells))
+    return Panel(body, title=Text(' %s :: BUS INIT ' % phosphor.TICKER_ID, style='label'),
+                 title_align='left', box=box.ROUNDED, border_style='frame',
+                 padding=(0, 1), expand=False)
+
+
 def compose(port: str, share: float, label: str, detail: str, elapsed: float, size=None) -> Layout:
     """Full-screen layout centering the Braille progress panel inside the CRT Chrome HUD."""
     width = size.width if size else 120

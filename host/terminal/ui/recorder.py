@@ -11,6 +11,7 @@
 """
 import contextlib
 import csv
+import math
 import os
 import signal
 import sys
@@ -25,6 +26,9 @@ RECORDINGS = introspect.RECORDINGS
 #: The counter's wheel: a cell on per row written; its inks in a drawing.
 SPIN = '\u280b\u2819\u2839\u2838\u283c\u2834\u2826\u2827\u2807\u280f'
 INK, GROUND = (255, 96, 96), (10, 22, 35)
+#: Analog tape-deck `●` REC diode pulse rate (Hz) and low/high crimson RGB envelope.
+DIODE_HZ = 1.0
+DIODE_LO, DIODE_HI = (142, 34, 38), (255, 72, 72)
 #: The console's events that end a page with no `finally` of its own (Windows' SetConsoleCtrlHandler): its window
 #: closed, its user logged off, the machine shut down - CTRL_CLOSE_EVENT, CTRL_LOGOFF_EVENT, CTRL_SHUTDOWN_EVENT.
 CLOSED = (2, 5, 6)
@@ -107,13 +111,17 @@ def badge(rec):
     return '\u25cf REC %s %s' % (SPIN[n % len(SPIN)], format(n, ',').replace(',', ' '))
 
 
-def corner(rec, width):
+def corner(rec, width, now=None):
     """The badge as a drawing's inset cells {(row, column): (code, ink)}, top right; none with no
-    recording or under 24 columns."""
+    recording or under 24 columns. Pulses the `●` diode smoothly at `DIODE_HZ`."""
     if rec is None or width < 24:
         return {}
-    text, ink = ' %s ' % badge(rec), packed(INK, GROUND)
-    return {(0, width - len(text) + i): (ord(ch), ink) for i, ch in enumerate(text)}
+    t = time.monotonic() if now is None else float(now)
+    k = 0.5 + 0.5 * math.sin(math.tau * DIODE_HZ * t)
+    diode = tuple(int(lo + (hi - lo) * k) for lo, hi in zip(DIODE_LO, DIODE_HI))
+    text, ink, d_ink = ' %s ' % badge(rec), packed(INK, GROUND), packed(diode, GROUND)
+    return {(0, width - len(text) + i): (ord(ch), d_ink if ch == '\u25cf' else ink)
+            for i, ch in enumerate(text)}
 
 
 def saved(rec, folder=None):

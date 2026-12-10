@@ -258,6 +258,15 @@ def take(module, function):
     return Ahead(module, function)
 
 
+def is_warm(pair) -> bool:
+    """True if `(module, function)` has a live kept background renderer ready to serve."""
+    if not pair:
+        return False
+    with _KEPT_LOCK:
+        kept = _KEPT.get(pair)
+    return bool(kept is not None and kept.alive() and kept.up())
+
+
 def let_go():
     """Every kept drawing closed: the terminal on its way out."""
     let_go_except(None)
