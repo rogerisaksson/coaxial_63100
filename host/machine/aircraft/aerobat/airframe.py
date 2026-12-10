@@ -12,14 +12,19 @@ with open(LISP_PATH, encoding='utf-8') as _f:
 
 AERO, DYNAMICS, KINEMATICS = MANIFEST['aerodynamics'], MANIFEST['dynamics'], MANIFEST['kinematics']
 STREAMS, STUNTS = MANIFEST['streams'], MANIFEST['stunts']
-#: The card: the routine's, its opening off the runway, its circuit and its final laid lines
-#: (`airfield.opening`, `circuit`, `approach`).
+#: The card: the routine's, its opening off the runway, its full-runway torque-roll, its circuit
+#: and its final laid lines (`airfield.opening`, `torque_roll`, `circuit`, `approach`).
 _ROUTINE, COOLING = MANIFEST['routines']['aerobat_3d'], DYNAMICS['cooling']
 _LIFT, _LAND = ([stage[0] for stage in _ROUTINE].index(name) for name in ('lift', 'land'))
+_PROP_HANG_ROW = dict(STUNTS['hover'], x=airfield.PROP_HANG_AT[0], z=airfield.PROP_HANG_AT[1], wing=0.0)
+_MID = tuple(
+    ('prop-hang', _PROP_HANG_ROW, s[2], s[3], s[4]) if s[0] == 'prop-hang'
+    else ('torque-roll', airfield.torque_roll, 0.0, 0.0, 'rolled') if s[0] == 'torque-roll'
+    else s for s in _ROUTINE[_LIFT + 1:_LAND])
 CARD = (_ROUTINE[:_LIFT + 1] + (('knife pass', airfield.opening, 0.0, 0.0, 'knifed'),
                                 ('rolling harrier', airfield.rolling_harrier, 0.0, 0.0, 'passed'))
-        + _ROUTINE[_LIFT + 1:_LAND] + (('circuit', airfield.circuit, 0.0, 0.0, 'circled'),
-                                       ('final', airfield.approach, 0.0, 0.0, 'flared'))
+        + _MID + (('circuit', airfield.circuit, 0.0, 0.0, 'circled'),
+                  ('final', airfield.approach, 0.0, 0.0, 'flared'))
         + _ROUTINE[_LAND:])
 _AS, _AF, _DL = AERO['aero_surfaces'], AERO['airframe'], AERO['drive_load']
 _RB, _GOV, _IMP, _OBS = (

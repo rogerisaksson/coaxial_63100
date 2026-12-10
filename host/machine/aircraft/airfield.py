@@ -17,7 +17,7 @@ import math
 
 from machine import libm
 from machine.aircraft import aerolisp, compile as aircraft_compile, grounds, text
-from machine.aircraft.aerobatics import DOWN, HOVER, PRESSED
+from machine.aircraft.aerobatics import DOWN, HOVER, PRESSED, ease
 
 _AB_TRACK = aircraft_compile.part('aerobat')
 _TRACK_WN, _TRACK_ZETA = _AB_TRACK['track_wn'], _AB_TRACK['track_zeta']
@@ -128,12 +128,21 @@ def _ramp(x):
 #: turned off the lift at 13 m/s on 8 m the aerobat bled to 3.6; the 1.4 m wing ran wide of 9 m
 #: turns. The aerobat's tip 4 cm over the runway on its side: at 0.45 m it struck.
 LIFT_M, RUN_M, OPENING_M, OPEN_M_S = 20.0, 12.0, 11.0, 18.0
-PASS_M, PASS_M_S, KNIFE_M, DESCENT_M, PULL_M = 74.0, KNIFE_PASS['speed'], KNIFE_PASS['height'], 12.0, 15.0
+PASS_M, PASS_M_S, KNIFE_M, DESCENT_M, PULL_M = 106.0, KNIFE_PASS['speed'], KNIFE_PASS['height'], 12.0, 15.0
 HARRIER_M, HARRIER_H, HARRIER_M_S, HARRIER_ROLL = (
     38.0, ROLLING_HARRIER['height'], ROLLING_HARRIER['speed'], ROLLING_HARRIER['roll'])
 RUN_IN_M = 54.0
 #: Gusty, the opening's pass higher by the law's gusts times GUST_S, m (`aerobat.law.GUST_S`).
 GUST_S = 0.6
+#: Full-runway torque-roll walk from near to far threshold (`RUNWAY_ALONG`): flat-top cosine-ramped
+#: trapezoid kept inside hover-spin LQR (`wing = 0.0`, tail fin pinned along the centreline).
+TR_WALK_M_S, TR_SPIN_S, TR_ACC_S, TR_HOLD_S, TR_SETTLE_S = 2.2, 1.0, 3.0, 1.5, 0.3
+_TR_DIST = RUNWAY_ALONG[1] - RUNWAY_ALONG[0]
+_TR_CRUISE_S = max(0.0, _TR_DIST / TR_WALK_M_S - TR_ACC_S)
+_TR_MOVE_S = _TR_CRUISE_S + 2.0 * TR_ACC_S
+_TR_TOTAL_S = TR_SPIN_S + _TR_MOVE_S + TR_HOLD_S
+PROP_HANG_AT = placed(RUNWAY_ALONG[0], 0.0)
+_TR_ROW = dict(_STUNTS['torque_roll'], wing=0.0)
 _OPEN, _OPEN_AT = _laid((LIFT_M, 0.0), (RUN_M, (-90.0, OPENING_M), (270.0, OPENING_M), PASS_M,
                                         (-45.0, OPENING_M), 2.0 * OPENING_M, (225.0, OPENING_M),
                                         RUN_IN_M))
@@ -275,6 +284,34 @@ def rolling_harrier(route, now):
     `_OPEN_AT[7]` up the runway in a slow high-alpha rolling harrier (`rolling_harrier`);
     `passed` at its end."""
     return _open_step(route, _OPEN_AT[7], len(OPENING) - 2, 'passed')
+
+
+def _tr_along(tau):
+    """Distance walked along the runway `tau` s into the flat-top cosine-ramped torque-roll, m."""
+    if tau <= 0.0:
+        return 0.0
+    if tau >= _TR_MOVE_S:
+        return _TR_DIST
+    if tau < TR_ACC_S:
+        return 0.5 * TR_WALK_M_S * (tau - (TR_ACC_S / math.pi) * libm.sin(math.pi * tau / TR_ACC_S))
+    s_acc = 0.5 * TR_WALK_M_S * TR_ACC_S
+    if tau <= TR_ACC_S + _TR_CRUISE_S:
+        return s_acc + TR_WALK_M_S * (tau - TR_ACC_S)
+    u = tau - (TR_ACC_S + _TR_CRUISE_S)
+    return s_acc + TR_WALK_M_S * _TR_CRUISE_S + 0.5 * TR_WALK_M_S * (
+        u + (TR_ACC_S / math.pi) * libm.sin(math.pi * u / TR_ACC_S))
+
+
+def torque_roll(route, now):
+    """The routine's full-runway torque-roll (`aerobatics.fly`'s giver): spins up at the near
+    threshold, walks the vertical tail-pinned prop-hang down `RUNWAY_ALONG` to the far threshold,
+    holds and spins down; `rolled` at its end."""
+    t = now - route['at']
+    x, z = placed(RUNWAY_ALONG[0] + _tr_along(t - TR_SPIN_S), 0.0)
+    spin_up = ease(t / TR_SPIN_S)
+    spin_dn = 1.0 - ease((t - (TR_SPIN_S + _TR_MOVE_S + TR_SETTLE_S)) / (TR_HOLD_S - TR_SETTLE_S))
+    route['holds'] = (route.get('holds', ()), ('rolled',))[int(t >= _TR_TOTAL_S)]
+    return dict(_TR_ROW, x=x, z=z, turn=_TR_ROW['turn'] * spin_up * spin_dn)
 
 
 #: The circuit, a line as the lap is: from the lap's START up the runway's line to TURN_AT_M,

@@ -250,3 +250,20 @@ the two hundred and fifty before these: [DONE_1-50](DONE_1-50.md),
     and 0/24 gusty/turbulent misses (`test_aerobat` 16/16, `test_compiled` 3/3,
     `test_helicopter` 22/22, `test_platform` 55/55, `test_structure`
     3 725/3 725).
+14. Full-runway aerobat knife-edge pass and torque-roll walk
+    (`machine/aircraft/airfield.py`, `machine/aircraft/aerobat/airframe.py`,
+    `lisp/aircraft/flights/aerobat.lisp`, `tests/aerobat_kit.py`,
+    `tests/test_aerobat.py`, `docs/findings/aerobat.md`): extended
+    `airfield.PASS_M` from 74 to 106 m so full knife-edge (`|knife| > 0.99`,
+    wings within 0.94 upright, lower tip 5 cm over asphalt) spans
+    `-28.2..+51.9 m` across all of `RUNWAY_ALONG = (-20.5, 30.0)`, placed
+    `prop-hang` (5.5 s, `wing = 0.0`) at the near threshold `PROP_HANG_AT`,
+    and replaced the stationary `torque-roll` stage with the flat-top
+    cosine-ramped trapezoidal giver `airfield.torque_roll` (`2.2 m/s`, `3.0 s`
+    ramps, `libm.sin`, `wing = 0.0`, `220 deg/s`, `rolled` gate), preserving
+    `len(CARD) == 22` and spectator framing; `torque-roll` walks `-20.5..+30.3 m`
+    with 0.5 cm mid-runway cross-track tail excursion (0.77 deg tilt ripple,
+    1.3 cm vertical bob still; 3.5 cm / 1.36 deg / 1.9 cm in 4 m/s wind), 0/22
+    live-page wind and 6x400 s tour strikes (`test_aerobat` 16/16,
+    `test_helicopter` 22/22, `test_views_inset` figures 7/7, `test_platform`
+    55/55, `test_structure` 3 737/3 737).

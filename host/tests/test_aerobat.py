@@ -77,16 +77,20 @@ def test_aerobat_routine(report):
     knife-edge back down it at 20 m/s - its wings within 20 deg of upright, its lower tip a few
     centimetres over the runway -, a low rolling harrier pass back up the runway, its 3D figures,
     its circuit and down on the runway."""
-    from machine.aircraft import aerobat
+    from machine.aircraft import aerobat, airfield
     c, stages, sky = _routine()
     hit_w, stage_w, held_w, roll_w, across_w = _opening_in_wind()
     hov, ft, burn, hold, land = (c[k] for k in ('prop-hang', 'full tilt', 'burn', 'hold', 'land'))
     ke = [p for p in c['knife pass'] if abs(p['knife']) > 0.99]
+    tr = c['torque-roll']
     rh = [p for p in c['rolling harrier'] if p['roll_ang'] > 0.0]
     turns = [p for p in c['knife pass'] + c['rolling harrier'] if abs(p['knife']) < 0.1 and p['roll_ang'] == 0.0]
     gl, gd = [p['along'] for p in c['lift'] if p['h'] < 0.03], [p['along'] for p in land if p['h'] < 0.03]
+    lo_a, hi_a = airfield.RUNWAY_ALONG
     report.check('aerobat rolls its runway, flies a knife-edge and low rolling harrier back and forth, and its 3D figures',
                  c['spool'][0]['tilt'] > 55.0 and len(gl) > 20 and max(gl) - min(gl) > 3.0
+                 and min(p['along'] for p in ke) <= lo_a and max(p['along'] for p in ke) >= hi_a
+                 and min(p['along'] for p in tr) <= lo_a + 0.5 and max(p['along'] for p in tr) >= hi_a - 0.5
                  and sorted(p['tip'] for p in ke)[len(ke) // 2] < 0.06
                  and all(p['tip'] > 0.0 and p['span'] > 0.94 and abs(p['belly']) < 0.35 and p['ahead'] > 16.0
                          for p in ke)

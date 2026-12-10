@@ -30,10 +30,12 @@ def check_aerobat_page_in_wind(report):
 
 
 def check_aerobat_torque_roll_and_course(report):
-    """Torque-roll holds the tail fin steady still and in 4 m/s wind; tightened course pushes 3.2+ g cleanly."""
+    """Knife pass and torque-roll span the full runway with tail fin pinned; tightened course pushes 3.2+ g cleanly."""
     from coaxial import Coaxial63100, SIMULATED
     from machine.aircraft import aerobat, aerobatics, aerokin, airfield, weather
     from terminal.views.aerobat import flight as af
+    rc, rs = math.cos(airfield.RUNWAY_RAD), math.sin(airfield.RUNWAY_RAD)
+    lo_a, hi_a = airfield.RUNWAY_ALONG
     rotors = [af.arm(Coaxial63100(execution_mode=SIMULATED).open()) for _ in range(2)]
     try:
         tr_rows = {}
@@ -41,22 +43,31 @@ def check_aerobat_torque_roll_and_course(report):
             sky, route, law, fl = aerobat.Sky(airfield.solids()), aerobatics.routine(af.CARD), aerokin.fresh(), af.fresh()
             sky.stand(False)
             fl['air'] = None if kind == 'still' else weather.air(sd, kind=kind)
-            clock, pts = 0.0, []
-            for _ in range(int(55.0 / 0.02)):
+            clock, ke, pts = 0.0, [], []
+            for _ in range(int(75.0 / 0.02)):
                 for clock, fr in af.passed(rotors, sky, route, law, fl, clock, 0.02):
-                    if fl['stage'] == 'torque-roll':
-                        at, t = [float(x) for x in fr['at']], fr['turn']
-                        pts.append((at[0] - aerobat.TAIL_PIN_M * float(t[0][1]),
-                                    at[1] - aerobat.TAIL_PIN_M * float(t[1][1]),
-                                    at[2] - aerobat.TAIL_PIN_M * float(t[2][1]),
+                    at, t = [float(x) for x in fr['at']], fr['turn']
+                    if fl['stage'] == 'knife pass' and abs(fl['row'].get('knife', 0.0)) > 0.99:
+                        ke.append((at[0] * rs + at[2] * rc, abs(float(t[1][0])), abs(float(t[1][2]))))
+                    elif fl['stage'] == 'torque-roll':
+                        tx = at[0] - aerobat.TAIL_PIN_M * float(t[0][1])
+                        ty = at[1] - aerobat.TAIL_PIN_M * float(t[1][1])
+                        tz = at[2] - aerobat.TAIL_PIN_M * float(t[2][1])
+                        pts.append((tx * rs + tz * rc, tx * rc - tz * rs, ty,
                                     math.degrees(math.acos(max(-1.0, min(1.0, float(t[1][1]))))),
                                     math.degrees(float(fr['spin'][1]))))
                 if fl['crashes'] > 0 or (pts and fl['stage'] != 'torque-roll'):
                     break
-            tr_rows[kind] = (fl['crashes'], max(max(p[0] for p in pts) - min(p[0] for p in pts),
-                                                max(p[2] for p in pts) - min(p[2] for p in pts)),
-                             max(p[1] for p in pts) - min(p[1] for p in pts),
-                             max(p[3] for p in pts) - min(p[3] for p in pts), max(p[4] for p in pts))
+            mid = [p for p in pts if -10.0 <= p[0] <= 20.0]
+            tr_rows[kind] = (
+                fl['crashes'], (min(p[0] for p in ke), max(p[0] for p in ke),
+                                min(p[1] for p in ke), max(p[2] for p in ke)),
+                (min(p[0] for p in pts), max(p[0] for p in pts)),
+                max(p[1] for p in mid) - min(p[1] for p in mid),
+                max(p[1] for p in pts) - min(p[1] for p in pts),
+                max(p[2] for p in pts) - min(p[2] for p in pts),
+                max(p[3] for p in mid) - min(p[3] for p in mid),
+                max(p[4] for p in pts))
         sky, route, law, fl = aerobat.Sky(airfield.solids()), aerobatics.routine(airfield.CARD), aerokin.fresh(), af.fresh()
         fl['air'] = None
         clock, lap_t0, laps, prev, vs, gs = 0.0, None, [], 0, [], []
@@ -75,11 +86,17 @@ def check_aerobat_torque_roll_and_course(report):
             if fl['crashes'] > 0 or (fl['stage'] == 'idle' and clock > 25.0):
                 break
         st, cw = tr_rows['still'], tr_rows['constant']
-        report.check('torque-roll holds tail fin steady in still air and 4 m/s wind',
-                     st[0] == 0 and st[1] <= 0.025 and st[2] <= 0.010 and st[3] <= 1.0 and st[4] >= 200.0
-                     and cw[0] == 0 and cw[1] <= 0.065 and cw[2] <= 0.015 and cw[3] <= 2.5,
-                     'still (%.3f m, %.3f m, %.2f deg, %.0f deg/s), wind (%.3f m, %.3f m, %.2f deg)' % (
-                         st[1], st[2], st[3], st[4], cw[1], cw[2], cw[3]))
+        report.check('knife pass and torque-roll span the full runway with tail fin pinned still and in 4 m/s wind',
+                     st[0] == 0 and st[1][0] <= lo_a and st[1][1] >= hi_a and st[1][2] >= 0.94 and st[1][3] <= 0.35
+                     and st[2][0] <= lo_a + 0.5 and st[2][1] >= hi_a - 0.5
+                     and st[3] <= 0.020 and st[4] <= 0.080 and st[5] <= 0.025 and st[6] <= 1.5 and st[7] >= 200.0
+                     and cw[0] == 0 and cw[1][0] <= lo_a and cw[1][1] >= hi_a
+                     and cw[2][0] <= lo_a + 0.5 and cw[2][1] >= hi_a - 0.5
+                     and cw[3] <= 0.060 and cw[4] <= 0.130 and cw[5] <= 0.030 and cw[6] <= 2.5,
+                     'still ke=[%.1f..%.1f] tr=[%.1f..%.1f] mid %.3f full %.3f h %.3f m %.2f deg %.0f deg/s; '
+                     'wind tr=[%.1f..%.1f] mid %.3f full %.3f h %.3f m %.2f deg' % (
+                         st[1][0], st[1][1], st[2][0], st[2][1], st[3], st[4], st[5], st[6], st[7],
+                         cw[2][0], cw[2][1], cw[3], cw[4], cw[5], cw[6]))
         report.check('tightened obstacle course laps under 25 s past 19.5 m/s and 3.2 g with zero strikes',
                      fl['crashes'] == 0 and len(laps) == airfield.LAPS and max(laps) < 25.0
                      and max(vs) >= 19.5 and max(gs) >= 3.2,
