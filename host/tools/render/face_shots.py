@@ -23,7 +23,8 @@ def pair(ref_file, rgb):
     """Reference | ours, side by side."""
     ours = Image.fromarray(np.asarray(rgb, np.uint8)[:, :, :3])
     out = Image.new('RGB', (2 * ours.size[0], ours.size[1]))
-    out.paste(Image.open(ref_file).convert('RGB'), (0, 0))
+    with Image.open(ref_file) as ref_im:
+        out.paste(ref_im.convert('RGB'), (0, 0))
     out.paste(ours, (ours.size[0], 0))
     return out
 

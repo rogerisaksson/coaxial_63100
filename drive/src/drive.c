@@ -645,7 +645,7 @@ static void window_add(drive_t *d, float id, float iq, float vd, float vq,
 bool drive_step(drive_t *d, const drive_sample_t *in, bool stage_enabled,
                 drive_out_t *out)
 {
-  float i[DRIVE_PHASES];
+  float i[DRIVE_PHASES] = {0.0f};
   float alpha, beta, id_raw, iq_raw, id, iq;
 
   d->periods++;

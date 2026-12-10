@@ -305,7 +305,9 @@ class _Client(socketserver.StreamRequestHandler):
         """The client's lines, each a command to the loop's hook; their end, its writer's."""
         with contextlib.suppress(OSError, ValueError):
             for line in self.rfile:
-                srv.commands.put((c, json.loads(line)))
+                msg = json.loads(line)
+                if isinstance(msg, dict):
+                    srv.commands.put((c, msg))
         c['end'] = True
         _put(c['q'], None)
 
@@ -324,6 +326,8 @@ def _commanded(s, scope, c, command):
     """A client's `command` at a pass of session `s`: events, a gate, or live `hotswap` / `checkpoint`."""
     from machine.process import watch
     from machine.errors import MachineError
+    if command is not None and not isinstance(command, dict):
+        return
     if command is not None and c.get('end'):
         return
     if command is not None and ('hotswap' in command or 'checkpoint' in command):
@@ -333,14 +337,17 @@ def _commanded(s, scope, c, command):
     c['gate'] = None
     if command is None:
         return
-    spec = command.get('gate')
-    folder = (command.get('watch') or spec or {}).get('folder')
-    c['watch'] = c['watch'] or watch.Watch(folder or watch.FOLDER)
     told = lambda notice: _put(c['q'], json.dumps(_plain(notice)).encode('utf-8'))
-    told({'t': float(s['g']['t']), 'analyzer': 'watch', 'event': 'watching', 'folder': c['watch'].folder})
     try:
+        spec = command.get('gate')
+        watch_spec = command.get('watch')
+        if (spec is not None and not isinstance(spec, dict)) or (watch_spec is not None and not isinstance(watch_spec, dict)):
+            raise MachineError('watch and gate specs must be mappings')
+        folder = (watch_spec or spec or {}).get('folder')
+        c['watch'] = c['watch'] or watch.Watch(folder or watch.FOLDER)
+        told({'t': float(s['g']['t']), 'analyzer': 'watch', 'event': 'watching', 'folder': c['watch'].folder})
         c['gate'] = None if spec is None else scope.arm(s, {k: v for k, v in spec.items() if k != 'folder'}, told)
-    except MachineError as error:
+    except (MachineError, TypeError, ValueError) as error:
         told({'t': float(s['g']['t']), 'analyzer': 'gate', 'event': 'refused', 'why': str(error)})
 
 

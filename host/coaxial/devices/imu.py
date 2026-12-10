@@ -99,8 +99,9 @@ ALL_BITS = 0x0F
 
 #: What `wake_test` answers for the two values that are not a time.
 WAKE_ANSWERS = {0xFFFF: None, 0xFFFE: 'busy'}
-#: Default wake-test timeout (ms).
+#: Default wake-test timeout (ms) and fallback quaternion fractional Q-shift.
 WAKE_TEST_MS = 200
+DEFAULT_QUAT_Q = 14
 
 
 def _report(r):
@@ -110,7 +111,8 @@ def _report(r):
     report_id = r.u8()
     status = r.u8()
     counts = [r.i16() for _ in QUATERNION_AXES]
-    divisor = float(1 << SCALE[report_id][0])
+    scale = SCALE.get(report_id)
+    divisor = float(1 << (scale[0] if scale is not None else DEFAULT_QUAT_Q))
     return {
         'report_id': report_id,
         'name': REPORTS.get(report_id, 'unknown 0x%02X' % report_id),

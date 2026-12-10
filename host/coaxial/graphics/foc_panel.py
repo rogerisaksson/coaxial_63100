@@ -2,6 +2,7 @@
 import collections
 import functools
 import math
+import threading
 
 from rich.color import Color
 from rich.style import Style
@@ -47,6 +48,7 @@ _INNER_PTS = tuple((math.cos(k * math.tau / 12.0), math.sin(k * math.tau / 12.0)
 _WAVE = {'t': -1.0, 'a': collections.deque(maxlen=WAVE_DOTS), 'b': collections.deque(maxlen=WAVE_DOTS)}
 #: Dedicated bipolar Id/Iq waveform buffer for the rotor observer's right-column Tektronix FOC box.
 _ROTOR_WAVE = {'t': -1.0, 'iq': collections.deque(maxlen=WAVE_DOTS), 'id': collections.deque(maxlen=WAVE_DOTS)}
+_WAVE_LOCK = threading.Lock()
 #: Stator phase axis markers (U=0, V=120, W=240 deg) etched onto the rotor observer's XY graticule.
 _PHASE_AXES = tuple((math.cos(math.radians(a)), math.sin(math.radians(a))) for a in (0.0, 120.0, 240.0))
 
@@ -58,38 +60,41 @@ def _cell_style(fg: tuple, bg: tuple):
 
 def reset_rotor_wave():
     """Clear stored bipolar Id/Iq timebase buffer for the rotor observer's FOC scope."""
-    _ROTOR_WAVE['t'] = -1.0
-    _ROTOR_WAVE['iq'].clear()
-    _ROTOR_WAVE['id'].clear()
+    with _WAVE_LOCK:
+        _ROTOR_WAVE['t'] = -1.0
+        _ROTOR_WAVE['iq'].clear()
+        _ROTOR_WAVE['id'].clear()
 
 
 def reset_wave():
     """Clear stored Tektronix Iq timebase waveform history on flight reset or mode cut."""
-    _WAVE['t'] = -1.0
-    _WAVE['a'].clear()
-    _WAVE['b'].clear()
+    with _WAVE_LOCK:
+        _WAVE['t'] = -1.0
+        _WAVE['a'].clear()
+        _WAVE['b'].clear()
 
 
 def _record_wave(rotors, full_a: float, clock: float):
     """Push normalized channel / peak-mean Iq samples into the rolling oscilloscope buffer."""
     t = float(clock)
-    prev_t = _WAVE['t']
-    if prev_t >= 0.0 and (t < prev_t - 0.5 or t - prev_t > 5.0):
-        _WAVE['a'].clear()
-        _WAVE['b'].clear()
-    if prev_t >= 0.0 and abs(t - prev_t) < 1e-6 and _WAVE['a']:
-        return
-    _WAVE['t'] = t
-    inv = 1.0 / max(1.0, float(full_a))
-    amps = [abs(float(r.get('amps', 0.0))) for r in rotors]
-    if len(amps) == 2:
-        va = min(1.0, amps[0] * inv)
-        vb = min(1.0, amps[1] * inv)
-    else:
-        va = min(1.0, max(amps, default=0.0) * inv)
-        vb = min(1.0, (sum(amps) / max(1, len(amps))) * inv)
-    _WAVE['a'].append(va)
-    _WAVE['b'].append(vb)
+    with _WAVE_LOCK:
+        prev_t = _WAVE['t']
+        if prev_t >= 0.0 and (t < prev_t - 0.5 or t - prev_t > 5.0):
+            _WAVE['a'].clear()
+            _WAVE['b'].clear()
+        if prev_t >= 0.0 and abs(t - prev_t) < 1e-6 and _WAVE['a']:
+            return
+        _WAVE['t'] = t
+        inv = 1.0 / max(1.0, float(full_a))
+        amps = [abs(float(r.get('amps', 0.0))) for r in rotors]
+        if len(amps) == 2:
+            va = min(1.0, amps[0] * inv)
+            vb = min(1.0, amps[1] * inv)
+        else:
+            va = min(1.0, max(amps, default=0.0) * inv)
+            vb = min(1.0, (sum(amps) / max(1, len(amps))) * inv)
+        _WAVE['a'].append(va)
+        _WAVE['b'].append(vb)
 
 
 def _fmt_rpm(w_rad_s: float) -> str:
@@ -179,8 +184,9 @@ def _render_wave(wave_rows: int, i_max: float, full_a: float):
         put_dot(gx, lim_y, AXIS_INK, 1)
         put_dot(gx, h_px - 1, AXIS_INK, 1)
 
-    for series, base_ink, base_p in ((_WAVE['b'], WAVE_B_INK, 2), (_WAVE['a'], WAVE_A_INK, 4)):
-        vals = list(series)
+    with _WAVE_LOCK:
+        snap_ab = ((tuple(_WAVE['b']), WAVE_B_INK, 2), (tuple(_WAVE['a']), WAVE_A_INK, 4))
+    for vals, base_ink, base_p in snap_ab:
         if not vals:
             continue
         x0 = WAVE_DOTS - len(vals)
@@ -389,8 +395,9 @@ def _render_rotor_wave(wave_rows: int, i_max: float):
         put_dot(gx, 0, AXIS_INK, 1)
         put_dot(gx, h_px - 1, AXIS_INK, 1)
 
-    for series, base_ink, base_p in ((_ROTOR_WAVE['id'], WAVE_B_INK, 2), (_ROTOR_WAVE['iq'], WAVE_A_INK, 4)):
-        vals = list(series)
+    with _WAVE_LOCK:
+        snap_rot = ((tuple(_ROTOR_WAVE['id']), WAVE_B_INK, 2), (tuple(_ROTOR_WAVE['iq']), WAVE_A_INK, 4))
+    for vals, base_ink, base_p in snap_rot:
         if not vals:
             continue
         x0 = WAVE_DOTS - len(vals)
@@ -431,14 +438,15 @@ def rotor_rows(id_a: float, iq_a: float, theta: float, omega: float, amps, i_max
     """Five 36-cell Tektronix P31 FOC rows for `stage.hud` in the rotor observer's right column."""
     scale = max(float(i_max), 1.0)
     t = float(clock)
-    prev_t = _ROTOR_WAVE['t']
-    if prev_t >= 0.0 and (t < prev_t - 0.5 or t - prev_t > 5.0):
-        _ROTOR_WAVE['iq'].clear()
-        _ROTOR_WAVE['id'].clear()
-    if not (prev_t >= 0.0 and abs(t - prev_t) < 1e-6 and _ROTOR_WAVE['iq']):
-        _ROTOR_WAVE['t'] = t
-        _ROTOR_WAVE['iq'].append(max(-1.0, min(1.0, float(iq_a) / scale)))
-        _ROTOR_WAVE['id'].append(max(-1.0, min(1.0, float(id_a) / scale)))
+    with _WAVE_LOCK:
+        prev_t = _ROTOR_WAVE['t']
+        if prev_t >= 0.0 and (t < prev_t - 0.5 or t - prev_t > 5.0):
+            _ROTOR_WAVE['iq'].clear()
+            _ROTOR_WAVE['id'].clear()
+        if not (prev_t >= 0.0 and abs(t - prev_t) < 1e-6 and _ROTOR_WAVE['iq']):
+            _ROTOR_WAVE['t'] = t
+            _ROTOR_WAVE['iq'].append(max(-1.0, min(1.0, float(iq_a) / scale)))
+            _ROTOR_WAVE['id'].append(max(-1.0, min(1.0, float(id_a) / scale)))
 
     inner_h = FOC_H_COMPACT
     t_bits, t_inks = _render_rotor_tube(float(id_a), float(iq_a), float(theta), float(omega), scale, inner_h)

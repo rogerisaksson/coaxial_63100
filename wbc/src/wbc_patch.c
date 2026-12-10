@@ -77,8 +77,10 @@ void wbc_patch_rows(const wbc_step_t *p, int n, int nu, int nc, const double *fu
     }
     for (int m = 0; m < nc; m++)
     {
-      double left[3], jv[3], way[2], said[2], r3[3], mix[9], sliding, freed;
-      int    let = p->cpatch[m] >= 3 * p->carpal, body = p->cpatch[m] < p->carpal || let;
+      double    left[3], jv[3], way[2], said[2], r3[3], mix[9], sliding, freed, lhold;
+      const int let3 = 3 * p->carpal;
+      int       let = (let3 > 0) && (p->cpatch[m] >= let3), body = (p->cpatch[m] < p->carpal) || let;
+      int       lfoot = let ? (p->cpatch[m] / let3 - 1) : 0;
 
       if (p->cpatch[m] != p->cpatch[q])
       {
@@ -93,7 +95,8 @@ void wbc_patch_rows(const wbc_step_t *p, int n, int nu, int nc, const double *fu
       said[0] = p->slide[0];
       said[1] = p->slide[2];
       sliding = (body && wbc_hypot(way[0], way[1]) > p->slide_m_s && wbc_dot(l, way, 1, said, 1, 2) > 0.0) ? 1.0 : 0.0;
-      freed = pymax(pymax(sliding, (double)let * (1.0 - p->let_hold[let ? p->cpatch[m] / (3 * p->carpal) - 1 : 0])),
+      lhold = (lfoot >= 0 && lfoot < 2) ? p->let_hold[lfoot] : 0.0;
+      freed = pymax(pymax(sliding, (double)let * (1.0 - lhold)),
                     (body && palmed && pin == 0.0 && wbc_dot(l, said, 1, said, 1, 2) > 0.0) ? 1.0 : 0.0);
       for (int i = 0; i < 3; i++)
       {
@@ -145,17 +148,20 @@ void wbc_patch_rows(const wbc_step_t *p, int n, int nu, int nc, const double *fu
 
 void wbc_patch_caps(const wbc_step_t *p, int nc, const double *felt, const double *slips, double *caps, double *borne)
 {
-  double hands[WBC_STEP_C], lets[WBC_STEP_C], off_hands[WBC_STEP_C], others[WBC_STEP_C], on_hands[WBC_STEP_C], total,
-         rest, palm, both;
+  const int let3 = 3 * p->carpal;
+  double    hands[WBC_STEP_C] = {0.0}, lets[WBC_STEP_C] = {0.0}, off_hands[WBC_STEP_C] = {0.0};
+  double    others[WBC_STEP_C] = {0.0}, on_hands[WBC_STEP_C] = {0.0}, total, rest, palm, both;
 
   for (int q = 0; q < nc; q++)
   {
-    hands[q] = (double)(p->cpatch[q] >= p->carpal && p->cpatch[q] < 3 * p->carpal);
-    lets[q] = (double)(p->cpatch[q] >= 3 * p->carpal);
+    const int hside = (p->carpal > 0) ? (p->cpatch[q] / p->carpal - 1) : 2;
+
+    hands[q] = (double)(p->carpal > 0 && p->cpatch[q] >= p->carpal && p->cpatch[q] < let3);
+    lets[q] = (double)(let3 > 0 && p->cpatch[q] >= let3);
     others[q] = (1.0 - hands[q]) - lets[q];
     off_hands[q] = felt[q] * others[q];
     on_hands[q] = felt[q] * hands[q];
-    borne[hands[q] > 0.0 ? p->cpatch[q] / p->carpal - 1 : 2] = 1.0;
+    borne[(hands[q] > 0.0 && hside >= 0 && hside < 2) ? hside : 2] = 1.0;
   }
   total = npsum(off_hands, nc);
   rest = npsum(others, nc);
@@ -163,9 +169,11 @@ void wbc_patch_caps(const wbc_step_t *p, int nc, const double *felt, const doubl
   both = npsum(hands, nc);
   for (int q = 0; q < nc; q++)
   {
+    const int    lfoot = (let3 > 0 && lets[q] > 0.0) ? (p->cpatch[q] / let3 - 1) : 0;
+    const double lcap = (lfoot >= 0 && lfoot < 2) ? p->let_cap[lfoot] : p->fz_cap;
     /* a let-go foot a patch of its own, its side's cap (machine.moves.emancipation) */
     const double lim = hands[q] > 0.0  ? p->hand_cap
-                       : lets[q] > 0.0 ? p->let_cap[p->cpatch[q] / (3 * p->carpal) - 1]
+                       : lets[q] > 0.0 ? lcap
                        : slips[3 * q] > 0.0 ? fmin(p->fz_cap, p->slid_cap)
                                             : p->fz_cap;
     const double share = (lets[q] + (total > 0.0 ? off_hands[q] / total : others[q] / npmax(rest, 1.0)))

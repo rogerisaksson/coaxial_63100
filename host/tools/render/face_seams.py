@@ -95,8 +95,10 @@ def measure(round_dir):
     from tools.render import face_partition as fpart
     round_dir, res = pathlib.Path(round_dir), {}
     for view in LEFT_FROM:
-        comp = np.asarray(Image.open(round_dir / f'ref_ours_{view}.png').convert('RGB'), float)
-        seeds = plates(np.asarray(Image.open(round_dir / f'ids_{view}.png').convert('RGB'), int), view)
+        with Image.open(round_dir / f'ref_ours_{view}.png') as comp_im:
+            comp = np.asarray(comp_im.convert('RGB'), float)
+        with Image.open(round_dir / f'ids_{view}.png') as ids_im:
+            seeds = plates(np.asarray(ids_im.convert('RGB'), int), view)
         w = comp.shape[1] // 2
         ref = black(split(comp[:, :w], traced((comp.shape[0], w)) if view == 'front' else seeds))
         ours = black(split(comp[:, w:], seeds))

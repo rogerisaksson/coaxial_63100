@@ -10,6 +10,7 @@
 #include "wbc_libm.h"
 #include "board_units.h"
 
+#include <limits.h>
 #include <math.h>
 #include <stddef.h>
 #include <string.h>
@@ -250,7 +251,8 @@ void wbc_sil_init(wbc_world_t *w, int nbuses, const int *counts, const int *join
         break;
       }
       const int        raw_j = (joints != NULL) ? joints[at] : 0;
-      const int        j = ((raw_j >= 0) && (raw_j < WBC_PASS_MAX)) ? raw_j : 0;
+      const int        j_cap = (w != NULL && w->n < WBC_PASS_MAX) ? w->n : WBC_PASS_MAX;
+      const int        j = ((raw_j >= 0) && (raw_j < j_cap)) ? raw_j : 0;
       wbc_sil_board_t *bd = &sil_state.boards[at];
 
       bus->joints[u] = j;
@@ -334,6 +336,23 @@ int wbc_sil_transceive(wbc_world_t *w, int bus_id, const unsigned char *frame, i
     bus->stale = refused ? bus->stale + 1 : 0;
   }
   return refused ? -3 : 0;
+}
+
+static int32_t sil_round_i32(double x)
+{
+  if (!isfinite(x))
+  {
+    return 0;
+  }
+  if (x >= (double)INT32_MAX)
+  {
+    return INT32_MAX;
+  }
+  if (x <= (double)INT32_MIN)
+  {
+    return INT32_MIN;
+  }
+  return (int32_t)llround(x);
 }
 
 void wbc_sil_drive(wbc_world_t *w, int n_idx, const int *idx, const double *target,
@@ -426,12 +445,12 @@ void wbc_sil_drive(wbc_world_t *w, int n_idx, const int *idx, const double *targ
         const int      s = pos[j];
         const double   cv_d = cur[st * j];
         const double   v = (s >= 0) ? arr[s] : cv_d;
-        const int32_t  iv = (int32_t)llround(v * sc);
+        const int32_t  iv = sil_round_i32(v * sc);
         const uint32_t uv = (uint32_t)iv;
 
         if (!changed && (s >= 0) && (v != cv_d))
         {
-          const int32_t cv = (int32_t)llround(cv_d * sc);
+          const int32_t cv = sil_round_i32(cv_d * sc);
 
           if (iv != cv)
           {
@@ -458,10 +477,12 @@ void wbc_sil_drive(wbc_world_t *w, int n_idx, const int *idx, const double *targ
 
 double wbc_played_step(wbc_played_t *p, double t, double dt, const double *senses)
 {
-  double done;
+  const int nq = (p->nq < 0) ? 0 : ((p->nq < WBC_PASS_MAX) ? p->nq : WBC_PASS_MAX);
+  const int n = (p->n < 0) ? 0 : ((p->n < WBC_PASS_MAX) ? p->n : WBC_PASS_MAX);
+  double    done;
 
   /* numpy's degrees and radians: x times 180 / pi, x times pi / 180, pi the double numpy's NPY_PI is */
-  for (int i = 0; i < p->nq; i++)
+  for (int i = 0; i < nq; i++)
   {
     p->q_deg[i] = p->y[p->q_at + i] * RAD_TO_DEG_D;
   }
@@ -474,16 +495,24 @@ double wbc_played_step(wbc_played_t *p, double t, double dt, const double *sense
     done = wbc_scoot_step(p->scoot, p->state, p->cmd, dt, senses[0], senses[1], senses[2], senses[3], senses[4],
                           senses[5], senses[6]);
   }
-  else
+  else if (p->sensed != NULL)
   {
     done = wbc_sensed_step(p->sensed, p->state, p->cmd, dt, senses[0], senses[1], senses[2], senses[3], senses[4]);
   }
+  else
+  {
+    done = 1.0;
+  }
   if (done == 0.0)
   {
-    for (int i = 0; i < p->n; i++)
+    for (int i = 0; i < n; i++)
     {
-      p->target[i] = p->cmd[p->idx[i]] * DEG_TO_RAD_D;
-      p->limit[i] = p->clamp[p->idx[i]];
+      const int ji = p->idx[i];
+      if (ji >= 0 && ji < WBC_PASS_MAX)
+      {
+        p->target[i] = p->cmd[ji] * DEG_TO_RAD_D;
+        p->limit[i] = p->clamp[ji];
+      }
     }
   }
   return done;

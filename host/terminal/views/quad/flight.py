@@ -239,14 +239,14 @@ def step(rotors, sky, route, law, flight, clock, dt):
     frame on its spot and its flight begun again."""
     cells, core, frame = flight['cells'], flight['core'], sky.state(False)
     have, spent, fit = shell(flight, rotors)
-    sky.stand(lined(route))
+    was_lined = lined(route)
+    sky.stand(was_lined)
     wreck = flight.get('wreck')
     if wreck is None and frame['hit']:
         wreck = flight['wreck'] = {'what': frame['hit'], 'for': 0.0}
         flight['crashes'] += 1
     if wreck is None:
         from terminal.views.quad import flying
-        was_lined = lined(route)
         told = senses.told(flight.get('eyes'), frame)
         route['seen'] = dict(aerokin.seen(law, told, dt, flight['pull'], flight['top']),
                              spent=spent)
@@ -439,6 +439,9 @@ def lined(route):
     between two that wait to be fit. The aerobat's opening is a line held till `passed`, a figure:
     read as the course's it put its routine on the course's sphere, its gates up, chased."""
     card, row = route['card'], route['row']
+    plan = route.get('plan')
+    if plan is not None and plan.get('_card') is card and 0 <= row < len(plan['lined']):
+        return plan['lined'][row]
     floors = [k for k, figure in enumerate(card) if 'fit' in figure[4].split()] + [len(card)]
     first = max((k for k in floors if k <= row), default=0)
     return any('lapped' in figure[4].split() for figure in card[first:min(k for k in floors if k > row)])

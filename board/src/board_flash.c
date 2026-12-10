@@ -16,7 +16,8 @@ bool Board_FlashRecordWrite(const void *image, uint32_t bytes)
   uint32_t sector_error = 0U;
   bool     ok = true;
 
-  if ((image == NULL) || ((bytes % BOARD_FLASH_WORD_BYTES) != 0U) ||
+  if ((image == NULL) || (bytes == 0U) || (bytes > BOOT_RECORD_BYTES) ||
+      ((bytes % BOARD_FLASH_WORD_BYTES) != 0U) || Board_PwmIsEnabled() ||
       (HAL_FLASH_Unlock() != HAL_OK))
   {
     return false;
@@ -28,10 +29,12 @@ bool Board_FlashRecordWrite(const void *image, uint32_t bytes)
   erase.NbSectors    = 1U;
   erase.VoltageRange = FLASH_VOLTAGE_RANGE_3;
 
+  Board_StoKeepalive();
   if (HAL_FLASHEx_Erase(&erase, &sector_error) != HAL_OK)
   {
     ok = false;
   }
+  Board_StoKeepalive();
 
   for (uint32_t at = 0U; ok && (at < bytes); at += BOARD_FLASH_WORD_BYTES)
   {
@@ -41,6 +44,7 @@ bool Board_FlashRecordWrite(const void *image, uint32_t bytes)
     {
       ok = false;
     }
+    Board_StoKeepalive();
   }
 
   (void)HAL_FLASH_Lock();

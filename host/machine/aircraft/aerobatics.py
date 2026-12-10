@@ -148,14 +148,23 @@ def laid(card):
     figure that does not wait to be fit."""
     figures = [isinstance(row, dict) for _name, row, *_rest in card]
     ways = [_way_down(card, k) for k in range(len(card))]
-    return {'name': [name for name, *_rest in card],
+    words_per = [frozenset(waits.split()) for *_rest, waits in card]
+    floors = [k for k, w in enumerate(words_per) if 'fit' in w] + [len(card)]
+    lined = tuple(
+        any('lapped' in words_per[i] for i in range(max((k for k in floors if k <= r), default=0),
+                                                    min(k for k in floors if k > r)))
+        for r in range(len(card))
+    )
+    return {'_card': card,
+            'name': [name for name, *_rest in card],
             'give': [(row, lambda route, now, row=row, over=over: eased(
                 route['was'], row, now - route['at'], over))[int(figure)]
                 for (_name, row, _seconds, over, _waits), figure in zip(card, figures)],
             'seconds': [seconds for _name, _row, seconds, *_rest in card],
-            'waits': [frozenset(waits.split()) for *_rest, waits in card],
-            'down': [(-1, way)[int(figure and way is not None and 'fit' not in waits.split())]
-                     for way, figure, (*_rest, waits) in zip(ways, figures, card)]}
+            'waits': words_per,
+            'lined': lined,
+            'down': [(-1, way)[int(figure and way is not None and 'fit' not in w)]
+                     for way, figure, w in zip(ways, figures, words_per)]}
 
 
 def routine(card=CARD):

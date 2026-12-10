@@ -63,9 +63,9 @@ static void framed(const double *restrict Q, int k, const double *restrict M, in
 static int freed(const wbc_step_t *p, int i)
 {
   const int let = 3 * p->carpal, patch = p->cpatch[i], body = p->cbody[i];
-  const int foot = patch >= let ? patch / let - 1 : (body < 0 ? -1 - body : -1);
+  const int foot = (let > 0 && patch >= let) ? patch / let - 1 : (body < 0 ? -1 - body : -1);
 
-  return foot >= 0 && p->chain_free[foot];
+  return (foot >= 0 && foot < 2) && p->chain_free[foot];
 }
 
 /** machine.stack.chain_qp.keyed and the let set's reading: each contact's key (body, patch, ordinal among those of
@@ -363,9 +363,9 @@ int wbc_chain_qp(wbc_step_t *p, int np_, int ng, int k3, const double *held, con
 {
   const wbc_blas_t *l = &p->blas;
   const int         nd = p->nd, k = k3 / 3;
-  int               width[WBC_STEP_C], holds[WBC_STEP_C], hands[WBC_STEP_C], nh = 0, ma, nu;
-  int               key[WBC_STEP_C][3], let[WBC_STEP_C], zrow[WBC_STEP_C], sled[WBC_STEP_C], bears[WBC_STEP_C];
-  int               stick[WBC_STEP_C], mode[WBC_STEP_C];
+  int               width[WBC_STEP_C] = {0}, holds[WBC_STEP_C] = {0}, hands[WBC_STEP_C] = {0}, nh = 0, ma, nu;
+  int               key[WBC_STEP_C][3], let[WBC_STEP_C] = {0}, zrow[WBC_STEP_C] = {0}, sled[WBC_STEP_C] = {0}, bears[WBC_STEP_C] = {0};
+  int               stick[WBC_STEP_C] = {0}, mode[WBC_STEP_C] = {0};
   double            mu[WBC_STEP_C], st[2 * WBC_STEP_C];
   wbc_maps_t        m;
   double *restrict  S = carve(w, k3 * k3 + 1), *restrict H1, *restrict g1, *restrict G1, *restrict A, *restrict b;

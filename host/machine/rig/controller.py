@@ -480,6 +480,7 @@ class Paced:
                 self._sleep(self.pause)
         except Exception as e:  # told the loop at its next step
             self._fault = e
+        finally:
             self._ready.set()
 
     def reset(self):
@@ -489,7 +490,7 @@ class Paced:
     def stop(self):
         if self._thread is not None:
             self._stopping = True
-            self._thread.join()
+            self._thread.join(timeout=5.0)
             self._thread, self._fault = None, None
             self._ready.clear()
 

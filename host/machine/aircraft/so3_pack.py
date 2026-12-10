@@ -127,14 +127,23 @@ def pack_common(core, law, row, state, dt, pull_max, limits, along, mv, iv):
     iv[I_KNIFE], iv[I_WING], iv[I_LINED] = (
         float(row.get('knife', 0.0)), float(row.get('wing', 1.0)), float(row.get('lined', 1.0)))
     t_in = state['turn']
-    t0, t1, t2 = t_in[0], t_in[1], t_in[2]
-    iv[21], iv[22], iv[23] = float(t0[0]), float(t0[1]), float(t0[2])
-    iv[24], iv[25], iv[26] = float(t1[0]), float(t1[1]), float(t1[2])
-    iv[27], iv[28], iv[29] = float(t2[0]), float(t2[1]), float(t2[2])
-    s_in, v_in, a_in = state['spin'], state['vel'], state['at']
-    iv[30], iv[31], iv[32] = float(s_in[0]), float(s_in[1]), float(s_in[2])
-    iv[33], iv[34], iv[35] = float(v_in[0]), float(v_in[1]), float(v_in[2])
-    iv[36], iv[37], iv[38] = float(a_in[0]), float(a_in[1]), float(a_in[2])
+    if state.get('_turn_ref') is t_in:
+        xm, qv, qp = state['_xm'], state['_qv'], state['_qp']
+        iv[21], iv[22], iv[23] = xm[0], xm[1], xm[2]
+        iv[24], iv[25], iv[26] = xm[3], xm[4], xm[5]
+        iv[27], iv[28], iv[29] = xm[6], xm[7], xm[8]
+        iv[30], iv[31], iv[32] = qv[3], qv[4], qv[5]
+        iv[33], iv[34], iv[35] = qv[0], qv[1], qv[2]
+        iv[36], iv[37], iv[38] = qp[0], qp[1], qp[2]
+    else:
+        t0, t1, t2 = t_in[0], t_in[1], t_in[2]
+        iv[21], iv[22], iv[23] = float(t0[0]), float(t0[1]), float(t0[2])
+        iv[24], iv[25], iv[26] = float(t1[0]), float(t1[1]), float(t1[2])
+        iv[27], iv[28], iv[29] = float(t2[0]), float(t2[1]), float(t2[2])
+        s_in, v_in, a_in = state['spin'], state['vel'], state['at']
+        iv[30], iv[31], iv[32] = float(s_in[0]), float(s_in[1]), float(s_in[2])
+        iv[33], iv[34], iv[35] = float(v_in[0]), float(v_in[1]), float(v_in[2])
+        iv[36], iv[37], iv[38] = float(a_in[0]), float(a_in[1]), float(a_in[2])
     iv[I_H], iv[I_V] = float(state['h']), float(state['v'])
     iv[I_LIFT], iv[I_TAIL], iv[I_PHASE] = (
         float(state.get('lift', 0.0)), float(state.get('tail', 0.0)), float(state.get('phase', 0.0)))

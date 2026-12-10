@@ -215,7 +215,7 @@ def asked(flight, route, law, clock, dt=PASS_S, words=('fit',), share=1.0):
     where its row is up and what it waits for is among `words` or the law's own `held`
     (`aerobatics.fly`). The pass to come `dt` s, planned on `share` of the rotors' pull."""
     full = top(flight)
-    route['seen'] = dict(aerokin.seen(law, senses.told(flight.eyes, flight.sky.state()), dt,
+    route['seen'] = dict(aerokin.seen(law, senses.told(flight.eyes, flight.sky.state(False)), dt,
                                       share * aerokin.HEADROOM * full, full),
                          spent='spent' in words)
     return aerobatics.fly(route, clock, (['held'] if law['held'] else []) + list(words))
@@ -228,7 +228,7 @@ def flew(flight, route, law, row, dt=PASS_S, share=1.0):
     rest owed the next pass: a pass of 7.5 ms flown as four of 2 was 7 % of a second gained
     a second."""
     payload = aero.payload(aerokin.step(
-        law, row, senses.told(flight.eyes, flight.sky.state()), dt, share * aerokin.HEADROOM * top(flight),
+        law, row, senses.told(flight.eyes, flight.sky.state(False)), dt, share * aerokin.HEADROOM * top(flight),
         tuple(flight.core.out.head), route['seen']['pitch']))
     count = int((flight.owed + dt) / flight.dt + 1e-9)
     flight.owed += dt - count * flight.dt
@@ -244,7 +244,7 @@ def routine(flight, card, seconds=150.0, share=1.0):
     route, law, rows, clock, left = aerobatics.routine(card), aerokin.fresh(), [], 0.0, False
     while clock < seconds:
         name, row = asked(flight, route, law, clock, PASS_S, ('fit',), share)
-        if flight.sky.state()['hit'] or (left and route['row'] == 0):
+        if flight.sky.hit or (left and route['row'] == 0):
             break
         left = left or route['row'] != 0
         flew(flight, route, law, row, PASS_S, share)

@@ -17,6 +17,7 @@ from tools.cores import wbc
 #: What the robot's loop gives a pass beyond its pose (`machine.moves.scoot.SENSED`).
 SENSED = py.SENSED
 P, Q, M, S = len(py.PHASES), len(py.PARTS), len(py.JOINT), len(py.ORDER)
+SCOOT_CMD_MIN = int(np.max(py.JOINT)) + 1
 
 
 class Scoot(ctypes.Structure):
@@ -80,5 +81,11 @@ def step(state, cmd, q_deg, t, dt, pitch, hands, left, right, back, turn, headin
     """`machine.moves.scoot.step` in C on `state` and `cmd` (contiguous float64, laid over in place) and the robot's
     senses."""
     lib, tables = _laid()
+    if not (isinstance(state, np.ndarray) and state.dtype == np.float64 and state.flags.c_contiguous
+            and state.size >= py.AIMED + 1):
+        raise ValueError('scoot state must be contiguous float64 of size >= %d' % (py.AIMED + 1))
+    if not (isinstance(cmd, np.ndarray) and cmd.dtype == np.float64 and cmd.flags.c_contiguous
+            and cmd.size >= SCOOT_CMD_MIN):
+        raise ValueError('scoot cmd must be contiguous float64 of size >= %d' % SCOOT_CMD_MIN)
     return lib.wbh_scoot_step(ctypes.byref(tables), state.ctypes.data, cmd.ctypes.data, dt, pitch, hands, left, right,
                               back, turn, heading)

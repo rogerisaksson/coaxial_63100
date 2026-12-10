@@ -244,6 +244,11 @@ class Sky:
         self._qv = memoryview(self.data.qvel)
         self._qa = memoryview(self.data.qacc)
         self._xm = memoryview(self._xmat)
+        self._state_view = {
+            'h': 0.0, 'v': 0.0, 'a': 0.0, 'turn': self._turn, 'spin': self._spin,
+            'at': self._at, 'vel': self._vel, 'acc': self._acc, 'lift': 0.0, 'hit': None,
+            '_xm': self._xm, '_qv': self._qv, '_qp': self._qp, '_turn_ref': self._turn,
+        }
         self._step = bodied.on_body(substep, 'substep', tuple(range(1, 16)))
         self._mj.mj_forward(self.model, self.data)
 
@@ -284,10 +289,10 @@ class Sky:
         struck first, or None."""
         qp, qv, qa = self._qp, self._qv, self._qa
         if not copy:
-            return {'h': qp[1] - self.rest, 'v': qv[1],
-                    'a': qa[1], 'turn': self._turn, 'spin': self._spin,
-                    'at': self._at, 'vel': self._vel, 'acc': self._acc,
-                    'lift': self.lift, 'hit': self.hit}
+            sv = self._state_view
+            sv['h'], sv['v'], sv['a'] = qp[1] - self.rest, qv[1], qa[1]
+            sv['lift'], sv['hit'] = self.lift, self.hit
+            return sv
         return {'h': qp[1] - self.rest, 'v': qv[1],
                 'a': qa[1], 'turn': self._turn.copy(),
                 'spin': self._spin.copy(), 'at': self._at.copy(),

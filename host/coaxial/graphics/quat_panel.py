@@ -1,6 +1,7 @@
 """Tektronix P31 S3 quaternion sphere (FDAI) and 4-channel oscilloscope for Board Attitude."""
 import collections
 import math
+import threading
 import time
 
 from rich.text import Text
@@ -23,6 +24,7 @@ _Q_HIST = {
     'wx': collections.deque(maxlen=_WAKE_MAX),
     'wy': collections.deque(maxlen=_WAKE_MAX),
 }
+_LOCK = threading.Lock()
 
 #: C11 `rs_quat_sphere` kind -> Tektronix P31 RGB palette.
 _SPHERE_INKS = (
@@ -49,13 +51,18 @@ _WAVE_INKS = (
 )
 
 
-def reset_quat_scope():
-    """Clear stored quaternion oscilloscope traces, sphere wake, and rate estimate."""
+def _reset_unlocked():
     _Q_HIST['t'] = -1.0
     _Q_HIST['prev_q'] = None
     _Q_HIST['omega_dps'] = 0.0
     for key in ('i', 'j', 'k', 'w', 'wx', 'wy'):
         _Q_HIST[key].clear()
+
+
+def reset_quat_scope():
+    """Clear stored quaternion oscilloscope traces, sphere wake, and rate estimate."""
+    with _LOCK:
+        _reset_unlocked()
 
 
 def _sphere_py(w_cells: int, h_cells: int, qi: float, qj: float, qk: float, qw: float,
@@ -153,8 +160,24 @@ def _waves_py(w_cells: int, h_cells: int, qi_h, qj_h, qk_h, qw_h):
     return bits, kind
 
 
+def _norm_q(qi: float, qj: float, qk: float, qw: float):
+    """Return `(x, y, z, w, norm, finite)` safely without overflow or NaN propagation."""
+    if not (math.isfinite(qi) and math.isfinite(qj) and math.isfinite(qk) and math.isfinite(qw)):
+        return 0.0, 0.0, 0.0, 1.0, 0.0, False
+    peak = max(abs(qi), abs(qj), abs(qk), abs(qw))
+    if peak <= 1e-12:
+        return 0.0, 0.0, 0.0, 1.0, 0.0, True
+    si, sj, sk, sw = qi / peak, qj / peak, qk / peak, qw / peak
+    unit = math.sqrt(si * si + sj * sj + sk * sk + sw * sw)
+    norm = peak * unit
+    inv_u = 1.0 / unit
+    return si * inv_u, sj * inv_u, sk * inv_u, sw * inv_u, norm, True
+
+
 def _fmt_q2(v: float) -> str:
     """Compact 4-char signed quaternion component (`+.04`, `-.98`, `+1.0`)."""
+    if not math.isfinite(v):
+        return ' ERR'
     s = '+' if v >= 0.0 else '-'
     av = abs(v)
     if av >= 0.995:
@@ -166,46 +189,50 @@ def quat_rows(q, clock=None) -> list:
     """Six 36-cell Tektronix P31 quaternion scope rows for `stage.hud` on Board Attitude."""
     qi, qj, qk, qw = float(q[0]), float(q[1]), float(q[2]), float(q[3])
     t = time.monotonic() if clock is None else float(clock)
-    norm = math.sqrt(qi * qi + qj * qj + qk * qk + qw * qw)
-    inv_n = (1.0 / norm) if norm > 1e-9 else 1.0
-    prev_t = _Q_HIST['t']
-    if prev_t >= 0.0 and (t < prev_t - 0.5 or t - prev_t > 5.0):
-        reset_quat_scope()
-        prev_t = -1.0
-    if not (prev_t >= 0.0 and abs(t - prev_t) < 1e-6 and _Q_HIST['w']):
-        dt = (t - prev_t) if prev_t >= 0.0 else 0.0
-        pq = _Q_HIST['prev_q']
-        if pq is not None and dt > 1e-4:
-            dot = min(1.0, abs((pq[0] * qi + pq[1] * qj + pq[2] * qk + pq[3] * qw) * inv_n))
-            dps = math.degrees(2.0 * math.acos(dot)) / dt
-            _Q_HIST['omega_dps'] = _Q_HIST['omega_dps'] * 0.65 + min(999.0, dps) * 0.35
-        _Q_HIST['t'] = t
-        _Q_HIST['prev_q'] = (qi * inv_n, qj * inv_n, qk * inv_n, qw * inv_n)
-        _Q_HIST['i'].append(qi)
-        _Q_HIST['j'].append(qj)
-        _Q_HIST['k'].append(qk)
-        _Q_HIST['w'].append(qw)
-        sgn = 1.0 if qw >= 0.0 else -1.0
-        vx, vy, vz = sgn * qi * inv_n, sgn * qj * inv_n, sgn * qk * inv_n
-        if math.sqrt(vx * vx + vy * vy + vz * vz) >= 0.02:
-            _Q_HIST['wx'].append(vx * 0.96)
-            _Q_HIST['wy'].append((vz * 0.94 - vy * 0.30) * 0.96)
+    if not math.isfinite(t):
+        t = 0.0
+    nx, ny, nz, nw, norm, finite = _norm_q(qi, qj, qk, qw)
+    with _LOCK:
+        prev_t = _Q_HIST['t']
+        if prev_t >= 0.0 and (t < prev_t - 0.5 or t - prev_t > 5.0):
+            _reset_unlocked()
+            prev_t = -1.0
+        if not (prev_t >= 0.0 and abs(t - prev_t) < 1e-6 and _Q_HIST['w']):
+            dt = (t - prev_t) if prev_t >= 0.0 else 0.0
+            pq = _Q_HIST['prev_q']
+            if finite and norm > 1e-9 and pq is not None and dt > 1e-4:
+                dot = min(1.0, abs(pq[0] * nx + pq[1] * ny + pq[2] * nz + pq[3] * nw))
+                dps = math.degrees(2.0 * math.acos(dot)) / dt
+                _Q_HIST['omega_dps'] = _Q_HIST['omega_dps'] * 0.65 + min(999.0, dps) * 0.35
+            _Q_HIST['t'] = t
+            if finite and norm > 1e-9:
+                _Q_HIST['prev_q'] = (nx, ny, nz, nw)
+            _Q_HIST['i'].append(nx)
+            _Q_HIST['j'].append(ny)
+            _Q_HIST['k'].append(nz)
+            _Q_HIST['w'].append(nw)
+            sgn = 1.0 if nw >= 0.0 else -1.0
+            vx, vy, vz = sgn * nx, sgn * ny, sgn * nz
+            if math.sqrt(vx * vx + vy * vy + vz * vz) >= 0.02:
+                _Q_HIST['wx'].append(vx * 0.96)
+                _Q_HIST['wy'].append((vz * 0.94 - vy * 0.30) * 0.96)
+        wx, wy = list(_Q_HIST['wx']), list(_Q_HIST['wy'])
+        q_i, q_j, q_k, q_w = list(_Q_HIST['i']), list(_Q_HIST['j']), list(_Q_HIST['k']), list(_Q_HIST['w'])
+        omega = _Q_HIST['omega_dps']
 
     tube_w, wave_w = foc_panel.TUBE_W, foc_panel.WAVE_W
-    wx, wy = list(_Q_HIST['wx']), list(_Q_HIST['wy'])
-    sp_c = c_retro.quat_sphere(tube_w, QUAT_H, qi, qj, qk, qw, wx[:-1], wy[:-1])
-    s_bits, s_kind = _sphere_py(tube_w, QUAT_H, qi, qj, qk, qw, wx[:-1], wy[:-1]) if sp_c is None else sp_c
-    q_i, q_j, q_k, q_w = list(_Q_HIST['i']), list(_Q_HIST['j']), list(_Q_HIST['k']), list(_Q_HIST['w'])
+    sp_c = c_retro.quat_sphere(tube_w, QUAT_H, nx, ny, nz, nw, wx[:-1], wy[:-1])
+    s_bits, s_kind = _sphere_py(tube_w, QUAT_H, nx, ny, nz, nw, wx[:-1], wy[:-1]) if sp_c is None else sp_c
     wv_c = c_retro.quat_waves(wave_w, QUAT_H - 2, q_i, q_j, q_k, q_w)
     w_bits, w_kind = _waves_py(wave_w, QUAT_H - 2, q_i, q_j, q_k, q_w) if wv_c is None else wv_c
 
-    theta_deg = math.degrees(2.0 * math.acos(min(1.0, abs(qw) * inv_n)))
-    drift = abs(norm - 1.0) > 0.02
-    omega = _Q_HIST['omega_dps']
+    theta_deg = math.degrees(2.0 * math.acos(min(1.0, abs(nw))))
+    drift = (not finite) or abs(norm - 1.0) > 0.02
     rate_txt = 'DRIFT' if drift else ('%3.0fd/s' % min(999.0, omega))
     rate_ink = foc_panel.CRIT_INK if drift else (foc_panel.WARN_INK if omega > 120.0 else foc_panel.VEC_INK)
     div_sty = foc_panel._cell_style(foc_panel.DIV_INK, foc_panel.SCOPE_BG)
     pad_sty = foc_panel._cell_style(foc_panel.DIM_INK, foc_panel.SCOPE_BG)
+    w_str = ('%+6.3f' % max(-1.0, min(1.0, qw))) if math.isfinite(qw) else '   ERR'
     rows = []
     for r in range(QUAT_H):
         line = Text()
@@ -217,7 +244,7 @@ def quat_rows(q, clock=None) -> list:
         line.append('\u2502', style=div_sty)
         if r == 0:
             foc_panel._append_panel_spans(line, (
-                (' w', foc_panel.LABEL_INK), ('%+6.3f' % max(-1.0, min(1.0, qw)), foc_panel.VAL_INK),
+                (' w', foc_panel.LABEL_INK), (w_str, foc_panel.VAL_INK),
                 (' %3.0fd ' % theta_deg, foc_panel.TITLE_INK), ('%-6s' % rate_txt, rate_ink),
             ), foc_panel.PANEL_BG)
         elif r == 1:

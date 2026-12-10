@@ -76,6 +76,8 @@ def apart(points, centres, axes, half):
     hf_arr = half if (type(half) is np.ndarray and half.dtype == np.float64 and half.flags.c_contiguous) \
         else np.ascontiguousarray(half, dtype=np.float64).reshape(-1, 2)
     n_pts, m_things = len(pts), len(c_arr)
+    if len(ax_arr) < m_things or len(hf_arr) < m_things:
+        raise ValueError('way.apart footprint arrays shorter than %d things' % m_things)
     out = np.empty((n_pts, m_things), dtype=np.float64)
     if n_pts > 0 and m_things > 0:
         lib.wy_apart(n_pts, pts.ctypes.data, m_things, c_arr.ctypes.data,
@@ -141,6 +143,9 @@ def gaps(poses, phi, k_dirs: int, meets, toward, centres, axes, half):
     if lib is None:
         return None
     p_arr = np.ascontiguousarray(poses, dtype=np.float64).reshape(-1, 3)
+    k_i = int(k_dirs)
+    if k_i <= 0:
+        return None
     n_poses, m_things = len(p_arr), len(meets)
     if m_things == 0:
         return np.full((n_poses, 0), np.inf)
@@ -168,12 +173,15 @@ def gaps(poses, phi, k_dirs: int, meets, toward, centres, axes, half):
         else np.ascontiguousarray(axes, dtype=np.float64)
     hf_c = half if (type(half) is np.ndarray and half.dtype == np.float64 and half.flags.c_contiguous) \
         else np.ascontiguousarray(half, dtype=np.float64)
+    if (c_c.size < 2 * m_things or ax_c.size < 4 * m_things
+            or hf_c.size < 2 * m_things or tw_c.size < k_i * m_things):
+        return None
     two_pi = 2.0 * float(np.pi)
     rc = lib.wy_gaps(
         n_poses, p_arr.ctypes.data, sy.ctypes.data, cy.ctypes.data,
-        trig[1].ctypes.data, trig[2].ctypes.data, int(k_dirs), m_things, m_u8.ctypes.data, tw_c.ctypes.data,
+        trig[1].ctypes.data, trig[2].ctypes.data, k_i, m_things, m_u8.ctypes.data, tw_c.ctypes.data,
         c_c.ctypes.data, ax_c.ctypes.data, hf_c.ctypes.data,
-        two_pi, two_pi / int(k_dirs), math.cos(math.pi / int(k_dirs)), out.ctypes.data,
+        two_pi, two_pi / k_i, math.cos(math.pi / k_i), out.ctypes.data,
     )
     return out if rc == 0 else None
 

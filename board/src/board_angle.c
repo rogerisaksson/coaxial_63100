@@ -2,6 +2,7 @@
 #include "board_limits.h"
 #include "board.h"
 #include "board_hw.h"
+#include "board_irq.h"
 #include "board_power.h"
 #include "board_units.h"
 
@@ -122,6 +123,7 @@ static void settle(void)
 /* Bytes, the memory side stepping: in (DIR 00) and out (DIR 01). */
 #define ANGLE_DMA_CR_RX (DMA_SxCR_MINC | DMA_SxCR_TCIE)
 #define ANGLE_DMA_CR_TX (DMA_SxCR_MINC | DMA_SxCR_DIR_0)
+#define ANGLE_DMA_STOP_SPINS 1024U
 
 static uint8_t s_tx[ANGLE_WORDS] __attribute__((section(".buffers")));
 static uint8_t s_rx[ANGLE_WORDS] __attribute__((section(".buffers")));
@@ -133,11 +135,24 @@ void DMA1_Stream0_IRQHandler(void)
   s_done = true;
 }
 
+static void dma_stop(void)
+{
+  ANGLE_DMA_RX->CR = 0U;
+  ANGLE_DMA_TX->CR = 0U;
+  for (uint32_t spin = 0U;
+       (spin < ANGLE_DMA_STOP_SPINS)
+       && (((ANGLE_DMA_RX->CR | ANGLE_DMA_TX->CR) & DMA_SxCR_EN) != 0U);
+       spin++)
+  {
+  }
+  DMA1->LIFCR = ANGLE_DMA_FLAGS;
+  NVIC_ClearPendingIRQ(ANGLE_DMA_IRQ);
+}
+
 static void dma_init(void)
 {
   __HAL_RCC_DMA1_CLK_ENABLE();
-  ANGLE_DMA_RX->CR = 0U;
-  ANGLE_DMA_TX->CR = 0U;
+  dma_stop();
   DMAMUX1_Channel0->CCR = DMA_REQUEST_SPI4_RX;
   DMAMUX1_Channel1->CCR = DMA_REQUEST_SPI4_TX;
   ANGLE_DMA_RX->PAR  = (uint32_t)&SPI4->RXDR;
@@ -191,8 +206,7 @@ static void xfer_abort(void)
   {
     return;
   }
-  ANGLE_DMA_RX->CR = 0U;
-  ANGLE_DMA_TX->CR = 0U;
+  dma_stop();
   xfer_close();
   s_done = false;
 }
@@ -537,11 +551,14 @@ bool Board_AngleWrite(uint8_t reg, uint8_t value)
 
 static void note(uint8_t err)
 {
+  const uint32_t masked = Board_IrqHold();
+
   s.state.error = err;
   if (err != BOARD_ANGLE_ERR_NONE)
   {
     s.state.errors++;
   }
+  Board_IrqRelease(masked);
 }
 
 /* The part's supply went: the loop is off, nothing is held, and the error
@@ -553,9 +570,14 @@ static void power_lost(void)
     return;
   }
   read_abort();
-  s.state.loop = BOARD_ANGLE_LOOP_OFF;
-  s.state.have = false;
-  s.ready = false;
+  {
+    const uint32_t masked = Board_IrqHold();
+
+    s.state.loop = BOARD_ANGLE_LOOP_OFF;
+    s.state.have = false;
+    s.ready = false;
+    Board_IrqRelease(masked);
+  }
   note(BOARD_ANGLE_ERR_POWER);
 }
 
@@ -592,7 +614,10 @@ void Board_AnglePoll(void)
   }
   if (s.state.loop == BOARD_ANGLE_LOOP_OFF)
   {
+    const uint32_t masked = Board_IrqHold();
+
     s.state.loop = BOARD_ANGLE_LOOP_RUN;
+    Board_IrqRelease(masked);
     note(BOARD_ANGLE_ERR_NONE);
     return;
   }
@@ -613,19 +638,28 @@ void Board_AnglePoll(void)
      reading: the low twelve bits would be a plausible angle. */
   if (value == 0xFFFFU)
   {
+    const uint32_t masked = Board_IrqHold();
+
     s.state.have = false;
+    Board_IrqRelease(masked);
     note(BOARD_ANGLE_ERR_SILENT);
     return;
   }
 
-  s.state.reg   = r.reg;
-  s.state.value = value;
-  s.state.crc   = crc;
-  s.state.have  = true;
-  s.state.updates++;
-  if (crc != crc4(value))
+  const bool bad_crc = (crc != crc4(value));
   {
-    s.state.crc_errors++;
+    const uint32_t masked = Board_IrqHold();
+
+    s.state.reg   = r.reg;
+    s.state.value = value;
+    s.state.crc   = crc;
+    s.state.have  = true;
+    s.state.updates++;
+    if (bad_crc)
+    {
+      s.state.crc_errors++;
+    }
+    Board_IrqRelease(masked);
   }
 
   const int16_t logged[3] = { (int16_t)value, (int16_t)crc,
@@ -638,7 +672,10 @@ void Board_AngleState(board_angle_state_t *out)
 {
   if (out != NULL)
   {
+    const uint32_t masked = Board_IrqHold();
+
     *out = s.state;
+    Board_IrqRelease(masked);
   }
 }
 
@@ -649,7 +686,12 @@ bool Board_AngleBusy(void)
 
 void Board_AngleHold(void)
 {
-  s.state.loop = BOARD_ANGLE_LOOP_HELD;
+  {
+    const uint32_t masked = Board_IrqHold();
+
+    s.state.loop = BOARD_ANGLE_LOOP_HELD;
+    Board_IrqRelease(masked);
+  }
   read_abort();
 
   /* A hold hands the host a part that is up, the way the IMU's does: one
@@ -663,7 +705,10 @@ void Board_AngleHold(void)
 
 void Board_AngleResume(void)
 {
+  const uint32_t masked = Board_IrqHold();
+
   s.state.loop = s.ready ? BOARD_ANGLE_LOOP_RUN : BOARD_ANGLE_LOOP_OFF;
+  Board_IrqRelease(masked);
 }
 
 bool Board_AnglePollReg(uint8_t reg)
@@ -673,8 +718,11 @@ bool Board_AnglePollReg(uint8_t reg)
     return false;                  /* six address bits, Figure 31 */
   }
 
+  const uint32_t masked = Board_IrqHold();
+
   s.poll_reg = reg;
   s.state.have = false;
+  Board_IrqRelease(masked);
   return true;
 }
 

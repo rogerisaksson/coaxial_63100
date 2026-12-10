@@ -72,8 +72,47 @@ float Board_DriveClamp(void)
   return s.i_max_cal;
 }
 
-#define CODES_PER_TURN 65536.0f   /* the wire's angle: a turn in 65536 */
-#define LOG_EPS_SCALE  10000.0f   /* the log's eps: tenths of a milliradian */
+#define CODES_PER_TURN      65536.0f   /* the wire's angle: a turn in 65536 */
+#define LOG_EPS_SCALE       10000.0f   /* the log's eps: tenths of a milliradian */
+#define DRIVE_ARR_MAX_F     65535.0f
+#define DRIVE_SAT_I16_MIN_F (-32768.0f)
+#define DRIVE_SAT_I16_MAX_F 32767.0f
+#define DRIVE_SAT_I32_MIN_F (-2147483648.0f)
+#define DRIVE_SAT_I32_MAX_F 2147483520.0f
+
+static int32_t sat_i32(float x)
+{
+  if (!isfinite(x))
+  {
+    return 0;
+  }
+  if (x <= DRIVE_SAT_I32_MIN_F)
+  {
+    return INT32_MIN;
+  }
+  if (x >= DRIVE_SAT_I32_MAX_F)
+  {
+    return INT32_MAX;
+  }
+  return (int32_t)x;
+}
+
+static int16_t sat_i16_rounded(float x)
+{
+  if (!isfinite(x))
+  {
+    return 0;
+  }
+  if (x <= DRIVE_SAT_I16_MIN_F)
+  {
+    return INT16_MIN;
+  }
+  if (x >= DRIVE_SAT_I16_MAX_F)
+  {
+    return INT16_MAX;
+  }
+  return (int16_t)nearbyintf(x);
+}
 
 static float milli(uint32_t v)
 {
@@ -254,14 +293,14 @@ void Board_DriveSetpointsGet(int32_t *out)
 {
   const drive_setpoints_t *sp = &s.drive.sp;
 
-  out[0] = (int32_t)(sp->id_ref * MILLI_PER_UNIT);
-  out[1] = (int32_t)(sp->iq_ref * MILLI_PER_UNIT);
-  out[2] = (int32_t)(sp->theta * MILLI_PER_UNIT);
-  out[3] = (int32_t)(sp->omega_target * MILLI_PER_UNIT);
-  out[4] = (int32_t)(sp->accel * MILLI_PER_UNIT);
-  out[5] = (int32_t)(sp->vd * MILLI_PER_UNIT);
-  out[6] = (int32_t)(sp->vq * MILLI_PER_UNIT);
-  out[7] = (int32_t)(sp->pol_volts * MILLI_PER_UNIT);
+  out[0] = sat_i32(sp->id_ref * MILLI_PER_UNIT);
+  out[1] = sat_i32(sp->iq_ref * MILLI_PER_UNIT);
+  out[2] = sat_i32(sp->theta * MILLI_PER_UNIT);
+  out[3] = sat_i32(sp->omega_target * MILLI_PER_UNIT);
+  out[4] = sat_i32(sp->accel * MILLI_PER_UNIT);
+  out[5] = sat_i32(sp->vd * MILLI_PER_UNIT);
+  out[6] = sat_i32(sp->vq * MILLI_PER_UNIT);
+  out[7] = sat_i32(sp->pol_volts * MILLI_PER_UNIT);
   out[8] = (int32_t)sp->pol_periods;
   out[9] = (int32_t)sp->pol_gap;
 }
@@ -462,7 +501,10 @@ static void commit_duties(const drive_out_t *out, bool enabled)
     uint16_t ticks[BOARD_PWM_PHASES];
     const float f_nom = fmaxf(s.drive.tp.f_sw_nom, DRIVE_TH_FSW_NOM_FLOOR_HZ);
     const float f_act = fminf(fmaxf(s.drive.th.f_sw, DRIVE_TH_FSW_MIN_FLOOR_HZ), f_nom);
-    const uint16_t arr_dyn = (uint16_t)rounded(s.arr * (f_nom / f_act));
+    const float arr_raw = s.arr * (f_nom / f_act);
+    const float arr_clamped = !isfinite(arr_raw)
+                              ? s.arr : fminf(fmaxf(arr_raw, 0.0f), DRIVE_ARR_MAX_F);
+    const uint16_t arr_dyn = (uint16_t)rounded(arr_clamped);
 
     if ((arr_dyn >= 64U) && (arr_dyn != s.arr_active) && Board_PwmSetPeriod(arr_dyn))
     {
@@ -554,9 +596,9 @@ void Board_DriveOnSample(const int16_t *phase, uint32_t dcbus_raw)
 
   if (trip)
   {
-    /* The trip: MOE down in hardware before this returns. */
+    /* The trip: release drive ownership cleanly and drop MOE before returning. */
+    commit_duties(&out, false);
     Board_PwmDisable();
-    s.owned = false;
   }
   else
   {
@@ -567,11 +609,12 @@ void Board_DriveOnSample(const int16_t *phase, uint32_t dcbus_raw)
      angle as a turn in 65536, the innovation in 0.1 mrad. */
   if ((Board_LogSources() & (1U << BOARD_LOG_SOURCE_DRIVE)) != 0U)
   {
+    const float theta_w = isfinite(s.drive.theta_hat) ? drive_wrap(s.drive.theta_hat) : 0.0f;
     const int16_t logged[4] = {
-      (int16_t)rounded(s.drive.id * CENTI_PER_UNIT),
-      (int16_t)rounded(s.drive.iq * CENTI_PER_UNIT),
-      (int16_t)(uint16_t)rounded(s.drive.theta_hat * (CODES_PER_TURN / TWO_PI_F)),
-      (int16_t)rounded(s.drive.eps * LOG_EPS_SCALE),
+      sat_i16_rounded(s.drive.id * CENTI_PER_UNIT),
+      sat_i16_rounded(s.drive.iq * CENTI_PER_UNIT),
+      (int16_t)(uint16_t)rounded(theta_w * (CODES_PER_TURN / TWO_PI_F)),
+      sat_i16_rounded(s.drive.eps * LOG_EPS_SCALE),
     };
 
     Board_LogPush(BOARD_LOG_SOURCE_DRIVE, logged, 4U);

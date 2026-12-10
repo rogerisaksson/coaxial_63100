@@ -11,6 +11,7 @@ pairs in is kept here and grown to the largest look.
 """
 import ctypes
 import functools
+import threading
 
 import numpy as np
 
@@ -58,18 +59,22 @@ def laid(**fields):
     """`of` on the C laid with wbc_classes_t's `fields` (DOUBLES, INTS): told(centre, half, R, clear, code, flags) ->
     (cls, of, whole), int32 each, as `machine.eyes.classes.of` reads them; its scratch grown to the largest look."""
     lib, s = _typed(), Classes(**fields)
-    fn, at, scratch = lib.wbh_classes_of, ctypes.byref(s), [np.zeros(0, np.uint8)]
+    fn, at, tls = lib.wbh_classes_of, ctypes.byref(s), threading.local()
 
     def told(centre, half, R, clear, code, flags):
         n = len(code)
         need = int(lib.wbh_classes_scratch(n))
-        if len(scratch[0]) < need:
-            scratch[0] = np.zeros(need, np.uint8)
+        buf = getattr(tls, 'scratch', None)
+        if buf is None or len(buf) < need:
+            buf = tls.scratch = np.zeros(need, np.uint8)
         arrays = ([np.ascontiguousarray(a, np.float64) for a in (centre, half, R, clear)]
                   + [np.ascontiguousarray(a, np.int32) for a in (code, flags)])
+        if (arrays[0].size < 3 * n or arrays[1].size < 3 * n or arrays[2].size < 9 * n
+                or arrays[3].size < n or arrays[5].size < n):
+            raise ValueError('classes.told arrays shorter than %d things' % n)
         cls, of, whole = np.empty(n, np.int32), np.empty(n, np.int32), np.empty(n, np.int32)
         if fn(at, n, *[a.ctypes.data for a in arrays], cls.ctypes.data, of.ctypes.data, whole.ctypes.data,
-              scratch[0].ctypes.data):
+              buf.ctypes.data):
             raise ValueError('a look of %d things, past the %d the C holds' % (n, MOST))
         return cls, of, whole
     told.laid, told.grouped = s, _grouper(lib, s)
@@ -79,21 +84,25 @@ def laid(**fields):
 def _grouper(lib, s):
     """`wholes.grouped` on the C laid as `s`: grouped(centre, half, R, code, flags, whole) -> (each thing's one thing
     (n,) int32, [(whether a cabin, its low corner (3,), its high corner (3,), its members (k,))])."""
-    fn, at, kept = lib.wbh_wholes_grouped, ctypes.byref(s), [np.zeros(0, np.uint8), np.zeros((0, 0), np.uint8)]
+    fn, at, tls = lib.wbh_wholes_grouped, ctypes.byref(s), threading.local()
 
     def grouped(centre, half, R, code, flags, whole):
         n = len(code)
         need = int(lib.wbh_wholes_scratch(n))
-        if len(kept[0]) < need:
-            kept[0] = np.zeros(need, np.uint8)
-        if kept[1].shape != (n, n):
-            kept[1] = np.zeros((n, n), np.uint8)
-        member = kept[1]
+        buf = getattr(tls, 'scratch', None)
+        if buf is None or len(buf) < need:
+            buf = tls.scratch = np.zeros(need, np.uint8)
+        member = getattr(tls, 'member', None)
+        if member is None or member.shape != (n, n):
+            member = tls.member = np.zeros((n, n), np.uint8)
         arrays = ([np.ascontiguousarray(a, np.float64) for a in (centre, half, R)]
                   + [np.ascontiguousarray(a, np.int32) for a in (code, flags, whole)])
+        if (arrays[0].size < 3 * n or arrays[1].size < 3 * n or arrays[2].size < 9 * n
+                or arrays[4].size < n or arrays[5].size < n):
+            raise ValueError('classes.grouped arrays shorter than %d things' % n)
         one, cabin, blo, bhi = np.empty(n, np.int32), np.empty(n, np.int32), np.empty((n, 3)), np.empty((n, 3))
         nb = fn(at, n, *[a.ctypes.data for a in arrays], one.ctypes.data, cabin.ctypes.data, blo.ctypes.data,
-                bhi.ctypes.data, member.ctypes.data, kept[0].ctypes.data)
+                bhi.ctypes.data, member.ctypes.data, buf.ctypes.data)
         if nb < 0:
             raise ValueError('a look of %d things, past the %d the C holds' % (n, MOST))
         return one, [(bool(cabin[g]), blo[g].copy(), bhi[g].copy(), np.flatnonzero(member[g])) for g in range(nb)]

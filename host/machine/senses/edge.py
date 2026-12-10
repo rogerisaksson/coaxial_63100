@@ -338,12 +338,15 @@ def drive(world, joints, target=None, feed=None, kp=None, limit=None):
     (N m), stiffness (N m/rad) and clamps (N m)."""
     buses(world)
     cache = world._idx_cache
-    key = id(joints) if isinstance(joints, np.ndarray) else tuple(joints)
+    is_arr = isinstance(joints, np.ndarray)
+    key = id(joints) if is_arr else tuple(joints)
     hit = cache.get(key)
-    if hit is None:
+    if hit is None or (is_arr and hit[0] is not joints):
+        if len(cache) >= 64:
+            cache.clear()
         idx = np.ascontiguousarray(joints, dtype=np.int32)
-        hit = cache[key] = (idx, len(idx), _cores().address(idx))
-    _idx, n_idx, idx_addr = hit
+        hit = cache[key] = (joints if is_arr else None, idx, len(idx), _cores().address(idx))
+    _ref, _idx, n_idx, idx_addr = hit
     t_a, t_p = _c_arr(target)
     f_a, f_p = _c_arr(feed)
     k_a, k_p = _c_arr(kp)

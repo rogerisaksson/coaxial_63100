@@ -105,6 +105,8 @@ class Core:
         """registry.passed past its slots' kinds: the live slots `live`, each `movable` or not, the robot's head
         at `pos` turned by `quat`, `dt` s on."""
         live, movable, pos, quat = _flat(live, np.int64), _flat(movable), _flat(pos), _flat(quat)
+        if movable.size < len(live) or pos.size < 3 or quat.size < 4:
+            raise ValueError('passed arrays shorter than (%d, 3, 4)' % len(live))
         self._passed(self.at, live.ctypes.data, len(live), movable.ctypes.data, pos.ctypes.data, quat.ctypes.data, dt)
 
     def seen(self, centre, half, R, ids, clear, codes, live, slot_codes, t, everywhere, pos, quat):
@@ -112,7 +114,13 @@ class Core:
         slot each of them took in `slot_of`."""
         arrays = (_flat(centre), _flat(half), _flat(R), _flat(ids, np.int64), _flat(clear), _flat(codes, np.int64))
         live, slot_codes, pos, quat = _flat(live, np.int64), _flat(slot_codes, np.int64), _flat(pos), _flat(quat)
-        n = self._seen(self.at, len(arrays[0]), *(a.ctypes.data for a in arrays), live.ctypes.data, len(live),
+        m = len(arrays[0])
+        if (arrays[0].size < 3 * m or arrays[1].size < 3 * m or arrays[2].size < 9 * m
+                or arrays[3].size < m or arrays[4].size < m or arrays[5].size < m):
+            raise ValueError('seen thing arrays shorter than %d rows' % m)
+        if slot_codes.size < len(live) or pos.size < 3 or quat.size < 4:
+            raise ValueError('seen slot_codes or pose shorter than (%d, 3, 4)' % len(live))
+        n = self._seen(self.at, m, *(a.ctypes.data for a in arrays), live.ctypes.data, len(live),
                        slot_codes.ctypes.data, t, int(bool(everywhere)), pos.ctypes.data, quat.ctypes.data)
         if n < 0:
             raise ValueError('a look of %d things, %d slots live: wbc_registry.h passes %d' % (len(arrays[0]), len(live),

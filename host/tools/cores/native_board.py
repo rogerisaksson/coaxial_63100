@@ -88,8 +88,10 @@ class Board:
 
     def said(self, port):
         """What the board sent on `port` since the last call."""
-        n = self.lib.fake_said(port, self._out, fakeboard.ANSWER)
-        return bytes(self._out[:n])
+        def _take():
+            n = self.lib.fake_said(port, self._out, fakeboard.ANSWER)
+            return bytes(self._out[:n])
+        return self._with_lock(_take)
 
     def seconds(self):
         return self._with_lock(self.lib.native_seconds)

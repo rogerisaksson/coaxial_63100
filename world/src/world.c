@@ -22,9 +22,10 @@ static float gear_of(const world_load_t *l)
 /* The wheels sharing the vehicle. */
 static uint8_t wheels(const world_t *w)
 {
-  uint8_t n = 0U;
+  const uint8_t nm = (w->motors <= WORLD_MOTORS) ? w->motors : WORLD_MOTORS;
+  uint8_t       n = 0U;
 
-  for (uint8_t i = 0U; i < w->motors; i++)
+  for (uint8_t i = 0U; i < nm; i++)
   {
     n = (uint8_t)(n + ((w->load[i].kind == WORLD_WHEEL) ? 1U : 0U));
   }
@@ -132,10 +133,11 @@ static float thrust(const world_t *w, uint8_t i)
 
 static float vehicle_speed(const world_t *w)
 {
-  float sum = 0.0f;
-  uint8_t n = 0U;
+  const uint8_t nm = (w->motors <= WORLD_MOTORS) ? w->motors : WORLD_MOTORS;
+  float         sum = 0.0f;
+  uint8_t       n = 0U;
 
-  for (uint8_t i = 0U; i < w->motors; i++)
+  for (uint8_t i = 0U; i < nm; i++)
   {
     if (w->load[i].kind == WORLD_WHEEL)
     {
@@ -160,9 +162,10 @@ void world_advance(world_t *w, double t)
 
     if (w->body.kind == WORLD_LIFT)
     {
-      float up = 0.0f;
+      const uint8_t nm = (w->motors <= WORLD_MOTORS) ? w->motors : WORLD_MOTORS;
+      float         up = 0.0f;
 
-      for (uint8_t i = 0U; i < w->motors; i++)
+      for (uint8_t i = 0U; i < nm; i++)
       {
         up += thrust(w, i);
       }

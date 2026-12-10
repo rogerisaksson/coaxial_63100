@@ -41,19 +41,23 @@ def _setup_stunt_checkpoint(stunt_key, sight=False):
     physics.ROOM = float(scene == 'lodge')
     physics.CAMERA = physics.SIGHT = float(bool(sight))
     s = worker.session()
-    if sight:
-        worker.readied(s)
-    scenarios.placed(s, scene)
-    ordered = sorted(((float(at), stunts.told(c)) for at, c in plan), key=lambda x: x[0])
-    split_t = max(0.0, ordered[-1][0] - 0.01) if ordered else 0.4
-    pre = [(at, cmd) for at, cmd in ordered if at < split_t]
-    idx = 0
-    while s['g']['t'] < split_t - 1e-9 and s['fallen_at'] is None:
-        while idx < len(pre) and s['g']['t'] >= pre[idx][0]:
-            worker.apply(s, pre[idx][1])
-            idx += 1
-        worker.stepped(s)
-    return s, (None if sight else checkpoint.capture(s)), split_t
+    try:
+        if sight:
+            worker.readied(s)
+        scenarios.placed(s, scene)
+        ordered = sorted(((float(at), stunts.told(c)) for at, c in plan), key=lambda x: x[0])
+        split_t = max(0.0, ordered[-1][0] - 0.01) if ordered else 0.4
+        pre = [(at, cmd) for at, cmd in ordered if at < split_t]
+        idx = 0
+        while s['g']['t'] < split_t - 1e-9 and s['fallen_at'] is None:
+            while idx < len(pre) and s['g']['t'] >= pre[idx][0]:
+                worker.apply(s, pre[idx][1])
+                idx += 1
+            worker.stepped(s)
+        return s, (None if sight else checkpoint.capture(s)), split_t
+    except BaseException:
+        worker._close_session(s)
+        raise
 
 
 def _eval_stunt_trial(s, stunt_key, combo, wobble, split_t):

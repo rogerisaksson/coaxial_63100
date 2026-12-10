@@ -12,7 +12,36 @@
 
 static int32_t milli_of(float x)
 {
-  return (int32_t)lrintf(x * MILLI_PER_UNIT);
+  const double scaled = (double)x * (double)MILLI_PER_UNIT;
+
+  if (!isfinite(scaled))
+  {
+    return 0;
+  }
+  if (scaled >= (double)INT32_MAX)
+  {
+    return INT32_MAX;
+  }
+  if (scaled <= (double)INT32_MIN)
+  {
+    return INT32_MIN;
+  }
+  return (int32_t)lrint(scaled);
+}
+
+static uint32_t milli_u32_of(float x)
+{
+  const double scaled = (double)x * (double)MILLI_PER_UNIT;
+
+  if (!isfinite(scaled) || (scaled <= 0.0))
+  {
+    return 0U;
+  }
+  if (scaled >= (double)UINT32_MAX)
+  {
+    return UINT32_MAX;
+  }
+  return (uint32_t)llround(scaled);
 }
 
 /** A decimal: i32 mantissa, i8 exponent. */
@@ -46,7 +75,7 @@ static cmd_status_t h_ctrl_state(wr_t *out)
   wr_u16(out, st.hz);
   wr_u16(out, st.rows);
   wr_u16(out, st.free);
-  wr_u32(out, (uint32_t)lrintf(st.queued_s * MILLI_PER_UNIT));
+  wr_u32(out, milli_u32_of(st.queued_s));
   wr_u32(out, st.played);
   wr_u32(out, st.idle);
   wr_u32(out, st.blind);

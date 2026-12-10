@@ -37,7 +37,9 @@ def layers(body, frames, t, travel, m, cam, centre, depth):
     from machine.body import mechatronics, peripherals
     from machine.world import hoses
     np = _np()
-    if 'spans' not in _KEPT:
+    if _KEPT.get('robot') != mechatronics.ROBOT or 'spans' not in _KEPT:
+        _KEPT.clear()
+        _KEPT['robot'] = mechatronics.ROBOT
         _KEPT['spans'], _KEPT['step'] = hoses.spans(), float(peripherals.world()['step_s'])
         _KEPT['radius'] = {s['name']: float(mechatronics.materials()['hoses'][s['kind']][0]) for s in _KEPT['spans']}
     spans = _KEPT['spans']

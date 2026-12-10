@@ -3,6 +3,10 @@
 
 float wbc_soa_biquad(wbc_soa_t *b, int k, float x)
 {
+  if ((b == NULL) || (k < 0) || (k >= WBC_SOA_NODES))
+  {
+    return x;
+  }
   const float y = b->b0[k] * x + b->s1[k];
 
   b->s1[k] = b->b1[k] * x - b->a1[k] * y + b->s2[k];

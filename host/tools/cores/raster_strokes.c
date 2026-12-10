@@ -359,6 +359,10 @@ int rs_ground_shaded(int nseg, const double *restrict fx, const double *restrict
   for (int g = 0; g < nseg; g++)
   {
     const int    s = (int)seg_s[g];
+    if (s < 0)
+    {
+      continue;
+    }
     const double x0 = fx[s], y0 = fy[s], d0 = fd[s];
     const double x1 = fx[s + 1], y1 = fy[s + 1], d1 = fd[s + 1];
     const double dx = x1 - x0, dy = y1 - y0, dd = d1 - d0;

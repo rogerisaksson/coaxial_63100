@@ -149,6 +149,16 @@ static void settle(void)
   board_spin_us(IMU_SETTLE_US);
 }
 
+static void imu_delay_ms(uint32_t ms)
+{
+  Board_StoKeepalive();
+  for (uint32_t k = 0U; k < ms; k++)
+  {
+    HAL_Delay(1U);
+    Board_StoKeepalive();
+  }
+}
+
 void Board_ImuReset(void)
 {
   /* Out of the bootloader first: BOOTN is sampled at reset, so it has to be
@@ -156,13 +166,13 @@ void Board_ImuReset(void)
   HAL_GPIO_WritePin(IMU_BOOT_PORT, IMU_BOOT_PIN, GPIO_PIN_SET);
 
   HAL_GPIO_WritePin(IMU_RST_PORT, IMU_RST_PIN, GPIO_PIN_RESET);
-  HAL_Delay(IMU_RESET_HOLD_MS);
+  imu_delay_ms(IMU_RESET_HOLD_MS);
   HAL_GPIO_WritePin(IMU_RST_PORT, IMU_RST_PIN, GPIO_PIN_SET);
 
   /* Nothing waits on H_INTN here: the part is mid-reset and the edge would
      have to be caught to be useful, so the wait is the datasheet's number
      rather than an observation. */
-  HAL_Delay(IMU_RESET_WAIT_MS);
+  imu_delay_ms(IMU_RESET_WAIT_MS);
 }
 
 bool Board_ImuBusInit(void)
@@ -448,7 +458,7 @@ uint8_t Board_ImuPinCheck(uint8_t pin)
     cs.Speed = GPIO_SPEED_FREQ_LOW;
     HAL_GPIO_Init(GPIOB, &cs);
     HAL_GPIO_WritePin(GPIOB, GPIO_PIN_12, GPIO_PIN_SET);   /* CSN idle high */
-    HAL_Delay(1U);
+    imu_delay_ms(1U);
   }
 
   gpio.Pin = mask;
@@ -458,23 +468,23 @@ uint8_t Board_ImuPinCheck(uint8_t pin)
   HAL_GPIO_Init(GPIOB, &gpio);
 
   HAL_GPIO_WritePin(GPIOB, mask, GPIO_PIN_SET);
-  HAL_Delay(1U);
+  imu_delay_ms(1U);
   if (HAL_GPIO_ReadPin(GPIOB, mask) == GPIO_PIN_SET)   { bits |= 0x01U; }
 
   HAL_GPIO_WritePin(GPIOB, mask, GPIO_PIN_RESET);
-  HAL_Delay(1U);
+  imu_delay_ms(1U);
   if (HAL_GPIO_ReadPin(GPIOB, mask) == GPIO_PIN_RESET) { bits |= 0x02U; }
 
   /* Released, with the MCU's own pulls. */
   gpio.Mode = GPIO_MODE_INPUT;
   gpio.Pull = GPIO_PULLUP;
   HAL_GPIO_Init(GPIOB, &gpio);
-  HAL_Delay(2U);
+  imu_delay_ms(2U);
   if (HAL_GPIO_ReadPin(GPIOB, mask) == GPIO_PIN_SET)   { bits |= 0x04U; }
 
   gpio.Pull = GPIO_PULLDOWN;
   HAL_GPIO_Init(GPIOB, &gpio);
-  HAL_Delay(2U);
+  imu_delay_ms(2U);
   if (HAL_GPIO_ReadPin(GPIOB, mask) == GPIO_PIN_RESET) { bits |= 0x08U; }
 
   /* The pin is left as an input. */

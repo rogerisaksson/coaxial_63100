@@ -7,6 +7,7 @@
 #include "quick.h"
 #include <numpy/arrayscalars.h>
 
+#include <limits.h>
 #include <math.h>
 #include <string.h>
 
@@ -151,7 +152,7 @@ static int whole(PyObject *o, int *d)
   if (o == NULL || !(PyLong_Check(o) || PyArray_IsScalar(o, Integer)))
     return 0;
   const long v = PyLong_AsLong(o);
-  if (v == -1 && PyErr_Occurred())
+  if ((v == -1 && PyErr_Occurred()) || v < INT_MIN || v > INT_MAX)
   {
     PyErr_Clear();
     return 0;
@@ -546,13 +547,15 @@ PyObject *quick_step(PyObject *self, PyObject *const *args, Py_ssize_t n)
   Py_BEGIN_ALLOW_THREADS
   r = t->step(t->k);
   Py_END_ALLOW_THREADS
-  t->busy = 0;
   Py_XDECREF(held_refs[0]);
   Py_XDECREF(held_refs[1]);
   if (r)
   {
+    t->busy = 0;
     PyErr_SetString(t->singular, "Singular matrix");
     return NULL;
   }
-  return answer(t, b);
+  PyObject *ans = answer(t, b);
+  t->busy = 0;
+  return ans;
 }

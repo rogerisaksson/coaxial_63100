@@ -288,7 +288,8 @@ void wbc_wait_woken(const wbc_imp_t *k, const wbc_wait_t *w, const double *tab, 
 {
   const int        rows = n < WBC_WAIT_ROWS ? n : WBC_WAIT_ROWS, modes = k->n;
   const wbc_view_t said = {tab + w->said_phase, w->table, 1}, vals = {tab + w->vals_phase, w->table, 1};
-  double           hit[WBC_WAIT_ROWS], w_row[WBC_WAIT_ROWS], said_ph[WBC_IMP_N], vals_ph[WBC_IMP_N], wake, came = 0.0;
+  double           hit[WBC_WAIT_ROWS] = {0.0}, w_row[WBC_WAIT_ROWS] = {0.0};
+  double           said_ph[WBC_IMP_N] = {0.0}, vals_ph[WBC_IMP_N] = {0.0}, wake, came = 0.0;
   const wbc_view_t h = {hit, 0, 1};
 
   for (int r = 0; r < rows; r++)

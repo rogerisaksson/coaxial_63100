@@ -41,12 +41,12 @@ API int wbh_n(void)
 
 API const char *wbh_name(int link)
 {
-  return wbc_name[link];
+  return (link >= 0 && link < WBC_LINKS) ? wbc_name[link] : "";
 }
 
 API int wbh_parent(int link)
 {
-  return wbc_parent[link];
+  return (link >= 0 && link < WBC_LINKS) ? wbc_parent[link] : -1;
 }
 
 /** Every link's frame in the world, 12 doubles each, from the pelvis's and the hinges' rad. */
@@ -89,11 +89,15 @@ API void wbh_jacobian(int link, const double *r, double *j)
 API double wbh_seconds(const double *base, const double *q, const double *u, int a, int b,
                        int reps)
 {
-  static double j[6][WBC_N];
+  double        j[6][WBC_N];
   const double  o[3] = {0.0, 0.0, 0.0};
   wbc_frame_t   f;
   clock_t       t0;
 
+  if (reps <= 0)
+  {
+    return 0.0;
+  }
   frame_of(base, &f);
   t0 = clock();
   for (int k = 0; k < reps; k++)
@@ -143,10 +147,14 @@ API void wbh_stack(const double *base, const double *q, const double *u, const w
 API double wbh_stack_seconds(const double *base, const double *q, const double *u,
                              const wbc_ask_t *ask, int reps)
 {
-  static wbc_out_t out;
+  wbc_out_t        out;
   wbc_frame_t      f;
   clock_t          t0;
 
+  if (reps <= 0)
+  {
+    return 0.0;
+  }
   frame_of(base, &f);
   t0 = clock();
   for (int k = 0; k < reps; k++)
@@ -177,10 +185,14 @@ API void wbh_wrench(const double *base, const double *q, const double *u, const 
 API double wbh_wrench_seconds(const double *base, const double *q, const double *u,
                               const wbc_ask_t *ask, int reps)
 {
-  static wbc_out_t out;
+  wbc_out_t        out;
   wbc_frame_t      f;
   clock_t          t0;
 
+  if (reps <= 0)
+  {
+    return 0.0;
+  }
   frame_of(base, &f);
   t0 = clock();
   for (int k = 0; k < reps; k++)

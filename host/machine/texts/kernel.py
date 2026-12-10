@@ -237,10 +237,11 @@ def roll_radius_m(env):
 def _launch_v_cached(_robot, depth_mm, legs, svpwm):
     import numpy as np
     from machine.body import compile as body, drives, figure
-    n, straight, depth = 4000, figure.THIGH + figure.SHANK, 1e-3 * depth_mm
-    x = np.linspace(straight - depth, straight, n + 1)[:-1]
-    cos = (figure.THIGH * figure.THIGH + figure.SHANK * figure.SHANK - x * x) / (2.0 * figure.THIGH * figure.SHANK)
-    lever = figure.THIGH * figure.SHANK * np.sqrt(1.0 - cos * cos) / x
+    n, straight, depth = 4000, figure.THIGH + figure.SHANK, max(1e-3 * depth_mm, 1e-4)
+    x = np.maximum(np.linspace(straight - depth, straight, n + 1)[:-1], 1e-6)
+    cos = np.clip((figure.THIGH * figure.THIGH + figure.SHANK * figure.SHANK - x * x) / (2.0 * figure.THIGH * figure.SHANK),
+                  -1.0 + 1e-9, 1.0 - 1e-9)
+    lever = np.maximum(figure.THIGH * figure.SHANK * np.sqrt(1.0 - cos * cos) / x, 1e-6)
     m, g = figure.mass(), body.G_M_S2
     big = m + legs * drives.armature('left_knee') / (lever * lever)
     dx = float(x[1] - x[0])

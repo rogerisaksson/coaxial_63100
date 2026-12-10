@@ -19,7 +19,8 @@ HEAT = np.array([(0, 0, 4), (80, 18, 123), (182, 54, 121), (251, 136, 97), (252,
 
 def halves(path):
     """The reference and ours of a reference | ours picture, as float RGB."""
-    a = np.asarray(Image.open(path).convert('RGB'), float)
+    with Image.open(path) as im:
+        a = np.asarray(im.convert('RGB'), float)
     w = a.shape[1] // 2
     return a[:, :w], a[:, w:2 * w]
 

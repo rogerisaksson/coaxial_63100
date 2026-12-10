@@ -98,9 +98,12 @@ class Waits:
         self.k, self.wp, self.gp, self.ap = ctypes.addressof(k), ctypes.byref(self.w), self.got.ctypes.data, self.all.ctypes.data
 
     def _table(self, tab):
-        if len(tab) > self.rows:
-            raise ValueError('wbc_wait.c lays %d rows at most, the robot\'s table has %d' % (self.rows, len(tab)))
-        return wbc.pointer(tab) if len(tab) else self.at[5]
+        n = len(tab)
+        if n > self.rows:
+            raise ValueError('wbc_wait.c lays %d rows at most, the robot\'s table has %d' % (self.rows, n))
+        if n and (getattr(tab, 'ndim', 0) != 2 or tab.shape[1] != self.w.table):
+            raise ValueError('wait table must have shape (*, %d)' % self.w.table)
+        return wbc.pointer(tab) if n else self.at[5]
 
     def held(self, tab, t, dt, held_s):
         """(shift, first, held_s) of `machine.law.waits.held_rows`, `tab`'s times shifted in place."""
@@ -151,6 +154,8 @@ class Waits:
         n = len(tab)
         if n > self.rows:
             raise ValueError('wbc_wait.c lays %d rows at most, the robot\'s table has %d' % (self.rows, n))
+        if n and (getattr(tab, 'ndim', 0) != 2 or tab.shape[1] != self.w.table):
+            raise ValueError('wait table must have shape (*, %d)' % self.w.table)
         self.backs_c(self.k, self.wp, wbc.pointer(tab) if n else self.at[5], n, self.at[0], self.at[1], self.at[2],
                      self.at[3], self.at[4], t, dt, self.ap)
         got = a.tolist()

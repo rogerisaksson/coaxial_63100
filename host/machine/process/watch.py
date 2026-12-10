@@ -123,8 +123,12 @@ def recorded(s, name):
     if not name:
         return None
     scope, tap, w = gate.Scope(), introspect.Tap(), Watch()
-    r = {'scope': scope, 'on': True, 'key': scope.arm(s, {'tag': 'record', 'file': name, 'every_s': sprung.SAY_S},
-                                                      lambda notice: None)}
+    try:
+        key = scope.arm(s, {'tag': 'record', 'file': name, 'every_s': sprung.SAY_S}, lambda notice: None)
+    except BaseException:
+        scope.close()
+        raise
+    r = {'scope': scope, 'on': True, 'key': key}
 
     def hook(s):
         if not r['on']:

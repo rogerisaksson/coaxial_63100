@@ -227,8 +227,16 @@ static cmd_status_t h_imu_pins(rd_t *in, wr_t *out)
 /** op 7 - does the part answer a wake, and how fast. */
 static cmd_status_t h_imu_wake(rd_t *in, wr_t *out)
 {
-  const uint16_t ms = (rd_left(in) >= 2U) ? rd_u16(in) : WAKE_DEFAULT_MS;
+  uint16_t ms = WAKE_DEFAULT_MS;
 
+  if (rd_left(in) != 0U)
+  {
+    ms = rd_u16(in);
+  }
+  if (!rd_ok(in) || (rd_left(in) != 0U))
+  {
+    return CMD_ERR_LENGTH;
+  }
   wr_u16(out, Board_ImuWakeTest(ms));
   return CMD_OK;
 }

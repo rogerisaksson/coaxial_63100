@@ -229,6 +229,28 @@ def field(x_mm, y_mm, board_c, nodes, layout=None):
                                        PATCH_CENTRE, PATCH_BLEND_MM)
 
 
+_GRID_GEOM: dict = {}
+
+
+def _cached_grid_geom(np, cells: int, down: int, per_cell: float, per_row: float, bore: float):
+    key = (cells, down, per_cell, per_row, bore)
+    got = _GRID_GEOM.get(key)
+    if got is None:
+        if len(_GRID_GEOM) >= 16:
+            _GRID_GEOM.pop(next(iter(_GRID_GEOM)), None)
+        x, y = np.meshgrid((np.arange(cells) - (cells - 1) / 2.0) * per_cell,
+                           ((down - 1) / 2.0 - np.arange(down)) * per_row)
+        on = (np.hypot(x, y) <= OUTER_MM) & (np.hypot(x, y) >= bore)
+        wide, high = 2 * cells, 2 * down
+        dx, dy = per_cell / 2.0, per_row / 2.0
+        xd, yd = np.meshgrid((np.arange(wide) - (wide - 1) / 2.0) * dx,
+                             ((high - 1) / 2.0 - np.arange(high)) * dy)
+        for arr in (x, y, on, xd, yd):
+            arr.setflags(write=False)
+        got = _GRID_GEOM[key] = (x, y, on, on.tolist(), bool(on.any()), xd, yd)
+    return got
+
+
 def _grid(nodes, board_c, cells, layout, aspect=CELL_ASPECT):
     """(rows of temperature-or-None, lo, hi). None is off the board."""
     from coaxial.model.blocks import numpy as np
@@ -239,23 +261,14 @@ def _grid(nodes, board_c, cells, layout, aspect=CELL_ASPECT):
     down = max(4, int(round(cells / aspect)) // 2 * 2)
     per_row = 2.0 * OUTER_MM / down
 
-    # The field over every cell at once: a cell at a time was 270 ms a frame
-    # at 200x60.
-    x, y = np.meshgrid((np.arange(cells) - (cells - 1) / 2.0) * per_cell,
-                       ((down - 1) / 2.0 - np.arange(down)) * per_row)
-    r = np.hypot(x, y)
-    on = (r <= OUTER_MM) & (r >= bore)
+    x, y, on, on_rows, has_on, xd, yd = _cached_grid_geom(np, cells, down, per_cell, per_row, bore)
     temps = np.broadcast_to(field(x, y, board_c, nodes, layout), x.shape)
     rows = [[t if o else None for t, o in zip(line, keep)]
-            for line, keep in zip(temps.tolist(), on.tolist())]
-    wide, high = 2 * cells, 2 * down
-    dx, dy = per_cell / 2.0, per_row / 2.0
-    xd, yd = np.meshgrid((np.arange(wide) - (wide - 1) / 2.0) * dx,
-                         ((high - 1) / 2.0 - np.arange(high)) * dy)
+            for line, keep in zip(temps.tolist(), on_rows)]
     dot_temps = np.broadcast_to(field(xd, yd, board_c, nodes, layout), xd.shape)
     from tools.cores import raster_draw
     raster_draw.stash_thermal_grid(rows, dot_temps)
-    if not on.any():
+    if not has_on:
         return rows, None, None
     return rows, float(temps[on].min()), float(temps[on].max())
 

@@ -205,15 +205,24 @@ void rs_csec_body(int n_dots, const int8_t *restrict kind, const double *restric
       else if (kj == 1)
       {
         const double place = ri_mod_pos(bj, tau) / slot_step;
+        if (!isfinite(place))
+        {
+          continue;
+        }
         const double whole = floor(place);
         if ((!coast) && (tooth_in <= aj) && (aj <= tooth_out) && !((place - whole) > 0.5))
         {
-          cj = 3 + (((int)whole) % 3);
+          const int mod3 = ((int)whole) % 3;
+          cj = 3 + ((mod3 < 0) ? (mod3 + 3) : mod3);
         }
       }
       else if (kj == 2)
       {
         const double place = ri_mod_pos(bj - rotor, tau) / pole_step;
+        if (!isfinite(place))
+        {
+          continue;
+        }
         const int    is_n = ri_exposed(place, blur, 0) > thresh;
         if (is_n)
         {
@@ -568,7 +577,7 @@ void rs_dial_frame(int n_samples, int n_dots, int n_cells, const int64_t *restri
           c = 8 + (int64_t)(bright * 7.0 + 0.5);
         }
       }
-      else
+      else if (isfinite(p) && tau > 0.0)
       {
         int bin = ((int)(p / tau * 720.0)) % 720;
         if (bin < 0)
@@ -578,11 +587,12 @@ void rs_dial_frame(int n_samples, int n_dots, int n_cells, const int64_t *restri
         const double g = glow[bin];
         if (g > 0.0)
         {
-          c = 8 + (int64_t)(g * 7.0 + 0.5);
+          const double gc = (g > 1.0) ? 1.0 : g;
+          c = 8 + (int64_t)(gc * 7.0 + 0.5);
         }
       }
     }
-    if (seg[i] >= 0 && seg_lut != NULL)
+    if (seg[i] >= 0 && seg[i] < 48 && seg_lut != NULL)
     {
       c = seg_lut[seg[i]];
     }

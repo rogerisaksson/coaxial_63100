@@ -14,7 +14,8 @@ void wbc_sensed_laid(double *state)
 double wbc_sensed_step(const wbc_sensed_t *b, double *state, double *cmd, double dt, double soles, double along,
                        double half, double pitch, double speed)
 {
-  const int    k = (int)state[WBC_SENSED_PHASE];
+  const double ph = state[WBC_SENSED_PHASE];
+  const int    k = (isfinite(ph) && ph >= 0.0 && ph < (double)WBC_SENSED_PHASES) ? (int)ph : 0;
   const double way = state[WBC_SENSED_WAY] != 0.0 ? state[WBC_SENSED_WAY] : (along < 0.0 ? -1.0 : 1.0);
   const double remaining = way * along;
   const int    still = speed <= b->still;
@@ -34,7 +35,7 @@ double wbc_sensed_step(const wbc_sensed_t *b, double *state, double *cmd, double
   kinds[3] = reached && pitch <= b->lain;
   kinds[4] = reached && still;
   kinds[5] = reached || remaining <= 0.0;
-  due = kinds[b->over[k]];
+  due = (b->over[k] >= 0 && b->over[k] < 6) ? kinds[b->over[k]] : 0;
   state[WBC_SENSED_WAY] = way;
   state[WBC_SENSED_COUNT] = state[WBC_SENSED_COUNT] + b->counts[k] * (double)due;
   again = remaining > b->near && state[WBC_SENSED_COUNT] < b->strokes;

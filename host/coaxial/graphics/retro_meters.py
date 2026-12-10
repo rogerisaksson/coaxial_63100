@@ -1,6 +1,7 @@
 """C11-backed retro gauges: analog VU needle, MAGI Sync-Ratio scope, and hex telemetry strip."""
 import collections
 import math
+import threading
 
 from rich.color import Color
 from rich.style import Style
@@ -25,6 +26,8 @@ VU_KIND_INKS = (
     (220, 178, 86),   # 6: brass pivot jewel
 )
 _VU_STATE: dict = {}
+_VU_STATE_MAX = 32
+_LOCK = threading.Lock()
 
 #: Evangelion / MAGI dual-phase Sync-Ratio scope dimensions, history depth, and Rich styles.
 SYNC_W, SYNC_H, SYNC_HIST = 10, 3, 20
@@ -54,35 +57,39 @@ _RIGHT_JOINTS = ('right_hip_pitch', 'right_knee', 'right_ankle_pitch')
 
 def reset_meters():
     """Reset VU spring-damper needle state and humanoid Sync-Ratio history across cuts."""
-    _VU_STATE.clear()
-    _SYNC_L.clear()
-    _SYNC_R.clear()
+    with _LOCK:
+        _VU_STATE.clear()
+        _SYNC_L.clear()
+        _SYNC_R.clear()
 
 
 def _step_vu(channel: str, target: float, clock: float) -> float:
     """Integrate 2nd-order mechanical needle ODE (overshoot + pegged redline chatter)."""
     tgt = max(0.0, min(1.08, float(target)))
     t = float(clock)
-    st = _VU_STATE.get(channel)
-    if st is None or t < st[2] - 0.05 or t - st[2] > 1.5:
-        pos = max(0.0, min(1.0, tgt))
-        _VU_STATE[channel] = [pos, 0.0, t]
-        return pos
-    dt = max(0.0, min(0.08, t - st[2]))
-    pos, vel = st[0], st[1]
-    if dt > 1e-4:
-        # Sub-step twice for rock-solid spring-damper stability at 20-30 Hz.
-        h = 0.5 * dt
-        w2, two_zw = VU_OMEGA * VU_OMEGA, 2.0 * VU_ZETA * VU_OMEGA
-        for _ in range(2):
-            acc = w2 * (tgt - pos) - two_zw * vel
-            vel += acc * h
-            pos += vel * h
-            if pos < 0.0:
-                pos, vel = 0.0, -0.25 * vel
-            elif pos > 1.0:
-                pos, vel = 1.0, -0.30 * vel
-    _VU_STATE[channel] = [pos, vel, t]
+    with _LOCK:
+        st = _VU_STATE.get(channel)
+        if st is None and len(_VU_STATE) >= _VU_STATE_MAX:
+            _VU_STATE.pop(next(iter(_VU_STATE)), None)
+        if st is None or t < st[2] - 0.05 or t - st[2] > 1.5:
+            pos = max(0.0, min(1.0, tgt))
+            _VU_STATE[channel] = [pos, 0.0, t]
+            return pos
+        dt = max(0.0, min(0.08, t - st[2]))
+        pos, vel = st[0], st[1]
+        if dt > 1e-4:
+            # Sub-step twice for rock-solid spring-damper stability at 20-30 Hz.
+            h = 0.5 * dt
+            w2, two_zw = VU_OMEGA * VU_OMEGA, 2.0 * VU_ZETA * VU_OMEGA
+            for _ in range(2):
+                acc = w2 * (tgt - pos) - two_zw * vel
+                vel += acc * h
+                pos += vel * h
+                if pos < 0.0:
+                    pos, vel = 0.0, -0.25 * vel
+                elif pos > 1.0:
+                    pos, vel = 1.0, -0.30 * vel
+        _VU_STATE[channel] = [pos, vel, t]
     chatter = (0.016 * math.sin(t * 74.0)) if (tgt >= 0.94 and pos >= 0.92) else 0.0
     return max(0.0, min(1.0, pos + chatter))
 
@@ -222,9 +229,10 @@ def sync_scope(now, bal: float, stb: float, tag: str = 'NOMINAL') -> list:
         l_val = max(-1.0, min(1.0, (float(loads[0]) - 150.0) / 160.0))
         r_val = max(-1.0, min(1.0, (float(loads[1]) - 150.0) / 160.0))
         delta_nm = (float(loads[0]) - float(loads[1])) * 0.1
-    _SYNC_L.append(l_val)
-    _SYNC_R.append(r_val)
-    lw, rw = list(_SYNC_L), list(_SYNC_R)
+    with _LOCK:
+        _SYNC_L.append(l_val)
+        _SYNC_R.append(r_val)
+        lw, rw = list(_SYNC_L), list(_SYNC_R)
     mean_err = sum(abs(a - b) for a, b in zip(lw, rw)) / float(max(1, len(lw)))
     sync_pct = max(0.0, min(99.9, 100.0 * (1.0 - 0.55 * mean_err) * (0.55 + 0.45 * min(bal, stb))))
     got = c_retro.sync_waves(SYNC_W, SYNC_H, lw, rw, 0.34)

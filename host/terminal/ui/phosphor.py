@@ -249,7 +249,15 @@ def _plain_rgb_style(rq: int, gq: int, bq: int, band: int, prof: str, odd: bool 
     return Style(color=Color.from_rgb(nr, ng, nb))
 
 
-@functools.lru_cache(maxsize=1024)
+@functools.lru_cache(maxsize=512)
+def _bg_rgb_style(rq: int, gq: int, bq: int, brq: int, bgq: int, bbq: int, prof: str):
+    """Fast cached plain foreground+background Style for quantized 5-bit RGB colors."""
+    nr, ng, nb = _bloom_vignette((rq, gq, bq), 0, prof, False)
+    br, bg_, bb = _tint_rgb((brq, bgq, bbq), prof)
+    return Style(color=Color.from_rgb(nr, ng, nb), bgcolor=Color.from_rgb(br, bg_, bb))
+
+
+@functools.lru_cache(maxsize=256)
 def _grade_styled(style, band: int, prof: str, odd: bool = False):
     """Cached CRT phosphor grading for styled (bold/dim/background/indexed) Rich `Style` objects."""
     fg, bg = style.color, style.bgcolor
@@ -286,13 +294,19 @@ def grade_style(style, band: int, prof: str, odd: bool = False):
     fg, bg = style._color, style._bgcolor
     # Fast path for plain foreground-only truecolor styles (99% of 3D Braille/graphics segments):
     # routes directly to quantized 5-bit `_plain_rgb_style` without retaining unquantized 24-bit Styles.
-    if (bg is None and fg is not None and fg.type == _TRUECOLOR and fg.triplet is not None
+    if (fg is not None and fg.type == _TRUECOLOR and fg.triplet is not None
             and not style._attributes and style._link is None):
         trip = fg.triplet
         r, g, b = trip.red, trip.green, trip.blue
-        if prof == 'spinner' and band == 0 and not odd and r < 215 and g < 215 and b < 215:
-            return style
-        return _plain_rgb_style(r & 0xF8, g & 0xF8, b & 0xF8, band, prof, odd)
+        if bg is None:
+            if prof == 'spinner' and band == 0 and not odd and r < 215 and g < 215 and b < 215:
+                return style
+            return _plain_rgb_style(r & 0xF8, g & 0xF8, b & 0xF8, band, prof, odd)
+        if bg.type == _TRUECOLOR and bg.triplet is not None:
+            if prof == 'spinner':
+                return style
+            bt = bg.triplet
+            return _bg_rgb_style(r & 0xF8, g & 0xF8, b & 0xF8, bt.red & 0xF8, bt.green & 0xF8, bt.blue & 0xF8, prof)
     return _grade_styled(style, band, prof, odd)
 
 

@@ -150,6 +150,8 @@ def self_hit(lay, ys_arr, quat_at: int, q_at: int):
     if packed is None or not len(ys_arr):
         return np.zeros((len(ys_arr), len(lay['driven'])), dtype=bool)
     ys_c = np.ascontiguousarray(ys_arr, dtype=np.float64)
+    if ys_c.ndim != 2:
+        return None
     (nb, parent, b_pos_c, b_rot_c, j_span, nj_tot, j_idx, j_ax, j_pos, j_has,
      ncaps, ck_c, ca_c, cb_c, npairs, pair_a, pair_b, rsq_c, csq_c, ndrv, pdrv_u8, pdrv_mask) = packed
     out = np.zeros((len(ys_c), ndrv), dtype=np.uint8)
@@ -237,6 +239,8 @@ def hem_anchor(m, lay, ys_arr, dt: float, k: int, offsets: tuple[int, int, int, 
         return None
     b, links, j_span, jnt_ids, j_idx, nj_tot = spec
     ys_c = np.ascontiguousarray(ys_arr, dtype=np.float64)
+    if ys_c.ndim != 2:
+        return None
     n = len(ys_c) - 1
     if n <= 0:
         return np.zeros((0, 3), dtype=np.float64), np.zeros((0, 3), dtype=np.float64), np.zeros((0, 3), dtype=np.float64)

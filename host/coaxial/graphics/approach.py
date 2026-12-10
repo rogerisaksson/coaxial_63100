@@ -12,6 +12,7 @@ panel's beside it, never these.
 """
 import bisect
 import math
+import threading
 
 from coaxial.graphics.raster import BRAILLE_BITS
 
@@ -47,6 +48,8 @@ SLIDE = (0.7, 1.6)
 #: The legs laid so far: (start s, seconds, peak curvature signed, heading at start, the
 #: last turn's way); _STARTS their starts.
 _LEGS, _STARTS = [], []
+_LEGS_CAP_S = 86400.0
+_LEGS_LOCK = threading.Lock()
 
 
 def _share(i, salt, span):
@@ -69,23 +72,26 @@ def _leg(t):
     """The leg under way at `t`: (start, seconds, peak, heading at start, way)."""
     if not math.isfinite(t) or t < 0.0:
         t = 0.0
-    while not _LEGS or _LEGS[-1][0] + _LEGS[-1][1] <= t:
-        i = len(_LEGS)
-        if _LEGS:
-            start, d, peak, heading, way = _LEGS[-1]
-            if peak:
-                heading += TURN * peak / CURVE * _swept(d, d, min(ROLL_IN, d / 3.0))
-            start += d
-        else:
-            start, heading, way = 0.0, HEADING, -1.0
-        if i % 2:
-            way = -way if hashed(i, 21) % 1000 < REVERSE * 1000 else way
-            d, peak = _share(i, 22, TURN_S), way * CURVE * _share(i, 23, DEPTH)
-        else:
-            d, peak = _share(i, 24, HOLD), 0.0
-        _LEGS.append((start, d, peak, heading % 360.0, way))
-        _STARTS.append(start)
-    return _LEGS[bisect.bisect_right(_STARTS, t) - 1]
+    elif t >= _LEGS_CAP_S:
+        t = t % _LEGS_CAP_S
+    with _LEGS_LOCK:
+        while not _LEGS or _LEGS[-1][0] + _LEGS[-1][1] <= t:
+            i = len(_LEGS)
+            if _LEGS:
+                start, d, peak, heading, way = _LEGS[-1]
+                if peak:
+                    heading += TURN * peak / CURVE * _swept(d, d, min(ROLL_IN, d / 3.0))
+                start += d
+            else:
+                start, heading, way = 0.0, HEADING, -1.0
+            if i % 2:
+                way = -way if hashed(i, 21) % 1000 < REVERSE * 1000 else way
+                d, peak = _share(i, 22, TURN_S), way * CURVE * _share(i, 23, DEPTH)
+            else:
+                d, peak = _share(i, 24, HOLD), 0.0
+            _LEGS.append((start, d, peak, heading % 360.0, way))
+            _STARTS.append(start)
+        return _LEGS[bisect.bisect_right(_STARTS, t) - 1]
 
 
 def flight(t):

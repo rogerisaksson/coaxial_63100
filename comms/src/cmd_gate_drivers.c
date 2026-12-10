@@ -261,6 +261,9 @@ static cmd_status_t h_gate_drivers_deadtime(rd_t *in, wr_t *out)
     return CMD_ERR_LENGTH;
   }
 
+  const uint32_t prev_ns = Board_PwmDeadTimeNs();
+  const int8_t prev_skew = Board_PwmDeadTimeSkew();
+
   /* Skew to zero first: the new dead time is checked against the skew that
      will be in force, not the one being replaced. */
   (void)Board_PwmSetDeadTimeSkew(0);
@@ -270,6 +273,12 @@ static cmd_status_t h_gate_drivers_deadtime(rd_t *in, wr_t *out)
   if (refusal == NULL)
   {
     refusal = Board_PwmSetDeadTimeSkew(skew);
+  }
+  if (refusal != NULL)
+  {
+    (void)Board_PwmSetDeadTimeSkew(0);
+    (void)Board_PwmSetDeadTime(prev_ns);
+    (void)Board_PwmSetDeadTimeSkew(prev_skew);
   }
 
   wr_took(out, refusal);

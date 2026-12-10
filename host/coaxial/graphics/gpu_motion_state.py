@@ -1,5 +1,6 @@
 """Temporal kinematics, acceleration gating, and GPU uniform packing for 3D motion blur."""
 import math
+import threading
 import weakref
 
 from coaxial.graphics.lit import FLOOR_INK, KEY, project
@@ -17,6 +18,7 @@ MIN_DT_S, MAX_DT_S = 0.004, 0.30
 _UNPACK_BITS = None
 _STATE: dict = {}
 _TRACKED: weakref.WeakSet = weakref.WeakSet()
+_LOCK = threading.Lock()
 
 
 def _bits_mask():
@@ -219,7 +221,8 @@ def step_motion(pose, cam, m, centre, yaw: float, clock: float, gate=None):
     scale = float(cam['scale']) if cam is not None and 'scale' in cam else 0.0
     t = float(clock)
 
-    prev = _STATE.get('last')
+    with _LOCK:
+        prev = _STATE.get('last')
     craft_vel = None
     m_prev, c_prev, world_shutter = m_arr, c_arr, 0.0
     settle, cam_speed, rot_s, c_vel = 0, None, None, None
@@ -267,7 +270,7 @@ def step_motion(pose, cam, m, centre, yaw: float, clock: float, gate=None):
         elif prev.get('chased') != chased:
             settle = 1
 
-    _STATE['last'] = {
+    snap_last = {
         't': t, 'm': m_arr.copy(), 'centre': c_arr.copy(), 'yaw': float(yaw),
         'at': at.copy(), 'vel': vel_arr.copy() if vel_arr is not None else None,
         'turn': turn_arr.copy() if turn_arr is not None else None,
@@ -275,6 +278,8 @@ def step_motion(pose, cam, m, centre, yaw: float, clock: float, gate=None):
         'cam_speed': cam_speed, 'rot_s': rot_s,
         'c_vel': c_vel.copy() if c_vel is not None else None,
     }
+    with _LOCK:
+        _STATE['last'] = snap_last
     return craft_vel, (m_prev, c_prev, world_shutter)
 
 
@@ -290,13 +295,16 @@ def mask_vacated(depth, floor=None, scenery_props=()):
 def track_raster(lit):
     """Register `lit` weakly so `reset_motion()` immediately clears its GPU mesh history."""
     if lit is not None:
-        _TRACKED.add(lit)
+        with _LOCK:
+            _TRACKED.add(lit)
 
 
 def reset_motion():
     """Clear stored temporal shutter history (used by tests and view resets)."""
-    _STATE.clear()
-    for lr in list(_TRACKED):
+    with _LOCK:
+        _STATE.clear()
+        tracked = list(_TRACKED)
+    for lr in tracked:
         hist = getattr(lr, '_mesh_hist', None)
         if hist is not None:
             hist.clear()

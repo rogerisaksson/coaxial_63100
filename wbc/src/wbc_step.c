@@ -162,7 +162,7 @@ static int stepped(wbc_step_t *p)
   double *restrict  moment = swung + nu, *restrict whole = moment + nu, *restrict stood = whole + nu;
   double *restrict  u = stood + nu, *restrict tau = u + nu, *restrict tau0 = tau + nd, *restrict carried = tau0 + nd;
   double *restrict  qdd = carried + nd, *restrict limit = qdd + n, *restrict row = limit + nd, *restrict rest = row + 3 * nu;
-  double            stance[2], asked[2], want[WBC_STEP_D], MT[36], Ai[36], nAi[36], mt[6], p0[6], c[16], c0[16];
+  double            stance[2], asked[2], want[WBC_STEP_D] = {0.0}, MT[36], Ai[36], nAi[36], mt[6], p0[6], c[16], c0[16];
   double            along[WBC_STEP_C], slips[3 * WBC_STEP_C], caps[WBC_STEP_C], borne[3] = {0.0};
   double            lo[WBC_STEP_D], hi[WBC_STEP_D], nlimit[WBC_STEP_D], nplim[WBC_STEP_D], zeros[WBC_STEP_D] = {0.0};
   double            plim[WBC_STEP_D], ptau[WBC_STEP_D], ptau0[WBC_STEP_D], pcarried[WBC_STEP_D], pclamp[WBC_STEP_D];

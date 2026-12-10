@@ -62,6 +62,8 @@ def laid(q_deg, t):
     """`machine.moves.bedexit.laid` in C: the move's state from the robot's pose `q_deg` (deg) at `t` s."""
     lib, tables = _laid()
     q = np.ascontiguousarray(q_deg, dtype=float)
+    if q.size < tables.joints:
+        raise ValueError('bedexit q_deg requires at least %d joints, got %d' % (tables.joints, q.size))
     state = np.zeros(py.FROM + len(py.JOINTS))
     lib.wbh_bedexit_laid(ctypes.byref(tables), q.ctypes.data, t, state.ctypes.data)
     return state
@@ -71,6 +73,14 @@ def step(state, cmd, q_deg, t, dt, soles, shins, pitch):
     """`machine.moves.bedexit.step` in C on `state` and `cmd` (contiguous float64, laid over in place), the
     robot's pose `q_deg` (deg) and its senses."""
     lib, tables = _laid()
+    if not (isinstance(state, np.ndarray) and state.dtype == np.float64 and state.flags.c_contiguous
+            and state.size >= py.FROM + tables.joints):
+        raise ValueError('bedexit state must be contiguous float64 of size >= %d' % (py.FROM + tables.joints))
+    if not (isinstance(cmd, np.ndarray) and cmd.dtype == np.float64 and cmd.flags.c_contiguous
+            and cmd.size >= tables.joints):
+        raise ValueError('bedexit cmd must be contiguous float64 of size >= %d' % tables.joints)
     q = np.ascontiguousarray(q_deg, dtype=float)
+    if q.size < tables.joints:
+        raise ValueError('bedexit q_deg requires at least %d joints, got %d' % (tables.joints, q.size))
     return lib.wbh_bedexit_step(ctypes.byref(tables), state.ctypes.data, cmd.ctypes.data, q.ctypes.data, t, dt, soles,
                                 shins, pitch)

@@ -7,14 +7,44 @@
 
 #include <math.h>
 
+static int32_t sat_round_i32(double x)
+{
+  if (!isfinite(x))
+  {
+    return 0;
+  }
+  if (x >= (double)INT32_MAX)
+  {
+    return INT32_MAX;
+  }
+  if (x <= (double)INT32_MIN)
+  {
+    return INT32_MIN;
+  }
+  return (int32_t)lrint(x);
+}
+
+static uint32_t sat_round_u32(double x)
+{
+  if (!isfinite(x) || (x <= 0.0))
+  {
+    return 0U;
+  }
+  if (x >= (double)UINT32_MAX)
+  {
+    return UINT32_MAX;
+  }
+  return (uint32_t)llround(x);
+}
+
 static int32_t micro_of(float x)
 {
-  return (int32_t)lrintf(x * MICRO_PER_UNIT);
+  return sat_round_i32((double)x * (double)MICRO_PER_UNIT);
 }
 
 static int32_t milli_of(float x)
 {
-  return (int32_t)lrintf(x * MILLI_PER_UNIT);
+  return sat_round_i32((double)x * (double)MILLI_PER_UNIT);
 }
 
 /** op 0 - what the drive is doing, from one interrupt's worth of state. */
@@ -62,7 +92,7 @@ static cmd_status_t h_drive_state(wr_t *out)
   wr_i32(out, milli_of(d->pol_pos));
   wr_i32(out, milli_of(d->pol_neg));
   wr_u16(out, Board_SyncTrigger());
-  wr_u32(out, (uint32_t)lrintf(Board_DriveTs() * 1e9f));
+  wr_u32(out, sat_round_u32((double)Board_DriveTs() * 1e9));
   wr_u16(out, Board_DriveExitTicks());
   /* The virtual step block by block, raw cycles: the model's sample, the
      law, the model's advance. */
@@ -143,8 +173,8 @@ static void wr_field(wr_t *out, const drive_acc_t *a, float scale)
   double var = a->sumsq / (double)a->n - mean * mean;
 
   var = (var < 0.0) ? 0.0 : var;
-  wr_i32(out, (int32_t)lrint(mean * (double)scale));
-  wr_u32(out, (uint32_t)lrint(sqrt(var) * (double)scale));
+  wr_i32(out, sat_round_i32(mean * (double)scale));
+  wr_u32(out, sat_round_u32(sqrt(var) * (double)scale));
 }
 
 /** op 5 - the window since the last take: means, deviations, and the
@@ -169,7 +199,7 @@ static cmd_status_t h_drive_window(wr_t *out)
   {
     const double rho = (w.lag[0] > 0.0) ? (w.lag[j] / w.lag[0]) : 0.0;
 
-    wr_i32(out, (int32_t)lrint(rho * 1e6));
+    wr_i32(out, sat_round_i32(rho * 1e6));
   }
   wr_i32(out, milli_of(w.i_peak));
   return wr_ok(out) ? CMD_OK : CMD_ERR_DEVICE;
@@ -221,8 +251,8 @@ static cmd_status_t h_drive_moments(wr_t *out)
     double var = (double)m.sumsq[k] / (double)m.n - mean * mean;
 
     var = (var < 0.0) ? 0.0 : var;
-    wr_i32(out, (int32_t)lrint(mean * 1000.0));           /* milli-codes */
-    wr_u32(out, (uint32_t)lrint(sqrt(var) * 1000.0));
+    wr_i32(out, sat_round_i32(mean * 1000.0));           /* milli-codes */
+    wr_u32(out, sat_round_u32(sqrt(var) * 1000.0));
     wr_i32(out, m.lo[k]);
     wr_i32(out, m.hi[k]);
   }

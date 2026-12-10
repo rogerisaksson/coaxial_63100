@@ -243,6 +243,11 @@ void wbc_registry_passed(wbc_registry_t *r, const int64_t *live, int nl, const d
 {
   double eye[3], turn[9];
 
+  if (nl <= 0 || nl > WBC_REGISTRY_BOXES)
+  {
+    return;
+  }
+
   for (int k = 0; k < nl; k++)
   {
     r->var[live[k]] = r->var[live[k]] + r->diffuse * dt * movable[k];
@@ -379,7 +384,7 @@ static void looped(wbc_registry_t *r, int nf, const int64_t *live, int nl, const
     lcode[j]    = slot_codes[j];
     r->taken[j] = 0;
   }
-  for (int s = 0; s < r->slots; s++)
+  for (int s = 0; s < r->slots && nfree < nf && nfree < WBC_REGISTRY_BOXES; s++)
   {
     if (r->on[s] == 0.0)
     {
@@ -443,7 +448,7 @@ int wbc_registry_seen(wbc_registry_t *r, int n, const double *centre, const doub
   double eye[3], turn[9];
   int    nf, fast = 1;
 
-  if (n > WBC_REGISTRY_BOXES || nl > WBC_REGISTRY_BOXES)
+  if (n < 0 || nl < 0 || n > WBC_REGISTRY_BOXES || nl > WBC_REGISTRY_BOXES)
   {
     return -1;
   }

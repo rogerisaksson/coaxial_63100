@@ -156,7 +156,7 @@ static struct
 static DWORD WINAPI besides(LPVOID none)
 {
   (void)none;
-  while (beside.started != 0)
+  while (__atomic_load_n(&beside.started, __ATOMIC_ACQUIRE) > 0)
   {
     int st = (beside.multi != 0) ? spin_awake(&beside.state, beside.narrowed)
                                  : __atomic_load_n(&beside.state, __ATOMIC_ACQUIRE);
@@ -192,7 +192,7 @@ static DWORD WINAPI besides(LPVOID none)
 #else
 static void *besides(void *none)
 {
-  while (beside.started != 0)
+  while (__atomic_load_n(&beside.started, __ATOMIC_ACQUIRE) > 0)
   {
     (void)pthread_mutex_lock(&beside.lock);
     while ((__atomic_load_n(&beside.state, __ATOMIC_ACQUIRE) != 1)
@@ -277,7 +277,9 @@ API int wbh_world_behind(void)
 API int wbh_world_ahead(wbh_stage_t stage, const void *model, void *data)
 {
   (void)wbh_world_behind();
-  if (beside.started == 0)
+  int init_expected = 0;
+
+  if (__atomic_compare_exchange_n(&beside.started, &init_expected, 2, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
   {
 #ifdef _WIN32
     int             narrowed = 0;
@@ -290,7 +292,6 @@ API int wbh_world_ahead(wbh_stage_t stage, const void *model, void *data)
     beside.state = 0;
     beside.asked = CreateEventA(NULL, FALSE, FALSE, NULL);
     beside.done = CreateEventA(NULL, FALSE, FALSE, NULL);
-    beside.started = 1;     /* before its thread reads it */
     if ((beside.asked != NULL) && (beside.done != NULL))
     {
       thread = CreateThread(NULL, 0U, besides, NULL, 0U, NULL);
@@ -307,7 +308,7 @@ API int wbh_world_ahead(wbh_stage_t stage, const void *model, void *data)
         (void)CloseHandle(beside.done);
         beside.done = NULL;
       }
-      beside.started = -1;
+      __atomic_store_n(&beside.started, -1, __ATOMIC_RELEASE);
     }
     else
     {
@@ -317,6 +318,7 @@ API int wbh_world_ahead(wbh_stage_t stage, const void *model, void *data)
         (void)SetThreadAffinityMask(thread, narrowed ? nth_core_mask(rest, 0) : rest);
       }
       (void)CloseHandle(thread);
+      __atomic_store_n(&beside.started, 1, __ATOMIC_RELEASE);
     }
 #else
     pthread_t thread;
@@ -325,21 +327,32 @@ API int wbh_world_ahead(wbh_stage_t stage, const void *model, void *data)
     (void)pthread_mutex_init(&beside.lock, NULL);
     (void)pthread_cond_init(&beside.turn, NULL);
     (void)pthread_cond_init(&beside.done, NULL);
-    beside.started = 1;     /* before its thread reads it */
     if (pthread_create(&thread, NULL, besides, NULL) != 0)
     {
       (void)pthread_cond_destroy(&beside.done);
       (void)pthread_cond_destroy(&beside.turn);
       (void)pthread_mutex_destroy(&beside.lock);
-      beside.started = -1;
+      __atomic_store_n(&beside.started, -1, __ATOMIC_RELEASE);
     }
     else
     {
       (void)pthread_detach(thread);
+      __atomic_store_n(&beside.started, 1, __ATOMIC_RELEASE);
     }
 #endif
   }
-  if (beside.started == 1)
+  else
+  {
+    while (__atomic_load_n(&beside.started, __ATOMIC_ACQUIRE) == 2)
+    {
+#ifdef _WIN32
+      YieldProcessor();
+#else
+      (void)sched_yield();
+#endif
+    }
+  }
+  if (__atomic_load_n(&beside.started, __ATOMIC_ACQUIRE) == 1)
   {
     beside.stage = stage;
     beside.model = model;
@@ -555,7 +568,7 @@ static struct
 static DWORD WINAPI gmo_besides(LPVOID none)
 {
   (void)none;
-  while (gmo_beside.started != 0)
+  while (__atomic_load_n(&gmo_beside.started, __ATOMIC_ACQUIRE) > 0)
   {
     int st = (gmo_beside.multi != 0) ? spin_awake(&gmo_beside.state, gmo_beside.narrowed)
                                      : __atomic_load_n(&gmo_beside.state, __ATOMIC_ACQUIRE);
@@ -591,7 +604,7 @@ static DWORD WINAPI gmo_besides(LPVOID none)
 #else
 static void *gmo_besides(void *none)
 {
-  while (gmo_beside.started != 0)
+  while (__atomic_load_n(&gmo_beside.started, __ATOMIC_ACQUIRE) > 0)
   {
     (void)pthread_mutex_lock(&gmo_beside.lock);
     while ((__atomic_load_n(&gmo_beside.state, __ATOMIC_ACQUIRE) != 1)
@@ -673,7 +686,9 @@ API int wbh_gmo_behind(void)
 API int wbh_gmo_ahead(wbc_gmo_t *o, const double *base, const double *q, const double *u, double dt)
 {
   (void)wbh_gmo_behind();
-  if (gmo_beside.started == 0)
+  int gmo_expected = 0;
+
+  if (__atomic_compare_exchange_n(&gmo_beside.started, &gmo_expected, 2, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
   {
 #ifdef _WIN32
     int             narrowed = 0;
@@ -681,7 +696,7 @@ API int wbh_gmo_ahead(wbc_gmo_t *o, const double *base, const double *q, const d
 
     if (rest == 0U)
     {
-      gmo_beside.started = -1;
+      __atomic_store_n(&gmo_beside.started, -1, __ATOMIC_RELEASE);
     }
     else
     {
@@ -693,7 +708,6 @@ API int wbh_gmo_ahead(wbc_gmo_t *o, const double *base, const double *q, const d
       gmo_beside.state = 0;
       gmo_beside.asked = CreateEventA(NULL, FALSE, FALSE, NULL);
       gmo_beside.done = CreateEventA(NULL, FALSE, FALSE, NULL);
-      gmo_beside.started = 1;
       if ((gmo_beside.asked != NULL) && (gmo_beside.done != NULL))
       {
         thread = CreateThread(NULL, 0U, gmo_besides, NULL, 0U, NULL);
@@ -710,18 +724,19 @@ API int wbh_gmo_ahead(wbc_gmo_t *o, const double *base, const double *q, const d
           (void)CloseHandle(gmo_beside.done);
           gmo_beside.done = NULL;
         }
-        gmo_beside.started = -1;
+        __atomic_store_n(&gmo_beside.started, -1, __ATOMIC_RELEASE);
       }
       else
       {
         (void)SetThreadAffinityMask(thread, narrowed ? nth_core_mask(rest, 1) : rest);
         (void)CloseHandle(thread);
+        __atomic_store_n(&gmo_beside.started, 1, __ATOMIC_RELEASE);
       }
     }
 #else
     if (!posix_multi_core())
     {
-      gmo_beside.started = -1;
+      __atomic_store_n(&gmo_beside.started, -1, __ATOMIC_RELEASE);
     }
     else
     {
@@ -731,22 +746,33 @@ API int wbh_gmo_ahead(wbc_gmo_t *o, const double *base, const double *q, const d
       (void)pthread_mutex_init(&gmo_beside.lock, NULL);
       (void)pthread_cond_init(&gmo_beside.turn, NULL);
       (void)pthread_cond_init(&gmo_beside.done, NULL);
-      gmo_beside.started = 1;
       if (pthread_create(&thread, NULL, gmo_besides, NULL) != 0)
       {
         (void)pthread_cond_destroy(&gmo_beside.done);
         (void)pthread_cond_destroy(&gmo_beside.turn);
         (void)pthread_mutex_destroy(&gmo_beside.lock);
-        gmo_beside.started = -1;
+        __atomic_store_n(&gmo_beside.started, -1, __ATOMIC_RELEASE);
       }
       else
       {
         (void)pthread_detach(thread);
+        __atomic_store_n(&gmo_beside.started, 1, __ATOMIC_RELEASE);
       }
     }
 #endif
   }
-  if (gmo_beside.started == 1)
+  else
+  {
+    while (__atomic_load_n(&gmo_beside.started, __ATOMIC_ACQUIRE) == 2)
+    {
+#ifdef _WIN32
+      YieldProcessor();
+#else
+      (void)sched_yield();
+#endif
+    }
+  }
+  if (__atomic_load_n(&gmo_beside.started, __ATOMIC_ACQUIRE) == 1)
   {
     gmo_beside.o = o;
     memcpy(gmo_beside.f.r, base, 9U * sizeof(double));
@@ -790,9 +816,11 @@ API void wbh_gmo_prepare(double *base, double *q, double *u, int nu, const doubl
   u[3] = (r00 * vx + r10 * vy) + r20 * vz;
   u[4] = (r01 * vx + r11 * vy) + r21 * vz;
   u[5] = (r02 * vx + r12 * vy) + r22 * vz;
-  if (nu > 6)
+  const int n_cap = (nu > WBC_N) ? WBC_N : nu;
+
+  if (n_cap > 6)
   {
-    memcpy(u + 6, v + 6, (size_t)(nu - 6) * sizeof(double));
-    memcpy(q, qpos + 7, (size_t)(nu - 6) * sizeof(double));
+    memcpy(u + 6, v + 6, (size_t)(n_cap - 6) * sizeof(double));
+    memcpy(q, qpos + 7, (size_t)(n_cap - 6) * sizeof(double));
   }
 }

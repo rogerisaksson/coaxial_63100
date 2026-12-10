@@ -51,8 +51,9 @@ static void ahead(const wbc_steps_t *s, double *restrict at, double *restrict wr
   const double *restrict         bw = b->w;
   const unsigned char *restrict  on_arr = b->on;
   const double                   play_nm = b->play_nm, aw = b->ahead_wind, ap = b->ahead_play, wound = p->wound;
-  _Alignas(64) double            x[WBC_PASS_MAX], th[WBC_PASS_MAX], qv[WBC_PASS_MAX];
-  _Alignas(64) double            am[WBC_PASS_MAX], ak[WBC_PASS_MAX], ag[WBC_PASS_MAX], aat[WBC_PASS_MAX];
+  _Alignas(64) double            x[WBC_PASS_MAX] = {0}, th[WBC_PASS_MAX] = {0}, qv[WBC_PASS_MAX] = {0};
+  _Alignas(64) double            am[WBC_PASS_MAX] = {0}, ak[WBC_PASS_MAX] = {0}, ag[WBC_PASS_MAX] = {0};
+  _Alignas(64) double            aat[WBC_PASS_MAX] = {0};
   int                            act[WBC_PASS_MAX], na = 0;
 
   for (int i = 0; i < n; i++)
@@ -266,7 +267,7 @@ static void moved(const wbc_steps_t *s, int n)
 void wbc_world_drives(wbc_steps_t *s, double since)
 {
   const int           n = (s->pass->n < WBC_PASS_MAX) ? s->pass->n : WBC_PASS_MAX;
-  _Alignas(64) double at[WBC_PASS_MAX], wrate[WBC_PASS_MAX];
+  _Alignas(64) double at[WBC_PASS_MAX] = {0.0}, wrate[WBC_PASS_MAX] = {0.0};
 
   if (s->boxes != NULL)
   {
@@ -311,7 +312,7 @@ static void linked(wbc_steps_t *s)
   const double *restrict  v_board_prev = s->link_v_board;
   const double *restrict  qvel = p->qvel;
   const int *restrict     vadr = p->vadr;
-  _Alignas(64) double     speed[WBC_PASS_MAX], spare[WBC_PASS_MAX], bled[WBC_PASS_MAX];
+  _Alignas(64) double     speed[WBC_PASS_MAX] = {0.0}, spare[WBC_PASS_MAX] = {0.0}, bled[WBC_PASS_MAX] = {0.0};
   _Alignas(64) double     i_mot[WBC_PASS_MAX] = {0.0}, i_sink[WBC_PASS_MAX] = {0.0};
   _Alignas(64) double     into[WBC_LINK_KNOTS] = {0.0};
   double                  rest, v_new, share, bleed;

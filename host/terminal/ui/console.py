@@ -416,9 +416,10 @@ class Keys:
         """Currently held movement keys (w, a, s, d, q, e, shift) that entered this terminal."""
         now = time.monotonic()
         if not self._is_console_focused():
+            had_hw = self._hw_seen
             self._latched_wasd = self._hw_seen = False
             self._keys_down.clear()
-            return set() if self._hw_seen else None
+            return set() if had_hw else None
         if sys.platform == 'win32' and self.console and (self._latched_wasd or self._keys_down or self._async_keys):
             try:
                 user32 = ctypes.windll.user32

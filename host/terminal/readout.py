@@ -68,21 +68,32 @@ def identity_of(port, simulated):
             'origin': origin.label, 'real': origin.real, 'standing': standing(origin)}
 
 
+_ORIG_COUNTS_LOAD = counts.load
+_MEASURED_CACHE: list = [0.0, None]
+_CUT_CACHE: dict = {}
+
+
 def suites_measured():
     """(suites measured here, suites in the tree, checks measured) or None:
     the counts file is per host, a fresh clone has measured nothing,
     and a tier runs a subset - so the readout says how many of the tree's
     suites this terminal has run.
     """
+    now = time.monotonic()
+    use_cache = counts.load is _ORIG_COUNTS_LOAD
+    if use_cache and 0.0 <= now - _MEASURED_CACHE[0] < 2.0:
+        return _MEASURED_CACHE[1]
     suites = counts.load().get('suites') or {}
     try:
         in_tree = len([f for f in os.listdir(ROOT / 'tests')
                        if f.startswith('test_') and f.endswith('.py')])
     except OSError:
-        return None
-    if not suites:
-        return None
-    return len(suites), in_tree, sum(suites.values())
+        res = None
+    else:
+        res = (len(suites), in_tree, sum(suites.values())) if suites else None
+    if use_cache:
+        _MEASURED_CACHE[0], _MEASURED_CACHE[1] = now, res
+    return res
 
 
 def _leader(label, value, width, cols):
@@ -257,6 +268,17 @@ def frame(state, inquiry, count, now, width):
     return page
 
 
+def _cached_cut(identity, width, box_rows, note=None, preload=None):
+    measured = suites_measured() if identity is not None else None
+    key = (repr(identity), width, box_rows, note, repr(preload), measured)
+    got = _CUT_CACHE.get(key)
+    if got is None:
+        if len(_CUT_CACHE) >= 8:
+            _CUT_CACHE.pop(next(iter(_CUT_CACHE)), None)
+        got = _CUT_CACHE[key] = inquiries(pages(identity, width, note, preload), box_rows)
+    return got
+
+
 def draw(state, identity, width, rows, now=None, note=None, preload=None):
     """One frame of the readout for a box `width` cells wide with `rows`
     rows inside it, stepping `state` on the way.
@@ -264,11 +286,12 @@ def draw(state, identity, width, rows, now=None, note=None, preload=None):
     now = time.monotonic() if now is None else now
     if state.get('preloaded'):
         preload = None
-    cut = inquiries(pages(identity, width, note, preload), max(1, rows - 1))
+    box_rows = max(1, rows - 1)
+    cut = _cached_cut(identity, width, box_rows, note, preload)
     step(state, now, len(cut), cut[state['page'] % len(cut)][1])
     ahead = sum(1 for title, _rows in cut if title == 'PRELOAD')
     if ahead and state['page'] >= ahead:
         state['preloaded'] = True
         state['page'] -= ahead
-        cut = inquiries(pages(identity, width, note), max(1, rows - 1))
+        cut = _cached_cut(identity, width, box_rows, note)
     return frame(state, cut[state['page'] % len(cut)], len(cut), now, width)

@@ -119,7 +119,7 @@ def _voxel_scratch(nvox: int):
 def box_i64(arr, rad: int):
     """`(2 * rad + 1)^2` edge-padded box sum of 2D `int64` `arr` in C, or `None` without C."""
     lib = _lib()
-    if lib is None or arr.ndim != 2:
+    if lib is None or arr.ndim != 2 or rad < 0 or rad > 4096:
         return None
     src = np.ascontiguousarray(arr, dtype=np.int64)
     height, width = src.shape
@@ -147,7 +147,7 @@ def disparity(left, right, d_count: int, census_xy: tuple[int, int], quantum: in
         return None
     height, width = l_arr.shape[:2]
     rad = int(window) // 2
-    if height <= 0 or width <= 0 or rad < 0 or r_arr.shape[:2] != (height, width):
+    if height <= 0 or width <= 0 or rad < 0 or rad > 4096 or r_arr.shape[:2] != (height, width):
         return None
     npix = height * width
     (census_buf, cost_u8, total_hwd, wave_buf, ring_buf, vsum_buf,

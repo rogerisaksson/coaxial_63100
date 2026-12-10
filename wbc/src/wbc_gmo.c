@@ -513,8 +513,8 @@ _Static_assert(WBC_GMO_F + WBC_GMO_LANES - 1 <= WBC_GMO_LD, "a row's last block 
 static void pushes(wbc_gmo_t *restrict o, const double *restrict weight, const double *restrict shift, int same_h,
                    double *top_io)
 {
-  _Alignas(64) double g[WBC_GMO_LD], z[NF], sub[NF], f[NF], forward[NF];
-  int                 set[NF], at[NF], gate[NF], gated[NF], on[NF];
+  _Alignas(64) double g[WBC_GMO_LD] = {0}, z[NF] = {0}, sub[NF] = {0}, f[NF] = {0}, forward[NF] = {0};
+  int                 set[NF] = {0}, at[NF] = {0}, gate[NF] = {0}, gated[NF] = {0}, on[NF] = {0};
   const int     m = o->lives;
   int           rows[WBC_N], weighed = 0;
   double        top = 0.0, most = 0.0, wrow[WBC_N];
@@ -697,7 +697,7 @@ static void split(wbc_gmo_t *restrict o, const double th_h[NH])
     }
     pushes(o, weight, shift, same_h, &top);
     have_h = 1;
-    int on[NF], pushing = 0;
+    int on[NF] = {0}, pushing = 0;
 
     for (int x = 0; x < o->lives; x++)
     {

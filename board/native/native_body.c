@@ -7,8 +7,39 @@
 #include "modbus_crc.h"
 #include "native.h"
 
+#include <limits.h>
 #include <math.h>
 #include <string.h>
+
+static uint32_t nb_round_u32(double x)
+{
+  if (!isfinite(x) || x <= 0.0)
+  {
+    return 0U;
+  }
+  if (x >= (double)UINT32_MAX)
+  {
+    return UINT32_MAX;
+  }
+  return (uint32_t)llround(x);
+}
+
+static int32_t nb_round_i32(double x)
+{
+  if (!isfinite(x))
+  {
+    return 0;
+  }
+  if (x >= (double)INT32_MAX)
+  {
+    return INT32_MAX;
+  }
+  if (x <= (double)INT32_MIN)
+  {
+    return INT32_MIN;
+  }
+  return (int32_t)llround(x);
+}
 
 /* The fake board's stack (board/fake/fake_uart.c). */
 void fake_advance(uint32_t us);
@@ -108,23 +139,23 @@ int native_body_attach(double r, double ld, double lq, double lambda, double pol
   native_body_set_motor(pole_pairs, vdc);
   b.attached = true;
 
-  (void)Board_CalSetParam(BOARD_CAL_MOTOR_R_UOHM, (uint32_t)llround(r * 1e6));
-  (void)Board_CalSetParam(BOARD_CAL_MOTOR_LD_NH, (uint32_t)llround(ld * 1e9));
-  (void)Board_CalSetParam(BOARD_CAL_MOTOR_LQ_NH, (uint32_t)llround(lq * 1e9));
-  (void)Board_CalSetParam(BOARD_CAL_MOTOR_LAMBDA_UVS, (uint32_t)llround(lambda * 1e6));
-  (void)Board_CalSetParam(BOARD_CAL_MOTOR_POLE_PAIRS, (uint32_t)llround(pole_pairs));
-  (void)Board_CalSetParam(BOARD_CAL_DRV_KP_MV_PER_A, (uint32_t)llround(kp * 1e3));
-  (void)Board_CalSetParam(BOARD_CAL_DRV_KI_V_PER_AS, (uint32_t)llround(ki));
+  (void)Board_CalSetParam(BOARD_CAL_MOTOR_R_UOHM, nb_round_u32(r * 1e6));
+  (void)Board_CalSetParam(BOARD_CAL_MOTOR_LD_NH, nb_round_u32(ld * 1e9));
+  (void)Board_CalSetParam(BOARD_CAL_MOTOR_LQ_NH, nb_round_u32(lq * 1e9));
+  (void)Board_CalSetParam(BOARD_CAL_MOTOR_LAMBDA_UVS, nb_round_u32(lambda * 1e6));
+  (void)Board_CalSetParam(BOARD_CAL_MOTOR_POLE_PAIRS, nb_round_u32(pole_pairs));
+  (void)Board_CalSetParam(BOARD_CAL_DRV_KP_MV_PER_A, nb_round_u32(kp * 1e3));
+  (void)Board_CalSetParam(BOARD_CAL_DRV_KI_V_PER_AS, nb_round_u32(ki));
   (void)Board_CalSetParam(BOARD_CAL_DRV_INJ_MV, 0U);
-  (void)Board_CalSetParam(BOARD_CAL_DRV_I_MAX_MA, (uint32_t)llround(i_max * 1e3));
-  (void)Board_CalSetParam(BOARD_CAL_DRV_I_TRIP_MA, (uint32_t)llround(i_trip * 1e3));
+  (void)Board_CalSetParam(BOARD_CAL_DRV_I_MAX_MA, nb_round_u32(i_max * 1e3));
+  (void)Board_CalSetParam(BOARD_CAL_DRV_I_TRIP_MA, nb_round_u32(i_trip * 1e3));
   (void)Board_CalSetParam(BOARD_CAL_DRV_V_FRAC_PPM, 950000U);
   (void)Board_CalSetParam(BOARD_CAL_DRV_DT_STEP_MA, 0U);
 
   const board_cal_t *cal = Board_Cal();
   const double told = (double)cal->shunt_uohm * (double)cal->amp_gain_ppm * 1e-12;
   const double v_per_a = native_afe_v_per_a();
-  const int32_t ppm = (v_per_a > 0.0) ? (int32_t)lrint((told / v_per_a - 1.0) * 1e6) : 0;
+  const int32_t ppm = (v_per_a > 0.0) ? nb_round_i32((told / v_per_a - 1.0) * 1e6) : 0;
 
   (void)Board_PowerAcquire(BOARD_RAIL_AFE, BOARD_USER_HOST);
   fake_advance(25000U);                      /* settle STO interlock on the 5 kHz pilot */
@@ -166,8 +197,8 @@ void native_body_pose(double theta_mech, double omega_mech, double vdc)
   b.motor.p.vdc = (float)vdc;
   b.tau_sum = 0.0;
   b.tau_s = 0.0;
-  Board_DriveSetTheta((int32_t)lrintf(b.motor.theta * 1e6f));
-  (void)Board_DriveSetpoint(3U, (int32_t)lrintf(b.motor.omega * 1e3f));
+  Board_DriveSetTheta(nb_round_i32((double)b.motor.theta * 1e6));
+  (void)Board_DriveSetpoint(3U, nb_round_i32((double)b.motor.omega * 1e3));
 }
 
 /** Mean electromagnetic torque produced at the motor shaft during the last step, N m. */

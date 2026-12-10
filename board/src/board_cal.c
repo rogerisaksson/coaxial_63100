@@ -1,5 +1,6 @@
 /** board_cal.c - The calibration record: scaling, corrections, its flash image. */
 #include "board.h"
+#include "board_irq.h"
 
 #include "modbus_crc.h"
 #include "board_units.h"
@@ -54,6 +55,8 @@ static struct
 
 static void lay(void)
 {
+  const uint32_t masked = Board_IrqHold();
+
   for (uint32_t i = 0U; i < BOARD_CAL_CHANNELS; i++)
   {
     const int64_t gain = (int64_t)s_cal.chan[i].gain_ppm * ((int64_t)1 << CAL_SCALE_Q) / 1000000;
@@ -62,6 +65,7 @@ static void lay(void)
     s_laid[i].offset = s_cal.chan[i].offset_raw;
     s_laid[i].gain = (int32_t)((gain < most) ? gain : most);
   }
+  Board_IrqRelease(masked);
 }
 
 /* Compiled-in defaults: what the schematic says, traced from

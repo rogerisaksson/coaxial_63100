@@ -8,6 +8,8 @@ class Fanout:
 
     def __init__(self, stride, capacity):
         self.stride = int(stride)
+        if self.stride <= 0:
+            raise ValueError('Fanout stride must be >= 1, got %d' % self.stride)
         self.capacity = max(1, int(capacity))
         self._buf = bytearray(self.stride * self.capacity)
         self._lock = threading.Lock()

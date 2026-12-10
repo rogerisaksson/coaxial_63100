@@ -19,7 +19,7 @@ void vs_grey_u8(const uint8_t *restrict rgb, int64_t *restrict out, int32_t npix
 void vs_box_i64(const int64_t *restrict src, int64_t *restrict dst, int64_t *restrict hsum, int64_t *restrict vsum,
                 int32_t height, int32_t width, int32_t rad)
 {
-  if (height <= 0 || width <= 0 || rad < 0)
+  if (height <= 0 || width <= 0 || rad < 0 || rad > 4096)
   {
     return;
   }
@@ -503,7 +503,7 @@ int32_t vs_stereo_core(const int64_t *restrict gl, const int64_t *restrict gr, i
   const size_t         npix = (size_t)height * (size_t)width;
 
   if (d_stride > VS_MAX_D_STRIDE || d_count <= 0 || d_count > d_stride || height <= 0 || width <= 0 ||
-      rx < 0 || ry < 0 || rad < 0)
+      rx < 0 || ry < 0 || rad < 0 || rad > 4096)
   {
     return -1;
   }
@@ -584,8 +584,10 @@ void vs_voxel_add(const double *restrict xyz, const float *restrict rgb, int32_t
     const double away = sqrt((dx * dx + dy * dy) + dz * dz);
     if (!isfinite(away) || !((py > floor_m) && (py < ceil_m) && (away > near_m) && (away < far_m)))
     {
+      out_flat[p] = -1;
       continue;
     }
+    out_flat[p] = 0;
     const double last = away - voxel;
     const double reach = (away > 1e-6) ? away : 1e-6;
     int64_t      prev_f = -1;
@@ -623,17 +625,13 @@ void vs_voxel_add(const double *restrict xyz, const float *restrict rgb, int32_t
   }
   for (int32_t p = 0; p < n_pts; p++)
   {
+    if (out_flat[p] < 0)
+    {
+      continue;
+    }
     const double px = xyz[(size_t)p * 3U + 0U];
     const double py = xyz[(size_t)p * 3U + 1U];
     const double pz = xyz[(size_t)p * 3U + 2U];
-    const double dx = px - ex, dy = py - ey, dz = pz - ez;
-    const double away = sqrt((dx * dx + dy * dy) + dz * dz);
-    const bool   ok = isfinite(away) && (py > floor_m) && (py < ceil_m) && (away > near_m) && (away < far_m);
-    if (!ok)
-    {
-      out_flat[p] = -1;
-      continue;
-    }
     const double fx = (px - ox) / voxel;
     const double fy = (py - floor_m) / voxel;
     const double fz = (pz - oz) / voxel;

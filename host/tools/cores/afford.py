@@ -50,6 +50,8 @@ def near(now, was, told, cell, root2):
     (cn, hn, rn), (cw, hw, rw) = _rows(now), _rows(was)
     flags = _b8(told)
     n = len(flags)
+    if min(cn.size, hn.size, cw.size, hw.size) < 3 * n or min(rn.size, rw.size) < 9 * n:
+        raise ValueError('afford.near arrays shorter than %d rows' % n)
     out = np.empty(n, np.bool_)
     p = wbc.pointer
     fn(n, p(cn), p(hn), p(rn), p(cw), p(hw), p(rw), p(flags, np.bool_), cell, root2, p(out, np.bool_))
@@ -63,6 +65,9 @@ def clear(arrays, other, fb, lo, hi, reach, root2):
     _near, fn, blas = _typed()
     c, h, r = _rows(arrays)
     marks = _b8(other)
+    n = len(marks)
+    if c.size < 3 * n or h.size < 3 * n or r.size < 9 * n:
+        raise ValueError('afford.clear arrays shorter than %d rows' % n)
     c0, ax, hs = fb
     ax_r = ax.ravel() if type(ax) is np.ndarray else np.ravel(ax)
     box = np.empty(8, dtype=np.float64)

@@ -25,7 +25,21 @@ static int        s_ready;
 
 static int32_t milli_of(double x)
 {
-  return (int32_t)lrint(x * 1000.0);
+  if (!isfinite(x))
+  {
+    return 0;
+  }
+  const double scaled = x * 1000.0;
+
+  if (scaled >= (double)INT32_MAX)
+  {
+    return INT32_MAX;
+  }
+  if (scaled <= (double)INT32_MIN)
+  {
+    return INT32_MIN;
+  }
+  return (int32_t)lrint(scaled);
 }
 
 /** The robot's stand, the model's own: the pelvis's frame, and the ask that keeps it - both soles,
@@ -87,6 +101,7 @@ static cmd_status_t h_wbc_tick(rd_t *in, wr_t *out)
   {
     const uint32_t t0 = Board_Cycles();
 
+    Board_StoKeepalive();
     wbc_stack_step(&s_body, s, &base, wbc_stand_q, u, &ask, &s_out);
     last = Board_Cycles() - t0;
     if (k == 0U)
@@ -127,6 +142,7 @@ static void stepped(wr_t *out, uint8_t ticks, const wbc_frame_t *base, const wbc
   {
     const uint32_t t0 = Board_Cycles();
 
+    Board_StoKeepalive();
     wbc_wrench_step(&s_body, w, base, wbc_stand_q, u, ask, &s_out);
     last = Board_Cycles() - t0;
     if (k == 0U)

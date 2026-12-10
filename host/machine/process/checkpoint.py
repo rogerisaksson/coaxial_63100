@@ -31,7 +31,8 @@ _BASE_STATIC_G = frozenset({
 })
 #: Derived caches on `g` (holding raw C mask addresses or identity-keyed memos) rebuilt on restore.
 _DERIVED_G = frozenset({'_falls_by', '_falls_down', '_falls_parts', '_falls_of', '_said_of', '_told_with',
-                        '_ref_st', '_limp_c', '_bodily_at'})
+                        '_ref_st', '_limp_c', '_bodily_at', '_afforded', '_boxes_laid', '_nearby',
+                        '_faces', '_settled_c', '_named', '_named_of', '_gym_by'})
 #: Mutable fields inside `s['wear']` restored in place (leaving static `body`/`lay`/`D` intact).
 _WEAR_MUTABLE = ('z', 'P', 'hours', 'serviced_at', 'residual', 'read', 'boxes', 'box_n', 'zero', 'torso')
 _STATIC_CACHE = None

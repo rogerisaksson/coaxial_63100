@@ -106,11 +106,19 @@ class Laid:
             self.B, self.E, self.beta, self.fv, self._at, self._on, self._four, self._inner = cached
             return
         self.B = float(np.linalg.norm(ln))
+        if not (self.B > 1e-9):
+            raise ValueError('coincident stereo baseline')
         e1 = ln / self.B
         o = -(lr[:, 2] + rr[:, 2])
-        o = o / np.linalg.norm(o)
+        o_n = float(np.linalg.norm(o))
+        if not (o_n > 1e-9):
+            raise ValueError('degenerate stereo gaze direction')
+        o = o / o_n
         e3 = -(o - (o @ e1) * e1)
-        e3 = e3 / np.linalg.norm(e3)
+        e3_n = float(np.linalg.norm(e3))
+        if not (e3_n > 1e-9):
+            raise ValueError('optical axis collinear with stereo baseline')
+        e3 = e3 / e3_n
         self.E = np.column_stack([e1, np.cross(e3, e1), e3])
         self.beta = libm.arcsin(max(-1.0, min(1.0, float(o @ e1))))
         self.fv = F * libm.cos(self.beta)
@@ -223,8 +231,13 @@ def points(rows, cols, disp, beta, fv, B=BASELINE_M):
     t = (H / 2.0 - rows) / fv
     c = 1.0 / np.sqrt(1.0 + t * t)
     tb = libm.tan(beta)
-    gl, gr = ((tb + a) / (1.0 - tb * a) for a in ((cols - W / 2.0) * c / F, (cols - np.maximum(disp, 1e-3) - W / 2.0) * c / F))
-    rho = B / (gl - gr)
+    al = (cols - W / 2.0) * c / F
+    ar = (cols - np.maximum(disp, 1e-3) - W / 2.0) * c / F
+    dl = np.where(np.abs(1.0 - tb * al) > 1e-6, 1.0 - tb * al, np.where(1.0 - tb * al < 0.0, -1e-6, 1e-6))
+    dr = np.where(np.abs(1.0 - tb * ar) > 1e-6, 1.0 - tb * ar, np.where(1.0 - tb * ar < 0.0, -1e-6, 1e-6))
+    gl, gr = (tb + al) / dl, (tb + ar) / dr
+    dg = np.where(np.abs(gl - gr) > 1e-9, gl - gr, 1e-9)
+    rho = B / dg
     return np.stack([rho * gl, rho * t * c, -rho * c], axis=1)
 
 

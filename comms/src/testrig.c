@@ -131,6 +131,20 @@ bool testrig_port_write(char port, uint16_t mask, uint16_t value)
     }
   }
 
+  /* PB2 is the AFE rail, reference-counted by board_power.c, not a raw pin. */
+  if ((port == 'B') && ((safe & (1U << 2)) != 0U))
+  {
+    const bool level = (value & (1U << 2)) != 0U;
+    const bool ok = level ? Board_PowerAcquire(BOARD_RAIL_AFE, BOARD_USER_HOST)
+                          : Board_PowerRelease(BOARD_RAIL_AFE, BOARD_USER_HOST);
+
+    if (!ok)
+    {
+      return false;
+    }
+    safe &= (uint16_t)~(1U << 2);
+  }
+
   /* BSRR is atomic: set bits in the low half, reset in the high half, no
      read-modify-write and so no window where another writer can interfere. */
   const uint16_t set = (uint16_t)(safe & value);

@@ -19,6 +19,7 @@ from tools.cores import wbc
 
 #: A move's phases at most (wbc_move.h's WBC_SENSED_PHASES), the parts it moves and their joints.
 P, Q, M = 15, len(py.PARTS), len(py.JOINT)
+SENSED_CMD_MIN = int(np.max(py.JOINT)) + 1
 
 
 class Tables(ctypes.Structure):
@@ -85,6 +86,12 @@ class Move(py.Move):
         """`machine.moves.sensed.step` in C on `state` and `cmd` (contiguous float64, laid over in place) and the
         robot's senses."""
         lib, tables = self._laid()
+        if not (isinstance(state, np.ndarray) and state.dtype == np.float64 and state.flags.c_contiguous
+                and state.size >= py.WAY + 1):
+            raise ValueError('sensed state must be contiguous float64 of size >= %d' % (py.WAY + 1))
+        if not (isinstance(cmd, np.ndarray) and cmd.dtype == np.float64 and cmd.flags.c_contiguous
+                and cmd.size >= SENSED_CMD_MIN):
+            raise ValueError('sensed cmd must be contiguous float64 of size >= %d' % SENSED_CMD_MIN)
         return lib.wbh_sensed_step(ctypes.byref(tables), state.ctypes.data, cmd.ctypes.data, dt, soles, along, half,
                                    pitch, speed)
 

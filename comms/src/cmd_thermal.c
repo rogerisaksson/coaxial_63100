@@ -5,8 +5,29 @@
 #include "wire.h"
 #include "board_units.h"
 
+#include <math.h>
+
 /** Nodes a page of op 7 carries: five i32 each, so ten fit a frame. */
-#define NODES_A_PAGE 10U
+#define NODES_A_PAGE    10U
+#define SAT_I32_MIN_F   (-2147483648.0f)
+#define SAT_I32_MAX_F   2147483520.0f
+
+static int32_t sat_i32(float x)
+{
+  if (!isfinite(x))
+  {
+    return 0;
+  }
+  if (x <= SAT_I32_MIN_F)
+  {
+    return INT32_MIN;
+  }
+  if (x >= SAT_I32_MAX_F)
+  {
+    return INT32_MAX;
+  }
+  return (int32_t)x;
+}
 
 static cmd_status_t h_thermal_state(wr_t *out)
 {
@@ -160,22 +181,22 @@ static cmd_status_t h_thermal_budget(wr_t *out)
   wr_u8(out, b.tripped ? 1U : 0U);
   wr_u32(out, b.trips);
   /* MINOR 11, appended. */
-  wr_i32(out, (int32_t)(b.derate * PPM_PER_UNIT));
+  wr_i32(out, sat_i32(b.derate * PPM_PER_UNIT));
   for (uint8_t i = 0U; i < (uint8_t)BOARD_THERMAL_NODES; i++)
   {
-    wr_i32(out, (int32_t)(b.soak_j[i] * MILLI_PER_UNIT));
+    wr_i32(out, sat_i32(b.soak_j[i] * MILLI_PER_UNIT));
   }
   for (uint8_t i = 0U; i < (uint8_t)BOARD_PWM_PHASES; i++)
   {
-    wr_i32(out, (int32_t)(b.duty[i] * PPM_PER_UNIT));
+    wr_i32(out, sat_i32(b.duty[i] * PPM_PER_UNIT));
   }
   /* MINOR 12, appended: the winding - its estimate in centi-degrees, its
      spend as a byte like a node's, and its OWN clamp factor in micro. */
-  wr_i32(out, (int32_t)(b.winding_c * CENTI_PER_UNIT));
+  wr_i32(out, sat_i32(b.winding_c * CENTI_PER_UNIT));
   wr_u8(out, b.winding_used);
-  wr_i32(out, (int32_t)(b.winding_derate * PPM_PER_UNIT));
+  wr_i32(out, sat_i32(b.winding_derate * PPM_PER_UNIT));
   /* MINOR 32, appended: what the stage may carry now. */
-  wr_i32(out, (int32_t)(b.hold_amps * MILLI_PER_UNIT));
+  wr_i32(out, sat_i32(b.hold_amps * MILLI_PER_UNIT));
   return CMD_OK;
 }
 
@@ -267,11 +288,11 @@ static cmd_status_t h_thermal_nodes(rd_t *in, wr_t *out)
     {
       return CMD_ERR_DEVICE;
     }
-    wr_i32(out, (int32_t)(capacity * MILLI_PER_UNIT));
-    wr_i32(out, (int32_t)(to_ambient * MILLI_PER_UNIT));
-    wr_i32(out, (int32_t)(share * PPM_PER_UNIT));
-    wr_i32(out, (int32_t)(rth * MILLI_PER_UNIT));
-    wr_i32(out, (int32_t)(forced * MILLI_PER_UNIT));
+    wr_i32(out, sat_i32(capacity * MILLI_PER_UNIT));
+    wr_i32(out, sat_i32(to_ambient * MILLI_PER_UNIT));
+    wr_i32(out, sat_i32(share * PPM_PER_UNIT));
+    wr_i32(out, sat_i32(rth * MILLI_PER_UNIT));
+    wr_i32(out, sat_i32(forced * MILLI_PER_UNIT));
   }
   return CMD_OK;
 }
@@ -292,7 +313,7 @@ static cmd_status_t h_thermal_edges(wr_t *out)
     }
     wr_u8(out, a);
     wr_u8(out, b);
-    wr_i32(out, (int32_t)(r * MILLI_PER_UNIT));
+    wr_i32(out, sat_i32(r * MILLI_PER_UNIT));
   }
   return CMD_OK;
 }
@@ -341,22 +362,22 @@ static cmd_status_t h_thermal_ident(wr_t *out)
   wr_u8(out, (uint8_t)BOARD_THERMAL_IDENT_SCALES);
   for (uint8_t k = 0U; k < (uint8_t)BOARD_THERMAL_IDENT_SCALES; k++)
   {
-    wr_i32(out, (int32_t)(id.scale[k] * MILLI_PER_UNIT));
-    wr_i32(out, (int32_t)(id.sigma[k] * MILLI_PER_UNIT));
+    wr_i32(out, sat_i32(id.scale[k] * MILLI_PER_UNIT));
+    wr_i32(out, sat_i32(id.sigma[k] * MILLI_PER_UNIT));
   }
-  wr_i32(out, (int32_t)(id.innovation_k * MILLI_PER_UNIT));
-  wr_i32(out, (int32_t)(id.margin * PPM_PER_UNIT));
+  wr_i32(out, sat_i32(id.innovation_k * MILLI_PER_UNIT));
+  wr_i32(out, sat_i32(id.margin * PPM_PER_UNIT));
   wr_u32(out, id.updates);
   wr_u32(out, 0UL);                /* saves: none, the board keeps nothing */
   wr_u32(out, 0xFFFFFFFFUL);       /* since a save: never */
   /* MINOR 15, appended: the room as identified, centi-C, and
      its sigma in centi-kelvin. */
-  wr_i32(out, (int32_t)(id.ambient_c * CENTI_PER_UNIT));
-  wr_i32(out, (int32_t)(id.ambient_sigma_k * CENTI_PER_UNIT));
+  wr_i32(out, sat_i32(id.ambient_c * CENTI_PER_UNIT));
+  wr_i32(out, sat_i32(id.ambient_sigma_k * CENTI_PER_UNIT));
   /* MINOR 16, appended: the floor the margin rises from, micro. */
-  wr_i32(out, (int32_t)(id.margin_floor * PPM_PER_UNIT));
+  wr_i32(out, sat_i32(id.margin_floor * PPM_PER_UNIT));
   /* MINOR 17, appended: the trip cap as it stands, micro; one with none. */
-  wr_i32(out, (int32_t)(id.trip_cap * PPM_PER_UNIT));
+  wr_i32(out, sat_i32(id.trip_cap * PPM_PER_UNIT));
   /* MINOR 26, appended: the application, thermal_app_t. */
   wr_u8(out, id.application);
   return CMD_OK;

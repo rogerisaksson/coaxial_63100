@@ -53,16 +53,36 @@ def _frame(q):
 
 def _quat(R):
     """The quaternion (w, x, y, z) of rotation `R`, its w not negative."""
-    w = math.sqrt(max(0.0, 1.0 + R[0, 0] + R[1, 1] + R[2, 2])) / 2.0
-    x = math.copysign(math.sqrt(max(0.0, 1.0 + R[0, 0] - R[1, 1] - R[2, 2])) / 2.0, R[2, 1] - R[1, 2])
-    y = math.copysign(math.sqrt(max(0.0, 1.0 - R[0, 0] + R[1, 1] - R[2, 2])) / 2.0, R[0, 2] - R[2, 0])
-    z = math.copysign(math.sqrt(max(0.0, 1.0 - R[0, 0] - R[1, 1] + R[2, 2])) / 2.0, R[1, 0] - R[0, 1])
-    q = _np().array([w, x, y, z])
-    return q / _np().linalg.norm(q)
+    np = _np()
+    r00, r01, r02 = float(R[0, 0]), float(R[0, 1]), float(R[0, 2])
+    r10, r11, r12 = float(R[1, 0]), float(R[1, 1]), float(R[1, 2])
+    r20, r21, r22 = float(R[2, 0]), float(R[2, 1]), float(R[2, 2])
+    tr = r00 + r11 + r22
+    if tr > 0.0:
+        s = 2.0 * math.sqrt(tr + 1.0)
+        w, x, y, z = 0.25 * s, (r21 - r12) / s, (r02 - r20) / s, (r10 - r01) / s
+    elif r00 > r11 and r00 > r22:
+        s = 2.0 * math.sqrt(max(_QUAT_DIAG_FLOOR, 1.0 + r00 - r11 - r22))
+        w, x, y, z = (r21 - r12) / s, 0.25 * s, (r01 + r10) / s, (r02 + r20) / s
+    elif r11 > r22:
+        s = 2.0 * math.sqrt(max(_QUAT_DIAG_FLOOR, 1.0 + r11 - r00 - r22))
+        w, x, y, z = (r02 - r20) / s, (r01 + r10) / s, 0.25 * s, (r12 + r21) / s
+    else:
+        s = 2.0 * math.sqrt(max(_QUAT_DIAG_FLOOR, 1.0 + r22 - r00 - r11))
+        w, x, y, z = (r10 - r01) / s, (r02 + r20) / s, (r12 + r21) / s, 0.25 * s
+    q = np.array([w, x, y, z], dtype=float)
+    n = float(np.linalg.norm(q))
+    if not (n > 1e-12 and math.isfinite(n)):
+        return np.array([1.0, 0.0, 0.0, 0.0], dtype=float)
+    q /= n
+    if q[0] < 0.0 or (q[0] == 0.0 and any(v < 0.0 for v in q[1:] if v != 0.0) and next((v for v in q[1:] if v != 0.0), 1.0) < 0.0):
+        q = -q
+    return q
 
 
 _EX, _EY, _EZ = float(EYES[0]), float(EYES[1]), float(EYES[2])
 _DOWN_RAD = math.radians(DOWN_DEG)
+_QUAT_DIAG_FLOOR = 1e-18
 
 
 def _bearings(head, point):

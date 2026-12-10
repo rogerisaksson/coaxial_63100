@@ -66,13 +66,13 @@ def step(rotors, sky, route, law, flight, clock, dt, craft=helicopter):
     two 63100 drives (`flown`), or handle crash and recovery."""
     cells, core, frame = flight['cells'], flight['core'], sky.state(False)
     have, spent, fit = shell(flight, rotors, craft)
-    sky.stand(lined(route))
+    was_lined = lined(route)
+    sky.stand(was_lined)
     wreck = flight.get('wreck')
     if wreck is None and frame['hit']:
         wreck = flight['wreck'] = {'what': frame['hit'], 'for': 0.0}
         flight['crashes'] += 1
     if wreck is None:
-        was_lined = lined(route)
         # The laps planned on what the craft's law leaves of `have`, the figures on all it has.
         sphere_fn = getattr(craft, 'course_sphere', None)
         sphere = min(have, sphere_fn(have)) if was_lined and sphere_fn is not None else have

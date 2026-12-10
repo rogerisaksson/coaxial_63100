@@ -389,6 +389,11 @@ static PyObject *made(const run_t *r, Py_ssize_t k, PyObject *flat, PyObject *ar
   const leaf_t *l = r->leaves + k;
   if (l->kind == GIVEN)
     return reached(args, l->k, l->path);
+  if (flat == NULL)
+  {
+    PyErr_SetString(PyExc_RuntimeError, "runner: output block missing");
+    return NULL;
+  }
   const double *at = (const double *)PyArray_DATA((PyArrayObject *)flat) + l->a;
   if (l->kind == NUMBER)
     return PyArray_Scalar((void *)at, quick_f64, flat);
@@ -493,7 +498,11 @@ PyObject *quick_runner(PyObject *self, PyObject *const *args, Py_ssize_t n)
     ARGS
   };
   if (n != ARGS || !PyTuple_Check(args[FIXED]) || PyTuple_GET_SIZE(args[FIXED]) != 6 || !PyTuple_Check(args[BLOCKS])
-      || !PyTuple_Check(args[LEAVES]) || !PyArray_Check(args[TURNS]))
+      || !PyTuple_Check(args[LEAVES]) || !PyArray_Check(args[TURNS])
+      || PyArray_TYPE((PyArrayObject *)args[TURNS]) != NPY_INT64
+      || !PyArray_IS_C_CONTIGUOUS((PyArrayObject *)args[TURNS])
+      || !PyArray_ISWRITEABLE((PyArrayObject *)args[TURNS])
+      || PyArray_SIZE((PyArrayObject *)args[TURNS]) < 1)
   {
     PyErr_SetString(PyExc_TypeError, "runner(bound, body, body_at, consts, pins, checks, array_equal, walk, seen, "
                                      "leaf, places, fn, returns, fixed, blocks, turns, total, leaves, shape, singular, "
@@ -537,8 +546,24 @@ PyObject *quick_runner(PyObject *self, PyObject *const *args, Py_ssize_t n)
     r->fixed[k] = pointer(PyTuple_GET_ITEM(args[FIXED], k));
   for (int k = 0; k < 2 && k < PyTuple_GET_SIZE(args[BLOCKS]); k++)
   {
-    r->blocks[k] = Py_NewRef(PyTuple_GET_ITEM(args[BLOCKS], k));
+    PyObject *blk = PyTuple_GET_ITEM(args[BLOCKS], k);
+    if (!PyArray_Check(blk) || !PyArray_IS_C_CONTIGUOUS((PyArrayObject *)blk)
+        || !PyArray_ISWRITEABLE((PyArrayObject *)blk))
+    {
+      PyErr_SetString(PyExc_TypeError, "runner: blocks must be writeable C-contiguous ndarrays");
+      Py_DECREF(runner);
+      return NULL;
+    }
+    r->blocks[k] = Py_NewRef(blk);
     r->block_at[k] = PyArray_DATA((PyArrayObject *)r->blocks[k]);
+  }
+  if (r->total < 0 || (r->total > 0 && (r->blocks[0] == NULL || r->blocks[1] == NULL
+      || PyArray_NBYTES((PyArrayObject *)r->blocks[0]) < r->total
+      || PyArray_NBYTES((PyArrayObject *)r->blocks[1]) < r->total)))
+  {
+    PyErr_SetString(PyExc_ValueError, "runner: block smaller than total output bytes");
+    Py_DECREF(runner);
+    return NULL;
   }
   r->nleaves = PyTuple_GET_SIZE(args[LEAVES]);
   r->leaves = PyMem_Calloc((size_t)(r->nleaves > 0 ? r->nleaves : 1), sizeof *r->leaves);
@@ -607,7 +632,7 @@ PyObject *quick_run_direct(PyObject *runner, PyObject *given)
   void     *at = NULL;
   if (r->total)
   {
-    const int64_t turn = *r->turn;
+    const int64_t turn = (*r->turn == 1) ? 1 : 0;
     *r->turn = 1 - turn;
     flat = r->blocks[turn];
     at = r->block_at[turn];
@@ -621,9 +646,9 @@ PyObject *quick_run_direct(PyObject *runner, PyObject *given)
     ((part_v)(uintptr_t)r->fn)(NULL, at, r->fixed[0], r->fixed[1], r->fixed[2], r->fixed[3], r->fixed[4], r->fixed[5]);
   Py_END_ALLOW_THREADS
   quick_walk_release(w);
-  r->busy = 0;
   if (bad)
   {
+    r->busy = 0;
     PyErr_SetString(r->singular, "Singular matrix");
     return NULL;
   }
@@ -631,16 +656,21 @@ PyObject *quick_run_direct(PyObject *runner, PyObject *given)
   for (Py_ssize_t k = 0; k < r->nleaves; k++)
     Py_CLEAR(r->made[k]);
   if (got == NULL)
+  {
+    r->busy = 0;
     return NULL;
+  }
   PyObject *last = r->total ? Py_BuildValue("(ON)", got, PyLong_FromVoidPtr(at)) : Py_BuildValue("(OO)", Py_None,
                                                                                                     Py_None);
   if (last == NULL || PyObject_SetAttr(r->bound, r->last_name, last) < 0)
   {
     Py_XDECREF(last);
     Py_DECREF(got);
+    r->busy = 0;
     return NULL;
   }
   Py_DECREF(last);
+  r->busy = 0;
   return got;
 }
 

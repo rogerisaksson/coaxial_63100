@@ -6,6 +6,7 @@
 
 #include <math.h>
 
+#define ANGLE_REG_ANG 0x20U                /* the A1335's angle register */
 #define ANGLE_BITS    0x0FFFU                /* the A1335's twelve */
 #define DEG_PER_COUNT (360.0f / 4096.0f)
 
@@ -24,7 +25,8 @@ void Board_CtrlTick(drive_t *d)
     board_angle_state_t a;
 
     Board_AngleState(&a);
-    angle = a.have ? ((float)(a.value & ANGLE_BITS) * DEG_PER_COUNT) : NAN;
+    angle = (a.have && (a.reg == ANGLE_REG_ANG))
+            ? ((float)(a.value & ANGLE_BITS) * DEG_PER_COUNT) : NAN;
   }
   ctrl_loop_step(&s, d, angle);
 }

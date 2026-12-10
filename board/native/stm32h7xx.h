@@ -265,6 +265,7 @@ GPIO_PinState HAL_GPIO_ReadPin(const GPIO_TypeDef *port, uint16_t pin);
 void HAL_NVIC_SetPriority(IRQn_Type irq, uint32_t preempt, uint32_t sub);
 void HAL_NVIC_EnableIRQ(IRQn_Type irq);
 void HAL_NVIC_DisableIRQ(IRQn_Type irq);
+static inline void NVIC_ClearPendingIRQ(IRQn_Type irq) { (void)irq; }
 void HAL_Delay(uint32_t ms);
 uint32_t HAL_GetTick(void);
 

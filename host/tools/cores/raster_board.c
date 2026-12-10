@@ -20,12 +20,16 @@ void rs_shadow_cast(int nverts, const double *restrict pos, int ntris, const int
                     double extent, double *restrict la, double *restrict lb, double *restrict lc,
                     double *restrict sbuf)
 {
+  if (size <= 0)
+  {
+    return;
+  }
   const size_t npix = (size_t)size * (size_t)size;
   for (size_t i = 0u; i < npix; i++)
   {
     sbuf[i] = -9.0;
   }
-  if (nverts <= 0 || ntris <= 0 || size <= 0)
+  if (nverts <= 0 || ntris <= 0 || !(extent > 0.0))
   {
     return;
   }
@@ -60,7 +64,7 @@ void rs_shadow_cast(int nverts, const double *restrict pos, int ntris, const int
     double       x0 = la[a], y0 = lb[a], x1 = la[b], y1 = lb[b], x2 = la[c], y2 = lb[c];
     double       da = lc[a], db = lc[b], dc = lc[c];
     double       area = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
-    if (area == 0.0)
+    if (area == 0.0 || !isfinite(x0 + y0 + x1 + y1 + x2 + y2 + area))
     {
       continue;
     }
@@ -185,7 +189,7 @@ void rs_shade(int width, int height, const double *restrict depth, const uint8_t
         const double hx = (m9[0] * atx + m9[3] * aty) + m9[6] * tz;
         const double hy = (m9[1] * atx + m9[4] * aty) + m9[7] * tz;
         const double hz = (m9[2] * atx + m9[5] * aty) + m9[8] * tz;
-        if (!(hx * hx + hy * hy > 0.96 * 0.96))
+        if (isfinite(hx + hy + hz) && !(hx * hx + hy * hy > 0.96 * 0.96))
         {
           rise = (hz - plane) / lean_art;
           const double hxf = back ? -hx : hx;
@@ -224,9 +228,14 @@ void rs_shade(int width, int height, const double *restrict depth, const uint8_t
         seed[at] =
           (double)((((int64_t)ix * 73856093LL) ^ ((int64_t)iy * 19349663LL)) & 255LL) / 255.0;
       }
+      if (!isfinite(level))
+      {
+        level = floor_v;
+      }
       if (levels != NULL)
       {
-        int cls_l = (int)(level + 0.5);
+        const double cl_i = (level < 0.0) ? 0.0 : ((level > 2.0) ? 2.0 : level);
+        int          cls_l = (int)(cl_i + 0.5);
         cls_l = (cls_l < 0) ? 0 : ((cls_l > 2) ? 2 : cls_l);
         levels[at] = (double)cls_l + tone_depth * (level - (double)cls_l);
       }

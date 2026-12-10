@@ -115,7 +115,7 @@ float drive_svm(float valpha, float vbeta, float vdc, float *duty)
   float v[DRIVE_PHASES];
   float scale = 1.0f;
 
-  if (vdc <= 0.0f)
+  if (!(vdc > 0.0f) || !isfinite(vdc) || !isfinite(valpha) || !isfinite(vbeta))
   {
     duty[0] = 0.0f;
     duty[1] = 0.0f;

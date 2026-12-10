@@ -132,6 +132,7 @@
 #define SETTLED     1e-9
 #define SETTLED_A   1e-12
 #define GMIN        1e-12
+#define EXP_CEIL_D  700.0
 
 /* CTS05S40 (Is 10 uA, N 1.05) and 1SS387CT (0.8 nA, 1.8): exponential to about an amp, then on
    that slope. */
@@ -156,9 +157,13 @@ static inline double upper(double a, double b)
 /** e^x for x over -700: 2^k in the exponent field, e^r to r^8 (4e-10). */
 static double fexp(double x)
 {
-  if (x < EXP_FLOOR_D)
+  if (isnan(x) || (x < EXP_FLOOR_D))
   {
     return 0.0;
+  }
+  if (x > EXP_CEIL_D)
+  {
+    x = EXP_CEIL_D;
   }
   const double k = (double)(int64_t)(x * LOG2_E_D + DBL_BIAS_HALF_D) - 1024.0;
   const double r = x - k * LN2_D;
@@ -595,8 +600,13 @@ static bool same(const world_sto_regime_t *a, const world_sto_regime_t *b)
 /** The step's substeps, PA10's edges at their instants. */
 static void run(world_sto_t *s, const world_sto_in_t *in, float dt)
 {
-  const double span = dt + s->owed;
-  const uint32_t n = (span > 0.0) ? (uint32_t)(span / WORLD_STO_DT) : 0U;
+  if (!isfinite(dt) || (dt <= 0.0f))
+  {
+    return;
+  }
+  const double span = (double)dt + s->owed;
+  const double raw_n = (span > 0.0) ? (span / WORLD_STO_DT) : 0.0;
+  const uint32_t n = (raw_n >= (double)UINT32_MAX) ? UINT32_MAX : (uint32_t)raw_n;
   uint32_t edge = 0U;
 
   s->owed = span - (double)n * WORLD_STO_DT;

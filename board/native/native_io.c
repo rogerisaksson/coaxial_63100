@@ -48,7 +48,14 @@ static struct
 
 static uint8_t io_port(const GPIO_TypeDef *port)
 {
-  return (uint8_t)(port - native_gpio);
+  const uintptr_t p = (uintptr_t)port;
+  const uintptr_t base = (uintptr_t)native_gpio;
+
+  if ((p < base) || (p >= base + sizeof(native_gpio)) || (((p - base) % sizeof(GPIO_TypeDef)) != 0U))
+  {
+    return PORTS;
+  }
+  return (uint8_t)((p - base) / sizeof(GPIO_TypeDef));
 }
 
 static uint32_t io_levels(uint8_t k)

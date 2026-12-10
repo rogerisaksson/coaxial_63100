@@ -358,6 +358,20 @@ PyObject *quick_given(PyObject *self, PyObject *const *args, Py_ssize_t n)
   int          rrc = given_reclined(c, borne, args[2], args[10], fr, args[11], &reclined);
   if (rrc != 0)
     return (rrc < 0) ? NULL : Py_NewRef(c->miss);
+  if (borne != 0.0)
+  {
+    a = quick_cf64(args[1], c->min_a);
+    y = quick_cf64(args[2], c->off[G_VSOLE] + 6);
+    sw = quick_cf64(args[3], 6);
+    pose = quick_cf64(args[4], 1);
+    turns = quick_cf64(args[5], 8);
+    tips = quick_cf64(args[6], 8);
+    bend = quick_cf64(args[9], 1);
+    if (a == NULL || y == NULL || sw == NULL || pose == NULL || turns == NULL || tips == NULL || bend == NULL
+        || k0 >= PyArray_SIZE((PyArrayObject *)args[4]) || k1 >= PyArray_SIZE((PyArrayObject *)args[4])
+        || k0 >= PyArray_SIZE((PyArrayObject *)args[9]) || k1 >= PyArray_SIZE((PyArrayObject *)args[9]))
+      return Py_NewRef(c->miss);
+  }
 
   PyObject *ask = PyDict_New(), *swing = PyDict_New(), *fold = PyDict_New();
   PyObject *t_turns = given_turns(args[5], turns, trunc(a[c->off[G_TURNED]]) > 0.0);

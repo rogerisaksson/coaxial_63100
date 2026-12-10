@@ -18,6 +18,25 @@ board_thermal_state_t board_thermal_s = {
 };
 
 #define THERMAL_DEFAULT_START_C 25.0f
+#define THERMAL_SAT_I32_MIN_F   (-2147483648.0f)
+#define THERMAL_SAT_I32_MAX_F   2147483520.0f
+
+static int32_t sat_i32(float x)
+{
+  if (!isfinite(x))
+  {
+    return 0;
+  }
+  if (x <= THERMAL_SAT_I32_MIN_F)
+  {
+    return INT32_MIN;
+  }
+  if (x >= THERMAL_SAT_I32_MAX_F)
+  {
+    return INT32_MAX;
+  }
+  return (int32_t)x;
+}
 
 void Board_ThermalInit(void)
 {
@@ -131,7 +150,7 @@ static float speed_now(void)
   const drive_t *d = Board_Drive();
   const uint32_t pairs = Board_Cal()->motor_pole_pairs;
 
-  if ((d == NULL) || (pairs == 0U) || (d->mode == DRIVE_OFF))
+  if ((d == NULL) || (pairs == 0U) || (d->mode == DRIVE_OFF) || !isfinite(d->omega_hat))
   {
     return 0.0f;
   }
@@ -268,12 +287,12 @@ void Board_ThermalPoll(void)
   sense_sample(now, board_thermal_s.millis, &seen);
 
   /* Keep whatever answered. */
-  if (!isnan(seen.ntc_c) || !isnan(seen.afe_c) || !isnan(seen.mcu_c))
+  if (isfinite(seen.ntc_c) || isfinite(seen.afe_c) || isfinite(seen.mcu_c))
   {
     board_thermal_s.last_seen = seen;
     board_thermal_s.seen_ms = board_thermal_s.millis;
     board_thermal_s.seen = true;
-    if (!isnan(seen.ntc_c))
+    if (isfinite(seen.ntc_c))
     {
       Board_DriveSetPcbTemp(seen.ntc_c);
     }
@@ -306,15 +325,15 @@ bool Board_ThermalState(board_thermal_t *out)
     return false;
   }
 
-  out->ntc_measured = !isnan(board_thermal_s.last_seen.ntc_c);
+  out->ntc_measured = isfinite(board_thermal_s.last_seen.ntc_c);
   out->ntc_centidegc = out->ntc_measured
-                       ? (int32_t)(board_thermal_s.last_seen.ntc_c * CENTI_PER_UNIT) : 0;
-  out->afe_measured = !isnan(board_thermal_s.last_seen.afe_c);
+                       ? sat_i32(board_thermal_s.last_seen.ntc_c * CENTI_PER_UNIT) : 0;
+  out->afe_measured = isfinite(board_thermal_s.last_seen.afe_c);
   out->afe_centidegc = out->afe_measured
-                       ? (int32_t)(board_thermal_s.last_seen.afe_c * CENTI_PER_UNIT) : 0;
-  out->mcu_measured = !isnan(board_thermal_s.last_seen.mcu_c);
+                       ? sat_i32(board_thermal_s.last_seen.afe_c * CENTI_PER_UNIT) : 0;
+  out->mcu_measured = isfinite(board_thermal_s.last_seen.mcu_c);
   out->mcu_centidegc = out->mcu_measured
-                       ? (int32_t)(board_thermal_s.last_seen.mcu_c * CENTI_PER_UNIT) : 0;
+                       ? sat_i32(board_thermal_s.last_seen.mcu_c * CENTI_PER_UNIT) : 0;
   /* A flag, not `seen_ms != 0`: the clock reads 0 at init and at its wrap. */
   out->seen_ms_ago = board_thermal_s.seen
                      ? (board_thermal_s.millis - board_thermal_s.seen_ms) : 0U;
@@ -323,10 +342,10 @@ bool Board_ThermalState(board_thermal_t *out)
 
   for (int i = 0; i < THERMAL_NODES; i++)
   {
-    out->node_centidegc[i] = (int32_t)(th->t[i] * CENTI_PER_UNIT);
+    out->node_centidegc[i] = sat_i32(th->t[i] * CENTI_PER_UNIT);
   }
-  out->ambient_centidegc = (int32_t)(th->ambient * CENTI_PER_UNIT);
-  out->expected_ntc_centidegc = (int32_t)(thermal_expected_ntc(th) * CENTI_PER_UNIT);
+  out->ambient_centidegc = sat_i32(th->ambient * CENTI_PER_UNIT);
+  out->expected_ntc_centidegc = sat_i32(thermal_expected_ntc(th) * CENTI_PER_UNIT);
   out->seconds = board_thermal_s.millis / MS_PER_S;
   out->steps = board_thermal_s.steps;
   out->settled = th->settled;
@@ -335,9 +354,9 @@ bool Board_ThermalState(board_thermal_t *out)
     const float over = thermal_junction(th, &board_thermal_s.run.power, THERMAL_DRIVER(leg))
                        - th->t[THERMAL_DRIVER(leg)];
 
-    out->junction_over_centi[leg] = (int32_t)(over * CENTI_PER_UNIT);
+    out->junction_over_centi[leg] = sat_i32(over * CENTI_PER_UNIT);
   }
-  out->speed_rpm = (int32_t)board_thermal_s.speed_rpm;
+  out->speed_rpm = sat_i32(board_thermal_s.speed_rpm);
   return true;
 }
 

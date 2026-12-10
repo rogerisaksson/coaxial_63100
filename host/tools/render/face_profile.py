@@ -41,7 +41,8 @@ def measure(pair_path, ids_path):
     from tools.render import face_delta as fd, face_diffs as fdf
     ref, _ours = fdf.halves(pair_path)
     L = nd.gaussian_filter(fdf.lum(ref), 0.7)
-    ids = np.asarray(Image.open(ids_path).convert('RGB'), int)
+    with Image.open(ids_path) as ids_im:
+        ids = np.asarray(ids_im.convert('RGB'), int)
     hit = lambda pid: np.abs(ids - np.array(fd.PART_IDS[pid])).sum(2) < 40
     cheek, nose, k = hit('face-inner-cheeks'), hit('face-nose'), px_per_mm()
     rows = []

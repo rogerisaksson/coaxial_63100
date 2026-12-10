@@ -13,175 +13,17 @@ from typing import Any
 from coaxial import errors
 from coaxial.acquire.fanout import Fanout
 from coaxial.comm import ports, protocol
-from coaxial.comm.hostclock import WALL
+from coaxial.comm.broker_client import (
+    CONNECT_S, HOST, PORT, BrokerTransport, _line,
+)
 from coaxial.comm.transport import Transport, hand_to_binary
 from coaxial.errors import NoReplyError, RigError
-
-#: Loopback only. The board is a bench instrument on somebody's desk, and a
-#: broker on 0.0.0.0 is that desk's power stage on the network.
-HOST = '127.0.0.1'
-PORT = 8763
-
-#: How long a connect may take. A broker that is serving accepts in the
-#: kernel at once, busy or not, so a connect that has not completed in
-#: a second is one nobody is listening for - and on this bench that
-#: takes the whole timeout to find out: a loopback port with no
-#: listener is not refused here, the SYN is dropped, measured 2.0 s
-#: against a 2.0 s timeout. The timeout a caller gives is for the
-#: asks, where a reply waits on the serial port.
-CONNECT_S = 1.0
 
 #: Where the broker says what it is serving, so a client can name the port it
 #: ended up on rather than guessing. Beside the session snapshot, and removed
 #: on the way out.
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # host/
 WHERE = os.path.join(ROOT, 'tools', '.session.addr')
-
-
-def _line(payload):
-    return (json.dumps(payload) + '\n').encode('utf-8')
-
-
-def _rebuild(answer):
-    """The exception the far side raised, as itself."""
-    kind = getattr(errors, answer['error'], errors.RigError)
-
-    # By field, not by args: ModbusException formats its message in __init__,
-    # so `args` is that one string and rebuilding from it gets `missing 2
-    # required positional arguments`.
-    fields = answer.get('fields') or {}
-    if fields:
-        with suppress(TypeError):
-            return kind(**fields)
-    try:
-        return kind(answer['message'])
-    except TypeError:
-        # A class this host cannot rebuild is still a refusal, and losing the
-        # sentence is worse than losing the class.
-        return errors.RigError('%s: %s' % (answer['error'], answer['message']))
-
-
-class BrokerTransport:
-
-    """A Transport that forwards instead of driving a UART."""
-
-    #: Set by `Board.probe` like the UART's; nothing here reads it - the
-    #: gap is the broker's, on the wire it holds.
-    proven_dispatch = False
-    #: A URL opens its own Transport (devices/board.py): a broker holds a real wire.
-    time_scale = 1.0
-    clock = WALL
-
-    @staticmethod
-    def sleep(seconds):
-        time.sleep(seconds)
-
-    def __init__(self, address=(HOST, PORT), timeout=10.0):
-        self.address = address
-        self.port = '?'
-        self._lock = threading.Lock()
-        sock = socket.create_connection(address, timeout=CONNECT_S)
-        try:
-            sock.settimeout(timeout)
-            f = sock.makefile('rwb')
-        except BaseException:
-            with suppress(OSError):
-                sock.close()
-            raise
-        self._sock = sock
-        self._file = f
-        try:
-            self.baud = self._ask({'op': 'baud'})['baud']
-            self.port = self._ask({'op': 'port'})['port']
-        except BaseException:
-            self.close()
-            raise
-
-    def _ask(self, message):
-        try:
-            with self._lock:
-                self._file.write(_line(message))
-                self._file.flush()
-                raw = self._file.readline()
-        except ValueError as exc:
-            # This client, closed: a rig whose session scanned, then released its stage, raised
-            # ValueError past every `suppress(RigError)`.
-            raise errors.ConnectError("the session broker's connection for %s is closed: %s"
-                                      % (self.port, exc)) from exc
-
-        if not raw:
-            raise errors.NoReplyError(
-                'the session broker closed the connection - it was serving '
-                '%s and is not there now' % self.port)
-
-        try:
-            answer = json.loads(raw.decode('utf-8'))
-        except ValueError:
-            raise errors.NoReplyError(
-                'the session broker sent half a reply - it was serving %s'
-                % self.port) from None
-        if 'error' in answer:
-            raise _rebuild(answer)
-        return answer
-
-    def request(self, unit, function, payload=b'', exact_payload=None,
-                timeout=None, reply_shape=None):
-        # `reply_shape` is a plain dict for this reason: the saving it buys is
-        # on the other side of this socket, where the serial port is, so it has
-        # to survive the trip as JSON.
-        got = self._ask({'op': 'request', 'unit': unit, 'function': function,
-                         'payload': bytes(payload).hex(),
-                         'exact_payload': exact_payload, 'timeout': timeout,
-                         'reply_shape': reply_shape})
-        return bytes.fromhex(got['payload'])
-
-    # -- the shared ring --------------------------------------------------
-
-    def stream(self, stride, records, unit=1):
-        """Ask the broker to drain unit `unit` into a ring of `records`."""
-        return self._ask({'op': 'daq_stream', 'stride': stride,
-                          'records': records, 'unit': unit})
-
-    def unstream(self):
-        return self._ask({'op': 'daq_unstream'})
-
-    def stream_state(self):
-        return self._ask({'op': 'daq_state'})
-
-    def take(self, cursor, most=0):
-        """Records from `cursor`. (blob, first, lost, next)."""
-        got = self._ask({'op': 'daq_take', 'from': cursor, 'max': most})
-        return (bytes.fromhex(got['blob']), got['first'], got['lost'],
-                got['next'])
-
-    def broadcast(self, function, payload=b'', settle=0.05):
-        self._ask({'op': 'broadcast', 'function': function,
-                   'payload': bytes(payload).hex(), 'settle': settle})
-        return None
-
-    def answers(self, unit=1):
-        """Whether the board behind the broker replies."""
-        return bool(self._ask({'op': 'answers', 'unit': unit})['answers'])
-
-    def clients(self):
-        """How many sessions are using the broker."""
-        return self._ask({'op': 'clients'})['clients']
-
-    def stand_down(self):
-        """Ask the broker to give the port back: DeviceStateError if in use."""
-        self._ask({'op': 'stand_down'})
-
-    @property
-    def is_open(self):
-        """Whether this client is still connected. Always False here."""
-        return False
-
-    def close(self):
-        """Drop this client. The broker and the board carry on."""
-        with suppress(OSError):
-            self._file.close()
-        with suppress(OSError):
-            self._sock.close()
 
 
 class _Handler(socketserver.StreamRequestHandler):
@@ -567,7 +409,8 @@ def stand_down(address=(HOST, PORT), wait=5.0):
 def attach(address=(HOST, PORT), timeout=10.0):
     """A BrokerTransport, or None if nothing is serving."""
     try:
-        return BrokerTransport(address, timeout)
+        return BrokerTransport(address, timeout, connect_s=CONNECT_S,
+                               connect_fn=socket.create_connection)
     except OSError:
         return None
 
@@ -606,9 +449,12 @@ def spawn(port, baud=115200, wait=8.0):
     until = time.time() + wait
     while time.time() < until:
         said = serving()
-        if said and said.get('serial') == port:
-            _detach_daemon(proc)
-            return True
+        if said and said.get('serial') == port and (said.get('pid') in (None, proc.pid)):
+            probe = attach((said.get('host', HOST), said.get('tcp', PORT)), timeout=0.5)
+            if probe is not None:
+                probe.close()
+                _detach_daemon(proc)
+                return True
         if proc.poll() is not None:
             proc.wait()
             return False
@@ -652,9 +498,12 @@ def serve(port, baud=115200, address=(HOST, PORT), transport=None,
             threading.Thread(target=_stand_down_when_idle, args=(server, True), daemon=True).start()
 
         # The kind too: debug probe or RS485.
-        with open(where, 'w', encoding='utf-8') as handle:
-            json.dump({'serial': port, 'pid': os.getpid(), 'kind': _kind(port),
-                       'host': address[0], 'tcp': address[1]}, handle)
+        payload = json.dumps({'serial': port, 'pid': os.getpid(), 'kind': _kind(port),
+                              'host': address[0], 'tcp': address[1]})
+        tmp_where = '%s.tmp.%d' % (where, os.getpid())
+        with open(tmp_where, 'w', encoding='utf-8') as handle:
+            handle.write(payload)
+        os.replace(tmp_where, where)
         wrote = True
         server.serve_forever()
     finally:

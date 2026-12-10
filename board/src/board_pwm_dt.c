@@ -170,7 +170,7 @@ bool Board_PwmInit(void)
   TIM1->CR1 |= TIM_CR1_CEN;
 
   /* Measured on target: BIF is latched by the time this runs. */
-  TIM1->SR &= ~TIM_SR_BIF;
+  TIM1->SR = ~TIM_SR_BIF;
   return true;
 }
 

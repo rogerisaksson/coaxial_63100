@@ -5,7 +5,7 @@ from contextlib import suppress
 from importlib import import_module
 from typing import Any
 
-from .client import OllamaError
+from .client import FAULTS
 from .iolog import IOLog
 from coaxial_mcp import detail
 from coaxial_ollama.budget import ChatBudget
@@ -78,10 +78,12 @@ class Chat(ChatBudget, ChatTurn, ChatCommands):
 
     def close(self):
         """Hand the card back and close the log - every page's way out."""
-        with suppress(OllamaError):
-            self.client.unload()
-        if self.io_log is not None:
-            self.io_log.close()
+        try:
+            with suppress(*FAULTS):
+                self.client.unload()
+        finally:
+            if self.io_log is not None:
+                self.io_log.close()
 
 
 if __name__ == '__main__':

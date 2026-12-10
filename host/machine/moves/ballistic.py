@@ -67,9 +67,11 @@ def _push(depth, legs, n):
     line, m, its speed there, m/s, the sample it leaves at, its knees' levers, m)."""
     import numpy as np
     straight = figure.THIGH + figure.SHANK
-    x = np.linspace(straight - depth, straight, n + 1)[:-1]
-    cos = (figure.THIGH * figure.THIGH + figure.SHANK * figure.SHANK - x * x) / (2.0 * figure.THIGH * figure.SHANK)
-    lever = figure.THIGH * figure.SHANK * np.sqrt(1.0 - cos * cos) / x
+    depth_c = max(float(depth), 1e-4)
+    x = np.maximum(np.linspace(straight - depth_c, straight, n + 1)[:-1], 1e-6)
+    cos = np.clip((figure.THIGH * figure.THIGH + figure.SHANK * figure.SHANK - x * x) / (2.0 * figure.THIGH * figure.SHANK),
+                  -1.0 + 1e-9, 1.0 - 1e-9)
+    lever = np.maximum(figure.THIGH * figure.SHANK * np.sqrt(1.0 - cos * cos) / x, 1e-6)
     m = figure.mass()
     big = m + legs * drives.armature('left_knee') / (lever * lever)
     dx = x[1] - x[0]

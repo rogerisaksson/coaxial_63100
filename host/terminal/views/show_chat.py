@@ -52,6 +52,8 @@ def _origin(label, real, port):
 class Script:
     """The transcript: what was said, one styled row per line."""
 
+    MAX_ROWS = 4096
+
     def __init__(self):
         self.rows = []
         self.lock = threading.Lock()
@@ -62,6 +64,11 @@ class Script:
         with self.lock:
             for line in str(text).split('\n'):
                 self.rows.append((style, line))
+            excess = len(self.rows) - self.MAX_ROWS
+            if excess > 0:
+                del self.rows[:excess]
+                if self.pin is not None:
+                    self.pin = max(0, self.pin - excess)
 
     def window(self, room):
         with self.lock:
@@ -468,8 +475,12 @@ def _claude_chat(a, script, state):
         raise SystemExit(2)
     with boot('LINKING ANTHROPIC') as step:
         chat = _Claude(a.port, script, exe)
-        step(0.3, 'MCP CONFIG')
-        mcp_ready(a.port, script, step)
+        try:
+            step(0.3, 'MCP CONFIG')
+            mcp_ready(a.port, script, step)
+        except BaseException:
+            chat.close()
+            raise
     state['tools'] = tuple(spec['name'] for spec in TOOLS)
     state['served'] = 'MCP TOOLS'
     script.say('name', 'ANTHROPIC - one claude -p per turn, continued '

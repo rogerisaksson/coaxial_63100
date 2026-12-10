@@ -239,15 +239,19 @@ def build(args):
         session, found = sessionmod.open_session(args.port, args.baud, args.unit)
         origin = (found.label, found.real)
 
-    allow = [a for a in args.allow.split(',') if a.strip()]
-    toolbox = Toolbox(session, shell=Shell(allow), scope=Scope(),
-                      allow_writes=args.allow_writes,
-                      confirm=ask_operator if args.confirm else None)
-    chat = Chat(client, toolbox, tools=args.tools, keep=args.keep,
-                budget=args.budget, quiet=args.quiet,
-                detail_level=args.detail,
-                session_language=args.lang or language.system_language())
-    chat.origin = origin
+    try:
+        allow = [a for a in args.allow.split(',') if a.strip()]
+        toolbox = Toolbox(session, shell=Shell(allow), scope=Scope(),
+                          allow_writes=args.allow_writes,
+                          confirm=ask_operator if args.confirm else None)
+        chat = Chat(client, toolbox, tools=args.tools, keep=args.keep,
+                    budget=args.budget, quiet=args.quiet,
+                    detail_level=args.detail,
+                    session_language=args.lang or language.system_language())
+        chat.origin = origin
+    except BaseException:
+        session.close()
+        raise
     return client, session, chat
 
 

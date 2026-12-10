@@ -56,25 +56,29 @@ def setup_checkpoint(scene_name, sight=False):
     physics.ROOM = float(spec['room'])
     physics.CAMERA = physics.SIGHT = float(bool(sight))
     s = worker.session()
-    if sight:
-        worker.readied(s)
-    if not spec['room']:
-        worker.apply(s, {'scenario': spec['world_scene']})
-    if scene_name == 'lodge_chair_dock':
-        worker.apply(s, {'heading': 1.0, 'twist': WALK})
-        for _ in range(600):
-            worker.stepped(s)
-        worker.apply(s, {'twist': STOP})
-        for _ in range(300):
-            worker.stepped(s)
-    elif scene_name == 'turn_dock':
-        worker.apply(s, {'say': 'walk'})
-        for _ in range(950):
-            worker.stepped(s)
-    else:
-        for _ in range(400):
-            worker.stepped(s)
-    return s, (None if sight else checkpoint.capture(s))
+    try:
+        if sight:
+            worker.readied(s)
+        if not spec['room']:
+            worker.apply(s, {'scenario': spec['world_scene']})
+        if scene_name == 'lodge_chair_dock':
+            worker.apply(s, {'heading': 1.0, 'twist': WALK})
+            for _ in range(600):
+                worker.stepped(s)
+            worker.apply(s, {'twist': STOP})
+            for _ in range(300):
+                worker.stepped(s)
+        elif scene_name == 'turn_dock':
+            worker.apply(s, {'say': 'walk'})
+            for _ in range(950):
+                worker.stepped(s)
+        else:
+            for _ in range(400):
+                worker.stepped(s)
+        return s, (None if sight else checkpoint.capture(s))
+    except BaseException:
+        worker._close_session(s)
+        raise
 
 
 def record_step(g, w, hands_id, rows, track, told_at, prev_at=None, jump=0.0, track_jump=False):

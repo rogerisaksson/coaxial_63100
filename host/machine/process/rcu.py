@@ -102,7 +102,7 @@ class Link:
         self.rings = [np.ndarray((int(r[R['slots']]), _lines(int(r[R['width']]))), np.float64, shm.buf,
                                  int(r[R['at']]) * WORD) for r in self.r]
         cols, capacity = int(self.h[H['cols']]), int(self.h[H['capacity']])
-        at = int(self.r[-1][R['at']]) + self.rings[-1].size
+        at = (int(self.r[-1][R['at']]) + self.rings[-1].size) if rings > 0 else top
         self.banks = np.ndarray((2, cols, _lines(capacity)), np.float64, shm.buf, at * WORD)
         self.capacity = capacity
         self.base = self.h.ctypes.data
@@ -131,9 +131,11 @@ class Link:
             del h
             return cls(shm, True)
         except BaseException:
-            with suppress(OSError):
+            import gc
+            gc.collect()
+            with suppress(OSError, BufferError):
                 shm.close()
-            with suppress(OSError):
+            with suppress(OSError, BufferError):
                 shm.unlink()
             raise
 
@@ -147,7 +149,9 @@ class Link:
         try:
             return cls(shm, False)
         except BaseException:
-            with suppress(OSError):
+            import gc
+            gc.collect()
+            with suppress(OSError, BufferError):
                 shm.close()
             raise
 

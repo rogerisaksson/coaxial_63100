@@ -195,7 +195,13 @@ def _compiled(lay, given, arrays, wait):
         if child is not None:
             if not wait and child[0].poll() is None:
                 break
-            child[0].wait()
+            rem = max(0.1, deadline - time.monotonic()) if wait else None
+            try:
+                child[0].wait(timeout=rem)
+            except Exception:
+                _drop_reg_child(child)
+                child = None
+                break
             try:
                 os.remove(child[1])
             except OSError:

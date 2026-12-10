@@ -448,12 +448,22 @@ static bool sector_erase(uint32_t address)
 static bool flash_erase(void *ctx, uint32_t address, uint32_t bytes)
 {
   (void)ctx;
-  for (uint32_t at = address & ~(FLASH_SECTOR_BYTES - 1U); at < address + bytes;
-       at += FLASH_SECTOR_BYTES)
+  if (bytes == 0U)
+  {
+    return true;
+  }
+  const uint32_t first = address & ~(FLASH_SECTOR_BYTES - 1U);
+  const uint32_t last = (address + (bytes - 1U)) & ~(FLASH_SECTOR_BYTES - 1U);
+
+  for (uint32_t at = first; ; at += FLASH_SECTOR_BYTES)
   {
     if (!sector_erase(at))
     {
       return false;
+    }
+    if (at == last)
+    {
+      break;
     }
   }
   return true;

@@ -77,7 +77,7 @@ void native_airspeed(double m_s)
 
 void native_haste(double haste)
 {
-  native_n.haste = (haste > 0.0) ? (float)haste : 1.0f;
+  native_n.haste = (isfinite(haste) && haste > 0.0 && haste <= 1e4) ? (float)haste : 1.0f;
 }
 
 /** The master's common-mode pilot on the bus: its amplifier's amplitude, V (0 none), and Hz;
@@ -203,11 +203,17 @@ void native_run(uint32_t us)
 void native_run_to(uint64_t us)
 {
   const uint64_t per_us = native_cycles_per_us();
-  const uint64_t at = us * per_us;
+  const uint64_t at = (us <= UINT64_MAX / per_us) ? (us * per_us) : UINT64_MAX;
 
   if (at > native_n.cycles)
   {
-    fake_advance((uint32_t)((at - native_n.cycles + per_us - 1U) / per_us));
+    uint64_t rem = (at - native_n.cycles + per_us - 1U) / per_us;
+    while (rem > 0U)
+    {
+      const uint32_t chunk = (rem > (uint64_t)UINT32_MAX) ? UINT32_MAX : (uint32_t)rem;
+      fake_advance(chunk);
+      rem -= (uint64_t)chunk;
+    }
   }
 }
 

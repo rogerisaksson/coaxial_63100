@@ -60,7 +60,7 @@ static inline void id_quat_rot(double qw, double qx, double qy, double qz, doubl
 static void id_pose_block(int m, int stride, int quat_at, int q_at, const double *restrict ys,
                           int nb, const int32_t *restrict parent, const double *restrict b_pos,
                           const double *restrict b_rot, const int32_t *restrict j_span,
-                          const int32_t *restrict j_idx, const double *restrict j_ax,
+                          int nj_tot, const int32_t *restrict j_idx, const double *restrict j_ax,
                           const double *restrict j_pos, const uint8_t *restrict j_has_pos,
                           double xpos[ID_MAX_BODIES][3][ID_LANES],
                           double xmat[ID_MAX_BODIES][9][ID_LANES])
@@ -114,7 +114,7 @@ static void id_pose_block(int m, int stride, int quat_at, int q_at, const double
 
     for (int jn = j0; jn < j1; jn++)
     {
-      if (jn < 0 || jn >= ID_MAX_JOINTS)
+      if (jn < 0 || jn >= nj_tot || jn >= ID_MAX_JOINTS)
       {
         break;
       }
@@ -182,7 +182,7 @@ static void id_pose_block(int m, int stride, int quat_at, int q_at, const double
   }
 }
 
-static void id_caps_block(int ncaps, const int32_t *restrict ck, const double *restrict ca,
+static void id_caps_block(int ncaps, int nb, const int32_t *restrict ck, const double *restrict ca,
                           const double *restrict cb, const double xpos[ID_MAX_BODIES][3][ID_LANES],
                           const double xmat[ID_MAX_BODIES][9][ID_LANES],
                           double pa[ID_MAX_CAPS][3][ID_LANES], double pb[ID_MAX_CAPS][3][ID_LANES],
@@ -191,7 +191,7 @@ static void id_caps_block(int ncaps, const int32_t *restrict ck, const double *r
   for (int c = 0; c < ncaps; c++)
   {
     const int     b = (int)ck[c];
-    if (b < 0 || b >= ID_MAX_BODIES)
+    if (b < 0 || b >= nb || b >= ID_MAX_BODIES)
     {
       continue;
     }
@@ -277,11 +277,11 @@ int id_self_hit(int n, int stride, int quat_at, int q_at, const double *restrict
     return 0;
   }
 
-  _Alignas(64) double xpos[ID_MAX_BODIES][3][ID_LANES];
-  _Alignas(64) double xmat[ID_MAX_BODIES][9][ID_LANES];
-  _Alignas(64) double pa[ID_MAX_CAPS][3][ID_LANES];
-  _Alignas(64) double pb[ID_MAX_CAPS][3][ID_LANES];
-  _Alignas(64) double mid[ID_MAX_CAPS][3][ID_LANES];
+  _Alignas(64) double xpos[ID_MAX_BODIES][3][ID_LANES] = {{{0.0}}};
+  _Alignas(64) double xmat[ID_MAX_BODIES][9][ID_LANES] = {{{0.0}}};
+  _Alignas(64) double pa[ID_MAX_CAPS][3][ID_LANES] = {{{0.0}}};
+  _Alignas(64) double pb[ID_MAX_CAPS][3][ID_LANES] = {{{0.0}}};
+  _Alignas(64) double mid[ID_MAX_CAPS][3][ID_LANES] = {{{0.0}}};
 
   for (int base_t = 0; base_t < n; base_t += ID_LANES)
   {
@@ -290,8 +290,8 @@ int id_self_hit(int n, int stride, int quat_at, int q_at, const double *restrict
     uint64_t      masks[ID_LANES] = {0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u};
 
     id_pose_block(m, stride, quat_at, q_at, ys_blk, nb, parent, b_pos, b_rot, j_span,
-                  j_idx, j_ax, j_pos, j_has_pos, xpos, xmat);
-    id_caps_block(ncaps, ck, ca, cb, xpos, xmat, pa, pb, mid);
+                  nj_tot, j_idx, j_ax, j_pos, j_has_pos, xpos, xmat);
+    id_caps_block(ncaps, nb, ck, ca, cb, xpos, xmat, pa, pb, mid);
 
     for (int p = 0; p < npairs; p++)
     {
@@ -412,7 +412,7 @@ static void id_hem_init_block(int m, int stride, int quat_at, int gyro_at, int a
 
 static void id_hem_link_step(int m, int stride, int q_at, int qd_at, double dt,
                              const double *restrict ys, const double bp[3], const double br[9],
-                             int j0, int j1, const int32_t *restrict j_idx,
+                             int j0, int j1, int nj_tot, const int32_t *restrict j_idx,
                              const double *restrict j_ax, double R[9][ID_LANES],
                              double wv[3][ID_LANES], double al[3][ID_LANES], double a[3][ID_LANES])
 {
@@ -452,7 +452,15 @@ static void id_hem_link_step(int m, int stride, int q_at, int qd_at, double dt,
   }
   for (int jn = j0; jn < j1; jn++)
   {
+    if (jn < 0 || jn >= nj_tot || jn >= ID_MAX_JOINTS)
+    {
+      break;
+    }
     const int     ji = (int)j_idx[jn];
+    if (ji < 0 || q_at + ji >= stride || qd_at + ji >= stride)
+    {
+      continue;
+    }
     const double *ax = j_ax + 3 * jn;
     double        sw[3][ID_LANES], wsw[3][ID_LANES], dr[9][ID_LANES];
     double        qd_v[ID_LANES], qdd_v[ID_LANES];
@@ -549,7 +557,7 @@ int id_hem_anchor(int n, int stride, int quat_at, int gyro_at, int accel_at, int
     for (int lk = 0; lk < nlinks; lk++)
     {
       id_hem_link_step(m, stride, q_at, qd_at, dt, ys_blk, link_pos + 3 * lk, link_rot + 9 * lk,
-                       (int)j_span[2 * lk], (int)j_span[2 * lk + 1], j_idx, j_ax, R, wv, al, a);
+                       (int)j_span[2 * lk], (int)j_span[2 * lk + 1], nj_tot, j_idx, j_ax, R, wv, al, a);
     }
     for (int i = 0; i < 3; i++)
     {

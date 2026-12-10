@@ -102,9 +102,11 @@ PyObject *quick_drives(PyObject *self, PyObject *const *args, Py_ssize_t n)
   double         *td = (double *)PyLong_AsVoidPtr(args[2]);
   const double    dt = PyFloat_AsDouble(args[3]), now = PyFloat_AsDouble(args[4]);
   const double    wo = PyFloat_AsDouble(args[5]), limp = PyFloat_AsDouble(args[6]);
+  if (PyErr_Occurred())
+    return NULL;
   PyObject       *g = args[7];
   PyObject       *os = PyDict_GetItemWithError(g, quick_lk[LK_SURETY]);
-  PyObject       *ol = PyDict_GetItemWithError(g, quick_lk[LK_LEFT]);
+  PyObject       *ol = !PyErr_Occurred() ? PyDict_GetItemWithError(g, quick_lk[LK_LEFT]) : NULL;
   if (PyErr_Occurred())
     return NULL;
   if (fn == NULL || at == NULL || td == NULL || os == NULL || ol == NULL)
@@ -253,6 +255,8 @@ PyObject *quick_post(PyObject *self, PyObject *const *args, Py_ssize_t n)
     return NULL;
   }
   const int         check_fall = PyObject_IsTrue(args[0]);
+  if (check_fall < 0)
+    return NULL;
   const paired_fn_t p_fn = (paired_fn_t)(uintptr_t)PyLong_AsVoidPtr(args[1]);
   void             *steps_at = PyLong_AsVoidPtr(args[2]);
   void             *a_at = PyLong_AsVoidPtr(args[3]), *b_at = PyLong_AsVoidPtr(args[4]);

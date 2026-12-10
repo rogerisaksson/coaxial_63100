@@ -173,7 +173,9 @@ class Camera:
                 return self.sent
             if told is None:
                 self._ready, self.sent = False, False
-                raise MachineError(self._aside.ended())
+                why = self._aside.ended()
+                self.close()
+                raise MachineError(why)
             if self._ready:
                 self._ready = False
                 continue
@@ -186,7 +188,9 @@ class Camera:
         told = self._told_q.get()
         if told is None:
             self._ready, self.sent = False, False
-            raise MachineError(self._aside.ended())
+            why = self._aside.ended()
+            self.close()
+            raise MachineError(why)
         return told
 
     def _said(self, frame):

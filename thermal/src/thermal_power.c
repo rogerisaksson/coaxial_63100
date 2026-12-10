@@ -193,6 +193,10 @@ static float hold_seconds(const thermal_t *th, const thermal_power_t *p,
     zero at the ceiling, linear between. */
 static float derate_of(float spent, const thermal_soa_t *soa)
 {
+  if (!isfinite(spent) || !isfinite(soa->throttle_at))
+  {
+    return 0.0f;
+  }
   const float band = 1.0f - soa->throttle_at;
 
   if ((spent <= soa->throttle_at) || !(band > 0.0f))
@@ -271,10 +275,18 @@ void thermal_budget(const thermal_t *th, const thermal_power_t *p,
      over every node it reaches. */
   float spent = 0.0f;
 
+  if (!isfinite(soa->throttle_at) || !isfinite(soa->lookahead_s))
+  {
+    out->tripped = true;
+    spent = 1.0f;
+  }
   for (int i = 0; i < THERMAL_NODES; i++)
   {
-    if ((soa->limit_c[i] > 0.0f)
-        && (!isfinite(th->ambient) || !isfinite(judged(th, p, i)) || !isfinite(net[i])))
+    const bool bad_soa = !isfinite(soa->limit_c[i]) || !isfinite(soa->trip_c[i]);
+
+    if (bad_soa
+        || ((soa->limit_c[i] > 0.0f)
+            && (!isfinite(th->ambient) || !isfinite(judged(th, p, i)) || !isfinite(net[i]))))
     {
       out->used[i] = THERMAL_USED_FULL;
       out->tripped = true;
@@ -345,6 +357,12 @@ float thermal_node_derate(const thermal_t *th, const thermal_power_t *p,
   float net[THERMAL_NODES];
 
   thermal_net_flows(th, p, th->speed_rpm, net);
+  if (!isfinite(soa->limit_c[node]) || !isfinite(soa->throttle_at) || !isfinite(soa->lookahead_s)
+      || ((soa->limit_c[node] > 0.0f)
+          && (!isfinite(th->ambient) || !isfinite(judged(th, p, (int)node)) || !isfinite(net[node]))))
+  {
+    return 0.0f;
+  }
   const float spent = spend_of(th, p, net, soa, node);
 
   return (spent < 0.0f) ? 1.0f : derate_of(spent, soa);

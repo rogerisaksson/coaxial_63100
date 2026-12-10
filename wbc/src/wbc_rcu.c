@@ -34,15 +34,24 @@ int64_t wbc_rcu_slots_at(const void *block, int k)
 
 int64_t wbc_rcu_bank_at(const void *block, int k)
 {
-  const int     last = (int)got(block, WBC_RCU_RINGS) - 1;
-  const int64_t r = wbc_rcu_ring_at(last);
-  const int64_t end = got(block, r + WBC_RCU_AT) + got(block, r + WBC_RCU_SLOTS) * wbc_rcu_lines(got(block, r + WBC_RCU_WIDTH));
+  const int64_t rings = got(block, WBC_RCU_RINGS);
+  int64_t       end = wbc_rcu_lines(WBC_RCU_HEADER);
 
-  return end + k * got(block, WBC_RCU_COLS) * wbc_rcu_lines(got(block, WBC_RCU_CAPACITY));
+  if (rings > 0)
+  {
+    const int64_t r = wbc_rcu_ring_at((int)(rings - 1));
+
+    end = got(block, r + WBC_RCU_AT) + got(block, r + WBC_RCU_SLOTS) * wbc_rcu_lines(got(block, r + WBC_RCU_WIDTH));
+  }
+  return end + (int64_t)k * got(block, WBC_RCU_COLS) * wbc_rcu_lines(got(block, WBC_RCU_CAPACITY));
 }
 
 int wbc_rcu_tap(void *block, int ring, const double *sample, int n)
 {
+  if ((block == NULL) || (ring < 0) || ((int64_t)ring >= got(block, WBC_RCU_RINGS)))
+  {
+    return 0;
+  }
   const int64_t r = wbc_rcu_ring_at(ring);
   const int64_t head = atomic_load_explicit(word(block, r + WBC_RCU_HEAD), memory_order_relaxed);
   const int64_t slots = got(block, r + WBC_RCU_SLOTS);

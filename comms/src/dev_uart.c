@@ -321,6 +321,7 @@ static uint8_t echo_one(const dev_serial_t *dev, uint8_t byte)
   {
     if (!u_get(dev->ctx, &got, &tick))
     {
+      Board_StoKeepalive();
       continue;
     }
     return (got == byte) ? 2U : 1U;

@@ -15,35 +15,87 @@ import math
 
 from machine import libm
 from machine.way import obstacles
-from machine.law import rhythm, se2, stride
+from machine.way.route_curves import (
+    BRAKE, CENTRIPETAL_SCALING, CORNER_SPEED, DKAPPA, SLOWEST, TURN,
+    _aim, _cell, _clothoid, _free, _line, _room, _widest,
+)
+from machine.law import se2, stride
 from machine.eyes import grids, sight, voxels
+
+
+def rounded(cells, pts):
+    """(curve, last): the robot's way through `pts` [(x, z)] - its place, `way`'s corners, its end -
+    round each corner on the widest arc the robot's map's free `cells` and its legs give (`_widest`, `_room`),
+    the robot's walk's (WALK_SPEED / TURN round) at most, walked at TURN times its radius."""
+    np = sight._np()
+    p = np.asarray(pts, float)
+    ell = np.hypot(*np.diff(p, axis=0).T)
+    u = np.diff(p, axis=0) / np.maximum(ell, 1e-12)[:, None]
+    tans = [max(libm.tan(0.5 * abs(libm.arctan2(a[0] * b[1] - a[1] * b[0], a @ b))), 1e-12) for a, b in zip(u, u[1:])]
+    tight, n, radii = SLOWEST / TURN, len(p) - 1, []
+    in_sh = [1.0 if i == 1 else tans[i - 1] / (tans[i - 2] + tans[i - 1]) for i in range(1, n)]
+    out_sh = [1.0 if i == n - 1 else tans[i - 1] / (tans[i - 1] + tans[i]) for i in range(1, n)]
+    for i in range(1, n):
+        lin, lout, is_stop = ell[i - 1] * in_sh[i - 1], ell[i] * out_sh[i - 1], i == n - 1
+        r = _room(lin, tans[i - 1], lout, is_stop)
+        r = _widest(cells, p[i], u[i - 1], u[i], tight, r, lin, lout, is_stop)
+        if r < tight:
+            break
+        radii.append(r)
+    last = len(radii) + 1
+    while radii and last < n:
+        i = len(radii)
+        lin, lout = ell[i - 1] * in_sh[i - 1], ell[i]
+        r = _room(lin, tans[i - 1], lout, True)
+        radii[-1] = _widest(cells, p[i], u[i - 1], u[i], tight, min(r, radii[-1]), lin, lout, True)
+        if radii[-1] >= tight:
+            break
+        radii.pop()
+        last -= 1
+    pieces, at = [], tuple(p[0])
+    for i, r in enumerate(radii, start=1):
+        arc, ks = _clothoid(p[i], u[i - 1], u[i], r, DKAPPA)
+        line_pts = _line(at, arc[0])
+        arc_cap = min(se2.WALK_SPEED, TURN * r)
+        caps = ([max(arc_cap, min(se2.WALK_SPEED, TURN / max(abs(k), 1e-6))) for k in ks]
+                if CENTRIPETAL_SCALING else [arc_cap] * len(arc))
+        pieces += [(line_pts, [se2.WALK_SPEED] * len(line_pts), [0.0] * len(line_pts)), (arc, caps, ks)]
+        at = arc[-1]
+    tail_pts = _line(at, tuple(p[last]))
+    pieces.append((tail_pts, [se2.WALK_SPEED] * len(tail_pts), [0.0] * len(tail_pts)))
+    rows = []
+    for samples, caps, bends in pieces:
+        for (x, z), cap, bend in zip(samples, caps, bends):
+            if rows and math.hypot(x - rows[-1][0], z - rows[-1][1]) < 1e-9:
+                rows[-1][2] = min(rows[-1][2], cap)
+                if abs(bend) > abs(rows[-1][3]):
+                    rows[-1][3] = bend
+            else:
+                rows.append([x, z, cap, bend])
+    q = np.asarray(rows, float)
+    ds = np.hypot(*np.diff(q[:, :2], axis=0).T)
+    s, stop = np.r_[0.0, np.cumsum(ds)], stride.STRIDE_M + voxels.CELL_M * float(last < n)
+    v = q[:, 2].copy()
+    v[s >= s[-1] - stop] = np.minimum(v[s >= s[-1] - stop], CORNER_SPEED)
+    for k in range(1, len(v)):
+        v[k] = min(v[k], math.sqrt(libm.sq(v[k - 1]) + 2.0 * BRAKE * ds[k - 1]))
+    end_brake = (0.5 + 0.5 * float(last < n)) * BRAKE
+    for k in range(len(v) - 2, -1, -1):
+        b = end_brake if q[k + 1, 2] == se2.WALK_SPEED and v[k + 1] < q[k + 1, 2] and k >= len(v) // 2 else BRAKE
+        v[k] = min(v[k], math.sqrt(libm.sq(v[k + 1]) + 2.0 * b * ds[k]))
+    return np.column_stack([q[:, :2], s, v, q[:, 3]]), last
 #: Departure cone, walk arc radius, pure-pursuit aim lead and stage distance, rad and m.
 CONE = libm.arccos(1.0 - voxels.CELL_M * se2.YAW_RATE / se2.WALK_SPEED)
 ARC_M = se2.WALK_SPEED / se2.YAW_RATE
 AIM_M = ARC_M * libm.sin(CONE)
 STRAIGHT_M = AIM_M + se2.STOP_M + voxels.CELL_M
-#: Realized walking yaw rate (`stance_turn` share of `YAW_RATE`, rad/s), braking deceleration (m/s^2), run-out (s) and corner speeds (m/s).
-TURN = se2.YAW_RATE * se2.STEER['stance_turn']
-BRAKE, RUN_OUT_S = (se2.WALK_SPEED * se2.WALK_SPEED) / (2.0 * se2.STOP_M), se2.STOP_M / se2.WALK_SPEED
-SLOWEST = rhythm.R['spin_still_m_s']
-CORNER_SPEED = SLOWEST + rhythm.R['edge_m_s']
-_CLOTHOID = obstacles.laws()['clothoid']
-#: Maximum curvature rate (1/m^2) and continuous centripetal speed scaling flag (`obstacles.laws()['clothoid']`).
-DKAPPA, CENTRIPETAL_SCALING = float(_CLOTHOID['dkappa-max']), bool(_CLOTHOID['centripetal-velocity-scaling'])
+RUN_OUT_S = se2.STOP_M / se2.WALK_SPEED
 #: Per-metre metabolic cost added inside chest-sliced contortion cells (`squeezed_costs`).
 _SQUEEZE_COST = 3.0
 
 
-def _cell(x, z):
-    return (int(math.floor((x - voxels.X_M[0]) / voxels.CELL_M)), int(math.floor((z - voxels.Z_M[0]) / voxels.CELL_M)))
-
-
 def _centre(i, j):
     return (voxels.X_M[0] + (i + 0.5) * voxels.CELL_M, voxels.Z_M[0] + (j + 0.5) * voxels.CELL_M)
-
-
-def _free(cells, cell):
-    return 0 <= cell[0] < cells.shape[0] and 0 <= cell[1] < cells.shape[1] and not cells[cell]
 
 
 #: Cached `(key, at, (nx, nz), ones)` for `(X_M, Z_M, CELL_M)` (`_grid`).
@@ -229,192 +281,6 @@ def staged(dock, out, most, cells):
     return min(most, max(steps[k0], min(steps[k1], most)))
 
 
-def _aim(v):
-    """m the robot's aim runs on ahead of it at `v` m/s: where pure pursuit on its arc at that
-    speed (v / YAW_RATE round) runs a cell inside it, a cell at least - AIM_M at the robot's walk."""
-    return math.sqrt(max(2.0 * voxels.CELL_M * v / se2.YAW_RATE - voxels.CELL_M * voxels.CELL_M, voxels.CELL_M * voxels.CELL_M))
-
-
-def _clothoid(p, a, b, r):
-    """(`[(x, z)]`, `[signed_kappa]`): symmetric G2 Euler-spiral--circle--Euler-spiral transition of peak
-    radius `r` around corner `p` from incoming unit `a` to outgoing unit `b`, zero curvature at both tangents."""
-    dh = libm.arctan2(b[0] * a[1] - b[1] * a[0], a[0] * b[0] + a[1] * b[1])
-    alpha = 0.5 * abs(dh)
-    if alpha < 1e-6:
-        return [(float(p[0]), float(p[1]))], [0.0]
-    k0 = 1.0 / r
-    lc = min(k0 / max(DKAPPA, 1e-6), r * alpha)
-    th_c = 0.5 * k0 * lc
-    lm = max(0.0, r * (alpha - th_c))
-    total = 2.0 * (lc + lm)
-    n = max(2, int(math.ceil(2.0 * total / voxels.CELL_M))) + 1
-    ds = total / (n - 1)
-    sgn_turn = math.copysign(1.0, dh)
-    cross = a[0] * b[1] - a[1] * b[0]
-    side = math.copysign(1.0, cross) if abs(cross) > 1e-12 else 1.0
-    nx, nz = -side * a[1], side * a[0]
-
-    def theta_at(s):
-        if s <= lc:
-            return 0.5 * k0 * s * s / max(lc, 1e-9)
-        if s <= total - lc:
-            return th_c + k0 * (s - lc)
-        rem = max(0.0, total - s)
-        return 2.0 * alpha - 0.5 * k0 * rem * rem / max(lc, 1e-9)
-
-    us, vs, ks = [0.0], [0.0], []
-    for i in range(n):
-        si = ds * i
-        edge_s = min(si, total - si)
-        ks.append(sgn_turn * (k0 if lc <= 1e-9 or edge_s >= lc else k0 * edge_s / lc))
-        if i + 1 < n:
-            th_m = theta_at(si + 0.5 * ds)
-            us.append(us[-1] + ds * libm.cos(th_m))
-            vs.append(vs[-1] + ds * libm.sin(th_m))
-    sin_2a = libm.sin(2.0 * alpha)
-    tau = vs[-1] / sin_2a if sin_2a > 1e-6 else 0.5 * us[-1]
-    t0x, t0z = float(p[0]) - tau * a[0], float(p[1]) - tau * a[1]
-    pts = [(t0x + u * a[0] + v * nx, t0z + u * a[1] + v * nz) for u, v in zip(us, vs)]
-    return pts, ks
-
-
-def _arc(p, a, b, r):
-    """[(x, z)] G2 clothoid-blended corner curve of peak radius `r` around `p` from `a` to `b`."""
-    return _clothoid(p, a, b, r)[0]
-
-
-def _line(a, b):
-    """[(x, z)] from `a` to `b` a half cell apart, both ends."""
-    n = max(1, int(math.ceil(2.0 * math.dist(a, b) / voxels.CELL_M)))
-    return [(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n) for k in range(n + 1)]
-
-
-def _setback(p, a, b, r):
-    """Tangent setback distance `tau` along `a` and `b` required by `_clothoid(p, a, b, r)`."""
-    pts = _arc(p, a, b, r)
-    return math.hypot(pts[0][0] - float(p[0]), pts[0][1] - float(p[1]))
-
-
-def _widest(cells, p, a, b, lo, hi, cap_in=math.inf, cap_out=math.inf, stop=False):
-    """The widest peak radius from `lo` to `hi` whose G2 clothoid curve round `p` lies in free `cells` and fits
-    within incoming leg `cap_in` and outgoing leg `cap_out` (keeping braking distance before a `stop`), preferring
-    a one-cell clearance buffer where `lo` fits one; 0 where none does."""
-    def fits(r):
-        if r <= 0.0:
-            return False
-        tau = _setback(p, a, b, r)
-        v_arc = min(se2.WALK_SPEED, TURN * r)
-        need_out = tau + (0.5 * (v_arc * v_arc - CORNER_SPEED * CORNER_SPEED) / BRAKE if stop and v_arc > CORNER_SPEED else 0.0)
-        return tau <= cap_in + 1e-6 and need_out <= cap_out + 1e-6
-
-    def free(r):
-        return fits(r) and all(_free(cells, _cell(x, z)) for x, z in _arc(p, a, b, r))
-
-    def padded(r):
-        if not fits(r):
-            return False
-        for x, z in _arc(p, a, b, r):
-            ci, cj = _cell(x, z)
-            if not all(_free(cells, (ci + di, cj + dj)) for di, dj in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1))):
-                return False
-        return True
-
-    if hi < lo:
-        return hi if fits(hi) else 0.0
-    check = padded if padded(lo) else free
-    if check(hi):
-        return hi
-    if not check(lo):
-        return 0.0
-    lo_s, hi_s = lo, hi
-    while hi_s - lo_s > 0.5 * voxels.CELL_M:
-        mid = 0.5 * (lo_s + hi_s)
-        if not (lo_s < mid < hi_s):
-            break
-        lo_s, hi_s = (mid, hi_s) if check(mid) else (lo_s, mid)
-    return lo_s
-
-
-def _room(ell, tan, out, stop):
-    """The robot's arc's widest radius its legs give a corner turning by 2 atan(`tan`): its leg in `ell`,
-    its leg out `out` - to a `stop`, the robot's braking distance from the arc's own speed (`TURN * r`) kept
-    before it."""
-    cap = min(se2.WALK_SPEED / TURN, ell / tan)
-    if not stop:
-        return min(cap, out / tan)
-    a = 0.5 * TURN * TURN / BRAKE
-    rq = (2.0 * out) / (tan + math.sqrt(tan * tan + 4.0 * a * out))
-    r_out = max(0.0, (out - se2.STOP_M) / tan) if TURN * rq > se2.WALK_SPEED else rq
-    return min(cap, r_out)
-
-
-def rounded(cells, pts):
-    """(curve, last): the robot's way through `pts` [(x, z)] - its place, `way`'s corners, its end -
-    round each corner on the widest arc the robot's map's free `cells` and its legs give (`_widest`, `_room`),
-    the robot's walk's (WALK_SPEED / TURN round) at most, walked at TURN times its radius. The curve (N, 5):
-    x, z, its length, the robot's speed and its bend (1/m) a half cell apart, braked into each arc and out of
-    it at BRAKE, into its end - where the robot stands - to its SLOWEST walk; `last` the index in
-    `pts` of the first corner no arc of its SLOWEST walk rounds - a stop, the curve's end, the robot's
-    run-out kept before it."""
-    np = sight._np()
-    p = np.asarray(pts, float)
-    ell = np.hypot(*np.diff(p, axis=0).T)
-    u = np.diff(p, axis=0) / np.maximum(ell, 1e-12)[:, None]
-    tans = [max(libm.tan(0.5 * abs(libm.arctan2(a[0] * b[1] - a[1] * b[0], a @ b))), 1e-12) for a, b in zip(u, u[1:])]
-    tight, n, radii = SLOWEST / TURN, len(p) - 1, []
-    in_sh = [1.0 if i == 1 else tans[i - 1] / (tans[i - 2] + tans[i - 1]) for i in range(1, n)]
-    out_sh = [1.0 if i == n - 1 else tans[i - 1] / (tans[i - 1] + tans[i]) for i in range(1, n)]
-    for i in range(1, n):
-        lin, lout, is_stop = ell[i - 1] * in_sh[i - 1], ell[i] * out_sh[i - 1], i == n - 1
-        r = _room(lin, tans[i - 1], lout, is_stop)
-        r = _widest(cells, p[i], u[i - 1], u[i], tight, r, lin, lout, is_stop)
-        if r < tight:
-            break
-        radii.append(r)
-    last = len(radii) + 1
-    while radii and last < n:
-        i = len(radii)
-        lin, lout = ell[i - 1] * in_sh[i - 1], ell[i]
-        r = _room(lin, tans[i - 1], lout, True)
-        radii[-1] = _widest(cells, p[i], u[i - 1], u[i], tight, min(r, radii[-1]), lin, lout, True)
-        if radii[-1] >= tight:
-            break
-        radii.pop()
-        last -= 1
-    pieces, at = [], tuple(p[0])
-    for i, r in enumerate(radii, start=1):
-        arc, ks = _clothoid(p[i], u[i - 1], u[i], r)
-        line_pts = _line(at, arc[0])
-        arc_cap = min(se2.WALK_SPEED, TURN * r)
-        caps = ([max(arc_cap, min(se2.WALK_SPEED, TURN / max(abs(k), 1e-6))) for k in ks]
-                if CENTRIPETAL_SCALING else [arc_cap] * len(arc))
-        pieces += [(line_pts, [se2.WALK_SPEED] * len(line_pts), [0.0] * len(line_pts)), (arc, caps, ks)]
-        at = arc[-1]
-    tail_pts = _line(at, tuple(p[last]))
-    pieces.append((tail_pts, [se2.WALK_SPEED] * len(tail_pts), [0.0] * len(tail_pts)))
-    rows = []
-    for samples, caps, bends in pieces:
-        for (x, z), cap, bend in zip(samples, caps, bends):
-            if rows and math.hypot(x - rows[-1][0], z - rows[-1][1]) < 1e-9:
-                rows[-1][2] = min(rows[-1][2], cap)
-                if abs(bend) > abs(rows[-1][3]):
-                    rows[-1][3] = bend
-            else:
-                rows.append([x, z, cap, bend])
-    q = np.asarray(rows, float)
-    ds = np.hypot(*np.diff(q[:, :2], axis=0).T)
-    s, stop = np.r_[0.0, np.cumsum(ds)], stride.STRIDE_M + voxels.CELL_M * float(last < n)
-    v = q[:, 2].copy()
-    v[s >= s[-1] - stop] = np.minimum(v[s >= s[-1] - stop], CORNER_SPEED)
-    for k in range(1, len(v)):
-        v[k] = min(v[k], math.sqrt(libm.sq(v[k - 1]) + 2.0 * BRAKE * ds[k - 1]))
-    end_brake = (0.5 + 0.5 * float(last < n)) * BRAKE
-    for k in range(len(v) - 2, -1, -1):
-        b = end_brake if q[k + 1, 2] == se2.WALK_SPEED and v[k + 1] < q[k + 1, 2] and k >= len(v) // 2 else BRAKE
-        v[k] = min(v[k], math.sqrt(libm.sq(v[k + 1]) + 2.0 * b * ds[k]))
-    return np.column_stack([q[:, :2], s, v, q[:, 3]]), last
-
-
 def planned(at, yaw, still, to, cost, warm=(), passed=0.0):
     """Return `(stops, curve, held)` from `at` to `to` across `cost`, rounding corners into `(N, 5)` `curve`
     up to the first unrounded stop and dropping leading corners within `passed`."""
@@ -463,10 +329,13 @@ def _columns(curve):
     """`curve`'s columns as lists of floats, kept while it is the same curve - each a planner's answer, never written
     in place: searched in numpy each pass, its column copied out of its rows for it, it took 29 us of the robot's
     walk."""
-    if _COLUMNS[0] is not curve:
-        _COLUMNS[:] = curve, curve.T.tolist()
-    return _COLUMNS[1]
+    global _COLUMNS
+    held = _COLUMNS
+    if held[0] is not curve:
+        held = (curve, curve.T.tolist())
+        _COLUMNS = held
+    return held[1]
 
 
 #: The last curve and its columns (`_columns`).
-_COLUMNS: list = [None, None]
+_COLUMNS: tuple = (None, None)

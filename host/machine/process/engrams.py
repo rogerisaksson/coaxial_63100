@@ -15,6 +15,16 @@ from machine.texts import ortho, takes
 
 _CACHE = {}
 _CUSTOM = {}
+ENGRAM_CACHE_MAX = 512
+
+
+def _cap_dict(store, keep=()):
+    """Evict the oldest non-retained entries when `store` grows past `ENGRAM_CACHE_MAX`."""
+    while len(store) > ENGRAM_CACHE_MAX:
+        victim = next((k for k in store if k not in keep), None)
+        if victim is None:
+            break
+        del store[victim]
 
 _MODE_INDEX = {
     'axial': 0, 'lateral': 1, 'drive': 2, 'pitch': 3, 'sagittal': 4, 'lift': 5,
@@ -178,6 +188,7 @@ def compile_engram(engram):
         raise ValueError('unknown engram kind %r' % (engram.kind,))
     if engram.kind != 'wire' or 'base_entry' not in spec:
         _CACHE[engram.name] = payload
+        _cap_dict(_CACHE, CATALOG)
     return payload
 
 
@@ -187,6 +198,7 @@ def register(items):
     for eng in seq:
         _CACHE.pop(eng.name, None)
         _CUSTOM[eng.name] = eng
+    _cap_dict(_CUSTOM)
     return _CUSTOM
 
 
@@ -206,6 +218,7 @@ def load_specs(source):
         _CACHE.pop(eng.name, None)
         _CUSTOM[eng.name] = eng
         loaded[eng.name] = eng
+    _cap_dict(_CUSTOM)
     return loaded
 
 

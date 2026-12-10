@@ -265,7 +265,9 @@ def held(body):
     none the robot wears over all (`plated.WORN`), those a garment girds as it stands and those
     by its opening within its cloth's reach there; of a garment worn under another
     (`lit.UNDER`), all. Told once a body."""
-    if id(body) not in _WORN:
+    bid = id(body)
+    hit = _WORN.get(bid)
+    if hit is None or hit[0] is not body:
         from coaxial.graphics import lit, plated
         inks = body.dense[3]
         cloth = (inks & lit.WOVEN) > 0
@@ -274,8 +276,10 @@ def held(body):
             if not cloth[lo] and name not in plated.WORN:
                 within, _past, edge, _beyond = told['cloth']
                 worn[lo:hi] = within | edge
-        _WORN[id(body)] = worn
-    return _WORN[id(body)]
+        if len(_WORN) >= 16:
+            _WORN.clear()
+        hit = _WORN[bid] = (body, worn)
+    return hit[1]
 
 
 def stood_out(body, angles):

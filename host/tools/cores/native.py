@@ -252,9 +252,14 @@ class Limb:
         with self.lock:
             self._open = max(0, self._open - 1)
 
+    def _ensure_open(self):
+        if self._closed:
+            raise RuntimeError('native limb is closed')
+
     def seconds(self):
         """The limb's clock, s."""
         with self.lock:
+            self._ensure_open()
             return self.boards[0].seconds()
 
     def load(self):
@@ -273,6 +278,7 @@ class Limb:
         """Every board's heat on `haste` thermal s a virtual s, as the rig sets their
         observers (Coaxial63100._in_its_world)."""
         with self.lock:
+            self._ensure_open()
             for board in self.boards:
                 board.lib.native_haste(ctypes.c_double(haste))
 
@@ -280,12 +286,14 @@ class Limb:
         """Every board's world in a room: its ambient, C, and its air path and capacity scaled,
         a situation's (coaxial.model.rooms)."""
         with self.lock:
+            self._ensure_open()
             for board in self.boards:
                 board.lib.native_room(ambient, air, capacity)
 
     def mount(self, app):
         """Every board's world's heat mounted in `app`, thermal_app_t's number."""
         with self.lock:
+            self._ensure_open()
             for board in self.boards:
                 board.lib.native_application(app)
         self.mounting = APPLICATIONS[app]
@@ -303,6 +311,7 @@ class Limb:
     def airspeed(self, m_s):
         """Every board's frame flown through the air at `m_s`, m/s: their heat's truth in it."""
         with self.lock:
+            self._ensure_open()
             for board in self.boards:
                 board.lib.native_airspeed(m_s)
 
@@ -316,6 +325,7 @@ class Limb:
         self._check_unit(unit)
         if self.world is not None:
             with self.lock:
+                self._ensure_open()
                 self.world.lib.emu_world_drag(unit - 1, k_drag, torque)
 
     def model(self, j=None, b=None, load=None, unit=1):
@@ -323,6 +333,7 @@ class Limb:
         self._check_unit(unit)
         if self.world is not None:
             with self.lock:
+                self._ensure_open()
                 self.world.lib.emu_world_model(
                     unit - 1,
                     ctypes.c_float(float('nan') if j is None else float(j)),
@@ -334,12 +345,14 @@ class Limb:
         self._check_unit(unit)
         if self.world is not None:
             with self.lock:
+                self._ensure_open()
                 self.world.lib.emu_plant_reset(unit - 1)
 
     def pilot(self, volts, hz=PILOT_HZ, noise=0.0):
         """The master's common-mode pilot on the bus, every board's STO chain on it: its
         amplifier's amplitude, V (0 none), and Hz; the far end's 100 kHz common mode, V."""
         with self.lock:
+            self._ensure_open()
             for board in self.boards:
                 board.lib.native_pilot(volts, hz, noise)
 
@@ -364,6 +377,8 @@ class Limb:
                 park = False
                 woke = time.monotonic() if TRACE else 0.0
                 with self.lock:
+                    if self._closed:
+                        return
                     held = time.monotonic() if TRACE else 0.0
                     wall = int((time.monotonic() - self._start) * 1e6)
                     if wall - self._us >= PACE_S * 1e6:
@@ -406,6 +421,7 @@ class Limb:
         host's hold on the AFE rail between them)."""
         asked = time.monotonic() if TRACE else 0.0
         with self.lock:
+            self._ensure_open()
             held, was = time.monotonic() if TRACE else 0.0, self._us
             past = int((time.monotonic() - self._start) * 1e6) - self._us - int(0.5 * HOST_QUIET_S * 1e6)
             if past > 0:
@@ -431,6 +447,7 @@ class Limb:
         """What the boards said on the limb's port since the last take, the line's activity
         stamped at the limb's clock."""
         with self.lock:
+            self._ensure_open()
             said = b''.join(board.said(self.port) for board in self.boards)
             if said:
                 self._line = self._us
@@ -440,14 +457,19 @@ class Limb:
         """The unit's magnet put at `degrees`, the plant's no longer: a test, a script."""
         self._check_unit(unit)
         with self.lock:
+            self._ensure_open()
             self.boards[unit - 1].lib.native_angle(degrees)
 
     def imu(self, unit, readings):
         """The unit's BNO085 reads `readings` - accel xyz m/s^2, gyro xyz rad/s, mag xyz uT,
         quaternion i j k real - in place of its tumble: a SIL's body."""
         self._check_unit(unit)
+        vals = tuple(readings)
+        if len(vals) < 13:
+            raise ValueError('imu expects 13 readings, got %d' % len(vals))
         with self.lock:
-            self.boards[unit - 1].lib.native_imu((ctypes.c_double * 13)(*readings))
+            self._ensure_open()
+            self.boards[unit - 1].lib.native_imu((ctypes.c_double * 13)(*vals[:13]))
 
 
 def limb_for(url):

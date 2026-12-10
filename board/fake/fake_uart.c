@@ -238,9 +238,13 @@ void fake_hear(uint8_t port, uint8_t byte)
     return;
   }
   fake_advance(s_char_us);
-  s_port[port].in[s_port[port].head] = byte;
-  s_port[port].at[s_port[port].head] = s_clock;
-  s_port[port].head = (uint16_t)((s_port[port].head + 1U) % FAKE_BYTES);
+  const uint16_t next = (uint16_t)((s_port[port].head + 1U) % FAKE_BYTES);
+  if (next != s_port[port].tail)
+  {
+    s_port[port].in[s_port[port].head] = byte;
+    s_port[port].at[s_port[port].head] = s_clock;
+    s_port[port].head = next;
+  }
   fake_advance(0U);
 }
 

@@ -175,6 +175,25 @@ def _segments(value, span, band):
     return [lit] * (count - 1) + [SEG_LEAD]
 
 
+_BRAILLE_CHARS = tuple(chr(BRAILLE + i) for i in range(256))
+_TONE_CACHE: dict = {}
+
+
+def _scaled_owner_tone(owner, alpha: int):
+    if owner < 0:
+        return None
+    rgb = INK.get(owner)
+    if rgb is None:
+        return None
+    key = (rgb, alpha)
+    got = _TONE_CACHE.get(key)
+    if got is None:
+        if len(_TONE_CACHE) >= 2048:
+            _TONE_CACHE.clear()
+        got = _TONE_CACHE[key] = smooth.scale_tone(rgb, alpha)
+    return got
+
+
 def render(degrees, width=64, height=23, field=None, aspect=CELL_ASPECT,
            colour=False, kelvin=None, trail=None):
     """The face at `degrees`, with the sweep behind the needle; the field and
@@ -184,14 +203,18 @@ def render(degrees, width=64, height=23, field=None, aspect=CELL_ASPECT,
     weak = field is not None and field < WEAK_GAUSS
     dots, owner, text, _, inks, alpha = _raster_full(degrees, width, height, weak, aspect,
                                                      field, kelvin, trail)
+    bchars, tone_fn, run_row = _BRAILLE_CHARS, _scaled_owner_tone, ansi.run_row
     lines = []
     for r in range(height):
-        ch = [text[r][c] if text[r][c] is not None else chr(BRAILLE + dots[r][c])
-              for c in range(width)]
-        lines.append(ansi.run_row(
-            ch, [inks.get((r, c), LABEL_INK) if text[r][c] is not None
-                 else smooth.scale_tone(INK.get(owner[r][c]), alpha[r][c])
-                 for c in range(width)]) if colour else ''.join(ch))
+        tr, dr = text[r], dots[r]
+        ch = [bchars[dr[c]] if tr[c] is None else tr[c] for c in range(width)]
+        if colour:
+            owr, alr = owner[r], alpha[r]
+            lines.append(run_row(
+                ch, [tone_fn(owr[c], alr[c]) if tr[c] is None else inks.get((r, c), LABEL_INK)
+                     for c in range(width)]))
+        else:
+            lines.append(''.join(ch))
     return '\n'.join(lines)
 
 

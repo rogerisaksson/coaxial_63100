@@ -463,11 +463,14 @@ static int bounds(const wbc_step_t *p, const wbc_geo_t *g, const double *bears, 
 static int answered(wbc_step_t *p, const double *H, const double *ng, const double *A, const double *b, int nu, int m,
                     int banded, double *at, int *act, double *mult, double *work)
 {
-  int nact = 0, got = wbc_qp_solve(&p->blas, H, ng, A, b, nu, m, act, 0, 0, at, act, &nact, mult, work);
+  int nact = 0, got;
+
+  act[0] = 0;
+  got = wbc_qp_solve(&p->blas, H, ng, A, b, nu, m, NULL, 0, 0, at, act, &nact, mult, work);
 
   if (got == 1 && banded)
   {
-    got = wbc_qp_solve(&p->blas, H, ng, A, b, nu, m - 2, act, 0, 0, at, act, &nact, mult, work);
+    got = wbc_qp_solve(&p->blas, H, ng, A, b, nu, m - 2, NULL, 0, 0, at, act, &nact, mult, work);
   }
   return (got == 0 && nact > 0) ? -1 : got;
 }

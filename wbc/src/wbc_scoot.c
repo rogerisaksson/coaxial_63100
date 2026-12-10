@@ -14,7 +14,9 @@ void wbc_scoot_laid(double *state)
 double wbc_scoot_step(const wbc_scoot_t *s, double *state, double *cmd, double dt, double pitch, double hands,
                       double left, double right, double back, double turn, double heading)
 {
-  const int k = (int)state[WBC_SCOOT_PHASE], n = (int)state[WBC_SCOOT_STEP];
+  const double ph = state[WBC_SCOOT_PHASE], st = state[WBC_SCOOT_STEP];
+  const int    k = (isfinite(ph) && ph >= 0.0 && ph < (double)WBC_SCOOT_PHASES) ? (int)ph : 0;
+  const int    n = (isfinite(st) && st >= 0.0 && st < (double)WBC_SCOOT_STEPS) ? (int)st : 0;
   const int pushed = state[WBC_SCOOT_WAY] > 0.0 && state[WBC_SCOOT_WAY + 1] > 0.0;
   const int up = pitch <= s->trunk - s->leant;
   const int trunked = s->trunked[k] > 0.5 && (pushed || k != s->pushing) && (left >= s->bear || right >= s->bear);
@@ -70,7 +72,7 @@ double wbc_scoot_step(const wbc_scoot_t *s, double *state, double *cmd, double d
   state[WBC_SCOOT_AIMED] = 1.0;
   off = aim - heading;
   off = off - 360.0 * floor((off + 180.0) / 360.0);
-  share = npclip(off / s->stroke_turn, -s->turn, s->turn);
+  share = s->stroke_turn > 0.0 ? npclip(off / s->stroke_turn, -s->turn, s->turn) : 0.0;
   for (int w = 0; w < 2; w++)
   {
     const double v = npclip(back + (w == 0 ? 1.0 : -1.0) * share, -1.0, 1.0);
@@ -84,7 +86,7 @@ double wbc_scoot_step(const wbc_scoot_t *s, double *state, double *cmd, double d
   kinds[WBC_SCOOT_END_ASKING] = asked;
   kinds[WBC_SCOOT_END_OFF] = up;
   kinds[WBC_SCOOT_END_LEANED] = leaned;
-  over = kinds[s->over[k]];
+  over = (s->over[k] >= 0 && s->over[k] < WBC_SCOOT_ENDS) ? kinds[s->over[k]] : 0;
   nxt = asked ? s->asked[k] : s->idle[k];
   nxt = (k == s->setting_down && last) ? (asked ? (double)s->reaching : (double)s->holding) : nxt;
   nxt = (k == s->reaching && asked && !pushed) ? (double)s->pushing : nxt;

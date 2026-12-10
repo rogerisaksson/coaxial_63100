@@ -6,7 +6,6 @@
     art = stand.turntable(view, width, height)    # what it shows now
     threading.Thread(target=stand.warm).start()   # its solids, off the frame loop
 """
-from functools import partial
 import math
 import threading
 import time
@@ -112,6 +111,10 @@ LEAN_DEG, LEAN_S, ROLL_AT, ROLL_S = 10.0, 5.0, 3.5, 2.0
 LOOK_DEG, REACH_M, CAN_C, BOARD_C = 32.0, 0.62, 55.0, 45.0
 
 
+_UNSET = object()
+_TLS = threading.local()
+
+
 def turntable(view, width=52, height=18):
     """The board on the stand, at the pose and zoom the view holds - lit as the render demo
     lights it: camera straight down the axis, no horizon - and in turn the robot, standing, and the
@@ -122,34 +125,33 @@ def turntable(view, width=52, height=18):
             return ''
         lit_ref = _STAGE.get('lit')
         crew_ref = _STAGE.get('crew')
-    elapsed = time.monotonic() - view['opened']
-    draw_board = partial(_draw, crew=crew_ref) if _draw is _STAND_ACTS[0] else _draw
-    draw_robot = partial(_robot, lit=lit_ref) if _robot is _STAND_ACTS[1] else _robot
-    draw_quad = partial(_quad, lit=lit_ref) if _quad is _STAND_ACTS[2] else _quad
-    acts, half = ((BOARD_S, draw_board), (ROBOT_S, draw_robot), (QUAD_S, draw_quad)), TORN_S / 2.0
-    if lit_ref is None or elapsed < half:
-        return draw_board(view, width, height)
-    into, act = elapsed % sum(seconds for seconds, _draws in acts), 0
-    while into >= acts[act][0]:
-        into, act = into - acts[act][0], act + 1
-    seconds, draws = acts[act]
-    if half <= into < seconds - half:
-        return draws(view, width, height)
-    # torn in from the act before, or out to the one after
-    old, new, k = ((acts[act - 1][1], draws, 0.5 + into / TORN_S) if into < half else
-                   (draws, acts[(act + 1) % len(acts)][1], (into - seconds + half) / TORN_S))
-    return '\n'.join(glitch.torn(old(view, width, height).split('\n'),
-                                 new(view, width, height).split('\n'), k, int(elapsed * 30)))
-
-
-_UNSET = object()
+    _TLS.refs = (lit_ref, crew_ref)
+    try:
+        elapsed = time.monotonic() - view['opened']
+        acts, half = ((BOARD_S, _draw), (ROBOT_S, _robot), (QUAD_S, _quad)), TORN_S / 2.0
+        if lit_ref is None or elapsed < half:
+            return _draw(view, width, height)
+        into, act = elapsed % sum(seconds for seconds, _draws in acts), 0
+        while into >= acts[act][0]:
+            into, act = into - acts[act][0], act + 1
+        seconds, draws = acts[act]
+        if half <= into < seconds - half:
+            return draws(view, width, height)
+        # torn in from the act before, or out to the one after
+        old, new, k = ((acts[act - 1][1], draws, 0.5 + into / TORN_S) if into < half else
+                       (draws, acts[(act + 1) % len(acts)][1], (into - seconds + half) / TORN_S))
+        return '\n'.join(glitch.torn(old(view, width, height).split('\n'),
+                                     new(view, width, height).split('\n'), k, int(elapsed * 30)))
+    finally:
+        _TLS.refs = None
 
 
 def _robot(view, width, height, lit=_UNSET):
     """The robot's standing on the stand, turning as the board turns."""
     from coaxial.graphics import gynoid, likeness
     from machine.body import figure
-    use_lit = _STAGE.get('lit') if lit is _UNSET else lit
+    refs = getattr(_TLS, 'refs', None)
+    use_lit = (refs[0] if refs is not None else _STAGE.get('lit')) if lit is _UNSET else lit
     return '\n'.join(gynoid.render(figure.stand(), width, height,
                                     yaw=(view['spun'] * TURN_DPS) % 360.0, lit=use_lit,
                                     like=likeness.FOUND, own_head=True, built=True,
@@ -162,7 +164,8 @@ def _quad(view, width, height, lit=_UNSET):
     from coaxial.graphics import quadcopter
     from machine.aircraft import aerobatics, quad
     from machine.body.figure import mul, rx, rz
-    use_lit = _STAGE.get('lit') if lit is _UNSET else lit
+    refs = getattr(_TLS, 'refs', None)
+    use_lit = (refs[0] if refs is not None else _STAGE.get('lit')) if lit is _UNSET else lit
     t = time.monotonic() - view['opened']
     into = t % (BOARD_S + ROBOT_S + QUAD_S) - BOARD_S - ROBOT_S
     lean, round_ = math.radians(LEAN_DEG), math.tau * t / LEAN_S
@@ -178,7 +181,8 @@ def _quad(view, width, height, lit=_UNSET):
 def _draw(view, width, height, crew=_UNSET):
     from coaxial.graphics import wireframe
 
-    use_crew = _STAGE.get('crew') if crew is _UNSET else crew
+    refs = getattr(_TLS, 'refs', None)
+    use_crew = (refs[1] if refs is not None else _STAGE.get('crew')) if crew is _UNSET else crew
     return wireframe.render(view['pose'], width, height, zoom=view['zoom'],
                             horizon=False, tip=0.0, lift=0.5,
                             least=wireframe.CREW_LEAST, crew=use_crew)

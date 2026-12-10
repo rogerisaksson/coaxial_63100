@@ -74,6 +74,10 @@ void rs_ascii3d_raster(int n_verts, const double *restrict pos, int n_tris,
                        double *restrict vx, double *restrict vy, double *restrict vz,
                        double *restrict depth, double *restrict value, int32_t *restrict who)
 {
+  if (cols <= 0 || bottom <= top || n_verts < 0 || n_tris < 0)
+  {
+    return;
+  }
   const double distance = cam8[0], scale = cam8[1], cx = cam8[2], cy = cam8[3];
   const double lamp_x = cam8[4], lamp_y = cam8[5], lamp_z = cam8[6];
   const size_t deep = (size_t)(bottom - top) * (size_t)cols;
@@ -320,6 +324,10 @@ void rs_ascii3d_resolve(const double *restrict depth, const double *restrict val
                         int32_t *restrict out_code, int32_t *restrict out_tone,
                         int32_t *restrict out_len)
 {
+  if (width <= 0 || height <= 0 || cols <= 0 || cell_rows <= 0 || supersample <= 0 || ramp_len <= 0)
+  {
+    return;
+  }
   const int32_t bg_code = invert ? ramp_codes[0] : ramp_codes[ramp_len - 1];
   const int     steps = ramp_len - 1;
   double        z_lo = 1e30, z_hi = 0.0;

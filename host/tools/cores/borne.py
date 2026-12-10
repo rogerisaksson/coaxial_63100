@@ -118,7 +118,7 @@ def laid(b):
             obs = g['observer']
             obs_row = obs['row']
             rows = kept.get(id(obs_row))
-            if rows is None:
+            if rows is None or rows[0] is not obs_row:
                 kept.clear()
                 rows = kept[id(obs_row)] = (obs_row, np.ascontiguousarray(obs_row, dtype=i64))
             em = g.get('emancipated')

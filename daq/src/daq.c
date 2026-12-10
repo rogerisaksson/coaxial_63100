@@ -760,8 +760,18 @@ static int32_t tone_next(daq_tone_t *t)
   if (t->kind == DAQ_TONE_RAMP)
   {
     const uint32_t n = t->n++;
+    const uint64_t step_val = ((uint64_t)n * (uint64_t)t->step) % (uint64_t)(uint32_t)t->mod;
+    const int64_t  sum = (int64_t)t->offset + (int64_t)step_val;
 
-    return (int32_t)t->offset + (int32_t)((n * t->step) % (uint32_t)t->mod);
+    if (sum >= (int64_t)INT32_MAX)
+    {
+      return INT32_MAX;
+    }
+    if (sum <= (int64_t)INT32_MIN)
+    {
+      return INT32_MIN;
+    }
+    return (int32_t)sum;
   }
 
   const float x = (t->x * t->cos_step) - (t->y * t->sin_step);
@@ -773,7 +783,16 @@ static int32_t tone_next(daq_tone_t *t)
   {
     tone_renormalise(t, x, y);
   }
-  return (int32_t)nearbyintf(t->offset + (t->amp * t->y));
+  const float val = t->offset + (t->amp * t->y);
+
+  if (!isfinite(val))
+  {
+    return 0;
+  }
+  const float clamped = (val < DAQ_SUM_MIN_F)
+                        ? DAQ_SUM_MIN_F
+                        : ((val > DAQ_SUM_MAX_F) ? DAQ_SUM_MAX_F : val);
+  return (int32_t)nearbyintf(clamped);
 }
 
 void daq_tone_poll(daq_t *d, uint32_t now, uint32_t burst)
@@ -789,10 +808,11 @@ void daq_tone_poll(daq_t *d, uint32_t now, uint32_t burst)
      rather than dropped: a generator that rounded down every turn would run
      slow by a fraction of a sample per poll, and a host checking phase would
      see the drift and call it a lost record. */
-  const uint32_t elapsed = (uint32_t)(now - t->at) + t->owed;
-  uint32_t owed = elapsed / t->cycles;
+  const uint64_t elapsed = (uint64_t)(uint32_t)(now - t->at) + (uint64_t)t->owed;
+  const uint64_t owed64 = elapsed / (uint64_t)t->cycles;
+  uint32_t owed = (owed64 > (uint64_t)burst) ? burst : (uint32_t)owed64;
 
-  t->owed = elapsed - (owed * t->cycles);
+  t->owed = (uint32_t)(elapsed % (uint64_t)t->cycles);
   t->at = now;
 
   /* A burst is bounded so one long gap cannot hold the caller's loop past
@@ -820,6 +840,10 @@ void daq_tone_poll(daq_t *d, uint32_t now, uint32_t burst)
 void daq_live_insert(daq_t *d, uint8_t field, int32_t value, uint32_t at,
                      uint32_t digital)
 {
+  if (field >= DAQ_MAX_CHANNELS)
+  {
+    return;
+  }
   daq_slot_t *slot = &d->live[field];
   const uint32_t masked = held(d);
 

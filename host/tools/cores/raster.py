@@ -7,7 +7,7 @@ import threading
 
 import numpy as np
 
-from tools.cores import build
+from tools.cores import build, raster_drape
 
 SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster.c')
 CELLS_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_cells.c')
@@ -20,9 +20,11 @@ FSAA_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_f
 RIM_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_rim.c')
 CRT_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_crt.c')
 RETRO_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_retro.c')
+RETRO_SCOPES_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_retro_scopes.c')
 DRAPE_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_drape.c')
 SOURCES = [SOURCE, CELLS_SOURCE, STROKES_SOURCE, BOARD_SOURCE, DRAW_SOURCE, INST_SOURCE,
-           THERMAL_SOURCE, FSAA_SOURCE, RIM_SOURCE, CRT_SOURCE, RETRO_SOURCE, DRAPE_SOURCE]
+           THERMAL_SOURCE, FSAA_SOURCE, RIM_SOURCE, CRT_SOURCE, RETRO_SOURCE,
+           RETRO_SCOPES_SOURCE, DRAPE_SOURCE]
 FLAGS = ('-O3', '-ffp-contract=off', '-fno-math-errno', '-fno-trapping-math',
          '-fvect-cost-model=dynamic') + build.native()
 _raster_tls = threading.local()
@@ -152,6 +154,8 @@ def moved(points, normals, spans, frames):
         return None
     pts = np.ascontiguousarray(points, dtype=np.float64)
     nrm = np.ascontiguousarray(normals, dtype=np.float64)
+    if nrm.size < pts.size or pts.size % 3 != 0:
+        return None
     out_p = np.empty_like(pts)
     out_n = np.empty_like(nrm)
     spans_c = _tls_dict('spans')
@@ -191,6 +195,8 @@ def project(points, m, cam, centre):
     if n > 0:
         m9 = np.ascontiguousarray(m, dtype=np.float64).ravel()
         ctr = np.ascontiguousarray(centre, dtype=np.float64).ravel()
+        if len(m9) < 9 or len(ctr) < 3 or pts.size < n * 3:
+            return None
         lib.rs_project(n, pts.ctypes.data, m9.ctypes.data, ctr.ctypes.data,
                        float(cam['distance']), float(cam['scale']), float(cam['cx']), float(cam['cy']),
                        float(cam.get('aspect', 0.5)), sx.ctypes.data, sy.ctypes.data, w.ctypes.data)
@@ -207,6 +213,8 @@ def splat_bins(positions, materials, m, cam, centre, under_bit: int, layer_m: fl
     m9 = np.ascontiguousarray(m, dtype=np.float64).ravel()
     ctr = np.ascontiguousarray(centre, dtype=np.float64).ravel()
     height, width = int(cam['height']), int(cam['width'])
+    if height <= 0 or width <= 0 or len(m9) < 9 or len(ctr) < 3 or pos.size < len(pos) * 3 or mats.size < len(pos):
+        return None
     ncells = (height + 1) * (width + 1)
     best_sc, best_w, best_idx, best_ix, best_iy = _scratch(max(1, ncells))
     depth = np.empty((height, width), dtype=np.float64)
@@ -283,6 +291,8 @@ def fold(depth, top, sun, width: int, height: int):
     out_cov = np.empty(ncells, dtype=np.float64)
     out_r = np.empty(ncells, dtype=np.uint8)
     if ncells > 0:
+        if d_c.size < ncells * 8 or t_c.size < ncells * 8 or s_c.size < ncells * 8:
+            return None
         lib.rs_fold(d_c.ctypes.data, t_c.ctypes.data, s_c.ctypes.data, int(width), int(height),
                     out_d.ctypes.data, out_t.ctypes.data, out_s.ctypes.data,
                     out_cov.ctypes.data, out_r.ctypes.data)
@@ -296,10 +306,15 @@ def braille_cells(depth, rgb, floor_b, noise64, over, alone, leaders, floor_ink,
     lib = _lib()
     if lib is None:
         return None
+    if width <= 0 or height <= 0:
+        return None
     d_c = np.ascontiguousarray(depth, dtype=np.float64)
     rgb_c = np.ascontiguousarray(rgb, dtype=np.uint8)
     fl_c = np.ascontiguousarray(floor_b, dtype=np.float64)
     n64_c = np.ascontiguousarray(noise64, dtype=np.float64)
+    npix = width * 2 * height * 4
+    if d_c.size < npix or fl_c.size < npix or n64_c.size < 4096 or rgb_c.ndim < 3 or rgb_c.size < npix * rgb_c.shape[-1]:
+        return None
     ov_c = None if over is None else np.ascontiguousarray(over, dtype=np.uint8)
     al_c = None if alone is None else np.ascontiguousarray(alone, dtype=np.uint8)
     ld_c = None if leaders is None else np.ascontiguousarray(leaders, dtype=np.uint8)
@@ -320,99 +335,14 @@ def braille_cells(depth, rgb, floor_b, noise64, over, alone, leaders, floor_ink,
     return cells, hits, ink
 
 
-def _drape_laid_arrays(laid):
-    cache = _tls_dict('drape_cache')
-    key = id(laid)
-    hit = cache.get(key)
-    if hit is None or hit[0] is not laid:
-        while len(cache) >= 64:
-            del cache[next(iter(cache))]
-        full, there, facing, mid, share, at_pts, out_nrm, blend, about = laid
-        f_idx = np.ascontiguousarray(full, dtype=np.int64)
-        th_c = np.ascontiguousarray(there, dtype=np.float64)
-        fa_c = np.ascontiguousarray(facing, dtype=np.float64)
-        m_idx = np.ascontiguousarray(mid, dtype=np.int64)
-        sh_c = np.ascontiguousarray(share, dtype=np.float64)
-        at_c = np.ascontiguousarray(at_pts, dtype=np.float64)
-        ou_c = np.ascontiguousarray(out_nrm, dtype=np.float64)
-        ab_c = None if about is None else np.ascontiguousarray(about, dtype=np.float64)
-        if blend is None:
-            bl_c = None
-        else:
-            held = np.ascontiguousarray(blend[2], dtype=np.int64)
-            sf = np.ascontiguousarray(np.searchsorted(held, f_idx), dtype=np.int64)
-            sm = np.ascontiguousarray(blend[2] if len(held) == 0 else np.searchsorted(held, m_idx),
-                                      dtype=np.int64)
-            wf = np.ascontiguousarray(blend[0], dtype=np.float64)
-            wm = np.ascontiguousarray(blend[1], dtype=np.float64)
-            bl_c = (held, sf, wf, sm, wm)
-        idxs = [a for a in (f_idx, m_idx, None if bl_c is None else bl_c[0])
-                if a is not None and len(a) > 0]
-        lo_v = min(int(a.min()) for a in idxs) if idxs else 0
-        hi_v = max(int(a.max()) for a in idxs) if idxs else -1
-        hit = cache[key] = (laid, f_idx, th_c, fa_c, m_idx, sh_c, at_c, ou_c, ab_c, bl_c, lo_v, hi_v)
-    return hit[1:]
-
-
-def _drape_buffers_ok(pos, norm, hi_v: int, lo_v: int = 0) -> bool:
-    return (isinstance(pos, np.ndarray) and isinstance(norm, np.ndarray)
-            and pos.dtype == np.float64 and norm.dtype == np.float64
-            and pos.flags.c_contiguous and norm.flags.c_contiguous
-            and pos.ndim == 2 and pos.shape[1] == 3 and norm.shape == pos.shape
-            and lo_v >= 0 and hi_v < len(pos))
-
-
 def drape_row(pos, norm, turn, spot, base, hinge, laid, rot_axes, rot_rads, sums=None):
     """Apply one `drape` garment row in C into `(pos, norm)` or `sums`, returning `True` if run."""
-    lib = _lib()
-    if lib is None:
-        return False
-    f_idx, th_c, fa_c, m_idx, sh_c, at_c, ou_c, ab_c, bl_c, lo_v, hi_v = _drape_laid_arrays(laid)
-    if not _drape_buffers_ok(pos, norm, hi_v, lo_v):
-        return False
-    if sums is not None:
-        need_sums = 0 if bl_c is None else len(bl_c[0]) * 10
-        if (not isinstance(sums, np.ndarray) or sums.dtype != np.float64
-                or not sums.flags.c_contiguous or sums.size < need_sums):
-            return False
-    t9 = np.ascontiguousarray(turn, dtype=np.float64).ravel()
-    sp3 = np.ascontiguousarray(spot, dtype=np.float64).ravel()
-    b9 = np.ascontiguousarray(base, dtype=np.float64).ravel()
-    hi3 = np.ascontiguousarray(hinge, dtype=np.float64).ravel()
-    ax_c = np.ascontiguousarray(rot_axes, dtype=np.int32).ravel()
-    rd_c = np.ascontiguousarray(rot_rads, dtype=np.float64).ravel()
-    if (len(t9) < 9 or len(sp3) < 3 or len(b9) < 9 or len(hi3) < 3
-            or (ab_c is not None and ab_c.size < 3) or ax_c.size < 2 * len(rd_c)):
-        return False
-    lib.rs_drape_row(
-        len(f_idx), f_idx.ctypes.data, th_c.ctypes.data, fa_c.ctypes.data, t9.ctypes.data,
-        sp3.ctypes.data, len(m_idx), m_idx.ctypes.data, sh_c.ctypes.data, at_c.ctypes.data,
-        ou_c.ctypes.data, 0 if ab_c is None else ab_c.ctypes.data,
-        len(rd_c), ax_c.ctypes.data, rd_c.ctypes.data, b9.ctypes.data, hi3.ctypes.data,
-        0 if bl_c is None else bl_c[1].ctypes.data,
-        0 if bl_c is None else bl_c[2].ctypes.data,
-        0 if bl_c is None else bl_c[3].ctypes.data,
-        0 if bl_c is None else bl_c[4].ctypes.data,
-        pos.ctypes.data, norm.ctypes.data, 0 if sums is None else sums.ctypes.data,
-    )
-    return True
+    return raster_drape.apply_row(_lib(), pos, norm, turn, spot, base, hinge, laid, rot_axes, rot_rads, sums)
 
 
 def drape_finish(pos, norm, laid, sums):
     """Finish two-sided garment blend `sums` into `(pos, norm)` in C."""
-    lib = _lib()
-    if lib is None:
-        return False
-    _, _, _, _, _, _, _, _, bl_c, lo_v, hi_v = _drape_laid_arrays(laid)
-    if bl_c is None or not _drape_buffers_ok(pos, norm, hi_v, lo_v):
-        return False
-    held = bl_c[0]
-    if (not isinstance(sums, np.ndarray) or sums.dtype != np.float64
-            or not sums.flags.c_contiguous or sums.size < len(held) * 10):
-        return False
-    lib.rs_drape_finish(len(held), held.ctypes.data, sums.ctypes.data, pos.ctypes.data,
-                        norm.ctypes.data)
-    return True
+    return raster_drape.finish_blend(_lib(), pos, norm, laid, sums)
 
 
 def lines(dots, ax, ay, bx, by) -> bool:
@@ -450,6 +380,8 @@ def strokes(ends, m, cam, centre, near_m: float):
         _raster_tls.strokes = scratch
     m9 = np.ascontiguousarray(m, dtype=np.float64).ravel()
     c3 = np.ascontiguousarray(centre, dtype=np.float64).ravel()
+    if len(m9) < 9 or len(c3) < 3:
+        return None
     counts = np.zeros(2, dtype=np.int64)
     lib.rs_strokes_prep(
         nseg, ends_c.ctypes.data, m9.ctypes.data, c3.ctypes.data,
@@ -475,9 +407,13 @@ def ground(ends, m, cam, centre, near_m: float):
         return None
     ends_c = np.ascontiguousarray(ends, dtype=np.float64).reshape(-1, 3)
     width, height = int(cam['width']), int(cam['height'])
+    if width <= 0 or height <= 0:
+        return np.zeros((max(0, height), max(0, width)), dtype=np.float64)
     out = np.empty((height, width), dtype=np.float64)
     m9 = np.ascontiguousarray(m, dtype=np.float64).ravel()
     c3 = np.ascontiguousarray(centre, dtype=np.float64).ravel()
+    if len(m9) < 9 or len(c3) < 3:
+        return None
     lib.rs_ground(
         len(ends_c) // 2, ends_c.ctypes.data, m9.ctypes.data, c3.ctypes.data,
         float(cam['distance']), float(near_m), float(cam['scale']), float(cam['cx']),
@@ -505,6 +441,8 @@ def pose_parts(parts_p_n, turns9, spots3, total_n: int):
     n_ptrs = np.array([a.ctypes.data for a in n_arrs], dtype=np.uintp)
     t_c = np.ascontiguousarray(turns9, dtype=np.float64)
     s_c = np.ascontiguousarray(spots3, dtype=np.float64)
+    if t_c.size < nparts * 9 or s_c.size < nparts * 3 or any(p.size < len(p) * 3 for p in p_arrs):
+        return None
     lib.rs_pose_parts(nparts, p_ptrs.ctypes.data, n_ptrs.ctypes.data, counts.ctypes.data,
                       t_c.ctypes.data, s_c.ctypes.data, out_p.ctypes.data, out_n.ctypes.data)
     return out_p, out_n

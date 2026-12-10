@@ -9,6 +9,7 @@
 A page's keys are its pad's (`terminal.ui.bindings`); `terminal.ui.stage` lays these round its
 drawing.
 """
+import functools
 import math
 import time
 
@@ -184,13 +185,18 @@ def _rgb(style):
     return tuple((style.color or Color.default()).get_truecolor())
 
 
+@functools.lru_cache(maxsize=128)
+def _breath_style(key: Style, rgb: tuple) -> Style:
+    return key + Style(color=Color.from_rgb(*rgb))
+
+
 def breath(console, now):
     """The rail's arrow's style at `now`: a key's ink down BREATH of the way to an instrument
     edge's and back over the sweep's SWEEP_S."""
     key = console.get_style('keys.key')
     bright, dim = _rgb(key), _rgb(console.get_style('frame.hud'))
     k = BREATH * (1.0 - math.cos(2.0 * math.pi * now / SWEEP_S)) / 2.0
-    return key + Style(color=Color.from_rgb(*(round(b + k * (d - b)) for b, d in zip(bright, dim))))
+    return _breath_style(key, tuple(round(b + k * (d - b)) for b, d in zip(bright, dim)))
 
 
 _RAIL_BG_EDGE = b'\x00' * RAIL

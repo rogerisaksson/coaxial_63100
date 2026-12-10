@@ -45,8 +45,9 @@ def code(number):
     if got is None:
         got = ('\033[38;2;%d;%d;%dm' % number if isinstance(number, tuple)
                else '\033[38;5;%dm' % number)
-        if len(_FG_CODES) < 4096:
-            _FG_CODES[number] = got
+        if len(_FG_CODES) >= 1024:
+            _FG_CODES.pop(next(iter(_FG_CODES)), None)
+        _FG_CODES[number] = got
     return got
 
 

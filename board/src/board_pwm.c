@@ -143,7 +143,7 @@ bool Board_PwmClearFault(void)
 
   /* Clearing the latch does not re-enable anything: the caller has to arm
      again, deliberately, after it has decided the fault is gone. */
-  TIM1->SR &= ~TIM_SR_BIF;
+  TIM1->SR = ~TIM_SR_BIF;
   return true;
 }
 
@@ -265,13 +265,16 @@ const char *Board_PwmSetAllFine(const uint32_t *ticks_q16)
   board_pwm_s.dither = true;
   board_pwm_s.alternate = false;
   board_pwm_s.countdown = 0U;
-  Board_IrqRelease(masked);
 
   /* Turned on with the first fractional duty and off again with the next
      whole one. */
-  TIM1->SR = ~TIM_SR_UIF;
+  if ((TIM1->DIER & TIM_DIER_UIE) == 0U)
+  {
+    TIM1->SR = ~TIM_SR_UIF;
+  }
   board_pwm_update_irq(true);
   follow_compares();
+  Board_IrqRelease(masked);
   return NULL;
 }
 
@@ -329,7 +332,7 @@ static const char *pwm_set_all_counted(const uint16_t *ticks, uint32_t periods)
   TIM1->CCR1 = ticks[0];
   TIM1->CCR2 = ticks[1];
   TIM1->CCR3 = ticks[2];
-  if (periods != 0U)
+  if ((periods != 0U) && ((TIM1->DIER & TIM_DIER_UIE) == 0U))
   {
     TIM1->SR = ~TIM_SR_UIF;
   }
@@ -396,16 +399,20 @@ const char *Board_PwmSetAlternate(const uint16_t *a, const uint16_t *b, uint32_t
   TIM1->CCR3 = a[2];
   board_pwm_s.alt_next = 1U;
   board_pwm_s.alternate = true;
-  Board_IrqRelease(masked);
-
-  TIM1->SR = ~TIM_SR_UIF;
+  if ((TIM1->DIER & TIM_DIER_UIE) == 0U)
+  {
+    TIM1->SR = ~TIM_SR_UIF;
+  }
   board_pwm_update_irq(true);
   follow_compares();
+  Board_IrqRelease(masked);
   return NULL;
 }
 
 void Board_PwmDriveOwn(bool on)
 {
+  const uint32_t masked = Board_IrqHold();
+
   if (on)
   {
     board_pwm_s.dither = false;
@@ -418,8 +425,12 @@ void Board_PwmDriveOwn(bool on)
        this runs in ADC3's interrupt, on the down-count, where RCR written
        would load at the underflow. */
     board_pwm_s.to_direct = (board_pwm_s.skew == 0U);
-    TIM1->SR = ~TIM_SR_UIF;
+    if ((TIM1->DIER & TIM_DIER_UIE) == 0U)
+    {
+      TIM1->SR = ~TIM_SR_UIF;
+    }
     board_pwm_update_irq(true);
+    Board_IrqRelease(masked);
     return;
   }
   /* Let go with the bridge open, the compares at zero behind it: a zero
@@ -440,6 +451,7 @@ void Board_PwmDriveOwn(bool on)
   board_pwm_s.next_pending = false;
   board_pwm_s.landed = false;
   board_pwm_update_irq((board_pwm_s.skew != 0U) || board_pwm_s.dither);
+  Board_IrqRelease(masked);
 }
 
 void Board_PwmSetNext(const uint16_t *ticks)
@@ -566,12 +578,20 @@ static void enter_direct(void)
     drive writes its triples straight in. */
 void TIM1_UP_IRQHandler(void)
 {
+  const uint32_t masked = Board_IrqHold();
+
   if ((TIM1->SR & TIM_SR_UIF) == 0U)
   {
+    Board_IrqRelease(masked);
     return;
   }
 
   TIM1->SR = ~TIM_SR_UIF;
+  if (!board_pwm_s.armed)
+  {
+    Board_IrqRelease(masked);
+    return;
+  }
 
   /* Two updates a period with RCR 0 - one at overflow, one at underflow - so
      the dither, which is per period, runs on every second one. */
@@ -614,9 +634,8 @@ void TIM1_UP_IRQHandler(void)
     const bool more = (board_pwm_s.half != 0U) == board_pwm_s.skew_up;
     const uint32_t dtg = more ? (uint32_t)(board_pwm_s.deadtime + board_pwm_s.skew)
                               : (uint32_t)(board_pwm_s.deadtime - board_pwm_s.skew);
-    const uint32_t masked = Board_IrqHold();
 
     TIM1->BDTR = (TIM1->BDTR & ~TIM_BDTR_DTG) | dtg;
-    Board_IrqRelease(masked);
   }
+  Board_IrqRelease(masked);
 }

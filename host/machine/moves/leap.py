@@ -114,9 +114,9 @@ def _a_z(fr, z):
     clamp through the knee's lever to the leg's line there, against its weight."""
     from machine.body import drives, figure
     from machine.law import modal
-    reach = fr[modal.REACH0] - modal.AXIAL_M * fr[modal.HIPS_BY] * z
+    reach = max(fr[modal.REACH0] - modal.AXIAL_M * fr[modal.HIPS_BY] * z, 1e-6)
     cos_knee = (figure.THIGH * figure.THIGH + figure.SHANK * figure.SHANK - reach * reach) / (2.0 * figure.THIGH * figure.SHANK)
-    lever = figure.THIGH * figure.SHANK * math.sqrt(1.0 - libm.sq(max(-1.0, min(1.0, cos_knee)))) / reach
+    lever = max(figure.THIGH * figure.SHANK * math.sqrt(1.0 - libm.sq(max(-1.0, min(1.0, cos_knee)))) / reach, 1e-6)
     force = 2.0 * PUSH * drives.peak('left_knee') / lever
     return (force / fr[modal.WEIGHT] * G - G) / (modal.AXIAL_M * fr[modal.HIPS_BY])
 
@@ -130,8 +130,9 @@ def pushed(fr, z0):
     clamp's share so, a tap's push fell short of the robot's weight): asked as a spring (18 000) the
     step shrank the throw to a tenth and it rose 0.01 legs on either stack; his push 0.29 m
     in 0.3 s, its own 0.33 s at 472 N."""
-    a_z = _a_z(fr, z0) * (z0 - STRAIGHT) / (CROUCH - STRAIGHT)
-    return a_z, math.sqrt(2.0 * (z0 - STRAIGHT) / a_z)
+    dz = max(float(z0 - STRAIGHT), 1e-6)
+    a_z = max(_a_z(fr, z0) * dz / (CROUCH - STRAIGHT), 1e-6)
+    return a_z, math.sqrt(2.0 * dz / a_z)
 
 
 def bottom(fr, v_off):

@@ -283,14 +283,18 @@ def crt_field(free: bytearray, width: int, height: int, seed: int, pulse_eff: fl
 def swept_rings(rings_3d, spots_3d, turn, at, m, cam, centre, rim_every: float, rim) -> bool:
     """Fused C11 swept-rotor projection, arc resampling, and 4-neighbor thinning into `rim`."""
     lib = _lib()
-    if lib is None or len(rings_3d) == 0 or rings_3d.shape[1] > 256:
+    if lib is None or getattr(rim, 'ndim', 0) != 2 or rim.shape[0] <= 0 or rim.shape[1] <= 0:
         return False
     rg_c = np.ascontiguousarray(rings_3d, np.float64)
+    if rg_c.ndim != 3 or len(rg_c) == 0 or rg_c.shape[1] <= 0 or rg_c.shape[1] > 256 or rg_c.shape[2] != 3:
+        return False
     sp_c = np.ascontiguousarray(spots_3d, np.float64)
     t_c = np.ascontiguousarray(turn, np.float64).ravel()
     a_c = np.ascontiguousarray(at, np.float64).ravel()
     m_c = np.ascontiguousarray(m, np.float64).ravel()
     c_c = np.ascontiguousarray(centre, np.float64).ravel()
+    if sp_c.size < len(rg_c) * 3 or t_c.size < 9 or a_c.size < 3 or m_c.size < 9 or c_c.size < 3:
+        return False
     fast = rim.dtype == np.bool_ and rim.flags.c_contiguous
     r_c = rim.view(np.uint8) if fast else np.ascontiguousarray(rim, np.uint8)
     lib.rs_swept_rings(

@@ -256,7 +256,7 @@ void wbc_pass_motor(wbc_world_t *w, double step_s)
   const int              n = w->n < WBC_PASS_MAX ? w->n : WBC_PASS_MAX;
   double *restrict       motor = w->motor;
   const double *restrict ctrl = w->ctrl;
-  _Alignas(64) double    held[WBC_PASS_MAX], squared[WBC_PASS_MAX];
+  _Alignas(64) double    held[WBC_PASS_MAX] = {0.0}, squared[WBC_PASS_MAX] = {0.0};
 
   for (int i = 0; i < n; i++)
   {
@@ -273,7 +273,7 @@ void wbc_pass_motor(wbc_world_t *w, double step_s)
 void wbc_pass_metered(wbc_world_t *w, const double *speed, double step_s)
 {
   const int n = w->n < WBC_PASS_MAX ? w->n : WBC_PASS_MAX;
-  double    pos[WBC_PASS_MAX], neg[WBC_PASS_MAX];
+  double    pos[WBC_PASS_MAX] = {0.0}, neg[WBC_PASS_MAX] = {0.0};
   int       np_ = 0, nn = 0;
 
   for (int i = 0; i < n; i++)
@@ -330,7 +330,7 @@ double wbc_pass_drawn(const wbc_world_t *w, const double *tau, const double *spe
                       double switching_w)
 {
   const int n = w->n < WBC_PASS_MAX ? w->n : WBC_PASS_MAX;
-  double    pos[WBC_PASS_MAX], copper = 0.0, check = 0.0;
+  double    pos[WBC_PASS_MAX] = {0.0}, copper = 0.0, check = 0.0;
   int       driven_n = 0, on_n = 0;
 
   for (int i = 0; i < n; i++)

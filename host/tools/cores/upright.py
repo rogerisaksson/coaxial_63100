@@ -58,17 +58,22 @@ def uprighted(g, read):
                 stirs=stride.STIRS, gain_max=law.GAIN_MAX, mu=law_wbc.MU, arm_brake=law_wbc.ARM_BRAKE)
     u.out_ks[:] = [latent.KS.start + k for k in armed]
     u.rest_k[:] = [latent.K.start + k for k in armed]
-    fn, t, got = _typed(), read.kept[0], np.zeros(7)
+    fn, t, got, empty_tab = _typed(), read.kept[0], np.zeros(7), np.zeros((1, latent.TABLE))
     st, out, a, rest = g['st'], g['out'], g['a'], g['rest']
-    at, born, laid = ctypes.byref(u), ctypes.byref(t), tuple(wbc.address(x) for x in (st, out, a, rest, got))
+    at, born = ctypes.byref(u), ctypes.byref(t)
+    laid = tuple(wbc.address(x) for x in (st, out, a, rest, got, empty_tab))
 
     def upright(g_, s, told, ask, sw, w_hop):
         told_, tab = np.ascontiguousarray(told, dtype=np.float64), np.ascontiguousarray(g_['tab'], dtype=np.float64)
+        n_tab = len(tab)
+        if n_tab and (tab.ndim != 2 or tab.shape[1] != u.tab_cols):
+            raise ValueError('upright table must have shape (*, %d)' % u.tab_cols)
         loads, held = g_['loads'], g_['held']
-        fn(at, born, laid[0], laid[1], laid[2], laid[3], wbc.pointer(told_), wbc.address(tab), len(tab),
+        fn(at, born, laid[0], laid[1], laid[2], laid[3], wbc.pointer(told_),
+           wbc.pointer(tab) if n_tab else laid[5], n_tab,
            float(loads[0]), float(loads[1]), float(g_['fr'][modal.WEIGHT]), float(ask.get('reclined', 0.0)), sw, w_hop,
            float(held[0]), float(held[1]), float(g_.get('_w_back', 0.0)), laid[4])
         seat, hold, w_neck, w_base, w_hb, w_hb2, pelvic = got.tolist()
         return seat, hold, w_neck, w_base, w_hb, w_hb2, pelvic > 0.0
-    upright.kept = (u, read, st, out, a, rest, got)
+    upright.kept = (u, read, st, out, a, rest, got, empty_tab)
     return upright

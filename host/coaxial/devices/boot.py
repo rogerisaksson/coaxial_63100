@@ -204,7 +204,8 @@ class Boot(Device, BootControl, device=protocol.DEVICE_BOOT):
         # MINOR 19: the image RAM holds verified, and assign's flags; an
         # older node says nothing.
         image = (r.maybe('u32'), r.maybe('u32'))
-        return {'state': STATES[state], 'type': type_, 'unit': unit,
+        st_name = STATES[state] if 0 <= state < len(STATES) else ('unknown_%d' % state)
+        return {'state': st_name, 'type': type_, 'unit': unit,
                 'position': position, 'held': held, 'of': of, 'valid': valid,
                 'uid': uid, 'image': image, 'flags': r.maybe('u8')}
 
@@ -221,7 +222,9 @@ class Boot(Device, BootControl, device=protocol.DEVICE_BOOT):
         except errors.NoReplyError:
             return None                     # no node's uid begins so
         uid = r.take(UID_BYTES).hex()
-        return {'uid': uid, 'type': r.u8(), 'state': STATES[r.u8()], 'unit': r.u8()}
+        t_val, s_val, u_val = r.u8(), r.u8(), r.u8()
+        st_name = STATES[s_val] if 0 <= s_val < len(STATES) else ('unknown_%d' % s_val)
+        return {'uid': uid, 'type': t_val, 'state': st_name, 'unit': u_val}
 
     def assign(self, uid, unit, position, terminate=False):
         return self._ack(BootOp.ASSIGN, bytes.fromhex(uid)

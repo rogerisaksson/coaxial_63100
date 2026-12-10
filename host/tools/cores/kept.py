@@ -21,6 +21,7 @@ import functools
 import hashlib
 import os
 import pickle
+import struct
 import sys
 import threading
 import time
@@ -48,6 +49,7 @@ _HELD: dict = {}
 _READ: set = set()
 #: In-process content digests keyed by path -> ((size, mtime_ns), sha1_hex) so timestamp-only touches do not restamp.
 _DIGESTS: dict = {}
+_HELD_LOCK = threading.RLock()
 _STAMP_LOCK = threading.Lock()
 _SAVER_LOCK = threading.Lock()
 _SAVER: list = [None]
@@ -288,7 +290,8 @@ def keep_shape(at, key):
 def ready(part):
     """Whether `part` holds at least one kept program whose shared library is already loaded."""
     warm(part)
-    held_here = _HELD.get(_key(part), [])
+    with _HELD_LOCK:
+        held_here = list(_HELD.get(_key(part), ()))
     return bool(held_here) and all(len(entry) != 4 or entry[3]['done'].is_set() for entry in held_here)
 
 
@@ -303,11 +306,17 @@ def warm(part):
     behind the robot's laying: by its first pass they are in memory."""
     from tools.cores import held
     key, path = _key(part), _file(part)
-    if path is None or key in _READ or _HELD.get(key):
+    if path is None:
         return
-    _READ.add(key)
-    for prog, info, specs, source, matmul in _kept(path):
-        _HELD.setdefault(key, []).append((prog, info, specs, held.building(source, part.name, matmul, info['solves'])))
+    with _HELD_LOCK:
+        if key in _READ or _HELD.get(key):
+            return
+        _READ.add(key)
+    loaded = [(prog, info, specs, held.building(source, part.name, matmul, info['solves']))
+              for prog, info, specs, source, matmul in _kept(path)]
+    if loaded:
+        with _HELD_LOCK:
+            _HELD.setdefault(key, []).extend(loaded)
 
 
 def _persist(path, name, prog, info, specs, source, matmuls):
@@ -374,14 +383,15 @@ def store(part, prog, info, specs, lib, cfn, async_disk=False, source=None):
     place, as another process may write it too; a source kept already, not again. With `async_disk`, disk
     persistence and stamping run on a background thread so a paced loop never stalls."""
     from tools.cores import held
-    bucket = _HELD.setdefault(_key(part), [])
     entry = (prog, info, specs, lib, cfn)
-    for k, existing in enumerate(bucket):
-        if len(existing) == 5 and _same_entry(existing[0], existing[2], prog, specs):
-            bucket[k] = entry
-            break
-    else:
-        bucket.append(entry)
+    with _HELD_LOCK:
+        bucket = _HELD.setdefault(_key(part), [])
+        for k, existing in enumerate(bucket):
+            if len(existing) == 5 and _same_entry(existing[0], existing[2], prog, specs):
+                bucket[k] = entry
+                break
+        else:
+            bucket.append(entry)
     path = _file(part)
     if path is None:
         return
@@ -398,7 +408,9 @@ def taken(part, args, bound, waited=True):
     kind that `args` fit - its body's constants and equal-value guards rebound to `args`'s own objects, a kept one's
     library waited for where it still loads, or LOADING where not `waited` -; None where none fits."""
     warm(part)
-    held_here = _HELD.get(_key(part), [])
+    key = _key(part)
+    with _HELD_LOCK:
+        held_here = list(_HELD.get(key, ()))
     if not waited and any(len(entry) == 4 and not entry[3]['done'].is_set() for entry in held_here):
         return LOADING
     for k, entry in enumerate(held_here):
@@ -407,7 +419,11 @@ def taken(part, args, bound, waited=True):
             job['done'].wait()
             if 'why' in job:
                 continue
-            entry = held_here[k] = (prog, info, specs) + tuple(job['lib'])
+            entry = (prog, info, specs) + tuple(job['lib'])
+            with _HELD_LOCK:
+                bucket = _HELD.get(key)
+                if bucket is not None and k < len(bucket) and len(bucket[k]) == 4 and bucket[k][3] is job:
+                    bucket[k] = entry
         prog, info, specs, lib, cfn = entry
         if part.body is not None:
             b = args[part.body]
@@ -443,4 +459,6 @@ def same(a, b):
         return False
     if isinstance(a, (list, tuple)):
         return len(a) == len(b) and all(same(x, y) for x, y in zip(a, b))
-    return isinstance(a, (int, float, str, bool)) and a == b
+    if isinstance(a, float):
+        return struct.pack('=d', a) == struct.pack('=d', b)
+    return isinstance(a, (int, str, bool)) and a == b

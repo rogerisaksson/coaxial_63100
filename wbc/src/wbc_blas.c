@@ -442,14 +442,14 @@ int wbc_qr(const wbc_blas_t *l, wbc_view_t a, int m, int q, double *restrict Q, 
      dlarfg lays it, beta -sign(alpha) times the column's norm, tau (beta - alpha) / beta, the reflector the column
      times 1 / (alpha - beta) - each sum numpy's pairwise (npsum), so that its numpy twin (machine.stack.qp.householder)
      agrees to the bit; no LAPACK, whose Fortran auxiliaries part dgeqrf's bits between Windows and Linux */
-  double *restrict       af = work, *restrict t = af + m * q, *restrict tau = t + m;
   const double *restrict a_at = a.at;
 
   (void)l;
-  if (q > m || (int64_t)nwork < (int64_t)m * q + m + q)
+  if (m <= 0 || q < 0 || q > m || (int64_t)nwork < (int64_t)m * q + m + q)
   {
-    return 1;
+    return (m < 0 || q < 0 || q > m || (int64_t)nwork < (int64_t)m * q + m + q);
   }
+  double *restrict af = work, *restrict t = af + m * q, *restrict tau = t + m;
   for (int i = 0; i < m; i++)
   {
     for (int j = 0; j < q; j++)

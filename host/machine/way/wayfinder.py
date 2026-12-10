@@ -230,8 +230,8 @@ def poised(g, s, dt):
         return 0.0, 0.0, 0.0, 0.0, 0.0
     edge, latent, modal, se2, upper = _poise_mods()
     st_p = g.get('_way_poise')
-    if st_p is None:
-        st_p = g['_way_poise'] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    if st_p is None or len(st_p) < 6:
+        st_p = g['_way_poise'] = (list(st_p) + [0.0] * 6)[:6] if st_p else [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
     raw_slice = float(gauged(g, s))
     st_p[0] += min(1.0, dt / _SLICE_TAU_S) * (raw_slice - st_p[0])
     phase = er.get('phase')

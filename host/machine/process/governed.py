@@ -84,7 +84,10 @@ def govern_twist(g, gym, dt):
               if (abs(az) > still_wz and ae in gaits.TURN_GAITS and wz * az >= 0.0) else wz)
     target = ae if (abs(az) > still_wz and ae in gaits.TURN_GAITS and wz * az < 0.0) else se2.gait_for_twist(vx, vy, wz_box)
     if target is not None and target != ae:
-        by = {e[0]: e for e in gym}
+        cached = g.get('_gym_by')
+        if cached is None or cached[0] is not gym or cached[1] != len(gym):
+            cached = g['_gym_by'] = (gym, len(gym), {e[0]: e for e in gym})
+        by = cached[2]
         if target in by:
             gaits.heard_say(g, gym, by[target])
     if rise_ae is not None and g.get('active_entry') not in se2.STUNT_MODES and not cocoon.clear_of_rise(g):

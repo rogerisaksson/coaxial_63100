@@ -21,8 +21,9 @@ from machine.errors import MachineError
 
 #: This tree's host directory: where `python -m machine.*` finds its packages.
 HOST = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-#: No answer said before the first ask (`serve`).
+#: No answer said before the first ask (`serve`), and EOF reap grace (s).
 SILENT = object()
+_REAP_EOF_WAIT_S = 0.2
 
 
 class Aside:
@@ -69,7 +70,9 @@ class Aside:
         try:
             return pickle.load(self.out)
         except (EOFError, OSError, pickle.UnpicklingError) as e:
-            raise MachineError(self.ended()) from e
+            why = self.ended()
+            self._reap(wait=_REAP_EOF_WAIT_S, mark_closed=False)
+            raise MachineError(why) from e
 
     def heard(self, answers):
         """The process's answers onto the queue `answers` as they come, None once it has ended, by a thread of its own."""
@@ -87,10 +90,10 @@ class Aside:
             code = 'still running'
         return '%s ended, exit code %s' % (self.name, code)
 
-    def close(self, wait=1.0):
-        """The process ended: None sent, stdin closed, `wait` s to exit, then killed and reaped."""
+    def _reap(self, wait=1.0, mark_closed=True):
         with self._lock:
-            self._closed = True
+            if mark_closed:
+                self._closed = True
             process, into, out, listening = self.process, self.into, self.out, self._listening
             if process is None:
                 return
@@ -119,6 +122,10 @@ class Aside:
                 process.wait(timeout=2.0)
             except subprocess.TimeoutExpired:
                 pass
+
+    def close(self, wait=1.0):
+        """The process ended: None sent, stdin closed, `wait` s to exit, then killed and reaped."""
+        self._reap(wait=wait, mark_closed=True)
 
 
 def _heard(out, answers):

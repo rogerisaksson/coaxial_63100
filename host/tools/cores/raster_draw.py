@@ -105,19 +105,26 @@ def ascii3d_raster(model, matrix, distance, scale, cx, cy, cols, top, bottom, la
     if lib is None:
         return None
     pos_c, idx_c, nrm_c = _model_arrays(model)
-    n_verts, n_tris = len(pos_c) // 3, len(idx_c) // 3
+    if cols <= 0 or bottom <= top:
+        return np.empty(0, dtype=np.float64), np.empty(0, dtype=np.float64), (
+            np.empty(0, dtype=np.int32) if who is not None else None)
+    n_verts, n_tris = pos_c.size // 3, min(idx_c.size // 3, nrm_c.size // 3)
     v_hit = getattr(_draw_tls, 'a3_v', None)
     if v_hit is None or v_hit[0] < n_verts:
         v_hit = (n_verts, tuple(np.empty(max(1, n_verts), dtype=np.float64) for _ in range(6)))
         _draw_tls.a3_v = v_hit
     v_sc = v_hit[1]
-    deep = max(0, (bottom - top) * cols)
+    deep = (bottom - top) * cols
     depth = np.empty(deep, dtype=np.float64)
     value = np.empty(deep, dtype=np.float64)
     need_who = who is not None or tints is not None
     who_c = np.empty(deep, dtype=np.int32) if need_who else None
     tints_c = _tints_array(tints) if need_who and tints is not None else None
+    if tints_c is not None and tints_c.size < n_tris:
+        tints_c = None
     m9 = np.ascontiguousarray(matrix, dtype=np.float64).ravel()
+    if m9.size < 9:
+        return None
     cam8 = np.array([distance, scale, cx, cy, lamp[0], lamp[1], lamp[2], 0.0], dtype=np.float64)
     lib.rs_ascii3d_raster(
         n_verts, pos_c.ctypes.data, n_tris, idx_c.ctypes.data, nrm_c.ctypes.data,
@@ -153,11 +160,17 @@ def ascii3d_resolve(depth, value, width, height, cols, cell_rows, supersample, r
                     ink=None, who=None, ink_colour=None, shades=None, wire=False):
     """Run `ascii3d.resolve` in C, returning formatted multi-line text or `None`."""
     lib = _lib()
-    if lib is None or height <= 0 or width <= 0:
+    if (lib is None or height <= 0 or width <= 0 or cols <= 0 or cell_rows <= 0
+            or supersample <= 0 or not ramp or width * supersample > cols):
         return None
     depth_c = np.ascontiguousarray(depth, dtype=np.float64)
     value_c = np.ascontiguousarray(value, dtype=np.float64)
+    need_px = height * cell_rows * cols
+    if depth_c.size < need_px or value_c.size < need_px:
+        return None
     who_c = None if who is None else np.ascontiguousarray(who, dtype=np.int32)
+    if who_c is not None and who_c.size < need_px:
+        return None
     ncells = width * height
     r_key = (ncells, height)
     r_hit = getattr(_draw_tls, 'a3_r', None)
@@ -320,7 +333,7 @@ def dial_arrays(width: int, height: int, aspect: float):
 def dial_frame(a, geom, span, needle, lit, glow, width: int, height: int):
     """Run `dial._raster_full` 16x L2 Braille resolve in C, or return `None`."""
     lib = _lib()
-    if lib is None:
+    if lib is None or width <= 0 or height <= 0:
         return None
     n_samples, n_dots, ncells = len(a['dot']), len(a['cell']), width * height
     key = (n_dots, height, width)
@@ -341,11 +354,13 @@ def dial_frame(a, geom, span, needle, lit, glow, width: int, height: int):
     seg_lut = None
     if geom.subs:
         flat = []
-        for which in range(len(geom.subs)):
+        for which in range(max(2, len(geom.subs))):
             on = lit[which] if which < len(lit) else None
             flat += [on[k] if on and k < len(on) else 6 for k in range(24)]
         seg_lut = np.array(flat, dtype=np.int64)
     glow_c = None if glow is None else np.ascontiguousarray(glow, dtype=np.float64)
+    if glow_c is not None and glow_c.size < 720:
+        return None
     nc, ns_v = (needle[0], needle[1]) if needle is not None else (0.0, 0.0)
     lib.rs_dial_frame(
         n_samples, n_dots, ncells,
@@ -384,17 +399,22 @@ def thermal_braille_rows(dot_temps, fmask, rim_cov, in_cov, labels, noise):
         return None
     high, wide = dot_temps.shape
     down, cells = high // 2, wide // 2
+    rows_n = down // 2
+    if rows_n <= 0 or cells <= 0:
+        return []
     temps_c = np.ascontiguousarray(dot_temps, dtype=np.float64)
     fmask_c = np.ascontiguousarray(fmask, dtype=np.uint8)
     rim_c = np.ascontiguousarray(rim_cov, dtype=np.uint8)
     in_c = np.ascontiguousarray(in_cov, dtype=np.uint8)
+    if (fmask_c.size < down * 2 * cells * 2
+            or rim_c.size < rows_n * cells * 8 or in_c.size < rows_n * cells * 8):
+        return None
     c_const = _THERMAL_CONST[0]
     if c_const is None or c_const[0] is not noise:
         stops_c = np.array([s[0] for s in ansi.THERMAL_STOPS], dtype=np.float64)
         stops_rgb = np.array([ch for _t, rgb in ansi.THERMAL_STOPS for ch in rgb], dtype=np.int32)
         noise_c = np.asarray(noise, dtype=np.uint16, order='C')
         c_const = _THERMAL_CONST[0] = (noise, stops_c, stops_rgb, noise_c)
-    rows_n = down // 2
     out_codes = np.empty(rows_n * cells, dtype=np.int32)
     out_rgb = np.empty(rows_n * cells, dtype=np.int32)
     lib.rs_thermal_braille(

@@ -31,6 +31,11 @@ static int read3(PyObject *o, double out[3])
 
 static double dict_f64(PyObject *d, PyObject *k, double def, int *ok)
 {
+  if (!*ok || PyErr_Occurred())
+  {
+    *ok = 0;
+    return def;
+  }
   PyObject *v = PyDict_GetItemWithError(d, k);
   if (v == NULL)
   {
@@ -77,12 +82,19 @@ PyObject *quick_twist_step(PyObject *self, PyObject *const *args, Py_ssize_t n)
     const npy_intp cap = (i == 11) ? nfr : nw;
     idx_bad |= (idx[i] < 0 || cap < need || idx[i] > cap - need);
   }
+  if (idx_bad || PyErr_Occurred())
+  {
+    PyErr_Clear();
+    Py_RETURN_FALSE;
+  }
   PyObject *est = PyDict_GetItemWithError(g, quick_lk[LK_EST]);
-  PyObject *vel_o = (est != NULL && PyDict_Check(est)) ? PyDict_GetItemWithError(est, quick_lk[LK_VEL]) : NULL;
-  PyObject *held_o = PyDict_GetItemWithError(g, quick_lk[LK_HELD]);
-  PyObject *prior_o = PyDict_GetItemWithError(g, quick_lk[LK_GRIP_PRIOR]);
+  PyObject *vel_o = (!PyErr_Occurred() && est != NULL && PyDict_Check(est))
+                        ? PyDict_GetItemWithError(est, quick_lk[LK_VEL])
+                        : NULL;
+  PyObject *held_o = !PyErr_Occurred() ? PyDict_GetItemWithError(g, quick_lk[LK_HELD]) : NULL;
+  PyObject *prior_o = !PyErr_Occurred() ? PyDict_GetItemWithError(g, quick_lk[LK_GRIP_PRIOR]) : NULL;
   const double *vel = quick_cf64(vel_o, 3), *held = quick_cf64(held_o, 2), *prior = quick_cf64(prior_o, 2);
-  if (idx_bad || PyErr_Occurred() || vel == NULL || held == NULL || prior == NULL)
+  if (PyErr_Occurred() || vel == NULL || held == NULL || prior == NULL)
   {
     PyErr_Clear();
     Py_RETURN_FALSE;
@@ -103,11 +115,14 @@ PyObject *quick_twist_step(PyObject *self, PyObject *const *args, Py_ssize_t n)
   w[idx[0]] = dict_f64(g, quick_lk[LK_HEADING], 0.0, &ok);
   w[idx[1]] = dict_f64(g, quick_lk[LK_TARGET_HEADING], 0.0, &ok);
   w[idx[2]] = dict_f64(g, quick_lk[LK_HAS_HEADING], 0.0, &ok);
-  if (!read3(PyDict_GetItemWithError(g, quick_lk[LK_TWIST]), w + idx[3])
-      || !read3(PyDict_GetItemWithError(g, quick_lk[LK_TWIST_ACTUAL]), w + idx[4]))
+  if (!read3(!PyErr_Occurred() ? PyDict_GetItemWithError(g, quick_lk[LK_TWIST]) : NULL, w + idx[3])
+      || !read3(!PyErr_Occurred() ? PyDict_GetItemWithError(g, quick_lk[LK_TWIST_ACTUAL]) : NULL, w + idx[4]))
     ok = 0;
-  PyObject *ta = PyDict_GetItemWithError(g, quick_lk[LK_TWIST_ACTIVE]);
-  w[idx[5]] = (ta != NULL && PyObject_IsTrue(ta)) ? 1.0 : 0.0;
+  PyObject *ta = !PyErr_Occurred() ? PyDict_GetItemWithError(g, quick_lk[LK_TWIST_ACTIVE]) : NULL;
+  const int ta_b = (ta != NULL) ? PyObject_IsTrue(ta) : 0;
+  if (ta_b < 0)
+    ok = 0;
+  w[idx[5]] = (ta_b > 0) ? 1.0 : 0.0;
   w[idx[6]] = dict_f64(g, quick_lk[LK_TWIST_STOP], 0.0, &ok);
   w[idx[7]] = dict_f64(g, quick_lk[LK_T], 0.0, &ok);
   if (!ok || PyErr_Occurred())
@@ -150,23 +165,34 @@ PyObject *quick_touch_step(PyObject *self, PyObject *const *args, Py_ssize_t n)
   void            *at = PyLong_AsVoidPtr(args[1]), *tp = PyLong_AsVoidPtr(args[2]);
   PyObject        *g = args[3];
   const double     dt = PyFloat_AsDouble(args[4]);
+  if (PyErr_Occurred() || fn == NULL || at == NULL || tp == NULL)
+  {
+    PyErr_Clear();
+    Py_RETURN_FALSE;
+  }
   PyObject        *est = PyDict_GetItemWithError(g, quick_lk[LK_EST]);
-  PyObject        *vel_o = (est != NULL && PyDict_Check(est)) ? PyDict_GetItemWithError(est, quick_lk[LK_VEL]) : NULL;
+  PyObject        *vel_o = (!PyErr_Occurred() && est != NULL && PyDict_Check(est))
+                               ? PyDict_GetItemWithError(est, quick_lk[LK_VEL])
+                               : NULL;
   const double    *vel = quick_cf64(vel_o, 3);
-  if (PyErr_Occurred() || fn == NULL || at == NULL || tp == NULL || vel == NULL)
+  if (PyErr_Occurred() || vel == NULL)
   {
     PyErr_Clear();
     Py_RETURN_FALSE;
   }
   PyObject *ask_o = PyDict_GetItemWithError(g, quick_lk[LK_GOVERNED]);
-  if (ask_o == NULL)
+  if (ask_o == NULL && !PyErr_Occurred())
     ask_o = PyDict_GetItemWithError(g, quick_lk[LK_ASKED]);
   double asked[3], twist[3];
   int    ok = 1;
-  if (!read3(ask_o, asked) || !read3(PyDict_GetItemWithError(g, quick_lk[LK_TWIST]), twist))
+  if (PyErr_Occurred() || !read3(ask_o, asked)
+      || !read3(!PyErr_Occurred() ? PyDict_GetItemWithError(g, quick_lk[LK_TWIST]) : NULL, twist))
     ok = 0;
-  PyObject    *ta = PyDict_GetItemWithError(g, quick_lk[LK_TWIST_ACTIVE]);
-  const double tw_on = (ta != NULL && PyObject_IsTrue(ta)) ? 1.0 : 0.0;
+  PyObject    *ta = !PyErr_Occurred() ? PyDict_GetItemWithError(g, quick_lk[LK_TWIST_ACTIVE]) : NULL;
+  const int    ta_b = (ta != NULL) ? PyObject_IsTrue(ta) : 0;
+  if (ta_b < 0)
+    ok = 0;
+  const double tw_on = (ta_b > 0) ? 1.0 : 0.0;
   const double heading = dict_f64(g, quick_lk[LK_HEADING], 0.0, &ok);
   if (!ok || PyErr_Occurred())
   {
@@ -206,11 +232,15 @@ PyObject *quick_waits_backs(PyObject *self, PyObject *const *args, Py_ssize_t n)
   const Py_ssize_t max_rows = PyLong_AsSsize_t(args[9]);
   PyObject        *g = args[10];
   const double     dt = PyFloat_AsDouble(args[11]);
+  if (PyErr_Occurred() || fn == NULL || k == NULL || wp == NULL
+      || a0 == NULL || a1 == NULL || a2 == NULL || a3 == NULL || a4 == NULL)
+  {
+    PyErr_Clear();
+    return Py_NewRef(args[12]);
+  }
   PyObject        *tab_o = PyDict_GetItemWithError(g, quick_lk[LK_TAB]);
   double          *tab = quick_wf64(tab_o, 0);
-  if (PyErr_Occurred() || fn == NULL || k == NULL || wp == NULL
-      || a0 == NULL || a1 == NULL || a2 == NULL || a3 == NULL || a4 == NULL
-      || tab == NULL || PyArray_NDIM((PyArrayObject *)tab_o) != 2)
+  if (PyErr_Occurred() || tab == NULL || PyArray_NDIM((PyArrayObject *)tab_o) != 2)
   {
     PyErr_Clear();
     return Py_NewRef(args[12]);

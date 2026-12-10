@@ -2,6 +2,7 @@
 import collections
 import functools
 import math
+import threading
 
 from coaxial.graphics.callouts import FRAME_CORNERS, FRAME_INK, packed
 from coaxial.graphics.raster import BRAILLE, BRAILLE_BITS, DOTS_X, DOTS_Y
@@ -33,6 +34,7 @@ RADAR_P7_MAX_S = 3.8
 RADAR_P7_INKS = ((22, 54, 38), (44, 102, 56), (78, 158, 72), (124, 212, 92))
 _RADAR_TRAIL = collections.deque(maxlen=48)
 _RADAR_PREV: list[tuple[float, float, float] | None] = [None]
+_RADAR_LOCK = threading.Lock()
 _RING_STEPS = 32
 _RING_PTS = tuple((math.cos(k * math.tau / _RING_STEPS), math.sin(k * math.tau / _RING_STEPS))
                   for k in range(_RING_STEPS))
@@ -205,31 +207,35 @@ def _pylon_dirs(field) -> dict:
 
 def reset_radar_trail():
     """Clear accumulated P7 long-persistence radar breadcrumbs across mode cuts or resets."""
-    _RADAR_TRAIL.clear()
-    _RADAR_PREV[0] = None
+    with _RADAR_LOCK:
+        _RADAR_TRAIL.clear()
+        _RADAR_PREV[0] = None
 
 
 def _record_radar_trail(ax: float, az: float, clk: float):
     """Append craft `(x, z, clock)` sample to P7 trail; auto-clear on time rewind or scene jump."""
-    prev = _RADAR_PREV[0]
-    if prev is not None:
-        px, pz, pt = prev
-        if clk < pt - 0.05 or math.hypot(ax - px, az - pz) > 18.0:
-            _RADAR_TRAIL.clear()
-        elif clk - pt < 0.06 and math.hypot(ax - px, az - pz) < 0.35:
-            return
-    _RADAR_TRAIL.append((ax, az, clk))
-    _RADAR_PREV[0] = (ax, az, clk)
+    with _RADAR_LOCK:
+        prev = _RADAR_PREV[0]
+        if prev is not None:
+            px, pz, pt = prev
+            if clk < pt - 0.05 or math.hypot(ax - px, az - pz) > 18.0:
+                _RADAR_TRAIL.clear()
+            elif clk - pt < 0.06 and math.hypot(ax - px, az - pz) < 0.35:
+                return
+        _RADAR_TRAIL.append((ax, az, clk))
+        _RADAR_PREV[0] = (ax, az, clk)
 
 
 def _paint_p7_trail(bits, inks, prio, ax: float, az: float, fx: float, fz: float,
                     rx: float, rz: float, range_m: float, cx: float, cy: float,
                     lim_x: float, lim_y: float, clk: float):
     """Stamp C11-projected P7 yellow-green phosphor flight trail into radar cells."""
-    if len(_RADAR_TRAIL) < 2:
+    with _RADAR_LOCK:
+        trail_snap = tuple(_RADAR_TRAIL)
+    if len(trail_snap) < 2:
         return
     pts_x, pts_z, ages = [], [], []
-    for tx, tz, tt in _RADAR_TRAIL:
+    for tx, tz, tt in trail_snap:
         age = clk - tt
         if 0.02 <= age < RADAR_P7_MAX_S:
             pts_x.append(tx)

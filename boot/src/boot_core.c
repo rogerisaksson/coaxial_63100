@@ -286,9 +286,14 @@ static boot_answer_t h_boot_hold(rd_t *in, wr_t *out)
 static boot_answer_t h_boot_who(rd_t *in, wr_t *out)
 {
   const uint8_t bits = rd_u8(in);
+
+  if (!rd_ok(in) || (bits > BOOT_UID_BITS))
+  {
+    return BOOT_SILENT;
+  }
   const uint8_t *prefix = rd_bytes(in, (uint16_t)((bits + BITS_PER_BYTE - 1U) / BITS_PER_BYTE));
 
-  if ((prefix == NULL) || !prefix_fits(bits, prefix))
+  if (!rd_ok(in) || ((bits > 0U) && (prefix == NULL)) || !prefix_fits(bits, prefix))
   {
     return BOOT_SILENT;
   }
@@ -430,6 +435,13 @@ static boot_answer_t h_boot_chunk(rd_t *in, wr_t *out)
   {
     return BOOT_SILENT;
   }
+  const uint32_t at = (uint32_t)index * BOOT_CHUNK_BYTES;
+  const uint32_t expected = ((s.size - at) < BOOT_CHUNK_BYTES) ? (s.size - at) : BOOT_CHUNK_BYTES;
+
+  if ((uint32_t)len < expected)
+  {
+    return BOOT_SILENT;
+  }
   if (bit(index))
   {
     return BOOT_SILENT;             /* a repeat; flash is not written twice */
@@ -529,6 +541,12 @@ static bool program_record(void)
 static boot_answer_t h_boot_seal(rd_t *in, wr_t *out)
 {
   const uint8_t flags = (rd_left(in) > 0U) ? rd_u8(in) : 0U;
+
+  if (!rd_ok(in) || (rd_left(in) > 0U))
+  {
+    took(out, "seal takes at most one flags byte");
+    return BOOT_REPLY;
+  }
 
   if (!s.verified)
   {

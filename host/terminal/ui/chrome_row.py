@@ -47,7 +47,7 @@ def _bg_of(segs, n: int):
     return bg
 
 
-@functools.lru_cache(maxsize=4096)
+@functools.lru_cache(maxsize=256)
 def _seg_cells(text):
     """`(width, clusters_or_None)`: `None` when every char in `text` is a single terminal cell."""
     if not text or text.isascii() or HAS_WIDE(text) is None or hud_locale.is_single_cell(text):

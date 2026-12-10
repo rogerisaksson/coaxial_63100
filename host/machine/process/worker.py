@@ -113,7 +113,10 @@ def laid(s):
 
 def _on_record(s, command):
     from machine.process import watch
-    watch.recorded(s, command['record'])
+    try:
+        watch.recorded(s, command['record'])
+    except (MachineError, OSError, ValueError) as error:
+        s['refused'] = str(error)
 
 
 def _on_restart(s):
@@ -123,7 +126,11 @@ def _on_restart(s):
 
 def _on_link(s, command):
     from machine.process import tap
-    hook, link = tap.attached(command['link'])
+    try:
+        hook, link = tap.attached(command['link'])
+    except (MachineError, OSError, ValueError) as error:
+        s['refused'] = str(error)
+        return
     s['each'].append(hook)
     s['links'].append(link)
 
