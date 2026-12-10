@@ -174,12 +174,15 @@ def gimbal_chrome(gate, dist_m, clock=None, fov_deg: float = 84.0) -> tuple:
 
 
 def craft_inset(frame, aim, yaw_deg, pitch_deg, gate, line_, width, height, field, clock,
-                held, carried_fn, radar_fn, corner_fn):
-    """Assemble docked gimbal, tactical gate radar, H-toggled pitch ladder, and REC badge."""
-    from coaxial.graphics import shapes
+                held, carried_fn, radar_fn, corner_fn, rotors=None, labels=(),
+                i_max: float = 60.0, i_wep: float = 90.0):
+    """Assemble docked gimbal, Tektronix FOC scope, tactical gate radar, pitch ladder, and REC badge."""
+    from coaxial.graphics import foc_panel, shapes
     out = {}
     if held.get('carried'):
         out.update(carried_fn(frame, aim, gate, line_, width, height, field, clock=clock))
+    if held.get('foc', True) and rotors:
+        out.update(foc_panel.docked(rotors, labels, width, height, i_max=i_max, clock=clock, taken=out, i_wep=i_wep))
     if held.get('radar', True):
         out.update(radar_fn(frame['at'], yaw_deg, width, height, gate, field, clock, taken=out))
     if held.get('horizon', True):

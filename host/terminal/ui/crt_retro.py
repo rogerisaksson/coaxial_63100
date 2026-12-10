@@ -23,11 +23,11 @@ CORNER_CY, CORNER_RD = (42, 198, 214), (222, 68, 62)
 
 #: Compact 8x3 Braille XY oscilloscope dimensions (16x12 dots) and cached Tektronix Styles.
 SCOPE_W, SCOPE_H = 8, 3
-_SCOPE_RING = tuple((math.cos(k * math.tau / 20.0), math.sin(k * math.tau / 20.0)) for k in range(20))
-_SC_RING = Style(color=Color.from_rgb(28, 68, 74))
-_SC_AXIS = Style(color=Color.from_rgb(20, 48, 54))
-_SC_VEC = Style(color=Color.from_rgb(64, 214, 208))
-_SC_TIP = Style(color=Color.from_rgb(226, 255, 250))
+_SCOPE_RING = tuple((math.cos(k * math.tau / 28.0), math.sin(k * math.tau / 28.0)) for k in range(28))
+_SC_RING = Style(color=Color.from_rgb(44, 138, 110))
+_SC_AXIS = Style(color=Color.from_rgb(28, 92, 74))
+_SC_VEC = Style(color=Color.from_rgb(68, 248, 168))
+_SC_TIP = Style(color=Color.from_rgb(226, 255, 242))
 _SC_WARN = Style(color=Color.from_rgb(255, 188, 62))
 _SC_CRIT = Style(color=Color.from_rgb(255, 76, 64))
 _SC_DIM = Style(color=Color.from_ansi(66))
@@ -291,7 +291,7 @@ def foc_scope(rotors, i_max: float = 120.0) -> list:
         ca, sa = math.cos(ang), math.sin(ang)
         tip_sty = _SC_CRIT if amps > i_max else (_SC_WARN if amps > 0.78 * i_max else _SC_TIP)
         vec_sty = _SC_WARN if amps > 0.85 * i_max else _SC_VEC
-        for step in (0.35, 0.68):
+        for step in (0.25, 0.50, 0.75):
             _scope_put(bits, inks, prio, cx + rx * mag * step * ca, cy - ry * mag * step * sa, vec_sty, 2)
         _scope_put(bits, inks, prio, cx + rx * mag * ca, cy - ry * mag * sa, tip_sty, 4)
     _scope_put(bits, inks, prio, cx, cy, _SC_TIP, 3)
@@ -376,17 +376,14 @@ def bus_icon(volts: float, low: float) -> str:
 
 
 def rotor_tail_rows(rotors, i_max: float = 120.0) -> list:
-    """Heatsink/fan telemetry row plus compact 3-line Tektronix FOC vector scope for aircraft HUD."""
+    """Heatsink/fan telemetry row for aircraft `ROTORS` box (keeps all 5 HUD panels uncut at 44 rows)."""
     from rich.text import Text
     sinks = [r.get('cooling') or {} for r in rotors]
     sink_c = max((float(s.get('sink_c', 25.0)) for s in sinks), default=25.0)
     fan_pct = 100.0 * max((float(s.get('fan_duty', 0.0)) for s in sinks), default=0.0)
     fan_rpm = max((float(s.get('fan_rpm', 0.0)) for s in sinks), default=0.0)
-    rows = [('SINK', Text('%4.1f C  fan %3.0f%%  %4.0f rpm' % (sink_c, fan_pct, fan_rpm),
+    return [('SINK', Text('%4.1f C  fan %3.0f%%  %4.0f rpm' % (sink_c, fan_pct, fan_rpm),
                           style='alarm' if fan_pct >= 80.0 else 'value'))]
-    for idx_sc, sc_line in enumerate(foc_scope(rotors, i_max)):
-        rows.append(('FOC' if idx_sc == 0 else '', sc_line))
-    return rows
 
 
 def header_strip(now=None):

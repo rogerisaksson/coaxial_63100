@@ -40,7 +40,7 @@ from terminal.ui.screen import PORT, ENTER_KEYS, paced
 from machine.rig import hud_locale
 from terminal.ui.chrome import KANA, Chrome, hud_pack
 from terminal.ui.stage import band_of, curtain, live, mode_of, modes, stage
-from terminal.ui.taskbar import RAIL, bar_of, footer, help_panel, rail
+from terminal.ui.taskbar import RAIL, bar_of, footer, help_panel, hint_tab, rail
 
 _screen.CHATTER = False     # the boot bar replaced the scroll
 
@@ -218,7 +218,8 @@ def roster(picked):
     sweep_u = (now % chrome_row.MENU_SWEEP_S) / chrome_row.MENU_SWEEP_S
     scan_row = (sweep_u / 0.72) * (len(LISTED) + 3.0) - 1.0 if sweep_u < 0.72 else -10.0
     for i, (key, name, what) in enumerate(LISTED):
-        kana = hud_locale.pad_cells(pages[name][0], 12) if name in pages else ' ' * 12
+        kana_raw = pages[name][0] if name in pages else ''
+        kana = hud_locale.pad_cells(kana_raw, 12)
         busy = _compiling(i, now)
         beam_d = scan_row - i
         if busy is not None:
@@ -228,13 +229,8 @@ def roster(picked):
                                 (name.ljust(wide), 'greyed'), (kana, 'greyed'), ('  COMPILING ' + busy, 'label'))
         elif i == picked:
             led_g, led_s = _engine_led(i, True)
-            desc = what.upper()
-            age = max(0.0, now - _PICK_STATE['t'])
-            shown = min(len(desc), max(4, int(age * TELETYPE_CPS)))
-            tail = desc[:shown] + ('_' if shown < len(desc) else '')
-            row = Text.assemble((bar_glyph, 'menu.pick.name'), (led_g, led_s), (' ', 'menu.pick'),
-                                (key, 'menu.pick'), ('  ', 'menu.pick'), (name.ljust(wide), 'menu.pick'),
-                                (kana, 'menu.pick.name'), ('  ' + tail + ' ', 'menu.pick.dim'))
+            row = chrome_row.teletype_pick(bar_glyph, led_g, led_s, key, name, wide,
+                                           kana_raw, 12, what.upper(), max(0.0, now - _PICK_STATE['t']), now)
         else:
             led_g, led_s = _engine_led(i, False)
             row = Text()
@@ -323,9 +319,10 @@ def compose(port, picked, view, size=None, who=None, rate=''):
                name='list'),
         Layout(column if shown else rail(), name='board', size=wide if shown else RAIL))
 
-    keys, help = bar_of(bindings.shown(FRONT, {'who': who}), time.monotonic())
+    now_f = time.monotonic()
+    keys, help = bar_of(bindings.shown(FRONT, {'who': who}), now_f)
     panel, rows = help_panel(*help, width=size.width if size else 150) if help else (None, 0)
-    bar = footer(keys)
+    bar = footer(keys, now=now_f)
     chromed = Group(panel, bar) if panel is not None else bar
     whole = Layout()
     whole.split_column(
@@ -491,6 +488,7 @@ def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None):
                 if on_warmed is not None:
                     on_warmed()
                 last = view['opened'] = time.monotonic()
+            hint_tab(last)
             while True:
                 frame += 1
                 now = time.monotonic()
@@ -502,10 +500,10 @@ def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None):
                 if args.frames and frame >= args.frames:
                     return 0
 
-                # Frame to frame, like run_view: the turntable's 0.08 s is the
-                # period, not a pause after a draw that already took most of it.
+                # Crisp 22 Hz cadence during the brief 4-column teletype decode, calm 12.5 Hz when settled.
+                period = 0.045 if (now - _PICK_STATE['t']) < chrome_row.DECODE_WINDOW_S else 0.08
                 leave, moved, typed = paced(
-                    keys, max(0.0, 0.08 - (time.monotonic() - now)))
+                    keys, max(0.0, period - (time.monotonic() - now)))
                 leave = leave or bindings.act_on(FRONT, typed, nav)[0]
                 if leave:
                     return loader.answer(leave)

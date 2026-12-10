@@ -144,6 +144,7 @@
  "test_views_prompt.py": 14.9,
  "test_views_quad.py": 682.2,
  "test_views_quad_flight.py": 107.2,
+ "test_views_retro.py": 18.0,
  "test_views_ribbed.py": 92.7,
  "test_views_rotor.py": 41.5,
  "test_views_seat.py": 12.0,

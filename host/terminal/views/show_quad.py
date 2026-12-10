@@ -31,7 +31,7 @@ import functools
 import math
 import sys
 
-from coaxial.graphics import avionics, avionics_retro, engine, inset, onboard, quadcopter
+from coaxial.graphics import avionics, avionics_retro, engine, foc_panel, inset, onboard, quadcopter
 from machine.aircraft import airfield, gimbal, grounds, pull, quad
 from terminal.loader import answer
 from terminal.ui import chrome, recorder
@@ -248,7 +248,7 @@ def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, loo
     playback, trace = Playback.steady(flying.blend), collections.deque()
     asked = collections.deque(maxlen=ASKED_STATES)
     held = {'epoch': None, 'shown': None, 'arrows': True, 'line': True, 'carried': True,
-            'radar': True, 'horizon': True, 'see': 0}
+            'foc': True, 'radar': True, 'horizon': True, 'see': 0}
     camera = {'reach': near_m, 'yaw': base_yaw, 'pitch': SIDE_PITCH, 't': None, 'zoom': 1.0}
 
     def zoomed(k):
@@ -286,6 +286,7 @@ def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, loo
             camera.update(reach=near_m, yaw=base_yaw, pitch=SIDE_PITCH, t=None)
             chrome._TRAIL.clear()
             onboard.reset_blur()
+            foc_panel.reset_wave()
         frame, rotors, flight = now['frame'], now['rotors'], now['flight']
         dt = 0.0 if camera['t'] is None else now['t'] - camera['t']
         camera['t'] = now['t']
@@ -308,7 +309,8 @@ def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, loo
             line_=line_, see=quadcopter.LAYERS[held['see']],
             inset=avionics_retro.craft_inset(
                 frame, now['aim'], camera['yaw'], camera['pitch'], gate, line_, width, height, field,
-                now['t'], held, carried, avionics.gate_radar, recorder.corner),
+                now['t'], held, carried, avionics.gate_radar, recorder.corner,
+                rotors=rotors, labels=labels, i_max=pull.I_MAX, i_wep=pull.I_WEP),
             wind=(flight.get('air') or {}).get('wind'), clock=now['t'])
         asked.append((now, camera['yaw']))
         if lines is None:
@@ -321,6 +323,7 @@ def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, loo
             held['shown_cut'] = cut
             chrome._TRAIL.clear()
             onboard.reset_blur()
+            foc_panel.reset_wave()
         chrome.phosphor.track_flight(
             held, shown['flight'], rotors=shown['rotors'],
             over=any(r['amps'] > pull.I_MAX for r in shown['rotors']))

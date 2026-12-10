@@ -177,9 +177,122 @@ def test_foc_scope_balance_scope_tape_deck_and_semiotics(report):
                  f'lbl={(lbl0, lbl1)} icons={icons!r}')
 
 
+def test_menu_tab_hint_blink_and_all_column_decode(report):
+    """Main menu blinks the collapsed TAB side-panel button 4 times and decodes all 4 columns on pick."""
+    from rich.cells import cell_len
+    from rich.console import Console
+    from terminal.ui import bindings, chrome_row, stage, taskbar
+
+    was_col = bindings.UX['column']
+    was_flash = bindings.UX['flash']
+    try:
+        bindings.UX['column'] = False
+        bindings.UX['flash'] = ('', -10.0)
+        t0 = 200.0
+        taskbar.hint_tab(t0)
+        before = taskbar.tab_hint_lit(t0 + 0.1)
+        lit0 = taskbar.tab_hint_lit(t0 + taskbar.HINT_DELAY_S + 0.10)
+        off0 = taskbar.tab_hint_lit(t0 + taskbar.HINT_DELAY_S + 0.50)
+        lit3 = taskbar.tab_hint_lit(t0 + taskbar.HINT_DELAY_S + 3 * taskbar.HINT_PERIOD_S + 0.10)
+        done = taskbar.tab_hint_lit(t0 + taskbar.HINT_DELAY_S + 4 * taskbar.HINT_PERIOD_S + 0.10)
+        con = Console(file=io.StringIO(), force_terminal=True, width=90, height=24,
+                      color_system='truecolor', legacy_windows=False, theme=stage.THEME)
+        taskbar.hint_tab(t0)
+        t_lit = t0 + taskbar.HINT_DELAY_S + 0.10
+        rail_lit = taskbar.rail().row_specs(con, 16, now=t_lit)
+        lit_sty = con.get_style('keys.lit')
+        rail_glows = any(seg.style == lit_sty for segs, _tx, _bg in rail_lit for seg in segs)
+        ftr_lit = taskbar.footer(bindings.BARE['bar'], width=90, now=t_lit)
+        ftr_key = getattr(ftr_lit, '_fast_key', ('', 0, ''))[2]
+        bindings.UX['column'] = True
+        stopped = not taskbar.tab_hint_lit(t_lit)
+        report.check('TAB hint blinks 4 times on both rail tab and footer, then stops or yields when column opens',
+                     not before and lit0 and not off0 and lit3 and not done
+                     and rail_glows and ftr_key == 'TAB' and stopped,
+                     f'seq={(before, lit0, off0, lit3, done)} rail={rail_glows} ftr={ftr_key!r} stop={stopped}')
+    finally:
+        bindings.UX['column'] = was_col
+        bindings.UX['flash'] = was_flash
+        taskbar._HINT['at'] = -10.0
+
+    # 4-column teletype decode keeps fixed column widths during animation and settles cleanly.
+    r_mid = chrome_row.teletype_pick('\u2847 ', '\u25cf', 'menu.pick.name', 'D', 'QUAD ACRO FLYING', 20,
+                                     '\u30af\u30a2\u30c3\u30c9 \u30a2\u30af\u30ed', 12,
+                                     'FOUR ROTORS, FULL TILT', 0.09, 10.09)
+    r_end = chrome_row.teletype_pick('\u2847 ', '\u25cf', 'menu.pick.name', 'D', 'QUAD ACRO FLYING', 20,
+                                     '\u30af\u30a2\u30c3\u30c9 \u30a2\u30af\u30ed', 12,
+                                     'FOUR ROTORS, FULL TILT', 0.60, 10.60)
+    # Fixed column offsets before desc must match identically while decoding vs settled (zero jitter).
+    pre_mid = cell_len(r_mid.plain[:r_mid.plain.find('  ', 26) + 2]) if len(r_mid.plain) > 26 else 0
+    settled_ok = ('QUAD ACRO FLYING' in r_end.plain and '\u30af\u30a2\u30c3\u30c9' in r_end.plain
+                  and 'FOUR ROTORS, FULL TILT' in r_end.plain)
+    decoding_ok = ('_' in r_mid.plain and 'QUAD ACRO FLYING' not in r_mid.plain
+                   and 'FOUR ROTORS, FULL TILT' not in r_mid.plain and pre_mid > 0)
+    report.check('4-column menu teletype decode animates all columns and locks cleanly onto full labels',
+                 decoding_ok and settled_ok, f'mid={r_mid.plain!r} end={r_end.plain!r}')
+
+
+def test_docked_foc_panel_and_braille_o_radar(report):
+    """Docked Tektronix FOC scope sits below gimbal with F toggle; radar draws hollow Braille 'o' gates with course zoom."""
+    from coaxial.graphics import avionics, avionics_retro, foc_panel, shapes
+    from machine.aircraft import airfield, grounds, pull
+    from terminal.views import show_quad
+    from terminal.views.quad import keys as craft_keys
+
+    foc_panel.reset_wave()
+    rotors = [
+        {'w': 430.0, 'angle': 0.5, 'amps': 38.0},
+        {'w': -420.0, 'angle': 2.1, 'amps': 68.0},
+    ]
+    frame = {'at': (0.0, 2.5, 0.0), 'vel': (0.0, 0.0, 9.0), 'turn': shapes.turn_about('z', 0.0)}
+    held = {'carried': True, 'foc': True, 'radar': True, 'horizon': False, 'recording': None}
+    gimbal_only = show_quad.carried(frame, (0.0, 0.0, 0.0), 1, True, 110, 32, grounds, clock=1.0)
+    gimbal_bot = max(r for r, _c in gimbal_only)
+    foc_under = foc_panel.docked(rotors, ('PROP', 'VECT'), 110, 32, i_max=pull.I_MAX, clock=1.0,
+                                 taken=gimbal_only, i_wep=pull.I_WEP)
+    foc_top = foc_panel.docked(rotors, ('PROP', 'VECT'), 110, 32, i_max=pull.I_MAX, clock=1.1,
+                               taken={}, i_wep=pull.I_WEP)
+    under_txt = ''.join(chr(foc_under[k][0]) for k in sorted(foc_under))
+    craft_keys.PAD['keys']['f'](held, 'f', 1.0)
+    f_off = held['foc']
+    craft_keys.PAD['keys']['F'](held, 'F', 2.0)
+    ins_off = avionics_retro.craft_inset(
+        frame, (0.0, 0.0, 0.0), 180.0, 16.0, 1, True, 110, 32, grounds, 1.2,
+        dict(held, foc=False), show_quad.carried, avionics.gate_radar, lambda _r, _w: {},
+        rotors=rotors, labels=('PROP', 'VECT'), i_max=pull.I_MAX, i_wep=pull.I_WEP)
+    ins_off_txt = ''.join(chr(ins_off[k][0]) for k in sorted(ins_off))
+    report.check('docked Tektronix FOC panel sits flush under gimbal, moves up when gimbal hidden, and toggles with F',
+                 bool(foc_under) and min(r for r, _c in foc_under) == gimbal_bot + 1
+                 and not (set(foc_under) & set(gimbal_only))
+                 and min(r for r, _c in foc_top) == 0 and 'TEK-FOC' in under_txt and 'F:FOC' in under_txt
+                 and 'PROP' in under_txt and 'WEP' in under_txt
+                 and f_off is False and held['foc'] is True and 'TEK-FOC' not in ins_off_txt,
+                 f'g_bot={gimbal_bot} under_top={min(r for r, _c in foc_under) if foc_under else -1}')
+
+    r_quad = avionics.radar_range(grounds.GATES)
+    r_aero = avionics.radar_range(airfield.GATES)
+    g1 = grounds.GATES[1]
+    rad_q = avionics.gate_radar((float(g1[0]), 2.0, float(g1[2]) - 6.0), 180.0, 110, 32, 1, grounds, clock=0.0)
+    a1 = airfield.GATES[1]
+    rad_a = avionics.gate_radar((float(a1[0]) - 10.0, 3.0, float(a1[2]) - 10.0), 220.0, 110, 32, 1, airfield, clock=0.0)
+    q_txt = ''.join(chr(rad_q[k][0]) for k in sorted(rad_q))
+    a_txt = ''.join(chr(rad_a[k][0]) for k in sorted(rad_a))
+    # Active next-gate hollow Braille 'O' sets 8 ring dots in RADAR_NEXT_INK around a hollow center.
+    next_pk = avionics.packed(avionics.RADAR_NEXT_INK, avionics.RADAR_BG)
+    next_dots = sum(bin(cp - 0x2800).count('1') for cp, pk in rad_q.values()
+                    if pk == next_pk and 0x2801 <= cp <= 0x28FF)
+    report.check('radar adapts range between grounds and airfield and draws hollow Braille O gate rings',
+                 18.0 <= r_quad <= 24.0 and 62.0 <= r_aero <= 86.0 and r_aero > 2.5 * r_quad
+                 and ('RADAR %.0fM' % r_quad) in q_txt and ('RADAR %.0fM' % r_aero) in a_txt
+                 and next_dots >= 6,
+                 f'r_quad={r_quad:.1f} r_aero={r_aero:.1f} next_dots={next_dots}')
+
+
 ROSTER = (test_crt_collapse_tear_corner_convergence_and_menu_bus,
           test_tactical_gate_pass_pitch_ladder_terrain_and_gimbal_osd,
-          test_foc_scope_balance_scope_tape_deck_and_semiotics)
+          test_foc_scope_balance_scope_tape_deck_and_semiotics,
+          test_menu_tab_hint_blink_and_all_column_decode,
+          test_docked_foc_panel_and_braille_o_radar)
 
 
 def main(argv=None):

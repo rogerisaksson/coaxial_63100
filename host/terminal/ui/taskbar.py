@@ -25,18 +25,45 @@ from terminal.ui.scroll import HUD_WIDTH
 
 #: The terminal's own pairs on every bar (`bindings.SHARED`): at its right end, never cut.
 TERMINAL_PAIRS = frozenset(pair for row in bindings.SHARED for pair in row[3])
-#: Tactile footer keycap illumination hold (s) and CRT tube shortcut displayed in `?` help.
+#: Tactile footer keycap illumination hold (s), main-menu TAB discovery blink, and `?` CRT tube shortcut.
 KEY_FLASH_S = 0.22
+HINT_DELAY_S, HINT_BLINKS, HINT_PERIOD_S = 0.55, 4, 0.72
 TUBE_HELP = ('^P', 'CRT phosphor tube (SPN/P39/P3)')
+_HINT = {'at': -10.0}
+
+
+def hint_tab(now=None):
+    """Arm a brief 4-blink discovery pulse on the collapsed side-panel TAB button and footer keycap."""
+    if bindings.UX.get('column'):
+        _HINT['at'] = -10.0
+        return
+    _HINT['at'] = time.monotonic() if now is None else float(now)
+
+
+def tab_hint_lit(now=None) -> bool:
+    """True during the active lit half of the main-menu TAB side-panel discovery blinks."""
+    at = _HINT['at']
+    if at < 0.0 or bindings.UX.get('column'):
+        if bindings.UX.get('column'):
+            _HINT['at'] = -10.0
+        return False
+    t = time.monotonic() if now is None else float(now)
+    age = t - at - HINT_DELAY_S
+    if age < 0.0:
+        return False
+    if age >= HINT_BLINKS * HINT_PERIOD_S:
+        _HINT['at'] = -10.0
+        return False
+    return (age % HINT_PERIOD_S) < (0.48 * HINT_PERIOD_S)
 
 
 def _lit_key(now=None):
-    """Active flashed keycap token within `KEY_FLASH_S` of the last bound press, or `''`."""
+    """Active flashed keycap token within `KEY_FLASH_S` of the last bound press, or `TAB` hint."""
     flash_k, flash_t = bindings.UX.get('flash', ('', -10.0))
-    if not flash_k:
-        return ''
     t = time.monotonic() if now is None else float(now)
-    return flash_k if 0.0 <= t - flash_t <= KEY_FLASH_S else ''
+    if flash_k and 0.0 <= t - flash_t <= KEY_FLASH_S:
+        return flash_k
+    return 'TAB' if tab_hint_lit(t) else ''
 
 
 def _key_matches(label, flash_k):
@@ -180,17 +207,19 @@ class _Rail:
     def row_specs(self, console, rows, now=None):
         """`(segs, text, bg)` tuples for `rows` height, reused across all edge rows."""
         t = time.monotonic() if now is None else now
+        lit = tab_hint_lit(t)
         f_sty = console.get_style('frame.hud')
-        k_sty = console.get_style('keys')
-        kk_sty = console.get_style('keys.key')
-        b_sty = breath(console, t)
+        tf_sty = console.get_style('value') if lit else f_sty
+        k_sty = console.get_style('keys.lit' if lit else 'keys')
+        kk_sty = console.get_style('keys.lit' if lit else 'keys.key')
+        b_sty = kk_sty if lit else breath(console, t)
         edge = ([Segment(EDGE, f_sty)], EDGE, _RAIL_BG_EDGE)
-        cap0 = ([Segment(TAB[0], f_sty)], TAB[0], _RAIL_BG_EDGE)
-        cap3 = ([Segment(TAB[3], f_sty)], TAB[3], _RAIL_BG_EDGE)
-        mid1 = ([Segment('\u2502', f_sty), Segment(' ', k_sty), Segment('\u25c2', b_sty),
-                 Segment(' ', k_sty), Segment('\u2502', f_sty)], TAB[1], _RAIL_BG_MID)
-        mid2 = ([Segment('\u2502', f_sty), Segment(' ', k_sty), Segment('\u21b9', kk_sty),
-                 Segment(' ', k_sty), Segment('\u2502', f_sty)], TAB[2], _RAIL_BG_MID)
+        cap0 = ([Segment(TAB[0], tf_sty)], TAB[0], _RAIL_BG_EDGE)
+        cap3 = ([Segment(TAB[3], tf_sty)], TAB[3], _RAIL_BG_EDGE)
+        mid1 = ([Segment('\u2502', tf_sty), Segment(' ', k_sty), Segment('\u25c2', b_sty),
+                 Segment(' ', k_sty), Segment('\u2502', tf_sty)], TAB[1], _RAIL_BG_MID)
+        mid2 = ([Segment('\u2502', tf_sty), Segment(' ', k_sty), Segment('\u21b9', kk_sty),
+                 Segment(' ', k_sty), Segment('\u2502', tf_sty)], TAB[2], _RAIL_BG_MID)
         tab_rows = (cap0, mid1, mid2, cap3)
         top = (rows - len(TAB)) // 2
         return [tab_rows[r - top] if 0 <= r - top < len(TAB) else edge for r in range(rows)]

@@ -35,6 +35,7 @@ ROWS = (
      _cased('s', _did(lambda held: held.update(see=(held['see'] + 1) % len(quadcopter.LAYERS))))),
     ('VIEW', 'L', "the course's line drawn, or not", (('L', 'LINE'),), _cased('l', _toggled('line'))),
     ('VIEW', 'C', "the carried camera's picture, or none", (('C', 'CAMERA'),), _cased('c', _toggled('carried'))),
+    ('VIEW', 'F', 'Tektronix FOC vector scope, or none', (('F', 'FOC'),), _cased('f', _toggled('foc'))),
     ('VIEW', 'M', 'tactical gate radar, or none', (('M', 'RADAR'),), _cased('m', _toggled('radar'))),
     ('VIEW', 'H', 'artificial horizon pitch ladder, or none', (('H', 'HORIZON'),), _cased('h', _toggled('horizon'))),
     ('FLIGHT', 'R', 'the flight recorded / saved', (('R', 'RECORD'),), _cased('r', _did(lambda held: held['record']()))),

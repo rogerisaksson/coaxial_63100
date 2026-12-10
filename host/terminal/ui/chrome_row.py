@@ -227,6 +227,56 @@ def _line_segs(plain: str, lo: int, hi: int, spans: list, inner_w: int):
 #: Calm analog Braille vertical beam cursor frames and slow MU/TH/UR vertical raster-refresh cadence.
 SWEEP_BAR = ('\u2847 ', '\u28b8 ', ' \u2847', ' \u28b8', ' \u2847', '\u28b8 ')
 SWEEP_BAR_HZ, MENU_SWEEP_S, MENU_SWEEP_SPAN = 4.5, 5.4, 96.0
+#: CRT register-latch decode glyphs and per-column stagger/speed for active menu selection.
+_LATCH_GLYPHS = ('\u2836', ':', '/', '|', '_', '\u2827')
+DECODE_WINDOW_S = 0.36
+
+
+def _decode_ascii(text: str, age: float, delay: float, cps: float, pad_w: int, tick: int) -> str:
+    """Reveal ASCII `text` left-to-right with a 1-char CRT decode flicker frontier, padded to `pad_w`."""
+    n = len(text)
+    if age >= delay + n / cps + 0.03:
+        return text.ljust(pad_w) if pad_w else text
+    el = age - delay
+    if el <= 0.0:
+        out = _LATCH_GLYPHS[tick % len(_LATCH_GLYPHS)] if n else ''
+        return out.ljust(pad_w) if pad_w else out
+    shown = min(n, max(1, int(el * cps)))
+    if shown >= n:
+        return text.ljust(pad_w) if pad_w else text
+    lead = _LATCH_GLYPHS[(tick + shown) % len(_LATCH_GLYPHS)]
+    out = text[:max(0, shown - 1)] + lead + '_'
+    return out[:pad_w].ljust(pad_w) if pad_w else out
+
+
+def _decode_locale(raw: str, width: int, age: float, delay: float, cps: float, tick: int) -> str:
+    """Reveal cluster-safe locale column `raw` left-to-right, padded to exact `width` display cells."""
+    clusters = hud_locale.clusters(raw) if raw else []
+    n = len(clusters)
+    if not n or age >= delay + n / cps + 0.03:
+        return hud_locale.pad_cells(raw, width)
+    el = age - delay
+    if el <= 0.0:
+        return hud_locale.pad_cells(_LATCH_GLYPHS[(tick + 2) % len(_LATCH_GLYPHS)], width)
+    shown = min(n, max(1, int(el * cps)))
+    if shown >= n:
+        return hud_locale.pad_cells(raw, width)
+    head = ''.join(g for g, _w in clusters[:max(0, shown - 1)])
+    cur = _LATCH_GLYPHS[(tick + shown + 1) % len(_LATCH_GLYPHS)] + '_'
+    return hud_locale.pad_cells(head + cur, width)
+
+
+def teletype_pick(bar_glyph: str, led_g: str, led_s: str, key: str, name: str, wide: int,
+                  kana_raw: str, kana_w: int, desc: str, age: float, now: float):
+    """Build the active front-page menu row with staggered CRT teletype decode across all 4 columns."""
+    tick = int(now * 28.0)
+    k_txt = _LATCH_GLYPHS[tick % len(_LATCH_GLYPHS)] if age < 0.055 else key
+    n_txt = _decode_ascii(name, age, 0.0, 115.0, wide, tick)
+    ka_txt = _decode_locale(kana_raw, kana_w, age, 0.035, 48.0, tick)
+    d_txt = _decode_ascii(desc, age, 0.065, 165.0, 0, tick)
+    return Text.assemble((bar_glyph, 'menu.pick.name'), (led_g, led_s), (' ', 'menu.pick'),
+                         (k_txt, 'menu.pick'), ('  ', 'menu.pick'), (n_txt, 'menu.pick'),
+                         (ka_txt, 'menu.pick.name'), ('  ' + d_txt + ' ', 'menu.pick.dim'))
 
 
 def sweep_append(row, chunks, beam_dist: float, hi_style: str, wake_style: str):

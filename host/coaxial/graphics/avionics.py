@@ -19,15 +19,19 @@ _COL_BITS = (0x00, 0xC0, 0xE4, 0xF6, 0xFF)
 #: Aliens Motion-Tracker tactical circular gate radar constants (inner cells, range, sweep Hz).
 RADAR_W, RADAR_H = 14, 6
 RADAR_MIN_W, RADAR_MIN_H = 76, 22
-RADAR_RANGE_M, RADAR_HZ = 34.0, 0.85
+RADAR_RANGE_M, RADAR_MIN_RANGE_M, RADAR_MAX_RANGE_M, RADAR_HZ = 21.0, 18.0, 92.0, 0.85
 RADAR_BG = (8, 16, 20)
 RADAR_RING_INK = (34, 78, 86)
 RADAR_SWEEP_HI, RADAR_SWEEP_LO = (54, 178, 158), (28, 92, 86)
-RADAR_GATE_INK, RADAR_NEXT_INK, RADAR_SELF_INK = (205, 110, 48), (255, 216, 76), (210, 245, 250)
+RADAR_GATE_INK, RADAR_NEXT_INK, RADAR_NEXT_DIM, RADAR_SELF_INK = (212, 118, 52), (255, 224, 84), (226, 158, 52), (224, 252, 255)
 RADAR_TITLE_INK, RADAR_NOTE_INK = (0, 215, 215), (255, 175, 0)
 _RING_STEPS = 32
 _RING_PTS = tuple((math.cos(k * math.tau / _RING_STEPS), math.sin(k * math.tau / _RING_STEPS))
                   for k in range(_RING_STEPS))
+#: Hollow Braille 'o' ring dot patterns for course gates (4-dot regular 'o', 8-dot active 'O').
+_GATE_O = ((-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0))
+_NEXT_O = ((-0.5, -1.5), (0.5, -1.5), (-1.5, -0.5), (1.5, -0.5),
+           (-1.5, 0.5), (1.5, 0.5), (-0.5, 1.5), (0.5, 1.5))
 
 
 def _put(overlay, taken, row, col, text, pk, width, height):
@@ -113,7 +117,11 @@ def g_load_bar(pose, width, height, clock=0.0, taken=()):
     if any((r, col) in taken for r in range(top_r, top_r + G_ROWS + 1)):
         col = width - 2
         if any((r, col) in taken for r in range(top_r, top_r + G_ROWS + 1)):
-            return {}
+            low = max((r for r, c in taken if c == col and r < height - G_ROWS - 2), default=top_r - 1) + 1
+            if low + G_ROWS + 1 < height and not any((r, col) in taken for r in range(low, low + G_ROWS + 1)):
+                top_r = low
+            else:
+                return {}
     j_off = (1 if (g >= 3.8 and int(float(clock) * 18.0) % 2 == 0) else 0)
     out = {}
     for k in range(G_ROWS):
@@ -130,12 +138,26 @@ def g_load_bar(pose, width, height, clock=0.0, taken=()):
     return out
 
 
+def radar_range(gates) -> float:
+    """Course-adaptive radar radius (m) from median inter-gate spacing: uncluttered on grounds, dense on airfield."""
+    n = len(gates)
+    if n < 2:
+        return RADAR_RANGE_M
+    steps = sorted(math.hypot(float(gates[(i + 1) % n][0]) - float(gates[i][0]),
+                              float(gates[(i + 1) % n][2]) - float(gates[i][2]))
+                   for i in range(n) if len(gates[i]) >= 3 and len(gates[(i + 1) % n]) >= 3)
+    if not steps:
+        return RADAR_RANGE_M
+    med = steps[len(steps) // 2]
+    return max(RADAR_MIN_RANGE_M, min(RADAR_MAX_RANGE_M, 1.15 * med + 10.0))
+
+
 def gate_radar(at, yaw_deg, width, height, gate, field=grounds, clock=0.0, taken=()):
-    """Compact bottom-left *Aliens Motion-Tracker* circular Braille radar showing course gates."""
+    """Compact bottom-left *Aliens Motion-Tracker* circular Braille radar with hollow 'o' course gates."""
     if gate is None or width < RADAR_MIN_W or height < RADAR_MIN_H:
         return {}
     f = field or grounds
-    gates = getattr(f, 'GATES', None) or ()
+    gates: list | tuple = getattr(f, 'GATES', None) or ()
     if not (0 <= gate < len(gates)):
         return {}
     top = height - RADAR_H - 4
@@ -145,6 +167,7 @@ def gate_radar(at, yaw_deg, width, height, gate, field=grounds, clock=0.0, taken
         return {}
     if any((r, c) in taken for r in range(top, top + box_h) for c in range(left, left + box_w)):
         return {}
+    range_m = radar_range(gates)
     w_px, h_px = RADAR_W * DOTS_X, RADAR_H * DOTS_Y
     cx, cy = w_px * 0.5, h_px * 0.5
     rx_m, ry_m = cx - 2.0, cy - 2.0
@@ -161,23 +184,12 @@ def gate_radar(at, yaw_deg, width, height, gate, field=grounds, clock=0.0, taken
                 inks[rr][cc] = rgb
                 prio[rr][cc] = p
 
-    # Outer range ring and cardinal notches.
-    for ca, sa in _RING_PTS:
-        put_dot(cx + rx_m * ca, cy + ry_m * sa, RADAR_RING_INK, 1)
-    # Rotating radar sweep beam + soft trailing spoke.
-    sweep = (float(clock) * RADAR_HZ * math.tau) % math.tau
-    for lag, rgb, pr in ((0.22, RADAR_SWEEP_LO, 2), (0.0, RADAR_SWEEP_HI, 3)):
-        ang = sweep - lag
-        sa, ca = math.sin(ang), math.cos(ang)
-        for s in range(2, 11):
-            frac = s / 10.0
-            put_dot(cx + rx_m * frac * sa, cy - ry_m * frac * ca, rgb, pr)
-    # Heading-up gate blips (`yaw_deg` matches `shapes.view`: camera forward is (-sin(y), -cos(y))).
+    # Heading-up projected gates (`yaw_deg` matches `shapes.view`: camera forward is (-sin(y), -cos(y))).
     rad_y = math.radians(float(yaw_deg))
     fx, fz = -math.sin(rad_y), -math.cos(rad_y)
     rx, rz = -fz, fx
     ax, az = float(at[0]), float(at[2])
-    blink = int(float(clock) * 4.0) % 2 == 0
+    plotted = []
     for idx, place in enumerate(gates):
         if len(place) < 3:
             continue
@@ -186,25 +198,44 @@ def gate_radar(at, yaw_deg, width, height, gate, field=grounds, clock=0.0, taken
         side = dx * rx + dz * rz
         d = math.hypot(side, fwd)
         is_next = idx == gate
-        if not is_next and d > RADAR_RANGE_M:
+        if not is_next and d > range_m * 0.90:
             continue
-        scale = min(1.0, d / RADAR_RANGE_M) / max(d, 1e-6)
-        bx = cx + side * scale * (rx_m - 1.0)
-        by = cy - fwd * scale * (ry_m - 1.0)
+        lim_x, lim_y = (rx_m - 2.0, ry_m - 2.0) if is_next else (rx_m - 1.5, ry_m - 1.5)
+        scale = min(1.0, d / range_m) / max(d, 1e-6)
+        plotted.append((cx + side * scale * lim_x, cy - fwd * scale * lim_y, is_next))
+
+    # Outer range ring.
+    for ca, sa in _RING_PTS:
+        put_dot(cx + rx_m * ca, cy + ry_m * sa, RADAR_RING_INK, 1)
+    # Rotating radar sweep beam + soft trailing spoke (yields to hollow gate interiors).
+    sweep = (float(clock) * RADAR_HZ * math.tau) % math.tau
+    for lag, rgb, pr in ((0.22, RADAR_SWEEP_LO, 2), (0.0, RADAR_SWEEP_HI, 3)):
+        ang = sweep - lag
+        sa, ca = math.sin(ang), math.cos(ang)
+        for s in range(2, 11):
+            frac = s / 10.0
+            sx, sy = cx + rx_m * frac * sa, cy - ry_m * frac * ca
+            if not any(math.hypot(sx - bx, sy - by) < (1.4 if nxt else 0.9) for bx, by, nxt in plotted):
+                put_dot(sx, sy, rgb, pr)
+    # Draw course gates as hollow Braille 'o' rings (large bright 'O' for next gate, crisp 'o' for others).
+    blink = int(float(clock) * 4.0) % 2 == 0
+    for bx, by, is_next in plotted:
         if is_next:
-            col = RADAR_NEXT_INK if blink else RADAR_GATE_INK
-            for ox, oy in ((0, 0), (1, 0), (0, 1)):
+            col = RADAR_NEXT_INK if blink else RADAR_NEXT_DIM
+            for ox, oy in _NEXT_O:
                 put_dot(bx + ox, by + oy, col, 5)
         else:
-            put_dot(bx, by, RADAR_GATE_INK, 4)
-    # Craft center pip.
+            for ox, oy in _GATE_O:
+                put_dot(bx + ox, by + oy, RADAR_GATE_INK, 4)
+    # Craft center pip flies visibly through the hollow center of each Braille 'o' gate.
     put_dot(cx, cy, RADAR_SELF_INK, 6)
 
     out = {}
     f_pk = packed(FRAME_INK)
     gx, gy, gz = float(gates[gate][0]), float(gates[gate][1]), float(gates[gate][2])
+    title = 'RADAR %.0fM' % range_m
     note = 'G%02d %.0fM' % (gate, math.dist((ax, float(at[1]), az), (gx, gy, gz)))
-    for row_i, corners, label, ink in ((top, FRAME_CORNERS[:2], 'RADAR', RADAR_TITLE_INK),
+    for row_i, corners, label, ink in ((top, FRAME_CORNERS[:2], title, RADAR_TITLE_INK),
                                        (top + RADAR_H + 1, FRAME_CORNERS[2:], note, RADAR_NOTE_INK)):
         tag = ' %s ' % label[:RADAR_W - 2]
         at_c = 1 if row_i == top else max(1, RADAR_W - 1 - len(tag))
