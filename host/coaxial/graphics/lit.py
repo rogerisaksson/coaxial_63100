@@ -343,65 +343,44 @@ def _braille_cells_py(depth, rgb, floor, over, alone, leaders, floor_ink, leader
 
 
 class _LaidLines(list):
-    """ANSI line list carrying pre-split `(rows, cuts, key, ok_rows, width)` for zero-regex `marquee.laid`."""
+    """Lazy ANSI line list carrying flat `(rows, row_off, r_at, r_end, r_key, width, single)` for `marquee.laid`."""
 
-    __slots__ = ('_raw_runs',)
+    __slots__ = ('_raw_runs', '_ready')
 
-    def __init__(self, items, raw_runs):
-        super().__init__(items)
-        self._raw_runs = raw_runs
+    def __init__(self, raw_runs):
+        super().__init__()
+        self._raw_runs, self._ready = raw_runs, False
 
+    def _fill(self):
+        if self._ready:
+            return
+        self._ready = True
+        rows, row_off, r_at, r_end, r_key, _w, _s = self._raw_runs
+        out_lines = []
+        for r, line in enumerate(rows):
+            lo, hi = row_off[r], row_off[r + 1]
+            if lo == hi:
+                out_lines.append(line)
+                continue
+            out, bg = [], False
+            for idx in range(lo, hi):
+                k = r_key[idx]
+                if k >= 0:
+                    out.append(_escape(k))
+                    if bg and k < 1 << 24:
+                        out.append(NO_GROUND)
+                    bg = k >= 1 << 24
+                out.append(line[r_at[idx]:r_end[idx]])
+            out_lines.append(''.join(out) + ansi.RESET)
+        super().extend(out_lines)
 
-def _prop_py(np, dots, prop_ink, m, cells, no_hit, pop, ink, width, height):
-    """Pure-NumPy fallback for `c_raster.braille_prop`."""
-    p = np.asarray(prop_ink, float)
-    if m == TINT:
-        sh = dots.reshape(height, DOTS_Y, width, DOTS_X).sum((1, 3)) / 8.0
-        nz = (sh > 0) & ~no_hit
-        if nz.any():
-            ink[nz] += sh[nz, None] * ((p[nz] if p.ndim == 3 else p) - ink[nz])
-    elif m and m != ALONE:
-        u8 = np.ascontiguousarray(dots, np.bool_).view(np.uint8).reshape(height, DOTS_Y, width, DOTS_X)
-        pn = (u8[:, 0] + u8[:, 1] + u8[:, 2] + u8[:, 3]).sum(2)
-        nz = (pn > 0) & no_hit if m == BLEND else pn > 0
-        if nz.any():
-            sh = pn[nz] / np.maximum(pop[cells[nz]], 1)
-            w = (np.where(ink[nz].max(-1) > 1, np.clip(0.35 + 0.55 * sh, 0, 0.88), 1)
-                 if m == BLEND else np.where(no_hit[nz], 1, np.minimum(1, sh * 1.6)))
-            ink[nz] += w[:, None] * ((p[nz] if p.ndim == 3 else p) - ink[nz])
-    else:
-        u = np.ascontiguousarray(dots, np.bool_).view(np.uint16).reshape(height, DOTS_Y, width)
-        on = (u[:, 0] | u[:, 1] | u[:, 2] | u[:, 3]) != 0
-        if not m:
-            on &= no_hit
-        if on.any():
-            ink[on] = p[on] if p.ndim == 3 else p
-
-
-def _braille_runs_py(np, cells, ink, width, height, overlay):
-    """Pure-NumPy fallback for `c_raster.braille_runs` -> `(row_off, r_at, r_end, r_key)`."""
-    qi = (ink.astype(int) // INK_STEP) * INK_STEP
-    key = np.where(cells > 0, (qi[..., 0] << 16) | (qi[..., 1] << 8) | qi[..., 2], -1)
-    for (r, c), (_ch, pk) in (overlay or {}).items():
-        key[r, c] = pk
-    carried = np.take_along_axis(key, np.maximum.accumulate(np.where(key >= 0, np.arange(width), 0), 1), 1)
-    key = np.where((key < 0) & (carried >= 0), carried & 0xFFFFFF, carried)
-    rs, cs = np.nonzero(key[:, 1:] != key[:, :-1])
-    cuts = [[] for _ in range(height)]
-    for r, c in zip(rs.tolist(), (cs + 1).tolist()):
-        cuts[r].append(c)
-    ok_rows = (key.max(1) >= 0).tolist()
-    row_off, r_at, r_end, r_key = [0], [], [], []
-    for r, (ends, ok) in enumerate(zip(cuts, ok_rows)):
-        if ok:
-            at = 0
-            for end in (*ends, width):
-                r_at.append(at)
-                r_end.append(end)
-                r_key.append(int(key[r, at]))
-                at = end
-        row_off.append(len(r_at))
-    return row_off, r_at, r_end, r_key
+    def __len__(self): return super().__len__() if self._ready else len(self._raw_runs[0])
+    def __bool__(self): return bool(len(self))
+    def __iter__(self): self._fill(); return super().__iter__()
+    def __getitem__(self, idx): self._fill(); return super().__getitem__(idx)
+    def __eq__(self, other): self._fill(); return super().__eq__(other)
+    def __ne__(self, other): self._fill(); return super().__ne__(other)
+    def __repr__(self): self._fill(); return super().__repr__()
 
 
 def braille(depth, rgb, floor, width, height, colour=True, overlay=None, leaders=None,
@@ -431,50 +410,33 @@ def braille(depth, rgb, floor, width, height, colour=True, overlay=None, leaders
     cells, hits, ink = (_braille_cells_py(depth, rgb, floor, over, alone, leaders,
                                           floor_ink, l_ink, width, height)
                         if folded is None else folded)
-    lut = _CACHED.get('b_u32')
-    if lut is None:
-        lut = _CACHED['b_u32'] = np.array([32] + [BRAILLE + i for i in range(1, 256)], np.uint32)
-    raw = lut[cells]
-    for (r, c), (ch, _ink) in (overlay or {}).items():
-        raw[r, c] = ch
-    s = raw.tobytes().decode('utf-32-le')
+    packed_ov = c_braille.unpack_overlay(overlay) if overlay else None
+    stamped = c_braille.braille_stamp_ov(cells, width, height, packed_ov)
+    if stamped is not None:
+        raw_bytes, single = stamped
+        s = raw_bytes.decode('utf-32-le')
+    else:
+        lut = _CACHED.get('b_u32')
+        if lut is None:
+            lut = _CACHED['b_u32'] = np.array([32] + [BRAILLE + i for i in range(1, 256)], np.uint32)
+        raw = lut[cells]
+        for (r, c), (ch, _ink) in (overlay or {}).items():
+            raw[r, c] = ch
+        s = raw.tobytes().decode('utf-32-le')
+        single = not overlay or all(ch < 0x1100 or 0x2800 <= ch <= 0x28FF for ch, _ink in overlay.values())
     rows = [s[r * width:(r + 1) * width] for r in range(height)]
     if not colour:
         return rows
-    no_hit = None
-    pop = _CACHED.setdefault('pop', np.array([bin(i).count('1') for i in range(256)], np.uint8))
     if not ink.flags.c_contiguous or ink.dtype != np.float64:
         ink = np.ascontiguousarray(ink, np.float64)
     for dots, prop_ink, *on_top in props:
         m = int(on_top[0]) if on_top else 0
         if not c_braille.braille_prop(dots, prop_ink, m, cells, hits, ink, width, height):
-            if no_hit is None:
-                no_hit = hits == 0
-            _prop_py(np, dots, prop_ink, m, cells, no_hit, pop, ink, width, height)
-    runs_c = c_braille.braille_runs(cells, ink, INK_STEP, width, height, overlay)
-    row_off, r_at, r_end, r_key = (_braille_runs_py(np, cells, ink, width, height, overlay)
+            c_braille.prop_fallback(dots, prop_ink, m, cells, hits, ink, width, height)
+    runs_c = c_braille.braille_runs(cells, ink, INK_STEP, width, height, overlay, packed_ov=packed_ov)
+    row_off, r_at, r_end, r_key = (c_braille.runs_fallback(cells, ink, INK_STEP, width, height, overlay)
                                    if runs_c is None else runs_c)
-    lines, raw_k = [], []
-    for r, line in enumerate(rows):
-        lo, hi = row_off[r], row_off[r + 1]
-        if lo == hi:
-            lines.append(line)
-            raw_k.append(None)
-            continue
-        out, bg, kr = [], False, []
-        for idx in range(lo, hi):
-            at, end, k = r_at[idx], r_end[idx], r_key[idx]
-            kr.append((at, end, k))
-            if k >= 0:
-                out.append(_escape(k))
-                if bg and k < 1 << 24:
-                    out.append(NO_GROUND)
-                bg = k >= 1 << 24
-            out.append(line[at:end])
-        lines.append(''.join(out) + ansi.RESET)
-        raw_k.append(kr)
-    single = not overlay or all(ch < 0x1100 or 0x2800 <= ch <= 0x28FF for ch, _ink in overlay.values())
-    return _LaidLines(lines, (rows, raw_k, width, single))
+    return _LaidLines((rows, row_off, r_at, r_end, r_key, width, single))
 
 
 #: A channel's step in the drawn ink.

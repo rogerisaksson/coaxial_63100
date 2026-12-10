@@ -141,6 +141,7 @@ def _read_raster(cc, path, flg):
 UX_VECTOR_REQUIRED = {
     'raster.c': ('rs_moved', 'rs_project', 'rs_project_solid', 'rs_prop_blk'),
     'raster_rim.c': ('rs_braille_runs', 'rs_swept_rings'),
+    'raster_crt.c': ('rs_crt_mark_row', 'rs_crt_clear_grid', 'rs_braille_stamp_ov'),
     'raster_cells.c': ('rs_braille_cell',),
     'raster_fsaa.c': ('rf_project_lit', 'rf_scan_tri'),
     'raster_strokes.c': ('rs_strokes_emit', 'rs_pose_parts', 'rs_fan_lit', 'rs_flush_run',
@@ -218,7 +219,9 @@ def test_workstation_ux_builds_native_simd(report, _c):
     lib_path = build.library_path(raster.SOURCES, [], 'raster', raster.FLAGS)
     syms_ok = (lib is not None and raster_braille._lib() is not None and os.path.exists(lib_path)
                and all(hasattr(lib, s) for s in ('rs_project', 'rs_braille', 'rs_braille_prop',
-                                                 'rs_braille_runs', 'rs_swept_rings', 'rs_lit_mesh_fsaa')))
+                                                 'rs_braille_runs', 'rs_braille_stamp_ov',
+                                                 'rs_crt_mark_row', 'rs_crt_clear_grid', 'rs_crt_field',
+                                                 'rs_swept_rings', 'rs_lit_mesh_fsaa')))
     report.check('workstation UX builds and loads native-SIMD raster library (%s)' % ' '.join(nat),
                  flags_ok and syms_ok,
                  'flags_ok=%s syms_ok=%s path=%s' % (flags_ok, syms_ok, os.path.basename(lib_path)))

@@ -215,20 +215,21 @@ def test_menu_tab_hint_blink_and_all_column_decode(report):
         bindings.UX['flash'] = was_flash
         taskbar._HINT['at'] = -10.0
 
-    # 4-column teletype decode keeps fixed column widths during animation and settles cleanly.
-    r_mid = chrome_row.teletype_pick('\u2847 ', '\u25cf', 'menu.pick.name', 'D', 'QUAD ACRO FLYING', 20,
+    # 4-column teletype decode keeps fixed column widths during animation (no LED dot) and settles cleanly.
+    r_mid = chrome_row.teletype_pick('\u2847 ', 'D', 'QUAD ACRO FLYING', 20,
                                      '\u30af\u30a2\u30c3\u30c9 \u30a2\u30af\u30ed', 12,
                                      'FOUR ROTORS, FULL TILT', 0.09, 10.09)
-    r_end = chrome_row.teletype_pick('\u2847 ', '\u25cf', 'menu.pick.name', 'D', 'QUAD ACRO FLYING', 20,
+    r_end = chrome_row.teletype_pick('\u2847 ', 'D', 'QUAD ACRO FLYING', 20,
                                      '\u30af\u30a2\u30c3\u30c9 \u30a2\u30af\u30ed', 12,
                                      'FOUR ROTORS, FULL TILT', 0.60, 10.60)
     # Fixed column offsets before desc must match identically while decoding vs settled (zero jitter).
-    pre_mid = cell_len(r_mid.plain[:r_mid.plain.find('  ', 26) + 2]) if len(r_mid.plain) > 26 else 0
+    pre_mid = cell_len(r_mid.plain[:r_mid.plain.find('  ', 25) + 2]) if len(r_mid.plain) > 25 else 0
     settled_ok = ('QUAD ACRO FLYING' in r_end.plain and '\u30af\u30a2\u30c3\u30c9' in r_end.plain
-                  and 'FOUR ROTORS, FULL TILT' in r_end.plain)
+                  and 'FOUR ROTORS, FULL TILT' in r_end.plain and '\u25cf' not in r_end.plain
+                  and '\u25cb' not in r_end.plain)
     decoding_ok = ('_' in r_mid.plain and 'QUAD ACRO FLYING' not in r_mid.plain
                    and 'FOUR ROTORS, FULL TILT' not in r_mid.plain and pre_mid > 0)
-    report.check('4-column menu teletype decode animates all columns and locks cleanly onto full labels',
+    report.check('4-column menu teletype decode animates all columns without LED dot and locks cleanly onto full labels',
                  decoding_ok and settled_ok, f'mid={r_mid.plain!r} end={r_end.plain!r}')
 
 
@@ -286,6 +287,19 @@ def test_docked_foc_panel_and_braille_o_radar(report):
                  and ('RADAR %.0fM' % r_quad) in q_txt and ('RADAR %.0fM' % r_aero) in a_txt
                  and next_dots >= 6,
                  f'r_quad={r_quad:.1f} r_aero={r_aero:.1f} next_dots={next_dots}')
+
+    # Slalom pylons on airfield (G3..G5) classify as open-bracket pass-side indicators, not hollow O rings.
+    p_dirs_a = avionics._pylon_dirs(airfield)
+    p_dirs_q = avionics._pylon_dirs(grounds)
+    p3 = airfield.GATES[3]
+    rad_p = avionics.gate_radar((float(p3[0]) + 10.0, 4.0, float(p3[2]) + 10.0), 50.0, 110, 32, 3, airfield, clock=0.0)
+    pylon_dots = sum(bin(cp - 0x2800).count('1') for cp, pk in rad_p.values()
+                     if pk == next_pk and 0x2801 <= cp <= 0x28FF)
+    dot34 = p_dirs_a[3][0] * p_dirs_a[4][0] + p_dirs_a[3][1] * p_dirs_a[4][1]
+    dot35 = p_dirs_a[3][0] * p_dirs_a[5][0] + p_dirs_a[3][1] * p_dirs_a[5][1]
+    report.check('airfield slalom pylons alternate open-bracket pass directions while grounds stay hollow O gates',
+                 set(p_dirs_a) == {3, 4, 5} and not p_dirs_q and dot34 < -0.9 and dot35 > 0.9 and pylon_dots >= 6,
+                 f'dirs={sorted(p_dirs_a)} dot34={dot34:.2f} dot35={dot35:.2f} pylon_dots={pylon_dots}')
 
 
 ROSTER = (test_crt_collapse_tear_corner_convergence_and_menu_bus,

@@ -32,7 +32,7 @@ from terminal.compiling import SPIN, SPIN_HZ
 from terminal import loader
 from terminal import readout
 from terminal import stand
-from terminal.ui import ahead, bindings, chrome_row, screen as _screen
+from terminal.ui import bindings, chrome_row, screen as _screen
 from terminal.ui.console import Keys
 from terminal.ui.marquee import Marquee
 from terminal.ui.rate import Corner, rate_of
@@ -193,16 +193,6 @@ def masthead(port):
     return band_of('COAXIAL 63100', 'PORT: %s' % port, tag)
 
 
-def _engine_led(at: int, selected: bool):
-    """`(glyph, style)` status LED across every subsystem entry (solid when ready, hollow while warming)."""
-    if at >= len(ENTRIES):
-        return (' ', 'menu.pick' if selected else '')
-    pair = AHEADS[at] if at < len(AHEADS) else None
-    if pair is not None and not ahead.is_warm(pair):
-        return ('\u25cb', 'menu.pick.dim' if selected else 'led.cold')
-    return ('\u25cf', 'menu.pick.name' if selected else 'led.warm')
-
-
 def roster(picked):
     """The access list."""
     # Every row is one line, picked or not: a framed highlight changed the
@@ -228,15 +218,10 @@ def roster(picked):
                                 (key, 'greyed'), ('  ', ''),
                                 (name.ljust(wide), 'greyed'), (kana, 'greyed'), ('  COMPILING ' + busy, 'label'))
         elif i == picked:
-            led_g, led_s = _engine_led(i, True)
-            row = chrome_row.teletype_pick(bar_glyph, led_g, led_s, key, name, wide,
+            row = chrome_row.teletype_pick(bar_glyph, key, name, wide,
                                            kana_raw, 12, what.upper(), max(0.0, now - _PICK_STATE['t']), now)
         else:
-            led_g, led_s = _engine_led(i, False)
-            row = Text()
-            row.append('  ')
-            row.append(led_g, style=led_s)
-            row.append(' ')
+            row = Text('   ')
             chrome_row.sweep_append(row, ((key, 'label'), ('  ', ''), (name.ljust(wide), 'label'),
                                           (kana, 'frame.hud'), ('  ' + what.upper(), 'label')),
                                     beam_d, 'menu.scan', 'frame.hud')

@@ -31,7 +31,7 @@ import functools
 import math
 import sys
 
-from coaxial.graphics import avionics, avionics_retro, engine, foc_panel, inset, onboard, quadcopter
+from coaxial.graphics import avionics_retro, engine, foc_panel, inset, onboard, quadcopter
 from machine.aircraft import airfield, gimbal, grounds, pull, quad
 from terminal.loader import answer
 from terminal.ui import chrome, recorder
@@ -307,10 +307,11 @@ def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, loo
             reach=reach, centre=centre, colour=terminal, lit=True, gate=gate, lens=camera.get('lens', 1.0),
             field=field, thrusts=thrusts_fn(frame, rotors) if held['arrows'] else None,
             line_=line_, see=quadcopter.LAYERS[held['see']],
-            inset=avionics_retro.craft_inset(
-                frame, now['aim'], camera['yaw'], camera['pitch'], gate, line_, width, height, field,
-                now['t'], held, carried, avionics.gate_radar, recorder.corner,
-                rotors=rotors, labels=labels, i_max=pull.I_MAX, i_wep=pull.I_WEP),
+            inset={'_craft_inset': (
+                now['aim'], bool(held['carried']), bool(held['foc']), bool(held['radar']),
+                bool(held['horizon']), [(r['angle'], r['w'], r['amps']) for r in rotors],
+                labels, pull.I_MAX, pull.I_WEP, recorder.corner(held.get('recording'), width),
+                (now['epoch'], chased))},
             wind=(flight.get('air') or {}).get('wind'), clock=now['t'])
         asked.append((now, camera['yaw']))
         if lines is None:

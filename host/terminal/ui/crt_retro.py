@@ -396,3 +396,36 @@ def header_strip(now=None):
         return Text(meter, style='bar.dim')
     return Text.assemble((' ' + tape + ' ', 'alarm'), ('  ' + meter, 'bar.dim'))
 
+
+_GRADE_FAST: dict = {}
+
+
+def fast_grade_bucket(prof: str, odd: bool, band: int) -> dict:
+    """Bounded persistent `(prof, odd, band)` style-id grade cache (`{id: (style_ref, graded)}`)."""
+    key = (prof, odd, band)
+    got = _GRADE_FAST.get(key)
+    if got is None:
+        got = _GRADE_FAST[key] = {}
+    elif len(got) >= 4096:
+        got.clear()
+    return got
+
+
+@functools.lru_cache(maxsize=32)
+def vignette_spans(bands: tuple) -> tuple:
+    """Per-row run intervals `((start, end, band), ...)` (at most 5 spans/row) for O(1) vignette cuts."""
+    out = []
+    for row in bands:
+        if not row:
+            out.append(())
+            continue
+        spans, s0, cur = [], 0, row[0]
+        for c in range(1, len(row)):
+            b = row[c]
+            if b != cur:
+                spans.append((s0, c, cur))
+                s0, cur = c, b
+        spans.append((s0, len(row), cur))
+        out.append(tuple(spans))
+    return tuple(out)
+

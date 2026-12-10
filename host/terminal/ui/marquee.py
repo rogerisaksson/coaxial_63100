@@ -192,37 +192,40 @@ _PACKED_COLOR: dict = {}
 
 
 def _laid_packed(raw_runs):
-    """Fast path for `lit.braille` pre-split `(rows, raw_k, width, single)` without ANSI regex."""
-    rows, raw_k, width, single = raw_runs
+    """Fast path for `lit.braille` flat SoA `(rows, row_off, r_at, r_end, r_key, width, single)`."""
+    rows, row_off, r_at, r_end, r_key, width, single = raw_runs
     palette, places, runs = [], {}, []
-    pcol, has_wide = _PACKED_COLOR, HAS_WIDE
+    pcol, has_wide, from_rgb = _PACKED_COLOR, HAS_WIDE, Color.from_rgb
     widths = [width] * len(rows) if single else []
-    for line, kr in zip(rows, raw_k):
+    for r, line in enumerate(rows):
         if not single:
             widths.append(width if (line.isascii() or has_wide(line) is None) else cell_len(line))
-        if kr is None:
+        lo, hi = row_off[r], row_off[r + 1]
+        if lo == hi:
             runs.append([(line, -1)])
             continue
         r_runs = []
-        for at, end, k in kr:
+        r_app = r_runs.append
+        for idx in range(lo, hi):
+            k = r_key[idx]
             if k < 0:
-                r_runs.append((line[at:end], -1))
+                r_app((line[r_at[idx]:r_end[idx]], -1))
                 continue
-            idx = places.get(k)
-            if idx is None:
+            p_idx = places.get(k)
+            if p_idx is None:
                 pair = pcol.get(k)
                 if pair is None:
-                    fg = Color.from_rgb((k >> 16) & 255, (k >> 8) & 255, k & 255)
+                    fg = from_rgb((k >> 16) & 255, (k >> 8) & 255, k & 255)
                     bg = None
                     if k >= 1 << 24:
                         b = (k >> 24) - 1
-                        bg = Color.from_rgb((b >> 16) & 255, (b >> 8) & 255, b & 255)
+                        bg = from_rgb((b >> 16) & 255, (b >> 8) & 255, b & 255)
                     if len(pcol) >= SGR_KEPT:
                         pcol.pop(next(iter(pcol)))
                     pair = pcol[k] = (fg, bg)
-                idx = places[k] = len(palette)
+                p_idx = places[k] = len(palette)
                 palette.append(pair)
-            r_runs.append((line[at:end], idx))
+            r_app((line[r_at[idx]:r_end[idx]], p_idx))
         runs.append(r_runs)
     return palette, runs, widths
 

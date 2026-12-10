@@ -135,7 +135,7 @@ OSD_MIX = 0.70
 #: Gimbal camera-shutter motion blur constants (nonlinear onset, exposure cap, slices, decay).
 BLUR_LIN_LO, BLUR_LIN_SPAN = 2.2, 9.5
 BLUR_ANG_LO, BLUR_ANG_SPAN = 0.55, 2.8
-BLUR_SHUTTER_FRAC, BLUR_SLICES, BLUR_DECAY = 0.72, 5, 2.15
+BLUR_SHUTTER_FRAC, BLUR_SLICES, BLUR_DECAY = 0.72, 3, 1.90
 BLUR_MAX_M, BLUR_MAX_RAD = 0.55, 0.18
 BLUR_CUT_M, BLUR_CUT_RAD, BLUR_DT_MAX = 6.0, 1.1, 0.20
 
@@ -297,6 +297,11 @@ def _apply_osd(dots, ink, ground, sharp_cells, roll: float):
                              g[2] + (OSD_INK[2] - g[2]) * OSD_MIX)
 
 
+@functools.lru_cache(maxsize=64)
+def _air_ground_q(qt: int, qr: int):
+    return (air(qt * 0.005, qr * 0.005).astype(int) & 0xFC).astype(float)
+
+
 def picture(eye, aim, gate=None, line_: object = False, field=grounds, vel=None, clock=None):
     """The picture's body (`inset.dotted`) from the lens at `eye` looking as `aim` has it
     (`sight`): the ground's grid and what stands on `field`, with the course's gates where
@@ -304,7 +309,8 @@ def picture(eye, aim, gate=None, line_: object = False, field=grounds, vel=None,
     camera-shutter motion blur when `eye`/`aim` moves fast."""
     from coaxial.model.blocks import numpy as np
     (m, centre), cam = sight(eye, aim), lens()
-    ground = (air(aim[1], aim[2] if len(aim) > 2 else 0.0).astype(int) & 0xFC).astype(float)
+    roll = aim[2] if len(aim) > 2 else 0.0
+    ground = _air_ground_q(int(round(float(aim[1]) * 200.0)), int(round(float(roll) * 200.0)))
     ways = line_ if isinstance(line_, tuple) else getattr(line_, 'ways', None)
     if (ways is None or isinstance(ways, tuple)) and scenery._hashable((ways, field)):
         all_ends, pitch, inks, palette = _scene_cached(gate, bool(line_), ways, field)

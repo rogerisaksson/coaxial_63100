@@ -16,11 +16,19 @@ def _lib():
     lib = raster.ensure()
     if lib is None:
         return None
-    i32, i64, f64, vp = ctypes.c_int, ctypes.c_int64, ctypes.c_double, ctypes.c_void_p
+    i32, i64, u64, f64, vp = ctypes.c_int, ctypes.c_int64, ctypes.c_uint64, ctypes.c_double, ctypes.c_void_p
     lib.rs_braille_prop.argtypes = [vp, vp, i32, i32, vp, vp, vp, i32, i32]
     lib.rs_braille_prop.restype = None
     lib.rs_braille_runs.argtypes = [vp, vp, i32, i32, i32, i32, vp, vp, vp, vp, vp, vp, vp, vp]
     lib.rs_braille_runs.restype = i64
+    lib.rs_braille_stamp_ov.argtypes = [vp, vp, i32, i32, i32, vp, vp, vp]
+    lib.rs_braille_stamp_ov.restype = i32
+    lib.rs_crt_mark_row.argtypes = [vp, vp, i32, vp]
+    lib.rs_crt_mark_row.restype = None
+    lib.rs_crt_clear_grid.argtypes = [vp, i32, i32, vp]
+    lib.rs_crt_clear_grid.restype = None
+    lib.rs_crt_field.argtypes = [vp, i32, i32, u64, f64, f64, f64, f64, f64, f64, f64, vp, vp, vp, vp, i32]
+    lib.rs_crt_field.restype = i32
     lib.rs_rim_dots.argtypes = [vp, vp, i32, i32, i32, vp]
     lib.rs_rim_dots.restype = None
     lib.rs_swept_rings.argtypes = [
@@ -29,6 +37,62 @@ def _lib():
     ]
     lib.rs_swept_rings.restype = None
     return lib
+
+
+def prop_fallback(dots, prop_ink, mode: int, cells, hits, ink, width: int, height: int):
+    """Pure-NumPy fallback for `braille_prop` (and `TINT`=3 float blend)."""
+    p = np.asarray(prop_ink, float)
+    no_hit = hits == 0
+    if mode == 3:
+        sh = dots.reshape(height, 4, width, 2).sum((1, 3)) / 8.0
+        nz = (sh > 0) & ~no_hit
+        if nz.any():
+            ink[nz] += sh[nz, None] * ((p[nz] if p.ndim == 3 else p) - ink[nz])
+    elif mode and mode != 2:
+        u8 = np.ascontiguousarray(dots, np.bool_).view(np.uint8).reshape(height, 4, width, 2)
+        pn = (u8[:, 0] + u8[:, 1] + u8[:, 2] + u8[:, 3]).sum(2)
+        nz = (pn > 0) & no_hit if mode == 4 else pn > 0
+        if nz.any():
+            pop = getattr(_tls, 'pop', None)
+            if pop is None:
+                pop = _tls.pop = np.array([bin(i).count('1') for i in range(256)], np.uint8)
+            sh = pn[nz] / np.maximum(pop[cells[nz]], 1)
+            w = (np.where(ink[nz].max(-1) > 1, np.clip(0.35 + 0.55 * sh, 0, 0.88), 1)
+                 if mode == 4 else np.where(no_hit[nz], 1, np.minimum(1, sh * 1.6)))
+            ink[nz] += w[:, None] * ((p[nz] if p.ndim == 3 else p) - ink[nz])
+    else:
+        u = np.ascontiguousarray(dots, np.bool_).view(np.uint16).reshape(height, 4, width)
+        on = (u[:, 0] | u[:, 1] | u[:, 2] | u[:, 3]) != 0
+        if not mode:
+            on &= no_hit
+        if on.any():
+            ink[on] = p[on] if p.ndim == 3 else p
+
+
+def runs_fallback(cells, ink, ink_step: int, width: int, height: int, overlay):
+    """Pure-NumPy fallback for `braille_runs` -> `(row_off, r_at, r_end, r_key)`."""
+    qi = (ink.astype(int) // ink_step) * ink_step
+    key = np.where(cells > 0, (qi[..., 0] << 16) | (qi[..., 1] << 8) | qi[..., 2], -1)
+    for (r, c), (_ch, pk) in (overlay or {}).items():
+        key[r, c] = pk
+    carried = np.take_along_axis(key, np.maximum.accumulate(np.where(key >= 0, np.arange(width), 0), 1), 1)
+    key = np.where((key < 0) & (carried >= 0), carried & 0xFFFFFF, carried)
+    rs, cs = np.nonzero(key[:, 1:] != key[:, :-1])
+    cuts = [[] for _ in range(height)]
+    for r, c in zip(rs.tolist(), (cs + 1).tolist()):
+        cuts[r].append(c)
+    ok_rows = (key.max(1) >= 0).tolist()
+    row_off, r_at, r_end, r_key = [0], [], [], []
+    for r, (ends, ok) in enumerate(zip(cuts, ok_rows)):
+        if ok:
+            at = 0
+            for end in (*ends, width):
+                r_at.append(at)
+                r_end.append(end)
+                r_key.append(int(key[r, at]))
+                at = end
+        row_off.append(len(r_at))
+    return row_off, r_at, r_end, r_key
 
 
 def braille_prop(dots, prop_ink, mode: int, cells, hits, ink, width: int, height: int) -> bool:
@@ -56,25 +120,65 @@ def _run_bufs(width: int, height: int):
     if bufs is None or bufs[0] != key:
         n = width * height
         bufs = (key, np.empty(n, np.int64), np.empty(height + 1, np.int32),
-                np.empty(n, np.int32), np.empty(n, np.int32), np.empty(n, np.int64))
+                np.empty(n, np.int32), np.empty(n, np.int32), np.empty(n, np.int64),
+                np.empty((height, width), np.uint32))
         _tls.run_bufs = bufs
     return bufs[1:]
 
 
-def braille_runs(cells, ink, ink_step: int, width: int, height: int, overlay=None):
+def unpack_overlay(overlay):
+    """Unpack `{(r, c): (ch, pk)}` once into contiguous TLS arrays `(n, ov_r, ov_c, ov_ch, ov_k)`."""
+    if not overlay:
+        return 0, None, None, None, None
+    n = len(overlay)
+    cap = getattr(_tls, 'ov_cap', 0)
+    if n > cap:
+        cap = max(n, 2048)
+        _tls.ov_cap = cap
+        _tls.ov_r = np.empty(cap, np.int32)
+        _tls.ov_c = np.empty(cap, np.int32)
+        _tls.ov_ch = np.empty(cap, np.uint32)
+        _tls.ov_k = np.empty(cap, np.int64)
+    rs, cs, chs, ks = [], [], [], []
+    for (r, c), (ch, pk) in overlay.items():
+        rs.append(r)
+        cs.append(c)
+        chs.append(ord(ch) if isinstance(ch, str) else ch)
+        ks.append(pk)
+    ov_r, ov_c, ov_ch, ov_k = _tls.ov_r, _tls.ov_c, _tls.ov_ch, _tls.ov_k
+    ov_r[:n], ov_c[:n], ov_ch[:n], ov_k[:n] = rs, cs, chs, ks
+    return n, ov_r, ov_c, ov_ch, ov_k
+
+
+def braille_stamp_ov(cells, width: int, height: int, packed_ov=None):
+    """C11 SIMD Braille UTF-32 map + overlay stamp -> `(raw_u32_bytes, single_bool)`, or `None`."""
+    lib = _lib()
+    if lib is None:
+        return None
+    c_c = cells if cells.dtype == np.uint8 and cells.flags.c_contiguous else np.ascontiguousarray(cells, np.uint8)
+    raw = _run_bufs(width, height)[5]
+    if packed_ov is not None and packed_ov[0] > 0:
+        n_ov, ov_r, ov_c, ov_ch, _ov_k = packed_ov
+        single = int(lib.rs_braille_stamp_ov(c_c.ctypes.data, raw.ctypes.data, int(width), int(height),
+                                             int(n_ov), ov_r.ctypes.data, ov_c.ctypes.data, ov_ch.ctypes.data))
+    else:
+        single = int(lib.rs_braille_stamp_ov(c_c.ctypes.data, raw.ctypes.data, int(width), int(height), 0, 0, 0, 0))
+    return raw.tobytes(), bool(single)
+
+
+def braille_runs(cells, ink, ink_step: int, width: int, height: int, overlay=None, packed_ov=None):
     """Fused C11 Braille colour-key pack, carry, and SoA run encoder -> `(row_off, at, end, key)`."""
     lib = _lib()
     if lib is None:
         return None
     c_c = cells if cells.dtype == np.uint8 and cells.flags.c_contiguous else np.ascontiguousarray(cells, np.uint8)
     i_c = ink if ink.dtype == np.float64 and ink.flags.c_contiguous else np.ascontiguousarray(ink, np.float64)
-    key_buf, row_off, r_at, r_end, r_key = _run_bufs(width, height)
-    if overlay:
-        items = list(overlay.items())
-        n_ov = len(items)
-        ov_r = np.fromiter((rc[0] for rc, _ in items), np.int32, count=n_ov)
-        ov_c = np.fromiter((rc[1] for rc, _ in items), np.int32, count=n_ov)
-        ov_k = np.fromiter((v[1] for _, v in items), np.int64, count=n_ov)
+    key_buf, row_off, r_at, r_end, r_key, _raw = _run_bufs(width, height)
+    if packed_ov is None and overlay:
+        packed_ov = unpack_overlay(overlay)
+    if packed_ov is not None and packed_ov[0] > 0:
+        n_ov, ov_r, ov_c, _ov_ch, ov_k = packed_ov
+        assert ov_r is not None and ov_c is not None and ov_k is not None
         pr, pc, pk = ov_r.ctypes.data, ov_c.ctypes.data, ov_k.ctypes.data
     else:
         n_ov, pr, pc, pk = 0, 0, 0, 0
@@ -83,6 +187,68 @@ def braille_runs(cells, ink, ink_step: int, width: int, height: int, overlay=Non
         n_ov, pr, pc, pk, key_buf.ctypes.data, row_off.ctypes.data,
         r_at.ctypes.data, r_end.ctypes.data, r_key.ctypes.data))
     return row_off.tolist(), r_at[:total].tolist(), r_end[:total].tolist(), r_key[:total].tolist()
+
+
+def crt_mark_free(rows, width: int, height: int):
+    """Build padded `(height+2)*(width+2)` `free` occupancy bytearray via C11 SIMD, or `None`."""
+    lib = _lib()
+    if lib is None:
+        return None
+    stride = width + 2
+    free = bytearray(b'\x01' * (stride * (height + 2)))
+    f_arr = np.frombuffer(free, np.uint8)
+    f_ptr = f_arr.ctypes.data
+    mark = lib.rs_crt_mark_row
+    all_eq = all(len(row.text) == width and len(row.bg) == width for row in rows)
+    if all_eq and height > 0:
+        u32_all = np.frombuffer(''.join(row.text for row in rows).encode('utf-32-le'), np.uint32)
+        bg_all = np.frombuffer(b''.join(row.bg for row in rows), np.uint8)
+        u_ptr, b_ptr = u32_all.ctypes.data, bg_all.ctypes.data
+        row_u, row_b = width * 4, width
+        for r in range(height):
+            mark(u_ptr + r * row_u, b_ptr + r * row_b, int(width), f_ptr + (r + 1) * stride + 1)
+    else:
+        for r, row in enumerate(rows):
+            txt, bg = row.text, row.bg
+            n = min(width, len(txt), len(bg))
+            if n > 0:
+                u32 = np.frombuffer(txt.encode('utf-32-le'), np.uint32)
+                bg_a = np.frombuffer(bg, np.uint8)
+                mark(u32.ctypes.data, bg_a.ctypes.data, int(n), f_ptr + (r + 1) * stride + 1)
+    for r, row in enumerate(rows):
+        put = row.put
+        if put:
+            base = (r + 1) * stride + 1
+            for c, cell in put.items():
+                is_blank = bool(cell[0]) and cell[0] in ' \u2800' and (cell[1] is None or cell[1].bgcolor is None)
+                free[base + c] = 1 if is_blank else 0
+    return free
+
+
+def crt_field(free: bytearray, width: int, height: int, seed: int, pulse_eff: float, jolt_amp: float,
+              beam_dot: float, decay_rows: float, noise_base: float, noise_swell: float,
+              band_density: float):
+    """Run C11 scanline hairline, ambient snow, and decaying wake emitter -> `(r, c, bits, kind)`."""
+    lib = _lib()
+    if lib is None:
+        return None
+    cap = max(512, int(width * height * 0.25) + 4 * width)
+    cur_cap = getattr(_tls, 'crt_cap', 0)
+    if cap > cur_cap:
+        _tls.crt_cap = cap
+        _tls.crt_r = np.empty(cap, np.int32)
+        _tls.crt_c = np.empty(cap, np.int32)
+        _tls.crt_b = np.empty(cap, np.uint8)
+        _tls.crt_k = np.empty(cap, np.uint8)
+    f_arr = np.frombuffer(free, np.uint8)
+    n = int(lib.rs_crt_field(
+        f_arr.ctypes.data, int(width), int(height), int(seed) & 0xFFFFFFFFFFFFFFFF,
+        float(pulse_eff), float(jolt_amp), float(beam_dot), float(decay_rows),
+        float(noise_base), float(noise_swell), float(band_density),
+        _tls.crt_r.ctypes.data, _tls.crt_c.ctypes.data,
+        _tls.crt_b.ctypes.data, _tls.crt_k.ctypes.data, int(_tls.crt_cap)))
+    return (_tls.crt_r[:n].tolist(), _tls.crt_c[:n].tolist(),
+            _tls.crt_b[:n].tolist(), _tls.crt_k[:n].tolist())
 
 
 def swept_rings(rings_3d, spots_3d, turn, at, m, cam, centre, rim_every: float, rim) -> bool:

@@ -17,8 +17,9 @@ INST_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_i
 THERMAL_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_thermal.c')
 FSAA_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_fsaa.c')
 RIM_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_rim.c')
+CRT_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_crt.c')
 SOURCES = [SOURCE, CELLS_SOURCE, STROKES_SOURCE, BOARD_SOURCE, DRAW_SOURCE, INST_SOURCE,
-           THERMAL_SOURCE, FSAA_SOURCE, RIM_SOURCE]
+           THERMAL_SOURCE, FSAA_SOURCE, RIM_SOURCE, CRT_SOURCE]
 FLAGS = ('-O3', '-ffp-contract=off', '-fno-math-errno', '-fno-trapping-math',
          '-fvect-cost-model=dynamic') + build.native()
 _raster_tls = threading.local()

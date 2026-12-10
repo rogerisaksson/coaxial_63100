@@ -8,7 +8,7 @@ compass, course flight-path marker) that yield cleanly to any docked gimbal inse
 import math
 
 from coaxial.graphics import avionics, avionics_retro, scenery
-from coaxial.graphics.callouts import line
+from coaxial.graphics.callouts import lines as draw_lines
 from coaxial.graphics.lit import BLEND, project
 from coaxial.graphics.raster import DOTS_X, DOTS_Y
 from machine.aircraft import grounds
@@ -376,9 +376,8 @@ def flight_hud(pose, m, cam, centre, gate=None):
     if sw[0] > 0.0 and 8.0 <= sx[0] <= w_px - 8.0 and 8.0 <= sy[0] <= h_px - 8.0:
         px, py = float(sx[0]), float(sy[0])
         fpm = np.zeros((h_px, w_px), bool)
-        line(fpm, (px - 5.0, py), (px - 2.0, py))
-        line(fpm, (px + 2.0, py), (px + 5.0, py))
-        line(fpm, (px, py - 4.0), (px, py - 2.0))
+        draw_lines(fpm, (px - 5.0, px + 2.0, px), (py, py, py - 4.0),
+                   (px - 2.0, px + 5.0, px), (py, py, py - 2.0))
         iy, ix = int(round(py + 2.0)), int(round(px))
         if 0 <= iy < h_px and 0 <= ix < w_px:
             fpm[iy, ix] = True
@@ -396,10 +395,9 @@ def flight_hud(pose, m, cam, centre, gate=None):
             rad = max(12.0, min(20.0, 0.14 * min(w_px, h_px)))
             cx_d, cy_d = float(sx[1]), float(sy[1])
             ticks = np.zeros((h_px, w_px), bool)
-            for sign in (-1.0, 1.0):
-                p0 = (cx_d + sign * rad * c_r, cy_d + sign * rad * s_r)
-                p1 = (cx_d + sign * (rad + 5.0) * c_r, cy_d + sign * (rad + 5.0) * s_r)
-                line(ticks, p0, p1)
+            r0, r1 = rad, rad + 5.0
+            draw_lines(ticks, (cx_d - r0 * c_r, cx_d + r0 * c_r), (cy_d - r0 * s_r, cy_d + r0 * s_r),
+                       (cx_d - r1 * c_r, cx_d + r1 * c_r), (cy_d - r1 * s_r, cy_d + r1 * s_r))
             if ticks.any():
                 out.append((ticks, BANK_INK, BLEND))
     return out
@@ -437,17 +435,17 @@ def gate_reticle(gate, at, field, m, cam, centre, width, height, taken=(), vel=N
     tag, locked = avionics_retro.gate_lock_info(gate, at, vel, gx, gy, gz)
     arm = max(3.0, min(7.0, 0.22 * min(x1 - x0, y1 - y0)))
     dots = np.zeros((h_px, w_px), bool)
-    for (cx, cy), (dx, dy) in (
-        ((x0, y0), (arm, arm)), ((x1, y0), (-arm, arm)),
-        ((x0, y1), (arm, -arm)), ((x1, y1), (-arm, -arm)),
-    ):
-        line(dots, (cx, cy), (cx + dx, cy))
-        line(dots, (cx, cy), (cx, cy + dy))
+    ax_l = [x0, x0, x1, x1, x0, x0, x1, x1]
+    ay_l = [y0, y0, y0, y0, y1, y1, y1, y1]
+    bx_l = [x0 + arm, x0, x1 - arm, x1, x0 + arm, x0, x1 - arm, x1]
+    by_l = [y0, y0 + arm, y0, y0 + arm, y1, y1 - arm, y1, y1 - arm]
     if locked:
         mx, my = 0.5 * (x0 + x1), 0.5 * (y0 + y1)
-        for p0, p1 in (((mx - 2.0, y0), (mx + 2.0, y0)), ((mx - 2.0, y1), (mx + 2.0, y1)),
-                       ((x0, my - 1.0), (x0, my + 1.0)), ((x1, my - 1.0), (x1, my + 1.0))):
-            line(dots, p0, p1)
+        ax_l.extend((mx - 2.0, mx - 2.0, x0, x1))
+        ay_l.extend((y0, y1, my - 1.0, my - 1.0))
+        bx_l.extend((mx + 2.0, mx + 2.0, x0, x1))
+        by_l.extend((y0, y1, my + 1.0, my + 1.0))
+    draw_lines(dots, ax_l, ay_l, bx_l, by_l)
     overlay = {}
     r_tag = max(0, int(y0 // DOTS_Y) - 1)
     c_tag = max(1, int(x0 // DOTS_X))

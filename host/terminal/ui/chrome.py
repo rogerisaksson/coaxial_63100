@@ -333,26 +333,29 @@ def _pulse(t):
 
 
 def _crt(rows, t, prof=None):
+    from tools.cores import raster_braille as c_braille
     height, width = len(rows), len(rows[0].text)
     prof = prof or phosphor.profile()
     pal = phosphor.palette(prof)
     stride = width + 2
-    free = bytearray(b'\x01' * (stride * (height + 2)))
-    zeros = _zero_bg(width)
-    for r, row in enumerate(rows):
-        base = (r + 1) * stride + 1
-        txt, bg, put = row.text, row.bg, row.put
-        for m in _NONBLANK.finditer(txt):
-            a, b = m.span()
-            free[base + a:base + b] = zeros[:b - a]
-        if 1 in bg:
-            for m in _BG1.finditer(bg):
+    free = c_braille.crt_mark_free(rows, width, height)
+    if free is None:
+        free = bytearray(b'\x01' * (stride * (height + 2)))
+        zeros = _zero_bg(width)
+        for r, row in enumerate(rows):
+            base = (r + 1) * stride + 1
+            txt, bg, put = row.text, row.bg, row.put
+            for m in _NONBLANK.finditer(txt):
                 a, b = m.span()
                 free[base + a:base + b] = zeros[:b - a]
-        if put:
-            for c, cell in put.items():
-                is_blank = bool(cell[0]) and cell[0] in BLANK and (cell[1] is None or cell[1].bgcolor is None)
-                free[base + c] = 1 if is_blank else 0
+            if 1 in bg:
+                for m in _BG1.finditer(bg):
+                    a, b = m.span()
+                    free[base + a:base + b] = zeros[:b - a]
+            if put:
+                for c, cell in put.items():
+                    is_blank = bool(cell[0]) and cell[0] in BLANK and (cell[1] is None or cell[1].bgcolor is None)
+                    free[base + c] = 1 if is_blank else 0
     # Sample sparse structural contours at 5 Hz for page-switch phosphor burn-in ghosting.
     snap_tick = int(t * 5.0)
     if snap_tick != _SNAP_TICK[0]:
@@ -363,7 +366,8 @@ def _crt(rows, t, prof=None):
     crt_fx.scan_trail_and_halo(rows, free, stride, prof, nxt, phosphor.MAX_TRAIL)
     if nxt is not None:
         _TRAIL._cells = nxt
-    rng = random.Random(int(t * NOISE_HZ))
+    seed_i = int(t * NOISE_HZ)
+    rng = random.Random(seed_i)
     pulse = _pulse(t)
 
     def clear(r, c):
@@ -379,15 +383,24 @@ def _crt(rows, t, prof=None):
     crt_retro.apply_corner_convergence(rows, free, stride, prof)
     stress_amp = crt_fx.stress_level(t)[0]
     pulse_eff = min(1.0, pulse + 0.65 * jolt_amp + 0.35 * degauss_amp + 0.25 * max(stress_amp, tear_amp))
-    # The sweeping scanline: a whisper-thin 4x sub-row horizontal phosphor trace gliding down
-    # over SWEEP_S, with a 1-sub-row ghost just behind it and a decaying sparkle wake.
+    # The sweeping scanline, ambient snow, and decaying sparkle wake (fused C11 kernel when available).
     decay_dots = int(DECAY_ROWS * 4)
     beam_dot = (t / SWEEP_S) % 1.0 * (height * 4 + decay_dots + 1) - 1.0
-    lead_i = int(math.floor(beam_dot))
-    lead_r, lead_sub = divmod(lead_i, 4)
     scan_pal, ghost_pal = pal['scan'], pal['ghost']
     s_idx = min(len(scan_pal) - 1, int(pulse_eff * len(scan_pal)))
     scan_hi, scan_lo = scan_pal[s_idx], ghost_pal[s_idx]
+    snow_lo, snow_hi, band_pal = pal['snow'], pal['swell'], pal['band']
+    field_c = c_braille.crt_field(free, width, height, seed_i, pulse_eff, jolt_amp, beam_dot,
+                                  DECAY_ROWS, NOISE, NOISE_SWELL, BAND_DENSITY)
+    if field_c is not None:
+        styles16 = (scan_hi, scan_lo, snow_lo[0], snow_lo[1], snow_lo[2],
+                    snow_hi[0], snow_hi[1], snow_hi[2], *band_pal[:8])
+        rs_f, cs_f, bs_f, ks_f = field_c
+        for rf, cf, bf, kf in zip(rs_f, cs_f, bs_f, ks_f):
+            rows[rf].put[cf] = (chr(0x2800 + bf), styles16[kf])
+        return
+    lead_i = int(math.floor(beam_dot))
+    lead_r, lead_sub = divmod(lead_i, 4)
     if 0 <= lead_r < height:
         # Subtle analog shimmer: mostly continuous whisper hairline, micro-modulated along x.
         pair_bit = SCAN_PAIR[lead_sub]
@@ -412,7 +425,6 @@ def _crt(rows, t, prof=None):
         if 0 <= sr < height:
             for c in rows[sr].put:
                 free[(sr + 1) * stride + c + 1] = 0
-    snow_lo, snow_hi, band_pal = pal['snow'], pal['swell'], pal['band']
     for _ in range(int((NOISE + NOISE_SWELL * pulse_eff + 0.03 * jolt_amp) * width * height)):
         r, c = rng.randrange(height), rng.randrange(width)
         if clear(r, c):
