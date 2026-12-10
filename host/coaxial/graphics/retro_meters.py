@@ -206,8 +206,10 @@ def _sync_py(w_cells: int, h_cells: int, left_w, right_w, warn_thr: float):
 
 def sync_scope(now, bal: float, stb: float, tag: str = 'NOMINAL') -> list:
     """Three single-width Evangelion/MAGI dual-phase Sync-Ratio Braille rows for the humanoid column."""
-    torq = (now.get('torque') if now else None) or {}
-    loads = (now.get('loads') if now else None) or (0.0, 0.0)
+    raw_torq = now.get('torque') if now else None
+    torq = {} if raw_torq is None else raw_torq
+    raw_loads = now.get('loads') if now else None
+    loads = (0.0, 0.0) if raw_loads is None else raw_loads
     if torq:
         l_nm = sum(float(torq.get(j, 0.0)) for j in _LEFT_JOINTS) / 3.0
         r_nm = sum(float(torq.get(j, 0.0)) for j in _RIGHT_JOINTS) / 3.0
@@ -252,7 +254,7 @@ def hex_bus_strip(pose, rotors, volts: float, peak_c: float, width: int, height:
     """Single-row MU/TH/UR raw hex bus telemetry strip at viewport bottom edge."""
     if width < 64 or height < 16 or not pose:
         return {}
-    peak_a = max((abs(float(r['amps'])) for r in (rotors or ())), default=0.0)
+    peak_a = max((abs(float(r['amps'])) for r in (() if rotors is None else rotors)), default=0.0)
     acc = pose.get('acc')
     g = (math.hypot(float(acc[0]), float(acc[1]) + 9.80665, float(acc[2])) / 9.80665
          if acc is not None else abs(float(pose.get('a', 0.0)) + 9.80665) / 9.80665)

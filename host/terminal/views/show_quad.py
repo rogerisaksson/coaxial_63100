@@ -244,6 +244,7 @@ def _craft_inset_spec(now, rotors, flight, held, labels, width, chased):
     peak_c = max((float(v) for r in rotors
                   for v in ((r.get('budget') or {}).get('winding_c'), r.get('board_c'),
                             (r.get('cooling') or {}).get('sink_c')) if v is not None), default=25.0)
+    board_c = max((float(r['board_c']) for r in rotors if r.get('board_c') is not None), default=25.0)
     if held.get('prev_flir') is not None and held['prev_flir'] != held['flir']:
         chrome.crt_fx.trigger_sync(burn=False)
         chrome.phosphor.log_event('OPT/IR: FLIR IRONBOW %s' % ('ENGAGED' if held['flir'] else 'STANDBY'))
@@ -253,7 +254,7 @@ def _craft_inset_spec(now, rotors, flight, held, labels, width, chased):
         bool(held['horizon']), [(r['angle'], r['w'], r['amps']) for r in rotors],
         labels, pull.I_MAX, pull.I_WEP, recorder.corner(held.get('recording'), width),
         (now['epoch'], chased), bool(held['vu']), bool(held['hex_bus']),
-        bool(held['flir']), volts, peak_c)}
+        bool(held['flir']), volts, peak_c, board_c)}
 
 
 def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, look_fn,

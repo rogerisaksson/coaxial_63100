@@ -64,7 +64,8 @@ def test_flir_and_degauss_brownout(report):
 def test_p7_radar_gimbal_rf_and_meters(report):
     """P7 radar trail, 16mm/RF gimbal, C11 VU needle & MAGI Sync-Ratio parity, and hex bus strip."""
     import math
-    from coaxial.graphics import avionics, inset as gfx_inset, onboard, retro_meters
+    import numpy as np
+    from coaxial.graphics import avionics, craft_view, inset as gfx_inset, onboard, retro_meters, shapes
     from machine.aircraft import grounds
     from tools.cores import raster_retro as c_retro
 
@@ -75,8 +76,17 @@ def test_p7_radar_gimbal_rf_and_meters(report):
     rad_t = avionics.gate_radar(pts_w[-1], 180.0, 110, 32, 1, grounds, clock=3.4)
     p7_pks = {avionics.packed(rgb, avionics.RADAR_BG) for rgb in avionics.RADAR_P7_INKS}
     p7_cells = sum(1 for cp, pk in rad_t.values() if pk in p7_pks and 0x2801 <= cp <= 0x28FF)
-    rf_calm = onboard.rf_level({'at': (0.0, 4.0, 0.0), 'vel': (0.0, 0.0, 1.0), 'acc': (0.0, 0.0, 0.0)})
-    rf_hard = onboard.rf_level({'at': (0.0, 1.0, 0.0), 'vel': (0.0, 0.0, 10.0), 'acc': (0.0, 38.0, 0.0)}, over=True)
+    # Exercise real NumPy array pose fields (`flying.py` passes ndarrays, never Python tuples).
+    pose_np_calm = {'at': np.array([0.0, 4.0, 0.0]), 'vel': np.array([0.0, 0.0, 1.0]),
+                    'acc': np.array([0.0, 0.0, 0.0]), 'turn': shapes.turn_about('z', 0.0)}
+    pose_np_hard = {'at': np.array([0.0, 1.0, 0.0]), 'vel': np.array([0.0, 0.0, 10.0]),
+                    'acc': np.array([0.0, 38.0, 0.0]), 'turn': shapes.turn_about('z', 0.0)}
+    rf_calm = onboard.rf_level(pose_np_calm)
+    rf_hard = onboard.rf_level(pose_np_hard, over=True)
+    full_spec = {'_craft_inset': ((0.0, 0.0, 0.0), True, True, True, True,
+                                  [(0.1, 450.0, 65.0)] * 2, ('PROP', 'VECT'),
+                                  60.0, 90.0, {}, (99, True), True, True, True, 48.0, 78.0)}
+    resolved, is_flir, _pk_c = craft_view._resolve_inset(full_spec, pose_np_hard, 50.0, 16.0, 110, 32, 1, False, grounds, 2.0)
     pic_clean = onboard.picture((0.0, 2.0, 0.0), (0.0, 0.0, 0.0), 1, False, grounds,
                                 vel=(0.0, 0.0, 0.0), clock=1.0, rf_stress=0.0)
     pic_rf = onboard.picture((0.0, 2.0, 0.0), (0.0, 0.0, 0.0), 1, False, grounds,
@@ -84,8 +94,9 @@ def test_p7_radar_gimbal_rf_and_meters(report):
     dock_sp = gfx_inset.docked(pic_clean, 100, 30, 'GIMBAL', '00:00:01', sprockets=True, phase=1.0)
     sp_n = sum(1 for cp, _pk in dock_sp.values() if cp == ord('\u25aa'))
     report.check('P7 phosphor radar trail, 16mm gimbal sprockets, and C11 RF-multipath glitch activate cleanly',
-                 p7_cells >= 2 and rf_calm == 0.0 and rf_hard > 0.5 and pic_rf != pic_clean and sp_n >= 8,
-                 f'p7={p7_cells} rf=({rf_calm:.2f},{rf_hard:.2f}) sp={sp_n}')
+                 p7_cells >= 2 and rf_calm == 0.0 and rf_hard > 0.5 and pic_rf != pic_clean
+                 and sp_n >= 8 and bool(resolved) and is_flir,
+                 f'p7={p7_cells} rf=({rf_calm:.2f},{rf_hard:.2f}) sp={sp_n} res={len(resolved)}')
 
     retro_meters.reset_meters()
     vu_par = all(c_retro.vu_needle(14, 4, f, 0.78) == retro_meters._vu_py(14, 4, f, 0.78)

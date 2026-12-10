@@ -310,16 +310,17 @@ def rf_level(pose, over: bool = False) -> float:
     """RF-multipath / high-G gimbal interference intensity (`0..1`) from live telemetry."""
     if not pose:
         return 0.0
-    vel = pose.get('vel') or (0.0, 0.0, 0.0)
-    spd = math.hypot(float(vel[0]), float(vel[1]), float(vel[2]))
+    vel = pose.get('vel')
+    spd = math.hypot(float(vel[0]), float(vel[1]), float(vel[2])) if vel is not None else 0.0
     acc = pose.get('acc')
     if acc is not None:
         g = math.hypot(float(acc[0]), float(acc[1]) + 9.80665, float(acc[2])) / 9.80665
     else:
         g = abs(float(pose.get('a', 0.0)) + 9.80665) / 9.80665
     g_rf = max(0.0, min(0.88, (g - 3.2) / 2.6)) if g > 3.2 else 0.0
-    at = pose.get('at') or (0.0, 0.0, 0.0)
-    h = float(pose.get('h', at[1]))
+    at = pose.get('at')
+    h_raw = pose.get('h')
+    h = float(h_raw) if h_raw is not None else (float(at[1]) if at is not None else 0.0)
     low_rf = max(0.0, min(0.62, (1.6 - h) / 1.5)) * min(1.0, spd / 8.0) if (0.08 < h < 1.6 and spd > 4.0) else 0.0
     wep_rf = 0.28 if over else 0.0
     return min(1.0, max(g_rf, low_rf, wep_rf))
