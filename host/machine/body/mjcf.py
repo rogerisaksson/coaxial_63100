@@ -48,9 +48,11 @@ FRICTION, TORSION_M, SOLE_ROLL_M = _mj['sole']
 SOLE_S, SOLE_DAMP = float(_mj['sole_s']), float(_mj['sole_damp'])
 SOLE_SOFT, SOLE_WIDTH_M = float(_mj['sole_soft']), float(_mj['sole_width_m'])
 #: The sole's edge as it first touches: a strip its rubber's thickness wide where the flat sole bears its half-width -
-#: that many times as yielding as borne whole (solimp's dmin against SOLIMP_FULL), the garments' as sole_soft. As hard
-#: as the flat sole, its corners met the floor and let go each millisecond through a held jump's push (its soles'
-#: loads jumped 16-20 N a millisecond) and it landed one sole first in 1 of 13 wobbles, each wobble its own.
+#: that many times as yielding as borne whole (solimp's dmin against SOLIMP_FULL), the soles' own undersides'; the
+#: garments' as sole_soft, and the floor's ice, slip and rug as the flat sole (a pair takes one solimp, its surface's
+#: by priority: edged so, the robot ran on over ice, 7 of 13 wobbles met against 12). As hard as the flat sole, its
+#: corners met the floor and let go each millisecond through a held jump's push (its soles' loads jumped 16-20 N a
+#: millisecond) and it landed one sole first in 1 of 13 wobbles, each wobble its own.
 SOLIMP_FULL = _c.SOLIMP_FULL
 SOLE_EDGE = round(1.0 / (1.0 + figure.SOLE_HALF / SOLE_WIDTH_M * (1.0 - SOLIMP_FULL) / SOLIMP_FULL), 1)
 PAD_SOFT, PAD_S, PAD_DAMP = float(_mj['pad_soft']), float(_mj['pad_s']), float(_mj['pad_damp'])
@@ -204,7 +206,8 @@ def _mjcf(bones, free=True):
     kids, riders = {}, build.riders() if PLACED and not shells else {}
     for seg in SEGMENTS:
         kids.setdefault(seg[1], []).append(seg)
-    give = ' solref="%g %g" solimp="%g %g %g"' % (SOLE_S, SOLE_DAMP, SOLE_EDGE, SOLIMP_FULL, SOLE_WIDTH_M)
+    give = ' solref="%g %g" solimp="%g 0.95 %g"' % (SOLE_S, SOLE_DAMP, SOLE_SOFT, SOLE_WIDTH_M)
+    edge = ' solref="%g %g" solimp="%g %g %g"' % (SOLE_S, SOLE_DAMP, SOLE_EDGE, SOLIMP_FULL, SOLE_WIDTH_M)
     cloth = ' solref="%g %g" solimp="%g 0.95 %g"' % (SOLE_S, SOLE_DAMP, SOLE_SOFT, CLOTH_GIVE_M)
     contacts = ' contype="1" conaffinity="2"'
     parts = skeleton.bodies() if bones else []
@@ -254,7 +257,7 @@ def _mjcf(bones, free=True):
             if name.endswith(part):
                 out.append('<geom type="%s" size="%s" pos="%g %g %g"%s%s/>' % (
                     (shape, ' '.join('%g' % v for v in size)) + tuple(at)
-                    + (grip % FRICTION, give)))
+                    + (grip % FRICTION, edge)))
         if name in ('left_foot', 'right_foot'):
             out.append('<site name="lace_%s" pos="%g %g %g" size="0.005"/>' % (
                 (name.split('_')[0],) + LACE_AT))
