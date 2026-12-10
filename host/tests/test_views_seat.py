@@ -84,7 +84,59 @@ def test_the_seat_nets_turn_with_the_drives(report):
                  out < 0.0 and gap >= guards.AIR_M, '%.4f m within at the least, the mechanism %.4f m off' % (-out, gap))
 
 
-ROSTER = (test_the_seat_nets_turn_with_the_drives,)
+def test_duck_arm_tuck_glide_relax_and_active_gaze(report):
+    """Low beams open via crouch-ducking, narrow slicing tucks arms, aligned final legs glide with `vy`,
+    elastic corners relax off grid centres, and active gaze re-checks swollen obstacles."""
+    import numpy as np
+    from machine.eyes import gaze, vision, voxels
+    from machine.law import latent, se2, stride
+    from machine.process import worker
+    from machine.way import errand, route, steer, wayfinder
+    from machine.world import physics
+    physics.ROOM, physics.SIGHT = 0.0, 0.0
+    up_r = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
+    s = worker.session()
+    g = s['g']
+    for _ in range(15):
+        worker.stepped(s)
+    vision.joined(g)
+    was_things = g['things']
+    fy = min(float(f['sole'][1]) for f in g['s']['feet'])
+    px, pz = float(g['est']['pos'][0]), float(g['est']['pos'][2])
+    beam = [('lintel', (px, fy + 1.62, pz + 0.35), (1.2, 0.10, 0.15), up_r, 11, 1.0, 0.0),
+            ('wall', (px - 2.0, 1.0, pz + 0.35), (1.0, 1.0, 0.15), up_r, 12, 1.0, 0.0),
+            ('wall', (px + 2.0, 1.0, pz + 0.35), (1.0, 1.0, 0.15), up_r, 13, 1.0, 0.0)]
+    c_beam_plain, c_beam_sq = route.costs(beam, fy), route.squeezed_costs(beam, fy)
+    ib_m, jb_m = route._cell(px, pz + 0.35)
+    g['things'], g['heading'], g['twist'] = beam, 0.0, (0.8, 0.0, 0.0)
+    g['_errand'] = {'phase': 'walk', 'hdd': 0.0}
+    db, dp = wayfinder.ducked(g, g['s'], 0.18)
+    g.pop('_way_poise', None)
+    g['things'] = [('panel', (px - 0.21, fy + 1.25, pz + 0.48), (0.05, 0.25, 0.30), up_r, 14, 1.0, 0.0),
+                   ('panel', (px + 0.21, fy + 1.25, pz + 0.48), (0.05, 0.25, 0.30), up_r, 15, 1.0, 0.0)]
+    _, _, r_arm, e_arm, _ = wayfinder.poised(g, g['s'], 0.20)
+    g['things'] = was_things
+    g_vy = errand._glide_vy({'through': False, 'tx': 1.0, 'tz': 0.0}, 0.0, 0.1, 0.18, 0.9 * se2.STOP_M, True, se2, stride)
+    tw_g = []
+    g['asked'], g['_steer_spin'], g['_steer_arc'], g['st'][latent.NOW][latent.GAIN] = None, False, True, 1.0
+    steer.steer(g, s['gym'], lambda _g, _gym, cmd: tw_g.append(cmd['twist']), 0.0, 1.0, 0.8, 0.0, pyaw=0.0, vy=g_vy)
+    wy_rel = route.way((0.0, 0.0), (0.0, 2.2), route.costs([('table', (0.0, 0.5, 1.0), (0.35, 0.4, 0.35), up_r, 20, 1.0, 0.0)], 0.0))
+    off_grid = any(abs((x - voxels.X_M[0]) / voxels.CELL_M - 0.5 - round((x - voxels.X_M[0]) / voxels.CELL_M - 0.5)) > 1e-3
+                   for x, _z in wy_rel[:-1])
+    g['_errand'] = {'phase': 'walk', 'slot': 99, '_glanced': {7}}
+    g['things'] = [('table', (px + 0.35, 0.55, pz + 1.2), (0.2, 0.35, 0.2), up_r, 7, 1.0, 0.06)]
+    gaze.fix(g, (px, 0.5, pz + 3.0))
+    gl_sw = gaze._cruise_glance(g, gaze._laid(g))
+    g['_errand'] = None
+    report.check('low beams open via ducking, slicing tucks arms, aligned final leg glides vy, way relaxes off grid, and gaze re-checks swell',
+                 bool(np.isinf(c_beam_plain[ib_m, jb_m])) and not bool(np.isinf(c_beam_sq[ib_m, jb_m]))
+                 and db > 0.15 and dp > 0.08 and r_arm > 0.02 and e_arm > 0.05
+                 and g_vy < -0.05 and len(tw_g) == 1 and tw_g[0][1] < -0.05 and off_grid
+                 and gl_sw is not None and bool(np.allclose(gl_sw, (px + 0.35, 0.9, pz + 1.2))),
+                 (round(db, 3), round(dp, 3), round(e_arm, 3), round(g_vy, 3), off_grid, gl_sw))
+
+
+ROSTER = (test_the_seat_nets_turn_with_the_drives, test_duck_arm_tuck_glide_relax_and_active_gaze)
 
 
 def main(argv=None):

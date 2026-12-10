@@ -1,21 +1,10 @@
-"""The robot's eyes' gaze: three servos turn its eyes by pushrods, across, down and against each other.
+"""The robot's stereo gaze: pushrod eye gimbals driven in minimum-jerk saccades and smooth fixations.
 
-    gz = gaze.moved(g)               # the robot's gaze now (across, down, vergence): a saccade's or its fixation held
-    gaze.settled(g)                  # whether its eyes stand on what they look at: a look only so (no saccade's blur)
-    gaze.aimed(world, gz)            # its eyes' cameras turned and placed so on its head, as built (`gimbal`)
-    gaze.swung(world, gz); gaze.placed(world)     # the same in two: swung each pass, placed where a look is due
-    held = gaze.held(g, gz)          # its gimbals as it holds them, each command through its play as told it
-    head = gaze.gazed(head, gz)      # the head its eyes look from: its own turned by its gaze about its eye
-    gaze.asked(g, gz)                # a look taken at it: the next fixation asked where it is due
-    gaze.scan(g, points)             # each of `points` (x, y, z) looked at in turn, HELD looks each
-    gaze.scanned(g)                  # whether they all were, what they showed in hand
-    gaze.fix(g, point, way, lead)    # held on a world point wherever the robot stands; walking `way`, led by its ground
-    gaze.rest(g)                     # let go: the robot's eyes at rest, held there
-
-Each eye turns across (left +), down past `DOWN_DEG` (+) and in vergence (+) on its gimbal (`gimbal`).
-Gaze moves in minimum-jerk saccades (`MAIN`, `RATE`) and holds fixations while vergence lags by `TAU`.
-Idle, the robot explores `SECTORS` and glimpses (`_next`); walking, it anchors floor looks (`_anchored`)
-or alternates errand target fixation (`fix`) with curve lead and passing obstacles (`_cruise_glance`).
+    gz = gaze.moved(g)               # current gaze (across, down, vergence) rad
+    gaze.settled(g)                  # True once saccade lands and fixation holds without blur
+    gaze.aimed(world, gz)            # swing gimbals (`swung`) and place eye cameras (`placed`)
+    gaze.asked(g, gz)                # step scans, active errand glances, walk anchors, or exploration
+    gaze.scan(g, points); gaze.fix(g, point, way, lead); gaze.rest(g)
 """
 import math
 
@@ -34,8 +23,9 @@ RATE = math.radians(60.0) / 0.1
 MAIN, TAU, REST = (0.025, 0.0022), 0.13, (0.0, 0.0, 0.0)
 #: Walking floor-anchor reach clamp, near pad (m), yaw re-anchor share and quintic peak/mean velocity ratio.
 ANCHOR_REACH_SHARE, ANCHOR_NEAR_PAD_M, ANCHOR_YAW_SHARE, MIN_JERK_PEAK_X = 0.95, 0.35, 0.9, 1.875
-#: Errand walk gaze distances: terminal dock lock, passing-obstacle glance window and travel horizon, m.
+#: Errand walk gaze distances: terminal dock lock, passing-obstacle glance window, travel horizon, and swell re-glance threshold.
 _FINAL_FIX_M, _PASS_GLANCE_M, _PASS_ASIDE_M, _HORIZON_M, _HORIZON_DROP_M = 1.35, 1.8, 1.1, 2.0, 0.25
+_SWELL_REGLANCE_M, _SWELL_PRIO_GAIN = 0.04, 4.0
 #: Looks held per scanned waypoint, half field-of-view angles (rad) and unseen exploration bearings (`SECTORS`).
 HELD = math.ceil(registry.TAKEN / registry.HIT)
 HALF = (libm.arctan(W / 2.0 / F), libm.arctan(H / 2.0 / F))
@@ -229,8 +219,7 @@ def _shows(head, gz, point):
 
 
 def _ahead(g, st):
-    """(x, y, z) the ground the robot's way (`fix`'s) takes it to `lead` s on from its place nearest it at its
-    pace, on its floor, where its eyes reach it and a look at what it fixes shows it not; else None."""
+    """`(x, y, z)` floor point `lead` s ahead along `st['way']` when reachable and outside `fix` view, else `None`."""
     np = _np()
     head, way = _head(g), st['way']
     here = np.array([float(head['pos'][0]), float(head['pos'][2])])
@@ -315,8 +304,8 @@ def settled(g):
 
 
 def _cruise_glance(g, st):
-    """Mid-route spatial glance `(x, y, z)` for an active walking errand: nearest unglanced passing obstacle
-    ahead, else travel horizon when far from `fix`; `None` within `_FINAL_FIX_M` so terminal approach locks on `fix`."""
+    """Mid-route spatial glance `(x, y, z)` for an active walking errand: route glimpses, swell-weighted
+    passing obstacles, unseen corner floor pockets, else travel horizon; `None` within `_FINAL_FIX_M`."""
     er = g.get('_errand')
     if er is None or er.get('phase') != 'walk' or st['fix'] is None:
         return _ahead(g, st) if st['way'] is not None else None
@@ -333,21 +322,46 @@ def _cruise_glance(g, st):
     sh, ch = libm.sin(hd), libm.cos(hd)
     glanced = er.setdefault('_glanced', set())
     best, best_d = None, _PASS_GLANCE_M
-    for k, t in enumerate(g.get('things') or ()):
-        if len(t) < 3 or len(t[1]) < 3:
-            continue
-        slot = int(t[4]) if len(t) > 4 else k
-        if slot == er.get('slot') or slot in glanced:
-            continue
-        dx, dz = float(t[1][0]) - hx, float(t[1][2]) - hz
-        along_d, aside_d = dx * sh + dz * ch, abs(dx * ch - dz * sh)
-        if NEAR_M <= along_d < best_d and aside_d <= _PASS_ASIDE_M:
-            pt = (float(t[1][0]), float(t[1][1]) + float(t[2][1]), float(t[1][2]))
-            if _reached(head, pt):
+    for slot, pt in _glimpses(g):
+        if slot not in glanced:
+            dx, dz = pt[0] - hx, pt[2] - hz
+            along_d, aside_d = dx * sh + dz * ch, abs(dx * ch - dz * sh)
+            if NEAR_M <= along_d < best_d and aside_d <= _PASS_ASIDE_M and _reached(head, pt):
                 best, best_d = (slot, pt), along_d
+    if best is None:
+        for k, t in enumerate(g.get('things') or ()):
+            if len(t) < 3 or len(t[1]) < 3:
+                continue
+            slot = int(t[4]) if len(t) > 4 else k
+            swell = float(t[6]) if len(t) > 6 else 0.0
+            if slot == er.get('slot') or (slot in glanced and swell < _SWELL_REGLANCE_M):
+                continue
+            dx, dz = float(t[1][0]) - hx, float(t[1][2]) - hz
+            along_d, aside_d = dx * sh + dz * ch, abs(dx * ch - dz * sh)
+            score = along_d - _SWELL_PRIO_GAIN * swell
+            if NEAR_M <= along_d < _PASS_GLANCE_M and score < best_d and aside_d <= _PASS_ASIDE_M:
+                pt = (float(t[1][0]), float(t[1][1]) + float(t[2][1]), float(t[1][2]))
+                if _reached(head, pt):
+                    best, best_d = (slot, pt), score
     if best is not None:
         glanced.add(best[0])
         return best[1]
+    keep = g.get('keep') if g.get('eyes') else None
+    vm = getattr(keep, 'map', None) if keep is not None else None
+    if vm is not None and getattr(vm, 'looks', 0) > 0:
+        cv = er.get('curve')
+        pts_w = (cv[int(er.get('k', 0)):, :2] if (cv is not None and len(cv) > 0) else (er.get('way') or ()))
+        fy = _floor(g)
+        fix_gz = toward(head, st['fix'])
+        for wx, wz in pts_w:
+            d_w = math.hypot(float(wx) - hx, float(wz) - hz)
+            if NEAR_M <= d_w <= FAR_M:
+                ci, cj = vm.cell(float(wx), float(wz))
+                if (0 <= ci < vm.nx and 0 <= cj < vm.nz
+                        and not bool((vm.hits[ci, :, cj] > 0).any()) and not bool((vm.free[ci, :, cj] > 0).any())):
+                    up = (float(wx), fy, float(wz))
+                    if _reached(head, up) and not _shows(head, fix_gz, up):
+                        return up
     hor = (hx + _HORIZON_M * sh, hy - _HORIZON_DROP_M, hz + _HORIZON_M * ch)
     return hor if (_reached(head, hor) and not _shows(head, toward(head, st['fix']), hor)) else None
 
@@ -388,8 +402,7 @@ def asked(g, gz):
 
 
 def _over(g, **told):
-    """The robot's gaze told to look as an errand asks (`told`), its exploring and its walk's anchor over, no way led
-    but one told."""
+    """Reset exploration and floor anchor in `_laid(g)` and apply errand gaze fields `told`."""
     head = _head(g)
     _laid(g).update(dict(held=0, after=None, exploring=False, explore=None, jump=True, way=None, lead=0.0, ground=None,
                          walking=False, anchor=None, heading=_heading(head)), **told)
@@ -427,8 +440,7 @@ def aimed(world, gz):
 
 
 def swung(world, gz):
-    """The robot's gimbals swung to its servos' gaze `gz`, each through its pushrods and behind their play
-    (`gimbal.played`, from where it was: `world.gimbals`), and the three servos' power applied to the head bus."""
+    """Swing `world.gimbals` to servo gaze `gz` through pushrod play (`gimbal.played`) and draw head-bus servo power."""
     was = getattr(world, 'gimbals', None) or {s: (0.0, 0.0) for s in ('left', 'right')}
     world.gimbals = {s: gimbal.played(was[s], gimbal.angles(s, gz), s) for s in ('left', 'right')}
     gimbal.servo_draw(world, gz, RATE)
@@ -451,8 +463,7 @@ def held(g, gz):
 
 
 def gazed(head, gz):
-    """The head the robot's eyes look from at gaze `gz`: `head` {pos, quat} turned by its version about its
-    eye - its rotation its own turned so, its place where its eye stays where it is."""
+    """Virtual head `{pos, quat}` turned by `gz[:2]` about the left eye (`EYES`)."""
     np = _np()
     R = _frame(head['quat'])
     turn = R @ turned(gz[:2])

@@ -53,8 +53,29 @@ _FREE: list = [None, (0.0, 0.0), -math.inf]
 #: How far off that place the clearance is measured anew, m - a pace's matter alone, any length gives the same
 #: answers - and what a clearance is trusted short of, m: rounding's.
 _AGAIN, _SLACK = 0.05, 1e-9
-#: Turn-in-place pelvis carry check angle, deg, and in-stride leap flight/landing horizon, s.
-_SPIN_CARRY_DEG, _HOP_LAND_S = 45.0, 0.35
+#: Turn-in-place pelvis carry check angle, deg, leap flight/landing horizon, s, and ditch ray-step horizon, m.
+_SPIN_CARRY_DEG, _HOP_LAND_S, _DITCH_SCAN_M = 45.0, 0.35, 3.5
+
+
+def _ditch_grid(g):
+    """Verified `(nx, nz)` stereo ditch grid (`words.ditch_grid`) when active under `g['eyes']`, else `None`."""
+    if not g.get('eyes'):
+        return None
+    from machine.way import words
+    return words.ditch_grid(g)
+
+
+def _ditch_room(ditch, at, way):
+    """Distance (m) from `at` along unit `way` to the nearest stereo ditch cell rim less `figure.WIDE_HALF`."""
+    nx, nz = ditch.shape
+    step = 0.5 * voxels.CELL_M
+    n_steps = int(math.ceil(_DITCH_SCAN_M / step))
+    for k in range(1, n_steps + 1):
+        s = k * step
+        ci, cj = route._cell(at[0] + s * way[0], at[1] + s * way[1])
+        if 0 <= ci < nx and 0 <= cj < nz and bool(ditch[ci, cj]):
+            return max(0.0, s - figure.WIDE_HALF - 0.5 * voxels.CELL_M)
+    return math.inf
 
 
 def _seen(g):
@@ -111,10 +132,15 @@ def clear_of_rise(g):
     return bool((inside & _deeper(o, d, half, off, pad)).any())
 
 
+def _has_hazards(g, things=None):
+    """Whether `g` has any above-ground `things` or verified stereo negative-obstacle ditches to brake for."""
+    return bool(_seen(g) if things is None else things) or _ditch_grid(g) is not None
+
+
 def _vel_blocked(g):
     """Whether the robot's current horizontal velocity carries it into a thing before it can stop."""
     things = _seen(g)
-    if not (physics.ROOM or g.get('eyes')) or g.get('_errand') or not things or _rising(g):
+    if not (physics.ROOM or g.get('eyes')) or g.get('_errand') or not _has_hazards(g, things) or _rising(g):
         return False
     vel = g['est']['vel']
     vx, vz = float(vel[0]), float(vel[2])
@@ -128,7 +154,7 @@ def _vel_blocked(g):
 def _spin_blocked(g, wz, cut=False):
     """Whether spinning in place toward `wz` carries its pelvis into a thing (`footprint.carry`)."""
     things = _seen(g)
-    if not (physics.ROOM or g.get('eyes')) or g.get('_errand') or not things or _rising(g):
+    if not (physics.ROOM or g.get('eyes')) or g.get('_errand') or not _has_hazards(g, things) or _rising(g):
         return False
     cf, cl = footprint.carry(_SPIN_CARRY_DEG, math.copysign(1.0, wz))
     carry_m = math.hypot(cf, cl)
@@ -144,14 +170,17 @@ def hop_blocked(g):
     """Whether an in-stride leap along the robot's current velocity cannot land and stop short of its things or a closed
     door."""
     things = _seen(g)
-    if not (physics.ROOM or g.get('eyes')) or g.get('_errand') or not things or _rising(g):
+    if not (physics.ROOM or g.get('eyes')) or g.get('_errand') or not _has_hazards(g, things) or _rising(g):
         return False
     vel = g['est']['vel']
     vx, vz = float(vel[0]), float(vel[2])
     vh = math.hypot(vx, vz)
     q = furniture.where(g)
-    room = ahead(_boxes(things, True), (float(q[0]), float(q[2])), (vx / max(vh, 1e-9), vz / max(vh, 1e-9)),
-                 g.get('rooms')) - wayfinder.MARGIN
+    at, way_h = (float(q[0]), float(q[2])), (vx / max(vh, 1e-9), vz / max(vh, 1e-9))
+    room = ahead(_boxes(things, True), at, way_h, g.get('rooms')) - wayfinder.MARGIN
+    dg = _ditch_grid(g)
+    if dg is not None:
+        room = min(room, _ditch_room(dg, at, way_h) - wayfinder.MARGIN)
     return vh > se2.HALT_M_S and _stop(vh) + _HOP_LAND_S * vh >= room
 
 
@@ -208,7 +237,7 @@ def _way(g, tw, dh=0.0):
     """The unit way (x, z) of twist `tw` along the robot's heading turned by `dh`; None outside a room or sight, on an
     errand, rising off a thing, or still."""
     v = math.hypot(tw[0], tw[1])
-    if not (physics.ROOM or g.get('eyes')) or g.get('_errand') or v < 1e-6 or not _seen(g) or _rising(g):
+    if not (physics.ROOM or g.get('eyes')) or g.get('_errand') or v < 1e-6 or not _has_hazards(g) or _rising(g):
         return None
     h = float(g['heading']) + dh
     return (tw[0] * libm.sin(h) + tw[1] * libm.cos(h)) / v, (tw[0] * libm.cos(h) - tw[1] * libm.sin(h)) / v
@@ -237,16 +266,20 @@ def _stop(v):
 
 
 def _room(g, way, things=None):
-    """The room along `way` from the robot's place to its nearest thing, less the text's skin, m: to a
-    thing grown by it half width, to a wall's or a window's face its way runs into less it."""
+    """The room along `way` from the robot's place to its nearest thing or stereo ditch, less the text's skin, m."""
     q = furniture.where(g)
+    at = (float(q[0]), float(q[2]))
     boxes = _boxes(_seen(g) if things is None else things)
-    return ahead(boxes, (float(q[0]), float(q[2])), way, g.get('rooms')) - wayfinder.MARGIN
+    rm = ahead(boxes, at, way, g.get('rooms')) - wayfinder.MARGIN
+    dg = _ditch_grid(g)
+    return min(rm, _ditch_room(dg, at, way) - wayfinder.MARGIN) if dg is not None else rm
 
 
 def _spared(g, need, things=None):
     """Whether `need` m fit short of the robot's things along every way by its clearance alone (`_clear`): the room
     along a way (`_room`) is then no less, and is not asked."""
+    if _ditch_grid(g) is not None:
+        return False
     q = furniture.where(g)
     free = _clear(_seen(g) if things is None else things, (float(q[0]), float(q[2])))
     return need + wayfinder.MARGIN + _SLACK < free
@@ -281,8 +314,9 @@ def _boxes(things, doors=False):
     if _KEPT[slot] is not things:
         np = _np()
         skip = ('slope',) if doors else ('door', 'slope')
-        kept = [t for t in things if t[0] not in skip and t[1][1] + t[2][1] > voxels.STAND_M[0]
-                and t[1][1] - t[2][1] < voxels.STAND_M[1]]
+        kept = [t for t in (things or ()) if t[0] not in skip and (
+            t[0] in ('ditch', 'hole') or (t[1][1] + t[2][1] > voxels.STAND_M[0]
+                                          and t[1][1] - t[2][1] < voxels.STAND_M[1]))]
         shell = np.array([t[0] in classes.SHELL for t in kept], bool)
         c = np.array([(t[1][0], t[1][2]) for t in kept], float).reshape(-1, 2)
         axes = np.array([((t[3][0][0], t[3][2][0]), (t[3][0][2], t[3][2][2])) for t in kept], float).reshape(-1, 2, 2)

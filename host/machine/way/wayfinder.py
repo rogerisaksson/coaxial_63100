@@ -38,8 +38,11 @@ MARGIN = kernel.node('xform-universal-spatial-awareness', 'braking-cocoon')['bas
 _SLICE_TAU_S, _HEAD_LEAD_RAD, _TORSO_LEAD_RAD = 0.16, 0.26, 0.16
 _HEAD_TAU_S, _TORSO_TAU_S = 0.08, 0.18
 _BANK_GAIN = float(kernel.node('xform-smooth-interactive-stereo-navigator', 'clothoid')['bank-torso-into-curve-gain'])
+_SLICE_ELBOW_RAD = float(kernel.node('xform-smooth-interactive-stereo-navigator', 'cubital')['flexion-bias-rad'])
+_SLICE_REACH_RAD = 0.12
 _DOOR_REACH_M, _DOOR_CLEAR_M, _DOOR_REACH_RAD, _DOOR_ELBOW_RAD, _DOOR_TAU_S = 1.15, 0.25, 0.26, 0.34, 0.22
-#: Proactive step-over threshold height window and foot-lift pad (m), and tactile crowding breadcrumb horizon (s) and thresholds.
+#: Overhead crouch-duck height window (m), duck flexion gains (rad), step-over window (m), and tactile crowding horizon.
+DUCK_MIN_M, _DUCK_CLEAR_M, _DUCK_BEND_RAD, _DUCK_PITCH_RAD, _DUCK_TAU_S = 1.45, 1.82, 0.36, 0.20, 0.18
 _STEP_MIN_M, _STEP_MAX_M, _STEP_CLEAR_M, _STEP_LOOK_M, _STEP_HALF_W_M = 0.03, 0.21, 0.04, 0.45, 0.22
 _CROWD_KEEP_S, _CROWD_MERGE_M, _CROWD_OFFSET_M, _CROWD_FORCE_X, _CROWD_CAP = 12.0, 0.25, 0.30, 1.5, 8
 
@@ -259,8 +262,9 @@ def poised(g, s, dt):
             u_out = min(1.0, max(0.0, (s_par + _DOOR_CLEAR_M) / _DOOR_CLEAR_M))
             u_door = u_in * u_out * unborne
     k_door = min(1.0, dt / _DOOR_TAU_S)
-    st_p[3] += k_door * (u_door * _DOOR_REACH_RAD - st_p[3])
-    st_p[4] += k_door * (u_door * _DOOR_ELBOW_RAD - st_p[4])
+    u_slice = min(1.0, abs(st_p[0]) / max(TWIST, 1e-6)) * unborne
+    st_p[3] += k_door * (max(u_door * _DOOR_REACH_RAD, u_slice * _SLICE_REACH_RAD) - st_p[3])
+    st_p[4] += k_door * (max(u_door * _DOOR_ELBOW_RAD, u_slice * _SLICE_ELBOW_RAD) - st_p[4])
     cv = er.get('curve')
     in_curve = (phase == 'walk' and cv is not None and len(cv) > 0
                 and float(cv[-1, 2] - cv[min(int(er.get('k', 0)), len(cv) - 1), 2]) > se2.STOP_M)
@@ -268,3 +272,39 @@ def poised(g, s, dt):
                if in_curve else 0.0)
     st_p[5] += k_torso * (-_BANK_GAIN * gain * unborne * lat_acc - st_p[5])
     return st_p[0] + st_p[2], st_p[1] - st_p[0], st_p[3], st_p[4], st_p[5]
+
+
+@composer.capability(lambda g, _s, _dt: g.get('_errand') is not None, lambda _g, _s, _dt: (0.0, 0.0))
+def ducked(g, s, dt):
+    """`(duck_bend, duck_pitch)` rad crouching smoothly under low overhead obstacles (`DUCK_MIN_M.._DUCK_CLEAR_M`)."""
+    er = g.get('_errand')
+    if er is None:
+        g.pop('_way_duck', None)
+        return 0.0, 0.0
+    _edge, _latent, modal, _se2, _upper = _poise_mods()
+    st_d = g.get('_way_duck')
+    if st_d is None:
+        st_d = g['_way_duck'] = [0.0, 0.0]
+    unborne = 1.0 - float(g['a'][modal.BORNE])
+    u_duck = 0.0
+    if er.get('phase') in ('walk', 'door') and unborne > 0.5:
+        p = g['inekf']['p'] if g.get('eyes') else g['est']['pos']
+        at_x, at_z = float(p[0]), float(p[2])
+        floor = min(float(f['sole'][1]) for f in s['feet']) - float(g['est']['pos'][1]) + float(p[1])
+        hd = float(g['heading'])
+        sh, ch = libm.sin(hd), libm.cos(hd)
+        spd = max(0.0, float(g.get('twist', (0.0,))[0]))
+        reach_x = max(_STEP_LOOK_M, spd * AHEAD_S + _STEP_HALF_W_M)
+        for t in g.get('things') or ():
+            if len(t) < 4 or t[0] == 'door':
+                continue
+            bot = float(t[1][1]) - float(t[2][1]) - floor
+            if DUCK_MIN_M <= bot < _DUCK_CLEAR_M:
+                dx, dz = float(t[1][0]) - at_x, float(t[1][2]) - at_z
+                rad = math.hypot(float(t[2][0]), float(t[2][2]))
+                if -rad <= dx * sh + dz * ch <= reach_x + rad and abs(dx * ch - dz * sh) <= _STEP_HALF_W_M + rad:
+                    u_duck = max(u_duck, min(1.0, (_DUCK_CLEAR_M - bot) / (_DUCK_CLEAR_M - DUCK_MIN_M)) * unborne)
+    k_d = min(1.0, dt / _DUCK_TAU_S)
+    st_d[0] += k_d * (u_duck * _DUCK_BEND_RAD - st_d[0])
+    st_d[1] += k_d * (u_duck * _DUCK_PITCH_RAD - st_d[1])
+    return st_d[0], st_d[1]

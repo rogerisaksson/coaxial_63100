@@ -140,7 +140,9 @@ def _prepared(things, floor):
     for entry in _PREPARED:
         if entry[0] is things and entry[1] == floor:
             return entry[2]
-    b_things = boxes(things)
+    raw = boxes(things)
+    slp_ids = {id(s[0]) for s in slopes(raw, floor)}
+    b_things = [p for p in raw if id(p) not in slp_ids] if slp_ids else raw
     meets, toward = footprint.met(b_things, floor, footprint.reach('walk'))
     _d_meets, docked = footprint.met(b_things, floor, footprint.reach('dock'))
     m_things = [p for p, m in zip(b_things, meets) if m]
@@ -216,73 +218,166 @@ def costed(points, things, floor, seen, slot=-1, face=None):
     return np.where((field['d'] <= field['margin']).any(axis=1), np.inf, field['cost'])
 
 
-#: Medial thalweg span (m), moving-obstacle cone horizons (s) and weights, low-threshold step-over range (m), and tactile crowding repulsion.
+#: Medial thalweg span (m), mover wake horizons (s), low step-over window (m), slope bounds, and tactile crowding repulsion.
 _THALWEG_SPAN_M = 1.6
 _WAKE_TIMES_S, _WAKE_PAD_M, _WAKE_COST, _MOVE_MIN_M_S = (0.4, 0.8, 1.2), 0.35, 3.5, 0.05
+_WAKE_ARR = np.array(_WAKE_TIMES_S, dtype=np.float64)
 _STEP_MIN_M, _STEP_MAX_M, _STEP_PAD_M = 0.03, 0.21, 0.18
+_SLOPE_PAD_M, _SLOPE_NY_MIN, _SLOPE_TILT_LO, _SLOPE_TILT_HI = 0.05, 0.75, 0.02, 0.65
 _CROWD_COST, _CROWD_SIGMA_M = 4.5, 0.24
 _FLAT_KINDS = ('rug', 'deck', 'floor', 'ground', 'slope', 'door')
+_DITCH_KINDS = ('ditch', 'hole')
 
 
-def shaped(base, grid_pts, things, floor, crowd=()):
-    """Shape finite `(nx, nz)` traversal costs with two-sided medial thalweg corridor centering, forward
-    velocity-cone wakes ahead of moving objects, low step-over threshold effort, and tactile crowding memory."""
+def slopes(things, floor=None):
+    """`[(box, dy_dx, dy_dz)]` of tilted walkable ramps/surfaces in `things`."""
+    out = []
+    for t in boxes(things or ()):
+        if t[0] == 'slope' or (t[0] in ('floor', 'ground', 'deck')
+                               and (floor is None or affordance.bottom(t) <= floor + _STEP_MAX_M)):
+            R = np.asarray(t[3], float).reshape(3, 3)
+            nx_u, ny_u, nz_u = float(R[0, 1]), float(R[1, 1]), float(R[2, 1])
+            if ny_u > _SLOPE_NY_MIN and _SLOPE_TILT_LO < math.hypot(nx_u, nz_u) < _SLOPE_TILT_HI:
+                out.append((t, -nx_u / ny_u, -nz_u / ny_u))
+    return out
+
+
+def slope_grid(grid_pts, shape, things, floor=None):
+    """`(nx, nz, 2)` elevation gradient `(dy/dx, dy/dz)` across tilted `slopes(things, floor)`, else `None`."""
+    slp = slopes(things, floor)
+    if not slp:
+        return None
+    d_slp = apart(grid_pts, [s[0] for s in slp])
+    grad = np.zeros((len(grid_pts), 2), dtype=np.float64)
+    for k, (_box, gx_s, gz_s) in enumerate(slp):
+        on = d_slp[:, k] <= _SLOPE_PAD_M
+        grad[on, 0], grad[on, 1] = gx_s, gz_s
+    return grad.reshape(shape + (2,))
+
+
+def _grown_ditch(mask):
+    """Dilate 2D bool `mask` by 1 cell (8-connected) so pelvic half-width clears negative drop-off rims."""
+    p = np.pad(mask, 1, constant_values=False)
+    out = np.zeros_like(mask, dtype=bool)
+    for di in range(3):
+        for dj in range(3):
+            out |= p[di:di + mask.shape[0], dj:dj + mask.shape[1]]
+    return out
+
+
+def _shape_inputs(base, grid_pts, things, floor, crowd, ditch):
+    """Prepare `work_base` (with ditches blocked) and contiguous parameter arrays for `shaped` and `shaped_twin`."""
     law_all = laws()
     metric = law_all['geodesic']['metric-tensor-law']
     th_gain = float(metric['trail-thalweg-attractor'])
     rough_gain = float(metric['sub-band-roughness-gain'])
+    iso_gain = 0.5 * (float(metric['longitudinal-grade-gain']) + float(metric['coronal-camber-gain']))
     decay_m = 1e-3 * float(law_all['costmap']['clearance-decay-mm'])
-    cells = np.isinf(base)
+    ditch_m = float(law_all['obstacle-boxes']['ditch-depth-m'])
+    work = base
+    d_boxes = [t for t in boxes(things or ())
+               if t[0] in _DITCH_KINDS or (t[0] not in _FLAT_KINDS and affordance.top(t) <= floor + ditch_m)]
+    if d_boxes:
+        d_hit = (apart(grid_pts, d_boxes) <= voxels.RADIUS_M).any(axis=1).reshape(base.shape)
+        if d_hit.any():
+            work = np.where(d_hit, np.inf, work)
+    if ditch is not None:
+        dm = np.asarray(ditch, bool)
+        if dm.size == base.size:
+            dm2 = _grown_ditch(dm.reshape(base.shape))
+            if dm2.any():
+                work = np.where(dm2, np.inf, work)
+    mov_rows = []
+    for t in things or ():
+        if len(t) > 7 and len(t[7]) >= 2:
+            vx, vz = float(t[7][0]), float(t[7][1])
+            if math.hypot(vx, vz) > _MOVE_MIN_M_S:
+                rad = max(float(t[2][0]), float(t[2][2])) + _WAKE_PAD_M
+                mov_rows.append((float(t[1][0]), float(t[1][2]), vx, vz, 0.5 / (rad * rad)))
+    mov_arr = np.ascontiguousarray(mov_rows, dtype=np.float64) if mov_rows else None
+    low = [t for t in boxes(things or ())
+           if t[0] not in _FLAT_KINDS and t[0] not in _DITCH_KINDS and affordance.bottom(t) <= floor + _STEP_MIN_M
+           and floor + _STEP_MIN_M < affordance.top(t) <= floor + _STEP_MAX_M]
+    if low and rough_gain > 0.0:
+        low_d = np.ascontiguousarray(apart(grid_pts, low), dtype=np.float64)
+        low_h = np.ascontiguousarray([(affordance.top(t) - floor) / _STEP_MAX_M for t in low], dtype=np.float64)
+    else:
+        low_d = low_h = None
+    slp = slopes(things, floor)
+    if slp and iso_gain > 0.0:
+        slp_d = np.ascontiguousarray(apart(grid_pts, [s[0] for s in slp]), dtype=np.float64)
+        slp_c = np.ascontiguousarray([iso_gain * (gx_s * gx_s + gz_s * gz_s) for _b, gx_s, gz_s in slp], dtype=np.float64)
+    else:
+        slp_d = slp_c = None
+    crd_arr = (np.ascontiguousarray([(float(cx), float(cz), float(w)) for cx, cz, w in crowd], dtype=np.float64)
+               if crowd else None)
+    return (work, (th_gain, decay_m, voxels.CELL_M, _THALWEG_SPAN_M),
+            (mov_arr, _WAKE_ARR, _WAKE_COST), (low_d, low_h, rough_gain, _STEP_PAD_M),
+            (slp_d, slp_c, _SLOPE_PAD_M), (crd_arr, _CROWD_COST, 0.5 / (_CROWD_SIGMA_M * _CROWD_SIGMA_M)))
+
+
+def shaped_twin(base, grid_pts, things, floor, crowd=(), ditch=None):
+    """NumPy/libm reference twin of `shaped`, bit-for-bit identical to C11 `way.shaped`."""
+    work, th_cfg, mov_cfg, low_cfg, slp_cfg, crd_cfg = _shape_inputs(base, grid_pts, things, floor, crowd, ditch)
+    th_gain, decay_m, cell_m, span_m = th_cfg
+    mov_arr, wake_t, wake_cost = mov_cfg
+    low_d, low_h, rough_gain, step_pad_m = low_cfg
+    slp_d, slp_c, slp_pad_m = slp_cfg
+    crd_arr, crowd_cost, inv_2s2 = crd_cfg
+    cells = np.isinf(work)
     free = ~cells
-    out = base
+    out = work.copy()
     if th_gain > 0.0:
         nx, nz = cells.shape
         ix, iz = np.arange(nx)[:, None], np.arange(nz)[None, :]
         hl = np.maximum.accumulate(np.where(cells, ix, -nx), axis=0)
         hr = np.minimum.accumulate(np.where(cells[::-1], ix[::-1], 2 * nx), axis=0)[::-1]
         bx = (hl >= 0) & (hr < nx) & free
-        dl, dr = np.where(bx, (ix - hl) * voxels.CELL_M, 0.0), np.where(bx, (hr - ix) * voxels.CELL_M, 0.0)
+        dl, dr = np.where(bx, (ix - hl) * cell_m, 0.0), np.where(bx, (hr - ix) * cell_m, 0.0)
         hb = np.maximum.accumulate(np.where(cells, iz, -nz), axis=1)
         hf = np.minimum.accumulate(np.where(cells[:, ::-1], iz[:, ::-1], 2 * nz), axis=1)[:, ::-1]
         bz = (hb >= 0) & (hf < nz) & free
-        db, df = np.where(bz, (iz - hb) * voxels.CELL_M, 0.0), np.where(bz, (hf - iz) * voxels.CELL_M, 0.0)
-        ax = np.where(bx, (dr - dl) / (dl + dr + decay_m), 0.0)
-        az = np.where(bz, (df - db) / (db + df + decay_m), 0.0)
-        wx = np.where(bx, libm.exp(-(dl + dr) / _THALWEG_SPAN_M), 0.0)
-        wz = np.where(bz, libm.exp(-(db + df) / _THALWEG_SPAN_M), 0.0)
-        out = out + th_gain * (ax * ax * wx + az * az * wz)
-    extra = None
+        db, df = np.where(bz, (iz - hb) * cell_m, 0.0), np.where(bz, (hf - iz) * cell_m, 0.0)
+        ax = np.where(bx, (dr - dl) / ((dl + dr) + decay_m), 0.0)
+        az = np.where(bz, (df - db) / ((db + df) + decay_m), 0.0)
+        wx = np.where(bx, libm.exp(-((dl + dr) / span_m)), 0.0)
+        wz = np.where(bz, libm.exp(-((db + df) / span_m)), 0.0)
+        out = work + th_gain * (((ax * ax) * wx) + ((az * az) * wz))
     gx, gz = grid_pts[:, 0], grid_pts[:, 1]
-    for t in things or ():
-        if len(t) > 7 and len(t[7]) >= 2:
-            vx, vz = float(t[7][0]), float(t[7][1])
-            if math.hypot(vx, vz) > _MOVE_MIN_M_S:
-                rad = max(float(t[2][0]), float(t[2][2])) + _WAKE_PAD_M
-                inv_2r2 = 0.5 / (rad * rad)
-                if extra is None:
-                    extra = np.zeros(len(gx), dtype=np.float64)
-                for tau in _WAKE_TIMES_S:
-                    dx = gx - (float(t[1][0]) + vx * tau)
-                    dz = gz - (float(t[1][2]) + vz * tau)
-                    extra += _WAKE_COST * libm.exp(-(dx * dx + dz * dz) * inv_2r2)
-    low = [t for t in boxes(things or ())
-           if t[0] not in _FLAT_KINDS and affordance.bottom(t) <= floor + _STEP_MIN_M
-           and floor + _STEP_MIN_M < affordance.top(t) <= floor + _STEP_MAX_M]
-    if low and rough_gain > 0.0:
+    extra = None
+    if mov_arr is not None:
+        extra = np.zeros(len(gx), dtype=np.float64)
+        for cx, cz, vx, vz, inv_2r2 in mov_arr:
+            for tau in wake_t:
+                dx = gx - (cx + vx * tau)
+                dz = gz - (cz + vz * tau)
+                extra += wake_cost * libm.exp((-((dx * dx) + (dz * dz))) * inv_2r2)
+    if low_d is not None and low_h is not None:
         if extra is None:
             extra = np.zeros(len(gx), dtype=np.float64)
-        d_low = apart(grid_pts, low)
-        heights = np.array([(affordance.top(t) - floor) / _STEP_MAX_M for t in low], dtype=np.float64)
-        near = d_low <= _STEP_PAD_M
+        near = low_d <= step_pad_m
         if near.any():
-            extra += (np.where(near, rough_gain * heights[None, :] * libm.exp(-d_low / decay_m), 0.0)).max(axis=1)
-    if crowd:
+            extra += np.where(near, (rough_gain * low_h[None, :]) * libm.exp(-low_d / decay_m), 0.0).max(axis=1)
+    if slp_d is not None and slp_c is not None:
         if extra is None:
             extra = np.zeros(len(gx), dtype=np.float64)
-        inv_2s2 = 0.5 / (_CROWD_SIGMA_M * _CROWD_SIGMA_M)
-        for cx, cz, w in crowd:
-            dx, dz = gx - float(cx), gz - float(cz)
-            extra += _CROWD_COST * float(w) * libm.exp(-(dx * dx + dz * dz) * inv_2s2)
+        extra += np.where(slp_d <= slp_pad_m, slp_c[None, :], 0.0).max(axis=1)
+    if crd_arr is not None:
+        if extra is None:
+            extra = np.zeros(len(gx), dtype=np.float64)
+        for cx, cz, w in crd_arr:
+            dx, dz = gx - cx, gz - cz
+            extra += (crowd_cost * w) * libm.exp((-((dx * dx) + (dz * dz))) * inv_2s2)
     if extra is not None:
-        out = out + np.where(free, extra.reshape(base.shape), 0.0)
+        out = out + np.where(free, extra.reshape(work.shape), 0.0)
     return out
+
+
+def shaped(base, grid_pts, things, floor, crowd=(), ditch=None):
+    """Shape `(nx, nz)` traversal costs in C11 (`way.shaped`) with NumPy fallback (`shaped_twin`)."""
+    from tools.cores import way
+    work, th_cfg, mov_cfg, low_cfg, slp_cfg, crd_cfg = _shape_inputs(base, grid_pts, things, floor, crowd, ditch)
+    got = way.shaped(work, grid_pts, th_cfg, mov_cfg, low_cfg, slp_cfg, crd_cfg)
+    if got is not None:
+        return got
+    return shaped_twin(base, grid_pts, things, floor, crowd, ditch)

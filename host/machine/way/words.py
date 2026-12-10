@@ -121,6 +121,26 @@ def _seen_grid(g):
     return grid
 
 
+def ditch_grid(g):
+    """Verified `(nx, nz)` bool negative-obstacle ditch grid (`mean_y < floor + ditch-depth-m`), else `None`."""
+    keep = g.get('keep') if g.get('eyes') else None
+    m = getattr(keep, 'map', None) if keep is not None else None
+    low_n = getattr(keep, 'low_n', None) if keep is not None else None
+    low_y = getattr(keep, 'low_y', None) if keep is not None else None
+    if m is None or low_n is None or low_y is None or getattr(m, 'looks', 0) <= 0:
+        return None
+    cached = g.get('_ditch_grid')
+    if cached is not None and cached[0] is m and cached[1] == m.looks:
+        return cached[2]
+    from machine.eyes import voxels
+    from machine.way import furniture, obstacles
+    ditch_m = float(obstacles.laws()['obstacle-boxes']['ditch-depth-m'])
+    hits = (low_n >= 2 * voxels.HITS) & (low_y < (furniture.floor(g) + ditch_m) * low_n)
+    grid = hits if bool(hits.any()) else None
+    g['_ditch_grid'] = (m, m.looks, grid)
+    return grid
+
+
 def _asked(g, e, kind, to=None, passed=0.0, way=(), dock=None, crowd_dirty=False):
     """The robot's planner asked a `kind` (`machine.way.planner`: a dock of `dock` (verb, box, standoff), a
     plan to `to`, a watch of its `way` left) from where it will be at its answer, a watch's
@@ -133,7 +153,8 @@ def _asked(g, e, kind, to=None, passed=0.0, way=(), dock=None, crowd_dirty=False
         'kind': kind, 'at': (float(q[0]) + float(v[0]) * on, float(q[2]) + float(v[2]) * on),
         'yaw': edge.yaw(g['sense']) + float(g['sense'][edge.GYRO][1]) * on,
         'still': float(g['st'][latent.NOW][latent.GAIN]) < 1e-6, 'things': list(g['things']),
-        'floor': furniture.floor(g), 'seen': _seen_grid(g), 'slot': e['slot'], 'face': e['face'],
+        'floor': furniture.floor(g), 'seen': _seen_grid(g), 'ditch': ditch_grid(g),
+        'slot': e['slot'], 'face': e['face'],
         'crowd': wayfinder.crowded(g), 'crowd_dirty': bool(crowd_dirty),
         'to': to, 'dock': dock, 'warm': e['held'], 'passed': passed, 'way': way})
 
@@ -445,7 +466,7 @@ def _to_aim(g, gym, er, c, heard_fn, _say_fn):
     err_w, behind = c['err_w'], abs(c['err_w']) > math.pi - modal.LIST_RAD
     er['turn_dir'] = (er['turn_dir'] or math.copysign(1.0, err_w)) if behind else math.copysign(1.0, err_w)
     steer(g, gym, heard_fn, err_w, er['turn_dir'], c['pace'], c['off_w'], c['aim_m'], er['phase'] == 'door',
-          pyaw=c.get('raw_yaw'), bend=c.get('bend', 0.0))
+          pyaw=c.get('raw_yaw'), bend=c.get('bend', 0.0), vy=c.get('vy', 0.0))
 
 
 def _to_face(g, gym, er, c, heard_fn, _say_fn):

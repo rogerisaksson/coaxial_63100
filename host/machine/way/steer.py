@@ -11,7 +11,7 @@ _SWAY_M = 0.032
 _SPIN_LEAD = 0.5
 #: Personal-space influence span beyond `figure.WIDE_HALF` for harmonic dipole corner swirl, m, and mover lookahead parameters.
 _SWIRL_SPAN_M = 0.35
-_SWIRL_HORIZON_S, _SWIRL_REF_SPEED, _MOVE_MIN_M_S, _STERN_BIAS = 1.0, 0.8, 0.05, 0.35
+_SWIRL_HORIZON_S, _SWIRL_REF_SPEED, _MOVE_MIN_M_S, _STERN_BIAS, _GLIDE_CAP_SHARE = 1.0, 0.8, 0.05, 0.35, 0.5
 
 
 def tell(g, gym, heard_fn, cmd):
@@ -94,10 +94,10 @@ def _away(a, b):
     return min(abs(a), abs(b)) * float(a * b > 0.0 or abs(a) + abs(b) > math.pi)
 
 
-def steer(g, gym, heard_fn, err, wz_dir, speed, off, aim_m=1.0, pushing=False, pyaw=None, bend=0.0):
+def steer(g, gym, heard_fn, err, wz_dir, speed, off, aim_m=1.0, pushing=False, pyaw=None, bend=0.0, vy=0.0):
     """Turn in place toward `err` rad while misaligned with the aim/way, holding spin-in-place with
     hysteresis until aligned within `modal.LIST_RAD` (plus gyro stopping lead) before walking forward,
-    and tracking G2 clothoid curvature feedforward `bend` plus pure pursuit within the walking cone."""
+    and tracking G2 clothoid curvature feedforward `bend` and optional lateral vernier `vy`."""
     edge, latent, modal, se2, route = _mods()
     pyaw = float(edge.yaw(g['sense'])) if pyaw is None else float(pyaw)
     spinning = bool(g.get('_steer_spin')) or g.get('active_entry') in ('spin_left', 'spin_right')
@@ -124,8 +124,10 @@ def steer(g, gym, heard_fn, err, wz_dir, speed, off, aim_m=1.0, pushing=False, p
     raw_wz = ff_wz + speed * 2.0 * libm.sin(err_db) / max(aim_m, 1e-6) / se2.STEER['stance_turn']
     wz = (0.0 if (abs(lat_err) <= _SWAY_M and abs(err_f) < route.CONE and abs(ff_wz) <= 1e-4)
           else max(-se2.YAW_RATE, min(se2.YAW_RATE, raw_wz)))
-    hold = float(not turn) * float(not arc)
+    hold = float(not turn) * float(not arc) * float(vy == 0.0)
     g['has_heading'] = hold * float(speed > 0.0)
     g['target_heading'] = se2.wrap_angle(pyaw + err) * hold + float(g.get('target_heading', 0.0)) * (1.0 - hold)
-    tw = (0.0, 0.0, se2.YAW_RATE * wz_dir) if turn else ((speed, 0.0, wz) if arc else (speed, 0.0, 0.0))
+    vy_c = (0.0 if (turn or speed <= 0.0 or vy == 0.0)
+            else max(-_GLIDE_CAP_SHARE * se2.STRAFE_SPEED, min(_GLIDE_CAP_SHARE * se2.STRAFE_SPEED, float(vy))))
+    tw = (0.0, 0.0, se2.YAW_RATE * wz_dir) if turn else ((speed, vy_c, wz) if arc else (speed, vy_c, 0.0))
     tell(g, gym, heard_fn, {'twist': tw})

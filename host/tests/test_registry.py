@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""The robot's map's look in C (`tools.cores.registry`, wbc_registry.c) beside its numpy twin (`registry.laid(twin=True)`):
-looks drawn to take every path - each thing its own slot at once, the loop where two meet one, a full registry's
-least salient taken, things moving, unseen, pruned, the robot's eyes' frustum or the whole room - and the robot's
-lodge's own looks walking out of its door, as the robot's process passes them and as its vision apart does
-(its changed rows restacked alone), every slot's every field and class bit for bit after each; a look's time beside
-numpy's. A look's rows that moved said alone and patched into the robot's things as the look laid whole."""
+"""C11 `wbc_registry.c`, `vision.c`, and `way.c` kernels held bit-for-bit against their NumPy twins."""
 import math
 import os
 import sys
@@ -345,7 +340,55 @@ def test_a_slot_taken_on_a_full_map_is_met_as_its_new_thing(report, _c):
                  % (apart, alike, got['kinds'][:3], r['salience'][:3].tolist(), r['id'][:3].tolist()))
 
 
-ROSTER = (test_c11_vision_and_way_bit_exact_parity, test_the_robots_map_looks_in_c_as_in_numpy,
+def test_c11_shaped_ditch_and_slope_parity(report, _c):
+    """C11 `wy_shaped` matches `shaped_twin` bit-for-bit, cross-slope camber outweighs longitudinal grade, and
+    stereo ditches block `route.costs` and `cocoon.blocked`."""
+    from machine.eyes import sight
+    from machine.process import worker
+    from machine.way import cocoon, obstacles, route, words
+    from machine.world import physics
+    physics.ROOM, physics.SIGHT = 0.0, 0.0
+    up_r = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
+    tilt_r = ((1.0, 0.0, 0.0), (0.0, math.cos(-0.1745), -math.sin(-0.1745)), (0.0, math.sin(-0.1745), math.cos(-0.1745)))
+    at_g, shp = route._grid()
+    mix = [('wall', (-1.0, 1.0, 0.5), (0.12, 1.0, 1.2), up_r, 1, 1.0, 0.0),
+           ('wall', (1.0, 1.0, 0.5), (0.12, 1.0, 1.2), up_r, 2, 1.0, 0.0),
+           ('chair', (0.0, 0.5, 1.2), (0.20, 0.4, 0.20), up_r, 3, 1.0, 0.0, (0.5, -0.3)),
+           ('step', (0.2, 0.05, 0.2), (0.18, 0.05, 0.10), up_r, 4, 1.0, 0.0),
+           ('slope', (0.0, 0.1, 2.0), (0.6, 0.05, 0.6), tilt_r, 5, 1.0, 0.0)]
+    base = obstacles.costed(at_g, mix, 0.0, np.ones(len(at_g))).reshape(shp)
+    dm = np.zeros(shp, dtype=bool)
+    dm[5, 5] = True
+    crd = ((0.1, 0.4, 0.85),)
+    c_sh = obstacles.shaped(base, at_g, mix, 0.0, crd, dm)
+    py_sh = obstacles.shaped_twin(base, at_g, mix, 0.0, crd, dm)
+    report.check('C11 wy_shaped matches numpy shaped_twin bit-for-bit across thalweg, movers, steps, slopes, crowd, and ditches',
+                 np.array_equal(c_sh.view(np.uint64), py_sh.view(np.uint64)) and bool(np.isinf(c_sh[5, 5])),
+                 'max_ulp=%d' % int(np.max(np.abs(c_sh.view(np.int64) - py_sh.view(np.int64)))))
+    c_slp = route.costs([('slope', (0.0, 0.1, 0.0), (1.2, 0.05, 1.2), tilt_r, 9, 1.0, 0.0)], 0.0)
+    cells_s, pad_s = np.isinf(c_slp), route._padded(np.isinf(c_slp))
+    lc_up, _ = route._line_cost(c_slp, cells_s, pad_s, (0.0, -0.5), (0.0, 0.5), True, True)
+    lc_cam, _ = route._line_cost(c_slp, cells_s, pad_s, (-0.5, 0.0), (0.5, 0.0), True, True)
+    s = worker.session()
+    g = s['g']
+    for _ in range(15):
+        worker.stepped(s)
+    kp = sight.Keep()
+    kp.map.looks = 3
+    qx, qz = float(g['inekf']['p'][0]), float(g['inekf']['p'][2])
+    ci_h, cj_h = route._cell(qx, qz + 0.8)
+    kp.low_n[ci_h, cj_h], kp.low_y[ci_h, cj_h] = 10, -1.2
+    g_ditch: dict = dict(g, eyes=1, vision=None, keep=kp, things=[], asked=(1.0, 0.0, 0.0), heading=0.0,
+                         est=dict(g['est'], vel=np.array([0.0, 0.0, 1.1])))
+    dg = words.ditch_grid(g_ditch)
+    c_dt = route.costs([], 0.0, ditch=dg)
+    report.check('cross-slope camber outweighs longitudinal grade and stereo ditches block route.costs and cocoon',
+                 lc_cam > lc_up + 0.02 and dg is not None and bool(np.isinf(c_dt[ci_h, cj_h])) and cocoon.blocked(g_ditch),
+                 (round(lc_up, 4), round(lc_cam, 4), dg is not None))
+
+
+ROSTER = (test_c11_vision_and_way_bit_exact_parity, test_c11_shaped_ditch_and_slope_parity,
+          test_the_robots_map_looks_in_c_as_in_numpy,
           test_the_robots_lodge_looks_in_c_as_in_numpy, test_a_looks_rows_patched_as_laid_whole,
           test_a_slot_taken_on_a_full_map_is_met_as_its_new_thing)
 

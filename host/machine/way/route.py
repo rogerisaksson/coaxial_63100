@@ -1,14 +1,9 @@
-"""The robot's way round things: A* over their cells' costs (`machine.way.obstacles`), arcs at corners.
+"""The robot's way round things: Riemannian A*, elastic corner relaxation, and G2 clothoid curves.
 
-    cost = route.costs(things, floor, seen, slot, face)   # (nx, nz) a metre's cost through each cell, inf blocked
-    cells = route.blocked(things, floor)             # the robot's map's cells it may not stand in
-    corners = route.way((x, z), to, cost)            # [(x, z)] from its place round them, `to` last
-    stops, curve, held = route.planned((x, z), yaw, still, to, cost, held)   # its stops, the curve to the first
-    k, aim, along, there, pace, bend = route.ahead(curve, k, (x, z))   # its place, aim, headings, speed, bend
-    barred = route.barred(cells, [(x, z), ..])       # whether the robot's way left is blocked past its first free cell
-    d = route.staged((x, z), out, most, cells)       # m out along a dock's normal the robot stands free at
-
-The robot's planner runs these apart (`machine.way.planner`).
+    cost = route.costs(things, floor, seen, slot, face)
+    corners = route.way((x, z), to, cost)
+    stops, curve, held = route.planned((x, z), yaw, still, to, cost, held)
+    k, aim, along, there, pace, bend = route.ahead(curve, k, (x, z))
 """
 import bisect
 import math
@@ -23,10 +18,26 @@ from machine.law import se2, stride
 from machine.eyes import grids, sight, voxels
 
 
+#: Departure cone, walk arc radius, pure-pursuit aim lead, stage distance, and run-out, rad, m and s.
+CONE = libm.arccos(1.0 - voxels.CELL_M * se2.YAW_RATE / se2.WALK_SPEED)
+ARC_M = se2.WALK_SPEED / se2.YAW_RATE
+AIM_M = ARC_M * libm.sin(CONE)
+STRAIGHT_M = AIM_M + se2.STOP_M + voxels.CELL_M
+RUN_OUT_S = se2.STOP_M / se2.WALK_SPEED
+_GEODESIC = obstacles.laws()['geodesic']
+_METRIC = _GEODESIC['metric-tensor-law']
+_KAPPA_MAX = float(obstacles.laws()['clothoid']['kappa-max'])
+_BPM_LO = float(_GEODESIC['curvature-clock-modulation']['high-curvature-bpm-scale'][0])
+_GRADE_GAIN, _CAMBER_GAIN = float(_METRIC['longitudinal-grade-gain']), float(_METRIC['coronal-camber-gain'])
+_ISO_GAIN = 0.5 * (_GRADE_GAIN + _CAMBER_GAIN)
+#: Per-metre contortion cost (`squeezed_costs`) and elastic corner-relaxation parameters.
+_SQUEEZE_COST = 3.0
+_RELAX_ITERS, _RELAX_SMOOTH, _RELAX_GRAD, _RELAX_STEP, _WALL_REPEL = 5, 0.22, 0.015, 0.45, 4.0
+_LAST_GRAD: list = [None, None]
+
+
 def rounded(cells, pts):
-    """(curve, last): the robot's way through `pts` [(x, z)] - its place, `way`'s corners, its end -
-    round each corner on the widest arc the robot's map's free `cells` and its legs give (`_widest`, `_room`),
-    the robot's walk's (WALK_SPEED / TURN round) at most, walked at TURN times its radius."""
+    """`(curve, last)` rounding `pts` `[(x, z)]` into an `(N, 5)` G2 clothoid `[x, z, s, pace, bend]` up to stop `last`."""
     np = sight._np()
     p = np.asarray(pts, float)
     ell = np.hypot(*np.diff(p, axis=0).T)
@@ -57,7 +68,8 @@ def rounded(cells, pts):
         arc, ks = _clothoid(p[i], u[i - 1], u[i], r, DKAPPA)
         line_pts = _line(at, arc[0])
         arc_cap = min(se2.WALK_SPEED, TURN * r)
-        caps = ([max(arc_cap, min(se2.WALK_SPEED, TURN / max(abs(k), 1e-6))) for k in ks]
+        caps = ([max(arc_cap, min(se2.WALK_SPEED * (1.0 - (1.0 - _BPM_LO) * min(1.0, abs(k) / max(_KAPPA_MAX, 1e-6))),
+                                  TURN / max(abs(k), 1e-6))) for k in ks]
                 if CENTRIPETAL_SCALING else [arc_cap] * len(arc))
         pieces += [(line_pts, [se2.WALK_SPEED] * len(line_pts), [0.0] * len(line_pts)), (arc, caps, ks)]
         at = arc[-1]
@@ -84,14 +96,6 @@ def rounded(cells, pts):
         b = end_brake if q[k + 1, 2] == se2.WALK_SPEED and v[k + 1] < q[k + 1, 2] and k >= len(v) // 2 else BRAKE
         v[k] = min(v[k], math.sqrt(libm.sq(v[k + 1]) + 2.0 * b * ds[k]))
     return np.column_stack([q[:, :2], s, v, q[:, 3]]), last
-#: Departure cone, walk arc radius, pure-pursuit aim lead and stage distance, rad and m.
-CONE = libm.arccos(1.0 - voxels.CELL_M * se2.YAW_RATE / se2.WALK_SPEED)
-ARC_M = se2.WALK_SPEED / se2.YAW_RATE
-AIM_M = ARC_M * libm.sin(CONE)
-STRAIGHT_M = AIM_M + se2.STOP_M + voxels.CELL_M
-RUN_OUT_S = se2.STOP_M / se2.WALK_SPEED
-#: Per-metre metabolic cost added inside chest-sliced contortion cells (`squeezed_costs`).
-_SQUEEZE_COST = 3.0
 
 
 def _centre(i, j):
@@ -128,37 +132,42 @@ def _grid():
     return at, shape
 
 
-def costs(things, floor, seen=None, slot=-1, face=None, crowd=()):
+def costs(things, floor, seen=None, slot=-1, face=None, crowd=(), ditch=None):
     """`(nx, nz)` per-metre traversal cost across map cells among `things` over `floor` (`obstacles.costed` + `shaped`):
-    `inf` where blocked, `seen` `(nx, nz)` 1 where observed, and `slot` opened before docking normal `face`."""
+    `inf` where blocked or ditched, `seen` `(nx, nz)` 1 where observed, and `slot` opened before normal `face`."""
     np = sight._np()
     _key, at, shape, ones = _grid_full()
     known = ones if seen is None else np.asarray(seen, float).reshape(-1)
     if len(known) != len(ones):
         known = ones
     base = obstacles.costed(at, things, floor, known, slot, face).reshape(shape)
-    return obstacles.shaped(base, at, things, floor, crowd)
+    out = obstacles.shaped(base, at, things, floor, crowd, ditch)
+    grad = obstacles.slope_grid(at, shape, things, floor)
+    _LAST_GRAD[:] = (out, grad) if grad is not None else (None, None)
+    return out
 
 
-def squeezed_costs(things, floor, seen=None, slot=-1, face=None, crowd=()):
-    """Fallback `(nx, nz)` costmap allowing high-band obstacles (`bottom >= floor + BAND[0]`) to be passed
-    by axial trunk slicing (`wayfinder.sliced`) at `+_SQUEEZE_COST` per metre when untwisted reach is barred."""
+def squeezed_costs(things, floor, seen=None, slot=-1, face=None, crowd=(), ditch=None):
+    """Fallback `(nx, nz)` costmap opening chest-band narrow gaps via axial trunk slicing (`wayfinder.sliced`) and
+    low overhead beams (`bottom >= floor + wayfinder.DUCK_MIN_M`) via crouch ducking at `+_SQUEEZE_COST` per metre."""
     from machine.way import affordance, wayfinder
     np = sight._np()
-    base = costs(things, floor, seen, slot, face, crowd)
+    base = costs(things, floor, seen, slot, face, crowd, ditch)
     relief = 0.5 * max(0.0, wayfinder.NOMINAL - wayfinder.DEPTH)
-    if relief <= 0.0:
-        return base
     trimmed = []
     for t in things:
-        if len(t) >= 4 and len(t[1]) >= 3 and np.size(t[2]) >= 3 and affordance.bottom(t) >= floor + wayfinder.BAND[0]:
-            slot_t = t[4] if len(t) > 4 else -1
-            clear_t = t[5] if len(t) > 5 else 1.0
-            sw = (float(t[6]) if len(t) > 6 else 0.0) - relief
-            trimmed.append((t[0], t[1], t[2], t[3], slot_t, clear_t, sw) + tuple(t[7:]))
-        else:
-            trimmed.append(t)
-    sliced = costs(trimmed, floor, seen, slot, face, crowd)
+        if len(t) >= 4 and len(t[1]) >= 3 and np.size(t[2]) >= 3:
+            bot = affordance.bottom(t)
+            if t[0] != 'door' and bot >= floor + wayfinder.DUCK_MIN_M:
+                continue
+            if relief > 0.0 and bot >= floor + wayfinder.BAND[0]:
+                slot_t = t[4] if len(t) > 4 else -1
+                clear_t = t[5] if len(t) > 5 else 1.0
+                sw = (float(t[6]) if len(t) > 6 else 0.0) - relief
+                trimmed.append((t[0], t[1], t[2], t[3], slot_t, clear_t, sw) + tuple(t[7:]))
+                continue
+        trimmed.append(t)
+    sliced = costs(trimmed, floor, seen, slot, face, crowd, ditch)
     return np.where(np.isinf(base) & ~np.isinf(sliced), sliced + _SQUEEZE_COST, base)
 
 
@@ -184,6 +193,10 @@ def _line_cost(cost, cells, pad, a, b, allow_lead, allow_end):
     seen_free, ok_pad = False, True
     hi_chk = n_pts - 1 if allow_end else n_pts
     hi_pad = max(2, n_pts - (4 if allow_end else 2))
+    grad = _LAST_GRAD[1] if _LAST_GRAD[0] is cost else None
+    seg_len = math.dist(a, b)
+    ux = (float(b[0]) - float(a[0])) / seg_len if seg_len > 1e-9 else 0.0
+    uz = (float(b[1]) - float(a[1])) / seg_len if seg_len > 1e-9 else 1.0
     vals = []
     for k, (x, z) in enumerate(pts):
         ci = int(math.floor((x - voxels.X_M[0]) / voxels.CELL_M))
@@ -195,9 +208,51 @@ def _line_cost(cost, cells, pad, a, b, allow_lead, allow_end):
             seen_free = seen_free or free
         if 2 <= k < hi_pad and not (0 <= ci < nx and 0 <= cj < nz and pad[ci, cj]):
             ok_pad = False
-        vals.append(float(cost[ci, cj]) if free else 1.0)
-    ds = math.dist(a, b) / max(n_pts - 1, 1)
+        v_c = float(cost[ci, cj]) if free else 1.0
+        if free and grad is not None:
+            gx_s, gz_s = float(grad[ci, cj, 0]), float(grad[ci, cj, 1])
+            if gx_s != 0.0 or gz_s != 0.0:
+                g_par, g_lat = ux * gx_s + uz * gz_s, uz * gx_s - ux * gz_s
+                v_c = max(1.0, v_c + _GRADE_GAIN * g_par * g_par + _CAMBER_GAIN * g_lat * g_lat
+                          - _ISO_GAIN * (gx_s * gx_s + gz_s * gz_s))
+        vals.append(v_c)
+    ds = seg_len / max(n_pts - 1, 1)
     return ds * (sum(vals) - 0.5 * (vals[0] + vals[-1])), ok_pad
+
+
+def _relaxed(poly, cost, cells, pad):
+    """Slide intermediate corners off grid cell centres along monotone Riemannian elastic-band descent."""
+    m = len(poly) - 1
+    if m < 2:
+        return poly[1:]
+    nx, nz = cells.shape
+    inv_2c, cap = 0.5 / voxels.CELL_M, _RELAX_STEP * voxels.CELL_M
+    pts = list(poly)
+    for _ in range(_RELAX_ITERS):
+        for k in range(1, m):
+            ci, cj = _cell(*pts[k])
+            if not (1 <= ci < nx - 1 and 1 <= cj < nz - 1) or cells[ci, cj]:
+                continue
+            c0 = float(cost[ci, cj])
+            val = lambda ii, jj: float(cost[ii, jj]) if not cells[ii, jj] else c0 + _WALL_REPEL
+            gx_c, gz_c = (val(ci + 1, cj) - val(ci - 1, cj)) * inv_2c, (val(ci, cj + 1) - val(ci, cj - 1)) * inv_2c
+            dx = _RELAX_SMOOTH * (0.5 * (pts[k - 1][0] + pts[k + 1][0]) - pts[k][0]) - _RELAX_GRAD * gx_c
+            dz = _RELAX_SMOOTH * (0.5 * (pts[k - 1][1] + pts[k + 1][1]) - pts[k][1]) - _RELAX_GRAD * gz_c
+            dn = math.hypot(dx, dz)
+            if dn > cap:
+                dx, dz = dx * (cap / dn), dz * (cap / dn)
+            old_in, p_in0 = _line_cost(cost, cells, pad, pts[k - 1], pts[k], k == 1, False)
+            old_out, p_out0 = _line_cost(cost, cells, pad, pts[k], pts[k + 1], False, k + 1 == m)
+            best_c = old_in + old_out
+            for sx, sz in ((dx, dz), (0.5 * dx, 0.5 * dz), (-_RELAX_GRAD * gx_c, -_RELAX_GRAD * gz_c)):
+                cand = (pts[k][0] + sx, pts[k][1] + sz)
+                new_in, p_in1 = _line_cost(cost, cells, pad, pts[k - 1], cand, k == 1, False)
+                new_out, p_out1 = _line_cost(cost, cells, pad, cand, pts[k + 1], False, k + 1 == m)
+                if (not math.isinf(new_in + new_out) and (p_in1 or not p_in0) and (p_out1 or not p_out0)
+                        and new_in + new_out < best_c - 1e-9):
+                    pts[k] = cand
+                    break
+    return pts[1:]
 
 
 def way(at, to, cost):
@@ -257,7 +312,7 @@ def way(at, to, cost):
             idx.pop(-2)
         else:
             break
-    return [pts[k] for k in idx[1:]]
+    return _relaxed([pts[0]] + [pts[k] for k in idx[1:]], cost, cells, pad)
 
 
 def barred(cells, pts):
@@ -299,12 +354,7 @@ def planned(at, yaw, still, to, cost, warm=(), passed=0.0):
 
 
 def ahead(curve, k, at):
-    """(k, (x, z), along, there, pace, bend): the robot's place on `curve` ((N, 5) `rounded`'s) - its sample
-    nearest `at` from the k-th on, AIM_M along it at most -, the robot's aim on from there as far as the
-    robot's speed there runs it (`_aim`), its end at most, the curve's heading at the robot's place and at the
-    robot's aim, rad, its speed at its place, m/s, and its bend at the robot's aim, 1/m. The curve's
-    columns read as lists once a curve (`_columns`): bisect's insertions searchsorted's on its arclength,
-    sorted; scalar hypot over the short window avoids numpy allocations every 1 kHz pass."""
+    """`(k, (ax, az), along, there, pace, bend)` pure-pursuit sample and signed curvature feedforward along `curve`."""
     x, z, s, pace, bend = _columns(curve)
     hi = bisect.bisect_right(s, s[k] + AIM_M)
     ax, az = float(at[0]), float(at[1])
@@ -326,9 +376,7 @@ def ahead(curve, k, at):
 
 
 def _columns(curve):
-    """`curve`'s columns as lists of floats, kept while it is the same curve - each a planner's answer, never written
-    in place: searched in numpy each pass, its column copied out of its rows for it, it took 29 us of the robot's
-    walk."""
+    """Cached list-of-floats column transpose of `curve` avoiding per-pass numpy copies."""
     global _COLUMNS
     held = _COLUMNS
     if held[0] is not curve:

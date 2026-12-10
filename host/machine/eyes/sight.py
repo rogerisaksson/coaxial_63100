@@ -206,6 +206,10 @@ class Look:
         self.seen, self.rows, self.cols, self.at, self.xyz, self.rgb = seen, rows, cols, at, xyz, rgb
 
 
+#: Maximum stereo range (m) over which sub-floor ditch elevations are accumulated (`Keep.took`).
+_LOW_REACH_M = 2.5
+
+
 class Keep:
 
     """The map the robot keeps (`voxels.Map` of LOOKS' colours) and its last look into it, kept for the page."""
@@ -216,18 +220,34 @@ class Keep:
 
     def forget(self):
         """The map and floor laid anew, the last look let go: the room changed under it."""
+        np = _np()
         self.map, self.last, self.objects = voxels.Map(self.map.means_of, after=self.map), None, None
         self.ground, self.fix = ground.Mosaic(EVERY / focal()), None
+        self.low_n = np.zeros((self.map.nx, self.map.nz), dtype=np.int32)
+        self.low_y = np.zeros((self.map.nx, self.map.nz), dtype=np.float64)
 
     def took(self, seen, disp, kept):
         """A look's frame (`Eyes.stereo`, `Eyes.shot`) laid onto the robot's floor (`ground.Mosaic`, `fix` its
         estimate's to take) and into the map, its objects boxed (`instances`) where its segmenter is; the Look."""
+        np = _np()
         xyz, rgb, rows, cols = points(seen, disp, kept)
         grey = rgb.mean(axis=1)
         fix, info, fit = self.ground.fixed(xyz, grey, seen.at)
+        eye_at = seen.at + fix[1:]
         self.fix, xyz = (fix, info, seen.at.copy(), fit), ground.laid(xyz, seen.at, fix)
-        self.last = Look(seen, rows, cols, self.map.add(xyz, rgb, seen.at + fix[1:]), xyz, rgb)
+        self.last = Look(seen, rows, cols, self.map.add(xyz, rgb, eye_at), xyz, rgb)
         self.ground.add(xyz, grey)
+        off = xyz - eye_at
+        d2 = np.sum(off * off, axis=1)
+        sub = (xyz[:, 1] < voxels.FLOOR_M) & (d2 >= voxels.NEAR_M * voxels.NEAR_M) & (d2 <= _LOW_REACH_M * _LOW_REACH_M)
+        if sub.any():
+            ci = np.floor((xyz[sub, 0] - voxels.X_M[0]) / voxels.CELL_M).astype(np.int64)
+            ck = np.floor((xyz[sub, 2] - voxels.Z_M[0]) / voxels.CELL_M).astype(np.int64)
+            ok = (ci >= 0) & (ci < self.map.nx) & (ck >= 0) & (ck < self.map.nz)
+            if ok.any():
+                flat, nc = ci[ok] * self.map.nz + ck[ok], self.map.nx * self.map.nz
+                self.low_n += np.bincount(flat, minlength=nc).astype(np.int32).reshape(self.low_n.shape)
+                self.low_y += np.bincount(flat, xyz[sub, 1][ok], minlength=nc).reshape(self.low_y.shape)
         seg = instances.segmenter()
         self.objects = instances.boxes(seg(seen.left), self.last, self.map) if seg is not None else None
         return self.last

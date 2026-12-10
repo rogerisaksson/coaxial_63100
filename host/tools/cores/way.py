@@ -10,8 +10,10 @@ import numpy as np
 from tools import REPO
 from tools.cores import build
 
-WAY_C = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'way.c')
-WAY_SOURCES = [WAY_C, os.path.join(REPO, 'wbc', 'src', 'wbc_libm.c')]
+_HERE = os.path.dirname(os.path.abspath(__file__))
+WAY_C = os.path.join(_HERE, 'way.c')
+WAY_SHAPED_C = os.path.join(_HERE, 'way_shaped.c')
+WAY_SOURCES = [WAY_C, WAY_SHAPED_C, os.path.join(REPO, 'wbc', 'src', 'wbc_libm.c')]
 WAY_INCLUDES = [os.path.join(REPO, 'wbc', 'inc')]
 WAY_FLAGS = ('-O3', '-ffp-contract=off', '-fno-math-errno', '-fno-trapping-math',
              '-fvect-cost-model=dynamic') + build.native()
@@ -58,6 +60,14 @@ def _lib():
     lib.wy_nearest_free.restype = None
     lib.wy_walked.argtypes = [vp, i32, i32, i32, i32, f64, f64, f64, vp, vp, vp, i32]
     lib.wy_walked.restype = i32
+    lib.wy_shaped.argtypes = [
+        vp, i32, i32, vp, f64, f64, f64, f64,
+        i32, vp, vp, f64,
+        i32, vp, vp, f64, f64,
+        i32, vp, vp, f64,
+        i32, vp, f64, f64, vp,
+    ]
+    lib.wy_shaped.restype = i32
     return lib
 
 
@@ -259,5 +269,45 @@ def walked(cells, start: tuple[int, int], d0: float, cell_m: float):
     rc = lib.wy_walked(
         b_arr.ctypes.data, nx, nz, int(start[0]), int(start[1]),
         float(d0), w_card, w_diag, out.ctypes.data, heap_f.ctypes.data, heap_n.ctypes.data, cap,
+    )
+    return out if rc == 0 else None
+
+
+def shaped(base, grid_pts, th_cfg, mov_cfg, low_cfg, slp_cfg, crd_cfg):
+    """Bit-exact `(nx, nz)` shaped costmap in C (`wy_shaped`), or `None` without C."""
+    lib = _lib()
+    if lib is None or getattr(base, 'ndim', 0) != 2:
+        return None
+    b_arr = np.ascontiguousarray(base, dtype=np.float64)
+    nx, nz = b_arr.shape
+    ncells = nx * nz
+    pts = grid_pts if (type(grid_pts) is np.ndarray and grid_pts.dtype == np.float64
+                       and grid_pts.flags.c_contiguous) else np.ascontiguousarray(grid_pts, dtype=np.float64)
+    if pts.size < 2 * ncells:
+        return None
+    th_gain, decay_m, cell_m, span_m = th_cfg
+    movers, wake_t, wake_cost = mov_cfg
+    low_d, low_h, rough_gain, step_pad_m = low_cfg
+    slp_d, slp_c, slp_pad_m = slp_cfg
+    crowd, crowd_cost, inv_2s2 = crd_cfg
+    n_mov = 0 if movers is None else len(movers)
+    n_low = 0 if low_h is None else len(low_h)
+    n_slp = 0 if slp_c is None else len(slp_c)
+    n_crd = 0 if crowd is None else len(crowd)
+    if ((movers is not None and n_mov and (movers.size < 5 * n_mov or wake_t is None or wake_t.size < 3))
+            or (n_low and (low_d is None or low_d.size < ncells * n_low))
+            or (n_slp and (slp_d is None or slp_d.size < ncells * n_slp))
+            or (crowd is not None and n_crd and crowd.size < 3 * n_crd)):
+        return None
+    out = np.empty((nx, nz), dtype=np.float64)
+    ptr = lambda a: 0 if a is None or a.size == 0 else a.ctypes.data
+    rc = lib.wy_shaped(
+        b_arr.ctypes.data, nx, nz, pts.ctypes.data,
+        float(th_gain), float(decay_m), float(cell_m), float(span_m),
+        n_mov, ptr(movers), ptr(wake_t), float(wake_cost),
+        n_low, ptr(low_d), ptr(low_h), float(rough_gain), float(step_pad_m),
+        n_slp, ptr(slp_d), ptr(slp_c), float(slp_pad_m),
+        n_crd, ptr(crowd), float(crowd_cost), float(inv_2s2),
+        out.ctypes.data,
     )
     return out if rc == 0 else None

@@ -265,8 +265,20 @@ def _placed(g, e, gx, gz, modal, poise, se2, dock):
             and mid_lat <= lat_band and xi_lat <= lat_band and mid_par <= poise.MARGIN_M)
 
 
-#: Fraction of nominal `se2.WALK_SPEED` held while pushing open a door leaf, and terminal J-turn pre-pivot curvature, 1/m.
+#: Doorway push pace share, terminal J-turn pre-pivot curvature (1/m), and aligned diagonal glide-in bounds.
 _DOOR_PACE_SHARE, _PRE_PIVOT_BEND = 0.65, 0.42
+_GLIDE_YAW_RAD, _GLIDE_GAIN, _GLIDE_MIN_M, _GLIDE_MAX_M, _GLIDE_CAP_SHARE = 0.45, 0.8, 0.04, 0.40, 0.5
+
+
+def _glide_vy(e, pyaw, err_yaw, s_perp, gap, final_leg, se2, stride):
+    """Holonomic lateral vernier `vy` (m/s) sliding onto the dock line when arrival heading is already aligned."""
+    if not (final_leg and not e['through']) or abs(err_yaw) > _GLIDE_YAW_RAD or not (stride.STRIDE_M < gap <= 1.5 * se2.STOP_M):
+        return 0.0
+    e_left = -s_perp * (e['tx'] * libm.cos(pyaw) - e['tz'] * libm.sin(pyaw))
+    if not (_GLIDE_MIN_M < abs(e_left) <= _GLIDE_MAX_M):
+        return 0.0
+    cap = _GLIDE_CAP_SHARE * se2.STRAFE_SPEED
+    return max(-cap, min(cap, _GLIDE_GAIN * e_left))
 
 
 def step_errand(g, gym, heard_fn, heard_say_fn):
@@ -355,7 +367,8 @@ def step_errand(g, gym, heard_fn, heard_say_fn):
             corner=hit_stop and not final_leg,
             err_w=se2.wrap_angle(libm.arctan2(ax - gx, az - gz) - pyaw),
             off_w=se2.wrap_angle(along - pyaw),
-            aim_m=math.hypot(ax - gx, az - gz), pace=pace, bend=bend)
+            aim_m=math.hypot(ax - gx, az - gz), pace=pace, bend=bend,
+            vy=_glide_vy(e, pyaw, err_yaw, s_perp, gap, final_leg, se2, stride))
     elif phase in ('turn', 'settle', 'done'):
         mid0, mid1 = _soles_mid(g, gx, gz)
         mid_dx, mid_dz = mid0 - e['x_dock'], mid1 - e['z_dock']
