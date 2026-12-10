@@ -52,7 +52,7 @@ def _lib():
     lib.rs_dial_frame.restype = None
     lib.rs_thermal_braille.argtypes = [i32, i32, vp, vp, vp, vp, vp, vp, vp, i32, vp, vp]
     lib.rs_thermal_braille.restype = None
-    lib.rs_lit_shade_win.argtypes = [i32, vp, vp, vp, vp, vp, vp, vp, vp, vp, vp]
+    lib.rs_lit_shade_win.argtypes = [i32, i32, vp, vp, vp, vp, vp, vp, vp, vp, vp, vp]
     lib.rs_lit_shade_win.restype = None
     lib.rs_lit_mesh_fsaa.argtypes = [
         i32, vp, vp, vp, vp, i32, vp, vp, vp, vp,
@@ -428,13 +428,14 @@ def splat_lit(arrays, m, cam, centre, under_flag: int, layer_m: float):
             np.ascontiguousarray(half3, dtype=np.float64),
             np.ascontiguousarray(pal, dtype=np.float64).ravel(),
         )
-    nrm_c = np.ascontiguousarray(normals, dtype=np.float64)
-    mat_c = np.ascontiguousarray(materials, dtype=np.uint32)
-    uv_c = np.ascontiguousarray(uv, dtype=np.float64)
+    nrm_c = np.ascontiguousarray(normals, dtype=np.float64).reshape(-1, 3)
+    mat_c = np.ascontiguousarray(materials, dtype=np.uint32).ravel()
+    uv_c = np.ascontiguousarray(uv, dtype=np.float64).reshape(-1, 2)
+    n_pts = min(len(nrm_c), len(mat_c), len(uv_c))
     m9 = np.ascontiguousarray(m, dtype=np.float64).ravel()
     rgb = np.empty((height, width, 4), dtype=np.uint8)
     lib.rs_lit_shade_win(
-        height * width, win.ctypes.data, nrm_c.ctypes.data, mat_c.ctypes.data, uv_c.ctypes.data,
+        height * width, n_pts, win.ctypes.data, nrm_c.ctypes.data, mat_c.ctypes.data, uv_c.ctypes.data,
         m9.ctypes.data, c_lit[0].ctypes.data, c_lit[1].ctypes.data, c_lit[2].ctypes.data,
         c_lit[3].ctypes.data, rgb.ctypes.data,
     )

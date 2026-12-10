@@ -288,33 +288,29 @@ def main(argv=None):
     if tubed:
         from terminal.ui import stage, tube
         tube.on()
-    view = by_name(args.name) if args.name else None
-    preloading = False
-    boot_tasks = []
-    if interactive and tubed:
-        from terminal import warmup
-        boot_tasks = warmup.cold_tasks(args.port, args.simulated, state,
-                                       include_preload=(args.name != 'humanoid'))
-        if any(k == 'mesh' for k, _l, _f in boot_tasks):
-            preloading = True
-    if not boot_tasks:
-        kept(args, [view[0]] if view is not None else pages())
-    if args.name != 'humanoid' and not preloading:
-        threading.Thread(target=preload, args=(state, None, interactive and not boot_tasks),
-                         daemon=True).start()
-        preloading = True
-    if view is not None and boot_tasks:
-        from terminal import warmup
-        if not warmup.ensure(args.port, boot_tasks):
-            if tubed:
-                tube.off(stage.last_rows(stage.stage()))
-            from terminal.ui import ahead
-            ahead.let_go()
-            return 0
-        boot_tasks = []
-        kept(args, [view[0]])
     opened, code = None, 0
     try:
+        view = by_name(args.name) if args.name else None
+        preloading = False
+        boot_tasks = []
+        if interactive and tubed:
+            from terminal import warmup
+            boot_tasks = warmup.cold_tasks(args.port, args.simulated, state,
+                                           include_preload=(args.name != 'humanoid'))
+            if any(k == 'mesh' for k, _l, _f in boot_tasks):
+                preloading = True
+        if not boot_tasks:
+            kept(args, [view[0]] if view is not None else pages())
+        if args.name != 'humanoid' and not preloading:
+            threading.Thread(target=preload, args=(state, None, interactive and not boot_tasks),
+                             daemon=True).start()
+            preloading = True
+        if view is not None and boot_tasks:
+            from terminal import warmup
+            if not warmup.ensure(args.port, boot_tasks):
+                return 0
+            boot_tasks = []
+            kept(args, [view[0]])
         while True:
             if view is None:
                 if not preloading:
@@ -354,6 +350,7 @@ def main(argv=None):
     finally:
         if tubed:
             tube.off(stage.last_rows(stage.stage()))
+            stage.LAST[0] = None
         from terminal import compiling, stand
         from terminal.ui import ahead
         ahead.let_go()

@@ -418,36 +418,46 @@ class _Server(socketserver.ThreadingTCPServer):
     #: an operator thinking between chat turns. The margin is 3x.
     KEEPALIVE = 3.0
 
+    def _s_lock(self):
+        lock = getattr(self, '_stream_guard', None)
+        if lock is None:
+            with self.lock:
+                lock = getattr(self, '_stream_guard', None)
+                if lock is None:
+                    lock = self._stream_guard = threading.RLock()
+        return lock
+
     def stream(self, stride, records, unit=1):
         """Start draining unit `unit` into a ring of `records`, or resize it.
         """
-
-        with self.lock:
-            same = (self.fanout is not None
-                    and self.fanout.stride == stride
-                    and self.fanout.capacity == records
-                    and self.stream_unit == unit)
-        if same and self.streaming:
-            return
-        self.unstream()
-        self.fanout = Fanout(stride, records)
-        self.stream_unit = unit
-        self._stop_stream = threading.Event()
-        self._streamer = threading.Thread(
-            target=_stream_loop, args=(self, self._stop_stream),
-            name='broker-daq', daemon=True)
-        self.streaming = True
-        self._streamer.start()
+        with self._s_lock():
+            with self.lock:
+                same = (self.fanout is not None
+                        and self.fanout.stride == stride
+                        and self.fanout.capacity == records
+                        and self.stream_unit == unit)
+            if same and self.streaming:
+                return
+            self.unstream()
+            self.fanout = Fanout(stride, records)
+            self.stream_unit = unit
+            self._stop_stream = threading.Event()
+            self._streamer = threading.Thread(
+                target=_stream_loop, args=(self, self._stop_stream),
+                name='broker-daq', daemon=True)
+            self.streaming = True
+            self._streamer.start()
 
     def unstream(self):
         """Stop draining. What the ring holds stays readable."""
-        if self._stop_stream is not None:
-            self._stop_stream.set()
-        if self._streamer is not None:
-            self._streamer.join(2.0)
-        self._streamer = None
-        self._stop_stream = None
-        self.streaming = False
+        with self._s_lock():
+            if self._stop_stream is not None:
+                self._stop_stream.set()
+            if self._streamer is not None:
+                self._streamer.join(2.0)
+            self._streamer = None
+            self._stop_stream = None
+            self.streaming = False
 
     def spoke(self):
         self.heard = time.monotonic()

@@ -22,10 +22,13 @@ import serial
 from serial.serialutil import SerialBase
 
 from tools.emu import world as worlds
+import threading
+
 from tools.emu.body import Body
 from tools.emu.emulator import FAITHFUL_MIPS, IDLE_MIPS, Emulator, Limb
 
 _RUNNING = {}
+_RUNNING_LOCK = threading.RLock()
 
 #: A body's buses and the world each limb turns: the stand-in's fleet (coaxial.simulated.link)
 #: emulated, a Renode process a limb.
@@ -54,13 +57,14 @@ def _body(url, query):
 
     kind = query['body'][0]
     key = 'emulator://?body=%s' % kind
-    if key not in _RUNNING:
-        mips = int(query['mips'][0]) if 'mips' in query else FAITHFUL_MIPS
-        body = Body({name: len(bus_nodes(name)) for name in BODIES[kind]}, worlds=BODIES[kind],
-                    mips=mips, mpu=_mpu(query)).start()
-        atexit.register(body.stop)
-        _RUNNING[key] = body
-    body = _RUNNING[key]
+    with _RUNNING_LOCK:
+        if key not in _RUNNING:
+            mips = int(query['mips'][0]) if 'mips' in query else FAITHFUL_MIPS
+            body = Body({name: len(bus_nodes(name)) for name in BODIES[kind]}, worlds=BODIES[kind],
+                        mips=mips, mpu=_mpu(query)).start()
+            atexit.register(body.stop)
+            _RUNNING[key] = body
+        body = _RUNNING[key]
     return body.limbs[query.get('bus', [sorted(body.limbs)[0]])[0]]
 
 
@@ -70,7 +74,8 @@ def _mpu(query):
 
 def release(url):
     """The URL's emulator stopped, if one runs."""
-    emu = _RUNNING.pop(url, None)
+    with _RUNNING_LOCK:
+        emu = _RUNNING.pop(url, None)
     if emu is not None:
         emu.stop()
 
@@ -80,21 +85,22 @@ def emulator_for(url):
     query = _query(url)
     if 'body' in query:
         return _body(url, query)
-    if url not in _RUNNING:
-        nodes = int(query.get('nodes', ['0'])[0])
-        # One board turns the bench unless a world is named - `world=none` for none.
-        world = query.get('world', [None if nodes else 'bench'])[0]
-        world = None if world == 'none' else world
-        # A speed named is the core's throughout; else it follows the drive.
-        fixed = int(query['mips'][0]) if 'mips' in query else None
-        pace = {'mips': fixed or FAITHFUL_MIPS, 'idle_mips': None if fixed else IDLE_MIPS}
-        baud = int(query['baud'][0]) if 'baud' in query else None
-        boot = query.get('boot', ['0'])[0] not in ('0', '')
-        emu = (Limb(nodes, world=world, baud=baud, boot=boot, mpu=_mpu(query), **pace) if nodes
-               else Emulator(world=world, boot=boot, mpu=_mpu(query), **pace)).start()
-        atexit.register(emu.stop)
-        _RUNNING[url] = emu
-    return _RUNNING[url]
+    with _RUNNING_LOCK:
+        if url not in _RUNNING:
+            nodes = int(query.get('nodes', ['0'])[0])
+            # One board turns the bench unless a world is named - `world=none` for none.
+            world = query.get('world', [None if nodes else 'bench'])[0]
+            world = None if world == 'none' else world
+            # A speed named is the core's throughout; else it follows the drive.
+            fixed = int(query['mips'][0]) if 'mips' in query else None
+            pace = {'mips': fixed or FAITHFUL_MIPS, 'idle_mips': None if fixed else IDLE_MIPS}
+            baud = int(query['baud'][0]) if 'baud' in query else None
+            boot = query.get('boot', ['0'])[0] not in ('0', '')
+            emu = (Limb(nodes, world=world, baud=baud, boot=boot, mpu=_mpu(query), **pace) if nodes
+                   else Emulator(world=world, boot=boot, mpu=_mpu(query), **pace)).start()
+            atexit.register(emu.stop)
+            _RUNNING[url] = emu
+        return _RUNNING[url]
 
 
 class Serial(SerialBase):

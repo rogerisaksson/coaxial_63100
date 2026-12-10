@@ -50,6 +50,8 @@ typedef struct
   float p[THERMAL_IDENT_PARAMS][THERMAL_IDENT_PARAMS];
   /** The shadow: the graph run open loop since the last sample. */
   thermal_t shadow;
+  /** Per-instance finite-difference sensitivity scratch, kept off the stack. */
+  thermal_t probe;
   /** Sensitivity of every shadow node to every scale, since the last sample;
       and of the shadow's lagged thermistor. */
   float s[THERMAL_IDENT_PARAMS][THERMAL_NODES];

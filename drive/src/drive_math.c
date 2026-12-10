@@ -168,7 +168,7 @@ float drive_dt_volts(const drive_params_t *p, float amps)
   /* Odd in the current, linear between the points, held past the last: what
      the inverter loses to dead time saturates once the current is large
      against the ripple, and the table is measured out to where it does. */
-  if (p->dt_step <= 0.0f)
+  if (!(p->dt_step > 0.0f) || !isfinite(amps))
   {
     return 0.0f;
   }
@@ -178,7 +178,7 @@ float drive_dt_volts(const drive_params_t *p, float amps)
   const float last = (float)(DRIVE_DT_POINTS - 1U);
   float v;
 
-  if (pos >= last)
+  if (!(pos < last))
   {
     v = p->dt_volts[DRIVE_DT_POINTS - 1U];
   }

@@ -126,29 +126,39 @@ KEPT, RETRY_S = 8, 30.0
 
 
 def _drop_reg_child(child):
+    import glob
     import os
     import subprocess
+    from tools.cores import build as c_build
+    from tools.dev import focus
     if child is None:
         return
     proc, booking = child
-    if proc.poll() is None:
+    aborted = proc.poll() is None
+    if aborted:
+        focus.kill_tree(proc.pid)
         try:
-            proc.terminate()
+            proc.kill()
         except OSError:
             pass
         try:
             proc.wait(timeout=2.0)
-        except subprocess.TimeoutExpired:
-            try:
-                proc.kill()
-            except OSError:
-                pass
-            try:
-                proc.wait(timeout=2.0)
-            except (OSError, subprocess.TimeoutExpired):
-                pass
+        except (OSError, subprocess.TimeoutExpired):
+            pass
     else:
         proc.wait()
+    for extra in getattr(proc, '_apart_cleanup', ()):
+        if aborted or not str(extra).endswith('.log'):
+            try:
+                os.remove(extra)
+            except OSError:
+                pass
+    if aborted:
+        for partial in glob.glob(os.path.join(c_build.OUT, 'regressor_*_%d_*' % proc.pid)):
+            try:
+                os.remove(partial)
+            except OSError:
+                pass
     try:
         os.remove(booking)
     except OSError:

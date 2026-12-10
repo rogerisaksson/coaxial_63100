@@ -156,10 +156,15 @@ def _backdrop(width, height, distance, view, phase=0.0):
 
 def _static(width, height, distance, view):
     """The window size's horizon, camera and fan (`_ground_static`), cast once."""
-    static = _BACKDROP_STATIC.get((width, height))
-    if static is None:
-        static = _BACKDROP_STATIC[(width, height)] = _ground_static(width, height, distance,
-                                                                    view)
+    key = (width, height)
+    pose = (float(distance), tuple(view))
+    static = _BACKDROP_STATIC.get(key)
+    if static is None or static.get('_pose') != pose:
+        while key not in _BACKDROP_STATIC and len(_BACKDROP_STATIC) >= BACKDROPS_KEPT:
+            _BACKDROP_STATIC.pop(next(iter(_BACKDROP_STATIC)))
+        static = _ground_static(width, height, distance, view)
+        static['_pose'] = pose
+        _BACKDROP_STATIC[key] = static
     return static
 
 

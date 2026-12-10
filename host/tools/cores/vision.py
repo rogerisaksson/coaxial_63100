@@ -197,7 +197,12 @@ def voxel_add(chart, xyz, rgb, eye, ox: float, floor_m: float, oz: float, ceil_m
         return None
     pts = np.ascontiguousarray(xyz, dtype=np.float64)
     cols = np.ascontiguousarray(rgb, dtype=np.float32)
+    if pts.ndim != 2 or pts.shape[1] != 3 or cols.shape != pts.shape:
+        pts = pts.reshape(-1, 3)
+        cols = cols.reshape(-1, 3)
     eye_c = np.ascontiguousarray(eye, dtype=np.float64).ravel()
+    if len(eye_c) < 3 or step_vox <= 0.0:
+        return None
     n_pts = len(pts)
     out_flat = np.empty(n_pts, dtype=np.int64)
     if n_pts > 0:
@@ -235,7 +240,7 @@ def warp_u8(img, at4, wt4, on_mask, height: int, width: int, bits: int):
 def epi_from_d(d_xyz, height: int, width: int, f_px: float, bits: int, fine: int):
     """Compute `((V, U), on, (at4, wt4))` from `(height, width, 3)` `d_xyz` in C, or `None` without C."""
     lib = _lib()
-    if lib is None or height <= 0 or width <= 0 or fine <= 0 or bits < 0 or bits > 30:
+    if lib is None or height <= 0 or width <= 0 or fine <= 0 or bits < 0 or bits > 15:
         return None
     dc = np.ascontiguousarray(d_xyz, dtype=np.float64)
     if dc.shape != (height, width, 3):

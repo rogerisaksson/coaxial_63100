@@ -135,11 +135,21 @@ def stop():
     """The compile ended where it runs: its machines left as they stand, compiled again when next behind."""
     with _LOCK:
         run = _RUN[0]
-    if run is not None and run.poll() is None:
-        try:
-            run.kill()
-        except OSError:
-            pass
+        _RUN[0] = None
+        STATE.clear()
+    if run is not None:
+        if run.poll() is None:
+            from tools.dev import focus
+            focus.kill_tree(run.pid)
+            try:
+                run.kill()
+            except OSError:
+                pass
+        if run.stdout is not None:
+            try:
+                run.stdout.close()
+            except OSError:
+                pass
         try:
             run.wait(timeout=_STOP_WAIT_S)
         except (OSError, subprocess.TimeoutExpired):

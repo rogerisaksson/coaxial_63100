@@ -474,7 +474,7 @@ void vs_epi_from_d(const double *restrict d_xyz, int32_t height, int32_t width, 
                    int64_t *restrict v_out, int64_t *restrict u_out, uint8_t *restrict on_out,
                    int32_t *restrict at4_out, int32_t *restrict wt4_out)
 {
-  if ((height <= 0) || (width <= 0) || (fine <= 0) || (bits < 0) || (bits > 30))
+  if ((height <= 0) || (width <= 0) || (fine <= 0) || (bits < 0) || (bits > 15))
   {
     return;
   }

@@ -13,6 +13,8 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tools.dev.focus import chosen
+from depends_audit_kit import (test_core_audit_leaks_deadlocks_and_regressor,
+                               test_round2_audit_c11_bounds_comm_and_cleanup)
 from gynoid_kit import Report
 
 #: The distribution depends-fake 1.4 as an installer leaves it: an extra that asks itself, one that asks an absent.
@@ -244,88 +246,11 @@ def test_hang_audit_static_lockdep_and_watchdog(report):
                  pt['mode'] in ('pytest-timeout', 'unavailable') and pt['returncode'] == 0, pt)
 
 
-def test_core_audit_leaks_deadlocks_and_regressor(report):
-    """Regression coverage for `kept` cache leaks, `orders` 0-size reshape, `build._claimed` self-deadlock, and `warmup` pipes."""
-    import gc
-    import platform
-    import subprocess
-    import time
-    import warnings
-    import numpy as np
-    from terminal import compiling, warmup
-    from tools.cores import bodied, build, kept, orders
-
-    # 1. kept.same handles NumPy scalars (`np.generic`) and kept.taken rebinds equal-content array guards.
-    same_ok = (kept.same(np.int64(46), np.int64(46)) and not kept.same(np.int64(46), np.int64(47))
-               and not kept.same(np.int64(46), np.int32(46)) and kept.same(np.float64(1.5), np.float64(1.5)))
-    report.check('kept.same matches NumPy scalar values by dtype and bits', same_ok)
-
-    def _guard_fn(x, tag):
-        return x * float(tag[0])
-
-    g1, g2 = np.array([3, 4], dtype=np.int64), np.array([3, 4], dtype=np.int64)
-    p1 = bodied.on_args(_guard_fn, 'audit_guard', (0,))
-    p2 = bodied.on_args(_guard_fn, 'audit_guard', (0,))
-    try:
-        c1 = p1.wait(np.array([2.0, 5.0]), g1)
-        bucket = kept._HELD.get(kept._key(p1), [])
-        n_before = len(bucket)
-        c2 = p2.wait(np.array([2.0, 5.0]), g2)
-        n_after = len(kept._HELD.get(kept._key(p1), []))
-        no_vals = all(st.value is None for st in c1.prog.statements)
-        same_out = np.array_equal(p1(np.array([2.0, 5.0]), g1), p2(np.array([2.0, 5.0]), g2))
-        rebound_ok = (n_before == 1 and n_after == 1 and c1.cfn is c2.cfn and no_vals and same_out)
-        report.check('kept.taken rebinds equal-content array guards without duplicating _HELD or keeping st.value',
-                     rebound_ok, (n_before, n_after, no_vals, same_out))
-    finally:
-        kept._HELD.pop(kept._key(p1), None)
-
-    # 2. orders.grouped handles 0-size contracted arrays without ValueError.
-    z_a = np.zeros((4, 0, 10, 3), dtype=np.float64)
-    z_b = np.zeros((4, 0, 10, 3), dtype=np.float64)
-    z_out = orders.grouped(z_a, z_b, 1, 'seq', flat=True)
-    report.check('orders.grouped handles 0-size contracted arrays without reshape ValueError',
-                 z_out.shape == (4, 0, 10) and z_out.size == 0, z_out.shape)
-
-    # 3. build._claimed recovers immediately from a stale same-PID marker (no self-deadlock spin).
-    with tempfile.TemporaryDirectory() as top:
-        fake_lib = os.path.join(top, 'stale_probe.dll')
-        marker = fake_lib + '.building'
-        with open(marker, 'w', encoding='utf-8') as f:
-            f.write('%d@%s' % (os.getpid(), platform.node()))
-        t0 = time.monotonic()
-        got_claim = build._claimed(fake_lib)
-        elapsed = time.monotonic() - t0
-        try:
-            with build._ACTIVE_LOCK:
-                in_active = marker in build._ACTIVE_MARKERS
-        finally:
-            build._unmarked(marker)
-            with build._ACTIVE_LOCK:
-                build._ACTIVE_MARKERS.discard(marker)
-    report.check('build._claimed clears stale same-PID marker without self-deadlock',
-                 got_claim and in_active and elapsed < 2.0, (got_claim, in_active, round(elapsed, 3)))
-
-    # 4. warmup._close_proc and early _stop_procs close stdout pipe without ResourceWarning; compiling.stop is safe.
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter('always', ResourceWarning)
-        proc = subprocess.Popen([sys.executable, '-X', 'utf8', '-c', 'print("0.5|TEST")'],
-                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-        warmup._close_proc(proc)
-        closed_pipe = proc.stdout is None or proc.stdout.closed
-        del proc
-        gc.collect()
-    res_warns = [w for w in caught if issubclass(w.category, ResourceWarning)]
-    compiling.stop()
-    report.check('warmup._close_proc closes subprocess pipes cleanly with 0 ResourceWarnings',
-                 closed_pipe and not res_warns, (closed_pipe, len(res_warns)))
-
-
 ROSTER = (test_a_requirement_is_asked_by_the_name_it_writes, test_the_lock_pins_what_is_asked,
           test_windows_linux_and_ci_run_the_same_modules, test_a_module_s_distribution_is_written,
           test_the_tree_writes_what_it_asks, test_a_commit_removes_recordings_older_than_two_days,
           test_leak_audit_probes_and_markers, test_hang_audit_static_lockdep_and_watchdog,
-          test_core_audit_leaks_deadlocks_and_regressor)
+          test_core_audit_leaks_deadlocks_and_regressor, test_round2_audit_c11_bounds_comm_and_cleanup)
 
 
 def main(argv=None):

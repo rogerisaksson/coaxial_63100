@@ -33,15 +33,20 @@ def loop(name):
     from machine.process import worker
     from tools.sim import scenarios
     s = worker.session()
-    worker.apply(s, {'link': name})
-    link, epoch = s['links'][0], None
-    while not link.word('halt'):
-        if s['epoch'] != epoch:
-            worker.apply(s, {'twist': scenarios.WALK})
-            epoch = s['epoch']
-        worker.stepped(s)
-    for found in s['links']:
-        found.closed()
+    try:
+        worker.apply(s, {'link': name})
+        link, epoch = s['links'][0], None
+        while not link.word('halt'):
+            if s['epoch'] != epoch:
+                worker.apply(s, {'twist': scenarios.WALK})
+                epoch = s['epoch']
+            worker.stepped(s)
+    finally:
+        for found in s.get('links', ()):
+            found.closed()
+        keep = s['g'].get('keep')
+        if keep is not None:
+            keep.close()
 
 
 def row(c, state):
@@ -106,7 +111,9 @@ def runs(c):
         for _root, state in items:
             walking(c)
             c['seq'] += 1
-            while not c['link'].published(tap.table(row(c, state), gait.BLEND_S, gait.ROW_ID)):
+            began = time.time()
+            payload = tap.table(row(c, state), gait.BLEND_S, gait.ROW_ID)
+            while c['robot'].is_alive() and time.time() - began < WALL_S and not c['link'].published(payload):
                 time.sleep(NAP_S)
             out.append(window(c, c['seq']))
         return out

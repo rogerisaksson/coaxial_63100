@@ -19,7 +19,6 @@ Every style is named here in the Theme and nowhere else - a view says
 """
 import ctypes
 import io
-import threading
 import time
 import weakref
 from contextlib import contextmanager
@@ -200,64 +199,9 @@ def boot(label, console=None):
     if not court.is_terminal:
         yield lambda *args: None
         return
-
-    from terminal.warmup import boot_panel
-    began = time.monotonic()
-    state = {'share': 0.0, 'label': label, 'ceiling': 0.90, 'closed': False}
-    lock = threading.Lock()
-    stop = threading.Event()
-
-    def _frame(txt, sh, elapsed, now):
-        return Crt(Chrome(boot_panel(txt, sh, elapsed, now, court.size.width),
-                          'COAXIAL 63100', lock=True, tags=True, now=now))
-
-    live_bar = Live(_frame(label, 0.0, 0.0, began),
-                    console=court, screen=True, auto_refresh=False, transient=True)
-
-    def _paint():
-        now = time.monotonic()
-        with lock:
-            sh, txt = state['share'], state['label']
-        live_bar.update(_frame(txt, sh, now - began, now), refresh=True)
-
-    def creep():
-        while not stop.is_set():
-            with lock:
-                if state['share'] < state['ceiling']:
-                    state['share'] = min(state['ceiling'], state['share'] + 0.015)
-            _paint()
-            stop.wait(0.04)
-
-    def finish():
-        """Run the capsule to 100% and dismiss cleanly once."""
-        with lock:
-            if state['closed']:
-                return
-            state['closed'] = True
-            state['share'] = 1.0
-        stop.set()
-        walker.join(timeout=0.5)
-        _paint()
-        time.sleep(0.06)
-        live_bar.stop()
-
-    def step(share=None, text=None):
-        if share is None:
-            finish()
-            return
-        with lock:
-            state['share'] = max(state['share'], min(1.0, float(share)))
-            state['ceiling'] = min(0.95, float(share) + 0.08)
-            if text:
-                state['label'] = text
-
-    live_bar.start()
-    walker = threading.Thread(target=creep, daemon=True)
-    walker.start()
-    try:
+    from terminal.warmup import run_boot
+    with run_boot(label, court) as step:
         yield step
-    finally:
-        step()
 
 
 def live(count):

@@ -26,7 +26,7 @@ class Body:
         def up(limb):
             try:
                 limb.start()
-            except RuntimeError as exc:
+            except Exception as exc:
                 failed.append(str(exc))
 
         threads = [threading.Thread(target=up, args=(limb,)) for limb in self.limbs.values()]

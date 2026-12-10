@@ -185,9 +185,22 @@ _STAGE: dict = {'ready': False}
 _LOCK = threading.RLock()
 
 
+def _stopped():
+    with _LOCK:
+        ev = _STAGE.get('stop')
+    return ev is not None and ev.is_set()
+
+
+def _wait_stop(seconds: float) -> bool:
+    with _LOCK:
+        ev = _STAGE.get('stop')
+    return bool(ev is not None and ev.wait(seconds))
+
+
 def warm(stop=None):
     """The stand's solids built, then robot and quad warmed unless `stop` signals leaving the menu."""
     with _LOCK:
+        _STAGE['stop'] = stop
         if (_STAGE['ready'] and _STAGE.get('acts_ready')) or _STAGE.get('warming'):
             return
         _STAGE['warming'] = True
@@ -196,10 +209,10 @@ def warm(stop=None):
     crew = lit = None
     try:
         if not board_done:
-            if stop is not None and stop.is_set():
+            if _stopped():
                 return
             _draw({'pose': (0.0, 0.0, 0.0, 1.0), 'zoom': SWELL_FROM}, 8, 4, crew=None)
-            if stop is not None and stop.is_set():
+            if _stopped():
                 return
             # On the card where one answers: 64 ms a frame at 52x18 on the CPU.
             from coaxial.graphics import card, gpu, shading
@@ -217,27 +230,30 @@ def warm(stop=None):
             if stale_c is not None:
                 stale_c.close()
         # Board stays on screen for BOARD_S (14 s); wait 10 s before heavy robot/quad mesh warmup so menu picks stay instant.
-        if stop is not None and stop.wait(10.0):
+        if _wait_stop(10.0):
             return
-        if stop is not None:
-            from terminal import compiling
-            while compiling.STATE:
-                if stop.wait(0.5):
-                    return
+        from terminal import compiling
+        while compiling.STATE:
+            with _LOCK:
+                has_ev = _STAGE.get('stop') is not None
+            if not has_ev:
+                break
+            if _wait_stop(0.5):
+                return
         from coaxial.graphics import card, gpu, head_coax
         if not head_coax.robot_meshes_current():
             return
         found = card.adapter()
         if found is not None:
-            if stop is not None and stop.is_set():
+            if _stopped():
                 return
             lit = gpu.LitRaster(found=found)
-            if stop is not None and stop.is_set():
+            if _stopped():
                 lit.close()
                 lit = None
                 return
             _robot({'opened': time.monotonic(), 'spun': 0.0}, 8, 4, lit=lit)
-            if stop is not None and stop.is_set():
+            if _stopped():
                 lit.close()
                 lit = None
                 return

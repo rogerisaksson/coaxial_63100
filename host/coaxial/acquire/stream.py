@@ -93,6 +93,9 @@ class TaskStream:
 
     def start(self):
         """Begin sampling into the board's buffer, and into the host's."""
+        if self._reader is not None:
+            self._reader.stop()
+            self._reader = None
         self.board.daq.start()
         self._last_raw = None
         self._last_stamp = None

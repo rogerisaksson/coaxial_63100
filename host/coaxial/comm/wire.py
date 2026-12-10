@@ -71,9 +71,10 @@ def pages(fetch, absent=(), first=0):
         except absent:
             return
         yield page
-        if page.last:
+        nxt = page.first + page.count
+        if page.last or nxt <= first:
             return
-        first = page.first + page.count
+        first = nxt
 
 
 class Reader:

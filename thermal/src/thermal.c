@@ -493,8 +493,9 @@ static void anchor(thermal_t *th, const thermal_power_t *p,
     {
       continue;
     }
-    const float implied = anchor_die(th, die, readings[d], p, k,
-                                     net[die] / th->cfg.node[die].capacity);
+    const float cap = th->cfg.node[die].capacity;
+    const float rate = (cap > 0.0f) ? (net[die] / cap) : 0.0f;
+    const float implied = anchor_die(th, die, readings[d], p, k, rate);
     const thermal_node_t patch = patch_under(die);
 
     common += implied - th->t[patch];

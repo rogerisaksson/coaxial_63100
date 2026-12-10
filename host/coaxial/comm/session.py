@@ -172,7 +172,7 @@ def open_session(port=None, baud=115200, unit=1, simulated=None, only=None):
         fell_back = simulated
         # Nothing answered: this host's firmware on native:// (or Renode), where one runs here.
         if fell_back and emulator_here():
-            url = fallback_url()
+            url = fallback_url() or NATIVE_URL
             return (Session(url, baud, unit),
                     Origin(True, url, baud, 'emulator',
                            'Emulated MCU - nothing answered on %s' % port,
@@ -261,6 +261,19 @@ class Session:
         return self.unit
 
     def close(self):
+        held = vars(self)
+        for live in list(held.pop('lives', {}).values()):
+            try:
+                live.stop()
+            except Exception:
+                pass
+        held.pop('machines', None)
+        nodes = held.pop('nodes', None)
+        if nodes is not None:
+            try:
+                nodes.close()
+            except Exception:
+                pass
         if self._board is None:
             return
         try:

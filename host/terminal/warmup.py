@@ -1,4 +1,5 @@
 """Centered Braille progress screen shown before the menu while 3D and host C11 cores compile."""
+from contextlib import contextmanager
 import math
 import os
 import subprocess
@@ -11,11 +12,12 @@ from rich.align import Align
 from rich.console import Group
 from rich.layout import Layout
 from rich.panel import Panel
+from rich.live import Live
 from rich.text import Text
 
 from coaxial.draw.cross_section import BRAILLE, BRAILLE_BITS, DOTS_X, LED_PITCH
 from terminal.compiling import SPIN, SPIN_HZ
-from terminal.ui.chrome import Chrome
+from terminal.ui.chrome import Chrome, Crt
 from terminal.ui.console import Keys
 from terminal.ui.screen import FPS_CAP, paced
 from terminal.ui.stage import band_of, curtain, stage
@@ -161,6 +163,83 @@ def boot_panel(label: str, share: float, elapsed_s: float, now: float, width: in
                  title_align='left', box=box.ROUNDED, border_style='frame.hud',
                  padding=(1, 2), width=cells + 6)
     return Align(card, align='center', vertical='middle')
+
+
+@contextmanager
+def run_boot(label: str, court):
+    """Drive `boot_panel` inside a transient alternate-screen `Live` capsule with deterministic teardown."""
+    began = time.monotonic()
+    state = {'share': 0.0, 'label': label, 'ceiling': 0.90, 'closed': False}
+    lock = threading.Lock()
+    paint_lock = threading.Lock()
+    stop = threading.Event()
+
+    def _frame(txt, sh, elapsed, now):
+        return Crt(Chrome(boot_panel(txt, sh, elapsed, now, court.size.width),
+                          'COAXIAL 63100', lock=True, tags=True, now=now))
+
+    live_bar = Live(_frame(label, 0.0, 0.0, began),
+                    console=court, screen=True, auto_refresh=False, transient=True)
+
+    def _paint(allow_closed=False):
+        with paint_lock:
+            now = time.monotonic()
+            with lock:
+                if state['closed'] and not allow_closed:
+                    return
+                sh, txt = state['share'], state['label']
+            live_bar.update(_frame(txt, sh, now - began, now), refresh=True)
+
+    def creep():
+        while not stop.is_set():
+            with lock:
+                if state['share'] < state['ceiling']:
+                    state['share'] = min(state['ceiling'], state['share'] + 0.015)
+            _paint()
+            stop.wait(0.04)
+
+    walker = threading.Thread(target=creep, daemon=True)
+    dismissed = [False]
+
+    def _stop_live():
+        if not dismissed[0]:
+            dismissed[0] = True
+            live_bar.stop()
+
+    def finish():
+        with lock:
+            was = state['closed']
+            state['closed'], state['share'] = True, 1.0
+        stop.set()
+        if not was:
+            try:
+                if walker.is_alive():
+                    walker.join(timeout=0.5)
+                _paint(allow_closed=True)
+                time.sleep(0.06)
+            finally:
+                _stop_live()
+
+    def step(share=None, text=None):
+        if share is None:
+            finish()
+            return
+        with lock:
+            state['share'] = max(state['share'], min(1.0, float(share)))
+            state['ceiling'] = min(0.95, float(share) + 0.08)
+            if text:
+                state['label'] = text
+
+    live_bar.start()
+    try:
+        walker.start()
+        yield step
+    finally:
+        stop.set()
+        try:
+            finish()
+        finally:
+            _stop_live()
 
 
 def compose(port: str, share: float, label: str, detail: str, elapsed: float, size=None) -> Layout:

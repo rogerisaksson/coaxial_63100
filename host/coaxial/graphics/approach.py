@@ -67,6 +67,8 @@ def _swept(x, d, r):
 
 def _leg(t):
     """The leg under way at `t`: (start, seconds, peak, heading at start, way)."""
+    if not math.isfinite(t) or t < 0.0:
+        t = 0.0
     while not _LEGS or _LEGS[-1][0] + _LEGS[-1][1] <= t:
         i = len(_LEGS)
         if _LEGS:

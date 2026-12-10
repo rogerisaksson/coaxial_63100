@@ -179,7 +179,10 @@ def measure(ref_dir, out_dir=None, tag='current', prev_json=None, use_gpu=True, 
     if use_gpu:
         if not _LR_CACHE:
             try:
-                _LR_CACHE.append(gpu.LitRaster())
+                import atexit
+                inst = gpu.LitRaster()
+                atexit.register(inst.close)
+                _LR_CACHE.append(inst)
             except Exception:
                 _LR_CACHE.append(None)
         lr = _LR_CACHE[0]

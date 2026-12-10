@@ -71,10 +71,18 @@ class Run:
         # the robot's processes apart spawned before its laying, booting beside it, as the robot's
         # worker spawns them
         booting = worker.spawned(here)
-        s = self.s = worker.session(sprung.STACK_EVERY, False, None)
-        s['g']['planner'], s['g']['vision'], s['peeker'], s['worn'] = booting
-        s['worn'].laid(s['wear'])
-        worker.readied(s)
+        try:
+            s = self.s = worker.session(sprung.STACK_EVERY, False, None)
+            s['g']['planner'], s['g']['vision'], s['peeker'], s['worn'] = booting
+            s['worn'].laid(s['wear'])
+            worker.readied(s)
+        except BaseException:
+            keep = getattr(self, 's', {}).get('g', {}).get('keep')
+            if keep is not None:
+                keep.close()
+            for apart in booting:
+                apart.close()
+            raise
         self.seconds: list = []
         self.said, self.wall, self.second = 0.0, time.perf_counter(), math.floor(self.t)
 
@@ -123,6 +131,10 @@ class Run:
         worker.apply(self.s, command)
 
     def close(self):
+        keep = self.s['g'].get('keep')
+        if keep is not None:
+            keep.close()
+            self.s['g']['keep'] = None
         for apart in (self.s['g']['planner'], self.s['peeker'], self.s['g']['vision'], self.s['worn']):
             apart.close()
 

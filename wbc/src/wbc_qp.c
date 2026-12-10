@@ -308,6 +308,11 @@ int wbc_qp_solve(const wbc_blas_t *l, const double *restrict H, const double *re
                  const double *restrict b, int n, int m, const int *restrict warm, int nwarm, int most,
                  double *restrict x, int *restrict act, int *restrict nact, double *restrict u, double *work)
 {
+  *nact = 0;
+  if (n < 1 || n > WBC_QP_N || m < 0 || m > WBC_QP_M)
+  {
+    return 2;
+  }
   double *w = work;
   double *restrict As = carve(&w, m * n), *restrict NA = carve(&w, m * n), *restrict bs = carve(&w, m + 1);
   double *restrict d = carve(&w, m + 1), *restrict norm = carve(&w, m + 1), *restrict met = carve(&w, m + 1);
@@ -319,12 +324,6 @@ int wbc_qp_solve(const wbc_blas_t *l, const double *restrict H, const double *re
   double *restrict dg = carve(&w, n), *gw = carve(&w, 4 * n * n + 8), *qw = carve(&w, 2 * n * n + QR_WORK_LIN * n + 64);
   int     mk = 0, got;
   dual_t  s;
-
-  *nact = 0;
-  if (n < 1 || n > WBC_QP_N || m < 0 || m > WBC_QP_M)
-  {
-    return 2;
-  }
   if (!m)
   {
     for (int i = 0; i < n; i++)

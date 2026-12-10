@@ -13,6 +13,10 @@ typedef struct
 static inline int rs_clip_2d(double ax, double ay, double bx, double by, double w_lim, double h_lim,
                              double *x0, double *y0, double *x1, double *y1)
 {
+  if (!isfinite(ax + ay + bx + by + w_lim + h_lim))
+  {
+    return 0;
+  }
   const double dx = bx - ax, dy = by - ay;
   const double ps[4] = {-dx, dx, -dy, dy};
   const double qs[4] = {ax, w_lim - ax, ay, h_lim - ay};
@@ -131,6 +135,10 @@ static inline int rs_clip_stroke(const double *restrict ends6, int32_t idx,
   const double w0 = 1.0 / (distance - az), w1 = 1.0 / (distance - bz);
   const double x0 = cx + (scale * w0) * ax, y0 = cy - ((scale * aspect) * w0) * ay;
   const double x1 = cx + (scale * w1) * bx, y1 = cy - ((scale * aspect) * w1) * by;
+  if (!isfinite(x0 + y0 + x1 + y1 + w0 + w1))
+  {
+    return 0;
+  }
   const double ps[2] = {x0, y0}, ds[2] = {x1 - x0, y1 - y0}, tops[2] = {w_top, h_top};
   double       lo = 0.0, hi = 1.0;
 
@@ -157,6 +165,11 @@ static inline int rs_clip_stroke(const double *restrict ends6, int32_t idx,
     return 0;
   }
   const double adx = fabs(x1 - x0), ady = fabs(y1 - y0);
+  const double span = ((adx >= ady) ? adx : ady) * (hi - lo);
+  if (!isfinite(span) || (span < 0.0) || (span > 1e7))
+  {
+    return 0;
+  }
   out->x0 = x0;
   out->y0 = y0;
   out->w0 = w0;
@@ -165,7 +178,7 @@ static inline int rs_clip_stroke(const double *restrict ends6, int32_t idx,
   out->w1 = w1;
   out->lo = lo;
   out->hi = hi;
-  out->count = (int32_t)(((adx >= ady) ? adx : ady) * (hi - lo)) + 2;
+  out->count = (int32_t)span + 2;
   out->which = idx;
   return 1;
 }
@@ -475,21 +488,29 @@ static int rs_fan_lit(double wy_a, double wy_b, double south, double phase, doub
   const double lo_w = (wy_a < wy_b) ? wy_a : wy_b;
   const double hi_w = (wy_a < wy_b) ? wy_b : wy_a;
   const double u0 = (lo_w - south) / 1.65 + phase, u1 = (hi_w - south) / 1.65 + phase;
+  if (!isfinite(u0 + u1))
+  {
+    return 0;
+  }
   double       edges[64];
   int          ecnt = 0;
   edges[ecnt++] = u0;
   edges[ecnt++] = u1;
-  const int n_lo = (int)floor(u0), n_hi = (int)ceil(u1);
-  for (int n = n_lo; n <= n_hi && ecnt < 60; n++)
+  const double f_lo = floor(u0), f_hi = ceil(u1);
+  if (f_lo >= -1e9 && f_hi <= 1e9)
   {
-    const double ea = (double)n, eb = (double)n + 0.5;
-    if (u0 < ea && ea < u1)
+    const int64_t n_lo = (int64_t)f_lo, n_hi = (int64_t)f_hi;
+    for (int64_t n = n_lo; n <= n_hi && ecnt < 60; n++)
     {
-      edges[ecnt++] = ea;
-    }
-    if (u0 < eb && eb < u1)
-    {
-      edges[ecnt++] = eb;
+      const double ea = (double)n, eb = (double)n + 0.5;
+      if (u0 < ea && ea < u1)
+      {
+        edges[ecnt++] = ea;
+      }
+      if (u0 < eb && eb < u1)
+      {
+        edges[ecnt++] = eb;
+      }
     }
   }
   const double us = (solid - south) / 1.65 + phase;

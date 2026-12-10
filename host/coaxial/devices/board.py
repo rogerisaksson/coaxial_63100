@@ -278,7 +278,7 @@ def _open_one(spec, transports, verify):
             holders.discard(board)
             holders.add(built)
             board = built
-    except Exception:
+    except BaseException:
         holders.discard(board)
         raise
     return board
@@ -294,7 +294,7 @@ def connect(units, port='COM4', baud=DEFAULT_BAUD, verify=True):
         for spec in specs:
             opened.append(_open_one(spec, transports, verify))
         return opened
-    except Exception:
+    except BaseException:
         # No partial success: every board opened here is released, and any
         # transport with no holder left gets closed.
         disconnect(opened)

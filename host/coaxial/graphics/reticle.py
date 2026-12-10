@@ -124,8 +124,8 @@ def drop_line(at, m, cam, centre, width, height, taken=(), clock=0.0):
 
     s = (t * DROP_WAVE_HZ) % 1.0
     pos = -0.14 + 1.38 * s
-    env = _smooth(s / 0.18) * _smooth((1.0 - s) / 0.28)
-    shimmer = (0.95 + 0.05 * math.sin(t * 14.0 + 1.1 * math.sin(t * 4.7))) * h_gain
+    env = round(_smooth(s / 0.18) * _smooth((1.0 - s) / 0.28) * 16.0) / 16.0
+    shimmer = round((0.95 + 0.05 * math.sin(t * 14.0 + 1.1 * math.sin(t * 4.7))) * h_gain * 16.0) / 16.0
 
     # Strictly disjoint dot partition over the canonical stroke mask: zero off-base wobble or double-blend.
     in_crest = (u >= 0.0) & (u >= pos - 0.08) & (u <= pos + 0.06)
@@ -240,7 +240,7 @@ def horizon_band(m, cam):
         okm = (hm >= 0) & (hm < h_px)
         if okm.any():
             mist[hm[okm], xm[okm]] = True
-    out = [(dots, HORIZON_INK)]
+    out: list = [(dots, HORIZON_INK)]
     if mist.any():
         out.append((mist, HORIZON_MIST_INK))
     return out
@@ -269,7 +269,7 @@ def ground_effect(at, m, cam, centre, clock=0.0):
     if len(ys):
         dots = np.zeros((cam['height'], cam['width']), bool)
         dots[ys, xs] = True
-        gain = 0.35 + 0.65 * prox
+        gain = round((0.35 + 0.65 * prox) * 16.0) / 16.0
         ink = tuple(max(12, min(255, int(c * gain))) for c in SHADOW_INK)
         out.append((dots, ink, BLEND))
     # Smoothly expanding diagonal downwash arcs while hovering/skimming low over the pad.
@@ -278,7 +278,7 @@ def ground_effect(at, m, cam, centre, clock=0.0):
         t = float(clock)
         for ring_i in (0, 1):
             phase = (t * WASH_HZ + ring_i * 0.5) % 1.0
-            fade = g_prox * _smooth(phase / 0.18) * ((1.0 - phase) ** 1.35)
+            fade = round(g_prox * _smooth(phase / 0.18) * ((1.0 - phase) ** 1.35) * 16.0) / 16.0
             if fade <= 0.07:
                 continue
             rad = WASH_R0 + (WASH_R1 - WASH_R0) * phase
@@ -335,7 +335,7 @@ def compass_tape(at, m, width, height, gate=None, field=None, taken=()):
         overlay[lub_at] = (ord('\u25b4'), p_lub)
     if gate is not None:
         f = field or grounds
-        gates = getattr(f, 'GATES', None) or ()
+        gates: list | tuple = getattr(f, 'GATES', None) or ()
         if 0 <= gate < len(gates) and len(gates[gate]) >= 3:
             gx, gz = float(gates[gate][0]), float(gates[gate][2])
             g_hdg = math.degrees(math.atan2(gx - float(at[0]), gz - float(at[2]))) % 360.0

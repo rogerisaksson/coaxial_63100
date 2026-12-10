@@ -65,12 +65,15 @@ void world_init(world_t *w)
 
 void world_load(const world_t *w, uint8_t i, float *torque, float *inertia)
 {
+  *torque = 0.0f;
+  *inertia = 0.0f;
+  if (i >= WORLD_MOTORS)
+  {
+    return;
+  }
   const world_load_t *l = &w->load[i];
   const float g = gear_of(l);
   const float wm = w->speed[i];
-
-  *torque = 0.0f;
-  *inertia = 0.0f;
   switch (l->kind)
   {
     case WORLD_JOINT:
@@ -137,10 +140,15 @@ static float vehicle_speed(const world_t *w)
 
 void world_advance(world_t *w, double t)
 {
+  if (!isfinite(t))
+  {
+    return;
+  }
   while (w->t < t)
   {
     const double left = t - w->t;
-    const float dt = (float)((left < WORLD_STEP_S) ? left : WORLD_STEP_S);
+    const double step = (left < (double)WORLD_STEP_S) ? left : (double)WORLD_STEP_S;
+    const float dt = (float)step;
 
     if (w->body.kind == WORLD_LIFT)
     {
@@ -166,12 +174,21 @@ void world_advance(world_t *w, double t)
       w->velocity = vehicle_speed(w);
       w->distance += w->velocity * dt;
     }
-    w->t += (double)dt;
+    if (!(w->t + step > w->t))
+    {
+      w->t = t;
+      break;
+    }
+    w->t += step;
   }
 }
 
 float world_output(const world_t *w, uint8_t i)
 {
+  if (i >= WORLD_MOTORS)
+  {
+    return 0.0f;
+  }
   const world_load_t *l = &w->load[i];
 
   switch (l->kind)
@@ -203,7 +220,7 @@ void world_plant_init(world_plant_t *p, world_t *w, uint8_t index,
   p->index = index;
   p->j_motor = motor->j;
   p->theta_was = p->motor.theta;
-  if (index >= w->motors)
+  if ((index < WORLD_MOTORS) && (index >= w->motors))
   {
     w->motors = (uint8_t)(index + 1U);
   }

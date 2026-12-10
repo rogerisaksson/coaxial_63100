@@ -100,6 +100,7 @@ def drive(seed, seconds, eyes=False, words=None, trace=None, keyboard=False, roo
     from types import SimpleNamespace as SN
     from machine.body import figure
     from machine.world import physics
+    was_room, was_sight = physics.ROOM, physics.SIGHT
     physics.ROOM, physics.SIGHT = float(room), float(eyes)
     from machine.law import se2
     from machine.world import loose
@@ -171,6 +172,12 @@ def drive(seed, seconds, eyes=False, words=None, trace=None, keyboard=False, roo
     except Exception:
         faults.append({'kind': 'crash', 't': round(float(g['t']), 2), 'detail': traceback.format_exc(limit=3)[-400:]})
         end = 'crashed'
+    finally:
+        keep = g.get('keep')
+        if keep is not None:
+            keep.close()
+            g['keep'] = None
+        physics.ROOM, physics.SIGHT = was_room, was_sight
     # the robot's room's loose things (`machine.world.loose`), how far each went from where its world
     # stood it, m
     m, d = g['world'].model, g['world'].data

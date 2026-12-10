@@ -31,7 +31,7 @@ static float rd_dec(rd_t *in)
     v /= 10.0f;
     e++;
   }
-  return v;
+  return isfinite(v) ? v : 0.0f;
 }
 
 /** op 0 - the loop as it stands. */

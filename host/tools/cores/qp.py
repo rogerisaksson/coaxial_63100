@@ -6,6 +6,7 @@
 """
 import ctypes
 import functools
+import threading
 
 import numpy as np
 
@@ -16,18 +17,18 @@ _F64, _I32 = np.float64, np.int32
 _ZERO_1 = np.zeros(1, dtype=_F64)
 _ZERO_I32 = np.zeros(1, dtype=_I32)
 _EMPTY_F64 = np.zeros(0, dtype=_F64)
-_NACT = ctypes.c_int(0)
-_NACT_REF = ctypes.byref(_NACT)
-_SCRATCH = [np.zeros(128, dtype=_I32), np.zeros(128, dtype=_F64)]
+_qp_tls = threading.local()
 
 
 @functools.lru_cache(maxsize=None)
 def _typed():
-    """The solve typed and its BLAS dispatch address."""
+    """The solve typed, its workspace count, and its BLAS dispatch address."""
     lib = wbc.library()
-    lib.wbh_qp_solve.argtypes = [_vp] * 5 + [_i, _i, _vp, _i, _i, _vp, _vp, _vp, _vp]
+    lib.wbh_qp_work_len.argtypes = []
+    lib.wbh_qp_work_len.restype = _i
+    lib.wbh_qp_solve.argtypes = [_vp] * 5 + [_i, _i, _vp, _i, _i, _vp, _vp, _vp, _vp, _vp]
     lib.wbh_qp_solve.restype = _i
-    return lib.wbh_qp_solve, ctypes.addressof(held.blas())
+    return lib.wbh_qp_solve, int(lib.wbh_qp_work_len()), ctypes.addressof(held.blas())
 
 
 def solve(H, g, A, b, warm=(), most=None):
@@ -49,25 +50,32 @@ def solve(H, g, A, b, warm=(), most=None):
         b_use = _ZERO_1
     nwarm = len(warm)
     rows = np.ascontiguousarray(list(warm), _I32) if nwarm else _ZERO_I32
+    fn, work_len, blas_at = _typed()
     need = n + m + 1
+    state = getattr(_qp_tls, 'state', None)
+    if state is None:
+        nact = ctypes.c_int(0)
+        state = [nact, ctypes.byref(nact), np.zeros(128, dtype=_I32), np.zeros(128, dtype=_F64),
+                 np.empty(work_len, dtype=_F64)]
+        _qp_tls.state = state
+    nact, nact_ref, work = state[0], state[1], state[4]
     if need <= 4096:
-        if len(_SCRATCH[0]) < need:
-            _SCRATCH[0] = np.zeros(need, dtype=_I32)
-            _SCRATCH[1] = np.zeros(need, dtype=_F64)
-        act, u = _SCRATCH[0], _SCRATCH[1]
+        if len(state[2]) < need:
+            state[2] = np.zeros(need, dtype=_I32)
+            state[3] = np.zeros(need, dtype=_F64)
+        act, u = state[2], state[3]
     else:
         act, u = np.zeros(need, dtype=_I32), np.zeros(need, dtype=_F64)
     x = np.zeros(n, dtype=_F64)
-    _NACT.value = 0
-    fn, blas_at = _typed()
+    nact.value = 0
     ptr = wbc.pointer
     got = fn(blas_at, ptr(H), ptr(g), ptr(A), ptr(b_use), n, m, ptr(rows, _I32), nwarm, int(most or 0),
-             ptr(x), ptr(act, _I32), _NACT_REF, ptr(u))
+             ptr(x), ptr(act, _I32), nact_ref, ptr(u), ptr(work))
     if got == 2:
         raise np.linalg.LinAlgError('wbc_qp_solve: numpy would raise')
     if got == 1:
         return None, (), _EMPTY_F64.copy()
-    k = _NACT.value
+    k = nact.value
     return x, tuple(act[:k].tolist()), u[:k].copy()
 
 
@@ -75,11 +83,13 @@ def solve(H, g, A, b, warm=(), most=None):
 def _harness():
     """The QR and the sum typed."""
     lib = wbc.library()
-    lib.wbh_qr.argtypes = [_vp, _vp, _i, _i, _vp, _vp]
+    lib.wbh_qr_work_len.argtypes = []
+    lib.wbh_qr_work_len.restype = _i
+    lib.wbh_qr.argtypes = [_vp, _vp, _i, _i, _vp, _vp, _vp, _i]
     lib.wbh_qr.restype = _i
     lib.wbh_npsum.argtypes = [_vp, _i]
     lib.wbh_npsum.restype = _d
-    return lib
+    return lib, int(lib.wbh_qr_work_len())
 
 
 def qr(a):
@@ -88,11 +98,20 @@ def qr(a):
     a = np.ascontiguousarray(a, float)
     m, q = a.shape
     Q, R = np.zeros((m, m)), np.zeros((m, q))
-    got = _harness().wbh_qr(ctypes.addressof(held.blas()), wbc.address(a), m, q, wbc.address(Q), wbc.address(R))
+    lib, nwork = _harness()
+    qr_work = getattr(_qp_tls, 'qr_work', None)
+    need = max(nwork, m * q + m + q)
+    if qr_work is None or len(qr_work) < need:
+        qr_work = np.empty(need, dtype=_F64)
+        _qp_tls.qr_work = qr_work
+    got = lib.wbh_qr(ctypes.addressof(held.blas()), wbc.address(a), m, q, wbc.address(Q), wbc.address(R),
+                     wbc.address(qr_work), len(qr_work))
     return None if got else (Q, R)
 
 
 def npsum(a):
     """numpy's pairwise sum of the run `a`, in C (wbc_np.h's npsum)."""
     a = np.ascontiguousarray(a, float).reshape(-1)
-    return float(_harness().wbh_npsum(wbc.address(a if a.size else np.zeros(1)), int(a.size)))
+    buf = a if a.size else _ZERO_1
+    lib, _nwork = _harness()
+    return float(lib.wbh_npsum(wbc.address(buf), int(a.size)))

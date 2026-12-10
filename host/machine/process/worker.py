@@ -206,7 +206,10 @@ def spawned(here=False):
             p.start()
             up.append(p)
         seen = _SPAWN_VISION[bool(here)](up)
-        return told, seen, peeker, worn.Apart(DT).start()
+        worn_p = worn.Apart(DT)
+        up.append(worn_p)
+        worn_p.start()
+        return told, seen, peeker, worn_p
     except BaseException:
         for p in up:
             p.close()

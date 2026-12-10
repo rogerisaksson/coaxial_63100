@@ -195,12 +195,14 @@ HAL_StatusTypeDef HAL_SPI_TransmitReceive(SPI_HandleTypeDef *hspi, const uint8_t
   return HAL_OK;
 }
 
-/* A buffer's address from the 32 bits a stream holds: the high half this image's own. */
+/* A buffer's address from the 32 bits a stream holds: signed 32-bit offset from `native_gpio`
+   so `.bss` and `.buffers` remain exact even when mapped across a 4 GiB ASLR boundary. */
 static uint8_t *io_address(uint32_t low)
 {
-  const uintptr_t high = (uintptr_t)native_gpio & ~(uintptr_t)UINT32_MAX;
+  const uintptr_t base = (uintptr_t)native_gpio;
+  const int32_t   diff = (int32_t)(low - (uint32_t)base);
 
-  return (uint8_t *)(high | (uintptr_t)low);
+  return (uint8_t *)((uintptr_t)((intptr_t)base + (intptr_t)diff));
 }
 
 /* SPI4's packet by DMA1, once started: stream 1 out, stream 0 in, the receiver's end. */

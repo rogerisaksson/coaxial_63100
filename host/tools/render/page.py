@@ -145,10 +145,16 @@ def frame(name, width=150, height=44, frames=12, port=None, keys='', fed=None, l
     shutil.get_terminal_size = lambda *_args, **_kwargs: told
     os.get_terminal_size = lambda *_args, **_kwargs: told
     module = None
+    had_stage = had_keys = False
+    was_mod_stage = was_mod_keys = None
     try:
         module = importlib.import_module(PAGES[name])
+        had_stage = hasattr(module, 'stage')
+        was_mod_stage = getattr(module, 'stage', None)
         setattr(module, 'stage', sized)
-        if hasattr(module, 'Keys'):
+        had_keys = hasattr(module, 'Keys')
+        was_mod_keys = getattr(module, 'Keys', None)
+        if had_keys:
             setattr(module, 'Keys', stand_in)
         if timed is not None and getattr(module, 'run_view', None) is view:
             setattr(module, 'run_view', viewed)
@@ -166,8 +172,16 @@ def frame(name, width=150, height=44, frames=12, port=None, keys='', fed=None, l
         (stage_module.stage, keys_module.Keys, screen_module.Keys, Live.update, shutil.get_terminal_size,
          os.get_terminal_size) = was
         stage_module._Tube.update = tubed
-        if getattr(module, 'run_view', None) is viewed:
-            setattr(module, 'run_view', view)
+        _Fed.FED = []
+        if module is not None:
+            if had_stage:
+                setattr(module, 'stage', was_mod_stage)
+            elif hasattr(module, 'stage'):
+                delattr(module, 'stage')
+            if had_keys:
+                setattr(module, 'Keys', was_mod_keys)
+            if getattr(module, 'run_view', None) is viewed:
+                setattr(module, 'run_view', view)
     if not drawn:
         raise RuntimeError('%s drew no frame' % name)
     out = Console(file=io.StringIO(), record=True, force_terminal=True, width=width,

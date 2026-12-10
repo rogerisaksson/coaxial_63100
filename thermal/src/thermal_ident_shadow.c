@@ -5,10 +5,6 @@
 #include <stddef.h>
 #include <string.h>
 
-/** Scratch for the finite differences: the observer is single-threaded and a
-    thermal_t is too big to put on the main loop's stack nine times a slice. */
-static thermal_t s_probe;
-
 /** `out` = `base` with `scale` applied - the same rule for the observer's
     configuration and for the probes the sensitivities are taken with. */
 static void apply(const float *scale, const thermal_cfg_t *base,
@@ -63,11 +59,12 @@ static void rates(const thermal_t *th, const thermal_power_t *p,
 /** dS_k/dt: J S_k, the probe scaled to IDENT_EPS_T at S_k's largest
     component so the flows stay linear, plus df/ds_k - the room nudged
     half a kelvin, a scale by a fraction. `f0` is the shadow's rates. */
-static void sensitivity_rate(const thermal_ident_t *id,
+static void sensitivity_rate(thermal_ident_t *id,
                              const thermal_cfg_t *base,
                              const thermal_power_t *p, float speed_rpm,
                              const float *f0, int k, float *ds)
 {
+  thermal_t *pr = &id->probe;
   float f1[THERMAL_NODES];
   float largest = 0.0f;
 
@@ -77,12 +74,12 @@ static void sensitivity_rate(const thermal_ident_t *id,
   }
   const float eps = (largest > 1.0e-6f) ? (IDENT_EPS_T / largest) : 1.0f;
 
-  s_probe = id->shadow;
+  *pr = id->shadow;
   for (int i = 0; i < THERMAL_NODES; i++)
   {
-    s_probe.t[i] += eps * id->s[k][i];
+    pr->t[i] += eps * id->s[k][i];
   }
-  rates(&s_probe, p, speed_rpm, f1);
+  rates(pr, p, speed_rpm, f1);
   for (int i = 0; i < THERMAL_NODES; i++)
   {
     ds[i] = (f1[i] - f0[i]) / eps;
@@ -90,10 +87,10 @@ static void sensitivity_rate(const thermal_ident_t *id,
 
   float step;
 
-  s_probe = id->shadow;
+  *pr = id->shadow;
   if (k == THERMAL_IDENT_AMBIENT)
   {
-    s_probe.ambient += IDENT_EPS_AMB;
+    pr->ambient += IDENT_EPS_AMB;
     step = IDENT_EPS_AMB;
   }
   else
@@ -102,10 +99,10 @@ static void sensitivity_rate(const thermal_ident_t *id,
 
     memcpy(nudged, id->scale, sizeof(nudged));
     nudged[k] *= (1.0f + IDENT_EPS_S);
-    apply(nudged, base, &s_probe.cfg);
+    apply(nudged, base, &pr->cfg);
     step = IDENT_EPS_S * id->scale[k];
   }
-  rates(&s_probe, p, speed_rpm, f1);
+  rates(pr, p, speed_rpm, f1);
   for (int i = 0; i < THERMAL_NODES; i++)
   {
     ds[i] += (f1[i] - f0[i]) / step;
@@ -235,11 +232,19 @@ void thermal_ident_advance(thermal_ident_t *id, const thermal_cfg_t *base,
                            const thermal_power_t *p, float speed_rpm,
                            float dt_s)
 {
-  for (float left = dt_s; left > 0.0f;)
+  if (!(dt_s > 0.0f) || !isfinite(dt_s))
   {
-    const float slice = (left > IDENT_DT_SLICE) ? IDENT_DT_SLICE : left;
+    return;
+  }
+  for (double left = (double)dt_s; left > 0.0;)
+  {
+    const double step = (left > (double)IDENT_DT_SLICE) ? (double)IDENT_DT_SLICE : left;
 
-    propagate(id, base, p, speed_rpm, slice);
-    left -= slice;
+    propagate(id, base, p, speed_rpm, (float)step);
+    if (!(left - step < left))
+    {
+      break;
+    }
+    left -= step;
   }
 }

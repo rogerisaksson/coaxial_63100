@@ -1,8 +1,10 @@
 """Recording without a board: deep capture, the acquisition engine and the
 cycle-counting clock.
 """
+import functools
 import math
 import random
+import threading
 import time
 from typing import Any
 
@@ -25,6 +27,14 @@ INJECTED = frozenset((0, 1, 2, 4, 5))
 LINE_SHARE_PERCENT = 75
 
 
+def _locked(fn):
+    @functools.wraps(fn)
+    def wrapped(self, *args, **kwargs):
+        with self._lock:
+            return fn(self, *args, **kwargs)
+    return wrapped
+
+
 class SimulatedDaq(Acquisition):
     """One acquisition task, backed by DaqCore (`daq.c` and `filter.c`)."""
 
@@ -37,6 +47,7 @@ class SimulatedDaq(Acquisition):
     PHASES = tuple(c['index'] for c in CHANNELS if c['differential'])
 
     def __init__(self):
+        self._lock = threading.RLock()
         self._core = DaqCore(RING_BYTES)
         self._cfg = None
         self.clock: Any = None
@@ -173,6 +184,7 @@ class SimulatedDaq(Acquisition):
             return float(cfg.get('interval_us') or base)
         return base * max(1, self._core.triggers_per_record())
 
+    @_locked
     def state(self):
         cfg = dict(self._cfg or {'channels': 0, 'clock': 'software', 'sample_time': 0,
                                  'decimate': 0, 'accumulate': 0, 'records': 0})
@@ -250,6 +262,7 @@ class SimulatedDaq(Acquisition):
     SENSORS = ('orientation', 'acceleration', 'rotation rate',
                'magnetic field', 'shaft angle')
 
+    @_locked
     def configure(self, channels, clock='software', sample_time=0,
                   decimate=1, accumulate=None, records=0, digital=False,
                   sample_rate=None, interval_us=None, adapt=False,
@@ -295,6 +308,7 @@ class SimulatedDaq(Acquisition):
         self._done = False
         return self.layout()
 
+    @_locked
     def ladder(self, chains):
         """Load the ladder of chains into the C acquisition core (`daq_set_rung`)."""
         if not chains:
@@ -310,6 +324,7 @@ class SimulatedDaq(Acquisition):
             self._cfg['accumulate'] = self._core.state()['accumulate']
         return True
 
+    @_locked
     def shape(self, sections=(), decimate=1):
         """Load the anti-alias chain into the C acquisition core (`daq_set_filter`)."""
         why = self._core.set_filter(sections, decimate)
@@ -318,6 +333,7 @@ class SimulatedDaq(Acquisition):
         self._shape = (len(sections), int(decimate))
         return True
 
+    @_locked
     def tone(self, hz=0, rate_hz=0, amplitude=10000, offset=32768, kind=0):
         """Configure the C acquisition core's tone generator (`daq_set_tone`)."""
         why = self._core.set_tone(int(hz), int(rate_hz), int(amplitude), int(offset), int(kind),
@@ -327,6 +343,7 @@ class SimulatedDaq(Acquisition):
         self._tone = (int(hz), int(rate_hz))
         return True
 
+    @_locked
     def start(self):
         if self._cfg is None:
             raise RigError('the board refused to start - configure it first '
@@ -351,6 +368,7 @@ class SimulatedDaq(Acquisition):
             return 0
         return max(0, self._cfg['records'] - self._produced)
 
+    @_locked
     def stop(self):
         self._core.stop()
         self._running = False
@@ -405,6 +423,13 @@ class SimulatedDaq(Acquisition):
         return n, step_us
 
     def acquire(self, want=0, layout=None):
+        with self._lock:
+            out = self._acquire_locked(want, layout)
+        if out:
+            self._charge_line(len(out))
+        return out
+
+    def _acquire_locked(self, want=0, layout=None):
         if not self._running and not self._buffered():
             return []
         lay = layout or self.layout()
@@ -466,7 +491,6 @@ class SimulatedDaq(Acquisition):
             self._running = False
             self._done = True
         self.backlog = self._buffered()
-        self._charge_line(len(out))
         return out
 
     def _trimmed(self, index, code):

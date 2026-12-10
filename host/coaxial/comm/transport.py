@@ -375,9 +375,11 @@ class Transport:
         """Acted on by every slave, answered by none. Nothing to return. `settle` counts from
         the frame's last bit: streamed 2 ms apart from the write, 232 B frames ran together on
         the ST-Link's port and a bootloader took none of 634 (FINDINGS)."""
-        self._rescale()
-        self.transmit(BROADCAST, function, payload)
-        self.sleep(self.on_wire(HEAD_BYTES + len(payload) + CRC_BYTES) + (settle or 0.0))
+        with self._wire:
+            self._rescale()
+            self.transmit(BROADCAST, function, payload)
+            self.sleep(self.on_wire(HEAD_BYTES + len(payload) + CRC_BYTES) + (settle or 0.0))
+            self._quiet_since = time.monotonic()
 
 
 #: The shape of every `u8 took` reply: one byte on success, the

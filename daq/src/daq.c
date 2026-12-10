@@ -496,8 +496,12 @@ void daq_sweep_close(daq_t *d, uint32_t now)
 void daq_begin(daq_t *d, const daq_task_t *task)
 {
   d->task = *task;
-  d->stride = (uint16_t)DAQ_RECORD_BYTES(task->fields, task->pins,
-                                         sensor_count(task->sensors));
+  if (d->task.fields > DAQ_MAX_CHANNELS)
+  {
+    d->task.fields = DAQ_MAX_CHANNELS;
+  }
+  d->stride = (uint16_t)DAQ_RECORD_BYTES(d->task.fields, d->task.pins,
+                                         sensor_count(d->task.sensors));
   d->head = 0U;
   d->tail = 0U;
   d->dropped = 0U;

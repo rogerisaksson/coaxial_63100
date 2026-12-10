@@ -271,6 +271,10 @@ static boot_answer_t h_boot_hold(rd_t *in, wr_t *out)
   const uint32_t session = rd_u32(in);
 
   (void)out;
+  if (!rd_ok(in))
+  {
+    return BOOT_SILENT;
+  }
   if (s.state == BOOT_BLANK)
   {
     s.state = BOOT_HELD;
@@ -343,7 +347,7 @@ static boot_answer_t h_boot_erase(rd_t *in, wr_t *out)
   const uint16_t chunks = rd_u16(in);
 
   (void)out;
-  if ((type != s.layout.type) || (s.state < BOOT_ASSIGNED))
+  if (!rd_ok(in) || (type != s.layout.type) || (s.state < BOOT_ASSIGNED))
   {
     return BOOT_SILENT;             /* another type's image, or nobody's yet */
   }
@@ -411,7 +415,7 @@ static boot_answer_t h_boot_chunk(rd_t *in, wr_t *out)
   const uint8_t *data = rd_bytes(in, len);
 
   (void)out;
-  if ((s.state != BOOT_ERASED) && (s.state != BOOT_VERIFIED))
+  if (!rd_ok(in) || (data == NULL) || ((s.state != BOOT_ERASED) && (s.state != BOOT_VERIFIED)))
   {
     return BOOT_SILENT;
   }
@@ -468,6 +472,11 @@ static boot_answer_t h_boot_record(rd_t *in, wr_t *out)
   const uint16_t len = rd_left(in);
   const uint8_t *data = rd_bytes(in, len);
 
+  if (!rd_ok(in) || ((len > 0U) && (data == NULL)))
+  {
+    took(out, "truncated record frame");
+    return BOOT_REPLY;
+  }
   if (s.state < BOOT_ASSIGNED)
   {
     took(out, "a record goes to an assigned node - assign first");
@@ -478,7 +487,10 @@ static boot_answer_t h_boot_record(rd_t *in, wr_t *out)
     took(out, "the record is at most 2048 bytes");
     return BOOT_REPLY;
   }
-  memcpy(&s.record[offset], data, len);
+  if (len > 0U)
+  {
+    memcpy(&s.record[offset], data, len);
+  }
   if (offset + len > s.record_bytes)
   {
     s.record_bytes = (uint16_t)(offset + len);
@@ -545,7 +557,7 @@ static boot_answer_t h_boot_go(rd_t *in, wr_t *out)
   const uint32_t session = rd_u32(in);
 
   (void)out;
-  if ((session != s.session) || (s.state != BOOT_SEALED))
+  if (!rd_ok(in) || (session != s.session) || (s.state != BOOT_SEALED))
   {
     s.port->say(s.ctx, "boot: not sealed - staying");
     return BOOT_SILENT;
@@ -574,7 +586,8 @@ static boot_answer_t h_boot_state(rd_t *in, wr_t *out)
 static boot_answer_t h_boot_dump(rd_t *in, wr_t *out)
 {
   const uint16_t offset = rd_u16(in);
-  const uint32_t left = (offset < s.layout.record_bytes) ? (s.layout.record_bytes - offset) : 0U;
+  const uint32_t left = (rd_ok(in) && (offset < s.layout.record_bytes))
+                        ? (s.layout.record_bytes - offset) : 0U;
   const uint16_t page = (uint16_t)((left < BOOT_CHUNK_BYTES) ? left : BOOT_CHUNK_BYTES);
 
   wr_u16(out, offset);

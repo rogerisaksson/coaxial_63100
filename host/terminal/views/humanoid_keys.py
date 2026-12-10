@@ -422,7 +422,8 @@ def _take(state, key, _now):
     any other before it acts; a key past the prompt kept for R's recording (`rows_of`)."""
     if (state.get('llm_prompt') or {}).get('open'):
         return _prompt_key(state, key)
-    state.setdefault('keyed', []).append(key)
+    if state.get('recording') is not None:
+        state.setdefault('keyed', []).append(key)
     if state.get('choosing') is not None and key == '\x1b':
         state['choosing'] = None
         return None

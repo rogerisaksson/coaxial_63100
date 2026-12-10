@@ -395,6 +395,7 @@ def apart(module, fn, payload, key):
         except (OSError, ValueError, KeyError):
             return False
     path = os.path.join(folder, 'payload_%d_%d.pkl' % (os.getpid(), next(_count)))
+    log_path = path[:-4] + '.log'
     with open(path, 'wb') as f:
         pickle.dump(payload, f)
     host = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -404,11 +405,12 @@ def apart(module, fn, payload, key):
     env = dict(os.environ, OPENBLAS_NUM_THREADS='1',
                PYTHONPATH=os.pathsep.join([host] + [p for p in os.environ.get('PYTHONPATH', '').split(os.pathsep) if p]))
     def start():
-        with open(path[:-4] + '.log', 'w', encoding='utf-8') as log:
+        with open(log_path, 'w', encoding='utf-8') as log:
             proc = subprocess.Popen([sys.executable, '-c', code, path, marker], cwd=host, env=env, stdout=log,
                                     stderr=subprocess.STDOUT)
         with open(marker, 'w', encoding='utf-8') as f:
             json.dump({'pid': proc.pid}, f)
+        setattr(proc, '_apart_cleanup', (path, marker, log_path))
         return proc
     got = bookings.admitted(APART_GB, start, 'apart', busy)
     if got is None:

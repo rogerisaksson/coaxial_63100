@@ -45,6 +45,7 @@ class Task:
     board: Any
     read: Any
     state: Any
+    stop: Any
 
     def channels(self):
         """What the board says it has. Not a list written down here."""
@@ -185,11 +186,25 @@ class Task:
         self._history.extend(got)
         edge = self._history[-1].start_time
         if edge is None:
-            return self._history
+            # Without ClockSync, bound `_history` by accumulated `dt` (or 8192 records if `dt` is unset).
+            span, keep = 0.0, 0
+            for r in reversed(self._history):
+                keep += 1
+                span += float(r.dt or 0.0)
+                if (span > deep and keep > 1) or keep >= 8192:
+                    break
+            self._history = self._history[-keep:]
+            w_span, w_keep = 0.0, 0
+            for r in reversed(self._history):
+                w_keep += 1
+                w_span += float(r.dt or 0.0)
+                if (w_span > window and w_keep > 1) or w_keep >= keep:
+                    break
+            return self._history[-w_keep:]
         self._history = [r for r in self._history
-                         if r.start_time is None or r.start_time > edge - deep]
+                         if r.start_time is not None and r.start_time > edge - deep]
         return [r for r in self._history
-                if r.start_time is None or r.start_time > edge - window]
+                if r.start_time is not None and r.start_time > edge - window]
 
     def history(self, scaled=False, **kw):
         """Everything `frames()` still holds - the buffer behind the window."""
@@ -323,7 +338,7 @@ class Task:
 
         # Stopped first: the board refuses to reconfigure a running task (a
         # stride changing under a half-drained buffer mixes record shapes).
-        self.board.daq.stop()
+        self.stop()
 
         # The chain cleared too, for the same reason and the same failure.
         if accumulate is None or chain is not None:

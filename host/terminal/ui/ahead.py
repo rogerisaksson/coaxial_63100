@@ -116,6 +116,7 @@ class Ahead:
     """`module.function` drawing in a process of its own, a frame ahead of the page that asks."""
 
     def __init__(self, module, function, waits=True, laid=False):
+        self._lock = threading.RLock()
         self._asks, self._drawn = CONTEXT.Queue(), CONTEXT.Queue()
         self._process = None
         try:
@@ -145,9 +146,10 @@ class Ahead:
 
     def _ready(self):
         """The card the worker draws on, or None: waited for once, its start and `warm()` done."""
-        if self._up is None:
-            self._up = (self._take(),)
-        return self._up[0]
+        with self._lock:
+            if self._up is None:
+                self._up = (self._take(),)
+            return self._up[0]
 
     @property
     def name(self):
@@ -170,13 +172,14 @@ class Ahead:
 
     def up(self):
         """Whether the worker has said it is up, asked without waiting; its fault raised."""
-        if self._up is None:
-            try:
-                said = self._drawn.get_nowait()
-            except queue.Empty:
-                return False
-            self._up = (_word(said),)
-        return True
+        with self._lock:
+            if self._up is None:
+                try:
+                    said = self._drawn.get_nowait()
+                except queue.Empty:
+                    return False
+                self._up = (_word(said),)
+            return True
 
     def drawn(self, *args, **kwargs):
         """What the frame before asked to be drawn - this frame's, drawn while it was shown - and
@@ -237,14 +240,22 @@ _KEPT_LOCK = threading.Lock()
 def keep(module, function):
     """A drawing of `module.function` started now and kept for the page that takes it; one a
     drawing, the one kept left running."""
-    stale = None
+    pair = (module, function)
     with _KEPT_LOCK:
-        kept = _KEPT.get((module, function))
-        if kept is None or not kept.alive():
-            stale = kept
-            _KEPT[(module, function)] = Ahead(module, function)
-    if stale is not None:
-        stale.close()
+        kept = _KEPT.get(pair)
+        if kept is not None and kept.alive():
+            return
+    fresh = Ahead(module, function)
+    drop = None
+    with _KEPT_LOCK:
+        cur = _KEPT.get(pair)
+        if cur is not None and cur.alive():
+            drop = fresh
+        else:
+            drop = cur
+            _KEPT[pair] = fresh
+    if drop is not None:
+        drop.close()
 
 
 def take(module, function):
@@ -264,7 +275,26 @@ def is_warm(pair) -> bool:
         return False
     with _KEPT_LOCK:
         kept = _KEPT.get(pair)
-    return bool(kept is not None and kept.alive() and kept.up())
+    if kept is None:
+        return False
+    if not kept.alive():
+        dead = None
+        with _KEPT_LOCK:
+            if _KEPT.get(pair) is kept:
+                dead = _KEPT.pop(pair, None)
+        if dead is not None:
+            dead.close()
+        return False
+    try:
+        return bool(kept.up())
+    except (RuntimeError, OSError, ValueError):
+        bad = None
+        with _KEPT_LOCK:
+            if _KEPT.get(pair) is kept:
+                bad = _KEPT.pop(pair, None)
+        if bad is not None:
+            bad.close()
+        return False
 
 
 def let_go():

@@ -176,6 +176,19 @@ def compiled(machine=ROBOT, width=None):
                 yield share + half, '%s: HELD %d OF %d' % (what.upper(), got, got + numpy + under)
                 if not held.unbuilt() and not under:
                     break
+        if machine == ROBOT and isinstance(r, pace.Run) and 'wear' in r.s:
+            import numpy as np
+            from machine.identify import regressor
+            yield 0.96, 'HOLDING WEAR REGRESSOR C11'
+            w = r.s['wear']
+            lay, m = w['lay'], w['body'].m
+            nb, nh, nd = len(lay['bodies']), len(lay['hinge']), len(lay['driven'])
+            z = np.zeros
+            frames = (z((1, nb, 3)), z((1, nb, 3, 3)), z((1, nh, 3)), z((1, nh, 3)))
+            regressor.in_c(lay, w['body'], z((1, m.nq)), z((1, m.nv)), z((1, m.nv)), z((1, 3)), z((1, nd)),
+                           frames, wait=True)
+            regressor.in_c(lay, w['body'], z((1, m.nq)), z((1, m.nv)), z((1, m.nv)), z((1, 3)), None,
+                           frames, wait=True)
     finally:
         r.close()
     got, numpy, under = bodied.met(since)
@@ -218,7 +231,12 @@ def told(run, step=lambda machine, share, text: None, done=lambda machine: None)
                 fault = line
     finally:
         if run.poll() is None:
-            run.kill()
+            from tools.dev import focus
+            focus.kill_tree(run.pid)
+            try:
+                run.kill()
+            except OSError:
+                pass
         if run.stdout is not None:
             try:
                 run.stdout.close()

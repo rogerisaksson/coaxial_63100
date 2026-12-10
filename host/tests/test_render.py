@@ -237,12 +237,17 @@ def test_gpu_motion_resources_aba_and_raster_bounds(report):
     lib = c_raster._lib()
     bad_ch_ok = True
     if lib is not None:
+        z_d = np.zeros((8, 4), dtype=np.float64)
+        z_rgb = np.zeros((8, 4, 2), dtype=np.uint8)
+        z_fl = np.zeros((8, 4), dtype=np.float64)
+        z_n64 = np.zeros((64, 64), dtype=np.float64)
+        z_ink = np.zeros(6, dtype=np.float64)
         out_c = np.zeros((2, 2), dtype=np.uint8)
         out_h = np.zeros((2, 2), dtype=np.uint8)
         out_i = np.zeros((2, 2, 3), dtype=np.float64)
-        lib.rs_braille(np.zeros((8, 4)).ctypes.data, np.zeros((8, 4, 2), np.uint8).ctypes.data, 2,
-                       np.zeros((8, 4)).ctypes.data, np.zeros((64, 64)).ctypes.data, None, None, None,
-                       np.zeros(6).ctypes.data, 2, 2, out_c.ctypes.data, out_h.ctypes.data, out_i.ctypes.data)
+        lib.rs_braille(z_d.ctypes.data, z_rgb.ctypes.data, 2,
+                       z_fl.ctypes.data, z_n64.ctypes.data, None, None, None,
+                       z_ink.ctypes.data, 2, 2, out_c.ctypes.data, out_h.ctypes.data, out_i.ctypes.data)
         bad_ch_ok = int(out_c.sum()) == 0
     report.check('raster_rim and craft_view guard OOB overlays, channels<3, and near-plane swept rings cleanly',
                  oob_ok and dt_rim < 1.0 and len(py_rim) == 1 and bad_ch_ok,
@@ -285,6 +290,51 @@ def test_gpu_motion_resources_aba_and_raster_bounds(report):
                  f'gen=({g0},{g1},{g2}) upgraded={upgraded_ok} fin={finalized} lockdep={len(dep.findings)}')
 
 
+def test_round2_raster_tls_bounds_and_ui_guards(report):
+    """Verify multi-thread raster TLS isolation, rs_lit_shade_win OOB guard, ground cache keying, and approach inf guard."""
+    import concurrent.futures
+    from coaxial.graphics import approach, ground
+    from tools.cores import raster as c_raster, raster_draw as c_draw
+    import numpy as np
+
+    # 1. Multi-thread `splat_lit` at identical viewport dimensions with 60k vs 200 points (TLS + `pt < npts` guard).
+    cam = {'width': 32, 'height': 24, 'distance': 4.0, 'scale': 40.0, 'cx': 16.0, 'cy': 12.0, 'aspect': 0.5}
+    m = np.eye(3, dtype=np.float64).ravel()
+    ctr = np.zeros(3, dtype=np.float64)
+    big_p = np.random.default_rng(7).uniform(-0.8, 0.8, (12000, 3))
+    big_n = np.tile([0.0, 0.0, 1.0], (12000, 1))
+    big_u = np.zeros((12000, 2))
+    big_m = np.zeros(12000, dtype=np.uint32)
+    sml_p = big_p[:64].copy()
+    sml_n = big_n[:64].copy()
+    sml_u = big_u[:64].copy()
+    sml_m = big_m[:64].copy()
+
+    def worker(k):
+        for _ in range(12):
+            if k % 2 == 0:
+                c_draw.splat_lit((big_p, big_n, big_m, big_u), m, cam, ctr, 0, 0.02)
+            else:
+                c_draw.splat_lit((sml_p, sml_n, sml_m, sml_u), m, cam, ctr, 0, 0.02)
+        return True
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        tls_ok = all(pool.map(worker, range(4)))
+
+    # 2. Direct `rs_triangles` OOB vertex index & `NaN` vertex safety, plus `approach._leg(inf)` & `ground._static` keying.
+    bad_solid = (np.array([[0.0, 0.0, 0.0], [np.nan, 0.5, 0.0], [0.5, 0.0, 0.0]]),
+                 np.array([[0, 1, 2], [-3, 99, 0]], dtype=np.int32),
+                 np.array([[0.0, 0.0, 1.0], [0.0, 0.0, 1.0]]))
+    tri_res = c_raster.triangles(bad_solid, m, cam)
+    leg_inf = approach._leg(float('inf'))
+    st_a = ground._static(40, 20, 4.0, (1, 0, 0, 0, 1, 0, 0, 0, 1))
+    st_b = ground._static(40, 20, 8.0, (1, 0, 0, 0, 1, 0, 0, 0, 1))
+    report.check('raster TLS isolation, OOB/NaN triangle guards, ground cache key, and approach inf guard hold',
+                 tls_ok and (tri_res is None or len(tri_res[0]) == 32 * 24)
+                 and len(leg_inf) == 5 and st_a is not st_b,
+                 f'tls={tls_ok} distinct_static={st_a is not st_b}')
+
+
 def main():
     report = Report()
     print('\n-- the robot --')
@@ -317,6 +367,7 @@ def main():
     test_ladder(report)
     test_the_alphabet(report)
     test_gpu_motion_resources_aba_and_raster_bounds(report)
+    test_round2_raster_tls_bounds_and_ui_guards(report)
     tail = ', %d skipped' % report.skipped if report.skipped else ''
     print('\n%d passed, %d failed%s' % (report.passed, report.failed, tail))
     return 1 if report.failed else 0

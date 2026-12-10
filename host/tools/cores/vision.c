@@ -19,7 +19,7 @@ void vs_grey_u8(const uint8_t *restrict rgb, int64_t *restrict out, int32_t npix
 void vs_box_i64(const int64_t *restrict src, int64_t *restrict dst, int64_t *restrict hsum, int64_t *restrict vsum,
                 int32_t height, int32_t width, int32_t rad)
 {
-  if (height <= 0 || width <= 0)
+  if (height <= 0 || width <= 0 || rad < 0)
   {
     return;
   }
@@ -537,6 +537,10 @@ void vs_voxel_add(const double *restrict xyz, const float *restrict rgb, int32_t
                   double *restrict moments, float *restrict colour, uint8_t *restrict occ_buf,
                   int32_t *restrict pass_cnt, int32_t *restrict counts_buf, int64_t *restrict out_flat)
 {
+  if ((n_pts <= 0) || (nx <= 0) || (ny <= 0) || (nz <= 0) || !(voxel > 0.0) || !(step_vox > 0.0))
+  {
+    return;
+  }
   const size_t nvox = (size_t)nx * (size_t)ny * (size_t)nz;
   const double ex = eye[0], ey = eye[1], ez = eye[2];
   const double step_m = step_vox * voxel;

@@ -114,6 +114,10 @@ void rs_ascii3d_raster(int n_verts, const double *restrict pos, int n_tris,
   {
     const size_t t = (size_t)tri * 3u;
     const int    a = (int)idx[t], b = (int)idx[t + 1u], c = (int)idx[t + 2u];
+    if ((a < 0) || (a >= n_verts) || (b < 0) || (b >= n_verts) || (c < 0) || (c >= n_verts))
+    {
+      continue;
+    }
     double       oa = ooz[a], ob = ooz[b], og = ooz[c];
     if (oa == 0.0 || ob == 0.0 || og == 0.0)
     {
@@ -430,7 +434,7 @@ void rs_ascii3d_resolve(const double *restrict depth, const double *restrict val
 }
 
 /** Shade `win` splat buffer into `out_rgba` (`(height, width, 4)` uint8) matching `lit._light`. */
-void rs_lit_shade_win(int npix, const int32_t *restrict win, const double *restrict normals,
+void rs_lit_shade_win(int npix, int npts, const int32_t *restrict win, const double *restrict normals,
                       const uint32_t *restrict materials, const double *restrict uv,
                       const double *restrict m9, const double *restrict key3,
                       const double *restrict fill3, const double *restrict half3,
@@ -448,7 +452,7 @@ void rs_lit_shade_win(int npix, const int32_t *restrict win, const double *restr
   for (int i = 0; i < npix; i++)
   {
     const int32_t pt = win[i];
-    if (pt < 0)
+    if ((pt < 0) || (pt >= npts))
     {
       dst32[i] = 0u;
       continue;

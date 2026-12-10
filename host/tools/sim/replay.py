@@ -48,58 +48,66 @@ def replayed(heard, rows=(), to=None, wobble=0.0, record=None):
     from machine.process import worker
     laid = next(c['laid'] for _e, _p, _t, c in heard if 'laid' in c)
     first = heard[0][0]
+    was_room, was_sight = physics.ROOM, physics.SIGHT
     physics.ROOM, physics.SIGHT = laid.get('room', 1.0), laid.get('sight', 0.0)
     s = worker.session(laid['every'], laid['walks'])
-    world = s['g']['world']
-    world.data.qpos[0] += wobble
-    world._mj.mj_forward(world.model, world.data)
-    if laid.get('gym', s['gym_name']) != s['gym_name']:
-        worker.apply(s, {'gym': laid['gym']})
-    if record:
-        worker.apply(s, {'record': record})
-    want = {(int(r['epoch']) - first, round(float(r['t']), 3)): (float(r['x']), float(r['y']), float(r['z']))
-            for r in rows if r.get('epoch') not in (None, '')}
-    out = {'fell': None, 'off': 0.0}
+    try:
+        world = s['g']['world']
+        world.data.qpos[0] += wobble
+        world._mj.mj_forward(world.model, world.data)
+        if laid.get('gym', s['gym_name']) != s['gym_name']:
+            worker.apply(s, {'gym': laid['gym']})
+        if record:
+            worker.apply(s, {'record': record})
+        want = {(int(r['epoch']) - first, round(float(r['t']), 3)): (float(r['x']), float(r['y']), float(r['z']))
+                for r in rows if r.get('epoch') not in (None, '')}
+        out = {'fell': None, 'off': 0.0}
 
-    def judged():
-        g = s['g']
-        if s['fallen_at'] is not None and out['fell'] is None:
-            out['fell'] = (s['epoch'], s['fallen_at'])
-        at = want.get((s['epoch'], round(g['t'], 3)))
-        if at is not None:
-            here = g['world'].data.qpos[0:3]
-            out['off'] = max(out['off'], math.dist(at, (float(here[0]), float(here[1]), float(here[2]))))
+        def judged():
+            g = s['g']
+            if s['fallen_at'] is not None and out['fell'] is None:
+                out['fell'] = (s['epoch'], s['fallen_at'])
+            at = want.get((s['epoch'], round(g['t'], 3)))
+            if at is not None:
+                here = g['world'].data.qpos[0:3]
+                out['off'] = max(out['off'], math.dist(at, (float(here[0]), float(here[1]), float(here[2]))))
 
-    # replayed apart from the recording - wobbled, or by other code - the robot falls where it did not, or
-    # does not where it did: the epoch the recording went on into never comes, so the replay ends
-    # as the robot falls, or once it has run the passes the recording ran
-    timed = [(int(r['epoch']) - first, float(r['t'])) for r in rows if r.get('epoch') not in (None, '')]
-    last = max(timed) if timed else (0, 0.0)
-    spans = {}
-    for epoch, t in timed:
-        spans[epoch] = max(spans.get(epoch, 0.0), t)
-    budget = round(1e3 * sum(spans.values())) if spans else None
-    ran = 0
-    for epoch, n, _t, command in heard:
-        if 'laid' in command:
-            continue
-        while (s['epoch'], s['passes']) < (epoch - first, n) and out['fell'] is None:
+        # replayed apart from the recording - wobbled, or by other code - the robot falls where it did not, or
+        # does not where it did: the epoch the recording went on into never comes, so the replay ends
+        # as the robot falls, or once it has run the passes the recording ran
+        timed = [(int(r['epoch']) - first, float(r['t'])) for r in rows if r.get('epoch') not in (None, '')]
+        last = max(timed) if timed else (0, 0.0)
+        spans = {}
+        for epoch, t in timed:
+            spans[epoch] = max(spans.get(epoch, 0.0), t)
+        budget = round(1e3 * sum(spans.values())) if spans else None
+        ran = 0
+        for epoch, n, _t, command in heard:
+            if 'laid' in command:
+                continue
+            while (s['epoch'], s['passes']) < (epoch - first, n) and out['fell'] is None:
+                worker.stepped(s)
+                judged()
+                ran += 1
+            if out['fell'] is not None:
+                break
+            worker.apply(s, command)
+        end = (last[0], to if to is not None else last[1])
+        while ((s['epoch'], s['g']['t']) < (end[0], end[1] - 1e-9) and out['fell'] is None
+               and (budget is None or ran < budget)):
             worker.stepped(s)
             judged()
             ran += 1
-        if out['fell'] is not None:
-            break
-        worker.apply(s, command)
-    end = (last[0], to if to is not None else last[1])
-    while ((s['epoch'], s['g']['t']) < (end[0], end[1] - 1e-9) and out['fell'] is None
-           and (budget is None or ran < budget)):
-        worker.stepped(s)
-        judged()
-        ran += 1
-    if record:
-        from tools.sim.scenarios import ended
-        ended(s)
-    return dict(out, t=round(s['g']['t'], 3), epochs=s['epoch'] + 1)
+        return dict(out, t=round(s['g']['t'], 3), epochs=s['epoch'] + 1)
+    finally:
+        if record:
+            from tools.sim.scenarios import ended
+            ended(s)
+        keep = s['g'].get('keep')
+        if keep is not None:
+            keep.close()
+            s['g']['keep'] = None
+        physics.ROOM, physics.SIGHT = was_room, was_sight
 
 
 def main(argv=None):

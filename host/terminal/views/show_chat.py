@@ -143,18 +143,22 @@ def open_chat(a, script, strip=None):
         argv.append('--simulated')
     args = cli.parse(argv)
     client, _session, chat = cli.build(args)
-    # Through ensure_pulled, as dbg.py's start and the bench prompt's
-    # preflight: the picker names the tag that fits this card, which
-    # `ollama list` can lack (llama3.1:8b picked, gemma4:12b
-    # pulled and too big); unpulled, the page died in a traceback.
-    client.model = cli.ensure_pulled(client, sys.stderr,
-                                     pull_with=pulled_on(strip))
-    chat.io_log = cli.IOLog()
-    chat.compile_intent = True
-    chat.out = _Taps(script)
-    script.say('name', language.greeting(client.model, chat.language,
-                                         'utf-8'))
-    return chat
+    try:
+        # Through ensure_pulled, as dbg.py's start and the bench prompt's
+        # preflight: the picker names the tag that fits this card, which
+        # `ollama list` can lack (llama3.1:8b picked, gemma4:12b
+        # pulled and too big); unpulled, the page died in a traceback.
+        client.model = cli.ensure_pulled(client, sys.stderr,
+                                         pull_with=pulled_on(strip))
+        chat.io_log = cli.IOLog()
+        chat.compile_intent = True
+        chat.out = _Taps(script)
+        script.say('name', language.greeting(client.model, chat.language,
+                                             'utf-8'))
+        return chat
+    except BaseException:
+        chat.close()
+        raise
 
 
 #: What -p is told about this page. CLAUDE.md routes routine board work

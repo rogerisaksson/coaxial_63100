@@ -288,7 +288,8 @@ static thermal_sense_t truth_slice(world_stand_t *b, const thermal_load_t *load,
 void world_stand_run(int i, const float *in, float seconds, float *out)
 {
   world_stand_t *b = at(i);
-  uint32_t left = (uint32_t)lrintf(seconds * 1000.0f);
+  const float ms_f = (isfinite(seconds) && (seconds > 0.0f)) ? (seconds * 1000.0f) : 0.0f;
+  uint32_t left = (ms_f >= (float)UINT32_MAX) ? UINT32_MAX : (uint32_t)lrintf(ms_f);
   bool stage = true;
   bool judged = false;
   float applied = 1.0f;
@@ -356,7 +357,8 @@ void world_stand_settle(int i, const float *in, float seconds)
 {
   world_stand_t *b = at(i);
   const thermal_sense_t none = { NAN, NAN, NAN };
-  uint32_t left = (uint32_t)lrintf(seconds * 1000.0f);
+  const float ms_f = (isfinite(seconds) && (seconds > 0.0f)) ? (seconds * 1000.0f) : 0.0f;
+  uint32_t left = (ms_f >= (float)UINT32_MAX) ? UINT32_MAX : (uint32_t)lrintf(ms_f);
 
   if (b == NULL)
   {
@@ -548,12 +550,12 @@ void stand_sto_step(void *mem, float dt, const float *in, int pumping, float *ou
 {
   world_sto_t *s = (world_sto_t *)mem;
   world_sto_out_t pins;
-  float left = (dt > 0.0f) ? dt : 0.0f;
+  double left = (isfinite(dt) && (dt > 0.0f)) ? (double)dt : 0.0;
   bool ran = false;
 
-  while ((left > 0.0f) || !ran)
+  while ((left > 0.0) || !ran)
   {
-    const float step = (left > 100e-6f) ? 100e-6f : ((left > 0.0f) ? left : 1e-6f);
+    const float step = (left > 100e-6) ? 100e-6f : ((left > 0.0) ? (float)left : 1e-6f);
     const uint32_t edges = (pumping != 0) ? (uint32_t)(step * STO_PUMP_EDGES_HZ) : 0U;
     const world_sto_in_t chain =
     {
@@ -564,7 +566,11 @@ void stand_sto_step(void *mem, float dt, const float *in, int pumping, float *ou
 
     ran = true;
     world_sto_step(s, &chain, step, &pins);
-    left -= step;
+    if (!(left - (double)step < left))
+    {
+      break;
+    }
+    left -= (double)step;
     if (s->held)
     {
       break;
@@ -613,11 +619,13 @@ void stand_daq_begin(void *mem, const uint8_t *order, uint8_t fields, uint16_t a
   stand_daq_t *s = (stand_daq_t *)mem;
   daq_task_t task;
 
+  const uint8_t capped = (fields <= DAQ_MAX_CHANNELS) ? fields : DAQ_MAX_CHANNELS;
+
   memset(&task, 0, sizeof(task));
-  task.fields = fields;
-  if ((order != NULL) && (fields > 0U))
+  task.fields = capped;
+  if ((order != NULL) && (capped > 0U))
   {
-    memcpy(task.order, order, fields);
+    memcpy(task.order, order, capped);
   }
   task.accumulate = accumulate;
   task.decimate = decimate;

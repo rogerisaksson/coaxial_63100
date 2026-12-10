@@ -305,6 +305,8 @@ def _claimed(lib):
     while True:
         with _ACTIVE_LOCK:
             in_process = marker in _ACTIVE_MARKERS
+            if not in_process:
+                _ACTIVE_MARKERS.add(marker)
         if in_process:
             if os.path.exists(lib):
                 return False
@@ -331,15 +333,21 @@ def _claimed(lib):
                 claimed = True
         except (FileExistsError, PermissionError):
             pass
+        except BaseException:
+            with _ACTIVE_LOCK:
+                _ACTIVE_MARKERS.discard(marker)
+            raise
         finally:
             _unmarked(tmp)
         if claimed:
             if os.path.exists(lib):
                 _unmarked(marker)
+                with _ACTIVE_LOCK:
+                    _ACTIVE_MARKERS.discard(marker)
                 return False
-            with _ACTIVE_LOCK:
-                _ACTIVE_MARKERS.add(marker)
             return True
+        with _ACTIVE_LOCK:
+            _ACTIVE_MARKERS.discard(marker)
         try:
             written = os.path.getmtime(marker)
             with open(marker, encoding='utf-8') as f:

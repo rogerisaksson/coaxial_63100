@@ -104,17 +104,21 @@ class Camera:
     def __init__(self, world):
         self._told_q = queue.Queue()
         self._aside = aside.Aside('machine.eyes.camera', "the robot's camera's map apart").start()
-        self._aside.heard(self._told_q)
-        # no look in flight, the robot's map apart's READY owed: its things the robot's own till its
-        # first look's reach it; a look laid onto its floor (`sight.Keep.took`) its own
-        # to take once (`fixed`)
-        self.looked_at, self.sent, self.things, self.seen, self.looks, self.fix = None, False, [], None, 0, None
-        self.shot, self.shown, self._ready = None, None, True
-        # the robot's model sent by a thread of its own, its write the first down the pipe (`_said`): the robot's map
-        # apart booting, its 3 MB written here held the robot's laying till it read them
-        warm = (_binary(world.model), None, None, None, None, None, False)
-        self._warming = threading.Thread(target=self._aside.send, args=(warm,), daemon=True)
-        self._warming.start()
+        try:
+            self._aside.heard(self._told_q)
+            # no look in flight, the robot's map apart's READY owed: its things the robot's own till its
+            # first look's reach it; a look laid onto its floor (`sight.Keep.took`) its own
+            # to take once (`fixed`)
+            self.looked_at, self.sent, self.things, self.seen, self.looks, self.fix = None, False, [], None, 0, None
+            self.shot, self.shown, self._ready = None, None, True
+            # the robot's model sent by a thread of its own, its write the first down the pipe (`_said`): the robot's map
+            # apart booting, its 3 MB written here held the robot's laying till it read them
+            warm = (_binary(world.model), None, None, None, None, None, False)
+            self._warming = threading.Thread(target=self._aside.send, args=(warm,), daemon=True)
+            self._warming.start()
+        except BaseException:
+            self._aside.close()
+            raise
 
     def ready(self):
         """The robot's map apart booted and its model's renderer laid there (`main`), its READY taken: waited

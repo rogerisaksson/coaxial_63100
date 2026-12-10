@@ -8,6 +8,7 @@ library a process, built once for its sources' bytes (tools.cores.build.cached).
 import ctypes
 import functools
 import math
+import threading
 import os
 import threading
 
@@ -159,6 +160,9 @@ def _biquad_floats(sections):
     return (ctypes.c_float * len(flat))(*flat) if flat else None
 
 
+_DRIVES_LOCK = threading.Lock()
+
+
 def drives_pass(rotors, periods, tick_s, faults):
     """Advance `rotors` across `periods` 50 kHz ticks in parallel (`world_drives_pass`)."""
     n = len(rotors)
@@ -191,7 +195,8 @@ def drives_pass(rotors, periods, tick_s, faults):
         rk = rotors[k]
         moe[k] = 0 if rk['cut'] else 1
         speeds[k] = rk['ask']
-    fn(n, slots, periods, moe, supplied, speeds, out, tripped)
+    with _DRIVES_LOCK:
+        fn(n, slots, periods, moe, supplied, speeds, out, tripped)
     tau, hypot = math.tau, math.hypot
     no_zero = 0 not in faults
     for k in range(n):

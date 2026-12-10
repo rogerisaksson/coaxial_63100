@@ -21,12 +21,16 @@ SOURCES = [SOURCE, CELLS_SOURCE, STROKES_SOURCE, BOARD_SOURCE, DRAW_SOURCE, INST
            THERMAL_SOURCE, FSAA_SOURCE, RIM_SOURCE]
 FLAGS = ('-O3', '-ffp-contract=off', '-fno-math-errno', '-fno-trapping-math',
          '-fvect-cost-model=dynamic') + build.native()
-_SCRATCH: dict[int, tuple] = {}
 _raster_tls = threading.local()
-_SOLID_CACHE: dict[int, tuple] = {}
-_SPANS: dict[int, tuple] = {}
-_DRAPE_CACHE: dict[int, tuple] = {}
 SCRATCH_SLOTS = 8
+
+
+def _tls_dict(attr: str) -> dict:
+    got = getattr(_raster_tls, attr, None)
+    if got is None:
+        got = {}
+        setattr(_raster_tls, attr, got)
+    return got
 
 
 def current() -> bool:
@@ -97,11 +101,12 @@ def _lib():
 
 
 def _scratch(ncells: int):
-    hit = _SCRATCH.get(ncells)
+    cache = _tls_dict('scratch')
+    hit = cache.get(ncells)
     if hit is None:
-        while len(_SCRATCH) >= SCRATCH_SLOTS:
-            del _SCRATCH[next(iter(_SCRATCH))]
-        hit = _SCRATCH[ncells] = (
+        while len(cache) >= SCRATCH_SLOTS:
+            del cache[next(iter(cache))]
+        hit = cache[ncells] = (
             np.empty(ncells, dtype=np.float64),
             np.empty(ncells, dtype=np.float64),
             np.empty(ncells, dtype=np.int32),
@@ -120,13 +125,14 @@ def moved(points, normals, spans, frames):
     nrm = np.ascontiguousarray(normals, dtype=np.float64)
     out_p = np.empty_like(pts)
     out_n = np.empty_like(nrm)
+    spans_c = _tls_dict('spans')
     s_key = id(spans)
-    s_hit = _SPANS.get(s_key)
+    s_hit = spans_c.get(s_key)
     if s_hit is None or s_hit[0] is not spans:
-        while len(_SPANS) >= SCRATCH_SLOTS:
-            del _SPANS[next(iter(_SPANS))]
+        while len(spans_c) >= SCRATCH_SLOTS:
+            del spans_c[next(iter(spans_c))]
         s_arr = np.asarray(spans, dtype=np.int32).reshape(-1, 2)
-        s_hit = _SPANS[s_key] = (spans, np.ascontiguousarray(s_arr, dtype=np.int32))
+        s_hit = spans_c[s_key] = (spans, np.ascontiguousarray(s_arr, dtype=np.int32))
     sp_c = s_hit[1]
     nspans = min(len(sp_c), len(frames))
     if nspans <= 0 or len(pts) == 0:
@@ -187,11 +193,12 @@ def splat_bins(positions, materials, m, cam, centre, under_bit: int, layer_m: fl
 
 
 def _solid_arrays(solid):
+    cache = _tls_dict('solid_cache')
     key = id(solid)
-    hit = _SOLID_CACHE.get(key)
+    hit = cache.get(key)
     if hit is None or hit[0] is not solid:
-        while len(_SOLID_CACHE) >= SCRATCH_SLOTS * 2:
-            del _SOLID_CACHE[next(iter(_SOLID_CACHE))]
+        while len(cache) >= SCRATCH_SLOTS * 2:
+            del cache[next(iter(cache))]
         pos, idx, nrm = solid
         pos_c = np.ascontiguousarray(pos, dtype=np.float64).ravel()
         idx_c = np.ascontiguousarray(idx, dtype=np.int32).ravel()
@@ -200,7 +207,7 @@ def _solid_arrays(solid):
         sx = np.empty(max(1, nverts), dtype=np.float64)
         sy = np.empty(max(1, nverts), dtype=np.float64)
         ooz = np.empty(max(1, nverts), dtype=np.float64)
-        hit = _SOLID_CACHE[key] = (solid, pos_c, idx_c, nrm_c, sx, sy, ooz)
+        hit = cache[key] = (solid, pos_c, idx_c, nrm_c, sx, sy, ooz)
     return hit[1:]
 
 
@@ -285,11 +292,12 @@ def braille_cells(depth, rgb, floor_b, noise64, over, alone, leaders, floor_ink,
 
 
 def _drape_laid_arrays(laid):
+    cache = _tls_dict('drape_cache')
     key = id(laid)
-    hit = _DRAPE_CACHE.get(key)
+    hit = cache.get(key)
     if hit is None or hit[0] is not laid:
-        while len(_DRAPE_CACHE) >= 64:
-            del _DRAPE_CACHE[next(iter(_DRAPE_CACHE))]
+        while len(cache) >= 64:
+            del cache[next(iter(cache))]
         full, there, facing, mid, share, at_pts, out_nrm, blend, about = laid
         f_idx = np.ascontiguousarray(full, dtype=np.int64)
         th_c = np.ascontiguousarray(there, dtype=np.float64)
@@ -308,7 +316,7 @@ def _drape_laid_arrays(laid):
             wf = np.ascontiguousarray(blend[0], dtype=np.float64)
             wm = np.ascontiguousarray(blend[1], dtype=np.float64)
             bl_c = (held, sf, wf, sm, wm)
-        hit = _DRAPE_CACHE[key] = (laid, f_idx, th_c, fa_c, m_idx, sh_c, at_c, ou_c, ab_c, bl_c)
+        hit = cache[key] = (laid, f_idx, th_c, fa_c, m_idx, sh_c, at_c, ou_c, ab_c, bl_c)
     return hit[1:]
 
 

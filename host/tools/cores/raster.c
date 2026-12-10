@@ -246,6 +246,10 @@ static void rs_scan_triangle(double x0, double y0, double x1, double y1, double 
                              uint8_t lit, int width, int first, int last, double *restrict depth,
                              uint8_t *restrict top, uint8_t *restrict sun)
 {
+  if (!isfinite(x0 + y0 + x1 + y1 + x2 + y2 + area) || !(area > 0.0))
+  {
+    return;
+  }
   const double w_lim = (double)width;
   const double y_lo_lim = (double)first - 2.0;
   const double y_hi_lim = (double)last;
@@ -330,6 +334,10 @@ void rs_triangles(int nverts, const double *restrict pos, int ntris, const int32
   {
     const size_t to = (size_t)t * 3u;
     const int    a = (int)idx[to], b = (int)idx[to + 1u], c = (int)idx[to + 2u];
+    if ((a < 0) || (a >= nverts) || (b < 0) || (b >= nverts) || (c < 0) || (c >= nverts))
+    {
+      continue;
+    }
     const double bx = nrm[to], by = nrm[to + 1u], bz = nrm[to + 2u];
     double       nx = (m0 * bx + m1 * by) + m2 * bz;
     double       ny = (m3 * bx + m4 * by) + m5 * bz;

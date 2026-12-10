@@ -206,7 +206,7 @@ class GpuRaster:
 
         from coaxial.model.blocks import numpy as np
         width, height, distance = cam['width'], cam['height'], cam['distance']
-        near, far = 1.0 / (distance - self.reach), 1.0 / (distance + self.reach)
+        near, far = 1.0 / max(1e-3, distance - self.reach), 1.0 / max(2e-3, distance + self.reach)
         with self._lock:
             if self._closed:
                 raise RigError('the GPU raster is closed')

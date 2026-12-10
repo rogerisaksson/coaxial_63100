@@ -456,7 +456,7 @@ FAKE_WEAK void Board_DriveSetpointsGet(int32_t *out)
 {
   if (out != NULL)
   {
-    memset(out, 0, sizeof *out);
+    memset(out, 0, 10U * sizeof(*out));
   }
 }
 
@@ -539,11 +539,10 @@ FAKE_WEAK uint8_t Board_ImuPinCheck(uint8_t pin)
 
 FAKE_WEAK bool Board_ImuProbe(uint8_t *out, uint8_t len, bool select)
 {
-  (void)len;
   (void)select;
-  if (out != NULL)
+  if ((out != NULL) && (len > 0U))
   {
-    memset(out, 0, sizeof *out);
+    memset(out, 0, (size_t)len);
   }
   return true;
 }
@@ -768,7 +767,7 @@ FAKE_WEAK void Board_PwmDutyRequested(uint32_t *ticks_q16)
 {
   if (ticks_q16 != NULL)
   {
-    memset(ticks_q16, 0, sizeof *ticks_q16);
+    memset(ticks_q16, 0, 3U * sizeof(*ticks_q16));
   }
 }
 

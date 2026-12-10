@@ -15,7 +15,8 @@ ZOOM_STEP = 1.15
 
 def _keyed(held, key, _now):
     """A key typed, kept for the recording's next row; its row acts on it."""
-    held['keyed'] = held.get('keyed', '') + key
+    if held.get('recording') is not None or key in ('r', 'R'):
+        held['keyed'] = held.get('keyed', '') + key
     return bindings.PASS
 
 

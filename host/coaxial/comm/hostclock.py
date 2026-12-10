@@ -59,13 +59,25 @@ class HostClock:
         """`seconds` of the board's: the PC's at the scale; an emulated board's read as it
         goes, its pace between two reads being a guess - CI's runner fell behind the scale
         and a chain's settle was cut short."""
+        import math
+        if not (seconds > 0.0) or not math.isfinite(seconds):
+            return
         if self._virtual is None:
             time.sleep(seconds * self._scale())
             return
-        until = self._sync() + seconds
+        now_v = self._sync()
+        until = now_v + seconds
+        moved_v, moved_w = now_v, time.monotonic()
+        stall_s = max(5.0, 4.0 * self.READ_S * max(1.0, self._scale()))
         while True:
-            left = until - self._sync()
+            cur_v = self._sync()
+            left = until - cur_v
             if left <= 0.0:
+                return
+            now_w = time.monotonic()
+            if cur_v > moved_v:
+                moved_v, moved_w = cur_v, now_w
+            elif now_w - moved_w >= stall_s:
                 return
             time.sleep(min(left * self._scale(), self.READ_S))
 

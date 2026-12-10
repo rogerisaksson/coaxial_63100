@@ -53,6 +53,10 @@ void rs_shadow_cast(int nverts, const double *restrict pos, int ntris, const int
   {
     const size_t o = (size_t)t * 3u;
     const int    a = (int)idx[o], b = (int)idx[o + 1u], c = (int)idx[o + 2u];
+    if ((a < 0) || (a >= nverts) || (b < 0) || (b >= nverts) || (c < 0) || (c >= nverts))
+    {
+      continue;
+    }
     double       x0 = la[a], y0 = lb[a], x1 = la[b], y1 = lb[b], x2 = la[c], y2 = lb[c];
     double       da = lc[a], db = lc[b], dc = lc[c];
     double       area = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);

@@ -39,7 +39,8 @@ void emu_world_reset(int motors)
   memset(s.plant, 0, sizeof(s.plant));
   memset(s.t, 0, sizeof(s.t));
   memset(s.attached, 0, sizeof(s.attached));
-  s.world.motors = (uint8_t)((motors > (int)WORLD_MOTORS) ? WORLD_MOTORS : (unsigned)motors);
+  const int clamped = (motors < 0) ? 0 : ((motors > (int)WORLD_MOTORS) ? (int)WORLD_MOTORS : motors);
+  s.world.motors = (uint8_t)clamped;
   s.world.body.gravity = EMU_DEFAULT_GRAVITY;
   world_init(&s.world);
 }
@@ -210,11 +211,12 @@ void emu_world_advance(double t)
 /** Board `i`'s shaft: [angle rad electrical, speed rad/s mechanical, load's output]. */
 void emu_plant_state(int i, float *out)
 {
-  const world_plant_t *p = &s.plant[(i >= 0 && i < (int)WORLD_MOTORS) ? i : 0];
+  const int idx = ((i >= 0) && (i < (int)WORLD_MOTORS)) ? i : 0;
+  const world_plant_t *p = &s.plant[idx];
 
   out[0] = p->motor.theta;
   out[1] = p->motor.omega / p->motor.p.pole_pairs;
-  out[2] = world_output(&s.world, (uint8_t)i);
+  out[2] = world_output(&s.world, (uint8_t)idx);
 }
 
 /** The body: [height m, climb m/s, velocity m/s, distance m, time s]. */

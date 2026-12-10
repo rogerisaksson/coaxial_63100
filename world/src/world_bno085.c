@@ -354,6 +354,10 @@ static double bno_to_body(const world_bno085_t *b, double ex, double ey, double 
 
 double world_bno085_read(const world_bno085_t *b, int index)
 {
+  if ((index < 0) || (index >= 13))
+  {
+    return 0.0;
+  }
   if (b->piped)
   {
     return b->readings[index];

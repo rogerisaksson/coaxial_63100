@@ -9,6 +9,7 @@ goes off, not into black; a grid's lines end where they would close to a band (A
 """
 import functools
 import math
+from typing import Any
 
 from coaxial.graphics import inset, scenery
 from coaxial.graphics.engine import fine
@@ -138,7 +139,7 @@ BLUR_SHUTTER_FRAC, BLUR_SLICES, BLUR_DECAY = 0.72, 5, 2.15
 BLUR_MAX_M, BLUR_MAX_RAD = 0.55, 0.18
 BLUR_CUT_M, BLUR_CUT_RAD, BLUR_DT_MAX = 6.0, 1.1, 0.20
 
-_GIMBAL_PREV = {'state': None, 'bn64': None}
+_GIMBAL_PREV: dict[str, Any] = {'state': None, 'bn64': None}
 
 
 def _bn64(np):
@@ -171,11 +172,11 @@ def _blur_shutter(eye, aim, field, vel, clock):
     if clock is not None:
         t = float(clock)
         prev = _GIMBAL_PREV['state']
-        _GIMBAL_PREV['state'] = (t, cur_eye, cur_aim, id(field))
+        _GIMBAL_PREV['state'] = (t, cur_eye, cur_aim, field)
         if prev is not None:
             t0, pe, pa, pf = prev
             dt = t - t0
-            if pf == id(field) and 0.004 < dt <= BLUR_DT_MAX:
+            if pf is field and 0.004 < dt <= BLUR_DT_MAX:
                 dx, dy, dz = ex - pe[0], ey - pe[1], ez - pe[2]
                 dist = math.hypot(dx, dy, dz)
                 dp, dl, dr = _ang_delta(a0, pa[0]), _ang_delta(a1, pa[1]), _ang_delta(a2, pa[2])
@@ -267,7 +268,7 @@ def _apply_gimbal_blur(dots, ink, ground, sharp_cells, all_ends, inks, palette, 
         mean_rgb = np.column_stack((acc_r.reshape(HIGH, WIDE)[has_b] * inv_w,
                                     acc_g.reshape(HIGH, WIDE)[has_b] * inv_w,
                                     acc_b.reshape(HIGH, WIDE)[has_b] * inv_w))
-        blend = np.minimum(0.82, 1.0 - np.exp(-1.45 * acc_w2[has_b]))
+        blend = np.rint(np.clip(1.0 - np.exp(-1.45 * acc_w2[has_b]), 0.0, 0.82) * 16.0) * (1.0 / 16.0)
         ink[has_b] = ground[has_b] + (mean_rgb - ground[has_b]) * blend[:, None]
 
 
