@@ -1,10 +1,12 @@
 """Tactical 3D flight avionics overlays: speed/altitude tapes, G-load bar, and gate radar."""
+import collections
 import functools
 import math
 
 from coaxial.graphics.callouts import FRAME_CORNERS, FRAME_INK, packed
 from coaxial.graphics.raster import BRAILLE, BRAILLE_BITS, DOTS_X, DOTS_Y
 from machine.aircraft import grounds
+from tools.cores import raster_retro as c_retro
 
 #: Speed/altitude tape geometry and Nostromo avionics inks.
 TAPE_MIN_W, TAPE_MIN_H, TAPE_HALF = 76, 18, 3
@@ -26,6 +28,11 @@ RADAR_RING_INK = (34, 78, 86)
 RADAR_SWEEP_HI, RADAR_SWEEP_LO = (54, 178, 158), (28, 92, 86)
 RADAR_GATE_INK, RADAR_NEXT_INK, RADAR_NEXT_DIM, RADAR_SELF_INK = (212, 118, 52), (255, 224, 84), (226, 158, 52), (224, 252, 255)
 RADAR_TITLE_INK, RADAR_NOTE_INK = (0, 215, 215), (255, 175, 0)
+#: P7 long-persistence yellow-green phosphor radar trail decay window (s) and 4-level ramp.
+RADAR_P7_MAX_S = 3.8
+RADAR_P7_INKS = ((22, 54, 38), (44, 102, 56), (78, 158, 72), (124, 212, 92))
+_RADAR_TRAIL = collections.deque(maxlen=48)
+_RADAR_PREV: list[tuple[float, float, float] | None] = [None]
 _RING_STEPS = 32
 _RING_PTS = tuple((math.cos(k * math.tau / _RING_STEPS), math.sin(k * math.tau / _RING_STEPS))
                   for k in range(_RING_STEPS))
@@ -196,6 +203,73 @@ def _pylon_dirs(field) -> dict:
     return res
 
 
+def reset_radar_trail():
+    """Clear accumulated P7 long-persistence radar breadcrumbs across mode cuts or resets."""
+    _RADAR_TRAIL.clear()
+    _RADAR_PREV[0] = None
+
+
+def _record_radar_trail(ax: float, az: float, clk: float):
+    """Append craft `(x, z, clock)` sample to P7 trail; auto-clear on time rewind or scene jump."""
+    prev = _RADAR_PREV[0]
+    if prev is not None:
+        px, pz, pt = prev
+        if clk < pt - 0.05 or math.hypot(ax - px, az - pz) > 18.0:
+            _RADAR_TRAIL.clear()
+        elif clk - pt < 0.06 and math.hypot(ax - px, az - pz) < 0.35:
+            return
+    _RADAR_TRAIL.append((ax, az, clk))
+    _RADAR_PREV[0] = (ax, az, clk)
+
+
+def _paint_p7_trail(bits, inks, prio, ax: float, az: float, fx: float, fz: float,
+                    rx: float, rz: float, range_m: float, cx: float, cy: float,
+                    lim_x: float, lim_y: float, clk: float):
+    """Stamp C11-projected P7 yellow-green phosphor flight trail into radar cells."""
+    if len(_RADAR_TRAIL) < 2:
+        return
+    pts_x, pts_z, ages = [], [], []
+    for tx, tz, tt in _RADAR_TRAIL:
+        age = clk - tt
+        if 0.02 <= age < RADAR_P7_MAX_S:
+            pts_x.append(tx)
+            pts_z.append(tz)
+            ages.append(age)
+    if not pts_x:
+        return
+    got = c_retro.radar_p7_trail(
+        pts_x, pts_z, ages, ax, az, fx, fz, rx, rz, range_m,
+        cx, cy, lim_x, lim_y, RADAR_P7_MAX_S, RADAR_W, RADAR_H)
+    if got is not None:
+        t_bits, t_lvls = got
+        for r in range(RADAR_H):
+            base = r * RADAR_W
+            for c in range(RADAR_W):
+                lv = t_lvls[base + c]
+                if lv > 0 and prio[r][c] <= 3:
+                    bits[r][c] |= t_bits[base + c]
+                    inks[r][c] = RADAR_P7_INKS[lv - 1]
+                    prio[r][c] = 3
+        return
+    w_px, h_px = RADAR_W * DOTS_X, RADAR_H * DOTS_Y
+    for tx, tz, age in zip(pts_x, pts_z, ages):
+        dx, dz = tx - ax, tz - az
+        fwd, side = dx * fx + dz * fz, dx * rx + dz * rz
+        d = math.hypot(side, fwd)
+        if d > range_m * 0.90:
+            continue
+        sc = min(1.0, d / range_m) / max(d, 1e-6)
+        ix, iy = int(round(cx + side * sc * lim_x)), int(round(cy - fwd * sc * lim_y))
+        if 0 <= ix < w_px and 0 <= iy < h_px:
+            rr, cc = iy // DOTS_Y, ix // DOTS_X
+            if prio[rr][cc] <= 3:
+                u_a = max(0.0, min(1.0, 1.0 - age / RADAR_P7_MAX_S))
+                lv = max(1, min(4, int(u_a * u_a * 3.99) + 1))
+                bits[rr][cc] |= BRAILLE_BITS[ix % DOTS_X][iy % DOTS_Y]
+                inks[rr][cc] = RADAR_P7_INKS[lv - 1]
+                prio[rr][cc] = 3
+
+
 def gate_radar(at, yaw_deg, width, height, gate, field=grounds, clock=0.0, taken=()):
     """Compact bottom-left *Aliens Motion-Tracker* circular Braille radar with gate rings & pylon brackets."""
     if gate is None or width < RADAR_MIN_W or height < RADAR_MIN_H:
@@ -255,6 +329,11 @@ def gate_radar(at, yaw_deg, width, height, gate, field=grounds, clock=0.0, taken
     # Outer range ring.
     for ca, sa in _RING_PTS:
         put_dot(cx + rx_m * ca, cy + ry_m * sa, RADAR_RING_INK, 1)
+    # P7 long-persistence phosphor flight breadcrumbs (yields to gates, pylons, and self pip).
+    clk_f = float(clock)
+    _record_radar_trail(ax, az, clk_f)
+    _paint_p7_trail(bits, inks, prio, ax, az, fx, fz, rx, rz, range_m,
+                    cx, cy, rx_m - 1.5, ry_m - 1.5, clk_f)
     # Rotating radar sweep beam + soft trailing spoke (yields to hollow gate/bracket interiors).
     sweep = (float(clock) * RADAR_HZ * math.tau) % math.tau
     for lag, rgb, pr in ((0.22, RADAR_SWEEP_LO, 2), (0.0, RADAR_SWEEP_HI, 3)):

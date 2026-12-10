@@ -16,6 +16,7 @@ from coaxial.graphics.engine import fine
 from coaxial.graphics.lit import FLOOR_INK, project
 from coaxial.graphics.raster import DOTS_X, DOTS_Y, NOISE
 from machine.aircraft import grounds
+from tools.cores import raster_retro as c_retro
 
 #: The picture, cells; the lens' field across it, degrees; how far off an edge is drawn in its
 #: full ink, m - `scenery.FAR_SIZE` of it four times as far, and no further.
@@ -305,7 +306,27 @@ def _air_ground_q(qt: int, qr: int):
     return (air(qt * 0.005, qr * 0.005).astype(int) & 0xFC).astype(float)
 
 
-def picture(eye, aim, gate=None, line_: object = False, field=grounds, vel=None, clock=None):
+def rf_level(pose, over: bool = False) -> float:
+    """RF-multipath / high-G gimbal interference intensity (`0..1`) from live telemetry."""
+    if not pose:
+        return 0.0
+    vel = pose.get('vel') or (0.0, 0.0, 0.0)
+    spd = math.hypot(float(vel[0]), float(vel[1]), float(vel[2]))
+    acc = pose.get('acc')
+    if acc is not None:
+        g = math.hypot(float(acc[0]), float(acc[1]) + 9.80665, float(acc[2])) / 9.80665
+    else:
+        g = abs(float(pose.get('a', 0.0)) + 9.80665) / 9.80665
+    g_rf = max(0.0, min(0.88, (g - 3.2) / 2.6)) if g > 3.2 else 0.0
+    at = pose.get('at') or (0.0, 0.0, 0.0)
+    h = float(pose.get('h', at[1]))
+    low_rf = max(0.0, min(0.62, (1.6 - h) / 1.5)) * min(1.0, spd / 8.0) if (0.08 < h < 1.6 and spd > 4.0) else 0.0
+    wep_rf = 0.28 if over else 0.0
+    return min(1.0, max(g_rf, low_rf, wep_rf))
+
+
+def picture(eye, aim, gate=None, line_: object = False, field=grounds, vel=None, clock=None,
+            rf_stress: float = 0.0):
     """The picture's body (`inset.dotted`) from the lens at `eye` looking as `aim` has it
     (`sight`): the ground's grid and what stands on `field`, with the course's gates where
     `gate` is the one flown to next, its line with `line_`, airspeed streaks, and true
@@ -349,4 +370,7 @@ def picture(eye, aim, gate=None, line_: object = False, field=grounds, vel=None,
     ink[rows, cols] = ground[rows, cols] + (
         palette[inks[which]] - ground[rows, cols]) * share[:, None]
     _apply_osd(dots, ink, ground, sharp_cells, aim[2] if len(aim) > 2 else 0.0)
+    if rf_stress > 0.04:
+        seed = int((float(clock) if clock is not None else 0.0) * 30.0) + 17
+        c_retro.gimbal_rf_glitch(dots, ink, ground, HIGH, WIDE, seed, float(rf_stress))
     return inset.dotted(dots, ink, ground)

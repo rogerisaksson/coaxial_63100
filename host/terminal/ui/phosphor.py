@@ -382,6 +382,7 @@ def track_flight(held: dict, flight: dict, rotors=(), over: bool = False):
     crashed = held.get('prev_crashes') is not None and crashes > held['prev_crashes']
     if crashed:
         jolt(1.0, 'BUS/TRIP: AIRFRAME IMPACT -> RESET', alarm=True)
+        crt_fx.trigger_degauss()
     held['prev_crashes'] = crashes
     if over and not held.get('prev_wep'):
         jolt(0.45, 'DSP/FOC: WEP OVERDRIVE ENGAGED')
@@ -416,3 +417,9 @@ def track_flight(held: dict, flight: dict, rotors=(), over: bool = False):
     held['prev_stage'] = st
     stress = 1.0 if (crashed or st == 'crashed') else (0.72 if (hot or low_pack) else (0.55 if over else 0.0))
     crt_fx.set_stress(stress, alarm=crashed or st == 'crashed' or low_pack)
+    volts = float(cells.get('volts', 0.0))
+    sag = max(0.0, min(1.0, (55.0 - volts) / 11.0)) if volts > 1.0 else 0.0
+    brown = min(1.0, max(sag, 0.52 if over else 0.0) + (0.32 if (over and sag > 0.2) else 0.0))
+    if brown > 0.04:
+        from terminal.ui import crt_coil
+        crt_coil.set_brownout(brown, volts=volts)

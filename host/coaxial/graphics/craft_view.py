@@ -1,10 +1,12 @@
 """Shared 3D Braille craft rendering and swept-rotor ring helpers across all four aircraft."""
 import math
 
-from coaxial.graphics import avionics, avionics_retro, engine, foc_panel, gpu_motion, inset as gfx_inset, onboard, reticle, scenery, shapes
+from coaxial.graphics import (avionics, avionics_retro, engine, foc_panel, gpu_motion,
+                              inset as gfx_inset, onboard, reticle, retro_meters, scenery, shapes)
 from coaxial.graphics.fsaa import raster_mesh
 from coaxial.graphics.lit import braille, project
 from machine.aircraft import gimbal, grounds
+from tools.cores import raster_retro as c_retro
 
 #: Speed below which a propeller shows its blades (rad/s), swept rim dot spacing, and rim ink.
 BLADES_RAD_S, RIM_EVERY = 20.0, 2
@@ -15,30 +17,51 @@ _WORKER_CUT = [None]
 def _resolve_inset(spec, pose, yaw, pitch, width, height, gate, line_, field, clock):
     """Expand compact `_craft_inset` worker descriptor off the UI thread, or pass regular dicts through."""
     if not isinstance(spec, dict) or '_craft_inset' not in spec:
-        return spec
-    aim, c_on, f_on, r_on, h_on, r_lite, labels, i_max, i_wep, rec_cells, cut = spec['_craft_inset']
+        return spec, False, 25.0
+    raw = spec['_craft_inset']
+    aim, c_on, f_on, r_on, h_on, r_lite, labels, i_max, i_wep, rec_cells, cut = raw[:11]
+    vu_on, hex_on, flir_on, volts, peak_c = (raw[11:16] if len(raw) >= 16
+                                             else (False, False, False, 58.0, 25.0))
     if _WORKER_CUT[0] != cut:
         _WORKER_CUT[0] = cut
         onboard.reset_blur()
         foc_panel.reset_wave()
+        avionics.reset_radar_trail()
+        retro_meters.reset_meters()
     fld = field or grounds
+    rotors = [{'angle': a, 'w': w, 'amps': am} for a, w, am in r_lite] if r_lite else []
+    peak_a = max((abs(r['amps']) for r in rotors), default=0.0)
+    over = peak_a > i_max
     out = {}
     if c_on:
         eye = gimbal.lens(pose['at'], pose['turn'])
         dist = None if gate is None else math.dist(eye, fld.GATES[gate % len(fld.GATES)][:3])
-        title, note = avionics_retro.gimbal_chrome(gate, dist, clock, onboard.FIELD_DEG)
-        out.update(gfx_inset.docked(onboard.picture(eye, aim, gate, line_, fld, vel=pose.get('vel'), clock=clock),
-                                    width, height, title, note))
-    if f_on and r_lite:
-        rotors = [{'angle': a, 'w': w, 'amps': am} for a, w, am in r_lite]
+        vel = pose.get('vel')
+        spd = math.hypot(float(vel[0]), float(vel[1]), float(vel[2])) if vel is not None else 0.0
+        rf_s = onboard.rf_level(pose, over=over)
+        title, note = avionics_retro.gimbal_chrome(gate, dist, clock, onboard.FIELD_DEG, rf_stress=rf_s)
+        out.update(gfx_inset.docked(
+            onboard.picture(eye, aim, gate, line_, fld, vel=vel, clock=clock, rf_stress=rf_s),
+            width, height, title, note, sprockets=True, phase=float(clock) * (1.8 + 0.55 * spd)))
+    if f_on and rotors:
         out.update(foc_panel.docked(rotors, labels, width, height, i_max=i_max, clock=clock, taken=out, i_wep=i_wep))
     if r_on:
         out.update(avionics.gate_radar(pose['at'], yaw, width, height, gate, fld, clock, taken=out))
+    if vu_on and rotors:
+        full_a = max(float(i_wep), float(i_max) * 1.25, 1.0)
+        v_note = 'WEP %3.0fA' % min(999.0, peak_a) if over else '%4.1fA PK' % min(999.9, peak_a)
+        out.update(retro_meters.vu_meter(
+            peak_a / full_a, width, height, clock=clock, title='VU BUS A', note=v_note,
+            channel='craft', redline=min(0.92, float(i_max) / full_a), taken=out))
     if h_on:
         out.update(avionics_retro.pitch_ladder(pose, shapes.view(yaw, pitch), width, height, gate=gate, taken=out))
+    if hex_on:
+        out.update(retro_meters.hex_bus_strip(pose, rotors, volts, peak_c, width, height, clock, over=over, taken=out))
+    if flir_on:
+        out.update(retro_meters.flir_badge(peak_c, width, height, taken=out))
     if rec_cells:
         out.update(rec_cells)
-    return out
+    return out, bool(flir_on), float(peak_c)
 
 
 def swept_rings(pose, rings_and_rotors, m, cam, centre):
@@ -107,14 +130,37 @@ def render_craft(pose, rotors, width, height, yaw, pitch, reach, sight, base_rea
                              clock=clock if world else None)
     own = ([] if see == 'bare' else discs_fn(pose, rotors, m, fine, centre)) + (
         arrows_fn(pose, thrusts, m, fine, centre) if thrusts is not None else [])
-    inset = _resolve_inset(inset, pose, yaw, pitch, width, height, gate, line_, course_mod, clock)
+    inset, flir_on, peak_c = _resolve_inset(inset, pose, yaw, pitch, width, height, gate, line_, course_mod, clock)
+    if flir_on:
+        if peak_c <= 25.0 and rotors:
+            peak_c = max((float(v) for r in rotors for v in r[2:5] if v is not None), default=25.0)
+        if not c_retro.flir_grade(depth, rgb, peak_c, 25.0):
+            cov = depth > 0.0
+            r0 = rgb[..., 0].astype(float) / 255.0
+            g0 = rgb[..., 1].astype(float) / 255.0
+            b0 = rgb[..., 2].astype(float) / 255.0
+            lum = 0.299 * r0 + 0.587 * g0 + 0.114 * b0
+            hot = min(1.0, max(0.0, (peak_c - 25.0) / 65.0))
+            warm = np.maximum(0.0, (r0 - b0) * 0.95 + (r0 - g0) * 0.35)
+            h_v = np.clip(0.14 + 0.36 * lum + warm * (0.65 + 0.55 * hot) + 0.16 * hot * lum, 0.0, 1.0)
+            t0 = np.clip(h_v / 0.28, 0.0, 1.0)
+            t1 = np.clip((h_v - 0.28) / 0.28, 0.0, 1.0)
+            t2 = np.clip((h_v - 0.56) / 0.26, 0.0, 1.0)
+            t3 = np.clip((h_v - 0.82) / 0.18, 0.0, 1.0)
+            rgb[cov, 0] = np.clip(12.0 + 48.0 * t0 + 136.0 * t1 + 54.0 * t2 + 5.0 * t3 + 0.5, 0, 255).astype(np.uint8)[cov]
+            rgb[cov, 1] = np.clip(14.0 + 10.0 * t0 + 18.0 * t1 + 128.0 * t2 + 80.0 * t3 + 0.5, 0, 255).astype(np.uint8)[cov]
+            rgb[cov, 2] = np.clip(52.0 + 78.0 * t0 - 38.0 * t1 - 68.0 * t2 + 206.0 * t3 + 0.5, 0, 255).astype(np.uint8)[cov]
     if not world:
         return braille(depth, rgb, np.zeros(depth.shape), width, height, colour, inset,
                        props=own)
     floor = np.rint(scenery.ground(m, fine, centre) * 12.0) * (1.0 / 12.0)
     scenery_props = (scenery.props(m, fine, centre, gate, line_) if course_mod is None
                      else scenery.props(m, fine, centre, gate, line_, course_mod))
-    scenery_props = [(d, (c.astype(int) & 0xF0).astype(float)) for d, c in scenery_props]
+    if flir_on:
+        scenery_props = [(d, np.clip(c * (0.20, 0.20, 0.38) + (10.0, 12.0, 44.0), 0.0, 255.0))
+                         for d, c in scenery_props]
+    else:
+        scenery_props = [(d, (c.astype(int) & 0xF0).astype(float)) for d, c in scenery_props]
     wb = gpu_motion.world_blur_for(lit)
     blur_props = (wb.render(m, centre, m_prev, c_prev, fine, width, height,
                             gate=gate, line_=line_, field=course_mod,

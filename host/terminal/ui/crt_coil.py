@@ -1,0 +1,217 @@
+"""C11-backed CRT degauss coil, HV brownout bloom/hum, and H-sync lock-in post-pass."""
+import functools
+import math
+import time
+
+from rich.color import Color, ColorType
+from rich.segment import Segment
+from rich.style import Style
+
+from tools.cores import raster_retro as c_retro
+
+#: HV brownout TTL (s), H-sync lock-in duration (s), and AC hum roll frequency (rad/s).
+BROWN_TTL_S, HSYNC_S, HUM_RAD_S = 0.45, 0.22, 18.0
+#: Magnetic degauss coil RGB gun inks (cyan, magenta, warm amber) and HV sag edge tint.
+COIL_CY, COIL_MG, COIL_AM = (62, 212, 224), (228, 76, 142), (244, 184, 58)
+SAG_EDGE_RGB, FLASH_RGB = (78, 52, 20), (218, 248, 255)
+_SCAN_PAIRS = (0x09, 0x12, 0x24, 0xC0)
+
+_COIL = {
+    'brownout': 0.0,
+    'volts': 0.0,
+    'brown_t': -10.0,
+    'hsync_t': -10.0,
+}
+
+
+def set_brownout(level: float, volts: float = 0.0, now=None):
+    """Feed live HV power-supply sag (`0..1`) from pack voltage drop and WEP current spikes."""
+    t = time.monotonic() if now is None else float(now)
+    _COIL['brownout'] = max(0.0, min(1.0, float(level)))
+    _COIL['volts'] = float(volts)
+    _COIL['brown_t'] = t
+
+
+def trigger_hsync(now=None):
+    """Launch a crisp 3-4 frame horizontal-sync lock-in glide on view or mode switches."""
+    _COIL['hsync_t'] = time.monotonic() if now is None else float(now)
+
+
+def reset_coil():
+    """Clear active HV brownout and H-sync lock-in transients."""
+    _COIL['brownout'] = 0.0
+    _COIL['volts'] = 0.0
+    _COIL['brown_t'] = -10.0
+    _COIL['hsync_t'] = -10.0
+
+
+def brownout_level(now=None) -> float:
+    """Decaying HV brownout envelope in `0..1`, auto-fading over `BROWN_TTL_S`."""
+    t = time.monotonic() if now is None else float(now)
+    raw = _COIL['brownout']
+    age = t - _COIL['brown_t']
+    if raw <= 0.02 or age < 0.0 or age >= BROWN_TTL_S:
+        return 0.0
+    fade = 1.0 if age <= 0.16 else max(0.0, 1.0 - (age - 0.16) / (BROWN_TTL_S - 0.16))
+    val = raw * fade
+    return val if val > 0.02 else 0.0
+
+
+def hsync_level(now=None) -> float:
+    """Decaying horizontal-sync lock-in envelope in `0..1`, or `0.0`."""
+    t = time.monotonic() if now is None else float(now)
+    age = t - _COIL['hsync_t']
+    if age < 0.0 or age >= HSYNC_S:
+        return 0.0
+    return max(0.0, 1.0 - age / HSYNC_S)
+
+
+@functools.lru_cache(maxsize=256)
+def _rgb_sty(rq: int, gq: int, bq: int):
+    return Style(color=Color.from_rgb(rq, gq, bq))
+
+
+def _grid_py(height: int, width: int, u: float, env: float, brownout: float, hum_phase: float, hsync_u: float):
+    """Pure-Python fallback matching `rs_crt_degauss_grid`."""
+    inv_h = 1.0 / float(max(1, height - 1))
+    y_wave = u * float(height - 1)
+    inv_band = 1.0 / max(2.5, height * 0.28)
+    pinch_base = brownout * 2.2 if brownout > 0.08 else 0.0
+    shifts, pinches, chromas = [], [], []
+    for r in range(height):
+        dr = float(r) - y_wave
+        loc = max(0.0, (1.0 - abs(dr) * inv_band) * env)
+        dg_sh = loc * 3.2 * math.sin(dr * 1.35 + u * 24.0)
+        hum_w = math.sin(float(r) * 0.42 - hum_phase)
+        hum_sh = (brownout * 1.15 * hum_w) if brownout > 0.18 else 0.0
+        ny = float(r) * inv_h
+        hs_sh = (hsync_u * hsync_u * 4.5 * math.sin(ny * 9.0 + hsync_u * 14.0)) if hsync_u > 0.02 else 0.0
+        ish = int(round(dg_sh + hum_sh + hs_sh))
+        shifts.append(max(-6, min(6, ish)))
+        yc = ny * 2.0 - 1.0
+        pinch_f = pinch_base * (0.45 + 0.55 * yc * yc) + (0.65 if (hum_w > 0.65 and brownout > 0.25) else 0.0)
+        pinches.append(max(0, min(3, int(pinch_f + 0.2))))
+        ch_f = loc * 255.0 + (brownout * 120.0 if (brownout > 0.30 and hum_w > 0.55) else 0.0)
+        chromas.append(max(0, min(255, int(round(ch_f)))))
+    return shifts, pinches, chromas
+
+
+def _tint_seg(seg, phase: float, env: float, prof: str, tint_fn):
+    """Width-invariant RGB gun convergence shift on pure-Braille truecolor segments."""
+    sty = seg.style
+    if sty is None or sty.bgcolor is not None or sty.color is None or sty.color.type != ColorType.TRUECOLOR:
+        return sty
+    tr = sty.color.triplet
+    if tr is None:
+        return sty
+    shift = 42.0 * env
+    nr = max(0, min(255, tr.red + int(shift * math.sin(phase))))
+    ng = max(0, min(255, tr.green + int(shift * 0.42 * math.sin(phase + 2.1))))
+    nb = max(0, min(255, tr.blue + int(shift * math.sin(phase + 4.2))))
+    if prof != 'spinner':
+        nr, ng, nb = tint_fn((nr, ng, nb), prof)
+    return _rgb_sty(nr & 0xF8, ng & 0xF8, nb & 0xF8)
+
+
+def _shear_row(row, dx: int, phase: float, chroma: float, prof: str, tint_fn):
+    """Rotate pure-Braille truecolor segments horizontally by `dx` cells without changing row width."""
+    new_segs = []
+    for seg in row.segs:
+        txt = seg.text
+        if (len(txt) >= 4 and seg.style is not None and seg.style.bgcolor is None
+                and all(0x2800 <= ord(ch) <= 0x28FF for ch in txt)):
+            k = dx % len(txt)
+            shifted = (txt[-k:] + txt[:-k]) if k else txt
+            sty = _tint_seg(seg, phase, chroma, prof, tint_fn) if chroma > 0.04 else seg.style
+            new_segs.append(Segment(shifted, sty))
+        else:
+            new_segs.append(seg)
+    row.segs = new_segs
+
+
+def apply_coil_and_brownout(rows, t: float, rng, clear_fn, free: bytearray, stride: int,
+                            prof: str, pal: dict, dg_u: float, dg_env: float,
+                            sync_u: float, tint_fn) -> float:
+    """Apply C11 SIMD degauss coil wave, HV brownout pinch/hum, and H-sync lock-in."""
+    height = len(rows)
+    if height < 6:
+        return 0.0
+    width = len(rows[0].text)
+    if width < 20:
+        return 0.0
+    br_lvl = brownout_level(t)
+    hs_u = max(hsync_level(t), sync_u)
+    if dg_env <= 0.0 and br_lvl <= 0.08 and hs_u <= 0.02:
+        return 0.0
+    hum_phase = t * HUM_RAD_S
+    got = c_retro.crt_degauss_grid(height, width, dg_u, dg_env, br_lvl, hum_phase, hs_u)
+    shifts, pinches, chromas = _grid_py(height, width, dg_u, dg_env, br_lvl, hum_phase, hs_u) if got is None else got
+
+    # 1. Width-invariant row shear + RGB gun separation for active degauss, brownout hum, or H-sync.
+    y_wave = dg_u * (height - 1)
+    for r in range(1, height - 1):
+        dx = shifts[r]
+        ch = chromas[r] * (1.0 / 255.0)
+        if dx != 0 or ch > 0.08:
+            _shear_row(rows[r], dx, (r - y_wave) * 1.35 + dg_u * 24.0, ch, prof, tint_fn)
+
+    # 2. Degauss magnetic convergence sparkles + brief center phosphor discharge flash.
+    if dg_env > 0.0:
+        cy, mg, am = tint_fn(COIL_CY, prof), tint_fn(COIL_MG, prof), tint_fn(COIL_AM, prof)
+        coil_inks = (
+            _rgb_sty(int(cy[0] * dg_env) & 0xF8, int(cy[1] * dg_env) & 0xF8, int(cy[2] * dg_env) & 0xF8),
+            _rgb_sty(int(mg[0] * dg_env) & 0xF8, int(mg[1] * dg_env) & 0xF8, int(mg[2] * dg_env) & 0xF8),
+            _rgb_sty(int(am[0] * dg_env) & 0xF8, int(am[1] * dg_env) & 0xF8, int(am[2] * dg_env) & 0xF8),
+        )
+        for r in range(1, height - 1):
+            if chromas[r] < 24:
+                continue
+            local = chromas[r] * (1.0 / 255.0)
+            pair = _SCAN_PAIRS[(r + int(dg_u * 12)) & 3]
+            ink = coil_inks[(r + int(dg_u * 9)) % 3]
+            for c in range(1, width - 1, 2):
+                if clear_fn(r, c) and rng.random() < 0.44 * local:
+                    rows[r].put[c] = (chr(0x2800 + pair), ink)
+                    free[(r + 1) * stride + c + 1] = 0
+        if dg_u < 0.28:
+            mid_r, mid_c = height // 2, width // 2
+            fl = tint_fn(FLASH_RGB, prof)
+            fl_k = (1.0 - dg_u / 0.28) * dg_env
+            fl_sty = _rgb_sty(int(fl[0] * fl_k) & 0xF8, int(fl[1] * fl_k) & 0xF8, int(fl[2] * fl_k) & 0xF8)
+            for dc in (-2, -1, 0, 1, 2):
+                if 0 <= mid_c + dc < width and clear_fn(mid_r, mid_c + dc):
+                    rows[mid_r].put[mid_c + dc] = (chr(0x2800 + (0xFF if dc == 0 else 0x36)), fl_sty)
+                    free[(mid_r + 1) * stride + mid_c + dc + 1] = 0
+
+    # 3. HV brownout outer-edge pinch ticks and creeping 50/60 Hz AC hum bar in clear cells.
+    if br_lvl > 0.08:
+        sg = tint_fn(SAG_EDGE_RGB, prof)
+        sg_sty = _rgb_sty(int(sg[0] * br_lvl) & 0xF8, int(sg[1] * br_lvl) & 0xF8, int(sg[2] * br_lvl) & 0xF8)
+        hum_r = int(((t * 0.55) % 1.0) * (height - 2)) + 1
+        for r in range(1, height - 1):
+            p = pinches[r]
+            for off in range(p):
+                for col, dot in ((off, 0x47), (width - 1 - off, 0xB8)):
+                    if 0 <= col < width and clear_fn(r, col):
+                        rows[r].put[col] = (chr(0x2800 + dot), sg_sty)
+                        free[(r + 1) * stride + col + 1] = 0
+        if 1 <= hum_r < height - 1:
+            hum_pair = _SCAN_PAIRS[int(t * 16.0) & 3]
+            for c in range(1, width - 1, 2):
+                if clear_fn(hum_r, c) and rng.random() < 0.55 * br_lvl:
+                    rows[hum_r].put[c] = (chr(0x2800 + hum_pair), pal['scan'][-1])
+                    free[(hum_r + 1) * stride + c + 1] = 0
+
+    # 4. Crisp 2-line vertical/horizontal sync blanking settle on view/mode switches.
+    if sync_u > 0.02 and dg_env <= 0.0:
+        mid = height // 2
+        spread = int(round(sync_u * (mid - 1)))
+        pair = _SCAN_PAIRS[int(sync_u * 7.0) & 3]
+        ink = pal['scan'][-1]
+        for r in {max(1, mid - spread), min(height - 2, mid + spread)}:
+            for c in range(1, width - 1, 2):
+                if clear_fn(r, c) and rng.random() < 0.55 * sync_u:
+                    rows[r].put[c] = (chr(0x2800 + pair), ink)
+                    free[(r + 1) * stride + c + 1] = 0
+
+    return max(dg_env, br_lvl * 0.5, hs_u * 0.4)

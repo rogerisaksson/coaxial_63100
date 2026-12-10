@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""C11 retrofuturism suite: FLIR, degauss, HV brownout, P7 radar, gimbal RF, VU, Sync, and hex."""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from gynoid_kit import Report
+from tools.dev.focus import chosen
+
+
+def test_flir_and_degauss_brownout(report):
+    """C11 SIMD FLIR ironbow grading, Ctrl+D degauss coil, HV brownout, and H-sync lock-in."""
+    import numpy as np
+    from coaxial.graphics import quadcopter, shapes
+    from rich.console import Console
+    from rich.panel import Panel
+    from terminal.ui import bindings, chrome, crt_coil, crt_fx, phosphor
+    from terminal.views.quad import keys as craft_keys
+    from tools.cores import raster_retro as c_retro
+
+    depth = np.array([[0.0, 0.5, 0.5]], np.float64)
+    rgba = np.array([[[10, 20, 30, 255], [40, 50, 70, 255], [245, 75, 20, 255]]], np.uint8)
+    ok_flir = c_retro.flir_grade(depth, rgba, 88.0, 25.0)
+    bg_same = tuple(rgba[0, 0, :3].tolist()) == (10, 20, 30)
+    cold_indigo = int(rgba[0, 1, 2]) > int(rgba[0, 1, 0]) and int(rgba[0, 1, 2]) > 70
+    hot_bright = int(rgba[0, 2, 0]) > 220 and int(rgba[0, 2, 1]) > 140
+    pose_q = {'at': (0.0, 2.0, 0.0), 'vel': (0.0, 0.0, 12.0), 'acc': (0.0, 36.0, 0.0),
+              'turn': shapes.turn_about('z', 0.0), 'h': 2.0}
+    rot_q = [(0.1, 450.0, 82.0, 76.0, 68.0)] * 4
+    flir_spec = {'_craft_inset': ((0.0, 0.0, 0.0), False, False, False, False,
+                                  [(0.1, 450.0, 65.0)] * 4, ('FL', 'FR', 'RL', 'RR'),
+                                  60.0, 90.0, {}, (1, True), True, True, True, 48.2, 84.0)}
+    flir_lines = quadcopter.render(pose_q, rot_q, 96, 28, gate=1, inset=flir_spec, clock=2.0)
+    flir_plain = '\n'.join(flir_lines)
+    report.check('C11 SIMD FLIR ironbow grades cold vs molten thermal parts and renders FLIR badge + hex strip',
+                 ok_flir and bg_same and cold_indigo and hot_bright
+                 and 'FLIR // IRONBOW' in flir_plain and 'WEP_LIM' in flir_plain,
+                 f'cold={rgba[0,1,:3].tolist()} hot={rgba[0,2,:3].tolist()}')
+
+    crt_fx.reset_fx()
+    leaving, rest = bindings.act_on(craft_keys.PAD, ['\x04'], {'flir': False}, now=10.0)
+    dg_u, dg_env = crt_fx.degauss_level(10.08)
+    crt_coil.set_brownout(0.85, volts=45.0, now=10.0)
+    crt_fx.trigger_sync(now=10.0, burn=False)
+    br_ok = crt_coil.brownout_level(10.08) > 0.7 and crt_coil.hsync_level(10.08) > 0.5
+    bad_w = []
+    con = Console(width=84, height=24, force_terminal=True, color_system='truecolor')
+    for prof in phosphor.PROFILES:
+        phosphor.set_profile(prof)
+        lines = chrome.Crt(Panel('\u28ff' * 30, width=84)).lines(con, con.options.update(width=84, height=24))
+        for ri, segs in enumerate(lines):
+            w_r = sum(len(s.text) for s in segs)
+            if w_r != 84:
+                bad_w.append((prof, ri, w_r))
+    phosphor.set_profile('spinner')
+    crt_fx.reset_fx()
+    report.check('Ctrl+D degauss, HV brownout, and H-sync lock-in run C11 grid solver with exact width',
+                 leaving is None and not rest and dg_u > 0.0 and dg_env > 0.5 and br_ok and not bad_w,
+                 f'dg=({dg_u:.2f},{dg_env:.2f}) br={br_ok} bad={bad_w[:3]}')
+
+
+def test_p7_radar_gimbal_rf_and_meters(report):
+    """P7 radar trail, 16mm/RF gimbal, C11 VU needle & MAGI Sync-Ratio parity, and hex bus strip."""
+    import math
+    from coaxial.graphics import avionics, inset as gfx_inset, onboard, retro_meters
+    from machine.aircraft import grounds
+    from tools.cores import raster_retro as c_retro
+
+    avionics.reset_radar_trail()
+    pts_w = [(math.sin(k * 0.25) * 9.0 + 12.0, 2.0, float(k) * 1.4 - 4.0) for k in range(13)]
+    for k, pt in enumerate(pts_w[:-1]):
+        avionics.gate_radar(pt, 180.0, 110, 32, 1, grounds, clock=1.0 + k * 0.2)
+    rad_t = avionics.gate_radar(pts_w[-1], 180.0, 110, 32, 1, grounds, clock=3.4)
+    p7_pks = {avionics.packed(rgb, avionics.RADAR_BG) for rgb in avionics.RADAR_P7_INKS}
+    p7_cells = sum(1 for cp, pk in rad_t.values() if pk in p7_pks and 0x2801 <= cp <= 0x28FF)
+    rf_calm = onboard.rf_level({'at': (0.0, 4.0, 0.0), 'vel': (0.0, 0.0, 1.0), 'acc': (0.0, 0.0, 0.0)})
+    rf_hard = onboard.rf_level({'at': (0.0, 1.0, 0.0), 'vel': (0.0, 0.0, 10.0), 'acc': (0.0, 38.0, 0.0)}, over=True)
+    pic_clean = onboard.picture((0.0, 2.0, 0.0), (0.0, 0.0, 0.0), 1, False, grounds,
+                                vel=(0.0, 0.0, 0.0), clock=1.0, rf_stress=0.0)
+    pic_rf = onboard.picture((0.0, 2.0, 0.0), (0.0, 0.0, 0.0), 1, False, grounds,
+                             vel=(0.0, 0.0, 0.0), clock=1.0, rf_stress=0.8)
+    dock_sp = gfx_inset.docked(pic_clean, 100, 30, 'GIMBAL', '00:00:01', sprockets=True, phase=1.0)
+    sp_n = sum(1 for cp, _pk in dock_sp.values() if cp == ord('\u25aa'))
+    report.check('P7 phosphor radar trail, 16mm gimbal sprockets, and C11 RF-multipath glitch activate cleanly',
+                 p7_cells >= 2 and rf_calm == 0.0 and rf_hard > 0.5 and pic_rf != pic_clean and sp_n >= 8,
+                 f'p7={p7_cells} rf=({rf_calm:.2f},{rf_hard:.2f}) sp={sp_n}')
+
+    retro_meters.reset_meters()
+    vu_par = all(c_retro.vu_needle(14, 4, f, 0.78) == retro_meters._vu_py(14, 4, f, 0.78)
+                 for f in (0.0, 0.45, 0.88, 1.0))
+    vu_ov = retro_meters.vu_meter(0.95, 110, 32, clock=1.0, taken=rad_t)
+    vu_no_hit = bool(vu_ov) and not (set(vu_ov) & set(rad_t))
+    lw = [0.6 * (1 if i % 2 else -1) for i in range(16)]
+    rw = [-0.5 * (1 if i % 2 else -1) for i in range(16)]
+    sync_par = c_retro.sync_waves(10, 3, lw, rw, 0.34) == retro_meters._sync_py(10, 3, lw, rw, 0.34)
+    now_eq = {'torque': {'left_hip_pitch': 12.0, 'left_knee': 12.0, 'left_ankle_pitch': 12.0,
+                         'right_hip_pitch': 12.0, 'right_knee': 12.0, 'right_ankle_pitch': 12.0}}
+    s_ok = []
+    for _ in range(4):
+        s_ok = retro_meters.sync_scope(now_eq, 0.96, 0.96, 'NOMINAL')
+    retro_meters.reset_meters()
+    now_div = {'torque': {'left_hip_pitch': 42.0, 'left_knee': 45.0, 'left_ankle_pitch': 38.0,
+                          'right_hip_pitch': -40.0, 'right_knee': -42.0, 'right_ankle_pitch': -35.0}}
+    s_bad = []
+    for _ in range(4):
+        s_bad = retro_meters.sync_scope(now_div, 0.40, 0.45, 'CRITICAL')
+    ok_txt = '\n'.join(r.plain for r in s_ok)
+    bad_txt = '\n'.join(r.plain for r in s_bad)
+    pose_h = {'at': (0.0, 2.0, 0.0), 'vel': (0.0, 0.0, 8.0), 'acc': (0.0, 12.0, 0.0)}
+    hx_ok = retro_meters.hex_bus_strip(pose_h, [{'amps': 22.0}], 56.4, 44.0, 100, 28, clock=1.0, over=False)
+    hx_txt = ''.join(chr(hx_ok[k][0]) for k in sorted(hx_ok))
+    report.check('C11 VU needle & MAGI Sync-Ratio match Python bit-for-bit and detect desync + hex CRC:OK',
+                 vu_par and vu_no_hit and sync_par and 'LOCKED' in ok_txt and 'DESYNC!' in bad_txt
+                 and 'CRC:OK' in hx_txt,
+                 f'vu={vu_par}/{vu_no_hit} sync={sync_par} hx={hx_txt.strip()!r}')
+
+
+ROSTER = (test_flir_and_degauss_brownout, test_p7_radar_gimbal_rf_and_meters)
+
+
+def main(argv=None):
+    """Run all gnarly C11 retrofuturism checks, or those matching `argv`."""
+    report = Report()
+    for test in chosen(ROSTER, sys.argv[1:] if argv is None else argv):
+        print('\n-- %s --' % test.__name__[5:].replace('_', ' '))
+        test(report)
+    print('\n%d passed, %d failed, %d skipped' % (report.passed, report.failed, report.skipped))
+    return 1 if report.failed else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

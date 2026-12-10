@@ -14,7 +14,7 @@ from machine.eyes import sight
 
 #: The inks of the frame's title and its note (the theme's `name` and `value`), and a label's
 #: plate.
-TITLE_INK, NOTE_INK, PLATE = (0, 215, 215), (255, 175, 0), (8, 14, 16)
+TITLE_INK, NOTE_INK, PLATE, SPROCKET_INK = (0, 215, 215), (255, 175, 0), (8, 14, 16), (52, 134, 142)
 
 #: The robot's eyes' picture: its title, and the share of a hull's ink laid over what it covers and
 #: along its edge.
@@ -45,7 +45,7 @@ def dotted(dots, ink, ground):
     return [list(zip(chars[r], keys[r])) for r in range(rows)]
 
 
-def docked(body, width, height, title, note='', labels=()):
+def docked(body, width, height, title, note='', labels=(), sprockets: bool = False, phase: float = 0.0):
     """{(row, col): (codepoint, key)}: `body` in the instruments' frame at the top right of a
     viewport `width` by `height` cells, `title` in its top edge and `note` in its bottom one;
     `labels` [(row, col, text, ink)], the body's cells, each a plate on it (`_laid`). Nothing
@@ -54,7 +54,7 @@ def docked(body, width, height, title, note='', labels=()):
     top, left = 0, width - wide - 2
     if left < 0 or rows + 2 > height:
         return {}
-    frame, out = packed(FRAME_INK), {}
+    frame, sp_pk, out = packed(FRAME_INK), packed(SPROCKET_INK), {}
     for row, corners, text, ink in ((top, FRAME_CORNERS[:2], title, TITLE_INK),
                                     (top + rows + 1, FRAME_CORNERS[2:], note, NOTE_INK)):
         text = ' %s ' % text[:wide - 4] if text else ''
@@ -64,8 +64,10 @@ def docked(body, width, height, title, note='', labels=()):
         for c, cell in enumerate([(ord(corners[0]), frame)] + edge[:wide]
                                  + [(ord(corners[1]), frame)]):
             out[(row, left + c)] = cell
+    sp_off = int(phase) & 1
     for r, cells in enumerate(body):
-        out[(top + 1 + r, left)] = out[(top + 1 + r, left + wide + 1)] = (ord('\u2502'), frame)
+        edge_cell = (ord('\u25aa'), sp_pk) if (sprockets and ((r + sp_off) & 1) == 0) else (ord('\u2502'), frame)
+        out[(top + 1 + r, left)] = out[(top + 1 + r, left + wide + 1)] = edge_cell
         for c, cell in enumerate(cells):
             out[(top + 1 + r, left + 1 + c)] = cell
     for r, c, text, ink in _laid(labels, rows, wide):

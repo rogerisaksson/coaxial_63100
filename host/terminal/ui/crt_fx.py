@@ -18,11 +18,11 @@ from machine.rig import hud_locale
 from terminal.ui.marquee import HAS_WIDE
 
 #: Degauss coil sweep duration (s), exponential damping, and vertical half-band share.
-DEGAUSS_S, DEGAUSS_DECAY, DEGAUSS_BAND = 0.42, 2.4, 0.24
+DEGAUSS_S, DEGAUSS_DECAY, DEGAUSS_BAND = 0.55, 2.2, 0.28
 #: Channel-switch vertical-sync settle duration (s), burn-in ghost decay (s), and stress TTL (s).
-SYNC_ROLL_S, BURN_IN_S, STRESS_TTL_S = 0.16, 1.15, 0.45
+SYNC_ROLL_S, BURN_IN_S, STRESS_TTL_S = 0.18, 0.55, 0.45
 #: Max structural contour cells retained for page-switch phosphor burn-in ghosting.
-MAX_BURN, BURN_GAIN = 96, 0.22
+MAX_BURN, BURN_GAIN = 96, 0.28
 #: Live bus TX/RX micro-meter Braille column levels (left=TX, right=RX).
 _BUS_L = (0x40, 0x44, 0x46, 0x47)
 _BUS_R = (0x80, 0xA0, 0xB0, 0xB8)
@@ -62,9 +62,11 @@ def trigger_degauss(now=None):
 
 
 def trigger_sync(now=None, burn: bool = True):
-    """Launch a brief vertical-sync settle and optionally arm previous-page contour burn-in."""
+    """Launch a brief vertical/horizontal-sync settle and optionally arm previous-page contour burn-in."""
+    from terminal.ui import crt_coil
     t = time.monotonic() if now is None else float(now)
     _FX['sync_t'] = t
+    crt_coil.trigger_hsync(t)
     if burn and _FX['burn_snap'] is not None:
         _FX['burn_ghost'] = _FX['burn_snap']
         # Arm with `None` in live runtime so decay starts on frame 1 of the destination page, not pre-teardown.
@@ -81,7 +83,8 @@ def set_stress(level: float, alarm: bool = False, now=None):
 
 
 def reset_fx():
-    """Clear active de-gauss, sync-roll, burn-in ghost, and telemetry stress transients."""
+    """Clear active de-gauss, sync-roll, burn-in ghost, HV brownout, and telemetry stress transients."""
+    from terminal.ui import crt_coil
     _FX['degauss_t'] = -10.0
     _FX['sync_t'] = -10.0
     _FX['burn_t'] = -10.0
@@ -90,6 +93,7 @@ def reset_fx():
     _FX['stress'] = 0.0
     _FX['stress_alarm'] = False
     _FX['stress_t'] = -10.0
+    crt_coil.reset_coil()
 
 
 def bus_meter(now=None) -> str:
@@ -460,83 +464,9 @@ def apply_jolt_fringe(rows, r: int, c0: int, span: int, amp: float, rng, clear_f
             free[(nr + 1) * stride + mid + 1] = 0
 
 
-def _tint_braille_seg(seg, phase: float, env: float, prof: str):
-    """Subtle decaying RGB convergence hue twist on pure-Braille truecolor segments during de-gauss."""
-    sty = seg.style
-    if sty is None or sty.bgcolor is not None or sty.color is None or sty.color.type != ColorType.TRUECOLOR:
-        return sty
-    tr = sty.color.triplet
-    if tr is None:
-        return sty
-    shift = 34.0 * env
-    dr = int(shift * math.sin(phase))
-    dg = int(shift * 0.45 * math.sin(phase + 2.1))
-    db = int(shift * math.sin(phase + 4.2))
-    nr, ng, nb = max(0, min(255, tr.red + dr)), max(0, min(255, tr.green + dg)), max(0, min(255, tr.blue + db))
-    if prof != 'spinner':
-        nr, ng, nb = _profile_tint((nr, ng, nb), prof)
-    return _rgb_style(nr & 0xF8, ng & 0xF8, nb & 0xF8)
-
-
 def apply_degauss(rows, t: float, rng, clear_fn, free: bytearray, stride: int, prof: str, pal: dict) -> float:
-    """Apply magnetic de-gauss coil sweep (on profile switch) or brief vertical-sync settle."""
-    height = len(rows)
-    if height < 6:
-        return 0.0
-    width = len(rows[0].text)
-    if width < 20:
-        return 0.0
+    """Apply C11-backed magnetic de-gauss coil sweep, HV brownout pinch/hum, or H-sync lock-in."""
+    from terminal.ui import crt_coil
     u, env = degauss_level(t)
-    if env > 0.0:
-        y_wave = u * (height - 1)
-        band = max(2.0, height * DEGAUSS_BAND)
-        cy = _profile_tint(DEGAUSS_CY, prof)
-        mg = _profile_tint(DEGAUSS_MG, prof)
-        am = _profile_tint(DEGAUSS_AM, prof)
-        coil_inks = (
-            _rgb_style(int(cy[0] * env) & 0xF8, int(cy[1] * env) & 0xF8, int(cy[2] * env) & 0xF8),
-            _rgb_style(int(mg[0] * env) & 0xF8, int(mg[1] * env) & 0xF8, int(mg[2] * env) & 0xF8),
-            _rgb_style(int(am[0] * env) & 0xF8, int(am[1] * env) & 0xF8, int(am[2] * env) & 0xF8),
-        )
-        r_lo = max(1, int(y_wave - band))
-        r_hi = min(height - 1, int(y_wave + band) + 1)
-        for r in range(r_lo, r_hi):
-            dist = abs(r - y_wave) / band
-            local = env * (1.0 - dist)
-            if local <= 0.04:
-                continue
-            phase = (r - y_wave) * 1.45 + u * 22.0
-            dx = int(round(local * 2.2 * math.sin(phase)))
-            if dx != 0:
-                new_segs = []
-                for seg in rows[r].segs:
-                    txt = seg.text
-                    if (len(txt) >= 4 and seg.style is not None and seg.style.bgcolor is None
-                            and all(0x2800 <= ord(ch) <= 0x28FF for ch in txt)):
-                        k = dx % len(txt)
-                        shifted = (txt[-k:] + txt[:-k]) if k else txt
-                        new_segs.append(Segment(shifted, _tint_braille_seg(seg, phase, local, prof)))
-                    else:
-                        new_segs.append(seg)
-                rows[r].segs = new_segs
-            pair = COIL_PAIRS[(r + int(u * 12)) & 3]
-            ink = coil_inks[(r + int(u * 9)) % 3]
-            for c in range(1, width - 1, 2):
-                if clear_fn(r, c) and rng.random() < 0.42 * local:
-                    rows[r].put[c] = (chr(0x2800 + pair), ink)
-                    free[(r + 1) * stride + c + 1] = 0
-        return env
-    roll = sync_roll_level(t)
-    if roll <= 0.0:
-        return 0.0
-    # Crisp 2-line vertical-sync blanking settle converging swiftly toward mid-screen.
-    mid = height // 2
-    spread = int(round(roll * (mid - 1)))
-    pair = COIL_PAIRS[int(roll * 7.0) & 3]
-    ink = pal['scan'][-1]
-    for r in {max(1, mid - spread), min(height - 2, mid + spread)}:
-        for c in range(1, width - 1, 2):
-            if clear_fn(r, c) and rng.random() < 0.55 * roll:
-                rows[r].put[c] = (chr(0x2800 + pair), ink)
-                free[(r + 1) * stride + c + 1] = 0
-    return roll * 0.4
+    return crt_coil.apply_coil_and_brownout(
+        rows, t, rng, clear_fn, free, stride, prof, pal, u, env, sync_roll_level(t), _profile_tint)

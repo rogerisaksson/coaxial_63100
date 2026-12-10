@@ -240,6 +240,12 @@ def _draw_viewport(state, now, width, height, terminal):
     docked = docked_vision(state['scanner'], now, width, height, offer)
     inset = {**gym.ballooned(state, offer, width, height, camera, docked), **docked, **badge(width, height, state),
              **recorder.corner(state.get('recording'), width)}
+    from coaxial.graphics import retro_meters
+    torqs = now.get('torque') or {}
+    pk_t = max((abs(float(v)) for v in torqs.values()), default=0.0)
+    inset.update(retro_meters.vu_meter(
+        pk_t / 60.0, width, height, clock=float(now.get('t', 0.0)),
+        title='VU TORQUE', note='%3.0fNM PK' % min(999.0, pk_t), channel='humanoid', taken=inset))
     ahead = state['ahead']
     lines = ahead.drawn(
         now['angles'], width, height, yaw=state['yaw'], pitch=state['pitch'], pan=viewpoint.panned(state),

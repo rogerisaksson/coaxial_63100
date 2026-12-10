@@ -20,7 +20,7 @@ from collections import Counter
 #: (`taskbar.helped`), and the last keycap flashed in the footer (`flash`).
 UX = {'column': False, 'help': False, 'up': 0.0, 'keyed': 0.0, 'framed': 0.0, 'flash': ('', -10.0)}
 #: Keycap aliases for footer tactile flash matching (`act_on`, `taskbar.footer`).
-_FLASH_NAMES = {'\x10': '^P', '\t': 'TAB', '\x1b': 'ESC', ' ': 'SPACE'}
+_FLASH_NAMES = {'\x10': '^P', '\x04': '^D', '\t': 'TAB', '\x1b': 'ESC', ' ': 'SPACE'}
 #: A key bound to HELD the page holds; PASS a mode hands a key on.
 HELD, PASS = None, 'pass'
 #: A key typed again within REPEAT_S of its act is its repeat (`once`).
@@ -126,6 +126,12 @@ def act_on(pad, typed, state, now=None):
             from terminal.ui import phosphor
             phosphor.cycle_profile()
             UX['flash'] = ('^P', now)
+            continue
+        if key == '\x04':
+            from terminal.ui import crt_fx, phosphor
+            crt_fx.trigger_degauss(now)
+            phosphor.log_event('CRT/COIL: DEGAUSS DISCHARGE')
+            UX['flash'] = ('^D', now)
             continue
         if key == '\t' and key in pad['keys']:
             _column(state, key, now)

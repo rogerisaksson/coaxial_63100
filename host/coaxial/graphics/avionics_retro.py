@@ -158,11 +158,14 @@ def pitch_ladder(pose, m, width: int, height: int, gate=None, taken=()) -> dict:
     return {rc: (BRAILLE + bits, packed(rgb)) for rc, (bits, rgb) in cells.items()}
 
 
-def gimbal_chrome(gate, dist_m, clock=None, fov_deg: float = 84.0) -> tuple:
-    """`(title, note)` for the docked gimbal inset: blinking `● REC` / `TRK`, FOV, and SMPTE timecode."""
+def gimbal_chrome(gate, dist_m, clock=None, fov_deg: float = 84.0, rf_stress: float = 0.0) -> tuple:
+    """`(title, note)` for the docked gimbal inset: blinking `REC`/`TRK`/`RF!`, FOV, and SMPTE timecode."""
     t = 0.0 if clock is None else max(0.0, float(clock))
     blink = int(t * 2.0) % 2 == 0
-    title = ('\u28ff REC  GIMBAL %.0fd' if blink else '\u2836 TRK  GIMBAL %.0fd') % fov_deg
+    if rf_stress > 0.25 and not blink:
+        title = '\u28ff RF!  GIMBAL %.0fd' % fov_deg
+    else:
+        title = ('\u28ff REC  GIMBAL %.0fd' if blink else '\u2836 TRK  GIMBAL %.0fd') % fov_deg
     mins, rem = divmod(int(t), 60)
     ff = int((t - int(t)) * 30.0) % 30
     tc = '%02d:%02d:%02d' % (mins % 100, rem, ff)
