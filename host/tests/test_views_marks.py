@@ -255,10 +255,18 @@ def test_console_chrome_feedback_osd_and_sparkline(report):
         report.check('recorder.corner pulses the REC diode at 1 Hz while preserving exact REC badge text',
                      dot_hi != dot_lo and txt_rec == '\u25cf REC \u2819 1', f'txt={txt_rec!r} eq={dot_hi == dot_lo}')
 
+        import re
+        from terminal.ui import chrome
         pips_txt = scroll._pips(1, 3, 6)
-        bp = warmup.boot_panel('LINKING ROTORS', 0.5, 2.0, 10.0, width=60)
-        with con.capture() as c_bp:
-            con.print(bp, end='')
+        con_c = Console(file=io.StringIO(), force_terminal=True, width=120, height=30, theme=stage.THEME)
+        bp = chrome.Crt(chrome.Chrome(warmup.boot_panel('LINKING ROTORS', 0.5, 2.0, 10.0, width=120),
+                                      'COAXIAL 63100', lock=True, tags=True, now=10.0))
+        with con_c.capture() as c_bp:
+            con_c.print(bp, end='')
+        bp_lines = [re.sub(r'\x1b\[[0-9;]*m', '', ln) for ln in c_bp.get().splitlines()]
+        bp_row = next((i for i, ln in enumerate(bp_lines) if 'MA/GN/ON' in ln), -1)
+        bp_col = bp_lines[bp_row].find('MA/GN/ON') if bp_row >= 0 else -1
+        bp_centered = 28 <= bp_col <= 56 and 8 <= bp_row <= 16
         stage._HUD_PREV.clear()
         p0 = stage.hud('TEST_FLASH', [('stage', 'HOVER')])
         p1 = stage.hud('TEST_FLASH', [('stage', 'FULL TILT')])
@@ -269,10 +277,10 @@ def test_console_chrome_feedback_osd_and_sparkline(report):
         onboard.reset_blur()
         g_osd = onboard.picture((0.0, 12.0, 0.0), (0.0, 0.25, 0.15), gate=None, field=grounds)
         osd_dots = sum(1 for row in g_osd for cp, _k in row if 0x2801 <= cp <= 0x28FF)
-        report.check('scroll pips, MU/TH/UR boot capsule, HUD status flash, menu highlight, and gimbal OSD work cleanly',
-                     pips_txt == '\u25ab\u25aa\u25aa\u25ab\u25ab\u25ab' and 'MA/GN/ON' in c_bp.get()
+        report.check('scroll pips, centered MU/TH/UR boot capsule, HUD status flash, menu highlight, and gimbal OSD work cleanly',
+                     pips_txt == '\u25ab\u25aa\u25aa\u25ab\u25ab\u25ab' and bp_centered
                      and calm0 and flashed and has_pick and osd_dots >= 4,
-                     f'pips={pips_txt!r} calm0={calm0} flashed={flashed} pick={has_pick} osd={osd_dots}')
+                     f'pips={pips_txt!r} bp={(bp_row, bp_col)} calm0={calm0} flashed={flashed} pick={has_pick} osd={osd_dots}')
     finally:
         bindings.UX.clear()
         bindings.UX.update(was_ux)

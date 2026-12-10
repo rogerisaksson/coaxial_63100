@@ -145,20 +145,22 @@ def remaining_text(share: float) -> str:
 
 
 def boot_panel(label: str, share: float, elapsed_s: float, now: float, width: int = 58):
-    """Compact MU/TH/UR Braille progress capsule for `stage.boot` page transitions."""
+    """Centered MU/TH/UR Braille progress capsule for `stage.boot` page transitions."""
     from terminal.ui import phosphor
-    cells = max(20, min(42, width - 16))
+    cells = max(24, min(46, width // 3 if width >= 72 else width - 14))
     spin = SPIN[int(now * SPIN_HZ) % len(SPIN)]
     mins, secs = divmod(max(0, int(elapsed_s)), 60)
     pct = max(0, min(100, int(round(max(0.0, min(1.0, share)) * 100.0))))
-    head = Text.assemble(
-        (spin + ' ', 'value'), ('[%s]' % str(label).upper(), 'name'),
-        ('   %3d%%   %d:%02d' % (pct, mins, secs), 'label'),
-    )
-    body = Group(head, braille_bar(share, cells))
-    return Panel(body, title=Text(' %s :: BUS INIT ' % phosphor.TICKER_ID, style='label'),
-                 title_align='left', box=box.ROUNDED, border_style='frame',
-                 padding=(0, 1), expand=False)
+    right = '%3d%%  %d:%02d' % (pct, mins, secs)
+    tag = '[%s]' % str(label).upper()
+    left_room = max(8, cells - len(right) - 3)
+    head = Text.assemble((spin, 'value'), ' ', (tag[:left_room].ljust(left_room), 'name'), ' ', (right, 'label'))
+    head.no_wrap = True
+    body = Group(head, Text(''), braille_bar(share, cells))
+    card = Panel(body, title=Text(' %s :: BUS INIT ' % phosphor.TICKER_ID, style='label'),
+                 title_align='left', box=box.ROUNDED, border_style='frame.hud',
+                 padding=(1, 2), width=cells + 6)
+    return Align(card, align='center', vertical='middle')
 
 
 def compose(port: str, share: float, label: str, detail: str, elapsed: float, size=None) -> Layout:

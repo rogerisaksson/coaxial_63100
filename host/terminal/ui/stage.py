@@ -205,14 +205,19 @@ def boot(label, console=None):
     state = {'share': 0.0, 'label': label, 'ceiling': 0.90, 'closed': False}
     lock = threading.Lock()
     stop = threading.Event()
-    live_bar = Live(boot_panel(label, 0.0, 0.0, began, court.size.width),
-                    console=court, screen=False, auto_refresh=False, transient=True)
+
+    def _frame(txt, sh, elapsed, now):
+        return Crt(Chrome(boot_panel(txt, sh, elapsed, now, court.size.width),
+                          'COAXIAL 63100', lock=True, tags=True, now=now))
+
+    live_bar = Live(_frame(label, 0.0, 0.0, began),
+                    console=court, screen=True, auto_refresh=False, transient=True)
 
     def _paint():
         now = time.monotonic()
         with lock:
             sh, txt = state['share'], state['label']
-        live_bar.update(boot_panel(txt, sh, now - began, now, court.size.width), refresh=True)
+        live_bar.update(_frame(txt, sh, now - began, now), refresh=True)
 
     def creep():
         while not stop.is_set():
