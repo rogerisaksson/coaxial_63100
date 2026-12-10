@@ -185,9 +185,10 @@ def offered(state):
     """[(key, verb, word, at, thing)] F offers as the page shows them: what the robot has identified
     (`offers`), a rise F1, a thing at its own key while the robot keeps it (`fkeys.slotted`)."""
     now, sc = state.get('now'), state.get('scanner')
-    got = offers(now, sc.identified(now) if sc is not None and now else [])
-    if not got:
+    tag = (sc, (now or {}).get('scenario'), (now or {}).get('epoch'))
+    if state.get('slots') is not None and state['slots']['of'] != tag:
         state.pop('slots', None)
+    got = offers(now, sc.identified(now) if sc is not None and now else [])
     if not got or got[0][4] is None:
         return [(key,) + offer[:4] for key, offer in zip(keyed(len(got)), got)]
     return [('F' + DIGITS[s],) + offer[:4] for s, offer in fkeys.slotted(state, now, got, _turn)]

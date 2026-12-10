@@ -18,10 +18,22 @@ def _stride():
     from machine.law import stride
     return stride
 
+#: Classes that never seat `sit_chair` even when their top falls in the seat elevation window.
+_NO_CHAIR = ('table', 'platform', 'terrace', 'veranda', 'ground', 'floor', 'step', 'stairs', 'bed')
+
+
+def _sits_chair(box, things):
+    """Whether `box` seats `sit_chair` among `things`: a seat under `classes.LAP` (`affordance.sits`, `seated.reaches`)."""
+    from machine.eyes import classes
+    from machine.moves import seated
+    top = affordance.top(box)
+    return box[0] not in _NO_CHAIR and top <= classes.LAP and affordance.sits(box, things) and seated.reaches(top)
+
+
 #: What `verb` goes to among the robot's things: whether a box affords it, whether it is the thing itself, and
 #: the headings of the faces the robot docks at (`route.docked`): a bed's ends and sides, its lie the
 #: edge's (`first`).
-GOES = {'sit_chair': (affordance.sits, affordance.backed, affordance.fronts),
+GOES = {'sit_chair': (_sits_chair, affordance.backed, affordance.fronts),
         'lie_bed': (affordance.lies, lambda _b, _t: True, affordance.faces),
         'leg_bed': (affordance.lies, lambda _b, _t: True, affordance.faces),
         'lie_floor': (affordance.lies, lambda _b, _t: True, affordance.sides),

@@ -20,8 +20,8 @@ import math
 from machine import libm
 from machine.way.words import (
     _arrived, _asked, _at_hand, _begun, _cornered, _ended, _faced, _fixed, _glimpsed, _halted, _held, _laid, _looking,
-    _near, _nothing, _out, _passed, _ran, _refreshed, _reported, _retreat, _scanning, _seen, _stood, _stunt, _to_aim,
-    _placing, _rested, _to_face, _to_look, _turning, _within,
+    _near, _nothing, _out, _passed, _ran, _refreshed, _reported, _retreat, _retry_look, _scanning, _seen, _stood,
+    _stunt, _to_aim, _placing, _rested, _to_face, _to_look, _turning, _within,
 )
 
 
@@ -70,12 +70,19 @@ def _on_rows():
     stunt (findings/errands.md)."""
     from machine.law import modal, se2, stride
     return {
-        'look': (((lambda c, er: c['seen'] is not None and _within(er['kind'], c['seen'], c.g, er.get('at')), 'plan', _begun),
+        'look': (((lambda c, er: c['seen'] is not None and float(c.g['t']) >= er.get('retry_at', 0.0)
+                   and _within(er['kind'], c['seen'], c.g, er.get('at')), 'plan', _begun),
                   (lambda c, er: c['seen'] is not None and _near(c['seen'], c.g, er['kind'], er.get('at')), 'done', _at_hand),
-                  (lambda c, er: c['seen'] is not None or er['swept'] >= math.tau, 'done', _ended),
-                  (lambda c, er: c['glimpse'], 'look', _held)), _to_look),
-        'plan': (((lambda c, er: c['answer'] is not None and c['answer'].get('laid', True) is None, 'done', _ended),
-                  (lambda c, er: c['answer'] is not None and c['sees'] and not er['scanned'], 'scan', _scanning),
+                  (lambda c, er: (c['seen'] is not None and float(c.g['t']) >= er.get('retry_at', 0.0))
+                   or er['swept'] >= math.tau, 'done', _ended),
+                  (lambda c, er: bool(c['glimpse']), 'look', _held)), _to_look),
+        'plan': (((lambda c, er: c['answer'] is not None and c['answer'].get('laid', True) is None
+                   and c['sees'] and er.get('dock_retries', 0) < 3 and er['swept'] < math.tau, 'look', _retry_look),
+                  (lambda c, er: c['answer'] is not None and c['answer'].get('laid', True) is None, 'done', _ended),
+                  (lambda c, er: c['answer'] is not None and c['sees'] and not er['scanned']
+                   and (len(c['answer'].get('stops') or ()) > 1
+                        or (c['answer'].get('curve') is not None and len(c['answer']['curve']) > 0)),
+                   'scan', _scanning),
                   (lambda c, er: c['answer'] is not None, 'walk', _fixed)), _nothing),
         'scan': (((lambda c, er: c['scanned'], 'check', _reported),), _halted),
         'check': (((lambda c, er: c['answer'] is not None, 'walk', _fixed),), _nothing),
@@ -266,29 +273,37 @@ def step_errand(g, gym, heard_fn, heard_say_fn):
         else:
             gap, closing = se2.closing(vx_w, vz_w, stop[0] - gx, stop[1] - gz)
             door_push = phase == 'door' and len(way) <= 1
-            off = max(0.0, gap - stride.STRIDE_M - voxels.CELL_M)
+            off = max(0.0, gap - stride.STRIDE_M - voxels.CELL_M * float(len(way) > 1))
             door_pace = math.sqrt(libm.sq(_DOOR_PACE_SHARE * se2.WALK_SPEED) + 2.0 * route.BRAKE * max(0.0, s_par - stride.STRIDE_M))
             walk_pace = min(se2.WALK_SPEED, door_pace if door_push
-                            else (math.sqrt(route.CORNER_SPEED * route.CORNER_SPEED + 2.0 * route.BRAKE * off) if len(way) > 1 else se2.WALK_SPEED))
+                            else math.sqrt(route.CORNER_SPEED * route.CORNER_SPEED + 2.0 * route.BRAKE * off))
             way_hd = e['hdd'] if door_push else libm.arctan2(stop[0] - gx, stop[1] - gz)
             ax, az = (gx + libm.sin(way_hd), gz + libm.cos(way_hd)) if door_push and s_par <= 0.0 else stop
             along, pace, run_out = way_hd, walk_pace, False
         d_out = max(e['d_stage'], e.get('d_most', 0.0))
+        final_leg = phase == 'walk' and len(way) <= 1
+        at_stage = (s_par_stop <= e['d_stage'] and abs(s_perp_stop) <= e['lat_tol']
+                    or math.hypot(s_par_stop - e['d_stage'], s_perp_stop) <= stride.STRIDE_M)
+        hit_stop = bool(way) and (gap <= max(closing * t_stop, stride.STRIDE_M * float(closing > 0.0))
+                                  + voxels.CELL_M * float(len(way) > 1) or run_out)
         ctx.update(
             s_perp_stop=s_perp_stop,
             door_out=(s_par < -min(stride.STRIDE_M, d_out - 1.5 * stride.STRIDE_M)
                       and d_out + s_par <= max(closing * t_stop, 1.5 * stride.STRIDE_M)),
-            stops_in=not way and (s_par_stop <= e['d_stage'] and abs(s_perp_stop) <= e['lat_tol']
-                                  or math.hypot(s_par_stop - e['d_stage'], s_perp_stop) <= stride.STRIDE_M),
-            corner=bool(way) and (gap <= max(closing * t_stop, stride.STRIDE_M * float(closing > 0.0))
-                                  + voxels.CELL_M * float(len(way) > 1) or run_out),
+            stops_in=(not way and at_stage) or (final_leg and (at_stage or hit_stop)),
+            corner=hit_stop and not final_leg,
             err_w=se2.wrap_angle(libm.arctan2(ax - gx, az - gz) - pyaw),
             off_w=se2.wrap_angle(along - pyaw),
             aim_m=math.hypot(ax - gx, az - gz), pace=pace)
     elif phase in ('settle', 'done'):
+        est, soles = g['est']['pos'], g['s']['feet']
+        mid0 = gx + sum(float(f['sole'][0]) - float(est[0]) for f in soles) / len(soles)
+        mid1 = gz + sum(float(f['sole'][2]) - float(est[2]) for f in soles) / len(soles)
+        mid_dx, mid_dz = mid0 - e['x_dock'], mid1 - e['z_dock']
+        mid_par, mid_perp = mid_dx * e['nx'] + mid_dz * e['nz'], mid_dx * e['tx'] + mid_dz * e['tz']
         ctx['even'] = dock.even(g, e)
-        ctx['off_dock'] = (abs(s_perp) > e['lat_tol']
-                           or not e.get('through', True) and s_par > poise.HALF_M + e['standoff'] + poise.MARGIN_M)
+        ctx['off_dock'] = (abs(mid_perp) > e['lat_tol']
+                           or not e.get('through', True) and mid_par > poise.HALF_M + e['standoff'] + poise.MARGIN_M)
         if phase == 'settle':
             dot_n = e['nx'] * libm.sin(pyaw) + e['nz'] * libm.cos(pyaw)
             lim_n = libm.cos(dock.ARRIVALS[1])
@@ -297,12 +312,17 @@ def step_errand(g, gym, heard_fn, heard_say_fn):
         rest, est, soles = e.get('rest'), g['est']['pos'], g['s']['feet']
         mid0 = gx + sum(float(f['sole'][0]) - float(est[0]) for f in soles) / len(soles)
         mid1 = gz + sum(float(f['sole'][2]) - float(est[2]) for f in soles) / len(soles)
+        vcom, om = g['y'][modal.VCOM], max(float(g['fr'][modal.OMEGA]), 1e-3)
+        xi0, xi1 = mid0 + float(vcom[0]) / om, mid1 + float(vcom[2]) / om
+        lat_band = max(0.5 * e['lat_tol'], e['lat_tol'] - poise.MARGIN_M)
         ctx['placed'] = (rest is not None and float(g['a'][modal.STANCE].min()) > 0.5
-                         and abs((mid0 - rest[0]) * e['tx'] + (mid1 - rest[1]) * e['tz']) <= max(0.5 * e['lat_tol'], e['lat_tol'] - poise.MARGIN_M)
+                         and min(float(ld) for ld in g['loads']) >= dock._leap().TOUCH_N
+                         and abs((mid0 - rest[0]) * e['tx'] + (mid1 - rest[1]) * e['tz']) <= lat_band
+                         and abs((xi0 - rest[0]) * e['tx'] + (xi1 - rest[1]) * e['tz']) <= lat_band
                          and abs((mid0 - rest[0]) * e['nx'] + (mid1 - rest[1]) * e['nz']) <= poise.MARGIN_M)
     elif phase == 'look':
         ctx['seen'] = _seen(g, e['kind'], e.get('at'), e['swept'])
-        ctx['glimpse'] = _glimpsed(g, e['kind'], e.get('at'))
+        ctx['glimpse'] = _glimpsed(g, e['kind'], e.get('at'), e)
     elif phase == 'scan':
         ctx['scanned'] = _parts()[10].scanned(g)
     if phase in _TURNS:

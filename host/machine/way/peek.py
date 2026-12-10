@@ -22,9 +22,10 @@ def _dock():
     return dock
 
 #: The verbs the robot's page rings docks for (`scanner.AFFORDANCES`), and the classes that are no seats.
-VERBS, NO_SEAT = ('sit_chair', 'lie_bed', 'exit_door'), ('table', 'platform', 'step', 'stairs', 'bed')
-#: Translation threshold, m, inside which a recent peek round stays valid without re-asking.
-_PEEK_STILL_M = 0.05
+VERBS = ('sit_chair', 'lie_bed', 'exit_door')
+NO_SEAT = ('table', 'platform', 'terrace', 'veranda', 'ground', 'floor', 'step', 'stairs', 'bed')
+#: Translation threshold, m, inside which a recent peek round stays valid without re-asking, and box-merge span, m.
+_PEEK_STILL_M, _MERGE_M = 0.05, 0.45
 
 
 def _goes(g):
@@ -81,11 +82,13 @@ def peeked(s):
     told = planner.ready()
     if told is not None and st['asked'] is not None and st['asked'][0] == st['epoch']:
         _epoch, verb, box = st['asked']
+        k, pos = _key(verb, box), (float(box[1][0]), float(box[1][2]))
         laid = told.get('laid')
         if laid and laid.get('reach'):
-            st['docks'][_key(verb, box)] = _shown(verb, box, laid)
-        elif _key(verb, box) not in st['docks']:
-            st['docks'][_key(verb, box)] = None
+            st['docks'][k] = (_shown(verb, box, laid), pos, 0)
+        else:
+            was = st['docks'].get(k)
+            st['docks'][k] = (was[0], pos, was[2] + 1) if (was and was[0] is not None and was[2] < 1) else (None, pos, 2)
     if planner.asked_at is not None:
         return
     # a round over, the robot's things told anew - but those that told none are not told again: what a verb goes
@@ -98,8 +101,30 @@ def peeked(s):
             if abs(float(q[0]) - rd[1]) < _PEEK_STILL_M and abs(float(q[2]) - rd[2]) < _PEEK_STILL_M:
                 return
         st['todo'] = _goes(g)
-        live = {_key(verb, box) for verb, box in st['todo']}
-        st['docks'] = {k: d for k, d in st['docks'].items() if k in live}
+        live = {_key(verb, box): (float(box[1][0]), float(box[1][2])) for verb, box in st['todo']}
+        kept, used = {}, set()
+        for k, pos in live.items():
+            if k in st['docks']:
+                d, _p, miss = st['docks'][k]
+                kept[k], used = (d, pos, miss), used | {k}
+        for k, pos in live.items():
+            if k in kept:
+                continue
+            near = [(math.hypot(p[0] - pos[0], p[1] - pos[1]), ok, d, miss)
+                    for ok, (d, p, miss) in st['docks'].items()
+                    if ok not in live and ok not in used and d is not None and d['kind'] == k[0]]
+            near = [item for item in near if item[0] <= _MERGE_M]
+            if near:
+                _dist, ok, d, miss = min(near, key=lambda item: item[0])
+                kept[k] = (dict(d, slot=k[1]), pos, miss)
+                used.add(ok)
+        if g.get('eyes'):
+            slots_now = {int(t[4]): t[0] for t in g['things'] if len(t) > 4}
+            for ok, (d, pos, miss) in st['docks'].items():
+                if (ok not in used and ok not in kept and d is not None and miss < 2
+                        and ok[1] in slots_now and slots_now[ok[1]] not in NO_SEAT):
+                    kept[ok] = (d, pos, miss + 1)
+        st['docks'] = kept
         st['none'] = None if st['todo'] else g['things']
         if st['todo']:
             q = furniture.where(g)
@@ -129,5 +154,7 @@ def told(s):
     """[{'kind', 'slot', 'at', 'chosen'}] the robot's peeks' docks (`peeked`), its errand's
     (`dock.shown`) in place of its thing's."""
     mine = _dock().shown(s['g'].get('_errand'))
-    peeks = [d for d in (s.get('peek') or {}).get('docks', {}).values() if d]
+    raw = (s.get('peek') or {}).get('docks', {}).values()
+    peeks = [entry[0] if isinstance(entry, tuple) else entry for entry in raw]
+    peeks = [d for d in peeks if d]
     return [d for d in peeks if not mine or (d['kind'], d['slot']) != (mine['kind'], mine['slot'])] + ([mine] if mine else [])

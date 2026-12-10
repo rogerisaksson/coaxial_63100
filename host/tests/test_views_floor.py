@@ -210,6 +210,39 @@ def test_balloons_on_what_the_robot_sees(report):
     report.check("the robot's errand's docks a ring each on the viewport, the one laid filled, the bed's balloon's "
                  'tip between them, a line of dots to each', sorted(rings) == sorted('\u25cb\u25c9') and tip in '\u25be\u25c2\u25b8'
                  and spoked > 0, (rings, mid, tip, spoked))
+    st['now'] = dict(st['now'], heading=math.pi)
+    drawn_away = gym.ballooned(st, gym.offered(st), 110, 36, (0.0, 0.0))
+    text_away = ''.join(chr(code) for _at, (code, _key) in sorted(drawn_away.items()))
+    rings_away = {chr(code) for _at, (code, _ink) in drawn_away.items() if chr(code) in '\u25cb\u25c9'}
+    report.check('turned away, identified balloons and their dock rings remain visible in the viewport',
+                 all(w in text_away for w in ('F1 go out', 'F2 lie down', 'F3 sit')) and rings_away == {'\u25cb', '\u25c9'},
+                 (text_away, rings_away))
+    stool = ('stool', (0.55, 0.36, -0.80), (0.17, 0.04, 0.17), up)
+    st['now'] = dict(st['now'], heading=0.0, props=[p for p in room if p[0] != 'door'] + [stool])
+    looked_round(st['scanner'], st['now'])
+    mid_keys = [(k, v) for k, v, *_r in gym.offered(st)]
+    st['now'] = dict(st['now'], props=room + [stool])
+    back_keys = [(k, v) for k, v, *_r in gym.offered(st)]
+    report.check('a new detection during a transient absence takes F4 without stealing F1, and F1 returns intact',
+                 ('F4', 'sit_chair') in mid_keys and all(k != 'F1' for k, _v in mid_keys)
+                 and back_keys == [('F1', 'exit_door'), ('F2', 'lie_bed'), ('F3', 'sit_chair'), ('F4', 'sit_chair')],
+                 (mid_keys, back_keys))
+    sc_eyes = scanner.VisionScanner()
+    now_eyes: dict = {'where': (0.0, 0.9, 0.0), 'heading': math.pi, 'eyes': True, 'epoch': 2, 't': 0.1,
+                      'things': (), 'props': room}
+    st_eyes: dict = dict(st, scanner=sc_eyes, slots=None, now=now_eyes)
+    before_look = gym.offered(st_eyes)
+    st_eyes['now'] = dict(now_eyes, t=1.0,
+                          things=[('bed', (-1.8, 0.35, 1.8), (0.5, 0.12, 1.0), up, 1, 1.0, 0.01),
+                                  ('chair', (2.4, 0.70, 0.75), (0.75, 0.05, 0.48), up, 4, 1.0, 0.0)],
+                          named=('bed', 'chair'), groups=(0, 1), buildings=())
+    after_gaze = [(k, v) for k, v, *_r in gym.offered(st_eyes)]
+    st_eyes['now'] = dict(now_eyes, t=1.5, things=(), props=[], named=(), groups=(), buildings=())
+    remembered = [(k, v) for k, v, *_r in gym.offered(st_eyes)]
+    report.check('under stereo eyes: empty things never leak props, gaze-seen bed outside ACROSS is keyed F1, '
+                 '0.75 m loft is no chair, and transient stereo drop keeps F1',
+                 before_look == [] and after_gaze == [('F1', 'lie_bed')] and remembered == [('F1', 'lie_bed')],
+                 (before_look, after_gaze, remembered))
 
 
 ROSTER = (test_the_robots_horizon, test_surface_arrows_setpoint_actual_and_landing_zones, test_balloons_on_what_the_robot_sees)

@@ -75,7 +75,7 @@ class VisionScanner:
     def __init__(self):
         self._ollama_checked = False
         self._ollama_model = None
-        self._laid, self._last_t, self._known, self._places = None, None, set(), []
+        self._laid, self._last_t, self._known, self._places, self._remembered = None, None, set(), [], []
         self._snaps, self._scans, self._ident_key, self._ident = [], {}, None, []
 
     def model_name(self):
@@ -98,32 +98,74 @@ class VisionScanner:
         threading.Thread(target=_probe, daemon=True).start()
 
     def identified(self, now):
-        """What the robot's eyes' view has shown (`seen`) since its scene was laid - its scenario, the
-        robot's epoch -, wherever it stands now within SIGHT_M, nearest first: a thing once seen is known, the
-        robot's sway at its edge none of its; held to the wider `scan`, F offered things no look of the
-        robot's own had shown."""
-        laid = (now.get('scenario'), now.get('epoch')) if now else None
+        """What the robot's eyes' view has shown (`seen`, or all stereo registry slots under `now['eyes']`)
+        since its scene was laid - its scenario, the robot's epoch -, wherever the robot stands now within
+        SIGHT_M, nearest first: a thing once seen is known and kept across transient stereo occlusions."""
+        eyes = bool(now and now.get('eyes'))
+        laid = (now.get('scenario'), now.get('epoch'), eyes) if now else None
         t = now.get('t') if now else None
         if laid != self._laid or (t is not None and self._last_t is not None and t < self._last_t):
-            self._laid, self._known, self._places, self._ident_key = laid, set(), [], None
+            self._laid, self._known, self._places, self._remembered, self._ident_key = laid, set(), [], [], None
         self._last_t = t
         snap = _snap_key(now) if now else None
-        if snap is not None and self._ident_key == (snap, len(self._known), len(self._places)):
+        if snap is not None and self._ident_key == (snap, len(self._known), len(self._places), len(self._remembered)):
             return list(self._ident)
-        for d in self.seen(now):
+        all_near = self.scan(now, reach=SIGHT_M)
+        has_things = eyes and bool(now.get('things'))
+        for d in (all_near if has_things else self.seen(now)):
             self._known |= d.get('slots', {d['index']})
             lo = (d['pos'][0] - d['extent'][0], d['pos'][2] - d['extent'][2])
             hi = (d['pos'][0] + d['extent'][0], d['pos'][2] + d['extent'][2])
             if not _met(d, self._places):
                 self._places.append((d['kind'], lo, hi))
         out = []
-        for d in self.scan(now, reach=SIGHT_M):
+        for d in all_near:
             slots = d.get('slots', {d['index']})
             if slots & self._known or _met(d, self._places):
                 self._known |= slots
                 out.append(d)
-        self._ident_key, self._ident = (snap, len(self._known), len(self._places)), out
+        if has_things and now:
+            out = self._with_remembered(now, out, all_near)
+        elif eyes and now and self._remembered:
+            out = self._with_remembered(now, out, all_near)
+        self._ident_key, self._ident = (snap, len(self._known), len(self._places), len(self._remembered)), out
         return list(out)
+
+    def _with_remembered(self, now, out, all_near):
+        """Keep confirmed stereo affordance objects across transient occlusions or slot renumbering, retiring
+        any place later occupied by a non-affordance structure."""
+        where = now.get('where') or (0.0, 0.0, 0.0)
+        gx, gz = float(where[0]), float(where[2])
+        non_aff = [d for d in all_near if not d.get('affordances')]
+        self._remembered = [
+            r for r in self._remembered
+            if not any(math.hypot(r['pos'][0] - n['pos'][0], r['pos'][2] - n['pos'][2]) <= 0.35
+                       and r['pos'][1] <= n['pos'][1] + n['extent'][1] + 0.15 for n in non_aff)]
+        matched = set()
+        for d in out:
+            if not d.get('affordances'):
+                continue
+            verb = d['affordances'][0][0]
+            hits = [(math.hypot(d['pos'][0] - r['pos'][0], d['pos'][2] - r['pos'][2]), k)
+                    for k, r in enumerate(self._remembered) if r['affordances'][0][0] == verb]
+            hits = [h for h in hits if h[0] <= 0.55]
+            if hits:
+                k = min(hits)[1]
+                self._remembered[k] = dict(d)
+                matched.add(k)
+            else:
+                matched.add(len(self._remembered))
+                self._remembered.append(dict(d))
+        extra = []
+        for k, r in enumerate(self._remembered):
+            if k in matched:
+                continue
+            dist = math.hypot(r['near'][0] - gx, r['near'][2] - gz)
+            if dist <= SIGHT_M:
+                extra.append(dict(r, dist=dist, label='%s (%.1fm)' % (r['kind'], dist), shown=False))
+        if extra:
+            out = sorted(out + extra, key=lambda item: (not bool(item['affordances'] and item['dist'] < 3.4), item['dist']))
+        return out
 
     def seen(self, now):
         """What the robot's eyes' view holds (`scan`'s within FAR_M, ACROSS of its heading): its vision's
@@ -218,6 +260,12 @@ def _one(pieces, scen=''):
     ext = tuple(0.5 * (b - a) for a, b in zip(lo, hi))
     raw = near['kind']
     kind = _PROP_RULES[raw](pos[1], min(ext[0], ext[2]), max(ext[0], ext[2]), scen) if raw in _PROP_RULES else raw
+    if kind in ('chair', 'armchair', 'stool', 'bench', 'sofa'):
+        from machine.eyes import classes
+        from machine.moves import seated
+        seat_top = min(d['pos'][1] + d['extent'][1] for d in pieces)
+        if seat_top > classes.LAP or not seated.reaches(seat_top):
+            kind = 'platform'
     return dict(near, kind=kind, index=min(d['index'] for d in pieces), slots=frozenset(d['index'] for d in pieces),
                 near=near['pos'], pos=pos, extent=ext, label='%s (%.1fm)' % (kind, near['dist']),
                 affordances=[AFFORDANCES[kind]] if kind in AFFORDANCES else [],

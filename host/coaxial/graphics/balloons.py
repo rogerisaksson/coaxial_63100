@@ -57,7 +57,9 @@ def docked(places, tags, docks, width, height, lit=False, shut=frozenset()):
         if mine is not None:
             verbs[mine] = None
             spoked.append((mid, rings, dock['chosen']))
-    drawn = laid([(p, key, word) for p, (key, _v, word) in zip(balloons, tags) if p], width, height, lit, shut)
+    ring_cells = frozenset((min(max(p[0], 0), height - 1), min(max(p[1], 0), width - 1))
+                           for _mid, rings, _ch in spoked for p in rings if p)
+    drawn = laid([(p, key, word) for p, (key, _v, word) in zip(balloons, tags) if p], width, height, lit, shut, ring_cells)
     out = dict(drawn)
     for mid, rings, chosen in spoked:
         out.update(spokes(mid, rings, chosen, width, height, frozenset(drawn)))
@@ -89,37 +91,38 @@ def _seen_at(row, col, width, height, shut):
     return row, at, TIPS.get((col > at) - (col < at), TIP)
 
 
-def _risen(bottom, left, right, taken):
+def _risen(bottom, left, right, taken, rings=frozenset()):
     """The lowest bottom edge at `bottom` or over it whose balloon meets none of `taken`
-    [(bottom, left, right, ..)]."""
-    met = [low - 2 for low, a, b, *_rest in taken if low - 2 <= bottom and bottom - 2 <= low and a <= right and left <= b]
-    return _risen(min(met) - 1, left, right, taken) if met else bottom
+    [(bottom, left, right, ..)] nor `rings` {(row, col)}."""
+    met = ([low - 2 for low, a, b, *_rest in taken if low - 2 <= bottom and bottom - 2 <= low and a <= right and left <= b]
+           + [rr for rr, cc in rings if bottom - 2 <= rr <= bottom and left <= cc <= right])
+    return _risen(min(met) - 1, left, right, taken, rings) if met else bottom
 
 
-def _placed(tags, width, height, shut):
+def _placed(tags, width, height, shut, rings=frozenset()):
     """[(bottom, left, right, (row, col), text, key, tip)]: where each of `tags` stands - risen
-    over those before it, left of `shut` -, those with room."""
+    over those before it and any dock `rings`, left of `shut` -, those with room."""
     taken = []
     for (row, col), key, word in tags:
         (row, col, tip), text = _seen_at(row, col, width, height, shut), ' %s %s ' % (key, word)
         wide = len(text) + 2
         left = max(0, min(width - wide, col - wide // 2))
-        bottom = _risen(row - 1, left, left + wide - 1, taken)
+        bottom = _risen(row - 1, left, left + wide - 1, taken, rings)
         edge = min([c for r in range(bottom - 2, bottom + 1) for c in range(left, left + wide) if (r, c) in shut],
                    default=width)
         left = min(left, edge - wide)
-        bottom = _risen(row - 1, left, left + wide - 1, taken)
+        bottom = _risen(row - 1, left, left + wide - 1, taken, rings)
         if bottom >= 2 and left >= 0 and row < height:
             taken.append((bottom, left, left + wide - 1, (row, col), text, key, tip))
     return taken
 
 
-def laid(tags, width, height, lit=False, shut=frozenset()):
+def laid(tags, width, height, lit=False, shut=frozenset(), rings=frozenset()):
     """{(row, col): (codepoint, key)}: each of `tags` [((row, col), key, word)], nearest first, a
     balloon over its cell (`_placed`), its tail down to it; dropped where the drawing has no room.
     `lit`, framed in the key's ink: a choice is open."""
     frame, inks = packed(NOTE_INK if lit else FRAME_INK), (packed(NOTE_INK, PLATE), packed(WORD_INK, PLATE))
-    placed, out = _placed(tags, width, height, shut), {}
+    placed, out = _placed(tags, width, height, shut, rings), {}
     for bottom, _left, _right, (row, col), _text, _key, tip in placed:
         out.update({(r, col): (ord(TAIL), frame) for r in range(bottom + 1, row)})
         out[(row, col)] = (ord(tip), frame)

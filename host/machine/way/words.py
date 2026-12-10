@@ -79,15 +79,25 @@ def _near(hit, g=None, sc=None, at=None):
     return _ready_here(g, sc, hit, at)
 
 
-def _glimpsed(g, sc, at):
-    """Whether `sc` goes to a thing among the robot's registry's live slots at any salience: a sighting not
-    yet its own (`registry.TAKEN`), its look held still while it firms up."""
+def _glimpsed(g, sc, at, er=None):
+    """Box `sc` goes to among the robot's registry's live slots at any salience (`registry.TAKEN` not yet met),
+    bounded to `(gaze.HELD + 1) * sight.LOOK_S` when `er` tracks the hold so an unconfirmed fragment never
+    stalls `'look'` indefinitely; None/False with none."""
+    from machine.eyes import gaze, sight
     from machine.way import furniture
     things = g['vision'].boxes(g, -math.inf)
-    if not furniture.slotted(g, sc, at, things=things):
-        return False
-    box = furniture.nearest(g, sc, at, things=things)[6]
-    return box is not None and _there(box, at)
+    box = furniture.nearest(g, sc, at, things=things)[6] if furniture.slotted(g, sc, at, things=things) else None
+    found = box if (box is not None and _there(box, at)) else None
+    if er is None:
+        return found is not None
+    if found is None:
+        er.pop('glimpse_t0', None)
+        er.pop('glimpse_slot', None)
+        return None
+    t0 = er.setdefault('glimpse_t0', float(g['t']))
+    if float(g['t']) - t0 > (gaze.HELD + 1) * sight.LOOK_S:
+        return None
+    return found
 
 
 #: The robot's heading docked off the dock's normal, by errand: through the door; its back to a seat, the
@@ -146,15 +156,26 @@ def _looking(g, sc, at):
     from machine.way import furniture
     q, yaw = furniture.where(g), edge.yaw(g['sense'])
     return {'kind': sc, 'phase': 'look', 'thing': None, 'at': at, 'swept': 0.0, 'yaw_was': yaw,
+            'look_dir': 0.0, 'dock_retries': 0, 'retry_at': 0.0,
             'x_dock': float(q[0]), 'z_dock': float(q[2]), 'nx': libm.sin(yaw), 'nz': libm.cos(yaw),
             'tx': libm.cos(yaw), 'tz': -libm.sin(yaw), 'xd': float(q[0]), 'zd': float(q[2]), 'hdd': yaw,
             'lat_tol': 0.0, 'd_stage': 0.0, 'd_most': 0.0, 'turn_dir': 0.0, 'standoff': 0.0, 'retreats': 0,
             'way': [], 'curve': (), 'k': 0, 'held': (), 'slot': -1, 'face': None, 'docks': (), 'scanned': False}
 
 
+def _retry_look(g, gym, er, c, heard_fn, _say_fn):
+    """A partial stereo sighting gave no dock yet: look another `sight.LOOK_S` while turning toward the thing."""
+    from machine.eyes import sight
+    er['dock_retries'] = er.get('dock_retries', 0) + 1
+    er['retry_at'] = float(g['t']) + 1.5 * sight.LOOK_S
+
+
 def _begun(g, gym, er, c, heard_fn, _say_fn):
     """A thing found looking round, within reach: the errand on it (`_laid`), stood."""
-    er.update(_laid(g, er['kind'], c['seen'], er.get('at')), phase=er['phase'])
+    retries = er.get('dock_retries', 0)
+    swept, look_dir = er.get('swept', 0.0), er.get('look_dir', 0.0)
+    er.update(_laid(g, er['kind'], c['seen'], er.get('at')), phase=er['phase'],
+              dock_retries=retries, swept=swept, look_dir=look_dir)
     g['has_heading'] = 0.0
     tell(g, gym, heard_fn, {'twist': STOP})
 
@@ -280,6 +301,7 @@ def _refreshed(g, er):
 def _arrived(g, gym, er, c, heard_fn, _say_fn):
     """Walked to the robot's stage (`_stood`), its gaze let go (`gaze.rest`): its dock its body's now."""
     from machine.eyes import gaze
+    er['way'], er['curve'], er['k'] = [], (), 0
     _refreshed(g, er)
     _stood(g, gym, er, c, heard_fn, _say_fn)
     gaze.rest(g)
@@ -292,7 +314,7 @@ def _ran(g, gym, er, c, heard_fn, _say_fn):
 
 
 def _held(g, gym, er, c, heard_fn, _say_fn):
-    """A glimpse of the kind not yet the robot's own: stood still while it firms up."""
+    """A glimpse of the kind not yet the robot's own: stood still while `gaze` firms it up."""
     tell(g, gym, heard_fn, {'twist': STOP})
 
 
@@ -303,11 +325,16 @@ def _at_hand(g, gym, er, c, heard_fn, heard_say_fn):
 
 
 def _to_look(g, gym, er, c, heard_fn, _say_fn):
-    """Turning in place for a thing the verb goes to, the robot's yaw's sweep summed."""
+    """Turning in place for a thing the verb goes to (toward `at` the shorter way when told), yaw sweep summed."""
     from machine.law import se2
     er['swept'] += abs(se2.wrap_angle(c['pyaw'] - er['yaw_was']))
     er['yaw_was'] = c['pyaw']
-    tell(g, gym, heard_fn, {'twist': (0.0, 0.0, se2.YAW_RATE)})
+    at = er.get('at')
+    if at is not None and not er.get('look_dir'):
+        da = se2.wrap_angle(libm.arctan2(float(at[0]) - c['gx'], float(at[1]) - c['gz']) - c['pyaw'])
+        er['look_dir'] = math.copysign(1.0, da) if abs(da) > 1e-6 else 1.0
+    wz_dir = er.get('look_dir') or 1.0
+    tell(g, gym, heard_fn, {'twist': (0.0, 0.0, se2.YAW_RATE * wz_dir)})
 
 
 def _stood(g, gym, er, c, heard_fn, _say_fn):

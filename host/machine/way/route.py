@@ -172,17 +172,30 @@ def _line(a, b):
 
 
 def _widest(cells, p, a, b, lo, hi):
-    """The widest radius from `lo` to `hi` whose arc round `p` (`_arc`) lies in free `cells`, to half a
-    cell; 0 where none does."""
+    """The widest radius from `lo` to `hi` whose arc round `p` (`_arc`) lies in free `cells`, preferring a
+    one-cell clearance buffer where `lo` fits one so minor blindspot swell does not bar the way; 0 where none does."""
     def free(r):
         return all(_free(cells, _cell(x, z)) for x, z in _arc(p, a, b, r))
-    if hi < lo or free(hi):
+
+    def padded(r):
+        for x, z in _arc(p, a, b, r):
+            ci, cj = _cell(x, z)
+            if not all(_free(cells, (ci + di, cj + dj)) for di, dj in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1))):
+                return False
+        return True
+
+    if hi < lo:
         return hi
-    if not free(lo):
+    check = padded if padded(lo) else free
+    if check(hi):
+        return hi
+    if not check(lo):
         return 0.0
-    while hi - lo > 0.5 * voxels.CELL_M:
-        lo, hi = (0.5 * (lo + hi), hi) if free(0.5 * (lo + hi)) else (lo, 0.5 * (lo + hi))
-    return lo
+    lo_s, hi_s = lo, hi
+    while hi_s - lo_s > 0.5 * voxels.CELL_M:
+        mid = 0.5 * (lo_s + hi_s)
+        lo_s, hi_s = (mid, hi_s) if check(mid) else (lo_s, mid)
+    return lo_s
 
 
 def _room(ell, tan, out, stop):

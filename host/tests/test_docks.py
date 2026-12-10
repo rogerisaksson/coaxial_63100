@@ -123,9 +123,55 @@ def test_the_robots_floor_mosaic_holds_gain_and_descent(report, _c=None):
                  'fix %s fit %s' % (np.round(efix, 4).tolist(), efit))
 
 
+def test_peek_slot_migration_and_steer_spin_hysteresis(report, _c=None):
+    """Foreseen docks migrate across stereo slot renumbering without dropping rings (`peek.peeked`), and
+    `steer.steer` holds spin-in-place past `GAIN = 1` until aligned within `modal.LIST_RAD` while deadbanding
+    small straight-leg sway to zero turn rate."""
+    from machine.law import latent, modal, se2
+    from machine.process import worker
+    from machine.senses import edge
+    from machine.way import peek, planner, steer
+    from machine.world import physics
+    physics.ROOM, physics.SIGHT = 0.0, 0.0
+    s = worker.session()
+    g = s['g']
+    spin_tw = []
+    g['asked'], g['has_heading'], g['_steer_spin'], g['_steer_arc'] = None, 0.0, True, False
+    g['st'][latent.NOW][latent.GAIN] = 1.0
+    py0 = float(edge.yaw(g['sense']))
+    g['heading'] = py0
+    steer.steer(g, s['gym'], lambda _g, _gym, cmd: spin_tw.append(cmd['twist']), 0.30, 1.0, 1.0, 0.30, pyaw=py0)
+    g['asked'] = None
+    steer.steer(g, s['gym'], lambda _g, _gym, cmd: spin_tw.append(cmd['twist']), 0.10, 1.0, 1.0, 0.10, pyaw=py0)
+    g['asked'] = None
+    steer.steer(g, s['gym'], lambda _g, _gym, cmd: spin_tw.append(cmd['twist']), 0.03, 1.0, 1.0, 0.03, pyaw=py0)
+    report.check('steer holds spin past GAIN=1 until within LIST_RAD and deadbands small straight-leg sway to wz=0',
+                 len(spin_tw) == 3 and spin_tw[0] == (0.0, 0.0, se2.YAW_RATE)
+                 and spin_tw[1][0] == 1.0 and spin_tw[2] == (1.0, 0.0, 0.0) and modal.LIST_RAD < 0.30,
+                 spin_tw)
+    ident = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
+    g_sp: dict = dict(g, eyes=1, t=1.0, _afforded={},
+                      things=[('chair', (0.85, 0.45, -0.80), (0.24, 0.02, 0.24), ident, 127, 1.0, 0.0)])
+    sp: dict = {'epoch': 0, 'peeker': planner.Here(), 'g': g_sp}
+    for _ in range(11):
+        peek.peeked(sp)
+    docks_127 = peek.told(sp)
+    sp['g'] = dict(g_sp, t=2.0, _afforded={},
+                   things=[('chair', (0.86, 0.45, -0.79), (0.24, 0.02, 0.24), ident, 185, 1.0, 0.0)])
+    sp['peek']['todo'] = []
+    sp['peek']['poll'] = 10
+    peek.peeked(sp)
+    docks_185 = peek.told(sp)
+    report.check('peek migrates foreseen docks across stereo slot renumbering without dropping rings',
+                 len(docks_127) == 1 and docks_127[0]['slot'] == 127
+                 and len(docks_185) == 1 and docks_185[0]['slot'] == 185,
+                 (docks_127, docks_185))
+
+
 ROSTER = (test_the_bed_offers_its_long_side_and_its_foot_on_the_worlds_boxes,
           test_the_bed_offers_its_long_side_and_its_foot_on_the_robots_eyes,
-          test_the_robots_floor_mosaic_holds_gain_and_descent)
+          test_the_robots_floor_mosaic_holds_gain_and_descent,
+          test_peek_slot_migration_and_steer_spin_hysteresis)
 
 
 def main(argv=None):
