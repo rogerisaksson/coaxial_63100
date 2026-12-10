@@ -5,6 +5,29 @@ from tools.render import face_cranium as fc, face_facet_specs as ffs, face_facet
 from tools.render.face_honeycomb import np_mod
 from tools.render.face_surfaces import _eval_icheek_z
 
+#: The nose's underside turns into its lip band (each ROUNDED pair's shared row) in a round reaching NOSE_LIP_ROUND_MM
+#: (mm) down into the lip and up the underside, not in a crisp edge: robot_face_1's turns softly there (the user's
+#: ask); the round lies in the lip band, the columella above it straight (its angle held).
+NOSE_LIP_ROUND_MM, ROUNDED = (1.75, 0.75), (('col', 'col_lip'), ('ala', 'ala_lip'))
+
+
+def _bands(rows):
+    """{region: (y0, y2, ((v0, s0, v2, s2) for the inner and outer z))} of every ROUNDED pair: the rows' heights
+    between y0 and y2 about the shared row laid on one cubic in y each, tangent to the rows' lines outside, so every
+    ruling across the band joins its edges at the same point of the turn (its ends stay on the facets' straight
+    edges)."""
+    out = {}
+    for up, lo in ROUNDED:
+        yj = rows[lo][0][0]
+        line = sorted({r[0]: r for r in rows[up] + rows[lo]}.values())
+        ys = [r[0] for r in line]
+        i0 = min(range(len(ys)), key=lambda i: abs(ys[i] - (yj - NOSE_LIP_ROUND_MM[0])))
+        i2 = min(range(len(ys)), key=lambda i: abs(ys[i] - (yj + NOSE_LIP_ROUND_MM[1])))
+        cols = tuple((line[i0][j], (line[i0][j] - line[i0 - 1][j]) / (ys[i0] - ys[i0 - 1]),
+                      line[i2][j], (line[i2 + 1][j] - line[i2][j]) / (ys[i2 + 1] - ys[i2])) for j in (2, 4))
+        out[up] = out[lo] = (ys[i0], ys[i2], cols)
+    return out
+
 
 def _nose_ruled(seam, ck):
     """The nose's surface and crease lines on its regions (the reference polygon's faces): flat regions on their facets,
@@ -16,6 +39,7 @@ def _nose_ruled(seam, ck):
     tags, p3 = ffs.NOSE_REGIONS, np.asarray(pts3, float)
     find = Triangulation(p3[:, 0], p3[:, 1], np.asarray(tris, int)).get_trifinder()
     rows = {k: [(y, xi, seam(xi, y) + di, xo, seam(xo, y) + do) for y, xi, di, xo, do in v] for k, v in ffs.NOSE_RULED.items()}
+    bands = _bands(rows)
     tri_a = np.asarray(tris, int)
     va, vb, vc = p3[tri_a[:, 0]], p3[tri_a[:, 1]], p3[tri_a[:, 2]]
     nrm = np.cross(vb - va, vc - va)
@@ -42,6 +66,12 @@ def _nose_ruled(seam, ck):
                 if y1 - 1e-9 <= fy <= y0 + 1e-9:
                     s = (y0 - fy) / (y0 - y1) if y0 > y1 else 0.0
                     xi, zi, xo, zo = xi0 + s * (xi1 - xi0), zi0 + s * (zi1 - zi0), xo0 + s * (xo1 - xo0), zo0 + s * (zo1 - zo0)
+                    b = bands.get(tags[ti])
+                    if b is not None and b[0] - 1e-9 <= fy <= b[1] + 1e-9:
+                        h = b[1] - b[0]
+                        t = (fy - b[0]) / h
+                        w = ((2.0 * t - 3.0) * t * t + 1.0, ((t - 2.0) * t + 1.0) * t * h, (3.0 - 2.0 * t) * t * t, (t - 1.0) * t * t * h)
+                        zi, zo = (w[0] * v0 + w[1] * s0 + w[2] * v2 + w[3] * s2 for v0, s0, v2, s2 in b[2])
                     return zi if xo - xi < 1e-6 else zi + (ax - xi) / (xo - xi) * (zo - zi)    # the ruling carried on past its ends
         a, b, c = planes[ti]
         return float(a * ax + b * fy + c)

@@ -40,7 +40,10 @@ def _nostril_ao_cols(radius=2.44, depth=2.0, shrink=0.6, n=16, grid=160):
     return tuple(out)
 
 
-NOSTRIL_AO_COLS = _nostril_ao_cols()
+#: The nostrils' vault (mm deep, bored up into the nose: a pocket behind its 2.75 mm shell holds the floor) narrowing
+#: to (1 - shrink) of the opening at its foot: a deep inward vault that reads dark as robot_face_1's (the user's ask).
+NOSTRIL_RIM_DEPTH_MM, NOSTRIL_RIM_SHRINK = 4.0, 0.4
+NOSTRIL_AO_COLS = _nostril_ao_cols(depth=NOSTRIL_RIM_DEPTH_MM, shrink=NOSTRIL_RIM_SHRINK)
 
 #: The plates whose facets blend into their law about the eye; every other faceted plate stays planes there.
 EYE_BLENDED = ()
@@ -308,9 +311,15 @@ def round_eye_loop(ln, loop_pts):
     return (pts[:i0] + arc + pts[i1 + 1:]) if i0 <= i1 else (arc + pts[i1 + 1:i0])
 
 
+#: The nostrils' openings (front px): centre off the midline, half-width, half-height and row; larger, grown outward
+#: as robot_face_1's reach further out, their inner ends 13.5 px off the midline as before (the columella's crease
+#: lies at about 8.4).
+NOSTRIL_X, NOSTRIL_RX, NOSTRIL_RY, NOSTRIL_Y = 29.3, 16.4, 11.0, 678.7
+
+
 def sculpt_nose_holes(raw_holes, sx):
     """Build nose bores plus strictly two arched rounded elliptical nostrils."""
-    return tuple((450 + (-1 if cx < 450 else 1) * 27.6 * sx, 678.7, 14.6 * sx, 10.0,
+    return tuple((450 + (-1 if cx < 450 else 1) * NOSTRIL_X * sx, NOSTRIL_Y, NOSTRIL_RX * sx, NOSTRIL_RY,
                   (-1 if cx < 450 else 1) * 0.36, 0) if (cy > 662 and abs(cx - 450) > 10) else (cx, cy, h[2] * sx, h[3], h[4], h[5])
                  for h in raw_holes for cx, cy in ((450 + (h[0] - 450) * sx, float(h[1])),)
                  if not (cy > 662 and abs(cx - 450) <= 10))

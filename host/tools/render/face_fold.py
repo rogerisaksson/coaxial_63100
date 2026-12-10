@@ -140,6 +140,23 @@ def bore_ring(hole, centre, axis, cam_spec, eval_plane_z):
                                                                                        cam_spec, eval_plane_z)[0], float) + d * ax3)) for u, v in hole])
 
 
+def nostril_vault(front, back, ring, depth, thickness, rim_col):
+    """A nostril from its opening `front` (head m): its rounded vault `depth` mm deep (rings `ring(s, d)`) narrowing to
+    1 - NOSTRIL_RIM_SHRINK of the opening, shaded band by band (NOSTRIL_AO_COLS), its floor, and the shell's back
+    `back` closed over it: a pocket where the vault runs deeper than the shell's `thickness`."""
+    from tools.render import face_facets as ff
+    np, shm, nh, nb = fh.np_mod(), ff.NOSTRIL_RIM_SHRINK, len(front), len(ff.NOSTRIL_AO_COLS)
+    rgs = [front] + [ring(1 - shm * math.sin(a), depth * (1 - math.cos(a))) for a in (0.5 * math.pi * k / nb for k in range(1, nb + 1))]
+    tris = [t for ra, rb, c in zip(rgs[1:], rgs[:-1], ff.NOSTRIL_AO_COLS) for t in fh._stitch_rings(ra, rb, c)]
+    r1, b1 = rgs[-1], back
+    if depth > thickness - 0.35:
+        b2 = ring(1.0, depth + 0.35)
+        tris += fh._stitch_rings(b2, b1, rim_col)
+        b1 = b2
+    fn, bn = r1.mean(0), b1.mean(0)
+    return tris + [(np.stack((fn, r1[(k + 1) % nh], r1[k])), (54, 56, 60)) for k in range(nh)] + [(np.stack((bn, b1[k], b1[(k + 1) % nh])), rim_col) for k in range(nh)]
+
+
 def miter_inset_same_len(poly_ccw, dist, h_loops=()):
     np = fh.np_mod()
     pts, fd = np.asarray(poly_ccw, float), float(dist)

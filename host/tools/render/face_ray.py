@@ -342,18 +342,13 @@ def camera_ray_planar_panel(pixel_loop, cam_spec, eval_plane_z, crease_lines_px=
             tris += fh._stitch_rings(pa, pb, pc)
     for hl, hi, is_m2 in zip(h_loops, hcs, m2_f):
         if (not is_m2) and len(hi) >= 12 and is_p:
-            hc, rf, shm, nh = np.mean(hl, 0), min(2.0, th - 0.35), 0.6, len(hi)
+            hc = np.mean(hl, 0)
             if bore_axis is not None:                # bored along the axis from the rim, straight walls tapering to the centre
                 frg = fold.bore_ring(hl, hc, bore_axis, cam_spec, eval_plane_z)
             else:
                 frg = lambda s, d: np.array([off3(*project_ray_z(hc[0] + s * (u - hc[0]), -(hc[1] + s * (v - hc[1]) + (1 - s) * 4.0), cam_spec, eval_plane_z), d * (0.72 if v < hc[1] else 1.08)) for u, v in hl])
-            nb = len(ff.NOSTRIL_AO_COLS)                 # one ring per shading band of the rounded rim
-            rgs = [fa[hi]] + [frg(1 - shm * math.sin(a), rf * (1 - math.cos(a))) for a in (0.5 * math.pi * k / nb for k in range(1, nb + 1))]
-            for ra, rb, bc_c in zip(rgs[1:], rgs[:-1], ff.NOSTRIL_AO_COLS):
-                tris += fh._stitch_rings(ra, rb, bc_c)
-            r1, b1 = rgs[-1], ba[hi]
-            fn, bn = r1.mean(0), b1.mean(0)
-            tris += [(np.stack((fn, r1[(k + 1) % nh], r1[k])), (54, 56, 60)) for k in range(nh)] + [(np.stack((bn, b1[k], b1[(k + 1) % nh])), rim_col) for k in range(nh)]
+            rf = ff.NOSTRIL_RIM_DEPTH_MM if bore_axis is not None else min(ff.NOSTRIL_RIM_DEPTH_MM, th - 0.35)
+            tris += fold.nostril_vault(fa[hi], ba[hi], frg, rf, th, rim_col)
         else:
             tris += fh._stitch_rings(ba[hi], fa[hi], fh.BOLT_SOCK)
         if is_m2 and len(hi) >= 8:
