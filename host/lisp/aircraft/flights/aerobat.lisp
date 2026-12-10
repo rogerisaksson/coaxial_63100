@@ -105,7 +105,7 @@
   (base high) (height 6.0m))
 
 (defstunt torque_roll
-  (base hover) (turn 180.0deg_s))
+  (base hover) (turn 220.0deg_s))
 
 (defstunt knife_circle
   (base orbit) (height 0.9m) (slide 2.0m_s) (turn FUNNEL_TURN_DEG_S))
@@ -137,7 +137,7 @@
   (stage idle (stunt down) (duration 2.0s) (ramp 0.0s) (gate fit))
   (stage spool (stunt pressed) (duration 2.5s) (ramp 2.5s))
   (stage lift (stunt takeoff) (duration 3.6s) (ramp 1.0s))
-  (stage prop-hang (stunt hover) (duration 2.5s) (ramp 2.0s) (gate held))
+  (stage prop-hang (stunt hover) (duration 7.5s) (ramp 2.0s) (gate held))
   (stage torque-roll (stunt torque_roll) (duration 2.0s) (ramp 1.0s))
   (stage poise (stunt hover) (duration 1.8s) (ramp 1.5s))
   (stage harrier (stunt climbing_harrier) (duration LAP_S) (ramp 1.5s))

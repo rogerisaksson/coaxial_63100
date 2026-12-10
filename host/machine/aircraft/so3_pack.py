@@ -18,7 +18,8 @@ M_WSLOW, M_GUST2, M_PSLOW = 62, 65, 66
 M_LANDED, M_LAST_ROLL, M_AIRBORNE, M_ROTATED = 69, 70, 71, 72
 M_WINGBORNE, M_WING_AIR, M_FLOOR = 73, 74, 75
 M_PREV_W, M_HAS_PW, M_W_GATE, M_HAS_WG, M_GUST = 76, 78, 79, 80, 81
-MEM_AERO = 82
+M_TR_MARG, M_HAS_TRM = 82, 83
+MEM_AERO = 84
 
 #: Per-pass input vector `inp` offsets: row fields, state fields, step arguments.
 (I_HEIGHT, I_PACE, I_CLIMB, I_PUSH, I_SPEED, I_SLIDE, I_X, I_Z, I_HOME, I_SURGE,
@@ -207,6 +208,11 @@ def pack_aero(core, law, row, state, dt, pull_max, limits, along, mv, iv):
     else:
         mv[M_HAS_WG] = 0.0
     mv[M_GUST] = float(law.get('gust', 0.0))
+    trm = getattr(core, '_tr_marg', None)
+    if trm is not None:
+        mv[M_TR_MARG], mv[M_HAS_TRM] = trm, 1.0
+    else:
+        mv[M_HAS_TRM] = 0.0
 
 
 def unpack_aero(core, law, mv, ov, answer_cls):
@@ -221,5 +227,6 @@ def unpack_aero(core, law, mv, ov, answer_cls):
     if mv[M_HAS_PW] > 0.5:
         core._prev_w = (mv[76], mv[77])
     core._w_gate = mv[M_W_GATE] if mv[M_HAS_WG] > 0.5 else None
+    core._tr_marg = mv[M_TR_MARG] if mv[M_HAS_TRM] > 0.5 else None
     law['gust'] = mv[M_GUST]
     return ans

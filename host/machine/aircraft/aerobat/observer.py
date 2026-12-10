@@ -1,11 +1,16 @@
 """The aerobat's observer: its velocity, the push on it, the wind through its wing too, its spin."""
 import math
 
+from machine import libm
+from machine.aircraft import aerokin, airfield
+from machine.aircraft.aerobatics import ease
 from machine.aircraft.aerobat import airframe as _aero_af
 from machine.aircraft.aerobat.airframe import (DIVE_M_S, GRAVITY, INERTIA, K_PITCH_Q, K_ROLL_Q, K_YAW,
-                                               MASS_KG, PROP_R, RHO, ROTATE_M_S, WING, WO_PULL, WO_TURN,
+                                               MASS_KG, PROP_R, RHO, ROTATE_M_S, TAIL_PIN_M, WING, WO_PULL, WO_TURN,
                                                _AB_CFG, _aero_cda, _aero_inflow, _prop_drag, slipstream)
+from machine.aircraft.aerobat.step_obs import C45, RW_C, RW_S
 from machine.aircraft.helicopter.kit import SO3, _observe_wind_spin, observer_params
+from machine.aircraft.wingborne import _WB, flare
 
 _AER_OBS = observer_params(_aero_af)
 _FIN_GAIN, _FIN_ALONG, _FIN_REG = (
@@ -72,3 +77,65 @@ def observe(core, state, dt, turn=None, vel=None, spin=None):
     fin_k = (WING.arm * WING.fin * WING.q * along / INERTIA[2]) if along > _FIN_ALONG else 0.0
     _observe_wind_spin(core, u, fast, alpha, gamma, up, spin, tau, INERTIA, dt, 0.0,
                        (t0[0], t1[0], t2[0]), WING.jacobian(u, turn), _AER_OBS, fin_k, _FIN_GAIN, _FIN_REG)
+
+
+def spin_share(row, airborne, wingborne):
+    """Hover torque-roll share in `[0, 1]` when spinning upright in place."""
+    if (not airborne or row['height'] < 0.0 or wingborne > _AB_CFG['spin_wing_max']
+            or abs(float(row.get('flip', 0.0))) > 1e-6 or abs(float(row.get('roll', 0.0))) > 1e-6):
+        return 0.0
+    if libm.hypot(float(row.get('speed', 0.0)), float(row.get('slide', 0.0))) > _AB_CFG['spin_speed_max']:
+        return 0.0
+    return ease(abs(math.radians(float(row.get('turn', 0.0)))) / _AB_CFG['spin_rate_ref'])
+
+
+def spin_lift_eff(u, turn, w_lift, row, spin_s):
+    """Center-of-percussion blended airframe lift during hover torque-roll (4-angle roll quadrature)."""
+    if spin_s <= 0.0:
+        return w_lift
+    t1 = tuple((C45 * (turn[a][0] - turn[a][2]), turn[a][1], C45 * (turn[a][0] + turn[a][2])) for a in (0, 1, 2))
+    t2 = tuple((-turn[a][2], turn[a][1], turn[a][0]) for a in (0, 1, 2))
+    t3 = tuple((-C45 * (turn[a][0] + turn[a][2]), turn[a][1], C45 * (turn[a][0] - turn[a][2])) for a in (0, 1, 2))
+    w1, w2, w3 = WING.lift(u, t1), WING.lift(u, t2), WING.lift(u, t3)
+    w_avg = tuple(0.25 * (((w_lift[a] + w1[a]) + w2[a]) + w3[a]) for a in (0, 1, 2))
+    w2_sq = (2.0 * abs(math.radians(float(row.get('turn', 0.0)))))
+    blend = spin_s * (1.0 - GRAVITY / (GRAVITY + TAIL_PIN_M * w2_sq * w2_sq))
+    return tuple(w_lift[a] + blend * (w_avg[a] - w_lift[a]) for a in (0, 1, 2))
+
+
+def spin_along(along, law, at, vel, limit, spin_s):
+    """Soften horizontal LQR acceleration during hover torque-roll to keep the tail fin steady."""
+    if spin_s <= 0.0:
+        return along
+    kp_s, kd_s = _AB_CFG['spin_kp_share'] * aerokin.LQR_KP, _AB_CFG['spin_kd_share'] * aerokin.LQR_KD
+    s_ax = kp_s * (law['spot'][0] - at[0]) + kd_s * (law['speed'][0] - vel[0])
+    s_az = kp_s * (law['spot'][1] - at[2]) + kd_s * (law['speed'][1] - vel[2])
+    s_sc = min(1.0, limit / max(libm.hypot(s_ax, s_az), 1e-9))
+    return (along[0] + spin_s * (s_ax * s_sc - along[0]), along[1] + spin_s * (s_az * s_sc - along[1]))
+
+
+def spin_margin(core, row):
+    """Gust altitude margin in metres, latched across hover torque-roll."""
+    raw = float(row.get('lined', 1.0) >= 0.5 and row.get('speed', 0.0) <= _AB_CFG['fast_speed_m_s']) * airfield.GUST_S * max(
+        0.0, math.sqrt(core.gust2) - _AB_CFG['gust_floor'])
+    if spin_share(row, core.airborne, core.wingborne) > 0.5:
+        val = raw if core._tr_marg is None else core._tr_marg
+        core._tr_marg = val
+        return val
+    core._tr_marg = None
+    return raw
+
+
+def flare_step(core, law, row, state, turn, vel, at, c, s, yaw, rate):
+    """Runway-aligned landing flare and ground stop transition."""
+    v_fwd = s * vel[0] + c * vel[2]
+    way = 1.0 if c * RW_C + s * RW_S >= 0.0 else -1.0
+    kp_lat = _WB['lined_pos_kp']
+    lat_err = way * (RW_C * (vel[0] + kp_lat * at[0]) - RW_S * (vel[2] + kp_lat * at[2]))
+    w_ac = way * (RW_C * core.wind[0] - RW_S * core.wind[2])
+    r_des, w_ff, f_des = flare(WING, v_fwd - s * core.wind[0] - c * core.wind[2], state['h'], state['v'],
+                               yaw, rate, turn[1][1], lat_err, w_ac, float(core.landed))
+    if (state['h'] <= _AB_CFG['ground_h_m'] and abs(v_fwd) <= _AB_CFG['ground_v_m_s']
+            and row['height'] <= _AB_CFG['ground_row_m']):
+        core.airborne, law['spot'] = False, [at[0], at[2]]
+    return r_des, w_ff, f_des

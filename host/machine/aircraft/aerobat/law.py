@@ -1,22 +1,21 @@
 """The aerobat's SO(3) law: hover and prop-hang, its stunts, on its wing nose first; its observer's."""
 import math
 
-from machine import libm
 from machine.aircraft import aerokin, airfield, se3mpc, so3_pack as P
 from machine.aircraft.aerobatics import ease
 from machine.aircraft.aerobat.airframe import (A_DISC, ATT_KD, ATT_KP, FLOOR_M, GRAVITY, IDLE_RAD_S, INERTIA,
                                                K_PITCH_Q, K_ROLL_Q, K_THRUST, K_YAW, MASS_KG, RHO, ROLL_KD,
-                                               ROLL_KP, ROTATE_M_S, ROTOR, RUNWAY_M, RUNWAY_RAD, VECT_GOV_RAD_S,
-                                               VECT_RATIO, W_TOP, WATERFALL_HZ, WATERFALL_RAD, WING, YAW_KD,
-                                               YAW_KP, _AB_CFG as _AB, _aero_cda, _aero_inflow, _prop_drag,
+                                               ROLL_KP, ROTATE_M_S, ROTOR, RUNWAY_M, RUNWAY_RAD,
+                                               VECT_GOV_RAD_S, VECT_RATIO, W_TOP, WATERFALL_HZ, WATERFALL_RAD, WING,
+                                               YAW_KD, YAW_KP, _AB_CFG as _AB, _aero_cda, _aero_inflow, _prop_drag,
                                                prop_speed, slipstream)
-from machine.aircraft.aerobat.observer import observe
+from machine.aircraft.aerobat.observer import flare_step, observe, spin_along, spin_lift_eff, spin_margin, spin_share
 from machine.aircraft.aerobat.step import AERO_TAG, step_arrays
 from machine.aircraft.aerobat.step_obs import blend_mppi
 from machine.aircraft.helicopter.kit import (SO3, Answer, _mat_mul, _plan_hold, _rot_x, _smooth_target,
                                              _so3_torques, _step_hold, _stunt_step, _turn_heading)
 from machine.aircraft.wingborne import (AIRBORNE_M, RUN_EASE, STALL_RAD, WHEELS_M, _WB, align_rate,
-                                        flare, lined, plane, run, whole, wing_blend)
+                                        lined, plane, run, whole, wing_blend)
 from tools.cores import bodied
 
 FAST_M_S = _AB['fast_m_s']
@@ -27,7 +26,6 @@ GUST_SLOW_S, GUST_RMS_S, GUST_FLOOR, GUST_S = (
 PATH_POLE = _AB['path_pole']
 TOUCH_M = _AB['touch_m']
 PUSH_S = _AB['push_s']
-_RUNWAY_C, _RUNWAY_S = libm.cos(RUNWAY_RAD), libm.sin(RUNWAY_RAD)
 
 
 def path_pole(v):
@@ -63,6 +61,7 @@ class Core:
         self.begun, self.flip_ang, self.roll_ang = False, 0.0, 0.0
         self._last_roll, self.piro_ang, self.tic_phase = 0.0, 0.0, 0.0
         self.r_prev, self.up_filt, self.w_ff, self.airborne = None, None, (0.0, 0.0, 0.0), False
+        self._tr_marg = None
         self.rotated, self.wingborne, self.wing_air, self.floor = 0.0, 0.0, 0.0, FLOOR_M
         self.Controls = (IDLE_RAD_S, IDLE_RAD_S, 0.0, 0.0, 0.0, 0.0)
         self.out = Answer((IDLE_RAD_S, IDLE_RAD_S), (0.0, 0.0, 0.0, 0.0), (0.0, 0.0),
@@ -163,8 +162,9 @@ class Core:
         # heading turned at the line's 115 deg/s, its nose at 64, 100 deg behind it, the pull
         # ahead asked against its nose: no thrust, into the house at 5 m/s.
         vh = math.hypot(vel[0], vel[2])
-        top = min(SO3['head_rate_max'], row['lean'] / max(1.0, vh))
-        cmd = max(-top, min(top, rate + low * (max(-top, min(top, SO3['head_kp'] * err)) - rate)))
+        lean_top = row['lean'] / max(1.0, vh)
+        align_top = min(SO3['head_rate_max'], lean_top)
+        cmd = max(-lean_top, min(lean_top, rate + low * (max(-align_top, min(align_top, SO3['head_kp'] * err)) - rate)))
         if fast and vh > _AB['verr_vh_m_s'] and self.wingborne > _AB['verr_wb_min']:
             v_err = (math.atan2(vel[0], vel[2]) - math.atan2(law['heading'][1], law['heading'][0]) + math.pi) % math.tau - math.pi
             if cmd * v_err < 0.0 and abs(v_err) > _AB['verr_start_rad']:
@@ -172,9 +172,8 @@ class Core:
         return cmd, target
 
     def margin(self, row):
-        """How much higher `row` is flown in the aerobat's air's gusts, m: a figure's, not a laid line's."""
-        return float(row.get('lined', 1.0) >= 0.5 and row.get('speed', 0.0) <= _AB['fast_speed_m_s']) * GUST_S * max(
-            0.0, math.sqrt(self.gust2) - GUST_FLOOR)
+        """How much higher `row` is flown in the aerobat's air's gusts, m: latched across hover torque-roll."""
+        return spin_margin(self, row)
 
     def plan(self, law, row, state, dt, pull_max, vel=None, at=None):
         """Advance outer horizontal kinematics `aerokin.lean` across `dt` s."""
@@ -224,7 +223,8 @@ class Core:
         ahead, side = ax * s + az * c, ax * c - az * s
         ahead = max(-min(most, beside), min(min(most, beside), ahead))
         side = max(-min(most, across), min(min(most, across), side))
-        along = (ahead * s + side * c, ahead * c - side * s)
+        along = spin_along((ahead * s + side * c, ahead * c - side * s), law, at, vel, min(most, beside),
+                           spin_share(row, self.airborne, self.wingborne))
         # Nose first the aerobat flies a speed: chasing a place it lagged a turn by 12 m.
         held = 1.0 - self.airborne * (1.0 - on)
         if row['height'] >= 0.0:
@@ -238,7 +238,8 @@ class Core:
         rh, c, s, target_yaw)` for the inner dynamic SE(3) loop (`se3`)."""
         prev_ctrl = state.get('controls', self.Controls[2:])
         drag = 0.5 * RHO * _aero_cda(*prev_ctrl[1:3]) / MASS_KG * math.hypot(*u)
-        air_acc = [(1.0 - self.wing_air) * (self.push_hat[a] + w_lift[a] / MASS_KG)
+        w_eff = spin_lift_eff(u, turn, w_lift, row, spin_share(row, self.airborne, self.wingborne))
+        air_acc = [(1.0 - self.wing_air) * (self.push_hat[a] + w_eff[a] / MASS_KG)
                    + self.wing_air * self.push_slow[a] - drag * u[a] for a in (0, 1, 2)]
         along = self.plan(law, row, state, dt, pull_max, vel, at) if along is None else (_step_hold(self, along, dt) or along)
         r_al = align_rate(law['heading'], vel, flies(row, self.wingborne), row, self.roll_ang, dt, _AB)
@@ -256,17 +257,8 @@ class Core:
         ay_use = (1.0 - float(law.get('doing') == aerokin.FALL)) * ay_des
         a_ff = (0.0, 0.0, 0.0)
         if row['height'] < 0.0:
-            v_fwd = s * vel[0] + c * vel[2]
-            way = 1.0 if c * _RUNWAY_C + s * _RUNWAY_S >= 0.0 else -1.0
-            kp_lat = _WB['lined_pos_kp']
-            lat_err = way * (_RUNWAY_C * (vel[0] + kp_lat * at[0]) - _RUNWAY_S * (vel[2] + kp_lat * at[2]))
-            w_ac = way * (_RUNWAY_C * self.wind[0] - _RUNWAY_S * self.wind[2])
-            r_des, w_ff, f_des = flare(WING, v_fwd - s * self.wind[0] - c * self.wind[2], state['h'], state['v'],
-                                       yaw, rate, turn[1][1], lat_err, w_ac, float(self.landed))
+            r_des, w_ff, f_des = flare_step(self, law, row, state, turn, vel, at, c, s, yaw, rate)
             stunt, inv = False, 0.0
-            if (state['h'] <= _AB['ground_h_m'] and abs(v_fwd) <= _AB['ground_v_m_s']
-                    and row['height'] <= _AB['ground_row_m']):
-                self.airborne, law['spot'] = False, [at[0], at[2]]
         else:
             r_des, w_ff, f_des, stunt, inv, a_ff = self._target_attitude(
                 law, row, state, turn, yaw, rate, acc_des, ay_use, dt, u, w_lift)
@@ -342,6 +334,7 @@ class Core:
             self.flip_ang = self.roll_ang = self.piro_ang = self.tic_phase = self.rotated = 0.0
             self.wingborne = self.wing_air = 0.0
             self.r_prev, self.up_filt, self.w_ff, self.airborne = None, None, (0.0, 0.0, 0.0), False
+            self._tr_marg = None
             law['spot'], law['held'] = [at[0], at[2]], False
             ready = float(row['height'] > _AB['stop_row_m'] and not self.landed)
             w_p_ask, w_v_ask = ready * IDLE_RAD_S, ready * VECT_GOV_RAD_S

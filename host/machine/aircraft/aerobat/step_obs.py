@@ -8,14 +8,16 @@ from machine.aircraft.aerobat.airframe import (A_DISC, ATT_KD, ATT_KP, BLADE_PIT
                                                CL_ALPHA, DIVE_M_S, GRAVITY, INERTIA, INFLOW_FLOOR, INFLOW_J0, K_DRAG,
                                                K_PITCH_Q, K_ROLL_Q, K_THRUST, K_YAW, MASS_KG, MIN_AIR_M_S, PROP_BASE,
                                                PROP_LOAD, PROP_R, PROP_SURF, PROPWASH_SHARE, RHO, ROTATE_M_S,
-                                               WAKE_FLOOR_M_S, WIND_REG, WING, WING_AREA, WO_PULL, WO_TURN, WO_WIND,
-                                               _AB_CFG)
+                                               RUNWAY_RAD, TAIL_PIN_M, WAKE_FLOOR_M_S, WIND_REG, WING, WING_AREA,
+                                               WO_PULL, WO_TURN, WO_WIND, _AB_CFG)
 from machine.aircraft.helicopter.kit import SO3, Answer
-from machine.aircraft.so3_step import dot3, ease_np, norm3, observe_wind_spin_np
-from machine.aircraft.wing_step import whole_np, wing_jacobian_np, wing_lift_np, wing_moments_np
+from machine.aircraft.so3_step import DEG_TO_RAD, dot3, ease_np, norm3, observe_wind_spin_np
+from machine.aircraft.wing_step import flare_np, whole_np, wing_jacobian_np, wing_lift_np, wing_moments_np
 from machine.aircraft.wingborne import RUN_EASE, _WB
 
 FAST0, FAST_SPAN = _AB_CFG['fast_m_s'][0], _AB_CFG['fast_m_s'][1] - _AB_CFG['fast_m_s'][0]
+C45 = math.sqrt(0.5)
+RW_C, RW_S = libm.cos(RUNWAY_RAD), libm.sin(RUNWAY_RAD)
 _AERO_PATH_POLE = _AB_CFG['path_pole']
 _AERO_OBS_P = (MIN_AIR_M_S, WO_WIND, WIND_REG, WO_TURN, SO3['wind_reg_share'], SO3['turn_leak'], SO3['turn_cap'])
 _FIN_GAIN, _FIN_ALONG, _FIN_REG = (
@@ -67,6 +69,54 @@ def path_pole_np(v):
 def flies_np(speed_r, w):
     """Wing-borne flight share for commanded speed `speed_r` and wing-borne factor `w`."""
     return whole_np(w) * ease_np((speed_r - FAST0) / FAST_SPAN)
+
+
+def spin_share_np(inp, airborne, wingborne):
+    """Hover torque-roll share in `[0, 1]` when spinning upright in place."""
+    import numpy as np
+    active = (airborne & (inp[P.I_HEIGHT] >= 0.0) & (wingborne <= _AB_CFG['spin_wing_max'])
+              & (np.abs(inp[P.I_FLIP]) <= 1e-6) & (np.abs(inp[P.I_ROLL]) <= 1e-6)
+              & (libm.hypot(inp[P.I_SPEED], inp[P.I_SLIDE]) <= _AB_CFG['spin_speed_max']))
+    return np.where(active, ease_np(np.abs(inp[P.I_TURN] * DEG_TO_RAD) / _AB_CFG['spin_rate_ref']), 0.0)
+
+
+def spin_lift_eff_np(wing, u, turn, w_lift, turn_deg, spin_s):
+    """Center-of-percussion blended airframe lift during hover torque-roll (4-angle roll quadrature)."""
+    import numpy as np
+    xb, yb, zb = turn[:, 0], turn[:, 1], turn[:, 2]
+    t1 = np.stack([C45 * (xb - zb), yb, C45 * (xb + zb)], axis=1)
+    t2 = np.stack([-zb, yb, xb], axis=1)
+    t3 = np.stack([-C45 * (xb + zb), yb, C45 * (xb - zb)], axis=1)
+    w_avg = 0.25 * (((w_lift + wing_lift_np(wing, u, t1)) + wing_lift_np(wing, u, t2)) + wing_lift_np(wing, u, t3))
+    w2 = 2.0 * np.abs(turn_deg * DEG_TO_RAD)
+    blend = spin_s * (1.0 - GRAVITY / (GRAVITY + TAIL_PIN_M * w2 * w2))
+    return w_lift + blend * (w_avg - w_lift)
+
+
+def spin_margin_np(mem, inp, gust_val, gust_s, spin_s, stopped):
+    """Gust altitude margin and hover torque-roll latch matching `aerobat.observer.spin_margin`."""
+    import numpy as np
+    raw = np.where((inp[P.I_LINED] >= 0.5) & (inp[P.I_SPEED] <= _AB_CFG['fast_speed_m_s']), 1.0, 0.0) * gust_s * gust_val
+    non_neg = inp[P.I_HEIGHT] >= 0.0
+    hold = non_neg & (spin_s > 0.5)
+    tr_val = np.where(mem[P.M_HAS_TRM] > 0.5, mem[P.M_TR_MARG], raw)
+    tr_out = np.where(hold, tr_val, np.where(non_neg, 0.0, mem[P.M_TR_MARG]))
+    has_out = np.where(stopped, 0.0, np.where(non_neg, np.where(hold, 1.0, 0.0), mem[P.M_HAS_TRM]))
+    return np.where(hold, tr_val, raw), tr_out, has_out
+
+
+def flare_step_np(inp, turn, vel, at, h, v, wind, c, s, yaw, rate, landed):
+    """Runway-aligned flare attitude, thrust and touchdown flag matching `aerobat.observer.flare_step`."""
+    import numpy as np
+    v_fwd = s * vel[0] + c * vel[2]
+    way_fl = np.where(c * RW_C + s * RW_S >= 0.0, 1.0, -1.0)
+    kp_lat = _WB['lined_pos_kp']
+    lat_err = way_fl * (RW_C * (vel[0] + kp_lat * at[0]) - RW_S * (vel[2] + kp_lat * at[2]))
+    w_ac = way_fl * (RW_C * wind[0] - RW_S * wind[2])
+    r_fl, w_fl, f_fl = flare_np(WING, v_fwd - s * wind[0] - c * wind[2], h, v, yaw, rate, turn[1, 1],
+                                lat_err, w_ac, np.where(landed, 1.0, 0.0))
+    fl_grd = (h <= _AB_CFG['ground_h_m']) & (np.abs(v_fwd) <= _AB_CFG['ground_v_m_s']) & (inp[P.I_HEIGHT] <= _AB_CFG['ground_row_m'])
+    return r_fl, w_fl, f_fl, fl_grd
 
 
 def observe_np(mem, turn, spin, vel, h, lift_in, sp0, sp1, pctrl, dt):

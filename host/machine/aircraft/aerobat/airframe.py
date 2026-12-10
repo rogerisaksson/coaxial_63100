@@ -35,6 +35,8 @@ STRUT_Z, HALF_M = (_RB['strut_aft'], _RB['strut_fore']), 0.5 * WING_SPAN
 STAB_SPAN = math.sqrt(STAB_AREA * WING_SPAN / WING_CHORD)
 #: What touches the runway: the drawn Extra's tail, wing tips and boxes (`form.extents`).
 FORM = form.extents(HALF_M / form.HALF)
+#: Distance from centre of mass to the vertical fin's trailing edge along body `-y`, m.
+TAIL_PIN_M = abs(FORM['fin'][0][1]) + FORM['fin'][1][1]
 GEAR_TAIL_Z, GEAR_MAIN_Z = ((z * math.cos(PITCH_REST) + SKID_M) / math.sin(PITCH_REST) for z in STRUT_Z)
 IDLE_RAD_S, GOV_RAD_S, VECT_GOV_RAD_S = _GOV['idle_speed'], _GOV['main_speed'], _GOV['tail_speed']
 STUNT_BOOST, STUNT_YAW_RAD_S, VECT_RATIO = (
