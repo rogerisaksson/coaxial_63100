@@ -3,6 +3,7 @@
 Uses `machine.libm` for every transcendental so traced C and Python match bit for bit on every host.
 """
 import math
+from typing import Any
 
 from machine import libm
 from machine.aircraft import aerokin, grounds, pull, quad
@@ -223,18 +224,28 @@ def free_align_rate_np(c0, s0, home_r, speed_r, slide_r, turn_deg, roll_r, flip_
 
 
 def lean_np(spot, prev_sp, c, s, speed_r, slide_r, x_r, z_r, home_r, surge_r, sway_r, rail_r, at, vel, dt, most,
-            free_share=1.0):
+            free_share: Any = 1.0, hold_share: Any = 1.0):
     """Branchless horizontal guidance matching `aerokin.lean`: `(along[2], spot[2], speed[2])`."""
     import numpy as np
     way0, way1 = speed_r * s + slide_r * c, speed_r * c - slide_r * s
+    path = np.minimum(1.0, libm.hypot(way0, way1) / max(aerokin.HOME_M_S, 1e-6))
+    hold = home_r * (1.0 - path) * hold_share
     off0, off1 = spot[0] - x_r, spot[1] - z_r
     on = rail_r * (off0 * way0 + off1 * way1) / ((way0 * way0 + way1 * way1) + 0.01)
     off0, off1 = off0 - on * way0, off1 - on * way1
-    home = -home_r * np.minimum(aerokin.HOME_K, aerokin.HOME_M_S / np.maximum(libm.hypot(off0, off1), 1e-9))
+    dist = libm.hypot(off0, off1)
+    brake = aerokin.HOME_BRAKE_SHARE * np.maximum(most, 0.0)
+    near = brake / (aerokin.LQR_HOME_K * aerokin.LQR_HOME_K)
+    far = np.where(dist > near, 1.0, 0.0)
+    v_br = (1.0 - far) * aerokin.LQR_HOME_K * dist + far * np.sqrt(
+        np.maximum(0.0, 2.0 * brake * np.maximum(dist - 0.5 * near, 0.0)))
+    v_home = hold * v_br + (1.0 - hold) * np.minimum(aerokin.HOME_K * dist, aerokin.HOME_M_S)
+    home = -home_r * v_home / np.maximum(dist, 1e-9)
     sc0, sc1 = way0 + home * off0, way1 + home * off1
     free = (1.0 - home_r) * free_share
+    slew = free + hold
     dv0, dv1 = sc0 - prev_sp[0], sc1 - prev_sp[1]
-    cap = 1.0 - free * (1.0 - np.minimum(1.0, most * dt / np.maximum(libm.hypot(dv0, dv1), 1e-9)))
+    cap = 1.0 - slew * (1.0 - np.minimum(1.0, most * dt / np.maximum(libm.hypot(dv0, dv1), 1e-9)))
     sp0, sp1 = prev_sp[0] + dv0 * cap, prev_sp[1] + dv1 * cap
     own0, own1 = surge_r * s + sway_r * c, surge_r * c - sway_r * s
     st0, st1 = spot[0] + sp0 * dt, spot[1] + sp1 * dt
@@ -243,9 +254,10 @@ def lean_np(spot, prev_sp, c, s, speed_r, slide_r, x_r, z_r, home_r, surge_r, sw
     bleed = free * np.minimum(1.0, aerokin.FREE_AW_K * (verr + 0.5 * vmag) * dt)
     spot_n = np.stack([st0 + bleed * (at[0] - st0), st1 + bleed * (at[2] - st1)])
     dt_s = np.where(np.abs(dt) > 1e-12, dt, 1e-12)
-    kd = aerokin.SPOT_KD * (1.0 + free * aerokin.FREE_KD_BOOST)
-    o0 = (sp0 - prev_sp[0]) / dt_s + own0 + kd * (sp0 - vel[0]) + aerokin.SPOT_KP * (spot_n[0] - at[0])
-    o1 = (sp1 - prev_sp[1]) / dt_s + own1 + kd * (sp1 - vel[2]) + aerokin.SPOT_KP * (spot_n[1] - at[2])
+    kp = aerokin.SPOT_KP + hold * (aerokin.LQR_KP - aerokin.SPOT_KP)
+    kd = (aerokin.SPOT_KD + hold * (aerokin.LQR_KD - aerokin.SPOT_KD)) * (1.0 + free * aerokin.FREE_KD_BOOST)
+    o0 = (sp0 - prev_sp[0]) / dt_s + own0 + kd * (sp0 - vel[0]) + kp * (spot_n[0] - at[0])
+    o1 = (sp1 - prev_sp[1]) / dt_s + own1 + kd * (sp1 - vel[2]) + kp * (spot_n[1] - at[2])
     scale = np.minimum(1.0, most / np.maximum(libm.hypot(o0, o1), 1e-9))
     return np.stack([o0 * scale, o1 * scale]), spot_n, np.stack([sp0, sp1])
 

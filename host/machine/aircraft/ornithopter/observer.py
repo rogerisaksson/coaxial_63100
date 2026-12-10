@@ -1,12 +1,15 @@
 """The ornithopter's observer: its velocity, the push on it and the wind, its spin and the turn on it."""
 import math
 
+from machine import libm
 from machine.aircraft import quad
 from machine.aircraft.helicopter.kit import SO3, _observe_wind_spin, observer_params
 from machine.aircraft.ornithopter import airframe as _orni_af
-from machine.aircraft.ornithopter.airframe import (FOOT_M, GRAVITY, INERTIA, K_PITCH, K_ROLL, K_THRUST, K_YAW,
-                                                   MASS_KG, RHO, SHOULDER_Y, SKID_M, WING_SPAN, WO_PULL, WO_TURN,
-                                                   _flap_edge, _inflow_v0, _wing_cda, _wing_drag)
+from machine.aircraft.ornithopter.airframe import (AFT_Z, BEAT_PULSE, FOOT_M, FORE_Z, GEAR_RATIO, GRAVITY, INERTIA,
+                                                   K_PITCH, K_ROLL, K_THRUST, K_YAW, MASS_KG, RHO, SHOULDER_Y, SKID_M,
+                                                   WING_SPAN, WO_PULL, WO_TURN, _flap_edge, _inflow_v0, _wing_cda,
+                                                   _wing_drag)
+from machine.aircraft.quad import STEP_S
 
 _ORN_OBS = observer_params(_orni_af)
 
@@ -49,8 +52,12 @@ def observe(core, state, dt):
         core.vel_hat[a] += dt * (acc + 2.0 * WO_PULL * off)
         core.push_hat[a] += dt * WO_PULL * WO_PULL * off
     gamma = K_THRUST * w_sq * edge * gnd / (MASS_KG * v0) if w_eq > 1.0 and abs(s_raw) < 1.0 else 0.0
+    beat = max(1.0, w_eq / GEAR_RATIO)
+    w_rock = (0.5 * lift * BEAT_PULSE * (FORE_Z - AFT_Z)
+              * libm.sin(2.0 * float(state.get('phase', 0.0)) + beat * STEP_S) / (2.0 * beat * INERTIA[0]))
+    spin_eff = (spin[0] - w_rock, spin[1], spin[2])
     q_w = _wing_drag(stroke, pitch_t, roll_d, w_eq)
-    tau = (K_PITCH * w_sq * pitch_t - (INERTIA[2] - INERTIA[1]) * spin[1] * spin[2],
-           K_YAW * w_a * w_a * yaw_t - q_w - (INERTIA[0] - INERTIA[2]) * spin[2] * spin[0],
-           K_ROLL * w_sq * roll_d - (INERTIA[1] - INERTIA[0]) * spin[0] * spin[1])
-    _observe_wind_spin(core, u, fast, alpha, gamma, up, spin, tau, INERTIA, dt, obs_p=_ORN_OBS)
+    tau = (K_PITCH * w_sq * pitch_t - (INERTIA[2] - INERTIA[1]) * spin_eff[1] * spin_eff[2],
+           K_YAW * w_a * w_a * yaw_t - q_w - (INERTIA[0] - INERTIA[2]) * spin_eff[2] * spin_eff[0],
+           K_ROLL * w_sq * roll_d - (INERTIA[1] - INERTIA[0]) * spin_eff[0] * spin_eff[1])
+    _observe_wind_spin(core, u, fast, alpha, gamma, up, spin_eff, tau, INERTIA, dt, obs_p=_ORN_OBS)

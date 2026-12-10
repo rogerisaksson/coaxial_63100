@@ -39,9 +39,11 @@ YAW_D, NOSE_K = _IMP['damping']['attitude_yaw'], _AK['nose_k']
 #: lead the spool and the pass take ends; a pace come to and stopped from in PACE_S.
 KD, PACE_S = _VERT['settle_kd'], _AK['pace_s']
 
-#: Along the floor: the spot's loop, 1/s^2 and 1/s; its spot goes to its place at HOME_K, 1/s,
-#: HOME_M_S at the most.
+#: Along the floor: path-following loop and CARE-solved hover/hold LQR loop (`lqr_kp`, `lqr_kd`,
+#: `lqr_home_k`) with square-root braking deceleration share `HOME_BRAKE_SHARE`.
 SPOT_KP, SPOT_KD, HOME_K, HOME_M_S = _HORIZ['spot_kp'], _HORIZ['spot_kd'], _AK['home_k'], _HORIZ['orbit_speed']
+LQR_KP, LQR_KD, LQR_HOME_K, HOME_BRAKE_SHARE, HOLD_PACE_MAX = (
+    _AK['lqr_kp'], _AK['lqr_kd'], _AK['lqr_home_k'], _AK['home_brake_share'], _AK['hold_pace_max'])
 
 #: What the frame is sped up on at the least, of its weight, whatever pull it is given; and
 #: what of its rotors' top a card is planned on: the rest the tilt's and the observers'.
@@ -80,6 +82,7 @@ FREE_ALIGN_KP, FREE_ALIGN_DT_CAP, FREE_ALIGN_V_MIN = (
 _UNITS = {'TILT_K': (0, -2), 'TILT_D': (0, -1), 'TURN_K': (0, -2), 'TURN_D': (0, -1),
           'YAW_D': (0, -1), 'NOSE_K': (0, -1), 'KD': (0, -1), 'PACE_S': (0, 1),
           'SPOT_KP': (0, -2), 'SPOT_KD': (0, -1), 'HOME_K': (0, -1), 'HOME_M_S': (1, -1),
+          'LQR_KP': (0, -2), 'LQR_KD': (0, -1), 'LQR_HOME_K': (0, -1), 'HOLD_PACE_MAX': (1, -1),
           'HELD_M': (1, 0), 'HELD_SPOT_M': (1, 0), 'HELD_M_S': (1, -1),
           'FORCE_W': (0, -1), 'FORCE_A': (0, -2), 'FORCE_K': (0, -1)}
 _BUILT = {}
@@ -174,15 +177,25 @@ def lean(law, row, at, vel, dt, most, free_share=1.0):
     In free-velocity mode (`home = 0`), slews velocity within `most` and relaxes spot windup."""
     c, s = law['heading']
     way = (row['speed'] * s + row['slide'] * c, row['speed'] * c - row['slide'] * s)
+    path = min(1.0, libm.hypot(way[0], way[1]) / max(HOME_M_S, 1e-6))
+    hold = (row['home'] * (1.0 - path) * float(row.get('pace', 0.0) < HOLD_PACE_MAX)
+            * float(row.get('flip', 0.0) == 0.0) * float(row.get('roll', 0.0) == 0.0))
     off = (law['spot'][0] - row['x'], law['spot'][1] - row['z'])
     on = row.get('rail', 0.0) * (off[0] * way[0] + off[1] * way[1]) / (way[0] ** 2 + way[1] ** 2 + 0.01)
     off = (off[0] - on * way[0], off[1] - on * way[1])
-    home = -row['home'] * min(HOME_K, HOME_M_S / max(math.hypot(off[0], off[1]), 1e-9))
+    dist = math.hypot(off[0], off[1])
+    brake = HOME_BRAKE_SHARE * max(most, 0.0)
+    near = brake / (LQR_HOME_K * LQR_HOME_K)
+    far = float(dist > near)
+    v_br = (1.0 - far) * LQR_HOME_K * dist + far * math.sqrt(max(0.0, 2.0 * brake * max(dist - 0.5 * near, 0.0)))
+    v_home = hold * v_br + (1.0 - hold) * min(HOME_K * dist, HOME_M_S)
+    home = -row['home'] * v_home / max(dist, 1e-9)
     sp_cmd = (way[0] + home * off[0], way[1] + home * off[1])
     prev = law['speed']
     free = (1.0 - row['home']) * free_share
+    slew = free + hold
     dv0, dv1 = sp_cmd[0] - prev[0], sp_cmd[1] - prev[1]
-    cap = 1.0 - free * (1.0 - min(1.0, most * dt / max(math.hypot(dv0, dv1), 1e-9)))
+    cap = 1.0 - slew * (1.0 - min(1.0, most * dt / max(math.hypot(dv0, dv1), 1e-9)))
     speed = (prev[0] + dv0 * cap, prev[1] + dv1 * cap)
     own = (row['surge'] * s + row['sway'] * c, row['surge'] * c - row['sway'] * s)
     spot = [p + u * dt for p, u in zip(law['spot'], speed)]
@@ -190,9 +203,10 @@ def lean(law, row, at, vel, dt, most, free_share=1.0):
     vmag = math.hypot(speed[0], speed[1])
     bleed = free * min(1.0, FREE_AW_K * (verr + 0.5 * vmag) * dt)
     law['spot'] = [spot[0] + bleed * (float(at[0]) - spot[0]), spot[1] + bleed * (float(at[2]) - spot[1])]
-    kd = SPOT_KD * (1.0 + free * FREE_KD_BOOST)
+    kp = SPOT_KP + hold * (LQR_KP - SPOT_KP)
+    kd = (SPOT_KD + hold * (LQR_KD - SPOT_KD)) * (1.0 + free * FREE_KD_BOOST)
     out = [(speed[k] - prev[k]) / dt + own[k] + kd * (speed[k] - float(vel[axis]))
-           + SPOT_KP * (law['spot'][k] - float(at[axis])) for k, axis in enumerate((0, 2))]
+           + kp * (law['spot'][k] - float(at[axis])) for k, axis in enumerate((0, 2))]
     law['speed'] = speed
     scale = min(1.0, most / max(math.hypot(out[0], out[1]), 1e-9))
     return out[0] * scale, out[1] * scale

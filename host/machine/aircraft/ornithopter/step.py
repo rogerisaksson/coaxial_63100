@@ -43,7 +43,7 @@ def _drag_np(stroke, pitch_t, roll_d, w_eq):
         pitch_t * pitch_t + roll_d * roll_d))) * (K_DRAG * w_eq * w_eq)
 
 
-def _observe_np(mem, turn, spin, vel, h, sp0, sp1, pctrl, dt):
+def _observe_np(mem, turn, spin, vel, h, phase_in, sp0, sp1, pctrl, dt):
     import numpy as np
     obs_on = (h > SO3['obs_h_m']) & (mem[P.M_BEGUN] > 0.5)
     dp, dt_w = np.maximum(0.0, 1.0 - WO_PULL * dt), np.maximum(0.0, 1.0 - WO_TURN * dt)
@@ -66,13 +66,17 @@ def _observe_np(mem, turn, spin, vel, h, sp0, sp1, pctrl, dt):
     vel_a = mem[P.M_VEL:P.M_VEL + 3] + dt * (acc0 + 2.0 * WO_PULL * off)
     push_a0 = mem[P.M_PUSH:P.M_PUSH + 3] + (dt * WO_PULL * WO_PULL) * off
     gamma0 = np.where((w_eq > 1.0) & (np.abs(s_raw) < 1.0), K_THRUST * w_sq * edge0 * gnd0 / (MASS_KG * v0), 0.0)
+    beat0 = np.maximum(1.0, w_eq / GEAR_RATIO)
+    w_rock0 = (0.5 * lift0 * BEAT_PULSE * (FORE_Z - AFT_Z)) * libm.sin(
+        2.0 * phase_in + beat0 * STEP_S) / (2.0 * beat0 * INERTIA[0])
+    spin_o = np.stack([spin[0] - w_rock0, spin[1], spin[2]])
     q_w0 = _drag_np(stroke0, pitch_t0, roll_d0, w_eq)
-    tau0 = np.stack([K_PITCH * w_sq * pitch_t0 - (INERTIA[2] - INERTIA[1]) * spin[1] * spin[2],
-                     K_YAW * w_a * w_a * yaw_t0 - q_w0 - (INERTIA[0] - INERTIA[2]) * spin[2] * spin[0],
-                     K_ROLL * w_sq * roll_d0 - (INERTIA[1] - INERTIA[0]) * spin[0] * spin[1]])
+    tau0 = np.stack([K_PITCH * w_sq * pitch_t0 - (INERTIA[2] - INERTIA[1]) * spin_o[1] * spin_o[2],
+                     K_YAW * w_a * w_a * yaw_t0 - q_w0 - (INERTIA[0] - INERTIA[2]) * spin_o[2] * spin_o[0],
+                     K_ROLL * w_sq * roll_d0 - (INERTIA[1] - INERTIA[0]) * spin_o[0] * spin_o[1]])
     wind_a, push_a, spin_a, turn_a = observe_wind_spin_np(
         mem[P.M_WIND:P.M_WIND + 3], push_a0, mem[P.M_SPIN:P.M_SPIN + 3], mem[P.M_TURN:P.M_TURN + 3],
-        u0, fast0, alpha0, gamma0, up, spin, tau0, np.array(INERTIA, dtype=float), dt,
+        u0, fast0, alpha0, gamma0, up, spin_o, tau0, np.array(INERTIA, dtype=float), dt,
         0.0, np.zeros(3), np.zeros((3, 3)), _ORNI_OBS_P)
     return (np.where(obs_on, vel_a, vel), np.where(obs_on, push_a, mem[P.M_PUSH:P.M_PUSH + 3] * dp),
             np.where(obs_on, wind_a, mem[P.M_WIND:P.M_WIND + 3] * dp), np.where(obs_on, spin_a, spin),
@@ -88,7 +92,7 @@ def step_arrays(mem, inp, out):
     sp0, sp1, pctrl = inp[P.I_SP], inp[P.I_SP + 1], inp[P.I_PCTRL:P.I_PCTRL + 4]
     dt, pull_max = inp[P.I_DT], inp[P.I_PULL]
     vel_hat, push_hat, wind, spin_hat, turn_hat = _observe_np(
-        mem, turn, spin, vel, h, sp0, sp1, pctrl, dt)
+        mem, turn, spin, vel, h, phase_in, sp0, sp1, pctrl, dt)
     u = vel - wind
     prev_stroke = pctrl[0]
     w_f_prev, w_a_prev = np.where(sp0 > 1.0, sp0, mem[P.M_CTRL]), np.where(sp1 > 1.0, sp1, mem[P.M_CTRL + 1])
@@ -117,10 +121,12 @@ def step_arrays(mem, inp, out):
     up_p, doing_p = climb_np(inp[P.I_HEIGHT], inp[P.I_PACE], inp[P.I_CLIMB], inp[P.I_PUSH], h, v,
                              reach - GRAVITY, sp_t0, 0.0, dt, aerokin.KD)
     beside = np.sqrt(np.maximum(reach * reach - GRAVITY * GRAVITY, 0.0))
+    hold_sh = (np.where(inp[P.I_PACE] < aerokin.HOLD_PACE_MAX, 1.0, 0.0)
+               * np.where(inp[P.I_FLIP] == 0.0, 1.0, 0.0) * np.where(inp[P.I_ROLL] == 0.0, 1.0, 0.0))
     al_p, spot_p, speed_p = lean_np(
         mem[P.M_SPOT:P.M_SPOT + 2], sp_rot, cp, sp_h, inp[P.I_SPEED], inp[P.I_SLIDE],
         inp[P.I_X], inp[P.I_Z], inp[P.I_HOME], inp[P.I_SURGE], inp[P.I_SWAY], inp[P.I_RAIL],
-        at, vel, dt, np.minimum(inp[P.I_LEAN], beside))
+        at, vel, dt, np.minimum(inp[P.I_LEAN], beside), 1.0, hold_sh)
     keep_prev = (mem[P.M_HAS_R] > 0.5) & (mem[P.M_HAS_AL] > 0.5)
     al_h, al_cur_h, up_cur_h, up_h, wg_cur_h, pdt_h = step_hold_np(
         mem[P.M_HAS_AL], mem[P.M_AL_CUR:P.M_AL_CUR + 2], mem[P.M_AL_TO:P.M_AL_TO + 2], mem[P.M_UP_CUR],

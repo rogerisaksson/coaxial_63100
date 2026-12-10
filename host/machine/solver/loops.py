@@ -7,6 +7,8 @@
     loop = loops.stiffest(inertia, zeta, needs, ceilings)     # ... at its least ceiling
     loop = loops.rate(inertia, needs, ceilings)               # first-order rate loop (kp = 0) at its ceiling
     kr = loops.bessel_rate(damping)                           # Bessel PI rate integral stiffness d^2 / 3
+    kp, kd = loops.lqr(q_pos, q_vel, r)                       # exact CARE LQR gains for x'' = u
+    zeta = loops.lqr_zeta(vel_weight)                         # closed-loop LQR damping ratio
     wo = loops.observer(w, factor, ceiling_rad_s)             # observer bandwidth serving w, under ceiling
 
 A drive holds an inertia J - a joint's, a craft's about an axis - by a stiffness kp and a damping kd:
@@ -177,6 +179,19 @@ def bessel_rate(damping):
     """The integral rate stiffness `d^2 / 3` of a second-order Bessel maximally-flat PI rate loop
     `(d s + kr) / (J s^2)` with rate damping `d`: damping ratio sqrt(3) / 2, zero step overshoot."""
     return damping * damping / 3.0
+
+
+def lqr(q_pos, q_vel, r=1.0):
+    """Continuous-time LQR gains `(kp, kd)` for unit-inertia double integrator `x'' = u`,
+    solving the algebraic Riccati equation for cost integral `(q_pos x^2 + q_vel v^2 + r u^2) dt`."""
+    kp = math.sqrt(q_pos / r)
+    kd = math.sqrt(q_vel / r + 2.0 * kp)
+    return kp, kd
+
+
+def lqr_zeta(vel_weight):
+    """Closed-loop damping ratio of `lqr(w^4, vel_weight * w^2, 1.0)`: `sqrt(vel_weight + 2) / 2`."""
+    return 0.5 * math.sqrt(vel_weight + 2.0)
 
 
 def observer(loop_rad_s, factor, ceiling_rad_s=math.inf):

@@ -185,7 +185,7 @@ def swing():
     """How long a pull takes from one side to the other at the fastest, s: half a turn of the
     tilt's own loop, where its step stands at the far side. Searched, 0.36 s; at 0.18 every
     flight whole, at 0.15 a gate's frame 0.17 m past its margin."""
-    return math.pi / math.sqrt(aerokin.TILT_K - 0.25 * aerokin.TILT_D ** 2)
+    return math.pi / math.sqrt(max(0.5 * aerokin.TILT_K, aerokin.TILT_K - 0.25 * aerokin.TILT_D ** 2))
 
 
 _on, nearest = _cl._on, _cl.nearest

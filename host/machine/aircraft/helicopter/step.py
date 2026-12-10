@@ -97,10 +97,12 @@ def step_arrays(mem, inp, out):
     up_p, doing_p = climb_np(inp[P.I_HEIGHT], inp[P.I_PACE], inp[P.I_CLIMB], inp[P.I_PUSH], h, v,
                              reach - GRAVITY, sp_t0, 0.0, dt, aerokin.KD)
     beside = np.sqrt(np.maximum(reach * reach - GRAVITY * GRAVITY, 0.0))
+    hold_sh = (np.where(inp[P.I_PACE] < aerokin.HOLD_PACE_MAX, 1.0, 0.0)
+               * np.where(inp[P.I_FLIP] == 0.0, 1.0, 0.0) * np.where(inp[P.I_ROLL] == 0.0, 1.0, 0.0))
     al_p, spot_p, speed_p = lean_np(
         mem[P.M_SPOT:P.M_SPOT + 2], sp_rot, cp, sp_h, inp[P.I_SPEED], inp[P.I_SLIDE],
         inp[P.I_X], inp[P.I_Z], inp[P.I_HOME], inp[P.I_SURGE], inp[P.I_SWAY], inp[P.I_RAIL],
-        at, vel, dt, np.minimum(inp[P.I_LEAN], beside))
+        at, vel, dt, np.minimum(inp[P.I_LEAN], beside), 1.0, hold_sh)
     keep_prev = (mem[P.M_HAS_R] > 0.5) & (mem[P.M_HAS_AL] > 0.5)
     al_h, al_cur_h, up_cur_h, up_h, wg_cur_h, pdt_h = step_hold_np(
         mem[P.M_HAS_AL], mem[P.M_AL_CUR:P.M_AL_CUR + 2], mem[P.M_AL_TO:P.M_AL_TO + 2], mem[P.M_UP_CUR],

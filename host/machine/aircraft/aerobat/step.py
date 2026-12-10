@@ -87,10 +87,12 @@ def _plan_np(mem, inp, vel, at, h, v, wind, gust_val, wingborne, airborne, reach
     d_wa = (wx - pw_x) * sp_h + (wz - pw_z) * cp
     sp_adj = np.stack([sp_rot0 + d_wa * sp_h, sp_rot1 + d_wa * cp])
     most = np.minimum(inp[P.I_LEAN], np.maximum(beside, across))
+    hold_sh = (np.where(inp[P.I_PACE] < aerokin.HOLD_PACE_MAX, 1.0, 0.0)
+               * np.where(inp[P.I_FLIP] == 0.0, 1.0, 0.0) * np.where(inp[P.I_ROLL] == 0.0, 1.0, 0.0))
     ax_az, spot_l, speed_p = lean_np(
         mem[P.M_SPOT:P.M_SPOT + 2], sp_adj, cp, sp_h,
         inp[P.I_SPEED] + wx * sp_h + wz * cp, inp[P.I_SLIDE],
-        inp[P.I_X], inp[P.I_Z], inp[P.I_HOME], inp[P.I_SURGE], inp[P.I_SWAY], inp[P.I_RAIL], at, vel, dt, most, 1.0 - on)
+        inp[P.I_X], inp[P.I_Z], inp[P.I_HOME], inp[P.I_SURGE], inp[P.I_SWAY], inp[P.I_RAIL], at, vel, dt, most, 1.0 - on, hold_sh)
     ahead = np.clip(ax_az[0] * sp_h + ax_az[1] * cp, -np.minimum(most, beside), np.minimum(most, beside))
     side = np.clip(ax_az[0] * cp - ax_az[1] * sp_h, -np.minimum(most, across), np.minimum(most, across))
     al_p = np.stack([ahead * sp_h + side * cp, ahead * cp - side * sp_h])

@@ -255,7 +255,7 @@ def _runtime_configs(env, crafts, mat, lib, inv, ar, aero_blk, pull_cfg, quad_im
         'aerokin': {'nose_k': nose_k, 'pace_s': _d.AEROKIN_PACE_S, 'home_k': round(orb_v / float(ar['orbit_r_m']), 2),
                     'headroom': round(2.0 * vf - 1.0, 2), 'max_tilt_rad': math.pi / 3.0, 'keep': _d.AEROKIN_KEEP,
                     'force_w': float(round(_d.AEROKIN_FORCE_W_X * force_k)), 'force_a': force_a, 'force_k': force_k,
-                    'force_share': FORCE_SHARE, **_d.QUAD_CORE},
+                    'force_share': FORCE_SHARE, **solved.horizontal_lqr(kp_q, ctl), **_d.QUAD_CORE},
         'wingborne': {'alpha_rad': math.radians(ar['alpha_run_deg']), 'tail_up': _d.WING_TAIL_UP,
                       'climb_rad': math.radians(ar['climb_deg']),
                       'airborne_m': round(ar['ae_hover_m'] - 0.5 * float(ar['floor_m']), 2), 'run_g': _d.WING_RUN_G,

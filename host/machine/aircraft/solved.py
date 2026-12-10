@@ -12,7 +12,7 @@ stiffness meeting its card's turn and course cascade needs (`loops.design`) on 3
 """
 import math
 
-from machine.aircraft import polars
+from machine.aircraft import design, polars
 from machine.solver import loops
 
 #: A loop's dead time in its law's steps: one of transport and half a one of hold.
@@ -78,7 +78,7 @@ def drive(aero, dynamics, pull_cfg, ref_radius):
 def solve(aero, dynamics, kinematics, targets, pull_cfg, ref_radius, stunts=None):
     """`{axis: (Loop, needs, ceilings)}` for `pitch`, `roll` and `yaw` on unit inertia."""
     body, gov = dynamics['rigid_body'], dynamics['governor']
-    zeta = float(targets['damping_ratio'])
+    zeta = max(float(targets['damping_ratio']), loops.lqr_zeta(design.ATT_LQR_VEL_W))
     mf, cf, ff = float(targets['motion_factor']), float(targets['cascade_factor']), float(targets['fall_factor'])
     delay_rad = math.radians(float(targets['delay_phase_deg']))
     excursion = math.radians(float(targets['excursion_deg']))
@@ -137,3 +137,11 @@ def impedance(aero, dynamics, kinematics, targets, pull_cfg, ref_radius, stunts=
         'damping': {'attitude_pitch': kd_p, 'attitude_roll': kd_r, 'attitude_yaw': kd_y,
                     'pitch_rate': dr, 'roll_rate': dr},
     }
+
+
+def horizontal_lqr(kp_tilt, targets):
+    """CARE-solved outer horizontal LQR gains cascaded beneath tilt stiffness `kp_tilt`."""
+    w_pos = math.sqrt(kp_tilt) / (design.HORIZ_LQR_CASCADE_X * float(targets['cascade_factor']))
+    w2 = w_pos * w_pos
+    kp, kd = loops.lqr(w2 * w2, design.HORIZ_LQR_VEL_W * w2)
+    return {'lqr_kp': round(kp, 2), 'lqr_kd': round(kd, 2), 'lqr_home_k': round(design.HORIZ_LQR_HOME_X * w_pos, 2)}

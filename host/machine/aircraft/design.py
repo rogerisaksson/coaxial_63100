@@ -113,6 +113,10 @@ AEROKIN_FORCE_A_SHARE = 2.0 / 3.0
 AEROKIN_FORCE_W_X = 0.8
 AEROKIN_PACE_S = 1.0
 AEROKIN_KEEP = 0.2
+ATT_LQR_VEL_W = 0.32
+HORIZ_LQR_CASCADE_X = 1.85
+HORIZ_LQR_VEL_W = 3.0
+HORIZ_LQR_HOME_X = 1.25
 MPC_POINTS = 2
 MPC_TOUCH_G = 2.5
 MPC_BRYSON_HALF = 0.5
@@ -143,6 +147,7 @@ AERO_TAILWHEEL_X_SHARE = 0.45
 QUAD_CORE = {
     'weigh_lift': 3.0, 'weigh_heading': 1.0,
     'wo_turn_spin_share': 0.25, 'wo_turn_step_x': 2.5,
+    'home_brake_share': 0.50, 'hold_pace_max': 50.0,
     'free_aw_k': 15.0, 'free_kd_boost': 0.5, 'free_aff_scale': 0.5,
     'free_align_kp': 40.0, 'free_align_dt_cap': 0.9, 'free_align_v_min': 2.0,
 }
@@ -191,7 +196,7 @@ AERO_LAW = {
     'smooth_pace_cap': 2.0,
     'final_pace': 3.5, 'final_speed': 10.5, 'final_slow_share': 0.05,
     'final_track_wn': 1.8, 'flare_lead_s': 0.40, 'flare_near_h': 1.2,
-    'dive_vh_share': 0.35, 'knife_kd_share': 0.65, 'wing_kd_scale': 1.25, 'wing_neg_g': 0.5,
+    'dive_vh_share': 0.35, 'knife_kd_share': 1.00, 'wing_kd_scale': 1.25, 'wing_neg_g': 0.5,
 }
 SO3_LAW = {
     'wind_reg_share': 0.1, 'turn_leak': 2.5, 'turn_cap': 12.0,
