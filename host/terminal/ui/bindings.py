@@ -61,7 +61,7 @@ def _column(_state, _key, now):
     from terminal.ui import crt_fx
     UX['column'] = not UX['column']
     UX['flash'] = ('TAB', now)
-    crt_fx.trigger_sync(now)
+    crt_fx.trigger_sync(now, burn=False)
 
 
 def _helped(_state, _key, _now):

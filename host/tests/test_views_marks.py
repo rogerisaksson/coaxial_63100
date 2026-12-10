@@ -310,14 +310,16 @@ def test_retro_gimmicks_burnin_interlace_post_and_fast_hud(report):
         free = bytearray(b'\x01' * (stride * (h + 2)))
         placed = crt_fx.apply_burn_in(dst, 50.06, lambda _r, _c: True, free, stride, 'nostromo')
         expired = crt_fx.apply_burn_in(dst, 50.0 + crt_fx.BURN_IN_S + 0.05, lambda _r, _c: True, free, stride, 'nostromo')
+        crt_fx.trigger_sync(now=60.0, burn=False)
+        no_tab_burn = crt_fx.apply_burn_in(dst, 60.04, lambda _r, _c: True, free, stride, 'nostromo')
         base = Style(color=Color.from_rgb(160, 160, 160))
         sp_e, sp_o = phosphor.grade_style(base, 0, 'spinner', False), phosphor.grade_style(base, 0, 'spinner', True)
         no_e, no_o = phosphor.grade_style(base, 0, 'nostromo', False), phosphor.grade_style(base, 0, 'nostromo', True)
-        report.check('burn-in ghost fades contours cleanly and CRT interlace dims odd rows',
-                     placed > 0 and expired == 0 and all(len(r.text) == w for r in dst)
+        report.check('burn-in ghost fades cleanly, Tab skips burn-in, and CRT interlace dims odd rows',
+                     placed > 0 and expired == 0 and no_tab_burn == 0 and all(len(r.text) == w for r in dst)
                      and sp_e is base and sp_o.color.triplet.red < base.color.triplet.red
                      and no_o.color.triplet.green < no_e.color.triplet.green,
-                     (placed, expired, sp_o.color.triplet, no_o.color.triplet))
+                     (placed, expired, no_tab_burn, sp_o.color.triplet))
 
         bm = crt_fx.bus_meter(12.34)
         p_rows = [re.sub(r'\x1b\[[0-9;]*m', '', ln) for ln in tube._post_frame(tube.post_lines())(0.98, 96, 24)]

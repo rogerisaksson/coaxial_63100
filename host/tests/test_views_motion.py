@@ -214,11 +214,21 @@ def test_obstacle_course_roll_side_pitch_motion_blur(report):
             depth, _ = lr.raster(pos, nrm, uv, mat, idx, shapes.view(yaw_k, 18.0), fk,
                                  (k * 0.40, 2.0, 0.0), rch * 1.5, clock=5.0 + k * dt)
         zoom_dots = sum(int(d[0].sum()) for d in wb.render_mesh(w, h, lr, gpu_motion.mask_vacated(depth), chased=True))
-    ok = (got['quad_cruise'] == (0, 0) and got['aero_cruise'] == (0, 0) and zoom_dots == 0
+        # High-speed spectator rocket launch (20 m/s with tracking camera centered on craft) still emits 3D blur.
+        gpu_motion.reset_motion()
+        for k in range(3):
+            y_k = 4.0 + k * 0.66
+            pose_r = {'at': (0.0, y_k, 0.0), 'vel': (0.0, 20.0, 0.0), 'turn': shapes.turn_about('z', 0.0)}
+            pos, nrm, uv, mat, idx = quadcopter._posed(pose_r, r4, False)
+            depth, _ = lr.raster(pos, nrm, uv, mat, idx, shapes.view(30.0, -10.0 - k * 3.0), fine_q,
+                                 (0.0, y_k, 0.0), 4.0 * 1.5, clock=8.0 + k * dt)
+        rocket_out = wb.render_mesh(w, h, lr, gpu_motion.mask_vacated(depth), chased=False)
+        rocket_dots = sum(int(d[0].sum()) for d in rocket_out)
+    ok = (got['quad_cruise'] == (0, 0) and got['aero_cruise'] == (0, 0) and zoom_dots == 0 and rocket_dots > 0
           and all(got[k][0] > 0 and got[k][1] == 0
                   for k in ('quad_roll', 'quad_pitch', 'quad_side', 'aero_roll', 'aero_pitch', 'aero_side')))
-    report.check('obstacle-course fast roll, pitch, and side maneuvers blur cleanly while straight cruise and zoom stay sharp',
-                 ok, f'{got} zoom_dots={zoom_dots}')
+    report.check('obstacle-course maneuvers and high-speed launches blur cleanly while straight cruise stays sharp',
+                 ok, f'{got} zoom_dots={zoom_dots} rocket_dots={rocket_dots}')
 
 
 def test_crt_optics_degauss_halation_and_reactive_chrome(report):

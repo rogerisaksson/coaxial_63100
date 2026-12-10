@@ -10,7 +10,7 @@ BLUR_SLICES, MESH_SLICES = 16, 16
 #: Maximum cached static scenery vertex buffers held on the GPU.
 MAX_VB_CACHE = 16
 #: Camera-cut guards, streak clamps (dots), mesh shutter span, and valid frame-delta bounds.
-CUT_DIST_M, CUT_YAW_DEG, CUT_M_NORM, CUT_SCALE_FRAC = 3.5, 35.0, 0.42, 0.18
+CUT_DIST_M, CUT_YAW_DEG, CUT_M_NORM, CUT_SCALE_FRAC = 6.0, 35.0, 0.85, 0.30
 MAX_CRAFT_VEL_PX, MESH_SPAN_SCALE, MESH_MAX_DISP_PX = 14.0, 2.05, 11.5
 MIN_DT_S, MAX_DT_S = 0.004, 0.30
 
@@ -78,6 +78,25 @@ def _vp_pts(pts, m, c, cam):
     return np.stack([cam[0] + k * q[:, 0], cam[1] - k * cam[3] * q[:, 1], q[:, 2] * k * 0.72], axis=1)
 
 
+def _blend_mat(m_a, m_b, u: float, np):
+    """Orthonormalized linear blend from 3x3 view basis `m_a` toward `m_b` by `u` in `0..1`."""
+    if u <= 0.0:
+        return m_a
+    if u >= 1.0:
+        return m_b
+    a = np.asarray(m_a, float).reshape(3, 3)
+    b = np.asarray(m_b, float).reshape(3, 3)
+    mix = a + u * (b - a)
+    r2 = mix[2]
+    n2 = float(np.linalg.norm(r2))
+    r2 = b[2] if n2 < 1e-6 else (r2 / n2)
+    r0 = np.cross(mix[1], r2)
+    n0 = float(np.linalg.norm(r0))
+    r0 = b[0] if n0 < 1e-6 else (r0 / n0)
+    r1 = np.cross(r2, r0)
+    return np.vstack((r0, r1, r2)).ravel()
+
+
 def _mesh_spec(lit, w_px: int, h_px: int, object_only: bool = False, chased: bool = False):
     """Validate 2-to-3-frame GPU vertex history on `lit` and pack `UMesh` uniform + vertex bindings.
 
@@ -120,6 +139,31 @@ def _mesh_spec(lit, w_px: int, h_px: int, object_only: bool = False, chased: boo
                 m2, c2, cam2 = s2[6], s2[7], cam0
     cam_h = max(float(cam0[6]), 32.0)
     dt0_eff, dt1_eff = max(dt0, 0.012), max(dt1, 0.012)
+    # High-speed / high-G rocket-launch surge: smoothly blend prior camera pose toward `(m0, c0)` so
+    # fast spectator tracking (`full tilt`, `knife pass`) and WEP launches retain true 3D craft blur
+    # while calm flight, straight chase cruise (<= 15 m/s, 0 acc), and mouse orbit stay razor sharp.
+    if not object_only and len(smp0) and len(smp1) == len(smp0):
+        ctr0 = smp0.mean(axis=0)
+        ctr1 = smp1.mean(axis=0)
+        wv0 = (ctr0 - ctr1) / dt0_eff
+        w_spd = float(np.linalg.norm(wv0))
+        w_acc = 0.0
+        if has_p2 > 0.5 and len(smp2) == len(smp0):
+            wv1 = (ctr1 - smp2.mean(axis=0)) / dt1_eff
+            w_acc = float(np.linalg.norm((wv0 - wv1) / max(0.5 * (dt0_eff + dt1_eff), 0.012)))
+        if chased:
+            u_spd = max(0.0, min(1.0, (w_spd - 16.2) / 6.0)) ** 1.5
+            u_acc = (max(0.0, min(1.0, (w_acc - 12.0) / 24.0)) ** 1.35) if w_spd > 3.5 else 0.0
+        else:
+            u_spd = max(0.0, min(1.0, (w_spd - 7.0) / 11.0)) ** 1.5
+            u_acc = (max(0.0, min(1.0, (w_acc - 12.0) / 24.0)) ** 1.35) if w_spd > 3.0 else 0.0
+        surge = min(0.85, max(u_spd, 0.85 * u_acc))
+        if surge > 0.01:
+            c1 = c1 + surge * (c0 - c1)
+            m1 = _blend_mat(m1, m0, surge, np)
+            if has_p2 > 0.5:
+                c2 = c2 + surge * (c0 - c2)
+                m2 = _blend_mat(m2, m0, surge, np)
     vp0, vp1 = _vp_pts(smp0, m0, c0, cam0), _vp_pts(smp1, m1, c1, cam1)
     # Gently assist compact chase-camera craft spans without amplifying close-up stunt views.
     if not object_only and len(vp0) >= 2:

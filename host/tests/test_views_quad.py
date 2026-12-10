@@ -329,36 +329,35 @@ def test_s_undresses_the_crafts(report):
 
 
 def test_avionics_tapes_radar_scope_and_wind_wake(report):
-    """Course speed/alt tapes, G-load edge bar, Aliens circular gate radar (`M`), scope graticule/peak, and wind wake."""
+    """Course speed/alt tapes, G-load edge bar, Aliens gate radar (`M`), scope graticule/peak, and wind wake."""
     from coaxial.graphics import avionics
     from machine.aircraft import grounds
     from terminal.views.quad import keys, traces, wind
 
-    pose_fast = {'at': (2.0, 3.2, -4.0), 'vel': (9.0, 2.2, -6.0), 'acc': (16.0, 22.0, -8.0), 'a': 22.0,
-                 'turn': ((1.0, 0.0, 0.0), (0.0, 0.85, 0.0), (0.0, 0.0, 1.0))}
-    pose_calm = {'at': (0.0, 1.5, 0.0), 'vel': (0.0, 0.0, 0.0), 'acc': (0.0, 0.0, 0.0), 'a': 0.0,
-                 'turn': ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))}
-    t_on = avionics.speed_alt_tapes(pose_fast, 96, 30, gate=2)
-    t_off = avionics.speed_alt_tapes(pose_fast, 96, 30, gate=None)
+    I3, R90 = ((1, 0, 0), (0, 1, 0), (0, 0, 1)), ((0, -1, 0), (1, 0, 0), (0, 0, 1))
+    pf = {'at': (2.0, 3.2, -4.0), 'vel': (9.0, 2.2, -6.0), 'acc': (16.0, 22.0, -8.0), 'a': 22.0, 'turn': I3}
+    pc = {'at': (0.0, 1.5, 0.0), 'vel': (0.0, 0.0, 0.0), 'acc': (0.0, 0.0, 0.0), 'a': 0.0, 'turn': I3}
+    g_park = avionics._g_load({'h': 0.0, 'vel': (0, 0, 0), 'acc': (0, -5.3, 0)})
+    g_fall = avionics._g_load({'h': 12.0, 'vel': (0, -10, 0), 'acc': (0, -avionics.GRAVITY, 0), 'turn': R90})
+    g_roll = avionics._g_load({'h': 5.0, 'vel': (6, 0, 0), 'acc': (0, 0, 0), 'turn': R90})
+    t_on, t_off = avionics.speed_alt_tapes(pf, 96, 30, gate=2), avionics.speed_alt_tapes(pf, 96, 30, gate=None)
     t_txt = ''.join(chr(cp) for _p, (cp, _k) in sorted(t_on.items()))
-    g_hi = avionics.g_load_bar(pose_fast, 96, 30, clock=1.2)
-    g_lo = avionics.g_load_bar(pose_calm, 96, 30, clock=1.2)
-    r_on = avionics.gate_radar(pose_fast['at'], 25.0, 96, 30, gate=2, field=grounds, clock=1.2)
-    r_off = avionics.gate_radar(pose_fast['at'], 25.0, 96, 30, gate=None, field=grounds, clock=1.2)
+    g_hi, g_lo = avionics.g_load_bar(pf, 96, 30, clock=1.2), avionics.g_load_bar(pc, 96, 30, clock=1.2)
+    r_on = avionics.gate_radar(pf['at'], 25.0, 96, 30, gate=2, field=grounds, clock=1.2)
+    r_off = avionics.gate_radar(pf['at'], 25.0, 96, 30, gate=None, field=grounds, clock=1.2)
     r_txt = ''.join(chr(cp) for _p, (cp, _k) in sorted(r_on.items()))
     held = {'radar': True}
     typed(keys.PAD, 'mM', held)
-    toggled_back = held['radar']
+    back = held['radar']
     typed(keys.PAD, 'm', held)
-    report.check('speed/alt tapes, G-load bar, and circular gate radar appear on course/high-G and toggle on M',
+    report.check('tapes, physical G-load bar, and circular gate radar work and toggle on M',
                  'M/S' in t_txt and 'ALT' in t_txt and not t_off and bool(g_hi) and not g_lo
-                 and 'RADAR' in r_txt and 'G02' in r_txt and not r_off and toggled_back and not held['radar'],
-                 f't={bool(t_on)} g={(bool(g_hi), bool(g_lo))} r={bool(r_on)} m={(toggled_back, held["radar"])}')
+                 and abs(g_park - 1.0) < 1e-6 and abs(g_fall) < 1e-6 and abs(g_roll - 1.0) < 1e-6
+                 and 'RADAR' in r_txt and 'G02' in r_txt and not r_off and back and not held['radar'],
+                 (g_park, g_fall, g_roll, bool(t_on), bool(r_on)))
 
     pts = [(i * 1.0, 1.2 + 0.1 * i, 58.0, 1900.0 if i == 10 else 450.0, 46.0) for i in range(25)]
     h_lines = traces.heights(pts, 25.0, 36)
-    has_grat = any(traces.GRATICULE_INK in ln for ln in h_lines)
-    has_peak = any(traces.PEAK_INK in ln for ln in h_lines)
     wind._WAKE.clear()
     try:
         for wx, wz in ((4.0, 0.0), (2.5, 3.0), (0.0, 4.2)):
@@ -367,8 +366,9 @@ def test_avionics_tapes_radar_scope_and_wind_wake(report):
         has_wake = any(wind.WAKE_INK in ln for ln in w_lines)
     finally:
         wind._WAKE.clear()
-    report.check('oscilloscope traces emit Tektronix graticule + peak-hold and wind dial trails gust wake',
-                 has_grat and has_peak and has_wake, (has_grat, has_peak, has_wake))
+    report.check('oscilloscope traces emit graticule + peak-hold and wind dial trails gust wake',
+                 any(traces.GRATICULE_INK in ln for ln in h_lines) and any(traces.PEAK_INK in ln for ln in h_lines)
+                 and has_wake, has_wake)
 
 
 ROSTER = (test_the_page_words_its_boards, test_its_traces_are_drawn, test_its_wind_is_pointed,

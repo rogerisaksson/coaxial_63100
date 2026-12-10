@@ -12,7 +12,7 @@ TAPE_SCALE_INK, TAPE_VAL_INK = (46, 122, 132), (240, 198, 72)
 VSI_UP_INK, VSI_DN_INK = (72, 214, 218), (242, 132, 54)
 #: Peripheral G-load bar thresholds, geometry, and color ramp.
 GRAVITY = 9.80665
-G_SHOW_MIN, G_FULL = 1.35, 4.5
+G_SHOW_MIN, G_FULL = 1.35, 5.5
 G_ROWS = 5
 G_LOW_INK, G_MID_INK, G_HI_INK = (68, 186, 198), (242, 182, 56), (242, 74, 58)
 _COL_BITS = (0x00, 0xC0, 0xE4, 0xF6, 0xFF)
@@ -87,13 +87,16 @@ def speed_alt_tapes(pose, width, height, gate=None, taken=()):
 
 
 def _g_load(pose) -> float:
+    """True proper G-load (specific force `||a_world - g_world|| / g0`), clean 1.0 G when parked on skids."""
+    h = pose.get('h')
+    vel = pose.get('vel')
+    if (h is not None and float(h) <= 0.04 and vel is not None
+            and math.hypot(float(vel[0]), float(vel[1]), float(vel[2])) < 0.2):
+        return 1.0
     acc = pose.get('acc')
-    g_acc = (math.hypot(float(acc[0]), float(acc[1]) + GRAVITY, float(acc[2])) / GRAVITY
-             if acc is not None else 1.0)
-    g_v = abs(float(pose.get('a', 0.0))) / GRAVITY + 1.0
-    turn = pose.get('turn')
-    g_bank = (1.0 / max(0.28, abs(float(turn[1][1])))) if turn is not None else 1.0
-    return max(g_acc, g_v, g_bank)
+    if acc is not None:
+        return math.hypot(float(acc[0]), float(acc[1]) + GRAVITY, float(acc[2])) / GRAVITY
+    return abs(float(pose.get('a', 0.0)) + GRAVITY) / GRAVITY
 
 
 def g_load_bar(pose, width, height, clock=0.0, taken=()):
@@ -111,7 +114,7 @@ def g_load_bar(pose, width, height, clock=0.0, taken=()):
         col = width - 2
         if any((r, col) in taken for r in range(top_r, top_r + G_ROWS + 1)):
             return {}
-    j_off = (1 if (g >= 3.4 and int(float(clock) * 18.0) % 2 == 0) else 0)
+    j_off = (1 if (g >= 3.8 and int(float(clock) * 18.0) % 2 == 0) else 0)
     out = {}
     for k in range(G_ROWS):
         row = top_r + G_ROWS - 1 - k
@@ -123,7 +126,7 @@ def g_load_bar(pose, width, height, clock=0.0, taken=()):
         pk = packed(rgb if lvl else TAPE_SCALE_INK)
         out[(row, col)] = (BRAILLE + bits, pk)
     _put(out, taken, top_r + G_ROWS, max(1, col if col < 4 else col - 3),
-         '%3.1fG' % min(9.9, g), packed(G_HI_INK if g >= 3.2 else G_MID_INK), width, height)
+         '%3.1fG' % min(9.9, g), packed(G_HI_INK if g >= 3.8 else (G_MID_INK if g >= 2.2 else G_LOW_INK)), width, height)
     return out
 
 

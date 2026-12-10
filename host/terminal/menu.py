@@ -193,13 +193,13 @@ def masthead(port):
 
 
 def _engine_led(at: int, selected: bool):
-    """`(glyph, style)` status LED showing warm preloaded 3D `Ahead` workers on ready entries."""
-    pair = AHEADS[at] if at < len(AHEADS) else None
-    if pair is None:
+    """`(glyph, style)` status LED across every subsystem entry (solid when ready, hollow while warming)."""
+    if at >= len(ENTRIES):
         return (' ', 'menu.pick' if selected else '')
-    if ahead.is_warm(pair):
-        return ('\u25cf', 'led.warm')
-    return ('\u25cb', 'menu.pick.dim' if selected else 'led.cold')
+    pair = AHEADS[at] if at < len(AHEADS) else None
+    if pair is not None and not ahead.is_warm(pair):
+        return ('\u25cb', 'menu.pick.dim' if selected else 'led.cold')
+    return ('\u25cf', 'menu.pick.name' if selected else 'led.warm')
 
 
 def roster(picked):

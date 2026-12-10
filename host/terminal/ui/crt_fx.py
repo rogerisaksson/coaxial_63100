@@ -20,7 +20,7 @@ from terminal.ui.marquee import HAS_WIDE
 #: Degauss coil sweep duration (s), exponential damping, and vertical half-band share.
 DEGAUSS_S, DEGAUSS_DECAY, DEGAUSS_BAND = 0.42, 2.4, 0.24
 #: Channel-switch vertical-sync settle duration (s), burn-in ghost decay (s), and stress TTL (s).
-SYNC_ROLL_S, BURN_IN_S, STRESS_TTL_S = 0.16, 0.34, 0.45
+SYNC_ROLL_S, BURN_IN_S, STRESS_TTL_S = 0.16, 1.15, 0.45
 #: Max structural contour cells retained for page-switch phosphor burn-in ghosting.
 MAX_BURN, BURN_GAIN = 96, 0.22
 #: Live bus TX/RX micro-meter Braille column levels (left=TX, right=RX).
@@ -61,13 +61,14 @@ def trigger_degauss(now=None):
     _FX['degauss_t'] = time.monotonic() if now is None else float(now)
 
 
-def trigger_sync(now=None):
-    """Launch a brief vertical-sync settle and freeze last frame contours as phosphor burn-in."""
+def trigger_sync(now=None, burn: bool = True):
+    """Launch a brief vertical-sync settle and optionally arm previous-page contour burn-in."""
     t = time.monotonic() if now is None else float(now)
     _FX['sync_t'] = t
-    if _FX['burn_snap'] is not None:
+    if burn and _FX['burn_snap'] is not None:
         _FX['burn_ghost'] = _FX['burn_snap']
-        _FX['burn_t'] = t
+        # Arm with `None` in live runtime so decay starts on frame 1 of the destination page, not pre-teardown.
+        _FX['burn_t'] = None if now is None else t
 
 
 def set_stress(level: float, alarm: bool = False, now=None):
@@ -142,7 +143,10 @@ def apply_burn_in(rows, t: float, clear_fn, free: bytearray, stride: int, prof: 
     ghost = _FX['burn_ghost']
     if ghost is None:
         return 0
-    age = t - _FX['burn_t']
+    bt = _FX['burn_t']
+    if bt is None:
+        _FX['burn_t'] = bt = t
+    age = t - bt
     if age < 0.0 or age >= BURN_IN_S:
         _FX['burn_ghost'] = None
         return 0
@@ -151,7 +155,8 @@ def apply_burn_in(rows, t: float, clear_fn, free: bytearray, stride: int, prof: 
     if height != gh or not height or len(rows[0].text) != gw:
         _FX['burn_ghost'] = None
         return 0
-    fade = (1.0 - age / BURN_IN_S) ** 1.6
+    u = age / BURN_IN_S
+    fade = (1.0 - u) * math.exp(-1.5 * u)
     bucket = max(1, min(8, int(round(fade * 8.0))))
     sty = _burn_style(bucket, prof)
     placed = 0

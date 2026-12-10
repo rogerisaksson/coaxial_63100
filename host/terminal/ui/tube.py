@@ -21,7 +21,7 @@ import time
 _RGB_ESC = re.compile(r'\x1b\[(38|48);2;(\d+);(\d+);(\d+)m')
 
 #: The switch on, cold-boot POST, and off durations, s.
-ON_S, POST_S, OFF_S = 0.4, 0.48, 0.3
+ON_S, POST_S, OFF_S = 0.4, 1.15, 0.3
 #: POST diagnostic foreground RGB tones (header cyan, label teal, status amber, frame dim teal).
 POST_HEAD, POST_LABEL, POST_OK, POST_EDGE = (64, 214, 224), (82, 134, 140), (242, 184, 58), (38, 86, 94)
 #: Each stage's end, of the whole: on - the dot, the line drawn out; off - folded, the line drawn in.
@@ -209,7 +209,8 @@ def _post_frame(entries):
             rows[top] = pad_l + edge + '\u256d' + ('\u2500' * inner) + '\u256e\x1b[0m' + pad_r
         if top + box_h - 1 < height:
             rows[top + box_h - 1] = pad_l + edge + '\u2570' + ('\u2500' * inner) + '\u256f\x1b[0m' + pad_r
-        shown_total = int(u * (n * 42))
+        total_chars = sum(len(lbl) + (4 + len(val) if val else 0) for lbl, val in entries)
+        shown_total = int(min(1.0, u / 0.40) * total_chars)
         used = 0
         for idx, (lbl, val) in enumerate(entries):
             r = top + 1 + idx
@@ -257,11 +258,13 @@ def on():
 
 
 def opening(lines):
-    """The tube switched on into `lines`, with a brisk skippable hardware POST over the shell."""
+    """The tube switched on into the hardware POST bezel (skippable), then directly into `lines` once."""
     shell, OPENING[0] = OPENING[0], None
     if shell is not None:
-        _played(_on_frame(shell, lines), ON_S)
-        _played(_post_frame(post_lines()), POST_S, skippable=True)
+        post_fn = _post_frame(post_lines())
+        width, height = shutil.get_terminal_size()
+        _played(_on_frame(shell, post_fn(0.0, width, height)), ON_S)
+        _played(post_fn, POST_S, skippable=True)
 
 
 def off(lines):
