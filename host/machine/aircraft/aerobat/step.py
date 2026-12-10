@@ -88,7 +88,7 @@ def _plan_np(mem, inp, vel, at, h, v, wind, gust_val, wingborne, airborne, reach
     ax_az, spot_l, speed_p = lean_np(
         mem[P.M_SPOT:P.M_SPOT + 2], sp_adj, cp, sp_h,
         inp[P.I_SPEED] + wx * sp_h + wz * cp, inp[P.I_SLIDE],
-        inp[P.I_X], inp[P.I_Z], inp[P.I_HOME], inp[P.I_SURGE], inp[P.I_SWAY], inp[P.I_RAIL], at, vel, dt, most)
+        inp[P.I_X], inp[P.I_Z], inp[P.I_HOME], inp[P.I_SURGE], inp[P.I_SWAY], inp[P.I_RAIL], at, vel, dt, most, 1.0 - on)
     ahead = np.clip(ax_az[0] * sp_h + ax_az[1] * cp, -np.minimum(most, beside), np.minimum(most, beside))
     side = np.clip(ax_az[0] * cp - ax_az[1] * sp_h, -np.minimum(most, across), np.minimum(most, across))
     al_p = np.stack([ahead * sp_h + side * cp, ahead * cp - side * sp_h])
@@ -141,8 +141,9 @@ def _attitude_np(mem, inp, turn, vel, at, h, yaw, rate, acc_des, ay_use, u, w_li
     w_ask = (1.0 - inp[P.I_HOME]) * ease_np((inp[P.I_SPEED] - FAST0) / FAST_SPAN)
     w_on = wingborne * np.where(has_wg_in > 0.5, w_gate_in, w_ask)
     ok_p, r_wing, want_up = plane_np(WING, turn, acc_des, u, w_on, want_up0, inp[P.I_KNIFE] + roll_ns, w_roll)
+    pace_s = inp[P.I_PACE] + w_ask * (np.minimum(inp[P.I_PACE], _AB_CFG['smooth_pace_cap']) - inp[P.I_PACE])
     r_sm, w_sm = smooth_target_np(mem[P.M_HAS_R], r_prev_rot, mem[P.M_WFF:P.M_WFF + 3], flip_ns, want_up,
-                                  sign, yaw, rate, inp[P.I_PACE], dt)
+                                  sign, yaw, rate, pace_s, dt)
     k_w = np.where(ok_p, whole_np(w_on), 0.0)
     r_out_w, r_prev_w, w_out_w, w_mem_w, a_out_w = wing_blend_np(
         airborne_ns, mem[P.M_HAS_R], r_prev_rot, mem[P.M_WFF:P.M_WFF + 3], r_sm, w_sm, ok_p, r_wing, k_w,

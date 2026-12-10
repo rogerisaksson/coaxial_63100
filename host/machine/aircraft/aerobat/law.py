@@ -135,7 +135,8 @@ class Core:
         knife_eff = float(row.get('knife', 0.0)) + self.roll_ang
         r_wing, want_up = plane(WING, turn, (ax_des, ay_des, az_des), u, w_on, want_up, knife_eff, w_roll)
         r_prev_b, w_ff_b = self.r_prev, self.w_ff
-        r_des, w_ff = _smooth_target(self, tuple(want_up), sign, yaw, rate, pace, dt)
+        pace_s = pace + w_ask * (min(pace, _AB['smooth_pace_cap']) - pace)
+        r_des, w_ff = _smooth_target(self, tuple(want_up), sign, yaw, rate, pace_s, dt)
         r_out, w_out, a_ff = wing_blend(self, r_prev_b, w_ff_b, r_des, w_ff, r_wing,
                                         whole(w_on) * (r_wing is not None), rolls, w_roll, rate, dt, _AB)
         return r_out, w_out, f_des, stunt, inv, a_ff
@@ -218,7 +219,7 @@ class Core:
         law['speed'] = (law['speed'][0] + d_wa * s, law['speed'][1] + d_wa * c)
         aired = dict(row, speed=row['speed'] + wx * s + wz * c)
         most = min(row['lean'], max(beside, across))
-        ax, az = aerokin.lean(law, aired, state['at'], state['vel'], dt, most)
+        ax, az = aerokin.lean(law, aired, state['at'], state['vel'], dt, most, 1.0 - on)
         ahead, side = ax * s + az * c, ax * c - az * s
         ahead = max(-min(most, beside), min(min(most, beside), ahead))
         side = max(-min(most, across), min(min(most, across), side))

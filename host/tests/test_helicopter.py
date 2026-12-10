@@ -323,12 +323,19 @@ def test_helicopter_streams(report):
                  and rcpg['nose'] == -3.0 and rows[5]['pace'] == 100.0)
 
 
+def test_rotary_overshoot_and_speed(report):
+    """Quad, helicopter and ornithopter exit turns, brake and reverse with minimal overshoot and full speed."""
+    from aero_kit import check_rotary_overshoot_and_speed
+    check_rotary_overshoot_and_speed(report)
+
+
 ROSTER = (
     test_lisp_manifests_and_validation,
     test_helicopter_stunt_routine,
     test_helicopter_streams,
     test_helicopter_wind_observer_and_inverted_hold,
     test_helicopter_course_laps,
+    test_rotary_overshoot_and_speed,
     test_helicopter_boards_and_view,
 )
 

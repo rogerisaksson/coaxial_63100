@@ -140,9 +140,11 @@ static void observe(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aer
   {
     const float spin = pick(live, in->spin[a], s->spin_hat[a]);
     const float vel = pick(live, in->vel[a], s->vel_hat[a]);
-    const float e = in->spin[a] - spin, off = in->vel[a] - vel;
+    const float pred = spin + dt * (about[a] / n[a] + s->turn_hat[a]);
+    const float e = pick(live, 0.0f, in->spin[a] - pred);
+    const float off = in->vel[a] - vel;
 
-    s->spin_hat[a] = spin + dt * (about[a] / n[a] + s->turn_hat[a] + 2.0f * wt * e);
+    s->spin_hat[a] = pred + dt * 2.0f * wt * e;
     s->turn_hat[a] += dt * wt * (wt * e - floored * s->turn_hat[a]);
     s->vel_hat[a] = vel + dt * (lift / s->p.mass * axis[a] - UP[a] * s->p.gravity
                                 + s->push_hat[a] - alpha * u[a] - gamma * through * axis[a]

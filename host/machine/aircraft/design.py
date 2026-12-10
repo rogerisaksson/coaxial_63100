@@ -143,6 +143,8 @@ AERO_TAILWHEEL_X_SHARE = 0.45
 QUAD_CORE = {
     'weigh_lift': 3.0, 'weigh_heading': 1.0,
     'wo_turn_spin_share': 0.25, 'wo_turn_step_x': 2.5,
+    'free_aw_k': 15.0, 'free_kd_boost': 0.5, 'free_aff_scale': 0.5,
+    'free_align_kp': 40.0, 'free_align_dt_cap': 0.9, 'free_align_v_min': 2.0,
 }
 MPC_LAW = {
     'inflow_gain': AERO_INFLOW_GAIN, 'cle_gain': AERO_CLE_GAIN,
@@ -183,14 +185,16 @@ AERO_LAW = {
     'align_kp': 40.0, 'align_dt_cap': 0.9, 'align_vh_min': 3.0,
     'wing_roll_pole': 14.0, 'wing_roll_wmax': 10.0, 'wing_roll_amax': 120.0,
     'track_wn': 1.2, 'track_zeta': 1.2, 'track_lead_s': 0.08, 'track_min_v': 4.0,
+    'smooth_pace_cap': 2.0,
 }
 SO3_LAW = {
     'wind_reg_share': 0.1, 'turn_leak': 2.5, 'turn_cap': 12.0,
     'obs_h_m': 0.03, 'inflow_edge_max_x': 4.0,
     'smooth_pace_lo': 2.0, 'smooth_pace_scale': 0.25,
-    'smooth_pole_base': 5.5, 'smooth_pole_boost': 2.0, 'smooth_kd_x': 4.0,
-    'smooth_amax_base': 60.0, 'smooth_amax_boost': 52.5,
+    'smooth_pole_base': 7.0, 'smooth_pole_boost': 3.0, 'smooth_kd_x': 4.0,
+    'smooth_amax_base': 80.0, 'smooth_amax_boost': 52.5,
     'smooth_wmax_base': 6.0, 'smooth_wmax_boost': 2.0,
+    'smooth_aff_scale': 0.5,
     'course_h_max': 2.0, 'course_h_default': 9.0, 'head_rate_max': 2.4, 'head_kp': 3.0,
     'stunt_r11_sq_min': 0.34, 'stunt_lat_share': 0.35,
     'dive_start_g': 0.3, 'dive_span_g': 0.5, 'dive_tilt_share': -0.35,

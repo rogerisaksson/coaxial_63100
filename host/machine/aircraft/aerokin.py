@@ -67,6 +67,12 @@ YAW_RATE, PITCH_RATE, ROLL_RATE = (LATENT_SYMBOL_MAP[name] for name in (
 #: The force vector's slew: max turn rate, rad/s, acceleration, rad/s^2, and approach slope,
 #: 1/s, within reach; the share of its rate fed onto the frame's when pushed down.
 FORCE_W, FORCE_A, FORCE_K, FORCE_SHARE = (_AK['force_w'], _AK['force_a'], _AK['force_k'], _AK['force_share'])
+#: Free-velocity mode (`home = 0`) spot anti-windup, velocity damping boost, acceleration
+#: feedforward share, and coordinated turn-out heading alignment constants.
+FREE_AW_K, FREE_KD_BOOST, FREE_AFF_SCALE = (
+    _AK['free_aw_k'], _AK['free_kd_boost'], _AK['free_aff_scale'])
+FREE_ALIGN_KP, FREE_ALIGN_DT_CAP, FREE_ALIGN_V_MIN = (
+    _AK['free_align_kp'], _AK['free_align_dt_cap'], _AK['free_align_v_min'])
 
 #: The law's constants that have a unit, by the powers of their metres and seconds
 #: (`quad.rescaled`).
@@ -148,21 +154,43 @@ def climb(row, h, v, room, spool=(0.0, 0.0), dt=0.0, kd=KD):
     return pull, DOING[int(far * (1.0 + float(quad.GRAVITY + pull <= idle())))]
 
 
-def lean(law, row, at, vel, dt, most):
+def free_align_rate(heading, row, vel, dt):
+    """Coordinated heading alignment rate toward ground velocity on straight free cruise (`home = 0`)."""
+    vh = math.hypot(float(vel[0]), float(vel[2]))
+    share = ((1.0 - row['home']) * float(abs(row.get('slide', 0.0)) < 1e-6)
+             * float(row['speed'] > FREE_ALIGN_V_MIN) * float(vh > FREE_ALIGN_V_MIN)
+             * float(abs(row.get('turn', 0.0)) < 1e-6)
+             * float(row.get('roll', 0.0) == 0.0) * float(row.get('flip', 0.0) == 0.0))
+    v_err = (math.atan2(float(vel[0]), float(vel[2])) - math.atan2(heading[1], heading[0]) + math.pi) % math.tau - math.pi
+    return min(FREE_ALIGN_KP, FREE_ALIGN_DT_CAP / max(dt, 1e-6)) * share * v_err
+
+
+def lean(law, row, at, vel, dt, most, free_share=1.0):
     """The pull asked along the floor, world (x, z), m/s^2, `most` at the most: the law's spot
     gone on at the speed asked and to its place, the frame kept on it and leant into what
     that speed changed by, the row's own pull with it. On its `rail` (1) home takes the spot
-    back across its way only: onto the line through its place along the way it is asked."""
+    back across its way only: onto the line through its place along the way it is asked.
+    In free-velocity mode (`home = 0`), slews velocity within `most` and relaxes spot windup."""
     c, s = law['heading']
     way = (row['speed'] * s + row['slide'] * c, row['speed'] * c - row['slide'] * s)
     off = (law['spot'][0] - row['x'], law['spot'][1] - row['z'])
     on = row.get('rail', 0.0) * (off[0] * way[0] + off[1] * way[1]) / (way[0] ** 2 + way[1] ** 2 + 0.01)
     off = (off[0] - on * way[0], off[1] - on * way[1])
     home = -row['home'] * min(HOME_K, HOME_M_S / max(math.hypot(off[0], off[1]), 1e-9))
-    speed = (way[0] + home * off[0], way[1] + home * off[1])
+    sp_cmd = (way[0] + home * off[0], way[1] + home * off[1])
+    prev = law['speed']
+    free = (1.0 - row['home']) * free_share
+    dv0, dv1 = sp_cmd[0] - prev[0], sp_cmd[1] - prev[1]
+    cap = 1.0 - free * (1.0 - min(1.0, most * dt / max(math.hypot(dv0, dv1), 1e-9)))
+    speed = (prev[0] + dv0 * cap, prev[1] + dv1 * cap)
     own = (row['surge'] * s + row['sway'] * c, row['surge'] * c - row['sway'] * s)
-    law['spot'] = [p + u * dt for p, u in zip(law['spot'], speed)]
-    out = [(speed[k] - law['speed'][k]) / dt + own[k] + SPOT_KD * (speed[k] - float(vel[axis]))
+    spot = [p + u * dt for p, u in zip(law['spot'], speed)]
+    verr = math.hypot(speed[0] - float(vel[0]), speed[1] - float(vel[2]))
+    vmag = math.hypot(speed[0], speed[1])
+    bleed = free * min(1.0, FREE_AW_K * (verr + 0.5 * vmag) * dt)
+    law['spot'] = [spot[0] + bleed * (float(at[0]) - spot[0]), spot[1] + bleed * (float(at[2]) - spot[1])]
+    kd = SPOT_KD * (1.0 + free * FREE_KD_BOOST)
+    out = [(speed[k] - prev[k]) / dt + own[k] + kd * (speed[k] - float(vel[axis]))
            + SPOT_KP * (law['spot'][k] - float(at[axis])) for k, axis in enumerate((0, 2))]
     law['speed'] = speed
     scale = min(1.0, most / max(math.hypot(out[0], out[1]), 1e-9))
@@ -184,6 +212,27 @@ def seen(law, frame, dt, pull, top):
             'vel': [float(x) for x in frame['vel']]}
 
 
+def _slew_force(law, raw_want, dt):
+    """Advance the quad's force axis and rate inside `(FORCE_W, FORCE_A)`: `(want, w_rate, a_rate)`."""
+    w_cur, w_rate = law['force'], law['rate']
+    w_prev = w_rate
+    e = cross(w_cur, raw_want)
+    e_norm = math.sqrt(sum(x * x for x in e))
+    theta = math.atan2(e_norm, sum(a * b for a, b in zip(w_cur, raw_want)))
+    w_mag = min(FORCE_W, FORCE_K * theta, math.sqrt(2.0 * FORCE_A * theta), theta / dt)
+    e_unit = [x / max(e_norm, 1e-9) for x in e]
+    dw = [w_mag * e_unit[k] - w_rate[k] for k in range(3)]
+    dw_norm = math.sqrt(sum(x * x for x in dw))
+    sc_a = min(1.0, FORCE_A * dt / max(dw_norm, 1e-9))
+    law['rate'] = w_rate = [w_rate[k] + dw[k] * sc_a for k in range(3)]
+    a_rate = [(w_rate[k] - w_prev[k]) / max(dt, 1e-6) for k in range(3)]
+    d_rot = cross(w_rate, w_cur)
+    w_next = [w_cur[k] + d_rot[k] * dt for k in range(3)]
+    w_norm = math.sqrt(sum(x * x for x in w_next))
+    law['force'] = want = [x / w_norm for x in w_next]
+    return want, w_rate, a_rate
+
+
 def step(law, row, frame, dt, pull, head=(0.0, 0.0), pitch=math.inf, spool=(0.0, 0.0)):
     """The payload for a pass of `dt` s: the row `row` asked of the frame as `frame`
     (`quad.Sky.state`) has it, `pull` the most its rotors give a kg, m/s^2, `head` the heading
@@ -200,11 +249,18 @@ def step(law, row, frame, dt, pull, head=(0.0, 0.0), pitch=math.inf, spool=(0.0,
     ahead = max(math.hypot(turn[2][2], turn[0][2]), 1e-9)
     head = tuple(held * h + (1.0 - held) * own / ahead
                  for h, own in zip(head, (turn[2][2], turn[0][2])))
+    c0, s0 = law['heading']
+    r_al = free_align_rate((c0, s0), row, frame['vel'], dt)
+    h_al = 0.5 * r_al * dt
+    c_al = ((1.0 - h_al * h_al) * c0 - 2.0 * h_al * s0) / (1.0 + h_al * h_al)
+    s_al = (2.0 * h_al * c0 + (1.0 - h_al * h_al) * s0) / (1.0 + h_al * h_al)
+    d_c, d_s = c_al * c0 + s_al * s0, s_al * c0 - c_al * s0
+    lsp0, lsp1 = law['speed']
+    law['speed'] = (lsp0 * d_c + lsp1 * d_s, -lsp0 * d_s + lsp1 * d_c)
     rate = math.radians(row['turn'])
     half = 0.5 * rate * dt
-    c, s = law['heading']
-    c, s = (((1.0 - half * half) * c - 2.0 * half * s) / (1.0 + half * half),
-            (2.0 * half * c + (1.0 - half * half) * s) / (1.0 + half * half))
+    c, s = (((1.0 - half * half) * c_al - 2.0 * half * s_al) / (1.0 + half * half),
+            (2.0 * half * c_al + (1.0 - half * half) * s_al) / (1.0 + half * half))
     law['heading'] = (c, s)
     axis = (turn[0][1], turn[1][1], turn[2][1])
     through = sum(float(v) * a for v, a in zip(frame['vel'], axis))
@@ -224,20 +280,7 @@ def step(law, row, frame, dt, pull, head=(0.0, 0.0), pitch=math.inf, spool=(0.0,
     size = math.sqrt(aim[0] * aim[0] + aim[1] * aim[1] + aim[2] * aim[2])
     raw_want = (aim[0] / size, aim[1] / size, aim[2] / size)
     # the force vector slewed inside reach: turn rate FORCE_W and acceleration FORCE_A
-    w_cur, w_rate = law['force'], law['rate']
-    e = cross(w_cur, raw_want)
-    e_norm = math.sqrt(sum(x * x for x in e))
-    theta = math.atan2(e_norm, sum(a * b for a, b in zip(w_cur, raw_want)))
-    w_mag = min(FORCE_W, FORCE_K * theta, math.sqrt(2.0 * FORCE_A * theta), theta / dt)
-    e_unit = [x / max(e_norm, 1e-9) for x in e]
-    dw = [w_mag * e_unit[k] - w_rate[k] for k in range(3)]
-    dw_norm = math.sqrt(sum(x * x for x in dw))
-    sc_a = min(1.0, FORCE_A * dt / max(dw_norm, 1e-9))
-    law['rate'] = w_rate = [w_rate[k] + dw[k] * sc_a for k in range(3)]
-    d_rot = cross(w_rate, w_cur)
-    w_next = [w_cur[k] + d_rot[k] * dt for k in range(3)]
-    w_norm = math.sqrt(sum(x * x for x in w_next))
-    law['force'] = want = [x / w_norm for x in w_next]
+    want, w_rate, a_rate = _slew_force(law, raw_want, dt)
     rolls, flips = float(row['roll'] != 0.0), float(row['flip'] != 0.0)
     turning = max(rolls, flips)
     spin = frame.get('spin', (0.0, 0.0, 0.0))
@@ -291,9 +334,12 @@ def step(law, row, frame, dt, pull, head=(0.0, 0.0), pitch=math.inf, spool=(0.0,
     # the tilt's damping is on what the frame turns short of it
     w_wing = sum(r * w for r, w in zip(w_rate, (turn[0][0], turn[1][0], turn[2][0])))
     w_nose = sum(r * n for r, n in zip(w_rate, (turn[0][2], turn[1][2], turn[2][2])))
+    a_wing = sum(r * w for r, w in zip(a_rate, (turn[0][0], turn[1][0], turn[2][0])))
+    a_nose = sum(r * n for r, n in zip(a_rate, (turn[0][2], turn[1][2], turn[2][2])))
     w_share = (1.0 - turning) * (1.0 - (1.0 - FORCE_SHARE) * float(axis[1] < 0.0) * float(row['climb'] < 0.0))
-    targets[PITCH_RATE] = -rate * turn[1][0] - math.tau * row['flip'] - w_share * w_wing
-    targets[ROLL_RATE] = -rate * turn[1][2] - math.tau * row['roll'] - w_share * w_nose
+    aff_k = FREE_AFF_SCALE * (1.0 - row['home']) * w_share / TILT_D
+    targets[PITCH_RATE] = -rate * turn[1][0] - math.tau * row['flip'] - w_share * w_wing - aff_k * a_wing
+    targets[ROLL_RATE] = -rate * turn[1][2] - math.tau * row['roll'] - w_share * w_nose - aff_k * a_nose
     stiffness, damping = [0.0] * K_MODES, [0.0] * K_MODES
     stiffness[PITCH] = stiffness[ROLL] = TILT_K
     stiffness[PITCH_RATE], stiffness[ROLL_RATE] = flips * TURN_K, rolls * TURN_K

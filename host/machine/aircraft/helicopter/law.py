@@ -40,7 +40,8 @@ class Core:
         ax_des, ay_des, az_des = acc_des
         stunt = abs(flips) > 1e-6 or abs(rolls) > 1e-6 or abs(tictoc) > 1e-6
         if stunt:
-            return _stunt_step(self, flips, rolls, nose_val, tictoc, TICTOC_HZ, turn, yaw, rate, acc_des, dt) + (stunt, inv)
+            return _stunt_step(self, flips, rolls, nose_val, tictoc, TICTOC_HZ, turn, yaw, rate, acc_des, dt) + (
+                stunt, inv, (0.0, 0.0, 0.0))
         self.tic_phase = self.roll_ang = self.piro_ang = 0.0
         prev_flip = self.flip_ang
         self.flip_ang, sign = (math.pi, -1.0) if inv >= 0.5 else (0.0, 1.0)
@@ -48,12 +49,20 @@ class Core:
             self.r_prev = _mat_mul(self.r_prev, _rot_x(self.flip_ang - prev_flip))
         a_norm = math.hypot(ax_des, ay_des, az_des) or GRAVITY
         want_up = (sign * ax_des / a_norm, sign * ay_des / a_norm, sign * az_des / a_norm)
+        has_r, w_prev = self.r_prev is not None and dt > 1e-6, self.w_ff
         r_des, w_ff = _smooth_target(self, want_up, sign, yaw, rate, float(row.get('pace', 0.0)), dt)
-        return r_des, w_ff, MASS_KG * (ax_des * turn[0][1] + ay_use * turn[1][1] + az_des * turn[2][1]), stunt, inv
+        sc = SO3['smooth_aff_scale'] / dt if has_r else 0.0
+        a_ff = (sc * (w_ff[0] - w_prev[0]), sc * (w_ff[1] - w_prev[1]), sc * (w_ff[2] - w_prev[2]))
+        return r_des, w_ff, MASS_KG * (ax_des * turn[0][1] + ay_use * turn[1][1] + az_des * turn[2][1]), stunt, inv, a_ff
 
     def plan(self, law, row, state, dt, pull_max):
         c0, s0 = law['heading']
-        law['heading'] = _turn_heading((c0, s0), _course_rate((c0, s0), row), dt)
+        r_al = aerokin.free_align_rate((c0, s0), row, state['vel'], dt)
+        c_al, s_al = _turn_heading((c0, s0), r_al, dt)
+        d_c, d_s = c_al * c0 + s_al * s0, s_al * c0 - c_al * s0
+        lsp0, lsp1 = law['speed']
+        law['speed'] = (lsp0 * d_c + lsp1 * d_s, -lsp0 * d_s + lsp1 * d_c)
+        law['heading'] = _turn_heading((c_al, s_al), _course_rate((c0, s0), row), dt)
         reach = max(aerokin.LEAST * GRAVITY, pull_max)
         self.up_pull, law['doing'] = aerokin.climb(
             row, state['h'], state['v'], reach - GRAVITY,
@@ -64,15 +73,16 @@ class Core:
 
     def setpoint(self, law, row, state, turn, u, dt, pull_max, along=None):
         """Outer guidance and setpoint regulation on SE(3): `(r_des, w_ff, f_des, stunt, inv,
-        c, s, rate, along)` for the inner dynamic SE(3) loop (`se3`)."""
+        c, s, rate, along, a_ff)` for the inner dynamic SE(3) loop (`se3`)."""
         drag = 0.5 * RHO * BODY_CDA / MASS_KG * math.hypot(*u)
         air_acc = (self.push_hat[0] - drag * u[0], self.push_hat[1] - drag * u[1], self.push_hat[2] - drag * u[2])
         along = self.plan(law, row, state, dt, pull_max) if along is None else _step_hold(self, along, dt)
+        r_al = aerokin.free_align_rate(law['heading'], row, state['vel'], dt)
         rate = _course_rate(law['heading'], row)
-        law['heading'] = c, s = _turn_heading(law['heading'], rate, dt)
+        law['heading'] = c, s = _turn_heading(law['heading'], rate + r_al, dt)
         yaw = math.atan2(s, c)
         if row['height'] < 0.0:
-            return None, None, 0.0, False, 0.0, c, s, rate, along
+            return None, None, 0.0, False, 0.0, c, s, rate, along, (0.0, 0.0, 0.0)
         light_val, tail_prev = float(row.get('light', 0.5)), float(state.get('tail', 0.0))
         ax_des = along[0] - air_acc[0] - tail_prev * turn[0][0] / MASS_KG
         az_des = along[1] - air_acc[2] - tail_prev * turn[2][0] / MASS_KG
@@ -80,16 +90,17 @@ class Core:
             GRAVITY + self.up_pull - air_acc[1], math.hypot(ax_des, az_des),
             light_val, law.get('doing') == aerokin.FALL, GRAVITY)
         acc_des = (ax_des, ay_des, az_des)
-        r_des, w_ff, f_des, stunt, inv = self._target_attitude(
+        r_des, w_ff, f_des, stunt, inv, a_ff = self._target_attitude(
             row, state, turn, yaw, rate, acc_des, ay_use, dt)
-        return r_des, w_ff, f_des, stunt, inv, c, s, rate, along
+        return r_des, w_ff, f_des, stunt, inv, c, s, rate, along, a_ff
 
-    def se3(self, state, turn, spin, u, r_des, w_ff, f_des, stunt, inv, rate, along, reach, limits=None):
+    def se3(self, state, turn, spin, u, r_des, w_ff, f_des, stunt, inv, rate, along, reach, limits=None,
+            a_ff=(0.0, 0.0, 0.0)):
         """Inner dynamic SE(3) control and rotor/swash allocation for `(r_des, w_ff, f_des)`."""
         f_limit = MASS_KG * reach
         f_des = max(-f_limit, min(f_limit, f_des))
         tau_x, tau_y, tau_z = _so3_torques(
-            self, turn, r_des, w_ff, spin, INERTIA, (ATT_KP, YAW_KP, ROLL_KP), (ATT_KD, YAW_KD, ROLL_KD))
+            self, turn, r_des, w_ff, spin, INERTIA, (ATT_KP, YAW_KP, ROLL_KP), (ATT_KD, YAW_KD, ROLL_KD), a_ff)
         w_top = limits[0] if limits else W_TOP
         w_tail_top = limits[1] if limits else W_TAIL_TOP
         sp = state.get('speeds', (0.0, 0.0))
@@ -127,7 +138,7 @@ class Core:
         spin = s_in if (type(s_in) is tuple and type(s_in[0]) is float) else [float(x) for x in s_in]
         vel = v_in if (type(v_in) is tuple and type(v_in[0]) is float) else [float(x) for x in v_in]
         u = (vel[0] - self.wind[0], vel[1] - self.wind[1], vel[2] - self.wind[2])
-        r_des, w_ff, f_des, stunt, inv, c, s, rate, along = self.setpoint(
+        r_des, w_ff, f_des, stunt, inv, c, s, rate, along, a_ff = self.setpoint(
             law, row, state, turn, u, dt, pull_max, along)
         if r_des is None:
             self.flip_ang = self.roll_ang = self.piro_ang = self.tic_phase = 0.0
@@ -140,7 +151,7 @@ class Core:
             return self.out
         reach = max(aerokin.LEAST * GRAVITY, pull_max)
         speeds, controls, forces, bound = self.se3(
-            state, turn, spin, u, r_des, w_ff, f_des, stunt, inv, rate, along, reach, limits)
+            state, turn, spin, u, r_des, w_ff, f_des, stunt, inv, rate, along, reach, limits, a_ff)
         self.Controls = speeds + controls
         law['held'] = bool(
             not stunt and abs(row['height'] - state['h']) <= aerokin.HELD_M and max(abs(x) for x in vel) <= aerokin.HELD_M_S

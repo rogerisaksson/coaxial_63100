@@ -209,7 +209,21 @@ def climb_np(height, pace, climb_r, push_r, h, v, room, sp0, sp1, dt, kd):
     return p_val, far * (1.0 + np.where(quad.GRAVITY + p_val <= _IDLE_G, 1.0, 0.0))
 
 
-def lean_np(spot, prev_sp, c, s, speed_r, slide_r, x_r, z_r, home_r, surge_r, sway_r, rail_r, at, vel, dt, most):
+def free_align_rate_np(c0, s0, home_r, speed_r, slide_r, turn_deg, roll_r, flip_r, vel, dt):
+    """Branchless coordinated heading alignment rate matching `aerokin.free_align_rate`."""
+    import numpy as np
+    vh = libm.hypot(vel[0], vel[2])
+    share = ((1.0 - home_r) * np.where(np.abs(slide_r) < 1e-6, 1.0, 0.0)
+             * np.where(speed_r > aerokin.FREE_ALIGN_V_MIN, 1.0, 0.0)
+             * np.where(vh > aerokin.FREE_ALIGN_V_MIN, 1.0, 0.0)
+             * np.where(np.abs(turn_deg) < 1e-6, 1.0, 0.0)
+             * np.where(roll_r == 0.0, 1.0, 0.0) * np.where(flip_r == 0.0, 1.0, 0.0))
+    v_err = wrap_pi(libm.arctan2(vel[0], vel[2]) - libm.arctan2(s0, c0))
+    return np.minimum(aerokin.FREE_ALIGN_KP, aerokin.FREE_ALIGN_DT_CAP / np.maximum(dt, 1e-6)) * share * v_err
+
+
+def lean_np(spot, prev_sp, c, s, speed_r, slide_r, x_r, z_r, home_r, surge_r, sway_r, rail_r, at, vel, dt, most,
+            free_share=1.0):
     """Branchless horizontal guidance matching `aerokin.lean`: `(along[2], spot[2], speed[2])`."""
     import numpy as np
     way0, way1 = speed_r * s + slide_r * c, speed_r * c - slide_r * s
@@ -217,12 +231,21 @@ def lean_np(spot, prev_sp, c, s, speed_r, slide_r, x_r, z_r, home_r, surge_r, sw
     on = rail_r * (off0 * way0 + off1 * way1) / ((way0 * way0 + way1 * way1) + 0.01)
     off0, off1 = off0 - on * way0, off1 - on * way1
     home = -home_r * np.minimum(aerokin.HOME_K, aerokin.HOME_M_S / np.maximum(libm.hypot(off0, off1), 1e-9))
-    sp0, sp1 = way0 + home * off0, way1 + home * off1
+    sc0, sc1 = way0 + home * off0, way1 + home * off1
+    free = (1.0 - home_r) * free_share
+    dv0, dv1 = sc0 - prev_sp[0], sc1 - prev_sp[1]
+    cap = 1.0 - free * (1.0 - np.minimum(1.0, most * dt / np.maximum(libm.hypot(dv0, dv1), 1e-9)))
+    sp0, sp1 = prev_sp[0] + dv0 * cap, prev_sp[1] + dv1 * cap
     own0, own1 = surge_r * s + sway_r * c, surge_r * c - sway_r * s
-    spot_n = np.stack([spot[0] + sp0 * dt, spot[1] + sp1 * dt])
+    st0, st1 = spot[0] + sp0 * dt, spot[1] + sp1 * dt
+    verr = libm.hypot(sp0 - vel[0], sp1 - vel[2])
+    vmag = libm.hypot(sp0, sp1)
+    bleed = free * np.minimum(1.0, aerokin.FREE_AW_K * (verr + 0.5 * vmag) * dt)
+    spot_n = np.stack([st0 + bleed * (at[0] - st0), st1 + bleed * (at[2] - st1)])
     dt_s = np.where(np.abs(dt) > 1e-12, dt, 1e-12)
-    o0 = (sp0 - prev_sp[0]) / dt_s + own0 + aerokin.SPOT_KD * (sp0 - vel[0]) + aerokin.SPOT_KP * (spot_n[0] - at[0])
-    o1 = (sp1 - prev_sp[1]) / dt_s + own1 + aerokin.SPOT_KD * (sp1 - vel[2]) + aerokin.SPOT_KP * (spot_n[1] - at[2])
+    kd = aerokin.SPOT_KD * (1.0 + free * aerokin.FREE_KD_BOOST)
+    o0 = (sp0 - prev_sp[0]) / dt_s + own0 + kd * (sp0 - vel[0]) + aerokin.SPOT_KP * (spot_n[0] - at[0])
+    o1 = (sp1 - prev_sp[1]) / dt_s + own1 + kd * (sp1 - vel[2]) + aerokin.SPOT_KP * (spot_n[1] - at[2])
     scale = np.minimum(1.0, most / np.maximum(libm.hypot(o0, o1), 1e-9))
     return np.stack([o0 * scale, o1 * scale]), spot_n, np.stack([sp0, sp1])
 

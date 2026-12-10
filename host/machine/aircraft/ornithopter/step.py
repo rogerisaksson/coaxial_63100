@@ -14,10 +14,10 @@ from machine.aircraft.ornithopter.airframe import (AFT_GOV_RAD_S, AFT_RATIO, AFT
                                                    WING_SPAN, WO_PULL, WO_TURN, WO_WIND, YAW_KD, YAW_KP,
                                                    _PITCH_PER_RAD, _TIP_R)
 from machine.aircraft.quad import STEP_S
-from machine.aircraft.so3_step import (climb_np, course_rate, dive_vertical_np, dot3, gov_speed_np, ground_np,
-                                       held_flag_np, lean_np, mat_mul, norm3, observe_wind_spin_np, rot_x,
-                                       smooth_target_np, so3_torques_np, spooled_np, step_hold_np, stunt_step_np,
-                                       turn_heading)
+from machine.aircraft.so3_step import (climb_np, course_rate, dive_vertical_np, dot3, free_align_rate_np,
+                                       gov_speed_np, ground_np, held_flag_np, lean_np, mat_mul, norm3,
+                                       observe_wind_spin_np, rot_x, smooth_target_np, so3_torques_np, spooled_np,
+                                       step_hold_np, stunt_step_np, turn_heading)
 
 _ORNI_OBS_P = (MIN_AIR_M_S, WO_WIND, WIND_REG, WO_TURN, SO3['wind_reg_share'], SO3['turn_leak'], SO3['turn_cap'])
 ORNI_TAG = P.tag_of(LISP_PATH)
@@ -104,14 +104,21 @@ def step_arrays(mem, inp, out):
     air_acc = push_hat - ((0.5 * RHO * _cda_np(prev_stroke) / MASS_KG) * norm3(u)) * u
     reach = np.maximum(aerokin.LEAST * GRAVITY, pull_max)
     c0, s0 = mem[P.M_HEAD], mem[P.M_HEAD + 1]
+    r_al = free_align_rate_np(c0, s0, inp[P.I_HOME], inp[P.I_SPEED], inp[P.I_SLIDE], inp[P.I_TURN],
+                              inp[P.I_ROLL], inp[P.I_FLIP], vel, dt)
+    c_al, s_al = turn_heading(c0, s0, r_al, dt)
+    d_c, d_s = c_al * c0 + s_al * s0, s_al * c0 - c_al * s0
+    sp_rot = np.stack([mem[P.M_SPEED] * d_c + mem[P.M_SPEED + 1] * d_s,
+                       -mem[P.M_SPEED] * d_s + mem[P.M_SPEED + 1] * d_c])
     rate = course_rate(c0, s0, inp[P.I_HEIGHT], inp[P.I_TURN], inp[P.I_SLIDE], inp[P.I_NOSE])
-    c, s = turn_heading(c0, s0, rate, dt)
+    cp, sp_h = turn_heading(c_al, s_al, rate, dt)
+    c, s = turn_heading(c0, s0, rate + r_al, dt)
     sp_t0, _sp_t1 = spooled_np(inp[P.I_OUT_SP0], np.sqrt(reach * MASS_KG / K_THRUST), IDLE_RAD_S, ROTOR)
     up_p, doing_p = climb_np(inp[P.I_HEIGHT], inp[P.I_PACE], inp[P.I_CLIMB], inp[P.I_PUSH], h, v,
                              reach - GRAVITY, sp_t0, 0.0, dt, aerokin.KD)
     beside = np.sqrt(np.maximum(reach * reach - GRAVITY * GRAVITY, 0.0))
     al_p, spot_p, speed_p = lean_np(
-        mem[P.M_SPOT:P.M_SPOT + 2], mem[P.M_SPEED:P.M_SPEED + 2], c, s, inp[P.I_SPEED], inp[P.I_SLIDE],
+        mem[P.M_SPOT:P.M_SPOT + 2], sp_rot, cp, sp_h, inp[P.I_SPEED], inp[P.I_SLIDE],
         inp[P.I_X], inp[P.I_Z], inp[P.I_HOME], inp[P.I_SURGE], inp[P.I_SWAY], inp[P.I_RAIL],
         at, vel, dt, np.minimum(inp[P.I_LEAN], beside))
     keep_prev = (mem[P.M_HAS_R] > 0.5) & (mem[P.M_HAS_AL] > 0.5)
@@ -142,11 +149,14 @@ def step_arrays(mem, inp, out):
     want_up = (sign / np.where(a_norm > 0.0, a_norm, GRAVITY)) * acc_des
     r_ns, w_ns = smooth_target_np(mem[P.M_HAS_R], r_prev_rot, mem[P.M_WFF:P.M_WFF + 3], flip_ns, want_up,
                                   sign, yaw, rate, inp[P.I_PACE], dt)
+    sc_aff = np.where((mem[P.M_HAS_R] > 0.5) & (dt > 1e-6), SO3['smooth_aff_scale'] / np.maximum(dt, 1e-6), 0.0)
+    a_ns = sc_aff * (w_ns - mem[P.M_WFF:P.M_WFF + 3])
     f_ns = MASS_KG * (ax_des * turn[0, 1] + ay_use * turn[1, 1] + az_des * turn[2, 1])
     r_des, w_ff_use, f_des = np.where(stunt, r_st, r_ns), np.where(stunt, w_st, w_ns), np.where(stunt, f_st, f_ns)
+    a_ff_use = np.where(stunt, np.zeros(3), a_ns)
     f_des = np.clip(f_des, -MASS_KG * reach, MASS_KG * reach)
     tau = so3_torques_np(turn, r_des, w_ff_use, spin_eff, turn_hat, np.array(INERTIA, dtype=float),
-                         np.array([ATT_KP, YAW_KP, ROLL_KP]), np.array([ATT_KD, YAW_KD, ROLL_KD]))
+                         np.array([ATT_KP, YAW_KP, ROLL_KP]), np.array([ATT_KD, YAW_KD, ROLL_KD]), a_ff_use)
     has_lim = inp[P.I_HAS_LIM] > 0.5
     w_top = np.where(has_lim, inp[P.I_LIM], W_TOP)
     w_aft_top = np.where(has_lim, inp[P.I_LIM + 1], w_top)

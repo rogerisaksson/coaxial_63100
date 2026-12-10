@@ -208,3 +208,81 @@ def check_aerobat_speed_bank(report):
     report.check('aerobat exits turns within 2 deg of level at 12-19 m/s and holds straight within 5 deg in gusts',
                  max(step_over) < 2.0 and max(laid_over) < 2.0 and max(gust_bank) < 5.0,
                  'step %.2f, laid %.2f, gust %.2f deg' % (max(step_over), max(laid_over), max(gust_bank)))
+
+
+def check_rotary_overshoot_and_speed(report):
+    """Quad, helicopter and ornithopter exit turns, brake from 10 m/s, and reverse +8/-8 m/s
+    without overshoot or slowing their 0->8 m/s rise."""
+    from machine.aircraft import aerobatics, aerokin, helicopter, ornithopter
+    from tools.sim import streams
+
+    def hover_start(kind):
+        if kind == 'quad':
+            fl, law, dt = streams.Flight(), aerokin.fresh(), 0.01
+            row = dict(aerobatics.HOVER, height=2.5, pace=4.0, lean=20.0)
+            for _ in range(int(3.0 / dt)):
+                streams.flew(fl, {'seen': {'pitch': math.inf}}, law, row, dt, 1.0)
+            return fl.sky, fl, law, 0.0, dt
+        mod = helicopter if kind == 'heli' else ornithopter
+        sky, core, law, pm, dt = mod.Sky(), mod.Core(), aerokin.fresh(), mod.PULL_MAX, 1.0 / 120.0
+        row = dict(aerobatics.HOVER, height=2.5, pace=4.0, lean=20.0)
+        for _ in range(int(3.0 / dt)):
+            ans = core.step(law, row, sky.state(), dt, pm)
+            sky.step(ans.speeds + ans.controls, dt)
+        return sky, core, law, pm, dt
+
+    def tick(kind, sky, core, law, row, dt, pm):
+        if kind == 'quad':
+            streams.flew(core, {'seen': {'pitch': math.inf}}, law, row, dt, 1.0)
+            return core.sky.state()
+        st = sky.state()
+        ans = core.step(law, row, st, dt, pm)
+        sky.step(ans.speeds + ans.controls, dt)
+        return st
+
+    te_over, snap_m, rev_over, t90_s = {}, {}, {}, {}
+    for kind in ('quad', 'heli', 'orni'):
+        sky, core, law, pm, dt = hover_start(kind)
+        base = dict(aerobatics.HOVER, height=2.5, pace=4.0, speed=8.0, home=0.0, lean=20.0)
+        tb, eb = [], []
+        for i in range(int(8.0 / dt)):
+            t = i * dt
+            st = tick(kind, sky, core, law, dict(base, turn=80.0 if 2.0 <= t < 5.0 else 0.0), dt, pm)
+            c, s = law['heading']
+            ax = st['turn'][:, 1]
+            bk = math.degrees(math.atan2(float(ax[0]) * c - float(ax[2]) * s, float(ax[1])))
+            if 3.0 <= t < 5.0:
+                tb.append(bk)
+            elif 5.0 <= t < 8.0:
+                eb.append(bk)
+        te_over[kind] = max(-(1.0 if sum(tb) >= 0.0 else -1.0) * b for b in eb)
+
+        sky, core, law, pm, dt = hover_start(kind)
+        zs = []
+        for i in range(int(7.0 / dt)):
+            t = i * dt
+            row = dict(aerobatics.HOVER, height=2.5, pace=4.0, speed=10.0 if t < 3.0 else 0.0, home=0.0, lean=20.0)
+            st = tick(kind, sky, core, law, row, dt, pm)
+            if t >= 3.0:
+                zs.append(float(st['at'][2]))
+        ip = zs.index(max(zs))
+        snap_m[kind] = max(zs) - min(zs[ip:])
+
+        sky, core, law, pm, dt = hover_start(kind)
+        vf, vr = [], []
+        for i in range(int(4.0 / dt)):
+            t = i * dt
+            row = dict(aerobatics.HOVER, height=2.5, pace=4.0, speed=8.0 if t < 2.0 else -8.0, home=0.0, lean=20.0)
+            st = tick(kind, sky, core, law, row, dt, pm)
+            (vf if t < 2.0 else vr).append(float(st['vel'][2]))
+        rev_over[kind] = max(max(vf) - 8.0, -8.0 - min(vr))
+        t90_s[kind] = next((i * dt for i, v in enumerate(vf) if v >= 7.2), 9.9)
+
+    report.check('quad, helicopter and ornithopter exit turns, brake and reverse with minimal overshoot and full speed',
+                 max(te_over.values()) < 2.0 and max(snap_m.values()) < 0.15
+                 and max(rev_over.values()) < 0.15 and max(t90_s.values()) <= 0.62,
+                 'te %s deg, snap %s m, rev %s m/s, t90 %s s' % (
+                     {k: round(v, 2) for k, v in te_over.items()},
+                     {k: round(v, 3) for k, v in snap_m.items()},
+                     {k: round(v, 2) for k, v in rev_over.items()},
+                     {k: round(v, 3) for k, v in t90_s.items()}))

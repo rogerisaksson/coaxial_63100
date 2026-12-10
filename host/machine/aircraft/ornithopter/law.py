@@ -48,7 +48,7 @@ class Core:
         if stunt:
             r_des, w_ff, f_des = _stunt_step(
                 self, flips, rolls, nose_val, rock_amp, FLAP_ROCK_HZ, turn, yaw, rate, acc_des, dt)
-            return r_des, w_ff, f_des, stunt, inv
+            return r_des, w_ff, f_des, stunt, inv, (0.0, 0.0, 0.0)
         self.tic_phase = self.roll_ang = self.piro_ang = 0.0
         prev_flip = self.flip_ang
         self.flip_ang, sign = (math.pi, -1.0) if inv >= 0.5 else (0.0, 1.0)
@@ -56,14 +56,22 @@ class Core:
             self.r_prev = _mat_mul(self.r_prev, _rot_x(self.flip_ang - prev_flip))
         a_norm = math.hypot(ax_des, ay_des, az_des) or GRAVITY
         want_up = (sign * ax_des / a_norm, sign * ay_des / a_norm, sign * az_des / a_norm)
+        has_r, w_prev = self.r_prev is not None and dt > 1e-6, self.w_ff
         r_des, w_ff = _smooth_target(self, want_up, sign, yaw, rate, float(row.get('pace', 0.0)), dt)
+        sc = SO3['smooth_aff_scale'] / dt if has_r else 0.0
+        a_ff = (sc * (w_ff[0] - w_prev[0]), sc * (w_ff[1] - w_prev[1]), sc * (w_ff[2] - w_prev[2]))
         f_des = MASS_KG * (ax_des * turn[0][1] + ay_use * turn[1][1] + az_des * turn[2][1])
-        return r_des, w_ff, f_des, stunt, inv
+        return r_des, w_ff, f_des, stunt, inv, a_ff
 
     def plan(self, law, row, state, dt, pull_max):
         """Advance outer horizontal kinematics `aerokin.lean` across `dt` s."""
         c0, s0 = law['heading']
-        law['heading'] = _turn_heading((c0, s0), _course_rate((c0, s0), row), dt)
+        r_al = aerokin.free_align_rate((c0, s0), row, state['vel'], dt)
+        c_al, s_al = _turn_heading((c0, s0), r_al, dt)
+        d_c, d_s = c_al * c0 + s_al * s0, s_al * c0 - c_al * s0
+        lsp0, lsp1 = law['speed']
+        law['speed'] = (lsp0 * d_c + lsp1 * d_s, -lsp0 * d_s + lsp1 * d_c)
+        law['heading'] = _turn_heading((c_al, s_al), _course_rate((c0, s0), row), dt)
         reach = max(aerokin.LEAST * GRAVITY, pull_max)
         self.up_pull, law['doing'] = aerokin.climb(
             row, state['h'], state['v'], reach - GRAVITY,
@@ -75,32 +83,34 @@ class Core:
 
     def setpoint(self, law, row, state, turn, u, prev_stroke, dt, pull_max, along=None):
         """Outer guidance and setpoint regulation on SE(3): `(r_des, w_ff, f_des, stunt, inv,
-        c, s, rate, along)` for the inner dynamic SE(3) loop (`se3`)."""
+        c, s, rate, along, a_ff)` for the inner dynamic SE(3) loop (`se3`)."""
         drag = 0.5 * RHO * _wing_cda(prev_stroke) / MASS_KG * math.sqrt(
             u[0] * u[0] + u[1] * u[1] + u[2] * u[2])
         air_acc = (self.push_hat[0] - drag * u[0], self.push_hat[1] - drag * u[1], self.push_hat[2] - drag * u[2])
         along = self.plan(law, row, state, dt, pull_max) if along is None else _step_hold(self, along, dt)
+        r_al = aerokin.free_align_rate(law['heading'], row, state['vel'], dt)
         rate = _course_rate(law['heading'], row)
-        law['heading'] = c, s = _turn_heading(law['heading'], rate, dt)
+        law['heading'] = c, s = _turn_heading(law['heading'], rate + r_al, dt)
         yaw = math.atan2(s, c)
         if row['height'] < 0.0:
-            return None, None, 0.0, False, 0.0, c, s, rate, along
+            return None, None, 0.0, False, 0.0, c, s, rate, along, (0.0, 0.0, 0.0)
         light_val = float(row.get('light', 0.5))
         ax_des, az_des = along[0] - air_acc[0], along[1] - air_acc[2]
         ay_des, ay_use = _dive_vertical(
             GRAVITY + self.up_pull - air_acc[1], math.hypot(ax_des, az_des),
             light_val, law.get('doing') == aerokin.FALL, GRAVITY)
         acc_des = (ax_des, ay_des, az_des)
-        r_des, w_ff, f_des, stunt, inv = self._target_attitude(
+        r_des, w_ff, f_des, stunt, inv, a_ff = self._target_attitude(
             row, state, turn, yaw, rate, acc_des, ay_use, dt)
-        return r_des, w_ff, f_des, stunt, inv, c, s, rate, along
+        return r_des, w_ff, f_des, stunt, inv, c, s, rate, along, a_ff
 
-    def se3(self, state, turn, spin, u, r_des, w_ff, f_des, stunt, inv, rate, along, reach, limits=None):
+    def se3(self, state, turn, spin, u, r_des, w_ff, f_des, stunt, inv, rate, along, reach, limits=None,
+            a_ff=(0.0, 0.0, 0.0)):
         """Inner dynamic SE(3) control and flapping-wing allocation for `(r_des, w_ff, f_des)`."""
         f_limit = MASS_KG * reach
         f_des = max(-f_limit, min(f_limit, f_des))
         tau_x, tau_y, tau_z = _so3_torques(
-            self, turn, r_des, w_ff, spin, INERTIA, (ATT_KP, YAW_KP, ROLL_KP), (ATT_KD, YAW_KD, ROLL_KD))
+            self, turn, r_des, w_ff, spin, INERTIA, (ATT_KP, YAW_KP, ROLL_KP), (ATT_KD, YAW_KD, ROLL_KD), a_ff)
         w_top = limits[0] if limits else W_TOP
         w_aft_top = limits[1] if limits else w_top
         sp = state.get('speeds', (0.0, 0.0))
@@ -159,7 +169,7 @@ class Core:
         rock = 0.5 * lift_prev * BEAT_PULSE * (FORE_Z - AFT_Z)
         w_rock = rock * math.sin(2.0 * float(state.get('phase', 0.0)) + beat * STEP_S) / (2.0 * beat * INERTIA[0])
         spin = (spin[0] - w_rock, spin[1], spin[2])
-        r_des, w_ff, f_des, stunt, inv, c, s, rate, along = self.setpoint(
+        r_des, w_ff, f_des, stunt, inv, c, s, rate, along, a_ff = self.setpoint(
             law, row, state, turn, u, prev_stroke, dt, pull_max, along)
         if r_des is None:
             self.flip_ang = self.roll_ang = self.piro_ang = self.tic_phase = 0.0
@@ -175,7 +185,7 @@ class Core:
             return self.out
         reach = max(aerokin.LEAST * GRAVITY, pull_max)
         speeds, controls, forces, bound = self.se3(
-            state, turn, spin, u, r_des, w_ff, f_des, stunt, inv, rate, along, reach, limits)
+            state, turn, spin, u, r_des, w_ff, f_des, stunt, inv, rate, along, reach, limits, a_ff)
         self.Controls = speeds + controls
         sign_ok = (-turn[1][1] if inv >= 0.5 else turn[1][1]) >= math.cos(2.0 * aerokin.HELD_RAD)
         law['held'] = bool(
