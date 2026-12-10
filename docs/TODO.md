@@ -36,6 +36,6 @@ under [Subjects](#subjects).
 | The somatic dual-domain kernel: its seven steps on the robot's loop, its five tests in the lodge | [todo/protocol.md](todo/protocol.md) |
 | The 32 base moves: each on the robot's loop, as its texts, or a gap with its prerequisite | [todo/moves.md](todo/moves.md) |
 | The bench: what the board has still to show | [todo/bench.md](todo/bench.md) |
-| Flight pages: the crafts' continuum, the aerobat in wind, and the courses on what the crafts have | [todo/flight.md](todo/flight.md) |
+| Flight pages: the crafts' continuum and the courses on what the crafts have | [todo/flight.md](todo/flight.md) |
 | Host: no open items (retired to DONE.md; physical COM4 bench work in bench.md) | [todo/host.md](todo/host.md) |
 | The robot's wayfinder: its dock and its way round its things, planned apart | [todo/wayfinder.md](todo/wayfinder.md) |

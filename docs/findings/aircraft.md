@@ -170,3 +170,25 @@ bare (shafts, mast, swashplate, cranks, spars, every blade and surface).
   0 -> 8 m/s t90 holds or improves (0.57 / 0.583 / 0.583 s vs 0.57 / 0.592 /
   0.600 s), and race-course laps improve (quad 14.16/14.14 s, helicopter
   46.04 s, ornithopter 45.72 s; `test_rotary_overshoot_and_speed`).
+- CARE LQR robust outer/inner control and ornithopter beat ESO demodulation
+  (`machine/solver/loops.py`, `machine/aircraft/{design,solved,compile,course,aerokin,so3_step}.py`,
+  `helicopter/step.py`, `ornithopter/{observer,step}.py`, `aerobat/step.py`):
+  `loops.lqr(q_pos, q_vel, r)` and `loops.lqr_zeta(vel_weight)` solve the
+  double-integrator continuous-time algebraic Riccati equation analytically for
+  both inner attitude damping (`ATT_LQR_VEL_W = 0.32`, $\zeta = 0.762 >
+  1/\sqrt{2}$, 0.00 dB resonant peak) and outer hover/hold position tracking
+  (`HORIZ_LQR_CASCADE_X = 1.85`, `HORIZ_LQR_VEL_W = 3.0`,
+  `HORIZ_LQR_HOME_X = 1.25` -> `LQR_KP = 4.28`, `LQR_KD = 4.63`,
+  `LQR_HOME_K = 2.59`). Speed-blended hold activation (`hold = home * (1 -
+  path) * hold_share`, smooth $C^1$ square-root braking `home_brake_share =
+  0.50` and `most * dt` slew) eliminates stage-transition whiplash while
+  preserving zero-oscillation high-speed path following (`sweep`, `lap`,
+  `orbit`); demodulating intra-stroke wing-beat pitch rate `w_rock` prior to
+  the ornithopter's spin ESO removes beat leakage from `turn_hat`. Across the
+  rotary benchmark, 4 m hover steps speed up 31-34 % (`t90`: 2.39 -> 1.57 s
+  quad, 2.54 -> 1.75 s heli, 2.52 -> 1.74 s orni) with zero overshoot
+  (`-0.002` to `-0.003 m`), gusty hover peak position error drops 32-50 %
+  (`0.020 -> 0.010 m` quad, `0.023 -> 0.014 m` heli, `0.022 -> 0.015 m` orni),
+  and gusty `sweep` tracks straight on rails (`< 1 deg` ripple on quad,
+  `cyc = 0.00` on helicopter; `test_rotary_lqr_step_and_gust`,
+  `test_metacompiler_solver` 32/32, `test_compiled` 3/3 bit-exact).

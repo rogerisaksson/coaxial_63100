@@ -384,6 +384,17 @@ race, 12 flights (`quad_race.py --suite all`):
   `rotor['rig'].board.drive.model.reset()` before re-spinning to idle; rotor
   restores 0 rad/s without residual negative back-EMF, avoiding secondary floor
   strikes upon restarting the card from rest (`test_struck_it_is_begun_again`).
+- CARE LQR hover/hold and zero-rocking sweep (`solver/loops.py`,
+  `aircraft/{design,solved,compile,aerokin,course}.py`): inner attitude damping
+  uses CARE-solved $\zeta = 0.762$ (0.00 dB resonant peak) and outer hover/hold
+  blends smoothly into CARE LQR (`LQR_KP = 4.28`, `LQR_KD = 4.63`,
+  `LQR_HOME_K = 2.59`) with $C^1$ square-root braking (`home_brake_share =
+  0.50`) and feasible velocity slew, leaving high-speed `sweep`/`lap` paths
+  unlagged (`path = min(1, |way| / HOME_M_S)`). Four-metre hover steps drop
+  from 2.39 s to 1.57 s `t90` with `-0.002 m` overshoot (`p_revs = 1`), gusty
+  hover peak spot drift halves from `0.020 m` to `0.010 m` (`h_err = 0.002 m`),
+  and gusty `sweep` tracks straight within 1 deg pitch ripple (`test_quad`
+  26/26, `test_quad_course` 21/21, `test_quad_streams` 55/55).
 
 ## The carried camera
 

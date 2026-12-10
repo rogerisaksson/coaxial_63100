@@ -333,3 +333,92 @@ def check_aerobat_gusty_landings(report):
         rows.append((kind or 'still', sd, ok, round(touch, 3), round(ac, 3), round(ahead, 1)))
     report.check('aerobat lands under 0.5 m/s within 0.5 m of centreline and stops on runway in still and gusty wind',
                  all(r[2] for r in rows), str(rows))
+
+
+def check_rotary_lqr_hold(report):
+    """CARE LQR hold drives a 4 m hover step quickly with zero overshoot and holds gusty hover tightly."""
+    from machine.aircraft import aerobatics, aerokin, helicopter, ornithopter, weather
+    from tools.sim import streams
+
+    def setup(kind, air=None):
+        if kind == 'quad':
+            fl, law, dt = streams.Flight(air=air), aerokin.fresh(), 0.01
+            def step_q(row):
+                streams.flew(fl, {'seen': {'pitch': math.inf}}, law, row, dt, 1.0)
+                return fl.sky.state()
+            row = dict(aerobatics.HOVER, height=2.5, pace=4.0, lean=12.0)
+            for _ in range(int(3.0 / dt)):
+                step_q(row)
+            return step_q, dt
+        mod = helicopter if kind == 'heli' else ornithopter
+        sky, core, law, pm, dt = mod.Sky(), mod.Core(), aerokin.fresh(), mod.PULL_MAX, 1.0 / 120.0
+        def step_so3(row):
+            if air is not None:
+                weather.blown(air, dt)
+            ans = core.step(law, row, sky.state(), dt, pm)
+            sky.step(ans.speeds + ans.controls, dt, air)
+            return sky.state()
+        row = dict(aerobatics.HOVER, height=2.5, pace=4.0, lean=12.0)
+        for _ in range(int(3.0 / dt)):
+            step_so3(row)
+        return step_so3, dt
+
+    t90, over, gust_pos, gust_h = {}, {}, {}, {}
+    for kind in ('quad', 'heli', 'orni'):
+        step_fn, dt = setup(kind)
+        row = dict(aerobatics.HOVER, height=2.5, pace=10.0, x=0.0, z=4.0, home=1.0, lean=12.0)
+        t90_k, ov_k = 9.9, -9.0
+        for i in range(int(4.5 / dt)):
+            st = step_fn(row)
+            z = float(st['at'][2])
+            if t90_k > 9.0 and z >= 3.6:
+                t90_k = (i + 1) * dt
+            ov_k = max(ov_k, z - 4.0)
+        t90[kind], over[kind] = t90_k, ov_k
+
+        air = weather.air(3, 'gusty')
+        step_fn, dt = setup(kind, air=air)
+        hrow = dict(aerobatics.HOVER, height=2.5, pace=4.0, x=0.0, z=0.0, home=1.0, lean=12.0)
+        pmx, hmx = 0.0, 0.0
+        for i in range(int(3.5 / dt)):
+            st = step_fn(hrow)
+            pmx = max(pmx, math.hypot(float(st['at'][0]), float(st['at'][2])))
+            hmx = max(hmx, abs(float(st['h']) - 2.5))
+        gust_pos[kind], gust_h[kind] = pmx, hmx
+
+    report.check('CARE LQR drives fast overshoot-free 4 m steps and holds gusty hover within 20 mm',
+                 t90['quad'] <= 1.70 and t90['heli'] <= 1.95 and t90['orni'] <= 1.95
+                 and max(over.values()) <= 0.015 and max(gust_pos.values()) <= 0.020
+                 and max(gust_h.values()) <= 0.015,
+                 't90 %s s, over %s m, gust %s m, h %s m' % (
+                     {k: round(v, 2) for k, v in t90.items()},
+                     {k: round(v, 3) for k, v in over.items()},
+                     {k: round(v, 3) for k, v in gust_pos.items()},
+                     {k: round(v, 3) for k, v in gust_h.items()}))
+
+
+def check_aerobat_page_in_wind(report):
+    """The aerobat's live two-board page flies its opening and course in calm, gusty and turbulent air with no strike."""
+    from coaxial import Coaxial63100, SIMULATED
+    from machine.aircraft import aerobat, aerobatics, aerokin, airfield, weather
+    from terminal.views.aerobat import flight as af
+    rows = []
+    for kind, seed in (('calm', 1), ('gusty', 3), ('turbulent', 1)):
+        rotors = [af.arm(Coaxial63100(execution_mode=SIMULATED).open()) for _ in range(2)]
+        try:
+            sky, route, law, fl = aerobat.Sky(airfield.solids()), aerobatics.routine(af.CARD), aerokin.fresh(), af.fresh()
+            fl['air'] = weather.air(seed, kind=kind)
+            clock, seen = 0.0, set()
+            for _ in range(int(75.0 / 0.02)):
+                for clock, _fr in af.passed(rotors, sky, route, law, fl, clock, 0.02):
+                    seen.add(fl['stage'])
+                if fl['crashes'] > 0:
+                    break
+            rows.append((kind, seed, fl['crashes'], 'prop-hang' in seen and 'knife pass' in seen))
+        finally:
+            for r in rotors:
+                r['rig'].board.drive.off()
+                r['rig'].gates.off()
+                r['rig'].close()
+    report.check('aerobat live two-board page flies calm, gusty and turbulent winds with zero strikes',
+                 all(c == 0 and ok for _k, _s, c, ok in rows), str(rows))

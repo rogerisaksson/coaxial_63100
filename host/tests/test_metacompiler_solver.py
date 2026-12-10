@@ -290,10 +290,36 @@ def test_the_solver_imports_no_machine(r):
             len(reached) >= 5 and not far, far)
 
 
+def test_care_lqr_double_integrator(r):
+    """`loops.lqr` solves the double-integrator CARE exactly (`A^T P + P A - P B R^-1 B^T P + Q = 0`)
+    and `loops.lqr_zeta` recovers Butterworth damping at zero velocity weight and overdamped ratios above."""
+    from machine.solver import loops
+    residuals = []
+    for qp, qv, rv in ((16.0, 0.0, 1.0), (18.3, 12.8, 1.0), (100.0, 25.0, 4.0)):
+        kp, kd = loops.lqr(qp, qv, rv)
+        p12, p22 = rv * kp, rv * kd
+        p11 = kp * p22
+        res = max(abs(qp - p12 * p12 / rv), abs(p11 - p12 * p22 / rv), abs(2.0 * p12 + qv - p22 * p22 / rv))
+        residuals.append(res)
+    r.check('loops.lqr satisfies the double-integrator algebraic Riccati equation to machine precision',
+            max(residuals) < 1e-12 and math.isclose(loops.lqr_zeta(0.0), math.sqrt(0.5), rel_tol=1e-12)
+            and math.isclose(loops.lqr_zeta(1.0), math.sqrt(0.75), rel_tol=1e-12)
+            and math.isclose(loops.lqr_zeta(2.0), 1.0, rel_tol=1e-12), residuals)
+    refused = 0
+    for fn, args in ((loops.lqr, (0.0, 1.0, 1.0)), (loops.lqr, (1.0, -0.1, 1.0)),
+                     (loops.lqr, (1.0, 0.0, 0.0)), (loops.lqr_zeta, (-0.1,))):
+        try:
+            fn(*args)
+        except ValueError:
+            refused += 1
+    r.check('non-positive LQR weights or negative velocity weight are refused', refused == 4, refused)
+
+
 ROSTER = (test_a_loop_keeps_the_margin_asked, test_a_dead_time_sets_the_frequency,
           test_a_solved_loop_stands_in_time, test_a_loop_is_the_softest_that_meets_its_needs,
           test_a_drive_sees_what_the_mass_matrix_says, test_rate_observer_and_contact_solvers,
-          test_aerodynamic_and_composite_inertia_solvers, test_the_solver_imports_no_machine)
+          test_aerodynamic_and_composite_inertia_solvers, test_care_lqr_double_integrator,
+          test_the_solver_imports_no_machine)
 
 
 def main(argv=None):

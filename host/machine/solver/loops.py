@@ -184,6 +184,8 @@ def bessel_rate(damping):
 def lqr(q_pos, q_vel, r=1.0):
     """Continuous-time LQR gains `(kp, kd)` for unit-inertia double integrator `x'' = u`,
     solving the algebraic Riccati equation for cost integral `(q_pos x^2 + q_vel v^2 + r u^2) dt`."""
+    if q_pos <= 0.0 or q_vel < 0.0 or r <= 0.0:
+        raise ValueError('LQR requires q_pos > 0, q_vel >= 0, r > 0')
     kp = math.sqrt(q_pos / r)
     kd = math.sqrt(q_vel / r + 2.0 * kp)
     return kp, kd
@@ -191,6 +193,8 @@ def lqr(q_pos, q_vel, r=1.0):
 
 def lqr_zeta(vel_weight):
     """Closed-loop damping ratio of `lqr(w^4, vel_weight * w^2, 1.0)`: `sqrt(vel_weight + 2) / 2`."""
+    if vel_weight < 0.0:
+        raise ValueError('LQR velocity weight must be non-negative')
     return 0.5 * math.sqrt(vel_weight + 2.0)
 
 

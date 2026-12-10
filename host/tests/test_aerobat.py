@@ -316,11 +316,18 @@ def test_aerobat_gusty_landings(report):
     check_aerobat_gusty_landings(report)
 
 
+def test_aerobat_page_in_wind(report):
+    """The aerobat's live two-board page flies calm, gusty and turbulent air with zero strikes."""
+    from aero_kit import check_aerobat_page_in_wind
+    check_aerobat_page_in_wind(report)
+
+
 ROSTER = (
     test_aerobat_routine,
     test_aerobat_airfield_laps,
     test_aerobat_speed_bank,
     test_aerobat_gusty_landings,
+    test_aerobat_page_in_wind,
     test_every_craft_flies_as_built,
     test_aeroblocks_static_scaling,
     test_so3_observer_and_inverted_abort,

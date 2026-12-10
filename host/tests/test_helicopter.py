@@ -329,6 +329,12 @@ def test_rotary_overshoot_and_speed(report):
     check_rotary_overshoot_and_speed(report)
 
 
+def test_rotary_lqr_step_and_gust(report):
+    """CARE LQR hold drives fast overshoot-free 4 m steps and holds gusty hover tightly across rotary crafts."""
+    from aero_kit import check_rotary_lqr_hold
+    check_rotary_lqr_hold(report)
+
+
 ROSTER = (
     test_lisp_manifests_and_validation,
     test_helicopter_stunt_routine,
@@ -336,6 +342,7 @@ ROSTER = (
     test_helicopter_wind_observer_and_inverted_hold,
     test_helicopter_course_laps,
     test_rotary_overshoot_and_speed,
+    test_rotary_lqr_step_and_gust,
     test_helicopter_boards_and_view,
 )
 

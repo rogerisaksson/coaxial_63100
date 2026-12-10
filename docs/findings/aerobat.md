@@ -272,56 +272,40 @@ up at rest).
 - With the aerobat on its side the span stays up, the wing bearing what is asked
   across: the gusty course's knife gate at a belly of 0.00 on both laps, where
   the span rolled to every ask rocked it 0.07-0.86 and passed the gate at 0.29.
-- The aerobat's page in six winds over 250 s: 16 crashes with the air and the
-  ground at the floor, 20 without, 21 before the deck - on the runway, its knife
-  pass 15-25 s into turbulence among them, into the house 22 m beside it and
-  a car, into gates 2 and 3.
 - Aerodynamics derived from `aerobat_form` (`polars.aerobat_geometry`,
-  `crafts.toml` 74 -> 72 keys): the Extra 300 planform gives 0.346483 m^2 wing
-  area (mean chord `area / span` = 0.2475 m, `ROTATE_M_S` 11.03 m/s) and
-  0.670573 m stabiliser quarter-chord arm (inertias 0.078/0.044/0.104 kg m^2).
-  Descending to pass height out of the turnaround (`airfield._DROP` finishing at
-  the knife-edge roll entry) holds the knife pass lower tip at 0.040 m median
-  (0.037 m min, `span` >= 0.958, 12/12 wind openings held), and deferring
-  landed tail-pin elevator pull-back to `[TAIL_UP, TAIL_UP + RUN_EASE] *
-  ROTATE_M_S` eliminates the high-speed rollout relaunch (-0.40 m/s still-air
-  touchdown; -0.25 to -0.35 m/s and 0.20-0.39 m off centreline across 11
-  completed gusty landings).
-- Spent-pack landing across the full quad card (`aerobatics.fly` inverted/high
-  abort plus geometric propeller-tip clearance cap in `aerokin.step` from
-  `(h + DISC_M - DISC_HALF_M) / quad.reach()`): previously cutting power during
-  the low 0.45 m `orbit` or `unwind` (t = 16.25 s, 35.75 s) banked to 37-41 deg
-  while homing during `descend` and dipped a rotor tip into the floor at
-  h = 0.204 m. Bounding low-altitude lateral pull by the frame's own disc-tip
-  geometry clears all 226/226 `spent_at` cuts across the 52.02 s card (0.25 s
-  grid plus every stunt's peak tilt, start and midpoint) with zero floor
-  strikes (`test_quad` 26/26, `test_aerobat` 11/11).
-- Speed control and gust bank rejection (`design.py`, `helicopter/kit.py`,
+  `crafts.toml` 74 -> 72 keys): wing area 0.346483 m^2 (mean chord 0.2475 m,
+  `ROTATE_M_S` 11.03 m/s), stabiliser quarter-chord arm 0.670573 m (inertias
+  0.078/0.044/0.104 kg m^2); `airfield._DROP` holds knife-pass lower tip at
+  0.040 m median (0.037 m min, `span` >= 0.958, 12/12 wind openings), and
+  deferring tail-pin pull-back to `[TAIL_UP, TAIL_UP + RUN_EASE] * ROTATE_M_S`
+  eliminates rollout relaunch (-0.40 m/s still, -0.25..-0.35 m/s gusty).
+- Spent-pack landing across the quad card (`aerobatics.fly`, `aerokin.step`):
+  geometric tip-clearance cap `(h + DISC_M - DISC_HALF_M) / quad.reach()` clears
+  all 226/226 `spent_at` cuts across the 52.02 s card with zero strikes
+  (`test_quad` 26/26, `test_aerobat` 11/11).
+- Turn-exit roll and gust bank rejection (`design.py`, `helicopter/kit.py`,
   `so3_step.py`, `wingborne.py`, `wing_step.py`, `aerobat/{observer,step_obs,law,step}.py`,
-  `airfield.py`): predictor-corrector spin ESO, regularized vertical-fin
-  crosswind observation (`fin_k`), wing-borne ground-track alignment
-  (`align_rate`), critically damped wing roll filter with `a_ff` (`wing_blend`),
-  and curvature-feedforward plus critically damped tracking in
-  `airfield._followed` reduce 12-19 m/s step-turn roll exit overshoot from
-  8.49 deg to 0.14-1.45 deg, laid 15 m turn exit overshoot from 16.28 deg to
-  0.12-0.22 deg (74x reduction), and straight-in-gusts bank at 16-19 m/s from
-  24.8 deg (5.1 m lateral) to 3.56-4.18 deg (0.32-0.39 m;
-  `test_aerobat_speed_bank`).
-- Still, constant-wind and gusty landings (`design.py`, `wingborne.py`,
-  `wing_step.py`, `airfield.py`, `aerobat/{law,step,step_obs}.py`): aerodynamic
-  wing-low sideslip equilibrium bank (`bank_ff` canceling fuselage/fin
-  crosswind side force) plus smooth tyre-contact attitude leveling (`on_gnd`)
-  and `flare_tail_up = 0.25` in `flare`/`flare_np`, descent-gated speed-brake
-  nose pull-up (`plane_brake_up_lo = 0.95`), predictive flare trigger
-  (`flare_lead_s = 0.40`), and tighter final tracking (`final_track_wn = 1.8`,
-  `final_speed = 10.5`, `final_pace = 3.5`) achieve 36/36 DOD landings across
-  still air, 20 gusty finals, 8 constant-wind finals and 7 full-course gusty
-  runs: touchdown -0.235 to -0.420 m/s (bound < 0.50), centreline 0.035 m still
-  and 0.105-0.348 m in wind (bound < 0.50), stopped at +1.7 to +27.4 m inside
-  `RUNWAY_ALONG = (-20.5, 30.0)`, 0 strikes and 0 missed gates (`test_aerobat`
-  13/13 including `test_aerobat_gusty_landings`).
-- Page wind-tour audit (250 s per run on two stand-in boards, `aflight.passed`):
-  `constant` and `turbulent` kept winds complete 250 s with 0 strikes, while
-  `calm` and `tour` seeds still strike the floor at 15.1 s on the 50 Hz page
-  step and `changing`/`gusty` strike `gate1`; `todo/flight.md` keeps the
-  aerobat-in-wind item open until those page strikes are cleared.
+  `airfield.py`): predictor-corrector spin ESO, regularized fin crosswind
+  observation (`fin_k`), ground-track alignment (`align_rate`), critically
+  damped `wing_blend` with `a_ff`, and curvature feedforward cut 12-19 m/s
+  step-turn overshoot from 8.49 to 0.14-1.45 deg, 15 m turn overshoot from
+  16.28 to 0.12-0.22 deg, and gust bank from 24.8 to 3.56-4.18 deg
+  (`test_aerobat_speed_bank`).
+- Still, constant-wind and gusty landings (`wingborne.py`, `wing_step.py`,
+  `airfield.py`, `aerobat/{law,step,step_obs}.py`): wing-low sideslip bank
+  (`bank_ff`), tyre-contact leveling (`on_gnd`), `flare_tail_up = 0.25`,
+  descent-gated speed brake (`plane_brake_up_lo = 0.95`), predictive flare
+  (`flare_lead_s = 0.40`) and `final_track_wn = 1.8` deliver 36/36 DOD landings
+  (-0.235..-0.420 m/s touch, 0.035-0.348 m off centreline, stopped +1.7..+27.4 m
+  in `RUNWAY_ALONG`, 0 strikes; `test_aerobat_gusty_landings`).
+- Live two-board page in wind (`design.py`, `aerobat/{observer,step_obs,law,step}.py`,
+  `wingborne.py`, `wing_step.py`, `airfield.py`,
+  `terminal/views/helicopter/flight.py`): updating `Core.plan` on the inner step
+  (`along=None`, eliminating 50 Hz rudder porpoising), shortest-angle roll unwrap
+  with damped `wing_roll_pole = 14.0`, dive-attenuated fin crosswind observation
+  (`dive_vh_share = 0.35`, `fin_wind_gain = 25.0`), scaled `kd_wing`
+  (`wing_kd_scale = 1.25`, `wing_neg_g = 0.5`) and damped tracking
+  (`track_wn = 1.2`, `track_zeta = 1.2`) cut page strikes from 16-21 to **0/22**
+  across `still`, `calm`/`constant`/`changing`/`gusty`/`turbulent` (seeds 1/3/7,
+  220-240 s) and six 400 s tours (seeds 1..6; `test_aerobat` 14/14 including
+  `test_aerobat_page_in_wind`, retiring `todo/flight.md` aerobat-in-wind).

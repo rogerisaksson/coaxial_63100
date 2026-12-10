@@ -198,3 +198,33 @@ the two hundred and fifty before these: [DONE_1-50](DONE_1-50.md),
     `RUNWAY_ALONG = (-20.5, 30.0)`, 0 strikes and 0 missed gates (`test_aerobat`
     13/13 including tightened -0.50 m/s course bound and 6-seed
     `test_aerobat_gusty_landings`, `test_compiled` 37/37).
+12. The aerobat in wind and CARE LQR rotary rocking elimination
+    (`machine/solver/loops.py`, `machine/aircraft/design.py`,
+    `machine/aircraft/solved.py`, `machine/aircraft/compile.py`,
+    `machine/aircraft/course.py`, `machine/aircraft/aerokin.py`,
+    `machine/aircraft/so3_step.py`, `machine/aircraft/wingborne.py`,
+    `machine/aircraft/wing_step.py`, `machine/aircraft/airfield.py`,
+    `machine/aircraft/aerobat/{observer,step_obs,law,step}.py`,
+    `machine/aircraft/helicopter/step.py`,
+    `machine/aircraft/ornithopter/{observer,step}.py`,
+    `terminal/views/helicopter/flight.py`, `tests/aero_kit.py`,
+    `tests/test_metacompiler_solver.py`, `tests/test_helicopter.py`,
+    `tests/test_aerobat.py`, `tests/platform_laid.py`,
+    `docs/findings/{aerobat,aircraft,quad}.md`, `docs/todo/flight.md`,
+    `docs/TODO.md`): retired `todo/flight.md` item 2 (`The aerobat in wind`);
+    fixed aerobat 50 Hz `plan`/`step` rudder porpoising on the live two-board
+    page, 180 deg wing-roll unwrap deadlock, low-airspeed fin crosswind
+    observer attenuation and gusty turn tracking to achieve 0/22 strikes across
+    `still`, `calm`/`constant`/`changing`/`gusty`/`turbulent` (seeds 1/3/7) and
+    six 400 s tours (seeds 1..6), and added double-integrator CARE LQR
+    (`loops.lqr`, `loops.lqr_zeta`) for overshoot-free attitude damping
+    ($\zeta = 0.762$) and speed-blended hover/hold control (`LQR_KP = 4.28`,
+    `LQR_KD = 4.63`, `LQR_HOME_K = 2.59`, `home_brake_share = 0.50`) plus
+    ornithopter beat-rate ESO demodulation. Four-metre hover steps drop 31-34 %
+    in `t90` (`2.39 -> 1.57 s` quad, `2.54 -> 1.75 s` heli, `2.52 -> 1.74 s`
+    orni) with zero overshoot (`-0.002` to `-0.003 m`) and 32-50 % tighter
+    gusty hover (`0.010 / 0.014 / 0.015 m`), with full bit-exact
+    Python/NumPy/C parity (`test_aerobat` 14/14, `test_helicopter` 22/22,
+    `test_metacompiler_solver` 32/32, `test_quad` 26/26, `test_quad_course`
+    21/21, `test_quad_streams` 55/55, `test_platform` 55/55, `test_structure`
+    3 713/3 713).
