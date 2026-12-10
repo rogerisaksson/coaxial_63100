@@ -46,7 +46,7 @@ def _const():
         bits = np.array([[BRAILLE_BITS[lane][y] for lane in range(DOTS_X)]
                          for y in range(DOTS_Y)])[None, :, None, :]
         got = _CACHED['c'] = (np, key, fill, half, pal, bits,
-                              np.asarray(FLOOR_INK), np.asarray(LEADER_INK, float), np.zeros(3))
+                              np.asarray(FLOOR_INK), np.asarray(LEADER_INK, float))
     return got
 
 
@@ -410,7 +410,7 @@ def braille(depth, rgb, floor, width, height, colour=True, overlay=None, leaders
     silhouettes and depth steps, floor, `leaders`, `props` [(dots, ink[, over|ALONE|TINT])], and
     `overlay` {(row, col): (codepoint, key)} (`callouts`)."""
     from tools.cores import raster as c_raster, raster_braille as c_braille
-    np, _k, _f, _h, _p, _bits, floor_ink, leader_ink, zero_ink = _const()
+    np, _k, _f, _h, _p, _bits, floor_ink, leader_ink = _const()
     over = alone = None
     had_leaders = leaders is not None
     if had_leaders:
@@ -425,7 +425,7 @@ def braille(depth, rgb, floor, width, height, colour=True, overlay=None, leaders
                 alone = dots.copy() if alone is None else alone.__ior__(dots)
         else:
             leaders = dots.copy() if leaders is None else leaders.__ior__(dots)
-    l_ink = leader_ink if had_leaders else zero_ink
+    l_ink = leader_ink if had_leaders else _CACHED.setdefault('z', np.zeros(3))
     folded = c_raster.braille_cells(depth, rgb, floor, _noise64(), over, alone, leaders,
                                     floor_ink, l_ink, width, height)
     cells, hits, ink = (_braille_cells_py(depth, rgb, floor, over, alone, leaders,
