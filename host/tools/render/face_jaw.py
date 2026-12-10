@@ -124,9 +124,10 @@ def rimmed_mouth_loop(loop_fn):
 
 #: The mouth display's dark rim (front px): as wide as robot_face_1's gap over and under the display.
 MOUTH_RIM_PX = 14.5
-#: Gap (mm) from the mouth display to the jaw frame's rail: a hairline along its diagonal, the panel gap along its
-#: upright part, turning over the rail's knee (canonical y) as robot_face_1's display follows its frame.
-MOUTH_RAIL = (2.0, 2.85, 80.5)
+#: Gap (mm) from the mouth display to the jaw frame's rail, along its diagonal and its upright part: the same, as
+#: robot_face_1's dark frame round the display is (18 to 20 front px from the display to the amber all round); the
+#: rail's knee (canonical y), where the side chamfer comes whole.
+MOUTH_RAIL = (2.85, 2.85, 80.5)
 
 
 @fc.cached_panel
@@ -141,9 +142,10 @@ def lower_jaw_and_oled_panels():
     bezel = fr.camera_ray_planar_panel(bzl, fcam, lambda x, y: _eval_mouth_z(x, y) - 5.0, (), 0.0, 0.30, 1.8, BAFFLE_DARK, CHASSIS_CF, corner_r_px=0.0)
     subm = fr.canon_tris_to_head(csg.extrude(csg.filleted2d([(61.5, 6.8), (61.5, 34), (66, 35), (86, 31), (86, 6.8)], r=1.0, n=3), a=-12.5, b=12.5, axis=0, colour=FRAME_VOID, chamfer=0.35).tris())
     ec = lambda x, y: fhull.eval_side_midline_z(y) + p['chin_z0'] - p['chin_sx'] * (max(0.0, abs(float(x)) - CHIN_KINK) + 0.14 * min(abs(float(x)), CHIN_KINK)) + fhull.panel_offset('jaw-chin-cap', float(x), float(y))
-    kinks = []                                     # the triangulation follows the cap's two kinks, never zigzags across them
+    kinks = []                                     # the triangulation follows the cap's two kinks, never zigzags across them;
+    #                                                sampled every mm, so wherever the cap's outline cuts them it cuts a short step
     for kx in (-CHIN_KINK, CHIN_KINK):
-        us, vs, _w, _h = fr.project_uv_batch(np.array([(kx, y, ec(kx, y)) for y in np.linspace(40.0, 85.0, 16)]), 'front')
+        us, vs, _w, _h = fr.project_uv_batch(np.array([(kx, y, ec(kx, y)) for y in np.linspace(40.0, 85.0, 46)]), 'front')
         kinks += [((float(us[i]), -float(vs[i])), (float(us[i + 1]), -float(vs[i + 1]))) for i in range(len(us) - 1)]
     chin = fr.camera_ray_planar_panel(al('CHIN_LOOP'), fcam, ec, tuple(kinks), 0.80, 0.42, 2.15, AMBER_GOLD, AMBER_DARK, fcon.active_holes('CHIN_LOOP'), corner_r_px=0.0)
     jr_lp = ((631.0, 454.0), (714.0, 495.0), (632.0, 611.0), (579.0, 516.0))

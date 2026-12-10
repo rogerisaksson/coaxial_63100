@@ -107,13 +107,14 @@ def measure(round_dir):
     return res
 
 
-def write(round_dir, lo=0.5, hi=2.5):
+def write(round_dir, only=(), lo=0.5, hi=2.5):
     """Each seam's gap (face_partition.gap_mm) scaled by robot_face_1's black over ours in front, where its plates are
-    its own traced ones (within `lo`..`hi`), a HELD seam left at GAP_MM, into face_calibration.json; what was written."""
+    its own traced ones (within `lo`..`hi`), a HELD seam left at GAP_MM, the seams `only` names alone if any, into
+    face_calibration.json; what was written."""
     from tools.render import face_calibration as fcal, face_partition as fpart
     rows = measure(round_dir)['front']
     gaps = {k: v for k, v in fpart.SEAM_GAPS_MM.items() if k not in HELD}
-    for k in sorted(set(rows) - set(HELD)):
+    for k in sorted((set(rows) & set(only or rows)) - set(HELD)):
         gaps[k] = fpart.gap_mm(*k.split('|')) * min(max(rows[k]['ratio'], lo), hi)
     fcal.update_calibration(seam_gaps_mm=gaps)
     return gaps
@@ -123,8 +124,9 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('round_dir', help="a face round's output (its ref_ours_* and ids_* pictures)")
     ap.add_argument('--write', action='store_true', help='scale the seam gaps by the front ratios into the calibration')
+    ap.add_argument('--seam', action='append', default=[], help="with --write, only this seam ('A_LOOP|B_LOOP'; repeat)")
     a = ap.parse_args(argv)
-    print(json.dumps(write(a.round_dir) if a.write else measure(a.round_dir), indent=1))
+    print(json.dumps(write(a.round_dir, a.seam) if a.write else measure(a.round_dir), indent=1))
 
 
 if __name__ == '__main__':

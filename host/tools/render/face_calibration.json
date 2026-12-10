@@ -270,5 +270,8 @@
         1
       ]
     ]
+  },
+  "seam_gaps_mm": {
+    "CHIN_LOOP|MOUTH_LOOP": 3.164
   }
 }
