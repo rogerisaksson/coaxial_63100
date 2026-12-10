@@ -214,3 +214,75 @@ def costed(points, things, floor, seen, slot=-1, face=None):
     for name in ordered:
         LAYERS[name][1](field, node)
     return np.where((field['d'] <= field['margin']).any(axis=1), np.inf, field['cost'])
+
+
+#: Medial thalweg span (m), moving-obstacle cone horizons (s) and weights, low-threshold step-over range (m), and tactile crowding repulsion.
+_THALWEG_SPAN_M = 1.6
+_WAKE_TIMES_S, _WAKE_PAD_M, _WAKE_COST, _MOVE_MIN_M_S = (0.4, 0.8, 1.2), 0.35, 3.5, 0.05
+_STEP_MIN_M, _STEP_MAX_M, _STEP_PAD_M = 0.03, 0.21, 0.18
+_CROWD_COST, _CROWD_SIGMA_M = 4.5, 0.24
+_FLAT_KINDS = ('rug', 'deck', 'floor', 'ground', 'slope', 'door')
+
+
+def shaped(base, grid_pts, things, floor, crowd=()):
+    """Shape finite `(nx, nz)` traversal costs with two-sided medial thalweg corridor centering, forward
+    velocity-cone wakes ahead of moving objects, low step-over threshold effort, and tactile crowding memory."""
+    law_all = laws()
+    metric = law_all['geodesic']['metric-tensor-law']
+    th_gain = float(metric['trail-thalweg-attractor'])
+    rough_gain = float(metric['sub-band-roughness-gain'])
+    decay_m = 1e-3 * float(law_all['costmap']['clearance-decay-mm'])
+    cells = np.isinf(base)
+    free = ~cells
+    out = base
+    if th_gain > 0.0:
+        nx, nz = cells.shape
+        ix, iz = np.arange(nx)[:, None], np.arange(nz)[None, :]
+        hl = np.maximum.accumulate(np.where(cells, ix, -nx), axis=0)
+        hr = np.minimum.accumulate(np.where(cells[::-1], ix[::-1], 2 * nx), axis=0)[::-1]
+        bx = (hl >= 0) & (hr < nx) & free
+        dl, dr = np.where(bx, (ix - hl) * voxels.CELL_M, 0.0), np.where(bx, (hr - ix) * voxels.CELL_M, 0.0)
+        hb = np.maximum.accumulate(np.where(cells, iz, -nz), axis=1)
+        hf = np.minimum.accumulate(np.where(cells[:, ::-1], iz[:, ::-1], 2 * nz), axis=1)[:, ::-1]
+        bz = (hb >= 0) & (hf < nz) & free
+        db, df = np.where(bz, (iz - hb) * voxels.CELL_M, 0.0), np.where(bz, (hf - iz) * voxels.CELL_M, 0.0)
+        ax = np.where(bx, (dr - dl) / (dl + dr + decay_m), 0.0)
+        az = np.where(bz, (df - db) / (db + df + decay_m), 0.0)
+        wx = np.where(bx, libm.exp(-(dl + dr) / _THALWEG_SPAN_M), 0.0)
+        wz = np.where(bz, libm.exp(-(db + df) / _THALWEG_SPAN_M), 0.0)
+        out = out + th_gain * (ax * ax * wx + az * az * wz)
+    extra = None
+    gx, gz = grid_pts[:, 0], grid_pts[:, 1]
+    for t in things or ():
+        if len(t) > 7 and len(t[7]) >= 2:
+            vx, vz = float(t[7][0]), float(t[7][1])
+            if math.hypot(vx, vz) > _MOVE_MIN_M_S:
+                rad = max(float(t[2][0]), float(t[2][2])) + _WAKE_PAD_M
+                inv_2r2 = 0.5 / (rad * rad)
+                if extra is None:
+                    extra = np.zeros(len(gx), dtype=np.float64)
+                for tau in _WAKE_TIMES_S:
+                    dx = gx - (float(t[1][0]) + vx * tau)
+                    dz = gz - (float(t[1][2]) + vz * tau)
+                    extra += _WAKE_COST * libm.exp(-(dx * dx + dz * dz) * inv_2r2)
+    low = [t for t in boxes(things or ())
+           if t[0] not in _FLAT_KINDS and affordance.bottom(t) <= floor + _STEP_MIN_M
+           and floor + _STEP_MIN_M < affordance.top(t) <= floor + _STEP_MAX_M]
+    if low and rough_gain > 0.0:
+        if extra is None:
+            extra = np.zeros(len(gx), dtype=np.float64)
+        d_low = apart(grid_pts, low)
+        heights = np.array([(affordance.top(t) - floor) / _STEP_MAX_M for t in low], dtype=np.float64)
+        near = d_low <= _STEP_PAD_M
+        if near.any():
+            extra += (np.where(near, rough_gain * heights[None, :] * libm.exp(-d_low / decay_m), 0.0)).max(axis=1)
+    if crowd:
+        if extra is None:
+            extra = np.zeros(len(gx), dtype=np.float64)
+        inv_2s2 = 0.5 / (_CROWD_SIGMA_M * _CROWD_SIGMA_M)
+        for cx, cz, w in crowd:
+            dx, dz = gx - float(cx), gz - float(cz)
+            extra += _CROWD_COST * float(w) * libm.exp(-(dx * dx + dz * dz) * inv_2s2)
+    if extra is not None:
+        out = out + np.where(free, extra.reshape(base.shape), 0.0)
+    return out

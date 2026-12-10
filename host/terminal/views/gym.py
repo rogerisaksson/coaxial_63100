@@ -246,10 +246,14 @@ def ballooned(state, offer, width, height, travel, docked=()):
     anchors = [_dock_anchor(o, bounds) for o in on]
     centres_3d = [tuple(sum(float(p[k]) for p in d['at']) / len(d['at']) for k in range(3)) for d in docks]
     ring_pts = [at for d in docks for at in d['at']]
-    cells = gynoid.cells(anchors + ring_pts + centres_3d, width, height, yaw=state['yaw'],
+    way_pts = [pt for d in docks for pt in (d.get('way') or ())][:16]
+    cells = gynoid.cells(anchors + ring_pts + centres_3d + way_pts, width, height, yaw=state['yaw'],
                          pitch=state['pitch'], zoom=state['zoom'], travel=travel, pan=viewpoint.panned(state))
-    n_on, n_rings = len(on), len(ring_pts)
-    places, ring_cells, centres = list(cells[:n_on]), cells[n_on:n_on + n_rings], cells[n_on + n_rings:]
+    n_on, n_rings, n_c = len(on), len(ring_pts), len(centres_3d)
+    places = list(cells[:n_on])
+    ring_cells = cells[n_on:n_on + n_rings]
+    centres = cells[n_on + n_rings:n_on + n_rings + n_c]
+    trail_cells = cells[n_on + n_rings + n_c:]
     spoked_idx = {d['for'] for d in docks if 'for' in d}
     held = state.setdefault('_balloon_cells', {})
     live_keys = {o[0] for o in on}
@@ -263,7 +267,7 @@ def ballooned(state, offer, width, height, travel, docked=()):
         if p is not None:
             held[o[0]] = p
     return balloons.docked(places + ring_cells, [o[:3] for o in on], docks, width, height,
-                           state.get('choosing') is not None, frozenset(docked), centres=centres)
+                           state.get('choosing') is not None, frozenset(docked), centres=centres, trail=trail_cells)
 
 
 def touring(state):

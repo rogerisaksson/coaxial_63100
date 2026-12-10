@@ -311,7 +311,7 @@ def main():
         if not len(rows):
             return SAME
         return (ROWS, rows.tolist(), boxes[1][rows], boxes[2][rows], boxes[3][rows], [boxes[5][k] for k in rows],
-                [boxes[6][k] for k in rows])
+                [boxes[6][k] for k in rows], [boxes[7][k] for k in rows])
     from machine.law import schema
     aside.serve(answered, ready=True, spin=AWAKE * schema.REFRESH_S * float(alone))
 

@@ -57,10 +57,10 @@ def between(places, verbs, kind, rings, mine=None, centre=None, size=None):
     return [mid if i == mine else p for i, p in enumerate(places)], mid if mine is not None else None, mine
 
 
-def docked(places, tags, docks, width, height, lit=False, shut=frozenset(), centres=()):
+def docked(places, tags, docks, width, height, lit=False, shut=frozenset(), centres=(), trail=()):
     """`laid`'s balloons of `tags` [(key, verb, word)] at `places`, each of `docks`' rings after them
-    ([{'at', 'chosen', 'kind'}] their cells past theirs, in turn): a thing's balloon between its own
-    (`between`, each balloon one thing's), a line to each (`spokes`); docks of no balloon none."""
+    ([{'at', 'chosen', 'kind'}] their cells past theirs, in turn), and any floor `trail` cells drawn
+    underneath in `FRAME_INK`: a thing's balloon between its own (`between`), a line to each (`spokes`)."""
     n, verbs, spoked = len(tags), [v for _k, v, _w in tags], []
     balloons, at = list(places[:n]), n
     for idx, dock in enumerate(docks):
@@ -77,6 +77,12 @@ def docked(places, tags, docks, width, height, lit=False, shut=frozenset(), cent
     out = dict(drawn)
     for mid, rings, chosen in spoked:
         out.update(spokes(mid, rings, chosen, width, height, frozenset(drawn)))
+    trail_ink = packed(FRAME_INK)
+    for a, b in zip(trail, trail[1:]):
+        if a and b and 0 <= a[0] < height and 0 <= a[1] < width and 0 <= b[0] < height and 0 <= b[1] < width and a != b:
+            for c, bits in _dotted(a, b, width, height).items():
+                if c not in out and c not in shut:
+                    out[c] = (BRAILLE + bits, trail_ink)
     return out
 
 

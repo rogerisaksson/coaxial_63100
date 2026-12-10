@@ -44,8 +44,8 @@ def answered(ask):
     laid = dock.docked(ask['at'], ask['things'], ask['floor'], *ask['dock']) if ask['kind'] == 'dock' else {}
     if laid is None:
         return {'laid': None}
-    to, face = laid.get('stage', ask['to']), laid.get('face', ask['face'])
-    cost = route.costs(ask['things'], ask['floor'], ask['seen'], ask['slot'], face)
+    to, face, crowd = laid.get('stage', ask['to']), laid.get('face', ask['face']), ask.get('crowd', ())
+    cost = route.costs(ask['things'], ask['floor'], ask['seen'], ask['slot'], face, crowd)
     if to is not None and ask['kind'] in ('dock', 'plan'):
         cells = np.isinf(cost)
         from machine.eyes import grids
@@ -53,12 +53,12 @@ def answered(ask):
         if (all(0 <= c[0] < cells.shape[0] and 0 <= c[1] < cells.shape[1] for c in (s_ij, g_ij))
                 and not grids.astar(cost, s_ij if not cells[s_ij] else grids.nearest_free(cells, s_ij),
                                     g_ij if not cells[g_ij] else grids.nearest_free(cells, g_ij))):
-            squeezed = route.squeezed_costs(ask['things'], ask['floor'], ask['seen'], ask['slot'], face)
+            squeezed = route.squeezed_costs(ask['things'], ask['floor'], ask['seen'], ask['slot'], face, crowd)
             s_cells = np.isinf(squeezed)
             if grids.astar(squeezed, s_ij if not s_cells[s_ij] else grids.nearest_free(s_cells, s_ij),
                            g_ij if not s_cells[g_ij] else grids.nearest_free(s_cells, g_ij)):
                 cost = squeezed
-    if ask['kind'] == 'watch' and not route.barred(np.isinf(cost), ask['way']):
+    if ask['kind'] == 'watch' and not ask.get('crowd_dirty') and not route.barred(np.isinf(cost), ask['way']):
         return {}
     if ask['kind'] == 'dock' and laid.get('d_stage') is not None:
         corners = route.way(ask['at'], to, cost)

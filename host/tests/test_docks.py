@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""The robot's docks foreseen on its page (`machine.way.peek`): the lodge bed's long side and its foot.
-
-The robot's page draws each thing's faces its wayfinder reaches (`peek.told`) before F is said. Woken in the lodge
-and standing as the robot wakes, the bed offers its long side to the room and its foot: on the world's boxes
-(`physics.SIGHT`
-0) and on the robot's own eyes as its page's worker runs them (`machine.process.worker.run`: its eyes, its vision and its
-planners each a process apart), its gaze looking round as it wakes."""
+"""Foreseen docks on the lodge page (`machine.way.peek`): the bed's long side and foot on world boxes and stereo eyes."""
 import os
 import sys
 
@@ -27,9 +21,7 @@ def _faces():
 
 
 def _woke(sight):
-    """[(x, z)] the bed's docks the robot's page draws WAKE_S s after it woke in the lodge: on the world's
-    boxes, or on its eyes (`sight`) with its vision apart as its worker runs it; the
-    robot's planner and its peeks apart either way."""
+    """[(x, z)] bed docks drawn WAKE_S s after waking in the lodge on world boxes or stereo `sight`."""
     from machine.world import physics
     from machine.process import worker
     from machine.way import peek, planner
@@ -86,9 +78,7 @@ def test_the_bed_offers_its_long_side_and_its_foot_on_the_robots_eyes(report, _c
 
 
 def test_the_robots_floor_mosaic_holds_gain_and_descent(report, _c=None):
-    """The robot's floor mosaic (`machine.eyes.ground.Mosaic`): a shifted and turned speckled look recovers its
-    pose; an inverted-grey look with negative photometric gain returns zero fix and zero information rather than
-    diverging; an edge-shifted uncorrelated look never steps into worse fit or off half its overlap."""
+    """Floor mosaic pose recovery, negative-gain rejection, and uncorrelated-edge overlap guard."""
     import math
     import numpy as np
     from machine.eyes import ground
@@ -124,13 +114,16 @@ def test_the_robots_floor_mosaic_holds_gain_and_descent(report, _c=None):
 
 
 def test_peek_slot_migration_and_steer_spin_hysteresis(report, _c=None):
-    """Foreseen docks migrate across stereo slot renumbering without dropping rings (`peek.peeked`), and
-    `steer.steer` holds spin-in-place past `GAIN = 1` until aligned within `modal.LIST_RAD` while deadbanding
-    small straight-leg sway to zero turn rate."""
+    """Foreseen docks migrate across slot renumbering, `steer` holds spin hysteresis, step-over pre-lifts RAISE,
+    skin bump triggers watch replan, walled docks exit fast, and floor trails draw."""
+    import time
+    from typing import Any
+    import numpy as np
+    from coaxial.graphics import balloons
     from machine.law import latent, modal, se2
     from machine.process import worker
     from machine.senses import edge
-    from machine.way import peek, planner, steer
+    from machine.way import dock, peek, planner, steer, wayfinder
     from machine.world import physics
     physics.ROOM, physics.SIGHT = 0.0, 0.0
     s = worker.session()
@@ -166,13 +159,47 @@ def test_peek_slot_migration_and_steer_spin_hysteresis(report, _c=None):
                  len(docks_127) == 1 and docks_127[0]['slot'] == 127
                  and len(docks_185) == 1 and docks_185[0]['slot'] == 185,
                  (docks_127, docks_185))
+    g['asked'] = (0.0, 0.0, 0.0)
+    for _ in range(30):
+        worker.stepped(s)
+    p, fy, hd = g['est']['pos'], min(float(f['sole'][1]) for f in g['s']['feet']), float(g['heading'])
+    g['things'] = [('step', (float(p[0]) + 0.30 * float(np.sin(hd)), fy + 0.06, float(p[2]) + 0.30 * float(np.cos(hd))),
+                    (0.18, 0.06, 0.08), ident, 12, 1.0, 0.0)]
+    g['_errand'] = {'phase': 'walk', 'hdd': hd, 'x_dock': float(p[0]) + 2.0, 'z_dock': float(p[2]) + 2.0,
+                    'nx': 0.0, 'nz': 1.0, 'docks': ((0.0, 1.0, 2.0),), 'top': 0.45, 'kind': 'sit_chair', 'slot': 1,
+                    'way': [(1.0, 2.0)], 'curve': np.array([[0.0, 0.0, 0.0, 1.0, 0.0], [1.0, 2.0, 2.2, 1.0, 0.0]]), 'k': 0}
+    g['twist'], g['a'][modal.RAISE] = (0.8, 0.0, 0.0), 0.0
+    t_seg = wayfinder._poise_mods()[4][0]
+    g['sense'][edge.TOUCH].reshape(-1, 3)[t_seg] = (-3.0 * edge.TOUCHED_N, 0.0, 0.0)
+    wayfinder.poised(g, g['s'], 0.02)
+    g['sense'][edge.TOUCH].reshape(-1, 3)[t_seg] = (0.0, 0.0, 0.0)
+    raised, cr = float(g['a'][modal.RAISE]), wayfinder.crowded(g)
+    w_ans: dict[str, Any] = planner.answered({
+        'kind': 'watch', 'at': (0.0, 0.0), 'yaw': 0.0, 'still': False, 'things': [], 'floor': 0.0,
+        'seen': None, 'slot': -1, 'face': None, 'crowd': cr, 'crowd_dirty': True,
+        'to': (0.0, 1.5), 'dock': None, 'warm': (), 'passed': 0.0, 'way': [(0.0, 0.0), (0.0, 1.5)]})
+    sh_d = dock.shown(g['_errand'], g)
+    drawn_t = balloons.docked([(12, 20), (14, 20)], [('F1', 'sit_chair', 'sit')],
+                              [{'at': [(1.0, 0.45, 2.0)], 'chosen': 0, 'kind': 'sit_chair', 'for': 0}],
+                              60, 24, trail=[(18, 10), (15, 18)])
+    g['_errand'] = None
+    ch = ('chair', (2.0, 0.45, 2.0), (0.24, 0.22, 0.24), ident, 3, 1.0, 0.0)
+    walls = [ch, ('wall', (2.0, 1.0, 1.1), (1.1, 1.0, 0.15), ident, 4, 1.0, 0.0),
+             ('wall', (2.0, 1.0, 2.9), (1.1, 1.0, 0.15), ident, 5, 1.0, 0.0),
+             ('wall', (1.1, 1.0, 2.0), (0.15, 1.0, 1.1), ident, 6, 1.0, 0.0),
+             ('wall', (2.9, 1.0, 2.0), (0.15, 1.0, 1.1), ident, 7, 1.0, 0.0)]
+    t0 = time.perf_counter()
+    walled = dock.docked((0.0, 0.0), walls, 0.0, 'sit_chair', ch, 0.10)
+    dt_ms = 1e3 * (time.perf_counter() - t0)
+    report.check('step-over pre-lifts RAISE, skin bump triggers watch replan, walled dock exits fast, and floor trail draws',
+                 raised > 0.12 and len(cr) == 1 and 'stops' in w_ans and sh_d is not None and len(sh_d.get('way', ())) >= 2
+                 and any(0x2800 < cp < 0x2900 for (r, _c), (cp, _ink) in drawn_t.items() if r >= 15)
+                 and walled is None and dt_ms < 50.0,
+                 (round(raised, 3), len(cr), 'stops' in w_ans, round(dt_ms, 2)))
 
 
 def test_organic_shortcut_and_fluid_docking(report, _c=None):
-    """The robot's planner cuts open-floor diagonals without 45-degree grid elbows while rounding obstacle corners
-    into a single stop-free curve clear of `cells`, departs into a curved walk within its departure cone, and flows
-    from `'turn'` directly into `'place'` without intermediate `'corner'` or post-turn `'settle'` pauses or prop
-    collisions."""
+    """Open-floor routes cut straight, bed-skirting routes round in one curve, and chair docking flows smoothly."""
     import numpy as np
     from machine.law import latent, se2
     from machine.process import sprung, worker
@@ -250,10 +277,7 @@ def test_organic_shortcut_and_fluid_docking(report, _c=None):
 
 
 def test_clothoid_slicing_cascade_and_gaze_choreography(report, _c=None):
-    """G2 clothoid corners start and end at zero curvature and drive signed feedforward in `steer`, chest-high
-    narrow gaps open via `squeezed_costs` while hip-high gaps stay barred, `wayfinder.poised` leads head ahead
-    of torso with signed shoulder slicing and doorway forearm lift, `errand._placed` lands on centered capture
-    point, and `gaze._cruise_glance` alternates passing obstacles before locking onto `fix`."""
+    """G2 clothoids, chest-gap fallback, turn cascade, curve banking, capture-point landing, and cruise glances."""
     import math
     import numpy as np
     from machine.eyes import gaze, grids

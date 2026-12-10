@@ -9,8 +9,9 @@ from machine import libm
 _SWAY_M = 0.032
 #: Half-blend rotational stopping-lead share exiting spin-in-place into a forward walk.
 _SPIN_LEAD = 0.5
-#: Personal-space influence span beyond `figure.WIDE_HALF` for harmonic dipole corner swirl, m.
+#: Personal-space influence span beyond `figure.WIDE_HALF` for harmonic dipole corner swirl, m, and mover lookahead parameters.
 _SWIRL_SPAN_M = 0.35
+_SWIRL_HORIZON_S, _SWIRL_REF_SPEED, _MOVE_MIN_M_S, _STERN_BIAS = 1.0, 0.8, 0.05, 0.35
 
 
 def tell(g, gym, heard_fn, cmd):
@@ -64,7 +65,10 @@ def swirl(g, at, along, slot=-1):
                 and float(t[1][1]) - float(t[2][1]) < voxels.STAND_M[1]):
             continue
         c, axes, h = affordance.footprint(t)
-        dx, dz = px - float(c[0]), pz - float(c[1])
+        vx, vz = (float(t[7][0]), float(t[7][1])) if (len(t) > 7 and len(t[7]) >= 2) else (0.0, 0.0)
+        spd_t = math.hypot(vx, vz)
+        tau_c = min(_SWIRL_HORIZON_S, math.hypot(px - float(c[0]), pz - float(c[1])) / _SWIRL_REF_SPEED) if spd_t > _MOVE_MIN_M_S else 0.0
+        dx, dz = px - (float(c[0]) + vx * tau_c), pz - (float(c[1]) + vz * tau_c)
         ox = float(axes[0, 0]) * dx + float(axes[0, 1]) * dz
         oz = float(axes[1, 0]) * dx + float(axes[1, 1]) * dz
         ex = ox - max(-float(h[0]), min(float(h[0]), ox))
@@ -79,7 +83,9 @@ def swirl(g, at, along, slot=-1):
             continue
         lat = urx * nx + urz * nz
         w = max(0.0, 1.0 - max(0.0, d - figure.WIDE_HALF) / _SWIRL_SPAN_M)
-        total += gain * (2.0 * fwd * lat) * (w * w)
+        v_lat = vx * nx + vz * nz
+        stern = (-math.copysign(_STERN_BIAS, v_lat) * fwd) if (spd_t > _MOVE_MIN_M_S and abs(v_lat) > 1e-6) else 0.0
+        total += gain * (2.0 * fwd * lat + stern) * (w * w)
     return max(-gain, min(gain, total))
 
 

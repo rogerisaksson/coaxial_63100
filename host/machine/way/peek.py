@@ -157,7 +157,7 @@ def standoff(ask):
 def told(s):
     """[{'kind', 'slot', 'at', 'chosen'}] the robot's peeks' docks (`peeked`), its errand's
     (`dock.shown`) in place of its thing's."""
-    mine = _dock().shown(s['g'].get('_errand'))
+    mine = _dock().shown(s['g'].get('_errand'), s['g'])
     raw = (s.get('peek') or {}).get('docks', {}).values()
     peeks = [entry[0] if isinstance(entry, tuple) else entry for entry in raw]
     peeks = [d for d in peeks if d]

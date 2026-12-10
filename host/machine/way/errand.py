@@ -150,18 +150,19 @@ def _parts():
 
 
 def _watched(g, e):
-    """The robot's way left watched by its planner (`_asked`) once WATCH_S walking, none in flight:
-    replanned where its things bar it (`route.barred`) - a new way only where the old stops
-    existing."""
+    """The robot's way left watched by its planner (`_asked`) once WATCH_S walking (or immediately on a tactile
+    crowding bump `crowd_dirty`), none in flight: replanned where things bar it or skin contact crowds it."""
     planner, furniture = _parts()[9], _parts()[11]
-    due = e['phase'] in ('walk', 'door') and g['planner'].asked_at is None
-    if not due or g['t'] - e.get('checked_at', -math.inf) < planner.WATCH_S:
+    if e['phase'] not in ('walk', 'door') or g['planner'].asked_at is not None:
+        return
+    dirty = bool(e.pop('crowd_dirty', False))
+    if not dirty and g['t'] - e.get('checked_at', -math.inf) < planner.WATCH_S:
         return
     e['checked_at'] = g['t']
     q = furniture.where(g)
     curve = [tuple(p) for p in e['curve'][e['k']:, :2]] if len(e['curve']) else []
     pts = [(float(q[0]), float(q[2]))] + curve + [tuple(p) for p in e['way'][bool(curve):]]
-    _asked(g, e, 'watch', (e['xd'], e['zd']), way=pts)
+    _asked(g, e, 'watch', (e['xd'], e['zd']), way=pts, crowd_dirty=dirty)
 
 
 def settled(y, fr, a, sway):

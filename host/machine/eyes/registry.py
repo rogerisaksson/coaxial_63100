@@ -337,30 +337,30 @@ def passed(slots, head, dt):
 
 
 def boxes(slots, least=TAKEN):
-    """[(kind, centre, half sizes, rotation, its slot, clear over it, its swell)] of the slots at `least`
-    salience: the robot's buses' things, as `world.props()` gives them, each named by its slot, the robot's
-    route grown by the swell (`route.blocked`): its blind spot's, and a mover's wake - its floor speed over a
-    look (`sight.LOOK_S`), where it can be before the robot looks again. Beside the door's swinging panel a
-    hairline corridor opened and closed with it: threading it the robot brushed the panel, stumbled out at
-    1.12 m/s and fell at the deck's rail; waked, it pushes square till the panel stands still."""
+    """[(kind, centre, half, R, slot, clear, swell, (vx, vz))] of live slots at `least` salience (`things`),
+    inflated by blind-spot swell and door look wake (`route.blocked`) and carrying horizontal mover velocity."""
     return things(*boxed(slots, least))
 
 
 def boxed(slots, least=TAKEN):
-    """`boxes`' parts as arrays and lists - kinds, centres, half sizes, rotations, slots, clears, swells -: what
-    the robot's vision's process sends its own (`machine.eyes.vision`), laid as things there (`things`)."""
+    """`boxes`' parts as arrays and lists - kinds, centres, half sizes, rotations, slots, clears, swells, floor vels -:
+    what the robot's vision process sends (`machine.eyes.vision`), laid as things there (`things`)."""
     from machine.eyes import sight
     r, kinds = slots['rows'], slots['kinds']
     taken = np.flatnonzero((r['on'] > 0.0) & (r['salience'] >= least))
     wake = np.array([kinds[i] == 'door' for i in taken], float) * r['shown'][taken]
     swell = r['swell'][taken] + sight.LOOK_S * wake * libm.hypot(r['vel'][taken, 0], r['vel'][taken, 2])
+    vel_xz = (r['moving'][taken, None] * r['vel'][taken][:, ::2]).tolist()
     return ([kinds[i] for i in taken], r['centre'][taken], r['half'][taken], r['R'][taken], taken.tolist(),
-            r['clear'][taken].tolist(), swell.tolist())
+            r['clear'][taken].tolist(), swell.tolist(), [tuple(v) for v in vel_xz])
 
 
-def things(kinds, centre, half, R, taken, clear, swell):
+def things(kinds, centre, half, R, taken, clear, swell, vel=None):
     """`boxed`'s parts as the robot's things (`Things`): a tuple each, its arrays kept beside them."""
-    laid = Things(zip(kinds, _tuples(centre), _tuples(half), _tuples(R), taken, clear, swell))
+    rows = (zip(kinds, _tuples(centre), _tuples(half), _tuples(R), taken, clear, swell) if vel is None
+            else zip(kinds, _tuples(centre), _tuples(half), _tuples(R), taken, clear, swell,
+                     (tuple(map(float, v)) for v in vel)))
+    laid = Things(rows)
     laid.arrays = (centre, half, R)
     return laid
 
@@ -379,15 +379,18 @@ def moved(was, boxes):
     return np.flatnonzero(apart)
 
 
-def patched(things, rows, centre, half, R, clear, swell):
-    """`things` (`things`' laid) with rows `rows` told anew - their centres, half sizes, turns (k, 3), (k, 3), (k, 3, 3),
-    clears and swells -, their kinds and slots as they were: `things(*boxed)` of the whole look to the bit, its other
-    rows the same tuples."""
+def patched(things, rows, centre, half, R, clear, swell, vel=None):
+    """`things` (`things`' laid) with rows `rows` told anew - their centres, half sizes, turns, clears, swells and
+    optional floor velocities -, their kinds and slots as they were: `things(*boxed)` of the whole look to the bit."""
     c, h, r = (a.copy() for a in things.arrays)
     c[rows], h[rows], r[rows] = centre, half, R
     laid = Things(things)
-    for k, cr, hr, rr, cl, sw in zip(rows, _tuples(centre), _tuples(half), _tuples(R), clear, swell):
-        laid[k] = (laid[k][0], cr, hr, rr, laid[k][4], cl, sw)
+    if vel is None:
+        for k, cr, hr, rr, cl, sw in zip(rows, _tuples(centre), _tuples(half), _tuples(R), clear, swell):
+            laid[k] = (laid[k][0], cr, hr, rr, laid[k][4], cl, sw)
+    else:
+        for k, cr, hr, rr, cl, sw, vr in zip(rows, _tuples(centre), _tuples(half), _tuples(R), clear, swell, vel):
+            laid[k] = (laid[k][0], cr, hr, rr, laid[k][4], cl, sw, tuple(map(float, vr)))
     laid.arrays = (c, h, r)
     return laid
 

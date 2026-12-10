@@ -107,20 +107,34 @@ def _glimpsed(g, sc, at, er=None):
 _FACES = {'exit_door': math.pi}
 
 
-def _asked(g, e, kind, to=None, passed=0.0, way=(), dock=None):
+def _seen_grid(g):
+    """Observed `(nx, nz)` floor grid (`1.0` seen, `0.0` unseen) under stereo `eyes`, else `None`."""
+    keep = g.get('keep') if g.get('eyes') else None
+    m = getattr(keep, 'map', None) if keep is not None else None
+    if m is None or getattr(m, 'looks', 0) <= 0:
+        return None
+    cached = g.get('_seen_grid')
+    if cached is not None and cached[0] is m and cached[1] == m.looks:
+        return cached[2]
+    grid = ((m.hits > 0).any(axis=1) | (m.free > 0).any(axis=1)).astype(float)
+    g['_seen_grid'] = (m, m.looks, grid)
+    return grid
+
+
+def _asked(g, e, kind, to=None, passed=0.0, way=(), dock=None, crowd_dirty=False):
     """The robot's planner asked a `kind` (`machine.way.planner`: a dock of `dock` (verb, box, standoff), a
     plan to `to`, a watch of its `way` left) from where it will be at its answer, a watch's
-    LATENCY_S on at the robot's velocity and turn rate: from where it stood, a replan walking began 0.2
-    m behind it and it fell."""
+    LATENCY_S on at the robot's velocity and turn rate."""
     from machine.senses import edge
     from machine.law import latent
-    from machine.way import furniture, planner
+    from machine.way import furniture, planner, wayfinder
     q, v, on = furniture.where(g), g['est']['vel'], planner.LATENCY_S * float(kind == 'watch')
     g['planner'].ask(g['t'], {
         'kind': kind, 'at': (float(q[0]) + float(v[0]) * on, float(q[2]) + float(v[2]) * on),
         'yaw': edge.yaw(g['sense']) + float(g['sense'][edge.GYRO][1]) * on,
         'still': float(g['st'][latent.NOW][latent.GAIN]) < 1e-6, 'things': list(g['things']),
-        'floor': furniture.floor(g), 'seen': None, 'slot': e['slot'], 'face': e['face'],
+        'floor': furniture.floor(g), 'seen': _seen_grid(g), 'slot': e['slot'], 'face': e['face'],
+        'crowd': wayfinder.crowded(g), 'crowd_dirty': bool(crowd_dirty),
         'to': to, 'dock': dock, 'warm': e['held'], 'passed': passed, 'way': way})
 
 

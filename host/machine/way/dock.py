@@ -69,15 +69,33 @@ def standoff(sc, top=None, got=None):
     return _standoff_of(sc, top, got)
 
 
-def shown(er):
+#: Maximum subsampled 3D floor points emitted along an active walking errand trail (`shown`).
+_TRAIL_PTS = 16
+
+
+def shown(er, g=None):
     """Errand `er`'s docks as the page draws them - {'at': [(x, y, z)] each face the robot's wayfinder reached
-    (`docked`'s 'reach') on its top, 'chosen' the one the robot's planner laid} -, None before its answer."""
+    (`docked`'s 'reach') on its top, 'chosen' the one the robot's planner laid, and optional 'way' floor trail} -,
+    None before its answer."""
     if not er or not er.get('docks'):
         return None
     hn = libm.arctan2(er['nx'], er['nz'])
     off = [abs(math.remainder(h - hn, math.tau)) for h, _x, _z in er['docks']]
-    return {'at': [(x, er['top'], z) for _h, x, z in er['docks']], 'chosen': min(range(len(off)), key=off.__getitem__),
-            'kind': er['kind'], 'slot': er.get('slot')}
+    out = {'at': [(x, er['top'], z) for _h, x, z in er['docks']], 'chosen': min(range(len(off)), key=off.__getitem__),
+           'kind': er['kind'], 'slot': er.get('slot')}
+    if g is not None and er.get('phase') == 'walk':
+        from machine.way import furniture
+        q, fy, cv = furniture.where(g), _floor(g), er.get('curve')
+        raw = ([tuple(p) for p in cv[int(er.get('k', 0)):, :2]] if (cv is not None and len(cv) > 0)
+               else [tuple(p) for p in (er.get('way') or ())])
+        if raw:
+            pts = [(float(q[0]), float(q[2]))] + raw
+            step = max(1, (len(pts) - 1) // (_TRAIL_PTS - 1))
+            sampled = pts[::step]
+            if sampled[-1] != pts[-1]:
+                sampled.append(pts[-1])
+            out['way'] = [(float(x), fy, float(z)) for x, z in sampled[:_TRAIL_PTS]]
+    return out
 
 
 def _floor(g):
@@ -181,6 +199,14 @@ def docked(at, things, floor, sc, box, standoff):
     carried = max(footprint.carry(180.0, w)[0] for w in (1.0, -1.0))
     outs = np.array([run_in] if run_in is not None
                     else s_dock + np.arange(0.0, carried + voxels.CELL_M + se2.STOP_SPREAD_M, 0.25 * voxels.CELL_M))
+    c_fp, _ax_fp, h_fp = affordance.footprint(box)
+    pad_m = math.hypot(float(h_fp[0]), float(h_fp[1])) + float(outs.max()) + 2.0 * voxels.CELL_M
+    i0, j0 = route._cell(float(c_fp[0]) - pad_m, float(c_fp[1]) - pad_m)
+    i1, j1 = route._cell(float(c_fp[0]) + pad_m, float(c_fp[1]) + pad_m)
+    nx_f, nz_f = len(far), (len(far[0]) if len(far) else 0)
+    sub = far[max(0, i0):min(nx_f, i1 + 1), max(0, j0):min(nz_f, j1 + 1)]
+    if not sub.size or not np.isfinite(sub).any():
+        return None
     rows = []
     for hn in furniture.GOES[sc][2](box, things):
         n, tan = np.array([libm.sin(hn), libm.cos(hn)]), np.array([libm.cos(hn), -libm.sin(hn)])
@@ -221,9 +247,16 @@ def docked(at, things, floor, sc, box, standoff):
         if not free.any():
             return {'hn': hn, 'face': tuple(n), 'edge': tuple(edge), 'off': off, 'lat_tol': lat, 'd_stage': None,
                     'stage': tuple(edge), 'key': (True, rank, abs(off), math.inf)}
-        turns = [turned(edge, hn, n, a) for a in ARRIVALS] if run_in is None else []
-        fits = free if run_in is not None else (
-            free & backed(edge, hn, n) & turns[0] & (turns[1] | turns[2]) & (turns[3] | turns[4]))
+        fits = free
+        if run_in is None:
+            fits = fits & backed(edge, hn, n)
+            for a0, a1 in ((ARRIVALS[0], None), (ARRIVALS[1], ARRIVALS[2]), (ARRIVALS[3], ARRIVALS[4])):
+                if not fits.any():
+                    break
+                ok = turned(edge, hn, n, a0)
+                if a1 is not None and (fits & ~ok).any():
+                    ok = ok | turned(edge, hn, n, a1)
+                fits = fits & ok
         s = float(outs[np.argmax(fits)]) if fits.any() else None
         stage = edge + (s or 0.0) * n
         cell = route._cell(*stage)

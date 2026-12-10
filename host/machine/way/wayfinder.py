@@ -39,6 +39,9 @@ _SLICE_TAU_S, _HEAD_LEAD_RAD, _TORSO_LEAD_RAD = 0.16, 0.26, 0.16
 _HEAD_TAU_S, _TORSO_TAU_S = 0.08, 0.18
 _BANK_GAIN = float(kernel.node('xform-smooth-interactive-stereo-navigator', 'clothoid')['bank-torso-into-curve-gain'])
 _DOOR_REACH_M, _DOOR_CLEAR_M, _DOOR_REACH_RAD, _DOOR_ELBOW_RAD, _DOOR_TAU_S = 1.15, 0.25, 0.26, 0.34, 0.22
+#: Proactive step-over threshold height window and foot-lift pad (m), and tactile crowding breadcrumb horizon (s) and thresholds.
+_STEP_MIN_M, _STEP_MAX_M, _STEP_CLEAR_M, _STEP_LOOK_M, _STEP_HALF_W_M = 0.03, 0.21, 0.04, 0.45, 0.22
+_CROWD_KEEP_S, _CROWD_MERGE_M, _CROWD_OFFSET_M, _CROWD_FORCE_X, _CROWD_CAP = 12.0, 0.25, 0.30, 1.5, 8
 
 
 def gap(centre, half, R, at, along, floor, most):
@@ -134,10 +137,64 @@ def _side_sign(boxes, at, along, floor):
 
 @functools.cache
 def _poise_mods():
-    """Modules read by `poised`, imported once on first errand pass."""
+    """Modules and upper-body skin indices read by `poised`, imported once on first errand pass."""
     from machine.law import latent, modal, se2
-    from machine.senses import edge
-    return edge, latent, modal, se2
+    from machine.senses import edge, touch
+    upper = tuple(sorted(set(touch.ARMS[0] + touch.ARMS[1] + tuple(touch.CORE))))
+    return edge, latent, modal, se2, upper
+
+
+def crowded(g):
+    """Active `[(x, z, weight)]` tactile crowding breadcrumbs felt along recent errand walks (`_CROWD_KEEP_S`)."""
+    raw = g.get('_crowd')
+    if not raw:
+        return ()
+    now = float(g.get('t', 0.0))
+    kept = [row for row in raw if now - row[2] <= _CROWD_KEEP_S]
+    g['_crowd'] = kept
+    return tuple((row[0], row[1], libm.exp(-max(0.0, now - row[2]) / _CROWD_KEEP_S)) for row in kept)
+
+
+def _step_and_crowd(g, s, er, edge, modal, se2, upper):
+    """Pre-lift swing clearance `a[modal.RAISE]` before low step-over thresholds and log tactile crowding bumps."""
+    import numpy as np
+    schema, _vision = _schema()
+    p = g['inekf']['p'] if g.get('eyes') else g['est']['pos']
+    at_x, at_z = float(p[0]), float(p[2])
+    floor = min(float(f['sole'][1]) for f in s['feet']) - float(g['est']['pos'][1]) + float(p[1])
+    hd = float(g['heading'])
+    sh, ch = libm.sin(hd), libm.cos(hd)
+    spd = max(0.0, float(g.get('twist', (0.0,))[0]))
+    reach_x = max(_STEP_LOOK_M, spd * AHEAD_S + _STEP_HALF_W_M)
+    for t in g.get('things') or ():
+        if len(t) < 4 or t[0] in ('rug', 'deck', 'floor', 'ground', 'slope', 'door'):
+            continue
+        bot, top = float(t[1][1]) - float(t[2][1]), float(t[1][1]) + float(t[2][1])
+        if bot <= floor + _STEP_MIN_M and floor + _STEP_MIN_M < top <= floor + _STEP_MAX_M:
+            dx, dz = float(t[1][0]) - at_x, float(t[1][2]) - at_z
+            rad = math.hypot(float(t[2][0]), float(t[2][2]))
+            along_d, aside_d = dx * sh + dz * ch, abs(dx * ch - dz * sh)
+            if -rad <= along_d <= reach_x + rad and aside_d <= _STEP_HALF_W_M + rad:
+                want = min(_STEP_MAX_M, (top - floor) + _STEP_CLEAR_M)
+                if want > float(g['a'][modal.RAISE]):
+                    g['a'][modal.RAISE] = want
+    if (er.get('phase') == 'walk' and 'sense' in g and 'x_dock' in er
+            and math.hypot(at_x - float(er['x_dock']), at_z - float(er['z_dock'])) > se2.STOP_M):
+        forces = g['sense'][edge.TOUCH].reshape(-1, 3)[list(upper)]
+        mags = libm.hypot(forces[:, 0], forces[:, 2])
+        k = int(np.argmax(mags))
+        if float(mags[k]) > _CROWD_FORCE_X * edge.TOUCHED_N:
+            fx, fz = float(forces[k, 0]), float(forces[k, 2])
+            fn = max(float(mags[k]), 1e-6)
+            # segment force pushes opposite the obstacle: step outward toward the obstacle side
+            cx, cz = at_x - _CROWD_OFFSET_M * (fx / fn), at_z - _CROWD_OFFSET_M * (fz / fn)
+            now = float(g.get('t', 0.0))
+            buf = [row for row in (g.get('_crowd') or ())
+                   if now - row[2] <= _CROWD_KEEP_S and math.hypot(row[0] - cx, row[1] - cz) > _CROWD_MERGE_M]
+            buf.append((cx, cz, now))
+            g['_crowd'] = buf[-_CROWD_CAP:]
+            er['crowd_dirty'] = True
+            schema.room(g.get('things', ()))
 
 
 # without an errand the robot's gauge is 0.0 times the gap's: at rest it is 0.0, the gap unread (`composer`)
@@ -171,7 +228,7 @@ def poised(g, s, dt):
     if er is None:
         g.pop('_way_poise', None)
         return 0.0, 0.0, 0.0, 0.0, 0.0
-    edge, latent, modal, se2 = _poise_mods()
+    edge, latent, modal, se2, upper = _poise_mods()
     st_p = g.get('_way_poise')
     if st_p is None:
         st_p = g['_way_poise'] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
@@ -182,6 +239,8 @@ def poised(g, s, dt):
     vx, wz = max(0.0, float(tw[0])), float(tw[2])
     gain = min(1.0, max(0.0, float(g['st'][latent.NOW.start + latent.GAIN])))
     unborne = 1.0 - float(g['a'][modal.BORNE])
+    if phase in ('walk', 'door') and unborne > 0.5:
+        _step_and_crowd(g, s, er, edge, modal, se2, upper)
     wz_norm = max(-1.0, min(1.0, wz / se2.YAW_RATE)) if phase in ('look', 'walk', 'turn') else 0.0
     taper = 1.0
     if phase == 'turn':

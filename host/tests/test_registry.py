@@ -252,6 +252,22 @@ def test_c11_vision_and_way_bit_exact_parity(report, _c):
                  np.array_equal(c_scalar, c_vec) and c_nan is not None and bool(np.isnan(c_nan[0]))
                  and isinstance(route._GRID, tuple),
                  'scalar_eq=%s nan=%s grid=%s' % (np.array_equal(c_scalar, c_vec), c_nan, type(route._GRID).__name__))
+    from machine.way import steer, words
+    mover = [('chair', (0.0, 0.5, 1.0), (0.20, 0.4, 0.20), up_r, 8, 1.0, 0.0, (0.8, 0.0))]
+    c_mov = route.costs(mover, 0.0)
+    ia, ja = route._cell(0.65, 1.0)
+    ib, jb = route._cell(-0.65, 1.0)
+    sw_r = steer.swirl({'things': [('chair', (0.0, 0.5, 0.42), (0.12, 0.4, 0.12), up_r, 8, 1.0, 0.0, (-0.35, 0.0))]}, (0.0, 0.0), 0.0, 99)
+    sw_l = steer.swirl({'things': [('chair', (0.0, 0.5, 0.42), (0.12, 0.4, 0.12), up_r, 8, 1.0, 0.0, (0.35, 0.0))]}, (0.0, 0.0), 0.0, 99)
+    vm = voxels.Map(pal)
+    vm.hits[10:20, 1, 10:20] = 3
+    vm.looks = 2
+    sg = words._seen_grid({'eyes': 1, 'keep': type('K', (), {'map': vm})()})
+    c_seen = route.costs([], 0.0, seen=sg)
+    report.check('mover velocity wake penalizes bow cells, stern swirl biases behind movers, and stereo seen grid weights unseen cells',
+                 float(c_mov[ia, ja]) > float(c_mov[ib, jb]) + 1.0 and sw_r > 0.02 and sw_l < -0.02
+                 and sg is not None and float(c_seen[40, 40]) > float(c_seen[15, 15]) + 0.4,
+                 (round(float(c_mov[ia, ja]), 3), round(float(c_mov[ib, jb]), 3), round(sw_r, 4), round(sw_l, 4)))
     bad_d = np.full((4, 4, 3), -1.0, dtype=np.float64)
     bad_d[0, 0, 0], bad_d[0, 1, 1], bad_d[0, 2, 0] = np.nan, np.inf, -np.inf
     epi_got = vision_core.epi_from_d(bad_d, 4, 4, 100.0, 5, 2)

@@ -27,12 +27,9 @@ TURN = se2.YAW_RATE * se2.STEER['stance_turn']
 BRAKE, RUN_OUT_S = (se2.WALK_SPEED * se2.WALK_SPEED) / (2.0 * se2.STOP_M), se2.STOP_M / se2.WALK_SPEED
 SLOWEST = rhythm.R['spin_still_m_s']
 CORNER_SPEED = SLOWEST + rhythm.R['edge_m_s']
-_CLOTHOID, _METRIC = obstacles.laws()['clothoid'], obstacles.laws()['geodesic']['metric-tensor-law']
-#: Maximum curvature rate (1/m^2), continuous centripetal speed scaling flag, and medial thalweg corridor bias.
+_CLOTHOID = obstacles.laws()['clothoid']
+#: Maximum curvature rate (1/m^2) and continuous centripetal speed scaling flag (`obstacles.laws()['clothoid']`).
 DKAPPA, CENTRIPETAL_SCALING = float(_CLOTHOID['dkappa-max']), bool(_CLOTHOID['centripetal-velocity-scaling'])
-THALWEG_GAIN = float(_METRIC['trail-thalweg-attractor'])
-_CLEAR_DECAY_M = 1e-3 * float(obstacles.laws()['costmap']['clearance-decay-mm'])
-_THALWEG_SPAN_M = 1.6
 #: Per-metre metabolic cost added inside chest-sliced contortion cells (`squeezed_costs`).
 _SQUEEZE_COST = 3.0
 
@@ -79,45 +76,24 @@ def _grid():
     return at, shape
 
 
-def _thalweg(base):
-    """Add smooth medial-axis thalweg valley cost (`THALWEG_GAIN`) across two-sided corridors in `base`,
-    vanishing along the equidistant corridor centreline and around single-sided obstacles."""
-    if THALWEG_GAIN <= 0.0:
-        return base
-    np = sight._np()
-    cells = np.isinf(base)
-    nx, nz = cells.shape
-    ix, iz = np.arange(nx)[:, None], np.arange(nz)[None, :]
-    hl = np.maximum.accumulate(np.where(cells, ix, -nx), axis=0)
-    hr = np.minimum.accumulate(np.where(cells[::-1], ix[::-1], 2 * nx), axis=0)[::-1]
-    bx = (hl >= 0) & (hr < nx) & ~cells
-    dl, dr = np.where(bx, (ix - hl) * voxels.CELL_M, 0.0), np.where(bx, (hr - ix) * voxels.CELL_M, 0.0)
-    hb = np.maximum.accumulate(np.where(cells, iz, -nz), axis=1)
-    hf = np.minimum.accumulate(np.where(cells[:, ::-1], iz[:, ::-1], 2 * nz), axis=1)[:, ::-1]
-    bz = (hb >= 0) & (hf < nz) & ~cells
-    db, df = np.where(bz, (iz - hb) * voxels.CELL_M, 0.0), np.where(bz, (hf - iz) * voxels.CELL_M, 0.0)
-    ax = np.where(bx, (dr - dl) / (dl + dr + _CLEAR_DECAY_M), 0.0)
-    az = np.where(bz, (df - db) / (db + df + _CLEAR_DECAY_M), 0.0)
-    wx = np.where(bx, np.exp(-(dl + dr) / _THALWEG_SPAN_M), 0.0)
-    wz = np.where(bz, np.exp(-(db + df) / _THALWEG_SPAN_M), 0.0)
-    return base + THALWEG_GAIN * (ax * ax * wx + az * az * wz)
-
-
-def costs(things, floor, seen=None, slot=-1, face=None):
-    """`(nx, nz)` per-metre traversal cost across map cells among `things` over `floor` (`obstacles.costed`):
+def costs(things, floor, seen=None, slot=-1, face=None, crowd=()):
+    """`(nx, nz)` per-metre traversal cost across map cells among `things` over `floor` (`obstacles.costed` + `shaped`):
     `inf` where blocked, `seen` `(nx, nz)` 1 where observed, and `slot` opened before docking normal `face`."""
     np = sight._np()
     _key, at, shape, ones = _grid_full()
     known = ones if seen is None else np.asarray(seen, float).reshape(-1)
-    return _thalweg(obstacles.costed(at, things, floor, known, slot, face).reshape(shape))
+    if len(known) != len(ones):
+        known = ones
+    base = obstacles.costed(at, things, floor, known, slot, face).reshape(shape)
+    return obstacles.shaped(base, at, things, floor, crowd)
 
 
-def squeezed_costs(things, floor, seen=None, slot=-1, face=None):
+def squeezed_costs(things, floor, seen=None, slot=-1, face=None, crowd=()):
     """Fallback `(nx, nz)` costmap allowing high-band obstacles (`bottom >= floor + BAND[0]`) to be passed
     by axial trunk slicing (`wayfinder.sliced`) at `+_SQUEEZE_COST` per metre when untwisted reach is barred."""
     from machine.way import affordance, wayfinder
     np = sight._np()
-    base = costs(things, floor, seen, slot, face)
+    base = costs(things, floor, seen, slot, face, crowd)
     relief = 0.5 * max(0.0, wayfinder.NOMINAL - wayfinder.DEPTH)
     if relief <= 0.0:
         return base
@@ -130,7 +106,7 @@ def squeezed_costs(things, floor, seen=None, slot=-1, face=None):
             trimmed.append((t[0], t[1], t[2], t[3], slot_t, clear_t, sw) + tuple(t[7:]))
         else:
             trimmed.append(t)
-    sliced = costs(trimmed, floor, seen, slot, face)
+    sliced = costs(trimmed, floor, seen, slot, face, crowd)
     return np.where(np.isinf(base) & ~np.isinf(sliced), sliced + _SQUEEZE_COST, base)
 
 
