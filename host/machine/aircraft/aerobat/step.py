@@ -72,7 +72,9 @@ def _plan_np(mem, inp, vel, at, h, v, wind, gust_val, wingborne, airborne, reach
     v2 = dot3(u, u)
     ka = np.maximum(np.abs(libm.sin(0.5 * math.pi * (inp[P.I_KNIFE] + mem[P.M_ROLL]))),
                     np.minimum(1.0, np.abs(inp[P.I_ROLL]) * _WB['plane_roll_kh_x']))
-    kd = aerokin.KD + wingborne * (1.0 - ka) * (np.minimum(aerokin.KD, 2.0 * path_pole_np(np.sqrt(v2))) - aerokin.KD)
+    kd_wing = np.minimum(aerokin.KD, _AB_CFG['wing_kd_scale'] * 2.0 * path_pole_np(np.sqrt(v2)))
+    kd_knife = min(aerokin.KD, _AB_CFG['knife_kd_share'] * ROLL_KP / ROLL_KD)
+    kd = aerokin.KD + wingborne * (kd_wing + ka * (kd_knife - kd_wing) - aerokin.KD)
     sp_t0, sp_t1 = spooled_np(inp[P.I_OUT_SP0], np.sqrt(reach * MASS_KG / K_THRUST), IDLE_RAD_S, ROTOR)
     up_p, doing_p = climb_np(h_climb, inp[P.I_PACE], inp[P.I_CLIMB], inp[P.I_PUSH], h, v,
                              reach - GRAVITY, sp_t0, sp_t1, dt, kd)
@@ -206,7 +208,8 @@ def step_arrays(mem, inp, out):
     stopped = (inp[P.I_HEIGHT] < 0.0) & ((inp[P.I_HEIGHT] <= stop_h) | (~airborne0))
     margin_v = np.where((inp[P.I_LINED] >= 0.5) & (inp[P.I_SPEED] <= _AB_CFG['fast_speed_m_s']), 1.0, 0.0) * _GUST_S * gust_val
     rh = np.where(inp[P.I_HEIGHT] >= 0.0, np.maximum(floor, inp[P.I_HEIGHT] + margin_v), inp[P.I_HEIGHT])
-    ay_des = np.maximum(GRAVITY + up_pull - air_acc[1], inp[P.I_LIGHT] * GRAVITY)
+    ay_min = ((1.0 - wingborne) * inp[P.I_LIGHT] - wingborne * _AB_CFG['wing_neg_g']) * GRAVITY
+    ay_des = np.maximum(GRAVITY + up_pull - air_acc[1], ay_min)
     acc_des, ay_use = np.stack([along[0] - air_acc[0], ay_des, along[1] - air_acc[2]]), np.where(doing > 1.5, 0.0, ay_des)
     v_fwd = s * vel[0] + c * vel[2]
     way_fl = np.where(c * _RW_C + s * _RW_S >= 0.0, 1.0, -1.0)
@@ -280,7 +283,9 @@ def step_arrays(mem, inp, out):
     mem[P.M_LANDED], mem[P.M_LAST_ROLL] = np.where(landed, 1.0, 0.0), np.where(stopped | in_flare, mem[P.M_LAST_ROLL], last_rl_a)
     mem[P.M_AIRBORNE] = np.where(air_out, 1.0, 0.0)
     mem[P.M_ROTATED] = np.where(stopped, 0.0, np.where(in_flare, mem[P.M_ROTATED], rot_a))
-    mem[P.M_WINGBORNE], mem[P.M_WING_AIR], mem[P.M_FLOOR], mem[P.M_GUST] = wingborne, wing_air, floor, gust_val
+    mem[P.M_WINGBORNE] = np.where(stopped, 0.0, wingborne)
+    mem[P.M_WING_AIR] = np.where(stopped, 0.0, wing_air)
+    mem[P.M_FLOOR], mem[P.M_GUST] = floor, gust_val
     mem[P.M_PREV_W:P.M_PREV_W + 2] = np.where(use_plan, prev_w_p, mem[P.M_PREV_W:P.M_PREV_W + 2])
     mem[P.M_HAS_PW], mem[P.M_W_GATE] = np.where(use_plan, 1.0, mem[P.M_HAS_PW]), w_gate0
     mem[P.M_HAS_WG] = np.where(stopped | in_flare, has_wg0, has_wg_a)

@@ -256,7 +256,7 @@ def plane(wing, turn, acc, u, w, want_up, knife=0.0, roll=0.0):
     across = [perp[a] - up_ask * upp[a] for a in range(3)]
     across_n = math.sqrt((across[0] * across[0] + across[1] * across[1]) + across[2] * across[2])
     under = sum(perp[a] * back[a] for a in range(3))
-    if under < 0.0:
+    if under < 0.0 and up_ask < 0.0:
         d, sign, need = back, -1.0, -under
     else:
         d = [perp[a] + max(0.0, _WB['plane_back_boost'] - size) * back[a] for a in range(3)]
@@ -290,8 +290,10 @@ def plane(wing, turn, acc, u, w, want_up, knife=0.0, roll=0.0):
         s_st = ease((need_w / max(k_w * ALPHA_MAX, 1e-9) - _WB['plane_post_start']) / _WB['plane_post_span'])
         a_pre += s_st * max(0.0, a_post - a_pre)
     alpha = sign_w * a_pre
-    k_side = wing.rho * wing.side * fast * fast / wing.mass + al_pos
-    a_knife = math.atan2(up_ask, k_side)
+    k_plate = wing.rho * wing.side * fast * fast / wing.mass
+    k_side = k_plate + al_pos
+    c_kn = libm.cos(libm.arctan2(up_ask, k_side))
+    a_knife = libm.arctan2(up_ask, max(1e-6, (k_plate * c_kn + al_pos) * c_kn))
     k_pitch = ((_WB['plane_roll_kpitch_base'] + _WB['plane_roll_kpitch_ka'] * ka) * kh
                if abs(roll) > 1e-6 else ka)
     alpha += k_pitch * (a_knife - alpha)

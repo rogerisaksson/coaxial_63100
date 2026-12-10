@@ -191,6 +191,7 @@ AERO_LAW = {
     'smooth_pace_cap': 2.0,
     'final_pace': 3.5, 'final_speed': 10.5, 'final_slow_share': 0.05,
     'final_track_wn': 1.8, 'flare_lead_s': 0.40, 'flare_near_h': 1.2,
+    'dive_vh_share': 0.35, 'knife_kd_share': 0.65, 'wing_kd_scale': 1.25, 'wing_neg_g': 0.5,
 }
 SO3_LAW = {
     'wind_reg_share': 0.1, 'turn_leak': 2.5, 'turn_cap': 12.0,

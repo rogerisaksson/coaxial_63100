@@ -207,7 +207,9 @@ def line(route, now):
     lap['gate'] = next((g for g, at in enumerate(S_GATES) if at > k), 0)
     route['holds'] = (route.get('holds', ()), ('lapped',))[int(lap['laps'] >= LAPS)]
     knife = _at(TRACK, s + LEAD_S[1] * SPEED_M_S, True)[5]
-    return dict(CRUISE, turn=math.degrees(rate), height=_at(TRACK, s + LEAD_S[0] * SPEED_M_S, True)[4],
+    h_cur, h_lead = _at(TRACK, s, True)[4], _at(TRACK, s + LEAD_S[0] * SPEED_M_S, True)[4]
+    h_cmd = min(h_cur, h_lead) if s <= S_LIMBO + 2.0 else h_lead
+    return dict(CRUISE, turn=math.degrees(rate), height=h_cmd,
                 knife=knife, speed=SPEED_M_S + KNIFE_M_S * knife, lined=0.0)
 
 

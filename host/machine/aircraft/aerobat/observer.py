@@ -10,6 +10,7 @@ from machine.aircraft.helicopter.kit import SO3, _observe_wind_spin, observer_pa
 _AER_OBS = observer_params(_aero_af)
 _FIN_GAIN, _FIN_ALONG, _FIN_REG = (
     _AB_CFG['fin_wind_gain'], _AB_CFG['fin_wind_along'], _AB_CFG['fin_wind_reg_share'])
+_DIVE_VH = _AB_CFG['dive_vh_share']
 
 
 def observe(core, state, dt, turn=None, vel=None, spin=None):
@@ -48,7 +49,7 @@ def observe(core, state, dt, turn=None, vel=None, spin=None):
     lift = lift_raw * share
     q_s = max(1.0, slipstream(along, lift)) / max(1.0, w_p * w_p)
     k_pitch, k_roll = K_PITCH_Q * q_s, K_ROLL_Q * q_s
-    dive = min(1.0, max(0.0, 1.0 + vel[1] / DIVE_M_S))
+    dive = min(1.0, max(0.0, 1.0 + (vel[1] + _DIVE_VH * vh) / DIVE_M_S))
     flat = math.sqrt(max(0.0, fast * fast - (u[0] * t0[0] + u[1] * t1[0] + u[2] * t2[0]) ** 2))
     flat *= min(1.0, max(0.0, 2.0 * along / max(fast, 1e-6)))
     core.wing_air = min(1.0, flat / ROTATE_M_S) ** 2 * dive

@@ -133,7 +133,7 @@ def plane_np(wing, turn, acc, u, w, want_up, knife, roll):
     across_n = norm3(across)
     under = dot3(perp, back)
     d_pos = unit3(perp + np.maximum(0.0, _WB['plane_back_boost'] - size) * back)
-    is_under = under < 0.0
+    is_under = (under < 0.0) & (up_ask < 0.0)
     d0 = np.where(is_under, back, d_pos)
     sign = np.where(is_under, -1.0, 1.0)
     need = np.where(is_under, -under, size)
@@ -159,8 +159,10 @@ def plane_np(wing, turn, acc, u, w, want_up, knife, roll):
     s_st = ease_np((need_w / np.maximum(k_w * ALPHA_MAX, 1e-9) - _WB['plane_post_start']) / _WB['plane_post_span'])
     a_pre = np.where(sign_w > 0.0, a_pre + s_st * np.maximum(0.0, a_post - a_pre), a_pre)
     alpha = sign_w * a_pre
-    k_side = wing.rho * wing.side * fast * fast / wing.mass + al_pos
-    a_knife = libm.arctan2(up_ask, k_side)
+    k_plate = wing.rho * wing.side * fast * fast / wing.mass
+    k_side = k_plate + al_pos
+    c_kn = libm.cos(libm.arctan2(up_ask, k_side))
+    a_knife = libm.arctan2(up_ask, np.maximum(1e-6, (k_plate * c_kn + al_pos) * c_kn))
     rolling = np.abs(roll) > 1e-6
     k_pitch = np.where(rolling, (_WB['plane_roll_kpitch_base'] + _WB['plane_roll_kpitch_ka'] * ka) * kh, ka)
     alpha = alpha + k_pitch * (a_knife - alpha)

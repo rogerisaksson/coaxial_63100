@@ -72,11 +72,18 @@ def step(rotors, sky, route, law, flight, clock, dt, craft=helicopter):
         wreck = flight['wreck'] = {'what': frame['hit'], 'for': 0.0}
         flight['crashes'] += 1
     if wreck is None:
+        was_lined = lined(route)
         # The laps planned on the craft's sphere, the figures on all it has; its law on all.
-        sphere = min(have, craft.COURSE_SPHERE) if lined(route) else have
+        sphere = min(have, craft.COURSE_SPHERE) if was_lined else have
         route['seen'] = dict(aerokin.seen(law, frame, dt, sphere, flight['top']), spent=spent)
         name, row = aerobatics.fly(route, clock, [word for word, holds in (
             ('held', law['held']), ('spent', spent), ('fit', fit)) if holds])
+        now_lined = lined(route)
+        if now_lined != was_lined:
+            sky.stand(now_lined)
+            sky.reset()
+            begun(law, flight, craft)
+            core = flight['core']
         flight.update(pull=have, share=have / (aerokin.HEADROOM * flight['top']), row=row)
         flown(rotors, sky, core, law, row, flight, dt, craft)
     else:

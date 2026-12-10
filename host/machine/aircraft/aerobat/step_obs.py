@@ -85,7 +85,7 @@ def observe_np(mem, turn, spin, vel, h, lift_in, sp0, sp1, pctrl, dt):
     lift0 = lift_in * share0
     q_s0 = np.maximum(1.0, slipstream_np(along0, lift0)) / np.maximum(1.0, w_p * w_p)
     k_pitch0, k_roll0 = K_PITCH_Q * q_s0, K_ROLL_Q * q_s0
-    dive0 = np.clip(1.0 + vel[1] / DIVE_M_S, 0.0, 1.0)
+    dive0 = np.clip(1.0 + (vel[1] + _AB_CFG['dive_vh_share'] * vh0) / DIVE_M_S, 0.0, 1.0)
     u_span0 = dot3(u0, span)
     flat0 = np.sqrt(np.maximum(0.0, fast0 * fast0 - u_span0 * u_span0)) * np.clip(
         2.0 * along0 / np.maximum(fast0, 1e-6), 0.0, 1.0)

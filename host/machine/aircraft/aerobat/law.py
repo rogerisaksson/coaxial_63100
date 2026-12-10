@@ -198,8 +198,9 @@ class Core:
         v2 = sum((vx * vx, vy * vy, vz * vz))
         ka = max(abs(math.sin(0.5 * math.pi * (row.get('knife', 0.0) + self.roll_ang))),
                  min(1.0, abs(row.get('roll', 0.0)) * _WB['plane_roll_kh_x']))
-        kd = aerokin.KD + self.wingborne * (1.0 - ka) * (
-            min(aerokin.KD, 2.0 * path_pole(math.sqrt(v2))) - aerokin.KD)
+        kd_wing = min(aerokin.KD, _AB['wing_kd_scale'] * 2.0 * path_pole(math.sqrt(v2)))
+        kd_knife = min(aerokin.KD, _AB['knife_kd_share'] * ROLL_KP / ROLL_KD)
+        kd = aerokin.KD + self.wingborne * (kd_wing + ka * (kd_knife - kd_wing) - aerokin.KD)
         self.up_pull, law['doing'] = aerokin.climb(
             r_climb, state['h'], state['v'], reach - GRAVITY,
             aerokin.spooled(self.out.speeds[0], math.sqrt(reach * MASS_KG / K_THRUST), IDLE_RAD_S, ROTOR), dt, kd)
@@ -249,7 +250,8 @@ class Core:
         if row['height'] < 0.0 and (row['height'] <= stop_h or not self.airborne):
             return None, None, 0.0, False, 0.0, float(row['height']), c, s, target_yaw, (0.0, 0.0, 0.0)
         rh = max(self.floor, float(row['height']) + self.margin(row)) if row['height'] >= 0.0 else float(row['height'])
-        ay_des = max(GRAVITY + self.up_pull - air_acc[1], float(row.get('light', 0.5)) * GRAVITY)
+        ay_min = ((1.0 - self.wingborne) * float(row.get('light', 0.5)) - self.wingborne * _AB['wing_neg_g']) * GRAVITY
+        ay_des = max(GRAVITY + self.up_pull - air_acc[1], ay_min)
         acc_des = (along[0] - air_acc[0], ay_des, along[1] - air_acc[2])
         ay_use = (1.0 - float(law.get('doing') == aerokin.FALL)) * ay_des
         a_ff = (0.0, 0.0, 0.0)
@@ -338,6 +340,7 @@ class Core:
             if state['h'] < _AB['reset_h_m'] and max(abs(x) for x in vel) < _AB['reset_v_m_s']:
                 law['heading'] = c, s = math.cos(target_yaw), math.sin(target_yaw)
             self.flip_ang = self.roll_ang = self.piro_ang = self.tic_phase = self.rotated = 0.0
+            self.wingborne = self.wing_air = 0.0
             self.r_prev, self.up_filt, self.w_ff, self.airborne = None, None, (0.0, 0.0, 0.0), False
             law['spot'], law['held'] = [at[0], at[2]], False
             ready = float(row['height'] > _AB['stop_row_m'] and not self.landed)
