@@ -15,6 +15,7 @@ the course fly.
 """
 import math
 
+from machine import libm
 from machine.aircraft import aerolisp, compile as aircraft_compile, grounds, text
 from machine.aircraft.aerobatics import DOWN, HOVER, PRESSED
 
@@ -216,19 +217,19 @@ def _followed(track, k, seen, round_, wn=None):
     round its end where it is `round_`, else held."""
     x, _y, z = seen.get('at', (0.0, 0.0, 0.0))
     vel, heading = seen.get('vel', (0.0, 0.0, 0.0)), seen.get('heading', RUNWAY_RAD)
-    s_r, c_r = math.sin(RUNWAY_RAD), math.cos(RUNWAY_RAD)
+    s_r, c_r = libm.sin(RUNWAY_RAD), libm.cos(RUNWAY_RAD)
     a, b, n = x * s_r + z * c_r, x * c_r - z * s_r, len(track)
     near = range(n) if k is None else range(k, k + NEAR_LOOKAHEAD) if round_ else range(k, min(n, k + NEAR_LOOKAHEAD))
     k = min(near, key=lambda i: (track[i % n][0] - a) ** 2 + (track[i % n][1] - b) ** 2) % n
-    ds = max(-0.5, min(0.5, (a - track[k][0]) * math.cos(track[k][2]) + (b - track[k][1]) * math.sin(track[k][2])))
+    ds = max(-0.5, min(0.5, (a - track[k][0]) * libm.cos(track[k][2]) + (b - track[k][1]) * libm.sin(track[k][2])))
     s_cur = k + ds
     a_p, b_p, psi_p = _at(track, s_cur, round_)[:3]
-    fast = math.hypot(vel[0], vel[2])
+    fast = libm.hypot(vel[0], vel[2])
     span_s = _TRACK_LEAD_S * fast
     b_ff = (_at(track, s_cur + 0.5 * span_s, round_)[3] + 2.0 * _at(track, s_cur + span_s, round_)[3]
             + _at(track, s_cur + 1.5 * span_s, round_)[3]) * 0.25
-    e_y = -(a - a_p) * math.sin(psi_p) + (b - b_p) * math.cos(psi_p)
-    v_hdg = math.atan2(vel[0], vel[2]) if fast > 1.0 else heading
+    e_y = -(a - a_p) * libm.sin(psi_p) + (b - b_p) * libm.cos(psi_p)
+    v_hdg = libm.arctan2(vel[0], vel[2]) if fast > 1.0 else heading
     e_psi = (RUNWAY_RAD + psi_p - v_hdg + math.pi) % math.tau - math.pi
     k_psi = _TRACK_K_PSI if wn is None else 2.0 * _AB_TRACK['track_zeta'] * wn
     k_y = _TRACK_K_Y if wn is None else wn * wn

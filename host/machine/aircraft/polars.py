@@ -1,6 +1,7 @@
 """Static aerodynamic polars, rotor geometry, and drive-load shares."""
 import math
 
+from machine import libm
 from machine.aircraft import design as _d
 from machine.body import mechatronics
 from machine.solver import aero as solver_aero
@@ -150,9 +151,9 @@ def _rotary_blocks(he, or_, mat, lb, rho, j0, inf_fl):
     ht_ct_s, ht_cp = solver_aero.rotor_bemt(ht_d, tail_lim, ht_gear, step_up=True, blades=tr['blades'], chord_m=tr['chord_m'])
     ht_ct = float(he['tail_ct']) if 'tail_ct' in he else ht_ct_s
     h_kt, h_kq = round(kt(rho, h_ct, h_d), 7), kq(rho, h_cp, h_d)
-    h_kcyc = round(h_kt * 0.5 * math.tan(cyc_lim) * j0 * h_r, 6)
+    h_kcyc = round(h_kt * 0.5 * libm.tan(cyc_lim) * j0 * h_r, 6)
     ht_kt, ht_kq = round(kt(rho, ht_ct, ht_d), 6), kq(rho, ht_cp, ht_d)
-    h_pitch = float(he.get('pitch_m', round(0.75 * math.pi * h_d * math.tan(coll_lim), 4)))
+    h_pitch = float(he.get('pitch_m', round(0.75 * math.pi * h_d * libm.tan(coll_lim), 4)))
     cf, wall = mat['cf_kg_m3'], mat['min_wall_m']
     h_j = round(solver_aero.blade_inertia(h_d, cf, wall, blades=mr['blades'], chord_m=mr['chord_m']) / (h_gear * h_gear), 6)
     ht_j = round(solver_aero.blade_inertia(ht_d, cf, wall, blades=tr['blades'], chord_m=tr['chord_m']) * (ht_gear * ht_gear), 6)
@@ -166,11 +167,12 @@ def _rotary_blocks(he, or_, mat, lb, rho, j0, inf_fl):
                         if 'ct_stroke' in or_
                         else solver_aero.flapping_polar(o_span, o_chord, o_stroke, o_pitch, o_sweep, o_gear))
     o_kt, o_kq = round(o_ct * o_dyn, 7), round(o_cp * o_dyn * o_arc, 9)
-    o_j = round(0.5 * solver_aero.blade_inertia(2.0 * o_span, cf, wall, blades=2, chord_m=o_chord) * (o_stroke / o_gear) ** 2, 6)
-    o_pitch_m = round(math.tau * o_arc * math.tan(o_pitch) / o_gear, 5)
+    r_og = o_stroke / o_gear
+    o_j = round(0.5 * solver_aero.blade_inertia(2.0 * o_span, cf, wall, blades=2, chord_m=o_chord) * (r_og * r_og), 6)
+    o_pitch_m = round(math.tau * o_arc * libm.tan(o_pitch) / o_gear, 5)
     sh_x, fore_z, aft_z = float(or_['shoulder_x_m']), float(or_['fore_z_m']), float(or_['aft_z_m'])
-    p_arm = 0.5 * (fore_z - aft_z) * math.cos(o_sweep) * math.cos(o_pitch)
-    r_arm = sh_x * math.cos(o_sweep)
+    p_arm = 0.5 * (fore_z - aft_z) * libm.cos(o_sweep) * libm.cos(o_pitch)
+    r_arm = sh_x * libm.cos(o_sweep)
     o_pulse = float(or_.get('beat_pulse', solver_aero.flapping_beat_pulse(o_stroke, o_pitch)))
     return {
         'swashplate_550_3d': ('main_rotor', {

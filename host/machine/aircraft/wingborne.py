@@ -19,6 +19,8 @@ turned a vertical line into a 45 deg tumble.
 """
 import math
 
+from machine import libm
+
 from machine.aircraft import compile as aircraft_compile
 from machine.aircraft.aerobatics import ease
 from machine.aircraft.helicopter.kit import SO3, _allowed_rate, _mat_mul, _rot_x, _rot_y, _so3_error
@@ -328,7 +330,7 @@ def lined(runway, heading, vel, at, h, rotate):
 
 def align_rate(heading, vel, on, row, roll_ang, dt, cfg):
     """Continuous wing-borne heading alignment rate toward the ground velocity vector, rad/s."""
-    vh, kp = math.hypot(vel[0], vel[2]), cfg['align_kp']
+    vh, kp = libm.hypot(vel[0], vel[2]), cfg['align_kp']
     if kp <= 0.0 or vh <= cfg['align_vh_min'] or row['height'] < 0.0:
         return 0.0
     kh = max(abs(float(row.get('knife', 0.0))), min(1.0, abs(float(row.get('roll', 0.0))) * _WB['plane_roll_kh_x']),
@@ -336,7 +338,7 @@ def align_rate(heading, vel, on, row, roll_ang, dt, cfg):
     share = on * (1.0 - float(row.get('home', 0.0))) * (1.0 - kh) * float(abs(row.get('slide', 0.0)) < 1e-6)
     if share <= 0.0:
         return 0.0
-    v_err = (math.atan2(vel[0], vel[2]) - math.atan2(heading[1], heading[0]) + math.pi) % math.tau - math.pi
+    v_err = (libm.arctan2(vel[0], vel[2]) - libm.arctan2(heading[1], heading[0]) + math.pi) % math.tau - math.pi
     return min(kp, cfg['align_dt_cap'] / max(dt, 1e-6)) * share * v_err
 
 

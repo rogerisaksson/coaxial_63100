@@ -1,6 +1,7 @@
 """Physical, dynamic and kinematic block schemas and static scaling for AeroLisp."""
 import math
 
+from machine import libm
 from machine.aircraft import compile as aircraft_compile, polars, solved
 from machine.body import mechatronics
 
@@ -83,9 +84,9 @@ def _derive_flapping(out, inherited, explicit):
         if 'blade_pitch' not in explicit and 'blade_pitch' in inherited:
             out['blade_pitch'] = inherited['blade_pitch'] * sb * st / sg
     if 'pitch_limit' in explicit and 'blade_pitch' not in explicit and 'blade_pitch' in out:
-        tp0 = math.tan(inherited.get('pitch_limit', 0.0))
+        tp0 = libm.tan(inherited.get('pitch_limit', 0.0))
         if tp0 > 0.0:
-            out['blade_pitch'] = out['blade_pitch'] * math.tan(out['pitch_limit']) / tp0
+            out['blade_pitch'] = out['blade_pitch'] * libm.tan(out['pitch_limit']) / tp0
     if inherited.get('k_thrust', 0.0) > 0.0 and 'k_thrust' in out:
         kt_r = out['k_thrust'] / inherited['k_thrust']
         arms = ('fore_z', 'aft_z', 'shoulder_x', 'sweep_fold_limit', 'pitch_limit')
@@ -138,11 +139,12 @@ def _derive_main_rotor(out, inherited, explicit):
                    (('blade_pitch', 1), ('k_thrust', 4), ('k_drag', 5), ('rotor_inertia', 5)))
     if 'main_gear' in explicit and inherited.get('main_gear', 0.0) > 0.0 and out.get('main_gear', 0.0) > 0.0:
         if 'rotor_inertia' not in explicit and 'rotor_inertia' in out:
-            out['rotor_inertia'] = out['rotor_inertia'] * (inherited['main_gear'] / out['main_gear']) ** 2
+            r_mg = inherited['main_gear'] / out['main_gear']
+            out['rotor_inertia'] = out['rotor_inertia'] * (r_mg * r_mg)
     if 'collective_limit' in explicit and 'blade_pitch' not in explicit and 'blade_pitch' in out:
-        tc0 = math.tan(inherited.get('collective_limit', 0.0))
+        tc0 = libm.tan(inherited.get('collective_limit', 0.0))
         if tc0 > 0.0:
-            out['blade_pitch'] = out['blade_pitch'] * math.tan(out['collective_limit']) / tc0
+            out['blade_pitch'] = out['blade_pitch'] * libm.tan(out['collective_limit']) / tc0
     if ('cyclic_limit' in explicit or 'collective_limit' in explicit) and 'cyclic_drag_share' not in explicit:
         c_cy0, c_co0 = inherited.get('cyclic_limit', 0.0), inherited.get('collective_limit', 0.0)
         if c_cy0 > 0.0 and c_co0 > 0.0 and out.get('collective_limit', 0.0) > 0.0 and 'cyclic_drag_share' in inherited:

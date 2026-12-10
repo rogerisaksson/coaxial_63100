@@ -15,6 +15,7 @@ or 1, a bound a least or a most.
 """
 import math
 
+from machine import libm
 from machine.aircraft import compile as aircraft_compile, pull, quad
 from machine.aircraft.aerolisp import CompiledAeroPayload, K_MODES, LATENT_SYMBOL_MAP
 from machine.body.figure import cross
@@ -156,12 +157,12 @@ def climb(row, h, v, room, spool=(0.0, 0.0), dt=0.0, kd=KD):
 
 def free_align_rate(heading, row, vel, dt):
     """Coordinated heading alignment rate toward ground velocity on straight free cruise (`home = 0`)."""
-    vh = math.hypot(float(vel[0]), float(vel[2]))
+    vh = libm.hypot(float(vel[0]), float(vel[2]))
     share = ((1.0 - row['home']) * float(abs(row.get('slide', 0.0)) < 1e-6)
              * float(row['speed'] > FREE_ALIGN_V_MIN) * float(vh > FREE_ALIGN_V_MIN)
              * float(abs(row.get('turn', 0.0)) < 1e-6)
              * float(row.get('roll', 0.0) == 0.0) * float(row.get('flip', 0.0) == 0.0))
-    v_err = (math.atan2(float(vel[0]), float(vel[2])) - math.atan2(heading[1], heading[0]) + math.pi) % math.tau - math.pi
+    v_err = (libm.arctan2(float(vel[0]), float(vel[2])) - libm.arctan2(heading[1], heading[0]) + math.pi) % math.tau - math.pi
     return min(FREE_ALIGN_KP, FREE_ALIGN_DT_CAP / max(dt, 1e-6)) * share * v_err
 
 
@@ -218,7 +219,7 @@ def _slew_force(law, raw_want, dt):
     w_prev = w_rate
     e = cross(w_cur, raw_want)
     e_norm = math.sqrt(sum(x * x for x in e))
-    theta = math.atan2(e_norm, sum(a * b for a, b in zip(w_cur, raw_want)))
+    theta = libm.arctan2(e_norm, sum(a * b for a, b in zip(w_cur, raw_want)))
     w_mag = min(FORCE_W, FORCE_K * theta, math.sqrt(2.0 * FORCE_A * theta), theta / dt)
     e_unit = [x / max(e_norm, 1e-9) for x in e]
     dw = [w_mag * e_unit[k] - w_rate[k] for k in range(3)]
