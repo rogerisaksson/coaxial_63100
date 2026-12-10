@@ -143,3 +143,30 @@ bare (shafts, mast, swashplate, cranks, spars, every blade and surface).
   the Extra the quad's skin, its cowl, fin, rudder and spats amber, black
   lettering on top; the Goblin's canopy a loft over the front frame, lime
   above its floor, its blades lime past 0.8 of their reach.
+
+## Rotor inertia, blade-pitch inflow, and overshoot control
+
+- Reflected rotor inertia and pitch-aware inflow (`machine.aircraft.pull`,
+  `polars`, `aeroblocks`, `helicopter`, `ornithopter`, `aerobat`,
+  `terminal.views.*.flight`): every craft now turns its own reflected rotor
+  inertia on both pages (`arm(..., slot=...)`) and MuJoCo suites
+  (`ornithopter.ROTOR.j < pull.ROTOR.j < helicopter.TAIL_ROTOR.j <
+  aerobat.ROTOR.j < helicopter.ROTOR.j`, with helicopter main > 3.5x quad and
+  ornithopter < 0.6x quad), integrating real rotor spool dynamics instead of
+  instantaneous speed steps, and scales disc inflow by each craft's own blade
+  pitch and collective rather than the quad's 14 in prop (`test_quad_pull`,
+  `test_compiled` 37/37).
+- Turn-exit, brake and reversal overshoot without slowing (`aero/src/aero.c`,
+  `aerokin.py`, `so3_step.py`, `helicopter/{law,step}.py`,
+  `ornithopter/{law,step}.py`, `design.py`): adding a branchless
+  predictor-corrector spin ESO in `aero/src/aero.c` plus free-velocity
+  (`home = 0`) feasible slew, spot anti-windup, damping boost, ground-track
+  heading alignment and angular acceleration feedforward (`a_ff`, gated by
+  `(1 - home)` so `home = 1` course racing stays untouched) reduces turn-exit
+  bank overshoot (8 m/s, 80 deg/s -> 0) from 14.34 / 11.42 / 9.39 deg to
+  0.77 / 1.51 / 0.00 deg (quad / helicopter / ornithopter), 10 m/s -> 0 brake
+  snap-back from 3.53-3.63 m to 0.041-0.045 m (80-88x less), and +8 -> -8 m/s
+  reversal velocity overshoot from 4.39-4.73 m/s to 0.00-0.03 m/s. Acceleration
+  0 -> 8 m/s t90 holds or improves (0.57 / 0.583 / 0.583 s vs 0.57 / 0.592 /
+  0.600 s), and race-course laps improve (quad 14.16/14.14 s, helicopter
+  46.04 s, ornithopter 45.72 s; `test_rotary_overshoot_and_speed`).

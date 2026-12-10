@@ -18,18 +18,3 @@
   on what their laws' corrections leave. DOD: each course on as much as
   its law's corrections leave, its line laid for it, no gate struck in the
   kept winds and the turbulent seeds.
-- **The propellers' inertia and grip** (aircraft.md): the helicopter's and
-  the ornithopter's pages turn the quad's rotor (`pull.ROTOR`: the
-  63100's can and a 16x14), their suites ideal rotors, and their discs'
-  thrust falls with the air through them by the quad's 14 in pitch
-  whatever their collective (`quad.inflow`). DOD: each craft's rotor its
-  own inertia, its thrust by its blades' pitch against its inflow, page
-  and suites alike.
-- **The aerobat's control at speed** (aerobat.md): out of a turn the
-  aerobat rolls past level, the more the faster it flies, and straight in
-  gusts its bank spreads. DOD: out of a turn within 2 deg of level at any
-  speed; straight in gusts within 5.
-- **The aerobat's landing** (aerobat.md): in gusts the aerobat's touches
-  land downwind of the centreline, its float drifting in the floor's
-  crosswind. DOD: a touch under 0.5 m/s within 0.5 m of the centreline,
-  stopped on the runway, still or gusty.

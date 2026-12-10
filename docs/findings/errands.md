@@ -268,3 +268,18 @@ its release (4.13 s draws the robot back, 4.18 and 4.60 s hang it): both vaults
 are open-loop programs, and closing them on what the robot senses - its centre
 of mass past its fists, both feet bearing before the law latches - is what is
 left.
+
+## Tour seat rises and lying-on-floor errand refusal
+
+- `HouseTour` (`machine.way.tour`) previously fired `rise_chair` and `rise_bed`
+  on fixed elapsed seconds while the robot was still walking toward the seat.
+  Gating each seat rise on reached `seated` or `bed_rest` state with prop
+  support and no active playback, paired with balanced bilateral chair dismount
+  parameters in `lisp/humanoid/suite/moves.lisp`, achieves 3 of 3 clean chair
+  and bed tour steps across -1e-4, 0 and +1e-4 rad initial headings with sole
+  load >= 0.85 and zero falls (`test_floor`).
+- Walk errands (`exit_door`, `sit_chair`, `lie_bed`) commanded while the robot
+  rests supine on the floor (`floor_rest`) are now refused by name
+  (`<verb>: ...`) in `machine.way.errand` and `machine.process.gaits` without
+  leaving `floor_rest` or triggering a fall, while velocity twist commands keep
+  floor scooting active (`test_floor`).

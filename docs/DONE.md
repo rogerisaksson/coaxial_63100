@@ -117,3 +117,84 @@ the two hundred and fifty before these: [DONE_1-50](DONE_1-50.md),
     `test_views_quad` 30/30, `test_views_quad_flight` 19/19), and cleaned up
     stale `todo/host.md` references in `docs/TODO.md` and
     `docs/findings/pace.md`.
+7. Tour seat rises gated on reached seat and errands refused while lying
+    (`machine/way/tour.py`, `machine/way/errand.py`, `machine/process/gaits.py`,
+    `machine/process/page.py`, `machine/texts/maneuver.py`,
+    `machine/body/peripherals_cfg.py`, `lisp/humanoid/suite/moves.lisp`,
+    `tests/test_floor.py`, `docs/findings/errands.md`,
+    `docs/todo/protocol.md`): retired `todo/protocol.md` items 17 and 18;
+    `HouseTour` now holds `rise_chair` and `rise_bed` until the robot reaches
+    `seated` or `bed_rest` with prop support and no active playback, refined
+    `chair-dismount` for clean bilateral rise, and refused walk errands
+    (`exit_door`, `sit_chair`, `lie_bed`) by name while in `floor_rest` without
+    falling (`test_floor` 3/3 chair and bed tour steps across -1e-4, 0, +1e-4
+    rad initial headings plus floor-lying errand refusal).
+8. Per-craft reflected rotor inertia and blade-pitch inflow
+    (`machine/aircraft/pull.py`, `machine/aircraft/polars.py`,
+    `machine/aircraft/aeroblocks.py`, `machine/aircraft/quad.py`,
+    `machine/aircraft/aerokin.py`, `machine/aircraft/so3_step.py`,
+    `machine/aircraft/helicopter/*`, `machine/aircraft/ornithopter/*`,
+    `machine/aircraft/aerobat/*`, `terminal/views/*/flight.py`,
+    `tests/test_quad_pull.py`, `tests/test_aerobat.py`,
+    `tests/test_helicopter.py`, `docs/findings/aircraft.md`,
+    `docs/todo/flight.md`): retired `todo/flight.md` item 4; derived each
+    craft's reflected rotor inertia (`pull.drive`) and collective-scaled
+    blade-pitch inflow across both pages (`arm(..., slot=...)`) and MuJoCo
+    suites (real inertia integration instead of instant speed steps), verified
+    bit-exact across Python, NumPy and compiled C (`test_quad_pull`,
+    `test_compiled` 37/37, `test_helicopter`, `test_aerobat`,
+    `test_views_quad_flight`).
+9. Aerobat turn-exit roll overshoot and straight-in-gusts bank
+    (`machine/aircraft/design.py`, `machine/aircraft/helicopter/kit.py`,
+    `machine/aircraft/so3_step.py`, `machine/aircraft/wingborne.py`,
+    `machine/aircraft/wing_step.py`, `machine/aircraft/aerobat/observer.py`,
+    `machine/aircraft/aerobat/step_obs.py`, `machine/aircraft/aerobat/law.py`,
+    `machine/aircraft/aerobat/step.py`, `machine/aircraft/airfield.py`,
+    `tests/aero_kit.py`, `tests/test_aerobat.py`, `docs/findings/aerobat.md`,
+    `docs/todo/flight.md`): retired `todo/flight.md` item 5; added
+    predictor-corrector spin ESO, regularized vertical-fin crosswind
+    observation, wing-borne ground-track heading alignment, critically damped
+    wing roll reference filter with `a_ff`, and curvature-feedforward plus
+    critically damped path tracking (`airfield._followed`). Across 12-19 m/s,
+    step-turn exit overshoot dropped from 8.49 deg to 0.14-1.45 deg, laid 15 m
+    turn exit overshoot from 16.28 deg to 0.12-0.22 deg (74x reduction), and
+    straight-in-gusts bank from 24.8 deg (5.1 m) to 3.56-4.18 deg (0.32-0.39 m)
+    with full Python/NumPy/C parity (`test_aerobat_speed_bank`).
+10. Quad, helicopter and ornithopter turn-exit, brake and reversal overshoot
+    eliminated without slowing (`aero/src/aero.c`, `machine/aircraft/design.py`,
+    `machine/aircraft/aerokin.py`, `machine/aircraft/so3_step.py`,
+    `machine/aircraft/helicopter/law.py`, `machine/aircraft/helicopter/step.py`,
+    `machine/aircraft/ornithopter/law.py`,
+    `machine/aircraft/ornithopter/step.py`, `machine/aircraft/aerobat/law.py`,
+    `machine/aircraft/aerobat/step.py`, `tests/aero_kit.py`,
+    `tests/test_helicopter.py`, `docs/findings/aircraft.md`): added branchless
+    predictor-corrector spin ESO in `aero/src/aero.c`, free-velocity feasible
+    slew, spot anti-windup, damping boost, heading alignment and angular
+    acceleration feedforward gated by `(1 - home)` (leaving course/racing
+    `home = 1` untouched). Turn-exit overshoot (8 m/s, 80 deg/s -> 0) dropped
+    from 14.34 / 11.42 / 9.39 deg to 0.77 / 1.51 / 0.00 deg (quad / heli /
+    orni), 10 m/s -> 0 brake snap-back from 3.53-3.63 m to 0.041-0.045 m
+    (80-88x less), +8 -> -8 m/s reversal velocity overshoot from 4.39-4.73 m/s
+    to 0.00-0.03 m/s, while 0 -> 8 m/s t90 stayed at or improved on baseline
+    (0.57 / 0.583 / 0.583 s vs 0.57 / 0.592 / 0.600 s) and course laps got
+    faster (quad 14.16/14.14 s, heli 46.04 s, orni 45.72 s;
+    `test_rotary_overshoot_and_speed`, `test_aero_core` 30/30, `test_compiled`
+    37/37, Debug and Release STM32H753 firmware 0 warnings).
+11. Aerobat still, constant-wind and gusty landings (`machine/aircraft/design.py`,
+    `machine/aircraft/wingborne.py`, `machine/aircraft/wing_step.py`,
+    `machine/aircraft/airfield.py`, `machine/aircraft/aerobat/law.py`,
+    `machine/aircraft/aerobat/step.py`, `machine/aircraft/aerobat/step_obs.py`,
+    `tests/aero_kit.py`, `tests/test_aerobat.py`, `docs/findings/aerobat.md`,
+    `docs/todo/flight.md`): retired `todo/flight.md` item 6; added aerodynamic
+    wing-low sideslip equilibrium bank (`bank_ff` canceling fuselage/fin
+    crosswind side force) plus smooth tyre-contact attitude leveling (`on_gnd`)
+    and `flare_tail_up = 0.25` in `flare`/`flare_np`, gated speed-brake nose
+    pull-up off on descent (`plane_brake_up_lo = 0.95`), added predictive flare
+    trigger and tighter final track gain (`final_track_wn = 1.8`,
+    `final_speed = 10.5`, `final_pace = 3.5`), and verified 36/36 landings
+    (still, 20 gusty finals, 8 constant-wind finals, 7 full-course gusty runs):
+    touchdown -0.235 to -0.420 m/s (DOD < 0.50), centreline 0.035 m still and
+    0.105-0.348 m in wind (DOD < 0.50), stopped at +1.7 to +27.4 m inside
+    `RUNWAY_ALONG = (-20.5, 30.0)`, 0 strikes and 0 missed gates (`test_aerobat`
+    13/13 including tightened -0.50 m/s course bound and 6-seed
+    `test_aerobat_gusty_landings`, `test_compiled` 37/37).

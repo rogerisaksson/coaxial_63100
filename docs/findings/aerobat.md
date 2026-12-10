@@ -296,3 +296,32 @@ up at rest).
   geometry clears all 226/226 `spent_at` cuts across the 52.02 s card (0.25 s
   grid plus every stunt's peak tilt, start and midpoint) with zero floor
   strikes (`test_quad` 26/26, `test_aerobat` 11/11).
+- Speed control and gust bank rejection (`design.py`, `helicopter/kit.py`,
+  `so3_step.py`, `wingborne.py`, `wing_step.py`, `aerobat/{observer,step_obs,law,step}.py`,
+  `airfield.py`): predictor-corrector spin ESO, regularized vertical-fin
+  crosswind observation (`fin_k`), wing-borne ground-track alignment
+  (`align_rate`), critically damped wing roll filter with `a_ff` (`wing_blend`),
+  and curvature-feedforward plus critically damped tracking in
+  `airfield._followed` reduce 12-19 m/s step-turn roll exit overshoot from
+  8.49 deg to 0.14-1.45 deg, laid 15 m turn exit overshoot from 16.28 deg to
+  0.12-0.22 deg (74x reduction), and straight-in-gusts bank at 16-19 m/s from
+  24.8 deg (5.1 m lateral) to 3.56-4.18 deg (0.32-0.39 m;
+  `test_aerobat_speed_bank`).
+- Still, constant-wind and gusty landings (`design.py`, `wingborne.py`,
+  `wing_step.py`, `airfield.py`, `aerobat/{law,step,step_obs}.py`): aerodynamic
+  wing-low sideslip equilibrium bank (`bank_ff` canceling fuselage/fin
+  crosswind side force) plus smooth tyre-contact attitude leveling (`on_gnd`)
+  and `flare_tail_up = 0.25` in `flare`/`flare_np`, descent-gated speed-brake
+  nose pull-up (`plane_brake_up_lo = 0.95`), predictive flare trigger
+  (`flare_lead_s = 0.40`), and tighter final tracking (`final_track_wn = 1.8`,
+  `final_speed = 10.5`, `final_pace = 3.5`) achieve 36/36 DOD landings across
+  still air, 20 gusty finals, 8 constant-wind finals and 7 full-course gusty
+  runs: touchdown -0.235 to -0.420 m/s (bound < 0.50), centreline 0.035 m still
+  and 0.105-0.348 m in wind (bound < 0.50), stopped at +1.7 to +27.4 m inside
+  `RUNWAY_ALONG = (-20.5, 30.0)`, 0 strikes and 0 missed gates (`test_aerobat`
+  13/13 including `test_aerobat_gusty_landings`).
+- Page wind-tour audit (250 s per run on two stand-in boards, `aflight.passed`):
+  `constant` and `turbulent` kept winds complete 250 s with 0 strikes, while
+  `calm` and `tour` seeds still strike the floor at 15.1 s on the 50 Hz page
+  step and `changing`/`gusty` strike `gate1`; `todo/flight.md` keeps the
+  aerobat-in-wind item open until those page strikes are cleared.

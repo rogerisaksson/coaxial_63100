@@ -118,12 +118,3 @@ done: [kernel](../findings/kernel.md).
     infinite-dimensional rest never built. DOD: the three in the robot's
     loop and the C law, held bit for bit, the stool's scoot and the loft
     stair's brace measured on them.
-17. **The tour's errands on fixed seconds** (`machine.way.tour`): its chair
-    and bed steps say the rise 8 and 9 s after the errand while the robot
-    still walks to the seat. DOD: the tour's chair and bed steps rise it
-    from the seat it reached, 3 of 3.
-18. **An errand said lying on the floor**: the tour's door after its
-    mattress step stands the robot from the floor and it falls (introspect
-    findings); a rise_floor is refused by its legs (scenarios item 12), an
-    errand's walk is not. DOD: said lying, an errand refused by name, or
-    walked after a rise that stands.
