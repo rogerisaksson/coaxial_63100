@@ -226,10 +226,12 @@ _TURN_READY_GAIN = 0.25
 
 def resting(g):
     """The point the robot's errand tells it to come to rest over, x and z in its estimate's frame
-    (`worker.told_rest`): its dock's while the robot steps onto it and stands there (`place`, `done`), else
-    None."""
+    (`worker.told_rest`): its dock's while the robot steps onto it and stands there (`place` once the preceding spin's
+    brake has ended, and `done`), else None."""
     er = g.get('_errand')
-    rest = er.get('rest') if er and er['phase'] in ('place', 'done') else None
+    on = er is not None and (er['phase'] == 'done'
+                             or (er['phase'] == 'place' and _parts()[6].doing(g) not in ('turn', 'brake')))
+    rest = er.get('rest') if er and on else None
     if rest is None:
         return None
     q, est = _parts()[-1].where(g), g['est']['pos']
@@ -308,9 +310,9 @@ def step_errand(g, gym, heard_fn, heard_say_fn):
             along, pace, run_out = way_hd, walk_pace, False
         d_out = max(e['d_stage'], e.get('d_most', 0.0))
         final_leg = phase == 'walk' and len(way) <= 1
-        near_end = not len(curve) or rem <= se2.STOP_M
-        at_stage = near_end and (s_par_stop <= e['d_stage'] and abs(s_perp_stop) <= e['lat_tol']
-                                 or math.hypot(s_par_stop - e['d_stage'], s_perp_stop) <= stride.STRIDE_M)
+        at_stage = ((not len(curve) and s_par_stop <= e['d_stage'] and abs(s_perp_stop) <= e['lat_tol'])
+                    or ((not len(curve) or rem <= se2.STOP_M)
+                        and math.hypot(s_par_stop - e['d_stage'], s_perp_stop) <= stride.STRIDE_M))
         hit_stop = bool(way) and (gap <= max(closing * t_stop, stride.STRIDE_M * float(closing > 0.0))
                                   + voxels.CELL_M * float(len(way) > 1) or run_out)
         ctx.update(
