@@ -352,6 +352,39 @@ def eye_seam_mitre(ln, loop_pts):
     return out
 
 
+#: The lower lid rolls softly into the eye's socket (the user: a large round at either end, least at the panel gap):
+#: the cheeks' fold round there grows from LID_ROUND_MM[0] at the seam between them to LID_ROUND_MM[1] (mm) at the
+#: eye's corners, as the square of the way along the lid; past LID_NEAR_PX (front px, full to fading out) off the lid
+#: the plain fold (face_fold.FOLD_MM).
+LID_ROUND_MM, LID_NEAR_PX = (1.5, 3.0), (6.0, 12.0)
+
+
+def lid_radius(ln):
+    """(u, v) front px -> the factor on a cheek plate's fold round there (1 off the lower lid), None for other plates:
+    the lid from the inner cheek arc's lower end through the seam (the outer cheek arc's last point) to the eye's tail
+    (that arc's outermost point)."""
+    if not (ln.startswith('OCHEEK_') or ln.startswith('ICHEEK_')):
+        return None
+    from tools.render import face_fold as fold
+    left = ln.endswith('_L_LOOP')
+    side = lambda q: ((900.0 - q[0]) if left else q[0], q[1])
+    pts = (side(max(_IC_UPPER_ARC[0], _IC_UPPER_ARC[-1], key=lambda q: q[1])), side(_OC_EYE_ARC[-1]),
+           side(max(_OC_EYE_ARC, key=lambda q: abs(q[0] - 450.0))))
+    lens, (r0, r1) = [math.hypot(pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]) for k in range(2)], (m / fold.FOLD_MM for m in LID_ROUND_MM)
+
+    def r(u, v):
+        best = (1e18, 0, 0.0)
+        for k in range(2):
+            (ax, ay), (bx, by) = pts[k], pts[k + 1]
+            t = min(1.0, max(0.0, ((u - ax) * (bx - ax) + (v - ay) * (by - ay)) / lens[k] ** 2))
+            d = math.hypot(u - ax - t * (bx - ax), v - ay - t * (by - ay))
+            best = min(best, (d, k, t))
+        d, k, t = best
+        q = (1.0 - t) if k == 0 else t           # 0 at the seam, 1 at its side's corner
+        return 1.0 + (r0 + (r1 - r0) * q * q - 1.0) * min(1.0, max(0.0, (LID_NEAR_PX[1] - d) / (LID_NEAR_PX[1] - LID_NEAR_PX[0])))
+    return r
+
+
 #: The nostrils' openings (front px): centre off the midline, half-width, half-height and row; larger, grown outward
 #: as robot_face_1's reach further out, their inner ends 13.5 px off the midline as before (the columella's crease
 #: lies at about 8.4).

@@ -94,9 +94,10 @@ def drop_flat_close(outer, cap, turn_deg=4.0, near_px=2.0, same_px=0.25):
     return o, c
 
 
-def fold_setup(pixel_loop, cam_spec, eval_plane_z):
-    """(bevel outset px, bevel depth mm, inset per vertex) of a folded panel seen through `cam_spec`: FOLD_MM across
-    the edge on the panel's own surface `eval_plane_z`."""
+def fold_setup(pixel_loop, cam_spec, eval_plane_z, radius=None):
+    """(bevel outset px, bevel depth mm or (u, v) -> mm, inset per vertex) of a folded panel seen through `cam_spec`:
+    FOLD_MM across the edge on the panel's own surface `eval_plane_z`, times `radius(u, v)` (front px) where given: the
+    round grows as wide as deep, so it stays a quarter circle."""
     from tools.render import face_ray as fr
     np = fh.np_mod()
     cu, cv = float(np.mean([p[0] for p in pixel_loop])), float(np.mean([p[1] for p in pixel_loop]))
@@ -108,8 +109,10 @@ def fold_setup(pixel_loop, cam_spec, eval_plane_z):
         t /= np.maximum(np.linalg.norm(t, axis=1, keepdims=True), 1e-9)
         pa = np.array([fr.project_ray_z(u, -v, cam_spec, eval_plane_z)[0] for u, v in q], float)
         pb = np.array([fr.project_ray_z(u - ty, -(v + tx), cam_spec, eval_plane_z)[0] for (u, v), (tx, ty) in zip(q, t)], float)
-        return FOLD_MM / np.maximum(np.linalg.norm(pb - pa, axis=1), 1e-6)
-    return FOLD_MM * 10.0 / max(float(np.linalg.norm(p1 - p0)), 1e-6), FOLD_MM, inset_fn
+        r = np.array([radius(u, -v) for u, v in q], float) if radius else 1.0
+        return FOLD_MM * r / np.maximum(np.linalg.norm(pb - pa, axis=1), 1e-6)
+    depth = (lambda u, v: FOLD_MM * radius(u, v)) if radius else FOLD_MM
+    return FOLD_MM * 10.0 / max(float(np.linalg.norm(p1 - p0)), 1e-6), depth, inset_fn
 
 
 def edge_colours(col, rim_col):
@@ -118,15 +121,33 @@ def edge_colours(col, rim_col):
     return ch_c, ((64, 68, 76) if col in (fh.SHELL_CF, fh.MOUTH_SCREEN) else ((118, 78, 28) if col == fh.AMBER_GOLD else rim_col))
 
 
-def fold_walls(cap_rim, round_c, wall_top, wall_mid, back_rim, col, ch_c, rim_col):
+#: How far the rolled lid's round darkens toward the wall tone where it faces straight into the socket (share), by
+#: the sine of its turn: robot_face_1's lid turns from the plate's white into the socket's shade, no lit rim.
+LID_SHADE = 0.5
+
+
+def fold_walls(cap_rim, round_c, wall_top, wall_mid, back_rim, col, ch_c, rim_col, depths=None):
     """The fold's triangles: a quarter round in FOLD_N bands from the cap's rim to the wall's top about the round's
     centre ring `round_c`, the wall down to its middle ring, its foot to the back's rim (amber rounds in the cap's
-    colour, others in the edge tone)."""
+    colour, others in the edge tone). Where `depths` grow the round past FOLD_MM toward the lid's
+    face_facets.LID_ROUND_MM[0] the round is the shell's own face, shaded deeper into the socket (LID_SHADE)."""
     rings = [cap_rim] + [round_c + (cap_rim - round_c) * (1.0 - math.sin(t)) + (wall_top - round_c) * (1.0 - math.cos(t))
                          for t in (0.5 * math.pi * k / FOLD_N for k in range(1, FOLD_N))] + [wall_top]
     fold_c, tris = (col if col == fh.AMBER_GOLD else ch_c), []
-    for ra, rb in zip(rings[1:], rings[:-1]):
-        tris += fh._stitch_rings(ra, rb, fold_c)
+    if depths is None or col == fh.AMBER_GOLD:
+        for ra, rb in zip(rings[1:], rings[:-1]):
+            tris += fh._stitch_rings(ra, rb, fold_c)
+    else:
+        from tools.render import face_facets as ff
+        np, wl = fh.np_mod(), edge_colours(col, rim_col)[1]
+        lid = np.clip((np.asarray(depths, float) - FOLD_MM) / (ff.LID_ROUND_MM[0] - FOLD_MM), 0.0, 1.0)
+        for j, (ra, rb) in enumerate(zip(rings[1:], rings[:-1])):
+            dark = LID_SHADE * math.sin(0.5 * math.pi * (j + 0.5) / FOLD_N)
+            base = np.asarray(ch_c, float)[None] + (np.asarray(col, float) - np.asarray(ch_c, float))[None] * lid[:, None]
+            cols = base + (np.asarray(wl, float)[None] - base) * (dark * lid)[:, None]
+            m = len(ra)
+            tris += [t for k in range(m) for kn in ((k + 1) % m,) for c in (tuple(int(round(v)) for v in cols[k]),)
+                     for t in ((np.stack((ra[k], ra[kn], rb[kn])), c), (np.stack((ra[k], rb[kn], rb[k])), c))]
     return tris + fh._stitch_rings(wall_mid, wall_top, ch_c) + fh._stitch_rings(back_rim, wall_mid, rim_col)
 
 

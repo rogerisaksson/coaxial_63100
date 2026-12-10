@@ -282,8 +282,9 @@ def _prepare_panel_poly(raw_uv, h_loops, m2_flags, corner_r_px, bevel_outset_px,
             fil = ori(_fillet_sharp_corners(uv_outer, corner_r_px), 0.22)
             if len(fil) >= 4 and uniq(fil):
                 uv_outer = fil
-        for ins in ((ins_w, 1.8, 0.9, 0.35, 0.0) if ins_w > 0.15 else (0.0,)):
-            dist = inset_fn(uv_outer) if (inset_fn is not None and ins == ins_w) else ins
+        fn_tries = (ins_w, 0.7 * ins_w, 0.5 * ins_w) if inset_fn is not None else (ins_w,)   # less fold where it won't fit
+        for ins in ((*fn_tries, 1.8, 0.9, 0.35, 0.0) if ins_w > 0.15 else (0.0,)):
+            dist = inset_fn(uv_outer) * (ins / ins_w) if (inset_fn is not None and ins in fn_tries) else ins
             cand = [tuple(q) for q in fold.clamped_inset(uv_outer, dist, h_loops)] if ins > 0.0 else uv_outer
             if ins > 0.0:
                 uv_outer, cand = fold.drop_flat_close(uv_outer, cand)
@@ -304,12 +305,12 @@ def _prepare_panel_poly(raw_uv, h_loops, m2_flags, corner_r_px, bevel_outset_px,
 def camera_ray_planar_panel(pixel_loop, cam_spec, eval_plane_z, crease_lines_px=(),
                             bevel_outset_px=2.8, bevel_depth_mm=0.68, thickness_mm=3.6,
                             col=fh.SHELL_CF, rim_col=fh.SEAM_SILVER, holes_px=(),
-                            bolts_px=(), grid_subdiv=None, corner_r_px=6.6, inward_x=0.0, bore_axis=None):
+                            bolts_px=(), grid_subdiv=None, corner_r_px=6.6, inward_x=0.0, bore_axis=None, fold_radius=None):
     """Watertight camera-ray panel with rounds and bevel."""
     np, _ = fh.np_mod(), grid_subdiv
     folded = col in (fh.SHELL_CF, fh.MOUTH_SCREEN, fh.AMBER_GOLD)
     if folded:                                   # the cap inset by the fold as the camera sees the panel there
-        bevel_outset_px, bevel_depth_mm, inset_fn = fold.fold_setup(pixel_loop, cam_spec, eval_plane_z)
+        bevel_outset_px, bevel_depth_mm, inset_fn = fold.fold_setup(pixel_loop, cam_spec, eval_plane_z, fold_radius)
     h_loops, m2_f = _hole_loops_uv(holes_px)
     uv_o, uv_f, fp, fe, h_loops, m2_f = _prepare_panel_poly([(float(x), -float(y)) for x, y in pixel_loop], h_loops, m2_f, corner_r_px,
                                                             bevel_outset_px, inset_fn if folded else None)
@@ -325,18 +326,21 @@ def camera_ray_planar_panel(pixel_loop, cam_spec, eval_plane_z, crease_lines_px=
     ft, bc, ouv = fm.refine_cap_with_creases(fv2, ft, ouv, bc, hce, crease_segs=crease_lines_px, max_edge=9.8, rim_edge=5.8)
     ft, bc, ouv = fm.collapse_micro_edges(fv2, ft, bc, ouv)
 
-    bd, th = float(bevel_depth_mm), float(thickness_mm)
-    md = max(bd + 0.05, th - 0.25)
+    bdf, th = (bevel_depth_mm if callable(bevel_depth_mm) else (lambda u, v, b=float(bevel_depth_mm): b)), float(thickness_mm)
     kx = lambda x, y: max(float(inward_x), min(0.68, max(0, (abs(x) - 12.5) / 22)) * (0.18 if (132.5 <= y <= 151.5 and abs(x) <= 36.5) else 1))
     off3 = lambda p, n, d: canon_to_head((p[0] - d * kx(p[0], p[1]) * math.copysign(abs(n[0]), p[0]), p[1] - 0.18 * d * n[1], p[2] - d * max(0.66, n[2])))
     fpn = [project_ray_z(u, -v, cam_spec, eval_plane_z) for u, v in fv2]
     opn = [project_ray_z(u, -v, cam_spec, eval_plane_z) for u, v in ouv]
     fa, ba = np.array([canon_to_head(p) for p, _ in fpn]), np.array([off3(p, n, th) for p, n in fpn])
-    op, mp = np.array([off3(p, n, bd) for p, n in opn]), np.array([off3(p, n, md) for p, n in opn])
+    bds = [bdf(u, -v) for u, v in ouv]               # the fold's depth per outline point (as wide as deep)
+    if folded:                                   # a lid's round as deep as its inset is wide
+        got = np.linalg.norm(np.asarray(fv2, float)[bc] - np.asarray(ouv, float), axis=1)
+        bds = [max(min(b, fold.FOLD_MM), b * min(1.0, g / max(w, 1e-6))) for b, g, w in zip(bds, got, inset_fn(ouv))]
+    op, mp = np.array([off3(p, n, b) for (p, n), b in zip(opn, bds)]), np.array([off3(p, n, max(b + 0.05, th - 0.25)) for (p, n), b in zip(opn, bds)])
     tris = [(np.stack((fa[a], fa[b], fa[c])), col) for a, b, c in ft] + [(np.stack((ba[a], ba[c], ba[b])), rim_col) for a, b, c in ft]
     is_p, (ch_c, wl_c) = col in (fh.SHELL_CF, fh.MOUTH_SCREEN), fold.edge_colours(col, rim_col)
     if folded:                                   # a quarter round from the cap's edge to the wall's top, the wall, its foot
-        tris += fold.fold_walls(fa[bc], np.array([off3(p, n, 0.0) for p, n in opn]), op, mp, ba[bc], col, ch_c, rim_col)
+        tris += fold.fold_walls(fa[bc], np.array([off3(p, n, 0.0) for p, n in opn]), op, mp, ba[bc], col, ch_c, rim_col, bds if fold_radius else None)
     else:
         for pa, pb, pc in ((op, fa[bc], ch_c), (mp, op, wl_c), (ba[bc], mp, rim_col)):
             tris += fh._stitch_rings(pa, pb, pc)
