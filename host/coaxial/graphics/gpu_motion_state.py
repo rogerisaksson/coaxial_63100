@@ -11,7 +11,7 @@ BLUR_SLICES, MESH_SLICES = 16, 16
 MAX_VB_CACHE = 16
 #: Camera-cut guards, streak clamps (dots), mesh shutter span, and valid frame-delta bounds.
 CUT_DIST_M, CUT_YAW_DEG, CUT_M_NORM, CUT_SCALE_FRAC = 6.0, 35.0, 0.85, 0.30
-MAX_CRAFT_VEL_PX, MESH_SPAN_SCALE, MESH_MAX_DISP_PX = 14.0, 2.05, 11.5
+MAX_CRAFT_VEL_PX, MESH_SPAN_SCALE, MESH_MAX_DISP_PX = 14.0, 1.82, 9.5
 MIN_DT_S, MAX_DT_S = 0.004, 0.30
 
 _UNPACK_BITS = None
@@ -102,9 +102,10 @@ def _mesh_spec(lit, w_px: int, h_px: int, object_only: bool = False, chased: boo
 
     With `object_only=True` (humanoid / turntable inspection), prior vertices are projected through
     the current camera so mouse orbit, scroll zoom, and pan never create spurious motion blur.
-    With `chased=True` (obstacle-course chase camera), camera orientation and zoom match `cam0` so
-    idle orbit settling and takeoff reach zoom-out never blur a straight or parked craft while roll,
-    pitch, yaw, and lateral jinks remain exact.
+    With `chased=True` (obstacle-course chase camera), zoom stays matched to `cam0` so takeoff
+    reach pull never blurs a straight craft, and the prior view basis picks the smaller of the true
+    chase camera (`m1`) and `m0` so smooth camera-tracked gate turns never whip the tail fin while
+    idle camera yaw settling behind a straight craft stays strictly sharp.
     """
     from coaxial.model.blocks import numpy as np
     hist = getattr(lit, '_mesh_hist', None)
@@ -112,29 +113,35 @@ def _mesh_spec(lit, w_px: int, h_px: int, object_only: bool = False, chased: boo
         return None
     s0, s1 = hist[-1], hist[-2]
     p0, n0, mat0, idx0, count, nv0, m0, c0, cam0, t0, smp0 = s0
-    p1, _n1, _mat1, _idx1, cnt1, nv1, m1, c1, cam1, t1, smp1 = s1
+    p1, _n1, _mat1, _idx1, cnt1, nv1, m1_raw, c1, cam1_raw, t1, smp1 = s1
     if nv0 != nv1 or count != cnt1 or count <= 0 or int(cam0[5]) != w_px or int(cam0[6]) != h_px:
         return None
     dt0 = t0 - t1
-    if not (MIN_DT_S < dt0 < MAX_DT_S) or (not object_only and _mesh_cut(m0, c0, cam0, m1, c1, cam1)):
+    if not (MIN_DT_S < dt0 < MAX_DT_S) or (not object_only and _mesh_cut(m0, c0, cam0, m1_raw, c1, cam1_raw)):
         return None
+    chased_true = False
     if object_only:
         m1, c1, cam1 = m0, c0, cam0
     elif chased:
-        m1, cam1 = m0, cam0
+        if len(smp0) and len(smp1) == len(smp0):
+            vp0_c = _vp_pts(smp0, m0, c0, cam0)
+            d_tr = float(np.linalg.norm(vp0_c - _vp_pts(smp1, m1_raw, c1, cam0), axis=1).max())
+            d_m0 = float(np.linalg.norm(vp0_c - _vp_pts(smp1, m0, c1, cam0), axis=1).max())
+            chased_true = d_tr < d_m0
+        m1, cam1 = (m1_raw if chased_true else m0), cam0
     else:
-        cam1 = cam0
+        m1, cam1 = m1_raw, cam0
     has_p2, p2, m2, c2, cam2, dt1, smp2 = 0.0, p1, m1, c1, cam1, dt0, smp1
     if len(hist) >= 3:
         s2 = hist[-3]
         dt_cand = t1 - s2[9]
         if (s2[5] == nv0 and s2[4] == count and MIN_DT_S < dt_cand < MAX_DT_S
-                and (object_only or not _mesh_cut(m1, c1, cam1, s2[6], s2[7], s2[8]))):
+                and (object_only or not _mesh_cut(m1_raw, c1, cam1_raw, s2[6], s2[7], s2[8]))):
             has_p2, p2, dt1, smp2 = 1.0, s2[0], dt_cand, s2[10]
             if object_only:
                 m2, c2, cam2 = m0, c0, cam0
             elif chased:
-                m2, c2, cam2 = m0, s2[7], cam0
+                m2, c2, cam2 = (s2[6] if chased_true else m0), s2[7], cam0
             else:
                 m2, c2, cam2 = s2[6], s2[7], cam0
     cam_h = max(float(cam0[6]), 32.0)
@@ -157,7 +164,7 @@ def _mesh_spec(lit, w_px: int, h_px: int, object_only: bool = False, chased: boo
     # Gently assist compact chase-camera craft spans without amplifying close-up stunt views.
     if not object_only and len(vp0) >= 2:
         span_px = max(float(vp0[:, 0].max() - vp0[:, 0].min()), float(vp0[:, 1].max() - vp0[:, 1].min()))
-        floor_k, span_k = (0.28, 1.65) if chased else (0.50, 2.55)
+        floor_k, span_k = (0.28, 2.25) if chased else (0.50, 2.55)
         ref_h = min(cam_h, max(cam_h * floor_k, span_k * span_px))
     else:
         ref_h = cam_h
@@ -168,7 +175,7 @@ def _mesh_spec(lit, w_px: int, h_px: int, object_only: bool = False, chased: boo
     if has_p2 > 0.5 and len(smp2) == len(smp0):
         v1 = (vp1 - _vp_pts(smp2, m2, c2, cam2)) / dt1_eff
         max_a = float(np.linalg.norm((v0 - v1) / max(0.5 * (dt0_eff + dt1_eff), 0.012), axis=1).max()) * inv_h
-    if max_v < 0.20 and max_a < 1.30:
+    if max_v < 0.25 and max_a < 1.65:
         return None
     kv = np.asarray(KEY, np.float32)
     kv = kv / max(float(np.linalg.norm(kv)), 1e-6)

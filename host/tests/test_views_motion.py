@@ -204,34 +204,35 @@ def test_obstacle_course_roll_side_pitch_motion_blur(report):
             out = wb.render_mesh(w, h, lr, gpu_motion.mask_vacated(depth), chased=True)
             got[label] = (sum(int(d[0].sum()) for d in out),
                           sum(int((d[0] & (depth > 0.0)).sum()) for d in out))
-        # Chase-camera zoom-out (reach pull) and idle yaw settle on a straight/parked craft emit zero mesh blur.
-        gpu_motion.reset_motion()
-        for k, (rch, yaw_k) in enumerate(((0.85, 30.0), (1.35, 38.0), (1.90, 46.0))):
-            fk = engine.fine(engine.camera(w, h, rch, distance=rch * aero_gfx.SIGHT, zoom=1.0))
-            pose = {'at': (k * 0.40, 2.0, 0.0), 'vel': (12.0, 0.0, 0.0), 'turn': level_aero,
-                    'controls': (0.6, 0.0, 0.0, 0.0)}
-            pos, nrm, uv, mat, idx = aero_gfx._posed(pose, r2, False)
-            depth, _ = lr.raster(pos, nrm, uv, mat, idx, shapes.view(yaw_k, 18.0), fk,
-                                 (k * 0.40, 2.0, 0.0), rch * 1.5, clock=5.0 + k * dt)
-        zoom_dots = sum(int(d[0].sum()) for d in wb.render_mesh(w, h, lr, gpu_motion.mask_vacated(depth), chased=True))
         def _dots(seq, posed_fn, rot, fine, rch, t0, ch):
             gpu_motion.reset_motion()
-            for k, (at, vel, turn, m_k, cen) in enumerate(seq):
+            for k, item in enumerate(seq):
+                at, vel, turn, m_k, cen = item[:5]
+                fk, rk = (item[5], item[6]) if len(item) > 5 else (fine, rch)
                 p, n, u, mat, idx = posed_fn({'at': at, 'vel': vel, 'turn': turn, 'controls': (0.6, 0, 0, 0)}, rot, False)
-                dep, _ = lr.raster(p, n, u, mat, idx, m_k, fine, cen, rch * 1.5, clock=t0 + k * dt)
+                dep, _ = lr.raster(p, n, u, mat, idx, m_k, fk, cen, rk * 1.5, clock=t0 + k * dt)
             return sum(int(d[0].sum()) for d in wb.render_mesh(w, h, lr, gpu_motion.mask_vacated(dep), chased=ch))
+        # Chase zoom-out, idle yaw settle, and camera-tracked gate turns stay strictly sharp.
+        zoom_dots = _dots([((k * 0.4, 2, 0), (12, 0, 0), level_aero, shapes.view(yk, 18), (k * 0.4, 2, 0),
+                            engine.fine(engine.camera(w, h, rk, distance=rk * aero_gfx.SIGHT, zoom=1.0)), rk)
+                           for k, (rk, yk) in enumerate(((0.85, 30), (1.35, 38), (1.90, 46)))],
+                          aero_gfx._posed, r2, fine_a, 2.4, 5.0, True)
         rocket_dots = _dots([((0, y, 0), (0, 12 + 1.8 * k, 0), shapes.turn_about('z', 0),
                               shapes.view(30, -10 - 2 * k), (0, y, 0)) for k, y in enumerate((2.0, 2.40, 2.86))],
                             quadcopter._posed, r4, fine_q, 4.0, 8.0, False)
         steady_aero_dots = _dots([((k * 0.66, 4, 0), (20, 0, 0), level_aero,
                                    shapes.view(30, 12), (k * 0.66, 4, 0)) for k in range(3)],
                                  aero_gfx._posed, r2, fine_a, 2.4, 9.0, False)
+        chase_turn = [(shapes.turn_about('y', k * 4.5), k * 4.5) for k in range(3)]
+        chase_turn_dots = _dots([((0, 3, 0), (18, 0, 0), r @ level_aero, shapes.view(a, 16),
+                                  tuple(r @ (0.96, 0, 0) + (0, 3, 0))) for r, a in chase_turn],
+                                aero_gfx._posed, r2, fine_a, 2.4, 10.0, True)
     ok = (got['quad_cruise'] == (0, 0) and got['aero_cruise'] == (0, 0) and zoom_dots == 0
-          and rocket_dots > 0 and steady_aero_dots == 0
+          and rocket_dots > 0 and steady_aero_dots == 0 and chase_turn_dots == 0
           and all(got[k][0] > 0 and got[k][1] == 0
                   for k in ('quad_roll', 'quad_pitch', 'quad_side', 'aero_roll', 'aero_pitch', 'aero_side')))
     report.check('maneuvers and hard launches blur cleanly while steady tracked flight stays sharp',
-                 ok, f'{got} zoom={zoom_dots} rocket={rocket_dots} steady_aero={steady_aero_dots}')
+                 ok, f'{got} zoom={zoom_dots} rocket={rocket_dots} steady={steady_aero_dots} turn={chase_turn_dots}')
 
 
 def test_crt_optics_degauss_halation_and_reactive_chrome(report):
@@ -368,7 +369,7 @@ def test_avionics_compass_fpm_and_ground_wash(report):
     u0, u1 = d0[0][0] | d0[1][0] | d0[2][0], d1[0][0] | d1[1][0] | d1[2][0]
     wobble = int((u0 ^ u1).sum())
     ov = int(((d0[0][0] & d0[1][0]) | (d0[0][0] & d0[2][0]) | (d0[1][0] & d0[2][0])).sum())
-    blank = np.zeros((fine['height'], fine['width']))
+    blank = np.zeros((int(fine['height']), int(fine['width'])))
     lines = lit.braille(blank, np.zeros(blank.shape + (4,), np.uint8), blank, 96, 32, colour=True, props=d0)
     max_b = max((fg[2] for row in ansi.parse('\n'.join(lines)) for ch, fg, _bg in row if ch != ' '), default=0)
     report.check('ground cross wave stays sub-pixel locked with disjoint layers and pure amber ink',

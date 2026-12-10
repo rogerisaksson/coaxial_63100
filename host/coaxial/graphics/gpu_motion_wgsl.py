@@ -163,16 +163,16 @@ fn vs(@location(0) p0: vec3<f32>, @location(1) p1: vec3<f32>, @location(2) p2: v
 
     // Resolution-independent smooth nonlinear gate: zero cliff/tearing, silent on calm flight,
     // tight physically synced phosphor streaks on fast roll, pitch, yaw, side jinks, and flybys.
-    let g_xyz = pow(clamp((xyz_spd - 0.24) / 0.70, 0.0, 1.0), 1.30);
-    let g_xy = pow(clamp((xy_spd - 0.22) / 0.66, 0.0, 1.0), 1.35);
-    let moving = smoothstep(0.08, 0.22, xy_spd);
-    let g_acc = pow(clamp((xyz_acc - 1.35) / 5.00, 0.0, 1.0), 1.25) * moving;
+    let g_xyz = pow(clamp((xyz_spd - 0.28) / 0.70, 0.0, 1.0), 1.40);
+    let g_xy = pow(clamp((xy_spd - 0.26) / 0.66, 0.0, 1.0), 1.45);
+    let moving = smoothstep(0.12, 0.28, xy_spd);
+    let g_acc = pow(clamp((xyz_acc - 1.70) / 5.20, 0.0, 1.0), 1.35) * moving;
     let v_gain = clamp(max(max(g_xyz, g_xy), 0.85 * g_acc) + 0.20 * g_xyz * g_acc, 0.0, 1.0);
 
     let slices = max(u.cam1b.z, 1.0);
     let frac = (f32(k) + 0.5) / slices;
-    let ramp = smoothstep(0.0, 0.22, v_gain);
-    let raw_span = u.cam1b.w * (0.45 + 1.35 * v_gain) * ramp;
+    let ramp = smoothstep(0.0, 0.28, v_gain);
+    let raw_span = u.cam1b.w * (0.28 + 1.52 * v_gain) * ramp;
     let span = min(raw_span, u.light.w / max(ds_px, 0.25));
     let tau = frac * span;
     // Bounded strictly-trailing curved path tightly synced to the craft's real arc.
