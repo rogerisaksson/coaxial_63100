@@ -328,6 +328,8 @@ def build_oled_mouth_pixels(eval_mouth_z, smile=0.0, jaw_open=0.0):
             zm = eval_mouth_z(xm, ym)
             gf[i, j], gb[i, j] = fr.canon_to_head((xm, ym, zm + 0.065)), fr.canon_to_head((xm, ym, zm + 0.035))
     c4 = 0.25 * (alb[:-1, :-1] + alb[:-1, 1:] + alb[1:, :-1] + alb[1:, 1:])
+    rim = np.median(np.r_[alb[0], alb[-1], alb[:, 0], alb[:, -1]], 0)   # the albedo's own screen: drawn on MOUTH_SCREEN
+    c4 = c4 * (np.asarray(fh.MOUTH_SCREEN, float) / np.maximum(rim, 1.0))
     if jw > 0.12:
         fg = ((np.arange(nv - 1) + 0.5) / (nv - 1.0))[:, None]
         ag = np.abs((np.arange(nw - 1) + 0.5 - (nu - 1)) / (nu - 1.0))[None, :]
