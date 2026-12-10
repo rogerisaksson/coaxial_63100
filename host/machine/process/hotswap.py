@@ -398,7 +398,8 @@ def _mp_init(packed_bytes: bytes):
     arithmetic.hold()
     blob = pickle.loads(packed_bytes)
     meta = blob['meta']
-    physics.ROOM, physics.CAMERA, physics.SIGHT = meta['physics']
+    physics.ROOM, _cam, _sight = meta['physics']
+    physics.CAMERA = physics.SIGHT = 0.0
     s = worker.session(every=meta['every'], walks=meta['walks'])
     if s['g'].get('keep') is not None:
         s['g']['keep'].close()

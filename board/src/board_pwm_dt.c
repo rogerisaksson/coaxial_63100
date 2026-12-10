@@ -234,6 +234,7 @@ const char *Board_PwmSetDeadTimeSkew(int8_t counts)
            "linear range - lower the dead time first, or skew it less";
   }
 
+  const uint32_t masked = Board_IrqHold();
   board_pwm_s.skew = (uint8_t)(counts < 0 ? -counts : counts);
   board_pwm_s.skew_up = (counts >= 0);
   /* The skew wants both updates, so the drive's triples go back to being
@@ -255,10 +256,9 @@ const char *Board_PwmSetDeadTimeSkew(int8_t counts)
   if (board_pwm_s.skew == 0U)
   {
     /* Back to the one number, or the last half-period's value would stay. */
-    const uint32_t masked = Board_IrqHold();
     TIM1->BDTR = (TIM1->BDTR & ~TIM_BDTR_DTG) | board_pwm_s.deadtime;
-    Board_IrqRelease(masked);
   }
+  Board_IrqRelease(masked);
   return NULL;
 }
 

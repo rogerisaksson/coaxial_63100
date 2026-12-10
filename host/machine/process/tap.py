@@ -206,15 +206,18 @@ def attached(name):
     the link `name`'s first ring (`rcu`), its look onto its second with the robot's gap, every ROW_S;
     a table taken, laid when `due` from its next lateral crossing on, its laying said in the link and
     in the robot's passes."""
+    import numpy as np
     from machine.law import latent
     from machine.texts import patch
     from machine.process import rcu, worker
     link, state = rcu.Link.found(name), fresh()
     held = {'seq': None, 'table': None, 'at': math.inf}
+    x_buf = np.zeros(RAW)
 
     def hook(s):
         g = s['g']
-        link.tap(raw(s, state))
+        x_buf.fill(0.0)
+        link.tap(raw(s, state, x_buf))
         if state['gap_t'] == g['t']:
             link.tap(look(s), 1)
         got = link.taken() if held['table'] is None else None

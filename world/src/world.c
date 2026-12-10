@@ -96,8 +96,16 @@ void world_load(const world_t *w, uint8_t i, float *torque, float *inertia)
       const float n = (float)wheels(w);
       const float v = wm / g * l->radius;
 
-      *torque = resistance(w, v) * l->radius / (g * n) + l->damping * wm / (g * g);
-      *inertia = (l->inertia + w->body.mass * l->radius * l->radius / n) / (g * g);
+      if (n > 0.0f)
+      {
+        *torque = resistance(w, v) * l->radius / (g * n) + l->damping * wm / (g * g);
+        *inertia = (l->inertia + w->body.mass * l->radius * l->radius / n) / (g * g);
+      }
+      else
+      {
+        *torque = l->damping * wm / (g * g);
+        *inertia = l->inertia / (g * g);
+      }
       break;
     }
     default:
@@ -158,7 +166,7 @@ void world_advance(world_t *w, double t)
       {
         up += thrust(w, i);
       }
-      const float a = up / w->body.mass - w->body.gravity;
+      const float a = ((w->body.mass > 0.0f) ? (up / w->body.mass) : 0.0f) - w->body.gravity;
 
       w->climb += a * dt;
       w->height += w->climb * dt;

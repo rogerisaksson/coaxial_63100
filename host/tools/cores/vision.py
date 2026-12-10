@@ -197,11 +197,20 @@ def voxel_add(chart, xyz, rgb, eye, ox: float, floor_m: float, oz: float, ceil_m
         return None
     pts = np.ascontiguousarray(xyz, dtype=np.float64)
     cols = np.ascontiguousarray(rgb, dtype=np.float32)
+    if pts.size % 3 != 0 or cols.size != pts.size:
+        return None
     if pts.ndim != 2 or pts.shape[1] != 3 or cols.shape != pts.shape:
         pts = pts.reshape(-1, 3)
         cols = cols.reshape(-1, 3)
     eye_c = np.ascontiguousarray(eye, dtype=np.float64).ravel()
-    if len(eye_c) < 3 or step_vox <= 0.0:
+    nx, ny, nz = int(chart.nx), int(chart.ny), int(chart.nz)
+    nvox = nx * ny * nz
+    if (len(eye_c) < 3 or step_vox <= 0.0 or nx <= 0 or ny <= 0 or nz <= 0
+            or chart.hits.size < nvox or chart.told.size < nvox or chart.free.size < nvox
+            or chart.top.size < nvox or chart.moments.size < nvox * 7 or chart.colour.size < nvox * 3
+            or not (chart.hits.flags.c_contiguous and chart.told.flags.c_contiguous
+                    and chart.free.flags.c_contiguous and chart.top.flags.c_contiguous
+                    and chart.moments.flags.c_contiguous and chart.colour.flags.c_contiguous)):
         return None
     n_pts = len(pts)
     out_flat = np.empty(n_pts, dtype=np.int64)
@@ -225,15 +234,20 @@ def voxel_add(chart, xyz, rgb, eye, ox: float, floor_m: float, oz: float, ceil_m
 def warp_u8(img, at4, wt4, on_mask, height: int, width: int, bits: int):
     """Bilinear 2x2 area epipolar warp of `(2 * height, 2 * width, 3)` `uint8` `img` in C."""
     lib = _lib()
-    if lib is None:
+    height, width, bits = int(height), int(width), int(bits)
+    if lib is None or height <= 0 or width <= 0 or bits < 0 or bits > 15:
         return None
     src = np.ascontiguousarray(img, dtype=np.uint8)
     at_c = np.ascontiguousarray(at4, dtype=np.int32)
     wt_c = np.ascontiguousarray(wt4, dtype=np.int32)
     on_c = np.ascontiguousarray(on_mask, dtype=np.uint8)
+    npix = height * width
+    if (src.shape != (2 * height, 2 * width, 3) or at_c.size < 4 * npix
+            or wt_c.size < 4 * npix or on_c.size < npix):
+        return None
     dst = np.empty((height, width, 3), dtype=np.uint8)
     lib.vs_warp_u8(src.ctypes.data, at_c.ctypes.data, wt_c.ctypes.data, on_c.ctypes.data,
-                   int(height), int(width), int(bits), dst.ctypes.data)
+                   height, width, bits, dst.ctypes.data)
     return dst
 
 

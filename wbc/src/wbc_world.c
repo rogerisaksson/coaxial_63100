@@ -576,7 +576,7 @@ int wbc_world_paired(const wbc_steps_t *s, const unsigned char *a, const unsigne
     const int g0 = con[i].geom[0];
     const int g1 = con[i].geom[1];
 
-    if ((((a[g0] & b[g1]) | (a[g1] & b[g0])) != 0U) && (con[i].pos[1] < below))
+    if ((g0 >= 0) && (g1 >= 0) && (((a[g0] & b[g1]) | (a[g1] & b[g0])) != 0U) && (con[i].pos[1] < below))
     {
       return 1;
     }

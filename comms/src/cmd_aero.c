@@ -82,6 +82,14 @@ static cmd_status_t h_aero_lay(rd_t *in, wr_t *out)
   {
     return CMD_ERR_LENGTH;
   }
+  if (!isfinite(p.mass) || !(p.mass > 0.0f)
+      || !isfinite(p.inertia[0]) || !(p.inertia[0] > 0.0f)
+      || !isfinite(p.inertia[1]) || !(p.inertia[1] > 0.0f)
+      || !isfinite(p.inertia[2]) || !(p.inertia[2] > 0.0f))
+  {
+    wr_took(out, "mass and inertia must be positive");
+    return CMD_OK;
+  }
   aero_init(&s_core, &p);
   s_laid = 1U;
   wr_took(out, NULL);

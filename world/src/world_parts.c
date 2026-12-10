@@ -6,6 +6,7 @@
 #include <string.h>
 
 #define PARTS_FULL_CODE 65535.0
+#define PARTS_CODES     65536.0
 #define A1335_STA       0x8003U
 #define A1335_FIELD_DEF 500U
 #define AFE_DEF_REF_V   3.3
@@ -140,7 +141,7 @@ double world_afe_volts(world_afe_t *a, world_pin_t pin)
   if (a->powered)
   {
     volts = afe_nominal(a, pin) + rng_gauss(&a->rng) * a->noise;
-    volts = (volts < 0.0) ? 0.0 : (volts > a->ref) ? a->ref : volts;
+    volts = !(volts >= 0.0) ? 0.0 : ((volts > a->ref) ? a->ref : volts);
   }
   return volts;
 }
@@ -148,9 +149,9 @@ double world_afe_volts(world_afe_t *a, world_pin_t pin)
 uint32_t world_afe_code(world_afe_t *a, world_pin_t pin)
 {
   const double volts = world_afe_volts(a, pin);
-  const double code = floor(volts / a->ref * 65536.0 + 0.5);
+  const double code = (a->ref > 0.0) ? floor(volts / a->ref * PARTS_CODES + 0.5) : 0.0;
 
-  return (code > PARTS_FULL_CODE) ? (uint32_t)PARTS_FULL_CODE : (uint32_t)code;
+  return !(code >= 0.0) ? 0U : ((code > PARTS_FULL_CODE) ? (uint32_t)PARTS_FULL_CODE : (uint32_t)code);
 }
 
 /* ---- Allegro A1335 ------------------------------------------------------------------ */
@@ -163,6 +164,7 @@ uint32_t world_afe_code(world_afe_t *a, world_pin_t pin)
 #define A1335_RW_SHIFT      18U
 #define A1335_ALL_ONES      0xFFFFFU
 #define A1335_COUNTS        4096U
+#define A1335_CODE_MAX      4095.0
 #define A1335_ANG           0x20U
 #define A1335_TSEN          0x28U
 #define A1335_FIELD         0x2AU
@@ -194,25 +196,26 @@ static uint16_t a1335_register(const world_a1335_t *a, uint32_t reg, double degr
     case A1335_ANG:
     {
       const double turns = degrees / 360.0;
+      const double frac = isfinite(turns) ? (turns - floor(turns)) : 0.0;
 
       return (uint16_t)(A1335_ANG_ID
-                        | ((unsigned)floor((turns - floor(turns)) * (double)A1335_COUNTS)
-                           & (A1335_COUNTS - 1U)));
+                        | ((unsigned)floor(frac * (double)A1335_COUNTS) & (A1335_COUNTS - 1U)));
     }
     case A1335_TSEN:
     {
       const double eighths = floor((celsius + KELVIN_AT_ZERO_C_D) * 8.0 + 0.5);
 
       return (uint16_t)(A1335_TSEN_ID
-                        | (unsigned)((eighths < 0.0) ? 0.0
-                                                     : (eighths > 4095.0) ? 4095.0 : eighths));
+                        | (unsigned)(!(eighths >= 0.0)
+                                       ? 0.0
+                                       : ((eighths > A1335_CODE_MAX) ? A1335_CODE_MAX : eighths)));
     }
     case A1335_FIELD:
     {
       const double g = floor(a->gauss + 0.5);
 
       return (uint16_t)(A1335_FIELD_ID
-                        | (unsigned)((g < 0.0) ? 0.0 : (g > 4095.0) ? 4095.0 : g));
+                        | (unsigned)(!(g >= 0.0) ? 0.0 : ((g > A1335_CODE_MAX) ? A1335_CODE_MAX : g)));
     }
     default:
       return 0U;

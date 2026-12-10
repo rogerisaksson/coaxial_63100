@@ -96,6 +96,11 @@ static cmd_status_t h_imu_feature(rd_t *in, wr_t *out)
 
   (void)out;
 
+  if (!rd_ok(in))
+  {
+    return CMD_ERR_LENGTH;
+  }
+
   if (!Board_ImuReady() && !Board_ImuInit())
   {
     return CMD_ERR_DEVICE;
@@ -128,6 +133,11 @@ static cmd_status_t h_imu_probe(rd_t *in, wr_t *out)
   }
 
   const bool select = (rd_left(in) > 0U) ? (rd_u8(in) != 0U) : true;
+
+  if (!rd_ok(in))
+  {
+    return CMD_ERR_LENGTH;
+  }
 
   if (!Board_ImuProbe(raw, len, select))
   {
@@ -180,7 +190,7 @@ static cmd_status_t h_imu_write(rd_t *in, wr_t *out)
     len++;
   }
 
-  if (!rd_ok(in) || (len == 0U))
+  if (!rd_ok(in) || (len == 0U) || (rd_left(in) > 0U))
   {
     return CMD_ERR_VALUE;
   }

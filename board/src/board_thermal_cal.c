@@ -1,8 +1,21 @@
 /** board_thermal_cal.c - Calibration-record builders and runtime configuration for thermal glue. */
 #include "board_thermal_internal.h"
 
+#include <math.h>
 #include <stddef.h>
 #include <string.h>
+
+#define CAL_FINITE_CAP_F 2.0e6f
+
+static bool signed_cal(float x)
+{
+  return isfinite(x) && (fabsf(x) <= CAL_FINITE_CAP_F);
+}
+
+static bool nonneg_cal(float x)
+{
+  return isfinite(x) && (x >= 0.0f) && (x <= CAL_FINITE_CAP_F);
+}
 
 /** The floor the margin rises from: the record's, ppm of the span. */
 float board_thermal_margin_floor(void)
@@ -168,7 +181,8 @@ void board_thermal_network_refresh(void)
 
 bool Board_ThermalSetWinding(float limit_c, float k_per_w, float j_per_k)
 {
-  if (!board_thermal_s.ready)
+  if (!board_thermal_s.ready || !signed_cal(limit_c) || !nonneg_cal(k_per_w)
+      || !nonneg_cal(j_per_k))
   {
     return false;
   }
@@ -186,7 +200,8 @@ bool Board_ThermalSetWinding(float limit_c, float k_per_w, float j_per_k)
 
 bool Board_ThermalSetLimit(uint8_t node, float limit_c, float throttle_at)
 {
-  if (!board_thermal_s.ready || (node >= (uint8_t)THERMAL_NODES))
+  if (!board_thermal_s.ready || (node >= (uint8_t)THERMAL_NODES) || !signed_cal(limit_c)
+      || !isfinite(throttle_at))
   {
     return false;
   }
@@ -213,7 +228,7 @@ bool Board_ThermalSetLimit(uint8_t node, float limit_c, float throttle_at)
 
 bool Board_ThermalSetNode(uint8_t node, float k_per_w, float capacity)
 {
-  if (!board_thermal_s.ready
+  if (!board_thermal_s.ready || !nonneg_cal(k_per_w) || !nonneg_cal(capacity)
       || !thermal_set_node(&board_thermal_s.run.th, (thermal_node_t)node, k_per_w, capacity))
   {
     return false;
@@ -240,7 +255,7 @@ bool Board_ThermalSetNode(uint8_t node, float k_per_w, float capacity)
 
 bool Board_ThermalSetEdge(uint8_t edge, float k_per_w)
 {
-  if (!board_thermal_s.ready || (edge >= (uint8_t)THERMAL_EDGES))
+  if (!board_thermal_s.ready || (edge >= (uint8_t)THERMAL_EDGES) || !signed_cal(k_per_w))
   {
     return false;
   }
@@ -290,7 +305,8 @@ bool Board_ThermalNodeCfg(uint8_t node, float *capacity, float *to_ambient,
 
 bool Board_ThermalSetBoard(float to_ambient, float capacity)
 {
-  if (!board_thermal_s.ready || !thermal_set_board(&board_thermal_s.run.th, to_ambient, capacity))
+  if (!board_thermal_s.ready || !nonneg_cal(to_ambient) || !nonneg_cal(capacity)
+      || !thermal_set_board(&board_thermal_s.run.th, to_ambient, capacity))
   {
     return false;
   }

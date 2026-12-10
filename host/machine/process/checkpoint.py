@@ -10,10 +10,14 @@ simulation ticks match an uninterrupted trajectory bit for bit.
 """
 import copy
 import ctypes
-from typing import Any
 
 from machine.errors import MachineError
-from machine.world import loose, steps
+from machine.process.checkpoint_world import (
+    capture_world as _capture_world,
+    copy_val as _copy_val,
+    restore_inplace_dict as _restore_inplace_dict,
+    restore_world as _restore_world,
+)
 
 #: Static or explicitly-handled keys on `g`; compiled C/NumPy hooks join via `tools.cores.motion.HOOKS`.
 _BASE_STATIC_G = frozenset({
@@ -30,8 +34,6 @@ _DERIVED_G = frozenset({'_falls_by', '_falls_down', '_falls_parts', '_falls_of',
                         '_ref_st', '_limp_c', '_bodily_at'})
 #: Mutable fields inside `s['wear']` restored in place (leaving static `body`/`lay`/`D` intact).
 _WEAR_MUTABLE = ('z', 'P', 'hours', 'serviced_at', 'residual', 'read', 'boxes', 'box_n', 'zero', 'torso')
-#: Immutable scalar atom types safe to share by reference across snapshots.
-_IMMUTABLE = (type(None), bool, int, float, str, bytes, frozenset, slice, range, complex)
 _STATIC_CACHE = None
 
 #: Slot array buffers inside each `g['bank']['moves'][k]` restored in place to keep `Played` valid.
@@ -46,135 +48,6 @@ def _static_g():
         from tools.cores import motion as c_motion, quick_glue
         _STATIC_CACHE = frozenset(c_motion.HOOKS) | frozenset(quick_glue.KEYS) | _BASE_STATIC_G | _DERIVED_G
     return _STATIC_CACHE
-
-
-def _copy_val(val: Any, path: str = 'val') -> Any:
-    """Clone mutable values strictly; reject unknown opaque stateful objects instead of leaking them."""
-    import numpy as np
-    if isinstance(val, np.ndarray):
-        return val.copy()
-    if isinstance(val, np.generic) or isinstance(val, _IMMUTABLE) or callable(val):
-        return val
-    if isinstance(val, dict):
-        return {k: _copy_val(v, '%s.%s' % (path, k)) for k, v in val.items()}
-    if isinstance(val, set):
-        return {_copy_val(v, '%s{}' % path) for v in val}
-    if isinstance(val, list):
-        copied = [_copy_val(v, '%s[%d]' % (path, i)) for i, v in enumerate(val)]
-        arrays = getattr(val, 'arrays', None)
-        if arrays is not None:
-            out: Any = type(val)(copied)
-            out.arrays = tuple(a.copy() for a in arrays)
-            return out
-        return copied
-    if isinstance(val, tuple):
-        items = tuple(_copy_val(v, '%s[%d]' % (path, i)) for i, v in enumerate(val))
-        return type(val)(*items) if hasattr(val, '_fields') else items
-    raise TypeError('checkpoint cannot snapshot mutable %s at %s' % (type(val).__name__, path))
-
-
-def _restore_inplace_dict(dst, saved):
-    """Restore NumPy arrays in `dst` in place when shapes match, otherwise copy new values."""
-    import numpy as np
-    for k in list(dst):
-        if k not in saved:
-            del dst[k]
-    for k, src in saved.items():
-        if k in dst and isinstance(dst[k], np.ndarray) and isinstance(src, np.ndarray):
-            if dst[k].shape == src.shape and dst[k].dtype == src.dtype:
-                np.copyto(dst[k], src)
-            else:
-                dst[k] = src.copy()
-        elif k in dst and isinstance(dst[k], dict) and isinstance(src, dict):
-            _restore_inplace_dict(dst[k], src)
-        elif k in dst and isinstance(dst[k], set) and isinstance(src, set):
-            dst[k].clear()
-            dst[k].update(_copy_val(src, str(k)))
-        elif k in dst and isinstance(dst[k], list) and isinstance(src, list) and getattr(src, 'arrays', None) is None:
-            dst[k][:] = _copy_val(src, str(k))
-        else:
-            dst[k] = _copy_val(src, str(k))
-
-
-def _capture_world(world):
-    """Capture complete MuJoCo `MjData` and mutable `World` state."""
-    mj, m, d = world._mj, world.model, world.data
-    steps.behind(world)
-    snap_d = mj.MjData(m)
-    mj.mj_copyData(snap_d, m, d)
-    box = world.boxes
-    stuck = world.stuck
-    link_map = world.link
-    furn_state = [[bool(a), bool(b), float(c), None if p is None else p.copy()]
-                  for a, b, c, p in world.furnished[7]]
-    return {
-        'mj_data': snap_d,
-        'dof_damping': m.dof_damping[world.vadr].copy(),
-        'dof_armature': m.dof_armature[world.vadr].copy(),
-        'dof_frictionloss': m.dof_frictionloss[world.vadr].copy(),
-        'tendon_range': m.tendon_range[world.lace_at].copy(),
-        'geom_contype': m.geom_contype.copy(),
-        'geom_conaffinity': m.geom_conaffinity.copy(),
-        'arrays': {name: getattr(world, name).copy() for name in (
-            'gains', 'limit', 'target', 'was', 'rate', 'feed', 'motor',
-            'geared', 'shorted', 'cut', 'testing', 'push_n')},
-        'scalars': {
-            'at': world.at, 'stamp': world.stamp, 'work': world.work, 'brake': world.brake,
-            'heat': world.heat, 'effort': world.effort, 'borne': list(world.borne),
-            'borne_at': world.borne_at, 'pending': dict(world.pending), 'pending_at': world.pending_at,
-            'push_until': world.push_until, 'pushed': world.pushed, 'laced': world.laced,
-            'hung': _copy_val(world.hung), 'glitch_at': world.glitch_at, 'glitch_until': world.glitch_until,
-            'switched': getattr(world, 'switched', None), 'lamp': getattr(world, 'lamp', None),
-        },
-        'passing': (float(world.passing.effort), float(world.passing.work),
-                    float(world.passing.brake), float(world.passing.heat)),
-        'boxes': {name: getattr(box, name).copy() for name in (
-            'delta', 'w', 'zero', 'q_was', 'q_step', 'went', 'hat', 'p_int', 'drive', 'asked', 'rate', 'j', 'c')},
-        'link': {k: _copy_val(v) for k, v in link_map.items()},
-        'stuck_n': int(stuck[0].n),
-        'stuck_arrays': {i: stuck[i].copy() for i in (1, 2, 3, 4, 7, 10)},
-        'furnished_state': furn_state,
-    }
-
-
-def _restore_world(world, snap):
-    """Restore MuJoCo and `World` state bit for bit while preserving bound C array addresses."""
-    import numpy as np
-    mj, m, d = world._mj, world.model, world.data
-    steps.behind(world)
-    mj.mj_copyData(d, m, snap['mj_data'])
-    m.dof_damping[world.vadr] = snap['dof_damping']
-    m.dof_armature[world.vadr] = snap['dof_armature']
-    m.dof_frictionloss[world.vadr] = snap['dof_frictionloss']
-    m.tendon_range[world.lace_at] = snap['tendon_range']
-    m.geom_contype[:] = snap['geom_contype']
-    m.geom_conaffinity[:] = snap['geom_conaffinity']
-    for name, arr in snap['arrays'].items():
-        np.copyto(getattr(world, name), arr)
-    sc = snap['scalars']
-    for name in ('at', 'stamp', 'work', 'brake', 'heat', 'effort', 'borne_at',
-                 'pending_at', 'push_until', 'pushed', 'laced', 'glitch_at', 'glitch_until'):
-        setattr(world, name, sc[name])
-    world.borne = list(sc['borne'])
-    world.pending = dict(sc['pending'])
-    world.hung = _copy_val(sc['hung'])
-    if sc['switched'] is not None:
-        world.switched = sc['switched']
-    if sc['lamp'] is not None:
-        world.lamp = sc['lamp']
-    p = world.passing
-    p.effort, p.work, p.brake, p.heat = snap['passing']
-    box = world.boxes
-    for name, arr in snap['boxes'].items():
-        np.copyto(getattr(box, name), arr)
-    _restore_inplace_dict(world.link, snap['link'])
-    stuck = world.stuck
-    stuck[0].n = snap['stuck_n']
-    for idx, arr in snap['stuck_arrays'].items():
-        np.copyto(stuck[idx], arr)
-    for k, row in enumerate(snap['furnished_state']):
-        world.furnished[7][k][:] = [row[0], row[1], row[2], None if row[3] is None else row[3].copy()]
-    loose._held(world.furnished)
 
 
 def _capture_bank(g):
@@ -342,9 +215,11 @@ def _capture_g(g):
     heat_arrays = {k: getattr(heat, k).copy() for k in (
         't', 'sq', 'ticks', 'krpm', 'limb_rad_s', 'derate', 'gates', 'trips', 'shorted',
         'spent', 'worst', 'die', 'cap', 'cap_at', '_peak')}
-    reg = g['registry']
-    drives_kept = {k: v.copy() for k, v in g['drives'][1].items() if isinstance(v, np.ndarray)}
     vis = g['vision']
+    if getattr(vis, 'apart', False) and vis.pending:
+        vis.join()
+    reg = vis.slots(g) if (getattr(vis, 'apart', False) and not ('rows' in g['registry'])) else g['registry']
+    drives_kept = {k: v.copy() for k, v in g['drives'][1].items() if isinstance(v, np.ndarray)}
     dynamic = {k: _copy_val(v, 'g.%s' % k) for k, v in g.items() if k not in static_g}
     return {
         'obs_bytes': obs_bytes,
@@ -390,15 +265,28 @@ def _restore_g(g, snap):
     for k, arr in snap['heat_arrays'].items():
         np.copyto(getattr(heat, k), arr)
     heat._h.at, heat.envelope = snap['heat_scalars']
+    vis = g['vision']
+    if getattr(vis, 'apart', False) and vis.pending:
+        vis.join()
     reg = g['registry']
-    for k, arr in snap['reg_rows'].items():
-        np.copyto(reg['rows'][k], arr)
-    reg['kinds'][:] = snap['reg_kinds']
-    reg['classed'] = copy.deepcopy(snap['reg_classed'])
+    if getattr(vis, 'apart', False) and not ('rows' in reg):
+        from machine.eyes import registry
+        fresh_reg = registry.laid()
+        for k, arr in snap['reg_rows'].items():
+            np.copyto(fresh_reg['rows'][k], arr)
+        fresh_reg['kinds'][:] = snap['reg_kinds']
+        fresh_reg['classed'] = copy.deepcopy(snap['reg_classed'])
+        vis.reset_slots(g, fresh_reg)
+    else:
+        for k, arr in snap['reg_rows'].items():
+            np.copyto(reg['rows'][k], arr)
+        reg['kinds'][:] = snap['reg_kinds']
+        reg['classed'] = copy.deepcopy(snap['reg_classed'])
+        if getattr(vis, 'apart', False):
+            vis.reset_slots(g, reg)
     _restore_inplace_dict(g['drives'][1], snap['drives_kept'])
     _restore_chain(g, snap['chain'])
     _restore_body(g['body'], snap['body'])
-    vis = g['vision']
     vis.pending, vis._things = snap['vision'][0], _copy_val(snap['vision'][1], 'vision._things')
     vis._boxed.clear()
     g['gym'] = list(snap['gym'])

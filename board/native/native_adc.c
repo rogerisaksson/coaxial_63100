@@ -48,10 +48,11 @@ void native_adc_convert(void)
   {
     if (adc_state[k].injected)
     {
-      volatile uint32_t *const jdr = &handles[k]->Instance->JDR1;
-      for (uint32_t r = 0U; r < adc_state[k].ranks; r++)
+      ADC_TypeDef             *const inst = handles[k]->Instance;
+      volatile uint32_t *const jdr[4] = { &inst->JDR1, &inst->JDR2, &inst->JDR3, &inst->JDR4 };
+      for (uint32_t r = 0U; (r < adc_state[k].ranks) && (r < 4U); r++)
       {
-        jdr[r] = native_afe_code(k, adc_state[k].rank[r]);
+        *jdr[r] = native_afe_code(k, adc_state[k].rank[r]);
       }
     }
   }

@@ -97,7 +97,10 @@ def runs_fallback(cells, ink, ink_step: int, width: int, height: int, overlay):
 
 def braille_prop(dots, prop_ink, mode: int, cells, hits, ink, width: int, height: int) -> bool:
     """Composite one bool `lit.braille` prop layer into `ink` in C (`TINT`=3 uses float NumPy)."""
-    if mode == 3:
+    if mode == 3 or width <= 0 or height <= 0:
+        return False
+    if not (isinstance(ink, np.ndarray) and ink.dtype == np.float64 and ink.flags.c_contiguous
+            and ink.size >= width * height * 3):
         return False
     lib = _lib()
     if lib is None:
@@ -108,6 +111,10 @@ def braille_prop(dots, prop_ink, mode: int, cells, hits, ink, width: int, height
            else np.ascontiguousarray(prop_ink, dtype=np.float64))
     c_c = cells if cells.dtype == np.uint8 and cells.flags.c_contiguous else np.ascontiguousarray(cells, np.uint8)
     h_c = hits if hits.dtype == np.uint8 and hits.flags.c_contiguous else np.ascontiguousarray(hits, np.uint8)
+    need_p = (width * height * 3) if p_c.ndim == 3 else 3
+    if (d_c.size < width * height * 8 or c_c.size < width * height
+            or h_c.size < width * height or p_c.size < need_p):
+        return False
     lib.rs_braille_prop(d_c.ctypes.data, p_c.ctypes.data, 1 if p_c.ndim == 3 else 0,
                         int(mode), c_c.ctypes.data, h_c.ctypes.data, ink.ctypes.data,
                         int(width), int(height))
@@ -152,10 +159,14 @@ def unpack_overlay(overlay):
 
 def braille_stamp_ov(cells, width: int, height: int, packed_ov=None):
     """C11 SIMD Braille UTF-32 map + overlay stamp -> `(raw_u32_bytes, single_bool)`, or `None`."""
+    if width <= 0 or height <= 0:
+        return None
     lib = _lib()
     if lib is None:
         return None
     c_c = cells if cells.dtype == np.uint8 and cells.flags.c_contiguous else np.ascontiguousarray(cells, np.uint8)
+    if c_c.size < width * height:
+        return None
     raw = _run_bufs(width, height)[5]
     if packed_ov is not None and packed_ov[0] > 0:
         n_ov, ov_r, ov_c, ov_ch, _ov_k = packed_ov
@@ -168,11 +179,15 @@ def braille_stamp_ov(cells, width: int, height: int, packed_ov=None):
 
 def braille_runs(cells, ink, ink_step: int, width: int, height: int, overlay=None, packed_ov=None):
     """Fused C11 Braille colour-key pack, carry, and SoA run encoder -> `(row_off, at, end, key)`."""
+    if width <= 0 or height <= 0:
+        return None
     lib = _lib()
     if lib is None:
         return None
     c_c = cells if cells.dtype == np.uint8 and cells.flags.c_contiguous else np.ascontiguousarray(cells, np.uint8)
     i_c = ink if ink.dtype == np.float64 and ink.flags.c_contiguous else np.ascontiguousarray(ink, np.float64)
+    if c_c.size < width * height or i_c.size < width * height * 3:
+        return None
     key_buf, row_off, r_at, r_end, r_key, _raw = _run_bufs(width, height)
     if packed_ov is None and overlay:
         packed_ov = unpack_overlay(overlay)
@@ -191,6 +206,8 @@ def braille_runs(cells, ink, ink_step: int, width: int, height: int, overlay=Non
 
 def crt_mark_free(rows, width: int, height: int):
     """Build padded `(height+2)*(width+2)` `free` occupancy bytearray via C11 SIMD, or `None`."""
+    if width <= 0 or height <= 0:
+        return None
     lib = _lib()
     if lib is None:
         return None
@@ -199,8 +216,10 @@ def crt_mark_free(rows, width: int, height: int):
     f_arr = np.frombuffer(free, np.uint8)
     f_ptr = f_arr.ctypes.data
     mark = lib.rs_crt_mark_row
-    all_eq = all(len(row.text) == width and len(row.bg) == width for row in rows)
-    if all_eq and height > 0:
+    use_rows = rows[:height]
+    all_eq = (len(rows) == height
+              and all(len(row.text) == width and len(row.bg) == width for row in rows))
+    if all_eq:
         u32_all = np.frombuffer(''.join(row.text for row in rows).encode('utf-32-le'), np.uint32)
         bg_all = np.frombuffer(b''.join(row.bg for row in rows), np.uint8)
         u_ptr, b_ptr = u32_all.ctypes.data, bg_all.ctypes.data
@@ -208,20 +227,21 @@ def crt_mark_free(rows, width: int, height: int):
         for r in range(height):
             mark(u_ptr + r * row_u, b_ptr + r * row_b, int(width), f_ptr + (r + 1) * stride + 1)
     else:
-        for r, row in enumerate(rows):
+        for r, row in enumerate(use_rows):
             txt, bg = row.text, row.bg
             n = min(width, len(txt), len(bg))
             if n > 0:
                 u32 = np.frombuffer(txt.encode('utf-32-le'), np.uint32)
                 bg_a = np.frombuffer(bg, np.uint8)
                 mark(u32.ctypes.data, bg_a.ctypes.data, int(n), f_ptr + (r + 1) * stride + 1)
-    for r, row in enumerate(rows):
+    for r, row in enumerate(use_rows):
         put = row.put
         if put:
             base = (r + 1) * stride + 1
             for c, cell in put.items():
-                is_blank = bool(cell[0]) and cell[0] in ' \u2800' and (cell[1] is None or cell[1].bgcolor is None)
-                free[base + c] = 1 if is_blank else 0
+                if 0 <= c < width:
+                    is_blank = bool(cell[0]) and cell[0] in ' \u2800' and (cell[1] is None or cell[1].bgcolor is None)
+                    free[base + c] = 1 if is_blank else 0
     return free
 
 
@@ -229,6 +249,8 @@ def crt_field(free: bytearray, width: int, height: int, seed: int, pulse_eff: fl
               beam_dot: float, decay_rows: float, noise_base: float, noise_swell: float,
               band_density: float):
     """Run C11 scanline hairline, ambient snow, and decaying wake emitter -> `(r, c, bits, kind)`."""
+    if width <= 0 or height <= 0 or len(free) < (width + 2) * (height + 2):
+        return None
     lib = _lib()
     if lib is None:
         return None
@@ -277,14 +299,17 @@ def swept_rings(rings_3d, spots_3d, turn, at, m, cam, centre, rim_every: float, 
 
 def rim_dots(px, py, rim) -> bool:
     """Stamp 4-neighbor-thinned rotor rim dots into `rim` in C, or return `False` without C."""
+    if getattr(rim, 'ndim', 0) != 2 or rim.shape[0] <= 0 or rim.shape[1] <= 0:
+        return False
     lib = _lib()
     if lib is None:
         return False
     px_c = np.ascontiguousarray(px, dtype=np.int32).ravel()
     py_c = np.ascontiguousarray(py, dtype=np.int32).ravel()
+    n = min(len(px_c), len(py_c))
     fast = rim.dtype == np.bool_ and rim.flags.c_contiguous
     r_c = rim.view(np.uint8) if fast else np.ascontiguousarray(rim, dtype=np.uint8)
-    lib.rs_rim_dots(px_c.ctypes.data, py_c.ctypes.data, len(px_c),
+    lib.rs_rim_dots(px_c.ctypes.data, py_c.ctypes.data, n,
                     int(r_c.shape[1]), int(r_c.shape[0]), r_c.ctypes.data)
     if not fast:
         rim[...] = r_c.astype(bool)

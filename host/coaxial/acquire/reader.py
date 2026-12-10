@@ -83,12 +83,12 @@ class BufferedReader:
 
     def start(self):
         """Take the link. Idempotent."""
-        if self._thread is not None:
+        if self._thread is not None and self._thread.is_alive():
             return self
-        self._stop.clear()
+        self._stop = stop = threading.Event()
         self.error = None
-        self._thread = threading.Thread(target=self._run, name='daq-reader',
-                                        daemon=True)
+        self._thread = threading.Thread(target=self._run, args=(stop,),
+                                        name='daq-reader', daemon=True)
         self._thread.start()
         return self
 
@@ -98,6 +98,8 @@ class BufferedReader:
             return self
         self._stop.set()
         self._thread.join(timeout)
+        if self._thread.is_alive():
+            raise RigError('daq-reader thread did not stop within %.1f s' % float(timeout))
         self._thread = None
         return self
 
@@ -171,10 +173,11 @@ class BufferedReader:
         self.records, self._since = 0, self._clock.now()
         self._total += int(seen * span)
 
-    def _run(self):
+    def _run(self, stop=None):
+        stop_ev = self._stop if stop is None else stop
         misses = 0
         self._since = self._clock.now()
-        while not self._stop.is_set():
+        while not stop_ev.is_set():
             # A transaction costs the same whatever it carries, and on this
             # board it costs the acquisition loop as well: the sampling and
             # the Modbus handler share main().

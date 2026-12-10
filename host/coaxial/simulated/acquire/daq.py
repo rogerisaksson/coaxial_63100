@@ -503,6 +503,7 @@ class SimulatedDaq(Acquisition):
         """Records out of raw record bytes, decoded by the board's own wire format (`Daq.decode`)."""
         return Daq._decode(blob, layout or self.layout()) if blob else []
 
+    @_locked
     def latest(self, layout=None, block=True, timeout=2.0, poll=LATEST_POLL_S):
         if not self._running and not block:
             return None

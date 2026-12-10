@@ -26,7 +26,7 @@ extern "C" __global__ void mppi_plane_grid(const double *x0, const double *u, co
 {
     const int i = (int)(blockDim.x * blockIdx.x + threadIdx.x);
     if (i < n)
-        cost[i] = mppi_plane_rollout(x0, u + (long)i * h * 4, ref, k, c, nc, ns, r, nr, weight, u0, h, dt,
+        cost[i] = mppi_plane_rollout(x0, u + (size_t)i * (size_t)h * 4U, ref, k, c, nc, ns, r, nr, weight, u0, h, dt,
                                      w_p, w_v, wind);
 }
 '''
@@ -58,6 +58,7 @@ def library():
     return lib
 
 
+@functools.lru_cache(maxsize=1)
 def kernel(cupy):
     """mppi_plane.c built for `cupy`'s card: its rollout a __device__ function under `GRID`."""
     text = ['#define MPPI_FN __device__\n']

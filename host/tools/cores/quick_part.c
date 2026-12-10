@@ -34,7 +34,7 @@ PyObject *quick_missing(PyObject *self, PyObject *const *args, Py_ssize_t n)
 static PyObject *called(PyObject *self, PyObject *args, PyObject *kwargs)
 {
   PyObject *c = ((part_t *)self)->c;
-  if (c != NULL && c != Py_None && miss != NULL)
+  if (c != NULL && c != Py_None && miss != NULL && (kwargs == NULL || PyDict_GET_SIZE(kwargs) == 0))
   {
     Py_INCREF(c);
     PyObject *run = PyObject_GetAttr(c, runner_name);

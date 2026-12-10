@@ -32,26 +32,36 @@ class Aside:
 
     def __init__(self, module, name):
         self.module, self.name, self.process, self.into, self.out = module, name, None, None, None
-        self._listening = False
+        self._listening, self._closed, self._lock = False, False, threading.Lock()
 
-    def start(self):
-        """The process spawned, where it is not yet; itself."""
+    def _spawn_unlocked(self):
         if self.process is None:
             p = subprocess.Popen([sys.executable, '-m', self.module], stdin=subprocess.PIPE,
                                  stdout=subprocess.PIPE, cwd=HOST)
             assert p.stdin is not None and p.stdout is not None
             self.process, self.into, self.out, self._listening = p, p.stdin, p.stdout, False
+
+    def start(self):
+        """The process spawned, where it is not yet; itself."""
+        with self._lock:
+            self._closed = False
+            self._spawn_unlocked()
         return self
 
     def send(self, ask):
         """`ask` down its stdin, pickled whole first: one write, not the pickler's many."""
-        into = self.start().into
-        assert into is not None
-        try:
-            into.write(pickle.dumps(ask, protocol=pickle.HIGHEST_PROTOCOL))
-            into.flush()
-        except OSError as e:
-            raise MachineError('%s took no ask: %s' % (self.name, e)) from e
+        blob = pickle.dumps(ask, protocol=pickle.HIGHEST_PROTOCOL)
+        with self._lock:
+            if self._closed:
+                raise MachineError('%s took no ask: closed' % self.name)
+            self._spawn_unlocked()
+            if self.into is None:
+                raise MachineError('%s took no ask: closed' % self.name)
+            try:
+                self.into.write(blob)
+                self.into.flush()
+            except (OSError, ValueError, RuntimeError) as e:
+                raise MachineError('%s took no ask: %s' % (self.name, e)) from e
 
     def recv(self):
         """The process's next answer, waited for; raises once it has ended."""
@@ -79,25 +89,27 @@ class Aside:
 
     def close(self, wait=1.0):
         """The process ended: None sent, stdin closed, `wait` s to exit, then killed and reaped."""
-        process, into, out, listening = self.process, self.into, self.out, self._listening
-        if process is None:
-            return
-        self.process = self.into = self.out = None
-        self._listening = False
-        assert into is not None
-        try:
-            pickle.dump(None, into)
-        except OSError:
-            pass
-        finally:
-            try:
-                into.close()
-            except OSError:
-                pass
+        with self._lock:
+            self._closed = True
+            process, into, out, listening = self.process, self.into, self.out, self._listening
+            if process is None:
+                return
+            self.process = self.into = self.out = None
+            self._listening = False
+            if into is not None:
+                try:
+                    pickle.dump(None, into)
+                except (OSError, ValueError, RuntimeError):
+                    pass
+                finally:
+                    try:
+                        into.close()
+                    except (OSError, ValueError, RuntimeError):
+                        pass
         if not listening and out is not None:
             try:
                 out.close()
-            except OSError:
+            except (OSError, ValueError):
                 pass
         try:
             process.wait(timeout=wait)
@@ -188,7 +200,7 @@ def serve(answer, ready=SILENT, spin=0.0):
         try:
             _spun(inp, spin)
             ask = pickle.load(inp)
-        except EOFError:
+        except (EOFError, OSError, pickle.UnpicklingError):
             return
         if ask is None or not _said(out, answer(ask)):
             return

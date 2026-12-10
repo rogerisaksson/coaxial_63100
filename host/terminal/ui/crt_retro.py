@@ -406,7 +406,7 @@ def fast_grade_bucket(prof: str, odd: bool, band: int) -> dict:
     got = _GRADE_FAST.get(key)
     if got is None:
         got = _GRADE_FAST[key] = {}
-    elif len(got) >= 4096:
+    elif len(got) >= 512:
         got.clear()
     return got
 

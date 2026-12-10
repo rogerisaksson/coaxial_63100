@@ -119,21 +119,26 @@ def turntable(view, width=52, height=18):
     with _LOCK:
         if not _STAGE['ready']:
             return ''
-        elapsed = time.monotonic() - view['opened']
-        acts, half = ((BOARD_S, _draw), (ROBOT_S, _robot), (QUAD_S, _quad)), TORN_S / 2.0
-        if _STAGE.get('lit') is None or elapsed < half:
-            return _draw(view, width, height)
-        into, act = elapsed % sum(seconds for seconds, _draws in acts), 0
-        while into >= acts[act][0]:
-            into, act = into - acts[act][0], act + 1
-        seconds, draws = acts[act]
-        if half <= into < seconds - half:
-            return draws(view, width, height)
-        # torn in from the act before, or out to the one after
-        old, new, k = ((acts[act - 1][1], draws, 0.5 + into / TORN_S) if into < half else
-                       (draws, acts[(act + 1) % len(acts)][1], (into - seconds + half) / TORN_S))
-        return '\n'.join(glitch.torn(old(view, width, height).split('\n'),
-                                     new(view, width, height).split('\n'), k, int(elapsed * 30)))
+        lit_ref = _STAGE.get('lit')
+        crew_ref = _STAGE.get('crew')
+    elapsed = time.monotonic() - view['opened']
+    draw_board = lambda v, w, h: _draw(v, w, h, crew=crew_ref)
+    draw_robot = lambda v, w, h: _robot(v, w, h, lit=lit_ref)
+    draw_quad = lambda v, w, h: _quad(v, w, h, lit=lit_ref)
+    acts, half = ((BOARD_S, draw_board), (ROBOT_S, draw_robot), (QUAD_S, draw_quad)), TORN_S / 2.0
+    if lit_ref is None or elapsed < half:
+        return draw_board(view, width, height)
+    into, act = elapsed % sum(seconds for seconds, _draws in acts), 0
+    while into >= acts[act][0]:
+        into, act = into - acts[act][0], act + 1
+    seconds, draws = acts[act]
+    if half <= into < seconds - half:
+        return draws(view, width, height)
+    # torn in from the act before, or out to the one after
+    old, new, k = ((acts[act - 1][1], draws, 0.5 + into / TORN_S) if into < half else
+                   (draws, acts[(act + 1) % len(acts)][1], (into - seconds + half) / TORN_S))
+    return '\n'.join(glitch.torn(old(view, width, height).split('\n'),
+                                 new(view, width, height).split('\n'), k, int(elapsed * 30)))
 
 
 _UNSET = object()
@@ -194,7 +199,9 @@ def _stopped():
 def _wait_stop(seconds: float) -> bool:
     with _LOCK:
         ev = _STAGE.get('stop')
-    return bool(ev is not None and ev.wait(seconds))
+    if ev is None:
+        return False
+    return bool(ev.wait(seconds))
 
 
 def warm(stop=None):
@@ -233,13 +240,16 @@ def warm(stop=None):
         if _wait_stop(10.0):
             return
         from terminal import compiling
-        while compiling.STATE:
+        for _ in range(60):
+            if not compiling.STATE:
+                break
             with _LOCK:
                 has_ev = _STAGE.get('stop') is not None
-            if not has_ev:
-                break
-            if _wait_stop(0.5):
-                return
+            if has_ev:
+                if _wait_stop(0.5):
+                    return
+            else:
+                time.sleep(0.05)
         from coaxial.graphics import card, gpu, head_coax
         if not head_coax.robot_meshes_current():
             return

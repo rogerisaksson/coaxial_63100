@@ -7,42 +7,24 @@ This class is the stand-in board's edge: the load gathered off its drive, the ro
 laid, the clamp and the stage acted on, the views named as the board's device names them.
 """
 import ctypes
-import math
 import random
 import threading
 import time
 from typing import Any, Callable, Optional
 
-from coaxial.comm.wire import BYTE_FRACTION, CENTI, MICRO, MILLI, centi, micro, milli
 from coaxial.devices.thermal import THROTTLE_AT, ThermalControl, application
 from coaxial.errors import RigError
 from coaxial.model import inverter, rooms, thermal, thermal_app
 from coaxial.simulated.slots import Slots
+from coaxial.simulated.thermal import views
 from motor import catalog, pmsm
 from tools.cores import stand
 
 #: world_stand.c's slots.
 _HEATS = Slots(stand.SLOTS)
-
-
-def _none(value):
-    """A thermometer's reading in the wire's hundredths, None where it answered nothing."""
-    return None if math.isnan(value) else _c(value)
-
-
-def _c(value):
-    """`value` as the wire carries it in hundredths."""
-    return centi(value) / CENTI
-
-
-def _m(value):
-    """In thousandths."""
-    return milli(value) / MILLI
-
-
-def _u(value):
-    """In millionths."""
-    return micro(value) / MICRO
+BUDGET_RAW_DERATE_AT = 26
+IDENT_EARNED_AT = -1
+TRUTH_NTC_AT = 20
 
 
 class SimulatedThermal(ThermalControl):
@@ -191,26 +173,28 @@ class SimulatedThermal(ThermalControl):
 
     def _advance(self):
         """The pair on to now, on the wall's clock at HASTE, unless a caller has the clock."""
-        if self._driven:
-            return
-        now = time.time()
-        was, self._at = self._at, now
-        if was is None:
-            return
-        elapsed = min(now - was, self.WALL_ADVANCE_CAP_S)
-        if elapsed <= 0.0:
-            return
-        # The situation switches on the wall clock, when switching is on.
-        if self._switching and not self._tour and self._switch_at is not None \
-                and now >= self._switch_at:
-            self.situation('random')
-        self._run(elapsed * self.HASTE, None, True)
+        with self._lock:
+            if self._driven:
+                return
+            now = time.time()
+            was, self._at = self._at, now
+            if was is None:
+                return
+            elapsed = min(now - was, self.WALL_ADVANCE_CAP_S)
+            if elapsed <= 0.0:
+                return
+            # The situation switches on the wall clock, when switching is on.
+            if self._switching and not self._tour and self._switch_at is not None \
+                    and now >= self._switch_at:
+                self.situation('random')
+            self._run(elapsed * self.HASTE, None, True)
 
     def fast_forward(self, model_seconds, seen=None, live=False):
         """The truth, the observer and the identification `model_seconds` on - a test's or a
         notebook's way through a cooldown without waiting for one."""
-        self._driven = True
-        self._run(model_seconds, seen, live)
+        with self._lock:
+            self._driven = True
+            self._run(model_seconds, seen, live)
 
     def _judge(self):
         """The envelope judged where the observer stands, acting: no time passes."""
@@ -218,7 +202,8 @@ class SimulatedThermal(ThermalControl):
 
     def _set_phase_r(self, ohm):
         """The winding's resistance, ohm, in the observer's losses and the truth's."""
-        self._lib.world_stand_phase_r(self._slot, float(ohm))
+        with self._lock:
+            self._lib.world_stand_phase_r(self._slot, float(ohm))
 
     def _air(self):
         """(the told airspeed while it holds, the truth's own), m/s."""
@@ -227,7 +212,8 @@ class SimulatedThermal(ThermalControl):
 
     def _place(self, node, celsius):
         """An observer's node at `celsius`: a test's way to a hot leg."""
-        self._lib.world_stand_place(self._slot, self.NODES.index(node), float(celsius))
+        with self._lock:
+            self._lib.world_stand_place(self._slot, self.NODES.index(node), float(celsius))
 
     def settle(self, seen=None):
         """Both boards at their equilibria for `seen`'s power - as a board is after an hour of
@@ -239,74 +225,33 @@ class SimulatedThermal(ThermalControl):
 
     def state(self):
         self._advance()
-        v = self._view(stand.STATE)
-        expected, settled, sampled = _c(v[21]), bool(v[22]), bool(v[26])
-        ntc = _c(v[23]) if sampled and not math.isnan(v[23]) else expected
-        return {'ntc': ntc, 'nodes': {n: _c(t) for n, t in zip(self.NODES, v[:20])},
-                'ambient': _c(v[20]), 'expected_ntc': expected, 'seconds': int(v[28] / 1000.0),
-                'settled': settled or not sampled,
-                'sample_every_s': self._every_s, 'sample_settle_s': self._settle_s,
-                'afe': _none(v[24]), 'mcu': _none(v[25]),
-                'seen_s_ago': _m(v[27] / 1000.0) if sampled else self.IDLE_SEEN_AGO_S,
-                'steps': int(v[29]), 'error': _c(expected - ntc),
-                'junction_over': [_c(x) for x in v[33:36]], 'speed_rpm': int(v[30])}
+        return views.decode_state(self._view(stand.STATE), self.NODES,
+                                  self._every_s, self._settle_s, self.IDLE_SEEN_AGO_S)
 
     def budget(self):
         self._advance()
-        v = self._view(stand.BUDGET)
-        used = {n: v[k] / BYTE_FRACTION for k, n in enumerate(self.NODES)}
-        millis = v[22]
-        return {'used': used, 'worst': v[20] / BYTE_FRACTION,
-                'worst_node': self.NODES[int(v[21])],
-                'seconds_to_limit': millis / 1000.0 if millis >= 0 else None,
-                'throttling': bool(v[23]), 'tripped': bool(v[24]), 'trips': int(v[50]),
-                'derate': _u(v[25]), 'soak_j': {n: _m(j) for n, j in zip(self.NODES, v[27:47])},
-                'duty': [_u(d) for d in (self._duty() or (0.0, 0.0, 0.0))],
-                # MINOR 12: the winding's estimate, spend and own factor.
-                'winding_c': _c(v[47]), 'winding_used': v[48] / BYTE_FRACTION,
-                'winding_derate': _u(v[49]),
-                # MINOR 32: what the stage may carry now.
-                'hold_amps': _m(v[51])}
+        return views.decode_budget(self._view(stand.BUDGET), self.NODES,
+                                   self._duty() or (0.0, 0.0, 0.0))
 
     def derate(self):
         """What the current clamp is asked to be multiplied by now, before its recovery's
         slew - thermal_budget's."""
-        return _u(self._view(stand.BUDGET)[26])
+        return views.micro_val(self._view(stand.BUDGET)[BUDGET_RAW_DERATE_AT])
 
     def network(self):
         """The graph the observer runs, the shape `Thermal.network()` reads off a board."""
-        v = self._view(stand.NETWORK)
-        fields = ('capacity', 'to_ambient', 'area_share', 'rth_die', 'forced')
-        nodes = {n: dict(zip(fields, v[5 * k:5 * k + 5])) for k, n in enumerate(self.NODES)}
-        edges = [(self.NODES[int(v[base])], self.NODES[int(v[base + 1])], v[base + 2])
-                 for base in (self.NET_EDGES_AT + 3 * e for e in range(len(thermal.EDGES)))]
-        return {'nodes': nodes, 'edges': edges}
+        return views.decode_network(self._view(stand.NETWORK), self.NODES)
 
     def identification(self):
         """The identification in the wire's shape (`Thermal.identification`), plus `truth` -
         the ground truth's situation, which no board can report."""
         self._advance()
-        v = self._view(stand.IDENT)
-        scales, sigma, online = {}, {}, []
-        for k, name in enumerate(thermal.IDENT_SCALES):
-            scales[name], sigma[name] = _m(v[1 + 3 * k]), _m(v[2 + 3 * k])
-            if v[3 + 3 * k]:
-                online.append(name)
-        rest = 1 + 3 * len(thermal.IDENT_SCALES)
-        innovation, margin, updates, ambient, ambient_sigma, floor, cap = v[rest:rest + 7]
-        return {'state': thermal.IDENT_STATES[int(v[0])], 'scales': scales, 'sigma': sigma,
-                'online': online, 'innovation_k': _m(innovation), 'margin': _u(margin),
-                'ambient': _c(ambient), 'ambient_sigma': _c(ambient_sigma),
-                'updates': int(updates),
-                # The board keeps nothing it identified (MINOR 16).
-                'saves': 0, 'since_save_s': None,
-                'margin_floor': _u(floor), 'trip_cap': _u(cap), 'application': self._app,
-                'truth': self.truth()}
+        return views.decode_ident(self._view(stand.IDENT), self._app, self.truth())
 
     def _thermistor(self):
         """The NTC's element in the truth now, C: what the channel reads."""
         self._advance()
-        return self._view(stand.TRUTH)[20]
+        return self._view(stand.TRUTH)[TRUTH_NTC_AT]
 
     def _die(self, name):
         """A die in the truth now, C: its node plus its watts through R_th,JC - what the part on
@@ -319,22 +264,25 @@ class SimulatedThermal(ThermalControl):
     def _lay_envelope(self):
         """The record's envelope into the run: each node's ceiling, the undriven, the throttle,
         the window, the floor."""
-        limits = stand.floats([float(self.LIMIT.get(n, self.DEFAULT_LIMIT)) for n in self.NODES])
-        undriven = sum(1 << self.NODES.index(n) for n in self.UNDRIVEN)
-        self._lib.world_stand_envelope(self._slot, limits, undriven, self._throttle_at,
-                                       self.LOOKAHEAD_S, self._margin_floor)
+        with self._lock:
+            limits = stand.floats([float(self.LIMIT.get(n, self.DEFAULT_LIMIT)) for n in self.NODES])
+            undriven = sum(1 << self.NODES.index(n) for n in self.UNDRIVEN)
+            self._lib.world_stand_envelope(self._slot, limits, undriven, self._throttle_at,
+                                           self.LOOKAHEAD_S, self._margin_floor)
 
     def _set_sample(self, every_s, settle_s=CONFIG_SETTLE_S):
-        self._every_s, self._settle_s = every_s, settle_s
-        self._lib.world_stand_every(self._slot, int(round(float(every_s) * 1000.0)))
+        with self._lock:
+            self._every_s, self._settle_s = every_s, settle_s
+            self._lib.world_stand_every(self._slot, int(round(float(every_s) * 1000.0)))
         return True
 
     def _wep(self, seconds):
         if not 0.0 <= seconds <= 2.0:
             raise RigError('WEP is 0 .. 2 s, the trip standing')
-        self._lib.world_stand_wep(self._slot, int(round(seconds * self.HASTE * 1000.0)))
-        if seconds > 0.0 and self._derate_to is not None:
-            self._derate_to(1.0)
+        with self._lock:
+            self._lib.world_stand_wep(self._slot, int(round(seconds * self.HASTE * 1000.0)))
+            if seconds > 0.0 and self._derate_to is not None:
+                self._derate_to(1.0)
         return True
 
     def _set_clock(self, haste):
@@ -363,13 +311,15 @@ class SimulatedThermal(ThermalControl):
         """What the board is mounted in, thermal op 15: both networks laid anew on it, the
         identification started over."""
         application(name)
-        self._app = name
-        self._lib.world_stand_application(self._slot, thermal_app.APPLICATIONS.index(name))
+        with self._lock:
+            self._app = name
+            self._lib.world_stand_application(self._slot, thermal_app.APPLICATIONS.index(name))
         return True
 
     def _network(self, what, node, a, b):
-        if not self._lib.world_stand_network(self._slot, what, node, float(a), float(b)):
-            raise RigError('a K/W and a heat capacity are both positive')
+        with self._lock:
+            if not self._lib.world_stand_network(self._slot, what, node, float(a), float(b)):
+                raise RigError('a K/W and a heat capacity are both positive')
         return True
 
     def _set_node(self, node, to_board, capacity):
@@ -396,7 +346,8 @@ class SimulatedThermal(ThermalControl):
 
     def _reset_identification(self):
         """Forget what was identified: scales to one, UNCERTAIN, the margin at the floor."""
-        self._lib.world_stand_identify(self._slot)
+        with self._lock:
+            self._lib.world_stand_identify(self._slot)
         return True
 
     # ---- the stand-in's own: its air, its room, its load ----------------------------------
@@ -407,9 +358,10 @@ class SimulatedThermal(ThermalControl):
         if not 0.0 <= float(m_s) <= thermal_app.AIRSPEED_MAX_M_S:
             raise RigError('an airspeed is 0 .. 100 000 mm/s, held a second - and the observer '
                            'starts with the board')
-        self._lib.world_stand_airspeed(
-            self._slot, float(m_s), int(round(thermal_app.AIRSPEED_HOLD_S * self.HASTE * 1000.0)),
-            float(m_s if truth is None else truth))
+        with self._lock:
+            self._lib.world_stand_airspeed(
+                self._slot, float(m_s), int(round(thermal_app.AIRSPEED_HOLD_S * self.HASTE * 1000.0)),
+                float(m_s if truth is None else truth))
         return True
 
     def situation(self, name=None, switching=None):
@@ -417,15 +369,16 @@ class SimulatedThermal(ThermalControl):
         not the present one, or 'tour' for the rooms in turn (`TOUR`), moved on by the
         identification's own earned margin - and, with `switching`, turn the random switches
         on or off."""
-        if switching is not None:
-            self._switching = bool(switching)
-            self._switch_at = (time.time() + self._random.uniform(*self.SWITCH_EVERY_S)
-                               if self._switching else None)
-        if name is not None:
-            self._tour = name == 'tour'
-            self._earned_s = 0.0
-            self._lay(self._resolve(name))
-        return self.truth()
+        with self._lock:
+            if switching is not None:
+                self._switching = bool(switching)
+                self._switch_at = (time.time() + self._random.uniform(*self.SWITCH_EVERY_S)
+                                   if self._switching else None)
+            if name is not None:
+                self._tour = name == 'tour'
+                self._earned_s = 0.0
+                self._lay(self._resolve(name))
+            return self.truth()
 
     def _resolve(self, name):
         """A situation by name: the tour's next stop for 'tour', one that is not the present
@@ -441,15 +394,16 @@ class SimulatedThermal(ThermalControl):
 
     def _lay(self, name):
         """The situation onto the truth: its air path, capacity and room."""
-        laid = self.SITUATIONS[name]
-        if self._situation is not None:
-            self._switches += 1
-        self._situation = name
-        self._switched_s = self._model_s
-        self._lib.world_stand_room(self._slot, float(laid['ambient']), float(laid['air']),
-                                   float(laid['capacity']))
-        if self._switching:
-            self._switch_at = time.time() + self._random.uniform(*self.SWITCH_EVERY_S)
+        with self._lock:
+            laid = self.SITUATIONS[name]
+            if self._situation is not None:
+                self._switches += 1
+            self._situation = name
+            self._switched_s = self._model_s
+            self._lib.world_stand_room(self._slot, float(laid['ambient']), float(laid['air']),
+                                       float(laid['capacity']))
+            if self._switching:
+                self._switch_at = time.time() + self._random.uniform(*self.SWITCH_EVERY_S)
 
     def _tour_step(self, dt):
         """The tour `dt` model s on (coaxial.model.rooms.step)."""
@@ -462,7 +416,7 @@ class SimulatedThermal(ThermalControl):
 
     def _earned(self):
         """The margin the identification earns alone, before any trip cap."""
-        return _u(self._view(stand.IDENT)[-1])
+        return views.micro_val(self._view(stand.IDENT)[IDENT_EARNED_AT])
 
     def identification_state(self):
         """The identification's state alone, by its name."""
@@ -473,26 +427,22 @@ class SimulatedThermal(ThermalControl):
         scales that make it, how long it has stood, the load the cycle has on it now and what
         it asks this phase - absent on a board, which has no truth to tell."""
         name = self._situation or 'bench'
-        laid = self.SITUATIONS[name]
-        v = self._view(stand.TRUTH)
-        return {'situation': name, 'air': laid['air'], 'capacity': laid['capacity'],
-                'ambient': v[23], 'switches': self._switches,
-                'since_s': self._model_s - self._switched_s, 'switching': self._switching,
-                'tour': self._tour,
-                'load_a': v[24] if self._cycle else None,
-                'asked_a': v[25] if self._cycle else None}
+        return views.decode_truth(self._view(stand.TRUTH), name, self.SITUATIONS[name],
+                                  self._switches, self._model_s - self._switched_s,
+                                  self._switching, self._tour, bool(self._cycle))
 
     def load_cycle(self, amps=CYCLE_AMPS, on_s=CYCLE_ON_S, off_s=CYCLE_OFF_S):
         """A load on and off by the model's own clock: `on_s` at `amps` on all three phases,
         switching, then `off_s` idle, over and over - what a page in simulated mode lays on so
         the map's regions warm and cool and the identification has cooldowns to learn from."""
-        if not amps or float(amps) <= 0.0:
-            self._cycle = None
-            self._lib.world_stand_cycle(self._slot, 0.0, 0.0, 0.0)
-            return {'amps': 0.0, 'on_s': 0.0, 'off_s': 0.0}
-        if not (float(on_s) > 0.0 and float(off_s) > 0.0):
-            raise RigError('a cycle is seconds on and seconds off, both above zero - the '
-                           'default is 360 and 840')
-        self._cycle = (float(amps), float(on_s), float(off_s))
-        self._lib.world_stand_cycle(self._slot, *self._cycle)
-        return {'amps': float(amps), 'on_s': float(on_s), 'off_s': float(off_s)}
+        with self._lock:
+            if not amps or float(amps) <= 0.0:
+                self._cycle = None
+                self._lib.world_stand_cycle(self._slot, 0.0, 0.0, 0.0)
+                return {'amps': 0.0, 'on_s': 0.0, 'off_s': 0.0}
+            if not (float(on_s) > 0.0 and float(off_s) > 0.0):
+                raise RigError('a cycle is seconds on and seconds off, both above zero - the '
+                               'default is 360 and 840')
+            self._cycle = (float(amps), float(on_s), float(off_s))
+            self._lib.world_stand_cycle(self._slot, *self._cycle)
+            return {'amps': float(amps), 'on_s': float(on_s), 'off_s': float(off_s)}

@@ -13,6 +13,9 @@ extern UART_HandleTypeDef huart5;
 
 #define DEV_ERR_FLAGS (USART_ISR_ORE | USART_ISR_FE | USART_ISR_NE | USART_ISR_PE)
 #define DEV_ERR_CLEAR (USART_ICR_ORECF | USART_ICR_FECF | USART_ICR_NECF | USART_ICR_PECF)
+#define DEV_PURGE_CAP 32U
+#define DEV_TX_DIV    20U
+#define DEV_ECHO_SPAN 2U
 
 typedef struct
 {
@@ -181,7 +184,9 @@ static void u_purge(void *ctx)
 
   u->ICR = DEV_ERR_CLEAR;
 
-  while ((u->ISR & USART_ISR_RXNE_RXFNE) != 0U)
+  for (uint32_t spins = 0U;
+       (spins < DEV_PURGE_CAP) && ((u->ISR & USART_ISR_RXNE_RXFNE) != 0U);
+       spins++)
   {
     (void)u->RDR;
   }
@@ -193,21 +198,34 @@ static void u_purge(void *ctx)
 static void u_put(void *ctx, const uint8_t *data, uint16_t len)
 {
   USART_TypeDef *u = uart_of(ctx)->Instance;
+  const uint32_t limit = (SystemCoreClock / DEV_TX_DIV) + 1U;
 
   /* Register level like the receive side, and for a second reason on top of
      that one: HAL_UART_Transmit blocks for the whole frame. */
   for (uint16_t i = 0U; i < len; i++)
   {
+    const uint32_t t0 = DWT->CYCCNT;
+
     while ((u->ISR & USART_ISR_TXE_TXFNF) == 0U)
     {
+      if ((uint32_t)(DWT->CYCCNT - t0) > limit)
+      {
+        return;
+      }
       Board_StoKeepalive();
       Board_DaqPoll();
     }
     u->TDR = data[i];
   }
 
+  const uint32_t tc0 = DWT->CYCCNT;
+
   while ((u->ISR & USART_ISR_TC) == 0U)
   {
+    if ((uint32_t)(DWT->CYCCNT - tc0) > limit)
+    {
+      break;
+    }
     Board_StoKeepalive();
     Board_DaqPoll();
   }
@@ -297,9 +315,9 @@ static uint8_t echo_one(const dev_serial_t *dev, uint8_t byte)
   u_purge(dev->ctx);
   (void)HAL_UART_Transmit(p->uart, &byte, 1U, 10U);
 
-  const uint32_t until = HAL_GetTick() + 2U;
+  const uint32_t start = HAL_GetTick();
 
-  while (HAL_GetTick() <= until)
+  while ((uint32_t)(HAL_GetTick() - start) <= DEV_ECHO_SPAN)
   {
     if (!u_get(dev->ctx, &got, &tick))
     {

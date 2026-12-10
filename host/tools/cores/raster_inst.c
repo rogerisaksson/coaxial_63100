@@ -153,8 +153,16 @@ void rs_csec_body(int n_dots, const int8_t *restrict kind, const double *restric
                   int32_t *restrict tally9, int32_t *restrict out_dots,
                   int32_t *restrict out_owner, int32_t *restrict out_alpha)
 {
+  if (width <= 0 || height <= 0 || slots <= 0 || poles <= 0)
+  {
+    return;
+  }
   const double tooth_in = pars8[0], tooth_out = pars8[1], mag_in = pars8[2], mag_out = pars8[3];
   const double line = pars8[4], rotor = pars8[5], blur = pars8[6], tau = pars8[7];
+  if (!(tau > 0.0))
+  {
+    return;
+  }
   const double slot_step = tau / (double)slots, pole_step = tau / (double)poles;
   const double mag_mid = (mag_in + mag_out) / 2.0;
   const int    dot_w = width * 2, dot_h = height * 4, ncells = width * height;
@@ -216,7 +224,7 @@ void rs_csec_body(int n_dots, const int8_t *restrict kind, const double *restric
           cj = 6;
         }
       }
-      if (cj >= 0)
+      if (cj >= 0 && cj < 9)
       {
         cnt[cj] += 1;
       }
@@ -238,7 +246,7 @@ void rs_csec_body(int n_dots, const int8_t *restrict kind, const double *restric
     const uint8_t tc = (uint8_t)((total > 16) ? 16 : total);
     if (owner == 7)
     {
-      if (total >= 8)
+      if (total >= 8 && (unsigned)x < (unsigned)dot_w && (unsigned)y < (unsigned)dot_h)
       {
         north_grid[y * dot_w + x] = 1u;
       }
@@ -269,7 +277,7 @@ void rs_csec_body(int n_dots, const int8_t *restrict kind, const double *restric
   {
     const int i = north_idx[k];
     const int x = (int)xs[i], y = (int)ys[i];
-    if (x == 0 || x + 1 >= dot_w || y == 0 || y + 1 >= dot_h
+    if (x <= 0 || x + 1 >= dot_w || y <= 0 || y + 1 >= dot_h
         || !north_grid[y * dot_w + x + 1] || !north_grid[y * dot_w + x - 1]
         || !north_grid[(y + 1) * dot_w + x] || !north_grid[(y - 1) * dot_w + x])
     {

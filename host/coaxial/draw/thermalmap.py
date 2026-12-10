@@ -216,41 +216,17 @@ def laminate_at(x_mm, y_mm, nodes, board_c):
     """The laminate under points (numpy arrays): the patches' temperatures
     blended by distance where the observer reports patches, the bulk
     `board_c` where an older firmware reports none."""
-    from coaxial.model.blocks import numpy as np      # behind the OpenBLAS cap
-    weight, total = 0.0, 0.0
-    two_sigma_sq = 2.0 * PATCH_BLEND_MM * PATCH_BLEND_MM
-    for name, (cx, cy) in PATCH_CENTRE.items():
-        value = nodes.get(name)
-        if value is None:
-            continue
-        d2 = (x_mm - cx) ** 2 + (y_mm - cy) ** 2
-        w = np.exp(-d2 / two_sigma_sq)
-        weight = weight + w
-        total = total + w * value
-    return np.where(np.greater(weight, 1e-9), total / np.maximum(weight, 1e-300), board_c)
+    from coaxial.draw import thermalmap_field
+    return thermalmap_field.eval_laminate(x_mm, y_mm, nodes, board_c, PATCH_CENTRE, PATCH_BLEND_MM)
 
 
 def field(x_mm, y_mm, board_c, nodes, layout=None):
     """Temperature at points (numpy arrays): the laminate under each plus
     every source's contribution.
     """
-    from coaxial.model.blocks import numpy as np
-    layout = LAYOUT if layout is None else layout
-    got = laminate_at(x_mm, y_mm, nodes, board_c)
-    for name, spots in layout.items():
-        value = nodes.get(name)
-        if value is None:
-            continue
-        # A source's rise is over the laminate it sits on - its patch where
-        # there is one - not over the bulk.
-        over = value - got
-        # The strongest point in the zone, not the sum of them.
-        near = 0.0
-        for sx, sy, sigma in spots:
-            d2 = (x_mm - sx) ** 2 + (y_mm - sy) ** 2
-            near = np.maximum(near, np.exp(-d2 / (2.0 * sigma * sigma)))
-        got = np.where(abs(over) < 1e-6, got, got + over * near)
-    return got
+    from coaxial.draw import thermalmap_field
+    return thermalmap_field.eval_field(x_mm, y_mm, board_c, nodes, layout, LAYOUT,
+                                       PATCH_CENTRE, PATCH_BLEND_MM)
 
 
 def _grid(nodes, board_c, cells, layout, aspect=CELL_ASPECT):

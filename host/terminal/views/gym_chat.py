@@ -16,13 +16,19 @@ CHAT_GREETING = ('name', 'GYNOID LLM AGENT - press / to prompt, H for autonomous
 def warm(state):
     """The page's model looked up and loaded off the page's thread (`gynoid.warm`), its name in
     `state['model']`; none here, nothing."""
+    state['_chat_closed'] = False
     threading.Thread(target=_warmed, args=(state,), daemon=True).start()
 
 
 def _warmed(state):
     from coaxial_ollama import gynoid
     from coaxial_ollama.client import OllamaError
-    name = state['model'] = state.get('model') or gynoid.model()
+    if state.get('_chat_closed'):
+        return
+    name = state.get('model') or gynoid.model()
+    if state.get('_chat_closed'):
+        return
+    state['model'] = name
     if name:
         try:
             gynoid.warm(name)
@@ -34,6 +40,9 @@ def release(state):
     """The page's model's memory handed back as the page closes (`gynoid.release`); none asked, nothing."""
     from coaxial_ollama import gynoid
     from coaxial_ollama.client import OllamaError
+    state['_chat_closed'] = True
+    state['_ask_gen'] = state.get('_ask_gen', 0) + 1
+    state.pop('plan_ready', None)
     if state.get('model'):
         try:
             gynoid.release(state['model'])
@@ -44,6 +53,7 @@ def release(state):
 def open_prompt(state):
     """The LLM prompt bar for the robot opened, held motion keys released, the page's
     model warmed while the prompt is typed."""
+    state['_chat_closed'] = False
     if state.get('model'):
         warm(state)
     state['llm_prompt'] = {'open': True, 'text': ''}
@@ -65,28 +75,34 @@ def submit_prompt(state, text=None):
     state['llm_prompt'] = {'open': False, 'text': ''}
     if not q:
         return None
+    state['_chat_closed'] = False
     state['llm_prompt_last'] = q
+    gen = state['_ask_gen'] = state.get('_ask_gen', 0) + 1
     rows: list = list(state.get('chat_rows') or ())
     rows.append(('value', '> ' + q))
-    name = state['model'] = gynoid.model()
+    name = state['model'] = state.get('model') if 'model' in state else gynoid.model()
     if name:
         state['chat_rows'] = (rows + [('label', '  thinking (%s) ...' % name)])[-24:]
-        state['asking'] = threading.Thread(target=_asked, args=(state, q, name), daemon=True)
+        state['asking'] = threading.Thread(target=_asked, args=(state, q, name, gen), daemon=True)
         state['asking'].start()
         return None
     state['chat_rows'] = rows[-24:]
     return _dispatch(state, tour.compile_prompt(q, state.get('now')))
 
 
-def _asked(state, q, name):
+def _asked(state, q, name, gen=None):
     """The model's plan of `q` into `state['plan_ready']`; the model failing, the keyword rules'."""
     from coaxial_ollama import gynoid
     from coaxial_ollama.client import OllamaError
+    if state.get('_chat_closed') or (gen is not None and state.get('_ask_gen') != gen):
+        return
     now = state.get('now') or {}
     try:
         plan = gynoid.plan(q, now.get('doing', 'rest'), name)
     except (OllamaError, OSError, ValueError, RuntimeError):
         plan = tour.compile_prompt(q, now)
+    if state.get('_chat_closed') or (gen is not None and state.get('_ask_gen') != gen):
+        return
     state['plan_ready'] = plan
 
 

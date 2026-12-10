@@ -168,8 +168,8 @@ void rs_splat(int n, const double *restrict pos, const uint32_t *restrict materi
     const double  sw = scale * wk;
     const double  sx_raw = cx + sw * qx;
     const double  sy_raw = cy - sw * aspect * qy;
-    const double  sx_clp = (sx_raw < -2.0) ? -2.0 : ((sx_raw > w_max) ? w_max : sx_raw);
-    const double  sy_clp = (sy_raw < -2.0) ? -2.0 : ((sy_raw > h_max) ? h_max : sy_raw);
+    const double  sx_clp = !(sx_raw >= -2.0) ? -2.0 : ((sx_raw > w_max) ? w_max : sx_raw);
+    const double  sy_clp = !(sy_raw >= -2.0) ? -2.0 : ((sy_raw > h_max) ? h_max : sy_raw);
     const int32_t ix = (int32_t)rint(sx_clp);
     const int32_t iy = (int32_t)rint(sy_clp);
     if (ix < -1 || ix >= width || iy < -1 || iy >= height)
@@ -234,7 +234,9 @@ static void rs_project_solid(int nverts, const double *restrict pos, const doubl
     const double tx = (m0 * x + m1 * y) + m2 * z;
     const double ty = (m3 * x + m4 * y) + m5 * z;
     const double tz = (m6 * x + m7 * y) + m8 * z;
-    const double w = 1.0 / (distance - tz);
+    const double dz = distance - tz;
+    const double safe_dz = (fabs(dz) > 1e-9) ? dz : ((dz >= 0.0) ? 1e-9 : -1e-9);
+    const double w = 1.0 / safe_dz;
     sx[i] = cx + (scale * w) * tx;
     sy[i] = cy - ((scale * aspect) * w) * ty;
     ooz[i] = w;
@@ -399,6 +401,10 @@ void rs_braille_prop(const uint8_t *restrict dots, const double *restrict prop_r
                      int mode, const uint8_t *restrict cells, const uint8_t *restrict hits,
                      double *restrict ink, int width, int height)
 {
+  if (width <= 0 || height <= 0)
+  {
+    return;
+  }
   const size_t fine_w = (size_t)width * 2u;
   const size_t stride3 = is_3d ? 3u : 0u;
   for (int cy = 0; cy < height; cy++)

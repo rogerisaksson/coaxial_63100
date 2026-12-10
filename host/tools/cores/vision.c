@@ -230,8 +230,12 @@ static void vs_horiz_task(void *raw, int32_t tid, int32_t nt)
   const vs_sgm_ctx_t *c = (const vs_sgm_ctx_t *)raw;
   const int32_t       ya = (tid * c->height) / nt;
   const int32_t       yb = ((tid + 1) * c->height) / nt;
-  float               pad_a[VS_MAX_D_STRIDE + 2], pad_b[VS_MAX_D_STRIDE + 2];
+  float               pad_a[VS_MAX_D_STRIDE + 2] = {0.0f}, pad_b[VS_MAX_D_STRIDE + 2] = {0.0f};
 
+  if (c->d_count <= 0 || c->d_stride < c->d_count || c->d_stride > VS_MAX_D_STRIDE)
+  {
+    return;
+  }
   for (int32_t y = ya; y < yb; y++)
   {
     float       *prev = pad_a, *cur = pad_b;
@@ -269,9 +273,9 @@ static void vs_chain_task(void *raw, int32_t tid, int32_t nt)
   const int32_t       cb = ((tid + 1) * n_chains) / nt;
   const size_t        pad_w = (size_t)(c->d_stride + 2);
   float              *chains = &c->wave_buf[(size_t)ca * pad_w];
-  float               next_pad[VS_MAX_D_STRIDE + 2];
+  float               next_pad[VS_MAX_D_STRIDE + 2] = {0.0f};
 
-  if (ca >= cb)
+  if (ca >= cb || c->d_count <= 0 || c->d_stride < c->d_count || c->d_stride > VS_MAX_D_STRIDE)
   {
     return;
   }
@@ -326,6 +330,8 @@ static void vs_select_window_task(void *raw, int32_t tid, int32_t nt)
   const int32_t       ya = (tid * c->height) / nt;
   const int32_t       yb = ((tid + 1) * c->height) / nt;
   const float         inf = INFINITY;
+  int32_t             min_b = c->d_count;
+  int32_t             max_b = -1;
   if (ya >= yb)
   {
     return;
@@ -352,6 +358,14 @@ static void vs_select_window_task(void *raw, int32_t tid, int32_t nt)
           least = v;
           b = d;
         }
+      }
+      if (b < min_b)
+      {
+        min_b = b;
+      }
+      if (b > max_b)
+      {
+        max_b = b;
       }
       c->best_out[i] = (int64_t)b;
       c->tbest_out[i] = trow[b];
@@ -400,7 +414,9 @@ static void vs_select_window_task(void *raw, int32_t tid, int32_t nt)
   int64_t      *vsum_buf = &c->vsum_all[(size_t)tid * (size_t)c->width];
   const int32_t init_lo = vs_clamp_i32(ya - c->rad, 0, c->height - 1);
   const int32_t init_hi = vs_clamp_i32(ya + c->rad, 0, c->height - 1);
-  for (int32_t d = 0; d < c->d_count; d++)
+  const int32_t d_first = (min_b > 1) ? (min_b - 1) : 0;
+  const int32_t d_last = (max_b + 1 < c->d_count) ? (max_b + 1) : (c->d_count - 1);
+  for (int32_t d = d_first; d <= d_last; d++)
   {
     const int32_t wd = c->width - d;
     if (wd <= 0)
@@ -433,6 +449,10 @@ static void vs_select_window_task(void *raw, int32_t tid, int32_t nt)
       {
         const size_t  idx = rbase + (size_t)(u + d);
         const int64_t b = c->best_out[idx];
+        if ((uint64_t)((int64_t)d - b + 1) > 2ULL)
+        {
+          continue;
+        }
         const int64_t b_lo = (b > 0) ? (b - 1) : 0;
         const int64_t b_hi = (b + 1 < (int64_t)c->d_count) ? (b + 1) : (int64_t)(c->d_count - 1);
         const float   val = (float)vsum_buf[u];
@@ -482,7 +502,8 @@ int32_t vs_stereo_core(const int64_t *restrict gl, const int64_t *restrict gr, i
   static const int32_t paths[8][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {-1, -1}, {1, -1}, {-1, 1}};
   const size_t         npix = (size_t)height * (size_t)width;
 
-  if (d_stride > VS_MAX_D_STRIDE || d_count <= 0 || d_count > d_stride || height <= 0 || width <= 0)
+  if (d_stride > VS_MAX_D_STRIDE || d_count <= 0 || d_count > d_stride || height <= 0 || width <= 0 ||
+      rx < 0 || ry < 0 || rad < 0)
   {
     return -1;
   }
@@ -544,6 +565,11 @@ void vs_voxel_add(const double *restrict xyz, const float *restrict rgb, int32_t
   const size_t nvox = (size_t)nx * (size_t)ny * (size_t)nz;
   const double ex = eye[0], ey = eye[1], ez = eye[2];
   const double step_m = step_vox * voxel;
+  const double fnx = (double)nx, fny = (double)ny, fnz = (double)nz;
+  if (!(step_m > 0.0) || !isfinite(ex + ey + ez + ox + floor_m + oz))
+  {
+    return;
+  }
 
   for (size_t f = 0U; f < nvox; f++)
   {
@@ -556,28 +582,28 @@ void vs_voxel_add(const double *restrict xyz, const float *restrict rgb, int32_t
     const double pz = xyz[(size_t)p * 3U + 2U];
     const double dx = px - ex, dy = py - ey, dz = pz - ez;
     const double away = sqrt((dx * dx + dy * dy) + dz * dz);
-    if (!((py > floor_m) && (py < ceil_m) && (away > near_m) && (away < far_m)))
+    if (!isfinite(away) || !((py > floor_m) && (py < ceil_m) && (away > near_m) && (away < far_m)))
     {
       continue;
     }
     const double last = away - voxel;
     const double reach = (away > 1e-6) ? away : 1e-6;
     int64_t      prev_f = -1;
-    for (int32_t s = 0;; s++)
+    for (int64_t s = 0; s < 1000000LL; s++)
     {
       const double t = (double)s * step_m;
       if (!(t < last))
       {
         break;
       }
-      const double  sc = t / reach;
-      const double  ax = ex + dx * sc, ay = ey + dy * sc, az = ez + dz * sc;
-      const int64_t ii = (int64_t)floor((ax - ox) / voxel);
-      const int64_t jj = (int64_t)floor((ay - floor_m) / voxel);
-      const int64_t kk = (int64_t)floor((az - oz) / voxel);
-      if (ii >= 0 && ii < (int64_t)nx && jj >= 0 && jj < (int64_t)ny && kk >= 0 && kk < (int64_t)nz)
+      const double sc = t / reach;
+      const double ax = ex + dx * sc, ay = ey + dy * sc, az = ez + dz * sc;
+      const double fx = (ax - ox) / voxel;
+      const double fy = (ay - floor_m) / voxel;
+      const double fz = (az - oz) / voxel;
+      if (fx >= 0.0 && fx < fnx && fy >= 0.0 && fy < fny && fz >= 0.0 && fz < fnz)
       {
-        const size_t f = ((size_t)ii * (size_t)ny + (size_t)jj) * (size_t)nz + (size_t)kk;
+        const size_t f = ((size_t)fx * (size_t)ny + (size_t)fy) * (size_t)nz + (size_t)fz;
         if (occ_buf[f] != 0U)
         {
           break;
@@ -602,19 +628,19 @@ void vs_voxel_add(const double *restrict xyz, const float *restrict rgb, int32_t
     const double pz = xyz[(size_t)p * 3U + 2U];
     const double dx = px - ex, dy = py - ey, dz = pz - ez;
     const double away = sqrt((dx * dx + dy * dy) + dz * dz);
-    const bool   ok = (py > floor_m) && (py < ceil_m) && (away > near_m) && (away < far_m);
+    const bool   ok = isfinite(away) && (py > floor_m) && (py < ceil_m) && (away > near_m) && (away < far_m);
     if (!ok)
     {
       out_flat[p] = -1;
       continue;
     }
-    const int64_t ii = (int64_t)floor((px - ox) / voxel);
-    const int64_t jj = (int64_t)floor((py - floor_m) / voxel);
-    const int64_t kk = (int64_t)floor((pz - oz) / voxel);
-    const bool    inside = (ii >= 0 && ii < (int64_t)nx && jj >= 0 && jj < (int64_t)ny && kk >= 0 && kk < (int64_t)nz);
+    const double fx = (px - ox) / voxel;
+    const double fy = (py - floor_m) / voxel;
+    const double fz = (pz - oz) / voxel;
+    const bool   inside = (fx >= 0.0 && fx < fnx && fy >= 0.0 && fy < fny && fz >= 0.0 && fz < fnz);
     if (inside)
     {
-      const size_t f = ((size_t)ii * (size_t)ny + (size_t)jj) * (size_t)nz + (size_t)kk;
+      const size_t f = ((size_t)fx * (size_t)ny + (size_t)fy) * (size_t)nz + (size_t)fz;
       out_flat[p] = (int64_t)f;
       hits[f] += 1;
       counts_buf[f] += 1;

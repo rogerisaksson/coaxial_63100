@@ -201,8 +201,10 @@ class Crew:
             for conn, band in zip(conns, bands):
                 conn.send((which, m, cam, beam, sun_min, band, shading))
                 sent += 1
-        finally:
-            self.pending = sent
+        except BaseException:
+            self.close()
+            raise
+        self.pending = sent
 
     def collect(self):
         """The frame `submit` sent, waited for and concatenated in band
@@ -221,10 +223,13 @@ class Crew:
             proc = procs[idx] if idx < len(procs) else None
             while not conn.poll(0.5):
                 if proc is not None and not proc.is_alive():
-                    raise RigError('crew worker %d exited (%s)' % (idx, proc.exitcode))
+                    exitcode = proc.exitcode
+                    self.close()
+                    raise RigError('crew worker %d exited (%s)' % (idx, exitcode))
             try:
                 strips.append(conn.recv())
             except (EOFError, OSError) as exc:
+                self.close()
                 raise RigError('crew worker %d closed its pipe' % idx) from exc
         whole = [[] if isinstance(field, list) else bytearray()
                  for field in strips[0]]

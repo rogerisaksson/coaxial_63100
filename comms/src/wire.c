@@ -19,7 +19,12 @@ void wr_bytes(wr_t *w, const void *src, uint16_t n)
     return;
   }
 
-  if ((uint32_t)w->len + (uint32_t)n > (uint32_t)w->cap)
+  if (n == 0U)
+  {
+    return;
+  }
+
+  if ((src == NULL) || ((uint32_t)w->len + (uint32_t)n > (uint32_t)w->cap))
   {
     w->bad = true;
     return;

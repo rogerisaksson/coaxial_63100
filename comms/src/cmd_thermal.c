@@ -1,5 +1,6 @@
 /** cmd_thermal.c - The thermal observer behind 0x6E, device 8. */
 #include "board.h"
+#include "board_limits.h"
 #include "cmd.h"
 #include "wire.h"
 #include "board_units.h"
@@ -121,10 +122,11 @@ static cmd_status_t h_thermal_set_sample(rd_t *in, wr_t *out)
   {
     return CMD_ERR_LENGTH;
   }
-  if ((every_ms != 0U) && (settle_ms >= every_ms))
+  if ((every_ms != 0U)
+      && ((settle_ms >= every_ms) || (settle_ms >= BOARD_POWER_LEASE_MS)))
   {
-    wr_took(out, "the settle has to fit inside the period, or the rail is "
-                  "never given back; 300 ms in 5000 is the default");
+    wr_took(out, "the settle has to fit inside the period and the rail lease, "
+                  "or the rail is never given back; 300 ms in 5000 is the default");
     return CMD_OK;
   }
   if (!Board_ThermalSetSample(every_ms, settle_ms))

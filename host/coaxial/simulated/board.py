@@ -37,27 +37,32 @@ class SimulatedBoard:
     baud = DEFAULT_BAUD
     PROTO_COMMANDS = 21
 
-    def __init__(self, unit=1, bus=DEFAULT_BUS):
-        self.unit = int(unit)
-        self.bus = bus
+    @classmethod
+    def _make_version_info(cls, unit, bus=DEFAULT_BUS):
+        u = int(unit)
         name, kind, where = bus_nodes(bus).get(
-            self.unit,
+            u,
             ('coaxial_63100', 'bldc_inverter',
-             'unassigned unit %d on %s' % (self.unit, bus)))
-        self.version_info = {
+             'unassigned unit %d on %s' % (u, bus)))
+        return {
             # The MINOR this stand-in implements - sensor
             # fields in records (7) and the counted duty (8) - so a host gating
             # a feature on the version exercises the same gate here that it
             # will at the bench.
             'proto_major': 2, 'proto_minor': 24, 'firmware': 'simulated',
             'device': name, 'mcu': 'STM32H753 (simulated)',
-            'build': 'simulated', 'commands': self.PROTO_COMMANDS, 'type': kind,
+            'build': 'simulated', 'commands': cls.PROTO_COMMANDS, 'type': kind,
             # Says what it is and that it is invented, in the same line, so a
             # list of five devices cannot be read as five real ones.
             'description': 'SIMULATED three-phase BLDC inverter at the %s'
                            % where,
             'where': where,
         }
+
+    def __init__(self, unit=1, bus=DEFAULT_BUS):
+        self.unit = int(unit)
+        self.bus = bus
+        self.version_info = self._make_version_info(self.unit, bus)
         # The broadcast node wires nothing: every subsystem name refuses,
         # through __getattr__ - see BROADCAST_REFUSAL.
         if self.unit != BROADCAST:
@@ -285,7 +290,7 @@ class SimulatedSession:
         """[(unit, version)] for the nodes in `units` on one bus."""
         label = bus or self.bus
         nodes = bus_nodes(label)
-        return [(unit, SimulatedBoard(unit, label).version_info)
+        return [(unit, SimulatedBoard._make_version_info(unit, label))
                 for unit in units if unit in nodes]
 
     def use(self, unit, bus=None):

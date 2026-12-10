@@ -57,7 +57,7 @@ def discover(preferred=None, baud=115200, unit=1, only=None):
 def probe(candidate, baud=115200, unit=1):
     """True if this board answers on `candidate`."""
     try:
-        boards = board.connect([(unit, baud, candidate)])
+        boards = board.connect([(unit, baud, candidate)], spawn_broker=False)
     except LINK_FAULTS:
         return False
     with suppress(Exception):

@@ -16,6 +16,7 @@ void board_pwm_leave_direct(void)
 /* TIM1_UP_IRQn stays enabled in the NVIC from Board_PwmInit. */
 void board_pwm_update_irq(bool wanted)
 {
+  const uint32_t masked = Board_IrqHold();
   if (wanted)
   {
     TIM1->DIER |= TIM_DIER_UIE;
@@ -24,16 +25,19 @@ void board_pwm_update_irq(bool wanted)
   {
     TIM1->DIER &= ~TIM_DIER_UIE;
   }
+  Board_IrqRelease(masked);
 }
 
 /* The outputs on the compares again, the bridge switching. */
 static void follow_compares(void)
 {
+  const uint32_t masked = Board_IrqHold();
   if (board_pwm_s.open)
   {
     TIM1->CCER |= CCER_OUTPUTS;
     board_pwm_s.open = false;
   }
+  Board_IrqRelease(masked);
 }
 
 bool Board_PwmReady(void)
@@ -77,6 +81,7 @@ void Board_PwmSessionDrop(void)
 void Board_PwmDisable(void)
 {
   /* The one operation that must work whatever else is true. */
+  const uint32_t masked = Board_IrqHold();
   board_pwm_s.armed = false;
   board_pwm_s.dither = false;
   board_pwm_s.alternate = false;
@@ -98,6 +103,7 @@ void Board_PwmDisable(void)
   {
     board_pwm_s.duty[phase] = 0U;
   }
+  Board_IrqRelease(masked);
 }
 
 bool Board_PwmSetBreakBypass(bool on)
@@ -109,15 +115,17 @@ bool Board_PwmSetBreakBypass(bool on)
     return false;
   }
 
+  const uint32_t masked = Board_IrqHold();
   if (on)
   {
     TIM1->BDTR &= ~TIM_BDTR_BKE;
-    TIM1->SR &= ~TIM_SR_BIF;
+    TIM1->SR = ~TIM_SR_BIF;
   }
   else
   {
     TIM1->BDTR |= TIM_BDTR_BKE;
   }
+  Board_IrqRelease(masked);
   return true;
 }
 
@@ -151,6 +159,7 @@ bool Board_PwmEnable(void)
   }
 
   /* Arm at zero, always. */
+  const uint32_t masked = Board_IrqHold();
   TIM1->CCR1 = 0U;
   TIM1->CCR2 = 0U;
   TIM1->CCR3 = 0U;
@@ -163,6 +172,7 @@ bool Board_PwmEnable(void)
   follow_compares();
   TIM1->BDTR |= TIM_BDTR_MOE;
   board_pwm_s.armed = true;
+  Board_IrqRelease(masked);
   return true;
 }
 
@@ -277,7 +287,7 @@ void Board_PwmDutyRequested(uint32_t *ticks_q16)
   }
 }
 
-const char *Board_PwmSetAll(const uint16_t *ticks)
+static const char *pwm_set_all_counted(const uint16_t *ticks, uint32_t periods)
 {
   if (ticks == NULL)
   {
@@ -303,14 +313,15 @@ const char *Board_PwmSetAll(const uint16_t *ticks)
 
   /* Whole ticks, so the dither has nothing to carry and stops moving the
      register out from under this. */
+  const uint32_t masked = Board_IrqHold();
   board_pwm_s.dither = false;
   board_pwm_s.alternate = false;
-  board_pwm_s.countdown = 0U;
-  board_pwm_update_irq(board_pwm_s.skew != 0U);
+  board_pwm_s.countdown = periods;
   for (uint8_t phase = 0U; phase < BOARD_PWM_PHASES; phase++)
   {
     board_pwm_s.want_q16[phase] = (uint32_t)ticks[phase] << 16;
     board_pwm_s.residue[phase] = 0U;
+    board_pwm_s.duty[phase] = ticks[phase];
   }
 
   /* One update event applies all three, so the gate drivers never run a
@@ -318,31 +329,26 @@ const char *Board_PwmSetAll(const uint16_t *ticks)
   TIM1->CCR1 = ticks[0];
   TIM1->CCR2 = ticks[1];
   TIM1->CCR3 = ticks[2];
-
-  for (uint8_t phase = 0U; phase < BOARD_PWM_PHASES; phase++)
+  if (periods != 0U)
   {
-    board_pwm_s.duty[phase] = ticks[phase];
+    TIM1->SR = ~TIM_SR_UIF;
   }
+  board_pwm_update_irq((periods != 0U) || (board_pwm_s.skew != 0U));
   follow_compares();
+  Board_IrqRelease(masked);
   return NULL;
+}
+
+const char *Board_PwmSetAll(const uint16_t *ticks)
+{
+  return pwm_set_all_counted(ticks, 0U);
 }
 
 const char *Board_PwmSetAllCounted(const uint16_t *ticks, uint32_t periods)
 {
   /* The same triple, held for exactly `periods` PWM periods and then zeroed
      by the update interrupt. */
-  const char *why = Board_PwmSetAll(ticks);
-
-  if (why != NULL)
-  {
-    return why;
-  }
-  if (periods != 0U)
-  {
-    board_pwm_s.countdown = periods;
-    board_pwm_update_irq(true);
-  }
-  return NULL;
+  return pwm_set_all_counted(ticks, periods);
 }
 
 uint32_t Board_PwmPeriodsLeft(void)
@@ -529,7 +535,7 @@ static void land_next_triple(void)
   {
     return;
   }
-  __disable_irq();
+  const uint32_t masked = Board_IrqHold();
   TIM1->CCR1 = board_pwm_s.next[0];
   TIM1->CCR2 = board_pwm_s.next[1];
   TIM1->CCR3 = board_pwm_s.next[2];
@@ -538,7 +544,7 @@ static void land_next_triple(void)
   board_pwm_s.duty[2] = board_pwm_s.next[2];
   board_pwm_s.next_pending = false;
   board_pwm_s.landed = true;
-  __enable_irq();
+  Board_IrqRelease(masked);
 }
 
 /* Just past an underflow - DIR reads up - RCR 1 loads at the overflow, and
@@ -608,7 +614,9 @@ void TIM1_UP_IRQHandler(void)
     const bool more = (board_pwm_s.half != 0U) == board_pwm_s.skew_up;
     const uint32_t dtg = more ? (uint32_t)(board_pwm_s.deadtime + board_pwm_s.skew)
                               : (uint32_t)(board_pwm_s.deadtime - board_pwm_s.skew);
+    const uint32_t masked = Board_IrqHold();
 
     TIM1->BDTR = (TIM1->BDTR & ~TIM_BDTR_DTG) | dtg;
+    Board_IrqRelease(masked);
   }
 }

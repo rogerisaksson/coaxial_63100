@@ -388,9 +388,16 @@ static bool program_chunk(uint16_t index, const uint8_t *data, uint16_t len)
   const uint32_t at = (uint32_t)index * BOOT_CHUNK_BYTES;
   uint8_t word[BOOT_WORD_BYTES];
 
-  for (uint32_t offset = 0U; offset < len; offset += BOOT_WORD_BYTES)
+  if (at >= s.size)
   {
-    const uint32_t have = ((len - offset) < BOOT_WORD_BYTES) ? (len - offset) : BOOT_WORD_BYTES;
+    return false;
+  }
+  const uint32_t rem = s.size - at;
+  const uint32_t take = ((uint32_t)len > rem) ? rem : (uint32_t)len;
+
+  for (uint32_t offset = 0U; offset < take; offset += BOOT_WORD_BYTES)
+  {
+    const uint32_t have = ((take - offset) < BOOT_WORD_BYTES) ? (take - offset) : BOOT_WORD_BYTES;
 
     memset(word, 0xFF, sizeof(word));
     memcpy(word, data + offset, have);

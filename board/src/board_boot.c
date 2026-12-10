@@ -38,8 +38,12 @@ static struct
 
 void Board_Early(void)
 {
-  SCB->VTOR = (uint32_t)g_pfnVectors;
-  for (uint32_t i = 0U; &_sitcm[i] < _eitcm; i++)
+  const uintptr_t start = (uintptr_t)_sitcm;
+  const uintptr_t end = (uintptr_t)_eitcm;
+  const uint32_t  words = (end > start) ? (uint32_t)((end - start) / sizeof(uint32_t)) : 0U;
+
+  SCB->VTOR = (uint32_t)(uintptr_t)g_pfnVectors;
+  for (uint32_t i = 0U; i < words; i++)
   {
     _sitcm[i] = _siitcm[i];
   }

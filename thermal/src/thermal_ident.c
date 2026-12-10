@@ -92,7 +92,7 @@ static void clamp_scales(thermal_ident_t *id)
 {
   for (int k = 0; k < THERMAL_IDENT_RECORD; k++)
   {
-    if (id->scale[k] < THERMAL_IDENT_SCALE_MIN)
+    if (!(id->scale[k] >= THERMAL_IDENT_SCALE_MIN))
     {
       id->scale[k] = THERMAL_IDENT_SCALE_MIN;
     }
@@ -104,7 +104,7 @@ static void clamp_scales(thermal_ident_t *id)
   /* The room is degrees, not a scale, and its own range. */
   float *room = &id->scale[THERMAL_IDENT_AMBIENT];
 
-  if (*room < THERMAL_IDENT_AMBIENT_MIN_C)
+  if (!(*room >= THERMAL_IDENT_AMBIENT_MIN_C))
   {
     *room = THERMAL_IDENT_AMBIENT_MIN_C;
   }

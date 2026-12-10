@@ -14,7 +14,16 @@ from machine.process import engrams
 from machine.process.engram_catalog import Engram
 
 _CORE_CACHE: dict[str, Any] = {}
+CORE_CACHE_MAX = 256
 PROBE_SURED_HELD, PROBE_SURED_GIVE = 0.8, 0.2
+
+
+def _cache_core(name: str, record: dict[str, Any]):
+    if name in _CORE_CACHE:
+        _CORE_CACHE.pop(name, None)
+    elif len(_CORE_CACHE) >= CORE_CACHE_MAX:
+        _CORE_CACHE.pop(next(iter(_CORE_CACHE)), None)
+    _CORE_CACHE[name] = record
 
 
 def _safe_ident(name: str) -> str:
@@ -203,7 +212,7 @@ def _compile_c_core(row: dict[str, Any]) -> dict[str, Any]:
     core = CompiledCCore(name, row.get('hook'), lib_path, entry, arg_specs, returns, warnings, row)
     record = {'type': 'core', 'kind': 'c', 'name': name, 'hook': row.get('hook'),
               'callable': core, 'lib_path': lib_path, 'warnings': warnings, 'compiled_c': True, 'spec': dict(row)}
-    _CORE_CACHE[name] = record
+    _cache_core(name, record)
     return record
 
 
@@ -334,7 +343,7 @@ def _compile_python_core(row: dict[str, Any], g=None) -> dict[str, Any]:
         probe = _hook_probe_args(g, hook)
     if g is not None or 'inputs' in row:
         _bind_python_core(record, g=g, probe_args=probe)
-    _CORE_CACHE[name] = record
+    _cache_core(name, record)
     return record
 
 

@@ -11,6 +11,8 @@
 #define TONE_TINY        1e-6f
 #define DUTY_FULL        255U      /* a pin high for the whole window */
 #define IMU_SENSORS      0x0FU     /* the four sensor bits the IMU serves */
+#define DAQ_SUM_MIN_F    (-2147483648.0f)
+#define DAQ_SUM_MAX_F    2147483520.0f
 
 /* ---- the guard ---------------------------------------------------------- */
 
@@ -124,10 +126,17 @@ uint16_t daq_take(daq_t *d, uint8_t *out, uint16_t max_records)
   {
     return 0U;
   }
-  while ((taken < max_records) && (daq_available(d) > 0U))
+  while (taken < max_records)
   {
+    const uint32_t masked = held(d);
+    if (daq_available(d) == 0U)
+    {
+      released(d, masked);
+      break;
+    }
     get(d, d->tail, out + ((uint32_t)taken * d->stride), d->stride);
     d->tail = (d->tail + d->stride) % d->bytes;
+    released(d, masked);
     taken++;
   }
   return taken;
@@ -328,7 +337,18 @@ static bool filtered(daq_t *d, uint8_t field, int32_t sum, uint16_t count,
   {
     return false;
   }
-  *out = (int32_t)nearbyintf(y * (float)count);
+  const float scaled = y * (float)count;
+
+  if (!isfinite(scaled))
+  {
+    *out = 0;
+    return true;
+  }
+  const float clamped = (scaled < DAQ_SUM_MIN_F)
+                        ? DAQ_SUM_MIN_F
+                        : ((scaled > DAQ_SUM_MAX_F) ? DAQ_SUM_MAX_F : scaled);
+
+  *out = (int32_t)nearbyintf(clamped);
   return true;
 }
 
@@ -626,6 +646,10 @@ const char *daq_set_rung(daq_t *d, uint8_t rung, uint16_t boxcar,
   {
     return "a rung needs a boxcar and a decimation of at least 1 each";
   }
+  if (boxcar > DAQ_MAX_ADDITIONS)
+  {
+    return "boxcar is at most 32767 additions per window";
+  }
 
   filter_pass_through(&d->rungs[rung]);
   d->rungs[rung].decimate = decimate;
@@ -685,7 +709,7 @@ const char *daq_set_tone(daq_t *d, uint32_t hz, uint32_t rate_hz,
   {
     return "a ramp counts up to `amplitude`, so it needs at least 2";
   }
-  if ((kind == DAQ_TONE_SINE) && ((hz * 2U) > rate_hz))
+  if ((kind == DAQ_TONE_SINE) && (hz > (rate_hz / 2U)))
   {
     return "a tone at or past half its own sample rate is an alias of "
            "something else - ask for a higher rate or a lower tone";

@@ -16,6 +16,7 @@ from tools.dev.focus import chosen
 from depends_audit_kit import (test_core_audit_leaks_deadlocks_and_regressor,
                                test_round2_audit_c11_bounds_comm_and_cleanup,
                                test_round3_audit_c11_ipc_caches_and_nan)
+from depends_round4_kit import test_round4_audit_leaks_bounds_and_failsafes
 from gynoid_kit import Report
 
 #: The distribution depends-fake 1.4 as an installer leaves it: an extra that asks itself, one that asks an absent.
@@ -252,7 +253,7 @@ ROSTER = (test_a_requirement_is_asked_by_the_name_it_writes, test_the_lock_pins_
           test_the_tree_writes_what_it_asks, test_a_commit_removes_recordings_older_than_two_days,
           test_leak_audit_probes_and_markers, test_hang_audit_static_lockdep_and_watchdog,
           test_core_audit_leaks_deadlocks_and_regressor, test_round2_audit_c11_bounds_comm_and_cleanup,
-          test_round3_audit_c11_ipc_caches_and_nan)
+          test_round3_audit_c11_ipc_caches_and_nan, test_round4_audit_leaks_bounds_and_failsafes)
 
 
 def main(argv=None):

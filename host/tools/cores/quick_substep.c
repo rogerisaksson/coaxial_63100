@@ -74,7 +74,8 @@ PyObject *quick_twist_step(PyObject *self, PyObject *const *args, Py_ssize_t n)
   {
     idx[i] = PyLong_AsSsize_t(PyTuple_GET_ITEM(args[4], i));
     const npy_intp need = (i == 3 || i == 4) ? 3 : 1;
-    idx_bad |= (idx[i] < 0 || idx[i] + need > (i == 11 ? nfr : nw));
+    const npy_intp cap = (i == 11) ? nfr : nw;
+    idx_bad |= (idx[i] < 0 || cap < need || idx[i] > cap - need);
   }
   PyObject *est = PyDict_GetItemWithError(g, quick_lk[LK_EST]);
   PyObject *vel_o = (est != NULL && PyDict_Check(est)) ? PyDict_GetItemWithError(est, quick_lk[LK_VEL]) : NULL;
@@ -133,7 +134,7 @@ PyObject *quick_twist_step(PyObject *self, PyObject *const *args, Py_ssize_t n)
   Py_XDECREF(nc);
   if (bad)
     return NULL;
-  Py_RETURN_TRUE;
+  return Py_NewRef(Py_True);
 }
 
 /* ---- quick_touch_step: touch.step + wbh_touch_step in C ----------------------------- */
@@ -207,13 +208,18 @@ PyObject *quick_waits_backs(PyObject *self, PyObject *const *args, Py_ssize_t n)
   const double     dt = PyFloat_AsDouble(args[11]);
   PyObject        *tab_o = PyDict_GetItemWithError(g, quick_lk[LK_TAB]);
   double          *tab = quick_wf64(tab_o, 0);
-  if (PyErr_Occurred() || fn == NULL || tab == NULL || PyArray_NDIM((PyArrayObject *)tab_o) != 2)
+  if (PyErr_Occurred() || fn == NULL || k == NULL || wp == NULL
+      || a0 == NULL || a1 == NULL || a2 == NULL || a3 == NULL || a4 == NULL
+      || tab == NULL || PyArray_NDIM((PyArrayObject *)tab_o) != 2)
   {
     PyErr_Clear();
     return Py_NewRef(args[12]);
   }
   const npy_intp nrows = PyArray_DIM((PyArrayObject *)tab_o, 0);
-  if (nrows > max_rows)
+  const npy_intp ncols = PyArray_DIM((PyArrayObject *)tab_o, 1);
+  const int      want_cols = *(const int *)wp;
+  if (nrows < 0 || nrows > max_rows || nrows > INT_MAX || want_cols <= 0 || ncols != want_cols
+      || (nrows == 0 && empty_t == NULL))
     return Py_NewRef(args[12]);
   int    ok = 1;
   double t = dict_f64(g, quick_lk[LK_T], 0.0, &ok);

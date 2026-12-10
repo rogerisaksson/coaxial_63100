@@ -242,7 +242,7 @@ def _bloom_vignette(rgb: tuple, band: int, prof: str, odd: bool = False) -> tupl
     return max(0, min(255, r)), max(0, min(255, g)), max(0, min(255, b))
 
 
-@functools.lru_cache(maxsize=4096)
+@functools.lru_cache(maxsize=1024)
 def _plain_rgb_style(rq: int, gq: int, bq: int, band: int, prof: str, odd: bool = False):
     """Fast cached plain foreground-only Style for quantized 5-bit RGB colors."""
     nr, ng, nb = _bloom_vignette((rq, gq, bq), band, prof, odd)
@@ -301,8 +301,7 @@ def grade_lines(lines: list, height: int, width: int, prof: str, singles=None) -
     bands = vignette_bands(height, width)
     spans_all = crt_retro.vignette_spans(bands)
     is_spinner, default_style, has_wide = prof == 'spinner', Style(), HAS_WIDE
-    fb = crt_retro.fast_grade_bucket
-    sc_even, sc_odd = (fb(prof, False, 0), fb(prof, False, 1), fb(prof, False, 2)), (fb(prof, True, 0), fb(prof, True, 1), fb(prof, True, 2))
+    sc_even, sc_odd = ({}, {}, {}), ({}, {}, {})
     seg_ctor, len_, id_, grade_s = Segment, len, id, grade_style
     fallback_v, fallback_sp = b'\x00' * width, ((0, width, 0),)
     out = []

@@ -53,11 +53,13 @@ void Board_DriveDerate(float factor)
   {
     factor = 1.0f;
   }
+  const uint32_t masked = Board_IrqHold();
   s.derate = factor;
   if (s.ready)
   {
     s.drive.p.i_max = s.i_max_cal * s.derate;
   }
+  Board_IrqRelease(masked);
 }
 
 float Board_DriveDerating(void)
@@ -92,6 +94,7 @@ void Board_DriveParamsFromCal(void)
 {
   const board_cal_t *cal = Board_Cal();
   drive_params_t *p = &s.drive.p;
+  const uint32_t masked = Board_IrqHold();
 
   p->r = micro(cal->motor_r_uohm);
   p->ld = (float)cal->motor_ld_nh / NANO_PER_UNIT;
@@ -138,6 +141,7 @@ void Board_DriveParamsFromCal(void)
   {
     s.trig_lead = DRIVE_DEF_TRIG_LEAD_TICKS;
   }
+  Board_IrqRelease(masked);
 }
 
 void Board_DriveInit(void)
@@ -298,7 +302,11 @@ const char *Board_DriveModelParam(uint8_t id, int32_t value)
     case 3U:  p->lambda = f / MICRO_PER_UNIT; break;
     case 4U:  if (value <= 0) { return "pole pairs is a count above zero"; }
               p->pole_pairs = f; break;
-    case 5U:  p->sat = f / MICRO_PER_UNIT; break;
+    case 5U:  if ((value < 0) || (value >= (int32_t)MICRO_PER_UNIT))
+              {
+                return "sat is ppm below one million";
+              }
+              p->sat = f / MICRO_PER_UNIT; break;
     case 6U:  if (value <= 0) { return "i_sat is milliamperes, above zero"; }
               p->i_sat = f / MILLI_PER_UNIT; break;
     case 7U:  if (value <= 0) { return "J is nano kg m2, above zero"; }
@@ -469,7 +477,10 @@ static void commit_duties(const drive_out_t *out, bool enabled)
 
     for (uint8_t k = 0U; k < BOARD_PWM_PHASES; k++)
     {
-      ticks[k] = (uint16_t)rounded(out->duty[k] * arr);
+      const float duty = !(out->duty[k] >= 0.0f)
+                         ? 0.0f : ((out->duty[k] > 1.0f) ? 1.0f : out->duty[k]);
+
+      ticks[k] = (uint16_t)rounded(duty * arr);
     }
     own_pwm();
     Board_PwmSetNext(ticks);
@@ -539,6 +550,8 @@ void Board_DriveOnSample(const int16_t *phase, uint32_t dcbus_raw)
     s.model_sq_n++;
   }
 
+  const uint32_t trigger = Board_SyncTrigger();
+
   if (trip)
   {
     /* The trip: MOE down in hardware before this returns. */
@@ -570,9 +583,8 @@ void Board_DriveOnSample(const int16_t *phase, uint32_t dcbus_raw)
   /* The trigger fires on the down-slope at CCR5; the counter has fallen
      since, or turned at zero and climbed. */
   const uint32_t cnt = TIM1->CNT;
-  const uint32_t trigger = Board_SyncTrigger();
   const uint32_t since = ((TIM1->CR1 & TIM_CR1_DIR) != 0U)
-                         ? (trigger - cnt) : (trigger + cnt);
+                         ? ((cnt <= trigger) ? (trigger - cnt) : 0U) : (trigger + cnt);
 
   if (since > s.exit_ticks_max)
   {

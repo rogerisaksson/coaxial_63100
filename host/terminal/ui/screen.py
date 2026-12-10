@@ -193,6 +193,7 @@ class Feed:
     def _run(self):
         while not self._stop.is_set():
             began = time.monotonic()
+            self._kicked.clear()
             try:
                 got = self.read()
             except Exception as exc:
@@ -205,7 +206,8 @@ class Feed:
             if self.period:
                 time.sleep(FEED_GAP_S)
                 self._kicked.wait(max(0.0, self.period - (time.monotonic() - began)))
-                self._kicked.clear()
+            elif self.error is not None:
+                self._stop.wait(FEED_GAP_S)
 
     def kick(self):
         """A read asked now, the period's wait cut short, FEED_GAP_S after the last: a page asking
@@ -383,6 +385,8 @@ def run_view(board_view, console, period, frames, draw, on_input=None,
                     rest = _DRAWN_AT[0] - worked
                     if rest > 0.0:
                         time.sleep(rest)
+                if stalls is not None:
+                    faulthandler.cancel_dump_traceback_later()
                 beat.wrote(max(_DRAWN_AT[0], worked))
                 _DRAWN_AT[:] = [None, None]
                 rate_of(board_view).tick(started)

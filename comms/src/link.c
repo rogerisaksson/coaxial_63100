@@ -194,6 +194,10 @@ static bool take(link_port_t *l, bool *faulted)
     if (mb_rtu_busy(&l->rtu) && ((uint32_t)(at - l->rtu.last_event_ticks) > l->rtu.t35_ticks))
     {
       pump(l, at, false);
+      if (!l->open)
+      {
+        return false;
+      }
     }
     mb_rtu_on_byte(&l->rtu, byte, at);
     s.rx_count++;

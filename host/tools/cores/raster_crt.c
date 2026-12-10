@@ -85,14 +85,10 @@ int rs_crt_field(uint8_t *restrict free_grid, int width, int height, uint64_t se
   uint64_t             rng = seed ^ 0xA5A55A5A12345678ULL;
   int                  n = 0;
 
-  const int lead_i = (int)floor(beam_dot);
-  int       lead_r = lead_i >> 2;
-  int       lead_sub = lead_i & 3;
-  if (lead_i < 0 && lead_sub != 0)
-  {
-    lead_r = (lead_i - 3) / 4;
-    lead_sub = lead_i - lead_r * 4;
-  }
+  const double beam_f = isfinite(beam_dot) ? floor(beam_dot) : -16.0;
+  const int    lead_i = (beam_f < -1e7) ? -10000000 : ((beam_f > 1e7) ? 10000000 : (int)beam_f);
+  const int lead_r = (lead_i >= 0) ? (lead_i / 4) : ((lead_i - 3) / 4);
+  const int lead_sub = lead_i - lead_r * 4;
   const int lead_start = n;
   if (lead_r >= 0 && lead_r < height)
   {
@@ -123,13 +119,8 @@ int rs_crt_field(uint8_t *restrict free_grid, int width, int height, uint64_t se
     }
   }
   const int gi = lead_i - 1;
-  int       ghost_r = gi >> 2;
-  int       ghost_sub = gi & 3;
-  if (gi < 0 && ghost_sub != 0)
-  {
-    ghost_r = (gi - 3) / 4;
-    ghost_sub = gi - ghost_r * 4;
-  }
+  const int ghost_r = (gi >= 0) ? (gi / 4) : ((gi - 3) / 4);
+  const int ghost_sub = gi - ghost_r * 4;
   if (ghost_r != lead_r && ghost_r >= 0 && ghost_r < height)
   {
     const uint8_t g_pair = SCAN_PAIR[ghost_sub];
@@ -150,8 +141,11 @@ int rs_crt_field(uint8_t *restrict free_grid, int width, int height, uint64_t se
     free_grid[(size_t)(out_r[i] + 1) * (size_t)stride + (size_t)(out_c[i] + 1)] = 0u;
   }
 
-  const int n_snow = (int)((noise_base + noise_swell * pulse_eff + 0.03 * jolt_amp) *
-                           (double)width * (double)height);
+  const double snow_f = (noise_base + noise_swell * pulse_eff + 0.03 * jolt_amp) *
+                        (double)width * (double)height;
+  const int    n_snow = (isfinite(snow_f) && snow_f > 0.0)
+                          ? ((snow_f > (double)cap * 4.0) ? (cap * 4) : (int)snow_f)
+                          : 0;
   for (int i = 0; i < n_snow && n < cap; i++)
   {
     const int r = (int)(rc_next_u64(&rng) % (uint64_t)height);
@@ -174,22 +168,20 @@ int rs_crt_field(uint8_t *restrict free_grid, int width, int height, uint64_t se
     }
   }
 
+  if (!(decay_rows > 0.0) || !isfinite(decay_rows) || !isfinite(beam_dot))
+  {
+    return n;
+  }
   const double beam = beam_dot * 0.25;
   const double band_gain = 0.75 + 0.50 * pulse_eff;
-  int          r_lo = (int)(beam - decay_rows);
-  int          r_hi = (int)beam + 1;
-  if (r_lo < 0)
-  {
-    r_lo = 0;
-  }
-  if (r_hi > height)
-  {
-    r_hi = height;
-  }
+  const double r_lo_f = beam - decay_rows;
+  const double r_hi_f = beam + 1.0;
+  int          r_lo = (r_lo_f <= 0.0) ? 0 : ((r_lo_f >= (double)height) ? height : (int)r_lo_f);
+  int          r_hi = (r_hi_f <= 0.0) ? 0 : ((r_hi_f >= (double)height) ? height : (int)r_hi_f);
   for (int r = r_lo; r < r_hi && n < cap; r++)
   {
     const double level = 1.0 - (beam - (double)r) / decay_rows;
-    if (level <= 0.0)
+    if (!(level > 0.0))
     {
       continue;
     }
@@ -202,7 +194,10 @@ int rs_crt_field(uint8_t *restrict free_grid, int width, int height, uint64_t se
     {
       idx = 7;
     }
-    const int cnt = (int)(band_density * band_gain * level * level * (double)width);
+    const double cnt_f = band_density * band_gain * level * level * (double)width;
+    const int    cnt = (isfinite(cnt_f) && cnt_f > 0.0)
+                         ? ((cnt_f > (double)width * 4.0) ? (width * 4) : (int)cnt_f)
+                         : 0;
     for (int k = 0; k < cnt && n < cap; k++)
     {
       const int c = (int)(rc_next_u64(&rng) % (uint64_t)width);
@@ -228,6 +223,10 @@ int rs_braille_stamp_ov(const uint8_t *restrict cells, uint32_t *restrict raw, i
                         int height, int n_ov, const int32_t *restrict ov_r,
                         const int32_t *restrict ov_c, const uint32_t *restrict ov_ch)
 {
+  if (width <= 0 || height <= 0)
+  {
+    return 1;
+  }
   const size_t n = (size_t)width * (size_t)height;
   for (size_t i = 0u; i < n; i++)
   {

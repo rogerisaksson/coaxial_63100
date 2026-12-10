@@ -222,7 +222,7 @@ def url_transport(port, baud):
     return held if held is not None and held.is_open else None
 
 
-def _reach(port, baud):
+def _reach(port, baud, spawn_broker=True):
     """The broker for this port, started if there is not one yet; a URL - fakeboard://,
     emulator://, native:// - is this process's own, shared across boards on it."""
     if '://' in str(port):
@@ -233,7 +233,7 @@ def _reach(port, baud):
             _URL_TRANSPORTS[key] = held
         return held
     reached = _attach(port)
-    if reached is None and broker.spawn(port, baud):
+    if reached is None and spawn_broker and broker.spawn(port, baud):
         reached = _attach(port)
     return Transport(port, baud) if reached is None else reached
 
@@ -247,7 +247,7 @@ def _attach(port):
                           said.get('tcp', broker.PORT)))
 
 
-def _open_one(spec, transports, verify):
+def _open_one(spec, transports, verify, spawn_broker=True):
     """One entry's Board, on a transport shared by port and bitrate."""
     unit, unit_baud, unit_port = spec
     key = (unit_port, unit_baud)
@@ -257,7 +257,7 @@ def _open_one(spec, transports, verify):
         or url_key not in _URL_TRANSPORTS
         or not _URL_TRANSPORTS[url_key].is_open)
     if key not in transports:
-        transports[key] = _reach(unit_port, unit_baud)
+        transports[key] = _reach(unit_port, unit_baud, spawn_broker=spawn_broker)
     transport = transports[key]
     board = Board(transport, unit)
     holders = _HOLDERS.setdefault(transport, set())
@@ -284,7 +284,7 @@ def _open_one(spec, transports, verify):
     return board
 
 
-def connect(units, port='COM4', baud=DEFAULT_BAUD, verify=True):
+def connect(units, port='COM4', baud=DEFAULT_BAUD, verify=True, spawn_broker=True):
     """Open the links and return one Board per entry, in the order given."""
     specs = [_normalise(entry, port, baud) for entry in units]
     transports = {}
@@ -292,7 +292,7 @@ def connect(units, port='COM4', baud=DEFAULT_BAUD, verify=True):
 
     try:
         for spec in specs:
-            opened.append(_open_one(spec, transports, verify))
+            opened.append(_open_one(spec, transports, verify, spawn_broker=spawn_broker))
         return opened
     except BaseException:
         # No partial success: every board opened here is released, and any

@@ -9,8 +9,11 @@
 #include <string.h>
 
 /** The column of a mode an axis has not: zeros. */
-#define NONE AERO_MODES
-#define TINY 1e-12f
+#define NONE                AERO_MODES
+#define TINY                1e-12f
+#define AERO_SIGN_SHIFT_F32 31
+#define AERO_ABS_MASK_F32   0x7FFFFFFFU
+#define AERO_EXP_LAST_F32   0x7F7FFFFFU
 
 /** All ones where `v` is not zero. */
 static inline uint32_t set(uint32_t v)
@@ -61,13 +64,13 @@ static inline float most(float a, float b)
   return pick(lt(a, b), a, b);
 }
 
-/** All ones for a number, none for a NaN: by its bits. */
+/** All ones for a finite number, none for infinity or NaN: by its bits. */
 static inline uint32_t known(float x)
 {
   uint32_t u;
 
   memcpy(&u, &x, sizeof(u));
-  return ~(0U - ((0x7F800000U - (u & 0x7FFFFFFFU)) >> 31));
+  return ~(0U - ((AERO_EXP_LAST_F32 - (u & AERO_ABS_MASK_F32)) >> AERO_SIGN_SHIFT_F32));
 }
 
 /** A NaN as 0. */

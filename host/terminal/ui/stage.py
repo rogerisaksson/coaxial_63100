@@ -333,7 +333,10 @@ def _hud_flashed(key: tuple, plain: str, orig_style, now: float) -> bool:
     prev = _HUD_PREV.get(key)
     if prev is None:
         if len(_HUD_PREV) >= MAX_HUD_KEYS:
-            _HUD_PREV.pop(next(iter(_HUD_PREV)))
+            try:
+                _HUD_PREV.pop(next(iter(_HUD_PREV)), None)
+            except (StopIteration, RuntimeError, KeyError):
+                pass
         _HUD_PREV[key] = (plain, -10.0)
         return False
     was_txt, flash_t = prev
@@ -419,6 +422,10 @@ def frame_of(console, origin, title, art, boxes, keys, art_title=None,
         keys = list(keys) + [(UP + ' ' + DOWN, 'SCROLL')]
     whole = _laid(console, under is not None)
     page = title if dressed else None
+    if under is None and isinstance(art, str):
+        cand = Marquee(art, centred=True)
+        if cand.plain:
+            art = cand
     drawn = viewport(art_title or title, art, rate, page, now=now)
     if under is None:
         whole['art'].update(drawn)

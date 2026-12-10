@@ -125,7 +125,8 @@ def tape_label(rec=None, now=None) -> str:
 
 def added(rec, rows):
     """`rows` written to `rec`, in order."""
-    rec['rows'].extend(rows)
+    with _ENDING:
+        rec['rows'].extend(rows)
 
 
 def badge(rec):
@@ -151,11 +152,13 @@ def saved(rec, folder=None):
     """`rec` written to a CSV in `folder` (RECORDINGS): its path."""
     if _ACTIVE[0] is rec:
         _ACTIVE[0] = None
+    with _ENDING:
+        rows = list(rec['rows'])
     folder = folder or RECORDINGS
     os.makedirs(folder, exist_ok=True)
     path = os.path.join(folder, rec['stamp'] + '.csv')
     with open(path, 'w', newline='', encoding='utf-8') as f:
         writer = csv.writer(f)
         writer.writerow(rec['header'])
-        writer.writerows(rec['rows'])
+        writer.writerows(rows)
     return path

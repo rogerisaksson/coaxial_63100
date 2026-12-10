@@ -108,6 +108,10 @@ int64_t rs_braille_runs(const uint8_t *restrict cells, const double *restrict in
 void rs_rim_dots(const int32_t *restrict px, const int32_t *restrict py, int n,
                  int width, int height, uint8_t *restrict rim)
 {
+  if (n <= 0 || width <= 0 || height <= 0)
+  {
+    return;
+  }
   const size_t sw = (size_t)width;
   for (int i = 0; i < n; i++)
   {

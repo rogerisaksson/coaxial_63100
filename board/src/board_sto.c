@@ -26,6 +26,7 @@
                          | DMA_LIFCR_CDMEIF2 | DMA_LIFCR_CFEIF2)
 #define STO_DMA_CR      (DMA_SxCR_PSIZE_1 | DMA_SxCR_MSIZE_1 \
                          | DMA_SxCR_MINC | DMA_SxCR_DIR_0)
+#define STO_DMA_SPINS   65536U
 
 static uint32_t s_dma_bsrr[STO_DMA_EDGES] __attribute__((section(".buffers")));
 
@@ -105,6 +106,15 @@ static void sto_dma_account(void)
   }
 }
 
+static void sto_dma_wait_off(void)
+{
+  for (uint32_t spins = 0U;
+       (spins < STO_DMA_SPINS) && ((STO_DMA_STREAM->CR & DMA_SxCR_EN) != 0U);
+       spins++)
+  {
+  }
+}
+
 static void sto_dma_init(void)
 {
   if (s.dma_ready)
@@ -121,9 +131,7 @@ static void sto_dma_init(void)
   (void)RCC->APB1LENR;
 
   STO_DMA_STREAM->CR = 0U;
-  while ((STO_DMA_STREAM->CR & DMA_SxCR_EN) != 0U)
-  {
-  }
+  sto_dma_wait_off();
   STO_DMA_MUX->CCR = DMA_REQUEST_TIM7_UP;
   STO_DMA_STREAM->PAR = (uint32_t)(uintptr_t)&GPIOA->BSRR;
   STO_DMA_STREAM->M0AR = (uint32_t)(uintptr_t)s_dma_bsrr;
@@ -152,9 +160,7 @@ static void sto_dma_rearm(void)
       return;
     }
     STO_DMA_STREAM->CR = 0U;
-    while ((STO_DMA_STREAM->CR & DMA_SxCR_EN) != 0U)
-    {
-    }
+    sto_dma_wait_off();
     sto_dma_account();
   }
   DMA1->LIFCR = STO_DMA_FLAGS;
@@ -173,9 +179,7 @@ static void sto_dma_stop(void)
   }
   TIM7->CR1 = 0U;
   STO_DMA_STREAM->CR = 0U;
-  while ((STO_DMA_STREAM->CR & DMA_SxCR_EN) != 0U)
-  {
-  }
+  sto_dma_wait_off();
   sto_dma_account();
   s.dma_on = false;
 }

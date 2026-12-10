@@ -232,6 +232,25 @@ class Apart:
             self._boxed[least] = registry.things(*self.ready()._aside.recv())
         return self._boxed[least]
 
+    def slots(self, g):
+        """Snapshot the remote registry slots dict held by `vision.Apart`."""
+        joined(g)
+        self._aside.send(('slots', _laid(g)))
+        return self.ready()._aside.recv()
+
+    def reset_slots(self, g, slots):
+        """Replace remote registry slots and clear cached delta-looks on `checkpoint.restore`."""
+        if self.pending:
+            self.join()
+        self._looks = []
+        self._boxed.clear()
+        if self._aside.process is not None:
+            g['registry'] = Kept()
+            self._aside.send(('reset', slots))
+            self.ready()._aside.recv()
+        else:
+            g['registry'] = slots
+
     def close(self, wait=1.0):
         self._aside.close(wait)
 
@@ -264,9 +283,16 @@ def main():
     registry.warm()
 
     def answered(ask):
+        if ask[0] == 'reset':
+            kept['slots'] = ask[1]
+            kept['looks'] = []
+            kept.pop('said', None)
+            return 'ok'
         if ask[1] is not None:
             kept['slots'] = ask[1]
         slots = kept['slots']
+        if ask[0] == 'slots':
+            return slots
         if ask[0] == 'boxes':
             return registry.boxed(slots, ask[2])
         _kind, _laid_now, changed, n, (pos, quat), t, dt, everywhere = ask

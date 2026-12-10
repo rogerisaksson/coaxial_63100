@@ -114,8 +114,9 @@ def doubt_terms(innovation_k, sigma, noise_k=0.1):
 
 
 def _clamped(scale):
-    out = [min(SCALE_MAX, max(SCALE_MIN, s)) for s in scale[:RECORD]]
-    out.append(min(AMBIENT_MAX_C, max(AMBIENT_MIN_C, scale[AMBIENT])))
+    out = [SCALE_MIN if not (s >= SCALE_MIN) else min(SCALE_MAX, s) for s in scale[:RECORD]]
+    room = scale[AMBIENT]
+    out.append(AMBIENT_MIN_C if not (room >= AMBIENT_MIN_C) else min(AMBIENT_MAX_C, room))
     return out
 
 

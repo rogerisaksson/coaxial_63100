@@ -124,7 +124,12 @@ class SimulatedBoot(BootControl):
     def chunk(self, index, data):
         if self._state not in (3, 4) or index >= self.chunks or index in self.held:
             return
+        if not data or len(data) > CHUNK:
+            return
         at = index * CHUNK
+        data = data[:max(0, self.size - at)]
+        if not data:
+            return
         if at == 0:
             self.first = bytes(data[:WORD]).ljust(WORD, b'\xff')
             self.ram[WORD:at + len(data)] = data[WORD:]

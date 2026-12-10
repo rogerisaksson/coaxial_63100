@@ -6,7 +6,7 @@
 
 static float clampf(float x, float lo, float hi)
 {
-  return fminf(fmaxf(x, lo), hi);
+  return !(x >= lo) ? lo : ((x > hi) ? hi : x);
 }
 
 void drive_thermal_defaults(drive_thermal_params_t *tp, float ts)
@@ -34,19 +34,20 @@ void drive_thermal_defaults(drive_thermal_params_t *tp, float ts)
 
 void drive_thermal_init(drive_t *d, float t_pcb)
 {
+  const float pcb = isfinite(t_pcb) ? t_pcb : DRIVE_TH_DEF_T_REF_C;
   const float f_nom = (d->tp.f_sw_nom > 0.0f) ? d->tp.f_sw_nom
                       : ((d->ts > 0.0f) ? (1.0f / d->ts) : DRIVE_TH_DEF_FSW_HZ);
 
   memset(&d->th, 0, sizeof(d->th));
-  d->th.t_pcb = t_pcb;
-  d->th.t_node[0] = t_pcb;
-  d->th.t_node[1] = t_pcb;
-  d->th.t_node[2] = t_pcb;
+  d->th.t_pcb = pcb;
+  d->th.t_node[0] = pcb;
+  d->th.t_node[1] = pcb;
+  d->th.t_node[2] = pcb;
   d->th.gamma_wep = 0.0f;
-  d->th.tj_hat = t_pcb;
+  d->th.tj_hat = pcb;
   d->th.tj_limit = d->tp.tj_nom;
   d->th.r_dson = d->tp.r_ds0
-                 * fmaxf(1.0f + d->tp.alpha_r * (t_pcb - d->tp.t_ref), DRIVE_TH_RDSON_MIN_FACTOR);
+                 * fmaxf(1.0f + d->tp.alpha_r * (pcb - d->tp.t_ref), DRIVE_TH_RDSON_MIN_FACTOR);
   d->th.f_sw = f_nom;
   d->th.ts_active = 1.0f / fmaxf(f_nom, 1.0f);
   d->th.v_mod_scale = 1.0f;
@@ -75,6 +76,12 @@ float drive_thermal_step(drive_t *d, const float *i_abc, float vdc, float omega_
      frequency downscaling, and closed-form inverse ceiling prediction I_max(Delta_t). */
   const drive_thermal_params_t *tp = &d->tp;
   drive_thermal_state_t *th = &d->th;
+  if ((i_abc == NULL) || !isfinite(i_abc[0]) || !isfinite(i_abc[1]) || !isfinite(i_abc[2])
+      || !isfinite(vdc) || !isfinite(omega_e))
+  {
+    th->i_max_dyn = 0.0f;
+    return 0.0f;
+  }
   const float g_wep = clampf(th->gamma_wep, 0.0f, 1.0f);
   const float dt = fmaxf(d->ts, DRIVE_TH_DT_MIN_S);
 

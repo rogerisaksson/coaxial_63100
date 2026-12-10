@@ -120,7 +120,7 @@ static int unknowns(const wbc_step_t *p, const double *Q, const double *slide, c
   const int    k = p->nc;
   const double rh = sqrt(0.5);
   int          nz = 0;
-  double       cols[WBC_STEP_C][3];
+  double       cols[WBC_STEP_C][3] = {{0.0}};
 
   for (int i = 0; i < k; i++)
   {

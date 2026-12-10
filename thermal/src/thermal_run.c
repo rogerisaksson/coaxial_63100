@@ -133,6 +133,12 @@ static bool holds(const thermal_run_t *r, const thermal_power_t *p, const float 
 
   for (int i = 0; i < (int)THERMAL_NODES; i++)
   {
+    if (!r->soa.undriven[i] && (r->soa.limit_c[i] > 0.0f)
+        && (!isfinite(th->ambient) || !isfinite(p->watt[i]) || !isfinite(r->power.watt[i])
+            || !isfinite(net[i]) || !isfinite(th->t[i])))
+    {
+      return false;
+    }
     const float span = r->soa.limit_c[i] - th->ambient;
     const float gain = net[i] + p->watt[i] - r->power.watt[i];
     const float capacity = th->cfg.node[i].capacity;
@@ -188,18 +194,19 @@ float thermal_run_hold_amps(const thermal_run_t *r, const thermal_load_t *load, 
 /** The throttle's factor as applied: down at once, up at THERMAL_DERATE_RECOVER_PER_S. */
 static float ramp(thermal_run_t *r, float want, uint32_t since_ms)
 {
-  float held = r->slewed;
+  const float target = isfinite(want) ? want : 0.0f;
+  float       held = isfinite(r->slewed) ? r->slewed : 0.0f;
 
-  if (want <= held)
+  if (target <= held)
   {
-    held = want;
+    held = target;
   }
   else
   {
     held += THERMAL_DERATE_RECOVER_PER_S * ((float)since_ms / 1000.0f);
-    held = (held > want) ? want : held;
+    held = (held > target) ? target : held;
   }
-  held = (held < 0.0f) ? 0.0f : ((held > 1.0f) ? 1.0f : held);
+  held = !(held >= 0.0f) ? 0.0f : ((held > 1.0f) ? 1.0f : held);
   r->slewed = held;
   return held;
 }

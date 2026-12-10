@@ -106,6 +106,11 @@ static void sense_sample(uint32_t now, uint32_t clock, thermal_sense_t *out)
     return;                         /* the reference has not come up yet */
   }
 
+  if (!Board_AfeOn())
+  {
+    board_thermal_s.holding = false;
+    return;
+  }
   if ((now - board_thermal_s.held_ms) < board_thermal_s.settle_ms)
   {
     return;
@@ -385,6 +390,11 @@ bool Board_ThermalSetSample(uint32_t every_ms, uint32_t settle_ms)
   if (!board_thermal_s.ready)
   {
     return false;
+  }
+  if ((every_ms == 0U) && board_thermal_s.holding)
+  {
+    (void)Board_PowerRelease(BOARD_RAIL_AFE, BOARD_USER_THERMAL);
+    board_thermal_s.holding = false;
   }
   board_thermal_s.every_ms = every_ms;
   board_thermal_s.settle_ms = settle_ms;

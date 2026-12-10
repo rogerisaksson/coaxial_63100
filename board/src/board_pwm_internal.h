@@ -26,7 +26,7 @@ typedef struct
   /** What was asked for, in ticks Q16.16, and the fraction not yet spent. */
   uint32_t want_q16[BOARD_PWM_PHASES];
   uint32_t residue[BOARD_PWM_PHASES];
-  bool dither;
+  volatile bool dither;
 
   /** Two triples the update interrupt swaps between, one per PWM period, and
       which of them the next period gets. */
@@ -34,20 +34,20 @@ typedef struct
   volatile bool alternate;
   volatile uint8_t alt_next;
 
-  uint8_t skew;                   /* DTG counts, one way then the other */
-  bool skew_up;                   /* true: the up-count edge gets more */
-  uint8_t deadtime;               /* what was asked for, in DTG counts */
+  volatile uint8_t skew;          /* DTG counts, one way then the other */
+  volatile bool skew_up;          /* true: the up-count edge gets more */
+  volatile uint8_t deadtime;      /* what was asked for, in DTG counts */
   volatile uint8_t half;          /* which half of the period this is */
 
   /* Periods left of a counted hold, 0 when free-running. */
   volatile uint32_t countdown;
 
   /** Set by Board_PwmEnable, cleared by Board_PwmDisable and by a break. */
-  bool armed;
+  volatile bool armed;
 
   /** TIM1's ARR once it is clocked and counting: CubeMX's init sets both and
       nothing here changes either, so a period's calls read it here. */
-  uint32_t arr;
+  volatile uint32_t arr;
 
   /** The drive's next triple, left by ADC3's interrupt and committed by
       TIM1's update at the underflow. */

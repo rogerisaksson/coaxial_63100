@@ -34,6 +34,7 @@
 #define IMU_QUIET_EMPTIES    3U       /**< empties in a row that mean quiet */
 #define IMU_WAKE_NOT_READY   0xFFFFU  /**< the wake test's two answers that */
 #define IMU_WAKE_BUSY        0xFFFEU  /**< are not a time */
+#define IMU_WAKE_CAP         1000U
 /* PS0/WAKE, pin 6. */
 #define IMU_WAKE_PORT GPIOD
 #define IMU_WAKE_PIN  GPIO_PIN_9
@@ -410,11 +411,13 @@ uint16_t Board_ImuWakeTest(uint16_t ms)
     return IMU_WAKE_BUSY;         /* the answer would be a lie */
   }
 
+  const uint16_t budget = (ms > IMU_WAKE_CAP) ? IMU_WAKE_CAP : ms;
   const uint32_t start = HAL_GetTick();
 
   wake(true);
-  while ((uint32_t)(HAL_GetTick() - start) < ms)
+  while ((uint32_t)(HAL_GetTick() - start) < budget)
   {
+    Board_StoKeepalive();
     if (intn_asserted())
     {
       wake(false);

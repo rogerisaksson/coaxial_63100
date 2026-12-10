@@ -19,8 +19,9 @@ FSAA_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_f
 RIM_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_rim.c')
 CRT_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_crt.c')
 RETRO_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_retro.c')
+DRAPE_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_drape.c')
 SOURCES = [SOURCE, CELLS_SOURCE, STROKES_SOURCE, BOARD_SOURCE, DRAW_SOURCE, INST_SOURCE,
-           THERMAL_SOURCE, FSAA_SOURCE, RIM_SOURCE, CRT_SOURCE, RETRO_SOURCE]
+           THERMAL_SOURCE, FSAA_SOURCE, RIM_SOURCE, CRT_SOURCE, RETRO_SOURCE, DRAPE_SOURCE]
 FLAGS = ('-O3', '-ffp-contract=off', '-fno-math-errno', '-fno-trapping-math',
          '-fvect-cost-model=dynamic') + build.native()
 _raster_tls = threading.local()
@@ -314,12 +315,25 @@ def _drape_laid_arrays(laid):
         else:
             held = np.ascontiguousarray(blend[2], dtype=np.int64)
             sf = np.ascontiguousarray(np.searchsorted(held, f_idx), dtype=np.int64)
-            sm = np.ascontiguousarray(np.searchsorted(held, m_idx), dtype=np.int64)
+            sm = np.ascontiguousarray(blend[2] if len(held) == 0 else np.searchsorted(held, m_idx),
+                                      dtype=np.int64)
             wf = np.ascontiguousarray(blend[0], dtype=np.float64)
             wm = np.ascontiguousarray(blend[1], dtype=np.float64)
             bl_c = (held, sf, wf, sm, wm)
-        hit = cache[key] = (laid, f_idx, th_c, fa_c, m_idx, sh_c, at_c, ou_c, ab_c, bl_c)
+        idxs = [a for a in (f_idx, m_idx, None if bl_c is None else bl_c[0])
+                if a is not None and len(a) > 0]
+        lo_v = min(int(a.min()) for a in idxs) if idxs else 0
+        hi_v = max(int(a.max()) for a in idxs) if idxs else -1
+        hit = cache[key] = (laid, f_idx, th_c, fa_c, m_idx, sh_c, at_c, ou_c, ab_c, bl_c, lo_v, hi_v)
     return hit[1:]
+
+
+def _drape_buffers_ok(pos, norm, hi_v: int, lo_v: int = 0) -> bool:
+    return (isinstance(pos, np.ndarray) and isinstance(norm, np.ndarray)
+            and pos.dtype == np.float64 and norm.dtype == np.float64
+            and pos.flags.c_contiguous and norm.flags.c_contiguous
+            and pos.ndim == 2 and pos.shape[1] == 3 and norm.shape == pos.shape
+            and lo_v >= 0 and hi_v < len(pos))
 
 
 def drape_row(pos, norm, turn, spot, base, hinge, laid, rot_axes, rot_rads, sums=None):
@@ -327,13 +341,23 @@ def drape_row(pos, norm, turn, spot, base, hinge, laid, rot_axes, rot_rads, sums
     lib = _lib()
     if lib is None:
         return False
-    f_idx, th_c, fa_c, m_idx, sh_c, at_c, ou_c, ab_c, bl_c = _drape_laid_arrays(laid)
+    f_idx, th_c, fa_c, m_idx, sh_c, at_c, ou_c, ab_c, bl_c, lo_v, hi_v = _drape_laid_arrays(laid)
+    if not _drape_buffers_ok(pos, norm, hi_v, lo_v):
+        return False
+    if sums is not None:
+        need_sums = 0 if bl_c is None else len(bl_c[0]) * 10
+        if (not isinstance(sums, np.ndarray) or sums.dtype != np.float64
+                or not sums.flags.c_contiguous or sums.size < need_sums):
+            return False
     t9 = np.ascontiguousarray(turn, dtype=np.float64).ravel()
     sp3 = np.ascontiguousarray(spot, dtype=np.float64).ravel()
     b9 = np.ascontiguousarray(base, dtype=np.float64).ravel()
     hi3 = np.ascontiguousarray(hinge, dtype=np.float64).ravel()
-    ax_c = np.ascontiguousarray(rot_axes, dtype=np.int32)
-    rd_c = np.ascontiguousarray(rot_rads, dtype=np.float64)
+    ax_c = np.ascontiguousarray(rot_axes, dtype=np.int32).ravel()
+    rd_c = np.ascontiguousarray(rot_rads, dtype=np.float64).ravel()
+    if (len(t9) < 9 or len(sp3) < 3 or len(b9) < 9 or len(hi3) < 3
+            or (ab_c is not None and ab_c.size < 3) or ax_c.size < 2 * len(rd_c)):
+        return False
     lib.rs_drape_row(
         len(f_idx), f_idx.ctypes.data, th_c.ctypes.data, fa_c.ctypes.data, t9.ctypes.data,
         sp3.ctypes.data, len(m_idx), m_idx.ctypes.data, sh_c.ctypes.data, at_c.ctypes.data,
@@ -353,10 +377,13 @@ def drape_finish(pos, norm, laid, sums):
     lib = _lib()
     if lib is None:
         return False
-    bl_c = _drape_laid_arrays(laid)[8]
-    if bl_c is None:
+    _, _, _, _, _, _, _, _, bl_c, lo_v, hi_v = _drape_laid_arrays(laid)
+    if bl_c is None or not _drape_buffers_ok(pos, norm, hi_v, lo_v):
         return False
     held = bl_c[0]
+    if (not isinstance(sums, np.ndarray) or sums.dtype != np.float64
+            or not sums.flags.c_contiguous or sums.size < len(held) * 10):
+        return False
     lib.rs_drape_finish(len(held), held.ctypes.data, sums.ctypes.data, pos.ctypes.data,
                         norm.ctypes.data)
     return True

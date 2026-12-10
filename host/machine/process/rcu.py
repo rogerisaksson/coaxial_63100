@@ -61,15 +61,30 @@ def _virtual_lock(addr, size):
     return bool(k.VirtualLock(addr, size))
 
 
+def _virtual_unlock(addr, size):
+    k = ctypes.windll.kernel32
+    k.VirtualUnlock.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
+    with suppress(OSError):
+        k.VirtualUnlock(addr, size)
+
+
 def _mlock(addr, size):
     libc = ctypes.CDLL(None)
     libc.mlock.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
     return libc.mlock(addr, size) == 0
 
 
+def _munlock(addr, size):
+    libc = ctypes.CDLL(None)
+    libc.munlock.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
+    with suppress(OSError):
+        libc.munlock(addr, size)
+
+
 #: How a block's pages are kept in memory, by platform: past a working set grown by it, or mlock -
 #: bounded by RLIMIT_MEMLOCK.
 LOCKS = {'win32': _virtual_lock}
+UNLOCKS = {'win32': _virtual_unlock}
 
 
 class Link:
@@ -91,8 +106,10 @@ class Link:
         self.banks = np.ndarray((2, cols, _lines(capacity)), np.float64, shm.buf, at * WORD)
         self.capacity = capacity
         self.base = self.h.ctypes.data
-        self.locked = LOCKS.get(sys.platform, _mlock)(self.base, shm.size)
+        self._locked_size = shm.size
+        self.locked = LOCKS.get(sys.platform, _mlock)(self.base, self._locked_size)
         self.table, self.rows = np.empty((cols, capacity)), ctypes.c_longlong()
+        self._core_lib = None
 
     @classmethod
     def made(cls, rings, cols, capacity):
@@ -137,8 +154,12 @@ class Link:
     def tap(self, sample, ring=0):
         """The robot's loop: `sample` onto `ring`, then its count; a full ring drops it and counts that."""
         import numpy as np
-        sample = np.ascontiguousarray(sample, np.float64)
-        return bool(_core().wbh_rcu_tap(self.base, ring, sample.ctypes.data, len(sample)))
+        if not (isinstance(sample, np.ndarray) and sample.dtype == np.float64 and sample.flags.c_contiguous):
+            sample = np.ascontiguousarray(sample, np.float64)
+        core = self._core_lib
+        if core is None:
+            core = self._core_lib = _core()
+        return bool(core.wbh_rcu_tap(self.base, ring, sample.ctypes.data, len(sample)))
 
     def drained(self, ring=0):
         """The tuner: every sample of `ring` since its last drain, oldest first, (n, width)."""
@@ -169,7 +190,10 @@ class Link:
     def taken(self):
         """The robot's loop: (its sequence, the table the tuner published since the robot's last take,
         copied) - kept where the sequence held through the copy -, its taking said; else None."""
-        seq = _core().wbh_rcu_taken(self.base, self.table.ctypes.data, ctypes.byref(self.rows))
+        core = self._core_lib
+        if core is None:
+            core = self._core_lib = _core()
+        seq = core.wbh_rcu_taken(self.base, self.table.ctypes.data, ctypes.byref(self.rows))
         return (int(seq), self.table[:, :self.rows.value].copy()) if seq else None
 
     def said(self, word, value):
@@ -186,6 +210,9 @@ class Link:
         if shm is None:
             return
         self.shm = None
+        if getattr(self, 'locked', False):
+            self.locked = False
+            UNLOCKS.get(sys.platform, _munlock)(self.base, getattr(self, '_locked_size', shm.size))
         for attr in ('h', 'r', 'rings', 'banks', 'table'):
             if hasattr(self, attr):
                 delattr(self, attr)

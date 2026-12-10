@@ -60,20 +60,8 @@ void Board_LogPush(uint8_t source, const int16_t *v, uint8_t n)
     return;
   }
 
-  /* One source must not crowd out another. */
-  const uint32_t now = Board_Cycles();
-
-  if ((s.min_gap != 0U) && ((now - s.last_at[source]) < s.min_gap))
-  {
-    s.thinned++;
-    return;
-  }
-  s.last_at[source] = now;
-
   board_sample_t rec;
-  rec.at = now;
   rec.source = source;
-  rec.seq = s.seq[source]++;
   rec.v[0] = 0;
   rec.v[1] = 0;
   rec.v[2] = 0;
@@ -83,8 +71,20 @@ void Board_LogPush(uint8_t source, const int16_t *v, uint8_t n)
     rec.v[i] = v[i];
   }
 
-  /* Short on purpose. */
+  /* Short on purpose: rate-limit, sequence and ring advance atomically. */
   const uint32_t masked = Board_IrqHold();
+  const uint32_t now = Board_Cycles();
+
+  if ((s.min_gap != 0U) && ((now - s.last_at[source]) < s.min_gap))
+  {
+    s.thinned++;
+    Board_IrqRelease(masked);
+    return;
+  }
+  s.last_at[source] = now;
+  rec.at = now;
+  rec.seq = s.seq[source]++;
+
   const uint16_t next = next_of(s.head);
 
   if (next == s.tail)
@@ -127,13 +127,17 @@ uint16_t Board_LogTake(board_sample_t *out, uint16_t max)
     return 0U;
   }
 
-  /* The consumer owns the tail and only ever advances it, so a producer
-     preempting between these two lines can add a sample but never remove
-     one. */
-  while ((taken < max) && (s.tail != s.head))
+  while (taken < max)
   {
+    const uint32_t masked = Board_IrqHold();
+    if (s.tail == s.head)
+    {
+      Board_IrqRelease(masked);
+      break;
+    }
     out[taken] = s.ring[s.tail];
     s.tail = next_of(s.tail);
+    Board_IrqRelease(masked);
     taken++;
   }
   return taken;

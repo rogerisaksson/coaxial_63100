@@ -371,7 +371,7 @@ void wbc_level_solve(wbc_stack_t *restrict s, int level, int last)
   }
   s->relay(s->ctx, level);
   rows = s->lrows;
-  if ((rows == 0) || (m == 0))
+  if ((rows <= 0) || (m <= 0) || (m > WBC_V))
   {
     return;
   }

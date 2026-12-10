@@ -321,10 +321,17 @@ static void rf_resolve_pixel(size_t pix, int ns, const double *restrict rw, int 
     memset(out_rgba + pix * 4u, 0, 4u);
     return;
   }
-  int          any_hits = 0, best_s = -1;
-  float        best_o = 0.0f;
-  double       sum_r = 0.0, sum_g = 0.0, sum_b = 0.0, sum_w = 0.0;
-  uint8_t      h_arr[16];
+  int           any_hits = 0, best_s = -1;
+  float         best_o = 0.0f;
+  double        sum_r = 0.0, sum_g = 0.0, sum_b = 0.0, sum_w = 0.0;
+  uint8_t       h_arr[16];
+  const size_t  nv = (size_t)nverts;
+  const double *vnx = vbuf + nv * 4u, *vny = vbuf + nv * 5u, *vnz = vbuf + nv * 6u;
+  int32_t       prev_tid = -1;
+  double        nxa = 0.0, nya = 0.0, nza = 0.0, nxb = 0.0, nyb = 0.0, nzb = 0.0;
+  double        nxc = 0.0, nyc = 0.0, nzc = 0.0;
+  double        ua = 0.0, va = 0.0, ub = 0.0, vb = 0.0, uc = 0.0, vc = 0.0;
+  uint32_t      mat_a = 0u;
 
   for (int s = 0; s < ns; s++)
   {
@@ -342,29 +349,45 @@ static void rf_resolve_pixel(size_t pix, int ns, const double *restrict rw, int 
       best_o = oo;
       best_s = s;
     }
-    const uint32_t raw = (uint32_t)tid;
-    const int      swapped = (int)(raw & 1u);
-    const size_t   to = (size_t)(raw >> 1u) * 3u;
-    const int      ia = (int)idx[to];
-    const int      ib = (int)idx[to + (swapped ? 2u : 1u)];
-    const int      ic = (int)idx[to + (swapped ? 1u : 2u)];
-    const double   w0 = (double)bbuf[si * 2u], w1 = (double)bbuf[si * 2u + 1u];
-    const double   w2 = (1.0 - w0) - w1;
-    const size_t   nv = (size_t)nverts;
-    const double  *vnx = vbuf + nv * 4u, *vny = vbuf + nv * 5u, *vnz = vbuf + nv * 6u;
-    const double   nx = (w0 * vnx[ia] + w1 * vnx[ib]) + w2 * vnx[ic];
-    const double   ny = (w0 * vny[ia] + w1 * vny[ib]) + w2 * vny[ic];
-    const double   nz = (w0 * vnz[ia] + w1 * vnz[ib]) + w2 * vnz[ic];
-    const double   u = (w0 * uv[(size_t)ia * 2u] + w1 * uv[(size_t)ib * 2u]) +
-                       w2 * uv[(size_t)ic * 2u];
-    const double   v = (w0 * uv[(size_t)ia * 2u + 1u] + w1 * uv[(size_t)ib * 2u + 1u]) +
-                       w2 * uv[(size_t)ic * 2u + 1u];
-    uint8_t        rgba4[4];
-    rf_shade_sample(nx, ny, nz, u, v, materials[ia], key3, fill3, half3, pal12, rgba4);
-    const double   gw = (ns > 1) ? rw[s] : 1.0;
-    const double   cr = (double)rgba4[0] * (1.0 / 255.0);
-    const double   cg = (double)rgba4[1] * (1.0 / 255.0);
-    const double   cb = (double)rgba4[2] * (1.0 / 255.0);
+    if (tid != prev_tid)
+    {
+      const uint32_t raw = (uint32_t)tid;
+      const int      swapped = (int)(raw & 1u);
+      const size_t   to = (size_t)(raw >> 1u) * 3u;
+      const int      ia = (int)idx[to];
+      const int      ib = (int)idx[to + (swapped ? 2u : 1u)];
+      const int      ic = (int)idx[to + (swapped ? 1u : 2u)];
+      nxa = vnx[ia];
+      nya = vny[ia];
+      nza = vnz[ia];
+      nxb = vnx[ib];
+      nyb = vny[ib];
+      nzb = vnz[ib];
+      nxc = vnx[ic];
+      nyc = vny[ic];
+      nzc = vnz[ic];
+      ua = uv[(size_t)ia * 2u];
+      va = uv[(size_t)ia * 2u + 1u];
+      ub = uv[(size_t)ib * 2u];
+      vb = uv[(size_t)ib * 2u + 1u];
+      uc = uv[(size_t)ic * 2u];
+      vc = uv[(size_t)ic * 2u + 1u];
+      mat_a = materials[ia];
+      prev_tid = tid;
+    }
+    const double w0 = (double)bbuf[si * 2u], w1 = (double)bbuf[si * 2u + 1u];
+    const double w2 = (1.0 - w0) - w1;
+    const double nx = (w0 * nxa + w1 * nxb) + w2 * nxc;
+    const double ny = (w0 * nya + w1 * nyb) + w2 * nyc;
+    const double nz = (w0 * nza + w1 * nzb) + w2 * nzc;
+    const double u = (w0 * ua + w1 * ub) + w2 * uc;
+    const double v = (w0 * va + w1 * vb) + w2 * vc;
+    uint8_t      rgba4[4];
+    rf_shade_sample(nx, ny, nz, u, v, mat_a, key3, fill3, half3, pal12, rgba4);
+    const double gw = (ns > 1) ? rw[s] : 1.0;
+    const double cr = (double)rgba4[0] * (1.0 / 255.0);
+    const double cg = (double)rgba4[1] * (1.0 / 255.0);
+    const double cb = (double)rgba4[2] * (1.0 / 255.0);
     sum_r = rf_fma(cr * cr, gw, sum_r);
     sum_g = rf_fma(cg * cg, gw, sum_g);
     sum_b = rf_fma(cb * cb, gw, sum_b);

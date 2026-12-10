@@ -484,12 +484,18 @@ void HAL_NVIC_SetPriority(IRQn_Type irq, uint32_t preempt, uint32_t sub)
 
 void HAL_NVIC_EnableIRQ(IRQn_Type irq)
 {
-  native_n.irqs |= (uint64_t)1U << (unsigned)irq;
+  if (((int)irq >= 0) && ((int)irq < 64))
+  {
+    native_n.irqs |= (uint64_t)1U << (unsigned)irq;
+  }
 }
 
 void HAL_NVIC_DisableIRQ(IRQn_Type irq)
 {
-  native_n.irqs &= ~((uint64_t)1U << (unsigned)irq);
+  if (((int)irq >= 0) && ((int)irq < 64))
+  {
+    native_n.irqs &= ~((uint64_t)1U << (unsigned)irq);
+  }
 }
 
 /* One pass of main()'s loop, as main.c's USER CODE runs it. */

@@ -438,7 +438,7 @@ API int wbh_world_split_after(wbc_steps_t *s, wbh_stage_t stage, const void *mod
   int pending;
 
   wbc_world_contacts_after(s);
-  pending = wbh_world_ahead(stage, model, data);
+  pending = wbh_world_ahead_pelvis(s, stage, model, data);
   wbc_world_rest_after(s);
   return pending;
 }

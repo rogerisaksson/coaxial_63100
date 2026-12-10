@@ -215,7 +215,7 @@ void emu_plant_state(int i, float *out)
   const world_plant_t *p = &s.plant[idx];
 
   out[0] = p->motor.theta;
-  out[1] = p->motor.omega / p->motor.p.pole_pairs;
+  out[1] = (p->motor.p.pole_pairs > 0.0f) ? (p->motor.omega / p->motor.p.pole_pairs) : 0.0f;
   out[2] = world_output(&s.world, (uint8_t)idx);
 }
 

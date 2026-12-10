@@ -194,9 +194,12 @@ static void own(const wbc_body_t *b, int link, const double x[3], double out[3])
     a pair left out is an envelope apart. */
 static void stage(wbc_gmo_t *o, double ends[][2][3])
 {
-  double mid[WBC_GMO_CAPSULES][3], reach[WBC_GMO_CAPSULES];
+  double    mid[WBC_GMO_CAPSULES][3] = {{0.0}}, reach[WBC_GMO_CAPSULES] = {0.0};
+  const int ncap = (o->capsules < 0)
+                     ? 0
+                     : ((o->capsules < WBC_GMO_CAPSULES) ? o->capsules : WBC_GMO_CAPSULES);
 
-  for (int c = 0; c < o->capsules; c++)
+  for (int c = 0; c < ncap; c++)
   {
     double d[3];
 
@@ -210,7 +213,12 @@ static void stage(wbc_gmo_t *o, double ends[][2][3])
   o->listed = 0;
   for (int k = 0; k < o->pairs; k++)
   {
-    const int    c1 = o->pair[k][0], c2 = o->pair[k][1];
+    const int c1 = o->pair[k][0], c2 = o->pair[k][1];
+
+    if ((c1 < 0) || (c1 >= ncap) || (c2 < 0) || (c2 >= ncap))
+    {
+      continue;
+    }
     const double d[3] = {mid[c2][0] - mid[c1][0], mid[c2][1] - mid[c1][1], mid[c2][2] - mid[c1][2]};
 
     o->list[o->listed] = k;
@@ -229,7 +237,7 @@ static void stage(wbc_gmo_t *o, double ends[][2][3])
     left out stays half of it apart, so the touches are every pair's. */
 static void touches(wbc_gmo_t *restrict o)
 {
-  _Alignas(64) double j[6][WBC_N], ends[WBC_GMO_CAPSULES][2][3];
+  _Alignas(64) double j[6][WBC_N], ends[WBC_GMO_CAPSULES][2][3] = {{{0.0}}};
   double              lo[WBC_GMO_CAPSULES][3], hi[WBC_GMO_CAPSULES][3];
   double              best_s1[WBC_GMO_TOUCH][3], best_s2[WBC_GMO_TOUCH][3];
   double              depth[WBC_GMO_TOUCH], moved = 0.0;

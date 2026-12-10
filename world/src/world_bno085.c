@@ -12,6 +12,9 @@
 #define BNO_SW_BUILD          324U
 #define BNO_ROT_ACC_RAD       0.05
 #define BNO_REPORT_MARGIN     20U
+#define BNO_US_PER_S          1000000ULL
+#define BNO_Q_MIN             (-32768.0)
+#define BNO_Q_MAX             32767.0
 
 #define CHANNEL_EXECUTABLE    1U
 #define CHANNEL_CONTROL       2U
@@ -148,7 +151,8 @@ static void bno_set_feature(world_bno085_t *b, uint8_t id, uint32_t us)
   }
   else
   {
-    const uint32_t ticks = us * BNO_TICK_HZ / 1000000U;
+    const uint64_t raw_ticks = ((uint64_t)us * (uint64_t)BNO_TICK_HZ) / BNO_US_PER_S;
+    const uint32_t ticks = (raw_ticks > (uint64_t)UINT32_MAX) ? UINT32_MAX : (uint32_t)raw_ticks;
 
     b->feature[id].on = true;
     b->feature[id].interval = (ticks > 0U) ? ticks : 1U;
@@ -187,10 +191,15 @@ static void bno_received(world_bno085_t *b, uint8_t channel, const uint8_t *carg
     case GET_FEATURE:
       if (length >= 2U)
       {
-        const uint8_t id = cargo[1];
-        const uint32_t us = ((id < WORLD_BNO_FEATURES) && b->feature[id].on)
-                              ? (b->feature[id].interval * 1000000U / BNO_TICK_HZ) : 0U;
+        const uint8_t  id = cargo[1];
+        uint32_t       us = 0U;
 
+        if ((id < WORLD_BNO_FEATURES) && b->feature[id].on)
+        {
+          const uint64_t raw_us = ((uint64_t)b->feature[id].interval * BNO_US_PER_S)
+                                  / (uint64_t)BNO_TICK_HZ;
+          us = (raw_us > (uint64_t)UINT32_MAX) ? UINT32_MAX : (uint32_t)raw_us;
+        }
         bno_feature_response(b, id, us);
       }
       break;
@@ -403,7 +412,7 @@ void world_bno085_imu(world_bno085_t *b, const double *readings)
 static uint32_t bno_q(uint8_t *at, double value, double scale)
 {
   const double q = floor(value * scale + 0.5);
-  const int16_t v = (int16_t)((q < -32768.0) ? -32768.0 : (q > 32767.0) ? 32767.0 : q);
+  const int16_t v = (int16_t)(!(q >= BNO_Q_MIN) ? BNO_Q_MIN : ((q > BNO_Q_MAX) ? BNO_Q_MAX : q));
 
   at[0] = (uint8_t)v;
   at[1] = (uint8_t)((uint16_t)v >> 8);

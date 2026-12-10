@@ -45,6 +45,8 @@
 
 /** The MCU's unique id, three words. */
 #define UID_WORDS             3U
+#define BOOT_SPIN_LIMIT       40000000U
+#define BOOT_RX_TAKE_CAP      32U
 
 /* -- the pins -------------------------------------------------------------- */
 
@@ -194,20 +196,23 @@ static void clocks_up(void)
 {
   /* The LDO, as the startup configured it, settled; then VOS1 - one scale up
      from VOS3, so APB may run at 80 MHz. */
-  while ((PWR->CSR1 & PWR_CSR1_ACTVOSRDY) == 0U) {}
+  for (uint32_t s0 = 0U; (s0 < BOOT_SPIN_LIMIT) && ((PWR->CSR1 & PWR_CSR1_ACTVOSRDY) == 0U); s0++) {}
   PWR->D3CR = (PWR->D3CR & ~PWR_D3CR_VOS_Msk) | PWR_D3CR_VOS_1 | PWR_D3CR_VOS_0;
-  while ((PWR->D3CR & PWR_D3CR_VOSRDY) == 0U) {}
+  for (uint32_t s0 = 0U; (s0 < BOOT_SPIN_LIMIT) && ((PWR->D3CR & PWR_D3CR_VOSRDY) == 0U); s0++) {}
 
   RCC->CR |= RCC_CR_HSEON;
-  while ((RCC->CR & RCC_CR_HSERDY) == 0U) {}
+  for (uint32_t s0 = 0U; (s0 < BOOT_SPIN_LIMIT) && ((RCC->CR & RCC_CR_HSERDY) == 0U); s0++) {}
 
-  RCC->PLLCKSELR = RCC_PLLCKSELR_PLLSRC_HSE | (PLL_M << RCC_PLLCKSELR_DIVM1_Pos);
-  RCC->PLLCFGR = RCC_PLLCFGR_PLL1RGE_2 | RCC_PLLCFGR_DIVP1EN;   /* 4..8 MHz in, wide VCO */
-  RCC->PLL1DIVR = ((PLL_N - 1U) << RCC_PLL1DIVR_N1_Pos)
-                  | ((PLL_P - 1U) << RCC_PLL1DIVR_P1_Pos)
-                  | (1U << RCC_PLL1DIVR_Q1_Pos) | (1U << RCC_PLL1DIVR_R1_Pos);
-  RCC->CR |= RCC_CR_PLL1ON;
-  while ((RCC->CR & RCC_CR_PLL1RDY) == 0U) {}
+  if ((RCC->CR & RCC_CR_HSERDY) != 0U)
+  {
+    RCC->PLLCKSELR = RCC_PLLCKSELR_PLLSRC_HSE | (PLL_M << RCC_PLLCKSELR_DIVM1_Pos);
+    RCC->PLLCFGR = RCC_PLLCFGR_PLL1RGE_2 | RCC_PLLCFGR_DIVP1EN;   /* 4..8 MHz in, wide VCO */
+    RCC->PLL1DIVR = ((PLL_N - 1U) << RCC_PLL1DIVR_N1_Pos)
+                    | ((PLL_P - 1U) << RCC_PLL1DIVR_P1_Pos)
+                    | (1U << RCC_PLL1DIVR_Q1_Pos) | (1U << RCC_PLL1DIVR_R1_Pos);
+    RCC->CR |= RCC_CR_PLL1ON;
+    for (uint32_t s0 = 0U; (s0 < BOOT_SPIN_LIMIT) && ((RCC->CR & RCC_CR_PLL1RDY) == 0U); s0++) {}
+  }
 
   /* Core /1, HCLK /2, APB3 /1, APB1 /1, APB2 /1, APB4 /1: 160, 80, 80. */
   RCC->D1CFGR = RCC_D1CFGR_HPRE_DIV2;
@@ -217,8 +222,13 @@ static void clocks_up(void)
   /* One wait state at 80 MHz on VOS1, and the programming delay for it. */
   FLASH->ACR = FLASH_ACR_LATENCY_1WS | FLASH_ACR_WRHIGHFREQ_0;
 
-  RCC->CFGR = (RCC->CFGR & ~RCC_CFGR_SW_Msk) | RCC_CFGR_SW_PLL1;
-  while ((RCC->CFGR & RCC_CFGR_SWS_Msk) != RCC_CFGR_SWS_PLL1) {}
+  if ((RCC->CR & RCC_CR_PLL1RDY) != 0U)
+  {
+    RCC->CFGR = (RCC->CFGR & ~RCC_CFGR_SW_Msk) | RCC_CFGR_SW_PLL1;
+    for (uint32_t s0 = 0U;
+         (s0 < BOOT_SPIN_LIMIT) && ((RCC->CFGR & RCC_CFGR_SWS_Msk) != RCC_CFGR_SWS_PLL1);
+         s0++) {}
+  }
 
   /* D2 SRAM, where the application runs - left on through the jump. */
   RCC->AHB2ENR |= RCC_AHB2ENR_SRAM1EN | RCC_AHB2ENR_SRAM2EN | RCC_AHB2ENR_SRAM3EN;
@@ -236,9 +246,11 @@ static void clocks_down(void)
   RCC->APB1LENR &= ~(RCC_APB1LENR_USART2EN | RCC_APB1LENR_USART3EN | RCC_APB1LENR_UART5EN);
 
   RCC->CFGR &= ~RCC_CFGR_SW_Msk;                          /* HSI */
-  while ((RCC->CFGR & RCC_CFGR_SWS_Msk) != RCC_CFGR_SWS_HSI) {}
+  for (uint32_t s0 = 0U;
+       (s0 < BOOT_SPIN_LIMIT) && ((RCC->CFGR & RCC_CFGR_SWS_Msk) != RCC_CFGR_SWS_HSI);
+       s0++) {}
   RCC->CR &= ~RCC_CR_PLL1ON;
-  while ((RCC->CR & RCC_CR_PLL1RDY) != 0U) {}
+  for (uint32_t s0 = 0U; (s0 < BOOT_SPIN_LIMIT) && ((RCC->CR & RCC_CR_PLL1RDY) != 0U); s0++) {}
   RCC->CR &= ~RCC_CR_HSEON;
   RCC->PLLCKSELR = 0x02020200U;                           /* the reset values */
   RCC->PLLCFGR = 0x01FF0000U;
@@ -248,7 +260,7 @@ static void clocks_down(void)
   RCC->D3CFGR = 0U;
   FLASH->ACR = FLASH_ACR_LATENCY_7WS | FLASH_ACR_WRHIGHFREQ;    /* the reset value */
   PWR->D3CR = (PWR->D3CR & ~PWR_D3CR_VOS_Msk) | PWR_D3CR_VOS_0;  /* VOS3 */
-  while ((PWR->D3CR & PWR_D3CR_VOSRDY) == 0U) {}
+  for (uint32_t s0 = 0U; (s0 < BOOT_SPIN_LIMIT) && ((PWR->D3CR & PWR_D3CR_VOSRDY) == 0U); s0++) {}
 }
 
 /* -- pins ------------------------------------------------------------------ */
@@ -315,10 +327,21 @@ static void usart_send(USART_TypeDef *u, const uint8_t *data, size_t n)
 {
   for (size_t i = 0U; i < n; i++)
   {
-    while ((u->ISR & USART_ISR_TXE_TXFNF) == 0U) {}
+    uint32_t spins = 0U;
+
+    while (((u->ISR & USART_ISR_TXE_TXFNF) == 0U) && (spins < BOOT_SPIN_LIMIT))
+    {
+      spins++;
+    }
+    if (spins >= BOOT_SPIN_LIMIT)
+    {
+      return;
+    }
     u->TDR = data[i];
   }
-  while ((u->ISR & USART_ISR_TC) == 0U) {}
+  for (uint32_t spins = 0U; ((u->ISR & USART_ISR_TC) == 0U) && (spins < BOOT_SPIN_LIMIT); spins++)
+  {
+  }
 }
 
 /** The RS485 pair hears itself - RE tied low, as the application's dev_uart.c has it: what
@@ -326,7 +349,9 @@ static void usart_send(USART_TypeDef *u, const uint8_t *data, size_t n)
 static void usart_drop_echo(USART_TypeDef *u)
 {
   u->ICR = USART_ICR_ORECF | USART_ICR_FECF | USART_ICR_NECF;
-  while ((u->ISR & USART_ISR_RXNE_RXFNE) != 0U)
+  for (uint32_t spins = 0U;
+       (spins < BOOT_RX_TAKE_CAP) && ((u->ISR & USART_ISR_RXNE_RXFNE) != 0U);
+       spins++)
   {
     (void)u->RDR;
   }
@@ -389,8 +414,13 @@ static void bank_unlock(const bank_t *b)
     error flag is cleared on the way, so the next one starts fresh. */
 static bool bank_done(const bank_t *b)
 {
-  while ((*b->sr & (FLASH_SR_QW | FLASH_SR_BSY)) != 0U) {}
-  const bool clean = ((*b->sr & FLASH_SR_ERRORS) == 0U);
+  for (uint32_t spins = 0U;
+       (spins < BOOT_SPIN_LIMIT) && ((*b->sr & (FLASH_SR_QW | FLASH_SR_BSY)) != 0U);
+       spins++)
+  {
+  }
+  const bool busy = ((*b->sr & (FLASH_SR_QW | FLASH_SR_BSY)) != 0U);
+  const bool clean = !busy && ((*b->sr & FLASH_SR_ERRORS) == 0U);
 
   *b->ccr = FLASH_SR_ERRORS | FLASH_SR_EOP;
   return clean;
@@ -521,28 +551,49 @@ static const uint8_t *flash_read(void *ctx, uint32_t address)
 
 /* -- RAM, where the image runs --------------------------------------------- */
 
+static bool in_slot(uint32_t address, uint32_t bytes, uint32_t base, uint32_t span)
+{
+  return (address >= base) && (bytes <= span) && ((address - base) <= (span - bytes));
+}
+
 static bool in_run(uint32_t address)
 {
   return (address >= BOOT_RUN_BASE) && (address < BOOT_RUN_BASE + BOOT_RUN_BYTES);
 }
 
+static bool in_writable_flash(uint32_t address, uint32_t bytes)
+{
+  return in_slot(address, bytes, BOOT_STORE_BASE, BOOT_STORE_BYTES)
+         || in_slot(address, bytes, BOOT_RECORD_BASE, BOOT_RECORD_BYTES);
+}
+
 /** boot_port_t.erase: RAM to 0xFF, whole words; flash by the sector. */
 static bool mem_erase(void *ctx, uint32_t address, uint32_t bytes)
 {
-  if (in_run(address))
+  const uint32_t span = (bytes + BOOT_WORD_BYTES - 1U) & ~(BOOT_WORD_BYTES - 1U);
+
+  if (in_slot(address, span, BOOT_RUN_BASE, BOOT_RUN_BYTES))
   {
-    memset((void *)address, 0xFF, (bytes + BOOT_WORD_BYTES - 1U) & ~(BOOT_WORD_BYTES - 1U));
+    memset((void *)address, 0xFF, span);
     return true;
+  }
+  if (!in_writable_flash(address, bytes))
+  {
+    return false;
   }
   return flash_erase(ctx, address, bytes);
 }
 
 static bool mem_program(void *ctx, uint32_t address, const uint8_t *word)
 {
-  if (in_run(address))
+  if (in_slot(address, BOOT_WORD_BYTES, BOOT_RUN_BASE, BOOT_RUN_BYTES))
   {
     memcpy((void *)address, word, BOOT_WORD_BYTES);
     return true;
+  }
+  if (!in_writable_flash(address, BOOT_WORD_BYTES))
+  {
+    return false;
   }
   return flash_program(ctx, address, word);
 }
@@ -606,7 +657,7 @@ static void rtu_poll(uint32_t i)
   mb_rtu_t *rtu = &s.rtu[i];
   const uint8_t *reply;
 
-  while ((u->ISR & USART_ISR_RXNE_RXFNE) != 0U)
+  for (uint32_t k = 0U; (k < BOOT_RX_TAKE_CAP) && ((u->ISR & USART_ISR_RXNE_RXFNE) != 0U); k++)
   {
     const uint32_t now = ticks();
     const uint32_t errors = u->ISR & (USART_ISR_ORE | USART_ISR_FE | USART_ISR_NE);
@@ -668,6 +719,7 @@ static void jump(void)
 
   boot_hand_over(&boot_hand);
   clocks_down();
+  SCB->VTOR = BOOT_RUN_BASE;
   __DSB();
   __ISB();
   __asm volatile ("msr msp, %0\n\tbx %1" : : "r" (vectors[0]), "r" (vectors[1]) : "memory");

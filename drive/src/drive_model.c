@@ -11,8 +11,9 @@
 #define MODEL_SEED   0x2545F491UL
 #define LCG_A        1664525U
 #define LCG_C        1013904223U
-#define LCG_TOP_BITS 8
-#define LCG_TOP_ONE  16777216.0f   /* 2^24: the top 24 bits as a fraction */
+#define LCG_TOP_BITS      8
+#define LCG_TOP_ONE       16777216.0f   /* 2^24: the top 24 bits as a fraction */
+#define DRIVE_LD_MIN_FRAC 0.05f
 
 void drive_model_defaults(drive_model_params_t *p)
 {
@@ -86,8 +87,13 @@ static void omega_add(drive_model_t *m, float d)
 
 static float model_ld(const drive_model_t *m)
 {
-  return (m->p.sat == 0.0f) ? m->p.ld
-         : (m->p.ld * (1.0f - m->p.sat * drive_tanh(m->id / m->p.i_sat)));
+  if (m->p.sat == 0.0f)
+  {
+    return m->p.ld;
+  }
+  const float ld = m->p.ld * (1.0f - m->p.sat * drive_tanh(m->id / m->p.i_sat));
+
+  return fmaxf(ld, m->p.ld * DRIVE_LD_MIN_FRAC);
 }
 
 void drive_model_sample(drive_model_t *m, drive_sample_t *out)

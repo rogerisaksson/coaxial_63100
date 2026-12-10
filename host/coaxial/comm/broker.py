@@ -579,6 +579,18 @@ def _kind(port):
     return None
 
 
+def _detach_daemon(proc):
+    """Release `proc` handle without triggering `Popen.__del__` `ResourceWarning` on exit."""
+    if sys.platform == 'win32':
+        handle = getattr(proc, '_handle', None)
+        if handle is not None:
+            with suppress(Exception):
+                handle.Close()
+        proc.returncode = 0
+    else:
+        threading.Thread(target=proc.wait, daemon=True).start()
+
+
 def spawn(port, baud=115200, wait=8.0):
     """Start a broker for `port` in its own process. True if it came up."""
 
@@ -595,6 +607,7 @@ def spawn(port, baud=115200, wait=8.0):
     while time.time() < until:
         said = serving()
         if said and said.get('serial') == port:
+            _detach_daemon(proc)
             return True
         if proc.poll() is not None:
             proc.wait()

@@ -95,8 +95,10 @@ uint8_t Board_SelfTest(board_check_t *out, uint8_t capacity)
   add(out, &n, capacity, "adc_pcsel", verdict(clean == 7), clean);
 
   /* ---- firmware integrity ---- */
-  const uint8_t *image = (const uint8_t *)g_pfnVectors;
-  const uint32_t length = (uint32_t)((const uint8_t *)&_etext - image);
+  const uint8_t  *image = (const uint8_t *)g_pfnVectors;
+  const uintptr_t base = (uintptr_t)image;
+  const uintptr_t end = (uintptr_t)&_etext;
+  const uint32_t  length = (end > base) ? (uint32_t)(end - base) : 0U;
 
   /* Reported, not judged: the board has nothing to compare these against. */
   add(out, &n, capacity, "image_len", BOARD_CHECK_INFO, (int32_t)length);

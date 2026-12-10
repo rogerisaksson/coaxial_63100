@@ -38,10 +38,10 @@ PyObject *quick_beside_fill(PyObject *self, PyObject *const *args, Py_ssize_t n)
   Py_ssize_t       bids[4];
   for (int i = 0; i < 4; i++)
     bids[i] = PyLong_AsSsize_t(PyTuple_GET_ITEM(args[9], i));
-  if (PyErr_Occurred() || h0 < 0 || h1 < 0 || 3 * (h0 + 1) > nxp || 3 * (h1 + 1) > nxp
+  if (PyErr_Occurred() || h0 < 0 || h1 < 0 || h0 > (nxp - 3) / 3 || h1 > (nxp - 3) / 3 || nxp < 3
       || s0 < 0 || s1 < 0 || e0 < 0 || e1 < 0 || s0 >= nsq || s1 >= nsq || e0 >= nsq || e1 >= nsq
-      || bids[0] < 0 || bids[1] < 0 || bids[2] < 0 || bids[3] < 0
-      || 9 * (bids[0] + 1) > nxm || 9 * (bids[1] + 1) > nxm || 9 * (bids[2] + 1) > nxm || 9 * (bids[3] + 1) > nxm)
+      || bids[0] < 0 || bids[1] < 0 || bids[2] < 0 || bids[3] < 0 || nxm < 9
+      || bids[0] > (nxm - 9) / 9 || bids[1] > (nxm - 9) / 9 || bids[2] > (nxm - 9) / 9 || bids[3] > (nxm - 9) / 9)
   {
     PyErr_Clear();
     Py_RETURN_FALSE;
@@ -152,7 +152,7 @@ PyObject *quick_drives(PyObject *self, PyObject *const *args, Py_ssize_t n)
   Py_DECREF(nv);
   if (bad)
     return NULL;
-  Py_RETURN_NONE;
+  return Py_NewRef(Py_None);
 }
 
 /* ---- quick_told: motion._told 4 array copies in C ----------------------------------- */
@@ -185,7 +185,7 @@ PyObject *quick_told(PyObject *self, PyObject *const *args, Py_ssize_t n)
   memcpy(dt, st, (size_t)nt * sizeof(double));
   memcpy(dj, sj, (size_t)nt * sizeof(double));
   memcpy(PyArray_DATA(do_), PyArray_DATA(so), (size_t)nt * sizeof(npy_bool));
-  Py_RETURN_TRUE;
+  return Py_NewRef(Py_True);
 }
 
 /* ---- quick_seat_f: sum seat corner vertical forces in C ----------------------------- */
@@ -233,9 +233,9 @@ PyObject *quick_seat_f(PyObject *self, PyObject *const *args, Py_ssize_t n)
         out[idx] += bf[i * cols + 1];
       }
     }
-    Py_RETURN_TRUE;
+    return Py_NewRef(Py_True);
   }
-  Py_RETURN_FALSE;
+  return Py_NewRef(Py_False);
 }
 
 /* ---- quick_post: 1 kHz worker post-step (paired + averaged + drawn) in one C call --- */

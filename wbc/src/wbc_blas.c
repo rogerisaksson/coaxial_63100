@@ -239,13 +239,17 @@ void wbc_matmul(const wbc_blas_t *l, wbc_view_t a, wbc_view_t b, double *o, ptrd
 /** dgesv on Fortran-ordered copies of a and b, as umath_linalg's linearize lays them. */
 static int gesv(const wbc_blas_t *l, wbc_view_t a, wbc_view_t b, int n, int nrhs, double *restrict x, double *work)
 {
+  if ((n <= 0) || (n > MOST) || (nrhs < 0))
+  {
+    return (n < 0) || (n > MOST) || (nrhs < 0);
+  }
   double *restrict af = work, *restrict bf = work + n * n;
   const double *restrict a_at = a.at, *restrict b_at = b.at;
   int64_t nn = n, nr = nrhs, info = 0, ipiv[MOST];
 
-  if (n > MOST)
+  if (nrhs == 0)
   {
-    return 1;
+    return 0;
   }
   for (int j = 0; j < n; j++)
   {
@@ -304,6 +308,10 @@ int wbc_potrf(const wbc_blas_t *l, wbc_view_t a, int n, double *restrict x, doub
   const char uplo = 'L';
   int64_t    nn = n, info = 0;
 
+  if (n <= 0)
+  {
+    return n < 0;
+  }
   fortran(a, n, n, work);
   l->potrf(&uplo, &nn, work, &nn, &info);
   for (int i = 0; i < n; i++)

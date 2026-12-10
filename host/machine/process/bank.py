@@ -16,6 +16,7 @@ from machine.senses import edge
 
 #: Smooth gain crossfade duration between WBC law and joint moves, s.
 HANDOVER_S = 0.08
+TABLE_CACHE_MAX = 256
 
 
 def _slots_table(g, wire, reset):
@@ -29,6 +30,8 @@ def _slots_table(g, wire, reset):
         if reset and len(base):
             base[0, latent.VALS] = np.where(base[0, latent.SAID] > 0.5, base[0, latent.VALS], g['rest'])
             base[0, latent.SAID] = 1.0
+        if len(tables) >= TABLE_CACHE_MAX:
+            tables.pop(next(iter(tables)), None)
         tables[key] = base
     return base
 

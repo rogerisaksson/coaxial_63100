@@ -74,13 +74,20 @@ def styled(sgr):
     return runs[0][1]
 
 
+def _evict_one(cache: dict) -> None:
+    try:
+        cache.pop(next(iter(cache)), None)
+    except (StopIteration, RuntimeError, KeyError):
+        pass
+
+
 def _style_of(fg, bg):
     if fg is None and bg is None:
         return None
     got = _STYLES.get((fg, bg))
     if got is None:
         if len(_STYLES) >= SGR_KEPT:
-            _STYLES.pop(next(iter(_STYLES)))
+            _evict_one(_STYLES)
         got = _STYLES[(fg, bg)] = Style(color=fg, bgcolor=bg)
     return got
 
@@ -97,7 +104,7 @@ _SGR_DONE = {}
 
 #: A list of these that would stop being a cache is a session's worth of
 #: art gone wrong; the cap only bounds it.
-SGR_KEPT = 8192
+SGR_KEPT = 1024
 
 
 def _sgr_effect(params):
@@ -142,7 +149,7 @@ def _runs_of(line):
         effect = _SGR_DONE.get(params)
         if effect is None:
             if len(_SGR_DONE) >= SGR_KEPT:
-                _SGR_DONE.pop(next(iter(_SGR_DONE)))
+                _evict_one(_SGR_DONE)
             effect = _SGR_DONE[params] = _sgr_effect(params)
         if effect is False:
             return None
@@ -221,7 +228,7 @@ def _laid_packed(raw_runs):
                         b = (k >> 24) - 1
                         bg = from_rgb((b >> 16) & 255, (b >> 8) & 255, b & 255)
                     if len(pcol) >= SGR_KEPT:
-                        pcol.pop(next(iter(pcol)))
+                        _evict_one(pcol)
                     pair = pcol[k] = (fg, bg)
                 p_idx = places[k] = len(palette)
                 palette.append(pair)

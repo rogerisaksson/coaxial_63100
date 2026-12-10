@@ -256,14 +256,22 @@ void fake_hear_frame(uint8_t port, const uint8_t *data, uint16_t len)
 /** What `port` sent since the last call, into `out`; its length. */
 uint16_t fake_said(uint8_t port, uint8_t *out, uint16_t cap)
 {
-  if (port >= DEV_UART_COUNT)
+  if ((port >= DEV_UART_COUNT) || ((out == NULL) && (cap > 0U)))
   {
     return 0U;
   }
   const uint16_t n = (s_port[port].out_len < cap) ? s_port[port].out_len : cap;
 
-  memcpy(out, s_port[port].out, n);
-  s_port[port].out_len = 0U;
+  if (n > 0U)
+  {
+    memcpy(out, s_port[port].out, n);
+  }
+  const uint16_t rem = (uint16_t)(s_port[port].out_len - n);
+  if (rem > 0U)
+  {
+    memmove(s_port[port].out, &s_port[port].out[n], rem);
+  }
+  s_port[port].out_len = rem;
   return n;
 }
 

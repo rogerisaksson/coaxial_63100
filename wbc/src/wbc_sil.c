@@ -14,10 +14,11 @@
 #include <stddef.h>
 #include <string.h>
 
-#define SIL_REG_SETPOINT 0x0100U
-#define SIL_REG_KP       0x0140U
-#define SIL_REG_FEED     0x0180U
-#define SIL_REG_LIMIT    0x01C0U
+#define SIL_REG_SETPOINT  0x0100U
+#define SIL_REG_KP        0x0140U
+#define SIL_REG_FEED      0x0180U
+#define SIL_REG_LIMIT     0x01C0U
+#define SIL_BUS_MAX_NODES 8
 
 typedef struct
 {
@@ -233,16 +234,23 @@ void wbc_sil_init(wbc_world_t *w, int nbuses, const int *counts, const int *join
 
   memset(&sil_state, 0, sizeof(sil_state));
   sil_state.w = w;
-  sil_state.nbuses = nbuses < WBC_SIL_BUSES ? nbuses : WBC_SIL_BUSES;
+  sil_state.nbuses = (nbuses < 0) ? 0 : ((nbuses < WBC_SIL_BUSES) ? nbuses : WBC_SIL_BUSES);
   for (int b = 0; b < sil_state.nbuses; b++)
   {
     wbc_sil_bus_t *bus = &sil_state.buses[b];
-    const int      cnt = counts[b] < 8 ? counts[b] : 8;
+    const int      raw_cnt = (counts != NULL) ? counts[b] : 0;
+    const int      cnt = (raw_cnt < 0) ? 0 : ((raw_cnt < SIL_BUS_MAX_NODES) ? raw_cnt : SIL_BUS_MAX_NODES);
 
     bus->count = cnt;
     for (int u = 0; u < cnt; u++)
     {
-      const int        j = joints[at];
+      if (at >= WBC_PASS_MAX)
+      {
+        bus->count = u;
+        break;
+      }
+      const int        raw_j = (joints != NULL) ? joints[at] : 0;
+      const int        j = ((raw_j >= 0) && (raw_j < WBC_PASS_MAX)) ? raw_j : 0;
       wbc_sil_board_t *bd = &sil_state.boards[at];
 
       bus->joints[u] = j;
@@ -331,6 +339,10 @@ int wbc_sil_transceive(wbc_world_t *w, int bus_id, const unsigned char *frame, i
 void wbc_sil_drive(wbc_world_t *w, int n_idx, const int *idx, const double *target,
                    const double *feed, const double *kp, const double *limit)
 {
+  if ((w == NULL) || (n_idx <= 0) || (idx == NULL))
+  {
+    return;
+  }
   const uint16_t regs[4] = {SIL_REG_SETPOINT, SIL_REG_FEED, SIL_REG_LIMIT, SIL_REG_KP};
   const double   scales[4] = {1e6, 1e3, 1e3, 1e3};
   const double  *inputs[4] = {target, feed, limit, kp};
@@ -548,7 +560,10 @@ void wbc_sil_off(wbc_world_t *w)
     wbc_sil_board_t *bd = &sil_state.boards[k];
 
     bd->limit = 0.0;
-    ((double *)(uintptr_t)w->limit)[bd->joint_idx] = 0.0;
+    if ((w != NULL) && (w->limit != NULL))
+    {
+      ((double *)(uintptr_t)w->limit)[bd->joint_idx] = 0.0;
+    }
   }
 }
 

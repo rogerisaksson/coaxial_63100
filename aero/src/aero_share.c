@@ -15,7 +15,10 @@
 #define FAR 1e30
 /** A held rotor is let go where its end is pulled the wrong way by more than this, of the
     wrench asked. */
-#define NEAR 1e-12
+#define NEAR           1e-12
+#define SIGN_SHIFT_F64 63
+#define ABS_MASK_F64   0x7FFFFFFFFFFFFFFFULL
+#define EXP_LAST_F64   0x7FEFFFFFFFFFFFFFULL
 
 /** All ones where a < b: the sign bit of their difference, no flag read. */
 static inline uint64_t lt(double a, double b)
@@ -52,6 +55,19 @@ static inline double least(double a, double b)
 static inline double most(double a, double b)
 {
   return pick(lt(a, b), a, b);
+}
+
+static inline uint64_t known64(double x)
+{
+  uint64_t u;
+
+  memcpy(&u, &x, sizeof(u));
+  return ~((uint64_t)0 - ((EXP_LAST_F64 - (u & ABS_MASK_F64)) >> SIGN_SHIFT_F64));
+}
+
+static inline double clean64(double x)
+{
+  return pick(known64(x), 0.0, x);
 }
 
 /** What the cost falls by a thrust, at `f`: a^T (W want) - H f. */
@@ -134,28 +150,33 @@ void aero_share(const aero_t *s, const float weigh[AERO_WRENCH],
                 const float hi[AERO_ROTORS], double f[AERO_ROTORS], uint32_t *bound)
 {
   double   a[AERO_WRENCH][N], h[N][N], g[N], side[N], r[N], p[N], reach[N];
-  double   low[N], high[N], near = NEAR;
+  double   w[AERO_WRENCH], q[AERO_WRENCH], low[N], high[N], near = NEAR;
   uint64_t open[N];
   uint32_t ends = 0U;
 
-  for (int i = 0; i < N; i++)
+  for (int k = 0; k < (int)AERO_WRENCH; k++)
   {
-    a[0][i] = (double)weigh[0];
-    a[1][i] = (double)(-weigh[1] * s->p.at_z[i]);
-    a[2][i] = (double)(weigh[2] * s->p.spin[i] * s->p.kappa);
-    a[3][i] = (double)(weigh[3] * s->p.at_x[i]);
+    w[k] = clean64((double)weigh[k]);
+    q[k] = clean64(want[k]);
   }
   for (int i = 0; i < N; i++)
   {
-    low[i] = (double)lo[i];
-    high[i] = most(low[i], (double)hi[i]);
+    a[0][i] = w[0];
+    a[1][i] = clean64((double)(-weigh[1] * s->p.at_z[i]));
+    a[2][i] = clean64((double)(weigh[2] * s->p.spin[i] * s->p.kappa));
+    a[3][i] = clean64((double)(weigh[3] * s->p.at_x[i]));
+  }
+  for (int i = 0; i < N; i++)
+  {
+    low[i] = clean64((double)lo[i]);
+    high[i] = most(low[i], clean64((double)hi[i]));
     f[i] = 0.5 * (low[i] + high[i]);
     open[i] = lt(low[i], high[i]);
     side[i] = 0.0;
     g[i] = 0.0;
     for (int k = 0; k < (int)AERO_WRENCH; k++)
     {
-      g[i] += a[k][i] * (double)weigh[k] * want[k];
+      g[i] += a[k][i] * w[k] * q[k];
     }
     for (int j = 0; j < N; j++)
     {
@@ -214,7 +235,7 @@ void aero_share(const aero_t *s, const float weigh[AERO_WRENCH],
   }
   for (int i = 0; i < N; i++)
   {
-    f[i] = least(high[i], most(low[i], f[i]));
+    f[i] = least(high[i], most(low[i], pick(known64(f[i]), low[i], f[i])));
     ends |= (uint32_t)(~lt(low[i], f[i]) & 1U) << i;
     ends |= (uint32_t)(~lt(f[i], high[i]) & 1U) << (i + N);
   }

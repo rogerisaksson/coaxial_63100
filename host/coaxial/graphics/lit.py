@@ -458,7 +458,10 @@ def _escape(packed):
         if packed >= 1 << 24:
             bg = (packed >> 24) - 1
             got += ansi.back((bg >> 16, (bg >> 8) & 255, bg & 255))
-        if len(_ESCAPES) >= 4096:
-            _ESCAPES.pop(next(iter(_ESCAPES)))
+        if len(_ESCAPES) >= 1024:
+            try:
+                _ESCAPES.pop(next(iter(_ESCAPES)), None)
+            except (StopIteration, RuntimeError, KeyError):
+                pass
         _ESCAPES[packed] = got
     return got

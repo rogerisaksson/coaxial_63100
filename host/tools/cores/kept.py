@@ -130,7 +130,6 @@ def flush(timeout=None):
     """Wait for any background `store(..., async_disk=True)` disk writes to complete."""
     with _SAVER_LOCK:
         pending = list(_PENDING)
-        _PENDING.clear()
     for fut in pending:
         with contextlib.suppress(Exception):
             fut.result(timeout=timeout)

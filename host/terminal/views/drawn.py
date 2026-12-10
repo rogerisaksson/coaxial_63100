@@ -76,9 +76,14 @@ def warm_here(size, zoom, held):
     while the board opens - its waits on the wire leave the interpreter free; the crew in
     `held['crew']`."""
     crew = gpu.card_crew((), shading._face())
-    orientation.render((0.0, 0.0, 0.0, 1.0), width=size[0], height=size[1], zoom=zoom,
-                       toon=True, wire=True, colour=True, crew=crew, persist={}, scroll=0.0,
-                       ahead=True)
+    try:
+        orientation.render((0.0, 0.0, 0.0, 1.0), width=size[0], height=size[1], zoom=zoom,
+                           toon=True, wire=True, colour=True, crew=crew, persist={}, scroll=0.0,
+                           ahead=True)
+    except BaseException:
+        if crew is not None:
+            crew.close()
+        raise
     held['crew'] = crew
 
 
@@ -114,7 +119,10 @@ def where(args, step, drawing, pool, warmed):
     if here and warming is not None:
         warming.join()
         say('ok', 'drawing', 'here on the card while its own process starts')
-        return drawing, held.get('crew') or gpu.card_crew((), shading._face())
+        use_crew = held.pop('crew', None) or gpu.card_crew((), shading._face())
+        if pool is not None and pool is not use_crew:
+            pool.close()
+        return drawing, use_crew
     if warming is not None:
         warming.join()
         if held.get('crew') is not None:
@@ -124,4 +132,6 @@ def where(args, step, drawing, pool, warmed):
         return drawing, pool
     say('warn', 'drawing', 'in this process: %s' % why)
     drawing.close()
+    if pool is not None:
+        pool.close()
     return None, bands(args, step)

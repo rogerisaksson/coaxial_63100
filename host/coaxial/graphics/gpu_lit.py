@@ -71,42 +71,47 @@ class LitRaster:
         layout = device.create_bind_group_layout(entries=[{
             'binding': 0, 'visibility': wgpu.ShaderStage.VERTEX | wgpu.ShaderStage.FRAGMENT,
             'buffer': {'type': wgpu.BufferBindingType.uniform}}])
-        self.uniform = device.create_buffer(
-            size=208, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
-        self.group = device.create_bind_group(layout=layout, entries=[{
-            'binding': 0, 'resource': {'buffer': self.uniform, 'offset': 0, 'size': 208}}])
-        attrs = ((wgpu.VertexFormat.float32x3, 12), (wgpu.VertexFormat.float32x3, 12),
-                 (wgpu.VertexFormat.float32x2, 8), (wgpu.VertexFormat.uint32, 4))
-        self.pipeline = device.create_render_pipeline(
-            layout=device.create_pipeline_layout(bind_group_layouts=[layout]),
-            vertex={'module': shader, 'entry_point': 'vs', 'buffers': [
-                {'array_stride': size, 'step_mode': wgpu.VertexStepMode.vertex,
-                 'attributes': [{'format': fmt, 'offset': 0, 'shader_location': k}]}
-                for k, (fmt, size) in enumerate(attrs)]},
-            primitive={'topology': wgpu.PrimitiveTopology.triangle_list,
-                       'cull_mode': wgpu.CullMode.none},
-            depth_stencil={'format': wgpu.TextureFormat.depth32float,
-                           'depth_write_enabled': True,
-                           'depth_compare': wgpu.CompareFunction.less},
-            fragment={'module': shader, 'entry_point': 'fs', 'targets': [
-                {'format': wgpu.TextureFormat.r32float},
-                {'format': wgpu.TextureFormat.rgba8unorm}]})
-        res_shader = device.create_shader_module(code=RESOLVE_WGSL)
-        self.res_layout = device.create_bind_group_layout(entries=[
-            {'binding': 0, 'visibility': wgpu.ShaderStage.FRAGMENT,
-             'texture': {'sample_type': wgpu.TextureSampleType.unfilterable_float,
-                         'view_dimension': wgpu.TextureViewDimension.d2, 'multisampled': False}},
-            {'binding': 1, 'visibility': wgpu.ShaderStage.FRAGMENT,
-             'texture': {'sample_type': wgpu.TextureSampleType.float,
-                         'view_dimension': wgpu.TextureViewDimension.d2, 'multisampled': False}}])
-        self.res_pipeline = device.create_render_pipeline(
-            layout=device.create_pipeline_layout(bind_group_layouts=[self.res_layout]),
-            vertex={'module': res_shader, 'entry_point': 'vs', 'buffers': []},
-            primitive={'topology': wgpu.PrimitiveTopology.triangle_list,
-                       'cull_mode': wgpu.CullMode.none},
-            fragment={'module': res_shader, 'entry_point': 'fs', 'targets': [
-                {'format': wgpu.TextureFormat.r32float},
-                {'format': wgpu.TextureFormat.rgba8unorm}]})
+        self.uniform = None
+        try:
+            self.uniform = device.create_buffer(
+                size=208, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
+            self.group = device.create_bind_group(layout=layout, entries=[{
+                'binding': 0, 'resource': {'buffer': self.uniform, 'offset': 0, 'size': 208}}])
+            attrs = ((wgpu.VertexFormat.float32x3, 12), (wgpu.VertexFormat.float32x3, 12),
+                     (wgpu.VertexFormat.float32x2, 8), (wgpu.VertexFormat.uint32, 4))
+            self.pipeline = device.create_render_pipeline(
+                layout=device.create_pipeline_layout(bind_group_layouts=[layout]),
+                vertex={'module': shader, 'entry_point': 'vs', 'buffers': [
+                    {'array_stride': size, 'step_mode': wgpu.VertexStepMode.vertex,
+                     'attributes': [{'format': fmt, 'offset': 0, 'shader_location': k}]}
+                    for k, (fmt, size) in enumerate(attrs)]},
+                primitive={'topology': wgpu.PrimitiveTopology.triangle_list,
+                           'cull_mode': wgpu.CullMode.none},
+                depth_stencil={'format': wgpu.TextureFormat.depth32float,
+                               'depth_write_enabled': True,
+                               'depth_compare': wgpu.CompareFunction.less},
+                fragment={'module': shader, 'entry_point': 'fs', 'targets': [
+                    {'format': wgpu.TextureFormat.r32float},
+                    {'format': wgpu.TextureFormat.rgba8unorm}]})
+            res_shader = device.create_shader_module(code=RESOLVE_WGSL)
+            self.res_layout = device.create_bind_group_layout(entries=[
+                {'binding': 0, 'visibility': wgpu.ShaderStage.FRAGMENT,
+                 'texture': {'sample_type': wgpu.TextureSampleType.unfilterable_float,
+                             'view_dimension': wgpu.TextureViewDimension.d2, 'multisampled': False}},
+                {'binding': 1, 'visibility': wgpu.ShaderStage.FRAGMENT,
+                 'texture': {'sample_type': wgpu.TextureSampleType.float,
+                             'view_dimension': wgpu.TextureViewDimension.d2, 'multisampled': False}}])
+            self.res_pipeline = device.create_render_pipeline(
+                layout=device.create_pipeline_layout(bind_group_layouts=[self.res_layout]),
+                vertex={'module': res_shader, 'entry_point': 'vs', 'buffers': []},
+                primitive={'topology': wgpu.PrimitiveTopology.triangle_list,
+                           'cull_mode': wgpu.CullMode.none},
+                fragment={'module': res_shader, 'entry_point': 'fs', 'targets': [
+                    {'format': wgpu.TextureFormat.r32float},
+                    {'format': wgpu.TextureFormat.rgba8unorm}]})
+        except BaseException:
+            _destroy(self.uniform)
+            raise
         self._mesh: tuple = ((), None, 0)
         self._pos_ring: tuple = ()
         self._pos_slot: int = 0
@@ -142,10 +147,23 @@ class LitRaster:
                 or len(index) != count):
             old_buffers, old_indices, old_ring = buffers, indices, self._pos_ring
             v_use = wgpu.BufferUsage.VERTEX | wgpu.BufferUsage.COPY_DST
-            ring = tuple(self.device.create_buffer(size=pos_c.nbytes, usage=v_use) for _ in range(3))
-            buffers = [ring[0]] + [self.device.create_buffer(size=a.nbytes, usage=v_use) for a in arrays[1:]]
-            indices = self.device.create_buffer(
-                size=index.nbytes, usage=wgpu.BufferUsage.INDEX | wgpu.BufferUsage.COPY_DST)
+            created: list = []
+            try:
+                for _ in range(3):
+                    created.append(self.device.create_buffer(size=pos_c.nbytes, usage=v_use))
+                ring = tuple(created[:3])
+                rest = []
+                for a in arrays[1:]:
+                    b = self.device.create_buffer(size=a.nbytes, usage=v_use)
+                    created.append(b)
+                    rest.append(b)
+                buffers = [ring[0]] + rest
+                indices = self.device.create_buffer(
+                    size=index.nbytes, usage=wgpu.BufferUsage.INDEX | wgpu.BufferUsage.COPY_DST)
+                created.append(indices)
+            except BaseException:
+                _destroy(*created)
+                raise
             count = len(index)
             self._pos_ring, self._pos_slot, self._mesh_hist = ring, 0, []
             self._mesh = self._state[1] = (buffers, indices, count)
@@ -175,35 +193,47 @@ class LitRaster:
         self._targets.clear()
         self._targets_gen += 1
         self._last_resolved = None
-        depth_t = self.device.create_texture(
-            size=(width, height, 1), format=wgpu.TextureFormat.r32float, usage=out)
-        colour_t = self.device.create_texture(
-            size=(width, height, 1), format=wgpu.TextureFormat.rgba8unorm, usage=out)
-        depth_v, colour_v = depth_t.create_view(), colour_t.create_view()
-        bpr = ((4 * width + 255) // 256) * 256
-        plane_sz = bpr * height
-        stage_b = self.device.create_buffer(
-            size=max(256, plane_sz * 2),
-            usage=wgpu.BufferUsage.COPY_DST | wgpu.BufferUsage.MAP_READ)
-        if not fsaa:
-            z_t = self.device.create_texture(
-                size=(width, height, 1), format=wgpu.TextureFormat.depth32float,
-                usage=wgpu.TextureUsage.RENDER_ATTACHMENT)
-            got = (depth_t, colour_t, z_t, None, None, None, depth_v, colour_v, z_t.create_view(), None, None,
-                   stage_b, bpr, plane_sz)
-        else:
-            depth_hi = self.device.create_texture(
-                size=(width * 4, height * 4, 1), format=wgpu.TextureFormat.r32float, usage=hi)
-            colour_hi = self.device.create_texture(
-                size=(width * 4, height * 4, 1), format=wgpu.TextureFormat.rgba8unorm, usage=hi)
-            z_hi = self.device.create_texture(
-                size=(width * 4, height * 4, 1), format=wgpu.TextureFormat.depth32float,
-                usage=wgpu.TextureUsage.RENDER_ATTACHMENT)
-            dh_v, ch_v, zh_v = depth_hi.create_view(), colour_hi.create_view(), z_hi.create_view()
-            res_group = self.device.create_bind_group(layout=self.res_layout, entries=[
-                {'binding': 0, 'resource': dh_v}, {'binding': 1, 'resource': ch_v}])
-            got = (depth_t, colour_t, z_hi, depth_hi, colour_hi, res_group, depth_v, colour_v, zh_v, dh_v, ch_v,
-                   stage_b, bpr, plane_sz)
+        created: list = []
+        try:
+            depth_t = self.device.create_texture(
+                size=(width, height, 1), format=wgpu.TextureFormat.r32float, usage=out)
+            created.append(depth_t)
+            colour_t = self.device.create_texture(
+                size=(width, height, 1), format=wgpu.TextureFormat.rgba8unorm, usage=out)
+            created.append(colour_t)
+            depth_v, colour_v = depth_t.create_view(), colour_t.create_view()
+            bpr = ((4 * width + 255) // 256) * 256
+            plane_sz = bpr * height
+            stage_b = self.device.create_buffer(
+                size=max(256, plane_sz * 2),
+                usage=wgpu.BufferUsage.COPY_DST | wgpu.BufferUsage.MAP_READ)
+            created.append(stage_b)
+            if not fsaa:
+                z_t = self.device.create_texture(
+                    size=(width, height, 1), format=wgpu.TextureFormat.depth32float,
+                    usage=wgpu.TextureUsage.RENDER_ATTACHMENT)
+                created.append(z_t)
+                got = (depth_t, colour_t, z_t, None, None, None, depth_v, colour_v, z_t.create_view(), None, None,
+                       stage_b, bpr, plane_sz)
+            else:
+                depth_hi = self.device.create_texture(
+                    size=(width * 4, height * 4, 1), format=wgpu.TextureFormat.r32float, usage=hi)
+                created.append(depth_hi)
+                colour_hi = self.device.create_texture(
+                    size=(width * 4, height * 4, 1), format=wgpu.TextureFormat.rgba8unorm, usage=hi)
+                created.append(colour_hi)
+                z_hi = self.device.create_texture(
+                    size=(width * 4, height * 4, 1), format=wgpu.TextureFormat.depth32float,
+                    usage=wgpu.TextureUsage.RENDER_ATTACHMENT)
+                created.append(z_hi)
+                dh_v, ch_v, zh_v = depth_hi.create_view(), colour_hi.create_view(), z_hi.create_view()
+                res_group = self.device.create_bind_group(layout=self.res_layout, entries=[
+                    {'binding': 0, 'resource': dh_v}, {'binding': 1, 'resource': ch_v}])
+                got = (depth_t, colour_t, z_hi, depth_hi, colour_hi, res_group, depth_v, colour_v, zh_v, dh_v, ch_v,
+                       stage_b, bpr, plane_sz)
+        except BaseException:
+            _destroy(*created)
+            raise
         self._targets[key] = got
         return got
 
@@ -267,6 +297,7 @@ class LitRaster:
                 self._u_light = (l_key, np.array([uk[0], uk[1], uk[2], 0.0, uf[0], uf[1], uf[2], GLOSS], np.float32))
             ub[28:36] = self._u_light[1]
             ub[36:52] = 0.0 if rig is None else np.asarray(rig, np.float32)
+            assert self.uniform is not None
             self.device.queue.write_buffer(self.uniform, 0, ub)
             same_clock = bool(clock is not None and self._mesh_hist and abs(float(clock) - self._mesh_hist[-1][9]) <= 1e-6)
             buffers, indices, count = self._upload([pos_c, nrm_c, uv_c, mat_c], idx_c, reuse_slot=same_clock)

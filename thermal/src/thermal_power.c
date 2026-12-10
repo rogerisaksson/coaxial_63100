@@ -30,6 +30,7 @@
 
 #define THERMAL_MILLIS_CAP_F   2.0e9f
 #define THERMAL_MILLIS_CAP     2000000000
+#define THERMAL_USED_FULL      255U
 #define RDS_REF_TEMP_C         25.0f
 #define DIODE_MEAN_PER_RMS     0.9f
 
@@ -272,6 +273,20 @@ void thermal_budget(const thermal_t *th, const thermal_power_t *p,
 
   for (int i = 0; i < THERMAL_NODES; i++)
   {
+    if ((soa->limit_c[i] > 0.0f)
+        && (!isfinite(th->ambient) || !isfinite(judged(th, p, i)) || !isfinite(net[i])))
+    {
+      out->used[i] = THERMAL_USED_FULL;
+      out->tripped = true;
+      out->soak_j[i] = 0.0f;
+      if (!soa->undriven[i])
+      {
+        spent = 1.0f;
+        out->worst = THERMAL_USED_FULL;
+        out->worst_node = (uint8_t)i;
+      }
+      continue;
+    }
     const int used = used_of(th, p, soa, i);
 
     if (used < 0)
