@@ -5,17 +5,19 @@ from machine import libm
 from machine.aircraft import aerokin, so3_pack as P
 from machine.aircraft.helicopter.kit import SO3
 from machine.aircraft.ornithopter.airframe import (AFT_GOV_RAD_S, AFT_RATIO, AFT_Z, ATT_KD, ATT_KP, BEAT_PULSE,
-                                                   BODY_CDA, CYCLIC_DRAG, FLAP_ROCK_HZ, FLAP_ROCK_RAD, FORE_Z,
+                                                   BODY_CDA, CYCLIC_DRAG, FLAP_ROCK_HZ, FLAP_ROCK_RAD, FOOT_M, FORE_Z,
                                                    GEAR_RATIO, GOV_RAD_S, GRAVITY, IDLE_RAD_S, INDUCED_DRAG, INERTIA,
-                                                   INFLOW_FLOOR, K_DRAG, K_LIFT, K_PITCH, K_ROLL, K_THRUST, K_YAW,
-                                                   LISP_PATH, MASS_KG, MIN_AIR_M_S, PROFILE_DRAG, RHO, ROLL_KD,
-                                                   ROLL_KP, STUNT_BOOST, STUNT_YAW_RAD_S, WAKE_FLOOR_M_S, WIND_REG,
-                                                   WING_CHORD, WING_SPAN, WO_PULL, WO_TURN, WO_WIND, YAW_KD, YAW_KP)
+                                                   INFLOW_FLOOR, INFLOW_J0, K_DRAG, K_LIFT, K_PITCH, K_ROLL,
+                                                   K_THRUST, K_YAW, LISP_PATH, MASS_KG, MIN_AIR_M_S, PROFILE_DRAG,
+                                                   RHO, ROLL_KD, ROLL_KP, ROTOR, SHOULDER_Y, SKID_M, STUNT_BOOST,
+                                                   STUNT_YAW_RAD_S, W_TOP, WAKE_FLOOR_M_S, WIND_REG, WING_CHORD,
+                                                   WING_SPAN, WO_PULL, WO_TURN, WO_WIND, YAW_KD, YAW_KP,
+                                                   _PITCH_PER_RAD, _TIP_R)
 from machine.aircraft.quad import STEP_S
-from machine.aircraft.so3_step import (PULL_HELD, climb_np, course_rate, dive_vertical_np, dot3, gov_speed_np,
-                                       held_flag_np, lean_np, mat_mul, norm3, observe_wind_spin_np, quad_inflow_np,
-                                       rot_x, smooth_target_np, so3_torques_np, spooled_np, step_hold_np,
-                                       stunt_step_np, turn_heading)
+from machine.aircraft.so3_step import (climb_np, course_rate, dive_vertical_np, dot3, gov_speed_np, ground_np,
+                                       held_flag_np, lean_np, mat_mul, norm3, observe_wind_spin_np, rot_x,
+                                       smooth_target_np, so3_torques_np, spooled_np, step_hold_np, stunt_step_np,
+                                       turn_heading)
 
 _ORNI_OBS_P = (MIN_AIR_M_S, WO_WIND, WIND_REG, WO_TURN, SO3['wind_reg_share'], SO3['turn_leak'], SO3['turn_cap'])
 ORNI_TAG = P.tag_of(LISP_PATH)
@@ -26,10 +28,14 @@ def _cda_np(stroke):
     return BODY_CDA + 0.5 * K_LIFT * WING_SPAN * WING_CHORD * (1.0 + 0.5 * np.abs(stroke))
 
 
-def _inflow_np(along, vh, w_eq):
+def _v0_np(w_eq):
     import numpy as np
-    return quad_inflow_np(along, w_eq) * (
-        1.0 + K_LIFT * np.minimum(INFLOW_FLOOR, vh / np.maximum(w_eq * WING_SPAN, WAKE_FLOOR_M_S)))
+    return INFLOW_J0 * np.maximum(1.0, _PITCH_PER_RAD * np.abs(w_eq))
+
+
+def _edge_np(vh, w_eq):
+    import numpy as np
+    return 1.0 + K_LIFT * np.minimum(INFLOW_FLOOR, vh / np.maximum(np.abs(w_eq) * _TIP_R, WAKE_FLOOR_M_S))
 
 
 def _drag_np(stroke, pitch_t, roll_d, w_eq):
@@ -37,7 +43,7 @@ def _drag_np(stroke, pitch_t, roll_d, w_eq):
         pitch_t * pitch_t + roll_d * roll_d))) * (K_DRAG * w_eq * w_eq)
 
 
-def _observe_np(mem, turn, spin, vel, h, lift_in, sp0, sp1, pctrl, dt):
+def _observe_np(mem, turn, spin, vel, h, sp0, sp1, pctrl, dt):
     import numpy as np
     obs_on = (h > SO3['obs_h_m']) & (mem[P.M_BEGUN] > 0.5)
     dp, dt_w = np.maximum(0.0, 1.0 - WO_PULL * dt), np.maximum(0.0, 1.0 - WO_TURN * dt)
@@ -49,15 +55,17 @@ def _observe_np(mem, turn, spin, vel, h, lift_in, sp0, sp1, pctrl, dt):
     stroke0, pitch_t0, roll_d0, yaw_t0 = pctrl[0], pctrl[1], pctrl[2], pctrl[3]
     alpha0 = (0.5 * RHO * _cda_np(stroke0) / MASS_KG) * fast0
     up = turn[:, 1]
-    s_along = dot3(u0, up) * np.where(stroke0 >= 0.0, 1.0, -1.0)
-    lift0 = lift_in * _inflow_np(s_along, libm.hypot(u0[0], u0[2]), w_eq)
+    along0 = dot3(u0, up)
+    v0, edge0 = _v0_np(w_eq), _edge_np(libm.hypot(u0[0], u0[2]), w_eq)
+    s_raw = stroke0 - along0 / v0
+    gnd0 = ground_np(h, up[1], s_raw, SKID_M + FOOT_M, SHOULDER_Y, WING_SPAN)
+    lift0 = K_THRUST * w_sq * np.clip(s_raw, -1.0, 1.0) * edge0 * gnd0
     off = vel - mem[P.M_VEL:P.M_VEL + 3]
     g_vec = np.array([0.0, GRAVITY, 0.0], dtype=float)
     acc0 = (lift0 * up) / MASS_KG - g_vec + mem[P.M_PUSH:P.M_PUSH + 3] - alpha0 * u0
     vel_a = mem[P.M_VEL:P.M_VEL + 3] + dt * (acc0 + 2.0 * WO_PULL * off)
     push_a0 = mem[P.M_PUSH:P.M_PUSH + 3] + (dt * WO_PULL * WO_PULL) * off
-    gamma0 = np.where((w_eq > 1.0) & (np.abs(s_along) < SO3['inflow_edge_max_x'] * w_eq * WING_SPAN),
-                      np.abs(lift_in) / np.maximum(2.0 * MASS_KG * w_eq * WING_SPAN, 1e-9), 0.0)
+    gamma0 = np.where((w_eq > 1.0) & (np.abs(s_raw) < 1.0), K_THRUST * w_sq * edge0 * gnd0 / (MASS_KG * v0), 0.0)
     q_w0 = _drag_np(stroke0, pitch_t0, roll_d0, w_eq)
     tau0 = np.stack([K_PITCH * w_sq * pitch_t0 - (INERTIA[2] - INERTIA[1]) * spin[1] * spin[2],
                      K_YAW * w_a * w_a * yaw_t0 - q_w0 - (INERTIA[0] - INERTIA[2]) * spin[2] * spin[0],
@@ -76,18 +84,20 @@ def step_arrays(mem, inp, out):
     import numpy as np
     turn = inp[P.I_RMAT:P.I_RMAT + 9].reshape(3, 3)
     spin, vel, at = inp[P.I_SPIN:P.I_SPIN + 3], inp[P.I_VEL:P.I_VEL + 3], inp[P.I_AT:P.I_AT + 3]
-    h, v, lift_in, phase_in = inp[P.I_H], inp[P.I_V], inp[P.I_LIFT], inp[P.I_PHASE]
+    h, v, phase_in = inp[P.I_H], inp[P.I_V], inp[P.I_PHASE]
     sp0, sp1, pctrl = inp[P.I_SP], inp[P.I_SP + 1], inp[P.I_PCTRL:P.I_PCTRL + 4]
     dt, pull_max = inp[P.I_DT], inp[P.I_PULL]
     vel_hat, push_hat, wind, spin_hat, turn_hat = _observe_np(
-        mem, turn, spin, vel, h, lift_in, sp0, sp1, pctrl, dt)
+        mem, turn, spin, vel, h, sp0, sp1, pctrl, dt)
     u = vel - wind
     prev_stroke = pctrl[0]
     w_f_prev, w_a_prev = np.where(sp0 > 1.0, sp0, mem[P.M_CTRL]), np.where(sp1 > 1.0, sp1, mem[P.M_CTRL + 1])
     w_eq_prev = np.sqrt(0.5 * (w_f_prev * w_f_prev + w_a_prev * w_a_prev))
     beat = np.maximum(1.0, w_eq_prev / GEAR_RATIO)
-    s_al_p = dot3(u, turn[:, 1]) * np.where(prev_stroke >= 0.0, 1.0, -1.0)
-    lift_prev = lift_in * _inflow_np(s_al_p, libm.hypot(u[0], u[2]), w_eq_prev)
+    along_p, vh_u = dot3(u, turn[:, 1]), libm.hypot(u[0], u[2])
+    s_raw_p = prev_stroke - along_p / _v0_np(w_eq_prev)
+    gnd_p = ground_np(h, turn[1, 1], s_raw_p, SKID_M + FOOT_M, SHOULDER_Y, WING_SPAN)
+    lift_prev = K_THRUST * w_eq_prev * w_eq_prev * np.clip(s_raw_p, -1.0, 1.0) * _edge_np(vh_u, w_eq_prev) * gnd_p
     w_rock = (0.5 * lift_prev * BEAT_PULSE * (FORE_Z - AFT_Z)) * libm.sin(
         2.0 * phase_in + beat * STEP_S) / (2.0 * beat * INERTIA[0])
     spin_eff = np.stack([spin[0] - w_rock, spin[1], spin[2]])
@@ -96,9 +106,9 @@ def step_arrays(mem, inp, out):
     c0, s0 = mem[P.M_HEAD], mem[P.M_HEAD + 1]
     rate = course_rate(c0, s0, inp[P.I_HEIGHT], inp[P.I_TURN], inp[P.I_SLIDE], inp[P.I_NOSE])
     c, s = turn_heading(c0, s0, rate, dt)
-    sp_t0, sp_t1 = spooled_np(inp[P.I_OUT_SP0], np.sqrt(reach * MASS_KG / K_THRUST), IDLE_RAD_S)
+    sp_t0, _sp_t1 = spooled_np(inp[P.I_OUT_SP0], np.sqrt(reach * MASS_KG / K_THRUST), IDLE_RAD_S, ROTOR)
     up_p, doing_p = climb_np(inp[P.I_HEIGHT], inp[P.I_PACE], inp[P.I_CLIMB], inp[P.I_PUSH], h, v,
-                             reach - GRAVITY, sp_t0, sp_t1, dt, aerokin.KD)
+                             reach - GRAVITY, sp_t0, 0.0, dt, aerokin.KD)
     beside = np.sqrt(np.maximum(reach * reach - GRAVITY * GRAVITY, 0.0))
     al_p, spot_p, speed_p = lean_np(
         mem[P.M_SPOT:P.M_SPOT + 2], mem[P.M_SPEED:P.M_SPEED + 2], c, s, inp[P.I_SPEED], inp[P.I_SLIDE],
@@ -138,22 +148,24 @@ def step_arrays(mem, inp, out):
     tau = so3_torques_np(turn, r_des, w_ff_use, spin_eff, turn_hat, np.array(INERTIA, dtype=float),
                          np.array([ATT_KP, YAW_KP, ROLL_KP]), np.array([ATT_KD, YAW_KD, ROLL_KD]))
     has_lim = inp[P.I_HAS_LIM] > 0.5
-    w_top = np.where(has_lim, inp[P.I_LIM], PULL_HELD)
+    w_top = np.where(has_lim, inp[P.I_LIM], W_TOP)
     w_aft_top = np.where(has_lim, inp[P.I_LIM + 1], w_top)
     w_gov = gov_speed_np(GOV_RAD_S, STUNT_BOOST, stunt, inv, rate, STUNT_YAW_RAD_S, along, f_des,
                          MASS_KG * GRAVITY, GRAVITY)
-    w_ref = np.maximum(w_gov, np.where(sp0 > 1.0, sp0, mem[P.M_CTRL]))
-    along_u = dot3(u, turn[:, 1])
-    f_comp = f_des / np.maximum(INFLOW_FLOOR, _inflow_np(
-        np.where(f_des >= 0.0, along_u, -along_u), libm.hypot(u[0], u[2]), w_ref))
-    w_f_ask = np.minimum(w_top, w_gov)
-    w_f_cur = np.maximum(IDLE_RAD_S, np.where(has_lim & (sp0 > 1.0), sp0, w_f_ask))
+    edge_g = _edge_np(vh_u, w_gov)
+    c_need = np.where(f_des >= 0.0, along_p, -along_p) / (INFLOW_J0 * _PITCH_PER_RAD)
+    w_need = 0.5 * (c_need + np.sqrt(c_need * c_need + 4.0 * np.abs(f_des) / (K_THRUST * edge_g)))
+    w_f_ask = np.minimum(w_top, np.maximum(w_gov, w_need))
+    w_f_cur = np.maximum(IDLE_RAD_S, np.where(sp0 > 1.0, sp0, w_f_ask))
     w_a_ask = np.minimum(w_aft_top, np.maximum(AFT_GOV_RAD_S, AFT_RATIO * w_f_ask))
-    w_a_cur = np.maximum(IDLE_RAD_S, np.where(has_lim & (sp1 > 1.0), sp1, w_a_ask))
+    w_a_cur = np.maximum(IDLE_RAD_S, np.where(sp1 > 1.0, sp1, w_a_ask))
     w_sq_cur = 0.5 * (w_f_cur * w_f_cur + w_a_cur * w_a_cur)
-    stroke = np.clip(f_comp / (K_THRUST * w_sq_cur), -1.0, 1.0)
+    w_eq_cur = np.sqrt(w_sq_cur)
+    edge, v0_c = _edge_np(vh_u, w_eq_cur), _v0_np(w_eq_cur)
+    gnd_c = ground_np(h, turn[1, 1], f_des, SKID_M + FOOT_M, SHOULDER_Y, WING_SPAN)
+    stroke = np.clip(f_des / (K_THRUST * w_sq_cur * edge * gnd_c) + along_p / v0_c, -1.0, 1.0)
     pitch_t, roll_d = np.clip(tau[0] / (K_PITCH * w_sq_cur), -1.0, 1.0), np.clip(tau[2] / (K_ROLL * w_sq_cur), -1.0, 1.0)
-    yaw_t = np.clip((tau[1] + _drag_np(stroke, pitch_t, roll_d, np.sqrt(w_sq_cur))) / (K_YAW * w_a_cur * w_a_cur), -1.0, 1.0)
+    yaw_t = np.clip((tau[1] + _drag_np(stroke, pitch_t, roll_d, w_eq_cur)) / (K_YAW * w_a_cur * w_a_cur), -1.0, 1.0)
     hot = inp[P.I_HEIGHT] > SO3['stop_row_m']
     ws0 = np.where(has_lim, np.minimum(inp[P.I_LIM], np.where(hot, GOV_RAD_S, IDLE_RAD_S)),
                    np.where(hot, GOV_RAD_S, IDLE_RAD_S))
@@ -161,8 +173,9 @@ def step_arrays(mem, inp, out):
                    np.where(hot, AFT_GOV_RAD_S, IDLE_RAD_S))
     sp_out = np.where(stopped, np.stack([ws0, ws1]), np.stack([w_f_ask, w_a_ask]))
     ctrl_out = np.where(stopped, np.zeros(4), np.stack([stroke, pitch_t, roll_d, yaw_t]))
+    s_eff = np.clip(stroke - along_p / v0_c, -1.0, 1.0)
     frc_out = np.where(stopped, np.zeros(2), np.stack([
-        0.5 * K_THRUST * w_f_cur * w_f_cur * stroke, 0.5 * K_THRUST * w_a_cur * w_a_cur * stroke]))
+        0.5 * K_THRUST * w_f_cur * w_f_cur * s_eff * edge, 0.5 * K_THRUST * w_a_cur * w_a_cur * s_eff * edge]))
     bound_f = np.where(np.abs(stroke) >= SO3['sat_bound'], 1.0, 0.0) + 2.0 * np.where(np.abs(yaw_t) >= SO3['sat_bound'], 1.0, 0.0)
     held_v = np.where(stopped, 0.0, np.where(
         held_flag_np(stunt, inp[P.I_HEIGHT], h, vel, at, spot, turn[1, 1], inv), 1.0, 0.0))

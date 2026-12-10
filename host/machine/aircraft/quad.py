@@ -77,7 +77,7 @@ STEP_S = _GOV['step_time']
 #: A disc's thrust falls with the air through it along its axis - the frame's own way, the
 #: wind's and its eddy's against it -, to none at INFLOW_J0 of its pitch's speed, a 16x14's
 #: 0.356 m a turn: APC's zero thrust stands a little past the geometric pitch.
-INFLOW_J0, PITCH_M = _ROT['inflow_j0'], _ROT['blade_pitch']
+INFLOW_J0, PITCH_M, PROP_INERTIA = _ROT['inflow_j0'], _ROT['blade_pitch'], _ROT['prop_inertia']
 
 #: The frame's inertia, kg m^2 about its axes, solved statically in `rigid_body`.
 INERTIA = (float(_RB['inertia_xx']), float(_RB['inertia_yy']), float(_RB['inertia_zz']))
@@ -87,7 +87,7 @@ INERTIA = (float(_RB['inertia_xx']), float(_RB['inertia_yy']), float(_RB['inerti
 #: drag's area, its rotors' idle - a sixth of its weight at any size.
 _POWERS = {'MASS_KG': 3.0, 'ARM_M': 1.0, 'K_THRUST': 4.0, 'K_DRAG': 5.0, 'BODY_CDA': 2.0,
            'DISC_M': 1.0, 'SKID_M': 1.0, 'FOOT_M': 1.0, 'DISC_R': 1.0, 'DISC_HALF_M': 1.0,
-           'PITCH_M': 1.0, 'IDLE_RAD_S': -0.5, 'HOVER_M': 1.0, 'FLOOR_M': 1.0,
+           'PITCH_M': 1.0, 'PROP_INERTIA': 5.0, 'IDLE_RAD_S': -0.5, 'HOVER_M': 1.0, 'FLOOR_M': 1.0,
            'SPIN_S': 1.0}
 _BUILT = dict({name: globals()[name] for name in _POWERS}, HUB_M=HUB_M, INERTIA=INERTIA)
 FOOT_SPAN_SHARE = 0.7
@@ -363,6 +363,13 @@ def ground(d, r):
     for a wake that never reaches the floor (`d` <= 0)."""
     q = r / (4.0 * max(d, 0.5 * r)) if d > 0.0 else 0.0
     return 1.0 / (1.0 - q * q)
+
+
+def ground_effect(h, r11, ask, rest, middle, radius):
+    """Cheeseman-Bennett ground effect at height `h` above `rest`, vertical axis component `r11`,
+    disc offset `middle` and `radius`, directed along `ask`."""
+    up = -r11 if ask < 0.0 else r11
+    return ground((h + rest + r11 * middle) / up if up > 0.0 else 0.0, radius)
 
 
 def speed_for(thrust, along=0.0):

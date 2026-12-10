@@ -13,13 +13,20 @@ from coaxial.model import inverter
 from machine.aircraft import aerobatics, aerokin, course, flightpack, helicopter, pull, sweep, weather
 from terminal.views.quad import flight as qflight
 from terminal.views.quad.flight import (CRASHED, CRASH_S, TICK_S, _step_bus_and_heat, _step_drives,
-                                        arm, fallen, lined, observers, reset, spun, struck)
+                                        fallen, lined, observers, reset, spun, struck)
 
 #: The helicopter's two 63100 drives: main rotor on the mast and tail rotor on the boom.
 ROTORS = ('MAIN', 'TAIL')
 
 #: The page's flights: the 3D helicopter routine first, then the 16-gate race course.
 CARD = sweep.opened(helicopter.CARD) + course.TWIN_CARD
+
+
+def arm(rig, slot=0, **kw):
+    """A stand-in board armed (`quad.flight.arm`) under the helicopter's own main (`slot=0`) or
+    tail (`slot=1`) reflected rotor inertia and drag."""
+    rotor_m = kw.pop('rotor_m', helicopter.DRIVE_ROTORS[slot])
+    return qflight.arm(rig, rotor_m=rotor_m, **kw)
 
 
 def fresh(craft=helicopter):
@@ -41,7 +48,7 @@ def shell(flight, rotors, craft=helicopter):
     craft now."""
     left = flight['cells']['left']
     hold = min([pull.I_WEP] + [(r['budget'] or {}).get('hold_amps', pull.I_WEP) for r in rotors])
-    w_top = pull.top(left, min(pull.I_MAX, hold))
+    w_top = pull.top(left, min(pull.I_MAX, hold), getattr(craft, 'ROTOR', pull.ROTOR), len(rotors))
     have = aerokin.HEADROOM * min(craft.PULL_MAX, craft.K_THRUST * w_top * w_top / craft.MASS_KG)
     flat = left <= flightpack.RESERVE
     return have, flat or have < aerokin.LEAST * craft.GRAVITY, not flat and hold >= pull.I_MAX
@@ -121,28 +128,30 @@ def flown(rotors, sky, core, law, row, flight, dt, craft=helicopter):
     holds = [0.0 if r['fault'] else min(clamp, (r['budget'] or {}).get('hold_amps', clamp))
              for r in rotors]
     turned = getattr(craft, 'ROTOR', pull.ROTOR)
-    top, count, out = pull.ceiling(volts, clamp, turned), max(1, int(round(dt / TICK_S))), None
+    drive_rotors = getattr(craft, 'DRIVE_ROTORS', (turned,) * len(rotors))
+    tops = [pull.ceiling(volts, clamp, rm) for rm in drive_rotors]
+    count, out = max(1, int(round(dt / TICK_S))), None
     along = core.plan(law, row, sky.state(False), dt, flight['pull'])
     scales = craft.drive_loads(sky.controls, getattr(sky, 'share', 1.0))
-    for rotor, sc in zip(rotors, scales):
+    for rotor, rm, sc in zip(rotors, drive_rotors, scales):
         w = rotor['w']
         rotor['rig'].board.drive.model.configure(
-            b=turned.b + 2.0 * turned.drag * abs(w),
-            load=(sc - 2.0) * turned.drag * w * abs(w), vdc=volts)
+            b=rm.b + 2.0 * rm.drag * abs(w),
+            load=(sc - 2.0) * rm.drag * w * abs(w), vdc=volts)
     periods = int(round(TICK_S * inverter.FSW))
     for _ in range(count):
         _step_drives(rotors, periods)
         limits = [max(craft.IDLE_RAD_S,
-                      min(top, r['ask'] + min(pull.slew(clamp, r['w_hat'], turned),
-                                              pull.reach(r['w_hat'], volts, hold, turned)) * TICK_S))
-                  for r, hold in zip(rotors, holds)]
+                      min(top, r['ask'] + min(pull.slew(clamp, r['w_hat'], rm),
+                                              pull.reach(r['w_hat'], volts, hold, rm)) * TICK_S))
+                  for r, rm, top, hold in zip(rotors, drive_rotors, tops, holds)]
         out = core.step(law, row, sky.state(False), TICK_S, flight['pull'], limits, along)
         for rotor, speed in zip(rotors, out.speeds):
             throttled(rotor, speed)
             rotor['ask'] = speed
         if air is not None:
             weather.blown(air, TICK_S)
-        sky.step((rotors[0]['w'], rotors[1]['w']) + tuple(out.controls), TICK_S, air)
+        sky.step((rotors[0]['w'], rotors[1]['w']) + tuple(out.controls), TICK_S, air, driven=True)
     assert out is not None
     flight['controls'] = out.controls
     _step_bus_and_heat(rotors, sky, flight, dt, craft.COOLING)

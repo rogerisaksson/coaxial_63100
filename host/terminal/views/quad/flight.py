@@ -119,7 +119,7 @@ def arm(rig, clock=1, warm_s=100.0, room='bench', rotor_m=pull.ROTOR):
     board.ctrl.load(Feedback(SpeedPI(SPEED_HZ, pull.I_WEP, kt, rotor_m.j, rotor_m.b, rotor_m.drag),
                              prefilter=Slew(pull.slew(pull.I_WEP, math.inf, rotor_m)), measure=Gain(1.0 / pairs)))
     board.ctrl.wire('omega_hat', 'iq_ref', LOOP_HZ)
-    rotor = {'rig': rig, 'pairs': pairs, 'w': 0.0, 'w_hat': 0.0, 'iq': 0.0,
+    rotor = {'rig': rig, 'rotor': rotor_m, 'pairs': pairs, 'w': 0.0, 'w_hat': 0.0, 'iq': 0.0,
              'amps': 0.0, 'angle': 0.0, 'ask': 0.0, 'cut': False, 'fault': None,
              'budget': {}, 'ident': {}, 'board_c': None,
              'cooling': mheat.cooling_state(cooling=quad.COOLING),
@@ -313,8 +313,9 @@ def fallen(rotors, sky, flight, dt, cut=True):
             rotor['rig'].board.ctrl.off()
             drive.write(iq_ref=0.0)
             rotor.update(ask=0.0, cut=True)
-        drive.model.configure(b=pull.ROTOR.b, vdc=cells['volts'],
-                              load=quad.K_DRAG * rotor['w'] * abs(rotor['w']))
+        rm = rotor.get('rotor', pull.ROTOR)
+        drive.model.configure(b=rm.b, vdc=cells['volts'],
+                              load=rm.drag * rotor['w'] * abs(rotor['w']))
     flightpack.drawn(cells, watts, dt)
     told, through = weather.airspeeds(sky.state(False), air)
     for rotor in rotors:
@@ -327,7 +328,10 @@ def fallen(rotors, sky, flight, dt, cut=True):
                 through, quad.COOLING, switching=not rotor.get('cut'))
     if air is not None:
         weather.blown(air, dt)
-    sky.step([r['w'] for r in rotors], dt, air)
+    if hasattr(sky, '_rotors'):
+        sky.step([r['w'] for r in rotors], dt, air, driven=True)
+    else:
+        sky.step([r['w'] for r in rotors], dt, air)
 
 
 def turned(rotor, dt):
@@ -348,7 +352,7 @@ def stated(rotor):
     rotor['fault'] = now.get('fault')
     rotor['iq'] = now.get('iq') or 0.0
     rotor['amps'] = math.hypot(now.get('id') or 0.0, rotor['iq'])
-    return pull.watts(rotor['w'], rotor['iq'], rotor['amps'])
+    return pull.watts(rotor['w'], rotor['iq'], rotor['amps'], rotor.get('rotor', pull.ROTOR))
 
 
 def _step_drives(rotors, periods):
@@ -361,7 +365,7 @@ def _step_bus_and_heat(rotors, sky, flight, dt, cooling=quad.COOLING):
     """Advance the pack bus, WEP seconds, thermal observers, and heatsink cooling after `dt`."""
     cells, air = flight['cells'], flight.get('air')
     volts = cells['volts']
-    watts = sum(pull.watts(r['w'], r['iq'], r['amps']) for r in rotors)
+    watts = sum(pull.watts(r['w'], r['iq'], r['amps'], r.get('rotor', pull.ROTOR)) for r in rotors)
     flightpack.drawn(cells, watts, dt)
     flight['over'] += dt * float(max(rotor['amps'] for rotor in rotors) > pull.I_MAX)
     told, through = weather.airspeeds(sky.state(False), air)

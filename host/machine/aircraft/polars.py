@@ -138,6 +138,66 @@ def _drive_loads(he, ae, inv, inf_fl, o_cl, o_pulse, a_pw):
     }
 
 
+def _rotary_blocks(he, or_, mat, lb, rho, j0, inf_fl):
+    mr = rotor_spec(he, lb, 'main_rotor')
+    tr = rotor_spec(he, lb, 'tail_rotor', 'tail_diameter_m')
+    h_d, ht_d = mr['diameter_m'], tr['diameter_m']
+    h_r, ht_r = 0.5 * h_d, 0.5 * ht_d
+    h_gear, ht_gear = float(he['main_gear']), float(he['tail_gear'])
+    coll_lim, cyc_lim, tail_lim = (math.radians(float(he[k])) for k in ('collective_deg', 'cyclic_deg', 'tail_pitch_deg'))
+    h_ct, h_cp = ((float(he['ct']), float(he['cp'])) if 'ct' in he
+                  else solver_aero.rotor_bemt(h_d, coll_lim, h_gear, blades=mr['blades'], chord_m=mr['chord_m']))
+    ht_ct_s, ht_cp = solver_aero.rotor_bemt(ht_d, tail_lim, ht_gear, step_up=True, blades=tr['blades'], chord_m=tr['chord_m'])
+    ht_ct = float(he['tail_ct']) if 'tail_ct' in he else ht_ct_s
+    h_kt, h_kq = round(kt(rho, h_ct, h_d), 7), kq(rho, h_cp, h_d)
+    h_kcyc = round(h_kt * 0.5 * math.tan(cyc_lim) * j0 * h_r, 6)
+    ht_kt, ht_kq = round(kt(rho, ht_ct, ht_d), 6), kq(rho, ht_cp, ht_d)
+    h_pitch = float(he.get('pitch_m', round(0.75 * math.pi * h_d * math.tan(coll_lim), 4)))
+    cf, wall = mat['cf_kg_m3'], mat['min_wall_m']
+    h_j = round(solver_aero.blade_inertia(h_d, cf, wall, blades=mr['blades'], chord_m=mr['chord_m']) / (h_gear * h_gear), 6)
+    ht_j = round(solver_aero.blade_inertia(ht_d, cf, wall, blades=tr['blades'], chord_m=tr['chord_m']) * (ht_gear * ht_gear), 6)
+    h_prof, h_ind, h_cyc = _heli_drag_shares(he, inf_fl)
+
+    o_span, o_chord, o_gear = float(or_['wing_span_m']), float(or_['wing_chord_m']), float(or_['gear_ratio'])
+    o_stroke, o_pitch, o_sweep = (math.radians(float(or_[k])) for k in ('stroke_deg', 'pitch_deg', 'sweep_fold_deg'))
+    o_arc = o_span * o_stroke
+    o_dyn = rho * (4.0 * o_span * o_chord) * (o_arc * o_arc) / (o_gear * o_gear)
+    o_ct, o_cp, o_cl = ((float(or_['ct_stroke']), float(or_['cp_stroke']), float(or_['cl_glide']))
+                        if 'ct_stroke' in or_
+                        else solver_aero.flapping_polar(o_span, o_chord, o_stroke, o_pitch, o_sweep, o_gear))
+    o_kt, o_kq = round(o_ct * o_dyn, 7), round(o_cp * o_dyn * o_arc, 9)
+    o_j = round(0.5 * solver_aero.blade_inertia(2.0 * o_span, cf, wall, blades=2, chord_m=o_chord) * (o_stroke / o_gear) ** 2, 6)
+    o_pitch_m = round(math.tau * o_arc * math.tan(o_pitch) / o_gear, 5)
+    sh_x, fore_z, aft_z = float(or_['shoulder_x_m']), float(or_['fore_z_m']), float(or_['aft_z_m'])
+    p_arm = 0.5 * (fore_z - aft_z) * math.cos(o_sweep) * math.cos(o_pitch)
+    r_arm = sh_x * math.cos(o_sweep)
+    o_pulse = float(or_.get('beat_pulse', solver_aero.flapping_beat_pulse(o_stroke, o_pitch)))
+    return {
+        'swashplate_550_3d': ('main_rotor', {
+            'disc_height': float(he['disc_height_m']), 'radius': h_r, 'main_gear': h_gear,
+            'collective_limit': coll_lim, 'cyclic_limit': cyc_lim, 'k_thrust': h_kt, 'k_cyclic': h_kcyc,
+            'k_drag': h_kq, 'rotor_inertia': h_j, 'profile_drag_share': h_prof, 'induced_drag_share': h_ind,
+            'cyclic_drag_share': h_cyc, 'inflow_j0': j0, 'blade_pitch': h_pitch, 'inflow_floor': inf_fl,
+        }),
+        'tail_110_antitorque': ('tail_rotor', {
+            'boom_arm': float(he['tail_boom_m']), 'radius': ht_r, 'tail_gear': ht_gear,
+            'pitch_limit': tail_lim, 'k_thrust': ht_kt, 'k_drag': ht_kq, 'rotor_inertia': ht_j,
+        }),
+        'dune_4wing_flapper': ('flapping_wings', {
+            'wing_span': o_span, 'wing_chord': o_chord, 'shoulder_x': sh_x,
+            'fore_z': fore_z, 'aft_z': aft_z, 'shoulder_y': float(or_['shoulder_y_m']),
+            'stroke_limit': o_stroke, 'pitch_limit': o_pitch, 'sweep_fold_limit': o_sweep,
+            'k_thrust': o_kt, 'k_lift': o_cl, 'k_pitch': round(o_kt * p_arm, 7), 'k_roll': round(o_kt * r_arm, 7),
+            'k_yaw': round(o_kt * sh_x, 7), 'k_drag': o_kq, 'rotor_inertia': o_j,
+            'blade_pitch': o_pitch_m, 'inflow_j0': j0, 'inflow_floor': inf_fl, 'gear_ratio': o_gear,
+            'beat_pulse': o_pulse,
+            'profile_drag_share': round(inf_fl - _d.ORNI_PROF_PULSE_SHARE * o_pulse, 2),
+            'induced_drag_share': round(1.0 + _d.ORNI_IND_PULSE_SHARE * o_pulse + _d.ORNI_IND_CL_SHARE * o_cl, 2),
+            'cyclic_drag_share': round(_d.ORNI_CYC_PULSE_SHARE * o_pulse, 2),
+        }),
+    }, o_cl, o_pulse
+
+
 def aero_blocks(crafts, mat, inv, rho, g=None, lib=None):
     if g is None:
         g = float(mechatronics.environment(None)['g_m_s2'])
@@ -156,7 +216,8 @@ def aero_blocks(crafts, mat, inv, rho, g=None, lib=None):
     q_half = float(qc.get('disc_half_m', solver_aero.disc_half_height(q_d)))
     q_rot = {'rotors': int(qc['rotors']), 'arm_length': q_arm, 'disc_height': float(qc['disc_height_m']),
              'disc_radius': 0.5 * q_d, 'disc_half_height': q_half, 'k_thrust': q_kt,
-             'k_drag': q_kq, 'inflow_j0': j0, 'blade_pitch': q_p}
+             'k_drag': q_kq, 'inflow_j0': j0, 'blade_pitch': q_p,
+             'prop_inertia': prop_inertia(qc, mat, lb)}
 
     qp15 = rotor_spec(q15, lb)
     q15_d, q15_p = qp15['diameter_m'], qp15['pitch_m']
@@ -164,41 +225,10 @@ def aero_blocks(crafts, mat, inv, rho, g=None, lib=None):
                       else solver_aero.propeller_bemt(q15_d, q15_p, blades=qp15['blades']))
     q15_rot = {**q_rot, 'disc_radius': 0.5 * q15_d,
                'disc_half_height': solver_aero.disc_half_height(q15_d),
-               'blade_pitch': q15_p,
+               'blade_pitch': q15_p, 'prop_inertia': prop_inertia(q15, mat, lb),
                'k_thrust': kt(rho, q15_ct, q15_d), 'k_drag': kq(rho, q15_cp, q15_d)}
 
-    mr = rotor_spec(he, lb, 'main_rotor')
-    tr = rotor_spec(he, lb, 'tail_rotor', 'tail_diameter_m')
-    h_d, ht_d = mr['diameter_m'], tr['diameter_m']
-    h_r, ht_r = 0.5 * h_d, 0.5 * ht_d
-    coll_lim = math.radians(float(he['collective_deg']))
-    cyc_lim = math.radians(float(he['cyclic_deg']))
-    tail_lim = math.radians(float(he['tail_pitch_deg']))
-    h_ct, h_cp = ((float(he['ct']), float(he['cp'])) if 'ct' in he
-                  else solver_aero.rotor_bemt(h_d, coll_lim, float(he['main_gear']),
-                                              blades=mr['blades'], chord_m=mr['chord_m']))
-    ht_ct = (float(he['tail_ct']) if 'tail_ct' in he
-             else solver_aero.rotor_bemt(ht_d, tail_lim, float(he['tail_gear']),
-                                         step_up=True, blades=tr['blades'], chord_m=tr['chord_m'])[0])
-    h_kt, h_kq = round(kt(rho, h_ct, h_d), 7), kq(rho, h_cp, h_d)
-    h_kcyc = round(h_kt * 0.5 * math.tan(cyc_lim) * j0 * h_r, 6)
-    ht_kt = round(kt(rho, ht_ct, ht_d), 6)
-    h_pitch = float(he.get('pitch_m', round(0.75 * math.pi * h_d * math.tan(coll_lim), 4)))
-
-    o_span, o_chord, o_gear = float(or_['wing_span_m']), float(or_['wing_chord_m']), float(or_['gear_ratio'])
-    o_stroke = math.radians(float(or_['stroke_deg']))
-    o_pitch = math.radians(float(or_['pitch_deg']))
-    o_sweep = math.radians(float(or_['sweep_fold_deg']))
-    o_arc = o_span * o_stroke
-    o_dyn = rho * (4.0 * o_span * o_chord) * (o_arc * o_arc) / (o_gear * o_gear)
-    o_ct, o_cp, o_cl = ((float(or_['ct_stroke']), float(or_['cp_stroke']), float(or_['cl_glide']))
-                        if 'ct_stroke' in or_
-                        else solver_aero.flapping_polar(o_span, o_chord, o_stroke, o_pitch, o_sweep, o_gear))
-    o_kt, o_kq = round(o_ct * o_dyn, 7), round(o_cp * o_dyn * o_arc, 9)
-    sh_x, fore_z, aft_z = float(or_['shoulder_x_m']), float(or_['fore_z_m']), float(or_['aft_z_m'])
-    p_arm = 0.5 * (fore_z - aft_z) * math.cos(o_sweep) * math.cos(o_pitch)
-    r_arm = sh_x * math.cos(o_sweep)
-    o_pulse = float(or_.get('beat_pulse', solver_aero.flapping_beat_pulse(o_stroke, o_pitch)))
+    rotary, o_cl, o_pulse = _rotary_blocks(he, or_, mat, lb, rho, j0, inf_fl)
 
     ap = rotor_spec(ae, lb, 'propeller', 'prop_diameter_m', 'prop_pitch_m')
     a_span, a_chord, a_area, a_arm = aerobat_geometry(ae)
@@ -223,35 +253,12 @@ def aero_blocks(crafts, mat, inv, rho, g=None, lib=None):
             a_span, a_chord, a_stab, a_fin, a_arm, a_pd, ae['prop_z_m'], el_lim, ai_lim, ru_lim,
             a_pw, ae['flap_share'], ae['aileron_share'],
             math.radians(float(ae['vector_deg'])), float(ae['mass_kg']) * g, a_mw, a_tw)
-    h_prof, h_ind, h_cyc = _heli_drag_shares(he, inf_fl)
     return {
         'standard_airframe': ('airframe', {'air_density': rho, 'parasite_cda': float(sh['parasite_cda'])}),
         'monoplane_airframe': ('airframe', {'air_density': rho, 'parasite_cda': float(ae['parasite_cda'])}),
         'quad_x_16x14': ('rotors', q_rot),
         'quad_x_15x13': ('rotors', q15_rot),
-        'swashplate_550_3d': ('main_rotor', {
-            'disc_height': float(he['disc_height_m']), 'radius': h_r,
-            'collective_limit': coll_lim,
-            'cyclic_limit': cyc_lim, 'k_thrust': h_kt, 'k_cyclic': h_kcyc, 'k_drag': h_kq,
-            'profile_drag_share': h_prof, 'induced_drag_share': h_ind, 'cyclic_drag_share': h_cyc,
-            'inflow_j0': j0, 'blade_pitch': h_pitch, 'inflow_floor': inf_fl,
-        }),
-        'tail_110_antitorque': ('tail_rotor', {
-            'boom_arm': float(he['tail_boom_m']), 'radius': ht_r,
-            'pitch_limit': tail_lim, 'k_thrust': ht_kt,
-        }),
-        'dune_4wing_flapper': ('flapping_wings', {
-            'wing_span': o_span, 'wing_chord': o_chord, 'shoulder_x': sh_x,
-            'fore_z': fore_z, 'aft_z': aft_z, 'shoulder_y': float(or_['shoulder_y_m']),
-            'stroke_limit': o_stroke, 'pitch_limit': o_pitch, 'sweep_fold_limit': o_sweep,
-            'k_thrust': o_kt, 'k_lift': o_cl,
-            'k_pitch': round(o_kt * p_arm, 7), 'k_roll': round(o_kt * r_arm, 7),
-            'k_yaw': round(o_kt * sh_x, 7), 'k_drag': o_kq,
-            'inflow_floor': inf_fl, 'gear_ratio': o_gear, 'beat_pulse': o_pulse,
-            'profile_drag_share': round(inf_fl - _d.ORNI_PROF_PULSE_SHARE * o_pulse, 2),
-            'induced_drag_share': round(1.0 + _d.ORNI_IND_PULSE_SHARE * o_pulse + _d.ORNI_IND_CL_SHARE * o_cl, 2),
-            'cyclic_drag_share': round(_d.ORNI_CYC_PULSE_SHARE * o_pulse, 2),
-        }),
+        **rotary,
         'unlimited_3d_monoplane': ('aero_surfaces', {
             'wing_span': a_span, 'wing_chord': a_chord, 'wing_area': a_area,
             'prop_radius': 0.5 * a_pd, 'prop_z': float(ae['prop_z_m']),

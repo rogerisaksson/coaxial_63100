@@ -39,12 +39,11 @@ def look(camera, law, row, frame, chased, dt):
 def thrusts(frame, rotors):
     """`(main_thrust_n, tail_thrust_n)` in N as the helicopter flies, signed with collective and
     tail pitch."""
-    turn = frame['turn']
-    along = sum(float(v) * float(turn[k][1]) for k, v in enumerate(frame['vel']))
+    turn, vel = frame['turn'], frame['vel']
+    along = sum(float(v) * float(turn[k][1]) for k, v in enumerate(vel))
     coll, _cyc_p, _cyc_r, tail_p = frame.get('controls', (0.0, 0.0, 0.0, 0.0))
     w_main, w_tail = rotors[0]['w'], rotors[1]['w']
-    signed_along = along if coll >= 0.0 else -along
-    main_n = helicopter.K_THRUST * w_main * w_main * coll * helicopter.inflow(signed_along, w_main)
+    main_n = helicopter._rotor_thrust(coll, along, math.hypot(float(vel[0]), float(vel[2])), w_main)
     tail_n = helicopter.K_TAIL * w_tail * w_tail * tail_p
     return main_n, tail_n
 

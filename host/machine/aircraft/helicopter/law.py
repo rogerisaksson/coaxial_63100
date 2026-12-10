@@ -1,12 +1,13 @@
 """The helicopter's SO(3) law: its attitude, its signed collective, its tail; its observer's."""
 import math
 
-from machine.aircraft import aerokin, pull, so3_pack as P
-from machine.aircraft.helicopter.airframe import (ATT_KD, ATT_KP, BODY_CDA, GOV_RAD_S, GRAVITY, IDLE_RAD_S,
-                                                  INERTIA, INFLOW_FLOOR, K_CYC, K_TAIL, K_THRUST, MASS_KG, RHO,
-                                                  ROLL_KD, ROLL_KP, STUNT_BOOST, STUNT_YAW_RAD_S, TAIL_GOV_RAD_S,
-                                                  TAIL_M, TAIL_RATIO, TICTOC_HZ, TICTOC_RAD, YAW_KD, YAW_KP,
-                                                  _rotor_drag, _rotor_inflow)
+from machine.aircraft import aerokin, quad, so3_pack as P
+from machine.aircraft.helicopter.airframe import (ATT_KD, ATT_KP, BODY_CDA, DISC_M, FOOT_M, GOV_RAD_S, GRAVITY,
+                                                  IDLE_RAD_S, INERTIA, K_CYC, K_TAIL, K_THRUST, MASS_KG, RHO,
+                                                  ROLL_KD, ROLL_KP, ROTOR, ROTOR_R, SKID_M, STUNT_BOOST,
+                                                  STUNT_YAW_RAD_S, TAIL_GOV_RAD_S, TAIL_M, TAIL_RATIO, TICTOC_HZ,
+                                                  TICTOC_RAD, W_TAIL_TOP, W_TOP, YAW_KD, YAW_KP, _inflow_v0,
+                                                  _rotor_drag, _rotor_edge, _rotor_thrust)
 from machine.aircraft.helicopter.kit import (SO3, Answer, _course_rate, _dive_vertical, _gov_speed, _mat_mul,
                                              _plan_hold, _rot_x, _smooth_target, _so3_torques, _step_hold,
                                              _stunt_step, _turn_heading)
@@ -56,7 +57,7 @@ class Core:
         reach = max(aerokin.LEAST * GRAVITY, pull_max)
         self.up_pull, law['doing'] = aerokin.climb(
             row, state['h'], state['v'], reach - GRAVITY,
-            aerokin.spooled(self.out.speeds[0], math.sqrt(reach * MASS_KG / K_THRUST), IDLE_RAD_S), dt)
+            (aerokin.spooled(self.out.speeds[0], math.sqrt(reach * MASS_KG / K_THRUST), IDLE_RAD_S, ROTOR)[0], 0.0), dt)
         along = aerokin.lean(law, row, state['at'], state['vel'], dt, min(row['lean'], math.sqrt(max(reach * reach - GRAVITY * GRAVITY, 0.0))))
         law['heading'] = (c0, s0)
         return _plan_hold(self, along, dt)
@@ -89,27 +90,26 @@ class Core:
         f_des = max(-f_limit, min(f_limit, f_des))
         tau_x, tau_y, tau_z = _so3_torques(
             self, turn, r_des, w_ff, spin, INERTIA, (ATT_KP, YAW_KP, ROLL_KP), (ATT_KD, YAW_KD, ROLL_KD))
-        w_top = limits[0] if limits else pull.held(pull.I_MAX)
-        w_tail_top = limits[1] if limits else pull.held(pull.I_MAX)
+        w_top = limits[0] if limits else W_TOP
+        w_tail_top = limits[1] if limits else W_TAIL_TOP
         sp = state.get('speeds', (0.0, 0.0))
         w_gov = _gov_speed(GOV_RAD_S, STUNT_BOOST, stunt, inv, rate, STUNT_YAW_RAD_S,
                            along, f_des, MASS_KG * GRAVITY, GRAVITY)
-        w_ref = max(w_gov, float(sp[0] if sp[0] > 1.0 else self.Controls[0]))
-        along_u = sum(u[a] * turn[a][1] for a in range(3))
-        f_comp = f_des / max(INFLOW_FLOOR, _rotor_inflow(
-            along_u if f_des >= 0.0 else -along_u, math.hypot(u[0], u[2]), w_ref))
         w_ask = min(w_top, w_gov)
-        w_cur = max(IDLE_RAD_S, float(sp[0]) if limits and sp[0] > 1.0 else w_ask)
-        coll = max(-1.0, min(1.0, f_comp / (K_THRUST * w_cur * w_cur)))
+        w_cur = max(IDLE_RAD_S, float(sp[0]) if sp[0] > 1.0 else w_ask)
+        along_u, vh_u = sum(u[a] * turn[a][1] for a in range(3)), math.hypot(u[0], u[2])
+        edge, v0 = _rotor_edge(vh_u, w_cur), _inflow_v0(w_cur)
+        gnd = quad.ground_effect(float(state['h']), turn[1][1], f_des, SKID_M + FOOT_M, DISC_M, ROTOR_R)
+        coll = max(-1.0, min(1.0, f_des / (K_THRUST * w_cur * w_cur * edge * gnd) + along_u / v0))
         cyc_p, cyc_r = (max(-1.0, min(1.0, t / (K_CYC * w_cur * w_cur))) for t in (tau_x, tau_z))
         f_tail_des = (tau_y + _rotor_drag(coll, cyc_p, cyc_r, w_cur)) / TAIL_M
         w_t_ask = min(w_tail_top, max(TAIL_GOV_RAD_S, TAIL_RATIO * w_ask))
-        w_t_cur = max(IDLE_RAD_S, float(sp[1]) if limits and sp[1] > 1.0 else w_t_ask)
+        w_t_cur = max(IDLE_RAD_S, float(sp[1]) if sp[1] > 1.0 else w_t_ask)
         tail_p = max(-1.0, min(1.0, f_tail_des / (K_TAIL * w_t_cur * w_t_cur)))
         controls = (coll, cyc_p, cyc_r, tail_p)
         bound = int(abs(coll) >= SO3['sat_bound']) | (int(abs(tail_p) >= SO3['sat_bound']) << 1)
         return ((w_ask, w_t_ask), controls,
-                (K_THRUST * w_cur * w_cur * coll, K_TAIL * w_t_cur * w_t_cur * tail_p), bound)
+                (_rotor_thrust(coll, along_u, vh_u, w_cur), K_TAIL * w_t_cur * w_t_cur * tail_p), bound)
 
     def step(self, law, row, state, dt, pull_max, limits=None, along=None):
         """One pass of `dt` s on `row` and `state` through compiled `step_arrays`."""

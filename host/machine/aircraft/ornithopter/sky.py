@@ -2,9 +2,9 @@
 import math
 
 from machine.aircraft.helicopter import sky as hsky
-from machine.aircraft.ornithopter.airframe import (AFT_Z, BEAT_PULSE, FOOT_M, FORE_Z, GEAR_RATIO, K_PITCH,
-                                          K_ROLL, K_THRUST, K_YAW, RHO, SHOULDER_Y, SKID_M,
-                                          WING_SPAN, _flap_inflow, _wing_cda, _wing_drag, mjcf)
+from machine.aircraft.ornithopter.airframe import (AFT_Z, BEAT_PULSE, FOOT_M, FORE_Z, GEAR_RATIO,
+                                                   K_PITCH, K_ROLL, K_YAW, RHO, ROTOR, SHOULDER_Y, SKID_M,
+                                                   WING_SPAN, _flap_thrust, _wing_cda, _wing_drag, drive_loads, mjcf)
 from machine.aircraft.quad import STEP_S
 
 
@@ -13,6 +13,7 @@ class Sky(hsky.Sky):
     """The 4-wing Dune ornithopter in MuJoCo on the floor among `things`."""
 
     _force_key, _disc = 'yaw_force', (SHOULDER_Y, WING_SPAN)
+    _rotors, _loads = (ROTOR, ROTOR), staticmethod(drive_loads)
 
     def __init__(self, things=()):
         self.yaw_force, self.phase = 0.0, 0.0
@@ -28,13 +29,14 @@ class Sky(hsky.Sky):
         out['phase'] = self.phase
         return out
 
-    def step(self, command, dt, air=None):
+    def step(self, command, dt, air=None, driven=False):
         """Step `dt` s under `command` `(w_fore, w_aft, stroke, pitch_tilt, roll_diff, yaw_twist)`."""
-        (w_f, w_a), (stroke, pitch_t, roll_d, yaw_t), (wx, wy, wz), along, vh = self._unpack_and_wind(command, air)
+        (w_f, w_a), (stroke, pitch_t, roll_d, yaw_t), (wx, wy, wz), along, vh = self._unpack_and_wind(
+            command, dt, air, driven)
         w_sq = 0.5 * (w_f * w_f + w_a * w_a)
         w_eq = math.sqrt(w_sq)
-        self.lift = K_THRUST * w_sq * stroke
-        lift = self.lift * _flap_inflow(along, vh, w_eq) * self.ground(stroke)
+        self.lift = _flap_thrust(stroke, along, vh, w_eq)
+        lift = self.lift * self.ground(self.lift)
         self.yaw_force = f_yaw = K_YAW * w_a * w_a * yaw_t
         ab0 = K_PITCH * w_sq * pitch_t
         ab1 = f_yaw - _wing_drag(stroke, pitch_t, roll_d, w_eq)

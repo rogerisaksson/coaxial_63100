@@ -1,9 +1,9 @@
 """The 3D aerobatic monoplane in MuJoCo: its propeller, its surfaces in the propwash, its wing."""
 import math
 
-from machine.aircraft.aerobat.airframe import (FOOT_M, K_PITCH_Q, K_ROLL_Q, K_THRUST, K_YAW, PROP_R, PROP_Z,
-                                      RHO, RUNWAY_RAD, SKID_M, WING, _aero_cda, _aero_inflow, _prop_drag,
-                                      mjcf, slipstream)
+from machine.aircraft.aerobat.airframe import (FOOT_M, K_PITCH_Q, K_ROLL_Q, K_THRUST, K_YAW,
+                                               PROP_R, PROP_Z, RHO, ROTOR, RUNWAY_RAD, SKID_M, WING, _aero_cda,
+                                               _aero_inflow, _prop_drag, drive_loads, mjcf, slipstream)
 from machine.aircraft.helicopter import sky as hsky
 from machine.aircraft.quad import STEP_S
 from machine.aircraft.wingborne import PITCH_REST, wing_substep
@@ -15,6 +15,7 @@ class Sky(hsky.Sky):
     """The 3D aerobatic monoplane in MuJoCo on the floor among `things`."""
 
     _force_key, _disc = 'rudder_force', (PROP_Z, PROP_R)
+    _rotors, _loads = (ROTOR, ROTOR), staticmethod(drive_loads)
 
     def __init__(self, things=()):
         self.rudder_force, self.wing = 0.0, WING
@@ -34,10 +35,11 @@ class Sky(hsky.Sky):
         super().reset()
         self._rest_pose()
 
-    def step(self, command, dt, air=None):
+    def step(self, command, dt, air=None, driven=False):
         """Step `dt` s under `command` `(w_prop, w_vect, _, elev, ail, rud)`: the aerobat's propeller's pitch
         fixed, its thrust its speed's through its inflow, its surfaces in its slipstream."""
-        (w_p, w_v), (_pitch, elev, ail, rud), (wx, wy, wz), along, vh = self._unpack_and_wind(command, air)
+        (w_p, w_v), (_pitch, elev, ail, rud), (wx, wy, wz), along, vh = self._unpack_and_wind(
+            command, dt, air, driven)
         self.lift, self.share = K_THRUST * w_p * w_p, _aero_inflow(along, vh, w_p)
         lift = self.lift * self.share * self.ground(1.0)
         q_s = slipstream(along, self.lift * self.share)

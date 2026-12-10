@@ -11,13 +11,21 @@ observers warmed on it, then the 16-gate course (`machine.aircraft.course`).
 """
 from machine.aircraft import course, ornithopter, sweep
 from terminal.views.helicopter import flight as hflight
-from terminal.views.quad.flight import arm, observers, reset, struck
+from terminal.views.quad import flight as qflight
+from terminal.views.quad.flight import observers, reset, struck
 
 #: The ornithopter's two 63100 wing drives: fore wing pair and aft wing pair on the carapace.
 ROTORS = ('FORE', 'AFT')
 
 #: The page's flights: the Dune ornithopter routine first, then the 16-gate race course.
 CARD = sweep.opened(ornithopter.CARD) + course.TWIN_CARD
+
+
+def arm(rig, **kw):
+    """A stand-in board armed (`quad.flight.arm`) under one flapping wing pair's reflected inertia
+    and drag on the drive's model and speed loop."""
+    rotor_m = kw.pop('rotor_m', ornithopter.ROTOR)
+    return qflight.arm(rig, rotor_m=rotor_m, **kw)
 
 
 def fresh():
@@ -45,4 +53,4 @@ def flown(rotors, sky, core, law, row, flight, dt):
     return hflight.flown(rotors, sky, core, law, row, flight, dt, ornithopter)
 
 
-ORNI_REEXPORTS = (arm, observers, reset, struck)
+ORNI_REEXPORTS = (observers, reset, struck)

@@ -1,7 +1,7 @@
 """The aerobat's airframe: its numbers (`aerobat.lisp`), its wing, its MuJoCo XML, its drives."""
 import math
 
-from machine.aircraft import aerolisp, airfield, compile as aircraft_compile, flightpack, pull, quad, text
+from machine.aircraft import aerolisp, airfield, compile as aircraft_compile, pull, quad, text
 from machine.aircraft.aerobat import form
 from machine.aircraft.aerobatics import HOVER
 from machine.aircraft.wingborne import PITCH_REST, Wing
@@ -61,8 +61,7 @@ _AB_CFG = aircraft_compile.part('aerobat')
 DIVE_M_S = _AB_CFG['dive_m_s']
 #: Both boards turn a 17x8 stage on the 63100's can; the propeller's top on the flight's clamp
 #: and a full pack's volts, as the page's drives have it.
-ROTOR = pull.Rotor(*pull.ROTOR[:4], pull.CAN_J + PROP_INERTIA, pull.ROTOR.b, K_DRAG)
-W_TOP = pull.ceiling(flightpack.open_volts(1.0), pull.I_MAX, ROTOR)
+ROTOR, W_TOP = pull.drive(_AS['prop_inertia'], K_DRAG)
 #: The aerobat's course on all it has: on 1.5 g its climb to the hoop had 0.5 and it struck gate 2 in a
 #: gusty air of eight.
 PULL_MAX = COURSE_SPHERE = K_THRUST / MASS_KG * W_TOP ** 2

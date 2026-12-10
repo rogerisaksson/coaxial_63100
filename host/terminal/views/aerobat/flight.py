@@ -24,7 +24,8 @@ CARD, FIELD = aerobat.CARD + airfield.CARD, airfield
 def arm(rig, **kw):
     """A stand-in board armed (`quad.flight.arm`) under the tractor propeller's load: its inertia
     and its drag on the drive's model and its speed's loop."""
-    return qflight.arm(rig, rotor_m=aerobat.ROTOR, **kw)
+    rotor_m = kw.pop('rotor_m', aerobat.ROTOR)
+    return qflight.arm(rig, rotor_m=rotor_m, **kw)
 
 
 def fresh():

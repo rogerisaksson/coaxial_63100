@@ -9,12 +9,14 @@ its flight in MuJoCo (`sky`), its law (`law`) and its observer (`observer`); `ki
 law's pieces it shares with the ornithopter and the aerobat.
 """
 from machine.aircraft.course import TWIN_SPHERE as COURSE_SPHERE
-from machine.aircraft.helicopter.airframe import (BODY_CDA, CARD, COLL_DEG, COOLING,
-                                         CYC_DEG, DISC_M, FLIP_IN, FLOOR_M, FOOT_M, GRAVITY, HALF_M,
-                                         HOVER, IDLE_RAD_S, INERTIA, INVERTED, K_DRAG, K_TAIL,
-                                         K_THRUST, LISP_PATH, MANIFEST, MASS_KG, PULL_MAX,
-                                         QUAD_MANIFEST, RHO, ROTOR_R, SKID_M, SKID_X, STREAMS,
-                                         STRUT_Z, STUNTS, TAIL_DEG, TAIL_M, TAIL_R, drive_loads,
-                                         inflow, mjcf, row_from_payload)
+from machine.aircraft.helicopter.airframe import (BLADE_PITCH, BODY_CDA, CARD, COLL_DEG, COOLING,
+                                                  CYC_DEG, DISC_M, DRIVE_ROTORS, FLIP_IN, FLOOR_M, FOOT_M,
+                                                  GRAVITY, HALF_M, HOVER, IDLE_RAD_S, INERTIA, INFLOW_J0,
+                                                  INVERTED, K_DRAG, K_TAIL, K_THRUST, LISP_PATH, MAIN_GEAR,
+                                                  MANIFEST, MASS_KG, PULL_MAX, QUAD_MANIFEST, RHO, ROTOR,
+                                                  ROTOR_INERTIA, ROTOR_R, SKID_M, SKID_X, STREAMS, STRUT_Z,
+                                                  STUNTS, TAIL_DEG, TAIL_INERTIA, TAIL_M, TAIL_R, TAIL_ROTOR,
+                                                  W_TAIL_TOP, W_TOP, _rotor_thrust, drive_loads, mjcf,
+                                                  row_from_payload)
 from machine.aircraft.helicopter.law import Core
 from machine.aircraft.helicopter.sky import Sky

@@ -1,16 +1,17 @@
 """The ornithopter's SO(3) law: its attitude, its strokes' thrust, its wings' twist; its observer's."""
 import math
 
-from machine.aircraft import aerokin, pull, so3_pack as P
+from machine.aircraft import aerokin, quad, so3_pack as P
 from machine.aircraft.helicopter.kit import (SO3, Answer, _course_rate, _dive_vertical, _gov_speed, _mat_mul,
                                              _plan_hold, _rot_x, _smooth_target, _so3_torques, _step_hold,
                                              _stunt_step, _turn_heading)
 from machine.aircraft.ornithopter.airframe import (AFT_GOV_RAD_S, AFT_RATIO, AFT_Z, ATT_KD, ATT_KP, BEAT_PULSE,
-                                                   FLAP_ROCK_HZ, FLAP_ROCK_RAD, FORE_Z, GEAR_RATIO, GOV_RAD_S,
-                                                   GRAVITY, IDLE_RAD_S, INERTIA, INFLOW_FLOOR, K_PITCH, K_ROLL,
-                                                   K_THRUST, K_YAW, MASS_KG, RHO, ROLL_KD, ROLL_KP, STUNT_BOOST,
-                                                   STUNT_YAW_RAD_S, YAW_KD, YAW_KP, _flap_inflow, _wing_cda,
-                                                   _wing_drag)
+                                                   FLAP_ROCK_HZ, FLAP_ROCK_RAD, FOOT_M, FORE_Z, GEAR_RATIO,
+                                                   GOV_RAD_S, GRAVITY, IDLE_RAD_S, INERTIA, INFLOW_J0, K_PITCH,
+                                                   K_ROLL, K_THRUST, K_YAW, MASS_KG, RHO, ROLL_KD, ROLL_KP, ROTOR,
+                                                   SHOULDER_Y, SKID_M, STUNT_BOOST, STUNT_YAW_RAD_S, W_TOP,
+                                                   WING_SPAN, YAW_KD, YAW_KP, _PITCH_PER_RAD, _flap_edge,
+                                                   _flap_thrust, _inflow_v0, _wing_cda, _wing_drag)
 from machine.aircraft.ornithopter.observer import observe
 from machine.aircraft.ornithopter.step import ORNI_TAG, step_arrays
 from machine.aircraft.quad import STEP_S
@@ -66,7 +67,7 @@ class Core:
         reach = max(aerokin.LEAST * GRAVITY, pull_max)
         self.up_pull, law['doing'] = aerokin.climb(
             row, state['h'], state['v'], reach - GRAVITY,
-            aerokin.spooled(self.out.speeds[0], math.sqrt(reach * MASS_KG / K_THRUST), IDLE_RAD_S), dt)
+            (aerokin.spooled(self.out.speeds[0], math.sqrt(reach * MASS_KG / K_THRUST), IDLE_RAD_S, ROTOR)[0], 0.0), dt)
         beside = math.sqrt(max(reach * reach - GRAVITY * GRAVITY, 0.0))
         along = aerokin.lean(law, row, state['at'], state['vel'], dt, min(row['lean'], beside))
         law['heading'] = (c0, s0)
@@ -100,30 +101,34 @@ class Core:
         f_des = max(-f_limit, min(f_limit, f_des))
         tau_x, tau_y, tau_z = _so3_torques(
             self, turn, r_des, w_ff, spin, INERTIA, (ATT_KP, YAW_KP, ROLL_KP), (ATT_KD, YAW_KD, ROLL_KD))
-        w_top = limits[0] if limits else pull.held(pull.I_MAX)
+        w_top = limits[0] if limits else W_TOP
         w_aft_top = limits[1] if limits else w_top
         sp = state.get('speeds', (0.0, 0.0))
         w_gov = _gov_speed(GOV_RAD_S, STUNT_BOOST, stunt, inv, rate, STUNT_YAW_RAD_S,
                            along, f_des, MASS_KG * GRAVITY, GRAVITY)
-        w_ref = max(w_gov, float(sp[0] if sp[0] > 1.0 else self.Controls[0]))
-        along_u = sum(u[a] * turn[a][1] for a in range(3))
-        f_comp = f_des / max(INFLOW_FLOOR, _flap_inflow(
-            along_u if f_des >= 0.0 else -along_u, math.hypot(u[0], u[2]), w_ref))
-        w_f_ask = min(w_top, w_gov)
-        w_f_cur = max(IDLE_RAD_S, float(sp[0]) if limits and sp[0] > 1.0 else w_f_ask)
+        along_u, vh_u = sum(u[a] * turn[a][1] for a in range(3)), math.hypot(u[0], u[2])
+        edge_g = _flap_edge(vh_u, w_gov)
+        c_need = (along_u if f_des >= 0.0 else -along_u) / (INFLOW_J0 * _PITCH_PER_RAD)
+        w_need = 0.5 * (c_need + math.sqrt(c_need * c_need + 4.0 * abs(f_des) / (K_THRUST * edge_g)))
+        w_f_ask = min(w_top, max(w_gov, w_need))
+        w_f_cur = max(IDLE_RAD_S, float(sp[0]) if sp[0] > 1.0 else w_f_ask)
         w_a_ask = min(w_aft_top, max(AFT_GOV_RAD_S, AFT_RATIO * w_f_ask))
-        w_a_cur = max(IDLE_RAD_S, float(sp[1]) if limits and sp[1] > 1.0 else w_a_ask)
+        w_a_cur = max(IDLE_RAD_S, float(sp[1]) if sp[1] > 1.0 else w_a_ask)
         w_sq_cur = 0.5 * (w_f_cur * w_f_cur + w_a_cur * w_a_cur)
-        stroke = max(-1.0, min(1.0, f_comp / (K_THRUST * w_sq_cur)))
+        w_eq_cur = math.sqrt(w_sq_cur)
+        edge, v0 = _flap_edge(vh_u, w_eq_cur), _inflow_v0(w_eq_cur)
+        gnd = quad.ground_effect(float(state['h']), turn[1][1], f_des, SKID_M + FOOT_M, SHOULDER_Y, WING_SPAN)
+        stroke = max(-1.0, min(1.0, f_des / (K_THRUST * w_sq_cur * edge * gnd) + along_u / v0))
         pitch_t = max(-1.0, min(1.0, tau_x / (K_PITCH * w_sq_cur)))
         roll_d = max(-1.0, min(1.0, tau_z / (K_ROLL * w_sq_cur)))
-        yaw_t = max(-1.0, min(1.0, (tau_y + _wing_drag(stroke, pitch_t, roll_d, math.sqrt(w_sq_cur)))
+        yaw_t = max(-1.0, min(1.0, (tau_y + _wing_drag(stroke, pitch_t, roll_d, w_eq_cur))
                               / (K_YAW * w_a_cur * w_a_cur)))
         controls = (stroke, pitch_t, roll_d, yaw_t)
         bound = int(abs(stroke) >= SO3['sat_bound']) | (int(abs(yaw_t) >= SO3['sat_bound']) << 1)
+        s_eff = max(-1.0, min(1.0, stroke - along_u / v0))
         return ((w_f_ask, w_a_ask), controls,
-                (0.5 * K_THRUST * w_f_cur * w_f_cur * stroke,
-                 0.5 * K_THRUST * w_a_cur * w_a_cur * stroke), bound)
+                (0.5 * K_THRUST * w_f_cur * w_f_cur * s_eff * edge,
+                 0.5 * K_THRUST * w_a_cur * w_a_cur * s_eff * edge), bound)
 
     def step(self, law, row, state, dt, pull_max, limits=None, along=None):
         """One pass of `dt` s on `row` and `state` through compiled `step_arrays`."""
@@ -147,8 +152,10 @@ class Core:
         w_a_prev = float(sp[1]) if sp[1] > 1.0 else self.Controls[1]
         w_eq_prev = math.sqrt(0.5 * (w_f_prev * w_f_prev + w_a_prev * w_a_prev))
         beat = max(1.0, w_eq_prev / GEAR_RATIO)
-        s_along = sum(u[a] * turn[a][1] for a in range(3)) * (1.0 if prev_stroke >= 0.0 else -1.0)
-        lift_prev = float(state.get('lift', 0.0)) * _flap_inflow(s_along, math.hypot(u[0], u[2]), w_eq_prev)
+        along_p = sum(u[a] * turn[a][1] for a in range(3))
+        s_raw_p = prev_stroke - along_p / _inflow_v0(w_eq_prev)
+        gnd_p = quad.ground_effect(float(state['h']), turn[1][1], s_raw_p, SKID_M + FOOT_M, SHOULDER_Y, WING_SPAN)
+        lift_prev = _flap_thrust(prev_stroke, along_p, math.hypot(u[0], u[2]), w_eq_prev) * gnd_p
         rock = 0.5 * lift_prev * BEAT_PULSE * (FORE_Z - AFT_Z)
         w_rock = rock * math.sin(2.0 * float(state.get('phase', 0.0)) + beat * STEP_S) / (2.0 * beat * INERTIA[0])
         spin = (spin[0] - w_rock, spin[1], spin[2])

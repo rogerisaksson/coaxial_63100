@@ -1,9 +1,8 @@
 """The helicopter's airframe: its numbers (`helicopter.lisp`), its MuJoCo XML, its rotors, its drives."""
 import math
 
-from machine.aircraft import aerolisp, compile as aircraft_compile, quad, text
+from machine.aircraft import aerolisp, compile as aircraft_compile, pull, quad, text
 from machine.aircraft.aerobatics import HOVER
-from machine.aircraft.quad import inflow
 
 LISP_PATH = text('helicopter')
 with open(LISP_PATH, encoding='utf-8') as _f:
@@ -32,6 +31,15 @@ PROFILE_DRAG, INDUCED_DRAG, CYCLIC_DRAG = (
     _MR['profile_drag_share'], _MR['induced_drag_share'], _MR['cyclic_drag_share'])
 INFLOW_FLOOR, K_TAIL, RHO, BODY_CDA = (
     _MR['inflow_floor'], _TR['k_thrust'], _AF['air_density'], _AF['parasite_cda'])
+MAIN_GEAR, BLADE_PITCH, INFLOW_J0, ROTOR_INERTIA = (
+    _MR['main_gear'], _MR['blade_pitch'], _MR['inflow_j0'], _MR['rotor_inertia'])
+TAIL_GEAR, TAIL_DRAG, TAIL_INERTIA = _TR['tail_gear'], _TR['k_drag'], _TR['rotor_inertia']
+#: The 63100's can with the geared 550 main rotor and 110 tail rotor reflected to their motor shafts.
+ROTOR, W_TOP = pull.drive(_MR['rotor_inertia'], K_DRAG)
+TAIL_ROTOR, W_TAIL_TOP = pull.drive(_TR['rotor_inertia'], TAIL_DRAG)
+DRIVE_ROTORS = (ROTOR, TAIL_ROTOR)
+_PITCH_PER_RAD = BLADE_PITCH / (MAIN_GEAR * math.tau)
+_TIP_R = ROTOR_R / MAIN_GEAR
 ATT_KP, ATT_KD = _IMP['stiffness']['attitude_pitch'], _IMP['damping']['attitude_pitch']
 ROLL_KP, ROLL_KD = _IMP['stiffness']['attitude_roll'], _IMP['damping']['attitude_roll']
 YAW_KP, YAW_KD = _IMP['stiffness']['attitude_yaw'], _IMP['damping']['attitude_yaw']
@@ -88,6 +96,17 @@ def _rotor_drag(coll, cyc_p, cyc_r, w):
         cyc_p * cyc_p + cyc_r * cyc_r))) * K_DRAG * w * w
 
 
-def _rotor_inflow(along, v_horiz, w_m):
-    return inflow(along, w_m) * (
-        1.0 + (1.0 - INFLOW_FLOOR) * min(INFLOW_FLOOR, v_horiz / max(w_m * ROTOR_R, WAKE_FLOOR_M_S)))
+def _inflow_v0(w_m):
+    """Zero-thrust axial climb speed at full collective (`coll = 1`), m/s."""
+    return INFLOW_J0 * max(1.0, _PITCH_PER_RAD * abs(w_m))
+
+
+def _rotor_edge(v_horiz, w_m):
+    """Translational edgewise lift factor at horizontal airspeed `v_horiz`."""
+    return 1.0 + (1.0 - INFLOW_FLOOR) * min(INFLOW_FLOOR, v_horiz / max(abs(w_m) * _TIP_R, WAKE_FLOOR_M_S))
+
+
+def _rotor_thrust(coll, along, v_horiz, w_m):
+    """Main-rotor axial thrust, N, for collective `coll`, axial airspeed `along` and edgewise `v_horiz`."""
+    c_eff = max(-1.0, min(1.0, coll - along / _inflow_v0(w_m)))
+    return K_THRUST * w_m * w_m * c_eff * _rotor_edge(v_horiz, w_m)

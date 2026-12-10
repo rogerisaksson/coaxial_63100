@@ -1,6 +1,7 @@
 """The quad's action space (machine.aircraft.pull) against the board's law.
 
 A rotor's top, its reach, its stage's watts on a stand-in; the four's on their pack."""
+import math
 import sys
 
 from tools.dev.focus import chosen
@@ -198,8 +199,66 @@ def test_four_on_their_pack(report):
                      volts, amps, bus, left))
 
 
+def test_each_craft_turns_its_own_rotor_and_inflow(report):
+    """Every craft carries its own reflected rotor inertia and pitch-aware inflow on pages and suites alike."""
+    from coaxial import Coaxial63100
+    from machine.aircraft import aerobat, helicopter, ornithopter, pull, quad
+    from machine.aircraft.helicopter import airframe as heli_af
+    from machine.aircraft.ornithopter import airframe as orni_af
+    from machine.rig.modes import SIMULATED
+    from terminal.views.aerobat import flight as aflown
+    from terminal.views.helicopter import flight as hflown
+    from terminal.views.ornithopter import flight as oflown
+
+    js = (ornithopter.ROTOR.j, pull.ROTOR.j, helicopter.TAIL_ROTOR.j, aerobat.ROTOR.j, helicopter.ROTOR.j)
+    report.check('each craft carries a distinct reflected rotor inertia',
+                 all(a < b for a, b in zip(js, js[1:]))
+                 and helicopter.ROTOR.j > 3.5 * pull.ROTOR.j and ornithopter.ROTOR.j < 0.6 * pull.ROTOR.j,
+                 'j = %s' % (tuple(round(x, 6) for x in js),))
+
+    hw = helicopter.MANIFEST['dynamics']['governor']['main_speed']
+    h_v0 = heli_af._inflow_v0(hw)
+    q_v0 = quad.INFLOW_J0 * quad.PITCH_M * hw / math.tau
+    h_half_zero = helicopter._rotor_thrust(0.5, 0.5 * h_v0, 0.0, hw)
+    h_full_there = helicopter._rotor_thrust(1.0, 0.5 * h_v0, 0.0, hw)
+    h_auto = helicopter._rotor_thrust(0.0, -2.0, 0.0, hw)
+    ow = ornithopter.MANIFEST['dynamics']['governor']['main_speed']
+    o_v0 = orni_af._inflow_v0(ow)
+    o_half_zero = ornithopter._flap_thrust(0.5, 0.5 * o_v0, 0.0, ow)
+    o_full_there = ornithopter._flap_thrust(1.0, 0.5 * o_v0, 0.0, ow)
+    report.check('helicopter and ornithopter inflow scale with own blade pitch and collective, not quad 14 in',
+                 abs(h_v0 - q_v0) > 5.0 and abs(o_v0 - q_v0) > 5.0
+                 and abs(h_half_zero) < 1e-9 and h_full_there > 20.0 and h_auto > 5.0
+                 and abs(o_half_zero) < 1e-9 and o_full_there > 15.0,
+                 'v0 heli %.2f orni %.2f quad %.2f m/s' % (h_v0, o_v0, q_v0))
+
+    hsky, osky, asky = helicopter.Sky(), ornithopter.Sky(), aerobat.Sky()
+    hsky.step((360.0, 360.0, 0.0, 0.0, 0.0, 0.0), 0.05)
+    osky.step((360.0, 360.0, 0.0, 0.0, 0.0, 0.0), 0.05)
+    asky.step((360.0, 360.0, 1.0, 0.0, 0.0, 0.0), 0.05)
+    report.check('suites step real rotor inertia instead of teleporting speeds',
+                 0.0 < hsky.speeds[0] < 100.0 and hsky.speeds[0] < asky.speeds[0] < osky.speeds[0]
+                 and hsky.speeds[0] < hsky.speeds[1],
+                 'after 50 ms: heli=(%.1f, %.1f) aero=%.1f orni=%.1f rad/s' % (
+                     hsky.speeds[0], hsky.speeds[1], asky.speeds[0], osky.speeds[0]))
+
+    armed_r = []
+    try:
+        for fn, want, kw in ((hflown.arm, helicopter.ROTOR, {'slot': 0}),
+                             (hflown.arm, helicopter.TAIL_ROTOR, {'slot': 1}),
+                             (oflown.arm, ornithopter.ROTOR, {}),
+                             (aflown.arm, aerobat.ROTOR, {})):
+            rig = Coaxial63100(execution_mode=SIMULATED).open()
+            armed_r.append((rig, fn(rig, warm_s=0.0, **kw), want))
+        ok = all(r['rotor'] == want and r['fault'] is None for _rig, r, want in armed_r)
+    finally:
+        for rig, _r, _w in armed_r:
+            off(rig)
+    report.check('each craft page arms its stand-in boards with that craft\'s own rotor inertia', ok)
+
+
 ROSTER = (test_the_space_closes, test_a_rotors_top_is_the_laws, test_a_rotors_reach_and_watts,
-          test_four_on_their_pack)
+          test_four_on_their_pack, test_each_craft_turns_its_own_rotor_and_inflow)
 
 
 def main(argv=None):

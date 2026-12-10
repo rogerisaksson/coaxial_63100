@@ -108,9 +108,9 @@ def allowed(over, brake, kd=KD):
     return (1.0 - far) * pole * over + far * math.sqrt(2.0 * brake * max(over - 0.5 * near, 0.0))
 
 
-def spooled(w, w_pull, w_idle):
+def spooled(w, w_pull, w_idle, rotor=pull.ROTOR):
     """(the seconds the rotors take from `w` to `w_pull`, to `w_idle`) on their loop's slew."""
-    slew = pull.slew(pull.I_WEP, w)
+    slew = pull.slew(pull.I_WEP, w, rotor)
     return max(0.0, w_pull - w) / slew, max(0.0, w - w_idle) / slew
 
 

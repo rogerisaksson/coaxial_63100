@@ -6,7 +6,7 @@ from machine.aircraft import aerokin, airfield, se3mpc, so3_pack as P
 from machine.aircraft.aerobatics import ease
 from machine.aircraft.aerobat.airframe import (A_DISC, ATT_KD, ATT_KP, FLOOR_M, GRAVITY, IDLE_RAD_S, INERTIA,
                                                K_PITCH_Q, K_ROLL_Q, K_THRUST, K_YAW, MASS_KG, RHO, ROLL_KD,
-                                               ROLL_KP, ROTATE_M_S, RUNWAY_M, RUNWAY_RAD, VECT_GOV_RAD_S,
+                                               ROLL_KP, ROTATE_M_S, ROTOR, RUNWAY_M, RUNWAY_RAD, VECT_GOV_RAD_S,
                                                VECT_RATIO, W_TOP, WATERFALL_HZ, WATERFALL_RAD, WING, YAW_KD,
                                                YAW_KP, _AB_CFG as _AB, _aero_cda, _aero_inflow, _prop_drag,
                                                prop_speed, slipstream)
@@ -196,7 +196,7 @@ class Core:
             min(aerokin.KD, 2.0 * path_pole(math.sqrt(v2))) - aerokin.KD)
         self.up_pull, law['doing'] = aerokin.climb(
             r_climb, state['h'], state['v'], reach - GRAVITY,
-            aerokin.spooled(self.out.speeds[0], math.sqrt(reach * MASS_KG / K_THRUST), IDLE_RAD_S), dt, kd)
+            aerokin.spooled(self.out.speeds[0], math.sqrt(reach * MASS_KG / K_THRUST), IDLE_RAD_S, ROTOR), dt, kd)
         beside = math.sqrt(max(reach * reach - GRAVITY * GRAVITY, 0.0))
         # The aerobat on its wing turns on the wing, its lift short of the stall, not the propeller's
         # sphere: held to its 1.1 g, a 12 m turn at 20 m/s ran 9.5 m wide of the hoop. The aerobat
@@ -279,14 +279,14 @@ class Core:
             w_p_ask = 0.0 if held <= 0.0 else max(IDLE_RAD_S, min(w_top, prop_speed(held, max(0.0, along_u), across_u)))
         else:
             w_p_ask = max(IDLE_RAD_S, min(w_top, prop_speed(max(f_des, held), along_u, across_u)))
-        w_p_cur = max(IDLE_RAD_S, float(sp[0]) if limits and sp[0] > 1.0 else w_p_ask)
+        w_p_cur = max(IDLE_RAD_S, float(sp[0]) if sp[0] > 1.0 else w_p_ask)
         share = _aero_inflow(along_u, across_u, w_p_cur)
         thrust = K_THRUST * w_p_cur * w_p_cur * share
         q_s = max(1.0, slipstream(along_u, thrust))
         elev = max(-1.0, min(1.0, tau_x / (K_PITCH_Q * q_s)))
         ail = max(-1.0, min(1.0, tau_z / (K_ROLL_Q * q_s)))
         w_v_ask = 0.0 if self.landed else min(w_vect_top, max(VECT_GOV_RAD_S, VECT_RATIO * w_p_ask))
-        w_v_cur = max(IDLE_RAD_S, float(sp[1]) if limits and sp[1] > 1.0 else w_v_ask)
+        w_v_cur = max(IDLE_RAD_S, float(sp[1]) if sp[1] > 1.0 else w_v_ask)
         rud = max(-1.0, min(1.0, (tau_y + _prop_drag(share, elev, ail, w_p_cur)) / (K_YAW * w_v_cur * w_v_cur)))
         _pitch, elev, ail, rud = controls = se3mpc.blended(
             self, law, row, state, r_des, (w_p_cur, w_v_cur), dt, (1.0, elev, ail, rud))

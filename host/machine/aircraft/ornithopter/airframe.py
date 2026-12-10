@@ -1,9 +1,8 @@
 """The ornithopter's airframe: its numbers (`ornithopter.lisp`), its wings' strokes, its MuJoCo XML."""
 import math
 
-from machine.aircraft import aerolisp, compile as aircraft_compile, quad, text
+from machine.aircraft import aerolisp, compile as aircraft_compile, pull, quad, text
 from machine.aircraft.aerobatics import HOVER
-from machine.aircraft.quad import inflow
 
 LISP_PATH = text('ornithopter')
 with open(LISP_PATH, encoding='utf-8') as _f:
@@ -26,9 +25,13 @@ STRUT_Z, HALF_M = (_RB['strut_aft'], _RB['strut_fore']), WING_SPAN
 IDLE_RAD_S, GOV_RAD_S, AFT_GOV_RAD_S = _GOV['idle_speed'], _GOV['main_speed'], _GOV['tail_speed']
 STUNT_BOOST, STUNT_YAW_RAD_S, AFT_RATIO = (
     _GOV['stunt_boost'], _GOV['stunt_yaw_threshold'], _GOV['tail_ratio'])
+STROKE_RAD = _FW['stroke_limit']
 STROKE_DEG, PITCH_DEG, FOLD_DEG = (round(math.degrees(x), 6) for x in (
-    _FW['stroke_limit'], _FW['pitch_limit'], _FW['sweep_fold_limit']))
+    STROKE_RAD, _FW['pitch_limit'], _FW['sweep_fold_limit']))
 K_THRUST, K_LIFT, K_DRAG = _FW['k_thrust'], _FW['k_lift'], _FW['k_drag']
+BLADE_PITCH, INFLOW_J0, ROTOR_INERTIA = _FW['blade_pitch'], _FW['inflow_j0'], _FW['rotor_inertia']
+#: The 63100's can with one articulated wing pair reflected across its flapping crank (`FORE` and `AFT`).
+ROTOR, W_TOP = pull.drive(_FW['rotor_inertia'], K_DRAG)
 PROFILE_DRAG, INDUCED_DRAG, CYCLIC_DRAG = (
     _FW['profile_drag_share'], _FW['induced_drag_share'], _FW['cyclic_drag_share'])
 K_PITCH, K_ROLL, K_YAW = _FW['k_pitch'], _FW['k_roll'], _FW['k_yaw']
@@ -49,6 +52,8 @@ SANDSTORM_DIVE = STUNTS['sandstorm_dive']
 #: sum steady, a pitching moment at the beat.
 GEAR_RATIO, BEAT_PULSE = _FW['gear_ratio'], _FW['beat_pulse']
 PULL_MAX = (GOV_RAD_S * STUNT_BOOST) ** 2 * K_THRUST / MASS_KG
+_PITCH_PER_RAD = BLADE_PITCH / math.tau
+_TIP_R = WING_SPAN * STROKE_RAD / GEAR_RATIO
 
 
 _SO3 = aircraft_compile.part('so3')
@@ -113,7 +118,17 @@ def _wing_cda(stroke=0.0):
     return BODY_CDA + 0.5 * K_LIFT * WING_SPAN * WING_CHORD * (1.0 + 0.5 * abs(float(stroke)))
 
 
-def _flap_inflow(along, v_horiz, w_eq):
-    """Combined axial inflow and translational flapping lift factor (`K_LIFT`)."""
-    tip = max(w_eq * WING_SPAN, WAKE_FLOOR_M_S)
-    return inflow(along, w_eq) * (1.0 + K_LIFT * min(INFLOW_FLOOR, v_horiz / tip))
+def _inflow_v0(w_eq):
+    """Zero-thrust axial climb speed at full stroke and wing pitch, m/s."""
+    return INFLOW_J0 * max(1.0, _PITCH_PER_RAD * abs(w_eq))
+
+
+def _flap_edge(v_horiz, w_eq):
+    """Translational flapping lift factor (`K_LIFT`) at horizontal airspeed `v_horiz`."""
+    return 1.0 + K_LIFT * min(INFLOW_FLOOR, v_horiz / max(abs(w_eq) * _TIP_R, WAKE_FLOOR_M_S))
+
+
+def _flap_thrust(stroke, along, v_horiz, w_eq):
+    """Flapping-wing axial thrust, N, for `stroke`, axial airspeed `along` and edgewise `v_horiz`."""
+    s_eff = max(-1.0, min(1.0, stroke - along / _inflow_v0(w_eq)))
+    return K_THRUST * w_eq * w_eq * s_eff * _flap_edge(v_horiz, w_eq)

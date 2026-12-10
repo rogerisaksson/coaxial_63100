@@ -10,15 +10,16 @@ def _sp(s):
 
 
 AERO_BLOCKS = {
-    'main_rotor': _sp('disc_height radius collective_limit cyclic_limit k_thrust k_cyclic k_drag '
-                      'profile_drag_share induced_drag_share cyclic_drag_share inflow_j0 '
+    'main_rotor': _sp('disc_height radius main_gear collective_limit cyclic_limit k_thrust k_cyclic k_drag '
+                      'rotor_inertia profile_drag_share induced_drag_share cyclic_drag_share inflow_j0 '
                       'blade_pitch inflow_floor'),
-    'tail_rotor': _sp('boom_arm radius pitch_limit k_thrust'),
+    'tail_rotor': _sp('boom_arm radius tail_gear pitch_limit k_thrust k_drag rotor_inertia'),
     'rotors': _sp('rotors arm_length disc_height disc_radius disc_half_height k_thrust k_drag '
-                  'inflow_j0 blade_pitch'),
+                  'inflow_j0 blade_pitch prop_inertia'),
     'flapping_wings': _sp('wing_span wing_chord shoulder_x fore_z aft_z shoulder_y '
                           'stroke_limit pitch_limit sweep_fold_limit k_thrust k_lift '
-                          'k_pitch k_roll k_yaw k_drag inflow_floor gear_ratio beat_pulse '
+                          'k_pitch k_roll k_yaw k_drag rotor_inertia blade_pitch inflow_j0 '
+                          'inflow_floor gear_ratio beat_pulse '
                           'profile_drag_share induced_drag_share cyclic_drag_share'),
     'aero_surfaces': _sp('wing_span wing_chord wing_area prop_radius prop_z k_thrust tail_arm stab_area fin_area '
                          'k_drag cl_alpha cd0 cd_induced elevator_limit aileron_limit '
@@ -77,6 +78,14 @@ def _derive_flapping(out, inherited, explicit):
             out['k_thrust'] = inherited['k_thrust'] * dyn
         if 'k_drag' not in explicit and 'k_drag' in inherited:
             out['k_drag'] = inherited['k_drag'] * dyn * sb * st
+        if 'rotor_inertia' not in explicit and 'rotor_inertia' in inherited:
+            out['rotor_inertia'] = inherited['rotor_inertia'] * dyn
+        if 'blade_pitch' not in explicit and 'blade_pitch' in inherited:
+            out['blade_pitch'] = inherited['blade_pitch'] * sb * st / sg
+    if 'pitch_limit' in explicit and 'blade_pitch' not in explicit and 'blade_pitch' in out:
+        tp0 = math.tan(inherited.get('pitch_limit', 0.0))
+        if tp0 > 0.0:
+            out['blade_pitch'] = out['blade_pitch'] * math.tan(out['pitch_limit']) / tp0
     if inherited.get('k_thrust', 0.0) > 0.0 and 'k_thrust' in out:
         kt_r = out['k_thrust'] / inherited['k_thrust']
         arms = ('fore_z', 'aft_z', 'shoulder_x', 'sweep_fold_limit', 'pitch_limit')
@@ -119,13 +128,21 @@ def _derive_surfaces(out, inherited, explicit):
 def _derive_rotors(out, inherited, explicit):
     if 'disc_radius' in explicit and inherited.get('disc_radius', 0.0) > 0.0:
         _scale_pow(out, inherited, explicit, out['disc_radius'] / inherited['disc_radius'],
-                   (('disc_half_height', 1), ('blade_pitch', 1), ('k_thrust', 4), ('k_drag', 5)))
+                   (('disc_half_height', 1), ('blade_pitch', 1), ('k_thrust', 4), ('k_drag', 5),
+                    ('prop_inertia', 5)))
 
 
 def _derive_main_rotor(out, inherited, explicit):
     if 'radius' in explicit and inherited.get('radius', 0.0) > 0.0:
         _scale_pow(out, inherited, explicit, out['radius'] / inherited['radius'],
-                   (('blade_pitch', 1), ('k_thrust', 4), ('k_drag', 5)))
+                   (('blade_pitch', 1), ('k_thrust', 4), ('k_drag', 5), ('rotor_inertia', 5)))
+    if 'main_gear' in explicit and inherited.get('main_gear', 0.0) > 0.0 and out.get('main_gear', 0.0) > 0.0:
+        if 'rotor_inertia' not in explicit and 'rotor_inertia' in out:
+            out['rotor_inertia'] = out['rotor_inertia'] * (inherited['main_gear'] / out['main_gear']) ** 2
+    if 'collective_limit' in explicit and 'blade_pitch' not in explicit and 'blade_pitch' in out:
+        tc0 = math.tan(inherited.get('collective_limit', 0.0))
+        if tc0 > 0.0:
+            out['blade_pitch'] = out['blade_pitch'] * math.tan(out['collective_limit']) / tc0
     if ('cyclic_limit' in explicit or 'collective_limit' in explicit) and 'cyclic_drag_share' not in explicit:
         c_cy0, c_co0 = inherited.get('cyclic_limit', 0.0), inherited.get('collective_limit', 0.0)
         if c_cy0 > 0.0 and c_co0 > 0.0 and out.get('collective_limit', 0.0) > 0.0 and 'cyclic_drag_share' in inherited:
@@ -142,7 +159,11 @@ def _derive_main_rotor(out, inherited, explicit):
 
 def _derive_tail_rotor(out, inherited, explicit):
     if 'radius' in explicit and inherited.get('radius', 0.0) > 0.0:
-        _scale_pow(out, inherited, explicit, out['radius'] / inherited['radius'], (('k_thrust', 4),))
+        _scale_pow(out, inherited, explicit, out['radius'] / inherited['radius'],
+                   (('k_thrust', 4), ('k_drag', 5), ('rotor_inertia', 5)))
+    if 'tail_gear' in explicit and inherited.get('tail_gear', 0.0) > 0.0 and out.get('tail_gear', 0.0) > 0.0:
+        if 'rotor_inertia' not in explicit and 'rotor_inertia' in out:
+            out['rotor_inertia'] = out['rotor_inertia'] * (out['tail_gear'] / inherited['tail_gear']) ** 2
 
 
 def _rigid_axes(d, planar_z):

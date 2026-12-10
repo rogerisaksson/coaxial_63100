@@ -41,11 +41,13 @@ class Rotor(NamedTuple):
 _PULL = aircraft_compile.part('pull')
 ROTORS = int(_PULL['rotors'])
 
-#: The 63100's can and a 16x14 on it, kg m^2 (`motors.toml`, `crafts.toml`).
-CAN_J, PROP_J = _PULL['can_j'], _PULL['prop_j']
+#: The 63100's can and the loaded quad's propeller on it, kg m^2 (`motors.toml`, `crafts.toml`).
+CAN_J, PROP_J = _PULL['can_j'], quad.PROP_INERTIA
 #: The quad's as built: the 63100 as its boards' record has it (the profile
-#: outrunner_63100_14p), its can and a 16x14 turning.
+#: outrunner_63100_14p), its can and its propeller turning.
 ROTOR = Rotor(_PULL['r'], _PULL['lq'], _PULL['lam'], _PULL['pairs'], CAN_J + PROP_J, _PULL['b'], quad.K_DRAG)
+#: Open-circuit volts of a full pack, V (`flightpack.open_volts`).
+FULL_VOLTS = flightpack.open_volts(1.0)
 
 #: The clamp a flight is planned on and war emergency power's, A: the space's two shells.
 I_MAX, I_WEP = _PULL['i_max'], _PULL['i_wep']
@@ -104,7 +106,13 @@ def linked(volts, rotors=0, rotor=ROTOR):
     return low
 
 
-PACK = tuple(linked(flightpack.open_volts(k / (CHARGES - 1.0)), ROTORS) for k in range(CHARGES))
+@functools.lru_cache(maxsize=None)
+def packs(rotor=ROTOR, rotors=ROTORS):
+    """Steady top speeds across pack state of charge for `rotors` identical `rotor` drives."""
+    return tuple(linked(flightpack.open_volts(k / (CHARGES - 1.0)), rotors, rotor) for k in range(CHARGES))
+
+
+PACK = packs(ROTOR, ROTORS)
 
 
 def between(rows, x):
@@ -121,21 +129,42 @@ def links(rotor):
                  for k in range(int(round((VOLTS[1] - VOLTS[0]) / VOLTS[2])) + 1))
 
 
+def drive(inertia, drag):
+    """`(Rotor, steady top on a full pack at I_MAX)` for reflected blade `inertia` and `drag`."""
+    r = Rotor(*ROTOR[:4], CAN_J + inertia, ROTOR.b, drag)
+    return r, ceiling(FULL_VOLTS, I_MAX, r)
+
+
 def ceiling(volts, amps, rotor=ROTOR):
     """A rotor's steady top on a clamp of `amps`, its link held at `volts`, rad/s."""
     return min(held(amps, rotor), between(links(rotor), (volts - VOLTS[0]) / VOLTS[2]))
 
 
-def top(left, amps):
-    """The four's steady top on a clamp of `amps` each, `left` of the pack's charge in it,
-    rad/s."""
-    return min(held(amps), between(PACK, left * (CHARGES - 1.0)))
+def top(left, amps, rotor=ROTOR, rotors=ROTORS):
+    """`rotors` identical `rotor` drives' steady top on a clamp of `amps` each, `left` of the
+    pack's charge in it, rad/s."""
+    return min(held(amps, rotor), between(packs(rotor, rotors), left * (CHARGES - 1.0)))
 
 
 def reach(w, volts, amps, rotor=ROTOR):
     """What a rotor's speed gains at `w` at the most, rad/s^2: on `amps`, or what of them its
     link's `volts` leave it, over what turning takes."""
     return (rotor.kt * min(amps, room(w, volts, rotor)) - torque(w, rotor)) / rotor.j
+
+
+def spin(w, ask, dt, rotor=ROTOR, load=1.0, volts=FULL_VOLTS, amps=I_WEP):
+    """A rotor's speed `dt` s on from `w` toward `ask`, rad/s: coasting down on its propeller's
+    `load`-scaled drag when cut (`ask <= 0`), or moving inside its loop's slew and its drive's
+    torque and link reach on `volts` and `amps`."""
+    drag = load * rotor.drag * w * abs(w) + rotor.b * w
+    cut = float(ask <= 0.0)
+    coast = max(0.0, w - (drag / rotor.j) * dt)
+    avail = rotor.kt * min(amps, room(w, volts, rotor))
+    lim = slew(amps, w, rotor)
+    up = min(lim, (avail - drag) / rotor.j)
+    dn = min(lim, (avail + drag) / rotor.j)
+    moved = max(0.0, w + max(-dn * dt, min(up * dt, ask - w)))
+    return cut * coast + (1.0 - cut) * moved
 
 
 #: The speed, rad/s, above which the loop's slew reaches WEP's; at idle it is the flight's clamp's.

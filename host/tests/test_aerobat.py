@@ -210,14 +210,19 @@ def test_aeroblocks_static_scaling(report):
          ['elevator_limit', math.radians(30.0)]],
         aeroblocks.AERO_BLOCKS['aero_surfaces'], c, None, None, blocks, 'aero_surfaces')
     elev_ratio = math.sin(math.radians(30.0)) / math.sin(as_base['elevator_limit'])
-    report.check('main and tail rotors scale k_thrust ~ r^4 and k_drag / k_cyclic ~ r^5',
+    report.check('main and tail rotors scale k_thrust ~ r^4 and k_drag / k_cyclic / rotor_inertia ~ r^5',
                  abs(mr['k_thrust'] / mr_base['k_thrust'] - 16.0) < 1e-6
                  and abs(mr['k_drag'] / mr_base['k_drag'] - 32.0) < 1e-6
                  and abs(mr['k_cyclic'] / mr_base['k_cyclic'] - 32.0) < 1e-6
-                 and abs(tr['k_thrust'] / tr_base['k_thrust'] - 16.0) < 1e-6)
-    report.check('flapping wings and monoplane surfaces scale thrust, drag, prop_inertia, cd_induced and moments',
+                 and abs(mr['rotor_inertia'] / mr_base['rotor_inertia'] - 32.0) < 1e-6
+                 and abs(tr['k_thrust'] / tr_base['k_thrust'] - 16.0) < 1e-6
+                 and abs(tr['k_drag'] / tr_base['k_drag'] - 32.0) < 1e-6
+                 and abs(tr['rotor_inertia'] / tr_base['rotor_inertia'] - 32.0) < 1e-6)
+    report.check('flapping wings and monoplane surfaces scale thrust, drag, inertia, pitch, cd_induced and moments',
                  abs(fw['k_thrust'] / fw_base['k_thrust'] - 8.0) < 1e-6
                  and abs(fw['k_drag'] / fw_base['k_drag'] - 16.0) < 1e-6
+                 and abs(fw['rotor_inertia'] / fw_base['rotor_inertia'] - 8.0) < 1e-6
+                 and abs(fw['blade_pitch'] / fw_base['blade_pitch'] - 2.0) < 1e-6
                  and abs(fw['k_roll'] / fw_base['k_roll'] - 8.0) < 1e-6
                  and abs(surf['k_thrust'] / as_base['k_thrust'] - 16.0) < 1e-6
                  and abs(surf['prop_inertia'] / as_base['prop_inertia'] - 32.0) < 1e-6
@@ -259,6 +264,7 @@ def test_aeroblocks_static_scaling(report):
     report.check('rotors, rigid-body principal inertias and heatsink capacity scale statically with geometry and mass',
                  abs(rot['k_thrust'] / rot_b['k_thrust'] - 16.0) < 1e-6
                  and abs(rot['k_drag'] / rot_b['k_drag'] - 32.0) < 1e-6
+                 and abs(rot['prop_inertia'] / rot_b['prop_inertia'] - 32.0) < 1e-6
                  and abs(rb_wide['inertia_xx'] - rb_q['inertia_xx']) < 1e-9
                  and rb_wide['inertia_yy'] > 2.0 * rb_q['inertia_yy']
                  and rb_wide['inertia_zz'] > 3.0 * rb_q['inertia_zz']

@@ -10,9 +10,9 @@ from machine.aircraft import aerokin, airfield, se3mpc, so3_pack as P
 from machine.aircraft.aerobatics import ease
 from machine.aircraft.aerobat.airframe import (A_DISC, ATT_KD, ATT_KP, FLOOR_M, GRAVITY, IDLE_RAD_S, INERTIA,
                                                K_PITCH_Q, K_ROLL_Q, K_THRUST, K_YAW, LISP_PATH, MASS_KG, RHO,
-                                               ROLL_KD, ROLL_KP, ROTATE_M_S, RUNWAY_M, RUNWAY_RAD, VECT_GOV_RAD_S,
-                                               VECT_RATIO, W_TOP, WATERFALL_HZ, WATERFALL_RAD, WING, YAW_KD, YAW_KP,
-                                               _AB_CFG)
+                                               ROLL_KD, ROLL_KP, ROTATE_M_S, ROTOR, RUNWAY_M, RUNWAY_RAD,
+                                               VECT_GOV_RAD_S, VECT_RATIO, W_TOP, WATERFALL_HZ, WATERFALL_RAD,
+                                               WING, YAW_KD, YAW_KP, _AB_CFG)
 from machine.aircraft.aerobat.step_obs import (FAST0, FAST_SPAN, cda_np, flies_np, inflow_np, observe_np,
                                                path_pole_np, prop_drag_np, prop_speed_np, slipstream_np)
 from machine.aircraft.helicopter.kit import SO3, Answer
@@ -67,7 +67,7 @@ def _plan_np(mem, inp, vel, at, h, v, wind, gust_val, wingborne, airborne, reach
     ka = np.maximum(np.abs(libm.sin(0.5 * math.pi * (inp[P.I_KNIFE] + mem[P.M_ROLL]))),
                     np.minimum(1.0, np.abs(inp[P.I_ROLL]) * _WB['plane_roll_kh_x']))
     kd = aerokin.KD + wingborne * (1.0 - ka) * (np.minimum(aerokin.KD, 2.0 * path_pole_np(np.sqrt(v2))) - aerokin.KD)
-    sp_t0, sp_t1 = spooled_np(inp[P.I_OUT_SP0], np.sqrt(reach * MASS_KG / K_THRUST), IDLE_RAD_S)
+    sp_t0, sp_t1 = spooled_np(inp[P.I_OUT_SP0], np.sqrt(reach * MASS_KG / K_THRUST), IDLE_RAD_S, ROTOR)
     up_p, doing_p = climb_np(h_climb, inp[P.I_PACE], inp[P.I_CLIMB], inp[P.I_PUSH], h, v,
                              reach - GRAVITY, sp_t0, sp_t1, dt, kd)
     beside = np.sqrt(np.maximum(reach * reach - GRAVITY * GRAVITY, 0.0))
@@ -225,13 +225,13 @@ def step_arrays(mem, inp, out):
     w_p_lnd = np.where(held_lnd <= 0.0, 0.0, np.maximum(IDLE_RAD_S, np.minimum(w_top, prop_speed_np(held_lnd, al_pos, across_u))))
     w_p_fly = np.maximum(IDLE_RAD_S, np.minimum(w_top, prop_speed_np(np.maximum(f_des, held_air), along_u, across_u)))
     w_p_ask = np.where(landed, w_p_lnd, w_p_fly)
-    w_p_cur = np.maximum(IDLE_RAD_S, np.where(has_lim & (sp0 > 1.0), sp0, w_p_ask))
+    w_p_cur = np.maximum(IDLE_RAD_S, np.where(sp0 > 1.0, sp0, w_p_ask))
     share = inflow_np(along_u, across_u, w_p_cur)
     thrust = K_THRUST * w_p_cur * w_p_cur * share
     q_s = np.maximum(1.0, slipstream_np(along_u, thrust))
     elev0, ail0 = np.clip(tau[0] / (K_PITCH_Q * q_s), -1.0, 1.0), np.clip(tau[2] / (K_ROLL_Q * q_s), -1.0, 1.0)
     w_v_ask = np.where(landed, 0.0, np.minimum(w_vect_top, np.maximum(VECT_GOV_RAD_S, VECT_RATIO * w_p_ask)))
-    w_v_cur = np.maximum(IDLE_RAD_S, np.where(has_lim & (sp1 > 1.0), sp1, w_v_ask))
+    w_v_cur = np.maximum(IDLE_RAD_S, np.where(sp1 > 1.0, sp1, w_v_ask))
     rud0 = np.clip((tau[1] + prop_drag_np(share, elev0, ail0, w_p_cur)) / (K_YAW * w_v_cur * w_v_cur), -1.0, 1.0)
     back = ease_np(((TAIL_UP + RUN_EASE) * ROTATE_M_S - across_u) / (RUN_EASE * ROTATE_M_S))
     elev, rud = np.where(landed, (1.0 - back) * elev0 - back, elev0), np.where(landed, (1.0 - back) * rud0, rud0)

@@ -23,7 +23,7 @@ from contextlib import suppress
 from coaxial import Coaxial63100
 from coaxial.errors import RigError
 from machine.process import apart
-from machine.aircraft import aerobatics, aerokin, flightpack, gimbal, grounds, weather
+from machine.aircraft import aerobatics, aerokin, flightpack, gimbal, grounds, pull, weather
 from machine.rig.modes import EMULATED, SIMULATED
 from terminal.views.quad import flight as qflight
 
@@ -198,11 +198,12 @@ class Flight:
         emu = str(port or '').startswith('emulator://')
         bus = 'emulator://?nodes=%d' % count if port == 'emulator://' else str(port)
         try:
+            models = getattr(craft, 'DRIVE_ROTORS', (getattr(craft, 'ROTOR', pull.ROTOR),) * count)
             for u in range(1, count + 1):
                 rig = (Coaxial63100(port=bus, unit=u, execution_mode=EMULATED).open()
                        if emu else Coaxial63100(execution_mode=SIMULATED).open())
                 try:
-                    self.rotors.append(flown.arm(rig))
+                    self.rotors.append(flown.arm(rig, rotor_m=models[u - 1]))
                 except BaseException:
                     with suppress(Exception):
                         rig.close()

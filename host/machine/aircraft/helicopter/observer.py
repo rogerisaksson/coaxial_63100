@@ -1,9 +1,10 @@
 """The helicopter's observer: its velocity and the push on it, the wind, its spin and the turn on it."""
 import math
 
-from machine.aircraft.helicopter.airframe import (BODY_CDA, GRAVITY, INERTIA, K_CYC, K_TAIL, MASS_KG, RHO,
-                                         ROTOR_R, TAIL_M, WO_PULL, WO_TURN, _rotor_drag,
-                                         _rotor_inflow)
+from machine.aircraft import quad
+from machine.aircraft.helicopter.airframe import (BODY_CDA, DISC_M, FOOT_M, GRAVITY, INERTIA, K_CYC, K_TAIL,
+                                                  K_THRUST, MASS_KG, RHO, ROTOR_R, SKID_M, TAIL_M, WO_PULL,
+                                                  WO_TURN, _inflow_v0, _rotor_drag, _rotor_edge)
 from machine.aircraft.helicopter.kit import SO3, _observe_wind_spin
 
 
@@ -29,16 +30,18 @@ def observe(core, state, dt):
     w_m, w_t = (float(sp[k]) if sp[k] > 1.0 else core.Controls[k] for k in (0, 1))
     coll, cyc_p, cyc_r, tail_p = state.get('controls', core.Controls[2:])
     up, side = (turn[0][1], turn[1][1], turn[2][1]), (turn[0][0], turn[1][0], turn[2][0])
-    s_along = sum(u[a] * up[a] for a in range(3)) * (1.0 if coll >= 0.0 else -1.0)
-    lift = float(state.get('lift', 0.0)) * _rotor_inflow(s_along, math.hypot(u[0], u[2]), w_m)
+    along = sum(u[a] * up[a] for a in range(3))
+    v0, edge = _inflow_v0(w_m), _rotor_edge(math.hypot(u[0], u[2]), w_m)
+    c_raw = coll - along / v0
+    gnd = quad.ground_effect(h, up[1], c_raw, SKID_M + FOOT_M, DISC_M, ROTOR_R)
+    lift = K_THRUST * w_m * w_m * max(-1.0, min(1.0, c_raw)) * edge * gnd
     tail = float(state.get('tail', 0.0))
     for a in range(3):
         off = vel[a] - core.vel_hat[a]
         acc = (lift * up[a] + tail * side[a]) / MASS_KG - (GRAVITY if a == 1 else 0.0) + core.push_hat[a] - alpha * u[a]
         core.vel_hat[a] += dt * (acc + 2.0 * WO_PULL * off)
         core.push_hat[a] += dt * WO_PULL * WO_PULL * off
-    gamma = (abs(float(state.get('lift', 0.0))) / (2.0 * MASS_KG * w_m * ROTOR_R)
-             if w_m > 1.0 and abs(s_along) < SO3['inflow_edge_max_x'] * w_m * ROTOR_R else 0.0)
+    gamma = K_THRUST * w_m * w_m * edge * gnd / (MASS_KG * v0) if w_m > 1.0 and abs(c_raw) < 1.0 else 0.0
     q_m = _rotor_drag(coll, cyc_p, cyc_r, w_m)
     tau = (K_CYC * w_m * w_m * cyc_p - (INERTIA[2] - INERTIA[1]) * spin[1] * spin[2],
            TAIL_M * K_TAIL * w_t * w_t * tail_p - q_m - (INERTIA[0] - INERTIA[2]) * spin[2] * spin[0],

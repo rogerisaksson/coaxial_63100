@@ -122,7 +122,8 @@ def test_helicopter_boards_and_view(report):
     card = (('spool', aerobatics.PRESSED, 1.0, 1.0, ''), ('lift', aerobatics.HOVER, 1.8, 1.8, ''),
             ('full tilt', aerobatics.SKY, 0.8, 0.0, ''), ('flip', helicopter.FLIP_IN, 1.0, 0.0, ''),
             ('inverted', helicopter.INVERTED, 1.5, 0.0, ''))
-    rotors = [flown.arm(Coaxial63100(execution_mode=SIMULATED).open()) for _ in flown.ROTORS]
+    rotors = [flown.arm(Coaxial63100(execution_mode=SIMULATED).open(), slot=k)
+              for k in range(len(flown.ROTORS))]
     try:
         sky, route = helicopter.Sky(), aerobatics.routine(card)
         law, flight, clock = aerokin.fresh(), flown.fresh(), 0.0

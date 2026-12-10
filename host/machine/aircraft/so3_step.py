@@ -15,10 +15,7 @@ _EASE_A, _EASE_B, _EASE_C = 10.0, 15.0, 6.0
 _GATE_RAD = grounds.GATES[0][3] * DEG_TO_RAD
 _HELD_COS = libm.cos(2.0 * aerokin.HELD_RAD)
 _IDLE_G = aerokin.idle()
-_SLEW_BASE = 0.5 * pull.ROTOR.kt * pull.I_WEP / pull.ROTOR.j
-_SLEW_LEAST = 0.5 * pull.ROTOR.kt * min(pull.I_WEP, pull.I_MAX) / pull.ROTOR.j
 _SLEW_SPAN = max(1e-6, pull.W_SLEW_RAD_S - quad.IDLE_RAD_S)
-PULL_HELD = pull.held(pull.I_MAX)
 _PI_SIN, _PI_COS = libm.sin(math.pi), libm.cos(math.pi)
 
 
@@ -166,11 +163,13 @@ def course_rate(c0, s0, height, turn_deg, slide, nose):
     return np.where(gate, np.clip(SO3['head_kp'] * err, -cap, cap), rate)
 
 
-def spooled_np(w, w_pull, w_idle):
-    """Rotor spool times to `w_pull` and to `w_idle` on the drive slew ramp."""
+def spooled_np(w, w_pull, w_idle, rotor=pull.ROTOR):
+    """Rotor spool times to `w_pull` and to `w_idle` on `rotor`'s drive slew ramp."""
     import numpy as np
+    base = 0.5 * rotor.kt * pull.I_WEP / rotor.j
+    least = 0.5 * rotor.kt * min(pull.I_WEP, pull.I_MAX) / rotor.j
     frac = np.clip((w - quad.IDLE_RAD_S) / _SLEW_SPAN, 0.0, 1.0)
-    slew = _SLEW_LEAST + frac * (_SLEW_BASE - _SLEW_LEAST)
+    slew = least + frac * (base - least)
     return np.maximum(0.0, w_pull - w) / slew, np.maximum(0.0, w - w_idle) / slew
 
 
@@ -357,7 +356,10 @@ def held_flag_np(stunt, height, h, vel, at, spot, r11, inv):
             & (libm.hypot(at[0] - spot[0], at[2] - spot[1]) <= aerokin.HELD_SPOT_M) & sign_ok)
 
 
-def quad_inflow_np(along, w):
-    """Axial inflow factor matching `quad.inflow`."""
+def ground_np(h, r11, ask, rest, middle, radius):
+    """Branchless Cheeseman-Bennett ground effect matching `quad.ground_effect`."""
     import numpy as np
-    return np.maximum(0.0, 1.0 - along / (quad.INFLOW_J0 * np.maximum(1.0, quad.PITCH_M * np.abs(w) / math.tau)))
+    up = np.where(ask < 0.0, -r11, r11)
+    d = np.where(up > 0.0, (h + rest + r11 * middle) / np.where(up > 0.0, up, 1.0), 0.0)
+    q = np.where(d > 0.0, radius / (4.0 * np.maximum(d, 0.5 * radius)), 0.0)
+    return 1.0 / (1.0 - q * q)

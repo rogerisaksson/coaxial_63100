@@ -13,11 +13,12 @@ The ornithopter's numbers and its XML (`airframe`), its flight in MuJoCo (`sky`)
 observer (`observer`).
 """
 from machine.aircraft.course import TWIN_SPHERE as COURSE_SPHERE
-from machine.aircraft.ornithopter.airframe import (AFT_Z, BODY_CDA, CARD, COOLING, FLOOR_M,
-                                          FOOT_M, FORE_Z, GEAR_RATIO, GRAVITY, HALF_M, IDLE_RAD_S, INERTIA,
-                                          K_DRAG, K_PITCH, K_ROLL, K_THRUST, K_YAW, MANIFEST, MASS_KG,
-                                          PULL_MAX, RHO, SANDSTORM_DIVE, SHOULDER_X, SHOULDER_Y, SKID_M,
-                                          SKID_X, STREAMS, STRUT_Z, STUNTS, WING_CHORD, WING_SPAN,
-                                          _flap_inflow, drive_loads, row_from_payload, wing_kinematics)
+from machine.aircraft.ornithopter.airframe import (AFT_Z, BLADE_PITCH, BODY_CDA, CARD, COOLING,
+                                                   FLOOR_M, FOOT_M, FORE_Z, GEAR_RATIO, GRAVITY, HALF_M, IDLE_RAD_S,
+                                                   INERTIA, INFLOW_J0, K_DRAG, K_PITCH, K_ROLL, K_THRUST, K_YAW,
+                                                   MANIFEST, MASS_KG, PULL_MAX, RHO, ROTOR, ROTOR_INERTIA,
+                                                   SANDSTORM_DIVE, SHOULDER_X, SHOULDER_Y, SKID_M, SKID_X, STREAMS,
+                                                   STRUT_Z, STUNTS, W_TOP, WING_CHORD, WING_SPAN, _flap_thrust,
+                                                   drive_loads, row_from_payload, wing_kinematics)
 from machine.aircraft.ornithopter.law import Core
 from machine.aircraft.ornithopter.sky import Sky

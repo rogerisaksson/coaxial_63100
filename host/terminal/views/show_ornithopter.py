@@ -41,11 +41,11 @@ def thrusts(frame, rotors):
     along = sum(float(v) * float(turn[k][1]) for k, v in enumerate(vel))
     stroke = frame.get('controls', (0.0, 0.0, 0.0, 0.0))[0]
     w_fore, w_aft = rotors[0]['w'], rotors[1]['w']
-    signed_along = along if stroke >= 0.0 else -along
-    w_eq = math.sqrt(0.5 * (w_fore * w_fore + w_aft * w_aft))
-    inf = ornithopter._flap_inflow(signed_along, math.hypot(float(vel[0]), float(vel[2])), w_eq)
-    return (0.5 * ornithopter.K_THRUST * w_fore * w_fore * stroke * inf,
-            0.5 * ornithopter.K_THRUST * w_aft * w_aft * stroke * inf)
+    w_sq = w_fore * w_fore + w_aft * w_aft
+    w_eq = math.sqrt(0.5 * w_sq)
+    total = ornithopter._flap_thrust(stroke, along, math.hypot(float(vel[0]), float(vel[2])), w_eq)
+    share_f = (w_fore * w_fore / w_sq) if w_sq > 0.0 else 0.5
+    return total * share_f, total * (1.0 - share_f)
 
 
 def compose(console, origin, rotors, frame, flight, trace, now, art, yaw=0.0):

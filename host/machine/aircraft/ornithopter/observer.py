@@ -1,11 +1,12 @@
 """The ornithopter's observer: its velocity, the push on it and the wind, its spin and the turn on it."""
 import math
 
+from machine.aircraft import quad
 from machine.aircraft.helicopter.kit import SO3, _observe_wind_spin, observer_params
 from machine.aircraft.ornithopter import airframe as _orni_af
-from machine.aircraft.ornithopter.airframe import (GRAVITY, INERTIA, K_PITCH, K_ROLL, K_YAW, MASS_KG,
-                                                   RHO, WING_SPAN, WO_PULL, WO_TURN, _flap_inflow, _wing_cda,
-                                                   _wing_drag)
+from machine.aircraft.ornithopter.airframe import (FOOT_M, GRAVITY, INERTIA, K_PITCH, K_ROLL, K_THRUST, K_YAW,
+                                                   MASS_KG, RHO, SHOULDER_Y, SKID_M, WING_SPAN, WO_PULL, WO_TURN,
+                                                   _flap_edge, _inflow_v0, _wing_cda, _wing_drag)
 
 _ORN_OBS = observer_params(_orni_af)
 
@@ -36,16 +37,18 @@ def observe(core, state, dt):
     stroke, pitch_t, roll_d, yaw_t = state.get('controls', core.Controls[2:])
     alpha = 0.5 * RHO * _wing_cda(stroke) / MASS_KG * fast
     up = (turn[0][1], turn[1][1], turn[2][1])
-    s_along = sum(u[a] * up[a] for a in range(3)) * (1.0 if stroke >= 0.0 else -1.0)
-    lift = float(state.get('lift', 0.0)) * _flap_inflow(s_along, math.hypot(u[0], u[2]), w_eq)
+    along = sum(u[a] * up[a] for a in range(3))
+    v0, edge = _inflow_v0(w_eq), _flap_edge(math.hypot(u[0], u[2]), w_eq)
+    s_raw = stroke - along / v0
+    gnd = quad.ground_effect(h, up[1], s_raw, SKID_M + FOOT_M, SHOULDER_Y, WING_SPAN)
+    lift = K_THRUST * w_sq * max(-1.0, min(1.0, s_raw)) * edge * gnd
     for a in range(3):
         off = vel[a] - core.vel_hat[a]
         acc = (lift * up[a]) / MASS_KG - (GRAVITY if a == 1 else 0.0) \
             + core.push_hat[a] - alpha * u[a]
         core.vel_hat[a] += dt * (acc + 2.0 * WO_PULL * off)
         core.push_hat[a] += dt * WO_PULL * WO_PULL * off
-    gamma = (abs(float(state.get('lift', 0.0))) / (2.0 * MASS_KG * w_eq * WING_SPAN)
-             if w_eq > 1.0 and abs(s_along) < SO3['inflow_edge_max_x'] * w_eq * WING_SPAN else 0.0)
+    gamma = K_THRUST * w_sq * edge * gnd / (MASS_KG * v0) if w_eq > 1.0 and abs(s_raw) < 1.0 else 0.0
     q_w = _wing_drag(stroke, pitch_t, roll_d, w_eq)
     tau = (K_PITCH * w_sq * pitch_t - (INERTIA[2] - INERTIA[1]) * spin[1] * spin[2],
            K_YAW * w_a * w_a * yaw_t - q_w - (INERTIA[0] - INERTIA[2]) * spin[2] * spin[0],
