@@ -346,6 +346,21 @@ def test_avionics_compass_fpm_and_ground_wash(report):
                  len(g_low0) >= 2 and wash_moves and len(g_mid) == 1 and not g_hi,
                  f'low={len(g_low0)} moves={wash_moves} mid={len(g_mid)} hi={len(g_hi)}')
 
+    # Ground cross wave locks strictly to canonical dots (zero wobble, zero layer overlap, zero cyan bleed).
+    import numpy as np
+    from coaxial.graphics import lit
+    from machine.rig import ansi
+    d0, _ = reticle.drop_line(at, m, fine, centre, 96, 32, clock=0.15)
+    d1, _ = reticle.drop_line(at, m, fine, centre, 96, 32, clock=0.45)
+    u0, u1 = d0[0][0] | d0[1][0] | d0[2][0], d1[0][0] | d1[1][0] | d1[2][0]
+    wobble = int((u0 ^ u1).sum())
+    ov = int(((d0[0][0] & d0[1][0]) | (d0[0][0] & d0[2][0]) | (d0[1][0] & d0[2][0])).sum())
+    blank = np.zeros((fine['height'], fine['width']))
+    lines = lit.braille(blank, np.zeros(blank.shape + (4,), np.uint8), blank, 96, 32, colour=True, props=d0)
+    max_b = max((fg[2] for row in ansi.parse('\n'.join(lines)) for ch, fg, _bg in row if ch != ' '), default=0)
+    report.check('ground cross wave stays sub-pixel locked with disjoint layers and pure amber ink',
+                 wobble == 0 and ov == 0 and max_b <= 42, f'wobble={wobble} ov={ov} max_b={max_b}')
+
 
 ROSTER = (test_global_3d_per_vertex_motion_blur, test_ux_motion_blur_hard_accel_safety,
           test_obstacle_course_roll_side_pitch_motion_blur,

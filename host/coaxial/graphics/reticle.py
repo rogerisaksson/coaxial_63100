@@ -32,14 +32,24 @@ FPM_INK = (76, 178, 192)
 BANK_INK = (54, 128, 142)
 FPM_MIN_SPD, FPM_LEAD_M = 2.2, 6.0
 #: Altitude-coupled ground contact footprint and low-hover rotor downwash ripple constants.
+DROP_MIN_M, DROP_FADE_M, DROP_ARM_M, DROP_DASH_M = 0.20, 0.35, 0.56, 0.34
+DROP_WAVE_HZ = 1.15
 SHADOW_TOP_M = 4.5
+SHADOW_R0, SHADOW_R_GAIN = 0.68, 0.08
 SHADOW_INK = (34, 78, 86)
-WASH_LO_M, WASH_TOP_M, WASH_HZ = 0.06, 1.45, 1.45
-WASH_R0, WASH_R1 = 0.24, 1.15
-WASH_INK = (94, 174, 192)
-RING_N = 16
+WASH_LO_M, WASH_TOP_M, WASH_HZ = 0.06, 1.45, 1.25
+WASH_R0, WASH_R1 = 0.66, 1.48
+WASH_INK = (88, 168, 186)
+QUAD_CHORDS = 4
 _CARDINALS = {0: 'N', 90: 'E', 180: 'S', 270: 'W'}
-_RING_UNIT = tuple((math.cos(k * math.tau / RING_N), math.sin(k * math.tau / RING_N)) for k in range(RING_N))
+#: Precomputed diagonal quadrant arcs (24..66 deg in each quadrant), cleanly clearing cardinal cross axes.
+_QUAD_ARCS = tuple(
+    ((math.cos(math.radians(base + a0)), math.sin(math.radians(base + a0))),
+     (math.cos(math.radians(base + a1)), math.sin(math.radians(base + a1))))
+    for base in (24.0, 114.0, 204.0, 294.0)
+    for k in range(QUAD_CHORDS)
+    for a0, a1 in ((42.0 * k / QUAD_CHORDS, 42.0 * (k + 1) / QUAD_CHORDS),)
+)
 
 #: Deterministic 3D airflow/speed seed points in [0, 1)^3 (golden-ratio Halton sequence, 36 particles).
 _SEEDS = tuple(
@@ -64,75 +74,87 @@ def _put_tag(overlay, taken, row, col, text, packed, width, height):
         overlay[(row, col + i)] = (ord(ch), packed)
 
 
-def _wave_segs(x, z, top_y, r_arm, u0, u1):
-    """3D segments covering fraction `[u0, u1]` of the vertical normal and all four ground-cross arms."""
-    segs = []
-    ya, yb = 0.01 + u0 * top_y, 0.01 + u1 * top_y
-    if yb - ya > 0.02:
-        segs.extend(((x, ya, z), (x, yb, z)))
-    ra, rb = u0 * r_arm, u1 * r_arm
-    if rb - ra > 0.015:
-        segs.extend((
-            (x + ra, 0.01, z), (x + rb, 0.01, z),
-            (x - ra, 0.01, z), (x - rb, 0.01, z),
-            (x, 0.01, z + ra), (x, 0.01, z + rb),
-            (x, 0.01, z - ra), (x, 0.01, z - rb),
-        ))
-    return segs
+def _smooth(u: float) -> float:
+    c = max(0.0, min(1.0, u))
+    return c * c * (3.0 - 2.0 * c)
+
+
+def _mix_rgb(a: tuple, b: tuple, u: float, gain: float) -> tuple:
+    k = max(0.0, min(1.0, u))
+    return tuple(max(14, min(255, int((x + (y - x) * k) * gain))) for x, y in zip(a, b))
 
 
 def drop_line(at, m, cam, centre, width, height, taken=(), clock=0.0):
-    """Subdued amber vertical normal and floor cross with a smooth semi-brisk wave traveling
-    from their ground intersection both upward to `at` and outward along all four cross arms."""
+    """Subdued amber vertical normal and floor cross with a sub-pixel-locked traveling wave
+    partitioned strictly across the canonical cross dots (zero wobble, zero wrap snap)."""
     from coaxial.model.blocks import numpy as np
     x, y, z = float(at[0]), float(at[1]), float(at[2])
-    if y <= 0.28:
+    if y <= DROP_MIN_M:
         return [], {}
     t = float(clock)
+    h_gain = 0.38 + 0.62 * _smooth((y - DROP_MIN_M) / DROP_FADE_M)
     top_y = max(0.10, y - 0.14)
-    r_arm = 0.56
-    # Calm, steady subdued base guide: dotted vertical normal + 4-arm ground cross.
-    n_dash = min(18, max(3, int(top_y / 0.34)))
-    step = top_y / n_dash
-    base_segs = []
-    for k in range(n_dash):
-        y0 = 0.02 + k * step
-        base_segs.extend(((x, y0, z), (x, min(top_y, y0 + 0.48 * step), z)))
-    base_segs.extend((
-        (x - r_arm, 0.01, z), (x + r_arm, 0.01, z),
-        (x, 0.01, z - r_arm), (x, 0.01, z + r_arm),
-    ))
-    # Semi-brisk 1.35 Hz traveling wave: crest + softer wake flowing from intersection (u=0) -> tips/hull (u=1).
-    s = (t * 1.35) % 1.0
-    env = 1.0 if s < 0.72 else max(0.32, (1.0 - s) / 0.28)
-    # Subtle analog shimmer (±6% luminance), never strobing or dropping dots randomly.
-    shimmer = 0.94 + 0.06 * math.sin(t * 17.0 + 1.3 * math.sin(t * 5.3))
-    w_lo, w_hi = max(0.0, s - 0.26), max(0.0, s - 0.07)
-    c_lo, c_hi = max(0.0, s - 0.09), min(1.0, s + 0.04)
-    wake_segs = _wave_segs(x, z, top_y, r_arm, w_lo, w_hi) if w_hi > w_lo else []
-    crest_segs = _wave_segs(x, z, top_y, r_arm, c_lo, c_hi) if c_hi > c_lo else []
+    r_arm = DROP_ARM_M
+    inter = (x, 0.01, z)
+    tips = (
+        (x, top_y, z),
+        (x + r_arm, 0.01, z), (x - r_arm, 0.01, z),
+        (x, 0.01, z + r_arm), (x, 0.01, z - r_arm),
+    )
+    segs = [pt for tip in tips for pt in (inter, tip)]
+    ys, xs, _w, which = scenery.strokes(np.asarray(segs, float), m, cam, centre)
+    if not len(ys):
+        return [], {}
+    sx, sy, sw = project(np.array([inter, *tips], float), m, cam, centre)
+    ix, iy = float(sx[0]), float(sy[0])
+    dx = sx[1:] - ix
+    dy = sy[1:] - iy
+    len2 = np.maximum(1.0, dx * dx + dy * dy)
+    valid_seg = (sw[0] > 0.0) & (sw[1:] > 0.0)
+    u = np.where(
+        valid_seg[which],
+        np.clip(((xs - ix) * dx[which] + (ys - iy) * dy[which]) / len2[which], 0.0, 1.0),
+        -1.0,
+    )
+    # World-space ground-anchored dashing on the vertical normal (which == 0) never snaps with height.
+    keep = (which != 0) | (u < 0.06) | (((u * top_y) % DROP_DASH_M) < 0.50 * DROP_DASH_M)
+    ys, xs, u = ys[keep], xs[keep], u[keep]
+    if not len(ys):
+        return [], {}
 
-    props = []
-    for segs, base_rgb, gain in (
-        (base_segs, DROP_INK, shimmer),
-        (wake_segs, DROP_WAKE_INK, shimmer * env),
-        (crest_segs, DROP_CREST_INK, shimmer * env),
-    ):
-        if not segs:
-            continue
-        ys, xs, _w, _which = scenery.strokes(np.asarray(segs, float), m, cam, centre)
-        if len(ys):
-            dots = np.zeros((cam['height'], cam['width']), bool)
-            dots[ys, xs] = True
-            ink = tuple(max(14, min(255, int(c * gain))) for c in base_rgb)
-            props.append((dots, ink, BLEND))
+    s = (t * DROP_WAVE_HZ) % 1.0
+    pos = -0.14 + 1.38 * s
+    env = _smooth(s / 0.18) * _smooth((1.0 - s) / 0.28)
+    shimmer = (0.95 + 0.05 * math.sin(t * 14.0 + 1.1 * math.sin(t * 4.7))) * h_gain
+
+    # Strictly disjoint dot partition over the canonical stroke mask: zero off-base wobble or double-blend.
+    in_crest = (u >= 0.0) & (u >= pos - 0.08) & (u <= pos + 0.06)
+    in_wake = (~in_crest) & (u >= 0.0) & (u >= pos - 0.28) & (u < pos - 0.08)
+    in_base = (~in_crest) & (~in_wake)
+    h_px, w_px = int(cam['height']), int(cam['width'])
+    base_d = np.zeros((h_px, w_px), bool)
+    wake_d = np.zeros((h_px, w_px), bool)
+    crest_d = np.zeros((h_px, w_px), bool)
+    if in_base.any():
+        base_d[ys[in_base], xs[in_base]] = True
+    if in_wake.any():
+        wake_d[ys[in_wake], xs[in_wake]] = True
+    if in_crest.any():
+        crest_d[ys[in_crest], xs[in_crest]] = True
+    # Enforce strict pixel-level priority (crest > wake > base) at shared segment intersection dots.
+    wake_d &= ~crest_d
+    base_d &= ~(crest_d | wake_d)
+
+    base_ink = _mix_rgb(DROP_INK, DROP_INK, 0.0, shimmer)
+    wake_ink = _mix_rgb(DROP_INK, DROP_WAKE_INK, env, shimmer)
+    crest_ink = _mix_rgb(DROP_INK, DROP_CREST_INK, env, shimmer)
+    props = [(base_d, base_ink, BLEND), (wake_d, wake_ink, BLEND), (crest_d, crest_ink, BLEND)]
 
     tag_ink = tuple(max(20, min(255, int(c * shimmer))) for c in DROP_TAG_INK)
     overlay = {}
-    sx, sy, sw = project(np.array([[x, 0.01, z]], float), m, cam, centre)
     if sw[0] > 0.0:
-        r_tag = int(sy[0] // DOTS_Y)
-        c_tag = int(sx[0] // DOTS_X) + 2
+        r_tag = int(iy // DOTS_Y)
+        c_tag = int(ix // DOTS_X) + 2
         _put_tag(overlay, taken, r_tag, c_tag, '%.1fM' % y, _pack(tag_ink), width, height)
     return props, overlay
 
@@ -224,52 +246,43 @@ def horizon_band(m, cam):
     return out
 
 
+def _quad_arc_segs(x: float, z: float, rad: float) -> list:
+    """Curved diagonal quadrant arcs at radius `rad`, cleanly avoiding all four cardinal cross axes."""
+    segs = []
+    for (ca, sa), (cb, sb) in _QUAD_ARCS:
+        segs.extend(((x + rad * ca, 0.01, z + rad * sa), (x + rad * cb, 0.01, z + rad * sb)))
+    return segs
+
+
 def ground_effect(at, m, cam, centre, clock=0.0):
-    """Altitude-coupled ground contact footprint and low-hover rotor downwash Braille ripples."""
+    """Altitude-coupled diagonal contact bracket arcs and smooth low-hover rotor downwash ripples."""
     from coaxial.model.blocks import numpy as np
     x, y, z = float(at[0]), float(at[1]), float(at[2])
     if y < -0.4 or y > SHADOW_TOP_M:
         return []
     out = []
-    # Soft altitude-fading ground contact ellipse grounding every takeoff, hover, and low pass.
+    # Soft altitude-fading diagonal quadrant footprint arcs outside the cross tips (zero cross clash).
     h_pos = max(0.0, y)
     prox = max(0.0, 1.0 - h_pos / SHADOW_TOP_M) ** 1.3
-    r_sh = 0.24 + 0.12 * min(h_pos, 2.5)
-    sh_segs = []
-    for k in range(0, RING_N, 2):
-        ca, sa = _RING_UNIT[k]
-        cb, sb = _RING_UNIT[(k + 1) % RING_N]
-        sh_segs.extend(((x + r_sh * ca, 0.01, z + r_sh * sa), (x + r_sh * cb, 0.01, z + r_sh * sb)))
-    if h_pos < 0.85:
-        r_in = 0.45 * r_sh
-        sh_segs.extend(((x - r_in, 0.01, z), (x + r_in, 0.01, z), (x, 0.01, z - r_in), (x, 0.01, z + r_in)))
-    ys, xs, _w, _which = scenery.strokes(np.asarray(sh_segs, float), m, cam, centre)
+    r_sh = SHADOW_R0 + SHADOW_R_GAIN * min(h_pos, 2.5)
+    ys, xs, _w, _which = scenery.strokes(np.asarray(_quad_arc_segs(x, z, r_sh), float), m, cam, centre)
     if len(ys):
         dots = np.zeros((cam['height'], cam['width']), bool)
         dots[ys, xs] = True
         gain = 0.35 + 0.65 * prox
         ink = tuple(max(12, min(255, int(c * gain))) for c in SHADOW_INK)
         out.append((dots, ink, BLEND))
-    # Outward-expanding concentric downwash ripples while hovering/skimming low over the pad.
+    # Smoothly expanding diagonal downwash arcs while hovering/skimming low over the pad.
     if WASH_LO_M <= y <= WASH_TOP_M:
         g_prox = max(0.0, 1.0 - (y - WASH_LO_M) / (WASH_TOP_M - WASH_LO_M)) ** 1.4
         t = float(clock)
         for ring_i in (0, 1):
             phase = (t * WASH_HZ + ring_i * 0.5) % 1.0
-            fade = g_prox * ((1.0 - phase) ** 1.25)
-            if fade <= 0.08:
+            fade = g_prox * _smooth(phase / 0.18) * ((1.0 - phase) ** 1.35)
+            if fade <= 0.07:
                 continue
             rad = WASH_R0 + (WASH_R1 - WASH_R0) * phase
-            spin = t * (0.9 if ring_i == 0 else -0.7)
-            c_s, s_s = math.cos(spin), math.sin(spin)
-            w_segs = []
-            for k in range(0, RING_N, 2):
-                ca, sa = _RING_UNIT[k]
-                cb, sb = _RING_UNIT[(k + 1) % RING_N]
-                ra_x, ra_z = ca * c_s - sa * s_s, ca * s_s + sa * c_s
-                rb_x, rb_z = cb * c_s - sb * s_s, cb * s_s + sb * c_s
-                w_segs.extend(((x + rad * ra_x, 0.01, z + rad * ra_z), (x + rad * rb_x, 0.01, z + rad * rb_z)))
-            wys, wxs, _ww, _wwh = scenery.strokes(np.asarray(w_segs, float), m, cam, centre)
+            wys, wxs, _ww, _wwh = scenery.strokes(np.asarray(_quad_arc_segs(x, z, rad), float), m, cam, centre)
             if len(wys):
                 wdots = np.zeros((cam['height'], cam['width']), bool)
                 wdots[wys, wxs] = True

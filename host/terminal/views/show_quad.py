@@ -166,11 +166,7 @@ def compose_craft(console, origin, rotors, frame, flight, trace, now, art, yaw, 
 
 
 def compose(console, origin, rotors, frame, flight, trace, now, art, yaw=0.0):
-    """One frame: the quad in the viewport; at the side the `flight` - its stage, its apex or
-    its `lap`, its pack `cells`, their `peak`, the `share` of the clamp's pull its rows have
-    or, a rotor past the flight's clamp, the seconds `over` it - its `air`'s wind as the
-    view, `yaw` degrees round, has it, the rotors, and `trace` drawn: the height and the
-    power, the bus and the hottest board."""
+    """One frame: the quad in the viewport and its side HUD (`compose_craft`)."""
     return compose_craft(console, origin, rotors, frame, flight, trace, now, art, yaw,
                          TITLE, quad, flown)
 
@@ -197,14 +193,14 @@ def recorded(held, name, rotors):
     held['recorded'] = recorder.saved(rec)
 
 
-def carried(frame, aim, gate, line_, width, height, field=grounds):
+def carried(frame, aim, gate, line_, width, height, field=grounds, clock=None):
     """The carried camera's picture for `quadcopter.render`'s `inset`: the world on `field` from
     its lens on the `frame`, its sight `aim` (`gimbal.step`), the course's gates where `gate` is
     the one flown to next - its note how far - and its line with `line_`."""
     eye = gimbal.lens(frame['at'], frame['turn'])
     note = '' if gate is None else 'GATE %d  %.0f m' % (
         gate, math.dist(eye, field.GATES[gate % len(field.GATES)][:3]))
-    return inset.docked(onboard.picture(eye, aim, gate, line_, field, vel=frame.get('vel')),
+    return inset.docked(onboard.picture(eye, aim, gate, line_, field, vel=frame.get('vel'), clock=clock),
                         width, height, 'GIMBAL', note)
 
 
@@ -364,6 +360,7 @@ def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, loo
             held['shown'] = now['epoch']
             camera.update(reach=near_m, yaw=base_yaw, pitch=SIDE_PITCH, t=None)
             chrome._TRAIL.clear()
+            onboard.reset_blur()
         frame, rotors, flight = now['frame'], now['rotors'], now['flight']
         dt = 0.0 if camera['t'] is None else now['t'] - camera['t']
         camera['t'] = now['t']
@@ -384,7 +381,7 @@ def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, loo
             reach=reach, centre=centre, colour=terminal, lit=True, gate=gate, lens=camera.get('lens', 1.0),
             field=field, thrusts=thrusts_fn(frame, rotors) if held['arrows'] else None,
             line_=line_, see=quadcopter.LAYERS[held['see']],
-            inset={**(carried(frame, now['aim'], gate, line_, width, height, field)
+            inset={**(carried(frame, now['aim'], gate, line_, width, height, field, clock=now['t'])
                       if held['carried'] else {}), **recorder.corner(held.get('recording'), width)},
             wind=(flight.get('air') or {}).get('wind'), clock=now['t'])
         asked.append((now, camera['yaw']))
@@ -397,6 +394,7 @@ def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, loo
         if held.get('shown_cut') != cut:
             held['shown_cut'] = cut
             chrome._TRAIL.clear()
+            onboard.reset_blur()
         chrome.phosphor.track_flight(
             held, shown['flight'], rotors=shown['rotors'],
             over=any(r['amps'] > pull.I_MAX for r in shown['rotors']))

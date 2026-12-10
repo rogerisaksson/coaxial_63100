@@ -149,6 +149,21 @@ def test_its_camera_rides_a_gimbal(report):
                  and not show_quad.carried(frame, side, gate, True, 30, 38)
                  and not show_quad.carried(frame, side, gate, True, 110, 10),
                  '%d cells' % len(cells))
+    dots = lambda b: sum(bin(cp - 0x2800).count('1') for r in b for cp, _ in r if 0x2801 <= cp <= 0x28FF)
+    pic = lambda p, a, c: onboard.picture(p, a, gate, field=grounds, clock=c)
+    onboard.reset_blur()
+    pic(before, (0.0, 0.0, 0.0), 1.0)
+    b_slow = pic((x, y, z - 5.97), (0.005, 0.0, 0.0), 1.033)
+    b_pan = pic((x, y, z - 5.97), (0.14, 0.0, 0.10), 1.066)
+    onboard.reset_blur()
+    pic(before, (0.0, 0.0, 0.0), 2.0)
+    at_f, at_c = (x, y, z - 5.55), (x + 15.0, y, z)
+    b_fast, b_ref = pic(at_f, (0.0, 0.0, 0.0), 2.033), pic(at_f, (0.0, 0.0, 0.0), None)
+    b_cut, b_cref = pic(at_c, (0.0, 0.0, 0.0), 2.066), pic(at_c, (0.0, 0.0, 0.0), None)
+    onboard.reset_blur()
+    report.check('gimbal shutter motion blur fires on fast linear/angular motion and suppresses hover and cuts',
+                 dots(b_fast) > dots(b_ref) and dots(b_pan) > dots(b_slow) and b_cut == b_cref,
+                 f'slow={dots(b_slow)} pan={dots(b_pan)} fast={dots(b_fast)} ref={dots(b_ref)}')
 
 
 def test_figures_are_watched_from_beside_the_field(report):
