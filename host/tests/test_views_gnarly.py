@@ -127,6 +127,19 @@ def test_p7_radar_gimbal_rf_and_meters(report):
                  and 'CRC:OK' in hx_txt,
                  f'vu={vu_par}/{vu_no_hit} sync={sync_par} hx={hx_txt.strip()!r}')
 
+    # Rotor observer right-column Tektronix FOC panel replaces PHASES with 5 exact 36-cell rows.
+    from coaxial.graphics import foc_panel
+    foc_panel.reset_rotor_wave()
+    r_rows = []
+    for k in range(6):
+        r_rows = foc_panel.rotor_rows(2.5, 18.0 - 4.0 * k, 0.7 * k, 180.0, (14.2, -7.1, -7.1), 50.0, clock=0.2 * k)
+    widths = [len(ln.plain) for ln in r_rows]
+    r_txt = '\n'.join(ln.plain for ln in r_rows)
+    report.check('rotor observer Tektronix FOC panel emits 5 exact 36-cell P31 rows with Id/Iq and 3-phase readouts',
+                 len(r_rows) == 5 and widths == [36] * 5 and 'Id' in r_txt and 'Iq' in r_txt
+                 and 'A+14.2' in r_txt and 'B -7.1' in r_txt,
+                 f'widths={widths} head={r_rows[0].plain!r}')
+
 
 ROSTER = (test_flir_and_degauss_brownout, test_p7_radar_gimbal_rf_and_meters)
 

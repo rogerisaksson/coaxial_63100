@@ -44,6 +44,7 @@ from coaxial.comm.session import standing
 from coaxial.draw import cross_section
 from coaxial.draw.gauges import temp_share
 from coaxial.errors import RigError
+from coaxial.graphics import foc_panel
 from coaxial.model import thermal as _thermal
 from terminal.loader import answer
 from terminal.ui import bindings, screen as _screen
@@ -57,7 +58,7 @@ from terminal.views.rotor.layout import (BOARD_NODES, BOX, CAPTION_ROWS,
 from terminal.views.rotor.legend import foot_furniture, gutter_caption, legend_drops
 from terminal.views.rotor.motions import turn_the_handle
 from terminal.views.rotor.rows import (chain_rows, drive_rows, loop_rows,
-                                       observer_rows, phase_amps, phase_rows, pointer_rate,
+                                       observer_rows, phase_amps, pointer_rate,
                                        status_rows, travel)
 from terminal.views.rotor.thermal import (headrooms, held, ntc_bar,
                                           soa_bars, thermal_rows, watts_bar, winding)
@@ -126,9 +127,11 @@ def compose(rig, origin, console, view):
                                             watts_bar(view)]),
                          colour=True)
     art = '\n'.join(caption + [art] + foot)
+    clk = view['clock'].now() if 'clock' in view else 0.0
+    foc = foc_panel.rotor_rows(s['id'], s['iq'], s['theta_hat'], s['omega_hat'], amps, full, clock=clk)
     panels = [('STATUS', status_rows(view)),
               ('DRIVE', drive_rows(view)),
-              ('PHASES', phase_rows(view)),
+              ('TEK-FOC  Id/Iq XY', foc),
               ('OBSERVER', observer_rows(view)),
               ('CHAIN', chain_rows(view)),
               ('LOOP', loop_rows(view)),
