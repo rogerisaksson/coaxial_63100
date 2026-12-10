@@ -32,6 +32,10 @@ def _lib():
     lib.rs_vu_needle.restype = None
     lib.rs_sync_waves.argtypes = [i32, i32, vp, vp, i32, f64, vp, vp]
     lib.rs_sync_waves.restype = None
+    lib.rs_quat_sphere.argtypes = [i32, i32, f64, f64, f64, f64, vp, vp, i32, vp, vp]
+    lib.rs_quat_sphere.restype = None
+    lib.rs_quat_waves.argtypes = [i32, i32, vp, vp, vp, vp, i32, vp, vp]
+    lib.rs_quat_waves.restype = None
     return lib
 
 
@@ -137,4 +141,39 @@ def sync_waves(w_cells: int, h_cells: int, left_w, right_w, warn_thr: float = 0.
     kind = np.empty(n, np.uint8)
     lib.rs_sync_waves(int(w_cells), int(h_cells), l_c.ctypes.data, r_c.ctypes.data,
                       int(n_h), float(warn_thr), bits.ctypes.data, kind.ctypes.data)
+    return bits.tolist(), kind.tolist()
+
+
+def quat_sphere(w_cells: int, h_cells: int, qi: float, qj: float, qk: float, qw: float,
+                wake_x=(), wake_y=()):
+    """Return `(bits_flat, kind_flat)` lists for the P31 spherical quaternion CRT, or `None`."""
+    lib = _lib()
+    if lib is None or w_cells < 4 or h_cells < 2:
+        return None
+    nw = min(len(wake_x), len(wake_y))
+    wx = np.ascontiguousarray(wake_x[:nw], np.float64) if nw else np.empty(1, np.float64)
+    wy = np.ascontiguousarray(wake_y[:nw], np.float64) if nw else np.empty(1, np.float64)
+    n = w_cells * h_cells
+    bits = np.empty(n, np.uint8)
+    kind = np.empty(n, np.uint8)
+    lib.rs_quat_sphere(int(w_cells), int(h_cells), float(qi), float(qj), float(qk), float(qw),
+                       wx.ctypes.data, wy.ctypes.data, int(nw), bits.ctypes.data, kind.ctypes.data)
+    return bits.tolist(), kind.tolist()
+
+
+def quat_waves(w_cells: int, h_cells: int, qi_h, qj_h, qk_h, qw_h):
+    """Return `(bits_flat, kind_flat)` lists for the 4-channel quaternion oscilloscope, or `None`."""
+    lib = _lib()
+    n_h = min(len(qi_h), len(qj_h), len(qk_h), len(qw_h))
+    if lib is None or w_cells < 4 or h_cells < 2 or n_h <= 0:
+        return None
+    a_i = np.ascontiguousarray(qi_h[:n_h], np.float64)
+    a_j = np.ascontiguousarray(qj_h[:n_h], np.float64)
+    a_k = np.ascontiguousarray(qk_h[:n_h], np.float64)
+    a_w = np.ascontiguousarray(qw_h[:n_h], np.float64)
+    n = w_cells * h_cells
+    bits = np.empty(n, np.uint8)
+    kind = np.empty(n, np.uint8)
+    lib.rs_quat_waves(int(w_cells), int(h_cells), a_i.ctypes.data, a_j.ctypes.data,
+                      a_k.ctypes.data, a_w.ctypes.data, int(n_h), bits.ctypes.data, kind.ctypes.data)
     return bits.tolist(), kind.tolist()

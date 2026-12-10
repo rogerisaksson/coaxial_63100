@@ -404,3 +404,176 @@ void rs_sync_waves(int w_cells, int h_cells, const double *restrict left_w,
     rr_plot_dot(x, yr, w_px, h_px, w_cells, (dk > 0u) ? dk : 3u, bits, kind);
   }
 }
+
+static inline void rr_plot_seg(double x0, double y0, double x1, double y1, int steps,
+                               int w_px, int h_px, int w_cells, uint8_t k,
+                               uint8_t *restrict bits, uint8_t *restrict kind)
+{
+  const double inv = 1.0 / (double)((steps > 0) ? steps : 1);
+  for (int s = 1; s <= steps; s++)
+  {
+    const double u = (double)s * inv;
+    const int    ix = (int)floor(x0 + (x1 - x0) * u + 0.5);
+    const int    iy = (int)floor(y0 + (y1 - y0) * u + 0.5);
+    rr_plot_dot(ix, iy, w_px, h_px, w_cells, k, bits, kind);
+  }
+}
+
+/** Tektronix P31 spherical quaternion FDAI / S3 vector CRT rasteriser in C11.
+ *  `kind`: 1=outer rim, 2=equator/meridian, 3=P31 wake, 4=Y-axis(cyan), 5=X-axis(amber),
+ *          6=Z-axis(green), 7=axis-angle vector, 8=hot beam tip.
+ */
+void rs_quat_sphere(int w_cells, int h_cells, double qi, double qj, double qk, double qw,
+                    const double *restrict wake_x, const double *restrict wake_y, int n_wake,
+                    uint8_t *restrict bits, uint8_t *restrict kind)
+{
+  if (w_cells < 4 || h_cells < 2)
+  {
+    return;
+  }
+  const int n_cells = w_cells * h_cells;
+  for (int i = 0; i < n_cells; i++)
+  {
+    bits[i] = 0u;
+    kind[i] = 0u;
+  }
+  const int    w_px = w_cells * 2;
+  const int    h_px = h_cells * 4;
+  const double cx = (double)(w_px - 1) * 0.5;
+  const double cy = (double)(h_px - 1) * 0.5;
+  const double rx = cx - 1.5;
+  const double ry = cy - 1.2;
+  const double tau = 6.28318530717958647692;
+  /* 1. Outer P31 sphere graticule rim, tilted equator ellipse, and vertical meridian. */
+  for (int s = 0; s < 36; s++)
+  {
+    const double a = (double)s * (tau / 36.0);
+    const double ca = cos(a);
+    const double sa = sin(a);
+    rr_plot_dot((int)floor(cx + rx * ca + 0.5), (int)floor(cy + ry * sa + 0.5),
+                w_px, h_px, w_cells, 1u, bits, kind);
+    if ((s & 1) == 0)
+    {
+      rr_plot_dot((int)floor(cx + rx * ca + 0.5), (int)floor(cy + ry * 0.30 * sa + 0.5),
+                  w_px, h_px, w_cells, 2u, bits, kind);
+      rr_plot_dot((int)floor(cx + rx * 0.30 * ca + 0.5), (int)floor(cy + ry * sa + 0.5),
+                  w_px, h_px, w_cells, 2u, bits, kind);
+    }
+  }
+  /* 2. P31 phosphor wake trail behind the quaternion axis-angle tip. */
+  const int nw = (n_wake > 16) ? 16 : n_wake;
+  for (int i = 0; i < nw; i++)
+  {
+    const int ix = (int)floor(cx + rx * wake_x[i] + 0.5);
+    const int iy = (int)floor(cy - ry * wake_y[i] + 0.5);
+    rr_plot_dot(ix, iy, w_px, h_px, w_cells, 3u, bits, kind);
+  }
+  /* 3. Orthogonal rotated 3D body axes (X, Y, Z) projected with subtle 16-deg elevation tilt. */
+  const double norm = sqrt(qi * qi + qj * qj + qk * qk + qw * qw);
+  const double inv_n = (norm > 1e-9) ? (1.0 / norm) : 1.0;
+  const double x = qi * inv_n;
+  const double y = qj * inv_n;
+  const double z = qk * inv_n;
+  const double w = qw * inv_n;
+  const double r00 = 1.0 - 2.0 * (y * y + z * z);
+  const double r10 = 2.0 * (x * y + z * w);
+  const double r20 = 2.0 * (x * z - y * w);
+  const double r01 = 2.0 * (x * y - z * w);
+  const double r11 = 1.0 - 2.0 * (x * x + z * z);
+  const double r21 = 2.0 * (y * z + x * w);
+  const double r02 = 2.0 * (x * z + y * w);
+  const double r12 = 2.0 * (y * z - x * w);
+  const double r22 = 1.0 - 2.0 * (x * x + y * y);
+  const double ax_v[3][3] = {{r00, r10, r20}, {r01, r11, r21}, {r02, r12, r22}};
+  const uint8_t ax_k[3] = {5u, 4u, 6u};
+  for (int a = 0; a < 3; a++)
+  {
+    const double px = ax_v[a][0] * 0.72;
+    const double py = (ax_v[a][2] * 0.94 - ax_v[a][1] * 0.30) * 0.72;
+    rr_plot_seg(cx, cy, cx + rx * px, cy - ry * py, 6, w_px, h_px, w_cells, ax_k[a], bits, kind);
+  }
+  /* 4. Live canonical quaternion imaginary vector sin(theta/2) * u_hat + hot tip. */
+  const double sgn = (w >= 0.0) ? 1.0 : -1.0;
+  const double vx = sgn * x;
+  const double vy = sgn * y;
+  const double vz = sgn * z;
+  const double vmag = sqrt(vx * vx + vy * vy + vz * vz);
+  if (vmag >= 0.02)
+  {
+    const double sx = vx * 0.96;
+    const double sy = (vz * 0.94 - vy * 0.30) * 0.96;
+    const double tx = cx + rx * sx;
+    const double ty = cy - ry * sy;
+    rr_plot_seg(cx, cy, tx, ty, 8, w_px, h_px, w_cells, 7u, bits, kind);
+    rr_plot_dot((int)floor(tx + 0.5), (int)floor(ty + 0.5), w_px, h_px, w_cells, 8u, bits, kind);
+  }
+  else
+  {
+    rr_plot_dot((int)floor(cx + 0.5), (int)floor(cy + 0.5), w_px, h_px, w_cells, 8u, bits, kind);
+  }
+}
+
+/** Tektronix P31 4-channel bipolar quaternion oscilloscope (qi, qj, qk, qw) in C11.
+ *  `kind`: 1=axis/rails, 2=qw(bright green-white), 3=qk(amber), 4=qj(cyan), 5=qi(P31 green), 6=tip.
+ */
+void rs_quat_waves(int w_cells, int h_cells, const double *restrict qi_h,
+                   const double *restrict qj_h, const double *restrict qk_h,
+                   const double *restrict qw_h, int n_hist,
+                   uint8_t *restrict bits, uint8_t *restrict kind)
+{
+  if (w_cells < 4 || h_cells < 2 || n_hist <= 0)
+  {
+    return;
+  }
+  const int n_cells = w_cells * h_cells;
+  for (int i = 0; i < n_cells; i++)
+  {
+    bits[i] = 0u;
+    kind[i] = 0u;
+  }
+  const int    w_px = w_cells * 2;
+  const int    h_px = h_cells * 4;
+  const double mid = (double)(h_px - 1) * 0.5;
+  const int    mid_i = (int)floor(mid + 0.5);
+  for (int x = 0; x < w_px; x += 3)
+  {
+    rr_plot_dot(x, mid_i, w_px, h_px, w_cells, 1u, bits, kind);
+  }
+  for (int x = 0; x < w_px; x += 6)
+  {
+    rr_plot_dot(x, 0, w_px, h_px, w_cells, 1u, bits, kind);
+    rr_plot_dot(x, h_px - 1, w_px, h_px, w_cells, 1u, bits, kind);
+  }
+  const int     n_draw = (n_hist < w_px) ? n_hist : w_px;
+  const int     x_off = w_px - n_draw;
+  const double *ch[4] = {qw_h, qk_h, qj_h, qi_h};
+  const uint8_t ck[4] = {2u, 3u, 4u, 5u};
+  for (int c = 0; c < 4; c++)
+  {
+    const double *src = ch[c];
+    const uint8_t k = ck[c];
+    int           prev_y = -1;
+    for (int i = 0; i < n_draw; i++)
+    {
+      const double v = src[i];
+      const double vc = (v < -1.0) ? -1.0 : ((v > 1.0) ? 1.0 : v);
+      const int    iy = (int)floor(mid - vc * mid + 0.5);
+      const int    cl_y = (iy < 0) ? 0 : ((iy >= h_px) ? (h_px - 1) : iy);
+      const int    x = x_off + i;
+      if (prev_y >= 0 && (cl_y - prev_y > 1 || prev_y - cl_y > 1))
+      {
+        const int step = (cl_y > prev_y) ? 1 : -1;
+        for (int sy = prev_y + step; sy != cl_y; sy += step)
+        {
+          rr_plot_dot(x, sy, w_px, h_px, w_cells, k, bits, kind);
+        }
+      }
+      rr_plot_dot(x, cl_y, w_px, h_px, w_cells, k, bits, kind);
+      prev_y = cl_y;
+    }
+    if (prev_y >= 0 && c == 3)
+    {
+      rr_plot_dot(w_px - 1, prev_y, w_px, h_px, w_cells, 6u, bits, kind);
+    }
+  }
+}

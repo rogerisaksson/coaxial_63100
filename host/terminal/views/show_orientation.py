@@ -22,7 +22,7 @@ from rich.text import Text
 
 from coaxial.comm.session import standing
 from coaxial.draw import easel, orientation
-from coaxial.graphics import card
+from coaxial.graphics import card, quat_panel
 from coaxial.errors import RigError
 from terminal.loader import answer
 from terminal.ui import ahead
@@ -145,7 +145,8 @@ def boxes(part, pid, record, q, rate):
                 ('     j', '%+8.4f' % q[1]),
                 ('     k', '%+8.4f' % q[2]),
                 ('  real', '%+8.4f' % q[3]),
-                ('rpy', '%+6.1f %+6.1f %+6.1f' % (roll, pitch, yaw))])]
+                ('rpy', '%+6.1f %+6.1f %+6.1f' % (roll, pitch, yaw))]),
+            hud('TEK-QUAT  S3 / FDAI', quat_panel.quat_rows(q))]
 
 
 def put_back(board, part):
@@ -306,6 +307,7 @@ def launch(args):
     """Everything before the first frame, the drawing's process started first: its card, meshes
     and crew come up while this one opens the board. The drawing's process closed where the
     start fails."""
+    quat_panel.reset_quat_scope()
     drawing = ahead.take(easel.__name__, 'render') if drawn.apart(args) else None
     # While the board opens, this process's own drawing readied where its card is warm: it draws
     # until its drawing's process is up.

@@ -140,6 +140,32 @@ def test_p7_radar_gimbal_rf_and_meters(report):
                  and 'A+14.2' in r_txt and 'B -7.1' in r_txt,
                  f'widths={widths} head={r_rows[0].plain!r}')
 
+    # Board Attitude Tektronix P31 quaternion S3 sphere + 4-channel oscilloscope C11 parity & layout.
+    from coaxial.graphics import quat_panel
+    quat_panel.reset_quat_scope()
+    q_par_s = (c_retro.quat_sphere(14, 6, 0.25, -0.15, 0.35, 0.89, [0.1, 0.2], [0.05, 0.12])
+               == quat_panel._sphere_py(14, 6, 0.25, -0.15, 0.35, 0.89, [0.1, 0.2], [0.05, 0.12]))
+    qi_h = [0.4 * math.sin(k * 0.4) for k in range(16)]
+    qj_h = [0.3 * math.cos(k * 0.3) for k in range(16)]
+    qk_h = [0.2 * math.sin(k * 0.2 + 1.0) for k in range(16)]
+    qw_h = [math.sqrt(max(0.0, 1.0 - a * a - b * b - c * c)) for a, b, c in zip(qi_h, qj_h, qk_h)]
+    q_par_w = (c_retro.quat_waves(19, 4, qi_h, qj_h, qk_h, qw_h)
+               == quat_panel._waves_py(19, 4, qi_h, qj_h, qk_h, qw_h))
+    q_rows = []
+    ux, uy, uz = 2.0 / 3.0, 1.0 / 3.0, 2.0 / 3.0
+    for k in range(8):
+        ang = k * 0.18
+        s_a, c_a = math.sin(ang), math.cos(ang)
+        q_rows = quat_panel.quat_rows((s_a * ux, s_a * uy, s_a * uz, c_a), clock=1.0 + k * 0.05)
+    q_widths = [len(ln.plain) for ln in q_rows]
+    q_txt = '\n'.join(ln.plain for ln in q_rows)
+    q_drift = quat_panel.quat_rows((0.6, 0.3, 0.4, 0.5), clock=2.0)
+    report.check('C11 Tektronix P31 quaternion sphere & 4-ch waves match Python bit-for-bit and emit 6x36 rows',
+                 q_par_s and q_par_w and len(q_rows) == 6 and q_widths == [36] * 6
+                 and 'w' in q_txt and 'd/s' in q_txt and 'DRIFT' in q_drift[0].plain
+                 and 'i' in q_txt and 'j' in q_txt and 'k' in q_txt,
+                 f'par=({q_par_s},{q_par_w}) widths={q_widths} head={q_rows[0].plain!r}')
+
 
 ROSTER = (test_flir_and_degauss_brownout, test_p7_radar_gimbal_rf_and_meters)
 

@@ -224,6 +224,7 @@ def test_workstation_ux_builds_native_simd(report, _c):
                                                  'rs_crt_mark_row', 'rs_crt_clear_grid', 'rs_crt_field',
                                                  'rs_flir_grade', 'rs_crt_degauss_grid', 'rs_radar_p7_trail',
                                                  'rs_gimbal_rf_glitch', 'rs_vu_needle', 'rs_sync_waves',
+                                                 'rs_quat_sphere', 'rs_quat_waves',
                                                  'rs_swept_rings', 'rs_lit_mesh_fsaa')))
     report.check('workstation UX builds and loads native-SIMD raster library (%s)' % ' '.join(nat),
                  flags_ok and syms_ok,
