@@ -62,6 +62,7 @@ WEAVE = ((-_WEAVE_DEG, _WEAVE_R), (2.0 * _WEAVE_DEG, _WEAVE_R), (-2.0 * _WEAVE_D
 LEGS = (_FRONT_M, (180.0, TURN_M), _LEAD_IN_M) + WEAVE + (_BACK_M, (180.0, TURN_M))
 LAP_PACE_M_S, LAP_LEAN_M_S2 = 9.5, 60.0
 NEAR_LOOKAHEAD, HARRIER_RAMP_M, FLARE_SLOPE_M = 40, 18.0, 0.15
+_ROLL_RAMP_M, _ROLL_MIN, _GLIDE_IN_M = 4.0, 0.02, 0.40
 
 
 def placed(along, across):
@@ -131,7 +132,7 @@ LIFT_M, RUN_M, OPENING_M, OPEN_M_S = 20.0, 8.0, 11.0, 18.0
 _TRANSIT_R, _TRANSIT_M, _KNIFE_IN_M = 12.0, 76.0, 12.0
 PASS_M, PASS_M_S, KNIFE_M, DESCENT_M, PULL_M = 114.0, KNIFE_PASS['speed'], KNIFE_PASS['height'], 12.0, 15.0
 HARRIER_M, HARRIER_H, HARRIER_M_S, HARRIER_ROLL = (
-    54.0, ROLLING_HARRIER['height'], ROLLING_HARRIER['speed'], ROLLING_HARRIER['roll'])
+    79.0, ROLLING_HARRIER['height'], ROLLING_HARRIER['speed'], ROLLING_HARRIER['roll'])
 RUN_IN_M = 117.6
 #: Gusty, the opening's pass higher by the law's gusts times GUST_S, m (`aerobat.law.GUST_S`).
 GUST_S = 0.6
@@ -143,18 +144,31 @@ _TR_DIST = RUNWAY_ALONG[1] - RUNWAY_ALONG[0]
 _TR_CRUISE_S = max(0.0, _TR_DIST / TR_WALK_M_S - TR_ACC_S)
 _TR_MOVE_S = _TR_CRUISE_S + 2.0 * TR_ACC_S
 _TR_TOTAL_S = TR_SPIN_S + _TR_MOVE_S + TR_HOLD_S
+def _smooth_bend(pts, radius=3):
+    """Smooth step curvature transitions along a laid path while keeping `(a, b, psi)` geometry exact."""
+    n = len(pts)
+    ws = tuple(0.5 * (1.0 + math.cos(math.pi * k / (radius + 1))) for k in range(-radius, radius + 1))
+    norm = sum(ws)
+    return tuple(
+        (pts[i][0], pts[i][1], pts[i][2],
+         sum(ws[k + radius] * pts[max(0, min(n - 1, i + k))][3] for k in range(-radius, radius + 1)) / norm)
+        for i in range(n))
+
+
+_OPEN_RAW, _OPEN_AT = _laid((LIFT_M, 0.0), (RUN_M, (180.0, _TRANSIT_R), _TRANSIT_M, (180.0, _TRANSIT_R),
+                                            PASS_M, (45.0, OPENING_M), 2.0 * OPENING_M,
+                                            (-225.0, OPENING_M), RUN_IN_M))
+_OPEN = _smooth_bend(_OPEN_RAW)
 PROP_HANG_AT = placed(RUNWAY_ALONG[0], 0.0)
+POISE_AT = placed(RUNWAY_ALONG[1], 0.0)
 _TR_ROW = dict(_STUNTS['torque_roll'], wing=0.0, lean=15.0)
-_OPEN, _OPEN_AT = _laid((LIFT_M, 0.0), (RUN_M, (180.0, _TRANSIT_R), _TRANSIT_M, (180.0, _TRANSIT_R),
-                                        PASS_M, (45.0, OPENING_M), 2.0 * OPENING_M,
-                                        (-225.0, OPENING_M), RUN_IN_M))
 _DROP = tuple(_ramp((s - (_OPEN_AT[4] + _KNIFE_IN_M) + 2.0 * DESCENT_M) / (2.0 * DESCENT_M))
               - _ramp((s - _OPEN_AT[5] + PULL_M) / PULL_M) for s in range(len(_OPEN)))
 _SIDE = tuple(_ramp((s - (_OPEN_AT[4] + _KNIFE_IN_M)) / DESCENT_M) - _ramp((s - _OPEN_AT[5] + PULL_M) / PULL_M)
               for s in range(len(_OPEN)))
-_HARR_S0 = _OPEN_AT[8] + 61.0
-_HARR_SLOW_S0, _HARR_SLOW_M = _OPEN_AT[8] + 4.0, 14.0
-_HARR = tuple(_ramp((s - (_OPEN_AT[8] + 24.0)) / 22.0) for s in range(len(_OPEN)))
+_HARR_S0 = _OPEN_AT[8] + 36.0
+_HARR_SLOW_S0, _HARR_SLOW_M = _OPEN_AT[8] - 4.0, 50.0
+_HARR = tuple(_ramp((s - (_OPEN_AT[8] + 22.0)) / 22.0) for s in range(len(_OPEN)))
 OPENING = tuple(p + (HIGH_M - (HIGH_M - KNIFE_M) * d - (HIGH_M - HARRIER_H) * h, k)
                 for p, d, k, h in zip(_OPEN, _DROP, _SIDE, _HARR))
 
@@ -264,7 +278,9 @@ def _open_step(route, start, end, hold):
     run['k'] = k
     route['holds'] = (route.get('holds', ()), (hold,))[int(k >= end)]
     knife = _at(OPENING, s + LEAD_S[1] * PASS_M_S, False)[5]
-    roll = HARRIER_ROLL * float(_HARR_S0 <= s <= _HARR_S0 + HARRIER_M)
+    roll_env = (_ramp((s - _HARR_S0) / _ROLL_RAMP_M)
+                * (1.0 - _ramp((s - (_HARR_S0 + HARRIER_M - _ROLL_RAMP_M)) / _ROLL_RAMP_M)))
+    roll = HARRIER_ROLL * (roll_env if roll_env >= _ROLL_MIN else 0.0)
     slow = (OPEN_M_S - HARRIER_M_S) * _ramp((s - _HARR_SLOW_S0) / _HARR_SLOW_M)
     lead_h = LEAD_S[0] * (OPEN_M_S - slow)
     # Gusty, the aerobat's pass higher by its law's gusts (`aerokin.seen`): at KNIFE_M on the 17x8 the
@@ -325,14 +341,14 @@ def torque_roll(route, now):
 #: 12 m turns at 12 m/s - 12.3 deg of the stall's 15 - the aerobat stalled in gusts, the course in
 #: its last near turn in all of eight; at 14 m/s a tip struck lining up low. The far side's gates
 #: stood 1.3 m off. At 1.8 m the aerobat's final came in on a 2 deg glide.
-TURN_AT_M, CIRCUIT_M, BASE_M, CIRCUIT_H, CIRCUIT_M_S = 20.0, 20.0, -70.0, 3.0, 12.0
-CIRCUIT = tuple(p + (CIRCUIT_H, 0.0) for p in _laid(
-    START, (TURN_AT_M - START[0], (-180.0, CIRCUIT_M), TURN_AT_M - BASE_M, (-180.0, CIRCUIT_M)))[0])
+TURN_AT_M, CIRCUIT_M, BASE_M, CIRCUIT_H, CIRCUIT_M_S = 20.0, 20.0, -63.5, 3.0, 12.0
+CIRCUIT = tuple(p + (CIRCUIT_H, 0.0) for p in _smooth_bend(_laid(
+    START, (TURN_AT_M - START[0], (-180.0, CIRCUIT_M), TURN_AT_M - BASE_M, (-180.0, CIRCUIT_M)))[0]))
 _TURN_K = round(TURN_AT_M - START[0])
 #: The final down the runway's line from where the circuit leaves it: on a glide from CIRCUIT_H
 #: there to TOUCH_M along, flared where the glide is FLARE_H up. Flown on its heading for its
 #: seconds the aerobat touched 15-62 m short of the runway, 0.3-4.8 m off its line.
-TOUCH_M, FLARE_H = -20.0, 0.22
+TOUCH_M, FLARE_H = -13.5, 0.22
 GLIDE = CIRCUIT_H / (TOUCH_M - BASE_M)
 #: The aerobat's speed down to FINAL's where it flares, slowed SLOW_M_S2 a second - its idle drag's
 #: 1.7-2.9 at 11.5-15 m/s -, the one it came on with at the most. Asked FINAL's at once off the
@@ -376,12 +392,13 @@ def approach(route, now):
     pt = _at(APPROACH, s, False)
     run['k'], here = k, pt[4]
     h_pred = h + _AB_TRACK['flare_lead_s'] * min(0.0, vel[1])
-    flared = here <= FLARE_H or (here < _AB_TRACK['flare_near_h'] and h_pred <= FLARE_H)
+    flared = pt[0] >= RUNWAY_ALONG[0] and (
+        here <= FLARE_H or (here < _AB_TRACK['flare_near_h'] and h_pred <= FLARE_H))
     route['holds'] = (route.get('holds', ()), ('flared',))[int(flared)]
     left = max(0.0, _FLARE_AT - pt[0])
     decel = _AB_TRACK['final_slow_share'] * SLOW_M_S2
     speed = max(FINAL['speed'], min(run['v'], math.sqrt(FINAL['speed'] ** 2 + 2.0 * decel * left)))
-    sloped = float(FLARE_H < here < HIGH_M) * min(1.0, max(0.0, (h - FLARE_H) / FLARE_SLOPE_M))
+    sloped = min(1.0, max(0.0, (HIGH_M - here) / _GLIDE_IN_M)) * min(1.0, max(0.0, (h - FLARE_H) / FLARE_SLOPE_M))
     return dict(FINAL, turn=math.degrees(rate), height=max(FLARE_H, here), speed=speed,
                 climb=-sloped * GLIDE * max(speed, v_g))
 

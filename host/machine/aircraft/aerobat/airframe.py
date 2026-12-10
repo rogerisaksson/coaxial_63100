@@ -17,9 +17,11 @@ STREAMS, STUNTS = MANIFEST['streams'], MANIFEST['stunts']
 _ROUTINE, COOLING = MANIFEST['routines']['aerobat_3d'], DYNAMICS['cooling']
 _LIFT, _LAND = ([stage[0] for stage in _ROUTINE].index(name) for name in ('lift', 'land'))
 _PROP_HANG_ROW = dict(STUNTS['hover'], x=airfield.PROP_HANG_AT[0], z=airfield.PROP_HANG_AT[1], wing=0.0)
+_POISE_ROW = dict(STUNTS['hover'], x=airfield.POISE_AT[0], z=airfield.POISE_AT[1], wing=0.0)
 _MID = tuple(
     ('prop-hang', _PROP_HANG_ROW, s[2], s[3], s[4]) if s[0] == 'prop-hang'
     else ('torque-roll', airfield.torque_roll, 0.0, 0.0, 'rolled') if s[0] == 'torque-roll'
+    else ('poise', _POISE_ROW, s[2], s[3], s[4]) if s[0] == 'poise'
     else s for s in _ROUTINE[_LIFT + 1:_LAND])
 CARD = (_ROUTINE[:_LIFT + 1] + (('knife pass', airfield.opening, 0.0, 0.0, 'knifed'),
                                 ('rolling harrier', airfield.rolling_harrier, 0.0, 0.0, 'passed'))

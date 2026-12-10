@@ -262,9 +262,87 @@ def test_futaba_mode2_transmitter_overlay(report):
     report.check('all four aircraft renderers draw the bottom-center Futaba Mode 2 overlay',
                  all(tags_ok), str(tags_ok))
 
+    # Neutral stick deadband + low-pass damping kills chatter; Futaba stays locked horizontally under banking pitch ladder.
+    rc_tx.reset_tx()
+    neutral_drift = []
+    for k in range(12):
+        jit = 0.08 * (1 if k % 2 == 0 else -1)
+        rc_tx.docked((jit, 0.25, -jit, jit * 0.8, 'aerobat'), 108, 34, clock=0.05 * k)
+        sm = rc_tx._TRAIL['smooth']
+        if sm is not None and (abs(sm[0]) > 1e-9 or abs(sm[2]) > 1e-9 or abs(sm[3]) > 1e-9):
+            neutral_drift.append(sm)
+    tx_lefts = set()
+    for roll_deg, vy in ((0.0, 0.0), (28.0, -4.5), (-32.0, -5.0), (45.0, 4.0)):
+        p_bank = {'at': (0.0, 2.0, 0.0), 'vel': (0.0, vy, 12.0), 'acc': (0.0, 0.0, 0.0),
+                  'turn': shapes.turn_about('z', roll_deg), 'h': 2.0}
+        spec_b = {'_craft_inset': ((0.0, 0.0, 0.0), True, True, True, True,
+                                   [(0.1, 450.0, 22.0)] * 2, ('PROP', 'VECT'),
+                                   60.0, 90.0, {}, (15, True), True, True, False, 56.4, 42.0, 42.0, 0.0, True, aero_s)}
+        res_b, _, _ = craft_view._resolve_inset(spec_b, p_bank, 35.0, 12.0, 108, 34, 1, False, grounds, 2.0)
+        bot_cols = [c for (r, c), (cp, _pk) in res_b.items() if r == 33 and cp == ord('\u2570')]
+        if bot_cols:
+            tx_lefts.add(bot_cols[0])
+    report.check('Futaba gimbals damp neutral chatter and stay horizontally locked under banking pitch ladder',
+                 not neutral_drift and tx_lefts == {40},
+                 f'drift={len(neutral_drift)} tx_lefts={sorted(tx_lefts)}')
+
+
+def test_centered_compass_and_dcbus_stack(report):
+    """DC bus/temp telemetry strip anchors on row 0 directly above the viewport-centered compass tape."""
+    from coaxial.graphics import avionics_retro, craft_view, engine, reticle, retro_meters, shapes
+    from machine.aircraft import grounds
+
+    pose = {'at': (0.0, 2.0, 0.0), 'vel': (0.0, 0.0, 12.0), 'acc': (0.0, 6.0, 0.0),
+            'turn': shapes.turn_about('z', 0.0), 'h': 2.0}
+    m = shapes.view(35.0, 12.0)
+    st = (0.0, 0.2, 0.1, -0.1, 'QUAD', 'THR', 'COL')
+    bad = []
+    for w in (148, 124, 108, 96):
+        spec = {'_craft_inset': ((0.0, 0.0, 0.0), True, True, True, True,
+                                 [(0.1, 450.0, 22.0)] * 4, ('FL', 'FR', 'RR', 'RL'),
+                                 60.0, 90.0, {}, (w, True), True, True, False, 56.4, 42.0, 42.0, 0.25, True, st)}
+        inset, _fl, _pk = craft_view._resolve_inset(spec, pose, 35.0, 12.0, w, 34, 1, False, grounds, 2.0)
+        gimbal_l = w - 38
+        hx_cols = sorted(c for r, c in inset if r == 0 and c < gimbal_l)
+        c_mid = reticle._compass_mid(w, set(inset), (1, 2))
+        c_ov = reticle.compass_tape(pose['at'], m, w, 34, gate=1, field=grounds, taken=set(inset), row=1)
+        c1_cols = sorted(c for r, c in c_ov if r == 1)
+        c2_cols = sorted(c for r, c in c_ov if r == 2)
+        if not hx_cols or not c1_cols or not c2_cols or (set(c_ov) & set(inset)):
+            bad.append((w, 'missing_or_overlap', len(hx_cols), len(c1_cols), len(set(c_ov) & set(inset))))
+            continue
+        hx_mid = 0.5 * (hx_cols[0] + hx_cols[-1])
+        cp_mid = 0.5 * (c1_cols[0] + c1_cols[-1])
+        if abs(hx_mid - cp_mid) > 0.6 or c_mid is None or max(hx_cols[-1], c1_cols[-1]) >= gimbal_l - 1:
+            bad.append((w, 'misaligned', hx_mid, cp_mid, gimbal_l))
+        if w >= 108 and (abs(cp_mid - w // 2) > 0.5 or abs(hx_mid - w // 2) > 0.5):
+            bad.append((w, 'not_centered', hx_mid, cp_mid, w // 2))
+
+    # When DC bus strip is toggled off, compass rises to row 0..1 centered; FLIR + PASS clear compass cleanly.
+    spec_off = {'_craft_inset': ((0.0, 0.0, 0.0), True, False, False, False,
+                                 [(0.1, 450.0, 22.0)] * 4, ('FL', 'FR', 'RR', 'RL'),
+                                 60.0, 90.0, {}, (10, False), False, False, False, 56.4, 42.0, 42.0, 0.0, True, st)}
+    ins_off, _, _ = craft_view._resolve_inset(spec_off, pose, 35.0, 12.0, 124, 34, 1, False, grounds, 2.0)
+    fine = engine.fine(engine.camera(124, 34, 2.0, distance=10.0, zoom=1.0))
+    _b, _f, merged_off = reticle.overlays(pose, m, fine, pose['at'], 124, 34, 2.0, gate=1, field=grounds, inset=ins_off)
+    off_r0 = sorted(c for r, c in (merged_off or {}) if r == 0 and c < 124 - 38)
+    off_centered = bool(off_r0) and abs(0.5 * (off_r0[0] + off_r0[-1]) - 62.0) <= 0.5
+
+    hx_only = retro_meters.hex_bus_strip(pose, [{'amps': 22.0}], 56.4, 82.0, 124, 34, clock=1.0)
+    fl_b = retro_meters.flir_badge(82.0, 124, 34, taken=hx_only)
+    cp_b = reticle.compass_tape(pose['at'], m, 124, 34, gate=1, field=grounds, taken={**hx_only, **fl_b}, row=1)
+    avionics_retro.reset_gate_pass()
+    avionics_retro.gate_pass_banner(1, 124, 34, clock=2.0, taken={**hx_only, **cp_b})
+    pb = avionics_retro.gate_pass_banner(2, 124, 34, clock=2.1, taken={**hx_only, **cp_b})
+    stack_ok = ({r for r, _c in fl_b} == {3} and bool(cp_b) and bool(pb)
+                and not (set(cp_b) & set(fl_b)) and not (set(pb) & set(cp_b)))
+    report.check('compass centers at viewport mid directly beneath row-0 DC bus strip across widths without overlap',
+                 not bad and off_centered and stack_ok,
+                 f'bad={bad} off_centered={off_centered} stack_ok={stack_ok}')
+
 
 ROSTER = (test_flir_and_degauss_brownout, test_p7_radar_gimbal_rf_and_meters,
-          test_futaba_mode2_transmitter_overlay)
+          test_futaba_mode2_transmitter_overlay, test_centered_compass_and_dcbus_stack)
 
 
 def main(argv=None):

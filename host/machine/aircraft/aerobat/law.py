@@ -3,18 +3,17 @@ import math
 
 from machine.aircraft import aerokin, airfield, se3mpc, so3_pack as P
 from machine.aircraft.aerobatics import ease
-from machine.aircraft.aerobat.airframe import (A_DISC, ATT_KD, ATT_KP, FLOOR_M, GRAVITY, IDLE_RAD_S, INERTIA,
-                                               K_PITCH_Q, K_ROLL_Q, K_THRUST, K_YAW, MASS_KG, RHO, ROLL_KD,
-                                               ROLL_KP, ROTATE_M_S, ROTOR, RUNWAY_M, RUNWAY_RAD,
-                                               VECT_GOV_RAD_S, VECT_RATIO, W_TOP, WATERFALL_HZ, WATERFALL_RAD, WING,
-                                               YAW_KD, YAW_KP, _AB_CFG as _AB, _aero_cda, _aero_inflow, _prop_drag,
-                                               prop_speed, slipstream)
+from machine.aircraft.aerobat.airframe import (ATT_KD, ATT_KP, FLOOR_M, GRAVITY, IDLE_RAD_S, K_THRUST,
+                                               MASS_KG, RHO, ROLL_KD, ROLL_KP, ROTATE_M_S, ROTOR, RUNWAY_M,
+                                               RUNWAY_RAD, VECT_GOV_RAD_S, WATERFALL_HZ, WATERFALL_RAD, WING,
+                                               _AB_CFG as _AB, _aero_cda)
+from machine.aircraft.aerobat.alloc import se3_allocate
 from machine.aircraft.aerobat.observer import flare_step, observe, spin_along, spin_lift_eff, spin_margin, spin_share
 from machine.aircraft.aerobat.step import AERO_TAG, step_arrays
 from machine.aircraft.aerobat.step_obs import blend_mppi
 from machine.aircraft.helicopter.kit import (SO3, Answer, _mat_mul, _plan_hold, _rot_x, _smooth_target,
-                                             _so3_torques, _step_hold, _stunt_step, _turn_heading)
-from machine.aircraft.wingborne import (AIRBORNE_M, RUN_EASE, STALL_RAD, WHEELS_M, _WB, align_rate,
+                                             _step_hold, _stunt_step, _turn_heading)
+from machine.aircraft.wingborne import (AIRBORNE_M, STALL_RAD, _WB, align_rate,
                                         lined, plane, run, whole, wing_blend)
 from tools.cores import bodied
 
@@ -79,16 +78,19 @@ class Core:
             self.airborne = True
             r_des, w_ff, f_des = _stunt_step(
                 self, flips, rolls, nose_val, wfall, WATERFALL_HZ, turn, yaw, rate, acc_des, dt)
+            self.r_prev = turn
+            self.w_ff = tuple(float(x) for x in state['spin'])
             return r_des, w_ff, f_des, stunt, inv, (0.0, 0.0, 0.0)
 
         self.tic_phase = self.piro_ang = 0.0
         w_roll = 0.0
         if fast_row and abs(rolls) > 1e-6:
-            self._last_roll = rolls
+            self._last_roll = math.copysign(max(abs(rolls), _AB['roll_default_hz']), rolls)
             self.roll_ang += 4.0 * rolls * dt
             w_roll = math.tau * rolls
         elif self.roll_ang != 0.0:
-            r_rate = self._last_roll or _AB['roll_default_hz']
+            r_raw = self._last_roll or _AB['roll_default_hz']
+            r_rate = math.copysign(max(abs(r_raw), _AB['roll_default_hz']), r_raw)
             target_r = 4.0 * (math.ceil(self.roll_ang / 4.0 - 1e-6) if r_rate >= 0.0
                               else math.floor(self.roll_ang / 4.0 + 1e-6))
             diff, step_r = target_r - self.roll_ang, 4.0 * abs(r_rate) * dt
@@ -211,8 +213,10 @@ class Core:
         # sphere: held to its 1.1 g, a 12 m turn at 20 m/s ran 9.5 m wide of the hoop. The aerobat
         # speeds up on its propeller: held to its wing's under the stall's speed, it hung
         # nose-high at 7 m/s from a hover into its circuit.
+        harrier_on = roll_on or (0.0 < row.get('speed', 0.0) < _AB['harrier_rotate_share'] * ROTATE_M_S)
         lift = WING.q * WING.area * v2 * STALL_RAD / MASS_KG
-        across = beside + self.wingborne * (math.sqrt(max(lift * lift - GRAVITY * GRAVITY, 0.0)) - beside)
+        across_w = math.sqrt(max(lift * lift - GRAVITY * GRAVITY, 0.0))
+        across = beside + self.wingborne * ((max(beside, across_w) if harrier_on else across_w) - beside)
         # The aerobat on its wing flies the air's speed along its heading, crabbing into crosswinds.
         c, s = law['heading']
         wx, wz = on * self.wind[0], on * self.wind[2]
@@ -269,38 +273,7 @@ class Core:
 
     def se3(self, law, row, state, turn, spin, u, r_des, w_ff, f_des, dt, reach, limits=None, a_ff=(0.0, 0.0, 0.0)):
         """Inner dynamic SE(3) control and slipstream surface allocation for `(r_des, w_ff, f_des)`."""
-        f_des = max(0.0, min(MASS_KG * reach, f_des))
-        tau_x, tau_y, tau_z = WING.trimmed(
-            _so3_torques(self, turn, r_des, w_ff, spin, INERTIA, (ATT_KP, YAW_KP, ROLL_KP),
-                         (ATT_KD, YAW_KD, ROLL_KD), a_ff), u, turn, spin)
-        w_top = limits[0] if limits else W_TOP
-        w_vect_top = limits[1] if limits else W_TOP
-        sp = state.get('speeds', (0.0, 0.0))
-        along_u, across_u = sum(u[a] * turn[a][1] for a in range(3)), math.hypot(u[0], u[2])
-        q_need = max(abs(tau_x) / K_PITCH_Q, abs(tau_z) / K_ROLL_Q) / AUTHORITY
-        held = A_DISC * max(0.0, q_need - 0.5 * RHO * max(0.0, along_u) ** 2) * float(state['h'] > WHEELS_M)
-        if self.landed:
-            held = min(_AB['landed_prop_g'] * MASS_KG * GRAVITY,
-                       A_DISC * max(0.0, abs(tau_z) / K_ROLL_Q - 0.5 * RHO * max(0.0, along_u) ** 2))
-            w_p_ask = 0.0 if held <= 0.0 else max(IDLE_RAD_S, min(w_top, prop_speed(held, max(0.0, along_u), across_u)))
-        else:
-            w_p_ask = max(IDLE_RAD_S, min(w_top, prop_speed(max(f_des, held), along_u, across_u)))
-        w_p_cur = max(IDLE_RAD_S, float(sp[0]) if sp[0] > 1.0 else w_p_ask)
-        share = _aero_inflow(along_u, across_u, w_p_cur)
-        thrust = K_THRUST * w_p_cur * w_p_cur * share
-        q_s = max(1.0, slipstream(along_u, thrust))
-        elev = max(-1.0, min(1.0, tau_x / (K_PITCH_Q * q_s)))
-        ail = max(-1.0, min(1.0, tau_z / (K_ROLL_Q * q_s)))
-        w_v_ask = 0.0 if self.landed else min(w_vect_top, max(VECT_GOV_RAD_S, VECT_RATIO * w_p_ask))
-        w_v_cur = max(IDLE_RAD_S, float(sp[1]) if sp[1] > 1.0 else w_v_ask)
-        rud = max(-1.0, min(1.0, (tau_y + _prop_drag(share, elev, ail, w_p_cur)) / (K_YAW * w_v_cur * w_v_cur)))
-        _pitch, elev, ail, rud = controls = se3mpc.blended(
-            self, law, row, state, r_des, (w_p_cur, w_v_cur), dt, (1.0, elev, ail, rud))
-        if self.landed:
-            back = ease(((_WB['flare_tail_up'] + RUN_EASE) * ROTATE_M_S - math.hypot(u[0], u[2])) / (RUN_EASE * ROTATE_M_S))
-            _pitch, elev, ail, rud = controls = (1.0, (1.0 - back) * elev - back, ail, (1.0 - back) * rud)
-        bound = int(w_p_ask >= w_top and f_des > thrust) | (int(abs(rud) >= SO3['sat_bound']) << 1)
-        return (w_p_ask, w_v_ask), controls, (thrust, K_YAW * w_v_cur * w_v_cur * rud), bound
+        return se3_allocate(self, law, row, state, turn, spin, u, r_des, w_ff, f_des, dt, reach, limits, a_ff)
 
     def step(self, law, row, state, dt, pull_max, limits=None, along=None):
         """One pass of `dt` s on `row` and `state` through compiled `step_arrays` and optional `se3mpc`."""

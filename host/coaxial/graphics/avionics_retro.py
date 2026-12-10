@@ -79,7 +79,13 @@ def gate_pass_banner(gate, width: int, height: int, clock: float = 0.0, taken=()
         return {}
     out = {}
     msg = '\u256c PASS // G%02d \u256c' % int(cleared)
-    _put(out, taken, 2, (width - len(msg)) // 2, msg, packed(PASS_INK), width, height)
+    right_lim = min((c for r, c in taken if r in (1, 2, 3) and c >= 20), default=width) - 2
+    left_lim = 12 if width >= 72 else 2
+    mid = max(left_lim + 14, min(right_lim - 14, width // 2)) if right_lim - left_lim + 1 >= 29 else width // 2
+    col0 = max(2, min(width - len(msg) - 2, mid - len(msg) // 2))
+    for row in (2, 3, 4):
+        if _put(out, taken, row, col0, msg, packed(PASS_INK), width, height):
+            break
     return out
 
 

@@ -38,10 +38,11 @@ class Sky(hsky.Sky):
     def step(self, command, dt, air=None, driven=False):
         """Step `dt` s under `command` `(w_prop, w_vect, _, elev, ail, rud)`: the aerobat's propeller's pitch
         fixed, its thrust its speed's through its inflow, its surfaces in its slipstream."""
-        (w_p, w_v), (_pitch, elev, ail, rud), (wx, wy, wz), along, vh = self._unpack_and_wind(
+        (w_p, w_v), (throt, elev, ail, rud), (wx, wy, wz), along, vh = self._unpack_and_wind(
             command, dt, air, driven)
-        self.lift, self.share = K_THRUST * w_p * w_p, _aero_inflow(along, vh, w_p)
-        lift = self.lift * self.share * self.ground(1.0)
+        signed_along = along if throt >= 0.0 else -along
+        self.lift, self.share = K_THRUST * w_p * w_p, _aero_inflow(signed_along, vh, w_p)
+        lift = self.lift * self.share * self.ground(1.0) * throt
         q_s = slipstream(along, self.lift * self.share)
         self.rudder_force = tau_rud = K_YAW * w_v * w_v * rud
         ab0 = K_PITCH_Q * q_s * elev

@@ -291,25 +291,33 @@ def ground_effect(at, m, cam, centre, clock=0.0):
     return out
 
 
-def compass_tape(at, m, width, height, gate=None, field=None, taken=()):
-    """Top-edge sliding heading compass tape with an amber next-gate bearing caret (`G##`)."""
-    if width < COMPASS_MIN_W or height < COMPASS_MIN_H:
+def _compass_mid(width: int, taken, rows_chk: tuple):
+    """Shared viewport-center horizontal anchor for the sliding compass tape, yielding only on collision."""
+    half = COMPASS_SPAN // 2
+    right_lim = min((c for r, c in taken if r in rows_chk and c >= 20), default=width) - 2
+    left_lim = 12 if width >= 72 else 2
+    if right_lim - left_lim + 1 < COMPASS_SPAN:
+        return None
+    return max(left_lim + half, min(right_lim - half, width // 2))
+
+
+def compass_tape(at, m, width, height, gate=None, field=None, taken=(), row: int = 0):
+    """Centered sliding heading compass tape on `row` with lubber and next-gate bearing caret on `row + 1`."""
+    if width < COMPASS_MIN_W or height < COMPASS_MIN_H or row < 0 or row + 1 >= height:
         return {}
     fx, fz = -float(m[6]), -float(m[8])
     if math.hypot(fx, fz) < 1e-6:
         return {}
     half = COMPASS_SPAN // 2
-    right_lim = min((c for r, c in taken if r in (0, 1) and c >= 20), default=width - 8) - 2
-    left_lim = 12
-    if right_lim - left_lim < COMPASS_SPAN:
+    mid = _compass_mid(width, taken, (row, row + 1))
+    if mid is None:
         return {}
-    mid = max(left_lim + half, min(right_lim - half - 1, width // 2))
     c0 = mid - half
-    if any((0, c) in taken for c in range(c0, c0 + COMPASS_SPAN)):
+    if any((row, c) in taken for c in range(c0, c0 + COMPASS_SPAN)):
         return {}
     cam_hdg = math.degrees(math.atan2(fx, fz)) % 360.0
     p_scale, p_card, p_lub = _pack(COMPASS_INK), _pack(COMPASS_CARD_INK), _pack(COMPASS_LUBBER_INK)
-    overlay = {(0, c0): (ord('\u2576'), p_scale), (0, c0 + COMPASS_SPAN - 1): (ord('\u2574'), p_scale)}
+    overlay = {(row, c0): (ord('\u2576'), p_scale), (row, c0 + COMPASS_SPAN - 1): (ord('\u2574'), p_scale)}
     occupied = {0, COMPASS_SPAN - 1}
     for k in range(1, COMPASS_SPAN - 1):
         if k in occupied:
@@ -320,17 +328,17 @@ def compass_tape(at, m, width, height, gate=None, field=None, taken=()):
             continue
         tick = int(round(deg / 15.0) * 15) % 360
         if tick in _CARDINALS:
-            overlay[(0, c0 + k)] = (ord(_CARDINALS[tick]), p_card)
+            overlay[(row, c0 + k)] = (ord(_CARDINALS[tick]), p_card)
             occupied.add(k)
         elif tick % 30 == 0 and k + 1 < COMPASS_SPAN - 1 and (k + 1) not in occupied:
             lbl = '%02d' % (tick // 10)
-            overlay[(0, c0 + k)] = (ord(lbl[0]), p_scale)
-            overlay[(0, c0 + k + 1)] = (ord(lbl[1]), p_scale)
+            overlay[(row, c0 + k)] = (ord(lbl[0]), p_scale)
+            overlay[(row, c0 + k + 1)] = (ord(lbl[1]), p_scale)
             occupied.update((k, k + 1))
         else:
-            overlay[(0, c0 + k)] = (ord('\u00b7'), p_scale)
+            overlay[(row, c0 + k)] = (ord('\u00b7'), p_scale)
             occupied.add(k)
-    lub_at = (1, mid)
+    lub_at = (row + 1, mid)
     if lub_at not in taken:
         overlay[lub_at] = (ord('\u25b4'), p_lub)
     if gate is not None:
@@ -343,13 +351,13 @@ def compass_tape(at, m, width, height, gate=None, field=None, taken=()):
             gk = int(round(half + diff / COMPASS_DEG_CELL))
             p_gate = _pack(RETICLE_INK)
             if gk < 1:
-                pos, ch = (1, c0), '\u25c2'
+                pos, ch = (row + 1, c0), '\u25c2'
             elif gk > COMPASS_SPAN - 2:
-                pos, ch = (1, c0 + COMPASS_SPAN - 1), '\u25b8'
+                pos, ch = (row + 1, c0 + COMPASS_SPAN - 1), '\u25b8'
             elif c0 + gk == mid:
-                pos, ch = (1, mid), '\u25c6'
+                pos, ch = (row + 1, mid), '\u25c6'
             else:
-                pos, ch = (1, c0 + gk), '\u25be'
+                pos, ch = (row + 1, c0 + gk), '\u25be'
             if pos not in taken:
                 overlay[pos] = (ord(ch), p_gate)
     return overlay
@@ -467,12 +475,14 @@ def overlays(pose, m, cam, centre, width, height, reach, gate=None, field=None, 
     back_props = (horizon_band(m, cam)
                   + ground_effect(at, m, cam, centre, clock=clock)
                   + wind_streaks(wind, clock, centre, reach, m, cam, vel=flow_vel, course=course))
+    c_mid = _compass_mid(width, taken, (1, 2))
+    c_row = 1 if (c_mid is not None and any((0, c) in taken for c in range(c_mid - 4, c_mid + 5))) else 0
+    c_over = compass_tape(at, m, width, height, gate=gate, field=field, taken=taken, row=c_row)
+    taken |= set(c_over)
     d_props, d_over = drop_line(at, m, cam, centre, width, height, taken, clock=clock)
     taken |= set(d_over)
     g_props, g_over = gate_reticle(gate, at, field, m, cam, centre, width, height, taken, vel=vel)
     taken |= set(g_over)
-    c_over = compass_tape(at, m, width, height, gate=gate, field=field, taken=taken)
-    taken |= set(c_over)
     p_over = avionics_retro.gate_pass_banner(gate, width, height, clock=clock, taken=taken)
     taken |= set(p_over)
     t_over = avionics_retro.terrain_warning(pose, width, height, gate=gate, clock=clock, taken=taken)

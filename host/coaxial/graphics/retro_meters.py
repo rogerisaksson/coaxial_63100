@@ -251,54 +251,83 @@ def sync_scope(now, bal: float, stb: float, tag: str = 'NOMINAL') -> list:
     return rows
 
 
+def _top_center(width: int, taken, rows_chk: tuple) -> tuple:
+    """`(left_lim, right_lim, mid)` shared top-center HUD anchor clearing right-docked insets."""
+    left_lim = 12 if width >= 72 else 2
+    right_lim = min((c for r, c in taken if r in rows_chk and c >= 20), default=width) - 2
+    half_c = 14
+    mid = (max(left_lim + half_c, min(right_lim - half_c, width // 2))
+           if right_lim - left_lim + 1 >= 29 else width // 2)
+    return left_lim, right_lim, mid
+
+
 def hex_bus_strip(pose, rotors, volts: float, peak_c: float, width: int, height: int,
                   clock: float = 0.0, over: bool = False, taken=(), worst_soa: float = 0.0) -> dict:
-    """Single-row MU/TH/UR raw hex bus telemetry strip at viewport bottom edge."""
+    """Single-row MU/TH/UR DC bus & thermal telemetry strip centered on row 0 directly above the compass."""
     if width < 64 or height < 16 or not pose:
         return {}
     peak_a = max((abs(float(r['amps'])) for r in (() if rotors is None else rotors)), default=0.0)
     acc = pose.get('acc')
     g = (math.hypot(float(acc[0]), float(acc[1]) + 9.80665, float(acc[2])) / 9.80665
          if acc is not None else abs(float(pose.get('a', 0.0)) + 9.80665) / 9.80665)
+    g_cl = min(9.9, g)
     soa = float(worst_soa)
     thm_crit = peak_c >= MOSFET_CRIT_C or soa >= SOA_CRIT_FRAC
     thm_warn = peak_c >= MOSFET_WARN_C or soa >= SOA_WARN_FRAC
     fault = over or thm_crit or (0.5 < volts < 49.0)
-    word = ((int(peak_a * 16.0) & 0xFF) << 8) ^ ((int(volts * 10.0) & 0xFF) << 4) ^ (int(float(clock) * 15.0) & 0xFFFF)
+    word = (((int(peak_a * 16.0) & 0xFF) << 8) ^ ((int(volts * 10.0) & 0xFF) << 4)
+            ^ (int(float(clock) * 15.0) & 0xFFFF)) & 0xFFFF
     if fault:
         tag = 'WEP_LIM' if over else ('THM_SOA' if thm_crit else 'BUS_SAG')
-        txt = ' !! 0x%04X  BUS %4.1fV  IQ %+5.1fA  T %2.0fC  G%3.1f  // %s ' % (
-            word & 0xFFFF, volts, peak_a, peak_c, min(9.9, g), tag)
+        cands = (
+            ' !! 0x%04X  BUS %4.1fV  IQ %+5.1fA  T %2.0fC  G%3.1f  // %s ' % (
+                word, volts, peak_a, peak_c, g_cl, tag),
+            ' !0x%04X %4.1fV %+5.1fA %2.0fC G%3.1f %s ' % (word, volts, peak_a, peak_c, g_cl, tag),
+            ' !%4.1fV %+4.0fA %2.0fC %s ' % (volts, peak_a, peak_c, tag),
+        )
         blink = int(float(clock) * 4.0) % 2 == 0
         ink = HEX_FAULT_INK if blink else HEX_HI_INK
     elif thm_warn:
-        txt = ' 0x%04X  BUS %4.1fV  IQ %+5.1fA  T %2.0fC  G%3.1f  THM_HI ' % (
-            word & 0xFFFF, volts, peak_a, peak_c, min(9.9, g))
+        cands = (
+            ' 0x%04X  BUS %4.1fV  IQ %+5.1fA  T %2.0fC  G%3.1f  THM_HI ' % (
+                word, volts, peak_a, peak_c, g_cl),
+            ' 0x%04X %4.1fV %+5.1fA %2.0fC G%3.1f THM_HI ' % (word, volts, peak_a, peak_c, g_cl),
+            ' %4.1fV %+4.0fA %2.0fC G%3.1f THM_HI ' % (volts, peak_a, peak_c, g_cl),
+        )
         ink = HEX_HI_INK
     else:
-        txt = ' 0x%04X  BUS %4.1fV  IQ %+5.1fA  T %2.0fC  G%3.1f  CRC:OK ' % (
-            word & 0xFFFF, volts, peak_a, peak_c, min(9.9, g))
+        cands = (
+            ' 0x%04X  BUS %4.1fV  IQ %+5.1fA  T %2.0fC  G%3.1f  CRC:OK ' % (
+                word, volts, peak_a, peak_c, g_cl),
+            ' 0x%04X %4.1fV %+5.1fA %2.0fC G%3.1f CRC:OK ' % (word, volts, peak_a, peak_c, g_cl),
+            ' %4.1fV %+4.0fA %2.0fC G%3.1f CRC:OK ' % (volts, peak_a, peak_c, g_cl),
+        )
         ink = HEX_OK_INK
-    if len(txt) > width - 4:
-        return {}
-    row = height - 2
-    col0 = max(2, (width - len(txt)) // 2)
-    if any((row, col0 + i) in taken for i in range(len(txt))):
-        # Fall back to top-center clear row if bottom row is occupied.
-        row = 1
-        if any((row, col0 + i) in taken for i in range(len(txt))):
-            return {}
+    left_lim, right_lim, mid = _top_center(width, taken, (0, 1))
     pk = packed(ink, HEX_BG)
-    return {(row, col0 + i): (ord(ch), pk) for i, ch in enumerate(txt)}
+    for txt in cands:
+        col0 = mid - len(txt) // 2
+        if col0 >= left_lim and col0 + len(txt) - 1 <= right_lim:
+            if not any((0, col0 + i) in taken for i in range(len(txt))):
+                return {(0, col0 + i): (ord(ch), pk) for i, ch in enumerate(txt)}
+    row = height - 2
+    for txt in cands:
+        if len(txt) <= width - 4:
+            col0 = max(2, (width - len(txt)) // 2)
+            if not any((row, col0 + i) in taken for i in range(len(txt))):
+                return {(row, col0 + i): (ord(ch), pk) for i, ch in enumerate(txt)}
+    return {}
 
 
 def flir_badge(peak_c: float, width: int, height: int, taken=()) -> dict:
-    """Compact top-center FLIR ironbow active indicator tag."""
+    """Compact top-center FLIR ironbow active indicator tag (row 0, or row 3 below compass)."""
     txt = ' [ FLIR // IRONBOW  PK %2.0fC ] ' % max(0.0, min(999.0, float(peak_c)))
     if width < len(txt) + 6 or height < 10:
         return {}
-    row, col0 = 0, max(2, (width - len(txt)) // 2)
-    if any((row, col0 + i) in taken for i in range(len(txt))):
-        return {}
+    _left_lim, _right_lim, mid = _top_center(width, taken, (1, 2, 3))
+    col0 = max(2, min(width - len(txt) - 2, mid - len(txt) // 2))
     pk = packed((255, 198, 72), (18, 10, 34))
-    return {(row, col0 + i): (ord(ch), pk) for i, ch in enumerate(txt)}
+    for row in (0, 3):
+        if row < height and not any((row, col0 + i) in taken for i in range(len(txt))):
+            return {(row, col0 + i): (ord(ch), pk) for i, ch in enumerate(txt)}
+    return {}

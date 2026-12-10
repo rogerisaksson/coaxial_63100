@@ -115,7 +115,7 @@ def jolt(strength=0.65, reason='', alarm=False, now=None):
         _STATE['jolt_amp'] = amp
         _STATE['jolt_tau'] = 0.22 if alarm else 0.16
         _STATE['jolt_alarm'] = bool(alarm)
-    if alarm or amp >= 0.45:
+    if alarm or amp >= 0.70:
         crt_retro.trigger_h_tear(amp, alarm=bool(alarm), now=t)
     if reason:
         log_event(reason, now=t, alarm=alarm)

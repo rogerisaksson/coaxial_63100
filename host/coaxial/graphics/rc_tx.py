@@ -44,6 +44,9 @@ QUAD_YAW_GAIN = 2.2
 IDLE_W_RAD_S = 15.0
 HOT_STICK = 0.88
 TRAIL_LEN = 4
+#: Neutral-zone stick deadband and mechanical thumb/gimbal low-pass time constant (s) to prevent chatter.
+STICK_DEADBAND = 0.12
+STICK_TAU_S = 0.10
 
 #: Craft short badge, left-stick vertical channel tag, and bipolar collective flag.
 _CRAFT_META = {
@@ -53,23 +56,33 @@ _CRAFT_META = {
     'ornithopter': ('ORNI', 'STR', 'S', True),
 }
 
-#: Short phosphor trail ring buffers for left and right stick tips (cleared across cuts).
+#: Short phosphor trail ring buffers and smoothed stick state (cleared across cuts).
 _TRAIL = {
     't': -1.0,
+    'smooth': None,
     'l': collections.deque(maxlen=TRAIL_LEN),
     'r': collections.deque(maxlen=TRAIL_LEN),
 }
 
 
 def reset_tx():
-    """Clear stored Futaba gimbal phosphor trails across resets or mode cuts."""
+    """Clear stored Futaba gimbal phosphor trails and stick filter state across resets or mode cuts."""
     _TRAIL['t'] = -1.0
+    _TRAIL['smooth'] = None
     _TRAIL['l'].clear()
     _TRAIL['r'].clear()
 
 
 def _clamp(val: float) -> float:
     return max(-1.0, min(1.0, float(val)))
+
+
+def _deadband(val: float, band: float = STICK_DEADBAND) -> float:
+    """Smooth centered deadband eliminating micro-oscillation flutter around stick neutral."""
+    a = abs(val)
+    if a <= band:
+        return 0.0
+    return math.copysign((a - band) / (1.0 - band), val)
 
 
 def sticks_of(craft_name: str, frame: dict, rotors: list | tuple, w_top: float) -> tuple:
@@ -123,17 +136,36 @@ def sticks_of(craft_name: str, frame: dict, rotors: list | tuple, w_top: float) 
     return (lx, ly, rx, ry, craft_name)
 
 
-def _record_trail(lx: float, ly: float, rx: float, ry: float, clock: float):
+def _smooth_and_record(lx: float, ly: float, rx: float, ry: float, bipolar: bool, clock: float) -> tuple:
+    """Low-pass filter + centered neutral deadband for steady gimbals, updating phosphor trails."""
     t = float(clock)
     prev_t = _TRAIL['t']
-    if prev_t >= 0.0 and (t < prev_t - 0.5 or t - prev_t > 5.0):
+    raw = (_deadband(lx), _deadband(ly) if bipolar else ly, _deadband(rx), _deadband(ry))
+    if prev_t < 0.0 or t < prev_t - 0.5 or t - prev_t > 2.0 or _TRAIL['smooth'] is None:
         _TRAIL['l'].clear()
         _TRAIL['r'].clear()
-    if prev_t >= 0.0 and abs(t - prev_t) < 1e-6 and _TRAIL['l']:
-        return
+        _TRAIL['smooth'] = raw
+        _TRAIL['t'] = t
+        _TRAIL['l'].append((raw[0], raw[1]))
+        _TRAIL['r'].append((raw[2], raw[3]))
+        return raw
+    dt = t - prev_t
+    if dt < 1e-6:
+        return _TRAIL['smooth']
+    alpha = 1.0 - math.exp(-dt / STICK_TAU_S)
+    prev = _TRAIL['smooth']
+    filt = tuple(p + alpha * (r - p) for p, r in zip(prev, raw))
+    # Snap tiny residual filter tails cleanly to exact neutral on centered axes.
+    slx = 0.0 if abs(filt[0]) < 0.025 and raw[0] == 0.0 else filt[0]
+    sly = (0.0 if (bipolar and abs(filt[1]) < 0.025 and raw[1] == 0.0) else filt[1])
+    srx = 0.0 if abs(filt[2]) < 0.025 and raw[2] == 0.0 else filt[2]
+    sry = 0.0 if abs(filt[3]) < 0.025 and raw[3] == 0.0 else filt[3]
+    out_s = (slx, sly, srx, sry)
+    _TRAIL['smooth'] = out_s
     _TRAIL['t'] = t
-    _TRAIL['l'].append((lx, ly))
-    _TRAIL['r'].append((rx, ry))
+    _TRAIL['l'].append((slx, sly))
+    _TRAIL['r'].append((srx, sry))
+    return out_s
 
 
 def _render_gimbal(sx: float, sy: float, trail, ratchet: bool):
@@ -168,9 +200,10 @@ def _render_gimbal(sx: float, sy: float, trail, ratchet: bool):
         put(cx, iy, AXIS_INK, 1)
         if ratchet and iy % 4 == 2:
             put(2, iy, AXIS_INK, 1)
-    # Short phosphor trail of recent stick positions.
+    # Short phosphor trail of recent stick positions (skip jitter dots right on top of the stick crown).
     for tx, ty in list(trail)[:-1]:
-        put(cx + tx * rad_x, cy - ty * rad_y, TRAIL_INK, 2)
+        if math.hypot(tx - sx, ty - sy) >= 0.08:
+            put(cx + tx * rad_x, cy - ty * rad_y, TRAIL_INK, 2)
     # Stick shaft from gimbal center to live tip, plus 3x3 crowned thumb stick tip.
     kx, ky = cx + sx * rad_x, cy - sy * rad_y
     steps = max(4, int(round(math.hypot(kx - cx, ky - cy))))
@@ -203,6 +236,8 @@ def _fmt_pct(val: float, bipolar: bool) -> tuple:
     if bipolar:
         pct = int(round(val * 100.0))
         ink = LCD_NEG_INK if val < -0.15 else (LCD_HI_INK if abs(val) >= HOT_STICK else LCD_INK)
+        if pct == 0:
+            return '  0', ink
         return '%+3d' % max(-99, min(99, pct)), ink
     pct = int(round((val + 1.0) * 50.0))
     ink = LCD_HI_INK if pct >= 85 else LCD_INK
@@ -229,7 +264,7 @@ def docked(sticks: tuple, width: int, height: int, clock: float = 0.0, taken=())
         left = min(hit_r) - box_w
         if left < 1 or any((r, c) in taken for r in range(top, top + box_h) for c in range(left, left + box_w)):
             return {}
-    _record_trail(lx, ly, rx, ry, clock)
+    lx, ly, rx, ry = _smooth_and_record(lx, ly, rx, ry, bipolar, clock)
     l_bits, l_inks = _render_gimbal(lx, ly, _TRAIL['l'], not bipolar)
     r_bits, r_inks = _render_gimbal(rx, ry, _TRAIL['r'], False)
     out, f_pk = {}, packed(FRAME_INK)

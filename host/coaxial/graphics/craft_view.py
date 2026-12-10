@@ -58,10 +58,10 @@ def _resolve_inset(spec, pose, yaw, pitch, width, height, gate, line_, field, cl
         out.update(retro_meters.vu_meter(
             peak_a / full_a, width, height, clock=clock, title='VU BUS A', note=v_note,
             channel='craft', redline=min(0.92, float(i_max) / full_a), taken=out))
-    if h_on:
-        out.update(avionics_retro.pitch_ladder(pose, shapes.view(yaw, pitch), width, height, gate=gate, taken=out))
     if tx_on and tx_sticks:
         out.update(rc_tx.docked(tx_sticks, width, height, clock=clock, taken=out))
+    if h_on:
+        out.update(avionics_retro.pitch_ladder(pose, shapes.view(yaw, pitch), width, height, gate=gate, taken=out))
     if hex_on:
         out.update(retro_meters.hex_bus_strip(
             pose, rotors, volts, board_c, width, height, clock, over=over, taken=out, worst_soa=worst_soa))
