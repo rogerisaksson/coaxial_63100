@@ -23,8 +23,9 @@ def se3_allocate(core, law, row, state, turn, spin, u, r_des, w_ff, f_des, dt, r
     w_vect_top = limits[1] if limits else W_TOP
     sp = state.get('speeds', (0.0, 0.0))
     along_u, across_u = sum(u[a] * turn[a][1] for a in range(3)), math.hypot(u[0], u[2])
+    u_fwd = max(0.0, along_u)
     q_need = max(abs(tau_x) / K_PITCH_Q, abs(tau_z) / K_ROLL_Q) / _AB['authority']
-    held = A_DISC * max(0.0, q_need - 0.5 * RHO * max(0.0, along_u) ** 2) * float(state['h'] > WHEELS_M)
+    held = A_DISC * max(0.0, q_need - 0.5 * RHO * u_fwd ** 2) * float(state['h'] > WHEELS_M)
     if core.landed:
         v_gnd = math.hypot(float(state['vel'][0]), float(state['vel'][2]))
         brk = ease((v_gnd - 0.5 * _AB['landed_brake_v']) / _AB['landed_brake_v'])
@@ -33,8 +34,8 @@ def se3_allocate(core, law, row, state, turn, spin, u, r_des, w_ff, f_des, dt, r
             w_p_ask = max(IDLE_RAD_S, min(w_top, prop_speed(f_brk, max(0.0, -along_u), across_u)))
         else:
             held = min(_AB['landed_prop_g'] * MASS_KG * GRAVITY,
-                       A_DISC * max(0.0, abs(tau_z) / K_ROLL_Q - 0.5 * RHO * max(0.0, along_u) ** 2))
-            w_p_ask = 0.0 if held <= 0.0 else max(IDLE_RAD_S, min(w_top, prop_speed(held, max(0.0, along_u), across_u)))
+                       A_DISC * max(0.0, abs(tau_z) / K_ROLL_Q - 0.5 * RHO * (u_fwd * u_fwd)))
+            w_p_ask = 0.0 if held <= 0.0 else max(IDLE_RAD_S, min(w_top, prop_speed(held, u_fwd, across_u)))
     else:
         brk = 0.0
         w_p_ask = max(IDLE_RAD_S, min(w_top, prop_speed(max(f_des, held), along_u, across_u)))
