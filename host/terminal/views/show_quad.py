@@ -34,7 +34,7 @@ import sys
 from rich.text import Text
 
 from coaxial.draw.gauges import policy_word
-from coaxial.graphics import engine, inset, onboard, quadcopter
+from coaxial.graphics import avionics, engine, inset, onboard, quadcopter
 from machine.aircraft import airfield, flightpack, gimbal, grounds, pull, quad
 from terminal.loader import answer
 from terminal.ui import bindings, chrome, recorder
@@ -323,7 +323,7 @@ def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, loo
     apart, drawing, said, origin, emu = booted
     playback, trace = Playback.steady(flying.blend), collections.deque()
     asked = collections.deque(maxlen=ASKED_STATES)
-    held = {'epoch': None, 'shown': None, 'arrows': True, 'line': True, 'carried': True, 'see': 0}
+    held = {'epoch': None, 'shown': None, 'arrows': True, 'line': True, 'carried': True, 'radar': True, 'see': 0}
     camera = {'reach': near_m, 'yaw': base_yaw, 'pitch': SIDE_PITCH, 't': None, 'zoom': 1.0}
 
     def zoomed(k):
@@ -382,7 +382,10 @@ def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, loo
             field=field, thrusts=thrusts_fn(frame, rotors) if held['arrows'] else None,
             line_=line_, see=quadcopter.LAYERS[held['see']],
             inset={**(carried(frame, now['aim'], gate, line_, width, height, field, clock=now['t'])
-                      if held['carried'] else {}), **recorder.corner(held.get('recording'), width)},
+                      if held['carried'] else {}),
+                   **(avionics.gate_radar(frame['at'], camera['yaw'], width, height, gate, field, now['t'])
+                      if held.get('radar', True) else {}),
+                   **recorder.corner(held.get('recording'), width)},
             wind=(flight.get('air') or {}).get('wind'), clock=now['t'])
         asked.append((now, camera['yaw']))
         if lines is None:

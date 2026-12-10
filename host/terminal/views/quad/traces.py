@@ -27,6 +27,10 @@ POWER_W, POWER_STEP_W, BUS_V, TEMP_K, HEIGHT_ROWS, BUS_ROWS = 1000.0, 500.0, 6.0
 RESET = '\x1b[0m'
 LEFT, RIGHT = '\x1b[38;5;51m', '\x1b[38;5;207m'
 LEFT_HEAD, RIGHT_HEAD = '\x1b[38;2;210;255;255m', '\x1b[38;2;255;210;255m'
+#: Tektronix oscilloscope faint graticule dot and right-curve peak-hold marker inks.
+GRATICULE_INK, PEAK_INK = '\x1b[38;2;24;54;60m', '\x1b[38;2;146;64;128m'
+GRATICULE_STEP, PEAK_TAIL_COLS = 5, 4
+GRATICULE_DOT, PEAK_BAR = 0x02, 0x09
 
 
 def height_y(h):
@@ -106,17 +110,27 @@ def plot(now, width, rows, left, right, rule=None, spikes=False):
     # Highlight the newest (rightmost) live sample column with incandescent oscilloscope beam bloom.
     head_l = max((c for r in range(rows) for c, v in enumerate(under[r]) if v), default=-1)
     head_r = max((c for r in range(rows) for c, v in enumerate(over[r]) if v), default=-1)
+    peak_r = min((r for r in range(rows) if any(over[r])), default=-1)
+    mid_r = rows // 2
+    peak_start = max(0, wide - PEAK_TAIL_COLS)
     for r in range(rows):
         row, ink = [], None
         for c, (a, b) in enumerate(zip(under[r], over[r])):
+            bits = a | b
             if b:
                 want = RIGHT_HEAD if (c == head_r and right[2] == RIGHT) else right[2]
+            elif a:
+                want = LEFT_HEAD if (c == head_l and left[2] == LEFT) else left[2]
+            elif r == peak_r and 0 <= peak_r < rows - 1 and c >= peak_start:
+                bits, want = PEAK_BAR, PEAK_INK
+            elif r == mid_r and (c % GRATICULE_STEP == 2):
+                bits, want = GRATICULE_DOT, GRATICULE_INK
             else:
-                want = LEFT_HEAD if (a and c == head_l and left[2] == LEFT) else left[2]
+                want = left[2]
             if want != ink:
                 row.append(want)
                 ink = want
-            row.append(braille.ALL[a | b])
+            row.append(braille.ALL[bits])
         lines.append(left[2] + ('%5s \u2524' % left[1][r] if r in left[1] else '      \u2502') + RESET
                      + ''.join(row) + right[2]
                      + ('\u251c %s' % right[1][r] if r in right[1] else '\u2502') + RESET)

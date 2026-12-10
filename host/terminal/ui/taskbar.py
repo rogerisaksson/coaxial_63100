@@ -13,6 +13,7 @@ import math
 import time
 
 from rich.color import Color
+from rich.segment import Segment
 from rich.style import Style
 from rich.table import Table
 from rich.text import Text
@@ -84,6 +85,7 @@ def footer(pairs, width=0, now=None):
     for k, row in enumerate(rows):
         bar.add_row(row, *([right if k == 0 else Text('')] if theirs else []))
     bar.style = 'keys'
+    setattr(bar, '_fast_key', (tuple((str(k), w if isinstance(w, str) else w.plain) for k, w in pairs), width, lit_k))
     return bar
 
 
@@ -164,23 +166,42 @@ def breath(console, now):
     return key + Style(color=Color.from_rgb(*(round(b + k * (d - b)) for b, d in zip(bright, dim))))
 
 
+_RAIL_BG_EDGE = b'\x00' * RAIL
+_RAIL_BG_MID = b'\x00\x01\x01\x01\x00'
+
+
 class _Rail:
     """The instruments' column folded: its edge a line down the page, a tab in the middle of it,
-    its arrow breathing (`breath`) over its key on the key bar's ground - read when it is drawn,
-    so a frame shown again between draws breathes on."""
+    its arrow breathing (`breath`) over its key on the key bar's ground - emitted directly as
+    pre-built Segments for near-zero per-frame overhead."""
+
+    _is_rail = True
+
+    def row_specs(self, console, rows, now=None):
+        """`(segs, text, bg)` tuples for `rows` height, reused across all edge rows."""
+        t = time.monotonic() if now is None else now
+        f_sty = console.get_style('frame.hud')
+        k_sty = console.get_style('keys')
+        kk_sty = console.get_style('keys.key')
+        b_sty = breath(console, t)
+        edge = ([Segment(EDGE, f_sty)], EDGE, _RAIL_BG_EDGE)
+        cap0 = ([Segment(TAB[0], f_sty)], TAB[0], _RAIL_BG_EDGE)
+        cap3 = ([Segment(TAB[3], f_sty)], TAB[3], _RAIL_BG_EDGE)
+        mid1 = ([Segment('\u2502', f_sty), Segment(' ', k_sty), Segment('\u25c2', b_sty),
+                 Segment(' ', k_sty), Segment('\u2502', f_sty)], TAB[1], _RAIL_BG_MID)
+        mid2 = ([Segment('\u2502', f_sty), Segment(' ', k_sty), Segment('\u21b9', kk_sty),
+                 Segment(' ', k_sty), Segment('\u2502', f_sty)], TAB[2], _RAIL_BG_MID)
+        tab_rows = (cap0, mid1, mid2, cap3)
+        top = (rows - len(TAB)) // 2
+        return [tab_rows[r - top] if 0 <= r - top < len(TAB) else edge for r in range(rows)]
 
     def __rich_console__(self, console, options):
         rows = options.height or len(TAB)
-        top = (rows - len(TAB)) // 2
-        inks = {'\u25c2': breath(console, time.monotonic()), '\u21b9': 'keys.key', ' ': 'keys'}
-        rail = Text(no_wrap=True)
-        for row in range(rows):
-            at = row - top
-            line, ink = (TAB[at], inks) if 0 <= at < len(TAB) else (EDGE, {})
-            rail.append('\n' if row else '')
-            for cell in line:
-                rail.append(cell, style=ink.get(cell, 'frame.hud'))
-        yield rail
+        newline = Segment.line()
+        for r, (segs, _txt, _bg) in enumerate(self.row_specs(console, rows)):
+            if r:
+                yield newline
+            yield from segs
 
 
 _RAIL = _Rail()

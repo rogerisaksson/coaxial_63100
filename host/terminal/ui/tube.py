@@ -12,6 +12,7 @@ throughout: the shell underneath is never written. The shell's text is read off 
 import ctypes
 import math
 import os
+import platform
 import re
 import shutil
 import sys
@@ -19,8 +20,10 @@ import time
 
 _RGB_ESC = re.compile(r'\x1b\[(38|48);2;(\d+);(\d+);(\d+)m')
 
-#: The switch on and off, s.
-ON_S, OFF_S = 0.4, 0.3
+#: The switch on, cold-boot POST, and off durations, s.
+ON_S, POST_S, OFF_S = 0.4, 0.48, 0.3
+#: POST diagnostic foreground RGB tones (header cyan, label teal, status amber, frame dim teal).
+POST_HEAD, POST_LABEL, POST_OK, POST_EDGE = (64, 214, 224), (82, 134, 140), (242, 184, 58), (38, 86, 94)
 #: Each stage's end, of the whole: on - the dot, the line drawn out; off - folded, the line drawn in.
 DOT, LINE, FOLDED, GONE = 0.15, 0.4, 0.6, 0.85
 #: A frame's period, s: the console's refresh.
@@ -142,10 +145,104 @@ def _off_frame(lines):
     return frame
 
 
-def _played(frame, seconds):
+def post_lines() -> list:
+    """Real live host hardware diagnostic rows for the MU/TH/UR cold-boot POST flash (zero cold-start lag)."""
+    isa = '%s // %dT' % ((platform.machine() or 'HOST').upper(), os.cpu_count() or 1)
+    try:
+        from tools.cores import build as cbuild
+        if cbuild.is_built([cbuild.ISA_C], [], 'isa'):
+            found_isa = [k.upper() for k in ('avx512', 'avx2', 'fma3', 'avx', 'sme2', 'sve2') if cbuild.held(k)]
+            if found_isa:
+                isa = ' + '.join(found_isa[:2]) + ' // OK'
+    except Exception:
+        pass
+    gpu_tag = 'CPU RASTER // SIMD' if os.environ.get('COAXIAL_GPU', '1') == '0' else 'WGPU 16X FSAA // STANDBY'
+    try:
+        from coaxial.graphics import card
+        adp = card._CARD.get('adapter')
+        if adp is not None:
+            gpu_tag = str(adp.info.get('device', 'WGPU'))[:30].strip().upper() + ' // 16X FSAA'
+    except Exception:
+        pass
+    prof = 'SPINNER'
+    try:
+        from terminal.ui import phosphor
+        prof = phosphor.LABELS.get(phosphor.profile(), 'SPINNER')
+    except Exception:
+        pass
+    return [
+        ('MA/GN/ON :: COLD-BOOT DIAGNOSTIC', ''),
+        ('HOST/ISA', isa),
+        ('GFX/PIPE', gpu_tag),
+        ('CRT/TUBE', prof + ' // SYNC'),
+        ('BUS/63V ', 'STO ARMED // LINK ONLINE'),
+    ]
+
+
+def _key_waiting() -> bool:
+    if os.name == 'nt':
+        try:
+            import msvcrt
+            return bool(msvcrt.kbhit())
+        except Exception:
+            return False
+    try:
+        import select
+        return bool(select.select([sys.stdin], [], [], 0.0)[0])
+    except Exception:
+        return False
+
+
+def _post_frame(entries):
+    """Centered MU/TH/UR bezel teletype hardware POST sequence over black, revealing smoothly over `u in 0..1`."""
+    def frame(u, width, height):
+        rows = [' ' * width] * height
+        n = len(entries)
+        inner = max(36, min(width - 6, max(len(a) + (4 + len(b) if b else 0) for a, b in entries) + 4))
+        box_w = inner + 2
+        box_h = n + 2
+        top = max(0, (height - box_h) // 2)
+        col = max(0, (width - box_w) // 2)
+        edge = '\x1b[38;2;%d;%d;%dm' % POST_EDGE
+        pad_l, pad_r = ' ' * col, ' ' * max(0, width - col - box_w)
+        if top < height:
+            rows[top] = pad_l + edge + '\u256d' + ('\u2500' * inner) + '\u256e\x1b[0m' + pad_r
+        if top + box_h - 1 < height:
+            rows[top + box_h - 1] = pad_l + edge + '\u2570' + ('\u2500' * inner) + '\u256f\x1b[0m' + pad_r
+        shown_total = int(u * (n * 42))
+        used = 0
+        for idx, (lbl, val) in enumerate(entries):
+            r = top + 1 + idx
+            if r >= height - 1:
+                break
+            full_len = len(lbl) + (4 + len(val) if val else 0)
+            take = max(0, min(full_len, shown_total - used))
+            used += full_len
+            if take <= 0:
+                body, vis = '', 0
+            elif not val:
+                txt = lbl[:min(take, inner - 2)]
+                body, vis = '\x1b[38;2;%d;%d;%dm%s' % (*POST_HEAD, txt), len(txt)
+            else:
+                head = lbl + ' .. '
+                h_part = head[:min(take, inner - 2)]
+                rem_c = max(0, inner - 2 - len(h_part))
+                v_part = val[:min(rem_c, max(0, take - len(head)))]
+                body = ('\x1b[38;2;%d;%d;%dm%s\x1b[38;2;%d;%d;%dm%s'
+                        % (*POST_LABEL, h_part, *POST_OK, v_part))
+                vis = len(h_part) + len(v_part)
+            fill = ' ' * max(0, inner - 2 - vis)
+            rows[r] = pad_l + edge + '\u2502 ' + body + fill + edge + ' \u2502\x1b[0m' + pad_r
+        return rows
+    return frame
+
+
+def _played(frame, seconds, skippable=False):
     width, height = shutil.get_terminal_size()
     began = time.monotonic()
     while (u := (time.monotonic() - began) / seconds) < 1.0:
+        if skippable and _key_waiting():
+            return
         sys.stdout.write(HOME + '\n'.join(frame(u, width, height)[:height]))
         sys.stdout.flush()
         time.sleep(FRAME_S)
@@ -160,10 +257,11 @@ def on():
 
 
 def opening(lines):
-    """The tube switched on into `lines`, the first frame's ANSI rows, over the shell `on` kept."""
+    """The tube switched on into `lines`, with a brisk skippable hardware POST over the shell."""
     shell, OPENING[0] = OPENING[0], None
     if shell is not None:
         _played(_on_frame(shell, lines), ON_S)
+        _played(_post_frame(post_lines()), POST_S, skippable=True)
 
 
 def off(lines):

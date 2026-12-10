@@ -1,7 +1,12 @@
 """Cell-indexed rendered terminal row buffer (`_Row`) and wide-glyph helpers for `chrome`."""
 import functools
 
+from rich import box
+from rich.console import Group
+from rich.panel import Panel
 from rich.segment import Segment
+from rich.style import Style
+from rich.text import Text
 
 from machine.rig import hud_locale
 from terminal.ui.marquee import HAS_WIDE
@@ -24,12 +29,19 @@ def _zero_bg(n: int) -> bytes:
 
 
 def _bg_of(segs, n: int):
-    if not any(s.style is not None and s.style.bgcolor is not None for s in segs):
+    has_bg = False
+    for s in segs:
+        st = s.style
+        if st is not None and st.bgcolor is not None:
+            has_bg = True
+            break
+    if not has_bg:
         return _zero_bg(n)
     bg, at = bytearray(n), 0
     for seg in segs:
         end = at + len(seg.text)
-        if seg.style is not None and seg.style.bgcolor is not None:
+        st = seg.style
+        if st is not None and st.bgcolor is not None:
             bg[at:end] = b'\x01' * (end - at)
         at = end
     return bg
@@ -54,8 +66,20 @@ class _Row:
 
     __slots__ = ('segs', 'text', 'bg', 'put', 'single')
 
+    @classmethod
+    def from_plain(cls, segs, text, bg):
+        """Construct a known single-cell `_Row` directly without control/wide scans."""
+        row = cls.__new__(cls)
+        row.segs, row.text, row.bg, row.put, row.single = list(segs), text, bg, {}, True
+        return row
+
     def __init__(self, line):
-        segs = [seg for seg in line if not seg.control]
+        has_ctrl = False
+        for seg in line:
+            if seg.control:
+                has_ctrl = True
+                break
+        segs = [seg for seg in line if not seg.control] if has_ctrl else list(line)
         self.segs, self.put = segs, {}
         text = ''.join(s.text for s in segs)
         if not text or text.isascii() or HAS_WIDE(text) is None:
@@ -102,11 +126,11 @@ class _Row:
         return (min(a for a, _b in spans), max(b for _a, b in spans)) if spans else None
 
     def segments(self):
-        """The row's segments, the cells put over it in their places."""
+        """The row's segments as a list, with any `put` cells spliced into place."""
         if not self.put:
-            yield from self.segs
-            return
-        puts, k, at = sorted(self.put), 0, 0
+            return self.segs
+        out, puts, k, at = [], sorted(self.put), 0, 0
+        append, seg_ctor = out.append, Segment
         has_wide, row_single = HAS_WIDE, self.single
         for seg in self.segs:
             text, style = seg.text, seg.style
@@ -118,7 +142,7 @@ class _Row:
                 here.append(puts[k])
                 k += 1
             if not here:
-                yield seg
+                append(seg)
                 at += width
                 continue
             if items is None:
@@ -126,13 +150,13 @@ class _Row:
                 for c in here:
                     off = c - at
                     if off > prev:
-                        yield Segment(text[prev:off], style)
+                        append(seg_ctor(text[prev:off], style))
                     put_ch, put_style = self.put[c]
                     if put_ch:
-                        yield Segment(put_ch, put_style)
+                        append(seg_ctor(put_ch, put_style))
                     prev = off + 1
                 if prev < width:
-                    yield Segment(text[prev:], style)
+                    append(seg_ctor(text[prev:], style))
                 at += width
                 continue
             cells = [piece for g, cw in items for piece in ((g, '') if cw == 2 else (g,))]
@@ -142,13 +166,132 @@ class _Row:
             for i, ch in enumerate(cells):
                 if ch is None:
                     if run:
-                        yield Segment(''.join(run), style)
+                        append(seg_ctor(''.join(run), style))
                         run = []
                     put_ch, put_style = self.put[at + i]
                     if put_ch:
-                        yield Segment(put_ch, put_style)
+                        append(seg_ctor(put_ch, put_style))
                 else:
                     run.append(ch)
             if run:
-                yield Segment(''.join(run), style)
+                append(seg_ctor(''.join(run), style))
             at += width
+        return out
+
+
+def _line_segs(plain: str, lo: int, hi: int, spans: list, inner_w: int):
+    """Slice `plain[lo:hi]` with resolved `(start, end, Style)` spans into Rich-exact Segments."""
+    line_len = hi - lo
+    ellip = line_len > inner_w
+    keep = (inner_w - 1) if ellip else line_len
+    end_c = lo + keep
+    active = [sp for sp in spans if sp[0] < hi and sp[1] > lo]
+    if not active:
+        vis = (plain[lo:end_c] + '\u2026') if ellip else plain[lo:hi]
+        segs = [Segment(vis, None)] if vis else []
+        if len(vis) < inner_w:
+            segs.append(Segment(' ' * (inner_w - len(vis)), None))
+        return segs, vis + (' ' * (inner_w - len(vis)))
+    # Collect sorted cut boundaries on [lo, end_c] (exact Rich span-stack semantics).
+    pts = {lo, end_c}
+    for s0, s1, _st in active:
+        if lo < s0 < end_c:
+            pts.add(s0)
+        if lo < s1 < end_c:
+            pts.add(s1)
+    cuts = sorted(pts)
+    segs, seg_ctor = [], Segment
+    for a, b in zip(cuts, cuts[1:]):
+        if a >= b:
+            continue
+        sty = None
+        for s0, s1, st in active:
+            if s0 <= a and s1 >= b:
+                sty = st if sty is None else (sty + st)
+        segs.append(seg_ctor(plain[a:b], sty))
+    if ellip:
+        e_sty = None
+        for s0, s1, st in active:
+            if s0 <= end_c < s1:
+                e_sty = st if e_sty is None else (e_sty + st)
+        segs.append(seg_ctor('\u2026', e_sty))
+        vis = plain[lo:end_c] + '\u2026'
+    else:
+        vis = plain[lo:hi]
+        if line_len < inner_w:
+            segs.append(seg_ctor(' ' * (inner_w - line_len), None))
+            vis = vis + (' ' * (inner_w - line_len))
+    return segs, vis
+
+
+def hud_panel_rows(console, options, hud_r, width: int, height: int):
+    """Fast cell-exact `_Row` builder for a `Group` of `stage.hud` `Panel`s, or `None` to fall back."""
+    if not isinstance(hud_r, Group) or width < 8 or height < 1 or not hud_r.renderables:
+        return None
+    has_wide = HAS_WIDE
+    panels = hud_r.renderables
+    for p in panels:
+        if not (isinstance(p, Panel) and p.box is box.ROUNDED and p.padding == (0, 1) and p.expand
+                and p.title_align == 'left' and p.subtitle is None and p.height is None and p.width is None
+                and isinstance(p.renderable, Text) and isinstance(p.title, Text)
+                and p.renderable.no_wrap and p.renderable.overflow == 'ellipsis'
+                and not p.renderable.style and not p.title._spans):
+            return None
+        tp, bp = p.title.plain, p.renderable.plain
+        if ('\n' in tp or '\t' in bp or '\r' in bp
+                or has_wide(tp) is not None or has_wide(bp) is not None):
+            return None
+    bx = box.ROUNDED.substitute(options)
+    inner_w = width - 4
+    sc = {}
+
+    def resolve(st):
+        if st is None or st == '':
+            return None
+        if isinstance(st, Style):
+            return st
+        got = sc.get(st)
+        if got is None:
+            got = sc[st] = console.get_style(st)
+        return got
+
+    rows, sp1 = [], Segment(' ', None)
+    zero_w = _zero_bg(width)
+    for p in panels:
+        if len(rows) >= height:
+            break
+        b_sty = resolve(p.border_style)
+        t_sty = resolve(p.title.style)
+        title_txt = (' ' + p.title.plain + ' ')[:width - 4]
+        rem = width - 4 - len(title_txt)
+        top_segs = ([Segment(bx.top_left + bx.top, b_sty), Segment(title_txt, t_sty)]
+                    + ([Segment(bx.top * rem, b_sty)] if rem else [])
+                    + [Segment(bx.top + bx.top_right, b_sty)])
+        top_txt = bx.top_left + bx.top + title_txt + (bx.top * rem) + bx.top + bx.top_right
+        rows.append(_Row.from_plain(top_segs, top_txt, _bg_of(top_segs, width)))
+        body = p.renderable
+        plain = body.plain
+        spans = [(s.start, s.end, resolve(s.style)) for s in body._spans if s.start < s.end]
+        spans = [(a, b, st) for a, b, st in spans if st is not None]
+        l_seg, r_seg = Segment(bx.mid_left, b_sty), Segment(bx.mid_right, b_sty)
+        l_pre, r_suf = bx.mid_left + ' ', ' ' + bx.mid_right
+        pos, total_n = 0, len(plain)
+        while len(rows) < height:
+            nl = plain.find('\n', pos)
+            hi = total_n if nl < 0 else nl
+            c_segs, c_vis = _line_segs(plain, pos, hi, spans, inner_w)
+            r_segs = [l_seg, sp1, *c_segs, sp1, r_seg]
+            rows.append(_Row.from_plain(r_segs, l_pre + c_vis + r_suf, _bg_of(r_segs, width)))
+            if nl < 0:
+                break
+            pos = nl + 1
+        if len(rows) < height:
+            bot_txt = bx.bottom_left + (bx.bottom * (width - 2)) + bx.bottom_right
+            bot_segs = [Segment(bot_txt, b_sty)]
+            rows.append(_Row.from_plain(bot_segs, bot_txt, _bg_of(bot_segs, width)))
+    if len(rows) < height:
+        blank_txt = ' ' * width
+        blank_seg = [Segment(blank_txt)]
+        while len(rows) < height:
+            rows.append(_Row.from_plain(blank_seg, blank_txt, zero_w))
+    return rows

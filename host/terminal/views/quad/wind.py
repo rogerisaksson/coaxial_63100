@@ -8,6 +8,7 @@ strong, SPAN_M_S to its whole reach. Beside it the air's kind (`weather.AIR`) an
 stays, the wind and what of it is on the frame `h` m up, the gust in it, the kind's own wind
 and its eddies.
 """
+import collections
 import math
 
 from coaxial.draw import braille
@@ -26,6 +27,9 @@ GUST_M_S = 0.3
 #: The inks: the rim, and the needle's and its kind's word's by the air's kind. SGR over a
 #: string, as the side column takes it.
 RESET, RIM_INK = '\x1b[0m', '\x1b[38;5;244m'
+#: Subtle phosphor wake dots behind the wind needle showing recent gust direction shifts.
+WAKE_INK, WAKE_MAX = '\x1b[38;2;46;104;114m', 4
+_WAKE = collections.deque(maxlen=WAKE_MAX)
 INKS = {'calm': '\x1b[38;5;250m', 'constant': '\x1b[38;5;51m', 'gusty': '\x1b[38;5;214m',
         'changing': '\x1b[38;5;227m', 'turbulent': '\x1b[38;5;207m'}
 
@@ -69,13 +73,31 @@ def seen(wind, yaw):
     return math.atan2(right, -near), math.hypot(wind[0], wind[2])
 
 
+def _wake_grid(history, rows=ROWS):
+    """Braille dot grid of recent gust bearings trailing behind the live wind needle."""
+    wide, size = 2 * rows, 4 * rows
+    grid = [[0] * wide for _ in range(rows)]
+    middle = 0.5 * (size - 1)
+    for to, share in history:
+        reach = REACH * middle * max(STUB, min(1.0, share))
+        for frac in (0.65, 0.88):
+            x = int(round(middle + reach * frac * math.sin(to)))
+            y = int(round(middle - reach * frac * math.cos(to)))
+            if 0 <= x < size and 0 <= y < size:
+                grid[y // 4][x // 2] |= braille.BIT[x % 2][y % 4]
+    return grid
+
+
 def pointer(air, h, yaw):
     """The dial's rows with their words: the air's kind and how long it stays - or `kept` -,
     the wind, what of it is on the frame `h` m up, the gust in it, the kind's own wind and
     its eddies."""
     to, speed = seen(air['wind'], yaw)
     here = weather.wind_at(air['wind'], h, air['steady'])
-    rim, needle = dial(to, speed / SPAN_M_S)
+    share = speed / SPAN_M_S
+    rim, needle = dial(to, share)
+    wake = _wake_grid(list(_WAKE))
+    _WAKE.append((to, share))
     ink = INKS[air['kind']]
     mean, _veer, gust, rough = air['come']
     words = (ink + air['kind'].upper() + RESET,
@@ -85,13 +107,13 @@ def pointer(air, h, yaw):
              else 'gusts %.1f' % gust if gust >= GUST_M_S else 'no gusts',
              'mean %.1f, eddies %.1f' % (mean, rough))
     lines = []
-    for under, over, word in zip(rim, needle, words):
+    for under, ghost, over, word in zip(rim, wake, needle, words):
         cells, was = [], None
-        for a, b in zip(under, over):
-            want = ink if b else RIM_INK
+        for a, g, b in zip(under, ghost, over):
+            want = ink if b else (WAKE_INK if g and not a else RIM_INK)
             if want != was:
                 cells.append(want)
                 was = want
-            cells.append(braille.ALL[a | b])
+            cells.append(braille.ALL[a | g | b])
         lines.append(''.join(cells) + RESET + '  ' + word)
     return lines

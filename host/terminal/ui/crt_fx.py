@@ -7,6 +7,7 @@ frame memory stays flat over long runs.
 """
 import functools
 import math
+import re
 import time
 
 from rich.color import Color, ColorType
@@ -18,8 +19,14 @@ from terminal.ui.marquee import HAS_WIDE
 
 #: Degauss coil sweep duration (s), exponential damping, and vertical half-band share.
 DEGAUSS_S, DEGAUSS_DECAY, DEGAUSS_BAND = 0.42, 2.4, 0.24
-#: Channel-switch vertical-sync settle duration (s) and telemetry stress TTL (s).
-SYNC_ROLL_S, STRESS_TTL_S = 0.16, 0.45
+#: Channel-switch vertical-sync settle duration (s), burn-in ghost decay (s), and stress TTL (s).
+SYNC_ROLL_S, BURN_IN_S, STRESS_TTL_S = 0.16, 0.34, 0.45
+#: Max structural contour cells retained for page-switch phosphor burn-in ghosting.
+MAX_BURN, BURN_GAIN = 96, 0.22
+#: Live bus TX/RX micro-meter Braille column levels (left=TX, right=RX).
+_BUS_L = (0x40, 0x44, 0x46, 0x47)
+_BUS_R = (0x80, 0xA0, 0xB0, 0xB8)
+_BURN_BASE_RGB = (110, 195, 198)
 #: Phosphor halation cap per frame, hot-cell luma threshold, and dim neighbor bleed ratio.
 MAX_HALO, HALO_LUMA, HALO_GAIN = 44, 212, 0.22
 #: Alarm red detection bounds for vivid warning halation.
@@ -40,6 +47,9 @@ LOCK_BASE_RGB, LOCK_WARN_RGB, LOCK_ALARM_RGB = (255, 175, 0), (255, 206, 72), (2
 _FX = {
     'degauss_t': -10.0,
     'sync_t': -10.0,
+    'burn_t': -10.0,
+    'burn_snap': None,
+    'burn_ghost': None,
     'stress': 0.0,
     'stress_alarm': False,
     'stress_t': -10.0,
@@ -52,8 +62,12 @@ def trigger_degauss(now=None):
 
 
 def trigger_sync(now=None):
-    """Launch a brief vertical-sync channel-switch settle across the CRT."""
-    _FX['sync_t'] = time.monotonic() if now is None else float(now)
+    """Launch a brief vertical-sync settle and freeze last frame contours as phosphor burn-in."""
+    t = time.monotonic() if now is None else float(now)
+    _FX['sync_t'] = t
+    if _FX['burn_snap'] is not None:
+        _FX['burn_ghost'] = _FX['burn_snap']
+        _FX['burn_t'] = t
 
 
 def set_stress(level: float, alarm: bool = False, now=None):
@@ -66,12 +80,87 @@ def set_stress(level: float, alarm: bool = False, now=None):
 
 
 def reset_fx():
-    """Clear active de-gauss, sync-roll, and telemetry stress transients."""
+    """Clear active de-gauss, sync-roll, burn-in ghost, and telemetry stress transients."""
     _FX['degauss_t'] = -10.0
     _FX['sync_t'] = -10.0
+    _FX['burn_t'] = -10.0
+    _FX['burn_snap'] = None
+    _FX['burn_ghost'] = None
     _FX['stress'] = 0.0
     _FX['stress_alarm'] = False
     _FX['stress_t'] = -10.0
+
+
+def bus_meter(now=None) -> str:
+    """Two-cell live Braille TX/RX bus activity indicator for the top masthead."""
+    t = time.monotonic() if now is None else float(now)
+    st, al = stress_level(t)
+    boost = 1.6 if al else (1.0 + 0.9 * st + 0.8 * sync_roll_level(t))
+    p = t * 9.0
+    vals = (
+        int(min(3, max(0, (0.45 + 0.55 * abs(math.sin(p * 1.13))) * 2.1 * boost))),
+        int(min(3, max(0, (0.40 + 0.60 * abs(math.sin(p * 1.71 + 0.9))) * 2.1 * boost))),
+        int(min(3, max(0, (0.35 + 0.65 * abs(math.cos(p * 1.37 + 2.1))) * 2.1 * boost))),
+        int(min(3, max(0, (0.45 + 0.55 * abs(math.sin(p * 2.09 + 1.4))) * 2.1 * boost))),
+    )
+    return chr(0x2800 | _BUS_L[vals[0]] | _BUS_R[vals[1]]) + chr(0x2800 | _BUS_L[vals[2]] | _BUS_R[vals[3]])
+
+
+@functools.lru_cache(maxsize=64)
+def _burn_style(bucket: int, prof: str):
+    gain = BURN_GAIN * (bucket / 8.0)
+    tr, tg, tb = _profile_tint(_BURN_BASE_RGB, prof)
+    return Style(color=Color.from_rgb(max(8, int(tr * gain)), max(8, int(tg * gain)), max(8, int(tb * gain))))
+
+
+def snapshot_contours(rows):
+    """Capture a tiny bounded contour sample (`<= MAX_BURN` cells) for page-switch phosphor burn-in."""
+    height = len(rows)
+    if height < 6:
+        return
+    width = len(rows[0].text)
+    if width < 20:
+        return
+    pts = []
+    for r in range(1, height - 1, 2):
+        txt = rows[r].text
+        n = min(width, len(txt))
+        for c in range(2, n - 2, 3):
+            ch = txt[c]
+            if ch != ' ' and ch != '\u2800' and ch != '\0':
+                oc = ord(ch)
+                if (0x2500 <= oc <= 0x257F) or (0x2801 <= oc <= 0x28FF) or (0x21 <= oc <= 0x7E):
+                    pts.append((r, c, ch))
+                    if len(pts) >= MAX_BURN:
+                        _FX['burn_snap'] = (height, width, tuple(pts))
+                        return
+    _FX['burn_snap'] = (height, width, tuple(pts))
+
+
+def apply_burn_in(rows, t: float, clear_fn, free: bytearray, stride: int, prof: str) -> int:
+    """Fade frozen previous-page contours into clear blank cells over `BURN_IN_S`."""
+    ghost = _FX['burn_ghost']
+    if ghost is None:
+        return 0
+    age = t - _FX['burn_t']
+    if age < 0.0 or age >= BURN_IN_S:
+        _FX['burn_ghost'] = None
+        return 0
+    gh, gw, pts = ghost
+    height = len(rows)
+    if height != gh or not height or len(rows[0].text) != gw:
+        _FX['burn_ghost'] = None
+        return 0
+    fade = (1.0 - age / BURN_IN_S) ** 1.6
+    bucket = max(1, min(8, int(round(fade * 8.0))))
+    sty = _burn_style(bucket, prof)
+    placed = 0
+    for r, c, ch in pts:
+        if clear_fn(r, c):
+            rows[r].put[c] = (ch, sty)
+            free[(r + 1) * stride + c + 1] = 0
+            placed += 1
+    return placed
 
 
 def degauss_level(now=None) -> tuple:
@@ -185,37 +274,50 @@ def heartbeat(t: float, active: bool, alarm: bool, pal: dict) -> tuple:
     return ('\u25c7', pal['ticker'] if lit else pal['graticule'])
 
 
-def _hot_rgb(style):
+HAS_LIT_BR = re.compile(r'[\u2801-\u28ff]').search
+
+
+def _classify_hot(style):
+    """`(trail_qrgb, halo_qrgb)` for fused persistence + halation scanning."""
     if style is None:
-        return False
+        return False, False
     bg = style.bgcolor
-    if bg is not None and bg.type in (ColorType.TRUECOLOR, ColorType.EIGHT_BIT, ColorType.STANDARD):
-        btc = bg.get_truecolor()
-        if btc.red >= ALARM_R_MIN and btc.green <= ALARM_GB_MAX and btc.blue <= ALARM_GB_MAX:
-            return (btc.red & 0xF0, btc.green & 0xF0, btc.blue & 0xF0)
-        return False
+    if bg is not None:
+        if bg.type in (ColorType.TRUECOLOR, ColorType.EIGHT_BIT, ColorType.STANDARD):
+            btc = bg.get_truecolor()
+            if btc.red >= ALARM_R_MIN and btc.green <= ALARM_GB_MAX and btc.blue <= ALARM_GB_MAX:
+                return False, (btc.red & 0xF0, btc.green & 0xF0, btc.blue & 0xF0)
+        return False, False
     fg = style.color
     if fg is None or fg.type != ColorType.TRUECOLOR or fg.triplet is None:
-        return False
+        return False, False
     tr = fg.triplet
-    luma = (tr.red * 3 + tr.green * 6 + tr.blue) // 10
-    if luma >= HALO_LUMA or (tr.red >= ALARM_R_MIN and tr.green <= ALARM_GB_MAX and tr.blue <= ALARM_GB_MAX):
-        return (tr.red & 0xF0, tr.green & 0xF0, tr.blue & 0xF0)
-    return False
+    luma10 = tr.red * 3 + tr.green * 6 + tr.blue
+    t_rgb = (tr.red & 0xF0, tr.green & 0xF0, tr.blue & 0xF0) if luma10 >= 1550 else False
+    h_rgb = ((tr.red & 0xF0, tr.green & 0xF0, tr.blue & 0xF0)
+             if (luma10 >= HALO_LUMA * 10 or (tr.red >= ALARM_R_MIN and tr.green <= ALARM_GB_MAX
+                                              and tr.blue <= ALARM_GB_MAX))
+             else False)
+    return t_rgb, h_rgb
 
 
-def apply_halation(rows, free: bytearray, stride: int, prof: str) -> int:
-    """Bleed whisper-dim 1-dot phosphor halation into blank neighbor cells beside hot/alarm elements."""
+def scan_trail_and_halo(rows, free: bytearray, stride: int, prof: str, nxt, max_trail: int) -> int:
+    """Single-pass scan recording hot Braille cells into `nxt` and bleeding 1-cell phosphor halation."""
     height = len(rows)
-    if height < 4:
+    if not height:
         return 0
     width = len(rows[0].text)
-    if width < 8:
+    want_trail = nxt is not None and len(nxt) < max_trail
+    want_halo = height >= 4 and width >= 8
+    if not want_trail and not want_halo:
         return 0
-    hot_c, placed, has_wide = {}, 0, HAS_WIDE
-    # Skip top title band and bottom key strip so solid bar chips stay crisp.
-    for r in range(1, height - 1):
-        row = rows[r]
+    cls_c, placed = {}, 0
+    has_wide, has_br, len_, id_, ord_ = HAS_WIDE, HAS_LIT_BR, len, id, ord
+    hug_l, hug_r = chr(0x2800 + HUG_LEFT_DOT), chr(0x2800 + HUG_RIGHT_DOT)
+    for r, row in enumerate(rows):
+        if not want_trail and not want_halo:
+            break
+        row_halo = want_halo and 1 <= r < height - 1
         base = (r + 1) * stride + 1
         row_s = getattr(row, 'single', False)
         at = 0
@@ -223,38 +325,66 @@ def apply_halation(rows, free: bytearray, stride: int, prof: str) -> int:
             text = seg.text
             if not text:
                 continue
-            n = len(text)
+            n = len_(text)
             style = seg.style
-            sid = id(style)
-            qrgb = hot_c.get(sid)
-            if qrgb is None:
-                qrgb = _hot_rgb(style)
-                hot_c[sid] = qrgb
-            if not qrgb or text.isspace():
+            if style is None:
                 at += n if (row_s or text.isascii() or has_wide(text) is None) else hud_locale.display_width(text)
                 continue
-            w = n if (row_s or text.isascii() or has_wide(text) is None) else hud_locale.display_width(text)
-            stripped = text.strip(' \u2800')
-            if not stripped:
-                at += w
+            sid = id_(style)
+            pair = cls_c.get(sid)
+            if pair is None:
+                pair = cls_c[sid] = _classify_hot(style)
+            t_rgb, h_rgb = pair
+            if (not t_rgb or not want_trail) and (not h_rgb or not row_halo):
+                at += n if (row_s or text.isascii() or has_wide(text) is None) else hud_locale.display_width(text)
                 continue
-            lead = (n - len(text.lstrip(' \u2800'))) if (row_s or text.isascii()) else 0
-            tail = (n - len(text.rstrip(' \u2800'))) if (row_s or text.isascii()) else 0
-            c_lo, c_hi = at + lead - 1, at + w - tail
-            if c_lo >= 1 and free[base + c_lo] and free[base + c_lo - 1] and row.blank(c_lo):
-                row.put[c_lo] = (chr(0x2800 + HUG_LEFT_DOT), _halo_style(qrgb, prof))
-                free[base + c_lo] = 0
-                placed += 1
-                if placed >= MAX_HALO:
-                    return placed
-            if c_hi < width - 1 and free[base + c_hi] and free[base + c_hi + 1] and row.blank(c_hi):
-                row.put[c_hi] = (chr(0x2800 + HUG_RIGHT_DOT), _halo_style(qrgb, prof))
-                free[base + c_hi] = 0
-                placed += 1
-                if placed >= MAX_HALO:
-                    return placed
+            if row_s or text.isascii() or has_wide(text) is None:
+                w, single = n, True
+            else:
+                single = hud_locale.is_single_cell(text)
+                w = n if single else hud_locale.display_width(text)
+            if t_rgb and want_trail and not text.isascii() and has_br(text) is not None:
+                col = at
+                if single:
+                    for ch in text:
+                        oc = ord_(ch)
+                        if 0x2801 <= oc <= 0x28FF and col < width:
+                            nxt[(r, col)] = (oc - 0x2800, t_rgb, 0)
+                            if len_(nxt) >= max_trail:
+                                want_trail = False
+                                break
+                        col += 1
+                else:
+                    for g, cw in hud_locale.clusters(text):
+                        if cw == 1 and len_(g) == 1 and 0x2801 <= ord_(g) <= 0x28FF and col < width:
+                            nxt[(r, col)] = (ord_(g) - 0x2800, t_rgb, 0)
+                            if len_(nxt) >= max_trail:
+                                want_trail = False
+                                break
+                        col += cw
+            if h_rgb and row_halo and not text.isspace() and text.strip(' \u2800'):
+                lead = (n - len_(text.lstrip(' \u2800'))) if (row_s or text.isascii()) else 0
+                tail = (n - len_(text.rstrip(' \u2800'))) if (row_s or text.isascii()) else 0
+                c_lo, c_hi = at + lead - 1, at + w - tail
+                if c_lo >= 1 and free[base + c_lo] and free[base + c_lo - 1] and row.blank(c_lo):
+                    row.put[c_lo] = (hug_l, _halo_style(h_rgb, prof))
+                    free[base + c_lo] = 0
+                    placed += 1
+                    if placed >= MAX_HALO:
+                        want_halo = row_halo = False
+                if row_halo and c_hi < width - 1 and free[base + c_hi] and free[base + c_hi + 1] and row.blank(c_hi):
+                    row.put[c_hi] = (hug_r, _halo_style(h_rgb, prof))
+                    free[base + c_hi] = 0
+                    placed += 1
+                    if placed >= MAX_HALO:
+                        want_halo = row_halo = False
             at += w
     return placed
+
+
+def apply_halation(rows, free: bytearray, stride: int, prof: str) -> int:
+    """Bleed whisper-dim 1-dot phosphor halation into blank neighbor cells beside hot/alarm elements."""
+    return scan_trail_and_halo(rows, free, stride, prof, None, 0)
 
 
 def apply_jolt_bands(rows, amp: float, is_alarm: bool, rng, clear_fn,

@@ -2,7 +2,6 @@
 import functools
 import math
 import os
-import re
 import time
 
 from rich.color import Color, ColorType
@@ -243,7 +242,7 @@ def _tint_rgb(rgb: tuple, prof: str) -> tuple:
             min(255, int(luma * 0.14)))
 
 
-def _bloom_vignette(rgb: tuple, band: int, prof: str) -> tuple:
+def _bloom_vignette(rgb: tuple, band: int, prof: str, odd: bool = False) -> tuple:
     r, g, b = _tint_rgb(rgb, prof)
     luma = 0.299 * r + 0.587 * g + 0.114 * b
     if luma >= 210.0:
@@ -253,19 +252,22 @@ def _bloom_vignette(rgb: tuple, band: int, prof: str) -> tuple:
     if band > 0:
         scale = 0.92 if band == 1 else 0.84
         r, g, b = int(r * scale), int(g * scale), int(b * scale)
+    if odd:
+        isc = 0.97 if prof == 'spinner' else 0.95
+        r, g, b = int(r * isc), int(g * isc), int(b * isc)
     return max(0, min(255, r)), max(0, min(255, g)), max(0, min(255, b))
 
 
 @functools.lru_cache(maxsize=4096)
-def _plain_rgb_style(rq: int, gq: int, bq: int, band: int, prof: str):
+def _plain_rgb_style(rq: int, gq: int, bq: int, band: int, prof: str, odd: bool = False):
     """Fast cached plain foreground-only Style for quantized 5-bit RGB colors."""
-    nr, ng, nb = _bloom_vignette((rq, gq, bq), band, prof)
+    nr, ng, nb = _bloom_vignette((rq, gq, bq), band, prof, odd)
     return Style(color=Color.from_rgb(nr, ng, nb))
 
 
-@functools.lru_cache(maxsize=2048)
-def grade_style(style, band: int, prof: str):
-    """Apply CRT phosphor profile, vignette `band` (`0..2`), and hot-luma bloom to `style`."""
+@functools.lru_cache(maxsize=4096)
+def grade_style(style, band: int, prof: str, odd: bool = False):
+    """Apply CRT phosphor profile, vignette `band` (`0..2`), interlace parity `odd`, and bloom."""
     if style is None:
         return None
     fg, bg = style.color, style.bgcolor
@@ -275,25 +277,26 @@ def grade_style(style, band: int, prof: str):
                      or style.blink or style.reverse or style.strike)):
         trip = fg.triplet
         r, g, b = trip.red, trip.green, trip.blue
-        if prof == 'spinner' and band == 0 and r < 215 and g < 215 and b < 215:
+        if prof == 'spinner' and band == 0 and not odd and r < 215 and g < 215 and b < 215:
             return style
-        return _plain_rgb_style(r & 0xF8, g & 0xF8, b & 0xF8, band, prof)
+        return _plain_rgb_style(r & 0xF8, g & 0xF8, b & 0xF8, band, prof, odd)
     if prof == 'spinner':
         if bg is not None or fg is None or fg.type != ColorType.TRUECOLOR or fg.triplet is None:
             return style
         trip = fg.triplet
-        nr, ng, nb = _bloom_vignette((trip.red, trip.green, trip.blue), band, 'spinner')
+        nr, ng, nb = _bloom_vignette((trip.red, trip.green, trip.blue), band, 'spinner', odd)
         if (nr, ng, nb) == (trip.red, trip.green, trip.blue):
             return style
         return style + Style(color=Color.from_rgb(nr, ng, nb))
     new_fg = fg
+    eff_odd = odd and bg is None
     if fg is None or fg.type == ColorType.DEFAULT:
-        nr, ng, nb = _bloom_vignette((185, 195, 195), 0 if bg is not None else band, prof)
+        nr, ng, nb = _bloom_vignette((185, 195, 195), 0 if bg is not None else band, prof, eff_odd)
         new_fg = Color.from_rgb(nr, ng, nb)
     elif fg.type in (ColorType.TRUECOLOR, ColorType.EIGHT_BIT, ColorType.STANDARD):
         tc = fg.get_truecolor()
         nr, ng, nb = _bloom_vignette((tc.red & 0xF8, tc.green & 0xF8, tc.blue & 0xF8),
-                                     0 if bg is not None else band, prof)
+                                     0 if bg is not None else band, prof, eff_odd)
         new_fg = Color.from_rgb(nr, ng, nb)
     new_bg = bg
     if bg is not None and bg.type in (ColorType.TRUECOLOR, ColorType.EIGHT_BIT, ColorType.STANDARD):
@@ -316,12 +319,9 @@ def _decay_style(rgb: tuple, age: int, prof: str, level: int = 8):
 FREE3 = b'\x01\x01\x01'
 
 
-_HAS_LIT_BR = re.compile(r'[\u2801-\u28ff]').search
-
-
 def _record_row(nxt: dict, r: int, segs, width: int, hot_c: dict, row_single: bool = False):
     """Scan one row's segments and record intense specular/hot Braille cells into `nxt`."""
-    at, has_wide, has_br = 0, HAS_WIDE, _HAS_LIT_BR
+    at, has_wide, has_br = 0, HAS_WIDE, crt_fx.HAS_LIT_BR
     for seg in segs:
         text = seg.text
         if not text:
@@ -378,14 +378,14 @@ class PhosphorTrail:
         """Drop stored persistence cells."""
         self._cells.clear()
 
-    def apply(self, rows, t: float, free: bytearray, stride: int, prof: str):
-        """Paint nonlinear viewport-detached Braille persistence into blank cells and record hot cells."""
+    def paint(self, rows, t: float, free: bytearray, stride: int, prof: str):
+        """Paint detached persistence into blank cells and return a fresh `nxt` dict (or `None` if held)."""
         height, width = len(rows), len(rows[0].text)
         dt = t - self._last_t
         if t < _STATE['trail_until']:
             self._cells.clear()
             self._last_t = t
-            return
+            return None
         if (height, width) != self._size or dt < 0.0 or dt > 0.22:
             self._cells.clear()
             self._size = (height, width)
@@ -411,6 +411,14 @@ class PhosphorTrail:
                         free[(r + 1) * stride + c + 1] = 0
                         if len(nxt) < MAX_TRAIL:
                             nxt[(r, c)] = (bits, rgb, age + 1)
+        return nxt
+
+    def apply(self, rows, t: float, free: bytearray, stride: int, prof: str):
+        """Paint nonlinear viewport-detached Braille persistence into blank cells and record hot cells."""
+        nxt = self.paint(rows, t, free, stride, prof)
+        if nxt is None:
+            return
+        width = len(rows[0].text)
         hot_c = {}
         for r, row in enumerate(rows):
             if len(nxt) >= MAX_TRAIL:
@@ -419,31 +427,20 @@ class PhosphorTrail:
         self._cells = nxt
 
 
-def _cached_grade(scache: dict, style, band: int, prof: str):
-    key = (id(style), band)
-    gs = scache.get(key)
-    if gs is None:
-        gs = grade_style(style, band, prof)
-        scache[key] = gs
-    return gs
-
-
-@functools.lru_cache(maxsize=32)
-def _v_spans(height: int, width: int) -> tuple:
-    return tuple((row.find(0), row.rfind(0) + 1) for row in vignette_bands(height, width))
-
-
 def grade_lines(lines: list, height: int, width: int, prof: str, singles=None) -> list:
-    """Apply active phosphor profile, CRT corner vignette, and bright-core bloom to `lines`."""
-    bands, spans = vignette_bands(height, width), _v_spans(height, width)
-    is_spinner, default_style, has_wide, tc = prof == 'spinner', Style(), HAS_WIDE, ColorType.TRUECOLOR
-    scache, s_cls, out = {}, {}, []
+    """Apply active phosphor profile, CRT corner vignette, interlace shading, and bloom to `lines`."""
+    bands = vignette_bands(height, width)
+    is_spinner, default_style, has_wide = prof == 'spinner', Style(), HAS_WIDE
+    sc_even, sc_odd = ({}, {}, {}), ({}, {}, {})
+    seg_ctor, len_, id_, grade_s = Segment, len, id, grade_style
+    fallback_v = b'\x00' * width
+    out = []
+    out_append = out.append
     for r, segs in enumerate(lines):
-        if r < height:
-            vrow, (v0, v1) = bands[r], spans[r]
-        else:
-            vrow, v0, v1 = b'\x00' * width, 0, width
+        vrow = bands[r] if r < height else fallback_v
         row_s = bool(singles and singles[r])
+        row_odd = bool(r & 1)
+        row_sc = sc_odd if row_odd else sc_even
         new_segs, at = [], 0
         append = new_segs.append
         for seg in segs:
@@ -451,10 +448,8 @@ def grade_lines(lines: list, height: int, width: int, prof: str, singles=None) -
             if not text:
                 append(seg)
                 continue
-            n = len(text)
-            if row_s:
-                w, single = n, True
-            elif text.isascii() or has_wide(text) is None:
+            n = len_(text)
+            if row_s or text.isascii() or has_wide(text) is None:
                 w, single = n, True
             else:
                 single = hud_locale.is_single_cell(text)
@@ -466,44 +461,48 @@ def grade_lines(lines: list, height: int, width: int, prof: str, singles=None) -
                     at += w
                     continue
                 style = default_style
-            if is_spinner:
-                sid = id(style)
-                cls = s_cls.get(sid)
-                if cls is None:
-                    fg = style.color
-                    if style.bgcolor is not None or fg is None or fg.type != tc or fg.triplet is None:
-                        cls = 2
-                    else:
-                        tr = fg.triplet
-                        cls = 1 if (tr.red < 215 and tr.green < 215 and tr.blue < 215) else 0
-                    s_cls[sid] = cls
-                if cls == 2 or (cls == 1 and (at >= width or (v0 >= 0 and v0 <= at and at + w <= v1))):
-                    append(seg)
-                    at += w
-                    continue
             if not single or w <= 1 or at >= width:
                 b = vrow[at] if at < width else (vrow[width - 1] if width else 0)
-                gs = _cached_grade(scache, style, b, prof)
-                append(seg if gs is style else Segment(text, gs))
+                sc_b = row_sc[b]
+                sid = id_(style)
+                gs = sc_b.get(sid)
+                if gs is None:
+                    gs = sc_b[sid] = grade_s(style, b, prof, row_odd)
+                append(seg if gs is style else seg_ctor(text, gs))
                 at += w
                 continue
-            end = min(width, at + w)
+            end = at + w
+            if end > width:
+                end = width
             b0, b1 = vrow[at], vrow[end - 1]
             if b0 == b1:
-                gs = _cached_grade(scache, style, b0, prof)
-                append(seg if gs is style else Segment(text, gs))
+                sc_b = row_sc[b0]
+                sid = id_(style)
+                gs = sc_b.get(sid)
+                if gs is None:
+                    gs = sc_b[sid] = grade_s(style, b0, prof, row_odd)
+                append(seg if gs is style else seg_ctor(text, gs))
                 at += w
                 continue
+            sid = id_(style)
             seg_start, cur_b = 0, b0
             for pos in range(at + 1, end):
                 nb = vrow[pos]
                 if nb != cur_b:
+                    sc_b = row_sc[cur_b]
+                    gs = sc_b.get(sid)
+                    if gs is None:
+                        gs = sc_b[sid] = grade_s(style, cur_b, prof, row_odd)
                     cut = pos - at
-                    append(Segment(text[seg_start:cut], _cached_grade(scache, style, cur_b, prof)))
+                    append(seg_ctor(text[seg_start:cut], gs))
                     seg_start, cur_b = cut, nb
-            append(Segment(text[seg_start:], _cached_grade(scache, style, cur_b, prof)))
+            sc_b = row_sc[cur_b]
+            gs = sc_b.get(sid)
+            if gs is None:
+                gs = sc_b[sid] = grade_s(style, cur_b, prof, row_odd)
+            append(seg_ctor(text[seg_start:], gs))
             at += w
-        out.append(new_segs)
+        out_append(new_segs)
     return out
 
 

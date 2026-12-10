@@ -7,7 +7,7 @@ from rich.color import Color
 from rich.measure import Measurement
 from rich.segment import Segment
 from rich.style import Style
-from rich.text import Text
+from rich.text import Span, Text
 
 
 #: The marquee's pace: cells per second of travel, and the hold at each
@@ -153,6 +153,23 @@ def _runs_of(line):
             bg = new_bg
         style = _style_of(fg, bg)
     return runs
+
+
+def ansi_text(raw: str) -> Text:
+    """Fast ANSI SGR -> Rich `Text` decoder backed by `_SGR_DONE`, falling back to `Text.from_ansi`."""
+    if '\x1b' not in raw:
+        return Text(raw)
+    runs = _runs_of(raw)
+    if runs is None:
+        return Text.from_ansi(raw)
+    parts, spans, pos = [], [], 0
+    for txt, sty in runs:
+        end = pos + len(txt)
+        parts.append(txt)
+        if sty is not None:
+            spans.append(Span(pos, end, sty))
+        pos = end
+    return Text(''.join(parts), spans=spans)
 
 
 def _cropped(segments, at, width):

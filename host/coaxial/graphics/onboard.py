@@ -10,7 +10,7 @@ goes off, not into black; a grid's lines end where they would close to a band (A
 import functools
 import math
 
-from coaxial.graphics import inset, scenery, shapes
+from coaxial.graphics import inset, scenery
 from coaxial.graphics.engine import fine
 from coaxial.graphics.lit import FLOOR_INK, project
 from coaxial.graphics.raster import DOTS_X, DOTS_Y, NOISE
@@ -71,11 +71,22 @@ def sight(eye, aim):
     about up from z toward x; tilt, rad over the horizon; roll, rad, leant to the side a
     growing pan looks to - none where `aim` is two), and the point `lens` frames."""
     from coaxial.model.blocks import numpy as np
-    level = np.asarray(shapes.view(math.degrees(aim[0]) + 180.0,
-                                   -math.degrees(aim[1]))).reshape(3, 3)
-    c, s = (math.cos(aim[2]), math.sin(aim[2])) if len(aim) > 2 else (1.0, 0.0)
-    m = np.vstack([c * level[0] - s * level[1], s * level[0] + c * level[1], level[2]])
-    return tuple(m.ravel().tolist()), np.asarray(eye, float) - lens()['distance'] * level[2]
+    pan, tilt = float(aim[0]), float(aim[1])
+    cp_y, sp_y = math.cos(pan), math.sin(pan)
+    cp_t, sp_t = math.cos(tilt), math.sin(tilt)
+    # Closed-form equivalent of `turn_about('x', -tilt) @ turn_about('y', -(pan + pi))`.
+    r00, r01, r02 = -cp_y, 0.0, sp_y
+    r10, r11, r12 = -sp_t * sp_y, cp_t, -sp_t * cp_y
+    r20, r21, r22 = -cp_t * sp_y, -sp_t, -cp_t * cp_y
+    if len(aim) > 2 and aim[2]:
+        c, s = math.cos(float(aim[2])), math.sin(float(aim[2]))
+        m = (c * r00 - s * r10, c * r01 - s * r11, c * r02 - s * r12,
+             s * r00 + c * r10, s * r01 + c * r11, s * r02 + c * r12,
+             r20, r21, r22)
+    else:
+        m = (r00, r01, r02, r10, r11, r12, r20, r21, r22)
+    d = lens()['distance']
+    return m, np.array((float(eye[0]) - d * r20, float(eye[1]) - d * r21, float(eye[2]) - d * r22), float)
 
 
 @functools.lru_cache(maxsize=64)
@@ -203,38 +214,60 @@ def _apply_gimbal_blur(dots, ink, ground, sharp_cells, all_ends, inks, palette, 
     dex, dey, dez = eye_back[0] - ex, eye_back[1] - ey, eye_back[2] - ez
     da0, da1, da2 = aim_back[0] - a0, aim_back[1] - a1, aim_back[2] - a2
     phase = int((float(clock) if clock is not None else 0.0) * 30.0) * 13
-    acc_rgb = np.zeros_like(ink)
-    acc_w = np.zeros((HIGH, WIDE), float)
+    n_cells = HIGH * WIDE
+    acc_w = np.zeros(n_cells, float)
+    acc_r = np.zeros(n_cells, float)
+    acc_g = np.zeros(n_cells, float)
+    acc_b = np.zeros(n_cells, float)
     blur_dots = np.zeros_like(dots)
     bn = _bn64(np)
+    far_size, far_ink = scenery.FAR_SIZE, scenery.FAR_INK
+    inv_span = 1.0 / (1.0 - far_size)
+    inv_far_ink = 1.0 - far_ink
+    cam_dist = cam['distance']
+    pal_r, pal_g, pal_b = palette[:, 0], palette[:, 1], palette[:, 2]
     for k in range(1, BLUR_SLICES + 1):
         frac = k / float(BLUR_SLICES)
         mk, ck = sight((ex + frac * dex, ey + frac * dey, ez + frac * dez),
                        (a0 + frac * da0, a1 + frac * da1, a2 + frac * da2))
-        bys, bxs, bwh, bsh = scenery.drawn(all_ends, mk, cam, ck, reach)
+        bys, bxs, bw, bwh = scenery.strokes(all_ends, mk, cam, ck)
         if not len(bys):
             continue
+        size = bw * cam_dist
+        vis = (size >= far_size) & (bw * reach[bwh] >= 1.0)
+        if not vis.any():
+            continue
+        bys, bxs, bwh, size = bys[vis], bxs[vis], bwh[vis], size[vis]
         br, bc = bys // DOTS_Y, bxs // DOTS_X
         free_m = ~sharp_cells[br, bc]
         if not free_m.any():
             continue
-        bys, bxs, bwh, bsh, br, bc = bys[free_m], bxs[free_m], bwh[free_m], bsh[free_m], br[free_m], bc[free_m]
+        bys, bxs, bwh, size, br, bc = bys[free_m], bxs[free_m], bwh[free_m], size[free_m], br[free_m], bc[free_m]
+        t_sz = (size - far_size) * inv_span
+        bsh = far_ink + inv_far_ink * np.minimum(1.0, np.maximum(0.0, t_sz))
         decay = gain * math.exp(-BLUR_DECAY * frac) * 0.68
-        prob = np.clip(decay * (0.45 + 0.55 * bsh), 0.0, 0.92)
-        thresh = bn[bys & 63, (bxs + k * 19 + phase) & 63]
-        keep = prob > thresh
+        prob = np.minimum(0.92, decay * (0.45 + 0.55 * bsh))
+        keep = prob > bn[bys & 63, (bxs + k * 19 + phase) & 63]
         if not keep.any():
             continue
         ky, kx, kwh, ksh, kr, kc = bys[keep], bxs[keep], bwh[keep], bsh[keep], br[keep], bc[keep]
         blur_dots[ky, kx] = True
+        flat = kr * WIDE + kc
         w_slice = decay * ksh
-        np.add.at(acc_w, (kr, kc), w_slice)
-        np.add.at(acc_rgb, (kr, kc), palette[inks[kwh]] * w_slice[:, None])
-    has_b = (acc_w > 0.0) & (~sharp_cells)
+        ki = inks[kwh]
+        acc_w += np.bincount(flat, weights=w_slice, minlength=n_cells)
+        acc_r += np.bincount(flat, weights=pal_r[ki] * w_slice, minlength=n_cells)
+        acc_g += np.bincount(flat, weights=pal_g[ki] * w_slice, minlength=n_cells)
+        acc_b += np.bincount(flat, weights=pal_b[ki] * w_slice, minlength=n_cells)
+    acc_w2 = acc_w.reshape(HIGH, WIDE)
+    has_b = (acc_w2 > 0.0) & (~sharp_cells)
     if has_b.any():
         dots |= blur_dots
-        mean_rgb = acc_rgb[has_b] / acc_w[has_b, None]
-        blend = np.clip(1.0 - np.exp(-1.45 * acc_w[has_b]), 0.0, 0.82)
+        inv_w = 1.0 / acc_w2[has_b]
+        mean_rgb = np.column_stack((acc_r.reshape(HIGH, WIDE)[has_b] * inv_w,
+                                    acc_g.reshape(HIGH, WIDE)[has_b] * inv_w,
+                                    acc_b.reshape(HIGH, WIDE)[has_b] * inv_w))
+        blend = np.minimum(0.82, 1.0 - np.exp(-1.45 * acc_w2[has_b]))
         ink[has_b] = ground[has_b] + (mean_rgb - ground[has_b]) * blend[:, None]
 
 

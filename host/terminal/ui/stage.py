@@ -42,7 +42,7 @@ from coaxial.comm import broker
 from machine.process import placed
 from terminal.ui import bindings, crt_fx, phosphor
 from terminal.ui.chrome import Chrome, Crt, clock, hud_pack
-from terminal.ui.marquee import Marquee
+from terminal.ui.marquee import Marquee, ansi_text
 from terminal.ui.sto import chip as sto_chip
 from terminal.ui.taskbar import bar_of, column, footer, help_panel, rail
 from terminal.ui.rate import Corner, rate_of
@@ -334,7 +334,8 @@ class _Ticking(Text):
         self.append_text(self._now())
 
     def _now(self):
-        return Text.assemble((clock(self._at) + '  ', 'bar.dim'), self._tag or '', (' ', 'bar.dim'))
+        return Text.assemble((crt_fx.bus_meter(self._at) + '  ', 'bar.dim'),
+                             (clock(self._at) + '  ', 'bar.dim'), self._tag or '', (' ', 'bar.dim'))
 
     def __rich_console__(self, console, options):
         yield from self._now().__rich_console__(console, options)
@@ -418,7 +419,7 @@ def hud(title, rows):
             body.append(' ' * (width + 1 if width else 0))
             value = row
         if not isinstance(value, Text):
-            value = Text.from_ansi(str(value)) if isinstance(row, str) else Text(str(value))
+            value = ansi_text(row) if isinstance(row, str) else Text(str(value))
         value = value.copy()
         orig_style = value.style
         if lbl and _hud_flashed((title, lbl), value.plain.strip(), orig_style, t_now) and orig_style != 'alarm':

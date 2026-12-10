@@ -288,8 +288,65 @@ def test_console_chrome_feedback_osd_and_sparkline(report):
         stage._HUD_PREV.clear()
 
 
+def test_retro_gimmicks_burnin_interlace_post_and_fast_hud(report):
+    """Burn-in ghosting, CRT interlace shading, bus micro-meter, cold-boot POST, and fast HUD/rail parity."""
+    import io
+    import re
+    from rich.color import Color
+    from rich.console import Console, Group
+    from rich.segment import Segment
+    from rich.style import Style
+    from rich.text import Text
+    from terminal.ui import chrome_row, crt_fx, phosphor, stage, taskbar, tube
+
+    crt_fx.reset_fx()
+    try:
+        w, h = 44, 12
+        src = [chrome_row._Row([Segment(('╭' + '─' * 20 + '╮').ljust(w) if r == 3 else ' ' * w)]) for r in range(h)]
+        crt_fx.snapshot_contours(src)
+        crt_fx.trigger_sync(now=50.0)
+        dst = [chrome_row._Row([Segment(' ' * w)]) for _ in range(h)]
+        stride = w + 2
+        free = bytearray(b'\x01' * (stride * (h + 2)))
+        placed = crt_fx.apply_burn_in(dst, 50.06, lambda _r, _c: True, free, stride, 'nostromo')
+        expired = crt_fx.apply_burn_in(dst, 50.0 + crt_fx.BURN_IN_S + 0.05, lambda _r, _c: True, free, stride, 'nostromo')
+        base = Style(color=Color.from_rgb(160, 160, 160))
+        sp_e, sp_o = phosphor.grade_style(base, 0, 'spinner', False), phosphor.grade_style(base, 0, 'spinner', True)
+        no_e, no_o = phosphor.grade_style(base, 0, 'nostromo', False), phosphor.grade_style(base, 0, 'nostromo', True)
+        report.check('burn-in ghost fades contours cleanly and CRT interlace dims odd rows',
+                     placed > 0 and expired == 0 and all(len(r.text) == w for r in dst)
+                     and sp_e is base and sp_o.color.triplet.red < base.color.triplet.red
+                     and no_o.color.triplet.green < no_e.color.triplet.green,
+                     (placed, expired, sp_o.color.triplet, no_o.color.triplet))
+
+        bm = crt_fx.bus_meter(12.34)
+        p_rows = [re.sub(r'\x1b\[[0-9;]*m', '', ln) for ln in tube._post_frame(tube.post_lines())(0.98, 96, 24)]
+        con = Console(file=io.StringIO(), force_terminal=True, width=100, height=24,
+                      color_system='truecolor', legacy_windows=False, theme=stage.THEME)
+        opts = con.options.update(width=100, height=24)
+        r_ref = [''.join(s.text for s in ln)
+                 for ln in con.render_lines(taskbar.rail(), opts.update(width=taskbar.RAIL, height=16), pad=True)]
+        r_fast = [tx for _s, tx, _b in taskbar.rail().row_specs(con, 16)]
+        stage._HUD_PREV.clear()
+        grp = Group(stage.hud('FLIGHT', [('stage', Text('FULL TILT', style='alarm')), ('long', 'x' * 44)]),
+                    stage.hud('WIND  the way it blows, in the view', ['\x1b[38;5;51m\u283f\x1b[0m  gust']))
+        h_ref = [chrome_row._Row(ln) for ln in con.render_lines(grp, opts.update(width=40, height=12), pad=True)]
+        h_fast = chrome_row.hud_panel_rows(con, opts, grp, 40, 12)
+        report.check('bus meter, hardware POST frame, and fast _Rail/HUD panel rows match Rich cell-for-cell',
+                     len(bm) == 2 and all(0x2800 <= ord(c) <= 0x28FF for c in bm)
+                     and len(p_rows) == 24 and all(len(ln) == 96 for ln in p_rows)
+                     and any('MA/GN/ON' in ln for ln in p_rows) and any('BUS/63V' in ln for ln in p_rows)
+                     and r_fast == r_ref and h_fast is not None and len(h_fast) == len(h_ref)
+                     and all(a.text == b.text and bytes(a.bg) == bytes(b.bg) for a, b in zip(h_fast, h_ref)),
+                     (bm, len(p_rows), r_fast == r_ref, h_fast is not None))
+    finally:
+        crt_fx.reset_fx()
+        stage._HUD_PREV.clear()
+
+
 ROSTER = (test_carbon_and_hard_shells_drawn_through_their_screens, test_a_body_beside_the_figure_is_the_guards_surface,
-          test_ux_pages_and_cache_poison_guard, test_console_chrome_feedback_osd_and_sparkline)
+          test_ux_pages_and_cache_poison_guard, test_console_chrome_feedback_osd_and_sparkline,
+          test_retro_gimmicks_burnin_interlace_post_and_fast_hud)
 
 
 def main(argv=None):

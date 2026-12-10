@@ -75,6 +75,8 @@ def clock(now=None):
 BLANK, WIDE, _Row, _zero_bg = chrome_row.BLANK, chrome_row.WIDE, chrome_row._Row, chrome_row._zero_bg
 _NONBLANK = re.compile(r'[^ \u2800]+')
 _BG1 = re.compile(rb'\x01+')
+_FTR_CACHE: dict = {}
+_SNAP_TICK = [-1]
 
 
 class Chrome:
@@ -99,7 +101,7 @@ class Chrome:
             rows = [_Row(line) for line in raw_lines]
             if rows:
                 _dress(rows, self.title if self.tags else None, self.lock, t)
-            lines = [list(row.segments()) for row in rows]
+            lines = [row.segments() for row in rows]
         wide = cell_len(self.corner)
         if lines and 0 < wide < options.max_width:
             cut = list(Segment.divide(lines[0], [wide, options.max_width]))
@@ -226,12 +228,33 @@ def _compose_fast(console, options, fast, now=None):
     if t_w > vp_w - 4:
         return None
     hdr_rows = [_Row(l) for l in console.render_lines(hdr, options.update(width=width, height=1), pad=True)]
-    ftr_rows = [_Row(l) for l in console.render_lines(ftr, options.update(width=width, height=ftr_h), pad=True)]
-    hud_rows = [_Row(l) for l in console.render_lines(hud_r, options.update(width=hud_w, height=body_h), pad=True)]
+    ftr_key = getattr(ftr, '_fast_key', None)
+    if ftr_key is not None:
+        ck = (id(console), width, ftr_h, ftr_key)
+        cached = _FTR_CACHE.get(ck)
+        if cached is None:
+            if len(_FTR_CACHE) >= 32:
+                _FTR_CACHE.clear()
+            raw_f = console.render_lines(ftr, options.update(width=width, height=ftr_h), pad=True)
+            cached = tuple((r.segs, r.text, r.bg, r.single) for r in (_Row(l) for l in raw_f))
+            _FTR_CACHE[ck] = cached
+        ftr_rows = []
+        for s_f, t_f, b_f, sg_f in cached:
+            rf = _Row.__new__(_Row)
+            rf.segs, rf.text, rf.bg, rf.put, rf.single = list(s_f), t_f, b_f, {}, sg_f
+            ftr_rows.append(rf)
+    else:
+        ftr_rows = [_Row(l) for l in console.render_lines(ftr, options.update(width=width, height=ftr_h), pad=True)]
+    t_now = time.monotonic() if now is None else now
+    if getattr(hud_r, '_is_rail', False):
+        hud_rows = [_Row.from_plain(s, tx, bg) for s, tx, bg in hud_r.row_specs(console, body_h, t_now)]
+    else:
+        hud_rows = chrome_row.hud_panel_rows(console, options, hud_r, hud_w, body_h)
+        if hud_rows is None:
+            hud_rows = [_Row(l) for l in console.render_lines(hud_r, options.update(width=hud_w, height=body_h), pad=True)]
     in_w, in_h = vp_w - 4, body_h - 2
     vp_raw = art.rows(options.update(width=in_w, height=in_h))
     v_rows = [_Row(line) for line in vp_raw]
-    t_now = time.monotonic() if now is None else now
     if page is not None and v_rows:
         _dress(v_rows, page, True, t_now)
     wide = cell_len(corner) if corner else 0
@@ -242,7 +265,7 @@ def _compose_fast(console, options, fast, now=None):
             for ci, ch in enumerate(corner):
                 r0.put[ci] = (ch, r_sty)
         else:
-            cut = list(Segment.divide(list(r0.segments()), [wide, in_w]))
+            cut = list(Segment.divide(r0.segments(), [wide, in_w]))
             v_rows[0] = _Row([Segment(corner, r_sty)] + (cut[1] if len(cut) > 1 else []))
     b_sty = crt_fx.frame_style(console.get_style('frame'), t_now, phosphor.profile())
     n_sty = console.get_style('name')
@@ -289,9 +312,9 @@ class Crt:
         if rows and rows[0].text:
             _crt(rows, time.monotonic(), prof)
             singles = [r.single and not any(len(ch) > 1 or ch == '' for ch, _ in r.put.values()) for r in rows]
-            return phosphor.grade_lines([list(row.segments()) for row in rows],
+            return phosphor.grade_lines([row.segments() for row in rows],
                                         len(rows), len(rows[0].text), prof, singles=singles)
-        return [list(row.segments()) for row in rows]
+        return [row.segments() for row in rows]
 
     def __rich_console__(self, console, options):
         newline = Segment.line()
@@ -328,9 +351,16 @@ def _crt(rows, t, prof=None):
             for c, cell in put.items():
                 is_blank = bool(cell[0]) and cell[0] in BLANK and (cell[1] is None or cell[1].bgcolor is None)
                 free[base + c] = 1 if is_blank else 0
-    # 2-frame Braille phosphor persistence and soft 1-cell halation in blank cells (before snow/scanline).
-    _TRAIL.apply(rows, t, free, stride, prof)
-    crt_fx.apply_halation(rows, free, stride, prof)
+    # Sample sparse structural contours at 5 Hz for page-switch phosphor burn-in ghosting.
+    snap_tick = int(t * 5.0)
+    if snap_tick != _SNAP_TICK[0]:
+        _SNAP_TICK[0] = snap_tick
+        crt_fx.snapshot_contours(rows)
+    # 2-frame Braille phosphor persistence and soft 1-cell halation in a single fused scan.
+    nxt = _TRAIL.paint(rows, t, free, stride, prof)
+    crt_fx.scan_trail_and_halo(rows, free, stride, prof, nxt, phosphor.MAX_TRAIL)
+    if nxt is not None:
+        _TRAIL._cells = nxt
     rng = random.Random(int(t * NOISE_HZ))
     pulse = _pulse(t)
 
@@ -340,6 +370,7 @@ def _crt(rows, t, prof=None):
         return bool(free[o + 1] and free[o] and free[o + 2]
                     and free[o - stride] and free[o - stride + 1] and free[o - stride + 2]
                     and free[o + stride] and free[o + stride + 1] and free[o + stride + 2])
+    crt_fx.apply_burn_in(rows, t, clear, free, stride, prof)
     jolt_amp = phosphor.apply_jolt(rows, t, rng, clear, free, stride, pal, prof)
     degauss_amp = crt_fx.apply_degauss(rows, t, rng, clear, free, stride, prof, pal)
     stress_amp = crt_fx.stress_level(t)[0]
