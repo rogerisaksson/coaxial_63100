@@ -267,3 +267,27 @@ the two hundred and fifty before these: [DONE_1-50](DONE_1-50.md),
     live-page wind and 6x400 s tour strikes (`test_aerobat` 16/16,
     `test_helicopter` 22/22, `test_views_inset` figures 7/7, `test_platform`
     55/55, `test_structure` 3 737/3 737).
+15. Full-runway rolling harrier tail stabilization and Futaba Mode 2 RC
+    transmitter overlay (`machine/aircraft/airfield.py`,
+    `machine/aircraft/design.py`, `machine/aircraft/wingborne.py`,
+    `machine/aircraft/wing_step.py`, `machine/aircraft/aerobat/{law,step}.py`,
+    `lisp/aircraft/flights/aerobat.lisp`, `coaxial/graphics/{rc_tx,craft_view}.py`,
+    `terminal/views/show_quad.py`, `terminal/views/quad/keys.py`,
+    `tests/{aerobat_kit,platform_laid,test_aerobat,test_views_gnarly}.py`,
+    `docs/findings/aerobat.md`): re-laid the aerobat opening into three
+    full-runway back-and-forth passes (`knife pass` `-33.9..+42.3 m` with
+    canopy toward spectator, `rolling harrier` `-17.6..+35.9 m` back to the
+    near threshold, `torque-roll` `-20.6..+30.3 m` with unlocked `lean = 15.0`
+    and 3.0 s `prop-hang` catch); replaced the roll-oscillating `ka` pitch
+    blend in `wingborne.plane` / `wing_step.plane_np` with 4-point roll-averaged
+    aerodynamic bisection, damped vertical roll loop (`roll_kd_share = 0.35`)
+    and softened lateral tracking (`roll_track_wn = 1.05`,
+    `plane_roll_lat_share = 0.75`), cutting rolling-harrier pitch ripple from
+    44.1 to 3.6 deg still (2.5 deg in 4 m/s wind), tail vertical excursion from
+    1.02 to 0.35 / 0.18 m, and cross-track tail excursion from 0.77 to 0.22 m
+    with 0/22 wind strikes; added the bottom-center Futaba Mode 2 dual-gimbal
+    Braille transmitter widget (`coaxial.graphics.rc_tx`, `J:TX`) across quad,
+    helicopter, ornithopter and aerobat views (`test_aerobat` 17/17,
+    `test_views_gnarly` 8/8, `test_views_inset` 30/30, `test_views_retro`
+    17/17, `test_views_quad_flight` 19/19, `test_views_flying` 14/14,
+    `test_compiled` 3/3, `test_platform` 55/55, `test_structure` 3 756/3 756).

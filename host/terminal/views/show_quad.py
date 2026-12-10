@@ -31,7 +31,7 @@ import functools
 import math
 import sys
 
-from coaxial.graphics import avionics_retro, engine, foc_panel, inset, onboard, quadcopter
+from coaxial.graphics import avionics_retro, engine, foc_panel, inset, onboard, quadcopter, rc_tx
 from machine.aircraft import airfield, gimbal, grounds, pull, quad
 from terminal.loader import answer
 from terminal.ui import chrome, recorder
@@ -238,7 +238,25 @@ def _boot_craft(craft, gfx, flown_mod, labels, word, args, banner):
     return apart, drawing, said, origin, emu
 
 
-def _craft_inset_spec(now, rotors, flight, held, labels, width, chased):
+def _craft_w_top(craft_name, craft):
+    """Nominal full-throttle mechanical rotor speed (rad/s) for Futaba Mode 2 throttle scaling."""
+    top = getattr(craft, 'W_TOP', None)
+    if top is not None:
+        return float(top)
+    if craft_name == 'quad':
+        return math.sqrt(quad.MASS_KG * pull.top(pull.FULL_VOLTS, 1.0) / (quad.ROTORS * quad.K_THRUST))
+    return float(getattr(craft, 'GOV_RAD_S', 450.0))
+
+
+def _reset_view_fx():
+    """Clear trail, gimbal blur, FOC scope wave, and Futaba TX stick trails across cuts."""
+    chrome._TRAIL.clear()
+    onboard.reset_blur()
+    foc_panel.reset_wave()
+    rc_tx.reset_tx()
+
+
+def _craft_inset_spec(now, rotors, flight, held, labels, width, chased, craft_name='quad', w_top=450.0):
     """Build compact `_craft_inset` worker tuple and trigger H-sync on FLIR toggles."""
     volts = float((flight.get('cells') or {}).get('volts', 58.0))
     peak_c = max((float(v) for r in rotors
@@ -250,12 +268,14 @@ def _craft_inset_spec(now, rotors, flight, held, labels, width, chased):
         chrome.crt_fx.trigger_sync(burn=False)
         chrome.phosphor.log_event('OPT/IR: FLIR IRONBOW %s' % ('ENGAGED' if held['flir'] else 'STANDBY'))
     held['prev_flir'] = held['flir']
+    tx_on = bool(held.get('tx', True))
+    sticks = rc_tx.sticks_of(craft_name, now['frame'], rotors, w_top) if tx_on else None
     return {'_craft_inset': (
         now['aim'], bool(held['carried']), bool(held['foc']), bool(held['radar']),
         bool(held['horizon']), [(r['angle'], r['w'], r['amps']) for r in rotors],
         labels, pull.I_MAX, pull.I_WEP, recorder.corner(held.get('recording'), width),
         (now['epoch'], chased), bool(held['vu']), bool(held['hex_bus']),
-        bool(held['flir']), volts, peak_c, board_c, worst_soa)}
+        bool(held['flir']), volts, peak_c, board_c, worst_soa, tx_on, sticks)}
 
 
 def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, look_fn,
@@ -270,6 +290,7 @@ def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, loo
     p.add_argument('--frames', type=int, default=0)
     args = p.parse_args(argv)
     craft_name = craft.__name__.rpartition('.')[2]
+    w_top = _craft_w_top(craft_name, craft)
     if not args.frames:
         _compiled_craft(craft_name)
     board_view = stage()
@@ -281,7 +302,7 @@ def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, loo
     asked = collections.deque(maxlen=ASKED_STATES)
     held = {'epoch': None, 'shown': None, 'arrows': True, 'line': True, 'carried': True,
             'foc': True, 'radar': True, 'vu': True, 'hex_bus': True, 'flir': False,
-            'horizon': True, 'see': 0}
+            'horizon': True, 'tx': True, 'see': 0}
     camera = {'reach': near_m, 'yaw': base_yaw, 'pitch': SIDE_PITCH, 't': None, 'zoom': 1.0}
 
     def zoomed(k):
@@ -317,9 +338,7 @@ def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, loo
         if now['epoch'] != held['shown']:
             held['shown'] = now['epoch']
             camera.update(reach=near_m, yaw=base_yaw, pitch=SIDE_PITCH, t=None)
-            chrome._TRAIL.clear()
-            onboard.reset_blur()
-            foc_panel.reset_wave()
+            _reset_view_fx()
         frame, rotors, flight = now['frame'], now['rotors'], now['flight']
         dt = 0.0 if camera['t'] is None else now['t'] - camera['t']
         camera['t'] = now['t']
@@ -340,7 +359,7 @@ def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, loo
             reach=reach, centre=centre, colour=terminal, lit=True, gate=gate, lens=camera.get('lens', 1.0),
             field=field, thrusts=thrusts_fn(frame, rotors) if held['arrows'] else None,
             line_=line_, see=quadcopter.LAYERS[held['see']],
-            inset=_craft_inset_spec(now, rotors, flight, held, labels, width, chased),
+            inset=_craft_inset_spec(now, rotors, flight, held, labels, width, chased, craft_name, w_top),
             wind=(flight.get('air') or {}).get('wind'), clock=now['t'])
         asked.append((now, camera['yaw']))
         if lines is None:
@@ -353,9 +372,7 @@ def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, loo
             if held.get('shown_cut') is not None:
                 chrome.crt_fx.trigger_sync(burn=True)
             held['shown_cut'] = cut
-            chrome._TRAIL.clear()
-            onboard.reset_blur()
-            foc_panel.reset_wave()
+            _reset_view_fx()
         chrome.phosphor.track_flight(
             held, shown['flight'], rotors=shown['rotors'],
             over=any(r['amps'] > pull.I_MAX for r in shown['rotors']))

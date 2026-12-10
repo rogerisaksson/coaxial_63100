@@ -35,6 +35,7 @@ STALL_RAD, STALL_BLEND, CD_LIFT = _WB['stall_rad'], _WB['stall_blend'], _WB['cd_
 PITCH_REST, HARRIER_RAD = _WB['pitch_rest'], _WB['harrier_rad']
 RUN_EASE = _WB['run_ease']
 WHOLE = _WB['whole']
+_C45 = 0.5 ** 0.5
 
 
 def whole(w):
@@ -270,36 +271,46 @@ def plane(wing, turn, acc, u, w, want_up, knife=0.0, roll=0.0):
     al_pos = max(0.0, along)
     need_w = (1.0 - kh) * need + kh * max(0.0, up_ask)
     sign_w = 1.0 if kh > 0.5 else sign
-    hi = ALPHA_MAX
+    k_plate = wing.rho * wing.side * fast * fast / wing.mass
+    k_side = k_plate + al_pos
+    rolling = abs(roll) > 1e-6
+    hi = _WB['plane_roll_alpha_max'] if rolling else ALPHA_MAX
     lo = 0.0
     for _ in range(int(_WB['plane_bisect_iters'])):
         mid = 0.5 * (lo + hi)
         flat = min(1.0, max(0.0, (mid - STALL_RAD) / STALL_BLEND))
         c_lin = wing.cl_alpha * mid
-        a_w = (k_w / wing.cl_alpha) * (
-            (1.0 - flat) * c_lin + flat * 2.0 * math.sin(mid) * math.cos(mid))
-        d_w = (k_w / wing.cl_alpha) * (
-            (1.0 - flat) * CD_LIFT * c_lin * c_lin + flat * 2.0 * math.sin(mid) ** 2)
+        sm, cm = math.sin(mid), math.cos(mid)
+        a_w = (k_w / wing.cl_alpha) * ((1.0 - flat) * c_lin + flat * 2.0 * sm * cm)
+        d_w = (k_w / wing.cl_alpha) * ((1.0 - flat) * CD_LIFT * c_lin * c_lin + flat * 2.0 * sm * sm)
+        if rolling:
+            a45 = libm.arctan2(_C45 * sm, cm)
+            f45 = min(1.0, max(0.0, (a45 - STALL_RAD) / STALL_BLEND))
+            c45_l = wing.cl_alpha * a45
+            s45, c45_v = libm.sin(a45), libm.cos(a45)
+            v2_45 = cm * cm + 0.5 * sm * sm
+            aw45 = (k_w / wing.cl_alpha) * ((1.0 - f45) * c45_l + f45 * 2.0 * s45 * c45_v)
+            dw45 = (k_w / wing.cl_alpha) * ((1.0 - f45) * CD_LIFT * c45_l * c45_l + f45 * 2.0 * s45 * s45)
+            a_w = 0.25 * a_w + 0.5 * _C45 * v2_45 * aw45 + 0.5 * k_plate * sm * cm
+            d_w = 0.25 * d_w + 0.5 * v2_45 * dw45 + 0.5 * k_plate * sm * sm
         if need_w - (al_pos + d_w) * math.tan(mid) > a_w:
             lo = mid
         else:
             hi = mid
     a_pre = 0.5 * (lo + hi)
-    if sign_w > 0.0:
+    if sign_w > 0.0 and not rolling:
         a_post = math.atan2(need_w, al_pos + 2.0 * k_w / wing.cl_alpha)
         s_st = ease((need_w / max(k_w * ALPHA_MAX, 1e-9) - _WB['plane_post_start']) / _WB['plane_post_span'])
         a_pre += s_st * max(0.0, a_post - a_pre)
     alpha = sign_w * a_pre
-    k_plate = wing.rho * wing.side * fast * fast / wing.mass
-    k_side = k_plate + al_pos
     c_kn = libm.cos(libm.arctan2(up_ask, k_side))
     a_knife = libm.arctan2(up_ask, max(1e-6, (k_plate * c_kn + al_pos) * c_kn))
-    k_pitch = ((_WB['plane_roll_kpitch_base'] + _WB['plane_roll_kpitch_ka'] * ka) * kh
-               if abs(roll) > 1e-6 else ka)
-    alpha += k_pitch * (a_knife - alpha)
+    if not rolling:
+        alpha += ka * (a_knife - alpha)
     k_lat = (_WB['plane_roll_klat_w'] * k_w + _WB['plane_roll_klat_side'] * k_side
-             if abs(roll) > 1e-6 else k_w)
-    a_cross = min(ALPHA_MAX, across_n / max(k_lat, 1e-9)) / (across_n or 1.0)
+             if rolling else k_w)
+    lat_sc = _WB['plane_roll_lat_share'] if rolling else 1.0
+    a_cross = lat_sc * min(ALPHA_MAX, across_n / max(k_lat, 1e-9)) / (across_n or 1.0)
     # Asked to slow, a propeller pulling one way, the plane pulls up: its speed goes into height until
     # the hover's law has it; gated off when descending so final approach tracks the glide slope.
     brake_up = ease((up_ask / wing.gravity - _WB['plane_brake_up_lo']) / _WB['plane_brake_up_span'])

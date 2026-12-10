@@ -2,7 +2,7 @@
 import math
 
 from coaxial.graphics import (avionics, avionics_retro, engine, foc_panel, gpu_motion,
-                              inset as gfx_inset, onboard, reticle, retro_meters, scenery, shapes)
+                              inset as gfx_inset, onboard, rc_tx, reticle, retro_meters, scenery, shapes)
 from coaxial.graphics.fsaa import raster_mesh
 from coaxial.graphics.lit import braille, project
 from machine.aircraft import gimbal, grounds
@@ -24,12 +24,15 @@ def _resolve_inset(spec, pose, yaw, pitch, width, height, gate, line_, field, cl
                                              else (False, False, False, 58.0, 25.0))
     board_c = float(raw[16]) if len(raw) >= 17 else float(peak_c)
     worst_soa = float(raw[17]) if len(raw) >= 18 else 0.0
+    tx_on = bool(raw[18]) if len(raw) >= 19 else False
+    tx_sticks = raw[19] if len(raw) >= 20 else None
     if _WORKER_CUT[0] != cut:
         _WORKER_CUT[0] = cut
         onboard.reset_blur()
         foc_panel.reset_wave()
         avionics.reset_radar_trail()
         retro_meters.reset_meters()
+        rc_tx.reset_tx()
     fld = field or grounds
     rotors = [{'angle': a, 'w': w, 'amps': am} for a, w, am in r_lite] if r_lite else []
     peak_a = max((abs(r['amps']) for r in rotors), default=0.0)
@@ -57,6 +60,8 @@ def _resolve_inset(spec, pose, yaw, pitch, width, height, gate, line_, field, cl
             channel='craft', redline=min(0.92, float(i_max) / full_a), taken=out))
     if h_on:
         out.update(avionics_retro.pitch_ladder(pose, shapes.view(yaw, pitch), width, height, gate=gate, taken=out))
+    if tx_on and tx_sticks:
+        out.update(rc_tx.docked(tx_sticks, width, height, clock=clock, taken=out))
     if hex_on:
         out.update(retro_meters.hex_bus_strip(
             pose, rotors, volts, board_c, width, height, clock, over=over, taken=out, worst_soa=worst_soa))

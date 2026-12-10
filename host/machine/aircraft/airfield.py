@@ -127,32 +127,35 @@ def _ramp(x):
 #: same figure ended 22 m beside the runway at 6 m/s, the teardrop 54 m out and 19 beside it;
 #: turned off the lift at 13 m/s on 8 m the aerobat bled to 3.6; the 1.4 m wing ran wide of 9 m
 #: turns. The aerobat's tip 4 cm over the runway on its side: at 0.45 m it struck.
-LIFT_M, RUN_M, OPENING_M, OPEN_M_S = 20.0, 12.0, 11.0, 18.0
-PASS_M, PASS_M_S, KNIFE_M, DESCENT_M, PULL_M = 106.0, KNIFE_PASS['speed'], KNIFE_PASS['height'], 12.0, 15.0
+LIFT_M, RUN_M, OPENING_M, OPEN_M_S = 20.0, 8.0, 11.0, 18.0
+_TRANSIT_R, _TRANSIT_M, _KNIFE_IN_M = 12.0, 76.0, 12.0
+PASS_M, PASS_M_S, KNIFE_M, DESCENT_M, PULL_M = 114.0, KNIFE_PASS['speed'], KNIFE_PASS['height'], 12.0, 15.0
 HARRIER_M, HARRIER_H, HARRIER_M_S, HARRIER_ROLL = (
-    38.0, ROLLING_HARRIER['height'], ROLLING_HARRIER['speed'], ROLLING_HARRIER['roll'])
-RUN_IN_M = 54.0
+    54.0, ROLLING_HARRIER['height'], ROLLING_HARRIER['speed'], ROLLING_HARRIER['roll'])
+RUN_IN_M = 117.6
 #: Gusty, the opening's pass higher by the law's gusts times GUST_S, m (`aerobat.law.GUST_S`).
 GUST_S = 0.6
-#: Full-runway torque-roll walk from near to far threshold (`RUNWAY_ALONG`): flat-top cosine-ramped
-#: trapezoid kept inside hover-spin LQR (`wing = 0.0`, tail fin pinned along the centreline).
-TR_WALK_M_S, TR_SPIN_S, TR_ACC_S, TR_HOLD_S, TR_SETTLE_S = 2.2, 1.0, 3.0, 1.5, 0.3
+#: Full-runway torque-roll walk from near to far threshold (`RUNWAY_ALONG[0] -> RUNWAY_ALONG[1]`):
+#: flat-top cosine-ramped trapezoid inside hover-spin LQR (`wing = 0.0`, `lean` unlocked so
+#: walking speed never throttles the 220 deg/s spin, tail fin pinned along the centreline).
+TR_WALK_M_S, TR_SPIN_S, TR_ACC_S, TR_HOLD_S, TR_SETTLE_S = 2.2, 0.9, 2.8, 1.2, 0.3
 _TR_DIST = RUNWAY_ALONG[1] - RUNWAY_ALONG[0]
 _TR_CRUISE_S = max(0.0, _TR_DIST / TR_WALK_M_S - TR_ACC_S)
 _TR_MOVE_S = _TR_CRUISE_S + 2.0 * TR_ACC_S
 _TR_TOTAL_S = TR_SPIN_S + _TR_MOVE_S + TR_HOLD_S
 PROP_HANG_AT = placed(RUNWAY_ALONG[0], 0.0)
-_TR_ROW = dict(_STUNTS['torque_roll'], wing=0.0)
-_OPEN, _OPEN_AT = _laid((LIFT_M, 0.0), (RUN_M, (-90.0, OPENING_M), (270.0, OPENING_M), PASS_M,
-                                        (-45.0, OPENING_M), 2.0 * OPENING_M, (225.0, OPENING_M),
-                                        RUN_IN_M))
-_DROP = tuple(_ramp((s - _OPEN_AT[3] + 2.0 * DESCENT_M) / (2.0 * DESCENT_M))
-              - _ramp((s - _OPEN_AT[4] + PULL_M) / PULL_M) for s in range(len(_OPEN)))
-_SIDE = tuple(_ramp((s - _OPEN_AT[3]) / DESCENT_M) - _ramp((s - _OPEN_AT[4] + PULL_M) / PULL_M)
+_TR_ROW = dict(_STUNTS['torque_roll'], wing=0.0, lean=15.0)
+_OPEN, _OPEN_AT = _laid((LIFT_M, 0.0), (RUN_M, (180.0, _TRANSIT_R), _TRANSIT_M, (180.0, _TRANSIT_R),
+                                        PASS_M, (45.0, OPENING_M), 2.0 * OPENING_M,
+                                        (-225.0, OPENING_M), RUN_IN_M))
+_DROP = tuple(_ramp((s - (_OPEN_AT[4] + _KNIFE_IN_M) + 2.0 * DESCENT_M) / (2.0 * DESCENT_M))
+              - _ramp((s - _OPEN_AT[5] + PULL_M) / PULL_M) for s in range(len(_OPEN)))
+_SIDE = tuple(_ramp((s - (_OPEN_AT[4] + _KNIFE_IN_M)) / DESCENT_M) - _ramp((s - _OPEN_AT[5] + PULL_M) / PULL_M)
               for s in range(len(_OPEN)))
-_HARR_S0 = _OPEN_AT[7] + 10.0
-_HARR = tuple(_ramp((s - _OPEN_AT[7]) / 12.0) for s in range(len(_OPEN)))
-OPENING = tuple(p + (HIGH_M - (HIGH_M - KNIFE_M) * d - (HIGH_M - HARRIER_H) * h, -k)
+_HARR_S0 = _OPEN_AT[8] + 61.0
+_HARR_SLOW_S0, _HARR_SLOW_M = _OPEN_AT[8] + 4.0, 14.0
+_HARR = tuple(_ramp((s - (_OPEN_AT[8] + 24.0)) / 22.0) for s in range(len(_OPEN)))
+OPENING = tuple(p + (HIGH_M - (HIGH_M - KNIFE_M) * d - (HIGH_M - HARRIER_H) * h, k)
                 for p, d, k, h in zip(_OPEN, _DROP, _SIDE, _HARR))
 
 
@@ -256,12 +259,13 @@ def _open_step(route, start, end, hold):
     fresh = {'began': route['at'], 'k': start}
     run = route.get('open', fresh)
     run = route['open'] = (run, fresh)[int(run['began'] != route['at'])]
-    k, s, rate = _followed(OPENING, run['k'], route.get('seen', {}), False)
+    wn = _AB_TRACK['roll_track_wn'] if _HARR_S0 <= run['k'] <= _HARR_S0 + HARRIER_M else None
+    k, s, rate = _followed(OPENING, run['k'], route.get('seen', {}), False, wn)
     run['k'] = k
     route['holds'] = (route.get('holds', ()), (hold,))[int(k >= end)]
     knife = _at(OPENING, s + LEAD_S[1] * PASS_M_S, False)[5]
     roll = HARRIER_ROLL * float(_HARR_S0 <= s <= _HARR_S0 + HARRIER_M)
-    slow = (OPEN_M_S - HARRIER_M_S) * _ramp((s - _HARR_S0) / HARRIER_RAMP_M)
+    slow = (OPEN_M_S - HARRIER_M_S) * _ramp((s - _HARR_SLOW_S0) / _HARR_SLOW_M)
     lead_h = LEAD_S[0] * (OPEN_M_S - slow)
     # Gusty, the aerobat's pass higher by its law's gusts (`aerokin.seen`): at KNIFE_M on the 17x8 the
     # page's tours sank it onto its tip 15 times in 47 crashes.
@@ -274,16 +278,16 @@ def _open_step(route, start, end, hold):
 
 def opening(route, now):
     """The routine's knife-edge pass (`aerobatics.fly`'s giver): OPENING's line from the runway
-    through the teardrop and the knife-edge pass (`knife_pass`) down the runway and round the
-    far turnaround to `_OPEN_AT[7]`; `knifed` there."""
-    return _open_step(route, 0, _OPEN_AT[7], 'knifed')
+    round onto the far side, down the runway in knife-edge (`knife_pass`) and round the far
+    turnaround to `_OPEN_AT[8]`; `knifed` there."""
+    return _open_step(route, 0, _OPEN_AT[8], 'knifed')
 
 
 def rolling_harrier(route, now):
     """The routine's low rolling harrier pass (`aerobatics.fly`'s giver): OPENING's line from
-    `_OPEN_AT[7]` up the runway in a slow high-alpha rolling harrier (`rolling_harrier`);
-    `passed` at its end."""
-    return _open_step(route, _OPEN_AT[7], len(OPENING) - 2, 'passed')
+    `_OPEN_AT[8]` back down the full runway in a slow high-alpha rolling harrier
+    (`rolling_harrier`); `passed` at the near threshold."""
+    return _open_step(route, _OPEN_AT[8], len(OPENING) - 2, 'passed')
 
 
 def _tr_along(tau):

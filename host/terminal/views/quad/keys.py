@@ -41,6 +41,7 @@ ROWS = (
     ('VIEW', 'X', 'MU/TH/UR raw hex telemetry bus strip, or none', (('X', 'HEX'),), _cased('x', _toggled('hex_bus'))),
     ('VIEW', 'I', 'FLIR thermal camera overdrive, or normal', (('I', 'FLIR'),), _cased('i', _toggled('flir'))),
     ('VIEW', 'H', 'artificial horizon pitch ladder, or none', (('H', 'HORIZON'),), _cased('h', _toggled('horizon'))),
+    ('VIEW', 'J', 'Futaba Mode 2 RC transmitter sticks, or none', (('J', 'RC TX'),), _cased('j', _toggled('tx'))),
     ('FLIGHT', 'R', 'the flight recorded / saved', (('R', 'RECORD'),), _cased('r', _did(lambda held: held['record']()))),
     ('FLIGHT', 'A', 'the flight laid anew', (('A', 'RESET'),), _cased('a', _did(lambda held: held['send'](reset=True)))),
 )

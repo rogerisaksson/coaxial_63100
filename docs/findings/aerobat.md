@@ -309,20 +309,17 @@ up at rest).
   across `still`, `calm`/`constant`/`changing`/`gusty`/`turbulent` (seeds 1/3/7,
   220-240 s) and six 400 s tours (seeds 1..6; `test_aerobat` 14/14 including
   `test_aerobat_page_in_wind`, retiring `todo/flight.md` aerobat-in-wind).
-- Full-runway knife pass, tail-pinned torque-roll and peak-envelope obstacle
-  course (`design.py`, `so3_pack.py`, `airfield.py`,
-  `aerobat/{airframe,observer,step_obs,law,step}.py`, `flights/aerobat.lisp`):
-  4-angle roll quadrature, center-of-percussion cyclic feedforward
-  `g / (g + TAIL_PIN_M * (2 w)^2)`, softened spin LQR (`0.80 / 0.50`), latched
-  gust margin (`M_TR_MARG`) and unlocked `lean_top` pin stationary torque-roll
-  tail excursion from 9.6 to 0.8 cm still (4.1 cm / 1.7 deg in 4 m/s wind,
-  4.2 cm turbulent bob). Extending `PASS_M` to 106 m holds full knife-edge
-  across `-28.2..+51.9 m` (past all of `RUNWAY_ALONG = (-20.5, 30.0)`), and
-  walking `torque_roll` along `RUNWAY_ALONG` from `PROP_HANG_AT` on a flat-top
-  cosine-ramped trapezoid (`2.2 m/s`, `3.0 s` ramps, `wing = 0.0`, `220 deg/s`)
-  spans `-20.5..+30.3 m` with 0.5 cm mid-runway cross-track tail excursion
-  (0.77 deg tilt ripple, 1.3 cm vertical bob still; 3.5 cm / 1.36 deg / 1.9 cm
-  in 4 m/s wind). Tightening `airfield.py` to 447 m (19.0 m/s, 11 m turns,
-  50 deg / 12 m slalom, 9.5 m/s pace, 60 m/s^2 lean) cuts still laps from
-  27.1 / 31.9 to 21.2 / 23.4 s at 20.6 m/s and 3.61 g with 0/22 live-page
-  strikes and 0/24 gusty/turbulent misses (`test_aerobat` 16/16).
+- Full-runway knife pass, stabilized rolling harrier, tail-pinned torque-roll
+  and peak-envelope course (`design.py`, `wingborne.py`, `wing_step.py`,
+  `airfield.py`, `aerobat/{airframe,observer,step_obs,law,step}.py`,
+  `flights/aerobat.lisp`): symmetric 3-pass layout puts knife-edge (`PASS_M`
+  114 m, `-33.9..+42.3 m`, top to spectator), 4-point roll-quadrature rolling
+  harrier (`11.4 m/s`, `0.90 Hz`, `roll_kd_share = 0.35`, `roll_track_wn = 1.05`,
+  `plane_roll_lat_share = 0.75`, `-17.6..+35.9 m`, pitch ripple cut from 44.1 to
+  3.6 deg still / 2.5 deg in 4 m/s wind, tail vertical bob 1.02 to 0.35 / 0.18 m,
+  cross-track 0.77 to 0.22 m) and full-runway torque-roll (`-20.6..+30.3 m`,
+  `lean = 15.0`, `2.2 m/s`, `2.8 s` ramps, `mid = 0.6 cm`, `full = 4.1 cm`,
+  `0.71 deg` still; `3.5 / 10.0 cm / 1.24 deg` in 4 m/s wind) back-and-forth
+  along all of `RUNWAY_ALONG = (-20.5, 30.0)`. Tightened 447 m course laps in
+  21.2 / 23.4 s at 20.6 m/s and 3.60 g with 0/22 live-page wind/tour strikes
+  (`test_aerobat` 17/17).

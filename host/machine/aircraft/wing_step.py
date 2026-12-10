@@ -14,7 +14,7 @@ from machine.aircraft.wingborne import (ALPHA_MAX, ALPHA_RAD, CD_LIFT, CLIMB_RAD
                                         TAIL_UP, TOUCH_M_S, WHOLE, _WB)
 
 _BISECT_ITERS = int(_WB['plane_bisect_iters'])
-_HALF_PI = 0.5 * math.pi
+_HALF_PI, _C45 = 0.5 * math.pi, math.sqrt(0.5)
 
 
 def whole_np(w):
@@ -143,7 +143,10 @@ def plane_np(wing, turn, acc, u, w, want_up, knife, roll):
     al_pos = np.maximum(0.0, along)
     need_w = (1.0 - kh) * need + kh * np.maximum(0.0, up_ask)
     sign_w = np.where(kh > 0.5, 1.0, sign)
-    lo, hi = 0.0, ALPHA_MAX
+    k_plate = wing.rho * wing.side * fast * fast / wing.mass
+    k_side = k_plate + al_pos
+    rolling = np.abs(roll) > 1e-6
+    lo, hi = 0.0, np.where(rolling, _WB['plane_roll_alpha_max'], ALPHA_MAX)
     for _ in range(_BISECT_ITERS):
         mid = 0.5 * (lo + hi)
         flat = np.clip((mid - STALL_RAD) / STALL_BLEND, 0.0, 1.0)
@@ -151,23 +154,29 @@ def plane_np(wing, turn, acc, u, w, want_up, knife, roll):
         sm, cm = libm.sincos(mid)
         a_w = (k_w / wing.cl_alpha) * ((1.0 - flat) * c_lin + flat * 2.0 * sm * cm)
         d_w = (k_w / wing.cl_alpha) * ((1.0 - flat) * CD_LIFT * c_lin * c_lin + flat * 2.0 * sm * sm)
+        a45 = libm.arctan2(_C45 * sm, cm)
+        f45 = np.clip((a45 - STALL_RAD) / STALL_BLEND, 0.0, 1.0)
+        c45_l = wing.cl_alpha * a45
+        s45, c45_v = libm.sincos(a45)
+        v2_45 = cm * cm + 0.5 * sm * sm
+        aw45 = (k_w / wing.cl_alpha) * ((1.0 - f45) * c45_l + f45 * 2.0 * s45 * c45_v)
+        dw45 = (k_w / wing.cl_alpha) * ((1.0 - f45) * CD_LIFT * c45_l * c45_l + f45 * 2.0 * s45 * s45)
+        a_w = np.where(rolling, 0.25 * a_w + 0.5 * _C45 * v2_45 * aw45 + 0.5 * k_plate * sm * cm, a_w)
+        d_w = np.where(rolling, 0.25 * d_w + 0.5 * v2_45 * dw45 + 0.5 * k_plate * sm * sm, d_w)
         above = (need_w - (al_pos + d_w) * libm.tan(mid)) > a_w
         lo = np.where(above, mid, lo)
         hi = np.where(above, hi, mid)
     a_pre = 0.5 * (lo + hi)
     a_post = libm.arctan2(need_w, al_pos + 2.0 * k_w / wing.cl_alpha)
     s_st = ease_np((need_w / np.maximum(k_w * ALPHA_MAX, 1e-9) - _WB['plane_post_start']) / _WB['plane_post_span'])
-    a_pre = np.where(sign_w > 0.0, a_pre + s_st * np.maximum(0.0, a_post - a_pre), a_pre)
+    a_pre = np.where((sign_w > 0.0) & (~rolling), a_pre + s_st * np.maximum(0.0, a_post - a_pre), a_pre)
     alpha = sign_w * a_pre
-    k_plate = wing.rho * wing.side * fast * fast / wing.mass
-    k_side = k_plate + al_pos
     c_kn = libm.cos(libm.arctan2(up_ask, k_side))
     a_knife = libm.arctan2(up_ask, np.maximum(1e-6, (k_plate * c_kn + al_pos) * c_kn))
-    rolling = np.abs(roll) > 1e-6
-    k_pitch = np.where(rolling, (_WB['plane_roll_kpitch_base'] + _WB['plane_roll_kpitch_ka'] * ka) * kh, ka)
-    alpha = alpha + k_pitch * (a_knife - alpha)
+    alpha = alpha + np.where(rolling, 0.0, ka) * (a_knife - alpha)
     k_lat = np.where(rolling, _WB['plane_roll_klat_w'] * k_w + _WB['plane_roll_klat_side'] * k_side, k_w)
-    a_cross = np.minimum(ALPHA_MAX, across_n / np.maximum(k_lat, 1e-9)) / np.where(across_n > 0.0, across_n, 1.0)
+    lat_sc = np.where(rolling, _WB['plane_roll_lat_share'], 1.0)
+    a_cross = lat_sc * np.minimum(ALPHA_MAX, across_n / np.maximum(k_lat, 1e-9)) / np.where(across_n > 0.0, across_n, 1.0)
     brake_up = ease_np((up_ask / wing.gravity - _WB['plane_brake_up_lo']) / _WB['plane_brake_up_span'])
     alpha = np.maximum(alpha, (1.0 - kh) * brake_up * ALPHA_MAX * np.clip(-sign_w * along / wing.gravity, 0.0, 1.0))
     sa, ca = libm.sincos(alpha)

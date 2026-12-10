@@ -195,11 +195,14 @@ class Core:
         r_climb = dict(row, height=max(self.floor, row['height'] + self.margin(row))) if row['height'] >= 0.0 else row
         vx, vy, vz = vel[0] - self.wind[0], vel[1] - self.wind[1], vel[2] - self.wind[2]
         v2 = sum((vx * vx, vy * vy, vz * vz))
+        roll_on = abs(row.get('roll', 0.0)) > 1e-6 and row.get('speed', 0.0) > _AB['fast_speed_m_s']
         ka = max(abs(math.sin(0.5 * math.pi * (row.get('knife', 0.0) + self.roll_ang))),
                  min(1.0, abs(row.get('roll', 0.0)) * _WB['plane_roll_kh_x']))
         kd_wing = min(aerokin.KD, _AB['wing_kd_scale'] * 2.0 * path_pole(math.sqrt(v2)))
         kd_knife = min(aerokin.KD, _AB['knife_kd_share'] * ROLL_KP / ROLL_KD)
-        kd = aerokin.KD + self.wingborne * (kd_wing + ka * (kd_knife - kd_wing) - aerokin.KD)
+        kd_roll = _AB['roll_kd_share'] * aerokin.KD
+        kd_hi = kd_roll if roll_on else kd_knife
+        kd = aerokin.KD + self.wingborne * (kd_wing + ka * (kd_hi - kd_wing) - aerokin.KD)
         self.up_pull, law['doing'] = aerokin.climb(
             r_climb, state['h'], state['v'], reach - GRAVITY,
             aerokin.spooled(self.out.speeds[0], math.sqrt(reach * MASS_KG / K_THRUST), IDLE_RAD_S, ROTOR), dt, kd)

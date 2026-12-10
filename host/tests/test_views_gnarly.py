@@ -194,7 +194,77 @@ def test_p7_radar_gimbal_rf_and_meters(report):
                      up_tail >= 10, f'up_tail={up_tail}')
 
 
-ROSTER = (test_flir_and_degauss_brownout, test_p7_radar_gimbal_rf_and_meters)
+def test_futaba_mode2_transmitter_overlay(report):
+    """Futaba Mode 2 RC transmitter docks bottom-center for all four craft, yields cleanly, and toggles on J."""
+    from coaxial.graphics import (aerobat as aero_gfx, avionics, craft_view, foc_panel, helicopter as heli_gfx,
+                                  ornithopter as orni_gfx, quadcopter, rc_tx, retro_meters, shapes)
+    from machine.aircraft import grounds
+    from terminal.views.quad import keys as craft_keys
+
+    rc_tx.reset_tx()
+    turn0 = shapes.turn_about('z', 0.0)
+    aero_s = rc_tx.sticks_of('aerobat', {'controls': (1.0, -0.30, -0.45, 0.55), 'spin': (0.0, 4.0, 0.0)},
+                             [{'w': 550.0}, {'w': 550.0}], 785.0)
+    quad_s = rc_tx.sticks_of('quad', {'spin': (1.5, -2.0, 2.5)},
+                             [{'w': 320.0}, {'w': 380.0}, {'w': 420.0}, {'w': 360.0}], 451.0)
+    heli_s = rc_tx.sticks_of('helicopter', {'controls': (-0.50, 0.25, -0.35, 0.10), 'spin': (0.0, -3.0, 0.0)},
+                             [{'w': 300.0}, {'w': 900.0}], 450.0)
+    orni_s = rc_tx.sticks_of('ornithopter', {'controls': (0.45, -0.20, 0.30, 0.0), 'spin': (0.0, 2.0, 0.0)},
+                             [{'w': 320.0}, {'w': 320.0}], 450.0)
+    idle_s = rc_tx.sticks_of('quad', {'spin': (0.0, 0.0, 0.0)}, [{'w': 0.0}] * 4, 451.0)
+    signs_ok = (aero_s[0] < -0.3 and aero_s[1] > 0.2 and aero_s[2] > 0.8 and aero_s[3] < -0.2
+                and quad_s[0] > 0.2 and quad_s[1] > 0.5 and quad_s[2] > 0.3 and quad_s[3] > 0.2
+                and heli_s[0] > 0.3 and heli_s[1] == -0.50 and heli_s[2] < -0.2 and heli_s[3] > 0.2
+                and orni_s[0] < -0.2 and orni_s[1] == 0.45 and orni_s[2] > 0.2 and orni_s[3] < -0.1
+                and idle_s[:4] == (0.0, -1.0, 0.0, 0.0))
+    report.check('Futaba Mode 2 stick extraction maps THR/COL/STR, RUD, ELE, AIL across all four craft',
+                 signs_ok, f'aero={aero_s[:4]} quad={quad_s[:4]} heli={heli_s[:4]} orni={orni_s[:4]}')
+
+    # Dock bottom-center cleanly without colliding with radar, VU, FOC, or hex strip.
+    rad = avionics.gate_radar((0.0, 2.0, 0.0), 180.0, 108, 34, 1, grounds, clock=1.0)
+    vu = retro_meters.vu_meter(0.5, 108, 34, clock=1.0, taken=rad)
+    foc = foc_panel.docked([{'angle': 0.1, 'w': 400.0, 'amps': 20.0}] * 2, ('PROP', 'VECT'), 108, 34, taken={**rad, **vu})
+    taken = {**rad, **vu, **foc}
+    tx_cells = rc_tx.docked(aero_s, 108, 34, clock=1.0, taken=taken)
+    bot_r = max(r for r, _c in tx_cells)
+    lft_c, rgt_c = min(c for _r, c in tx_cells), max(c for _r, c in tx_cells)
+    hx = retro_meters.hex_bus_strip({'at': (0.0, 2.0, 0.0), 'vel': (0.0, 0.0, 5.0), 'acc': (0.0, 0.0, 0.0)},
+                                    [{'amps': 12.0}], 58.0, 32.0, 108, 34, clock=1.0, taken={**taken, **tx_cells})
+    txt = ''.join(chr(tx_cells[k][0]) for k in sorted(tx_cells))
+    no_fit = rc_tx.docked(aero_s, 40, 20, clock=1.0)
+    held = {'tx': True}
+    craft_keys.PAD['keys']['j'](held, 'j', 1.0)
+    off = held['tx']
+    craft_keys.PAD['keys']['J'](held, 'J', 2.0)
+    report.check('Futaba transmitter docks bottom-center, clears adjacent HUD widgets, and toggles on J',
+                 bool(tx_cells) and not (set(tx_cells) & set(taken)) and not (set(tx_cells) & set(hx))
+                 and bot_r == 33 and abs((lft_c + rgt_c) * 0.5 - 53.5) <= 1.0
+                 and 'FUTABA M2' in txt and 'THR/RUD' in txt and 'ELE/AIL' in txt and 'AERO' in txt
+                 and not no_fit and off is False and held['tx'] is True,
+                 f'bot={bot_r} cols=({lft_c},{rgt_c}) off={off}')
+
+    # Live render smoke across all four aircraft graphics modules with `_craft_inset`.
+    pose = {'at': (0.0, 2.0, 0.0), 'vel': (0.0, 0.0, 8.0), 'acc': (0.0, 0.0, 0.0), 'turn': turn0,
+            'h': 2.0, 'controls': (0.4, 0.1, -0.2, 0.3), 'phase': 0.5}
+    tags_ok = []
+    for gfx, st, rots, lbls, badge in (
+        (quadcopter, quad_s, [(0.1, 350.0, 40.0, 38.0, 35.0)] * 4, ('FL', 'FR', 'RR', 'RL'), 'QUAD'),
+        (heli_gfx, heli_s, [(0.1, 300.0, 40.0, 38.0, 35.0)] * 2, ('MAIN', 'TAIL'), 'HELI'),
+        (orni_gfx, orni_s, [(0.1, 320.0, 40.0, 38.0, 35.0)] * 2, ('FORE', 'AFT'), 'ORNI'),
+        (aero_gfx, aero_s, [(0.1, 550.0, 40.0, 38.0, 35.0)] * 2, ('PROP', 'VECT'), 'AERO'),
+    ):
+        spec = {'_craft_inset': ((0.0, 0.0, 0.0), False, False, False, False,
+                                 [(0.1, r[1], 18.0) for r in rots], lbls, 60.0, 90.0, {},
+                                 (7, False), False, True, False, 58.0, 40.0, 38.0, 0.0, True, st)}
+        res, _fl, _pk = craft_view._resolve_inset(spec, pose, 50.0, 16.0, 104, 34, None, False, grounds, 1.5)
+        plain = '\n'.join(gfx.render(pose, rots, 104, 34, inset=spec, clock=1.5))
+        tags_ok.append(bool(res) and 'FUTABA M2' in plain and badge in plain)
+    report.check('all four aircraft renderers draw the bottom-center Futaba Mode 2 overlay',
+                 all(tags_ok), str(tags_ok))
+
+
+ROSTER = (test_flir_and_degauss_brownout, test_p7_radar_gimbal_rf_and_meters,
+          test_futaba_mode2_transmitter_overlay)
 
 
 def main(argv=None):

@@ -54,7 +54,7 @@ def _opening_in_wind():
     sky.stand(False)
     route, air = aerobatics.routine(aerobat.CARD[:6]), weather.air(3)
     max_roll, max_across, stage = 0.0, 0.0, 'idle'
-    for k in range(int(34.0 / dt)):
+    for k in range(int(55.0 / dt)):
         st = sky.state()
         route['seen'] = dict(aerokin.seen(law, st, dt, aerobat.PULL_MAX, aerobat.PULL_MAX), spent=False)
         stage, row = aerobatics.fly(route, k * dt, ('held', 'fit') if law['held'] else ('fit',))

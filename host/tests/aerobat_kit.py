@@ -43,12 +43,18 @@ def check_aerobat_torque_roll_and_course(report):
             sky, route, law, fl = aerobat.Sky(airfield.solids()), aerobatics.routine(af.CARD), aerokin.fresh(), af.fresh()
             sky.stand(False)
             fl['air'] = None if kind == 'still' else weather.air(sd, kind=kind)
-            clock, ke, pts = 0.0, [], []
+            clock, ke, rh, pts = 0.0, [], [], []
             for _ in range(int(75.0 / 0.02)):
                 for clock, fr in af.passed(rotors, sky, route, law, fl, clock, 0.02):
                     at, t = [float(x) for x in fr['at']], fr['turn']
                     if fl['stage'] == 'knife pass' and abs(fl['row'].get('knife', 0.0)) > 0.99:
                         ke.append((at[0] * rs + at[2] * rc, abs(float(t[1][0])), abs(float(t[1][2]))))
+                    elif fl['stage'] == 'rolling harrier' and fl['row'].get('roll', 0.0) > 0.0:
+                        tx = at[0] - aerobat.TAIL_PIN_M * float(t[0][1])
+                        ty = at[1] - aerobat.TAIL_PIN_M * float(t[1][1])
+                        tz = at[2] - aerobat.TAIL_PIN_M * float(t[2][1])
+                        rh.append((at[0] * rs + at[2] * rc, tx * rc - tz * rs, ty,
+                                   math.degrees(math.asin(max(-1.0, min(1.0, float(t[1][1])))))))
                     elif fl['stage'] == 'torque-roll':
                         tx = at[0] - aerobat.TAIL_PIN_M * float(t[0][1])
                         ty = at[1] - aerobat.TAIL_PIN_M * float(t[1][1])
@@ -59,6 +65,7 @@ def check_aerobat_torque_roll_and_course(report):
                 if fl['crashes'] > 0 or (pts and fl['stage'] != 'torque-roll'):
                     break
             mid = [p for p in pts if -10.0 <= p[0] <= 20.0]
+            rh_m = [p for p in rh if -14.0 <= p[0] <= 26.0]
             tr_rows[kind] = (
                 fl['crashes'], (min(p[0] for p in ke), max(p[0] for p in ke),
                                 min(p[1] for p in ke), max(p[2] for p in ke)),
@@ -67,7 +74,11 @@ def check_aerobat_torque_roll_and_course(report):
                 max(p[1] for p in pts) - min(p[1] for p in pts),
                 max(p[2] for p in pts) - min(p[2] for p in pts),
                 max(p[3] for p in mid) - min(p[3] for p in mid),
-                max(p[4] for p in pts))
+                max(p[4] for p in pts),
+                (min(p[0] for p in rh), max(p[0] for p in rh),
+                 max(p[1] for p in rh_m) - min(p[1] for p in rh_m),
+                 max(p[2] for p in rh_m) - min(p[2] for p in rh_m),
+                 max(p[3] for p in rh_m) - min(p[3] for p in rh_m)))
         sky, route, law, fl = aerobat.Sky(airfield.solids()), aerobatics.routine(airfield.CARD), aerokin.fresh(), af.fresh()
         fl['air'] = None
         clock, lap_t0, laps, prev, vs, gs = 0.0, None, [], 0, [], []
@@ -97,6 +108,14 @@ def check_aerobat_torque_roll_and_course(report):
                      'wind tr=[%.1f..%.1f] mid %.3f full %.3f h %.3f m %.2f deg' % (
                          st[1][0], st[1][1], st[2][0], st[2][1], st[3], st[4], st[5], st[6], st[7],
                          cw[2][0], cw[2][1], cw[3], cw[4], cw[5], cw[6]))
+        report.check('rolling harrier spans the full runway with steady tail fin and pitch still and in 4 m/s wind',
+                     st[8][0] <= lo_a + 4.0 and st[8][1] >= hi_a and st[8][2] <= 0.35
+                     and st[8][3] <= 0.40 and st[8][4] <= 6.0
+                     and cw[8][0] <= lo_a + 4.0 and cw[8][1] >= hi_a and cw[8][2] <= 0.35
+                     and cw[8][3] <= 0.35 and cw[8][4] <= 6.0,
+                     'still rh=[%.1f..%.1f] ac %.3f y %.3f pit %.1f deg; wind rh=[%.1f..%.1f] ac %.3f y %.3f pit %.1f deg' % (
+                         st[8][0], st[8][1], st[8][2], st[8][3], st[8][4],
+                         cw[8][0], cw[8][1], cw[8][2], cw[8][3], cw[8][4]))
         report.check('tightened obstacle course laps under 25 s past 19.5 m/s and 3.2 g with zero strikes',
                      fl['crashes'] == 0 and len(laps) == airfield.LAPS and max(laps) < 25.0
                      and max(vs) >= 19.5 and max(gs) >= 3.2,
