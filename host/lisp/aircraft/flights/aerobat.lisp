@@ -99,7 +99,7 @@
     (limit_vertical_ascent 12.0m)))
 
 (defstunt hover
-  (base hover) (height 0.9m))
+  (base hover) (height 0.579m))
 
 (defstunt high
   (base high) (height 6.0m))
@@ -121,8 +121,8 @@
   (knife -1.0) (lean 147.15m_s2) (home 0.0) (lined 0.0))
 
 (defstunt rolling_harrier
-  (base hover) (height 1.38m) (pace 5.0m_s) (speed 8.0m_s)
-  (roll 0.75) (lean 147.15m_s2) (home 0.0) (lined 0.0))
+  (base hover) (height 0.515m) (pace 5.0m_s) (speed 7.6m_s)
+  (roll 0.72) (lean 147.15m_s2) (home 0.0) (lined 0.0))
 
 (defstunt unwind
   (base unwind) (height 0.9m) (pace 2.5m_s) (slide -2.0m_s))

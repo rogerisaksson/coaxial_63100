@@ -5,10 +5,11 @@ from machine import libm
 from machine.aircraft import aerokin, airfield
 from machine.aircraft.aerobatics import ease
 from machine.aircraft.aerobat import airframe as _aero_af
-from machine.aircraft.aerobat.airframe import (DIVE_M_S, GRAVITY, INERTIA, K_PITCH_Q, K_ROLL_Q, K_YAW,
+from machine.aircraft.aerobat.airframe import (DIVE_M_S, FLOOR_M, GRAVITY, INERTIA, K_PITCH_Q, K_ROLL_Q, K_YAW,
                                                MASS_KG, PROP_R, RHO, ROTATE_M_S, TAIL_PIN_M, WING, WO_PULL, WO_TURN,
                                                _AB_CFG, _aero_cda, _aero_inflow, _prop_drag, slipstream)
-from machine.aircraft.aerobat.step_obs import C45, RW_C, RW_S
+from machine.aircraft.aerobat.step_obs import (C45, FIN_C, FIN_H, REST_H_M, RW_C, RW_S, STAB_C, STAB_H,
+                                               TAIL_FLOOR_M, WING_C, WING_H)
 from machine.aircraft.helicopter.kit import SO3, _observe_wind_spin, observer_params
 from machine.aircraft.wingborne import _WB, flare
 
@@ -16,6 +17,48 @@ _AER_OBS = observer_params(_aero_af)
 _FIN_GAIN, _FIN_ALONG, _FIN_REG = (
     _AB_CFG['fin_wind_gain'], _AB_CFG['fin_wind_along'], _AB_CFG['fin_wind_reg_share'])
 _DIVE_VH = _AB_CFG['dive_vh_share']
+
+
+def tail_kinematics(h, turn, vel, spin):
+    """Exact `(d_tail, v_tail, d_wing)`: lowest `vfin`/`hstab` clearance, tail vertical speed, and wing clearance."""
+    r0, r1, r2 = turn[1][0], turn[1][1], turn[1][2]
+    a0, a1, a2 = abs(r0), abs(r1), abs(r2)
+    y_cg = h + REST_H_M
+    y_fin = (y_cg + (FIN_C[0] * r0 + FIN_C[1] * r1 + FIN_C[2] * r2)
+             - (FIN_H[0] * a0 + FIN_H[1] * a1 + FIN_H[2] * a2))
+    y_stab = (y_cg + (STAB_C[0] * r0 + STAB_C[1] * r1 + STAB_C[2] * r2)
+              - (STAB_H[0] * a0 + STAB_H[1] * a1 + STAB_H[2] * a2))
+    y_wing = (y_cg + (WING_C[0] * r0 + WING_C[1] * r1 + WING_C[2] * r2)
+              - (WING_H[0] * a0 + WING_H[1] * a1 + WING_H[2] * a2))
+    return min(y_fin, y_stab), vel[1] + TAIL_PIN_M * (r0 * spin[2] - r2 * spin[0]), y_wing
+
+
+def tail_air_share(d_tail):
+    """Smooth `[0, 1]` tail-free-air factor: `0` when scraping asphalt, `1` clear of ground contact."""
+    return ease((d_tail - _AB_CFG['tail_guard_lo_m']) / _AB_CFG['tail_guard_span_m'])
+
+
+def tail_cushion(d_tail, v_tail, d_wing, vy, r11, airborne, row_height, knife):
+    """Direct-thrust vertical relief (N) damping tail-scrape approach and guarding wingtips without pitching nose up."""
+    if not airborne or row_height < 0.0 or r11 <= _AB_CFG['tail_cush_r11']:
+        return 0.0
+    d_damp, a_skim = _AB_CFG['tail_damp_m'], 0.0
+    if d_tail < d_damp:
+        prox = ease((d_damp - d_tail) / d_damp)
+        a_skim = _AB_CFG['tail_pen_kp'] * max(0.0, -d_tail) + _AB_CFG['tail_damp_kd'] * prox * max(0.0, -v_tail)
+    w_lim = _AB_CFG['wing_guard_m']
+    if abs(knife) < _AB_CFG['wing_guard_knife'] and d_wing < w_lim:
+        w_prox = ease((w_lim - d_wing) / w_lim)
+        a_skim += _AB_CFG['wing_guard_kp'] * (w_lim - d_wing) + _AB_CFG['wing_guard_kd'] * w_prox * max(0.0, -vy)
+    a_skim = min(_AB_CFG['tail_cush_max_g'] * GRAVITY, a_skim)
+    return MASS_KG * a_skim / max(_AB_CFG['tail_cush_den'], r11)
+
+
+def tail_floor(row):
+    """Speed- and wing-blended minimum hover floor, m: `FLOOR_M` on wing rows, `TAIL_FLOOR_M` in prop-hang/torque-roll."""
+    wing_off = 1.0 - max(0.0, min(1.0, float(row.get('wing', 1.0))))
+    base_floor = FLOOR_M + wing_off * (TAIL_FLOOR_M - FLOOR_M)
+    return base_floor * max(0.0, 1.0 - libm.hypot(row.get('speed', 0.0), row.get('slide', 0.0)) / _AB_CFG['fast_speed_m_s'])
 
 
 def observe(core, state, dt, turn=None, vel=None, spin=None):
@@ -63,6 +106,7 @@ def observe(core, state, dt, turn=None, vel=None, spin=None):
              if w_p > 1.0 and abs(s_along) < SO3['inflow_edge_max_x'] * w_p * PROP_R else 0.0)
     q_p = _prop_drag(share, elev, ail, w_p)
     w_lift = WING.lift(u, turn)
+    w_pre, p_pre, t_pre = list(core.wind), list(core.push_hat), list(core.turn_hat)
     for a in (0, 1, 2):
         off = vel[a] - core.vel_hat[a]
         acc = (lift * up[a] + w_lift[a]) / MASS_KG - (GRAVITY if a == 1 else 0.0) \
@@ -77,6 +121,17 @@ def observe(core, state, dt, turn=None, vel=None, spin=None):
     fin_k = (WING.arm * WING.fin * WING.q * along / INERTIA[2]) if along > _FIN_ALONG else 0.0
     _observe_wind_spin(core, u, fast, alpha, gamma, up, spin, tau, INERTIA, dt, 0.0,
                        (t0[0], t1[0], t2[0]), WING.jacobian(u, turn), _AER_OBS, fin_k, _FIN_GAIN, _FIN_REG)
+    tail_air = tail_air_share(tail_kinematics(h, turn, vel, spin)[0])
+    if tail_air < 1.0:
+        bleed = max(0.0, 1.0 - (1.0 - tail_air) * _AB_CFG['tail_push_bleed'] * dt)
+        for a in (0, 1, 2):
+            core.vel_hat[a] = vel[a] + tail_air * (core.vel_hat[a] - vel[a])
+            core.spin_hat[a] = spin[a] + tail_air * (core.spin_hat[a] - spin[a])
+            core.wind[a] = w_pre[a] + tail_air * (core.wind[a] - w_pre[a])
+            core.push_hat[a] = p_pre[a] + tail_air * (core.push_hat[a] - p_pre[a])
+            core.turn_hat[a] = t_pre[a] + tail_air * (core.turn_hat[a] - t_pre[a])
+        if core.push_hat[1] > 0.0:
+            core.push_hat[1] *= bleed
 
 
 def spin_share(row, airborne, wingborne):

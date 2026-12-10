@@ -132,14 +132,14 @@ LIFT_M, RUN_M, OPENING_M, OPEN_M_S = 20.0, 8.0, 11.0, 18.0
 _TRANSIT_R, _TRANSIT_M, _KNIFE_IN_M = 12.0, 76.0, 12.0
 PASS_M, PASS_M_S, KNIFE_M, DESCENT_M, PULL_M = 114.0, KNIFE_PASS['speed'], KNIFE_PASS['height'], 12.0, 15.0
 HARRIER_M, HARRIER_H, HARRIER_M_S, HARRIER_ROLL = (
-    79.0, ROLLING_HARRIER['height'], ROLLING_HARRIER['speed'], ROLLING_HARRIER['roll'])
+    70.5, ROLLING_HARRIER['height'], ROLLING_HARRIER['speed'], ROLLING_HARRIER['roll'])
 RUN_IN_M = 117.6
 #: Gusty, the opening's pass higher by the law's gusts times GUST_S, m (`aerobat.law.GUST_S`).
 GUST_S = 0.6
 #: Full-runway torque-roll walk from near to far threshold (`RUNWAY_ALONG[0] -> RUNWAY_ALONG[1]`):
 #: flat-top cosine-ramped trapezoid inside hover-spin LQR (`wing = 0.0`, `lean` unlocked so
 #: walking speed never throttles the 220 deg/s spin, tail fin pinned along the centreline).
-TR_WALK_M_S, TR_SPIN_S, TR_ACC_S, TR_HOLD_S, TR_SETTLE_S = 2.2, 0.9, 2.8, 1.2, 0.3
+TR_WALK_M_S, TR_SPIN_S, TR_ACC_S, TR_HOLD_S, TR_SETTLE_S = 2.35, 0.9, 3.2, 1.2, 0.3
 _TR_DIST = RUNWAY_ALONG[1] - RUNWAY_ALONG[0]
 _TR_CRUISE_S = max(0.0, _TR_DIST / TR_WALK_M_S - TR_ACC_S)
 _TR_MOVE_S = _TR_CRUISE_S + 2.0 * TR_ACC_S
@@ -147,7 +147,7 @@ _TR_TOTAL_S = TR_SPIN_S + _TR_MOVE_S + TR_HOLD_S
 def _smooth_bend(pts, radius=3):
     """Smooth step curvature transitions along a laid path while keeping `(a, b, psi)` geometry exact."""
     n = len(pts)
-    ws = tuple(0.5 * (1.0 + math.cos(math.pi * k / (radius + 1))) for k in range(-radius, radius + 1))
+    ws = tuple(0.5 * (1.0 + libm.cos(math.pi * k / (radius + 1))) for k in range(-radius, radius + 1))
     norm = sum(ws)
     return tuple(
         (pts[i][0], pts[i][1], pts[i][2],
@@ -166,9 +166,9 @@ _DROP = tuple(_ramp((s - (_OPEN_AT[4] + _KNIFE_IN_M) + 2.0 * DESCENT_M) / (2.0 *
               - _ramp((s - _OPEN_AT[5] + PULL_M) / PULL_M) for s in range(len(_OPEN)))
 _SIDE = tuple(_ramp((s - (_OPEN_AT[4] + _KNIFE_IN_M)) / DESCENT_M) - _ramp((s - _OPEN_AT[5] + PULL_M) / PULL_M)
               for s in range(len(_OPEN)))
-_HARR_S0 = _OPEN_AT[8] + 36.0
-_HARR_SLOW_S0, _HARR_SLOW_M = _OPEN_AT[8] - 4.0, 50.0
-_HARR = tuple(_ramp((s - (_OPEN_AT[8] + 22.0)) / 22.0) for s in range(len(_OPEN)))
+_HARR_S0 = _OPEN_AT[8] + 44.0
+_HARR_SLOW_S0, _HARR_SLOW_M = _OPEN_AT[8] - 12.0, 36.0
+_HARR = tuple(_ramp((s - (_OPEN_AT[8] + 32.0)) / 32.0) for s in range(len(_OPEN)))
 OPENING = tuple(p + (HIGH_M - (HIGH_M - KNIFE_M) * d - (HIGH_M - HARRIER_H) * h, k)
                 for p, d, k, h in zip(_OPEN, _DROP, _SIDE, _HARR))
 

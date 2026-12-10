@@ -75,8 +75,8 @@ def _opening_in_wind():
 def test_aerobat_routine(report):
     """`aerobat` flies its card on its airfield: off the runway, a teardrop at 60 deg/s, the
     knife-edge back down it at 20 m/s - its wings within 20 deg of upright, its lower tip a few
-    centimetres over the runway -, a low rolling harrier pass back up the runway, its 3D figures,
-    its circuit and down on the runway."""
+    centimetres over the runway -, a tail-skimming rolling harrier pass back up the runway, its
+    3D figures, its circuit and down on the runway."""
     from machine.aircraft import aerobat, airfield
     c, stages, sky = _routine()
     hit_w, stage_w, held_w, roll_w, across_w = _opening_in_wind()
@@ -96,8 +96,10 @@ def test_aerobat_routine(report):
                          for p in ke)
                  and max(p['sp0'] for p in turns) < 2.7 and 'rolling harrier' in stages
                  and len(rh) > 250 and max(p['roll_ang'] for p in rh) > 7.8
-                 and max(p['belly'] for p in rh) > 0.90 and min(p['belly'] for p in rh) < -0.90
-                 and all(0.9 < p['h'] < 2.7 and abs(p['across']) < 1.5 and p['tip'] > 0.5 for p in rh)
+                 and max(p['belly'] / max(1e-6, math.sqrt(max(0.0, 1.0 - p['r11'] ** 2))) for p in rh) > 0.98
+                 and min(p['belly'] / max(1e-6, math.sqrt(max(0.0, 1.0 - p['r11'] ** 2))) for p in rh) < -0.98
+                 and max(p['r11'] for p in rh) > 0.70
+                 and all(0.35 < p['h'] < 2.7 and abs(p['across']) < 1.5 and p['tip'] > 0.10 for p in rh)
                  and hit_w is None and stage_w == 'prop-hang' and held_w and roll_w > 7.8 and across_w < 1.5
                  and abs(hov[-1]['h'] - aerobat.STUNTS['hover']['height']) < 0.06 and hov[-1]['held']
                  and c['harrier'][-1]['h'] > aerobat.STUNTS['climbing_harrier']['height'] - 0.5

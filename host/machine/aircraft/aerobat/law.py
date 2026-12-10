@@ -8,7 +8,8 @@ from machine.aircraft.aerobat.airframe import (ATT_KD, ATT_KP, FLOOR_M, GRAVITY,
                                                RUNWAY_RAD, VECT_GOV_RAD_S, WATERFALL_HZ, WATERFALL_RAD, WING,
                                                _AB_CFG as _AB, _aero_cda)
 from machine.aircraft.aerobat.alloc import se3_allocate
-from machine.aircraft.aerobat.observer import flare_step, observe, spin_along, spin_lift_eff, spin_margin, spin_share
+from machine.aircraft.aerobat.observer import (flare_step, observe, spin_along, spin_lift_eff, spin_margin,
+                                               spin_share, tail_air_share, tail_cushion, tail_floor, tail_kinematics)
 from machine.aircraft.aerobat.step import AERO_TAG, step_arrays
 from machine.aircraft.aerobat.step_obs import blend_mppi
 from machine.aircraft.helicopter.kit import (SO3, Answer, _mat_mul, _plan_hold, _rot_x, _smooth_target,
@@ -193,7 +194,7 @@ class Core:
         law['speed'] = (lsp0 * d_c + lsp1 * d_s, -lsp0 * d_s + lsp1 * d_c)
         law['heading'] = _turn_heading((c_al, s_al), rate_p, dt)
         reach = max(aerokin.LEAST * GRAVITY, pull_max)
-        self.floor = FLOOR_M * max(0.0, 1.0 - math.hypot(row.get('speed', 0.0), row.get('slide', 0.0)) / _AB['fast_speed_m_s'])
+        self.floor = tail_floor(row)
         r_climb = dict(row, height=max(self.floor, row['height'] + self.margin(row))) if row['height'] >= 0.0 else row
         vx, vy, vz = vel[0] - self.wind[0], vel[1] - self.wind[1], vel[2] - self.wind[2]
         v2 = sum((vx * vx, vy * vy, vz * vz))
@@ -269,6 +270,10 @@ class Core:
         else:
             r_des, w_ff, f_des, stunt, inv, a_ff = self._target_attitude(
                 law, row, state, turn, yaw, rate, acc_des, ay_use, dt, u, w_lift)
+            if not stunt:
+                d_tail, v_tail, d_wing = tail_kinematics(float(state['h']), turn, vel, [float(x) for x in state['spin']])
+                f_des += tail_cushion(d_tail, v_tail, d_wing, vel[1], turn[1][1], self.airborne,
+                                      float(row['height']), float(row.get('knife', 0.0)))
         return r_des, w_ff, f_des, stunt, inv, rh, c, s, target_yaw, a_ff
 
     def se3(self, law, row, state, turn, spin, u, r_des, w_ff, f_des, dt, reach, limits=None, a_ff=(0.0, 0.0, 0.0)):
@@ -290,7 +295,9 @@ class Core:
         turn = [[float(x) for x in r] for r in state['turn']]
         spin, vel, at = ([float(x) for x in state[k]] for k in ('spin', 'vel', 'at'))
         observe(self, state, dt, turn, vel, spin)
-        a_slow, a_rms, a_push = min(1.0, dt / GUST_SLOW_S), min(1.0, dt / GUST_RMS_S), min(1.0, dt / PUSH_S)
+        d_tail, _v_tail, _d_wing = tail_kinematics(float(state['h']), turn, vel, spin)
+        tail_air = tail_air_share(d_tail)
+        a_slow, a_rms, a_push = min(1.0, dt / GUST_SLOW_S), tail_air * min(1.0, dt / GUST_RMS_S), min(1.0, dt / PUSH_S)
         ws, wd = self.wind_slow, self.wind
         self.wind_slow = [ws[a] + a_slow * (wd[a] - ws[a]) for a in (0, 1, 2)]
         self.gust2 += a_rms * (sum((wd[a] - self.wind_slow[a]) * (wd[a] - self.wind_slow[a]) for a in (0, 1, 2)) - self.gust2)
