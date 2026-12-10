@@ -20,26 +20,8 @@ from machine.texts import kernel, ortho
 from machine.moves import anatomy, leap, seated
 from machine.stack import wrench
 from machine.errors import MachineError
+from machine.texts.acts_nodes import ENVELOPES, LEGS, NODES, PLANTAR
 
-#: The robot's modes by the suite's nodes: what a node's stiffness or gate moves; its head has none.
-NODES = {':calcaneus': ('mode_foot_rock',), ':talocrural': ('mode_foot_rock',),
-         ':tibiofemoral': ('mode_axial_compression', 'mode_limb_lift'),
-         ':coxofemoral': ('mode_sagittal_shift', 'mode_lateral_shift', 'mode_stance_width', 'mode_pelvis_list',
-                          'mode_pelvis_turn', 'mode_sagittal_drive'),
-         ':l4-l5-lumbar': ('mode_pitch_attitude',), ':c7-t12-thoracic': ('mode_pitch_attitude',),
-         ':glenohumeral': ('mode_arm_swing',), ':c1-c2-atlas': (), ':craniofacial': ()}
-#: The robot's legs' nodes: a furniture's post-contact gain moves these.
-LEGS = (':calcaneus', ':talocrural', ':tibiofemoral', ':coxofemoral')
-#: The robot's centre of mass in its sagittal unit off where it stands, its ankles under its hips
-#: (`figure.stand`, `seated.com`): over its heels' back edge, over its soles. Sat on a seat at the robot's
-#: heels its hips are 0.27 m behind its ankles, its knees over its toes (its ankle 0.3 rad): at its heels'
-#: edge its trunk is 40 deg forward, over its ankles 69 (its manifest's masses: legs 11.9 kg, pelvis 4.7,
-#: trunk 14.6 kg 0.40 m up); the suite's eccentric hand-over, 0.68 rad, puts it at its heels' edge. An
-#: envelope by its mode: its stage, where the robot's centre of mass goes.
-ENVELOPES = {':eccentric-feathered-zero': 'descent', ':eccentric-damping': 'descent', ':eccentric-arc-glide': 'descent',
-             ':momentum-preload': 'preload', ':concentric-drive': 'drive'}
-#: A cross-fade onto these buses is the robot's soles taking it again: its ZMP engaged, no furniture's gain.
-PLANTAR = (':plantar-bilateral',)
 #: The robot's ZMP's words (`modal`): let go, in its support.
 NONE, SUPPORT = 0.0, 1.0
 #: A row's grain, ms: the wire's.
@@ -136,8 +118,8 @@ def _crossfade(p, then, at, modes, body):
     """A cross-fade: the furniture taking the robot - its ZMP let go, its knees held where its hips met the
     seat (bent on, its feet came off the floor), its legs at its post-contact gain -, then its trunk settled
     on it, its centre of mass where it sits so (`seated.com`; left at its heels its law folded the robot over
-    it and stood it up), back as it leaned over its descent, its time and curve; or its soles, its ZMP engaged
-    and its slide over the seat ended. Settled as the seat took the robot, or after it in its 0.32 s, its
+    it and stood it up), back as it leaned over its descent, its time and curve, its sagittal shift at rest's
+    stiffness; or its soles, its ZMP engaged and its slide over the seat ended. Settled as the seat took the robot, or after it in its 0.32 s, its
     centre of mass asked 11 cm back at 5.4 m/s^2, its soles pushed its hips 2 cm up off it."""
     plantar, ms, shape = p['to-bus'] in PLANTAR, p['transfer-time-ms'], _curve(p)
     seat = not plantar and at['seat'] is not None
@@ -152,7 +134,8 @@ def _crossfade(p, then, at, modes, body):
     at['weighs'], at['trunk'] = fade.weighs, settle if settle is not None and seat else at.get('trunk', 0.0)
     return [fade] + ([Phase('contact', 'settle', leaned, leaned, {
         'mode_pitch_attitude': settle / modes['mode_pitch_attitude'][0],
-        'mode_sagittal_shift': seated.com(at['knee'], at['ankle'], settle, modes, body)}, {}, None, None, shape=curve)]
+        'mode_sagittal_shift': seated.com(at['knee'], at['ankle'], settle, modes, body)},
+        {'mode_sagittal_shift': sprung('mode_sagittal_shift', 1.0, 1.0, modes)}, None, None, shape=curve)]
         if settle is not None and seat else [])
 
 
