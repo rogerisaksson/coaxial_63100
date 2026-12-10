@@ -473,7 +473,7 @@ def render(angles, width, height, yaw=30.0, pitch=8.0, zoom=1.0, colour=True, tr
     mb = gpu_motion.mesh_blur_props(lit, width, height, depth, fl) if (clock is not None and see != 'actuators') else []
     return braille(depth, rgb, fl, width, height, colour, overlay, leaders,
                    mb + prop_lines(props or (), *v, travel, dents, rounds)
-                   + _arrows.layers(arrows, *v, travel) + wired
+                   + _arrows.layers(arrows, *v, travel, props=props) + wired
                    + hoses.layers(who, frames, hosed, travel, *v, depth)
                    + marks.layers(who, laid or (lambda: who.pose(angles, root=root, _frames=frames)), *v, depth)
                    + [(d, ink) for segs, ink in (horizon or ())

@@ -88,9 +88,10 @@ def step_sink(rotor, amps, volts, dt, through, cooling, switching=True):
         rotor['cooling'], amps, volts, dt, board_airflow(rotor, through), cooling, switching=switching)
 
 
-def parked(rotors, sky, flight, dt):
-    """Hold the quad dead-off and stationary on the pad while advancing pack, weather, and thermal observers."""
-    from machine.aircraft import quad
+def parked(rotors, sky, flight, dt, craft=None):
+    """Hold the craft dead-off and stationary on the pad while advancing pack, weather, and thermal observers."""
+    if craft is None:
+        from machine.aircraft import quad as craft
     if any(not r['cut'] for r in rotors):
         park(rotors)
     cells, air = flight['cells'], flight.get('air')
@@ -100,25 +101,28 @@ def parked(rotors, sky, flight, dt):
         heat = r['rig'].board.thermal
         heat.airspeed(told, truth=through)
         heat.fast_forward(dt * heat.HASTE, live=True)
-        step_sink(r, 0.0, cells['volts'], dt * heat.HASTE, through, quad.COOLING, switching=False)
+        step_sink(r, 0.0, cells['volts'], dt * heat.HASTE, through, craft.COOLING, switching=False)
     if air is not None:
         weather.blown(air, dt)
 
 
-def start_step(rotors, sky, flight, dt):
+def start_step(rotors, sky, flight, dt, craft=None):
     """Advance sensorless open-loop align+ramp from 0 rpm in real-time `dt` increments without blocking."""
     from coaxial.control.motion import SETTLE_S
-    from machine.aircraft import pull, quad
+    if craft is None:
+        from machine.aircraft import quad as craft
+    idle_w = float(craft.IDLE_RAD_S)
     cells, air, watts = flight['cells'], flight.get('air'), 0.0
     for r in rotors:
         board = r['rig'].board
         drive, loop = board.drive, board.ctrl
-        idle = quad.IDLE_RAD_S * r['pairs']
+        rm = r.get('rotor', pull.ROTOR)
+        idle = idle_w * r['pairs']
         st = r.get('spin_t')
         if st is None:
             loop.off()
             loop.drop()
-            drive.model.configure(b=pull.ROTOR.b, load=0.0, vdc=cells['volts'])
+            drive.model.configure(b=rm.b, load=0.0, vdc=cells['volts'])
             drive.write(id_ref=qflight.START_A, iq_ref=0.0, theta=drive.state()['theta_hat'],
                         omega_target=idle, accel=idle / (0.75 * qflight.START_S))
             drive.hold()
@@ -136,19 +140,19 @@ def start_step(rotors, sky, flight, dt):
         else:
             qflight.turned(r, dt)
         watts += qflight.stated(r)
-        drive.model.configure(b=pull.ROTOR.b, vdc=cells['volts'], load=quad.K_DRAG * r['w'] * abs(r['w']))
+        drive.model.configure(b=rm.b, vdc=cells['volts'], load=rm.drag * r['w'] * abs(r['w']))
         r['spin_t'] = nxt
         if nxt >= qflight.START_S + SETTLE_S - 1e-9:
-            loop.rows([(0.0, quad.IDLE_RAD_S)])
+            loop.rows([(0.0, idle_w)])
             loop.on()
-            r.update(ask=quad.IDLE_RAD_S, cut=False, spin_t=None)
+            r.update(ask=idle_w, cut=False, spin_t=None)
     flightpack.drawn(cells, watts, dt)
     told, through = weather.airspeeds(sky.state(False), air)
     for r in rotors:
         heat = r['rig'].board.thermal
         heat.airspeed(told, truth=through)
         heat.fast_forward(dt * heat.HASTE, live=True)
-        step_sink(r, r.get('amps') or 0.0, cells['volts'], dt * heat.HASTE, through, quad.COOLING)
+        step_sink(r, r.get('amps') or 0.0, cells['volts'], dt * heat.HASTE, through, craft.COOLING)
     if air is not None:
         weather.blown(air, dt)
 
@@ -199,6 +203,37 @@ def arm_emulated(rig, clock=1, warm_s=100.0, room='bench', rotor_m=None):
     return rotor
 
 
+def _warm_tracks(flown):
+    """Pre-build cached `sweep` and `course` spline tables during boot so takeoff and lap entry never stall."""
+    from machine.aircraft import course, sweep
+    card = getattr(flown, 'CARD', ())
+    if any(row[0] == 'sweep' for row in card):
+        sweep.track()
+    for row in card:
+        if 'lapped' in str(row[4]).split():
+            ways = getattr(row[1], 'ways', None)
+            if ways is None or isinstance(ways, tuple):
+                if getattr(flown, 'FIELD', None) is None:
+                    course.track(ways)
+            break
+
+
+def _warm_core(core, sky, law, flight):
+    """Bind compiled `bodied` C libraries during boot so the first `spool` step never stalls."""
+    if not hasattr(core, '_step'):
+        return
+    frame = sky.state(False)
+    for _ in range(2):
+        core.step(law, aerobatics.PRESSED, frame, qflight.TICK_S, flight['pull'])
+    if hasattr(sky, '_wing_step'):
+        for _ in range(2):
+            sky.step((0.0, 0.0, 0.0, 0.0, 0.0, 0.0), qflight.TICK_S, None, driven=True)
+        sky.reset()
+    core.reset()
+    law.clear()
+    law.update(aerokin.fresh())
+
+
 class Flight:
 
     """A craft's flight as `apart.paced` steps it: its time `t`, its `epoch` - begun again each
@@ -226,6 +261,8 @@ class Flight:
         self.route, self.law, self.flight = aerobatics.routine(flown.CARD), aerokin.fresh(), flown.fresh()
         self.t, self.epoch, self.aim, self.frame = 0.0, 0, gimbal.REST, self.sky.state()
         self.origin = self.rotors[0].get('origin') or self.rotors[0]['rig'].origin
+        _warm_tracks(flown)
+        _warm_core(self.flight['core'], self.sky, self.law, self.flight)
 
     def apply(self, command):
         """{'reset': True}: the flight begun again on its spot, a new epoch; {'wind': True}: the

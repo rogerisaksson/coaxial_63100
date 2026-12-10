@@ -25,6 +25,7 @@ frame waits on, built while the page opens its board. The worker is a daemon and
 nothing it draws or warms may start a pool or a process crew (`coaxial.draw.easel` decimates
 itself).
 """
+import gc
 import importlib
 import inspect
 import os
@@ -49,6 +50,12 @@ LOOK_S = 0.5
 MODULE = 'module'
 
 
+#: Relaxed GC threshold inside the `Ahead` render worker after `warm()` freezes static meshes.
+WORKER_GC_THRESHOLD = (60000, 20, 20)
+#: Bounded live-frame grace wait (s) when a non-blocking worker is milliseconds from completing.
+GRACE_S = 0.006
+
+
 def _lit(held, found):
     """The worker's lit raster on `found`, made on the first ask for it; None without a card."""
     from coaxial.graphics import gpu
@@ -71,7 +78,7 @@ def serve(asks, drawn, module, function, lay=False):
     os.close(null)
     with open(os.devnull, 'w', encoding='utf-8') as sink:
         sys.stdout = sys.stderr = sink
-        placed.placed()
+        placed.placed(cache=True)
         held = {}
         try:
             from coaxial.graphics import card
@@ -87,6 +94,9 @@ def serve(asks, drawn, module, function, lay=False):
             elif module == 'coaxial.graphics.gynoid':
                 from coaxial.graphics.gpu_motion import warm_gynoid
                 warm_gynoid(render, _lit(held, found) if found is not None else None)
+            gc.collect()
+            gc.freeze()
+            gc.set_threshold(*WORKER_GC_THRESHOLD)
             drawn.put(('ready', found.info.get('device', 'GPU') if found is not None else None))
             while True:
                 ask = asks.get()
@@ -118,7 +128,7 @@ class Ahead:
 
     """`module.function` drawing in a process of its own, a frame ahead of the page that asks."""
 
-    def __init__(self, module, function, waits=True, laid=False):
+    def __init__(self, module, function, waits=True, laid=False, grace_s=0.0):
         self._lock = threading.RLock()
         self._asks, self._drawn = CONTEXT.Queue(), CONTEXT.Queue()
         self._process = None
@@ -140,7 +150,7 @@ class Ahead:
         self._asked = False
         # Each drawing waited for, or the newest drawn (`drawn`); the calls since the one returned was asked; the
         # calls so far, the call whose ask is being drawn and the one whose drawing was returned; that drawing.
-        self.waits, self.behind = waits, 0
+        self.waits, self.behind, self.grace_s = waits, 0, float(grace_s)
         self._calls, self._at, self._of, self._shown = 0, 0, 0, None
 
     def alive(self):
@@ -202,8 +212,15 @@ class Ahead:
             try:
                 said = self._drawn.get_nowait()
             except queue.Empty:
-                self.behind = self._calls - self._of
-                return self._shown
+                if self.grace_s > 0.0 and self._shown is not None:
+                    try:
+                        said = self._drawn.get(timeout=self.grace_s)
+                    except queue.Empty:
+                        self.behind = self._calls - self._of
+                        return self._shown
+                else:
+                    self.behind = self._calls - self._of
+                    return self._shown
             self._shown, self._of = _word(said), self._at
         self._asks.put((args, kwargs))
         self._asked, self._at = True, self._calls

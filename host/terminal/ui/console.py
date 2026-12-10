@@ -61,7 +61,7 @@ MOUSE_ON, MOUSE_OFF = '\033[?1002h\033[?1006h', '\033[?1006l\033[?1002l'
 #: The reporting off and on, its SGR kept: a terminal's listeners for drags and releases laid anew.
 REARM = '\033[?1002l\033[?1002h'
 PASTE_ON, PASTE_OFF = '\033[?2004h', '\033[?2004l'
-HOLD_S, WHEEL_STEP, DRAG_STEP = 1.0, 0.12, 0.02
+HOLD_S, REASSERT_S, WHEEL_STEP, DRAG_STEP = 1.0, 10.0, 0.12, 0.02
 #: A bracketed paste's markers, and how long a paste's bytes may stop coming before its end marker ere it is
 #: let go: VS Code writes a paste to the program 50 characters every 5 ms, so till its end they keep coming.
 PASTE_START, PASTE_END, PASTE_GAP_S = '\033[200~', '\033[201~', 0.5
@@ -102,7 +102,9 @@ def _set_console_mode(restore=None, mouse=True):
     handle, was = kernel.GetStdHandle(-10), ctypes.c_uint()
     if not kernel.GetConsoleMode(handle, ctypes.byref(was)):
         return None
-    kernel.SetConsoleMode(handle, restore if restore is not None else console_mode(was.value, mouse))
+    want = restore if restore is not None else console_mode(was.value, mouse)
+    if want != was.value:
+        kernel.SetConsoleMode(handle, want)
     return was.value
 
 
@@ -168,7 +170,7 @@ class Keys:
         self._buffer = self._pending = self._paste_held = ''
         self._pasting = False
         self._pan_at, self._panned, self._spun = (0, 0), (0.0, 0.0), (0.0, 0.0)
-        self._buttons, self._held_at, self._last_key_at, self._paste_at = 0, 0.0, 0.0, 0.0
+        self._buttons, self._held_at, self._reassert_at, self._last_key_at, self._paste_at = 0, 0.0, 0.0, 0.0, 0.0
         self._unreleased = 0                 # the buttons the terminal told pressed and not let go, a bit each
 
     def __enter__(self):
@@ -276,7 +278,7 @@ class Keys:
             if self._was_mode is None:
                 self._was_mode = was
             out.write(MOUSE_ON + PASTE_ON)
-            self._held_at = time.monotonic()
+            self._held_at = self._reassert_at = time.monotonic()
         else:
             out.write(MOUSE_OFF + PASTE_OFF)
             _set_console_mode(mouse=False)
@@ -286,12 +288,16 @@ class Keys:
         return self._grabbed
 
     def _hold(self):
-        """Re-assert mouse reporting and console mode."""
-        _set_console_mode()
-        out = sys.__stdout__ or sys.stdout
-        out.write(MOUSE_ON + PASTE_ON)
-        out.flush()
-        self._held_at = time.monotonic()
+        """Re-assert console mode and mouse reporting without spamming stdout when mode is intact."""
+        now = time.monotonic()
+        was = _set_console_mode()
+        drifted = was is not None and was != console_mode(was, True)
+        if drifted or (now - self._reassert_at >= REASSERT_S):
+            out = sys.__stdout__ or sys.stdout
+            out.write(MOUSE_ON + PASTE_ON)
+            out.flush()
+            self._reassert_at = now
+        self._held_at = now
 
     def _rearm(self):
         """The terminal's reporting off and on (REARM), for a view holding the mouse."""

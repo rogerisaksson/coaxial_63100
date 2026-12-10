@@ -297,7 +297,12 @@ def begun(law, flight):
     on its spot."""
     law.clear()
     law.update(aerokin.fresh())
-    flight.update(core=aero.Core(), row=dict(aerobatics.DOWN),
+    core = flight.get('core')
+    if core is not None and hasattr(core, 'reset'):
+        core.reset()
+    else:
+        core = aero.Core()
+    flight.update(core=core, row=dict(aerobatics.DOWN),
                   eyes=senses.eyes() if flight.get('eyes') else None)
 
 

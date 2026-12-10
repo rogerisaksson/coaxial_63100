@@ -313,6 +313,7 @@ def reset_motion():
 def warm_craft(render_fn, rotor_count, lit=None):
     """Pre-warm GPU rasterizer, motion-blur shaders, C11 retro/Braille libs, inset, and scenery."""
     from coaxial.graphics import avionics, foc_panel, gpu_motion, onboard, retro_meters, shapes
+    from machine.aircraft import airfield
     from tools.cores import raster_braille, raster_retro
     raster_braille._lib()
     raster_retro._lib()
@@ -327,6 +328,13 @@ def warm_craft(render_fn, rotor_count, lit=None):
                 'h': 2.0, 'controls': (0.0, 0.0, 0.0, 0.0)}
         render_fn(pose, rot, 76, 26, yaw=yaw, centre=(x, 2.0, 0.0), lit=lit, world=True, gate=1,
                   inset=spec if k == 2 else None, clock=k * 0.033)
+    # Also pre-warm spectator airfield scenery, WorldBlur VB, and gimbal airfield cache for post-course cuts.
+    for k, (x, yaw) in enumerate(((0.0, 30.0), (0.6, 36.0))):
+        pose = {'at': (x, 2.0, 0.0), 'turn': shapes.turn_about('z', 0.0),
+                'vel': (12.0 if k else 0.0, 0.0, 0.0), 'acc': (0.0, 0.0, 0.0),
+                'h': 2.0, 'controls': (0.0, 0.0, 0.0, 0.0)}
+        render_fn(pose, rot, 76, 26, yaw=yaw, centre=(x, 2.0, 0.0), lit=lit, world=True, gate=None,
+                  field=airfield, inset=spec if k == 1 else None, clock=0.2 + k * 0.033)
     onboard.reset_blur()
     foc_panel.reset_wave()
     avionics.reset_radar_trail()

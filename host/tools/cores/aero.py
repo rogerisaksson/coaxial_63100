@@ -225,6 +225,10 @@ class Core:
         self.out = Out()
         self.lib.aero_init(self.state, ctypes.byref(self.params))
 
+    def reset(self):
+        """Reset observer and blend state in place without reallocating ctypes buffers."""
+        self.lib.aero_init(self.state, ctypes.byref(self.params))
+
     def step(self, flown, read):
         """One pass on the payload `flown` and the reading `read`: the answer."""
         self.lib.aero_step(self.state, ctypes.byref(flown), ctypes.byref(read),

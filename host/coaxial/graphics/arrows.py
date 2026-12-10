@@ -1,7 +1,7 @@
 """3D movement pattern & telemetry arrows on the floor/surface and in space."""
 import math
 
-from coaxial.graphics.callouts import line
+from coaxial.graphics.callouts import lines as draw_lines
 from coaxial.graphics.lit import project
 from machine.body import figure
 from machine.body.compile import G_M_S2 as G
@@ -32,25 +32,57 @@ STOP_DOING = {'brake', 'touch'}
 _SURF_KINDS = {'slope', 'stairs', 'snow', 'ice', 'rug', 'slip', 'sill', 'board', 'brick'}
 
 
-def surface_at(x, z, props=(), include_furniture=False):
-    """(y, normal_xyz) of the walkable surface at world (x, z), conforming to props."""
-    best_y, best_n = 0.0, (0.0, 1.0, 0.0)
+class _SurfCache(list):
+    """Pre-filtered walkable/hole surface planes `(kind, cx, cy, cz, hx, hy, hz, r_bound, inv_ny, r00..r22)`."""
+
+
+def _compile_surfaces(props, include_furniture=False):
+    """Pre-filter `props` once into compact float tuples for fast O(k) `surface_at` queries."""
+    if isinstance(props, _SurfCache):
+        return props
     kinds = _SURF_KINDS | ({'chair', 'bed'} if include_furniture else set())
+    out = _SurfCache()
     for prop in (props or ()):
         if len(prop) < 4:
             continue
-        kind, (cx, cy, cz), (hx, hy, hz), ((r00, r01, r02), (r10, r11, r12), (r20, r21, r22)) = prop[:4]
-        nx, ny, nz = float(r01), float(r11), float(r21)
+        kind = prop[0]
+        if kind != 'hole' and kind not in kinds:
+            continue
+        (cx, cy, cz), (hx, hy, hz), ((r00, r01, r02), (r10, r11, r12), (r20, r21, r22)) = prop[1:4]
+        ny = float(r11)
         if abs(ny) < 0.2:
             continue
-        py = cy + hy * ny - (nx * (x - cx - hy * nx) + nz * (z - cz - hy * nz)) / ny
-        ux, uy, uz = x - cx, py - cy, z - cz
-        if abs(ux * r00 + uy * r10 + uz * r20) > hx + 0.02 or abs(ux * r02 + uy * r12 + uz * r22) > hz + 0.02:
+        hx, hy, hz = float(hx), float(hy), float(hz)
+        if kind == 'chair' and hy > 0.10:
+            continue
+        if kind == 'bed' and hy > 0.20:
+            continue
+        r_bound = math.hypot(hx, hz) + hy + 0.05
+        out.append((kind, float(cx), float(cy), float(cz), hx, hy, hz, r_bound, 1.0 / ny,
+                    float(r00), float(r01), float(r02), float(r10), ny, float(r12),
+                    float(r20), float(r21), float(r22)))
+    return out
+
+
+def surface_at(x, z, props=(), include_furniture=False):
+    """(y, normal_xyz) of the walkable surface at world (x, z), conforming to props."""
+    best_y, best_n = 0.0, (0.0, 1.0, 0.0)
+    if not props:
+        return best_y + 0.004, best_n
+    table = props if isinstance(props, _SurfCache) else _compile_surfaces(props, include_furniture)
+    for (kind, cx, cy, cz, hx, hy, hz, r_bound, inv_ny,
+         r00, nx, r02, r10, ny, r12, r20, nz, r22) in table:
+        dx, dz = x - cx, z - cz
+        if abs(dx) > r_bound or abs(dz) > r_bound:
+            continue
+        py = cy + hy * ny - (nx * (dx - hy * nx) + nz * (dz - hy * nz)) * inv_ny
+        uy = py - cy
+        if abs(dx * r00 + uy * r10 + dz * r20) > hx + 0.02 or abs(dx * r02 + uy * r12 + dz * r22) > hz + 0.02:
             continue
         if kind == 'hole':
-            best_y, best_n = min(best_y, float(cy - hy)), (0.0, 1.0, 0.0)
-        elif kind in kinds and not (kind == 'chair' and hy > 0.10) and not (kind == 'bed' and hy > 0.20) and py >= best_y - 1e-4:
-            best_y, best_n = float(py), (nx, ny, nz)
+            best_y, best_n = min(best_y, cy - hy), (0.0, 1.0, 0.0)
+        elif py >= best_y - 1e-4:
+            best_y, best_n = py, (nx, ny, nz)
     return best_y + 0.004, best_n
 
 
@@ -166,28 +198,30 @@ def _spec(kind, origin=None, normal=None, setpoint=(0.0, 0.0, 0.0), actual=(0.0,
 
 
 def _jump_arrow(doing, _now, origin, normal, heading, sh, ch, spd_phys, props, tw_ord):
+    surf = _compile_surfaces(props, True)
     spd_f = max(tw_ord[0], spd_phys)
     fwd = 0.45 if doing in _JUMP_UP else (0.38 if doing in _JUMP_DN else (min(0.55, spd_f * 0.55) if spd_f > 0.08 else 0.0))
     vy_j = 2.2 if doing in (_JUMP_UP | {'throw'}) - {'crouch_load', 'seat_land'} else (1.2 if doing in ('load', 'crouch_load') else 1.6)
     fill, l_pt = max(0.25, min(1.0, vy_j / 2.2)), (origin[0] + fwd * sh, origin[1], origin[2] + fwd * ch)
     has_fwd = abs(fwd) > 0.05
-    l_pt = (l_pt[0], surface_at(l_pt[0], l_pt[2], props, True)[0], l_pt[2]) if has_fwd else l_pt
-    t_segs = _ring_segments(l_pt[0], l_pt[2], 0.16, props, 8, True) if has_fwd else []
+    l_pt = (l_pt[0], surface_at(l_pt[0], l_pt[2], surf, True)[0], l_pt[2]) if has_fwd else l_pt
+    t_segs = _ring_segments(l_pt[0], l_pt[2], 0.16, surf, 8, True) if has_fwd else []
     return _spec('jump', origin, normal, (fwd, 0.85, 0.0), (tw_ord[0], vy_j, tw_ord[2]), fill, l_pt,
-                 *_vertical_arrow(origin, 0.85, fill, 1.0, fwd, heading, props), t_segs, heading=heading, pelvis_yaw=heading)
+                 *_vertical_arrow(origin, 0.85, fill, 1.0, fwd, heading, surf), t_segs, heading=heading, pelvis_yaw=heading)
 
 
 def _fall_arrow(doing, now, origin, _normal, heading, sh, ch, _spd_phys, props, tw_ord):
+    surf = _compile_surfaces(props, True)
     where, vel_xz = now.get('where', (0.0, 0.90, 0.0)), now.get('velocity', (0.0, 0.0))
     ty = 0.45 if doing in _SEAT_BED else (0.22 if (doing in _FLOOR or now.get('fallen')) else 0.58)
     tf = math.sqrt(2.0 * max(0.04, float(where[1]) - ty) / G)
     po = -0.18 if doing in _SEAT_BED else (0.22 if doing in _FLOOR else 0.25)
     lx, lz = float(where[0]) + float(vel_xz[0]) * tf + po * sh, float(where[2]) + float(vel_xz[1]) * tf + po * ch
-    ly, l_norm = surface_at(lx, lz, props, True)
+    ly, l_norm = surface_at(lx, lz, surf, True)
     l_pt, fill = (lx, ly, lz), max(0.25, min(1.0, (0.90 - float(where[1])) / max(0.12, 0.90 - ty)))
     f_segs, fl_segs = _surface_path_arrow(
-        origin, heading, (lx - origin[0]) * sh + (lz - origin[2]) * ch, (lx - origin[0]) * ch - (lz - origin[2]) * sh, 0.0, fill, props)
-    rings = _ring_segments(lx, lz, 0.20, props, 8, True, True) + _ring_segments(lx, lz, 0.10, props, 8, True, False)
+        origin, heading, (lx - origin[0]) * sh + (lz - origin[2]) * ch, (lx - origin[0]) * ch - (lz - origin[2]) * sh, 0.0, fill, surf)
+    rings = _ring_segments(lx, lz, 0.20, surf, 8, True, True) + _ring_segments(lx, lz, 0.10, surf, 8, True, False)
     return _spec('fall', origin, l_norm, l_pt, tw_ord, fill, l_pt, [*f_segs, (tuple(map(float, where)), l_pt)], fl_segs,
                  rings, heading=heading, pelvis_yaw=heading)
 
@@ -246,11 +280,25 @@ def _actual_twist(now, se2_st, sh, ch, doing, any_key):
     return tw_act
 
 
-def describe(now, se2_st=None):
+#: Minimal telemetry keys needed from `now` by `describe()` (avoids IPC-pickling vision/props/drives).
+_ARROW_KEYS = ('where', 'angles', 'turn', 'heading', 'doing', 'entry',
+               'velocity', 'speed', 'twist', 'twist_actual', 'fallen')
+
+
+def arrow_state(now):
+    """Extract compact dict of only the keys `describe()` reads from `now` (omits `props` and `vision`)."""
+    if not isinstance(now, dict):
+        return now
+    return {k: now[k] for k in _ARROW_KEYS if k in now}
+
+
+def describe(now, se2_st=None, props=None):
     """Compute 3D movement pattern indicator specification for `now` and `se2_st`."""
     if not now:
         return _spec('idle')
-    props = now.get('props') or ()
+    props_raw = now.get('props') if 'props' in now else props
+    props_raw = props_raw or ()
+    props = _compile_surfaces(props_raw, False)
     origin = feet_origin(now, props)
     _, normal = surface_at(origin[0], origin[2], props)
     raw_hd, doing, vel_xz = float(now.get('heading', 0.0)), str(now.get('doing', 'rest')), now.get('velocity', (0.0, 0.0))
@@ -264,7 +312,7 @@ def describe(now, se2_st=None):
     tw_act = _actual_twist(now, se2_st, sh, ch, intent, any_key)
     vx_act, vy_act, wz_act = tw_act
     act_mag = math.hypot(vx_act, vy_act)
-    special = _describe_special(intent, now, origin, normal, pyaw, sh, ch, spd_phys, props, tw_act)
+    special = _describe_special(intent, now, origin, normal, pyaw, sh, ch, spd_phys, props_raw, tw_act)
     if special is not None:
         return special
     if intent in STOP_DOING:
@@ -300,22 +348,24 @@ def _rasterize(segments, m, cam, centre, travel):
     from coaxial.model.blocks import numpy as np
     if not segments:
         return None
-    pts = np.array([[p[0] - travel[0], p[1], p[2] - travel[1]]
-                    for seg in segments for p in seg], dtype=float)
+    pts = np.asarray(segments, dtype=float).reshape(-1, 3)
+    if travel[0] or travel[1]:
+        pts = pts - (travel[0], 0.0, travel[1])
     sx, sy, w = project(pts, m, cam, centre)
+    ok = (w[0::2] > 0.0) & (w[1::2] > 0.0)
+    if not ok.any():
+        return None
     dots = np.zeros((int(cam['height']), int(cam['width'])), bool)
-    for k in range(0, len(pts), 2):
-        if w[k] > 0.0 and w[k + 1] > 0.0:
-            line(dots, (sx[k], sy[k]), (sx[k + 1], sy[k + 1]))
+    draw_lines(dots, sx[0::2][ok], sy[0::2][ok], sx[1::2][ok], sy[1::2][ok])
     return dots if dots.any() else None
 
 
-def layers(arrows_in, m, cam, centre, travel=(0.0, 0.0)):
+def layers(arrows_in, m, cam, centre, travel=(0.0, 0.0), props=None):
     """[(dots, ink)] for `lit.braille`: setpoint frame, stop/landing target, and actual fill."""
     if not isinstance(arrows_in, (tuple, dict)):
         return []
-    spec = (describe(arrows_in[0], arrows_in[1]) if isinstance(arrows_in, tuple)
-            else (arrows_in if 'frame_segments' in arrows_in else describe(arrows_in, None)))
+    spec = (describe(arrows_in[0], arrows_in[1], props=props) if isinstance(arrows_in, tuple)
+            else (arrows_in if 'frame_segments' in arrows_in else describe(arrows_in, None, props=props)))
     kind = spec.get('kind', 'idle')
     out = []
     for key, ink in (('frame_segments', FRAME_INK), ('target_segments', LAND_INK), ('fill_segments', FILL_INK)):

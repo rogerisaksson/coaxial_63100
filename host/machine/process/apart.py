@@ -12,6 +12,7 @@ placed as a loop from its process's start (`looped`): what is found for one loop
                                        # (a command), `step` (wall s left out of the pace), `said`
                                        # (its ratio to the wall, its headroom)
 """
+import gc
 import math
 import multiprocessing
 import queue
@@ -21,8 +22,9 @@ import weakref
 from machine.process import placed
 
 #: Behind the wall by more than SLICE_S, a world runs one slice and drops the rest of its debt;
-#: held to its page, it runs LEAD_S of its time past what that has shown at the most, s.
-SLICE_S, LEAD_S = 0.05, 0.15
+#: held to its page, it runs LEAD_S of its time past what that has shown at the most, s, and refills
+#: its lead cushion up to LEAD_FLOOR of LEAD_S after any transient stall.
+SLICE_S, LEAD_S, LEAD_FLOOR = 0.05, 0.15, 0.6
 
 #: The processes run apart are spawned: none inherits the page's threads.
 CONTEXT = multiprocessing.get_context('spawn')
@@ -35,6 +37,10 @@ DRAIN_S = 0.01
 
 #: Terminated after close's wait, the process is joined TERM_JOIN_S s at the most.
 TERM_JOIN_S = 0.2
+
+
+#: Relaxed GC threshold inside real-time physics workers after world boot freezes static state.
+PACED_GC_THRESHOLD = (60000, 20, 20)
 
 
 def put(states, item):
@@ -65,67 +71,79 @@ def paced(world, commands, states, shown=None, lead_s=LEAD_S, realtime=True, say
     second stepping, the waits left out), and at each new epoch. A pass's `step` returns the wall
     seconds it spent that the pace leaves out; `rest_s` the loop's least turn while it waits."""
     put(states, world.said(None))
+    prev_gc = gc.get_threshold()
+    gc.collect()
+    gc.freeze()
+    gc.set_threshold(*PACED_GC_THRESHOLD)
     wake = getattr(world, 'wake', None)
     wall0 = wall_said = time.perf_counter()
     sim0, said_at, spent, ran, ratio, headroom = world.t, 0.0, 0.0, 0.0, 1.0, 1.0
     passes = 0
-    while True:
-        epoch, heard = world.epoch, False
-        try:
-            while True:
-                command = commands.get_nowait()
-                if command is None:
-                    return
-                world.apply(command)
-                heard = True
-        except queue.Empty:
-            pass
-        if heard and world.epoch == epoch and say_s > 0.0:
-            put(states, world.said(None))
-        began = time.perf_counter()
-        if world.epoch == epoch:
-            if not realtime:
-                due = world.t + slice_s
-            else:
-                due = sim0 + (began - wall0)
-                if due - world.t > slice_s:
+    try:
+        while True:
+            epoch, heard = world.epoch, False
+            try:
+                while True:
+                    command = commands.get_nowait()
+                    if command is None:
+                        return
+                    world.apply(command)
+                    heard = True
+            except queue.Empty:
+                pass
+            if heard and world.epoch == epoch and say_s > 0.0:
+                put(states, world.said(None))
+            began = time.perf_counter()
+            if world.epoch == epoch:
+                if not realtime:
                     due = world.t + slice_s
-                    wall0, sim0 = began - slice_s, world.t
-            if shown is not None:
-                due = min(due, shown.value + lead_s)
-            from_t = step_t0 = world.t
-            while world.t < due - 1e-9 and world.epoch == epoch:
-                t_step = time.perf_counter()
-                left_out = world.step()
-                wall0 += left_out
-                wall_said += left_out
-                now_w = time.perf_counter()
-                spent += max(0.0, (now_w - t_step) - left_out)
-                ran += world.t - from_t
-                from_t, passes = world.t, passes + 1
-                if world.epoch == epoch and world.t - said_at >= say_s:
-                    wall_dt = now_w - wall_said
-                    headroom = ran / spent if spent > 1e-6 else headroom
-                    ratio = min(1.0, ran / wall_dt) if (realtime and wall_dt > 1e-6) else headroom
-                    told = world.said(ratio, headroom)
-                    if isinstance(told, dict):
-                        told = dict(told, mj=(passes / wall_dt if wall_dt > 1e-6 else 0.0, ratio, headroom))
-                    wall_said, spent, ran, said_at, passes = now_w, 0.0, 0.0, world.t, 0
-                    put(states, told)
-                if realtime and world.t > step_t0 and now_w - began >= slice_s:
-                    break
-        last_wall = time.perf_counter()
-        if world.epoch != epoch:
-            wall0 = wall_said = last_wall
-            sim0, said_at, spent, ran, passes = world.t, 0.0, 0.0, 0.0, 0
-            put(states, world.said(None))
-            continue
-        if realtime:
-            rest = rest_s - (last_wall - began)
-            if rest > 0.0:
-                time.sleep(rest)
-                if wake is not None:
-                    wake()
+                else:
+                    due = sim0 + (began - wall0)
+                    if due - world.t > slice_s:
+                        due = world.t + slice_s
+                        wall0, sim0 = began - slice_s, world.t
+                if shown is not None:
+                    floor_lead = shown.value + LEAD_FLOOR * lead_s
+                    if realtime and world.t < floor_lead and due < floor_lead:
+                        due = min(floor_lead, world.t + slice_s)
+                        wall0, sim0 = began, due
+                    due = min(due, shown.value + lead_s)
+                from_t = step_t0 = world.t
+                while world.t < due - 1e-9 and world.epoch == epoch:
+                    t_step = time.perf_counter()
+                    left_out = world.step()
+                    wall0 += left_out
+                    wall_said += left_out
+                    now_w = time.perf_counter()
+                    spent += max(0.0, (now_w - t_step) - left_out)
+                    ran += world.t - from_t
+                    from_t, passes = world.t, passes + 1
+                    if world.epoch == epoch and world.t - said_at >= say_s:
+                        wall_dt = now_w - wall_said
+                        headroom = ran / spent if spent > 1e-6 else headroom
+                        ratio = min(1.0, ran / wall_dt) if (realtime and wall_dt > 1e-6) else headroom
+                        told = world.said(ratio, headroom)
+                        if isinstance(told, dict):
+                            told = dict(told, mj=(passes / wall_dt if wall_dt > 1e-6 else 0.0, ratio, headroom))
+                        wall_said, spent, ran, said_at, passes = now_w, 0.0, 0.0, world.t, 0
+                        put(states, told)
+                    if realtime and world.t > step_t0 and now_w - began >= slice_s:
+                        break
+            last_wall = time.perf_counter()
+            if world.epoch != epoch:
+                wall0 = wall_said = last_wall
+                sim0, said_at, spent, ran, passes = world.t, 0.0, 0.0, 0.0, 0
+                put(states, world.said(None))
+                continue
+            if realtime:
+                rest = rest_s - (last_wall - began)
+                if rest > 0.0:
+                    time.sleep(rest)
+                    if wake is not None:
+                        wake()
+    finally:
+        gc.set_threshold(*prev_gc)
+        gc.unfreeze()
 
 
 def looped(target, *args):

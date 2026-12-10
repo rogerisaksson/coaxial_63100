@@ -346,6 +346,10 @@ def _wait_frame(keys, page, shown, started, period):
         page.update(shown, refresh=True)
 
 
+#: Relaxed GC thresholds during live 30 FPS views so short-lived Rich/Crt containers avoid per-frame GC pauses.
+LIVE_GC_THRESHOLD = (60000, 20, 20)
+
+
 def run_view(board_view, console, period, frames, draw, on_input=None,
              tick=None, mouse=False, on_click=None, on_drag=None,
              scroll_keys=True, on_pan=None, select=SELECT_KEYS, pad=None, state=None):
@@ -358,8 +362,10 @@ def run_view(board_view, console, period, frames, draw, on_input=None,
     period = max(period, 1.0 / FPS_CAP)
     click, drag = on_click or _ignore, on_drag or _ignore
     count, beat = 0, Beat(period)
+    prev_gc = gc.get_threshold()
     gc.collect()
     gc.freeze()
+    gc.set_threshold(*LIVE_GC_THRESHOLD)
     stalls = _stall_log() if console else None
     try:
         with curtain(board_view) as page, Keys(console, mouse=mouse, select=select, pan=on_pan is not None,
@@ -415,6 +421,7 @@ def run_view(board_view, console, period, frames, draw, on_input=None,
         return None
     finally:
         _DRAWN_AT[:] = [None, None]
+        gc.set_threshold(*prev_gc)
         gc.unfreeze()
         if stalls is not None:
             faulthandler.cancel_dump_traceback_later()

@@ -28,6 +28,7 @@ coaxial.graphics.onboard), there or not (C).
 import argparse
 import collections
 import functools
+import itertools
 import math
 import sys
 
@@ -40,7 +41,7 @@ from terminal.ui.marquee import Marquee
 from terminal.views.quad import keys as craft_keys
 from terminal.views.quad.craft_hud import ROTORS, compose_craft
 from terminal.views.quad.keys import ZOOM_STEP
-from terminal.ui.ahead import Ahead
+from terminal.ui.ahead import GRACE_S as _AHEAD_GRACE_S, Ahead
 from terminal.ui.screen import FPS_CAP, closing, drawn_next, run_view, say
 from terminal.ui.stage import boot, stage
 from terminal.ui.taskbar import room
@@ -209,10 +210,15 @@ def _boot_craft(craft, gfx, flown_mod, labels, word, args, banner):
     """Boot flight and `Ahead` GPU renderer in parallel."""
     emu = not args.simulated and bool(args.port) and str(args.port).startswith('emulator://')
     with boot('LINKING %s ROTORS' % word.upper()) as ready:
-        drawing = Ahead(gfx.__name__, 'render', waits=bool(args.frames), laid=True)
+        drawing = Ahead(gfx.__name__, 'render', waits=bool(args.frames), laid=True,
+                        grace_s=0.0 if args.frames else _AHEAD_GRACE_S)
         apart = None
         try:
             apart = flying.Flying(craft, flown_mod, len(labels), port=args.port if emu else None)
+            build = (getattr(gfx, 'mesh', None) or getattr(gfx, 'heli_mesh', None)
+                     or getattr(gfx, 'orni_mesh', None) or getattr(gfx, 'aero_mesh', None))
+            if build is not None:
+                drawn_radius(build)
             said, d_name = apart.first(), drawing.name
         except RuntimeError as exc:
             say('fail', 'rotors', str(exc))
@@ -377,8 +383,13 @@ def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, loo
             held, shown['flight'], rotors=shown['rotors'],
             over=any(r['amps'] > pull.I_MAX for r in shown['rotors']))
         shown_t = shown['t']
-        tr_rows = list(trace) if not trace or trace[-1][0] <= shown_t else [
-            r for r in trace if r[0] <= shown_t]
+        if not trace or trace[-1][0] <= shown_t:
+            tr_rows = list(trace)
+        else:
+            end = len(trace)
+            while end > 0 and trace[end - 1][0] > shown_t:
+                end -= 1
+            tr_rows = list(itertools.islice(trace, end))
         return compose_fn(board_view, origin, shown['rotors'], shown['frame'], shown['flight'],
                           tr_rows, shown_t, art, yaw=yaw)
 

@@ -12,4 +12,5 @@ VIEWS = ('test_views_terminal.py', 'test_views_front.py', 'test_views_rotor.py',
          'test_views_marks.py', 'test_views_motion.py', 'test_views_retro.py', 'test_views_gnarly.py',
          'test_views_bared.py', 'test_views_seat.py', 'test_views_tube.py', 'test_views_atlas.py',
          'test_views_apps.py',
-         'test_views_grove.py', 'test_views_built.py', 'test_views_ribbed.py', 'test_views_face.py')
+         'test_views_grove.py', 'test_views_built.py', 'test_views_ribbed.py', 'test_views_face.py',
+         'test_views_stutters.py')

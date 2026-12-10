@@ -12,7 +12,7 @@ from rich.text import Text
 
 from coaxial.comm.session import Origin
 from coaxial.draw import gauges as _gauges
-from coaxial.graphics import avionics_retro, gynoid, horizon, likeness
+from coaxial.graphics import arrows as _arrows, avionics_retro, gynoid, horizon, likeness
 from coaxial.graphics.callouts import packed
 from machine.body import figure
 from machine.process import sprung
@@ -25,7 +25,7 @@ from terminal.views.humanoid_keys import CHARGE_MAX_N, PAD, charging, clicked, f
 from terminal.views.playback import Playback
 from terminal.views.scanner import VisionScanner, docked_vision
 from terminal.ui import bindings, crt_fx, recorder, screen as _screen
-from terminal.ui.ahead import Ahead
+from terminal.ui.ahead import GRACE_S as _AHEAD_GRACE_S, Ahead
 from terminal.ui.marquee import Marquee
 from terminal.ui.screen import PORT, FPS_CAP, closing, run_view, say
 from terminal.ui.stage import boot, frame_of, stage
@@ -255,7 +255,8 @@ def _draw_viewport(state, now, width, height, terminal):
         props=now.get('props'), dents=now.get('dents'),
         rounds=now.get('rounds'), mark=marked(state, now, time.monotonic()),
         legend=legend(state['shown'], width) if state['called'] != 'none' else None,
-        dressed=state['skin'] == 'dressed', like=likeness.FOUND, see=_seen(state), inset=inset, arrows=(now, state.get('pad')),
+        dressed=state['skin'] == 'dressed', like=likeness.FOUND, see=_seen(state), inset=inset,
+        arrows=(_arrows.arrow_state(now), state.get('pad')),
         hosed=None if state['skin'] == 'dressed' else now['t'], own_head=True, built=True, clock=now['t'],
         horizon=horizon.segments(now, now.get('props') or (), state.get('horizon') or 'off') or None)
     asked = state.setdefault('asked', collections.deque(maxlen=ASKED))
@@ -356,6 +357,7 @@ def main(argv=None):
         body, name = _boot_humanoid(board_view, state)
         # A live page never waits for its drawing; a smoke's frames each its own state's, but --live's.
         state['ahead'].waits = bool(args.frames) and not args.live
+        state['ahead'].grace_s = 0.0 if state['ahead'].waits else _AHEAD_GRACE_S
         if args.tour:
             gym.toggle_tour(state)
         if args.prompt:

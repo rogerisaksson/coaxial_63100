@@ -81,12 +81,21 @@ def step(rotors, sky, route, law, flight, clock, dt, craft=helicopter):
             ('held', law['held']), ('spent', spent), ('fit', fit)) if holds])
         now_lined = lined(route)
         if now_lined != was_lined:
+            from terminal.views.quad import flying
             sky.stand(now_lined)
             sky.reset()
             begun(law, flight, craft)
+            flying.park(rotors)
             core = flight['core']
         flight.update(pull=have, share=have / (aerokin.HEADROOM * flight['top']), row=row)
-        flown(rotors, sky, core, law, row, flight, dt, craft)
+        if name == 'idle' and all(r['cut'] and r['w'] <= 0.0 for r in rotors):
+            from terminal.views.quad import flying
+            flying.parked(rotors, sky, flight, dt, craft)
+        elif name == 'spool' and any(r['cut'] for r in rotors):
+            from terminal.views.quad import flying
+            flying.start_step(rotors, sky, flight, dt, craft)
+        else:
+            flown(rotors, sky, core, law, row, flight, dt, craft)
     else:
         name = CRASHED
         wreck['for'] += dt
@@ -112,7 +121,12 @@ def begun(law, flight, craft=helicopter):
     """Reset `law` and the craft's 3D `Core` back to the spot."""
     law.clear()
     law.update(aerokin.fresh())
-    flight.update(core=craft.Core(), row=dict(aerobatics.DOWN),
+    core = flight.get('core')
+    if core is not None and hasattr(core, 'reset'):
+        core.reset()
+    else:
+        core = craft.Core()
+    flight.update(core=core, row=dict(aerobatics.DOWN),
                   controls=(0.0, 0.0, 0.0, 0.0))
 
 

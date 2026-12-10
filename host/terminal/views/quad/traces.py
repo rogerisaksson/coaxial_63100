@@ -31,6 +31,9 @@ LEFT_HEAD, RIGHT_HEAD = '\x1b[38;2;210;255;255m', '\x1b[38;2;255;210;255m'
 GRATICULE_INK, PEAK_INK = '\x1b[38;2;24;54;60m', '\x1b[38;2;146;64;128m'
 GRATICULE_STEP, PEAK_TAIL_COLS = 5, 4
 GRATICULE_DOT, PEAK_BAR = 0x02, 0x09
+_LOG_SPAN = math.log10(TOP_M / LINEAR_M)
+_ARR_TAG = object()
+_VEC_MIN = 64
 
 
 def height_y(h):
@@ -40,6 +43,34 @@ def height_y(h):
         return LINEAR_SHARE * max(0.0, h) / LINEAR_M
     return min(1.0, LINEAR_SHARE + (1.0 - LINEAR_SHARE) * math.log10(h / LINEAR_M)
                / math.log10(TOP_M / LINEAR_M))
+
+
+def _bin_arrays(ts, shares, now, dots_x):
+    """Vectorized column binning for `(ts, shares)` NumPy arrays, matching scalar `_dots` exactly."""
+    import numpy as np
+    if not math.isfinite(now) or len(ts) == 0:
+        return [0.0] * dots_x, [0] * dots_x, [-math.inf] * dots_x, {}
+    fin = np.isfinite(ts) & np.isfinite(shares)
+    if not fin.any():
+        return [0.0] * dots_x, [0] * dots_x, [-math.inf] * dots_x, {}
+    ts_f, sh_f = ts[fin], shares[fin]
+    xs = np.rint((1.0 - (now - ts_f) / TRACE_S) * (dots_x - 1)).astype(np.int64)
+    in_b = (xs >= 0) & (xs < dots_x)
+    xi, si = xs[in_b], sh_f[in_b]
+    counts = np.bincount(xi, minlength=dots_x)
+    sums = np.bincount(xi, weights=si, minlength=dots_x)
+    peaks = np.full(dots_x, -np.inf, dtype=np.float64)
+    if len(xi):
+        np.maximum.at(peaks, xi, si)
+    extras = {}
+    if not in_b.all():
+        for x_o, s_o in zip(xs[~in_b].tolist(), sh_f[~in_b].tolist()):
+            col = extras.setdefault(x_o, [0.0, 0, -math.inf])
+            col[0] += s_o
+            col[1] += 1
+            if s_o > col[2]:
+                col[2] = s_o
+    return sums.tolist(), counts.tolist(), peaks.tolist(), extras
 
 
 def _dots(points, now, wide, rows, rule=None, spikes=False):
@@ -61,23 +92,26 @@ def _dots(points, now, wide, rows, rule=None, spikes=False):
             dot(x, row_of(rule))
     # A column of dots its samples' mean: every pass joined to the next, the power was a comb
     # of the rotors' loops at their clamp.
-    sums, counts, peaks, extras = [0.0] * dots_x, [0] * dots_x, [-math.inf] * dots_x, {}
-    base_x = dots_x - 1
-    for t, share in points:
-        if not (math.isfinite(t) and math.isfinite(share) and math.isfinite(now)):
-            continue
-        x = int(round((1.0 - (now - t) / TRACE_S) * base_x))
-        if 0 <= x < dots_x:
-            sums[x] += share
-            counts[x] += 1
-            if share > peaks[x]:
-                peaks[x] = share
-        else:
-            col = extras.setdefault(x, [0.0, 0, -math.inf])
-            col[0] += share
-            col[1] += 1
-            if share > col[2]:
-                col[2] = share
+    if isinstance(points, tuple) and len(points) == 3 and points[0] is _ARR_TAG:
+        sums, counts, peaks, extras = _bin_arrays(points[1], points[2], now, dots_x)
+    else:
+        sums, counts, peaks, extras = [0.0] * dots_x, [0] * dots_x, [-math.inf] * dots_x, {}
+        base_x = dots_x - 1
+        for t, share in points:
+            if not (math.isfinite(t) and math.isfinite(share) and math.isfinite(now)):
+                continue
+            x = int(round((1.0 - (now - t) / TRACE_S) * base_x))
+            if 0 <= x < dots_x:
+                sums[x] += share
+                counts[x] += 1
+                if share > peaks[x]:
+                    peaks[x] = share
+            else:
+                col = extras.setdefault(x, [0.0, 0, -math.inf])
+                col[0] += share
+                col[1] += 1
+                if share > col[2]:
+                    col[2] = share
     xs = sorted(extras)
     lo = [x for x in xs if x < 0]
     hi = [x for x in xs if x >= dots_x]
@@ -149,11 +183,41 @@ def _range(values, least, steps=1):
     return high - steps * math.ceil((high - low) / steps), high
 
 
+def _range_arr(vals, least, steps=1, default=0.0):
+    """Vectorized `_range` for a float64 NumPy array `vals` with non-finite entries ignored."""
+    import numpy as np
+    fin = vals[np.isfinite(vals)]
+    if len(fin) == 0:
+        lo_v = hi_v = default
+    else:
+        lo_v, hi_v = float(fin.min()), float(fin.max())
+    high = math.ceil(hi_v)
+    low = min(high - least, math.floor(lo_v))
+    return high - steps * math.ceil((high - low) / steps), high
+
+
 def heights(trace, now, width):
     """The height, its marks up its left and the stop's line dotted; the four's power down
     its right, to the half kilowatt over its most, a pass's most a spike."""
     marks = {HEIGHT_ROWS - 1 - min(HEIGHT_ROWS - 1, int(height_y(m) * (HEIGHT_ROWS - 1) + 0.5)):
              '%g' % m for m in MARKS}
+    n = len(trace)
+    if n >= _VEC_MIN:
+        import numpy as np
+        ts = np.fromiter((r[0] for r in trace), np.float64, count=n)
+        hs = np.fromiter((r[1] for r in trace), np.float64, count=n)
+        ws = np.fromiter((r[3] for r in trace), np.float64, count=n)
+        fin_w = ws[np.isfinite(ws)]
+        max_w = float(fin_w.max()) if len(fin_w) else 0.0
+        top = max(POWER_W, POWER_STEP_W * math.ceil(max_w / POWER_STEP_W))
+        safe_h = np.maximum(hs, LINEAR_M)
+        hy = np.where(hs <= LINEAR_M, LINEAR_SHARE * np.maximum(0.0, hs) / LINEAR_M,
+                      np.minimum(1.0, LINEAR_SHARE + (1.0 - LINEAR_SHARE) * np.log10(safe_h / LINEAR_M) / _LOG_SPAN))
+        hy = np.where(np.isfinite(hs), hy, 1.0)
+        return plot(now, width, HEIGHT_ROWS,
+                    ((_ARR_TAG, ts, hy), marks, LEFT),
+                    ((_ARR_TAG, ts, ws / top), {0: '%gkW' % (top / 1000.0), HEIGHT_ROWS - 1: '0'}, RIGHT),
+                    rule=height_y(quad.FLOOR_M), spikes=True)
     max_w = max((w for _t, _h, _v, w, _c in trace if math.isfinite(w)), default=0.0)
     top = max(POWER_W, POWER_STEP_W * math.ceil(max_w / POWER_STEP_W))
     return plot(now, width, HEIGHT_ROWS,
@@ -166,6 +230,20 @@ def heights(trace, now, width):
 def buses(trace, now, width):
     """The bus, V up its left - a mark a row - and the boards' hottest node, C down its
     right, each on the range it had; inked and marked as the height and the power are."""
+    n = len(trace)
+    if n >= _VEC_MIN:
+        import numpy as np
+        ts = np.fromiter((r[0] for r in trace), np.float64, count=n)
+        vs = np.fromiter((r[2] for r in trace), np.float64, count=n)
+        cs = np.fromiter((math.nan if r[4] is None else r[4] for r in trace), np.float64, count=n)
+        low, high = _range_arr(vs, BUS_V, BUS_ROWS - 1, flightpack.open_volts(1.0))
+        cool, hot = _range_arr(cs, TEMP_K, 1, 25.0)
+        return plot(now, width, BUS_ROWS,
+                    ((_ARR_TAG, ts, (vs - low) / (high - low)),
+                     {r: '%g' % (high - r * (high - low) / (BUS_ROWS - 1)) for r in range(BUS_ROWS)},
+                     LEFT),
+                    ((_ARR_TAG, ts, (cs - cool) / (hot - cool)),
+                     {0: '%gC' % hot, BUS_ROWS - 1: '%g' % cool}, RIGHT))
     low, high = _range([v for _t, _h, v, _w, _c in trace] or [flightpack.open_volts(1.0)], BUS_V,
                        BUS_ROWS - 1)
     warm = [(t, c) for t, _h, _v, _w, c in trace if c is not None]

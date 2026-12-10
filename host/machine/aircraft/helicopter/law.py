@@ -6,14 +6,26 @@ from machine.aircraft.helicopter.airframe import (ATT_KD, ATT_KP, BODY_CDA, DISC
                                                   IDLE_RAD_S, INERTIA, K_CYC, K_TAIL, K_THRUST, MASS_KG, RHO,
                                                   ROLL_KD, ROLL_KP, ROTOR, ROTOR_R, SKID_M, STUNT_BOOST,
                                                   STUNT_YAW_RAD_S, TAIL_GOV_RAD_S, TAIL_M, TAIL_RATIO, TICTOC_HZ,
-                                                  TICTOC_RAD, W_TAIL_TOP, W_TOP, YAW_KD, YAW_KP, _inflow_v0,
-                                                  _rotor_drag, _rotor_edge, _rotor_thrust)
+                                                  TICTOC_RAD, W_TAIL_TOP, W_TOP, YAW_KD, YAW_KP, _CLEAR_LOOK_S,
+                                                  _CLEAR_MARGIN_M, _DISC_TIP_M, _FIN_INV_M, _FIN_REACH_M, _FIN_UP_M,
+                                                  _inflow_v0, _rotor_drag, _rotor_edge, _rotor_thrust)
 from machine.aircraft.helicopter.kit import (SO3, Answer, _course_rate, _dive_vertical, _gov_speed, _mat_mul,
                                              _plan_hold, _rot_x, _smooth_target, _so3_torques, _step_hold,
                                              _stunt_step, _turn_heading)
 from machine.aircraft.helicopter.observer import observe
 from machine.aircraft.helicopter.step import HELI_TAG, step_arrays
 from tools.cores import bodied
+
+
+def _clear_tan(h, v, inv):
+    """Maximum safe tilt tangent keeping both main rotor disc and tail fin above the floor."""
+    y_cg = max(0.0, h + min(0.0, v) * _CLEAR_LOOK_S) + SKID_M + FOOT_M
+    disc_drop = _DISC_TIP_M if inv >= 0.5 else -_DISC_TIP_M
+    fin_drop = _FIN_INV_M if inv >= 0.5 else _FIN_UP_M
+    sin_disc = max(0.0, min(1.0, (y_cg - disc_drop - _CLEAR_MARGIN_M) / ROTOR_R))
+    sin_fin = max(0.0, min(1.0, (y_cg - fin_drop - _CLEAR_MARGIN_M) / _FIN_REACH_M))
+    sin_c = min(sin_disc, sin_fin)
+    return sin_c / math.sqrt(max(1.0 - sin_c * sin_c, 1e-12))
 
 
 class Core:
@@ -40,8 +52,11 @@ class Core:
         ax_des, ay_des, az_des = acc_des
         stunt = abs(flips) > 1e-6 or abs(rolls) > 1e-6 or abs(tictoc) > 1e-6
         if stunt:
-            return _stunt_step(self, flips, rolls, nose_val, tictoc, TICTOC_HZ, turn, yaw, rate, acc_des, dt) + (
-                stunt, inv, (0.0, 0.0, 0.0))
+            r_des, w_ff, f_des = _stunt_step(
+                self, flips, rolls, nose_val, tictoc, TICTOC_HZ, turn, yaw, rate, acc_des, dt)
+            self.r_prev = turn
+            self.w_ff = tuple(float(x) for x in state['spin'])
+            return r_des, w_ff, f_des, stunt, inv, (0.0, 0.0, 0.0)
         self.tic_phase = self.roll_ang = self.piro_ang = 0.0
         prev_flip = self.flip_ang
         self.flip_ang, sign = (math.pi, -1.0) if inv >= 0.5 else (0.0, 1.0)
@@ -67,7 +82,11 @@ class Core:
         self.up_pull, law['doing'] = aerokin.climb(
             row, state['h'], state['v'], reach - GRAVITY,
             (aerokin.spooled(self.out.speeds[0], math.sqrt(reach * MASS_KG / K_THRUST), IDLE_RAD_S, ROTOR)[0], 0.0), dt)
-        along = aerokin.lean(law, row, state['at'], state['vel'], dt, min(row['lean'], math.sqrt(max(reach * reach - GRAVITY * GRAVITY, 0.0))))
+        nose_p = float(row.get('nose', 1.0))
+        inv_p = 1.0 if SO3['nose_tictoc'] < nose_p <= SO3['nose_inv'] else 0.0
+        clear = GRAVITY * _clear_tan(float(state['h']), float(state['v']), inv_p)
+        along = aerokin.lean(law, row, state['at'], state['vel'], dt,
+                             min(row['lean'], math.sqrt(max(reach * reach - GRAVITY * GRAVITY, 0.0)), clear))
         law['heading'] = (c0, s0)
         return _plan_hold(self, along, dt)
 
@@ -89,6 +108,14 @@ class Core:
         ay_des, ay_use = _dive_vertical(
             GRAVITY + self.up_pull - air_acc[1], math.hypot(ax_des, az_des),
             light_val, law.get('doing') == aerokin.FALL, GRAVITY)
+        nose_val = float(row.get('nose', 1.0))
+        inv_s = 1.0 if SO3['nose_tictoc'] < nose_val <= SO3['nose_inv'] else 0.0
+        a_h = math.hypot(ax_des, az_des)
+        if ay_des > 0.0 and a_h > 1e-9:
+            h_cap = ay_des * _clear_tan(float(state['h']), float(state['v']), inv_s)
+            if a_h > h_cap:
+                sc_c = h_cap / a_h
+                ax_des, az_des = ax_des * sc_c, az_des * sc_c
         acc_des = (ax_des, ay_des, az_des)
         r_des, w_ff, f_des, stunt, inv, a_ff = self._target_attitude(
             row, state, turn, yaw, rate, acc_des, ay_use, dt)

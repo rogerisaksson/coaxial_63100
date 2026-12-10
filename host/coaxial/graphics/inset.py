@@ -21,11 +21,22 @@ TITLE_INK, NOTE_INK, PLATE, SPROCKET_INK = (0, 215, 215), (255, 175, 0), (8, 14,
 EYES, TINT, EDGE = 'VISION', 0.15, 0.7
 
 
+_EYES_CACHE: list = [None, None]
+_UPPER_BLOCK = ord('\u2580')
+
+
 def pixels(rgb):
     """A body of the image `rgb` ((2 * rows, wide, 3) uint8): two pixel rows a cell."""
-    rows = rgb.tolist()
-    return [[(ord('\u2580'), packed(tuple(top), tuple(low))) for top, low in zip(rows[r], rows[r + 1])]
-            for r in range(0, len(rows) - 1, 2)]
+    from coaxial.model.blocks import numpy as np
+    arr = np.asarray(rgb)
+    n_rows = arr.shape[0] // 2
+    top = arr[0:2 * n_rows:2].astype(np.int64)
+    low = arr[1:2 * n_rows:2].astype(np.int64)
+    fg = (top[..., 0] << 16) | (top[..., 1] << 8) | top[..., 2]
+    bg = (((low[..., 0] << 16) | (low[..., 1] << 8) | low[..., 2]) + 1) << 24
+    keys = (fg | bg).tolist()
+    ch = _UPPER_BLOCK
+    return [[(ch, k) for k in row] for row in keys]
 
 
 def dotted(dots, ink, ground):
@@ -99,6 +110,10 @@ def eyes(seen, width, height):
     at its top left, the smallest hull's first."""
     from coaxial.model.blocks import numpy as np
     thumb, hulls = seen
+    hulls_key = tuple((k, tuple(ink), tuple((float(u), float(v)) for u, v in h)) for k, ink, h in hulls)
+    cache_key = (thumb.shape, thumb.tobytes(), hulls_key, width, height)
+    if _EYES_CACHE[0] == cache_key and _EYES_CACHE[1] is not None:
+        return dict(_EYES_CACHE[1])
     rows, wide = thumb.shape[0], thumb.shape[1]
     picture = thumb.astype(float)
     sx, sy = wide / float(sight.W), rows / float(sight.H)
@@ -128,9 +143,11 @@ def eyes(seen, width, height):
             by_kind[kind] = (count, row_c, col_c, kind, ink)
     kept = [item for item in by_kind.values() if item[0] >= 4 or len(by_kind) == 1]
     ordered = sorted(kept, key=lambda label: (label[1], label[2], label[3]))
-    return docked(pixels(picture.astype(thumb.dtype)), width, height, EYES,
-                  '%d told' % len(hulls) if hulls else '',
-                  [label[1:] for label in ordered])
+    out = docked(pixels(picture.astype(thumb.dtype)), width, height, EYES,
+                 '%d told' % len(hulls) if hulls else '',
+                 [label[1:] for label in ordered])
+    _EYES_CACHE[0], _EYES_CACHE[1] = cache_key, out
+    return dict(out)
 
 
 def _filled(poly, rows, cols):

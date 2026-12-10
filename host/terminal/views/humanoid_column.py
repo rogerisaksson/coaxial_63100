@@ -5,15 +5,13 @@ Each a box of the robot's state as its drawing shows it, and the balance it read
 import math
 import os
 
-from rich.text import Text
-
 from coaxial.draw import cross_section, gauges as _gauges
 from coaxial.graphics import arrows, retro_meters
 from machine.law import se2
 from machine.process import sprung
 from machine.rig.routines import TYPES
 from terminal.views import gym
-from terminal.ui import recorder, screen as _screen
+from terminal.ui import marquee, recorder, screen as _screen
 from terminal.ui.stage import hud
 
 #: A drive's power drawn to its peak torque at this speed, rad/s.
@@ -66,7 +64,7 @@ def _ansi(raw):
     if got is None:
         if len(_ANSI) > 512:
             _ANSI.clear()
-        _ANSI[raw] = got = Text.from_ansi(raw)
+        _ANSI[raw] = got = marquee.ansi_text(raw)
     return got
 
 

@@ -70,6 +70,14 @@ def row_from_payload(payload, base=None):
 
 _MJ = aircraft_compile.part('mujoco')
 _ROTOR_HALF_M, _HELI_MJ = _MJ['rotor_half_m'], _MJ['helicopter']
+#: Floor-clearance tilt geometry (m, s): tail fin aft reach, upright/inverted fin drops, disc tip drop,
+#: safety margin above the floor, and downward-velocity lookahead for low-altitude tilt capping.
+_FIN_REACH_M = TAIL_M + _HELI_MJ['fin_size'][2] * ROTOR_R
+_FIN_UP_M = (_HELI_MJ['fin_size'][1] - _HELI_MJ['fin_y']) * ROTOR_R
+_FIN_INV_M = (_HELI_MJ['fin_size'][1] + _HELI_MJ['fin_y']) * ROTOR_R
+_DISC_TIP_M = DISC_M + _ROTOR_HALF_M
+_CLEAR_MARGIN_M = 0.025
+_CLEAR_LOOK_S = 0.15
 
 
 def mjcf(things=()):

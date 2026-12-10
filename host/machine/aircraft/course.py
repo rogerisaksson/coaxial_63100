@@ -52,7 +52,7 @@ WAYS, HELI_WAYS, ORNI_WAYS = _cl.WAYS, _cl.HELI_WAYS, _cl.ORNI_WAYS
 #: headroom less differential attitude-torque authority at the tilt clamp, weather drag, and outer
 #: position/altitude tracking reserve (scale-invariant under `quad.sized`).
 PULL = _cl.quad_pull_share()
-BRAKE, GO, EASE_S, STOP, FLOOR, AHEAD_M = 0.735, 0.708, 2.0, 0.45, 1.1, 40.0
+BRAKE, GO, EASE_S, STOP, FLOOR, AHEAD_M, SPHERE_QUANT_M_S2 = 0.735, 0.708, 2.0, 0.45, 1.1, 40.0, 0.02
 
 #: The frame's place on the line is looked for REACH_M on from the last; the law's spot is kept on
 #: the line, SLACK_M from that place along it at most; a bend's pull is asked ahead of it by what
@@ -314,8 +314,9 @@ def flown(route, line_, laps, word, most_m_s, lag=0.0, swing_s=-1.0, drag=-1.0, 
     # where it is, through the air along its discs
     soon = min(end, lead + SOFT_S * lap['v'] / step)
     drag_k = (drag, 0.5 * quad.RHO * quad.BODY_CDA / quad.MASS_KG)[int(drag < 0.0)]
+    sphere_q = round(sphere / SPHERE_QUANT_M_S2) * SPHERE_QUANT_M_S2
     local, allowed, gains = braked(
-        line_['laid'], sphere, BRAKE, (swing_s, swing())[int(swing_s < 0.0)], drag_k)
+        line_['laid'], sphere_q, BRAKE, (swing_s, swing())[int(swing_s < 0.0)], drag_k)
     base = int(soon)
     square = (local[base % n], min(local[base % n], allowed[(base + 1) % n]
                                    + gains[(base + 1) % n] * (1.0 - soon % 1.0)))[

@@ -9,7 +9,9 @@ from machine.aircraft.helicopter.airframe import (ATT_KD, ATT_KP, BODY_CDA, CYCL
                                                   PROFILE_DRAG, RHO, ROLL_KD, ROLL_KP, ROTOR, ROTOR_R, SKID_M,
                                                   STUNT_BOOST, STUNT_YAW_RAD_S, TAIL_GOV_RAD_S, TAIL_M, TAIL_RATIO,
                                                   TICTOC_HZ, TICTOC_RAD, W_TAIL_TOP, W_TOP, WAKE_FLOOR_M_S, WIND_REG,
-                                                  WO_PULL, WO_TURN, WO_WIND, YAW_KD, YAW_KP, _PITCH_PER_RAD, _TIP_R)
+                                                  WO_PULL, WO_TURN, WO_WIND, YAW_KD, YAW_KP, _CLEAR_LOOK_S,
+                                                  _CLEAR_MARGIN_M, _DISC_TIP_M, _FIN_INV_M, _FIN_REACH_M, _FIN_UP_M,
+                                                  _PITCH_PER_RAD, _TIP_R)
 from machine.aircraft.helicopter.kit import SO3
 from machine.aircraft.so3_step import (climb_np, course_rate, dive_vertical_np, dot3, free_align_rate_np,
                                        gov_speed_np, ground_np, held_flag_np, lean_np, mat_mul, norm3,
@@ -28,6 +30,17 @@ def _v0_np(w_m):
 def _edge_np(vh, w_m):
     import numpy as np
     return 1.0 + (1.0 - INFLOW_FLOOR) * np.minimum(INFLOW_FLOOR, vh / np.maximum(np.abs(w_m) * _TIP_R, WAKE_FLOOR_M_S))
+
+
+def _clear_tan_np(h, v, inv):
+    import numpy as np
+    y_cg = np.maximum(0.0, h + np.minimum(0.0, v) * _CLEAR_LOOK_S) + SKID_M + FOOT_M
+    disc_drop = np.where(inv >= 0.5, _DISC_TIP_M, -_DISC_TIP_M)
+    fin_drop = np.where(inv >= 0.5, _FIN_INV_M, _FIN_UP_M)
+    sin_disc = np.clip((y_cg - disc_drop - _CLEAR_MARGIN_M) / ROTOR_R, 0.0, 1.0)
+    sin_fin = np.clip((y_cg - fin_drop - _CLEAR_MARGIN_M) / _FIN_REACH_M, 0.0, 1.0)
+    sin_c = np.minimum(sin_disc, sin_fin)
+    return sin_c / np.sqrt(np.maximum(1.0 - sin_c * sin_c, 1e-12))
 
 
 def _drag_np(coll, cyc_p, cyc_r, w):
@@ -97,12 +110,16 @@ def step_arrays(mem, inp, out):
     up_p, doing_p = climb_np(inp[P.I_HEIGHT], inp[P.I_PACE], inp[P.I_CLIMB], inp[P.I_PUSH], h, v,
                              reach - GRAVITY, sp_t0, 0.0, dt, aerokin.KD)
     beside = np.sqrt(np.maximum(reach * reach - GRAVITY * GRAVITY, 0.0))
+    flips, rolls, nose_val = inp[P.I_FLIP], inp[P.I_ROLL], inp[P.I_NOSE]
+    inv = np.where((nose_val > SO3['nose_tictoc']) & (nose_val <= SO3['nose_inv']), 1.0, 0.0)
+    clear_tan = _clear_tan_np(h, v, inv)
+    clear_a = GRAVITY * clear_tan
     hold_sh = (np.where(inp[P.I_PACE] < aerokin.HOLD_PACE_MAX, 1.0, 0.0)
-               * np.where(inp[P.I_FLIP] == 0.0, 1.0, 0.0) * np.where(inp[P.I_ROLL] == 0.0, 1.0, 0.0))
+               * np.where(flips == 0.0, 1.0, 0.0) * np.where(rolls == 0.0, 1.0, 0.0))
     al_p, spot_p, speed_p = lean_np(
         mem[P.M_SPOT:P.M_SPOT + 2], sp_rot, cp, sp_h, inp[P.I_SPEED], inp[P.I_SLIDE],
         inp[P.I_X], inp[P.I_Z], inp[P.I_HOME], inp[P.I_SURGE], inp[P.I_SWAY], inp[P.I_RAIL],
-        at, vel, dt, np.minimum(inp[P.I_LEAN], beside), 1.0, hold_sh)
+        at, vel, dt, np.minimum(np.minimum(inp[P.I_LEAN], beside), clear_a), 1.0, hold_sh)
     keep_prev = (mem[P.M_HAS_R] > 0.5) & (mem[P.M_HAS_AL] > 0.5)
     al_h, al_cur_h, up_cur_h, up_h, wg_cur_h, pdt_h = step_hold_np(
         mem[P.M_HAS_AL], mem[P.M_AL_CUR:P.M_AL_CUR + 2], mem[P.M_AL_TO:P.M_AL_TO + 2], mem[P.M_UP_CUR],
@@ -117,10 +134,12 @@ def step_arrays(mem, inp, out):
     az_des = along[1] - air_acc[2] - tail_in * turn[2, 0] / MASS_KG
     ay_des, ay_use = dive_vertical_np(
         GRAVITY + up_pull - air_acc[1], libm.hypot(ax_des, az_des), inp[P.I_LIGHT], doing > 1.5, GRAVITY)
+    a_h = libm.hypot(ax_des, az_des)
+    h_cap = ay_des * clear_tan
+    sc_c = np.where((ay_des > 0.0) & (a_h > 1e-9), np.minimum(1.0, h_cap / np.maximum(a_h, 1e-9)), 1.0)
+    ax_des, az_des = ax_des * sc_c, az_des * sc_c
     acc_des = np.stack([ax_des, ay_des, az_des])
-    flips, rolls, nose_val = inp[P.I_FLIP], inp[P.I_ROLL], inp[P.I_NOSE]
     tictoc = np.where(nose_val <= SO3['nose_tictoc'], TICTOC_RAD, 0.0)
-    inv = np.where((nose_val > SO3['nose_tictoc']) & (nose_val <= SO3['nose_inv']), 1.0, 0.0)
     stunt = (np.abs(flips) > 1e-6) | (np.abs(rolls) > 1e-6) | (np.abs(tictoc) > 1e-6)
     r_st, w_st, f_st, fl_st, rl_st, pr_st, tc_st = stunt_step_np(
         mem[P.M_FLIP], mem[P.M_ROLL], mem[P.M_PIRO], mem[P.M_TIC], flips, rolls, nose_val, tictoc, TICTOC_HZ,
@@ -168,8 +187,9 @@ def step_arrays(mem, inp, out):
     held_v = np.where(stopped, 0.0, np.where(
         held_flag_np(stunt, inp[P.I_HEIGHT], h, vel, at, spot, turn[1, 1], inv), 1.0, 0.0))
     P.write_common(mem, out, vel_hat, push_hat, wind, spin_hat, turn_hat,
-                   np.where(stopped | stunt, r_prev0, r_ns), np.where(stopped | stunt, 0.0, 1.0),
-                   np.where(stopped | stunt, mem[P.M_UP:P.M_UP + 3], want_up), np.where(stopped | stunt, np.zeros(3), w_ns),
+                   np.where(stopped, r_prev0, np.where(stunt, turn, r_ns)), np.where(stopped, 0.0, 1.0),
+                   np.where(stopped | stunt, mem[P.M_UP:P.M_UP + 3], want_up),
+                   np.where(stopped, np.zeros(3), np.where(stunt, spin, w_ns)),
                    np.where(stopped, 0.0, np.where(stunt, fl_st, flip_ns)),
                    np.where(stopped, 0.0, np.where(stunt, rl_st, 0.0)),
                    np.where(stopped, 0.0, np.where(stunt, pr_st, 0.0)),
