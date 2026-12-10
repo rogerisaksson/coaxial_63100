@@ -1,6 +1,6 @@
 {
  "test_aero_core.py": 128.9,
- "test_aerobat.py": 118.0,
+ "test_aerobat.py": 165.0,
  "test_afford.py": 19.6,
  "test_atlas.py": 107.0,
  "test_ballistic.py": 146.4,
@@ -36,7 +36,7 @@
  "test_engrams.py": 353.5,
  "test_errands.py": 3345.0,
  "test_filter_core.py": 16.2,
- "test_floor.py": 262.1,
+ "test_floor.py": 950.0,
  "test_fours.py": 150.9,
  "test_gate.py": 96.4,
  "test_gaze.py": 392.3,
