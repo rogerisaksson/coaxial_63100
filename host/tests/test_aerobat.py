@@ -163,7 +163,7 @@ def test_aerobat_airfield_laps(report):
                  'hit %s, laps %s, crossed %d, missed %s, %s, %.1f m along' % (
                      sky.hit, route['lap']['laps'], crossed, misses, stages[-2:], ahead))
     report.check('wing-low flare holds gusty crosswind touchdown within 0.5 m of the runway centreline',
-                 bool(touches) and max(a for a, _v in touches) < 0.50 and min(v for _a, v in touches) > -0.60,
+                 bool(touches) and max(a for a, _v in touches) < 0.50 and min(v for _a, v in touches) > -0.50,
                  'across %.3f m, touch %.3f m/s' % (
                      max((a for a, _v in touches), default=math.nan),
                      min((v for _a, v in touches), default=math.nan)))
@@ -310,11 +310,17 @@ def test_aerobat_speed_bank(report):
     check_aerobat_speed_bank(report)
 
 
+def test_aerobat_gusty_landings(report):
+    """Still, constant-wind and gusty landings touch under 0.5 m/s within 0.5 m of centreline and stop on runway."""
+    from aero_kit import check_aerobat_gusty_landings
+    check_aerobat_gusty_landings(report)
+
+
 ROSTER = (
     test_aerobat_routine,
     test_aerobat_airfield_laps,
     test_aerobat_speed_bank,
-    test_aerobat_speed_bank,
+    test_aerobat_gusty_landings,
     test_every_craft_flies_as_built,
     test_aeroblocks_static_scaling,
     test_so3_observer_and_inverted_abort,

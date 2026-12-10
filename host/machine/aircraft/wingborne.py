@@ -193,7 +193,7 @@ def run(wing, core, v_fwd, h, yaw, rate, up=math.inf):
 FLARE_S, TOUCH_M_S = _WB['flare_s'], _WB['touch_m_s']
 
 
-def flare(wing, v_fwd, h, v, yaw, rate, r11, lat_err=0.0):
+def flare(wing, v_fwd, h, v, yaw, rate, r11, lat_err=0.0, w_ac=0.0, landed=0.0):
     """The flare and roll-out at `v_fwd` through the air along the plane's heading:
     `(r_des, w_ff, f_des)` pitching up as `1 / v_fwd^2` to HARRIER_RAD, its sink as its height
     asks (FLARE_S, TOUCH_M_S); on its wheels its tail up as the run has it at its speed, its wing
@@ -203,13 +203,16 @@ def flare(wing, v_fwd, h, v, yaw, rate, r11, lat_err=0.0):
     # to the nose where it is the wing's own, the plane touched at 0.64 m/s at 7-10 deg.
     q_fl = wing.q * wing.area * max(1.0, v_fwd * v_fwd)
     sink = max(TOUCH_M_S, h / FLARE_S)
-    a_fl = min(HARRIER_RAD, max(0.0, m * max(0.0, g - _WB['flare_sink_kp'] * (sink + v)) / q_fl
+    a_min = -_WB['flare_neg_rad'] * ease((h - _WB['flare_neg_h']) / _WB['flare_neg_h_span'])
+    a_fl = min(HARRIER_RAD, max(a_min, m * (g - _WB['flare_sink_kp'] * (sink + v)) / q_fl
                                 + math.atan2(v, max(1.0, v_fwd))))
-    rolled = PITCH_REST + (0.5 * math.pi - PITCH_REST) * ease((v_fwd / wing.rotate - TAIL_UP) / RUN_EASE)
-    air = (ease((h - _WB['flare_air_h']) / _WB['flare_air_h_span'])
+    rolled = PITCH_REST + (0.5 * math.pi - PITCH_REST) * ease((v_fwd / wing.rotate - _WB['flare_tail_up']) / RUN_EASE)
+    on_gnd = landed * ease((v + _WB['flare_gnd_v']) / _WB['flare_gnd_v'])
+    air = ((1.0 - on_gnd) * ease((h - _WB['flare_air_h']) / _WB['flare_air_h_span'])
            * ease((v_fwd - _WB['flare_air_v']) / _WB['flare_air_v_span']))
     bmax = _WB['flare_bank_max']
-    bank = (max(-bmax, min(bmax, _WB['flare_bank_kp'] * lat_err))
+    bank_ff = (wing.rho * wing.side * max(0.0, v_fwd) / (m * g)) * w_ac
+    bank = ((1.0 - on_gnd) * max(-bmax, min(bmax, bank_ff + _WB['flare_bank_kp'] * lat_err))
             * ease((h - _WB['flare_bank_h']) / _WB['flare_bank_h_span'])
             * ease((v_fwd - _WB['flare_bank_v']) / _WB['flare_bank_v_span']))
     r0 = _mat_mul(_rot_y(yaw), _rot_x(rolled + air * (0.5 * math.pi - a_fl - rolled)))
@@ -294,8 +297,9 @@ def plane(wing, turn, acc, u, w, want_up, knife=0.0, roll=0.0):
              if abs(roll) > 1e-6 else k_w)
     a_cross = min(ALPHA_MAX, across_n / max(k_lat, 1e-9)) / (across_n or 1.0)
     # Asked to slow, a propeller pulling one way, the plane pulls up: its speed goes into height until
-    # the hover's law has it; coasting on it ran 45 m into a tree.
-    alpha = max(alpha, (1.0 - kh) * ALPHA_MAX * min(1.0, max(0.0, -sign_w * along) / wing.gravity))
+    # the hover's law has it; gated off when descending so final approach tracks the glide slope.
+    brake_up = ease((up_ask / wing.gravity - _WB['plane_brake_up_lo']) / _WB['plane_brake_up_span'])
+    alpha = max(alpha, (1.0 - kh) * brake_up * ALPHA_MAX * min(1.0, max(0.0, -sign_w * along) / wing.gravity))
     nose = [math.cos(alpha) * v_hat[a] + math.sin(alpha) * d[a] + kh * a_cross * across[a] for a in range(3)]
     want_up = [(1.0 - w) * want_up[a] + w * nose[a] for a in range(3)]
     n = math.sqrt((want_up[0] * want_up[0] + want_up[1] * want_up[1]) + want_up[2] * want_up[2]) or 1.0

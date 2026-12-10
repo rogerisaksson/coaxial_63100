@@ -125,7 +125,7 @@ WING_RUN_G = 1.2
 WING_CLIMB_V = 1.3
 WING_RUN_EASE = 0.15
 WING_WHOLE_BAND = (0.4, 0.6)
-WING_TOUCH_DIV = 8.0
+WING_TOUCH_DIV = 13.5
 AEROBAT_FAST_STALL_SHARE = 0.8
 AEROBAT_GUST_FLOOR_X = 1.5
 AEROBAT_PUSH_RATE_S = 0.01
@@ -156,15 +156,18 @@ MPC_LAW = {
 }
 WING_LAW = {
     'fd_step': 0.1, 'run_min_g': 0.20, 'run_kp': 2.5,
-    'flare_sink_kp': 6.0, 'flare_air_h': 0.02, 'flare_air_h_span': 0.02,
-    'flare_air_v': 1.5, 'flare_air_v_span': 1.0,
-    'flare_bank_max': 0.15, 'flare_bank_kp': 0.08,
-    'flare_bank_h': 0.04, 'flare_bank_h_span': 0.08,
+    'flare_sink_kp': 11.0, 'flare_air_h': 0.01, 'flare_air_h_span': 0.02,
+    'flare_air_v': 1.5, 'flare_air_v_span': 1.0, 'flare_gnd_v': 0.15,
+    'flare_bank_max': 0.28, 'flare_bank_kp': 0.25,
+    'flare_bank_h': 0.03, 'flare_bank_h_span': 0.06,
     'flare_bank_v': 2.0, 'flare_bank_v_span': 1.5,
+    'flare_neg_rad': 0.08, 'flare_neg_h': 0.12, 'flare_neg_h_span': 0.15,
+    'flare_tail_up': 0.25,
     'flare_idle_v': 2.0, 'flare_idle_r11': 0.4, 'flare_idle_h': 0.04,
     'flare_idle_kp': 3.0, 'flare_idle_sink': 0.4,
     'plane_back_boost': 3.0, 'plane_roll_kh_x': 4.0, 'plane_bisect_iters': 10,
     'plane_post_start': 0.90, 'plane_post_span': 0.20,
+    'plane_brake_up_lo': 0.95, 'plane_brake_up_span': 0.15,
     'plane_roll_kpitch_base': 0.28, 'plane_roll_kpitch_ka': 0.22,
     'plane_roll_klat_w': 0.35, 'plane_roll_klat_side': 0.65,
     'lined_pos_kp': 2.0, 'lined_h': 0.1, 'lined_h_slope': 10.0,
@@ -186,6 +189,8 @@ AERO_LAW = {
     'wing_roll_pole': 14.0, 'wing_roll_wmax': 10.0, 'wing_roll_amax': 120.0,
     'track_wn': 1.2, 'track_zeta': 1.2, 'track_lead_s': 0.08, 'track_min_v': 4.0,
     'smooth_pace_cap': 2.0,
+    'final_pace': 3.5, 'final_speed': 10.5, 'final_slow_share': 0.05,
+    'final_track_wn': 1.8, 'flare_lead_s': 0.40, 'flare_near_h': 1.2,
 }
 SO3_LAW = {
     'wind_reg_share': 0.1, 'turn_leak': 2.5, 'turn_cap': 12.0,

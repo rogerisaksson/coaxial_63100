@@ -87,19 +87,24 @@ def run_np(wing, rotated_in, v_fwd, yaw, rate, up):
     return r_des, np.stack([0.0, rate, 0.0]), f_run, rotated
 
 
-def flare_np(wing, v_fwd, h, v, yaw, rate, r11, lat_err):
+def flare_np(wing, v_fwd, h, v, yaw, rate, r11, lat_err, w_ac=None, landed=None):
     """Landing flare and roll-out `(r_des, w_ff, f_des)` matching `wingborne.flare`."""
     import numpy as np
     g, m = wing.gravity, wing.mass
+    w_ac_v = 0.0 if w_ac is None else w_ac
+    lnd_v = 0.0 if landed is None else landed
     q_fl = wing.q * wing.area * np.maximum(1.0, v_fwd * v_fwd)
     sink = np.maximum(TOUCH_M_S, h / FLARE_S)
-    a_fl = np.clip(m * np.maximum(0.0, g - _WB['flare_sink_kp'] * (sink + v)) / q_fl
-                   + libm.arctan2(v, np.maximum(1.0, v_fwd)), 0.0, HARRIER_RAD)
-    rolled = PITCH_REST + (_HALF_PI - PITCH_REST) * ease_np((v_fwd / wing.rotate - TAIL_UP) / RUN_EASE)
-    air = (ease_np((h - _WB['flare_air_h']) / _WB['flare_air_h_span'])
+    a_min = -_WB['flare_neg_rad'] * ease_np((h - _WB['flare_neg_h']) / _WB['flare_neg_h_span'])
+    a_fl = np.clip(m * (g - _WB['flare_sink_kp'] * (sink + v)) / q_fl
+                   + libm.arctan2(v, np.maximum(1.0, v_fwd)), a_min, HARRIER_RAD)
+    rolled = PITCH_REST + (_HALF_PI - PITCH_REST) * ease_np((v_fwd / wing.rotate - _WB['flare_tail_up']) / RUN_EASE)
+    on_gnd = lnd_v * ease_np((v + _WB['flare_gnd_v']) / _WB['flare_gnd_v'])
+    air = ((1.0 - on_gnd) * ease_np((h - _WB['flare_air_h']) / _WB['flare_air_h_span'])
            * ease_np((v_fwd - _WB['flare_air_v']) / _WB['flare_air_v_span']))
     bmax = _WB['flare_bank_max']
-    bank = (np.clip(_WB['flare_bank_kp'] * lat_err, -bmax, bmax)
+    bank_ff = (wing.rho * wing.side * np.maximum(0.0, v_fwd) / (m * g)) * w_ac_v
+    bank = ((1.0 - on_gnd) * np.clip(bank_ff + _WB['flare_bank_kp'] * lat_err, -bmax, bmax)
             * ease_np((h - _WB['flare_bank_h']) / _WB['flare_bank_h_span'])
             * ease_np((v_fwd - _WB['flare_bank_v']) / _WB['flare_bank_v_span']))
     r0 = mat_mul(rot_y(yaw), rot_x(rolled + air * (_HALF_PI - a_fl - rolled)))
@@ -161,7 +166,8 @@ def plane_np(wing, turn, acc, u, w, want_up, knife, roll):
     alpha = alpha + k_pitch * (a_knife - alpha)
     k_lat = np.where(rolling, _WB['plane_roll_klat_w'] * k_w + _WB['plane_roll_klat_side'] * k_side, k_w)
     a_cross = np.minimum(ALPHA_MAX, across_n / np.maximum(k_lat, 1e-9)) / np.where(across_n > 0.0, across_n, 1.0)
-    alpha = np.maximum(alpha, (1.0 - kh) * ALPHA_MAX * np.clip(-sign_w * along / wing.gravity, 0.0, 1.0))
+    brake_up = ease_np((up_ask / wing.gravity - _WB['plane_brake_up_lo']) / _WB['plane_brake_up_span'])
+    alpha = np.maximum(alpha, (1.0 - kh) * brake_up * ALPHA_MAX * np.clip(-sign_w * along / wing.gravity, 0.0, 1.0))
     sa, ca = libm.sincos(alpha)
     nose = ca * v_hat + sa * d + kh * a_cross * across
     y = unit3((1.0 - w) * want_up + w * nose)

@@ -13,7 +13,7 @@ from machine.aircraft.aerobat.airframe import (A_DISC, ATT_KD, ATT_KP, BLADE_PIT
 from machine.aircraft.helicopter.kit import SO3, Answer
 from machine.aircraft.so3_step import dot3, ease_np, norm3, observe_wind_spin_np
 from machine.aircraft.wing_step import whole_np, wing_jacobian_np, wing_lift_np, wing_moments_np
-from machine.aircraft.wingborne import RUN_EASE, TAIL_UP
+from machine.aircraft.wingborne import RUN_EASE, _WB
 
 FAST0, FAST_SPAN = _AB_CFG['fast_m_s'][0], _AB_CFG['fast_m_s'][1] - _AB_CFG['fast_m_s'][0]
 _AERO_PATH_POLE = _AB_CFG['path_pole']
@@ -125,7 +125,7 @@ def blend_mppi(core, law, row, state, dt, ans, ov):
     if core.landed:
         vel = state['vel']
         across = libm.hypot(float(vel[0]) - core.wind[0], float(vel[2]) - core.wind[2])
-        back = ease(((TAIL_UP + RUN_EASE) * ROTATE_M_S - across) / (RUN_EASE * ROTATE_M_S))
+        back = ease(((_WB['flare_tail_up'] + RUN_EASE) * ROTATE_M_S - across) / (RUN_EASE * ROTATE_M_S))
         _pitch, elev, ail, rud = controls = (1.0, (1.0 - back) * elev - back, ail, (1.0 - back) * rud)
     bound = int(ans.speeds[0] >= ov[P.O_WTOP] and ov[P.O_FDES] > ov[P.O_THRUST]) | (
         int(abs(rud) >= SO3['sat_bound']) << 1)

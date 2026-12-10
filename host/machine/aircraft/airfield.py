@@ -165,7 +165,7 @@ MASTS, HALLS, PADS = (), (), ()
 
 #: The cruise's lean the wing's, m/s^2: 12 at 14 m/s is 10.5 deg; the hover's 8 left 0.7 in a turn.
 CRUISE = dict(HOVER, height=HIGH_M, pace=5.0, speed=SPEED_M_S, home=0.0, lean=50.0)
-FINAL = dict(CRUISE, height=0.22, speed=11.5, pace=1.8)
+FINAL = dict(CRUISE, height=0.22, speed=_AB_TRACK['final_speed'], pace=_AB_TRACK['final_pace'])
 #: The opening's lean the aerobat's carbon airframe's 15 g; what a turn takes short of it is its
 #: wing's, short of the stall (`aerobat.law`). On 15 g the course's laps left the aerobat into the
 #: floor on its final, 36 m on.
@@ -210,7 +210,7 @@ def line(route, now):
                 knife=knife, speed=SPEED_M_S + KNIFE_M_S * knife, lined=0.0)
 
 
-def _followed(track, k, seen, round_):
+def _followed(track, k, seen, round_, wn=None):
     """(the point of `track` nearest the frame from `k` on - none, anywhere -, its continuous
     arc-length coordinate `s`, and the curvature-feedforward plus critically damped turn rate):
     round its end where it is `round_`, else held."""
@@ -230,7 +230,9 @@ def _followed(track, k, seen, round_):
     e_y = -(a - a_p) * math.sin(psi_p) + (b - b_p) * math.cos(psi_p)
     v_hdg = math.atan2(vel[0], vel[2]) if fast > 1.0 else heading
     e_psi = (RUNWAY_RAD + psi_p - v_hdg + math.pi) % math.tau - math.pi
-    rate = fast * b_ff + _TRACK_K_PSI * e_psi - _TRACK_K_Y * e_y / max(fast, _TRACK_MIN_V)
+    k_psi = _TRACK_K_PSI if wn is None else 2.0 * _AB_TRACK['track_zeta'] * wn
+    k_y = _TRACK_K_Y if wn is None else wn * wn
+    rate = fast * b_ff + k_psi * e_psi - k_y * e_y / max(fast, _TRACK_MIN_V)
     return k, s_cur, max(-TURN_RAD_S, min(TURN_RAD_S, rate))
 
 
@@ -316,17 +318,21 @@ def approach(route, now):
     glide is FLARE_H. APPROACH's height LEAD_S ahead brought the aerobat down at 1.3 m/s into
     the flare."""
     seen = route.get('seen', {})
-    v_g = math.hypot(*seen.get('vel', (0.0, 0.0, 0.0))[::2])
+    vel = seen.get('vel', (0.0, 0.0, 0.0))
+    v_g = math.hypot(vel[0], vel[2])
     h = seen.get('at', (0.0, 1.0, 0.0))[1] - REST_M
     fresh = {'began': route['at'], 'k': None, 'v': min(CIRCUIT_M_S, v_g)}
     run = route.get('glide', fresh)
     run = route['glide'] = (run, fresh)[int(run['began'] != route['at'])]
-    k, s, rate = _followed(APPROACH, run['k'], seen, False)
+    k, s, rate = _followed(APPROACH, run['k'], seen, False, _AB_TRACK['final_track_wn'])
     pt = _at(APPROACH, s, False)
     run['k'], here = k, pt[4]
-    route['holds'] = (route.get('holds', ()), ('flared',))[int(here <= FLARE_H or (here < 1.0 and h <= FLARE_H))]
+    h_pred = h + _AB_TRACK['flare_lead_s'] * min(0.0, vel[1])
+    flared = here <= FLARE_H or (here < _AB_TRACK['flare_near_h'] and h_pred <= FLARE_H)
+    route['holds'] = (route.get('holds', ()), ('flared',))[int(flared)]
     left = max(0.0, _FLARE_AT - pt[0])
-    speed = max(FINAL['speed'], min(run['v'], math.sqrt(FINAL['speed'] ** 2 + 2.0 * SLOW_M_S2 * left)))
+    decel = _AB_TRACK['final_slow_share'] * SLOW_M_S2
+    speed = max(FINAL['speed'], min(run['v'], math.sqrt(FINAL['speed'] ** 2 + 2.0 * decel * left)))
     sloped = float(FLARE_H < here < HIGH_M) * min(1.0, max(0.0, (h - FLARE_H) / FLARE_SLOPE_M))
     return dict(FINAL, turn=math.degrees(rate), height=max(FLARE_H, here), speed=speed,
                 climb=-sloped * GLIDE * max(speed, v_g))

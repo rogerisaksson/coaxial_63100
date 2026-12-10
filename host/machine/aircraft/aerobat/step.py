@@ -20,7 +20,7 @@ from machine.aircraft.so3_step import (DEG_TO_RAD, climb_np, dot3, ease_np, held
                                        stunt_step_np, turn_heading, wrap_pi)
 from machine.aircraft.wing_step import (align_rate_np, flare_np, lined_np, plane_np, run_np, whole_np,
                                         wing_blend_np, wing_lift_np, wing_moments_np)
-from machine.aircraft.wingborne import AIRBORNE_M, RUN_EASE, STALL_RAD, TAIL_UP, WHEELS_M, _WB
+from machine.aircraft.wingborne import AIRBORNE_M, RUN_EASE, STALL_RAD, WHEELS_M, _WB
 
 _LINED0, _LINED1 = _AB_CFG['lined_m'][0], _AB_CFG['lined_m'][1]
 _LINED_SPAN, _LINED_RAD_S, _LINED_M_S = _LINED1 - _LINED0, _AB_CFG['lined_rad_s'], _AB_CFG['lined_m_s']
@@ -212,7 +212,9 @@ def step_arrays(mem, inp, out):
     way_fl = np.where(c * _RW_C + s * _RW_S >= 0.0, 1.0, -1.0)
     kp_lat = _WB['lined_pos_kp']
     lat_err = way_fl * (_RW_C * (vel[0] + kp_lat * at[0]) - _RW_S * (vel[2] + kp_lat * at[2]))
-    r_fl, w_fl, f_fl = flare_np(WING, v_fwd - s * wind[0] - c * wind[2], h, v, yaw, rate, turn[1, 1], lat_err)
+    w_ac = way_fl * (_RW_C * wind[0] - _RW_S * wind[2])
+    r_fl, w_fl, f_fl = flare_np(WING, v_fwd - s * wind[0] - c * wind[2], h, v, yaw, rate, turn[1, 1],
+                                lat_err, w_ac, np.where(landed, 1.0, 0.0))
     fl_grd = (h <= _AB_CFG['ground_h_m']) & (np.abs(v_fwd) <= _AB_CFG['ground_v_m_s']) & (inp[P.I_HEIGHT] <= _AB_CFG['ground_row_m'])
     (r_att, w_att, f_att, a_att, stunt_a, inv_a, r_prev_a, has_r_a, up_a, wff_a, fl_a, rl_a, pr_a, tc_a,
      last_rl_a, air_a, rot_a, spot_a, has_wg_a) = _attitude_np(
@@ -244,7 +246,7 @@ def step_arrays(mem, inp, out):
     w_v_ask = np.where(landed, 0.0, np.minimum(w_vect_top, np.maximum(VECT_GOV_RAD_S, VECT_RATIO * w_p_ask)))
     w_v_cur = np.maximum(IDLE_RAD_S, np.where(sp1 > 1.0, sp1, w_v_ask))
     rud0 = np.clip((tau[1] + prop_drag_np(share, elev0, ail0, w_p_cur)) / (K_YAW * w_v_cur * w_v_cur), -1.0, 1.0)
-    back = ease_np(((TAIL_UP + RUN_EASE) * ROTATE_M_S - across_u) / (RUN_EASE * ROTATE_M_S))
+    back = ease_np(((_WB['flare_tail_up'] + RUN_EASE) * ROTATE_M_S - across_u) / (RUN_EASE * ROTATE_M_S))
     elev, rud = np.where(landed, (1.0 - back) * elev0 - back, elev0), np.where(landed, (1.0 - back) * rud0, rud0)
     bound_f = np.where((w_p_ask >= w_top) & (f_des > thrust), 1.0, 0.0) + 2.0 * np.where(np.abs(rud) >= SO3['sat_bound'], 1.0, 0.0)
     max_v = np.maximum(np.maximum(np.abs(vel[0]), np.abs(vel[1])), np.abs(vel[2]))

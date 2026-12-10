@@ -15,7 +15,7 @@ from machine.aircraft.aerobat.step import AERO_TAG, step_arrays
 from machine.aircraft.aerobat.step_obs import blend_mppi
 from machine.aircraft.helicopter.kit import (SO3, Answer, _mat_mul, _plan_hold, _rot_x, _smooth_target,
                                              _so3_torques, _step_hold, _stunt_step, _turn_heading)
-from machine.aircraft.wingborne import (AIRBORNE_M, RUN_EASE, STALL_RAD, TAIL_UP, WHEELS_M, _WB, align_rate,
+from machine.aircraft.wingborne import (AIRBORNE_M, RUN_EASE, STALL_RAD, WHEELS_M, _WB, align_rate,
                                         flare, lined, plane, run, whole, wing_blend)
 from tools.cores import bodied
 
@@ -258,8 +258,9 @@ class Core:
             way = 1.0 if c * _RUNWAY_C + s * _RUNWAY_S >= 0.0 else -1.0
             kp_lat = _WB['lined_pos_kp']
             lat_err = way * (_RUNWAY_C * (vel[0] + kp_lat * at[0]) - _RUNWAY_S * (vel[2] + kp_lat * at[2]))
+            w_ac = way * (_RUNWAY_C * self.wind[0] - _RUNWAY_S * self.wind[2])
             r_des, w_ff, f_des = flare(WING, v_fwd - s * self.wind[0] - c * self.wind[2], state['h'], state['v'],
-                                       yaw, rate, turn[1][1], lat_err)
+                                       yaw, rate, turn[1][1], lat_err, w_ac, float(self.landed))
             stunt, inv = False, 0.0
             if (state['h'] <= _AB['ground_h_m'] and abs(v_fwd) <= _AB['ground_v_m_s']
                     and row['height'] <= _AB['ground_row_m']):
@@ -299,7 +300,7 @@ class Core:
         _pitch, elev, ail, rud = controls = se3mpc.blended(
             self, law, row, state, r_des, (w_p_cur, w_v_cur), dt, (1.0, elev, ail, rud))
         if self.landed:
-            back = ease(((TAIL_UP + RUN_EASE) * ROTATE_M_S - math.hypot(u[0], u[2])) / (RUN_EASE * ROTATE_M_S))
+            back = ease(((_WB['flare_tail_up'] + RUN_EASE) * ROTATE_M_S - math.hypot(u[0], u[2])) / (RUN_EASE * ROTATE_M_S))
             _pitch, elev, ail, rud = controls = (1.0, (1.0 - back) * elev - back, ail, (1.0 - back) * rud)
         bound = int(w_p_ask >= w_top and f_des > thrust) | (int(abs(rud) >= SO3['sat_bound']) << 1)
         return (w_p_ask, w_v_ask), controls, (thrust, K_YAW * w_v_cur * w_v_cur * rud), bound

@@ -286,3 +286,50 @@ def check_rotary_overshoot_and_speed(report):
                      {k: round(v, 3) for k, v in snap_m.items()},
                      {k: round(v, 2) for k, v in rev_over.items()},
                      {k: round(v, 3) for k, v in t90_s.items()}))
+
+
+def check_aerobat_gusty_landings(report):
+    """Aerobat touches under 0.5 m/s within 0.5 m of centreline and stops on runway in still, constant and gusty air."""
+    from machine.aircraft import aerobat, aerobatics, aerokin, airfield, weather
+    dt, tick = 0.02, 0.002
+    rc, rs = math.cos(airfield.RUNWAY_RAD), math.sin(airfield.RUNWAY_RAD)
+    card = (
+        ('idle', aerobatics.DOWN, 1.0, 0.0, 'fit'),
+        ('spool', aerobatics.PRESSED, 2.0, 2.0, ''),
+        ('circuit', airfield.circuit, 0.0, 0.0, 'circled'),
+        ('final', airfield.approach, 0.0, 0.0, 'flared'),
+        ('land', aerobatics.PRESSED, 12.0, 0.0, ''),
+    )
+    rows = []
+    for kind, sd in ((None, 0), ('constant', 1), ('gusty', 2), ('gusty', 6), ('gusty', 9), ('gusty', 12)):
+        sky, core, law = aerobat.Sky(airfield.solids()), aerobat.Core(), aerokin.fresh()
+        sky.stand(False)
+        route, air = aerobatics.routine(card), weather.air(sd, kind) if kind else None
+        stages, touches = [], []
+        for k in range(int(75.0 / dt)):
+            st = sky.state()
+            route['seen'] = dict(aerokin.seen(law, st, dt, aerobat.COURSE_SPHERE, aerobat.PULL_MAX), spent=False)
+            stage, row = aerobatics.fly(route, k * dt, ('held', 'fit') if law['held'] else ('fit',))
+            if not stages or stages[-1] != stage:
+                stages.append(stage)
+            along = core.plan(law, row, st, dt, aerobat.COURSE_SPHERE)
+            for _ in range(10):
+                ans = core.step(law, row, sky.state(), tick, aerobat.COURSE_SPHERE, None, along)
+                if air is not None:
+                    weather.blown(air, tick)
+                sky.step(ans.speeds + ans.controls, tick, air)
+            st = sky.state()
+            if stage == 'land' and st['h'] < 0.03:
+                x, z = float(st['at'][0]), float(st['at'][2])
+                touches.append((abs(x * rc - z * rs), st['v']))
+            if sky.hit is not None or (len(stages) > 3 and stage == 'idle'):
+                break
+        st = sky.state()
+        ahead = float(st['at'][0]) * rs + float(st['at'][2]) * rc
+        ac, touch = max((a for a, _v in touches), default=9.9), min((v for _a, v in touches), default=-9.9)
+        ok = (sky.hit is None and bool(touches) and ac < 0.50 and touch > -0.50
+              and stages[-2:] == ['land', 'idle'] and st['h'] < 0.025 and math.hypot(*st['vel']) < 0.03
+              and airfield.RUNWAY_ALONG[0] < ahead < airfield.RUNWAY_ALONG[1])
+        rows.append((kind or 'still', sd, ok, round(touch, 3), round(ac, 3), round(ahead, 1)))
+    report.check('aerobat lands under 0.5 m/s within 0.5 m of centreline and stops on runway in still and gusty wind',
+                 all(r[2] for r in rows), str(rows))
