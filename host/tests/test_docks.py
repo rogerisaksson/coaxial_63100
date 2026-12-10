@@ -307,20 +307,29 @@ def test_clothoid_slicing_cascade_and_gaze_choreography(report, _c=None):
     g.pop('_way_poise', None)
     g['_errand'] = {'phase': 'turn', 'hdd': py0 + 1.0}
     g['twist'], g['st'][latent.NOW][latent.GAIN] = (0.0, 0.0, se2.YAW_RATE), 0.0
-    ty, hy, _, _ = wayfinder.poised(g, g['s'], 0.04)
+    ty, hy, _, _, _ = wayfinder.poised(g, g['s'], 0.04)
     p_pos = g['est']['pos']
     g.pop('_way_poise', None)
     g['_errand'] = {'phase': 'door', 'way': [], 'x_dock': float(p_pos[0]), 'z_dock': float(p_pos[2]) - 0.5,
                     'nx': 0.0, 'nz': 1.0}
     g['twist'] = (0.5, 0.0, 0.0)
-    _, _, rr, er_ = wayfinder.poised(g, g['s'], 0.22)
+    _, _, rr, er_, _ = wayfinder.poised(g, g['s'], 0.22)
+    g.pop('_way_poise', None)
+    cv_sample = np.array([[0.0, 0.0, 0.0, 1.0, 0.5], [0.0, 2.5, 2.5, 1.0, 0.5]])
+    g['_errand'] = {'phase': 'walk', 'hdd': py0, 'curve': cv_sample, 'k': 0}
+    g['twist'], g['st'][latent.NOW][latent.GAIN] = (se2.WALK_SPEED, 0.0, se2.YAW_RATE), 1.0
+    _, _, _, _, bank_l = wayfinder.poised(g, g['s'], 0.18)
+    g.pop('_way_poise', None)
+    g['twist'] = (se2.WALK_SPEED, 0.0, -se2.YAW_RATE)
+    _, _, _, _, bank_r = wayfinder.poised(g, g['s'], 0.18)
     sgn_l = wayfinder._side_sign({'centre': np.array([[0.22, 1.1, 0.0]]), 'half': np.array([[0.05, 0.2, 0.4]]),
                                   'R': np.eye(3)[None]}, (0.0, 0.0), (0.0, 1.0), 0.0)
     sgn_r = wayfinder._side_sign({'centre': np.array([[-0.22, 1.1, 0.0]]), 'half': np.array([[0.05, 0.2, 0.4]]),
                                   'R': np.eye(3)[None]}, (0.0, 0.0), (0.0, 1.0), 0.0)
-    report.check('poised cascades head ahead of torso, slices nearer shoulder backward, and raises forearms at a door',
-                 hy > ty > 0.0 and sgn_l == 1.0 and sgn_r == -1.0 and rr > 0.15 and er_ > 0.20,
-                 (round(ty, 4), round(hy, 4), sgn_l, sgn_r, round(rr, 4), round(er_, 4)))
+    report.check('poised cascades head ahead of torso, slices nearer shoulder, banks inward on curves, and raises forearms at a door',
+                 hy > ty > 0.0 and sgn_l == 1.0 and sgn_r == -1.0 and rr > 0.15 and er_ > 0.20
+                 and bank_l < -0.05 and bank_r > 0.05,
+                 (round(ty, 4), round(hy, 4), sgn_l, sgn_r, round(rr, 4), round(er_, 4), round(bank_l, 4), round(bank_r, 4)))
     gx, gz = float(p_pos[0]), float(p_pos[2])
     mid = errand._soles_mid(g, gx, gz)
     om, v_lat = float(g['fr'][modal.OMEGA]), 1.2 * se2.HALT_M_S
@@ -343,6 +352,22 @@ def test_clothoid_slicing_cascade_and_gaze_choreography(report, _c=None):
     report.check('capture-point tau landing settles centered stride early and errand walk gaze glances then locks on dock',
                  ok_tau and not no_tau and gl_mid == (0.45, 0.9, 1.1) and gl_near is None,
                  (ok_tau, no_tau, gl_mid, gl_near))
+    corr = [('wall', (-0.85, 1.0, 0.0), (0.10, 1.0, 1.5), ident, 1, 1.0, 0.0),
+            ('wall', (0.85, 1.0, 0.0), (0.10, 1.0, 1.5), ident, 2, 1.0, 0.0)]
+    c_corr = route.costs(corr, 0.0)
+    i_mid, jc = route._cell(0.0, 0.0)
+    i_off, _ = route._cell(0.25, 0.0)
+    cv, _ = route.rounded(np.zeros(route._grid()[1], bool), [(0.0, 0.0), (0.0, 2.0), (2.0, 2.0), (2.0, 4.0)])
+    cm = np.abs(cv[:, 4]) > 1e-6
+    sw_r = steer.swirl({'things': [('table', (-0.32, 0.5, 0.30), (0.10, 0.4, 0.10), ident, 5, 1.0, 0.0)]},
+                       (0.0, 0.0), 0.0, slot=99)
+    sw_l = steer.swirl({'things': [('table', (0.32, 0.5, 0.30), (0.10, 0.4, 0.10), ident, 5, 1.0, 0.0)]},
+                       (0.0, 0.0), 0.0, slot=99)
+    report.check('thalweg valley centers corridors, clothoid pace scales centripetally, and dipole swirl bows off passing corners',
+                 float(c_corr[i_mid, jc]) < float(c_corr[i_off, jc])
+                 and float(cv[cm, 3].max()) > float(cv[cm, 3].min()) + 0.05 and sw_r > 0.05 and sw_l < -0.05,
+                 (round(float(c_corr[i_mid, jc]), 4), round(float(c_corr[i_off, jc]), 4),
+                  round(float(cv[cm, 3].min()), 3), round(float(cv[cm, 3].max()), 3), round(sw_r, 4), round(sw_l, 4)))
 
 
 ROSTER = (test_the_bed_offers_its_long_side_and_its_foot_on_the_worlds_boxes,

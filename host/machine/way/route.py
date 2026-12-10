@@ -27,8 +27,12 @@ TURN = se2.YAW_RATE * se2.STEER['stance_turn']
 BRAKE, RUN_OUT_S = (se2.WALK_SPEED * se2.WALK_SPEED) / (2.0 * se2.STOP_M), se2.STOP_M / se2.WALK_SPEED
 SLOWEST = rhythm.R['spin_still_m_s']
 CORNER_SPEED = SLOWEST + rhythm.R['edge_m_s']
-#: Maximum curvature rate along a walk's G2 clothoid spiral transition, 1/m^2 (`obstacles.laws()['clothoid']`).
-DKAPPA = float(obstacles.laws()['clothoid']['dkappa-max'])
+_CLOTHOID, _METRIC = obstacles.laws()['clothoid'], obstacles.laws()['geodesic']['metric-tensor-law']
+#: Maximum curvature rate (1/m^2), continuous centripetal speed scaling flag, and medial thalweg corridor bias.
+DKAPPA, CENTRIPETAL_SCALING = float(_CLOTHOID['dkappa-max']), bool(_CLOTHOID['centripetal-velocity-scaling'])
+THALWEG_GAIN = float(_METRIC['trail-thalweg-attractor'])
+_CLEAR_DECAY_M = 1e-3 * float(obstacles.laws()['costmap']['clearance-decay-mm'])
+_THALWEG_SPAN_M = 1.6
 #: Per-metre metabolic cost added inside chest-sliced contortion cells (`squeezed_costs`).
 _SQUEEZE_COST = 3.0
 
@@ -75,13 +79,37 @@ def _grid():
     return at, shape
 
 
+def _thalweg(base):
+    """Add smooth medial-axis thalweg valley cost (`THALWEG_GAIN`) across two-sided corridors in `base`,
+    vanishing along the equidistant corridor centreline and around single-sided obstacles."""
+    if THALWEG_GAIN <= 0.0:
+        return base
+    np = sight._np()
+    cells = np.isinf(base)
+    nx, nz = cells.shape
+    ix, iz = np.arange(nx)[:, None], np.arange(nz)[None, :]
+    hl = np.maximum.accumulate(np.where(cells, ix, -nx), axis=0)
+    hr = np.minimum.accumulate(np.where(cells[::-1], ix[::-1], 2 * nx), axis=0)[::-1]
+    bx = (hl >= 0) & (hr < nx) & ~cells
+    dl, dr = np.where(bx, (ix - hl) * voxels.CELL_M, 0.0), np.where(bx, (hr - ix) * voxels.CELL_M, 0.0)
+    hb = np.maximum.accumulate(np.where(cells, iz, -nz), axis=1)
+    hf = np.minimum.accumulate(np.where(cells[:, ::-1], iz[:, ::-1], 2 * nz), axis=1)[:, ::-1]
+    bz = (hb >= 0) & (hf < nz) & ~cells
+    db, df = np.where(bz, (iz - hb) * voxels.CELL_M, 0.0), np.where(bz, (hf - iz) * voxels.CELL_M, 0.0)
+    ax = np.where(bx, (dr - dl) / (dl + dr + _CLEAR_DECAY_M), 0.0)
+    az = np.where(bz, (df - db) / (db + df + _CLEAR_DECAY_M), 0.0)
+    wx = np.where(bx, np.exp(-(dl + dr) / _THALWEG_SPAN_M), 0.0)
+    wz = np.where(bz, np.exp(-(db + df) / _THALWEG_SPAN_M), 0.0)
+    return base + THALWEG_GAIN * (ax * ax * wx + az * az * wz)
+
+
 def costs(things, floor, seen=None, slot=-1, face=None):
     """`(nx, nz)` per-metre traversal cost across map cells among `things` over `floor` (`obstacles.costed`):
     `inf` where blocked, `seen` `(nx, nz)` 1 where observed, and `slot` opened before docking normal `face`."""
     np = sight._np()
     _key, at, shape, ones = _grid_full()
     known = ones if seen is None else np.asarray(seen, float).reshape(-1)
-    return obstacles.costed(at, things, floor, known, slot, face).reshape(shape)
+    return _thalweg(obstacles.costed(at, things, floor, known, slot, face).reshape(shape))
 
 
 def squeezed_costs(things, floor, seen=None, slot=-1, face=None):
@@ -381,13 +409,16 @@ def rounded(cells, pts):
     for i, r in enumerate(radii, start=1):
         arc, ks = _clothoid(p[i], u[i - 1], u[i], r)
         line_pts = _line(at, arc[0])
-        pieces += [(line_pts, se2.WALK_SPEED, [0.0] * len(line_pts)), (arc, min(se2.WALK_SPEED, TURN * r), ks)]
+        arc_cap = min(se2.WALK_SPEED, TURN * r)
+        caps = ([max(arc_cap, min(se2.WALK_SPEED, TURN / max(abs(k), 1e-6))) for k in ks]
+                if CENTRIPETAL_SCALING else [arc_cap] * len(arc))
+        pieces += [(line_pts, [se2.WALK_SPEED] * len(line_pts), [0.0] * len(line_pts)), (arc, caps, ks)]
         at = arc[-1]
     tail_pts = _line(at, tuple(p[last]))
-    pieces.append((tail_pts, se2.WALK_SPEED, [0.0] * len(tail_pts)))
+    pieces.append((tail_pts, [se2.WALK_SPEED] * len(tail_pts), [0.0] * len(tail_pts)))
     rows = []
-    for samples, cap, bends in pieces:
-        for (x, z), bend in zip(samples, bends):
+    for samples, caps, bends in pieces:
+        for (x, z), cap, bend in zip(samples, caps, bends):
             if rows and math.hypot(x - rows[-1][0], z - rows[-1][1]) < 1e-9:
                 rows[-1][2] = min(rows[-1][2], cap)
                 if abs(bend) > abs(rows[-1][3]):

@@ -143,8 +143,9 @@ def control(g, dt):
     dq, imp = step_modal(g, s, y, y_in, out)
     w_back = float(g.get('_w_back', 0.0))
     imp[modal.HEADED][1] += w_back * (float(g.get('_backing_yaw', 0.0)) - imp[modal.HEADED][1])
-    torso_yaw, head_yaw, reach_rad, elbow_rad = wayfinder.poised(g, s, dt * ev)
+    torso_yaw, head_yaw, reach_rad, elbow_rad, bank_roll = wayfinder.poised(g, s, dt * ev)
     imp[modal.HEADED][1] += torso_yaw
+    imp[modal.ROLLED][1] += bank_roll
     imp[modal.REACHED] += reach_rad
     imp[modal.ELBOWED] += elbow_rad
     sr = g['surety_fn'](g, dt * ev)

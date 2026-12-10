@@ -34,9 +34,10 @@ _BAND = kernel.node('configure-foliated-sdf-bands', 'sdf-bands')['slabs'][2].arg
 BAND = (1e-3 * _BAND[0], 1e-3 * _BAND[1])
 #: The skin a gap is read less, each side, m (`extrude-velocity-braking-cocoon`).
 MARGIN = kernel.node('xform-universal-spatial-awareness', 'braking-cocoon')['base-margin-m']
-#: Shoulder-slicing time constant (s), top-down turn cascade amplitudes (rad) and time constants (s), and door reach parameters.
+#: Shoulder-slicing time constant (s), top-down turn cascade, centripetal torso banking gain (rad), and door reach parameters.
 _SLICE_TAU_S, _HEAD_LEAD_RAD, _TORSO_LEAD_RAD = 0.16, 0.26, 0.16
 _HEAD_TAU_S, _TORSO_TAU_S = 0.08, 0.18
+_BANK_GAIN = float(kernel.node('xform-smooth-interactive-stereo-navigator', 'clothoid')['bank-torso-into-curve-gain'])
 _DOOR_REACH_M, _DOOR_CLEAR_M, _DOOR_REACH_RAD, _DOOR_ELBOW_RAD, _DOOR_TAU_S = 1.15, 0.25, 0.26, 0.34, 0.22
 
 
@@ -162,22 +163,23 @@ def gauged(g, s):
     return mag * _side_sign(boxes, (at[0] + reach * sh, at[1] + reach * ch), (sh, ch), floor)
 
 
-@composer.capability(lambda g, _s, _dt: g.get('_errand') is not None, lambda _g, _s, _dt: (0.0, 0.0, 0.0, 0.0))
+@composer.capability(lambda g, _s, _dt: g.get('_errand') is not None, lambda _g, _s, _dt: (0.0, 0.0, 0.0, 0.0, 0.0))
 def poised(g, s, dt):
-    """`(torso_yaw, head_yaw, reach_rad, elbow_rad)` during an active errand: signed narrow-gap shoulder slicing,
-    top-down head-then-shoulders-then-hips turn cascade, and soft forearm readiness pushing through a door."""
+    """`(torso_yaw, head_yaw, reach_rad, elbow_rad, bank_roll)` during an active errand: signed shoulder slicing,
+    top-down head-then-torso turn cascade, doorway forearm readiness, and inward centripetal clothoid curve banking."""
     er = g.get('_errand')
     if er is None:
         g.pop('_way_poise', None)
-        return 0.0, 0.0, 0.0, 0.0
+        return 0.0, 0.0, 0.0, 0.0, 0.0
     edge, latent, modal, se2 = _poise_mods()
     st_p = g.get('_way_poise')
     if st_p is None:
-        st_p = g['_way_poise'] = [0.0, 0.0, 0.0, 0.0, 0.0]
+        st_p = g['_way_poise'] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
     raw_slice = float(gauged(g, s))
     st_p[0] += min(1.0, dt / _SLICE_TAU_S) * (raw_slice - st_p[0])
     phase = er.get('phase')
-    wz = float(g.get('twist', (0.0, 0.0, 0.0))[2])
+    tw = g.get('twist', (0.0, 0.0, 0.0))
+    vx, wz = max(0.0, float(tw[0])), float(tw[2])
     gain = min(1.0, max(0.0, float(g['st'][latent.NOW.start + latent.GAIN])))
     unborne = 1.0 - float(g['a'][modal.BORNE])
     wz_norm = max(-1.0, min(1.0, wz / se2.YAW_RATE)) if phase in ('look', 'walk', 'turn') else 0.0
@@ -186,8 +188,9 @@ def poised(g, s, dt):
         err_y = abs(se2.wrap_angle(float(er.get('hdd', 0.0)) - se2.wrap_angle(edge.yaw(g['sense']))))
         taper = min(1.0, err_y / (2.0 * modal.LIST_RAD))
     cascade = (1.0 - gain) * unborne * taper * wz_norm
+    k_torso = min(1.0, dt / _TORSO_TAU_S)
     st_p[1] += min(1.0, dt / _HEAD_TAU_S) * (cascade * _HEAD_LEAD_RAD - st_p[1])
-    st_p[2] += min(1.0, dt / _TORSO_TAU_S) * (cascade * _TORSO_LEAD_RAD - st_p[2])
+    st_p[2] += k_torso * (cascade * _TORSO_LEAD_RAD - st_p[2])
     u_door = 0.0
     if phase == 'door' and len(er.get('way') or ()) <= 1:
         p = g['inekf']['p'] if g.get('eyes') else g['est']['pos']
@@ -199,4 +202,10 @@ def poised(g, s, dt):
     k_door = min(1.0, dt / _DOOR_TAU_S)
     st_p[3] += k_door * (u_door * _DOOR_REACH_RAD - st_p[3])
     st_p[4] += k_door * (u_door * _DOOR_ELBOW_RAD - st_p[4])
-    return st_p[0] + st_p[2], st_p[1] - st_p[0], st_p[3], st_p[4]
+    cv = er.get('curve')
+    in_curve = (phase == 'walk' and cv is not None and len(cv) > 0
+                and float(cv[-1, 2] - cv[min(int(er.get('k', 0)), len(cv) - 1), 2]) > se2.STOP_M)
+    lat_acc = (max(-1.0, min(1.0, (vx * wz) / max(se2.WALK_SPEED * se2.YAW_RATE, 1e-6)))
+               if in_curve else 0.0)
+    st_p[5] += k_torso * (-_BANK_GAIN * gain * unborne * lat_acc - st_p[5])
+    return st_p[0] + st_p[2], st_p[1] - st_p[0], st_p[3], st_p[4], st_p[5]

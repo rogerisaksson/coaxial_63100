@@ -9,6 +9,8 @@ from machine import libm
 _SWAY_M = 0.032
 #: Half-blend rotational stopping-lead share exiting spin-in-place into a forward walk.
 _SPIN_LEAD = 0.5
+#: Personal-space influence span beyond `figure.WIDE_HALF` for harmonic dipole corner swirl, m.
+_SWIRL_SPAN_M = 0.35
 
 
 def tell(g, gym, heard_fn, cmd):
@@ -29,6 +31,56 @@ def _mods():
     from machine.law import latent, modal, se2
     from machine.way import route
     return edge, latent, modal, se2, route
+
+
+@functools.cache
+def _swirl_mods():
+    """Modules and `dipole-swirl-gain` read by `swirl`, cached once on first walk pass."""
+    from machine.body import figure
+    from machine.eyes import classes, voxels
+    from machine.way import affordance, obstacles
+    gain = float(obstacles.laws()['clothoid']['dipole-swirl-gain'])
+    return affordance, classes, figure, voxels, gain
+
+
+def swirl(g, at, along, slot=-1):
+    """Signed harmonic dipole curvature deflection (1/m) bowing smoothly around non-target furniture corners
+    ahead of `at` along heading `along`, vanishing once abreast of the corner or beyond `_SWIRL_SPAN_M`."""
+    things = g.get('things') or ()
+    if not things:
+        return 0.0
+    affordance, classes, figure, voxels, gain = _swirl_mods()
+    ux, uz = libm.sin(along), libm.cos(along)
+    nx, nz = uz, -ux
+    px, pz = float(at[0]), float(at[1])
+    reach = figure.WIDE_HALF + _SWIRL_SPAN_M
+    total = 0.0
+    for t in things:
+        if len(t) < 4 or (len(t) > 4 and int(t[4]) == slot):
+            continue
+        if t[0] in classes.SHELL or t[0] in ('door', 'slope'):
+            continue
+        if not (float(t[1][1]) + float(t[2][1]) > voxels.STAND_M[0]
+                and float(t[1][1]) - float(t[2][1]) < voxels.STAND_M[1]):
+            continue
+        c, axes, h = affordance.footprint(t)
+        dx, dz = px - float(c[0]), pz - float(c[1])
+        ox = float(axes[0, 0]) * dx + float(axes[0, 1]) * dz
+        oz = float(axes[1, 0]) * dx + float(axes[1, 1]) * dz
+        ex = ox - max(-float(h[0]), min(float(h[0]), ox))
+        ez = oz - max(-float(h[1]), min(float(h[1]), oz))
+        d = math.hypot(ex, ez)
+        if d <= 1e-6 or d >= reach:
+            continue
+        urx = (float(axes[0, 0]) * ex + float(axes[1, 0]) * ez) / d
+        urz = (float(axes[0, 1]) * ex + float(axes[1, 1]) * ez) / d
+        fwd = -(urx * ux + urz * uz)
+        if fwd <= 0.0:
+            continue
+        lat = urx * nx + urz * nz
+        w = max(0.0, 1.0 - max(0.0, d - figure.WIDE_HALF) / _SWIRL_SPAN_M)
+        total += gain * (2.0 * fwd * lat) * (w * w)
+    return max(-gain, min(gain, total))
 
 
 def _away(a, b):

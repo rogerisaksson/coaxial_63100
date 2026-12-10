@@ -142,11 +142,11 @@ _TURNS = {'settle': lambda g, e, c: float(c['idle'] and c['turn_ready']) and _tu
 def _parts():
     """What a pass of the robot's errand reads, imported at its first errand's pass and not looked up again
     each."""
-    from machine.way import dock, furniture, planner, route
+    from machine.way import dock, furniture, planner, route, steer
     from machine.senses import edge
     from machine.law import latent, modal, poise, se2, stride
     from machine.eyes import gaze, voxels
-    return dock, route, edge, latent, modal, poise, se2, stride, voxels, planner, gaze, furniture
+    return dock, route, edge, latent, modal, poise, se2, stride, voxels, planner, gaze, furniture, steer
 
 
 def _watched(g, e):
@@ -233,7 +233,7 @@ def resting(g):
     rest = er.get('rest') if er and on else None
     if rest is None:
         return None
-    q, est = _parts()[-1].where(g), g['est']['pos']
+    q, est = _parts()[11].where(g), g['est']['pos']
     return (rest[0] - float(q[0]) + float(est[0]), rest[1] - float(q[2]) + float(est[2]))
 
 
@@ -280,7 +280,7 @@ def step_errand(g, gym, heard_fn, heard_say_fn):
     if relocalize and er['phase'] in ('scan', 'check', 'walk', 'corner'):
         start_errand(g, gym, er['kind'], heard_fn, heard_say_fn, er.get('at'))
         return
-    dock, route, edge, latent, modal, poise, se2, stride, voxels, _planner, _gaze, furniture = _parts()
+    dock, route, edge, latent, modal, poise, se2, stride, voxels, _planner, _gaze, furniture, steer_m = _parts()
     phase = er['phase']
     if phase in ('settle', 'done'):
         _refreshed(g, er)
@@ -330,6 +330,8 @@ def step_errand(g, gym, heard_fn, heard_say_fn):
             along, pace, bend, run_out = way_hd, walk_pace, 0.0, False
         d_out = max(e['d_stage'], e.get('d_most', 0.0))
         final_leg = phase == 'walk' and len(way) <= 1
+        if phase == 'walk' and gap > 2.0 * se2.STOP_M and bend == 0.0:
+            bend += steer_m.swirl(g, (gx, gz), along, e['slot'])
         if final_leg and not e['through'] and gap <= se2.STOP_M and abs(err_yaw) > 0.5 * math.pi:
             if '_pre_dir' not in e:
                 e['_pre_dir'] = _turn_way(g, e, ctx)
