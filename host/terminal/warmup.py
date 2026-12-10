@@ -288,54 +288,70 @@ def compose(port: str, share: float, label: str, detail: str, elapsed: float, si
     return whole
 
 
-def cold_tasks(port: str, simulated: bool, state: dict, include_preload: bool = True) -> list:
-    """Return `[(key, label, runner)]` for cold 3D/board/host C11 cores, robot meshes, and STL decimates."""
-    from coaxial.draw import orientation
-    from coaxial.graphics import head_coax, preload as pickled
-    from terminal import loader
-    from tools.cores import (aero, identify, libm_quick, mppi, native, prefetch, quick, raster, stand,
-                             vision, way, wbc)
-    from tools.target import current
+_CRAFT_PAGES = frozenset(('quad', 'helicopter', 'ornithopter', 'aerobat'))
 
+
+def cold_tasks(port: str, simulated: bool, state: dict, include_preload: bool = True,
+               target=None) -> list:
+    """Return `[(key, label, runner)]` for cold 3D/board/host C11 cores, robot meshes, and STL decimates."""
+    from tools.cores import raster
+
+    want_board = target not in _CRAFT_PAGES and target != 'humanoid'
+    want_sim = target != 'humanoid'
+    want_robot = target not in _CRAFT_PAGES
+    want_mesh = include_preload and want_board
     tasks = []
-    if not current.is_current():
-        tasks.append(('images', 'STM32 FIRMWARE IMAGES',
-                      lambda step: (step(0.1, 'NINJA DEBUG & RELEASE'),
-                                    current.ensure(quiet=True))))
+    if want_board:
+        from tools.target import current
+        if not current.is_current():
+            tasks.append(('images', 'STM32 FIRMWARE IMAGES',
+                          lambda step: (step(0.1, 'NINJA DEBUG & RELEASE'),
+                                        current.ensure(quiet=True))))
     if not raster.current():
         tasks.append(('raster', '3D ENGINE & BRAILLE C11',
                       lambda step: (step(0.15, 'MESH, TRIANGLES & BRAILLE'),
                                     raster.ensure())))
-    if not simulated and str(port).startswith('native:') and not native.current():
-        tasks.append(('board', 'STM32H753 BOARD & WORLD C11',
-                      lambda step: (step(0.1, 'FIRMWARE & WORLD SIL'),
-                                    native.ensure())))
-    sim_cores = ((stand, 'STAND-IN & THERMAL C11'),
-                 (aero, 'FLIGHT AERO C11'),
-                 (mppi, 'MPPI TRAJECTORY C11'),
-                 (quick, 'FAST KERNEL GLUE C11'),
-                 (libm_quick, 'DETERMINISTIC LIBM C11'))
-    if any(not mod.current() for mod, _lbl in sim_cores):
-        tasks.append(('sim_cores', 'FLIGHT, STAND-IN & GLUE C11', _warm_group(sim_cores)))
-    host_cores = ((wbc, 'HUMANOID WBC C11'),
-                  (prefetch, 'L1/L2/L3 CACHE LOADER C11'),
-                  (identify, 'SYSID & KINEMATICS C11'),
-                  (vision, 'STEREO SGM & VOXELS C11'),
-                  (way, 'WAYFINDER & GAPS C11'))
-    if any(not mod.current() for mod, _lbl in host_cores):
-        tasks.append(('cores', 'WBC, VISION & WAY C11', _warm_group(host_cores)))
-    if not head_coax.robot_meshes_current():
-        tasks.append(('robot_meshes', 'ROBOT 3D HEAD & MECHA MESHES', _warm_robot_meshes))
-    if include_preload and not pickled.whole(pickled.load(orientation.MODEL)):
-        def _warm_mesh(step):
-            seen = [0]
+    if want_board and not simulated and str(port).startswith('native:'):
+        from tools.cores import native
+        if not native.current():
+            tasks.append(('board', 'STM32H753 BOARD & WORLD C11',
+                          lambda step: (step(0.1, 'FIRMWARE & WORLD SIL'),
+                                        native.ensure())))
+    if want_sim:
+        from tools.cores import aero, libm_quick, mppi, quick, stand
+        sim_cores = ((stand, 'STAND-IN & THERMAL C11'),
+                     (aero, 'FLIGHT AERO C11'),
+                     (mppi, 'MPPI TRAJECTORY C11'),
+                     (quick, 'FAST KERNEL GLUE C11'),
+                     (libm_quick, 'DETERMINISTIC LIBM C11'))
+        if any(not mod.current() for mod, _lbl in sim_cores):
+            tasks.append(('sim_cores', 'FLIGHT, STAND-IN & GLUE C11', _warm_group(sim_cores)))
+    if want_robot:
+        from coaxial.graphics import head_coax
+        from tools.cores import identify, prefetch, vision, way, wbc
+        host_cores = ((wbc, 'HUMANOID WBC C11'),
+                      (prefetch, 'L1/L2/L3 CACHE LOADER C11'),
+                      (identify, 'SYSID & KINEMATICS C11'),
+                      (vision, 'STEREO SGM & VOXELS C11'),
+                      (way, 'WAYFINDER & GAPS C11'))
+        if any(not mod.current() for mod, _lbl in host_cores):
+            tasks.append(('cores', 'WBC, VISION & WAY C11', _warm_group(host_cores)))
+        if not head_coax.robot_meshes_current():
+            tasks.append(('robot_meshes', 'ROBOT 3D HEAD & MECHA MESHES', _warm_robot_meshes))
+    if want_mesh:
+        from coaxial.draw import orientation
+        from coaxial.graphics import preload as pickled
+        from terminal import loader
+        if not pickled.whole(pickled.load(orientation.MODEL)):
+            def _warm_mesh(step):
+                seen = [0]
 
-            def on_step(line: str):
-                seen[0] += 1
-                step(min(0.95, seen[0] / 10.0), line.upper())
+                def on_step(line: str):
+                    seen[0] += 1
+                    step(min(0.95, seen[0] / 10.0), line.upper())
 
-            loader.preload(state, interactive=False, on_step=on_step)
-        tasks.append(('mesh', '3D MODEL DECIMATES & SHADOWS', _warm_mesh))
+                loader.preload(state, interactive=False, on_step=on_step)
+            tasks.append(('mesh', '3D MODEL DECIMATES & SHADOWS', _warm_mesh))
     return tasks
 
 
@@ -343,6 +359,7 @@ def run_in_curtain(live, keys, page, port: str, tasks: list) -> bool:
     """Run `tasks` concurrently inside an active `curtain(page)`, returning `False` on quit."""
     if not tasks:
         return True
+    from tools.cores import raster
     lock = threading.Lock()
     slots = [[0.0, False, label, 'COMPILING'] for _key, label, _fn in tasks]
     began = time.monotonic()
@@ -361,38 +378,39 @@ def run_in_curtain(live, keys, page, port: str, tasks: list) -> bool:
                 slots[idx][0] = 1.0
                 slots[idx][1] = True
 
-    for idx, (_key, _label, fn) in enumerate(tasks):
-        threading.Thread(target=worker, args=(idx, fn), name='warmup-%d' % idx,
-                         daemon=True).start()
+    with raster.deferred():
+        for idx, (_key, _label, fn) in enumerate(tasks):
+            threading.Thread(target=worker, args=(idx, fn), name='warmup-%d' % idx,
+                             daemon=True).start()
 
-    shown = 0.0
-    all_done = False
-    try:
-        while True:
-            now = time.monotonic()
-            elapsed = now - began
-            creep = CREEP_CAP * (1.0 - math.exp(-elapsed / CREEP_TAU_S))
-            with lock:
-                snap = [list(s) for s in slots]
-            done_n = sum(1 for s in snap if s[1])
-            all_done = done_n == len(snap)
-            eff = [1.0 if s[1] else max(s[0], creep) for s in snap]
-            shown = 1.0 if all_done else max(shown, min(0.99, sum(eff) / len(snap)))
-            active = next((s for s in snap if not s[1]), snap[-1])
-            step_no = len(snap) if all_done else min(len(snap), done_n + 1)
-            detail = 'STEP %d OF %d  %s' % (step_no, len(snap),
-                                            'READY' if all_done else active[3])
-            live.update(compose(port, shown, active[2], detail, elapsed, page.size),
-                        refresh=True)
-            if all_done:
-                time.sleep(0.06)
-                return True
-            leave, _moved, typed = paced(keys, max(0.0, (1.0 / FPS_CAP) - (time.monotonic() - now)))
-            if leave == 'quit' or any(k in ('q', 'Q') for k in typed):
-                return False
-    finally:
-        if not all_done:
-            _stop_procs()
+        shown = 0.0
+        all_done = False
+        try:
+            while True:
+                now = time.monotonic()
+                elapsed = now - began
+                creep = CREEP_CAP * (1.0 - math.exp(-elapsed / CREEP_TAU_S))
+                with lock:
+                    snap = [list(s) for s in slots]
+                done_n = sum(1 for s in snap if s[1])
+                all_done = done_n == len(snap)
+                eff = [1.0 if s[1] else max(s[0], creep) for s in snap]
+                shown = 1.0 if all_done else max(shown, min(0.99, sum(eff) / len(snap)))
+                active = next((s for s in snap if not s[1]), snap[-1])
+                step_no = len(snap) if all_done else min(len(snap), done_n + 1)
+                detail = 'STEP %d OF %d  %s' % (step_no, len(snap),
+                                                'READY' if all_done else active[3])
+                live.update(compose(port, shown, active[2], detail, elapsed, page.size),
+                            refresh=True)
+                if all_done:
+                    time.sleep(0.06)
+                    return True
+                leave, _moved, typed = paced(keys, max(0.0, (1.0 / FPS_CAP) - (time.monotonic() - now)))
+                if leave == 'quit' or any(k in ('q', 'Q') for k in typed):
+                    return False
+        finally:
+            if not all_done:
+                _stop_procs()
 
 
 def ensure(port: str, tasks: list) -> bool:

@@ -13,12 +13,12 @@ import weakref
 from coaxial.graphics.gpu_lit import _destroy
 from coaxial.graphics.gpu_motion_state import (BLUR_SLICES, MAX_VB_CACHE, MESH_SLICES, _bits_mask,
                                                _mesh_spec, _pad3x4, mask_vacated, reset_motion,
-                                               step_motion, track_raster)
+                                               step_motion, track_raster, warm_craft, warm_gynoid)
 from coaxial.graphics.gpu_motion_wgsl import MESH_ACCUM_WGSL, MOTION_RESOLVE_WGSL, WORLD_ACCUM_WGSL
 from coaxial.graphics.lit import BLEND
 from coaxial.graphics.raster import DOTS_X, DOTS_Y, NOISE
 
-_REEXPORTED = (BLUR_SLICES, MESH_SLICES, mask_vacated, reset_motion, step_motion)
+_REEXPORTED = (BLUR_SLICES, MESH_SLICES, mask_vacated, reset_motion, step_motion, warm_craft, warm_gynoid)
 
 
 def _release_blur(state):
@@ -414,28 +414,3 @@ def mesh_blur_props(lit, width: int, height: int, depth, floor=None, extra_props
     if mb is None:
         return []
     return mb.render_mesh(width, height, lit, mask_vacated(depth), object_only=object_only)
-
-
-def warm_craft(render_fn, rotor_count, lit=None):
-    """Pre-warm GPU rasterizer, motion-blur shaders, cffi types, craft mesh, and scenery off the frame loop."""
-    from coaxial.graphics import shapes
-    world_blur_for(lit)
-    rot = [(0.0, 200.0, 35.0, 32.0, 28.0)] * rotor_count
-    # Three tiny frames exercise WorldBlur + MeshBlur pipelines so NVIDIA/Vulkan driver JIT finishes before frame 0.
-    for k, (x, yaw, roll_deg) in enumerate(((0.0, 30.0, 0.0), (0.45, 34.0, 12.0), (1.15, 39.0, 28.0))):
-        pose = {'at': (x, 2.0, 0.0), 'turn': shapes.turn_about('z', roll_deg),
-                'vel': (14.0 if k else 0.0, 0.0, 0.0), 'h': 2.0, 'controls': (0.0, 0.0, 0.0, 0.0)}
-        render_fn(pose, rot, 16, 8, yaw=yaw, centre=(x, 2.0, 0.0), lit=lit, world=True, gate=1, clock=k * 0.033)
-    reset_motion()
-
-
-def warm_gynoid(render_fn, lit=None):
-    """Pre-warm humanoid meshes, face hull, and GPU/cffi pipelines inside `Ahead.serve`."""
-    from coaxial.graphics import likeness
-    from machine.body import figure
-    mesh_blur_for(lit)
-    root = ((0.0, figure.standing(), 0.0), figure.IDENT)
-    render_fn(figure.stand(), 16, 8, lit=lit, like=likeness.FOUND, own_head=True, built=True, root=root, clock=0.0)
-    swung = dict(figure.stand(), right_shoulder=45.0)
-    render_fn(swung, 16, 8, lit=lit, like=likeness.FOUND, own_head=True, built=True, root=root, clock=0.033)
-    reset_motion()

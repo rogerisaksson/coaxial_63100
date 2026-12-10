@@ -23,6 +23,7 @@ def _resolve_inset(spec, pose, yaw, pitch, width, height, gate, line_, field, cl
     vu_on, hex_on, flir_on, volts, peak_c = (raw[11:16] if len(raw) >= 16
                                              else (False, False, False, 58.0, 25.0))
     board_c = float(raw[16]) if len(raw) >= 17 else float(peak_c)
+    worst_soa = float(raw[17]) if len(raw) >= 18 else 0.0
     if _WORKER_CUT[0] != cut:
         _WORKER_CUT[0] = cut
         onboard.reset_blur()
@@ -57,7 +58,8 @@ def _resolve_inset(spec, pose, yaw, pitch, width, height, gate, line_, field, cl
     if h_on:
         out.update(avionics_retro.pitch_ladder(pose, shapes.view(yaw, pitch), width, height, gate=gate, taken=out))
     if hex_on:
-        out.update(retro_meters.hex_bus_strip(pose, rotors, volts, board_c, width, height, clock, over=over, taken=out))
+        out.update(retro_meters.hex_bus_strip(
+            pose, rotors, volts, board_c, width, height, clock, over=over, taken=out, worst_soa=worst_soa))
     if flir_on:
         out.update(retro_meters.flir_badge(peak_c, width, height, taken=out))
     if rec_cells:

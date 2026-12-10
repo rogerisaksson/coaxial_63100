@@ -172,8 +172,9 @@ fn vs(@location(0) p0: vec3<f32>, @location(1) p1: vec3<f32>, @location(2) p2: v
     let slices = max(u.cam1b.z, 1.0);
     let frac = (f32(k) + 0.5) / slices;
     let ramp = smoothstep(0.0, 0.28, v_gain);
+    let ds_iso = length(vec2<f32>(ds0.x, ds0.y * 0.5));
     let raw_span = u.cam1b.w * (0.28 + 1.52 * v_gain) * ramp;
-    let span = min(raw_span, u.light.w / max(ds_px, 0.25));
+    let span = min(raw_span, u.light.w / max(ds_iso, 0.25));
     let tau = frac * span;
     // Bounded strictly-trailing curved path tightly synced to the craft's real arc.
     let lin_disp = -ds0 * tau;
@@ -184,8 +185,8 @@ fn vs(@location(0) p0: vec3<f32>, @location(1) p1: vec3<f32>, @location(2) p2: v
     let perp_len = length(dds_perp);
     let bend = select(vec2<f32>(0.0), dds_perp * min(1.0, bend_cap / max(perp_len, 1e-4)), perp_len > 1e-4);
     var disp = lin_disp + bend * (0.5 * frac * frac);
-    let disp_len = length(disp);
-    disp = disp * min(1.0, u.light.w / max(disp_len, 1e-4));
+    let disp_iso = length(vec2<f32>(disp.x, disp.y * 0.5));
+    disp = disp * min(1.0, u.light.w / max(disp_iso, 1e-4));
     let s_k = s0 + disp;
 
     o.pos = vec4<f32>((s_k.x + 0.5) / u.cam0b.y * 2.0 - 1.0,

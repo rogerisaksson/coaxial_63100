@@ -320,8 +320,8 @@ def fallen(rotors, sky, flight, dt, cut=True):
     told, through = weather.airspeeds(sky.state(False), air)
     for rotor in rotors:
         heat = rotor['rig'].board.thermal
-        heat.fast_forward(dt * heat.HASTE, live=True)
         heat.airspeed(told, truth=through)
+        heat.fast_forward(dt * heat.HASTE, live=True)
         if 'cooling' in rotor:
             mheat.step_board_cooling(
                 rotor['cooling'], rotor.get('amps') or 0.0, cells['volts'], dt * heat.HASTE,
@@ -371,8 +371,8 @@ def _step_bus_and_heat(rotors, sky, flight, dt, cooling=quad.COOLING):
     told, through = weather.airspeeds(sky.state(False), air)
     for rotor in rotors:
         heat = rotor['rig'].board.thermal
-        heat.fast_forward(dt * heat.HASTE, live=True)
         heat.airspeed(told, truth=through)
+        heat.fast_forward(dt * heat.HASTE, live=True)
         if 'cooling' in rotor:
             mheat.step_board_cooling(
                 rotor['cooling'], rotor.get('amps') or 0.0, volts, dt * heat.HASTE, through,

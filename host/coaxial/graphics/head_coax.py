@@ -69,8 +69,59 @@ def _rest_anchors():
     return at['torso'], at['neck'], at['head']
 
 
+_MECHA_PREFIXES = ('clamped', 'covered', 'elbow_', 'foot', 'hip_', 'knee_', 'leaves', 'leg_clamped',
+                   'neck_', 'robot_worn', 'shoulder_', 'trunk_clamped', 'trunk_laid', 'trunk_rods')
+
+
+def _fast_mesh_stamp():
+    """Fast stat-only digest over head/mecha CAD sources + env knobs (zero scipy/mechatronics imports)."""
+    host_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    render_dir = os.path.join(host_dir, 'tools', 'render')
+    mecha_py = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'mecha_coax.py')
+    h = hashlib.sha256()
+    for env_k in ('COAXIAL_ROBOT', 'FACE_TUNE_JSON', 'FACE_CONTOURS_JSON'):
+        h.update(('%s=%s|' % (env_k, os.environ.get(env_k) or '')).encode('utf-8'))
+    paths = [os.path.abspath(__file__), mecha_py]
+    if os.path.isdir(render_dir):
+        for name in sorted(os.listdir(render_dir)):
+            if (name.startswith('face_') and name.endswith(('.py', '.json'))) or (
+                    name.endswith('.py') and name.startswith(_MECHA_PREFIXES)):
+                paths.append(os.path.join(render_dir, name))
+    for path in paths:
+        try:
+            st = os.stat(path)
+            h.update(('%s:%d:%d\n' % (os.path.basename(path), st.st_size, st.st_mtime_ns)).encode('utf-8'))
+        except OSError:
+            pass
+    return h.hexdigest()[:16]
+
+
+def _write_mesh_stamp(stamp: str, paths: tuple):
+    os.makedirs(_CACHE_DIR, exist_ok=True)
+    target = os.path.join(_CACHE_DIR, 'robot_meshes_v1.stamp')
+    tmp = '%s.%d.%d' % (target, os.getpid(), threading.get_ident())
+    try:
+        with open(tmp, 'w', encoding='utf-8') as f:
+            f.write(stamp + '\n' + '\n'.join(paths) + '\n')
+        os.replace(tmp, target)
+    except OSError:
+        with contextlib.suppress(OSError):
+            if os.path.exists(tmp):
+                os.remove(tmp)
+
+
 def robot_meshes_current() -> bool:
     """Whether cached coaxial head, face-partition, and mechatronics `.npz` meshes are already on disk."""
+    stamp_path = os.path.join(_CACHE_DIR, 'robot_meshes_v1.stamp')
+    cur_stamp = _fast_mesh_stamp()
+    if os.path.isfile(stamp_path):
+        try:
+            with open(stamp_path, encoding='utf-8') as f:
+                lines = [ln.strip() for ln in f if ln.strip()]
+            if len(lines) >= 2 and lines[0] == cur_stamp and all(os.path.isfile(p) for p in lines[1:]):
+                return True
+        except OSError:
+            pass
     from coaxial.graphics import mecha_coax
     from coaxial.model.blocks import numpy as np
     from machine.body import mechatronics
@@ -84,7 +135,10 @@ def robot_meshes_current() -> bool:
         os.path.join(_CACHE_DIR, 'head_coax_bare_%s.npz' % _sig()),
         os.path.join(_CACHE_DIR, 'mecha_coax_%s.npz' % mecha_coax._sig()),
     )
-    return all(os.path.isfile(p) for p in paths)
+    ok = all(os.path.isfile(p) for p in paths)
+    if ok:
+        _write_mesh_stamp(cur_stamp, paths)
+    return ok
 
 
 def warm_robot_meshes(on_step=None):
@@ -103,6 +157,7 @@ def warm_robot_meshes(on_step=None):
     if on_step is not None:
         on_step(0.85, 'BARE GIMBAL HEAD MESH')
     bare_mesh()
+    robot_meshes_current()
 
 
 def apply(base_meshes, extra):

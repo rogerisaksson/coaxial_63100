@@ -11,7 +11,7 @@ BLUR_SLICES, MESH_SLICES = 16, 16
 MAX_VB_CACHE = 16
 #: Camera-cut guards, streak clamps (dots), mesh shutter span, and valid frame-delta bounds.
 CUT_DIST_M, CUT_YAW_DEG, CUT_M_NORM, CUT_SCALE_FRAC = 6.0, 35.0, 0.85, 0.30
-MAX_CRAFT_VEL_PX, MESH_SPAN_SCALE, MESH_MAX_DISP_PX = 14.0, 1.82, 9.5
+MAX_CRAFT_VEL_PX, MESH_SPAN_SCALE, MESH_MAX_DISP_PX = 14.0, 1.82, 13.0
 MIN_DT_S, MAX_DT_S = 0.004, 0.30
 
 _UNPACK_BITS = None
@@ -153,7 +153,7 @@ def _mesh_spec(lit, w_px: int, h_px: int, object_only: bool = False, chased: boo
         w_spd0 = float(np.linalg.norm(ctr0 - ctr1)) / dt0_eff
         w_spd1 = float(np.linalg.norm(ctr1 - ctr2)) / dt1_eff
         a_lin = abs(w_spd0 - w_spd1) / max(0.5 * (dt0_eff + dt1_eff), 0.012)
-        surge = (min(0.80, max(0.0, min(1.0, (a_lin - 14.0) / 26.0)) ** 1.40)
+        surge = (min(0.88, max(0.0, min(1.0, (a_lin - 10.0) / 22.0)) ** 1.25)
                  if w_spd0 > 3.5 else 0.0)
         if surge > 0.01:
             c1 = c1 + surge * (c0 - c1)
@@ -300,3 +300,43 @@ def reset_motion():
         hist = getattr(lr, '_mesh_hist', None)
         if hist is not None:
             hist.clear()
+
+
+def warm_craft(render_fn, rotor_count, lit=None):
+    """Pre-warm GPU rasterizer, motion-blur shaders, C11 retro/Braille libs, inset, and scenery."""
+    from coaxial.graphics import avionics, foc_panel, gpu_motion, onboard, retro_meters, shapes
+    from tools.cores import raster_braille, raster_retro
+    raster_braille._lib()
+    raster_retro._lib()
+    gpu_motion.world_blur_for(lit)
+    rot = [(0.0, 200.0, 35.0, 32.0, 28.0)] * rotor_count
+    labels = tuple('M%d' % k for k in range(rotor_count))
+    spec = {'_craft_inset': ((0.0, 0.0, 0.0), True, True, True, True, [(0.1, 200.0, 12.0)] * rotor_count,
+                             labels, 60.0, 90.0, {}, (0, False), True, True, False, 58.0, 60.0, 60.0, 0.3)}
+    for k, (x, yaw, roll_deg) in enumerate(((0.0, 30.0, 0.0), (0.45, 34.0, 12.0), (1.15, 39.0, 28.0))):
+        pose = {'at': (x, 2.0, 0.0), 'turn': shapes.turn_about('z', roll_deg),
+                'vel': (14.0 if k else 0.0, 0.0, 0.0), 'acc': (0.0, 0.0, 0.0),
+                'h': 2.0, 'controls': (0.0, 0.0, 0.0, 0.0)}
+        render_fn(pose, rot, 76, 26, yaw=yaw, centre=(x, 2.0, 0.0), lit=lit, world=True, gate=1,
+                  inset=spec if k == 2 else None, clock=k * 0.033)
+    onboard.reset_blur()
+    foc_panel.reset_wave()
+    avionics.reset_radar_trail()
+    retro_meters.reset_meters()
+    reset_motion()
+
+
+def warm_gynoid(render_fn, lit=None):
+    """Pre-warm humanoid meshes, face hull, C11 retro/Braille libs, and GPU/cffi pipelines inside `Ahead.serve`."""
+    from coaxial.graphics import gpu_motion, likeness, retro_meters
+    from machine.body import figure
+    from tools.cores import raster_braille, raster_retro
+    raster_braille._lib()
+    raster_retro._lib()
+    gpu_motion.mesh_blur_for(lit)
+    root = ((0.0, figure.standing(), 0.0), figure.IDENT)
+    render_fn(figure.stand(), 16, 8, lit=lit, like=likeness.FOUND, own_head=True, built=True, root=root, clock=0.0)
+    swung = dict(figure.stand(), right_shoulder=45.0)
+    render_fn(swung, 16, 8, lit=lit, like=likeness.FOUND, own_head=True, built=True, root=root, clock=0.033)
+    retro_meters.reset_meters()
+    reset_motion()

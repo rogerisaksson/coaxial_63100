@@ -43,9 +43,11 @@ _SYNC_LABEL_WARN = Style(color=Color.from_rgb(250, 192, 64))
 _SYNC_LABEL_CRIT = Style(color=Color.from_rgb(252, 84, 64))
 _SYNC_META = Style(color=Color.from_rgb(82, 152, 156))
 
-#: MU/TH/UR raw hex telemetry bus strip palette.
+#: MU/TH/UR raw hex telemetry bus strip palette and 63100 MOSFET (175 C Tj_max) thermal thresholds.
 HEX_BG = (6, 12, 16)
 HEX_OK_INK, HEX_HI_INK, HEX_FAULT_INK = (72, 162, 168), (228, 182, 68), (252, 84, 64)
+MOSFET_WARN_C, MOSFET_CRIT_C = 135.0, 150.0
+SOA_WARN_FRAC, SOA_CRIT_FRAC = 0.78, 0.88
 _LEFT_JOINTS = ('left_hip_pitch', 'left_knee', 'left_ankle_pitch')
 _RIGHT_JOINTS = ('right_hip_pitch', 'right_knee', 'right_ankle_pitch')
 
@@ -250,7 +252,7 @@ def sync_scope(now, bal: float, stb: float, tag: str = 'NOMINAL') -> list:
 
 
 def hex_bus_strip(pose, rotors, volts: float, peak_c: float, width: int, height: int,
-                  clock: float = 0.0, over: bool = False, taken=()) -> dict:
+                  clock: float = 0.0, over: bool = False, taken=(), worst_soa: float = 0.0) -> dict:
     """Single-row MU/TH/UR raw hex bus telemetry strip at viewport bottom edge."""
     if width < 64 or height < 16 or not pose:
         return {}
@@ -258,14 +260,21 @@ def hex_bus_strip(pose, rotors, volts: float, peak_c: float, width: int, height:
     acc = pose.get('acc')
     g = (math.hypot(float(acc[0]), float(acc[1]) + 9.80665, float(acc[2])) / 9.80665
          if acc is not None else abs(float(pose.get('a', 0.0)) + 9.80665) / 9.80665)
-    fault = over or peak_c >= 75.0 or (0.5 < volts < 49.0)
+    soa = float(worst_soa)
+    thm_crit = peak_c >= MOSFET_CRIT_C or soa >= SOA_CRIT_FRAC
+    thm_warn = peak_c >= MOSFET_WARN_C or soa >= SOA_WARN_FRAC
+    fault = over or thm_crit or (0.5 < volts < 49.0)
     word = ((int(peak_a * 16.0) & 0xFF) << 8) ^ ((int(volts * 10.0) & 0xFF) << 4) ^ (int(float(clock) * 15.0) & 0xFFFF)
     if fault:
-        tag = 'WEP_LIM' if over else ('THM_SOA' if peak_c >= 75.0 else 'BUS_SAG')
+        tag = 'WEP_LIM' if over else ('THM_SOA' if thm_crit else 'BUS_SAG')
         txt = ' !! 0x%04X  BUS %4.1fV  IQ %+5.1fA  T %2.0fC  G%3.1f  // %s ' % (
             word & 0xFFFF, volts, peak_a, peak_c, min(9.9, g), tag)
         blink = int(float(clock) * 4.0) % 2 == 0
         ink = HEX_FAULT_INK if blink else HEX_HI_INK
+    elif thm_warn:
+        txt = ' 0x%04X  BUS %4.1fV  IQ %+5.1fA  T %2.0fC  G%3.1f  THM_HI ' % (
+            word & 0xFFFF, volts, peak_a, peak_c, min(9.9, g))
+        ink = HEX_HI_INK
     else:
         txt = ' 0x%04X  BUS %4.1fV  IQ %+5.1fA  T %2.0fC  G%3.1f  CRC:OK ' % (
             word & 0xFFFF, volts, peak_a, peak_c, min(9.9, g))

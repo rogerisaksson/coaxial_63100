@@ -1,6 +1,5 @@
 """SIMD C11 bindings for FLIR grading, CRT coil/brownout, P7 radar trail, RF glitch, VU, and Sync."""
 import ctypes
-import functools
 import threading
 
 import numpy as np
@@ -8,35 +7,43 @@ import numpy as np
 from tools.cores import raster
 
 _tls = threading.local()
+_RETRO_LOCK = threading.Lock()
+_RETRO_LIB: list = [None]
 
 
-@functools.lru_cache(maxsize=1)
 def _lib():
     """Bind retrofuturistic UX C11 kernels on the shared native-SIMD `raster` library."""
-    lib = raster.ensure()
+    got = _RETRO_LIB[0]
+    if got is not None:
+        return got
+    lib = raster.ready()
     if lib is None:
         return None
-    i32, u64, f64, vp = ctypes.c_int, ctypes.c_uint64, ctypes.c_double, ctypes.c_void_p
-    lib.rs_flir_grade.argtypes = [vp, vp, i32, f64, f64]
-    lib.rs_flir_grade.restype = None
-    lib.rs_crt_degauss_grid.argtypes = [i32, i32, f64, f64, f64, f64, f64, vp, vp, vp]
-    lib.rs_crt_degauss_grid.restype = None
-    lib.rs_radar_p7_trail.argtypes = [
-        vp, vp, vp, i32, f64, f64, f64, f64, f64, f64,
-        f64, f64, f64, f64, f64, f64, i32, i32, vp, vp,
-    ]
-    lib.rs_radar_p7_trail.restype = None
-    lib.rs_gimbal_rf_glitch.argtypes = [vp, vp, vp, i32, i32, u64, f64]
-    lib.rs_gimbal_rf_glitch.restype = None
-    lib.rs_vu_needle.argtypes = [i32, i32, f64, f64, vp, vp]
-    lib.rs_vu_needle.restype = None
-    lib.rs_sync_waves.argtypes = [i32, i32, vp, vp, i32, f64, vp, vp]
-    lib.rs_sync_waves.restype = None
-    lib.rs_quat_sphere.argtypes = [i32, i32, f64, f64, f64, f64, vp, vp, i32, vp, vp]
-    lib.rs_quat_sphere.restype = None
-    lib.rs_quat_waves.argtypes = [i32, i32, vp, vp, vp, vp, i32, vp, vp]
-    lib.rs_quat_waves.restype = None
-    return lib
+    with _RETRO_LOCK:
+        if _RETRO_LIB[0] is not None:
+            return _RETRO_LIB[0]
+        i32, u64, f64, vp = ctypes.c_int, ctypes.c_uint64, ctypes.c_double, ctypes.c_void_p
+        lib.rs_flir_grade.argtypes = [vp, vp, i32, f64, f64]
+        lib.rs_flir_grade.restype = None
+        lib.rs_crt_degauss_grid.argtypes = [i32, i32, f64, f64, f64, f64, f64, vp, vp, vp]
+        lib.rs_crt_degauss_grid.restype = None
+        lib.rs_radar_p7_trail.argtypes = [
+            vp, vp, vp, i32, f64, f64, f64, f64, f64, f64,
+            f64, f64, f64, f64, f64, f64, i32, i32, vp, vp,
+        ]
+        lib.rs_radar_p7_trail.restype = None
+        lib.rs_gimbal_rf_glitch.argtypes = [vp, vp, vp, i32, i32, u64, f64]
+        lib.rs_gimbal_rf_glitch.restype = None
+        lib.rs_vu_needle.argtypes = [i32, i32, f64, f64, vp, vp]
+        lib.rs_vu_needle.restype = None
+        lib.rs_sync_waves.argtypes = [i32, i32, vp, vp, i32, f64, vp, vp]
+        lib.rs_sync_waves.restype = None
+        lib.rs_quat_sphere.argtypes = [i32, i32, f64, f64, f64, f64, vp, vp, i32, vp, vp]
+        lib.rs_quat_sphere.restype = None
+        lib.rs_quat_waves.argtypes = [i32, i32, vp, vp, vp, vp, i32, vp, vp]
+        lib.rs_quat_waves.restype = None
+        _RETRO_LIB[0] = lib
+        return lib
 
 
 def flir_grade(depth, rgba, peak_c: float, ambient_c: float = 25.0) -> bool:

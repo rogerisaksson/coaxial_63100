@@ -165,11 +165,15 @@ def _stamped(at, out, now_ns, dirty):
             found = sorted(listed, key=lambda e: e.name)
     except OSError:
         return
+    is_cores = os.path.basename(at) == 'cores' and os.path.basename(os.path.dirname(at)) == 'tools'
     for e in found:
         if e.is_dir(follow_symlinks=False):
             if e.name != '__pycache__':
                 _stamped(e.path, out, now_ns, dirty)
         elif e.name.endswith(('.py', '.lisp', '.c', '.h', '.toml')):
+            # UX raster/CRT kernels never feed control-law C codegen, so edits there do not restamp laws.
+            if is_cores and (e.name == 'raster.c' or e.name == 'raster.py' or e.name.startswith('raster_')):
+                continue
             st = e.stat(follow_symlinks=False)
             stat_key = (st.st_size, st.st_mtime_ns)
             cached = _DIGESTS.get(e.path)

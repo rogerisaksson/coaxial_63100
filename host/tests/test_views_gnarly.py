@@ -120,12 +120,16 @@ def test_p7_radar_gimbal_rf_and_meters(report):
     ok_txt = '\n'.join(r.plain for r in s_ok)
     bad_txt = '\n'.join(r.plain for r in s_bad)
     pose_h = {'at': (0.0, 2.0, 0.0), 'vel': (0.0, 0.0, 8.0), 'acc': (0.0, 12.0, 0.0)}
-    hx_ok = retro_meters.hex_bus_strip(pose_h, [{'amps': 22.0}], 56.4, 44.0, 100, 28, clock=1.0, over=False)
+    hx_ok = retro_meters.hex_bus_strip(pose_h, [{'amps': 22.0}], 56.4, 96.0, 100, 28, clock=1.0, over=False, worst_soa=0.52)
+    hx_hi = retro_meters.hex_bus_strip(pose_h, [{'amps': 22.0}], 56.4, 138.0, 100, 28, clock=1.0, over=False, worst_soa=0.80)
+    hx_hot = retro_meters.hex_bus_strip(pose_h, [{'amps': 22.0}], 56.4, 154.0, 100, 28, clock=1.0, over=False, worst_soa=0.90)
     hx_txt = ''.join(chr(hx_ok[k][0]) for k in sorted(hx_ok))
-    report.check('C11 VU needle & MAGI Sync-Ratio match Python bit-for-bit and detect desync + hex CRC:OK',
+    hi_txt = ''.join(chr(hx_hi[k][0]) for k in sorted(hx_hi))
+    hot_txt = ''.join(chr(hx_hot[k][0]) for k in sorted(hx_hot))
+    report.check('C11 VU needle & MAGI Sync-Ratio match Python bit-for-bit and detect desync + MOSFET hex alarm',
                  vu_par and vu_no_hit and sync_par and 'LOCKED' in ok_txt and 'DESYNC!' in bad_txt
-                 and 'CRC:OK' in hx_txt,
-                 f'vu={vu_par}/{vu_no_hit} sync={sync_par} hx={hx_txt.strip()!r}')
+                 and 'CRC:OK' in hx_txt and 'THM_HI' in hi_txt and 'THM_SOA' in hot_txt,
+                 f'vu={vu_par}/{vu_no_hit} sync={sync_par} hx={hx_txt.strip()!r} hot={hot_txt.strip()!r}')
 
     # Rotor observer right-column Tektronix FOC panel replaces PHASES with 5 exact 36-cell rows.
     from coaxial.graphics import foc_panel
@@ -165,6 +169,29 @@ def test_p7_radar_gimbal_rf_and_meters(report):
                  and 'w' in q_txt and 'd/s' in q_txt and 'DRIFT' in q_drift[0].plain
                  and 'i' in q_txt and 'j' in q_txt and 'k' in q_txt,
                  f'par=({q_par_s},{q_par_w}) widths={q_widths} head={q_rows[0].plain!r}')
+
+    # Vertical high-speed upward quad climb emits an isotropic deep wake (>10 vertical dots, unclipped at 9.5).
+    from coaxial.graphics import card, engine, gpu, gpu_motion, quadcopter
+    found = card.adapter()
+    if found is not None:
+        w_u, h_u, dt_u = 120, 36, 0.033
+        r4 = [(0.2, 220.0, 35.0, 32.0, 28.0)] * 4
+        fine_up = engine.fine(engine.camera(w_u, h_u, 2.0, distance=2.0 * quadcopter.SIGHT, zoom=1.0))
+        with gpu.LitRaster(found=found) as lr:
+            wb = gpu_motion.world_blur_for(lr)
+            assert wb is not None
+            gpu_motion.reset_motion()
+            for k, (y, vy) in enumerate(((1.0, 5.0), (1.42, 13.0), (2.06, 20.5))):
+                p, n, u, mat, idx = quadcopter._posed({'at': (0.0, y, 0.0), 'vel': (0.0, vy, 0.0),
+                                                       'turn': shapes.turn_about('z', 0.0)}, r4, False)
+                dep_up, _ = lr.raster(p, n, u, mat, idx, shapes.view(30.0, 12.0), fine_up,
+                                      (0.0, y, 0.0), 3.0, clock=12.0 + k * dt_u)
+            up_out = wb.render_mesh(w_u, h_u, lr, gpu_motion.mask_vacated(dep_up), chased=False)
+        cy_up = np.nonzero(np.asarray(dep_up) > 0.0)[0]
+        by_up = np.nonzero(np.asarray(up_out[0][0]))[0] if up_out else np.array([], int)
+        up_tail = (int(by_up.max()) - int(cy_up.max())) if (len(by_up) and len(cy_up)) else 0
+        report.check('high-speed upward quad climb emits unclipped isotropic vertical motion-blur wake',
+                     up_tail >= 10, f'up_tail={up_tail}')
 
 
 ROSTER = (test_flir_and_degauss_brownout, test_p7_radar_gimbal_rf_and_meters)

@@ -1,4 +1,5 @@
 """SIMD C11 mesh transform, triangle/splat raster, drape, and Braille fold kernels (`raster.c`)."""
+import contextlib
 import ctypes
 import functools
 import os
@@ -25,7 +26,32 @@ SOURCES = [SOURCE, CELLS_SOURCE, STROKES_SOURCE, BOARD_SOURCE, DRAW_SOURCE, INST
 FLAGS = ('-O3', '-ffp-contract=off', '-fno-math-errno', '-fno-trapping-math',
          '-fvect-cost-model=dynamic') + build.native()
 _raster_tls = threading.local()
+_DEFER_LOCK = threading.Lock()
+_DEFER = [0]
 SCRATCH_SLOTS = 8
+
+
+@contextlib.contextmanager
+def deferred():
+    """Let UI fallback callers (`ready()`) skip blocking `gcc` compiles while warmup builds `raster`."""
+    with _DEFER_LOCK:
+        _DEFER[0] += 1
+    try:
+        yield
+    finally:
+        with _DEFER_LOCK:
+            _DEFER[0] = max(0, _DEFER[0] - 1)
+
+
+def ready():
+    """Return loaded `raster` CDLL without blocking the UI thread if warmup is compiling it."""
+    if _lib.cache_info().currsize > 0:
+        return _lib()
+    with _DEFER_LOCK:
+        deferring = _DEFER[0] > 0
+    if deferring and not build.is_built(SOURCES, [], 'raster', FLAGS):
+        return None
+    return _lib()
 
 
 def _tls_dict(attr: str) -> dict:

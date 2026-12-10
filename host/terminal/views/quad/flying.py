@@ -82,8 +82,8 @@ def parked(rotors, sky, flight, dt):
     told, through = weather.airspeeds(sky.state(False), air)
     for r in rotors:
         heat = r['rig'].board.thermal
-        heat.fast_forward(dt * heat.HASTE, live=True)
         heat.airspeed(told, truth=through)
+        heat.fast_forward(dt * heat.HASTE, live=True)
         if 'cooling' in r:
             mheat.step_board_cooling(
                 r['cooling'], 0.0, cells['volts'], dt * heat.HASTE, through, quad.COOLING, switching=False)
@@ -133,8 +133,8 @@ def start_step(rotors, sky, flight, dt):
     told, through = weather.airspeeds(sky.state(False), air)
     for r in rotors:
         heat = r['rig'].board.thermal
-        heat.fast_forward(dt * heat.HASTE, live=True)
         heat.airspeed(told, truth=through)
+        heat.fast_forward(dt * heat.HASTE, live=True)
         if 'cooling' in r:
             mheat.step_board_cooling(
                 r['cooling'], r.get('amps') or 0.0, cells['volts'], dt * heat.HASTE, through, quad.COOLING)

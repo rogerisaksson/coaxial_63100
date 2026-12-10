@@ -321,12 +321,19 @@ def compose(port, picked, view, size=None, who=None, rate=''):
 _STEPS = {'up': -1, 'down': 1}
 
 
+def _blocking(at):
+    """Whether entry `at` is actively compiling its own dependency right now (queued entries stay pickable)."""
+    if at >= len(NEEDS):
+        return False
+    return any(compiling.blocking(target) for target in NEEDS[at])
+
+
 def _chosen(nav, at):
     """The page at `at` chosen: its code, its second question opened (`nav['who']`), or QUIT's 'quit'; none while
-    its machine compiles (`_compiling`), the cursor on it."""
+    its own dependency actively compiles (`_blocking`), the cursor on it."""
     if at == len(ENTRIES):
         return 'quit'
-    if _compiling(at) is not None:
+    if _blocking(at):
         nav['picked'] = at
         return None
     nav['picked'], nav['who'] = at, _second_question(loader.FIRST + at)
@@ -496,9 +503,10 @@ def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None):
                 stand.grab(view, keys, moved, time.monotonic())
     finally:
         stop.set()
+        deadline = time.monotonic() + 0.15
         for thr in (link, broker_thr, learn, warm):
             if thr is not None and thr.is_alive():
-                thr.join(timeout=0.5)
+                thr.join(timeout=max(0.0, deadline - time.monotonic()))
         if preload is None:
             stand.close()
 

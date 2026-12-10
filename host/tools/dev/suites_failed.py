@@ -4,9 +4,9 @@ Then those that regressed before: a regression stops a run at once."""
 
 #: Suites with prior CI or local regressions, scheduled right after structural checks so a regression stops the run at once:
 #: what GitHub's last host run left red is laid at its head at every commit (tools/dev/ci.py, the pre-commit).
-FAILED_FIRST = ('test_layout.py', 'test_vectorized.py', 'test_ci.py', 'test_helicopter.py',
-                'test_floor.py', 'test_views_drawing.py', 'test_ground.py', 'test_views_tube.py',
-                'test_views_apps.py', 'test_views_terminal.py', 'test_mcp.py', 'test_views_face.py',
+FAILED_FIRST = ('test_views_terminal.py', 'test_layout.py', 'test_vectorized.py', 'test_ci.py',
+                'test_helicopter.py', 'test_floor.py', 'test_views_drawing.py', 'test_ground.py',
+                'test_views_tube.py', 'test_views_apps.py', 'test_mcp.py', 'test_views_face.py',
                 'test_views_atlas.py', 'test_native_heat.py', 'test_sysid.py',
                 'test_views_flying.py', 'test_ortho.py', 'test_wasd.py', 'test_scenarios.py',
                 'test_errands.py', 'test_chair_seated.py', 'test_sysid_live.py', 'test_wear.py',

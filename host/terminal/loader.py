@@ -297,15 +297,17 @@ def main(argv=None):
         view = by_name(args.name) if args.name else None
         preloading = False
         boot_tasks = []
+        _skip_stl = ('humanoid', 'quad', 'helicopter', 'ornithopter', 'aerobat')
         if interactive and tubed:
             from terminal import warmup
             boot_tasks = warmup.cold_tasks(args.port, args.simulated, state,
-                                           include_preload=(args.name != 'humanoid'))
+                                           include_preload=(args.name not in _skip_stl),
+                                           target=args.name)
             if any(k == 'mesh' for k, _l, _f in boot_tasks):
                 preloading = True
         if not boot_tasks:
             kept(args, [view[0]] if view is not None else pages())
-        if args.name != 'humanoid' and not preloading:
+        if args.name not in _skip_stl and not preloading:
             threading.Thread(target=preload, args=(state, None, interactive and not boot_tasks),
                              daemon=True).start()
             preloading = True

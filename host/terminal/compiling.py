@@ -18,8 +18,9 @@ import time
 #: is under way; a machine not here is done or was never behind.
 STATE: dict = {}
 _LOCK = threading.Lock()
-#: The compile's process while it runs, and one-shot atexit guard plus reap timeout (s).
+#: The compile's process while it runs, generation counter, and one-shot atexit guard plus reap timeout (s).
 _RUN: list = [None]
+_GEN: list = [0]
 _ATEXIT: list = [False]
 _STOP_WAIT_S = 1.0
 #: The braille spinner in front of a compiling row or pre-menu bar, SPIN_HZ frames a second.
@@ -66,28 +67,30 @@ def done(target):
 
 
 def start(machines):
-    """`machines` behind their sources compiled in a process of its own, the robot first, read from a thread into
-    STATE; none behind, none started. The machines it compiles."""
+    """`machines` behind their sources compiled in a process of its own, fast crafts ahead of the
+    slower robot so aircraft never sit behind humanoid builds, read from a thread into STATE."""
     import atexit
     from tools.sim import warmed
     with _LOCK:
         if _RUN[0] is not None:
             return []
+        gen = _GEN[0]
     behind = warmed.behind(machines)
     if not behind:
         return []
+    ordered = [m for m in behind if m != warmed.ROBOT] + [m for m in behind if m == warmed.ROBOT]
     began = time.monotonic()
     with _LOCK:
-        if _RUN[0] is not None:
+        if _RUN[0] is not None or _GEN[0] != gen:
             return []
-        STATE.update({m: [0.0, 'WAITING', began] for m in behind})
-        run = _RUN[0] = warmed.started(behind)
+        STATE.update({m: [0.0, 'WAITING', began] for m in ordered})
+        run = _RUN[0] = warmed.started(ordered)
         if not _ATEXIT[0]:
             # Windows ends no child with its parent: a terminal closed mid-compile left it building on.
             atexit.register(stop)
             _ATEXIT[0] = True
-    threading.Thread(target=_read, args=(run, behind), name='compiling', daemon=True).start()
-    return behind
+    threading.Thread(target=_read, args=(run, ordered), name='compiling', daemon=True).start()
+    return ordered
 
 
 def _read(run, behind):
@@ -119,6 +122,13 @@ def busy(machine):
         return machine in STATE
 
 
+def blocking(machine):
+    """Whether `machine` is actively compiling right now (not merely queued behind another page)."""
+    with _LOCK:
+        got = STATE.get(machine)
+    return got is not None and got[1] != 'WAITING'
+
+
 def said(machine, now=None):
     """What `machine`'s entry says while its compile is under way - its last step and the time the compile has
     stood -, None when it is done."""
@@ -134,6 +144,7 @@ def said(machine, now=None):
 def stop():
     """The compile ended where it runs: its machines left as they stand, compiled again when next behind."""
     with _LOCK:
+        _GEN[0] += 1
         run = _RUN[0]
         _RUN[0] = None
         STATE.clear()

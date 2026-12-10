@@ -1,6 +1,5 @@
 """SIMD C11 Braille prop-composite, run-length encoder, and swept-rotor bindings (`raster.c`)."""
 import ctypes
-import functools
 import threading
 
 import numpy as np
@@ -8,35 +7,43 @@ import numpy as np
 from tools.cores import raster
 
 _tls = threading.local()
+_BRAILLE_LOCK = threading.Lock()
+_BRAILLE_LIB: list = [None]
 
 
-@functools.lru_cache(maxsize=1)
 def _lib():
     """Bind Braille prop/run and swept-rotor symbols on the shared `raster` C library."""
-    lib = raster.ensure()
+    got = _BRAILLE_LIB[0]
+    if got is not None:
+        return got
+    lib = raster.ready()
     if lib is None:
         return None
-    i32, i64, u64, f64, vp = ctypes.c_int, ctypes.c_int64, ctypes.c_uint64, ctypes.c_double, ctypes.c_void_p
-    lib.rs_braille_prop.argtypes = [vp, vp, i32, i32, vp, vp, vp, i32, i32]
-    lib.rs_braille_prop.restype = None
-    lib.rs_braille_runs.argtypes = [vp, vp, i32, i32, i32, i32, vp, vp, vp, vp, vp, vp, vp, vp]
-    lib.rs_braille_runs.restype = i64
-    lib.rs_braille_stamp_ov.argtypes = [vp, vp, i32, i32, i32, vp, vp, vp]
-    lib.rs_braille_stamp_ov.restype = i32
-    lib.rs_crt_mark_row.argtypes = [vp, vp, i32, vp]
-    lib.rs_crt_mark_row.restype = None
-    lib.rs_crt_clear_grid.argtypes = [vp, i32, i32, vp]
-    lib.rs_crt_clear_grid.restype = None
-    lib.rs_crt_field.argtypes = [vp, i32, i32, u64, f64, f64, f64, f64, f64, f64, f64, vp, vp, vp, vp, i32]
-    lib.rs_crt_field.restype = i32
-    lib.rs_rim_dots.argtypes = [vp, vp, i32, i32, i32, vp]
-    lib.rs_rim_dots.restype = None
-    lib.rs_swept_rings.argtypes = [
-        i32, i32, vp, vp, vp, vp, vp, vp,
-        f64, f64, f64, f64, f64, f64, i32, i32, vp,
-    ]
-    lib.rs_swept_rings.restype = None
-    return lib
+    with _BRAILLE_LOCK:
+        if _BRAILLE_LIB[0] is not None:
+            return _BRAILLE_LIB[0]
+        i32, i64, u64, f64, vp = ctypes.c_int, ctypes.c_int64, ctypes.c_uint64, ctypes.c_double, ctypes.c_void_p
+        lib.rs_braille_prop.argtypes = [vp, vp, i32, i32, vp, vp, vp, i32, i32]
+        lib.rs_braille_prop.restype = None
+        lib.rs_braille_runs.argtypes = [vp, vp, i32, i32, i32, i32, vp, vp, vp, vp, vp, vp, vp, vp]
+        lib.rs_braille_runs.restype = i64
+        lib.rs_braille_stamp_ov.argtypes = [vp, vp, i32, i32, i32, vp, vp, vp]
+        lib.rs_braille_stamp_ov.restype = i32
+        lib.rs_crt_mark_row.argtypes = [vp, vp, i32, vp]
+        lib.rs_crt_mark_row.restype = None
+        lib.rs_crt_clear_grid.argtypes = [vp, i32, i32, vp]
+        lib.rs_crt_clear_grid.restype = None
+        lib.rs_crt_field.argtypes = [vp, i32, i32, u64, f64, f64, f64, f64, f64, f64, f64, vp, vp, vp, vp, i32]
+        lib.rs_crt_field.restype = i32
+        lib.rs_rim_dots.argtypes = [vp, vp, i32, i32, i32, vp]
+        lib.rs_rim_dots.restype = None
+        lib.rs_swept_rings.argtypes = [
+            i32, i32, vp, vp, vp, vp, vp, vp,
+            f64, f64, f64, f64, f64, f64, i32, i32, vp,
+        ]
+        lib.rs_swept_rings.restype = None
+        _BRAILLE_LIB[0] = lib
+        return lib
 
 
 def prop_fallback(dots, prop_ink, mode: int, cells, hits, ink, width: int, height: int):
