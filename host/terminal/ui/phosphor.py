@@ -9,7 +9,7 @@ from rich.segment import Segment
 from rich.style import Style
 
 from machine.rig import hud_locale
-from terminal.ui import crt_fx
+from terminal.ui import crt_fx, crt_retro
 from terminal.ui.marquee import HAS_WIDE
 
 #: Available CRT phosphor tube profiles, short bezel badges, and human labels.
@@ -112,6 +112,8 @@ def jolt(strength=0.65, reason='', alarm=False, now=None):
         _STATE['jolt_amp'] = amp
         _STATE['jolt_tau'] = 0.22 if alarm else 0.16
         _STATE['jolt_alarm'] = bool(alarm)
+    if alarm or amp >= 0.45:
+        crt_retro.trigger_h_tear(amp, alarm=bool(alarm), now=t)
     if reason:
         log_event(reason, now=t, alarm=alarm)
 
@@ -192,6 +194,7 @@ def reset_transient():
     _STATE['last_key'] = ('', -10.0)
     _STATE['trail_until'] = -10.0
     crt_fx.reset_fx()
+    crt_retro.reset_retro()
 
 
 #: Max bright Braille cells tracked per frame for persistence.

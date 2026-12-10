@@ -13,7 +13,7 @@ from machine.law import se2
 from machine.process import sprung
 from machine.rig.routines import TYPES
 from terminal.views import gym
-from terminal.ui import recorder, screen as _screen
+from terminal.ui import crt_retro, recorder, screen as _screen
 from terminal.ui.stage import hud
 
 #: A drive's power drawn to its peak torque at this speed, rad/s.
@@ -140,9 +140,12 @@ def boxes(state, now, name):
     max_c = max((float(v) for v in now['temp'].values()), default=25.0) if (now and now.get('temp')) else 25.0
     rec = (recorder.badge(state['recording']) + ' - R saves' if state['recording'] is not None
            else os.path.basename(state['recorded'])[:25] if state['recorded'] else 'R starts')
+    bal_scope = [(' com scope' if i == 0 else '', ln)
+                 for i, ln in enumerate(crt_retro.balance_scope(now, bal, stb, tag))]
     out = gym.boxes(now, tour=state.get('tour')) + [hud('BODY', [
         ('   control', '%s  [%s]' % ('tour' if gym.touring(state) else 'keys', tag)),
         ('    status', ((now or {}).get('shutdown') or gym.status(now))[:25]), ('   balance', core_row),
+        *bal_scope,
         ('     speed', _ansi('%+5.2f m/s %s %+5.2f' % (spd_act, spd_bar, spd_set))),
         ('     twist', 'vx%+5.2f vy%+5.2f wz%+5.2f' % tw_act),
         ('    rhythm', _ansi('%4.2f Hz  phase   %s' % (float(now['cadence']) if now else 0.0, _gauges.gauge(float(now['phase']) if now else 0.0, 8)))),

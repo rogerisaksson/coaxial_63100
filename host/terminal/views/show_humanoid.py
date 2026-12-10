@@ -12,7 +12,7 @@ from rich.text import Text
 
 from coaxial.comm.session import Origin
 from coaxial.draw import gauges as _gauges
-from coaxial.graphics import gynoid, horizon, likeness
+from coaxial.graphics import avionics_retro, gynoid, horizon, likeness
 from coaxial.graphics.callouts import packed
 from machine.body import figure
 from machine.process import sprung
@@ -113,6 +113,7 @@ def badge(width, height, state):
         fg = (255, 96, 96) if tag == 'CRITICAL' else ((255, 196, 80) if tag == 'ALERT' else (96, 214, 200))
         s_ink = packed(fg, (10, 22, 35))
         out.update({(1, 1 + i): (ord(ch), s_ink) for i, ch in enumerate(strip[:width - 2])})
+        out.update(avionics_retro.esper_joint_badge(now, width, height, taken=out))
     return out
 
 

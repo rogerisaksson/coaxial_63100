@@ -224,30 +224,25 @@ def _line_segs(plain: str, lo: int, hi: int, spans: list, inner_w: int):
     return segs, vis
 
 
-#: Ping-pong Braille vertical scanner bar frames and horizontal column-sweep timing for the front menu.
+#: Calm analog Braille vertical beam cursor frames and slow MU/TH/UR vertical raster-refresh cadence.
 SWEEP_BAR = ('\u2847 ', '\u28b8 ', ' \u2847', ' \u28b8', ' \u2847', '\u28b8 ')
-SWEEP_BAR_HZ, MENU_SWEEP_S, MENU_SWEEP_SPAN = 10.0, 3.6, 96.0
+SWEEP_BAR_HZ, MENU_SWEEP_S, MENU_SWEEP_SPAN = 4.5, 5.4, 96.0
 
 
-def sweep_append(row, chunks, wave_col: float, hi_style: str, wake_style: str):
-    """Append `(text, base_style)` column chunks onto `row` with a CRT horizontal refresh sweep wave."""
-    col = 0
-    for txt, base in chunks:
-        run_s, buf = None, []
-        for g, w in hud_locale.clusters(txt):
-            dist = wave_col - col
-            st = (hi_style if 0.0 <= dist < 2.2
-                  else wake_style if 2.2 <= dist < 6.0
-                  else base) if (g.strip() or (base and 'menu.pick' in base)) else base
-            if st != run_s:
-                if buf:
-                    row.append(''.join(buf), style=run_s or '')
-                    buf = []
-                run_s = st
-            buf.append(g)
-            col += w
-        if buf:
-            row.append(''.join(buf), style=run_s or '')
+def sweep_append(row, chunks, beam_dist: float, hi_style: str, wake_style: str):
+    """Append `(text, base_style)` chunks with an understated MU/TH/UR CRT vertical raster re-trace."""
+    if not (0.0 <= beam_dist < 1.85):
+        for txt, base in chunks:
+            row.append(txt, style=base or '')
+        return
+    # Subtle horizontal electron-beam trace: excites dim columns one quiet phosphor step without glitz.
+    crest = beam_dist < 0.85
+    for idx, (txt, base) in enumerate(chunks):
+        if idx in (0, 2, 3) and base not in ('', None):
+            st = hi_style if crest else wake_style
+        else:
+            st = base
+        row.append(txt, style=st or '')
 
 
 def hud_panel_rows(console, options, hud_r, width: int, height: int):
@@ -286,6 +281,7 @@ def hud_panel_rows(console, options, hud_r, width: int, height: int):
     for p in panels:
         if len(rows) >= height:
             break
+        assert isinstance(p, Panel) and isinstance(p.title, Text) and isinstance(p.renderable, Text)
         b_sty = resolve(p.border_style)
         t_sty = resolve(p.title.style)
         title_txt = (' ' + p.title.plain + ' ')[:width - 4]

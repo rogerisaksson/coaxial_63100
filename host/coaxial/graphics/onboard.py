@@ -273,7 +273,7 @@ def _apply_gimbal_blur(dots, ink, ground, sharp_cells, all_ends, inks, palette, 
 
 
 def _apply_osd(dots, ink, ground, sharp_cells, roll: float):
-    """Paint open central optical crosshair and edge bank ticks strictly into unoccupied cells."""
+    """Paint open optical crosshair, Esper corner framing ticks, and bank notches in free cells."""
     h_px, w_px = HIGH * DOTS_Y, WIDE * DOTS_X
     cx, cy = w_px // 2, h_px // 2
     dy = max(-14, min(14, int(round(math.tan(max(-0.7, min(0.7, roll))) * 10.0))))
@@ -281,6 +281,10 @@ def _apply_osd(dots, ink, ground, sharp_cells, roll: float):
         (cx - 5, cy), (cx - 4, cy), (cx + 3, cy), (cx + 4, cy),
         (cx, cy - 4), (cx, cy - 3), (cx, cy + 2), (cx, cy + 3),
         (1, cy - dy), (2, cy - dy), (w_px - 3, cy + dy), (w_px - 2, cy + dy),
+        # Subtle optical framing ticks in all four corners of the ESPER/nose gimbal lens.
+        (2, 2), (3, 2), (2, 3), (w_px - 3, 2), (w_px - 4, 2), (w_px - 3, 3),
+        (2, h_px - 3), (3, h_px - 3), (2, h_px - 4),
+        (w_px - 3, h_px - 3), (w_px - 4, h_px - 3), (w_px - 3, h_px - 4),
     )
     for px, py in pts:
         if 0 <= px < w_px and 0 <= py < h_px:

@@ -19,8 +19,9 @@ import time
 
 _RGB_ESC = re.compile(r'\x1b\[(38|48);2;(\d+);(\d+);(\d+)m')
 
-#: The switch on and off durations, s.
-ON_S, OFF_S = 0.4, 0.3
+#: The switch on and off durations, s, and CRT phosphor spot afterglow tints per tube profile.
+ON_S, OFF_S = 0.4, 0.34
+AFTERGLOW = {'spinner': (118, 224, 232), 'nostromo': (96, 236, 148), 'amber': (248, 174, 58)}
 #: Each stage's end, of the whole: on - the dot, the line drawn out; off - folded, the line drawn in.
 DOT, LINE, FOLDED, GONE = 0.15, 0.4, 0.6, 0.85
 #: A frame's period, s: the console's refresh.
@@ -130,15 +131,49 @@ def _on_frame(shell, lines):
     return frame
 
 
+def _afterglow_rgb():
+    try:
+        from terminal.ui import phosphor
+        return AFTERGLOW.get(phosphor.profile(), AFTERGLOW['spinner'])
+    except Exception:
+        return AFTERGLOW['spinner']
+
+
+def _line_glow(under, s, width, height, core, halo):
+    """`under` with a hot CRT collapse beam across its centre and soft 2-cell phosphor flanks."""
+    rows, mid = list(under), height // 2
+    half = max(1, round(s * width / 2))
+    c_lo = max(0, width // 2 - half)
+    c_hi = min(width, c_lo + min(width, 2 * half))
+    flank_l = min(2, c_lo)
+    flank_r = min(2, width - c_hi)
+    left = ' ' * (c_lo - flank_l) + (_bg(halo, flank_l) if flank_l else '')
+    right = (_bg(halo, flank_r) if flank_r else '') + ' ' * (width - c_hi - flank_r)
+    rows[mid] = left + _bg(core, c_hi - c_lo) + right
+    return rows
+
+
 def _off_frame(lines):
-    """The tube going dark from `lines`: folded to a line, the line drawn in to a dot, the dot gone."""
+    """The tube going dark from `lines`: bright vertical collapse into a hot scanline, drawn inward
+    to an incandescent phosphor dot that cools through profile-tinted afterglow into black."""
+    glow = _afterglow_rgb()
+
     def frame(u, width, height):
+        if u <= 0.0:
+            return list(lines[:height])
         under = [' ' * width] * height
         if u < FOLDED:
-            return _unfolded(lines, under, 1.0 - _smooth(u / FOLDED), width, height)
+            k = _smooth(u / FOLDED)
+            # Deflection collapse concentrates beam energy: luminance blooms +45% into the center line.
+            bright = [_scale_ansi(row, 1.0 + 0.45 * k) for row in lines]
+            return _unfolded(bright, under, 1.0 - k, width, height)
         if u < GONE:
-            return _line(under, 1.0 - _smooth((u - FOLDED) / (GONE - FOLDED)), width, height)
-        return _line(under, 0.0, width, height, _mix(WHITE, BLACK, _smooth((u - GONE) / (1.0 - GONE))))
+            k = _smooth((u - FOLDED) / (GONE - FOLDED))
+            return _line_glow(under, 1.0 - k, width, height, WHITE, _mix(glow, BLACK, 0.35 * k))
+        k = _smooth((u - GONE) / (1.0 - GONE))
+        core = _mix(WHITE, glow, min(1.0, k * 2.0)) if k < 0.5 else _mix(glow, BLACK, (k - 0.5) * 2.0)
+        halo = _mix(glow, BLACK, min(1.0, 0.45 + 0.55 * k))
+        return _line_glow(under, 0.0, width, height, core, halo)
     return frame
 
 

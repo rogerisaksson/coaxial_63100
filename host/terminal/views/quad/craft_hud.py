@@ -5,7 +5,7 @@ from rich.text import Text
 
 from coaxial.draw.gauges import policy_word
 from machine.aircraft import flightpack, pull
-from terminal.ui import bindings
+from terminal.ui import bindings, crt_retro
 from terminal.ui.scroll import HUD_WIDTH
 from terminal.ui.stage import frame_of, hud
 from terminal.views.quad import flight as flown
@@ -52,11 +52,14 @@ def compose_craft(console, origin, rotors, frame, flight, trace, now, art, yaw, 
             math.hypot(float(frame['vel'][0]), float(frame['vel'][2]))))
         if lap else ('apex', '%8.1f m' % flight['apex']),
         ('TH OBS', flown_mod.observers(rotors)),
-        ('SOA', Text('%8.0f %% worst, %s' % (100.0 * worst, 'WEP %.1f s' % flight['over']
-                                             if over else 'pull %.0f %%' % (100.0 * share)),
+        ('SOA', Text('%s %6.0f%% worst, %s' % (
+            crt_retro.soa_icon(worst, over, tight), 100.0 * worst,
+            'WEP %.1fs' % flight['over'] if over else 'pull %.0f%%' % (100.0 * share)),
                      style='alarm' if tight or over else 'value')),
-        ('bus', '%8.1f V, low %.1f' % (cells['volts'], peak['low'])),
-        ('pack', Text('%8.0f %% left, %.1f A' % (100.0 * cells['left'], cells['amps']),
+        ('bus', '%s %6.1f V, low %.1f' % (crt_retro.bus_icon(cells['volts'], peak['low']),
+                                          cells['volts'], peak['low'])),
+        ('pack', Text('%s %5.0f%% left, %.1f A' % (
+            crt_retro.pack_icon(cells['left']), 100.0 * cells['left'], cells['amps']),
                       style='alarm' if cells['left'] <= flightpack.RESERVE else 'value')),
         ('power x%d' % n_rotors, '%8.0f W, peak %.0f' % (cells['watts'], peak['watts']))])
     lines = []
@@ -70,12 +73,7 @@ def compose_craft(console, origin, rotors, frame, flight, trace, now, art, yaw, 
             style='alarm' if hot else 'value')))
     if extra_row is not None:
         lines.append(extra_row)
-    sinks = [r.get('cooling') or {} for r in rotors]
-    sink_c = max((float(s.get('sink_c', 25.0)) for s in sinks), default=25.0)
-    fan_pct = 100.0 * max((float(s.get('fan_duty', 0.0)) for s in sinks), default=0.0)
-    fan_rpm = max((float(s.get('fan_rpm', 0.0)) for s in sinks), default=0.0)
-    lines.append(('SINK', Text('%4.1f C  fan %3.0f%%  %4.0f rpm' % (sink_c, fan_pct, fan_rpm),
-                               style='alarm' if fan_pct >= 80.0 else 'value')))
+    lines.extend(crt_retro.rotor_tail_rows(rotors, pull.I_MAX))
     return frame_of(console, origin, title, art,
                     [flying, hud('WIND  the way it blows, in the view',
                                  wind.pointer(flight['air'], frame['h'], yaw)),

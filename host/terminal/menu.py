@@ -216,11 +216,11 @@ def roster(picked):
     pages = hud_pack()['pages'] or KANA
     bar_glyph = SWEEP_BAR[int(now * chrome_row.SWEEP_BAR_HZ) % len(SWEEP_BAR)]
     sweep_u = (now % chrome_row.MENU_SWEEP_S) / chrome_row.MENU_SWEEP_S
-    sweep_base = (sweep_u / 0.78) * (chrome_row.MENU_SWEEP_SPAN + 18.0) - 4.0 if sweep_u < 0.78 else -20.0
+    scan_row = (sweep_u / 0.72) * (len(LISTED) + 3.0) - 1.0 if sweep_u < 0.72 else -10.0
     for i, (key, name, what) in enumerate(LISTED):
         kana = hud_locale.pad_cells(pages[name][0], 12) if name in pages else ' ' * 12
         busy = _compiling(i, now)
-        wave_c = sweep_base - i * 1.25
+        beam_d = scan_row - i
         if busy is not None:
             # Greyed while its machine compiles, a spinner before it, what it does said as how far its compile has come.
             row = Text.assemble(('>' if i == picked else ' ', 'greyed'), (spun(i, now), 'value'), ' ',
@@ -232,13 +232,9 @@ def roster(picked):
             age = max(0.0, now - _PICK_STATE['t'])
             shown = min(len(desc), max(4, int(age * TELETYPE_CPS)))
             tail = desc[:shown] + ('_' if shown < len(desc) else '')
-            row = Text()
-            row.append(bar_glyph, style='menu.pick.name')
-            row.append(led_g, style=led_s)
-            row.append(' ', style='menu.pick')
-            chrome_row.sweep_append(row, ((key, 'menu.pick'), ('  ', 'menu.pick'), (name.ljust(wide), 'menu.pick'),
-                                          (kana, 'menu.pick.name'), ('  ' + tail + ' ', 'menu.pick.dim')),
-                                    wave_c, 'menu.pick.sweep', 'menu.pick')
+            row = Text.assemble((bar_glyph, 'menu.pick.name'), (led_g, led_s), (' ', 'menu.pick'),
+                                (key, 'menu.pick'), ('  ', 'menu.pick'), (name.ljust(wide), 'menu.pick'),
+                                (kana, 'menu.pick.name'), ('  ' + tail + ' ', 'menu.pick.dim'))
         else:
             led_g, led_s = _engine_led(i, False)
             row = Text()
@@ -247,7 +243,7 @@ def roster(picked):
             row.append(' ')
             chrome_row.sweep_append(row, ((key, 'label'), ('  ', ''), (name.ljust(wide), 'label'),
                                           (kana, 'frame.hud'), ('  ' + what.upper(), 'label')),
-                                    wave_c, 'name', 'led.warm')
+                                    beam_d, 'menu.scan', 'frame.hud')
         # Cropped, never wrapped: on a narrow tty a wrapped row doubled the
         # list's height and the page scrolled.
         row.no_wrap, row.overflow = True, 'ellipsis'

@@ -7,7 +7,7 @@ compass, course flight-path marker) that yield cleanly to any docked gimbal inse
 """
 import math
 
-from coaxial.graphics import avionics, scenery
+from coaxial.graphics import avionics, avionics_retro, scenery
 from coaxial.graphics.callouts import line
 from coaxial.graphics.lit import BLEND, project
 from coaxial.graphics.raster import DOTS_X, DOTS_Y
@@ -405,8 +405,8 @@ def flight_hud(pose, m, cam, centre, gate=None):
     return out
 
 
-def gate_reticle(gate, at, field, m, cam, centre, width, height, taken=()):
-    """Tactical glowing corner brackets and `G## ##M` range tag on the active next course gate."""
+def gate_reticle(gate, at, field, m, cam, centre, width, height, taken=(), vel=None):
+    """Tactical glowing corner brackets, alignment lock pips, and `G## ##M #.#S` range/ETA tag."""
     if gate is None:
         return [], {}
     from coaxial.model.blocks import numpy as np
@@ -434,6 +434,7 @@ def gate_reticle(gate, at, field, m, cam, centre, width, height, taken=()):
     y0, y1 = float(sy.min()) - 2.0, float(sy.max()) + 2.0
     if x1 < 4 or x0 > w_px - 4 or y1 < 4 or y0 > h_px - 4 or (x1 - x0) < 6 or (y1 - y0) < 6:
         return [], {}
+    tag, locked = avionics_retro.gate_lock_info(gate, at, vel, gx, gy, gz)
     arm = max(3.0, min(7.0, 0.22 * min(x1 - x0, y1 - y0)))
     dots = np.zeros((h_px, w_px), bool)
     for (cx, cy), (dx, dy) in (
@@ -442,12 +443,17 @@ def gate_reticle(gate, at, field, m, cam, centre, width, height, taken=()):
     ):
         line(dots, (cx, cy), (cx + dx, cy))
         line(dots, (cx, cy), (cx, cy + dy))
+    if locked:
+        mx, my = 0.5 * (x0 + x1), 0.5 * (y0 + y1)
+        for p0, p1 in (((mx - 2.0, y0), (mx + 2.0, y0)), ((mx - 2.0, y1), (mx + 2.0, y1)),
+                       ((x0, my - 1.0), (x0, my + 1.0)), ((x1, my - 1.0), (x1, my + 1.0))):
+            line(dots, p0, p1)
     overlay = {}
-    dist = math.dist((float(at[0]), float(at[1]), float(at[2])), (gx, gy, gz))
     r_tag = max(0, int(y0 // DOTS_Y) - 1)
     c_tag = max(1, int(x0 // DOTS_X))
-    _put_tag(overlay, taken, r_tag, c_tag, 'G%02d %.0fM' % (gate, dist), _pack(RETICLE_INK), width, height)
-    return ([(dots, RETICLE_INK, True)] if dots.any() else []), overlay
+    ink = avionics_retro.LOCK_INK if locked else RETICLE_INK
+    _put_tag(overlay, taken, r_tag, c_tag, tag, _pack(ink), width, height)
+    return ([(dots, ink, True)] if dots.any() else []), overlay
 
 
 def overlays(pose, m, cam, centre, width, height, reach, gate=None, field=None, wind=None, clock=0.0, inset=None):
@@ -465,12 +471,16 @@ def overlays(pose, m, cam, centre, width, height, reach, gate=None, field=None, 
                   + wind_streaks(wind, clock, centre, reach, m, cam, vel=flow_vel, course=course))
     d_props, d_over = drop_line(at, m, cam, centre, width, height, taken, clock=clock)
     taken |= set(d_over)
-    g_props, g_over = gate_reticle(gate, at, field, m, cam, centre, width, height, taken)
+    g_props, g_over = gate_reticle(gate, at, field, m, cam, centre, width, height, taken, vel=vel)
     taken |= set(g_over)
     c_over = compass_tape(at, m, width, height, gate=gate, field=field, taken=taken)
     taken |= set(c_over)
+    p_over = avionics_retro.gate_pass_banner(gate, width, height, clock=clock, taken=taken)
+    taken |= set(p_over)
+    t_over = avionics_retro.terrain_warning(pose, width, height, gate=gate, clock=clock, taken=taken)
+    taken |= set(t_over)
     a_over = avionics.hud_overlays(pose, width, height, gate=gate, clock=clock, taken=taken)
     h_props = flight_hud(pose, m, cam, centre, gate=gate)
     front_props = d_props + g_props + h_props
-    merged = {**a_over, **c_over, **d_over, **g_over, **(inset or {})}
+    merged = {**a_over, **t_over, **p_over, **c_over, **d_over, **g_over, **(inset or {})}
     return back_props, front_props, (merged or None)

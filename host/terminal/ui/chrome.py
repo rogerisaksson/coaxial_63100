@@ -23,7 +23,7 @@ from rich.style import Style
 
 from coaxial.graphics.approach import AMBER, DATA, RED
 from machine.rig import hud_locale
-from terminal.ui import chrome_row, crt_fx, phosphor
+from terminal.ui import chrome_row, crt_fx, crt_retro, phosphor
 from terminal.ui.rate import rate_of
 
 #: Active page HUD lettering (`{title: (name, status_tag, subtag)}`) and lock label from OS locale.
@@ -213,6 +213,8 @@ def _dress(rows, title, lock, t):
     if kana and height >= 10 and width >= 50:
         for cr, cc in ((0, 0), (0, width - 1), (height - 1, 0), (height - 1, width - 1)):
             _put(rows, cr, cc, '\u00b7', pal['graticule'])
+    if title == 'COAXIAL 63100' and not lock:
+        crt_retro.apply_menu_bus(rows, t, _put, prof)
 
 
 def _compose_fast(console, options, fast, now=None):
@@ -373,8 +375,10 @@ def _crt(rows, t, prof=None):
     crt_fx.apply_burn_in(rows, t, clear, free, stride, prof)
     jolt_amp = phosphor.apply_jolt(rows, t, rng, clear, free, stride, pal, prof)
     degauss_amp = crt_fx.apply_degauss(rows, t, rng, clear, free, stride, prof, pal)
+    tear_amp = crt_retro.apply_h_tear(rows, t, rng, clear, free, stride, pal, prof)
+    crt_retro.apply_corner_convergence(rows, free, stride, prof)
     stress_amp = crt_fx.stress_level(t)[0]
-    pulse_eff = min(1.0, pulse + 0.65 * jolt_amp + 0.35 * degauss_amp + 0.25 * stress_amp)
+    pulse_eff = min(1.0, pulse + 0.65 * jolt_amp + 0.35 * degauss_amp + 0.25 * max(stress_amp, tear_amp))
     # The sweeping scanline: a whisper-thin 4x sub-row horizontal phosphor trace gliding down
     # over SWEEP_S, with a 1-sub-row ghost just behind it and a decaying sparkle wake.
     decay_dots = int(DECAY_ROWS * 4)

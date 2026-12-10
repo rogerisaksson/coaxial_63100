@@ -39,7 +39,7 @@ from rich.theme import Theme
 
 from coaxial.comm import broker
 from machine.process import placed
-from terminal.ui import bindings, crt_fx, phosphor
+from terminal.ui import bindings, crt_fx, crt_retro, phosphor
 from terminal.ui.chrome import Chrome, Crt, clock, hud_pack
 from terminal.ui.marquee import Marquee, ansi_text
 from terminal.ui.sto import chip as sto_chip
@@ -69,7 +69,7 @@ THEME = Theme({
     'menu.pick':  'bold color(214) on #0d2329',    # illuminated front-page active row
     'menu.pick.name': 'bold color(51) on #0d2329',
     'menu.pick.dim':  'color(109) on #0d2329',
-    'menu.pick.sweep': 'bold color(229) on #0d2329',
+    'menu.scan':  'color(30)',                     # understated CRT raster refresh phosphor line
     'led.warm':   'color(43)',                     # pre-warmed Ahead engine status LED
     'led.cold':   'color(239)',                    # cold / unstarted engine LED
     'chip.live':  'black on green3',
@@ -279,7 +279,7 @@ class _Ticking(Text):
         self.append_text(self._now())
 
     def _now(self):
-        return Text.assemble((crt_fx.bus_meter(self._at) + '  ', 'bar.dim'),
+        return Text.assemble(crt_retro.header_strip(self._at),
                              (clock(self._at) + '  ', 'bar.dim'), self._tag or '', (' ', 'bar.dim'))
 
     def __rich_console__(self, console, options):
