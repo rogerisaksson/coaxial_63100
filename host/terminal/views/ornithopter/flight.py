@@ -9,7 +9,7 @@
 ornithopter's two 63100 drives (`FORE` and `AFT` flapping the fore and aft wing pairs) and their thermal
 observers warmed on it, then the 16-gate course (`machine.aircraft.course`).
 """
-from machine.aircraft import course, ornithopter, sweep
+from machine.aircraft import ornithopter, sweep
 from terminal.views.helicopter import flight as hflight
 from terminal.views.quad import flight as qflight
 from terminal.views.quad.flight import observers, reset, struck
@@ -18,7 +18,7 @@ from terminal.views.quad.flight import observers, reset, struck
 ROTORS = ('FORE', 'AFT')
 
 #: The page's flights: the Dune ornithopter routine first, then the 16-gate race course.
-CARD = sweep.opened(ornithopter.CARD) + course.TWIN_CARD
+CARD = sweep.opened(ornithopter.CARD) + ornithopter.COURSE_CARD
 
 
 def arm(rig, **kw):

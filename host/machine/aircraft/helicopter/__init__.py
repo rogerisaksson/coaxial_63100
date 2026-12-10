@@ -8,7 +8,8 @@ Two 63100 drives: `MAIN` on the mast, `TAIL` on the boom. The helicopter's numbe
 its flight in MuJoCo (`sky`), its law (`law`) and its observer (`observer`); `kit` the SO(3)
 law's pieces it shares with the ornithopter and the aerobat.
 """
-from machine.aircraft.course import TWIN_SPHERE as COURSE_SPHERE
+from machine.aircraft import course as _course
+from machine.aircraft.helicopter import airframe as _af
 from machine.aircraft.helicopter.airframe import (BLADE_PITCH, BODY_CDA, CARD, COLL_DEG, COOLING,
                                                   CYC_DEG, DISC_M, DRIVE_ROTORS, FLIP_IN, FLOOR_M, FOOT_M,
                                                   GRAVITY, HALF_M, HOVER, IDLE_RAD_S, INERTIA, INFLOW_J0,
@@ -18,5 +19,10 @@ from machine.aircraft.helicopter.airframe import (BLADE_PITCH, BODY_CDA, CARD, C
                                                   STUNTS, TAIL_DEG, TAIL_INERTIA, TAIL_M, TAIL_R, TAIL_ROTOR,
                                                   W_TAIL_TOP, W_TOP, _rotor_thrust, drive_loads, mjcf,
                                                   row_from_payload)
+from machine.aircraft.helicopter.kit import SO3 as _SO3
 from machine.aircraft.helicopter.law import Core
 from machine.aircraft.helicopter.sky import Sky
+
+#: Derived course acceleration sphere, axial inflow ceiling, dedicated card, and dynamic sphere.
+COURSE_SPHERE, COURSE_PITCH, COURSE_CARD, course_sphere = _course.craft_setup(
+    _af, _course.HELI_WAYS, _SO3['smooth_pole_base'] + _SO3['smooth_pole_boost'])

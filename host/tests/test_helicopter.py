@@ -199,13 +199,26 @@ def test_helicopter_boards_and_view(report):
 
 
 def test_helicopter_course_laps(report):
-    """The helicopter and the ornithopter fly the 16-gate course in wind and land on gate 0's
-    heading (the aerobat its airfield's: `test_aerobat`)."""
+    """The helicopter and the ornithopter fly the 16-gate course in wind on their own derived
+    spheres and dedicated lines, and land on gate 0's heading (the aerobat its airfield's:
+    `test_aerobat`)."""
+    g = quad.GRAVITY
+    h_sp, o_sp = helicopter.COURSE_SPHERE, ornithopter.COURSE_SPHERE
+    h_half, o_half = helicopter.course_sphere(2.0 * g), ornithopter.course_sphere(2.0 * g)
+    report.check('helicopter and ornithopter derive distinct headroom spheres and race lines',
+                 h_sp > 2.5 * g and o_sp > 2.8 * g and h_sp != o_sp
+                 and h_sp < aerokin.HEADROOM * helicopter.PULL_MAX
+                 and o_sp < aerokin.HEADROOM * ornithopter.PULL_MAX
+                 and course.FLOOR * g <= h_half < h_sp and course.FLOOR * g <= o_half < o_sp
+                 and course.HELI_WAYS != course.ORNI_WAYS,
+                 'heli %.2f g, orni %.2f g, derated %.2f / %.2f g' % (
+                     h_sp / g, o_sp / g, h_half / g, o_half / g))
     solids, dt, tick = grounds.solids(), 0.02, 0.002
     for c in (helicopter, ornithopter):
         sky, core, law = c.Sky(solids), c.Core(), aerokin.fresh()
-        route, air = aerobatics.routine(course.TWIN_CARD), weather.air(7, 'gusty')
-        top, whole = c.K_THRUST * pull.held(pull.I_MAX) ** 2 / c.MASS_KG, aerokin.HEADROOM * c.PULL_MAX
+        route, air = aerobatics.routine(c.COURSE_CARD), weather.air(7, 'gusty')
+        w_top = pull.held(pull.I_MAX, c.ROTOR)
+        top, whole = c.K_THRUST * w_top * w_top / c.MASS_KG, aerokin.HEADROOM * c.PULL_MAX
         have, stages, max_dc, sum_dc, n_lap, prev_c, end_l = c.COURSE_SPHERE, [], 0.0, 0.0, 0, (0.0, 0.0), None
         for k in range(int(100.0 / dt)):
             st = sky.state()
@@ -226,7 +239,6 @@ def test_helicopter_course_laps(report):
                 end_l = (sky.state()['h'], abs(sky.state()['vel'][2]), law['heading'][0])
             if sky.hit is not None or (len(stages) > 6 and stage == 'idle'):
                 break
-        # The ornithopter's cyclic steps 1.3-1.9 a pass at its dives' turn-over in ten gusty seeds.
         report.check('%s laps the 16-gate course in gusty wind and lands' % c.__name__,
                      sky.hit is None and (route.get('lap') or {}).get('laps', 0) >= 1
                      and stages[-2:] == ['land', 'idle'] and end_l is not None

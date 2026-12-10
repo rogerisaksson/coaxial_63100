@@ -181,11 +181,10 @@ def test_figures_are_watched_from_beside_the_field(report):
     from terminal.views.ornithopter import flight as orni_flown
     from terminal.views.quad import flight as quad_flown
     report.check('all four aircraft run their own warm-ups before their course, the three on rotors '
-                 'swept past the spectator first, the helicopter and the ornithopter on the line '
-                 'laid for them',
+                 'swept past the spectator first, each rotary craft on its own dedicated line',
                  quad_flown.CARD == sweep.opened(aerobatics.CARD) + course.CARD
-                 and heli_flown.CARD == sweep.opened(helicopter.CARD) + course.TWIN_CARD
-                 and orni_flown.CARD == sweep.opened(ornithopter.CARD) + course.TWIN_CARD
+                 and heli_flown.CARD == sweep.opened(helicopter.CARD) + helicopter.COURSE_CARD
+                 and orni_flown.CARD == sweep.opened(ornithopter.CARD) + ornithopter.COURSE_CARD
                  and aero_flown.CARD == aerobat.CARD + airfield.CARD)
     chased = {name: [quad_flown.lined({'card': card, 'row': k}) for k in range(len(card))] == [
         k >= n for k in range(len(card))] for name, card, n in (
@@ -194,14 +193,18 @@ def test_figures_are_watched_from_beside_the_field(report):
     report.check('each page chases its course alone, the aerobat its laps and not its opening',
                  all(chased.values()), '%s' % chased)
     from machine.aircraft import grounds
-    report.check('each page draws the line its lap\'s giver flies',
+    q_line = scenery.asked(grounds, quad_flown.ways(quad_flown.CARD))[0]
+    h_line = scenery.asked(grounds, quad_flown.ways(heli_flown.CARD))[0]
+    o_line = scenery.asked(grounds, quad_flown.ways(orni_flown.CARD))[0]
+    report.check('each page draws the distinct line its lap\'s giver flies',
                  quad_flown.ways(quad_flown.CARD) is True
-                 and quad_flown.ways(heli_flown.CARD) == course.TWIN_WAYS
-                 and quad_flown.ways(orni_flown.CARD) == course.TWIN_WAYS
-                 and np.array_equal(scenery.asked(grounds, quad_flown.ways(heli_flown.CARD))[0],
-                                    scenery.asked(grounds, course.TWIN_WAYS)[0])
-                 and not np.array_equal(scenery.asked(grounds, quad_flown.ways(heli_flown.CARD))[0],
-                                        scenery.asked(grounds, quad_flown.ways(quad_flown.CARD))[0]))
+                 and quad_flown.ways(heli_flown.CARD) == course.HELI_WAYS
+                 and quad_flown.ways(orni_flown.CARD) == course.ORNI_WAYS
+                 and np.array_equal(h_line, scenery.asked(grounds, course.HELI_WAYS)[0])
+                 and np.array_equal(o_line, scenery.asked(grounds, course.ORNI_WAYS)[0])
+                 and not np.array_equal(h_line, q_line)
+                 and not np.array_equal(o_line, q_line)
+                 and not np.array_equal(h_line, o_line))
     law, base = aerokin.fresh(), {'at': (0.0, 0.0, 0.0), 'vel': (0.0, 0.0, 0.0), 'v': 0.0}
     eye = (show_quad.SPOT[0], show_quad.SPOT_Y, show_quad.SPOT[1])
     for mod, gfx, build in ((show_quad, quadcopter, quadcopter.mesh), (show_helicopter, heli_gfx, heli_gfx.heli_mesh),

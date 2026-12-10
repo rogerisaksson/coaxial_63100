@@ -19,13 +19,14 @@ def reach():
 
 
 @functools.lru_cache(maxsize=None)
-def lapped(share=1.0, spent_at=None, air=False):
+def lapped(share=1.0, spent_at=None, air: bool | tuple = False):
     """The course's card once through, a row a pass (`streams.asked`, `streams.flew`): the
     frame in MuJoCo on the core and ideal rotors, `share` of their pull, passes a page's - 10
     to 30 ms, one in twenty 50; `spent` from `spent_at` s; `air` the air's tour; what stands."""
     from tools.sim import streams
     dice = random.Random(1)
-    flight = streams.Flight(weather.air() if air else None, things=grounds.solids())
+    wind = weather.air(*air) if isinstance(air, tuple) else (weather.air() if air else None)
+    flight = streams.Flight(wind, things=grounds.solids())
     sky, route, law = flight.sky, aerobatics.routine(course.CARD), aerokin.fresh()
     t, rows = 0.0, []
     while t < 240.0:
@@ -165,6 +166,8 @@ def test_its_plan_is_computed_beforehand(report):
                  chain == 0.0 and further == allowed and min(gains) > 0.0
                  and 2.0 < math.sqrt(min(allowed)) < math.sqrt(max(allowed)) < 60.0,
                  '%.1f to %.1f m/s' % (math.sqrt(min(allowed)), math.sqrt(max(allowed))))
+    from quad_course_kit import check_quad_headroom
+    check_quad_headroom(report, race)
     course.braked.cache_clear()
     route = {'at': 0.0, 'seen': {'dt': 0.02, 'full': 10.0 * quad.GRAVITY}}
     speeds = [course.line(route, 0.02 * k)['speed'] for k in range(50)]
@@ -192,6 +195,8 @@ def test_its_gates_in_wind(report):
                  all(0.9 * a <= b <= 1.1 * a for a, b in zip(*times)),
                  '%s s in the wind, %s still' % (' '.join('%.1f' % x for x in times[1]),
                                                 ' '.join('%.1f' % x for x in times[0])))
+    from quad_course_kit import check_turbulent_gates
+    check_turbulent_gates(report, lapped, passes, worst)
 
 
 def test_what_stands_is_solid(report):

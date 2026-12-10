@@ -111,8 +111,9 @@ def test_ornithopter_dive_and_governor(report):
     solids, dt, tick, bad = grounds.solids(), 0.02, 0.002, []
     for c, kind, seed in ((ornithopter, 'gusty', 4), (ornithopter, 'turbulent', 6), (helicopter, 'turbulent', 6)):
         sky, core, law = c.Sky(solids), c.Core(), aerokin.fresh()
-        route, air = aerobatics.routine(course.TWIN_CARD), weather.air(seed, kind)
-        top, whole = c.K_THRUST * pull.held(pull.I_MAX) ** 2 / c.MASS_KG, aerokin.HEADROOM * c.PULL_MAX
+        route, air = aerobatics.routine(c.COURSE_CARD), weather.air(seed, kind)
+        w_top = pull.held(pull.I_MAX, c.ROTOR)
+        top, whole = c.K_THRUST * w_top * w_top / c.MASS_KG, aerokin.HEADROOM * c.PULL_MAX
         max_g7_err = 0.0
         for k in range(int(40.0 / dt)):
             st = sky.state()

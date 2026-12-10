@@ -291,3 +291,27 @@ the two hundred and fifty before these: [DONE_1-50](DONE_1-50.md),
     `test_views_gnarly` 8/8, `test_views_inset` 30/30, `test_views_retro`
     17/17, `test_views_quad_flight` 19/19, `test_views_flying` 14/14,
     `test_compiled` 3/3, `test_platform` 55/55, `test_structure` 3 756/3 756).
+16. Craft-headroom courses for quad, helicopter and ornithopter
+    (`machine/aircraft/{course,course_line}.py`,
+    `machine/aircraft/{helicopter,ornithopter}/__init__.py`,
+    `terminal/views/{helicopter,ornithopter}/flight.py`,
+    `tests/{quad_course_kit,test_quad_course,test_helicopter,test_sweep}.py`,
+    `tests/{test_views_inset,platform_laid}.py`,
+    `docs/{TODO.md,todo/flight.md}`,
+    `docs/findings/{aerobat,aircraft,quad}.md`): retired `todo/flight.md` item
+    2 (`The courses on what the crafts have`); replaced hardcoded `PULL = 0.25`
+    and shared `TWIN_WAYS` / 2.2 g with derived headroom spheres
+    (`course_line.quad_pull_share`, `course_line.correction_reserve`,
+    `course.craft_sphere`, `course.craft_card`, `course.craft_setup`), giving
+    scale-invariant `PULL = 0.4631` (4.63 g, 12.49 / 12.51 s laps) for the
+    quad, 2.70 g (`HELI_WAYS`, 18.24 / 18.06 s, inflow 15.46 m/s, swing
+    0.274 s) for the helicopter, and 3.05 g (`ORNI_WAYS`, 18.08 / 17.88 s,
+    inflow 12.21 m/s, swing 0.225 s, 4-wing drag) for the ornithopter, with
+    branchless `course.braked` / `course.flown` and live-page dynamic
+    `course_sphere(have)` derating; all three crafts clear 49/49 ideal winds
+    (still, 12 kept, 36 turbulent) plus live-board flights with 0 strikes
+    (`test_quad_course` 23/23, `test_quad` 26/26, `test_quad_streams` 55/55,
+    `test_helicopter` 23/23, `test_sweep` 6/6, `test_views_inset` 30/30,
+    `test_views_quad_flight` 19/19, `test_views_flying` 14/14, `test_aerobat`
+    17/17, `test_views_gnarly` 10/10, `test_compiled` 3/3, `test_platform`
+    55/55, `test_structure` 3 776/3 776).

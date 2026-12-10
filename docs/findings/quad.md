@@ -395,6 +395,16 @@ race, 12 flights (`quad_race.py --suite all`):
   hover peak spot drift halves from `0.020 m` to `0.010 m` (`h_err = 0.002 m`),
   and gusty `sweep` tracks straight within 1 deg pitch ripple (`test_quad`
   26/26, `test_quad_course` 21/21, `test_quad_streams` 55/55).
+- Course headroom derived from the law's correction reserve (`course_line.py`,
+  `course.py`): `course.PULL` is computed from flight-clamp headroom less peak
+  weather drag (`weather.AIR`), outer horizontal/vertical tracking inside
+  `aerokin.HELD_*` and differential attitude-torque reserve at `aerokin.AHEAD`
+  (`0.4631`, 4.63 g, scale-invariant under `quad.sized`). Measuring `lead` from
+  `s` on midpoint `trailed(dt)` and deriving tangential `gained` from smoothed
+  `lap['asks']` removes `dt`-jitter push spikes over gate 15's crest; re-laid
+  `WAYS` runs 12.49 / 12.51 s ideal (12.54 / 12.58 s boards, SOA <= 0.698) with
+  0/49 wind strikes (`max_worst = -0.056 m` across all kept winds and 36
+  turbulent seeds) and 0/19 board strikes.
 
 ## The carried camera
 

@@ -152,16 +152,15 @@ up at rest).
   still air at 2.0 g and in turbulence at 1.75; through the gates' middles at
   1.5 g it held within 0.22 m of gate 7's in six winds. `course.braked` had
   planned any line on the course's bends - the sweep's among them.
-- The helicopter and the ornithopter on a line laid for them by flight
-  (`course.TWIN_WAYS`) at 2.2 g, their laws on all they have - the governed
-  head's 3.6 g; 10 g only at the drive's top, the tips at Mach 1.3: a lap in
-  18 s where 24, 14 m/s at the most; none struck in 17 airs, six page winds
-  and 36 turbulent seeds, where at 1.5 g on the middles two of 36 each.
-  Their laws had been held to the plan's 1.5 g. Planned on all 3.6 g the
-  head had nothing left to correct with - its tilt rang 19-89 deg, into gate
-  4; through the middles at 2.5 g five gusty airs of nine struck, laid at
-  2.5 three. Planned on the helicopter's own tilt loop (a swing of 0.27 s, the
-  quad's 0.21) gate 1 stood as far off: not kept.
+- Each rotary craft now plans its course on what its law's corrections leave
+  (`course.correction_reserve`, `course.craft_sphere`, `course.craft_card`):
+  4.63 g for the quad (`PULL = 0.4631`, 12.49 / 12.51 s), 2.70 g for the
+  helicopter (`HELI_WAYS`, 18.24 / 18.06 s) and 3.05 g for the ornithopter
+  (`ORNI_WAYS`, 18.08 / 17.88 s), each using its own inflow ceiling, drag,
+  attitude swing and lead; all three complete 49/49 ideal winds (still, 12 kept
+  and 36 turbulent) plus live-board runs with 0 strikes. Previously, shared
+  `TWIN_WAYS` at hardcoded 2.2 g inherited quad's inflow (`42.0 m/s`), swing
+  and drag, saturating collective and striking above 2.5 g.
 - The spectator 10 m beside the runway, each craft framed at 0.4 of the
   view's half, 0.3 at the least under the horizon's claim: from 14 m at 0.25
   and 0.12 the four drew 33-52 cells of a 100 x 36 page, the helicopter 33;

@@ -26,7 +26,7 @@ from machine.aircraft import aerokin, course_line as _cl, grounds, quad
 #: up are laid by flight: each moved by what the frame crossed its gate off the searched
 #: line's own crossing, till it was 0.01 m rms.
 TENSION, DS, LAPS, SLOPE = 1.098, 0.25, 2, 1.067
-WAYS, TWIN_WAYS = _cl.WAYS, _cl.TWIN_WAYS
+WAYS, HELI_WAYS, ORNI_WAYS = _cl.WAYS, _cl.HELI_WAYS, _cl.ORNI_WAYS
 
 #: The plan (raw - a dive pushed inverted, no level flight kept): a sphere about gravity, PULL of
 #: what the rotors pull on the flight's clamp - no more than they have (`aerokin.seen`) -, the
@@ -48,7 +48,11 @@ WAYS, TWIN_WAYS = _cl.WAYS, _cl.TWIN_WAYS
 #: and 14.5-15.2 s; 0.38 struck one. Off the quad's pad straight into its laps, 0.37 came into
 #: gate 7 0.65 m high on its second in still air, 0.03 m into a tip's room; 0.36 left 0.085 m at
 #: the least in six winds.
-PULL, BRAKE, GO, EASE_S, STOP, FLOOR, AHEAD_M = 0.36, 0.735, 0.708, 2.0, 0.45, 1.1, 40.0
+#: `PULL` is derived from what the quad's law leaves (`course_line.quad_pull_share`): its flight-clamp
+#: headroom less differential attitude-torque authority at the tilt clamp, weather drag, and outer
+#: position/altitude tracking reserve (scale-invariant under `quad.sized`).
+PULL = _cl.quad_pull_share()
+BRAKE, GO, EASE_S, STOP, FLOOR, AHEAD_M = 0.735, 0.708, 2.0, 0.45, 1.1, 40.0
 
 #: The frame's place on the line is looked for REACH_M on from the last; the law's spot is kept on
 #: the line, SLACK_M from that place along it at most; a bend's pull is asked ahead of it by what
@@ -116,7 +120,7 @@ def _span(a, b, u):
 @functools.lru_cache(maxsize=16)
 def track(ways=None):
     """The course's line through its gates (`laid`): where WAYS crosses them, or across and up
-    their middles as `ways` has it (`TWIN_WAYS`) - for a craft WAYS was not laid for."""
+    their middles as `ways` has it (`HELI_WAYS`, `ORNI_WAYS`) - for a craft WAYS was not laid for."""
     fine, marks, gates = [], [], grounds.GATES
     places = [(a, u) for _t, _k, a, u in WAYS] if ways is None else ways
     count = len(gates)
@@ -178,26 +182,25 @@ def laid(fine, marks):
 
 def trailed(dt):
     """What the frame trails a pull asked of it by, s, a row of `dt`: its tilt's damping over
-    its stiffness, its rotors' lag - a quarter of their spin - and the pass its row is come to
-    over (`aerokin.step`'s blend), whole from the core's first pass of it. Searched on rows
-    stepped, 0.089 s where this was 0.087: a gate's frame 0.05 m inside its margin where
-    0.11."""
-    return aerokin.TILT_D / aerokin.TILT_K + 0.25 * quad.SPIN_S + dt - quad.STEP_S
+    its stiffness, its rotors' lag - a quarter of their spin - and half the pass its row is
+    blended over (`aerokin.step`), less the core's first step."""
+    return aerokin.TILT_D / aerokin.TILT_K + 0.25 * quad.SPIN_S + 0.5 * dt - quad.STEP_S
 
 
 def swing():
     """How long a pull takes from one side to the other at the fastest, s: half a turn of the
     tilt's own loop, where its step stands at the far side. Searched, 0.36 s; at 0.18 every
     flight whole, at 0.15 a gate's frame 0.17 m past its margin."""
-    return math.pi / math.sqrt(max(0.5 * aerokin.TILT_K, aerokin.TILT_K - 0.25 * aerokin.TILT_D ** 2))
+    return _cl.swing_of(aerokin.TILT_K, aerokin.TILT_D)
 
 
 _on, nearest = _cl._on, _cl.nearest
 _across, _fastest = _cl._across, _cl._fastest
+correction_reserve = _cl.correction_reserve
 
 
-@functools.lru_cache(maxsize=8)
-def braked(laid, sphere, brake, swing_s):
+@functools.lru_cache(maxsize=16)
+def braked(laid, sphere, brake, swing_s, drag=-1.0):
     """The line's speeds in a `sphere`, a row a sample, computed once a sphere for the line as
     `laid`: (v^2 its bend and its swing allow there; v^2 allowed there, what is ahead braked
     for on `brake` of what its bend leaves along its way, the slope's and the drag's in it;
@@ -205,7 +208,8 @@ def braked(laid, sphere, brake, swing_s):
     from twice as far the table is the same."""
     line_ = _LINES[laid]
     n, step = len(line_['at']), line_['step']
-    drag, swung = 0.5 * quad.RHO * quad.BODY_CDA / quad.MASS_KG, 2.0 * sphere / swing_s
+    drag_k = (drag, 0.5 * quad.RHO * quad.BODY_CDA / quad.MASS_KG)[int(drag < 0.0)]
+    swung = 2.0 * sphere / swing_s
     local = [min(_fastest(curve, way[1], sphere),
                  ((swung / max(swing, 1e-300)) ** (2.0 / 3.0), math.inf)[int(swing <= 0.0)])
              for curve, way, swing in zip(line_['curve'], line_['way'], line_['swings'])]
@@ -215,7 +219,7 @@ def braked(laid, sphere, brake, swing_s):
         rise, square = line_['way'][k][1], min(square, local[k])
         across = _across(square, line_['curve'][k], rise)
         allowed[k], gains[k] = square, 2.0 * brake * max(0.0, math.sqrt(max(
-            0.0, sphere * sphere - across * across)) + quad.GRAVITY * rise + drag * square) * step
+            0.0, sphere * sphere - across * across)) + quad.GRAVITY * rise + drag_k * square) * step
         square += gains[k]
     return local, allowed, gains
 
@@ -229,15 +233,42 @@ def line(route, now):
     return flown(route, track(), LAPS, 'lapped', math.inf)
 
 
-def twin(route, now):
-    """`line`'s row on the line laid for the two-drive crafts (`TWIN_WAYS`)."""
-    return flown(route, track(TWIN_WAYS), LAPS, 'lapped', math.inf, 0.10)
+line.ways = None
 
 
-line.ways, twin.ways = None, TWIN_WAYS
+def craft_sphere(craft, have=None):
+    """Course acceleration sphere, m/s^2, for a decoupled-torque craft (`helicopter`,
+    `ornithopter`): what it has less its law's wind and outer-loop correction reserve, at least
+    FLOOR of gravity."""
+    return _cl.craft_sphere(craft, FLOOR, have)
 
 
-def flown(route, line_, laps, word, most_m_s, lag=0.0):
+def craft_card(ways, kp, kd, drag, pitch, smooth_pole=0.0):
+    """Course flight card for a craft on its own laid crossings `ways`, attitude loop `(kp, kd)`,
+    parasitic drag factor `drag` (1/m), axial inflow ceiling `pitch` (m/s), and SO(3) prefilter
+    pole `smooth_pole` (rad/s). The lap runs on the full sphere passed in `seen['pull']`."""
+    swing_s = _cl.swing_of(kp, kd)
+    lag = _cl.lag_of(kp, kd, smooth_pole)
+
+    def giver(route, now):
+        return flown(route, track(ways), LAPS, 'lapped', math.inf, lag, swing_s, drag, pitch, 1.0)
+
+    giver.ways = ways
+    return _card(giver)
+
+
+def craft_setup(craft, ways, smooth_pole=0.0):
+    """`(COURSE_SPHERE, COURSE_PITCH, COURSE_CARD, course_sphere)` for a decoupled craft
+    airframe `craft` on its dedicated crossings `ways` and SO(3) prefilter `smooth_pole`."""
+    cda = getattr(craft, '_wing_cda', lambda: craft.BODY_CDA)()
+    pitch = craft._inflow_v0(craft.GOV_RAD_S * craft.STUNT_BOOST)
+    card = craft_card(ways, craft.ATT_KP, craft.ATT_KD,
+                      0.5 * craft.RHO * cda / craft.MASS_KG, pitch, smooth_pole)
+    return craft_sphere(craft), pitch, card, lambda have=None: craft_sphere(craft, have)
+
+
+def flown(route, line_, laps, word, most_m_s, lag=0.0, swing_s=-1.0, drag=-1.0, pitch=-1.0,
+          pull_share=-1.0):
     """A row of the laid `line_` for now, by what `route['seen']` says (`aerokin.seen`) - where
     the frame is and goes, the law's spot and heading, the pull its rotors have, the pass's
     seconds, whether it is `spent`: its speed the one the bends ahead allow in its sphere
@@ -245,9 +276,9 @@ def flown(route, line_, laps, word, most_m_s, lag=0.0):
     ahead (`trailed`), no faster than `most_m_s`, its spot kept on the line - the air none of its
     own. The quad's `laps` flown -
     spent, the one it is on - it stands where the line starts, `word`. Where the line's turn
-    swings, no faster than the bend's pull goes from one side to the other in the quad's tilt's swing
-    (`swing`): v^3 a metre of swing is the pull's change a second. No clause: a choice is a
-    number of 0 or 1, a bound a least or a most."""
+    swings, no faster than the bend's pull goes from one side to the other in the craft's tilt's
+    swing (`swing_s`): v^3 a metre of swing is the pull's change a second. No clause: a choice is
+    a number of 0 or 1, a bound a least or a most."""
     fresh = {'began': route['at'], 'k': 0, 'v': 0.0, 'asks': 0.0, 'laps': 0, 'gate': 1,
              'of': laps, 'pull': 0.0}
     lap = route.get('lap', fresh)
@@ -256,12 +287,13 @@ def flown(route, line_, laps, word, most_m_s, lag=0.0):
     n, step = len(line_['at']), line_['step']
     dt, heading = seen.get('dt', 0.0), seen.get('heading', 0.0)
     at, vel = seen.get('at', line_['at'][0]), seen.get('vel', (0.0, 0.0, 0.0))
-    # the plan's sphere (PULL, FLOOR), come to slowly
-    whole = max(FLOOR * quad.GRAVITY, min(PULL * seen.get('full', 2.0 * quad.GRAVITY),
+    # the plan's sphere (PULL or craft's own share, FLOOR), come to slowly
+    share = (pull_share, PULL)[int(pull_share < 0.0)]
+    whole = max(FLOOR * quad.GRAVITY, min(share * seen.get('full', 2.0 * quad.GRAVITY),
                                           seen.get('pull', math.inf)))
     # at a share of all of it a second: of what is left, a stuffy room's spent boards were
     # asked twice what they had for 2 s and the quad flew into a house
-    ease = PULL * seen.get('full', 2.0 * quad.GRAVITY) * dt / EASE_S
+    ease = share * seen.get('full', 2.0 * quad.GRAVITY) * dt / EASE_S
     sphere = lap['pull'] = (max(lap['pull'] - ease, min(whole, lap['pull'] + 0.5 * ease)),
                             whole)[int(not lap['pull'])]
     # where the frame is on the line, from where it was on
@@ -272,25 +304,28 @@ def flown(route, line_, laps, word, most_m_s, lag=0.0):
     k = lap['k'] = int(s)
     here, way = _on(line_['at'], s), _on(line_['way'], s)
     along = max(0.0, sum(float(v) * w for v, w in zip(vel, way)))
-    # what the law takes the change of spans the pass to come: asked for where that ends
+    # what the law takes the change of spans the pass to come; lead is measured from s directly
+    # so large variable dt steps do not double-count dt over a crest.
     on = min(end, s + along * dt / step)
-    lead = min(end, on + (trailed(dt) + lag) * lap['v'] / step)
-    # as fast as the bends ahead allow in the quad's sphere, read as much further on as its asked
+    lead = min(end, s + (trailed(dt) + lag) * lap['v'] / step)
+    # as fast as the bends ahead allow in the craft's sphere, read as much further on as its asked
     # speed trails: a bend at the speed all of the sphere turns it, braked for on what the
     # bend there leaves along its way; to a stand at its finish; sped up on what is left
     # where it is, through the air along its discs
     soon = min(end, lead + SOFT_S * lap['v'] / step)
-    local, allowed, gains = braked(line_['laid'], sphere, BRAKE, swing())
-    base, drag = int(soon), 0.5 * quad.RHO * quad.BODY_CDA / quad.MASS_KG
+    drag_k = (drag, 0.5 * quad.RHO * quad.BODY_CDA / quad.MASS_KG)[int(drag < 0.0)]
+    local, allowed, gains = braked(
+        line_['laid'], sphere, BRAKE, (swing_s, swing())[int(swing_s < 0.0)], drag_k)
+    base = int(soon)
     square = (local[base % n], min(local[base % n], allowed[(base + 1) % n]
                                    + gains[(base + 1) % n] * (1.0 - soon % 1.0)))[
         int(min(int(AHEAD_M / step), int(end - soon)) >= 1)]
     most = min(most_m_s, math.sqrt(max(0.0, min(square, 2.0 * STOP * sphere * (end - soon) * step))))
     was, curve = lap['v'], _on(line_['curve'], s)
-    sped = (GO * _along(was, _across(was * was, curve, way[1]), sphere,
-                        seen.get('pitch', math.inf)) - quad.GRAVITY * way[1] - drag * was * was)
+    pitch_m_s = (pitch, seen.get('pitch', math.inf))[int(pitch < 0.0)]
+    sped = (GO * _along(was, _across(was * was, curve, way[1]), sphere, pitch_m_s)
+            - quad.GRAVITY * way[1] - drag_k * was * was)
     speed = lap['v'] = max(0.0, min(most, was + sped * dt))
-    gained = float(dt > 0.0) * max(-sphere, min(sphere, (speed - was) / max(dt, 1e-12)))
     lap.update(laps=min(lap['of'] - 1, k // n), gate=line_['next'][k % n])
     stood = int((end - s) * step <= STAND_M) * int(
         math.sqrt(sum(float(v) ** 2 for v in vel)) <= STAND_M_S)
@@ -303,9 +338,11 @@ def flown(route, line_, laps, word, most_m_s, lag=0.0):
     turn = speed * veer + AIM_K * ((aim - heading + math.pi) % math.tau - math.pi)
     turn = max(-TURN_RAD_S, min(TURN_RAD_S, turn))
     nose = heading + turn * dt
-    lap['asks'] += (speed - lap['asks']) * min(1.0, dt / SOFT_S)
+    was_asks = lap['asks']
+    lap['asks'] += (speed - was_asks) * min(1.0, dt / SOFT_S)
+    gained = float(dt > 0.0) * max(-sphere, min(sphere, (lap['asks'] - was_asks) / max(dt, 1e-12)))
     flat = lap['asks'] * math.hypot(to[0], to[2])
-    # the pull the quad's bend takes a lag ahead, over the one where it is: the row's own
+    # the pull the craft's bend takes a lag ahead, over the one where it is: the row's own
     ahead, bent = _on(line_['way'], lead), _on(line_['bends'], lead)[2]
     more = [flat * flat * (bent * a / math.hypot(ahead[0], ahead[2])
                            - veer * b / math.hypot(to[0], to[2]))
@@ -317,7 +354,7 @@ def flown(route, line_, laps, word, most_m_s, lag=0.0):
         line_, (spot[0], 0.0, spot[1]), k - int(slack), k + int(slack) + 1))))
     c, sn = math.cos(nose), math.sin(nose)
     push = along * along * _on(line_['bends'], lead)[1] + gained * way[1]
-    held = push + drag * along * along * way[1]
+    held = push + drag_k * along * along * way[1]
     return dict(RACE, height=here[1], climb=along * way[1], lean=LEAN_OVER * sphere, push=push,
                 light=min(RACE['light'], 1.0 + held / quad.GRAVITY - SLACK), x=place[0],
                 z=place[2],
@@ -335,7 +372,6 @@ def _card(giver, spool_s=2.5):
             ('descend', OVER, 1.5, 1.5, ''), ('land', PRESSED, 3.0, 3.0, ''))
 
 
-#: The course's flights: the quad's on the line laid for it, the two-drive crafts' on theirs on
-#: TWIN_SPHERE, m/s^2, their laws on all they have - at 2.2 g none struck in seventeen airs, still,
-#: gusty and turbulent, a lap in 18 s where 24 at 1.5; at 2.5 the helicopter in three of nine.
-CARD, TWIN_CARD, TWIN_SPHERE = _card(line, 0.60), _card(twin), 2.2 * quad.GRAVITY
+#: The quad's course flight on the line laid for it; the helicopter and ornithopter build their
+#: own `COURSE_CARD` and `COURSE_SPHERE` via `craft_card` and `craft_sphere`.
+CARD = _card(line, 0.60)

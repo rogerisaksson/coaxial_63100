@@ -8,9 +8,3 @@
   laws; at each stage change the angular acceleration and the controls'
   step within the stage's own; the three flown whole on their instruments
   and in Dryden's scales.
-- **The courses on what the crafts have** (aerobat.md): the quad's course
-  is planned on a fixed share of its pull (`course.PULL`), the
-  helicopter's and the ornithopter's on 2.2 g (`course.TWIN_SPHERE`), not
-  on what their laws' corrections leave. DOD: each course on as much as
-  its law's corrections leave, its line laid for it, no gate struck in the
-  kept winds and the turbulent seeds.

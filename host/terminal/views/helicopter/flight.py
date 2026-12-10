@@ -19,7 +19,7 @@ from terminal.views.quad.flight import (CRASHED, CRASH_S, TICK_S, _step_bus_and_
 ROTORS = ('MAIN', 'TAIL')
 
 #: The page's flights: the 3D helicopter routine first, then the 16-gate race course.
-CARD = sweep.opened(helicopter.CARD) + course.TWIN_CARD
+CARD = sweep.opened(helicopter.CARD) + helicopter.COURSE_CARD
 
 
 def arm(rig, slot=0, **kw):
@@ -73,8 +73,9 @@ def step(rotors, sky, route, law, flight, clock, dt, craft=helicopter):
         flight['crashes'] += 1
     if wreck is None:
         was_lined = lined(route)
-        # The laps planned on the craft's sphere, the figures on all it has; its law on all.
-        sphere = min(have, craft.COURSE_SPHERE) if was_lined else have
+        # The laps planned on what the craft's law leaves of `have`, the figures on all it has.
+        sphere_fn = getattr(craft, 'course_sphere', None)
+        sphere = min(have, sphere_fn(have)) if was_lined and sphere_fn is not None else have
         route['seen'] = dict(aerokin.seen(law, frame, dt, sphere, flight['top']), spent=spent)
         name, row = aerobatics.fly(route, clock, [word for word, holds in (
             ('held', law['held']), ('spent', spent), ('fit', fit)) if holds])

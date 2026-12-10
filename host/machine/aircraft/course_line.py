@@ -1,22 +1,85 @@
 """Gate-crossing waypoints, line projection, and acceleration-sphere kinematics for course.py."""
 import math
 
-from machine.aircraft import quad
+from machine import libm
+from machine.aircraft import aerokin, pull, quad, weather
 
-#: Tuned gate crossings `(turn_deg, tension_scale, across_m, up_m)` for the quad race line.
-WAYS = ((3.8, 0.988, -0.24, 0.16), (-20.5, 1.163, 0.27, 0.00), (-8.8, 1.036, 0.01, -0.21),
-        (1.6, 1.042, 0.30, 0.15), (-10.3, 0.722, 0.11, -0.15), (-6.4, 0.709, -0.44, -0.05),
-        (2.9, 1.348, 0.18, 0.34), (2.0, 0.741, -0.46, -0.18), (3.1, 0.767, -0.07, -0.10),
-        (-2.9, 0.780, -0.08, 0.07), (-6.3, 0.735, -0.12, -0.03), (-13.6, 0.936, 0.14, 0.00),
-        (-4.3, 1.209, -0.32, -0.03), (1.3, 0.818, -0.57, 0.16), (12.3, 1.091, 0.14, 0.06),
-        (3.1, 1.041, 0.24, 0.06))
-#: Where the two-drive crafts cross each gate on WAYS' tangents, (across, up) m off its middle:
-#: laid by flight as WAYS, the helicopter on TWIN_SPHERE, its law on all it has, its misses 0.02-
-#: 0.03 m rms from the fifth pass; through the middles at 2.5 g it struck in five gusty airs of nine.
-TWIN_WAYS = ((0.07, -0.16), (0.29, -0.08), (0.05, -0.12), (0.03, -0.10), (-0.10, -0.18),
-             (0.05, -0.07), (-0.01, -0.18), (-0.04, 0.01), (0.00, -0.06), (-0.01, -0.13),
-             (-0.03, -0.10), (0.00, -0.12), (0.07, -0.06), (-0.19, -0.06), (0.01, -0.13),
-             (0.09, -0.05))
+#: Tuned gate crossings `(turn_deg, tension_scale, across_m, up_m)` for the quad race line:
+#: laid by flight on its derived headroom sphere (`quad_pull_share`, 4.63 g) across 0.75x,
+#: 1.0x and 1.5x frames, 0 strikes across 49 winds and 20 board runs.
+WAYS = ((3.8, 0.988, 0.12, 0.04), (-20.5, 1.163, 0.21, -0.02), (-8.8, 1.036, -0.12, -0.06),
+        (1.6, 1.042, 0.10, 0.01), (-10.3, 0.722, -0.01, -0.08), (-6.4, 0.709, -0.15, 0.16),
+        (2.9, 1.348, -0.01, -0.17), (2.0, 0.741, -0.28, 0.18), (3.1, 0.767, -0.08, 0.17),
+        (-2.9, 0.780, -0.01, -0.02), (-6.3, 0.735, -0.08, 0.04), (-13.6, 0.936, -0.25, -0.04),
+        (-4.3, 1.209, -0.16, 0.13), (1.3, 0.818, -0.55, -0.03), (12.3, 1.091, 0.06, 0.03),
+        (3.1, 1.041, 0.04, 0.10))
+#: Where the helicopter crosses each gate on WAYS' tangents, `(across, up)` m off its middle:
+#: laid by flight on its derived headroom sphere (`craft_sphere`, 2.70 g) with its own inflow,
+#: drag, attitude swing and prefilter lead, 0.03 m rms.
+HELI_WAYS = ((-0.08, 0.00), (0.21, 0.01), (-0.55, -0.03), (0.53, 0.02), (-0.55, 0.02),
+             (0.00, 0.06), (0.02, -0.05), (-0.17, -0.28), (0.09, 0.10), (0.01, 0.00),
+             (-0.01, 0.02), (-0.18, -0.07), (0.38, 0.03), (-0.55, 0.04), (0.19, -0.09),
+             (0.02, 0.18))
+#: Where the ornithopter crosses each gate on WAYS' tangents, `(across, up)` m off its middle:
+#: laid by flight on its derived headroom sphere (`craft_sphere`, 3.05 g) with its own inflow,
+#: wing drag, attitude swing and prefilter lead, 0.01 m rms.
+ORNI_WAYS = ((-0.05, -0.05), (0.23, 0.02), (-0.49, -0.04), (0.52, 0.01), (-0.54, -0.01),
+             (0.00, 0.06), (0.02, -0.04), (-0.14, -0.31), (0.11, 0.12), (0.02, 0.00),
+             (-0.01, 0.02), (-0.15, -0.07), (0.40, 0.03), (-0.55, 0.01), (0.19, -0.09),
+             (0.04, 0.20))
+
+
+def swing_of(kp, kd):
+    """How long a pull takes from one side to the other at the fastest, s: half a turn of an
+    attitude loop `(kp, kd)`, where its step stands at the far side."""
+    return math.pi / math.sqrt(max(0.5 * kp, kp - 0.25 * kd * kd))
+
+
+def lag_of(kp, kd, smooth_pole=0.0):
+    """Extra attitude lead over the quad's tilt loop (`course.trailed`), s: the SO(3)
+    prefilter's time constant (`1 / smooth_pole`) plus the difference in PD attitude damping
+    over stiffness."""
+    return (1.0 / smooth_pole if smooth_pole > 0.0 else 0.0) + kd / kp - aerokin.TILT_D / aerokin.TILT_K
+
+
+def correction_reserve(mass, cda, rho, inertia=None, rotor_at=(), tilt_k=0.0):
+    """Thrust acceleration reserve, m/s^2, held back from a course's plan for the law's
+    corrections: peak weather drag across `weather.AIR`, outer horizontal and vertical tracking
+    inside `aerokin.HELD_*`, and for shared-actuator multirotors (`rotor_at`) the differential
+    thrust needed to hold attitude torque at the `aerokin.AHEAD` tilt clamp."""
+    v_gust = max(m + gs + 2.0 * r for m, _v, _vs, gs, _e, r in weather.AIR.values())
+    a_wind = 0.5 * rho * cda / mass * v_gust * v_gust
+    a_h = aerokin.SPOT_KP * aerokin.HELD_SPOT_M + aerokin.SPOT_KD * aerokin.HELD_M_S
+    pole = 0.5 * aerokin.KD
+    a_v = pole * pole * aerokin.HELD_M + aerokin.KD * aerokin.HELD_M_S
+    a_att = 0.0
+    if rotor_at and inertia is not None and tilt_k > 0.0:
+        arm_x = sum(abs(x) for x, _z in rotor_at) / len(rotor_at)
+        arm_z = sum(abs(z) for _x, z in rotor_at) / len(rotor_at)
+        a_att = (inertia[0] / arm_z + inertia[2] / arm_x) * tilt_k * libm.arccos(aerokin.AHEAD[0]) / mass
+    return a_wind + libm.hypot(a_h, a_v) + a_att
+
+
+def quad_pull_share():
+    """Share of the quad's flight-clamp headroom (`aerokin.HEADROOM`) left for the course's
+    plan after its attitude-torque and outer-loop correction reserve (`correction_reserve`)."""
+    full = aerokin.HEADROOM * pull.thrust(pull.held(pull.I_MAX) / quad.scales()[0]) / quad.MASS_KG
+    reserve = correction_reserve(quad.MASS_KG, quad.BODY_CDA, quad.RHO,
+                                 quad.INERTIA, quad.ROTOR_AT, aerokin.TILT_K)
+    return max(0.0, (full - reserve) / full)
+
+
+def craft_sphere(craft, floor_g, have=None):
+    """Course acceleration sphere, m/s^2, for a decoupled-torque craft (`helicopter`,
+    `ornithopter`): what its boards and governor have (`have`, defaulting to its bench
+    envelope) less its law's wind and outer-loop correction reserve, at least `floor_g` g."""
+    if have is None:
+        w_top = pull.held(pull.I_MAX, getattr(craft, 'ROTOR', pull.ROTOR))
+        top = craft.K_THRUST * w_top * w_top / craft.MASS_KG
+        have = aerokin.HEADROOM * min(craft.PULL_MAX, top)
+    cda = craft._wing_cda() if hasattr(craft, '_wing_cda') else craft.BODY_CDA
+    reserve = correction_reserve(craft.MASS_KG, cda, craft.RHO)
+    return max(floor_g * craft.GRAVITY, have - reserve)
 
 
 def _on(row, s):
