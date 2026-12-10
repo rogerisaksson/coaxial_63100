@@ -16,15 +16,9 @@ INCLUDES = [os.path.join(REPO, 'wbc', 'inc')]
 FLAGS = (('-O3', '-fno-math-errno', '-fno-trapping-math', '-fvect-cost-model=dynamic',
           '-fno-builtin-sin', '-fno-builtin-cos') + build.native())
 KEPT = 8
-_id_tls = threading.local()
-
-
-def _id_cache(attr: str) -> dict:
-    d = getattr(_id_tls, attr, None)
-    if d is None:
-        d = {}
-        setattr(_id_tls, attr, d)
-    return d
+_CAPS: dict = {}
+_HEMS: dict = {}
+_CACHE_LOCK = threading.Lock()
 
 
 def current() -> bool:
@@ -100,9 +94,9 @@ def _packed_caps(lay):
     caps = lay.get('caps')
     if caps is None:
         return None
-    caps_c = _id_cache('caps')
     key = _caps_key(lay, caps)
-    hit = caps_c.get(key)
+    with _CACHE_LOCK:
+        hit = _CAPS.get(key)
     if hit is not None:
         return hit
     b_pos, b_rot, jnts, ck, _cr, ca, cb, pr, pdrv, reach_sq, rad_sq = caps
@@ -140,9 +134,10 @@ def _packed_caps(lay):
         pdrv_mask[:len(pr)] = np.bitwise_or.reduce(pdrv_u8.astype(np.uint64) << shifts, axis=1)
     packed = (nb, parent, b_pos_c, b_rot_c, j_span, nj_tot, j_idx, j_ax, j_pos, j_has,
               len(ck_c), ck_c, ca_c, cb_c, len(pr), pair_a, pair_b, rsq_c, csq_c, ndrv, pdrv_u8, pdrv_mask)
-    while len(caps_c) >= KEPT:
-        del caps_c[next(iter(caps_c))]
-    caps_c[key] = packed
+    with _CACHE_LOCK:
+        while len(_CAPS) >= KEPT:
+            del _CAPS[next(iter(_CAPS))]
+        _CAPS[key] = packed
     return packed
 
 
@@ -200,9 +195,9 @@ def _hem_key(m, lay) -> bytes:
 
 def _hem_chains(m, lay):
     """Return cached `{k: (b, links, j_span, jnt_ids, j_idx, nj_tot)}` topology for `lay['hems']`."""
-    hems_c = _id_cache('hems')
     key = _hem_key(m, lay)
-    hit = hems_c.get(key)
+    with _CACHE_LOCK:
+        hit = _HEMS.get(key)
     if hit is not None:
         return hit
     chains = {}
@@ -224,9 +219,10 @@ def _hem_chains(m, lay):
                 j_idx_l.append(int(np.flatnonzero(lay['vadr'] == m.jnt_dofadr[j])[0]))
             j_span[lk_i, 1] = len(j_idx_l)
         chains[k_i] = (b, links, j_span, jnt_ids, np.array(j_idx_l or [0], dtype=np.int32), len(j_idx_l))
-    while len(hems_c) >= KEPT:
-        del hems_c[next(iter(hems_c))]
-    hems_c[key] = chains
+    with _CACHE_LOCK:
+        while len(_HEMS) >= KEPT:
+            del _HEMS[next(iter(_HEMS))]
+        _HEMS[key] = chains
     return chains
 
 

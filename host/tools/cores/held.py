@@ -428,7 +428,7 @@ def apart(module, fn, payload, key):
             raise
         try:
             with open(marker, 'w', encoding='utf-8') as f:
-                json.dump({'pid': proc.pid, 'at': now}, f)
+                json.dump({'pid': proc.pid, 'at': time.time() + 1.0}, f)
         except OSError:
             pass
         if proc.poll() is not None:
@@ -477,7 +477,7 @@ def _batched_run(path, name, rest, outs, doubles, matmul):
     def run(*arrays):
         work = getattr(_held_tls, 'work', None)
         if work is None or len(work) < need:
-            work = _held_tls.work = np.empty(need)
+            work = _held_tls.work = np.zeros(need)
         ins = [np.ascontiguousarray(a, dtype=float) for a in arrays]
         n = len(ins[0])
         if [a.shape for a in ins] != [(n,) + tuple(r) for r in rest]:
