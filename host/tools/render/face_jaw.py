@@ -30,8 +30,9 @@ def _eval_mouth_base(x, y):
 #: robot_face_1's display turns back at its sides in a flat chamfer, not a round (its front shows a band ~4 mm wide,
 #: 18 % darker, along each side): a band CHAMFER_MM wide square to the side edge, planar from a crease to the edge
 #: where the law holds it; inside the crease the law's sideways wrap eased by CHAMFER_EASE below the upper lip (fading
-#: out over EASE_Y: the plates hold the top edge).
-CHAMFER_MM, CHAMFER_EASE, EASE_Y = 4.0, 0.25, (90.0, 97.0)
+#: out over EASE_Y: the plates hold the top edge), so the display's front runs flat enough to its sides that the band
+#: turns off it in a crease of 45 to 50 deg (a quarter eased left it 10 to 20 deg: a bend, not a bevel).
+CHAMFER_MM, CHAMFER_EASE, EASE_Y = 4.0, 0.70, (90.0, 97.0)
 
 
 @functools.lru_cache(maxsize=1)
@@ -139,7 +140,9 @@ def lower_jaw_and_oled_panels():
     oled = fr.camera_ray_planar_panel(lp, fcam, _eval_mouth_z, _chamfer_creases(), 0.70, 0.34, 1.8, MOUTH_SCREEN, FRAME_VOID, corner_r_px=0.0)
     bzh = ((18, 730), (66, 736), (138, 748), (124, 800), (60, 842))
     bzl = [(451 - dx, py) for dx, py in reversed(bzh)] + [(451 + dx, py) for dx, py in bzh]
-    bezel = fr.camera_ray_planar_panel(bzl, fcam, lambda x, y: _eval_mouth_z(x, y) - 5.0, (), 0.0, 0.30, 1.8, BAFFLE_DARK, CHASSIS_CF, corner_r_px=0.0)
+    # the carrier 5 mm behind the display's plain law, not its bevel: behind the steep chamfer band a 5 mm step in z
+    # is barely a mm along the surface's normal, less than the display's shell
+    bezel = fr.camera_ray_planar_panel(bzl, fcam, lambda x, y: _eval_mouth_base(x, y) - 5.0, (), 0.0, 0.30, 1.8, BAFFLE_DARK, CHASSIS_CF, corner_r_px=0.0)
     subm = fr.canon_tris_to_head(csg.extrude(csg.filleted2d([(61.5, 6.8), (61.5, 34), (66, 35), (86, 31), (86, 6.8)], r=1.0, n=3), a=-12.5, b=12.5, axis=0, colour=FRAME_VOID, chamfer=0.35).tris())
     ec = lambda x, y: fhull.eval_side_midline_z(y) + p['chin_z0'] - p['chin_sx'] * (max(0.0, abs(float(x)) - CHIN_KINK) + 0.14 * min(abs(float(x)), CHIN_KINK)) + fhull.panel_offset('jaw-chin-cap', float(x), float(y))
     kinks = []                                     # the triangulation follows the cap's two kinks, never zigzags across them;
