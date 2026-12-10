@@ -34,6 +34,10 @@ _BAND = kernel.node('configure-foliated-sdf-bands', 'sdf-bands')['slabs'][2].arg
 BAND = (1e-3 * _BAND[0], 1e-3 * _BAND[1])
 #: The skin a gap is read less, each side, m (`extrude-velocity-braking-cocoon`).
 MARGIN = kernel.node('xform-universal-spatial-awareness', 'braking-cocoon')['base-margin-m']
+#: Shoulder-slicing time constant (s), top-down turn cascade amplitudes (rad) and time constants (s), and door reach parameters.
+_SLICE_TAU_S, _HEAD_LEAD_RAD, _TORSO_LEAD_RAD = 0.16, 0.26, 0.16
+_HEAD_TAU_S, _TORSO_TAU_S = 0.08, 0.18
+_DOOR_REACH_M, _DOOR_CLEAR_M, _DOOR_REACH_RAD, _DOOR_ELBOW_RAD, _DOOR_TAU_S = 1.15, 0.25, 0.26, 0.34, 0.22
 
 
 def gap(centre, half, R, at, along, floor, most):
@@ -100,6 +104,41 @@ def _schema():
     return schema, vision
 
 
+def _side_sign(boxes, at, along, floor):
+    """Sign (`+1` left obstacle closer, `-1` right obstacle closer) turning the nearer shoulder backward."""
+    import numpy as np
+    centre, half, R = boxes['centre'], boxes['half'], boxes['R']
+    if not len(centre):
+        return 1.0
+    up = np.abs(R[:, 1, :])
+    reach = (up * half).sum(1)
+    meets = (centre[:, 1] - reach - floor <= BAND[1]) & (centre[:, 1] + reach - floor >= BAND[0])
+    if not meets.any():
+        return 1.0
+    y = np.clip(centre[:, 1], floor + BAND[0], floor + BAND[1])
+    o = np.stack([np.full(len(centre), at[0]), y, np.full(len(centre), at[1])], 1)
+    lo_ = np.einsum('kji,kj->ki', R, o - centre)
+    d = np.einsum('kji,j->ki', R, np.array([along[1], 0.0, -along[0]]))
+    flat = np.abs(d) < 1e-12
+    with np.errstate(divide='ignore', invalid='ignore'):
+        t1, t2 = (-half - lo_) / d, (half - lo_) / d
+    inside = np.abs(lo_) <= half
+    enter = np.where(flat, np.where(inside, -np.inf, np.inf), np.minimum(t1, t2)).max(1)
+    leave = np.where(flat, np.where(inside, np.inf, -np.inf), np.maximum(t1, t2)).min(1)
+    hit = meets & (enter <= leave)
+    left_d = float(np.where(hit & (enter >= 0.0), enter, NOMINAL).min(initial=NOMINAL))
+    right_d = float(np.where(hit & (leave <= 0.0), -leave, NOMINAL).min(initial=NOMINAL))
+    return 1.0 if left_d <= right_d else -1.0
+
+
+@functools.cache
+def _poise_mods():
+    """Modules read by `poised`, imported once on first errand pass."""
+    from machine.law import latent, modal, se2
+    from machine.senses import edge
+    return edge, latent, modal, se2
+
+
 # without an errand the robot's gauge is 0.0 times the gap's: at rest it is 0.0, the gap unread (`composer`)
 @composer.capability(lambda g, _s: g.get('_errand') is not None, lambda _g, _s: 0.0)
 def gauged(g, s):
@@ -113,5 +152,51 @@ def gauged(g, s):
     p = g['inekf']['p'] if g.get('eyes') else g['est']['pos']
     floor = min(float(f['sole'][1]) for f in s['feet']) - float(g['est']['pos'][1]) + float(p[1])
     at = (float(p[0]), float(p[2]))
-    return ahead(schema.room(g.get('things', ())), at, g['heading'], float(g.get('twist', (0.0,))[0]),
-                 floor, MARGIN, g['gap'])
+    boxes = schema.room(g.get('things', ()))
+    spd = float(g.get('twist', (0.0,))[0])
+    mag = float(ahead(boxes, at, g['heading'], spd, floor, MARGIN, g['gap']))
+    if mag <= 0.0:
+        return 0.0
+    sh, ch = libm.sin(g['heading']), libm.cos(g['heading'])
+    reach = max(0.0, spd) * AHEAD_S
+    return mag * _side_sign(boxes, (at[0] + reach * sh, at[1] + reach * ch), (sh, ch), floor)
+
+
+@composer.capability(lambda g, _s, _dt: g.get('_errand') is not None, lambda _g, _s, _dt: (0.0, 0.0, 0.0, 0.0))
+def poised(g, s, dt):
+    """`(torso_yaw, head_yaw, reach_rad, elbow_rad)` during an active errand: signed narrow-gap shoulder slicing,
+    top-down head-then-shoulders-then-hips turn cascade, and soft forearm readiness pushing through a door."""
+    er = g.get('_errand')
+    if er is None:
+        g.pop('_way_poise', None)
+        return 0.0, 0.0, 0.0, 0.0
+    edge, latent, modal, se2 = _poise_mods()
+    st_p = g.get('_way_poise')
+    if st_p is None:
+        st_p = g['_way_poise'] = [0.0, 0.0, 0.0, 0.0, 0.0]
+    raw_slice = float(gauged(g, s))
+    st_p[0] += min(1.0, dt / _SLICE_TAU_S) * (raw_slice - st_p[0])
+    phase = er.get('phase')
+    wz = float(g.get('twist', (0.0, 0.0, 0.0))[2])
+    gain = min(1.0, max(0.0, float(g['st'][latent.NOW.start + latent.GAIN])))
+    unborne = 1.0 - float(g['a'][modal.BORNE])
+    wz_norm = max(-1.0, min(1.0, wz / se2.YAW_RATE)) if phase in ('look', 'walk', 'turn') else 0.0
+    taper = 1.0
+    if phase == 'turn':
+        err_y = abs(se2.wrap_angle(float(er.get('hdd', 0.0)) - se2.wrap_angle(edge.yaw(g['sense']))))
+        taper = min(1.0, err_y / (2.0 * modal.LIST_RAD))
+    cascade = (1.0 - gain) * unborne * taper * wz_norm
+    st_p[1] += min(1.0, dt / _HEAD_TAU_S) * (cascade * _HEAD_LEAD_RAD - st_p[1])
+    st_p[2] += min(1.0, dt / _TORSO_TAU_S) * (cascade * _TORSO_LEAD_RAD - st_p[2])
+    u_door = 0.0
+    if phase == 'door' and len(er.get('way') or ()) <= 1:
+        p = g['inekf']['p'] if g.get('eyes') else g['est']['pos']
+        s_par = (float(p[0]) - er['x_dock']) * er['nx'] + (float(p[2]) - er['z_dock']) * er['nz']
+        if -_DOOR_CLEAR_M <= s_par <= _DOOR_REACH_M:
+            u_in = min(1.0, max(0.0, (_DOOR_REACH_M - s_par) / (0.5 * _DOOR_REACH_M)))
+            u_out = min(1.0, max(0.0, (s_par + _DOOR_CLEAR_M) / _DOOR_CLEAR_M))
+            u_door = u_in * u_out * unborne
+    k_door = min(1.0, dt / _DOOR_TAU_S)
+    st_p[3] += k_door * (u_door * _DOOR_REACH_RAD - st_p[3])
+    st_p[4] += k_door * (u_door * _DOOR_ELBOW_RAD - st_p[4])
+    return st_p[0] + st_p[2], st_p[1] - st_p[0], st_p[3], st_p[4]

@@ -243,8 +243,29 @@ def _soles_mid(g, gx, gz):
             gz + sum(float(f['sole'][2]) - float(est[2]) for f in soles) / len(soles))
 
 
-#: Fraction of nominal `se2.WALK_SPEED` held while pushing open a door leaf.
-_DOOR_PACE_SHARE = 0.65
+def _placed(g, e, gx, gz, modal, poise, se2, dock):
+    """Whether both soles bear weight on `e['rest']` with capture point `xi` settled inside the landing band."""
+    rest = e.get('rest')
+    if rest is None:
+        return False
+    mid0, mid1 = _soles_mid(g, gx, gz)
+    vcom, om = g['y'][modal.VCOM], max(float(g['fr'][modal.OMEGA]), 1e-3)
+    xi0, xi1 = mid0 + float(vcom[0]) / om, mid1 + float(vcom[2]) / om
+    lat_band = max(0.5 * e['lat_tol'], e['lat_tol'] - poise.MARGIN_M)
+    v_horz = math.hypot(float(vcom[0]), float(vcom[2]))
+    mid_lat = abs((mid0 - rest[0]) * e['tx'] + (mid1 - rest[1]) * e['tz'])
+    xi_lat = abs((xi0 - rest[0]) * e['tx'] + (xi1 - rest[1]) * e['tz'])
+    mid_par = abs((mid0 - rest[0]) * e['nx'] + (mid1 - rest[1]) * e['nz'])
+    xi_par = abs((xi0 - rest[0]) * e['nx'] + (xi1 - rest[1]) * e['nz'])
+    tau_land = v_horz <= 2.0 * se2.HALT_M_S and xi_lat <= 0.5 * lat_band and xi_par <= 0.5 * poise.MARGIN_M
+    return (float(g['a'][modal.STANCE].min()) > 0.5
+            and min(float(ld) for ld in g['loads']) >= dock._leap().TOUCH_N
+            and (v_horz <= se2.HALT_M_S or tau_land)
+            and mid_lat <= lat_band and xi_lat <= lat_band and mid_par <= poise.MARGIN_M)
+
+
+#: Fraction of nominal `se2.WALK_SPEED` held while pushing open a door leaf, and terminal J-turn pre-pivot curvature, 1/m.
+_DOOR_PACE_SHARE, _PRE_PIVOT_BEND = 0.65, 0.42
 
 
 def step_errand(g, gym, heard_fn, heard_say_fn):
@@ -291,7 +312,7 @@ def step_errand(g, gym, heard_fn, heard_say_fn):
         stop = way[0] if way else (e['x_dock'] + a_par * e['nx'], e['z_dock'] + a_par * e['nz'])
         curve = e['curve']
         if len(curve):
-            e['k'], (ax, az), along, _there, pace, _bend = route.ahead(curve, e['k'], (gx, gz))
+            e['k'], (ax, az), along, _there, pace, bend = route.ahead(curve, e['k'], (gx, gz))
             rem = float(curve[-1, 2] - curve[e['k'], 2])
             gap = rem + math.hypot(float(curve[e['k'], 0]) - gx, float(curve[e['k'], 1]) - gz)
             closing = max(0.0, vx_w * libm.sin(along) + vz_w * libm.cos(along))
@@ -306,9 +327,18 @@ def step_errand(g, gym, heard_fn, heard_say_fn):
                             else math.sqrt(route.CORNER_SPEED * route.CORNER_SPEED + 2.0 * end_brake * off))
             way_hd = e['hdd'] if door_push else libm.arctan2(stop[0] - gx, stop[1] - gz)
             ax, az = (gx + libm.sin(way_hd), gz + libm.cos(way_hd)) if door_push and s_par <= 0.0 else stop
-            along, pace, run_out = way_hd, walk_pace, False
+            along, pace, bend, run_out = way_hd, walk_pace, 0.0, False
         d_out = max(e['d_stage'], e.get('d_most', 0.0))
         final_leg = phase == 'walk' and len(way) <= 1
+        if final_leg and not e['through'] and gap <= se2.STOP_M and abs(err_yaw) > 0.5 * math.pi:
+            if '_pre_dir' not in e:
+                e['_pre_dir'] = _turn_way(g, e, ctx)
+            pre_dir = float(e['_pre_dir'])
+            if pre_dir != 0.0:
+                u_pre = min(1.0, max(0.0, 1.0 - (gap - stride.STRIDE_M) / max(se2.STOP_M - stride.STRIDE_M, 1e-3)))
+                bend = bend + _PRE_PIVOT_BEND * u_pre * pre_dir
+        else:
+            e.pop('_pre_dir', None)
         at_stage = ((not len(curve) and s_par_stop <= e['d_stage'] and abs(s_perp_stop) <= e['lat_tol'])
                     or ((not len(curve) or rem <= se2.STOP_M)
                         and math.hypot(s_par_stop - e['d_stage'], s_perp_stop) <= stride.STRIDE_M))
@@ -322,7 +352,7 @@ def step_errand(g, gym, heard_fn, heard_say_fn):
             corner=hit_stop and not final_leg,
             err_w=se2.wrap_angle(libm.arctan2(ax - gx, az - gz) - pyaw),
             off_w=se2.wrap_angle(along - pyaw),
-            aim_m=math.hypot(ax - gx, az - gz), pace=pace)
+            aim_m=math.hypot(ax - gx, az - gz), pace=pace, bend=bend)
     elif phase in ('turn', 'settle', 'done'):
         mid0, mid1 = _soles_mid(g, gx, gz)
         mid_dx, mid_dz = mid0 - e['x_dock'], mid1 - e['z_dock']
@@ -340,17 +370,7 @@ def step_errand(g, gym, heard_fn, heard_say_fn):
                 lim_n = libm.cos(dock.ARRIVALS[1])
                 ctx['facing'], ctx['away'] = dot_n < -lim_n, dot_n > lim_n
     elif phase == 'place':
-        rest = e.get('rest')
-        mid0, mid1 = _soles_mid(g, gx, gz)
-        vcom, om = g['y'][modal.VCOM], max(float(g['fr'][modal.OMEGA]), 1e-3)
-        xi0, xi1 = mid0 + float(vcom[0]) / om, mid1 + float(vcom[2]) / om
-        lat_band = max(0.5 * e['lat_tol'], e['lat_tol'] - poise.MARGIN_M)
-        ctx['placed'] = (rest is not None and float(g['a'][modal.STANCE].min()) > 0.5
-                         and min(float(ld) for ld in g['loads']) >= dock._leap().TOUCH_N
-                         and math.hypot(float(vcom[0]), float(vcom[2])) <= se2.HALT_M_S
-                         and abs((mid0 - rest[0]) * e['tx'] + (mid1 - rest[1]) * e['tz']) <= lat_band
-                         and abs((xi0 - rest[0]) * e['tx'] + (xi1 - rest[1]) * e['tz']) <= lat_band
-                         and abs((mid0 - rest[0]) * e['nx'] + (mid1 - rest[1]) * e['nz']) <= poise.MARGIN_M)
+        ctx['placed'] = _placed(g, e, gx, gz, modal, poise, se2, dock)
     elif phase == 'look':
         ctx['seen'] = _seen(g, e['kind'], e.get('at'), e['swept'])
         ctx['glimpse'] = _glimpsed(g, e['kind'], e.get('at'), e)

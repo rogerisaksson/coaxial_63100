@@ -143,8 +143,10 @@ def control(g, dt):
     dq, imp = step_modal(g, s, y, y_in, out)
     w_back = float(g.get('_w_back', 0.0))
     imp[modal.HEADED][1] += w_back * (float(g.get('_backing_yaw', 0.0)) - imp[modal.HEADED][1])
-    gauge = wayfinder.gauged(g, s)
-    imp[modal.HEADED][1] += gauge
+    torso_yaw, head_yaw, reach_rad, elbow_rad = wayfinder.poised(g, s, dt * ev)
+    imp[modal.HEADED][1] += torso_yaw
+    imp[modal.REACHED] += reach_rad
+    imp[modal.ELBOWED] += elbow_rad
     sr = g['surety_fn'](g, dt * ev)
     bw = libm.sq(max(0.0, 1.0 - libm.quart(sr / BRACE_SURETY)))
     sw = 1.0 - bw
@@ -171,7 +173,7 @@ def control(g, dt):
     ask['com_acc'] = barrier.barred(ask['com_acc'], s['com'], s['vcom'], float(g['fr'][modal.OMEGA]), held, rest, g['ringed'],
                                     g['hull'])
     barrier.ahead(g['ringed'], g['ringed_ahead'])
-    ask['posture'][g['head_idx']] -= gauge
+    ask['posture'][g['head_idx']] += head_yaw
     ask['posture'], g['schema'] = g['shielded'](g, observer.cleared(g, s), s, ask, float(y_in[edge.LINK][0]))
     ask['mu'] = g['_mu']
     ask['hold'] = hold

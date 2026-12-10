@@ -46,6 +46,18 @@ def answered(ask):
         return {'laid': None}
     to, face = laid.get('stage', ask['to']), laid.get('face', ask['face'])
     cost = route.costs(ask['things'], ask['floor'], ask['seen'], ask['slot'], face)
+    if to is not None and ask['kind'] in ('dock', 'plan'):
+        cells = np.isinf(cost)
+        from machine.eyes import grids
+        s_ij, g_ij = route._cell(*ask['at']), route._cell(*to)
+        if (all(0 <= c[0] < cells.shape[0] and 0 <= c[1] < cells.shape[1] for c in (s_ij, g_ij))
+                and not grids.astar(cost, s_ij if not cells[s_ij] else grids.nearest_free(cells, s_ij),
+                                    g_ij if not cells[g_ij] else grids.nearest_free(cells, g_ij))):
+            squeezed = route.squeezed_costs(ask['things'], ask['floor'], ask['seen'], ask['slot'], face)
+            s_cells = np.isinf(squeezed)
+            if grids.astar(squeezed, s_ij if not s_cells[s_ij] else grids.nearest_free(s_cells, s_ij),
+                           g_ij if not s_cells[g_ij] else grids.nearest_free(s_cells, g_ij)):
+                cost = squeezed
     if ask['kind'] == 'watch' and not route.barred(np.isinf(cost), ask['way']):
         return {}
     if ask['kind'] == 'dock' and laid.get('d_stage') is not None:

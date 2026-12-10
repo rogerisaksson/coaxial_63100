@@ -12,13 +12,10 @@
     gaze.fix(g, point, way, lead)    # held on a world point wherever the robot stands; walking `way`, led by its ground
     gaze.rest(g)                     # let go: the robot's eyes at rest, held there
 
-Each eye turns across (version, left +), down past rest (`DOWN_DEG` +) and in vergence (converging +) on
-its gimbal (`gimbal`): stereo rectifies by the robot's calibrated turns (`sight.Eyes.stereo`, `squint`).
-Gaze moves in saccades - a minimum-jerk quintic over `MAIN` or `RATE` - then holds world fixations via
-120 Hz VOR while vergence lags by `TAU`. Looks fire only when `settled`. Standing idle, the robot
-explores unseen `SECTORS` and glimpses by information rate (`_next`) until `rest` (`_arrived`); walking
-free, it anchors `HELD` looks ahead (`_anchored`); on a way, it scans waypoints (`scan`) then holds its
-target (`fix`) and lead ground (`_ahead`) before `rest`.
+Each eye turns across (left +), down past `DOWN_DEG` (+) and in vergence (+) on its gimbal (`gimbal`).
+Gaze moves in minimum-jerk saccades (`MAIN`, `RATE`) and holds fixations while vergence lags by `TAU`.
+Idle, the robot explores `SECTORS` and glimpses (`_next`); walking, it anchors floor looks (`_anchored`)
+or alternates errand target fixation (`fix`) with curve lead and passing obstacles (`_cruise_glance`).
 """
 import math
 
@@ -30,25 +27,18 @@ from machine.eyes.gimbal import DOWN_DEG, EYES, turned
 from machine.eyes.stereo import BASELINE_M, H, W, _np
 from machine.eyes.voxels import FAR_M, NEAR_M
 
-#: The robot's eyes' reach, rad: across either way, and down past their rest from up - a person's eyes'; its
-#: vergence's, from parallel to NEAR_M's (`voxels.NEAR_M`, 0.7 m: what it matches no nearer, 9.8 deg).
+#: Eye gimbal reach across, pitch window and vergence ceiling at `NEAR_M`, rad.
 YAW, PITCH, VERGE = math.radians(50.0), (math.radians(-25.0), math.radians(35.0)), 2.0 * libm.arctan(BASELINE_M / 2.0 / 0.7)
-#: A servo's pace, rad/s: an ordinary one's, 60 deg in 0.1 s.
+#: Gimbal servo slew rate (rad/s), main-sequence saccade timing `(s, s/deg)`, vergence lag (s) and rest pose.
 RATE = math.radians(60.0) / 0.1
-#: A saccade's time: the main sequence's, s and s a degree (a person's); the robot's vergence's lag, s.
-MAIN, TAU = (0.025, 0.0022), 0.13
-#: The robot's gaze at rest, rad.
-REST = (0.0, 0.0, 0.0)
-#: Walking floor-anchor gimbal reach clamp, near-range clearance pad (m), yaw re-anchor share, and quintic peak/mean ratio.
+MAIN, TAU, REST = (0.025, 0.0022), 0.13, (0.0, 0.0, 0.0)
+#: Walking floor-anchor reach clamp, near pad (m), yaw re-anchor share and quintic peak/mean velocity ratio.
 ANCHOR_REACH_SHARE, ANCHOR_NEAR_PAD_M, ANCHOR_YAW_SHARE, MIN_JERK_PEAK_X = 0.95, 0.35, 0.9, 1.875
-#: Looks a place of a way the robot scans is held for: what it shows the robot's own by then, its registry's
-#: HIT a look to its TAKEN.
+#: Errand walk gaze distances: terminal dock lock, passing-obstacle glance window and travel horizon, m.
+_FINAL_FIX_M, _PASS_GLANCE_M, _PASS_ASIDE_M, _HORIZON_M, _HORIZON_DROP_M = 1.35, 1.8, 1.1, 2.0, 0.25
+#: Looks held per scanned waypoint, half field-of-view angles (rad) and unseen exploration bearings (`SECTORS`).
 HELD = math.ceil(registry.TAKEN / registry.HIT)
-#: The robot's view's half across and half up, rad (`stereo.W`, `stereo.H`, `epipolar.F`).
 HALF = (libm.arctan(W / 2.0 / F), libm.arctan(H / 2.0 / F))
-#: What the robot explores: the world round it in bearings a view's half apart, two rows - at rest and a
-#: view's half down past it -, each a look's fixation FAR_M off (`voxels.FAR_M`, its map's reach) till a look
-#: has shown it.
 SECTORS = tuple((math.tau * k / math.ceil(math.tau / HALF[0]), row) for row in (0.0, HALF[1])
                 for k in range(math.ceil(math.tau / HALF[0])))
 
@@ -142,8 +132,7 @@ def _laid(g):
 
 
 def _glimpses(g):
-    """[(slot, centre)] the robot's registry's live slots not yet its own (`registry.TAKEN`): its things at
-    any salience (`g['vision'].boxes`) but its things' (`g['things']`); none without its vision."""
+    """[(slot, centre)] live registry slots not yet confirmed in `g['things']`; empty without vision."""
     if g.get('vision') is None:
         return []
     taken = {t[4] for t in g.get('things') or () if len(t) > 4}
@@ -271,14 +260,10 @@ def saccade(a):
 
 
 def moved(g):
-    """The robot's gaze now (across, down, vergence) rad: a saccade asked (`jump`) launched toward what it
-    looks at from where its eyes stand and flown its quintic; else its fixation held on it, its servos' RATE
-    the time since at most; its vergence lagged TAU toward its depth either way; `on` while its eyes stand on
-    it, no saccade in flight."""
+    """Return current gaze `(across, down, vergence)` rad: launch or step minimum-jerk saccades (`jump`),
+    slew held fixations at `RATE` with `TAU` vergence lag, and mark `on` when settled."""
     st = _laid(g)
     _arrived(g, st)
-    # what the robot explores told its bearings once a pass, its reach of it and its aim at it both theirs: 23
-    # us each
     point, head = (None if st['explore'] is None else st['explore']['point']), _head(g)
     told = (point, None if point is None else _bearings(head, point))
     if st['explore'] is not None and not _reached(head, point, told[1]):
@@ -309,11 +294,47 @@ def settled(g):
     return bool((g.get('_gaze') or {}).get('on', False))
 
 
+def _cruise_glance(g, st):
+    """Mid-route spatial glance `(x, y, z)` for an active walking errand: nearest unglanced passing obstacle
+    ahead, else travel horizon when far from `fix`; `None` within `_FINAL_FIX_M` so terminal approach locks on `fix`."""
+    er = g.get('_errand')
+    if er is None or er.get('phase') != 'walk' or st['fix'] is None:
+        return _ahead(g, st) if st['way'] is not None else None
+    head = _head(g)
+    hx, hy, hz = float(head['pos'][0]), float(head['pos'][1]), float(head['pos'][2])
+    fx, _fy, fz = st['fix']
+    if math.hypot(fx - hx, fz - hz) <= _FINAL_FIX_M:
+        return None
+    if st['way'] is not None:
+        lead_pt = _ahead(g, st)
+        if lead_pt is not None:
+            return lead_pt
+    hd = _heading(head)
+    sh, ch = libm.sin(hd), libm.cos(hd)
+    glanced = er.setdefault('_glanced', set())
+    best, best_d = None, _PASS_GLANCE_M
+    for k, t in enumerate(g.get('things') or ()):
+        if len(t) < 3 or len(t[1]) < 3:
+            continue
+        slot = int(t[4]) if len(t) > 4 else k
+        if slot == er.get('slot') or slot in glanced:
+            continue
+        dx, dz = float(t[1][0]) - hx, float(t[1][2]) - hz
+        along_d, aside_d = dx * sh + dz * ch, abs(dx * ch - dz * sh)
+        if NEAR_M <= along_d < best_d and aside_d <= _PASS_ASIDE_M:
+            pt = (float(t[1][0]), float(t[1][1]) + float(t[2][1]), float(t[1][2]))
+            if _reached(head, pt):
+                best, best_d = (slot, pt), along_d
+    if best is not None:
+        glanced.add(best[0])
+        return best[1]
+    hor = (hx + _HORIZON_M * sh, hy - _HORIZON_DROP_M, hz + _HORIZON_M * ch)
+    return hor if (_reached(head, hor) and not _shows(head, toward(head, st['fix']), hor)) else None
+
+
 def asked(g, gz):
-    """A look taken at gaze `gz` (the robot's eyes settled: `settled`): a way's place counts HELD looks; led
-    by a way, its ground's and its dock's in turn; walking, its anchor held or moved on; exploring,
-    what the look showed seen (`_told_of`), what it explores counted its looks and, done, the next asked
-    (`_next`) - none left, it holds still."""
+    """A look taken at gaze `gz` (`settled`): advance waypoint scans, alternate errand target fixation with
+    way-lead or mid-cruise spatial glances, refresh free-walk floor anchors, or step unseen sector exploration."""
     st = _laid(g)
     if st['points']:
         st['held'] += 1
@@ -322,11 +343,11 @@ def asked(g, gz):
             st['after'] = 0 if not st['points'] else None
     elif st['after'] is not None:
         st['after'] += 1
-    elif st['way'] is not None:
+    elif st['way'] is not None or (st['fix'] is not None and (g.get('_errand') or {}).get('phase') == 'walk'):
         st['held'] += 1
         if st['held'] >= HELD:
             was, st['held'] = st['ground'], 0
-            st['ground'] = None if was is not None else _ahead(g, st)
+            st['ground'] = None if was is not None else _cruise_glance(g, st)
             st['jump'] = was is not None or st['ground'] is not None
     elif st['walking']:
         # the robot's anchor held while a look at it shows the ground it walks onto, else a saccade on to it:
@@ -367,9 +388,7 @@ def scanned(g):
 
 
 def fix(g, point, way=None, lead=0.0):
-    """The robot's gaze held on world `point` (x, y, z) wherever it stands (`moved`), its exploring over;
-    walking its `way` ((n, 4+) rows x, z, its length walked to each and its pace there: its planner's curve),
-    led by it: HELD looks at a time on `point`, then on its way's ground `lead` s on (`_ahead`)."""
+    """Hold gaze on world `point` (x, y, z) and alternate `HELD` looks along `way` `lead` s ahead (`_ahead`)."""
     np = _np()
     _over(g, points=[], fix=tuple(map(float, point)), lead=float(lead),
           way=None if way is None or len(way) < 2 else np.array(np.asarray(way, float)[:, :4]))

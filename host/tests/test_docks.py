@@ -246,13 +246,111 @@ def test_organic_shortcut_and_fluid_docking(report, _c=None):
                 1.4 * route.CONE, 1.0, se2.WALK_SPEED, 1.4 * route.CONE, aim_m=2.0, pyaw=py0)
     report.check('setting off within the open departure cone walks and turns simultaneously instead of spinning still',
                  len(dep_tw) == 1 and dep_tw[0][0] == se2.WALK_SPEED and dep_tw[0][2] > 0.0, dep_tw)
+    physics.ROOM, physics.SIGHT = 0.0, 0.0
+
+
+def test_clothoid_slicing_cascade_and_gaze_choreography(report, _c=None):
+    """G2 clothoid corners start and end at zero curvature and drive signed feedforward in `steer`, chest-high
+    narrow gaps open via `squeezed_costs` while hip-high gaps stay barred, `wayfinder.poised` leads head ahead
+    of torso with signed shoulder slicing and doorway forearm lift, `errand._placed` lands on centered capture
+    point, and `gaze._cruise_glance` alternates passing obstacles before locking onto `fix`."""
+    import math
+    import numpy as np
+    from machine.eyes import gaze, grids
+    from machine.law import latent, modal, poise, se2
+    from machine.process import worker
+    from machine.senses import edge
+    from machine.way import dock, errand, planner, route, steer, wayfinder
+    from machine.world import physics
+    physics.ROOM, physics.SIGHT = 0.0, 0.0
+    pts, ks = route._clothoid((0.0, 0.0), (0.0, 1.0), (1.0, 0.0), 1.0)
+    ds = [math.dist(a, b) for a, b in zip(pts, pts[1:])]
+    max_dk = max(abs(b - a) / max(d, 1e-9) for a, b, d in zip(ks, ks[1:], ds))
+    s = worker.session()
+    g = s['g']
+    for _ in range(40):
+        worker.stepped(s)
+    py0 = float(edge.yaw(g['sense']))
+    g['heading'], g['st'][latent.NOW][latent.GAIN] = py0, 1.0
+    g['_steer_spin'], g['_steer_arc'], g['asked'] = False, True, None
+    ff_tw = []
+    steer.steer(g, s['gym'], lambda _g, _gym, cmd: ff_tw.append(cmd['twist']),
+                0.0, 1.0, se2.WALK_SPEED, 0.0, aim_m=1.0, pyaw=py0, bend=0.4)
+    g['asked'] = None
+    steer.steer(g, s['gym'], lambda _g, _gym, cmd: ff_tw.append(cmd['twist']),
+                0.0, -1.0, se2.WALK_SPEED, 0.0, aim_m=1.0, pyaw=py0, bend=-0.4)
+    report.check('G2 clothoid starts and ends at zero curvature within DKAPPA and drives signed steer feedforward',
+                 ks[0] == 0.0 and ks[-1] == 0.0 and max(ks) > 0.9 and max_dk <= route.DKAPPA + 0.08
+                 and len(ff_tw) == 2 and ff_tw[0][2] > 0.2 and ff_tw[1][2] < -0.2,
+                 (ks[0], ks[-1], round(max_dk, 3), ff_tw))
+    ident = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
+    hx, gap_w = 0.04, 0.76
+    off = hx + 0.5 * gap_w
+    walls = [('wall', (-off - hx - 2.0, 1.0, 0.0), (2.0, 1.0, 0.20), ident, 3, 1.0, 0.0),
+             ('wall', (off + hx + 2.0, 1.0, 0.0), (2.0, 1.0, 0.20), ident, 4, 1.0, 0.0)]
+    high_gap = [('panel', (-off, 1.35, 0.0), (hx, 0.30, 0.20), ident, 1, 1.0, 0.0),
+                ('panel', (off, 1.35, 0.0), (hx, 0.30, 0.20), ident, 2, 1.0, 0.0)] + walls
+    low_gap = [('panel', (-off, 0.65, 0.0), (hx, 0.30, 0.20), ident, 1, 1.0, 0.0),
+               ('panel', (off, 0.65, 0.0), (hx, 0.30, 0.20), ident, 2, 1.0, 0.0)] + walls
+    s_ij, g_ij = route._cell(0.0, -1.5), route._cell(0.0, 1.5)
+    p_plain = grids.astar(route.costs(high_gap, 0.0), s_ij, g_ij)
+    p_high = grids.astar(route.squeezed_costs(high_gap, 0.0), s_ij, g_ij)
+    p_low = grids.astar(route.squeezed_costs(low_gap, 0.0), s_ij, g_ij)
+    from typing import Any
+    ans_high: dict[str, Any] = planner.answered({
+        'kind': 'plan', 'at': (0.0, -1.5), 'yaw': 0.0, 'still': True,
+        'things': high_gap, 'floor': 0.0, 'seen': None, 'slot': -1, 'face': None,
+        'to': (0.0, 1.5), 'dock': None, 'warm': (), 'passed': 0.0, 'way': ()})
+    report.check('squeezed_costs opens chest-high narrow apertures for planner fallback while keeping hip-high gaps barred',
+                 not p_plain and len(p_high) > 10 and not p_low and len(ans_high['stops']) >= 1,
+                 (len(p_plain), len(p_high), len(p_low), ans_high['stops']))
+    g.pop('_way_poise', None)
+    g['_errand'] = {'phase': 'turn', 'hdd': py0 + 1.0}
+    g['twist'], g['st'][latent.NOW][latent.GAIN] = (0.0, 0.0, se2.YAW_RATE), 0.0
+    ty, hy, _, _ = wayfinder.poised(g, g['s'], 0.04)
+    p_pos = g['est']['pos']
+    g.pop('_way_poise', None)
+    g['_errand'] = {'phase': 'door', 'way': [], 'x_dock': float(p_pos[0]), 'z_dock': float(p_pos[2]) - 0.5,
+                    'nx': 0.0, 'nz': 1.0}
+    g['twist'] = (0.5, 0.0, 0.0)
+    _, _, rr, er_ = wayfinder.poised(g, g['s'], 0.22)
+    sgn_l = wayfinder._side_sign({'centre': np.array([[0.22, 1.1, 0.0]]), 'half': np.array([[0.05, 0.2, 0.4]]),
+                                  'R': np.eye(3)[None]}, (0.0, 0.0), (0.0, 1.0), 0.0)
+    sgn_r = wayfinder._side_sign({'centre': np.array([[-0.22, 1.1, 0.0]]), 'half': np.array([[0.05, 0.2, 0.4]]),
+                                  'R': np.eye(3)[None]}, (0.0, 0.0), (0.0, 1.0), 0.0)
+    report.check('poised cascades head ahead of torso, slices nearer shoulder backward, and raises forearms at a door',
+                 hy > ty > 0.0 and sgn_l == 1.0 and sgn_r == -1.0 and rr > 0.15 and er_ > 0.20,
+                 (round(ty, 4), round(hy, 4), sgn_l, sgn_r, round(rr, 4), round(er_, 4)))
+    gx, gz = float(p_pos[0]), float(p_pos[2])
+    mid = errand._soles_mid(g, gx, gz)
+    om, v_lat = float(g['fr'][modal.OMEGA]), 1.2 * se2.HALT_M_S
+    g['a'][modal.STANCE][:] = 1.0
+    g['loads'] = [dock._leap().TOUCH_N + 20.0, dock._leap().TOUCH_N + 20.0]
+    er_p = {'rest': (mid[0] + v_lat / om, mid[1]), 'lat_tol': 0.14, 'nx': 0.0, 'nz': 1.0, 'tx': 1.0, 'tz': 0.0}
+    v_save = g['y'][modal.VCOM].copy()
+    g['y'][modal.VCOM][:] = (v_lat, 0.0, 0.0)
+    ok_tau = errand._placed(g, er_p, gx, gz, modal, poise, se2, dock)
+    g['y'][modal.VCOM][:] = (-v_lat, 0.0, 0.0)
+    no_tau = errand._placed(g, er_p, gx, gz, modal, poise, se2, dock)
+    g['y'][modal.VCOM][:] = v_save
+    g['_errand'] = {'phase': 'walk', 'slot': 99}
+    g['things'] = [('table', (0.45, 0.55, 1.1), (0.3, 0.35, 0.3), ident, 7, 1.0, 0.0)]
+    gaze.fix(g, (0.0, 0.5, 3.0))
+    gl_mid = gaze._cruise_glance(g, gaze._laid(g))
+    gaze.fix(g, (0.0, 0.5, 1.0))
+    gl_near = gaze._cruise_glance(g, gaze._laid(g))
+    g['_errand'] = None
+    report.check('capture-point tau landing settles centered stride early and errand walk gaze glances then locks on dock',
+                 ok_tau and not no_tau and gl_mid == (0.45, 0.9, 1.1) and gl_near is None,
+                 (ok_tau, no_tau, gl_mid, gl_near))
 
 
 ROSTER = (test_the_bed_offers_its_long_side_and_its_foot_on_the_worlds_boxes,
           test_the_bed_offers_its_long_side_and_its_foot_on_the_robots_eyes,
           test_the_robots_floor_mosaic_holds_gain_and_descent,
           test_peek_slot_migration_and_steer_spin_hysteresis,
-          test_organic_shortcut_and_fluid_docking)
+          test_organic_shortcut_and_fluid_docking,
+          test_clothoid_slicing_cascade_and_gaze_choreography)
 
 
 def main(argv=None):

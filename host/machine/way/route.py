@@ -17,28 +17,20 @@ from machine import libm
 from machine.way import obstacles
 from machine.law import rhythm, se2, stride
 from machine.eyes import grids, sight, voxels
-#: Setting off the robot walks while its heading is CONE off its leg at most, its
-#: walk's arc (WALK_SPEED / YAW_RATE round) a cell off it at most.
+#: Departure cone, walk arc radius, pure-pursuit aim lead and stage distance, rad and m.
 CONE = libm.arccos(1.0 - voxels.CELL_M * se2.YAW_RATE / se2.WALK_SPEED)
-
-#: The robot's walk's arc told, ARC_M round; its aim AIM_M on along its way, where pure
-#: pursuit on that arc runs a cell inside it (ARC_M - sqrt(ARC_M^2 - AIM_M^2) = CELL_M); a stage STRAIGHT_M
-#: out: the robot's aim, its run-out STOP_M and a cell - told to stand mid-turn on (0.42, 0.03) the
-#: robot went on 0.5 rad off its heading, 0.82 m into the chair's margin.
 ARC_M = se2.WALK_SPEED / se2.YAW_RATE
 AIM_M = ARC_M * libm.sin(CONE)
 STRAIGHT_M = AIM_M + se2.STOP_M + voxels.CELL_M
-#: The robot's walking turn as it makes it, rad/s: told YAW_RATE, the robot's heading turns its
-#: stance's share of it (`[gait.steer]` stance_turn) - told 0.7 rad/s the robot turned 0.46-0.50 at 0.25-0.68
-#: m/s, its stride its speed told (`rhythm.modulated`), so its arc is its
-#: speed over TURN: its walk's 1.41 m round, wider than the lodge's ways - a B-spline at it fitted
-#: none of 56 plans and the robot stood at each corner.
+#: Realized walking yaw rate (`stance_turn` share of `YAW_RATE`, rad/s), braking deceleration (m/s^2), run-out (s) and corner speeds (m/s).
 TURN = se2.YAW_RATE * se2.STEER['stance_turn']
-#: The robot's braking, m/s^2 - its walk's speed run out over STOP_M - and its run-out's time, s; its slowest
-#: walk, m/s: told slower it turns on the spot (`[gait.rhythm]` spin_still_m_s).
 BRAKE, RUN_OUT_S = (se2.WALK_SPEED * se2.WALK_SPEED) / (2.0 * se2.STOP_M), se2.STOP_M / se2.WALK_SPEED
 SLOWEST = rhythm.R['spin_still_m_s']
 CORNER_SPEED = SLOWEST + rhythm.R['edge_m_s']
+#: Maximum curvature rate along a walk's G2 clothoid spiral transition, 1/m^2 (`obstacles.laws()['clothoid']`).
+DKAPPA = float(obstacles.laws()['clothoid']['dkappa-max'])
+#: Per-metre metabolic cost added inside chest-sliced contortion cells (`squeezed_costs`).
+_SQUEEZE_COST = 3.0
 
 
 def _cell(x, z):
@@ -84,17 +76,34 @@ def _grid():
 
 
 def costs(things, floor, seen=None, slot=-1, face=None):
-    """(nx, nz) a metre's cost walked through each of the robot's map's cells among `things` (the robot's
-    registry's boxes) over its soles' `floor` (`obstacles.costed`): inf where it may not stand,
-    `seen` (nx, nz) 1 where its eyes have seen - the whole room without -, `slot` the thing the robot
-    goes to, opened before the `face` it docks at, its outward normal (x, z), None where the robot
-    docks at none. The door among them at its live pose: closed, no way out exists and `way`'s fallback
-    straight line is the push; ajar, the look along the robot's way rounds its panel - held out of the robot's
-    map it ground it onto its 1.92 rad stop and its spring flung the robot at 1.66 m/s."""
+    """`(nx, nz)` per-metre traversal cost across map cells among `things` over `floor` (`obstacles.costed`):
+    `inf` where blocked, `seen` `(nx, nz)` 1 where observed, and `slot` opened before docking normal `face`."""
     np = sight._np()
     _key, at, shape, ones = _grid_full()
     known = ones if seen is None else np.asarray(seen, float).reshape(-1)
     return obstacles.costed(at, things, floor, known, slot, face).reshape(shape)
+
+
+def squeezed_costs(things, floor, seen=None, slot=-1, face=None):
+    """Fallback `(nx, nz)` costmap allowing high-band obstacles (`bottom >= floor + BAND[0]`) to be passed
+    by axial trunk slicing (`wayfinder.sliced`) at `+_SQUEEZE_COST` per metre when untwisted reach is barred."""
+    from machine.way import affordance, wayfinder
+    np = sight._np()
+    base = costs(things, floor, seen, slot, face)
+    relief = 0.5 * max(0.0, wayfinder.NOMINAL - wayfinder.DEPTH)
+    if relief <= 0.0:
+        return base
+    trimmed = []
+    for t in things:
+        if len(t) >= 4 and len(t[1]) >= 3 and np.size(t[2]) >= 3 and affordance.bottom(t) >= floor + wayfinder.BAND[0]:
+            slot_t = t[4] if len(t) > 4 else -1
+            clear_t = t[5] if len(t) > 5 else 1.0
+            sw = (float(t[6]) if len(t) > 6 else 0.0) - relief
+            trimmed.append((t[0], t[1], t[2], t[3], slot_t, clear_t, sw) + tuple(t[7:]))
+        else:
+            trimmed.append(t)
+    sliced = costs(trimmed, floor, seen, slot, face)
+    return np.where(np.isinf(base) & ~np.isinf(sliced), sliced + _SQUEEZE_COST, base)
 
 
 def blocked(things, floor, slot=-1, face=None):
@@ -196,11 +205,7 @@ def way(at, to, cost):
 
 
 def barred(cells, pts):
-    """Whether the robot's way through `pts` [(x, z)], its place first, is blocked in `cells`: a
-    blocked cell past a free one along its legs, a cell a sample. The way's leading blocked run (the robot's own
-    cell inside a thing's grown disc as it docks) and its last point (a stage laid inside one,
-    `staged`'s) are the robot's own to stand in: checked every look they replanned its mid-stride at
-    the chair and it perched unsure, and felled it at the door."""
+    """Whether `pts` `[(x, z)]` hits a blocked cell in `cells` past a free one before the final stage point."""
     samples = [(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n)
                for a, b in zip(pts, pts[1:])
                for n in (max(1, int(math.ceil(math.dist(a, b) / voxels.CELL_M))),)
@@ -210,11 +215,7 @@ def barred(cells, pts):
 
 
 def staged(dock, out, most, cells):
-    """m along `out` (a dock's normal, unit (x, z)) from `dock` the robot stands free at: the point of the
-    first run of free cells along it nearest `most` - in the open `most` itself; `most` the robot's walk's
-    stopping distance and the stride a turn in place drifts it. The run's middle staged the chair
-    before the table 0.45 m out and the click's errand perched the robot on its corner (pelvis 0.742, sure
-    0.48); at 0.70 the robot sits (0.586, 0.95), the lodge's start sitting either way (16.6, 17.6 s)."""
+    """Distance (m) along outward normal `out` from `dock` in the first free run of `cells` nearest `most`."""
     steps = [k * sight.CELL_M for k in range(int(round(2.0 * most / sight.CELL_M)) + 1)]
     free = [_free(cells, _cell(dock[0] + s * out[0], dock[1] + s * out[1])) for s in steps]
     k0 = next((k for k, f in enumerate(free) if f), None)
@@ -230,17 +231,52 @@ def _aim(v):
     return math.sqrt(max(2.0 * voxels.CELL_M * v / se2.YAW_RATE - voxels.CELL_M * voxels.CELL_M, voxels.CELL_M * voxels.CELL_M))
 
 
+def _clothoid(p, a, b, r):
+    """(`[(x, z)]`, `[signed_kappa]`): symmetric G2 Euler-spiral--circle--Euler-spiral transition of peak
+    radius `r` around corner `p` from incoming unit `a` to outgoing unit `b`, zero curvature at both tangents."""
+    dh = libm.arctan2(b[0] * a[1] - b[1] * a[0], a[0] * b[0] + a[1] * b[1])
+    alpha = 0.5 * abs(dh)
+    if alpha < 1e-6:
+        return [(float(p[0]), float(p[1]))], [0.0]
+    k0 = 1.0 / r
+    lc = min(k0 / max(DKAPPA, 1e-6), r * alpha)
+    th_c = 0.5 * k0 * lc
+    lm = max(0.0, r * (alpha - th_c))
+    total = 2.0 * (lc + lm)
+    n = max(2, int(math.ceil(2.0 * total / voxels.CELL_M))) + 1
+    ds = total / (n - 1)
+    sgn_turn = math.copysign(1.0, dh)
+    cross = a[0] * b[1] - a[1] * b[0]
+    side = math.copysign(1.0, cross) if abs(cross) > 1e-12 else 1.0
+    nx, nz = -side * a[1], side * a[0]
+
+    def theta_at(s):
+        if s <= lc:
+            return 0.5 * k0 * s * s / max(lc, 1e-9)
+        if s <= total - lc:
+            return th_c + k0 * (s - lc)
+        rem = max(0.0, total - s)
+        return 2.0 * alpha - 0.5 * k0 * rem * rem / max(lc, 1e-9)
+
+    us, vs, ks = [0.0], [0.0], []
+    for i in range(n):
+        si = ds * i
+        edge_s = min(si, total - si)
+        ks.append(sgn_turn * (k0 if lc <= 1e-9 or edge_s >= lc else k0 * edge_s / lc))
+        if i + 1 < n:
+            th_m = theta_at(si + 0.5 * ds)
+            us.append(us[-1] + ds * libm.cos(th_m))
+            vs.append(vs[-1] + ds * libm.sin(th_m))
+    sin_2a = libm.sin(2.0 * alpha)
+    tau = vs[-1] / sin_2a if sin_2a > 1e-6 else 0.5 * us[-1]
+    t0x, t0z = float(p[0]) - tau * a[0], float(p[1]) - tau * a[1]
+    pts = [(t0x + u * a[0] + v * nx, t0z + u * a[1] + v * nz) for u, v in zip(us, vs)]
+    return pts, ks
+
+
 def _arc(p, a, b, r):
-    """[(x, z)] the robot's arc of radius `r` round the corner `p` from its leg in along `a` to its leg out
-    along `b` (units), a half cell apart, from its tangent on the one to its tangent on the other."""
-    turn = libm.arctan2(a[0] * b[1] - a[1] * b[0], a[0] * b[0] + a[1] * b[1])
-    tau, side = r * libm.tan(0.5 * abs(turn)), math.copysign(1.0, turn)
-    t0 = (p[0] - tau * a[0], p[1] - tau * a[1])
-    c = (t0[0] - side * r * a[1], t0[1] + side * r * a[0])
-    ox, oz = t0[0] - c[0], t0[1] - c[1]
-    n = int(math.ceil(2.0 * r * abs(turn) / voxels.CELL_M)) + 1
-    phis = [turn * k / max(n - 1, 1) for k in range(n)]
-    return [(c[0] + ox * libm.cos(f) - oz * libm.sin(f), c[1] + ox * libm.sin(f) + oz * libm.cos(f)) for f in phis]
+    """[(x, z)] G2 clothoid-blended corner curve of peak radius `r` around `p` from `a` to `b`."""
+    return _clothoid(p, a, b, r)[0]
 
 
 def _line(a, b):
@@ -249,13 +285,30 @@ def _line(a, b):
     return [(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n) for k in range(n + 1)]
 
 
-def _widest(cells, p, a, b, lo, hi):
-    """The widest radius from `lo` to `hi` whose arc round `p` (`_arc`) lies in free `cells`, preferring a
-    one-cell clearance buffer where `lo` fits one so minor blindspot swell does not bar the way; 0 where none does."""
+def _setback(p, a, b, r):
+    """Tangent setback distance `tau` along `a` and `b` required by `_clothoid(p, a, b, r)`."""
+    pts = _arc(p, a, b, r)
+    return math.hypot(pts[0][0] - float(p[0]), pts[0][1] - float(p[1]))
+
+
+def _widest(cells, p, a, b, lo, hi, cap_in=math.inf, cap_out=math.inf, stop=False):
+    """The widest peak radius from `lo` to `hi` whose G2 clothoid curve round `p` lies in free `cells` and fits
+    within incoming leg `cap_in` and outgoing leg `cap_out` (keeping braking distance before a `stop`), preferring
+    a one-cell clearance buffer where `lo` fits one; 0 where none does."""
+    def fits(r):
+        if r <= 0.0:
+            return False
+        tau = _setback(p, a, b, r)
+        v_arc = min(se2.WALK_SPEED, TURN * r)
+        need_out = tau + (0.5 * (v_arc * v_arc - CORNER_SPEED * CORNER_SPEED) / BRAKE if stop and v_arc > CORNER_SPEED else 0.0)
+        return tau <= cap_in + 1e-6 and need_out <= cap_out + 1e-6
+
     def free(r):
-        return all(_free(cells, _cell(x, z)) for x, z in _arc(p, a, b, r))
+        return fits(r) and all(_free(cells, _cell(x, z)) for x, z in _arc(p, a, b, r))
 
     def padded(r):
+        if not fits(r):
+            return False
         for x, z in _arc(p, a, b, r):
             ci, cj = _cell(x, z)
             if not all(_free(cells, (ci + di, cj + dj)) for di, dj in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1))):
@@ -263,7 +316,7 @@ def _widest(cells, p, a, b, lo, hi):
         return True
 
     if hi < lo:
-        return hi
+        return hi if fits(hi) else 0.0
     check = padded if padded(lo) else free
     if check(hi):
         return hi
@@ -308,31 +361,37 @@ def rounded(cells, pts):
     in_sh = [1.0 if i == 1 else tans[i - 1] / (tans[i - 2] + tans[i - 1]) for i in range(1, n)]
     out_sh = [1.0 if i == n - 1 else tans[i - 1] / (tans[i - 1] + tans[i]) for i in range(1, n)]
     for i in range(1, n):
-        r = _room(ell[i - 1] * in_sh[i - 1], tans[i - 1], ell[i] * out_sh[i - 1], i == n - 1)
-        r = _widest(cells, p[i], u[i - 1], u[i], tight, r)
+        lin, lout, is_stop = ell[i - 1] * in_sh[i - 1], ell[i] * out_sh[i - 1], i == n - 1
+        r = _room(lin, tans[i - 1], lout, is_stop)
+        r = _widest(cells, p[i], u[i - 1], u[i], tight, r, lin, lout, is_stop)
         if r < tight:
             break
         radii.append(r)
     last = len(radii) + 1
     while radii and last < n:
         i = len(radii)
-        r = _room(ell[i - 1] * in_sh[i - 1], tans[i - 1], ell[i], True)
-        radii[-1] = _widest(cells, p[i], u[i - 1], u[i], tight, min(r, radii[-1]))
+        lin, lout = ell[i - 1] * in_sh[i - 1], ell[i]
+        r = _room(lin, tans[i - 1], lout, True)
+        radii[-1] = _widest(cells, p[i], u[i - 1], u[i], tight, min(r, radii[-1]), lin, lout, True)
         if radii[-1] >= tight:
             break
         radii.pop()
         last -= 1
     pieces, at = [], tuple(p[0])
     for i, r in enumerate(radii, start=1):
-        arc = _arc(p[i], u[i - 1], u[i], r)
-        pieces += [(_line(at, arc[0]), se2.WALK_SPEED, 0.0), (arc, min(se2.WALK_SPEED, TURN * r), 1.0 / r)]
+        arc, ks = _clothoid(p[i], u[i - 1], u[i], r)
+        line_pts = _line(at, arc[0])
+        pieces += [(line_pts, se2.WALK_SPEED, [0.0] * len(line_pts)), (arc, min(se2.WALK_SPEED, TURN * r), ks)]
         at = arc[-1]
-    pieces.append((_line(at, tuple(p[last])), se2.WALK_SPEED, 0.0))
+    tail_pts = _line(at, tuple(p[last]))
+    pieces.append((tail_pts, se2.WALK_SPEED, [0.0] * len(tail_pts)))
     rows = []
-    for samples, cap, bend in pieces:
-        for x, z in samples:
+    for samples, cap, bends in pieces:
+        for (x, z), bend in zip(samples, bends):
             if rows and math.hypot(x - rows[-1][0], z - rows[-1][1]) < 1e-9:
-                rows[-1][2], rows[-1][3] = min(rows[-1][2], cap), max(rows[-1][3], bend)
+                rows[-1][2] = min(rows[-1][2], cap)
+                if abs(bend) > abs(rows[-1][3]):
+                    rows[-1][3] = bend
             else:
                 rows.append([x, z, cap, bend])
     q = np.asarray(rows, float)
@@ -350,13 +409,8 @@ def rounded(cells, pts):
 
 
 def planned(at, yaw, still, to, cost, warm=(), passed=0.0):
-    """(stops, curve, held): where the robot stands still on its way from `at` (x, z) to `to` through
-    `cost` (`costs`) - `way`'s corners from the first no arc rounds (`rounded`), `to` last, its leading
-    corners within `passed` of the robot dropped -, the curve it walks to the first ((0, 5) where the
-    robot walks straight at it: one leg, no corner rounded, or a blocked sample past a free one, `barred`'s -
-    the robot's own run inside a grown thing's its own, as it rises off a chair it stood
-    a corner at a time); none held. `yaw`, `still` and `warm` the robot's planner's ask's: it turns standing
-    where it is off its way, as at a stop (`steer`)."""
+    """Return `(stops, curve, held)` from `at` to `to` across `cost`, rounding corners into `(N, 5)` `curve`
+    up to the first unrounded stop and dropping leading corners within `passed`."""
     np = sight._np()
     here = tuple(at)
     if passed > 0.0 and math.dist(here, to) <= passed:
@@ -393,7 +447,9 @@ def ahead(curve, k, at):
     k1, k0 = (k + 1 if k + 1 < n else n - 1), (k if k < n - 2 else n - 2)
     j1, j0 = (j + 1 if j + 1 < n else n - 1), (j if j < n - 2 else n - 2)
     along, there = libm.arctan2(x[k1] - x[k0], z[k1] - z[k0]), libm.arctan2(x[j1] - x[j0], z[j1] - z[j0])
-    return k, (x[j], z[j]), along, there, pace[k], max(bend[k], bend[j] * float(pace[k] < se2.WALK_SPEED))
+    bk, bj = bend[k], bend[j] * float(pace[k] < se2.WALK_SPEED)
+    signed_bend = 0.5 * (bk + bj) if bk * bj > 0.0 else (bj if abs(bj) > abs(bk) and bk == 0.0 else bk)
+    return k, (x[j], z[j]), along, there, pace[k], signed_bend
 
 
 def _columns(curve):

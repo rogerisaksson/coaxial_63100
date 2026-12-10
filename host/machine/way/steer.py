@@ -36,12 +36,10 @@ def _away(a, b):
     return min(abs(a), abs(b)) * float(a * b > 0.0 or abs(a) + abs(b) > math.pi)
 
 
-def steer(g, gym, heard_fn, err, wz_dir, speed, off, aim_m=1.0, pushing=False, pyaw=None):
+def steer(g, gym, heard_fn, err, wz_dir, speed, off, aim_m=1.0, pushing=False, pyaw=None, bend=0.0):
     """Turn in place toward `err` rad while misaligned with the aim/way, holding spin-in-place with
-    hysteresis until aligned within `modal.LIST_RAD` before walking forward (`_steer_spin`), and
-    measuring walking alignment from steady `g['heading']` (`_steer_arc`, `has_heading`) rather than
-    CPG-oscillating pelvis yaw; within the walking cone, track pure pursuit with a sway deadband so
-    straight legs do not chatter across `still_rad_s`."""
+    hysteresis until aligned within `modal.LIST_RAD` (plus gyro stopping lead) before walking forward,
+    and tracking G2 clothoid curvature feedforward `bend` plus pure pursuit within the walking cone."""
     edge, latent, modal, se2, route = _mods()
     pyaw = float(edge.yaw(g['sense'])) if pyaw is None else float(pyaw)
     spinning = bool(g.get('_steer_spin')) or g.get('active_entry') in ('spin_left', 'spin_right')
@@ -64,8 +62,10 @@ def steer(g, gym, heard_fn, err, wz_dir, speed, off, aim_m=1.0, pushing=False, p
     lat_err = aim_m * libm.sin(err_f)
     sway_rad = float(libm.arcsin(min(1.0, _SWAY_M / max(aim_m, 0.5))))
     err_db = math.copysign(max(0.0, abs(err_f) - sway_rad), err_f) if abs(err_f) < route.CONE else err_f
-    raw_wz = speed * 2.0 * libm.sin(err_db) / max(aim_m, 1e-6) / se2.STEER['stance_turn']
-    wz = 0.0 if (abs(lat_err) <= _SWAY_M and abs(err_f) < route.CONE) else max(-se2.YAW_RATE, min(se2.YAW_RATE, raw_wz))
+    ff_wz = speed * float(bend) / se2.STEER['stance_turn']
+    raw_wz = ff_wz + speed * 2.0 * libm.sin(err_db) / max(aim_m, 1e-6) / se2.STEER['stance_turn']
+    wz = (0.0 if (abs(lat_err) <= _SWAY_M and abs(err_f) < route.CONE and abs(ff_wz) <= 1e-4)
+          else max(-se2.YAW_RATE, min(se2.YAW_RATE, raw_wz)))
     hold = float(not turn) * float(not arc)
     g['has_heading'] = hold * float(speed > 0.0)
     g['target_heading'] = se2.wrap_angle(pyaw + err) * hold + float(g.get('target_heading', 0.0)) * (1.0 - hold)
