@@ -35,11 +35,22 @@ def start_errand(g, gym, sc, heard_fn, heard_say_fn, at=None):
     """An errand `sc` begun to the thing it goes to nearest `at` (x, z), the robot without one; nothing of the
     kind among its things, a look now (`sprung.looked`), nothing in it, begun looking round for one;
     one found out of the robot's reach refused."""
+    from machine.errors import MachineError
     from machine.way import dock
-    from machine.law import latent
+    from machine.law import latent, se2
     from machine.process import sprung
+    from machine.texts import maneuver
     if sc not in dock.docks():
         return False
+    if sprung.doing(g) in se2.GROUNDED:
+        by = {e[0]: e for e in gym}
+        rm = se2.RISE_OF.get('floor_rest', 'rise_floor')
+        if rm not in by:
+            raise MachineError('%s: lying on the floor, cannot rise' % sc)
+        try:
+            maneuver.said(g, by[rm])
+        except MachineError as err:
+            raise MachineError('%s: %s' % (sc, err)) from err
     seen = _seen(g, sc, at)
     if seen is None:
         sprung.looked(g)

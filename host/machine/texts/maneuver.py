@@ -131,7 +131,8 @@ def _phases(name, seen=None, got=None):
     given, got = got, got if got is not None else dsp.read(dsp.SUITE)
     modes, body = _manifest()
     pressed = impedance.PROP_ON * body['weight'] / modes['mode_axial_compression'][1]
-    no_palms = (seen is not None and len(seen) > 5 and seen[5] is not None and seated.reaches(seen[0])
+    no_palms = (PLAYED[name][1] is None and seen is not None and len(seen) > 5 and seen[5] is not None
+                and seated.reaches(seen[0])
                 and 0.5 * seen[5] - abs(seen[2]) - seated.placed(seated.ON - pressed, 0.0)[2] < 0.0)
     pop = max(seated.POPLITEAL, seen[0]) if seen is not None and no_palms else seated.POPLITEAL
     g, first = _played(name, got, seen[0] if seen else None, side(seen), pop)

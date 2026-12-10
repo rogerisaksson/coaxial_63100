@@ -151,22 +151,23 @@
 
 ;; The robot's way down off that seat onto its feet, as its mount came up onto it - the kernel's
 ;; arm-dip egress (`xform-overheight-arm-dip-egress`), a move whose phases end by what the robot senses as its
-;; mount's. First `:place` reaches beside the robot's hips (`-35.5`, `63.9`) while squaring its legs, then `:press`
-;; and `:vault` drive it forward onto its feet (`:feet` at 0.82) while its hips and knees hold until its soles bear the robot.
+;; mount's. First `:place` lifts the hands clear beside the hips while squaring its legs, `:press` locks the
+;; elbows onto the seat to unload the buttocks (as `chair-mount` does), and `:vault` rows the pelvis forward
+;; on straight arms toward the front edge before `:lean` plants both feet (`:feet` at 0.82).
 (defmove chair-dismount []
   (let [;; the robot's soles' share planted, as its rise unlatches its seat; a goal reached within tol deg; the robot's legs squared
-        plant 0.82 tol 1e-6
+        locked -5.0 plant 0.82 tol 1e-6
         square (:hip-roll [0.0 30.0] :hip-yaw [0.0 30.0] :ankle-roll [0.0 30.0])]
     (:constants (:plant plant :tol tol)
      :holds true
      :phases [(:name :place :ends :reached :next :press :with [square]
-               :goals (:shoulder [-35.5 60.0] :elbow [63.9 120.0] :spine [6.0 60.0]
+               :goals (:shoulder [-18.0 60.0] :elbow [60.0 120.0] :spine [6.0 60.0]
                        :hip [-90.0 11.0] :knee [90.0 15.0]))
-              (:name :press :ends :reached :next :vault :goals (:shoulder [-23.3 30.0] :elbow [41.2 30.0]))
+              (:name :press :ends :reached :next :vault :goals (:shoulder [-18.0 30.0] :elbow [locked 80.0]))
               (:name :vault :ends :feet :next :lean
-               :goals (:shoulder [-45.0 20.0] :elbow [-5.0 30.0] :ankle [-5.0 30.0]))
-              (:name :lean :ends :feet :next :done
-               :goals (:hip [-116.0 46.0] :ankle [-12.0 40.0] :shoulder [0.0 90.0] :elbow [20.0 90.0]))
+               :goals (:shoulder [-50.0 32.0] :elbow [locked 30.0] :ankle [-5.0 30.0]))
+              (:name :lean :ends :reached :next :done
+               :goals (:hip [-114.0 40.0] :ankle [-12.0 40.0] :shoulder [0.0 90.0] :elbow [20.0 90.0]))
               (:name :done :ends :reached :next :done)])))
 
 ;; The robot's scoot on the floor as its twist tells it (machine.moves.scoot, wbc_scoot.c): a crab on the

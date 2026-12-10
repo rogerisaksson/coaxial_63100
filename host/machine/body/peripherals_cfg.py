@@ -125,4 +125,5 @@ TOUR = {
     'back_m_s': 0.35, 'strafe_m_s': 0.50, 'sprint_thought_m_s': 0.9,
     'push_n': SPRUNG['shoves_n']['push'], 'push_s': SPRUNG['shove_s'],
     'history_cap': 8, 'chat_rows_cap': 24,
+    'seat_dwell_s': 1.5, 'seat_wait_cap_s': 75.0, 'rise_wait_cap_s': 25.0,
 }

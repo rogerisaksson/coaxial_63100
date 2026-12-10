@@ -194,6 +194,12 @@ def compile_prompt(text, now=None):
 
 from machine.errors import noop as _noop
 
+#: Doing required (with no joint program playing) before a tour rise verb fires, and after it before the step ends.
+_WAIT_BEFORE = {'rise_chair': 'seated', 'rise_bed': 'bed_rest'}
+_WAIT_AFTER = {'rise_chair': ('stand', 'rest'), 'rise_bed': ('stand', 'rest')}
+_NO_BEFORE = (math.inf, None, '')
+_NO_AFTER = (None, ())
+
 
 class HouseTour:
 
@@ -210,8 +216,16 @@ class HouseTour:
             for s_idx, (t0, (label, _dur, evs)) in enumerate(zip(self._starts, self.steps))
             for e_idx, (at, kind, val) in enumerate(evs)
         )
+        self._before = dict(map(
+            lambda ev: (ev[1][0], (ev[0], ev[1], _WAIT_BEFORE[ev[4]])),
+            filter(lambda ev: ev[3] == 'say' and ev[4] in _WAIT_BEFORE, self._events)))
+        self._after = dict(map(
+            lambda ev: (ev[1][0], (ev[1], _WAIT_AFTER[ev[4]])),
+            filter(lambda ev: ev[3] == 'say' and ev[4] in _WAIT_AFTER, self._events)))
         self.t = 0.0
         self.done = False
+        self._dwell = 0.0
+        self._hold = 0.0
         self._dispatched = set()
         self.history = []
         self.last_thought = 'Starting autonomous LLM tour of the room.'
@@ -236,7 +250,7 @@ class HouseTour:
 
     def reset(self):
         """From the start."""
-        self.t, self.done = 0.0, False
+        self.t, self.done, self._dwell, self._hold = 0.0, False, 0.0, 0.0
         self._dispatched.clear()
 
     def _emit(self, key, label, kind, value, state):
@@ -252,6 +266,28 @@ class HouseTour:
         state['chat_rows'] = rows[-chat_cap:]
         sent(kind, value, state)
 
+    def _gate(self, idx, t_end, state, dt):
+        raw = state.get('now')
+        d_now = ({}, raw)[isinstance(raw, dict)]
+        live = ('t' in d_now) and (not bool(d_now.get('fallen')))
+        doing, playing = d_now.get('doing'), d_now.get('playing')
+        ev_at, ev_key, target = self._before.get(idx, _NO_BEFORE)
+        pre_need = live and (ev_key is not None) and (ev_key not in self._dispatched) and (self.t + dt >= ev_at - 1e-4)
+        af_key, af_targets = self._after.get(idx, _NO_AFTER)
+        post_need = (live and (not pre_need) and (af_key is not None) and (af_key in self._dispatched)
+                     and (self.t + dt >= t_end - 1e-4))
+        active = pre_need or post_need
+        matched = (doing in af_targets, doing == target)[pre_need]
+        ready = (playing is None) and matched
+        cap = (_T['rise_wait_cap_s'], _T['seat_wait_cap_s'])[pre_need]
+        dwell_next = (0.0, self._dwell + dt)[active and ready]
+        hold_next = (0.0, self._hold + dt)[active]
+        holding = active and (dwell_next < _T['seat_dwell_s']) and (hold_next < cap)
+        self._dwell = (0.0, dwell_next)[holding]
+        self._hold = (0.0, hold_next)[holding]
+        limit = (t_end - 1e-4, ev_at - 1e-4)[pre_need]
+        return holding, limit
+
     def _advance(self, state, dt):
         idx = self.step_idx
         t_end = self._ends[idx]
@@ -259,7 +295,8 @@ class HouseTour:
                      self._events)
         for _at, key, label, kind, value in due:
             self._emit(key, label, kind, value, state)
-        t_next = self.t + dt
+        holding, limit = self._gate(idx, t_end, state, dt)
+        t_next = (self.t + dt, min(self.t + dt, limit))[holding]
         at_edge = (t_next >= t_end - 1e-5) and (self.t < t_end - 1e-5)
         self.t = (t_next, t_end)[at_edge]
         over = self.t >= self.total_s - 1e-5

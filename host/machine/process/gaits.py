@@ -360,6 +360,8 @@ def heard_say(g, gym, entry):
         try:
             r_entry = maneuver.said(g, by[rm])
         except MachineError:
+            if cur_d in se2.GROUNDED:
+                raise
             r_entry = by[rm]
         sprung.said(g, *r_entry, at=t0, reset=(rm in se2.RESET_MODES))
         post_entry = by.get('stand', entry) if name == 'hop' else entry
