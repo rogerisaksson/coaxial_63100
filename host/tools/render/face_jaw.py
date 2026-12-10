@@ -1,4 +1,7 @@
 """The lower face: the mouth display's law and outline, its bezel, the chin cap and the jaw frames."""
+import functools
+import math
+
 from tools.render import csg, face_contours as fcon, face_cranium as fc, face_hull as fhull, face_outline as fo, face_ray as fr
 from tools.render.face_honeycomb import AMBER_DARK, AMBER_GOLD, BAFFLE_DARK, CHASSIS_CF, FRAME_VOID, MOUTH_SCREEN, mirror_x, np_mod
 
@@ -6,19 +9,87 @@ from tools.render.face_honeycomb import AMBER_DARK, AMBER_GOLD, BAFFLE_DARK, CHA
 #: The mouth display sits MOUTH_INSET_MM under the plates along its whole top edge, as robot_face_1's plates overhang
 #: it, never level with them or standing out: its law set back LIP_SET_A + LIP_SET_B r^2 (r = |x| / 30) there, the
 #: depths the built seams with the inner cheeks ask for (the display stood 0.6 mm proud of them beside the nose, 1.9 mm
-#: at its upper corners), easing in from its lower lip (LIP_FROM_Y) to its upper lip's edge (LIP_EDGE_Y).
-MOUTH_INSET_MM, LIP_SET_A, LIP_SET_B, LIP_FROM_Y, LIP_EDGE_Y = 1.5, 1.66, 2.32, 82.0, 100.0
+#: at its upper corners, and the user's 1 mm deeper at its top), easing in from LIP_FROM_Y to its upper lip's edge
+#: (LIP_EDGE_Y) over a ramp long enough for the display's bend (form guard mouth_d2_max).
+MOUTH_INSET_MM, LIP_SET_A, LIP_SET_B, LIP_FROM_Y, LIP_EDGE_Y = 2.5, 2.66, 2.32, 78.0, 100.0
+
+
+def _wrap(x, fy):
+    """The display law's sideways wrap at (x, fy) (mm, <= 0)."""
+    t, r2 = (fy - 88.0) / 18.0, (float(x) / 30.0) ** 2
+    return -(18.180 - 6.580 * t - 2.680 * t * t) * r2 - 12.600 * r2 * r2
 
 
 def _eval_mouth_base(x, y):
     p, fy = fc.cfg(), float(y)
     t, r2 = (fy - 88.0) / 18.0, (float(x) / 30.0) ** 2
     s = min(max((fy - LIP_FROM_Y) / (LIP_EDGE_Y - LIP_FROM_Y), 0.0), 1.0)
-    return (58.680 + p['oled_z0'] + 7.380 * t + 1.420 * t * t - (LIP_SET_A + LIP_SET_B * r2) * s * s * (3.0 - 2.0 * s)
-            - (18.180 - 6.580 * t - 2.680 * t * t) * r2 - 12.600 * r2 * r2)
+    return 58.680 + p['oled_z0'] + 7.380 * t + 1.420 * t * t - (LIP_SET_A + LIP_SET_B * r2) * s * s * (3.0 - 2.0 * s) + _wrap(x, fy)
 
 
-_eval_mouth_z = _eval_mouth_base
+#: robot_face_1's display turns back at its sides in a flat chamfer, not a round (its front shows a band ~4 mm wide,
+#: 18 % darker, along each side): a band CHAMFER_MM wide square to the side edge, planar from a crease to the edge
+#: where the law holds it; inside the crease the law's sideways wrap eased by CHAMFER_EASE below the upper lip (fading
+#: out over EASE_Y: the plates hold the top edge).
+CHAMFER_MM, CHAMFER_EASE, EASE_Y = 4.0, 0.25, (90.0, 97.0)
+
+
+@functools.lru_cache(maxsize=1)
+def _side_edge():
+    """The display's right side edge as rows (canonical y, x, dx/dy) rising every 0.5 mm: robot_face_1's traced outline
+    lifted onto the law, the points outermost so far from its bottom corner up, smoothed over CHAMFER_MM so its slope
+    (and the chamfer's crease) runs on without jumps."""
+    np, cam = np_mod(), fr.CANONICAL_CAMERAS['front']
+    pts = np.array([fr.project_ray_z(u, v, cam, _eval_mouth_base)[0][:2] for u, v in fcon.traced_loop('MOUTH_LOOP')], float)
+    side = []
+    for x, y in sorted((tuple(q) for q in pts[pts[:, 0] > 0.0]), key=lambda q: q[1]):
+        if not side or x > side[-1][1]:
+            side.append((y, x))
+    se = np.array(side, float)
+    ys = np.arange(se[0, 0], se[-1, 0], 0.5)
+    n = int(CHAMFER_MM / 0.5) | 1
+    xs = np.convolve(np.pad(np.interp(ys, se[:, 0], se[:, 1]), n // 2, mode='edge'), np.full(n, 1.0 / n), 'valid')
+    return np.c_[ys, xs, np.gradient(xs, ys)]
+
+
+def _crease(fy):
+    """(crease x, edge x, the chamfer's share) of the right side chamfer at height `fy`, None off the side: whole along
+    its upright part (from CHAMFER_MM over its frame rail's knee, MOUTH_RAIL, up), growing in along its diagonal from
+    its bottom corner by the chin, fading out over CHAMFER_MM at its top."""
+    np, se = np_mod(), _side_edge()
+    y0, y1 = float(se[0, 0]), float(se[-1, 0])
+    if not y0 <= fy <= y1:
+        return None
+    xe, s = float(np.interp(fy, se[:, 0], se[:, 1])), float(np.interp(fy, se[:, 0], se[:, 2]))
+    share = min(fc._sstep(y0, MOUTH_RAIL[2] + CHAMFER_MM, fy), fc._sstep(y1, y1 - CHAMFER_MM, fy))
+    return xe - CHAMFER_MM * math.hypot(1.0, s), xe, share
+
+
+def _eval_mouth_z(x, y):
+    """The display: its law with the sideways wrap eased inside the side chamfers, planar across them."""
+    ax, fy = abs(float(x)), float(y)
+    ce = _crease(fy)
+    if ce is None:
+        return _eval_mouth_base(ax, fy)
+    ease = CHAMFER_EASE * fc._sstep(EASE_Y[1], EASE_Y[0], fy) * ce[2]
+    body = lambda u: _eval_mouth_base(u, fy) - ease * _wrap(u, fy)
+    if ax <= ce[0]:
+        return body(ax)
+    zc = body(ce[0])
+    flat = _eval_mouth_base(ax, fy) if ax >= ce[1] else zc + (_eval_mouth_base(ce[1], fy) - zc) * (ax - ce[0]) / (ce[1] - ce[0])
+    return body(ax) + ce[2] * (flat - body(ax))
+
+
+def _chamfer_creases():
+    """The side chamfers' creases as front picture segments ((u, -v) pairs), both sides."""
+    np, se = np_mod(), _side_edge()
+    ys = np.linspace(se[0, 0], se[-1, 0], 24)
+    out = []
+    for sgn in (1.0, -1.0):
+        pts = np.array([(sgn * c[0], y, _eval_mouth_z(sgn * c[0], y)) for y in ys if (c := _crease(float(y)))])
+        us, vs, _w, _h = fr.project_uv_batch(pts, 'front')
+        out += [((float(us[i]), -float(vs[i])), (float(us[i + 1]), -float(vs[i + 1]))) for i in range(len(us) - 1)]
+    return tuple(out)
 
 
 #: Where the chin cap's law breaks slope (|x| mm): its flat middle meets its sides in two creases.
@@ -64,7 +135,7 @@ def lower_jaw_and_oled_panels():
     p, fcam, al, prh, np = fc.cfg(), fr.CANONICAL_CAMERAS['front'], fcon.active_loop, fr.profile_ray_honeycomb, np_mod()
     jf = jaw_front()
     lp = al('MOUTH_LOOP')                          # face_partition's cut of the rimmed outline: the even gap, the jaw frames kept clear
-    oled = fr.camera_ray_planar_panel(lp, fcam, _eval_mouth_z, (), 0.70, 0.34, 1.8, MOUTH_SCREEN, FRAME_VOID, corner_r_px=0.0)
+    oled = fr.camera_ray_planar_panel(lp, fcam, _eval_mouth_z, _chamfer_creases(), 0.70, 0.34, 1.8, MOUTH_SCREEN, FRAME_VOID, corner_r_px=0.0)
     bzh = ((18, 730), (66, 736), (138, 748), (124, 800), (60, 842))
     bzl = [(451 - dx, py) for dx, py in reversed(bzh)] + [(451 + dx, py) for dx, py in bzh]
     bezel = fr.camera_ray_planar_panel(bzl, fcam, lambda x, y: _eval_mouth_z(x, y) - 5.0, (), 0.0, 0.30, 1.8, BAFFLE_DARK, CHASSIS_CF, corner_r_px=0.0)
