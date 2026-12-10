@@ -102,9 +102,43 @@ def blocked(things, floor, slot=-1, face=None):
     return sight._np().isinf(costs(things, floor, None, slot, face))
 
 
+def _padded(cells):
+    """(nx, nz) free `cells` whose four cardinal neighbours are also free in `cells`."""
+    np = sight._np()
+    pad = np.zeros_like(cells)
+    if cells.shape[0] > 2 and cells.shape[1] > 2:
+        pad[1:-1, 1:-1] = ~(cells[1:-1, 1:-1] | cells[:-2, 1:-1] | cells[2:, 1:-1] | cells[1:-1, :-2] | cells[1:-1, 2:])
+    return pad
+
+
+def _line_cost(cost, cells, pad, a, b, allow_lead, allow_end):
+    """(integrated cost, interior-padded) along `_line(a, b)`, `(inf, False)` where `cells` bar the leg."""
+    nx, nz = cells.shape
+    pts = _line(a, b)
+    n_pts = len(pts)
+    seen_free, ok_pad = False, True
+    hi_chk = n_pts - 1 if allow_end else n_pts
+    hi_pad = max(2, n_pts - (4 if allow_end else 2))
+    vals = []
+    for k, (x, z) in enumerate(pts):
+        ci = int(math.floor((x - voxels.X_M[0]) / voxels.CELL_M))
+        cj = int(math.floor((z - voxels.Z_M[0]) / voxels.CELL_M))
+        free = 0 <= ci < nx and 0 <= cj < nz and not cells[ci, cj]
+        if k < hi_chk:
+            if not free and (seen_free or not allow_lead):
+                return math.inf, False
+            seen_free = seen_free or free
+        if 2 <= k < hi_pad and not (0 <= ci < nx and 0 <= cj < nz and pad[ci, cj]):
+            ok_pad = False
+        vals.append(float(cost[ci, cj]) if free else 1.0)
+    ds = math.dist(a, b) / max(n_pts - 1, 1)
+    return ds * (sum(vals) - 0.5 * (vals[0] + vals[-1])), ok_pad
+
+
 def way(at, to, cost):
-    """[(x, z)] the robot's corners from `at` (x, z) to `to` through `cost`'s free cells (`costs`), its least,
-    `to` last; [`to`] where no way is found or either end is off the robot's map."""
+    """[(x, z)] the robot's corners from `at` (x, z) to `to` through `cost`'s free cells (`costs`), shortcut
+    continuously across any unbarred line whose Riemannian cost integral is no dearer than the 8-way path it cuts
+    while keeping its one-cell clearance cushion, `to` last; [`to`] where no way is found or either end is off map."""
     np = sight._np()
     start, goal = _cell(*at), _cell(*to)
     end = (float(to[0]), float(to[1]))
@@ -114,7 +148,51 @@ def way(at, to, cost):
     start = start if not cells[start] else grids.nearest_free(cells, start)
     goal = goal if not cells[goal] else grids.nearest_free(cells, goal)
     path = grids.astar(cost, start, goal)
-    return [_centre(int(i), int(j)) for i, j in grids.pruned(cost, path)[1:-1]] + [end] if path else [end]
+    if not path:
+        return [end]
+    here = (float(at[0]), float(at[1]))
+    pts = [here] + [_centre(int(i), int(j)) for i, j in path[1:-1]] + [end]
+    n_last = len(pts) - 1
+    if n_last <= 1:
+        return [end]
+    pad = _padded(cells)
+    cum = [0.0]
+    for k in range(n_last):
+        seg, _ = _line_cost(cost, cells, pad, pts[k], pts[k + 1], k == 0, k + 1 == n_last)
+        if math.isinf(seg):
+            ca = float(cost[path[k]]) if not cells[path[k]] else 1.0
+            cb = float(cost[path[k + 1]]) if not cells[path[k + 1]] else 1.0
+            seg = math.dist(pts[k], pts[k + 1]) * 0.5 * (ca + cb)
+        cum.append(cum[-1] + seg)
+    unpad = [0]
+    for ci, cj in path:
+        unpad.append(unpad[-1] + int(not pad[ci, cj]))
+    idx, i = [0], 0
+    while i < n_last:
+        chosen = i + 1
+        for j in range(n_last, i + 1, -1):
+            budget = cum[j] - cum[i] + 0.5 * voxels.CELL_M
+            if math.dist(pts[i], pts[j]) > budget + 2.0 * voxels.CELL_M * float(i == 0 or j == n_last):
+                continue
+            lc, ok_pad = _line_cost(cost, cells, pad, pts[i], pts[j], i == 0, j == n_last)
+            if math.isinf(lc) or lc > budget:
+                continue
+            lo_p, hi_p = max(i + 1, 2), max(max(i + 1, 2), min(j, n_last - 2))
+            if (unpad[hi_p] - unpad[lo_p] == 0) and not ok_pad:
+                continue
+            chosen = j
+            break
+        idx.append(chosen)
+        i = chosen
+    while len(idx) >= 3 and math.dist(pts[idx[-2]], pts[idx[-1]]) < 4.0 * voxels.CELL_M:
+        i0 = idx[-3]
+        lc, ok_pad = _line_cost(cost, cells, pad, pts[i0], pts[n_last], i0 == 0, True)
+        lo_p, hi_p = max(i0 + 1, 2), max(max(i0 + 1, 2), n_last - 2)
+        if not math.isinf(lc) and (ok_pad or unpad[hi_p] - unpad[lo_p] > 0):
+            idx.pop(-2)
+        else:
+            break
+    return [pts[k] for k in idx[1:]]
 
 
 def barred(cells, pts):
@@ -199,10 +277,16 @@ def _widest(cells, p, a, b, lo, hi):
 
 
 def _room(ell, tan, out, stop):
-    """The robot's arc's widest radius its legs give a corner turning by 2 atan(`tan`): its leg in `ell`
-    (`out` its share of it), its leg out `out` - to a `stop`, the robot's run-out (RUN_OUT_S at TURN times the
-    radius) kept before it."""
-    return min(se2.WALK_SPEED / TURN, ell / tan, out / (tan + RUN_OUT_S * TURN * float(stop)))
+    """The robot's arc's widest radius its legs give a corner turning by 2 atan(`tan`): its leg in `ell`,
+    its leg out `out` - to a `stop`, the robot's braking distance from the arc's own speed (`TURN * r`) kept
+    before it."""
+    cap = min(se2.WALK_SPEED / TURN, ell / tan)
+    if not stop:
+        return min(cap, out / tan)
+    a = 0.5 * TURN * TURN / BRAKE
+    rq = (2.0 * out) / (tan + math.sqrt(tan * tan + 4.0 * a * out))
+    r_out = max(0.0, (out - se2.STOP_M) / tan) if TURN * rq > se2.WALK_SPEED else rq
+    return min(cap, r_out)
 
 
 def rounded(cells, pts):
@@ -219,8 +303,10 @@ def rounded(cells, pts):
     u = np.diff(p, axis=0) / np.maximum(ell, 1e-12)[:, None]
     tans = [max(libm.tan(0.5 * abs(libm.arctan2(a[0] * b[1] - a[1] * b[0], a @ b))), 1e-12) for a, b in zip(u, u[1:])]
     tight, n, radii = SLOWEST / TURN, len(p) - 1, []
+    in_sh = [1.0 if i == 1 else tans[i - 1] / (tans[i - 2] + tans[i - 1]) for i in range(1, n)]
+    out_sh = [1.0 if i == n - 1 else tans[i - 1] / (tans[i - 1] + tans[i]) for i in range(1, n)]
     for i in range(1, n):
-        r = _room(ell[i - 1] * (0.5 + 0.5 * float(i == 1)), tans[i - 1], ell[i] * (0.5 + 0.5 * float(i == n - 1)), i == n - 1)
+        r = _room(ell[i - 1] * in_sh[i - 1], tans[i - 1], ell[i] * out_sh[i - 1], i == n - 1)
         r = _widest(cells, p[i], u[i - 1], u[i], tight, r)
         if r < tight:
             break
@@ -228,7 +314,7 @@ def rounded(cells, pts):
     last = len(radii) + 1
     while radii and last < n:
         i = len(radii)
-        r = _room(ell[i - 1] * (0.5 + 0.5 * float(i == 1)), tans[i - 1], ell[i], True)
+        r = _room(ell[i - 1] * in_sh[i - 1], tans[i - 1], ell[i], True)
         radii[-1] = _widest(cells, p[i], u[i - 1], u[i], tight, min(r, radii[-1]))
         if radii[-1] >= tight:
             break
@@ -254,8 +340,10 @@ def rounded(cells, pts):
     v[s >= s[-1] - stop] = np.minimum(v[s >= s[-1] - stop], CORNER_SPEED)
     for k in range(1, len(v)):
         v[k] = min(v[k], math.sqrt(libm.sq(v[k - 1]) + 2.0 * BRAKE * ds[k - 1]))
+    end_brake = (0.5 + 0.5 * float(last < n)) * BRAKE
     for k in range(len(v) - 2, -1, -1):
-        v[k] = min(v[k], math.sqrt(libm.sq(v[k + 1]) + 2.0 * BRAKE * ds[k]))
+        b = end_brake if q[k + 1, 2] == se2.WALK_SPEED and v[k + 1] < q[k + 1, 2] and k >= len(v) // 2 else BRAKE
+        v[k] = min(v[k], math.sqrt(libm.sq(v[k + 1]) + 2.0 * b * ds[k]))
     return np.column_stack([q[:, :2], s, v, q[:, 3]]), last
 
 

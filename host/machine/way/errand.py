@@ -19,9 +19,9 @@ import math
 
 from machine import libm
 from machine.way.words import (
-    _arrived, _asked, _at_hand, _begun, _cornered, _ended, _faced, _fixed, _glimpsed, _halted, _held, _laid, _looking,
-    _near, _nothing, _out, _passed, _ran, _refreshed, _reported, _retreat, _retry_look, _scanning, _seen, _stood,
-    _stunt, _to_aim, _placing, _rested, _to_face, _to_look, _turning, _within,
+    _arrived, _asked, _at_hand, _begun, _cornered, _ended, _faced, _faced_placing, _fixed, _glimpsed, _halted, _held,
+    _laid, _looking, _near, _nothing, _out, _passed, _placing, _ran, _refreshed, _reported, _rested, _retreat,
+    _retry_look, _scanning, _seen, _stood, _stunt, _to_aim, _to_face, _to_look, _turning, _within,
 )
 
 
@@ -58,6 +58,7 @@ def start_errand(g, gym, sc, heard_fn, heard_say_fn, at=None):
     if seen is not None and not _within(sc, seen, g, at):
         return False
     laid = _looking(g, sc, at) if seen is None else _laid(g, sc, seen, at)
+    g['_steer_spin'] = g['_steer_arc'] = False
     g['st'][latent.THETA] *= float(g['st'][latent.NOW][latent.GAIN] >= 1e-6)
     g['_errand'] = laid
     step_errand(g, gym, heard_fn, heard_say_fn)
@@ -104,8 +105,11 @@ def _on_rows():
         'walk': (((lambda c, er: c['corner'], 'corner', _stood), (lambda c, er: c['stops_in'], 'settle', _arrived),
                   (lambda c, er: 'stops' in (c['answer'] or {}), 'walk', _fixed)), _to_aim),
         'corner': (((lambda c, er: c['idle'] and c['still'], 'plan', _cornered),), _nothing),
-        'turn': (((lambda c, er: abs(c['err_yaw']) <= modal.LIST_RAD, 'settle', _faced),), _to_face),
+        'turn': (((lambda c, er: abs(c['err_yaw']) <= modal.LIST_RAD and not er['through'] and c['off_dock'],
+                   'place', _faced_placing),
+                  (lambda c, er: abs(c['err_yaw']) <= modal.LIST_RAD, 'settle', _faced)), _to_face),
         'settle': (((lambda c, er: c['idle'] and c['s_par'] > er['d_stage'] + se2.STOP_M, 'walk', _nothing),
+                   (lambda c, er: c['idle'] and c['off'] and c['turn_ready'] and c['turns'] != 0.0, 'turn', _turning),
                    (lambda c, er: c['idle'] and c['off'] and not (c['still'] and c['even']), 'settle', _nothing),
                    (lambda c, er: c['idle'] and c['off'] and c['turns'] != 0.0, 'turn', _turning),
                    (lambda c, er: c['idle'] and c['off'] and c['away'], 'done', _stunt),
@@ -130,9 +134,9 @@ def _turn_way(g, e, c):
     return dock.turns(g, (c['gx'], c['gz']), c['pyaw'], e['hdd'], math.copysign(1.0, c['err_yaw']))
 
 
-#: Which way the robot's turn clears its things, by phase: settled still before a turn, and backing off till
+#: Which way the robot's turn clears its things, by phase: poised before a turn, and backing off till
 #: one does; elsewhere none asked.
-_TURNS = {'settle': lambda g, e, c: float(c['idle'] and c['still'] and c['even']) and _turn_way(g, e, c), 'clear': _turn_way}
+_TURNS = {'settle': lambda g, e, c: float(c['idle'] and c['turn_ready']) and _turn_way(g, e, c), 'clear': _turn_way}
 
 
 @functools.cache
@@ -216,6 +220,10 @@ class _Context(dict):
         return idle
 
 
+#: Maximum residual CPG gain under which `'settle'` can enter `'turn'` once `dock.even` holds.
+_TURN_READY_GAIN = 0.25
+
+
 def resting(g):
     """The point the robot's errand tells it to come to rest over, x and z in its estimate's frame
     (`worker.told_rest`): its dock's while the robot steps onto it and stands there (`place`, `done`), else
@@ -226,6 +234,12 @@ def resting(g):
         return None
     q, est = _parts()[-1].where(g), g['est']['pos']
     return (rest[0] - float(q[0]) + float(est[0]), rest[1] - float(q[2]) + float(est[2]))
+
+
+def _soles_mid(g, gx, gz):
+    est, soles = g['est']['pos'], g['s']['feet']
+    return (gx + sum(float(f['sole'][0]) - float(est[0]) for f in soles) / len(soles),
+            gz + sum(float(f['sole'][2]) - float(est[2]) for f in soles) / len(soles))
 
 
 #: Fraction of nominal `se2.WALK_SPEED` held while pushing open a door leaf.
@@ -284,17 +298,19 @@ def step_errand(g, gym, heard_fn, heard_say_fn):
         else:
             gap, closing = se2.closing(vx_w, vz_w, stop[0] - gx, stop[1] - gz)
             door_push = phase == 'door' and len(way) <= 1
+            end_brake = (0.5 + 0.5 * float(len(way) > 1)) * route.BRAKE
             off = max(0.0, gap - stride.STRIDE_M - voxels.CELL_M * float(len(way) > 1))
             door_pace = math.sqrt(libm.sq(_DOOR_PACE_SHARE * se2.WALK_SPEED) + 2.0 * route.BRAKE * max(0.0, s_par - stride.STRIDE_M))
             walk_pace = min(se2.WALK_SPEED, door_pace if door_push
-                            else math.sqrt(route.CORNER_SPEED * route.CORNER_SPEED + 2.0 * route.BRAKE * off))
+                            else math.sqrt(route.CORNER_SPEED * route.CORNER_SPEED + 2.0 * end_brake * off))
             way_hd = e['hdd'] if door_push else libm.arctan2(stop[0] - gx, stop[1] - gz)
             ax, az = (gx + libm.sin(way_hd), gz + libm.cos(way_hd)) if door_push and s_par <= 0.0 else stop
             along, pace, run_out = way_hd, walk_pace, False
         d_out = max(e['d_stage'], e.get('d_most', 0.0))
         final_leg = phase == 'walk' and len(way) <= 1
-        at_stage = (s_par_stop <= e['d_stage'] and abs(s_perp_stop) <= e['lat_tol']
-                    or math.hypot(s_par_stop - e['d_stage'], s_perp_stop) <= stride.STRIDE_M)
+        near_end = not len(curve) or rem <= se2.STOP_M
+        at_stage = near_end and (s_par_stop <= e['d_stage'] and abs(s_perp_stop) <= e['lat_tol']
+                                 or math.hypot(s_par_stop - e['d_stage'], s_perp_stop) <= stride.STRIDE_M)
         hit_stop = bool(way) and (gap <= max(closing * t_stop, stride.STRIDE_M * float(closing > 0.0))
                                   + voxels.CELL_M * float(len(way) > 1) or run_out)
         ctx.update(
@@ -306,28 +322,31 @@ def step_errand(g, gym, heard_fn, heard_say_fn):
             err_w=se2.wrap_angle(libm.arctan2(ax - gx, az - gz) - pyaw),
             off_w=se2.wrap_angle(along - pyaw),
             aim_m=math.hypot(ax - gx, az - gz), pace=pace)
-    elif phase in ('settle', 'done'):
-        est, soles = g['est']['pos'], g['s']['feet']
-        mid0 = gx + sum(float(f['sole'][0]) - float(est[0]) for f in soles) / len(soles)
-        mid1 = gz + sum(float(f['sole'][2]) - float(est[2]) for f in soles) / len(soles)
+    elif phase in ('turn', 'settle', 'done'):
+        mid0, mid1 = _soles_mid(g, gx, gz)
         mid_dx, mid_dz = mid0 - e['x_dock'], mid1 - e['z_dock']
         mid_par, mid_perp = mid_dx * e['nx'] + mid_dz * e['nz'], mid_dx * e['tx'] + mid_dz * e['tz']
-        ctx['even'] = dock.even(g, e)
         ctx['off_dock'] = (abs(mid_perp) > e['lat_tol']
                            or not e.get('through', True) and mid_par > poise.HALF_M + e['standoff'] + poise.MARGIN_M)
-        if phase == 'settle':
-            dot_n = e['nx'] * libm.sin(pyaw) + e['nz'] * libm.cos(pyaw)
-            lim_n = libm.cos(dock.ARRIVALS[1])
-            ctx['facing'], ctx['away'] = dot_n < -lim_n, dot_n > lim_n
+        if phase != 'turn':
+            ctx['even'] = dock.even(g, e)
+            if phase == 'settle':
+                spd = math.hypot(float(g['est']['vel'][0]), float(g['est']['vel'][2]))
+                gain = float(g['st'][latent.NOW.start + latent.GAIN])
+                ctx['turn_ready'] = (ctx['still'] and ctx['even']) if e['through'] else (
+                    spd < se2.HALT_M_S and gain < _TURN_READY_GAIN and ctx['even'])
+                dot_n = e['nx'] * libm.sin(pyaw) + e['nz'] * libm.cos(pyaw)
+                lim_n = libm.cos(dock.ARRIVALS[1])
+                ctx['facing'], ctx['away'] = dot_n < -lim_n, dot_n > lim_n
     elif phase == 'place':
-        rest, est, soles = e.get('rest'), g['est']['pos'], g['s']['feet']
-        mid0 = gx + sum(float(f['sole'][0]) - float(est[0]) for f in soles) / len(soles)
-        mid1 = gz + sum(float(f['sole'][2]) - float(est[2]) for f in soles) / len(soles)
+        rest = e.get('rest')
+        mid0, mid1 = _soles_mid(g, gx, gz)
         vcom, om = g['y'][modal.VCOM], max(float(g['fr'][modal.OMEGA]), 1e-3)
         xi0, xi1 = mid0 + float(vcom[0]) / om, mid1 + float(vcom[2]) / om
         lat_band = max(0.5 * e['lat_tol'], e['lat_tol'] - poise.MARGIN_M)
         ctx['placed'] = (rest is not None and float(g['a'][modal.STANCE].min()) > 0.5
                          and min(float(ld) for ld in g['loads']) >= dock._leap().TOUCH_N
+                         and math.hypot(float(vcom[0]), float(vcom[2])) <= se2.HALT_M_S
                          and abs((mid0 - rest[0]) * e['tx'] + (mid1 - rest[1]) * e['tz']) <= lat_band
                          and abs((xi0 - rest[0]) * e['tx'] + (xi1 - rest[1]) * e['tz']) <= lat_band
                          and abs((mid0 - rest[0]) * e['nx'] + (mid1 - rest[1]) * e['nz']) <= poise.MARGIN_M)

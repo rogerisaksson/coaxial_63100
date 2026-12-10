@@ -168,10 +168,91 @@ def test_peek_slot_migration_and_steer_spin_hysteresis(report, _c=None):
                  (docks_127, docks_185))
 
 
+def test_organic_shortcut_and_fluid_docking(report, _c=None):
+    """The robot's planner cuts open-floor diagonals without 45-degree grid elbows while rounding obstacle corners
+    into a single stop-free curve clear of `cells`, departs into a curved walk within its departure cone, and flows
+    from `'turn'` directly into `'place'` without intermediate `'corner'` or post-turn `'settle'` pauses or prop
+    collisions."""
+    import numpy as np
+    from machine.law import latent, se2
+    from machine.process import sprung, worker
+    from machine.senses import edge
+    from machine.texts import maneuver
+    from machine.way import dock, furniture, planner, route, steer
+    from machine.world import physics, room
+    physics.ROOM, physics.SIGHT = 1.0, 0.0
+    s = worker.session()
+    g, m, d = s['g'], s['g']['world'].model, s['g']['world'].data
+    for _ in range(300):
+        worker.stepped(s)
+    floor = min(float(f['sole'][1]) for f in g['s']['feet'])
+    from typing import Any
+    direct_ok = True
+    for verb in ('sit_chair', 'lie_bed', 'exit_door'):
+        box = furniture.nearest(g, verb)[6]
+        assert box is not None
+        so = maneuver.standoff(verb) if verb in maneuver.PLAYED else 0.0
+        ans: dict[str, Any] = planner.answered({
+            'kind': 'dock', 'at': (0.0, 0.0), 'yaw': 0.0, 'still': True,
+            'things': list(g['things']), 'floor': floor, 'seen': None,
+            'slot': int(box[4]) if len(box) > 4 else -1, 'face': None, 'to': None,
+            'warm': (), 'dock': (verb, box, so), 'passed': 0.0, 'way': ()})
+        straight = verb != 'lie_bed'
+        direct_ok = direct_ok and len(ans['stops']) == 1 and (not straight or len(ans['curve']) == 0)
+    door_box = furniture.nearest(g, 'exit_door')[6]
+    assert door_box is not None
+    around: dict[str, Any] = planner.answered({
+        'kind': 'dock', 'at': (-1.85, 0.0), 'yaw': 1.57, 'still': True,
+        'things': list(g['things']), 'floor': floor, 'seen': None,
+        'slot': int(door_box[4]), 'face': None, 'to': None,
+        'warm': (), 'dock': ('exit_door', door_box, 0.0), 'passed': 0.0, 'way': ()})
+    around_curve = np.asarray(around['curve'], float)
+    cells = route.blocked(g['things'], floor, int(door_box[4]), around['laid']['face'])
+    report.check('open-floor routes cut straight to stage and bed-skirting route rounds in one unbarred curve',
+                 direct_ok and len(around['stops']) == 1 and len(around_curve) > 20
+                 and not route.barred(cells, [tuple(q) for q in around_curve[:, :2]]),
+                 (direct_ok, len(around['stops']), len(around_curve)))
+    pelvis_id = m.body('pelvis').id
+    walk_roots = {0, m.body('rug').id, m.body('deck').id}
+    robot_geoms = {gid for gid in range(m.ngeom) if int(m.body_rootid[int(m.geom_bodyid[gid])]) == pelvis_id}
+    floor_geoms = {gid for gid in range(m.ngeom) if int(m.body_rootid[int(m.geom_bodyid[gid])]) in walk_roots}
+    worker.apply(s, {'say': 'sit_chair', 'at': tuple(room.CHAIR_AT)})
+    t0, phases, bumps = float(g['t']), [], []
+    while g['t'] - t0 < 30.0 and s['fallen_at'] is None and g.get('_errand') is not None:
+        worker.stepped(s)
+        er = g.get('_errand')
+        if er and (not phases or phases[-1] != er['phase']):
+            phases.append(er['phase'])
+        for ci in range(int(d.ncon)):
+            con = d.contact[ci]
+            g1, g2 = int(con.geom1), int(con.geom2)
+            if (g1 in robot_geoms) != (g2 in robot_geoms):
+                og = g2 if g1 in robot_geoms else g1
+                if og not in floor_geoms and con.dist < -0.002:
+                    bumps.append(m.body(int(m.geom_bodyid[og])).name or m.geom(og).name or str(og))
+    for _ in range(int(round(3.0 / worker.DT))):
+        worker.stepped(s)
+    direct_place = 'place' not in phases or phases[phases.index('place') - 1] == 'turn'
+    report.check('chair approach docks fluidly without corner stops, post-turn settle freeze, or prop bumps',
+                 'corner' not in phases and direct_place and not bumps
+                 and s['fallen_at'] is None and sprung.doing(g).startswith('seated'),
+                 (phases, bumps[:3], round(float(g['t'] - t0), 2), sprung.doing(g), s['fallen_at']))
+    dep_tw = []
+    g['asked'], g['has_heading'], g['_steer_spin'], g['_steer_arc'] = None, 0.0, False, False
+    g['st'][latent.NOW][latent.GAIN] = 0.0
+    py0 = float(edge.yaw(g['sense']))
+    g['heading'] = py0
+    steer.steer(g, s['gym'], lambda _g, _gym, cmd: dep_tw.append(cmd['twist']),
+                1.4 * route.CONE, 1.0, se2.WALK_SPEED, 1.4 * route.CONE, aim_m=2.0, pyaw=py0)
+    report.check('setting off within the open departure cone walks and turns simultaneously instead of spinning still',
+                 len(dep_tw) == 1 and dep_tw[0][0] == se2.WALK_SPEED and dep_tw[0][2] > 0.0, dep_tw)
+
+
 ROSTER = (test_the_bed_offers_its_long_side_and_its_foot_on_the_worlds_boxes,
           test_the_bed_offers_its_long_side_and_its_foot_on_the_robots_eyes,
           test_the_robots_floor_mosaic_holds_gain_and_descent,
-          test_peek_slot_migration_and_steer_spin_hysteresis)
+          test_peek_slot_migration_and_steer_spin_hysteresis,
+          test_organic_shortcut_and_fluid_docking)
 
 
 def main(argv=None):

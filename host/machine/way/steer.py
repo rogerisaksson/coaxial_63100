@@ -51,7 +51,8 @@ def steer(g, gym, heard_fn, err, wz_dir, speed, off, aim_m=1.0, pushing=False, p
     if speed <= 0.0 or spinning:
         turn = abs(err_h) > modal.LIST_RAD
     else:
-        enter = (1.0 - w) * modal.LIST_RAD + w * (route.CONE + 0.5 * modal.LIST_RAD)
+        depart = route.CONE * (1.0 + max(0.0, min(1.0, (aim_m - route.AIM_M) / route.ARC_M)))
+        enter = (1.0 - w) * depart + w * (route.CONE + 0.5 * modal.LIST_RAD)
         turn = _away(err_h, off_h) > enter or (not pushing and abs(err_h) > max(enter, 0.5 * math.pi))
     arc = not turn and speed > 0.0 and not pushing
     g['_steer_spin'], g['_steer_arc'] = turn, arc

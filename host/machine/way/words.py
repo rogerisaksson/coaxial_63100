@@ -302,6 +302,7 @@ def _arrived(g, gym, er, c, heard_fn, _say_fn):
     """Walked to the robot's stage (`_stood`), its gaze let go (`gaze.rest`): its dock its body's now."""
     from machine.eyes import gaze
     er['way'], er['curve'], er['k'] = [], (), 0
+    er.pop('rest', None)
     _refreshed(g, er)
     _stood(g, gym, er, c, heard_fn, _say_fn)
     gaze.rest(g)
@@ -363,6 +364,17 @@ def _faced(g, gym, er, c, heard_fn, _say_fn):
     _refreshed(g, er)
     er['turn_dir'] = 0.0
     tell(g, gym, heard_fn, {'heading': er['hdd'], 'twist': STOP})
+
+
+def _faced_placing(g, gym, er, c, heard_fn, heard_say_fn):
+    """Faced onto the dock's heading while off the dock point: flow directly from turning into placing the robot's
+    soles onto `rest` without stopping to stand still in between."""
+    _refreshed(g, er)
+    er['turn_dir'] = 0.0
+    g['_steer_spin'] = g['_steer_arc'] = g['_twist_active'] = False
+    g['_twist_stop_until'], g['_halt_at'] = 0.0, None
+    g['asked'] = g['governed'] = g['twist'] = STOP
+    _placing(g, gym, er, c, heard_fn, heard_say_fn)
 
 
 def _ended(g, gym, er, c, heard_fn, _say_fn):
@@ -433,6 +445,7 @@ def _retreat(g, gym, er, c, heard_fn, _say_fn):
     """Still facing the face where no turn onto the dock clears the robot's things: backing off it, the
     robot's heading as it is - the robot's walk back stops in BACK_STOP_M."""
     from machine.law import se2
+    er.pop('rest', None)
     er['retreats'] += 1
     g['has_heading'] = 0.0
     tell(g, gym, heard_fn, {'twist': (-se2.BACK_SPEED, 0.0, 0.0)})
