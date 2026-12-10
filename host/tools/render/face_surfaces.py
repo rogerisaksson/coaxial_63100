@@ -96,14 +96,17 @@ def _eval_ocheek_z(x, y):
     return (_eval_midface_z(ax, fy) - _brow_tuck_mm(ax, fy)) * (1.0 - wb) + _eval_brow_z(ax, fy) * wb - ey - 1.9 * s(50.0, 59.0, ax) * s(134.0, 152.0, fy) - lat
 
 
-#: The diamond's keystone: the half-width (mm), centre row and half-height of the rhombus its tent rises over.
-KEY_X, KEY_Y, KEY_H = 13.5, 178.5, 14.5
+#: The diamond's keystone: the half-width (mm), centre row and half-height of the rhombus its tent rises over; set in
+#: its own recess, the tile leans back over the cranium by KEY_LEAN (mm a mm up from its foot): robot_face_1's top
+#: screw stands 4.2 mm further back from its lower one than ours did (its 3/4 picture), its foot where ours is.
+KEY_X, KEY_Y, KEY_H, KEY_LEAN = 13.5, 178.5, 14.5, 0.211
 
 
 def _eval_diamond_z(x, y):
-    """The cranium under the keystone's tent."""
+    """The cranium under the keystone's tent, leant back from its foot."""
     fy = float(y)
-    return eval_cranio_z(x, fy) + 0.30 + 0.70 * max(0.0, 1.0 - abs(float(x)) / KEY_X - abs(fy - KEY_Y) / KEY_H)
+    return (eval_cranio_z(x, fy) + 0.30 + 0.70 * max(0.0, 1.0 - abs(float(x)) / KEY_X - abs(fy - KEY_Y) / KEY_H)
+            - KEY_LEAN * max(0.0, fy - (KEY_Y - KEY_H)))
 
 
 #: The eye's display (m): a sphere of radius EYE_R, centred EYE_ZC ahead of the eye's mount, cut EYE_RIM off its axis.

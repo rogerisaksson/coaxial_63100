@@ -166,7 +166,7 @@ def _front_plate(ln, fn_z, col=SHELL_CF, rim=CRANIUM_RIM, bd=0.68, th=3.6, cr=6.
 @fc.cached_panel
 def frontal_panels():
     fp, eb, ed, bs = _front_plate, fflush.brow_surface(fc.cache_key()), plate_z('forehead-diamond'), fflush.brow_seams(fc.cache_key())
-    return {'brow_amber_keystone': fp('DIAMOND_LOOP', ed, AMBER_GOLD, AMBER_DARK, 0.46, 2.3, bev=0.85),
+    return {'brow_amber_keystone': fp('DIAMOND_LOOP', ed, AMBER_GOLD, AMBER_DARK, 0.46, 3.6, bev=0.85),
             'brow_amber_tiara': fp('TIARA_LOOP', plate_z('forehead-wings'), AMBER_GOLD, AMBER_DARK, 0.46, 2.3, 0.0, bev=0.85),
             'forehead_porcelain_L': fp('BROW_L_LOOP', eb, SHELL_CF, CRANIUM_RIM, 0.40, 1.85, 3.2, 'brow', 1.0, 0.75, bs),
             'forehead_porcelain_R': fp('BROW_R_LOOP', eb, SHELL_CF, CRANIUM_RIM, 0.40, 1.85, 3.2, 'brow', -1.0, 0.75, bs)}

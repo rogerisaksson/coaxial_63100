@@ -4,7 +4,7 @@ from PIL import Image, ImageDraw
 from scipy import ndimage as nd
 from scipy.spatial import KDTree
 
-from tools.render.face_partition import GAP_MM, grad_at  # the even gap the panels keep between them (mm, in space)
+from tools.render.face_partition import GAP_MM, RECESSED, grad_at  # the even gap (mm, in space); recessed plates
 
 #: Panels whose front footprints come within this many px are neighbours sharing a seam; a seam's ends, where its
 #: two edges part past this, are left out.
@@ -157,13 +157,15 @@ def measure():
     """Per pair of neighbouring plates: the gap's width in the front picture (px), across the surfaces between their
     edges' foremost points (mm, the step along the surfaces' mean normal taken out), that step and the caps' offset
     (mm, + = the second stands out), p10/p50/p90; over all seams; how flush the plates are (the seam whose caps lie
-    furthest apart, STEPPED left out, by the larger of its offset's p10 and p90); the shells and crumples."""
+    furthest apart, STEPPED left out, by the larger of its offset's p10 and p90); the shells and crumples. A plate
+    the partition sets in a recess of its own (face_partition.RECESSED) shares no seam."""
     pan = panels()
     phi = {n: sdf(footprint(shown(p)[0], _size())) for n, p in pan.items()}
     names, seams, every = sorted(pan), {}, []
+    apart = {n for n in names if n.upper() + '_LOOP' in RECESSED}
     for i, a in enumerate(names):
         for b in names[i + 1:]:
-            if float((phi[a] + phi[b]).min()) > ADJ_PX:
+            if float((phi[a] + phi[b]).min()) > ADJ_PX or {a, b} & apart:
                 continue
             r = pair(pan[a], pan[b], phi[a], phi[b])
             r = r[r[:, 0] <= ENDS * np.median(r[:, 0])] if len(r) else r

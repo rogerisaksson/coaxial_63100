@@ -17,6 +17,9 @@ PANELS = ('TIARA_LOOP', 'DIAMOND_LOOP', 'BROW_L_LOOP', 'BROW_R_LOOP', 'NOSE_LOOP
           'OCHEEK_L_LOOP', 'OCHEEK_R_LOOP', 'MOUTH_LOOP', 'CHIN_LOOP')
 MIRROR = {'BROW_R_LOOP': 'BROW_L_LOOP', 'ICHEEK_R_LOOP': 'ICHEEK_L_LOOP', 'OCHEEK_R_LOOP': 'OCHEEK_L_LOOP'}
 MIDLINE = ('TIARA_LOOP', 'DIAMOND_LOOP', 'NOSE_LOOP', 'MOUTH_LOOP', 'CHIN_LOOP')
+#: Plates set in a recess of their own, as robot_face_1's diamond is: no seam shared, and within ADJ_PX of their
+#: outline every plate keeps its traced one (blended back over BAND_PX), so the recess stays robot_face_1's.
+RECESSED = ('DIAMOND_LOOP',)
 #: The even gap (mm, in space on the plates' own surfaces as the front camera casts them).
 GAP_MM = 1.7
 #: Plates whose outlines come within ADJ_PX (front px) share a seam; past it the traced outline returns over BAND_PX.
@@ -263,10 +266,11 @@ def _cut():
     phi, obst = _over_lids(phi, obst)
     dense = {nm: _dense(loops[nm]) for nm in PANELS}
     trees = {nm: KDTree(dense[nm]) for nm in PANELS}
-    adj = {nm: [b for b in PANELS if b != nm and float(trees[b].query(dense[nm])[0].min()) < ADJ_PX]
-           for nm in PANELS}
+    adj = {nm: [b for b in PANELS if b != nm and nm not in RECESSED and b not in RECESSED
+                and float(trees[b].query(dense[nm])[0].min()) < ADJ_PX] for nm in PANELS}
     tree, gpx = _gap_px(loops, phi, adj, obst)
     med, out = float(np.median(gpx)), {}
+    recess = np.clip((ADJ_PX + BAND_PX - np.min(np.stack([phi[r] for r in RECESSED]), 0)) / BAND_PX, 0.0, 1.0)
     for a in PANELS:
         if a in MIRROR:
             continue
@@ -275,7 +279,7 @@ def _cut():
         gp = np.full(g.shape, med, np.float32)
         ys, xs = np.nonzero(g < ADJ_PX + BAND_PX)
         gp[ys, xs] = gpx[tree.query(np.c_[(xs + 0.5) / SS, (ys + 0.5) / SS])[1]]
-        t = np.clip((g - ADJ_PX) / BAND_PX, 0.0, 1.0)
+        t = np.maximum(np.clip((g - ADJ_PX) / BAND_PX, 0.0, 1.0), recess)
         wt = t * t * (3.0 - 2.0 * t)
         m = (phi[a] - psi < -(gp + wt * (g - gp))) & ~obst & ~(frames if a == 'MOUTH_LOOP' else False)
         if a in MIDLINE:

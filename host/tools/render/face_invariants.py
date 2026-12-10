@@ -83,14 +83,16 @@ def curvature_fairness_audit():
 
 @fc.cached_panel
 def seam_continuity_audit():
-    """How flush six coupled front plates meet: at every point of the line midway along their seam, the two caps'
-    planes apart along their mean normal (face_gaps.pair: depth across the gap itself left out), the largest median;
-    the mouth display from its inset under the inner cheeks (face_jaw.MOUTH_INSET_MM), the others from flush."""
-    from tools.render import face_gaps as fg, face_jaw as fj
+    """How flush coupled front plates meet: at every point of the line midway along their seam, the two caps' planes
+    apart along their mean normal (face_gaps.pair: depth across the gap itself left out), the largest median; the
+    mouth display from its inset under the inner cheeks (face_jaw.MOUTH_INSET_MM), the others from flush; a plate the
+    partition sets in a recess of its own (face_partition.RECESSED) meets none."""
+    from tools.render import face_gaps as fg, face_jaw as fj, face_partition as fpart
     built = {**fl.frontal_panels(), **fl.cheek_and_nose_panels(), **fl.lower_jaw_and_oled_panels()}
-    pairs = (('brow_amber_keystone', 'brow_amber_tiara'), ('brow_amber_tiara', 'forehead_porcelain_L'),
+    every = (('brow_amber_keystone', 'brow_amber_tiara'), ('brow_amber_tiara', 'forehead_porcelain_L'),
              ('forehead_porcelain_L', 'cheek_outer_L'), ('cheek_inner_L', 'cheek_outer_L'),
              ('cheek_inner_L', 'flexible_oled_panel'), ('flexible_oled_panel', 'chin_amber_bridge'))
+    pairs = tuple(ab for ab in every if all(fg.PLATES[k].upper() + '_LOOP' not in fpart.RECESSED for k in ab))
     inset = {('cheek_inner_L', 'flexible_oled_panel'): fj.MOUTH_INSET_MM}
     keys = {k for ab in pairs for k in ab}
     pl = {k: fg.plate(built[k]) for k in keys}
