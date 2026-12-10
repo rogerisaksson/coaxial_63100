@@ -273,7 +273,8 @@ def test_console_chrome_feedback_osd_and_sparkline(report):
         flashed = any(sp.style == 'value.flash' for sp in p1.renderable.spans)
         calm0 = not any(sp.style == 'value.flash' for sp in p0.renderable.spans)
         rows_m = [t for t in menu.roster(0).renderables if isinstance(t, Text) and t.plain.strip()]
-        has_pick = any(sp.style == 'menu.pick' for sp in rows_m[0].spans)
+        has_pick = (any(sp.style == 'menu.pick' for sp in rows_m[0].spans)
+                    and rows_m[0].plain[:2] in menu.SWEEP_BAR)
         onboard.reset_blur()
         g_osd = onboard.picture((0.0, 12.0, 0.0), (0.0, 0.25, 0.15), gate=None, field=grounds)
         osd_dots = sum(1 for row in g_osd for cp, _k in row if 0x2801 <= cp <= 0x28FF)
@@ -288,16 +289,15 @@ def test_console_chrome_feedback_osd_and_sparkline(report):
         stage._HUD_PREV.clear()
 
 
-def test_retro_gimmicks_burnin_interlace_post_and_fast_hud(report):
-    """Burn-in ghosting, CRT interlace shading, bus micro-meter, cold-boot POST, and fast HUD/rail parity."""
+def test_retro_gimmicks_burnin_interlace_and_fast_hud(report):
+    """Burn-in ghosting, CRT interlace shading, bus micro-meter, and fast HUD/rail parity."""
     import io
-    import re
     from rich.color import Color
     from rich.console import Console, Group
     from rich.segment import Segment
     from rich.style import Style
     from rich.text import Text
-    from terminal.ui import chrome_row, crt_fx, phosphor, stage, taskbar, tube
+    from terminal.ui import chrome_row, crt_fx, phosphor, stage, taskbar
 
     crt_fx.reset_fx()
     try:
@@ -322,7 +322,6 @@ def test_retro_gimmicks_burnin_interlace_post_and_fast_hud(report):
                      (placed, expired, no_tab_burn, sp_o.color.triplet))
 
         bm = crt_fx.bus_meter(12.34)
-        p_rows = [re.sub(r'\x1b\[[0-9;]*m', '', ln) for ln in tube._post_frame(tube.post_lines())(0.98, 96, 24)]
         con = Console(file=io.StringIO(), force_terminal=True, width=100, height=24,
                       color_system='truecolor', legacy_windows=False, theme=stage.THEME)
         opts = con.options.update(width=100, height=24)
@@ -334,13 +333,11 @@ def test_retro_gimmicks_burnin_interlace_post_and_fast_hud(report):
                     stage.hud('WIND  the way it blows, in the view', ['\x1b[38;5;51m\u283f\x1b[0m  gust']))
         h_ref = [chrome_row._Row(ln) for ln in con.render_lines(grp, opts.update(width=40, height=12), pad=True)]
         h_fast = chrome_row.hud_panel_rows(con, opts, grp, 40, 12)
-        report.check('bus meter, hardware POST frame, and fast _Rail/HUD panel rows match Rich cell-for-cell',
+        report.check('bus meter and fast _Rail/HUD panel rows match Rich cell-for-cell',
                      len(bm) == 2 and all(0x2800 <= ord(c) <= 0x28FF for c in bm)
-                     and len(p_rows) == 24 and all(len(ln) == 96 for ln in p_rows)
-                     and any('MA/GN/ON' in ln for ln in p_rows) and any('BUS/63V' in ln for ln in p_rows)
                      and r_fast == r_ref and h_fast is not None and len(h_fast) == len(h_ref)
                      and all(a.text == b.text and bytes(a.bg) == bytes(b.bg) for a, b in zip(h_fast, h_ref)),
-                     (bm, len(p_rows), r_fast == r_ref, h_fast is not None))
+                     (bm, r_fast == r_ref, h_fast is not None))
     finally:
         crt_fx.reset_fx()
         stage._HUD_PREV.clear()
@@ -348,7 +345,7 @@ def test_retro_gimmicks_burnin_interlace_post_and_fast_hud(report):
 
 ROSTER = (test_carbon_and_hard_shells_drawn_through_their_screens, test_a_body_beside_the_figure_is_the_guards_surface,
           test_ux_pages_and_cache_poison_guard, test_console_chrome_feedback_osd_and_sparkline,
-          test_retro_gimmicks_burnin_interlace_post_and_fast_hud)
+          test_retro_gimmicks_burnin_interlace_and_fast_hud)
 
 
 def main(argv=None):

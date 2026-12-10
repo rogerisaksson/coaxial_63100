@@ -32,7 +32,7 @@ from terminal.compiling import SPIN, SPIN_HZ
 from terminal import loader
 from terminal import readout
 from terminal import stand
-from terminal.ui import ahead, bindings, screen as _screen
+from terminal.ui import ahead, bindings, chrome_row, screen as _screen
 from terminal.ui.console import Keys
 from terminal.ui.marquee import Marquee
 from terminal.ui.rate import Corner, rate_of
@@ -57,8 +57,9 @@ LISTED = ENTRIES + (('Q', 'QUIT', 'leave the terminal'),)
 MACHINES = tuple(getattr(page, 'COMPILED', None) for page in loader.pages())
 NEEDS = tuple(compiling.needs_of(page) for page in loader.pages())
 AHEADS = tuple(getattr(page, 'AHEAD', None) for page in loader.pages())
-#: Teletype sweep speed (chars/s) when stepping the front-page selection cursor.
+#: Teletype sweep speed (chars/s) and Braille bar scanner frames for the front-page selection cursor.
 TELETYPE_CPS = 280.0
+SWEEP_BAR = chrome_row.SWEEP_BAR
 _PICK_STATE = {'at': -1, 't': -10.0}
 
 
@@ -213,9 +214,13 @@ def roster(picked):
     elif _PICK_STATE['at'] != picked:
         _PICK_STATE['at'], _PICK_STATE['t'] = picked, now
     pages = hud_pack()['pages'] or KANA
+    bar_glyph = SWEEP_BAR[int(now * chrome_row.SWEEP_BAR_HZ) % len(SWEEP_BAR)]
+    sweep_u = (now % chrome_row.MENU_SWEEP_S) / chrome_row.MENU_SWEEP_S
+    sweep_base = (sweep_u / 0.78) * (chrome_row.MENU_SWEEP_SPAN + 18.0) - 4.0 if sweep_u < 0.78 else -20.0
     for i, (key, name, what) in enumerate(LISTED):
         kana = hud_locale.pad_cells(pages[name][0], 12) if name in pages else ' ' * 12
         busy = _compiling(i, now)
+        wave_c = sweep_base - i * 1.25
         if busy is not None:
             # Greyed while its machine compiles, a spinner before it, what it does said as how far its compile has come.
             row = Text.assemble(('>' if i == picked else ' ', 'greyed'), (spun(i, now), 'value'), ' ',
@@ -227,15 +232,22 @@ def roster(picked):
             age = max(0.0, now - _PICK_STATE['t'])
             shown = min(len(desc), max(4, int(age * TELETYPE_CPS)))
             tail = desc[:shown] + ('_' if shown < len(desc) else '')
-            caret = '\u25b8' if int(now * 3.0) % 2 == 0 else '\u25b9'
-            row = Text.assemble((' ' + caret, 'menu.pick'), (led_g, led_s), (' ', 'menu.pick'),
-                                (key, 'menu.pick'), ('  ', 'menu.pick'), (name.ljust(wide), 'menu.pick'),
-                                (kana, 'menu.pick.name'), ('  ' + tail + ' ', 'menu.pick.dim'))
+            row = Text()
+            row.append(bar_glyph, style='menu.pick.name')
+            row.append(led_g, style=led_s)
+            row.append(' ', style='menu.pick')
+            chrome_row.sweep_append(row, ((key, 'menu.pick'), ('  ', 'menu.pick'), (name.ljust(wide), 'menu.pick'),
+                                          (kana, 'menu.pick.name'), ('  ' + tail + ' ', 'menu.pick.dim')),
+                                    wave_c, 'menu.pick.sweep', 'menu.pick')
         else:
             led_g, led_s = _engine_led(i, False)
-            row = Text.assemble('  ', (led_g, led_s), ' ', (key, 'label'), ('  ', ''),
-                                (name.ljust(wide), 'label'), (kana, 'frame.hud'),
-                                ('  ' + what.upper(), 'label'))
+            row = Text()
+            row.append('  ')
+            row.append(led_g, style=led_s)
+            row.append(' ')
+            chrome_row.sweep_append(row, ((key, 'label'), ('  ', ''), (name.ljust(wide), 'label'),
+                                          (kana, 'frame.hud'), ('  ' + what.upper(), 'label')),
+                                    wave_c, 'name', 'led.warm')
         # Cropped, never wrapped: on a narrow tty a wrapped row doubled the
         # list's height and the page scrolled.
         row.no_wrap, row.overflow = True, 'ellipsis'

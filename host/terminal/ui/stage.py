@@ -70,6 +70,7 @@ THEME = Theme({
     'menu.pick':  'bold color(214) on #0d2329',    # illuminated front-page active row
     'menu.pick.name': 'bold color(51) on #0d2329',
     'menu.pick.dim':  'color(109) on #0d2329',
+    'menu.pick.sweep': 'bold color(229) on #0d2329',
     'led.warm':   'color(43)',                     # pre-warmed Ahead engine status LED
     'led.cold':   'color(239)',                    # cold / unstarted engine LED
     'chip.live':  'black on green3',

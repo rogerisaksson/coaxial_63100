@@ -139,31 +139,20 @@ def _mesh_spec(lit, w_px: int, h_px: int, object_only: bool = False, chased: boo
                 m2, c2, cam2 = s2[6], s2[7], cam0
     cam_h = max(float(cam0[6]), 32.0)
     dt0_eff, dt1_eff = max(dt0, 0.012), max(dt1, 0.012)
-    # High-speed / high-G rocket-launch surge: smoothly blend prior camera pose toward `(m0, c0)` so
-    # fast spectator tracking (`full tilt`, `knife pass`) and WEP launches retain true 3D craft blur
-    # while calm flight, straight chase cruise (<= 15 m/s, 0 acc), and mouse orbit stay razor sharp.
-    if not object_only and len(smp0) and len(smp1) == len(smp0):
-        ctr0 = smp0.mean(axis=0)
-        ctr1 = smp1.mean(axis=0)
-        wv0 = (ctr0 - ctr1) / dt0_eff
-        w_spd = float(np.linalg.norm(wv0))
-        w_acc = 0.0
-        if has_p2 > 0.5 and len(smp2) == len(smp0):
-            wv1 = (ctr1 - smp2.mean(axis=0)) / dt1_eff
-            w_acc = float(np.linalg.norm((wv0 - wv1) / max(0.5 * (dt0_eff + dt1_eff), 0.012)))
-        if chased:
-            u_spd = max(0.0, min(1.0, (w_spd - 16.2) / 6.0)) ** 1.5
-            u_acc = (max(0.0, min(1.0, (w_acc - 12.0) / 24.0)) ** 1.35) if w_spd > 3.5 else 0.0
-        else:
-            u_spd = max(0.0, min(1.0, (w_spd - 7.0) / 11.0)) ** 1.5
-            u_acc = (max(0.0, min(1.0, (w_acc - 12.0) / 24.0)) ** 1.35) if w_spd > 3.0 else 0.0
-        surge = min(0.85, max(u_spd, 0.85 * u_acc))
+    # Tangential launch/braking surge (`|d|v|/dt|`): activates on hard rocket launches and WEP burns
+    # while staying strictly 0 on steady constant-speed airplane flight, wide turns, and mouse orbit.
+    if not object_only and has_p2 > 0.5 and len(smp0) and len(smp1) == len(smp0) and len(smp2) == len(smp0):
+        ctr0, ctr1, ctr2 = smp0.mean(axis=0), smp1.mean(axis=0), smp2.mean(axis=0)
+        w_spd0 = float(np.linalg.norm(ctr0 - ctr1)) / dt0_eff
+        w_spd1 = float(np.linalg.norm(ctr1 - ctr2)) / dt1_eff
+        a_lin = abs(w_spd0 - w_spd1) / max(0.5 * (dt0_eff + dt1_eff), 0.012)
+        surge = (min(0.80, max(0.0, min(1.0, (a_lin - 14.0) / 26.0)) ** 1.40)
+                 if w_spd0 > 3.5 else 0.0)
         if surge > 0.01:
             c1 = c1 + surge * (c0 - c1)
             m1 = _blend_mat(m1, m0, surge, np)
-            if has_p2 > 0.5:
-                c2 = c2 + surge * (c0 - c2)
-                m2 = _blend_mat(m2, m0, surge, np)
+            c2 = c2 + surge * (c0 - c2)
+            m2 = _blend_mat(m2, m0, surge, np)
     vp0, vp1 = _vp_pts(smp0, m0, c0, cam0), _vp_pts(smp1, m1, c1, cam1)
     # Gently assist compact chase-camera craft spans without amplifying close-up stunt views.
     if not object_only and len(vp0) >= 2:
