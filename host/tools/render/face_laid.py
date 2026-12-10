@@ -163,13 +163,18 @@ def _front_plate(ln, fn_z, col=SHELL_CF, rim=CRANIUM_RIM, bd=0.68, th=3.6, cr=6.
     return fr.camera_ray_planar_panel(ff.eye_seam_mitre(ln, ff.round_eye_loop(ln, fcon.active_loop(ln))), fr.CANONICAL_CAMERAS['front'], ez, cs, bev, bd, th, col, rim, fcon.active_holes(ln), corner_r_px=cr)
 
 
+#: The corner radius (front px) of the plates meeting at the forehead's cross (the keystone, the brows; the nose's
+#: own): their corners pointing into one junction as robot_face_1's, not rounded back from it (the user's ask).
+JUNCTION_R_PX = 1.2
+
+
 @fc.cached_panel
 def frontal_panels():
     fp, eb, ed, bs = _front_plate, fflush.brow_surface(fc.cache_key()), plate_z('forehead-diamond'), fflush.brow_seams(fc.cache_key())
-    return {'brow_amber_keystone': fp('DIAMOND_LOOP', ed, AMBER_GOLD, AMBER_DARK, 0.46, 3.6, bev=0.85),
+    return {'brow_amber_keystone': fp('DIAMOND_LOOP', ed, AMBER_GOLD, AMBER_DARK, 0.46, 3.6, JUNCTION_R_PX, bev=0.85),
             'brow_amber_tiara': fp('TIARA_LOOP', plate_z('forehead-wings'), AMBER_GOLD, AMBER_DARK, 0.46, 2.3, 0.0, bev=0.85),
-            'forehead_porcelain_L': fp('BROW_L_LOOP', eb, SHELL_CF, CRANIUM_RIM, 0.40, 1.85, 3.2, 'brow', 1.0, 0.75, bs),
-            'forehead_porcelain_R': fp('BROW_R_LOOP', eb, SHELL_CF, CRANIUM_RIM, 0.40, 1.85, 3.2, 'brow', -1.0, 0.75, bs)}
+            'forehead_porcelain_L': fp('BROW_L_LOOP', eb, SHELL_CF, CRANIUM_RIM, 0.40, 1.85, JUNCTION_R_PX, 'brow', 1.0, 0.75, bs),
+            'forehead_porcelain_R': fp('BROW_R_LOOP', eb, SHELL_CF, CRANIUM_RIM, 0.40, 1.85, JUNCTION_R_PX, 'brow', -1.0, 0.75, bs)}
 
 
 def _nostril_bores(holes, ez, cam, axis, design_ry_px=8.6):
