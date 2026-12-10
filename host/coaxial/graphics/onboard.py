@@ -29,7 +29,7 @@ SKY, GROUND = ((16, 40, 54), (4, 10, 20)), ((10, 26, 30), (2, 6, 8))
 APART = 3.0
 
 #: Pure airspeed radial streak tint and 30 deterministic 3D world-wrapped particle seeds for the gimbal.
-SPEED_INK = (132, 202, 220)
+SPEED_INK = (92, 148, 164)
 _SPEED_SEEDS = tuple(
     (((k * 0.61803398875) % 1.0),
      ((k * 0.32471795724 + 0.23) % 1.0),
@@ -126,7 +126,7 @@ def _speed_streaks(eye, vel, m, cam, centre):
     ys, xs, _w, _which = scenery.strokes(np.asarray(segs, float), m, cam, centre)
     if not len(ys):
         return None, None
-    return ys, xs, 0.06 + 0.52 * intensity
+    return ys, xs, 0.05 + 0.42 * intensity
 
 
 #: Optical nose-camera OSD crosshair ink (subdued Nostromo lens cyan-ash, yields to scenery).

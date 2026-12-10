@@ -288,18 +288,42 @@ def test_docked_foc_panel_and_braille_o_radar(report):
                  and next_dots >= 6,
                  f'r_quad={r_quad:.1f} r_aero={r_aero:.1f} next_dots={next_dots}')
 
-    # Slalom pylons on airfield (G3..G5) classify as open-bracket pass-side indicators, not hollow O rings.
+    # Slalom pylons on airfield (G3..G5) draw horizontally mirrored '[' / ']' pass brackets even in steep weave turns.
     p_dirs_a = avionics._pylon_dirs(airfield)
     p_dirs_q = avionics._pylon_dirs(grounds)
-    p3 = airfield.GATES[3]
-    rad_p = avionics.gate_radar((float(p3[0]) + 10.0, 4.0, float(p3[2]) + 10.0), 50.0, 110, 32, 3, airfield, clock=0.0)
-    pylon_dots = sum(bin(cp - 0x2800).count('1') for cp, pk in rad_p.values()
-                     if pk == next_pk and 0x2801 <= cp <= 0x28FF)
+    p3, p4 = airfield.GATES[3], airfield.GATES[4]
+
+    def _has_bracket(rad, sign):
+        pts_xy = set()
+        r0 = min(r for r, _c in rad) + 1
+        c0 = min(c for _r, c in rad) + 1
+        bit_xy = ((0, 0, 0x01), (0, 1, 0x02), (0, 2, 0x04), (1, 0, 0x08),
+                  (1, 1, 0x10), (1, 2, 0x20), (0, 3, 0x40), (1, 3, 0x80))
+        for (r, c), (cp, pk) in rad.items():
+            if pk == next_pk and 0x2801 <= cp <= 0x28FF:
+                b = cp - 0x2800
+                for dx, dy, mask in bit_xy:
+                    if b & mask:
+                        pts_xy.add(((c - c0) * 2 + dx, (r - r0) * 4 + dy))
+        return any(
+            {(x, y - 1), (x, y), (x, y + 1), (x + sign, y - 1), (x + 2 * sign, y - 1),
+             (x + sign, y + 1), (x + 2 * sign, y + 1)} <= pts_xy
+            and (x + sign, y) not in pts_xy
+            for x, y in pts_xy
+        )
+
+    rad_p3 = avionics.gate_radar((float(p3[0]) + 14.0, 4.0, float(p3[2]) + 12.0), 50.0, 110, 32, 3, airfield, clock=0.5)
+    rad_p3s = avionics.gate_radar((float(p3[0]) + 2.0, 4.0, float(p3[2]) + 18.0), 5.0, 110, 32, 3, airfield, clock=0.5)
+    rad_p4 = avionics.gate_radar((float(p4[0]) + 14.0, 4.0, float(p4[2]) + 12.0), 50.0, 110, 32, 4, airfield, clock=0.5)
+    rad_p4s = avionics.gate_radar((float(p4[0]) + 22.0, 4.0, float(p4[2]) + 2.0), 95.0, 110, 32, 4, airfield, clock=0.5)
+    open_right = _has_bracket(rad_p3, 1) and _has_bracket(rad_p3s, 1)
+    open_left = _has_bracket(rad_p4, -1) and _has_bracket(rad_p4s, -1)
     dot34 = p_dirs_a[3][0] * p_dirs_a[4][0] + p_dirs_a[3][1] * p_dirs_a[4][1]
     dot35 = p_dirs_a[3][0] * p_dirs_a[5][0] + p_dirs_a[3][1] * p_dirs_a[5][1]
-    report.check('airfield slalom pylons alternate open-bracket pass directions while grounds stay hollow O gates',
-                 set(p_dirs_a) == {3, 4, 5} and not p_dirs_q and dot34 < -0.9 and dot35 > 0.9 and pylon_dots >= 6,
-                 f'dirs={sorted(p_dirs_a)} dot34={dot34:.2f} dot35={dot35:.2f} pylon_dots={pylon_dots}')
+    report.check('airfield slalom pylons mirror open-bracket pass direction left vs right even at steep weave yaw',
+                 set(p_dirs_a) == {3, 4, 5} and not p_dirs_q and dot34 < -0.9 and dot35 > 0.9
+                 and open_right and open_left,
+                 f'dirs={sorted(p_dirs_a)} open_r={open_right} open_l={open_left}')
 
 
 ROSTER = (test_crt_collapse_tear_corner_convergence_and_menu_bus,

@@ -32,9 +32,9 @@ _RING_PTS = tuple((math.cos(k * math.tau / _RING_STEPS), math.sin(k * math.tau /
 #: Hollow Braille 'o' ring dot patterns for course gates (integer offsets avoid round-to-even collapse).
 _GATE_O = ((-1, 0), (1, 0), (0, -1), (0, 1))
 _NEXT_O = ((0, -2), (1, -2), (-1, -1), (2, -1), (-1, 0), (2, 0), (0, 1), (1, 1))
-#: Open-bracket ('E' without middle bar) Braille slalom pylon dots in integer `(open_u, spine_v)` space.
-_PYLON_E = ((-1, -1), (0, -1), (1, -1), (-1, 0), (-1, 1), (0, 1), (1, 1))
-_NEXT_E = ((-1, -2), (0, -2), (1, -2), (-1, -1), (-1, 0), (-1, 1), (0, 1), (1, 1))
+#: Open-bracket ('E' without middle bar) Braille slalom pylon dots in integer `(pass_u, vertical_v)` space.
+_PYLON_E = ((1, -1), (2, -1), (1, 0), (1, 1), (2, 1))
+_NEXT_E = ((1, -1), (2, -1), (3, -1), (1, 0), (1, 1), (2, 1), (3, 1))
 #: Width ceiling (m) classifying a narrow vertical course marker as a slalom pylon rather than a hoop gate.
 PYLON_MAX_W = 1.0
 
@@ -245,18 +245,12 @@ def gate_radar(at, yaw_deg, width, height, gate, field=grounds, clock=0.0, taken
         is_next = idx == gate
         if not is_next and d > range_m * 0.90:
             continue
-        lim_x, lim_y = (rx_m - 2.0, ry_m - 2.0) if is_next else (rx_m - 1.5, ry_m - 1.5)
-        scale = min(1.0, d / range_m) / max(d, 1e-6)
         p_vec = p_dirs.get(idx)
-        p_card = None
-        if p_vec is not None:
-            ux_r = p_vec[0] * rx + p_vec[1] * rz
-            uy_r = -(p_vec[0] * fx + p_vec[1] * fz)
-            if abs(ux_r) >= abs(uy_r):
-                p_card = (1.0 if ux_r >= 0.0 else -1.0, 0.0)
-            else:
-                p_card = (0.0, 1.0 if uy_r >= 0.0 else -1.0)
-        plotted.append((cx + side * scale * lim_x, cy - fwd * scale * lim_y, is_next, p_card))
+        p_sign = (1 if (p_vec[0] * rx + p_vec[1] * rz) >= 0.0 else -1) if p_vec is not None else 0
+        lim_x = (rx_m - 3.0 if p_sign else rx_m - 2.0) if is_next else (rx_m - 2.0 if p_sign else rx_m - 1.5)
+        lim_y = ry_m - 2.0 if is_next else ry_m - 1.5
+        scale = min(1.0, d / range_m) / max(d, 1e-6)
+        plotted.append((cx + side * scale * lim_x, cy - fwd * scale * lim_y, is_next, p_sign))
 
     # Outer range ring.
     for ca, sa in _RING_PTS:
@@ -269,19 +263,19 @@ def gate_radar(at, yaw_deg, width, height, gate, field=grounds, clock=0.0, taken
         for s in range(2, 11):
             frac = s / 10.0
             sx, sy = cx + rx_m * frac * sa, cy - ry_m * frac * ca
-            if not any(math.hypot(sx - bx, sy - by) < (1.4 if nxt else 0.9) for bx, by, nxt, _pc in plotted):
+            if not any(math.hypot(sx - (bx + (2.0 if nxt else 1.5) * ps), sy - by)
+                       < ((1.8 if ps else 1.4) if nxt else (1.4 if ps else 0.9))
+                       for bx, by, nxt, ps in plotted):
                 put_dot(sx, sy, rgb, pr)
-    # Draw through-gates as hollow Braille 'o'/'O' rings and slalom pylons as open '['/']' pass-side brackets.
+    # Draw through-gates as hollow Braille 'o'/'O' rings and slalom pylons as mirrored '['/']' pass brackets.
     blink = int(float(clock) * 4.0) % 2 == 0
-    for bx, by, is_next, p_card in plotted:
+    for bx, by, is_next, p_sign in plotted:
         ibx, iby = int(round(bx)), int(round(by))
         col = (RADAR_NEXT_INK if blink else RADAR_NEXT_DIM) if is_next else RADAR_GATE_INK
         pr = 5 if is_next else 4
-        if p_card is not None:
-            ux, uy = int(p_card[0]), int(p_card[1])
-            vx, vy = -uy, ux
+        if p_sign:
             for du, dv in (_NEXT_E if is_next else _PYLON_E):
-                put_dot(ibx + du * ux + dv * vx, iby + du * uy + dv * vy, col, pr)
+                put_dot(ibx + du * p_sign, iby + dv, col, pr)
         else:
             for ox, oy in (_NEXT_O if is_next else _GATE_O):
                 put_dot(ibx + ox, iby + oy, col, pr)

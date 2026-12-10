@@ -319,7 +319,6 @@ def test_dod_braille_and_swept_rings_parity(report):
                  np.array_equal(bc[0], bp[0]) and np.array_equal(bc[1], bp[1]) and ink_err <= 1e-12,
                  'ink_err=%.2e' % ink_err)
 
-    pop = np.array([bin(i).count('1') for i in range(256)], np.uint8)
     prop_err = 0.0
     for mode in (0, 1, 2, 4):
         for is_3d in (False, True):
@@ -327,9 +326,9 @@ def test_dod_braille_and_swept_rings_parity(report):
             p_ink = rng.uniform(0.0, 255.0, (h, w, 3)) if is_3d else np.array([120.0, 180.0, 210.0])
             ic, ip = bc[2].copy(), bc[2].copy()
             ok_c = c_braille.braille_prop(dots, p_ink, mode, bc[0], bc[1], ic, w, h)
-            lit._prop_py(np, dots, p_ink, mode, bc[0], bc[1] == 0, pop, ip, w, h)
+            c_braille.prop_fallback(dots, p_ink, mode, bc[0], bc[1], ip, w, h)
             prop_err = max(prop_err, float(np.max(np.abs(ic - ip))) if ok_c else 999.0)
-    report.check('C11 rs_braille_prop matches _prop_py across modes (0, 1, 2, 4) and 1D/3D inks',
+    report.check('C11 rs_braille_prop matches prop_fallback across modes (0, 1, 2, 4) and 1D/3D inks',
                  prop_err <= 1e-12, 'max_err=%.2e' % prop_err)
 
     cells_r = bc[0].copy()
@@ -342,8 +341,8 @@ def test_dod_braille_and_swept_rings_parity(report):
         (6, w - 1): (ord('D'), (255 << 40) | (200 << 32) | (100 << 24) | 0x010203),
     }
     rc = c_braille.braille_runs(cells_r, bc[2], lit.INK_STEP, w, h, ov)
-    rp = lit._braille_runs_py(np, cells_r, bc[2], w, h, ov)
-    report.check('C11 rs_braille_runs matches _braille_runs_py on blank rows and 49-bit bg keys',
+    rp = c_braille.runs_fallback(cells_r, bc[2], lit.INK_STEP, w, h, ov)
+    report.check('C11 rs_braille_runs matches runs_fallback on blank rows and 49-bit bg keys',
                  rc == rp, 'mismatch' if rc != rp else 'bit-exact')
 
     ang = np.arange(96) * (2.0 * math.pi / 96)
