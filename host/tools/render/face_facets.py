@@ -65,8 +65,19 @@ def _plane_coeffs(p0, p1, p2):
     return (a, b, z0 - a * x0 - b * y0)
 
 
+def _tri_d2(qx, qy, x0, y0, x1, y1, x2, y2):
+    """Squared distance from `(qx, qy)` to the facet triangle's edges."""
+    d2 = 1e18
+    for ax, ay, bx, by in ((x0, y0, x1, y1), (x1, y1, x2, y2), (x2, y2, x0, y0)):
+        dx, dy = bx - ax, by - ay
+        t = min(1.0, max(0.0, ((qx - ax) * dx + (qy - ay) * dy) / max(dx * dx + dy * dy, 1e-12)))
+        d2 = min(d2, (qx - ax - t * dx) ** 2 + (qy - ay - t * dy) ** 2)
+    return d2
+
+
 def _bary(pts3, tris, qx, qy):
-    """Vertex weights of the facet plane at `(qx, qy)`: the facet holding it, else the facet with the nearest centre."""
+    """Vertex weights of the facet plane at `(qx, qy)`: the facet holding it, else the facet nearest it (by its edges:
+    the nearest centre can be a far facet's, whose plane steps away from its neighbours' past the network)."""
     best = None
     for a, b, c in tris:
         (x0, y0, _z0), (x1, y1, _z1), (x2, y2, _z2) = pts3[a], pts3[b], pts3[c]
@@ -77,7 +88,7 @@ def _bary(pts3, tris, qx, qy):
         w1 = ((y2 - y0) * (qx - x2) + (x0 - x2) * (qy - y2)) / den
         if w0 >= -1e-6 and w1 >= -1e-6 and 1.0 - w0 - w1 >= -1e-6:
             return ((a, w0), (b, w1), (c, 1.0 - w0 - w1))
-        d2 = (qx - (x0 + x1 + x2) / 3.0) ** 2 + (qy - (y0 + y1 + y2) / 3.0) ** 2
+        d2 = _tri_d2(qx, qy, x0, y0, x1, y1, x2, y2)
         if best is None or d2 < best[0]:
             best = (d2, ((a, w0), (b, w1), (c, 1.0 - w0 - w1)))
     return best[1] if best else ()
@@ -115,8 +126,7 @@ def _poly_data(pid, base_fn, cache_tok=None, seams=()):
     for a, b, c in tris:
         p0, p1, p2 = pts3[a], pts3[b], pts3[c]
         den = (p1[1] - p2[1]) * (p0[0] - p2[0]) + (p2[0] - p1[0]) * (p0[1] - p2[1])
-        t_info.append((p0[0], p0[1], p1[0], p1[1], p2[0], p2[1], den, *_plane_coeffs(p0, p1, p2),
-                       (p0[0] + p1[0] + p2[0]) / 3.0, (p0[1] + p1[1] + p2[1]) / 3.0))
+        t_info.append((p0[0], p0[1], p1[0], p1[1], p2[0], p2[1], den, *_plane_coeffs(p0, p1, p2)))
     res = (abs_x, pts3, tris, tuple(t_info))
     if cache_tok is not None:
         if len(_POLY_CACHE) > 64:
@@ -130,7 +140,7 @@ def eval_faceted_z(pid, x, y, base_fn, cache_tok=None, seams=()):
     abs_x, _pts3, _tris, t_info = _poly_data(pid, base_fn, cache_tok, seams)
     qx, qy = (abs(float(x)) if abs_x else float(x)), float(y)
     best_d2, z_f = 1e18, 0.0
-    for x0, y0, x1, y1, x2, y2, den, pa, pb, pc, cx, cy in t_info:
+    for x0, y0, x1, y1, x2, y2, den, pa, pb, pc in t_info:
         if abs(den) < 1e-12:
             continue
         w0 = ((y1 - y2) * (qx - x2) + (x2 - x1) * (qy - y2)) / den
@@ -138,7 +148,7 @@ def eval_faceted_z(pid, x, y, base_fn, cache_tok=None, seams=()):
         if w0 >= -1e-6 and w1 >= -1e-6 and (1.0 - w0 - w1) >= -1e-6:
             z_f = pa * qx + pb * qy + pc
             break
-        d2 = (qx - cx) ** 2 + (qy - cy) ** 2
+        d2 = _tri_d2(qx, qy, x0, y0, x1, y1, x2, y2)
         if d2 < best_d2:
             best_d2, z_f = d2, pa * qx + pb * qy + pc
     if pid in EYE_FLOORED:
@@ -197,14 +207,14 @@ def _facet_only(pid, x, y, base_fn, cache_tok, seams):
     abs_x, _pts3, _tris, t_info = _poly_data(pid, base_fn, cache_tok, seams)
     qx, qy = (abs(float(x)) if abs_x else float(x)), float(y)
     best_d2, z_f = 1e18, 0.0
-    for x0, y0, x1, y1, x2, y2, den, pa, pb, pc, cx, cy in t_info:
+    for x0, y0, x1, y1, x2, y2, den, pa, pb, pc in t_info:
         if abs(den) < 1e-12:
             continue
         w0 = ((y1 - y2) * (qx - x2) + (x2 - x1) * (qy - y2)) / den
         w1 = ((y2 - y0) * (qx - x2) + (x0 - x2) * (qy - y2)) / den
         if w0 >= -1e-6 and w1 >= -1e-6 and (1.0 - w0 - w1) >= -1e-6:
             return pa * qx + pb * qy + pc
-        d2 = (qx - cx) ** 2 + (qy - cy) ** 2
+        d2 = _tri_d2(qx, qy, x0, y0, x1, y1, x2, y2)
         if d2 < best_d2:
             best_d2, z_f = d2, pa * qx + pb * qy + pc
     return z_f
