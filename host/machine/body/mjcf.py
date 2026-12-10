@@ -7,7 +7,7 @@ over its own.
 import math
 
 from machine import libm_bound
-from machine.body import build, drives, figure, guards, peripherals, skeleton
+from machine.body import build, drives, figure, guards, peripherals, peripherals_cfg as _c, skeleton
 from machine.world import floor, room
 from machine.body.drives import kind
 from machine.body.figure import HAIR_AT, HEM_AT, JOINTS, MASS_KG, SEGMENTS, contacts as undersides
@@ -47,6 +47,12 @@ GUARDS = 2, 1
 FRICTION, TORSION_M, SOLE_ROLL_M = _mj['sole']
 SOLE_S, SOLE_DAMP = float(_mj['sole_s']), float(_mj['sole_damp'])
 SOLE_SOFT, SOLE_WIDTH_M = float(_mj['sole_soft']), float(_mj['sole_width_m'])
+#: The sole's edge as it first touches: a strip its rubber's thickness wide where the flat sole bears its half-width -
+#: that many times as yielding as borne whole (solimp's dmin against SOLIMP_FULL), the garments' as sole_soft. As hard
+#: as the flat sole, its corners met the floor and let go each millisecond through a held jump's push (its soles'
+#: loads jumped 16-20 N a millisecond) and it landed one sole first in 1 of 13 wobbles, each wobble its own.
+SOLIMP_FULL = _c.SOLIMP_FULL
+SOLE_EDGE = round(1.0 / (1.0 + figure.SOLE_HALF / SOLE_WIDTH_M * (1.0 - SOLIMP_FULL) / SOLIMP_FULL), 1)
 PAD_SOFT, PAD_S, PAD_DAMP = float(_mj['pad_soft']), float(_mj['pad_s']), float(_mj['pad_damp'])
 LACE_AT, LACE_M, LACE_S, LACE_HOLD_N = _mj['lace']
 
@@ -198,7 +204,7 @@ def _mjcf(bones, free=True):
     kids, riders = {}, build.riders() if PLACED and not shells else {}
     for seg in SEGMENTS:
         kids.setdefault(seg[1], []).append(seg)
-    give = ' solref="%g %g" solimp="%g 0.95 %g"' % (SOLE_S, SOLE_DAMP, SOLE_SOFT, SOLE_WIDTH_M)
+    give = ' solref="%g %g" solimp="%g %g %g"' % (SOLE_S, SOLE_DAMP, SOLE_EDGE, SOLIMP_FULL, SOLE_WIDTH_M)
     cloth = ' solref="%g %g" solimp="%g 0.95 %g"' % (SOLE_S, SOLE_DAMP, SOLE_SOFT, CLOTH_GIVE_M)
     contacts = ' contype="1" conaffinity="2"'
     parts = skeleton.bodies() if bones else []

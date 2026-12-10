@@ -43,6 +43,8 @@ SGM_UNIQUE_NUM = 3.0
 
 #: Simulation world contact period, substep decimation, warm-start and virtual slew ratios (`world_cfg`).
 SOLREF_BUS_TICKS = 5.0
+#: A contact's impedance borne whole, solimp's dmax: the sole's (`mjcf`).
+SOLIMP_FULL = 0.95
 SUBSTEP_PWM_DIV = 10.0
 STAND_HEIGHT_X = 1.5
 WARM_SPAN_SHARE = 0.75
