@@ -8,7 +8,7 @@ CALIBRATION_PATH = pathlib.Path(__file__).with_name('face_calibration.json')
 
 
 def load_calibration() -> dict[str, Any]:
-    """Read `face_calibration.json` as `{tuning, contours_packed, panel_holes_px}`."""
+    """Read `face_calibration.json` as `{tuning, contours_packed, panel_holes_px, seam_gaps_mm}`."""
     raw = json.loads(CALIBRATION_PATH.read_text(encoding='utf-8'))
     holes = {
         k: tuple(
@@ -21,10 +21,11 @@ def load_calibration() -> dict[str, Any]:
         'tuning': {k: float(v) for k, v in raw['tuning'].items()},
         'contours_packed': str(raw['contours_packed']),
         'panel_holes_px': holes,
+        'seam_gaps_mm': {k: float(v) for k, v in raw.get('seam_gaps_mm', {}).items()},
     }
 
 
-def update_calibration(tuning=None, contours_packed=None, panel_holes_px=None) -> None:
+def update_calibration(tuning=None, contours_packed=None, panel_holes_px=None, seam_gaps_mm=None) -> None:
     """Atomically update one or more sections of `face_calibration.json`."""
     raw = json.loads(CALIBRATION_PATH.read_text(encoding='utf-8'))
     if tuning is not None:
@@ -44,6 +45,8 @@ def update_calibration(tuning=None, contours_packed=None, panel_holes_px=None) -
                 for h in vs]
             for k, vs in panel_holes_px.items()
         }
+    if seam_gaps_mm is not None:
+        raw['seam_gaps_mm'] = {k: round(float(seam_gaps_mm[k]), 3) for k in sorted(seam_gaps_mm)}
     tmp = CALIBRATION_PATH.with_name(f'{CALIBRATION_PATH.name}.{os.getpid()}.tmp')
     try:
         tmp.write_text(json.dumps(raw, indent=2) + '\n', encoding='utf-8', newline='\n')

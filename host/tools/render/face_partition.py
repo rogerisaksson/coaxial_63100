@@ -12,6 +12,8 @@ from PIL import Image, ImageDraw
 from scipy import ndimage as nd
 from scipy.spatial import KDTree
 
+from tools.render import face_calibration as fcal
+
 #: The plates cut, the right ones mirrored from the left, the midline ones made symmetric.
 PANELS = ('TIARA_LOOP', 'DIAMOND_LOOP', 'BROW_L_LOOP', 'BROW_R_LOOP', 'NOSE_LOOP', 'ICHEEK_L_LOOP', 'ICHEEK_R_LOOP',
           'OCHEEK_L_LOOP', 'OCHEEK_R_LOOP', 'MOUTH_LOOP', 'CHIN_LOOP')
@@ -20,8 +22,17 @@ MIDLINE = ('TIARA_LOOP', 'DIAMOND_LOOP', 'NOSE_LOOP', 'MOUTH_LOOP', 'CHIN_LOOP')
 #: Plates set in a recess of their own, as robot_face_1's diamond is: no seam shared, and within ADJ_PX of their
 #: outline every plate keeps its traced one (blended back over BAND_PX), so the recess stays robot_face_1's.
 RECESSED = ('DIAMOND_LOOP',)
-#: The even gap (mm, in space on the plates' own surfaces as the front camera casts them).
+#: The gap (mm, in space on the plates' own surfaces as the front camera casts them) on a seam none is measured for;
+#: SEAM_GAPS_MM ('A|B' of left or midline loops, sorted) the black robot_face_1 shows on each seam, as face_seams
+#: matches it from its front picture into face_calibration.json.
 GAP_MM = 1.7
+SEAM_GAPS_MM = fcal.load_calibration()['seam_gaps_mm']
+
+
+def gap_mm(a, b):
+    """The gap (mm) the cut keeps between plates `a` and `b`: robot_face_1's on that seam, else GAP_MM."""
+    a, b = sorted((str(MIRROR.get(a, a)), str(MIRROR.get(b, b))))
+    return SEAM_GAPS_MM.get(f'{a}|{b}', GAP_MM)
 #: Plates whose outlines come within ADJ_PX (front px) share a seam; past it the traced outline returns over BAND_PX.
 ADJ_PX, BAND_PX = 23.0, 8.0
 #: The front picture laid SS times finer; its midline column (px), about which the cut mirrors.
@@ -171,8 +182,8 @@ def grad_at(arr, ys, xs):
 
 
 def _gap_px(loops, phi, adj, obst):
-    """The even gap in front px along every seam (KDTree of the samples, px each): GAP_MM over the front camera's mm
-    per px across the seam on the line midway, the two plates' surfaces averaged; smoothed over 7 neighbours."""
+    """The gap in front px along every seam (KDTree of the samples, px each): the seam's gap_mm over the front camera's
+    mm per px across the seam on the line midway, the two plates' surfaces averaged; smoothed over 7 neighbours."""
     from tools.render import face_ray as fr
     ez, cam, w = _surfaces(), _cam(), _grid()[0]
     (ox, oy, oz), _t, (fx, fy, fz), (rx, ry, rz), (ux, uy, uz), _d, th, _a, wc, hc, dcx, dcy = fr._cam_basis(cam)
@@ -205,7 +216,7 @@ def _gap_px(loops, phi, adj, obst):
                 mm = [float(np.linalg.norm(lift(nm, u + 0.5 * n[0], v + 0.5 * n[1]) - lift(nm, u - 0.5 * n[0], v - 0.5 * n[1]))) for nm in (a, b)]
                 for uu in ((u,) if a in MIDLINE and b in MIDLINE else (u, 2 * MID_PX - u)):
                     samples.append((uu, v))
-                    gpx.append(GAP_MM / (0.5 * (mm[0] + mm[1])))
+                    gpx.append(gap_mm(a, b) / (0.5 * (mm[0] + mm[1])))
     samples, gpx = np.asarray(samples), np.asarray(gpx)
     tree = KDTree(samples)
     return tree, np.array([float(np.median(gpx[tree.query(q, k=7)[1]])) for q in samples])
@@ -355,4 +366,4 @@ def loop(name):
     if name not in PANELS or _BUSY[0]:
         return None
     ck = fc.cache_key()
-    return _cut_for((ck[:4], ck[5:], fcon.CONTOURS_PACKED, GAP_MM))[name]
+    return _cut_for((ck[:4], ck[5:], fcon.CONTOURS_PACKED, GAP_MM, tuple(sorted(SEAM_GAPS_MM.items()))))[name]

@@ -17,7 +17,8 @@ PRACTICES = (
     'run with 25 GB left free, heavy runs one after another.',
     "Every panel is a printed shell: its edge folded over a round into a wall in the panel's tone, at least 1.8 mm "
     'thick, never a sheet.',
-    'One even gap between all panels, the same in space on every seam.',
+    "The black between the panels as wide as robot_face_1's, seam by seam (face_seams: its pictures and ours split "
+    'alike along their dark), never one gap pressed on every seam.',
     "Eyes as compact as robot_face_1's, never drawn out toward the temples.",
     'The inner cheek next to the nose never stands out or hides the nose seam from the side; under the eyes the '
     "cheeks stand as deep as robot_face_1's.",
@@ -37,9 +38,10 @@ PRACTICES = (
 CHECKS = (
     ('persp_camera', "The 3/4 view through robot_face_1's own camera, posed as the user states: the preset lays the "
      "face's symmetry features within 2 px of their fresh solve (px).", 'shots.camera.preset_drift_px', '<=', 2.0),
-    ('even_gap', 'One even gap between all panels: the gap in space spreads at most 1.35 times (p90 over p10).',
-     'gaps.all.spread', '<=', 1.35),
-    ('gap_size', 'The even gap 1.7 mm in space: the median within 0.15 mm of it.', 'gaps.all.p50_off', '<=', 0.15),
+    ('seam_black', "The black between the panels as wide as robot_face_1's on every seam in front (the worst seam's "
+     'width off its, as a share).', 'seams.front_worst', '<=', 0.15),
+    ('seam_black_persp', "The black between the panels as robot_face_1's in 3/4, the master view (the worst seam's width "
+     'off its, as a share).', 'seams.persp_worst', '<=', 0.25),
     ('shell_walls', "No panel edge painted the gap's dark: every wall in its panel's tone (dark wall triangles).",
      'gaps.shells.dark_walls', '<=', 0),
     ('shell_thick', 'Every panel at least 1.8 mm thick (the thinnest, mm).', 'gaps.shells.min_thick_mm', '>=', 1.8),

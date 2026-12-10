@@ -14,7 +14,7 @@ import pathlib
 import time
 
 #: The stages of a round, in the order they run.
-STAGES = ('shots', 'diffs', 'gaps', 'eyes', 'profile', 'pixels', 'guards')
+STAGES = ('shots', 'diffs', 'gaps', 'seams', 'eyes', 'profile', 'pixels', 'guards')
 #: The pictures diffed and zoomed (face_diffs.REGIONS), by the name of their reference | ours file.
 DIFFED = ('front', 'side', 'persp')
 
@@ -45,7 +45,7 @@ def _diffs(out):
 def run(ref_dir, out, skip=()):
     """Every stage not in `skip`, its results and seconds (a skipped stage keeps what the round already in `out`
     measured, as its pictures stay); the requirements judged; round.json written."""
-    from tools.render import face_eyes, face_gaps, face_profile, face_rules, face_shots
+    from tools.render import face_eyes, face_gaps, face_profile, face_rules, face_seams, face_shots
     out = pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=True)
     kept = json.loads((out / 'round.json').read_text(encoding='utf-8')) if (out / 'round.json').exists() else {}
@@ -53,6 +53,7 @@ def run(ref_dir, out, skip=()):
     steps = {'shots': lambda: face_shots.shoot(ref_dir, out),
              'diffs': lambda: _diffs(out),
              'gaps': face_gaps.measure,
+             'seams': lambda: face_seams.measure(out),
              'eyes': lambda: face_eyes.measure(out / 'ref_ours_front.png', out),
              'profile': lambda: face_profile.measure(out / 'ref_ours_side.png', out / 'ids_side.png'),
              'pixels': lambda: _pixels(ref_dir, out),
