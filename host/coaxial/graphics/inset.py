@@ -100,7 +100,7 @@ def eyes(seen, width, height):
     rows, wide = thumb.shape[0], thumb.shape[1]
     picture = thumb.astype(float)
     sx, sy = wide / float(sight.W), rows / float(sight.H)
-    labels = []
+    by_kind = {}
     for kind, ink, hull in hulls:
         poly = [(u * sx, v * sy) for u, v in hull]
         pts = _filled(poly, rows, wide)
@@ -115,13 +115,20 @@ def eyes(seen, width, height):
             picture[inner] = picture[inner] * (1.0 - TINT) + (TINT * ink_f)
             picture[rim] = picture[rim] * (1.0 - EDGE) + (EDGE * ink_f)
             count = int(mask.sum())
+            row_c = int(round((sum(rr) / float(len(rr))) / 2.0))
+            col_c = int(round((sum(cc) / float(len(cc))) - 0.5 * len(kind)))
         else:
             count = 0
-        labels.append((count, min(v for _u, v in poly) // 2, min(u for u, _v in poly),
-                       kind, ink))
+            row_c = int(round((sum(v for _u, v in poly) / max(len(poly), 1)) / 2.0))
+            col_c = int(round((sum(u for u, _v in poly) / max(len(poly), 1)) - 0.5 * len(kind)))
+        prev = by_kind.get(kind)
+        if prev is None or count > prev[0]:
+            by_kind[kind] = (count, row_c, col_c, kind, ink)
+    kept = [item for item in by_kind.values() if item[0] >= 4 or len(by_kind) == 1]
+    ordered = sorted(kept, key=lambda label: (label[1], label[2], label[3]))
     return docked(pixels(picture.astype(thumb.dtype)), width, height, EYES,
                   '%d told' % len(hulls) if hulls else '',
-                  [label[1:] for label in sorted(labels, key=lambda label: label[0])])
+                  [label[1:] for label in ordered])
 
 
 def _filled(poly, rows, cols):

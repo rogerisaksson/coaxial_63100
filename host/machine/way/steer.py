@@ -7,6 +7,8 @@ from machine import libm
 
 #: Lateral CPG pelvis-sway cross-track deadband on straight legs, m.
 _SWAY_M = 0.032
+#: Half-blend rotational stopping-lead share exiting spin-in-place into a forward walk.
+_SPIN_LEAD = 0.5
 
 
 def tell(g, gym, heard_fn, cmd):
@@ -49,7 +51,9 @@ def steer(g, gym, heard_fn, err, wz_dir, speed, off, aim_m=1.0, pushing=False, p
     dyaw = w * se2.wrap_angle(hd - pyaw) if (g.get('has_heading') or g.get('_steer_arc')) else 0.0
     err_h, off_h = se2.wrap_angle(err - dyaw), se2.wrap_angle(off - dyaw)
     if speed <= 0.0 or spinning:
-        turn = abs(err_h) > modal.LIST_RAD
+        wzp = float(g['sense'][edge.GYRO][1])
+        lead = min(modal.LIST_RAD, max(0.0, wzp * math.copysign(1.0, err_h)) * _SPIN_LEAD * se2.STAND_S) * float(speed > 0.0)
+        turn = abs(err_h) > modal.LIST_RAD + lead
     else:
         depart = route.CONE * (1.0 + max(0.0, min(1.0, (aim_m - route.AIM_M) / route.ARC_M)))
         enter = (1.0 - w) * depart + w * (route.CONE + 0.5 * modal.LIST_RAD)

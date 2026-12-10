@@ -133,17 +133,32 @@ class VisionScanner:
 
     def _with_remembered(self, now, out, all_near):
         """Keep confirmed stereo affordance objects across transient occlusions or slot renumbering, retiring
-        any place later occupied by a non-affordance structure."""
+        any entry whose slot or footprint is superseded by a non-affordance or different affordance class."""
         where = now.get('where') or (0.0, 0.0, 0.0)
         gx, gz = float(where[0]), float(where[2])
-        non_aff = [d for d in all_near if not d.get('affordances')]
-        self._remembered = [
-            r for r in self._remembered
-            if not any(math.hypot(r['pos'][0] - n['pos'][0], r['pos'][2] - n['pos'][2]) <= 0.35
-                       and r['pos'][1] <= n['pos'][1] + n['extent'][1] + 0.15 for n in non_aff)]
-        matched = set()
+        kept_rem = []
+        for r in self._remembered:
+            r_verb = r['affordances'][0][0]
+            r_slots = r.get('slots', frozenset())
+            retired = False
+            for n in all_near:
+                n_verb = n['affordances'][0][0] if n.get('affordances') else None
+                if n_verb == r_verb:
+                    continue
+                gap = math.hypot(r['pos'][0] - n['pos'][0], r['pos'][2] - n['pos'][2])
+                same_slot = bool(r_slots and (r_slots & n.get('slots', frozenset())))
+                over_non = n_verb is None and gap <= 0.35 and r['pos'][1] <= n['pos'][1] + n['extent'][1] + 0.15
+                over_aff = n_verb is not None and gap <= 0.45
+                if same_slot or over_non or over_aff:
+                    retired = True
+                    break
+            if not retired:
+                kept_rem.append(r)
+        self._remembered = kept_rem
+        matched, dedup = set(), []
         for d in out:
             if not d.get('affordances'):
+                dedup.append(d)
                 continue
             verb = d['affordances'][0][0]
             hits = [(math.hypot(d['pos'][0] - r['pos'][0], d['pos'][2] - r['pos'][2]), k)
@@ -151,11 +166,34 @@ class VisionScanner:
             hits = [h for h in hits if h[0] <= 0.55]
             if hits:
                 k = min(hits)[1]
-                self._remembered[k] = dict(d)
+                prev = self._remembered[k]
+                kind = 'chair' if (prev['kind'] == 'chair' and d['kind'] == 'stool') else d['kind']
+                merged = dict(d, kind=kind, label='%s (%.1fm)' % (kind, d['dist']))
+                if k in matched:
+                    lo = [min(prev['pos'][i] - prev['extent'][i], d['pos'][i] - d['extent'][i]) for i in range(3)]
+                    hi = [max(prev['pos'][i] + prev['extent'][i], d['pos'][i] + d['extent'][i]) for i in range(3)]
+                    pos = tuple(0.5 * (a + b) for a, b in zip(lo, hi))
+                    ext = tuple(0.5 * (b - a) for a, b in zip(lo, hi))
+                    dist = min(prev['dist'], d['dist'])
+                    near = prev['near'] if prev['dist'] <= d['dist'] else d['near']
+                    merged = dict(merged, pos=pos, extent=ext, dist=dist, near=near,
+                                  slots=prev.get('slots', frozenset()) | d.get('slots', frozenset()),
+                                  label='%s (%.1fm)' % (kind, dist))
+                    self._remembered[k] = merged
+                    for idx, item in enumerate(dedup):
+                        if item.get('_rem_k') == k:
+                            dedup[idx] = dict(merged, _rem_k=k)
+                            break
+                    continue
+                self._remembered[k] = merged
                 matched.add(k)
+                dedup.append(dict(merged, _rem_k=k))
             else:
-                matched.add(len(self._remembered))
+                k = len(self._remembered)
+                matched.add(k)
                 self._remembered.append(dict(d))
+                dedup.append(dict(d, _rem_k=k))
+        out = [{key: val for key, val in item.items() if key != '_rem_k'} for item in dedup]
         extra = []
         for k, r in enumerate(self._remembered):
             if k in matched:

@@ -84,10 +84,14 @@ def peeked(s):
         _epoch, verb, box = st['asked']
         k, pos = _key(verb, box), (float(box[1][0]), float(box[1][2]))
         laid = told.get('laid')
+        was = st['docks'].get(k)
         if laid and laid.get('reach'):
-            st['docks'][k] = (_shown(verb, box, laid), pos, 0)
+            shown = _shown(verb, box, laid)
+            if was and was[0] is not None and len(was[0]['at']) > len(shown['at']) and was[2] < 1:
+                st['docks'][k] = (was[0], pos, 1)
+            else:
+                st['docks'][k] = (shown, pos, 0)
         else:
-            was = st['docks'].get(k)
             st['docks'][k] = (was[0], pos, was[2] + 1) if (was and was[0] is not None and was[2] < 1) else (None, pos, 2)
     if planner.asked_at is not None:
         return

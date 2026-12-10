@@ -21,7 +21,7 @@ from machine import libm
 from machine.way.words import (
     _arrived, _asked, _at_hand, _begun, _cornered, _ended, _faced, _faced_placing, _fixed, _glimpsed, _halted, _held,
     _laid, _looking, _near, _nothing, _out, _passed, _placing, _ran, _refreshed, _reported, _rested, _retreat,
-    _retry_look, _scanning, _seen, _stood, _stunt, _to_aim, _to_face, _to_look, _turning, _within,
+    _retry_look, _scan_points, _scanning, _seen, _stood, _stunt, _to_aim, _to_face, _to_look, _turning, _within,
 )
 
 
@@ -92,8 +92,7 @@ def _on_rows():
                    and c['sees'] and er.get('dock_retries', 0) < 3 and er['swept'] < math.tau, 'look', _retry_look),
                   (lambda c, er: c['answer'] is not None and c['answer'].get('laid', True) is None, 'done', _ended),
                   (lambda c, er: c['answer'] is not None and c['sees'] and not er['scanned']
-                   and (len(c['answer'].get('stops') or ()) > 1
-                        or (c['answer'].get('curve') is not None and len(c['answer']['curve']) > 0)),
+                   and bool(_scan_points(c.g, c['answer'].get('stops'))),
                    'scan', _scanning),
                   (lambda c, er: c['answer'] is not None, 'walk', _fixed)), _nothing),
         'scan': (((lambda c, er: c['scanned'], 'check', _reported),), _halted),
@@ -114,7 +113,7 @@ def _on_rows():
                    (lambda c, er: c['idle'] and c['off'] and c['turns'] != 0.0, 'turn', _turning),
                    (lambda c, er: c['idle'] and c['off'] and c['away'], 'done', _stunt),
                    (lambda c, er: c['idle'] and c['off'] and c['facing'] and er['retreats'] < 1, 'clear', _retreat),
-                   (lambda c, er: c['idle'] and c['off'], 'turn', _nothing),
+                   (lambda c, er: c['idle'] and c['off'], 'turn', _turning),
                    (lambda c, er: c['idle'] and c['still'] and c['even'] and c['off_dock'], 'place', _placing),
                    (lambda c, er: c['idle'] and c['still'] and c['even'] and er['through'], 'out', _out),
                    (lambda c, er: c['idle'] and c['still'] and c['even'] and not er['through'], 'done', _stunt)), _halted),

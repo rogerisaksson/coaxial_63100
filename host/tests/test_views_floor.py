@@ -243,6 +243,50 @@ def test_balloons_on_what_the_robot_sees(report):
                  '0.75 m loft is no chair, and transient stereo drop keeps F1',
                  before_look == [] and after_gaze == [('F1', 'lie_bed')] and remembered == [('F1', 'lie_bed')],
                  (before_look, after_gaze, remembered))
+    import numpy as np
+    from coaxial.graphics import balloons, inset
+    from terminal.views import show_humanoid
+    st_eyes['now'] = dict(now_eyes, t=2.0,
+                          things=[('stool', (-1.8, 0.35, 1.8), (0.35, 0.12, 0.35), up, 1, 1.0, 0.0)],
+                          named=('stool',), groups=(0,), buildings=())
+    reclassed = [(k, v) for k, v, *_r in gym.offered(st_eyes)]
+    st_eyes['now'] = dict(now_eyes, t=2.5,
+                          things=[('chair', (1.5, 0.45, 0.8), (0.22, 0.02, 0.22), up, 7, 1.0, 0.0)],
+                          named=('chair',), groups=(0,), buildings=())
+    gym.offered(st_eyes)
+    st_eyes['now'] = dict(now_eyes, t=3.0,
+                          things=[('stool', (1.5, 0.45, 0.8), (0.22, 0.02, 0.22), up, 7, 1.0, 0.0)],
+                          named=('stool',), groups=(0,), buildings=())
+    kept_chair = [o[4].split()[0] for o in gym.offered(st_eyes) if o[0] == 'F2']
+    st_eyes['now'] = dict(st_eyes['now'], where=(0.0, 0.9, 0.04))
+    d_a = [o[4] for o in gym.offered(st_eyes) if o[0] == 'F2']
+    st_eyes['now'] = dict(st_eyes['now'], where=(0.0, 0.9, 0.07))
+    d_b = [o[4] for o in gym.offered(st_eyes) if o[0] == 'F2']
+    mid_rise = gym.offered(dict(st_eyes, now=dict(st_eyes['now'], doing='sit_up')))
+    sent.clear()
+    now_face: dict = {'where': (0.0, 0.9, 0.2), 'heading': 0.0, 'props': room}
+    st_face: dict = dict(st, body=SN(send=lambda **kw: sent.append(kw)), slots=None, choosing=None, now=now_face)
+    looked_round(st_face['scanner'], now_face)
+    gym.offered(st_face)
+    st_face['now'] = dict(now_face, heading=math.atan2(1.5, 0.6))
+    gym.chose(st_face, None)
+    _, clip_a, _ = balloons.between([(20, 10)], ['lie_bed'], 'lie_bed', [(28, -14), (10, 5)],
+                                    mine=0, centre=(24, 2), size=(110, 36))
+    _, clip_b, _ = balloons.between([(20, 10)], ['lie_bed'], 'lie_bed', [None, (10, 5)],
+                                    mine=0, centre=(24, 2), size=(110, 36))
+    thumb = np.zeros((24, 36, 3), dtype=np.uint8)
+    pip = inset.eyes((thumb, [('bed', (200, 140, 80), [(20, 20), (90, 20), (90, 90), (20, 90)]),
+                              ('bed', (200, 140, 80), [(140, 110), (220, 110), (220, 190), (140, 190)])]), 110, 36)
+    pip_txt = ''.join(chr(code) for _rc, (code, _k) in sorted(pip.items()))
+    held_c: dict = {}
+    c1 = show_humanoid._steady_int(12.48, held_c, ('torque', 'spine'))
+    c2 = show_humanoid._steady_int(12.56, held_c, ('torque', 'spine'))
+    report.check('stereo reclass retires stale verb, chair never downgrades to stool, tenths and callouts hold '
+                 'deadband, mid-rise hides room balloons, bare F picks faced offer, clipped rings and PiP stay steady',
+                 reclassed == [('F1', 'sit_chair')] and kept_chair == ['chair'] and d_a == d_b and mid_rise == []
+                 and [c['say'] for c in sent] == ['sit_chair'] and clip_a == clip_b == (24, 2)
+                 and pip_txt.count('bed') == 1 and c1 == c2 == '12',
+                 (reclassed, kept_chair, d_a, d_b, mid_rise, sent, clip_a, clip_b, pip_txt.count('bed'), c1, c2))
 
 
 ROSTER = (test_the_robots_horizon, test_surface_arrows_setpoint_actual_and_landing_zones, test_balloons_on_what_the_robot_sees)

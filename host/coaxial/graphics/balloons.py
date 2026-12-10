@@ -31,29 +31,43 @@ def _dotted(a, b, width, height):
     return {(int(r), int(c)): int(bits[r, c]) for r, c in zip(*np.nonzero(bits))}
 
 
-def between(places, verbs, kind, rings, mine=None):
-    """(`places` with the balloon of verb `kind` nearest `rings`' middle at it, that middle - None
-    with no ring on the drawing -, its index): a thing's balloon between its docks."""
+def between(places, verbs, kind, rings, mine=None, centre=None, size=None):
+    """(`places` with the balloon of verb `kind` nearest `rings`' middle at it, that middle - falling back
+    to the projected 3D ring `centre` when any ring leaves the viewport or clips behind the camera -,
+    its index): a thing's balloon between its docks."""
     seen = [p for p in rings if p]
-    mid = tuple(round(sum(c) / len(seen)) for c in zip(*seen)) if seen else None
+    in_view = len(seen) == len(rings) and (
+        size is None or all(0 <= p[0] < size[1] and 0 <= p[1] < size[0] for p in seen))
+    if rings and in_view:
+        mid = tuple(round(sum(c) / len(seen)) for c in zip(*seen))
+    elif centre is not None:
+        mid = centre
+    else:
+        mid = tuple(round(sum(c) / len(seen)) for c in zip(*seen)) if seen else None
     if mine is None:
         near = [(abs(p[0] - mid[0]) + abs(p[1] - mid[1]), i) for i, (p, v) in enumerate(zip(places, verbs))
                 if v == kind and p and mid]
         mine = min(near)[1] if near else None
-    elif mid is None or not (0 <= mine < len(places)) or verbs[mine] != kind or not places[mine]:
+    elif not (0 <= mine < len(places)) or verbs[mine] != kind:
         mine = None
+    elif mid is None:
+        mid = places[mine]
+        if mid is None:
+            mine = None
     return [mid if i == mine else p for i, p in enumerate(places)], mid if mine is not None else None, mine
 
 
-def docked(places, tags, docks, width, height, lit=False, shut=frozenset()):
+def docked(places, tags, docks, width, height, lit=False, shut=frozenset(), centres=()):
     """`laid`'s balloons of `tags` [(key, verb, word)] at `places`, each of `docks`' rings after them
     ([{'at', 'chosen', 'kind'}] their cells past theirs, in turn): a thing's balloon between its own
     (`between`, each balloon one thing's), a line to each (`spokes`); docks of no balloon none."""
     n, verbs, spoked = len(tags), [v for _k, v, _w in tags], []
     balloons, at = list(places[:n]), n
-    for dock in docks:
+    for idx, dock in enumerate(docks):
         rings, at = places[at:at + len(dock['at'])], at + len(dock['at'])
-        balloons, mid, mine = between(balloons, verbs, dock['kind'], rings, dock.get('for'))
+        centre = centres[idx] if idx < len(centres) else None
+        balloons, mid, mine = between(balloons, verbs, dock['kind'], rings, dock.get('for'),
+                                      centre=centre, size=(width, height))
         if mine is not None:
             verbs[mine] = None
             spoked.append((mid, rings, dock['chosen']))
@@ -100,10 +114,11 @@ def _risen(bottom, left, right, taken, rings=frozenset()):
 
 
 def _placed(tags, width, height, shut, rings=frozenset()):
-    """[(bottom, left, right, (row, col), text, key, tip)]: where each of `tags` stands - risen
-    over those before it and any dock `rings`, left of `shut` -, those with room."""
+    """[(bottom, left, right, (row, col), text, key, tip)]: where each of `tags` stands - lower screen
+    rows placed first so higher balloons stack cleanly above without leapfrogging, left of `shut`."""
     taken = []
-    for (row, col), key, word in tags:
+    ordered = sorted(tags, key=lambda item: (-item[0][0], item[1]))
+    for (row, col), key, word in ordered:
         (row, col, tip), text = _seen_at(row, col, width, height, shut), ' %s %s ' % (key, word)
         wide = len(text) + 2
         left = max(0, min(width - wide, col - wide // 2))

@@ -14,8 +14,8 @@ KEYS = 10
 HELD_RAD = 0.25 * math.pi
 
 
-#: Frames an unseen slot stays reserved before another new detection can claim its key, and centroid merge span, m.
-_RESERVE_FRAMES, _SLOT_MERGE_M = 90, 0.55
+#: Frames an unseen slot stays reserved, centroid merge span (m), and tenth-metre distance display deadband (m).
+_RESERVE_FRAMES, _SLOT_MERGE_M, _DIST_HYST_M = 90, 0.55, 0.085
 
 
 def _same(held, offer):
@@ -32,6 +32,17 @@ def _dist_xz(held, offer):
     return math.hypot(0.5 * (lo[0] + hi[0] - a[0] - b[0]), 0.5 * (lo[2] + hi[2] - a[2] - b[2]))
 
 
+def _steady_offer(offer, dists, s):
+    """`offer` with its `0.1 m` distance string held inside `_DIST_HYST_M` so standing sway does not chatter tenths."""
+    if len(offer) <= 5:
+        return offer[:5]
+    raw_d, prev = float(offer[5]), dists[s]
+    shown = prev if (prev is not None and abs(raw_d - prev) <= _DIST_HYST_M) else round(raw_d, 1)
+    dists[s] = shown
+    kind = str(offer[3]).rsplit(' ', 1)[0]
+    return (offer[0], offer[1], offer[2], '%s %.1fm' % (kind, shown), offer[4])
+
+
 def slotted(state, now, got, turn):
     """[(slot, offer)] each of `got` [(verb, word, at, thing, (lo, hi))], ranked, at its key's place,
     by place: a thing again at its own (`state['slots']`, laid anew with the robot's scanner, scene or epoch),
@@ -41,19 +52,29 @@ def slotted(state, now, got, turn):
     sc, mem = state.get('scanner'), state.get('slots')
     tag = (sc, (now or {}).get('scenario'), (now or {}).get('epoch'))
     if mem is None or mem['of'] != tag:
-        mem = state['slots'] = {'of': tag, 'held': [None] * KEYS, 'miss': [0] * KEYS}
-    held, miss, at, used_s = mem['held'], mem['miss'], {}, set()
+        mem = state['slots'] = {'of': tag, 'held': [None] * KEYS, 'miss': [0] * KEYS,
+                                'dist': [None] * KEYS, 'bounds': [None] * KEYS}
+    held, miss = mem['held'], mem['miss']
+    dists = mem.setdefault('dist', [None] * KEYS)
+    bounds = mem.setdefault('bounds', [None] * KEYS)
+    at, used_s = {}, set()
     pairs = sorted((_dist_xz(h, offer), s, i)
                    for i, offer in enumerate(got) for s, h in enumerate(held)
                    if h is not None and h[0] == offer[0] and (_same(h, offer) or _dist_xz(h, offer) <= _SLOT_MERGE_M))
     for _d, s, i in pairs:
         if i not in at and s not in used_s:
             at[i], used_s = s, used_s | {s}
+    reclass = sorted((_dist_xz(h, offer), s, i)
+                     for i, offer in enumerate(got) if i not in at
+                     for s, h in enumerate(held) if h is not None and s not in used_s and _dist_xz(h, offer) <= 0.45)
+    for _d, s, i in reclass:
+        if i not in at and s not in used_s:
+            at[i], used_s, dists[s] = s, used_s | {s}, None
     for s in range(KEYS):
         if held[s] is not None and s not in used_s:
             miss[s] += 1
             if miss[s] >= _RESERVE_FRAMES:
-                held[s], miss[s] = None, 0
+                held[s], miss[s], dists[s], bounds[s] = None, 0, None, None
     for i in [i for i in range(len(got)) if i not in at]:
         empty = [s for s in range(KEYS) if held[s] is None and s not in at.values()]
         absent = sorted((s for s in range(KEYS) if held[s] is not None and s not in at.values()),
@@ -62,11 +83,15 @@ def slotted(state, now, got, turn):
         least = None if free else max(at, key=lambda j: turn(now, got[j][2]))
         if free:
             at[i] = free[0]
+            dists[at[i]] = None
         elif least is not None and turn(now, got[i][2]) + HELD_RAD < turn(now, got[least][2]):
             at[i] = at.pop(least)
-    for i, s in at.items():
-        held[s], miss[s] = (got[i][0],) + tuple(got[i][4]), 0
-    return sorted(((s, got[i]) for i, s in at.items()), key=lambda p: p[0])
+            dists[at[i]] = None
+    out = []
+    for i, s in sorted(at.items(), key=lambda p: p[1]):
+        held[s], miss[s], bounds[s] = (got[i][0],) + tuple(got[i][4]), 0, got[i][4]
+        out.append((s, _steady_offer(got[i], dists, s)))
+    return out
 
 
 def shown(state, offer, propped=None):

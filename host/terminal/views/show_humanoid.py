@@ -39,7 +39,7 @@ ORIGIN = Origin(False, 'dynamic', 0, 'dynamic', 'GRAVITY 9.81 - MUJOCO', 'dynami
 BOX_GROUND, TORQUE_INK, DRIVE_INK, BRAKE_INK, TEMP_INK, NUMBER_INK, DARK_INK, LIGHT_INK = (
     (38, 46, 58), (255, 184, 80), (96, 214, 255), (255, 96, 128), (255, 116, 64), (214, 220, 228),
     (16, 18, 22), (236, 240, 244))
-CALLOUT_W, METER = 4, 21
+CALLOUT_W, CALLOUT_HYST, METER = 4, 0.35, 21
 #: The states the robot's drawings were last asked at, the newest last: the one a drawing `behind` them shows.
 ASKED = 32
 
@@ -139,15 +139,24 @@ def _mixed(a, b, k):
     return tuple(int(x + (y - x) * max(0.0, min(1.0, k))) for x, y in zip(a, b))
 
 
-def _patch(now, joint, shown):
+def _steady_int(raw, held, key):
+    if held is None:
+        return '%.0f' % raw
+    prev = held.get(key)
+    val = prev if (prev is not None and abs(raw - prev) <= 0.5 + CALLOUT_HYST) else round(raw)
+    held[key] = val
+    return '%d' % int(val)
+
+
+def _patch(now, joint, shown, held=None):
     torque, power, peak = now['torque'][joint], now['power'][joint], max(1.0, float(now['peak'][joint]))
     if shown == 'power':
         ink = DRIVE_INK if power >= 0.0 else BRAKE_INK
-        return '%.0f' % abs(power), _mixed(BOX_GROUND, ink, math.sqrt(abs(power) / (peak * RAD_S)))
+        return _steady_int(abs(power), held, ('power', joint)), _mixed(BOX_GROUND, ink, math.sqrt(abs(power) / (peak * RAD_S)))
     if shown == 'temp':
         deg_c = float((now.get('temp') or {}).get(joint, 25.0))
-        return '%.0f' % deg_c, _mixed(BOX_GROUND, TEMP_INK, max(0.0, min(1.0, (deg_c - 25.0) / 85.0)))
-    return '%.0f' % abs(torque), _mixed(BOX_GROUND, TORQUE_INK, math.sqrt(abs(torque) / peak))
+        return _steady_int(deg_c, held, ('temp', joint)), _mixed(BOX_GROUND, TEMP_INK, max(0.0, min(1.0, (deg_c - 25.0) / 85.0)))
+    return _steady_int(abs(torque), held, ('torque', joint)), _mixed(BOX_GROUND, TORQUE_INK, math.sqrt(abs(torque) / peak))
 
 
 def _ink_on(ground):
@@ -169,9 +178,9 @@ CALLED = {'strong': tuple(j for j in JOINTS if j == 'spine' or j.endswith(
     ('_hip', '_hip_roll', '_knee', '_ankle'))), 'all': JOINTS, 'none': ()}
 
 
-def labels(now, called, shown='torque'):
+def labels(now, called, shown='torque', held=None):
     return {j: [[(c, _ink_on(g), g) for c in t.rjust(CALLOUT_W)[-CALLOUT_W:]]]
-            for j in CALLED[called] for t, g in (_patch(now, j, shown),)}
+            for j in CALLED[called] for t, g in (_patch(now, j, shown, held=held),)}
 
 
 chat_box = gym.chat_box
@@ -236,7 +245,8 @@ def _draw_viewport(state, now, width, height, terminal):
         now['angles'], width, height, yaw=state['yaw'], pitch=state['pitch'], pan=viewpoint.panned(state),
         zoom=state['zoom'], colour=terminal, travel=camera, lit=True,
         root=((x - camera[0], y, z - camera[1]), quat(*now['turn'])),
-        labels=labels(now, state['called'], state['shown']), props=now.get('props'), dents=now.get('dents'),
+        labels=labels(now, state['called'], state['shown'], held=state.setdefault('callout_held', {})),
+        props=now.get('props'), dents=now.get('dents'),
         rounds=now.get('rounds'), mark=marked(state, now, time.monotonic()),
         legend=legend(state['shown'], width) if state['called'] != 'none' else None,
         dressed=state['skin'] == 'dressed', like=likeness.FOUND, see=_seen(state), inset=inset, arrows=(now, state.get('pad')),

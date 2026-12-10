@@ -184,7 +184,7 @@ def way(at, to, cost):
             break
         idx.append(chosen)
         i = chosen
-    while len(idx) >= 3 and math.dist(pts[idx[-2]], pts[idx[-1]]) < 4.0 * voxels.CELL_M:
+    while len(idx) >= 3 and math.dist(pts[idx[-2]], pts[idx[-1]]) < se2.STOP_M + stride.STRIDE_M:
         i0 = idx[-3]
         lc, ok_pad = _line_cost(cost, cells, pad, pts[i0], pts[n_last], i0 == 0, True)
         lo_p, hi_p = max(i0 + 1, 2), max(max(i0 + 1, 2), n_last - 2)
