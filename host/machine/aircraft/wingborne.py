@@ -21,7 +21,7 @@ import math
 
 from machine.aircraft import compile as aircraft_compile
 from machine.aircraft.aerobatics import ease
-from machine.aircraft.helicopter.kit import _mat_mul, _rot_x, _rot_y, _so3_error
+from machine.aircraft.helicopter.kit import SO3, _allowed_rate, _mat_mul, _rot_x, _rot_y, _so3_error
 from machine.body.figure import cross
 
 _WB = aircraft_compile.part('wingborne')
@@ -320,3 +320,43 @@ def lined(runway, heading, vel, at, h, rotate):
     on = max(min(1.0, max(0.0, _WB['lined_h_slope'] * (h - _WB['lined_h']))),
              ease((v_al - _WB['lined_v']) / _WB['lined_v_span']))
     return runway + 0.5 * math.pi * (1.0 - way) - crab * on
+
+
+def align_rate(heading, vel, on, row, roll_ang, dt, cfg):
+    """Continuous wing-borne heading alignment rate toward the ground velocity vector, rad/s."""
+    vh, kp = math.hypot(vel[0], vel[2]), cfg['align_kp']
+    if kp <= 0.0 or vh <= cfg['align_vh_min'] or row['height'] < 0.0:
+        return 0.0
+    kh = max(abs(float(row.get('knife', 0.0))), min(1.0, abs(float(row.get('roll', 0.0))) * _WB['plane_roll_kh_x']),
+             min(1.0, abs(roll_ang)))
+    share = on * (1.0 - float(row.get('home', 0.0))) * (1.0 - kh) * float(abs(row.get('slide', 0.0)) < 1e-6)
+    if share <= 0.0:
+        return 0.0
+    v_err = (math.atan2(vel[0], vel[2]) - math.atan2(heading[1], heading[0]) + math.pi) % math.tau - math.pi
+    return min(kp, cfg['align_dt_cap'] / max(dt, 1e-6)) * share * v_err
+
+
+def wing_roll_filter(r_prev, r_out, w_ff_prev, rate, dt, cfg):
+    """Critically damped wing-borne roll filter with coordinated-turn rates: `(r_filt, w_ff, a_ff)`."""
+    pole, wmax, amax = cfg['wing_roll_pole'], cfg['wing_roll_wmax'], cfg['wing_roll_amax']
+    wt = (rate * r_out[1][0], rate * r_out[1][1], rate * r_out[1][2])
+    er1 = _so3_error(r_prev, r_out)[1]
+    kd_s, a_p = SO3['smooth_kd_x'] * pole, pole * pole
+    a1 = max(-amax, min(amax, kd_s * (_allowed_rate(er1, a_p, pole) + wt[1] - w_ff_prev[1])))
+    w1 = max(-wmax, min(wmax, w_ff_prev[1] + a1 * dt))
+    return _mat_mul(r_out, _rot_y(w1 * dt - er1)), (wt[0], w1, wt[2]), (0.0, (w1 - w_ff_prev[1]) / dt, 0.0)
+
+
+def wing_blend(core, r_prev_b, w_ff_b, r_des, w_ff, r_wing, k, rolls, w_roll, rate, dt, cfg):
+    """Blend hover and wing-borne attitude, applying the roll filter at full wing-borne authority."""
+    r_out = toward(r_des, r_wing or r_des, k)
+    rolling = abs(rolls) >= 1e-6 or core.roll_ang != 0.0
+    if core.airborne and r_prev_b is not None and dt > 1e-6 and k >= SO3['sat_bound'] and not rolling:
+        r_out, w_out, a_ff = wing_roll_filter(r_prev_b, r_out, w_ff_b, rate, dt, cfg)
+        core.r_prev, core.w_ff = r_out, w_out
+        return r_out, w_out, a_ff
+    if core.airborne and core.r_prev is not None and k >= SO3['sat_bound']:
+        core.r_prev = r_out
+    wt = (0.0, w_roll, 0.0) if rolling else (rate * r_out[1][0], rate * r_out[1][1], rate * r_out[1][2])
+    w_out = ((1.0 - k) * w_ff[0] + k * wt[0], (1.0 - k) * w_ff[1] + k * wt[1], (1.0 - k) * w_ff[2] + k * wt[2])
+    return r_out, w_out, (0.0, 0.0, 0.0)

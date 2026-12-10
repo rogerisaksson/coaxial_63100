@@ -179,6 +179,10 @@ AERO_LAW = {
     'ground_h_m': 0.025, 'ground_v_m_s': 0.03, 'ground_row_m': -0.012,
     'reset_h_m': 0.03, 'reset_v_m_s': 0.05, 'stop_row_m': -0.1,
     'knife_rotate_share': 0.8,
+    'fin_wind_gain': 25.0, 'fin_wind_along': 2.0, 'fin_wind_reg_share': 0.25,
+    'align_kp': 40.0, 'align_dt_cap': 0.9, 'align_vh_min': 3.0,
+    'wing_roll_pole': 14.0, 'wing_roll_wmax': 10.0, 'wing_roll_amax': 120.0,
+    'track_wn': 1.2, 'track_zeta': 1.2, 'track_lead_s': 0.08, 'track_min_v': 4.0,
 }
 SO3_LAW = {
     'wind_reg_share': 0.1, 'turn_leak': 2.5, 'turn_cap': 12.0,

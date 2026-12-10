@@ -2,20 +2,24 @@
 import math
 
 from machine import libm
-from machine.aircraft import so3_pack as P
+from machine.aircraft import se3mpc, so3_pack as P
+from machine.aircraft.aerobatics import ease
 from machine.aircraft.aerobat.airframe import (A_DISC, ATT_KD, ATT_KP, BLADE_PITCH, BODY_CDA, CD0, CD_INDUCED,
                                                CL_ALPHA, DIVE_M_S, GRAVITY, INERTIA, INFLOW_FLOOR, INFLOW_J0, K_DRAG,
                                                K_PITCH_Q, K_ROLL_Q, K_THRUST, K_YAW, MASS_KG, MIN_AIR_M_S, PROP_BASE,
                                                PROP_LOAD, PROP_R, PROP_SURF, PROPWASH_SHARE, RHO, ROTATE_M_S,
                                                WAKE_FLOOR_M_S, WIND_REG, WING, WING_AREA, WO_PULL, WO_TURN, WO_WIND,
                                                _AB_CFG)
-from machine.aircraft.helicopter.kit import SO3
+from machine.aircraft.helicopter.kit import SO3, Answer
 from machine.aircraft.so3_step import dot3, ease_np, norm3, observe_wind_spin_np
 from machine.aircraft.wing_step import whole_np, wing_jacobian_np, wing_lift_np, wing_moments_np
+from machine.aircraft.wingborne import RUN_EASE, TAIL_UP
 
 FAST0, FAST_SPAN = _AB_CFG['fast_m_s'][0], _AB_CFG['fast_m_s'][1] - _AB_CFG['fast_m_s'][0]
 _AERO_PATH_POLE = _AB_CFG['path_pole']
 _AERO_OBS_P = (MIN_AIR_M_S, WO_WIND, WIND_REG, WO_TURN, SO3['wind_reg_share'], SO3['turn_leak'], SO3['turn_cap'])
+_FIN_GAIN, _FIN_ALONG, _FIN_REG = (
+    _AB_CFG['fin_wind_gain'], _AB_CFG['fin_wind_along'], _AB_CFG['fin_wind_reg_share'])
 
 
 def cda_np(elev, ail):
@@ -95,16 +99,37 @@ def observe_np(mem, turn, spin, vel, h, lift_in, sp0, sp1, pctrl, dt):
     acc0 = (lift0 * up + w_lift0) / MASS_KG - np.array([0.0, GRAVITY, 0.0]) + mem[P.M_PUSH:P.M_PUSH + 3] - alpha0 * u0
     vel_a = mem[P.M_VEL:P.M_VEL + 3] + dt * (acc0 + 2.0 * WO_PULL * off)
     push_a0 = mem[P.M_PUSH:P.M_PUSH + 3] + (dt * WO_PULL * WO_PULL) * off
-    own0 = wing_moments_np(WING, u0, turn, spin)
-    tau0 = np.stack([k_pitch0 * w_p * w_p * elev0 + own0[0] - (INERTIA[2] - INERTIA[1]) * spin[1] * spin[2],
-                     K_YAW * w_v * w_v * rud0 - q_p0 + own0[1] - (INERTIA[0] - INERTIA[2]) * spin[2] * spin[0],
-                     k_roll0 * w_p * w_p * ail0 + own0[2] - (INERTIA[1] - INERTIA[0]) * spin[0] * spin[1]])
+    sm = 0.5 * (mem[P.M_SPIN:P.M_SPIN + 3] + spin)
+    own0 = wing_moments_np(WING, u0, turn, sm)
+    tau0 = np.stack([k_pitch0 * w_p * w_p * elev0 + own0[0] - (INERTIA[2] - INERTIA[1]) * sm[1] * sm[2],
+                     K_YAW * w_v * w_v * rud0 - q_p0 + own0[1] - (INERTIA[0] - INERTIA[2]) * sm[2] * sm[0],
+                     k_roll0 * w_p * w_p * ail0 + own0[2] - (INERTIA[1] - INERTIA[0]) * sm[0] * sm[1]])
     wj0 = wing_jacobian_np(WING, u0, turn)
+    fin_k = np.where(along0 > _FIN_ALONG, WING.arm * WING.fin * WING.q * along0 / INERTIA[2], 0.0)
     wind_a, push_a, spin_a, turn_a = observe_wind_spin_np(
         mem[P.M_WIND:P.M_WIND + 3], push_a0, mem[P.M_SPIN:P.M_SPIN + 3], mem[P.M_TURN:P.M_TURN + 3],
         u0, fast0, alpha0, gamma0, up, spin, tau0, np.array(INERTIA, dtype=float), dt,
-        RHO * WING.side * fast0 / MASS_KG, span, wj0, _AERO_OBS_P)
+        0.0, span, wj0, _AERO_OBS_P, fin_k, _FIN_GAIN, _FIN_REG)
     return (np.where(obs_on, vel_a, vel), np.where(obs_on, push_a, mem[P.M_PUSH:P.M_PUSH + 3] * dp),
             np.where(obs_on, wind_a, mem[P.M_WIND:P.M_WIND + 3] * dp), np.where(obs_on, spin_a, spin),
             np.where(obs_on, turn_a, mem[P.M_TURN:P.M_TURN + 3] * dt_w),
             np.where(obs_on, wa_a, mem[P.M_WING_AIR]), np.where(obs_on, wb_a, mem[P.M_WINGBORNE]))
+
+
+def blend_mppi(core, law, row, state, dt, ans, ov):
+    """Apply `se3mpc.blended` and landed elevator pull-back when `row['plan'] > 0`."""
+    r_des = ((ov[14], ov[15], ov[16]), (ov[17], ov[18], ov[19]), (ov[20], ov[21], ov[22]))
+    w_p_cur, w_v_cur = ov[P.O_WCUR], ov[P.O_WCUR + 1]
+    raw_u = (ov[26], ov[27], ov[28], ov[29])
+    _pitch, elev, ail, rud = controls = se3mpc.blended(core, law, row, state, r_des, (w_p_cur, w_v_cur), dt, raw_u)
+    if core.landed:
+        vel = state['vel']
+        across = libm.hypot(float(vel[0]) - core.wind[0], float(vel[2]) - core.wind[2])
+        back = ease(((TAIL_UP + RUN_EASE) * ROTATE_M_S - across) / (RUN_EASE * ROTATE_M_S))
+        _pitch, elev, ail, rud = controls = (1.0, (1.0 - back) * elev - back, ail, (1.0 - back) * rud)
+    bound = int(ans.speeds[0] >= ov[P.O_WTOP] and ov[P.O_FDES] > ov[P.O_THRUST]) | (
+        int(abs(rud) >= SO3['sat_bound']) << 1)
+    core.Controls = ans.speeds + controls
+    core.out = Answer(ans.speeds, controls, (ov[P.O_THRUST], K_YAW * w_v_cur * w_v_cur * rud),
+                      ans.head, ans.wind, bound)
+    return core.out

@@ -141,3 +141,70 @@ class Vacuum:
     def nose(self):
         """The nose's rise, rad."""
         return math.asin(max(-1.0, min(1.0, self.turn[1][2])))
+
+
+def check_aerobat_speed_bank(report):
+    """Out of a turn at 12-19 m/s the aerobat levels within 2 deg; straight in gusts within 5 deg."""
+    from machine.aircraft import aerobat, aerobatics, aerokin, airfield, weather
+    dt, sr, cr = 1.0 / 120.0, math.sin(airfield.RUNWAY_RAD), math.cos(airfield.RUNWAY_RAD)
+    cy, sy = math.cos(0.5 * airfield.RUNWAY_RAD), math.sin(0.5 * airfield.RUNWAY_RAD)
+    cx, sx = math.cos(0.25 * math.pi), math.sin(0.25 * math.pi)
+    base = dict(aerobatics.HOVER, height=4.0, lean=50.0, home=0.0, lined=0.0, pace=4.0)
+
+    def spawn(sp, along_rw):
+        sky, core, law = aerobat.Sky(), aerobat.Core(), aerokin.fresh()
+        sky.data.qpos[0:3] = (0.0, 4.0 + sky.rest, 0.0)
+        sky.data.qpos[3:7] = (cy * cx, cy * sx, sy * cx, -sy * sx) if along_rw else (cx, sx, 0.0, 0.0)
+        vx, vz = (sp * sr, sp * cr) if along_rw else (0.0, sp)
+        sky.data.qvel[0:3] = (vx, 0.0, vz)
+        sky._mj.mj_forward(sky.model, sky.data)
+        sky.speeds, core.airborne, core.wingborne, core.wing_air = (500.0, 400.0), True, 1.0, 1.0
+        law['heading'], law['spot'], law['speed'] = ((cr, sr) if along_rw else (1.0, 0.0)), [0.0, 0.0], (vx, vz)
+        return sky, core, law
+
+    def bank(turn):
+        return math.degrees(math.atan2(float(turn[1][0]), -float(turn[1][2])))
+
+    step_over, laid_over, gust_bank = [], [], []
+    raw_t, st_t = airfield._laid((0.0, 0.0), (50.0, (180.0, 15.0), 80.0))
+    trk_t = tuple(p + (4.0, 0.0) for p in raw_t)
+    for sp in (12.0, 16.0, 19.0):
+        sky, core, law = spawn(sp, False)
+        w_deg, tb, eb = math.degrees(sp / 15.0), [], []
+        for i in range(int(8.5 / dt)):
+            st = sky.state()
+            ans = core.step(law, dict(base, speed=sp, turn=w_deg if 2.0 <= i * dt < 5.0 else 0.0), st, dt, aerobat.PULL_MAX)
+            sky.step(ans.speeds + ans.controls, dt)
+            if i * dt >= 3.0:
+                (tb if i * dt < 5.0 else eb).append(bank(st['turn']))
+        step_over.append(max(-(1.0 if sum(tb) >= 0.0 else -1.0) * b for b in eb))
+        sky, core, law = spawn(sp, True)
+        k_c, tb, eb = 0, [], []
+        for _ in range(int(12.5 / dt)):
+            st = sky.state()
+            k_c, s_c, rate = airfield._followed(trk_t, k_c, aerokin.seen(law, st, dt, aerobat.PULL_MAX, aerobat.PULL_MAX), False)
+            ans = core.step(law, dict(base, speed=sp, turn=math.degrees(rate)), st, dt, aerobat.PULL_MAX)
+            sky.step(ans.speeds + ans.controls, dt)
+            if st_t[1] + 5 <= s_c <= st_t[2] - 5:
+                tb.append(bank(st['turn']))
+            elif st_t[2] + 1 < s_c < len(trk_t) - 5:
+                eb.append(bank(st['turn']))
+        laid_over.append(max(-(1.0 if sum(tb) >= 0.0 else -1.0) * b for b in eb))
+    trk_s = tuple(p + (4.0, 0.0) for p in airfield._laid((0.0, 0.0), (450.0,))[0])
+    for sp in (16.0, 19.0):
+        for sd in (1, 3, 7):
+            sky, core, law = spawn(sp, True)
+            air = weather.air(sd, 'gusty')
+            k_c, mb = 0, 0.0
+            for i in range(int(16.0 / dt)):
+                weather.blown(air, dt)
+                st = sky.state()
+                k_c, _, rate = airfield._followed(trk_s, k_c, aerokin.seen(law, st, dt, aerobat.PULL_MAX, aerobat.PULL_MAX), False)
+                ans = core.step(law, dict(base, speed=sp, turn=math.degrees(rate)), st, dt, aerobat.PULL_MAX)
+                sky.step(ans.speeds + ans.controls, dt, air)
+                if i * dt >= 8.0:
+                    mb = max(mb, abs(bank(st['turn'])))
+            gust_bank.append(mb)
+    report.check('aerobat exits turns within 2 deg of level at 12-19 m/s and holds straight within 5 deg in gusts',
+                 max(step_over) < 2.0 and max(laid_over) < 2.0 and max(gust_bank) < 5.0,
+                 'step %.2f, laid %.2f, gust %.2f deg' % (max(step_over), max(laid_over), max(gust_bank)))

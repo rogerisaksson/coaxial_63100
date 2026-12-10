@@ -228,15 +228,27 @@ def lean_np(spot, prev_sp, c, s, speed_r, slide_r, x_r, z_r, home_r, surge_r, sw
 
 
 def observe_wind_spin_np(wind, push_hat, spin_hat, turn_hat, u, fast, alpha, gamma, up, spin, tau, inertia, dt,
-                         side, span, wing_j, obs_p):
-    """Coupled 2x2 Tikhonov wind observer and rotational disturbance ESO."""
+                         side, span, wing_j, obs_p, fin_k=None, fin_gain=0.0, fin_reg=0.0):
+    """Coupled 2x2 Tikhonov wind observer, fin weathervane crosswind update, and predictor-corrector spin ESO."""
     import numpy as np
     min_air, wo_wind, wind_reg, wo_turn, reg_share, turn_leak, turn_cap = obs_p
+    fk = 0.0 if fin_k is None else fin_k
+    pred = spin_hat + dt * (tau / inertia + turn_hat)
+    e = spin - pred
+    spin_n = pred + dt * 2.0 * wo_turn * e
+    turn_n0 = np.clip((1.0 - turn_leak * dt) * turn_hat + dt * wo_turn * wo_turn * e, -turn_cap, turn_cap)
     uh = np.where(fast > min_air, u / np.where(fast > min_air, fast, 1.0), 0.0)
     m = (alpha * (np.eye(3) + uh[:, None] * uh[None, :]) + gamma * (up[:, None] * up[None, :])
          + side * (span[:, None] * span[None, :]) + wing_j)
-    y0 = (m[0, 0] * push_hat[0] + m[1, 0] * push_hat[1]) + m[2, 0] * push_hat[2]
-    y2 = (m[0, 2] * push_hat[0] + m[1, 2] * push_hat[1]) + m[2, 2] * push_hat[2]
+    s_h2 = span[0] * span[0] + span[2] * span[2]
+    denom = fk * fk * (s_h2 + fin_reg) + 1.0
+    dw_s = np.minimum(1.0, dt * fin_gain) * (fk * turn_n0[2] / denom) * s_h2
+    dw0_f, dw2_f = dw_s * span[0], dw_s * span[2]
+    turn_n = np.stack([turn_n0[0], turn_n0[1], turn_n0[2] - fk * (span[0] * dw0_f + span[2] * dw2_f)])
+    push_f = push_hat - (m[:, 0] * dw0_f + m[:, 2] * dw2_f)
+    wind_f = np.stack([wind[0] + dw0_f, wind[1], wind[2] + dw2_f])
+    y0 = (m[0, 0] * push_f[0] + m[1, 0] * push_f[1]) + m[2, 0] * push_f[2]
+    y2 = (m[0, 2] * push_f[0] + m[1, 2] * push_f[1]) + m[2, 2] * push_f[2]
     t00 = (m[0, 0] * m[0, 0] + m[1, 0] * m[1, 0]) + m[2, 0] * m[2, 0]
     t22 = (m[0, 2] * m[0, 2] + m[1, 2] * m[1, 2]) + m[2, 2] * m[2, 2]
     reg = wind_reg + reg_share * (t00 + t22)
@@ -244,11 +256,8 @@ def observe_wind_spin_np(wind, push_hat, spin_hat, turn_hat, u, fast, alpha, gam
     s02 = (m[0, 0] * m[0, 2] + m[1, 0] * m[1, 2]) + m[2, 0] * m[2, 2]
     scale = (dt * wo_wind) / (s00 * s22 - s02 * s02)
     dw0, dw2 = (s22 * y0 - s02 * y2) * scale, (s00 * y2 - s02 * y0) * scale
-    wind_n = np.stack([wind[0] + dw0, wind[1], wind[2] + dw2])
-    push_n = push_hat - (m[:, 0] * dw0 + m[:, 2] * dw2)
-    e = spin - spin_hat
-    spin_n = spin_hat + dt * (tau / inertia + turn_hat + 2.0 * wo_turn * e)
-    turn_n = np.clip((1.0 - turn_leak * dt) * turn_hat + dt * wo_turn * wo_turn * e, -turn_cap, turn_cap)
+    wind_n = np.stack([wind_f[0] + dw0, wind_f[1], wind_f[2] + dw2])
+    push_n = push_f - (m[:, 0] * dw0 + m[:, 2] * dw2)
     return wind_n, push_n, spin_n, turn_n
 
 
@@ -305,14 +314,15 @@ def stunt_step_np(flip_ang, roll_ang, piro_ang, tic_phase, flips, rolls, nose_va
             np.where(is_osc, 0.0, pr_n), np.where(is_osc, tic_osc, 0.0))
 
 
-def so3_torques_np(turn, r_des, w_ff, spin, turn_hat, inertia, kp, kd):
-    """SO(3) attitude torques with gyroscopic and disturbance compensation."""
+def so3_torques_np(turn, r_des, w_ff, spin, turn_hat, inertia, kp, kd, a_ff=None):
+    """SO(3) attitude torques with optional angular acceleration feedforward, gyroscopic and ESO terms."""
     import numpy as np
     er, ew = so3_error(turn, r_des), w_ff - spin
     gyro = np.stack([(inertia[2] - inertia[1]) * spin[1] * spin[2],
                      (inertia[0] - inertia[2]) * spin[2] * spin[0],
                      (inertia[1] - inertia[0]) * spin[0] * spin[1]])
-    return inertia * (kp * er + kd * ew - turn_hat) + gyro
+    acc = kp * er + kd * ew + (0.0 if a_ff is None else a_ff) - turn_hat
+    return inertia * acc + gyro
 
 
 def dive_vertical_np(ay_raw, a_horiz, light_val, falling, gravity):

@@ -304,9 +304,17 @@ def test_so3_observer_and_inverted_abort(report):
                  all(all(row) for row in inv), str(inv))
 
 
+def test_aerobat_speed_bank(report):
+    """Out of a turn at 12-19 m/s the aerobat levels within 2 deg; straight in gusts within 5 deg."""
+    from aero_kit import check_aerobat_speed_bank
+    check_aerobat_speed_bank(report)
+
+
 ROSTER = (
     test_aerobat_routine,
     test_aerobat_airfield_laps,
+    test_aerobat_speed_bank,
+    test_aerobat_speed_bank,
     test_every_craft_flies_as_built,
     test_aeroblocks_static_scaling,
     test_so3_observer_and_inverted_abort,

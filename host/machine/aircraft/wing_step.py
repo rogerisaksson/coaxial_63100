@@ -6,7 +6,9 @@ compiles whole through `tools.cores.bodied` with bit-for-bit parity.
 import math
 
 from machine import libm
-from machine.aircraft.so3_step import dot3, ease_np, mat_mul, norm3, rot_x, rot_y, unit3
+from machine.aircraft import so3_pack as P
+from machine.aircraft.helicopter.kit import SO3
+from machine.aircraft.so3_step import dot3, ease_np, mat_mul, norm3, rot_x, rot_y, so3_error, toward_np, unit3, wrap_pi
 from machine.aircraft.wingborne import (ALPHA_MAX, ALPHA_RAD, CD_LIFT, CLIMB_RAD, CLIMB_V, FLARE_S,
                                         HARRIER_RAD, PITCH_REST, RUN_EASE, RUN_G, STALL_BLEND, STALL_RAD,
                                         TAIL_UP, TOUCH_M_S, WHOLE, _WB)
@@ -180,3 +182,42 @@ def lined_np(runway, rw_c, rw_s, c0, s0, fast, vel, at, h, rotate):
     on = np.maximum(np.clip(_WB['lined_h_slope'] * (h - _WB['lined_h']), 0.0, 1.0),
                     ease_np((v_al - _WB['lined_v']) / _WB['lined_v_span']))
     return runway + _HALF_PI * (1.0 - way) - crab * on
+
+
+def align_rate_np(c0, s0, vel, on, inp, roll_ang, dt, cfg):
+    """Branchless wing-borne heading alignment rate matching `wingborne.align_rate`."""
+    import numpy as np
+    vh = libm.hypot(vel[0], vel[2])
+    kh = np.maximum(np.abs(inp[P.I_KNIFE]), np.maximum(np.minimum(1.0, np.abs(inp[P.I_ROLL]) * _WB['plane_roll_kh_x']),
+                                                       np.minimum(1.0, np.abs(roll_ang))))
+    share = on * (1.0 - inp[P.I_HOME]) * (1.0 - kh) * np.where(np.abs(inp[P.I_SLIDE]) < 1e-6, 1.0, 0.0)
+    v_err = wrap_pi(libm.arctan2(vel[0], vel[2]) - libm.arctan2(s0, c0))
+    rate = np.minimum(max(0.0, cfg['align_kp']), cfg['align_dt_cap'] / np.maximum(dt, 1e-6)) * share * v_err
+    return np.where((vh > cfg['align_vh_min']) & (inp[P.I_HEIGHT] >= 0.0) & (share > 0.0), rate, 0.0)
+
+
+def wing_blend_np(airborne, has_r, r_prev_rot, w_ff_prev, r_sm, w_sm, ok_p, r_wing, k_w, rolls, roll_ns, w_roll,
+                  rate, dt, cfg):
+    """Branchless hover/wing attitude blend with roll filter matching `wingborne.wing_blend`."""
+    import numpy as np
+    pole, wmax, amax = cfg['wing_roll_pole'], cfg['wing_roll_wmax'], cfg['wing_roll_amax']
+    r_raw = np.where(ok_p, toward_np(r_sm, r_wing, k_w), r_sm)
+    rolling = (np.abs(rolls) >= 1e-6) | (roll_ns != 0.0)
+    wing_f = airborne & (has_r > 0.5) & (dt > 1e-6) & (k_w >= SO3['sat_bound']) & (~rolling)
+    wt_f = rate * r_raw[1, :]
+    er1 = so3_error(r_prev_rot, r_raw)[1]
+    kd_s, a_p = SO3['smooth_kd_x'] * pole, pole * pole
+    d = np.abs(er1)
+    near = a_p / (pole * pole)
+    far = np.where(d > near, 1.0, 0.0)
+    allow = np.copysign((1.0 - far) * pole * d + far * np.sqrt(2.0 * a_p * np.maximum(d - 0.5 * near, 0.0)), er1)
+    a1 = np.clip(kd_s * (allow + wt_f[1] - w_ff_prev[1]), -amax, amax)
+    w1 = np.clip(w_ff_prev[1] + a1 * dt, -wmax, wmax)
+    r_wf = mat_mul(r_raw, rot_y(w1 * dt - er1))
+    w_wf = np.stack([wt_f[0], w1, wt_f[2]])
+    a_wf = np.stack([0.0, (w1 - w_ff_prev[1]) / np.maximum(dt, 1e-6), 0.0])
+    r_out = np.where(wing_f, r_wf, r_raw)
+    r_prev = np.where(wing_f, r_wf, np.where(airborne & (k_w >= SO3['sat_bound']), r_raw, r_sm))
+    wt = np.where(rolling, np.stack([0.0, w_roll, 0.0]), wt_f)
+    w_blend = (1.0 - k_w) * w_sm + k_w * wt
+    return r_out, r_prev, np.where(wing_f, w_wf, w_blend), np.where(wing_f, w_wf, w_sm), np.where(wing_f, a_wf, np.zeros(3))

@@ -15,8 +15,13 @@ the course fly.
 """
 import math
 
-from machine.aircraft import aerolisp, grounds, text
+from machine.aircraft import aerolisp, compile as aircraft_compile, grounds, text
 from machine.aircraft.aerobatics import DOWN, HOVER, PRESSED
+
+_AB_TRACK = aircraft_compile.part('aerobat')
+_TRACK_WN, _TRACK_ZETA = _AB_TRACK['track_wn'], _AB_TRACK['track_zeta']
+_TRACK_K_PSI, _TRACK_K_Y = 2.0 * _TRACK_ZETA * _TRACK_WN, _TRACK_WN * _TRACK_WN
+_TRACK_LEAD_S, _TRACK_MIN_V = _AB_TRACK['track_lead_s'], _AB_TRACK['track_min_v']
 
 with open(text('aerobat'), encoding='utf-8') as _f:
     _MANIFEST = aerolisp.compile_manifest(_f.read())
@@ -207,20 +212,26 @@ def line(route, now):
 
 def _followed(track, k, seen, round_):
     """(the point of `track` nearest the frame from `k` on - none, anywhere -, its continuous
-    arc-length coordinate `s`, and the turn for its point L1_S ahead as `2 sin(eta) / L1_S`):
+    arc-length coordinate `s`, and the curvature-feedforward plus critically damped turn rate):
     round its end where it is `round_`, else held."""
     x, _y, z = seen.get('at', (0.0, 0.0, 0.0))
     vel, heading = seen.get('vel', (0.0, 0.0, 0.0)), seen.get('heading', RUNWAY_RAD)
-    s, c = math.sin(RUNWAY_RAD), math.cos(RUNWAY_RAD)
-    a, b, n = x * s + z * c, x * c - z * s, len(track)
+    s_r, c_r = math.sin(RUNWAY_RAD), math.cos(RUNWAY_RAD)
+    a, b, n = x * s_r + z * c_r, x * c_r - z * s_r, len(track)
     near = range(n) if k is None else range(k, k + NEAR_LOOKAHEAD) if round_ else range(k, min(n, k + NEAR_LOOKAHEAD))
     k = min(near, key=lambda i: (track[i % n][0] - a) ** 2 + (track[i % n][1] - b) ** 2) % n
     ds = max(-0.5, min(0.5, (a - track[k][0]) * math.cos(track[k][2]) + (b - track[k][1]) * math.sin(track[k][2])))
+    s_cur = k + ds
+    a_p, b_p, psi_p = _at(track, s_cur, round_)[:3]
     fast = math.hypot(vel[0], vel[2])
-    px, pz = placed(*_at(track, k + ds + max(4.0, L1_S * fast), round_)[:2])
-    eta = (math.atan2(px - x, pz - z) - (math.atan2(vel[0], vel[2]) if fast > 1.0 else heading)
-           + math.pi) % math.tau - math.pi
-    return k, k + ds, max(-TURN_RAD_S, min(TURN_RAD_S, 2.0 * math.sin(eta) / L1_S))
+    span_s = _TRACK_LEAD_S * fast
+    b_ff = (_at(track, s_cur + 0.5 * span_s, round_)[3] + 2.0 * _at(track, s_cur + span_s, round_)[3]
+            + _at(track, s_cur + 1.5 * span_s, round_)[3]) * 0.25
+    e_y = -(a - a_p) * math.sin(psi_p) + (b - b_p) * math.cos(psi_p)
+    v_hdg = math.atan2(vel[0], vel[2]) if fast > 1.0 else heading
+    e_psi = (RUNWAY_RAD + psi_p - v_hdg + math.pi) % math.tau - math.pi
+    rate = fast * b_ff + _TRACK_K_PSI * e_psi - _TRACK_K_Y * e_y / max(fast, _TRACK_MIN_V)
+    return k, s_cur, max(-TURN_RAD_S, min(TURN_RAD_S, rate))
 
 
 def _open_step(route, start, end, hold):

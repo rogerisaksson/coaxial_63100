@@ -100,15 +100,30 @@ def _course_rate(heading, row):
 
 
 def _observe_wind_spin(core, u, fast, alpha, gamma, up, spin, tau, inertia, dt, side=0.0, span=(0.0, 0.0, 0.0),
-                       wing=None, obs_p=None):
+                       wing=None, obs_p=None, fin_k=0.0, fin_gain=0.0, fin_reg=0.0):
     params = _OBS_P if obs_p is None else obs_p
     min_air, wo_wind, wind_reg, wo_turn = params[0], params[1], params[2], params[3]
     reg_share, turn_leak, turn_cap = params[4], params[5], params[6]
     if wing is None:
         wing = ((0.0,) * 3,) * 3
+    for a in range(3):
+        pred = core.spin_hat[a] + dt * (tau[a] / inertia[a] + core.turn_hat[a])
+        e = spin[a] - pred
+        core.spin_hat[a] = pred + dt * 2.0 * wo_turn * e
+        core.turn_hat[a] = max(-turn_cap, min(turn_cap, (1.0 - turn_leak * dt) * core.turn_hat[a]
+                                              + dt * wo_turn * wo_turn * e))
     uh = tuple(u[a] / fast if fast > min_air else 0.0 for a in range(3))
     m = [[alpha * ((1.0 if a == b else 0.0) + uh[a] * uh[b]) + gamma * up[a] * up[b] + side * span[a] * span[b]
           + wing[a][b] for b in range(3)] for a in range(3)]
+    s_h2 = span[0] * span[0] + span[2] * span[2]
+    denom = fin_k * fin_k * (s_h2 + fin_reg) + 1.0
+    dw_s = min(1.0, dt * fin_gain) * (fin_k * core.turn_hat[2] / denom) * s_h2
+    dw0_f, dw2_f = dw_s * span[0], dw_s * span[2]
+    core.wind[0] += dw0_f
+    core.wind[2] += dw2_f
+    core.turn_hat[2] -= fin_k * (span[0] * dw0_f + span[2] * dw2_f)
+    for b in range(3):
+        core.push_hat[b] -= m[b][0] * dw0_f + m[b][2] * dw2_f
     y0 = (m[0][0] * core.push_hat[0] + m[1][0] * core.push_hat[1]) + m[2][0] * core.push_hat[2]
     y2 = (m[0][2] * core.push_hat[0] + m[1][2] * core.push_hat[1]) + m[2][2] * core.push_hat[2]
     t00 = (m[0][0] * m[0][0] + m[1][0] * m[1][0]) + m[2][0] * m[2][0]
@@ -122,11 +137,6 @@ def _observe_wind_spin(core, u, fast, alpha, gamma, up, spin, tau, inertia, dt, 
     core.wind[2] += dw2
     for b in range(3):
         core.push_hat[b] -= m[b][0] * dw0 + m[b][2] * dw2
-    for a in range(3):
-        e = spin[a] - core.spin_hat[a]
-        core.spin_hat[a] += dt * (tau[a] / inertia[a] + core.turn_hat[a] + 2.0 * wo_turn * e)
-        core.turn_hat[a] = max(-turn_cap, min(turn_cap, (1.0 - turn_leak * dt) * core.turn_hat[a]
-                                              + dt * wo_turn * wo_turn * e))
 
 
 def _stunt_step(core, flips, rolls, nose_val, osc_amp, osc_hz, turn, yaw, rate, acc_des, dt):
@@ -214,11 +224,11 @@ def _smooth_target(core, want_up, sign, yaw, rate, pace, dt):
     return r_des, w_ff
 
 
-def _so3_torques(core, turn, r_des, w_ff, spin, inertia, kp, kd):
+def _so3_torques(core, turn, r_des, w_ff, spin, inertia, kp, kd, a_ff=(0.0, 0.0, 0.0)):
     er, ew = _so3_error(turn, r_des), (w_ff[0] - spin[0], w_ff[1] - spin[1], w_ff[2] - spin[2])
-    return (inertia[0] * (kp[0] * er[0] + kd[0] * ew[0] - core.turn_hat[0]) + (inertia[2] - inertia[1]) * spin[1] * spin[2],
-            inertia[1] * (kp[1] * er[1] + kd[1] * ew[1] - core.turn_hat[1]) + (inertia[0] - inertia[2]) * spin[2] * spin[0],
-            inertia[2] * (kp[2] * er[2] + kd[2] * ew[2] - core.turn_hat[2]) + (inertia[1] - inertia[0]) * spin[0] * spin[1])
+    return (inertia[0] * (kp[0] * er[0] + kd[0] * ew[0] + a_ff[0] - core.turn_hat[0]) + (inertia[2] - inertia[1]) * spin[1] * spin[2],
+            inertia[1] * (kp[1] * er[1] + kd[1] * ew[1] + a_ff[1] - core.turn_hat[1]) + (inertia[0] - inertia[2]) * spin[2] * spin[0],
+            inertia[2] * (kp[2] * er[2] + kd[2] * ew[2] + a_ff[2] - core.turn_hat[2]) + (inertia[1] - inertia[0]) * spin[0] * spin[1])
 
 
 def _dive_vertical(ay_raw, a_horiz, light_val, falling, gravity):

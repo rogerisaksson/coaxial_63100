@@ -4,10 +4,12 @@ import math
 from machine.aircraft.aerobat import airframe as _aero_af
 from machine.aircraft.aerobat.airframe import (DIVE_M_S, GRAVITY, INERTIA, K_PITCH_Q, K_ROLL_Q, K_YAW,
                                                MASS_KG, PROP_R, RHO, ROTATE_M_S, WING, WO_PULL, WO_TURN,
-                                               _aero_cda, _aero_inflow, _prop_drag, slipstream)
+                                               _AB_CFG, _aero_cda, _aero_inflow, _prop_drag, slipstream)
 from machine.aircraft.helicopter.kit import SO3, _observe_wind_spin, observer_params
 
 _AER_OBS = observer_params(_aero_af)
+_FIN_GAIN, _FIN_ALONG, _FIN_REG = (
+    _AB_CFG['fin_wind_gain'], _AB_CFG['fin_wind_along'], _AB_CFG['fin_wind_reg_share'])
 
 
 def observe(core, state, dt, turn=None, vel=None, spin=None):
@@ -61,9 +63,11 @@ def observe(core, state, dt, turn=None, vel=None, spin=None):
             + core.push_hat[a] - alpha * u[a]
         core.vel_hat[a] += dt * (acc + 2.0 * WO_PULL * off)
         core.push_hat[a] += dt * WO_PULL * WO_PULL * off
-    own = WING.moments(u, turn, (0.0, 0.0, 0.0, spin[0], spin[1], spin[2]))
-    tau = (k_pitch * w_p * w_p * elev + own[0] - (INERTIA[2] - INERTIA[1]) * spin[1] * spin[2],
-           K_YAW * w_v * w_v * rud - q_p + own[1] - (INERTIA[0] - INERTIA[2]) * spin[2] * spin[0],
-           k_roll * w_p * w_p * ail + own[2] - (INERTIA[1] - INERTIA[0]) * spin[0] * spin[1])
-    _observe_wind_spin(core, u, fast, alpha, gamma, up, spin, tau, INERTIA, dt, RHO * WING.side * fast / MASS_KG,
-                       (t0[0], t1[0], t2[0]), WING.jacobian(u, turn), _AER_OBS)
+    sm = (0.5 * (core.spin_hat[0] + spin[0]), 0.5 * (core.spin_hat[1] + spin[1]), 0.5 * (core.spin_hat[2] + spin[2]))
+    own = WING.moments(u, turn, (0.0, 0.0, 0.0, sm[0], sm[1], sm[2]))
+    tau = (k_pitch * w_p * w_p * elev + own[0] - (INERTIA[2] - INERTIA[1]) * sm[1] * sm[2],
+           K_YAW * w_v * w_v * rud - q_p + own[1] - (INERTIA[0] - INERTIA[2]) * sm[2] * sm[0],
+           k_roll * w_p * w_p * ail + own[2] - (INERTIA[1] - INERTIA[0]) * sm[0] * sm[1])
+    fin_k = (WING.arm * WING.fin * WING.q * along / INERTIA[2]) if along > _FIN_ALONG else 0.0
+    _observe_wind_spin(core, u, fast, alpha, gamma, up, spin, tau, INERTIA, dt, 0.0,
+                       (t0[0], t1[0], t2[0]), WING.jacobian(u, turn), _AER_OBS, fin_k, _FIN_GAIN, _FIN_REG)

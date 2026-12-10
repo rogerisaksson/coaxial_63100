@@ -6,8 +6,7 @@ reference in `machine.aircraft.aerobat.law` and `observer`.
 import math
 
 from machine import libm
-from machine.aircraft import aerokin, airfield, se3mpc, so3_pack as P
-from machine.aircraft.aerobatics import ease
+from machine.aircraft import aerokin, airfield, so3_pack as P
 from machine.aircraft.aerobat.airframe import (A_DISC, ATT_KD, ATT_KP, FLOOR_M, GRAVITY, IDLE_RAD_S, INERTIA,
                                                K_PITCH_Q, K_ROLL_Q, K_THRUST, K_YAW, LISP_PATH, MASS_KG, RHO,
                                                ROLL_KD, ROLL_KP, ROTATE_M_S, ROTOR, RUNWAY_M, RUNWAY_RAD,
@@ -15,12 +14,12 @@ from machine.aircraft.aerobat.airframe import (A_DISC, ATT_KD, ATT_KP, FLOOR_M, 
                                                WING, YAW_KD, YAW_KP, _AB_CFG)
 from machine.aircraft.aerobat.step_obs import (FAST0, FAST_SPAN, cda_np, flies_np, inflow_np, observe_np,
                                                path_pole_np, prop_drag_np, prop_speed_np, slipstream_np)
-from machine.aircraft.helicopter.kit import SO3, Answer
+from machine.aircraft.helicopter.kit import SO3
 from machine.aircraft.so3_step import (DEG_TO_RAD, climb_np, dot3, ease_np, held_flag_np, lean_np, mat_mul, norm3,
                                        rot_x, smooth_target_np, so3_torques_np, spooled_np, step_hold_np,
-                                       stunt_step_np, toward_np, turn_heading, wrap_pi)
-from machine.aircraft.wing_step import (flare_np, lined_np, plane_np, run_np, whole_np, wing_lift_np,
-                                        wing_moments_np)
+                                       stunt_step_np, turn_heading, wrap_pi)
+from machine.aircraft.wing_step import (align_rate_np, flare_np, lined_np, plane_np, run_np, whole_np,
+                                        wing_blend_np, wing_lift_np, wing_moments_np)
 from machine.aircraft.wingborne import AIRBORNE_M, RUN_EASE, STALL_RAD, TAIL_UP, WHEELS_M, _WB
 
 _LINED0, _LINED1 = _AB_CFG['lined_m'][0], _AB_CFG['lined_m'][1]
@@ -58,7 +57,14 @@ def _yawed_np(c0, s0, airborne, wingborne, inp, vel, at, h):
 def _plan_np(mem, inp, vel, at, h, v, wind, gust_val, wingborne, airborne, reach, dt):
     import numpy as np
     c0, s0 = mem[P.M_HEAD], mem[P.M_HEAD + 1]
-    cp, sp_h = turn_heading(c0, s0, _yawed_np(c0, s0, airborne, wingborne, inp, vel, at, h)[0], dt)
+    on = flies_np(inp[P.I_SPEED], wingborne)
+    rate_p = _yawed_np(c0, s0, airborne, wingborne, inp, vel, at, h)[0]
+    r_al = align_rate_np(c0, s0, vel, on, inp, mem[P.M_ROLL], dt, _AB_CFG)
+    c_al, s_al = turn_heading(c0, s0, r_al, dt)
+    d_c, d_s = c_al * c0 + s_al * s0, s_al * c0 - c_al * s0
+    sp_rot0 = mem[P.M_SPEED] * d_c + mem[P.M_SPEED + 1] * d_s
+    sp_rot1 = -mem[P.M_SPEED] * d_s + mem[P.M_SPEED + 1] * d_c
+    cp, sp_h = turn_heading(c_al, s_al, rate_p, dt)
     floor_p = FLOOR_M * np.maximum(0.0, 1.0 - libm.hypot(inp[P.I_SPEED], inp[P.I_SLIDE]) / _AB_CFG['fast_speed_m_s'])
     margin_p = np.where((inp[P.I_LINED] >= 0.5) & (inp[P.I_SPEED] <= _AB_CFG['fast_speed_m_s']), 1.0, 0.0) * _GUST_S * gust_val
     h_climb = np.where(inp[P.I_HEIGHT] >= 0.0, np.maximum(floor_p, inp[P.I_HEIGHT] + margin_p), inp[P.I_HEIGHT])
@@ -73,15 +79,15 @@ def _plan_np(mem, inp, vel, at, h, v, wind, gust_val, wingborne, airborne, reach
     beside = np.sqrt(np.maximum(reach * reach - GRAVITY * GRAVITY, 0.0))
     lift_w = WING.q * WING.area * v2 * STALL_RAD / MASS_KG
     across = beside + wingborne * (np.sqrt(np.maximum(lift_w * lift_w - GRAVITY * GRAVITY, 0.0)) - beside)
-    on = flies_np(inp[P.I_SPEED], wingborne)
     wx, wz = on * wind[0], on * wind[2]
     pw_x = np.where(mem[P.M_HAS_PW] > 0.5, mem[P.M_PREV_W], wx)
     pw_z = np.where(mem[P.M_HAS_PW] > 0.5, mem[P.M_PREV_W + 1], wz)
-    sp_adj = np.stack([mem[P.M_SPEED] + wx - pw_x, mem[P.M_SPEED + 1] + wz - pw_z])
+    d_wa = (wx - pw_x) * sp_h + (wz - pw_z) * cp
+    sp_adj = np.stack([sp_rot0 + d_wa * sp_h, sp_rot1 + d_wa * cp])
     most = np.minimum(inp[P.I_LEAN], np.maximum(beside, across))
     ax_az, spot_l, speed_p = lean_np(
         mem[P.M_SPOT:P.M_SPOT + 2], sp_adj, cp, sp_h,
-        inp[P.I_SPEED] + wx * sp_h + wz * cp, inp[P.I_SLIDE] + wx * cp - wz * sp_h,
+        inp[P.I_SPEED] + wx * sp_h + wz * cp, inp[P.I_SLIDE],
         inp[P.I_X], inp[P.I_Z], inp[P.I_HOME], inp[P.I_SURGE], inp[P.I_SWAY], inp[P.I_RAIL], at, vel, dt, most)
     ahead = np.clip(ax_az[0] * sp_h + ax_az[1] * cp, -np.minimum(most, beside), np.minimum(most, beside))
     side = np.clip(ax_az[0] * cp - ax_az[1] * sp_h, -np.minimum(most, across), np.minimum(most, across))
@@ -138,15 +144,16 @@ def _attitude_np(mem, inp, turn, vel, at, h, yaw, rate, acc_des, ay_use, u, w_li
     r_sm, w_sm = smooth_target_np(mem[P.M_HAS_R], r_prev_rot, mem[P.M_WFF:P.M_WFF + 3], flip_ns, want_up,
                                   sign, yaw, rate, inp[P.I_PACE], dt)
     k_w = np.where(ok_p, whole_np(w_on), 0.0)
-    r_out_w = np.where(ok_p, toward_np(r_sm, r_wing, k_w), r_sm)
-    r_prev_w = np.where(airborne_ns & (k_w >= SO3['sat_bound']), r_out_w, r_sm)
-    w_out_w = np.stack([(1.0 - k_w) * w_sm[0], (1.0 - k_w) * w_sm[1] + k_w * w_roll, (1.0 - k_w) * w_sm[2]])
+    r_out_w, r_prev_w, w_out_w, w_mem_w, a_out_w = wing_blend_np(
+        airborne_ns, mem[P.M_HAS_R], r_prev_rot, mem[P.M_WFF:P.M_WFF + 3], r_sm, w_sm, ok_p, r_wing, k_w,
+        rolls, roll_ns, w_roll, rate, dt, _AB_CFG)
     return (np.where(stunt, r_st, np.where(in_run, r_run, r_out_w)),
             np.where(stunt, w_st, np.where(in_run, w_run, w_out_w)),
-            np.where(stunt, f_st, np.where(in_run, f_run, f_w)), stunt, inv,
+            np.where(stunt, f_st, np.where(in_run, f_run, f_w)),
+            np.where(stunt | in_run, np.zeros(3), a_out_w), stunt, inv,
             np.where(stunt, r_prev0, np.where(in_run, r_run, r_prev_w)), np.where(stunt, 0.0, 1.0),
             np.where(stunt, mem[P.M_UP:P.M_UP + 3], np.where(in_run, mem[P.M_UP:P.M_UP + 3], want_up)),
-            np.where(stunt, np.zeros(3), np.where(in_run, w_run, w_sm)),
+            np.where(stunt, np.zeros(3), np.where(in_run, w_run, w_mem_w)),
             np.where(stunt, fl_st, flip_ns), np.where(stunt, rl_st, roll_ns),
             np.where(stunt, pr_st, 0.0), np.where(stunt, tc_st, 0.0),
             np.where(stunt, mem[P.M_LAST_ROLL], last_roll_ns), stunt | airborne_ns,
@@ -189,8 +196,10 @@ def step_arrays(mem, inp, out):
     spot0, l_speed = np.where(use_plan, spot_p, mem[P.M_SPOT:P.M_SPOT + 2]), np.where(use_plan, speed_p, mem[P.M_SPEED:P.M_SPEED + 2])
     has_wg0 = np.where(use_plan, mem[P.M_HAS_WG], np.where(mem[P.M_HAS_AL] > 0.5, 1.0, mem[P.M_HAS_WG]))
     w_gate0 = np.where(use_plan, mem[P.M_W_GATE], np.where(mem[P.M_HAS_AL] > 0.5, wg_cur_h, mem[P.M_W_GATE]))
+    r_al = align_rate_np(mem[P.M_HEAD], mem[P.M_HEAD + 1], vel, flies_np(inp[P.I_SPEED], wingborne),
+                         inp, mem[P.M_ROLL], dt, _AB_CFG)
     rate, target_yaw = _yawed_np(mem[P.M_HEAD], mem[P.M_HEAD + 1], airborne0, wingborne, inp, vel, at, h)
-    c, s = turn_heading(mem[P.M_HEAD], mem[P.M_HEAD + 1], rate, dt)
+    c, s = turn_heading(mem[P.M_HEAD], mem[P.M_HEAD + 1], rate + r_al, dt)
     yaw, stop_h = libm.arctan2(s, c), _AB_CFG['stop_row_m']
     landed = (inp[P.I_HEIGHT] > stop_h) & (inp[P.I_HEIGHT] < 0.0) & ((mem[P.M_LANDED] > 0.5) | (airborne0 & (h <= _TOUCH_M)))
     stopped = (inp[P.I_HEIGHT] < 0.0) & ((inp[P.I_HEIGHT] <= stop_h) | (~airborne0))
@@ -204,7 +213,7 @@ def step_arrays(mem, inp, out):
     lat_err = way_fl * (_RW_C * (vel[0] + kp_lat * at[0]) - _RW_S * (vel[2] + kp_lat * at[2]))
     r_fl, w_fl, f_fl = flare_np(WING, v_fwd - s * wind[0] - c * wind[2], h, v, yaw, rate, turn[1, 1], lat_err)
     fl_grd = (h <= _AB_CFG['ground_h_m']) & (np.abs(v_fwd) <= _AB_CFG['ground_v_m_s']) & (inp[P.I_HEIGHT] <= _AB_CFG['ground_row_m'])
-    (r_att, w_att, f_att, stunt_a, inv_a, r_prev_a, has_r_a, up_a, wff_a, fl_a, rl_a, pr_a, tc_a,
+    (r_att, w_att, f_att, a_att, stunt_a, inv_a, r_prev_a, has_r_a, up_a, wff_a, fl_a, rl_a, pr_a, tc_a,
      last_rl_a, air_a, rot_a, spot_a, has_wg_a) = _attitude_np(
         mem, inp, turn, vel, at, h, yaw, rate, acc_des, ay_use, u, w_lift,
         airborne0, wingborne, wing_air, spot0, has_wg0, w_gate0, dt)
@@ -213,7 +222,8 @@ def step_arrays(mem, inp, out):
     f_des = np.clip(np.where(in_flare, f_fl, f_att), 0.0, MASS_KG * reach)
     stunt, inv = np.where(in_flare, False, stunt_a), np.where(in_flare, 0.0, inv_a)
     tau = so3_torques_np(turn, r_des, w_ff_use, spin, turn_hat, np.array(INERTIA, dtype=float),
-                         np.array([ATT_KP, YAW_KP, ROLL_KP]), np.array([ATT_KD, YAW_KD, ROLL_KD])) - wing_moments_np(WING, u, turn, spin)
+                         np.array([ATT_KP, YAW_KP, ROLL_KP]), np.array([ATT_KD, YAW_KD, ROLL_KD]),
+                         np.where(in_flare, np.zeros(3), a_att)) - wing_moments_np(WING, u, turn, spin)
     has_lim = inp[P.I_HAS_LIM] > 0.5
     w_top, w_vect_top = np.where(has_lim, inp[P.I_LIM], W_TOP), np.where(has_lim, inp[P.I_LIM + 1], W_TOP)
     along_u, across_u = dot3(u, turn[:, 1]), libm.hypot(u[0], u[2])
@@ -275,22 +285,3 @@ def step_arrays(mem, inp, out):
     out[P.O_WCUR], out[P.O_WCUR + 1] = w_p_cur, w_v_cur
     out[P.O_RAW_CTRL:P.O_RAW_CTRL + 4] = np.stack([1.0, elev0, ail0, rud0])
     out[P.O_THRUST], out[P.O_WTOP], out[P.O_FDES] = thrust, w_top, f_des
-
-
-def blend_mppi(core, law, row, state, dt, ans, ov):
-    """Apply `se3mpc.blended` and landed elevator pull-back when `row['plan'] > 0`."""
-    r_des = ((ov[14], ov[15], ov[16]), (ov[17], ov[18], ov[19]), (ov[20], ov[21], ov[22]))
-    w_p_cur, w_v_cur = ov[P.O_WCUR], ov[P.O_WCUR + 1]
-    raw_u = (ov[26], ov[27], ov[28], ov[29])
-    _pitch, elev, ail, rud = controls = se3mpc.blended(core, law, row, state, r_des, (w_p_cur, w_v_cur), dt, raw_u)
-    if core.landed:
-        vel = state['vel']
-        across = libm.hypot(float(vel[0]) - core.wind[0], float(vel[2]) - core.wind[2])
-        back = ease(((TAIL_UP + RUN_EASE) * ROTATE_M_S - across) / (RUN_EASE * ROTATE_M_S))
-        _pitch, elev, ail, rud = controls = (1.0, (1.0 - back) * elev - back, ail, (1.0 - back) * rud)
-    bound = int(ans.speeds[0] >= ov[P.O_WTOP] and ov[P.O_FDES] > ov[P.O_THRUST]) | (
-        int(abs(rud) >= SO3['sat_bound']) << 1)
-    core.Controls = ans.speeds + controls
-    core.out = Answer(ans.speeds, controls, (ov[P.O_THRUST], K_YAW * w_v_cur * w_v_cur * rud),
-                      ans.head, ans.wind, bound)
-    return core.out
