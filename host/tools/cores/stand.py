@@ -251,6 +251,7 @@ class DaqCore:
         self._state = (ctypes.c_uint32 * 15)()
         self._meta = (ctypes.c_uint32 * 3)()
         self._slots = (ctypes.c_int32 * 40)()
+        self._taken = (ctypes.c_uint8 * 0)()
         lib.stand_daq_init(self._mem, self._ring, ring_bytes)
 
     def begin(self, order, accumulate, decimate, interval_cycles, pins, sensors, records, adapt):
@@ -308,9 +309,11 @@ class DaqCore:
                                    self._sensors if sensors is not None else None)
 
     def take(self, max_records, stride):
-        buf = (ctypes.c_uint8 * (max_records * stride))()
-        got = self._lib.stand_daq_take(self._mem, buf, int(max_records))
-        return bytes(buf[:got * stride])
+        # one buffer, grown to the largest take asked: an array type made a take was a cycle a take (`ctypes`)
+        if len(self._taken) < max_records * stride:
+            self._taken = (ctypes.c_uint8 * (max_records * stride))()
+        got = self._lib.stand_daq_take(self._mem, self._taken, int(max_records))
+        return bytes(memoryview(self._taken)[:got * stride])
 
     def live_insert(self, field, value, at, digital):
         self._lib.stand_daq_live_insert(self._mem, int(field), int(value), int(at), int(digital))

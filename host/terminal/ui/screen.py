@@ -352,9 +352,9 @@ def run_view(board_view, console, period, frames, draw, on_input=None,
              tick=None, mouse=False, on_click=None, on_drag=None,
              scroll_keys=True, on_pan=None, select=SELECT_KEYS, pad=None, state=None):
     """Run a view loop: draw, pace at `period` (capped by `FPS_CAP`), and dispatch keys/mouse.
-    A frame is held till its beat (`Beat`, `drawn_at`); the heap built before the view is frozen
-    out of its collections, and the cycles its frames leave are collected in the wait for the beat
-    (`collector.Idle`), never in a frame: a full one in a frame held it 25 ms. A frame's keys on the page's
+    A frame is held till its beat (`Beat`, `drawn_at`); the heap built before the view is frozen and
+    no collector pass runs in the loop (`collector.Held`): its frames leave no cycle, each object freed
+    by its count - a full pass in a frame held it 25 ms. A frame's keys on the page's
     `state` by its `pad` (`bindings.page`, the terminal's own alone without one): where the page
     leaves - 'menu', 'quit' or a page's code - returned; the arrows no row binds page the column,
     the rest and the wheel to `on_input` (keys, wheel)."""
@@ -363,7 +363,7 @@ def run_view(board_view, console, period, frames, draw, on_input=None,
     count, beat = 0, Beat(period)
     stalls = _stall_log() if console else None
     try:
-        with collector.Idle() as swept, tty_out.high_res_timer(), curtain(board_view) as page, Keys(
+        with collector.Held(), tty_out.high_res_timer(), curtain(board_view) as page, Keys(
                 console, mouse=mouse, select=select, pan=on_pan is not None,
                 quits=frozenset(), menus=frozenset()) as keys:
             # a tube holds a frame and emits it on its beat; a bare Live (no terminal) has neither
@@ -415,7 +415,6 @@ def run_view(board_view, console, period, frames, draw, on_input=None,
                 if (tick is not None and tick()) or (frames and count >= frames):
                     return None
                 waited, room = time.monotonic(), beat.wait(time.perf_counter())
-                swept.idle()     # in the wait for the beat, never in a frame's work
                 leaving, moved, typed = _wait_frame(keys, page, shown, waited, room)
                 leaving, rest = (leaving, ()) if leaving else bindings.act_on(pad or bindings.BARE, typed, state)
                 if leaving:

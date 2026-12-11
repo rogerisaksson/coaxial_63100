@@ -10,7 +10,6 @@ import time
 from rich import box
 from rich.align import Align
 from rich.console import Group
-from rich.layout import Layout
 from rich.panel import Panel
 from rich.live import Live
 from rich.text import Text
@@ -19,6 +18,7 @@ from coaxial.draw.cross_section import BRAILLE, BRAILLE_BITS, DOTS_X, LED_PITCH
 from terminal.compiling import SPIN, SPIN_HZ
 from terminal.ui.chrome import Chrome, Crt
 from terminal.ui.console import Keys
+from terminal.ui.laid import Laid
 from terminal.ui.screen import FPS_CAP, paced
 from terminal.ui.stage import band_of, curtain, stage
 from terminal.ui.taskbar import footer
@@ -257,7 +257,7 @@ def run_boot(label: str, court):
             _stop_live()
 
 
-def compose(port: str, share: float, label: str, detail: str, elapsed: float, size=None) -> Layout:
+def compose(port: str, share: float, label: str, detail: str, elapsed: float, size=None) -> Laid:
     """Full-screen layout centering the Braille progress panel inside the CRT Chrome HUD."""
     width = size.width if size else 120
     bar_cells = min(46, max(24, width // 3))
@@ -278,12 +278,12 @@ def compose(port: str, share: float, label: str, detail: str, elapsed: float, si
     centred = Chrome(Align(card, align='center', vertical='middle'),
                      'COAXIAL 63100', lock=True, tags=True)
     bar = footer((('Q', 'EXIT'),))
-    whole = Layout()
+    whole = Laid()
     whole.split_column(
-        Layout(band_of('COAXIAL 63100', 'PORT: %s' % port, Text('WARMING CORES', style='bar.dim')),
+        Laid(band_of('COAXIAL 63100', 'PORT: %s' % port, Text('WARMING CORES', style='bar.dim')),
                size=1),
-        Layout(centred, name='body'),
-        Layout(bar, size=bar.row_count),
+        Laid(centred, name='body'),
+        Laid(bar, size=bar.row_count),
     )
     return whole
 

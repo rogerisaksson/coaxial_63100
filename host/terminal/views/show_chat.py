@@ -19,7 +19,6 @@ import time
 from contextlib import suppress
 
 from rich import box
-from rich.layout import Layout
 from rich.panel import Panel
 from rich.text import Text
 
@@ -29,6 +28,7 @@ from coaxial_ollama import cli, language, pull as pulling
 from coaxial_ollama.client import OllamaError
 from terminal.loader import answer
 from terminal.ui import bindings
+from terminal.ui.laid import Laid
 from terminal.ui.recorder import SPIN
 from terminal.ui.console import Keys
 from terminal.ui.screen import PORT, ENTER_KEYS, paced
@@ -418,19 +418,19 @@ def compose(script, entry, state, origin, size, lead, blink):
     log = Panel(Chrome(body, 'BOARD CHAT', lock=False), box=box.HEAVY, border_style='frame',
                 title=Text(' %s ' % state['title'], style='name'),
                 title_align='left', padding=(0, 1))
-    mid = Layout(name='mid')
+    mid = Laid(name='mid')
     if state['tools']:
-        side = Layout(hud(state['served'], state['tools']) if bindings.UX['column'] else rail(),
+        side = Laid(hud(state['served'], state['tools']) if bindings.UX['column'] else rail(),
                       name='tools', size=column())
-        mid.split_row(Layout(log, name='log'), side)
+        mid.split_row(Laid(log, name='log'), side)
     else:
         mid.update(log)
-    whole = Layout()
+    whole = Laid()
     whole.split_column(
-        Layout(header('BOARD CHAT', origin), size=1),
+        Laid(header('BOARD CHAT', origin), size=1),
         mid,
-        Layout(ask, size=1),
-        Layout(footer(keys), size=1))
+        Laid(ask, size=1),
+        Laid(footer(keys), size=1))
     return whole
 
 

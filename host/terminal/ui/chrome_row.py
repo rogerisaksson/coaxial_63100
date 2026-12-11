@@ -179,6 +179,11 @@ class _Row:
         return out
 
 
+def single(row) -> bool:
+    """Whether `row` is a cell a character to the grade (`phosphor.grade_lines`): its text and its puts' each."""
+    return row.single and not any(len(ch) != 1 for ch, _ in row.put.values())
+
+
 def _line_segs(plain: str, lo: int, hi: int, spans: list, inner_w: int):
     """Slice `plain[lo:hi]` with resolved `(start, end, Style)` spans into Rich-exact Segments."""
     line_len = hi - lo

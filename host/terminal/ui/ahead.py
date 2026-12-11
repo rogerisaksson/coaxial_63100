@@ -91,7 +91,7 @@ def serve(asks, drawn, module, function, lay=False):
             elif module == 'coaxial.graphics.gynoid':
                 from coaxial.graphics.gpu_motion import warm_gynoid
                 warm_gynoid(render, _lit(held, found) if found is not None else None)
-            with collector.Idle() as swept:
+            with collector.Held():
                 drawn.put(('ready', found.info.get('device', 'GPU') if found is not None else None))
                 while True:
                     ask = asks.get()
@@ -104,7 +104,6 @@ def serve(asks, drawn, module, function, lay=False):
                         kwargs['lit'] = _lit(held, found)
                     got = render(*args, **kwargs)
                     drawn.put(('drawn', marquee.laid_fast(got) if lay else got))
-                    swept.idle()     # the drawing's idle till the next ask, the page's frame a period
         except Exception:
             drawn.put(('error', traceback.format_exc()))
         finally:

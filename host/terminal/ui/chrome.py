@@ -315,7 +315,12 @@ class Crt:
 
     def lines(self, console, options):
         """The CRT's rows' Segments, each the region's width and as many as its height (`render_lines` padded them):
-        what a screen shows from its top as they are (`stage._Tube`), nothing to split or measure again."""
+        what a screen shows from its top as they are, nothing to split or measure again."""
+        return graded(*self.laid(console, options))
+
+    def laid(self, console, options):
+        """The CRT's `_Row`s, its effects put over them, and the phosphor's profile they are graded in: None where
+        the frame's budget leaves the grade out or no row has text (`tty_plane` writes them, `graded` else)."""
         # A screen-mode Live gives no height: the screen's, as a Layout takes it. Passed
         # through on None, there was no CRT at all (42f9432).
         options = options.update(height=options.height or console.height)
@@ -327,21 +332,25 @@ class Crt:
         # the effects the frame's budget leaves at this window's size (`rate.Rate.tuned`, EFFECTS): the trail first,
         # the field's animation next, the grade last
         level = rate_of(console).level
-        if rows and rows[0].text:
-            if level < 2:
-                _crt(rows, time.monotonic(), prof, trail=level < 1)
-            if level >= 3:
-                return [row.segments() for row in rows]
-            singles = [r.single and not any(len(ch) > 1 or ch == '' for ch, _ in r.put.values()) for r in rows]
-            return phosphor.grade_lines([row.segments() for row in rows],
-                                        len(rows), len(rows[0].text), prof, singles=singles)
-        return [row.segments() for row in rows]
+        if not (rows and rows[0].text):
+            return rows, None
+        if level < 2:
+            _crt(rows, time.monotonic(), prof, trail=level < 1)
+        return rows, (prof if level < 3 else None)
 
     def __rich_console__(self, console, options):
         newline = Segment.line()
         for line in self.lines(console, options):
             yield from line
             yield newline
+
+
+def graded(rows, prof):
+    """`Crt.laid`'s rows as Segments, graded in phosphor's profile `prof` where one is given."""
+    lines = [row.segments() for row in rows]
+    if prof is None:
+        return lines
+    return phosphor.grade_lines(lines, len(rows), len(rows[0].text), prof, singles=[chrome_row.single(r) for r in rows])
 
 
 def _pulse(t):

@@ -22,9 +22,10 @@ CRT_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_cr
 RETRO_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_retro.c')
 RETRO_SCOPES_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_retro_scopes.c')
 DRAPE_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_drape.c')
+TTY_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_tty.c')
 SOURCES = [SOURCE, CELLS_SOURCE, STROKES_SOURCE, BOARD_SOURCE, DRAW_SOURCE, INST_SOURCE,
            THERMAL_SOURCE, FSAA_SOURCE, RIM_SOURCE, CRT_SOURCE, RETRO_SOURCE,
-           RETRO_SCOPES_SOURCE, DRAPE_SOURCE]
+           RETRO_SCOPES_SOURCE, DRAPE_SOURCE, TTY_SOURCE]
 FLAGS = ('-O3', '-ffp-contract=off', '-fno-math-errno', '-fno-trapping-math',
          '-fvect-cost-model=dynamic') + build.native()
 _raster_tls = threading.local()

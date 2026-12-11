@@ -33,7 +33,7 @@ from tools.cores.arrays import address
 SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'quick.c')
 SOURCES = tuple(os.path.join(os.path.dirname(SOURCE), name)
                 for name in ('quick.c', 'quick_run.c', 'quick_step.c', 'quick_part.c', 'quick_law.c', 'quick_loop.c',
-                             'quick_substep.c', 'quick_glue.c'))
+                             'quick_substep.c', 'quick_glue.c', 'quick_tty.c'))
 #: What a runner gives back where a call's arguments are not as traced, and where Python's walk must say why.
 MISS, SLOW = object(), object()
 #: A check's kind and a result's leaf and node (quick_run.c's enums).

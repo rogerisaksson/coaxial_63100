@@ -18,6 +18,7 @@ TIMER_PERIOD_MS = 1
 #: VT sequences for synchronized updates (DEC 2026), cursor home, and SGR reset.
 SYNC_BEGIN, SYNC_END = '\x1b[?2026h', '\x1b[?2026l'
 CURSOR_HOME, SGR_RESET = '\x1b[H', '\x1b[0m'
+_SYNC_BYTES = (SYNC_BEGIN.encode(), SYNC_END.encode())
 
 #: A control sequence's start - each style the encoder sets begins with one -, a whole one, an OSC's start (a
 #: link's: a row that carries one is sent whole), and a character past one cell or of unknown width.
@@ -191,15 +192,19 @@ def encode_rows(console, rows, prev_rows=None, diff: bool = False):
     return CURSOR_HOME + '\n'.join(row_strs), row_strs
 
 
-def wrap_sync(payload: str, sync: bool) -> str:
-    """Wrap non-empty terminal frame `payload` in DEC 2026 synchronized update markers when `sync` is set."""
+def wrap_sync(payload, sync: bool):
+    """Wrap non-empty terminal frame `payload` (a string, or UTF-8 bytes as `tty_plane` writes them) in DEC 2026
+    synchronized update markers when `sync` is set."""
     if not payload or not sync:
         return payload
+    if isinstance(payload, bytes):
+        return _SYNC_BYTES[0] + payload + _SYNC_BYTES[1]
     return SYNC_BEGIN + payload + SYNC_END
 
 
-def prepare_write(console, payload: str, direct_tty: bool):
-    """Pre-encode UTF-8 bytes before the beat deadline when targeting a live TTY descriptor."""
+def prepare_write(console, payload, direct_tty: bool):
+    """Pre-encode UTF-8 bytes before the beat deadline when targeting a live TTY descriptor; a string for a stream
+    (bytes `payload` decoded)."""
     if not payload:
         return None
     if direct_tty:
@@ -211,10 +216,10 @@ def prepare_write(console, payload: str, direct_tty: bool):
         if fd is not None:
             try:
                 if os.isatty(fd):
-                    return payload.encode('utf-8'), fd
+                    return (payload if isinstance(payload, bytes) else payload.encode('utf-8')), fd
             except OSError:
                 pass
-    return payload, None
+    return (payload.decode('utf-8') if isinstance(payload, bytes) else payload), None
 
 
 def emit_atomic(console, prepared) -> None:

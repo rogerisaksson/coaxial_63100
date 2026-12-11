@@ -1,0 +1,114 @@
+"""The tube's frames written from flat cell planes in C (`terminal.ui.tty_plane`, `tools.cores.raster_tty`) against
+the Python twin they stand in for (`chrome.graded`, `tty_out.encode_rows`)."""
+import sys
+
+from tools.dev.focus import chosen
+from views_kit import Report
+
+
+def test_a_frame_is_written_from_its_cell_planes(report):
+    """The tube's frame from its cell planes in C (`tty_plane`): the Python twin's bytes where no two styles share
+    an SGR, the twin's screen after each diff - a wide row's and a link's sent by the twin -, a resized window
+    sent whole, in fewer characters and a third of the twin's time at the most."""
+    import io
+    import random
+    import re
+    import time
+    from rich.cells import cell_len
+    from rich.color import Color
+    from rich.console import Console
+    from rich.segment import Segment
+    from rich.style import Style
+    from machine.rig import ansi
+    from terminal.ui import chrome, chrome_row, tty_out, tty_plane
+    rng = random.Random(11)
+    told = re.compile(r'\x1b\[(\d+);(\d+)H|\x1b\[H|\x1b\[([0-9;]*)m|\x1b\]8;[^\x1b]*\x1b\\|(\n)|(.)', re.S)
+    inks = [None] + [Style(color=Color.from_rgb(16 * k + 7, 250 - 9 * k, 40 + 11 * k), bold=k % 4 == 1,
+                           bgcolor=(None, Color.from_rgb(9, 20, k))[k % 3 == 0]) for k in range(14)]
+    linked = Style(color=Color.from_rgb(1, 2, 3), link='file:///plane')
+
+    def row(w, odd=None):
+        segs, at = [], 0
+        while at < w:
+            n = min(w - at, rng.randrange(1, 9))
+            segs.append(Segment(''.join(rng.choice(' \u2800\u28ff\u2502ab') for _ in range(n)), rng.choice(inks)))
+            at += n
+        made = chrome_row._Row([Segment('\u5b57' + 'x' * (w - 2), inks[2])] if odd == 'wide' else
+                               [Segment(segs[0].text, linked)] + segs[1:] if odd == 'link' else segs)
+        for _ in range(rng.randrange(4)):
+            made.put[rng.randrange(w)] = (chr(0x2800 + rng.randrange(256)), rng.choice(inks))
+        return made
+
+    def shown(payload, screen):
+        """`payload` on `screen` (rows of (char, fg, bg) cells) as a terminal shows it: a wide character over two
+        cells, a link's escapes none."""
+        r = c = 0
+        fg, bg = ansi.PLAIN, None
+        for m in told.finditer(payload):
+            if m.group(1) or m.group(0) == '\x1b[H':
+                r, c = (int(m.group(1)) - 1, int(m.group(2)) - 1) if m.group(1) else (0, 0)
+            elif m.group(3) is not None:
+                codes, j = [int(x) for x in m.group(3).split(';') if x] or [0], 0
+                while j < len(codes):
+                    fg, bg, took_ = ansi._step(codes, j, fg, bg)
+                    j += took_
+            elif m.group(4):
+                r, c = r + 1, 0
+            elif m.group(5):
+                for ch in (m.group(5), '')[:cell_len(m.group(5))]:
+                    screen[r][c], c = (ch, fg, bg), c + 1
+        return screen
+
+    def con(w, h):
+        return Console(file=io.StringIO(), force_terminal=True, width=w, height=h, color_system='truecolor',
+                       legacy_windows=False)
+    plane, w, h = tty_plane.Plane(), 60, 16
+    rows = [row(w) for _ in range(h)]
+    whole = plane.frame(con(w, h), rows, None, False)
+    report.check("a frame whole is the twin's, byte for byte",
+                 whole.decode() == tty_out.encode_rows(con(w, h), chrome.graded(rows, None))[0], len(whole))
+    rows[3], rows[9], same, sent = row(w, 'wide'), row(w, 'link'), True, [0, 0]
+    blank, twin = (lambda: [[(' ', ansi.PLAIN, None)] * w for _ in range(h)]), None
+    screen = shown(plane.frame(con(w, h), rows, 'nostromo', False).decode(), blank())
+    for _ in range(20):
+        for r in rng.sample(range(h), 4):
+            rows[r] = row(w, ('wide', 'link', None, None)[r % 4])
+        payload = plane.frame(con(w, h), rows, 'nostromo', True).decode()
+        full, strs = tty_out.encode_rows(con(w, h), chrome.graded(rows, 'nostromo'), prev_rows=twin, diff=bool(twin))
+        same = same and shown(payload, screen) == shown(tty_out.CURSOR_HOME + '\n'.join(strs), blank())
+        sent, twin = [sent[0] + len(payload), sent[1] + len(full)], strs
+    report.check("each diff leaves the twin's screen, cell and colour, a wide and a link row the twin's", same,
+                 sent)
+    report.check('fewer characters than the twin', sent[0] < sent[1], sent)
+    report.check('a resized window is sent whole', plane.frame(con(w - 7, h - 3), [row(w - 7) for _ in range(h - 3)],
+                                                               'nostromo', True).startswith(b'\x1b[H'))
+    rows, took = [row(260) for _ in range(70)], [[], []]
+    strs = tty_out.encode_rows(con(260, 70), chrome.graded(rows, 'nostromo'))[1]
+    plane.frame(con(260, 70), rows, 'nostromo', False)
+    for _ in range(5):
+        began = time.perf_counter()
+        plane.frame(con(260, 70), rows, 'nostromo', True)
+        took[0].append(time.perf_counter() - began)
+        began = time.perf_counter()
+        tty_out.encode_rows(con(260, 70), chrome.graded(rows, 'nostromo'), prev_rows=strs, diff=True)
+        took[1].append(time.perf_counter() - began)
+    report.check("a frame in a third of the twin's time at the most", 3 * min(took[0]) < min(took[1]),
+                 [round(min(t) * 1e3, 2) for t in took])
+
+
+ROSTER = (
+    test_a_frame_is_written_from_its_cell_planes,
+)
+
+
+def main(argv=None):
+    report = Report()
+    for test in chosen(ROSTER, sys.argv[1:] if argv is None else argv):
+        print('\n-- %s --' % test.__name__[5:].replace('_', ' '))
+        test(report)
+    print('\n%d passed, %d failed, %d skipped' % (report.passed, report.failed, report.skipped))
+    return 1 if report.failed else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -16,7 +16,6 @@ import math
 import sys
 import time
 
-from rich.layout import Layout
 
 from coaxial.draw.orientation import _qmul, matrix, normalise
 from coaxial.errors import RigError
@@ -24,6 +23,7 @@ from coaxial.graphics import card, gpu, shading, wireframe
 from coaxial.graphics.crew import Crew
 from terminal.loader import answer
 from terminal.ui import bindings, phosphor, screen as _screen
+from terminal.ui.laid import Laid
 from terminal.ui.console import WHEEL_STEP, Keys
 from terminal.ui.rate import rate_of
 from terminal.ui.screen import paced
@@ -137,17 +137,17 @@ def compose(view, size, rate=''):
                                solid=override, crew=view.get('crew'))
     cost = 1000.0 * (time.perf_counter() - began)
 
-    body = Layout()
-    body.split_row(Layout(viewport('RENDER', art, rate, 'RENDER'), name='view'),
-                   Layout(engine(view, tris, cost) if bindings.UX['column'] else rail(), name='hud',
+    body = Laid()
+    body.split_row(Laid(viewport('RENDER', art, rate, 'RENDER'), name='view'),
+                   Laid(engine(view, tris, cost) if bindings.UX['column'] else rail(), name='hud',
                           size=column()))
 
-    whole = Layout()
+    whole = Laid()
     bar = footer(bar_of(PAD, time.monotonic())[0])
     whole.split_column(
-        Layout(band_of('RENDER', 'ENGINE TESTBED'), size=1),
-        Layout(body, name='body'),
-        Layout(bar, size=bar.row_count))
+        Laid(band_of('RENDER', 'ENGINE TESTBED'), size=1),
+        Laid(body, name='body'),
+        Laid(bar, size=bar.row_count))
     return whole
 
 

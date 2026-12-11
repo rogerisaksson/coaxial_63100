@@ -69,6 +69,10 @@ int       quick_part_ready(PyObject *module);
 PyObject *quick_missing(PyObject *self, PyObject *const *args, Py_ssize_t n);
 PyObject *quick_unpack_overlay(PyObject *self, PyObject *const *args, Py_ssize_t n);
 
+/* A terminal frame's rows laid as cell planes (quick_tty.c, terminal.ui.tty_plane). */
+int       quick_tty_ready(void);
+PyObject *quick_tty_lay(PyObject *self, PyObject *const *args, Py_ssize_t n);
+
 /* Hot law and 1 kHz loop glue in CPython C-API (quick_law.c, quick_loop.c, quick_substep.c, quick_glue.c). */
 enum
 {

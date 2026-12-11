@@ -1,0 +1,244 @@
+/** quick_tty.c - a terminal frame's rows laid as flat cell planes in CPython C-API (terminal.ui.tty_plane): each
+ * cell's character and its style's key, a style interned once by its address. */
+#define NO_IMPORT_ARRAY
+#include "quick.h"
+
+#include <string.h>
+
+/* A source style's keys (tty_plane.KINDS): its vignette band (0..2) by two, and its row's parity. */
+#define TTY_KINDS 8u
+/* A lay's answer where the plane's styles are full: tty_plane lets them go and lays again. */
+#define TTY_FULL (-2)
+/* 2^64 over the golden ratio: a style's address spread over the slots (Fibonacci hashing). */
+#define TTY_GOLDEN 0x9E3779B97F4A7C15ull
+
+static PyObject *segs_name, *put_name, *single_name;
+
+/* A frame's planes and the plane's styles, as tty_plane lays them. */
+typedef struct
+{
+  const uint8_t *bands;  /* each cell's vignette band (phosphor.vignette_bands) */
+  const int32_t *bounds; /* each row's (lo, hi): a piece whose ends share a band inside them takes it whole */
+  uint64_t      *slots;  /* a style's address a slot, 0 none */
+  int32_t       *sids;   /* the slot's style's id: its place in `styles` */
+  uint64_t       mask;
+  unsigned       shift;
+  PyObject      *styles;
+  Py_ssize_t     cap;
+  Py_ssize_t     width;
+  uint32_t       spinner; /* the spinner's profile: a bare segment is never graded */
+  uint32_t      *glyph;
+  uint32_t      *key;
+  uint8_t       *mark; /* the row's cells a put covers */
+} tty_lay_t;
+
+int quick_tty_ready(void)
+{
+  segs_name = PyUnicode_InternFromString("segs");
+  put_name = PyUnicode_InternFromString("put");
+  single_name = PyUnicode_InternFromString("single");
+  return (segs_name == NULL || put_name == NULL || single_name == NULL) ? -1 : 0;
+}
+
+/* An ndarray's data where it is C-contiguous, writeable, native, of `type_num` and `min_len` items at the least. */
+static int tty_buffer(PyObject *o, int type_num, Py_ssize_t min_len, void **out)
+{
+  if (quick_ndarray == NULL || !PyObject_TypeCheck(o, quick_ndarray))
+    return 0;
+  PyArrayObject *a = (PyArrayObject *)o;
+  if (!PyArray_IS_C_CONTIGUOUS(a) || !PyArray_ISWRITEABLE(a) || PyArray_TYPE(a) != type_num
+      || !PyArray_ISNOTSWAPPED(a) || PyArray_SIZE(a) < min_len)
+    return 0;
+  *out = PyArray_DATA(a);
+  return 1;
+}
+
+/* `style`'s id: found by its address in the slots (open addressing), else appended to the styles and slotted;
+ * TTY_FULL where the styles hold `cap`, -1 where Python fails. */
+static int32_t tty_sid(const tty_lay_t *p, PyObject *style)
+{
+  const uint64_t key = (uint64_t)(uintptr_t)style;
+  uint64_t       at = (key * TTY_GOLDEN) >> p->shift;
+  while (p->slots[at] != 0u && p->slots[at] != key)
+    at = (at + 1u) & p->mask;
+  if (p->slots[at] == key)
+    return p->sids[at];
+  const Py_ssize_t sid = PyList_GET_SIZE(p->styles);
+  if (sid >= p->cap)
+    return TTY_FULL;
+  if (PyList_Append(p->styles, style) < 0)
+    return -1;
+  p->slots[at] = key;
+  p->sids[at] = (int32_t)sid;
+  return (int32_t)sid;
+}
+
+/* A bare piece's id, text[a:e]: none (0) where the spinner grades none or the piece is whitespace alone
+ * (str.isspace), a bare Style on ink (1) else - as phosphor.grade_lines takes a segment of no style. */
+static uint32_t tty_bare(uint32_t spinner, int kind, const void *data, Py_ssize_t a, Py_ssize_t e)
+{
+  uint32_t space = 1u;
+  for (Py_ssize_t i = a; i < e; i++)
+    space &= (uint32_t)(Py_UNICODE_ISSPACE(PyUnicode_READ(kind, data, i)) != 0);
+  return (uint32_t)!(spinner | space);
+}
+
+/* Cells [a, e) of row `r` from text[a - at:e - at] in style `sid`: a piece as _Row.segments cuts it between puts,
+ * banded as phosphor.grade_lines bands a segment - whole where its ends share a band that is none or lies inside
+ * the row's bounds, cell by cell else. */
+static void tty_piece(const tty_lay_t *p, Py_ssize_t r, int kind, const void *data, Py_ssize_t at, Py_ssize_t a,
+                      Py_ssize_t e, uint32_t sid)
+{
+  const Py_ssize_t w = p->width;
+  const uint8_t   *band = p->bands + r * w;
+  const Py_ssize_t lo = p->bounds[2 * r], hi = p->bounds[2 * r + 1];
+  const uint32_t   b0 = band[a], b1 = band[e - 1], odd = (uint32_t)(r & 1);
+  const uint32_t   whole = (uint32_t)((e - a >= 2) & (b0 == b1) & ((b0 == 0u) | ((a >= lo) & (e <= hi))));
+  const uint32_t   base = sid * TTY_KINDS + odd;
+  uint32_t        *glyph = p->glyph + r * w, *key = p->key + r * w;
+  for (Py_ssize_t c = a; c < e; c++)
+  {
+    const uint32_t b = whole ? b0 : (uint32_t)band[c];
+    glyph[c] = (uint32_t)PyUnicode_READ(kind, data, c - at);
+    key[c] = base + 2u * b;
+  }
+}
+
+/* A put's (char, style), checked: a str of one character; NULL else. */
+static PyObject *tty_put_char(PyObject *v)
+{
+  if (!PyTuple_Check(v) || PyTuple_GET_SIZE(v) != 2)
+    return NULL;
+  PyObject *ch = PyTuple_GET_ITEM(v, 0);
+  return (PyUnicode_Check(ch) && PyUnicode_GET_LENGTH(ch) == 1) ? ch : NULL;
+}
+
+/* Row `r`'s cells from its segments and its puts over them: 1 laid; 0 where the row is not a cell a character
+ * (Python's twin lays it); TTY_FULL, or -1 with Python's error set. */
+static int tty_cells(const tty_lay_t *p, PyObject *segs, PyObject *put, Py_ssize_t r)
+{
+  const Py_ssize_t w = p->width;
+  uint8_t         *mark = p->mark;
+  memset(mark, 0, (size_t)w);
+  Py_ssize_t pos = 0;
+  PyObject  *k = NULL, *v = NULL;
+  while (PyDict_Next(put, &pos, &k, &v))
+  {
+    const Py_ssize_t c = PyLong_AsSsize_t(k);
+    if (c < 0 || tty_put_char(v) == NULL)
+      return PyErr_Occurred() ? -1 : 0;
+    if (c < w)
+      mark[c] = 1u;
+  }
+  Py_ssize_t       at = 0;
+  const Py_ssize_t count = PyList_GET_SIZE(segs);
+  for (Py_ssize_t s = 0; s < count; s++)
+  {
+    PyObject *seg = PyList_GET_ITEM(segs, s);
+    if (!PyTuple_Check(seg) || PyTuple_GET_SIZE(seg) != 3 || PyTuple_GET_ITEM(seg, 2) != Py_None
+        || !PyUnicode_Check(PyTuple_GET_ITEM(seg, 0)))
+      return 0;
+    PyObject        *text = PyTuple_GET_ITEM(seg, 0), *style = PyTuple_GET_ITEM(seg, 1);
+    const Py_ssize_t len = PyUnicode_GET_LENGTH(text), end = at + len;
+    if (end > w)
+      return 0;
+    int32_t sid = 0;
+    if (style != Py_None && (sid = tty_sid(p, style)) < 0)
+      return sid;
+    const int   kind = PyUnicode_KIND(text);
+    const void *data = PyUnicode_DATA(text);
+    Py_ssize_t  c = at;
+    while (c < end)
+    {
+      if (mark[c])
+      {
+        c++;
+        continue;
+      }
+      const Py_ssize_t a = c;
+      while (c < end && !mark[c])
+        c++;
+      const uint32_t id = (style == Py_None) ? tty_bare(p->spinner, kind, data, a - at, c - at) : (uint32_t)sid;
+      tty_piece(p, r, kind, data, at, a, c, id);
+    }
+    at = end;
+  }
+  if (at != w)
+    return 0;
+  const uint8_t *band = p->bands + r * w;
+  uint32_t      *glyph = p->glyph + r * w, *key = p->key + r * w;
+  pos = 0;
+  while (PyDict_Next(put, &pos, &k, &v))
+  {
+    const Py_ssize_t c = PyLong_AsSsize_t(k);
+    if (c >= w)
+      continue;
+    PyObject   *ch = tty_put_char(v), *style = PyTuple_GET_ITEM(v, 1);
+    const int   kind = PyUnicode_KIND(ch);
+    const void *data = PyUnicode_DATA(ch);
+    int32_t     sid = 0;
+    if (style != Py_None && (sid = tty_sid(p, style)) < 0)
+      return sid;
+    const uint32_t id = (style == Py_None) ? tty_bare(p->spinner, kind, data, 0, 1) : (uint32_t)sid;
+    glyph[c] = (uint32_t)PyUnicode_READ(kind, data, 0);
+    key[c] = id * TTY_KINDS + 2u * (uint32_t)band[c] + (uint32_t)(r & 1);
+  }
+  return 1;
+}
+
+/* Row `r` (a _Row): laid where it is single (a cell a character), as tty_cells answers. */
+static int tty_row(const tty_lay_t *p, PyObject *row, Py_ssize_t r)
+{
+  PyObject *single = PyObject_GetAttr(row, single_name);
+  PyObject *segs = PyObject_GetAttr(row, segs_name);
+  PyObject *put = PyObject_GetAttr(row, put_name);
+  int       laid = (single == NULL || segs == NULL || put == NULL) ? -1 : 0;
+  if (laid == 0 && PyList_CheckExact(segs) && PyDict_CheckExact(put) && PyObject_IsTrue(single) == 1)
+    laid = tty_cells(p, segs, put, r);
+  Py_XDECREF(single);
+  Py_XDECREF(segs);
+  Py_XDECREF(put);
+  return laid;
+}
+
+/* lay(rows, width, bands, bounds, slots, sids, styles, spinner, glyph, key, ok, mark): each row's cells into
+ * `glyph` and `key` (a style's id by KINDS, its band by two, its row's parity), ok[r] 1 where row r is laid. The
+ * rows laid; -1 where the arguments are not as laid by tty_plane; TTY_FULL where the styles are full. */
+PyObject *quick_tty_lay(PyObject *self, PyObject *const *args, Py_ssize_t n)
+{
+  (void)self;
+  if (n != 12 || !PyList_CheckExact(args[0]) || !PyList_CheckExact(args[6]))
+    return PyLong_FromLong(-1);
+  const Py_ssize_t h = PyList_GET_SIZE(args[0]);
+  const Py_ssize_t w = PyLong_AsSsize_t(args[1]);
+  const int        spinner = PyObject_IsTrue(args[7]);
+  void            *bands, *bounds, *slots, *sids, *glyph, *key, *ok, *mark;
+  if (PyErr_Occurred() || h <= 0 || w <= 0 || spinner < 0 || !tty_buffer(args[4], NPY_UINT64, 2, &slots))
+  {
+    PyErr_Clear();
+    return PyLong_FromLong(-1);
+  }
+  const npy_intp nslots = PyArray_SIZE((PyArrayObject *)args[4]);
+  if ((nslots & (nslots - 1)) != 0 || !tty_buffer(args[2], NPY_UINT8, h * w, &bands)
+      || !tty_buffer(args[3], NPY_INT32, 2 * h, &bounds) || !tty_buffer(args[5], NPY_INT32, nslots, &sids)
+      || !tty_buffer(args[8], NPY_UINT32, h * w, &glyph) || !tty_buffer(args[9], NPY_UINT32, h * w, &key)
+      || !tty_buffer(args[10], NPY_UINT8, h, &ok) || !tty_buffer(args[11], NPY_UINT8, w, &mark))
+    return PyLong_FromLong(-1);
+  const tty_lay_t p = {(const uint8_t *)bands, (const int32_t *)bounds, (uint64_t *)slots, (int32_t *)sids,
+                       (uint64_t)nslots - 1u, 64u - (unsigned)__builtin_ctzll((unsigned long long)nslots),
+                       args[6], (Py_ssize_t)(nslots / 2), w, (uint32_t)spinner, (uint32_t *)glyph,
+                       (uint32_t *)key, (uint8_t *)mark};
+  uint8_t   *laid = (uint8_t *)ok;
+  Py_ssize_t count = 0;
+  for (Py_ssize_t r = 0; r < h; r++)
+  {
+    const int got = tty_row(&p, PyList_GET_ITEM(args[0], r), r);
+    if (got == TTY_FULL)
+      return PyLong_FromLong(TTY_FULL);
+    if (got < 0)
+      PyErr_Clear();
+    laid[r] = (uint8_t)(got == 1);
+    count += (got == 1);
+  }
+  return PyLong_FromSsize_t(count);
+}

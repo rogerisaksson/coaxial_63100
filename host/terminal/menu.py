@@ -23,7 +23,6 @@ import time
 from rich import box
 from rich.align import Align
 from rich.console import Group
-from rich.layout import Layout
 from rich.panel import Panel
 from rich.text import Text
 
@@ -34,6 +33,7 @@ from terminal import menu_hover
 from terminal import readout
 from terminal import stand
 from terminal.ui import bindings, chrome_row, screen as _screen, tty_out
+from terminal.ui.laid import Laid
 from terminal.ui.console import Keys
 from terminal.ui.marquee import Marquee
 from terminal.ui.rate import Corner, rate_of
@@ -265,43 +265,43 @@ def compose(port, picked, view, size=None, who=None, rate=''):
     above = max(6, tall - below)
     state = view.setdefault('readout', readout.fresh(time.monotonic()))
     # The column is every page's side column: folded to the rail on Tab (`bindings.UX`), drawn only out.
-    shown, column = bindings.UX['column'], Layout()
+    shown, column = bindings.UX['column'], Laid()
     if shown:
         column.split_column(
-            Layout(Panel(Corner(Chrome(Align(Marquee(stand.turntable(view, wide - 2, above)),
+            Laid(Panel(Corner(Chrome(Align(Marquee(stand.turntable(view, wide - 2, above)),
                                              align='center', vertical='middle'),
                                        'COAXIAL 63100', tags=False), rate),
                          title=Text(' COAXIAL 63100 ', style='name'),
                          title_align='left', box=box.HEAVY, border_style='frame',
                          padding=(0, 0), expand=True), name='model'),
-            Layout(Panel(readout.draw(state, _BROKER.get('identity'), wide - 4,
+            Laid(Panel(readout.draw(state, _BROKER.get('identity'), wide - 4,
                                       below - 2, note=_BROKER.get('said'),
                                       preload=_BROKER.get('preload')),
                          title=Text(' READOUT ', style='name'),
                          title_align='left', box=box.HEAVY, border_style='frame',
                          padding=(0, 1), expand=True), name='readout',
                    size=below))
-    body = Layout()
+    body = Laid()
     body.split_row(
-        Layout(Panel(Chrome(asking(who) if who is not None else roster(picked),
+        Laid(Panel(Chrome(asking(who) if who is not None else roster(picked),
                             'COAXIAL 63100', lock=False),
                      box=box.ROUNDED,
                      title=Text(' MAIN TERMINAL ACCESS ', style='name'),
                      title_align='left', border_style='frame.hud',
                      padding=(1, 1), expand=True),
                name='list'),
-        Layout(column if shown else rail(), name='board', size=wide if shown else RAIL))
+        Laid(column if shown else rail(), name='board', size=wide if shown else RAIL))
 
     now_f = time.monotonic()
     keys, help = bar_of(bindings.shown(FRONT, {'who': who}), now_f)
     panel, rows = help_panel(*help, width=size.width if size else 150) if help else (None, 0)
     bar = footer(keys, now=now_f)
     chromed = Group(panel, bar) if panel is not None else bar
-    whole = Layout()
+    whole = Laid()
     whole.split_column(
-        Layout(masthead(port), size=1),
-        Layout(body, name='body'),
-        Layout(chromed, size=bar.row_count + rows))
+        Laid(masthead(port), size=1),
+        Laid(body, name='body'),
+        Laid(chromed, size=bar.row_count + rows))
     return whole
 
 
@@ -376,7 +376,7 @@ def _second_question(chosen):
     return menu_hover.second_question(chosen, SUB)
 
 
-def _menu_loop(page, live, keys, args, nav, view, last, console, warmer, swept):
+def _menu_loop(page, live, keys, args, nav, view, last, console, warmer):
     """Run the synchronized, GC-frozen front-page frame loop until a pick or `--frames` exit."""
     can_hold = hasattr(live, 'hold') and not page.legacy_windows
     frame = 0
@@ -406,7 +406,6 @@ def _menu_loop(page, live, keys, args, nav, view, last, console, warmer, swept):
             return 0
         # Crisp 22 Hz cadence during the brief 4-column teletype decode, calm 12.5 Hz when settled.
         period = 0.045 if (now - _PICK_STATE['t']) < chrome_row.DECODE_WINDOW_S else 0.08
-        swept.idle()
         leave, moved, typed = paced(keys, max(0.0, period - (time.monotonic() - now)))
         leave = leave or bindings.act_on(FRONT, typed, nav)[0]
         if leave:
@@ -486,7 +485,7 @@ def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None):
     warmer = menu_hover.HoverWarmer(stop)
 
     try:
-        with collector.Idle() as swept, tty_out.high_res_timer(), curtain(page) as live, Keys(
+        with collector.Held(), tty_out.high_res_timer(), curtain(page) as live, Keys(
                 console, mouse=True, quits=frozenset(), menus=frozenset()) as keys:
             if warmup_tasks:
                 from terminal import warmup
@@ -497,7 +496,7 @@ def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None):
                     on_warmed()
                 last = view['opened'] = time.monotonic()
             hint_tab(last)
-            return _menu_loop(page, live, keys, args, nav, view, last, console, warmer, swept)
+            return _menu_loop(page, live, keys, args, nav, view, last, console, warmer)
     finally:
         stop.set()
         warmer.cancel()

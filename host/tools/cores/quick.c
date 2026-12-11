@@ -460,6 +460,8 @@ static PyMethodDef methods[] = {
    "somatic_asked(...): somatic.asked in CPython C-API."},
   {"unpack_overlay", (PyCFunction)(void (*)(void))quick_unpack_overlay, METH_FASTCALL,
    "unpack_overlay(dict, ov_r, ov_c, ov_ch, ov_k): unpack overlay dict straight into SoA buffers."},
+  {"tty_lay", (PyCFunction)(void (*)(void))quick_tty_lay, METH_FASTCALL,
+   "tty_lay(rows, width, bands, bounds, slots, sids, styles, spinner, glyph, key, ok, mark): a frame's cells."},
   {NULL, NULL, 0, NULL}};
 
 static struct PyModuleDef quick = {PyModuleDef_HEAD_INIT, "_quick",
@@ -470,7 +472,8 @@ PyMODINIT_FUNC PyInit__quick(void)
 {
   import_array();
   PyObject *m = PyModule_Create(&quick);
-  if (m != NULL && (quick_part_ready(m) < 0 || quick_run_ready() < 0 || quick_law_ready() < 0))
+  if (m != NULL && (quick_part_ready(m) < 0 || quick_run_ready() < 0 || quick_law_ready() < 0
+                    || quick_tty_ready() < 0))
     Py_CLEAR(m);
   return m;
 }

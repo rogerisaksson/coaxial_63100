@@ -28,7 +28,6 @@ from rich.align import Align
 from rich.columns import Columns
 from rich.console import Console, Group
 from rich.control import Control
-from rich.layout import Layout
 from rich.live import Live
 from rich.panel import Panel
 from rich.progress import BarColumn, Progress, TextColumn, TimeElapsedColumn
@@ -39,8 +38,9 @@ from rich.theme import Theme
 
 from coaxial.comm import broker
 from machine.process import placed
-from terminal.ui import bindings, crt_fx, crt_retro, phosphor, tty_out
+from terminal.ui import bindings, crt_fx, crt_retro, phosphor, tty_out, tty_plane
 from terminal.ui.chrome import Chrome, Crt, clock, hud_pack
+from terminal.ui.laid import Laid
 from terminal.ui.marquee import Marquee, ansi_text
 from terminal.ui.sto import chip as sto_chip
 from terminal.ui.taskbar import bar_of, column, footer, help_panel, rail
@@ -154,7 +154,7 @@ class _Tube:
 
     def __init__(self, live):
         self._live = live
-        self._prev_rows = None
+        self._plane = tty_plane.Plane()
         self._prev_size = None
         self._held = False
         self._hold_sync = False
@@ -183,15 +183,14 @@ class _Tube:
         LAST[0] = Crt(renderable)
         if tube.OPENING[0] is not None:
             tube.opening(last_rows(self._live.console))
-            self._prev_rows = None
+            self._plane.forget()
         self._live.update(LAST[0])
         # What a print through the Live's console redraws under it: its renderable, nothing laid.
         self._live._live_render.set_renderable(self._live.renderable)
         if refresh:
             console = self._live.console
-            rows = LAST[0].lines(console, console.options)
             if console.legacy_windows:
-                newline = Segment.line()
+                rows, newline = LAST[0].lines(console, console.options), Segment.line()
                 with console:
                     console._buffer.append(Control.home().segment)
                     for k, row in enumerate(rows):
@@ -200,10 +199,8 @@ class _Tube:
                         console._buffer.extend(row)
                 return
             size = (console.width, console.height)
-            use_diff = self._hold_diff and self._prev_size == size
-            payload, row_strs = tty_out.encode_rows(
-                console, rows, prev_rows=self._prev_rows if use_diff else None, diff=use_diff)
-            self._prev_rows, self._prev_size = row_strs, size
+            payload = self._plane.payload(console, LAST[0], self._hold_diff and self._prev_size == size)
+            self._prev_size = size
             payload = tty_out.wrap_sync(payload, self._hold_sync)
             prepared = tty_out.prepare_write(console, payload, direct_tty=self._hold_sync)
             if self._held:
@@ -499,13 +496,13 @@ def _laid(console, under):
     """The console's layout, `under` the drawing or not, laid on first ask."""
     have = _LAID.get(console)
     if have is None or have[0] != under:
-        art = Layout(name='art')
+        art = Laid(name='art')
         if under:
-            art.split_column(Layout(name='top'), Layout(name='under'))
-        body = Layout(name='body')
-        body.split_row(art, Layout(name='hud', size=HUD_WIDTH))
-        whole = Layout()
-        whole.split_column(Layout(name='header', size=1), body, Layout(name='footer', size=1))
+            art.split_column(Laid(name='top'), Laid(name='under'))
+        body = Laid(name='body')
+        body.split_row(art, Laid(name='hud', size=HUD_WIDTH))
+        whole = Laid()
+        whole.split_column(Laid(name='header', size=1), body, Laid(name='footer', size=1))
         have = _LAID[console] = (under, whole)
     return have[1]
 
@@ -519,12 +516,12 @@ def panels_of(console, origin, title, groups, keys):
                 for row in groups]
         return Group(header(title, origin), *flat, footer(keys))
 
-    body = Layout(name='body')
+    body = Laid(name='body')
     row_layouts = []
     for r, row in enumerate(groups):
-        strip = Layout(name='row%d' % r)
+        strip = Laid(name='row%d' % r)
         if len(row) > 1:
-            strip.split_row(*[Layout(cell) for cell in row])
+            strip.split_row(*[Laid(cell) for cell in row])
             # As tall as its tallest box where the screen has the rows: split evenly, SESSION's
             # THERMAL showed 17 of its 20 nodes at 150 x 44.
             strip.minimum_size = max(_height_of(cell) for cell in row)
@@ -543,9 +540,9 @@ def panels_of(console, origin, title, groups, keys):
                    title_align='left', box=box.HEAVY, border_style='frame',
                    padding=0, expand=True)
 
-    whole = Layout()
+    whole = Laid()
     bar = footer(keys)
-    whole.split_column(Layout(header(title, origin), size=1),
-                       Layout(framed, name='grid'),
-                       Layout(Group(panel, bar) if panel is not None else bar, size=bar.row_count + rows))
+    whole.split_column(Laid(header(title, origin), size=1),
+                       Laid(framed, name='grid'),
+                       Laid(Group(panel, bar) if panel is not None else bar, size=bar.row_count + rows))
     return whole
