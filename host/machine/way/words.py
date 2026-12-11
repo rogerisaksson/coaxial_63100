@@ -1,10 +1,7 @@
 """The robot's errand's words: what it goes to, what its planner is asked, what each phase tells it.
 
-The robot's errand (`machine.way.errand`) steps its phases by a table, a row's test and the phase next and its
-word; its words are here - each a function of the robot's world `g`, its gym, the errand, the pass's
-context and what hears it -, beside the thing an errand goes to among its things (`_seen`,
-`_within`, `_near`, `_glimpsed`), the errand laid on it and the robot's planner asked its dock and way
-(`_laid`, `_asked`, `_docked`, `_looking`).
+Each phase of `machine.way.errand` steps a row (`test -> next_phase, word`); its action words live here beside
+target lookup (`_seen`, `_within`, `_near`, `_glimpsed`) and planner dispatch (`_laid`, `_asked`, `_docked`, `_looking`).
 """
 import functools
 import math
@@ -440,7 +437,10 @@ def _nothing(g, gym, er, c, heard_fn, heard_say_fn):
 
 
 def _out(g, gym, er, c, heard_fn, _say_fn):
-    """Settled at the stage facing out: ask the planner for the straight-segment run through the doorway."""
+    """At the stage facing out: release walk gaze and ask the planner for the straight run through the doorway."""
+    if '_gaze' in g and _gaze_on(g):
+        from machine.eyes import gaze
+        gaze.rest(g)
     goal = (er['x_dock'] - er['d_most'] * er['nx'], er['z_dock'] - er['d_most'] * er['nz'])
     er['xd'], er['zd'] = goal
     _asked(g, er, 'plan', goal)
@@ -466,7 +466,7 @@ def _to_aim(g, gym, er, c, heard_fn, _say_fn):
     err_w, behind = c['err_w'], abs(c['err_w']) > math.pi - modal.LIST_RAD
     er['turn_dir'] = (er['turn_dir'] or math.copysign(1.0, err_w)) if behind else math.copysign(1.0, err_w)
     steer(g, gym, heard_fn, err_w, er['turn_dir'], c['pace'], c['off_w'], c['aim_m'], er['phase'] == 'door',
-          pyaw=c.get('raw_yaw'), bend=c.get('bend', 0.0), vy=c.get('vy', 0.0))
+          pyaw=c.get('raw_yaw'), bend=c.get('bend', 0.0), vy=c.get('vy', 0.0), corridor_m=c.get('corridor_m', 0.0))
 
 
 def _to_face(g, gym, er, c, heard_fn, _say_fn):

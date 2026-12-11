@@ -84,12 +84,10 @@ def shown(er, g=None):
     out = {'at': [(x, er['top'], z) for _h, x, z in er['docks']], 'chosen': min(range(len(off)), key=off.__getitem__),
            'kind': er['kind'], 'slot': er.get('slot')}
     if g is not None and er.get('phase') == 'walk':
-        from machine.way import furniture
-        q, fy, cv = furniture.where(g), _floor(g), er.get('curve')
-        raw = ([tuple(p) for p in cv[int(er.get('k', 0)):, :2]] if (cv is not None and len(cv) > 0)
-               else [tuple(p) for p in (er.get('way') or ())])
-        if raw:
-            pts = [(float(q[0]), float(q[2]))] + raw
+        from machine.way import corridor, furniture
+        q, fy = furniture.where(g), _floor(g)
+        pts = corridor.trail((float(q[0]), float(q[2])), er)
+        if len(pts) >= 2:
             step = max(1, (len(pts) - 1) // (_TRAIL_PTS - 1))
             sampled = pts[::step]
             if sampled[-1] != pts[-1]:

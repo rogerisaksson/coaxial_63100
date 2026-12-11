@@ -30,9 +30,10 @@ _KAPPA_MAX = float(obstacles.laws()['clothoid']['kappa-max'])
 _BPM_LO = float(_GEODESIC['curvature-clock-modulation']['high-curvature-bpm-scale'][0])
 _GRADE_GAIN, _CAMBER_GAIN = float(_METRIC['longitudinal-grade-gain']), float(_METRIC['coronal-camber-gain'])
 _ISO_GAIN = 0.5 * (_GRADE_GAIN + _CAMBER_GAIN)
-#: Per-metre contortion cost (`squeezed_costs`) and elastic corner-relaxation parameters.
+#: Per-metre contortion cost (`squeezed_costs`), static clearance/thalweg shaping allowance, and apex relaxation parameters.
 _SQUEEZE_COST = 3.0
-_RELAX_ITERS, _RELAX_SMOOTH, _RELAX_GRAD, _RELAX_STEP, _WALL_REPEL = 5, 0.22, 0.015, 0.45, 4.0
+_CLEAR_ALLOW = float(obstacles.laws()['costmap']['clearance-weight']) + float(_METRIC['trail-thalweg-attractor'])
+_RELAX_ITERS, _RELAX_SMOOTH, _RELAX_STEP = 6, 0.35, 0.50
 _LAST_GRAD: list = [None, None]
 
 
@@ -220,36 +221,67 @@ def _line_cost(cost, cells, pad, a, b, allow_lead, allow_end):
     return ds * (sum(vals) - 0.5 * (vals[0] + vals[-1])), ok_pad
 
 
+def _racing_cost(cost, cells, pad, a, b, allow_lead, allow_end):
+    """`(raw_cost, race_cost, ok_pad)` along `_line(a, b)`: `race_cost` strips static proximity/thalweg shaping on
+    interior-padded (`ok_pad`) chords while keeping full geometric length and true hazard surcharges."""
+    lc, ok_pad = _line_cost(cost, cells, pad, a, b, allow_lead, allow_end)
+    if math.isinf(lc) or not ok_pad:
+        return lc, lc, ok_pad
+    seg_len = math.dist(a, b)
+    pts = _line(a, b)
+    nx, nz = cells.shape
+    cap = 1.0 + _CLEAR_ALLOW
+    grad = _LAST_GRAD[1] if _LAST_GRAD[0] is cost else None
+    ux = (float(b[0]) - float(a[0])) / seg_len if seg_len > 1e-9 else 0.0
+    uz = (float(b[1]) - float(a[1])) / seg_len if seg_len > 1e-9 else 1.0
+    excess = []
+    for x, z in pts:
+        ci = int(math.floor((x - voxels.X_M[0]) / voxels.CELL_M))
+        cj = int(math.floor((z - voxels.Z_M[0]) / voxels.CELL_M))
+        free = 0 <= ci < nx and 0 <= cj < nz and not cells[ci, cj]
+        v_c = float(cost[ci, cj]) if free else 1.0
+        if free and grad is not None:
+            gx_s, gz_s = float(grad[ci, cj, 0]), float(grad[ci, cj, 1])
+            if gx_s != 0.0 or gz_s != 0.0:
+                g_par, g_lat = ux * gx_s + uz * gz_s, uz * gx_s - ux * gz_s
+                v_c = max(1.0, v_c + _GRADE_GAIN * g_par * g_par + _CAMBER_GAIN * g_lat * g_lat
+                          - _ISO_GAIN * (gx_s * gx_s + gz_s * gz_s))
+        excess.append(1.0 + max(0.0, v_c - cap))
+    ds = seg_len / max(len(pts) - 1, 1)
+    return lc, ds * (sum(excess) - 0.5 * (excess[0] + excess[-1])), True
+
+
 def _relaxed(poly, cost, cells, pad):
-    """Slide intermediate corners off grid cell centres along monotone Riemannian elastic-band descent."""
+    """Pull intermediate vertices onto the taut padded racing line (minimum length and curvature apex)."""
     m = len(poly) - 1
     if m < 2:
         return poly[1:]
     nx, nz = cells.shape
-    inv_2c, cap = 0.5 / voxels.CELL_M, _RELAX_STEP * voxels.CELL_M
+    cap = _RELAX_STEP * voxels.CELL_M
     pts = list(poly)
     for _ in range(_RELAX_ITERS):
         for k in range(1, m):
             ci, cj = _cell(*pts[k])
             if not (1 <= ci < nx - 1 and 1 <= cj < nz - 1) or cells[ci, cj]:
                 continue
-            c0 = float(cost[ci, cj])
-            val = lambda ii, jj: float(cost[ii, jj]) if not cells[ii, jj] else c0 + _WALL_REPEL
-            gx_c, gz_c = (val(ci + 1, cj) - val(ci - 1, cj)) * inv_2c, (val(ci, cj + 1) - val(ci, cj - 1)) * inv_2c
-            dx = _RELAX_SMOOTH * (0.5 * (pts[k - 1][0] + pts[k + 1][0]) - pts[k][0]) - _RELAX_GRAD * gx_c
-            dz = _RELAX_SMOOTH * (0.5 * (pts[k - 1][1] + pts[k + 1][1]) - pts[k][1]) - _RELAX_GRAD * gz_c
+            dx = _RELAX_SMOOTH * (0.5 * (pts[k - 1][0] + pts[k + 1][0]) - pts[k][0])
+            dz = _RELAX_SMOOTH * (0.5 * (pts[k - 1][1] + pts[k + 1][1]) - pts[k][1])
             dn = math.hypot(dx, dz)
             if dn > cap:
                 dx, dz = dx * (cap / dn), dz * (cap / dn)
-            old_in, p_in0 = _line_cost(cost, cells, pad, pts[k - 1], pts[k], k == 1, False)
-            old_out, p_out0 = _line_cost(cost, cells, pad, pts[k], pts[k + 1], False, k + 1 == m)
-            best_c = old_in + old_out
-            for sx, sz in ((dx, dz), (0.5 * dx, 0.5 * dz), (-_RELAX_GRAD * gx_c, -_RELAX_GRAD * gz_c)):
-                cand = (pts[k][0] + sx, pts[k][1] + sz)
-                new_in, p_in1 = _line_cost(cost, cells, pad, pts[k - 1], cand, k == 1, False)
-                new_out, p_out1 = _line_cost(cost, cells, pad, cand, pts[k + 1], False, k + 1 == m)
-                if (not math.isinf(new_in + new_out) and (p_in1 or not p_in0) and (p_out1 or not p_out0)
-                        and new_in + new_out < best_c - 1e-9):
+            if dn <= 1e-9:
+                continue
+            raw_in0, rc_in0, p_in0 = _racing_cost(cost, cells, pad, pts[k - 1], pts[k], k == 1, False)
+            raw_out0, rc_out0, p_out0 = _racing_cost(cost, cells, pad, pts[k], pts[k + 1], False, k + 1 == m)
+            best_rc = (rc_in0 + rc_out0) if (p_in0 and p_out0) else (raw_in0 + raw_out0)
+            for scale in (1.0, 0.5, 0.25):
+                cand = (pts[k][0] + scale * dx, pts[k][1] + scale * dz)
+                raw_in1, rc_in1, p_in1 = _racing_cost(cost, cells, pad, pts[k - 1], cand, k == 1, False)
+                raw_out1, rc_out1, p_out1 = _racing_cost(cost, cells, pad, cand, pts[k + 1], False, k + 1 == m)
+                if math.isinf(raw_in1 + raw_out1) or (p_in0 and not p_in1) or (p_out0 and not p_out1):
+                    continue
+                cand_rc = (rc_in1 + rc_out1) if (p_in0 and p_out0) else (raw_in1 + raw_out1)
+                if cand_rc < best_rc - 1e-9:
                     pts[k] = cand
                     break
     return pts[1:]
@@ -276,14 +308,18 @@ def way(at, to, cost):
     if n_last <= 1:
         return [end]
     pad = _padded(cells)
-    cum = [0.0]
+    cum, rcum = [0.0], [0.0]
     for k in range(n_last):
-        seg, _ = _line_cost(cost, cells, pad, pts[k], pts[k + 1], k == 0, k + 1 == n_last)
+        seg, rseg, _ = _racing_cost(cost, cells, pad, pts[k], pts[k + 1], k == 0, k + 1 == n_last)
         if math.isinf(seg):
             ca = float(cost[path[k]]) if not cells[path[k]] else 1.0
             cb = float(cost[path[k + 1]]) if not cells[path[k + 1]] else 1.0
-            seg = math.dist(pts[k], pts[k + 1]) * 0.5 * (ca + cb)
+            d_step = math.dist(pts[k], pts[k + 1])
+            seg = d_step * 0.5 * (ca + cb)
+            cap = 1.0 + _CLEAR_ALLOW
+            rseg = d_step * (1.0 + 0.5 * (max(0.0, ca - cap) + max(0.0, cb - cap)))
         cum.append(cum[-1] + seg)
+        rcum.append(rcum[-1] + rseg)
     unpad = [0]
     for ci, cj in path:
         unpad.append(unpad[-1] + int(not pad[ci, cj]))
@@ -292,13 +328,16 @@ def way(at, to, cost):
         chosen = i + 1
         for j in range(n_last, i + 1, -1):
             budget = cum[j] - cum[i] + 0.5 * voxels.CELL_M
+            rbudget = rcum[j] - rcum[i] + 0.5 * voxels.CELL_M
             if math.dist(pts[i], pts[j]) > budget + 2.0 * voxels.CELL_M * float(i == 0 or j == n_last):
                 continue
-            lc, ok_pad = _line_cost(cost, cells, pad, pts[i], pts[j], i == 0, j == n_last)
-            if math.isinf(lc) or lc > budget:
+            lc, rlc, ok_pad = _racing_cost(cost, cells, pad, pts[i], pts[j], i == 0, j == n_last)
+            if math.isinf(lc):
                 continue
             lo_p, hi_p = max(i + 1, 2), max(max(i + 1, 2), min(j, n_last - 2))
             if (unpad[hi_p] - unpad[lo_p] == 0) and not ok_pad:
+                continue
+            if not (rlc <= rbudget if ok_pad else lc <= budget):
                 continue
             chosen = j
             break
@@ -336,9 +375,10 @@ def staged(dock, out, most, cells):
     return min(most, max(steps[k0], min(steps[k1], most)))
 
 
-def planned(at, yaw, still, to, cost, warm=(), passed=0.0):
+def planned(at, yaw, still, to, cost, warm=(), passed=0.0, funnel=None):
     """Return `(stops, curve, held)` from `at` to `to` across `cost`, rounding corners into `(N, 5)` `curve`
-    up to the first unrounded stop and dropping leading corners within `passed`."""
+    up to the first unrounded stop, dropping leading corners within `passed`, and building the fuzzy corridor `held`."""
+    from machine.way import corridor
     np = sight._np()
     here = tuple(at)
     if passed > 0.0 and math.dist(here, to) <= passed:
@@ -350,7 +390,9 @@ def planned(at, yaw, still, to, cost, warm=(), passed=0.0):
     curve, last = rounded(cells, pts) if len(pts) > 2 else (np.zeros((0, 5)), len(pts) - 1)
     if last <= 1 or barred(cells, [tuple(q) for q in curve[:, :2]]):
         curve, last = np.zeros((0, 5)), min(last, 1)
-    return pts[last:] if len(pts) > 1 else [], curve, ()
+    kept_funnel = funnel if funnel is not None else (warm.get('funnel') if isinstance(warm, dict) else None)
+    held = corridor.built(cells, kept_funnel) if len(pts) > 1 else ()
+    return pts[last:] if len(pts) > 1 else [], curve, held
 
 
 def ahead(curve, k, at):

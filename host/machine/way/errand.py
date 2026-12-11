@@ -101,7 +101,9 @@ def _on_rows():
         'door': (((lambda c, er: c['door_out'], 'door', _ended),
                   (lambda c, er: c['corner'] and len(er['way']) > 1, 'door', _passed),
                   (lambda c, er: 'stops' in (c['answer'] or {}), 'door', _ran)), _to_aim),
-        'walk': (((lambda c, er: c['corner'], 'corner', _stood), (lambda c, er: c['stops_in'], 'settle', _arrived),
+        'walk': (((lambda c, er: c['corner'], 'corner', _stood),
+                  (lambda c, er: c.get('door_flow', False), 'out', _out),
+                  (lambda c, er: c['stops_in'], 'settle', _arrived),
                   (lambda c, er: 'stops' in (c['answer'] or {}), 'walk', _fixed)), _to_aim),
         'corner': (((lambda c, er: c['idle'] and c['still'], 'plan', _cornered),), _nothing),
         'turn': (((lambda c, er: abs(c['err_yaw']) <= modal.LIST_RAD and not er['through'] and c['off_dock'],
@@ -142,11 +144,11 @@ _TURNS = {'settle': lambda g, e, c: float(c['idle'] and c['turn_ready']) and _tu
 def _parts():
     """What a pass of the robot's errand reads, imported at its first errand's pass and not looked up again
     each."""
-    from machine.way import dock, furniture, planner, route, steer
+    from machine.way import corridor, dock, furniture, planner, route, steer
     from machine.senses import edge
     from machine.law import latent, modal, poise, se2, stride
     from machine.eyes import gaze, voxels
-    return dock, route, edge, latent, modal, poise, se2, stride, voxels, planner, gaze, furniture, steer
+    return dock, route, edge, latent, modal, poise, se2, stride, voxels, planner, gaze, furniture, steer, corridor
 
 
 def _watched(g, e):
@@ -265,20 +267,10 @@ def _placed(g, e, gx, gz, modal, poise, se2, dock):
             and mid_lat <= lat_band and xi_lat <= lat_band and mid_par <= poise.MARGIN_M)
 
 
-#: Doorway push pace share, terminal J-turn pre-pivot curvature (1/m), and aligned diagonal glide-in bounds.
-_DOOR_PACE_SHARE, _PRE_PIVOT_BEND = 0.65, 0.42
-_GLIDE_YAW_RAD, _GLIDE_GAIN, _GLIDE_MIN_M, _GLIDE_MAX_M, _GLIDE_CAP_SHARE = 0.45, 0.8, 0.04, 0.40, 0.5
-
-
-def _glide_vy(e, pyaw, err_yaw, s_perp, gap, final_leg, se2, stride):
-    """Holonomic lateral vernier `vy` (m/s) sliding onto the dock line when arrival heading is already aligned."""
-    if not (final_leg and not e['through']) or abs(err_yaw) > _GLIDE_YAW_RAD or not (stride.STRIDE_M < gap <= 1.5 * se2.STOP_M):
-        return 0.0
-    e_left = -s_perp * (e['tx'] * libm.cos(pyaw) - e['tz'] * libm.sin(pyaw))
-    if not (_GLIDE_MIN_M < abs(e_left) <= _GLIDE_MAX_M):
-        return 0.0
-    cap = _GLIDE_CAP_SHARE * se2.STRAFE_SPEED
-    return max(-cap, min(cap, _GLIDE_GAIN * e_left))
+def _glide_vy(e, pyaw, err_yaw, s_perp, gap, final_leg, _se2, stride_m):
+    """Holonomic lateral vernier `vy` (m/s) sliding onto the dock line (`corridor._glide_vy`)."""
+    from machine.way import corridor
+    return corridor._glide_vy(e, pyaw, err_yaw, s_perp, gap, final_leg, float(stride_m.STRIDE_M))
 
 
 def step_errand(g, gym, heard_fn, heard_say_fn):
@@ -293,7 +285,7 @@ def step_errand(g, gym, heard_fn, heard_say_fn):
     if relocalize and er['phase'] in ('scan', 'check', 'walk', 'corner'):
         start_errand(g, gym, er['kind'], heard_fn, heard_say_fn, er.get('at'))
         return
-    dock, route, edge, latent, modal, poise, se2, stride, voxels, _planner, _gaze, furniture, steer_m = _parts()
+    dock, route, edge, latent, modal, poise, se2, stride, _voxels, _planner, _gaze, furniture, steer_m, corridor = _parts()
     phase = er['phase']
     if phase in ('settle', 'done'):
         _refreshed(g, er)
@@ -314,61 +306,8 @@ def step_errand(g, gym, heard_fn, heard_say_fn):
     ctx['still'] = float(g['st'][latent.NOW.start + latent.GAIN]) < 1e-6
     ctx['answer'], ctx['sees'] = answer, g.get('keep') is not None
     if phase in ('walk', 'door'):
-        vel = g['est']['vel']
-        vx_w, vz_w = float(vel[0]), float(vel[2])
-        v_par = vx_w * e['nx'] + vz_w * e['nz']
-        t_stop = se2.STOP_M / se2.WALK_SPEED
-        s_par_stop = s_par + v_par * t_stop
-        s_perp_stop = s_perp + (vx_w * e['tx'] + vz_w * e['tz']) * t_stop
-        a_par = max(s_par - se2.STOP_M, e['d_stage'])
-        way = e['way']
-        stop = way[0] if way else (e['x_dock'] + a_par * e['nx'], e['z_dock'] + a_par * e['nz'])
-        curve = e['curve']
-        if len(curve):
-            e['k'], (ax, az), along, _there, pace, bend = route.ahead(curve, e['k'], (gx, gz))
-            rem = float(curve[-1, 2] - curve[e['k'], 2])
-            gap = rem + math.hypot(float(curve[e['k'], 0]) - gx, float(curve[e['k'], 1]) - gz)
-            closing = max(0.0, vx_w * libm.sin(along) + vz_w * libm.cos(along))
-            run_out = rem <= stride.STRIDE_M + voxels.CELL_M * float(len(way) > 1)
-        else:
-            gap, closing = se2.closing(vx_w, vz_w, stop[0] - gx, stop[1] - gz)
-            door_push = phase == 'door' and len(way) <= 1
-            end_brake = (0.5 + 0.5 * float(len(way) > 1)) * route.BRAKE
-            off = max(0.0, gap - stride.STRIDE_M - voxels.CELL_M * float(len(way) > 1))
-            door_pace = math.sqrt(libm.sq(_DOOR_PACE_SHARE * se2.WALK_SPEED) + 2.0 * route.BRAKE * max(0.0, s_par - stride.STRIDE_M))
-            walk_pace = min(se2.WALK_SPEED, door_pace if door_push
-                            else math.sqrt(route.CORNER_SPEED * route.CORNER_SPEED + 2.0 * end_brake * off))
-            way_hd = e['hdd'] if door_push else libm.arctan2(stop[0] - gx, stop[1] - gz)
-            ax, az = (gx + libm.sin(way_hd), gz + libm.cos(way_hd)) if door_push and s_par <= 0.0 else stop
-            along, pace, bend, run_out = way_hd, walk_pace, 0.0, False
-        d_out = max(e['d_stage'], e.get('d_most', 0.0))
-        final_leg = phase == 'walk' and len(way) <= 1
-        if phase == 'walk' and gap > 2.0 * se2.STOP_M and bend == 0.0:
-            bend += steer_m.swirl(g, (gx, gz), along, e['slot'])
-        if final_leg and not e['through'] and gap <= se2.STOP_M and abs(err_yaw) > 0.5 * math.pi:
-            if '_pre_dir' not in e:
-                e['_pre_dir'] = _turn_way(g, e, ctx)
-            pre_dir = float(e['_pre_dir'])
-            if pre_dir != 0.0:
-                u_pre = min(1.0, max(0.0, 1.0 - (gap - stride.STRIDE_M) / max(se2.STOP_M - stride.STRIDE_M, 1e-3)))
-                bend = bend + _PRE_PIVOT_BEND * u_pre * pre_dir
-        else:
-            e.pop('_pre_dir', None)
-        at_stage = ((not len(curve) and s_par_stop <= e['d_stage'] and abs(s_perp_stop) <= e['lat_tol'])
-                    or ((not len(curve) or rem <= se2.STOP_M)
-                        and math.hypot(s_par_stop - e['d_stage'], s_perp_stop) <= stride.STRIDE_M))
-        hit_stop = bool(way) and (gap <= max(closing * t_stop, stride.STRIDE_M * float(closing > 0.0))
-                                  + voxels.CELL_M * float(len(way) > 1) or run_out)
-        ctx.update(
-            s_perp_stop=s_perp_stop,
-            door_out=(s_par < -min(stride.STRIDE_M, d_out - 1.5 * stride.STRIDE_M)
-                      and d_out + s_par <= max(closing * t_stop, 1.5 * stride.STRIDE_M)),
-            stops_in=(not way and at_stage) or (final_leg and (at_stage or hit_stop)),
-            corner=hit_stop and not final_leg,
-            err_w=se2.wrap_angle(libm.arctan2(ax - gx, az - gz) - pyaw),
-            off_w=se2.wrap_angle(along - pyaw),
-            aim_m=math.hypot(ax - gx, az - gz), pace=pace, bend=bend,
-            vy=_glide_vy(e, pyaw, err_yaw, s_perp, gap, final_leg, se2, stride))
+        corridor.step_walk(g, e, ctx, phase, gx, gz, pyaw, s_par, s_perp, err_yaw,
+                           stride.STRIDE_M, route, steer_m, _turn_way)
     elif phase in ('turn', 'settle', 'done'):
         mid0, mid1 = _soles_mid(g, gx, gz)
         mid_dx, mid_dz = mid0 - e['x_dock'], mid1 - e['z_dock']

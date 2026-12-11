@@ -65,7 +65,9 @@ def answered(ask):
         laid = dock.staged(laid, ([ask['at']] + corners)[-2], ask['yaw'], ask['things'], ask['floor'],
                            np.isinf(cost), *ask['dock'])
         to = laid['stage']
-    stops, curve, held = route.planned(ask['at'], ask['yaw'], ask['still'], to, cost, ask['warm'], ask['passed'])
+    funnel = ((laid['edge'], laid['face'], laid['d_stage'], laid['lat_tol'], ask['dock'][0] == 'exit_door')
+              if (laid and laid.get('d_stage') is not None) else None)
+    stops, curve, held = route.planned(ask['at'], ask['yaw'], ask['still'], to, cost, ask['warm'], ask['passed'], funnel)
     return dict({'stops': stops, 'curve': curve, 'held': held}, **{'laid': laid} if laid else {})
 
 

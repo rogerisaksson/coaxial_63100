@@ -9,9 +9,10 @@ from machine import libm
 _SWAY_M = 0.032
 #: Half-blend rotational stopping-lead share exiting spin-in-place into a forward walk.
 _SPIN_LEAD = 0.5
-#: Personal-space influence span beyond `figure.WIDE_HALF` for harmonic dipole corner swirl, m, and mover lookahead parameters.
+#: Personal-space influence span beyond `figure.WIDE_HALF` for harmonic dipole corner swirl, m, and fuzzy corridor parameters.
 _SWIRL_SPAN_M = 0.35
 _SWIRL_HORIZON_S, _SWIRL_REF_SPEED, _MOVE_MIN_M_S, _STERN_BIAS, _GLIDE_CAP_SHARE = 1.0, 0.8, 0.05, 0.35, 0.5
+_FUZZY_SWAY_CAP_M, _FUZZY_SWAY_GAIN, _FUZZY_CONE_CAP, _FUZZY_CONE_GAIN = 0.14, 0.24, 0.25, 0.35
 
 
 def tell(g, gym, heard_fn, cmd):
@@ -94,10 +95,10 @@ def _away(a, b):
     return min(abs(a), abs(b)) * float(a * b > 0.0 or abs(a) + abs(b) > math.pi)
 
 
-def steer(g, gym, heard_fn, err, wz_dir, speed, off, aim_m=1.0, pushing=False, pyaw=None, bend=0.0, vy=0.0):
+def steer(g, gym, heard_fn, err, wz_dir, speed, off, aim_m=1.0, pushing=False, pyaw=None, bend=0.0, vy=0.0, corridor_m=0.0):
     """Turn in place toward `err` rad while misaligned with the aim/way, holding spin-in-place with
     hysteresis until aligned within `modal.LIST_RAD` (plus gyro stopping lead) before walking forward,
-    and tracking G2 clothoid curvature feedforward `bend` and optional lateral vernier `vy`."""
+    and tracking continuous racing-line arcs with fuzzy lateral corridor slack `corridor_m`."""
     edge, latent, modal, se2, route = _mods()
     pyaw = float(edge.yaw(g['sense'])) if pyaw is None else float(pyaw)
     spinning = bool(g.get('_steer_spin')) or g.get('active_entry') in ('spin_left', 'spin_right')
@@ -106,23 +107,30 @@ def steer(g, gym, heard_fn, err, wz_dir, speed, off, aim_m=1.0, pushing=False, p
     hd = float(g['heading'])
     dyaw = w * se2.wrap_angle(hd - pyaw) if (g.get('has_heading') or g.get('_steer_arc')) else 0.0
     err_h, off_h = se2.wrap_angle(err - dyaw), se2.wrap_angle(off - dyaw)
+    slack = max(0.0, float(corridor_m))
     if speed <= 0.0 or spinning:
         wzp = float(g['sense'][edge.GYRO][1])
         lead = min(modal.LIST_RAD, max(0.0, wzp * math.copysign(1.0, err_h)) * _SPIN_LEAD * se2.STAND_S) * float(speed > 0.0)
         turn = abs(err_h) > modal.LIST_RAD + lead
     else:
+        from machine.eyes import voxels
         depart = route.CONE * (1.0 + max(0.0, min(1.0, (aim_m - route.AIM_M) / route.ARC_M)))
-        enter = (1.0 - w) * depart + w * (route.CONE + 0.5 * modal.LIST_RAD)
+        corridor_cone = (libm.arccos(max(0.0, 1.0 - (voxels.CELL_M + slack) / route.ARC_M))
+                         if slack > 0.0 else route.CONE + 0.5 * modal.LIST_RAD)
+        arc_lim = max(depart, corridor_cone) if slack > 0.0 else (route.CONE + 0.5 * modal.LIST_RAD)
+        enter = (1.0 - w) * depart + w * arc_lim
         turn = _away(err_h, off_h) > enter or (not pushing and abs(err_h) > max(enter, 0.5 * math.pi))
     arc = not turn and speed > 0.0 and not pushing
     g['_steer_spin'], g['_steer_arc'] = turn, arc
     err_f = se2.wrap_angle(pyaw + err - hd)
     lat_err = aim_m * libm.sin(err_f)
-    sway_rad = float(libm.arcsin(min(1.0, _SWAY_M / max(aim_m, 0.5))))
-    err_db = math.copysign(max(0.0, abs(err_f) - sway_rad), err_f) if abs(err_f) < route.CONE else err_f
+    sway_m = _SWAY_M + min(_FUZZY_SWAY_CAP_M, _FUZZY_SWAY_GAIN * slack)
+    cone_db = route.CONE + min(_FUZZY_CONE_CAP, _FUZZY_CONE_GAIN * slack)
+    sway_rad = float(libm.arcsin(min(1.0, sway_m / max(aim_m, 0.5))))
+    err_db = math.copysign(max(0.0, abs(err_f) - sway_rad), err_f) if abs(err_f) < cone_db else err_f
     ff_wz = speed * float(bend) / se2.STEER['stance_turn']
     raw_wz = ff_wz + speed * 2.0 * libm.sin(err_db) / max(aim_m, 1e-6) / se2.STEER['stance_turn']
-    wz = (0.0 if (abs(lat_err) <= _SWAY_M and abs(err_f) < route.CONE and abs(ff_wz) <= 1e-4)
+    wz = (0.0 if (abs(lat_err) <= sway_m and abs(err_f) < cone_db and abs(ff_wz) <= 1e-4)
           else max(-se2.YAW_RATE, min(se2.YAW_RATE, raw_wz)))
     hold = float(not turn) * float(not arc) * float(vy == 0.0)
     g['has_heading'] = hold * float(speed > 0.0)
