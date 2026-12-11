@@ -10,8 +10,9 @@ import math
 
 #: The page plays the robot back LAG_S of its time behind the newest state said, its clock's pace the
 #: robot's process's ratio to real time and CATCH_UP of the lag's error a second, eased over PACE_S; a buffer
-#: of KEEP_S; a frame plays MOST_S of the wall at the most, STEADY_S held (`steady`).
-LAG_S, CATCH_UP, PACE_S, KEEP_S, MOST_S, STEADY_S = 0.06, 1.5, 0.35, 1.0, 0.2, 0.1
+#: of KEEP_S; a frame plays MOST_S of the wall at the most, STEADY_S held (`steady`), and STEADY_MIN_PACE
+#: bounds smooth slow-motion when a held world's compute headroom dips below real time.
+LAG_S, CATCH_UP, PACE_S, KEEP_S, MOST_S, STEADY_S, STEADY_MIN_PACE = 0.06, 1.5, 0.35, 1.0, 0.2, 0.1, 0.25
 
 
 class Playback:
@@ -54,8 +55,16 @@ class Playback:
             self.shown, self.wall = max(self.states[0]['t'], newest - LAG_S), wall
         dt = max(0.0, min(self.most_s, wall - self.wall))
         self.wall = wall
-        ratio = min(1.0, max(0.2, float(self.states[-1].get('ratio', 1.0)))) if self.follows else 1.0
-        want = ratio + self.catch_up * ((newest - LAG_S) - self.shown)
+        if self.follows:
+            ratio = min(1.0, max(0.2, float(self.states[-1].get('ratio', 1.0))))
+            want = ratio + self.catch_up * ((newest - LAG_S) - self.shown)
+        else:
+            head = min(1.0, float(self.states[-1].get('headroom', 1.0)))
+            if head < 1.0:
+                base = max(STEADY_MIN_PACE, head)
+                want = max(STEADY_MIN_PACE, base + CATCH_UP * min(0.0, (newest - LAG_S) - self.shown))
+            else:
+                want = 1.0
         self.pace += (want - self.pace) * min(1.0, dt / PACE_S)
         self.shown = min(newest, self.shown + max(0.0, self.pace) * dt)
         after = next((i for i, s in enumerate(self.states) if s['t'] >= self.shown),

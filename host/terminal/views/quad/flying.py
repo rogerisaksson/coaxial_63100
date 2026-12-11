@@ -106,6 +106,29 @@ def parked(rotors, sky, flight, dt, craft=None):
         weather.blown(air, dt)
 
 
+def start_s(rotor):
+    """Open-loop stepper ramp duration scaled by rotor inertia so pull-out torque margin matches the quad."""
+    rm = rotor.get('rotor', pull.ROTOR)
+    return qflight.START_S * max(1.0, rm.j / pull.ROTOR.j)
+
+
+def spun(rotor):
+    """A rotor from rest to its idle, its board's loop on it there: started as a stepper is -
+    its vector turned up to the idle -, the law's estimate on the back-EMF by the time the
+    loop has it."""
+    from coaxial.control.motion import started
+    from machine.aircraft import quad
+    board, idle = rotor['rig'].board, quad.IDLE_RAD_S * rotor['pairs']
+    drive, loop = board.drive, board.ctrl
+    loop.off()
+    loop.drop()
+    started(drive, lambda seconds: (drive.paced(seconds), drive.state()), qflight.START_A, idle,
+            start_s(rotor))
+    loop.rows([(0.0, quad.IDLE_RAD_S)])
+    loop.on()
+    rotor.update(ask=quad.IDLE_RAD_S, cut=False)
+
+
 def start_step(rotors, sky, flight, dt, craft=None):
     """Advance sensorless open-loop align+ramp from 0 rpm in real-time `dt` increments without blocking."""
     from coaxial.control.motion import SETTLE_S
@@ -117,32 +140,38 @@ def start_step(rotors, sky, flight, dt, craft=None):
         board = r['rig'].board
         drive, loop = board.drive, board.ctrl
         rm = r.get('rotor', pull.ROTOR)
-        idle = idle_w * r['pairs']
+        if not r['cut']:
+            qflight.turned(r, dt)
+            watts += qflight.stated(r)
+            drive.model.configure(b=rm.b, vdc=cells['volts'], load=rm.drag * r['w'] * abs(r['w']))
+            continue
+        idle, ramp_s = idle_w * r['pairs'], start_s(r)
         st = r.get('spin_t')
         if st is None:
             loop.off()
             loop.drop()
             drive.model.configure(b=rm.b, load=0.0, vdc=cells['volts'])
             drive.write(id_ref=qflight.START_A, iq_ref=0.0, theta=drive.state()['theta_hat'],
-                        omega_target=idle, accel=idle / (0.75 * qflight.START_S))
+                        omega_target=idle, accel=idle / (0.75 * ramp_s))
             drive.hold()
             st = 0.0
         nxt = st + dt
-        if st < qflight.START_S <= nxt:
-            drive.paced(qflight.START_S - st)
+        if st < ramp_s <= nxt:
+            drive.paced(ramp_s - st)
             drive.write(id_ref=0.0)
             drive.on('sensorless')
-            if nxt - qflight.START_S > 1e-9:
-                drive.paced(nxt - qflight.START_S)
+            if nxt - ramp_s > 1e-9:
+                drive.paced(nxt - ramp_s)
             motor = drive.model.read()
             r['w'], r['w_hat'] = motor['omega'] / r['pairs'], (motor.get('omega_hat') or 0.0) / r['pairs']
             r['angle'] = (r['angle'] + r['w'] * dt) % math.tau
         else:
             qflight.turned(r, dt)
         watts += qflight.stated(r)
-        drive.model.configure(b=rm.b, vdc=cells['volts'], load=rm.drag * r['w'] * abs(r['w']))
+        load = rm.drag * r['w'] * abs(r['w']) if nxt >= ramp_s else 0.0
+        drive.model.configure(b=rm.b, vdc=cells['volts'], load=load)
         r['spin_t'] = nxt
-        if nxt >= qflight.START_S + SETTLE_S - 1e-9:
+        if nxt >= ramp_s + SETTLE_S - 1e-9:
             loop.rows([(0.0, idle_w)])
             loop.on()
             r.update(ask=idle_w, cut=False, spin_t=None)

@@ -36,8 +36,14 @@ def _build_plate_rows(offered, max_rows=7):
             or [('(nothing to act on)', packed(PLATE_LABEL_INK, PLATE_BG))])
 
 
+_AFFORD_CACHE: list = [None, None]
+
+
 def affordance_plate(offered, top, left, width):
     """Render the framed affordance interaction plate beneath the picture-in-picture inset."""
+    key = (tuple(offered), top, left, width)
+    if _AFFORD_CACHE[0] == key and _AFFORD_CACHE[1] is not None:
+        return dict(_AFFORD_CACHE[1])
     key_frame = packed(FRAME_INK)
     lines = _build_plate_rows(offered)
     height = len(lines) + 2
@@ -58,7 +64,8 @@ def affordance_plate(offered, top, left, width):
     out[(bottom_r, left + width - 1)] = (ord(FRAME_CORNERS[3]), key_frame)
     for c in range(width - 2):
         out[(bottom_r, left + 1 + c)] = (ord('\u2500'), key_frame)
-    return out
+    _AFFORD_CACHE[0], _AFFORD_CACHE[1] = key, out
+    return dict(out)
 
 
 def _board_cell(now, joint, alarmed, passive, pk_default):
@@ -146,8 +153,9 @@ def _fallback_seen(now, detected):
 
 def docked_vision(scanner, now, width, height, offered=()):
     """Render the docked stereo eyes PiP, affordance plate, and 10 Mbit/s RS485 SIL bus graphic."""
-    detected = scanner.seen(now)
-    seen = (now.get('seen') if now else None) or _fallback_seen(now, detected)
+    seen = now.get('seen') if now else None
+    if seen is None:
+        seen = _fallback_seen(now, scanner.seen(now))
     cells = inset.eyes(seen, width, height)
     if not cells:
         return {}

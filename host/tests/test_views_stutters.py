@@ -168,10 +168,140 @@ def test_humanoid_render_fast_paths_parity(report):
                  (pts_ok, len(batched), e1 == e2, e1 != e3, bal_empty == {}, after_gc == before_gc))
 
 
+def test_craft_course_startup_after_stunts(report):
+    """Inertia-scaled sensorless spool launches helicopter, ornithopter, and aerobat onto the
+    obstacle course from dead-parked rotors on a depleted pack without pole-slip or overcurrent."""
+    from machine.aircraft import aerobat, helicopter, ornithopter, pull
+    from terminal.views.aerobat import flight as aflown
+    from terminal.views.helicopter import flight as hflown
+    from terminal.views.ornithopter import flight as oflown
+    from terminal.views.quad import flight as qflown, flying
+
+    s_quad = flying.start_s({'rotor': pull.ROTOR})
+    s_main = flying.start_s({'rotor': helicopter.DRIVE_ROTORS[0]})
+    s_tail = flying.start_s({'rotor': helicopter.DRIVE_ROTORS[1]})
+    scale_ok = (abs(s_quad - qflown.START_S) < 1e-9 and s_main > 3.5 * s_quad and s_tail < s_main)
+
+    outcomes = {}
+    for name, craft, mod in (('helicopter', helicopter, hflown),
+                             ('ornithopter', ornithopter, oflown),
+                             ('aerobat', aerobat, aflown)):
+        fl = flying.Flight(craft, mod, 2)
+        try:
+            lap_idx = next(i for i, r in enumerate(mod.CARD) if callable(r[1]) and r[0] == 'lap')
+            cut_idx = lap_idx - 2
+            fl.route.update(row=cut_idx, at=0.0, was=dict(mod.CARD[cut_idx][1]), holds=())
+            fl.sky.stand(True)
+            fl.sky.reset()
+            mod.begun(fl.law, fl.flight)
+            flying.park(fl.rotors)
+            fl.flight['cells']['left'] = 0.85
+            tail_restarted = False
+            tail_done = False
+            max_h, max_gate, saw_lap = 0.0, 0, False
+            for _ in range(500):
+                fl.step()
+                if fl.flight['stage'] == 'spool' and fl.rotors[0]['cut']:
+                    if not fl.rotors[1]['cut']:
+                        tail_done = True
+                    elif tail_done:
+                        tail_restarted = True
+                if fl.flight['stage'] == 'lap':
+                    saw_lap = True
+                    max_h = max(max_h, float(fl.frame['h']))
+                    max_gate = max(max_gate, int((fl.flight.get('lap') or {}).get('gate', 0)))
+                    if max_gate >= 2 and max_h >= 0.8:
+                        break
+            faults = [r['fault'] for r in fl.rotors]
+            ws = [round(r['w'], 1) for r in fl.rotors]
+            outcomes[name] = (saw_lap and faults == [None, None] and not tail_restarted
+                              and fl.sky.hit is None and max_h >= 0.8 and max_gate >= 2
+                              and all(w > 80.0 for w in ws),
+                              (saw_lap, faults, tail_restarted, fl.sky.hit, round(max_h, 2), max_gate, ws))
+        finally:
+            fl.close()
+
+    report.check('inertia-scaled start_step launches helicopter, ornithopter, and aerobat onto the course cleanly',
+                 scale_ok and all(ok for ok, _d in outcomes.values()),
+                 (round(s_quad, 2), round(s_main, 2), round(s_tail, 2),
+                  {k: d for k, (_ok, d) in outcomes.items()}))
+
+
+def test_render_ipc_and_playback_stutter_guards(report):
+    """`marquee.laid_fast` matches `marquee.laid` segments, `phosphor`/`crt_fx` persistent caches hold
+    bounded parity, `docked_vision` skips `scanner.seen` when `seen` exists, and `Playback.steady`
+    smoothly paces under low headroom."""
+    import numpy as np
+    from rich.color import Color
+    from rich.segment import Segment
+    from rich.style import Style
+    from terminal.ui import crt_fx, marquee, phosphor
+    from terminal.views import playback, scanner_plates
+
+    class _RawArt(list):
+        pass
+
+    rows = ['\u28ff\u280f  ', '\u2801\u28ff  ']
+    raw = _RawArt(rows)
+    raw._raw_runs = (rows, [0, 2, 4], [0, 2, 0, 2], [2, 4, 2, 4],
+                     [(120 << 16) | (200 << 8) | 255, -1,
+                      ((1 + ((10 << 16) | (20 << 8) | 30)) << 24) | (240 << 16) | (160 << 8) | 60, -1],
+                     4, True)
+    m_legacy = marquee.Marquee.of(marquee.laid(raw), centred=True)
+    m_fast = marquee.Marquee.of(marquee.laid_fast(raw), centred=True)
+    ipc_ok = (m_legacy.lines == m_fast.lines and m_legacy.widths == m_fast.widths
+              and marquee.SGR_KEPT >= 8192)
+
+    sty_a = Style(color=Color.from_rgb(120, 200, 255))
+    sty_b = Style(color=Color.from_rgb(245, 225, 190))
+    sample = [[Segment('\u28ff' * 6, sty_a), Segment('\u28ff' * 6, sty_b)]] * 4
+    g1 = phosphor.grade_lines(sample, 4, 12, 'spinner', singles=[True] * 4)
+    g2 = phosphor.grade_lines(sample, 4, 12, 'spinner', singles=[True] * 4)
+    cache_ok = (g1 == g2 and phosphor.GRADE_CACHE_CAP >= 8192 and crt_fx.HOT_CACHE_CAP >= 8192)
+
+    class _NoSeen:
+        def __init__(self):
+            self.calls = 0
+
+        def seen(self, _now):
+            self.calls += 1
+            return []
+
+    sc = _NoSeen()
+    thumb = np.full((12, 24, 3), 40, dtype=np.uint8)
+    dock = scanner_plates.docked_vision(sc, {'seen': (thumb, ())}, 80, 28, ())
+    ap1 = scanner_plates.affordance_plate((('F1', 'sit_chair', 'sit', None, 'chair'),), 10, 2, 24)
+    ap2 = scanner_plates.affordance_plate((('F1', 'sit_chair', 'sit', None, 'chair'),), 10, 2, 24)
+    scan_ok = sc.calls == 0 and bool(dock) and ap1 == ap2 and ap1 is not ap2
+
+    pb = playback.Playback.steady(lambda a, b, k: {})
+    t_sim = 0.0
+    pb.push([{'t': 0.0, 'headroom': 0.5}, {'t': 0.017, 'headroom': 0.5},
+             {'t': 0.034, 'headroom': 0.5}, {'t': 0.051, 'headroom': 0.5},
+             {'t': 0.068, 'headroom': 0.5}, {'t': 0.085, 'headroom': 0.5}])
+    t_sim = 0.085
+    dts = []
+    prev_t = None
+    for i in range(1, 30):
+        t_sim += 0.017
+        pb.push([{'t': t_sim, 'headroom': 0.5}])
+        got = pb.at(i * (1.0 / 30.0))
+        if prev_t is not None:
+            dts.append(got['t'] - prev_t)
+        prev_t = got['t']
+    pb_ok = all(d > 0.005 for d in dts) and all(0.010 < d < 0.025 for d in dts[10:])
+
+    report.check('laid_fast parity, persistent CRT/phosphor caches, docked_vision fast path, and steady low-headroom pacing',
+                 ipc_ok and cache_ok and scan_ok and pb_ok,
+                 (ipc_ok, cache_ok, scan_ok, pb_ok, round(min(dts), 4), round(max(dts), 4)))
+
+
 ROSTER = (
     test_helicopter_live_driven_inverted_hover,
     test_post_course_stutter_guards,
     test_humanoid_render_fast_paths_parity,
+    test_craft_course_startup_after_stunts,
+    test_render_ipc_and_playback_stutter_guards,
 )
 
 

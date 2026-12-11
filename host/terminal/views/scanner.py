@@ -69,6 +69,10 @@ class VisionScanner:
         self._snaps, self._snap_refs, self._scans = [], {}, {}
         self._ident_key, self._ident_ref, self._ident = None, None, []
 
+    def warm(self):
+        """Start the Ollama model probe ahead of the live render loop so imports never stall frame 1."""
+        self._check_ollama()
+
     def model_name(self):
         """Return the name of the local Ollama model if connected, else 'local/stereo'."""
         self._check_ollama()

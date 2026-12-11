@@ -268,7 +268,7 @@ UI_HZ = 15.0
 
 #: A frame reaches the terminal its lead after its start: the LEAD_SHARE-th of the work - its draw
 #: and rich's update - of the last LEAD_FRAMES frames, LEAD_MARGIN_S over it, s.
-LEAD_FRAMES, LEAD_SHARE, LEAD_MARGIN_S, LEAD_MAX_S = 40, 0.9, 0.002, 0.25
+LEAD_FRAMES, LEAD_SHARE, LEAD_MARGIN_S, LEAD_MAX_S = 24, 0.9, 0.002, 0.25
 
 #: When the frame being drawn reaches the terminal and when the next will, on time.perf_counter's
 #: clock; None between frames.
@@ -347,7 +347,7 @@ def _wait_frame(keys, page, shown, started, period):
 
 
 #: Relaxed GC thresholds during live 30 FPS views so short-lived Rich/Crt containers avoid per-frame GC pauses.
-LIVE_GC_THRESHOLD = (60000, 20, 20)
+LIVE_GC_THRESHOLD = (180000, 30, 30)
 
 
 def run_view(board_view, console, period, frames, draw, on_input=None,

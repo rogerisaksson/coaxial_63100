@@ -150,7 +150,7 @@
  "test_views_rotor.py": 41.5,
  "test_views_seat.py": 12.0,
  "test_views_segments.py": 388.4,
- "test_views_stutters.py": 14.0,
+ "test_views_stutters.py": 24.0,
  "test_views_terminal.py": 541.9,
  "test_views_thermal.py": 65.1,
  "test_views_tube.py": 14.7,

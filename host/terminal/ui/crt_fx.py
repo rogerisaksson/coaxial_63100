@@ -310,6 +310,8 @@ def _classify_hot(style):
     return t_rgb, h_rgb
 
 
+#: Bounded persistent style classification cache across frames (`scan_trail_and_halo`).
+HOT_CACHE_CAP = 8192
 _HOT_CACHE: dict = {}
 
 
@@ -318,7 +320,7 @@ def _classify_hot_fast(style):
     hit = _HOT_CACHE.get(sid)
     if hit is not None and hit[0] is style:
         return hit[1]
-    if len(_HOT_CACHE) >= 512:
+    if len(_HOT_CACHE) >= HOT_CACHE_CAP:
         _HOT_CACHE.clear()
     res = _classify_hot(style)
     _HOT_CACHE[sid] = (style, res)
@@ -335,7 +337,9 @@ def scan_trail_and_halo(rows, free: bytearray, stride: int, prof: str, nxt, max_
     want_halo = height >= 4 and width >= 8
     if not want_trail and not want_halo:
         return 0
-    hot_c, classify, placed = {}, _classify_hot, 0
+    if len(_HOT_CACHE) >= HOT_CACHE_CAP:
+        _HOT_CACHE.clear()
+    hot_c, classify, placed = _HOT_CACHE, _classify_hot, 0
     has_wide, has_br, len_, id_, ord_ = HAS_WIDE, HAS_LIT_BR, len, id, ord
     hug_l, hug_r = chr(0x2800 + HUG_LEFT_DOT), chr(0x2800 + HUG_RIGHT_DOT)
     for r, row in enumerate(rows):

@@ -242,14 +242,14 @@ def _bloom_vignette(rgb: tuple, band: int, prof: str, odd: bool = False) -> tupl
     return max(0, min(255, r)), max(0, min(255, g)), max(0, min(255, b))
 
 
-@functools.lru_cache(maxsize=1024)
+@functools.lru_cache(maxsize=8192)
 def _plain_rgb_style(rq: int, gq: int, bq: int, band: int, prof: str, odd: bool = False):
     """Fast cached plain foreground-only Style for quantized 5-bit RGB colors."""
     nr, ng, nb = _bloom_vignette((rq, gq, bq), band, prof, odd)
     return Style(color=Color.from_rgb(nr, ng, nb))
 
 
-@functools.lru_cache(maxsize=512)
+@functools.lru_cache(maxsize=2048)
 def _bg_rgb_style(rq: int, gq: int, bq: int, brq: int, bgq: int, bbq: int, prof: str):
     """Fast cached plain foreground+background Style for quantized 5-bit RGB colors."""
     nr, ng, nb = _bloom_vignette((rq, gq, bq), 0, prof, False)
@@ -257,7 +257,7 @@ def _bg_rgb_style(rq: int, gq: int, bq: int, brq: int, bgq: int, bbq: int, prof:
     return Style(color=Color.from_rgb(nr, ng, nb), bgcolor=Color.from_rgb(br, bg_, bb))
 
 
-@functools.lru_cache(maxsize=256)
+@functools.lru_cache(maxsize=1024)
 def _grade_styled(style, band: int, prof: str, odd: bool = False):
     """Cached CRT phosphor grading for styled (bold/dim/background/indexed) Rich `Style` objects."""
     fg, bg = style.color, style.bgcolor
@@ -310,12 +310,28 @@ def grade_style(style, band: int, prof: str, odd: bool = False):
     return _grade_styled(style, band, prof, odd)
 
 
+#: Bounded persistent per-profile style-grade tables across frames (`grade_lines`).
+GRADE_CACHE_CAP = 8192
+_GRADE_TABLES: dict = {}
+
+
+def _grade_tables(prof: str):
+    got = _GRADE_TABLES.get(prof)
+    if got is None:
+        got = _GRADE_TABLES[prof] = (({}, {}, {}), ({}, {}, {}))
+    for group in got:
+        for tbl in group:
+            if len(tbl) > GRADE_CACHE_CAP:
+                tbl.clear()
+    return got
+
+
 def grade_lines(lines: list, height: int, width: int, prof: str, singles=None) -> list:
     """Apply active phosphor profile, CRT corner vignette, interlace shading, and bloom to `lines`."""
     bands = vignette_bands(height, width)
     spans_all = crt_retro.vignette_spans(bands)
     is_spinner, default_style, has_wide = prof == 'spinner', Style(), HAS_WIDE
-    sc_even, sc_odd = ({}, {}, {}), ({}, {}, {})
+    sc_even, sc_odd = _grade_tables(prof)
     seg_ctor, len_, id_, grade_s = Segment, len, id, grade_style
     fallback_v, fallback_sp = b'\x00' * width, ((0, width, 0),)
     out = []

@@ -40,7 +40,7 @@ TERM_JOIN_S = 0.2
 
 
 #: Relaxed GC threshold inside real-time physics workers after world boot freezes static state.
-PACED_GC_THRESHOLD = (60000, 20, 20)
+PACED_GC_THRESHOLD = (180000, 30, 30)
 
 
 def put(states, item):

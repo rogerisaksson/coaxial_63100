@@ -104,7 +104,7 @@ _SGR_DONE = {}
 
 #: A list of these that would stop being a cache is a session's worth of
 #: art gone wrong; the cap only bounds it.
-SGR_KEPT = 1024
+SGR_KEPT = 8192
 
 
 def _sgr_effect(params):
@@ -196,6 +196,39 @@ def _cropped(segments, at, width):
 
 
 _PACKED_COLOR: dict = {}
+_KEY_STYLES: dict = {}
+_RAW_TAG = '_raw_runs'
+
+
+def _style_for_key(k: int):
+    if k < 0:
+        return None
+    got = _KEY_STYLES.get(k)
+    if got is not None:
+        return got
+    fg = Color.from_rgb((k >> 16) & 255, (k >> 8) & 255, k & 255)
+    bg = None
+    if k >= 1 << 24:
+        b = (k >> 24) - 1
+        bg = Color.from_rgb((b >> 16) & 255, (b >> 8) & 255, b & 255)
+    if len(_KEY_STYLES) >= SGR_KEPT:
+        _evict_one(_KEY_STYLES)
+    got = _KEY_STYLES[k] = Style(color=fg, bgcolor=bg)
+    return got
+
+
+def laid_fast(art):
+    """Zero-allocation IPC wire form for `lit.braille` flat SoA frames; falls back to `laid`."""
+    raw_runs = getattr(art, '_raw_runs', None)
+    if raw_runs is None:
+        return laid(art)
+    rows, row_off, r_at, r_end, r_key, width, single = raw_runs
+    if single:
+        widths = [width] * len(rows)
+    else:
+        has_wide = HAS_WIDE
+        widths = [width if (line.isascii() or has_wide(line) is None) else cell_len(line) for line in rows]
+    return _RAW_TAG, rows, row_off, r_at, r_end, r_key, widths
 
 
 def _laid_packed(raw_runs):
@@ -275,7 +308,18 @@ class Marquee:
 
     @classmethod
     def of(cls, art, centred=False):
-        """A Marquee of `art` as `laid` read it: its runs' Segments on the styles kept here, nothing read again."""
+        """A Marquee of `art` as `laid` or `laid_fast` read it: its runs' Segments on the styles kept here."""
+        if art and art[0] == _RAW_TAG:
+            _tag, rows, row_off, r_at, r_end, r_key, widths = art
+            lines, seg_ctor, key_sty = [], Segment, _style_for_key
+            l_app = lines.append
+            for r, line in enumerate(rows):
+                lo, hi = row_off[r], row_off[r + 1]
+                if lo == hi:
+                    l_app([seg_ctor(line, None)])
+                else:
+                    l_app([seg_ctor(line[r_at[i]:r_end[i]], key_sty(r_key[i])) for i in range(lo, hi)])
+            return cls(lines, centred, widths)
         palette, runs, widths = art
         styles = [_style_of(fg, bg) for fg, bg in palette] + [None]
         lines, wides = [], []

@@ -352,6 +352,7 @@ def main(argv=None):
 
     try:
         if not args.frames:
+            state['scanner'].warm()
             gym.warm(state)
             _compiled()
         body, name = _boot_humanoid(board_view, state)

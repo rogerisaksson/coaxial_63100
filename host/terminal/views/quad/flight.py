@@ -15,7 +15,6 @@ import math
 import time
 
 from coaxial.control.commission import Commissioning
-from coaxial.control.motion import started
 from coaxial.model import inverter
 from coaxial.model.thermal import MOTOR
 from coaxial.simulated.sto import PILOT_VOLTS
@@ -132,18 +131,9 @@ def arm(rig, clock=1, warm_s=100.0, room='bench', rotor_m=pull.ROTOR):
 
 
 def spun(rotor):
-    """A rotor from rest to its idle, its board's loop on it there: started as a stepper is -
-    its vector turned up to the idle -, the law's estimate on the back-EMF by the time the
-    loop has it."""
-    board, idle = rotor['rig'].board, quad.IDLE_RAD_S * rotor['pairs']
-    drive, loop = board.drive, board.ctrl
-    loop.off()
-    loop.drop()
-    started(drive, lambda seconds: (drive.paced(seconds), drive.state()), START_A, idle,
-            START_S)
-    loop.rows([(0.0, quad.IDLE_RAD_S)])
-    loop.on()
-    rotor.update(ask=quad.IDLE_RAD_S, cut=False)
+    """Start `rotor` from rest to idle and close its speed loop (`flying.spun`)."""
+    from terminal.views.quad import flying
+    flying.spun(rotor)
 
 
 def asked(rotor, speed):

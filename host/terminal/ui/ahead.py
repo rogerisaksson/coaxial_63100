@@ -51,9 +51,9 @@ MODULE = 'module'
 
 
 #: Relaxed GC threshold inside the `Ahead` render worker after `warm()` freezes static meshes.
-WORKER_GC_THRESHOLD = (60000, 20, 20)
+WORKER_GC_THRESHOLD = (180000, 30, 30)
 #: Bounded live-frame grace wait (s) when a non-blocking worker is milliseconds from completing.
-GRACE_S = 0.006
+GRACE_S = 0.008
 
 
 def _lit(held, found):
@@ -108,7 +108,7 @@ def serve(asks, drawn, module, function, lay=False):
                 if kwargs.get('lit') is True:
                     kwargs['lit'] = _lit(held, found)
                 got = render(*args, **kwargs)
-                drawn.put(('drawn', marquee.laid(got) if lay else got))
+                drawn.put(('drawn', marquee.laid_fast(got) if lay else got))
         except Exception:
             drawn.put(('error', traceback.format_exc()))
         finally:
