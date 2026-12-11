@@ -133,15 +133,15 @@
         locked -5.0 still 0.01 near 0.03 strokes 6.0 tol 1e-6]
     (:constants (:still still :near near :strokes strokes :tol tol)
      :holds true
-     ;; vault rows the robot's pelvis back over its fists; lift sets it down as its fists come up; reach brings them
-     ;; under its shoulders and press sets them straight on the seat; open lifts hands clear and abducts hips; lap
-     ;; rests both hands lightly on mid-thighs
+     ;; vault rows the robot's pelvis back over its fists; lift sets the robot down as its fists come up; reach
+     ;; brings them behind its shoulders and press sets them on the seat; open lifts hands clear and abducts hips;
+     ;; lap rests both hands lightly on mid-thighs
      :phases [(:name :vault :ends :middle :next :lift
-               :goals (:shoulder [20.0 36.0] :elbow [locked 42.0] :spine [8.0 35.0]
+               :goals (:shoulder [24.0 36.0] :elbow [locked 42.0] :spine [8.0 35.0]
                        :hip [-90.0 30.0] :knee [90.0 30.0]))
               (:name :lift :ends :stilled :next :open :again :reach :counts true :goals (:elbow [60.0 120.0]))
-              (:name :reach :ends :reached :next :press :goals (:shoulder [0.0 60.0] :elbow [60.0 120.0]))
-              (:name :press :ends :reached :next :vault :goals (:shoulder [0.0 30.0] :elbow [locked 60.0]))
+              (:name :reach :ends :reached :next :press :goals (:shoulder [-16.0 60.0] :elbow [60.0 120.0]))
+              (:name :press :ends :reached :next :vault :goals (:shoulder [-16.0 30.0] :elbow [locked 60.0]))
               (:name :open :ends :reached :next :lap
                :goals (:shoulder [-8.0 130.0] :elbow [95.0 120.0] :spine [0.0 35.0] :hip-yaw [12.0 80.0]
                        :hip [-90.0 30.0] :knee [90.0 30.0]))

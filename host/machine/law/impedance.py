@@ -121,10 +121,10 @@ def ask(out, y, fr, a):
     swaying = (np.abs(ref[LATERAL] - lat_dc - z[LATERAL]) < ON[0]) & (np.abs(rate[LATERAL] - zd[LATERAL]) < ON[1])
     hips = y[HIP].reshape(2, 3) @ rot.T
     long = fr[REACH0] - AXIAL_M * fr[HIPS_BY] * np.maximum(ref[AXIAL], 0.0)
-    # a prop bearing the robot higher than its legs are asked lifts its soles and eases its height's spring by
-    # the excess (`pressed`): down they bore 0.61 of it on the bed; by the prop's share it brushed its frame
+    # a prop bearing the robot higher than its legs are asked lifts its soles once the polygon is let go and
+    # eases its height's spring by the excess (`pressed`): down the soles bore 0.61 of the robot on the bed
     short_h = propped * np.maximum((hips[:, UP] - floors).mean() - (ANKLE_H + long), 0.0)
-    up = up + short_h / CLEAR_M
+    up = up + thrown * short_h / CLEAR_M
     stance, zmp = poise.stands(c[:2] + both[:2] / (om * om), xi, low, high, om, out[latent.HELD], up, swaying,
                                (sweep, off, flying, 1.0 * (tilt - rocker.pitched(fr[GROUND]) >= stride.HEEL_RAD)),
                                (y[LOAD], y[LOWEST] - floors, y[LOWEST] - fr[FLOOR], y[VCOM][1], y[PROP] * fr[WEIGHT]), stood, prop,

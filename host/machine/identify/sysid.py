@@ -30,7 +30,8 @@ from machine.body.figure import JOINTS
 
 #: Regressor batch size, Gautier Cholesky rank thresholds, sliding velocity bands, pelvic force
 #: lever and mechanical hard-stop clearance (`peripherals.identify()['sysid']`).
-_sys = peripherals.identify()['sysid']
+_ident = peripherals.identify()
+_sys, RING_RAD = _ident['sysid'], _ident['wear']['ring_rad']
 ROWS_AT = _sys['rows_at']
 INERTIAL = ('m', 'hx', 'hy', 'hz', 'Ixx', 'Ixy', 'Ixz', 'Iyy', 'Iyz', 'Izz')
 FRICTION = ('J', 'b', 'f')
@@ -44,7 +45,7 @@ LIMBS = ((('hip', 'knee', 'ankle', 'foot'), ('thigh', 'shank', 'foot', 'toes')),
 def laid(body):
     """The robot's links and columns on its law's model, laid once: {bodies (parents first),
     parent (pelvis -1), span, hinge, jnt, above, col, drive, driven, dof, joint, drives, names,
-    qadr, vadr, lo, hi, limb, skin, stick, hems, hem_limb, caps}."""
+    qadr, vadr, lo, hi, limb, skin, stick, sprung, hems, hem_limb, caps}."""
     import numpy as np
     m = body.m
     bodies = np.array([b for b in range(m.nbody) if edge._rooted(m, b, body.pelvis)])
@@ -92,7 +93,9 @@ def laid(body):
             'drives': drives, 'names': ['%s.%s' % (m.body(b).name, p) for b in bodies for p in INERTIAL]
             + ['%s.%s' % (name, p) for name in drives for p in FRICTION], 'qadr': qadr, 'vadr': vadr,
             'lo': np.where(limited, rng[:, 0], -np.inf), 'hi': np.where(limited, rng[:, 1], np.inf),
-            'limb': limb, 'skin': skin, 'stick': stick, 'hems': hems, 'hem_limb': hem_limb,
+            'limb': limb, 'skin': skin, 'stick': stick,
+            'sprung': np.array([series(j) > 0.0 for j in drives], bool),
+            'hems': hems, 'hem_limb': hem_limb,
             'caps': campaign.capsules(m, bodies, above, driven, vadr)}
 
 
@@ -212,10 +215,11 @@ def rowing(lay, body, ys, taus, dt, every=1, extra=None, boxed=False):
     its return - one state's program the same over any number of them (`regressor.in_c`)."""
     import numpy as np
     own = None
+    ys_arr = np.asarray(ys)
     if extra is None and lay.get('hems'):
-        own, _free = yield from campaign.hemming(lay, body, np.asarray(ys), dt, every)
+        own, _free = yield from campaign.hemming(lay, body, ys_arr, dt, every)
         extra = own
-    qpos, qvel, qacc, a0, wacc, at = _state(lay, body, ys, dt, every, extra, boxed=boxed)
+    qpos, qvel, qacc, a0, wacc, at = _state(lay, body, ys_arr, dt, every, extra, boxed=boxed)
     yield
     Y = np.empty((len(at), len(lay['driven']), len(lay['names'])))
     for s in range(0, len(at), ROWS_AT):
@@ -223,7 +227,32 @@ def rowing(lay, body, ys, taus, dt, every=1, extra=None, boxed=False):
         got = regressor.in_c(lay, body, qpos[s:e], qvel[s:e], qacc[s:e], a0[s:e], wacc[s:e])
         np.take(got, lay['driven'], axis=1, out=Y[s:e])
         yield
-    tau = np.asarray(taus, float)[at][:, lay['joint']]
+    taus_arr = np.asarray(taus, float)
+    tau = taus_arr[at][:, lay['joint']]
+    sprung = lay.get('sprung')
+    if sprung is None:
+        sprung = np.array([series(name) > 0.0 for name in lay['drives']], bool)
+    if not boxed and sprung.any() and len(ys_arr) > 1:
+        untouched = not (np.any(ys_arr[:, edge.LOAD] != 0.0) or np.any(ys_arr[:, edge.TOUCH] != 0.0))
+        if untouched:
+            wu_rg = (ys_arr[:, edge.QM] - ys_arr[:, edge.Q])[:, lay['joint'][~sprung]]
+            if wu_rg.size == 0 or float(np.median(np.ptp(wu_rg, axis=0))) <= RING_RAD:
+                ys_s, taus_s = campaign.smoothed(ys_arr, taus_arr, dt)
+                own_s = extra
+                if own is not None:
+                    own_s, _ = yield from campaign.hemming(lay, body, ys_s, dt, every)
+                qp_s, qv_s, qa_s, a0_s, wa_s, _ = _state(lay, body, ys_s, dt, every, own_s, boxed=boxed)
+                sp_idx = np.flatnonzero(sprung)
+                sp_drv = lay['driven'][sp_idx]
+                for s in range(0, len(at), ROWS_AT):
+                    e = min(s + ROWS_AT, len(at))
+                    got_s = regressor.in_c(lay, body, qp_s[s:e], qv_s[s:e], qa_s[s:e], a0_s[s:e], wa_s[s:e])
+                    Y[s:e, sp_idx] = got_s[:, sp_drv]
+                    yield
+                tau[:, sp_idx] = taus_s[at][:, lay['joint'][sp_idx]]
+                sp_dof = lay['dof'][sp_idx]
+                qvel[:, sp_dof] = qv_s[:, sp_dof]
+                qacc[:, sp_dof] = qa_s[:, sp_dof]
     stick = lay.get('stick', STICK)
     v0 = qvel[:, lay['dof']]
     v1 = v0 + np.where(stick > STICK, 0.0, pcfg.SYSID_RIGID_ACC_DT_S) * qacc[:, lay['dof']]
