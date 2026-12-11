@@ -7,7 +7,7 @@ import signal
 import sys
 import time
 
-from terminal.ui import kitty
+from terminal.ui import kitty, tty_out
 from terminal.ui.console_win import RECORD
 
 
@@ -113,10 +113,8 @@ def _set_console_mode(restore=None, mouse=True):
 
 
 def _wrote(text):
-    """`text` written to the terminal at once, past any buffer: True."""
-    out = sys.__stdout__ or sys.stdout
-    out.write(text)
-    out.flush()
+    """`text` written to the terminal past any buffer, never inside a frame's bytes (`tty_out.written`): True."""
+    tty_out.written(text)
     return True
 
 
@@ -266,17 +264,15 @@ class Keys:
         """Take the mouse for the view, or hand it to the terminal."""
         if not self.mouse or on == self._grabbed:
             return self._grabbed
-        out = sys.__stdout__ or sys.stdout
         if on:
             was = _set_console_mode(mouse=True)
             if self._was_mode is None:
                 self._was_mode = was
-            out.write(MOUSE_ON + PASTE_ON)
+            _wrote(MOUSE_ON + PASTE_ON)
             self._held_at = self._reassert_at = time.monotonic()
         else:
-            out.write(MOUSE_OFF + PASTE_OFF)
+            _wrote(MOUSE_OFF + PASTE_OFF)
             _set_console_mode(mouse=False)
-        out.flush()
         sys.stdout.flush()
         self._grabbed = on
         return self._grabbed
@@ -287,9 +283,7 @@ class Keys:
         was = _set_console_mode()
         drifted = was is not None and was != console_mode(was, True)
         if drifted or (now - self._reassert_at >= REASSERT_S):
-            out = sys.__stdout__ or sys.stdout
-            out.write(MOUSE_ON + PASTE_ON)
-            out.flush()
+            _wrote(MOUSE_ON + PASTE_ON)
             self._reassert_at = now
         self._held_at = now
 
@@ -297,9 +291,7 @@ class Keys:
         """The terminal's reporting off and on (REARM), for a view holding the mouse."""
         if not self._grabbed:
             return
-        out = sys.__stdout__ or sys.stdout
-        out.write(REARM)
-        out.flush()
+        _wrote(REARM)
 
     def taken(self):
         """Characters typed since the last call, for a view with bindings."""

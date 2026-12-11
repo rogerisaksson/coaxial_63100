@@ -34,7 +34,6 @@ from rich.progress import BarColumn, Progress, TextColumn, TimeElapsedColumn
 from rich.segment import Segment
 from rich.table import Table
 from rich.text import Text
-from rich.theme import Theme
 
 from coaxial.comm import broker
 from machine.process import placed
@@ -44,47 +43,10 @@ from terminal.ui.laid import Laid
 from terminal.ui.marquee import Marquee, ansi_text
 from terminal.ui.sto import chip as sto_chip
 from terminal.ui.taskbar import bar_of, column, footer, help_panel, rail
+from terminal.ui.theme import THEME
 from terminal.ui.rate import Corner, rate_of
 from terminal.ui.scroll import (DOWN, HUD_WIDTH, UP, _fills, _height_of, _rows_of, paged,
                                 scroll_state)
-
-
-#: The palette, named. Blade Runner's teal and sodium over Alien's phosphor
-#: green chip. Meaning colours (LIVE green, SIMULATED yellow, alarm red)
-#: keep their meanings and are never reused for decoration.
-THEME = Theme({
-    'bar':        'bold color(51) on color(23)',   # the title band
-    'bar.dim':    'color(44) on color(23)',
-    'name':       'bold color(44)',                # what things are called
-    'label':      'color(66)',                     # the street
-    'value':      'color(214)',                    # the light source
-    'value.flash': 'bold color(229)',              # transient phosphor pulse on discrete state shift
-    'frame':      'color(23)',                     # the viewport's edge
-    'frame.hud':  'color(66)',                     # an instrument's edge
-    'rate':       '#2c5258',                       # the frame rate, in the background
-    'rate.warn':  'color(214)',                    # frame budget warning tint
-    'keys':       'color(242) on grey15',
-    'keys.key':   'bold color(44) on grey15',
-    'keys.lit':   'bold color(214) on color(23)',  # illuminated tactile console switch
-    'menu.pick':  'bold color(214) on #0d2329',    # illuminated front-page active row
-    'menu.pick.name': 'bold color(51) on #0d2329',
-    'menu.pick.dim':  'color(109) on #0d2329',
-    'menu.scan':  'color(30)',                     # understated CRT raster refresh phosphor line
-    'led.warm':   'color(43)',                     # pre-warmed Ahead engine status LED
-    'led.cold':   'color(239)',                    # cold / unstarted engine LED
-    'chip.live':  'black on green3',
-    'chip.sim':   'black on yellow3',
-    'chip.emu':   'black on #3cafb9',
-    'chip.nat':   'black on #6ea0ff',
-    'chip.virtual': 'black on #a58cff',
-    'chip.dynamic': 'black on #ff9f5a',
-    'chip.tree':  'black on #c8d0d8',
-    'chip.sto':   'black on color(214)',         # the drivers supplied: the light source
-    'chip.sto.off': 'color(66) on color(23)',   # the safe state, the band's own
-    'alarm':      'bold black on red3',
-    'progress.elapsed': 'color(66)',           # a boot strip's clock, a label's
-    'greyed':     'color(239)',                # a choice not to be made yet: its machine compiling
-})
 
 
 def _vt_on():
@@ -129,7 +91,12 @@ def curtain(console):
     with live:
         if console.is_terminal:
             console.clear()
-            yield _Tube(live)
+            tube = _Tube(live)
+            try:
+                yield tube
+            finally:
+                tube.writer.put(tube.pending)
+                tube.writer.close()     # its frames written before the Live's last
         else:
             yield live
 
@@ -153,7 +120,7 @@ class _Tube:
     """A Live whose every frame is shown on the CRT."""
 
     def __init__(self, live):
-        self._live = live
+        self._live, self.writer, self.pending, self._at = live, tty_out.Writer(live.console), None, None
         self._plane = tty_plane.Plane()
         self._prev_size = None
         self._held = False
@@ -169,11 +136,19 @@ class _Tube:
         if not on:
             self._ready = None
 
-    def emit(self):
-        """Flush the buffered frame payload atomically at the beat instant."""
-        ready, self._ready = self._ready, None
-        if ready is not None:
-            tty_out.emit_atomic(self._live.console, ready)
+    def emit(self, wait=None, at=None):
+        """The held frame to the writer (`tty_out.Writer`), written on its beat `at` - or held till the writer is
+        free -; its write waited for `wait` s at the most."""
+        if self._ready is not None:
+            self.pending, self._ready, self._at = self._ready, None, at
+        if self.flushed() and wait:
+            self.writer.drain(wait)
+
+    def flushed(self):
+        """Whether no frame waits for the writer: one waiting handed over where it is free, never waited for."""
+        if self.writer.put(self.pending, wait=False, at=self._at):
+            self.pending = None
+        return self.pending is None
 
     def update(self, renderable, *, refresh=False):
         """`renderable` on the CRT, kept as the Live's; drawn where `refresh`: its rows as the CRT lays them, written
@@ -205,8 +180,9 @@ class _Tube:
             prepared = tty_out.prepare_write(console, payload, direct_tty=self._hold_sync)
             if self._held:
                 self._ready = prepared
-            else:
-                tty_out.emit_atomic(console, prepared)
+            else:                   # a frame no beat holds is written as it is drawn, after those before
+                self.writer.put(prepared)
+                self.writer.drain()
 
     def __getattr__(self, name):
         return getattr(self._live, name)

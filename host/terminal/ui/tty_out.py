@@ -3,6 +3,7 @@ import ctypes
 import os
 import re
 import sys
+import threading
 import time
 from contextlib import contextmanager
 
@@ -26,6 +27,34 @@ _ESC, _ESC_SEQ, _OSC = '\x1b[', re.compile(r'\x1b\[[0-9;?]*[A-Za-z]'), '\x1b]'
 _WIDE = re.compile(r'[^\x00-\x7f\u2500-\u259f\u2800-\u28ff]').search
 _CS_TRUECOLOR = ColorSystem.TRUECOLOR
 _STYLE_SGR: dict = {}
+#: Held over each write to the terminal - a frame's (`Writer`), the keys' modes (`console._wrote`): a pty takes a
+#: write in parts, and another between two would land inside a character.
+WRITING = threading.Lock()
+_STOP = object()
+#: What `written` was asked to write while a frame was being written: written right after that frame.
+_LATER: list = []
+
+
+def written(text):
+    """`text` written to the terminal now, or right after the frame being written (`Writer`) where one is - never
+    waited for, never inside a frame's bytes: a terminal that stops reading holds the writer alone."""
+    if not WRITING.acquire(blocking=False):
+        _LATER.append(text)
+        return
+    try:
+        _later(text)
+    finally:
+        WRITING.release()
+
+
+def _later(text=''):
+    """`text` and what waited for a frame written past any buffer, `WRITING` held."""
+    out = sys.__stdout__ or sys.stdout
+    while _LATER:
+        out.write(_LATER.pop(0))
+    if text:
+        out.write(text)
+    out.flush()
 
 
 @contextmanager
@@ -240,3 +269,84 @@ def emit_atomic(console, prepared) -> None:
         return
     stream.write(data)
     stream.flush()
+
+
+class Writer:
+    """A console's frames written off its loop's thread, one in flight at most: `put` hands a prepared frame over
+    (`prepare_write`) once the one before is written; `busy` while the terminal has not taken it all - a terminal
+    that stops reading holds the writer, never the loop, which reads its keys and draws no frame meanwhile
+    (`screen.run_view`): VS Code pauses its pty till its renderer has taken 100 000 characters, and the robot bare,
+    panned, was 137 kB a frame. `took` the last frame's write, s; a fault writing is raised at the next `put`."""
+
+    def __init__(self, console):
+        self.console, self.took, self.fault = console, 0.0, None
+        self._cond, self._job, self._thread = threading.Condition(), None, None
+
+    def busy(self):
+        """Whether a frame handed over is not yet all written."""
+        with self._cond:
+            return self._job is not None
+
+    def put(self, prepared, wait=True, at=None):
+        """`prepared` handed to the writer after the frame before is written - not where `wait` is False and that
+        one is not: False -, written at `at` (`time.perf_counter`) where given: the writer, awake as it is handed
+        over, waits for its beat itself, the frame on it as the loop's own write was - its thread woken on the
+        beat, a busy host took it milliseconds past (test_views_jitter); None, nothing. Whether it was handed over."""
+        if prepared is None:
+            return True
+        with self._cond:
+            if self._job is not None and not wait:
+                return False
+            while self._job is not None:
+                self._cond.wait()
+            fault, self.fault = self.fault, None
+            if fault is not None:
+                raise fault
+            self._job = (prepared, at)
+            if self._thread is None:
+                self._thread = threading.Thread(target=self._run, name='tty writer', daemon=True)
+                self._thread.start()
+            self._cond.notify_all()
+        return True
+
+    def drain(self, timeout=None):
+        """Every frame handed over written - or `timeout` s gone: whether they were. The loop waits a beat at most
+        (`screen.run_view`): the writer has the interpreter meanwhile and writes at once, on the beat as a write of
+        the loop's own was; a frame not written by then is a terminal behind."""
+        with self._cond:
+            return self._cond.wait_for(lambda: self._job is None, timeout)
+
+    def close(self):
+        """Every frame handed over written, and what waited for one; the thread let go."""
+        self.drain()
+        with self._cond:
+            with WRITING:
+                _later()
+            if self._thread is not None:
+                self._job, self._thread = (_STOP, None), None
+                self._cond.notify_all()
+
+    def _run(self):
+        while True:
+            with self._cond:
+                while self._job is None:
+                    self._cond.wait()
+                job = self._job
+            prepared, at = job
+            if prepared is _STOP:
+                with self._cond:
+                    self._job = None
+                    self._cond.notify_all()
+                return
+            if at is not None:
+                sleep_until(at)
+            began = time.perf_counter()
+            try:
+                with WRITING:
+                    emit_atomic(self.console, prepared)
+                    _later()
+            except OSError as e:
+                self.fault = e
+            with self._cond:
+                self.took, self._job = time.perf_counter() - began, None
+                self._cond.notify_all()
