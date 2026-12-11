@@ -14,6 +14,9 @@ MAX_VB_CACHE = 16
 CUT_DIST_M, CUT_YAW_DEG, CUT_M_NORM, CUT_SCALE_FRAC = 6.0, 35.0, 0.85, 0.30
 MAX_CRAFT_VEL_PX, MESH_SPAN_SCALE, MESH_MAX_DISP_PX = 14.0, 1.82, 13.0
 MIN_DT_S, MAX_DT_S = 0.004, 0.30
+#: Smooth world-shutter onset ramp and chase-camera matrix crossover band (prevents 1-frame blur pops).
+WORLD_SHUTTER_ON, WORLD_SHUTTER_RAMP = 0.025, 0.12
+CHASE_BLEND_FLOOR, CHASE_BLEND_SHARE = 0.35, 0.25
 
 _UNPACK_BITS = None
 _STATE: dict = {}
@@ -121,7 +124,7 @@ def _mesh_spec(lit, w_px: int, h_px: int, object_only: bool = False, chased: boo
     dt0 = t0 - t1
     if not (MIN_DT_S < dt0 < MAX_DT_S) or (not object_only and _mesh_cut(m0, c0, cam0, m1_raw, c1, cam1_raw)):
         return None
-    chased_true = False
+    u_chase = 0.0
     if object_only:
         m1, c1, cam1 = m0, c0, cam0
     elif chased:
@@ -129,8 +132,11 @@ def _mesh_spec(lit, w_px: int, h_px: int, object_only: bool = False, chased: boo
             vp0_c = _vp_pts(smp0, m0, c0, cam0)
             d_tr = float(np.linalg.norm(vp0_c - _vp_pts(smp1, m1_raw, c1, cam0), axis=1).max())
             d_m0 = float(np.linalg.norm(vp0_c - _vp_pts(smp1, m0, c1, cam0), axis=1).max())
-            chased_true = d_tr < d_m0
-        m1, cam1 = (m1_raw if chased_true else m0), cam0
+            if d_tr < d_m0:
+                band = max(CHASE_BLEND_FLOOR, CHASE_BLEND_SHARE * d_m0)
+                x_u = min(1.0, (d_m0 - d_tr) / band)
+                u_chase = x_u * x_u * (3.0 - 2.0 * x_u)
+        m1, cam1 = _blend_mat(m0, m1_raw, u_chase, np), cam0
     else:
         m1, cam1 = m1_raw, cam0
     has_p2, p2, m2, c2, cam2, dt1, smp2 = 0.0, p1, m1, c1, cam1, dt0, smp1
@@ -143,7 +149,7 @@ def _mesh_spec(lit, w_px: int, h_px: int, object_only: bool = False, chased: boo
             if object_only:
                 m2, c2, cam2 = m0, c0, cam0
             elif chased:
-                m2, c2, cam2 = (s2[6] if chased_true else m0), s2[7], cam0
+                m2, c2, cam2 = _blend_mat(m0, s2[6], u_chase, np), s2[7], cam0
             else:
                 m2, c2, cam2 = s2[6], s2[7], cam0
     cam_h = max(float(cam0[6]), 32.0)
@@ -262,9 +268,10 @@ def step_motion(pose, cam, m, centre, yaw: float, clock: float, gate=None):
                                       max(0.0, (body_rot_s - 45.0) / 145.0),
                                       max(0.0, (rot_acc - 75.0) / 230.0))) ** 1.25) if moving else 0.0
                 w_eff = min(1.0, max(w_base, 0.90 * w_acc) + 0.32 * w_base * w_acc)
-                if w_eff >= 0.025:
+                if w_eff >= WORLD_SHUTTER_ON:
                     m_prev, c_prev = prev['m'], prev['centre']
-                    world_shutter = min(1.35, 0.35 + 1.00 * w_eff)
+                    ramp = min(1.0, (w_eff - WORLD_SHUTTER_ON) / WORLD_SHUTTER_RAMP)
+                    world_shutter = min(1.35, ramp * (0.35 + 1.00 * w_eff))
                 if not chased:
                     craft_vel = _craft_vel(pose, at, m_arr, cam_snap, c_arr, prev, dt)
         elif prev.get('chased') != chased:

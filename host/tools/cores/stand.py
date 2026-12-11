@@ -163,6 +163,10 @@ def _biquad_floats(sections):
 _DRIVES_LOCK = threading.Lock()
 
 
+#: Rotor angle wrap period (rad): exact multiple of 2*pi and geared ornithopter crank ratios (6:1).
+ANGLE_WRAP = 60.0 * math.tau
+
+
 def drives_pass(rotors, periods, tick_s, faults):
     """Advance `rotors` across `periods` 50 kHz ticks in parallel (`world_drives_pass`)."""
     n = len(rotors)
@@ -197,7 +201,7 @@ def drives_pass(rotors, periods, tick_s, faults):
         speeds[k] = rk['ask']
     with _DRIVES_LOCK:
         fn(n, slots, periods, moe, supplied, speeds, out, tripped)
-    tau, hypot = math.tau, math.hypot
+    wrap, hypot = ANGLE_WRAP, math.hypot
     no_zero = 0 not in faults
     for k in range(n):
         r = rotors[k]
@@ -207,7 +211,7 @@ def drives_pass(rotors, periods, tick_s, faults):
         w = out[base] / r['pairs']
         r['w'] = w
         r['w_hat'] = out[base + 1] / r['pairs']
-        r['angle'] = (r['angle'] + w * tick_s) % tau
+        r['angle'] = (r['angle'] + w * tick_s) % wrap
         iq_val = out[base + 3]
         r['iq'] = iq_val
         r['amps'] = hypot(out[base + 2], iq_val)

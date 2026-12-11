@@ -1,0 +1,195 @@
+"""Compact state-tracked ANSI row encoding, sub-millisecond beat sleep, and single-write TTY emission."""
+import ctypes
+import os
+import sys
+import time
+from contextlib import contextmanager
+
+from rich.color import ColorSystem, ColorType
+
+#: Bounded style-to-SGR lookup cap (`id(style) -> (style_ref, open_seq, plain_fg)`).
+STYLE_CACHE_CAP = 8192
+#: Hybrid sleep-then-spin lead (s) so frame delivery lands within microseconds of its beat slot.
+SPIN_LEAD_S = 0.002
+#: Windows multimedia timer period (ms) requested while a live view loop is active.
+TIMER_PERIOD_MS = 1
+#: VT sequences for synchronized updates (DEC 2026), cursor home, and SGR reset.
+SYNC_BEGIN, SYNC_END = '\x1b[?2026h', '\x1b[?2026l'
+CURSOR_HOME, SGR_RESET = '\x1b[H', '\x1b[0m'
+
+_CS_TRUECOLOR = ColorSystem.TRUECOLOR
+_STYLE_SGR: dict = {}
+
+
+@contextmanager
+def high_res_timer():
+    """Request 1 ms OS timer granularity on Windows for the lifetime of a live view loop."""
+    winmm = None
+    armed = False
+    if sys.platform == 'win32':
+        try:
+            winmm = ctypes.windll.winmm
+            armed = winmm.timeBeginPeriod(TIMER_PERIOD_MS) == 0
+        except (AttributeError, OSError):
+            armed = False
+    try:
+        yield
+    finally:
+        if armed and winmm is not None:
+            try:
+                winmm.timeEndPeriod(TIMER_PERIOD_MS)
+            except (AttributeError, OSError):
+                pass
+
+
+def sleep_until(deadline: float) -> None:
+    """Wait until `deadline` (`time.perf_counter`), sleeping coarsely then spinning for the last `SPIN_LEAD_S`."""
+    rem = deadline - time.perf_counter()
+    if rem <= 0.0:
+        return
+    if rem > SPIN_LEAD_S:
+        time.sleep(rem - SPIN_LEAD_S)
+    while time.perf_counter() < deadline:
+        pass
+
+
+def _style_table(color_system):
+    tbl = _STYLE_SGR.get(color_system)
+    if tbl is None:
+        tbl = _STYLE_SGR[color_system] = {}
+    elif len(tbl) > STYLE_CACHE_CAP:
+        tbl.clear()
+    return tbl
+
+
+def _sgr_of(style, color_system, tbl):
+    """`(open_seq, plain_fg)` for a Rich `Style`, cached by object identity."""
+    sid = id(style)
+    hit = tbl.get(sid)
+    if hit is not None and hit[0] is style:
+        return hit[1], hit[2]
+    fg, bg = style._color, style._bgcolor
+    if (color_system == _CS_TRUECOLOR and bg is None and not style._attributes
+            and not style._set_attributes and fg is not None
+            and fg.type == ColorType.TRUECOLOR and fg.triplet is not None):
+        tr = fg.triplet
+        open_seq = '\x1b[38;2;%d;%d;%dm' % (tr.red, tr.green, tr.blue)
+        plain_fg = True
+    else:
+        codes = style._make_ansi_codes(color_system)
+        open_seq = ('\x1b[%sm' % codes) if codes else ''
+        plain_fg = bg is None and not style._attributes and not style._set_attributes
+    tbl[sid] = (style, open_seq, plain_fg)
+    return open_seq, plain_fg
+
+
+def _encode_row(console, row, color_system, tbl) -> str:
+    """Render one row of Rich `Segment`s into minimal SGR ANSI (zero redundant resets between fg runs)."""
+    parts = []
+    append = parts.append
+    cur_style = None
+    cur_plain = True
+    for seg in row:
+        text, style, control = seg
+        if control or (style is not None and style._link is not None):
+            return console._render_buffer(row)
+        if not text:
+            continue
+        if style is cur_style:
+            append(text)
+            continue
+        if style is None:
+            if cur_style is not None:
+                append(SGR_RESET)
+                cur_style = None
+                cur_plain = True
+            append(text)
+            continue
+        open_seq, plain_fg = _sgr_of(style, color_system, tbl)
+        if not open_seq:
+            if cur_style is not None:
+                append(SGR_RESET)
+                cur_style = None
+                cur_plain = True
+            append(text)
+            continue
+        if cur_style is not None and not cur_plain:
+            append(SGR_RESET)
+        append(open_seq)
+        append(text)
+        cur_style = style
+        cur_plain = plain_fg
+    if cur_style is not None:
+        append(SGR_RESET)
+    return ''.join(parts)
+
+
+def encode_rows(console, rows, prev_rows=None, diff: bool = False):
+    """`(payload, row_strs)` for `rows` with optional per-row cursor-addressed diffing."""
+    color_system = console._color_system
+    if color_system is None:
+        row_strs = [''.join(seg.text for seg in row if not seg.control) for row in rows]
+    else:
+        tbl = _style_table(color_system)
+        row_strs = [_encode_row(console, row, color_system, tbl) for row in rows]
+    if diff and prev_rows is not None and len(prev_rows) == len(row_strs):
+        changed = [i for i, (a, b) in enumerate(zip(prev_rows, row_strs)) if a != b]
+        if not changed:
+            return '', row_strs
+        if len(changed) < len(row_strs):
+            out = []
+            last = -2
+            for idx in changed:
+                if idx == last + 1:
+                    out.append('\n' + row_strs[idx])
+                else:
+                    out.append('\x1b[%d;1H%s' % (idx + 1, row_strs[idx]))
+                last = idx
+            return ''.join(out), row_strs
+    return CURSOR_HOME + '\n'.join(row_strs), row_strs
+
+
+def wrap_sync(payload: str, sync: bool) -> str:
+    """Wrap non-empty terminal frame `payload` in DEC 2026 synchronized update markers when `sync` is set."""
+    if not payload or not sync:
+        return payload
+    return SYNC_BEGIN + payload + SYNC_END
+
+
+def prepare_write(console, payload: str, direct_tty: bool):
+    """Pre-encode UTF-8 bytes before the beat deadline when targeting a live TTY descriptor."""
+    if not payload:
+        return None
+    if direct_tty:
+        stream = console.file
+        try:
+            fd = stream.fileno()
+        except (AttributeError, OSError, ValueError):
+            fd = None
+        if fd is not None:
+            try:
+                if os.isatty(fd):
+                    return payload.encode('utf-8'), fd
+            except OSError:
+                pass
+    return payload, None
+
+
+def emit_atomic(console, prepared) -> None:
+    """Write a prepared frame in one atomic OS write (on live TTY) or one unchunked stream write."""
+    if prepared is None:
+        return
+    data, fd = prepared
+    stream = console.file
+    if fd is not None:
+        stream.flush()
+        view = memoryview(data)
+        pos, total = 0, len(view)
+        while pos < total:
+            wrote = os.write(fd, view[pos:])
+            if wrote <= 0:
+                break
+            pos += wrote
+        return
+    stream.write(data)
+    stream.flush()

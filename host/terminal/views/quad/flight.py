@@ -329,6 +329,9 @@ def fallen(rotors, sky, flight, dt, cut=True):
         sky.step([r['w'] for r in rotors], dt, air)
 
 
+ANGLE_WRAP = stand.ANGLE_WRAP
+
+
 def turned(rotor, dt):
     """A rotor `dt` s on by the flight's clock - not the wall's: the pass's seconds, however
     late -: its speed as it turns and as its board estimates it, one read of its model."""
@@ -337,7 +340,7 @@ def turned(rotor, dt):
     motor = drive.model.read()
     rotor['w'] = motor['omega'] / rotor['pairs']
     rotor['w_hat'] = (motor.get('omega_hat') or 0.0) / rotor['pairs']
-    rotor['angle'] = (rotor['angle'] + rotor['w'] * dt) % math.tau
+    rotor['angle'] = (rotor['angle'] + rotor['w'] * dt) % ANGLE_WRAP
 
 
 def stated(rotor):

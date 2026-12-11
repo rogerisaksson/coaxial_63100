@@ -296,12 +296,159 @@ def test_render_ipc_and_playback_stutter_guards(report):
                  (ipc_ok, cache_ok, scan_ok, pb_ok, round(min(dts), 4), round(max(dts), 4)))
 
 
+def test_atomic_tty_beat_and_diff_encoding(report):
+    """`tty_out.encode_rows` strips redundant SGR resets, row-diffs static rows cleanly, and `run_view`
+    delivers each `_Tube` frame in a single atomic write pinned tightly to `screen.drawn_at()`."""
+    import io
+    import re
+    import statistics
+    import time
+    from rich.color import Color
+    from rich.console import Console
+    from rich.segment import Segment
+    from rich.style import Style
+    from rich.text import Text
+    from terminal.ui import screen, stage, tty_out
+
+    con = Console(file=io.StringIO(), force_terminal=True, width=40, height=6,
+                  color_system='truecolor', theme=stage.THEME, highlight=False, legacy_windows=False)
+    s1 = Style(color=Color.from_rgb(80, 190, 210))
+    s2 = Style(color=Color.from_rgb(240, 175, 50))
+    s3 = Style(color=Color.from_rgb(20, 20, 20), bgcolor=Color.from_rgb(210, 60, 50), bold=True)
+    row_a = [Segment('\u28ff' * 8, s1), Segment('\u283f' * 8, s2), Segment('  ALM ', s3), Segment(' ' * 18, None)]
+    row_b = [Segment('STATIC ROW'.ljust(40), s1)]
+    rows = [row_a, row_b, row_b, row_b, row_b, row_b]
+    full, r_strs = tty_out.encode_rows(con, rows, prev_rows=None, diff=False)
+    rich_full = '\x1b[H' + '\n'.join(con._render_buffer(r) for r in rows)
+    strip_sgr = lambda txt: re.sub(r'\x1b\[[0-9;?]*[A-Za-z]', '', txt)
+    same_cells = strip_sgr(full) == strip_sgr(rich_full)
+    fewer_resets = full.count('\x1b[0m') < rich_full.count('\x1b[0m')
+    idle_diff, _ = tty_out.encode_rows(con, rows, prev_rows=r_strs, diff=True)
+    rows2 = list(rows)
+    rows2[3] = [Segment('CHANGED'.ljust(40), s2)]
+    part_diff, _ = tty_out.encode_rows(con, rows2, prev_rows=r_strs, diff=True)
+    diff_ok = (idle_diff == '' and part_diff.startswith('\x1b[4;1H') and len(part_diff) < len(full) // 2)
+
+    writes, slots = [], []
+
+    class _Sink(io.StringIO):
+        def write(self, s):
+            if len(s) > 200:
+                writes.append((time.perf_counter(), len(s)))
+            return len(s)
+
+        def isatty(self):
+            return True
+
+    con2 = Console(file=_Sink(), force_terminal=True, width=100, height=24,
+                   color_system='truecolor', theme=stage.THEME, highlight=False, legacy_windows=False)
+
+    def _draw():
+        slots.append(screen.drawn_at())
+        return Text('beat %.5f' % slots[-1])
+
+    screen.run_view(con2, False, 1.0 / 30.0, 20, _draw, scroll_keys=False)
+    errs_ms = [abs(writes[i][0] - slots[i]) * 1e3 for i in range(5, min(len(writes), len(slots)))]
+    dts_ms = [(writes[i][0] - writes[i - 1][0]) * 1e3 for i in range(6, len(writes))]
+    beat_ok = (len(writes) == len(slots) == 20
+               and statistics.median(errs_ms) < 0.8 and statistics.stdev(dts_ms) < 1.2)
+    report.check('atomic ANSI encoder skips redundant resets, row-diffs static lines, and pins frame beat',
+                 same_cells and fewer_resets and diff_ok and beat_ok,
+                 (same_cells, fewer_resets, diff_ok, len(writes), round(statistics.median(errs_ms), 3),
+                  round(statistics.stdev(dts_ms), 3)))
+
+
+def test_blend_continuity_and_crt_shear_guards(report):
+    """50->30 Hz blending covers heading, gimbal aim, controls, antipodal quaternions, and geared
+    ornithopter rotor phase; normal flight WEP/54 V never triggers horizontal Braille row shear;
+    world motion blur ramps continuously without hard pops."""
+    import math
+    import random
+    import numpy as np
+    from rich.color import Color
+    from rich.segment import Segment
+    from rich.style import Style
+    from coaxial.graphics import engine, gpu_motion_state, shapes
+    from machine.aircraft import ornithopter
+    from terminal.ui import chrome, crt_coil, crt_fx, phosphor
+    from terminal.views import playback, viewpoint
+    from terminal.views.quad import flying
+    from tools.cores import raster_retro as c_retro, stand
+
+    eye3 = np.eye(3)
+    z3 = np.zeros(3)
+    mk = lambda t, ang, pan, ctrl, amp, r_ang: {
+        't': t, 'epoch': 0, 'lined': True,
+        'heading': (math.cos(ang), math.sin(ang)),
+        'aim': (pan, -0.1 + 0.2 * t, 0.05 * t),
+        'frame': {'h': 2.0, 'v': 0.0, 'a': 0.0, 'at': z3, 'vel': z3, 'spin': z3, 'acc': z3,
+                  'turn': eye3, 'controls': ctrl},
+        'rotors': [{'w': 360.0, 'angle': r_ang, 'amps': amp}],
+    }
+    sa = mk(0.0, 3.04, 3.05, (0.0, 0.0, 0.0, 0.0), 20.0, 6.20)
+    sb = mk(0.02, -3.04, -3.05, (1.0, -0.5, 0.5, 0.2), 40.0, (6.20 + 360.0 * 0.02) % stand.ANGLE_WRAP)
+    mid = flying.blend(sa, sb, 0.5)
+    h_ang = math.atan2(mid['heading'][1], mid['heading'][0])
+    aim_pan = mid['aim'][0]
+    wrap_ok = (abs(abs(h_ang) - math.pi) < 0.05 and abs(abs(aim_pan) - math.pi) < 0.05
+               and abs(mid['frame']['controls'][0] - 0.5) < 1e-9
+               and abs(mid['rotors'][0]['amps'] - 30.0) < 1e-9
+               and abs((mid['rotors'][0]['angle'] / ornithopter.GEAR_RATIO)
+                       - ((6.20 + 360.0 * 0.01) / ornithopter.GEAR_RATIO)) < 1e-6)
+
+    ha = {'where': (0.0, 0.9, 0.0), 'turn': (1.0, 0.0, 0.0, 0.0), 'angles': {'spine': 0.0},
+          'velocity': (0.0, 0.5), 'speed': 0.5, 'heading': 3.05}
+    hb = {'where': (0.0, 0.9, 0.1), 'turn': (-1.0, 0.0, 0.0, 0.0), 'angles': {'spine': 10.0},
+          'velocity': (0.0, 0.5), 'speed': 0.5, 'heading': -3.05}
+    hmid = playback._blended(ha, hb, 0.5)
+    st_v = {**viewpoint.HOME, 'orbit': False}
+    viewpoint.chased(st_v, 0.5, True, 100.0, dt=0.0)
+    viewpoint.chased(st_v, 0.5, True, 100.001, dt=viewpoint.LAG_S)
+    human_ok = (abs(abs(hmid['turn'][0]) - 1.0) < 1e-6 and abs(abs(hmid['heading']) - math.pi) < 0.05
+                and abs((st_v['yaw'] - 180.0) / math.degrees(0.5) - (1.0 - math.exp(-1.0))) < 1e-6)
+
+    phosphor.reset_transient()
+    crt_coil.reset_coil()
+    held = {}
+    fl_ok = {'crashes': 0, 'stage': 'lap', 'cells': {'volts': 54.0, 'left': 0.65}}
+    phosphor.track_flight(held, fl_ok, rotors=[{'board_c': 48.0}], over=True)
+    br_norm = crt_coil.brownout_level()
+    sh_norm, _, _ = c_retro.crt_degauss_grid(24, 80, 0.0, 0.0, br_norm, 1.0, 0.0)
+    sh_crit, _, _ = c_retro.crt_degauss_grid(24, 80, 0.0, 0.0, 0.85, 1.0, 0.0)
+    py_crit, _, _ = crt_coil._grid_py(24, 80, 0.0, 0.0, 0.85, 1.0, 0.0)
+    sty = Style(color=Color.from_rgb(120, 220, 230))
+    rows_j = [chrome._Row([Segment('\u2801\u2802\u2804\u2808\u2810\u2820' + ' ' * 24, sty)]) for _ in range(8)]
+    free = bytearray(b'\x01' * (32 * 10))
+    pal = phosphor.palette('spinner')
+    crt_fx.apply_jolt_bands(rows_j, 0.38, False, random.Random(1), lambda r, c: False, free, 32, pal, 'spinner')
+    no_wep_shear = all(r.segs[0].text.startswith('\u2801\u2802\u2804\u2808\u2810\u2820') for r in rows_j)
+    crt_ok = (all(x == 0 for x in sh_norm) and any(x != 0 for x in sh_crit)
+              and list(sh_crit) == list(py_crit) and no_wep_shear)
+    phosphor.reset_transient()
+    crt_coil.reset_coil()
+
+    gpu_motion_state.reset_motion()
+    fine = engine.fine(engine.camera(72, 24, 2.0, distance=7.5, zoom=1.0))
+    m0 = shapes.view(30.0, 12.0)
+    p0 = {'at': (0.0, 2.0, 0.0), 'vel': (0.0, 0.0, 0.0), 'turn': ((1, 0, 0), (0, 1, 0), (0, 0, 1))}
+    gpu_motion_state.step_motion(p0, fine, m0, (0.0, 2.0, 0.0), 30.0, 1.0, gate=1)
+    _, (_, _, ws_edge) = gpu_motion_state.step_motion(p0, fine, m0, (0.10, 2.0, 0.0), 30.0, 1.033, gate=1)
+    gpu_motion_state.reset_motion()
+    shutter_ok = 0.0 <= ws_edge < 0.15
+
+    report.check('50->30 Hz blend/wrap, antipodal quaternion, zero normal-flight CRT shear, and smooth blur ramp',
+                 wrap_ok and human_ok and crt_ok and shutter_ok,
+                 (wrap_ok, human_ok, crt_ok, round(ws_edge, 4)))
+
+
 ROSTER = (
     test_helicopter_live_driven_inverted_hover,
     test_post_course_stutter_guards,
     test_humanoid_render_fast_paths_parity,
     test_craft_course_startup_after_stunts,
     test_render_ipc_and_playback_stutter_guards,
+    test_atomic_tty_beat_and_diff_encoding,
+    test_blend_continuity_and_crt_shear_guards,
 )
 
 

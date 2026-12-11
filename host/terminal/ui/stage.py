@@ -39,7 +39,7 @@ from rich.theme import Theme
 
 from coaxial.comm import broker
 from machine.process import placed
-from terminal.ui import bindings, crt_fx, crt_retro, phosphor
+from terminal.ui import bindings, crt_fx, crt_retro, phosphor, tty_out
 from terminal.ui.chrome import Chrome, Crt, clock, hud_pack
 from terminal.ui.marquee import Marquee, ansi_text
 from terminal.ui.sto import chip as sto_chip
@@ -154,6 +154,26 @@ class _Tube:
 
     def __init__(self, live):
         self._live = live
+        self._prev_rows = None
+        self._prev_size = None
+        self._held = False
+        self._hold_sync = False
+        self._hold_diff = False
+        self._ready = None
+
+    def hold(self, on=True, *, sync=False, diff=False):
+        """Buffer the next `update(..., refresh=True)` payload for sub-millisecond beat emission."""
+        self._held = bool(on)
+        self._hold_sync = bool(sync)
+        self._hold_diff = bool(diff)
+        if not on:
+            self._ready = None
+
+    def emit(self):
+        """Flush the buffered frame payload atomically at the beat instant."""
+        ready, self._ready = self._ready, None
+        if ready is not None:
+            tty_out.emit_atomic(self._live.console, ready)
 
     def update(self, renderable, *, refresh=False):
         """`renderable` on the CRT, kept as the Live's; drawn where `refresh`: its rows as the CRT lays them, written
@@ -163,18 +183,33 @@ class _Tube:
         LAST[0] = Crt(renderable)
         if tube.OPENING[0] is not None:
             tube.opening(last_rows(self._live.console))
+            self._prev_rows = None
         self._live.update(LAST[0])
         # What a print through the Live's console redraws under it: its renderable, nothing laid.
         self._live._live_render.set_renderable(self._live.renderable)
         if refresh:
-            console, newline = self._live.console, Segment.line()
+            console = self._live.console
             rows = LAST[0].lines(console, console.options)
-            with console:
-                console._buffer.append(Control.home().segment)
-                for k, row in enumerate(rows):
-                    if k:
-                        console._buffer.append(newline)
-                    console._buffer.extend(row)
+            if console.legacy_windows:
+                newline = Segment.line()
+                with console:
+                    console._buffer.append(Control.home().segment)
+                    for k, row in enumerate(rows):
+                        if k:
+                            console._buffer.append(newline)
+                        console._buffer.extend(row)
+                return
+            size = (console.width, console.height)
+            use_diff = self._hold_diff and self._prev_size == size
+            payload, row_strs = tty_out.encode_rows(
+                console, rows, prev_rows=self._prev_rows if use_diff else None, diff=use_diff)
+            self._prev_rows, self._prev_size = row_strs, size
+            payload = tty_out.wrap_sync(payload, self._hold_sync)
+            prepared = tty_out.prepare_write(console, payload, direct_tty=self._hold_sync)
+            if self._held:
+                self._ready = prepared
+            else:
+                tty_out.emit_atomic(console, prepared)
 
     def __getattr__(self, name):
         return getattr(self._live, name)

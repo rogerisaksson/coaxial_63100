@@ -405,6 +405,11 @@ def apply_jolt(rows, t: float, rng, clear_fn, free: bytearray, stride: int, pal:
     return crt_fx.apply_jolt_bands(rows, amp, is_alarm, rng, clear_fn, free, stride, pal, prof or profile())
 
 
+#: 15S pack HV sag onset (V), sag span (V), subtle WEP pinch share, low-V WEP boost, and non-alarm WEP jolt.
+SAG_TOP_V, SAG_SPAN_V = 49.0, 7.0
+WEP_BROWN_BASE, WEP_SAG_BOOST, WEP_JOLT_AMP = 0.16, 0.32, 0.38
+
+
 def track_flight(held: dict, flight: dict, rotors=(), over: bool = False):
     """Emit `MA/GN/ON` teletype events, CRT sync jolts, and reactive stress on flight telemetry."""
     crashes = int(flight.get('crashes', 0))
@@ -414,7 +419,7 @@ def track_flight(held: dict, flight: dict, rotors=(), over: bool = False):
         crt_fx.trigger_degauss()
     held['prev_crashes'] = crashes
     if over and not held.get('prev_wep'):
-        jolt(0.45, 'DSP/FOC: WEP OVERDRIVE ENGAGED')
+        jolt(WEP_JOLT_AMP, 'DSP/FOC: WEP OVERDRIVE ENGAGED')
     held['prev_wep'] = over
     lap = flight.get('lap')
     cur_gate = lap['gate'] if lap else None
@@ -447,8 +452,8 @@ def track_flight(held: dict, flight: dict, rotors=(), over: bool = False):
     stress = 1.0 if (crashed or st == 'crashed') else (0.72 if (hot or low_pack) else (0.55 if over else 0.0))
     crt_fx.set_stress(stress, alarm=crashed or st == 'crashed' or low_pack)
     volts = float(cells.get('volts', 0.0))
-    sag = max(0.0, min(1.0, (55.0 - volts) / 11.0)) if volts > 1.0 else 0.0
-    brown = min(1.0, max(sag, 0.52 if over else 0.0) + (0.32 if (over and sag > 0.2) else 0.0))
+    sag = max(0.0, min(1.0, (SAG_TOP_V - volts) / SAG_SPAN_V)) if volts > 1.0 else 0.0
+    brown = min(1.0, max(sag, WEP_BROWN_BASE if over else 0.0) + (WEP_SAG_BOOST if (over and sag > 0.2) else 0.0))
     if brown > 0.04:
         from terminal.ui import crt_coil
         crt_coil.set_brownout(brown, volts=volts)

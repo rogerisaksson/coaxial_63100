@@ -214,14 +214,21 @@ def scripted(state, keys):
 
 def _step_frame(state, dt):
     """A frame's commands: the tour's due, what the robot's keys hold (`humanoid_keys.frame`); the chase
-    camera eased behind it."""
+    camera eased behind the current blended state on the playback clock."""
     if gym.touring(state):
         state['tour'].step(state, dt)
     t_mono, now = time.monotonic(), state.get('now')
     heading = float(now.get('heading') or 0.0) if now else 0.0
     frame(state, t_mono, heading)
     going = bool(now) and (math.hypot(*now['velocity']) > GOING_M_S or now.get('stage') == 'walk')
-    viewpoint.chased(state, heading, going, t_mono)
+    cam_dt = None
+    if now is not None:
+        sim_t = float(now['t'])
+        prev_t = state.get('chase_t')
+        state['chase_t'] = sim_t
+        if prev_t is not None and 0.0 <= sim_t - prev_t <= 0.25:
+            cam_dt = sim_t - prev_t
+    viewpoint.chased(state, heading, going, t_mono, dt=cam_dt)
     return t_mono
 
 
@@ -320,7 +327,6 @@ def main(argv=None):
 
     def draw():
         scripted(state, args.keys)
-        t_mono = _step_frame(state, 1.0 / max(1.0, args.hz))
         said = []
         state['body'].latest(into=said)
         heard(state, state['body'].heard())
@@ -332,6 +338,7 @@ def main(argv=None):
             state['body'].shown(now['t'])
             if state.get('emu') is not None:
                 state['emu'].sync(now)
+        t_mono = _step_frame(state, 1.0 / max(1.0, args.hz))
         actual(now, state['pad'])
         if now is not None:
             viewpoint.orbited(state, now['t'])

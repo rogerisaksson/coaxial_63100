@@ -164,7 +164,7 @@ def start_step(rotors, sky, flight, dt, craft=None):
                 drive.paced(nxt - ramp_s)
             motor = drive.model.read()
             r['w'], r['w_hat'] = motor['omega'] / r['pairs'], (motor.get('omega_hat') or 0.0) / r['pairs']
-            r['angle'] = (r['angle'] + r['w'] * dt) % math.tau
+            r['angle'] = (r['angle'] + r['w'] * dt) % qflight.ANGLE_WRAP
         else:
             qflight.turned(r, dt)
         watts += qflight.stated(r)
@@ -393,9 +393,27 @@ class Flying(apart.Apart):
         raise RuntimeError('the flight said nothing in %.0f s' % wait_s)
 
 
+def _blend_heading(ha, hb, k):
+    """Shortest-arc blend between two 2D heading vectors `(hx, hz)`."""
+    a0 = math.atan2(float(ha[1]), float(ha[0]))
+    a1 = math.atan2(float(hb[1]), float(hb[0]))
+    ang = a0 + math.remainder(a1 - a0, math.tau) * k
+    return (math.cos(ang), math.sin(ang))
+
+
+def _blend_aim(aa, ab, k):
+    """Smooth gimbal `(pan, tilt, roll)` blend with wrapped shortest-arc pan."""
+    pan = float(aa[0]) + math.remainder(float(ab[0]) - float(aa[0]), math.tau) * k
+    tilt = float(aa[1]) + (float(ab[1]) - float(aa[1])) * k
+    if len(aa) > 2 and len(ab) > 2:
+        return (pan, tilt, float(aa[2]) + (float(ab[2]) - float(aa[2])) * k)
+    return (pan, tilt)
+
+
 def blend(a, b, k):
-    """The frame and the rotors `k` of the way from state `a` to `b`: places, speeds and the turn
-    - made a rotation again - between them, a rotor's angle on at its speed; across a reset, `b`."""
+    """The frame, heading, gimbal aim, controls, and rotors `k` of the way from state `a` to `b`:
+    places, speeds and the turn - made a rotation again - between them, a rotor's angle on at its
+    speed; across a reset or mode cut, `b`."""
     if a['epoch'] != b['epoch'] or a.get('lined') != b.get('lined'):
         return {}
     fa, fb = a['frame'], b['frame']
@@ -403,10 +421,24 @@ def blend(a, b, k):
     for key in ('h', 'v', 'a', 'at', 'vel', 'spin', 'acc'):
         frame[key] = fa[key] + (fb[key] - fa[key]) * k
     frame['turn'] = rotation(fa['turn'] + (fb['turn'] - fa['turn']) * k)
+    ca, cb = fa.get('controls'), fb.get('controls')
+    if ca is not None and cb is not None and len(ca) == len(cb):
+        frame['controls'] = tuple(float(x) + (float(y) - float(x)) * k for x, y in zip(ca, cb))
     span = (b['t'] - a['t']) * k
-    return {'frame': frame, 'rotors': [dict(rb, w=ra['w'] + (rb['w'] - ra['w']) * k,
-                                            angle=(ra['angle'] + ra['w'] * span) % math.tau)
-                                       for ra, rb in zip(a['rotors'], b['rotors'])]}
+    rotors = []
+    for ra, rb in zip(a['rotors'], b['rotors']):
+        w_a, w_b = ra['w'], rb['w']
+        upd = {'w': w_a + (w_b - w_a) * k,
+               'angle': (ra['angle'] + 0.5 * (w_a + w_b) * span) % qflight.ANGLE_WRAP}
+        if 'amps' in ra and 'amps' in rb and ra['amps'] is not None and rb['amps'] is not None:
+            upd['amps'] = ra['amps'] + (rb['amps'] - ra['amps']) * k
+        rotors.append(dict(rb, **upd))
+    out = {'frame': frame, 'rotors': rotors}
+    if 'heading' in a and 'heading' in b and a['heading'] is not None and b['heading'] is not None:
+        out['heading'] = _blend_heading(a['heading'], b['heading'], k)
+    if 'aim' in a and 'aim' in b and a['aim'] is not None and b['aim'] is not None:
+        out['aim'] = _blend_aim(a['aim'], b['aim'], k)
+    return out
 
 
 def rotation(m):

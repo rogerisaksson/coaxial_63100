@@ -77,16 +77,25 @@ class Playback:
 
 
 def _blended(a, b, k):
-    """The joints, the pelvis's place, turn, velocity and speed k of the way from state a to b."""
+    """The joints, the pelvis's place, shortest-arc turn, heading, velocity and speed k of the way from a to b."""
     if math.dist(a['where'], b['where']) > 0.5:
-        return {'angles': b['angles'], 'where': b['where'], 'turn': b['turn'],
-                'velocity': b.get('velocity', (0.0, 0.0)), 'speed': b['speed']}
-    turn = [x + (y - x) * k for x, y in zip(a['turn'], b['turn'])]
+        out = {'angles': b['angles'], 'where': b['where'], 'turn': b['turn'],
+               'velocity': b.get('velocity', (0.0, 0.0)), 'speed': b['speed']}
+        if 'heading' in b:
+            out['heading'] = b['heading']
+        return out
+    qa, qb = a['turn'], b['turn']
+    sign = -1.0 if sum(x * y for x, y in zip(qa, qb)) < 0.0 else 1.0
+    turn = [x + (sign * y - x) * k for x, y in zip(qa, qb)]
     norm = math.sqrt(sum(c * c for c in turn)) or 1.0
     vel_a, vel_b = a.get('velocity', (0.0, 0.0)), b.get('velocity', (0.0, 0.0))
-    return {'angles': {j: v + (b['angles'].get(j, v) - v) * k for j, v in a['angles'].items()},
-            'where': tuple(x + (y - x) * k for x, y in zip(a['where'], b['where'])),
-            'turn': tuple(c / norm for c in turn),
-            'velocity': tuple(x + (y - x) * k for x, y in zip(vel_a, vel_b)),
-            'speed': a['speed'] + (b['speed'] - a['speed']) * k}
+    out = {'angles': {j: v + (b['angles'].get(j, v) - v) * k for j, v in a['angles'].items()},
+           'where': tuple(x + (y - x) * k for x, y in zip(a['where'], b['where'])),
+           'turn': tuple(c / norm for c in turn),
+           'velocity': tuple(x + (y - x) * k for x, y in zip(vel_a, vel_b)),
+           'speed': a['speed'] + (b['speed'] - a['speed']) * k}
+    ha, hb = a.get('heading'), b.get('heading')
+    if ha is not None and hb is not None:
+        out['heading'] = float(ha) + math.remainder(float(hb) - float(ha), math.tau) * k
+    return out
 

@@ -31,8 +31,8 @@ _BURN_BASE_RGB = (110, 195, 198)
 MAX_HALO, HALO_LUMA, HALO_GAIN = 44, 212, 0.22
 #: Alarm red detection bounds for vivid warning halation.
 ALARM_R_MIN, ALARM_GB_MAX = 190, 85
-#: Jolt RGB convergence fringe threshold and complementary cyan/crimson CRT gun offsets.
-FRINGE_AMP_MIN = 0.14
+#: Jolt RGB convergence fringe floor, alarm-grade row-shear floor, and complementary CRT gun offsets.
+FRINGE_AMP_MIN, JOLT_SHEAR_AMP = 0.14, 0.75
 FRINGE_CY, FRINGE_RD = (46, 188, 206), (214, 74, 62)
 #: Degauss magnetic convergence coil inks (cyan, magenta, warm amber) and scan pairs.
 DEGAUSS_CY, DEGAUSS_MG, DEGAUSS_AM = (62, 212, 224), (224, 78, 138), (242, 182, 58)
@@ -437,6 +437,8 @@ def apply_jolt_bands(rows, amp: float, is_alarm: bool, rng, clear_fn,
                 rows[r].put[c] = (chr(0x2800 + bits), tear_ink if rng.random() < 0.45 else pal['scan'][-1])
                 free[(r + 1) * stride + c + 1] = 0
         apply_jolt_fringe(rows, r, c0, span, amp, rng, clear_fn, free, stride, prof)
+        if not is_alarm and amp < JOLT_SHEAR_AMP:
+            continue
         shift = 1 if rng.random() < 0.5 else -1
         new_segs = []
         for seg in rows[r].segs:

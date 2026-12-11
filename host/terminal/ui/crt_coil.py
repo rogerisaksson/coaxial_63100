@@ -9,8 +9,8 @@ from rich.style import Style
 
 from tools.cores import raster_retro as c_retro
 
-#: HV brownout TTL (s), H-sync lock-in duration (s), and AC hum roll frequency (rad/s).
-BROWN_TTL_S, HSYNC_S, HUM_RAD_S = 0.45, 0.22, 18.0
+#: HV brownout TTL (s), H-sync lock-in duration (s), AC hum frequency (rad/s), and critical shear floor.
+BROWN_TTL_S, HSYNC_S, HUM_RAD_S, HUM_SHEAR_MIN = 0.45, 0.22, 18.0, 0.68
 #: Magnetic degauss coil RGB gun inks (cyan, magenta, warm amber) and HV sag edge tint.
 COIL_CY, COIL_MG, COIL_AM = (62, 212, 224), (228, 76, 142), (244, 184, 58)
 SAG_EDGE_RGB, FLASH_RGB = (78, 52, 20), (218, 248, 255)
@@ -83,7 +83,7 @@ def _grid_py(height: int, width: int, u: float, env: float, brownout: float, hum
         loc = max(0.0, (1.0 - abs(dr) * inv_band) * env)
         dg_sh = loc * 3.2 * math.sin(dr * 1.35 + u * 24.0)
         hum_w = math.sin(float(r) * 0.42 - hum_phase)
-        hum_sh = (brownout * 1.15 * hum_w) if brownout > 0.18 else 0.0
+        hum_sh = (brownout * 1.15 * hum_w) if brownout > HUM_SHEAR_MIN else 0.0
         ny = float(r) * inv_h
         hs_sh = (hsync_u * hsync_u * 4.5 * math.sin(ny * 9.0 + hsync_u * 14.0)) if hsync_u > 0.02 else 0.0
         ish = int(round(dg_sh + hum_sh + hs_sh))

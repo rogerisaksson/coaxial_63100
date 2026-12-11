@@ -91,10 +91,10 @@ def along(state):
     return (-math.sin(math.radians(state['yaw'])), 0.0, -math.cos(math.radians(state['yaw'])))
 
 
-def chased(state, heading, going, now):
+def chased(state, heading, going, now, dt=None):
     """The view's yaw eased behind the robot's `heading` (rad) while it is `going` (or
     returning from a released left-drag), RECENTRE_S on from the view's last key turn; held steady
-    while the left mouse button is down; `now` the wall clock, s."""
+    while the left mouse button is down; `now` the wall clock, s; optional `dt` for smooth playback pacing."""
     then, state['chased'] = state.get('chased', now), now
     if state.get('left_held') or console.left_held():
         state['dragging'] = True
@@ -105,7 +105,8 @@ def chased(state, heading, going, now):
     returning = bool(state.get('returning'))
     if (not going and not returning) or state.get('orbit') or now - state.get('looked', -RECENTRE_S) < RECENTRE_S:
         return
-    k = 1.0 - math.exp(-max(0.0, now - then) / LAG_S)
+    step_dt = max(0.0, (now - then) if dt is None else float(dt))
+    k = 1.0 - math.exp(-step_dt / LAG_S)
     off = (math.degrees(heading) + YAW - state['yaw'] + 180.0) % 360.0 - 180.0
     state['yaw'] += off * k
     if returning:

@@ -134,9 +134,9 @@ void rs_crt_degauss_grid(int height, int width, double u, double env, double bro
     const double loc = (loc_raw > 0.0) ? loc_raw : 0.0;
     const double phase = dr * 1.35 + u * 24.0;
     const double dg_sh = loc * 3.2 * rr_fast_sin(phase);
-    /* Creeping 50/60 Hz AC hum wobble under HV brownout. */
+    /* Creeping 50/60 Hz AC hum wobble reserved for critical HV brownout (> 0.68). */
     const double hum_w = rr_fast_sin((double)r * 0.42 - hum_phase);
-    const double hum_sh = (brownout > 0.18) ? (brownout * 1.15 * hum_w) : 0.0;
+    const double hum_sh = (brownout > 0.68) ? (brownout * 1.15 * hum_w) : 0.0;
     /* Crisp H-sync lock-in exponential slide on page/mode cut. */
     const double ny = (double)r * inv_h;
     const double hs_sh = (hsync_u > 0.02) ? (hsync_u * hsync_u * 4.5 * rr_fast_sin(ny * 9.0 + hsync_u * 14.0)) : 0.0;

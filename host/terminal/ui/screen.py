@@ -20,11 +20,10 @@ from coaxial.draw import cross_section, gauges
 from coaxial.errors import DeviceStateError, NoReplyError, RigError
 from machine.rig.modes import HARDWARE, SIMULATED
 from machine.rig import ansi
-from terminal.ui import bindings
+from terminal.ui import bindings, sto, tty_out
 from terminal.ui.console import SELECT_KEYS, Keys, _ignore
 from terminal.ui.rate import rate_of
 from terminal.ui.scroll import scroll_by, scroll_click, scroll_drag
-from terminal.ui import sto
 from terminal.ui.stage import boot, curtain
 
 ansi.utf8_stdout()          # every view draws outside ASCII
@@ -154,9 +153,7 @@ def gauge(fraction, width, hot=THROTTLE_AT):
 #: attitude's, whose pose is its picture, at the screen's.
 FPS_CAP, FEED_HZ = 30.0, 20.0
 
-#: A frame between these, a synchronized update (DEC mode 2026): a terminal that knows it paints
-#: the frame whole, not the half of it a write had reached; one that does not ignores them.
-SYNC_BEGIN, SYNC_END = '\x1b[?2026h', '\x1b[?2026l'
+from terminal.ui.tty_out import SYNC_BEGIN, SYNC_END
 
 #: A frame of a page in a console past STALL_S dumps every thread's stack, appended to STALL_LOG:
 #: HUMANOID froze as the mouse moved on the bench, and not here in 300 frames under 6 070 sweeps.
@@ -368,8 +365,11 @@ def run_view(board_view, console, period, frames, draw, on_input=None,
     gc.set_threshold(*LIVE_GC_THRESHOLD)
     stalls = _stall_log() if console else None
     try:
-        with curtain(board_view) as page, Keys(console, mouse=mouse, select=select, pan=on_pan is not None,
-                                               quits=frozenset(), menus=frozenset()) as keys:
+        with tty_out.high_res_timer(), curtain(board_view) as page, Keys(
+                console, mouse=mouse, select=select, pan=on_pan is not None,
+                quits=frozenset(), menus=frozenset()) as keys:
+            can_hold = hasattr(page, 'hold') and not board_view.legacy_windows
+            last_emit = 0.0
             while True:
                 count += 1
                 started = time.monotonic()
@@ -378,19 +378,32 @@ def run_view(board_view, console, period, frames, draw, on_input=None,
                 began = time.perf_counter()
                 _DRAWN_AT[0] = beat.slot(began)
                 _DRAWN_AT[1] = beat.after(_DRAWN_AT[0])
-                with board_view:
-                    shown = draw()
-                    if console:
-                        board_view._buffer.append(Segment(SYNC_BEGIN))
-                    page.update(shown, refresh=True)
-                    if console:
-                        board_view._buffer.append(Segment(SYNC_END))
-                    worked = time.perf_counter()
-                    if count > 1:
-                        beat.took(worked - began)
-                    rest = _DRAWN_AT[0] - worked
-                    if rest > 0.0:
-                        time.sleep(rest)
+                if can_hold:
+                    page.hold(True, sync=console, diff=console)
+                    try:
+                        shown = draw()
+                        page.update(shown, refresh=True)
+                        worked = time.perf_counter()
+                        if count > 1:
+                            beat.took((worked - began) + last_emit)
+                        tty_out.sleep_until(_DRAWN_AT[0])
+                        t_emit = time.perf_counter()
+                        page.emit()
+                        last_emit = time.perf_counter() - t_emit
+                    finally:
+                        page.hold(False, sync=console, diff=console)
+                else:
+                    with board_view:
+                        shown = draw()
+                        if console:
+                            board_view._buffer.append(Segment(SYNC_BEGIN))
+                        page.update(shown, refresh=True)
+                        if console:
+                            board_view._buffer.append(Segment(SYNC_END))
+                        worked = time.perf_counter()
+                        if count > 1:
+                            beat.took(worked - began)
+                        tty_out.sleep_until(_DRAWN_AT[0])
                 if stalls is not None:
                     faulthandler.cancel_dump_traceback_later()
                 beat.wrote(max(_DRAWN_AT[0], worked))
