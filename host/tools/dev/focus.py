@@ -46,8 +46,10 @@ Job = collections.namedtuple('Job', 'name argv gb timeout lock cores',
 #: starts (tools.emu.probes.Cored).
 SENT = 'COAXIAL_RENODE'
 
-#: The shard a suite's command line asks for: the k-th of every n of its tests, from 1.
+#: The shard a suite's command line asks for: the k-th of n bins of its tests' work, from 1 (`picked`).
 SHARD_RE = re.compile(r'^(\d+)/(\d+)$')
+#: A test's seconds, said after it ran (`chosen`): its seconds, its name.
+TOOK_RE = re.compile(r'^took ([\d.]+) s: (\w+)$', re.M)
 
 
 def kill_tree(pid, known=None):
@@ -120,12 +122,13 @@ def pick(tests, names):
     return [test for test in tests if any(name in words[test] for name in names)]
 
 
-def chosen(tests, argv):
+def picked(tests, argv, work=None):
     """The `tests` a suite's command line asks for, in the suite's order: those its words name
     (`pick`) less those a `--but=word` names - a suite's rest beside a job of their own -, and of
-    them the share `--shard k/n` gives - every n-th from the k-th, so n shards side by side run
-    each test once."""
-    words, shard, without, args = [], None, [], list(argv)
+    them the share each `--shard k/n` gives, one within another: the k-th of n bins of equal work
+    (`machine_detector.split`; each test's as the gate's runner measured it, `work` where told), so
+    n shards side by side run each test once."""
+    words, shards, without, args = [], [], [], list(argv)
     while args:
         arg = args.pop(0)
         if arg == '--shard' and args:
@@ -134,13 +137,27 @@ def chosen(tests, argv):
             m = SHARD_RE.match(arg.split('=', 1)[1])
             if not m or not 1 <= int(m.group(1)) <= int(m.group(2)):
                 sys.exit('--shard k/n, 1 <= k <= n: %s' % arg)
-            shard = (int(m.group(1)), int(m.group(2)))
+            shards.append((int(m.group(1)), int(m.group(2))))
         elif arg.startswith('--but='):
             without.append(arg.split('=', 1)[1])
         else:
             words.append(arg)
     tests = [test for test in pick(tests, words) if not any(word in test.__name__[5:] for word in without)]
-    return tests[shard[0] - 1::shard[1]] if shard else tests
+    if shards:
+        from tools.dev import machine_detector
+        weighed = machine_detector.tested(os.path.basename(sys.argv[0])) if work is None else work
+        for k, n in shards:
+            tests = [tests[at] for at in machine_detector.split([t.__name__[5:] for t in tests], n, weighed)[k - 1]]
+    return tests
+
+
+def chosen(tests, argv):
+    """`picked`'s tests, each as its suite runs it, its seconds said after it (TOOK_RE): what the
+    gate's runner measures a test's work by (`ci.measured`), its slices cut by (`picked`)."""
+    for test in picked(tests, argv):
+        started = time.perf_counter()
+        yield test
+        print('took %.1f s: %s' % (time.perf_counter() - started, test.__name__[5:]), flush=True)
 
 
 def watchdog(seconds):

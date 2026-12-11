@@ -14,7 +14,7 @@ import sys
 import time
 
 from tools.dev import counts, machine_detector
-from tools.dev.focus import LEDGER, TALLY_RE, WORKER_GB, Job, last_words, relay
+from tools.dev.focus import LEDGER, TALLY_RE, TOOK_RE, WORKER_GB, Job, last_words, relay
 from tools.dev.suites import (ALONE, ARITHMETIC, EMULATOR, EMULATOR_GROUPS, LIVE, LIVE_GYNOID, OLLAMA, PORT, REAL_TIME, ROOT,
                               SHARDED, STRUCTURES, asked)
 from tools.dev.suites_failed import FAILED_FIRST
@@ -185,13 +185,15 @@ def _jobs(name, args, tags, live_sections, took, share, words=()):
     argv = argv + ['--but=%s' % word for word in needs]
     sliced = (getattr(args, 'slices', None) or {}).get(name)
     if sliced:
-        # The suite's slices this part runs (`machine_detector.parts`), each sharded as a suite its size: shard j of m
-        # of slice i of k is the suite's every (k*m)-th test from the (i + k*(j-1))-th (`focus.chosen`). The tests
+        # The suite's slices this part runs (`machine_detector.parts`), each sharded as a suite its share's size: shard
+        # j of m of slice i of k is its --shard i/k, then --shard j/m, bins of equal work (`focus.picked`). The tests
         # that start an emulator go with the first slice.
-        cut = [(i + k * (j - 1), k * m) for i, k in sliced
-               for m in (max(1, min(MAX_SHARDS, math.ceil(expected / k / cap))),) for j in range(1, m + 1)]
+        cut = [(i, k, j, m) for i, k in sliced for m in (max(1, min(MAX_SHARDS, math.ceil(
+            expected * machine_detector.shares(name, k)[i - 1] / cap))),) for j in range(1, m + 1)]
         return ([] if all(i > 1 for i, _k in sliced) else own) + [
-            Job('%s %d/%d' % (name, g, t), argv + ['--shard', '%d/%d' % (g, t)], gb, timeout, lock) for g, t in cut]
+            Job('%s %d/%d' % (name, i, k) + (' %d/%d' % (j, m) if m > 1 else ''),
+                argv + ['--shard', '%d/%d' % (i, k)] + (['--shard', '%d/%d' % (j, m)] if m > 1 else []),
+                gb, timeout, lock) for i, k, j, m in cut]
     if shards <= 1:
         return own + [Job(name, argv, gb, timeout, lock)]
     return own + [Job('%s %d/%d' % (name, k, shards), argv + ['--shard', '%d/%d' % (k, shards)], gb,
@@ -272,7 +274,8 @@ def whole(jobs, got):
 
 
 def _results(suites, args, tags, live_sections):
-    """(suite, its result, whether it ran whole) in the order the report lists them, stopping at once on the first
+    """(suite, its result, whether it ran whole, {test: its seconds} of a sharded suite's tests that told theirs -
+    `focus.chosen`) in the order the report lists them, stopping at once on the first
     failing job: structural checks first, previously failed suites next, then longest expected
     first, a baton a physical core. A suite's result None where it is no file; the red suite the run stopped at where
     none of its jobs ran - not left out: asked after a red one, three suites of seven went unsaid, the tally's
@@ -297,7 +300,7 @@ def _results(suites, args, tags, live_sections):
         return jobs_took.get(job.name, took.get(suite, float('inf')) / len(plan[suite]))
     queue = sorted((job for jobs in plan.values() for job in jobs),
                    key=lambda j: (*_priority(j, prior_failed), -expected(j)))
-    got, seconds, dirs, red = {}, {}, _init_run_dirs(), ''
+    got, seconds, dirs, red, tested = {}, {}, _init_run_dirs(), '', {}
     pool = getattr(args, 'container_pool', None)
     if pool is not None:
         pool.expect(len(queue))
@@ -310,6 +313,8 @@ def _results(suites, args, tags, live_sections):
         suite = job.name.split()[0]
         if not words.get(suite):
             seconds[job.name] = round(took_s, 1)
+        if suite in SHARDED:
+            tested.setdefault(suite, {}).update((test, float(s)) for s, test in TOOK_RE.findall(out or ''))
         tally, jcode, _failing, _el, crash, _groups = parsed
         if crash is not None or jcode is None or jcode != 0 or tally is None or tally[1] > 0:
             counts.record('failed', {suite: int(time.time())})
@@ -320,8 +325,9 @@ def _results(suites, args, tags, live_sections):
         counts.record('jobs', seconds)
     for name in suites:
         if name not in plan:
-            yield name, None, False
+            yield name, None, False, {}
         elif any(job.name in got for job in plan[name]):
-            yield name, _merged([got[job.name] for job in plan[name] if job.name in got]), whole(plan[name], got)
+            yield (name, _merged([got[job.name] for job in plan[name] if job.name in got]), whole(plan[name], got),
+                   tested.get(name, {}))
         else:
-            yield name, red, False
+            yield name, red, False, {}

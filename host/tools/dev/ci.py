@@ -45,6 +45,8 @@ RED = re.compile(r'^(test_\w+\.py)\s+(?:\d+ passed, [1-9]\d* failed|CRASHED)', r
 
 #: A suite's line in a tail with its seconds - its tally or its crash -, and a runner's pace a baton.
 TIMED = re.compile(r'^(test_\w+\.py)\s+(?:\d+ passed, \d+ failed(?:, \d+ skipped)?|CRASHED exit=\S+)\s+([\d.]+)s$')
+#: A sharded suite's test with its seconds (run_tests.py: `focus.chosen`'s, after its suite's line).
+TESTED = re.compile(r'^(test_\w+\.py::\w+) ([\d.]+)s$')
 PACE = re.compile(r'^host: a runner\b.*?; ([\d.]+) kernels a second a baton')
 #: What a job's log (gh run view --log) sets before each line: its job, its step, its time.
 LOGGED = re.compile(r'^(?:[^\t]*\t){0,2}\d{4}-\d\d-\d\dT[\d:.]+Z ')
@@ -72,11 +74,11 @@ def measured(tail):
     """{suite: its work, kernels} a gate's log tells - its tail as the comment holds it, or the job's
     whole log (gh run view --log) -: each suite's seconds by the pace of the runner that ran it (its host
     line before them) - a suite cut at its limit by the time it ran, the most of two runs; none under no
-    runner's pace."""
+    runner's pace -, and a sharded suite's tests' as 'suite::test' (TESTED)."""
     pace, out = None, {}
     for line in tail.splitlines():
         line = LOGGED.sub('', line).strip()
-        host, timed = PACE.match(line), TIMED.match(line)
+        host, timed = PACE.match(line), TIMED.match(line) or TESTED.match(line)
         if host:
             pace = float(host.group(1))
         elif timed and pace:

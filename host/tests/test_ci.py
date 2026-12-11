@@ -231,7 +231,7 @@ def test_a_suite_asks_the_relay_for_its_emulator(report):
     tests = pathlib.Path(__file__).parent
     buses, emulator = suites.asked(tests / suites.BUSES), suites.asked(tests / suites.EMULATOR)
     one, two = (types.SimpleNamespace(__name__=name) for name in ('test_one', 'test_two'))
-    rest = focus.chosen([one, two], ['--but=two'])
+    rest = focus.picked([one, two], ['--but=two'])
     # A line that names RENODE and reads as no ask - laid over two lines, say - would send the job no cores.
     unread = [path.name for path in sorted(tests.glob('test_*.py'))
               if re.search(r'^RENODE\b', path.read_text(encoding='utf-8'), re.M) and not suites.asked(path)]

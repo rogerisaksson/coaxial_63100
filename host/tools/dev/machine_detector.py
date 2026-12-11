@@ -164,23 +164,57 @@ def table(path=PATH):
 
 def weights():
     """{suite: its work, kernels} the gate's parts are split by: the runner's (RUNNER_PATH), the table's where it
-    has none."""
+    has none; and the runner's rows 'suite::test' of a sharded suite's tests (`tested`)."""
     return {**table(), **table(RUNNER_PATH)}
+
+
+def tested(suite, work=None):
+    """{test: its work, kernels} of `suite`'s tests as the gate's runner measured each (`ci.measured`: the rows
+    'suite::test' of RUNNER_PATH, of `work` where told)."""
+    head = suite + '::'
+    return {name[len(head):]: w for name, w in (table(RUNNER_PATH) if work is None else work).items()
+            if name.startswith(head)}
+
+
+def split(names, n, work):
+    """`names` in `n` bins of equal work (`work`; a name it has not weighs the mean of those it has, all alike where
+    it has none): the heaviest first into the lightest bin so far, ties by name, the same bins wherever asked; each
+    bin its names' places in `names`, in order. test_views_built's slices cut every third test stood 25:15:1."""
+    known = [work[name] for name in names if name in work]
+    mean = sum(known) / len(known) if known else 1.0
+    load, held = [0.0] * n, [[] for _ in range(n)]
+    for at in sorted(range(len(names)), key=lambda at: (-work.get(names[at], mean), names[at], at)):
+        b = min(range(n), key=lambda i: (load[i], i))
+        load[b] += work.get(names[at], mean)
+        held[b].append(at)
+    return [sorted(b) for b in held]
+
+
+def shares(suite, k, work=None):
+    """The share of `suite`'s work each of its `k` slices holds: its tests' work (`tested`) in `split`'s bins,
+    alike where none of its tests is weighed."""
+    each = tested(suite, work)
+    names, total = sorted(each), sum(each.values())
+    if total <= 0.0:
+        return [1.0 / k] * k
+    return [sum(each[names[at]] for at in b) / total for b in split(names, k, each)]
 
 
 def parts(names, n, work_of=None, sharded=SHARDED):
     """`names` in `n` parts of equal work (`weights`, `work_of` where told): each part its units `(suite, i, k)` in
     the given order - a suite whole, (suite, 1, 1), or where `sharded` has it and its work passes SLICE_SHARE of a
-    part's, its slice i of k (`--shard i/k`, `focus.chosen`), k at most `n` -, the heaviest unit first into the
-    lightest part so far, so the parts differ by one unit's work at most; a suite the table has not weighs none. The
-    gate's runners each take a part (gate.yml, run_tests.py --part k/n), the same split on every machine."""
+    part's, its slice i of k (`--shard i/k`, `focus.picked`), k at most `n` and its tests weighed, each its `shares`
+    of the suite's work -, the heaviest unit first into the lightest part so far, so the parts differ by one unit's
+    work at most; a suite the table has not weighs none. The gate's runners each take a part (gate.yml,
+    run_tests.py --part k/n), the same split on every machine."""
     work = weights() if work_of is None else work_of
     cut = SLICE_SHARE * sum(work.get(s, 0.0) for s in names) / max(1, n)
     units = []
     for name in names:
         w = work.get(name, 0.0)
-        k = min(max(1, n), math.ceil(w / cut)) if name in sharded and w > cut > 0.0 else 1
-        units += [((name, i, k), w / k) for i in range(1, k + 1)]
+        k = (min(max(1, n), math.ceil(w / cut), len(tested(name, work)) or n)
+             if name in sharded and w > cut > 0.0 else 1)
+        units += [((name, i, k), w * s) for i, s in enumerate(shares(name, k, work), 1)]
     load, held = [0.0] * n, [[] for _ in range(n)]
     for unit, w in sorted(units, key=lambda u: (-u[1], u[0])):
         p = min(range(n), key=lambda i: (load[i], i))
@@ -256,9 +290,12 @@ def main(argv=None):
         ran = ci.measured(got[1]) if got else {}
         if ran:
             keep_runner(ran)
+        # the table a suite's work, its timeouts' measure; a test's row the runner's alone (`tested`)
+        whole = {name: kernels for name, kernels in ran.items() if '::' not in name}
         print('machine_detector: the work of %d suites laid in %s and %s; %s' % (
-            len(keep(ran=ran)), PATH.name, RUNNER_PATH.name, 'GitHub not asked (gh, its login, the network)' if got is None
-            else "%d as GitHub's runner measured them (%s)" % (len(ran), got[0][:8])))
+            len(keep(ran=whole)), PATH.name, RUNNER_PATH.name, 'GitHub not asked (gh, its login, the network)'
+            if got is None else "%d suites and %d tests as GitHub's runner measured them (%s)" % (
+                len(whole), len(ran) - len(whole), got[0][:8])))
         return 0
     print(said(host(args.jobs)))
     return 0

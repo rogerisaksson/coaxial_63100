@@ -260,7 +260,7 @@ def _run_once(args, suites, tags, live_sections):
     ok = True
     try:
         slices = getattr(args, 'slices', None) or {}
-        for name, result, ran_whole in _results(suites, args, tags, live_sections):
+        for name, result, ran_whole, tested in _results(suites, args, tags, live_sections):
             # a suite's slices this part ran, told after its name: a slice's seconds are not the suite's work
             label = name + ''.join(' %d/%d' % s for s in slices.get(name, ()))
             if result is None:
@@ -302,6 +302,9 @@ def _run_once(args, suites, tags, live_sections):
             print('%-20s %s, %d failed%s  %.1fs'
                   % (label, '%d passed' % passed, failed,
                      ', %d skipped' % skipped if skipped else '', elapsed), flush=True)
+            # a gate part's sharded suite's tests each its seconds: the runner's measure its slices are cut by
+            for test, took in (tested.items() if args.part else ()):
+                print('%s::%s %.1fs' % (name, test, took), flush=True)
 
         sizes = {n: p + f + s for n, (p, f, s) in suite_sizes.items()}
         if pool is None:
