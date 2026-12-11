@@ -44,7 +44,7 @@ GREENS = 100
 RED = re.compile(r'^(test_\w+\.py)\s+(?:\d+ passed, [1-9]\d* failed|CRASHED)', re.M)
 
 #: A suite's line in a tail with its seconds - its tally or its crash -, and a runner's pace a baton.
-TIMED = re.compile(r'^(test_\w+\.py)\s+(?:\d+ passed, \d+ failed|CRASHED exit=\S+)\s+([\d.]+)s$')
+TIMED = re.compile(r'^(test_\w+\.py)\s+(?:\d+ passed, \d+ failed(?:, \d+ skipped)?|CRASHED exit=\S+)\s+([\d.]+)s$')
 PACE = re.compile(r'^host: a runner\b.*?; ([\d.]+) kernels a second a baton')
 #: What a job's log (gh run view --log) sets before each line: its job, its step, its time.
 LOGGED = re.compile(r'^(?:[^\t]*\t){0,2}\d{4}-\d\d-\d\dT[\d:.]+Z ')

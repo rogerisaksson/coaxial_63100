@@ -162,23 +162,33 @@ def test_the_gate_builds_the_robots_c_for_its_target(report):
 
 
 def test_the_gate_s_parts_cover_its_suites(report):
-    """`machine_detector.parts`: the offline suites in n parts, each suite in one part in the given order, the parts'
-    work apart by one suite's at most, the same split asked twice. And gate.yml's workflow job (`workflow.plan`): its defaults
+    """`machine_detector.parts`: the offline suites in n parts - a suite whole in one, or a heavy shardable one's
+    slices each in one, every slice once - in the given order, the parts' work apart by one unit's at most, the same
+    split asked twice; a slice's shards and the slices together the suite's tests each once (`runner._jobs`,
+    `focus.chosen`). And gate.yml's workflow job (`workflow.plan`): its defaults
     stated once, twenty machines every one taken - the host's parts a Python what the firmware's presets and the arch's
     targets leave -, the matrices and --part from its outputs; fewer machines fewer parts, one Python all left."""
     from tools.dev import machine_detector, suites, workflow
     offline = [s for s in suites.DEFAULT_SUITES if s not in suites.NEEDS_BOARD]
-    work = machine_detector.table()
-    heaviest = max(work.get(s, 0.0) for s in offline)
+    work = machine_detector.weights()
     held = []
     for n in (1, 8, 20):
         parts = machine_detector.parts(offline, n)
-        loads = [sum(work.get(s, 0.0) for s in part) for part in parts]
-        held.append(len(parts) == n and sorted(sum(parts, [])) == sorted(offline)
-                    and all(part == [s for s in offline if s in part] for part in parts)
+        units = sum(parts, [])
+        whole = sorted({(s, k) for s, _i, k in units}) == sorted((s, max(k for t, _i, k in units if t == s))
+                                                                for s in offline)
+        once = sorted(units) == sorted((s, i, k) for s, k in {(s, k) for s, _i, k in units} for i in range(1, k + 1))
+        loads = [sum(work.get(s, 0.0) / k for s, _i, k in part) for part in parts]
+        heaviest = max(work.get(s, 0.0) / k for s, _i, k in units)
+        held.append(len(parts) == n and whole and once and len(units) == len(set(units))
+                    and all(part == sorted(part, key=lambda u: (offline.index(u[0]), u[1])) for part in parts)
                     and max(loads) - min(loads) <= heaviest and parts == machine_detector.parts(offline, n))
-    report.check('each suite in one of n parts, in order, the parts within one suite of each other, the split the same '
-                 'asked twice', all(held), '%s; %d parts %s' % (held, n, [round(l) for l in loads]))
+    report.check('each suite whole in one of n parts or its slices each once, in order, the parts within one unit of '
+                 'each other, the split the same asked twice', all(held), '%s; %d parts %s' % (held, n, [round(l) for l in loads]))
+    tests = list(range(11))
+    covered = all(sorted(t for i in range(1, k + 1) for j in range(1, m + 1)
+                         for t in tests[i + k * (j - 1) - 1::k * m]) == tests for k in (1, 2, 3) for m in (1, 2, 5))
+    report.check("a slice's shards and the slices together the suite's tests, each once", covered)
     gate = (pathlib.Path(__file__).resolve().parents[2] / '.github' / 'workflows' / 'gate.yml').read_text(encoding='utf-8')
     told = dict(re.findall(r"^\s+(MACHINES|PYTHONS|PRESETS|ISAS): \$\{\{ inputs\.\w+ \|\| '([^']*)' \}\}", gate, re.M))
     laid = workflow.plan(told.get('MACHINES', 0), told.get('PYTHONS', ''), told.get('PRESETS', ''), told.get('ISAS', ''))

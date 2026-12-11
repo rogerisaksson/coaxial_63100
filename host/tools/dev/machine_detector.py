@@ -16,6 +16,7 @@ by the pace they were run at (`expected`). A suite's shards and its limit follow
 """
 import argparse
 import json
+import math
 import os
 import platform
 import statistics
@@ -27,10 +28,17 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from tools.dev import background, counts
 from tools.dev.census import physical_cores, threads
-from tools.dev.suites import ROOT
+from tools.dev.suites import ROOT, SHARDED
 
+#: A shardable suite heavier than this share of a part's work is cut in slices each at most that heavy, laid in
+#: parts apart (`parts`): the gate's test_views_built held its part 16.4 of the gate's 19.5 min.
+SLICE_SHARE = 0.5
 #: Each suite's work, kernels, by its name: laid by `--keep`, read where a tree has no record of its own.
 PATH = ROOT / 'tests' / 'work.json'
+#: Each suite's work as the gate's runner last measured it, kernels (`--keep`): the gate's parts are split by it -
+#: the table holds each suite's most over every host, its timeouts' measure; by it the runner's parts stood 14 to 61
+#: of their mean 31 baton-minutes apart, by the runner's own within one.
+RUNNER_PATH = ROOT / 'tests' / 'runner.json'
 
 #: The kernel: its turns, the order of the system each solves, the terms python sums in each - a third of
 #: a second alone on a core of this year's, a suite's glue and its numpy in the share the robot's law has
@@ -152,19 +160,32 @@ def table(path=PATH):
     return got if isinstance(got, dict) else {}
 
 
-def parts(names, n, work_of=None):
-    """`names` in `n` parts of equal work (the table's, `work_of` where told), each part its suites in the given
-    order: the heaviest first into the lightest part so far, so the parts differ by one suite's work at most; a suite
-    the table has not weighs none. The gate's runners each take a part (gate.yml, run_tests.py --part k/n), the
-    same split on every machine."""
-    work = table() if work_of is None else work_of
+def weights():
+    """{suite: its work, kernels} the gate's parts are split by: the runner's (RUNNER_PATH), the table's where it
+    has none."""
+    return {**table(), **table(RUNNER_PATH)}
+
+
+def parts(names, n, work_of=None, sharded=SHARDED):
+    """`names` in `n` parts of equal work (`weights`, `work_of` where told): each part its units `(suite, i, k)` in
+    the given order - a suite whole, (suite, 1, 1), or where `sharded` has it and its work passes SLICE_SHARE of a
+    part's, its slice i of k (`--shard i/k`, `focus.chosen`), k at most `n` -, the heaviest unit first into the
+    lightest part so far, so the parts differ by one unit's work at most; a suite the table has not weighs none. The
+    gate's runners each take a part (gate.yml, run_tests.py --part k/n), the same split on every machine."""
+    work = weights() if work_of is None else work_of
+    cut = SLICE_SHARE * sum(work.get(s, 0.0) for s in names) / max(1, n)
+    units = []
+    for name in names:
+        w = work.get(name, 0.0)
+        k = min(max(1, n), math.ceil(w / cut)) if name in sharded and w > cut > 0.0 else 1
+        units += [((name, i, k), w / k) for i in range(1, k + 1)]
     load, held = [0.0] * n, [[] for _ in range(n)]
-    for name in sorted(names, key=lambda s: (-work.get(s, 0.0), s)):
-        k = min(range(n), key=lambda i: (load[i], i))
-        load[k] += work.get(name, 0.0)
-        held[k].append(name)
+    for unit, w in sorted(units, key=lambda u: (-u[1], u[0])):
+        p = min(range(n), key=lambda i: (load[i], i))
+        load[p] += w
+        held[p].append(unit)
     order = {name: i for i, name in enumerate(names)}
-    return [sorted(part, key=lambda name: order[name]) for part in held]
+    return [sorted(part, key=lambda u: (order[u[0]], u[1])) for part in held]
 
 
 def expected(seconds, paces, pace, work_of=None, suites=()):
@@ -202,6 +223,17 @@ def keep(known=None, path=PATH, ran=None):
     return laid
 
 
+def keep_runner(ran, path=RUNNER_PATH):
+    """The runner's table laid: each suite `ran` tells (`ci.measured`, kernels) as it last measured it, the rest as
+    they were; written sorted. What `ran` told."""
+    held = table(path)
+    held.update({name: round(kernels, 1) for name, kernels in (ran or {}).items()})
+    with open(path, 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(held, f, indent=1, sort_keys=True)
+        f.write('\n')
+    return ran or {}
+
+
 def main(argv=None):
     """`--keep`: the table laid - GitHub's last host run asked for what it measured -, how many suites said;
     else this host measured and said."""
@@ -220,8 +252,10 @@ def main(argv=None):
         else:
             got = ci.last()
         ran = ci.measured(got[1]) if got else {}
-        print('machine_detector: the work of %d suites laid in %s; %s' % (
-            len(keep(ran=ran)), PATH.name, 'GitHub not asked (gh, its login, the network)' if got is None
+        if ran:
+            keep_runner(ran)
+        print('machine_detector: the work of %d suites laid in %s and %s; %s' % (
+            len(keep(ran=ran)), PATH.name, RUNNER_PATH.name, 'GitHub not asked (gh, its login, the network)' if got is None
             else "%d as GitHub's runner measured them (%s)" % (len(ran), got[0][:8])))
         return 0
     print(said(host(args.jobs)))

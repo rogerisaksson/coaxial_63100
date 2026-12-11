@@ -183,6 +183,15 @@ def _jobs(name, args, tags, live_sections, took, share, words=()):
     own = [Job('%s %s' % (name, word), argv + [word], gb, timeout, lock, 1 + machines)
            for word, machines in needs.items()]
     argv = argv + ['--but=%s' % word for word in needs]
+    sliced = (getattr(args, 'slices', None) or {}).get(name)
+    if sliced:
+        # The suite's slices this part runs (`machine_detector.parts`), each sharded as a suite its size: shard j of m
+        # of slice i of k is the suite's every (k*m)-th test from the (i + k*(j-1))-th (`focus.chosen`). The tests
+        # that start an emulator go with the first slice.
+        cut = [(i + k * (j - 1), k * m) for i, k in sliced
+               for m in (max(1, min(MAX_SHARDS, math.ceil(expected / k / cap))),) for j in range(1, m + 1)]
+        return ([] if all(i > 1 for i, _k in sliced) else own) + [
+            Job('%s %d/%d' % (name, g, t), argv + ['--shard', '%d/%d' % (g, t)], gb, timeout, lock) for g, t in cut]
     if shards <= 1:
         return own + [Job(name, argv, gb, timeout, lock)]
     return own + [Job('%s %d/%d' % (name, k, shards), argv + ['--shard', '%d/%d' % (k, shards)], gb,

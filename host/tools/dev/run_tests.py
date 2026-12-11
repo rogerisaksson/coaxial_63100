@@ -30,7 +30,7 @@ from tools.dev import background, counts, linux_pool, machine_detector, verified
 from tools.dev.runner import _results
 from tools.dev.scope import _plan, hold_model, release_model
 from tools.dev.suites import (ALL_SUITES, ALONE, ARITHMETIC, BENCHMARKS, CONFORMANCE, DEFAULT_SUITES,
-                              FULL_EVERY, LIVE, NEEDS_BOARD, ROOT, STRUCTURES, TIERS)
+                              FULL_EVERY, LIVE, NEEDS_BOARD, ROOT, SHARDED, STRUCTURES, TIERS)
 from tools.dev.suites_views import DRAWN
 from tools.target import find_board
 
@@ -205,7 +205,10 @@ def _suites(args):
         suites[:0] = [name for name in STRUCTURES if name not in suites]
     if args.part:
         k, n = args.part
-        suites = machine_detector.parts(suites, n)[k - 1]
+        # whole suites where the run measures them; else a heavy suite's slices in parts apart, each its --shard
+        units = machine_detector.parts(suites, n, sharded=() if args.measure else SHARDED)[k - 1]
+        suites = list(dict.fromkeys(name for name, _i, _k in units))
+        args.slices = {name: [(i, m) for s, i, m in units if s == name] for name, _i, m in units if m > 1}
     if prepend:
         # a part's runner its own processor: each part tells its own arithmetic first
         suites[:0] = [name for name in ARITHMETIC if name not in suites]
@@ -256,7 +259,10 @@ def _run_once(args, suites, tags, live_sections):
     failing_lines = []
     ok = True
     try:
+        slices = getattr(args, 'slices', None) or {}
         for name, result, ran_whole in _results(suites, args, tags, live_sections):
+            # a suite's slices this part ran, told after its name: a slice's seconds are not the suite's work
+            label = name + ''.join(' %d/%d' % s for s in slices.get(name, ()))
             if result is None:
                 print('%-20s MISSING %s' % (name, ROOT / 'tests' / name), flush=True)
                 ok = False
@@ -271,11 +277,11 @@ def _run_once(args, suites, tags, live_sections):
             # falls suite whole into its 300 s cut. A suite cut short - the run stopped at its first
             # red suite, a job killed at its limit - is timed by what ran: test_wasd's 800.8 s stood
             # as 415.8, its next run was one job of 831.6 s and was killed there.
-            if ran_whole and not (getattr(args, 'words', None) or {}).get(name):
+            if ran_whole and name not in slices and not (getattr(args, 'words', None) or {}).get(name):
                 seconds[name] = round(elapsed, 1)
             if tally is None:
                 print('\n'.join(filter(None, [
-                    '%-20s CRASHED exit=%s %.1fs' % (name, code, elapsed),
+                    '%-20s CRASHED exit=%s %.1fs' % (label, code, elapsed),
                     crash])), flush=True)
                 ok = False
                 crashed += 1
@@ -294,7 +300,7 @@ def _run_once(args, suites, tags, live_sections):
             if failed or code != 0:
                 ok = False
             print('%-20s %s, %d failed%s  %.1fs'
-                  % (name, '%d passed' % passed, failed,
+                  % (label, '%d passed' % passed, failed,
                      ', %d skipped' % skipped if skipped else '', elapsed), flush=True)
 
         sizes = {n: p + f + s for n, (p, f, s) in suite_sizes.items()}
