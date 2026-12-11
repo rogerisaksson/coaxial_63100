@@ -3,8 +3,12 @@ import ctypes
 import os
 import re
 import select
+import signal
 import sys
 import time
+
+from terminal.ui import kitty
+from terminal.ui.console_win import RECORD
 
 
 #: Q closes, ESC goes back to the menu; Ctrl+C lands in the same `finally`.
@@ -108,34 +112,12 @@ def _set_console_mode(restore=None, mouse=True):
     return was.value
 
 
-def _console_records():
-    """The Windows INPUT_RECORD layout, built once ctypes exists."""
-
-    class Coord(ctypes.Structure):
-        _fields_ = (('X', ctypes.c_short), ('Y', ctypes.c_short))
-
-    class Key(ctypes.Structure):
-        _fields_ = (('down', ctypes.c_int), ('repeat', ctypes.c_ushort),
-                    ('vk', ctypes.c_ushort), ('scan', ctypes.c_ushort),
-                    ('ch', ctypes.c_wchar), ('state', ctypes.c_uint))
-
-    class Mouse(ctypes.Structure):
-        _fields_ = (('pos', Coord), ('buttons', ctypes.c_uint),
-                    ('state', ctypes.c_uint), ('flags', ctypes.c_uint))
-
-    class Event(ctypes.Union):
-        _fields_ = (('key', Key), ('mouse', Mouse))
-
-    class Record(ctypes.Structure):
-        _fields_ = (('type', ctypes.c_ushort), ('event', Event))
-
-    return Record
-
-
-try:
-    _RECORD = _console_records()
-except ImportError:                      # no ctypes
-    _RECORD = None
+def _wrote(text):
+    """`text` written to the terminal at once, past any buffer: True."""
+    out = sys.__stdout__ or sys.stdout
+    out.write(text)
+    out.flush()
+    return True
 
 
 class Keys:
@@ -155,7 +137,7 @@ class Keys:
         '1': 'home', '4': 'end', '5': 'pageup', '6': 'pagedown',
     }
 
-    PARTIAL_RE = re.compile(r'\033(?:\[(?:<[\d;]*|\d*)?|O[P-S]?)?$')
+    PARTIAL_RE = re.compile(r'\033(?:\[(?:<[\d;]*|[\d;:]*)?|O[P-S]?)?$')
     CSI_RE = re.compile(r'\033\[[\x30-\x3f]*[\x20-\x2f]*[\x40-\x7e]')
     VK_MAP = {87: 'w', 65: 'a', 83: 's', 68: 'd', 81: 'q', 69: 'e', 32: ' ',
               16: 'shift', 160: 'shift', 161: 'shift'}
@@ -172,6 +154,7 @@ class Keys:
         self._pan_at, self._panned, self._spun = (0, 0), (0.0, 0.0), (0.0, 0.0)
         self._buttons, self._held_at, self._reassert_at, self._last_key_at, self._paste_at = 0, 0.0, 0.0, 0.0, 0.0
         self._unreleased = 0                 # the buttons the terminal told pressed and not let go, a bit each
+        self._kitty = self._kitty_on = False    # keys told pressed and let go (`kitty`); the protocol pushed
 
     def __enter__(self):
         if not self.console:
@@ -183,6 +166,7 @@ class Keys:
             try:
                 self._saved = termios.tcgetattr(sys.stdin)
                 tty.setcbreak(sys.stdin.fileno())
+                self._kitty_on = os.isatty(1) and _wrote(kitty.PUSH + kitty.FOCUS_ON)
             except (termios.error, OSError, ValueError, TypeError):
                 self._saved = None
         else:
@@ -199,6 +183,8 @@ class Keys:
             _set_console_mode(self._was_mode)
         if Keys.holder is self:
             Keys.holder = None
+        if self._kitty_on:
+            self._kitty_on = not _wrote(kitty.FOCUS_OFF + kitty.POP)
         if self._saved is not None and self._posix is not None:
             self._posix.tcsetattr(sys.stdin, self._posix.TCSADRAIN, self._saved)
         return False
@@ -213,6 +199,14 @@ class Keys:
         elif self._pasting and now - self._paste_at > PASTE_GAP_S:
             self._pasting, self._paste_held = False, ''
         self._buffer, self._pasting, self._paste_held = unpasted(self._buffer + self._paste_held + got, self._pasting)
+        self._buffer, events, focus, interrupt = kitty.decoded(self._buffer)
+        for key, down in events:
+            self._kitty = True
+            (self._keys_down.add if down else self._keys_down.discard)(key)
+        if focus is False:
+            self._keys_down.clear()
+        if interrupt:
+            signal.raise_signal(signal.SIGINT)
         zoom = 0.0
         for found in self.MOUSE_RE.finditer(self._buffer):
             self._held_at = now
@@ -420,6 +414,8 @@ class Keys:
 
     def held(self):
         """Currently held movement keys (w, a, s, d, q, e, shift) that entered this terminal."""
+        if self._kitty:
+            return set(self._keys_down)
         now = time.monotonic()
         if not self._is_console_focused():
             had_hw = self._hw_seen
@@ -495,9 +491,9 @@ class Keys:
         if not kernel.GetNumberOfConsoleInputEvents(handle, ctypes.byref(count)):
             return None
         self._async_keys = True
-        if not count.value or _RECORD is None:
+        if not count.value or RECORD is None:
             return []
-        buf, read = (_RECORD * count.value)(), ctypes.c_uint()
+        buf, read = (RECORD * count.value)(), ctypes.c_uint()
         if not kernel.ReadConsoleInputW(handle, buf, count.value, ctypes.byref(read)):
             return None
         fg = user32.GetForegroundWindow() if user32 is not None else 0

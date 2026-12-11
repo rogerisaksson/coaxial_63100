@@ -1,0 +1,130 @@
+"""A POSIX terminal's keys under the kitty keyboard protocol (`terminal.ui.kitty`, `console.Keys`): pressed,
+repeated and let go as VS Code's xterm.js tells them, the reader's keys as a tty types them."""
+import sys
+
+from tools.dev.focus import chosen
+from views_kit import Report
+
+
+def test_the_protocol_reads_as_a_tty_types(report):
+    """`kitty.decoded`: a press types its key's text, a repeat again, a release none; Shift and Ctrl as a tty
+    sends them and Ctrl+C the interrupt; the arrows and function keys as the reader knows them; the held keys'
+    presses and releases told, the focus told; a mouse report and a paste left as they came."""
+    from terminal.ui import kitty
+    cases = (
+        ('\x1b[119u', ('w', [('w', True)], None, False)),
+        ('\x1b[119;1:2u', ('w', [('w', True)], None, False)),
+        ('\x1b[119;1:3u', ('', [('w', False)], None, False)),
+        ('\x1b[119:87;2u', ('W', [('w', True)], None, False)),
+        ('\x1b[100;2u', ('D', [('d', True)], None, False)),
+        ('\x1b[57441;2u\x1b[57447;1:3u', ('', [('shift', True), ('shift', False)], None, False)),
+        ('\x1b[99;5u', ('', [], None, True)),
+        ('\x1b[97;5u', ('\x01', [('a', True)], None, False)),
+        ('\x1b[13u\x1b[27u\x1b[127u\x1b[9u', ('\r\x1b\x7f\t', [], None, False)),
+        ('\x1b[1;1:1A\x1b[1;1:3A\x1b[15;1:1~\x1b[1;1:1P', ('\x1b[A\x1b[15~\x1bOP', [], None, False)),
+        ('\x1b[I', ('', [], True, False)),
+        ('\x1b[O', ('', [], False, False)),
+        ('q\x1b[<0;10;5M\x1b[200~w\x1b[201~\x1b[A', ('q\x1b[<0;10;5M\x1b[200~w\x1b[201~\x1b[A', [], None, False)),
+    )
+    bad = [(seq, kitty.decoded(seq), want) for seq, want in cases if kitty.decoded(seq) != want]
+    report.check("each of the protocol's keys as a tty types it, the held keys' presses and releases told",
+                 not bad, bad[:2])
+
+
+def test_held_keys_are_the_ones_pressed(report):
+    """`console.Keys` reading the protocol: `held` the keys pressed and not let go - a release cut between two
+    reads told whole -, a window left letting go of them all; the keys typed as a tty types them; a terminal that
+    never spoke the protocol held as before (None)."""
+    from terminal.ui import console
+
+    class Fed(console.Keys):
+        """Keys read off `chunks`, a chunk a read, as the terminal sent them."""
+
+        def __init__(self, chunks):
+            super().__init__(True)
+            self.chunks = list(chunks)
+
+        def _drain(self):
+            return [self.chunks.pop(0)] if self.chunks else []
+
+    keys, seen = Fed(['\x1b[119u', '\x1b[57441;2u', '\x1b[119;1:', '3u', '\x1b[100;1u', '\x1b[O']), []
+    for _ in range(6):
+        keys.poll()
+        seen.append(sorted(keys.held() or ()))
+    typed = keys.taken()
+    report.check('held: pressed, a release cut across two reads, a window left',
+                 seen == [['w'], ['shift', 'w'], ['shift', 'w'], ['shift'], ['d', 'shift'], []], seen)
+    report.check('typed as a tty types them, a release and a modifier none', typed == ['w', 'd'], typed)
+    plain = Fed(['w'])
+    plain.poll()
+    report.check('a terminal that never spoke the protocol: held as before', plain.held() is None, plain.held())
+
+
+def test_a_tty_is_told_the_protocol_and_given_it_back(report):
+    """On a POSIX tty `Keys` pushes the protocol and the focus reports as it opens and pops them as it closes, and
+    a key the terminal tells pressed is held: a child on a pseudo-terminal, read and written as a terminal does."""
+    if sys.platform == 'win32':
+        report.skip('a tty told the protocol and given it back', 'no pseudo-terminal on Windows')
+        return
+    import os
+    import pty
+    import select
+    import subprocess
+    import time
+    from terminal.ui import kitty
+    code = ('import sys, time\n'
+            'from terminal.ui.console import Keys\n'
+            'with Keys(True) as k:\n'
+            '    print("READY", flush=True)\n'
+            '    end = time.monotonic() + 10\n'
+            '    while time.monotonic() < end and not k.held():\n'
+            '        k.poll()\n'
+            '        time.sleep(0.01)\n'
+            '    print("HELD", ",".join(sorted(k.held() or ())), flush=True)\n'
+            'print("DONE", flush=True)\n')
+    host = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    master, slave = pty.openpty()
+    child = subprocess.Popen([sys.executable, '-c', code], stdin=slave, stdout=slave, stderr=slave, cwd=host)
+    os.close(slave)
+    got = [b'']
+
+    def until(mark, wait=20.0):
+        end = time.monotonic() + wait
+        while mark not in got[0] and time.monotonic() < end:
+            if select.select([master], [], [], 0.05)[0]:
+                try:
+                    got[0] += os.read(master, 4096)
+                except OSError:
+                    break
+        return mark in got[0]
+    ready = until(b'READY')
+    os.write(master, b'\x1b[119u')
+    held, done = until(b'HELD w'), until(b'DONE')
+    child.wait(timeout=20)
+    os.close(master)
+    text = got[0].decode('utf-8', 'replace')
+    opened, closed = text.split('READY')[0], text.split('HELD')[-1]
+    report.check('the protocol and focus reports pushed as Keys opens, popped as it closes',
+                 ready and done and kitty.PUSH in opened and kitty.FOCUS_ON in opened
+                 and kitty.POP in closed and kitty.FOCUS_OFF in closed, repr(text[:200]))
+    report.check('a key the terminal tells pressed is held', held, repr(text[-120:]))
+
+
+ROSTER = (
+    test_the_protocol_reads_as_a_tty_types,
+    test_held_keys_are_the_ones_pressed,
+    test_a_tty_is_told_the_protocol_and_given_it_back,
+)
+
+
+def main(argv=None):
+    report = Report()
+    for test in chosen(ROSTER, sys.argv[1:] if argv is None else argv):
+        print('\n-- %s --' % test.__name__[5:].replace('_', ' '))
+        test(report)
+    print('\n%d passed, %d failed, %d skipped' % (report.passed, report.failed, report.skipped))
+    return 1 if report.failed else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
