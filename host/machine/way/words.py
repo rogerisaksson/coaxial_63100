@@ -498,10 +498,12 @@ def _retreat(g, gym, er, c, heard_fn, _say_fn):
 
 def _placing(g, gym, er, c, heard_fn, heard_say_fn):
     """Still off its dock: the point to come to rest over told the robot (`resting`) - on the dock's line where
-    its heels are the stunt's standoff off the edge, or where it stands along it going through -, and the robot
-    stepping onto it on the spot, its heading the dock's (`place`, `stride.meets`)."""
+    its heels are the stunt's standoff off the edge, or where it stands along it going through or aside of it
+    (`step_errand`'s `aside`) -, and the robot stepping onto it on the spot, its heading the dock's (`place`,
+    `stride.meets`)."""
     from machine.law import poise
-    along = c['s_par'] if er['through'] else poise.HALF_M + er['standoff']
+    standoff = poise.HALF_M + er['standoff']
+    along = c['s_par'] if er['through'] else max(c['s_par'], standoff) if c['aside'] else standoff
     er['rest'] = (er['x_dock'] + along * er['nx'], er['z_dock'] + along * er['nz'])
     g['has_heading'], g['target_heading'] = 1.0, er['hdd']
     heard_say_fn(g, gym, {e[0]: e for e in gym}['place'])

@@ -124,13 +124,18 @@ def _crossfade(p, then, at, modes, body):
     robot, or after it in its 0.32 s, its centre of mass asked 11 cm back at 5.4 m/s^2, its soles pushed its hips 2 cm
     up off it; at its rest's stiffness, its soles gripping, its legs lifted it off the lodge's loose 5 kg chair, slid it
     8 cm out and its trunk fell back 37 deg onto its fists, the chair tipped 11 deg: its sit passed 1 of 18 starts,
-    19 of 21 so."""
+    19 of 21 so. On a seat no higher than the robot's popliteal height the robot lands on its heels and rises
+    from its feet (`seated.landed`), and its legs keep the share its soles keep (`supported.legs`): let go
+    while its soles bore 63 % of it, its dorsiflexed shanks shoved its pelvis forward at the seat's friction,
+    45 N 0.40 m up, and tipped the lodge's loose low chair over its front legs in 4 starts of 9."""
     plantar, ms, shape = p['to-bus'] in PLANTAR, p['transfer-time-ms'], _curve(p)
     seat = not plantar and at['seat'] is not None
     at['knee'] = seated.knee(seated.sat(at['seat']), at['ankle']) if seat else at['knee']
-    gain = 1.0 if plantar else libm.power(10.0, at.get('legs-db', 0.0) / 20.0)
-    springs = {m: sprung(m, 1.0 if 'pelvis' in m else gain, 1.0, modes) for node in LEGS for m in NODES[node]}
     left = p.get('source-residual-weight', 0.0)
+    kept = left * (p['from-bus'] in PLANTAR and seat and at['seat'] <= seated.POPLITEAL)
+    post = libm.power(10.0, at.get('legs-db', 0.0) / 20.0)
+    gain = 1.0 if plantar else post + kept * (1.0 - post)
+    springs = {m: sprung(m, 1.0 if 'pelvis' in m else gain, 1.0, modes) for node in LEGS for m in NODES[node]}
     fade = Phase('contact', 'crossfade', ms, ms, {'mode_axial_compression': seated.axial(at['knee'], modes, body)} if seat else {},
                  springs, SUPPORT if plantar else NONE, None, shape=shape,
                  weighs=_weighs(((p['from-bus'], left), (p['to-bus'], 1.0 - left))), slide=0.0 if plantar else None)

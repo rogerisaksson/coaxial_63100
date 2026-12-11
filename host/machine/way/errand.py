@@ -312,6 +312,12 @@ def step_errand(g, gym, heard_fn, heard_say_fn):
         mid0, mid1 = _soles_mid(g, gx, gz)
         mid_dx, mid_dz = mid0 - e['x_dock'], mid1 - e['z_dock']
         mid_par, mid_perp = mid_dx * e['nx'] + mid_dz * e['nz'], mid_dx * e['tx'] + mid_dz * e['tz']
+        # the robot's soles further aside of the dock's line than its tolerance and the way left onto its standoff:
+        # placed onto the line where the robot stands before backing on (`words._placing`). Told the standoff 0.35 m
+        # aside of the lodge chair's line, 0.22 m off it, the robot's steps went back before aside (`stride.meets`), a
+        # sole swept the chair's front and the stop's step 11 cm past the rest struck a leg of it in 4 starts of 9;
+        # sidestepped 0.52 m at the bed's end, 0.61 m off it, the robot fell in 2 of 3
+        ctx['aside'] = abs(mid_perp) > max(e['lat_tol'], mid_par - poise.HALF_M - e['standoff'])
         ctx['off_dock'] = (abs(mid_perp) > e['lat_tol']
                            or not e.get('through', True) and mid_par > poise.HALF_M + e['standoff'] + poise.MARGIN_M)
         if phase != 'turn':
