@@ -8,8 +8,8 @@ from coaxial.graphics.raster import BRAILLE_BITS, DOTS_X, DOTS_Y
 
 #: Stratified GPU shutter slices accumulated for world lines and 3D meshes.
 BLUR_SLICES, MESH_SLICES = 16, 16
-#: Maximum cached static scenery vertex buffers held on the GPU.
-MAX_VB_CACHE = 16
+#: Maximum cached static scenery vertex buffers held on the GPU (covers all 16 course + 7 airfield gates).
+MAX_VB_CACHE = 32
 #: Camera-cut guards, streak clamps (dots), mesh shutter span, and valid frame-delta bounds.
 CUT_DIST_M, CUT_YAW_DEG, CUT_M_NORM, CUT_SCALE_FRAC = 6.0, 35.0, 0.85, 0.30
 MAX_CRAFT_VEL_PX, MESH_SPAN_SCALE, MESH_MAX_DISP_PX = 14.0, 1.82, 13.0
@@ -317,30 +317,41 @@ def reset_motion():
             hist.clear()
 
 
-def warm_craft(render_fn, rotor_count, lit=None):
-    """Pre-warm GPU rasterizer, motion-blur shaders, C11 retro/Braille libs, inset, and scenery."""
-    from coaxial.graphics import avionics, foc_panel, gpu_motion, onboard, retro_meters, shapes
-    from machine.aircraft import airfield
+def warm_craft(render_fn, rotor_count, lit=None, ways=False, field=None):
+    """Pre-warm GPU rasterizer, stopped & fast blade meshes, course tracks/gates, WorldBlur VBs, and C11 libs."""
+    from coaxial.graphics import avionics, foc_panel, gpu_motion, onboard, retro_meters, scenery, shapes
+    from machine.aircraft import airfield, grounds
     from tools.cores import raster_braille, raster_retro
     raster_braille._lib()
     raster_retro._lib()
-    gpu_motion.world_blur_for(lit)
-    rot = [(0.0, 200.0, 35.0, 32.0, 28.0)] * rotor_count
+    wb = gpu_motion.world_blur_for(lit)
+    course_field = grounds if field is None else field
+    rot_parked = [(0.0, 0.0, 35.0, 32.0, 28.0)] * rotor_count
+    rot_fast = [(0.0, 200.0, 35.0, 32.0, 28.0)] * rotor_count
     labels = tuple('M%d' % k for k in range(rotor_count))
     spec = {'_craft_inset': ((0.0, 0.0, 0.0), True, True, True, True, [(0.1, 200.0, 12.0)] * rotor_count,
                              labels, 60.0, 90.0, {}, (0, False), True, True, False, 58.0, 60.0, 60.0, 0.3)}
+    # Frame 0 uses parked rotors (w=0) so slow/stopped blade meshes build at boot instead of course-start `idle`.
     for k, (x, yaw, roll_deg) in enumerate(((0.0, 30.0, 0.0), (0.45, 34.0, 12.0), (1.15, 39.0, 28.0))):
         pose = {'at': (x, 2.0, 0.0), 'turn': shapes.turn_about('z', roll_deg),
                 'vel': (14.0 if k else 0.0, 0.0, 0.0), 'acc': (0.0, 0.0, 0.0),
                 'h': 2.0, 'controls': (0.0, 0.0, 0.0, 0.0)}
-        render_fn(pose, rot, 76, 26, yaw=yaw, centre=(x, 2.0, 0.0), lit=lit, world=True, gate=1,
+        render_fn(pose, rot_parked if k == 0 else rot_fast, 76, 26, yaw=yaw, centre=(x, 2.0, 0.0),
+                  lit=lit, world=True, gate=1, line_=ways, field=course_field,
                   inset=spec if k == 2 else None, clock=k * 0.033)
+    # Pre-cache every course gate's scenery edges, gimbal scene, and GPU WorldBlur VB so gate cuts never stall.
+    ways_key = ways if isinstance(ways, tuple) else None
+    for g in range(len(course_field.GATES)):
+        scenery.edges(g, ways, course_field)
+        onboard._scene_cached(g, bool(ways), ways_key, course_field)
+        if wb is not None:
+            wb._vb_for(g, ways, course_field)
     # Also pre-warm spectator airfield scenery, WorldBlur VB, and gimbal airfield cache for post-course cuts.
     for k, (x, yaw) in enumerate(((0.0, 30.0), (0.6, 36.0))):
         pose = {'at': (x, 2.0, 0.0), 'turn': shapes.turn_about('z', 0.0),
                 'vel': (12.0 if k else 0.0, 0.0, 0.0), 'acc': (0.0, 0.0, 0.0),
                 'h': 2.0, 'controls': (0.0, 0.0, 0.0, 0.0)}
-        render_fn(pose, rot, 76, 26, yaw=yaw, centre=(x, 2.0, 0.0), lit=lit, world=True, gate=None,
+        render_fn(pose, rot_fast, 76, 26, yaw=yaw, centre=(x, 2.0, 0.0), lit=lit, world=True, gate=None,
                   field=airfield, inset=spec if k == 1 else None, clock=0.2 + k * 0.033)
     onboard.reset_blur()
     foc_panel.reset_wave()

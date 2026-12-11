@@ -61,12 +61,13 @@ def trigger_degauss(now=None):
     _FX['degauss_t'] = time.monotonic() if now is None else float(now)
 
 
-def trigger_sync(now=None, burn: bool = True):
+def trigger_sync(now=None, burn: bool = True, hsync: bool = True):
     """Launch a brief vertical/horizontal-sync settle and optionally arm previous-page contour burn-in."""
     from terminal.ui import crt_coil
     t = time.monotonic() if now is None else float(now)
     _FX['sync_t'] = t
-    crt_coil.trigger_hsync(t)
+    if hsync:
+        crt_coil.trigger_hsync(t)
     if burn and _FX['burn_snap'] is not None:
         _FX['burn_ghost'] = _FX['burn_snap']
         # Arm with `None` in live runtime so decay starts on frame 1 of the destination page, not pre-teardown.

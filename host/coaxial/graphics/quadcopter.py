@@ -389,6 +389,6 @@ def render(pose, rotors, width, height, yaw=30.0, pitch=18.0, reach=REACH, centr
 
 
 def warm(lit=None):
-    """Warm quadcopter mesh, scenery, and GPU/cffi pipelines inside `Ahead.serve`."""
-    gpu_motion.warm_craft(render, 4, lit)
+    """Warm quadcopter mesh, stopped blades, course tracks/gates, and GPU/cffi pipelines inside `Ahead.serve`."""
+    gpu_motion.warm_craft(render, 4, lit, ways=True)
 

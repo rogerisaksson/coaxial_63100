@@ -228,7 +228,8 @@ def _hashable(value):
 def _asked_ways(field, ways):
     from coaxial.model.blocks import numpy as np
     from machine.aircraft import course
-    at = (course.track(ways) if field is grounds else field.track())['at']
+    tr = (course.track() if ways is None else course.track(ways)) if field is grounds else field.track()
+    at = tr['at']
     ends = [end for k in range(0, len(at), 2 * LINE_DASH)
             for end in (at[k], at[(k + LINE_DASH) % len(at)])]
     return np.asarray(ends, float).reshape(-1, 3), np.full(len(ends) // 2, list(INKS).index('line'))

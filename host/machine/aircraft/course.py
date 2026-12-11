@@ -209,18 +209,47 @@ def braked(laid, sphere, brake, swing_s, drag=-1.0):
     line_ = _LINES[laid]
     n, step = len(line_['at']), line_['step']
     drag_k = (drag, 0.5 * quad.RHO * quad.BODY_CDA / quad.MASS_KG)[int(drag < 0.0)]
-    swung = 2.0 * sphere / swing_s
-    local = [min(_fastest(curve, way[1], sphere),
-                 ((swung / max(swing, 1e-300)) ** (2.0 / 3.0), math.inf)[int(swing <= 0.0)])
-             for curve, way, swing in zip(line_['curve'], line_['way'], line_['swings'])]
-    allowed, gains, square = [0.0] * n, [0.0] * n, math.inf
+    g = quad.GRAVITY
+    sp2, swung, two_b_step = sphere * sphere, 2.0 * sphere / swing_s, 2.0 * brake * step
+    curve, way, swings = line_['curve'], line_['way'], line_['swings']
+    flat = line_.get('_flat')
+    if flat is None or flat[0] is not curve or flat[1] is not way:
+        g2 = g * g
+        turns = tuple(c[0] * c[0] + c[1] * c[1] + c[2] * c[2] for c in curve)
+        cys = tuple(c[1] for c in curve)
+        rises = tuple(w[1] for w in way)
+        free_b = tuple(g2 * (1.0 - r * r) for r in rises)
+        flat = line_['_flat'] = (curve, way, turns, cys, rises, free_b)
+    _, _, turns, cys, rises, free_b = flat
+    sqrt, inf = math.sqrt, math.inf
+    local = [0.0] * n
+    for k in range(n):
+        tk = turns[k]
+        if tk < 1e-12:
+            fk = inf
+        else:
+            lk = g * cys[k]
+            disc = lk * lk - tk * (free_b[k] - sp2)
+            fk = ((sqrt(disc) if disc > 0.0 else 0.0) - lk) / tk
+        sw = swings[k]
+        if sw > 0.0:
+            sv = (swung / sw) ** (2.0 / 3.0)
+            if sv < fk:
+                fk = sv
+        local[k] = fk
+    allowed, gains, square = [0.0] * n, [0.0] * n, inf
     for j in range(n + int(AHEAD_M / step), -1, -1):
         k = j % n
-        rise, square = line_['way'][k][1], min(square, local[k])
-        across = _across(square, line_['curve'][k], rise)
-        allowed[k], gains[k] = square, 2.0 * brake * max(0.0, math.sqrt(max(
-            0.0, sphere * sphere - across * across)) + quad.GRAVITY * rise + drag_k * square) * step
-        square += gains[k]
+        lk = local[k]
+        if lk < square:
+            square = lk
+        ac2 = square * square * turns[k] + 2.0 * square * g * cys[k] + free_b[k]
+        ac = sqrt(ac2) if ac2 > 0.0 else 0.0
+        rem = sp2 - ac * ac
+        along = (sqrt(rem) if rem > 0.0 else 0.0) + g * rises[k] + drag_k * square
+        gk = two_b_step * (along if along > 0.0 else 0.0)
+        allowed[k], gains[k] = square, gk
+        square += gk
     return local, allowed, gains
 
 

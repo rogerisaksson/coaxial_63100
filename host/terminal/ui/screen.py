@@ -265,7 +265,7 @@ UI_HZ = 15.0
 
 #: A frame reaches the terminal its lead after its start: the LEAD_SHARE-th of the work - its draw
 #: and rich's update - of the last LEAD_FRAMES frames, LEAD_MARGIN_S over it, s.
-LEAD_FRAMES, LEAD_SHARE, LEAD_MARGIN_S, LEAD_MAX_S = 24, 0.9, 0.002, 0.25
+LEAD_FRAMES, LEAD_SHARE, LEAD_MARGIN_S, LEAD_MAX_S = 24, 0.9, 0.004, 0.25
 
 #: When the frame being drawn reaches the terminal and when the next will, on time.perf_counter's
 #: clock; None between frames.
@@ -392,6 +392,7 @@ def run_view(board_view, console, period, frames, draw, on_input=None,
                         last_emit = time.perf_counter() - t_emit
                     finally:
                         page.hold(False, sync=console, diff=console)
+                    work_s = (worked - began) + last_emit
                 else:
                     with board_view:
                         shown = draw()
@@ -404,11 +405,13 @@ def run_view(board_view, console, period, frames, draw, on_input=None,
                         if count > 1:
                             beat.took(worked - began)
                         tty_out.sleep_until(_DRAWN_AT[0])
+                    work_s = (worked - began) + max(0.0, time.perf_counter() - max(_DRAWN_AT[0], worked))
                 if stalls is not None:
                     faulthandler.cancel_dump_traceback_later()
-                beat.wrote(max(_DRAWN_AT[0], worked))
+                wrote_at = max(_DRAWN_AT[0], worked)
+                beat.wrote(wrote_at)
                 _DRAWN_AT[:] = [None, None]
-                rate_of(board_view).tick(started)
+                rate_of(board_view).tick(started, work_s=work_s, at=wrote_at)
                 if (tick is not None and tick()) or (frames and count >= frames):
                     return None
                 leaving, moved, typed = _wait_frame(keys, page, shown, time.monotonic(),

@@ -380,14 +380,19 @@ def _posed(pose, rotors, dense, see='shell'):
     return pose_meshes(pose, rotors, dense, aero_mesh('frame', see), moving)
 
 
+_PROP_RING = None
+
+
 def _discs(pose, rotors, m, cam, centre):
     """[(dots, ink)]: when turning faster than `BLADES_RAD_S`, the tractor propeller swept disc
     ring in the x-z plane at the nose, its rim dotted."""
-    from coaxial.model.blocks import numpy as np
-    k = np.arange(96) * (2.0 * math.pi / 96)
-    unit = np.stack([np.cos(k), np.zeros_like(k), np.sin(k)], 1)
-    rings = ((unit * PROP_R, (0.0, PROP_Y, 0.0)),)
-    return swept_rings(pose, zip(rings, rotors[:1]), m, cam, centre)
+    global _PROP_RING
+    ring = _PROP_RING
+    if ring is None:
+        from coaxial.model.blocks import numpy as np
+        k = np.arange(96) * (2.0 * math.pi / 96)
+        ring = _PROP_RING = np.stack([np.cos(k), np.zeros_like(k), np.sin(k)], 1) * PROP_R
+    return swept_rings(pose, (((ring, (0.0, PROP_Y, 0.0)), rotors[0]),), m, cam, centre) if rotors else []
 
 
 #: The propeller's thrust from the spinner along the nose, the rudder's from its middle across.
@@ -406,7 +411,7 @@ def render(pose, rotors, width, height, yaw=30.0, pitch=18.0, reach=REACH, centr
 
 
 def warm(lit=None):
-    """Warm aerobat mesh, scenery, and GPU/cffi pipelines inside `Ahead.serve`."""
+    """Warm aerobat frame, stopped prop, airfield course gates, and GPU/cffi pipelines inside `Ahead.serve`."""
     from coaxial.graphics.gpu_motion import warm_craft
-    warm_craft(render, 2, lit)
+    warm_craft(render, 2, lit, ways=True, field=airfield)
 

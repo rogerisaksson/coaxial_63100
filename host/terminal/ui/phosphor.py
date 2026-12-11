@@ -337,19 +337,12 @@ def grade_lines(lines: list, height: int, width: int, prof: str, singles=None) -
     out = []
     out_append = out.append
 
-    def graded(sc_b, sid, style, b, odd):
-        hit = sc_b.get(sid)
-        if hit is not None and hit[0] is style:
-            return hit[1]
-        gs = grade_s(style, b, prof, odd)
-        sc_b[sid] = (style, gs)
-        return gs
-
     for r, segs in enumerate(lines):
         vrow = bands[r] if r < height else fallback_v
         vsp = spans_all[r] if r < height else fallback_sp
         row_s, row_odd = bool(singles and singles[r]), bool(r & 1)
         row_sc = sc_odd if row_odd else sc_even
+        sc0, sc1, sc2 = row_sc
         c0_lo = vsp[0][1] if len_(vsp) > 2 else 0
         c0_hi = vsp[-1][0] if len_(vsp) > 2 else width
         new_segs, at = [], 0
@@ -377,13 +370,25 @@ def grade_lines(lines: list, height: int, width: int, prof: str, singles=None) -
             sid = id_(style)
             if not single or w <= 1 or at >= width:
                 b = vrow[at] if at < width else (vrow[width - 1] if width else 0)
-                gs = graded(row_sc[b], sid, style, b, row_odd)
+                tbl = sc0 if b == 0 else (sc1 if b == 1 else sc2)
+                hit = tbl.get(sid)
+                if hit is not None and hit[0] is style:
+                    gs = hit[1]
+                else:
+                    gs = grade_s(style, b, prof, row_odd)
+                    tbl[sid] = (style, gs)
                 append(seg if gs is style else seg_ctor(text, gs))
                 at += w
                 continue
             b0, b1 = vrow[at], vrow[end - 1]
             if b0 == b1 and (b0 == 0 or (at >= c0_lo and end <= c0_hi)):
-                gs = graded(row_sc[b0], sid, style, b0, row_odd)
+                tbl = sc0 if b0 == 0 else (sc1 if b0 == 1 else sc2)
+                hit = tbl.get(sid)
+                if hit is not None and hit[0] is style:
+                    gs = hit[1]
+                else:
+                    gs = grade_s(style, b0, prof, row_odd)
+                    tbl[sid] = (style, gs)
                 append(seg if gs is style else seg_ctor(text, gs))
                 at += w
                 continue
@@ -393,7 +398,14 @@ def grade_lines(lines: list, height: int, width: int, prof: str, singles=None) -
                 if s0 >= end:
                     break
                 lo, hi = (at if at > s0 else s0), (end if end < s1 else s1)
-                append(seg_ctor(text[lo - at:hi - at], graded(row_sc[b], sid, style, b, row_odd)))
+                tbl = sc0 if b == 0 else (sc1 if b == 1 else sc2)
+                hit = tbl.get(sid)
+                if hit is not None and hit[0] is style:
+                    gs = hit[1]
+                else:
+                    gs = grade_s(style, b, prof, row_odd)
+                    tbl[sid] = (style, gs)
+                append(seg_ctor(text[lo - at:hi - at], gs))
             at += w
         out_append(new_segs)
     return out

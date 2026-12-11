@@ -14,7 +14,7 @@ points up the mast on positive pitch and down it when inverted on negative pitch
 import math
 
 from coaxial.graphics import shapes
-from coaxial.graphics.callouts import line
+from coaxial.graphics.callouts import lines
 from coaxial.graphics.lit import CORE, PLATE, paint, project
 from coaxial.graphics.quadcopter import (ARROW_HEAD, ARROW_INK, ARROW_M_PER_N, BLADES_RAD_S,
                                          BOARD_H, BOARD_R, CARBON, CELLS, MASK, PROP, SHAFT_R,
@@ -250,20 +250,27 @@ def force_arrows(pose, thrusts, specs, m, cam, centre):
     turn, at_ = np.asarray(pose['turn'], float), np.asarray(pose['at'], float)
     pos_drawn = np.zeros((cam['height'], cam['width']), bool)
     neg_drawn = np.zeros((cam['height'], cam['width']), bool)
+    pos_pts, neg_pts = [], []
     for (spot, along, across, scale), thrust in zip(specs, thrusts):
         length = scale * abs(thrust)
         if length <= 1e-4:
             continue
         way = turn[:, along] * (1.0 if thrust >= 0.0 else -1.0)
-        target = pos_drawn if thrust >= 0.0 else neg_drawn
         hub = at_ + turn @ np.array(spot)
         tip = hub + length * way
         back = tip - ARROW_HEAD * length * way
-        points = np.array([hub, tip, back + 0.5 * ARROW_HEAD * length * turn[:, across],
-                           back - 0.5 * ARROW_HEAD * length * turn[:, across]])
-        sx, sy, _w = project(points, m, cam, centre)
-        for a, b in ((0, 1), (1, 2), (1, 3)):
-            line(target, (sx[a], sy[a]), (sx[b], sy[b]))
+        pts = (hub, tip, back + 0.5 * ARROW_HEAD * length * turn[:, across],
+               back - 0.5 * ARROW_HEAD * length * turn[:, across])
+        (pos_pts if thrust >= 0.0 else neg_pts).extend(pts)
+    for target, pts in ((pos_drawn, pos_pts), (neg_drawn, neg_pts)):
+        if not pts:
+            continue
+        sx, sy, _w = project(np.asarray(pts), m, cam, centre)
+        n = len(pts) // 4
+        b = np.arange(n) * 4
+        ia = np.concatenate([b, b + 1, b + 1])
+        ib = np.concatenate([b + 1, b + 2, b + 3])
+        lines(target, sx[ia], sy[ia], sx[ib], sy[ib])
     out = [(pos_drawn, ARROW_INK, True)]
     if neg_drawn.any():
         out.append((neg_drawn, NEG_ARROW_INK, True))
@@ -286,6 +293,8 @@ def render(pose, rotors, width, height, yaw=30.0, pitch=18.0, reach=REACH, centr
 
 
 def warm(lit=None):
-    """Warm helicopter mesh, scenery, and GPU/cffi pipelines inside `Ahead.serve`."""
+    """Warm helicopter frame, stopped blades, course track/gates, and GPU/cffi pipelines inside `Ahead.serve`."""
     from coaxial.graphics.gpu_motion import warm_craft
-    warm_craft(render, 2, lit)
+    from machine.aircraft import helicopter as heli_m
+    ways = next((getattr(r[1], 'ways', None) for r in heli_m.COURSE_CARD if 'lapped' in str(r[4]).split()), True)
+    warm_craft(render, 2, lit, ways=ways or True)

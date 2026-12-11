@@ -311,14 +311,25 @@ class Marquee:
         """A Marquee of `art` as `laid` or `laid_fast` read it: its runs' Segments on the styles kept here."""
         if art and art[0] == _RAW_TAG:
             _tag, rows, row_off, r_at, r_end, r_key, widths = art
-            lines, seg_ctor, key_sty = [], Segment, _style_for_key
+            lines, seg_ctor, key_sty, ks_get = [], Segment, _style_for_key, _KEY_STYLES.get
             l_app = lines.append
             for r, line in enumerate(rows):
                 lo, hi = row_off[r], row_off[r + 1]
                 if lo == hi:
                     l_app([seg_ctor(line, None)])
                 else:
-                    l_app([seg_ctor(line[r_at[i]:r_end[i]], key_sty(r_key[i])) for i in range(lo, hi)])
+                    row_segs = []
+                    r_app = row_segs.append
+                    for i in range(lo, hi):
+                        k = r_key[i]
+                        if k < 0:
+                            st = None
+                        else:
+                            st = ks_get(k)
+                            if st is None:
+                                st = key_sty(k)
+                        r_app(seg_ctor(line[r_at[i]:r_end[i]], st))
+                    l_app(row_segs)
             return cls(lines, centred, widths)
         palette, runs, widths = art
         styles = [_style_of(fg, bg) for fg, bg in palette] + [None]

@@ -12,7 +12,7 @@ stroke arcs shimmer in braille.
 import math
 
 from coaxial.graphics import shapes
-from coaxial.graphics.callouts import line
+from coaxial.graphics.callouts import lines
 from coaxial.graphics.helicopter import force_arrows
 from coaxial.graphics.lit import CORE, PLATE, paint, project
 from coaxial.graphics.quadcopter import (BLADES_RAD_S, BOARD_H, BOARD_R, CARBON, CELLS,
@@ -213,6 +213,19 @@ def _posed(pose, rotors, dense, see='shell'):
     return pose_meshes(pose, rotors, dense, orni_mesh('frame', see), moving)
 
 
+_ARC_PHI: dict = {}
+
+
+def _arc_phi(phi0: float, phi1: float):
+    key = (phi0, phi1)
+    got = _ARC_PHI.get(key)
+    if got is None:
+        from coaxial.model.blocks import numpy as np
+        phi = np.linspace(phi0, phi1, 28)
+        got = _ARC_PHI[key] = (np.cos(phi), np.sin(phi), 0.025 * np.sin(2.0 * phi))
+    return got
+
+
 def _stroke_arcs(pose, rotors, m, cam, centre):
     """[(dots, ink)]: when flapping above `BLADES_RAD_S`, fore and aft wingtip stroke-envelope
     arcs sweeping through the diurnal dihedral arc on both sides of the carapace."""
@@ -223,21 +236,27 @@ def _stroke_arcs(pose, rotors, m, cam, centre):
     fold = max(0.0, min(1.0, -stroke - 0.10)) if stroke < -0.10 else 0.0
     pairs = ((WING_SPAN, FORE_Z + 0.05 - 0.18 * fold, (-0.28, 0.56), rotors[0][1]),
              (AFT_SPAN, AFT_Z - 0.07 - 0.14 * fold, (-0.42, 0.34), rotors[1][1]))
+    arcs = []
     for span, z_tip, (phi0, phi1), w in pairs:
         if abs(float(w)) < BLADES_RAD_S:
             continue
-        phi = np.linspace(phi0, phi1, 28)
-        for side in (-1.0, 1.0):
-            arc = np.stack([side * (SHOULDER_X + span * np.cos(phi)),
-                            SHOULDER_Y + span * np.sin(phi),
-                            np.full_like(phi, z_tip) + 0.025 * np.sin(2.0 * phi)], 1)
-            sx, sy, _w = project(arc @ turn.T + at, m, cam, centre)
-            drawn = np.zeros_like(rim)
-            for a in range(1, len(phi)):
-                line(drawn, (sx[a], sy[a]), (sx[a - 1], sy[a - 1]))
-            ys, xs = np.nonzero(drawn)
-            keep = ((xs + ys) % RIM_EVERY) == 0
-            rim[ys[keep], xs[keep]] = True
+        c_p, s_p, z_off = _arc_phi(phi0, phi1)
+        y_col = SHOULDER_Y + span * s_p
+        z_col = z_tip + z_off
+        x_mag = SHOULDER_X + span * c_p
+        arcs.append(np.stack([-x_mag, y_col, z_col], 1))
+        arcs.append(np.stack([x_mag, y_col, z_col], 1))
+    if not arcs:
+        return []
+    n_arc, n_pt = len(arcs), len(arcs[0])
+    all_pts = np.concatenate(arcs, axis=0) @ turn.T + at
+    sx, sy, _w = project(all_pts, m, cam, centre)
+    sx2, sy2 = sx.reshape(n_arc, n_pt), sy.reshape(n_arc, n_pt)
+    drawn = np.zeros_like(rim)
+    lines(drawn, sx2[:, 1:].ravel(), sy2[:, 1:].ravel(), sx2[:, :-1].ravel(), sy2[:, :-1].ravel())
+    ys, xs = np.nonzero(drawn)
+    keep = ((xs + ys) % RIM_EVERY) == 0
+    rim[ys[keep], xs[keep]] = True
     return [(rim, RIM_INK)] if rim.any() else []
 
 
@@ -258,7 +277,8 @@ def render(pose, rotors, width, height, yaw=30.0, pitch=18.0, reach=REACH, centr
 
 
 def warm(lit=None):
-    """Warm ornithopter mesh, scenery, and GPU/cffi pipelines inside `Ahead.serve`."""
+    """Warm ornithopter mesh, course track/gates, and GPU/cffi pipelines inside `Ahead.serve`."""
     from coaxial.graphics.gpu_motion import warm_craft
-    warm_craft(render, 2, lit)
+    ways = next((getattr(r[1], 'ways', None) for r in orni_phys.COURSE_CARD if 'lapped' in str(r[4]).split()), True)
+    warm_craft(render, 2, lit, ways=ways or True)
 

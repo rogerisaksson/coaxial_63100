@@ -32,13 +32,14 @@ class Rate:
         self.began = self.fps = self.ms = None
         self.hist = collections.deque(maxlen=SPARK_SAMPLES)
 
-    def tick(self, started):
-        sample_ms = 1000.0 * (time.monotonic() - started)
+    def tick(self, started, work_s=None, at=None):
+        mark = started if at is None else at
+        sample_ms = 1000.0 * ((time.monotonic() - started) if work_s is None else max(0.0, float(work_s)))
         self.ms = _eased(self.ms, sample_ms)
         self.hist.append(sample_ms)
-        if self.began is not None and started > self.began:
-            self.fps = _eased(self.fps, 1.0 / (started - self.began))
-        self.began = started
+        if self.began is not None and mark > self.began:
+            self.fps = _eased(self.fps, 1.0 / (mark - self.began))
+        self.began = mark
 
     def sparkline(self):
         """Compact 1..4-cell Braille bargraph of recent frame times scaled against `SPARK_CAP_MS`."""

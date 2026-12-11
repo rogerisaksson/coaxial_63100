@@ -86,7 +86,7 @@ def _sgr_of(style, color_system, tbl):
 def _encode_row(console, row, color_system, tbl) -> str:
     """Render one row of Rich `Segment`s into minimal SGR ANSI (zero redundant resets between fg runs)."""
     parts = []
-    append = parts.append
+    append, tbl_get, id_ = parts.append, tbl.get, id
     cur_style = None
     cur_plain = True
     for seg in row:
@@ -105,7 +105,11 @@ def _encode_row(console, row, color_system, tbl) -> str:
                 cur_plain = True
             append(text)
             continue
-        open_seq, plain_fg = _sgr_of(style, color_system, tbl)
+        hit = tbl_get(id_(style))
+        if hit is not None and hit[0] is style:
+            open_seq, plain_fg = hit[1], hit[2]
+        else:
+            open_seq, plain_fg = _sgr_of(style, color_system, tbl)
         if not open_seq:
             if cur_style is not None:
                 append(SGR_RESET)

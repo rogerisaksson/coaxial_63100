@@ -376,7 +376,7 @@ def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, loo
         cut = (shown['epoch'], shown['lined'])
         if held.get('shown_cut') != cut:
             if held.get('shown_cut') is not None:
-                chrome.crt_fx.trigger_sync(burn=True)
+                chrome.crt_fx.trigger_sync(burn=True, hsync=False)
             held['shown_cut'] = cut
             _reset_view_fx()
         chrome.phosphor.track_flight(
