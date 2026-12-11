@@ -2,7 +2,7 @@
 # Each printed piece as the build prints it (its `[frame]`): the link it rides, how many the robot takes (2: the right
 # side's the left's mirror), its mass kg, its centre m and its inertia about it (ixx, iyy, izz, ixy, ixz,
 # iyz) kg m^2 in that link's frame, the robot at rest, and whether it sits on carbon - a limb's tube, the
-# foot's plate -, where the build bonds it. 130 pieces, 11.120 kg the robot, 14 of them bonded.
+# foot's plate -, where the build bonds it. 130 pieces, 11.097 kg the robot, 14 of them bonded.
 
 ["block"]
 on = "left_hip_yaw"
@@ -16,8 +16,8 @@ bonded = false
 on = "left_shank"
 sides = 2
 kg = 0.0456
-at = [-0.0256, -0.1176, 0.0000]
-inertia = [0.00012496, 0.00006763, 0.00006752, 0.00000000, 0.00000000, 0.00000005]
+at = [-0.0256, -0.1176, 0.0001]
+inertia = [0.00012497, 0.00006764, 0.00006752, 0.00000000, 0.00000000, 0.00000006]
 bonded = false
 
 ["cradle"]
@@ -281,7 +281,7 @@ on = "pelvis"
 sides = 2
 kg = 0.1582
 at = [0.0769, 0.0942, 0.0386]
-inertia = [0.00013795, 0.00066732, 0.00053661, 0.00000057, -0.00004292, 0.00000603]
+inertia = [0.00013795, 0.00066731, 0.00053660, 0.00000057, -0.00004291, 0.00000603]
 bonded = false
 
 ["trunk frame plate b"]
@@ -297,7 +297,7 @@ on = "pelvis"
 sides = 2
 kg = 0.3741
 at = [0.0786, 0.1245, -0.0117]
-inertia = [0.00117507, 0.00233426, 0.00118522, -0.00000043, 0.00000905, 0.00000050]
+inertia = [0.00117506, 0.00233425, 0.00118522, -0.00000043, 0.00000905, 0.00000050]
 bonded = false
 
 ["trunk frame side"]
@@ -327,9 +327,9 @@ bonded = false
 ["upper arm saddle"]
 on = "left_upper_arm"
 sides = 2
-kg = 0.0272
-at = [0.0001, -0.0613, 0.0000]
-inertia = [0.00001895, 0.00002728, 0.00000950, 0.00000000, 0.00000000, 0.00000000]
+kg = 0.0214
+at = [0.0001, -0.0588, 0.0000]
+inertia = [0.00001386, 0.00002034, 0.00000682, 0.00000000, 0.00000000, 0.00000000]
 bonded = false
 
 ["upper bay clamp"]
@@ -391,9 +391,9 @@ bonded = false
 ["upper elbow foot"]
 on = "left_upper_arm"
 sides = 2
-kg = 0.0289
-at = [0.0000, -0.1895, 0.0000]
-inertia = [0.00001240, 0.00001094, 0.00001198, 0.00000000, 0.00000000, 0.00000000]
+kg = 0.0244
+at = [0.0000, -0.2012, 0.0000]
+inertia = [0.00000765, 0.00000958, 0.00000726, 0.00000000, 0.00000000, 0.00000000]
 bonded = true
 
 ["upper elbow lid"]
@@ -423,17 +423,17 @@ bonded = false
 ["upper elbow stator saddle"]
 on = "left_upper_arm"
 sides = 2
-kg = 0.0079
-at = [0.0168, -0.2254, 0.0000]
-inertia = [0.00000199, 0.00000245, 0.00000184, 0.00000032, 0.00000000, 0.00000000]
+kg = 0.0103
+at = [0.0097, -0.2247, 0.0000]
+inertia = [0.00000217, 0.00000409, 0.00000327, 0.00000071, 0.00000000, 0.00000000]
 bonded = false
 
 ["upper forearm head"]
 on = "left_forearm"
 sides = 2
-kg = 0.0242
-at = [-0.0194, -0.0911, 0.0000]
-inertia = [0.00000872, 0.00000902, 0.00000827, 0.00000006, 0.00000000, 0.00000000]
+kg = 0.0205
+at = [-0.0179, -0.0842, 0.0000]
+inertia = [0.00000584, 0.00000780, 0.00000537, 0.00000043, 0.00000000, 0.00000000]
 bonded = true
 
 ["upper gimbal bridge"]

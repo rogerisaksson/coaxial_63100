@@ -231,10 +231,13 @@ def solid(k):
             cuts.append((r0, r1, b0, b1, lo, hi))
     kept = [c for c in cuts if not any(o is not c and o[0] <= c[0] and o[1] >= c[1] and o[4] <= c[4] and o[5] >= c[5]
                                        and (c[2] - o[2]) % 360.0 + (c[3] - c[2]) <= (o[3] - o[2]) + 1e-9 for o in cuts)]
-    tools: list[Any] = [cad.sector(1e3 * r0, 1e3 * r1, b0, b1, 1e3 * lo - 0.5, 1e3 * hi + 0.5, at=(1e3 * hip[0], 1e3 * hip[2])).val()
-             for r0, r1, b0, b1, lo, hi in sorted(set(kept))]
-    body = plate.cut(*tools)                             # one cut, every sector at once: no chain of halves kept
-    return cq.Workplane('XY').add(max(body.Solids(), key=lambda v: getattr(v, 'Volume')()))   # its body, no shreds
+    body = plate
+    for idx, (r0, r1, b0, b1, lo, hi) in enumerate(sorted(set(kept))):
+        lo_mm = 1e3 * lo - (0.5 + 0.02 * idx if lo <= y0 + 1e-9 else 0.5)
+        hi_mm = 1e3 * hi + (0.5 + 0.02 * idx if hi >= y1 - 1e-9 else 0.5)
+        tool: Any = cad.sector(1e3 * r0, 1e3 * r1, b0, b1, lo_mm, hi_mm, at=(1e3 * hip[0], 1e3 * hip[2])).val()
+        body = max(body.cut(tool).Solids(), key=lambda v: getattr(v, 'Volume')())
+    return cq.Workplane('XY').add(body)
 
 
 def parts():

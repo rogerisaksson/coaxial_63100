@@ -273,11 +273,11 @@ def clasped():
     turn_p, shift_p, bend_p = aw.placing()
     _p, shoulder, wrist = aw.laid(False, ())
     still_parts, _gear, arm_in, arm_out = em._stack()
-    over = max(r for *_x, r in still_parts) + 0.002
-    face_t, face_s = over + em.SADDLE_M + em.SEAT_M, -(over + em.ROTOR_AIR + em.ROTOR_M + em.SEAT_M)
-    top, spot_x = float(shoulder[1]) - sr.laid()['down'] - em.FLANGE_M, (float(shift_p[0] * turn_p[0, 0]), 0.0)
-    ua = m._prism(m._circle(arm_in, 32, spot_x), face_t + em.FLANGE_M, top, em.CARBON)
-    fa = m._prism(m._circle(arm_out + 0.0022, 32, spot_x), float(wrist[1]) + 0.002, face_s - em.FLANGE_M, em.CARBON)
+    over = em._laid()[12]
+    face_t, face_s = over + em.ARM_SADDLE_M + em.ARM_SEAT_M, -(over + em.ROTOR_AIR + em.ROTOR_M + em.ARM_SEAT_M)
+    top, spot_x = float(shoulder[1]) - sr.laid()['down'] - em.ARM_FLANGE_M, (float(shift_p[0] * turn_p[0, 0]), 0.0)
+    ua = m._prism(m._circle(arm_in, 32, spot_x), face_t + em.ARM_FLANGE_M, top, em.CARBON)
+    fa = m._prism(m._circle(arm_out + 0.0022, 32, spot_x), float(wrist[1]) + 0.002, face_s - em.ARM_FLANGE_M, em.CARBON)
     eb = [((t + shift_p) @ turn_p, c) for t, c in em._drum(over + 0.004, face_s, face_t, em.SERVO)]
     turn_ua, _spot_ua = frames[names.index('left_upper_arm')]
     turn_fa, spot_fa = frames[names.index('left_forearm')]

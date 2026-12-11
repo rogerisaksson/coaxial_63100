@@ -13,9 +13,11 @@ something. A voxel is free past `air` and half a voxel off every occupied one, s
 middles and the rest (`contourpy`), the loop round `seed`, its corners within a voxel of the boundary
 (Douglas-Peucker) and the loop held inside the free region by as much.
 """
+import contextlib
 import hashlib
 import math
 import os
+import threading
 from typing import Any
 
 
@@ -134,7 +136,16 @@ def kept(name, key, make, folder='rooms'):
             return {k: got[k] for k in got.files}
     out = make()
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    spare = '%s.%d.npz' % (path[:-4], os.getpid())      # laid whole, then put in place: no process reads half
-    np.savez_compressed(spare, **out)
-    os.replace(spare, path)
+    spare = '%s.%d.%d.npz' % (path[:-4], os.getpid(), threading.get_ident())
+    try:
+        np.savez_compressed(spare, **out)
+        try:
+            os.replace(spare, path)
+        except PermissionError:
+            if not os.path.isfile(path):
+                raise
+    finally:
+        with contextlib.suppress(OSError):
+            if os.path.exists(spare):
+                os.remove(spare)
     return out

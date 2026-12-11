@@ -159,12 +159,12 @@ def laid():
         face = out['motor'][0] - 0.003 - cv.WALL_M
         guard = (face, out['motor'][0] + 0.001, can + wall)
     bore = wound()[1] + AIR_M
-    saddle_h = 0.011
+    saddle_h = 0.006
     top_arm = can + wall + saddle_h
     out.update(bar=bar, arbor=ARBOR_M, disc=1e-3 * sz['disc'], studs=1e-3 * sz['studs'], cant=cant, f1=FOOT_X,
                mouth=FOOT_X + mouth - cant, coil=(start, mouth), face=face, guard=guard, band=grip + (can + wall,),
                bore=bore, skirt=ring + AIR_M, wind=(tight, ends, most, least), meet=bore + DRUM_M + 0.5 * RIB_UP,
-               tube=em._stack()[2], lean=lean, saddle=saddle_h, top=top_arm, down=top_arm + em.SEAT_M)
+               tube=em._stack()[2], lean=lean, saddle=saddle_h, top=top_arm, down=top_arm + em.ARM_SEAT_M)
     return out
 
 

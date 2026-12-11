@@ -111,7 +111,7 @@ def _upper():
     from tools.render import shoulder_mount as sm, shoulder_rolled as sr, shoulder_shaped as ss, sized
     (_sp, (_g0, g1, ring), arm_in, arm_out, _can, motor, _brd, (narrow, reach), _split, (back, x1, band), cover,
      (_face, end, outside), over, (first, _rot), swing) = em._laid()
-    fit, top, low = em._fitted(), over + em.SADDLE_M, over + em.ROTOR_AIR
+    fit, top, low = em._fitted(), over + em.ARM_SADDLE_M, over + em.ROTOR_AIR
     turn = cv.turned(fit[4])
     stator_b, stator_s = em._stator(motor, back, x1, band, end, outside, over, top, _rot, narrow, reach, swing)
     wall_r, waist_r = 1e-3 * sized.band(swing, 1e3 * ring, 1e3 * (g1 - first)), 1e-3 * sized.neck(1e3 * (reach + g1), 'elbow')
@@ -138,9 +138,10 @@ def _upper():
     return {'elbow stator band': stator_b, 'elbow stator saddle': stator_s, 'elbow rotor clamp': rotor_c,
             'elbow cover': cv.cover(*cover, outlet=fit[4], window=boards.window(turn)),
             'elbow lid': cv.lid(cover[0], cover[2], cover[3], fit[3], fit[4]),
-            'elbow foot': em._limb(top + em.SEAT_M, 1.0, arm_in, 0.0, 'torx', False, kl.loads('elbow'))[1],
-            'forearm head': em._limb(-(low + em.ROTOR_M + em.SEAT_M), -1.0, arm_out, 0.0, 'torx', False,
-                                     kl.loads('elbow'))[1],
+            'elbow foot': em._limb(top + em.ARM_SEAT_M, 1.0, arm_in, 0.0, 'torx', False, kl.loads('elbow'),
+                                   flange_m=em.ARM_FLANGE_M, spigot_share=em.ARM_SPIGOT_SHARE)[1],
+            'forearm head': em._limb(-(low + em.ROTOR_M + em.ARM_SEAT_M), -1.0, arm_out, 0.0, 'torx', False,
+                                     kl.loads('elbow'), flange_m=em.ARM_FLANGE_M, spigot_share=em.ARM_SPIGOT_SHARE)[1],
             'crossbar foot': s_still['crossbar foot'], 'shoulder block': s_still['block'],
             'shoulder housing': s_turn['housing'], 'arm saddle': s_turn['arm saddle'],
             'shoulder guard': s_turn['guard'], 'shoulder lid': s_turn['lid'],

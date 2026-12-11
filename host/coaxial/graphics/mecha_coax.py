@@ -155,11 +155,12 @@ def _build_arm_and_leg():
     from tools.render import leaves, leg_clamped as lc, mounting as m, shoulder_mount as sm, shoulder_rolled as sr
     sm_turn, (turn_p, shift_p) = sm.turning(), _elbow_frame()
     still_parts, _gear, arm_in, arm_out = em._stack()
-    over = max(r for *_x, r in still_parts) + 0.002
-    face_t, face_s = over + em.SADDLE_M + em.SEAT_M, -(over + em.ROTOR_AIR + em.ROTOR_M + em.SEAT_M) - em.FLANGE_M
+    over = em._laid()[12]
+    face_t = over + em.ARM_SADDLE_M + em.ARM_SEAT_M
+    face_s = -(over + em.ROTOR_AIR + em.ROTOR_M + em.ARM_SEAT_M) - em.ARM_FLANGE_M
     at_x = float(shift_p[0] * turn_p[0, 0])
-    ua_tube = m._prism(m._circle(arm_in, 32, (at_x, 0.0)), face_t + em.FLANGE_M - UPPER_ARM,
-                       -sr.laid()['down'] - em.FLANGE_M, em.CARBON)
+    ua_tube = m._prism(m._circle(arm_in, 32, (at_x, 0.0)), face_t + em.ARM_FLANGE_M - UPPER_ARM,
+                       -sr.laid()['down'] - em.ARM_FLANGE_M, em.CARBON)
     sh_drv = [(t * (-1.0, 1.0, -1.0), c) for t, c in sm_turn['drive']]
     sh_rest = [(t * (-1.0, 1.0, -1.0), c) for k, v in sm_turn.items() if k != 'drive' for t, c in v] + ua_tube
     det_p = int(np.linalg.det(turn_p))

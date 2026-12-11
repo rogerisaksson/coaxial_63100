@@ -45,8 +45,9 @@ SPIGOT_SHARE, COLLAR_SHARE, BORE_R, CLEAR_M = 1.25, 0.375, 0.007 / 2.0, 0.001
 HEAD_AIR = 0.001
 #: The stator's saddle's height over the stack, the seats' height, the rotor's saddle's height under it and its air
 #: over the stator's board - drawn in, its saddle ending near where the board begins, the servo's plugs clear behind;
-#: an M4's head; m.
+#: the arm's own compact flange, spigot, saddle and seat keeping the upper-arm tube long; an M4's head; m.
 SADDLE_M, SEAT_M, ROTOR_M, ROTOR_AIR = 0.010, 0.006, 0.014, 0.002
+ARM_FLANGE_M, ARM_SPIGOT_SHARE, ARM_SADDLE_M, ARM_SEAT_M = 0.007, 0.85, 0.0065, 0.003
 #: The gearbox's still housing's length as a share of it, its turning output ring the rest.
 OUTPUT_SHARE = 0.25
 #: The clamps' slit, m, and where round the slits sit (the side the rotor's saddle never sweeps), rad.
@@ -130,7 +131,7 @@ def _drum(r, x0, x1, colour, at=(0.0, 0.0), soft=0.0015):
     return _rounded(m._circle(r, 48, at), x0, x1, colour, axis=0, r=soft)
 
 
-def _limb(face, way, tube, dx, socket, apart, ld, along=None):
+def _limb(face, way, tube, dx, socket, apart, ld, along=None, flange_m=FLANGE_M, spigot_share=SPIGOT_SHARE):
     """The seat's face dressed at `face` on the joint's middle - a brass insert's mouth round each screw's hole - and
     the tube's flange, spigot, collar, tube and screws off it toward `way`, the bore `dx` off the axis, its mouth
     bearing `ld`, its screws moved out `along` (`flanged`): (dressing, limb)."""
@@ -145,9 +146,9 @@ def _limb(face, way, tube, dx, socket, apart, ld, along=None):
         dress += m._prism(m._circle(0.002, 16, at), face - e, face + e, VOID)
     dress += m._prism(m._circle(BORE_R, 32, bore), face - e, face + e, VOID)
     base = face + way * (0.03 if apart else 0.0)
-    deck = base + way * FLANGE_M
+    deck = base + way * flange_m
     limb = _rounded(outline, base, deck, FRAME, r=0.0025)
-    length = SPIGOT_SHARE * 2.0 * tube
+    length = spigot_share * 2.0 * tube
     limb += m._prism(m._circle(rs, 40, at0), deck, deck + way * (length - 0.002), FRAME)
     limb += m._prism(m._circle(rs - 0.001, 40, at0), deck + way * (length - 0.002), deck + way * length, FRAME)
     lo, hi = sorted((deck, deck + way * COLLAR_SHARE * 2.0 * tube))
@@ -159,7 +160,7 @@ def _limb(face, way, tube, dx, socket, apart, ld, along=None):
     limb += m._prism(m._circle(tube - 0.001, 40, at0), end, end + e, VOID)
     head = deck + way * (0.02 if apart else 0.0)
     for at in holes:
-        limb += m._prism(m._circle(0.002, 16, at), head - way * (FLANGE_M + 0.008), head, BOLT)
+        limb += m._prism(m._circle(0.002, 16, at), head - way * (flange_m + 0.008), head, BOLT)
         limb += m._prism(m._circle(HEAD[0], 24, at), head, head + way * HEAD[1], BOLT)
         limb += m._prism(m._socket(socket, HEAD[0] * 0.5) + at, head + way * HEAD[1], head + way * (HEAD[1] + 0.0002),
                          VOID)
@@ -237,7 +238,7 @@ def _fitted():
     pad, marks = cv.across(math.pi, travel, cover[2], cover[3])   # across from the rotor's, under the stack
     off = math.hypot(*pad)
     aim = (-pad[0] / off, -pad[1] / off)
-    pipe_t, fit_t, _line = tees.fed((face,) + pad, aim, (-reach, over + 0.5 * (SADDLE_M + SEAT_M), 0.0))
+    pipe_t, fit_t, _line = tees.fed((face,) + pad, aim, (-reach, over + 0.5 * (ARM_SADDLE_M + ARM_SEAT_M), 0.0))
     drums = [('still', guard[0], guard[1], guard[2]), ('still', back, x1, band), ('turning', first, g1, rotor)]
     span_ = {'name': 'elbow', 'kind': 'bus', 'travel': travel,
              'from': ('still', tuple(fit_t), (0.0,) + aim), 'to': ('turning', tuple(fit_s), (0.0, 1.0, 0.0)),
@@ -288,8 +289,8 @@ def bodies(apart=False, flex=0.0, socket='torx', hosed=True):
             stack += boards.leads(a, b, (0.0, 0.0), b, turn, band) + boards.wired(
                 a, b, (0.0, 0.0), b, turn, 0.0, fitted[4], b - cover[0], True)
     stack += _drum(ring, g0, split, GEAR)
-    top = over + SADDLE_M
-    face_t = top + SEAT_M
+    top = over + ARM_SADDLE_M
+    face_t = top + ARM_SEAT_M
     up = (0.0, 0.03, 0.0) if apart else (0.0, 0.0, 0.0)
 
     def clamp(r, x0, x2, y, span, past):
@@ -305,21 +306,21 @@ def bodies(apart=False, flex=0.0, socket='torx', hosed=True):
     holder += _rounded(_oval(flanged(arm_in, elbow)[2]), top - 0.002, face_t, PLATE, r=0.002)
     stack += (cv.cover(*cover, outlet=fitted[4], window=boards.window(turn))
               + cv.lid(cover[0], cover[2], cover[3], fitted[3], fitted[4]) + fitted[1] if fitted else cv.cover(*cover))
-    dress, limb = _limb(face_t, 1.0, arm_in, -e, socket, apart, elbow)
+    dress, limb = _limb(face_t, 1.0, arm_in, -e, socket, apart, elbow, flange_m=ARM_FLANGE_M, spigot_share=ARM_SPIGOT_SHARE)
     holder += dress + limb
     low = over + ROTOR_AIR                               # the rotor's saddle under the stack, the servo's own
     bottom = low + ROTOR_M                               # plugs at its board clear of it
-    face_s = -(bottom + SEAT_M)
+    face_s = -(bottom + ARM_SEAT_M)
     output = _drum(ring, split, g1, OUTPUT)                                    # the output ring, turning
     tail = -reach                                        # the rotor's saddle from its seat's back to its clamp
     turning = clamp(ring, first, g1, -bottom, (tail, g1), [(tail, first, low)])   # under the stack, clear of it
     turning += _rounded(_oval(flanged(arm_out, elbow)[2]), -(bottom - 0.002), face_s, PLATE, r=0.002)
     pipe_s = tees.outlet((tail, -(low + ROTOR_M / 2.0), 0.0), 1.0, tail - face + tees.STUB_M)[0]   # past the cover
     turning += pipe_s + _mark((g1, -(low + ROTOR_M / 2.0), 0.0), (1.0, 0.0, 0.0))
-    dress, limb = _limb(face_s, -1.0, arm_out, -e, socket, apart, elbow)
+    dress, limb = _limb(face_s, -1.0, arm_out, -e, socket, apart, elbow, flange_m=ARM_FLANGE_M, spigot_share=ARM_SPIGOT_SHARE)
     turning += dress + limb
     cables = tees.hose(hung.path(fitted[0], flex)) if fitted else []   # hung from its fittings, its own lie
-    run = FLANGE_M + 0.07
+    run = ARM_FLANGE_M + 0.07
     cables += km._wire([(-e, face_t + run, 0.0), (-e, face_t, 0.0)], 0.002, CABLE)
     cables += km._turn(km._wire([(-e, face_s, 0.0), (-e, face_s - run, 0.0)], 0.002, CABLE), flex)
     still, turned = stack + holder, turning              # the output ring rides its bearing

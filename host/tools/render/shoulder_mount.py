@@ -153,7 +153,7 @@ def turning():
     lid = em._drum(g_out, g0, g0 + cv.WALL_M, cv.BLACK)
     e = tube - 0.0012 - em.BORE_R - 0.003
     arm = kl.loads('shoulder')
-    dress, limb = em._limb(-lay['down'], -1.0, tube, -e, 'torx', False, arm, sl.ALONG)
+    dress, limb = em._limb(-lay['down'], -1.0, tube, -e, 'torx', False, arm, sl.ALONG, em.ARM_FLANGE_M, em.ARM_SPIGOT_SHARE)
     seat = em._rounded(em._oval(em.flanged(tube, arm, sl.ALONG)[2]), -lay['top'], -lay['down'], em.PLATE, r=0.002) + dress + limb
     line = sl.coil(0.0, 400)
     return {'drive': drive, 'leads': [], 'guard': guard, 'lid': lid, 'housing': _housing(lay, can, ring),

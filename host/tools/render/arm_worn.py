@@ -113,13 +113,13 @@ def _arm_cached(robot, like, flex, roll, turn):
         return [(((tri + shift) @ turn_p)[::int(np.linalg.det(turn_p))], c) for tri, c in tris]
     parts, cables, _still, _turned = em.bodies(flex=flex)
     still_parts, _gear, arm_in, arm_out = em._stack()
-    over = max(r for *_x, r in still_parts) + 0.002
-    face_t, face_s = over + em.SADDLE_M + em.SEAT_M, -(over + em.ROTOR_AIR + em.ROTOR_M + em.SEAT_M)
-    top, at = float(shoulder[1]) - sr.laid()['down'] - em.FLANGE_M, (float(shift[0] * turn_p[0, 0]), 0.0)
+    over = em._laid()[12]
+    face_t, face_s = over + em.ARM_SADDLE_M + em.ARM_SEAT_M, -(over + em.ROTOR_AIR + em.ROTOR_M + em.ARM_SEAT_M)
+    top, at = float(shoulder[1]) - sr.laid()['down'] - em.ARM_FLANGE_M, (float(shift[0] * turn_p[0, 0]), 0.0)
     collar = m._prism(m._circle(arm_out + 0.0022, 40, at), float(wrist[1]) + 0.002, float(wrist[1]) + 0.014, em.CARBON)
-    forearm = m._prism(m._circle(arm_out, 40, at), float(wrist[1]) + 0.004, face_s - em.FLANGE_M, em.CARBON) + collar
+    forearm = m._prism(m._circle(arm_out, 40, at), float(wrist[1]) + 0.004, face_s - em.ARM_FLANGE_M, em.CARBON) + collar
     out = {'elbow': placed(parts), 'hose': placed(cables),
-           'upper arm tube': m._prism(m._circle(arm_in, 40, at), face_t + em.FLANGE_M, top, em.CARBON),
+           'upper arm tube': m._prism(m._circle(arm_in, 40, at), face_t + em.ARM_FLANGE_M, top, em.CARBON),
            'forearm tube': km._turn(forearm, bend * flex)}
     if turn:
         rx = km._rx(-turn)
