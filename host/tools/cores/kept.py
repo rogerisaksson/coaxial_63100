@@ -19,12 +19,14 @@ import contextlib
 import copy
 import functools
 import hashlib
+import importlib
 import os
 import pickle
 import struct
 import sys
 import threading
 import time
+import types
 
 import numpy as np
 
@@ -59,6 +61,51 @@ _PENDING: list = []
 #: numpy's meanwhile - waited for, the robot's loop stood 6 to 22 ms at a part laid anew on a shape it met first (its
 #: legs' leave at each new count of what bears it, seated), a library its build had lost a compile's whole.
 LOADING = object()
+#: Tag wrapping a `types.ModuleType` constant (such as `Sky._np`) so programs with module refs persist cleanly.
+_MOD_TAG = '__kept_module__'
+
+
+def _pack_const(val):
+    """Replace `types.ModuleType` constants recursively with a picklable `(_MOD_TAG, name)` pair."""
+    if isinstance(val, types.ModuleType):
+        return (_MOD_TAG, val.__name__)
+    if isinstance(val, tuple):
+        return tuple(_pack_const(x) for x in val)
+    if isinstance(val, list):
+        return [_pack_const(x) for x in val]
+    return val
+
+
+def _unpack_const(val):
+    """Restore `(_MOD_TAG, name)` pairs recursively back to live `types.ModuleType` objects."""
+    if isinstance(val, tuple):
+        if len(val) == 2 and val[0] == _MOD_TAG and isinstance(val[1], str):
+            return importlib.import_module(val[1])
+        return tuple(_unpack_const(x) for x in val)
+    if isinstance(val, list):
+        return [_unpack_const(x) for x in val]
+    return val
+
+
+def _pack_entry(entry):
+    """Return a shallow-copied `(prog, info, specs, src, matmuls)` with module refs packed for pickling."""
+    prog, info, specs, src, matmuls = entry
+    if prog.consts:
+        prog = copy.copy(prog)
+        prog.consts = {k: _pack_const(v) for k, v in prog.consts.items()}
+    if specs:
+        specs = [(s[0], s[1], s[2], _pack_const(s[3])) if s[0] in ('guard', 'pin') else s for s in specs]
+    return (prog, info, specs, src, matmuls)
+
+
+def _unpack_entry(entry):
+    """Restore packed module refs inside a persisted `(prog, info, specs, src, matmuls)` entry."""
+    prog, info, specs, src, matmuls = entry
+    if prog.consts:
+        prog.consts = {k: _unpack_const(v) for k, v in prog.consts.items()}
+    if specs:
+        specs = [(s[0], s[1], s[2], _unpack_const(s[3])) if s[0] in ('guard', 'pin') else s for s in specs]
+    return (prog, info, specs, src, matmuls)
 
 
 def _key(part):
@@ -240,7 +287,12 @@ def _kept(path):
             got = pickle.load(f)
     except TORN:
         return []
-    return list(got['programs']) if isinstance(got, dict) and got.get('stamp') == stamp() else []
+    if not isinstance(got, dict) or got.get('stamp') != stamp():
+        return []
+    try:
+        return [_unpack_entry(entry) for entry in got['programs']]
+    except TORN:
+        return []
 
 
 def _shape_file(at):
@@ -327,14 +379,15 @@ def _persist(path, name, prog, info, specs, source, matmuls):
     if any(p[3] == src for p in programs):
         return
     programs.append((prog, info, specs, src, matmuls))
+    packed = [_pack_entry(entry) for entry in programs]
     whole = '%s.%d.%d' % (path, os.getpid(), threading.get_ident())
     try:
         os.makedirs(KEPT, exist_ok=True)
         with open(whole, 'wb') as f:
-            pickle.dump({'stamp': stamp(), 'programs': programs}, f, protocol=pickle.HIGHEST_PROTOCOL)
+            pickle.dump({'stamp': stamp(), 'programs': packed}, f, protocol=pickle.HIGHEST_PROTOCOL)
         os.replace(whole, path)
     except (OSError, TypeError, AttributeError, pickle.PicklingError):
-        # a constant pickle cannot carry (a module the robot's body keeps): held in this process alone
+        # a constant pickle cannot carry: held in this process alone
         with contextlib.suppress(OSError):
             os.remove(whole)
 

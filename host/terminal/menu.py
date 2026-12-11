@@ -16,6 +16,7 @@ when run as a script; stdout is the drawing's either way:
     101 + index  the picked entry, in ENTRIES order
 """
 import argparse
+import gc
 import sys
 import threading
 import time
@@ -32,11 +33,11 @@ from terminal.compiling import SPIN, SPIN_HZ
 from terminal import loader
 from terminal import readout
 from terminal import stand
-from terminal.ui import bindings, chrome_row, screen as _screen
+from terminal.ui import ahead, bindings, chrome_row, screen as _screen, tty_out
 from terminal.ui.console import Keys
 from terminal.ui.marquee import Marquee
 from terminal.ui.rate import Corner, rate_of
-from terminal.ui.screen import PORT, ENTER_KEYS, paced
+from terminal.ui.screen import ENTER_KEYS, LIVE_GC_THRESHOLD, PORT, paced
 from machine.rig import hud_locale
 from terminal.ui.chrome import KANA, Chrome, hud_pack
 from terminal.ui.stage import band_of, curtain, live, mode_of, modes, stage
@@ -57,10 +58,13 @@ LISTED = ENTRIES + (('Q', 'QUIT', 'leave the terminal'),)
 MACHINES = tuple(getattr(page, 'COMPILED', None) for page in loader.pages())
 NEEDS = tuple(compiling.needs_of(page) for page in loader.pages())
 AHEADS = tuple(getattr(page, 'AHEAD', None) for page in loader.pages())
-#: Teletype sweep speed (chars/s) and Braille bar scanner frames for the front-page selection cursor.
+PAGE_NAMES = tuple(getattr(page, 'NAME', '') for page in loader.pages())
+#: Teletype sweep speed (chars/s), menu hover pre-warm debounce (s), and Braille bar scanner frames.
 TELETYPE_CPS = 280.0
+HOVER_DELAY_S = 0.35
 SWEEP_BAR = chrome_row.SWEEP_BAR
 _PICK_STATE = {'at': -1, 't': -10.0}
+_HOVER_LOCK = threading.Lock()
 
 
 def _compiling(at, now=None):
@@ -471,8 +475,26 @@ def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None):
             while (_BROKER['identity'] is None and _BROKER['said'] is None
                    and time.monotonic() < until):
                 time.sleep(0.05)
+    prev_gc = gc.get_threshold()
+    gc.collect()
+    gc.freeze()
+    gc.set_threshold(*LIVE_GC_THRESHOLD)
+    hover_state = {'spec': None, 'gen': 0}
+
+    def _hover_warm(spec, gen):
+        with _HOVER_LOCK:
+            if stop.is_set() or hover_state['gen'] != gen:
+                return
+            mod, fn, laid = spec
+            ahead.let_go_except((mod, fn))
+            if stop.is_set() or hover_state['gen'] != gen:
+                return
+            ahead.keep(mod, fn, laid=laid)
+
     try:
-        with curtain(page) as live, Keys(console, mouse=True, quits=frozenset(), menus=frozenset()) as keys:
+        with tty_out.high_res_timer(), curtain(page) as live, Keys(
+                console, mouse=True, quits=frozenset(), menus=frozenset()) as keys:
+            can_hold = hasattr(live, 'hold') and not page.legacy_windows
             if warmup_tasks:
                 from terminal import warmup
                 if not warmup.run_in_curtain(live, keys, page, args.port, warmup_tasks):
@@ -485,11 +507,29 @@ def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None):
             while True:
                 frame += 1
                 now = time.monotonic()
+                t_work = time.perf_counter()
                 stand.idle(view, now, now - last)
                 last = now
-                live.update(compose(args.port, nav['picked'], view, page.size, nav['who'],
-                                    rate_of(page).label()), refresh=True)
-                rate_of(page).tick(now)
+                if console and not args.frames and nav['picked'] < len(PAGE_NAMES):
+                    spec = loader.HOVER_AHEAD.get(PAGE_NAMES[nav['picked']])
+                    settled = (now - _PICK_STATE['t']) >= HOVER_DELAY_S
+                    if spec is not None and settled and spec != hover_state['spec'] and not _blocking(nav['picked']):
+                        hover_state['spec'] = spec
+                        hover_state['gen'] += 1
+                        threading.Thread(target=_hover_warm, args=(spec, hover_state['gen']),
+                                         name='hover-ahead', daemon=True).start()
+                shown = compose(args.port, nav['picked'], view, page.size, nav['who'], rate_of(page).label())
+                if can_hold:
+                    live.hold(True, sync=console, diff=console)
+                    try:
+                        live.update(shown, refresh=True)
+                        live.emit()
+                    finally:
+                        live.hold(False, sync=console, diff=console)
+                else:
+                    live.update(shown, refresh=True)
+                work_s = time.perf_counter() - t_work
+                rate_of(page).tick(now, work_s=work_s)
                 if args.frames and frame >= args.frames:
                     return 0
 
@@ -503,6 +543,9 @@ def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None):
                 stand.grab(view, keys, moved, time.monotonic())
     finally:
         stop.set()
+        hover_state['gen'] += 1
+        gc.set_threshold(*prev_gc)
+        gc.unfreeze()
         deadline = time.monotonic() + 0.15
         for thr in (link, broker_thr, learn, warm):
             if thr is not None and thr.is_alive():

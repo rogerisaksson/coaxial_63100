@@ -24,8 +24,8 @@ from terminal.views.humanoid_column import RAD_S, actual, boxes, telemetry_core
 from terminal.views.humanoid_keys import CHARGE_MAX_N, PAD, charging, clicked, frame, heard, left, pad, rows_of
 from terminal.views.playback import Playback
 from terminal.views.scanner import VisionScanner, docked_vision
-from terminal.ui import bindings, crt_fx, recorder, screen as _screen
-from terminal.ui.ahead import GRACE_S as _AHEAD_GRACE_S, Ahead
+from terminal.ui import ahead as _ahead, bindings, crt_fx, recorder, screen as _screen
+from terminal.ui.ahead import GRACE_S as _AHEAD_GRACE_S
 from terminal.ui.marquee import Marquee
 from terminal.ui.screen import PORT, FPS_CAP, closing, run_view, say
 from terminal.ui.stage import boot, frame_of, stage
@@ -274,7 +274,7 @@ def _draw_viewport(state, now, width, height, terminal):
 
 def _boot_humanoid(_board_view, state):
     """The robot laid, its drawing apart reading its own lines into runs (`Ahead`'s `laid`)."""
-    return sprung.boot_humanoid(state, boot, say, functools.partial(Ahead, laid=True), boards.EmulatedLimb)
+    return sprung.boot_humanoid(state, boot, say, functools.partial(_ahead.take, laid=True), boards.EmulatedLimb)
 
 
 def _compiled():

@@ -235,11 +235,136 @@ def test_rate_work_measurement_and_course_cache_key(report):
                  (steady_ok, warn_ok, key_hit, spot_ok, round(rt.ms or 0.0, 2)))
 
 
+def test_kept_module_persistence_and_craft_warmth(report):
+    """`kept` packs `types.ModuleType` constants (such as `Sky._np`) cleanly through pickle so all
+    aircraft `Sky._step` and `Sky._wing_step` programs persist to disk and bind C on tick 0 without
+    spawning live GCC builds during flight."""
+    import os
+    import pickle
+    import tempfile
+    import numpy as np
+    from tools.cores import bodied, kept
+    from tools.sim import warmed
+
+    class _FakeSky:
+        def __init__(self):
+            self._np = np
+            self._x = np.array([1.0, 2.0, 3.0], dtype=np.float64)
+
+    def _tiny_step(sky, s):
+        return sky._np.sqrt(sky._x[0] * sky._x[0] + s * s)
+
+    packed = kept._pack_const({'m': np, 't': (np, 3.0)})
+    round_t = kept._unpack_const(pickle.loads(pickle.dumps(kept._pack_const((np, [np, 1])))))
+    const_ok = (isinstance(packed, dict) and round_t[0] is np and round_t[1][0] is np and round_t[1][1] == 1)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        pkl_path = os.path.join(tmp, 'fake_sky.pkl')
+        part = bodied.on_body(_tiny_step, 'tiny_step', (1,))
+        sky_a, sky_b = _FakeSky(), _FakeSky()
+        part.wait(sky_a, 2.0)
+        entry_prog, entry_info, _, entry_specs = part.made
+        kept._persist(pkl_path, 'tiny_step', entry_prog, entry_info, entry_specs, part._source, ())
+        persisted = os.path.isfile(pkl_path)
+        loaded = kept._kept(pkl_path)
+        rebound_ok = (bool(loaded) and loaded[0][0].consts.get('_np') is np
+                      and abs(float(part(sky_b, 2.0)) - float(_tiny_step(sky_b, 2.0))) < 1e-12)
+    report.check('kept persists module constants (Sky._np) and warmed exposes _hold_craft',
+                 const_ok and persisted and rebound_ok and callable(getattr(warmed, '_hold_craft', None)),
+                 (const_ok, persisted, rebound_ok))
+
+
+def test_beat_emit_no_double_count_hover_handoff_and_body_cache(report):
+    """`screen.run_view` avoids double-counting slow TTY `emit()` latency into `Beat.lead()`,
+    `ahead.keep/take` preserves `laid` and updates `waits`/`grace_s`, `stand.release_lit` keeps board
+    `crew` warm, and `gynoid_cache` round-trips a `Body` snapshot bit-exactly."""
+    import io
+    import statistics
+    import tempfile
+    import time
+    import numpy as np
+    from rich.console import Console
+    from rich.text import Text
+    from coaxial.graphics import gynoid, gynoid_cache, head_coax
+    from terminal import loader, stand
+    from terminal.ui import ahead, screen, stage
+
+    writes, slots = [], []
+
+    class _SlowSink(io.StringIO):
+        def write(self, s):
+            if len(s) > 200:
+                writes.append((time.perf_counter(), len(s)))
+                time.sleep(0.008)
+            return len(s)
+
+        def isatty(self):
+            return True
+
+    con = Console(file=_SlowSink(), force_terminal=True, width=90, height=20,
+                  color_system='truecolor', theme=stage.THEME, highlight=False, legacy_windows=False)
+
+    def _draw():
+        slots.append(screen.drawn_at())
+        return Text('emit %.5f' % slots[-1])
+
+    screen.run_view(con, False, 1.0 / 30.0, 18, _draw, scroll_keys=False)
+    gaps_ms = [(writes[i][0] - writes[i - 1][0]) * 1e3 for i in range(6, len(writes))]
+    beat_ok = len(writes) == 18 and 31.0 <= statistics.median(gaps_ms) <= 36.0
+
+    ahead.keep('json', 'dumps', laid=False)
+    first = ahead._KEPT.get(('json', 'dumps'))
+    taken = ahead.take('json', 'dumps', waits=False, laid=False, grace_s=0.006)
+    handoff_ok = (taken is first and taken.waits is False and abs(taken.grace_s - 0.006) < 1e-9
+                  and loader.page_ahead(type('_P', (), {'NAME': 'quad'})()) == ('coaxial.graphics.quadcopter', 'render'))
+    taken.close()
+
+    with stand._LOCK:
+        saved_stage = dict(stand._STAGE)
+        closed_lit = []
+
+        class _FakeRes:
+            def close(self):
+                closed_lit.append(True)
+
+        stand._STAGE.update({'ready': True, 'acts_ready': True, 'crew': 'KEEP', 'lit': _FakeRes()})
+    try:
+        stand.release_lit()
+        with stand._LOCK:
+            lit_ok = (bool(closed_lit) and stand._STAGE.get('crew') == 'KEEP'
+                      and stand._STAGE.get('ready') is True and stand._STAGE.get('lit') is None)
+    finally:
+        with stand._LOCK:
+            stand._STAGE.clear()
+            stand._STAGE.update(saved_stage)
+
+    orig_dir = head_coax._CACHE_DIR
+    with tempfile.TemporaryDirectory() as tmp:
+        head_coax._CACHE_DIR = tmp
+        try:
+            body_a = gynoid.Body(dressed=False, see='mechanism', like=None, plates=False, own_head=False, built=False)
+            key = ('test', False, 'mechanism', None, False, False, False)
+            saved = gynoid_cache.save_body(body_a, key)
+            body_b = gynoid_cache.load_body(gynoid.Body, key)
+            cache_ok = (saved and body_b is not None
+                        and np.array_equal(body_a.corners, body_b.corners)
+                        and np.array_equal(body_a.normals, body_b.normals)
+                        and np.array_equal(body_a.index, body_b.index))
+        finally:
+            head_coax._CACHE_DIR = orig_dir
+
+    report.check('Beat avoids emit double-count, Ahead hands off laid/grace_s, stand keeps crew, gynoid_cache bit-exact',
+                 beat_ok and handoff_ok and lit_ok and cache_ok,
+                 (round(statistics.median(gaps_ms), 2) if gaps_ms else None, handoff_ok, lit_ok, cache_ok))
+
+
 ROSTER = (
     test_atomic_tty_beat_and_diff_encoding,
     test_blend_continuity_and_crt_shear_guards,
     test_course_start_warmth_and_vectorized_arcs,
     test_rate_work_measurement_and_course_cache_key,
+    test_kept_module_persistence_and_craft_warmth,
+    test_beat_emit_no_double_count_hover_handoff_and_body_cache,
 )
 
 

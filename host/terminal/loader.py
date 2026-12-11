@@ -19,6 +19,15 @@ TO_MENU = 64
 #: picked off the start menu over it too -; a second question's later options
 #: take codes past the list.
 FIRST = 101
+#: Single-worker 3D GPU renderers `(module, function, laid)` pre-warmed on menu hover or direct CLI launch.
+HOVER_AHEAD = {
+    'imu': ('coaxial.draw.easel', 'render', False),
+    'quad': ('coaxial.graphics.quadcopter', 'render', True),
+    'helicopter': ('coaxial.graphics.helicopter', 'render', True),
+    'ornithopter': ('coaxial.graphics.ornithopter', 'render', True),
+    'aerobat': ('coaxial.graphics.aerobat', 'render', True),
+    'humanoid': ('coaxial.graphics.gynoid', 'render', True),
+}
 
 
 def answer(leaving):
@@ -220,7 +229,16 @@ def front_page(args, opened, state, warmup_tasks=None, on_warmed=None):
     return menu.main(argv, preload=state, warmup_tasks=warmup_tasks, on_warmed=on_warmed)
 
 
-def kept(args, listed):
+def page_ahead(page, name=None):
+    """`(module, function)` pair for `page`'s `Ahead` renderer (eager `AHEAD` or hover-warmed), else None."""
+    drawing = getattr(page, 'AHEAD', None)
+    if drawing is not None:
+        return drawing
+    spec = HOVER_AHEAD.get(name or getattr(page, 'NAME', None))
+    return (spec[0], spec[1]) if spec is not None else None
+
+
+def kept(args, listed, direct=False):
     """The drawings the pages in `listed` draw in processes of their own (their AHEAD), started
     for them now - by the time one is picked its drawing is up; none for a smoke run."""
     from terminal.ui import ahead
@@ -228,6 +246,10 @@ def kept(args, listed):
         drawing = getattr(page, 'AHEAD', None)
         if drawing is not None and not args.frames:
             ahead.keep(*drawing)
+        elif direct and not args.frames:
+            spec = HOVER_AHEAD.get(getattr(page, 'NAME', None))
+            if spec is not None:
+                ahead.keep(spec[0], spec[1], laid=spec[2])
 
 
 def run_page(page, name, args):
@@ -306,7 +328,7 @@ def main(argv=None):
             if any(k == 'mesh' for k, _l, _f in boot_tasks):
                 preloading = True
         if not boot_tasks:
-            kept(args, [view[0]] if view is not None else pages())
+            kept(args, [view[0]] if view is not None else pages(), direct=view is not None)
         if args.name not in _skip_stl and not preloading:
             threading.Thread(target=preload, args=(state, None, interactive and not boot_tasks),
                              daemon=True).start()
@@ -316,7 +338,7 @@ def main(argv=None):
             if not warmup.ensure(args.port, boot_tasks):
                 return 0
             boot_tasks = []
-            kept(args, [view[0]])
+            kept(args, [view[0]], direct=True)
         while True:
             if view is None:
                 if not preloading:
@@ -339,10 +361,11 @@ def main(argv=None):
                     break
                 view = listing()[3][picked]
             page, name = view
-            from terminal import compiling
+            from terminal import compiling, stand
             from terminal.ui import ahead, phosphor
             compiling.stop()
-            ahead.let_go_except(getattr(page, 'AHEAD', None))
+            stand.release_lit()
+            ahead.let_go_except(page_ahead(page, name))
             if tubed:
                 phosphor.sync_lock(name.upper())
             code = run_page(page, name, args)

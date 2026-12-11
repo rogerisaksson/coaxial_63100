@@ -348,7 +348,15 @@ def body(dressed=True, see=None, like=None, plates=False, own_head=False, built=
     key = (mechatronics.ROBOT, dressed, see, like, plates, own_head, built)
     got = _BODY.get(key)
     if got is None:
-        got = _BODY[key] = Body(dressed, see, like, plates, own_head=own_head, built=built)
+        if built or like:
+            from coaxial.graphics import gynoid_cache
+            got = gynoid_cache.load_body(Body, key)
+            if got is None:
+                got = Body(dressed, see, like, plates, own_head=own_head, built=built)
+                gynoid_cache.save_body(got, key)
+        else:
+            got = Body(dressed, see, like, plates, own_head=own_head, built=built)
+        _BODY[key] = got
     return got
 
 

@@ -385,7 +385,7 @@ def run_view(board_view, console, period, frames, draw, on_input=None,
                         page.update(shown, refresh=True)
                         worked = time.perf_counter()
                         if count > 1:
-                            beat.took((worked - began) + last_emit)
+                            beat.took(worked - began)
                         tty_out.sleep_until(_DRAWN_AT[0])
                         t_emit = time.perf_counter()
                         page.emit()

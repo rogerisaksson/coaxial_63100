@@ -170,7 +170,12 @@ def laid(fine, marks):
              for j in range(n)]
     swings = [math.dist(curve[(j + 2) % n], curve[j - 2]) / (4.0 * step) for j in range(n)]
     where = [run[m] for m in marks]
+    turns = tuple(c[0] * c[0] + c[1] * c[1] + c[2] * c[2] for c in curve)
+    cys = tuple(c[1] for c in curve)
+    rises = tuple(w[1] for w in way)
+    free_n = tuple(1.0 - r * r for r in rises)
     out = {'at': at, 'way': way, 'bends': bends, 'curve': curve, 'swings': swings,
+           'turns': turns, 'cys': cys, 'rises': rises, 'free_n': free_n,
            'length': length, 'step': step, 'gates': where, 'laid': next(_LAID),
            'next': [next((g for g, mark in enumerate(where) if mark > j * step), 0)
                     for j in range(n)]}
@@ -210,44 +215,27 @@ def braked(laid, sphere, brake, swing_s, drag=-1.0):
     n, step = len(line_['at']), line_['step']
     drag_k = (drag, 0.5 * quad.RHO * quad.BODY_CDA / quad.MASS_KG)[int(drag < 0.0)]
     g = quad.GRAVITY
-    sp2, swung, two_b_step = sphere * sphere, 2.0 * sphere / swing_s, 2.0 * brake * step
-    curve, way, swings = line_['curve'], line_['way'], line_['swings']
-    flat = line_.get('_flat')
-    if flat is None or flat[0] is not curve or flat[1] is not way:
-        g2 = g * g
-        turns = tuple(c[0] * c[0] + c[1] * c[1] + c[2] * c[2] for c in curve)
-        cys = tuple(c[1] for c in curve)
-        rises = tuple(w[1] for w in way)
-        free_b = tuple(g2 * (1.0 - r * r) for r in rises)
-        flat = line_['_flat'] = (curve, way, turns, cys, rises, free_b)
-    _, _, turns, cys, rises, free_b = flat
-    sqrt, inf = math.sqrt, math.inf
+    g2, sp2, swung, two_b_step = g * g, sphere * sphere, 2.0 * sphere / swing_s, 2.0 * brake * step
+    turns, cys, rises, free_n, swings = (
+        line_['turns'], line_['cys'], line_['rises'], line_['free_n'], line_['swings'])
+    sqrt, inf, min_, max_ = math.sqrt, math.inf, min, max
     local = [0.0] * n
     for k in range(n):
         tk = turns[k]
-        if tk < 1e-12:
-            fk = inf
-        else:
-            lk = g * cys[k]
-            disc = lk * lk - tk * (free_b[k] - sp2)
-            fk = ((sqrt(disc) if disc > 0.0 else 0.0) - lk) / tk
+        lk = g * cys[k]
+        fb = g2 * free_n[k]
+        fk_bend = ((sqrt(max_(0.0, lk * lk - tk * (fb - sp2))) - lk) / max_(tk, 1e-300), inf)[int(tk < 1e-12)]
         sw = swings[k]
-        if sw > 0.0:
-            sv = (swung / sw) ** (2.0 / 3.0)
-            if sv < fk:
-                fk = sv
-        local[k] = fk
+        sv = (inf, (swung / max_(sw, 1e-300)) ** (2.0 / 3.0))[int(sw > 0.0)]
+        local[k] = min_(fk_bend, sv)
     allowed, gains, square = [0.0] * n, [0.0] * n, inf
     for j in range(n + int(AHEAD_M / step), -1, -1):
         k = j % n
-        lk = local[k]
-        if lk < square:
-            square = lk
-        ac2 = square * square * turns[k] + 2.0 * square * g * cys[k] + free_b[k]
-        ac = sqrt(ac2) if ac2 > 0.0 else 0.0
-        rem = sp2 - ac * ac
-        along = (sqrt(rem) if rem > 0.0 else 0.0) + g * rises[k] + drag_k * square
-        gk = two_b_step * (along if along > 0.0 else 0.0)
+        square = min_(square, local[k])
+        ac2 = square * square * turns[k] + 2.0 * square * g * cys[k] + g2 * free_n[k]
+        ac = sqrt(max_(0.0, ac2))
+        along = sqrt(max_(0.0, sp2 - ac * ac)) + g * rises[k] + drag_k * square
+        gk = two_b_step * max_(0.0, along)
         allowed[k], gains[k] = square, gk
         square += gk
     return local, allowed, gains

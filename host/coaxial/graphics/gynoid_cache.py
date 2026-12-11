@@ -1,0 +1,109 @@
+"""On-disk stamped cache for heavy assembled `gynoid.Body` meshes (`built=True` or `like` set)."""
+import contextlib
+import glob
+import hashlib
+import os
+import pickle
+import sys
+import threading
+
+import numpy as np
+
+from coaxial.graphics import head_coax
+
+#: Maximum stamped `gynoid_body_*.pkl` snapshots retained beside the compiled mesh cache.
+KEPT_BODIES = 8
+#: `Body` instance attributes persisted for bit-exact hydration without re-running OBJ/guard/normal passes.
+BODY_FIELDS = (
+    'built', 'see', 'parts', 'corners', 'index', 'uv', 'materials', 'spans', 'normals',
+    'soles', 'drums', 'patches', 'dense', 'dense_spans', 'dense_near', 'bends', '_rest_pivots',
+)
+#: Graphics modules whose source changes invalidate a cached `gynoid.Body` snapshot.
+_STAMP_MODS = (
+    'gynoid.py', 'gynoid_cache.py', 'likeness.py', 'form.py', 'plated.py', 'drape.py',
+    'seat.py', 'guards.py', 'drums.py', 'panels.py', 'sneaker.py', 'under.py',
+    'mechanism.py', 'wavefront.py', 'garment.py',
+)
+_TORN = (OSError, EOFError, pickle.UnpicklingError, AttributeError, ImportError, TypeError, ValueError, KeyError)
+
+
+def _body_stamp(key: tuple) -> str:
+    """Fast stat-only digest over `key`, head/mecha mesh stamp, graphics sources, and likeness OBJs."""
+    gfx_dir = os.path.dirname(os.path.abspath(__file__))
+    h = hashlib.sha256()
+    h.update(('%r|%s|%s|%s|' % (key, head_coax._fast_mesh_stamp(), sys.version_info[:2], np.__version__)).encode('utf-8'))
+    paths = [os.path.join(gfx_dir, name) for name in _STAMP_MODS]
+    like = key[3]
+    if isinstance(like, str) and os.path.isfile(like):
+        paths.append(like)
+        paths.extend(sorted(glob.glob(os.path.join(os.path.dirname(like), 'worn', '*.obj'))))
+    for path in paths:
+        try:
+            st = os.stat(path)
+            h.update(('%s:%d:%d\n' % (os.path.basename(path), st.st_size, st.st_mtime_ns)).encode('utf-8'))
+        except OSError:
+            pass
+    return h.hexdigest()[:20]
+
+
+def _cache_path(stamp: str) -> str:
+    return os.path.join(head_coax._CACHE_DIR, 'gynoid_body_%s.pkl' % stamp)
+
+
+def _prune():
+    """Keep only the newest `KEPT_BODIES` body cache snapshots on disk."""
+    try:
+        entries = sorted(
+            (os.path.join(head_coax._CACHE_DIR, n) for n in os.listdir(head_coax._CACHE_DIR)
+             if n.startswith('gynoid_body_') and n.endswith('.pkl')),
+            key=os.path.getmtime, reverse=True)
+    except OSError:
+        return
+    for stale in entries[KEPT_BODIES:]:
+        with contextlib.suppress(OSError):
+            os.remove(stale)
+
+
+def load_body(body_cls, key: tuple):
+    """Hydrate a cached `gynoid.Body` matching `key` and source stamp, or return None on miss/torn file."""
+    stamp = _body_stamp(key)
+    path = _cache_path(stamp)
+    if not os.path.isfile(path):
+        return None
+    try:
+        with open(path, 'rb') as f:
+            payload = pickle.load(f)
+        if not isinstance(payload, dict) or payload.get('stamp') != stamp:
+            return None
+        fields = payload['fields']
+        obj = body_cls.__new__(body_cls)
+        for name in BODY_FIELDS:
+            setattr(obj, name, fields[name])
+        return obj
+    except _TORN:
+        return None
+
+
+def save_body(body_obj, key: tuple) -> bool:
+    """Persist `body_obj` atomically under its content stamp, returning True on success."""
+    stamp = _body_stamp(key)
+    path = _cache_path(stamp)
+    fields = {name: getattr(body_obj, name) for name in BODY_FIELDS}
+    tmp = '%s.%d.%d.tmp' % (path, os.getpid(), threading.get_ident())
+    try:
+        os.makedirs(head_coax._CACHE_DIR, exist_ok=True)
+        with open(tmp, 'wb') as f:
+            pickle.dump({'stamp': stamp, 'fields': fields}, f, protocol=pickle.HIGHEST_PROTOCOL)
+        try:
+            os.replace(tmp, path)
+        except PermissionError:
+            if not os.path.isfile(path):
+                return False
+        _prune()
+        return True
+    except (OSError, TypeError, AttributeError, pickle.PicklingError):
+        return False
+    finally:
+        with contextlib.suppress(OSError):
+            if os.path.exists(tmp):
+                os.remove(tmp)

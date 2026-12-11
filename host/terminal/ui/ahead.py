@@ -148,6 +148,7 @@ class Ahead:
             raise
         self._up = None
         self._asked = False
+        self._laid = bool(laid)
         # Each drawing waited for, or the newest drawn (`drawn`); the calls since the one returned was asked; the
         # calls so far, the call whose ask is being drawn and the one whose drawing was returned; that drawing.
         self.waits, self.behind, self.grace_s = waits, 0, float(grace_s)
@@ -265,19 +266,19 @@ _KEPT: dict = {}
 _KEPT_LOCK = threading.Lock()
 
 
-def keep(module, function):
+def keep(module, function, laid=False):
     """A drawing of `module.function` started now and kept for the page that takes it; one a
     drawing, the one kept left running."""
-    pair = (module, function)
+    pair, want_laid = (module, function), bool(laid)
     with _KEPT_LOCK:
         kept = _KEPT.get(pair)
-        if kept is not None and kept.alive():
+        if kept is not None and kept.alive() and kept._laid == want_laid:
             return
-    fresh = Ahead(module, function)
+    fresh = Ahead(module, function, laid=want_laid)
     drop = None
     with _KEPT_LOCK:
         cur = _KEPT.get(pair)
-        if cur is not None and cur.alive():
+        if cur is not None and cur.alive() and cur._laid == want_laid:
             drop = fresh
         else:
             drop = cur
@@ -286,15 +287,18 @@ def keep(module, function):
         drop.close()
 
 
-def take(module, function):
+def take(module, function, waits=True, laid=False, grace_s=0.0):
     """The kept drawing of `module.function` where it runs, else one started now."""
+    want_laid = bool(laid)
     with _KEPT_LOCK:
         kept = _KEPT.pop((module, function), None)
-    if kept is not None and kept.alive():
+    if kept is not None and kept.alive() and kept._laid == want_laid:
+        kept.waits = waits
+        kept.grace_s = float(grace_s)
         return kept
     if kept is not None:
         kept.close()
-    return Ahead(module, function)
+    return Ahead(module, function, waits=waits, laid=want_laid, grace_s=grace_s)
 
 
 def is_warm(pair) -> bool:

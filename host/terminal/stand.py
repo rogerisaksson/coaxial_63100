@@ -301,6 +301,15 @@ def warm(stop=None):
             _STAGE['warming'] = False
 
 
+def release_lit():
+    """Release the stand's 16x FSAA `LitRaster` when entering a page while keeping the board `crew` instant."""
+    with _LOCK:
+        _STAGE['acts_ready'] = False
+        lit = _STAGE.pop('lit', None)
+    if lit is not None:
+        lit.close()
+
+
 def close():
     """Release GPU resources cached on the front page stand."""
     with _LOCK:

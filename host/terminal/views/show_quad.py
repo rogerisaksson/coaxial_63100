@@ -35,13 +35,13 @@ import sys
 from coaxial.graphics import avionics_retro, engine, foc_panel, inset, onboard, quadcopter, rc_tx
 from machine.aircraft import airfield, gimbal, grounds, pull, quad
 from terminal.loader import answer
-from terminal.ui import chrome, recorder
+from terminal.ui import ahead as _ahead, chrome, recorder
 from terminal.ui.console import WHEEL_STEP
 from terminal.ui.marquee import Marquee
 from terminal.views.quad import keys as craft_keys
 from terminal.views.quad.craft_hud import ROTORS, compose_craft
 from terminal.views.quad.keys import ZOOM_STEP
-from terminal.ui.ahead import GRACE_S as _AHEAD_GRACE_S, Ahead
+from terminal.ui.ahead import GRACE_S as _AHEAD_GRACE_S
 from terminal.ui.screen import FPS_CAP, closing, drawn_next, run_view, say
 from terminal.ui.stage import boot, stage
 from terminal.ui.taskbar import room
@@ -210,8 +210,8 @@ def _boot_craft(craft, gfx, flown_mod, labels, word, args, banner):
     """Boot flight and `Ahead` GPU renderer in parallel."""
     emu = not args.simulated and bool(args.port) and str(args.port).startswith('emulator://')
     with boot('LINKING %s ROTORS' % word.upper()) as ready:
-        drawing = Ahead(gfx.__name__, 'render', waits=bool(args.frames), laid=True,
-                        grace_s=0.0 if args.frames else _AHEAD_GRACE_S)
+        drawing = _ahead.take(gfx.__name__, 'render', waits=bool(args.frames), laid=True,
+                              grace_s=0.0 if args.frames else _AHEAD_GRACE_S)
         apart = None
         try:
             apart = flying.Flying(craft, flown_mod, len(labels), port=args.port if emu else None)

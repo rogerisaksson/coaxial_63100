@@ -22,6 +22,9 @@ DISK_FLOOR = 100 << 20
 #: Bundles kept side by side, a file a stamp: one file for the machine's trees had each tree's
 #: build leave the others' pages cold - their decimates 1.5 s, the outline 1.0 s, a start's.
 KEPT = 6
+#: Bounded in-process bundle cache (`final -> (size, mtime_ns, bundle)`) avoiding duplicate unpickles.
+_LOADED_CAP = 4
+_LOADED: dict = {}
 
 
 def named(stamped):
@@ -149,12 +152,21 @@ def load(path, where=None):
     """The bundle for `path` when the pickle is there and its stamp
     matches, else None - never an exception: a torn or foreign file is
     just no preload."""
-    final = os.path.join(where or cache_dir(), named(stamp(path)))
+    want = stamp(path)
+    final = os.path.join(where or cache_dir(), named(want))
     try:
+        st = os.stat(final)
+        sig = (st.st_size, st.st_mtime_ns)
+        cached = _LOADED.get(final)
+        if cached is not None and cached[0] == sig and cached[1].get('stamp') == want:
+            return cached[1]
         with open(final, 'rb') as source:
             bundle = pickle.load(source)
-        if bundle.get('stamp') != stamp(path):
+        if bundle.get('stamp') != want:
             return None
+        if len(_LOADED) >= _LOADED_CAP:
+            _LOADED.pop(next(iter(_LOADED)), None)
+        _LOADED[final] = (sig, bundle)
         return bundle
     except (OSError, EOFError, pickle.UnpicklingError, AttributeError,
             ValueError, TypeError, KeyError):

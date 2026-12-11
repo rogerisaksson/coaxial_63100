@@ -145,6 +145,15 @@ def _flown(r, seconds):
     r.go(seconds)
 
 
+def _hold_craft(r):
+    """Hold and persist aircraft `core` and `sky` compiled parts at `t = 0` once their C builds finish."""
+    fl = getattr(r, 'flight', None)
+    if fl is None:
+        return
+    from terminal.views.quad import flying
+    flying._warm_core(fl.flight['core'], fl.sky, fl.law, fl.flight, fl.rotors)
+
+
 def _laid(machine):
     """`machine` laid as its page lays it - the robot blind (`pace.Run`), a craft flown (`pace.Flown`) - and what it
     does while its parts are met, [(what, fn(laid))]."""
@@ -164,6 +173,9 @@ def compiled(machine=ROBOT, width=None):
     yield 0.02, 'LAYING THE %s' % machine.upper()
     r, doings = _laid(machine)
     try:
+        if machine != ROBOT and held.unbuilt():
+            yield from built(machine, 0.05, 0.25, held.unbuilt())
+            _hold_craft(r)
         for k, (what, do) in enumerate(doings):
             share, half = (k + 0.5) / len(doings), 0.25 / len(doings)
             yield share - half, what.upper()
