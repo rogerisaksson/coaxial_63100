@@ -369,7 +369,7 @@ def run_view(board_view, console, period, frames, draw, on_input=None,
             # a tube holds a frame and emits it on its beat; a bare Live (no terminal) has neither
             can_hold = hasattr(page, 'hold') and not board_view.legacy_windows
             hold, emit = getattr(page, 'hold', _unheld), getattr(page, 'emit', _unheld)
-            last_emit = 0.0
+            writer, flushed = getattr(page, 'writer', None), getattr(page, 'flushed', None)
             while True:
                 count += 1
                 started = time.monotonic()
@@ -378,22 +378,28 @@ def run_view(board_view, console, period, frames, draw, on_input=None,
                 began = time.perf_counter()
                 _DRAWN_AT[0] = beat.slot(began)
                 _DRAWN_AT[1] = beat.after(_DRAWN_AT[0])
-                if can_hold:
+                if can_hold and flushed is not None and not flushed():
+                    # a frame still waiting for the terminal (`tty_out.Writer`): none drawn - the frame waiting stays
+                    # the one the next diff is made against -, the keys read on the beat
+                    worked, work_s, idle_until = time.perf_counter(), None, _DRAWN_AT[1]
+                elif can_hold:
                     hold(True, sync=console, diff=console)
+                    idle_until = None
                     try:
                         shown = draw()
                         page.update(shown, refresh=True)
                         worked = time.perf_counter()
                         if count > 1:
                             beat.took(worked - began)
-                        tty_out.sleep_until(_DRAWN_AT[0])
-                        t_emit = time.perf_counter()
-                        emit()
-                        last_emit = time.perf_counter() - t_emit
+                        # written on its beat by the writer, waited for till a beat past it at the most: past that
+                        # a terminal behind
+                        emit(max(0.0, _DRAWN_AT[0] - time.perf_counter()) + period, at=_DRAWN_AT[0])
                     finally:
                         hold(False, sync=console, diff=console)
-                    work_s = (worked - began) + last_emit
+                    # the frame's work and the terminal's write of the one before, as the writer took it
+                    work_s = (worked - began) + (writer.took if writer is not None else 0.0)
                 else:
+                    idle_until = None
                     with board_view:
                         shown = draw()
                         if console:
@@ -409,12 +415,16 @@ def run_view(board_view, console, period, frames, draw, on_input=None,
                 if stalls is not None:
                     faulthandler.cancel_dump_traceback_later()
                 wrote_at = max(_DRAWN_AT[0], worked)
-                beat.wrote(wrote_at)
+                beat.wrote(wrote_at)        # a frame not drawn gives its slot up all the same: the beat goes on
                 _DRAWN_AT[:] = [None, None]
-                rate_of(board_view).tick(started, work_s=work_s, at=wrote_at, size=(board_view.width, board_view.height))
+                if work_s is not None:
+                    rate_of(board_view).tick(started, work_s=work_s, at=wrote_at,
+                                             size=(board_view.width, board_view.height))
                 if (tick is not None and tick()) or (frames and count >= frames):
                     return None
                 waited, room = time.monotonic(), beat.wait(time.perf_counter())
+                if idle_until is not None:     # a frame not drawn waits for the next slot, the keys read
+                    room = max(room, idle_until - time.perf_counter())
                 leaving, moved, typed = _wait_frame(keys, page, shown, waited, room)
                 leaving, rest = (leaving, ()) if leaving else bindings.act_on(pad or bindings.BARE, typed, state)
                 if leaving:

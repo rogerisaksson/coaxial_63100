@@ -384,28 +384,30 @@ def _menu_loop(page, live, keys, args, nav, view, last, console, warmer):
         frame += 1
         now = time.monotonic()
         t_work = time.perf_counter()
+        # Crisp 22 Hz cadence during the brief 4-column teletype decode, calm 12.5 Hz when settled.
+        period = 0.045 if (now - _PICK_STATE['t']) < chrome_row.DECODE_WINDOW_S else 0.08
         stand.idle(view, now, now - last)
         last = now
         if console and not args.frames and nav['picked'] < len(PAGE_NAMES):
             spec = loader.HOVER_AHEAD.get(PAGE_NAMES[nav['picked']])
             if (now - _PICK_STATE['t']) >= HOVER_DELAY_S and not _blocking(nav['picked']):
                 warmer.maybe_start(spec)
-        shown = compose(args.port, nav['picked'], view, page.size, nav['who'], rate_of(page).label())
-        if can_hold:
-            live.hold(True, sync=console, diff=console)
-            try:
+        # a frame still waiting for the terminal (`tty_out.Writer`): none composed, the keys read
+        if not can_hold or live.flushed():
+            shown = compose(args.port, nav['picked'], view, page.size, nav['who'], rate_of(page).label())
+            if can_hold:
+                live.hold(True, sync=console, diff=console)
+                try:
+                    live.update(shown, refresh=True)
+                    live.emit(period)
+                finally:
+                    live.hold(False, sync=console, diff=console)
+            else:
                 live.update(shown, refresh=True)
-                live.emit()
-            finally:
-                live.hold(False, sync=console, diff=console)
-        else:
-            live.update(shown, refresh=True)
-        work_s = time.perf_counter() - t_work
-        rate_of(page).tick(now, work_s=work_s, size=(page.width, page.height))
+            work_s = time.perf_counter() - t_work + (live.writer.took if can_hold else 0.0)
+            rate_of(page).tick(now, work_s=work_s, size=(page.width, page.height))
         if args.frames and frame >= args.frames:
             return 0
-        # Crisp 22 Hz cadence during the brief 4-column teletype decode, calm 12.5 Hz when settled.
-        period = 0.045 if (now - _PICK_STATE['t']) < chrome_row.DECODE_WINDOW_S else 0.08
         leave, moved, typed = paced(keys, max(0.0, period - (time.monotonic() - now)))
         leave = leave or bindings.act_on(FRONT, typed, nav)[0]
         if leave:

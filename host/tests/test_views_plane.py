@@ -96,8 +96,59 @@ def test_a_frame_is_written_from_its_cell_planes(report):
                  [round(min(t) * 1e3, 2) for t in took])
 
 
+def test_a_terminal_that_stops_reading_holds_no_frame_loop(report):
+    """`tty_out.Writer`: while the terminal takes no more - a frame's write held 0.5 s - the loop draws no frame and
+    keeps its beat, its keys read; the terminal reading again, the frames go on, each written whole and in order;
+    what the keys write meanwhile (`tty_out.written`) waits for no frame and goes out after it."""
+    import io
+    import threading
+    import time
+    from rich.console import Console
+    from rich.text import Text
+    from terminal.ui import screen, stage, tty_out
+    gate, writes, said = threading.Event(), [], {}
+
+    class Stalled(io.StringIO):
+        """A terminal that stops reading at its second frame till `gate` opens."""
+
+        def write(self, s):
+            if s.startswith(tty_out.CURSOR_HOME) and sum(w.startswith(tty_out.CURSOR_HOME) for _t, w in writes) == 1:
+                gate.wait(5.0)
+            writes.append((time.perf_counter(), s))
+            return len(s)
+
+        def isatty(self):
+            return True
+
+    def keys_write():
+        began = time.perf_counter()
+        tty_out.written('\x1b[0m')
+        said.update(took=time.perf_counter() - began, waited='\x1b[0m' in tty_out._LATER)
+    con = Console(file=Stalled(), force_terminal=True, width=80, height=20, color_system='truecolor',
+                  theme=stage.THEME, highlight=False, legacy_windows=False)
+    drawn = []
+
+    def draw():
+        drawn.append(time.perf_counter())
+        return Text('frame %d' % len(drawn))
+    for at, then in ((0.25, keys_write), (0.5, gate.set)):
+        threading.Timer(at, then).start()
+    screen.run_view(con, False, 1.0 / 30.0, 30, draw, scroll_keys=False)
+    frames = [(t, s) for t, s in writes if s.startswith(tty_out.CURSOR_HOME) and len(s) > 100]
+    opened = frames[1][0]
+    held = [t for t in drawn[2:] if t < opened - 1.0 / 30.0]
+    numbers = [int(s.split('frame ')[1].split()[0]) for _t, s in frames]
+    report.check('none drawn while the terminal took none but the one waiting for it, the beats kept: fewer frames '
+                 'than beats', len(held) <= 1 and len(drawn) < 30 - 5, (len(held), len(drawn)))
+    report.check('each frame written whole and in order',
+                 all(s.count('\n') == 19 for _t, s in frames) and numbers == sorted(set(numbers)), numbers)
+    report.check("the keys' write waited for no frame, held till it was written",
+                 said.get('took', 1.0) < 0.05 and said.get('waited') and not tty_out._LATER, said)
+
+
 ROSTER = (
     test_a_frame_is_written_from_its_cell_planes,
+    test_a_terminal_that_stops_reading_holds_no_frame_loop,
 )
 
 
