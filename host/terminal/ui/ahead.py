@@ -25,7 +25,6 @@ frame waits on, built while the page opens its board. The worker is a daemon and
 nothing it draws or warms may start a pool or a process crew (`coaxial.draw.easel` decimates
 itself).
 """
-import gc
 import importlib
 import inspect
 import os
@@ -36,7 +35,7 @@ import time
 import traceback
 import types
 
-from machine.process import placed
+from machine.process import collector, placed
 from machine.process.apart import CONTEXT
 
 #: How often a page waiting on a drawing looks whether the drawing's worker still runs, s. A drawing is waited
@@ -50,8 +49,6 @@ LOOK_S = 0.5
 MODULE = 'module'
 
 
-#: Relaxed GC threshold inside the `Ahead` render worker after `warm()` freezes static meshes.
-WORKER_GC_THRESHOLD = (180000, 30, 30)
 #: Bounded live-frame grace wait (s) when a non-blocking worker is milliseconds from completing.
 GRACE_S = 0.008
 
@@ -94,21 +91,20 @@ def serve(asks, drawn, module, function, lay=False):
             elif module == 'coaxial.graphics.gynoid':
                 from coaxial.graphics.gpu_motion import warm_gynoid
                 warm_gynoid(render, _lit(held, found) if found is not None else None)
-            gc.collect()
-            gc.freeze()
-            gc.set_threshold(*WORKER_GC_THRESHOLD)
-            drawn.put(('ready', found.info.get('device', 'GPU') if found is not None else None))
-            while True:
-                ask = asks.get()
-                if ask is None:
-                    return
-                args, kwargs = ask
-                kwargs = {k: importlib.import_module(v[1]) if isinstance(v, tuple) and v[:1] == (MODULE,)
-                          else v for k, v in kwargs.items()}
-                if kwargs.get('lit') is True:
-                    kwargs['lit'] = _lit(held, found)
-                got = render(*args, **kwargs)
-                drawn.put(('drawn', marquee.laid_fast(got) if lay else got))
+            with collector.Idle() as swept:
+                drawn.put(('ready', found.info.get('device', 'GPU') if found is not None else None))
+                while True:
+                    ask = asks.get()
+                    if ask is None:
+                        return
+                    args, kwargs = ask
+                    kwargs = {k: importlib.import_module(v[1]) if isinstance(v, tuple) and v[:1] == (MODULE,)
+                              else v for k, v in kwargs.items()}
+                    if kwargs.get('lit') is True:
+                        kwargs['lit'] = _lit(held, found)
+                    got = render(*args, **kwargs)
+                    drawn.put(('drawn', marquee.laid_fast(got) if lay else got))
+                    swept.idle()     # the drawing's idle till the next ask, the page's frame a period
         except Exception:
             drawn.put(('error', traceback.format_exc()))
         finally:

@@ -7,6 +7,7 @@ the classic Blade Runner halfwidth katakana default. Provides grapheme-cluster a
 wide-character width helpers so wide and combining scripts never shear fixed terminal columns.
 """
 import ctypes
+import functools
 import locale
 import os
 import re
@@ -280,6 +281,13 @@ def _system_locale() -> str:
         val = os.environ.get(var)
         if val and val.upper() not in ('C', 'POSIX', 'C.UTF-8', 'C.UTF8'):
             return val
+    return _os_locale()
+
+
+@functools.cache
+def _os_locale() -> str:
+    """The OS's own locale tag, asked once a process: asked each frame (`pack`), its buffer made a ctypes array
+    type a frame for the collector to free."""
     if os.name == 'nt':
         try:
             buf = ctypes.create_unicode_buffer(85)

@@ -239,7 +239,7 @@ def test_render_ipc_and_playback_stutter_guards(report):
     from terminal.views import playback, scanner_plates
 
     class _RawArt(list):
-        pass
+        _raw_runs: tuple = ()
 
     rows = ['\u28ff\u280f  ', '\u2801\u28ff  ']
     raw = _RawArt(rows)
@@ -286,6 +286,8 @@ def test_render_ipc_and_playback_stutter_guards(report):
         t_sim += 0.017
         pb.push([{'t': t_sim, 'headroom': 0.5}])
         got = pb.at(i * (1.0 / 30.0))
+        if got is None:
+            continue
         if prev_t is not None:
             dts.append(got['t'] - prev_t)
         prev_t = got['t']
@@ -296,7 +298,77 @@ def test_render_ipc_and_playback_stutter_guards(report):
                  (ipc_ok, cache_ok, scan_ok, pb_ok, round(min(dts), 4), round(max(dts), 4)))
 
 
+def test_the_collector_runs_in_the_idle(report):
+    """A page's loop collects in its idle (`collector.Idle`): the automatic collector off inside and as it was
+    after, a cycle left by a frame freed at the next idle, the older generations every OLD_EVERY and their
+    survivors frozen; the OS locale asked once, not a frame (its buffer a ctypes type a frame to collect)."""
+    import gc
+    import weakref
+    from machine.process import collector
+    from machine.rig import hud_locale
+
+    class Node:
+        other: object = None
+    was = gc.isenabled(), gc.get_threshold()
+    with collector.Idle() as swept:
+        off = not gc.isenabled()
+        a, b = Node(), Node()
+        a.other, b.other = b, a
+        gone = weakref.ref(a)
+        del a, b
+        young = swept.idle()
+        freed = gone() is None
+        gens = [swept.idle() for _ in range(collector.OLD_EVERY - 1)]
+        kept = Node()
+        frozen_before = gc.get_freeze_count()
+        swept.idle()
+        gens += [swept.idle() for _ in range(collector.OLD_EVERY - 1)]
+        frozen_after = gc.get_freeze_count()
+    restored = (gc.isenabled(), gc.get_threshold()) == was
+    report.check('the automatic collector off in the loop, as it was after it', off and restored, (off, restored))
+    report.check('a cycle a frame left is freed at the next idle, a young pass', freed and young == 0, (freed, young))
+    report.check('the older generations whole every OLD_EVERY idles, their survivors frozen',
+                 [k for k, g in enumerate(gens) if g == 2] == [collector.OLD_EVERY - 2, len(gens) - 1]
+                 and frozen_after > frozen_before,
+                 ([k for k, g in enumerate(gens) if g == 2], frozen_before, frozen_after, kept is not None))
+    hud_locale._os_locale.cache_clear()
+    for _ in range(5):
+        hud_locale.pack()
+    asked = hud_locale._os_locale.cache_info()
+    report.check('the OS locale asked once for five frames', asked.misses <= 1, asked)
+
+
+def test_the_stall_log_is_read_by_session(report):
+    """`tools.render.stalls` reads the terminal's stall log: each stall under the run that wrote it, named by the
+    page thread's innermost frames; the user's terminal's alone by default."""
+    import time
+    from tools.render import stalls
+    at = time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime(0))     # as the page's stall log stamps a run
+    log = '\n'.join((
+        at + ' C:\\repo\\host\\terminal\\__main__.py --port native://',
+        'Timeout (0:00:03)!',
+        'Thread 0x0001 (most recent call first):',
+        '  File "C:\\repo\\host\\machine\\process\\apart.py", line 211 in latest',
+        '  File "C:\\repo\\host\\terminal\\ui\\screen.py", line 380 in run_view',
+        'Thread 0x0002 (most recent call first):',
+        '  File "C:\\py\\Lib\\threading.py", line 369 in wait',
+        at + ' tests\\test_native.py',
+        'Timeout (0:00:03)!',
+        'Thread 0x0003 (most recent call first):',
+        '  File "C:\\py\\Lib\\threading.py", line 369 in wait',
+    ))
+    got = stalls.read(log)
+    lines = stalls.told(got, frames=2)
+    report.check('two stalls read, each under its run, the page thread found in the first',
+                 len(got) == 2 and got[0][3][:2] == ['process/apart.py:211:latest', 'ui/screen.py:380:run_view']
+                 and got[1][3] is None, got)
+    report.check("the user's terminal's stall alone told by default",
+                 lines[0].startswith('stalls 1 of 2') and 'process/apart.py:211:latest' in lines[-1], lines)
+
+
 ROSTER = (
+    test_the_collector_runs_in_the_idle,
+    test_the_stall_log_is_read_by_session,
     test_helicopter_live_driven_inverted_hover,
     test_post_course_stutter_guards,
     test_humanoid_render_fast_paths_parity,

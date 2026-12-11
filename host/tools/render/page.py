@@ -90,10 +90,17 @@ class _Fed(keys_module.Keys):
 
 
 class _Nowhere(io.StringIO):
-    """A console's file that keeps nothing: the page's frames drawn and dropped."""
+    """A console's file that keeps nothing: the page's frames drawn and dropped, each write's (wall time, its
+    characters) onto WROTE where that is a list (`tools.render.frames`: what a terminal would be sent a frame)."""
 
     def write(self, text):
+        if WROTE[0] is not None:
+            WROTE[0].append((time.perf_counter(), len(text)))
         return len(text)
+
+
+#: A list each write to a page's console goes onto as (wall time, characters), None none kept.
+WROTE: list = [None]
 
 
 def frame(name, width=150, height=44, frames=12, port=None, keys='', fed=None, live=False, timed=None, extra=()):

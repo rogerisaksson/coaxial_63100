@@ -3,7 +3,6 @@
 Shared: the structure suite fails a definition that lives in two files.
 """
 import faulthandler
-import gc
 import math
 import os
 import re
@@ -18,6 +17,7 @@ from coaxial.comm.session import standing
 from coaxial.devices.thermal import THROTTLE_AT
 from coaxial.draw import cross_section, gauges
 from coaxial.errors import DeviceStateError, NoReplyError, RigError
+from machine.process import collector
 from machine.rig.modes import HARDWARE, SIMULATED
 from machine.rig import ansi
 from terminal.ui import bindings, sto, tty_out
@@ -343,8 +343,9 @@ def _wait_frame(keys, page, shown, started, period):
         page.update(shown, refresh=True)
 
 
-#: Relaxed GC thresholds during live 30 FPS views so short-lived Rich/Crt containers avoid per-frame GC pauses.
-LIVE_GC_THRESHOLD = (180000, 30, 30)
+def _unheld(*_args, **_kwargs):
+    """A bare Live's hold and emit: it has neither."""
+    return None
 
 
 def run_view(board_view, console, period, frames, draw, on_input=None,
@@ -352,23 +353,22 @@ def run_view(board_view, console, period, frames, draw, on_input=None,
              scroll_keys=True, on_pan=None, select=SELECT_KEYS, pad=None, state=None):
     """Run a view loop: draw, pace at `period` (capped by `FPS_CAP`), and dispatch keys/mouse.
     A frame is held till its beat (`Beat`, `drawn_at`); the heap built before the view is frozen
-    out of its collections: a full one in a frame held it 25 ms. A frame's keys on the page's
+    out of its collections, and the cycles its frames leave are collected in the wait for the beat
+    (`collector.Idle`), never in a frame: a full one in a frame held it 25 ms. A frame's keys on the page's
     `state` by its `pad` (`bindings.page`, the terminal's own alone without one): where the page
     leaves - 'menu', 'quit' or a page's code - returned; the arrows no row binds page the column,
     the rest and the wheel to `on_input` (keys, wheel)."""
     period = max(period, 1.0 / FPS_CAP)
     click, drag = on_click or _ignore, on_drag or _ignore
     count, beat = 0, Beat(period)
-    prev_gc = gc.get_threshold()
-    gc.collect()
-    gc.freeze()
-    gc.set_threshold(*LIVE_GC_THRESHOLD)
     stalls = _stall_log() if console else None
     try:
-        with tty_out.high_res_timer(), curtain(board_view) as page, Keys(
+        with collector.Idle() as swept, tty_out.high_res_timer(), curtain(board_view) as page, Keys(
                 console, mouse=mouse, select=select, pan=on_pan is not None,
                 quits=frozenset(), menus=frozenset()) as keys:
+            # a tube holds a frame and emits it on its beat; a bare Live (no terminal) has neither
             can_hold = hasattr(page, 'hold') and not board_view.legacy_windows
+            hold, emit = getattr(page, 'hold', _unheld), getattr(page, 'emit', _unheld)
             last_emit = 0.0
             while True:
                 count += 1
@@ -379,7 +379,7 @@ def run_view(board_view, console, period, frames, draw, on_input=None,
                 _DRAWN_AT[0] = beat.slot(began)
                 _DRAWN_AT[1] = beat.after(_DRAWN_AT[0])
                 if can_hold:
-                    page.hold(True, sync=console, diff=console)
+                    hold(True, sync=console, diff=console)
                     try:
                         shown = draw()
                         page.update(shown, refresh=True)
@@ -388,10 +388,10 @@ def run_view(board_view, console, period, frames, draw, on_input=None,
                             beat.took(worked - began)
                         tty_out.sleep_until(_DRAWN_AT[0])
                         t_emit = time.perf_counter()
-                        page.emit()
+                        emit()
                         last_emit = time.perf_counter() - t_emit
                     finally:
-                        page.hold(False, sync=console, diff=console)
+                        hold(False, sync=console, diff=console)
                     work_s = (worked - began) + last_emit
                 else:
                     with board_view:
@@ -414,8 +414,9 @@ def run_view(board_view, console, period, frames, draw, on_input=None,
                 rate_of(board_view).tick(started, work_s=work_s, at=wrote_at)
                 if (tick is not None and tick()) or (frames and count >= frames):
                     return None
-                leaving, moved, typed = _wait_frame(keys, page, shown, time.monotonic(),
-                                                    beat.wait(time.perf_counter()))
+                waited, room = time.monotonic(), beat.wait(time.perf_counter())
+                swept.idle()     # in the wait for the beat, never in a frame's work
+                leaving, moved, typed = _wait_frame(keys, page, shown, waited, room)
                 leaving, rest = (leaving, ()) if leaving else bindings.act_on(pad or bindings.BARE, typed, state)
                 if leaving:
                     return leaving
@@ -437,8 +438,6 @@ def run_view(board_view, console, period, frames, draw, on_input=None,
         return None
     finally:
         _DRAWN_AT[:] = [None, None]
-        gc.set_threshold(*prev_gc)
-        gc.unfreeze()
         if stalls is not None:
             faulthandler.cancel_dump_traceback_later()
             stalls.close()

@@ -16,7 +16,6 @@ when run as a script; stdout is the drawing's either way:
     101 + index  the picked entry, in ENTRIES order
 """
 import argparse
-import gc
 import sys
 import threading
 import time
@@ -38,7 +37,8 @@ from terminal.ui import bindings, chrome_row, screen as _screen, tty_out
 from terminal.ui.console import Keys
 from terminal.ui.marquee import Marquee
 from terminal.ui.rate import Corner, rate_of
-from terminal.ui.screen import ENTER_KEYS, LIVE_GC_THRESHOLD, PORT, paced
+from terminal.ui.screen import ENTER_KEYS, PORT, paced
+from machine.process import collector
 from machine.rig import hud_locale
 from terminal.ui.chrome import KANA, Chrome, hud_pack
 from terminal.ui.stage import band_of, curtain, live, mode_of, modes, stage
@@ -376,7 +376,7 @@ def _second_question(chosen):
     return menu_hover.second_question(chosen, SUB)
 
 
-def _menu_loop(page, live, keys, args, nav, view, last, console, warmer):
+def _menu_loop(page, live, keys, args, nav, view, last, console, warmer, swept):
     """Run the synchronized, GC-frozen front-page frame loop until a pick or `--frames` exit."""
     can_hold = hasattr(live, 'hold') and not page.legacy_windows
     frame = 0
@@ -406,6 +406,7 @@ def _menu_loop(page, live, keys, args, nav, view, last, console, warmer):
             return 0
         # Crisp 22 Hz cadence during the brief 4-column teletype decode, calm 12.5 Hz when settled.
         period = 0.045 if (now - _PICK_STATE['t']) < chrome_row.DECODE_WINDOW_S else 0.08
+        swept.idle()
         leave, moved, typed = paced(keys, max(0.0, period - (time.monotonic() - now)))
         leave = leave or bindings.act_on(FRONT, typed, nav)[0]
         if leave:
@@ -482,14 +483,10 @@ def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None):
             while (_BROKER['identity'] is None and _BROKER['said'] is None
                    and time.monotonic() < until):
                 time.sleep(0.05)
-    prev_gc = gc.get_threshold()
-    gc.collect()
-    gc.freeze()
-    gc.set_threshold(*LIVE_GC_THRESHOLD)
     warmer = menu_hover.HoverWarmer(stop)
 
     try:
-        with tty_out.high_res_timer(), curtain(page) as live, Keys(
+        with collector.Idle() as swept, tty_out.high_res_timer(), curtain(page) as live, Keys(
                 console, mouse=True, quits=frozenset(), menus=frozenset()) as keys:
             if warmup_tasks:
                 from terminal import warmup
@@ -500,12 +497,10 @@ def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None):
                     on_warmed()
                 last = view['opened'] = time.monotonic()
             hint_tab(last)
-            return _menu_loop(page, live, keys, args, nav, view, last, console, warmer)
+            return _menu_loop(page, live, keys, args, nav, view, last, console, warmer, swept)
     finally:
         stop.set()
         warmer.cancel()
-        gc.set_threshold(*prev_gc)
-        gc.unfreeze()
         deadline = time.monotonic() + 0.15
         for thr in (link, broker_thr, learn, warm):
             if thr is not None and thr.is_alive():
