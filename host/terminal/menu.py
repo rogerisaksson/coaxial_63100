@@ -31,9 +31,10 @@ from rich.text import Text
 from terminal import compiling
 from terminal.compiling import SPIN, SPIN_HZ
 from terminal import loader
+from terminal import menu_hover
 from terminal import readout
 from terminal import stand
-from terminal.ui import ahead, bindings, chrome_row, screen as _screen, tty_out
+from terminal.ui import bindings, chrome_row, screen as _screen, tty_out
 from terminal.ui.console import Keys
 from terminal.ui.marquee import Marquee
 from terminal.ui.rate import Corner, rate_of
@@ -61,10 +62,9 @@ AHEADS = tuple(getattr(page, 'AHEAD', None) for page in loader.pages())
 PAGE_NAMES = tuple(getattr(page, 'NAME', '') for page in loader.pages())
 #: Teletype sweep speed (chars/s), menu hover pre-warm debounce (s), and Braille bar scanner frames.
 TELETYPE_CPS = 280.0
-HOVER_DELAY_S = 0.35
+HOVER_DELAY_S = menu_hover.HOVER_DELAY_S
 SWEEP_BAR = chrome_row.SWEEP_BAR
 _PICK_STATE = {'at': -1, 't': -10.0}
-_HOVER_LOCK = threading.Lock()
 
 
 def _compiling(at, now=None):
@@ -239,21 +239,7 @@ def roster(picked):
 
 def asking(sub):
     """An entry's second question: the same quiet rows, only the pick lit."""
-    entry, who = sub
-    caption, options = SUB[entry]
-    lines = [Text(''),
-             Text.assemble('   ', (ENTRIES[entry][1], 'name'),
-                           ('   ' + caption, 'label')),
-             Text('')]
-    for i, (key, name, what, _code) in enumerate(options):
-        style = 'value' if i == who else 'label'
-        row = Text.assemble((' > ' if i == who else '   ', 'value'),
-                            (key, style), ('  ', ''),
-                            (name, style), ('   ' + what, 'label'))
-        row.no_wrap, row.overflow = True, 'ellipsis'
-        lines.append(row)
-        lines.append(Text(''))
-    return Group(*lines)
+    return menu_hover.asking(sub, ENTRIES, SUB)
 
 
 #: The turntable's box: this many columns of the page, and the drawing
@@ -262,10 +248,8 @@ BOX = 58
 
 
 def readout_rows(tall):
-    """Rows of the right column the readout takes, frame included: a
-    third of the body, never under a status row and five lines, never
-    over twelve lines - the model keeps the rest."""
-    return max(8, min(14, tall // 3 + 2))
+    """Rows of the right column the readout takes, frame included."""
+    return menu_hover.readout_rows(tall)
 
 
 def compose(port, picked, view, size=None, who=None, rate=''):
@@ -383,24 +367,50 @@ FRONT = bindings.page(ROWS, take=_second)
 
 
 def _typed_choice(line):
-    """The chooser's answer to a line typed with no terminal to page on: an
-    entry's number or key, or a second question's option by name - for a
-    line that cannot be asked twice.
-    """
-    numbered = {str(i + 1): 101 + i for i in range(len(ENTRIES))}
-    keyed = {key.lower(): 101 + i
-             for i, (key, _name, _what) in enumerate(ENTRIES)}
-    named = {name.lower(): code for _caption, options in SUB.values()
-             for _key, name, _what, code in options}
-    return numbered.get(line) or keyed.get(line) or named.get(line) or 0
+    """The chooser's answer to a line typed with no terminal to page on."""
+    return menu_hover.typed_choice(line, ENTRIES, SUB)
 
 
 def _second_question(chosen):
-    """The second question an exit code opens - (entry, first option) -
-    or None when the code is an answer in itself."""
-    if chosen is None or (chosen - 101) not in SUB:
-        return None
-    return (chosen - 101, 0)
+    """The second question an exit code opens - (entry, first option) - or None when final."""
+    return menu_hover.second_question(chosen, SUB)
+
+
+def _menu_loop(page, live, keys, args, nav, view, last, console, warmer):
+    """Run the synchronized, GC-frozen front-page frame loop until a pick or `--frames` exit."""
+    can_hold = hasattr(live, 'hold') and not page.legacy_windows
+    frame = 0
+    while True:
+        frame += 1
+        now = time.monotonic()
+        t_work = time.perf_counter()
+        stand.idle(view, now, now - last)
+        last = now
+        if console and not args.frames and nav['picked'] < len(PAGE_NAMES):
+            spec = loader.HOVER_AHEAD.get(PAGE_NAMES[nav['picked']])
+            if (now - _PICK_STATE['t']) >= HOVER_DELAY_S and not _blocking(nav['picked']):
+                warmer.maybe_start(spec)
+        shown = compose(args.port, nav['picked'], view, page.size, nav['who'], rate_of(page).label())
+        if can_hold:
+            live.hold(True, sync=console, diff=console)
+            try:
+                live.update(shown, refresh=True)
+                live.emit()
+            finally:
+                live.hold(False, sync=console, diff=console)
+        else:
+            live.update(shown, refresh=True)
+        work_s = time.perf_counter() - t_work
+        rate_of(page).tick(now, work_s=work_s)
+        if args.frames and frame >= args.frames:
+            return 0
+        # Crisp 22 Hz cadence during the brief 4-column teletype decode, calm 12.5 Hz when settled.
+        period = 0.045 if (now - _PICK_STATE['t']) < chrome_row.DECODE_WINDOW_S else 0.08
+        leave, moved, typed = paced(keys, max(0.0, period - (time.monotonic() - now)))
+        leave = leave or bindings.act_on(FRONT, typed, nav)[0]
+        if leave:
+            return loader.answer(leave)
+        stand.grab(view, keys, moved, time.monotonic())
 
 
 def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None):
@@ -423,7 +433,7 @@ def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None):
 
     page = stage()
     console = page.is_terminal
-    frame, began = 0, time.monotonic()
+    began = time.monotonic()
     who = OPEN.get(args.open)
     nav = {'picked': who[0] if who is not None else 0, 'who': who}
     view = stand.fresh(began)
@@ -448,19 +458,16 @@ def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None):
         broker_thr.start()
         if args.simulated:
             _BROKER['board'] = False
-            learn = threading.Thread(target=_learn, args=(args.port, True),
-                                     daemon=True)
+            learn = threading.Thread(target=_learn, args=(args.port, True), daemon=True)
             learn.start()
         else:
-            link = threading.Thread(target=_watch_link, args=(args.port, stop),
-                                    daemon=True)
+            link = threading.Thread(target=_watch_link, args=(args.port, stop), daemon=True)
             link.start()
         warm = threading.Thread(target=stand.warm, args=(None if args.frames else stop,), daemon=True)
         warm.start()
         if preload is None and not args.frames and not any(
                 k == 'mesh' for k, _l, _f in (warmup_tasks or ())):
-            threading.Thread(target=loader.preload, args=(state,),
-                             daemon=True).start()
+            threading.Thread(target=loader.preload, args=(state,), daemon=True).start()
 
     if not warmup_tasks:
         _start_watchers()
@@ -479,22 +486,11 @@ def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None):
     gc.collect()
     gc.freeze()
     gc.set_threshold(*LIVE_GC_THRESHOLD)
-    hover_state = {'spec': None, 'gen': 0}
-
-    def _hover_warm(spec, gen):
-        with _HOVER_LOCK:
-            if stop.is_set() or hover_state['gen'] != gen:
-                return
-            mod, fn, laid = spec
-            ahead.let_go_except((mod, fn))
-            if stop.is_set() or hover_state['gen'] != gen:
-                return
-            ahead.keep(mod, fn, laid=laid)
+    warmer = menu_hover.HoverWarmer(stop)
 
     try:
         with tty_out.high_res_timer(), curtain(page) as live, Keys(
                 console, mouse=True, quits=frozenset(), menus=frozenset()) as keys:
-            can_hold = hasattr(live, 'hold') and not page.legacy_windows
             if warmup_tasks:
                 from terminal import warmup
                 if not warmup.run_in_curtain(live, keys, page, args.port, warmup_tasks):
@@ -504,46 +500,10 @@ def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None):
                     on_warmed()
                 last = view['opened'] = time.monotonic()
             hint_tab(last)
-            while True:
-                frame += 1
-                now = time.monotonic()
-                t_work = time.perf_counter()
-                stand.idle(view, now, now - last)
-                last = now
-                if console and not args.frames and nav['picked'] < len(PAGE_NAMES):
-                    spec = loader.HOVER_AHEAD.get(PAGE_NAMES[nav['picked']])
-                    settled = (now - _PICK_STATE['t']) >= HOVER_DELAY_S
-                    if spec is not None and settled and spec != hover_state['spec'] and not _blocking(nav['picked']):
-                        hover_state['spec'] = spec
-                        hover_state['gen'] += 1
-                        threading.Thread(target=_hover_warm, args=(spec, hover_state['gen']),
-                                         name='hover-ahead', daemon=True).start()
-                shown = compose(args.port, nav['picked'], view, page.size, nav['who'], rate_of(page).label())
-                if can_hold:
-                    live.hold(True, sync=console, diff=console)
-                    try:
-                        live.update(shown, refresh=True)
-                        live.emit()
-                    finally:
-                        live.hold(False, sync=console, diff=console)
-                else:
-                    live.update(shown, refresh=True)
-                work_s = time.perf_counter() - t_work
-                rate_of(page).tick(now, work_s=work_s)
-                if args.frames and frame >= args.frames:
-                    return 0
-
-                # Crisp 22 Hz cadence during the brief 4-column teletype decode, calm 12.5 Hz when settled.
-                period = 0.045 if (now - _PICK_STATE['t']) < chrome_row.DECODE_WINDOW_S else 0.08
-                leave, moved, typed = paced(
-                    keys, max(0.0, period - (time.monotonic() - now)))
-                leave = leave or bindings.act_on(FRONT, typed, nav)[0]
-                if leave:
-                    return loader.answer(leave)
-                stand.grab(view, keys, moved, time.monotonic())
+            return _menu_loop(page, live, keys, args, nav, view, last, console, warmer)
     finally:
         stop.set()
-        hover_state['gen'] += 1
+        warmer.cancel()
         gc.set_threshold(*prev_gc)
         gc.unfreeze()
         deadline = time.monotonic() + 0.15

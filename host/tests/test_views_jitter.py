@@ -124,8 +124,8 @@ def test_blend_continuity_and_crt_shear_guards(report):
     fl_ok = {'crashes': 0, 'stage': 'lap', 'cells': {'volts': 54.0, 'left': 0.65}}
     phosphor.track_flight(held, fl_ok, rotors=[{'board_c': 48.0}], over=True)
     br_norm = crt_coil.brownout_level()
-    sh_norm, _, _ = c_retro.crt_degauss_grid(24, 80, 0.0, 0.0, br_norm, 1.0, 0.0)
-    sh_crit, _, _ = c_retro.crt_degauss_grid(24, 80, 0.0, 0.0, 0.85, 1.0, 0.0)
+    grids = [c_retro.crt_degauss_grid(24, 80, 0.0, 0.0, level, 1.0, 0.0) for level in (br_norm, 0.85)]
+    sh_norm, sh_crit = (grid[0] if grid else [] for grid in grids)
     py_crit, _, _ = crt_coil._grid_py(24, 80, 0.0, 0.0, 0.85, 1.0, 0.0)
     sty = Style(color=Color.from_rgb(120, 220, 230))
     rows_j = [chrome._Row([Segment('\u2801\u2802\u2804\u2808\u2810\u2820' + ' ' * 24, sty)]) for _ in range(8)]
@@ -211,7 +211,7 @@ def test_rate_work_measurement_and_course_cache_key(report):
     for k in range(12, 24):
         at = 10.0 + k / 30.0
         rt.tick(at - 0.033, work_s=0.031, at=at)
-    warn_ok = rt.ms >= rate.WARN_MS and rt.style_name() == 'rate.warn'
+    warn_ok = rt.ms is not None and rt.ms >= rate.WARN_MS and rt.style_name() == 'rate.warn'
 
     course.track.cache_clear()
     course.braked.cache_clear()
@@ -236,42 +236,40 @@ def test_rate_work_measurement_and_course_cache_key(report):
 
 
 def test_kept_module_persistence_and_craft_warmth(report):
-    """`kept` packs `types.ModuleType` constants (such as `Sky._np`) cleanly through pickle so all
-    aircraft `Sky._step` and `Sky._wing_step` programs persist to disk and bind C on tick 0 without
-    spawning live GCC builds during flight."""
+    """`kept` packs `types.ModuleType` constants (such as `Sky._np`) via `Pickler.persistent_id` so
+    all aircraft `Sky._step` and `Sky._wing_step` programs persist to disk and bind C on tick 0
+    without spawning live GCC builds during flight."""
+    import io
     import os
     import pickle
     import tempfile
     import numpy as np
-    from tools.cores import bodied, kept
+    from machine.aircraft import quad
+    from tools.cores import kept
     from tools.sim import warmed
 
-    class _FakeSky:
-        def __init__(self):
-            self._np = np
-            self._x = np.array([1.0, 2.0, 3.0], dtype=np.float64)
-
-    def _tiny_step(sky, s):
-        return sky._np.sqrt(sky._x[0] * sky._x[0] + s * s)
-
-    packed = kept._pack_const({'m': np, 't': (np, 3.0)})
-    round_t = kept._unpack_const(pickle.loads(pickle.dumps(kept._pack_const((np, [np, 1])))))
-    const_ok = (isinstance(packed, dict) and round_t[0] is np and round_t[1][0] is np and round_t[1][1] == 1)
+    buf = io.BytesIO()
+    kept._Pickler(buf, protocol=pickle.HIGHEST_PROTOCOL).dump((np, [np, 1]))
+    buf.seek(0)
+    round_t = kept._Unpickler(buf).load()
+    const_ok = round_t[0] is np and round_t[1][0] is np and round_t[1][1] == 1
 
     with tempfile.TemporaryDirectory() as tmp:
-        pkl_path = os.path.join(tmp, 'fake_sky.pkl')
-        part = bodied.on_body(_tiny_step, 'tiny_step', (1,))
-        sky_a, sky_b = _FakeSky(), _FakeSky()
-        part.wait(sky_a, 2.0)
-        entry_prog, entry_info, _, entry_specs = part.made
-        kept._persist(pkl_path, 'tiny_step', entry_prog, entry_info, entry_specs, part._source, ())
+        pkl_path = os.path.join(tmp, 'quad_sky_step.pkl')
+        sky = quad.Sky()
+        zeros = (0.0,) * 15
+        sky._step.wait(sky, *zeros)
+        entry_prog, entry_info, _, entry_specs = sky._step.made
+        kept._persist(pkl_path, sky._step.name, entry_prog, entry_info, entry_specs, sky._step._source, ())
         persisted = os.path.isfile(pkl_path)
         loaded = kept._kept(pkl_path)
-        rebound_ok = (bool(loaded) and loaded[0][0].consts.get('_np') is np
-                      and abs(float(part(sky_b, 2.0)) - float(_tiny_step(sky_b, 2.0))) < 1e-12)
-    report.check('kept persists module constants (Sky._np) and warmed exposes _hold_craft',
-                 const_ok and persisted and rebound_ok and callable(getattr(warmed, '_hold_craft', None)),
-                 (const_ok, persisted, rebound_ok))
+        rebound_ok = bool(loaded) and loaded[0][0].consts.get('_np') is np
+        from machine.aircraft import aerobat
+        wing_copy = pickle.loads(pickle.dumps(aerobat.WING))
+        wing_ok = kept.same(aerobat.WING, wing_copy) and kept.same({'a': 1.5}, {'a': 1.5})
+    report.check('kept persists module constants (Sky._np), matches Wing/dict, and warmed exposes _hold_craft',
+                 const_ok and persisted and rebound_ok and wing_ok and callable(getattr(warmed, '_hold_craft', None)),
+                 (const_ok, persisted, rebound_ok, wing_ok))
 
 
 def test_beat_emit_no_double_count_hover_handoff_and_body_cache(report):

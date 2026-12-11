@@ -65,47 +65,20 @@ LOADING = object()
 _MOD_TAG = '__kept_module__'
 
 
-def _pack_const(val):
-    """Replace `types.ModuleType` constants recursively with a picklable `(_MOD_TAG, name)` pair."""
-    if isinstance(val, types.ModuleType):
-        return (_MOD_TAG, val.__name__)
-    if isinstance(val, tuple):
-        return tuple(_pack_const(x) for x in val)
-    if isinstance(val, list):
-        return [_pack_const(x) for x in val]
-    return val
+class _Pickler(pickle.Pickler):
+    """Pickle programs whose traced constants reference live `types.ModuleType` objects (e.g. `Sky._np`)."""
+
+    def persistent_id(self, obj):
+        return (_MOD_TAG, obj.__name__) if isinstance(obj, types.ModuleType) else None
 
 
-def _unpack_const(val):
-    """Restore `(_MOD_TAG, name)` pairs recursively back to live `types.ModuleType` objects."""
-    if isinstance(val, tuple):
-        if len(val) == 2 and val[0] == _MOD_TAG and isinstance(val[1], str):
-            return importlib.import_module(val[1])
-        return tuple(_unpack_const(x) for x in val)
-    if isinstance(val, list):
-        return [_unpack_const(x) for x in val]
-    return val
+class _Unpickler(pickle.Unpickler):
+    """Restore pickled `(_MOD_TAG, name)` persistent IDs back to live `types.ModuleType` objects."""
 
-
-def _pack_entry(entry):
-    """Return a shallow-copied `(prog, info, specs, src, matmuls)` with module refs packed for pickling."""
-    prog, info, specs, src, matmuls = entry
-    if prog.consts:
-        prog = copy.copy(prog)
-        prog.consts = {k: _pack_const(v) for k, v in prog.consts.items()}
-    if specs:
-        specs = [(s[0], s[1], s[2], _pack_const(s[3])) if s[0] in ('guard', 'pin') else s for s in specs]
-    return (prog, info, specs, src, matmuls)
-
-
-def _unpack_entry(entry):
-    """Restore packed module refs inside a persisted `(prog, info, specs, src, matmuls)` entry."""
-    prog, info, specs, src, matmuls = entry
-    if prog.consts:
-        prog.consts = {k: _unpack_const(v) for k, v in prog.consts.items()}
-    if specs:
-        specs = [(s[0], s[1], s[2], _unpack_const(s[3])) if s[0] in ('guard', 'pin') else s for s in specs]
-    return (prog, info, specs, src, matmuls)
+    def persistent_load(self, pid):
+        if isinstance(pid, tuple) and len(pid) == 2 and pid[0] == _MOD_TAG and isinstance(pid[1], str):
+            return importlib.import_module(pid[1])
+        raise pickle.UnpicklingError('unknown persistent id %r' % (pid,))
 
 
 def _key(part):
@@ -284,15 +257,10 @@ def _kept(path):
     """The programs kept in `path` under this stamp, [] where none or another's."""
     try:
         with open(path, 'rb') as f:
-            got = pickle.load(f)
+            got = _Unpickler(f).load()
     except TORN:
         return []
-    if not isinstance(got, dict) or got.get('stamp') != stamp():
-        return []
-    try:
-        return [_unpack_entry(entry) for entry in got['programs']]
-    except TORN:
-        return []
+    return list(got['programs']) if isinstance(got, dict) and got.get('stamp') == stamp() else []
 
 
 def _shape_file(at):
@@ -379,12 +347,11 @@ def _persist(path, name, prog, info, specs, source, matmuls):
     if any(p[3] == src for p in programs):
         return
     programs.append((prog, info, specs, src, matmuls))
-    packed = [_pack_entry(entry) for entry in programs]
     whole = '%s.%d.%d' % (path, os.getpid(), threading.get_ident())
     try:
         os.makedirs(KEPT, exist_ok=True)
         with open(whole, 'wb') as f:
-            pickle.dump({'stamp': stamp(), 'programs': packed}, f, protocol=pickle.HIGHEST_PROTOCOL)
+            _Pickler(f, protocol=pickle.HIGHEST_PROTOCOL).dump({'stamp': stamp(), 'programs': programs})
         os.replace(whole, path)
     except (OSError, TypeError, AttributeError, pickle.PicklingError):
         # a constant pickle cannot carry: held in this process alone
@@ -512,6 +479,10 @@ def same(a, b):
         return False
     if isinstance(a, (list, tuple)):
         return len(a) == len(b) and all(same(x, y) for x, y in zip(a, b))
+    if isinstance(a, dict):
+        return a.keys() == b.keys() and all(same(a[k], b[k]) for k in a)
+    if hasattr(a, '__dict__') and not isinstance(a, types.ModuleType) and type(a).__module__ != 'builtins':
+        return same(vars(a), vars(b))
     if isinstance(a, float):
         return struct.pack('=d', a) == struct.pack('=d', b)
     return isinstance(a, (int, str, bool)) and a == b

@@ -24,7 +24,7 @@ def paged(card, done, pack_ah=None):
     from terminal.views.quad import flight as flown
     from tools.render import page
     steps, frames, flew = [], [], set()
-    was = view.compose, view.flying.Flying, view.Ahead
+    was = view.compose, view.flying.Flying, view._ahead.take
 
     class Done(Exception):
         """What it was flown for is flown."""
@@ -50,7 +50,7 @@ def paged(card, done, pack_ah=None):
                               'volts': cells['volts'], 'watts': cells['watts'], 'left': cells['left']})
             return out
 
-    class Drawing(was[2]):
+    class Drawing(view._ahead.Ahead):
         """The page's drawing, a frame recorded as it is asked: its stage, the gate lit."""
 
         def drawn(self, *args, **kw):
@@ -64,11 +64,13 @@ def paged(card, done, pack_ah=None):
         if done(flew, flight['stage']) or frames[-1]['t'] - frames[0]['t'] > LANDED_S:
             raise Done
         return was[0](console, origin, rotors, frame, flight, trace, now, art, **kw)
-    view.compose, view.flying.Flying, view.Ahead = compose, Flying, Drawing
+    def take(module, function, waits=True, laid=False, grace_s=0.0):
+        return Drawing(module, function, waits=waits, laid=laid, grace_s=grace_s)
+    view.compose, view.flying.Flying, view._ahead.take = compose, Flying, take
     try:
         page.frame('quad', 150, 44, frames=int(LANDED_S * FPS_CAP))
     except Done:
         pass
     finally:
-        view.compose, view.flying.Flying, view.Ahead = was
+        view.compose, view.flying.Flying, view._ahead.take = was
     return steps, frames, (len(frames) - 1) / max(1e-9, frames[-1]['t'] - frames[0]['t'])

@@ -6,9 +6,10 @@ offset. Without `root`, the lowest foot stands on y = 0.
 import math
 from typing import Any
 
-from coaxial.graphics import (arrows as _arrows, drape, drums, engine, form, gpu_motion, head_coax, hoses,
-                              likeness, marks, mecha_coax, mechanism, panels, plated, seat, sneaker, under)
-from coaxial.graphics.callouts import callouts, line, packed
+from coaxial.graphics import (arrows as _arrows, drape, drums, engine, form, gpu_motion, gynoid_layers,
+                              head_coax, hoses, likeness, marks, mecha_coax, mechanism, panels, plated, seat,
+                              sneaker, under)
+from coaxial.graphics.callouts import callouts, packed
 from coaxial.graphics.fsaa import raster_mesh
 from coaxial.graphics.lit import CORE, MESH, PAINTED, PLATE, SKIN, braille, grid, paint, project
 from coaxial.graphics.panels import SHELL
@@ -16,7 +17,6 @@ from coaxial.graphics.props import lines as prop_lines
 from coaxial.graphics.raster import DOTS_X, DOTS_Y
 from coaxial.graphics.shapes import (ellipsoid, limb, loft, moved, sampled, smooth, turn_about,
                                      view)
-from machine.rig import ansi
 from machine.body import figure, mechatronics
 from machine.body.figure import ANKLE_H, FOREARM, HAIR_AT, HEM_AT, SHANK, THIGH, UPPER_ARM
 
@@ -381,53 +381,19 @@ class Follow:
         return at
 
 
-MARK = (((0, 0), '\u253c'), ((-1, 0), '\u2500'), ((-2, 0), '\u2500'), ((1, 0), '\u2500'),
-        ((2, 0), '\u2500'), ((0, -1), '\u2502'), ((0, 1), '\u2502'))
+MARK = gynoid_layers.MARK
 
 
 def _marked(overlay, mark, m, cam, centre, travel, width, height):
-    np = _np()
-    point, ink = mark
-    at = np.asarray(point, float) - (travel[0], 0.0, travel[1])
-    sx, sy, w = project(at[None, :], m, cam, centre)
-    if w[0] <= 0.0:
-        return overlay
-    out = dict(overlay or {})
-    col, row = int(sx[0] // DOTS_X), int(sy[0] // DOTS_Y)
-    for (dc, dr), char in MARK:
-        if 0 <= row + dr < height and 0 <= col + dc < width:
-            out[(row + dr, col + dc)] = (ord(char), packed(ink, None))
-    return out
+    return gynoid_layers.marked(overlay, mark, m, cam, centre, travel, width, height, _np())
 
 
 def _heated(who, heat):
-    if not heat:
-        return who.materials
-    mats = who.materials.copy()
-    for joint, celsius in heat.items():
-        if joint not in who.drums:
-            continue
-        worn, i = paint(ansi.thermal_rgb(celsius)), who.drums[joint]
-        mats[slice(*who.spans[i])] = worn
-        for part, corners in who.patches.get(joint, ()):
-            mats[who.spans[part][0] + corners] = worn
-    return mats
+    return gynoid_layers.heated(who, heat)
 
 
 def _wired(who, frames, root, m, fine, centre):
-    np = _np()
-    depth = np.zeros((int(fine['height']), int(fine['width'])))
-    rgb, layers = np.zeros(depth.shape + (3,)), mechanism.wires(who.parts, frames)
-    low = 0.0 if root is not None else min(min(a[:, 1].min(), b[:, 1].min()) for a, b, _ink in layers)
-    wired = []
-    for a, b, ink in layers:
-        ax, ay, aw = project(a - (0.0, low, 0.0), m, fine, centre)
-        bx, by, bw = project(b - (0.0, low, 0.0), m, fine, centre)
-        dots = np.zeros(depth.shape, bool)
-        for k in np.flatnonzero((aw > 0.0) & (bw > 0.0)):
-            line(dots, (ax[k], ay[k]), (bx[k], by[k]))
-        wired.append((dots, ink))
-    return depth, rgb, wired
+    return gynoid_layers.wired(who, frames, root, m, fine, centre, _np())
 
 
 def _looked(width, height, yaw, pitch, zoom, pan):

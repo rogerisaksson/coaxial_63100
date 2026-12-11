@@ -7,8 +7,6 @@ import pickle
 import sys
 import threading
 
-import numpy as np
-
 from coaxial.graphics import head_coax
 
 #: Maximum stamped `gynoid_body_*.pkl` snapshots retained beside the compiled mesh cache.
@@ -29,6 +27,7 @@ _TORN = (OSError, EOFError, pickle.UnpicklingError, AttributeError, ImportError,
 
 def _body_stamp(key: tuple) -> str:
     """Fast stat-only digest over `key`, head/mecha mesh stamp, graphics sources, and likeness OBJs."""
+    from coaxial.model.blocks import numpy as np
     gfx_dir = os.path.dirname(os.path.abspath(__file__))
     h = hashlib.sha256()
     h.update(('%r|%s|%s|%s|' % (key, head_coax._fast_mesh_stamp(), sys.version_info[:2], np.__version__)).encode('utf-8'))
