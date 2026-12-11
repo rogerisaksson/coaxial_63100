@@ -63,9 +63,13 @@ def _clamp_canon_behind_face(p):
     if wy < 218.0 and pz > -4.0:
         ym = min(122.0, 100.0 + 0.8 * max(0.0, min(ax, 42.0) - 12.0))
         pm = min(0.0, *(po(k, fx, wy) for k in ('forehead-wings', 'face-brows', 'face-inner-cheeks', 'face-outer-cheeks', 'face-oled-mouth')))
-        zl = (min(_eval_wing_z(fx, wy), _eval_brow_z(ax, wy)) if wy >= 164.0
-              else (min(_eval_brow_z(ax, wy), _eval_ocheek_z(ax, wy)) if wy >= 146.0
-                    else ((_eval_icheek_z(ax, wy) if ax < 35.0 else _eval_ocheek_z(ax, wy))
+        ck = fc.cache_key()
+        br_f = ff.eval_faceted_z('brow', ax, wy, fflush.brow_surface(ck), ck)
+        oc_f = ff.eval_faceted_z('ocheek', ax, wy, plate_z('face-outer-cheeks'), ck)
+        ic_f = plate_z('face-inner-cheeks')(ax, wy)
+        zl = (min(_eval_wing_z(fx, wy), _eval_brow_z(ax, wy), br_f) if wy >= 164.0
+              else (min(_eval_brow_z(ax, wy), _eval_ocheek_z(ax, wy), br_f, oc_f) if wy >= 146.0
+                    else ((min(_eval_icheek_z(ax, wy), ic_f) if ax < 35.0 else min(_eval_ocheek_z(ax, wy), oc_f))
                           if (wy >= ym or ax > 35.5) else _eval_mouth_z(math.copysign(min(ax, 34.5), fx), wy) - 3.0))) + pm - 6.8
         if 11.5 <= ax <= 45.0 and 127.5 <= wy <= 156.5:
             zl = min(zl, 9.8)

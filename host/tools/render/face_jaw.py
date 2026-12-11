@@ -17,11 +17,19 @@ def _wrap(x, fy):
     return -(18.180 - 6.580 * t - 2.680 * t * t) * r2 - 12.600 * r2 * r2
 
 
-def _eval_mouth_base(x, y):
+def mouth_unrecessed_z(x, y):
+    """Baseline upper-lip mouth height before chordal arch setback under the flat sketched cheek facet D."""
     p, fy = fc.cfg(), float(y)
     t, r2 = (fy - 88.0) / 18.0, (float(x) / 30.0) ** 2
     s = min(max((fy - LIP_FROM_Y) / (LIP_EDGE_Y - LIP_FROM_Y), 0.0), 1.0)
     return 58.680 + p['oled_z0'] + 7.380 * t + 1.420 * t * t - (LIP_SET_A + LIP_SET_B * r2) * s * s * (3.0 - 2.0 * s) + _wrap(x, fy)
+
+
+def _eval_mouth_base(x, y):
+    fy, r2 = float(y), (float(x) / 30.0) ** 2
+    s = min(max((fy - LIP_FROM_Y) / (LIP_EDGE_Y - LIP_FROM_Y), 0.0), 1.0)
+    arch = r2 * (10.6 * max(0.0, 1.0 - r2) - 0.85 * r2)
+    return mouth_unrecessed_z(x, fy) - arch * s * s * (3.0 - 2.0 * s)
 
 
 _eval_mouth_z = _eval_mouth_base
@@ -69,10 +77,25 @@ MOUTH_REACH_PX = 4.0
 MOUTH_RAIL = (2.85, 2.85, 80.5)
 
 
+def chin_surface():
+    """Smooth chin cap z(x, y): quadratic fit to the chin's coarse hull grid so bilinear cells never crumple the cap."""
+    import math
+    np = np_mod()
+    p = fc.cfg()
+    gx, gy = np.meshgrid(np.linspace(0.0, 18.0, 19), np.linspace(55.0, 76.0, 22))
+    xs, ys = gx.ravel(), gy.ravel()
+    offs = np.array([fhull.panel_offset('jaw-chin-cap', float(x), float(y)) for x, y in zip(xs, ys)])
+    c = np.linalg.lstsq(np.c_[np.ones(len(xs)), xs, ys, xs * xs, ys * ys], offs, rcond=None)[0]
+    fit = lambda ax, fy: float(c[0] + c[1] * ax + c[2] * fy + c[3] * ax * ax + c[4] * fy * fy)
+    return lambda x, y: (fhull.eval_side_midline_z(float(y)) + p['chin_z0']
+                         - p['chin_sx'] * (max(0.0, abs(float(x)) - CHIN_KINK) + 0.14 * min(math.hypot(float(x), 0.75), CHIN_KINK))
+                         + fit(abs(float(x)), float(y)))
+
+
 @fc.cached_panel
 def lower_jaw_and_oled_panels():
     """Build OLED, bezel, chin and jaw honeycombs."""
-    p, fcam, al, prh, np = fc.cfg(), fr.CANONICAL_CAMERAS['front'], fcon.active_loop, fr.profile_ray_honeycomb, np_mod()
+    fcam, al, prh, np = fr.CANONICAL_CAMERAS['front'], fcon.active_loop, fr.profile_ray_honeycomb, np_mod()
     jf = jaw_front()
     lp = al('MOUTH_LOOP')                          # face_partition's cut of the rimmed outline: the even gap, the jaw frames kept clear
     oled = fr.camera_ray_planar_panel(lp, fcam, _eval_mouth_z, (), 0.70, 0.34, 1.8, MOUTH_SCREEN, FRAME_VOID, corner_r_px=0.0)
@@ -80,7 +103,7 @@ def lower_jaw_and_oled_panels():
     bzl = [(451 - dx, py) for dx, py in reversed(bzh)] + [(451 + dx, py) for dx, py in bzh]
     bezel = fr.camera_ray_planar_panel(bzl, fcam, lambda x, y: _eval_mouth_z(x, y) - 5.0, (), 0.0, 0.30, 1.8, BAFFLE_DARK, CHASSIS_CF, corner_r_px=0.0)
     subm = fr.canon_tris_to_head(csg.extrude(csg.filleted2d([(61.5, 6.8), (61.5, 34), (66, 35), (86, 31), (86, 6.8)], r=1.0, n=3), a=-12.5, b=12.5, axis=0, colour=FRAME_VOID, chamfer=0.35).tris())
-    ec = lambda x, y: fhull.eval_side_midline_z(y) + p['chin_z0'] - p['chin_sx'] * (max(0.0, abs(float(x)) - CHIN_KINK) + 0.14 * min(abs(float(x)), CHIN_KINK)) + fhull.panel_offset('jaw-chin-cap', float(x), float(y))
+    ec = chin_surface()
     kinks = []                                     # the triangulation follows the cap's two kinks, never zigzags across them;
     #                                                sampled every mm, so wherever the cap's outline cuts them it cuts a short step
     for kx in (-CHIN_KINK, CHIN_KINK):

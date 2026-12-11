@@ -4,6 +4,8 @@ A faceted plate is planar between its facet vertices, while neighbours such as t
 smooth; facet heights taken from the plate's own surface alone leave steps at the seams. These targets let
 `face_facets` solve the vertex heights that meet the neighbours flush.
 """
+import functools
+
 import numpy as np
 
 from tools.render import face_contours as fcon, face_facets as ff, face_hull as fhull, face_lids as flid, face_ray as fr, face_surfaces as fsurf
@@ -34,12 +36,14 @@ def resample(loop, spacing):
     return a[i] + seg[i] * ((t - s[i]) / np.maximum(ln[i], 1e-9))[:, None]
 
 
-def seam_targets(loop, zfn, neighbours, own=()):
+def seam_targets(loop, zfn, neighbours, own=(), loop_of=None):
     """`((|x|, y), z)` per edge sample of `loop` (surface `zfn`) beside a neighbour loop: the neighbour's height at its
-    nearest edge point, or the plate's own surface beside an `own` loop (one that takes this plate's surface there)."""
-    nbs = [(resample(fcon.active_loop(ln), SPACING), f) for ln, f in neighbours] + [(resample(fcon.active_loop(ln), SPACING), None) for ln in own]
+    nearest edge point, or the plate's own surface beside an `own` loop (one that takes this plate's surface there);
+    the outlines through `loop_of` (the plates as cut)."""
+    loop_of = loop_of or fcon.active_loop
+    nbs = [(resample(loop_of(ln), SPACING), f) for ln, f in neighbours] + [(resample(loop_of(ln), SPACING), None) for ln in own]
     out = []
-    for q in resample(fcon.active_loop(loop), SPACING):
+    for q in resample(loop_of(loop), SPACING):
         best = None
         for pts, f in nbs:
             d = np.hypot(pts[:, 0] - q[0], pts[:, 1] - q[1])
@@ -53,20 +57,42 @@ def seam_targets(loop, zfn, neighbours, own=()):
     return tuple(out)
 
 
-def brow_surface(cache_tok):
+def _brow_plane(loop_of):
+    nbs = (('DIAMOND_LOOP', fsurf.plate_z('forehead-diamond')), ('TIARA_LOOP', fsurf.plate_z('forehead-wings')),
+           ('OCHEEK_L_LOOP', fsurf.plate_z('face-outer-cheeks')))
+    pts = np.array([q for q, _z in seam_targets('BROW_L_LOOP', fsurf.plate_z('face-brows'), nbs, loop_of=loop_of)], float)
+    g = np.array([fhull.panel_offset('face-brows', x, y) for x, y in pts])
+    return np.linalg.lstsq(np.c_[np.ones(len(pts)), pts], g, rcond=None)[0]
+
+
+def brow_surface(cache_tok, loop_of=None):
     """The brows' surface z(x, y): their law on the plane (least squares over |x| and y) through their grid's offsets
     along the stretches where they meet the diamond, the tiara and the outer cheek, the depth and tilt their neighbours
-    hold them at. The law is convex, so the brows span their edges convex; their grid inside, fitted while the fit saw
-    no facets, no longer dents them."""
-    if cache_tok not in _PLANE:
-        nbs = (('DIAMOND_LOOP', fsurf.plate_z('forehead-diamond')), ('TIARA_LOOP', fsurf.plate_z('forehead-wings')),
-               ('OCHEEK_L_LOOP', fsurf.plate_z('face-outer-cheeks')))
-        pts = np.array([q for q, _z in seam_targets('BROW_L_LOOP', fsurf.plate_z('face-brows'), nbs)], float)
-        g = np.array([fhull.panel_offset('face-brows', x, y) for x, y in pts])
-        _PLANE.clear()
-        _PLANE[cache_tok] = np.linalg.lstsq(np.c_[np.ones(len(pts)), pts], g, rcond=None)[0]
-    c = _PLANE[cache_tok]
+    hold them at (outlines through `loop_of`, the plates as cut). The law is convex, so the brows span their edges
+    convex; their grid inside, fitted while the fit saw no facets, no longer dents them."""
+    if loop_of is not None:
+        c = _brow_plane(loop_of)
+    else:
+        if cache_tok not in _PLANE:
+            _PLANE.clear()
+            _PLANE[cache_tok] = _brow_plane(fcon.active_loop)
+        c = _PLANE[cache_tok]
     return lambda x, y: fsurf._eval_brow_z(x, y) + float(c[0] + c[1] * abs(float(x)) + c[2] * float(y))
+
+
+@functools.lru_cache(maxsize=2)
+def brow_laid(cache_tok):
+    """The brows as they were laid before their sketch (what face_creases fits their planes to), z(x, y): their layout
+    over brow_surface, flush with the diamond, the tiara and the outer cheek as laid, beside the nose's root at their own
+    height; every outline as face_partition takes it, so nothing hangs on its cut or on the sketch."""
+    from tools.render import face_partition as fpart
+    loops = fpart.input_loops(cache_tok)
+    loop_of, eoc = loops.__getitem__, fsurf.plate_z('face-outer-cheeks')
+    nbs = (('DIAMOND_LOOP', fsurf.plate_z('forehead-diamond')), ('TIARA_LOOP', fsurf.plate_z('forehead-wings')),
+           ('OCHEEK_L_LOOP', lambda x, y: ff.eval_faceted_z('ocheek', x, y, eoc, cache_tok, laid=True)))
+    seams = seam_targets('BROW_L_LOOP', fsurf.plate_z('face-brows'), nbs, own=('NOSE_LOOP',), loop_of=loop_of)
+    eb = brow_surface(cache_tok, loop_of)
+    return lambda x, y: ff.eval_faceted_z('brow', x, y, eb, cache_tok, seams, laid=True)
 
 
 def brow_seams(cache_tok):

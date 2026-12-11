@@ -1,7 +1,8 @@
 """The nose's surface: ruled rows over the inner cheek, the dorsum laid under them by the eyes."""
 import functools
 
-from tools.render import face_cranium as fc, face_facet_specs as ffs, face_facets as ff, face_hull as fhull, face_ray as fr
+from tools.render import face_facet_specs as ffs, face_facets as ff, face_hull as fhull, face_ray as fr
+from tools.render.face_cranium import cache_key
 from tools.render.face_honeycomb import np_mod
 from tools.render.face_surfaces import _eval_icheek_z
 
@@ -9,6 +10,12 @@ from tools.render.face_surfaces import _eval_icheek_z
 #: (mm) down into the lip and up the underside, not in a crisp edge: robot_face_1's turns softly there (the user's
 #: ask); the round lies in the lip band, the columella above it straight (its angle held).
 NOSE_LIP_ROUND_MM, ROUNDED = (1.75, 0.75), (('col', 'col_lip'), ('ala', 'ala_lip'))
+
+
+def _qstep(a, b, v):
+    """C2 quintic smootherstep between `a` and `b` at `v` (zero first and second derivatives at both endpoints)."""
+    s = min(max((float(v) - float(a)) / (float(b) - float(a)), 0.0), 1.0)
+    return s * s * s * (10.0 - 15.0 * s + 6.0 * s * s)
 
 
 def _bands(rows):
@@ -31,14 +38,15 @@ def _bands(rows):
 
 def _nose_ruled(seam, ck):
     """The nose's surface and crease lines on its regions (the reference polygon's faces): flat regions on their facets,
-    the ruled ones (flank, ala) straight across between their inner and outer lines at every height; creases along the
-    whole of every line where two regions meet (the fold fading along it), outside the eye's soft zone."""
+    the ruled ones (flank, ala) straight across between their inner and outer lines at every height; creases along
+    every line where two regions meet plus the root's width-bend rows."""
     np = np_mod()
     from matplotlib.tri import Triangulation
     _ax, pts3, tris, _ti = ff._poly_data('nose', seam, ck)
     tags, p3 = ffs.NOSE_REGIONS, np.asarray(pts3, float)
     find = Triangulation(p3[:, 0], p3[:, 1], np.asarray(tris, int)).get_trifinder()
-    rows = {k: [(y, xi, seam(xi, y) + di, xo, seam(xo, y) + do) for y, xi, di, xo, do in v] for k, v in ffs.NOSE_RULED.items()}
+    rows = {k: [(y, xi, seam(xi, y) + di, xo, seam(xo, y) + do)
+                for y, xi, di, xo, do in v] for k, v in ffs.NOSE_RULED.items()}
     bands = _bands(rows)
     tri_a = np.asarray(tris, int)
     va, vb, vc = p3[tri_a[:, 0]], p3[tri_a[:, 1]], p3[tri_a[:, 2]]
@@ -76,14 +84,14 @@ def _nose_ruled(seam, ck):
         a, b, c = planes[ti]
         return float(a * ax + b * fy + c)
 
-    em = {}
+    em: dict[tuple[int, int], list[int]] = {}
     for ti, (a, b, c) in enumerate(tris):
         for u, v in ((a, b), (b, c), (c, a)):
             em.setdefault((min(u, v), max(u, v)), []).append(ti)
-    nr = [np.cross(p3[b] - p3[a], p3[c] - p3[a]) for a, b, c in tris]
-    nr = [n / max(float(np.linalg.norm(n)), 1e-12) for n in nr]
-    keep = [e for e, adj in em.items() if len(adj) == 2 and tags[adj[0]] != tags[adj[1]]
-            and ff._eye_soft_w(0.5 * (p3[e[0]][0] + p3[e[1]][0]), 0.5 * (p3[e[0]][1] + p3[e[1]][1])) < 0.35]
+    keep = [e for e, adj in em.items() if len(adj) == 2 and (
+        tags[adj[0]] != tags[adj[1]]
+        or (tags[adj[0]] == 'root' and abs(p3[e[0]][1] - p3[e[1]][1]) < 1e-3 and 138.5 <= p3[e[0]][1] <= 143.5)
+    )]
     segs = []
     for sgn in (1.0, -1.0):
         us, vs, _w, _h = fr.project_uv_batch(np.array([(sgn * x, y, ez(sgn * x, y)) for x, y, _z in pts3], float), 'front')
@@ -93,14 +101,13 @@ def _nose_ruled(seam, ck):
 
 #: The nose's dorsum lies under its rows, its outer lines (where it meets the inner cheeks) held, its flanks ruled
 #: between: nothing at its tip (BRIDGE_HINGE_Y), deepening in one straight line up its straight bridge (to
-#: BRIDGE_LINE_Y), easing in to BRIDGE_DROP_MM by the eyes (BRIDGE_FULL_Y to BRIDGE_HOLD_Y) and back to nothing where
-#: its arms reach its root (BRIDGE_ROOT_Y): robot_face_1's far eye shows past the bridge in 3/4, the root as it was.
-BRIDGE_HINGE_Y, BRIDGE_LINE_Y, BRIDGE_FULL_Y, BRIDGE_HOLD_Y, BRIDGE_ROOT_Y = 113.0, 131.5, 137.5, 140.0, 147.5
-BRIDGE_DROP_MM = 3.5
+#: BRIDGE_LINE_Y), easing in to BRIDGE_DROP_MM by the eyes (BRIDGE_FULL_Y) and back via a C2 quintic to BRIDGE_ROOT_Y.
+BRIDGE_HINGE_Y, BRIDGE_LINE_Y, BRIDGE_FULL_Y, BRIDGE_ROOT_Y = 113.0, 131.5, 137.5, 149.5
+BRIDGE_DROP_MM, NOSE_PLANE_STEP_MM = 3.5, 0.42
 
 
 def _dorsum_drop(y):
-    """The dorsum's drop (mm) at height y: straight from the tip, its slope eased out to the plateau, eased back."""
+    """The dorsum's drop (mm) at height y: straight from the tip, its slope eased out to the plateau, C2-eased back."""
     fy, k = float(y), BRIDGE_DROP_MM / (BRIDGE_LINE_Y - BRIDGE_HINGE_Y + 0.5 * (BRIDGE_FULL_Y - BRIDGE_LINE_Y))
     if fy <= BRIDGE_HINGE_Y or fy >= BRIDGE_ROOT_Y:
         return 0.0
@@ -109,8 +116,7 @@ def _dorsum_drop(y):
     if fy <= BRIDGE_FULL_Y:
         t = fy - BRIDGE_LINE_Y
         return k * (BRIDGE_LINE_Y - BRIDGE_HINGE_Y + t - 0.5 * t * t / (BRIDGE_FULL_Y - BRIDGE_LINE_Y))
-    s = max(0.0, (fy - BRIDGE_HOLD_Y) / (BRIDGE_ROOT_Y - BRIDGE_HOLD_Y))
-    return BRIDGE_DROP_MM * (1.0 - s * s * (3.0 - 2.0 * s))
+    return BRIDGE_DROP_MM * (1.0 - _qstep(BRIDGE_FULL_Y, BRIDGE_ROOT_Y, fy))
 
 
 @functools.lru_cache(maxsize=1)
@@ -131,9 +137,14 @@ def _bridge_drop(x, y):
 
 
 def nose_surface():
-    """(z(x, y), creases) of the nose: its ruled rows over the inner cheek at each row's edge (_nose_ruled)."""
+    """(z(x, y), creases) of the nose: smooth edge interpolation, C2 dorsum drop, and step relief over flat plane P."""
+    np = np_mod()
     e_ir = lambda x, y: _eval_icheek_z(x, y) + fhull.panel_offset('face-inner-cheeks', float(x), float(y))
     edge: dict[float, float] = {}
     for vx, vy, _dz in ffs.FACET_SPECS['nose'][1]:
         edge[float(vy)] = max(edge.get(float(vy), 0.0), float(vx))
-    return _nose_ruled(lambda x, y: e_ir(edge[min(edge, key=lambda r: abs(r - float(y)))], y) - _bridge_drop(x, y), fc.cache_key())
+    eys = np.array(sorted(edge))
+    exs = np.array([edge[y] for y in eys])
+    row_x = lambda y: float(np.interp(float(y), eys, exs))
+    base = lambda x, y: e_ir(row_x(y), y) + NOSE_PLANE_STEP_MM * (1.0 - _qstep(136.0, 150.0, y)) - _bridge_drop(x, y)
+    return _nose_ruled(base, cache_key())

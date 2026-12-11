@@ -139,20 +139,50 @@ GRID_OF = {'forehead-diamond': 'forehead-wings'}
 
 
 def plate_z(pid):
-    """Surface z(x, y) mm of the plates on panel grid `pid`: their law plus the fitted grid offset, the inner cheek
-    cut by its two planes."""
+    """Surface z(x, y) mm of the plates on panel grid `pid`: their law plus the fitted grid offset; the inner cheek
+    flat on its solved planes and cylindrical upper-arm roll, clear of the eye."""
     law = {'face-brows': _eval_brow_z, 'face-inner-cheeks': _eval_icheek_z, 'face-outer-cheeks': _eval_ocheek_z, 'forehead-wings': eval_cranio_z,
            'forehead-diamond': _eval_diamond_z}[pid]
     raw = lambda x, y: law(x, y) + fhull.panel_offset(GRID_OF.get(pid, pid), float(x), float(y))
     if pid == 'face-inner-cheeks':
-        return lambda x, y: max(_icheek_cut(raw, abs(float(x)), float(y)), eye_floor_z(x, y, ICHEEK_EYE_CLEAR))
+        cut = icheek_planes()
+        return lambda x, y: max(_icheek_plane(abs(float(x)), float(y), cut), eye_floor_z(x, y, ICHEEK_EYE_CLEAR))
     return raw
 
 
-#: The inner cheek's planes (z = a x + b y + c, |x|): P over the red edge, D under it; the edge from E0 to E1.
+#: The inner cheek's planes as laid (z = a x + b y + c, |x|): P over the edge, D under the edge from E0 to E1;
+#: above ICHEEK_ARM (the strip over the eye's inner corner) P carried on, tilted up ICHEEK_U_TILT to meet the brow.
+#: The plate's law cut by them is the plate as laid, recessed medially beside the nose.
 ICHEEK_P, ICHEEK_D, ICHEEK_EDGE, ICHEEK_ARM = (-0.544787, -0.204079, 88.931039), (-1.098979, 0.098551, 69.056219), ((28.02, 115.53), (19.86, 103.19)), 133.5
-#: The strip above the eye's inner corner (y >= ICHEEK_ARM): ICHEEK_P carried on, tilted up to meet the brow.
-ICHEEK_U = (-0.544787, 0.592139, -17.364121)
+ICHEEK_U_TILT = 0.796218
+#: Medial orbital recess (mm) of the inner cheek beside the nose while keeping plane P clear of the eye display dome.
+ORBIT_RECESS_MM = 0.85
+
+
+def _orbit_recess(ax, fy):
+    """Medial orbital recess (mm) of the inner cheek between the nostril top and the brow root."""
+    s = fc._sstep
+    return ORBIT_RECESS_MM * s(122.0, 136.0, fy) * s(151.0, 144.0, fy) * s(20.0, 11.0, ax)
+
+
+def _strip_laid(p):
+    """The laid upper plane over ICHEEK_ARM: plane `p` carried on, tilted up ICHEEK_U_TILT."""
+    return p[0], p[1] + ICHEEK_U_TILT, p[2] - ICHEEK_U_TILT * ICHEEK_ARM
+
+
+def icheek_planes():
+    """(P, D, cu, arm_y, edge) the inner cheek lies on (face_creases.icheek)."""
+    from tools.render import face_creases as fcr
+    return fcr.icheek(fc.cache_key())
+
+
+def icheek_laid(x, y):
+    """The inner cheek as laid (|x|, y): its law cut by its laid planes and recessed into the medial eye socket."""
+    ax, fy = abs(float(x)), float(y)
+    p, d, u, ((x0, y0), (x1, y1)) = ICHEEK_P, ICHEEK_D, _strip_laid(ICHEEK_P), ICHEEK_EDGE
+    upper = ((ax - x0) * (y0 - y1) + (fy - y0) * (x1 - x0)) * ((12.0 - x0) * (y0 - y1) + (120.0 - y0) * (x1 - x0)) > 0.0
+    a, b, c = u if fy >= ICHEEK_ARM else (p if upper else d)
+    return min(_eval_icheek_z(ax, fy) + fhull.panel_offset('face-inner-cheeks', ax, fy), a * ax + b * fy + c) - _orbit_recess(ax, fy)
 
 
 #: The inner cheek's kink curves are laid in points this far apart (mm): its triangulation snaps closer ones together.
@@ -161,24 +191,16 @@ KINK_MM = 2.0
 
 def icheek_kinks(step=0.25):
     """Where the inner cheek's surface (plate_z) changes piece, as canonical (|x|, y) polylines: the edge between its
-    planes P and D, the line where the strip U begins, where its law dips under the cut plane, and where the eye's
-    clearance shell rises over the cut: the creases its triangulation follows."""
+    planes P and D, and where the eye's clearance shell rises over them: the creases its triangulation follows."""
     import contourpy
     import numpy as np
-    raw = lambda x, y: _eval_icheek_z(x, y) + fhull.panel_offset('face-inner-cheeks', float(x), float(y))
+    planes = icheek_planes()
     xs, ys = np.arange(0.0, 42.0, step), np.arange(92.0, 168.0, step)
     gx, gy = np.meshgrid(xs, ys)
-    law = np.vectorize(lambda x, y: raw(x, y))(gx, gy)
-    upper = lambda x, y: ((x - ICHEEK_EDGE[0][0]) * (ICHEEK_EDGE[0][1] - ICHEEK_EDGE[1][1]) + (y - ICHEEK_EDGE[0][1]) * (ICHEEK_EDGE[1][0] - ICHEEK_EDGE[0][0])
-                          ) * ((12.0 - ICHEEK_EDGE[0][0]) * (ICHEEK_EDGE[0][1] - ICHEEK_EDGE[1][1]) + (120.0 - ICHEEK_EDGE[0][1]) * (ICHEEK_EDGE[1][0] - ICHEEK_EDGE[0][0])) > 0.0
-    def plane_at(x, y):
-        a, b, c = ICHEEK_U if y >= ICHEEK_ARM else (ICHEEK_P if upper(x, y) else ICHEEK_D)
-        return a * x + b * y + c
-    plane = np.vectorize(plane_at)(gx, gy)
-    cut = np.minimum(law, plane)
+    face = np.vectorize(lambda x, y: _icheek_plane(x, y, planes))(gx, gy)
     shell = np.vectorize(lambda x, y: eye_floor_z(x, y, ICHEEK_EYE_CLEAR))(gx, gy)
-    out = [list(ICHEEK_EDGE), [(0.0, ICHEEK_ARM), (42.0, ICHEEK_ARM)]]
-    for field in (law - plane, np.where(np.isfinite(shell), cut - shell, 50.0)):
+    out = [list(planes[4])]
+    for field in (np.where(np.isfinite(shell), face - shell, 50.0),):
         for raw_line in contourpy.contour_generator(xs, ys, field).lines(0.0):
             line = np.asarray(raw_line, float)
             arc = np.r_[0.0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))]
@@ -202,12 +224,13 @@ def icheek_crease_px(side):
     return tuple(segs)
 
 
-def _icheek_cut(raw, x, y):
-    z = raw(x, y)
-    (x0, y0), (x1, y1) = ICHEEK_EDGE
+def _icheek_plane(x, y, planes):
+    """The inner cheek's solved facet surface at (|x|, y) of `planes` (P, D, cu, arm_y, edge)."""
+    p, d, cu, arm_y, ((x0, y0), (x1, y1)) = planes
     upper = ((x - x0) * (y0 - y1) + (y - y0) * (x1 - x0)) * ((12.0 - x0) * (y0 - y1) + (120.0 - y0) * (x1 - x0)) > 0.0
-    a, b, c = ICHEEK_U if y >= ICHEEK_ARM else (ICHEEK_P if upper else ICHEEK_D)
-    return min(z, a * x + b * y + c)
+    if upper:
+        return p[0] * x + p[1] * y + p[2] + cu * max(float(y) - arm_y, 0.0) ** 2
+    return d[0] * x + d[1] * y + d[2]
 
 
 #: The inner cheek's medial boundary (y, |x| mm, the plate's loop on the cheek) and how much it rolls down along the

@@ -1,4 +1,4 @@
-"""Conformal piecewise-planar architectural facets, crease recovery and sharp normals for white panels."""
+"""Conformal piecewise-planar architectural facets, crease recovery and sharp normals."""
 import math
 import os
 import sys
@@ -16,10 +16,7 @@ _POLY_CACHE: dict[tuple, tuple] = {}
 
 
 def _nostril_ao_cols(radius=2.44, depth=2.0, shrink=0.6, n=16, grid=160):
-    """The light reaching each band of a nostril's rounded rim (quarter-ellipse profile: radius R (1 - s sin a), depth
-    D (1 - cos a), a over a quarter turn; the design bore R 2.44 mm, the rim 2 mm deep): the cosine-weighted share of the
-    directions about the band's normal that leave through the opening (a bowl: those crossing the rim's plane inside its
-    radius), as the shell's colour that much darker."""
+    """Cosine-weighted open-sky colour bands along a quarter-ellipse nostril vault."""
     import numpy as np
     g = (np.arange(grid) + 0.5) / grid
     u1, u2 = np.meshgrid(g, g)
@@ -40,16 +37,10 @@ def _nostril_ao_cols(radius=2.44, depth=2.0, shrink=0.6, n=16, grid=160):
     return tuple(out)
 
 
-#: The nostrils' vault (mm deep, bored up into the nose: a pocket behind its 2.75 mm shell holds the floor) narrowing
-#: to (1 - shrink) of the opening at its foot: a deep inward vault that reads dark as robot_face_1's (the user's ask).
-NOSTRIL_RIM_DEPTH_MM, NOSTRIL_RIM_SHRINK = 4.0, 0.4
+#: Inward nostril vault depth (mm) and narrowing factor matching robot_face_1's rim luminance.
+NOSTRIL_RIM_DEPTH_MM, NOSTRIL_RIM_SHRINK = 2.4, 0.42
 NOSTRIL_AO_COLS = _nostril_ao_cols(depth=NOSTRIL_RIM_DEPTH_MM, shrink=NOSTRIL_RIM_SHRINK)
-
-#: The plates whose facets blend into their law about the eye; every other faceted plate stays planes there.
-EYE_BLENDED = ()
-#: Faceted plates that rest on the eye's display grown by its clearance where they would dip behind it (the inner
-#: cheek's way): the facets stay planes, the clearance shell takes over past their kink, no blend.
-EYE_FLOORED = ('ocheek',)
+EYE_BLENDED, EYE_FLOORED = (), ('ocheek',)
 
 
 def _eye_soft_w(ax, fy):
@@ -79,8 +70,7 @@ def _tri_d2(qx, qy, x0, y0, x1, y1, x2, y2):
 
 
 def _bary(pts3, tris, qx, qy):
-    """Vertex weights of the facet plane at `(qx, qy)`: the facet holding it, else the facet nearest it (by its edges:
-    the nearest centre can be a far facet's, whose plane steps away from its neighbours' past the network)."""
+    """Vertex weights of the facet plane holding `(qx, qy)`, else the nearest facet by edge distance."""
     best = None
     for a, b, c in tris:
         (x0, y0, _z0), (x1, y1, _z1), (x2, y2, _z2) = pts3[a], pts3[b], pts3[c]
@@ -113,18 +103,26 @@ def _flush(pts3, tris, abs_x, seams):
     return [(p[0], p[1], p[2] + float(d)) for p, d in zip(pts3, dh)]
 
 
-def _poly_data(pid, base_fn, cache_tok=None, seams=()):
-    key = (pid, cache_tok, hash(seams))
+#: Plates faceted from the user's crease sketch (face_creases); laid=True reads their FACET_SPECS layout.
+SKETCHED = ('brow', 'ocheek')
+
+
+def _poly_data(pid, base_fn, cache_tok=None, seams=(), laid=False):
+    key = (pid, cache_tok, hash(seams), laid)
     if cache_tok is not None and key in _POLY_CACHE:
         return _POLY_CACHE[key]
-    abs_x, vspec, tris = FACET_SPECS[pid]
-    pts3 = [(vx, vy, float(base_fn(vx, vy)) + dz) for vx, vy, dz in vspec]
-    if not abs_x:
-        by_xy = {(round(vx, 3), round(vy, 3)): i for i, (vx, vy, _dz) in enumerate(vspec)}
-        pts3 = [(vx, vy, 0.5 * (pts3[i][2] + pts3[j][2])) if (j := by_xy.get((round(-vx, 3), round(vy, 3)))) is not None and j != i else pts3[i]
-                for i, (vx, vy, _dz) in enumerate(vspec)]
-    if seams:
-        pts3 = _flush(pts3, tris, abs_x, seams)
+    if pid in SKETCHED and not laid:
+        from tools.render import face_creases as fcr
+        abs_x, (pts3, tris) = True, fcr.network(cache_tok, pid)
+    else:
+        abs_x, vspec, tris = FACET_SPECS[pid]
+        pts3 = [(vx, vy, float(base_fn(vx, vy)) + dz) for vx, vy, dz in vspec]
+        if not abs_x:
+            by_xy = {(round(vx, 3), round(vy, 3)): i for i, (vx, vy, _dz) in enumerate(vspec)}
+            pts3 = [(vx, vy, 0.5 * (pts3[i][2] + pts3[j][2])) if (j := by_xy.get((round(-vx, 3), round(vy, 3)))) is not None and j != i else pts3[i]
+                    for i, (vx, vy, _dz) in enumerate(vspec)]
+        if seams:
+            pts3 = _flush(pts3, tris, abs_x, seams)
     t_info = []
     for a, b, c in tris:
         p0, p1, p2 = pts3[a], pts3[b], pts3[c]
@@ -138,9 +136,9 @@ def _poly_data(pid, base_fn, cache_tok=None, seams=()):
     return res
 
 
-def eval_faceted_z(pid, x, y, base_fn, cache_tok=None, seams=()):
-    """Evaluate C0 piecewise-planar `Z(x, y)` blending smoothly into `base_fn` near eyes."""
-    abs_x, _pts3, _tris, t_info = _poly_data(pid, base_fn, cache_tok, seams)
+def _facet_only(pid, x, y, base_fn, cache_tok=None, seams=(), laid=False):
+    """The facets' own z at `(x, y)` without eye-clearance floor."""
+    abs_x, _pts3, _tris, t_info = _poly_data(pid, base_fn, cache_tok, seams, laid)
     qx, qy = (abs(float(x)) if abs_x else float(x)), float(y)
     best_d2, z_f = 1e18, 0.0
     for x0, y0, x1, y1, x2, y2, den, pa, pb, pc in t_info:
@@ -149,15 +147,20 @@ def eval_faceted_z(pid, x, y, base_fn, cache_tok=None, seams=()):
         w0 = ((y1 - y2) * (qx - x2) + (x2 - x1) * (qy - y2)) / den
         w1 = ((y2 - y0) * (qx - x2) + (x0 - x2) * (qy - y2)) / den
         if w0 >= -1e-6 and w1 >= -1e-6 and (1.0 - w0 - w1) >= -1e-6:
-            z_f = pa * qx + pb * qy + pc
-            break
+            return pa * qx + pb * qy + pc
         d2 = _tri_d2(qx, qy, x0, y0, x1, y1, x2, y2)
         if d2 < best_d2:
             best_d2, z_f = d2, pa * qx + pb * qy + pc
+    return z_f
+
+
+def eval_faceted_z(pid, x, y, base_fn, cache_tok=None, seams=(), laid=False):
+    """Evaluate C0 piecewise-planar `Z(x, y)`, floored on the eye clearance shell when in `EYE_FLOORED`."""
+    z_f = _facet_only(pid, x, y, base_fn, cache_tok, seams, laid)
     if pid in EYE_FLOORED:
         from tools.render import face_surfaces as fsurf
         z_f = max(z_f, fsurf.eye_floor_z(x, y, fsurf.ICHEEK_EYE_CLEAR))
-    w = _eye_soft_w(qx, qy) if pid in EYE_BLENDED else 0.0
+    w = _eye_soft_w(abs(float(x)), float(y)) if pid in EYE_BLENDED else 0.0
     return (w * float(base_fn(x, y)) + (1.0 - w) * z_f) if w > 1e-4 else z_f
 
 
@@ -195,32 +198,17 @@ def _floor_kinks(pid, side, base_fn, project_uv_batch, cache_tok, seams):
                      for x in xs] for y in ys])
     gap = np.where(np.isfinite(gap), gap, 50.0)
     out = []
-    for line in contourpy.contour_generator(xs, ys, gap).lines(0.0):
-        q = np.asarray(line, float)[::8]
-        if len(q) < 2:
+    for raw_line in contourpy.contour_generator(xs, ys, gap).lines(0.0):
+        line = np.asarray(raw_line, float)
+        arc = np.r_[0.0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))]
+        if arc[-1] < 1.5:
             continue
-        z = np.array([fsurf.eye_floor_z(sgn * a, b, fsurf.ICHEEK_EYE_CLEAR) for a, b in q])
+        s = np.linspace(0.0, arc[-1], int(arc[-1] // 1.5) + 2)
+        q = np.c_[np.interp(s, arc, line[:, 0]), np.interp(s, arc, line[:, 1])]
+        z = np.array([eval_faceted_z(pid, sgn * a, b, base_fn, cache_tok, seams) for a, b in q])
         us, vs, _w, _h = project_uv_batch(np.c_[sgn * q[:, 0], q[:, 1], z], 'front')
         out += [((float(us[i]), -float(vs[i])), (float(us[i + 1]), -float(vs[i + 1]))) for i in range(len(q) - 1)]
     return tuple(out)
-
-
-def _facet_only(pid, x, y, base_fn, cache_tok, seams):
-    """The facets' own z at (x, y), no floor."""
-    abs_x, _pts3, _tris, t_info = _poly_data(pid, base_fn, cache_tok, seams)
-    qx, qy = (abs(float(x)) if abs_x else float(x)), float(y)
-    best_d2, z_f = 1e18, 0.0
-    for x0, y0, x1, y1, x2, y2, den, pa, pb, pc in t_info:
-        if abs(den) < 1e-12:
-            continue
-        w0 = ((y1 - y2) * (qx - x2) + (x2 - x1) * (qy - y2)) / den
-        w1 = ((y2 - y0) * (qx - x2) + (x0 - x2) * (qy - y2)) / den
-        if w0 >= -1e-6 and w1 >= -1e-6 and (1.0 - w0 - w1) >= -1e-6:
-            return pa * qx + pb * qy + pc
-        d2 = _tri_d2(qx, qy, x0, y0, x1, y1, x2, y2)
-        if d2 < best_d2:
-            best_d2, z_f = d2, pa * qx + pb * qy + pc
-    return z_f
 
 
 def faceted_args(pid, side, base_fn, project_uv_batch, head_sx, cache_tok=None, seams=()):
@@ -236,29 +224,58 @@ def _mesh_key(np, r, c):
 
 
 def _split_wh_smooth(r, c, cr, rw):
+    from tools.render import face_creases as fcr, face_ray as fr, face_surfaces as fsurf
     np = fh.np_mod()
     v, t = _mesh_key(np, r, c)
     if cr >= 20.0 or len(t) < 8:
         return rw._smooth_normals(v, t, cr)[2]
-    p = list(range(len(v)))
-
-    def find(i):
-        while p[i] != i:
-            p[i] = p[p[i]]; i = p[i]
-        return i
-
+    n_sharp = rw._smooth_normals(v, t, cr)[2]
+    n_round = rw._smooth_normals(v, t, 48.0)[2]
+    vc = fr.head_to_canon(v)
+    ef = np.array([fsurf.eye_floor_z(x, y, fsurf.ICHEEK_EYE_CLEAR) for x, y, _z in vc])
+    on_d = np.isfinite(ef) & (vc[:, 2] <= ef + 0.08)
+    td, tp = on_d[t].all(1), (~on_d)[t].all(1)
+    ts, n_base = ~(td | tp), n_sharp.copy()
+    if bool(on_d.any()):
+        dm = td | ts
+        vd_acc = np.zeros((len(v), 3), float)
+        np.add.at(vd_acc, t[dm].ravel(), rw._smooth_normals(v, t[dm], 80.0)[2])
+        vd_len = np.linalg.norm(vd_acc, axis=1, keepdims=True)
+        has_vd, vd_nrm = (vd_len[:, 0] > 1e-12), vd_acc / np.maximum(vd_len, 1e-12)
+        if bool(td.any()):
+            dst_d = (np.nonzero(td)[0][:, None] * 3 + np.arange(3)[None, :]).ravel()
+            tv = t[td].ravel()
+            n_base[dst_d] = np.where(has_vd[tv, None], vd_nrm[tv], n_sharp[dst_d])
+        if bool(tp.any()) and bool(ts.any()):
+            np_tp = rw._smooth_normals(v, t[tp], cr)[2].reshape(-1, 3, 3)
+            fn = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]])
+            fn /= np.maximum(np.linalg.norm(fn, axis=1, keepdims=True), 1e-12)
+            v_to_p: dict[int, list] = {}
+            for ti_p, tri_p in enumerate(t[tp]):
+                for ci in range(3):
+                    v_to_p.setdefault(int(tri_p[ci]), []).append(np_tp[ti_p, ci])
+            for ti_s in np.nonzero(ts)[0]:
+                for ci in range(3):
+                    u = int(t[ti_s, ci])
+                    if on_d[u] and has_vd[u]:
+                        n_base[3 * ti_s + ci] = vd_nrm[u]
+                    elif u in v_to_p:
+                        n_base[3 * ti_s + ci] = max(v_to_p[u], key=lambda cn, f0=fn[ti_s]: float(np.dot(cn, f0)))
+    w_roll = np.where(np.abs(vc[:, 0]) < 22.0, np.clip((vc[:, 1] - fcr.ARM_Y) / 3.0, 0.0, 1.0) * (vc[:, 1] < 156.5), 0.0)
+    bnd = np.zeros(len(v), float)
+    ec: dict[tuple[int, int], int] = {}
     for a, b, d in t:
-        p[find(int(b))] = p[find(int(d))] = find(int(a))
-    rt = np.array([find(int(x[0])) for x in t], np.int64)
-    uq, cnt = np.unique(rt, return_counts=True)
-    if len(uq) < 2 or int(cnt.max()) < int(1.25 * cnt.min()):
-        return rw._smooth_normals(v, t, cr)[2]
-    big, out = int(uq[int(np.argmax(cnt))]), np.zeros((len(t) * 3, 3), np.float64)
-    for is_b, deg in ((True, cr), (False, 48.0)):
-        sub = np.nonzero((rt == big) if is_b else (rt != big))[0]
-        if len(sub):
-            out[(sub[:, None] * 3 + np.arange(3)[None, :]).ravel()] = rw._smooth_normals(*_mesh_key(np, r[sub], c[sub]), deg)[2]
-    return out
+        for u, w in ((int(a), int(b)), (int(b), int(d)), (int(d), int(a))):
+            e = (u, w) if u < w else (w, u)
+            ec[e] = ec.get(e, 0) + 1
+    for (u, w), cnt in ec.items():
+        if cnt == 1:
+            bnd[u] = bnd[w] = 1.0
+    wt = np.maximum(w_roll, bnd)[t.ravel()][:, None]
+    wt = wt * wt * (3.0 - 2.0 * wt)
+    blended = wt * n_round + (1.0 - wt) * n_base
+    n_len = np.linalg.norm(blended, axis=1, keepdims=True)
+    return np.where(n_len > 1e-12, blended / np.maximum(n_len, 1e-12), n_sharp)
 
 
 def porcelain_split_normals(raw, cols, crease_default, rw_mod, wh_crease=3.5):
@@ -290,7 +307,7 @@ EYE_LASH_CURVES = (
      ((379.6, 535.1), (358.3, 536.0), (335.4, 541.8), (306.9, 544.8), (289.5, 541.4), (271.2, 532.9), (256.9, 521.9), (244.9, 508.0), (233.0, 505.4),), -0.3, -0.9),
 )
 _OC_EYE_ARC = (
-    (287.9, 469.5), (277.8, 472.1), (267.8, 476.8), (258.5, 480.3), (250.5, 487.0), (244.7, 494.9), (241.5, 498.5), (237.7, 502.5), (235.1, 504.6), (233.0, 505.4), (236.8, 507.4), (241.1, 508.9), (245.3, 510.6), (249.0, 514.4), (253.6, 524.7), (262.5, 533.1), (271.5, 539.3), (281.3, 545.9), (290.9, 551.2),
+    (291.6, 470.8), (287.9, 471.2), (277.8, 474.2), (267.8, 479.0), (258.5, 483.0), (250.5, 489.2), (244.0, 496.2), (240.0, 499.6), (236.0, 503.0), (232.8, 504.8), (230.4, 505.4), (234.5, 507.8), (239.5, 509.6), (244.5, 511.8), (248.8, 516.0), (253.6, 526.8), (262.5, 535.2), (271.5, 541.5), (281.3, 547.8), (290.9, 552.8),
 )
 _IC_UPPER_ARC = (
     (380.3, 534.9), (377.5, 524.0), (371.1, 512.4), (363.5, 500.8), (354.3, 490.7), (343.4, 483.3), (333.1, 476.1), (322.0, 472.3), (312.0, 469.9),
@@ -323,10 +340,7 @@ def round_eye_loop(ln, loop_pts):
 
 
 def eye_seam_mitre(ln, loop_pts):
-    """A cheek plate's outline with its corner on the seam between the cheeks under the eye run straight on to the
-    lower lid's line (from the inner cheek's arc's lower end to the outer cheek's arc point beside the seam, whose last
-    point lies on the seam), the bevel's points under that line giving way: both cheeks' corners sharp on the eye's
-    edge, as robot_face_1's, not bevelled 6 px short of it. The partition cuts the plain outlines; this is the plates'."""
+    """Extend a cheek plate's lower-lid seam corner sharply to the lower lid line, trimming collinear bevel points."""
     if not (ln.startswith('OCHEEK_') or ln.startswith('ICHEEK_')):
         return loop_pts
     out = [(float(x), float(y)) for x, y in loop_pts]
@@ -341,28 +355,29 @@ def eye_seam_mitre(ln, loop_pts):
         c = _crossing(down, out[k], *lid)
         if c is not None and c[1] < out[k][1]:
             below = lambda q: q[1] > lid[0][1] + (q[0] - lid[0][0]) * (lid[1][1] - lid[0][1]) / (lid[1][0] - lid[0][0]) + 1.5
+            collin = lambda ref, cur: (math.hypot(cur[0] - c[0], cur[1] - c[1]) < 9.0
+                                       and abs((cur[0] - c[0]) * (ref[1] - c[1]) - (cur[1] - c[1]) * (ref[0] - c[0]))
+                                       / max(math.hypot(ref[0] - c[0], ref[1] - c[1]), 1e-9) < 0.65)
             rot = out[k:] + out[:k]
-            rot = [rot[0]] + (rot[1:][::-1] if up is a else rot[1:])       # the seam's corner, then toward the eye
+            rot = [rot[0]] + (rot[1:][::-1] if up is a else rot[1:])
             rest = rot[1:]
-            for _ in range(4):                       # the bevel's points under the lid's line give way to the corner
+            for _ in range(4):
                 if rest and below(rest[0]) and math.hypot(rest[0][0] - c[0], rest[0][1] - c[1]) < 12.0:
                     rest = rest[1:]
-            rot = [c] + rest                         # the seam's old corner on the line to it: the corner takes its place
+            while len(rest) >= 2 and collin(rot[-1], rest[0]):
+                rest = rest[1:]
+            while len(rest) >= 2 and collin(rest[-2], rest[-1]):
+                rest = rest[:-1]
+            rot = [c] + rest
             out = [rot[0]] + rot[1:][::-1] if up is a else rot
     return out
 
 
-#: The lower lid rolls softly into the eye's socket (the user: a large round at either end, least at the panel gap):
-#: the cheeks' fold round there grows from LID_ROUND_MM[0] at the seam between them to LID_ROUND_MM[1] (mm) at the
-#: eye's corners, as the square of the way along the lid; past LID_NEAR_PX (front px, full to fading out) off the lid
-#: the plain fold (face_fold.FOLD_MM).
 LID_ROUND_MM, LID_NEAR_PX = (1.5, 3.0), (6.0, 12.0)
 
 
 def lid_radius(ln):
-    """(u, v) front px -> the factor on a cheek plate's fold round there (1 off the lower lid), None for other plates:
-    the lid from the inner cheek arc's lower end through the seam (the outer cheek arc's last point) to the eye's tail
-    (that arc's outermost point)."""
+    """Front `(u, v)` factor on a cheek plate's lower-lid fold radius (`None` for non-cheek plates)."""
     if not (ln.startswith('OCHEEK_') or ln.startswith('ICHEEK_')):
         return None
     from tools.render import face_fold as fold
@@ -385,10 +400,9 @@ def lid_radius(ln):
     return r
 
 
-#: The nostrils' openings (front px): centre off the midline, half-width, half-height and row; larger, grown outward
-#: as robot_face_1's reach further out, their inner ends 13.5 px off the midline as before (the columella's crease
-#: lies at about 8.4).
-NOSTRIL_X, NOSTRIL_RX, NOSTRIL_RY, NOSTRIL_Y = 29.3, 16.4, 11.0, 678.7
+#: The nostrils' openings (front px): centre off the midline, half-width, half-height and row; fitted to robot_face_1's
+#: arched openings inside the narrowed nose so the alar wall stays intact in 3/4 view.
+NOSTRIL_X, NOSTRIL_RX, NOSTRIL_RY, NOSTRIL_Y = 27.6, 15.1, 9.5, 678.7
 
 
 def nose_width_px(v):

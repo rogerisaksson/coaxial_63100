@@ -222,7 +222,7 @@ def lit_mesh(parts_dict):
         raw, cols = np.array([t for t, _c in tris], np.float64), np.array([c for _t, c in tris], np.uint32)
         crease = 68.0 if key in ('nasal_bridge', 'oled_screen', 'left_eye_oled', 'right_eye_oled', *flat_keys) else (
             44.0 if key in ('cranium_dome', 'cranium_occipital', 'neck_skin') else 50.0)
-        faceted = key in ('nasal_bridge', 'left_maxilla', 'right_maxilla', 'left_brow', 'right_brow')
+        faceted = key in ('cranium_frontal', 'nasal_bridge', 'left_maxilla', 'right_maxilla', 'left_brow', 'right_brow')
         from tools.render import face_facet_specs as ffs
         wh = 68.0 if key == 'oled_screen' else (ffs.NOSE_SHADE_DEG if key == 'nasal_bridge' else (math.degrees(math.acos(0.9985)) if faceted else 26.0))
         vn, fc_ = _normals(raw, cols, crease, wh), raw.reshape(-1, 3)

@@ -78,24 +78,32 @@ def _surfaces():
     from tools.render import face_nose as fnose, face_ray as fr
     ck, pz = fc.cache_key(), fl.plate_z
     fid = lambda pid, side, fn, seams=(): ff.faceted_args(pid, side, fn, fr.project_uv_batch, fr.HEAD_SX, ck, seams)[0]
-    eb, bs, e_oc, p = fflush.brow_surface(ck), fflush.brow_seams(ck), pz('face-outer-cheeks'), fc.cfg()
-    ec = lambda x, y: (fhull.eval_side_midline_z(y) + p['chin_z0'] - p['chin_sx'] * (max(0.0, abs(float(x)) - fj.CHIN_KINK)
-                       + 0.14 * min(abs(float(x)), fj.CHIN_KINK)) + fhull.panel_offset('jaw-chin-cap', float(x), float(y)))
+    eb, bs, e_oc = fflush.brow_surface(ck), fflush.brow_seams(ck), pz('face-outer-cheeks')
+    ec = fj.chin_surface()
     return {'TIARA_LOOP': pz('forehead-wings'), 'DIAMOND_LOOP': pz('forehead-diamond'), 'BROW_L_LOOP': fid('brow', 1.0, eb, bs),
             'BROW_R_LOOP': fid('brow', -1.0, eb, bs), 'NOSE_LOOP': fnose.nose_surface()[0], 'ICHEEK_L_LOOP': pz('face-inner-cheeks'),
             'ICHEEK_R_LOOP': pz('face-inner-cheeks'), 'OCHEEK_L_LOOP': fid('ocheek', 1.0, e_oc), 'OCHEEK_R_LOOP': fid('ocheek', -1.0, e_oc),
             'MOUTH_LOOP': fj._eval_mouth_z, 'CHIN_LOOP': ec}
 
 
-def _inputs():
-    """The traced outlines (eye corners rounded; the mouth rimmed into its opening), the eye cups' mask every plate keeps
-    clear and the mask the mouth keeps clear, in the front picture: the jaw frames grown by its rim and all past
-    MOUTH_REACH_PX from robot_face_1's own display outline (the display never past robot_face_1's)."""
-    from tools.render import face_contours as fcon, face_facets as ff, face_jaw as fj, face_ray as fr
+@functools.lru_cache(maxsize=2)
+def input_loops(cache_tok):
+    """{loop: outline (front px)} as the cut takes them: traced, eye corners rounded, the nose narrowed with the inner
+    cheek's seam, the mouth rimmed into its opening, the right plates mirrored."""
+    from tools.render import face_contours as fcon, face_facets as ff, face_jaw as fj
     loops = {nm: np.asarray(ff.round_eye_loop(nm, fcon.traced_loop(nm)), float) for nm in PANELS if nm not in MIRROR}
     loops['NOSE_LOOP'], loops['ICHEEK_L_LOOP'] = _narrowed(loops['NOSE_LOOP'], loops['ICHEEK_L_LOOP'])
     loops['MOUTH_LOOP'] = np.asarray(fj.rimmed_mouth_loop(fcon.traced_loop), float)
     loops.update({r: _mirror(loops[left]) for r, left in MIRROR.items()})
+    return loops
+
+
+def _inputs():
+    """The outlines the cut takes (input_loops), the eye cups' mask every plate keeps clear and the mask the mouth keeps
+    clear, in the front picture: the jaw frames grown by its rim and all past MOUTH_REACH_PX from robot_face_1's own
+    display outline (the display never past robot_face_1's)."""
+    from tools.render import face_contours as fcon, face_cranium as fc, face_facets as ff, face_jaw as fj, face_ray as fr
+    loops = dict(input_loops(fc.cache_key()))
     cup = np.asarray(ff.round_eye_loop('EYE_CUP_L_LOOP', fcon.traced_loop('EYE_CUP_L_LOOP')), float)
     obst, frames = _raster(cup) | _raster(_mirror(cup)), np.zeros(_grid()[::-1], bool)
     for tris in fj.jaw_frames():
