@@ -219,12 +219,13 @@ def _dress(rows, title, lock, t):
 
 
 def _compose_fast(console, options, fast, now=None):
-    """Compose `stage.frame_of` directly into `_Row` objects in a single pass (zero Panel/Layout/Row re-parse)."""
-    hdr, ftr, ftr_h, hud_r, hud_w, art, art_title, corner, page = fast
+    """Compose `stage.frame_of` directly into `_Row` objects in a single pass (zero Panel/Layout/Row re-parse): the
+    viewport's box over the drawer `under` it (`under_h` rows, none without one) on the left, the HUD on the right."""
+    hdr, ftr, ftr_h, hud_r, hud_w, art, art_title, corner, page, under, under_h = fast
     width, height = options.max_width, options.height or console.height
     body_h = height - 1 - ftr_h
-    vp_w = width - hud_w
-    if body_h < 3 or vp_w < 8 or hud_w < 1:
+    vp_w, vp_h = width - hud_w, body_h - under_h
+    if vp_h < 3 or vp_w < 8 or hud_w < 1:
         return None
     t_txt = '  %s  ' % art_title
     t_w = cell_len(t_txt)
@@ -258,7 +259,7 @@ def _compose_fast(console, options, fast, now=None):
         hud_rows = chrome_row.hud_panel_rows(console, options, hud_r, hud_w, body_h)
         if hud_rows is None:
             hud_rows = [_Row(l) for l in console.render_lines(hud_r, options.update(width=hud_w, height=body_h), pad=True)]
-    in_w, in_h = vp_w - 4, body_h - 2
+    in_w, in_h = vp_w - 4, vp_h - 2
     vp_raw = art.rows(options.update(width=in_w, height=in_h))
     v_rows = [_Row(line) for line in vp_raw]
     if page is not None and v_rows:
@@ -293,7 +294,15 @@ def _compose_fast(console, options, fast, now=None):
         m.put = {c + 2: v for c, v in vr.put.items()} if vr.put else {}
         m.single = vr.single and hr.single
         body.append(m)
-    body.append(_Row(bot_vp + hud_rows[body_h - 1].segs))
+    body.append(_Row(bot_vp + hud_rows[vp_h - 1].segs))
+    if under is not None and under_h:
+        drawer = console.render_lines(under, options.update(width=vp_w, height=under_h), pad=True)
+        for j, ur in enumerate(_Row(line) for line in drawer):
+            hr = hud_rows[vp_h + j]
+            m = _Row.__new__(_Row)
+            m.segs, m.text, m.bg = [*ur.segs, *hr.segs], ur.text + hr.text, ur.bg + hr.bg
+            m.put, m.single = dict(ur.put), ur.single and hr.single
+            body.append(m)
     return hdr_rows + body + ftr_rows
 
 
@@ -315,8 +324,14 @@ class Crt:
         if rows is None:
             rows = [_Row(line) for line in console.render_lines(self.inner, options, pad=True)]
         prof = phosphor.profile()
+        # the effects the frame's budget leaves at this window's size (`rate.Rate.tuned`, EFFECTS): the trail first,
+        # the field's animation next, the grade last
+        level = rate_of(console).level
         if rows and rows[0].text:
-            _crt(rows, time.monotonic(), prof)
+            if level < 2:
+                _crt(rows, time.monotonic(), prof, trail=level < 1)
+            if level >= 3:
+                return [row.segments() for row in rows]
             singles = [r.single and not any(len(ch) > 1 or ch == '' for ch, _ in r.put.values()) for r in rows]
             return phosphor.grade_lines([row.segments() for row in rows],
                                         len(rows), len(rows[0].text), prof, singles=singles)
@@ -336,7 +351,7 @@ def _pulse(t):
     return (wave * drift) ** 1.6
 
 
-def _crt(rows, t, prof=None):
+def _crt(rows, t, prof=None, trail=True):
     from tools.cores import raster_braille as c_braille
     height, width = len(rows), len(rows[0].text)
     prof = prof or phosphor.profile()
@@ -365,11 +380,15 @@ def _crt(rows, t, prof=None):
     if snap_tick != _SNAP_TICK[0]:
         _SNAP_TICK[0] = snap_tick
         crt_fx.snapshot_contours(rows)
-    # 2-frame Braille phosphor persistence and soft 1-cell halation in a single fused scan.
-    nxt = _TRAIL.paint(rows, t, free, stride, prof)
-    crt_fx.scan_trail_and_halo(rows, free, stride, prof, nxt, phosphor.MAX_TRAIL)
-    if nxt is not None:
-        _TRAIL._cells = nxt
+    # 2-frame Braille phosphor persistence and soft 1-cell halation in a single fused scan - left out where the
+    # frame's budget asks (`trail` False), the trail let go so it does not come back stale
+    if trail:
+        nxt = _TRAIL.paint(rows, t, free, stride, prof)
+        crt_fx.scan_trail_and_halo(rows, free, stride, prof, nxt, phosphor.MAX_TRAIL)
+        if nxt is not None:
+            _TRAIL._cells = nxt
+    else:
+        _TRAIL.clear()
     seed_i = int(t * NOISE_HZ)
     rng = random.Random(seed_i)
     pulse = _pulse(t)

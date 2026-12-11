@@ -483,8 +483,8 @@ def frame_of(console, origin, title, art, boxes, keys, art_title=None,
     whole['footer'].update(ftr)
     whole['footer'].size = ftr_h
     setattr(whole, '_crt_fast', (
-        (hdr, ftr, ftr_h, hud_r, hud_w, art, art_title or title, rate, page)
-        if (under is None and isinstance(art, Marquee) and art.plain and art.centred) else None
+        (hdr, ftr, ftr_h, hud_r, hud_w, art, art_title or title, rate, page, under, under is not None and whole['under'].size)
+        if (isinstance(art, Marquee) and art.plain and art.centred) else None
     ))
     return whole
 

@@ -1,10 +1,12 @@
 """Compact state-tracked ANSI row encoding, sub-millisecond beat sleep, and single-write TTY emission."""
 import ctypes
 import os
+import re
 import sys
 import time
 from contextlib import contextmanager
 
+from rich.cells import cell_len
 from rich.color import ColorSystem, ColorType
 
 #: Bounded style-to-SGR lookup cap (`id(style) -> (style_ref, open_seq, plain_fg)`).
@@ -17,6 +19,10 @@ TIMER_PERIOD_MS = 1
 SYNC_BEGIN, SYNC_END = '\x1b[?2026h', '\x1b[?2026l'
 CURSOR_HOME, SGR_RESET = '\x1b[H', '\x1b[0m'
 
+#: A control sequence's start - each style the encoder sets begins with one -, a whole one, an OSC's start (a
+#: link's: a row that carries one is sent whole), and a character past one cell or of unknown width.
+_ESC, _ESC_SEQ, _OSC = '\x1b[', re.compile(r'\x1b\[[0-9;?]*[A-Za-z]'), '\x1b]'
+_WIDE = re.compile(r'[^\x00-\x7f\u2500-\u259f\u2800-\u28ff]').search
 _CS_TRUECOLOR = ColorSystem.TRUECOLOR
 _STYLE_SGR: dict = {}
 
@@ -128,8 +134,52 @@ def _encode_row(console, row, color_system, tbl) -> str:
     return ''.join(parts)
 
 
+def _common_prefix(a: str, b: str) -> int:
+    """The length `a` and `b` begin alike for, by halving on slices (each a compare at C's speed)."""
+    lo, hi = 0, min(len(a), len(b))
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if a[lo:mid] == b[lo:mid]:
+            lo = mid
+        else:
+            hi = mid - 1
+    return lo
+
+
+def _common_suffix(a: str, b: str, most: int) -> int:
+    """The length `a` and `b` end alike for, `most` at the most, by halving as `_common_prefix`."""
+    lo, hi, la, lb = 0, min(most, len(a), len(b)), len(a), len(b)
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if a[la - mid:la - lo] == b[lb - mid:lb - lo]:
+            lo = mid
+        else:
+            hi = mid - 1
+    return lo
+
+
+def _span(row: int, was: str, now: str) -> str:
+    """Row `row` (from 0) as it changed from `was` to `now`, both one encoded row: a cursor to the first cell that
+    differs and the row from there to the last, its ends left as the terminal shows them. The span starts at the
+    escape that set the style there - each of the encoder's sets a whole style, a reset or an open - and ends before
+    the next escape after the change, a reset after it where the row goes on: only whole characters, in their
+    style, at their cells."""
+    if _OSC in now or _OSC in was:
+        return '\x1b[%d;1H%s' % (row + 1, now)
+    first = _common_prefix(was, now)
+    tail = _common_suffix(was, now, min(len(was), len(now)) - first)
+    start = now.rfind(_ESC, 0, first + 1)
+    start = 0 if start < 0 else start
+    end = now.find(_ESC, len(now) - tail)
+    end = len(now) if end < 0 or end < first else end
+    shown = _ESC_SEQ.sub('', now[:start])
+    col = len(shown) if (shown.isascii() or _WIDE(shown) is None) else cell_len(shown)
+    return '\x1b[%d;%dH%s%s' % (row + 1, col + 1, now[start:end], SGR_RESET if end < len(now) else '')
+
+
 def encode_rows(console, rows, prev_rows=None, diff: bool = False):
-    """`(payload, row_strs)` for `rows` with optional per-row cursor-addressed diffing."""
+    """`(payload, row_strs)` for `rows`, `diff` against `prev_rows`: each changed row's changed span alone
+    (`_span`) - the robot's page re-sent 56-82 % of a changed row's characters as the row before had them."""
     color_system = console._color_system
     if color_system is None:
         row_strs = [''.join(seg.text for seg in row if not seg.control) for row in rows]
@@ -137,19 +187,7 @@ def encode_rows(console, rows, prev_rows=None, diff: bool = False):
         tbl = _style_table(color_system)
         row_strs = [_encode_row(console, row, color_system, tbl) for row in rows]
     if diff and prev_rows is not None and len(prev_rows) == len(row_strs):
-        changed = [i for i, (a, b) in enumerate(zip(prev_rows, row_strs)) if a != b]
-        if not changed:
-            return '', row_strs
-        if len(changed) < len(row_strs):
-            out = []
-            last = -2
-            for idx in changed:
-                if idx == last + 1:
-                    out.append('\n' + row_strs[idx])
-                else:
-                    out.append('\x1b[%d;1H%s' % (idx + 1, row_strs[idx]))
-                last = idx
-            return ''.join(out), row_strs
+        return ''.join(_span(k, a, b) for k, (a, b) in enumerate(zip(prev_rows, row_strs)) if a != b), row_strs
     return CURSOR_HOME + '\n'.join(row_strs), row_strs
 
 

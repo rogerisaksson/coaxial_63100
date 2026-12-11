@@ -338,6 +338,37 @@ def test_the_collector_runs_in_the_idle(report):
     report.check('the OS locale asked once for five frames', asked.misses <= 1, asked)
 
 
+def test_the_crt_is_tuned_to_its_frame_budget(report):
+    """`rate.Rate.tuned` holds a frame's work under BUDGET_SHARE of WARN_MS by the CRT's EFFECTS at each window size:
+    over it a cheaper level, the richer tried again after a wait that doubles while the trial runs over, back to
+    every effect where the work falls; each size its own level, a window resized back where it was."""
+    from terminal.ui import rate
+    budget = rate.BUDGET_SHARE * rate.WARN_MS
+    big, small = (260, 70), (150, 44)
+    r, clock, levels = rate.Rate(), [0.0], []
+
+    def frames(n, cost, size):
+        for _ in range(n):
+            clock[0] += 1.0 / 30.0
+            r.tick(clock[0], work_s=cost(r.level) / 1000.0, at=clock[0], size=size)
+            levels.append(r.level)
+    top = len(rate.EFFECTS) - 1
+    heavy = lambda level: budget - 4.0 if level == top else budget + 6.0 - level
+    frames(40 * rate.HOLD_FRAMES, heavy, big)
+    settled, waited = levels[-1], r.wait
+    share = levels[-20 * rate.HOLD_FRAMES:].count(len(rate.EFFECTS) - 1) / (20.0 * rate.HOLD_FRAMES)
+    report.check('over its budget at every richer level: the cheapest held, each failed trial waits twice as long',
+                 settled == len(rate.EFFECTS) - 1 and waited > 4 * rate.HOLD_FRAMES and share > 0.8,
+                 (settled, waited, round(share, 2)))
+    frames(3 * rate.HOLD_FRAMES, lambda _level: budget / 2.0, small)
+    on_small = r.level
+    frames(rate.HOLD_FRAMES, heavy, big)
+    report.check('a window resized: its own level, the size met before from where it was',
+                 on_small == 0 and r.level == len(rate.EFFECTS) - 1 and r.sizes[small][0] == 0, (on_small, r.level, r.sizes))
+    frames(int(2.5 * rate.PROBE_MOST), lambda _level: budget / 2.0, big)
+    report.check('the work fallen, every effect back', r.level == 0 and 'crt' not in r.label(), (r.level, r.label()))
+
+
 def test_the_stall_log_is_read_by_session(report):
     """`tools.render.stalls` reads the terminal's stall log: each stall under the run that wrote it, named by the
     page thread's innermost frames; the user's terminal's alone by default."""
@@ -368,6 +399,7 @@ def test_the_stall_log_is_read_by_session(report):
 
 ROSTER = (
     test_the_collector_runs_in_the_idle,
+    test_the_crt_is_tuned_to_its_frame_budget,
     test_the_stall_log_is_read_by_session,
     test_helicopter_live_driven_inverted_hover,
     test_post_course_stutter_guards,

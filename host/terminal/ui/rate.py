@@ -1,4 +1,4 @@
-"""The frame rate, a frame's cost, a Braille frametime sparkline, and the physics pace."""
+"""The frame rate, a frame's cost and its sparkline, the physics pace, the CRT's effects tuned to them."""
 import collections
 import time
 import weakref
@@ -14,6 +14,16 @@ from machine.process import apart
 RATE_WEIGHT = 0.2
 #: Sparkline history samples (2 per Braille cell -> 4 cells), full-scale ceiling (ms), and warning floor (ms).
 SPARK_SAMPLES, SPARK_CAP_MS, WARN_MS = 8, 33.3, 28.0
+#: The CRT's optional work by level, the cheapest last - what `chrome.Crt.lines` leaves out at each: its phosphor's
+#: trail; its field still - snow, sweep, burn-in, jolts -, which dirtied every row a frame: the robot's page at
+#: 260x70 sent 30k characters a frame with it, 2.6k still; its grading, 2.5 ms of a frame there, no characters.
+EFFECTS = ('all', 'no trail', 'still', 'no grade')
+#: A frame's work held under this share of WARN_MS by stepping EFFECTS (`Rate.tuned`): the frame's whole work, the
+#: terminal's write in it, at the window's size - a 260x70 window drew the robot's page in 22-25 ms headless, its
+#: effects 5 ms of it, before the terminal took its characters.
+BUDGET_SHARE = 0.85
+#: Frames a level is held before it is judged; the most frames a cheaper level waits before the richer is tried.
+HOLD_FRAMES, PROBE_MOST = 15, 960
 _SPARK_L = (0x40, 0x44, 0x46, 0x47)
 _SPARK_R = (0x80, 0xA0, 0xB0, 0xB8)
 
@@ -31,8 +41,12 @@ class Rate:
     def __init__(self):
         self.began = self.fps = self.ms = None
         self.hist = collections.deque(maxlen=SPARK_SAMPLES)
+        #: The CRT's level (EFFECTS) at this window's size; that size; its work since the level was set, eased, and
+        #: its frames; the frames before the richer level is tried; whether this level is that trial; each size's.
+        self.level, self.size, self.cost, self.held, self.wait, self.trying = 0, None, None, 0, HOLD_FRAMES, False
+        self.sizes: dict = {}
 
-    def tick(self, started, work_s=None, at=None):
+    def tick(self, started, work_s=None, at=None, size=None):
         mark = started if at is None else at
         sample_ms = 1000.0 * ((time.monotonic() - started) if work_s is None else max(0.0, float(work_s)))
         self.ms = _eased(self.ms, sample_ms)
@@ -40,6 +54,30 @@ class Rate:
         if self.began is not None and mark > self.began:
             self.fps = _eased(self.fps, 1.0 / (mark - self.began))
         self.began = mark
+        if size is not None:
+            self.tuned(size, sample_ms)
+
+    def tuned(self, size, sample_ms):
+        """The CRT's level (EFFECTS) after a frame of `sample_ms` at window `size`: a level cheaper where the frame's
+        work, eased, is past BUDGET_SHARE of WARN_MS once HOLD_FRAMES have passed; the richer tried after `wait`
+        frames, `wait` doubled - to PROBE_MOST - where that trial runs over, HOLD_FRAMES again where it holds. Each
+        window size keeps its own level and wait: a window resized is tuned anew, one met before from where it was."""
+        if size != self.size:
+            if self.size is not None:
+                self.sizes[self.size] = (self.level, self.wait)
+            self.size, (self.level, self.wait) = size, self.sizes.get(size, (0, HOLD_FRAMES))
+            self.cost, self.held, self.trying = None, 0, False
+        self.cost, self.held = _eased(self.cost, sample_ms), self.held + 1
+        if self.held < HOLD_FRAMES:
+            return self.level
+        if self.cost > BUDGET_SHARE * WARN_MS and self.level < len(EFFECTS) - 1:
+            self.wait = (self.wait, min(PROBE_MOST, 2 * self.wait))[self.trying]
+            self.level, self.cost, self.held, self.trying = self.level + 1, None, 0, False
+        elif self.trying:
+            self.wait, self.trying = HOLD_FRAMES, False
+        elif self.level > 0 and self.held >= self.wait:
+            self.level, self.cost, self.held, self.trying = self.level - 1, None, 0, True
+        return self.level
 
     def sparkline(self):
         """Compact 1..4-cell Braille bargraph of recent frame times scaled against `SPARK_CAP_MS`."""
@@ -68,7 +106,8 @@ class Rate:
         mj = apart.rate()
         # The physics apart: its passes a wall second, its pace to the wall, how fast it could go.
         world = '  mj %.0f Hz x%.2f (x%.2f max)' % mj if mj is not None else ''
-        return '%s%.0f ms%s%s' % (fps, self.ms, graph, world)
+        tuned = '  crt %s' % EFFECTS[self.level] if self.level else ''
+        return '%s%.0f ms%s%s%s' % (fps, self.ms, graph, tuned, world)
 
 
 def rate_of(console):

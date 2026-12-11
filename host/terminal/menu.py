@@ -401,7 +401,7 @@ def _menu_loop(page, live, keys, args, nav, view, last, console, warmer, swept):
         else:
             live.update(shown, refresh=True)
         work_s = time.perf_counter() - t_work
-        rate_of(page).tick(now, work_s=work_s)
+        rate_of(page).tick(now, work_s=work_s, size=(page.width, page.height))
         if args.frames and frame >= args.frames:
             return 0
         # Crisp 22 Hz cadence during the brief 4-column teletype decode, calm 12.5 Hz when settled.

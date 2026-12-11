@@ -411,7 +411,7 @@ def run_view(board_view, console, period, frames, draw, on_input=None,
                 wrote_at = max(_DRAWN_AT[0], worked)
                 beat.wrote(wrote_at)
                 _DRAWN_AT[:] = [None, None]
-                rate_of(board_view).tick(started, work_s=work_s, at=wrote_at)
+                rate_of(board_view).tick(started, work_s=work_s, at=wrote_at, size=(board_view.width, board_view.height))
                 if (tick is not None and tick()) or (frames and count >= frames):
                     return None
                 waited, room = time.monotonic(), beat.wait(time.perf_counter())

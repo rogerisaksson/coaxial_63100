@@ -356,8 +356,93 @@ def test_beat_emit_no_double_count_hover_handoff_and_body_cache(report):
                  (round(statistics.median(gaps_ms), 2) if gaps_ms else None, handoff_ok, lit_ok, cache_ok))
 
 
+def test_a_changed_row_sends_its_changed_span(report):
+    """A frame's payload against the frame before (`tty_out.encode_rows`, diff): each changed row's changed span
+    alone, at its cells - the screen the payload leaves is the new frame's, cell for cell and colour for colour, in
+    fewer characters than its changed rows whole."""
+    import io
+    import random
+    import re
+    from rich.console import Console
+    from rich.color import Color
+    from rich.segment import Segment
+    from rich.style import Style
+    from machine.rig import ansi
+    from terminal.ui import tty_out
+    rng, w, h = random.Random(7), 40, 12
+    styles = [None] + [Style(color=Color.from_rgb(rng.randrange(256), rng.randrange(256), rng.randrange(256)),
+                             bgcolor=(None, Color.from_rgb(9, 9, 9))[k % 3 == 0]) for k in range(9)]
+
+    def frame(cells):
+        rows = []
+        for r in range(h):
+            segs, k = [], 0
+            while k < w:
+                n, st = rng.randrange(1, 6), cells[r][k][1]
+                run = ''.join(ch for ch, s_ in cells[r][k:k + n] if s_ is st)
+                run = run or cells[r][k][0]
+                segs.append(Segment(run, st))
+                k += len(run)
+            rows.append(segs)
+        return rows
+    con = Console(file=io.StringIO(), force_terminal=True, width=w, height=h, color_system='truecolor',
+                  legacy_windows=False)
+    cells = [[(chr(0x2800 + rng.randrange(256)), rng.choice(styles)) for _c in range(w)] for _r in range(h)]
+    worst, kept = True, []
+    _full, prev = tty_out.encode_rows(con, frame(cells))
+    screen = ansi.parse('\n'.join(prev))
+    for _ in range(25):
+        for _k in range(rng.randrange(1, 30)):
+            r, c = rng.randrange(h), rng.randrange(w)
+            cells[r][c] = (chr(0x2800 + rng.randrange(256)), rng.choice(styles))
+        payload, rows = tty_out.encode_rows(con, frame(cells), prev_rows=prev, diff=True)
+        for m in re.finditer(r'\x1b\[(\d+);(\d+)H((?:(?!\x1b\[\d+;\d+H).)*)', payload, re.S):
+            r, c, span = int(m.group(1)) - 1, int(m.group(2)) - 1, ansi.parse(m.group(3))
+            got = span[0] if span else []
+            screen[r][c:c + len(got)] = got
+        worst = worst and screen == ansi.parse('\n'.join(rows))
+        whole = sum(len(b) for a, b in zip(prev, rows) if a != b)
+        kept.append((len(payload), whole))
+        prev = rows
+    report.check("each changed row's span leaves the new frame on the screen, cell and colour",
+                 worst, None if worst else 'a cell differs')
+    report.check('fewer characters than the changed rows whole',
+                 sum(a for a, _b in kept) < sum(b for _a, b in kept), (sum(a for a, _b in kept), sum(b for _a, b in kept)))
+
+
+def test_the_drawer_is_composed_as_rich_lays_it(report):
+    """The CRT's compositor (`chrome._compose_fast`) lays a drawer `under` the viewport as rich's Layout does:
+    the robot's page with its drawer open took rich's whole Layout every frame without it."""
+    import io
+    import types
+    from rich.console import Console
+    from rich.text import Text
+    from terminal.ui import bindings, chrome, stage
+    from terminal.ui.marquee import Marquee
+    con_f = Console(file=io.StringIO(), force_terminal=True, width=110, height=28, color_system='truecolor',
+                    legacy_windows=False, theme=stage.THEME, highlight=False)
+    orig = types.SimpleNamespace(kind='sim', real=False, port='native://', label='Simulated')
+    t_pin, opts = 100.0, con_f.options.update(height=28)
+    txt = lambda row: ''.join(s.text for s in row.segments())
+    from rich.panel import Panel
+    lay_u = stage.frame_of(con_f, orig, 'HUMANOID', Marquee('\n'.join('⣿' * 60 for _ in range(18)), centred=True),
+                           [stage.hud('TEST', [('k', 'v')])], bindings.BARE, under=Panel(Text('plan: to the door')),
+                           under_rows=5, now=t_pin)
+    fast_u = getattr(lay_u, '_crt_fast', None)
+    f_u = chrome._compose_fast(con_f, opts, fast_u, now=t_pin) if fast_u is not None else None
+    s_u = [chrome._Row(ln) for ln in con_f.render_lines(lay_u, opts, pad=True)]
+    cells = lambda row: [(ch, seg.style) for seg in row.segments() for ch in seg.text]
+    drawer = range(28 - 1 - 5 - 1, 28 - 1)       # the drawer's five rows, over the key bar
+    report.check('the compositor lays the drawer under the viewport as Rich Layout does: text, the drawer cell-for-cell',
+                 f_u is not None and len(f_u) == len(s_u) == 28 and all(txt(a) == txt(b) for a, b in zip(f_u, s_u))
+                 and all(cells(f_u[k]) == cells(s_u[k]) for k in drawer),
+                 None if f_u is None else [k for k in range(28) if txt(f_u[k]) != txt(s_u[k])])
+
+
 ROSTER = (
     test_atomic_tty_beat_and_diff_encoding,
+    test_the_drawer_is_composed_as_rich_lays_it,
+    test_a_changed_row_sends_its_changed_span,
     test_blend_continuity_and_crt_shear_guards,
     test_course_start_warmth_and_vectorized_arcs,
     test_rate_work_measurement_and_course_cache_key,
