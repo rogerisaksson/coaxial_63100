@@ -31,8 +31,10 @@ from tools.dev.census import physical_cores, threads
 from tools.dev.suites import ROOT, SHARDED
 
 #: A shardable suite heavier than this share of a part's work is cut in slices each at most that heavy, laid in
-#: parts apart (`parts`): the gate's test_views_built held its part 16.4 of the gate's 19.5 min.
-SLICE_SHARE = 0.5
+#: parts apart (`parts`): the gate's test_views_built held its part 16.4 of the gate's 19.5 min; cut at half a part,
+#: the parts' walls went by their one large unit - test_views_clothes 573 s 14.6 min, test_views_built's first
+#: third 754 s 13.8 min, a part of none 5.0 -, a quarter of one the largest a test of its own.
+SLICE_SHARE = 0.25
 #: Each suite's work, kernels, by its name: laid by `--keep`, read where a tree has no record of its own.
 PATH = ROOT / 'tests' / 'work.json'
 #: Each suite's work as the gate's runner last measured it, kernels (`--keep`): the gate's parts are split by it -
