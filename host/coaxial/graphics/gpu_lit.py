@@ -253,13 +253,14 @@ class LitRaster:
         return False
 
     def raster(self, positions, normals, uv, material, index, m, cam, centre, reach,
-               key=KEY, fill=FILL, fsaa=None, clock=None, rig=None):
+               key=KEY, fill=FILL, fsaa=None, clock=None, rig=None, blurred=None):
         """`(depth, colour)`: `(height, width)` f32 `ooz` (0 uncovered) and `(height, width, 4)` u8
         RGB plus sub-dot coverage/screen byte, rendered at pure 16-rooks FSAA when `fsaa` is True.
         `rig`, 16 floats, lights the surfaces from a fixed rig in place of the fill and the rim: ambient,
         sky and key weights, 1; the sky's direction, the spot's peak; the spot's direction (toward its
         light), 1 / (2 sigma^2) of its pool (m); a point on its axis, the specular weight - the directions
-        and the point (from `centre`) in the camera's frame."""
+        and the point (from `centre`) in the camera's frame. `blurred`, the indices from the first the motion blur
+        draws (`gpu_motion`): a craft's own frame, its parts flapping past a frame's sampling left sharp."""
         import wgpu
         from coaxial.model.blocks import numpy as np
         use_fsaa = self.fsaa if fsaa is None else bool(fsaa)
@@ -351,7 +352,8 @@ class LitRaster:
             if clock is not None:
                 c_val = float(clock)
                 stride = max(1, len(pos_c) // 256)
-                snap = (buffers[0], buffers[1], buffers[3], indices, count, len(pos_c),
+                snap = (buffers[0], buffers[1], buffers[3], indices,
+                        count if blurred is None else min(count, int(blurred)), len(pos_c),
                         np.asarray(m, np.float32).reshape(3, 3).copy(),
                         np.asarray(centre, np.float32).ravel()[:3].copy(),
                         (float(cam['cx']), float(cam['cy']), float(cam['scale']),

@@ -198,7 +198,9 @@ def _wing_pose_angles(rotors, controls):
 
 def _posed(pose, rotors, dense, see='shell'):
     """(positions, normals, uv, materials, index) in the world: the ornithopter carapace at `pose`
-    and all four dragonfly wings articulated at their shoulder joints."""
+    and all four dragonfly wings articulated at their shoulder joints; flapping (a drive past BLADES_RAD_S),
+    the carapace's indices too, all the motion blur draws (`render_craft`): a wingbeat moves 28-80 degrees of
+    its stroke between two frames, its wings smeared 9-17 px a frame where a rotor that fast is its ring."""
     wings = (('fore_l', -1.0, (-SHOULDER_X, SHOULDER_Y, FORE_Z)),
              ('fore_r', 1.0, (SHOULDER_X, SHOULDER_Y, FORE_Z)),
              ('aft_l', -1.0, (-SHOULDER_X, SHOULDER_Y + 0.004, AFT_Z)),
@@ -210,7 +212,10 @@ def _posed(pose, rotors, dense, see='shell'):
                @ shapes.turn_about('x', feather),
                spot)
               for (kind, side, spot), (dih, feather, sweep) in zip(wings, angles)]
-    return pose_meshes(pose, rotors, dense, orni_mesh('frame', see), moving)
+    frame = orni_mesh('frame', see)
+    posed = pose_meshes(pose, rotors, dense, frame, moving)
+    flapping = max(abs(float(rotors[0][1])), abs(float(rotors[1][1]))) >= BLADES_RAD_S
+    return posed + (frame.index.size,) if flapping else posed
 
 
 _ARC_PHI: dict = {}

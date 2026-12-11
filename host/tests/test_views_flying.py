@@ -325,10 +325,39 @@ def test_a_drawing_whose_worker_ends_is_told_at_once(report):
 
 
 
+def test_a_wing_flapping_past_a_frame_is_not_smeared(report):
+    """The ornithopter's motion blur draws its carapace alone while its wings flap past BLADES_RAD_S
+    (`ornithopter._posed`, `render_craft`): the indices the blur is handed are the carapace's, every one, and none
+    a wing's - a wingbeat moves 28-80 degrees of its stroke between two frames, as a rotor that fast is drawn as
+    its ring -; wings standing, every index as before. On a card, the blur's history holds those alone."""
+    import numpy as np
+    from coaxial.graphics import card, craft_view, gpu, gpu_motion, ornithopter as og
+    pose = {'at': (0.0, 1.2, 0.0), 'turn': np.eye(3), 'vel': (0.0, 0.0, 0.0), 'controls': (0.45, 0.0, 0.0, 0.0)}
+    flap = og._posed(pose, [(0.3, 150.0, 30.0, 30.0, 30.0)] * 2, False)
+    still = og._posed(pose, [(0.3, 5.0, 30.0, 30.0, 30.0)] * 2, False)
+    idx, frame = np.asarray(flap[4]).ravel(), len(og.orni_mesh('frame', 'shell').corners)
+    report.check("flapping, the blur handed the carapace's indices alone; standing, every index",
+                 len(flap) == 6 and len(still) == 5 and idx[:flap[5]].max() < frame and idx[flap[5]:].min() >= frame,
+                 (len(flap), len(still), flap[5] if len(flap) > 5 else None, idx.size))
+    found = card.adapter()
+    if found is None:
+        report.skip("the blur's history the carapace's alone", 'no card here')
+        return
+    lit = gpu.LitRaster(found=found)
+    gpu_motion.reset_motion()
+    for k in range(3):
+        rotors = [(150.0 * k / 30.0, 150.0, 30.0, 30.0, 30.0)] * 2
+        craft_view.render_craft(pose, rotors, 120, 36, 30.0, 18.0, og.REACH, og.SIGHT, og.REACH, None, True, lit, True,
+                                None, None, False, None, 'shell', 1.0, og._posed, og._stroke_arcs,
+                                lambda *_a: [], clock=k / 30.0)
+    held = lit._mesh_hist[-1][4] if lit._mesh_hist else None
+    report.check("the blur's history the carapace's indices alone", held == flap[5], (held, flap[5]))
+
+
 ROSTER = (test_the_flight_apart_keeps_to_what_is_shown, test_the_page_plays_it_back_never_ahead,
           test_the_frames_leave_on_their_beat, test_a_world_ended_mid_state_is_left_unread,
           test_the_drawing_is_a_frame_ahead, test_a_live_drawing_is_never_waited_for,
-          test_a_drawing_whose_worker_ends_is_told_at_once)
+          test_a_drawing_whose_worker_ends_is_told_at_once, test_a_wing_flapping_past_a_frame_is_not_smeared)
 
 
 def main(argv=None):

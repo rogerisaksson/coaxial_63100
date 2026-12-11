@@ -129,13 +129,16 @@ def render_craft(pose, rotors, width, height, yaw, pitch, reach, sight, base_rea
     fine = engine.fine(engine.camera(width, height, reach, distance=sight * reach, zoom=lens))
     at = np.asarray(pose['at'], float)
     centre = at if centre is None else np.asarray(centre, float)
-    positions, normals, uv, materials, index = posed_fn(pose, rotors, False, see)
+    # a craft's mesh, and where its posing tells one the indices its motion blur draws: its own frame, a part
+    # moving past what a frame samples drawn sharp as a rotor past BLADES_RAD_S is drawn as its ring
+    posed = posed_fn(pose, rotors, False, see)
+    (positions, normals, uv, materials, index), blurred = posed[:5], (posed[5] if len(posed) > 5 else None)
     craft_vel, (m_prev, c_prev, world_shutter) = (
         gpu_motion.step_motion(pose, fine, m, centre, yaw, clock, gate)
         if world else (None, (m, centre, 0.0)))
     depth, rgb = raster_mesh(positions, normals, uv, materials, index, m, fine,
                              tuple(centre), float(np.linalg.norm(at - centre)) + base_reach, lit,
-                             clock=clock if world else None)
+                             clock=clock if world else None, blurred=blurred)
     own = ([] if see == 'bare' else discs_fn(pose, rotors, m, fine, centre)) + (
         arrows_fn(pose, thrusts, m, fine, centre) if thrusts is not None else [])
     inset, flir_on, peak_c = _resolve_inset(inset, pose, yaw, pitch, width, height, gate, line_, course_mod, clock)
