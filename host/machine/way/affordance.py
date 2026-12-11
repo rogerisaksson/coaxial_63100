@@ -165,6 +165,12 @@ def cored():
     return afford
 
 
+def ensure():
+    """A look's core (`cored`) found and loaded now, as the robot is laid (`bank.ENSURED`), not in the pass of
+    the robot's first look at a thing."""
+    return cored()
+
+
 def _covers(box, things, fb, slab, reach):
     """(k,) `covered` of `box`'s footprint `fb` (its circle's radius `reach`) under each of `things` (`Boxes`) whose
     bottoms lie in `slab` (lo, hi) and whose circles meet its, in their order, at once: each one's corners by its axes

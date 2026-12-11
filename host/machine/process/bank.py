@@ -17,6 +17,11 @@ from machine.senses import edge
 #: Smooth gain crossfade duration between WBC law and joint moves, s.
 HANDOVER_S = 0.08
 TABLE_CACHE_MAX = 256
+#: The modules whose C cores the robot's loop opens through a loader of their own (each one's `ensure`), opened as
+#: the robot is laid (`laid`), not at their first call in a pass: each loader sought the host's compiler, hashed
+#: its core's sources and opened its library there - the door's errand stood 10.5 ms in a pass on the way core's
+#: (`footprint.gaps`), 4-6 ms on the shield's QP (`schema`).
+ENSURED = ('machine.law.schema', 'machine.way.affordance', 'tools.cores.way')
 
 
 def _slots_table(g, wire, reset):
@@ -96,9 +101,11 @@ def bound():
 
 def laid(g):
     """Pre-warm bodily kernel, all `joints.MOVES` slots - each also as its text binds it (`bound`) - and all decoded
-    `gym` wire tables on `g`."""
+    `gym` wire tables on `g`; ENSURED's cores opened and the errand's `settled` part laid (`errand.laid`)."""
     from machine.process import joints
     from tools.cores import bodied
+    for name in ENSURED:
+        importlib.import_module(name).ensure()
     if g.get('bodily') is None:
         g['bodily'] = bodied.on_args(joints.bodily, 'bodily', (0, 1, 2, 3, 4, 5))
     g['bank'] = {'moves': {}, 'tables': {}, 'handover': None}
@@ -111,6 +118,8 @@ def laid(g):
     for _lbl, wire, _names in g.get('gym', ()):
         _slots_table(g, wire, False)
         _slots_table(g, wire, True)
+    from machine.way import errand
+    errand.laid(g)
 
 
 def reset(g):

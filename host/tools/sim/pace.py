@@ -8,6 +8,7 @@
     python tools/sim/pace.py door --time machine.law.motion.control tools.cores.bodied.Bound.__call__
     python tools/sim/pace.py door --here --time machine.eyes.registry.seen   # the robot's vision in this process
     python tools/sim/pace.py door --blind      # its eyes not its own: a sha1 over every pass, its bits' oracle
+    python tools/sim/pace.py walk --ticks      # and its tail: each hot pass's wall time, the collector's pauses
 
 Laid as `worker.run` lays the robot - this process placed (`placed`), its lodge, its fake camera, the
 robot's planner and its vision apart -, its state said each SAY_S of its world's time, run
@@ -26,7 +27,11 @@ over every pass's qpos, qvel and ctrl: its bits the same at any pace and on any 
 its eyes its own are not - the card's multisampling tells its camera's frames by the wall's time
 (`machine.eyes.camera`). A craft (CRAFTS) is laid as its page lays it (`terminal.views.quad.flying`: its stand-in
 boards, its sky, its law, its card), placed as a loop's as the robot's worker is, each step said as its page hears it;
-`--blind` hashes its every step.
+`--blind` hashes its every step. Every errand runs under the paced loop's collector (`apart.gc_held`), as the
+robot's worker and a craft's page run theirs. `--ticks` keeps each hot pass's wall time and the collector's
+pauses (`gc.callbacks`, Ticks): the pass's percentiles against its own period, the passes past it (late), the
+collector's runs by generation, and the slowest passes, each with what the robot was doing and the collector's
+generation that ran in it.
 """
 import argparse
 import collections
@@ -38,6 +43,8 @@ import threading
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
+from tools.sim import ticks  # noqa: E402 - `tools` before numpy: OpenBLAS held to the relay's kernels (`tools.dev.arithmetic`)
 
 #: W's twist; a sit or a lie held this long once there, s.
 WALK, HELD_S = (0.69, 0.0, 0.0), 3.0
@@ -53,8 +60,8 @@ WARM, WARM_AT, COLD = threading.Event(), [0.0], [False]
 SHUT = threading.Event()
 #: The crafts flown as errands, each its page's flight; how long of its card each is flown, s.
 CRAFTS, FLOWN_S = ('quad', 'helicopter', 'ornithopter', 'aerobat'), 20.0
-
-
+#: The robot as the compile names it among the machines (`tools.sim.warmed`), beside the crafts.
+ROBOT = 'robot'
 class Run:
     """The robot's session laid as the worker lays it (`worker.run`), stepped flat out a pass at a time as
     `worker.Robot` steps it, each second's wall time kept with what it was doing."""
@@ -85,6 +92,8 @@ class Run:
             raise
         self.seconds: list = []
         self.said, self.wall, self.second = 0.0, time.perf_counter(), math.floor(self.t)
+        self.ticks: ticks.Ticks | None = None
+        self.every = s['every']
 
     @property
     def t(self):
@@ -108,15 +117,18 @@ class Run:
         from machine.way import peek
         t0 = self.t
         while self.t - t0 < seconds and self.s['fallen_at'] is None:
+            began = time.perf_counter_ns()
             worker.stepped(self.s)
             peek.peeked(self.s)
+            if self.t - self.said >= sprung.SAY_S:
+                self.said = self.t
+                worker.told(self.s)
+            if self.ticks is not None:
+                self.ticks.passed(time.perf_counter_ns() - began, self.t)
             if self.passed is not None:
                 d = self.s['g']['world'].data
                 for a in (d.qpos, d.qvel, d.ctrl):
                     self.passed.update(a.tobytes())
-            if self.t - self.said >= sprung.SAY_S:
-                self.said = self.t
-                worker.told(self.s)
             if math.floor(self.t) > self.second:
                 now = time.perf_counter()
                 self.seconds.append((self.doing(), 1.0 / (now - self.wall)))
@@ -185,6 +197,7 @@ class Flown:
         self.passed = hashlib.sha1() if blind else None
         self.seconds: list = []
         self.wall, self.second = time.perf_counter(), math.floor(self.t)
+        self.ticks: ticks.Ticks | None = None
 
     t = property(lambda self: self.flight.t)
     data = property(lambda self: self.flight.sky.data)
@@ -194,16 +207,22 @@ class Flown:
         """`seconds` of its flight's steps, each said (`Flight.said`) as its page's loop says it."""
         t0 = self.t
         while self.t - t0 < seconds:
+            began = time.perf_counter_ns()
             self.flight.step()
             self.flight.said(1.0)
+            if self.ticks is not None:
+                self.ticks.passed(time.perf_counter_ns() - began, self.t)
             if self.passed is not None:
                 for a in (self.data.qpos, self.data.qvel, self.data.xfrc_applied):
                     self.passed.update(a.tobytes())
             if math.floor(self.t) > self.second:
                 now = time.perf_counter()
-                self.seconds.append((str(self.flight.flight.get('stage')), (math.floor(self.t) - self.second) / (now - self.wall)))
+                self.seconds.append((self.doing(), (math.floor(self.t) - self.second) / (now - self.wall)))
                 self.wall, self.second = now, math.floor(self.t)
                 warmed(now)
+
+    def doing(self):
+        return str(self.flight.flight.get('stage'))
 
     def close(self):
         self.flight.close()
@@ -216,6 +235,34 @@ def _flown(r):
 ERRANDS = dict({'stand': _stand, 'walk': _walk, 'door': _door, 'chair': _chair, 'bed': _bed}, **dict.fromkeys(CRAFTS, _flown))
 
 
+def warm(names):
+    """The machines errands `names` lay compiled first where behind their sources' stamp (`kept.current`), in a
+    process of their own (`python -m tools.sim.warmed`, as the robot's page compiles them before laying the robot):
+    timed in a tree whose parts are behind, an errand times numpy's own run of them - the robot's bits the same,
+    x0.5 of the robot's warm pace. Returns the warm's line, None where each was current."""
+    import subprocess
+    from tools import REPO
+    from tools.cores import kept
+    late = [m for m in sorted({(ROBOT, n)[n in CRAFTS] for n in names}) if not kept.current((None, m)[m in CRAFTS])]
+    if not late:
+        return None
+    host, began = os.path.join(REPO, 'host'), time.perf_counter()
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join(p for p in (host, os.environ.get('PYTHONPATH')) if p))
+    done = subprocess.run([sys.executable, '-X', 'utf8', '-m', 'tools.sim.warmed', *late], cwd=host, env=env,
+                          stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, encoding='utf-8',
+                          errors='replace', check=False)
+    kept.stamp.cache_clear()
+    still = [m for m in late if not kept.current((None, m)[m in CRAFTS])]
+    return 'warmed %s in %.1f s%s' % (' '.join(late), time.perf_counter() - began,
+                                      '' if not still else ', still behind: %s (exit %d) %s'
+                                      % (' '.join(still), done.returncode, done.stderr.strip()[-200:]))
+
+
+def hot_now():
+    """Whether the errand is hot: its first second past (WARM), not yet closing (SHUT)."""
+    return WARM.is_set() and not SHUT.is_set()
+
+
 def warmed(now):
     """An errand's first second past at wall time `now`: what is timed from here (WARM)."""
     if not WARM.is_set():
@@ -223,15 +270,19 @@ def warmed(now):
         WARM.set()
 
 
-def paced(name, here=False, blind=False):
-    """Errand `name` run flat out from the robot's laying, its vision in this process where `here`, the robot's
-    eyes not its own and every pass hashed where `blind` - a craft's flight (CRAFTS) from its card's start, its
-    every step hashed -: its line, its seconds hot - its first, cold, apart (WARM) -, its tail its cold start: laid in,
-    its first second's pace."""
+def paced(name, here=False, blind=False, ticked=None):
+    """Errand `name` run flat out from the robot's laying under the paced loop's collector (`apart.gc_held`), its
+    vision in this process where `here`, the robot's eyes not its own and every pass hashed where `blind` - a craft's
+    flight (CRAFTS) from its card's start, its every step hashed -: its line, its seconds hot - its first, cold, apart
+    (WARM) -, its tail its cold start: laid in, its first second's pace. Each hot pass's wall time onto list `ticked`
+    given one, as its Ticks' lines."""
+    from machine.process import apart
     WARM.clear()
     SHUT.clear()
     began = time.perf_counter()
     r = Flown(name, blind) if name in CRAFTS else Run(here, blind)
+    r.ticks = None if ticked is None else ticks.Ticks(r.doing, getattr(r, 'every', 1), hot_now)
+    held = apart.gc_held()
     try:
         r.go(0.5)
         r.seconds.clear()
@@ -240,6 +291,10 @@ def paced(name, here=False, blind=False):
         ERRANDS[name](r)
     finally:
         SHUT.set()
+        apart.gc_let(held)
+        if ticked is not None and r.ticks is not None:
+            r.ticks.close()
+            ticked.extend(r.ticks.lines(name))
         r.close()
     hot = r.seconds[1:]
     xs = [x for _d, x in hot] or [0.0]
@@ -260,17 +315,20 @@ def sampled(fn):
     main, done, count = threading.get_ident(), threading.Event(), [0]
 
     def sample():
-        while not done.wait(SAMPLE_S):
+        # a sleep's own clock: an Event's wait rounds up to the system's tick (15.6 ms on Windows), a sample 18 ms
+        while not done.is_set():
+            time.sleep(SAMPLE_S)
             frame = sys._current_frames().get(main)
             if frame is None or SHUT.is_set() or WARM.is_set() == COLD[0]:
                 continue
             count[0] += 1
-            seen = set()
+            stack = []
             own[_named(frame)] += 1
             while frame is not None:
-                seen.add(_named(frame))
+                stack.append(_named(frame))
                 frame = frame.f_back
-            inclusive.update(seen)
+            inclusive.update(set(stack))
+            ticks.sampled(stack)
     switch = sys.getswitchinterval()
     sys.setswitchinterval(SAMPLE_S / 5.0)
     sampler = threading.Thread(target=sample, daemon=True)
@@ -286,14 +344,15 @@ def sampled(fn):
 
 def timed(names):
     """Each function of its dotted name in `names` (a module's, or a class's in it) wrapped in a wall
-    clock where it is found: {name: [calls, seconds]}, counted as the robot's code calls them."""
+    clock where it is found: {name: [calls, seconds, its longest call's seconds]}, counted as the robot's code calls
+    them."""
     kept = {}
     for name in names:
         parts = name.split('.')
         owner, k = _module(parts)
         for part in parts[k:-1]:
             owner = getattr(owner, part)
-        tally = kept[name] = [0, 0.0]
+        tally = kept[name] = [0, 0.0, 0.0]
 
         def wrapped(*a, _fn=getattr(owner, parts[-1]), _tally=tally, **kw):
             t0 = time.perf_counter()
@@ -301,8 +360,10 @@ def timed(names):
                 return _fn(*a, **kw)
             finally:
                 if not SHUT.is_set() and WARM.is_set() != COLD[0]:
+                    took = time.perf_counter() - t0
                     _tally[0] += 1
-                    _tally[1] += time.perf_counter() - t0
+                    _tally[1] += took
+                    _tally[2] = max(_tally[2], took)
         setattr(owner, parts[-1], wrapped)
     return kept
 
@@ -347,11 +408,16 @@ def main(argv=None):
     p.add_argument('--cold', action='store_true',
                    help="--profile's samples and --time's calls the robot's cold start's - its laying, its first second - "
                         'not its hot pace\'s after it (COLD)')
+    p.add_argument('--ticks', action='store_true',
+                   help="each hot pass's wall time: its percentiles, the late ones, the collector's pauses (Ticks)")
     args = p.parse_args(argv)
     from machine.process.placed import BENCH, FLOAT
     COLD[0] = args.cold
     if args.float:
         os.environ[FLOAT] = '1'
+    told = warm(args.names or list(ERRANDS))
+    if told is not None:
+        print(told, flush=True)
     if not args.names:
         for _name, line in relayed(list(ERRANDS)):
             print(line, flush=True)
@@ -362,22 +428,28 @@ def main(argv=None):
         # priority (`placed.raised`), the user's other loads under what is timed; a runner has none
         os.environ.setdefault(BENCH, '1')
     for name in args.names:
+        ticked = [] if args.ticks else None
         if not args.profile:
             kept, t0 = timed(args.time), time.perf_counter()
-            line = paced(name, args.here, args.blind)
+            line = paced(name, args.here, args.blind, ticked)
             end = time.perf_counter()
+            for told in ticked or ():
+                print(told)
             # a clock's share of the phase it counts: the robot's cold start's wall time to its first second, the
             # robot's hot pace's after
             wall = max((WARM_AT[0] - t0 if COLD[0] else end - WARM_AT[0]) if WARM.is_set() else end - t0, 1e-9)
-            for fn, (calls, s) in kept.items():
-                print('  %5.1f%%  %8.1f us x %6d  %s' % (100.0 * s / wall, 1e6 * s / max(calls, 1), calls, fn))
+            for fn, (calls, s, most) in kept.items():
+                print('  %5.1f%%  %8.1f us x %6d, longest %8.1f us  %s'
+                      % (100.0 * s / wall, 1e6 * s / max(calls, 1), calls, 1e6 * most, fn))
             print(line, flush=True)
             continue
-        line, own, inclusive, n = sampled(lambda: paced(name, args.here, args.blind))
+        line, own, inclusive, n = sampled(lambda: paced(name, args.here, args.blind, ticked))
         for title, counts in (('own', own), ('inclusive', inclusive)):
             print('%s, %d samples:' % (title, n))
             for fn, k in counts.most_common(LISTED):
                 print('  %5.1f%%  %s' % (100.0 * k / max(n, 1), fn))
+        for told in ticked or ():
+            print(told)
         print(line, flush=True)
     return 0
 

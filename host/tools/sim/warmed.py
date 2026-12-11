@@ -39,7 +39,7 @@ HOLD_S, ROUNDS = 0.5, 6
 BEAT_S = 1.0
 #: The machines whose control systems compile, as their pages name them (`terminal/pages`, COMPILED): the robot,
 #: laid and walked, and each craft, flown.
-ROBOT = 'robot'
+ROBOT = pace.ROBOT
 MACHINES = (ROBOT,) + pace.CRAFTS
 #: A craft's flight while its parts are met, s of its time.
 FLOWN_S = 2.0

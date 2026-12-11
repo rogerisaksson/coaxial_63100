@@ -67,12 +67,19 @@ GCOV = ['--coverage', '-O0']
 
 
 def find_cc():
-    """A C compiler, or None: the one CROSS names, else this host's - PATH first, then where winget puts one."""
-    found = os.environ.get(CROSS) or which('gcc') or which('clang') or which('cc')
+    """A C compiler, or None: the one CROSS names, else this host's - PATH first, then where winget puts one -,
+    sought once a process for each CROSS, PATH and LOCALAPPDATA it holds (`_sought`): a search of PATH stats
+    each of its folders, 2.9 ms each time a core's loader asked it in a pass of the robot's loop."""
+    return _sought(os.environ.get(CROSS), os.environ.get('PATH'), os.environ.get('LOCALAPPDATA', ''))
+
+
+@functools.lru_cache(maxsize=8)
+def _sought(cross, path, local):
+    """`find_cc`'s compiler for CROSS `cross`, PATH `path` and LOCALAPPDATA `local`."""
+    found = cross or which('gcc', path=path) or which('clang', path=path) or which('cc', path=path)
     if found:
         return found
-    packages = os.path.join(os.environ.get('LOCALAPPDATA', ''),
-                            'Microsoft', 'WinGet', 'Packages')
+    packages = os.path.join(local, 'Microsoft', 'WinGet', 'Packages')
     if not os.path.isdir(packages):
         return None
     for root, _dirs, files in os.walk(packages):

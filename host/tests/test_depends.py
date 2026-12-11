@@ -218,6 +218,16 @@ def test_hang_audit_static_lockdep_and_watchdog(report):
                  '    p.wait()\n')
         py_hits = hang_static.check_py_static([bad_py])
         rules = {h['rule'] for h in py_hits}
+        loops_py = os.path.join(top, 'loops.py')
+        _written(loops_py,
+                 'import os\n'
+                 'def spin():\n'
+                 '    while True:\n'
+                 '        pass\n'
+                 'def watch():\n'
+                 '    while True:\n'
+                 '        os._exit(3)\n')
+        spun = [h['line'] for h in hang_static.check_py_static([loops_py]) if h['rule'] == 'PY_WHILE_TRUE_NO_EXIT']
         bad_c = os.path.join(top, 'bad.c')
         _written(bad_c, 'void f(unsigned n) { for (unsigned i = n; i >= 0; i--) {} }\n')
         c_rep = hang_static.check_c_static([bad_c], run_cppcheck=False)
@@ -225,6 +235,8 @@ def test_hang_audit_static_lockdep_and_watchdog(report):
     report.check('hang_static catches static AB-BA lock cycle, Popen+PIPE+wait, and unsigned >= 0 C loop',
                  'PY_LOCK_ORDER_CYCLE' in rules and 'PY_POPEN_PIPE_WAIT' in rules
                  and 'C_UNSIGNED_GE_ZERO' in c_rules, (rules, c_rules))
+    report.check('hang_static flags a while True loop without exit, not one its process ends (os._exit)',
+                 spun == [3], spun)
     with hang_audit.lockdep_guard(strict=False) as dep:
         la, lb = threading.Lock(), threading.Lock()
         with la:

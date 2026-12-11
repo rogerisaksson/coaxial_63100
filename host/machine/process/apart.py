@@ -56,6 +56,22 @@ def put(states, item):
         pass
 
 
+def gc_held():
+    """The paced loop's collector: every object laid so far frozen out of its passes, the young threshold
+    PACED_GC_THRESHOLD's; the threshold before, for `gc_let`."""
+    prev = gc.get_threshold()
+    gc.collect()
+    gc.freeze()
+    gc.set_threshold(*PACED_GC_THRESHOLD)
+    return prev
+
+
+def gc_let(prev):
+    """The collector as it was before `gc_held`: threshold `prev`, the frozen objects its own again."""
+    gc.set_threshold(*prev)
+    gc.unfreeze()
+
+
 def rate():
     """(passes a wall second, ratio to the wall, headroom) of the newest-told world apart, None none."""
     told = [w.mj for w in list(LIVE) if w.mj is not None]
@@ -71,10 +87,7 @@ def paced(world, commands, states, shown=None, lead_s=LEAD_S, realtime=True, say
     second stepping, the waits left out), and at each new epoch. A pass's `step` returns the wall
     seconds it spent that the pace leaves out; `rest_s` the loop's least turn while it waits."""
     put(states, world.said(None))
-    prev_gc = gc.get_threshold()
-    gc.collect()
-    gc.freeze()
-    gc.set_threshold(*PACED_GC_THRESHOLD)
+    prev_gc = gc_held()
     wake = getattr(world, 'wake', None)
     wall0 = wall_said = time.perf_counter()
     sim0, said_at, spent, ran, ratio, headroom = world.t, 0.0, 0.0, 0.0, 1.0, 1.0
@@ -142,8 +155,7 @@ def paced(world, commands, states, shown=None, lead_s=LEAD_S, realtime=True, say
                     if wake is not None:
                         wake()
     finally:
-        gc.set_threshold(*prev_gc)
-        gc.unfreeze()
+        gc_let(prev_gc)
 
 
 def looped(target, *args):

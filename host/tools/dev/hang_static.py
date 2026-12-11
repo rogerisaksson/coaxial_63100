@@ -32,6 +32,8 @@ PY_SKIP = frozenset({'__pycache__', '.git', 'build', 'dist', '.venv', 'venv', '.
 _HS_C_SKIP = leak_audit.C_SKIP + ('core/src/',)
 #: Receiver name hints identifying lock primitives vs hardware `.acquire()` methods.
 _LOCK_NAME_RE = re.compile(r'(lock|mutex|sem|semaphore|rlock|gate|cond|_l$)', re.IGNORECASE)
+#: Calls that end a `while True` loop by ending its process: `os._exit`, `os.abort`, `sys.exit` (SystemExit).
+_HS_ENDS = frozenset({('os', '_exit'), ('os', 'abort'), ('sys', 'exit')})
 #: Cppcheck IDs relevant to infinite loops, constant loop conditions, and unsigned underflow.
 _CPPCHECK_HANG_IDS = frozenset({
     'infiniteLoop', 'knownConditionTrueFalse', 'unsignedLessThanZero',
@@ -152,10 +154,16 @@ def _hs_find_cycles(edges):
     return hits
 
 
+def _hs_ends_process(node):
+    """Whether `node` calls one of _HS_ENDS: the loop left by its process's end."""
+    f = node.func if isinstance(node, ast.Call) else None
+    return isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name) and (f.value.id, f.attr) in _HS_ENDS
+
+
 def _hs_has_loop_exit(while_node):
-    """Whether a `while True` loop contains a break/return/raise/yield exit statement."""
+    """Whether a `while True` loop contains a break/return/raise/yield exit statement or ends its process."""
     for child in ast.walk(while_node):
-        if isinstance(child, (ast.Break, ast.Return, ast.Raise, ast.Yield, ast.YieldFrom)):
+        if isinstance(child, (ast.Break, ast.Return, ast.Raise, ast.Yield, ast.YieldFrom)) or _hs_ends_process(child):
             return True
     return False
 

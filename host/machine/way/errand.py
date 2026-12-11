@@ -185,6 +185,13 @@ def settled(y, fr, a, sway):
     return np.minimum(inside - swayed, figure.SOLE_HALF - libm.hypot(drift[0], drift[1])) * a[modal.STANCE].prod()
 
 
+def laid(g):
+    """`settled`'s part on `g` (`g['settled']`) opened as the robot is laid (`bank.laid`), not at an errand's
+    first read of it: opened from the kept store in that pass, the door's errand held it 3.7-12.8 ms."""
+    from tools.cores import bodied
+    g['settled'] = bodied.on_args(settled, 'settled', (0, 1, 2, 3))
+
+
 def _settled(g):
     """`settled` on `g`'s arrays, compiled at its first read (`bodied.on_args`, `g['settled']`): numpy's
     took 50 us a read, read each pass walking (19-22 us of the robot's errand's 84-97) and seated or lying

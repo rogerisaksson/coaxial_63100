@@ -123,6 +123,12 @@ def _solve():
     return c_qp.solve
 
 
+def ensure():
+    """The shield's QP (`_solve`) found and its core loaded now, as the robot is laid (`bank.ENSURED`), not on
+    the first pass that evades: 4-6 ms of a law pass on the door's walk."""
+    return _solve()
+
+
 def shielded(body, near, s, ask, volts, shield_=None):
     """(the robot's posture's ask, {d, h, which, held, spill}): `ask['posture']` changed on the text's evading
     joints of the pairs within INFLUENCE of their floors (EVADES), least in its mass's metric, each
