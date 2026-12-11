@@ -137,7 +137,7 @@ def funnel_aim(at, s_par: float, s_perp: float, er, held, stop):
     v_tip = max(-w_tip, min(w_tip, float(s_perp)))
     u = max(0.0, float(s_par) - d_stage)
     dv = abs(float(s_perp) - v_tip)
-    taper = min(1.0, (u / max(FUNNEL_M, 1e-6)) ** 2)
+    taper = min(1.0, libm.sq(u / max(FUNNEL_M, 1e-6)))
     r_here = clear_at(clear_m, gx, gz)
     through = bool(er.get('through'))
     slack = taper * max(0.0, r_here - voxels.CELL_M)
@@ -197,7 +197,7 @@ def ahead(curve, k: int, at, held=(), er=None, final_leg: bool = False, s_par: f
     lnx, lnz = uz, -ux
     u_lat = (ax_r - x[k]) * lnx + (az_r - z[k]) * lnz
     rem = float(s[-1] - s[k])
-    taper_here = min(1.0, (rem / max(FUNNEL_M, 1e-6)) ** 2) if final_leg else 1.0
+    taper_here = min(1.0, libm.sq(rem / max(FUNNEL_M, 1e-6))) if final_leg else 1.0
     r_here = clear_at(clear_m, ax_r, az_r)
     slack = taper_here * max(0.0, r_here - voxels.CELL_M)
     pad_c = _PAD_CELLS * voxels.CELL_M
@@ -222,7 +222,7 @@ def ahead(curve, k: int, at, held=(), er=None, final_leg: bool = False, s_par: f
         hd_j = libm.arctan2(x[mj1] - x[mj0], z[mj1] - z[mj0])
         lnx_j, lnz_j = libm.cos(hd_j), -libm.sin(hd_j)
         rem_j = float(s[-1] - s[j])
-        taper_j = min(1.0, (rem_j / max(FUNNEL_M, 1e-6)) ** 2) if final_leg else min(1.0, rem_j / _CORNER_TAPER_M)
+        taper_j = min(1.0, libm.sq(rem_j / max(FUNNEL_M, 1e-6))) if final_leg else min(1.0, rem_j / _CORNER_TAPER_M)
         r_j = clear_at(clear_m, x[j], z[j])
         w_safe = max(0.0, r_j - 1.5 * voxels.CELL_M)
         u_j = max(-w_safe, min(w_safe, u_lat * taper_j))
@@ -262,7 +262,8 @@ def trail(at, er):
         tx, tz = float(er.get('tx', 1.0)), float(er.get('tz', 0.0))
         _, aim_pt, _, _, _, _, _ = ahead(
             cv, k0, (gx, gz), held, er, len(way) <= 1, dx_d * nx + dz_d * nz, dx_d * tx + dz_d * tz)
-        j_near = min(range(k0, len(cv)), key=lambda i: (float(cv[i, 0]) - aim_pt[0]) ** 2 + (float(cv[i, 1]) - aim_pt[1]) ** 2)
+        j_near = min(range(k0, len(cv)),
+                     key=lambda i: libm.sq(float(cv[i, 0]) - aim_pt[0]) + libm.sq(float(cv[i, 1]) - aim_pt[1]))
         return [(gx, gz), aim_pt] + [tuple(p) for p in cv[min(j_near + 1, len(cv)):, :2]]
     if len(way) == 1 and 'd_stage' in er and 'lat_tol' in er and 'tx' in er:
         nx, nz, tx, tz = float(er['nx']), float(er['nz']), float(er['tx']), float(er['tz'])
