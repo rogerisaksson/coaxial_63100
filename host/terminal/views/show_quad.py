@@ -206,15 +206,19 @@ def size_of(console):
             max(12, (size.height if size else 44) - 6))
 
 
-def _boot_craft(craft, gfx, flown_mod, labels, word, args, banner):
-    """Boot flight and `Ahead` GPU renderer in parallel."""
-    emu = not args.simulated and bool(args.port) and str(args.port).startswith('emulator://')
+def _boot_craft(craft, gfx, flown_mod, labels, word, args, banner, native=None):
+    """Boot flight and `Ahead` GPU renderer in parallel; the boards its port asks for, said as the
+    flight reached them: Renode's, or the stand-ins. `native`: the boards a craft flies where its
+    port asks native:// - no tier of a craft's -: its stand-ins (None) or its images on Renode
+    ('emulator://'); --simulated the stand-ins always."""
+    port = native if native and str(args.port or '').startswith('native://') else args.port
+    asked = not args.simulated and str(port or '').startswith('emulator://')
     with boot('LINKING %s ROTORS' % word.upper()) as ready:
         drawing = _ahead.take(gfx.__name__, 'render', waits=bool(args.frames), laid=True,
                               grace_s=0.0 if args.frames else _AHEAD_GRACE_S)
         apart = None
         try:
-            apart = flying.Flying(craft, flown_mod, len(labels), port=args.port if emu else None)
+            apart = flying.Flying(craft, flown_mod, len(labels), port=port if asked else None)
             build = (getattr(gfx, 'mesh', None) or getattr(gfx, 'heli_mesh', None)
                      or getattr(gfx, 'orni_mesh', None) or getattr(gfx, 'aero_mesh', None))
             if build is not None:
@@ -237,6 +241,7 @@ def _boot_craft(craft, gfx, flown_mod, labels, word, args, banner):
             raise
         ready()
     origin = said[0]['origin']
+    emu = origin.kind == 'emulator'
     say('ok' if emu else 'warn', 'rotors',
         ('%s STM32H753 boards on Renode (%s), %s on the 63100' % (word, origin.port, ', '.join(labels)))
         if emu else (banner or ('two stand-in boards on the pilot, %s and %s on the 63100' % labels)))
@@ -285,7 +290,7 @@ def _craft_inset_spec(now, rotors, flight, held, labels, width, chased, craft_na
 
 
 def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, look_fn,
-                   base_yaw=YAW, near_m=NEAR_M, banner=None, close_note=None):
+                   base_yaw=YAW, near_m=NEAR_M, banner=None, close_note=None, native=None):
     """Interactive terminal view for any coaxial aircraft (`quad`, `helicopter`, `ornithopter`, `aerobat`)."""
     labels = getattr(flown_mod, 'ROTORS', ROTORS)
     word = 'four' if len(labels) == 4 else 'two'
@@ -300,7 +305,7 @@ def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, loo
     if not args.frames:
         _compiled_craft(craft_name)
     board_view = stage()
-    booted = _boot_craft(craft, gfx, flown_mod, labels, word, args, banner)
+    booted = _boot_craft(craft, gfx, flown_mod, labels, word, args, banner, native)
     if booted is None:
         return 1
     apart, drawing, said, origin, emu = booted
@@ -422,7 +427,8 @@ def main(argv=None):
         lambda c, o, r, f, fl, tr, cl, ar, yaw=0.0: sys.modules[__name__].compose(
             c, o, r, f, fl, tr, cl, ar, yaw=yaw),
         thrusts, look, YAW, NEAR_M,
-        banner='four stand-in boards on the pilot, sensorless on the 63100 under 16x14s')
+        banner='four stand-in boards on the pilot, sensorless on the 63100 under 16x14s',
+        native='emulator://')
 
 
 if __name__ == '__main__':

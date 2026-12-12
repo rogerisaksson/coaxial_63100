@@ -26,6 +26,7 @@ from machine.process import apart
 from machine.aircraft import aerobatics, aerokin, flightpack, gimbal, grounds, pull, weather
 from machine.rig.modes import EMULATED, SIMULATED
 from terminal.views.quad import flight as qflight
+from terminal.views.quad.emulated import Mirrored
 
 #: The flight's loop's least turn while it waits, s.
 REST_S = 0.004
@@ -186,52 +187,6 @@ def start_step(rotors, sky, flight, dt, craft=None):
         weather.blown(air, dt)
 
 
-def arm_emulated(rig, clock=1, warm_s=100.0, room='bench', rotor_m=None):
-    """Arm an emulated STM32H753 board (`emulator://`) for flight and pair it with a local C
-    stand-in slot for 1 kHz inner substeps."""
-    from coaxial.comm.hostclock import clock_of
-    from coaxial.control.commission import Commissioning
-    from coaxial.control.motion import started
-    from coaxial.simulated.sto import PILOT_VOLTS
-    from machine.aircraft import pull, quad
-    from machine.rig.controller import Feedback
-    from machine.rig.parts import Gain, Slew, SpeedPI
-    rotor_m = rotor_m or pull.ROTOR
-    board, drive = rig.board, rig.board.drive
-    board.thermal.configure(application=qflight.APPLICATION, clock=clock, margin_floor=1.0)
-    board.thermal.situation(room or 'bench')
-    board.afe.on()
-    rig.pilot(PILOT_VOLTS)
-    clock_of(rig).sleep(qflight.STO_SETTLE_S)
-    board.gate_drivers.clear()
-    rig.gates.on()
-    drive.configure(profile=qflight.PROFILE)
-    drive.configure(drv_i_max=pull.I_WEP, drv_i_trip=qflight.I_TRIP)
-    drive.model.configure(j=rotor_m.j, b=rotor_m.b, load=0.0, vdc=flightpack.open_volts(1.0))
-    drive.configure(source='model')
-    Commissioning(rig).gains()
-    params = drive.params()
-    pairs = max(1.0, params.get('motor_pole_pairs') or 1.0)
-    kt = 1.5 * pairs * (params.get('motor_lambda') or 0.002)
-    board.ctrl.load(Feedback(SpeedPI(qflight.SPEED_HZ, pull.I_WEP, kt, rotor_m.j, rotor_m.b, rotor_m.drag),
-                             prefilter=Slew(pull.slew(pull.I_WEP, math.inf, rotor_m)), measure=Gain(1.0 / pairs)))
-    board.ctrl.wire('omega_hat', 'iq_ref', qflight.LOOP_HZ)
-    board.ctrl.off()
-    board.ctrl.drop()
-    started(drive, clock_of(rig).sleep, qflight.START_A, quad.IDLE_RAD_S * pairs, qflight.START_S)
-    board.ctrl.rows([(0.0, quad.IDLE_RAD_S)])
-    board.ctrl.on()
-    sim = Coaxial63100(execution_mode=SIMULATED).open()
-    try:
-        rotor = qflight.arm(sim, clock=clock, warm_s=warm_s, room=room, rotor_m=rotor_m)
-    except BaseException:
-        with suppress(Exception):
-            sim.close()
-        raise
-    rotor.update(emu=rig, origin=rig.origin)
-    return rotor
-
-
 def _warm_tracks(flown, flight=None):
     """Pre-build cached `sweep`, `course`/`airfield` splines, and speed profiles during boot."""
     from machine.aircraft import course, sweep
@@ -323,7 +278,7 @@ class Flight:
     reset -, a command applied, a step of STEP_S, its state `said`."""
 
     def __init__(self, craft, flown, count, port=None):
-        self.flown, self.rotors = flown, []
+        self.flown, self.rotors, self.mirror = flown, [], None
         emu = str(port or '').startswith('emulator://')
         bus = 'emulator://?nodes=%d' % count if port == 'emulator://' else str(port)
         try:
@@ -337,6 +292,8 @@ class Flight:
                     with suppress(Exception):
                         rig.close()
                     raise
+            rigs = [r['emu'] for r in self.rotors if r.get('emu') is not None]
+            self.mirror = Mirrored(rigs) if rigs else None
             self.sky = craft.Sky(grounds.world(getattr(flown, 'FIELD', None)))
         except BaseException:
             self.close()
@@ -365,10 +322,12 @@ class Flight:
 
     def step(self):
         """A step of STEP_S, its frame and the carried camera's aim after it; nothing left out
-        of the pace."""
+        of the pace. Emulated boards are handed the rotors' asks after it (`Mirrored`)."""
         for self.t, self.frame in self.flown.passed(self.rotors, self.sky, self.route, self.law,
                                                     self.flight, self.t, qflight.STEP_S):
             self.aim = gimbal.step(self.aim, self.frame['turn'], self.frame['vel'], qflight.STEP_S)
+        if self.mirror is not None:
+            self.mirror.asked(self.rotors)
         return 0.0
 
     def said(self, _ratio, _headroom=1.0):
@@ -382,7 +341,10 @@ class Flight:
                                      air={k: air.get(k) for k in AIR}))}
 
     def close(self):
-        """The flight's drives off, gates off, its stand-ins and emulated boards closed."""
+        """The flight's drives off, gates off, its stand-ins and emulated boards closed: the
+        mirror's thread first, its write in flight done."""
+        if self.mirror is not None:
+            self.mirror.close()
         for rotor in self.rotors:
             for rig in (rotor.get('emu'), rotor['rig']):
                 if rig is not None:
