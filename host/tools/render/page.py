@@ -32,6 +32,9 @@ from terminal.ui import console as keys_module
 from terminal.ui import screen as screen_module
 from terminal.ui import stage as stage_module
 
+#: The pages a --frames run waits for their drawing unless told --live (their drawing apart, never waited for on a
+#: terminal): --live is theirs alone.
+LIVE = frozenset({'humanoid'})
 PAGES = {
     'menu': 'terminal.menu',
     'aerobat': 'terminal.views.show_aerobat',
@@ -166,7 +169,7 @@ def frame(name, width=150, height=44, frames=12, port=None, keys='', fed=None, l
         if timed is not None and getattr(module, 'run_view', None) is view:
             setattr(module, 'run_view', viewed)
         argv = ((['--port', port] if port else ['--simulated']) + ['--frames', str(frames)]
-                + (['--keys', keys] if keys else []) + (['--live'] if live else []) + list(extra))
+                + (['--keys', keys] if keys else []) + (['--live'] if live and name in LIVE else []) + list(extra))
         if inspect.signature(module.main).parameters:
             module.main(argv)
         else:

@@ -146,9 +146,37 @@ def test_a_terminal_that_stops_reading_holds_no_frame_loop(report):
                  said.get('took', 1.0) < 0.05 and said.get('waited') and not tty_out._LATER, said)
 
 
+def test_a_frame_lasts_whole_refreshes_of_the_screen(report):
+    """A view's period laid on the screen's refresh (terminal.ui.refresh): 30 frames a second on a 144 Hz screen
+    are 4.8 refreshes each, shown 5, 5, 5, 5 and 4 - a judder at an even rate; laid, 5 each. A screen whose refresh
+    a whole number of periods already is keeps its period, an unknown refresh leaves it as asked, and a beat whose
+    work outruns its period steps a whole refresh at a time."""
+    import os
+    from terminal.ui import refresh, screen
+    was = os.environ.get(refresh.ENV)
+    laid = {}
+    try:
+        for hz in ('144', '60', '0'):
+            os.environ[refresh.ENV] = hz
+            refresh.interval.cache_clear()
+            beat = screen.Beat(refresh.laid(1.0 / 30.0))
+            beat.works = [0.045] * 8
+            laid[hz] = (refresh.laid(1.0 / 30.0), refresh.laid(0.08), beat.after(0.0))
+    finally:
+        os.environ.pop(refresh.ENV, None) if was is None else os.environ.__setitem__(refresh.ENV, was)
+        refresh.interval.cache_clear()
+    report.check('30 a second on 144 Hz: 5 refreshes a frame, the calm front page 12',
+                 abs(laid['144'][0] - 5 / 144) < 1e-12 and abs(laid['144'][1] - 12 / 144) < 1e-12, laid['144'])
+    report.check('on 60 Hz a thirtieth is 2 refreshes already: kept', abs(laid['60'][0] - 1 / 30) < 1e-12, laid['60'])
+    report.check('a refresh not known: as asked', laid['0'][:2] == (1.0 / 30.0, 0.08), laid['0'])
+    report.check('work past the period steps whole refreshes: 49 ms of work on 144 Hz is 8 of them',
+                 abs(laid['144'][2] - 8 / 144) < 1e-12, laid['144'][2])
+
+
 ROSTER = (
     test_a_frame_is_written_from_its_cell_planes,
     test_a_terminal_that_stops_reading_holds_no_frame_loop,
+    test_a_frame_lasts_whole_refreshes_of_the_screen,
 )
 
 

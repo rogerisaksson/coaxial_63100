@@ -63,7 +63,7 @@ def told(timed, passes, wrote):
     at = np.array([a for a, _u, _d in hot])
     period = np.diff(at) * 1e3
     draw, update = (np.array([row[k] for row in hot]) * 1e3 for k in (2, 1))
-    hot_passes = [p for p in passes if p[0] >= at[0]]
+    hot_passes = [p for p in passes if at[0] <= p[0] < at[-1]]      # the loop's, not its warm-up's nor its end's
     walls = np.array([1e3 * s for _a, s, _g, _c in hot_passes]) if hot_passes else np.zeros(1)
     sent = np.array([sum(n for t, n in wrote if a <= t < b) for a, b in zip(at, at[1:])], float)
     lines = ['frames %d hot: period %s ms (%.1f fps); draw %s; update %s'

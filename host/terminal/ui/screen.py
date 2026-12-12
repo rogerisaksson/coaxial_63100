@@ -20,7 +20,7 @@ from coaxial.errors import DeviceStateError, NoReplyError, RigError
 from machine.process import collector
 from machine.rig.modes import HARDWARE, SIMULATED
 from machine.rig import ansi
-from terminal.ui import bindings, sto, tty_out
+from terminal.ui import bindings, refresh, sto, tty_out
 from terminal.ui.console import SELECT_KEYS, Keys, _ignore
 from terminal.ui.rate import rate_of
 from terminal.ui.scroll import scroll_by, scroll_click, scroll_drag
@@ -309,11 +309,11 @@ class Beat:
         """When the frame begun at `began` is to be written."""
         lead = self.lead()
         due = began + lead
-        return due if self.last is None else max(due, self.last + max(self.period, lead))
+        return due if self.last is None else max(due, self.last + refresh.laid(max(self.period, lead)))
 
     def after(self, slot):
         """When the frame after the one at `slot` is to be written, the beat as it stands."""
-        return slot + max(self.period, self.lead())
+        return slot + refresh.laid(max(self.period, self.lead()))
 
     def wait(self, now):
         """Seconds to idle after a frame before starting the next so the draw meets its beat."""
@@ -358,7 +358,7 @@ def run_view(board_view, console, period, frames, draw, on_input=None,
     `state` by its `pad` (`bindings.page`, the terminal's own alone without one): where the page
     leaves - 'menu', 'quit' or a page's code - returned; the arrows no row binds page the column,
     the rest and the wheel to `on_input` (keys, wheel)."""
-    period = max(period, 1.0 / FPS_CAP)
+    period = refresh.laid(max(period, 1.0 / FPS_CAP))
     click, drag = on_click or _ignore, on_drag or _ignore
     count, beat = 0, Beat(period)
     stalls = _stall_log() if console else None

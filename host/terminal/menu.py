@@ -34,7 +34,7 @@ from terminal import menu_link
 from terminal import readout
 from terminal import stand
 from terminal import tier
-from terminal.ui import bindings, chrome_row, screen as _screen, tty_out
+from terminal.ui import bindings, chrome_row, refresh, screen as _screen, tty_out
 from terminal.ui.laid import Laid
 from terminal.ui.console import Keys
 from terminal.ui.marquee import Marquee
@@ -274,8 +274,9 @@ def _menu_loop(page, live, keys, args, nav, view, last, console, warmer):
         frame += 1
         now = time.monotonic()
         t_work = time.perf_counter()
-        # Crisp 22 Hz cadence during the brief 4-column teletype decode, calm 12.5 Hz when settled.
-        period = 0.045 if (now - _PICK_STATE['t']) < chrome_row.DECODE_WINDOW_S else 0.08
+        # Crisp 22 Hz cadence during the brief 4-column teletype decode, calm 12.5 Hz when settled - each laid on
+        # the screen's refresh, a whole number of its refreshes a frame (terminal.ui.refresh).
+        period = refresh.laid(0.045 if (now - _PICK_STATE['t']) < chrome_row.DECODE_WINDOW_S else 0.08)
         stand.idle(view, now, now - last)
         last = now
         if console and not args.frames and nav['picked'] < len(PAGE_NAMES):

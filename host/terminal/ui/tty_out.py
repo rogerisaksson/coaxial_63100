@@ -12,6 +12,8 @@ from rich.color import ColorSystem, ColorType
 
 #: Bounded style-to-SGR lookup cap (`id(style) -> (style_ref, open_seq, plain_fg)`).
 STYLE_CACHE_CAP = 8192
+#: The environment variable naming a file each frame's write is traced to (Writer), None where it names none.
+TRACE = 'COAXIAL_TTY_TRACE'
 #: Hybrid sleep-then-spin lead (s) so frame delivery lands within microseconds of its beat slot.
 SPIN_LEAD_S = 0.002
 #: Windows multimedia timer period (ms) requested while a live view loop is active.
@@ -281,6 +283,10 @@ class Writer:
     def __init__(self, console):
         self.console, self.took, self.fault = console, 0.0, None
         self._cond, self._job, self._thread = threading.Condition(), None, None
+        # each frame's write as it went where TRACE names a file: its start and end (time.perf_counter, the
+        # host's one clock on Windows), its bytes and its slot - what tools/dev/conpty_frames.py holds a
+        # pseudoconsole's output against
+        self._trace = open(os.environ[TRACE], 'a', encoding='ascii') if os.environ.get(TRACE) else None
 
     def busy(self):
         """Whether a frame handed over is not yet all written."""
@@ -325,6 +331,9 @@ class Writer:
             if self._thread is not None:
                 self._job, self._thread = (_STOP, None), None
                 self._cond.notify_all()
+            if self._trace is not None:
+                self._trace.close()
+                self._trace = None
 
     def _run(self):
         while True:
@@ -347,6 +356,11 @@ class Writer:
                     _later()
             except OSError as e:
                 self.fault = e
+            ended = time.perf_counter()
+            if self._trace is not None:
+                size = len(prepared) if isinstance(prepared, (bytes, str)) else 0
+                self._trace.write('%.6f %.6f %d %.6f\n' % (began, ended, size, -1.0 if at is None else at))
+                self._trace.flush()
             with self._cond:
-                self.took, self._job = time.perf_counter() - began, None
+                self.took, self._job = ended - began, None
                 self._cond.notify_all()
