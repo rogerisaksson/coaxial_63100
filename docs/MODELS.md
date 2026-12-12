@@ -1,7 +1,7 @@
 # Models
 
 The local model with the board's tools: `host/coaxial_ollama/`,
-`host/board_chat.ps1` (+ `board_chat/`), `host/dbg.py`, tools in
+`host/board_chat.ps1` (`coaxial_ollama/bench.py`), `host/dbg.py`, tools in
 `host/coaxial_mcp/`. The model's measured failure modes are in FINDINGS.
 
 ## Picking and pulling
@@ -25,7 +25,7 @@ cores ran 6.4 tok/s.
 ### Reserve and pull
 
 Reserve = max(quarter of card, 2 GB, used + 2 GB); override
-`COAXIAL_VRAM_RESERVE_GB` / `board_chat -Reserve`. Windows' `AdapterRAM` is
+`COAXIAL_VRAM_RESERVE_GB` / `board_chat --reserve`. Windows' `AdapterRAM` is
 32-bit: read `qwMemorySize`. `python -m coaxial_ollama.pull TAG` is the one
 pull (daemon stream drawn as a bar); every entry point pulls a missing tag.
 
@@ -85,7 +85,7 @@ command carrying a documentation placeholder for `at` into the robot's loop.
 
 ## Daemon and client
 
-### Tuning (`board_chat/Tuning.ps1`)
+### Tuning (`coaxial_ollama/daemon.py`)
 
 | Variable | Value | Why |
 | --- | --- | --- |

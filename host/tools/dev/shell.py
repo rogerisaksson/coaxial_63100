@@ -237,17 +237,8 @@ COMMANDS = {
     'cubemx': cubemx, 'cubemx-script': cubemx_script,
     'board': lambda argv: in_host('-m', 'coaxial', *argv),
     'dbg': lambda argv: in_host('dbg.py', *argv),
-    'board_chat': lambda argv: board_chat(argv),
+    'board_chat': lambda argv: in_host('-m', 'coaxial_ollama.bench', *argv),
 }
-
-
-def board_chat(argv):
-    """The prompt loop with the model's daemon up and the model loaded: host/board_chat.ps1's, PowerShell's."""
-    if not WINDOWS:
-        print('board_chat is host/board_chat.ps1, PowerShell on Windows; here: python -m coaxial_ollama')
-        return 1
-    return subprocess.call(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
-                            os.path.join(ROOT, 'host', 'board_chat.ps1'), *argv])
 
 
 def main(argv=None):

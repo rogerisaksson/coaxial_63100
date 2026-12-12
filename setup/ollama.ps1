@@ -1,8 +1,7 @@
 # ollama.ps1 - ollama, the daemon tuning, the model this machine can carry, and the
 # editor extension.
 
-# The daemon settings, shared with board_chat.ps1 rather than written twice.
-. (Join-Path $Root 'host\board_chat\Tuning.ps1')
+# The daemon tuning is host/coaxial_ollama/daemon.py's, the bench prompt's too: asked by its path, below.
 
 function Find-Ollama {
     <#
@@ -226,12 +225,15 @@ function Install-Ollama {
     # Before the daemon is started or asked anything: the settings that keep
     # llama-server from dying of std::bad_alloc partway through a bench
     # session.
-    $tuned = @()
-    if (-not $Check) { $tuned = @(Set-DaemonEnvironment) }
-    if ($tuned.Count -gt 0) {
-        Write-Item 'daemon tuning' 'done' (($tuned -join ', ') + ' - prompt cache off, checkpoints capped')
-    } elseif ((Test-DaemonTuned) -eq $false) {
-        Write-Item 'daemon tuning' 'missing' 'the running daemon predates it - board_chat.ps1 restarts it once'
+    $daemon = @('-X', 'utf8', 'coaxial_ollama\daemon.py')
+    $tuned = ''
+    if ($Python -and -not $Check) { $tuned = Invoke-Host -Python $Python -Arguments ($daemon + '--tune') }
+    if (-not $Python) {
+        Write-Item 'daemon tuning' 'missing' 'no python to ask coaxial_ollama/daemon.py'
+    } elseif ($tuned -like 'set *') {
+        Write-Item 'daemon tuning' 'done' (($tuned -replace '^set ', '') + ' - prompt cache off, checkpoints capped')
+    } elseif ((Invoke-Host -Python $Python -Arguments ($daemon + '--check')) -eq 'not tuned') {
+        Write-Item 'daemon tuning' 'missing' 'the running daemon predates it - board_chat restarts it once'
     } else {
         Write-Item 'daemon tuning' 'ok' 'prompt cache off, checkpoints capped'
     }

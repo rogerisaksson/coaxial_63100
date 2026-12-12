@@ -432,19 +432,19 @@ def test_pull_draws_the_daemons_numbers(report):
         Ollama.models = real_models
 
     host = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with io.open(os.path.join(host, 'board_chat.ps1'), encoding='utf-8-sig') as fh:
+    with io.open(os.path.join(host, 'coaxial_ollama', 'bench.py'), encoding='utf-8') as fh:
         page = fh.read()
-    with io.open(os.path.join(host, 'board_chat', 'Ollama.ps1'), encoding='utf-8-sig') as fh:
+    with io.open(os.path.join(host, 'coaxial_ollama', 'daemon.py'), encoding='utf-8') as fh:
         helpers = fh.read()
     report.check('the page pulls through the same module, not `ollama pull`',
-                 'python -m coaxial_ollama.pull $Model' in page
-                 and 'Source pull $Model' not in page)
+                 "in_host('-m', 'coaxial_ollama.pull', model)" in page
+                 and "'pull', model" not in page)
     report.check('and a failed preload is the daemon\'s words, a missing '
                  'runner named with its fix',
-                 'function Get-DaemonWords' in helpers
-                 and 'Get-DaemonWords $_' in page
+                 "get('error')" in helpers
+                 and 'except (OSError, RuntimeError) as e:' in page
                  and 'llama-server binary not found' in page
-                 and 'install.ps1' in page)
+                 and 'ollama.com/download' in page)
 
     # The chooser's chat page pulls on its boot strip.
     from terminal.views import show_chat

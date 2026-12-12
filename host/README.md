@@ -7,7 +7,7 @@ host/
   coaxial/          the Coaxial63100 inverter; Coaxial63100 (rig.py) is the front door
   coaxial_mcp/      MCP server: the board as sixteen tools over stdio
   coaxial_ollama/   the local-model runner, and what dbg.py drives
-  board_chat.ps1    preflight + prompt loop; board_chat/ holds its parts
+  board_chat.ps1    preflight + prompt loop: coaxial_ollama/bench.py's
   dbg.py            the prompt loop one layer down: /py and /sh cost no tokens
   testline/         production line: plans and their limits
   examples/         read_board.py (measure, judge nothing),

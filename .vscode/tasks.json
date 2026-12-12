@@ -21,7 +21,7 @@
                 "-NoProfile",
                 "-ExecutionPolicy", "Bypass",
                 "-File", "${workspaceFolder}/host/board_chat.ps1",
-                "-Ask", "${input:question}"
+                "--ask", "${input:question}"
             ],
             "group": { "kind": "build", "isDefault": true },
             "presentation": {
@@ -58,9 +58,9 @@
                 "-NoProfile",
                 "-ExecutionPolicy", "Bypass",
                 "-File", "${workspaceFolder}/host/board_chat.ps1",
-                "-Tools", "build",
-                "-Confirm",
-                "-Ask", "Build and flash the board."
+                "--tools", "build",
+                "--confirm",
+                "--ask", "Build and flash the board."
             ],
             "presentation": {
                 "reveal": "always",

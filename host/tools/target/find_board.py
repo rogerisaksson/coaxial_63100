@@ -5,8 +5,8 @@ The voltage is the ST-Link's to say.
 
 The probe itself is `coaxial.comm.ports`: one implementation, so "does this
 port answer" cannot drift between the session opener, the broker, the
-model's link_diagnose tool and this script, which board_chat/ComPort.ps1's
-Test-BoardPort/Find-BoardPort call before a Python session even exists.
+model's link_diagnose tool and this script, which coaxial_ollama/bench.py's
+found() calls before a session's own python opens the board.
 The runner's tool reads `port_state`, `probe` and `list_ports`
 through this module, so a test can patch them here.
 

@@ -16,7 +16,7 @@ Ollama's behaviour is unchanged: a read of files it already owns, and a timing
 through the `/api/chat` empty-message request `client.py`'s `preload()` uses.
 Both loads pass `keep_alive=0`, so the model is left unloaded.
 
---auto is unattended, run by board_chat.ps1's preflight. Measured 2.8-2.9 GB/s
+--auto is unattended, run by the bench prompt's preflight (coaxial_ollama.bench). Measured 2.8-2.9 GB/s
 reading these blobs on this host (three NVMe/SSDs), so --auto skips the
 warming. The decision comes from the disk speed and free RAM measured on the
 host, not from a constant.
@@ -180,8 +180,8 @@ def main(argv=None):
     parser.add_argument('--auto', action='store_true',
                         help='decide from a measured disk speed and free '
                              'RAM, act on it, one or two lines - no '
-                             'before/after load timing. What board_chat.ps1 '
-                             'runs on its own.')
+                             'before/after load timing. What the bench '
+                             'prompt runs on its own.')
     args = parser.parse_args(argv)
 
     if args.auto:
