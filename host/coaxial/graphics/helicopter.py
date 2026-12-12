@@ -17,9 +17,8 @@ from coaxial.graphics import shapes
 from coaxial.graphics.callouts import lines
 from coaxial.graphics.lit import CORE, PLATE, paint, project
 from coaxial.graphics.quadcopter import (ARROW_HEAD, ARROW_INK, ARROW_M_PER_N, BLADES_RAD_S,
-                                         BOARD_H, BOARD_R, CARBON, CELLS, MASK, PROP, SHAFT_R,
-                                         SINK_H, SKIN, Mesh, _at, drive, heatsink_strip, pose_meshes,
-                                         render_craft, swept_rings)
+                                         BOARD_H, CARBON, CELLS, PROP, SHAFT_R, SINK_H, SKIN, Mesh,
+                                         _at, drive, pose_meshes, render_craft, swept_rings)
 from machine.aircraft import helicopter as heli_phys
 from machine.aircraft.helicopter import form
 
@@ -38,7 +37,7 @@ K, GROUND, TUBE_R = (TAIL_M + MAST_Z) / form.TAIL[2], SKID_M + FOOT_M, 0.006
 #: The main motor, 42 x 48 mm (271 W at the governed top, aircraft.md), under the mast from
 #: MOTOR_Y, its 63100 board and sink under it; the tail's, 28 x 20 mm, out from the boom's side
 #: on its board and sink.
-MOTOR_L, MOTOR_Y, TAIL_MOTOR = 0.048, 0.055, (0.014, 0.020)
+MOTOR_L, MOTOR_Y = 0.048, 0.055
 NEG_ARROW_INK = (96, 224, 255)
 #: A T-REX 700's red canopy, fin and blade tips.
 RED = (186, 28, 36)
@@ -122,18 +121,6 @@ def _gear(skin):
     return out
 
 
-def _tail_drive():
-    """The tail's stack out from the boom's side to its rotor: the sink, the 63100 board, the
-    can."""
-    x, out = -K * form.BOOM[3], []
-    for h, mesh, name in ((SINK_H, lambda: heatsink_strip(BOARD_R, SINK_H, 'x', paint(CARBON)), 'sink1'),
-                          (BOARD_H, lambda: shapes.drum(BOARD_R, BOARD_H, 'x', paint(MASK)), 'board1'),
-                          (TAIL_MOTOR[1], lambda: shapes.drum(TAIL_MOTOR[0], TAIL_MOTOR[1], 'x', PLATE), 'can1')):
-        out.append((name, _at(mesh(), None, (x - h / 2.0, TAIL_AT[1], TAIL_AT[2]))))
-        x -= h
-    return out
-
-
 def heli_parts(see='shell'):
     """[(name, mesh)]: the helicopter in its own axes, x right, y up, z ahead; `see` a layer:
     the airframe its frames, tray, boom and gear, the pack the tray's cells, bare the mast, the
@@ -172,7 +159,7 @@ def heli_parts(see='shell'):
     ] + [('support%d' % (s > 0), shapes.strut(at(s * fx, fy, fz), at(s * bx, by, bz), 0.003, carbon))
          for s in (-1.0, 1.0)]
     out += _gear(skin) + [(name + '0', mesh) for name, mesh in
-                          drive(0.0, MOTOR_Y - BOARD_H - SINK_H, MAST_Z, MOTOR_L, carbon)] + _tail_drive()
+                          drive(0.0, MOTOR_Y - BOARD_H - SINK_H, MAST_Z, MOTOR_L, carbon)]
     if see == 'shell':
         out.append(('canopy', _canopy()))
     return out

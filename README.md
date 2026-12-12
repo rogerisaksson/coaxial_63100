@@ -241,7 +241,7 @@ with Coaxial63100(port='native://', execution_mode=EMULATED) as rig:
 | `angle` | SHAFT ANGLE | the magnet and the air gap, on a protractor |
 | `atlas` | SYSTEM ATLAS | the system as a tree in 3D, the terminal up to the shunts, opened a node at a time |
 | `chat` | BOARD CHAT | the local llm, or claude with the board over MCP - the second question |
-| `helicopter` | HELICOPTER | two coaxial boards flying a 3D helicopter, its aerobatic stunts and gates |
+| `helicopter` | HELICOPTER | one coaxial board flying a 3D helicopter, its tail on a belt, its stunts and gates |
 | `humanoid` | HUMANOID | a slender gynoid walking, its twenty joints on virtual actuators |
 | `imu` | BOARD ATTITUDE | the board turned by the IMU, drawn from the STL |
 | `motor` | MOTOR CONTROLLER | the gate drivers, or the rotor observer - the second question |

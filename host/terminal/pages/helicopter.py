@@ -1,4 +1,4 @@
-"""HELICOPTER: two coaxial boards flying a 3D helicopter, its aerobatic stunts and gates."""
+"""HELICOPTER: one coaxial board flying a 3D helicopter, its tail on a belt, its stunts and gates."""
 from terminal.loader import call, common
 
 HEADLINE, KEY, WHAT = 'HELICOPTER 3D FLYING', 'E', '3D helicopter, collective stunts and gates'
