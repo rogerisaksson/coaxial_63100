@@ -174,7 +174,9 @@ def _jobs(name, args, tags, live_sections, took, share, words=()):
                 for group, seconds in EMULATOR_GROUPS.items()]
     expected = took.get(name, 0.0)
     cap = share if args.jobs <= 1 else min(share, 0.5 * timeout)
-    shards = min(MAX_SHARDS, math.ceil(expected / cap)) if name in SHARDED else 1
+    # no more shards than the suite has tests weighed (`machine_detector.portion`): a job of none starts for nothing
+    shards = (min(MAX_SHARDS, math.ceil(expected / cap), machine_detector.portion(name, [])[1] or MAX_SHARDS)
+              if name in SHARDED else 1)
     # A job's time is at least 1.5 times its suite's expected seconds: a renderer or C compiler can run slower
     # relative to machine_detector.work() than the host that recorded work.json (test_camera at 307.8 s on a
     # 306.2 s limit, test_tick on ARM64). None for --measure: the run measures what a limit would guess.
@@ -188,8 +190,9 @@ def _jobs(name, args, tags, live_sections, took, share, words=()):
         # The suite's slices this part runs (`machine_detector.parts`), each sharded as a suite its share's size: shard
         # j of m of slice i of k is its --shard i/k, then --shard j/m, bins of equal work (`focus.picked`). The tests
         # that start an emulator go with the first slice.
-        cut = [(i, k, j, m) for i, k in sliced for m in (max(1, min(MAX_SHARDS, math.ceil(
-            expected * machine_detector.shares(name, k)[i - 1] / cap))),) for j in range(1, m + 1)]
+        cut = [(i, k, j, m) for i, k in sliced for share, tests in (machine_detector.portion(name, [(i, k)]),)
+               for m in (max(1, min(MAX_SHARDS, math.ceil(expected * share / cap), tests or MAX_SHARDS)),)
+               for j in range(1, m + 1)]
         return ([] if all(i > 1 for i, _k in sliced) else own) + [
             Job('%s %d/%d' % (name, i, k) + (' %d/%d' % (j, m) if m > 1 else ''),
                 argv + ['--shard', '%d/%d' % (i, k)] + (['--shard', '%d/%d' % (j, m)] if m > 1 else []),
@@ -275,9 +278,9 @@ def whole(jobs, got):
 
 def _results(suites, args, tags, live_sections):
     """(suite, its result, whether it ran whole, {test: its seconds} of a sharded suite's tests that told theirs -
-    `focus.chosen`) in the order the report lists them, stopping at once on the first
-    failing job: structural checks first, previously failed suites next, then longest expected
-    first, a baton a physical core. A suite's result None where it is no file; the red suite the run stopped at where
+    `focus.chosen`) in the order the report lists them, stopping at once on the first failing job: one past the
+    batons' even share first, structural checks next, previously failed suites, then longest expected first, a
+    baton a physical core. A suite's result None where it is no file; the red suite the run stopped at where
     none of its jobs ran - not left out: asked after a red one, three suites of seven went unsaid, the tally's
     skipped counting them by their last run's.
     """
@@ -295,11 +298,21 @@ def _results(suites, args, tags, live_sections):
     plan = {name: _jobs(name, args, tags, live_sections, took, share, words.get(name, ()))
             for name in suites if (ROOT / 'tests' / name).exists()}
 
+    weighed = machine_detector.table(machine_detector.RUNNER_PATH)
+
     def expected(job):
-        suite = job.name.split()[0]
-        return jobs_took.get(job.name, took.get(suite, float('inf')) / len(plan[suite]))
-    queue = sorted((job for jobs in plan.values() for job in jobs),
-                   key=lambda j: (*_priority(j, prior_failed), -expected(j)))
+        # a shard's share of its suite by its tests' work (`machine_detector.portion`): taken as alike, the gate's
+        # test_views_built 3/5 1/5 - its shoulder, 354 s - stood 692 s and test_views_clothes' hoses, 367 s, 260
+        suite, argv = job.name.split()[0], job.argv
+        cuts = [tuple(map(int, argv[at + 1].split('/'))) for at in range(len(argv) - 1) if argv[at] == '--shard']
+        share = machine_detector.portion(suite, cuts, weighed)[0] if cuts else 1.0 / len(plan[suite])
+        return jobs_took.get(job.name, took.get(suite, float('inf')) * share)
+    laid = [job for jobs in plan.values() for job in jobs]
+    # a job past the batons' even share of the run is its critical path: begun first, the rest laid around it - the
+    # gate's test_views_built 1/5, its build's clothes alone 430-470 s, begun behind the structural checks held its
+    # part ~100 s past its work over the batons
+    even = sum(map(expected, laid)) / max(1, args.jobs)
+    queue = sorted(laid, key=lambda j: (*((-1, 0) if expected(j) > even else _priority(j, prior_failed)), -expected(j)))
     got, seconds, dirs, red, tested = {}, {}, _init_run_dirs(), '', {}
     pool = getattr(args, 'container_pool', None)
     if pool is not None:

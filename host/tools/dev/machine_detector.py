@@ -192,14 +192,21 @@ def split(names, n, work):
     return [sorted(b) for b in held]
 
 
-def shares(suite, k, work=None):
-    """The share of `suite`'s work each of its `k` slices holds: its tests' work (`tested`) in `split`'s bins,
-    alike where none of its tests is weighed."""
+def portion(suite, cuts, work=None):
+    """(the share of `suite`'s work, how many of its tests) its `--shard k/n` cuts, one within another, hold: its
+    tests' work (`tested`) in `split`'s bins - alike, and how many none, where none of its tests is weighed."""
     each = tested(suite, work)
     names, total = sorted(each), sum(each.values())
     if total <= 0.0:
-        return [1.0 / k] * k
-    return [sum(each[names[at]] for at in b) / total for b in split(names, k, each)]
+        return math.prod(1.0 / n for _k, n in cuts), None
+    for k, n in cuts:
+        names = [names[at] for at in split(names, n, each)[k - 1]]
+    return sum(each[name] for name in names) / total, len(names)
+
+
+def shares(suite, k, work=None):
+    """The share of `suite`'s work each of its `k` slices holds (`portion`)."""
+    return [portion(suite, [(i, k)], work)[0] for i in range(1, k + 1)]
 
 
 def held(suite, i, k, work):
