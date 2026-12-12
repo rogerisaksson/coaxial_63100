@@ -39,7 +39,7 @@ def test_helicopter_live_driven_inverted_hover(report):
         tan_lo_inv = heli_law._clear_tan(0.28, -0.5, 1.0)
         tan_hi_inv = heli_law._clear_tan(2.0, 0.0, 1.0)
         report.check('live-driven helicopter sustains inverted hover and piro-inv in gusts with floor clearance',
-                     sky.hit is None and [r['fault'] for r in rotors] == [None, None]
+                     sky.hit is None and [r['fault'] for r in rotors] == [None] * len(helicopter.DRIVES)
                      and inv_steps >= 100 and min_inv_h >= 0.15 and tan_lo_inv < tan_hi_inv,
                      'hit=%r faults=%r inv_steps=%d min_inv_h=%.3f tan=%.3f<%.3f'
                      % (sky.hit, [r['fault'] for r in rotors], inv_steps, min_inv_h, tan_lo_inv, tan_hi_inv))
@@ -181,15 +181,14 @@ def test_craft_course_startup_after_stunts(report):
     from terminal.views.quad import flight as qflown, flying
 
     s_quad = flying.start_s({'rotor': pull.ROTOR})
-    s_main = flying.start_s({'rotor': helicopter.DRIVE_ROTORS[0]})
-    s_tail = flying.start_s({'rotor': helicopter.DRIVE_ROTORS[1]})
-    scale_ok = (abs(s_quad - qflown.START_S) < 1e-9 and s_main > 3.5 * s_quad and s_tail < s_main)
+    s_main = flying.start_s({'rotor': helicopter.DRIVE_ROTORS[0]})       # its tail on the belt, one drive
+    scale_ok = abs(s_quad - qflown.START_S) < 1e-9 and s_main > 3.5 * s_quad and len(helicopter.DRIVES) == 1
 
     outcomes = {}
     for name, craft, mod in (('helicopter', helicopter, hflown),
                              ('ornithopter', ornithopter, oflown),
                              ('aerobat', aerobat, aflown)):
-        fl = flying.Flight(craft, mod, 2)
+        fl = flying.Flight(craft, mod, len(mod.ROTORS))
         try:
             lap_idx = next(i for i, r in enumerate(mod.CARD) if callable(r[1]) and r[0] == 'lap')
             cut_idx = lap_idx - 2
@@ -204,7 +203,7 @@ def test_craft_course_startup_after_stunts(report):
             max_h, max_gate, saw_lap = 0.0, 0, False
             for _ in range(500):
                 fl.step()
-                if fl.flight['stage'] == 'spool' and fl.rotors[0]['cut']:
+                if fl.flight['stage'] == 'spool' and fl.rotors[0]['cut'] and len(fl.rotors) > 1:
                     if not fl.rotors[1]['cut']:
                         tail_done = True
                     elif tail_done:
@@ -217,7 +216,7 @@ def test_craft_course_startup_after_stunts(report):
                         break
             faults = [r['fault'] for r in fl.rotors]
             ws = [round(r['w'], 1) for r in fl.rotors]
-            outcomes[name] = (saw_lap and faults == [None, None] and not tail_restarted
+            outcomes[name] = (saw_lap and faults == [None] * len(mod.ROTORS) and not tail_restarted
                               and fl.sky.hit is None and max_h >= 0.8 and max_gate >= 2
                               and all(w > 80.0 for w in ws),
                               (saw_lap, faults, tail_restarted, fl.sky.hit, round(max_h, 2), max_gate, ws))
@@ -226,7 +225,7 @@ def test_craft_course_startup_after_stunts(report):
 
     report.check('inertia-scaled start_step launches helicopter, ornithopter, and aerobat onto the course cleanly',
                  scale_ok and all(ok for ok, _d in outcomes.values()),
-                 (round(s_quad, 2), round(s_main, 2), round(s_tail, 2),
+                 (round(s_quad, 2), round(s_main, 2),
                   {k: d for k, (_ok, d) in outcomes.items()}))
 
 
