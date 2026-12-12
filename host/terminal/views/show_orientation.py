@@ -300,7 +300,20 @@ def parse_args(argv):
                         help='stop after this many, instead of running until '
                              'closed. For checking the view against a board '
                              'without a terminal to close.')
+    parser.add_argument('--once', action='store_true',
+                        help='no loop and no port: the picture once, from the stand-in')
     return parser.parse_args(argv)
+
+
+def once(interval_us):
+    """The IMU's picture once, from the stand-in's first rotation vector asked at `interval_us`: no loop, no port."""
+    from coaxial.simulated import SimulatedSession
+    part = SimulatedSession().board.imu
+    part.configure({ROTATION_VECTOR: interval_us})
+    q = part.state()['quaternion']
+    print('the stand-in sent no rotation vector' if q is None
+          else orientation.picture((q['i'], q['j'], q['k'], q['real']), frame=1))
+    return 0
 
 
 def launch(args):
@@ -403,6 +416,8 @@ def _taken(view, state, first, new):
 
 def main(argv=None):
     args = parse_args(argv)
+    if args.once:
+        return once(args.interval_us)
 
     started = launch(args)
     if started is None:

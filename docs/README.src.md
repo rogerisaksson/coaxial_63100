@@ -74,7 +74,8 @@ container: every C built warning-free, the terminal read by xterm.js.
 
 <!-- python -->
 
-`.\system_terminal.ps1 adc -Simulated` opens one page with no cable; `-Frames N`
+`.\system_terminal.ps1 adc --simulated` (`./system_terminal.sh` alike: both hand
+`python -m terminal` their words) opens one page with no cable; `--frames N`
 ends it after N frames. The 3D pages raster on the GPU where a card answers
 (wgpu); `COAXIAL_GPU=0` keeps them on the CPU. The robot's C cores are built for
 this host's processor (`-march=native`); `COAXIAL_ISA=avx`, `avx2`, `avx512`,
