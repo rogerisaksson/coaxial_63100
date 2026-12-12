@@ -14,7 +14,7 @@ passes after (`bodied.met`) - a shape met once and not again left to hold where 
 left, the stamp is marked (`kept.marked`) and the robot's page's first pass takes them all. A craft (`pace.CRAFTS`) is
 flown FLOWN_S as its page flies it (`pace.Flown`) and its parts compiled the same way, each machine its own mark.
 
-    python -X utf8 -m tools.sim.warmed [MACHINE ...]   # each named, or every one, compiled where behind: a line a step
+    python -X utf8 -m tools.sim.warmed [MACHINE ...]   # each named in turn, or every one, where behind: a line a step
     warmed.current('quad')                              # whether its parts are its sources' (`kept.current`)
     warmed.ensure(step)                                 # the robot's compiled where behind, apart; `step(share, text)`
     run = warmed.started(machines); warmed.told(run, step)   # several apart, `step(machine, share, text)` as they go
@@ -61,10 +61,12 @@ def current(machine=ROBOT):
 
 
 def behind(machines=MACHINES):
-    """Those of `machines` behind their sources' stamp (`current`), the stamp read anew once, in MACHINES' order."""
+    """Those of `machines` behind their sources' stamp (`current`), the stamp read anew once, in the order asked: the
+    terminal's crafts ahead of the robot (`terminal.compiling.start`) compiled so. In MACHINES' order the robot's
+    minute went first, the crafts said done on the front page behind it, and a craft's page compiled its own."""
     from tools.cores import kept
     kept.stamp.cache_clear()
-    return [machine for machine in MACHINES if machine in machines and not kept.current(_mark(machine))]
+    return [machine for machine in dict.fromkeys(machines) if machine in MACHINES and not kept.current(_mark(machine))]
 
 
 def spread():

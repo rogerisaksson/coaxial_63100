@@ -428,11 +428,23 @@ def test_warmed_errand_hulls_and_content_stamp(report, c):
                  'calls=%s done=%s s1==s2=%s s2!=s3=%s' % (calls[:2], done_seen, s1 == s2, s2 != s3))
 
 
+def test_the_terminals_compile_keeps_the_order_asked(report, c):
+    """`warmed.behind` answers in the order asked, the terminal's (`compiling.start`: the crafts ahead of the robot's
+    minute) its compile's too - each machine once, none but a machine. In MACHINES' order the robot went first, the
+    crafts said done on the front page behind it, and the quad's page compiled the quad as it was entered."""
+    from tools.sim import warmed
+    stale = set(warmed.behind())
+    asked = [*reversed(warmed.MACHINES), None, 'quad']
+    got = warmed.behind(asked)
+    report.check('the compile takes the machines behind in the order asked, each once (%d behind here)' % len(stale),
+                 got == [m for m in reversed(warmed.MACHINES) if m in stale], (got, sorted(stale)))
+
+
 ROSTER = (test_a_part_called_whole_in_c_as_by_its_glue, test_the_robots_step_asked_in_c_as_by_python,
           test_a_runner_lets_its_part_go, test_a_world_laid_anew_lets_those_before_go,
           test_the_robots_compile_says_each_build_as_it_lands, test_the_robots_compile_leaves_its_pages_core,
           test_the_compiles_strip_keeps_time, test_warm_only_and_cache_fallbacks,
-          test_warmed_errand_hulls_and_content_stamp)
+          test_warmed_errand_hulls_and_content_stamp, test_the_terminals_compile_keeps_the_order_asked)
 
 
 def main(argv=None):
