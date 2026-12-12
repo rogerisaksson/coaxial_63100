@@ -130,68 +130,70 @@ typedef enum
   TIM7_IRQn = 55
 } IRQn_Type;
 
-#define TIM_CR1_CEN          (0x1UL << 0U)
-#define TIM_CR1_DIR          (0x1UL << 4U)
-#define TIM_CR1_CMS          (0x3UL << 5U)
-#define TIM_CR1_ARPE         (0x1UL << 7U)
-#define TIM_CR2_MMS2         (0xFUL << 20U)
-#define TIM_TRGO2_OC5REF     (0x8UL << 20U)
-#define TIM_DIER_UIE         (0x1UL << 0U)
-#define TIM_DIER_UDE         (0x1UL << 8U)
-#define TIM_SR_UIF           (0x1UL << 0U)
-#define TIM_SR_BIF           (0x1UL << 7U)
-#define TIM_BDTR_DTG         (0xFFUL << 0U)
-#define TIM_BDTR_BKE         (0x1UL << 12U)
-#define TIM_BDTR_BKP         (0x1UL << 13U)
-#define TIM_BDTR_MOE         (0x1UL << 15U)
-#define TIM_CCER_CC1E        (0x1UL << 0U)
-#define TIM_CCER_CC1NE       (0x1UL << 2U)
-#define TIM_CCER_CC2E        (0x1UL << 4U)
-#define TIM_CCER_CC2NE       (0x1UL << 6U)
-#define TIM_CCER_CC3E        (0x1UL << 8U)
-#define TIM_CCER_CC3NE       (0x1UL << 10U)
-#define RCC_APB1LENR_TIM7EN  (0x1UL << 5U)
-#define RCC_APB2ENR_TIM1EN   (0x1UL << 0U)
+/* The bits as unsigned ints, where CMSIS writes unsigned longs: the MCU's long is 32 bits, a 64-bit
+   host's is not, so a complement or a mask of one here is the MCU's word, as board/src's code means it. */
+#define TIM_CR1_CEN          (0x1U << 0U)
+#define TIM_CR1_DIR          (0x1U << 4U)
+#define TIM_CR1_CMS          (0x3U << 5U)
+#define TIM_CR1_ARPE         (0x1U << 7U)
+#define TIM_CR2_MMS2         (0xFU << 20U)
+#define TIM_TRGO2_OC5REF     (0x8U << 20U)
+#define TIM_DIER_UIE         (0x1U << 0U)
+#define TIM_DIER_UDE         (0x1U << 8U)
+#define TIM_SR_UIF           (0x1U << 0U)
+#define TIM_SR_BIF           (0x1U << 7U)
+#define TIM_BDTR_DTG         (0xFFU << 0U)
+#define TIM_BDTR_BKE         (0x1U << 12U)
+#define TIM_BDTR_BKP         (0x1U << 13U)
+#define TIM_BDTR_MOE         (0x1U << 15U)
+#define TIM_CCER_CC1E        (0x1U << 0U)
+#define TIM_CCER_CC1NE       (0x1U << 2U)
+#define TIM_CCER_CC2E        (0x1U << 4U)
+#define TIM_CCER_CC2NE       (0x1U << 6U)
+#define TIM_CCER_CC3E        (0x1U << 8U)
+#define TIM_CCER_CC3NE       (0x1U << 10U)
+#define RCC_APB1LENR_TIM7EN  (0x1U << 5U)
+#define RCC_APB2ENR_TIM1EN   (0x1U << 0U)
 #define GPIO_BSRR_BR0_Pos    (16U)
 
-#define SPI_CR1_SPE          (0x1UL << 0U)
-#define SPI_CR1_CSTART       (0x1UL << 9U)
-#define SPI_CFG1_RXDMAEN     (0x1UL << 14U)
-#define SPI_CFG1_TXDMAEN     (0x1UL << 15U)
-#define SPI_IFCR_EOTC        (0x1UL << 3U)
-#define SPI_IFCR_TXTFC       (0x1UL << 4U)
-#define DMA_SxCR_EN          (0x1UL << 0U)
-#define DMA_SxCR_TCIE        (0x1UL << 4U)
-#define DMA_SxCR_DIR_0       (0x1UL << 6U)
-#define DMA_SxCR_MINC        (0x1UL << 10U)
-#define DMA_SxCR_PSIZE_1     (0x2UL << 11U)
-#define DMA_SxCR_MSIZE_1     (0x2UL << 13U)
-#define DMA_LIFCR_CFEIF0     (0x1UL << 0U)
-#define DMA_LIFCR_CDMEIF0    (0x1UL << 2U)
-#define DMA_LIFCR_CTEIF0     (0x1UL << 3U)
-#define DMA_LIFCR_CHTIF0     (0x1UL << 4U)
-#define DMA_LIFCR_CTCIF0     (0x1UL << 5U)
-#define DMA_LIFCR_CFEIF1     (0x1UL << 6U)
-#define DMA_LIFCR_CDMEIF1    (0x1UL << 8U)
-#define DMA_LIFCR_CTEIF1     (0x1UL << 9U)
-#define DMA_LIFCR_CHTIF1     (0x1UL << 10U)
-#define DMA_LIFCR_CTCIF1     (0x1UL << 11U)
-#define DMA_LIFCR_CFEIF2     (0x1UL << 16U)
-#define DMA_LIFCR_CDMEIF2    (0x1UL << 18U)
-#define DMA_LIFCR_CTEIF2     (0x1UL << 19U)
-#define DMA_LIFCR_CHTIF2     (0x1UL << 20U)
-#define DMA_LIFCR_CTCIF2     (0x1UL << 21U)
+#define SPI_CR1_SPE          (0x1U << 0U)
+#define SPI_CR1_CSTART       (0x1U << 9U)
+#define SPI_CFG1_RXDMAEN     (0x1U << 14U)
+#define SPI_CFG1_TXDMAEN     (0x1U << 15U)
+#define SPI_IFCR_EOTC        (0x1U << 3U)
+#define SPI_IFCR_TXTFC       (0x1U << 4U)
+#define DMA_SxCR_EN          (0x1U << 0U)
+#define DMA_SxCR_TCIE        (0x1U << 4U)
+#define DMA_SxCR_DIR_0       (0x1U << 6U)
+#define DMA_SxCR_MINC        (0x1U << 10U)
+#define DMA_SxCR_PSIZE_1     (0x2U << 11U)
+#define DMA_SxCR_MSIZE_1     (0x2U << 13U)
+#define DMA_LIFCR_CFEIF0     (0x1U << 0U)
+#define DMA_LIFCR_CDMEIF0    (0x1U << 2U)
+#define DMA_LIFCR_CTEIF0     (0x1U << 3U)
+#define DMA_LIFCR_CHTIF0     (0x1U << 4U)
+#define DMA_LIFCR_CTCIF0     (0x1U << 5U)
+#define DMA_LIFCR_CFEIF1     (0x1U << 6U)
+#define DMA_LIFCR_CDMEIF1    (0x1U << 8U)
+#define DMA_LIFCR_CTEIF1     (0x1U << 9U)
+#define DMA_LIFCR_CHTIF1     (0x1U << 10U)
+#define DMA_LIFCR_CTCIF1     (0x1U << 11U)
+#define DMA_LIFCR_CFEIF2     (0x1U << 16U)
+#define DMA_LIFCR_CDMEIF2    (0x1U << 18U)
+#define DMA_LIFCR_CTEIF2     (0x1U << 19U)
+#define DMA_LIFCR_CHTIF2     (0x1U << 20U)
+#define DMA_LIFCR_CTCIF2     (0x1U << 21U)
 #define DMA_REQUEST_TIM7_UP  70U
 #define DMA_REQUEST_SPI4_RX  83U
 #define DMA_REQUEST_SPI4_TX  84U
 
-#define ADC_FLAG_OVR         (0x1UL << 4U)
-#define ADC_FLAG_JEOC        (0x1UL << 5U)
-#define ADC_FLAG_JEOS        (0x1UL << 6U)
-#define ADC_FLAG_AWD1        (0x1UL << 7U)
-#define ADC_FLAG_AWD2        (0x1UL << 8U)
-#define ADC_FLAG_AWD3        (0x1UL << 9U)
-#define ADC_FLAG_JQOVF       (0x1UL << 10U)
+#define ADC_FLAG_OVR         (0x1U << 4U)
+#define ADC_FLAG_JEOC        (0x1U << 5U)
+#define ADC_FLAG_JEOS        (0x1U << 6U)
+#define ADC_FLAG_AWD1        (0x1U << 7U)
+#define ADC_FLAG_AWD2        (0x1U << 8U)
+#define ADC_FLAG_AWD3        (0x1U << 9U)
+#define ADC_FLAG_JQOVF       (0x1U << 10U)
 
 #define SET_BIT(REG, BIT)    ((REG) |= (BIT))
 #define MODIFY_REG(REG, CLEARMASK, SETMASK) \
@@ -278,22 +280,22 @@ uint32_t HAL_RCCEx_GetPeriphCLKFreq(uint32_t clock);
 #define __HAL_RCC_GPIOE_CLK_ENABLE() ((void)0)
 #define __HAL_RCC_DMA1_CLK_ENABLE()  ((void)0)
 
-#define SPI_DATASIZE_5BIT           0x04UL
-#define SPI_DATASIZE_8BIT           0x07UL
-#define SPI_POLARITY_HIGH           (0x1UL << 25U)
-#define SPI_PHASE_2EDGE             (0x1UL << 24U)
-#define SPI_NSS_SOFT                (0x1UL << 26U)
-#define SPI_NSS_PULSE_DISABLE       0x0UL
-#define SPI_FIRSTBIT_MSB            0x0UL
-#define SPI_FIFO_THRESHOLD_01DATA   0x0UL
-#define SPI_BAUDRATEPRESCALER_2     0x00000000UL
-#define SPI_BAUDRATEPRESCALER_4     0x10000000UL
-#define SPI_BAUDRATEPRESCALER_8     0x20000000UL
-#define SPI_BAUDRATEPRESCALER_16    0x30000000UL
-#define SPI_BAUDRATEPRESCALER_32    0x40000000UL
-#define SPI_BAUDRATEPRESCALER_64    0x50000000UL
-#define SPI_BAUDRATEPRESCALER_128   0x60000000UL
-#define SPI_BAUDRATEPRESCALER_256   0x70000000UL
+#define SPI_DATASIZE_5BIT           0x04U
+#define SPI_DATASIZE_8BIT           0x07U
+#define SPI_POLARITY_HIGH           (0x1U << 25U)
+#define SPI_PHASE_2EDGE             (0x1U << 24U)
+#define SPI_NSS_SOFT                (0x1U << 26U)
+#define SPI_NSS_PULSE_DISABLE       0x0U
+#define SPI_FIRSTBIT_MSB            0x0U
+#define SPI_FIFO_THRESHOLD_01DATA   0x0U
+#define SPI_BAUDRATEPRESCALER_2     0x00000000U
+#define SPI_BAUDRATEPRESCALER_4     0x10000000U
+#define SPI_BAUDRATEPRESCALER_8     0x20000000U
+#define SPI_BAUDRATEPRESCALER_16    0x30000000U
+#define SPI_BAUDRATEPRESCALER_32    0x40000000U
+#define SPI_BAUDRATEPRESCALER_64    0x50000000U
+#define SPI_BAUDRATEPRESCALER_128   0x60000000U
+#define SPI_BAUDRATEPRESCALER_256   0x70000000U
 
 typedef struct
 {
@@ -419,6 +421,6 @@ extern uint16_t native_ts_cal[2];
 #define TEMPSENSOR_CAL2_ADDR       (&native_ts_cal[1])
 #define TEMPSENSOR_CAL1_TEMP       30L
 #define TEMPSENSOR_CAL2_TEMP       110L
-#define TEMPSENSOR_CAL_VREFANALOG  3300UL
+#define TEMPSENSOR_CAL_VREFANALOG  3300U
 
 #endif /* STM32H7XX_H */

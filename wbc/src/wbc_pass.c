@@ -12,6 +12,10 @@
 #include <stddef.h>
 #include <string.h>
 
+/* A pass's rows hold a value a joint at most, its pos and neg the counts its loop keeps: one row of
+   numpy's pairwise sum each (npblock). */
+_Static_assert(WBC_PASS_MAX <= NP_BLOCK, "a pass's rows sum as one of numpy's");
+
 void wbc_pass_drives(wbc_drives_t *p, double dt, double wo, double wo3, double ys, double stood0, double stood1,
                      int in_hop, int wb)
 {
@@ -291,8 +295,8 @@ void wbc_pass_metered(wbc_world_t *w, const double *speed, double step_s)
     }
     w->geared[i] = npmax(w->geared[i], fabs(w->ctrl[i] - w->armature[i] * w->qacc[w->vadr[i]]));
   }
-  w->work += npsum(pos, np_) * step_s;
-  w->brake -= npsum(neg, nn) * step_s;
+  w->work += npblock(pos, np_, 1) * step_s;
+  w->brake -= npblock(neg, nn, 1) * step_s;
 }
 
 int wbc_pass_paired(const unsigned char *geom, const unsigned char *pos, ptrdiff_t stride, int ncon,

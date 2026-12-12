@@ -6,6 +6,7 @@
 #define WBC_NP_H
 
 #include <float.h>
+#include <limits.h>
 #include <math.h>
 
 /** The first where it wins, ties too, or is nan: Python's max and min; numpy's but at a tie of
@@ -113,84 +114,93 @@ static inline double pysum_of(const pysum_t *s)
   return ((s->c != 0.0) && (isfinite(s->c) != 0)) ? s->sum + s->c : s->sum;
 }
 
-/** numpy's sum of a contiguous row: eight running sums under 129, halves over. */
-static inline double npsum(const double *a, int n)
+/** The most numpy's pairwise sum adds as one row: eight running sums up to it, halves over it. */
+#define NP_BLOCK 128L
+
+/** numpy's pairwise sum of a row of n at stride s, n at most NP_BLOCK: in turn under eight, else eight
+    running sums, the tail in turn after them. */
+static inline double npblock(const double *a, long n, long s)
 {
   double r[8], res;
-  int    i, n2;
+  long   i;
 
   if (n < 8)
   {
     res = 0.0;
     for (i = 0; i < n; i++)
     {
-      res += a[i];
+      res += a[i * s];
     }
     return res;
   }
-  if (n <= 128)
+  for (i = 0; i < 8; i++)
   {
-    for (i = 0; i < 8; i++)
-    {
-      r[i] = a[i];
-    }
-    for (i = 8; i < n - (n % 8); i += 8)
-    {
-      for (int j = 0; j < 8; j++)
-      {
-        r[j] += a[i + j];
-      }
-    }
-    res = ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]));
-    for (; i < n; i++)
-    {
-      res += a[i];
-    }
-    return res;
+    r[i] = a[i * s];
   }
-  n2 = n / 2;
-  n2 -= n2 % 8;
-  return npsum(a, n2) + npsum(a + n2, n - n2);
+  for (i = 8; i < n - (n % 8); i += 8)
+  {
+    for (long j = 0; j < 8; j++)
+    {
+      r[j] += a[(i + j) * s];
+    }
+  }
+  res = ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]));
+  for (; i < n; i++)
+  {
+    res += a[i * s];
+  }
+  return res;
 }
 
-/** numpy's pairwise sum of n at stride s, as npsum. */
+/** numpy's pairwise sum of n at stride s: a row over NP_BLOCK halved - its left half a multiple of eight -
+    and the halves' sums added, left + right, down to rows of NP_BLOCK at most (npblock). numpy recurses;
+    here the same halving is walked with a frame for each half begun on the left, which keeps that half's
+    sum till its right one is summed. A half over NP_BLOCK is under half its row and eight more, so fewer
+    halvings stand open at once than a long has bits. */
 static inline double npsum_s(const double *a, long n, long s)
 {
-  double r[8], res;
-  long   i, n2;
+  double held[CHAR_BIT * sizeof(long)];  /* a frame's left half's sum, once summed */
+  long   rest[CHAR_BIT * sizeof(long)];  /* its right half's length; 0 once that half is begun */
+  long   off = 0;                        /* where the next row begins, in elements */
+  int    top = 0;
+  double v;
 
-  if (n < 8)
+  if (n <= NP_BLOCK)
   {
-    res = 0.0;
-    for (i = 0; i < n; i++)
-    {
-      res += a[i * s];
-    }
-    return res;
+    return npblock(a, n, s);
   }
-  if (n <= 128)
+  for (;;)
   {
-    for (i = 0; i < 8; i++)
+    while (n > NP_BLOCK)
     {
-      r[i] = a[i * s];
+      long n2 = n / 2;
+
+      n2 -= n2 % 8;
+      rest[top] = n - n2;
+      top++;
+      n = n2;
     }
-    for (i = 8; i < n - (n % 8); i += 8)
+    v = npblock(a + off * s, n, s);
+    off += n;
+    while ((top > 0) && (rest[top - 1] == 0))
     {
-      for (long j = 0; j < 8; j++)
-      {
-        r[j] += a[(i + j) * s];
-      }
+      top--;
+      v = held[top] + v;
     }
-    res = ((r[0] + r[1]) + (r[2] + r[3])) + ((r[4] + r[5]) + (r[6] + r[7]));
-    for (; i < n; i++)
+    if (top == 0)
     {
-      res += a[i * s];
+      return v;
     }
-    return res;
+    held[top - 1] = v;
+    n = rest[top - 1];
+    rest[top - 1] = 0;
   }
-  n2 = n / 2;
-  n2 -= n2 % 8;
-  return npsum_s(a, n2, s) + npsum_s(a + n2 * s, n - n2, s);
+}
+
+/** numpy's sum of a contiguous row, as npsum_s. */
+static inline double npsum(const double *a, int n)
+{
+  return npsum_s(a, n, 1);
 }
 
 /** Python's math.hypot of `n` finite, normal coordinates, eight at most (CPython's vector_norm):
@@ -268,6 +278,7 @@ static inline double npsumof(const double *a, int sa, const double *b, int sb, i
 {
   const int fused = order >= 3 ? 1 : 0;
   const int v = (order == 1 || order == 4) ? 2 : (order == 2 ? 4 : 1);
+  const int blocks = n / (4 * v);      /* the runs of four vectors whole */
   double    lanes[4] = {0.0, 0.0, 0.0, 0.0};
   int       t = 0;
 
@@ -281,7 +292,7 @@ static inline double npsumof(const double *a, int sa, const double *b, int sb, i
     }
     return acc;
   }
-  for (; n - t >= 4 * v; t += 4 * v)
+  for (int block = 0; block < blocks; block++)
   {
     for (int k = 0; k < v; k++)
     {
@@ -290,6 +301,7 @@ static inline double npsumof(const double *a, int sa, const double *b, int sb, i
         lanes[k] = npterm(a[(t + u * v + k) * sa], b[(t + u * v + k) * sb], lanes[k], fused);
       }
     }
+    t += 4 * v;
   }
   for (; t < n; t += v)
   {

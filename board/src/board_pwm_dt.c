@@ -4,7 +4,7 @@
 #include <stddef.h>
 
 #define PS_PER_S  1000000000000ULL
-#define PS_PER_NS 1000UL
+#define PS_PER_NS 1000U
 /* The gate-short probe's settle after driving a pin: the neighbour follows a
    real short within 76 ns, measured; this is a few microseconds. */
 #define PROBE_SETTLE_SPINS 4000U
@@ -110,7 +110,7 @@ uint8_t Board_PwmDeadTimeFloor(void)
   }
 
   /* Round up: a floor that rounded down would be under the floor. */
-  const uint32_t counts = ((BOARD_PWM_DEADTIME_MIN_NS * PS_PER_NS) + ps - 1UL) / ps;
+  const uint32_t counts = ((BOARD_PWM_DEADTIME_MIN_NS * PS_PER_NS) + ps - 1U) / ps;
 
   return (counts < 1UL) ? 1U : (uint8_t)counts;
 }
