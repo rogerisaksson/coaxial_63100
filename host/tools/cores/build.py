@@ -222,8 +222,11 @@ def beside(sources, includes):
 
 
 def library_path(sources, includes, name, extra=(), heads=None):
-    """Output shared-library path in `OUT` keyed by flags, host ISA, sources, and headers."""
-    digest = hashlib.sha1(' '.join(FLAGS + list(extra)).encode())
+    """Output shared-library path in `OUT` keyed by flags, host ISA, sources, and headers. A flag's path is keyed
+    as the file system tells paths apart (`os.path.normcase`): one tree reached as c:\\ and as C:\\ - a child run
+    from VS Code's working folder beside its parent's - is one library, never one built for each."""
+    digest = hashlib.sha1(' '.join(os.path.normcase(flag) if os.path.isabs(flag) else flag
+                                   for flag in FLAGS + list(extra)).encode())
     digest.update(str(bool(os.environ.get('COAXIAL_GCOV'))).encode())
     digest.update((_host() if any(flag.endswith('=native') for flag in extra) else '').encode())
     for path in sources:
