@@ -224,7 +224,7 @@ def _mesh_key(np, r, c):
 
 
 def _split_wh_smooth(r, c, cr, rw):
-    from tools.render import face_creases as fcr, face_ray as fr, face_surfaces as fsurf
+    from tools.render import face_ray as fr, face_surfaces as fsurf
     np = fh.np_mod()
     v, t = _mesh_key(np, r, c)
     if cr >= 20.0 or len(t) < 8:
@@ -261,7 +261,6 @@ def _split_wh_smooth(r, c, cr, rw):
                         n_base[3 * ti_s + ci] = vd_nrm[u]
                     elif u in v_to_p:
                         n_base[3 * ti_s + ci] = max(v_to_p[u], key=lambda cn, f0=fn[ti_s]: float(np.dot(cn, f0)))
-    w_roll = np.where(np.abs(vc[:, 0]) < 22.0, np.clip((vc[:, 1] - fcr.ARM_Y) / 3.0, 0.0, 1.0) * (vc[:, 1] < 156.5), 0.0)
     bnd = np.zeros(len(v), float)
     ec: dict[tuple[int, int], int] = {}
     for a, b, d in t:
@@ -271,8 +270,7 @@ def _split_wh_smooth(r, c, cr, rw):
     for (u, w), cnt in ec.items():
         if cnt == 1:
             bnd[u] = bnd[w] = 1.0
-    wt = np.maximum(w_roll, bnd)[t.ravel()][:, None]
-    wt = wt * wt * (3.0 - 2.0 * wt)
+    wt = bnd[t.ravel()][:, None]
     blended = wt * n_round + (1.0 - wt) * n_base
     n_len = np.linalg.norm(blended, axis=1, keepdims=True)
     return np.where(n_len > 1e-12, blended / np.maximum(n_len, 1e-12), n_sharp)

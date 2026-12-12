@@ -36,13 +36,13 @@ def _bands(rows):
     return out
 
 
-def _nose_ruled(seam, ck):
+def _nose_ruled(seam, ck, laid=False):
     """The nose's surface and crease lines on its regions (the reference polygon's faces): flat regions on their facets,
     the ruled ones (flank, ala) straight across between their inner and outer lines at every height; creases along
     every line where two regions meet plus the root's width-bend rows."""
     np = np_mod()
     from matplotlib.tri import Triangulation
-    _ax, pts3, tris, _ti = ff._poly_data('nose', seam, ck)
+    _ax, pts3, tris, _ti = ff._poly_data('nose', seam, ck, (), laid)
     tags, p3 = ffs.NOSE_REGIONS, np.asarray(pts3, float)
     find = Triangulation(p3[:, 0], p3[:, 1], np.asarray(tris, int)).get_trifinder()
     rows = {k: [(y, xi, seam(xi, y) + di, xo, seam(xo, y) + do)
@@ -136,8 +136,18 @@ def _bridge_drop(x, y):
     return d if b - a < 1e-6 else d * min(max((b - abs(float(x))) / (b - a), 0.0), 1.0)
 
 
-def nose_surface():
-    """(z(x, y), creases) of the nose: smooth edge interpolation, C2 dorsum drop, and step relief over flat plane P."""
+#: The nose's outer lines stand this far over the inner cheek as solved (mm): the seam shows from the side, the nose
+#: never towers; never nearer than NOSE_RIDGE_OVER_MM under the ridge's own line, so the nose stays a ridge between
+#: the eyes; the rise that takes them there fades out toward the root, over NOSE_RISE_FADE_Y (y mm).
+NOSE_SEAM_STEP_MM, NOSE_RIDGE_OVER_MM, NOSE_RISE_FADE_Y = 2.0, 0.5, (148.0, 156.0)
+
+
+def nose_surface(solved=True):
+    """(z(x, y), creases) of the nose: smooth edge interpolation, C2 dorsum drop, and step relief over flat plane P;
+    `solved`, its outer lines stood NOSE_SEAM_STEP_MM over the inner cheek as face_creases solves it (robot_face_1's
+    cheeks stand higher beside its nose than the law it was laid on), carried across the flank to none at the ridge,
+    which keeps its line; else as laid."""
+    from tools.render import face_surfaces as fs
     np = np_mod()
     e_ir = lambda x, y: _eval_icheek_z(x, y) + fhull.panel_offset('face-inner-cheeks', float(x), float(y))
     edge: dict[float, float] = {}
@@ -146,5 +156,15 @@ def nose_surface():
     eys = np.array(sorted(edge))
     exs = np.array([edge[y] for y in eys])
     row_x = lambda y: float(np.interp(float(y), eys, exs))
-    base = lambda x, y: e_ir(row_x(y), y) + NOSE_PLANE_STEP_MM * (1.0 - _qstep(136.0, 150.0, y)) - _bridge_drop(x, y)
-    return _nose_ruled(base, cache_key())
+    laid = lambda x, y: e_ir(row_x(y), y) + NOSE_PLANE_STEP_MM * (1.0 - _qstep(136.0, 150.0, y)) - _bridge_drop(x, y)
+    if not solved:
+        return _nose_ruled(laid, cache_key(), True)
+    planes, (ys, xi, _xo), built = fs.icheek_planes(), _flank_lines(), _nose_ruled(laid, cache_key(), True)[0]
+
+    def rise(x, y):
+        a, b = float(np.interp(float(y), ys, xi)), row_x(y)
+        t = 1.0 if b - a < 1e-6 else min(max((abs(float(x)) - a) / (b - a), 0.0), 1.0)
+        up = min(fs._icheek_plane(b + 1.0, float(y), planes) + NOSE_SEAM_STEP_MM, built(a, y) - NOSE_RIDGE_OVER_MM) - built(b - 0.05, y)
+        return up * t * (1.0 - _qstep(*NOSE_RISE_FADE_Y, y))
+
+    return _nose_ruled(lambda x, y: laid(x, y) + rise(x, y), cache_key())

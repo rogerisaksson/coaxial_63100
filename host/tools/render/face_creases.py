@@ -1,48 +1,75 @@
-"""Brows, outer cheeks and inner cheeks faceted from the user's 3/4 crease sketch."""
+"""Brows, outer cheeks and inner cheeks faceted on robot_face_1's own creases."""
 import functools
 
 import numpy as np
 from scipy.spatial import KDTree
 
-#: The drawn lines' junctions and ends, carried past the plates' outlines (|x|, y mm); S2, PE2 and L7 lie on the rays
-#: from the eye's outer tail (J3) across the inner-to-outer cheek seam.
-POINTS = {'J1': (37.5, 162.5), 'J2': (26.25, 165.25), 'P1': (48.9, 175.0), 'P4t': (33.0, 182.0), 'P4b': (23.1, 150.0),
-          'P3': (4.0, 158.2), 'P5': (39.9, 150.0), 'J3': (41.0, 138.0), 'S1': (39.2, 157.0), 'E6': (56.0, 144.7),
-          'S2': (22.0, 113.351), 'PE': (22.0, 140.533), 'PE2': (15.0, 141.467), 'L7': (13.25, 102.0)}
-#: Per plate, the facets' polygons (outer corners past the plate) and the drawn lines (facet, facet, end, end).
+#: robot_face_1's creases' junctions and ends on the plates' edges, (|x|, y, z) canonical mm: each read where the plates'
+#: tone breaks in its front and 3/4 pictures and triangulated from the two (the 3/4 view the master, its side picture
+#: 2 to 4 mm off them).
+SEEN = {'J1': (43.1, 164.7, 49.8), 'J2': (29.2, 168.0, 60.2), 'P1': (47.0, 172.4, 37.7), 'P5': (43.7, 154.6, 50.5),
+        'P4t': (32.8, 177.2, 54.7), 'P3': (6.1, 163.1, 67.1), 'P4b': (31.4, 157.0, 60.4), 'J3': (45.4, 138.3, 38.5),
+        'E6': (51.8, 142.9, 24.0), 'S1': (44.5, 151.6, 46.6), 'H': (38.7, 119.8, 48.3), 'Hb': (36.4, 105.1, 45.9),
+        'Hm': (30.1, 117.3, 56.7)}
+#: Per crease end (its junction, mm): how far the sketch carries the crease past the plate's edge.
+PAST = {'P1': ('J1', 6.0), 'P5': ('J1', 5.0), 'P4t': ('J2', 9.0), 'P3': ('J2', 4.0), 'P4b': ('J2', 5.0), 'E6': ('J3', 6.0),
+        'S1': ('J3', 6.0), 'Hb': ('H', 8.0), 'Hm': ('H', 4.0)}
+
+
+def _past(k):
+    """Crease point `k` of the sketch, (|x|, y): a junction as seen, an end carried past its plate."""
+    p = np.array(SEEN[k][:2])
+    if k not in PAST:
+        return tuple(p)
+    d = p - SEEN[PAST[k][0]][:2]
+    return tuple(p + d * (PAST[k][1] / np.hypot(*d)))
+
+
+#: The sketch's points (|x|, y mm): the creases', the socket's fold behind the eye (R, R2) and the inner cheek's crease
+#: (I1, L7), which carries the heel's on across the
+#: seam, and its fold at the eye's inner corner (A1, A2), over which the cheek turns down under the brow as the socket does.
+POINTS = {**{k: _past(k) for k in SEEN}, 'R': (15.0, 141.0), 'R2': (18.0, 118.0), 'I1': (29.0, 123.6), 'L7': (5.0, 92.0),
+          'A1': (40.0, 133.5), 'A2': (4.0, 133.5)}
+#: Per plate, the facets' polygons (outer corners past the plate) and the creases (facet, facet, end, end).
 FACETS = {
-    'brow': {'end': ('J1', 'P1', (62.0, 179.0), (62.0, 146.0), 'P5'),          # the lateral end under the upper line
-             'eye': ('J1', 'P5', (22.0, 146.0), 'P4b', 'J2'),                     # over the eye
-             'upper': ('J1', 'J2', 'P4t', (46.0, 188.0), 'P1'),                   # the upper lateral face
-             'medial': ('J2', 'P3', (0.0, 188.0), 'P4t'),                         # the upper medial face
-             'nasal': ('J2', 'P4b', (0.0, 146.0), 'P3')},                         # the lower medial face
+    'brow': {'end': ('J1', 'P1', (64.0, 176.0), (62.0, 146.0), 'P5'),            # the lateral end round its screw
+             'upper': ('J1', 'P4t', (46.0, 190.0), 'P1'),                         # the upper lateral face
+             'wedge': ('J1', 'J2', 'P4t'),                                        # the wedge between the junctions
+             'eye': ('J1', 'P5', (34.0, 140.0), 'P4b', 'J2'),                     # over the eye
+             'medial': ('J2', 'P3', (0.0, 190.0), 'P4t'),                         # the upper medial face
+             'nasal': ('J2', 'P4b', (0.0, 140.0), 'P3')},                         # the lower medial face
     'ocheek': {'temple': ('J3', 'E6', (62.0, 166.0), 'S1'),                       # the temple face
-               'socket': ('J3', 'S1', (15.0, 160.0), 'PE2'),                      # the socket wall above the eye's tail
-               'cheek': ('J3', 'E6', (60.0, 96.0), (13.25, 92.0), 'L7'),          # below the line to the temple
-               'tail': ('J3', 'L7', 'PE2')},                                      # under the eye's tail
-    'icheek': {'P': ((4.0, 90.0), (36.0, 131.514), (36.0, 160.0), (4.0, 160.0)),  # over the long line
-               'D': ((4.0, 90.0), (36.0, 90.0), (36.0, 131.514))},                # under the long line
+               'socket': ('J3', 'S1', (15.0, 160.0), 'R'),                        # the socket wall above the eye's tail
+               'cheek': ('J3', 'E6', (62.0, 96.0), 'Hb', 'H'),                    # below the line to the temple
+               'tail': ('J3', 'H', 'Hm', 'R2', 'R'),                              # under the eye's tail
+               'heel': ('H', 'Hb', (26.0, 90.0), 'Hm')},                          # the heel over the jaw
+    'icheek': {'P': ('L7', 'I1', 'A1', 'A2', (4.0, 90.0)),                        # carries the tail's face on
+               'D': ('L7', (40.0, 90.0), 'I1'),                                  # carries the heel on
+               'arm': ('A2', 'A1', (40.0, 162.0), (4.0, 162.0))},                  # over the eye: carries the socket on
 }
 CREASES = {
-    'brow': (('end', 'upper', 'J1', 'P1'), ('eye', 'upper', 'J1', 'J2'), ('end', 'eye', 'J1', 'P5'),
-             ('upper', 'medial', 'J2', 'P4t'), ('medial', 'nasal', 'J2', 'P3'), ('eye', 'nasal', 'J2', 'P4b')),
-    'ocheek': (('temple', 'socket', 'J3', 'S1'), ('temple', 'cheek', 'J3', 'E6'), ('cheek', 'tail', 'J3', 'L7'),
-               ('socket', 'tail', 'J3', 'PE2')),
-    'icheek': (('P', 'D', 'S2', 'L7'),),
+    'brow': (('end', 'upper', 'J1', 'P1'), ('end', 'eye', 'J1', 'P5'), ('upper', 'wedge', 'J1', 'P4t'), ('eye', 'wedge', 'J1', 'J2'),
+             ('wedge', 'medial', 'J2', 'P4t'), ('medial', 'nasal', 'J2', 'P3'), ('eye', 'nasal', 'J2', 'P4b')),
+    'ocheek': (('temple', 'socket', 'J3', 'S1'), ('temple', 'cheek', 'J3', 'E6'), ('cheek', 'tail', 'J3', 'H'),
+               ('socket', 'tail', 'J3', 'R'), ('cheek', 'heel', 'H', 'Hb'), ('tail', 'heel', 'H', 'Hm')),
+    'icheek': (('P', 'D', 'I1', 'L7'), ('P', 'arm', 'A1', 'A2')),
 }
-#: The folds the user set: (plate, facet, facet, line ends, mm): how far the first facet stands over the second's
-#: plane carried across their line, FOLD_IN_MM into the first; + a valley, - a ridge.
-FOLDS = (('ocheek', 'temple', 'cheek', 'J3', 'E6', 1.0),)
-FOLD_IN_MM = 4.0
-#: Height (canonical y mm) above the medial eye corner from which plane P rolls smoothly (C1, K=0) into the brow root.
-ARM_Y = 144.0
-#: The samples' grid (mm) over each plate's outline, and seam-alignment weight in the joint plane solve.
-STEP_MM, SEAM_W = 1.5, 22.0
+#: How the solve weighs its rows (per point): the seen crease points and screws, the plates' seen edges (face_seen's
+#: table; a reading EDGE_OFF_MM off the fit counts a quarter), the seams between faceted plates, and the neighbours that
+#: hold still. The tiara barely holds the brow: pulled flush on it the creases flatten; it is placed as seen itself.
+SEEN_W, EDGE_W, EDGE_OFF_MM, SEAM_W, ROOT_W, TIARA_W, KEYSTONE_W, MOUTH_W, ARM_W = 6.0, 1.0, 3.0, 8.0, 6.0, 2.0, 0.5, 4.0, 2.4
+#: The facets' tones (face_seen's table) turn their planes: a white plate's tone is WHITE times the light on its normal,
+#: so a facet darker than its plane makes it leans further from the light. A tone row counts TONE_W (a facet's tone is
+#: the median of thousands of pixels, where its seams' points are one reading said many times), its slopes taken over
+#: TONE_MM (a facet's half width); the facets in the eye socket's shade are left out (dark by what hides the light).
+WHITE, TONE_W, TONE_MM, SHADED = 240.6, 30.0, 12.0, (('ocheek', 'socket'), ('icheek', 'arm'))
+#: A plate's screw is one of face_camera's within SCREW_MM of its hole (mm), trusted where robot_face_1's two pictures
+#: agree on it within SCREW_MISS_PX.
+SCREW_MM, SCREW_MISS_PX = 3.5, 4.0
+#: The samples' grid (mm) over each plate's outline.
+STEP_MM = 1.5
 #: Each plate's traced loop (the robot's left).
 LOOPS = {'brow': 'BROW_L_LOOP', 'ocheek': 'OCHEEK_L_LOOP', 'icheek': 'ICHEEK_L_LOOP'}
-#: Plates whose screws hold their depth as laid (the 3/4 camera reads them), and their weight.
-SCREWED, SCREW_W = ('ocheek',), 30.0
-
 
 def _xy(k):
     return POINTS[k] if isinstance(k, str) else k
@@ -58,10 +85,6 @@ def _facet(plate, x, y):
     if found is not None:
         return found
     return min(FACETS[plate], key=lambda f: float(np.hypot(*(np.mean([_xy(c) for c in FACETS[plate][f]], axis=0) - (x, y)))))
-
-
-def _arm_basis(plate, facet, y):
-    return max(float(y) - ARM_Y, 0.0) ** 2 if (plate, facet) == ('icheek', 'P') else 0.0
 
 
 def _laid(plate, cache_tok):
@@ -99,52 +122,58 @@ def outline(cache_tok, plate):
     return _lift(cache_tok, plate, fpart.input_loops(cache_tok)[LOOPS[plate]])
 
 
+@functools.lru_cache(maxsize=4)
+def screws(cache_tok, plate):
+    """`plate`'s screws where robot_face_1 shows them, (|x|, y, z): each of face_camera's near-side screws at one of the
+    plate's holes, as deep as its 3/4 picture's ray passes its front picture's."""
+    from tools.render import face_camera as fcam, face_contours as fcon
+    holes = _lift(cache_tok, plate, [h[:2] for h in fcon.active_holes(LOOPS[plate])])
+    return tuple((-x, y, z) for x, y, z, miss in fcam.seen().values()
+                 if x < 0.0 and abs(miss) <= SCREW_MISS_PX and any(np.hypot(-x - hx, y - hy) < SCREW_MM for hx, hy in holes))
+
+
 @functools.lru_cache(maxsize=2)
-def _solve(cache_tok):
-    """({plate: {facet: (a, b, c)}}, arm_cu): z = a |x| + b y + c (+ arm_cu * max(0, y - ARM_Y)^2 on icheek P)."""
-    from tools.render import face_contours as fcon, face_jaw as fj, face_nose as fnose, face_surfaces as fs
+def _solve(cache_tok) -> dict[str, dict[str, tuple[float, ...]]]:
+    """{plate: {facet: (a, b, c)}}: z = a |x| + b y + c, the creases' two sides meeting exactly along them."""
+    from tools.render import face_jaw as fj, face_nose as fnose, face_ray as fr, face_seen as fseen, face_surfaces as fs
     cols = [(p, f) for p in FACETS for f in FACETS[p]]
     at = {pf: 3 * k for k, pf in enumerate(cols)}
-    cu_col = 3 * len(cols)
-    rows, rhs, eqs, eq_rhs = [], [], [], []
+    rows, rhs, eqs, eq_rhs, soft = [], [], [], [], []
 
     def put(terms, z, w=1.0, into=(rows, rhs)):
-        r = np.zeros(cu_col + 1)
+        r = np.zeros(3 * len(cols))
         for pf, x, y, s in terms:
             r[at[pf]:at[pf] + 3] += s * np.array((x, y, 1.0))
-            r[cu_col] += s * _arm_basis(pf[0], pf[1], y)
         into[0].append(r * w)
         into[1].append(z * w)
 
     for p in FACETS:
-        laid, ol = _laid(p, cache_tok), np.asarray(outline(cache_tok, p))
+        ol = np.asarray(outline(cache_tok, p))
         gx, gy = np.meshgrid(np.arange(ol[:, 0].min(), ol[:, 0].max(), STEP_MM), np.arange(ol[:, 1].min(), ol[:, 1].max(), STEP_MM))
         x, y = gx.ravel(), gy.ravel()
         on = _inside(ol, x, y)
         x, y = x[on], y[on]
         for f, poly in FACETS[p].items():
             m = _inside(poly, x, y)
-            for xi, yi in zip(x[m], y[m]):
-                if p == 'icheek' and yi > ARM_Y:
-                    continue
-                w0 = 3.0 if (p == 'brow' and xi > 44.0) else 1.0
-                put((((p, f), xi, yi, 1.0),), float(laid(xi, yi)), w0)
-        held = _lift(cache_tok, p, [h[:2] for h in fcon.active_holes(LOOPS[p])]) if p in SCREWED else ()
-        for xi, yi in held:
-            put((((p, _facet(p, xi, yi)), xi, yi, 1.0),), float(laid(xi, yi)), SCREW_W)
+            for k in (k for k in poly if isinstance(k, str) and k in SEEN):
+                put((((p, f), *SEEN[k][:2], 1.0),), SEEN[k][2], SEEN_W)
+        for xi, yi, zi in screws(cache_tok, p):
+            put((((p, _facet(p, xi, yi)), xi, yi, 1.0),), zi, SEEN_W)
+        for xi, yi, zi, wi in fseen.table().get(p, {}).get('edge', ()):
+            soft.append(len(rows))
+            put((((p, _facet(p, xi, yi)), xi, yi, 1.0),), zi, EDGE_W * wi)
     for pa, pb in (('brow', 'ocheek'), ('icheek', 'ocheek')):
         for xi, yi in _lift(cache_tok, pb, _seam_px(cache_tok, LOOPS[pb], LOOPS[pa])):
             put((((pa, _facet(pa, xi, yi)), xi, yi, 1.0), ((pb, _facet(pb, xi, yi)), xi, yi, -1.0)), 0.0, SEAM_W)
     for xi, yi in _lift(cache_tok, 'icheek', _seam_px(cache_tok, 'ICHEEK_L_LOOP', 'BROW_L_LOOP')):
-        put(((('icheek', 'P'), xi, yi, 1.0), (('brow', _facet('brow', xi, yi)), xi, yi, -1.0)), 0.0, 12.0)
-    tiara_fn = fs.plate_z('forehead-wings')
+        put(((('icheek', 'arm'), xi, yi, 1.0), (('brow', _facet('brow', xi, yi)), xi, yi, -1.0)), 0.0, ARM_W)
+    tiara_fn = _tiara_seen()
     for xi, yi in _lift(cache_tok, 'brow', _seam_px(cache_tok, 'BROW_L_LOOP', 'TIARA_LOOP')):
-        put(((('brow', _facet('brow', xi, yi)), xi, yi, 1.0),), float(tiara_fn(xi, yi)), 28.0 if xi > 44.0 else 22.0)
-    br_laid, ic_laid, nose_fn = _laid('brow', cache_tok), _laid('icheek', cache_tok), fnose.nose_surface()[0]
-    outer = (('brow', 'DIAMOND_LOOP', fs.plate_z('forehead-diamond'), 9.0),
-             ('brow', 'NOSE_LOOP', lambda x, y: 0.65 * float(br_laid(x, y)) + 0.35 * float(nose_fn(x, y)), 14.0),
-             ('icheek', 'NOSE_LOOP', lambda x, y: float(ic_laid(x, y)) - 0.25, 20.0),
-             ('icheek', 'MOUTH_LOOP', lambda x, y: max(float(ic_laid(x, y)), float(fj.mouth_unrecessed_z(x, y)) + fj.MOUTH_INSET_MM), 24.0))
+        put(((('brow', _facet('brow', xi, yi)), xi, yi, 1.0),), float(tiara_fn(xi, yi)), TIARA_W)
+    br_laid, ic_laid, nose_fn = _laid('brow', cache_tok), _laid('icheek', cache_tok), fnose.nose_surface(False)[0]
+    outer = (('brow', 'DIAMOND_LOOP', fs.plate_z('forehead-diamond'), KEYSTONE_W),
+             ('brow', 'NOSE_LOOP', lambda x, y: 0.65 * float(br_laid(x, y)) + 0.35 * float(nose_fn(x, y)), ROOT_W),
+             ('icheek', 'MOUTH_LOOP', lambda x, y: max(float(ic_laid(x, y)), float(fj.mouth_unrecessed_z(x, y)) + fj.MOUTH_INSET_MM), MOUTH_W))
     for p, nb, fn, w in outer:
         for xi, yi in _lift(cache_tok, p, _seam_px(cache_tok, LOOPS[p], nb)):
             put((((p, _facet(p, xi, yi)), xi, yi, 1.0),), float(fn(xi, yi)), w)
@@ -152,30 +181,34 @@ def _solve(cache_tok):
         for fa, fb, ea, eb in lines:
             for e in (ea, eb):
                 put((((p, fa), *POINTS[e], 1.0), ((p, fb), *POINTS[e], -1.0)), 0.0, into=(eqs, eq_rhs))
-    for p, fa, fb, ea, eb, mm in FOLDS:
-        p0, p1 = np.array(POINTS[ea]), np.array(POINTS[eb])
-        t = (p1 - p0) / np.linalg.norm(p1 - p0)
-        n, mid = np.array([-t[1], t[0]]), 0.5 * (p0 + p1)
-        n = n if np.dot(np.mean([_xy(k) for k in FACETS[p][fa]], axis=0) - mid, n) > 0.0 else -n
-        qx, qy = mid + FOLD_IN_MM * n
-        put((((p, fa), qx, qy, 1.0), ((p, fb), qx, qy, -1.0)), mm, into=(eqs, eq_rhs))
-    a, b, c = np.array(rows), np.array(rhs), np.array(eqs)
-    kkt = np.block([[a.T @ a, c.T], [c, np.zeros((len(c), len(c)))]])
-    sol = np.linalg.lstsq(kkt, np.r_[a.T @ b, np.array(eq_rhs)], rcond=None)[0]
-    pl = {p: {f: tuple(float(v) for v in sol[at[(p, f)]:at[(p, f)] + 3]) for f in FACETS[p]} for p in FACETS}
-    return pl, float(sol[cu_col])
+    shade, seen, sx = [], fseen.table(), fr.HEAD_SX
+    for p in FACETS:
+        for f, tn in seen.get('tones', {}).get(p, {}).items():
+            if tn[0] is not None and (p, f) not in SHADED and 'persp' in seen.get('light', {}):     # the master view's
+                c0, cx, cy, cz = seen['light']['persp']
+                shade.append((len(rows), at[(p, f)], tn[0] / WHITE - c0, cz))
+                put((((p, f), cx / sx * TONE_MM, -cy * TONE_MM, 1.0), ((p, f), 0.0, 0.0, -1.0)), 0.0, TONE_W)
+    a, b, c, w = np.array(rows), np.array(rhs), np.array(eqs), np.ones(len(rows))
+    w[[k for k, *_ in shade]] = 0.0
+    for _ in range(8):                               # the edges' readings weighed again by how far each lies off the fit
+        kkt = np.block([[(a * w[:, None]).T @ a, c.T], [c, np.zeros((len(c), len(c)))]])
+        sol = np.linalg.lstsq(kkt, np.r_[(a * w[:, None]).T @ b, np.array(eq_rhs)], rcond=None)[0]
+        norm = np.abs(a[soft]).max(1)
+        w[soft] = 1.0 / (1.0 + ((a[soft] @ sol[:a.shape[1]] - b[soft]) / norm / EDGE_OFF_MM) ** 2 / 3.0)
+        for k, col, lit, cz in shade:                # the tone rows about the normals as they now stand
+            b[k], w[k] = TONE_W * TONE_MM * (lit * float(np.sqrt((sol[col] / sx) ** 2 + sol[col + 1] ** 2 + 1.0)) - cz), 1.0
+    return {p: {f: tuple(float(v) for v in sol[at[(p, f)]:at[(p, f)] + 3]) for f in FACETS[p]} for p in FACETS}
 
 
 def planes(cache_tok, plate):
     """{facet: (a, b, c)} of `plate`: z = a |x| + b y + c (_solve)."""
-    return _solve(cache_tok)[0][plate]
+    return _solve(cache_tok)[plate]
 
 
 def icheek(cache_tok):
-    """The inner cheek's planes P and D, its upper-arm C1 roll (cu, ARM_Y), and the S2-L7 crease edge."""
-    pl, cu = _solve(cache_tok)
-    d = FACETS['icheek']['D']
-    return pl['icheek']['P'], pl['icheek']['D'], cu, ARM_Y, (d[2], d[0])
+    """The inner cheek's planes P, D and arm, the crease of the first two and the height of the arm's."""
+    pl = planes(cache_tok, 'icheek')
+    return pl['P'], pl['D'], pl['arm'], (POINTS['I1'], POINTS['L7']), POINTS['A1'][1]
 
 
 def network(cache_tok, plate):
@@ -195,3 +228,45 @@ def network(cache_tok, plate):
     p = np.asarray(pts, float)
     tris = [t if np.cross(p[t[1]] - p[t[0]], p[t[2]] - p[t[0]])[2] > 0.0 else (t[0], t[2], t[1]) for t in tris]
     return tuple(pts), tuple(tris)
+
+
+def _tiara_fit(rows, basis):
+    """Coefficients over `basis` of how far the tiara stands over itself as laid at `rows` ((|x|, y, mm, weight)), each
+    reading weighed again by how far it lies off the fit."""
+    q = np.asarray(rows, float).reshape(-1, 4)
+    if len(q) < 8:
+        return np.zeros(len(basis(0.0, 0.0)))
+    m, w = np.array([basis(x, y) for x, y in q[:, :2]]), q[:, 3].copy()
+    for _ in range(6):
+        c = np.linalg.lstsq(m * w[:, None], q[:, 2] * w, rcond=None)[0]
+        w = q[:, 3] / (1.0 + ((m @ c - q[:, 2]) / EDGE_OFF_MM) ** 2 / 3.0)
+    return c
+
+
+def _tiara_rows():
+    """((|x|, y, mm, weight)) of robot_face_1's tiara over ours as laid: its seen edge and trusted screws (face_seen)."""
+    from tools.render import face_seen as fseen, face_surfaces as fs
+    laid, seen = fs.plate_z('forehead-wings'), fseen.table().get('tiara', {})
+    return ([(x, y, z - laid(x, y), wi) for x, y, z, wi in seen.get('edge', ())]
+            + [(x, y, z - laid(x, y), SEEN_W) for x, y, z, miss in seen.get('screws', ()) if miss <= SCREW_MISS_PX])
+
+
+@functools.lru_cache(maxsize=2)
+def _tiara_seen():
+    """The tiara as robot_face_1's 3/4 picture shows it, z(x, y): as laid, stood on the plane through its readings."""
+    from tools.render import face_surfaces as fs
+    laid, c = fs.plate_z('forehead-wings'), _tiara_fit(_tiara_rows(), lambda x, y: (x, y, 1.0))
+    return lambda x, y: laid(x, y) + float(c @ (abs(float(x)), float(y), 1.0))
+
+
+@functools.lru_cache(maxsize=2)
+def tiara_z(cache_tok):
+    """The tiara's surface z(x, y): as laid, stood where robot_face_1's 3/4 picture shows it and bowed (a term in x
+    squared) to meet the brows' facets along their seam."""
+    from tools.render import face_surfaces as fs
+    laid, pl = fs.plate_z('forehead-wings'), planes(cache_tok, 'brow')
+    seam = [(x, y, float(np.dot(pl[_facet('brow', x, y)], (x, y, 1.0))) - laid(x, y), SEAM_W)
+            for x, y in _lift(cache_tok, 'brow', _seam_px(cache_tok, 'BROW_L_LOOP', 'TIARA_LOOP'))]
+    basis = lambda x, y: (x, y, 1.0, x * x)
+    c = _tiara_fit(_tiara_rows() + seam, basis)
+    return lambda x, y: laid(x, y) + float(c @ basis(abs(float(x)), float(y)))

@@ -140,7 +140,7 @@ GRID_OF = {'forehead-diamond': 'forehead-wings'}
 
 def plate_z(pid):
     """Surface z(x, y) mm of the plates on panel grid `pid`: their law plus the fitted grid offset; the inner cheek
-    flat on its solved planes and cylindrical upper-arm roll, clear of the eye."""
+    flat on its solved planes, clear of the eye."""
     law = {'face-brows': _eval_brow_z, 'face-inner-cheeks': _eval_icheek_z, 'face-outer-cheeks': _eval_ocheek_z, 'forehead-wings': eval_cranio_z,
            'forehead-diamond': _eval_diamond_z}[pid]
     raw = lambda x, y: law(x, y) + fhull.panel_offset(GRID_OF.get(pid, pid), float(x), float(y))
@@ -171,7 +171,7 @@ def _strip_laid(p):
 
 
 def icheek_planes():
-    """(P, D, cu, arm_y, edge) the inner cheek lies on (face_creases.icheek)."""
+    """(P, D, arm, edge, arm_y) the inner cheek lies on (face_creases.icheek)."""
     from tools.render import face_creases as fcr
     return fcr.icheek(fc.cache_key())
 
@@ -191,7 +191,7 @@ KINK_MM = 2.0
 
 def icheek_kinks(step=0.25):
     """Where the inner cheek's surface (plate_z) changes piece, as canonical (|x|, y) polylines: the edge between its
-    planes P and D, and where the eye's clearance shell rises over them: the creases its triangulation follows."""
+    planes P, D and arm, and where the eye's clearance shell rises over them: the creases its triangulation follows."""
     import contourpy
     import numpy as np
     planes = icheek_planes()
@@ -199,7 +199,7 @@ def icheek_kinks(step=0.25):
     gx, gy = np.meshgrid(xs, ys)
     face = np.vectorize(lambda x, y: _icheek_plane(x, y, planes))(gx, gy)
     shell = np.vectorize(lambda x, y: eye_floor_z(x, y, ICHEEK_EYE_CLEAR))(gx, gy)
-    out = [list(planes[4])]
+    out = [list(planes[3]), [(x, planes[4]) for x in (4.0, 14.0, 24.0, 34.0)]]
     for field in (np.where(np.isfinite(shell), face - shell, 50.0),):
         for raw_line in contourpy.contour_generator(xs, ys, field).lines(0.0):
             line = np.asarray(raw_line, float)
@@ -225,12 +225,11 @@ def icheek_crease_px(side):
 
 
 def _icheek_plane(x, y, planes):
-    """The inner cheek's solved facet surface at (|x|, y) of `planes` (P, D, cu, arm_y, edge)."""
-    p, d, cu, arm_y, ((x0, y0), (x1, y1)) = planes
+    """The inner cheek's solved facet surface at (|x|, y) of `planes` (P, D, arm, edge, arm_y)."""
+    p, d, arm, ((x0, y0), (x1, y1)), arm_y = planes
     upper = ((x - x0) * (y0 - y1) + (y - y0) * (x1 - x0)) * ((12.0 - x0) * (y0 - y1) + (120.0 - y0) * (x1 - x0)) > 0.0
-    if upper:
-        return p[0] * x + p[1] * y + p[2] + cu * max(float(y) - arm_y, 0.0) ** 2
-    return d[0] * x + d[1] * y + d[2]
+    a, b, c = arm if y > arm_y else p if upper else d
+    return a * x + b * y + c
 
 
 #: The inner cheek's medial boundary (y, |x| mm, the plate's loop on the cheek) and how much it rolls down along the

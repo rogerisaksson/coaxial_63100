@@ -9,10 +9,10 @@ PRACTICES = (
     'front, side and 3/4 pictures, planes and polygons through them; no law terms, Gaussian bumps, blends or seam '
     'targets pressed into a fit.',
     "Creases only where robot_face_1's shading breaks; every other edge and surface rounded.",
-    "Compare through exactly robot_face_1's perspective and scale: its 3/4 camera solved from its face's symmetry "
-    "lines (mirror pairs, midline, long verticals: face_camera), turned, tilted and scaled only as the user states "
-    "(face_camera's USER_ pose), held in face_ray's threeQuarter preset and never fitted together with the shape; "
-    'what differs there is shape.',
+    "Compare through exactly robot_face_1's perspective and scale: its 3/4 camera solved from its own front and 3/4 "
+    "pictures alone (its screws' rays, mirror pairs equally deep: face_camera), held in face_ray's threeQuarter preset "
+    'and never fitted together with our shape; what differs there is shape. The 3/4 picture is the master, exact; the '
+    'front, side and back pictures best effort.',
     'Keep the machine alive: at most two raster processes at once, the commit charge checked before every heavy '
     'run with 25 GB left free, heavy runs one after another.',
     "Every panel is a printed shell: its edge folded over a round into a wall in the panel's tone, at least 1.8 mm "
@@ -36,8 +36,10 @@ PRACTICES = (
 #: What a round measures against a bound: key, the requirement, the round's number (a dotted path in its results),
 #: how it compares, the bound.
 CHECKS = (
-    ('persp_camera', "The 3/4 view through robot_face_1's own camera, posed as the user states: the preset lays the "
-     "face's symmetry features within 2 px of their fresh solve (px).", 'shots.camera.preset_drift_px', '<=', 2.0),
+    ('persp_camera', "The 3/4 view through robot_face_1's own camera: the preset lays its screws and lenses within "
+     '2 px of their fresh solve from its two pictures (px).', 'shots.camera.preset_drift_px', '<=', 2.0),
+    ('screws_seen', "Every screw as deep as robot_face_1's 3/4 picture shows it over its place in front (the one "
+     'furthest off, mm).', 'shots.camera.screws_off_max_mm', '<=', 1.5),
     ('seam_black', "The black between the panels as wide as robot_face_1's on every seam in front (the worst seam's "
      'width off its, as a share).', 'seams.front_worst', '<=', 0.15),
     ('seam_black_persp', "The black between the panels as robot_face_1's in 3/4, the master view (the worst seam's width "
@@ -62,8 +64,8 @@ CHECKS = (
      'median mm; - = the display under).', 'gaps.seams.icheek_L|mouth.offset_mm.1', '<=', -0.6),
     ('mouth_inset_even', 'The mouth display under the inner cheeks along its whole top edge, its corners too (the '
      'shallowest tenth of the seam, mm).', 'gaps.seams.icheek_L|mouth.offset_mm.2', '<=', -0.5),
-    ('keystone_lean', "The keystone stands out no further than robot_face_1's from the brows' screws (the 3/4 "
-     "camera solve's keystone residual, px).", 'shots.camera.residuals_px.mid0-keystone.0', '<=', 4.0),
+    ('keystone_lean', "The keystone stands out no further than robot_face_1's from the brows' screws (its screw's "
+     "depth over theirs, off robot_face_1's, mm).", 'shots.camera.keystone_lean_mm', '<=', 1.5),
     ('form_guards', 'Every form invariant holds (face_invariants.form_invariants_audit).', 'guards.all_form_ok', '==',
      True),
     ('no_crossings', 'No crossing parts in the neutral preset.', 'guards.crossings', '<=', 0),

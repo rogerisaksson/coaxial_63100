@@ -1,4 +1,4 @@
-"""The head beside robot_face_1 in its four cameras; the 3/4 one solved from its face (face_camera)."""
+"""The head beside robot_face_1 in its four cameras, the 3/4 one solved from its pictures."""
 import pathlib
 
 import numpy as np
@@ -54,7 +54,7 @@ def _lens_fronts(rest, posed):
 
 def shoot(ref_dir, out):
     """ref_ours_<view>.png and ids_<view>.png per camera in `out`; {'files': names, 'camera': robot_face_1's 3/4
-    camera solved afresh from its face (face_camera.solve) with how far the threeQuarter preset drifts from it}."""
+    camera solved afresh from its pictures (face_camera.solve) with how far the threeQuarter preset drifts from it}."""
     from coaxial.graphics import gpu
     from tools.render import face_built as fb, face_camera as fcam, face_delta as fd, face_laid as fl
     ref_dir, out = pathlib.Path(ref_dir), pathlib.Path(out)

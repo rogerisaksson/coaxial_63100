@@ -86,7 +86,7 @@ def report(res, out, earlier=None):
     lines += ['', '## Numbers', '']
     cam = res.get('shots', {}).get('camera')
     if cam:
-        lines.append("- **3/4 camera (robot_face_1's own, from its symmetry lines; the preset's drift from it)**: `%s`" % json.dumps(
+        lines.append("- **3/4 camera (robot_face_1's own, from its two pictures; the preset's drift from it, our screws' depth off its)**: `%s`" % json.dumps(
             {k: cam.get(k) for k in ('turn_deg', 'from_below_deg', 'roll_deg', 'distance_mm', 'preset_drift_px', 'residuals_px')}))
     for name in ('pixels', 'eyes', 'profile', 'guards'):
         if name in res:
