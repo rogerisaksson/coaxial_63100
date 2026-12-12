@@ -56,14 +56,17 @@ CREASES = {
 }
 #: How the solve weighs its rows (per point): the seen crease points and screws, the plates' seen edges (face_seen's
 #: table; a reading EDGE_OFF_MM off the fit counts a quarter), the seams between faceted plates, and the neighbours that
-#: hold still. The tiara barely holds the brow: pulled flush on it the creases flatten; it is placed as seen itself.
-SEEN_W, EDGE_W, EDGE_OFF_MM, SEAM_W, ROOT_W, TIARA_W, KEYSTONE_W, MOUTH_W, ARM_W = 6.0, 1.0, 3.0, 8.0, 6.0, 2.0, 0.5, 4.0, 2.4
+#: hold still. A seam's points are one reading said many times, and robot_face_1's plates step at their seams: the
+#: seams and the tiara only keep the plates near each other; their soft rims (face_rim) close what is left.
+SEEN_W, EDGE_W, EDGE_OFF_MM, SEAM_W, ROOT_W, TIARA_W, KEYSTONE_W, MOUTH_W = 6.0, 1.0, 3.0, 1.0, 6.0, 1.0, 0.5, 4.0
 #: The facets' tones (face_seen's table) turn their planes: a white plate's tone is WHITE times the light on its normal,
 #: so a facet darker than its plane makes it leans further from the light. A tone row counts TONE_W, its slopes taken
-#: over TONE_MM (a facet's half width): little while the same solve holds the plates' seams flush (weighed up to 30 the
-#: tones' miss falls 9.3 to 8.2 and the seams part past their guard, 1.07 mm); the facets in the eye socket's shade are
-#: left out (dark by what hides the light).
-WHITE, TONE_W, TONE_MM, SHADED = 240.6, 1.0, 12.0, (('ocheek', 'socket'), ('icheek', 'arm'))
+#: over TONE_MM (a facet's half width); the facets in the eye socket's shade are left out (dark by what hides the
+#: light).
+WHITE, TONE_W, TONE_MM, SHADED = 240.6, 4.0, 12.0, (('ocheek', 'socket'), ('icheek', 'arm'))
+#: The inner cheek shows no crease point of its own and only its edge by the nose is read: its seam with the outer
+#: cheek, which is seen, holds it.
+CHEEK_SEAM_W = 4.0
 #: A plate's screw is one of face_camera's within SCREW_MM of its hole (mm), trusted where robot_face_1's two pictures
 #: agree on it within SCREW_MISS_PX.
 SCREW_MM, SCREW_MISS_PX = 3.5, 4.0
@@ -165,9 +168,7 @@ def _solve(cache_tok) -> dict[str, dict[str, tuple[float, ...]]]:
             put((((p, _facet(p, xi, yi)), xi, yi, 1.0),), zi, EDGE_W * wi)
     for pa, pb in (('brow', 'ocheek'), ('icheek', 'ocheek')):
         for xi, yi in _lift(cache_tok, pb, _seam_px(cache_tok, LOOPS[pb], LOOPS[pa])):
-            put((((pa, _facet(pa, xi, yi)), xi, yi, 1.0), ((pb, _facet(pb, xi, yi)), xi, yi, -1.0)), 0.0, SEAM_W)
-    for xi, yi in _lift(cache_tok, 'icheek', _seam_px(cache_tok, 'ICHEEK_L_LOOP', 'BROW_L_LOOP')):
-        put(((('icheek', 'arm'), xi, yi, 1.0), (('brow', _facet('brow', xi, yi)), xi, yi, -1.0)), 0.0, ARM_W)
+            put((((pa, _facet(pa, xi, yi)), xi, yi, 1.0), ((pb, _facet(pb, xi, yi)), xi, yi, -1.0)), 0.0, CHEEK_SEAM_W if pa == 'icheek' else SEAM_W)
     tiara_fn = _tiara_seen()
     for xi, yi in _lift(cache_tok, 'brow', _seam_px(cache_tok, 'BROW_L_LOOP', 'TIARA_LOOP')):
         put(((('brow', _facet('brow', xi, yi)), xi, yi, 1.0),), float(tiara_fn(xi, yi)), TIARA_W)
@@ -260,14 +261,6 @@ def _tiara_seen():
     return lambda x, y: laid(x, y) + float(c @ (abs(float(x)), float(y), 1.0))
 
 
-@functools.lru_cache(maxsize=2)
 def tiara_z(cache_tok):
-    """The tiara's surface z(x, y): as laid, stood where robot_face_1's 3/4 picture shows it and bowed (a term in x
-    squared) to meet the brows' facets along their seam."""
-    from tools.render import face_surfaces as fs
-    laid, pl = fs.plate_z('forehead-wings'), planes(cache_tok, 'brow')
-    seam = [(x, y, float(np.dot(pl[_facet('brow', x, y)], (x, y, 1.0))) - laid(x, y), SEAM_W)
-            for x, y in _lift(cache_tok, 'brow', _seam_px(cache_tok, 'BROW_L_LOOP', 'TIARA_LOOP'))]
-    basis = lambda x, y: (x, y, 1.0, x * x)
-    c = _tiara_fit(_tiara_rows() + seam, basis)
-    return lambda x, y: laid(x, y) + float(c @ basis(abs(float(x)), float(y)))
+    """The tiara's surface z(x, y): as robot_face_1's 3/4 picture shows it (_tiara_seen); the brows' rims meet it."""
+    return _tiara_seen()

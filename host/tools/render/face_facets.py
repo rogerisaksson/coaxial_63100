@@ -137,7 +137,15 @@ def _poly_data(pid, base_fn, cache_tok=None, seams=(), laid=False):
 
 
 def _facet_only(pid, x, y, base_fn, cache_tok=None, seams=(), laid=False):
-    """The facets' own z at `(x, y)` without eye-clearance floor."""
+    """The facets' own z at `(x, y)` without eye-clearance floor; a sketched plate's with its soft rim (face_rim)."""
+    if pid in SKETCHED and not laid:
+        from tools.render import face_rim as frim
+        own = _on_facets(pid, x, y, base_fn, cache_tok, seams, laid)
+        return own + frim.lift(cache_tok, pid, x, y, own)
+    return _on_facets(pid, x, y, base_fn, cache_tok, seams, laid)
+
+
+def _on_facets(pid, x, y, base_fn, cache_tok=None, seams=(), laid=False):
     abs_x, _pts3, _tris, t_info = _poly_data(pid, base_fn, cache_tok, seams, laid)
     qx, qy = (abs(float(x)) if abs_x else float(x)), float(y)
     best_d2, z_f = 1e18, 0.0
@@ -181,7 +189,20 @@ def crease_segments_px(pid, side, base_fn, project_uv_batch, head_sx, cache_tok=
     keep = lambda u, v: pid not in EYE_BLENDED or _eye_soft_w(0.5 * (pts3[u][0] + pts3[v][0]), 0.5 * (pts3[u][1] + pts3[v][1])) < 0.35
     segs = tuple((uv[u], uv[v]) for (u, v), adj in e_adj.items()
                  if len(adj) == 2 and keep(u, v) and float(np.dot(nrms[adj[0]], nrms[adj[1]])) < 0.9985)
-    return segs + (_floor_kinks(pid, side, base_fn, project_uv_batch, cache_tok, seams) if pid in EYE_FLOORED else ())
+    return segs + (_floor_kinks(pid, side, base_fn, project_uv_batch, cache_tok, seams) if pid in EYE_FLOORED else ()) + _rim_lines(pid, side, base_fn, project_uv_batch, cache_tok, seams)
+
+
+def _rim_lines(pid, side, base_fn, project_uv_batch, cache_tok, seams):
+    """Where a sketched plate leaves its planes for its soft rim (face_rim.lines), as front px segments."""
+    if pid not in SKETCHED:
+        return ()
+    from tools.render import face_rim as frim
+    np, out = fh.np_mod(), []
+    for line in frim.lines(cache_tok, pid):
+        q = np.array([(float(side) * x, y, eval_faceted_z(pid, float(side) * x, y, base_fn, cache_tok, seams)) for x, y in line])
+        us, vs, _w, _h = project_uv_batch(q, 'front')
+        out += [((float(us[i]), -float(vs[i])), (float(us[i + 1]), -float(vs[i + 1]))) for i in range(len(q) - 1)]
+    return tuple(out)
 
 
 def _floor_kinks(pid, side, base_fn, project_uv_batch, cache_tok, seams):

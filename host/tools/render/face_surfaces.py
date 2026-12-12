@@ -140,13 +140,15 @@ GRID_OF = {'forehead-diamond': 'forehead-wings'}
 
 def plate_z(pid):
     """Surface z(x, y) mm of the plates on panel grid `pid`: their law plus the fitted grid offset; the inner cheek
-    flat on its solved planes, clear of the eye."""
+    flat on its solved planes but for its soft rim (face_rim), clear of the eye."""
     law = {'face-brows': _eval_brow_z, 'face-inner-cheeks': _eval_icheek_z, 'face-outer-cheeks': _eval_ocheek_z, 'forehead-wings': eval_cranio_z,
            'forehead-diamond': _eval_diamond_z}[pid]
     raw = lambda x, y: law(x, y) + fhull.panel_offset(GRID_OF.get(pid, pid), float(x), float(y))
     if pid == 'face-inner-cheeks':
-        cut = icheek_planes()
-        return lambda x, y: max(_icheek_plane(abs(float(x)), float(y), cut), eye_floor_z(x, y, ICHEEK_EYE_CLEAR))
+        from tools.render import face_rim as frim
+        cut, ck = icheek_planes(), fc.cache_key()
+        rimmed = lambda x, y, own: own + frim.lift(ck, 'icheek', x, y, own)
+        return lambda x, y: max(rimmed(x, y, _icheek_plane(abs(float(x)), float(y), cut)), eye_floor_z(x, y, ICHEEK_EYE_CLEAR))
     return raw
 
 
@@ -199,7 +201,8 @@ def icheek_kinks(step=0.25):
     gx, gy = np.meshgrid(xs, ys)
     face = np.vectorize(lambda x, y: _icheek_plane(x, y, planes))(gx, gy)
     shell = np.vectorize(lambda x, y: eye_floor_z(x, y, ICHEEK_EYE_CLEAR))(gx, gy)
-    out = [list(planes[3]), [(x, planes[4]) for x in (4.0, 14.0, 24.0, 34.0)]]
+    from tools.render import face_rim as frim
+    out = [list(planes[3]), [(x, planes[4]) for x in (4.0, 14.0, 24.0, 34.0)], *(list(ln) for ln in frim.lines(fc.cache_key(), 'icheek'))]
     for field in (np.where(np.isfinite(shell), face - shell, 50.0),):
         for raw_line in contourpy.contour_generator(xs, ys, field).lines(0.0):
             line = np.asarray(raw_line, float)
