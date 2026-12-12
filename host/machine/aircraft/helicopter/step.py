@@ -3,12 +3,13 @@ import math
 
 from machine import libm
 from machine.aircraft import aerokin, so3_pack as P
-from machine.aircraft.helicopter.airframe import (ATT_KD, ATT_KP, BODY_CDA, CYCLIC_DRAG, DISC_M, FOOT_M, GOV_RAD_S,
-                                                  GRAVITY, IDLE_RAD_S, INDUCED_DRAG, INERTIA, INFLOW_FLOOR, INFLOW_J0,
-                                                  K_CYC, K_DRAG, K_TAIL, K_THRUST, LISP_PATH, MASS_KG, MIN_AIR_M_S,
-                                                  PROFILE_DRAG, RHO, ROLL_KD, ROLL_KP, ROTOR, ROTOR_R, SKID_M,
-                                                  STUNT_BOOST, STUNT_YAW_RAD_S, TAIL_GOV_RAD_S, TAIL_M, TAIL_RATIO,
-                                                  TICTOC_HZ, TICTOC_RAD, W_TAIL_TOP, W_TOP, WAKE_FLOOR_M_S, WIND_REG,
+from machine.aircraft.helicopter.airframe import (ATT_KD, ATT_KP, BODY_CDA, DISC_M, FOOT_M, GOV_RAD_S,
+                                                  GRAVITY, IDLE_RAD_S, INERTIA, INFLOW_FLOOR, INFLOW_J0,
+                                                  K_CYC, K_MAST, K_TAIL, K_THRUST, LISP_PATH, LOAD_BASE, LOAD_CEIL,
+                                                  LOAD_COLL, LOAD_CYC, MASS_KG, MIN_AIR_M_S,
+                                                  RHO, ROLL_KD, ROLL_KP, ROTOR, ROTOR_R, SKID_M,
+                                                  STUNT_BOOST, STUNT_YAW_RAD_S, TAIL_M,
+                                                  TICTOC_HZ, TICTOC_RAD, W_TOP, WAKE_FLOOR_M_S, WIND_REG,
                                                   WO_PULL, WO_TURN, WO_WIND, YAW_KD, YAW_KP, _CLEAR_LOOK_S,
                                                   _CLEAR_MARGIN_M, _DISC_TIP_M, _FIN_INV_M, _FIN_REACH_M, _FIN_UP_M,
                                                   _PITCH_PER_RAD, _TIP_R)
@@ -44,8 +45,9 @@ def _clear_tan_np(h, v, inv):
 
 
 def _drag_np(coll, cyc_p, cyc_r, w):
-    return (PROFILE_DRAG + INDUCED_DRAG * (coll * coll + CYCLIC_DRAG * (
-        cyc_p * cyc_p + cyc_r * cyc_r))) * K_DRAG * w * w
+    import numpy as np
+    return np.minimum(LOAD_CEIL, LOAD_BASE + LOAD_COLL * (
+        coll * coll + LOAD_CYC * (cyc_p * cyc_p + cyc_r * cyc_r))) * K_MAST * w * w
 
 
 def _observe_np(mem, turn, spin, vel, h, tail_in, sp0, sp1, pctrl, dt):
@@ -162,9 +164,9 @@ def step_arrays(mem, inp, out):
     tau = so3_torques_np(turn, r_des, w_ff_use, spin, turn_hat, np.array(INERTIA, dtype=float),
                          np.array([ATT_KP, YAW_KP, ROLL_KP]), np.array([ATT_KD, YAW_KD, ROLL_KD]), a_ff_use, er)
     has_lim = inp[P.I_HAS_LIM] > 0.5
-    w_top, w_tail_top = np.where(has_lim, inp[P.I_LIM], W_TOP), np.where(has_lim, inp[P.I_LIM + 1], W_TAIL_TOP)
-    w_gov = gov_speed_np(GOV_RAD_S, STUNT_BOOST, stunt, inv, rate, STUNT_YAW_RAD_S, along, f_des,
-                         MASS_KG * GRAVITY, GRAVITY)
+    w_top = np.where(has_lim, inp[P.I_LIM], W_TOP)
+    w_gov = gov_speed_np(GOV_RAD_S, STUNT_BOOST, stunt | (doing > 0.5), inv, rate, STUNT_YAW_RAD_S, along, f_des,
+                         MASS_KG * GRAVITY, GRAVITY)                # a fall or its burn held at the boost
     w_ask = np.minimum(w_top, w_gov)
     w_cur = np.maximum(IDLE_RAD_S, np.where(sp0 > 1.0, sp0, w_ask))
     along_u, vh_u = dot3(u, turn[:, 1]), libm.hypot(u[0], u[2])
@@ -173,18 +175,14 @@ def step_arrays(mem, inp, out):
     coll = np.clip(f_des / (K_THRUST * w_cur * w_cur * edge * gnd_c) + along_u / v0_c, -1.0, 1.0)
     cyc_p, cyc_r = np.clip(tau[0] / (K_CYC * w_cur * w_cur), -1.0, 1.0), np.clip(tau[2] / (K_CYC * w_cur * w_cur), -1.0, 1.0)
     f_tail_des = (tau[1] + _drag_np(coll, cyc_p, cyc_r, w_cur)) / TAIL_M
-    w_t_ask = np.minimum(w_tail_top, np.maximum(TAIL_GOV_RAD_S, TAIL_RATIO * w_ask))
-    w_t_cur = np.maximum(IDLE_RAD_S, np.where(sp1 > 1.0, sp1, w_t_ask))
-    tail_p = np.clip(f_tail_des / (K_TAIL * w_t_cur * w_t_cur), -1.0, 1.0)
+    tail_p = np.clip(f_tail_des / (K_TAIL * w_cur * w_cur), -1.0, 1.0)
     hot = inp[P.I_HEIGHT] > SO3['stop_row_m']
     ws0 = np.where(has_lim, np.minimum(inp[P.I_LIM], np.where(hot, GOV_RAD_S, IDLE_RAD_S)),
                    np.where(hot, GOV_RAD_S, IDLE_RAD_S))
-    ws1 = np.where(has_lim, np.minimum(inp[P.I_LIM + 1], np.where(hot, TAIL_GOV_RAD_S, IDLE_RAD_S)),
-                   np.where(hot, TAIL_GOV_RAD_S, IDLE_RAD_S))
-    sp_out = np.where(stopped, np.stack([ws0, ws1]), np.stack([w_ask, w_t_ask]))
+    sp_out = np.where(stopped, np.stack([ws0, ws0]), np.stack([w_ask, w_ask]))
     ctrl_out = np.where(stopped, np.zeros(4), np.stack([coll, cyc_p, cyc_r, tail_p]))
     main_f = K_THRUST * w_cur * w_cur * np.clip(coll - along_u / v0_c, -1.0, 1.0) * edge
-    frc_out = np.where(stopped, np.zeros(2), np.stack([main_f, K_TAIL * w_t_cur * w_t_cur * tail_p]))
+    frc_out = np.where(stopped, np.zeros(2), np.stack([main_f, K_TAIL * w_cur * w_cur * tail_p]))
     bound_f = np.where(np.abs(coll) >= SO3['sat_bound'], 1.0, 0.0) + 2.0 * np.where(np.abs(tail_p) >= SO3['sat_bound'], 1.0, 0.0)
     held_v = np.where(stopped, 0.0, np.where(
         held_flag_np(stunt, inp[P.I_HEIGHT], h, vel, at, spot, turn[1, 1], inv), 1.0, 0.0))

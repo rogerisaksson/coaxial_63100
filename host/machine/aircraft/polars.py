@@ -144,7 +144,8 @@ def _rotary_blocks(he, or_, mat, lb, rho, j0, inf_fl, rk):
     tr = rotor_spec(he, lb, 'tail_rotor', 'tail_diameter_m')
     h_d, ht_d = mr['diameter_m'], tr['diameter_m']
     h_r, ht_r = 0.5 * h_d, 0.5 * ht_d
-    h_gear, ht_gear = float(he['main_gear']), float(he['tail_gear'])
+    h_gear = float(he['main_gear'])
+    ht_gear = float(he['tail_belt']) / h_gear                 # the tail rotor's turns a motor turn, by its belt
     coll_lim, cyc_lim, tail_lim = (math.radians(float(he[k])) for k in ('collective_deg', 'cyclic_deg', 'tail_pitch_deg'))
     h_ct, h_cp = ((float(he['ct']), float(he['cp'])) if 'ct' in he
                   else solver_aero.rotor_bemt(h_d, coll_lim, h_gear, blades=mr['blades'], chord_m=mr['chord_m']))

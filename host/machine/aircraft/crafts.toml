@@ -47,7 +47,10 @@ cyclic_deg = 10.0
 main_gear = 3.2
 tail_boom_m = 0.85
 tail_pitch_deg = 16.0
-tail_gear = 3.2
+# The helicopter's one drive turns its tail by a belt off the main gear, the tail rotor's turns a main rotor
+# turn: the tail at a belt-driven 600's own speed (Mikado Logo 690 SX: 9520 tail rpm) on the helicopter's
+# governed head of 1074 rpm - the ratio high where the head turns slow, the tail rotor turning as built.
+tail_belt = 8.86
 skid_h_m = 0.15
 skid_span_m = 0.17
 strut_aft_m = -0.10

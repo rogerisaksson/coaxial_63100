@@ -140,6 +140,12 @@ def peak_torque(pole_pairs, flux_vs, amps):
     return 1.5 * float(pole_pairs) * float(flux_vs) * float(amps)
 
 
+def held_top(drag, kt, viscous, amps):
+    """A drive's steady top, rad/s, on a clamp of `amps`: where they turn, through its torque constant
+    `kt`, all of its quadratic `drag` and its `viscous` loss."""
+    return (math.sqrt(viscous * viscous + 4.0 * drag * kt * amps) - viscous) / (2.0 * drag)
+
+
 def noload_rad_s(volts, pole_pairs, flux_vs):
     """Unloaded SVPWM mechanical ceiling speed `V_dc / (sqrt(3) * p * lambda)`, rad/s."""
     return float(volts) / (math.sqrt(3.0) * float(pole_pairs) * float(flux_vs))

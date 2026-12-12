@@ -255,7 +255,8 @@ def check_rotary_overshoot_and_speed(report):
                 tb.append(bk)
             elif 5.0 <= t < 8.0:
                 eb.append(bk)
-        te_over[kind] = max(-(1.0 if sum(tb) >= 0.0 else -1.0) * b for b in eb)
+        trim = sum(eb[-int(1.0 / dt):]) / int(1.0 / dt)      # the bank it settles at: its tail's drift held
+        te_over[kind] = max(-(1.0 if sum(tb) >= 0.0 else -1.0) * (b - trim) for b in eb)
 
         sky, core, law, pm, dt = hover_start(kind)
         zs = []

@@ -14,7 +14,7 @@ stiffness meeting its card's turn and course cascade needs (`loops.design`) on 3
 import math
 
 from machine.aircraft import design, polars
-from machine.solver import loops
+from machine.solver import drivetrain, loops
 
 #: A loop's dead time in its law's steps: one of transport and half a one of hold.
 DEAD_STEPS = 1.5
@@ -29,7 +29,7 @@ def _rotor_top_and_slew(ro, gov, pull_cfg, ref_radius, hover):
     j_tot = pull_cfg['can_j'] + pull_cfg['prop_j'] * sr2 * sr2 * sr
     kt_mot = 1.5 * pull_cfg['pairs'] * pull_cfg['lam']
     b_visc, drag = pull_cfg['b'], ro['k_drag']
-    w_held = (math.sqrt(b_visc * b_visc + 4.0 * drag * kt_mot * pull_cfg['i_max']) - b_visc) / (2.0 * drag)
+    w_held = drivetrain.held_top(drag, kt_mot, b_visc, pull_cfg['i_max'])
     base = 0.5 * kt_mot * pull_cfg['i_wep'] / j_tot
     least = 0.5 * kt_mot * min(pull_cfg['i_wep'], pull_cfg['i_max']) / j_tot
     frac = min(1.0, max(0.0, (hover - gov['idle_speed']) / max(1e-6, pull_cfg['w_slew_rad_s'] - gov['idle_speed'])))
@@ -65,8 +65,7 @@ def drive(aero, dynamics, pull_cfg, ref_radius):
     if 'main_rotor' in aero:
         mr, tr = aero['main_rotor'], aero['tail_rotor']
         cyclic = mr['k_cyclic'] * w_m2
-        q_main = (mr['profile_drag_share'] + mr['induced_drag_share']
-                  * (1.0 + mr['cyclic_drag_share'])) * mr['k_drag'] * w_m2
+        q_main = aero['drive_load']['main_ceiling'] * mr['k_drag'] * mr['main_gear'] * w_m2
         yaw = max(0.0, tr['boom_arm'] * tr['k_thrust'] * w_t2 - q_main)
         return {**_slewed(mr, {'pitch': cyclic, 'roll': cyclic}), **_slewed(tr, {'yaw': yaw})}
     if 'flapping_wings' in aero:

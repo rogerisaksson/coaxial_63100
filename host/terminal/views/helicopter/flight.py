@@ -25,8 +25,8 @@ CARD = sweep.opened(helicopter.CARD) + helicopter.COURSE_CARD
 
 
 def arm(rig, slot=0, **kw):
-    """A stand-in board armed (`quad.flight.arm`) under the helicopter's own main (`slot=0`) or
-    tail (`slot=1`) reflected rotor inertia and drag."""
+    """A stand-in board armed (`quad.flight.arm`) under the helicopter's own drive's (`slot`) reflected
+    inertia and drag: its main rotor's and, on the belt, its tail's."""
     rotor_m = kw.pop('rotor_m', helicopter.DRIVE_ROTORS[slot])
     return qflight.arm(rig, rotor_m=rotor_m, **kw)
 
@@ -169,13 +169,13 @@ def flown(rotors, sky, core, law, row, flight, dt, craft=helicopter):
                       min(top, r['ask'] + min(pull.slew(clamp, r['w_hat'], rm),
                                               pull.reach(r['w_hat'], volts, hold, rm)) * TICK_S))
                   for r, rm, top, hold in zip(rotors, drive_rotors, tops, holds)]
-        out = core.step(law, row, sky.state(False), TICK_S, flight['pull'], limits, along)
+        out = core.step(law, row, sky.state(False), TICK_S, flight['pull'], [limits[d] for d in sky._turns], along)
         for rotor, speed in zip(rotors, out.speeds):
             throttled(rotor, speed)
             rotor['ask'] = speed
         if air is not None:
             weather.blown(air, TICK_S)
-        sky.step((rotors[0]['w'], rotors[1]['w']) + tuple(out.controls), TICK_S, air, driven=True)
+        sky.step(tuple(rotors[d]['w'] for d in sky._turns) + tuple(out.controls), TICK_S, air, driven=True)
     assert out is not None
     flight['controls'] = out.controls
     _step_bus_and_heat(rotors, sky, flight, dt, craft.COOLING)

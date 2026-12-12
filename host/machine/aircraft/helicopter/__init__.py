@@ -16,8 +16,8 @@ from machine.aircraft.helicopter.airframe import (BLADE_PITCH, BODY_CDA, CARD, C
                                                   INVERTED, K_DRAG, K_TAIL, K_THRUST, LISP_PATH, MAIN_GEAR,
                                                   MANIFEST, MASS_KG, PULL_MAX, QUAD_MANIFEST, RHO, ROTOR,
                                                   ROTOR_INERTIA, ROTOR_R, SKID_M, SKID_X, STREAMS, STRUT_Z,
-                                                  STUNTS, TAIL_DEG, TAIL_INERTIA, TAIL_M, TAIL_R, TAIL_ROTOR,
-                                                  W_TAIL_TOP, W_TOP, _rotor_thrust, drive_loads, mjcf,
+                                                  ROTOR_DRAGS, ROTOR_TURNS, STUNTS, TAIL_DEG, TAIL_INERTIA, TAIL_M,
+                                                  TAIL_R, W_TOP, _rotor_thrust, drive_loads, mjcf,
                                                   row_from_payload)
 from machine.aircraft.helicopter.kit import SO3 as _SO3
 from machine.aircraft.helicopter.law import Core

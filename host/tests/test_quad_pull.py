@@ -210,7 +210,7 @@ def test_each_craft_turns_its_own_rotor_and_inflow(report):
     from terminal.views.helicopter import flight as hflown
     from terminal.views.ornithopter import flight as oflown
 
-    js = (ornithopter.ROTOR.j, pull.ROTOR.j, helicopter.TAIL_ROTOR.j, aerobat.ROTOR.j, helicopter.ROTOR.j)
+    js = (ornithopter.ROTOR.j, pull.ROTOR.j, aerobat.ROTOR.j, helicopter.ROTOR.j)
     report.check('each craft carries a distinct reflected rotor inertia',
                  all(a < b for a, b in zip(js, js[1:]))
                  and helicopter.ROTOR.j > 3.5 * pull.ROTOR.j and ornithopter.ROTOR.j < 0.6 * pull.ROTOR.j,
@@ -236,16 +236,16 @@ def test_each_craft_turns_its_own_rotor_and_inflow(report):
     hsky.step((360.0, 360.0, 0.0, 0.0, 0.0, 0.0), 0.05)
     osky.step((360.0, 360.0, 0.0, 0.0, 0.0, 0.0), 0.05)
     asky.step((360.0, 360.0, 1.0, 0.0, 0.0, 0.0), 0.05)
-    report.check('suites step real rotor inertia instead of teleporting speeds',
+    report.check('suites step real rotor inertia instead of teleporting speeds, the helicopter\'s tail on its '
+                 'main rotor\'s drive',
                  0.0 < hsky.speeds[0] < 100.0 and hsky.speeds[0] < asky.speeds[0] < osky.speeds[0]
-                 and hsky.speeds[0] < hsky.speeds[1],
+                 and hsky.speeds[0] == hsky.speeds[1],
                  'after 50 ms: heli=(%.1f, %.1f) aero=%.1f orni=%.1f rad/s' % (
                      hsky.speeds[0], hsky.speeds[1], asky.speeds[0], osky.speeds[0]))
 
     armed_r = []
     try:
         for fn, want, kw in ((hflown.arm, helicopter.ROTOR, {'slot': 0}),
-                             (hflown.arm, helicopter.TAIL_ROTOR, {'slot': 1}),
                              (oflown.arm, ornithopter.ROTOR, {}),
                              (aflown.arm, aerobat.ROTOR, {})):
             rig = Coaxial63100(execution_mode=SIMULATED).open()

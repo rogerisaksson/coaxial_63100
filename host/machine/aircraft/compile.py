@@ -17,6 +17,7 @@ import os
 
 from machine.aircraft import aerobat_form as _aerobat_form, airframes, design as _d, polars, servoed, solved
 from machine.aircraft import compile_drive as _drive
+HELI_TIP_MACH = _d.HELI_TIP_MACH
 from machine.aircraft.compile_drive import _hover, _pull_cfg, _step_s
 from machine.body import mechatronics
 from machine.solver import aero as solver_aero, contacts, drivetrain, loops
@@ -31,7 +32,6 @@ _MOT = _LIB['motors'][_SHARED['motor']]
 _INV = _LIB['inverters'][_SHARED['inverter']]
 GRAVITY_M_S2 = float(_ENV['g_m_s2'])
 #: Main-rotor hover tip Mach number for a 550-class collective-pitch 3D helicopter.
-HELI_TIP_MACH = _d.HELI_TIP_MACH
 
 
 def _rotor(mot, inv, mat):
@@ -80,9 +80,10 @@ def _control_and_traj_blocks(crafts, inv, ar, hover, amb, aero_blk, body_blk, pu
     idle = float(round(w_hover / math.sqrt(_d.IDLE_HOVER_DIV_SQ)))
 
     a_sound = math.sqrt(AIR_GAMMA * AIR_GAS_CONSTANT * (amb + KELVIN_AT_ZERO_C))
+    i_fl, i_wep = float(inv['flight_amps']), float(inv['wep_amps'])
     h_d = polars.rotor_spec(he, lib, 'main_rotor')['diameter_m']
-    h_mw = round(HELI_TIP_MACH * a_sound / (0.5 * h_d), 1)
-    h_tw = float(round(vf * h_mw))
+    h_mw = h_tw = round(HELI_TIP_MACH * a_sound / (0.5 * h_d), 1)      # the tail on the same drive, by its belt
+    heli_boost = solver_aero.stunt_boost(i_fl, i_wep, HELI_TIP_MACH)
     gov_3g = _d.GOV_3G_QUANTUM * round(w_hover * math.sqrt(3.0) / _d.GOV_3G_QUANTUM)
     o_mw = a_mw = gov_3g
     o_tw = float(round(o_mw * (1.0 - 0.5 * (float(or_['fore_z_m']) + float(or_['aft_z_m'])) / float(or_['wing_span_m']))))
@@ -93,8 +94,6 @@ def _control_and_traj_blocks(crafts, inv, ar, hover, amb, aero_blk, body_blk, pu
     orb_r, orb_v = float(ar['orbit_r_m']), float(ar['orbit_m_s'])
     spot_kp = round(0.5 * (1.0 + vf) * float(ar['hover_lean_m_s2']) / (2.0 * orb_r), 2)
 
-    i_fl, i_wep = float(inv['flight_amps']), float(inv['wep_amps'])
-    heli_boost = solver_aero.stunt_boost(i_fl, i_wep, HELI_TIP_MACH)
     sub_boost = solver_aero.stunt_boost(i_fl, i_wep)
     yaw_thresh = round(float(ctl['motion_factor']) * (orb_v / orb_r), 1)
 

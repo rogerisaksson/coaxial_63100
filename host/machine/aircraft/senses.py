@@ -197,11 +197,10 @@ def aircraft_bus_layout_svg():
     quad_nodes = [(n, 'r%02d / reg %#06x' % (i, reg + 2 * i), '63100 / %.0f-%.0f A' % (pull.I_MAX, pull.I_WEP), True)
                   for i, n in enumerate(q_names)]
     heli_nodes = [
-        ('main_drive', 'd00 / reg %#06x' % reg, '63100 / %.0f rad/s' % heli_af.GOV_RAD_S, True),
-        ('tail_drive', 'd01 / reg %#06x' % (reg + 2), '63100 / %.0f rad/s' % heli_af.TAIL_GOV_RAD_S, True),
-        ('swash_coll', 's00 / reg %#06x' % (reg + 4), 'pitch +/-%.0f deg' % heli_af.COLL_DEG, True),
-        ('swash_cyc', 's01 / reg %#06x' % (reg + 6), 'tilt +/-%.0f deg' % heli_af.CYC_DEG, True),
-        ('tail_servo', 's02 / reg %#06x' % (reg + 8), 'yaw +/-%.0f deg' % heli_af.TAIL_DEG, True),
+        ('main_drive', 'd00 / reg %#06x' % reg, '63100 / %.0f rad/s, tail on its belt' % heli_af.GOV_RAD_S, True),
+        ('swash_coll', 's00 / reg %#06x' % (reg + 2), 'pitch +/-%.1f deg' % heli_af.COLL_DEG, True),
+        ('swash_cyc', 's01 / reg %#06x' % (reg + 4), 'tilt +/-%.0f deg' % heli_af.CYC_DEG, True),
+        ('tail_servo', 's02 / reg %#06x' % (reg + 6), 'yaw +/-%.0f deg' % heli_af.TAIL_DEG, True),
     ]
     orni_nodes = [
         ('fore_drive', 'd00 / reg %#06x' % reg, '63100 / %.0f rad/s' % orni_af.GOV_RAD_S, True),

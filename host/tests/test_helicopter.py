@@ -124,6 +124,8 @@ def test_helicopter_boards_and_view(report):
             ('inverted', helicopter.INVERTED, 1.5, 0.0, ''))
     rotors = [flown.arm(Coaxial63100(execution_mode=SIMULATED).open(), slot=k)
               for k in range(len(flown.ROTORS))]
+    o_rotors = [oflown.arm(Coaxial63100(execution_mode=SIMULATED).open()) for _ in oflown.ROTORS]
+    a_rotors = [aflown.arm(Coaxial63100(execution_mode=SIMULATED).open()) for _ in aflown.ROTORS]
     try:
         sky, route = helicopter.Sky(), aerobatics.routine(card)
         law, flight, clock = aerokin.fresh(), flown.fresh(), 0.0
@@ -136,24 +138,26 @@ def test_helicopter_boards_and_view(report):
                     spool_a = min(spool_a, rotors[0]['amps'])
                 if flight['stage'] == 'flip':
                     flip_a = max(flip_a, rotors[0]['amps'])
-        report.check('two 63100 boards fly spool -> lift -> full tilt -> flip -> inverted with '
-                     'no faults, negative collective, and warmed finned-sink cooling state',
-                     [r['fault'] for r in rotors] == [None, None] and 'inverted' in seen
+        report.check('the helicopter\'s one 63100 board, its tail on the belt, flies spool -> lift -> full tilt -> '
+                     'flip -> inverted with no faults, negative collective, and warmed finned-sink cooling state',
+                     len(rotors) == len(helicopter.DRIVES) == 1 and rotors[0]['fault'] is None and 'inverted' in seen
                      and min_coll < -0.15 and max_w > 350.0 and flip_a > spool_a + 6.0
-                     and rotors[0]['amps'] > rotors[1]['amps']
                      and rotors[0]['cooling']['switches_c'] > rotors[0]['cooling']['sink_c'] > 25.0)
 
         osky, oroute, olaw, oflt = ornithopter.Sky(), aerobatics.routine(oflown.CARD), aerokin.fresh(), oflown.fresh()
         asky, aroute, alaw, aflt = aerobat.Sky(), aerobatics.routine(aflown.CARD), aerokin.fresh(), aflown.fresh()
-        for s_k, r_k, l_k, f_k, fn in ((osky, oroute, olaw, oflt, oflown.passed),
-                                       (asky, aroute, alaw, aflt, aflown.passed)):
-            list(fn(rotors, s_k, r_k, l_k, f_k, 0.0, 0.08))
+        for b_k, s_k, r_k, l_k, f_k, fn in ((o_rotors, osky, oroute, olaw, oflt, oflown.passed),
+                                            (a_rotors, asky, aroute, alaw, aflt, aflown.passed)):
+            list(fn(b_k, s_k, r_k, l_k, f_k, 0.0, 0.08))
         oframe, aframe = osky.state(), asky.state()
         sr = [(0.2, 10.0, 45.0, 40.0, 35.0), (0.5, 10.0, 42.0, 39.0, 34.0)]
         fr = [(r['angle'], r['w'], 55.0, 48.0, 42.0) for r in rotors]
         h_s, h_f = ('\n'.join(heli_gfx.render(frame, r, 60, 24, thrusts=view.thrusts(frame, rotors))) for r in (sr, fr))
-        o_s, o_f = ('\n'.join(orni_gfx.render(oframe, r, 60, 24, thrusts=oview.thrusts(oframe, rotors))) for r in (sr, fr))
-        a_s, a_f = ('\n'.join(aero_gfx.render(aframe, r, 60, 24, thrusts=aview.thrusts(aframe, rotors))) for r in (sr, fr))
+        o_fr, a_fr = ([(r['angle'], r['w'], 55.0, 48.0, 42.0) for r in b] for b in (o_rotors, a_rotors))
+        o_s, o_f = ('\n'.join(orni_gfx.render(oframe, r, 60, 24, thrusts=oview.thrusts(oframe, o_rotors)))
+                    for r in (sr, o_fr))
+        a_s, a_f = ('\n'.join(aero_gfx.render(aframe, r, 60, 24, thrusts=aview.thrusts(aframe, a_rotors)))
+                    for r in (sr, a_fr))
         q_art = '\n'.join(quad_gfx.render(frame, [(0.3 * k, 420.0, 65.0, 58.0, 85.0) for k in range(4)], 60, 24))
 
         con, bindings.UX['column'] = Console(width=150, height=44, theme=stage.THEME, force_terminal=True), True
@@ -161,8 +165,8 @@ def test_helicopter_boards_and_view(report):
         hi_f = dict(frame, h=45.2, v=-22.4, a=-11.2 * 9.80665)
         outs = []
         for fn, args in ((view.compose, (con, orig, rotors, frame, flight, tr, clock, h_f)),
-                         (oview.compose, (con, orig, rotors, oframe, oflt, tr, clock, o_f)),
-                         (aview.compose, (con, orig, rotors, aframe, aflt, tr, clock, a_f)),
+                         (oview.compose, (con, orig, o_rotors, oframe, oflt, tr, clock, o_f)),
+                         (aview.compose, (con, orig, a_rotors, aframe, aflt, tr, clock, a_f)),
                          (quad_view.compose, (con, orig, rotors * 2, hi_f, flight, tr, clock, q_art))):
             with con.capture() as cap:
                 con.print(fn(*args))
@@ -192,7 +196,7 @@ def test_helicopter_boards_and_view(report):
                      stage_hit == flown.CRASHED and flight['wreck'] is None
                      and flight['crashes'] == 1 and sky.hit is None)
     finally:
-        for r in rotors:
+        for r in rotors + o_rotors + a_rotors:
             r['rig'].board.drive.off()
             r['rig'].gates.off()
             r['rig'].close()

@@ -3,8 +3,8 @@ import math
 
 from machine.aircraft import compile as aircraft_compile, pull, quad, servoed
 from machine.aircraft.helicopter.airframe import (BODY_CDA, DISC_M, DRIVE_ROTORS, FOOT_M, K_CYC, K_TAIL, RHO,
-                                                  ROTOR_R, SKID_M, TAIL_M, _rotor_drag, _rotor_thrust, drive_loads,
-                                                  mjcf)
+                                                  ROTOR_DRAGS, ROTOR_R, ROTOR_TURNS, SKID_M, TAIL_M, _rotor_drag,
+                                                  _rotor_thrust, drive_loads, mjcf)
 from machine.aircraft.quad import STEP_S
 from machine.aircraft.weather import wind_at
 
@@ -21,6 +21,8 @@ class Sky(quad.Sky):
 
     _force_key, _disc = 'tail', (DISC_M, ROTOR_R)
     _rotors, _loads = DRIVE_ROTORS, staticmethod(drive_loads)
+    #: Which drive turns each rotor (the law's speed slots), and each rotor's drag a unit of its drive's.
+    _turns, _drags = ROTOR_TURNS, ROTOR_DRAGS
     #: The craft whose servos it carries (`compile.part('servos')`), and those servos (`_init_sky`).
     _kind = 'helicopter'
     rack: servoed.Rack
@@ -43,8 +45,9 @@ class Sky(quad.Sky):
         return out
 
     def _unpack_and_wind(self, command, dt, air, driven=False):
-        """Unpack 6-element `command` into `controls` and rotor `speeds` (stepped through each drive's
-        own rotor inertia via `pull.spin` unless already `driven` by board stand-ins), returning
+        """Unpack 6-element `command` into `controls` and rotor `speeds` (each drive stepped through its
+        own inertia under the loads of the rotors it turns (`_turns`), via `pull.spin`, unless already
+        `driven` by board stand-ins), returning
         `((w0, w1), controls, (wx, wy, wz), along, v_horiz)` at the current pose."""
         c = tuple(float(x) for x in command[:6])
         if len(c) < 6:
@@ -53,15 +56,17 @@ class Sky(quad.Sky):
         if driven:
             self.speeds = c[:2]
         else:
-            scales = self._loads(self.controls, getattr(self, 'share', 1.0))
-            w0, w1 = self.speeds
+            scales, turns = self._loads(self.controls, getattr(self, 'share', 1.0)), self._turns
+            loads = [0.0] * len(self._rotors)
+            for k, d in enumerate(turns):
+                loads[d] += scales[k] * self._drags[k]
+            ws = [self.speeds[turns.index(d)] for d in range(len(self._rotors))]
             n = max(1, int(round(dt / STEP_S)))
             sub = dt / n
-            r0, r1 = self._rotors
             for _ in range(n):
-                w0 = pull.spin(w0, c[0], sub, r0, scales[0])
-                w1 = pull.spin(w1, c[1], sub, r1, scales[1])
-            self.speeds = (w0, w1)
+                ws = [pull.spin(w, c[turns.index(d)], sub, r, ld)
+                      for d, (w, r, ld) in enumerate(zip(ws, self._rotors, loads))]
+            self.speeds = tuple(ws[d] for d in turns)
         qv, xm = self._qv, self._xm
         h = self._qp[1] - self.rest
         if air is not None:

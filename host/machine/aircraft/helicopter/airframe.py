@@ -21,9 +21,8 @@ MASS_KG, GRAVITY, INERTIA = (
 DISC_M, ROTOR_R, TAIL_M, TAIL_R = _MR['disc_height'], _MR['radius'], _TR['boom_arm'], _TR['radius']
 SKID_M, FOOT_M, SKID_X = _RB['skid_height'], _RB['foot_radius'], _RB['skid_span']
 STRUT_Z, HALF_M = (_RB['strut_aft'], _RB['strut_fore']), ROTOR_R
-IDLE_RAD_S, GOV_RAD_S, TAIL_GOV_RAD_S = _GOV['idle_speed'], _GOV['main_speed'], _GOV['tail_speed']
-STUNT_BOOST, STUNT_YAW_RAD_S, TAIL_RATIO = (
-    _GOV['stunt_boost'], _GOV['stunt_yaw_threshold'], _GOV['tail_ratio'])
+IDLE_RAD_S, GOV_RAD_S = _GOV['idle_speed'], _GOV['main_speed']
+STUNT_BOOST, STUNT_YAW_RAD_S = _GOV['stunt_boost'], _GOV['stunt_yaw_threshold']
 COLL_DEG, CYC_DEG, TAIL_DEG = (round(math.degrees(x), 6) for x in (
     _MR['collective_limit'], _MR['cyclic_limit'], _TR['pitch_limit']))
 K_THRUST, K_CYC, K_DRAG = _MR['k_thrust'], _MR['k_cyclic'], _MR['k_drag']
@@ -34,12 +33,20 @@ INFLOW_FLOOR, K_TAIL, RHO, BODY_CDA = (
 MAIN_GEAR, BLADE_PITCH, INFLOW_J0, ROTOR_INERTIA = (
     _MR['main_gear'], _MR['blade_pitch'], _MR['inflow_j0'], _MR['rotor_inertia'])
 TAIL_GEAR, TAIL_DRAG, TAIL_INERTIA = _TR['tail_gear'], _TR['k_drag'], _TR['rotor_inertia']
-#: The 63100's can with the geared 550 main rotor and 110 tail rotor reflected to their motor shafts.
-ROTOR, W_TOP = pull.drive(_MR['rotor_inertia'], K_DRAG)
-TAIL_ROTOR, W_TAIL_TOP = pull.drive(_TR['rotor_inertia'], TAIL_DRAG)
-#: The helicopter's drives, a 63100 each, by name: the main rotor on the mast, the tail rotor on the boom.
-DRIVES = (('MAIN', ROTOR), ('TAIL', TAIL_ROTOR))
+#: The main rotor's torque on the frame a (motor rad/s)^2 a unit of its drive's load (`drive_loads`): its
+#: drag referred to the motor (K_DRAG) times MAIN_GEAR - the mast carries what the drive turns it with.
+K_MAST = K_DRAG * MAIN_GEAR
+#: The main drive's load a unit of K_DRAG (`drive_loads`): at rest, a unit of collective squared, cyclic's
+#: share of that, and the most it carries.
+LOAD_BASE, LOAD_COLL, LOAD_CYC, LOAD_CEIL = (
+    _DL['main_base'], _DL['main_collective'], _DL['main_cyclic'], _DL['main_ceiling'])
+#: The 63100's can turning the geared main rotor and, by its belt, the tail rotor: both reflected to its shaft.
+ROTOR, W_TOP = pull.drive(_MR['rotor_inertia'] + _TR['rotor_inertia'], K_DRAG)
+#: The helicopter's one drive, a 63100, by name: the main rotor on the mast, the tail on its belt.
+DRIVES = (('MAIN', ROTOR),)
 DRIVE_ROTORS = tuple(model for _name, model in DRIVES)
+#: Which drive turns each rotor (main, tail), and each rotor's drag a unit of that drive's model's.
+ROTOR_TURNS, ROTOR_DRAGS = (0, 0), (1.0, TAIL_DRAG / K_DRAG)
 _PITCH_PER_RAD = BLADE_PITCH / (MAIN_GEAR * math.tau)
 _TIP_R = ROTOR_R / MAIN_GEAR
 ATT_KP, ATT_KD = _IMP['stiffness']['attitude_pitch'], _IMP['damping']['attitude_pitch']
@@ -59,8 +66,7 @@ FLIP_IN, INVERTED = STUNTS['flip_in'], STUNTS['inverted']
 def drive_loads(controls, _share=1.0):
     """The two drives' load scales `(main, tail)` for `controls`."""
     c, p, r, t = controls
-    return (min(_DL['main_ceiling'], _DL['main_base'] + _DL['main_collective'] * (
-                c * c + _DL['main_cyclic'] * (p * p + r * r))),
+    return (min(LOAD_CEIL, LOAD_BASE + LOAD_COLL * (c * c + LOAD_CYC * (p * p + r * r))),
             min(_DL['tail_ceiling'], _DL['tail_base'] + _DL['tail_pitch'] * t * t))
 
 
@@ -102,8 +108,10 @@ def mjcf(things=()):
 
 
 def _rotor_drag(coll, cyc_p, cyc_r, w):
-    return (PROFILE_DRAG + INDUCED_DRAG * (coll * coll + CYCLIC_DRAG * (
-        cyc_p * cyc_p + cyc_r * cyc_r))) * K_DRAG * w * w
+    """The main rotor's torque on the frame, N m, on `controls` at motor speed `w`: its drive's load
+    (`drive_loads`), what the motor turns it against, through the gear (`K_MAST`)."""
+    return min(LOAD_CEIL, LOAD_BASE + LOAD_COLL * (
+        coll * coll + LOAD_CYC * (cyc_p * cyc_p + cyc_r * cyc_r))) * K_MAST * w * w
 
 
 def _inflow_v0(w_m):

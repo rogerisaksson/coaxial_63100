@@ -17,6 +17,7 @@ class Sky(hsky.Sky):
     _force_key, _disc = 'rudder_force', (PROP_Z, PROP_R)
     _kind = 'aerobat'
     _rotors, _loads = tuple(model for _name, model in DRIVES), staticmethod(drive_loads)
+    _turns, _drags = (0, 1), (1.0, 1.0)
 
     def __init__(self, things=()):
         self.rudder_force, self.wing = 0.0, WING
