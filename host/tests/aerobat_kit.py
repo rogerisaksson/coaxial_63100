@@ -56,7 +56,7 @@ def check_aerobat_torque_roll_and_course(report):
                         c.dist <= 0.0 and (c.geom1 in (vfin_id, hstab_id) or c.geom2 in (vfin_id, hstab_id))
                         for c in sky.data.contact[:sky.data.ncon])
                     if fl['stage'] == 'knife pass' and abs(fl['row'].get('knife', 0.0)) > 0.99:
-                        ke.append((at[0] * rs + at[2] * rc, abs(float(t[1][0])), abs(float(t[1][2]))))
+                        ke.append((at[0] * rs + at[2] * rc, abs(float(t[1][0])), abs(float(t[1][2])), clock))
                     elif fl['stage'] == 'rolling harrier' and fl['row'].get('roll', 0.0) > 0.0:
                         tx = at[0] - aerobat.TAIL_PIN_M * float(t[0][1])
                         ty = at[1] - aerobat.TAIL_PIN_M * float(t[1][1])
@@ -77,6 +77,9 @@ def check_aerobat_torque_roll_and_course(report):
                 if fl['crashes'] > 0 or (pts and fl['stage'] != 'torque-roll'):
                     break
             mid = [p for p in pts if -10.0 <= p[0] <= 20.0]
+            # the knife where the line and the law both say knife: the row's knife is read LEAD_S[1] s ahead,
+            # so the aerobat's own place on the line is knife from LEAD_S[1] s into the row's
+            ke = [p for p in ke if p[3] >= ke[0][3] + airfield.LEAD_S[1]]
             rh_m = [p for p in rh if -14.0 <= p[0] <= 26.0]
             tr_rows[kind] = (
                 fl['crashes'], (min(p[0] for p in ke), max(p[0] for p in ke),
