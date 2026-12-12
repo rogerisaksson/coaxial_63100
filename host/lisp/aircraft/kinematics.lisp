@@ -39,6 +39,11 @@
 (defstunt high
   (base hover) (height 0.75m) (pace 4.0m_s))
 
+; The catch after a figure: high's hold, its corrections leant no more than 20 degrees (g tan 20 deg) - at
+; 8 m/s^2 a 3D helicopter swung 55 degrees back to its spot after its piro-flip.
+(defstunt catch
+  (base high) (lean 3.57m_s2))
+
 (defstunt roll
   (base high) (roll 1.25))
 
