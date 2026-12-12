@@ -226,7 +226,13 @@ def front_page(args, opened, state, warmup_tasks=None, on_warmed=None):
         argv += ['--open', opened]
     if args.frames:
         argv += ['--frames', str(args.frames)]
-    return menu.main(argv, preload=state, warmup_tasks=warmup_tasks, on_warmed=on_warmed)
+    return menu.main(argv, preload=state, warmup_tasks=warmup_tasks, on_warmed=on_warmed,
+                     retier=lambda port: retiered(args, port))
+
+
+def retiered(args, port):
+    """The front page's L: the pages after it on `port`, no longer the stand-in."""
+    args.port, args.simulated = port, False
 
 
 def page_ahead(page, name=None):
@@ -234,7 +240,7 @@ def page_ahead(page, name=None):
     drawing = getattr(page, 'AHEAD', None)
     if drawing is not None:
         return drawing
-    spec = HOVER_AHEAD.get(name or getattr(page, 'NAME', None))
+    spec = HOVER_AHEAD.get(name or getattr(page, 'NAME', ''))
     return (spec[0], spec[1]) if spec is not None else None
 
 
@@ -247,7 +253,7 @@ def kept(args, listed, direct=False):
         if drawing is not None and not args.frames:
             ahead.keep(*drawing)
         elif direct and not args.frames:
-            spec = HOVER_AHEAD.get(getattr(page, 'NAME', None))
+            spec = HOVER_AHEAD.get(getattr(page, 'NAME', ''))
             if spec is not None:
                 ahead.keep(spec[0], spec[1], laid=spec[2])
 
@@ -288,13 +294,18 @@ def main(argv=None):
         description='the terminal: the front page and the live views')
     parser.add_argument('name', nargs='?', choices=names(),
                         help='straight to this page or item')
-    parser.add_argument('--port', default=PORT)
+    parser.add_argument('--port', default=None,
+                        help='the boards; none named, the tier the front page keeps (L) - a smoke '
+                             'and a run with no terminal on native://')
     parser.add_argument('--simulated', action='store_true',
                         help='no cable: every value invented, and said so')
     parser.add_argument('--frames', type=int, default=0,
                         help='draw this many and exit - the smoke')
     args = parser.parse_args(argv)
     interactive = sys.stdin.isatty() and not args.frames
+    if args.port is None:
+        from terminal import tier
+        args.port = tier.kept()[1] if interactive and not args.simulated else PORT
     if interactive:
         from machine.process import placed
         placed.interactive()

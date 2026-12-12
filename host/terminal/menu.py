@@ -30,8 +30,10 @@ from terminal import compiling
 from terminal.compiling import SPIN, SPIN_HZ
 from terminal import loader
 from terminal import menu_hover
+from terminal import menu_link
 from terminal import readout
 from terminal import stand
+from terminal import tier
 from terminal.ui import bindings, chrome_row, screen as _screen, tty_out
 from terminal.ui.laid import Laid
 from terminal.ui.console import Keys
@@ -41,7 +43,7 @@ from terminal.ui.screen import ENTER_KEYS, PORT, paced
 from machine.process import collector
 from machine.rig import hud_locale
 from terminal.ui.chrome import KANA, Chrome, hud_pack
-from terminal.ui.stage import band_of, curtain, live, mode_of, modes, stage
+from terminal.ui.stage import curtain, stage
 from terminal.ui.taskbar import RAIL, bar_of, footer, help_panel, hint_tab, rail
 
 _screen.CHATTER = False     # the boot bar replaced the scroll
@@ -81,121 +83,6 @@ def _compiling(at, now=None):
 def spun(at, now):
     """Entry `at`'s spinner at `now` (time.monotonic)."""
     return SPIN[(int(now * SPIN_HZ) + at) % len(SPIN)]
-
-#: What the masthead knows. `held` is how many sessions have the port,
-#: `board` whether one answers anywhere at all - None until asked, 'emulated' where none does
-#: and the pages open the emulator;
-#: `identity` what the readout prints, off the bus once it is known.
-_BROKER: dict = {'held': None, 'board': None, 'identity': None,
-                 'said': None}
-
-
-def _learn(port, simulated):
-    """The readout's identity off the bus - the board's when one answers,
-    the stand-in's when none does - read once through a short session and
-    closed again, off the frame loop.
-    """
-    from coaxial.errors import LINK_FAULTS, RigError
-
-    try:
-        _BROKER['identity'] = readout.identity_of(port, simulated)
-        _BROKER['said'] = None
-    except LINK_FAULTS + (RigError, ValueError) as exc:
-        _BROKER['identity'] = None
-        _BROKER['said'] = str(exc)
-
-#: How often the front page re-asks whether a board answers. The broker
-#: question is a socket connect; this one probes every port and was
-#: measured at 8.4 s with the board unpowered, so it is asked once on the
-#: way up and sparingly after.
-PROBE_EVERY = 30.0
-
-#: The most a smoke run waits for a port's first identity, s: the probe's 8.4 s, and native's
-#: build before its first answer.
-FIRST_IDENTITY_S = 60.0
-
-
-def _watch_broker(stop=None):
-    """Keep the masthead's broker status fresh, off the frame loop."""
-    from coaxial.comm import broker
-    from coaxial.errors import LINK_FAULTS
-
-    while stop is None or not stop.is_set():
-        try:
-            # Nobody serving means no connect: the file outlives a killed
-            # broker, and a connect nothing answers takes its full 2 s.
-            count = broker.clients() if broker.serving() else None
-        except LINK_FAULTS + (ValueError,):   # the socket, the address file
-            count = None
-        # The broker holding the port is a session; its clients ride on it.
-        _BROKER['held'] = count + 1 if count is not None else 0
-        if stop is not None:
-            if stop.wait(3.0):
-                return
-        else:
-            time.sleep(3.0)
-
-
-def _watch_link(port, stop=None):
-    """Whether a board answers anywhere, on its own slow clock; where none does, whether the
-    pages open the emulator (coaxial.comm.session.emulator_here). A board on an emulated URL is
-    this process's own and never goes: asked once. Asked on, its session shared the line with
-    the page's - a hand-off into binary between a page's request and its reply - and the
-    attitude page stood still 5 s at a time."""
-    from coaxial.comm.session import board_answers, emulator_here, url_kind
-    from coaxial.errors import LINK_FAULTS
-
-    while stop is None or not stop.is_set():
-        if str(port).startswith('native:'):
-            from tools.cores import native
-            cold_board = not native.current()
-            if cold_board:
-                compiling.note('board', 'STM32H753 NATIVE FIRMWARE & WORLD C11')
-            try:
-                native.limb_for(str(port))
-            except RuntimeError:
-                pass
-            finally:
-                if cold_board:
-                    compiling.done('board')
-            if stop is not None and stop.is_set():
-                return
-        try:
-            answered = board_answers(port)
-        except LINK_FAULTS:
-            answered = False
-        _BROKER['board'] = answered or ('emulated' if emulator_here() else False)
-        if stop is not None and stop.is_set():
-            return
-        # The readout follows the link: the board's own identity once one
-        # answers, the stand-in's until then, and again if it moves.
-        known = _BROKER.get('identity')
-        if known is None or known['real'] != bool(_BROKER['board']):
-            _learn(port, not _BROKER['board'])
-        if url_kind(str(port)) == 'emulator':
-            return
-        if stop is not None:
-            if stop.wait(PROBE_EVERY):
-                return
-        else:
-            time.sleep(PROBE_EVERY)
-
-
-def masthead(port):
-    """The top strip: the views' band, and the chip a view would wear."""
-    from coaxial.comm.session import url_kind
-
-    held, board = _BROKER['held'], _BROKER['board']
-    if board is False:
-        tag = modes('SIM')
-    elif board == 'emulated' or (board and url_kind(port) == 'emulator'):
-        tag = modes('EMU' if board == 'emulated' else mode_of(port))
-    elif board is None or held is None:
-        tag = Text('LINK: PROBING', style='bar.dim')
-    else:
-        tag = live(held) if held else None
-    return band_of('COAXIAL 63100', 'PORT: %s' % port, tag)
-
 
 def roster(picked):
     """The access list."""
@@ -252,7 +139,7 @@ def readout_rows(tall):
     return menu_hover.readout_rows(tall)
 
 
-def compose(port, picked, view, size=None, who=None, rate=''):
+def compose(port, picked, view, size=None, who=None, rate='', simulated=False):
 
     tall = max(8, (size.height if size else 24) - 4)
     # The stand never outgrows the menu: at most BOX columns, at most half the
@@ -274,9 +161,9 @@ def compose(port, picked, view, size=None, who=None, rate=''):
                          title=Text(' COAXIAL 63100 ', style='name'),
                          title_align='left', box=box.HEAVY, border_style='frame',
                          padding=(0, 0), expand=True), name='model'),
-            Laid(Panel(readout.draw(state, _BROKER.get('identity'), wide - 4,
-                                      below - 2, note=_BROKER.get('said'),
-                                      preload=_BROKER.get('preload')),
+            Laid(Panel(readout.draw(state, menu_link.BROKER.get('identity'), wide - 4,
+                                      below - 2, note=menu_link.BROKER.get('said'),
+                                      preload=menu_link.BROKER.get('preload')),
                          title=Text(' READOUT ', style='name'),
                          title_align='left', box=box.HEAVY, border_style='frame',
                          padding=(0, 1), expand=True), name='readout',
@@ -299,7 +186,7 @@ def compose(port, picked, view, size=None, who=None, rate=''):
     chromed = Group(panel, bar) if panel is not None else bar
     whole = Laid()
     whole.split_column(
-        Laid(masthead(port), size=1),
+        Laid(menu_link.masthead(port, simulated), size=1),
         Laid(body, name='body'),
         Laid(chromed, size=bar.row_count + rows))
     return whole
@@ -362,6 +249,9 @@ ROWS = (
     ('PAGES', 'ESC', 'out of a second question', (('ESC', lambda nav: 'BACK' if nav['who'] else None),),
      {'\x1b': lambda nav, _key, _now: nav.update(who=None)}),
     ('PAGES', 'F', "the mouse the turntable's, or the terminal's", (('F', lambda nav: None if nav['who'] else 'MOUSE'),), {}),
+    ('PAGES', 'L', 'the boards the pages run on: SIM, EMU, NAT, kept for the next run',
+     (('L', lambda nav: None if nav['who'] else 'LINK'),),
+     dict.fromkeys('lL', lambda nav, _key, _now: nav['retier']())),
 )
 FRONT = bindings.page(ROWS, take=_second)
 
@@ -394,7 +284,8 @@ def _menu_loop(page, live, keys, args, nav, view, last, console, warmer):
                 warmer.maybe_start(spec)
         # a frame still waiting for the terminal (`tty_out.Writer`): none composed, the keys read
         if not can_hold or live.flushed():
-            shown = compose(args.port, nav['picked'], view, page.size, nav['who'], rate_of(page).label())
+            shown = compose(args.port, nav['picked'], view, page.size, nav['who'], rate_of(page).label(),
+                            args.simulated)
             if can_hold:
                 live.hold(True, sync=console, diff=console)
                 try:
@@ -415,10 +306,11 @@ def _menu_loop(page, live, keys, args, nav, view, last, console, warmer):
         stand.grab(view, keys, moved, time.monotonic())
 
 
-def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None):
+def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None, retier=None):
     """The page until a choice: its code - 0 to quit, 101 + the entry -
     returned to the loader that runs this page in its own process, or the
-    exit code as a script.
+    exit code as a script. L moves the pages to the next tier (`terminal.tier`), kept for
+    the next run, and tells `retier` its port.
     """
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
     parser.add_argument('--port', default=PORT)
@@ -446,25 +338,46 @@ def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None):
         return _typed_choice(sys.stdin.readline().strip().lower())
 
     state = preload if preload is not None else loader.fresh()
-    _BROKER['preload'] = state
+    menu_link.BROKER['preload'] = state
     if warmup_tasks is None and preload is None and console and not args.frames:
         from terminal import warmup
         warmup_tasks = warmup.cold_tasks(args.port, args.simulated, state)
 
-    stop = threading.Event()
+    stop, linked = threading.Event(), threading.Event()
     broker_thr = learn = link = warm = None
 
-    def _start_watchers():
-        nonlocal broker_thr, learn, link, warm
-        broker_thr = threading.Thread(target=_watch_broker, args=(stop,), daemon=True)
-        broker_thr.start()
+    def _link_up():
+        nonlocal learn, link
         if args.simulated:
-            _BROKER['board'] = False
-            learn = threading.Thread(target=_learn, args=(args.port, True), daemon=True)
+            menu_link.BROKER['board'] = False
+            learn = threading.Thread(target=menu_link.learn, args=(args.port, True), daemon=True)
             learn.start()
         else:
-            link = threading.Thread(target=_watch_link, args=(args.port, stop), daemon=True)
+            link = threading.Thread(target=menu_link.watch_link, args=(args.port, linked), daemon=True)
             link.start()
+
+    def _retier():
+        """L: the pages' next tier on its port, kept; the link asked again there, what the last
+        port's watcher learns after this not kept."""
+        nonlocal linked
+        name = tier.next_of(None if args.simulated else tier.of(args.port))
+        port = tier.port_of(name)
+        with menu_link.BROKER_LOCK:
+            linked.set()
+            linked = threading.Event()
+            menu_link.BROKER.update(board=None, identity=None, said=None)
+        args.port, args.simulated = port, False
+        tier.keep(name, port)
+        if retier is not None:
+            retier(port)
+        _link_up()
+    nav['retier'] = _retier
+
+    def _start_watchers():
+        nonlocal broker_thr, warm
+        broker_thr = threading.Thread(target=menu_link.watch_broker, args=(stop,), daemon=True)
+        broker_thr.start()
+        _link_up()
         warm = threading.Thread(target=stand.warm, args=(None if args.frames else stop,), daemon=True)
         warm.start()
         if preload is None and not args.frames and not any(
@@ -480,8 +393,8 @@ def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None):
             learn.join()     # and the readout with something to print
         else:
             # A port's readout comes off the link watcher's first probe.
-            until = time.monotonic() + FIRST_IDENTITY_S
-            while (_BROKER['identity'] is None and _BROKER['said'] is None
+            until = time.monotonic() + menu_link.FIRST_IDENTITY_S
+            while (menu_link.BROKER['identity'] is None and menu_link.BROKER['said'] is None
                    and time.monotonic() < until):
                 time.sleep(0.05)
     warmer = menu_hover.HoverWarmer(stop)
@@ -501,6 +414,7 @@ def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None):
             return _menu_loop(page, live, keys, args, nav, view, last, console, warmer)
     finally:
         stop.set()
+        linked.set()
         warmer.cancel()
         deadline = time.monotonic() + 0.15
         for thr in (link, broker_thr, learn, warm):

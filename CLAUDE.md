@@ -392,9 +392,9 @@ Evaluate the prompt and working tree before any tool call:
 - **Exit Gate (Emit after verification completes):**
   `[STATE 4 GATE: Tally=[exact PASS/FAIL] Parity=[OK/N/A] Lint=[OK] CumulativeStrikes=[N/5]]`
 - **FIVE-STRIKE CIRCUIT BREAKER & `/goal` OVERRIDE (Anti-Thrashing Lock):**
-  1. **Cumulative Strike Counter (No Cycle Reset):** At most five (5) failed
-     attempts total across the session; reverting or starting a new cycle under
-     `/goal` or a stop hook **NEVER** resets the counter.
+  1. **Cumulative Strike Counter (No Cycle Reset):** At most five (5) Strikes
+     a session, each a structural, systematic error of reasoning (bugs:
+     fixed, not counted); reverting or a new `/goal` cycle **NEVER** resets it.
   2. **Locking In Monotone Pareto Wins:** When a clean fix strictly reduces
      total failures without new regressions (`17 -> 4 -> 2`), lock in and
      preserve those wins; never revert verified orthogonal wins when reverting

@@ -287,18 +287,18 @@ def test_a_page_drawing_leaves_the_board_its_time(report, _rig):
     21 % of real time: 3 reads in 80 frames, the attitude frozen; the probe's session and the
     page's took each other's replies, and it stood 5 s at a time."""
     import threading
-    from terminal import menu
+    from terminal import menu_link
     from terminal.views import show_orientation as view
     from tools.render import page
 
     port = 'native://?world=none&page=attitude'
     # The front page's watcher, asking every 0.5 s rather than 30, its first answer in before
     # the page opens - as the terminal has it by the time a page is picked.
-    was, menu.PROBE_EVERY = menu.PROBE_EVERY, 0.5
-    menu._BROKER.pop('identity', None)
-    threading.Thread(target=menu._watch_link, args=(port,), daemon=True).start()
+    was, menu_link.PROBE_EVERY = menu_link.PROBE_EVERY, 0.5
+    menu_link.BROKER.pop('identity', None)
+    threading.Thread(target=menu_link.watch_link, args=(port,), daemon=True).start()
     began = time.monotonic()
-    while menu._BROKER.get('identity') is None and time.monotonic() - began < 30.0:
+    while menu_link.BROKER.get('identity') is None and time.monotonic() - began < 30.0:
         time.sleep(0.1)
     drawn, clock, real = [], [], view.boxes
 
@@ -312,7 +312,7 @@ def test_a_page_drawing_leaves_the_board_its_time(report, _rig):
         page.frame('orientation', 150, 44, frames=80, port=port)
     finally:
         view.boxes = real
-        menu.PROBE_EVERY = was
+        menu_link.PROBE_EVERY = was
     (w0, b0), (w1, b1) = clock[0], clock[-1]
     share = (b1 - b0) / max(1e-9, w1 - w0)
     report.check('a page drawing beside it, the board keeps the wall\'s time: 90 % or more',

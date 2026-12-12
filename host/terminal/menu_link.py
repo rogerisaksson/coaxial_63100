@@ -1,0 +1,149 @@
+"""The front page's link: whether a board answers on the pages' port, what it is, the masthead.
+
+Watched off the frame loop (`watch_broker`, `watch_link`, `learn`) into BROKER, which the masthead
+and the readout draw (`terminal.menu`).
+"""
+import threading
+import time
+
+from rich.text import Text
+
+from terminal import compiling
+from terminal import readout
+from terminal import tier
+from terminal.ui.stage import STAND_IN_CHIP, band_of, live, modes
+
+#: What the masthead knows. `held` is how many sessions have the port,
+#: `board` whether one answers anywhere at all - None until asked, 'emulated' where none does
+#: and the pages open the emulator;
+#: `identity` what the readout prints, off the bus once it is known.
+BROKER: dict = {'held': None, 'board': None, 'identity': None,
+                 'said': None}
+#: Held while a link's watcher writes what it learned, and while L moves the link (`main`'s retier):
+#: a watcher of the port left behind writes nothing after.
+BROKER_LOCK = threading.Lock()
+
+
+def learn(port, simulated, stop=None):
+    """The readout's identity off the bus - the board's when one answers,
+    the stand-in's when none does - read once through a short session and
+    closed again, off the frame loop; kept unless the link moved on (`stop`).
+    """
+    from coaxial.errors import LINK_FAULTS, RigError
+
+    try:
+        learned = {'identity': readout.identity_of(port, simulated), 'said': None}
+    except LINK_FAULTS + (RigError, ValueError) as exc:
+        learned = {'identity': None, 'said': str(exc)}
+    with BROKER_LOCK:
+        if stop is None or not stop.is_set():
+            BROKER.update(learned)
+
+#: How often the front page re-asks whether a board answers. The broker
+#: question is a socket connect; this one probes every port and was
+#: measured at 8.4 s with the board unpowered, so it is asked once on the
+#: way up and sparingly after.
+PROBE_EVERY = 30.0
+
+#: The most a smoke run waits for a port's first identity, s: the probe's 8.4 s, and native's
+#: build before its first answer.
+FIRST_IDENTITY_S = 60.0
+
+
+def watch_broker(stop=None):
+    """Keep the masthead's broker status fresh, off the frame loop."""
+    from coaxial.comm import broker
+    from coaxial.errors import LINK_FAULTS
+
+    while stop is None or not stop.is_set():
+        try:
+            # Nobody serving means no connect: the file outlives a killed
+            # broker, and a connect nothing answers takes its full 2 s.
+            count = broker.clients() if broker.serving() else None
+        except LINK_FAULTS + (ValueError,):   # the socket, the address file
+            count = None
+        # The broker holding the port is a session; its clients ride on it.
+        BROKER['held'] = count + 1 if count is not None else 0
+        if stop is not None:
+            if stop.wait(3.0):
+                return
+        else:
+            time.sleep(3.0)
+
+
+def watch_link(port, stop=None):
+    """Whether a board answers anywhere, on its own slow clock; where none does, whether the
+    pages open the emulator (coaxial.comm.session.emulator_here). A board on an emulated URL is
+    this process's own and never goes: asked once. Asked on, its session shared the line with
+    the page's - a hand-off into binary between a page's request and its reply - and the
+    attitude page stood still 5 s at a time."""
+    from coaxial.comm.session import board_answers, emulator_here, url_kind
+    from coaxial.errors import LINK_FAULTS
+
+    while stop is None or not stop.is_set():
+        if str(port).startswith('native:'):
+            from tools.cores import native
+            cold_board = not native.current()
+            if cold_board:
+                compiling.note('board', 'STM32H753 NATIVE FIRMWARE & WORLD C11')
+            try:
+                native.limb_for(str(port))
+            except RuntimeError:
+                pass
+            finally:
+                if cold_board:
+                    compiling.done('board')
+            if stop is not None and stop.is_set():
+                return
+        try:
+            answered = board_answers(port)
+        except LINK_FAULTS:
+            answered = False
+        board = answered or ('emulated' if emulator_here() else False)
+        with BROKER_LOCK:
+            if stop is not None and stop.is_set():
+                return
+            BROKER['board'] = board
+        # The readout follows the link: the board's own identity once one
+        # answers, the stand-in's until then, and again if it moves.
+        known = BROKER.get('identity')
+        if known is None or known['real'] != bool(board):
+            learn(port, not board, stop)
+        if url_kind(str(port)) == 'emulator':
+            return
+        if stop is not None:
+            if stop.wait(PROBE_EVERY):
+                return
+        else:
+            time.sleep(PROBE_EVERY)
+
+
+#: The masthead's word where the pages' serial port has no board on it: they open this host's firmware.
+NO_BOARD = Text(' NO BOARD ', style='bar.dim')
+
+
+def tag_of(port, simulated=False):
+    """The masthead's right end: SIM EMU NAT with the pages' tier lit (`terminal.tier`) - none and
+    STAND-IN on the stand-in -, and the link after it: PROBING until asked, STAND-IN where nothing
+    answers, NO BOARD on a serial port none answers, LIVE and its sessions where one does."""
+    from coaxial.comm.session import url_kind
+
+    if simulated:
+        return Text.assemble(modes(None), STAND_IN_CHIP)
+    held, board = BROKER['held'], BROKER['board']
+    if board is None or held is None:
+        link = Text(' LINK: PROBING ', style='bar.dim')
+    elif board is False:
+        link = STAND_IN_CHIP
+    elif url_kind(str(port)) == 'emulator':
+        link = Text('')
+    elif board == 'emulated':
+        link = NO_BOARD
+    else:
+        link = live(held) if held else Text('')
+    return Text.assemble(modes(tier.of(port)), link)
+
+
+def masthead(port, simulated=False):
+    """The top strip: the views' band, the pages' port, their tier and link (`tag_of`)."""
+    return band_of('COAXIAL 63100', 'PORT: %s' % (port or 'none listed'), tag_of(port, simulated))

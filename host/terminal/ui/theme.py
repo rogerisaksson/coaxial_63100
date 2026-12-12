@@ -31,6 +31,7 @@ THEME = Theme({
     'chip.virtual': 'black on #a58cff',
     'chip.dynamic': 'black on #ff9f5a',
     'chip.tree':  'black on #c8d0d8',
+    'chip.stand': 'black on #c8d0d8',
     'chip.sto':   'black on color(214)',         # the drivers supplied: the light source
     'chip.sto.off': 'color(66) on color(23)',   # the safe state, the band's own
     'alarm':      'bold black on red3',

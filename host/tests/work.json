@@ -156,6 +156,7 @@
  "test_views_stutters.py": 540.5,
  "test_views_terminal.py": 677.0,
  "test_views_thermal.py": 65.1,
+ "test_views_tier.py": 3.0,
  "test_views_tube.py": 27.5,
  "test_wasd.py": 3797.6,
  "test_wayfinder.py": 114.6,

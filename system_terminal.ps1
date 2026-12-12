@@ -12,7 +12,8 @@
     thermal_observer, humanoid, quad, helicopter, ornithopter, aerobat, chat, claude, atlas.
 .PARAMETER Port
     The board: native://, the firmware's cores built for this host, in real time; emulator://
-    the image on Renode (host/tools/emu), a VCP the bench's - COM4.
+    the image on Renode (host/tools/emu), a VCP the bench's - COM4. None named, the tier the
+    front page keeps (L: SIM native://, EMU emulator://, NAT the board's port).
 .PARAMETER Simulated
     No cable: the stand-in.
 .PARAMETER Frames
@@ -27,7 +28,7 @@ param(
                  'rotor_observer', 'thermal_observer', 'humanoid', 'quad', 'helicopter',
                  'ornithopter', 'aerobat', 'chat', 'claude', 'atlas')]
     [string]$Name,
-    [string]$Port = 'native://',
+    [string]$Port = '',
     [switch]$Simulated,
     [int]$Frames = 0
 )
@@ -44,7 +45,7 @@ $ErrorActionPreference = 'Continue'
 
 $argv = @('-X', 'utf8', '-m', 'terminal')
 if ($Name) { $argv += $Name }
-$argv += @('--port', $Port)
+if ($Port) { $argv += @('--port', $Port) }
 if ($Simulated) { $argv += '--simulated' }
 if ($Frames -gt 0) { $argv += @('--frames', [string]$Frames) }
 

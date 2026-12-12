@@ -220,9 +220,10 @@ def live(count):
 
 
 def chip(origin):
-    """The meaning tag: green LIVE on a board; EMU SIM NAT with the page's own lit - teal the
-    image on Renode, yellow the stand-in, blue the board layer native; violet VIRTUAL and
-    amber DYNAMIC for machines; grey TREE for the code itself, no board. Never restyled."""
+    """The meaning tag: SIM EMU NAT with the page's own lit (`terminal.tier`) - yellow the
+    firmware's C on this host, teal its image on Renode, blue the board itself, green LIVE and its
+    sessions after it -; none lit and STAND-IN on the stand-in; violet VIRTUAL and amber DYNAMIC
+    for machines; grey TREE for the code itself, no board. Never restyled."""
     if origin.kind == 'emulator':
         return modes(mode_of(origin.port))
     if origin.kind == 'virtual':
@@ -232,25 +233,27 @@ def chip(origin):
     if origin.kind == 'tree':
         return TREE_CHIP
     if origin.real:
-        return live(broker.clients() or 0)
-    return modes('SIM')
+        return Text.assemble(modes('NAT'), live(broker.clients() or 0))
+    return Text.assemble(modes(None), STAND_IN_CHIP)
 
 
-#: The execution modes the band names, the page's own in its chip's colours:
-#: the firmware's image on Renode, the stand-in, the board layer built for
-#: this host.
-MODES = (('EMU', 'chip.emu'), ('SIM', 'chip.sim'), ('NAT', 'chip.nat'))
+#: The tiers the band names (`terminal.tier.TIERS`), the page's own in its chip's colours: the
+#: firmware's C on this host, its image on Renode, the board itself.
+MODES = (('SIM', 'chip.sim'), ('EMU', 'chip.emu'), ('NAT', 'chip.nat'))
 
 
 def modes(lit):
-    """EMU SIM NAT, `lit` in its chip's colours and the others the band's dim."""
+    """SIM EMU NAT, `lit` in its chip's colours and the others the band's dim; None lights none."""
     return Text.assemble(*[(' %s ' % name, style if name == lit else 'bar.dim')
                            for name, style in MODES])
 
 
 def mode_of(port):
-    """The mode an emulated board's port runs it in: NAT on native://, else EMU."""
-    return 'NAT' if str(port).startswith('native://') else 'EMU'
+    """The tier an emulated board's port runs it in: SIM on native://, else EMU."""
+    return 'SIM' if str(port).startswith('native://') else 'EMU'
+
+#: The stand-in's chip (`coaxial.simulated`): no firmware at all, none of the tiers.
+STAND_IN_CHIP = Text(' STAND-IN ', style='chip.stand')
 
 #: Virtual actuators' chip (machine.rig.virtual): no board, nothing simulated.
 VIRTUAL_CHIP = Text(' VIRTUAL ', style='chip.virtual')
