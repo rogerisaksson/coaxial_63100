@@ -179,7 +179,7 @@ def test_the_gate_s_parts_cover_its_suites(report):
         whole = sorted({(s, k) for s, _i, k in units}) == sorted((s, max(k for t, _i, k in units if t == s))
                                                                 for s in offline)
         once = sorted(units) == sorted((s, i, k) for s, k in {(s, k) for s, _i, k in units} for i in range(1, k + 1))
-        weigh = {(s, i, k): work.get(s, 0.0) * machine_detector.shares(s, k, work)[i - 1] for s, i, k in units}
+        weigh = {(s, i, k): machine_detector.held(s, i, k, work) for s, i, k in units}
         loads = [sum(weigh[u] for u in part) for part in parts]
         heaviest = max(weigh.values())
         held.append(len(parts) == n and whole and once and len(units) == len(set(units))

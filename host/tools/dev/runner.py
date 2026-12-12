@@ -15,8 +15,8 @@ import time
 
 from tools.dev import counts, machine_detector
 from tools.dev.focus import LEDGER, TALLY_RE, TOOK_RE, WORKER_GB, Job, last_words, relay
-from tools.dev.suites import (ALONE, ARITHMETIC, EMULATOR, EMULATOR_GROUPS, LIVE, LIVE_GYNOID, OLLAMA, PORT, REAL_TIME, ROOT,
-                              SHARDED, STRUCTURES, asked)
+from tools.dev.suites import (ARITHMETIC, EMULATOR, EMULATOR_GROUPS, LIVE, LIVE_GYNOID, OLLAMA, PORT, ROOT, SHARDED,
+                              STRUCTURES, alone, asked)
 from tools.dev.suites_failed import FAILED_FIRST
 
 #: Per-run directory of shard CSVs outside the git worktree (`.../coaxial_63100/runs`).
@@ -142,7 +142,7 @@ def _emulated_here():
 
 def _lock(name, batons):
     """A suite's lock on the relay: the host alone, the board's port, or none."""
-    if name in ALONE or (name in REAL_TIME and batons <= 4):
+    if alone(name, batons):
         return 'alone'
     return 'port' if name in PORT else None
 

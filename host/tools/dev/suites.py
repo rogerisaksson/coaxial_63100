@@ -436,6 +436,8 @@ ALONE = (BENCH, PACE, CONFORMANCE, LIVE)
 #: dropped to 1.04-1.14 s of 1.5 s beside sharded mirrors and atlas on two cores.
 REAL_TIME = (NATIVE, NATIVE_BODY, NATIVE_HEAT, NATIVE_SYSID, QUAD_PAGE, 'test_views_demo.py',
              'test_views_flying.py')
+#: The most batons a host may have for a REAL_TIME suite to hold it alone.
+ALONE_BATONS = 4
 
 #: Suites that may reach the board's port: one at a time, beside the rest.
 PORT = ('test_mcp.py', 'test_parity.py')
@@ -453,6 +455,11 @@ EMULATOR_GROUPS = {'board': 480, 'blank': 900, 'bus': 900, 'rate': 480, 'conform
                    'fallback': 480}
 #: What a suite asks the relay with, a line of its own beside its tests: `RENODE = {word: machines}`.
 ASKED_RE = re.compile(r'^RENODE = (\{.*\})$', re.M)
+
+
+def alone(name, batons):
+    """Whether suite `name` holds a host of `batons` alone: ALONE's, a REAL_TIME one at ALONE_BATONS or fewer."""
+    return name in ALONE or (name in REAL_TIME and batons <= ALONE_BATONS)
 
 
 def asked(path):
