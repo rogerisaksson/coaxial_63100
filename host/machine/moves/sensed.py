@@ -33,8 +33,9 @@ from machine.moves import anatomy
 #: What `machine.process.joints` gives a pass beyond the robot's pose: its soles' share of its
 #: weight, its pelvis from the middle of the furniture it is on along its length (m) and that half
 #: length (m), the robot's trunk's pitch (deg, forward +), its pelvis's speed (m/s) - its place
-#: and speed as a look takes it.
-SENSED = ('soles', 'along', 'half', 'pitch', 'speed')
+#: and speed as a look takes it -, and how far its centre of mass and capture point stand over its soles' back
+#: edge (m, `machine.law.waits.over`: what its rise's wait opens on).
+SENSED = ('soles', 'along', 'half', 'pitch', 'speed', 'over')
 #: The parts it moves, the first SIDED a side each - shoulders, elbows, hips, knees, ankles and their rolls, the
 #: robot's legs' rolls and yaws -, then its spine, waist and neck; each joint of theirs and its part.
 PARTS, SIDED = (
@@ -44,15 +45,16 @@ JOINT = np.array([JOINTS.index(side + p) for p in PARTS[:SIDED] for side in ('le
 PART = np.repeat(np.arange(len(PARTS)), [2] * SIDED + [1] * (len(PARTS) - SIDED))
 #: How a phase ends: its goals reached; the robot's feet planted or its goals reached; the robot's pelvis
 #: pulled in, or its goals reached and the robot still; its goals reached and the robot lying; its goals
-#: reached and the robot still; at the middle or its goals reached - each the numbers it reads besides a
+#: reached and the robot still; at the middle or its goals reached; over its soles or its goals reached - each
+#: the numbers it reads besides a
 #: goal's reach (READS). How a part goes (`anatomy`'s): held, to its goal at its rate, to its goal at its rate
 #: but no straighter than it is.
-REACHED, FEET, PULLED, LYING, STILLED, MIDDLE = range(6)
-READS = ((), ('plant',), ('pull-in', 'still'), ('lain',), ('still',), ())
+REACHED, FEET, PULLED, LYING, STILLED, MIDDLE, OVER = range(7)
+READS = ((), ('plant',), ('pull-in', 'still'), ('lain',), ('still',), (), ())
 HELD, RATE, LEAST = anatomy.HELD, anatomy.RATE, anatomy.LEAST
 #: How the lisp says a phase ends.
 _ENDED = {':reached': REACHED, ':feet': FEET, ':pulled': PULLED, ':lying': LYING, ':stilled': STILLED,
-          ':middle': MIDDLE}
+          ':middle': MIDDLE, ':over': OVER}
 #: A move's numbers as its lisp names them: the robot's feet's share planted; its pelvis pulled in (m); still
 #: under its speed (m/s); lying past its pitch (deg); a stroke again while this short of the middle
 #: (m), at most this many; a goal reached within this many deg - one no end of its table reads laid 0.
@@ -102,10 +104,11 @@ def laid(tb, q_deg, t):
     return np.zeros(WAY + 1)
 
 
-def step(tb, state, cmd, q_deg, t, dt, soles, along, half, pitch, speed):
+def step(tb, state, cmd, q_deg, t, dt, soles, along, half, pitch, speed, over):
     """A pass of move `tb` (its Tables) `dt` s on: `cmd` (deg, figure.JOINTS) laid over from `state`, the robot's
     soles' share of its weight, its pelvis along the furniture from its middle and its half length
-    (m), the robot's trunk's pitch (deg) and its speed (m/s) sensed (`SENSED`); 1.0 once at its last phase."""
+    (m), the robot's trunk's pitch (deg), its speed (m/s) and its centre of mass over its soles (m) sensed (`SENSED`);
+    1.0 once at its last phase."""
     plant, pull_in, still_at, lain, near, strokes, tol = tb.numbers
     k = int(state[PHASE])
     way = state[WAY] if state[WAY] != 0.0 else (-1.0 if along < 0.0 else 1.0)
@@ -116,7 +119,7 @@ def step(tb, state, cmd, q_deg, t, dt, soles, along, half, pitch, speed):
     reached = bool(np.all((np.abs(goal - cmd[JOINT]) <= tol) | (how == HELD)))
     still = speed <= still_at
     due = (reached, reached or soles >= plant, half - remaining >= pull_in or (reached and still),
-           reached and pitch <= lain, reached and still, reached or remaining <= 0.0)[tb.over[k]]
+           reached and pitch <= lain, reached and still, reached or remaining <= 0.0, reached or over >= 0.0)[tb.over[k]]
     state[WAY] = way
     state[COUNT] = state[COUNT] + tb.counts[k] * float(due)
     again = remaining > near and state[COUNT] < strokes
@@ -136,8 +139,8 @@ class Move:
     def laid(self, q_deg, t):
         return laid(self.tables, q_deg, t)
 
-    def step(self, state, cmd, q_deg, t, dt, soles, along, half, pitch, speed):
-        return step(self.tables, state, cmd, q_deg, t, dt, soles, along, half, pitch, speed)
+    def step(self, state, cmd, q_deg, t, dt, soles, along, half, pitch, speed, over):
+        return step(self.tables, state, cmd, q_deg, t, dt, soles, along, half, pitch, speed, over)
 
 
 @functools.lru_cache(maxsize=None)

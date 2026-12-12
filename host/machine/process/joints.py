@@ -164,7 +164,8 @@ def scooted(g, twist):
 
 
 _SENSE_SLOT = {**{n: (0, i) for i, n in enumerate(BODILY)},
-               'along': (1, 0), 'half': (1, 1), 'speed': (1, 2), 'back': (2, 0), 'turn': (2, 1), 'heading': (3, 0)}
+               'along': (1, 0), 'half': (1, 1), 'speed': (1, 2), 'back': (2, 0), 'turn': (2, 1), 'heading': (3, 0),
+               'over': (4, 0)}
 
 
 def _bodily_vals(g):
@@ -200,7 +201,8 @@ def _sense_plan(p):
 
 
 def _fill_senses(g, plan, out):
-    """Populate `out` with the move's senses (`BODILY`, `furniture.lain`, `asked` twist, pelvis heading)."""
+    """Populate `out` with the move's senses (`BODILY`, `furniture.lain`, `asked` twist, pelvis heading, the
+    robot's centre of mass over its soles - `waits.over`)."""
     _names, verb, mask, items = plan
     bvals = _bodily_vals(g) if mask & 1 else ()
     lvals = _furniture().lain(g, verb) if mask & 2 else ()
@@ -217,7 +219,7 @@ def _fill_senses(g, plan, out):
         hvals = (math.degrees(libm.arctan2(2.0 * (w * j + x * k), 1.0 - 2.0 * (j * j + x * x))),)
     else:
         hvals = ()
-    groups = (bvals, lvals, tvals, hvals)
+    groups = (bvals, lvals, tvals, hvals, (_waits().over(g['y'], g['fr']),) if mask & 16 else ())
     for i, kind, sub in items:
         out[i] = groups[kind][sub]
 

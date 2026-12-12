@@ -6,7 +6,7 @@ the last, zero.
 
     move = sensed.move('bed-entry')                                                 # its tables in C
     state = move.laid(q_deg, t)                                                     # from where the robot sits
-    done = move.step(state, cmd, q_deg, t, dt, soles, along, half, pitch, speed)    # cmd (deg) laid over
+    done = move.step(state, cmd, q_deg, t, dt, soles, along, half, pitch, speed, over)    # cmd (deg) laid over
 """
 import ctypes
 import functools
@@ -41,7 +41,7 @@ def _typed():
     if lib.wbh_sensed_size() != ctypes.sizeof(Tables):
         raise ValueError('wbc_sensed_t is %d bytes, its mirror %d' % (lib.wbh_sensed_size(), ctypes.sizeof(Tables)))
     lib.wbh_sensed_laid.argtypes, lib.wbh_sensed_laid.restype = [ctypes.c_void_p], None
-    lib.wbh_sensed_step.argtypes = [ctypes.POINTER(Tables)] + [ctypes.c_void_p] * 2 + [ctypes.c_double] * 6
+    lib.wbh_sensed_step.argtypes = [ctypes.POINTER(Tables)] + [ctypes.c_void_p] * 2 + [ctypes.c_double] * 7
     lib.wbh_sensed_step.restype = ctypes.c_double
     return lib
 
@@ -82,7 +82,7 @@ class Move(py.Move):
         lib.wbh_sensed_laid(state.ctypes.data)
         return state
 
-    def step(self, state, cmd, q_deg, t, dt, soles, along, half, pitch, speed):
+    def step(self, state, cmd, q_deg, t, dt, soles, along, half, pitch, speed, over):
         """`machine.moves.sensed.step` in C on `state` and `cmd` (contiguous float64, laid over in place) and the
         robot's senses."""
         lib, tables = self._laid()
@@ -93,7 +93,7 @@ class Move(py.Move):
                 and cmd.size >= SENSED_CMD_MIN):
             raise ValueError('sensed cmd must be contiguous float64 of size >= %d' % SENSED_CMD_MIN)
         return lib.wbh_sensed_step(ctypes.byref(tables), state.ctypes.data, cmd.ctypes.data, dt, soles, along, half,
-                                   pitch, speed)
+                                   pitch, speed, over)
 
 
 class CustomMove(Move):

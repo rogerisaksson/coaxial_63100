@@ -182,8 +182,9 @@ void wbc_sensed_laid(double *state);
 
 /** A pass of the move of tables `b` `dt` s on: `cmd` (deg, the robot's joints) laid over from `state`, the robot's
     soles' share of its weight, its pelvis from the furniture's middle along its length and that half
-    length (m), the robot's trunk's pitch (deg) and its speed (m/s) sensed; 1.0 once at its last phase. */
+    length (m), the robot's trunk's pitch (deg), its speed (m/s) and how far its centre of mass and capture point
+    stand over its soles' back edge (m, machine.law.waits.over) sensed; 1.0 once at its last phase. */
 double wbc_sensed_step(const wbc_sensed_t *b, double *state, double *cmd, double dt, double soles, double along,
-                       double half, double pitch, double speed);
+                       double half, double pitch, double speed, double over);
 
 #endif

@@ -158,7 +158,13 @@
 ;; arm-dip egress (`xform-overheight-arm-dip-egress`), a move whose phases end by what the robot senses as its
 ;; mount's. First `:place` lifts the hands clear beside the hips while squaring its legs, `:press` locks the
 ;; elbows onto the seat to unload the buttocks (as `chair-mount` does), and `:vault` rows the pelvis forward
-;; on straight arms toward the front edge before `:lean` plants both feet (`:feet` at 0.82).
+;; on straight arms toward the front edge before `:lean` plants both feet (`:feet` at 0.82). `:draw` then draws
+;; the robot's hips in over its planted feet, its knees folding and its shins leaning, only while its centre of
+;; mass and capture point stand behind its soles' back edge (`:over`, its rise's wait's own measure) - none where
+;; the lean left them over it. The lean's pose alone left the robot 7 cm short of its soles off seats 0.40 and
+;; 0.425 m up, its rise waiting for ever, and 1 cm over them off 0.45 m; leant further at every height (hips
+;; -125, shins -24 deg) it rose off 0.40 m and fell forward off 0.45, 8 cm over; its lean itself ended over its
+;; soles, its shins were short of where its rise takes them over (plumb off 0.475 m) and it fell 2 s after it stood.
 (defmove chair-dismount []
   (let [;; the robot's soles' share planted, as its rise unlatches its seat; a goal reached within tol deg; the robot's legs squared
         locked -5.0 plant 0.82 tol 1e-6
@@ -171,8 +177,9 @@
               (:name :press :ends :reached :next :vault :goals (:shoulder [-18.0 30.0] :elbow [locked 80.0]))
               (:name :vault :ends :feet :next :lean
                :goals (:shoulder [-50.0 32.0] :elbow [locked 30.0] :ankle [-5.0 30.0]))
-              (:name :lean :ends :reached :next :done
+              (:name :lean :ends :reached :next :draw
                :goals (:hip [-114.0 40.0] :ankle [-12.0 40.0] :shoulder [0.0 90.0] :elbow [20.0 90.0]))
+              (:name :draw :ends :over :next :done :goals (:knee [110.0 20.0] :ankle [-30.0 20.0]))
               (:name :done :ends :reached :next :done)])))
 
 ;; The robot's scoot on the floor as its twist tells it (machine.moves.scoot, wbc_scoot.c): a crab on the

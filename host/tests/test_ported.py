@@ -299,7 +299,8 @@ def test_the_robots_bed_entry_in_c(report, c):
             for n in range(1, 40000):
                 along = np.sign(side) * (half - 0.1 - pace * n * 1.3e-3)
                 soles = rng.random() if name == 'chair-dismount' and n > 900 else rng.random() / 10
-                sensed = (0.0, 1.3e-3, soles, along, half, rng.uniform(-110, 10), rng.random() / 50)
+                sensed = (0.0, 1.3e-3, soles, along, half, rng.uniform(-110, 10), rng.random() / 50,
+                          rng.uniform(-0.3, 0.3) if name == 'chair-dismount' and n > 900 else -0.3)
                 want, got = pm.step(ps, a, q, *sensed), cm.step(cs, b, q, *sensed)
                 bad += not (same(ps, cs) and same(a, b) and got == want)
                 phases.add(int(ps[py.PHASE]))
