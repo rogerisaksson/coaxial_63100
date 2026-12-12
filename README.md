@@ -29,6 +29,14 @@ powershell -ExecutionPolicy Bypass -File .\setup.ps1   # pull, check, install, b
 .\system_terminal.ps1                                 # terminal front page
 ```
 
+On Linux or macOS:
+
+```bash
+./setup.sh                  # check, install (apt or Homebrew), the Python environment, the C cores
+source ./env.sh             # each shell: the environment active
+./system_terminal.sh        # terminal front page
+```
+
 **Look.** On the front page pick a page by its letter: the motor controller
 turns a demo rotor, the humanoid walks. Q leaves the terminal, ESC returns to
 the front page.
@@ -54,7 +62,11 @@ with Coaxial63100(execution_mode=SIMULATED) as device:   # no board, no cable
 
 `setup.ps1` checks every dependency before it fetches any, asks once for the
 plan (`-Yes`: not at all), builds both images and runs the Debug one on
-Renode; `-Check` only reports.
+Renode; `-Check` only reports. `setup.sh` does the same on Linux and macOS for
+the terminal - `--check`, `--yes`; `--firmware` adds the STM32 toolchain,
+`--ollama` the model's server, `--warm` the machines' compiled control systems -
+and wants a terminal that speaks the kitty keyboard protocol (VS Code's, kitty,
+WezTerm, foot, iTerm2, Ghostty) for keys held as held.
 
 | stage | what it does | where |
 | --- | --- | --- |

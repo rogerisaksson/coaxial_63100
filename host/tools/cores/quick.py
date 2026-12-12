@@ -71,7 +71,10 @@ def module():
 
 
 def interpreter():
-    """What the extension links against: on Windows this interpreter's own DLL, elsewhere nothing."""
+    """What the extension links against: on Windows this interpreter's own DLL; on macOS nothing, its symbols left
+    to the interpreter that loads it (a Python extension links no libpython there); elsewhere nothing."""
+    if sys.platform == 'darwin':
+        return ['-Wl,-undefined,dynamic_lookup']
     if os.name != 'nt':
         return []
     path = ctypes.create_unicode_buffer(32768)
