@@ -466,6 +466,8 @@ static PyMethodDef methods[] = {
    "tty_row(line): a rendered line's (segments, text, backgrounds), its cells one each; None where it is not."},
   {"tty_runs", (PyCFunction)(void (*)(void))quick_tty_runs, METH_FASTCALL,
    "tty_runs(rows, row_off, r_at, r_end, r_key, segment, key_styles, style_for_key): a laid drawing's segments."},
+  {"crt_scan", (PyCFunction)(void (*)(void))quick_crt_scan, METH_FASTCALL,
+   "crt_scan(rows, free, stride, prof, nxt, max_trail, want_halo, width, cache, helps): a frame's trail and halo."},
   {NULL, NULL, 0, NULL}};
 
 static struct PyModuleDef quick = {PyModuleDef_HEAD_INIT, "_quick",
@@ -477,7 +479,7 @@ PyMODINIT_FUNC PyInit__quick(void)
   import_array();
   PyObject *m = PyModule_Create(&quick);
   if (m != NULL && (quick_part_ready(m) < 0 || quick_run_ready() < 0 || quick_law_ready() < 0
-                    || quick_tty_ready() < 0))
+                    || quick_tty_ready() < 0 || quick_crt_ready() < 0))
     Py_CLEAR(m);
   return m;
 }

@@ -49,6 +49,7 @@ CORES = (
     ('host/tools/cores/quick_part.c',          (STRUCTURE, COMPILED, QUICK, PORTED, ORTHO)),
     ('host/tools/cores/quick_step.c',          (STRUCTURE, QUICK, WBC_CORE, PORTED)),
     ('host/tools/cores/quick_tty.c',           (STRUCTURE, COMPILED, QUICK, *VIEWS)),
+    ('host/tools/cores/quick_crt.c',           (STRUCTURE, COMPILED, QUICK, *VIEWS)),
     ('host/tools/cores/quick.h',               (STRUCTURE, COMPILED, QUICK, PORTED, ORTHO)),
     ('host/tools/cores/prefetch.py',           (STRUCTURE, HOTSWAP, ENGRAMS, QUICK)),
     ('host/tools/cores/prefetch.c',            (STRUCTURE, HOTSWAP, ENGRAMS, QUICK)),

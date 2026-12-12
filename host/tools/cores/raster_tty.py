@@ -16,6 +16,7 @@ _BOUND: list = [None]
 _LAY: list = [None]
 _ROW: list = [None]
 _RUNS: list = [None]
+_SCAN: list = [None]
 
 
 def lay():
@@ -32,6 +33,11 @@ def row():
 def runs():
     """quick's `tty_runs` (terminal.ui.marquee.Marquee.of's reading of a laid drawing), or None as `lay`."""
     return _quick('tty_runs', _RUNS)
+
+
+def scan():
+    """quick's `crt_scan` (terminal.ui.crt_fx's phosphor scan: a frame's trail and halation), or None as `lay`."""
+    return _quick('crt_scan', _SCAN)
 
 
 def _quick(name, held):

@@ -16,6 +16,7 @@ from rich.style import Style
 
 from machine.rig import hud_locale
 from terminal.ui.marquee import HAS_WIDE
+from tools.cores import raster_tty
 
 #: Degauss coil sweep duration (s), exponential damping, and vertical half-band share.
 DEGAUSS_S, DEGAUSS_DECAY, DEGAUSS_BAND = 0.55, 2.2, 0.28
@@ -329,7 +330,8 @@ def _classify_hot_fast(style):
 
 
 def scan_trail_and_halo(rows, free: bytearray, stride: int, prof: str, nxt, max_trail: int) -> int:
-    """Single-pass scan recording hot Braille cells into `nxt` and bleeding 1-cell phosphor halation."""
+    """Single-pass scan recording hot Braille cells into `nxt` and bleeding 1-cell phosphor halation: quick_crt.c's
+    `crt_scan` where it is built, its twin `_scan` bit for bit else."""
     height = len(rows)
     if not height:
         return 0
@@ -340,9 +342,23 @@ def scan_trail_and_halo(rows, free: bytearray, stride: int, prof: str, nxt, max_
         return 0
     if len(_HOT_CACHE) >= HOT_CACHE_CAP:
         _HOT_CACHE.clear()
+    hug_l, hug_r = chr(0x2800 + HUG_LEFT_DOT), chr(0x2800 + HUG_RIGHT_DOT)
+    scan = raster_tty.scan()
+    placed = (scan(rows, free, stride, prof, nxt if want_trail else None, max_trail, want_halo, width, _HOT_CACHE,
+                   (_classify_hot, _halo_style, hud_locale.is_single_cell, hud_locale.display_width,
+                    hud_locale.clusters, MAX_HALO, hug_l, hug_r))
+              if scan is not None else None)
+    return (_scan(rows, free, stride, prof, nxt, max_trail, (want_trail, want_halo, width, hug_l, hug_r))
+            if placed is None else placed)
+
+
+def _scan(rows, free: bytearray, stride: int, prof: str, nxt, max_trail: int, wanted: tuple) -> int:
+    """`scan_trail_and_halo`'s scan in Python, quick_crt.c's twin: `wanted` its (want_trail, want_halo, width,
+    hug_l, hug_r)."""
+    want_trail, want_halo, width, hug_l, hug_r = wanted
+    height = len(rows)
     hot_c, classify, placed = _HOT_CACHE, _classify_hot, 0
     has_wide, has_br, len_, id_, ord_ = HAS_WIDE, HAS_LIT_BR, len, id, ord
-    hug_l, hug_r = chr(0x2800 + HUG_LEFT_DOT), chr(0x2800 + HUG_RIGHT_DOT)
     for r, row in enumerate(rows):
         if not want_trail and not want_halo:
             break

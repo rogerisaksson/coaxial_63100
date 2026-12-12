@@ -246,12 +246,71 @@ def test_a_laid_drawing_is_read_in_c_as_its_twin_reads_it(report):
     report.check('a row of no run is the row whole, on no style', twin[1] == [marquee.Segment('plain row', None)])
 
 
+def _scanned(lines, put, prof, nxt, max_trail, scan):
+    """`lines` read as chrome's rows (`put` the cells put on them first), their free cells as chrome lays them, and
+    `scan` over them: (its dots, the rows' puts, the free cells, the trail)."""
+    from terminal.ui import chrome_row
+    rows = [chrome_row._Row(line) for line in lines]
+    for (r, c), cell in put.items():
+        rows[r].put[c] = cell
+    width = len(rows[0].text)
+    stride = width + 2
+    free = bytearray(stride * (len(rows) + 2))
+    for r, row in enumerate(rows):
+        for c in range(width):
+            free[(r + 1) * stride + 1 + c] = row.blank(c)
+    trail = dict(nxt)
+    placed = scan(rows, free, stride, prof, trail, max_trail)
+    return placed, [dict(row.put) for row in rows], bytes(free), trail
+
+
+def test_a_frame_is_scanned_in_c_as_its_twin_scans_it(report):
+    """quick_crt.c's `crt_scan` lays a frame's phosphor as crt_fx's own scan (`_scan`) does, bit for bit - each cell
+    of the next frame's trail, each dot of halation put and the free cell it takes, the dots it counts -: hot Braille
+    (trail and halo) with blank ends, warm (trail alone), an alarm's background (halo alone), halfwidth kana, kana two
+    cells wide (its clusters), cells put already, the trail's and the halation's most reached."""
+    from rich.color import Color
+    from rich.segment import Segment
+    from rich.style import Style
+    from terminal.ui import crt_fx
+    from tools.cores import raster_tty
+    if raster_tty.scan() is None:
+        report.skip('a frame scanned in C as its twin scans it', 'quick is not built here')
+        return
+    hot, warm = Style(color=Color.from_rgb(240, 250, 240)), Style(color=Color.from_rgb(200, 180, 150))
+    alarm, ink = Style(bgcolor=Color.from_rgb(220, 30, 30)), Style(color=Color.from_rgb(90, 90, 90))
+    blank = [Segment(' ' * 40, None)]
+    lines = [blank, [Segment('  ', None), Segment(' \u28ff\u2847 ', hot), Segment(' ' * 34, None)],
+             [Segment('ab', None), Segment('\u28c0\u28c0', warm), Segment(' ' * 36, None)],
+             [Segment('    ', None), Segment('ALARM', alarm), Segment(' ' * 31, None)],
+             [Segment('  ', None), Segment('\uff7a\u28ff\u28ff', hot), Segment(' ' * 35, None)],
+             [Segment('\u6f22', ink), Segment(' ', None), Segment('\u6f22\u28ff\u2801', hot), Segment(' ' * 33, None)],
+             *([Segment(' ', None), *[x for _ in range(9) for x in (Segment('\u28ff', hot), Segment('   ', None))],
+                Segment('   ', None)] for _ in range(8)), blank]
+    put = {(1, 1): ('\u2800', None), (2, 5): ('x', ink), (3, 9): ('\u2800', alarm)}
+    apart = []
+    for prof in ('nostromo', 'spinner'):
+        for nxt, most in (({}, 220), ({(0, 0): (1, (16, 16, 16), 0)}, 7), ({}, 1)):
+            got = _scanned(lines, put, prof, nxt, most, crt_fx.scan_trail_and_halo)
+            twin = _scanned(lines, put, prof, nxt, most, lambda rows, free, stride, prof_, trail, most_: crt_fx._scan(
+                rows, free, stride, prof_, trail, most_, (len(trail) < most_, True, len(rows[0].text),
+                                                          chr(0x2800 + crt_fx.HUG_LEFT_DOT),
+                                                          chr(0x2800 + crt_fx.HUG_RIGHT_DOT))))
+            if got != twin:
+                apart.append((prof, most, got[0], twin[0], len(got[3]), len(twin[3])))
+    whole = _scanned(lines, put, 'nostromo', {}, 220, crt_fx.scan_trail_and_halo)
+    report.check('every frame C scans, scanned as its twin scans it', not apart, apart[:3])
+    report.check('the halation\'s most is reached and the trail takes kana\'s clusters',
+                 whole[0] == crt_fx.MAX_HALO and (5, 5) in whole[3] and (5, 6) in whole[3], (whole[0], len(whole[3])))
+
+
 ROSTER = (
     test_a_frame_is_written_from_its_cell_planes,
     test_a_terminal_that_stops_reading_holds_no_frame_loop,
     test_a_frame_lasts_whole_refreshes_of_the_screen,
     test_a_row_is_read_in_c_as_its_twin_reads_it,
     test_a_laid_drawing_is_read_in_c_as_its_twin_reads_it,
+    test_a_frame_is_scanned_in_c_as_its_twin_scans_it,
 )
 
 
