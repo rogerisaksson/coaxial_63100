@@ -353,7 +353,12 @@ def stunt_step_np(flip_ang, roll_ang, piro_ang, tic_phase, flips, rolls, nose_va
     r11 = turn[1, 1]
     ay_s = np.where(is_osc, acc_des[1] * r11 / np.maximum(r11 * r11, SO3['stunt_r11_sq_min']),
                     _heli_af.GRAVITY * 2.0 * r_rot[1, 1] * kappa)
-    f_des = _heli_af.MASS_KG * (ay_s + SO3['stunt_lat_share'] * (acc_des[0] * turn[0, 1] + acc_des[2] * turn[2, 1]))
+    b = r_des[:, 1]                                       # leant into the lean it lacks across it
+    on = acc_des[0] * b[0] + acc_des[2] * b[2]
+    k = ay_s / np.maximum(ay_s * ay_s, _heli_af.GRAVITY * _heli_af.GRAVITY)
+    r_des = align_axis(b, unit3(np.stack([b[0] + k * (acc_des[0] - on * b[0]), b[1] - k * on * b[1],
+                                          b[2] + k * (acc_des[2] - on * b[2])])), r_des)
+    f_des =_heli_af.MASS_KG * (ay_s + SO3['stunt_lat_share'] * (acc_des[0] * turn[0, 1] + acc_des[2] * turn[2, 1]))
     return (r_des, w_ff, f_des, np.where(is_osc, 0.0, fl_n), np.where(is_osc, 0.0, rl_n),
             np.where(is_osc, 0.0, pr_n), np.where(is_osc, tic_osc, 0.0))
 

@@ -161,6 +161,12 @@ def _stunt_step(core, flips, rolls, nose_val, osc_amp, osc_hz, turn, yaw, rate, 
     w_ff = tuple(x / max(dt, 1e-6) for x in _so3_error(r_des, r_next))
     r11, (ax, ay, az) = turn[1][1], acc_des
     ay_s = GRAVITY * 2.0 * r_des[1][1] * kappa if abs(osc_amp) <= 1e-6 else ay * r11 / max(r11 * r11, SO3['stunt_r11_sq_min'])
+    # the figure's axis leant into the lean it lacks across it, on its thrust: g's lean at g, none at none
+    b = (r_des[0][1], r_des[1][1], r_des[2][1])
+    on, k = ax * b[0] + az * b[2], ay_s / max(ay_s * ay_s, GRAVITY * GRAVITY)
+    to = (b[0] + k * (ax - on * b[0]), b[1] - k * on * b[1], b[2] + k * (az - on * b[2]))
+    n = math.sqrt(to[0] * to[0] + to[1] * to[1] + to[2] * to[2])
+    r_des = _align_axis(b, (to[0] / n, to[1] / n, to[2] / n), r_des)
     return r_des, w_ff, MASS_KG * (ay_s + SO3['stunt_lat_share'] * (ax * turn[0][1] + az * turn[2][1]))
 
 
