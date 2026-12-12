@@ -65,6 +65,22 @@ def start_errand(g, gym, sc, heard_fn, heard_say_fn, at=None):
     return True
 
 
+def _passed_over(g, gym, er, c, heard_fn, _say_fn):
+    """No face of the thing fits the robot (its planner's answer, no dock): the thing passed over from here on
+    (`barred`, its middle), the errand laid on the next nearest that affords the verb (`_laid`). Said to lie down
+    east of the lodge's middle the robot took its loft's platform, the nearest slab a lie fits, and its errand
+    ended where it stood: 29 of 112 starts."""
+    barred = er.get('barred', ()) + ((float(er['box_at'][0]), float(er['box_at'][2])),)
+    er.update(_laid(g, er['kind'], c['other'], er.get('at')), swept=er['swept'], look_dir=er['look_dir'], barred=barred)
+
+
+def _rerouted(g, gym, er, c, heard_fn, _say_fn):
+    """Stood beside the thing, off the dock's line: the way to the stage asked of the robot's planner anew
+    (`_cornered`), twice an errand at most."""
+    er['reroutes'] = er.get('reroutes', 0) + 1
+    _cornered(g, gym, er, c, heard_fn, _say_fn)
+
+
 @functools.cache
 def _on_rows():
     """The errand's phases, a row each: (on what -> the phase next, told what) in order, the first true row
@@ -90,6 +106,7 @@ def _on_rows():
                   (lambda c, er: bool(c['glimpse']), 'look', _held)), _to_look),
         'plan': (((lambda c, er: c['answer'] is not None and c['answer'].get('laid', True) is None
                    and c['sees'] and er.get('dock_retries', 0) < 3 and er['swept'] < math.tau, 'look', _retry_look),
+                  (lambda c, er: c['other'] is not None, 'plan', _passed_over),
                   (lambda c, er: c['answer'] is not None and c['answer'].get('laid', True) is None, 'done', _ended),
                   (lambda c, er: c['answer'] is not None and c['sees'] and not er['scanned']
                    and bool(_scan_points(c.g, c['answer'].get('stops'))),
@@ -113,7 +130,10 @@ def _on_rows():
                    (lambda c, er: c['idle'] and c['off'] and c['turn_ready'] and c['turns'] != 0.0, 'turn', _turning),
                    (lambda c, er: c['idle'] and c['off'] and not (c['still'] and c['even']), 'settle', _nothing),
                    (lambda c, er: c['idle'] and c['off'] and c['turns'] != 0.0, 'turn', _turning),
-                   (lambda c, er: c['idle'] and c['off'] and c['away'], 'done', _stunt),
+                   (lambda c, er: c['idle'] and c['off'] and c['away'] and not c['off_dock'], 'done', _stunt),
+                   (lambda c, er: c['idle'] and c['off'] and c['away'] and c['beside'] and er.get('reroutes', 0) < 2,
+                    'plan', _rerouted),
+                   (lambda c, er: c['idle'] and c['off'] and c['away'], 'place', _placing),
                    (lambda c, er: c['idle'] and c['off'] and c['facing'] and er['retreats'] < 1, 'clear', _retreat),
                    (lambda c, er: c['idle'] and c['off'], 'turn', _turning),
                    (lambda c, er: c['idle'] and c['still'] and c['even'] and c['off_dock'], 'place', _placing),
@@ -325,6 +345,10 @@ def step_errand(g, gym, heard_fn, heard_say_fn):
         # sole swept the chair's front and the stop's step 11 cm past the rest struck a leg of it in 4 starts of 9;
         # sidestepped 0.52 m at the bed's end, 0.61 m off it, the robot fell in 2 of 3
         ctx['aside'] = abs(mid_perp) > max(e['lat_tol'], mid_par - poise.HALF_M - e['standoff'])
+        # beside its thing: its soles' middle behind the edge it docks at and aside of the dock's line - stood there
+        # facing away with no turn clear, the stunt was taken where the robot stood, 0.35-0.45 m aside of the lodge
+        # chair's seat (5 of 112 starts sat down past its edge); from there its way to the stage is walked anew
+        ctx['beside'] = mid_par < poise.HALF_M and abs(mid_perp) > e['lat_tol']
         ctx['off_dock'] = (abs(mid_perp) > e['lat_tol']
                            or not e.get('through', True) and mid_par > poise.HALF_M + e['standoff'] + poise.MARGIN_M)
         if phase != 'turn':
@@ -340,8 +364,14 @@ def step_errand(g, gym, heard_fn, heard_say_fn):
     elif phase == 'place':
         ctx['placed'] = _placed(g, e, gx, gz, modal, poise, se2, dock)
     elif phase == 'look':
-        ctx['seen'] = _seen(g, e['kind'], e.get('at'), e['swept'])
+        ctx['seen'] = _seen(g, e['kind'], e.get('at'), e['swept'], e.get('barred', ()))
         ctx['glimpse'] = _glimpsed(g, e['kind'], e.get('at'), e)
+    elif phase == 'plan':
+        # no dock on the thing asked: the next nearest that affords the verb, within the robot's reach
+        other = (_seen(g, e['kind'], e.get('at'), e['swept'],
+                       e.get('barred', ()) + ((float(e['box_at'][0]), float(e['box_at'][2])),))
+                 if answer is not None and answer.get('laid', True) is None and 'box_at' in e else None)
+        ctx['other'] = other if other is not None and _within(e['kind'], other, g, e.get('at')) else None
     elif phase == 'scan':
         ctx['scanned'] = _parts()[10].scanned(g)
     if phase in _TURNS:

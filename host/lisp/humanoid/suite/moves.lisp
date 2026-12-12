@@ -76,7 +76,12 @@
 ;; it and the one while a stroke is due (`:again`), the phase that counts a stroke (`:counts`) - the puppet's program's
 ;; poses (machine.process.joints' PROGRAMS), its heels drawn in from the robot's stretch at its first stroke's pace.
 ;; The robot's text goes on under it (`:holds`): its flat stage runs under it so the robot's rest limps it on
-;; the foam as it ends (held back, the robot's rise after it was never said).
+;; the foam as it ends (held back, the robot's rise after it was never said). The bridge lifts the robot's pelvis
+;; till its thighs lie in its trunk's line (hips 0 deg), its back off the foam up to its shoulders: the mattress
+;; rubs every part of the robot alike (0.6), so the heels' push moves the robot only while its feet bear more than
+;; its back. Bridged to -34 deg the robot's back bore 150-190 N to its feet's 150 and its heels slid back: 4 mm a
+;; stroke on the coaxial legs, 0.55 m short of the middle after 12, 24 mm on the gynoid's; in line, pushed at
+;; 30 deg/s, 0.13-0.23 m a stroke at four builds, 16 of 16 docks off by 6 cm and 0.1 rad lain within 0.06 m.
 (defmove bed-entry []
   (let [;; the robot's feet's share of its weight planted; its pelvis pulled in from the bed's end (m); still under its speed
         ;; (m/s: lying still 0.000-0.003, the robot's pull 0.3-0.6); lying past its pitch (deg: flat -97 to -102);
@@ -102,8 +107,8 @@
                :goals (:hip [-56.0 133.0] :knee [146.0 350.0]))
               (:name :plant :ends :reached :next :bridge :again :bridge :with [square]
                :goals (:hip [-56.0 25.0] :knee [146.0 95.0]))
-              (:name :bridge :ends :reached :next :push :again :push :goals (:hip [-34.0 88.0] :knee [134.0 48.0]))
-              (:name :push :ends :middle :next :set :again :set :goals (:hip [-32.0 7.0] :knee [104.0 100.0]))
+              (:name :bridge :ends :reached :next :push :again :push :goals (:hip [0.0 88.0] :knee [118.0 48.0]))
+              (:name :push :ends :middle :next :set :again :set :goals (:hip [0.0 7.0] :knee [88.0 30.0]))
               (:name :set :ends :stilled :next :straight :again :plant :counts true
                :goals (:hip [-46.0 70.0] :knee [108.0 20.0 :least]))
               (:name :straight :ends :reached :next :done :again :done :with [trunk square]

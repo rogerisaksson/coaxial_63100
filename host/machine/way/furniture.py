@@ -210,7 +210,7 @@ def floor(g):
     return min(float(f['sole'][1]) for f in g['s']['feet']) - float(g['est']['pos'][1]) + float(where(g)[1])
 
 
-def _found(g, verb, at=None, thing=None, things=None, edge=True):
+def _found(g, verb, at=None, thing=None, things=None, edge=True, but=()):
     """(its distance from `at`, its edge's from the robot, the thing - kind, centre, half sizes, turn, slot) of
     what `verb` goes to nearest `at` (x, z) - it without one - among `things` (its own, `g['things']`,
     without), the thing itself before what else affords it; the thing of slot `thing` where the robot holds
@@ -218,12 +218,15 @@ def _found(g, verb, at=None, thing=None, things=None, edge=True):
     things change (`_afforded`); its edge's distance (`affordance.distance`) only where it decides - the nearest's,
     and those as near to the hair -, the first least by (not itself, distance, edge's) as among all; not `edge`, its
     edge's distance None where one alone is least (`lain`'s and `seen`'s, which read the thing alone: the edge's
-    distance was 21 us of the robot's every pass sat on a chair or lain on a bed)."""
+    distance was 21 us of the robot's every pass sat on a chair or lain on a bed). A thing whose footprint holds
+    a place of `but` (x, z) is passed over: one an errand found no dock on (`words._passed_over`)."""
     stride = _stride()
     q = where(g)
     gx, gz = float(q[0]), float(q[2])
     ax, az = at if at is not None else (gx, gz)
     things, afforded = _afforded(g, verb, things)
+    if but:
+        afforded = [(p, own) for p, own in afforded if all(affordance.distance(p, b) > 0.0 for b in but)]
     held = [(p, own) for p, own in afforded if len(p) > 4 and p[4] == thing
             and (at is None or affordance.distance(p, at) <= stride.STRIDE_M)] if thing is not None else []
     near = [(math.hypot(float(p[1][0]) - ax, float(p[1][2]) - az),
@@ -239,12 +242,13 @@ def _found(g, verb, at=None, thing=None, things=None, edge=True):
     return min(hits, key=lambda h: (not h[3], h[0], h[1]))
 
 
-def nearest(g, verb, at=None, where=(0.0, 0.0), things=None, thing=None):
+def nearest(g, verb, at=None, where=(0.0, 0.0), things=None, thing=None, but=()):
     """`(dist_edge, px, pz, top, thing, faces, box)` of the thing `verb` goes to nearest `at` (x, z) - the
     robot without one - among `things` (its own without), the thing of slot `thing` where given: its
     edge's distance from the robot, its centre, its top's height, its slot, the headings of the faces the
-    robot docks at (GOES), its box; `where`, no top, no slot, no faces and no box with none seen."""
-    hit = _found(g, verb, at, thing=thing, things=things)
+    robot docks at (GOES), its box; `where`, no top, no slot, no faces and no box with none seen; those at `but`
+    passed over (`_found`)."""
+    hit = _found(g, verb, at, thing=thing, things=things, but=but)
     if hit is None:
         return math.inf, where[0], where[1], None, None, None, None
     edge, p = float(hit[1] or 0.0), hit[2]

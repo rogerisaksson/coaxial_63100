@@ -24,11 +24,11 @@ def _fire_errand_stunt(g, gym, kind, heard_say_fn, at=None, thing=None):
         heard_say_fn(g, gym, maneuver.said(g, by[kind], at, thing))
 
 
-def _seen(g, sc, at, swept=0.0):
+def _seen(g, sc, at, swept=0.0, but=()):
     """What `sc` goes to nearest `at` among the robot's things - told a place, the thing there (`_there`) till it has
     looked a full turn round (`swept`, rad) -, None with nothing of the kind among them."""
     from machine.way import furniture
-    hit = furniture.nearest(g, sc, at)
+    hit = furniture.nearest(g, sc, at, but=but)
     return None if hit[4] is None or not _there(hit[6], at, swept) else hit
 
 
@@ -171,7 +171,7 @@ def _laid(g, sc, found, at):
         from machine.eyes import gaze
         gaze.fix(g, (float(box[1][0]), top, float(box[1][2])))
     er = dict(_looking(g, sc, at), phase='plan', through=sc in _FACES, thing=found[4], standoff=standoff,
-              slot=int(box[4]) if len(box) > 4 else -1, top=top)
+              slot=int(box[4]) if len(box) > 4 else -1, top=top, box_at=box[1])
     _asked(g, er, 'dock', dock=(sc, box, standoff))
     return er
 

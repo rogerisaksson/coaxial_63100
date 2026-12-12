@@ -25,10 +25,11 @@
 ;; The bed's edge the robot docks at first where both are its own to reach: :short its end - lain along it
 ;; as the take is (lying/Lying Down from Sitting) -, :long its side, :any the one the robot's walk reaches soonest
 ;; (of 25 lodge errands the end first fell 6 on its way round the bed, :any 1: the corners are its
-;; wayfinder's). :any since the robot's side's lie is the take's own (below: the bed bore it at the end of 9 of 12
-;; starts across its builds, its law's own stages 1). The edge the robot sat on picks the recline and the sit-up
-;; (`:bed-side`, read off the face it docked at).
-(defparameter *bed-side* :any)
+;; wayfinder's). :short: the take lies the robot straight back, along the bed from its end alone - of 112 lodge
+;; starts 47 docked at the end and lay on the bed, each within 0.51 m of its middle (0.02 the median), 60 docked at
+;; a side and lay across it, none on it. The edge the robot sat on picks the recline and the sit-up (`:bed-side`,
+;; read off the face it docked at).
+(defparameter *bed-side* :short)
 
 ;; From its end, as the take (lying/Lying Down from Sitting: fists planted 0.2 m behind, upright; the pelvis drawn
 ;; 0.45 m up the bed in 1.3 s as both legs come up; the trunk down in 1.4 s; the legs stretched last). The robot's

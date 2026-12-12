@@ -135,10 +135,11 @@ def _row(g, d, m):
     robot's pelvis's, fists' and left foot's heights (m) and its left knee, hip and shoulder (deg)."""
     from machine.law import modal
     from machine.process import joints, sprung
+    from machine.way import furniture
     y = g['y']
     c, v, so = y[modal.COM], y[modal.VCOM], y[modal.SOLE].reshape(2, 3)
     lt, rt = d.xpos[m.body('left_thigh').id], d.xpos[m.body('right_thigh').id]
-    p, felt = g.get('played') or {}, joints._felt(g)
+    p, felt = g.get('played') or {}, dict(zip(joints.BODILY, joints._bodily_vals(g)), along=furniture.lain(g)[0])
     played = None if p.get('state') is None else [p['name'], int(p['state'][0])]
     return (round(g['t'], 2), sprung.doing(g), [round(float(c[i]), 2) for i in (0, 2, 1)],
             [round(float(v[i]), 2) for i in (0, 2)], [[round(float(so[k, i]), 3) for i in (0, 2, 1)] for k in (0, 1)],
