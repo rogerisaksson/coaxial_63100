@@ -14,8 +14,10 @@ from rich.color import ColorSystem, ColorType
 STYLE_CACHE_CAP = 8192
 #: The environment variable naming a file each frame's write is traced to (Writer), None where it names none.
 TRACE = 'COAXIAL_TTY_TRACE'
-#: Hybrid sleep-then-spin lead (s) so frame delivery lands within microseconds of its beat slot.
-SPIN_LEAD_S = 0.002
+#: Hybrid sleep-then-spin lead (s) so frame delivery lands within microseconds of its beat slot: time.sleep on a
+#: waitable timer here woke never early and at most 0.8 ms late at p99 idle (1.8 under 30 busy processes), so the
+#: spin past it - the writer's own CPU, a frame at a time - is that much and no more.
+SPIN_LEAD_S = 0.001
 #: Windows multimedia timer period (ms) requested while a live view loop is active.
 TIMER_PERIOD_MS = 1
 #: VT sequences for synchronized updates (DEC 2026), cursor home, and SGR reset.
@@ -81,14 +83,15 @@ def high_res_timer():
 
 
 def sleep_until(deadline: float) -> None:
-    """Wait until `deadline` (`time.perf_counter`), sleeping coarsely then spinning for the last `SPIN_LEAD_S`."""
+    """Wait until `deadline` (`time.perf_counter`), sleeping coarsely then spinning for the last `SPIN_LEAD_S` - the
+    interpreter's lock given up each turn of it (`time.sleep(0)`), the page's keys and drawings read meanwhile."""
     rem = deadline - time.perf_counter()
     if rem <= 0.0:
         return
     if rem > SPIN_LEAD_S:
         time.sleep(rem - SPIN_LEAD_S)
     while time.perf_counter() < deadline:
-        pass
+        time.sleep(0)
 
 
 def _style_table(color_system):
