@@ -139,11 +139,9 @@ def kept(name, key, make, folder='rooms'):
     spare = '%s.%d.%d.npz' % (path[:-4], os.getpid(), threading.get_ident())
     try:
         np.savez_compressed(spare, **out)
-        try:
-            os.replace(spare, path)
-        except PermissionError:
-            if not os.path.isfile(path):
-                raise
+        # Never over a file laid meanwhile, its key the same: Windows denies a reader the file replaced under it.
+        with contextlib.suppress(FileExistsError):
+            os.rename(spare, path)
     finally:
         with contextlib.suppress(OSError):
             if os.path.exists(spare):
