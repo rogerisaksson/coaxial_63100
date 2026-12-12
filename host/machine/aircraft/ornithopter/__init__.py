@@ -15,7 +15,7 @@ observer (`observer`).
 from machine.aircraft import course as _course
 from machine.aircraft.helicopter.kit import SO3 as _SO3
 from machine.aircraft.ornithopter import airframe as _af
-from machine.aircraft.ornithopter.airframe import (AFT_Z, BLADE_PITCH, BODY_CDA, CARD, COOLING,
+from machine.aircraft.ornithopter.airframe import (AFT_Z, BLADE_PITCH, BODY_CDA, CARD, COOLING, DRIVES,
                                                    FLOOR_M, FOOT_M, FORE_Z, GEAR_RATIO, GRAVITY, HALF_M, IDLE_RAD_S,
                                                    INERTIA, INFLOW_J0, K_DRAG, K_PITCH, K_ROLL, K_THRUST, K_YAW,
                                                    MANIFEST, MASS_KG, PULL_MAX, RHO, ROTOR, ROTOR_INERTIA,

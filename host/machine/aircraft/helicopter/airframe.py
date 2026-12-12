@@ -37,7 +37,9 @@ TAIL_GEAR, TAIL_DRAG, TAIL_INERTIA = _TR['tail_gear'], _TR['k_drag'], _TR['rotor
 #: The 63100's can with the geared 550 main rotor and 110 tail rotor reflected to their motor shafts.
 ROTOR, W_TOP = pull.drive(_MR['rotor_inertia'], K_DRAG)
 TAIL_ROTOR, W_TAIL_TOP = pull.drive(_TR['rotor_inertia'], TAIL_DRAG)
-DRIVE_ROTORS = (ROTOR, TAIL_ROTOR)
+#: The helicopter's drives, a 63100 each, by name: the main rotor on the mast, the tail rotor on the boom.
+DRIVES = (('MAIN', ROTOR), ('TAIL', TAIL_ROTOR))
+DRIVE_ROTORS = tuple(model for _name, model in DRIVES)
 _PITCH_PER_RAD = BLADE_PITCH / (MAIN_GEAR * math.tau)
 _TIP_R = ROTOR_R / MAIN_GEAR
 ATT_KP, ATT_KD = _IMP['stiffness']['attitude_pitch'], _IMP['damping']['attitude_pitch']

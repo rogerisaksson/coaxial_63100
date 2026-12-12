@@ -14,10 +14,10 @@ from terminal.views.helicopter import flight as hflight
 from terminal.views.quad import flight as qflight
 from terminal.views.quad.flight import observers, reset, struck
 
-#: The aerobat's two 63100 drives: single tractor propeller and tail/vector drive.
-ROTORS = ('PROP', 'VECT')
-#: What they are, as the page's LINKING names them.
-DRIVES = 'drives'
+#: The aerobat's 63100 drives by name, as its airframe states them (`aerobat.DRIVES`).
+ROTORS = tuple(name for name, _model in aerobat.DRIVES)
+#: What each is, as the page's LINKING counts them.
+KIND = 'drive'
 
 #: The page's flights: the 3D aerobat routine, then two laps of the aerobat's airfield's course.
 CARD, FIELD = aerobat.CARD + airfield.CARD, airfield

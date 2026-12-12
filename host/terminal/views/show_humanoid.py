@@ -391,7 +391,8 @@ def main(argv=None):
         finally:
             try:
                 if state.get('emu') is not None:
-                    state['emu'].close()
+                    with boot('UNLINKING %d STM32H753' % len(state['emu'].rigs)) as step:
+                        state['emu'].close(told=step)
             finally:
                 try:
                     body = body or state.get('body')

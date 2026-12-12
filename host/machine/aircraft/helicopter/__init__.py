@@ -11,7 +11,7 @@ law's pieces it shares with the ornithopter and the aerobat.
 from machine.aircraft import course as _course
 from machine.aircraft.helicopter import airframe as _af
 from machine.aircraft.helicopter.airframe import (BLADE_PITCH, BODY_CDA, CARD, COLL_DEG, COOLING,
-                                                  CYC_DEG, DISC_M, DRIVE_ROTORS, FLIP_IN, FLOOR_M, FOOT_M,
+                                                  CYC_DEG, DISC_M, DRIVE_ROTORS, DRIVES, FLIP_IN, FLOOR_M, FOOT_M,
                                                   GRAVITY, HALF_M, HOVER, IDLE_RAD_S, INERTIA, INFLOW_J0,
                                                   INVERTED, K_DRAG, K_TAIL, K_THRUST, LISP_PATH, MAIN_GEAR,
                                                   MANIFEST, MASS_KG, PULL_MAX, QUAD_MANIFEST, RHO, ROTOR,

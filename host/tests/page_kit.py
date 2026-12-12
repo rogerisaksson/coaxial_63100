@@ -33,8 +33,8 @@ def paged(card, done, pack_ah=None):
         def __init__(self, craft, flown_mod, count, port=None):
             super().__init__(craft, flown_mod, count, setup=(flown_as, (card, pack_ah)), port=port)
 
-        def said(self):
-            out = super().said()
+        def said(self, told=None):
+            out = super().said(told)
             for state in out:
                 frame, flight, rotors = state['frame'], state['flight'], state['rotors']
                 lap, cells = flight['lap'] or {}, flight['cells']

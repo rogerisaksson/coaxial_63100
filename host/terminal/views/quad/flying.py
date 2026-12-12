@@ -18,7 +18,7 @@ import os
 import sys
 import time
 import traceback
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import suppress
 
 from coaxial import Coaxial63100
@@ -27,6 +27,7 @@ from machine.process import apart
 from machine.aircraft import aerobatics, aerokin, flightpack, gimbal, grounds, pull, weather
 from machine.rig.modes import EMULATED, SIMULATED
 from terminal.views.quad import flight as qflight
+from terminal.views.quad.warming import _warm_core, _warm_tracks
 from terminal.views.quad.emulated import Mirrored
 
 #: The flight's loop's least turn while it waits, s.
@@ -188,109 +189,28 @@ def start_step(rotors, sky, flight, dt, craft=None):
         weather.blown(air, dt)
 
 
-def _warm_tracks(flown, flight=None):
-    """Pre-build cached `sweep`, `course`/`airfield` splines, and speed profiles during boot."""
-    from machine.aircraft import course, sweep
-    card = getattr(flown, 'CARD', ())
-    if any(row[0] == 'sweep' for row in card):
-        sweep.track()
-    fld = getattr(flown, 'FIELD', None)
-    if fld is not None and hasattr(fld, 'track'):
-        fld.track()
-    for row in card:
-        if 'lapped' in str(row[4]).split():
-            ways = getattr(row[1], 'ways', None)
-            if fld is None and (ways is None or isinstance(ways, tuple)):
-                tr = course.track() if ways is None else course.track(ways)
-                if flight is not None:
-                    q_sp = course.SPHERE_QUANT_M_S2
-                    sphere = round(float(flight['pull']) / q_sp) * q_sp
-                    course.braked(tr['laid'], sphere, course.BRAKE, course.swing())
-            break
-
-
-def _wait_kept(*objs):
-    """Wait for any in-flight `kept` DLL loads already started by `bodied.Compiled.__init__` on `objs`."""
-    from tools.cores import bodied, kept
-    for obj in objs:
-        if obj is None or not hasattr(obj, '__dict__'):
-            continue
-        for part in vars(obj).values():
-            if not isinstance(part, bodied.Compiled):
-                continue
-            kept.warm(part)
-            key = kept._key(part)
-            with kept._HELD_LOCK:
-                entries = list(kept._HELD.get(key, ()))
-            for entry in entries:
-                if len(entry) == 4 and not entry[3]['done'].is_set():
-                    entry[3]['done'].wait()
-
-
-def _warm_core(core, sky, law, flight, rotors=()):
-    """Bind compiled `bodied`/`aero`/`stand` C libraries, `pull.links` tables, and cooling imports at boot."""
-    from coaxial.model import thermal_app
-    from machine.body import heat as mheat
-    from tools.cores import stand
-    _ = (thermal_app.APPLICATIONS, mheat.step_board_cooling)
-    stand.library()
-    seen_rm = set()
-    for r in rotors:
-        rm = r.get('rotor', pull.ROTOR)
-        if rm not in seen_rm:
-            seen_rm.add(rm)
-            pull.links(rm)
-    _wait_kept(core, sky)
-    frame = sky.state(False)
-    if hasattr(core, '_step'):
-        for _ in range(2):
-            along = core.plan(law, aerobatics.PRESSED, frame, qflight.STEP_S, flight['pull']) if hasattr(core, 'plan') else None
-            core.step(law, aerobatics.PRESSED, frame, qflight.TICK_S, flight['pull'], along=along)
-        core.reset()
-        law.clear()
-        law.update(aerokin.fresh())
-    elif hasattr(core, 'step') and hasattr(core, 'reset') and hasattr(core, 'out'):
-        from machine.aircraft import quad, senses
-        from tools.cores import aero
-        told = senses.told(None, frame)
-        pay = aero.payload(aerokin.step(law, aerobatics.PRESSED, told, qflight.TICK_S, flight['pull'],
-                                        tuple(core.out.head)))
-        idle_f = [quad.K_THRUST * quad.IDLE_RAD_S * quad.IDLE_RAD_S] * 4
-        rd = aero.reading(told, idle_f, idle_f, idle_f, qflight.TICK_S, into=getattr(core, 'read', None))
-        for _ in range(2):
-            core.step(pay, rd)
-        core.reset()
-        law.clear()
-        law.update(aerokin.fresh())
-    air_w = weather.air()
-    if hasattr(sky, '_rotors'):
-        for _ in range(2):
-            sky.step((0.0, 0.0, 0.0, 0.0, 0.0, 0.0), qflight.TICK_S, air_w, driven=True)
-        sky.reset()
-    elif hasattr(sky, '_step'):
-        for _ in range(2):
-            sky.step([0.0] * max(4, len(rotors)), qflight.TICK_S, air_w)
-        sky.reset()
-
-
-def _armed(flown, rigs, models, side_by_side):
+def _armed(flown, rigs, models, side_by_side, told):
     """(the rotors `flown.arm` armed of `rigs` under `models`, in their order; the first arming's
     failure, or None): emulated boards `side_by_side` - their arming waits on Renode's clock and its
-    bus, 11 s a board one after another -, the stand-ins one after another, as they compute."""
+    bus, 11 s a board one after another -, the stand-ins one after another, as they compute; `told`
+    (k, n) as the k-th of n is armed."""
     def arm(pair):
         return flown.arm(pair[0], rotor_m=pair[1])
     outcomes = []
     if side_by_side:
         with ThreadPoolExecutor(max_workers=len(rigs)) as pool:
             futures = [pool.submit(arm, pair) for pair in zip(rigs, models)]
+            for k, _done in enumerate(as_completed(futures), 1):
+                told(k, len(rigs))
         outcomes = [(None, f.exception()) if f.exception() is not None else (f.result(), None) for f in futures]
     else:
-        for pair in zip(rigs, models):
+        for k, pair in enumerate(zip(rigs, models), 1):
             try:
                 outcomes.append((arm(pair), None))
             except BaseException as exc:
                 outcomes.append((None, exc))
                 break
+            told(k, len(rigs))
     return ([rotor for rotor, _exc in outcomes if rotor is not None],
             next((exc for _rotor, exc in outcomes if exc is not None), None))
 
@@ -298,24 +218,32 @@ def _armed(flown, rigs, models, side_by_side):
 class Flight:
 
     """A craft's flight as `apart.paced` steps it: its time `t`, its `epoch` - begun again each
-    reset -, a command applied, a step of STEP_S, its state `said`."""
+    reset -, a command applied, a step of STEP_S, its state `said`. The flight's linking `told`
+    (share, words) as it goes: Renode's start, each board on its bus, each armed, its sky, its core."""
 
-    def __init__(self, craft, flown, count, port=None):
+    def __init__(self, craft, flown, count, port=None, told=None):
+        told = told or (lambda _share, _words: None)
         self.flown, self.rotors, self.mirror = flown, [], None
         emu = str(port or '').startswith('emulator://')
         bus = 'emulator://?nodes=%d' % count if port == 'emulator://' else str(port)
-        opened = []
+        self.bus, opened = bus if emu else None, []
         try:
-            models = getattr(craft, 'DRIVE_ROTORS', (getattr(craft, 'ROTOR', pull.ROTOR),) * count)
+            models = ([model for _name, model in craft.DRIVES] if hasattr(craft, 'DRIVES')
+                      else (getattr(craft, 'ROTOR', pull.ROTOR),) * count)
+            # Shares as a Renode quad's 40.7 s went: 20 to Renode's start, 2 to the buses, 17 to the arming.
+            told(0.02, 'STARTING RENODE: %d STM32H753' % count if emu else '%d STAND-IN BOARDS' % count)
             for u in range(1, count + 1):
                 opened.append(Coaxial63100(port=bus, unit=u, execution_mode=EMULATED).open()
                               if emu else Coaxial63100(execution_mode=SIMULATED).open())
-            self.rotors, failed = _armed(flown, opened, models, emu)
+                told(0.50 + 0.06 * u / count, 'BOARD %d OF %d ON ITS BUS' % (u, count))
+            self.rotors, failed = _armed(flown, opened, models, emu,
+                                         lambda k, n: told(0.56 + 0.40 * k / n, '%d OF %d BOARDS ARMED' % (k, n)))
             if failed is not None:
                 raise failed
             rigs = [r['emu'] for r in self.rotors if r.get('emu') is not None]
             self.mirror = Mirrored(rigs) if rigs else None
             self.sky = craft.Sky(grounds.world(getattr(flown, 'FIELD', None)))
+            told(0.97, 'SKY IN MUJOCO')
         except BaseException:
             armed = {id(r.get('emu') or r['rig']) for r in self.rotors}
             for rig in opened:
@@ -329,6 +257,7 @@ class Flight:
         self.origin = self.rotors[0].get('origin') or self.rotors[0]['rig'].origin
         _warm_tracks(flown, self.flight)
         _warm_core(self.flight['core'], self.sky, self.law, self.flight, self.rotors)
+        told(0.99, 'CORE WARMED')
 
     def apply(self, command):
         """{'reset': True}: the flight begun again on its spot, a new epoch; {'wind': True}: the
@@ -366,18 +295,27 @@ class Flight:
                 'flight': _copy(dict({k: self.flight.get(k) for k in FLIGHT},
                                      air={k: air.get(k) for k in AIR}))}
 
-    def close(self):
-        """The flight's drives off, gates off, its stand-ins and emulated boards closed: the
-        mirror's thread first, its write in flight done."""
+    def close(self, told=None):
+        """The flight's drives off, gates off, its stand-ins and emulated boards closed, each step
+        `told` (share, words): the mirror's thread first, its write in flight done; Renode stopped
+        last (`protocol_emulator.release`), untold - a step said as a process ends is lost with its
+        queue's feeder (`apart.looped`); the page says it, the process and Renode with it gone."""
+        told = told or (lambda _share, _words: None)
         if self.mirror is not None:
             self.mirror.close()
-        for rotor in self.rotors:
+            told(0.05, 'MIRROR STOPPED')
+        n = len(self.rotors)
+        for k, rotor in enumerate(self.rotors, 1):
             for rig in (rotor.get('emu'), rotor['rig']):
                 if rig is not None:
                     with suppress(RigError):
                         rig.board.drive.off()
                         rig.gates.off()
                     rig.close()
+            told(0.05 + 0.9 * k / n, 'BOARD %d OF %d: DRIVE OFF, GATES OFF, CLOSED' % (k, n))
+        if self.bus is not None:
+            from tools.emu import protocol_emulator
+            protocol_emulator.release(self.bus)
 
 
 def run(commands, states, shown, craft, flown, count, setup=None, port=None):
@@ -395,13 +333,14 @@ def run(commands, states, shown, craft, flown, count, setup=None, port=None):
             flown = importlib.import_module(flown)
             if setup is not None:
                 setup[0](flown, *setup[1])
-            flight = Flight(importlib.import_module(craft), flown, count, port=port)
+            flight = Flight(importlib.import_module(craft), flown, count, port=port,
+                            told=lambda share, words: apart.put(states, {'linking': (share, words)}))
             apart.paced(flight, commands, states, shown=shown, rest_s=REST_S)
         except Exception:
             apart.put(states, {'error': traceback.format_exc()})
         finally:
             if flight is not None:
-                flight.close()
+                flight.close(lambda share, words: apart.put(states, {'unlinking': (share, words)}))
 
 
 class Flying(apart.Apart):
@@ -413,26 +352,45 @@ class Flying(apart.Apart):
     def __init__(self, craft, flown, count, setup=None, port=None):
         super().__init__(run, craft.__name__, flown.__name__, count, setup, port, states=64, shown=0.0)
 
-    def said(self):
-        """Every state said since the last asked; a fault in the flight raised as RuntimeError."""
+    #: The last step its closing said (`close`), and the flight's own words for what it did at 1.0.
+    unlinked = None
+
+    def said(self, told=None):
+        """Every state said since the last asked, its linking's steps `told` (share, words); a fault
+        in the flight raised as RuntimeError."""
         out = []
         self.latest(into=out)
         for state in out:
             if 'error' in state:
                 raise RuntimeError('the flight: ' + state['error'].strip().splitlines()[-1])
-        return out
+            if 'linking' in state and told is not None:
+                told(*state['linking'])
+        return [state for state in out if 'linking' not in state]
 
-    def first(self, wait_s=FIRST_S):
-        """The states said up to the first, waited for `wait_s` s at the most."""
+    def first(self, wait_s=FIRST_S, told=None):
+        """The states said up to the first, waited for `wait_s` s at the most; its linking's steps
+        `told` (share, words) as they come."""
         until = time.monotonic() + wait_s
         while time.monotonic() < until:
-            out = self.said()
+            out = self.said(told)
             if out:
                 return out
             if not self.alive():
                 raise RuntimeError('the flight ended before it said a state')
             time.sleep(0.02)
         raise RuntimeError('the flight said nothing in %.0f s' % wait_s)
+
+    def close(self, wait=1.0, told=None):
+        """The flight stopped (`apart.Apart.close`), waited on while its closing says its steps - each
+        `told` (share, words) and the last kept (`unlinked`)."""
+        def heard(state):
+            step = state.get('unlinking') if isinstance(state, dict) else None
+            if step is not None:
+                self.unlinked = step
+                if told is not None:
+                    told(*step)
+            return step is not None
+        super().close(wait, heard=heard)
 
 
 def _blend_heading(ha, hb, k):

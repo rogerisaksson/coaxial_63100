@@ -1,8 +1,8 @@
 """The 3D aerobatic monoplane in MuJoCo: its propeller, its surfaces in the propwash, its wing."""
 import math
 
-from machine.aircraft.aerobat.airframe import (FOOT_M, K_PITCH_Q, K_ROLL_Q, K_THRUST, K_YAW,
-                                               PROP_R, PROP_Z, RHO, ROTOR, RUNWAY_RAD, SKID_M, WING, _aero_cda,
+from machine.aircraft.aerobat.airframe import (DRIVES, FOOT_M, K_PITCH_Q, K_ROLL_Q, K_THRUST, K_YAW,
+                                               PROP_R, PROP_Z, RHO, RUNWAY_RAD, SKID_M, WING, _aero_cda,
                                                _aero_inflow, _prop_drag, drive_loads, mjcf, slipstream)
 from machine.aircraft.helicopter import sky as hsky
 from machine.aircraft.quad import STEP_S
@@ -15,7 +15,7 @@ class Sky(hsky.Sky):
     """The 3D aerobatic monoplane in MuJoCo on the floor among `things`."""
 
     _force_key, _disc = 'rudder_force', (PROP_Z, PROP_R)
-    _rotors, _loads = (ROTOR, ROTOR), staticmethod(drive_loads)
+    _rotors, _loads = tuple(model for _name, model in DRIVES), staticmethod(drive_loads)
 
     def __init__(self, things=()):
         self.rudder_force, self.wing = 0.0, WING

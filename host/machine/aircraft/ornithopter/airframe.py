@@ -32,6 +32,8 @@ K_THRUST, K_LIFT, K_DRAG = _FW['k_thrust'], _FW['k_lift'], _FW['k_drag']
 BLADE_PITCH, INFLOW_J0, ROTOR_INERTIA = _FW['blade_pitch'], _FW['inflow_j0'], _FW['rotor_inertia']
 #: The 63100's can with one articulated wing pair reflected across its flapping crank (`FORE` and `AFT`).
 ROTOR, W_TOP = pull.drive(_FW['rotor_inertia'], K_DRAG)
+#: The ornithopter's wing drives by name, a 63100 each: the fore and aft wing pairs on its carapace.
+DRIVES = (('FORE', ROTOR), ('AFT', ROTOR))
 PROFILE_DRAG, INDUCED_DRAG, CYCLIC_DRAG = (
     _FW['profile_drag_share'], _FW['induced_drag_share'], _FW['cyclic_drag_share'])
 K_PITCH, K_ROLL, K_YAW = _FW['k_pitch'], _FW['k_roll'], _FW['k_yaw']

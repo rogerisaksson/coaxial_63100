@@ -2,8 +2,8 @@
 import math
 
 from machine.aircraft.helicopter import sky as hsky
-from machine.aircraft.ornithopter.airframe import (AFT_Z, BEAT_PULSE, FOOT_M, FORE_Z, GEAR_RATIO,
-                                                   K_PITCH, K_ROLL, K_YAW, RHO, ROTOR, SHOULDER_Y, SKID_M,
+from machine.aircraft.ornithopter.airframe import (AFT_Z, BEAT_PULSE, DRIVES, FOOT_M, FORE_Z, GEAR_RATIO,
+                                                   K_PITCH, K_ROLL, K_YAW, RHO, SHOULDER_Y, SKID_M,
                                                    WING_SPAN, _flap_thrust, _wing_cda, _wing_drag, drive_loads, mjcf)
 from machine.aircraft.quad import STEP_S
 
@@ -13,7 +13,7 @@ class Sky(hsky.Sky):
     """The 4-wing Dune ornithopter in MuJoCo on the floor among `things`."""
 
     _force_key, _disc = 'yaw_force', (SHOULDER_Y, WING_SPAN)
-    _rotors, _loads = (ROTOR, ROTOR), staticmethod(drive_loads)
+    _rotors, _loads = tuple(model for _name, model in DRIVES), staticmethod(drive_loads)
 
     def __init__(self, things=()):
         self.yaw_force, self.phase = 0.0, 0.0

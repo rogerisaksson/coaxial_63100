@@ -115,17 +115,19 @@ def _page_noop(*_args):
     return None
 
 
-def emulated_limb(state, say, limb_cls):
-    """Attach a Renode extremity bus limb to `state` and report its nodes via `say`."""
-    emu = limb_cls(state['emu_port'])
+def emulated_limb(state, say, limb_cls, told=None):
+    """Attach a Renode extremity bus limb to `state`, its linking's steps `told` (share, words), and
+    report its nodes via `say`."""
+    emu = limb_cls(state['emu_port'], told=told)
     state['origin'] = emu.origin
     say('ok', 'boards', '%d STM32H753 nodes on Renode (%s, %s)' % (len(emu.rigs), emu.limb, emu.origin.port))
     return emu
 
 
-def _attach_emu(state, step, st1, say, limb_cls):
-    step(st1, 'RENODE EXTREMITY BUS')
-    state['emu'] = emulated_limb(state, say, limb_cls)
+def _attach_emu(state, step, span, say, limb_cls):
+    lo, hi = span
+    step(lo, 'RENODE EXTREMITY BUS')
+    state['emu'] = emulated_limb(state, say, limb_cls, told=lambda share, words: step(lo + (hi - lo) * share, words))
 
 
 def _push_first(state, first):
@@ -150,7 +152,7 @@ def boot_humanoid(state, boot, say, ahead_cls, limb_cls):
         say('ok', 'body', '%.1f kg, %d drives, MuJoCo at 1 kHz in its own process%s'
             % (figure.mass(), drives, (', paced to the wall', ', flat out')[bool(state.get('max'))]))
         say('ok', 'tier', modes.told(os.cpu_count() or 1, drives))
-        (_page_noop, _attach_emu)[bool(state.get('emu_port'))](state, step, st1, say, limb_cls)
+        (_page_noop, _attach_emu)[bool(state.get('emu_port'))](state, step, (st1, st2), say, limb_cls)
         step(st2, 'SHADER, RASTER & MESHES')
         ahead = state['ahead'] = ahead_cls('coaxial.graphics.gynoid', 'render')
         name = ahead.name or 'a process of its own, dots'

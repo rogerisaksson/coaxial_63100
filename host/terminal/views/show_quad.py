@@ -206,12 +206,18 @@ def size_of(console):
             max(12, (size.height if size else 44) - 6))
 
 
-def _boot_craft(craft, gfx, flown_mod, labels, word, args, banner):
-    """Boot flight and `Ahead` GPU renderer in parallel; the boards its port asks for, said as the
-    flight reached them: Renode's, or the stand-ins."""
+def _named(count, kind):
+    """`count` of `kind`, its plural past one: 1 drive, 4 rotors."""
+    return '%d %s%s' % (count, kind, '' if count == 1 else 's')
+
+
+def _boot_craft(craft, gfx, flown_mod, labels, args, banner):
+    """Boot flight and `Ahead` GPU renderer in parallel, the capsule told the flight's linking as it
+    goes (`flying.Flight`); the boards its port asks for, said as the flight reached them: Renode's,
+    or the stand-ins."""
     port = args.port
     asked = not args.simulated and str(port or '').startswith('emulator://')
-    with boot('LINKING %d %s' % (len(labels), flown_mod.DRIVES.upper())) as ready:
+    with boot('LINKING %s' % _named(len(labels), flown_mod.KIND).upper()) as ready:
         drawing = _ahead.take(gfx.__name__, 'render', waits=bool(args.frames), laid=True,
                               grace_s=0.0 if args.frames else _AHEAD_GRACE_S)
         apart = None
@@ -221,7 +227,7 @@ def _boot_craft(craft, gfx, flown_mod, labels, word, args, banner):
                      or getattr(gfx, 'orni_mesh', None) or getattr(gfx, 'aero_mesh', None))
             if build is not None:
                 drawn_radius(build)
-            said, d_name = apart.first(), drawing.name
+            said, d_name = apart.first(told=ready), drawing.name
         except RuntimeError as exc:
             say('fail', 'rotors', str(exc))
             try:
@@ -241,8 +247,10 @@ def _boot_craft(craft, gfx, flown_mod, labels, word, args, banner):
     origin = said[0]['origin']
     emu = origin.kind == 'emulator'
     say('ok' if emu else 'warn', 'rotors',
-        ('%s STM32H753 boards on Renode (%s), %s on the 63100' % (word, origin.port, ', '.join(labels)))
-        if emu else (banner or ('two stand-in boards on the pilot, %s and %s on the 63100' % labels)))
+        ('%s on Renode (%s), %s on the 63100' % (_named(len(labels), 'STM32H753 board'), origin.port,
+                                                 ', '.join(labels)))
+        if emu else (banner or ('%s on the pilot, %s on the 63100' % (_named(len(labels), 'stand-in board'),
+                                                                     ', '.join(labels)))))
     say('ok', 'drawing', d_name or 'a process of its own, dots')
     return apart, drawing, said, origin, emu
 
@@ -287,13 +295,25 @@ def _craft_inset_spec(now, rotors, flight, held, labels, width, chased, craft_na
         bool(held['flir']), volts, peak_c, board_c, worst_soa, tx_on, sticks)}
 
 
+def _unlinked(step, count, emu):
+    """The closing's line off the flight's last step heard (`Flying.unlinked`): its `count` boards
+    closed where the last of them said so - Renode's, `emu`, gone with the flight's process -, where
+    it stopped where not, none said where its process ended first."""
+    if step is None:
+        return "the flight's process ended before it closed its boards"
+    if not step[1].startswith('BOARD %d OF %d' % (count, count)):
+        return 'stopped at: %s' % step[1].lower()
+    return '%s off, gates off, %s closed%s' % (_named(count, 'drive'), _named(count, 'Renode board' if emu
+                                                                           else 'stand-in'),
+                                               ', Renode stopped with its process' if emu else '')
+
+
 def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, look_fn,
                    base_yaw=YAW, near_m=NEAR_M, banner=None, close_note=None):
     """Interactive terminal view for any coaxial aircraft (`quad`, `helicopter`, `ornithopter`, `aerobat`)."""
     labels = getattr(flown_mod, 'ROTORS', ROTORS)
-    word = 'four' if len(labels) == 4 else 'two'
     p = argparse.ArgumentParser(description=(doc or '').splitlines()[0])
-    p.add_argument('--port', help='%s stand-in boards fly' % word)
+    p.add_argument('--port', help='%s fly' % _named(len(labels), 'stand-in board'))
     p.add_argument('--simulated', action='store_true')
     p.add_argument('--hz', type=float, default=FPS_CAP)
     p.add_argument('--frames', type=int, default=0)
@@ -303,7 +323,7 @@ def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, loo
     if not args.frames:
         _compiled_craft(craft_name)
     board_view = stage()
-    booted = _boot_craft(craft, gfx, flown_mod, labels, word, args, banner)
+    booted = _boot_craft(craft, gfx, flown_mod, labels, args, banner)
     if booted is None:
         return 1
     apart, drawing, said, origin, emu = booted
@@ -409,12 +429,12 @@ def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, loo
         except OSError as exc:
             written = 'not written: %s' % exc
         try:
-            apart.close(wait=3.0)
+            with boot('UNLINKING %s' % _named(len(labels), flown_mod.KIND).upper()) as step:
+                apart.close(wait=3.0, told=step)
         finally:
             drawing.close()
         sys.stdout.write('\n')
-        closing([('rotors', close_note or ('%s drives off, gates off, %s %s closed'
-                                           % (word, word, 'Renode boards' if emu else 'stand-ins')))]
+        closing([('rotors', close_note or _unlinked(apart.unlinked, len(labels), emu))]
                 + ([('recording', written)] if written else []), terminal, 0)
     return answer(leaving)
 

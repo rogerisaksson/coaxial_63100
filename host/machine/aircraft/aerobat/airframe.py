@@ -71,6 +71,8 @@ DIVE_M_S = _AB_CFG['dive_m_s']
 #: Both boards turn a 17x8 stage on the 63100's can; the propeller's top on the flight's clamp
 #: and a full pack's volts, as the page's drives have it.
 ROTOR, W_TOP = pull.drive(_AS['prop_inertia'], K_DRAG)
+#: The aerobat's drives by name: the tractor propeller and the coaxial contra stage behind it, a 63100 each.
+DRIVES = (('PROP', ROTOR), ('VECT', ROTOR))
 #: The aerobat's course on all it has: on 1.5 g its climb to the hoop had 0.5 and it struck gate 2 in a
 #: gusty air of eight.
 PULL_MAX = COURSE_SPHERE = K_THRUST / MASS_KG * W_TOP ** 2

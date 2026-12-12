@@ -25,28 +25,34 @@ class EmulatedLimb:
     of its own on Renode (`emulator://`), in the body's world for it; what `port` asks of the
     emulator laid over that."""
 
-    def __init__(self, port='emulator://', bus='LA'):
+    def __init__(self, port='emulator://', bus='LA', told=None):
+        """The limb's boards opened and armed, each step `told` (share, words): Renode's start, each
+        board on its bus, each drive armed."""
+        told = told or (lambda _share, _words: None)
         self.limb, nodes = SIMULATED_BUSES[bus]
         units = sorted(nodes)
         self.joints = [nodes[unit][2].replace(' ', '_') for unit in units]
         asked = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(str(port)).query))
         url = 'emulator://?' + urllib.parse.urlencode(
             {'nodes': len(units), 'world': BODIES['humanoid'][bus], 'ber': edge.LINE_BER, **asked})
-        self.rigs = []
+        self.rigs, self.url, self.unlinked = [], url, None
         try:
-            for unit in units:
+            told(0.02, 'STARTING RENODE: %d STM32H753 (%s)' % (len(units), self.limb))
+            for k, unit in enumerate(units, 1):
                 self.rigs.append(Coaxial63100(port=url, unit=unit, execution_mode=EMULATED).open())
+                told(0.6 * k / len(units), 'BOARD %d OF %d ON ITS BUS' % (k, len(units)))
             self.origin = self.rigs[0].origin
             self.held = [(rig, joint) for rig, joint in zip(self.rigs, self.joints)
                          if drives.passive(joint) is None]
             self.arm_refused, self.write_lost, self.shutdown, self._now = 0, 0, None, {}
-            for rig, _joint in self.held:
+            for k, (rig, _joint) in enumerate(self.held, 1):
                 try:
                     arm_stage(rig)
                     rig.board.drive.configure(source='model')
                     rig.board.drive.hold()
                 except RigError:
                     self.arm_refused += 1
+                told(0.6 + 0.4 * k / len(self.held), '%d OF %d DRIVES ARMED' % (k, len(self.held)))
             self._shown, self._stop = threading.Event(), threading.Event()
             self._thread = threading.Thread(target=self._run, daemon=True)
             self._thread.start()
@@ -77,7 +83,10 @@ class EmulatedLimb:
         return 'crc %d write %d arm %d' % (crc_err, self.write_lost, self.arm_refused)
 
     def closed_note(self):
-        return '%d Renode boards (%s) closed' % (len(self.rigs), self.limb)
+        """The closing's line off its last step (`close`): its own words where it closed whole, where it
+        stopped where it did not."""
+        step = self.unlinked or (0.0, 'not closed')
+        return step[1] if step[0] >= 1.0 else 'stopped at: %s' % step[1].lower()
 
     def _run(self):
         lost = 0
@@ -102,15 +111,29 @@ class EmulatedLimb:
                 rig.board.drive.off()
                 rig.gates.off()
 
-    def close(self):
+    def close(self, told=None):
+        """The limb's thread stopped, its drives off, gates off, its boards closed and Renode stopped,
+        each step `told` (share, words) and the last kept (`unlinked`); at 1.0 what was done."""
+        def said(share, words):
+            self.unlinked = (share, words)
+            if told is not None:
+                told(share, words)
         self._stop.set()
         self._shown.set()
+        n = len(self.rigs)
         try:
             if self._thread.is_alive():
                 self._thread.join(timeout=5.0)
+            said(0.1, 'BUS THREAD STOPPED')
             self._off()
+            said(0.4, '%d DRIVES OFF, GATES OFF' % len(self.held))
         finally:
             rigs, self.rigs = list(self.rigs), []
-            for rig in rigs:
+            for k, rig in enumerate(rigs, 1):
                 with suppress(Exception):
                     rig.close()
+                said(0.4 + 0.5 * k / n, 'BOARD %d OF %d CLOSED' % (k, n))
+            from tools.emu import protocol_emulator
+            protocol_emulator.release(self.url)
+            said(0.95, 'RENODE STOPPED')
+            said(1.0, '%d Renode boards (%s) closed, Renode stopped' % (n, self.limb))
