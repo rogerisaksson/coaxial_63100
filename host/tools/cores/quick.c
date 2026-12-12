@@ -464,6 +464,8 @@ static PyMethodDef methods[] = {
    "tty_lay(rows, width, bands, bounds, slots, sids, styles, spinner, glyph, key, ok, mark): a frame's cells."},
   {"tty_row", quick_tty_row, METH_O,
    "tty_row(line): a rendered line's (segments, text, backgrounds), its cells one each; None where it is not."},
+  {"tty_runs", (PyCFunction)(void (*)(void))quick_tty_runs, METH_FASTCALL,
+   "tty_runs(rows, row_off, r_at, r_end, r_key, segment, key_styles, style_for_key): a laid drawing's segments."},
   {NULL, NULL, 0, NULL}};
 
 static struct PyModuleDef quick = {PyModuleDef_HEAD_INIT, "_quick",

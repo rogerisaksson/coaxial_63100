@@ -73,6 +73,7 @@ PyObject *quick_unpack_overlay(PyObject *self, PyObject *const *args, Py_ssize_t
 int       quick_tty_ready(void);
 PyObject *quick_tty_lay(PyObject *self, PyObject *const *args, Py_ssize_t n);
 PyObject *quick_tty_row(PyObject *self, PyObject *line);
+PyObject *quick_tty_runs(PyObject *self, PyObject *const *args, Py_ssize_t n);
 
 /* Hot law and 1 kHz loop glue in CPython C-API (quick_law.c, quick_loop.c, quick_substep.c, quick_glue.c). */
 enum

@@ -15,6 +15,7 @@ _LOCK = threading.Lock()
 _BOUND: list = [None]
 _LAY: list = [None]
 _ROW: list = [None]
+_RUNS: list = [None]
 
 
 def lay():
@@ -26,6 +27,11 @@ def lay():
 def row():
     """quick's `tty_row` (terminal.ui.chrome_row._Row's reading of a line), or None as `lay`."""
     return _quick('tty_row', _ROW)
+
+
+def runs():
+    """quick's `tty_runs` (terminal.ui.marquee.Marquee.of's reading of a laid drawing), or None as `lay`."""
+    return _quick('tty_runs', _RUNS)
 
 
 def _quick(name, held):

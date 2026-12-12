@@ -219,11 +219,39 @@ def test_a_row_is_read_in_c_as_its_twin_reads_it(report):
                  [row(line) is None for line in made[1:3] + made[4:5]] == [True, True, True])
 
 
+def test_a_laid_drawing_is_read_in_c_as_its_twin_reads_it(report):
+    """quick_tty.c's `tty_runs` reads a laid drawing's runs (marquee.laid_fast's: rows, row offsets, each run's
+    start, end and colour key) into the very Segments marquee's own reading (`_read_runs`) makes - each run its
+    row's text on its key's style, a key not kept yet asked of `_style_for_key` -: runs as the drawing sends them
+    (lists), as numpy holds them (32 and 64 bits); a row of no run is the row whole, on no style."""
+    import numpy as np
+    from terminal.ui import marquee
+    from tools.cores import raster_tty
+    laid = raster_tty.runs()
+    if laid is None:
+        report.skip('a laid drawing read in C as its twin reads it', 'quick is not built here')
+        return
+    rows = ['\u28ff\u28ff ab \u2840', 'plain row', '', '\u28c0' * 40]
+    runs = ([0, 3, 3, 3, 5], [0, 2, 6, 0, 20], [2, 6, 7, 20, 40],
+            [0x10ff20, -1, (5 << 24) | 0x0000ff, 0x123456, (9 << 24) | 0xfedcba])
+    marquee._KEY_STYLES.pop(0x123456, None)
+    twin = marquee._read_runs(rows, *runs)
+    read = {'lists': laid(rows, *runs, marquee.Segment, marquee._KEY_STYLES, marquee._style_for_key)}
+    for bits in (np.int32, np.int64):
+        read[np.dtype(bits).name] = laid(rows, *[np.array(r, bits) for r in runs], marquee.Segment,
+                                         marquee._KEY_STYLES, marquee._style_for_key)
+    report.check('the runs read in C are the twin\'s Segments, as lists and as numpy',
+                 all(got == twin and all(type(s) is marquee.Segment for line in got for s in line)
+                     for got in read.values()), {k: v == twin for k, v in read.items()})
+    report.check('a row of no run is the row whole, on no style', twin[1] == [marquee.Segment('plain row', None)])
+
+
 ROSTER = (
     test_a_frame_is_written_from_its_cell_planes,
     test_a_terminal_that_stops_reading_holds_no_frame_loop,
     test_a_frame_lasts_whole_refreshes_of_the_screen,
     test_a_row_is_read_in_c_as_its_twin_reads_it,
+    test_a_laid_drawing_is_read_in_c_as_its_twin_reads_it,
 )
 
 
