@@ -9,7 +9,7 @@ def check_aerobat_page_in_wind(report):
     from terminal.views.aerobat import flight as af
     rows = []
     for kind, seed in (('calm', 1), ('gusty', 3), ('turbulent', 1)):
-        rotors = [af.arm(Coaxial63100(execution_mode=SIMULATED).open()) for _ in range(2)]
+        rotors = [af.arm(Coaxial63100(execution_mode=SIMULATED).open()) for _ in af.ROTORS]
         try:
             sky, route, law, fl = aerobat.Sky(airfield.solids()), aerobatics.routine(af.CARD), aerokin.fresh(), af.fresh()
             fl['air'] = weather.air(seed, kind=kind)
@@ -38,7 +38,7 @@ def check_aerobat_torque_roll_and_course(report):
     from terminal.views.aerobat import flight as af
     rc, rs = math.cos(airfield.RUNWAY_RAD), math.sin(airfield.RUNWAY_RAD)
     lo_a, hi_a = airfield.RUNWAY_ALONG
-    rotors = [af.arm(Coaxial63100(execution_mode=SIMULATED).open()) for _ in range(2)]
+    rotors = [af.arm(Coaxial63100(execution_mode=SIMULATED).open()) for _ in af.ROTORS]
     try:
         tr_rows = {}
         for kind, sd in (('still', 0), ('constant', 1)):

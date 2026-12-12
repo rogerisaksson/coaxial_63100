@@ -47,7 +47,8 @@ class Core:
         stunt = abs(flips) > 1e-6 or abs(rolls) > 1e-6 or abs(rock_amp) > 1e-6
         if stunt:
             r_des, w_ff, f_des = _stunt_step(
-                self, flips, rolls, nose_val, rock_amp, FLAP_ROCK_HZ, turn, yaw, rate, acc_des, dt)
+                self, flips, rolls, nose_val, rock_amp, FLAP_ROCK_HZ, turn, yaw, rate, acc_des, dt,
+                float(row.get('through', -1.0)), float(row.get('kappa', 1.0)))
             self.flip_sense = 0.0
             return r_des, w_ff, f_des, stunt, inv, (0.0, 0.0, 0.0)
         self.tic_phase = self.roll_ang = self.piro_ang = 0.0

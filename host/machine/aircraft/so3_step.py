@@ -6,7 +6,7 @@ import math
 from typing import Any
 
 from machine import libm
-from machine.aircraft import aerokin, grounds, pull, quad
+from machine.aircraft import aerobatics, aerokin, grounds, pull, quad
 from machine.aircraft.helicopter import airframe as _heli_af
 from machine.aircraft.helicopter.kit import SO3
 
@@ -320,11 +320,20 @@ def smooth_target_np(has_r, r_prev, w_ff_in, flip_ang, want_up, sign, yaw, rate,
     return np.where(cold, r0, r_des_s), np.where(cold, wt, w_ff_s)
 
 
+def paced_np(x):
+    """`aerobatics.paced` on arrays."""
+    import numpy as np
+    xc = np.minimum(1.0, x)
+    p0, p1, p2 = aerobatics.PACED
+    return np.where(x < 0.0, 1.0, xc * xc * (p0 - p1 * xc + p2 * xc * xc))
+
+
 def stunt_step_np(flip_ang, roll_ang, piro_ang, tic_phase, flips, rolls, nose_val, osc_amp, osc_hz,
-                  turn, yaw, rate, acc_des, dt):
+                  turn, yaw, rate, acc_des, dt, through=-1.0, kappa=1.0):
     """Open-loop stunt trajectory generator matching `kit._stunt_step`."""
     import numpy as np
-    df, dr = -math.tau * flips * dt, -math.tau * rolls * dt
+    pace = paced_np(through)
+    df, dr = -math.tau * flips * dt * pace, -math.tau * rolls * dt * pace
     is_osc = np.abs(osc_amp) > 1e-6
     tic0 = np.where(tic_phase == 0.0, np.where(turn[1, 1] > 0.0, math.pi, 0.0), tic_phase)
     tic_osc = tic0 + math.tau * osc_hz * dt
@@ -343,7 +352,7 @@ def stunt_step_np(flip_ang, roll_ang, piro_ang, tic_phase, flips, rolls, nose_va
     w_ff = so3_error(r_des, r_next) / np.maximum(dt, 1e-6)
     r11 = turn[1, 1]
     ay_s = np.where(is_osc, acc_des[1] * r11 / np.maximum(r11 * r11, SO3['stunt_r11_sq_min']),
-                    _heli_af.GRAVITY * 2.0 * r_rot[1, 1])
+                    _heli_af.GRAVITY * 2.0 * r_rot[1, 1] * kappa)
     f_des = _heli_af.MASS_KG * (ay_s + SO3['stunt_lat_share'] * (acc_des[0] * turn[0, 1] + acc_des[2] * turn[2, 1]))
     return (r_des, w_ff, f_des, np.where(is_osc, 0.0, fl_n), np.where(is_osc, 0.0, rl_n),
             np.where(is_osc, 0.0, pr_n), np.where(is_osc, tic_osc, 0.0))

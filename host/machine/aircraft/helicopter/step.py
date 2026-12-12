@@ -145,7 +145,7 @@ def step_arrays(mem, inp, out):
     stunt = (np.abs(flips) > 1e-6) | (np.abs(rolls) > 1e-6) | (np.abs(tictoc) > 1e-6)
     r_st, w_st, f_st, fl_st, rl_st, pr_st, tc_st = stunt_step_np(
         mem[P.M_FLIP], mem[P.M_ROLL], mem[P.M_PIRO], mem[P.M_TIC], flips, rolls, nose_val, tictoc, TICTOC_HZ,
-        turn, yaw, rate, acc_des, dt)
+        turn, yaw, rate, acc_des, dt, inp[P.I_THROUGH], inp[P.I_KAPPA])
     flip_ns, sign = np.where(inv >= 0.5, math.pi, 0.0), np.where(inv >= 0.5, -1.0, 1.0)
     r_prev0 = mem[P.M_RPREV:P.M_RPREV + 9].reshape(3, 3)
     r_prev_rot = np.where(mem[P.M_HAS_R] > 0.5, mat_mul(r_prev0, rot_x(flip_ns - mem[P.M_FLIP])), r_prev0)

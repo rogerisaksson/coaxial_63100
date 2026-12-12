@@ -99,7 +99,7 @@ def _attitude_np(mem, inp, turn, spin, vel, at, h, yaw, rate, acc_des, ay_use, u
     stunt = (np.abs(flips) > 1e-6) | ((np.abs(rolls) > 1e-6) & (~fast_row)) | (np.abs(wfall) > 1e-6)
     r_st, w_st, f_st, fl_st, rl_st, pr_st, tc_st = stunt_step_np(
         mem[P.M_FLIP], mem[P.M_ROLL], mem[P.M_PIRO], mem[P.M_TIC], flips, rolls, nose_val, wfall, WATERFALL_HZ,
-        turn, yaw, rate, acc_des, dt)
+        turn, yaw, rate, acc_des, dt, inp[P.I_THROUGH], inp[P.I_KAPPA])
     fast_roll = fast_row & (np.abs(rolls) > 1e-6)
     r_raw = np.where(mem[P.M_LAST_ROLL] != 0.0, mem[P.M_LAST_ROLL], _AB_CFG['roll_default_hz'])
     r_rate = np.copysign(np.maximum(np.abs(r_raw), _AB_CFG['roll_default_hz']), r_raw)

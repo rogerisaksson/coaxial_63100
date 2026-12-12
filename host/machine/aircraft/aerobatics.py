@@ -7,8 +7,11 @@
 Spent - the quad's pack, its boards' envelopes - the routine comes down from wherever it is and waits
 on the floor until it is fit.
 """
+import functools
+import math
 from typing import Any
 
+from machine import libm
 from machine.aircraft import quad
 
 #: A figure a row of setpoints: height, m over the floor, and the pace the quad may go there at, m/s,
@@ -82,6 +85,10 @@ _BUILT, _ROWS, _CARD = {}, [], []
 #: Minimum-jerk quintic s(x) = x^3 (10 - 15 x + 6 x^2) and first/second derivative scales 30, 60.
 _EASE_C3, _EASE_C4, _EASE_C5 = 10.0, 15.0, 6.0
 _EASE_VEL, _EASE_ACC = 30.0, 60.0
+#: `ease`'s own rate, a unit of its mean, by its powers of x: x^2 (PACED[0] - PACED[1] x + PACED[2] x^2).
+PACED = (3.0 * _EASE_C3, 4.0 * _EASE_C4, 5.0 * _EASE_C5)
+#: A figure's turn's share of r11 squared, read on so many points of its way (`kept_up`).
+KEPT_POINTS = 256
 
 
 def mix(a, b, k):
@@ -117,6 +124,27 @@ def ease(x):
     ends: the least jerk a move has."""
     x = max(0.0, min(1.0, x))
     return x * x * x * (_EASE_C3 - _EASE_C4 * x + _EASE_C5 * x * x)
+
+
+def paced(x):
+    """The rate a figure turns at `x` of the way through its seconds, a unit of its mean: `ease`'s own,
+    at rest at both ends and its turn whole; none told (`x` < 0), its mean throughout."""
+    if x < 0.0:
+        return 1.0
+    x = min(1.0, x)
+    return x * x * (PACED[0] - PACED[1] * x + PACED[2] * x * x)
+
+
+@functools.lru_cache(maxsize=64)
+def kept_up(turns):
+    """A paced figure's thrust a unit of the even turn's (twice gravity by r11): 1 / (2 <r11^2>), its r11
+    the cosine of its `turns` whole turns eased along its way - its height kept over the figure as the
+    even turn's twice-gravity keeps it over its."""
+    if turns <= 0.0:
+        return 1.0
+    ups = [libm.cos(math.tau * turns * ease((k + 0.5) / KEPT_POINTS)) for k in range(KEPT_POINTS)]
+    mean = sum(u * u for u in ups) / KEPT_POINTS
+    return 1.0 / (2.0 * mean)
 
 
 def eased(was, row, into, seconds):
@@ -194,4 +222,8 @@ def fly(route, now, holds=('held', 'fit')) -> tuple[str, dict[str, Any]]:
     route.update(row=row, at=(route['at'], now)[moved], was=(route['was'], was)[moved],
                  holds=(route.get('holds', ()), ())[moved])
     route['flown'] = here = plan['give'][row](route, now)
+    turning = abs(here.get('flip', 0.0)) + abs(here.get('roll', 0.0)) if isinstance(target, dict) else 0.0
+    if turning > 0.0 and plan['seconds'][row] > 0.0:          # a figure's turns, paced and its thrust kept
+        here = dict(here, through=min(1.0, (now - route['at']) / plan['seconds'][row]),
+                    kappa=kept_up(round(turning * plan['seconds'][row], 3)))
     return plan['name'][row], here

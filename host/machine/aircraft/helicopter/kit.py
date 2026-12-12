@@ -5,7 +5,7 @@ target, the wind and spin observer, the answer.
 """
 import math
 
-from machine.aircraft import compile as aircraft_compile, grounds
+from machine.aircraft import aerobatics, compile as aircraft_compile, grounds
 from machine.aircraft.helicopter import airframe as _heli_af
 from machine.aircraft.helicopter.airframe import GRAVITY, MASS_KG
 from machine.body.figure import cross
@@ -139,9 +139,11 @@ def _observe_wind_spin(core, u, fast, alpha, gamma, up, spin, tau, inertia, dt, 
         core.push_hat[b] -= m[b][0] * dw0 + m[b][2] * dw2
 
 
-def _stunt_step(core, flips, rolls, nose_val, osc_amp, osc_hz, turn, yaw, rate, acc_des, dt):
+def _stunt_step(core, flips, rolls, nose_val, osc_amp, osc_hz, turn, yaw, rate, acc_des, dt, through=-1.0,
+                kappa=1.0):
     core.r_prev, core.up_filt, core.w_ff = None, None, (0.0, 0.0, 0.0)
-    df, dr = -math.tau * flips * dt, -math.tau * rolls * dt
+    pace = aerobatics.paced(through)                      # the figure's turns at rest at both ends
+    df, dr = -math.tau * flips * dt * pace, -math.tau * rolls * dt * pace
     if abs(osc_amp) > 1e-6:
         if core.tic_phase == 0.0:
             core.tic_phase = math.pi if turn[1][1] > 0.0 else 0.0
@@ -158,7 +160,7 @@ def _stunt_step(core, flips, rolls, nose_val, osc_amp, osc_hz, turn, yaw, rate, 
         r_next = _mat_mul(_mat_mul(b, _rot_x(core.flip_ang + df)), _mat_mul(_rot_z(core.roll_ang + dr), _rot_y(core.piro_ang + rate * dt)))
     w_ff = tuple(x / max(dt, 1e-6) for x in _so3_error(r_des, r_next))
     r11, (ax, ay, az) = turn[1][1], acc_des
-    ay_s = GRAVITY * 2.0 * r_des[1][1] if abs(osc_amp) <= 1e-6 else ay * r11 / max(r11 * r11, SO3['stunt_r11_sq_min'])
+    ay_s = GRAVITY * 2.0 * r_des[1][1] * kappa if abs(osc_amp) <= 1e-6 else ay * r11 / max(r11 * r11, SO3['stunt_r11_sq_min'])
     return r_des, w_ff, MASS_KG * (ay_s + SO3['stunt_lat_share'] * (ax * turn[0][1] + az * turn[2][1]))
 
 

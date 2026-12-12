@@ -54,7 +54,8 @@ class Core:
         stunt = abs(flips) > 1e-6 or abs(rolls) > 1e-6 or abs(tictoc) > 1e-6
         if stunt:
             r_des, w_ff, f_des = _stunt_step(
-                self, flips, rolls, nose_val, tictoc, TICTOC_HZ, turn, yaw, rate, acc_des, dt)
+                self, flips, rolls, nose_val, tictoc, TICTOC_HZ, turn, yaw, rate, acc_des, dt,
+                float(row.get('through', -1.0)), float(row.get('kappa', 1.0)))
             self.r_prev = turn
             self.w_ff, self.flip_sense = tuple(float(x) for x in state['spin']), 0.0
             return r_des, w_ff, f_des, stunt, inv, (0.0, 0.0, 0.0)
