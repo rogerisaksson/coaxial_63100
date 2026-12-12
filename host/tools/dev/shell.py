@@ -1,0 +1,269 @@
+#!/usr/bin/env python3
+"""This project's tools on a shell's PATH and its commands, as env.ps1 and env.sh take them in.
+
+    . .\\env.ps1                                     # PowerShell: what `shell.py --pwsh` says, run
+    source ./env.sh                                 # bash or zsh: what `shell.py --sh` says, run
+    python -X utf8 host/tools/dev/shell.py cbuild   # what a shell's cbuild runs; each of COMMANDS alike
+
+What a shell needs that python finds: the newest STM32 bundle of each tool (stm32cube/bundles, a vendor's '+st.1'
+dropped before versions compare), the STM32 VS Code extension's cube and cube-cmake, this interpreter's scripts,
+ollama's and claude's per-user folders - each put before PATH where found and not on it, the tools absent said.
+Then one function for each of COMMANDS, the same names in both shells, each this file's own command; a build's
+presets CMakePresets.json's own.
+"""
+import argparse
+import glob
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+HERE = os.path.abspath(__file__)
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(HERE))))   # run by its path, host/ unknown
+from tools import REPO as ROOT  # noqa: E402
+WINDOWS = os.name == 'nt'
+LOCAL = os.environ.get('LOCALAPPDATA', os.path.expanduser(os.path.join('~', '.local', 'share')))
+EXTENSIONS = os.path.expanduser(os.path.join('~', '.vscode', 'extensions'))
+#: The bundles a firmware build, a flash and a debug take, each by the program that says it is there.
+BUNDLES = {'gnu-tools-for-stm32': 'arm-none-eabi-gcc', 'cmake': 'cmake', 'ninja': 'ninja',
+           'programmer': 'STM32_Programmer_CLI', 'gnu-gdb-for-stm32': 'arm-none-eabi-gdb'}
+#: The build helpers a cube-cmake leaves running, and the java a headless CubeMX parks.
+HELPERS, PARKED = ('cube', 'cube-cmsis-scanner'), ('java',)
+#: When this shell took the environment in, s since the epoch: what cube-release leaves alone is older.
+BEGAN = 'COAXIAL_SHELL_START'
+
+
+def newest(folder):
+    """The newest version under a bundle's `folder` as its bin (the folder where it has none); None where none."""
+    def version(path):
+        stem = os.path.basename(path).split('+', 1)[0]
+        return tuple(int(n) for n in re.findall(r'\d+', stem))
+    found = sorted((p for p in glob.glob(os.path.join(folder, '*')) if os.path.isdir(p)), key=version)
+    if not found:
+        return None
+    return os.path.join(found[-1], 'bin') if os.path.isdir(os.path.join(found[-1], 'bin')) else found[-1]
+
+
+def extension(prefix, *inner):
+    """`inner` of the newest VS Code extension named `prefix`-*, None where there is none or it holds none."""
+    found = sorted(glob.glob(os.path.join(EXTENSIONS, prefix + '-*')))
+    path = os.path.join(found[-1], *inner) if found else None
+    return path if path and os.path.isdir(path) else None
+
+
+def holding(program, folders):
+    """The first of `folders` that holds `program`, None where none does."""
+    exe = program + ('.exe' if WINDOWS else '')
+    return next((f for f in folders if f and os.path.isfile(os.path.join(f, exe))), None)
+
+
+def wanted():
+    """([(folder, what it is)], [what is absent]): the folders a shell's PATH takes, in order."""
+    bundles, adds, absent = os.path.join(LOCAL, 'stm32cube', 'bundles'), [], []
+    for name, program in BUNDLES.items():
+        bin_ = newest(os.path.join(bundles, name))
+        if bin_ is None and shutil.which(program) is None:
+            absent.append(name)
+        elif bin_ is not None:
+            adds.append((bin_, name + ' ' + os.path.basename(os.path.dirname(bin_))))
+    platform = 'win32' if WINDOWS else 'linux'
+    cube = extension('stmicroelectronics.stm32cube-ide-core', 'resources', 'binaries', platform, 'x86_64')
+    cube_cmake = extension('stmicroelectronics.stm32cube-ide-build-cmake', 'resources', 'cube-cmake', platform,
+                           'x86_64')
+    adds += [(cube, 'cube')] if cube else []
+    if cube_cmake:
+        adds.append((cube_cmake, 'cube-cmake'))
+    elif WINDOWS:
+        absent.append('cube-cmake (VS Code extension)')
+    import sysconfig
+    adds.append((sysconfig.get_path('scripts'), 'python scripts'))
+    for program, folders in (('ollama', [os.path.join(LOCAL, 'Programs', 'Ollama'),
+                                         os.path.join(LOCAL, 'Microsoft', 'WinGet', 'Links')]),
+                             ('claude', [os.path.expanduser(os.path.join('~', '.local', 'bin'))]
+                              + [os.path.join(p, 'resources', 'native-binary') for p in sorted(
+                                  glob.glob(os.path.join(EXTENSIONS, 'anthropic.claude-code-*')), reverse=True)])):
+        if shutil.which(program) is None:
+            folder = holding(program, folders)
+            if folder is None:
+                absent.append(program) if program == 'ollama' else None
+            else:
+                adds.append((folder, program))
+    path = os.environ.get('PATH', '').split(os.pathsep)
+    return [(f, what) for f, what in adds if f and os.path.isdir(f) and f not in path], absent
+
+
+def said(dialect, quiet):
+    """What a shell of `dialect` (pwsh or sh) runs to take the environment in: its PATH, a function a command."""
+    adds, absent = wanted()
+    folders = [f for f, _what in adds]
+    lines = []
+    if dialect == 'pwsh':
+        quote = lambda text: "'" + text.replace("'", "''") + "'"
+        lines += ["$env:PYTHONUTF8 = '1'", 'if (-not $env:%s) { $env:%s = %s }' % (BEGAN, BEGAN, quote(str(time.time())))]
+        lines += ['$env:Path = %s + $env:Path' % quote(''.join(f + ';' for f in folders))] if folders else []
+        lines += ['function global:%s { & python -X utf8 %s %s @args }' % (name, quote(HERE), name)
+                  for name in COMMANDS]
+        say = lambda text, colour: 'Write-Host %s -ForegroundColor %s' % (quote(text), colour)
+    else:
+        quote = lambda text: "'" + text.replace("'", "'\\''") + "'"
+        lines += ['export PYTHONUTF8=1', 'export %s="${%s:-%s}"' % (BEGAN, BEGAN, time.time())]
+        lines += ['export PATH=%s"$PATH"' % quote(''.join(f + ':' for f in folders))] if folders else []
+        lines += ['%s() { python -X utf8 %s %s "$@"; }' % (name, quote(HERE), name) for name in COMMANDS]
+        say = lambda text, _colour: 'printf "%%s\\n" %s >&2' % quote(text)
+    if not quiet:
+        lines.append(say('PATH  + ' + (', '.join(what for _f, what in adds) or 'nothing new'), 'DarkGray'))
+        if absent:
+            lines.append(say('absent: %s  -> run %s' % (', '.join(absent), 'setup.ps1' if WINDOWS else './setup.sh'),
+                             'Yellow'))
+        lines.append(say('commands: ' + ', '.join(COMMANDS), 'DarkGray'))
+    return '\n'.join(lines)
+
+
+def helpers(names):
+    """{pid} of the processes named one of `names`, as psutil sees them now."""
+    import psutil
+    names = {n + ('.exe' if WINDOWS else '') for n in names} | set(names)
+    return {p.pid for p in psutil.process_iter(['name']) if p.info['name'] in names}
+
+
+def stopped(names, before=(), since=None):
+    """How many processes named one of `names` were stopped: those not in `before`, younger than `since` if told."""
+    import psutil
+    count = 0
+    for pid in helpers(names) - set(before):
+        try:
+            process = psutil.Process(pid)
+            if since is None or process.create_time() >= since:
+                process.kill()
+                count += 1
+        except psutil.Error:
+            continue
+    return count
+
+
+def cube_cmake(argv):
+    """cube-cmake (cmake where it is absent) on `argv` in the tree, and the build helpers this call started
+    stopped: each `cube-cmake --build` starts a cube and a cube-cmsis-scanner, and neither exits."""
+    exe = shutil.which('cube-cmake') or shutil.which('cmake')
+    if exe is None:
+        print('neither cube-cmake nor cmake on PATH: run %s' % ('setup.ps1' if WINDOWS else './setup.sh --firmware'))
+        return 1
+    before = helpers(HELPERS)
+    try:
+        return subprocess.call([exe, *argv], cwd=ROOT)
+    finally:
+        stopped(HELPERS, before)
+
+
+def cbuild(argv):
+    """The firmware built by its preset - Debug unless one is named first - configured first where it never was;
+    the rest of `argv` the build's."""
+    with open(os.path.join(ROOT, 'CMakePresets.json'), encoding='utf-8') as f:
+        presets = [p['name'] for p in json.load(f)['buildPresets']]
+    preset = argv.pop(0) if argv and argv[0] in presets else presets[0]
+    if not os.path.isfile(os.path.join(ROOT, 'build', preset, 'CMakeCache.txt')):
+        code = cube_cmake(['--preset', preset])
+        if code:
+            return code
+    return cube_cmake(['--build', '--preset', preset, *argv])
+
+
+def cflash(argv):
+    """The image flashed over SWD and the core started - SWD under reset: any connect that asserts NRST on this
+    probe fails with 'Unable to get core ID'. The Debug image unless one is named."""
+    elf = argv[0] if argv else os.path.join('build', 'Debug', 'coaxial_63100.elf')
+    return subprocess.call(['STM32_Programmer_CLI', '-c', 'port=SWD', 'mode=UR', '-d', elf, '-v', '--start'],
+                           cwd=ROOT)
+
+
+def cubemx_found():
+    """STM32CubeMX's executable: in its bundle (sought, not assumed - the bundle's layout is ST's), else where its
+    installer puts it; None where it is nowhere."""
+    exe = 'STM32CubeMX' + ('.exe' if WINDOWS else '')
+    bundle = sorted(glob.glob(os.path.join(LOCAL, 'stm32cube', 'bundles', 'stm32cubemx-application', '**', exe),
+                              recursive=True))
+    places = [os.path.join(os.environ.get(v, ''), 'STMicroelectronics', 'STM32Cube', 'STM32CubeMX', exe)
+              for v in ('ProgramFiles', 'ProgramFiles(x86)')] + [
+        os.path.join(LOCAL, 'Programs', 'STMicroelectronics', 'STM32Cube', 'STM32CubeMX', exe),
+        os.path.expanduser(os.path.join('~', 'STM32CubeMX', exe))]
+    return next((p for p in bundle + places if os.path.isfile(p)), None)
+
+
+def cubemx(argv):
+    """The .ioc - the tree's unless one is named - opened in STM32CubeMX."""
+    found = cubemx_found()
+    if found is None:
+        print('STM32CubeMX is not installed: run %s' % ('setup.ps1' if WINDOWS else './setup.sh'))
+        return 1
+    subprocess.Popen([found, os.path.join(ROOT, argv[0] if argv else 'coaxial_63100.ioc')])
+    return 0
+
+
+def cubemx_script(argv):
+    """CubeMX headless on a script file, and the java it parks after: its headless runs do not exit."""
+    found = cubemx_found()
+    if found is None or not argv:
+        print('cubemx-script SCRIPT: STM32CubeMX headless on the script' if found else
+              'STM32CubeMX is not installed: run %s' % ('setup.ps1' if WINDOWS else './setup.sh'))
+        return 1
+    before = helpers(PARKED)
+    try:
+        return subprocess.call([found, '-q', argv[0]], cwd=ROOT)
+    finally:
+        stopped(PARKED, before)
+
+
+def cube_release(argv):
+    """The build helpers this shell's builds left stopped, what is older than it left alone; --all takes every one
+    and CubeMX's java too - the VS Code extension's own cube comes back within a second."""
+    every = '--all' in argv
+    count = stopped(HELPERS + (PARKED if every else ()),
+                    since=None if every else float(os.environ.get(BEGAN, '0') or 0))
+    print('released %d helper(s)' % count)
+    return 0
+
+
+def in_host(*words):
+    """`words` run by this interpreter in host/: its exit code."""
+    return subprocess.call([sys.executable, '-X', 'utf8', *words], cwd=os.path.join(ROOT, 'host'))
+
+
+#: A shell's commands: each a function of the same name there, run here on its words.
+COMMANDS = {
+    'cbuild': cbuild, 'cflash': cflash, 'cube-cmake': cube_cmake, 'cube-release': cube_release,
+    'cubemx': cubemx, 'cubemx-script': cubemx_script,
+    'board': lambda argv: in_host('-m', 'coaxial', *argv),
+    'dbg': lambda argv: in_host('dbg.py', *argv),
+    'board_chat': lambda argv: board_chat(argv),
+}
+
+
+def board_chat(argv):
+    """The prompt loop with the model's daemon up and the model loaded: host/board_chat.ps1's, PowerShell's."""
+    if not WINDOWS:
+        print('board_chat is host/board_chat.ps1, PowerShell on Windows; here: python -m coaxial_ollama')
+        return 1
+    return subprocess.call(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+                            os.path.join(ROOT, 'host', 'board_chat.ps1'), *argv])
+
+
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] in COMMANDS:
+        return COMMANDS[argv[0]](argv[1:])
+    parser = argparse.ArgumentParser(description=(__doc__ or '').split('\n', 1)[0])
+    parser.add_argument('--pwsh', action='store_true', help="what PowerShell runs (env.ps1's)")
+    parser.add_argument('--sh', action='store_true', help="what bash or zsh runs (env.sh's)")
+    parser.add_argument('--quiet', action='store_true', help='nothing said on success')
+    args = parser.parse_args(argv)
+    if not (args.pwsh or args.sh):
+        parser.error('--pwsh or --sh, or a command: ' + ', '.join(COMMANDS))
+    print(said('pwsh' if args.pwsh else 'sh', args.quiet))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

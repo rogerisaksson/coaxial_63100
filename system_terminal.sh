@@ -5,6 +5,6 @@
 set -euo pipefail
 root="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck disable=SC1091
-. "$root/env.sh"
+. "$root/env.sh" --quiet
 cd "$root/host"
 exec python -X utf8 -m terminal "$@"

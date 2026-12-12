@@ -1,17 +1,13 @@
-# This project's environment in the current shell (env.ps1's on Windows): source ./env.sh
+# This project's environment in the current shell (env.ps1's on Windows): source ./env.sh [--quiet]
 #
-# Python in UTF-8 whatever the locale, the environment setup.sh laid (.venv) active, and the firmware's build
-# by its CMake preset: cbuild [Debug|Release]. The system's packages put their tools on PATH themselves.
+# The environment setup.sh laid (.venv) active, then what host/tools/dev/shell.py says run: python in UTF-8,
+# the tools it finds before PATH, and its commands (cbuild, cflash and the rest) as functions.
 
-export PYTHONUTF8=1
 coaxial_root="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 if [ -f "$coaxial_root/.venv/bin/activate" ]; then
   # shellcheck disable=SC1091
   . "$coaxial_root/.venv/bin/activate"
+  eval "$(python -X utf8 "$coaxial_root/host/tools/dev/shell.py" --sh ${1:+"$1"})"
 else
   echo "env.sh: no environment at $coaxial_root/.venv - run ./setup.sh" >&2
 fi
-
-cbuild() {  # the firmware built by its CMake preset, Debug unless told
-  (cd "$coaxial_root" && cmake --preset "${1:-Debug}" && cmake --build --preset "${1:-Debug}")
-}
