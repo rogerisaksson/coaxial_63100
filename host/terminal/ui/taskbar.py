@@ -88,11 +88,36 @@ def _paired(key, what, lit=False):
     return pair
 
 
+#: The bars laid, by what each shows (`_shown`): a frame's bar is the last one's while its pairs, width and lit key
+#: are, not its Texts and grid laid again only for `chrome`'s cache of its rows (`_fast_key`) to throw away.
+_BARS: dict = {}
+BARS_KEPT = 64
+
+
+def _shown(pairs, width, lit_k):
+    """What a bar shows, whole: each pair's key and what - a Text's text, style and spans, all `_paired` takes of
+    it - the width it breaks at, the key lit."""
+    return (tuple((k, w) if isinstance(w, str) else (k, w.plain, w.style, tuple(w.spans)) for k, w in pairs),
+            width, lit_k)
+
+
 def footer(pairs, width=0, now=None):
     """The key bar: KEY: WHAT pairs on a reversed strip, terminal style - the page's from the left,
     broken between pairs onto a second row where `width` cells hold them not on one, cut where
-    they meet the terminal's own (TERMINAL_PAIRS) at its right end."""
+    they meet the terminal's own (TERMINAL_PAIRS) at its right end; the last bar laid that shows the same."""
     lit_k = _lit_key(now)
+    shown = _shown(pairs, width, lit_k)
+    bar = _BARS.get(shown)
+    if bar is None:
+        if len(_BARS) >= BARS_KEPT:
+            _BARS.clear()
+        bar = _BARS[shown] = _laid(pairs, width, lit_k)
+        setattr(bar, '_fast_key', shown)
+    return bar
+
+
+def _laid(pairs, width, lit_k):
+    """The bar `footer` shows, laid: the page's pairs from the left, the terminal's at its right end."""
     theirs = [p for p in pairs if isinstance(p[1], str) and p in TERMINAL_PAIRS]
     right = Text('   ', style='keys') + Text('  |  ', style='keys').join(
         _paired(*p, lit=_key_matches(p[0], lit_k)) for p in theirs)
@@ -113,7 +138,6 @@ def footer(pairs, width=0, now=None):
     for k, row in enumerate(rows):
         bar.add_row(row, *([right if k == 0 else Text('')] if theirs else []))
     bar.style = 'keys'
-    setattr(bar, '_fast_key', (tuple((str(k), w if isinstance(w, str) else w.plain) for k, w in pairs), width, lit_k))
     return bar
 
 
