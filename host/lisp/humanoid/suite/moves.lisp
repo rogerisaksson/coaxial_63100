@@ -82,6 +82,10 @@
 ;; its back. Bridged to -34 deg the robot's back bore 150-190 N to its feet's 150 and its heels slid back: 4 mm a
 ;; stroke on the coaxial legs, 0.55 m short of the middle after 12, 24 mm on the gynoid's; in line, pushed at
 ;; 30 deg/s, 0.13-0.23 m a stroke at four builds, 16 of 16 docks off by 6 cm and 0.1 rad lain within 0.06 m.
+;; As the robot's legs push it in (`:pull`) its hips open toward its lie at the pull's own pace, whatever the bed's
+;; height: told the puppet's -75 deg they opened off a bed 0.45 m up, where the robot sits folded -85, and folded
+;; further off one 0.50 m up, where it sits -69 - its trunk pitched 73 deg forward as its legs straightened, it
+;; stood up off the bed and fell (3 of 3; lain at the bed's middle and risen again in 3 of 3 with its hips opening).
 (defmove bed-entry []
   (let [;; the robot's feet's share of its weight planted; its pelvis pulled in from the bed's end (m); still under its speed
         ;; (m/s: lying still 0.000-0.003, the robot's pull 0.3-0.6); lying past its pitch (deg: flat -97 to -102);
@@ -94,7 +98,7 @@
      :holds false
      :phases [(:name :feet :ends :feet :next :pull :again :pull :goals (:knee [95.0 9.0] :ankle [0.0 30.0]))
               (:name :pull :ends :pulled :next :lie :again :lie
-               :goals (:shoulder [30.0 83.0] :elbow [0.0 30.0] :hip [-75.0 22.0] :knee [30.0 114.0] :ankle [0.0 46.0]))
+               :goals (:shoulder [30.0 83.0] :elbow [0.0 30.0] :hip [-10.0 22.0] :knee [30.0 114.0] :ankle [0.0 46.0]))
               (:name :lie :ends :lying :next :up :again :up
                :goals (:shoulder [0.0 23.0] :elbow [5.0 4.0] :hip [-10.0 50.0] :knee [15.0 12.0]))
               (:name :up :ends :reached :next :fold :again :fold :goals (:hip [-75.0 108.0] :knee [6.0 15.0]))
