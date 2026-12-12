@@ -357,11 +357,68 @@ def test_wep_past_the_soa(report):
                  len(trips) == 1 and refused, '%d trips, refused %s' % (len(trips), refused))
 
 
+def test_the_cockpit_reads_the_drives_power_and_the_speeds(report):
+    """The craft's VU: its drives' stages off the pack against their top on I_MAX (redline) and I_WEP, a drag pointer
+    at its peak; over it Garmin's GS and VS, retro, in seven-segment Braille; the frames' words centred."""
+    from coaxial.graphics import craft_view, retro_meters as rm
+    from machine.aircraft import pull
+    from terminal.views.quad import cockpit
+    rotors = [{'rotor': pull.ROTOR}] * 4
+    watts, rated, top = cockpit.drawn({'cells': {'watts': 1450.0}}, rotors)
+    said = [rm.watts_said(w, 8000.0) for w in (845.0, 1450.0, 9800.0, -300.0)]
+    report.check("the drives' watts off the pack, rated on I_MAX below I_WEP; W, KW, WEP, REGEN",
+                 watts == 1450.0 and rated == 4 * cockpit.stage_top(pull.I_MAX) and 0.0 < rated < top
+                 and cockpit.drawn({}, rotors)[0] == 0.0 and said == ['845W', '1.45KW', 'WEP 9.80KW', 'REGEN 300W'],
+                 (round(rated), round(top), said))
+    rm.reset_meters()
+    held = [rm._held_peak('t', p, t) for p, t in ((0.8, 0.0), (0.3, 1.0), (0.3, rm.VU_PEAK_HOLD_S + 1.0), (0.9, 9.0))]
+    report.check('the drag pointer holds the peak VU_PEAK_HOLD_S, is let down, pushed up again',
+                 held[:2] == [0.8, 0.8] and abs(held[2] - (0.8 - rm.VU_PEAK_FALL)) < 1e-9 and held[3] == 0.9, held)
+    ground = [tuple(round(x, 9) for x in rm.over_ground(v, a)) for v, a in (((3, 4), (0.6, 0.8)), ((0, 0), (0, 2)))]
+    report.check('ground speed km/h, its trend the acceleration along it over TREND_S',
+                 ground == [(18.0, 21.6), (0.0, 43.2)], ground)
+    box, lows = rm.ground_speed(84.0, 21.6, 150, 44, above=30), rm.ground_speed(84.0, -21.6, 150, 44, above=30)
+    vs, sink = rm.vertical_speed(2.4, 150, 44, above=26), rm.vertical_speed(-0.04, 150, 44, above=26)
+
+    def slots(laid, row, ats):
+        return [[laid[(row + i // 2, 2 + at + i % 2)][0] for i in range(4)] for at in ats]
+
+    def bits(four):
+        return [ch - rm.BRAILLE if ch > 32 else 0 for ch in four]
+    digits = [rm.GS_AT + rm.GS_STEP * k for k in range(rm.GS_DIGITS)]
+    bar = 2 + rm.GS_AT + rm.GS_STEP * rm.GS_DIGITS
+    report.check("84, a ghosted 8 before it, the trend's bar up, braking down",
+                 [bits(f) for f in slots(box, 27, digits)] == [list(rm.DIGIT_CELLS[d]) for d in (8, 8, 4)]
+                 and box[(27, 2 + rm.GS_AT)][1] != box[(27, 2 + digits[1])][1]
+                 and box[(27, bar)][0] != ord(' ') == box[(28, bar)][0]
+                 and lows[(28, bar)][0] != ord(' ') == lows[(27, bar)][0] and rm.ground_speed(84.0, 0.0, 60, 20) == {},
+                 sorted({r for r, _c in box}))
+    point = 2 + digits[-1] - 1
+    report.check('2.4 up: a ghosted tens, a point, an arrow; a sink under a tenth 0.0',
+                 [bits(f) for f in slots(vs, 23, digits)] == [list(rm.DIGIT_CELLS[d]) for d in (8, 2, 4)]
+                 and bits(slots(vs, 23, [bar - 2])[0]) == list(rm.ARROW_CELLS[0]) and vs[(24, point)][0] != ord(' ')
+                 and [bits(f) for f in slots(sink, 23, digits[1:])] == [list(rm.DIGIT_CELLS[0])] * 2
+                 and sink[(23, bar)][0] == ord(' '), sorted({r for r, _c in vs}))
+    pose = {'vel': (21.5, 2.4, 9.0), 'acc': (1.2, 0.0, 0.4)}
+    head = ((0.0, 0.0, 0.0), False, False, False, False, [(0.1, 300.0, 18.0)] * 4, ('M',) * 4,
+            pull.I_MAX, pull.I_WEP, {}, (0, False), True, False, False, 58.0, 60.0, 60.0, 0.3, False, None)
+    laid = [craft_view._resolve_inset({'_craft_inset': spec}, pose, 0.0, 0.0, 150, 44, 0, None, None, 0.0)[0]
+            for spec in (head + (watts, rated, top), head)]
+    rows = {}
+    for (r, c), (ch, _ink) in sorted(laid[0].items()):
+        rows[r] = rows.get(r, '') + chr(ch)
+    titled = [row for row in rows.values() if 'SPD' in row or 'PWR' in row]
+    report.check("the drives' power, the speeds over it, words centred; no power, none",
+                 titled == ['\u256d%s\u256e' % (' %s ' % w).center(rm.VU_W, '\u2500')
+                            for w in ('VERT SPD', 'GND SPD', 'VU PWR')] and not laid[1], titled)
+
+
 ROSTER = (test_the_boards_air_is_the_rotors, test_a_rotor_turns_by_its_pass,
           test_an_ask_is_rows_a_tick_of_its_loop,
           test_a_board_holds_its_clamp, test_full_tilt_cuts_no_rotor_alone,
           test_a_late_pass_is_its_steps, test_struck_it_is_begun_again,
-          test_its_rows_are_inside_the_shell, test_wep_past_the_soa)
+          test_its_rows_are_inside_the_shell, test_wep_past_the_soa,
+          test_the_cockpit_reads_the_drives_power_and_the_speeds)
 
 
 def main(argv=None):

@@ -26,6 +26,7 @@ def _resolve_inset(spec, pose, yaw, pitch, width, height, gate, line_, field, cl
     worst_soa = float(raw[17]) if len(raw) >= 18 else 0.0
     tx_on = bool(raw[18]) if len(raw) >= 19 else False
     tx_sticks = raw[19] if len(raw) >= 20 else None
+    watts, rated_w, top_w = raw[20:23] if len(raw) >= 23 else (None, 0.0, 0.0)
     if _WORKER_CUT[0] != cut:
         _WORKER_CUT[0] = cut
         onboard.reset_blur()
@@ -52,12 +53,22 @@ def _resolve_inset(spec, pose, yaw, pitch, width, height, gate, line_, field, cl
         out.update(foc_panel.docked(rotors, labels, width, height, i_max=i_max, clock=clock, taken=out, i_wep=i_wep))
     if r_on:
         out.update(avionics.gate_radar(pose['at'], yaw, width, height, gate, fld, clock, taken=out))
-    if vu_on and rotors:
-        full_a = max(float(i_wep), float(i_max) * 1.25, 1.0)
-        v_note = 'WEP %3.0fA' % min(999.0, peak_a) if over else '%4.1fA PK' % min(999.9, peak_a)
-        out.update(retro_meters.vu_meter(
-            peak_a / full_a, width, height, clock=clock, title='VU BUS A', note=v_note,
-            channel='craft', redline=min(0.92, float(i_max) / full_a), taken=out))
+    if vu_on and watts is not None and top_w > 0.0:
+        # Every drive's stage together, as the pack gives it, against their top on I_WEP; over it the speeds over
+        # the ground and up (y up).
+        vu = retro_meters.vu_meter(
+            max(0.0, watts) / top_w, width, height, clock=clock, title='VU PWR',
+            note=retro_meters.watts_said(watts, rated_w), channel='craft', redline=rated_w / top_w, taken=out)
+        out.update(vu)
+        vel, acc = (pose.get(k) for k in ('vel', 'acc'))
+        kmh, trend = retro_meters.over_ground((0.0, 0.0) if vel is None else (float(vel[0]), float(vel[2])),
+                                              (0.0, 0.0) if acc is None else (float(acc[0]), float(acc[2])))
+        gs = retro_meters.ground_speed(kmh, trend, width, height, above=min((r for r, _c in vu), default=None),
+                                       taken=out)
+        out.update(gs)
+        if gs:
+            out.update(retro_meters.vertical_speed(0.0 if vel is None else float(vel[1]), width, height,
+                                                   above=min(r for r, _c in gs), taken=out))
     if tx_on and tx_sticks:
         out.update(rc_tx.docked(tx_sticks, width, height, clock=clock, taken=out))
     if h_on:

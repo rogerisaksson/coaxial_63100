@@ -1,4 +1,4 @@
-"""C11-backed retro gauges: analog VU needle, MAGI Sync-Ratio scope, and hex telemetry strip."""
+"""C11 retro gauges: VU needle, ground and vertical speeds, MAGI Sync-Ratio scope, hex bus strip."""
 import collections
 import math
 import threading
@@ -24,10 +24,42 @@ VU_KIND_INKS = (
     (255, 206, 76),   # 4: mechanical needle (nominal)
     (255, 88, 66),    # 5: mechanical needle (redline / pegged)
     (220, 178, 86),   # 6: brass pivot jewel
+    (250, 240, 220),  # 7: peak-hold drag pointer
 )
+#: The peak-hold drag pointer: the needle's highest held VU_PEAK_HOLD_S, then let down VU_PEAK_FALL of the scale a
+#: second, as a meter's drag pointer and a deck's peak hold; its span along the needle (of the scale's radius).
+VU_PEAK_HOLD_S, VU_PEAK_FALL, VU_PEAK_SPAN = 1.5, 0.35, (0.72, 0.98)
+_VU_PEAK: dict = {}
 _VU_STATE: dict = {}
 _VU_STATE_MAX = 32
 _LOCK = threading.Lock()
+
+#: The ground speed's box over the VU (Garmin's GS, retro): its rows, its digits - seven segments of 4 x 7 dots each,
+#: the slot of 2 x 2 cells it fills a cell apart from the next, those before the first ghosted 8s - from its first
+#: cell, their inks and the trend's (Garmin's magenta), km/h a m/s; the trend Garmin's: what the speed will be in
+#: TREND_S as it gains now, a dot TREND_KMH_DOT of its bar.
+GS_ROWS, GS_DIGITS, GS_AT, GS_STEP = 2, 3, 2, 3
+GS_DIGIT_INK, GS_GHOST_INK, GS_TREND_INK, VS_SINK_INK = (118, 236, 210), (22, 46, 50), (232, 92, 216), (255, 175, 0)
+KMH, TREND_S, TREND_KMH_DOT = 3.6, 6.0, 2.5
+_SEGMENT_DOTS = {'a': ((1, 0), (2, 0)), 'b': ((3, 1), (3, 2)), 'c': ((3, 4), (3, 5)), 'd': ((1, 6), (2, 6)),
+                 'e': ((0, 4), (0, 5)), 'f': ((0, 1), (0, 2)), 'g': ((1, 3), (2, 3))}
+_DIGIT_SEGMENTS = ('abcdef', 'bc', 'abdeg', 'abcdg', 'bcfg', 'acdfg', 'acdefg', 'abc', 'abcdefg', 'abcdfg')
+#: The vertical speed's arrow (4 x 7 dots, up; down its mirror) and its decimal point, dots of the slot.
+_ARROW_DOTS = ((1, 0), (2, 0), (0, 1), (1, 1), (2, 1), (3, 1), *((x, y) for y in range(2, 7) for x in (1, 2)))
+_POINT_DOTS = ((1, 6),)
+
+
+def _slot_cells(dots):
+    """A 2 x 2-cell slot's four cells' Braille bits, its rows then columns, of its lit `dots` (x, y)."""
+    cells = [0, 0, 0, 0]
+    for x, y in dots:
+        cells[(y // DOTS_Y) * 2 + x // DOTS_X] |= BRAILLE_BITS[x % DOTS_X][y % DOTS_Y]
+    return tuple(cells)
+
+
+DIGIT_CELLS = tuple(_slot_cells([d for seg in segments for d in _SEGMENT_DOTS[seg]]) for segments in _DIGIT_SEGMENTS)
+ARROW_CELLS = (_slot_cells(_ARROW_DOTS), _slot_cells((x, 6 - y) for x, y in _ARROW_DOTS))
+POINT_CELLS = _slot_cells(_POINT_DOTS)
 
 #: Evangelion / MAGI dual-phase Sync-Ratio scope dimensions, history depth, and Rich styles.
 SYNC_W, SYNC_H, SYNC_HIST = 10, 3, 20
@@ -59,6 +91,7 @@ def reset_meters():
     """Reset VU spring-damper needle state and humanoid Sync-Ratio history across cuts."""
     with _LOCK:
         _VU_STATE.clear()
+        _VU_PEAK.clear()
         _SYNC_L.clear()
         _SYNC_R.clear()
 
@@ -94,48 +127,60 @@ def _step_vu(channel: str, target: float, clock: float) -> float:
     return max(0.0, min(1.0, pos + chatter))
 
 
+def _vu_at(w_px: int, h_px: int, frac: float, reach: float):
+    """The dial's dot `reach` of its radius out at `frac` of its scale (`rs_vu_needle`'s geometry)."""
+    cx, cy = (w_px - 1) * 0.5, (h_px - 1) + 0.6
+    ang = -1.26 + 2.52 * frac
+    return (int(math.floor(cx + w_px * 0.46 * reach * math.sin(ang) + 0.5)),
+            int(math.floor(cy - h_px * 0.88 * reach * math.cos(ang) + 0.5)))
+
+
+def _vu_plot(bits, kind, w_cells, h_cells, ix, iy, k):
+    """Dot (ix, iy) of the dial into `bits`, its cell's kind raised to `k`."""
+    if 0 <= ix < w_cells * DOTS_X and 0 <= iy < h_cells * DOTS_Y:
+        idx = (iy // DOTS_Y) * w_cells + (ix // DOTS_X)
+        bits[idx] |= BRAILLE_BITS[ix % DOTS_X][iy % DOTS_Y]
+        if k >= kind[idx]:
+            kind[idx] = k
+
+
 def _vu_py(w_cells: int, h_cells: int, frac: float, redline: float):
     """Pure-Python fallback matching `rs_vu_needle`."""
     n = w_cells * h_cells
     bits, kind = [0] * n, [0] * n
     w_px, h_px = w_cells * DOTS_X, h_cells * DOTS_Y
-    cx, cy = (w_px - 1) * 0.5, (h_px - 1) + 0.6
-    rx, ry = w_px * 0.46, h_px * 0.88
-    a_lo, a_hi = -1.26, 1.26
-
-    def plot(ix, iy, k):
-        if 0 <= ix < w_px and 0 <= iy < h_px:
-            idx = (iy // DOTS_Y) * w_cells + (ix // DOTS_X)
-            bits[idx] |= BRAILLE_BITS[ix % DOTS_X][iy % DOTS_Y]
-            if k >= kind[idx]:
-                kind[idx] = k
-
     for s in range(41):
         u = s / 40.0
-        ang = a_lo + (a_hi - a_lo) * u
-        plot(int(math.floor(cx + rx * math.sin(ang) + 0.5)),
-             int(math.floor(cy - ry * math.cos(ang) + 0.5)), 3 if u >= redline else 1)
+        _vu_plot(bits, kind, w_cells, h_cells, *_vu_at(w_px, h_px, u, 1.0), 3 if u >= redline else 1)
     for t_i in range(5):
         u = t_i * 0.25
-        ang = a_lo + (a_hi - a_lo) * u
-        sa, ca = math.sin(ang), math.cos(ang)
         for d in range(2):
-            sc = 0.82 + 0.14 * d
-            plot(int(math.floor(cx + rx * sc * sa + 0.5)),
-                 int(math.floor(cy - ry * sc * ca + 0.5)), 3 if u >= redline else 2)
+            _vu_plot(bits, kind, w_cells, h_cells, *_vu_at(w_px, h_px, u, 0.82 + 0.14 * d), 3 if u >= redline else 2)
     f_cl = max(0.0, min(1.0, frac))
-    n_ang = a_lo + (a_hi - a_lo) * f_cl
-    n_sa, n_ca = math.sin(n_ang), math.cos(n_ang)
     nk = 5 if f_cl >= redline else 4
     n_seg = max(w_px, h_px)
     for s in range(1, n_seg + 1):
-        u = (s / float(n_seg)) * 0.92
-        plot(int(math.floor(cx + rx * u * n_sa + 0.5)),
-             int(math.floor(cy - ry * u * n_ca + 0.5)), nk)
-    pcx = int(math.floor(cx + 0.5))
+        _vu_plot(bits, kind, w_cells, h_cells, *_vu_at(w_px, h_px, f_cl, (s / float(n_seg)) * 0.92), nk)
+    pcx = int(math.floor((w_px - 1) * 0.5 + 0.5))
     for dx in (-1, 0, 1):
-        plot(pcx + dx, h_px - 1, 6)
+        _vu_plot(bits, kind, w_cells, h_cells, pcx + dx, h_px - 1, 6)
     return bits, kind
+
+
+def _held_peak(channel: str, pos: float, clock: float) -> float:
+    """The drag pointer of `channel`'s needle at `pos`: pushed up by it, held VU_PEAK_HOLD_S at its highest, then
+    let down VU_PEAK_FALL of the scale a second, never under the needle; a clock run back starts it anew."""
+    t = float(clock)
+    with _LOCK:
+        peak, held, last = _VU_PEAK.get(channel, (pos, t, t))
+        if t < last or pos >= peak:
+            peak, held = pos, t
+        elif t - held > VU_PEAK_HOLD_S:
+            peak = max(pos, peak - VU_PEAK_FALL * (t - max(last, held + VU_PEAK_HOLD_S)))
+        if channel not in _VU_PEAK and len(_VU_PEAK) >= _VU_STATE_MAX:
+            _VU_PEAK.pop(next(iter(_VU_PEAK)), None)
+        _VU_PEAK[channel] = (peak, held, t)
+    return peak
 
 
 def vu_meter(target_frac: float, width: int, height: int, clock: float = 0.0,
@@ -155,20 +200,17 @@ def vu_meter(target_frac: float, width: int, height: int, clock: float = 0.0,
     pos = _step_vu(channel, target_frac, clock)
     got = c_retro.vu_needle(VU_W, VU_H, pos, redline)
     bits, kind = _vu_py(VU_W, VU_H, pos, redline) if got is None else got
-    out, f_pk = {}, packed(FRAME_INK)
+    bits, kind = list(bits), list(kind)
+    peak = _held_peak(channel, pos, clock)
+    w_px, h_px = VU_W * DOTS_X, VU_H * DOTS_Y
+    for s in range(VU_H * DOTS_Y):
+        reach = VU_PEAK_SPAN[0] + (VU_PEAK_SPAN[1] - VU_PEAK_SPAN[0]) * s / (VU_H * DOTS_Y - 1.0)
+        _vu_plot(bits, kind, VU_W, VU_H, *_vu_at(w_px, h_px, peak, reach), 7)
+    out = {}
     hot = pos >= redline
-    n_lbl = note or ('PEAK %3.0f%%' % (pos * 100.0))
-    n_ink = VU_CRIT_INK if hot else VU_NOTE_INK
-    for row_i, corners, lbl, ink in ((top, FRAME_CORNERS[:2], title, VU_TITLE_INK),
-                                     (top + VU_H + 1, FRAME_CORNERS[2:], n_lbl, n_ink)):
-        tag = ' %s ' % lbl[:VU_W - 2]
-        at_c = 1 if row_i == top else max(1, VU_W - 1 - len(tag))
-        edge = [(ord('\u2500'), f_pk)] * VU_W
-        edge[at_c:at_c + len(tag)] = [(ord(ch), packed(ink)) for ch in tag]
-        for ci, cell in enumerate([(ord(corners[0]), f_pk)] + edge[:VU_W] + [(ord(corners[1]), f_pk)]):
-            out[(row_i, left + ci)] = cell
+    _framed(out, top, left, top + VU_H + 1, title, note or ('PEAK %3.0f%%' % (pos * 100.0)),
+            VU_CRIT_INK if hot else VU_NOTE_INK)
     for r in range(VU_H):
-        out[(top + 1 + r, left)] = out[(top + 1 + r, left + VU_W + 1)] = (ord('\u2502'), f_pk)
         base = r * VU_W
         for c in range(VU_W):
             b = bits[base + c]
@@ -176,6 +218,99 @@ def vu_meter(target_frac: float, width: int, height: int, clock: float = 0.0,
             rgb = VU_KIND_INKS[k] if k < len(VU_KIND_INKS) else VU_KIND_INKS[1]
             out[(top + 1 + r, left + 1 + c)] = (BRAILLE + b if b else ord(' '), packed(rgb, VU_BG))
     return out
+
+
+def _framed(out, top, left, bottom, title, note, note_ink):
+    """A gauge's frame into `out`, VU_W wide inside: `title` centred on its top edge, `note` on its bottom edge in
+    `note_ink`, its sides between."""
+    f_pk = packed(FRAME_INK)
+    for row_i, corners, lbl, ink in ((top, FRAME_CORNERS[:2], title, VU_TITLE_INK),
+                                     (bottom, FRAME_CORNERS[2:], note, note_ink)):
+        tag = ' %s ' % lbl[:VU_W - 2]
+        at_c = max(0, (VU_W - len(tag)) // 2)
+        edge = [(ord('\u2500'), f_pk)] * VU_W
+        edge[at_c:at_c + len(tag)] = [(ord(ch), packed(ink)) for ch in tag]
+        for ci, cell in enumerate([(ord(corners[0]), f_pk)] + edge[:VU_W] + [(ord(corners[1]), f_pk)]):
+            out[(row_i, left + ci)] = cell
+    for r in range(top + 1, bottom):
+        out[(r, left)] = out[(r, left + VU_W + 1)] = (ord('\u2502'), f_pk)
+
+
+def watts_said(watts: float, rated: float) -> str:
+    """The drives' watts as their VU's note says them: KW from a thousand, WEP past `rated`, REGEN braking."""
+    mag = abs(watts)
+    told = '%.2fKW' % (mag / 1000.0) if mag >= 1000.0 else '%.0fW' % mag
+    return ('REGEN ' if watts < 0.0 else 'WEP ' if watts > rated else '') + told
+
+
+def over_ground(vel, acc) -> tuple[float, float]:
+    """(Speed over the ground, its trend: what it gains in TREND_S as it gains now), km/h, of `vel` and `acc` along
+    the ground's two axes (m/s, m/s^2): from rest, all of the acceleration."""
+    speed = math.hypot(vel[0], vel[1])
+    along = (vel[0] * acc[0] + vel[1] * acc[1]) / speed if speed > 0.0 else math.hypot(acc[0], acc[1])
+    return speed * KMH, along * TREND_S * KMH
+
+
+def _readout_top(width: int, height: int, above, taken):
+    """The top row of a readout box (GS_ROWS inside, VU wide) docked over row `above` - where the VU docks without
+    one -, None where the screen or what is laid leaves it no room."""
+    if width < VU_MIN_W or height < VU_MIN_H:
+        return None
+    left, box_w = 1, VU_W + 2
+    if above is None:
+        left_taken = [r for r, c in taken if left <= c < left + box_w and r >= height // 2]
+        above = min(left_taken) if left_taken else height - 3
+    top = above - GS_ROWS - 2
+    if top < 2 or any((r, c) in taken for r in range(top, top + GS_ROWS + 2) for c in range(left, left + box_w)):
+        return None
+    return top
+
+
+def _readout(top: int, title: str, unit: str, told: str, slots: dict) -> dict:
+    """A readout box at `top`: `told`'s digits in seven segments from GS_AT a GS_STEP apart (a space a ghosted 8), and
+    `slots` - {first cell: (its slot's four cells, ink)} - over them, framed with `title` and `unit`."""
+    out = {}
+    _framed(out, top, 1, top + GS_ROWS + 1, title, unit, VU_NOTE_INK)
+    cells = [[0, GS_DIGIT_INK] for _ in range(GS_ROWS * VU_W)]
+    lit = {GS_AT + GS_STEP * k: (DIGIT_CELLS[int(ch)], GS_DIGIT_INK) if ch != ' ' else (DIGIT_CELLS[8], GS_GHOST_INK)
+           for k, ch in enumerate(told)}
+    for at, (four, ink) in {**lit, **slots}.items():
+        for i, bits in enumerate(four):
+            cell = cells[(i // 2) * VU_W + at + i % 2]
+            cell[0] |= bits
+            cell[1] = ink if bits else cell[1]
+    for i, (bits, ink) in enumerate(cells):
+        out[(top + 1 + i // VU_W, 2 + i % VU_W)] = (BRAILLE + bits if bits else ord(' '), packed(ink, VU_BG))
+    return out
+
+
+def ground_speed(kmh: float, trend: float, width: int, height: int, above=None, taken=()) -> dict:
+    """Garmin's GS box, retro, over the VU's top row `above`: the speed over ground in seven-segment Braille digits,
+    those before the first ghosted 8s, KM/H; its trend a magenta bar up or down from the middle, a dot each
+    TREND_KMH_DOT."""
+    top = _readout_top(width, height, above, taken)
+    if top is None:
+        return {}
+    dots = min(DOTS_Y, int(round(abs(trend) / TREND_KMH_DOT)))
+    ys = range(DOTS_Y - 1, DOTS_Y - 1 - dots, -1) if trend > 0.0 else range(DOTS_Y, DOTS_Y + dots)
+    bar = _slot_cells((x, y) for y in ys for x in (0, 1))
+    told = '%*d' % (GS_DIGITS, min(10 ** GS_DIGITS - 1, int(round(max(0.0, kmh)))))
+    return _readout(top, 'GND SPD', 'KM/H', told, {GS_AT + GS_STEP * GS_DIGITS: (bar, GS_TREND_INK)})
+
+
+def vertical_speed(ms: float, width: int, height: int, above=None, taken=()) -> dict:
+    """Garmin's VS, retro, over the GS box's top row `above`: the climb or sink in m/s to a tenth in the GS's digit
+    slots, its point between the last two, an arrow up (mint) or down (amber) where it is not 0.0."""
+    top = _readout_top(width, height, above, taken)
+    if top is None:
+        return {}
+    tenths = min(10 ** GS_DIGITS - 1, int(round(abs(ms) * 10.0)))
+    told = '%*d' % (GS_DIGITS, tenths)
+    told = told[:-2] + told[-2].replace(' ', '0') + told[-1]
+    slots = {GS_AT + GS_STEP * (GS_DIGITS - 1) - 1: (POINT_CELLS, GS_DIGIT_INK)}
+    if tenths:
+        slots[GS_AT + GS_STEP * GS_DIGITS] = (ARROW_CELLS[ms < 0.0], VS_SINK_INK if ms < 0.0 else GS_DIGIT_INK)
+    return _readout(top, 'VERT SPD', 'M/S', told, slots)
 
 
 def _sync_py(w_cells: int, h_cells: int, left_w, right_w, warn_thr: float):

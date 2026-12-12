@@ -47,7 +47,7 @@ from terminal.ui.stage import boot, stage
 from terminal.ui.taskbar import room
 from terminal.views.playback import Playback
 from terminal.views.quad import flight as flown
-from terminal.views.quad import flying, traces
+from terminal.views.quad import cockpit, flying, traces
 
 TITLE = 'QUAD ACRO FLYING'
 
@@ -294,7 +294,7 @@ def _craft_inset_spec(now, rotors, flight, held, labels, width, chased, craft_na
         bool(held['horizon']), [(r['angle'], r['w'], r['amps']) for r in rotors],
         labels, pull.I_MAX, pull.I_WEP, recorder.corner(held.get('recording'), width),
         (now['epoch'], chased), bool(held['vu']), bool(held['hex_bus']),
-        bool(held['flir']), volts, peak_c, board_c, worst_soa, tx_on, sticks)}
+        bool(held['flir']), volts, peak_c, board_c, worst_soa, tx_on, sticks, *cockpit.drawn(flight, rotors))}
 
 
 def _unlinked(step, count, emu):
