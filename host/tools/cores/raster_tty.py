@@ -14,12 +14,23 @@ from tools.cores import raster
 _LOCK = threading.Lock()
 _BOUND: list = [None]
 _LAY: list = [None]
+_ROW: list = [None]
 
 
 def lay():
     """quick's `tty_lay`, or None where the extension is not built here - nor waited for while the warm-up builds
     it (`raster.deferred`)."""
-    fn = _LAY[0]
+    return _quick('tty_lay', _LAY)
+
+
+def row():
+    """quick's `tty_row` (terminal.ui.chrome_row._Row's reading of a line), or None as `lay`."""
+    return _quick('tty_row', _ROW)
+
+
+def _quick(name, held):
+    """quick's function `name`, kept in `held` once found or found missing; None while the warm-up builds it."""
+    fn = held[0]
     if fn is not None:
         return fn or None
     from tools.cores import quick
@@ -28,8 +39,8 @@ def lay():
             if raster._DEFER[0] > 0:
                 return None
     mod = quick.module()
-    fn = getattr(mod, 'tty_lay', None) if mod is not None else None
-    _LAY[0] = fn if fn is not None else False
+    fn = getattr(mod, name, None) if mod is not None else None
+    held[0] = fn if fn is not None else False
     return fn
 
 

@@ -12,7 +12,7 @@
 /* 2^64 over the golden ratio: a style's address spread over the slots (Fibonacci hashing). */
 #define TTY_GOLDEN 0x9E3779B97F4A7C15ull
 
-static PyObject *segs_name, *put_name, *single_name;
+static PyObject *segs_name, *put_name, *single_name, *bgcolor_name, *nothing;
 
 /* A frame's planes and the plane's styles, as tty_plane lays them. */
 typedef struct
@@ -37,7 +37,118 @@ int quick_tty_ready(void)
   segs_name = PyUnicode_InternFromString("segs");
   put_name = PyUnicode_InternFromString("put");
   single_name = PyUnicode_InternFromString("single");
-  return (segs_name == NULL || put_name == NULL || single_name == NULL) ? -1 : 0;
+  bgcolor_name = PyUnicode_InternFromString("_bgcolor");
+  nothing = PyUnicode_FromString("");
+  return (segs_name == NULL || put_name == NULL || single_name == NULL || bgcolor_name == NULL || nothing == NULL)
+           ? -1
+           : 0;
+}
+
+/* Whether `c` is drawn as box or Braille: one cell on any terminal. */
+static int tty_drawn(Py_UCS4 c)
+{
+  return (c >= 0x2500u && c <= 0x259Fu) || (c >= 0x2800u && c <= 0x28FFu);
+}
+
+/* Whether segment text `text` is one cell a character as chrome_row reads a segment: all of it ASCII, all of it
+ * what terminal.ui.marquee.HAS_WIDE finds nothing of (ASCII, box, Braille), or all of it what
+ * machine.rig.hud_locale.is_single_cell holds single (printable ASCII, box, Braille, halfwidth kana). */
+static int tty_one_cell(PyObject *text)
+{
+  if (PyUnicode_IS_ASCII(text))
+    return 1;
+  const int        kind = PyUnicode_KIND(text);
+  const void      *data = PyUnicode_DATA(text);
+  const Py_ssize_t len = PyUnicode_GET_LENGTH(text);
+  int              unwide = 1, single = 1;
+  for (Py_ssize_t k = 0; k < len && (unwide || single); k++)
+  {
+    const Py_UCS4 c = PyUnicode_READ(kind, data, k);
+    unwide = unwide && (c < 0x80u || tty_drawn(c));
+    single = single && ((c >= 0x20u && c <= 0x7Eu) || tty_drawn(c) || (c >= 0xFF61u && c <= 0xFF9Fu));
+  }
+  return unwide || single;
+}
+
+/* 1 where segment `seg`'s style has a background of its own, 0 where not, -1 where its style keeps no `_bgcolor`
+ * (rich's slot behind `bgcolor`: the row's own reading then). */
+static int tty_backed(PyObject *seg)
+{
+  PyObject *style = PyTuple_GET_ITEM(seg, 1);
+  if (style == Py_None)
+    return 0;
+  PyObject *bg = PyObject_GetAttr(style, bgcolor_name);
+  if (bg == NULL)
+  {
+    PyErr_Clear();
+    return -1;
+  }
+  const int backed = bg != Py_None;
+  Py_DECREF(bg);
+  return backed;
+}
+
+/* row(line): a line rich rendered as (its segments past its controls, their text, each cell's background - 1 under
+ * a segment whose style has one, bytes of nothing where none has), each character one cell
+ * (terminal.ui.chrome_row._Row's own reading of it, bit for bit); None where a character may be wide or a style
+ * keeps no `_bgcolor`, for the row to read itself. */
+PyObject *quick_tty_row(PyObject *self, PyObject *line)
+{
+  (void)self;
+  PyObject *seq = PySequence_Fast(line, "a row's segments");
+  if (seq == NULL)
+    return NULL;
+  const Py_ssize_t n = PySequence_Fast_GET_SIZE(seq);
+  PyObject       **items = PySequence_Fast_ITEMS(seq);
+  PyObject        *segs = PyList_New(0), *texts = PyList_New(0), *out = NULL;
+  Py_ssize_t       cells = 0;
+  int              backed = 0, ok = segs != NULL && texts != NULL;
+  for (Py_ssize_t i = 0; ok && i < n; i++)
+  {
+    PyObject *seg = items[i];
+    if (!PyTuple_Check(seg) || PyTuple_GET_SIZE(seg) < 3 || !PyUnicode_Check(PyTuple_GET_ITEM(seg, 0)))
+    {
+      ok = 0;
+      break;
+    }
+    if (PyTuple_GET_ITEM(seg, 2) != Py_None)
+      continue;
+    PyObject        *text = PyTuple_GET_ITEM(seg, 0);
+    const Py_ssize_t len = PyUnicode_GET_LENGTH(text);
+    ok = tty_one_cell(text);
+    const int back = ok ? tty_backed(seg) : 0;
+    ok = ok && back >= 0 && PyList_Append(segs, seg) == 0 && PyList_Append(texts, text) == 0;
+    backed |= back > 0;
+    cells += len;
+  }
+  if (ok)
+  {
+    PyObject *joined = PyUnicode_Join(nothing, texts);
+    PyObject *bg = backed ? PyByteArray_FromStringAndSize(NULL, cells) : PyBytes_FromStringAndSize(NULL, cells);
+    if (joined != NULL && bg != NULL)
+    {
+      char      *cell = backed ? PyByteArray_AS_STRING(bg) : PyBytes_AS_STRING(bg);
+      Py_ssize_t at = 0;
+      memset(cell, 0, (size_t)cells);
+      for (Py_ssize_t i = 0; backed && i < PyList_GET_SIZE(segs); i++)
+      {
+        PyObject        *seg = PyList_GET_ITEM(segs, i);
+        const Py_ssize_t len = PyUnicode_GET_LENGTH(PyTuple_GET_ITEM(seg, 0));
+        if (tty_backed(seg) > 0)
+          memset(cell + at, 1, (size_t)len);
+        at += len;
+      }
+      out = PyTuple_Pack(3, segs, joined, bg);
+    }
+    Py_XDECREF(joined);
+    Py_XDECREF(bg);
+  }
+  Py_XDECREF(segs);
+  Py_XDECREF(texts);
+  Py_DECREF(seq);
+  if (out == NULL && !PyErr_Occurred())
+    Py_RETURN_NONE;
+  return out;
 }
 
 /* An ndarray's data where it is C-contiguous, writeable, native, of `type_num` and `min_len` items at the least. */

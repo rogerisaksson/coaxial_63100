@@ -173,10 +173,57 @@ def test_a_frame_lasts_whole_refreshes_of_the_screen(report):
                  abs(laid['144'][2] - 8 / 144) < 1e-12, laid['144'][2])
 
 
+def test_a_row_is_read_in_c_as_its_twin_reads_it(report):
+    """quick_tty.c's `tty_row` reads a rendered line as chrome_row._Row's own reading (`_read`) does, bit for bit -
+    its segments past its controls, its text, each cell's background and its type -: rows rich renders of a panel,
+    a table, kana, Braille and box drawing, and lines hand made at the reading's edges; a line with a character
+    that may be wide (a dot, a square, kana beside a control) handed to the row's own reading."""
+    from rich import box
+    from rich.console import Console
+    from rich.panel import Panel
+    from rich.segment import ControlType, Segment
+    from rich.style import Style
+    from rich.table import Table
+    from rich.text import Text
+    from terminal.ui import chrome_row
+    from tools.cores import raster_tty
+    row = raster_tty.row()
+    if row is None:
+        report.skip('a row read in C as its twin reads it', 'quick is not built here')
+        return
+    console = Console(width=60, color_system='truecolor', force_terminal=True, legacy_windows=False)
+    table = Table(box=box.SQUARE, style='on grey11')
+    table.add_column('ﾚｰﾀﾞｰ', style='cyan on black')
+    table.add_row(Text('\u28ff\u2840 ok', style='bold yellow on red'), )
+    table.add_row(Text('\u25aa dot \u00b7 sq', style='green'))
+    rendered = console.render_lines(Panel(table, title='ｺｱｷｼｬﾙ'), pad=True)
+    bg, fg = Style(bgcolor='red'), Style(color='blue')
+    made = [[Segment('ｺｱｷｼｬﾙ', fg), Segment(' x', bg)], [Segment('\u25aa \u00b7', fg)], [Segment('ｱ\tｲ', fg)],
+            [Segment('\u28ff', bg), Segment('ﾛﾞ', None), Segment('\u2500', fg), Segment('ab\x01', bg)],
+            [Segment('ｱ\x7f', fg)], [], [Segment('pre', fg), Segment('', None, [(ControlType.HOME,)]), Segment('post')]]
+    apart, by_c = [], 0
+    for line in list(rendered) + made:
+        got = row(line)
+        twin = chrome_row._Row.__new__(chrome_row._Row)
+        twin._read(line)
+        if got is None:
+            continue
+        by_c += 1
+        segs, text, back = got
+        if (text, bytes(back), type(back), [tuple(x) for x in segs], True) != (
+                twin.text, bytes(twin.bg), type(twin.bg), [tuple(x) for x in twin.segs], twin.single):
+            apart.append(repr(text))
+    report.check('every line C reads, read as the row reads it', by_c >= len(rendered) and not apart,
+                 (by_c, len(rendered) + len(made), apart[:3]))
+    report.check('a line with a character that may be wide is the row\'s own',
+                 [row(line) is None for line in made[1:3] + made[4:5]] == [True, True, True])
+
+
 ROSTER = (
     test_a_frame_is_written_from_its_cell_planes,
     test_a_terminal_that_stops_reading_holds_no_frame_loop,
     test_a_frame_lasts_whole_refreshes_of_the_screen,
+    test_a_row_is_read_in_c_as_its_twin_reads_it,
 )
 
 

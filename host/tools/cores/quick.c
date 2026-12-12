@@ -462,6 +462,8 @@ static PyMethodDef methods[] = {
    "unpack_overlay(dict, ov_r, ov_c, ov_ch, ov_k): unpack overlay dict straight into SoA buffers."},
   {"tty_lay", (PyCFunction)(void (*)(void))quick_tty_lay, METH_FASTCALL,
    "tty_lay(rows, width, bands, bounds, slots, sids, styles, spinner, glyph, key, ok, mark): a frame's cells."},
+  {"tty_row", quick_tty_row, METH_O,
+   "tty_row(line): a rendered line's (segments, text, backgrounds), its cells one each; None where it is not."},
   {NULL, NULL, 0, NULL}};
 
 static struct PyModuleDef quick = {PyModuleDef_HEAD_INIT, "_quick",

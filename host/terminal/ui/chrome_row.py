@@ -9,6 +9,7 @@ from rich.style import Style
 from rich.text import Text
 
 from machine.rig import hud_locale
+from tools.cores import raster_tty
 from terminal.ui.marquee import HAS_WIDE
 
 #: A blank cell's characters: a space, an empty braille cell.
@@ -74,6 +75,16 @@ class _Row:
         return row
 
     def __init__(self, line):
+        laid = raster_tty.row()
+        got = laid(line) if laid is not None else None
+        if got is not None:                 # quick_tty.c's reading, each cell one: this row's own below, bit for bit
+            self.segs, self.text, self.bg = got
+            self.put, self.single = {}, True
+            return
+        self._read(line)
+
+    def _read(self, line):
+        """`line` read here: its segments past its controls, its cells' chars and backgrounds, wide ones too."""
         has_ctrl = False
         for seg in line:
             if seg.control:
