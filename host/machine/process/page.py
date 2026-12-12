@@ -144,7 +144,7 @@ def boot_humanoid(state, boot, say, ahead_cls, limb_cls):
     sp = peripherals.world()['sprung']
     drives = sum(len(s.actuators) for s in TYPES['gynoid'].body)
     st0, st1, st2, st3 = sp['boot_stages']
-    with boot('LINKING HUMANOID') as step:
+    with boot('LINKING %d SERVOS' % drives) as step:
         step(st0, 'MUJOCO & LISP')
         body = state['body'] = Running(realtime=not state.get('max', False), shown=0.0, ber=edge.LINE_BER)
         say('ok', 'body', '%.1f kg, %d drives, MuJoCo at 1 kHz in its own process%s'

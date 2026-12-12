@@ -2,6 +2,7 @@
 
 One emulated at a 28th of real time is stamped, timed out and waited on at its own pace
 (tools.emu), so a record 20 ms apart on the board is 20 ms apart here."""
+import threading
 import time
 
 
@@ -18,6 +19,8 @@ class HostClock:
         self._read_board = virtual or (lambda: 0.0)
         self._scale = scale or (lambda: 1.0)
         self._pace = 1.0
+        #: Held while the board's time is read: a bus's boards armed side by side read one clock.
+        self._reading = threading.Lock()
         if virtual is not None:
             at = virtual()
             self._wall_at, self._perf_at = time.time() - at, time.perf_counter() - at
@@ -32,12 +35,13 @@ class HostClock:
     def _sync(self):
         """The board's time read, and its pace since the last read - wall s a board s, over a
         read period at least, under one the monitor's own latency."""
-        now, mono = self._read_board(), time.monotonic()
-        if mono - self._read_at > self.READ_S and now > self._read:
-            self._pace = (mono - self._read_at) / (now - self._read)
-        self._read, self._read_at = now, mono
-        self._last = max(self._last, now)
-        return self._last
+        with self._reading:
+            now, mono = self._read_board(), time.monotonic()
+            if mono - self._read_at > self.READ_S and now > self._read:
+                self._pace = (mono - self._read_at) / (now - self._read)
+            self._read, self._read_at = now, mono
+            self._last = max(self._last, now)
+            return self._last
 
     def _board(self):
         """The board's seconds: read every READ_S, carried between at the scale, never back."""

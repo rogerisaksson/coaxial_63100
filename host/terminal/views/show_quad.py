@@ -211,7 +211,7 @@ def _boot_craft(craft, gfx, flown_mod, labels, word, args, banner):
     flight reached them: Renode's, or the stand-ins."""
     port = args.port
     asked = not args.simulated and str(port or '').startswith('emulator://')
-    with boot('LINKING %s ROTORS' % word.upper()) as ready:
+    with boot('LINKING %d %s' % (len(labels), flown_mod.DRIVES.upper())) as ready:
         drawing = _ahead.take(gfx.__name__, 'render', waits=bool(args.frames), laid=True,
                               grace_s=0.0 if args.frames else _AHEAD_GRACE_S)
         apart = None

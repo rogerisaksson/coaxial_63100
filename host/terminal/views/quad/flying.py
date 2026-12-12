@@ -18,6 +18,7 @@ import os
 import sys
 import time
 import traceback
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 
 from coaxial import Coaxial63100
@@ -272,6 +273,28 @@ def _warm_core(core, sky, law, flight, rotors=()):
         sky.reset()
 
 
+def _armed(flown, rigs, models, side_by_side):
+    """(the rotors `flown.arm` armed of `rigs` under `models`, in their order; the first arming's
+    failure, or None): emulated boards `side_by_side` - their arming waits on Renode's clock and its
+    bus, 11 s a board one after another -, the stand-ins one after another, as they compute."""
+    def arm(pair):
+        return flown.arm(pair[0], rotor_m=pair[1])
+    outcomes = []
+    if side_by_side:
+        with ThreadPoolExecutor(max_workers=len(rigs)) as pool:
+            futures = [pool.submit(arm, pair) for pair in zip(rigs, models)]
+        outcomes = [(None, f.exception()) if f.exception() is not None else (f.result(), None) for f in futures]
+    else:
+        for pair in zip(rigs, models):
+            try:
+                outcomes.append((arm(pair), None))
+            except BaseException as exc:
+                outcomes.append((None, exc))
+                break
+    return ([rotor for rotor, _exc in outcomes if rotor is not None],
+            next((exc for _rotor, exc in outcomes if exc is not None), None))
+
+
 class Flight:
 
     """A craft's flight as `apart.paced` steps it: its time `t`, its `epoch` - begun again each
@@ -281,21 +304,24 @@ class Flight:
         self.flown, self.rotors, self.mirror = flown, [], None
         emu = str(port or '').startswith('emulator://')
         bus = 'emulator://?nodes=%d' % count if port == 'emulator://' else str(port)
+        opened = []
         try:
             models = getattr(craft, 'DRIVE_ROTORS', (getattr(craft, 'ROTOR', pull.ROTOR),) * count)
             for u in range(1, count + 1):
-                rig = (Coaxial63100(port=bus, unit=u, execution_mode=EMULATED).open()
-                       if emu else Coaxial63100(execution_mode=SIMULATED).open())
-                try:
-                    self.rotors.append(flown.arm(rig, rotor_m=models[u - 1]))
-                except BaseException:
-                    with suppress(Exception):
-                        rig.close()
-                    raise
+                opened.append(Coaxial63100(port=bus, unit=u, execution_mode=EMULATED).open()
+                              if emu else Coaxial63100(execution_mode=SIMULATED).open())
+            self.rotors, failed = _armed(flown, opened, models, emu)
+            if failed is not None:
+                raise failed
             rigs = [r['emu'] for r in self.rotors if r.get('emu') is not None]
             self.mirror = Mirrored(rigs) if rigs else None
             self.sky = craft.Sky(grounds.world(getattr(flown, 'FIELD', None)))
         except BaseException:
+            armed = {id(r.get('emu') or r['rig']) for r in self.rotors}
+            for rig in opened:
+                if id(rig) not in armed:
+                    with suppress(Exception):
+                        rig.close()
             self.close()
             raise
         self.route, self.law, self.flight = aerobatics.routine(flown.CARD), aerokin.fresh(), flown.fresh()

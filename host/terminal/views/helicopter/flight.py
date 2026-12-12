@@ -17,6 +17,8 @@ from terminal.views.quad.flight import (CRASHED, CRASH_S, TICK_S, _step_bus_and_
 
 #: The helicopter's two 63100 drives: main rotor on the mast and tail rotor on the boom.
 ROTORS = ('MAIN', 'TAIL')
+#: What they turn, as the page's LINKING names them: rotors, as the quad's.
+DRIVES = qflight.DRIVES
 
 #: The page's flights: the 3D helicopter routine first, then the 16-gate race course.
 CARD = sweep.opened(helicopter.CARD) + helicopter.COURSE_CARD
