@@ -130,7 +130,7 @@ def test_the_frames_leave_on_their_beat(report):
     import time
     import rich.console
     from rich.text import Text
-    from terminal.ui import screen
+    from terminal.ui import refresh, screen
     writes, drawn, dice = [], [], random.Random(3)
     before = _slept(random.Random(5), 40, 0.05)
 
@@ -163,7 +163,8 @@ def test_the_frames_leave_on_their_beat(report):
     beat_spike = screen.Beat(0.05)
     beat_spike.took(10.0)
     beat_ok = (cold_wait == 0.0 and warm_lead >= 0.035 + screen.LEAD_MARGIN_S - 1e-9
-               and abs(warm_wait - max(0.0, 0.05 - warm_lead - 2.0 * screen.LEAD_MARGIN_S)) < 1e-9
+               and abs(warm_wait - max(0.0, refresh.laid(max(0.05, warm_lead)) - warm_lead
+                                       - 2.0 * screen.LEAD_MARGIN_S)) < 1e-9
                and beat_spike.lead() <= screen.LEAD_MAX_S + 1e-9)
     report.check('each frame leaves at the instant it drew, on an even beat, and cold spikes cap Beat.lead',
                  len(sent) == len(drawn) and worst <= 0.008 + host_worst and even <= 0.005 + host_even
