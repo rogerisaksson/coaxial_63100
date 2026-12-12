@@ -13,7 +13,7 @@ Then where to go. The robot's moves are found as puppets - sensed phases on the 
 memory, a take's G-code danced there, the stroke a figure solves - in tools/sim/puppet.py (its findings in
 docs/findings/puppet.md, the takes' G-code by tools/sim/gcode.py); the robot's loop is seen live by
 machine.process.introspect (docs/findings/introspect.md) and traced a pass at a time by tools/sim/trace.py and
-tools/sim/told.py; the relay runs a suite by file (.\\run_tests.ps1 -Scope test_x.py), the linter the changed
+tools/sim/told.py; the relay runs a suite by file (.\\run_tests.ps1 --file test_x.py), the linter the changed
 files (python tools/dev/lint.py --changed, each file within tools/dev/token_budget.py's cap).
 """
 import argparse

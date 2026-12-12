@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Does the robot's loop still run as fast as it did? The robot's errands' pace at a benchmark's priority, against a recorded floor.
 
-    .\run_tests.ps1 -Bench                      # with the board's bench, each suite above normal priority
+    .\run_tests.ps1 --bench                     # with the board's bench, each suite above normal priority
     python -X utf8 tests/test_pace.py --record  # this host's pace written as its floor
 
 Each errand (`tools.sim.pace`: stand, walk, door, chair, bed) runs as the worker runs the robot - its lodge,
@@ -80,7 +80,7 @@ def main():
     from tools.cores.build import find_cc
     if find_cc() is None or lowered():
         print('  SKIP  %s' % ('no host C compiler; setup.ps1 installs one' if find_cc() is None else
-                              "held below normal priority: the robot's pace is a benchmark's (run_tests.ps1 -Bench)"))
+                              "held below normal priority: the robot's pace is a benchmark's (run_tests.ps1 --bench)"))
         print('\n0 passed, 0 failed, 1 skipped')
         return 0
     was = {}

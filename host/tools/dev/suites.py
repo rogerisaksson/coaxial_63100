@@ -260,7 +260,7 @@ LIVE = 'test_live_model.py'
 #: The robot's prompt through the local model on its loop, judged under the surface.
 LIVE_GYNOID = 'test_live_gynoid.py'
 
-#: The benchmarking suites (`run_tests.ps1 -Bench`): what they time, timed at a benchmark's priority on the relay - each
+#: The benchmarking suites (`run_tests.ps1 --bench`): what they time, timed at a benchmark's priority on the relay - each
 #: suite's processes above normal, the host's other loads under them (`focus.relay`'s bench).
 BENCHMARKS = (BENCH, PACE)
 

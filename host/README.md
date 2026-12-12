@@ -199,9 +199,9 @@ with a calibrated meter - an argument, not new firmware.
 ## Tests
 
 ```text
-.\run_tests.ps1                 # ~25 % of every check, the default
-.\run_tests.ps1 -All            # the gate
-.\run_tests.ps1 -Structure      # the structure family: host/, the tree, the mirrors, the wire
+.\run_tests.ps1 --coverage 25   # ~25 % of every check
+.\run_tests.ps1 --all          # the gate
+.\run_tests.ps1 --structure    # the structure family: host/, the tree, the mirrors, the wire
 python examples/read_board.py   # the board, read end to end
 ```
 

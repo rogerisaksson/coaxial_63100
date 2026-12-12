@@ -58,9 +58,31 @@ def board_note():
             % (', '.join(NEEDS_BOARD), ', '.join(ports)))
 
 
+def _container_options(parser):
+    """The Linux runner containers' options: CI's gate as local containers, or a warm relay of them."""
+    parser.add_argument('--linux', action='store_true',
+                        help="this run on Linux: the offline gate in a container shaped as CI's runner "
+                             '(tools/dev/linux.py) - its Ubuntu, its Pythons, two cores of two threads, 16 GB -, '
+                             "a container a Python of gate.yml's matrix, side by side")
+    parser.add_argument('--container', nargs='?', const='linux', metavar='TARGET',
+                        help="run this relay's jobs in warm Linux containers (tools/dev/linux.py) instead of host "
+                             'processes; TARGET names linux, amd64, avx, avx2, avx512, arm64, sve2 or sme2')
+    parser.add_argument('--bare', action='store_true',
+                        help='with --file: run only the named suites, without prepending ARITHMETIC and STRUCTURES')
+    parser.add_argument('--python', action='append',
+                        help="with --linux or --container: this Python of gate.yml's matrix alone (repeatable)")
+    parser.add_argument('--arch', help="with --linux or --container: the image's architecture - arm64 emulated (linux.py)")
+    parser.add_argument('--isa', help="with --linux or --container: the robot's cores' target there (COAXIAL_ISA)")
+    parser.add_argument('--cpu', help='with --linux or --container on arm64: the emulated processor (QEMU_CPU)')
+    parser.add_argument('--parts', type=int,
+                        help='with --linux: runner containers a Python side by side (--part k/n each; 0 fits RAM and cores)')
+
+
 def _options(argv):
     """Everything the command line can say. Returns args."""
     parser = argparse.ArgumentParser(description=(__doc__ or '').splitlines()[0])
+    parser.add_argument('--all', action='store_true',
+                        help='every check there is, the board\'s and the live model\'s: --conformance --live')
     parser.add_argument('--conformance', action='store_true',
                         help='also run test_conformance.py - needs a real '
                              'board on COM4, not just simulated')
@@ -141,23 +163,9 @@ def _options(argv):
     parser.add_argument('--params',
                         help='JSON/TOML file, inline JSON, or key=value overrides '
                              'forwarded via COAXIAL_PARAMS to simulation suites.')
-    parser.add_argument('--linux', action='store_true',
-                        help="this run on Linux: the offline gate in a container shaped as CI's runner "
-                             '(tools/dev/linux.py) - its Ubuntu, its Pythons, two cores of two threads, 16 GB -, '
-                             "a container a Python of gate.yml's matrix, side by side")
-    parser.add_argument('--container', nargs='?', const='linux', metavar='TARGET',
-                        help="run this relay's jobs in warm Linux containers (tools/dev/linux.py) instead of host "
-                             'processes; TARGET names linux, amd64, avx, avx2, avx512, arm64, sve2 or sme2')
-    parser.add_argument('--bare', action='store_true',
-                        help='with --file: run only the named suites, without prepending ARITHMETIC and STRUCTURES')
-    parser.add_argument('--python', action='append',
-                        help="with --linux or --container: this Python of gate.yml's matrix alone (repeatable)")
-    parser.add_argument('--arch', help="with --linux or --container: the image's architecture - arm64 emulated (linux.py)")
-    parser.add_argument('--isa', help="with --linux or --container: the robot's cores' target there (COAXIAL_ISA)")
-    parser.add_argument('--cpu', help='with --linux or --container on arm64: the emulated processor (QEMU_CPU)')
-    parser.add_argument('--parts', type=int,
-                        help='with --linux: runner containers a Python side by side (--part k/n each; 0 fits RAM and cores)')
+    _container_options(parser)
     args = parser.parse_args(argv)
+    args.conformance, args.live = args.conformance or args.all, args.live or args.all
     if args.linux and args.container:
         parser.error('pass --container (warm relay) or --linux (gate.yml container run), not both')
     if (args.python or args.arch or args.isa or args.cpu) and not (args.linux or args.container):

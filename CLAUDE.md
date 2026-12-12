@@ -159,7 +159,7 @@ Evaluate the prompt and working tree before any tool call:
   + Linux baseline (mandatory when CI is red or OS differences apply):
     `python -X utf8 host/tools/dev/run_tests.py --container`
     `[--jobs N] [--bare] [--file test_x.py]` or
-    `--linux [--python 3.12] [--parts N]` (`.\host\run_tests.ps1 -Linux`).
+    `--linux [--python 3.12] [--parts N]` (`.\host\run_tests.ps1 --linux`).
     Hold hosts to `host/constraints.txt` via `--file test_depends.py` locally
     and in `--container`/`--linux`.
   + Machine ledger: bookings go through `tools.dev.ledger`; inspect with
