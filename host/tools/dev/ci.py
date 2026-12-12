@@ -43,10 +43,12 @@ JOBS = {'host': 'host.yml', 'firmware': 'firmware.yml', 'arch': 'host.yml'}
 GREENS = 100
 
 #: A red suite in a gate's log tail: one that failed a check, or crashed.
-RED = re.compile(r'^(test_\w+\.py)\s+(?:\d+ passed, [1-9]\d* failed|CRASHED)', re.M)
+RED = re.compile(r'^(test_\w+\.py)(?: \d+/\d+)*\s+(?:\d+ passed, [1-9]\d* failed|CRASHED)', re.M)
 
-#: A suite's line in a tail with its seconds - its tally or its crash -, and a runner's pace a baton.
-TIMED = re.compile(r'^(test_\w+\.py)\s+(?:\d+ passed, \d+ failed(?:, \d+ skipped)?|CRASHED exit=\S+)\s+([\d.]+)s$')
+#: A suite's line in a tail with its seconds - its tally or its crash -, after the slices of it its part ran
+#: (run_tests.py --part: 'test_x.py 1/5 2/3'), and a runner's pace a baton.
+TIMED = re.compile(r'^(test_\w+\.py)((?: \d+/\d+)*)\s+(?:\d+ passed, \d+ failed(?:, \d+ skipped)?|CRASHED exit=\S+)'
+                   r'\s+([\d.]+)s$')
 #: A sharded suite's test with its seconds (run_tests.py: `focus.chosen`'s, after its suite's line).
 TESTED = re.compile(r'^(test_\w+\.py::\w+) ([\d.]+)s$')
 PACE = re.compile(r'^host: a runner\b.*?; ([\d.]+) kernels a second a baton, (\d+) at once')
@@ -75,10 +77,12 @@ def _gh(*words):
 def measured(tail):
     """{suite: its work, kernels} a gate's log tells - its tail as the comment holds it, or the job's
     whole log (gh run view --log) -: each suite's seconds by the pace of the runner that ran it (its host
-    line before them) - a suite cut at its limit by the time it ran, the most of two runs; none under no
-    runner's pace -, a sharded suite's tests' as 'suite::test' (TESTED), and the batons its runners ran at, the
-    median of its parts' (machine_detector.BATONS)."""
-    pace, out, batons = None, {}, []
+    line before them) - a suite cut at its limit by the time it ran, the most of two runs; a sliced suite's
+    parts' slices of it summed, a whole run's where it told more (an arch job's): read whole alone,
+    test_views_built's row stood 4748.6 a gate after its tests fell to a third; none under no runner's pace -,
+    a sharded suite's tests' as 'suite::test' (TESTED), and the batons its runners ran at, the median of its
+    parts' (machine_detector.BATONS)."""
+    pace, held, batons = None, {}, []
     for line in tail.splitlines():
         line = LOGGED.sub('', line).strip()
         host, timed = PACE.match(line), TIMED.match(line) or TESTED.match(line)
@@ -86,7 +90,13 @@ def measured(tail):
             pace = float(host.group(1))
             batons.append(int(host.group(2)))
         elif timed and pace:
-            out[timed.group(1)] = max(out.get(timed.group(1), 0.0), round(float(timed.group(2)) * pace, 1))
+            name, *slices, seconds = timed.groups()
+            held[name, ''.join(slices)] = max(held.get((name, ''.join(slices)), 0.0), round(float(seconds) * pace, 1))
+    whole, sliced = {}, {}
+    for (name, slices), work in held.items():
+        into = sliced if slices else whole
+        into[name] = round(into.get(name, 0.0) + work, 1)
+    out = {name: max(whole.get(name, 0.0), sliced.get(name, 0.0)) for name in {**whole, **sliced}}
     if batons and out:
         out[machine_detector.BATONS] = float(statistics.median_low(batons))
     return out

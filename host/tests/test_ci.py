@@ -41,15 +41,13 @@ def test_a_log_tail_names_its_red_suites(report):
 
 
 def test_a_tail_tells_the_runner_s_work(report):
-    """`ci.measured`: each suite's seconds in a tail by the pace of the runner its host line says - a crash
-    by the time it ran -, the most of two runs' tails, none without a runner's pace, and the batons its runners
-    ran at (machine_detector.BATONS: the median of its host lines'); `ci.told`: the newest
-    run that ended green or red, a cancelled one passed over."""
+    """`ci.measured`: each suite's seconds in a tail by its runner's pace - a crash by the time it ran -, the
+    most of two runs, none without a runner's pace, and its runners' batons (their median);
+    `ci.told`: the newest run that ended green or red, a cancelled one passed over."""
     from tools.dev import ci
     work = ci.measured(TAIL)
-    report.check("a tail's suites by its runner's pace: 41.7 s, 479.6 s and a crash at 12.0 s at 2.21 kernels a second, "
-                 'four batons at once', work == {'test_structure.py': 92.2, 'test_wasd.py': 1059.9, 'test_sight.py': 26.5,
-                                                 'batons': 4.0}, work)
+    report.check("a tail's suites by its runner's pace: 41.7 s, 479.6 s and a crash at 12.0 s at 2.21 kernels a second",
+                 work == {'test_structure.py': 92.2, 'test_wasd.py': 1059.9, 'test_sight.py': 26.5, 'batons': 4.0}, work)
     other = TAIL + ('host: a runner, 2 cores, 4 threads, x86_64 Linux; 1.00 kernels a second a baton, 4 at once\n'
                     'test_sight.py        CRASHED exit=None 300.1s\n')
     logged = '\n'.join('offline (3.12)\tRun python tools/dev/run_tests.py --offline\t2026-11-11T16:53:34.1360273Z ' + line
@@ -59,6 +57,11 @@ def test_a_tail_tells_the_runner_s_work(report):
     report.check('two runs: the most each told; a tail without a runner\'s pace: nothing',
                  ci.measured(other)['test_sight.py'] == 300.1
                  and ci.measured(TAIL.replace(TAIL.splitlines()[3] + '\n', '')) == {}, ci.measured(other))
+    cut = TAIL.splitlines()[3] + ''.join('\ntest_x.py %s 1 passed, %d failed  %ds' % s for s in (
+        ('1/3 2/3', 0, 100), ('3/3', 1, 50), ('3/3', 0, 60)))
+    report.check('slices summed, or a whole run if more; a red one red',
+                 [ci.measured(cut + '\ntest_x.py 1 passed, 0 failed  %ds' % s)['test_x.py'] for s in (100, 200)]
+                 == [353.6, 442.0] and ci.red(cut) == ['test_x.py'], ci.measured(cut))
     runs = [{'conclusion': 'cancelled', 'headSha': 'a'}, {'conclusion': 'failure', 'headSha': 'b'},
             {'conclusion': 'success', 'headSha': 'c'}]
     report.check('the newest run that ended green or red, a cancelled one passed over; none of none',
