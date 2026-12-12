@@ -1,0 +1,16 @@
+# The build's hoses across its joints: written by host/tools/render/hosed.py, not by hand.
+# Each: its kind (materials.toml [hoses]), its length m, the fitting it leaves and the one it goes into -
+# [segment, its mouth, the way the hose leaves it], m in the segment's frame. The left side's; the
+# right's its mirror.
+
+[elbow]
+kind = "bus"
+length = 0.0747
+from = ["left_upper_arm", [-0.060250, -0.267085, -0.027078], [0.000000, -0.430511, 0.902585]]
+to = ["left_forearm", [-0.068955, -0.034620, 0.000000], [0.207912, 0.978148, 0.000000]]
+
+[knee]
+kind = "bus"
+length = 0.1068
+from = ["left_thigh", [-0.056000, -0.367804, 0.024013], [0.000000, -0.678763, -0.734357]]
+to = ["left_shank", [-0.056000, -0.063851, 0.033590], [0.000000, 0.885012, -0.465569]]

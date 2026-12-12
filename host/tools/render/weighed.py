@@ -218,11 +218,15 @@ def weighed(tris, cored=True):
 
 def _row(row):
     """A piece of `stood` weighed in the frame of the link it rides, all solid where the build prints it so (its
-    `[frame] solid`: a piece that bears): a worker's share."""
+    `[frame] solid`: a piece that bears), and a shell round a graded lattice the share of all solid the build states
+    it fills (its `[frame] lattice`, evenly through the piece): a worker's share."""
     from machine.body import mechatronics
     name, rides, sides, tris = row
     turn, at = frames()[rides]
-    kg, centre, inertia = weighed((tris - at) @ turn, name not in mechatronics.robot().get('frame', {}).get('solid', ()))
+    frame = mechatronics.robot().get('frame', {})
+    share = float(frame.get('lattice', {}).get(name, 1.0))
+    kg, centre, inertia = weighed((tris - at) @ turn, share == 1.0 and name not in frame.get('solid', ()))
+    kg, inertia = share * kg, [share * q for q in inertia]
     return name, {'on': rides, 'sides': int(sides), 'kg': round(kg, 4), 'at': [round(float(q), 4) + 0.0 for q in centre],
                   'inertia': [round(float(q), 8) + 0.0 for q in inertia]}
 

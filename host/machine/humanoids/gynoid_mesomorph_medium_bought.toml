@@ -88,20 +88,29 @@ torso = [[0.2, 0.0, 0.26, 0.02], [0.41, 0.0, 0.2, 0.0]]
 pelvis = [[0.2, 0.0, 0.0, 0.0]]
 head = [[0.1, 0.0, 0.09, 0.03]]
 
-# The pieces that carry a drive's whole moment or the trunk's are printed solid, no core: each one's room carries
-# its loads all solid at 1.07 to 1.79 of them and no lighter (`tools/render/batch.py whole`). A size derived from
+# The pieces that carry a drive's whole moment or the trunk's are printed solid, no core: all solid the yoke's
+# room carries its loads at 1.44 of them, the knuckle's at 1.16, the thigh's arm's at 1.11 - and the block's at
+# 0.83, the trunk's lever's at 0.82, the stator clamp's at 0.67, the pectoral mount's at 0.54, rooms yet to be
+# drawn larger (`tools/render/batch.py whole`). A size derived from
 # a piece's hand check carries that check `reserve` times over: a print cracks where a check sees no corner, and
 # the loads grow from lay to lay. The chest is a block: the spine's tube ends on the trunk's drives, so each
 # abduction drive's mount stands its lower arch on those drives' housing and grips the tube over its foot alone.
 [frame]
 reserve = 1.25
 chest = "block"
-solid = [
-    "upper pectoral mount", "trunk frame keel", "trunk frame side", "trunk frame plate a", "trunk frame plate b",
-    "trunk frame plate c", "trunk lever", "block", "yoke", "thigh arm", "thigh knuckle",
-    "stator clamp",
-]
+solid = ["upper pectoral mount", "trunk lever", "block", "yoke", "thigh arm", "thigh knuckle", "stator clamp"]
 # A yaw drive's housing's shell round a unit on its own bearing: a stock carbon tube sawn to a ring and bonded
 # (`[tubes]`, the least whose bore clears the unit's can), where a printed shell's layers could not carry the
 # joint's tilt from its keeper up into the pelvis's plates.
 shell = "tube"
+
+# The pelvis's frame is printed as closed shells round open lattices graded by the trunk's loads, each piece's
+# walls stood up its own layers, no wall hung: the share of its room all solid that each piece then fills
+# (`tools/render/trunk_held.py --lattice`). So laid the frame carries its loads at 1.005 of them - all solid at
+# 1.05 -, every lattice's walls the reserve over, and weighs 1.05 kg where all solid weighs 2.45.
+[frame.lattice]
+"trunk frame plate a" = 0.24
+"trunk frame plate b" = 0.25
+"trunk frame plate c" = 0.28
+"trunk frame keel" = 0.79
+"trunk frame side" = 0.71

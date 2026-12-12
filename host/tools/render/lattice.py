@@ -83,17 +83,23 @@ def blend(level):
     return fill - solid, solid
 
 
-def _families():
+def _families(way=1):
+    """(The three families' ways along their walls, the way up them), the bed's frame: the walls stand up the
+    bed's axis `way` - 1, its up, as a piece prints; another where a piece of an assembly lies on a bed of its
+    own (a case's 'ways') -, 60 degrees apart about it."""
     import numpy as np
-    turns = np.radians([0.0, 60.0, 120.0])
-    return np.c_[np.cos(turns), np.zeros(3), np.sin(turns)], np.array([0.0, 1.0, 0.0])
+    turns, along, up = np.radians([0.0, 60.0, 120.0]), np.zeros((3, 3)), np.zeros(3)
+    across, deep = (k for k in range(3) if k != way)
+    along[:, across], along[:, deep], up[way] = np.cos(turns), np.sin(turns), 1.0
+    return along, up
 
 
-def stiff():
+def stiff(way=1):
     """(3, 3, 3, 3): the lattice's stiffness for a unit modulus and a full density, the bed's frame (across, up,
-    deep): its three families of walls, each a plate in plane stress in its own plane, a third of it each."""
+    deep): its three families of walls stood up `way`, each a plate in plane stress in its own plane, a third of
+    it each."""
     import numpy as np
-    along, up = _families()
+    along, up = _families(way)
     plate, shear = 1.0 / (1.0 - kt.NU ** 2), 1.0 / (2.0 * (1.0 + kt.NU))
     out = np.zeros((3, 3, 3, 3))
     for n in along:
@@ -104,15 +110,15 @@ def stiff():
     return out
 
 
-def unit(h):
+def unit(h, way=1):
     """The 24 x 24 stiffness of one h-mm voxel of the lattice at a unit modulus and a full density, in
-    `knee_topo.unit`'s order."""
+    `knee_topo.unit`'s order, its walls stood up `way`."""
     import numpy as np
     from skfem import Basis, BilinearForm, ElementHex1, ElementVector, MeshHex
     from skfem.helpers import sym_grad
     one = Basis(MeshHex.init_tensor(np.array([0.0, h]), np.array([0.0, h]), np.array([0.0, h])),
                 ElementVector(ElementHex1()))
-    local, c = one.element_dofs[:, 0], stiff()
+    local, c = one.element_dofs[:, 0], stiff(way)
 
     @BilinearForm
     def form(u, v, _w):
@@ -133,13 +139,14 @@ def _strains(basis, mesh, h, moved):
     return out
 
 
-def walls(strain, young):
+def walls(strain, young, way=1):
     """(the most principal stress in a wall, the most stress up its layers), MPa, a voxel of the lattice: of its
-    three families of walls under the voxels' `strain` (n, 3, 3) either way, each wall a plate in plane stress."""
+    three families of walls, stood up `way`, under the voxels' `strain` (n, 3, 3) either way, each wall a plate in
+    plane stress."""
     import numpy as np
-    along, up = _families()
+    along, up = _families(way)
     plate, shear = young / (1.0 - kt.NU ** 2), young / (2.0 * (1.0 + kt.NU))
-    e_up = strain[:, 1, 1]
+    e_up = strain[:, way, way]
     most, lift = np.zeros(len(strain)), np.zeros(len(strain))
     for n in along:
         e_n = np.einsum('i,nij,j->n', n, strain, n)
@@ -151,20 +158,27 @@ def walls(strain, young):
     return most, lift
 
 
-def _solids(strain, young):
-    """(the most principal stress, the most stress up the layers), MPa, a solid voxel under `strain` either way."""
+def _solids(strain, young, ways: Any = 1):
+    """(the most principal stress, the most stress up the layers), MPa, a solid voxel under `strain` either way,
+    its layers up `ways` - one axis, or each voxel's."""
     import numpy as np
     lam, mu = young * kt.NU / ((1 + kt.NU) * (1 - 2 * kt.NU)), young / (2 * (1 + kt.NU))
     s = 2.0 * mu * strain + (lam * np.trace(strain, axis1=1, axis2=2))[:, None, None] * np.eye(3)
     eig = np.linalg.eigvalsh(s)
-    return np.maximum(eig[:, -1], -eig[:, 0]), np.abs(s[:, 1, 1])
+    return np.maximum(eig[:, -1], -eig[:, 0]), np.abs(s[np.arange(len(s)), ways, ways])
 
 
-def graded(c, log=None):
+def graded(c, log=None, reserve=1.0):
     """{'level': [across, up, deep] each voxel's level (-1 off the piece, LEVELS - 1 solid), 'skin': the voxels that
-    are its sides' closed wall, 'grams', 'room': the room's all solid, 'margin', 'twist': [(the case, N m/rad)] of
-    the loads that are a moment alone, 'rounds', 'h'}: a case made a shell round a lattice graded by its loads -
-    what it keeps solid, its sides a wall, each column between at the sparsest level its walls carry the loads at."""
+    are its sides' closed wall, 'fill': the share of each voxel that is material, 'grams', 'room': the room's all
+    solid, 'margin', 'twist': [(the case, N m/rad)] of the loads that are a moment alone, 'rounds', 'h'}: a case
+    made a shell round a lattice graded by its loads - what it keeps solid, its sides a wall, each column between
+    at the sparsest level its walls carry the loads at. A case's 'ways' [across, up, deep], where it has them,
+    tell the bed's axis each voxel's layers lie up - an assembly's pieces, each printed on a bed of its own: its
+    walls stand, its columns run and its sides close about that axis; without them every voxel's is the bed's up.
+    A column rises till its walls carry the loads `reserve` times over - what a build keeps in hand of a print's
+    derived sizes (its `[frame] reserve`); what is solid already raises the columns beside it only where it is asked
+    past the loads themselves, and the margin tells what the piece then carries."""
     import numpy as np
     from scipy import ndimage
     from machine.body import structural
@@ -173,12 +187,27 @@ def graded(c, log=None):
     free = np.setdiff1d(np.arange(basis.N), fixed)
     own, mounted = topo._own(c, cells)
     kept = c['kept'][tuple(cells.T)]
-    beside = np.zeros((3, 3, 3), bool)                   # a voxel and its four neighbours across and deep
-    beside[:, 1, 1] = beside[1, 1, :] = True
-    inside: Any = ndimage.binary_erosion(c['room'], structure=beside, border_value=0)
-    skin = own & ~kept & ~inside[tuple(cells.T)]          # a side's voxels: one of those four is no room
+    lies = np.asarray(c['ways'], np.int8) if 'ways' in c else np.ones(shape, np.int8)
+    ways = lies[tuple(cells.T)]
+    stood = [int(w) for w in np.unique(ways[own])]
+    skin = np.zeros(len(cells), bool)
+    for w in stood:
+        beside = np.zeros((3, 3, 3), bool)               # a voxel and its four neighbours off its way
+        beside[1, 1, 1] = True
+        for axis in (k for k in range(3) if k != w):
+            beside[tuple(slice(None) if k == axis else 1 for k in range(3))] = True
+        inside: Any = ndimage.binary_erosion(c['room'], structure=beside, border_value=0)
+        skin |= own & ~kept & (ways == w) & ~inside[tuple(cells.T)]   # a side's voxels: one of those four is no room
     level = np.where(kept | ~own, LEVELS - 1, 0)
-    k_solid, k_open, share = kt.unit(h), unit(h), min(1.0, wall() / h)
+    k_solid, k_open, share = kt.unit(h), {w: unit(h, w) for w in stood}, min(1.0, wall() / h)
+
+    def columns(over):                                   # the voxels whose column, up its own way, holds one of `over`
+        out = np.zeros(len(cells), bool)
+        for w in stood:
+            flat = (over & ((lies == w) | ~c['room'])).any(axis=w)
+            at = np.delete(cells, w, axis=1)
+            out |= (ways == w) & flat[at[:, 0], at[:, 1]]
+        return out
     fills = np.array([density(k) for k in range(LEVELS)])
     mixed = np.array([blend(k) for k in range(LEVELS)])
     limits = np.array([allowed(k) for k in range(LEVELS)])
@@ -188,24 +217,29 @@ def graded(c, log=None):
         solid = level == LEVELS - 1
         dense = np.where(own, np.where(solid, young, young * np.where(skin, share, mixed[level, 1])), mounted)
         sparse = np.where(own & ~solid & ~skin, young * mixed[level, 0], 0.0)
-        moved = topo_solve.moved(basis, k_solid, dense, loads, free, starts, also=[(k_open, sparse)])
+        moved = topo_solve.moved(basis, k_solid, dense, loads, free, starts,
+                                 also=[(k_open[w], np.where(ways == w, sparse, 0.0)) for w in stood])
         asked = np.zeros(len(cells))
         for strain in _strains(basis, mesh, h, moved):
-            most, lift = _solids(strain, young)
-            open_most, open_lift = walls(strain, young)
-            open_ = ~solid & ~skin
-            most, lift = np.where(open_, open_most, most), np.where(open_, open_lift, lift)
+            most, lift = _solids(strain, young, ways)
+            for w in stood:
+                open_most, open_lift = walls(strain, young, w)
+                open_ = ~solid & ~skin & (ways == w)
+                most, lift = np.where(open_, open_most, most), np.where(open_, open_lift, lift)
             asked = np.maximum(asked, np.maximum(most / limits[level], lift / (kt.ACROSS_SHARE * allow)))
         asked = np.where(own & ~kept, asked, 0.0)
-        over = np.zeros((shape[0], shape[2]), bool)
-        over[cells[asked > 1.0, 0], cells[asked > 1.0, 2]] = True
+        over = np.zeros(shape, bool)
+        over[tuple(cells[asked * reserve > 1.0].T)] = True
         able = own & ~kept & ~solid
-        rise = over[cells[:, 0], cells[:, 2]] & able
-        for _ in range(max(shape)):                      # what is solid and asked too much: the columns beside
+        rise = columns(over) & able
+        if not rise.any():                               # what is solid and asked past its loads: the columns beside
+            over[...] = False
+            over[tuple(cells[asked > 1.0].T)] = True
+        for _ in range(max(shape)):
             if rise.any() or not over.any() or not able.any():
                 break
             over = ndimage.binary_dilation(over)
-            rise = over[cells[:, 0], cells[:, 2]] & able
+            rise = columns(over) & able
         if log:
             log('  round %d: asked x%.2f at the most, %d voxels raised' % (rounds, float(asked.max()),
                                                                           int(rise.sum())))
@@ -214,11 +248,13 @@ def graded(c, log=None):
         level = np.where(rise, np.where(skin, LEVELS - 1, level + 1), level)
     solid = level == LEVELS - 1
     filled = np.where(solid, 1.0, np.where(skin, share, fills[level]))
-    out = {'level': np.full(shape, -1, np.int8), 'skin': np.zeros(shape, bool), 'h': h, 'rounds': rounds,
+    out = {'level': np.full(shape, -1, np.int8), 'skin': np.zeros(shape, bool), 'fill': np.zeros(shape), 'h': h,
+           'rounds': rounds,
            'grams': float(filled[own].sum()) * h ** 3 * 1e-9 * kt.DENSITY * 1e3,
            'room': float(own.sum()) * h ** 3 * 1e-9 * kt.DENSITY * 1e3,
            'margin': float(1.0 / max(asked.max(), 1e-12)), 'twist': []}
     out['level'][tuple(cells[own].T)] = level[own]
+    out['fill'][tuple(cells[own].T)] = filled[own]
     out['skin'][tuple(cells[own & skin & ~solid].T)] = True
     for k, parts in enumerate(c['loads']):
         turned = sum(float(np.linalg.norm(moment)) for _p, _f, moment, _a in parts)

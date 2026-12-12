@@ -36,15 +36,22 @@ def stated():
 
 
 def _sources():
-    """The text of every module the room is worked out of, a fingerprint of the build's spec beside."""
+    """The text of every module the room is worked out of, a fingerprint of the build's spec beside, and what
+    they draw - the hips' links and the chest at rest, each part's triangles to the micrometre: a part another
+    module draws for them moves the room as well, and its text is not among these."""
     import inspect
+    import numpy as np
     from machine.body import mechatronics
     from tools.render import hip_clamped, hip_frame, hip_laid, knee_clamped, shoulder_shaped, trunk_clamped
     from tools.render import trunk_laid, trunk_rods, trunk_yokes
     mods = (hip_clamped, hip_frame, hip_laid, knee_clamped, shoulder_shaped, trunk_clamped, trunk_laid, trunk_rods,
             trunk_yokes, roomed)
+    parts = [('%s %s' % (link, name), tris) for link, got in hip_clamped.links().items() for name, tris in got.items()]
+    parts += [('%s %s' % key, tris) for key, tris in trunk_clamped.moved().items()]
+    drawn = [part for name, tris in sorted(parts, key=lambda row: row[0]) if tris
+             for part in (name, np.round(np.array([t for t, _c in tris], float), 6).tobytes())]
     return [open(inspect.getfile(m), 'rb').read() for m in mods] + [inspect.getsource(f) for f in (_box, _work)] + [
-        H_M, AIR_M, ROLLS, PITCHES, PAD_M, mechatronics.cache_id(), repr(mechatronics.robot())]
+        H_M, AIR_M, ROLLS, PITCHES, PAD_M, mechatronics.cache_id(), repr(mechatronics.robot())] + drawn
 
 
 def _box():

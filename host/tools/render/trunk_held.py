@@ -1,7 +1,8 @@
 """The pelvis's frame read whole by the FE: plates, keel and sides on the hips' carbon rings.
 
-    COAXIAL_ROBOT=gynoid_mesomorph_medium_bought python -X utf8 tools/render/trunk_held.py
+    COAXIAL_ROBOT=gynoid_mesomorph_medium_bought python -X utf8 tools/render/trunk_held.py [--lattice]
     trunk_held.read()       # {'trunk frame plate a': margin, ..., 'ring': (p99 MPa, most MPa, carbon's allowable)}
+    trunk_held.graded()     # {'trunk frame plate a': (its share filled, grams, its room's), ..., 'margin', 'rounds'}
 
 The frame as drawn (`trunk_clamped.links`' pelvis, both sides) and the yaw drives' keepers and carbon rings
 (`hip_clamped`) are voxelled together at H_M; the frame is held where the keepers are - the drives' still sides -,
@@ -9,7 +10,9 @@ the ring mounted in it at the carbon's modulus by the share of each voxel its 2 
 loads laid on it: each of the trunk's cases (`trunk_laid.cases`) its rods' pulls on their bosses (`trunk_laid.pulled`)
 and their sum and twist back on the yoke's eyes, and the spine's axial and torsion on the eyes. A piece's margin is
 the printed polymer's allowable over its own principal stress, and ACROSS of it over the stress up its own layers
-- the plates lie flat up y, the keel and sides stand up x -, the patches and the keepers not read.
+- the plates lie flat up y, the keel and sides stand up x -, the patches and the keepers not read. `graded` makes
+the same frame shells round lattices graded by those loads (`lattice.graded`), each piece's walls stood up its own
+layers' way: what each then weighs of its room all solid is what the build states it printed at (`[frame] lattice`).
 """
 import functools
 import os
@@ -101,7 +104,8 @@ def case():
     own = union & keep & (label != RING)
     c = {'name': 'pelvis frame', 'room': bed(own), 'kept': bed((label == KEEPER) | eyes | boss) & bed(own),
          'held': bed((label == KEEPER) & own), 'loads': loads, 'h': 1e3 * H_M, 'share': 1.0, 'extruded': False,
-         'mounted': bed(mounted)}
+         'mounted': bed(mounted),                        # a plate's layers lie up the bed's deep, the rest's up its up
+         'ways': bed(np.where(np.isin(label, [k for k, up in LABELS.values() if up == 1]), 2, 1).astype(np.int8))}
     return c, bed(label)
 
 
@@ -133,7 +137,26 @@ def read():
     return out
 
 
+@functools.lru_cache(maxsize=1)
+def graded(log=None):
+    """{piece: (the share of its room it fills, its grams, its room's all solid - both sides'), 'margin': what the
+    frame then carries, 'rounds'}: the frame a shell round a lattice graded by the trunk's loads, each piece's
+    walls up its own layers' way, each column till it carries them the build's reserve over (`[frame] reserve`)."""
+    from machine.body import mechatronics
+    from tools.render import knee_topo as kt, lattice
+    c, label = case()
+    got = lattice.graded(c, log=log, reserve=float(mechatronics.robot().get('frame', {}).get('reserve', 1.0)))
+    gram = c['h'] ** 3 * 1e-9 * kt.DENSITY * 1e3
+    out = {'margin': round(float(got['margin']), 3), 'rounds': int(got['rounds'])}
+    for name, (k, _up) in LABELS.items():
+        own = (label == k) & c['room']
+        if own.any():
+            filled, room = float(got['fill'][own].sum()) * gram, float(own.sum()) * gram
+            out[name] = (round(filled / room, 3), round(filled, 1), round(room, 1))
+    return out
+
+
 if __name__ == '__main__':
     from tools.dev import background
     background.guarded(10.0)
-    print(read())
+    print(graded(log=print) if '--lattice' in sys.argv[1:] else read())

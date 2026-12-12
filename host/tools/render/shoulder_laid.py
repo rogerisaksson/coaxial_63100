@@ -164,6 +164,8 @@ def laid():
     out.update(bar=bar, arbor=ARBOR_M, disc=1e-3 * sz['disc'], studs=1e-3 * sz['studs'], cant=cant, f1=FOOT_X,
                mouth=FOOT_X + mouth - cant, coil=(start, mouth), face=face, guard=guard, band=grip + (can + wall,),
                bore=bore, skirt=ring + AIR_M, wind=(tight, ends, most, least), meet=bore + DRUM_M + 0.5 * RIB_UP,
+               rim=out['plate'][0] + max(ring + AIR_M - 1e-3 * sz['disc'] - PLAY_M, 0.0),   # the rims' bore's start: a
+               # skirt wider than the rims comes in to them over the plate at 45 degrees, nothing hung
                tube=em._stack()[2], lean=lean, saddle=saddle_h, top=top_arm, down=top_arm + em.ARM_SEAT_M)
     return out
 
@@ -275,7 +277,7 @@ def held():
     spigot, deep = arbor[0] - arbor[1] - kl.BOND, kl.SPIGOT_SHARE * 2.0 * arbor[0]
     arm = sized.tube(math.hypot(ld['swing'], ld['lateral']), ld['torsion'], ld['axial'], 1e3 * lay['tube'])
     lever, gripped = _gripped(lay, lay['band'][:2])
-    rims = 1e3 * (lay['foot'][1] - lay['plate'][0])
+    rims = 1e3 * (lay['foot'][1] - lay['rim'])
     hoop = sized._hoop(gripped, 1e3 * stack()['motor'][0])
     pinch = next((p for p, _h in sized.PINCHES if sized.PINCH * p >= hoop), sized.PINCHES[-1][0])
     stop = ld['swing'] / (1e3 * lay['meet'])

@@ -120,12 +120,14 @@ def _housing(lay, can, ring):
     plate0, f1, rims = lay['plate'][0], lay['f1'], lay['disc'] + sl.PLAY_M
     bore, m1, skirt = lay['bore'], lay['motor'][1], lay['skirt']
     cone, mouth = f1 + max(bore - rims, 0.003), f1 + lay['coil'][1]
-    shell = cl.turned([(band0, can, out), (m1, can, out), (m1 + max(can - ring, 0.0), ring, out),
-                       (band1, ring, out)], 0.0)
+    grip = max(ring, can - (band1 - m1))                 # the bore's cone off the can: to the ring, or the band's end
+    neck = m1 + max(can - grip, 0.0)
+    shell = cl.turned([(band0, can, out), (m1, can, out), (neck, grip, out)]
+                      + ([(band1, grip, out)] if band1 - neck > 1e-9 else []), 0.0)
     shell += cl.slotted(skirt, out, band1 - 0.0005, plate0 - max(rims - skirt, 0.0) + 0.0005,
                         [(0.0, band1 - 0.0005, band1 + RELIEF_M, 0.020)], em.FRAME, k=96)
-    shell += cl.turned([(band1, ring, out), (band1 + max(skirt - ring, 0.0), skirt, out)], 0.0, gap=0.020 / skirt)
-    shell += cl.turned([(plate0 - max(rims - skirt, 0.0), skirt, out), (plate0, rims, out),
+    shell += cl.turned([(band1, grip, out), (band1 + max(skirt - grip, 0.0), skirt, out)], 0.0, gap=0.020 / skirt)
+    shell += cl.turned([(plate0 - max(rims - skirt, 0.0), skirt, out), (lay['rim'], rims, out),
                         (f1, rims, out), (cone, bore, bore + sl.DRUM_M)], None)
     shell += cl.honeycomb(bore, bore + sl.DRUM_M, cone - 0.0005, mouth)
     low, r0 = bore + sl.DRUM_M, cone - sl.RIB_UP - 0.003

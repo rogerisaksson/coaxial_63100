@@ -68,7 +68,8 @@ def test_a_shell_round_a_lattice_carries_the_trial(report):
         'print(json.dumps({"grams": g["grams"], "room": g["room"], "margin": g["margin"], '
         '"fills": [lattice.density(k) for k in range(lattice.LEVELS)], '
         '"blend": [list(map(float, lattice.blend(k))) for k in range(lattice.LEVELS)], '
-        '"across": 1.0 / flat[0, 0], "up": 1.0 / flat[1, 1], "deep": 1.0 / flat[2, 2]}))')
+        '"across": 1.0 / flat[0, 0], "up": 1.0 / flat[1, 1], "deep": 1.0 / flat[2, 2], '
+        '"turned": bool(np.allclose(lattice.stiff(2), c[np.ix_(*[(0, 2, 1)] * 4)]))}))')
     fills, blend = told.get('fills') or [0.0], told.get('blend') or [[0.0, 0.0]]
     report.check('each level fills more of its room, the last all of it',
                  all(a < b for a, b in zip(fills, fills[1:])) and fills[-1] == 1.0, told.get('failed') or fills)
@@ -77,7 +78,7 @@ def test_a_shell_round_a_lattice_carries_the_trial(report):
                  and all(p[1] < q[1] for p, q in zip(blend, blend[1:])), blend)
     report.check("the walls are stiffest up the print's way, and alike across and deep",
                  abs((told.get('up') or 0.0) - 1.0) < 1e-9 and 0.3 < (told.get('across') or 0.0) < 0.4
-                 and abs((told.get('across') or 0.0) - (told.get('deep') or 1.0)) < 1e-9,
+                 and abs((told.get('across') or 0.0) - (told.get('deep') or 1.0)) < 1e-9 and told.get('turned') is True,
                  (told.get('across'), told.get('up'), told.get('deep')))
     report.check('the bracket graded weighs under half its room and carries its load',
                  0.0 < (told.get('grams') or 0.0) < 0.5 * (told.get('room') or 0.0) and (told.get('margin') or 0.0) >= 1.0,

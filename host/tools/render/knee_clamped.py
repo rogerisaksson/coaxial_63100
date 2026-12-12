@@ -114,13 +114,13 @@ def laid():
     bone = bed_t + half_t[0]                             # the thigh's seat flush with the stator clamp's back
     front = min(bone + half_t[0], min(k_split + 0.0025, pm0) - AIR_M)   # its saddle's front, AIR_M
     knee, ankle = kl.loads('knee')['swing'], ks.torque('ankle')                       # short of the multi-clamp
-    grips = {'stator': (knee, 1e3 * can, 1e3 * (m1 - 0.002 - m0)), 'output': (knee, 1e3 * ring, 1e3 * (
+    grips = {'stator': (knee, 1e3 * can, 1e3 * (min(m1 - 0.002, front) - m0)), 'output': (knee, 1e3 * ring, 1e3 * (
         g1 - k_split - 0.0025)), 'pitch': (ankle, 1e3 * r_m, 1e3 * (bed_s - pm0)), 'collar': (ankle, 1e3 * r_m, 1e3 * (
             rm1 - COLLAR_M - rm0 - 0.002))}
     walls = {k: 1e-3 * ks.band(*grip) for k, grip in grips.items()}
     t_s, t_o, t_p, t_l = walls['stator'], walls['output'], walls['pitch'], walls['collar']
     stator = ([] if board else [(bed_t, can - LIP_M, can + t_s), (m0, can - LIP_M, can + t_s)]) + [
-        (m0, can, can + t_s), (max(m1 - 0.002, front), can, can + t_s)]   # on round the gearbox's housing to it
+        (m0, can, can + t_s), (front, can, can + t_s)]   # to the saddle's front, round the gearbox's housing or short
     cover = (bed_t, m0, board[2], can + t_s) if board else None
     output = [(k_split + 0.0025, ring, ring + t_o), (bed_s, ring, ring + t_o)]   # on past the ring, a sleeve
     r_c = max(pitch['board'][2], roll['board'][2]) + boards.LEAD_M   # round the inverters and their leads
