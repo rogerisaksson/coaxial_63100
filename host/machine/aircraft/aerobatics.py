@@ -129,22 +129,18 @@ def ease(x):
 def paced(x):
     """The rate a figure turns at `x` of the way through its seconds, a unit of its mean: `ease`'s own,
     at rest at both ends and its turn whole; none told (`x` < 0), its mean throughout."""
-    if x < 0.0:
-        return 1.0
-    x = min(1.0, x)
-    return x * x * (PACED[0] - PACED[1] * x + PACED[2] * x * x)
+    told, x = float(x >= 0.0), min(1.0, max(0.0, x))
+    return told * x * x * (PACED[0] - PACED[1] * x + PACED[2] * x * x) + (1.0 - told)
 
 
 @functools.lru_cache(maxsize=64)
 def kept_up(turns):
     """A paced figure's thrust a unit of the even turn's (twice gravity by r11): 1 / (2 <r11^2>), its r11
     the cosine of its `turns` whole turns eased along its way - its height kept over the figure as the
-    even turn's twice-gravity keeps it over its."""
-    if turns <= 0.0:
-        return 1.0
+    even turn's twice-gravity keeps it over its; no turn, the even one's."""
     ups = [libm.cos(math.tau * turns * ease((k + 0.5) / KEPT_POINTS)) for k in range(KEPT_POINTS)]
     mean = sum(u * u for u in ups) / KEPT_POINTS
-    return 1.0 / (2.0 * mean)
+    return (1.0, 1.0 / (2.0 * mean))[int(turns > 0.0)]
 
 
 def eased(was, row, into, seconds):
@@ -222,8 +218,8 @@ def fly(route, now, holds=('held', 'fit')) -> tuple[str, dict[str, Any]]:
     route.update(row=row, at=(route['at'], now)[moved], was=(route['was'], was)[moved],
                  holds=(route.get('holds', ()), ())[moved])
     route['flown'] = here = plan['give'][row](route, now)
-    turning = abs(here.get('flip', 0.0)) + abs(here.get('roll', 0.0)) if isinstance(target, dict) else 0.0
-    if turning > 0.0 and plan['seconds'][row] > 0.0:          # a figure's turns, paced and its thrust kept
-        here = dict(here, through=min(1.0, (now - route['at']) / plan['seconds'][row]),
-                    kappa=kept_up(round(turning * plan['seconds'][row], 3)))
+    seconds = plan['seconds'][row]                            # a figure's turns, paced and its thrust kept
+    turns = int(isinstance(target, dict)) * (abs(here.get('flip', 0.0)) + abs(here.get('roll', 0.0))) * seconds
+    here = (here, dict(here, through=min(1.0, (now - route['at']) / max(seconds, 1e-12)),
+                       kappa=kept_up(round(turns, 3))))[int(turns > 0.0)]
     return plan['name'][row], here
