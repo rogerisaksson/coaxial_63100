@@ -29,7 +29,7 @@ LAYERS = (
     ('terminal', 'trunk', 'What the user sees and presses: the front page, the live views, their drawings, '
                           'the launchers.',
      ('host/terminal/', 'host/coaxial/draw/', 'host/coaxial/graphics/', 'terminal/', 'render/',
-      'system_terminal.ps1')),
+      'system_terminal.ps1', 'system_terminal.sh')),
     ('agents', 'trunk', "What speaks for the user: the local model's runner, the MCP server, the board's "
                         'chat, the test plan.',
      ('host/coaxial_ollama/', 'host/coaxial_mcp/', 'host/board_chat', 'host/testline/')),
@@ -59,7 +59,7 @@ LAYERS = (
     ('workshop', 'about', 'Tools and tests: the developer loop, the bench, the cores built here, the suites, '
                           'setup.',
      ('host/tools/', 'host/tests/', 'host/examples/', 'host/', 'notebook_examples/', 'setup/', 'setup.ps1',
-      'env.ps1')),
+      'env.ps1', 'setup.sh', 'env.sh')),
     ('docs', 'about', 'What is written down: the architecture, the findings, the protocol, the hardware, the '
                       'README.',
      ('docs/', 'README.md', 'AGENTS.md', 'CLAUDE.md', 'LICENSE')),
