@@ -16,6 +16,8 @@ from terminal.views.quad.flight import observers, reset, struck
 
 #: The ornithopter's two 63100 wing drives: fore wing pair and aft wing pair on the carapace.
 ROTORS = ('FORE', 'AFT')
+#: What they are, as the page's LINKING names them.
+DRIVES = 'wing drives'
 
 #: The page's flights: the Dune ornithopter routine first, then the 16-gate race course.
 CARD = sweep.opened(ornithopter.CARD) + ornithopter.COURSE_CARD

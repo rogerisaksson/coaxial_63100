@@ -27,6 +27,9 @@ from tools.cores import aero, stand
 _LIB = stand.library()
 FAULTS = {0: None, 1: 'overcurrent', 2: 'stage', 3: 'supply'}
 
+#: What the quad's boards turn, as its page's LINKING names them.
+DRIVES = 'rotors'
+
 #: The page's flights, one after the other and again: the routine first - the boards warm and
 #: their observers out of UNCERTAIN before the course asks its lean of them.
 CARD = sweep.opened(aerobatics.CARD) + course.CARD
