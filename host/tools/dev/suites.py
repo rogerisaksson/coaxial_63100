@@ -21,38 +21,8 @@ ORTHO_TEXTS = 'test_ortho_texts.py'
 STRUCTURES = (STRUCTURE, 'test_layout.py', 'test_mirrors.py', 'test_wire_shapes.py',
               'test_wire_requests.py', 'test_protocol_doc.py', ATLAS, ORTHO_TEXTS) + METACOMPILERS
 
-CORE = 'test_modbus_core.py'
-
-SHTP = 'test_shtp_core.py'
-
-DRIVE = 'test_drive_core.py'
-DRIVE_OBSERVER = 'test_drive_observer.py'
-
-FILTER = 'test_filter_core.py'
-
-#: The thermal envelope and the applications' networks as the C that will run on the board.
-THERMAL, THERMAL_APP = 'test_thermal_core.py', 'test_thermal_app.py'
-
-#: The acquisition engine as the C that will run on the board - the
-#: ring, the window, the ladder, the tone, the live accumulator -
-#: hardware-free; before, tested only by the
-#: bench after a flash.
-DAQ_CORE = 'test_daq_core.py'
-BOARD_MEM = 'test_board_mem.py'
-
-#: The bootloader's state machine as the C that will run - the chunk
-#: stream, the bitmap, the seal - on a RAM flash, before any register
-#: is touched (docs/BOOT.md).
-BOOT_CORE = 'test_boot_core.py'
-#: The host's client, `load` and the front door's own-image step through that C.
-BOOT_CLIENT = 'test_boot_client.py'
-
-#: machine/'s parts and feedback as the C a board will loop on, stepped beside
-#: host/machine/rig/parts.py.
-CTRL_CORE = 'test_ctrl_core.py'
-
-#: What the motors turn (world/): loads and bodies against closed forms.
-WORLD_CORE = 'test_world_core.py'
+from tools.dev.suites_cores import (BOARD_MEM, BOOT_CLIENT, BOOT_CORE, CORE, CTRL_CORE, DAQ_CORE, DRIVE,
+                                    DRIVE_OBSERVER, FILTER, SERVO_CORE, SHTP, THERMAL, THERMAL_APP, WORLD_CORE)
 
 #: The device clients through the firmware's own wire - comms/ built for this host over a
 #: fake board (tools.cores.fakeboard): a disagreement between the two sides fails here.
@@ -273,7 +243,7 @@ PAINT = 'test_paint.py'
 DEFAULT_SUITES = (STRUCTURES + (CORE, SHTP, DRIVE, DRIVE_OBSERVER, FILTER, THERMAL, THERMAL_APP,
                                 DAQ_CORE, BOARD_MEM,
                                 BOOT_CORE, BOOT_CLIENT,
-                   CTRL_CORE, WORLD_CORE, WIRE, NATIVE, NATIVE_BODY, NATIVE_HEAT, NATIVE_SYSID, EMULATOR,
+                   CTRL_CORE, WORLD_CORE, SERVO_CORE, WIRE, NATIVE, NATIVE_BODY, NATIVE_HEAT, NATIVE_SYSID, EMULATOR,
                    SENSORLESS,
                    BROKER, DAQ_API, CONTROLLER, GYNOID, SIGHT, CAMERA, GAZE, REACH, TERMS, GVS, REPLAYS, SCENES, WBC,
                    WBC_CORE, LEAP, WASD, WRENCH, CHAIN, QP, SYSID, SYSID_LIVE, COMPILED, QUICK, TICK, STICTION, VECTORIZED, LIBM, PLATFORM, PLACED, DEPENDS, CI, VERIFIED, WORKFLOW, CONTAINER_RELAY, SMART, PORTED, BORNE, REGISTRY, AFFORD, CLASSES, WEAR, ORTHO, POSTURES, FOURS, GROUNDWORK, SUBSTRATE, CRAWL, BEDSIDE, VAULT, BALLISTIC, DSP, KERNEL, SHIELD, WAYFINDER, SAYS, INTROSPECT, GATE, TUNE, FLOOR, SITUATION, BUSES, ERRANDS, DOCKS, CHAIR_SEATED, MOVE_HANDOVER, ENGRAMS, HOTSWAP,
@@ -369,6 +339,7 @@ JOINS = (
     (20, BOOT_CLIENT),
     (20, CTRL_CORE),
     (20, WORLD_CORE),
+    (20, SERVO_CORE),
     (20, WBC_CORE),
     (20, SYSID), (20, SYSID_LIVE), (20, COMPILED), (20, QUICK), (20, TICK), (80, VECTORIZED), (20, LIBM), (20, PLATFORM), (80, STICTION), (20, PLACED), (20, DEPENDS), (20, CI), (20, VERIFIED), (20, WORKFLOW), (20, CONTAINER_RELAY), (20, SMART), (35, PORTED), (20, BORNE), (20, REGISTRY), (20, AFFORD), (20, CLASSES),
     (20, AERO_CORE),

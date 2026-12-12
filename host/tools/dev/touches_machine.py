@@ -6,7 +6,7 @@ from tools.dev.suites import (AERO_CORE, BALLISTIC, BEDSIDE, BUSES, CAMERA, CHAI
                               POSTURES, QUADS, REACH, RENDER, REPLAYS, SAYS, SCENES, SENSORLESS, SHIELD,
                               SIGHT, SITUATION, STREAMS, STRUCTURE, SUBSTRATE, SWEEP, SYSID, SYSID_LIVE,
                               TERMS, THERMAL, TUNE, VAULT, WASD, WAYFINDER, WBC, WBC_CORE, WEAR, WRENCH, TICK, STICTION,
-                              PLACED, LIBM, PLATFORM)
+                              PLACED, LIBM, PLATFORM, SERVO_CORE)
 
 #: machine/'s rows of the path map (`touches.TOUCHES`) in its order: a module's before its folder's.
 MACHINE = (
@@ -35,7 +35,7 @@ MACHINE = (
     ('host/machine/aircraft/gimbal.py',        QUADS),
     ('host/machine/way/tour.py',                   (STRUCTURE, 'test_views_humanoid.py')),
     ('host/machine/library/',                  (STRUCTURE, 'test_mirrors.py', GYNOID, ORTHO, WBC, WRENCH,
-                                                SENSORLESS, THERMAL)),
+                                                SENSORLESS, THERMAL, SERVO_CORE)),
     ('host/machine/humanoids/',                   (STRUCTURE, 'test_mirrors.py', WEAR, GYNOID, ORTHO, WBC, WRENCH)),
     ('host/machine/identify/sysid.py',                  (STRUCTURE, SYSID, SYSID_LIVE, NATIVE_SYSID)),
     ('host/machine/identify/regressor.py',              (STRUCTURE, SYSID, SYSID_LIVE, NATIVE_SYSID, WEAR)),
@@ -53,6 +53,7 @@ MACHINE = (
     ('host/machine/texts/tune.py',                   (STRUCTURE, TUNE)),
     ('host/machine/texts/kernel.py',                 (STRUCTURE, DSP, KERNEL)),
     ('host/machine/texts/lowering.py',               (STRUCTURE, SHIELD)),
+    ('host/machine/body/rc_servo.py',               (STRUCTURE, SERVO_CORE)),
     ('host/machine/body/capsules.py',               (STRUCTURE, SHIELD, WAYFINDER, ORTHO, SCENES, ERRANDS)),
     ('host/machine/law/schema.py',                 (STRUCTURE, SHIELD, WAYFINDER, ORTHO, SCENES, ERRANDS)),
     ('host/machine/way/wayfinder.py',              (STRUCTURE, WAYFINDER, ORTHO, SCENES, ERRANDS)),

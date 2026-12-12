@@ -1,0 +1,52 @@
+# Model servos as bought, Futaba's brushless S.Bus2 high-voltage line: each its datasheet's two bus
+# voltages (V), its time to turn 60 degrees with no load (s) and its stall torque (N m) at each,
+# its neutral pulse (us) and PWM frame (Hz), its dead band's width (deg, Futaba's S.Bus parameter
+# chart) and its mass (kg). Torques are the datasheets' kgf cm or oz in times 0.0980665 or
+# 0.00706155. `machine.body.servo` lays the speed and torque at a craft's bus on the line
+# between the two points.
+
+[BLS272SV]
+# Heli cyclic. futabausa.com BLS272SV spec sheet: 0.09 s / 11.2 kgf cm at 6.6 V, 0.08 s at 7.4 V;
+# 7.4 V torque 166 oz in (AMain's listing). Frame: Spirit System's servo list, Futaba's 1520 us
+# cyclic servos at 200 Hz.
+volts = [6.6, 7.4]
+seconds_60deg = [0.09, 0.08]
+stall_nm = [1.0983, 1.1722]
+neutral_us = 1520
+frame_hz = 200
+dead_band_deg = 0.2
+mass_kg = 0.060
+
+[BLS276SV]
+# Heli tail. futabausa.com BLS276SV: 0.055 s / 4.4 kgf cm at 6.6 V, 0.050 s / 5.0 kgf cm at
+# 7.4 V; 760 us neutral, for a gyro that drives it. Frame: Spirit System's servo list, Futaba's
+# 760 us tail servos at 560 Hz.
+volts = [6.6, 7.4]
+seconds_60deg = [0.055, 0.050]
+stall_nm = [0.4315, 0.4903]
+neutral_us = 760
+frame_hz = 560
+dead_band_deg = 0.08
+mass_kg = 0.060
+
+[BLS177SV]
+# Aircraft standard, ultra torque. futabausa.com BLS177SV: 0.12 s / 34.0 kgf cm at 6.6 V,
+# 0.11 s / 37.0 kgf cm at 7.4 V.
+volts = [6.6, 7.4]
+seconds_60deg = [0.12, 0.11]
+stall_nm = [3.3343, 3.6285]
+neutral_us = 1520
+frame_hz = 200
+dead_band_deg = 0.36
+mass_kg = 0.079
+
+[BLS173SV]
+# Aircraft mini. ServoDatabase and retailers' BLS173SV: 0.11 s / 6.8 kgf cm at 6.6 V, 0.10 s /
+# 7.6 kgf cm at 7.4 V.
+volts = [6.6, 7.4]
+seconds_60deg = [0.11, 0.10]
+stall_nm = [0.6669, 0.7453]
+neutral_us = 1520
+frame_hz = 200
+dead_band_deg = 0.36
+mass_kg = 0.028

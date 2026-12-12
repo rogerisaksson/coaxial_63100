@@ -98,6 +98,9 @@ CEILING = {
     # the two's rotor's share of their mass, which their maker's stated inertia gives
     'machine/library/motors.toml': 82,
     'machine/library/propellers.toml': 15,
+    # 40: four bought model servos (BLS272SV, BLS276SV, BLS177SV, BLS173SV), ten figures each off their maker's
+    # sheets - two bus voltages, a 60-degree time and a stall torque at each, neutral, frame, dead band, mass
+    'machine/library/servos.toml': 40,
     # 85: physical atmosphere, indoor floor tribology, 15S LiPo cells, navigation sensors and boundary-layer wind
     'machine/library/world.toml': 85,
 }
