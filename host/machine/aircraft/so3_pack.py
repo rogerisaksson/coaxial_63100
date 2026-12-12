@@ -33,7 +33,7 @@ IN_SIZE = 59
 #: Per-pass output vector `out` offsets: answer fields (`OUT_BASE`) and aerobat MPPI handoff (`OUT_AERO`).
 O_SPEEDS, O_CTRL, O_FORCES, O_HEAD, O_WIND, O_BOUND = 0, 2, 6, 8, 10, 13
 OUT_BASE = 14
-O_RDES, O_HAS_RDES, O_WCUR, O_RAW_CTRL, O_THRUST, O_WTOP, O_FDES = 14, 23, 24, 26, 30, 31, 32
+O_RDES, O_HAS_RDES, O_WCUR, O_QS, O_RAW_CTRL, O_THRUST, O_WTOP, O_FDES = 14, 23, 24, 25, 26, 30, 31, 32
 OUT_AERO = 33
 
 

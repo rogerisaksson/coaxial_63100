@@ -101,7 +101,7 @@
 </g>
 <g font-family="monospace">
 <path d="M 220 280 L 250 464" stroke="#f472b6" stroke-width="2.5" fill="none"/>
-<line x1="250" y1="464" x2="930" y2="464" stroke="#f472b6" stroke-width="3" stroke-dasharray="6,3"/>
+<line x1="250" y1="464" x2="796" y2="464" stroke="#f472b6" stroke-width="3" stroke-dasharray="6,3"/>
 <rect x="250" y="436" width="215" height="20" rx="4" fill="#0f172a" stroke="#f472b6" stroke-width="1.2"/>
 <text x="258" y="450" fill="#f472b6" font-size="11" font-weight="bold">BUS 4: aerobat (10 Mbit/s)</text>
 <line x1="320" y1="464" x2="320" y2="476" stroke="#f472b6" stroke-width="1.8"/>
@@ -111,24 +111,19 @@
 <text x="266" y="519" fill="#f472b6" font-size="9">63100 / 786 rad/s</text>
 <line x1="454" y1="464" x2="454" y2="476" stroke="#f472b6" stroke-width="1.8"/>
 <rect x="394" y="476" width="124" height="54" rx="5" fill="#1e293b" stroke="#f472b6" stroke-width="1.3"/>
-<text x="400" y="490" fill="#f8fafc" font-size="10" font-weight="bold">#2 vect_drive</text>
-<text x="400" y="505" fill="#94a3b8" font-size="9">d01 / reg 0x0102</text>
-<text x="400" y="519" fill="#f472b6" font-size="9">63100 / 346 rad/s</text>
+<text x="400" y="490" fill="#f8fafc" font-size="10" font-weight="bold">#2 elevator</text>
+<text x="400" y="505" fill="#94a3b8" font-size="9">s00 / reg 0x0102</text>
+<text x="400" y="519" fill="#f472b6" font-size="9">3D +/-45 deg</text>
 <line x1="588" y1="464" x2="588" y2="476" stroke="#f472b6" stroke-width="1.8"/>
 <rect x="528" y="476" width="124" height="54" rx="5" fill="#1e293b" stroke="#f472b6" stroke-width="1.3"/>
-<text x="534" y="490" fill="#f8fafc" font-size="10" font-weight="bold">#3 elevator</text>
-<text x="534" y="505" fill="#94a3b8" font-size="9">s00 / reg 0x0104</text>
-<text x="534" y="519" fill="#f472b6" font-size="9">3D +/-45 deg</text>
+<text x="534" y="490" fill="#f8fafc" font-size="10" font-weight="bold">#3 ailerons</text>
+<text x="534" y="505" fill="#94a3b8" font-size="9">s01 / reg 0x0104</text>
+<text x="534" y="519" fill="#f472b6" font-size="9">3D +/-38 deg</text>
 <line x1="722" y1="464" x2="722" y2="476" stroke="#f472b6" stroke-width="1.8"/>
 <rect x="662" y="476" width="124" height="54" rx="5" fill="#1e293b" stroke="#f472b6" stroke-width="1.3"/>
-<text x="668" y="490" fill="#f8fafc" font-size="10" font-weight="bold">#4 ailerons</text>
-<text x="668" y="505" fill="#94a3b8" font-size="9">s01 / reg 0x0106</text>
-<text x="668" y="519" fill="#f472b6" font-size="9">3D +/-38 deg</text>
-<line x1="856" y1="464" x2="856" y2="476" stroke="#f472b6" stroke-width="1.8"/>
-<rect x="796" y="476" width="124" height="54" rx="5" fill="#1e293b" stroke="#f472b6" stroke-width="1.3"/>
-<text x="802" y="490" fill="#f8fafc" font-size="10" font-weight="bold">#5 rudder</text>
-<text x="802" y="505" fill="#94a3b8" font-size="9">s02 / reg 0x0108</text>
-<text x="802" y="519" fill="#f472b6" font-size="9">3D +/-48 deg</text>
+<text x="668" y="490" fill="#f8fafc" font-size="10" font-weight="bold">#4 rudder</text>
+<text x="668" y="505" fill="#94a3b8" font-size="9">s02 / reg 0x0106</text>
+<text x="668" y="519" fill="#f472b6" font-size="9">3D +/-48 deg</text>
 </g>
 <g font-family="monospace">
 <path d="M 220 280 L 250 572" stroke="#fbbf24" stroke-width="2.5" fill="none"/>

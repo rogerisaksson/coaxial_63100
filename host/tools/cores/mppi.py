@@ -22,12 +22,12 @@ INCLUDES = [os.path.join(REPO, 'mppi', 'inc'), os.path.join(REPO, 'comms', 'inc'
 GRID = r'''
 extern "C" __global__ void mppi_plane_grid(const double *x0, const double *u, const double *ref,
     const double *k, const double *c, int nc, int ns, const double *r, int nr, const double *weight,
-    const double *u0, int n, int h, double dt, double w_p, double w_v, const double *wind, double *cost)
+    const double *u0, int n, int h, double dt, double w_p, const double *wind, double *cost)
 {
     const int i = (int)(blockDim.x * blockIdx.x + threadIdx.x);
     if (i < n)
         cost[i] = mppi_plane_rollout(x0, u + (size_t)i * (size_t)h * 4U, ref, k, c, nc, ns, r, nr, weight, u0, h, dt,
-                                     w_p, w_v, wind);
+                                     w_p, wind);
 }
 '''
 
@@ -47,11 +47,11 @@ def library():
     """mppi_plane.c and its worker pool built for this host's CPU, as the aero core is built."""
     lib = ctypes.CDLL(cached(SOURCES, INCLUDES, 'mppi', list(BUILT))[0])
     d, i, f = ctypes.POINTER(ctypes.c_double), ctypes.c_int, ctypes.c_double
-    args = [d, d, d, d, d, i, i, d, i, d, d, i, i, f, f, f, d, d]
+    args = [d, d, d, d, d, i, i, d, i, d, d, i, i, f, f, d, d]
     lib.mppi_plane_costs.argtypes, lib.mppi_plane_costs.restype = args, None
     lib.mppi_plane_costs_parallel.argtypes, lib.mppi_plane_costs_parallel.restype = args, None
     lib.mppi_sample_and_costs.argtypes = [
-        d, d, d, d, d, d, d, f, f, d, d, d, d, d, i, i, d, i, d, d, i, i, f, f, f, d, d,
+        d, d, d, d, d, d, d, f, f, d, d, d, d, d, i, i, d, i, d, d, i, i, f, f, d, d,
     ]
     lib.mppi_sample_and_costs.restype = None
     setattr(lib, 'mppi_plane_costs', lib.mppi_plane_costs_parallel)

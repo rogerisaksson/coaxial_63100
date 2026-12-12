@@ -84,19 +84,19 @@ def test_the_c_is_its_twin(report):
     u = np.clip(np.concatenate([rng.uniform(0.25, 0.4, (256, h, 1)), rng.normal(0.0, 0.15, (256, h, 3))], axis=2),
                 cpu.lo, cpu.hi)
     ref = _asked(np, se3mpc, cpu)
-    twin = cpu.twin(x, u, ref, 365.0, 345.0, (0.5, 0.0, -0.3))
+    twin = cpu.twin(x, u, ref, 365.0, (0.5, 0.0, -0.3))
     worst = lambda c: float(np.max(np.abs(c - twin) / np.maximum(1.0, np.abs(twin))))
-    cpu_got = cpu.costs(x, u, ref, 365.0, 345.0, (0.5, 0.0, -0.3))
-    serial = np.concatenate([cpu.costs(x, u[i:i + 32], ref, 365.0, 345.0, (0.5, 0.0, -0.3)) for i in range(0, 256, 32)])
+    cpu_got = cpu.costs(x, u, ref, 365.0, (0.5, 0.0, -0.3))
+    serial = np.concatenate([cpu.costs(x, u[i:i + 32], ref, 365.0, (0.5, 0.0, -0.3)) for i in range(0, 256, 32)])
     report.check('the CPU\'s C costs each rollout as its twin, to 1e-12',
                  worst(cpu_got) < 1e-12 and cpu_got.tobytes() == serial.tobytes(),
                  '%.1e, serial match %s, the median cost %.1f' % (worst(cpu_got), cpu_got.tobytes() == serial.tobytes(),
                                                                   float(np.median(twin))))
-    tail = cpu.costs(x, u[:65], ref, 365.0, 345.0, (0.5, 0.0, -0.3))
-    tail_serial = cpu.costs(x, u[:17], ref, 365.0, 345.0, (0.5, 0.0, -0.3))
+    tail = cpu.costs(x, u[:65], ref, 365.0, (0.5, 0.0, -0.3))
+    tail_serial = cpu.costs(x, u[:17], ref, 365.0, (0.5, 0.0, -0.3))
     far_x = (x[0], x[1], x[2], np.array([2.2e8, 0.0, 0.0]))
-    far_c = cpu.costs(far_x, u[:11], ref, 365.0, 345.0, (0.5, 0.0, -0.3))
-    far_t = cpu.twin(far_x, u[:11], ref, 365.0, 345.0, (0.5, 0.0, -0.3))
+    far_c = cpu.costs(far_x, u[:11], ref, 365.0, (0.5, 0.0, -0.3))
+    far_t = cpu.twin(far_x, u[:11], ref, 365.0, (0.5, 0.0, -0.3))
     far_err = float(np.max(np.abs(far_c - far_t) / np.maximum(1.0, np.abs(far_t))))
     report.check('non-multiple-of-8 tails and large-angle LM_FAR fallback match the twin',
                  tail.tobytes() == cpu_got[:65].tobytes() and tail_serial.tobytes() == cpu_got[:17].tobytes()
@@ -109,15 +109,15 @@ def test_the_c_is_its_twin(report):
     ref_s = _asked(np, se3mpc, m_c)
     pr_1d = (0.35, 0.1, -0.1, 0.05)
     pr_2d = np.full((8, 4), pr_1d)
-    u_c1, u_p1 = m_c.solve(x, ref_s, 365.0, 345.0, prior=pr_1d), m_py.solve(x, ref_s, 365.0, 345.0, prior=pr_1d)
-    u_c2, u_p2 = m_c.solve(x, ref_s, 365.0, 345.0, prior=pr_2d), m_py.solve(x, ref_s, 365.0, 345.0, prior=pr_2d)
+    u_c1, u_p1 = m_c.solve(x, ref_s, 365.0, prior=pr_1d), m_py.solve(x, ref_s, 365.0, prior=pr_1d)
+    u_c2, u_p2 = m_c.solve(x, ref_s, 365.0, prior=pr_2d), m_py.solve(x, ref_s, 365.0, prior=pr_2d)
     m_sc = se3mpc.Mppi(aerobat, k=64, h=8, sigma=0.1, xp=np, seed=9)
     m_vec = se3mpc.Mppi(aerobat, k=64, h=8, sigma=(0.1, 0.1, 0.1, 0.1), xp=np, seed=9)
-    u_sc, u_vec = m_sc.solve(x, ref_s, 365.0, 345.0), m_vec.solve(x, ref_s, 365.0, 345.0)
+    u_sc, u_vec = m_sc.solve(x, ref_s, 365.0), m_vec.solve(x, ref_s, 365.0)
     calls = []
     orig_costs = m_sc.costs
     m_sc.costs = lambda *a, **kw: (calls.append(1) or orig_costs(*a, **kw))
-    m_sc.solve(x, ref_s, 365.0, 345.0)
+    m_sc.solve(x, ref_s, 365.0)
     report.check('fused C11 solve matches Python fallback, broadcasts scalar sigma, and honours costs overrides',
                  u_c1 == u_p1 and u_c2 == u_p2 and u_sc == u_vec and len(calls) == 1,
                  '1d=%s 2d=%s scalar=%s calls=%d' % (u_c1 == u_p1, u_c2 == u_p2, u_sc == u_vec, len(calls)))
@@ -125,7 +125,7 @@ def test_the_c_is_its_twin(report):
     if xp is np:
         report.check('no card answers here: the CPU\'s C is the one path', True, 'COAXIAL_GPU or no cupy')
         return
-    card = se3mpc.Mppi(aerobat, k=256, xp=xp).costs(x, xp.asarray(u), ref, 365.0, 345.0, (0.5, 0.0, -0.3)).get()
+    card = se3mpc.Mppi(aerobat, k=256, xp=xp).costs(x, xp.asarray(u), ref, 365.0, (0.5, 0.0, -0.3)).get()
     report.check('the card costs each rollout as the twin, to 1e-12', worst(card) < 1e-12, '%.1e' % worst(card))
 
 
@@ -143,9 +143,9 @@ def test_the_twin_is_the_plant(report):
         u = np.concatenate([rng.uniform(0.0, 1.0, 1), rng.uniform(-1.0, 1.0, 3)])
         wind = rng.normal(0.0, 2.0, 3)
         w_p = 20.0 if idx < 10 else 365.0
-        f, t = se3mpc.forces(aerobat, x, u, w_p, 345.0, wind)
+        f, t = se3mpc.forces(aerobat, x, u, w_p, wind)
         model = se3mpc.Batch(aerobat, np)
-        f2, t2 = model.forces(x[1][None], x[2][None], x[3][None], u[None], w_p, 345.0, wind)
+        f2, t2 = model.forces(x[1][None], x[2][None], x[3][None], u[None], w_p, wind)
         worst = [max(worst[0], float(np.abs(f - f2[0]).max())), max(worst[1], float(np.abs(t - t2[0]).max()))]
     report.check('the twin\'s force and torque are the plant\'s over 40 states, to 1e-9',
                  max(worst) < 1e-9, '%.1e N, %.1e N m' % tuple(worst))
@@ -159,13 +159,13 @@ def test_the_twin_is_the_plant(report):
             max(0.0, 1.0 - along / (aerobat.INFLOW_J0 * max(1.0, aerobat.BLADE_PITCH * abs(wp) / (2.0 * np.pi))))
             * (1.0 + 0.04 * aerobat.CL_ALPHA * min(0.15, vh / max(wp * aerobat.PROP_R, 12.5)))),
     })
-    fa, ta = se3mpc.forces(alt, x0, u0[0, 0], 30.0, 345.0)
-    fn, _ = se3mpc.forces(aerobat, x0, u0[0, 0], 30.0, 345.0)
-    fb, tb = se3mpc.Batch(alt, np).forces(x0[1][None], x0[2][None], x0[3][None], u0[0, :1], 30.0, 345.0, np.zeros(3))
+    fa, ta = se3mpc.forces(alt, x0, u0[0, 0], 30.0)
+    fn, _ = se3mpc.forces(aerobat, x0, u0[0, 0], 30.0)
+    fb, tb = se3mpc.Batch(alt, np).forces(x0[1][None], x0[2][None], x0[3][None], u0[0, :1], 30.0, np.zeros(3))
     mpc_nom, mpc_alt = se3mpc.Mppi(aerobat, k=32, h=4, xp=np), se3mpc.Mppi(alt, k=32, h=4, xp=np)
     ref = _asked(np, se3mpc, mpc_alt)
-    c_alt, t_alt = mpc_alt.costs(x0, u0, ref, 30.0, 345.0), mpc_alt.twin(x0, u0, ref, 30.0, 345.0)
-    c_nom = mpc_nom.costs(x0, u0, ref, 30.0, 345.0)
+    c_alt, t_alt = mpc_alt.costs(x0, u0, ref, 30.0), mpc_alt.twin(x0, u0, ref, 30.0)
+    c_nom = mpc_nom.costs(x0, u0, ref, 30.0)
     report.check('derived inflow, wake-floor and skim constants propagate through C and twin',
                  float(np.abs(fa - fb[0]).max()) < 1e-9 and float(np.abs(ta - tb[0]).max()) < 1e-9
                  and float(np.abs(fa - fn).max()) > 1e-4

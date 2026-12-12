@@ -1,10 +1,10 @@
-"""AEROBAT: two coaxial boards flying a 3D RC aerobatic monoplane in MuJoCo, stunts and gates.
+"""AEROBAT: one coaxial board flying a 3D RC aerobatic monoplane in MuJoCo, stunts and gates.
 
-A 2 kg Extra 330SC / Edge 540 style 3D RC aerobatic monoplane (`machine.aircraft.aerobat`) on two stand-in
-63100 boards (`PROP` driving the single tractor propeller and `VECT` the tail/vector drive on
-finned aluminium heatsinks with temperature-controlled cooling fans), each armed on the master's
-pilot and running sensorless on the 63100 outrunner's model; the two on one 63 V pack; the airframe
-in MuJoCo under 3D prop-hang thrust and propwash-deflected elevator, full-span ailerons, and rudder
+A 2 kg Extra 330SC / Edge 540 style 3D RC aerobatic monoplane (`machine.aircraft.aerobat`) on one stand-in
+63100 board (`PROP`, driving the single tractor propeller, on a finned aluminium heatsink with a
+temperature-controlled cooling fan), armed on the master's pilot and running sensorless on the 63100
+outrunner's model, on a 63 V pack; the airframe in MuJoCo under 3D prop-hang thrust and propwash-deflected
+elevator, ailerons holding the propeller's torque, and rudder, on servos
 (`terminal.views.aerobat.flight`). The aerobat takes off, turns back down the runway in a knife-edge, flies
 its 3D routine - prop-hang, torque roll, climbing harrier, waterfall, snap roll, unwind, prop-hang
 burn arrest 10 cm over the floor -, lands, and then flies two laps of its airfield's gate course
@@ -36,15 +36,15 @@ def look(camera, law, row, frame, chased, dt):
 
 
 def thrusts(frame, rotors):
-    """`(prop_thrust_n, rudder_yaw_n)` in N as the 3D monoplane flies."""
+    """`(prop_thrust_n, rudder_yaw_nm)` as the 3D monoplane flies: its rudder in its propeller's slipstream."""
     turn, vel = frame['turn'], frame['vel']
     along = sum(float(v) * float(turn[k][1]) for k, v in enumerate(vel))
     throt, _elev, _ail, rud = frame.get('controls', (0.0, 0.0, 0.0, 0.0))
-    w_prop, w_vect = rotors[0]['w'], rotors[1]['w']
+    w_prop = rotors[0]['w']
     signed_along = along if throt >= 0.0 else -along
     inf = aerobat._aero_inflow(signed_along, math.hypot(float(vel[0]), float(vel[2])), w_prop)
     prop_n = aerobat.K_THRUST * w_prop * w_prop * throt * inf
-    rud_n = aerobat.K_YAW * w_vect * w_vect * rud
+    rud_n = aerobat.K_YAW_Q * aerobat.slipstream(along, aerobat.K_THRUST * w_prop * w_prop * inf) * rud
     return prop_n, rud_n
 
 

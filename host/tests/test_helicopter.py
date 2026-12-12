@@ -186,7 +186,7 @@ def test_helicopter_boards_and_view(report):
                      and '\u25be' not in (h_txt + o_txt + a_txt + q_txt) and '45.20 m, -22.4 m/s, -11.2 g' in q_txt
                      and all(t in h_txt for t in ('HELICOPTER', 'MAIN', 'TAIL', 'SWASH', 'SINK'))
                      and all(t in o_txt for t in ('ORNITHOPTER', 'FORE', 'AFT', 'WINGS', 'SINK'))
-                     and all(t in a_txt for t in ('AEROBAT', 'PROP', 'VECT', 'SURFS', 'SINK')))
+                     and all(t in a_txt for t in ('AEROBAT', 'PROP', 'SURFS', 'SINK')))
 
         sky.hit = 'floor'
         stage_hit = flown.step(rotors, sky, route, law, flight, clock + 0.02, 0.02)

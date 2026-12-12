@@ -257,11 +257,10 @@ def aero_blocks(crafts, mat, inv, rho, g=None, lib=None):
     else:
         w_hover = math.sqrt(float(qc['mass_kg']) * g / (float(qc['rotors']) * q_kt))
         a_mw = _d.GOV_3G_QUANTUM * round(w_hover * math.sqrt(3.0) / _d.GOV_3G_QUANTUM)
-        a_tw = float(round(a_mw * math.sqrt(0.5 * (1.0 + a_pw) * (1.0 - float(ae['cd0'])))))
         a_kp, a_kr, a_ky = solver_aero.control_moments(
             a_span, a_chord, a_stab, a_fin, a_arm, a_pd, ae['prop_z_m'], el_lim, ai_lim, ru_lim,
             a_pw, ae['flap_share'], ae['aileron_share'],
-            math.radians(float(ae['vector_deg'])), float(ae['mass_kg']) * g, a_mw, a_tw)
+            math.radians(float(ae['vector_deg'])), float(ae['mass_kg']) * g, a_mw, a_mw)
     return {
         'standard_airframe': ('airframe', {'air_density': rho, 'parasite_cda': float(sh['parasite_cda'])}),
         'monoplane_airframe': ('airframe', {'air_density': rho, 'parasite_cda': float(ae['parasite_cda'])}),

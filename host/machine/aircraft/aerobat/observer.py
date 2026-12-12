@@ -5,7 +5,7 @@ from machine import libm
 from machine.aircraft import aerokin, airfield
 from machine.aircraft.aerobatics import ease
 from machine.aircraft.aerobat import airframe as _aero_af
-from machine.aircraft.aerobat.airframe import (DIVE_M_S, FLOOR_M, GRAVITY, INERTIA, K_PITCH_Q, K_ROLL_Q, K_YAW,
+from machine.aircraft.aerobat.airframe import (DIVE_M_S, FLOOR_M, GRAVITY, INERTIA, K_PITCH_Q, K_ROLL_Q, K_YAW_Q,
                                                MASS_KG, PROP_R, RHO, ROTATE_M_S, TAIL_PIN_M, WING, WO_PULL, WO_TURN,
                                                _AB_CFG, _aero_cda, _aero_inflow, _prop_drag, slipstream)
 from machine.aircraft.aerobat.step_obs import (C45, FIN_C, FIN_H, REST_H_M, RW_C, RW_S, STAB_C, STAB_H,
@@ -85,7 +85,6 @@ def observe(core, state, dt, turn=None, vel=None, spin=None):
     u = (vel[0] - w0, vel[1] - w1, vel[2] - w2)
     fast, sp = math.hypot(*u), state.get('speeds', (0.0, 0.0))
     w_p = float(sp[0]) if sp[0] > 1.0 else core.Controls[0]
-    w_v = float(sp[1]) if sp[1] > 1.0 else core.Controls[1]
     _pitch, elev, ail, rud = state.get('controls', core.Controls[2:])
     alpha = 0.5 * RHO * _aero_cda(elev, ail) / MASS_KG * fast
     t0, t1, t2 = turn
@@ -96,7 +95,7 @@ def observe(core, state, dt, turn=None, vel=None, spin=None):
     share = _aero_inflow(along, vh, w_p)
     lift = lift_raw * share
     q_s = max(1.0, slipstream(along, lift)) / max(1.0, w_p * w_p)
-    k_pitch, k_roll = K_PITCH_Q * q_s, K_ROLL_Q * q_s
+    k_pitch, k_roll, k_yaw = K_PITCH_Q * q_s, K_ROLL_Q * q_s, K_YAW_Q * q_s
     dive = min(1.0, max(0.0, 1.0 + (vel[1] + _DIVE_VH * vh) / DIVE_M_S))
     flat = math.sqrt(max(0.0, fast * fast - (u[0] * t0[0] + u[1] * t1[0] + u[2] * t2[0]) ** 2))
     flat *= min(1.0, max(0.0, 2.0 * along / max(fast, 1e-6)))
@@ -116,8 +115,8 @@ def observe(core, state, dt, turn=None, vel=None, spin=None):
     sm = (0.5 * (core.spin_hat[0] + spin[0]), 0.5 * (core.spin_hat[1] + spin[1]), 0.5 * (core.spin_hat[2] + spin[2]))
     own = WING.moments(u, turn, (0.0, 0.0, 0.0, sm[0], sm[1], sm[2]))
     tau = (k_pitch * w_p * w_p * elev + own[0] - (INERTIA[2] - INERTIA[1]) * sm[1] * sm[2],
-           K_YAW * w_v * w_v * rud - q_p + own[1] - (INERTIA[0] - INERTIA[2]) * sm[2] * sm[0],
-           k_roll * w_p * w_p * ail + own[2] - (INERTIA[1] - INERTIA[0]) * sm[0] * sm[1])
+           k_roll * w_p * w_p * ail - q_p + own[1] - (INERTIA[0] - INERTIA[2]) * sm[2] * sm[0],
+           k_yaw * w_p * w_p * rud + own[2] - (INERTIA[1] - INERTIA[0]) * sm[0] * sm[1])
     fin_k = (WING.arm * WING.fin * WING.q * along / INERTIA[2]) if along > _FIN_ALONG else 0.0
     _observe_wind_spin(core, u, fast, alpha, gamma, up, spin, tau, INERTIA, dt, 0.0,
                        (t0[0], t1[0], t2[0]), WING.jacobian(u, turn), _AER_OBS, fin_k, _FIN_GAIN, _FIN_REG)

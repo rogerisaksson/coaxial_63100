@@ -5,7 +5,7 @@ from machine.aircraft import aerokin, airfield, se3mpc, so3_pack as P
 from machine.aircraft.aerobatics import ease
 from machine.aircraft.aerobat.airframe import (ATT_KD, ATT_KP, FLOOR_M, GRAVITY, IDLE_RAD_S, K_THRUST,
                                                MASS_KG, RHO, ROLL_KD, ROLL_KP, ROTATE_M_S, ROTOR, RUNWAY_M,
-                                               RUNWAY_RAD, VECT_GOV_RAD_S, WATERFALL_HZ, WATERFALL_RAD, WING,
+                                               RUNWAY_RAD, WATERFALL_HZ, WATERFALL_RAD, WING,
                                                _AB_CFG as _AB, _aero_cda)
 from machine.aircraft.aerobat.alloc import se3_allocate
 from machine.aircraft.aerobat.observer import (flare_step, observe, spin_along, spin_lift_eff, spin_margin,
@@ -320,11 +320,11 @@ class Core:
             self._tr_marg = None
             law['spot'], law['held'] = [at[0], at[2]], False
             ready = float(row['height'] > _AB['stop_row_m'] and not self.landed)
-            w_p_ask, w_v_ask = ready * IDLE_RAD_S, ready * VECT_GOV_RAD_S
+            w_p_ask = ready * IDLE_RAD_S
             if limits:
-                w_p_ask, w_v_ask = min(limits[0], w_p_ask), min(limits[1], w_v_ask)
-            self.Controls = (w_p_ask, w_v_ask, 0.0, 0.0, 0.0, 0.0)
-            self.out = Answer((w_p_ask, w_v_ask), (0.0, 0.0, 0.0, 0.0), (0.0, 0.0), (c, s), tuple(self.wind))
+                w_p_ask = min(limits[0], w_p_ask)
+            self.Controls = (w_p_ask, w_p_ask, 0.0, 0.0, 0.0, 0.0)
+            self.out = Answer((w_p_ask, w_p_ask), (0.0, 0.0, 0.0, 0.0), (0.0, 0.0), (c, s), tuple(self.wind))
             return self.out
         speeds, controls, forces, bound = self.se3(
             law, row, state, turn, spin, u, r_des, w_ff, f_des, dt, max(aerokin.LEAST * GRAVITY, pull_max), limits, a_ff)

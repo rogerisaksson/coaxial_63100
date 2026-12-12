@@ -87,7 +87,8 @@ fin_area_m2 = 0.035
 cd0 = 0.035
 flap_share = 0.50
 aileron_share = 0.28
-vector_deg = 15.0
+# The aerobat as conventionally built: one propeller, no thrust vectoring, its surfaces on servos.
+vector_deg = 0.0
 elevator_deg = 45.0
 aileron_deg = 38.0
 rudder_deg = 48.0

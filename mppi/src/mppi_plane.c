@@ -19,7 +19,7 @@ MPPI_FN double mppi_plane_rollout(const double *MPPI_RESTRICT x0, const double *
                                   const double *MPPI_RESTRICT c, int nc, int ns,
                                   const double *MPPI_RESTRICT r, int nr,
                                   const double *MPPI_RESTRICT weight, const double *MPPI_RESTRICT u0,
-                                  int h, double dt, double w_p, double w_v,
+                                  int h, double dt, double w_p,
                                   const double *MPPI_RESTRICT wind)
 {
     double p[3], v[3], R[9], w[3], last[4], cost = 0.0;
@@ -43,7 +43,7 @@ MPPI_FN double mppi_plane_rollout(const double *MPPI_RESTRICT x0, const double *
     const double wq = k[MP_WQ], a_disc = k[MP_A_DISC], arm = k[MP_ARM], span2 = SQ(0.25 * k[MP_SPAN]);
     const double p_base = k[MP_PROP_BASE], p_load = k[MP_PROP_LOAD], p_surf = k[MP_PROP_SURF];
     const double k_drag = k[MP_K_DRAG], k_pitch = k[MP_K_PITCH], k_roll = k[MP_K_ROLL];
-    const double stab = k[MP_STAB], fin = k[MP_FIN], ky_wv2 = k[MP_K_YAW] * w_v * w_v;
+    const double stab = k[MP_STAB], fin = k[MP_FIN], k_yaw = k[MP_K_YAW];
     const double k_fl = k[MP_K_FLOOR], c_fl = k[MP_C_FLOOR], touch = k[MP_TOUCH], skim = k[MP_SKIM];
     const double wx_w = weight[MW_X], wy_w = weight[MW_Y], wz_w = weight[MW_Z], wsp_w = weight[MW_SPEED];
     const double wb_w = weight[MW_BELLY], wn_w = weight[MW_NOSE], wspin_w = weight[MW_SPIN];
@@ -86,8 +86,8 @@ MPPI_FN double mppi_plane_rollout(const double *MPPI_RESTRICT x0, const double *
         const double qs = 0.5 * rho * uy * uy + fmax(0.0, lift) / a_disc;
         const double prop = (p_base + p_load * share + p_surf * (el * el + ai * ai)) * k_drag * wp2;
         double T[3] = {k_pitch * qs * el + arm * stab * (qw * uz - qd * arm * w[0]),
-                       ky_wv2 * ru - prop - qd * area * span2 * w[1],
-                       k_roll * qs * ai - arm * fin * (qw * uxb + qd * arm * w[2])};
+                       k_roll * qs * ai - prop - qd * area * span2 * w[1],
+                       k_yaw * qs * ru - arm * fin * (qw * uxb + qd * arm * w[2])};
         /* the floor under the plane's contact points: a spring and a damper up, friction
            against the slip */
         const double ww[3] = {R[0] * w[0] + R[1] * w[1] + R[2] * w[2], R[3] * w[0] + R[4] * w[1] + R[5] * w[2],
@@ -171,10 +171,10 @@ void mppi_plane_costs(const double *MPPI_RESTRICT x0, const double *MPPI_RESTRIC
                       const double *MPPI_RESTRICT c, int nc, int ns,
                       const double *MPPI_RESTRICT r, int nr, const double *MPPI_RESTRICT weight,
                       const double *MPPI_RESTRICT u0, int n, int h, double dt, double w_p,
-                      double w_v, const double *MPPI_RESTRICT wind, double *MPPI_RESTRICT cost)
+                      const double *MPPI_RESTRICT wind, double *MPPI_RESTRICT cost)
 {
     for (int i = 0; i < n; i++)
         cost[i] = mppi_plane_rollout(x0, u + (size_t)i * (size_t)h * 4U, ref, k, c, nc, ns, r, nr, weight, u0, h,
-                                     dt, w_p, w_v, wind);
+                                     dt, w_p, wind);
 }
 #endif

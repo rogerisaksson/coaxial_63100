@@ -211,10 +211,9 @@ def aircraft_bus_layout_svg():
     ]
     aero_nodes = [
         ('prop_drive', 'd00 / reg %#06x' % reg, '63100 / %.0f rad/s' % aero_af.W_TOP, True),
-        ('vect_drive', 'd01 / reg %#06x' % (reg + 2), '63100 / %.0f rad/s' % aero_af.VECT_GOV_RAD_S, True),
-        ('elevator', 's00 / reg %#06x' % (reg + 4), '3D +/-%.0f deg' % aero_af.ELEV_DEG, True),
-        ('ailerons', 's01 / reg %#06x' % (reg + 6), '3D +/-%.0f deg' % aero_af.AIL_DEG, True),
-        ('rudder', 's02 / reg %#06x' % (reg + 8), '3D +/-%.0f deg' % aero_af.RUD_DEG, True),
+        ('elevator', 's00 / reg %#06x' % (reg + 2), '3D +/-%.0f deg' % aero_af.ELEV_DEG, True),
+        ('ailerons', 's01 / reg %#06x' % (reg + 4), '3D +/-%.0f deg' % aero_af.AIL_DEG, True),
+        ('rudder', 's02 / reg %#06x' % (reg + 6), '3D +/-%.0f deg' % aero_af.RUD_DEG, True),
     ]
     sense_nodes = [
         ('bmi055_imu', 'senses.GYRO/ACC', '%.1f deg RTK INS' % math.degrees(ATT_RAD), True),

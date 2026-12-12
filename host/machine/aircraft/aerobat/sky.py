@@ -1,8 +1,9 @@
 """The 3D aerobatic monoplane in MuJoCo: its propeller, its surfaces in the propwash, its wing."""
 import math
 
-from machine.aircraft.aerobat.airframe import (DRIVES, FOOT_M, K_PITCH_Q, K_ROLL_Q, K_THRUST, K_YAW,
-                                               PROP_R, PROP_Z, RHO, RUNWAY_RAD, SKID_M, WING, _aero_cda,
+from machine.aircraft.aerobat.airframe import (DRIVES, FOOT_M, K_PITCH_Q, K_ROLL_Q, K_THRUST, K_YAW_Q,
+                                               PROP_R, PROP_Z, RHO, ROTOR_DRAGS, ROTOR_TURNS, RUNWAY_RAD,
+                                               SKID_M, WING, _aero_cda,
                                                _aero_inflow, _prop_drag, drive_loads, mjcf, slipstream)
 from machine.aircraft.helicopter import sky as hsky
 from machine.aircraft.quad import STEP_S
@@ -17,7 +18,7 @@ class Sky(hsky.Sky):
     _force_key, _disc = 'rudder_force', (PROP_Z, PROP_R)
     _kind = 'aerobat'
     _rotors, _loads = tuple(model for _name, model in DRIVES), staticmethod(drive_loads)
-    _turns, _drags = (0, 1), (1.0, 1.0)
+    _turns, _drags = ROTOR_TURNS, ROTOR_DRAGS
 
     def __init__(self, things=()):
         self.rudder_force, self.wing = 0.0, WING
@@ -38,18 +39,19 @@ class Sky(hsky.Sky):
         self._rest_pose()
 
     def step(self, command, dt, air=None, driven=False):
-        """Step `dt` s under `command` `(w_prop, w_vect, _, elev, ail, rud)`: the aerobat's propeller's pitch
-        fixed, its thrust its speed's through its inflow, its surfaces in its slipstream."""
-        (w_p, w_v), (throt, elev, ail, rud), (wx, wy, wz), along, vh = self._unpack_and_wind(
+        """Step `dt` s under `command` `(w_prop, w_prop, throttle, elev, ail, rud)`: the aerobat's propeller's
+        pitch fixed, its thrust its speed's through its inflow, its surfaces in its slipstream - the
+        ailerons about its nose against the propeller's torque, the rudder about its yaw."""
+        (w_p, _w_s), (throt, elev, ail, rud), (wx, wy, wz), along, vh = self._unpack_and_wind(
             command, dt, air, driven)
         signed_along = along if throt >= 0.0 else -along
         self.lift, self.share = K_THRUST * w_p * w_p, _aero_inflow(signed_along, vh, w_p)
         lift = self.lift * self.share * self.ground(1.0) * throt
         q_s = slipstream(along, self.lift * self.share)
-        self.rudder_force = tau_rud = K_YAW * w_v * w_v * rud
+        self.rudder_force = tau_rud = K_YAW_Q * q_s * rud
         ab0 = K_PITCH_Q * q_s * elev
-        ab1 = tau_rud - _prop_drag(self.share, elev, ail, w_p)
-        ab2 = K_ROLL_Q * q_s * ail
+        ab1 = K_ROLL_Q * q_s * ail - _prop_drag(self.share, elev, ail, w_p)
+        ab2 = tau_rud
         dk, d = 0.5 * RHO * _aero_cda(elev, ail), self.data
         for _ in range(max(1, int(round(dt / STEP_S)))):
             self._wing_step(self, lift, wx, wy, wz, dk, ab0, ab1, ab2)

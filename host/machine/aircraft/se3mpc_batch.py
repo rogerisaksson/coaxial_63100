@@ -34,7 +34,7 @@ def constants(craft):
     cf = float(round(cf_raw))
     touch = round(contacts.touch(m_c, g_c, kf, _MPC['touch_g']), 2)
     return dict(m=craft.MASS_KG, g=craft.GRAVITY, kt=craft.K_THRUST, kp=craft.K_PITCH_Q, kr=craft.K_ROLL_Q,
-                ky=craft.K_YAW, kd=craft.K_DRAG, rho=w.rho, area=w.area, cla=w.cl_alpha, span=w.span,
+                ky=craft.K_YAW_Q, kd=craft.K_DRAG, rho=w.rho, area=w.area, cla=w.cl_alpha, span=w.span,
                 stab=w.stab, fin=w.fin, arm=w.arm, wq=w.q, stall=wingborne.STALL_RAD,
                 blend=wingborne.STALL_BLEND, cdl=wingborne.CD_LIFT, j0=craft.INFLOW_J0, pitch=craft.BLADE_PITCH,
                 r=craft.PROP_R, cla_a=craft.CL_ALPHA, cda=craft.BODY_CDA, area_a=craft.WING_AREA,
@@ -84,7 +84,7 @@ class Batch:
         """mppi_plane.c's POS: 1 over 0, 0 at or under it, a ramp below 1 / POS_SLOPE."""
         return self.xp.minimum(1.0, self.xp.maximum(0.0, x * POS_SLOPE))
 
-    def forces(self, v, r, w, u, w_p, w_v, wind):
+    def forces(self, v, r, w, u, w_p, wind):
         """(force (K, 3) world, torque (K, 3) body) of states (v, r, w) under controls `u` (K, 4)."""
         xp, k = self.xp, self.k
         elev, ail, rud = u[:, 1], u[:, 2], u[:, 3]
@@ -119,8 +119,8 @@ class Batch:
         prop = (k['pb'] + k['pl'] * share + k['ps'] * (elev * elev + ail * ail)) * k['kd'] * w_p * w_p
         q_s = 0.5 * k['rho'] * uy * uy + xp.maximum(0.0, lift) / k['adisc']
         torque = xp.stack((k['kp'] * q_s * elev + k['arm'] * k['stab'] * (qw * uz - qd * k['arm'] * w[:, 0]),
-                           k['ky'] * w_v * w_v * rud - prop - qd * k['area'] * (0.25 * k['span']) ** 2 * w[:, 1],
-                           k['kr'] * q_s * ail - k['arm'] * k['fin'] * (qw * ux + qd * k['arm'] * w[:, 2])), 1)
+                           k['kr'] * q_s * ail - prop - qd * k['area'] * (0.25 * k['span']) ** 2 * w[:, 1],
+                           k['ky'] * q_s * rud - k['arm'] * k['fin'] * (qw * ux + qd * k['arm'] * w[:, 2])), 1)
         return force, torque
 
     def floor(self, p, v, r, w, contacts):
@@ -137,10 +137,10 @@ class Batch:
         f[:, :, 1] += n
         return f.sum(1), xp.einsum('kji,kj->ki', r, xp.cross(arm, f).sum(1))
 
-    def stepped(self, p, v, r, w, u, w_p, w_v, dt, wind, contacts):
+    def stepped(self, p, v, r, w, u, w_p, dt, wind, contacts):
         """The batch `dt` s on, on the floor at `contacts`."""
         xp = self.xp
-        force, torque = self.forces(v, r, w, u, w_p, w_v, wind)
+        force, torque = self.forces(v, r, w, u, w_p, wind)
         ff, ft = self.floor(p, v, r, w, contacts)
         v1 = v + dt * (force + ff) / self.k['m']
         w1 = w + dt * (torque + ft - xp.cross(w, self.inertia * w)) / self.inertia

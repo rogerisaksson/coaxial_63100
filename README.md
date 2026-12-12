@@ -237,7 +237,7 @@ with Coaxial63100(port='native://', execution_mode=EMULATED) as rig:
 | page | titled | what it shows |
 | --- | --- | --- |
 | `adc` | METER BRIDGE | every analog channel on a meter bridge |
-| `aerobat` | AIRCRAFT XE AEROBATICS | two coaxial boards flying a 3D monoplane, its stunts and gates |
+| `aerobat` | AIRCRAFT XE AEROBATICS | one coaxial board flying a 3D monoplane, its stunts and gates |
 | `angle` | SHAFT ANGLE | the magnet and the air gap, on a protractor |
 | `atlas` | SYSTEM ATLAS | the system as a tree in 3D, the terminal up to the shunts, opened a node at a time |
 | `chat` | BOARD CHAT | the local llm, or claude with the board over MCP - the second question |

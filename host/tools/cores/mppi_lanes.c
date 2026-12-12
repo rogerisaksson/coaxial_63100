@@ -44,7 +44,7 @@ MPPI_STREAMING static MPPI_FLATTEN void rollout_block(const double *restrict x0,
                                                       const double *restrict c, int nc, int ns,
                                                       const double *restrict r, int nr,
                                                       const double *restrict weight, const double *restrict u0,
-                                                      int h, double dt, double w_p, double w_v,
+                                                      int h, double dt, double w_p,
                                                       const double *restrict wind, double *restrict out,
                                                       double *restrict far_out)
 {
@@ -99,7 +99,7 @@ MPPI_STREAMING static MPPI_FLATTEN void rollout_block(const double *restrict x0,
   const double wq = k[MP_WQ], a_disc = k[MP_A_DISC], arm = k[MP_ARM], span2 = SQ(0.25 * k[MP_SPAN]);
   const double p_base = k[MP_PROP_BASE], p_load = k[MP_PROP_LOAD], p_surf = k[MP_PROP_SURF];
   const double k_drag = k[MP_K_DRAG], k_pitch = k[MP_K_PITCH], k_roll = k[MP_K_ROLL];
-  const double stab = k[MP_STAB], fin = k[MP_FIN], ky_wv2 = k[MP_K_YAW] * w_v * w_v;
+  const double stab = k[MP_STAB], fin = k[MP_FIN], k_yaw = k[MP_K_YAW];
   const double k_fl = k[MP_K_FLOOR], c_fl = k[MP_C_FLOOR], touch = k[MP_TOUCH], skim = k[MP_SKIM];
   const double wx_w = weight[MW_X], wy_w = weight[MW_Y], wz_w = weight[MW_Z], wsp_w = weight[MW_SPEED];
   const double wb_w = weight[MW_BELLY], wn_w = weight[MW_NOSE], wspin_w = weight[MW_SPIN];
@@ -156,8 +156,8 @@ MPPI_STREAMING static MPPI_FLATTEN void rollout_block(const double *restrict x0,
       Fy[l] = lift * ny + q_dyn * cl * ly - q_dyn * cd * dy + slip * sy - dn * ay - mg;
       Fz[l] = lift * nz + q_dyn * cl * lz - q_dyn * cd * dz + slip * sz - dn * az;
       Tx[l] = k_pitch * qs * el + arm * stab * (qw * uz - qd * arm * w0);
-      Ty[l] = ky_wv2 * ru - prop - qd * area * span2 * w1;
-      Tz[l] = k_roll * qs * ai - arm * fin * (qw * uxb + qd * arm * w2);
+      Ty[l] = k_roll * qs * ai - prop - qd * area * span2 * w1;
+      Tz[l] = k_yaw * qs * ru - arm * fin * (qw * uxb + qd * arm * w2);
       wwx[l] = sx * w0 + nx * w1 + bx * w2;
       wwy[l] = sy * w0 + ny * w1 + by * w2;
       wwz[l] = sz * w0 + nz * w1 + bz * w2;
@@ -331,7 +331,7 @@ void mppi_plane_costs_lanes(const double *restrict x0, const double *restrict u,
                             const double *restrict c, int nc, int ns,
                             const double *restrict r, int nr, const double *restrict weight,
                             const double *restrict u0, int n, int h, double dt, double w_p,
-                            double w_v, const double *restrict wind, double *restrict cost)
+                            const double *restrict wind, double *restrict cost)
 {
   const size_t stride = (size_t)h * 4U;
 
@@ -347,12 +347,12 @@ void mppi_plane_costs_lanes(const double *restrict x0, const double *restrict u,
 
       u_lane[l] = u + (size_t)(base + src) * stride;
     }
-    rollout_block(x0, u_lane, ref, k, c, nc, ns, r, nr, weight, u0, h, dt, w_p, w_v, wind, block_out, block_far);
+    rollout_block(x0, u_lane, ref, k, c, nc, ns, r, nr, weight, u0, h, dt, w_p, wind, block_out, block_far);
     for (int l = 0; l < count; l++)
     {
       cost[base + l] = (block_far[l] == 0.0)
                            ? block_out[l]
-                           : mppi_plane_rollout(x0, u_lane[l], ref, k, c, nc, ns, r, nr, weight, u0, h, dt, w_p, w_v, wind);
+                           : mppi_plane_rollout(x0, u_lane[l], ref, k, c, nc, ns, r, nr, weight, u0, h, dt, w_p, wind);
     }
   }
 }

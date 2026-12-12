@@ -45,9 +45,8 @@ FORM = form.extents(HALF_M / form.HALF)
 #: Distance from centre of mass to the vertical fin's trailing edge along body `-y`, m.
 TAIL_PIN_M = abs(FORM['fin'][0][1]) + FORM['fin'][1][1]
 GEAR_TAIL_Z, GEAR_MAIN_Z = ((z * math.cos(PITCH_REST) + SKID_M) / math.sin(PITCH_REST) for z in STRUT_Z)
-IDLE_RAD_S, GOV_RAD_S, VECT_GOV_RAD_S = _GOV['idle_speed'], _GOV['main_speed'], _GOV['tail_speed']
-STUNT_BOOST, STUNT_YAW_RAD_S, VECT_RATIO = (
-    _GOV['stunt_boost'], _GOV['stunt_yaw_threshold'], _GOV['tail_ratio'])
+IDLE_RAD_S, GOV_RAD_S = _GOV['idle_speed'], _GOV['main_speed']
+STUNT_BOOST, STUNT_YAW_RAD_S = _GOV['stunt_boost'], _GOV['stunt_yaw_threshold']
 ELEV_DEG, AIL_DEG, RUD_DEG = (round(math.degrees(x), 6) for x in (
     _AS['elevator_limit'], _AS['aileron_limit'], _AS['rudder_limit']))
 K_THRUST, K_DRAG, CL_ALPHA, CD0, CD_INDUCED = (
@@ -68,18 +67,21 @@ WATERFALL_HZ, WATERFALL_RAD = (KINEMATICS['oscillator'][k] for k in (
     'tictoc_frequency', 'tictoc_amplitude'))
 _AB_CFG = aircraft_compile.part('aerobat')
 DIVE_M_S = _AB_CFG['dive_m_s']
-#: Both boards turn a 17x8 stage on the 63100's can; the propeller's top on the flight's clamp
-#: and a full pack's volts, as the page's drives have it.
+#: The aerobat's board turns its 17x8 propeller on the 63100's can; the propeller's top on the flight's
+#: clamp and a full pack's volts, as the page's drive has it.
 ROTOR, W_TOP = pull.drive(_AS['prop_inertia'], K_DRAG)
-#: The aerobat's drives by name: the tractor propeller and the coaxial contra stage behind it, a 63100 each.
-DRIVES = (('PROP', ROTOR), ('VECT', ROTOR))
+#: The aerobat's one drive, a 63100, by name: its tractor propeller.
+DRIVES = (('PROP', ROTOR),)
+#: Which drive turns each of the law's speed slots, each one's drag a unit of that drive's model's: the
+#: second slot the propeller's own, no rotor of its own.
+ROTOR_TURNS, ROTOR_DRAGS = (0, 0), (1.0, 0.0)
 #: The aerobat's course on all it has: on 1.5 g its climb to the hoop had 0.5 and it struck gate 2 in a
 #: gusty air of eight.
 PULL_MAX = COURSE_SPHERE = K_THRUST / MASS_KG * W_TOP ** 2
 #: The tail in the propeller's wash (`slipstream`): its surfaces' moments a pascal, as quick at
 #: the hover as on the head governed at GOV_RAD_S, where they were the propwash's alone.
 A_DISC = math.pi * PROP_R ** 2
-K_PITCH_Q, K_ROLL_Q = (k * GOV_RAD_S ** 2 * A_DISC / (MASS_KG * GRAVITY) for k in (K_PITCH, K_ROLL))
+K_PITCH_Q, K_ROLL_Q, K_YAW_Q = (k * GOV_RAD_S ** 2 * A_DISC / (MASS_KG * GRAVITY) for k in (K_PITCH, K_ROLL, K_YAW))
 PROP_BASE, PROP_LOAD, PROP_SURF = _DL['main_base'], _DL['main_collective'], _DL['main_cyclic']
 #: The air across the span meets the fuselage's side, its form's (0.159 m^2 at 1.4 m; 0.163
 #: flown at 1.6 m), and the fin, m^2: at half the side a knife-edge at 12 m/s flew 39 deg nose-up.
@@ -89,12 +91,10 @@ ROTATE_M_S, RUNWAY_M, RUNWAY_RAD = WING.rotate, WING.runway(HOVER['lean']), airf
 
 
 def drive_loads(controls, share=1.0):
-    """The PROP and VECT drives' loads over their rotor's `drag w^2`, `(prop, vect)`: the single
-    tractor propeller's torque at its thrust's `share` of the static and its surfaces, the vector
-    drive's by its own."""
-    _pitch, elev, ail, rud = controls
-    return (min(_DL['main_ceiling'], PROP_BASE + PROP_LOAD * share + PROP_SURF * (elev * elev + ail * ail)),
-            min(_DL['tail_ceiling'], _DL['tail_base'] + _DL['tail_pitch'] * (0.5 * share * share + rud * rud)))
+    """The PROP drive's load over its rotor's `drag w^2` and the second speed slot's none, `(prop, 0)`: the
+    tractor propeller's torque at its thrust's `share` of the static and its surfaces'."""
+    _pitch, elev, ail, _rud = controls
+    return (min(_DL['main_ceiling'], PROP_BASE + PROP_LOAD * share + PROP_SURF * (elev * elev + ail * ail)), 0.0)
 
 
 def surface_angles(controls):

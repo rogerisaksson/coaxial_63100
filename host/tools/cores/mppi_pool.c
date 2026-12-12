@@ -21,14 +21,14 @@ enum { MPPI_WORKERS = 7, MPPI_CHUNK = 8, MPPI_MIN_BATCH = 64, MPPI_SPIN = 4096 }
 void mppi_plane_costs_lanes(const double *x0, const double *u, const double *ref, const double *k,
                             const double *c, int nc, int ns, const double *r, int nr,
                             const double *weight, const double *u0, int n, int h, double dt,
-                            double w_p, double w_v, const double *wind, double *cost);
+                            double w_p, const double *wind, double *cost);
 
 typedef struct
 {
   const double *x0, *u, *ref, *k, *c, *r, *weight, *u0, *wind;
   const double *white, *nom, *sigma, *lo, *hi, *prior;
   double       *u_mut, *noise, *cost;
-  double        dt, w_p, w_v, ar, ar_scale;
+  double        dt, w_p, ar, ar_scale;
   int           nc, ns, nr, n, h;
 } mppi_job_t;
 
@@ -172,7 +172,7 @@ static void run_chunks(void)
       prepare_chunk(&j, base, stop);
     }
     mppi_plane_costs_lanes(j.x0, j.u + (size_t)base * (size_t)j.h * 4U, j.ref, j.k, j.c, j.nc, j.ns,
-                           j.r, j.nr, j.weight, j.u0, stop - base, j.h, j.dt, j.w_p, j.w_v, j.wind,
+                           j.r, j.nr, j.weight, j.u0, stop - base, j.h, j.dt, j.w_p, j.wind,
                            j.cost + base);
   }
 }
@@ -429,7 +429,7 @@ static void dispatch_job(const mppi_job_t *job)
     }
     mppi_plane_costs_lanes(job->x0, job->u, job->ref, job->k, job->c, job->nc, job->ns, job->r,
                            job->nr, job->weight, job->u0, job->n, job->h, job->dt, job->w_p,
-                           job->w_v, job->wind, job->cost);
+                           job->wind, job->cost);
     return;
   }
 #ifdef _WIN32
@@ -449,7 +449,7 @@ static void dispatch_job(const mppi_job_t *job)
     }
     mppi_plane_costs_lanes(job->x0, job->u, job->ref, job->k, job->c, job->nc, job->ns, job->r,
                            job->nr, job->weight, job->u0, job->n, job->h, job->dt, job->w_p,
-                           job->w_v, job->wind, job->cost);
+                           job->wind, job->cost);
     return;
   }
 #ifdef _WIN32
@@ -543,11 +543,11 @@ static void dispatch_job(const mppi_job_t *job)
 void mppi_plane_costs_parallel(const double *x0, const double *u, const double *ref,
                                const double *k, const double *c, int nc, int ns, const double *r,
                                int nr, const double *weight, const double *u0, int n, int h,
-                               double dt, double w_p, double w_v, const double *wind, double *cost)
+                               double dt, double w_p, const double *wind, double *cost)
 {
   const mppi_job_t job = {
     .x0 = x0, .u = u, .ref = ref, .k = k, .c = c, .r = r, .weight = weight, .u0 = u0, .wind = wind,
-    .cost = cost, .dt = dt, .w_p = w_p, .w_v = w_v, .nc = nc, .ns = ns, .nr = nr, .n = n, .h = h,
+    .cost = cost, .dt = dt, .w_p = w_p, .nc = nc, .ns = ns, .nr = nr, .n = n, .h = h,
   };
   dispatch_job(&job);
 }
@@ -557,13 +557,13 @@ void mppi_sample_and_costs(const double *x0, const double *white, const double *
                            const double *prior, double ar, double ar_scale, double *u_out,
                            double *noise_out, const double *ref, const double *k, const double *c,
                            int nc, int ns, const double *r, int nr, const double *weight,
-                           const double *u0, int n, int h, double dt, double w_p, double w_v,
+                           const double *u0, int n, int h, double dt, double w_p,
                            const double *wind, double *cost)
 {
   const mppi_job_t job = {
     .x0 = x0, .u = u_out, .ref = ref, .k = k, .c = c, .r = r, .weight = weight, .u0 = u0,
     .wind = wind, .white = white, .nom = nom, .sigma = sigma, .lo = lo, .hi = hi, .prior = prior,
-    .u_mut = u_out, .noise = noise_out, .cost = cost, .dt = dt, .w_p = w_p, .w_v = w_v,
+    .u_mut = u_out, .noise = noise_out, .cost = cost, .dt = dt, .w_p = w_p,
     .ar = ar, .ar_scale = ar_scale, .nc = nc, .ns = ns, .nr = nr, .n = n, .h = h,
   };
   dispatch_job(&job);

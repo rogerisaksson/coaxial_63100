@@ -87,8 +87,6 @@ def _control_and_traj_blocks(crafts, inv, ar, hover, amb, aero_blk, body_blk, pu
     gov_3g = _d.GOV_3G_QUANTUM * round(w_hover * math.sqrt(3.0) / _d.GOV_3G_QUANTUM)
     o_mw = a_mw = gov_3g
     o_tw = float(round(o_mw * (1.0 - 0.5 * (float(or_['fore_z_m']) + float(or_['aft_z_m'])) / float(or_['wing_span_m']))))
-    a_pw = float(aero_blk['unlimited_3d_monoplane'][1]['propwash_share'])
-    a_tw = float(round(a_mw * math.sqrt(0.5 * (1.0 + a_pw) * (1.0 - float(ae['cd0'])))))
 
     settle_kp = round(0.5 / spin_s, 2)
     orb_r, orb_v = float(ar['orbit_r_m']), float(ar['orbit_m_s'])
@@ -105,8 +103,8 @@ def _control_and_traj_blocks(crafts, inv, ar, hover, amb, aero_blk, body_blk, pu
     quad_gov = {'idle_speed': idle, 'step_time': step_s, 'spin_time': spin_s}
     orni_gov = {**heli_gov, 'main_speed': o_mw, 'tail_speed': o_tw,
                 'stunt_boost': sub_boost, 'tail_ratio': round(o_tr * o_tr, 2)}
-    aero_gov = {**heli_gov, 'main_speed': a_mw, 'tail_speed': a_tw,
-                'stunt_boost': sub_boost, 'tail_ratio': round(vf * a_tw / a_mw, 2)}
+    aero_gov = {**heli_gov, 'main_speed': a_mw, 'tail_speed': a_mw,      # its one propeller's drive
+                'stunt_boost': sub_boost, 'tail_ratio': 1.0}
 
     std_env = {'floor_height': float(ar['floor_m']), 'hover_height': float(ar['hover_m']),
                'high_height': float(ar['high_m']), 'top_height': float(ar['top_m']),

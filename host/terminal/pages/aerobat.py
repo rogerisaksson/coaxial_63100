@@ -1,4 +1,4 @@
-"""AIRCRAFT XE AEROBATICS: two coaxial boards flying a 3D monoplane, its stunts and gates."""
+"""AIRCRAFT XE AEROBATICS: one coaxial board flying a 3D monoplane, its stunts and gates."""
 from terminal.loader import call, common
 
 HEADLINE, KEY, WHAT = 'AIRCRAFT XE AEROBATICS', 'P', '3D aerobatic monoplane, prop-hang stunts and gates'

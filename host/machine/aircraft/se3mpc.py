@@ -1,7 +1,7 @@
 """A plane's flight on SE(3) and its sampled predictive control, on the airframe's own forces.
 
     mpc = se3mpc.Mppi(aerobat)                    # on a CUDA card where one answers, else the CPU
-    u = mpc.solve(se3mpc.observed(state), ref, w_p, w_v, wind)   # ref (h, REF): mppi.h's MR_*
+    u = mpc.solve(se3mpc.observed(state), ref, w_p, wind)   # ref (h, REF): mppi.h's MR_*
     controls = se3mpc.blended(core, law, row, state, r_des, speeds, dt, law_u)   # a row's plan
 
 The forces are the plant's (`aerobat.Sky.step`, `wingborne.Wing`): the propeller's thrust along
@@ -26,9 +26,9 @@ SENTINELS = (POS_SLOPE, V2_EPS, SP_EPS, LOW_INIT, COST_CAP)
 PLACE, SPEED, BELLY, NOSE, W_BELLY, W_NOSE, SKIM, W_SKIM, W_HEIGHT, REF = defaults.REF_LAYOUT
 
 
-def forces(craft, x, u, w_p, w_v, wind=(0.0, 0.0, 0.0)):
+def forces(craft, x, u, w_p, wind=(0.0, 0.0, 0.0)):
     """(force, torque): the world force on the frame, N, and the body torque, N m, of `craft`
-    (`aerobat`) at `x` under `u`, its propeller at `w_p` and its vector stage at `w_v` rad/s,
+    (`aerobat`) at `x` under `u`, its propeller at `w_p` rad/s,
     off the floor - through the craft's own functions, the twin's reference."""
     import numpy as np
     _p, v, r, w = x
@@ -42,8 +42,8 @@ def forces(craft, x, u, w_p, w_v, wind=(0.0, 0.0, 0.0)):
         [0.0, -craft.MASS_KG * craft.GRAVITY, 0.0])
     q_s = craft.slipstream(along, lift)
     ab = np.array((craft.K_PITCH_Q * q_s * elev,
-                   craft.K_YAW * w_v * w_v * rud - craft._prop_drag(share, elev, ail, w_p),
-                   craft.K_ROLL_Q * q_s * ail))
+                   craft.K_ROLL_Q * q_s * ail - craft._prop_drag(share, elev, ail, w_p),
+                   craft.K_YAW_Q * q_s * rud))
     return force, ab + np.array(craft.WING.moments(tuple(air), r, (0.0, 0.0, 0.0) + tuple(w)), float)
 
 
@@ -122,14 +122,14 @@ class Mppi:
             )
         return self._bufs[1:]
 
-    def costs(self, x, u, ref, w_p, w_v, wind=(0.0, 0.0, 0.0)):
+    def costs(self, x, u, ref, w_p, wind=(0.0, 0.0, 0.0)):
         """Each rollout's cost (k,) from `x` under the controls `u` (k, h, 4), asked `ref` (h, REF):
         mppi_plane.c on the card or the CPU."""
         import numpy as np
         xp, k, h = self.xp, len(u), self.h
         args = [np.concatenate([np.ravel(a) for a in x]), u, np.asarray(ref, float), self.consts, self.contacts,
                 len(self.contacts), self.ns, self.rest, len(self.rest), self.weights, self.nominal[0], k, h,
-                self.dt, w_p, w_v, np.asarray(wind, float)]
+                self.dt, w_p, np.asarray(wind, float)]
         if xp is not np:
             cost = xp.zeros(k)
             blk = int(_MPC['cuda_block'])
@@ -142,7 +142,7 @@ class Mppi:
         self.run(*(a if isinstance(a, (int, float)) else a.ctypes.data_as(d) for a in laid), cost.ctypes.data_as(d))
         return cost
 
-    def twin(self, x, u, ref, w_p, w_v, wind=(0.0, 0.0, 0.0)):
+    def twin(self, x, u, ref, w_p, wind=(0.0, 0.0, 0.0)):
         """`costs` on the numpy twin: its parity reference."""
         import numpy as np
         xp, k, W, c, ns = self.xp, len(u), self.W, self.contacts, self.ns
@@ -150,7 +150,7 @@ class Mppi:
         rf, wind = xp.asarray(ref, dtype=xp.float64), xp.asarray(wind, dtype=xp.float64)
         cost, last = xp.zeros(k), xp.broadcast_to(self.nominal[0], (k, 4))
         for t in range(self.h):
-            p, v, r, w = self.model.stepped(p, v, r, w, u[:, t], w_p, w_v, self.dt, wind, c)
+            p, v, r, w = self.model.stepped(p, v, r, w, u[:, t], w_p, self.dt, wind, c)
             s = rf[t]
             cost += (W['x'] * (p[:, 0] - s[PLACE]) ** 2 + W['z'] * (p[:, 2] - s[PLACE + 2]) ** 2
                      + W['y'] * s[W_HEIGHT] * (p[:, 1] - s[PLACE + 1]) ** 2)
@@ -168,7 +168,7 @@ class Mppi:
             last = u[:, t]
         return xp.fmin(cost, COST_CAP)
 
-    def solve(self, x, ref, w_p, w_v, wind=(0.0, 0.0, 0.0), prior=None):
+    def solve(self, x, ref, w_p, wind=(0.0, 0.0, 0.0), prior=None):
         """The controls for now at `x` (`observed`), asked `ref` (h, REF) at its steps; `prior`,
         a law's controls, weighed beside the samples, held over the horizon."""
         xp, k, h = self.xp, self.k, self.h
@@ -206,11 +206,11 @@ class Mppi:
                 ref_c.ctypes.data_as(dp), consts_c.ctypes.data_as(dp), contacts_c.ctypes.data_as(dp),
                 len(contacts_c), self.ns, rest_c.ctypes.data_as(dp), len(rest_c),
                 weights_c.ctypes.data_as(dp), nom.ctypes.data_as(dp), k, h, float(self.dt),
-                float(w_p), float(w_v), wind_buf.ctypes.data_as(dp), cost.ctypes.data_as(dp))
+                float(w_p), wind_buf.ctypes.data_as(dp), cost.ctypes.data_as(dp))
             if pr_arr is not None and pr_arr.shape != (4,):
                 u[0] = np.clip(pr_arr, lo, hi)
                 noise[0] = u[0] - nom
-                cost[0] = self.costs(x, u[:1], ref_c, w_p, w_v, wind_buf)[0]
+                cost[0] = self.costs(x, u[:1], ref_c, w_p, wind_buf)[0]
         else:
             white = self.rng.standard_normal((k, h, 4))
             for n in range(1, h):     # a manoeuvre, not a buzz: noise correlated along the horizon
@@ -219,7 +219,7 @@ class Mppi:
             if prior is not None:
                 u[0] = xp.clip(xp.asarray(prior, dtype=xp.float64), self.lo, self.hi)
             noise = u - self.nominal[None]
-            cost = self.costs(x, u, ref, w_p, w_v, wind)
+            cost = self.costs(x, u, ref, w_p, wind)
         if not xp.isfinite(cost).all():
             cost = xp.where(xp.isfinite(cost), cost, COST_CAP)
         c_min = float(cost.min())
@@ -282,5 +282,5 @@ def flown(core, law, row, state, r_des, speeds, dt, law_u):
         from machine.aircraft import aerobat
         core.mpc_wait += mpc.dt
         core.mpc_u = mpc.solve(observed(state), reference(mpc, law, row, r_des, aerobat.SKID_M + aerobat.FOOT_M),
-                               speeds[0], speeds[1], core.wind, law_u)
+                               speeds[0], core.wind, law_u)
     return core.mpc_u

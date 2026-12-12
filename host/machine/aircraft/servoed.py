@@ -37,15 +37,16 @@ def _unmix(mix):
     return [[sum(mix[k][c] * aug[k][n + j] for k in range(n)) for j in range(n)] for c in range(len(mix[0]))]
 
 
-def _rack(servos, names, volts, mix):
+def _rack(servos, names, volts, mix, axes=('pitch', 'roll', 'yaw')):
     """A rack of servos `names` on a `volts` bus under `mix` (a row a servo, its share of travel a
-    unit of each control) and the mix's inverse, as plain lists."""
+    unit of each control), the mix's inverse, as plain lists, and the law's axis each of the controls after
+    the first turns the craft about."""
     rows = [rc_servo.at(servos[name], volts) for name in names]
     return {'names': list(names), 'rate': [r[0] for r in rows], 'stall': [r[1] for r in rows],
             'band': [r[2] for r in rows], 'frame': [r[3] for r in rows],
             'travel': [math.radians(float(servos[name]['travel_deg'])) for name in names],
             'mix': [list(map(float, row)) for row in mix],
-            'unmix': _unmix([list(map(float, row)) for row in mix])}
+            'unmix': _unmix([list(map(float, row)) for row in mix]), 'axes': list(axes)}
 
 
 def racks(crafts, servos):
@@ -60,7 +61,8 @@ def racks(crafts, servos):
     return {'helicopter': _rack(servos, [he['swash_servo']] * 3 + [he['tail_servo']], volts,
                                 ccpm + [[0.0, 0.0, 0.0, 1.0]]),
             'aerobat': _rack(servos, [ae['surface_servo']] * 3, volts,
-                             [[0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]]),
+                             [[0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]],
+                             ('pitch', 'yaw', 'roll')),          # its elevator, ailerons about its nose, rudder
             'ornithopter': _rack(servos, [orn['wing_servo']] * 4, volts,
                                  [[float(i == j) for j in range(4)] for i in range(4)])}
 
@@ -68,9 +70,9 @@ def racks(crafts, servos):
 def slews(rack):
     """`({'pitch': 1/s, 'roll': 1/s, 'yaw': 1/s}, frame s)`: how fast each of a rack's controls swings
     its whole travel - the least of the servos moving it at its no-load speed over its share of their
-    travel, the law's controls standing (thrust, pitch, roll, yaw) - and its servos' longest frame."""
+    travel, each control after the first about its rack's axis - and its servos' longest frame."""
     out = {}
-    for col, axis in enumerate(('pitch', 'roll', 'yaw'), 1):
+    for col, axis in enumerate(rack['axes'], 1):
         out[axis] = round(min(rate / (abs(row[col]) * travel)
                               for rate, travel, row in zip(rack['rate'], rack['travel'], rack['mix']) if row[col]), 3)
     return out, max(rack['frame'])

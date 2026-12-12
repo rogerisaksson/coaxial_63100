@@ -1,13 +1,13 @@
-"""The AEROBAT page's flight: PROP and VECT 63100 boards armed, 3D monoplane stunts and course.
+"""The AEROBAT page's flight: its PROP 63100 board armed, 3D monoplane stunts and course.
 
-    rotor = arm(Coaxial63100(execution_mode=SIMULATED).open())     # PROP and VECT boards
+    rotor = arm(Coaxial63100(execution_mode=SIMULATED).open())     # the PROP board
     flight, law = fresh(), aerokin.fresh()                         # the flights' own, on the floor
     for clock, frame in passed(rotors, sky, route, law, flight, clock, dt):
         ...
 
 `CARD` is what the page flies: the unlimited 3D aerobatic monoplane routine (`machine.aircraft.aerobat`),
-the aerobat's two 63100 drives (`PROP` driving the single tractor propeller and `VECT` the tail/vector drive)
-and their thermal observers warmed on it, then its airfield's gate course (`machine.aircraft.airfield`).
+the aerobat's one 63100 drive (`PROP`, driving the single tractor propeller) and its thermal observer
+warmed on it, then its airfield's gate course (`machine.aircraft.airfield`).
 """
 from machine.aircraft import aerobat, airfield
 from terminal.views.helicopter import flight as hflight
@@ -51,7 +51,7 @@ def begun(law, flight):
 
 
 def flown(rotors, sky, core, law, row, flight, dt):
-    """Step the `PROP` and `VECT` 63100 drives, `aerobat.Core`, and `aerobat.Sky`."""
+    """Step the `PROP` 63100 drive, `aerobat.Core`, and `aerobat.Sky`."""
     return hflight.flown(rotors, sky, core, law, row, flight, dt, aerobat)
 
 

@@ -77,8 +77,8 @@ def drive(aero, dynamics, pull_cfg, ref_radius):
         return _slewed(fw, {'pitch': fw['k_pitch'] * w_m2, 'roll': fw['k_roll'] * w_m2, 'yaw': yaw})
     as_, dl = aero['aero_surfaces'], aero['drive_load']
     q_main = (dl['main_base'] + dl['main_collective'] + dl['main_cyclic']) * as_['k_drag'] * w_m2
-    yaw = max(0.0, as_['k_yaw'] * w_t2 - q_main)
-    return _slewed(as_, {'pitch': as_['k_pitch'] * w_m2, 'roll': as_['k_roll'] * w_m2, 'yaw': yaw})
+    yaw = max(0.0, as_['k_roll'] * w_m2 - q_main)       # its ailerons about its thrust axis, less its propeller
+    return _slewed(as_, {'pitch': as_['k_pitch'] * w_m2, 'roll': as_['k_yaw'] * w_m2, 'yaw': yaw})
 
 
 def solve(aero, dynamics, kinematics, targets, pull_cfg, ref_radius, stunts=None):
