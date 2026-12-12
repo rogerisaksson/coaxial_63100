@@ -67,6 +67,8 @@ the terminal - `--check`, `--yes`; `--firmware` adds the STM32 toolchain,
 `--ollama` the model's server, `--warm` the machines' compiled control systems -
 and wants a terminal that speaks the kitty keyboard protocol (VS Code's, kitty,
 WezTerm, foot, iTerm2, Ghostty) for keys held as held.
+`python -X utf8 host/tools/dev/linux_fresh.py` runs it on a fresh Ubuntu in a
+container: every C built warning-free, the terminal read by xterm.js.
 
 | stage | what it does | where |
 | --- | --- | --- |

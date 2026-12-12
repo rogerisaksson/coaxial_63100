@@ -50,9 +50,13 @@ python="$(found_python || true)"
 case "$os" in
   Linux)
     have apt-get || { echo "setup.sh: apt-get not found - install the packages below by hand" >&2; }
-    [ -n "$python" ] || packages+=(python3 python3-venv)
+    [ -n "$python" ] || packages+=(python3 python3-venv python3-dev)
     [ -n "$python" ] && ! "$python" -c 'import ensurepip, venv' 2>/dev/null \
       && packages+=("python$("$python" -c 'import sys; print("%d.%d" % sys.version_info[:2])')-venv")
+    # its headers, which the C extensions (quick, libm_quick) compile against: Ubuntu's Python comes without them
+    [ -n "$python" ] && ! "$python" -c 'import os, sys, sysconfig
+sys.exit(not os.path.isfile(os.path.join(sysconfig.get_paths()["include"], "Python.h")))' 2>/dev/null \
+      && packages+=("python$("$python" -c 'import sys; print("%d.%d" % sys.version_info[:2])')-dev")
     have cc || packages+=(build-essential)
     have git || packages+=(git)
     # what MuJoCo's renderer and the views' GPU raster load, the packages CI's host job installs
@@ -133,14 +137,24 @@ while IFS= read -r req; do [ -n "$req" ] && build_reqs+=("$req"); done < <(build
 "$venv/bin/python" -m pip install -q --no-deps --no-build-isolation -e "$root/host"
 
 # The C cores built for this host once, before a page opens on them (the front page's warm-up builds the same).
+# A core that cannot build goes on without its C, so each is asked again from the disk in a process of its own.
 cd "$root/host"
+cores=(raster quick aero mppi stand libm_quick wbc prefetch identify vision way native)
 PYTHONUTF8=1 "$venv/bin/python" -X utf8 -c "
-from tools.cores import aero, identify, libm_quick, mppi, native, prefetch, quick, raster, stand, vision, way, wbc
-for core in (raster, quick, aero, mppi, stand, libm_quick, wbc, prefetch, identify, vision, way, native):
+import importlib, sys
+from tools.cores import build
+for name in sys.argv[1:]:
+    core = importlib.import_module('tools.cores.' + name)
     if not core.current():
         core.ensure()
-        print('built     ' + core.__name__.rsplit('.', 1)[1])
-"
+for name, said in sorted(build.WARNED.items()):
+    print('built     %s%s' % (name, ', warned %d times, the first: %s' % (len(said), said[0]) if said else ''))
+" "${cores[@]}"
+missing="$(PYTHONUTF8=1 "$venv/bin/python" -X utf8 -c "
+import importlib, sys
+print(' '.join(name for name in sys.argv[1:] if not importlib.import_module('tools.cores.' + name).current()))
+" "${cores[@]}")"
+[ -z "$missing" ] || { echo "setup.sh: not built: $missing - the compiler said why above" >&2; exit 1; }
 if $firmware && have arm-none-eabi-gcc; then
   PYTHONUTF8=1 "$venv/bin/python" -X utf8 -m tools.target.current
 fi

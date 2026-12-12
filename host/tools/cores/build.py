@@ -244,6 +244,9 @@ def is_built(sources, includes, name, extra=(), heads=None):
 
 _ACTIVE_LOCK = threading.Lock()
 _ACTIVE_MARKERS: set[str] = set()
+#: The compiler's warnings on each library this process built (`cached`), by its name: a core that drops them
+#: still leaves them here for setup to say.
+WARNED: dict[str, list[str]] = {}
 
 
 def cached(sources, includes, name, extra=(), heads=None):
@@ -263,6 +266,7 @@ def cached(sources, includes, name, extra=(), heads=None):
             raise RuntimeError('%s is C built on this host, and there is no C compiler here '
                                '(setup.ps1 installs one)' % name)
         made, warnings = build(cc, sources, includes, '%s_%d_%d' % (name, os.getpid(), threading.get_ident()), extra)
+        WARNED[name] = warnings
         try:
             os.replace(made, lib)
         except OSError:
