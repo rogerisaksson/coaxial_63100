@@ -99,7 +99,7 @@
     (limit_vertical_ascent 12.0m)))
 
 (defstunt pirouette
-  (base hover) (turn 180.0deg_s))
+  (base hover) (turn 360.0deg_s))
 
 (defstunt ridge_soar
   (base orbit) (height 0.4m) (slide 3.0m_s) (turn FUNNEL_TURN_DEG_S))
@@ -110,11 +110,15 @@
 (defstunt fold_entry
   (base high) (flip -0.5) (nose -1.0))
 
+; The routine's fold into the dive, snapped: half a turn in its half second.
+(defstunt fold_snap
+  (base fold_entry) (flip -1.0))
+
 (defstunt sandstorm_dive
   (base high) (nose -1.0) (height 0.45m))
 
 (defstunt dive_piro
-  (base sandstorm_dive) (turn 240.0deg_s) (height 2.4m))
+  (base sandstorm_dive) (turn 360.0deg_s) (height 2.4m))
 
 (defstunt wing_rock
   (base high) (nose -2.0) (height 2.4m))
@@ -126,21 +130,24 @@
   (stage idle (stunt down) (duration 0.4s) (ramp 0.0s) (gate fit))
   (stage spool (stunt pressed) (duration 0.5s) (ramp 0.5s))
   (stage lift (stunt hover) (duration 1.8s) (ramp 1.8s))
-  (stage hover (stunt hover) (duration 2.5s) (ramp 0.0s))
-  (stage pirouette (stunt pirouette) (duration 2.0s) (ramp 1.0s))
-  (stage poise (stunt hover) (duration 1.8s) (ramp 1.5s))
-  (stage ridge (stunt ridge_soar) (duration LAP_S) (ramp 1.5s))
-  (stage spiral (stunt thermal_spiral) (duration LAP_S) (ramp 1.5s))
+  (stage hover (stunt hover) (duration 1.2s) (ramp 0.0s))
+  (stage pirouette (stunt pirouette) (duration 1.5s) (ramp 0.5s))
+  (stage poise (stunt hover) (duration 0.8s) (ramp 0.5s))
+  (stage ridge (stunt ridge_soar) (duration LAP_S) (ramp 1.0s))
+  (stage spiral (stunt thermal_spiral) (duration LAP_S) (ramp 1.0s))
   (stage home (stunt high) (duration 1.8s) (ramp 1.2s) (gate held))
-  (stage fold (stunt fold_entry) (duration 1.0s) (ramp 0.0s))
-  (stage dive (stunt sandstorm_dive) (duration 2.2s) (ramp 0.0s))
+  (stage fold (stunt fold_snap) (duration 0.5s) (ramp 0.0s))
+  (stage dive (stunt sandstorm_dive) (duration 1.2s) (ramp 0.0s))
   (stage piro-dive (stunt dive_piro) (duration 1.5s) (ramp 0.0s))
   (stage wing-rock (stunt wing_rock) (duration 2.0s) (ramp 0.0s))
   (stage slash (stunt dune_slash) (duration 1.0s) (ramp 0.0s))
-  (stage catch (stunt catch) (duration 2.2s) (ramp 0.0s))
+  (stage catch (stunt catch) (duration 0.6s) (ramp 0.0s) (gate held))
   (stage roll (stunt roll) (duration 0.8s) (ramp 0.0s))
-  (stage catch (stunt catch) (duration 2.2s) (ramp 0.0s))
-  (stage unwind (stunt unwind) (duration LAP_S) (ramp 1.5s))
+  (stage catch (stunt catch_high) (duration 0.6s) (ramp 0.0s) (gate held))
+  (stage double-flip (stunt double_flip) (duration 1.6s) (ramp 0.0s))
+  (stage catch (stunt catch_high) (duration 0.6s) (ramp 0.0s) (gate held))
+  (stage double-roll (stunt double_roll) (duration 1.6s) (ramp 0.0s))
+  (stage catch (stunt catch) (duration 0.6s) (ramp 0.0s) (gate held))
   (stage level (stunt hover) (duration 2.0s) (ramp 1.5s) (gate held))
   (stage full_tilt (stunt sky) (duration 1.4s) (ramp 0.0s))
   (stage burn (stunt stop) (duration 0.0s) (ramp 0.0s) (gate held))

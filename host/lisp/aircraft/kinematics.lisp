@@ -47,5 +47,16 @@
 (defstunt roll
   (base high) (roll 1.25))
 
+; Two turns, flown from a settled catch at the spiral's height: a figure's height is open over its turns,
+; and gusts took 0.45 m off a double flip from high's 0.75 m.
+(defstunt catch_high
+  (base catch) (height 1.5m))
+
+(defstunt double_flip
+  (base high) (height 1.5m) (flip -1.25))
+
+(defstunt double_roll
+  (base high) (height 1.5m) (roll 1.25))
+
 (defstunt unwind
   (base orbit) (height 0.45m) (pace 1.5m_s) (slide -3.0m_s) (turn UNWIND_TURN_DEG_S))

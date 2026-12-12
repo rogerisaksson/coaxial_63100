@@ -264,7 +264,7 @@ def test_lisp_manifests_and_validation(report):
             shared.append(aerolisp.compile_manifest(fh.read()))
     report.check('shared Lisp files compile and puzzle into helicopter, quadcopter, ornithopter, and aerobat',
                  shared[0]['aerodynamics']['name'] == 'shared' and shared[1]['dynamics']['name'] == 'shared'
-                 and shared[2]['kinematics']['name'] == 'shared' and len(shared[2]['stunts']) == 12
+                 and shared[2]['kinematics']['name'] == 'shared' and len(shared[2]['stunts']) == 15
                  and all(m['includes'] == shared_files + (own + '.lisp',)
                          for m, own in zip((hm, qm, om, am), ('helicopter', 'quadcopter', 'ornithopter', 'aerobat')))
                  and (hm['vehicle'], qm['vehicle'], om['vehicle'], am['vehicle']) == (
@@ -272,7 +272,7 @@ def test_lisp_manifests_and_validation(report):
                  and [s.sequence_id for s in hm['streams']] == [301, 302, 303, 304, 305, 306]
                  and [s.sequence_id for s in om['streams']] == [401, 402, 403, 404, 405, 406]
                  and [s.sequence_id for s in am['streams']] == [501, 502, 503, 504, 505, 506]
-                 and len(helicopter.CARD) == 24 == len(ornithopter.CARD) and len(aerobat.CARD) == 22)
+                 and len(helicopter.CARD) == 27 == len(ornithopter.CARD) and len(aerobat.CARD) == 22)
 
     q_card = qm['routines']['quadcopter']
     try:
