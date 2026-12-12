@@ -275,26 +275,16 @@ def _points(tris, step=0.001):
     return np.concatenate(out)
 
 
-def _key(cells):
-    big = 1 << 20
-    return ((cells[:, 0] + big) * (2 * big) + cells[:, 1] + big) * (2 * big) + cells[:, 2] + big
+def tree(points):
+    """What `_least` looks through: `points` in a KD-tree, built once for a sweep's every turn."""
+    from scipy.spatial import KDTree
+    return KDTree(points)
 
 
-def _least(keys, ordered, pts, h):
-    """The least distance from `pts` to the sorted voxel-keyed points (`keys`, `ordered`), or `h` past it."""
-    import numpy as np
-    best, cells = h, np.floor(pts / h).astype(np.int64)
-    for dx in (-1, 0, 1):
-        for dy in (-1, 0, 1):
-            for dz in (-1, 0, 1):
-                k = _key(cells + (dx, dy, dz))
-                lo, hi = np.searchsorted(keys, k, 'left'), np.searchsorted(keys, k, 'right')
-                n = hi - lo
-                if n.any():
-                    which = np.repeat(np.arange(len(pts)), n)
-                    start = np.repeat(lo - np.r_[0, np.cumsum(n)[:-1]], n) + np.arange(int(n.sum()))
-                    best = min(best, float(np.sqrt(((pts[which] - ordered[start]) ** 2).sum(axis=1)).min()))
-    return best
+def _least(near, pts, h):
+    """The least distance from `pts` to the points of `near` (`tree`), or `h` past it: each point's nearest within
+    `h`. Every pair in the 27 voxels a side `h` round each point took the elbow's stop 6.3 s a turn, 69 turns."""
+    return float(near.query(pts, distance_upper_bound=h)[0].min(initial=h))
 
 
 def gap(look, sz, h=0.006, shaped=None):
@@ -303,10 +293,8 @@ def gap(look, sz, h=0.006, shaped=None):
     from machine.body import drives
     still, _hub, turning, _cables = bodies(look, sz, shaped=shaped)
     a, pts = _points(still), _points(turning)
-    keys = _key(np.floor(a / h).astype(np.int64))
-    order = np.argsort(keys)
-    lo, hi = drives.TRAVEL['knee']
-    return min(_least(keys[order], a[order], pts @ _rx(d).T, h) for d in np.arange(lo, hi + 0.1, 5.0))
+    near, (lo, hi) = tree(a), drives.TRAVEL['knee']
+    return min(_least(near, pts @ _rx(d).T, h) for d in np.arange(lo, hi + 0.1, 5.0))
 
 
 def main(argv=None):

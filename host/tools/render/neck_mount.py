@@ -307,9 +307,8 @@ def aired(nods=8):
     fixed = km._points([t for name in FIXED for t in still()[name]])
     moved = km._points([t for name in NODS for t in nodding()[name]]
                        + [t for name in TURNS for t in turning()[name]]) - (0.0, ny, nz)
-    keys = km._key(np.floor(fixed / h).astype(np.int64))
-    order = np.argsort(keys)
-    return min(float(km._least(keys[order], fixed[order], moved @ km._rx(float(deg)).T + (0.0, ny, nz), h))
+    near = km.tree(fixed)
+    return min(float(km._least(near, moved @ km._rx(float(deg)).T + (0.0, ny, nz), h))
                for deg in np.linspace(*drives.TRAVEL['neck'], nods))
 
 

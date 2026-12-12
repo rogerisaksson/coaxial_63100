@@ -195,9 +195,8 @@ def aired(step=10.0, ease=3.0):
                     if name not in ('crossbar foot', 'arbor') or t[0][:, 0].min() > sl.laid()['foot'][1] - 1e-9]
                    + sr.parts()['yoke'])
     pts = km._points([t for name in TURNING for t in turning()[name]])
-    keys = km._key(np.floor(a / h).astype(np.int64))
-    order = np.argsort(keys)
-    return min(float(km._least(keys[order], a[order], pts @ km._rx(float(deg)).T, h))
+    near = km.tree(a)
+    return min(float(km._least(near, pts @ km._rx(float(deg)).T, h))
                for deg in np.arange(lo + ease, hi - ease + 0.1, step))
 
 

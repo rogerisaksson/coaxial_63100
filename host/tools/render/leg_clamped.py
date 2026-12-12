@@ -299,13 +299,12 @@ def stop(ahead, step=2.5, coarse=4):
     moving = dict({k: v for k, v in turning.items() if k != 'output ring'}, **shank())
     h = 0.006
     a = km._points([t for v in still.values() for t in v])
-    keys = km._key(np.floor(a / h).astype(np.int64))
-    order = np.argsort(keys)
+    near = km.tree(a)
     pts = km._points([t for v in moving.values() for t in v])
     turns = np.arange(0.0, drives.TRAVEL['knee'][1] + 0.1, step)
 
     def hit(i):
-        return km._least(keys[order], a[order], pts @ km._rx(float(turns[i])).T, h) < em.CLEAR_M
+        return km._least(near, pts @ km._rx(float(turns[i])).T, h) < em.CLEAR_M
     looks = list(range(0, len(turns), coarse)) + ([len(turns) - 1] if (len(turns) - 1) % coarse else [])
     first = next((i for i in looks if hit(i)), None)
     if first is None:

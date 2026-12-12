@@ -123,20 +123,18 @@ def aired(step=15.0):
     h, out = 0.006, 9.0
     fixed_1 = km._points(got['still'] + sr.parts()['yoke'], 0.002)
     mov_2 = km._points(got['yoke'], 0.002)
-    keys = km._key(np.floor(fixed_1 / h).astype(np.int64))
-    order = np.argsort(keys)
+    near = km.tree(fixed_1)
     lo, hi = sl.travel()
     for turn in np.arange(lo, hi + 0.1, step):
-        out = min(out, float(km._least(keys[order], fixed_1[order], mov_2 @ km._rx(float(turn)).T, h)))
+        out = min(out, float(km._least(near, mov_2 @ km._rx(float(turn)).T, h)))
     fork_pts = km._points(sr.parts()['still'], 0.002)
-    keys_f = km._key(np.floor(fork_pts / h).astype(np.int64))
-    order_f = np.argsort(keys_f)
+    fork = km.tree(fork_pts)
     piv = np.array([sr.X_ABD, 0.0, 0.0])
     run_1 = km._points(tees.hose(laid()['up']), 0.002) - piv
     for roll in np.linspace(sr.TRAVEL[0], sr.TRAVEL[1], 7):
         c, s = math.cos(math.radians(float(roll))), math.sin(math.radians(float(roll)))
         rz = np.array([[c, s, 0.0], [-s, c, 0.0], [0.0, 0.0, 1.0]])
-        out = min(out, float(km._least(keys_f[order_f], fork_pts[order_f], run_1 @ rz.T + piv, h)))
+        out = min(out, float(km._least(fork, run_1 @ rz.T + piv, h)))
     return out
 
 

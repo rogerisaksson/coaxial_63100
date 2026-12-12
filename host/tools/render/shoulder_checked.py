@@ -29,8 +29,7 @@ def aired(step=5.0, ease=3.0):
     piv, h, near = np.array([sr.X_ABD, 0.0, 0.0]), 0.006, sr.laid()['pin'] + sr.BUSH_M + 0.003
     fixed = km._points([t for t in sr.parts()['still'] if np.hypot(t[0][:, 0] - sr.X_ABD, t[0][:, 1]).min() > near - 0.001]
                        + sm.still()['crossbar'], 0.002)
-    keys = km._key(np.floor(fixed / h).astype(np.int64))
-    order = np.argsort(keys)
+    fork = km.tree(fixed)
     mov_pts = km._points(sr.parts()['yoke']
                          + [t for k, v in sm.still().items() if k != 'crossbar' for t in v]
                          + [t for v in sm.turning().values() for t in v if t[0][:, 1].min() > -sr.laid()['down']], 0.002)
@@ -38,7 +37,7 @@ def aired(step=5.0, ease=3.0):
     out = 9.0
     for roll in np.arange(sr.TRAVEL[0] + ease, sr.TRAVEL[1] - ease + 0.1, step):
         c, s = math.cos(math.radians(roll)), math.sin(math.radians(roll))
-        out = min(out, float(km._least(keys[order], fixed[order], moving @ np.array([[c, s, 0.0], [-s, c, 0.0], [0.0, 0.0, 1.0]]).T + piv, h)))
+        out = min(out, float(km._least(fork, moving @ np.array([[c, s, 0.0], [-s, c, 0.0], [0.0, 0.0, 1.0]]).T + piv, h)))
     return out
 
 

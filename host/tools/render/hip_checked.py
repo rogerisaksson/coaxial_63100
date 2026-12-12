@@ -32,13 +32,6 @@ def _cloud(parts, but=MATED):
     return np.concatenate([km._points(tris, STEP_M) for name, tris in parts.items() if tris and name not in but])
 
 
-def _hashed(points):
-    import numpy as np
-    keys = km._key(np.floor(points / CELL_M).astype(np.int64))
-    order = np.argsort(keys)
-    return keys[order], points[order]
-
-
 def clear(log=None, corners=False):
     """{(still link, turning link): (least air m - CELL_M where none nearer -, (yaw, roll, pitch) deg there)} over the
     poses the scenarios ask - from the deepest fold to the farthest swing back (`hip_laid.TURNED`, a degree more),
@@ -48,7 +41,7 @@ def clear(log=None, corners=False):
     the hip straight and where it turns out and in the most, alone, each at its roll's and its yaw's ends."""
     import numpy as np
     clouds = {name: _cloud(parts) for name, parts in hc.links().items()}
-    hashed = {name: _hashed(points) for name, points in clouds.items()}
+    trees = {name: km.tree(points) for name, points in clouds.items()}
     pad = legload.CELL_DEG
 
     def rolls(cell):
@@ -66,7 +59,7 @@ def clear(log=None, corners=False):
     out = {}
 
     def tried(pair, moving, matrix, pose):
-        gap = km._least(*hashed[pair[0]], moving @ matrix.T, CELL_M)
+        gap = km._least(trees[pair[0]], moving @ matrix.T, CELL_M)
         if gap < out.get(pair, (CELL_M + 1.0, None))[0]:
             out[pair] = (gap, pose)
     for y in sorted({y for c in hl.POSED for y in yaws(c)}):
@@ -83,7 +76,7 @@ def clear(log=None, corners=False):
                 moved = clouds['thigh'] @ hc.turn(y, r, p)[2].T
                 close = moved[np.all((moved > box[0]) & (moved < box[1]), axis=1)]
                 if len(close):
-                    gap = km._least(*hashed['pelvis'], close, CELL_M)
+                    gap = km._least(trees['pelvis'], close, CELL_M)
                     if gap < out.get(('pelvis', 'thigh'), (CELL_M + 1.0, None))[0]:
                         out[('pelvis', 'thigh')] = (gap, (y, r, p))
         if log:
@@ -120,10 +113,10 @@ def near(still, turning, pose, top=4):
     for a, mine in got[still].items():
         if a in MATED or not mine:
             continue
-        hashed = _hashed(km._points(mine, STEP_M) @ turns.get(still, np.eye(3)).T)
+        fixed = km.tree(km._points(mine, STEP_M) @ turns.get(still, np.eye(3)).T)
         for b, other in got[turning].items():
             if other and b not in MATED:
-                out.append((km._least(*hashed, km._points(other, STEP_M) @ turns[turning].T, CELL_M), a, b))
+                out.append((km._least(fixed, km._points(other, STEP_M) @ turns[turning].T, CELL_M), a, b))
     return sorted(out)[:top]
 
 

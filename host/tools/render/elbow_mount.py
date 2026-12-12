@@ -339,11 +339,10 @@ def stop(step=2.0):
     _p, _c, still, turning = bodies(hosed=False)
     h = 0.006
     a, pts = km._points(still, 0.0015), km._points(turning, 0.0015)
-    keys = km._key(np.floor(a / h).astype(np.int64))
-    order = np.argsort(keys)
+    near = km.tree(a)
     last = 0.0
     for deg in np.arange(0.0, drives.TRAVEL['elbow'][1] + 0.1, step):
-        if km._least(keys[order], a[order], pts @ km._rx(deg).T, h) < CLEAR_M:
+        if km._least(near, pts @ km._rx(deg).T, h) < CLEAR_M:
             break
         last = float(deg)
     return last
