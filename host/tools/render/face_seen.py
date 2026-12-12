@@ -196,9 +196,9 @@ def light(rows):
 
 
 def write(seen, shade=None):
-    """Lay `seen` as the table (face_seen.json), with the facets' tones and the pictures' light `shade` (else as laid)."""
-    rows: dict[str, Any] = {'written by': 'tools.render.face_seen --write, not by hand'}
-    rows.update({k: {'screws': v['screws'], 'edge': v['edge']} for k, v in seen.items()})
+    """Lay `seen` as the table (face_seen.json; read off robot_face_1's pictures, which no test holds, so it says no
+    writer and none mirrors it), with the facets' tones and the pictures' light `shade` (else as laid)."""
+    rows: dict[str, Any] = {k: {'screws': v['screws'], 'edge': v['edge']} for k, v in seen.items()}
     rows.update(shade or {k: v for k, v in table().items() if k in ('tones', 'light')})
     TABLE.write_text(json.dumps(rows, separators=(',', ':')) + '\n', encoding='utf-8', newline='\n')
 

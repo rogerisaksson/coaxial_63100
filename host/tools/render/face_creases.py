@@ -59,10 +59,11 @@ CREASES = {
 #: hold still. The tiara barely holds the brow: pulled flush on it the creases flatten; it is placed as seen itself.
 SEEN_W, EDGE_W, EDGE_OFF_MM, SEAM_W, ROOT_W, TIARA_W, KEYSTONE_W, MOUTH_W, ARM_W = 6.0, 1.0, 3.0, 8.0, 6.0, 2.0, 0.5, 4.0, 2.4
 #: The facets' tones (face_seen's table) turn their planes: a white plate's tone is WHITE times the light on its normal,
-#: so a facet darker than its plane makes it leans further from the light. A tone row counts TONE_W (a facet's tone is
-#: the median of thousands of pixels, where its seams' points are one reading said many times), its slopes taken over
-#: TONE_MM (a facet's half width); the facets in the eye socket's shade are left out (dark by what hides the light).
-WHITE, TONE_W, TONE_MM, SHADED = 240.6, 30.0, 12.0, (('ocheek', 'socket'), ('icheek', 'arm'))
+#: so a facet darker than its plane makes it leans further from the light. A tone row counts TONE_W, its slopes taken
+#: over TONE_MM (a facet's half width): little while the same solve holds the plates' seams flush (weighed up to 30 the
+#: tones' miss falls 9.3 to 8.2 and the seams part past their guard, 1.07 mm); the facets in the eye socket's shade are
+#: left out (dark by what hides the light).
+WHITE, TONE_W, TONE_MM, SHADED = 240.6, 1.0, 12.0, (('ocheek', 'socket'), ('icheek', 'arm'))
 #: A plate's screw is one of face_camera's within SCREW_MM of its hole (mm), trusted where robot_face_1's two pictures
 #: agree on it within SCREW_MISS_PX.
 SCREW_MM, SCREW_MISS_PX = 3.5, 4.0
