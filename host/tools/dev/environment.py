@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""What setup lays on every system, run by the python it lays: packages as CI holds them, the cores.
+
+    python -X utf8 host/tools/dev/environment.py install                 # host/requirements.txt, as CI lays it
+    python -X utf8 host/tools/dev/environment.py editable                # host itself, editable
+    python -X utf8 host/tools/dev/environment.py install REQ.txt ...     # a requirements file of its own
+    python -X utf8 host/tools/dev/environment.py cores                   # the host's C cores built, asked again
+
+setup.ps1 (setup/python.ps1, setup/build.ps1) and setup.sh (tools/dev/setup_unix.py) each run it on the python
+they lay, so the recipe is one: the requirements held to host/constraints.txt (one version of each distribution
+on every machine and on CI, tools/dev/pinned.py) beside the package's own build-system requirements, as
+.github/actions/inputs and the Linux containers lay theirs. The cores: each built where it is not, each library's
+warnings said, then each asked again in a process of its own - a core that cannot build goes on without its C,
+and in its own process says it is loaded. Standard library alone: it runs before what it installs.
+"""
+import argparse
+import os
+import subprocess
+import sys
+import tomllib
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+from tools import HOST  # noqa: E402 - the standard library's alone, as this file runs before what it installs
+
+#: The host cores built once, before a page opens on them - the front page's warm-up builds the same.
+CORES = ('raster', 'quick', 'aero', 'mppi', 'stand', 'libm_quick', 'wbc', 'prefetch', 'identify', 'vision', 'way',
+         'native')
+#: pip's patience with a slow index, as CI's.
+PIP = ('--disable-pip-version-check', '--retries', '10', '--timeout', '60')
+
+
+def install(requirements):
+    """`requirements` installed into this python held to the constraints - host/requirements.txt and the package's
+    build requirements where none is named: pip's exit code."""
+    pip = [sys.executable, '-m', 'pip', 'install', *PIP]
+    constraints = os.path.join(HOST, 'constraints.txt')
+    through = ['-c', constraints] if os.path.isfile(constraints) else []
+    build = []
+    if not requirements:
+        with open(os.path.join(HOST, 'pyproject.toml'), 'rb') as f:
+            build = tomllib.load(f)['build-system']['requires']
+        requirements = [os.path.join(HOST, 'requirements.txt')]
+    return subprocess.call([*pip, *[w for r in requirements for w in ('-r', r)], *through, *build])
+
+
+def editable():
+    """host itself installed editable - the checkout stays the source -, its requirements and its build's
+    installed before: pip's exit code."""
+    return subprocess.call([sys.executable, '-m', 'pip', 'install', *PIP, '--no-deps', '--no-build-isolation',
+                            '-e', HOST])
+
+
+def cores():
+    """Each host core built where it is not and each built library's warnings said; then each asked again from
+    the disk in a process of its own: 1 where one is not built, its name said."""
+    env = dict(os.environ, PYTHONUTF8='1')
+    code = subprocess.call([sys.executable, '-X', 'utf8', '-c', '''
+import importlib, sys
+from tools.cores import build
+for name in sys.argv[1:]:
+    core = importlib.import_module('tools.cores.' + name)
+    if not core.current():
+        core.ensure()
+for name, said in sorted(build.WARNED.items()):
+    print('built     %s%s' % (name, ', warned %d times, the first: %s' % (len(said), said[0]) if said else ''))
+''', *CORES], cwd=HOST, env=env)
+    missing = subprocess.check_output([sys.executable, '-X', 'utf8', '-c', '''
+import importlib, sys
+print(' '.join(n for n in sys.argv[1:] if not importlib.import_module('tools.cores.' + n).current()))
+''', *CORES], cwd=HOST, env=env, text=True).split()
+    if missing:
+        print('not built: %s - the compiler said why above' % ' '.join(missing), file=sys.stderr)
+    return 1 if missing or code else 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=(__doc__ or '').split('\n', 1)[0])
+    steps = parser.add_subparsers(dest='step', required=True)
+    laid = steps.add_parser('install', help='the packages as CI holds them')
+    laid.add_argument('requirements', nargs='*', help='requirements files; host/requirements.txt where none')
+    steps.add_parser('editable', help='host itself, editable')
+    steps.add_parser('cores', help="the host's C cores built, each asked again")
+    args = parser.parse_args(argv)
+    return install(args.requirements) if args.step == 'install' else editable() if args.step == 'editable' else cores()
+
+
+if __name__ == '__main__':
+    sys.exit(main())

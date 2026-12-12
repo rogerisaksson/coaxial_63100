@@ -1,4 +1,4 @@
-# build.ps1 - the target built, both images at both presets with zero warnings; the Debug
+# build.ps1 - the host's cores and the target built, both images at both presets with zero warnings; the Debug
 # image run on the emulator until it answers the library; the papers in notebook_examples/
 # behind their sources written and run on it; with -Tests, the offline gate.
 
@@ -7,6 +7,19 @@ function Build-Target {
     if ($null -eq $script:Python) {
         Write-Item 'firmware' 'missing' 'no python to run the build'
         return
+    }
+    # The host's C cores, as setup.sh builds them (tools/dev/environment.py cores): each built where it is not,
+    # its warnings said, each asked again in a process of its own.
+    $output = @(& $script:Python -X utf8 (Join-Path $Host_ 'tools\dev\environment.py') cores 2>&1)
+    $warned = @($output | Where-Object { "$_" -match ', warned ' })
+    if ($LASTEXITCODE -ne 0) {
+        Write-Item 'host cores' 'failed' "$($output | Select-Object -Last 1)"
+        Add-Todo 'python host/tools/dev/environment.py cores - read which core and why'
+    } elseif ($warned.Count -gt 0) {
+        Write-Item 'host cores' 'failed' "$($warned[0])"
+        Add-Todo 'python host/tools/dev/environment.py cores - a core builds with warnings'
+    } else {
+        Write-Item 'host cores' 'ok' ("$(@($output | Where-Object { "$_" -match '^built ' }).Count) built, none warned")
     }
     $tool = Join-Path $Host_ 'tools\target\build_and_flash.py'
     foreach ($preset in 'Debug', 'Release') {

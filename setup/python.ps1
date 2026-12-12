@@ -8,6 +8,8 @@ function Install-PythonDeps {
     if (-not $Python) { return }   # [string] makes $null ''
 
     $requirements = Join-Path $Host_ 'requirements.txt'
+    # The recipe is tools/dev/environment.py's, the one setup.sh lays .venv by: each pip install below runs it.
+    $laid = @('-X', 'utf8', (Join-Path $Host_ 'tools\dev\environment.py'))
     if (-not (Test-Path $requirements)) {
         Write-Item 'requirements.txt' 'failed' $requirements
         return
@@ -22,11 +24,11 @@ function Install-PythonDeps {
     # the standard library alone, so a python with no package runs it.
     $probe = @('-X', 'utf8', 'tools/dev/depends.py', '--absent')
     # One version of each distribution on every machine and on CI (host/constraints.txt, tools/dev/pinned.py): the
-    # probe asks the requirements at the versions it pins and the distributions here it pins at another, and pip
-    # installs through it.
+    # probe asks the requirements at the versions it pins and the distributions here it pins at another, and the
+    # recipe installs through it.
     $constraints = Join-Path $Host_ 'constraints.txt'
-    $pinned, $through = @(), @()
-    if (Test-Path $constraints) { $pinned, $through = @('--pinned', $constraints), @('-c', $constraints) }
+    $pinned = @()
+    if (Test-Path $constraints) { $pinned = @('--pinned', $constraints) }
     $absent = Invoke-Host -Python $Python -Arguments ($probe + $requirements + $pinned)
     $probed = ($LASTEXITCODE -eq 0)
 
@@ -40,12 +42,8 @@ function Install-PythonDeps {
         Write-Item 'requirements' 'missing' $absent
         # Beside them what the package's own build asks (pyproject's build-system), as CI's environment and the Linux
         # containers' hold it: the lock pins it too.
-        $build = @(Invoke-Python -Python $Python -Code @'
-import tomllib
-print('\n'.join(tomllib.load(open(r'HOST_PATH\pyproject.toml', 'rb'))['build-system']['requires']))
-'@.Replace('HOST_PATH', $Host_) | Where-Object { $_ })
-        if (Confirm-Step "pip install -r host/requirements.txt $($build -join ' ') -c host/constraints.txt ?") {
-            & $Python -m pip install --disable-pip-version-check -r $requirements @build @through
+        if (Confirm-Step 'pip install -r host/requirements.txt and its build''s -c host/constraints.txt ?') {
+            & $Python @laid install
             if ($LASTEXITCODE -eq 0) {
                 Write-Item 'requirements' 'done' 'installed'
                 $present = $true
@@ -81,7 +79,7 @@ print('\n'.join(tomllib.load(open(r'HOST_PATH\pyproject.toml', 'rb'))['build-sys
         } elseif ($Mesh3D) {
             Write-Item 'requirements-3d' 'missing' $lacks3d
             if (Confirm-Step 'pip install -r host/requirements-3d.txt -c host/constraints.txt ?') {
-                & $Python -m pip install --disable-pip-version-check -r $mesh3dReq @through
+                & $Python @laid install $mesh3dReq
                 if ($LASTEXITCODE -eq 0) {
                     Write-Item 'requirements-3d' 'done' 'installed'
                 } else {
@@ -108,7 +106,7 @@ print('\n'.join(tomllib.load(open(r'HOST_PATH\pyproject.toml', 'rb'))['build-sys
         } elseif ($Leaks) {
             Write-Item 'requirements-leaks' 'missing' $lacksLeaks
             if (Confirm-Step 'pip install -r host/requirements-leaks.txt -c host/constraints.txt ?') {
-                & $Python -m pip install --disable-pip-version-check -r $leaksReq @through
+                & $Python @laid install $leaksReq
                 if ($LASTEXITCODE -eq 0) {
                     Write-Item 'requirements-leaks' 'done' 'installed'
                 } else {
@@ -135,7 +133,7 @@ print('\n'.join(tomllib.load(open(r'HOST_PATH\pyproject.toml', 'rb'))['build-sys
         } elseif ($Hangs) {
             Write-Item 'requirements-hangs' 'missing' $lacksHangs
             if (Confirm-Step 'pip install -r host/requirements-hangs.txt -c host/constraints.txt ?') {
-                & $Python -m pip install --disable-pip-version-check -r $hangsReq @through
+                & $Python @laid install $hangsReq
                 if ($LASTEXITCODE -eq 0) {
                     Write-Item 'requirements-hangs' 'done' 'installed'
                 } else {
@@ -202,7 +200,7 @@ print(','.join(stale))
         if (-not [string]::IsNullOrWhiteSpace($installed)) { $why = 'stale: ' + $stale + ' not on the path' }
         Write-Item 'pip install -e host/' 'missing' $why
         if (Confirm-Step 'pip install -e host/ ?  (editable: the checkout stays the source)') {
-            & $Python -m pip install --disable-pip-version-check --no-deps -e $Host_
+            & $Python @laid editable
             if ($LASTEXITCODE -eq 0) {
                 Write-Item 'pip install -e host/' 'done' 'installed'
                 $editable = $true

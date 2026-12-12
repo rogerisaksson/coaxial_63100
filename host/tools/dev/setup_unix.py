@@ -18,14 +18,12 @@ import platform
 import shutil
 import subprocess
 import sys
-import tomllib
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from tools import REPO as ROOT  # noqa: E402 - the standard library's alone, as this file runs before .venv
 VENV = os.path.join(ROOT, '.venv')
-#: The host cores built once, before a page opens on them - the front page's warm-up builds the same.
-CORES = ('raster', 'quick', 'aero', 'mppi', 'stand', 'libm_quick', 'wbc', 'prefetch', 'identify', 'vision', 'way',
-         'native')
+#: The recipe setup.ps1 runs too: the packages as CI holds them, the host's cores.
+LAID = os.path.join(ROOT, 'host', 'tools', 'dev', 'environment.py')
 #: What MuJoCo's renderer and the views' GPU raster load: the packages CI's host job installs.
 GL = ('libegl1', 'libgl1-mesa-dri')
 
@@ -107,40 +105,14 @@ def installed(packages, casks):
 
 
 def environment():
-    """.venv laid as CI lays its: the requirements held to the constraints, the editable package's build
-    requirements, then the package itself, no index asked for it. The python of .venv, returned."""
+    """.venv laid as CI lays its (tools/dev/environment.py install, editable): the python of .venv, returned."""
     python = os.path.join(VENV, 'bin', 'python')
     if not os.access(python, os.X_OK):
         subprocess.check_call([sys.executable, '-m', 'venv', VENV])
-    with open(os.path.join(ROOT, 'host', 'pyproject.toml'), 'rb') as f:
-        requires = tomllib.load(f)['build-system']['requires']
-    pip = [python, '-m', 'pip', 'install', '-q']
-    subprocess.check_call([*pip, '--upgrade', 'pip'])
-    subprocess.check_call([*pip, '--retries', '10', '--timeout', '60', '-r', os.path.join(ROOT, 'host',
-                           'requirements.txt'), '-c', os.path.join(ROOT, 'host', 'constraints.txt'), *requires])
-    subprocess.check_call([*pip, '--no-deps', '--no-build-isolation', '-e', os.path.join(ROOT, 'host')])
+    subprocess.check_call([python, '-m', 'pip', 'install', '-q', '--upgrade', 'pip'])
+    subprocess.check_call([python, '-X', 'utf8', LAID, 'install'])
+    subprocess.check_call([python, '-X', 'utf8', LAID, 'editable'])
     return python
-
-
-def built(python):
-    """Each host core built where it is not, each library's warnings said; then each asked again from the disk in
-    a process of its own - a core that cannot build goes on without its C, and its own process says it is
-    loaded. The cores not built, by name."""
-    host, env = os.path.join(ROOT, 'host'), dict(os.environ, PYTHONUTF8='1')
-    subprocess.check_call([python, '-X', 'utf8', '-c', '''
-import importlib, sys
-from tools.cores import build
-for name in sys.argv[1:]:
-    core = importlib.import_module('tools.cores.' + name)
-    if not core.current():
-        core.ensure()
-for name, said in sorted(build.WARNED.items()):
-    print('built     %s%s' % (name, ', warned %d times, the first: %s' % (len(said), said[0]) if said else ''))
-''', *CORES], cwd=host, env=env)
-    return subprocess.check_output([python, '-X', 'utf8', '-c', '''
-import importlib, sys
-print(' '.join(n for n in sys.argv[1:] if not importlib.import_module('tools.cores.' + n).current()))
-''', *CORES], cwd=host, env=env, text=True).split()
 
 
 def main(argv=None):
@@ -168,9 +140,7 @@ def main(argv=None):
     if installed(packages, casks):
         return 1
     python = environment()
-    missing = built(python)
-    if missing:
-        print('setup.sh: not built: %s - the compiler said why above' % ' '.join(missing), file=sys.stderr)
+    if subprocess.call([python, '-X', 'utf8', LAID, 'cores']):
         return 1
     host = os.path.join(ROOT, 'host')
     if args.firmware and have('arm-none-eabi-gcc'):
