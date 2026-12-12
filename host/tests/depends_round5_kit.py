@@ -105,7 +105,7 @@ def _check_c11_wrappers_and_moves(report):
     bad_sensed = False
     try:
         mv.step(np.zeros(10, dtype=np.float64)[::2], np.zeros(60, dtype=np.float64),
-                np.zeros(60), 0.0, 0.01, 0.0, 0.0, 0.0, 0.0, 0.0)
+                np.zeros(60), 0.0, 0.01, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
     except ValueError:
         bad_sensed = True
 

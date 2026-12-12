@@ -16,7 +16,7 @@ an end reads it must (`tables` refuses it). Every branch a select; its arithmeti
 
     move = sensed.move('bed-entry')                                                 # its tables, laid and step
     state = move.laid(q_deg, t)                                                     # from where the robot sits
-    done = move.step(state, cmd, q_deg, t, dt, soles, along, half, pitch, speed)    # cmd (deg) laid over
+    done = move.step(state, cmd, q_deg, t, dt, soles, along, half, pitch, speed, over)    # cmd (deg) laid over
 """
 import collections
 import functools
