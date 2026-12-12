@@ -15,7 +15,9 @@ configs via `machine.solver` and caching in `.cache/compiled/`.
 import math
 import os
 
-from machine.aircraft import aerobat_form as _aerobat_form, airframes, design as _d, polars, solved
+from machine.aircraft import aerobat_form as _aerobat_form, airframes, design as _d, polars, servoed, solved
+from machine.aircraft import compile_drive as _drive
+from machine.aircraft.compile_drive import _hover, _pull_cfg, _step_s
 from machine.body import mechatronics
 from machine.solver import aero as solver_aero, contacts, drivetrain, loops
 from motor.constants import AIR_GAMMA, AIR_GAS_CONSTANT, KELVIN_AT_ZERO_C
@@ -38,33 +40,6 @@ def _rotor(mot, inv, mat):
     r = 0.5 * float(mot['can_m'])
     can_j = round(float(mat['rotor_ring_share']) * float(mot['kg']) * r * r, 7)
     return can_j, drivetrain.peak_torque(mot['pole_pairs'], mot['flux_vs'], inv['flight_amps'])
-
-
-def _step_s(inv):
-    """The world's step, s, decimated from the inverter's switching carrier (`solver.drivetrain`)."""
-    return drivetrain.control_rates(inv['pwm_hz'])[1]
-
-
-def _hover(qc, can_j, prop_j, rot_nm, q_kt, g):
-    """The quadcopter hovering: its rotors' speed (rad/s) and how long they take to it at the rotor's
-    torque (s) - solved here once, for its blocks and its parts alike."""
-    w_hover = math.sqrt(float(qc['mass_kg']) * g / (float(qc['rotors']) * q_kt))
-    spin_s = round(math.sqrt(0.5) * math.pi * (can_j + prop_j) * w_hover / rot_nm, 2)
-    return w_hover, spin_s
-
-
-def _pull_cfg(qc, mot, inv, fp, can_j, prop_j, w_hover):
-    vf = mechatronics.v_frac(inv)
-    v_min = round(float(fp['series']) * float(fp['cell_v'][0][1]) * _d.PULL_V_MIN_SHARE)
-    v_max = math.ceil(float(inv['volts']) * _d.PULL_V_MAX_SHARE + _d.PULL_V_MAX_MARGIN_V)
-    w_nl = _d.PULL_OVERSPEED_X * drivetrain.noload_rad_s(v_max, mot['pole_pairs'], mot['flux_vs'])
-    return {'rotors': int(qc['rotors']), 'can_j': can_j, 'prop_j': prop_j,
-            'r': float(mot['ohm']), 'lq': float(mot['lq_h']),
-            'lam': float(mot['flux_vs']), 'pairs': float(mot['pole_pairs']), 'b': float(mot['viscous_nms']),
-            'i_max': float(inv['flight_amps']), 'i_wep': float(inv['wep_amps']), 'v_frac': vf,
-            'volts': (float(v_min), float(v_max), _d.PULL_V_STEP_V), 'charges': _d.PULL_CHARGES,
-            'over_rad_s': float(round(w_nl, -3)), 'halvings': _d.PULL_HALVINGS,
-            'w_slew_rad_s': float(round(math.sqrt(2.0) * w_hover, -2))}
 
 
 ROTOR_CAN_J, ROTOR_MAX_NM = _rotor(_MOT, _INV, _mat)
@@ -309,6 +284,7 @@ def _runtime_configs(env, crafts, mat, lib, inv, ar, aero_blk, pull_cfg, quad_im
                                  math.radians(float(ins['star'][2]) / _d.ARCSEC_PER_DEG)),
                         'lose_s': float(ins['lose_s']), 'lost_s': tuple(float(x) for x in ins['lost_s']),
                         'keep_s': float(ins['keep_s']), 'gravity': g, **_d.INSTRUMENTS_LAW},
+        'servos': servoed.racks(crafts, lib['servos']),
         'weather': {'air': {k: tuple(float(x) for x in v) for k, v in w['kinds'].items()},
                     'kind_s': float(w['kind_s']), 'ease_s': float(w['ease_s']), 'turn_deg': float(w['turn_deg']),
                     'gust_s': tuple(float(x) for x in w['gust_s']),
@@ -349,7 +325,8 @@ def compile_spec(spec: str | os.PathLike[str] | dict):
     p = os.path.abspath(spec)
     srcs = mechatronics.craft_sources(p) + (os.path.abspath(__file__), os.path.abspath(airframes.__file__),
                                             os.path.abspath(polars.__file__), os.path.abspath(_d.__file__),
-                                            os.path.abspath(_aerobat_form.__file__))
+                                            os.path.abspath(_aerobat_form.__file__), os.path.abspath(_drive.__file__),
+                                            os.path.abspath(servoed.__file__))
     key = 'aircraft_' + mechatronics.cache_id(p)
     return mechatronics.compiled(key, srcs, lambda: _build_aircraft(mechatronics.crafts(p)))
 
@@ -357,7 +334,8 @@ def compile_spec(spec: str | os.PathLike[str] | dict):
 def _compiled():
     srcs = mechatronics.craft_sources() + (os.path.abspath(__file__), os.path.abspath(airframes.__file__),
                                            os.path.abspath(polars.__file__), os.path.abspath(_d.__file__),
-                                           os.path.abspath(_aerobat_form.__file__))
+                                           os.path.abspath(_aerobat_form.__file__), os.path.abspath(_drive.__file__),
+                                           os.path.abspath(servoed.__file__))
     return mechatronics.compiled('aircraft', srcs, _build_aircraft)
 
 
@@ -368,7 +346,7 @@ def blocks():
 
 def part(name: str):
     """Compiled runtime dictionary `name` (`pack`, `pull`, `aerokin`, `wingborne`, `aerobat`,
-    `mpc`, `mujoco`, `gimbal`, `instruments`)."""
+    `mpc`, `mujoco`, `gimbal`, `instruments`, `servos`)."""
     return dict(_compiled()[name])
 
 

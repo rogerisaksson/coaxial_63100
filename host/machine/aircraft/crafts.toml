@@ -14,6 +14,8 @@ mass_kg = 2.0
 heavy_kg = 2.5
 parasite_cda = 0.15
 foot_r_m = 0.015
+# The receiver's servo bus, V: a 2S pack's HV line, the top of the bought servos' 6.0-7.4 V.
+servo_volts = 7.4
 
 [shared.gimbal]
 mount = [0.0, -0.07, 0.12]
@@ -35,6 +37,10 @@ propeller = "APC_15x13E"
 [helicopter]
 main_rotor = "rotor_550"
 tail_rotor = "tail_110"
+# The helicopter's three swashplate servos (CCPM at 120 degrees) and its tail pitch servo: the fastest a
+# gram of the bought ones, the onboard computer driving their 760 us at 560 Hz.
+swash_servo = "HBL880"
+tail_servo = "HBL880"
 disc_height_m = 0.22
 collective_deg = 14.0
 cyclic_deg = 10.0
@@ -48,6 +54,8 @@ strut_aft_m = -0.10
 strut_fore_m = 0.16
 
 [ornithopter]
+# The ornithopter's four wing controls' servos: a wing's pitch as a rotor blade's, the fastest a gram.
+wing_servo = "HBL880"
 wing_span_m = 0.56
 wing_chord_m = 0.085
 shoulder_x_m = 0.068
@@ -64,6 +72,8 @@ strut_aft_m = -0.09
 strut_fore_m = 0.14
 
 [aerobat]
+# The aerobat's elevator, aileron and rudder servos: the fastest a gram, its hinge moments well inside them.
+surface_servo = "HBL880"
 heavy_kg = 2.3
 propeller = "APC_17x8E"
 parasite_cda = 0.016

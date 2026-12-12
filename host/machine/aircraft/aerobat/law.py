@@ -59,7 +59,7 @@ class Core:
         self.wind_slow, self.gust2, self.push_slow, self.landed = [0.0] * 3, 0.0, [0.0] * 3, False
         self.spin_hat, self.turn_hat = [0.0] * 3, [0.0] * 3
         self.begun, self.flip_ang, self.roll_ang = False, 0.0, 0.0
-        self._last_roll, self.piro_ang, self.tic_phase = 0.0, 0.0, 0.0
+        self._last_roll, self.piro_ang, self.tic_phase, self.flip_sense = 0.0, 0.0, 0.0, 0.0
         self.r_prev, self.up_filt, self.w_ff, self.airborne = None, None, (0.0, 0.0, 0.0), False
         self._tr_marg = None
         self.rotated, self.wingborne, self.wing_air, self.floor = 0.0, 0.0, 0.0, FLOOR_M

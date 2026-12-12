@@ -76,6 +76,7 @@ def main():
 
     stand_in = SimulatedSession()
     print('-- %s against a simulated board --' % origin.label)
+    was = (0.0, 0.0)                          # the thermal sampling found, put back in `finally`
     try:
         # The map first: it is the one thing that must match exactly, numbers
         # included.
@@ -149,7 +150,6 @@ def main():
                      fake_head[2][:46])
 
         # The rail is shared, so ask for it exclusively before comparing.
-        was = (0.0, 0.0)
         try:
             said = board.board.thermal.state()
             was = (said['sample_every_s'], said['sample_settle_s'])

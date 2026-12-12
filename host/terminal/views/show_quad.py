@@ -33,7 +33,7 @@ import math
 import sys
 
 from coaxial.graphics import avionics_retro, engine, foc_panel, inset, onboard, quadcopter, rc_tx
-from machine.aircraft import airfield, gimbal, grounds, pull, quad
+from machine.aircraft import airfield, compile as aircraft_compile, gimbal, grounds, pull, quad
 from terminal.loader import answer
 from terminal.ui import ahead as _ahead, chrome, recorder
 from terminal.ui.console import WHEEL_STEP
@@ -217,7 +217,9 @@ def _boot_craft(craft, gfx, flown_mod, labels, args, banner):
     or the stand-ins."""
     port = args.port
     asked = not args.simulated and str(port or '').startswith('emulator://')
-    with boot('LINKING %s' % _named(len(labels), flown_mod.KIND).upper()) as ready:
+    servos = len((aircraft_compile.part('servos').get(craft.__name__.rpartition('.')[2]) or {}).get('names', ()))
+    linked = [_named(len(labels), flown_mod.KIND)] + [_named(servos, 'servo')] * bool(servos)
+    with boot('LINKING %s' % ', '.join(linked).upper()) as ready:
         drawing = _ahead.take(gfx.__name__, 'render', waits=bool(args.frames), laid=True,
                               grace_s=0.0 if args.frames else _AHEAD_GRACE_S)
         apart = None

@@ -20,7 +20,7 @@ from structure_kit import HOST, Report, sources
 
 #: The crafts' spec's compilers, where a key it states is read: its polars, its blocks and its resolver.
 CRAFT_SOLVERS = ('machine/aircraft/polars.py', 'machine/aircraft/compile.py',
-                 'machine/body/mechatronics.py', 'machine/aircraft/airframes.py')
+                 'machine/body/mechatronics.py', 'machine/aircraft/airframes.py', 'machine/aircraft/servoed.py')
 
 
 def _scalars(block) -> dict[str, float]:
@@ -222,13 +222,15 @@ def test_a_crafts_attitude_is_solved_of_its_own(r):
         is_quad = name.startswith('quadcopter')
         if axis in ('pitch', 'roll'):
             bad = (lp.kp != min(ceilings.values()) or ceilings[lp.ceiling] != lp.kp
-                   or lp != once[(name, 'pitch')][4] or not {'dead time', 'pitch authority', 'roll authority'} <= set(ceilings))
+                   or lp != once[(name, 'pitch')][4]
+                   or not {'dead time', 'pitch authority', 'roll authority', 'rotor slew' if is_quad else 'servo slew'}
+                   <= set(ceilings))
         elif is_quad:
             bad = (lp.kp != 0.0 or lp.kd != min(ceilings.values()) or ceilings[lp.ceiling] != lp.kd
                    or not {'dead time', 'yaw authority', 'rotor slew'} <= set(ceilings))
         else:
             bad = (lp.kp != max(needs.values()) or needs[lp.need] != lp.kp
-                   or set(ceilings) != {'dead time', 'yaw authority'})
+                   or set(ceilings) != {'dead time', 'yaw authority', 'servo slew'})
         if bad or needs[lp.need] != max(needs.values()) or lp.feasible != (max(needs.values()) <= min(ceilings.values())):
             odd.append((name, axis))
     r.check('tilt stands at its least ceiling, multirotor yaw rate at its ceiling, 3D yaw at its stiffest need',

@@ -10,8 +10,8 @@ from machine.aircraft.helicopter.airframe import (ATT_KD, ATT_KP, BODY_CDA, DISC
                                                   _CLEAR_MARGIN_M, _DISC_TIP_M, _FIN_INV_M, _FIN_REACH_M, _FIN_UP_M,
                                                   _inflow_v0, _rotor_drag, _rotor_edge, _rotor_thrust)
 from machine.aircraft.helicopter.kit import (SO3, Answer, _course_rate, _dive_vertical, _gov_speed, _mat_mul,
-                                             _plan_hold, _rot_x, _smooth_target, _so3_torques, _step_hold,
-                                             _stunt_step, _turn_heading)
+                                             _flip_sense, _plan_hold, _rot_x, _sensed_error, _smooth_target,
+                                             _so3_error, _so3_torques, _step_hold, _stunt_step, _turn_heading)
 from machine.aircraft.helicopter.observer import observe
 from machine.aircraft.helicopter.step import HELI_TAG, step_arrays
 from tools.cores import bodied
@@ -41,6 +41,7 @@ class Core:
         self._mem[:] = 0.0
         self.vel_hat, self.push_hat, self.wind, self.spin_hat, self.turn_hat = ([0.0] * 3 for _ in range(5))
         self.begun, self.flip_ang, self.roll_ang, self.piro_ang, self.tic_phase = False, 0.0, 0.0, 0.0, 0.0
+        self.flip_sense = 0.0
         self.r_prev, self.up_filt, self.w_ff, self.up_pull = None, None, (0.0, 0.0, 0.0), 0.0
         self.Controls = (IDLE_RAD_S, IDLE_RAD_S, 0.0, 0.0, 0.0, 0.0)
         self.out = Answer((IDLE_RAD_S, IDLE_RAD_S), (0.0, 0.0, 0.0, 0.0), (0.0, 0.0), (1.0, 0.0), (0.0, 0.0, 0.0))
@@ -55,11 +56,12 @@ class Core:
             r_des, w_ff, f_des = _stunt_step(
                 self, flips, rolls, nose_val, tictoc, TICTOC_HZ, turn, yaw, rate, acc_des, dt)
             self.r_prev = turn
-            self.w_ff = tuple(float(x) for x in state['spin'])
+            self.w_ff, self.flip_sense = tuple(float(x) for x in state['spin']), 0.0
             return r_des, w_ff, f_des, stunt, inv, (0.0, 0.0, 0.0)
         self.tic_phase = self.roll_ang = self.piro_ang = 0.0
         prev_flip = self.flip_ang
         self.flip_ang, sign = (math.pi, -1.0) if inv >= 0.5 else (0.0, 1.0)
+        self.flip_sense = _flip_sense(self.r_prev is not None, False, self.flip_ang - prev_flip, self.flip_sense)
         if self.r_prev is not None:
             self.r_prev = _mat_mul(self.r_prev, _rot_x(self.flip_ang - prev_flip))
         a_norm = math.hypot(ax_des, ay_des, az_des) or GRAVITY
@@ -126,8 +128,9 @@ class Core:
         """Inner dynamic SE(3) control and rotor/swash allocation for `(r_des, w_ff, f_des)`."""
         f_limit = MASS_KG * reach
         f_des = max(-f_limit, min(f_limit, f_des))
+        er, self.flip_sense = _sensed_error(_so3_error(turn, r_des), self.flip_sense)
         tau_x, tau_y, tau_z = _so3_torques(
-            self, turn, r_des, w_ff, spin, INERTIA, (ATT_KP, YAW_KP, ROLL_KP), (ATT_KD, YAW_KD, ROLL_KD), a_ff)
+            self, turn, r_des, w_ff, spin, INERTIA, (ATT_KP, YAW_KP, ROLL_KP), (ATT_KD, YAW_KD, ROLL_KD), a_ff, er)
         w_top = limits[0] if limits else W_TOP
         w_tail_top = limits[1] if limits else W_TAIL_TOP
         sp = state.get('speeds', (0.0, 0.0))
@@ -168,7 +171,7 @@ class Core:
         r_des, w_ff, f_des, stunt, inv, c, s, rate, along, a_ff = self.setpoint(
             law, row, state, turn, u, dt, pull_max, along)
         if r_des is None:
-            self.flip_ang = self.roll_ang = self.piro_ang = self.tic_phase = 0.0
+            self.flip_ang = self.roll_ang = self.piro_ang = self.tic_phase = self.flip_sense = 0.0
             self.r_prev, self.up_filt, self.w_ff = None, None, (0.0, 0.0, 0.0)
             w_ask, w_t_ask = (GOV_RAD_S, TAIL_GOV_RAD_S) if row['height'] > SO3['stop_row_m'] else (IDLE_RAD_S, IDLE_RAD_S)
             if limits:

@@ -126,7 +126,11 @@ def _libraries():
         if not _BUILT:
             if find_cc() is None:
                 raise RuntimeError('no C compiler for the native board')
+            from tools.dev.census import alive
             for stale in glob.glob(os.path.join(OUT, 'native_copy_*')):
+                owner = re.match(r'native_copy_(\d+)_', os.path.basename(stale))
+                if owner and alive(int(owner.group(1))):
+                    continue             # a live process's own: loaded, or copied and about to be
                 try:
                     os.remove(stale)
                 except OSError:

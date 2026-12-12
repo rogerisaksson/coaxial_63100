@@ -13,10 +13,10 @@ from machine.aircraft.helicopter.airframe import (ATT_KD, ATT_KP, BODY_CDA, CYCL
                                                   _CLEAR_MARGIN_M, _DISC_TIP_M, _FIN_INV_M, _FIN_REACH_M, _FIN_UP_M,
                                                   _PITCH_PER_RAD, _TIP_R)
 from machine.aircraft.helicopter.kit import SO3
-from machine.aircraft.so3_step import (climb_np, course_rate, dive_vertical_np, dot3, free_align_rate_np,
-                                       gov_speed_np, ground_np, held_flag_np, lean_np, mat_mul, norm3,
-                                       observe_wind_spin_np, rot_x, smooth_target_np, so3_torques_np, spooled_np,
-                                       step_hold_np, stunt_step_np, turn_heading)
+from machine.aircraft.so3_step import (climb_np, course_rate, dive_vertical_np, dot3, flip_sense_np,
+                                       free_align_rate_np, gov_speed_np, ground_np, held_flag_np, lean_np, mat_mul,
+                                       norm3, observe_wind_spin_np, rot_x, sensed_error, smooth_target_np, so3_error,
+                                       so3_torques_np, spooled_np, step_hold_np, stunt_step_np, turn_heading)
 
 _HELI_OBS_P = (MIN_AIR_M_S, WO_WIND, WIND_REG, WO_TURN, SO3['wind_reg_share'], SO3['turn_leak'], SO3['turn_cap'])
 HELI_TAG = P.tag_of(LISP_PATH)
@@ -157,8 +157,10 @@ def step_arrays(mem, inp, out):
     r_des, w_ff_use, f_des = np.where(stunt, r_st, r_ns), np.where(stunt, w_st, w_ns), np.where(stunt, f_st, f_ns)
     a_ff_use = np.where(stunt, np.zeros(3), a_ns)
     f_des = np.clip(f_des, -MASS_KG * reach, MASS_KG * reach)
+    sense = flip_sense_np(mem[P.M_HAS_R], stunt, flip_ns - mem[P.M_FLIP], mem[P.M_SENSE])
+    er, sense = sensed_error(so3_error(turn, r_des), sense)
     tau = so3_torques_np(turn, r_des, w_ff_use, spin, turn_hat, np.array(INERTIA, dtype=float),
-                         np.array([ATT_KP, YAW_KP, ROLL_KP]), np.array([ATT_KD, YAW_KD, ROLL_KD]), a_ff_use)
+                         np.array([ATT_KP, YAW_KP, ROLL_KP]), np.array([ATT_KD, YAW_KD, ROLL_KD]), a_ff_use, er)
     has_lim = inp[P.I_HAS_LIM] > 0.5
     w_top, w_tail_top = np.where(has_lim, inp[P.I_LIM], W_TOP), np.where(has_lim, inp[P.I_LIM + 1], W_TAIL_TOP)
     w_gov = gov_speed_np(GOV_RAD_S, STUNT_BOOST, stunt, inv, rate, STUNT_YAW_RAD_S, along, f_des,
@@ -197,3 +199,4 @@ def step_arrays(mem, inp, out):
                    up_pull, sp_out, ctrl_out, frc_out, use_plan, keep_prev, al_p, al_cur_h, up_p, up_cur_h,
                    0.0, wg_cur_h, dt, pdt_h, spot, l_speed, c, s, doing, held_v,
                    np.where(stopped, mem[P.M_SEQ], mem[P.M_SEQ] + 1.0), np.where(stopped, 0.0, bound_f))
+    mem[P.M_SENSE] = np.where(stopped, 0.0, sense)

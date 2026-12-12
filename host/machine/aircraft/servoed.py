@@ -1,0 +1,101 @@
+"""A craft's servos between its law's controls and what they move, stepped as bought.
+
+    rack = servoed.Rack(compile.part('servos')['helicopter'])   # its sky's, laid once
+    controls = rack.step(asked, dt)                             # what the swashplate and tail hold
+    slew, frame = servoed.slews(rack.spec)                      # its blocks' slews (`polars`)
+
+Each craft's law asks its controls, each within -1..1; its servos (`library/servos.toml`, on the
+craft's servo bus) take them as a share of their travel through the craft's mix - the helicopter's
+three on its swashplate as CCPM at 120 degrees, collective and cyclic sharing their travel as their
+pitches stand, its tail's pitch on a fourth; the aerobat's elevator, ailerons and rudder; the
+ornithopter's four wing controls - each held at its travel's ends, stepped as bought
+(`machine.body.rc_servo`), and read back through the mix's inverse as the controls they hold. A
+control no servo moves (the aerobat's throttle) passes as asked. The surfaces' hinge moments are not
+modelled: each servo turns at its no-load speed.
+"""
+import math
+
+from machine import libm
+from machine.body import rc_servo
+
+
+def _unmix(mix):
+    """`mix`'s inverse on its servos' side, mix^T (mix mix^T)^-1 by Gauss-Jordan in plain floats (its
+    rows independent): what each control stands at as its servos hold, the same bits on every machine."""
+    n = len(mix)
+    aug = [[sum(a * b for a, b in zip(mix[i], mix[j])) for j in range(n)] + [float(i == j) for j in range(n)]
+           for i in range(n)]
+    for col in range(n):
+        piv = max(range(col, n), key=lambda r: abs(aug[r][col]))
+        aug[col], aug[piv] = aug[piv], aug[col]
+        lead = aug[col][col]
+        aug[col] = [v / lead for v in aug[col]]
+        for r in range(n):
+            if r != col:
+                f = aug[r][col]
+                aug[r] = [v - f * w for v, w in zip(aug[r], aug[col])]
+    return [[sum(mix[k][c] * aug[k][n + j] for k in range(n)) for j in range(n)] for c in range(len(mix[0]))]
+
+
+def _rack(servos, names, volts, mix):
+    """A rack of servos `names` on a `volts` bus under `mix` (a row a servo, its share of travel a
+    unit of each control) and the mix's inverse, as plain lists."""
+    rows = [rc_servo.at(servos[name], volts) for name in names]
+    return {'names': list(names), 'rate': [r[0] for r in rows], 'stall': [r[1] for r in rows],
+            'band': [r[2] for r in rows], 'frame': [r[3] for r in rows],
+            'travel': [math.radians(float(servos[name]['travel_deg'])) for name in names],
+            'mix': [list(map(float, row)) for row in mix],
+            'unmix': _unmix([list(map(float, row)) for row in mix])}
+
+
+def racks(crafts, servos):
+    """{craft: its rack} off the crafts' spec and the servos as bought: the helicopter's CCPM at 120
+    degrees, its collective and cyclic sharing the swashplate servos' travel as their pitches stand,
+    a tail pitch servo beside; the aerobat's three surfaces, its throttle none; the ornithopter's four."""
+    volts = float(crafts['shared']['servo_volts'])
+    he, ae, orn = crafts['helicopter'], crafts['aerobat'], crafts['ornithopter']
+    coll, cyc = float(he['collective_deg']), float(he['cyclic_deg'])
+    kc, kp = coll / (coll + cyc), cyc / (coll + cyc)
+    ccpm = [[kc, kp * libm.cos(a), kp * libm.sin(a), 0.0] for a in (0.0, 2.0 * math.pi / 3.0, 4.0 * math.pi / 3.0)]
+    return {'helicopter': _rack(servos, [he['swash_servo']] * 3 + [he['tail_servo']], volts,
+                                ccpm + [[0.0, 0.0, 0.0, 1.0]]),
+            'aerobat': _rack(servos, [ae['surface_servo']] * 3, volts,
+                             [[0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]]),
+            'ornithopter': _rack(servos, [orn['wing_servo']] * 4, volts,
+                                 [[float(i == j) for j in range(4)] for i in range(4)])}
+
+
+def slews(rack):
+    """`({'pitch': 1/s, 'roll': 1/s, 'yaw': 1/s}, frame s)`: how fast each of a rack's controls swings
+    its whole travel - the least of the servos moving it at its no-load speed over its share of their
+    travel, the law's controls standing (thrust, pitch, roll, yaw) - and its servos' longest frame."""
+    out = {}
+    for col, axis in enumerate(('pitch', 'roll', 'yaw'), 1):
+        out[axis] = round(min(rate / (abs(row[col]) * travel)
+                              for rate, travel, row in zip(rack['rate'], rack['travel'], rack['mix']) if row[col]), 3)
+    return out, max(rack['frame'])
+
+
+class Rack:
+
+    """A craft's servos as its sky steps them (`racks`): the law's controls in, what they hold out."""
+
+    def __init__(self, rack):
+        import numpy as np
+        self.spec = rack
+        self.mix, self.unmix = np.asarray(rack['mix'], float), np.asarray(rack['unmix'], float)
+        self.travel = np.asarray(rack['travel'], float)
+        self.passed = ~self.mix.any(axis=0)
+        self.reset()
+
+    def reset(self):
+        """Every servo at its middle, its first step taking the command."""
+        self.bank = rc_servo.Bank(self.spec['rate'], self.spec['stall'], self.spec['band'], self.spec['frame'])
+
+    def step(self, controls, dt):
+        """`dt` s on under the law's `controls`: the controls the servos hold after it."""
+        import numpy as np
+        asked = np.asarray(controls, float)
+        share = np.clip(self.mix @ asked, -1.0, 1.0)
+        held = np.asarray(self.bank.step(dt, share * self.travel, np.zeros_like(self.travel)), float)
+        return tuple(np.where(self.passed, asked, self.unmix @ (held / self.travel)).tolist())

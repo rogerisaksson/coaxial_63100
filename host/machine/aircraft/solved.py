@@ -5,7 +5,8 @@
 
 Rotors on arms turn a frame by what each can shed or add of its hover's thrust and drag, a main rotor
 and tail rotor by cyclic and anti-torque spare thrust, flapping wings and a monoplane's surfaces by
-their moments at the governed speeds less full-load drive reaction torque. Tilt (`pitch`, `roll`) is
+their moments at the governed speeds less full-load drive reaction torque, each as fast as its
+servos swing it (`servoed.slews`), a command held half their frame on them. Tilt (`pitch`, `roll`) is
 one thrust-direction loop at the least of its physical ceilings (`loops.stiffest`); heading (`yaw`) is
 a first-order rate loop on multirotors (`loops.rate`) and a second-order attitude loop at the softest
 stiffness meeting its card's turn and course cascade needs (`loops.design`) on 3D attitude crafts.
@@ -35,6 +36,16 @@ def _rotor_top_and_slew(ro, gov, pull_cfg, ref_radius, hover):
     return w_held, least + frac * (base - least)
 
 
+def _slewed(block, moments):
+    return {axis: (m, m * block[axis + '_slew']) for axis, m in moments.items()}
+
+
+def servo_hold(aero):
+    """Half the longest frame of a craft's servos, s: the mean a command waits on them (0 on rotors)."""
+    return 0.5 * max((b['servo_frame'] for b in aero.values() if isinstance(b, dict) and 'servo_frame' in b),
+                     default=0.0)
+
+
 def drive(aero, dynamics, pull_cfg, ref_radius):
     """`{axis: (moment N m, slew_rate N m/s)}` available for control about `pitch`, `roll` and `yaw`."""
     body, gov = dynamics['rigid_body'], dynamics['governor']
@@ -57,22 +68,18 @@ def drive(aero, dynamics, pull_cfg, ref_radius):
         q_main = (mr['profile_drag_share'] + mr['induced_drag_share']
                   * (1.0 + mr['cyclic_drag_share'])) * mr['k_drag'] * w_m2
         yaw = max(0.0, tr['boom_arm'] * tr['k_thrust'] * w_t2 - q_main)
-        return {'pitch': (cyclic, 0.0), 'roll': (cyclic, 0.0), 'yaw': (yaw, 0.0)}
+        return {**_slewed(mr, {'pitch': cyclic, 'roll': cyclic}), **_slewed(tr, {'yaw': yaw})}
     if 'flapping_wings' in aero:
         fw = aero['flapping_wings']
         w_sq = 0.5 * (w_m2 + w_t2)
         q_main = (fw['profile_drag_share'] + fw['induced_drag_share']
                   * (1.0 + fw['cyclic_drag_share'])) * fw['k_drag'] * w_sq
         yaw = max(0.0, fw['k_yaw'] * w_t2 - q_main)
-        return {'pitch': (fw['k_pitch'] * w_m2, 0.0),
-                'roll': (fw['k_roll'] * w_m2, 0.0),
-                'yaw': (yaw, 0.0)}
+        return _slewed(fw, {'pitch': fw['k_pitch'] * w_m2, 'roll': fw['k_roll'] * w_m2, 'yaw': yaw})
     as_, dl = aero['aero_surfaces'], aero['drive_load']
     q_main = (dl['main_base'] + dl['main_collective'] + dl['main_cyclic']) * as_['k_drag'] * w_m2
     yaw = max(0.0, as_['k_yaw'] * w_t2 - q_main)
-    return {'pitch': (as_['k_pitch'] * w_m2, 0.0),
-            'roll': (as_['k_roll'] * w_m2, 0.0),
-            'yaw': (yaw, 0.0)}
+    return _slewed(as_, {'pitch': as_['k_pitch'] * w_m2, 'roll': as_['k_roll'] * w_m2, 'yaw': yaw})
 
 
 def solve(aero, dynamics, kinematics, targets, pull_cfg, ref_radius, stunts=None):
@@ -82,7 +89,8 @@ def solve(aero, dynamics, kinematics, targets, pull_cfg, ref_radius, stunts=None
     mf, cf, ff = float(targets['motion_factor']), float(targets['cascade_factor']), float(targets['fall_factor'])
     delay_rad = math.radians(float(targets['delay_phase_deg']))
     excursion = math.radians(float(targets['excursion_deg']))
-    dead_s = DEAD_STEPS * gov['step_time']
+    dead_s = DEAD_STEPS * gov['step_time'] + servo_hold(aero)
+    slew = 'rotor slew' if 'rotors' in aero else 'servo slew'
 
     motion = math.tau * kinematics['oscillator']['tictoc_frequency']
     along = math.sqrt(kinematics['horizontal']['spot_kp'])
@@ -96,8 +104,7 @@ def solve(aero, dynamics, kinematics, targets, pull_cfg, ref_radius, stunts=None
         moment, rate = drv[loop]
         tilt_ceilings[loop + ' authority'] = moment / body[key] / excursion
         if rate:
-            tilt_ceilings['rotor slew'] = min(tilt_ceilings.get('rotor slew', math.inf),
-                                              loops.stiffness(1.0, rate / moment))
+            tilt_ceilings[slew] = min(tilt_ceilings.get(slew, math.inf), loops.stiffness(1.0, rate / moment))
     tilt = loops.stiffest(1.0, zeta, tilt_needs, tilt_ceilings)
 
     horiz = kinematics['horizontal']
@@ -117,6 +124,8 @@ def solve(aero, dynamics, kinematics, targets, pull_cfg, ref_radius, stunts=None
         yaw_needs = {'motion': loops.stiffness(1.0, mf * yaw_turn),
                      'cascade': loops.stiffness(1.0, cf * ff * along)}
         yaw_ceilings = {'dead time': dead_stiff, 'yaw authority': yaw_auth}
+        if yaw_rate:
+            yaw_ceilings[slew] = loops.stiffness(1.0, yaw_rate / yaw_moment)
         yaw = loops.design(1.0, zeta, yaw_needs, yaw_ceilings)
 
     return {'pitch': (tilt, tilt_needs, tilt_ceilings),

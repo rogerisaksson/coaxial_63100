@@ -1,7 +1,7 @@
 """The 3D helicopter in MuJoCo (`Sky`), and the frame every two-drive craft lays in it (`_init_sky`)."""
 import math
 
-from machine.aircraft import pull, quad
+from machine.aircraft import compile as aircraft_compile, pull, quad, servoed
 from machine.aircraft.helicopter.airframe import (BODY_CDA, DISC_M, DRIVE_ROTORS, FOOT_M, K_CYC, K_TAIL, RHO,
                                                   ROTOR_R, SKID_M, TAIL_M, _rotor_drag, _rotor_thrust, drive_loads,
                                                   mjcf)
@@ -12,6 +12,7 @@ from machine.aircraft.weather import wind_at
 def _init_sky(sky, xml, rest, touch=()):
     quad.Sky.__init__(sky, xml=xml, rest=rest, touch=touch)
     sky.speeds, sky.controls = (0.0, 0.0), (0.0, 0.0, 0.0, 0.0)
+    sky.rack = servoed.Rack(aircraft_compile.part('servos')[sky._kind])
 
 
 class Sky(quad.Sky):
@@ -20,6 +21,9 @@ class Sky(quad.Sky):
 
     _force_key, _disc = 'tail', (DISC_M, ROTOR_R)
     _rotors, _loads = DRIVE_ROTORS, staticmethod(drive_loads)
+    #: The craft whose servos it carries (`compile.part('servos')`), and those servos (`_init_sky`).
+    _kind = 'helicopter'
+    rack: servoed.Rack
 
     def __init__(self, things=()):
         setattr(self, self._force_key, 0.0)
@@ -29,6 +33,7 @@ class Sky(quad.Sky):
         super().reset()
         setattr(self, self._force_key, 0.0)
         self.speeds, self.controls = (0.0, 0.0), (0.0, 0.0, 0.0, 0.0)
+        self.rack.reset()
 
     def state(self, copy=True):
         out = super().state(copy)
@@ -44,7 +49,7 @@ class Sky(quad.Sky):
         c = tuple(float(x) for x in command[:6])
         if len(c) < 6:
             c = c + (0.0,) * (6 - len(c))
-        self.controls = c[2:]
+        self.controls = self.rack.step(c[2:], dt)
         if driven:
             self.speeds = c[:2]
         else:

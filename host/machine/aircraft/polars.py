@@ -2,7 +2,7 @@
 import math
 
 from machine import libm
-from machine.aircraft import design as _d
+from machine.aircraft import design as _d, servoed
 from machine.body import mechatronics
 from machine.solver import aero as solver_aero
 
@@ -139,7 +139,7 @@ def _drive_loads(he, ae, inv, inf_fl, o_cl, o_pulse, a_pw):
     }
 
 
-def _rotary_blocks(he, or_, mat, lb, rho, j0, inf_fl):
+def _rotary_blocks(he, or_, mat, lb, rho, j0, inf_fl, rk):
     mr = rotor_spec(he, lb, 'main_rotor')
     tr = rotor_spec(he, lb, 'tail_rotor', 'tail_diameter_m')
     h_d, ht_d = mr['diameter_m'], tr['diameter_m']
@@ -174,16 +174,19 @@ def _rotary_blocks(he, or_, mat, lb, rho, j0, inf_fl):
     p_arm = 0.5 * (fore_z - aft_z) * libm.cos(o_sweep) * libm.cos(o_pitch)
     r_arm = sh_x * libm.cos(o_sweep)
     o_pulse = float(or_.get('beat_pulse', solver_aero.flapping_beat_pulse(o_stroke, o_pitch)))
+    (h_sl, h_fr), (o_sl, o_fr) = servoed.slews(rk['helicopter']), servoed.slews(rk['ornithopter'])
     return {
         'swashplate_550_3d': ('main_rotor', {
             'disc_height': float(he['disc_height_m']), 'radius': h_r, 'main_gear': h_gear,
             'collective_limit': coll_lim, 'cyclic_limit': cyc_lim, 'k_thrust': h_kt, 'k_cyclic': h_kcyc,
             'k_drag': h_kq, 'rotor_inertia': h_j, 'profile_drag_share': h_prof, 'induced_drag_share': h_ind,
             'cyclic_drag_share': h_cyc, 'inflow_j0': j0, 'blade_pitch': h_pitch, 'inflow_floor': inf_fl,
+            'pitch_slew': h_sl['pitch'], 'roll_slew': h_sl['roll'], 'servo_frame': h_fr,
         }),
         'tail_110_antitorque': ('tail_rotor', {
             'boom_arm': float(he['tail_boom_m']), 'radius': ht_r, 'tail_gear': ht_gear,
             'pitch_limit': tail_lim, 'k_thrust': ht_kt, 'k_drag': ht_kq, 'rotor_inertia': ht_j,
+            'yaw_slew': h_sl['yaw'], 'servo_frame': h_fr,
         }),
         'dune_4wing_flapper': ('flapping_wings', {
             'wing_span': o_span, 'wing_chord': o_chord, 'shoulder_x': sh_x,
@@ -196,6 +199,7 @@ def _rotary_blocks(he, or_, mat, lb, rho, j0, inf_fl):
             'profile_drag_share': round(inf_fl - _d.ORNI_PROF_PULSE_SHARE * o_pulse, 2),
             'induced_drag_share': round(1.0 + _d.ORNI_IND_PULSE_SHARE * o_pulse + _d.ORNI_IND_CL_SHARE * o_cl, 2),
             'cyclic_drag_share': round(_d.ORNI_CYC_PULSE_SHARE * o_pulse, 2),
+            'pitch_slew': o_sl['pitch'], 'roll_slew': o_sl['roll'], 'yaw_slew': o_sl['yaw'], 'servo_frame': o_fr,
         }),
     }, o_cl, o_pulse
 
@@ -230,7 +234,9 @@ def aero_blocks(crafts, mat, inv, rho, g=None, lib=None):
                'blade_pitch': q15_p, 'prop_inertia': prop_inertia(q15, mat, lb),
                'k_thrust': kt(rho, q15_ct, q15_d), 'k_drag': kq(rho, q15_cp, q15_d)}
 
-    rotary, o_cl, o_pulse = _rotary_blocks(he, or_, mat, lb, rho, j0, inf_fl)
+    rk = servoed.racks(crafts, lb['servos'])
+    rotary, o_cl, o_pulse = _rotary_blocks(he, or_, mat, lb, rho, j0, inf_fl, rk)
+    a_sl, a_fr = servoed.slews(rk['aerobat'])
 
     ap = rotor_spec(ae, lb, 'propeller', 'prop_diameter_m', 'prop_pitch_m')
     a_span, a_chord, a_area, a_arm = aerobat_geometry(ae)
@@ -272,6 +278,7 @@ def aero_blocks(crafts, mat, inv, rho, g=None, lib=None):
             'elevator_limit': el_lim, 'aileron_limit': ai_lim, 'rudder_limit': ru_lim,
             'k_pitch': a_kp, 'k_roll': a_kr, 'k_yaw': a_ky,
             'propwash_share': a_pw, 'inflow_floor': inf_fl,
+            'pitch_slew': a_sl['pitch'], 'roll_slew': a_sl['roll'], 'yaw_slew': a_sl['yaw'], 'servo_frame': a_fr,
         }),
         **_drive_loads(he, ae, inv, inf_fl, o_cl, o_pulse, a_pw),
     }

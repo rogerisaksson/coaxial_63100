@@ -12,14 +12,14 @@ M_RPREV, M_HAS_R, M_UP, M_WFF = 15, 24, 25, 28
 M_BEGUN, M_FLIP, M_ROLL, M_PIRO, M_TIC, M_UP_PULL = 31, 32, 33, 34, 35, 36
 M_CTRL = 37
 M_AL_CUR, M_AL_TO, M_UP_CUR, M_UP_TO, M_WG_CUR, M_WG_TO, M_PLAN_DT, M_HAS_AL = 43, 45, 47, 48, 49, 50, 51, 52
-M_SPOT, M_SPEED, M_HEAD, M_DOING, M_HELD, M_SEQ = 53, 55, 57, 59, 60, 61
-MEM_BASE = 62
-M_WSLOW, M_GUST2, M_PSLOW = 62, 65, 66
-M_LANDED, M_LAST_ROLL, M_AIRBORNE, M_ROTATED = 69, 70, 71, 72
-M_WINGBORNE, M_WING_AIR, M_FLOOR = 73, 74, 75
-M_PREV_W, M_HAS_PW, M_W_GATE, M_HAS_WG, M_GUST = 76, 78, 79, 80, 81
-M_TR_MARG, M_HAS_TRM = 82, 83
-MEM_AERO = 84
+M_SPOT, M_SPEED, M_HEAD, M_DOING, M_HELD, M_SEQ, M_SENSE = 53, 55, 57, 59, 60, 61, 62
+MEM_BASE = 63
+M_WSLOW, M_GUST2, M_PSLOW = 63, 66, 67
+M_LANDED, M_LAST_ROLL, M_AIRBORNE, M_ROTATED = 70, 71, 72, 73
+M_WINGBORNE, M_WING_AIR, M_FLOOR = 74, 75, 76
+M_PREV_W, M_HAS_PW, M_W_GATE, M_HAS_WG, M_GUST = 77, 79, 80, 81, 82
+M_TR_MARG, M_HAS_TRM = 83, 84
+MEM_AERO = 85
 
 #: Per-pass input vector `inp` offsets: row fields, state fields, step arguments.
 (I_HEIGHT, I_PACE, I_CLIMB, I_PUSH, I_SPEED, I_SLIDE, I_X, I_Z, I_HOME, I_SURGE,
@@ -99,7 +99,7 @@ def pack_common(core, law, row, state, dt, pull_max, limits, along, mv, iv):
     mv[28], mv[29], mv[30] = wf[0], wf[1], wf[2]
     mv[M_BEGUN] = 1.0 if core.begun else 0.0
     mv[M_FLIP], mv[M_ROLL], mv[M_PIRO], mv[M_TIC] = core.flip_ang, core.roll_ang, core.piro_ang, core.tic_phase
-    mv[M_UP_PULL] = getattr(core, 'up_pull', 0.0)
+    mv[M_UP_PULL], mv[M_SENSE] = getattr(core, 'up_pull', 0.0), core.flip_sense
     cc = core.Controls
     mv[37], mv[38], mv[39], mv[40], mv[41], mv[42] = cc[0], cc[1], cc[2], cc[3], cc[4], cc[5]
     if hasattr(core, '_al_cur'):
@@ -178,7 +178,7 @@ def unpack_common(core, law, mv, ov, answer_cls):
     core.w_ff = (mv[28], mv[29], mv[30])
     core.begun = mv[M_BEGUN] > 0.5
     core.flip_ang, core.roll_ang, core.piro_ang, core.tic_phase = mv[M_FLIP], mv[M_ROLL], mv[M_PIRO], mv[M_TIC]
-    core.up_pull = mv[M_UP_PULL]
+    core.up_pull, core.flip_sense = mv[M_UP_PULL], mv[M_SENSE]
     core.Controls = (mv[37], mv[38], mv[39], mv[40], mv[41], mv[42])
     if mv[M_HAS_AL] > 0.5:
         core._al_cur, core._al_to = (mv[43], mv[44]), (mv[45], mv[46])

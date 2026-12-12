@@ -343,16 +343,36 @@ def stunt_step_np(flip_ang, roll_ang, piro_ang, tic_phase, flips, rolls, nose_va
     w_ff = so3_error(r_des, r_next) / np.maximum(dt, 1e-6)
     r11 = turn[1, 1]
     ay_s = np.where(is_osc, acc_des[1] * r11 / np.maximum(r11 * r11, SO3['stunt_r11_sq_min']),
-                    _heli_af.GRAVITY * 2.0 * r11)
+                    _heli_af.GRAVITY * 2.0 * r_rot[1, 1])
     f_des = _heli_af.MASS_KG * (ay_s + SO3['stunt_lat_share'] * (acc_des[0] * turn[0, 1] + acc_des[2] * turn[2, 1]))
     return (r_des, w_ff, f_des, np.where(is_osc, 0.0, fl_n), np.where(is_osc, 0.0, rl_n),
             np.where(is_osc, 0.0, pr_n), np.where(is_osc, tic_osc, 0.0))
 
 
-def so3_torques_np(turn, r_des, w_ff, spin, turn_hat, inertia, kp, kd, a_ff=None):
-    """SO(3) attitude torques with optional angular acceleration feedforward, gyroscopic and ESO terms."""
+def flip_sense_np(has_r, stunt, jump, sense):
+    """The way a flip goes on whose reference just turned by `jump` about x: the jump's sign, held until
+    its error falls under a quarter turn (`sensed_error`); none in a stunt, whose flip turns as flown."""
     import numpy as np
-    er, ew = so3_error(turn, r_des), w_ff - spin
+    turned = (has_r > 0.5) & (np.abs(jump) > 0.0)
+    return np.where(stunt, 0.0, np.where(turned, np.where(jump > 0.0, 1.0, -1.0), sense))
+
+
+def sensed_error(er, sense):
+    """`(er, sense)`: the SO(3) error the long way round where past a quarter turn it points against
+    `sense` about x - a flip goes on the way its reference turned, its angle within 0..pi keeping the
+    tail off the floor - and `sense` cleared once under a quarter turn."""
+    import numpy as np
+    ang = norm3(er)
+    back = (sense * er[0] < 0.0) & (ang > 0.5 * math.pi)
+    return (np.where(back, er * (1.0 - math.tau / np.where(ang > 0.0, ang, 1.0)), er),
+            np.where(ang < 0.5 * math.pi, 0.0, sense))
+
+
+def so3_torques_np(turn, r_des, w_ff, spin, turn_hat, inertia, kp, kd, a_ff=None, er=None):
+    """SO(3) attitude torques with optional angular acceleration feedforward, gyroscopic and ESO terms;
+    `er` the attitude error when the caller has sensed it (`sensed_error`)."""
+    import numpy as np
+    er, ew = so3_error(turn, r_des) if er is None else er, w_ff - spin
     gyro = np.stack([(inertia[2] - inertia[1]) * spin[1] * spin[2],
                      (inertia[0] - inertia[2]) * spin[2] * spin[0],
                      (inertia[1] - inertia[0]) * spin[0] * spin[1]])

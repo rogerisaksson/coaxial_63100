@@ -158,7 +158,7 @@ def _stunt_step(core, flips, rolls, nose_val, osc_amp, osc_hz, turn, yaw, rate, 
         r_next = _mat_mul(_mat_mul(b, _rot_x(core.flip_ang + df)), _mat_mul(_rot_z(core.roll_ang + dr), _rot_y(core.piro_ang + rate * dt)))
     w_ff = tuple(x / max(dt, 1e-6) for x in _so3_error(r_des, r_next))
     r11, (ax, ay, az) = turn[1][1], acc_des
-    ay_s = GRAVITY * 2.0 * r11 if abs(osc_amp) <= 1e-6 else ay * r11 / max(r11 * r11, SO3['stunt_r11_sq_min'])
+    ay_s = GRAVITY * 2.0 * r_des[1][1] if abs(osc_amp) <= 1e-6 else ay * r11 / max(r11 * r11, SO3['stunt_r11_sq_min'])
     return r_des, w_ff, MASS_KG * (ay_s + SO3['stunt_lat_share'] * (ax * turn[0][1] + az * turn[2][1]))
 
 
@@ -224,8 +224,25 @@ def _smooth_target(core, want_up, sign, yaw, rate, pace, dt):
     return r_des, w_ff
 
 
-def _so3_torques(core, turn, r_des, w_ff, spin, inertia, kp, kd, a_ff=(0.0, 0.0, 0.0)):
-    er, ew = _so3_error(turn, r_des), (w_ff[0] - spin[0], w_ff[1] - spin[1], w_ff[2] - spin[2])
+def _flip_sense(has_r, stunt, jump, sense):
+    """Scalar twin of `so3_step.flip_sense_np`."""
+    if stunt:
+        return 0.0
+    return (1.0 if jump > 0.0 else -1.0) if has_r and abs(jump) > 0.0 else sense
+
+
+def _sensed_error(er, sense):
+    """Scalar twin of `so3_step.sensed_error`."""
+    ang = math.sqrt((er[0] * er[0] + er[1] * er[1]) + er[2] * er[2])
+    if sense * er[0] < 0.0 and ang > 0.5 * math.pi:
+        sc = 1.0 - math.tau / ang
+        er = (er[0] * sc, er[1] * sc, er[2] * sc)
+    return er, (0.0 if ang < 0.5 * math.pi else sense)
+
+
+def _so3_torques(core, turn, r_des, w_ff, spin, inertia, kp, kd, a_ff=(0.0, 0.0, 0.0), er=None):
+    er = _so3_error(turn, r_des) if er is None else er
+    ew = (w_ff[0] - spin[0], w_ff[1] - spin[1], w_ff[2] - spin[2])
     return (inertia[0] * (kp[0] * er[0] + kd[0] * ew[0] + a_ff[0] - core.turn_hat[0]) + (inertia[2] - inertia[1]) * spin[1] * spin[2],
             inertia[1] * (kp[1] * er[1] + kd[1] * ew[1] + a_ff[1] - core.turn_hat[1]) + (inertia[0] - inertia[2]) * spin[2] * spin[0],
             inertia[2] * (kp[2] * er[2] + kd[2] * ew[2] + a_ff[2] - core.turn_hat[2]) + (inertia[1] - inertia[0]) * spin[0] * spin[1])

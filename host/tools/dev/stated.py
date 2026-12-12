@@ -33,8 +33,9 @@ SPECS = ('machine/library/*.toml', 'machine/humanoids/*.toml', 'machine/aircraft
 #: guards (`[guards]`): new construction - what its limbs and its trunk are built of in place of its shells -,
 #: no value the solver could derive.
 CEILING = {
-    # 72: aerobat wing_chord_m and tail_arm_m derived from Extra 300 geometry (`aerobat_form`)
-    'machine/aircraft/crafts.toml': 72,
+    # 72: aerobat wing_chord_m and tail_arm_m derived from Extra 300 geometry (`aerobat_form`); 77: the
+    # receiver's servo bus and each craft's servos as bought (`servoed`)
+    'machine/aircraft/crafts.toml': 77,
     # 990: board_link_f moved from [pack] onto the inverter board's `[input]` stage in `inverters.toml`
     'machine/humanoids/gynoid_mesomorph_medium.toml': 990,
     # 119: the coaxial calf - new construction (its drives' places, parts, clamped levers, heel bar and its strut,
@@ -98,16 +99,17 @@ CEILING = {
     # the two's rotor's share of their mass, which their maker's stated inertia gives
     'machine/library/motors.toml': 82,
     'machine/library/propellers.toml': 15,
-    # 40: four bought model servos (BLS272SV, BLS276SV, BLS177SV, BLS173SV), ten figures each off their maker's
-    # sheets - two bus voltages, a 60-degree time and a stall torque at each, neutral, frame, dead band, mass
-    'machine/library/servos.toml': 40,
+    # 55: five bought model servos (HBL880, BLS272SV, BLS276SV, BLS177SV, BLS173SV), eleven figures each off
+    # their makers' sheets - two bus voltages, a 60-degree time and a stall torque at each, neutral, frame, dead
+    # band, mass and travel
+    'machine/library/servos.toml': 55,
     # 85: physical atmosphere, indoor floor tribology, 15S LiPo cells, navigation sensors and boundary-layer wind
     'machine/library/world.toml': 85,
 }
 #: The peripherals the solver derives of a humanoid build (`machine.body.peripherals`), each by its name.
 PERIPHERALS = ('bus', 'thermal', 'cooling', 'harness', 'eyes', 'world', 'service', 'identify', 'mujoco')
 #: The crafts' compiled parts (`machine.aircraft.compile.part`), each by its name.
-PARTS = ('pack', 'pull', 'aerokin', 'wingborne', 'aerobat', 'mpc', 'mujoco', 'gimbal', 'instruments')
+PARTS = ('pack', 'pull', 'aerokin', 'wingborne', 'aerobat', 'mpc', 'mujoco', 'gimbal', 'instruments', 'servos')
 #: What a process of a build's own is asked: its solved parts' fingerprints as one line of JSON.
 ASKED = 'import json; from tools.dev import stated; print(json.dumps(stated.build()))'
 
