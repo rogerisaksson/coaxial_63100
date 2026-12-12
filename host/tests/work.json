@@ -101,6 +101,7 @@
  "test_se3_core.py": 42.5,
  "test_se3_grip.py": 19.8,
  "test_sensorless.py": 268.2,
+ "test_servo_core.py": 3.0,
  "test_shield.py": 180.4,
  "test_shtp_core.py": 23.7,
  "test_sight.py": 995.7,

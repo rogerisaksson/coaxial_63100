@@ -8,7 +8,7 @@ from tools.dev.suites import (AERO_CORE, MPPI_CORE, BENCH, BUSES, BOARD_MEM, BOO
                               PAINT,
                               QUADS, RENDER, REPLAYS, SCENES, SE3_CORE, SE3_GRIP, SENSORLESS, SHTP,
                               SIGHT, SMART, STICTION, STREAMS, STRUCTURE, TERMS, THERMAL, THERMAL_APP,
-                              VIEWS, WBC, WBC_CORE, WIRE, WORLD_CORE, WRENCH)
+                              SERVO_CORE, VIEWS, WBC, WBC_CORE, WIRE, WORLD_CORE, WRENCH)
 from tools.dev.touches_cores import CORES
 from tools.dev.touches_drawn import DRAWN
 from tools.dev.touches_machine import MACHINE
@@ -166,7 +166,7 @@ TOUCHES = (
     ('aero/',                                  QUADS + (AERO_CORE, STREAMS, WIRE, NATIVE, EMULATOR)),
     ('wbc/',                                   (WBC_CORE, LEAP, EMULATOR, PORTED, BORNE, REGISTRY, CLASSES, VECTORIZED, LIBM,
                                                 PLATFORM)),
-    ('world/',                                 (WORLD_CORE, NATIVE, NATIVE_HEAT, EMULATOR)),
+    ('world/',                                 (WORLD_CORE, SERVO_CORE, NATIVE, NATIVE_HEAT, EMULATOR)),
     ('host/coaxial/acquire/bessel.py',         (FILTER, STRUCTURE)),
     # The control law is hardware-free like the SHTP layer; its suite closes
     # the loop through a motor model.
