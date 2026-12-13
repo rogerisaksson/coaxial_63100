@@ -63,14 +63,23 @@ def correction_reserve(mass, cda, rho, inertia=None, rotor_at=(), tilt_k=0.0):
     return a_wind + libm.hypot(a_h, a_v) + a_att
 
 
+def quad_full():
+    """The quad's flight-clamp headroom, m/s^2: `aerokin.HEADROOM` of its four's top's thrust a kg."""
+    return aerokin.HEADROOM * pull.thrust(pull.TOP / quad.scales()[0]) / quad.MASS_KG
+
+
+#: The share of the built frame's headroom WAYS_G is: every frame's plan no larger a share.
+WAYS_SHARE = WAYS_G * quad.GRAVITY / quad_full()
+
+
 def quad_pull_share():
-    """Share of the quad's flight-clamp headroom (`aerokin.HEADROOM`) left for the course's
-    plan after its attitude-torque and outer-loop correction reserve (`correction_reserve`),
-    no more than the sphere its line was laid on (`WAYS_G`): the rest kept in reserve."""
-    full = aerokin.HEADROOM * pull.thrust(pull.TOP / quad.scales()[0]) / quad.MASS_KG
+    """Share of the quad's flight-clamp headroom (`quad_full`) left for the course's plan after
+    its attitude-torque and outer-loop correction reserve (`correction_reserve`), no more than
+    the share its line was laid on (`WAYS_SHARE`): the rest kept in reserve."""
+    full = quad_full()
     reserve = correction_reserve(quad.MASS_KG, quad.BODY_CDA, quad.RHO,
                                  quad.INERTIA, quad.ROTOR_AT, aerokin.TILT_K)
-    return max(0.0, min(full - reserve, WAYS_G * quad.GRAVITY) / full)
+    return max(0.0, min((full - reserve) / full, WAYS_SHARE))
 
 
 def craft_sphere(craft, floor_g, have=None):
