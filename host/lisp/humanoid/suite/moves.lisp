@@ -41,14 +41,17 @@
         tucked (:knee [tuck 120.0] :ankle [0.0 60.0])]
     (:constants (:trunk-gain trunk-gain :hip-lo hip-lo :hip-hi hip-hi :shin-share shin-share :pull pull
                  :sole-share sole-share :knee-seat knee-seat :strokes strokes)
-     ;; the sit-up: the elbows under the shoulders, legs straight; the arms lifting the robot as the hips fold. The
+     ;; the sit-up: the elbows under the shoulders, legs straight; the arms lifting the robot as the hips fold, its
+     ;; shoulders opened to -60 as a human's hands stay on the bed beside the hips (Lying Down from Sitting: its upper
+     ;; arms 15-32 deg behind plumb) - opened to -120 they swung 97 deg back and the hands 0.5 m over the mattress
+     ;; as the trunk rose, and the robot stood off a 0.475 m bed in 2 of 2 where it had fallen. The
      ;; robot's hands set by its hips. A stroke: the push (to the settle once the robot is seated), the legs
      ;; stretched, the arms forward again. The robot's legs settling, its heels down the frame's face; the scoot.
      ;; The robot's law's seat
      :phases [(:name :under :seconds 1.5 :next :up
                :goals (:hip [0.0 :blend] :knee [5.0 :blend] :shoulder [-90.0 :blend] :elbow [90.0 :blend]))
               (:name :up :seconds 1.5 :next :place
-               :goals (:hip [-75.0 :blend] :shoulder [-120.0 :blend] :elbow [30.0 :blend]))
+               :goals (:hip [-75.0 :blend] :shoulder [-60.0 :blend] :elbow [30.0 :blend]))
               (:name :place :seconds 1.0 :next :push :goals (:shoulder [set :blend] :elbow [0.0 :blend]) :trunk trunk)
               (:name :push :seconds push-s :next :stretch
                :goals (:shoulder [push (/ (abs (- push set)) (- push-s 0.1))] :knee [pulled 120.0] :elbow [0.0 200.0]
