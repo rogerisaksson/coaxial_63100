@@ -9,7 +9,9 @@ and where a look puts it on the furniture its eyes saw (`furniture.lain`), none 
 goals reached; the robot's feet planted (its soles' share PLANT) or that; its pelvis pulled in
 (PULL_IN m from its end), or that and the robot still (its speed under STILL); that and it lying (the
 robot's pitch past LAIN); that and it still; at the middle or that. The phase after it, or while a stroke is
-due - more than NEAR short of the middle, STROKES at most, a phase's `:counts` one each - its `:again`. The robot's
+due - more than NEAR short of the middle, STROKES at most, a phase's `:counts` one each, and the last one nearer
+it than the one before: a seat's stroke begun 5 cm short rowed the robot 2 cm further off, each after it too, and
+six crept it 12 cm along the seat - its `:again`. The robot's
 text's rows wait while it plays as its table says (`:holds`). A number no end of its table reads it need not say; one
 an end reads it must (`tables` refuses it). Every branch a select; its arithmetic is wbc_sensed.c's, bit for bit
 (`tools.cores.sensed`, what the robot's loop plays).
@@ -64,8 +66,8 @@ NUMBERS = ('plant', 'pull-in', 'still', 'lain', 'near', 'strokes', 'tol')
 #: wait.
 Tables = collections.namedtuple('Tables', 'names over next again counts goal rates how done numbers holds')
 #: The state's slots: the phase, the strokes, the robot's side of the furniture's middle (0 till its first
-#: pass).
-PHASE, COUNT, WAY = 0, 1, 2
+#: pass), how short of it the robot's last counted stroke left it (m, 0 till one has).
+PHASE, COUNT, WAY, WAS = 0, 1, 2, 3
 
 
 def _goals_of(p):
@@ -101,7 +103,7 @@ def tables(name):
 def laid(tb, q_deg, t):
     """Move `tb`'s state (its Tables) as it begins, from the robot's pose `q_deg` (deg) at `t` s: its first phase, no
     stroke, no side yet."""
-    return np.zeros(WAY + 1)
+    return np.zeros(WAS + 1)
 
 
 def step(tb, state, cmd, q_deg, t, dt, soles, along, half, pitch, speed, over):
@@ -121,8 +123,10 @@ def step(tb, state, cmd, q_deg, t, dt, soles, along, half, pitch, speed, over):
     due = (reached, reached or soles >= plant, half - remaining >= pull_in or (reached and still),
            reached and pitch <= lain, reached and still, reached or remaining <= 0.0, reached or over >= 0.0)[tb.over[k]]
     state[WAY] = way
-    state[COUNT] = state[COUNT] + tb.counts[k] * float(due)
-    again = remaining > near and state[COUNT] < strokes
+    counted = tb.counts[k] * float(due)
+    state[COUNT] = state[COUNT] + counted
+    again = remaining > near and state[COUNT] < strokes and (state[WAS] == 0.0 or remaining < state[WAS])
+    state[WAS] = state[WAS] + counted * (remaining - state[WAS])
     state[PHASE] = (tb.again[k] if again else tb.next[k]) if due else float(k)
     return float(state[PHASE] >= tb.done)
 

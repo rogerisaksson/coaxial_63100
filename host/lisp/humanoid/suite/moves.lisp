@@ -130,7 +130,8 @@
 ;; its fists come up, the reach brings them over the seat under its shoulders and the press lowers them straight onto
 ;; it - plumb under its shoulders, sat on the seat, its arms reach 7 cm past it, their load along them through its
 ;; shoulders, so they bear it whole off its seat (pressed 20 deg ahead, its shoulders gave and its fists bore 22-35
-;; N) - again while its pelvis is more than near short of the middle, strokes at most. Pressed bent where its arm
+;; N) - again while its pelvis is more than near short of the middle and its last stroke brought it nearer, strokes
+;; at most. Pressed bent where its arm
 ;; model sets its fists (`seated.fisted`), its fists bore 0-18 N, its seat 0.9 of it,
 ;; and a stroke moved it 2-3 cm; a stroke for the last 2.3 cm to the middle took the robot's pelvis 5 cm aside. One vault
 ;; from the front edge on its fists held where they bore left its pelvis 10 cm short with its shoulders at their peak;

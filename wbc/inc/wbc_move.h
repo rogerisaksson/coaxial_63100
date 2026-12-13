@@ -151,12 +151,13 @@ double wbc_scoot_step(const wbc_scoot_t *s, double *state, double *cmd, double d
 #define WBC_SENSED_MOVED  19
 
 /** A sensed move's state's slots: the phase, the strokes, the robot's side of the furniture's middle (0 till
- * its first pass). */
+ * its first pass), how short of it the robot's last counted stroke left it (0 till one has). */
 enum
 {
   WBC_SENSED_PHASE,
   WBC_SENSED_COUNT,
   WBC_SENSED_WAY,
+  WBC_SENSED_WAS,
   WBC_SENSED_SLOTS
 };
 

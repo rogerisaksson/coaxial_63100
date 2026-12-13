@@ -19,6 +19,7 @@ double wbc_sensed_step(const wbc_sensed_t *b, double *state, double *cmd, double
   const double way = state[WBC_SENSED_WAY] != 0.0 ? state[WBC_SENSED_WAY] : (along < 0.0 ? -1.0 : 1.0);
   const double remaining = way * along;
   const int    still = speed <= b->still;
+  double       counted;
   int          reached = 1, kinds[7], due, again;
 
   for (int i = 0; i < WBC_SENSED_MOVED; i++)
@@ -38,8 +39,11 @@ double wbc_sensed_step(const wbc_sensed_t *b, double *state, double *cmd, double
   kinds[6] = reached || over >= 0.0;
   due = (b->over[k] >= 0 && b->over[k] < 7) ? kinds[b->over[k]] : 0;
   state[WBC_SENSED_WAY] = way;
-  state[WBC_SENSED_COUNT] = state[WBC_SENSED_COUNT] + b->counts[k] * (double)due;
-  again = remaining > b->near && state[WBC_SENSED_COUNT] < b->strokes;
+  counted = b->counts[k] * (double)due;
+  state[WBC_SENSED_COUNT] = state[WBC_SENSED_COUNT] + counted;
+  again = remaining > b->near && state[WBC_SENSED_COUNT] < b->strokes
+          && (state[WBC_SENSED_WAS] == 0.0 || remaining < state[WBC_SENSED_WAS]);
+  state[WBC_SENSED_WAS] = state[WBC_SENSED_WAS] + counted * (remaining - state[WBC_SENSED_WAS]);
   state[WBC_SENSED_PHASE] = due ? (again ? b->again[k] : b->next[k]) : (double)k;
   return (double)(state[WBC_SENSED_PHASE] >= (double)b->done);
 }

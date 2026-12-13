@@ -78,7 +78,7 @@ class Move(py.Move):
     def laid(self, q_deg, t):
         """`machine.moves.sensed.laid` in C: the move's state as it begins."""
         lib, _tables = self._laid()
-        state = np.zeros(py.WAY + 1)
+        state = np.zeros(py.WAS + 1)
         lib.wbh_sensed_laid(state.ctypes.data)
         return state
 
@@ -87,8 +87,8 @@ class Move(py.Move):
         robot's senses."""
         lib, tables = self._laid()
         if not (isinstance(state, np.ndarray) and state.dtype == np.float64 and state.flags.c_contiguous
-                and state.size >= py.WAY + 1):
-            raise ValueError('sensed state must be contiguous float64 of size >= %d' % (py.WAY + 1))
+                and state.size >= py.WAS + 1):
+            raise ValueError('sensed state must be contiguous float64 of size >= %d' % (py.WAS + 1))
         if not (isinstance(cmd, np.ndarray) and cmd.dtype == np.float64 and cmd.flags.c_contiguous
                 and cmd.size >= SENSED_CMD_MIN):
             raise ValueError('sensed cmd must be contiguous float64 of size >= %d' % SENSED_CMD_MIN)
