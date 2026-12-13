@@ -376,13 +376,14 @@ def main(argv=None):
             page, name = view
             from terminal import compiling, stand
             from terminal.ui import ahead, phosphor, worlds
-            compiling.stop()
+            compiling.quiet(True)
             stand.release_lit()
             ahead.let_go_except(page_ahead(page, name))
             worlds.let_go_except(name)
             if tubed:
                 phosphor.sync_lock(name.upper())
             code = run_page(page, name, args)
+            compiling.quiet(False)
             if tubed and code == TO_MENU:
                 phosphor.sync_lock('MAIN TERMINAL')
             opened = name if name in listing()[2] else None

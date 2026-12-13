@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""The desk's own service (`tools.dev.foreground`): the foregrounds that wake the quieted apps, and what a quieted
-app is set - below normal, power-throttled, its timer requests ignored - and set back to."""
+"""Processes kept out of the desk's way: its own service (`tools.dev.foreground`) - the foregrounds that wake the
+quieted apps, what a quieted app is set and set back to -, and the terminal's compile beside a page
+(`terminal.compiling.quiet`)."""
 import os
 import subprocess
 import sys
@@ -67,7 +68,46 @@ def test_a_quieted_app_is_lowered_and_set_back(report):
                  and woke == (True, (own, mask, 0)), (own, quiet, woke))
 
 
-ROSTER = (test_the_foreground_wakes_the_quieted_apps, test_a_quieted_app_is_lowered_and_set_back)
+def test_the_compile_builds_on_beside_a_page_at_the_lowest_priority(report):
+    """The front page's compile, a page opened, runs on at the lowest priority with every process it started, and
+    below normal again at the front page (POSIX: niceness 19, it only goes lower); none running, nothing is set."""
+    import psutil
+    from terminal import compiling
+    run = subprocess.Popen([sys.executable, '-c', 'import subprocess, sys, time; '
+                            'subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"]); time.sleep(30)'])
+    was = compiling._RUN[0]
+    try:
+        compiling.quiet(True)
+        with compiling._LOCK:
+            compiling._RUN[0] = run
+        import time
+        time.sleep(0.5)
+        compiling.quiet(True)
+        tree = [psutil.Process(run.pid)] + psutil.Process(run.pid).children(recursive=True)
+        low = [int(p.nice()) for p in tree]
+        compiling.quiet(False)
+        back = [int(p.nice()) for p in tree]
+    finally:
+        with compiling._LOCK:
+            compiling._RUN[0] = was
+        for proc in psutil.Process(run.pid).children(recursive=True) + [psutil.Process(run.pid)]:
+            proc.kill()
+    lowest, below = ((psutil.IDLE_PRIORITY_CLASS, psutil.BELOW_NORMAL_PRIORITY_CLASS) if os.name == 'nt'
+                     else (19, 19))
+    if os.name == 'nt':
+        import ctypes
+        from tools.dev import background
+        held = background._Limits()
+        if (ctypes.windll.kernel32.QueryInformationJobObject(None, background.BASIC_LIMITS, ctypes.byref(held),
+                                                            ctypes.sizeof(held), None)
+                and held.flags & background.LIMIT_PRIORITY):
+            lowest = below = held.priority      # a relay's job holds every process in it at its own class
+    report.check('beside a page the compile and its children at the lowest priority, below normal back at the menu',
+                 len(tree) == 2 and low == [lowest] * 2 and back == [below] * 2, (low, back))
+
+
+ROSTER = (test_the_foreground_wakes_the_quieted_apps, test_a_quieted_app_is_lowered_and_set_back,
+          test_the_compile_builds_on_beside_a_page_at_the_lowest_priority)
 
 
 def main(argv=None):

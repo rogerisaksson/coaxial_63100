@@ -2,12 +2,13 @@
 
 The pages that lay a machine's control system say which (their COMPILED: the robot, a craft). The terminal starts one
 compile for those behind their sources as its front page opens (`start`, `tools.sim.warmed` in a process of its own),
-the robot first; each step it says is kept here (STATE) for the front page to show on the machine's entry, greyed and
+the crafts first, the robot last; each step it says is kept here (STATE) for the front page to show on the machine's entry, greyed and
 not chosen till its machine is done (`busy`, `said`); the terminal on its way out ends it (`stop`).
 
     compiling.start(['robot', 'quad'])      # those behind compiled apart, told here as they go
     compiling.busy('robot')                 # whether its compile is under way
     compiling.said('robot')                 # 'ROBOT: STANDING: 12 OF 34 BUILT ON 6 CORES  0:41', None when done
+    compiling.quiet(True)                   # a page opened: the compile on at the lowest priority beside it
     compiling.stop()                        # the compile ended, its machines left as they stand
 """
 import subprocess
@@ -147,6 +148,31 @@ def said(machine, now=None):
     _share, text, began = got
     seconds = int((time.monotonic() if now is None else now) - began)
     return '%s: %s  %d:%02d' % (machine.upper(), text, seconds // 60, seconds % 60)
+
+
+def quiet(on):
+    """The compile under way at the lowest priority while a page runs (`on`): it builds on beside the page - not
+    stopped to be begun again from its start as the page is left, a pull's restamp every machine's again - and below
+    normal back at the front page, the pace it had where the relay's jobs run below normal too. A process it starts
+    takes its priority as it starts; on POSIX it only goes lower."""
+    with _LOCK:
+        run = _RUN[0]
+    if run is None or run.poll() is not None:
+        return
+    import os
+    import psutil
+    low = (psutil.IDLE_PRIORITY_CLASS if on else psutil.BELOW_NORMAL_PRIORITY_CLASS) if os.name == 'nt' else (
+        19 if on else 10)
+    try:
+        tree = [psutil.Process(run.pid)]
+        tree += tree[0].children(recursive=True)
+    except psutil.Error:
+        return
+    for proc in tree:
+        try:
+            proc.nice(low)
+        except psutil.Error:
+            pass
 
 
 def stop():
