@@ -8,7 +8,7 @@ from typing import Any
 
 from coaxial.graphics import (arrows as _arrows, drape, drums, engine, form, gpu_motion, gynoid_layers,
                               head_coax, hoses, likeness, marks, mecha_coax, mechanism, panels, plated, seat,
-                              sneaker, under)
+                              sneaker, swung, under)
 from coaxial.graphics.callouts import callouts, packed
 from coaxial.graphics.fsaa import raster_mesh
 from coaxial.graphics.lit import CORE, MESH, PAINTED, PLATE, SKIN, braille, grid, paint, project
@@ -242,6 +242,8 @@ def _split(rest) -> tuple[Any, Any, Any]:
 class Body:
 
     """The parts' meshes laid end to end once, normals smoothed; `pose(angles)` turns them."""
+    slack: Any = None          # its cloth weighed, and that cloth's swing as a drawing keeps it (`swung`)
+    swing: Any = None
 
     def __init__(self, dressed=True, see=None, like=None, plates=False, own_head=False, built=False):
         self.built = bool(built and mechatronics.ROBOT != mechatronics.BASE and see != 'actuators')
@@ -353,6 +355,8 @@ def body(dressed=True, see=None, like=None, plates=False, own_head=False, built=
             got = gynoid_cache.load_body(Body, key)
             if got is None:
                 got = Body(dressed, see, like, plates, own_head=own_head, built=built)
+                if dressed and not see:
+                    swung.held(got, lambda: body(False, None, like, True, own_head=own_head, built=built))
                 gynoid_cache.save_body(got, key)
         else:
             got = Body(dressed, see, like, plates, own_head=own_head, built=built)
@@ -425,7 +429,8 @@ def render(angles, width, height, yaw=30.0, pitch=8.0, zoom=1.0, colour=True, tr
     if see == 'actuators':
         depth, rgb, wired = _wired(who, frames, root, *v)
     else:
-        pos, norm = laid = who.pose(angles, root=root, _frames=frames)
+        pos, norm = laid = swung.worn(who, who.pose(angles, root=root, _frames=frames), clock if dressed else None,
+                                      travel, lambda: body(False, None, like, True, own_head=own_head, built=built))
         depth, rgb = raster_mesh(pos, norm, who.uv, mats, who.index, *v, REACH * 1.4, lit, clock=clock)
     overlay = leaders = None
     if labels:

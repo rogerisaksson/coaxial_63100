@@ -20,7 +20,7 @@ BODY_FIELDS = (
 _STAMP_MODS = (
     'gynoid.py', 'gynoid_cache.py', 'likeness.py', 'form.py', 'plated.py', 'drape.py',
     'seat.py', 'guards.py', 'drums.py', 'panels.py', 'sneaker.py', 'under.py',
-    'mechanism.py', 'wavefront.py', 'garment.py',
+    'mechanism.py', 'wavefront.py', 'garment.py', 'swung.py',
 )
 _TORN = (OSError, EOFError, pickle.UnpicklingError, AttributeError, ImportError, TypeError, ValueError, KeyError)
 

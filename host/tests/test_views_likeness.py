@@ -208,7 +208,55 @@ def test_sewn_garments_laid_on_a_figure(report):
                  gloss[1] > matt[1] + 40 and matt[1] * 4 < matt[0], '%s gleaming, %s woven' % (gloss.tolist(), matt.tolist()))
 
 
-ROSTER = (test_a_figures_likeness_on_the_robots_skeleton, test_sewn_garments_laid_on_a_figure)
+def test_the_robots_cloth_swings_as_far_as_it_stands_off(report):
+    """A dressed figure's cloth on the robot's page (`coaxial.graphics.swung`): every corner that swings is woven and
+    stands off the robot bare; a still's cloth is as laid, and so is the cloth of a robot standing or going at a
+    steady pace; pushed on at half of gravity's rate every corner settles half its slack behind, however fast the
+    page draws; a jolt past gravity's lays none further off than its slack; and a gap in the page's time begins the
+    swing anew."""
+    import numpy as np
+    from coaxial.graphics import gynoid, lit, swung
+    from machine.body import peripherals
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, 'figure.obj')
+        _figure(path)
+        body = gynoid.body(like=path)
+        cloth, loose, _rate = swung.held(body, lambda: gynoid.body(dressed=False, like=path)).slack
+    g, eye = float(peripherals.mujoco()['gravity']), np.eye(3)
+    report.check('the corners that swing are woven and stand off the robot bare',
+                 len(cloth) > 100 and bool((body.materials[cloth] & lit.WOVEN).all()) and float(loose.min()) > 0.0,
+                 (len(cloth), float(loose.min()) if len(loose) else None))
+
+    def gone(push, pace, frames, rate, start=0.0):
+        """How far each corner hangs off its place, m, the robot gone `frames` frames at `rate` a second from
+        `start` s: at `pace` m/s ahead, pushed on at `push` m/s2."""
+        for k in range(frames + 1):
+            t = k / rate
+            laid = body.pose({}, root=((0.0, 1.0, pace * t + 0.5 * push * t * t), eye))
+            plain = laid[0][cloth].copy()
+            swung.worn(body, laid, start + t, (0.0, 0.0), None)
+        return laid[0][cloth] - plain
+    laid = body.pose({}, root=((0.0, 1.0, 0.0), eye))
+    report.check("a still's cloth is as laid", swung.worn(body, laid, None, (0.0, 0.0), None) is laid
+                 and bool((laid[0] == body.pose({}, root=((0.0, 1.0, 0.0), eye))[0]).all()), None)
+    still, steady = float(np.abs(gone(0.0, 0.0, 30, 30.0)).max()), float(np.abs(gone(0.0, 1.2, 30, 30.0, 10.0)).max())
+    report.check('standing, and going at a steady pace, no cloth leaves its place', still == 0.0 and steady < 1e-9,
+                 (still, steady))
+    slow, fast = gone(0.5 * g, 0.0, 60, 30.0, 20.0), gone(0.5 * g, 0.0, 240, 120.0, 30.0)
+    behind = np.c_[np.zeros((len(cloth), 2)), -0.5 * loose]
+    report.check('pushed on at half of gravity, every corner settles half its slack behind, at any frame rate',
+                 float(np.abs(slow - behind).max()) < 0.01 * float(loose.max())
+                 and float(np.abs(fast - behind).max()) < 0.01 * float(loose.max()),
+                 (float(np.abs(slow - behind).max()), float(np.abs(fast - behind).max()), float(loose.max())))
+    jolt = np.linalg.norm(gone(3.0 * g, 0.0, 30, 30.0, 40.0), axis=1)
+    report.check('a jolt past gravity lays no corner further off than its slack',
+                 bool((jolt <= loose + 1e-12).all()) and float((jolt / loose).min()) > 0.99, float((jolt / loose).max()))
+    report.check("a gap in the page's time begins the swing anew",
+                 float(np.abs(gone(0.0, 0.0, 0, 30.0, 40.0 + 1.0 + 2.0 * swung.GAP_S)).max()) == 0.0, None)
+
+
+ROSTER = (test_a_figures_likeness_on_the_robots_skeleton, test_sewn_garments_laid_on_a_figure,
+          test_the_robots_cloth_swings_as_far_as_it_stands_off)
 
 
 def main(argv=None):
