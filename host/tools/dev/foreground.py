@@ -35,7 +35,7 @@ LOG = os.path.join(os.environ.get('LOCALAPPDATA', os.path.expanduser('~')), 'coa
 RUN_KEY, RUN_NAME = r'Software\Microsoft\Windows\CurrentVersion\Run', 'coaxial foreground'
 MUTEX = 'Local\\coaxial_foreground'
 #: Windows' priority classes, power throttling's class and masks (PROCESS_POWER_THROTTLING_*), process rights.
-NORMAL, BELOW_NORMAL = 0x20, 0x4000
+NORMAL, BELOW_NORMAL, IDLE = 0x20, 0x4000, 0x40
 POWER_THROTTLING, EXECUTION_SPEED, IGNORE_TIMER_RESOLUTION = 4, 0x1, 0x4
 SET_INFORMATION, QUERY_LIMITED = 0x0200, 0x1000
 EVENT_SYSTEM_FOREGROUND, OUT_OF_CONTEXT = 0x0003, 0x0000
@@ -148,6 +148,27 @@ def said(line):
         f.write('%s %s\n' % (time.strftime('%Y-%m-%d %H:%M:%S'), line))
 
 
+def woken(own):
+    """The priority an app is woken to: its own before it was quieted, normal where that was lower or unread - a
+    service before this one, replaced, may have left it quieted."""
+    return NORMAL if own in (0, BELOW_NORMAL, IDLE) else own
+
+
+def _running():
+    """The service's processes running, wherever started from: an interpreter on a file named as this one and no
+    word after it - `--status` and `--install` are not it, nor the launcher that started them."""
+    import psutil
+    name = os.path.basename(__file__).lower()
+    found = []
+    for proc in psutil.process_iter(['name', 'cmdline']):
+        argv = proc.info['cmdline'] or []
+        at = next((k for k, a in enumerate(argv) if k and os.path.basename(a).lower() == name), None)
+        if (proc.pid != os.getpid() and at is not None and at == len(argv) - 1
+                and (proc.info['name'] or '').lower().startswith('python')):
+            found.append(proc)
+    return found
+
+
 class Keeper:
     """What the service set each quieted app to, set again only where the foreground's answer changed or an app
     started since; each app's own priority before it was first quieted, given back as it wakes."""
@@ -163,7 +184,7 @@ class Keeper:
         for pid, name in running.items():
             if self.set.get(pid) != quiet:
                 if quiet and pid not in self.own:
-                    self.own[pid] = priority_of(pid) or NORMAL
+                    self.own[pid] = woken(priority_of(pid))
                 took = set_state(pid, quiet, self.own.get(pid, NORMAL))
                 self.set[pid] = quiet if took else None
                 said('%s %s %d (front: %s%s)%s' % ('quieted' if quiet else 'woke', name, pid, front or 'none',
@@ -173,7 +194,10 @@ class Keeper:
 
 
 def serve():
-    """The service: woken by each foreground change and every LOOK_S, till the session ends; one at a time."""
+    """The service: woken by each foreground change and every LOOK_S, till the session ends; one at a time, in LOG's
+    folder whoever started it - a repository's folder its working one was held from removal."""
+    os.makedirs(os.path.dirname(LOG), exist_ok=True)
+    os.chdir(os.path.dirname(LOG))
     k, user = _kernel(), ctypes.WinDLL('user32', use_last_error=True)
     k.CreateMutexW.restype = wintypes.HANDLE
     k.CreateMutexW(None, False, MUTEX)
@@ -204,32 +228,36 @@ def _command():
 
 
 def install():
-    """At every logon from here on (HKCU Run), and started now."""
+    """At every logon from here on (HKCU Run), and started now in place of one running from anywhere."""
     import subprocess
     import winreg
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
         winreg.SetValueEx(key, RUN_NAME, 0, winreg.REG_SZ, _command())
-    subprocess.Popen(_command(), creationflags=0x00000008 | 0x00000200,   # DETACHED_PROCESS | NEW_PROCESS_GROUP
-                     close_fds=True)
+    _stopped()
+    os.makedirs(os.path.dirname(LOG), exist_ok=True)
+    subprocess.Popen(_command(), cwd=os.path.dirname(LOG), close_fds=True,
+                     creationflags=0x00000008 | 0x00000200)      # DETACHED_PROCESS | NEW_PROCESS_GROUP
     print('installed: %s\n  log: %s' % (_command(), LOG))
     return 0
 
 
+def _stopped():
+    """Each running service stopped, the apps it quieted woken (normal: what it kept of their own went with it)."""
+    for proc in _running():
+        proc.kill()
+    for pid in quieted_pids():
+        set_state(pid, False)
+
+
 def uninstall():
-    """Off at logon, the running service stopped; the quieted apps as they were started."""
-    import psutil
+    """Off at logon, the running service stopped; the quieted apps woken."""
     import winreg
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
             winreg.DeleteValue(key, RUN_NAME)
     except OSError:
         pass
-    me = os.path.abspath(__file__).lower()
-    for proc in psutil.process_iter(['cmdline']):
-        if proc.pid != os.getpid() and any(me == a.lower() for a in proc.info['cmdline'] or ()):
-            proc.kill()
-    for pid in quieted_pids():
-        set_state(pid, False)
+    _stopped()
     said('uninstalled')
     print('uninstalled')
     return 0
@@ -238,9 +266,7 @@ def uninstall():
 def status():
     """What runs, the quieted apps' priority, the last lines of the log."""
     import psutil
-    me = os.path.abspath(__file__).lower()
-    running = [p.pid for p in psutil.process_iter(['cmdline'])
-               if p.pid != os.getpid() and any(me == a.lower() for a in p.info['cmdline'] or ())]
+    running = [p.pid for p in _running()]
     print('service: %s' % ('running, pid %s' % running if running else 'not running'))
     for pid, name in quieted_pids().items():
         nice = psutil.Process(pid).nice()

@@ -27,8 +27,11 @@ def test_the_foreground_wakes_the_quieted_apps(report):
             os.environ.pop('COAXIAL_GAMES')
         else:
             os.environ['COAXIAL_GAMES'] = was
-    report.check('the app, a game (known or added) or a whole screen wakes; an editor, the desktop or none quiets',
-                 got == cases, [case for case in cases if got[case] != cases[case]])
+    woken = [fg.woken(own) for own in (fg.BELOW_NORMAL, fg.IDLE, 0, fg.NORMAL, 0x8000)]
+    report.check('the app, a game (known or added) or a whole screen wakes; an editor, the desktop or none quiets; '
+                 'woken to its own priority, normal where that was lower (a service replaced may have left it low)',
+                 got == cases and woken == [fg.NORMAL, fg.NORMAL, fg.NORMAL, fg.NORMAL, 0x8000],
+                 ([case for case in cases if got[case] != cases[case]], woken))
 
 
 def test_a_quieted_app_is_lowered_and_set_back(report):
