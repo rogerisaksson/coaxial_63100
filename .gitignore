@@ -162,3 +162,5 @@ claude_watch.pid
 
 # MuJoCo writes its warnings here, in the working directory
 MUJOCO_LOG.TXT
+# cppcheck's dumps, its addons' input: laid beside the sources, never the tree's
+*.dump

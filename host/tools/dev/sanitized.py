@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The C cores' suites under a sanitizer in the Linux runner: git's tree, each suite timed by its own work."""
+"""The C cores' suites under a sanitizer in the Linux runner, each suite timed by its own work."""
 import concurrent.futures
 import glob
 import os

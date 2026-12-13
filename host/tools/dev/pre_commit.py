@@ -40,6 +40,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from machine.process.introspect import RECORDINGS
 from tools import REPO
 from tools.dev import ci, depends, hang_static, hot_static, readme, token_budget
+from tools.dev.host_map import brief
 
 #: How to take a file of each kind under the budget.
 SPLIT = {
@@ -266,9 +267,26 @@ def purged(folder=RECORDINGS, now=None, kept_s=KEPT_S):
     return gone, kept
 
 
+def long_brief(text):
+    """Whether a staged module's docstring opens on a sentence past test_structure's brief (`host_map.brief`):
+    held at the commit, not three runners' jobs later."""
+    import ast
+    try:
+        doc = ast.get_docstring(ast.parse(text))
+    except SyntaxError:
+        return False
+    return bool(doc) and brief(doc).endswith('...')
+
+
 def main():
     code = 0
     staged_items = list(staged())
+    longs = [p for p, _t, txt in staged_items if p.startswith('host/') and p.endswith('.py') and long_brief(txt)]
+    if longs:
+        print('pre-commit: a module opens on a brief past one line of 100 - say it shorter (tools/dev/host_map.py):')
+        for path in longs:
+            print('  ' + path)
+        code = 1
     non_en = [f for p, _t, txt in staged_items for f in token_budget.english_text_faults(p, txt)]
     if non_en:
         print('pre-commit: non-English text found (English only in code and docs):')
