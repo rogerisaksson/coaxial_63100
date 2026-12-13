@@ -1,6 +1,7 @@
 """What a change to each part of the tree reaches: a path's prefix, its suites."""
 from tools.dev.suites import (AERO_CORE, MPPI_CORE, BENCH, BUSES, BOARD_MEM, BOOT, BOOT_CLIENT,
-                              BOOT_CORE, CI, VERIFIED, WORKFLOW, CONTAINER_RELAY, DEPENDS, ATLAS, PLACED, BROKER, TICK,
+                              BOOT_CORE, CI, DESK, VERIFIED, WORKFLOW, CONTAINER_RELAY, DEPENDS, ATLAS, PLACED, BROKER,
+                              TICK,
                               VECTORIZED, LIBM, PLATFORM, CONFORMANCE, PORTED, BORNE, REGISTRY, CLASSES, CONTROLLER, CORE,
                               CTRL_CORE, DAQ_API, DAQ_CORE, DRIVE, DRIVE_OBSERVER, DSP, ENGRAMS, HOTSWAP, KERNEL, SHIELD,
                               WAYFINDER, TUNE, EMULATOR, ERRANDS, FILTER, GVS, GROUND, HEATED,
@@ -264,6 +265,8 @@ TOUCHES = (
     # The machine's cores, commit and processes: the relay's and the ledger's asks, the batch's widths.
     ('host/tools/dev/census.py',               (CI, WORKFLOW, PLACED, STRUCTURE)),
     ('host/tools/dev/background.py',           (CI, STRUCTURE)),
+    # The desk's own service: the wheel's app lowered while neither it nor a game is in front.
+    ('host/tools/dev/foreground.py',           (DESK, STRUCTURE)),
     ('host/tools/dev/linux',                   (WORKFLOW, CONTAINER_RELAY, STRUCTURE)),
     ('host/tools/dev/workflow.py',             (WORKFLOW, STRUCTURE)),
     # The relay's choice of suites, the path map and the tiers: test_smart holds them.

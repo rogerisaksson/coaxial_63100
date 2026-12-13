@@ -28,6 +28,7 @@
  "test_daq_api.py": 290.7,
  "test_daq_core.py": 4.9,
  "test_depends.py": 52.3,
+ "test_desk.py": 3.0,
  "test_docks.py": 1768.6,
  "test_drive_core.py": 81.6,
  "test_drive_observer.py": 21.8,
