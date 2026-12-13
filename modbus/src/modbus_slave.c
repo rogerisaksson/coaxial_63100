@@ -8,6 +8,8 @@
 #define MB_MAX_READ_REGS    125U
 #define MB_MAX_WRITE_BITS  1968U
 #define MB_MAX_WRITE_REGS   123U
+/* FC 0x17's own: its write's count, the specification's 0x79. */
+#define MB_MAX_RW_WRITE_REGS 121U
 
 #define MB_COIL_ON          0xFF00U   /* the two values a single-coil write may carry */
 #define MB_COIL_OFF         0x0000U
@@ -343,6 +345,73 @@ static size_t do_write_multi_regs(mb_slave_t *s, const uint8_t *req, size_t req_
   return 5U;
 }
 
+/* ---- FC 0x17 read/write multiple registers ------------------------------ */
+
+/* The write first, then the read, as the specification orders them: one transaction that tells a server and
+   hears back from it. Every value is checked before any is written, and the read's span before the write. */
+static size_t do_read_write_regs(mb_slave_t *s, const uint8_t *req, size_t req_len, uint8_t *rsp,
+                                 size_t rsp_cap)
+{
+  const uint16_t r_addr = rd_u16(&req[1]);
+  const uint16_t r_qty  = rd_u16(&req[3]);
+  const uint16_t w_addr = rd_u16(&req[5]);
+  const uint16_t w_qty  = rd_u16(&req[7]);
+  const uint8_t  nbytes = req[9];
+
+  if ((r_qty < 1U) || (r_qty > MB_MAX_READ_REGS) || (w_qty < 1U) || (w_qty > MB_MAX_RW_WRITE_REGS)
+      || (nbytes != (uint8_t)(w_qty * 2U)) || (req_len != (size_t)(10U + nbytes)))
+  {
+    return make_exception(rsp, MB_FC_READ_WRITE_REGS, MB_EX_ILLEGAL_DATA_VALUE);
+  }
+  if ((s->model->write_reg == NULL) || (s->model->read_reg == NULL))
+  {
+    return make_exception(rsp, MB_FC_READ_WRITE_REGS, MB_EX_ILLEGAL_FUNCTION);
+  }
+  mb_exception_t ex = check_span(s, MB_TABLE_HOLDING_REG, r_addr, r_qty, false);
+  if (ex == MB_EX_NONE)
+  {
+    ex = check_span(s, MB_TABLE_HOLDING_REG, w_addr, w_qty, true);
+  }
+  if (ex != MB_EX_NONE)
+  {
+    return make_exception(rsp, MB_FC_READ_WRITE_REGS, ex);
+  }
+  if ((size_t)(2U + (r_qty * 2U)) > rsp_cap)
+  {
+    return make_exception(rsp, MB_FC_READ_WRITE_REGS, MB_EX_SERVER_DEVICE_FAILURE);
+  }
+  for (uint16_t i = 0U; (i < w_qty) && (s->model->validate_reg_value != NULL); i++)
+  {
+    ex = s->model->validate_reg_value(s->model->ctx, (uint16_t)(w_addr + i), rd_u16(&req[10U + (i * 2U)]));
+    if (ex != MB_EX_NONE)
+    {
+      return make_exception(rsp, MB_FC_READ_WRITE_REGS, ex);
+    }
+  }
+  for (uint16_t i = 0U; i < w_qty; i++)
+  {
+    ex = s->model->write_reg(s->model->ctx, (uint16_t)(w_addr + i), rd_u16(&req[10U + (i * 2U)]));
+    if (ex != MB_EX_NONE)
+    {
+      return make_exception(rsp, MB_FC_READ_WRITE_REGS, ex);
+    }
+  }
+  rsp[0] = MB_FC_READ_WRITE_REGS;
+  rsp[1] = (uint8_t)(r_qty * 2U);
+  for (uint16_t i = 0U; i < r_qty; i++)
+  {
+    uint16_t v = 0U;
+
+    ex = s->model->read_reg(s->model->ctx, MB_TABLE_HOLDING_REG, (uint16_t)(r_addr + i), &v);
+    if (ex != MB_EX_NONE)
+    {
+      return make_exception(rsp, MB_FC_READ_WRITE_REGS, ex);
+    }
+    wr_u16(&rsp[2U + (i * 2U)], v);
+  }
+  return (size_t)(2U + (r_qty * 2U));
+}
+
 /* ---- FC 0x11 report server id ------------------------------------------ */
 
 static size_t do_report_server_id(mb_slave_t *s, uint8_t *rsp, size_t rsp_cap)
@@ -443,6 +512,12 @@ static size_t fc_write_regs(mb_slave_t *s, const uint8_t *req, size_t len,
   return do_write_multi_regs(s, req, len, rsp);
 }
 
+static size_t fc_read_write_regs(mb_slave_t *s, const uint8_t *req, size_t len,
+                                 uint8_t *rsp, size_t cap)
+{
+  return do_read_write_regs(s, req, len, rsp, cap);
+}
+
 static size_t fc_server_id(mb_slave_t *s, const uint8_t *req, size_t len,
                            uint8_t *rsp, size_t cap)
 {
@@ -472,6 +547,7 @@ static const mb_fc_desc_t FC_TABLE[] =
   { MB_FC_WRITE_MULTIPLE_COILS, 6U, 0U, fc_write_coils   },
   { MB_FC_WRITE_MULTIPLE_REGS,  6U, 0U, fc_write_regs    },
   { MB_FC_REPORT_SERVER_ID,     1U, 1U, fc_server_id     },
+  { MB_FC_READ_WRITE_REGS,     10U, 0U, fc_read_write_regs },
 };
 
 static const mb_fc_desc_t *fc_find(uint8_t fc)

@@ -13,7 +13,7 @@ it there unserved at once (`modbus_rtu.c` frame_proven), so it changes nothing b
 """
 import numpy as np
 
-from tools.cores import sil_plane, sil_node
+from tools.cores import sil_master, sil_plane, sil_node
 from machine.rig import rtu
 
 #: The line turned round between a request and its answer, characters: the RTU's 3.5 of silence.
@@ -25,7 +25,7 @@ def answered(frame, n):
     its registers, a write's its echo."""
     if frame[0] == rtu.BROADCAST:
         return 0
-    if frame[1] == rtu.READ:
+    if frame[1] in (rtu.READ, sil_master.READ_WRITE):
         return 5 + 2 * (int(frame[4]) << 8 | int(frame[5]))
     return rtu.GATE_B if frame[1] in (rtu.WRITE_ONE, rtu.WRITE) else n
 
@@ -69,7 +69,7 @@ def _round(lib, plane, b, rows, goes, dones, ptrs):
 
 def serve(name, nodes, buses, b, rows, line, go, done, goes, dones):
     """Bus `b`'s process: its line laid from `line` (`cables.rs485_buses()`), its boards the block's `rows`;
-    a round each `go` and a `done` each, gone at STOP."""
+    a round each `go` and a `done` each, gone at STOP or with its master."""
     from tools.cores import wbc
     plane = sil_plane.Plane(nodes, buses, name)
     lib = wbc.library()

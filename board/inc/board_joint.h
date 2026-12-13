@@ -21,13 +21,22 @@
 /** A bank's span: 32 registers, 16 units. */
 #define BOARD_JOINT_BANK_WORDS 0x40U
 /** The state's registers, read: angle urad (i32), rate mrad/s (i32), the worst NTC 0.01 C (i16), the
-    envelope spent and the derate 1/10000 (u16 each), the status word (u16). */
+    envelope spent and the derate 1/10000 (u16 each), the status word (u16); then the BNO085's rotation vector
+    (i, j, k, real, Q14), its gyro (Q9 rad/s) and accelerometer (Q8 m/s^2), each its own frame's, and its
+    status (u16: whether each is had, bits 0-2, the rotation vector's accuracy bits 8-9). */
 #define BOARD_JOINT_STATE       0x0200U
-#define BOARD_JOINT_STATE_WORDS 8U
+#define BOARD_JOINT_STATE_WORDS 19U
 /** The board's own, written once a unit: damping uN m s/rad, the gearbox's ratio 1e-6, the joint's torque
-    a q amp uN m/A, the joint's zero urad (i32 each); a ratio of 0 makes the board a pair's, told its current. */
+    a q amp uN m/A, the joint's zero urad, its BNO085's report interval us (i32 each); a ratio of 0 makes the
+    board a pair's, told its current; an interval its BNO085 the robot's attitude, its 9-axis rotation vector,
+    gyro and accelerometer reported that often. */
 #define BOARD_JOINT_CONFIG       0x0280U
-#define BOARD_JOINT_CONFIG_WORDS 8U
+#define BOARD_JOINT_CONFIG_WORDS 10U
+/** The board's own command block, its turn round the limb (FC23 writes it and reads the state back in one
+    transaction): setpoint urad, stiffness mN m/rad, feed mN m, limit mN m and the q current mA (i32 each, high
+    word first) - the banks' order, this board's alone. */
+#define BOARD_JOINT_TURN       0x0400U
+#define BOARD_JOINT_TURN_WORDS 10U
 /** The gate's register, written by FC06: off, on, the phases shorted. */
 #define BOARD_JOINT_GATE      0x0300U
 #define BOARD_JOINT_GATE_OFF  0U

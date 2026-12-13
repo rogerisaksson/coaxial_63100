@@ -182,6 +182,20 @@ def test_writes(report, lib):
     core.close()
 
 
+def test_read_write(report, lib):
+    """FC23: the write first, then the read, one transaction a board's turn round its limb is."""
+    core = Core(lib)
+    rsp = core.execute(b'\x17\x00\x04\x00\x03\x00\x05\x00\x02\x04\xBE\xEF\x12\x34')
+    report.check('read/write stores its words, then answers the read with them in it',
+                 rsp == b'\x17\x06' + core.hold(4).to_bytes(2, 'big') + b'\xBE\xEF\x12\x34'
+                 and core.hold(5) == 0xBEEF and core.hold(6) == 0x1234, rsp.hex(' '))
+    _fc, code = core.exception(b'\x17\x00\x04\x00\x03\x00\x05\x00\x02\x03\xBE\xEF\x12')
+    report.check('a write byte count contradicting its quantity -> DATA VALUE', code == 3, named(code))
+    _fc, code = core.exception(b'\x17\x00\x04\x00\x00\x00\x05\x00\x01\x02\xBE\xEF')
+    report.check('no register read -> DATA VALUE', code == 3, named(code))
+    core.close()
+
+
 def test_half_write(report, lib):
     """The guard that stops a multi-register write applying a prefix."""
     req = b'\x10\x00\x00\x00\x03\x06\xAA\xAA\xBB\xBB\xDE\xAD'
@@ -274,7 +288,7 @@ def test_server_id(report, lib):
 
 
 ROSTER = (test_crc, test_quantities, test_span, test_reads, test_capacity,
-          test_writes, test_half_write, test_dispatch, test_server_id,
+          test_writes, test_read_write, test_half_write, test_dispatch, test_server_id,
           test_rtu_frame, test_rtu_gap, test_rtu_wrap, test_rtu_addressing,
           test_rtu_rejects, test_rtu_exception,
           test_rtu_early_dispatch, test_oracle_prefixes,

@@ -3,6 +3,7 @@
 
     python -X utf8 tests/test_native_body.py
 """
+import contextlib
 import os
 import statistics
 import sys
@@ -92,9 +93,9 @@ def test_the_robots_balance_and_gait_on_native(report):
     finally:
         g['world'].close()
         physics.ROOM, physics.SIGHT = was_room, was_sight
-    # Every bus polls one board a pass, round its limb: the banks broadcast beside it are answered by none.
+    # Every board has its turn each pass, round its limb at the bus's rate: told and answering in one FC23.
     report.check('native:// drives all 21 joints across 5 buses with zero comm errors or overruns',
-                 st['boards'] == 21 and st['buses'] == 5 and st['frames'] == steps * 5
+                 st['boards'] == 21 and st['buses'] == 5 and st['frames'] == steps * 21
                  and st['comm_errors'] == 0 and st['armed'] == 21 and st['faults'] == 0
                  and st['overruns'] == 0,
                  '%d frames, %d errs, %d armed, %d faults, %d overruns, max NTC %.1f C'
@@ -139,8 +140,51 @@ def test_a_board_gone_ends_its_round(report):
                  '%r after %.2f s, %d of %d processes left' % (said, took, left, len(body.procs)))
 
 
+#: A master on native boards ended without its exit, as a suite's watchdog ends one: its processes' ids said.
+_ENDED = '''
+import os, sys
+sys.path.insert(0, %r)
+from machine.process import worker
+s = worker.session(walks=True, tier='native')
+worker.stepped(s)
+print(' '.join(str(p.pid) for p in s['g']['world'].native_body.procs), flush=True)
+os._exit(3)
+'''
+
+
+def test_a_master_ended_leaves_no_sil(report):
+    """A master ended without its exit - a suite's watchdog's `faulthandler` - takes its boards' and buses'
+    processes with it: left waiting, they held the relay's pipe an hour, its job long out of time."""
+    import psutil
+    import subprocess
+    from tools.cores import sil_plane
+    host = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    out = subprocess.run([sys.executable, '-X', 'utf8', '-c', _ENDED % host], capture_output=True, text=True,
+                         timeout=120)
+    pids = [int(p) for p in (out.stdout.split() or ['0'])]
+    procs = []
+    for pid in filter(None, pids):
+        with contextlib.suppress(psutil.NoSuchProcess):
+            procs.append(psutil.Process(pid))
+    def running(proc):
+        """Whether `proc` still runs: one ended is gone, its entry as a zombie too - a container's first process
+        reaps no orphan, and a zombie holds no pipe."""
+        with contextlib.suppress(psutil.NoSuchProcess):
+            return proc.status() != psutil.STATUS_ZOMBIE
+        return False
+
+    # Each looks each LOOK_S whether its world is gone; forty looks' time on a loaded desk, an hour where none was.
+    until, left = time.monotonic() + 40 * sil_plane.LOOK_S, procs
+    while left and time.monotonic() < until:
+        time.sleep(sil_plane.LOOK_S)
+        left = [proc for proc in left if running(proc)]
+    report.check('a master ended without its exit leaves none of its SIL processes',
+                 out.returncode == 3 and len(pids) == 26 and not left,
+                 'exit %s, %d processes, %d left' % (out.returncode, len(pids), len(left)))
+
+
 TESTS = (test_an_idle_limb_pays_the_wire, test_the_robots_balance_and_gait_on_native,
-         test_a_board_gone_ends_its_round)
+         test_a_board_gone_ends_its_round, test_a_master_ended_leaves_no_sil)
 
 
 def main(argv=None):

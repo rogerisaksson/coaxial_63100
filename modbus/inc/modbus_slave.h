@@ -20,6 +20,7 @@ extern "C" {
 #define MB_FC_WRITE_MULTIPLE_COILS  0x0FU
 #define MB_FC_WRITE_MULTIPLE_REGS   0x10U
 #define MB_FC_REPORT_SERVER_ID      0x11U
+#define MB_FC_READ_WRITE_REGS       0x17U
 
 /** Exception codes. */
 typedef enum

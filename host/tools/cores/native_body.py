@@ -7,12 +7,14 @@ Each board and each bus a process of its own (`sil_node`, `sil_bus`) on one shar
 Each driven joint's board runs its firmware's own C - its 50 kHz FOC current regulator, TIM1 SVPWM, ADC1-3
 front end, STO chain and thermal network, and its joint's servo (`board_joint.c`) - while MuJoCo owns the coupled
 rigid-body dynamics. Brought up, each board is configured by the drive it is on and homed at the laid pose
-(`sil_master`). Each 1 ms pass broadcasts the law's setpoint, feed, stiffness and limit banks on each bus, a
-parallel pair's currents beside, and polls one board a bus, round the limb in turn; each bus carries its frames
-across its line into every board's ears, each at its time on the wire; every board runs its joint's law and its
-FOC, and the addressed one answers; the boards' mean electromagnetic torques go back to MuJoCo. A lockstep:
-semaphores hand each round on, every board's process in parallel.
+(`sil_master`). Each 1 ms pass gives every board its turn round its limb, back to back at the bus's rate: one
+FC23 transaction writes the law's setpoint, stiffness, feed and limit for it - a parallel pair's current - and
+reads its status and readings back, the pelvis board's BNO085 among them; each bus carries its frames across its
+line into every board's ears, each at its time on the wire; every board runs its joint's law and its FOC; the
+boards' mean electromagnetic torques go back to MuJoCo. A lockstep: semaphores hand each round on, every board's
+process in parallel.
 """
+import math
 import multiprocessing
 
 import numpy as np
@@ -23,6 +25,9 @@ from machine.senses import edge
 from tools.cores import native, sil_bus, sil_imu, sil_master, sil_node, sil_plane
 
 _SIL = sil_node._SIL
+#: The robot's attitude's report interval, s: the BNO085's rotation vector and gyroscope at their fastest, 400 Hz
+#: (BNO08X datasheet Figure 6-16).
+IMU_S = 1.0 / 400.0
 
 #: A board's homing poll is asked this many rounds at the most. At the line's bit error rate (`edge.LINE_BER`,
 #: 1e-7) a poll and its answer, 232 bits, break once in 43 000; three in a row once in 8e13 bring-ups: a board
@@ -68,7 +73,11 @@ class NativeBody:
             self.seen: list = [None] * n
             self.imus = sil_imu.Imus(world, [idx for _b, _u, idx, _j, _e in self.rows],
                                      [j for _b, _u, _i, j, _e in self.rows])
-            self.sent, self.turn = [{} for _ in self.limbs], [0] * nb
+            #: The robot's attitude's board: the axis bus's on the pelvis (`drives.mount`), its BNO085 read each pass.
+            self.imu_k = next((k for k in self.limbs[0] if (drives.board(self.rows[k][3])
+                                                            or drives.mount(self.rows[k][3]) or ('',))[0] == 'pelvis'),
+                              None)
+            self.imu = None
             for proc in self.procs:
                 proc.start()
             self._waited(self.done + self.bus_done)
@@ -128,9 +137,7 @@ class NativeBody:
         anew, every board brought up and homed again on them."""
         self._posed(world)
         self._all(sil_plane.RESET)
-        if getattr(self, 'sent', None) is not None:
-            self.sent = [{} for _ in self.limbs]
-            self._brought_up(world)
+        self._brought_up(world)
 
     def _iq_targets(self, world, ctrl):
         """Per-joint motor q-axis current command (A) from `ctrl` (N m), mixing parallel pairs."""
@@ -172,7 +179,8 @@ class NativeBody:
         ratio = [0.0 if idx in self.pair_by else self.ratio[k] for k, (_b, _u, idx, _j, _e) in enumerate(self.rows)]
         for u in range(max(len(rows) for rows in self.limbs)):
             ours = {b: rows[u] for b, rows in enumerate(self.limbs) if u < len(rows)}
-            self._rounds({b: [sil_master.configured(self.rows[k][1], kd[k], ratio[k], self.kt_j[k], 0.0),
+            imu = {k: IMU_S if k == self.imu_k else 0.0 for k in ours.values()}
+            self._rounds({b: [sil_master.configured(self.rows[k][1], kd[k], ratio[k], self.kt_j[k], 0.0, imu[k]),
                               sil_master.gate(self.rows[k][1])] for b, k in ours.items()})
             said = self._rounds({b: [sil_master.poll(self.rows[k][1])] for b, k in ours.items()})
             homed = {k: sil_master.state(said.get(k, b'')) for k in ours.values()}
@@ -187,29 +195,43 @@ class NativeBody:
                 raise RuntimeError('native boards %s left their homing poll unanswered %d rounds'
                                    % (', '.join(silent), HOMING_POLLS))
             zero = {k: float(q[self.rows[k][2]]) - st[0] for k, st in homed.items() if st is not None and ratio[k] > 0.0}
-            self._rounds({b: [sil_master.configured(self.rows[k][1], kd[k], ratio[k], self.kt_j[k], zero[k])]
+            self._rounds({b: [sil_master.configured(self.rows[k][1], kd[k], ratio[k], self.kt_j[k], zero[k], imu[k])]
                           for b, k in ours.items() if k in zero})
 
     def step(self, world, ctrl, step_s):
-        """The law's banks broadcast on every bus, a pair's currents beside, one board a bus polled round its
-        limb; the buses and boards a tick on; joint torques back."""
+        """Every board's turn round its limb (FC23): the law's words for it, a pair's current beside, written and
+        its status and readings answered in the one transaction; the buses and boards a tick on; joint torques
+        back."""
         iq = self._iq_targets(world, ctrl)
         self._posed(world)
         self._pipe_imu(world)
-        frames, asked = {}, {}
-        for b, rows in enumerate(self.limbs):
-            asked[b] = rows[self.turn[b] % len(rows)]
-            self.turn[b] += 1
-            frames[b] = sil_master.banks(world, [(self.rows[k][2], iq[self.rows[k][2]] if self.rows[k][2] in
-                                                  self.pair_by else None) for k in rows], self.sent[b])
-            frames[b].append(sil_master.poll(self.rows[asked[b]][1]))
+        frames = {b: [sil_master.turn(world, self.rows[k][1], self.rows[k][2],
+                                      iq[self.rows[k][2]] if self.rows[k][2] in self.pair_by else None)
+                      for k in rows] for b, rows in enumerate(self.limbs)}
         said = self._rounds(frames, step_s)
-        for k in asked.values():
+        for k in range(len(self.rows)):
             got = sil_master.state(said.get(k, b''))
             self.frames[k] += 1
             self.errors[k] += int(got is None)
             self.seen[k] = got if got is not None else self.seen[k]
+            self.imu = got[6] if (got is not None and k == self.imu_k) else self.imu
         return self._torques(world, ctrl)
+
+    def felt(self, y):
+        """The law's attitude in `y` (`edge`'s QUAT) as the pelvis board's BNO085 last answered: its 9-axis rotation
+        vector - its heading the magnetometer's - off the twin's world (z up) into the robot's (y up); MuJoCo's
+        until it is had. The BNO085's rates and specific force (Q9, Q8 at 400-500 Hz, the law at 1 kHz) are answered
+        too, but stay MuJoCo's: through them the stand's identification lost two in three of its trusted base
+        parameters, so the law takes them only once its own estimate does (`self.imu`'s second and third)."""
+        if self.imu is None or (self.imu[3] & 7) != 7:
+            return y
+        (i, j, k, r), _gyro, _accel, _had = self.imu
+        # The twin's world is the robot's turned +90 deg about x (`sil_imu.TO_TWIN`): q = (cos 45, -sin 45, 0, 0) x
+        # the twin's, in quaternions - no matrix's diagonal to lose a small tilt in.
+        c = math.sqrt(0.5)
+        q = np.array([c * (r + i), c * (i - r), c * (j + k), c * (k - j)])
+        y[edge.QUAT] = q / np.linalg.norm(q)
+        return y
 
     def _torques(self, world, ctrl):
         """Joint torques from the boards' mean motor torques, parallel pairs unmixed."""

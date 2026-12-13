@@ -84,9 +84,9 @@ def test_the_trees_campaign_on_native_boards(report):
         mjcf.STAND = was_stand
 
     steps = len(ys) - 1
-    # Every bus polls one board a pass, round its limb: the banks broadcast beside it are answered by none.
+    # Every board has its turn each pass, round its limb at the bus's rate: told and answering in one FC23.
     report.check('native:// drives all 21 boards across 5 buses with zero comm errors, faults or overruns',
-                 st['boards'] == 21 and st['buses'] == 5 and st['frames'] == steps * 5
+                 st['boards'] == 21 and st['buses'] == 5 and st['frames'] == steps * 21
                  and st['comm_errors'] == 0 and st['armed'] == 21 and st['faults'] == 0
                  and st['overruns'] == 0 and touched == 0,
                  '%d frames, %d errs, %d armed, %d faults, %d overruns, %d touched, max NTC %.1f C'

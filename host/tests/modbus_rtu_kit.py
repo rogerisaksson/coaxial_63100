@@ -295,6 +295,13 @@ def test_rtu_early_dispatch(report, lib):
     last = h.feed(frame)
     report.check("and that node's answer too",
                  h.service(last) == b'' and not h.busy(), h.busy())
+    frame = h.adu(9, [0x17, 0x02, 0x00, 0x00, 0x01, 0x04, 0x00, 0x00, 0x01, 0x02, 0x00, 0x07])
+    last = h.feed(frame)
+    turned = h.service(last) == b'' and not h.busy()
+    frame = h.adu(9, [0x17, 0x02, 0x00, 0x2A])
+    last = h.feed(frame)
+    report.check("another node's turn (FC23) is closed on its shape, request and answer",
+                 turned and h.service(last) == b'' and not h.busy(), h.busy())
     frame = h.adu(1, [0x03, 0x00, 0x00, 0x00, 0x01])
     last = h.feed(frame, start=(last + h.t15()) & 0xFFFFFFFF)
     reply = h.service(last)

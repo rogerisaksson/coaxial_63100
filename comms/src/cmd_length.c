@@ -8,6 +8,7 @@
     the protocol's own and cannot drift with this repository. */
 #define MB_REQ_ADDR_VALUE_LEN 5U   /* fc, u16 address, u16 quantity or value */
 #define MB_REQ_MULTI_HEAD     6U   /* the same and a byte count, then that many bytes */
+#define MB_REQ_RW_HEAD       10U   /* fc, read's u16 address and quantity, write's, a byte count, its bytes */
 
 static uint16_t standard_length(const uint8_t *pdu, uint16_t have)
 {
@@ -24,6 +25,8 @@ static uint16_t standard_length(const uint8_t *pdu, uint16_t have)
     case MB_FC_WRITE_MULTIPLE_REGS:
       return (have >= MB_REQ_MULTI_HEAD)
                ? (uint16_t)(MB_REQ_MULTI_HEAD + pdu[MB_REQ_MULTI_HEAD - 1U]) : 0U;
+    case MB_FC_READ_WRITE_REGS:
+      return (have >= MB_REQ_RW_HEAD) ? (uint16_t)(MB_REQ_RW_HEAD + pdu[MB_REQ_RW_HEAD - 1U]) : 0U;
     default:
       return 0U;
   }
@@ -52,6 +55,7 @@ uint16_t cmd_answer_length(const uint8_t *pdu, uint16_t have)
     case MB_FC_READ_DISCRETE_INPUTS:
     case MB_FC_READ_HOLDING_REGS:
     case MB_FC_READ_INPUT_REGS:
+    case MB_FC_READ_WRITE_REGS:
       return (have >= MB_ANS_COUNT_HEAD) ? (uint16_t)(MB_ANS_COUNT_HEAD + pdu[1]) : 0U;
     case MB_FC_WRITE_SINGLE_COIL:
     case MB_FC_WRITE_SINGLE_REG:

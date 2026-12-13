@@ -22,6 +22,10 @@
 #define JOINT_RATIO      1U
 #define JOINT_KT         2U
 #define JOINT_ZERO       3U
+#define JOINT_IMU        4U          /* the BNO085's report interval, us: 0 none */
+#define JOINT_SH2_ACCEL  0x01U       /* SH-2 report ids: accelerometer, gyroscope, rotation vector */
+#define JOINT_SH2_GYRO   0x02U
+#define JOINT_SH2_RV     0x05U
 #define JOINT_BANK_SETPOINT 0U       /* the banks' order, BANK_BASE's */
 #define JOINT_BANK_KP       1U
 #define JOINT_BANK_FEED     2U
@@ -76,7 +80,7 @@ static bool in_span(uint16_t addr, uint16_t base, uint16_t words)
 bool Board_JointWritable(uint16_t addr)
 {
   return (bank_of(addr) >= 0) || in_span(addr, BOARD_JOINT_CONFIG, BOARD_JOINT_CONFIG_WORDS)
-         || (addr == BOARD_JOINT_GATE);
+         || in_span(addr, BOARD_JOINT_TURN, BOARD_JOINT_TURN_WORDS) || (addr == BOARD_JOINT_GATE);
 }
 
 bool Board_JointReadable(uint16_t addr)
@@ -106,10 +110,32 @@ static void set_target(int32_t urad)
   s.fresh = true;
 }
 
+/* A word of bank `b` for this board, high first: the low one lands the pair. */
+static void bank_word(uint8_t b, uint16_t off, uint16_t value)
+{
+  if ((off & 1U) == 0U)
+  {
+    s.hi[b] = value;
+    return;
+  }
+  s.bank[b] = joined(s.hi[b], value);
+  if (b == JOINT_BANK_SETPOINT)
+  {
+    set_target(s.bank[JOINT_BANK_SETPOINT]);
+  }
+}
+
 uint8_t Board_JointWrite(uint8_t unit, uint16_t addr, uint16_t value)
 {
   const int8_t b = bank_of(addr);
 
+  if (in_span(addr, BOARD_JOINT_TURN, BOARD_JOINT_TURN_WORDS))
+  {
+    const uint16_t off = (uint16_t)(addr - BOARD_JOINT_TURN);
+
+    bank_word((uint8_t)(off / 2U), off, value);    /* its turn: its own block */
+    return 0U;
+  }
   if (b >= 0)
   {
     const uint16_t off = (uint16_t)(addr - BANK_BASE[(uint8_t)b]);
@@ -118,16 +144,7 @@ uint8_t Board_JointWrite(uint8_t unit, uint16_t addr, uint16_t value)
     {
       return 0U;                                   /* another unit's slice */
     }
-    if ((off & 1U) == 0U)
-    {
-      s.hi[(uint8_t)b] = value;
-      return 0U;
-    }
-    s.bank[(uint8_t)b] = joined(s.hi[(uint8_t)b], value);
-    if ((uint8_t)b == JOINT_BANK_SETPOINT)
-    {
-      set_target(s.bank[JOINT_BANK_SETPOINT]);
-    }
+    bank_word((uint8_t)b, off, value);
     return 0U;
   }
   if (in_span(addr, BOARD_JOINT_CONFIG, BOARD_JOINT_CONFIG_WORDS))
@@ -142,6 +159,13 @@ uint8_t Board_JointWrite(uint8_t unit, uint16_t addr, uint16_t value)
     {
       /* Told what it drives: the joint seen afresh - its turns, its rate, its last setpoint none. */
       s.config[off / 2U] = joined(s.config_hi[off / 2U], value);
+      if (((off / 2U) == JOINT_IMU) && (s.config[JOINT_IMU] > 0))
+      {
+        /* The robot's attitude: the 9-axis rotation vector, its heading the magnetometer's, not the game one's. */
+        (void)Board_ImuSetFeature(JOINT_SH2_RV, (uint32_t)s.config[JOINT_IMU]);
+        (void)Board_ImuSetFeature(JOINT_SH2_GYRO, (uint32_t)s.config[JOINT_IMU]);
+        (void)Board_ImuSetFeature(JOINT_SH2_ACCEL, (uint32_t)s.config[JOINT_IMU]);
+      }
       s.turns = 0;
       s.updates = 0U;
       s.landed = false;
@@ -175,6 +199,21 @@ static int32_t rounded(double x, double scale)
   return (int32_t)lround(held);
 }
 
+/* The IMU's word `k` of the state's: the rotation vector's four, the gyro's three, the accelerometer's three,
+   the status. */
+static uint16_t imu_word(uint16_t k)
+{
+  board_imu_state_t m;
+
+  Board_ImuState(&m);
+  const int16_t words[10] = {m.i, m.j, m.k, m.real, m.gyro[0], m.gyro[1], m.gyro[2], m.accel[0], m.accel[1],
+                             m.accel[2]};
+  const uint16_t status = (uint16_t)((m.have ? 1U : 0U) | (m.have_gyro ? 2U : 0U) | (m.have_accel ? 4U : 0U)
+                                     | (uint16_t)(((uint16_t)m.status & 0x03U) << 8U));
+
+  return (k < 10U) ? (uint16_t)words[k] : status;
+}
+
 uint16_t Board_JointRead(uint16_t addr)
 {
   board_budget_t budget;
@@ -206,6 +245,10 @@ uint16_t Board_JointRead(uint16_t addr)
   else if (addr == (uint16_t)(BOARD_JOINT_STATE + 7U))
   {
     out = (uint16_t)((uint16_t)s.gate | (uint16_t)((s.landed ? 1U : 0U) << 2U));
+  }
+  else if (in_span(addr, (uint16_t)(BOARD_JOINT_STATE + 8U), (uint16_t)(BOARD_JOINT_STATE_WORDS - 8U)))
+  {
+    out = imu_word((uint16_t)(addr - BOARD_JOINT_STATE - 8U));
   }
   else if (in_span(addr, BOARD_JOINT_CONFIG, BOARD_JOINT_CONFIG_WORDS))
   {
