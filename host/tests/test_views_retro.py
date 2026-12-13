@@ -326,11 +326,28 @@ def test_docked_foc_panel_and_braille_o_radar(report):
                  f'dirs={sorted(p_dirs_a)} open_r={open_right} open_l={open_left}')
 
 
+def test_the_vu_says_its_held_peak(report):
+    """A VU's note says the reading and its drag pointer's held peak in one unit (`vu_meter`'s told): the drives' W
+    or KW, braking signed; the peak held as the needle falls back."""
+    from coaxial.graphics import retro_meters as rm
+    said = [rm.watts_said(w, 8000.0, peak) for w, peak in ((845.0, 950.0), (2600.0, 9800.0), (-300.0, 9800.0))]
+    rm.reset_meters()
+    notes = []
+    for k, frac in enumerate([0.9] * 20 + [0.2] * 10):
+        cells = rm.vu_meter(frac, 120, 40, clock=k / 30.0, channel='peak', told=lambda peak: 'PK%.2f' % peak)
+        bottom = max(r for r, _c in cells)
+        notes.append(''.join(chr(ch) for (r, _c), (ch, _ink) in sorted(cells.items()) if r == bottom))
+    held = [float(n.split('PK')[1].split()[0]) for n in notes]
+    report.check('the note now/peak, KW from a thousand, braking signed; the peak held as the needle falls',
+                 said == ['845/950W', '2.60/9.80KW', '-0.30/9.80KW'] and held[-1] == max(held) and held[-1] > 0.8,
+                 (said, held[-3:]))
+
+
 ROSTER = (test_crt_collapse_tear_corner_convergence_and_menu_bus,
           test_tactical_gate_pass_pitch_ladder_terrain_and_gimbal_osd,
           test_foc_scope_balance_scope_tape_deck_and_semiotics,
           test_menu_tab_hint_blink_and_all_column_decode,
-          test_docked_foc_panel_and_braille_o_radar)
+          test_docked_foc_panel_and_braille_o_radar, test_the_vu_says_its_held_peak)
 
 
 def main(argv=None):

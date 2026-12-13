@@ -252,7 +252,8 @@ def _draw_viewport(state, now, width, height, terminal):
     pk_t = max((abs(float(v)) for v in torqs.values()), default=0.0)
     inset.update(retro_meters.vu_meter(
         pk_t / 60.0, width, height, clock=float(now.get('t', 0.0)),
-        title='VU TORQUE', note='%3.0fNM PK' % min(999.0, pk_t), channel='humanoid', taken=inset))
+        title='VU TORQUE', told=lambda peak: '%.0f/%.0fNM' % (min(999.0, pk_t), min(999.0, peak * 60.0)),
+        channel='humanoid', taken=inset))
     ahead = state['ahead']
     lines = ahead.drawn(
         now['angles'], width, height, yaw=state['yaw'], pitch=state['pitch'], pan=viewpoint.panned(state),

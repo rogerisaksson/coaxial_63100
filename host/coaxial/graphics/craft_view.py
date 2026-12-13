@@ -58,7 +58,8 @@ def _resolve_inset(spec, pose, yaw, pitch, width, height, gate, line_, field, cl
         # the ground and up (y up).
         vu = retro_meters.vu_meter(
             max(0.0, watts) / top_w, width, height, clock=clock, title='VU PWR',
-            note=retro_meters.watts_said(watts, rated_w), channel='craft', redline=rated_w / top_w, taken=out)
+            told=lambda peak: retro_meters.watts_said(watts, rated_w, peak * top_w), channel='craft',
+            redline=rated_w / top_w, taken=out)
         out.update(vu)
         vel, acc = (pose.get(k) for k in ('vel', 'acc'))
         kmh, trend = retro_meters.over_ground((0.0, 0.0) if vel is None else (float(vel[0]), float(vel[2])),

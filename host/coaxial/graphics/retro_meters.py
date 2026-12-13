@@ -185,8 +185,9 @@ def _held_peak(channel: str, pos: float, clock: float) -> float:
 
 def vu_meter(target_frac: float, width: int, height: int, clock: float = 0.0,
              title: str = 'VU BUS A', note: str = '', channel: str = 'craft',
-             redline: float = VU_REDLINE, taken=()) -> dict:
-    """Compact framed analog Weston/Simpson mechanical VU needle meter docked at bottom-left."""
+             redline: float = VU_REDLINE, taken=(), told=None) -> dict:
+    """Compact framed analog Weston/Simpson mechanical VU needle meter docked at bottom-left; its note `told(peak)`
+    where given - the drag pointer's held peak, of the scale - to say the peak's value beside the reading."""
     if width < VU_MIN_W or height < VU_MIN_H:
         return {}
     left, box_w, box_h = 1, VU_W + 2, VU_H + 2
@@ -208,7 +209,7 @@ def vu_meter(target_frac: float, width: int, height: int, clock: float = 0.0,
         _vu_plot(bits, kind, VU_W, VU_H, *_vu_at(w_px, h_px, peak, reach), 7)
     out = {}
     hot = pos >= redline
-    _framed(out, top, left, top + VU_H + 1, title, note or ('PEAK %3.0f%%' % (pos * 100.0)),
+    _framed(out, top, left, top + VU_H + 1, title, told(peak) if told else note or ('PEAK %3.0f%%' % (pos * 100.0)),
             VU_CRIT_INK if hot else VU_NOTE_INK)
     for r in range(VU_H):
         base = r * VU_W
@@ -236,8 +237,13 @@ def _framed(out, top, left, bottom, title, note, note_ink):
         out[(r, left)] = out[(r, left + VU_W + 1)] = (ord('\u2502'), f_pk)
 
 
-def watts_said(watts: float, rated: float) -> str:
-    """The drives' watts as their VU's note says them: KW from a thousand, WEP past `rated`, REGEN braking."""
+def watts_said(watts: float, rated: float, peak=None) -> str:
+    """The drives' watts as their VU's note says them: KW from a thousand, WEP past `rated`, REGEN braking; with
+    the held `peak`, now/peak in one unit - braking signed, WEP the note's red."""
+    if peak is not None:
+        kw = max(abs(watts), peak) >= 1000.0
+        said = (lambda w: '%.2f' % (w / 1000.0)) if kw else (lambda w: '%.0f' % w)
+        return '%s%s/%s%s' % ('-' if watts < 0.0 else '', said(abs(watts)), said(peak), 'KW' if kw else 'W')
     mag = abs(watts)
     told = '%.2fKW' % (mag / 1000.0) if mag >= 1000.0 else '%.0fW' % mag
     return ('REGEN ' if watts < 0.0 else 'WEP ' if watts > rated else '') + told
