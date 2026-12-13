@@ -1,4 +1,4 @@
-/** wbc_wrench.c - the robot's whole body's step without an active set: machine/stack/wrench.py, row for row.
+/** wbc_wrench.c - the board's whole-body step without an active set: machine/stack/clipped.py, row for row.
 
     WBC_U unknowns: six a sole - the wrench it takes of the floor where it stands (m, f; world,
     about its middle), its own acceleration where it does not - and the robot's upper body's drives'
@@ -415,7 +415,7 @@ static int solved(wbc_body_t *b, wbc_wrench_t *w, const wbc_ask_t *ask, const do
       memcpy(w->k, w->h, sizeof(w->k));
       memcpy(w->gk, g, NU * sizeof(double));
       /* a clipped force is held by a row, a clipped moment is its value and the rest solved
-         round it (machine/stack/wrench.py) */
+         round it (machine/stack/clipped.py) */
       for (int c = 0; c < NU; c++)
       {
         const double pw = W_PIN * pinned[c] * part[c] * (((c < 12) && (c % 6 < 3)) ? 0.0 : 1.0);

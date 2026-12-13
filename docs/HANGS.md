@@ -1,7 +1,8 @@
 # Deadlock, Lock-Order, and Infinite-Loop Analysis
 
-This document explains how to check the Python host and C11 cores for
-deadlocks, AB-BA lock-order inversions, hung subprocesses, and infinite loops.
+`host/tools/dev/hang_audit.py` checks the Python host and the C11 cores for
+deadlocks, AB-BA lock-order inversions, hung subprocesses and infinite loops;
+the git hooks hold every change to the static rules.
 
 ## Optional Dependencies
 
@@ -23,50 +24,82 @@ python -m pip install -r host/requirements-hangs.txt -c host/constraints.txt
 
 Optional native tools used alongside the Python packages:
 
-- `cppcheck` (WinLibs MinGW beside `gcc`): static C11 checks for infinite
-  loops, constant conditions, and unsigned underflow.
-- Docker + `coaxial-runner`: runs multi-threaded C11 cores compiled with
-  ThreadSanitizer (`-O1 -g -fsanitize=thread`).
+- `cppcheck` (WinLibs MinGW beside `gcc`): run by `static-c` over the
+  first-party C trees, the hits kept to infinite loops, constant conditions
+  and unsigned underflow.
+- Docker + `coaxial-runner:latest-3.12`: builds the C cores with
+  ThreadSanitizer (`-O1 -g -fno-omit-frame-pointer -fsanitize=thread`,
+  `tools.dev.sanitized`) and runs the threaded suites with
+  `detect_deadlocks=1`.
 
 ## Running `hang_audit.py`
 
-All static and dynamic checks live in
-`host/tools/dev/hang_audit.py` and `host/tools/dev/hang_static.py`:
+`hang_audit.py` takes one mode; the static rules live in
+`host/tools/dev/hang_static.py`, the watchdog, `pytest-timeout` and
+ThreadSanitizer runs in `host/tools/dev/hang_watchdog.py`. `--path`
+(repeatable) narrows the static checks, `--suite` (repeatable) replaces the
+default suites, `--timeout` (default 120 s) bounds each run and `--jobs` sets
+the parallelism:
 
 ```powershell
-# Parallel Python AST audit (Popen+PIPE+wait, lock-order cycles, manual acquire)
+# Python AST rules over host/, in parallel
 python -X utf8 host/tools/dev/hang_audit.py static-py
 
-# Parallel C11 static audit (unsigned >= 0, if-guarded cond_wait, spin loops)
+# C11 rules over the tracked first-party .c and .h files, plus cppcheck's hang IDs
 python -X utf8 host/tools/dev/hang_audit.py static-c
 
-# Runtime Linux-style Lockdep lock-order graph audit across concurrent suites
+# Lockdep's lock-order graph over 8 concurrent suites, each suite a process apart
 python -X utf8 host/tools/dev/hang_audit.py lockdep
 
-# Live watchdog classifying stalls as deadlock (0% CPU) vs infinite loop (spin)
+# The same 8 suites watched past --timeout, a stall classified by CPU and stack
 python -X utf8 host/tools/dev/hang_audit.py watchdog --timeout 60
 
-# Optional pytest-timeout check
+# pytest-timeout (thread method) on one suite, host/examples/pytest_production_line.py by default
 python -X utf8 host/tools/dev/hang_audit.py pytest-timeout --timeout 30
 
-# Multi-threaded C11 ThreadSanitizer (data races + lock-order inversions)
+# ThreadSanitizer in the Linux container over the threaded C cores' suites:
+# test_mppi_core, test_world_core, test_native, test_qp
 python -X utf8 host/tools/dev/hang_audit.py c-tsan
 
-# Run static + lockdep (+ c-tsan when --container is passed)
+# static-py, static-c and lockdep (+ c-tsan with --container)
 python -X utf8 host/tools/dev/hang_audit.py all --container
 ```
 
+The pre-commit (`host/tools/dev/pre_commit.py`) holds the staged Python and C
+texts to the static rules (`hang_static.staged_hits`, a lock-order cycle
+across the staged files included) and stops the commit on a hit. After a pull
+or a rebase, `.githooks/post-merge` and `.githooks/post-rewrite` hold the
+files brought in to the same rules (`host/tools/dev/incoming.py`) and tell
+each hit without stopping.
+
 ## Interpreting Results
 
-- **`static-py` / `static-c`**: flags structural deadlock and non-termination
-  hazards across all tracked Python and first-party C11 files.
-- **`lockdep`**: instruments `threading.Lock` and `threading.RLock` in a
-  directed lock-order graph (`outer -> inner`) and catches potential AB-BA
-  cycles and non-reentrant self-deadlocks even without a live collision.
-- **`watchdog`**: monitors CPU usage and live `py-spy` stack samples when a
-  subprocess exceeds `--timeout`, distinguishing `DEADLOCK_OR_WAIT` (low CPU,
-  static stacks) from `INFINITE_LOOP_OR_SPIN` (sustained high CPU) before
-  cleaning up the full process tree.
+- **`static-py` / `static-c`**: each hit prints as `[RULE] path:line detail`.
+  Python: `PY_POPEN_PIPE_WAIT` (a piped `Popen` waited on with neither
+  `communicate()` nor the pipes read), `PY_LOCK_ORDER_CYCLE` (nested `with`
+  locks taken in both orders), `PY_MANUAL_LOCK_ACQUIRE` (a blocking
+  `acquire()` with no timeout outside `with` or `try/finally`),
+  `PY_UNBOUNDED_POST_KILL_COMM` (`communicate()` with no timeout after a kill
+  or in a `TimeoutExpired` handler), `PY_UNBOUNDED_ACCEPT` (`accept()` in a
+  module that never calls `settimeout`), `PY_WHILE_TRUE_NO_EXIT` (no break,
+  return, raise, yield, process end or enclosing `try/except`); `host/tests/`
+  is spared the last two. C: `C_UNSIGNED_GE_ZERO` (an unsigned loop counting
+  down to `>= 0`), `C_COND_WAIT_IF` (`pthread_cond_wait` under `if`, not
+  `while`), `C_UNBOUNDED_SPIN` (`for (;;)` or `while (1)` with no break,
+  return, goto, exit or abort within 45 lines; `boot_main.c` spared) and
+  `CPPCHECK_<id>` for `infiniteLoop`, `knownConditionTrueFalse`,
+  `unsignedLessThanZero`, `unsignedPositive`, `mismatchingBitAnd` and
+  `duplicateCondition`.
+- **`lockdep`**: replaces `threading.Lock` and `threading.RLock` while a suite
+  runs, records each acquisition edge (`outer -> inner`, a lock known by the
+  line that made the lock) and reports `LOCK_ORDER_CYCLE` (an AB-BA cycle,
+  no live collision needed) and `SELF_DEADLOCK` (a non-reentrant lock taken
+  twice by one thread); a suite that stalls is classified as `watchdog` does.
+- **`watchdog`**: past `--timeout`, averages the process tree's CPU over three
+  samples - at least 50 % is `INFINITE_LOOP_OR_SPIN`, at most 15 %
+  `DEADLOCK_OR_WAIT`, between `STALLED_MIXED` - takes two `py-spy dump`s
+  0.35 s apart (`static_stack` where both match), then sends SIGABRT for a
+  `faulthandler` dump (POSIX) and kills the process tree.
 - **`c-tsan`**: compiles C11 worker pools (`mppi_pool.c`, `vision_epi.c`,
   `harness_world.c`, `world_drive.c`) with `-fsanitize=thread` inside the
   Linux container to detect thread data races and mutex order inversions.

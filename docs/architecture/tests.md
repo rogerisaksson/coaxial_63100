@@ -7,16 +7,29 @@ document.
 - Sizes live in `host/tests/.counts.json` (measured each run); no document
   quotes them.
 - Portable C cores are built with host gcc and driven through ctypes
-  (`test_<core>_core.py`).
+  (`test_<core>_core.py`), each beside the core's Python twin
+  (`tools/dev/suites_cores.py`).
 - `test_structure.py` holds host/ together: imports, cycles, names, shape,
   docstrings, the token budget. The wire's three answers: `test_mirrors.py`
   (`cmd.h`/`boot.h` vs `protocol.py`, host mirrors vs the C),
   `test_wire_shapes.py` and `test_wire_requests.py` (every reply and
   request vs the decoders), `test_protocol_doc.py` (PROTOCOL.md's op tables
-  vs the handlers).
+  vs the handlers). These, `test_layout.py`, `test_atlas.py`,
+  `test_ortho_texts.py` and the meta-compiler's suites are the structure
+  family (`suites.STRUCTURES`). A run's queue starts a job heavier than the
+  batons' even share first, then the arithmetic family (`test_platform.py`,
+  `test_libm.py`: what this machine computes) and the structure family, the
+  suites last red on this host, those CI last left red
+  (`suites_failed.FAILED_FIRST`), the rest longest first; `--bare` with
+  `--file` runs the named suites alone.
 - Suites run on the relay, as many at once as the host's width (`--jobs`, a
-  baton a physical core); bench, pace, conformance and live alone
-  (`ALONE`), mcp and parity one at a time beside the rest (`PORT`).
+  baton a physical core, every process held to a core; `--float` leaves the
+  cores to the system); a long suite goes on as shards side by side
+  (`suites.SHARDED`). Bench, pace, conformance and live run alone
+  (`ALONE`), the real-time suites alone on four batons or fewer
+  (`REAL_TIME`), mcp and parity one at a time beside the rest (`PORT`). A run
+  stops at the first red suite, the rest told NOT RUN; `--measure` runs every
+  suite whole.
 - A suite that starts Renode asks the relay for Renode in a line apart
   (`RENODE = {word: machines}`, `suites.asked`): the tests the word picks run
   as a job apart, let in when a core a machine fits the width beside the
@@ -25,18 +38,35 @@ document.
   (`--but=word`). An emulator nobody asked for (a page's, a flight's, a
   tool's) takes free cores or any of the batch's, never the owner's one
   core, and books them in the ledger.
-- Tiers: `run_tests.ps1` sells checks by percentage; suites join by seconds per
-  check. `touches.TOUCHES` maps a changed path to the path's suites; `CHEAP`
-  ones settle without asking the model; `test_smart.py` holds the map and the
-  tiers.
-- CI: one workflow, `gate.yml`, twenty jobs a push laid out by the `workflow`
-  job (tools/dev/workflow.py): `host` runs `--offline`
-  on Python 3.12 and 3.14 in eight parts each (`--part k/8`, split by
-  tests/work.json); `firmware` builds both images in Debug and Release, fails
-  on any warning, keeps the ELFs; `arch` runs the C parity suites on CI's
-  arm64 runner (`sve2`) and
-  with `avx512` where the x86 runner has the ISA; `--linux` runs the gate in
-  containers shaped as CI's runner.
+- What a run takes (`run_tests.py --help` lists every option):
+  `--file test_daq_api.py:capture,pick` a suite's tests by words in their
+  names (repeatable), `--offline` the gate's set (the default suites, parity
+  and bench left out), `--all` every check (`--conformance` a board on COM4,
+  `--live` the model), `--bench` the benchmarks above normal priority,
+  `--part k/n` one of n parts of equal work, `--container [TARGET]` the jobs
+  in warm Linux containers (`linux`, `amd64`, `avx`, `avx2`, `avx512`,
+  `arm64`, `sve2`, `sme2`), `--linux` the offline gate in containers shaped
+  as CI's runner.
+- Tiers: `run_tests.ps1` sells checks by percentage (`--coverage N`, the
+  cheapest per check first); suites join by seconds per check. `--smart`
+  runs what a change reaches, the whole lot every tenth commit (`--dry-run`
+  says the pick and why): `touches.TOUCHES` maps a changed path to the
+  path's suites; a pick of `CHEAP` suites alone settles without the model,
+  else the local model picks (`tools/dev/pick_tests.py`); `test_smart.py`
+  holds the map and the tiers.
+- CI: one workflow, `gate.yml`, on every push to main and every pull
+  request, twenty machines laid out by the first job, `workflow`
+  (tools/dev/workflow.py): `firmware` builds both images in Debug and
+  Release, fails on any warning, keeps the ELFs and runs `test_emulator.py`
+  and `test_parity.py` on each image under Renode; `arch` runs the robot's C
+  suites on CI's arm64 runner (`sve2`) and with `avx512` where the x86 runner
+  has the ISA; `host` runs `--offline` on Python 3.12 and 3.14 in eight
+  parts each (`--part k/8`), parts of equal work by the runner's own measure
+  (tests/runner.json, tests/work.json where the runner's holds none). A red
+  job leaves the log's tail as a comment on the commit. Asked by hand,
+  `gh workflow run gate.yml -f probe=test_native.py` runs one suite again
+  and again on a runner (`-f runner=ubuntu-24.04-arm`) in place of the gate,
+  the reds counted; `-f measure=true` runs every suite of the gate whole.
 - The machine's ledger (`tools/dev/ledger.py`): every relay's jobs and
   every container of the gate booked in one place a machine, admitted while
   the batch's width (the cores less two or more kept for the desk) and the
@@ -46,25 +76,46 @@ document.
   (`tools/dev/bookings.py`), over a reserve of a tenth of the host's commit;
   under half of the reserve free, a relay's youngest job ends and runs again,
   twice at the most.
+- `run_tests.py --verify` runs the relays a push needs side by side - the
+  offline gate here and in the Linux container, the arch job's suites in an
+  `sve2` container where the tree touches C - each tally kept by the tree
+  (`tools/dev/verified.py`); the pre-commit tells, never stops, where the
+  committed tree has no such relay, or one redder than CI's last run on main.
 
 ```text
-tools/dev/          run_tests, pick_tests, counts, host_map, target_map,
-                    warm_model, lint (markdownlint + pyright, the hooks),
-                    measure_first (the prompt hook: a movement described, measured),
-                    ab (electronics.md), focus (a suite's tests by name, its
-                    watchdog, the relay: a baton a physical core, a queue longest
-                    first, as the free commit holds), ci (`--green`: the last
-                    commit CI left green), linux (CI's runner as containers),
-                    ledger (the machine's ledger: bookings, the queue,
-                    `--ledger`), census (the machine's cores, free commit and
-                    processes, read once an ask), workflow (the gate laid out
-                    over its machines),
-                    gate (the offline gate on a commit, its own worktree),
-                    pinned and depends (`constraints.txt` laid; what a machine
-                    needs written where setup reads it, held to the lock),
-                    relay_first (the hook: suites through the relay), named
-                    (sentences opening on It or Its), atlas
+tools/dev/          the relay: run_tests, runner (the suites as jobs, the
+                    tallies merged), focus (a suite's tests by name, the
+                    suite's watchdog, the batons: a physical core each, a
+                    queue longest first, as the free commit holds), suites,
+                    suites_cores, suites_failed and touches (the families,
+                    the tiers, the path map), scope and pick_tests (what a
+                    change reaches; the model's pick), machine_detector (the
+                    host measured; `--keep` lays tests/work.json), background
+                    (a batch below the pages), census (the machine's cores,
+                    free commit and processes, read once an ask), ledger and
+                    bookings (`--ledger`), counts, cover (the checks and the
+                    line coverage off one run), verified (`--verify`)
+                    CI: ci (`--green`: the last commit CI left green),
+                    workflow (the gate laid out over the machines), gate (the
+                    offline gate on a commit, in a worktree of the gate's
+                    own), linux (CI's runner as containers), linux_pool (the
+                    warm containers of `--container`), linux_cross (an arm64
+                    relay's C built crossed), sanitized (the C cores' suites
+                    under a sanitizer)
+                    the tree: host_map, target_map, atlas, pinned and depends
+                    (`constraints.txt` laid; what a machine needs written
+                    where setup reads it, held to the lock), named (sentences
+                    opening on It or Its), misra (own C under MISRA C:2012),
+                    hang_audit, leak_audit, magic_audit
+                    hooks: pre_commit, smoke (the pre-push), incoming (after
+                    a pull or a rebase), lint (markdownlint + pyright, the
+                    agent's post and stop hooks), measure_first (the prompt
+                    hook: a movement described, measured), relay_first (the
+                    tool hook: suites through the relay)
+                    beside: ab (electronics.md), warm_model
 tools/cores/        build: the portable cores' gcc build; each core's ctypes
                     harness in its subject's document
-tests/              suites, .counts.json (measured sizes)
+tests/              suites, .counts.json (measured sizes), work.json (each
+                    suite's most work over every host), runner.json (the
+                    gate's runner's measure)
 ```

@@ -24,7 +24,7 @@ Changing the tree: section 7. The insides: sections 8 and 9.
 Everything in this section runs on this machine alone; a board joins later.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\setup.ps1   # pull, check, install, build, emulate
+powershell -ExecutionPolicy Bypass -File .\setup.ps1   # pull, check, install, build, emulate, papers
 . .\env.ps1                                           # each shell: PATH + aliases
 .\system_terminal.ps1                                 # terminal front page
 ```
@@ -38,8 +38,9 @@ source ./env.sh             # each shell: the environment active
 ```
 
 **Look.** On the front page pick a page by letter: the motor controller
-turns a demo rotor, the humanoid walks. Q leaves the terminal, ESC returns to
-the front page.
+turns a demo rotor, the robot walks. L steps the pages' boards, kept for the
+next run: `native://` (SIM, the first), the image on Renode (EMU), the board
+(NAT). Q leaves the terminal, ESC returns to the front page.
 
 **Run.** Open a paper in [notebook_examples/](notebook_examples/README.md)
 and Run All: each runs unchanged, on the firmware's own image or on the
@@ -60,31 +61,28 @@ with Coaxial63100(execution_mode=SIMULATED) as device:   # no board, no cable
 
 <details><summary>What setup does and needs</summary>
 
-`setup.ps1` checks every dependency before fetching any, asks once for the
-plan (`-Yes`: not at all), builds both images and runs the Debug one on
-Renode; `-Check` only reports. `setup.sh` does the same on Linux and macOS for
-the terminal - `--check`, `--yes`; `--firmware` adds the STM32 toolchain,
-`--ollama` the model's server, `--warm` the machines' compiled control systems -
-and wants a terminal that speaks the kitty keyboard protocol (VS Code's, kitty,
-WezTerm, foot, iTerm2, Ghostty) for keys held as held.
-`python -X utf8 host/tools/dev/linux_fresh.py` runs the Linux setup on a fresh
-Ubuntu in a container: every C built warning-free, the terminal read by xterm.js.
+`setup.ps1` runs the stages below, each dependency checked before any is
+fetched; `-Check` only reports. `setup.sh` does the same on Linux and macOS
+for the terminal - `--check`, `--yes`; `--firmware` adds the firmware's
+toolchain and images, `--ollama` the model's server, `--warm` the machines'
+compiled control systems. `./system_terminal.sh` holds a key as held in a
+terminal speaking the kitty keyboard protocol (VS Code's, kitty, WezTerm,
+foot, iTerm2, Ghostty). `python -X utf8 host/tools/dev/linux_fresh.py` runs
+the Linux setup on a fresh Ubuntu in a container: every C built
+warning-free, the terminal read by xterm.js.
 
 <!-- setup -->
 
 <!-- python -->
 
-`.\system_terminal.ps1 adc --simulated` (`./system_terminal.sh` alike: both hand
-`python -m terminal` their words) opens one page with no cable; `--frames N`
-ends the page after N frames. The 3D pages raster on the GPU where a card answers
-(wgpu); `COAXIAL_GPU=0` keeps them on the CPU. The robot's C cores are built for
-this host's processor (`-march=native`); `COAXIAL_ISA=avx`, `avx2`, `avx512`,
-`sve2` or `sme2` builds them for that target instead
+`.\system_terminal.ps1 adc --simulated` (`./system_terminal.sh` alike, `-h`
+the options) opens one page with no cable; `--frames N` ends the page after N
+frames. The 3D pages raster on the GPU where a card answers (wgpu);
+`COAXIAL_GPU=0` keeps them on the CPU. The robot's C cores are built for this
+host's processor (`-march=native`, `-mcpu=native` on Arm); `COAXIAL_ISA=avx`,
+`fma3`, `avx2`, `avx512`, `sve2` or `sme2` builds them for that target instead
 (`host/tools/cores/build.py`). `run_tests.py --linux --arch arm64 --isa sme2`
-runs the gate on an emulated Arm. `run_tests.py --ledger` shows the machine's
-ledger: what every relay and container of the gate holds of the cores, and
-the queue; beside others a run waits for room and leaves the desk two cores
-at least.
+runs the gate on an emulated Arm.
 
 </details>
 
@@ -105,8 +103,8 @@ The host's packages, in their own words:
 
 ## 3 Where the code runs
 
-The same Python runs against a board, the firmware emulated, or a stand-in:
-`execution_mode` says which.
+The same Python runs against a board, the firmware emulated, a stand-in or
+no board: `execution_mode` says which.
 
 | Mode | What runs | For |
 | --- | --- | --- |
@@ -114,6 +112,7 @@ The same Python runs against a board, the firmware emulated, or a stand-in:
 | `SIMULATED` | the stand-in: software models claiming no hardware | pages and machines, no cable |
 | `EMULATED`, `emulator://` | the firmware's own image on Renode's STM32H753 | validating the firmware |
 | `EMULATED`, `native://` | the board layer and the cores built for this host | SIL and HIL, in real time |
+| `VIRTUAL`, `DYNAMIC` | no board: actuators where told; joints as drives on a body under gravity | `Machine.discover` |
 
 <details><summary>What each models, how fast, the fallback</summary>
 
@@ -124,9 +123,10 @@ The same Python runs against a board, the firmware emulated, or a stand-in:
 - `native://`: TIM1, the ADCs, SPI and DMA, the front end and the parts
   modelled around the board layer: 18x headroom a board with the drive on;
   `?body=humanoid` the robot's 20 boards on 5 buses, a thread a limb, 2.2
-  cores. The terminal's pages default to the native port.
-- Where no board answers: the emulator, and the stand-in where no emulator
-  runs (no Renode, no image, `COAXIAL_FALLBACK=simulated`).
+  cores.
+- Where no board answers: `native://` where a C compiler builds the board
+  layer, else the image on Renode, else the stand-in - at once under
+  `COAXIAL_FALLBACK=simulated`.
 - No firmware source asks where the code runs; the target builds nothing of
   `board/fake`, `board/native`, `board/emu`.
 
@@ -271,15 +271,15 @@ kept.
 | `board/`, `comms/` | the hardware layer; the Modbus map and the device operations |
 | the cores | portable C11, each built for the target and for this host (section 8) |
 | `host/` | the Python host and the suites (`host/tests/`) |
-| `setup/`, `terminal/` | setup's stages; a launcher a page |
+| `setup/`, `terminal/` | setup's stages; a launcher a board view |
 | `docs/` | the documents under References, this README's source |
 | `notebook_examples/` | the papers, executed |
-| `electronics/`, `datasheets/`, `render/` | the schematic and BOM, the parts' datasheets, the board's 3D model |
+| `electronics/`, `datasheets/`, `electronic_simulations/`, `render/` | the schematic and BOM, the parts' datasheets, the LTspice runs the emulated front end is fitted from (a submodule), the board's 3D model |
 
 ```powershell
 cube-cmake --build --preset Debug              # zero warnings; two images (app + bootloader)
 python host/tools/target/build_and_flash.py    # --boot flashes the bootloader first
-.\host\run_tests.ps1 --coverage 25             # ~25 %; --all the gate; --dry-run what it reaches
+.\host\run_tests.ps1 --coverage 25             # ~25 %; --offline the gate; --all every check
 .\host\run_tests.ps1 --linux                   # the same on Linux: CI's runner as local containers
 python host/tools/dev/cover.py --readme        # the gate under coverage, into docs/RESULTS.md
 python -X utf8 docs/structure.py               # every folder's purpose; a folder: its files' synopses
@@ -290,11 +290,13 @@ python -X utf8 docs/structure.py               # every folder's purpose; a folde
 A run starts by measuring the host - the cores, the pace with every baton
 busy (`host/tools/dev/machine_detector.py`) - and lays a suite's shards and
 limit by the measure: GitHub's runner of two cores and a desk of thirty-two
-run the same table of work (`host/tests/work.json`). The host's owner tells
-how a batch runs (`host/tools/dev/background.py`): on a desk below normal
-priority and off a third of the cores, four at most - the user's; on a CI
-runner, alone on the machine, at the width that does most work as measured.
-A benchmark or a profile on a desk runs above normal priority.
+run the same table of work (`host/tests/work.json`). On a desk a batch runs
+below normal priority, a third of the cores, four at most, left to the user;
+on a CI runner alone, at the width that does most work
+(`host/tools/dev/background.py`); a benchmark (`--bench`) above normal.
+Relays and containers book cores and commit in the machine's ledger
+(`run_tests.py --ledger`). A run stops at the first red suite; `--measure`
+runs every suite whole.
 
 <details><summary>The commit cycle: what git's hooks do here</summary>
 
@@ -302,22 +304,24 @@ A benchmark or a profile on a desk runs above normal priority.
 
 | Hook | What the hook does |
 | --- | --- |
-| `pre-commit` | stops a commit on a file past the token budget a model reads whole, on text that is not English, on `setup.ps1 -Check` faulting on a new machine, and on a need written nowhere - a module in no requirements file, a program setup never names; on a staged text that waits with no end - a bare `acquire`, a lock-order cycle, a pipe never read - or breaks the hot loop's rules - a branch, a loop or a dict in the law, a thread beside the law, a held interpreter, a vectorised loop lost (`host/tools/dev/hang_static.py`, `host/tools/dev/hot_static.py`); lays and stages this README out of the source and the tree; puts the suite CI last left red on GitHub first among the suites that run first (`host/tools/dev/ci.py`); once the rest passes, removes every recording - each carries the commit current when recorded (`host/machine/process/commit.py`) |
+| `pre-commit` | stops a commit on a file past the token budget, a module brief past 100 characters, text not English, a sentence opening on `It` or `Its` (`host/tools/dev/named.py`), own C past the file's MISRA C:2012 row (`host/tools/dev/misra.py`), `setup.ps1 -Check` faulting on a new machine, a module or a program written nowhere setup reads (`host/tools/dev/depends.py`), a wait with no end or a broken hot-loop rule (`host/tools/dev/hang_static.py`, `host/tools/dev/hot_static.py`); lays and stages this README; puts the suites CI last left red first in line (`host/tools/dev/ci.py`); tells, never stops, where no whole relay ran the tree (`host/tools/dev/verified.py`); once the rest passes, removes the recordings over two days old |
 | `commit-msg` | English only in a commit's message |
-| `pre-push` | every machine module imported and the humanoid's first seconds run headless; a fault stops the push |
-| `post-merge`, `post-rewrite`, `post-checkout` | after a pull, a rebase and a commit checked out: the images built where behind their sources, the papers laid where behind theirs; the code a pull or a rebase brought in held to the pre-commit's rules and the faults told (`host/tools/dev/incoming.py`) |
+| `pre-push` | every `machine` module imported and the robot's first 1.5 s run headless; a fault stops the push |
+| `post-merge`, `post-rewrite`, `post-checkout` | after a pull, a rebase and a commit checked out: the images built where behind their sources, the papers laid where behind theirs; the code a pull or a rebase brought in held to the pre-commit's wait and hot-loop rules, the faults told (`host/tools/dev/incoming.py`) |
 
 This README is laid by `python host/tools/dev/readme.py` out of
-`docs/README.src.md`: the lists are read off the code, and what the source
-names by hand - a path, an import, a folder, a hook, a document - is held to
-the tree at every commit.
+`docs/README.src.md`: the lists read off the code, every path, import,
+folder, hook and document named by hand held to the tree at every commit.
 
 </details>
 
 <details><summary>CI</summary>
 
-Both presets built, the image run on Renode and the offline suites on every
-push; a red run leaves the log's tail as a comment on the commit.
+One workflow (`.github/workflows/gate.yml`) on every push to main and every
+pull request: both presets built warning-free and each image run on Renode,
+the offline suites in eight parts a Python, the robot's C on SVE2 (an Arm
+runner) and AVX-512 (an x86 runner with the ISA); a red job leaves the log's
+tail as a comment on the commit.
 
 </details>
 

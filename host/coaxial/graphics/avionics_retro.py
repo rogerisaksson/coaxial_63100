@@ -200,12 +200,30 @@ def craft_inset(frame, aim, yaw_deg, pitch_deg, gate, line_, width, height, fiel
     return out
 
 
+def peak_joint_info(now) -> tuple:
+    """`(short_name, torque_nm, temp_c)` of the single highest-load or hottest humanoid joint."""
+    if not now:
+        return ('IDLE', 0.0, 25.0)
+    torques = now.get('torque') or {}
+    peaks = now.get('peak') or {}
+    temps = now.get('temp') or {}
+    best_j, best_sc, best_nm, best_c = 'IDLE', -1.0, 0.0, 25.0
+    for j, tau in torques.items():
+        nm = abs(float(tau))
+        pk = max(1.0, float(peaks.get(j, 100.0)))
+        tc = float(temps.get(j, 25.0))
+        sc = (nm / pk) + max(0.0, (tc - 45.0) / 80.0)
+        if sc > best_sc:
+            best_j, best_sc, best_nm, best_c = str(j), sc, nm, tc
+    short = best_j.upper().replace('LEFT_', 'L.').replace('RIGHT_', 'R.').replace('_', '.')
+    return short, best_nm, best_c
+
+
 def esper_joint_badge(now, width: int, height: int, taken=()) -> dict:
     """Single-line Blade Runner Esper callout locking onto the #1 peak torque/thermal humanoid joint."""
     if not now or width < 54 or height < 12:
         return {}
-    from terminal.ui import crt_retro
-    short, nm, tc = crt_retro.peak_joint_info(now)
+    short, nm, tc = peak_joint_info(now)
     if short == 'IDLE' or (nm < 4.0 and tc < 32.0):
         return {}
     hot = tc >= 55.0 or nm >= 45.0

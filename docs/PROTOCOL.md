@@ -1,8 +1,10 @@
 # Protocol
 
-Host mirror: `host/coaxial/comm/protocol.py`, `wire.py`, `transport.py`. Version
-in `comms/inc/cmd.h` (`CMD_PROTO_MAJOR`/`MINOR`, 2.36); firmware version in
-`version.h`. A host picks the codec on MAJOR only.
+Host mirror: `host/coaxial/comm/protocol.py`, `wire.py`, `transport.py`; the
+device clients in `host/coaxial/devices/`, the log's, DAQ's and time's in
+`host/coaxial/acquire/`. Version in `comms/inc/cmd.h`
+(`CMD_PROTO_MAJOR`/`MINOR`, 2.36); firmware version in `version.h` (1.6.0). A
+host picks the codec on MAJOR only.
 
 Framing, serial ports, wire types, the standard Modbus map, and user function
 codes `0x41 .. 0x6E`: [architecture/protocol_wire.md](architecture/protocol_wire.md).
@@ -18,11 +20,11 @@ BNO085 on SPI2. Ops:
 | 0 id | - | `u8 reset_cause, u8 sw_major, u8 sw_minor, u32 sw_part, u32 sw_build, u16 sw_patch` |
 | 1 read | - | `u8 channel, u8 len`, the SHTP cargo as received; len 0 is nothing waiting |
 | 2 feature | `u8 report_id, u32 interval_us` | empty; 0 disables the report, 04 when the part refuses |
-| 3 probe | `[u8 len, u8 select]` | `u32 kernel_hz, u32 bitrate, u8 len` and what the bus answered; len absent or 0 is the header, select absent is 1 |
+| 3 probe | `u8 len [, u8 select]` | `u32 kernel_hz, u32 bitrate, u8 len` and what the bus answered; len 0 is the 4-byte header, select absent is 1 |
 | 4 reset | - | `u8 drained` |
-| 5 write | `u8 channel, bytes` | raw SHTP |
-| 6 pins | - | per control pin `u8 pin, u8 check` |
-| 7 wake | `[u16 ms]` | `u16` the wake test's answer |
+| 5 write | `u8 channel, bytes` | empty; the payload one SHTP cargo on the channel, 03 for none |
+| 6 pins | - | SPI2's four, PB12 .. PB15: per pin `u8 pin, u8 check`, the bits that followed the drive, 0x0F all |
+| 7 wake | `[u16 ms]` | `u16` ms until H_INTN answered, 0xFFFF none or not ready, 0xFFFE busy; ms absent is 200 |
 | 8 latest | - | below |
 | 9 hold | - | `u8 loop` |
 | 10 resume | - | `u8 loop` |
@@ -34,7 +36,7 @@ counts); appended: `u8 asked_id, u32 asked_us, u8 asked_pending`,
 `u8 last_fault, u8 last_fault_id`, and since MINOR 6 the three vectors,
 each `u8 have, u8 status, u16 x, u16 y, u16 z` - accelerometer Q8,
 gyroscope Q9, magnetometer Q4. `updates` is monotonic. Bus ops need
-the loop held (op 9). Powered by AFE_ON.
+the loop held (op 9), 04 otherwise. Powered by AFE_ON.
 
 ### 1 ANGLE, `cmd_angle.c`
 
@@ -50,8 +52,11 @@ A1335 on SPI4. Ops:
 | 5 pollreg | `[u8 reg]` | `u8 reg` the loop reads |
 | 6 clock | - | `u32 kernel_hz, u32 bitrate` |
 
-Registers: ANG 0x20, STA 0x22, ERR 0x24, XERR 0x26, TSEN 0x28, FIELD 0x2A.
-CRC reported, not checked. Read/write refused while polling.
+Registers: CTRL 0x1E, ANG 0x20, STA 0x22, ERR 0x24, XERR 0x26, TSEN 0x28,
+FIELD 0x2A; a register above 0x3F is 03. Op 0 reports the reply's CRC as
+received; the poll loop checks each reply's 4-bit CRC (x^4 + x + 1, seed 0xF,
+over the 16 data bits) and counts a mismatch in `crc_errors`, the reading kept
+(MINOR 28). Ops 0 and 1 are refused while the loop polls, 04.
 
 ### 2 LINK, `cmd_link.c`
 
@@ -82,7 +87,8 @@ The record at 0x081E0000, magic 'CX63', CAL_VERSION 16, CRC-16/MODBUS.
 | 8 params | `[u8 first]` | `u8 total, u8 first, u8 count`, up to 60 u32 |
 
 `stored` = calibrated vs schematic defaults. Another version is refused,
-except the three before (prefix layouts). Ids and defaults: `board_cal.c`.
+except the three before (prefix layouts). 49 parameters: ids in
+`comms/inc/board/cal.h`, defaults in `board_cal.c`.
 
 ### 4 GATE_DRIVERS, `cmd_gate_drivers.c`
 
@@ -112,7 +118,8 @@ u32 ntc_raw` (MINOR 2), `u32 periods_left` (MINOR 8), `u8 nfault, i32 vgate_mv`
 (MINOR 23: PE15, the STO chain's FAULTOUT; +15V7 through the record's divider,
 INT32_MIN unread while the current loop holds the converters).
 
-Duty before op 1 is refused. Op 2's count: 500 periods = 10.000 ms.
+Duty is refused before op 1 and while the drive holds the compares. Op 2's
+count: 500 periods = 10.000 ms.
 
 ### 5 LOG, `cmd_log.c`
 
@@ -194,7 +201,7 @@ Ops:
 | 9 set edge | `u8 edge, i32 r_milli` | `u8 took`; negative opens the edge (MINOR 13) |
 | 10 ident | - | below |
 | 11 ident reset | - | `u8 took`; the record's network laid anew, scales to one, UNCERTAIN, the margin at the floor (MINOR 14); cal ops 6 and 7 do the same |
-| 12 set margin | `i32 floor_ppm` | `u8 took`; into the record, saved by cal op 2; 1 .. 1 000 000 (MINOR 16) |
+| 12 set margin | `i32 floor_ppm` | `u8 took`; into the record, saved by cal op 5; 1 .. 1 000 000 (MINOR 16) |
 | 13 set clock | `u32 haste` | `u8 took`; thermal s a wall s, 1 on a bench; 1 .. 1000 (MINOR 22) |
 | 14 wep | `u32 ms` | `u8 took`; the clamp's thermal derate held at one that long, the trip standing; 0 ends the hold, 2000 at most (MINOR 25) |
 | 15 application | `u8 app` | `u8 took`; what the board is mounted in, into the record: 0 still air, 1 airstream, 2 enclosure, 3 fan sink, 4 cold plate, 5 PAO, 6 transformer oil, 7 a joint's holder (MINOR 30), 8 a 17 g finned aluminium strip in airstream - the network laid as in `thermal_app.c`, the identification started over (MINOR 26) |
@@ -251,7 +258,7 @@ Users: host, thermal, imu, angle, daq (host unleased, others 3 s leases).
 ### 10 DRIVE, `cmd_drive.c`
 
 Angles in urad, speeds in mrad/s, currents mA, volts mV; the window's
-means and deviations in micro-units.
+means and deviations in micro-units, the DC link's in mV.
 
 | op | Request | Reply |
 | --- | --- | --- |
@@ -296,12 +303,12 @@ are broadcasts. Design: [BOOT.md](BOOT.md).
 | 0 hold | `u32 session` | none; every node in the window stays |
 | 1 who | `u8 bits, bytes` | `u8 x12 uid, u8 type, u8 state, u8 unit`, from every node whose uid begins with those bits of the prefix; silence from the rest |
 | 2 assign | `u8 x12 uid, u8 unit, u8 position, u8 flags` | `u8 took`, from that node only; bit 0 of flags closes the termination |
-| 3 erase | `u8 type, u32 size, u32 crc, u16 chunks` | none; a node of that type clears RAM and takes the image's shape, another ignores the erase - a node whose RAM already holds a valid image of that size and crc keeps the image, and one whose store holds the image sealed copies the image into RAM: verified at once, nothing streamed |
-| 4 chunk | `u16 index, bytes` | none; 224 bytes into RAM at `index * 224`, the image's first word held back |
+| 3 erase | `u8 type, u32 size, u32 crc, u16 chunks` | none; an assigned node of the erase's type clears RAM and takes the image's shape, a node of another type ignores the erase - a node whose RAM already holds a valid image of the offered size and crc keeps the image, and a node whose store holds the image sealed copies the image into RAM: verified at once, nothing streamed |
+| 4 chunk | `u16 index, bytes` | none; 224 bytes into RAM at `index * 224`, the image's first word held back, a chunk already held ignored |
 | 5 missing | - | `u16 first, u16 count, bytes` - the bitmap of chunks held |
 | 6 verify | - | `u8 ok, u32 crc` over the final image |
-| 7 record | `u16 offset, bytes` | `u8 took`; the record's bytes into RAM |
-| 8 seal | `[u8 flags]` | `u8 took`; the record programmed where the words differ from the sector's, the first word written, the image valid; flags bit 0 persists the image: the store erased and written, the seal last, unless the store holds this image already |
+| 7 record | `u16 offset, bytes` | `u8 took`; the record's bytes into RAM, 2048 at most, refused before assign |
+| 8 seal | `[u8 flags]` | `u8 took`; refused before verify; the record's sector erased and programmed unless the sector holds every word of the record already, the first word written, the image valid; flags bit 0 persists the image: the store erased and written, the seal last, unless the store holds the image already |
 | 9 go | `u32 session` | none; a sealed node of the session jumps |
 | 10 state | - | `u8 state, u8 type, u8 unit, u8 position, u32 chunks_held, u32 chunks_of, u8 app_valid, u8 x12 uid, u32 image_bytes, u32 image_crc, u8 flags` - the image RAM holds verified, 0 for none, and assign's flags (MINOR 19) |
 | 11 dump | `u16 offset` | `u16 offset, bytes` - the record sector, 224 bytes a page |
@@ -312,8 +319,9 @@ States: 0 blank, 1 held, 2 assigned, 3 erased, 4 verified, 5 sealed.
 ### 12 CTRL, `cmd_ctrl.c`
 
 The board's loop: `machine.rig.parts` in C (`ctrl/`), a tick every whole number
-of PWM periods in the drive's sample, before the drive's step. Rows stream in,
-each held for the row's milliseconds, the last held. Channels in milli-units.
+of PWM periods in the drive's sample, before the drive's step. Rows stream into
+a queue of 64, each held for the row's milliseconds, the last held. Channels in
+milli-units.
 
 | op | Request | Reply |
 | --- | --- | --- |
@@ -348,7 +356,7 @@ said.
 
 | op | Request | Reply |
 | --- | --- | --- |
-| 0 lay | `i32 mass, i32 gravity, i32 x3 inertia, i32 x4 at_x, i32 x4 at_z, i8 x4 spin, i32 kappa, i32 x4 weigh, i32 wo_turn, i32 wo_pull, i32 rise, i32 lean, i32 drag, i32 inflow, i32 wo_wind` | `u8 took`; aero_params_t - kg, m/s^2, kg m^2 in billionths, m; the weights and the three rates in thousandths; the core's memory as before a first pass |
+| 0 lay | `i32 mass, i32 gravity, i32 x3 inertia, i32 x4 at_x, i32 x4 at_z, i8 x4 spin, i32 kappa, i32 x4 weigh, i32 wo_turn, i32 wo_pull, i32 rise, i32 lean, i32 drag, i32 inflow, i32 wo_wind` | `u8 took`; aero_params_t - kg, m/s^2, kg m^2 in billionths, m; the weights and the four rates (wo_turn, wo_pull, rise, wo_wind) in thousandths; the core's memory as before a first pass |
 | 1 step | `i32 x9 r, i32 x3 spin, i32 x3 vel, i32 height, i32 x4 given, i32 x4 lo, i32 x4 hi, u32 dt, bytes` | `u8 took, u32 cycles, u32 sysclk_hz, i32 x4 thrust, u32 bound, i32 x4 asked, i32 x4 gave, i32 x3 axis, i32 x3 miss, i32 x3 turned, i32 x3 pushed, i32 x2 head, i32 x3 wind`: a pass on the reading (aero_in_t, `dt` microseconds) and the payload, the author's 124 bytes (`machine.aircraft.aerolisp`); the cycles the pass took; aero_out_t. Refused before a frame is laid |
 
 ### Drive op 14

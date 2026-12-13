@@ -1,5 +1,5 @@
 """The robot's eyes and what it makes of them. A stereo pair on the robot's head rendered from the world, the
-disparity by block matching, depth from it, the points into the map it keeps of the room
+disparity by semi-global matching, depth from it, the points into the map it keeps of the room
 (`machine.eyes.voxels`) in its estimate's frame, its things boxes with their turn
 (docs/findings/sight.md).
 

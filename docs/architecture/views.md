@@ -1,35 +1,108 @@
 # Architecture: Views
 
 The terminal and what the terminal draws with: the pages and live views,
-the 3D renderers, the 2D drawings. Findings: [host](../findings/host.md).
+the 3D renderers and the renderers' C kernels, the 2D drawings. Findings:
+[pages](../findings/pages.md), [likeness](../findings/likeness.md).
 
 ```text
-terminal/           python -m terminal: loader, menu, readout
-terminal/pages/     the front page's entries, one module each
-terminal/views/     the live views (show_*.py), each runnable on its own
-terminal/ui/        what they draw with: stage, chrome (the house HUD: CRT snow, lock,
-                    clock, kana tags), screen, console, bindings (every page's
-                    keys, one table: Esc the front page, Tab's column, ?'s
-                    keys), taskbar (the key bar, its help, the folded column's
-                    rail), scroll, recorder (R: a page's rows to a
-                    CSV, its counter on the page), ..
-coaxial/graphics/   board renderer (wireframe pipeline + one module per concern);
-                    gpu (the raster and a lit mesh on a card, wgpu; the crew
-                    where none), gynoid (the figure's body, posed and lit),
-                    shapes and lit (a lit mesh's parts, its light and its
-                    braille), callouts (framed rows, leaders), quadcopter and
-                    scenery (the quad of machine.aircraft.quad and its course, drawn),
-                    inset (a picture in the viewport's corner, the
-                    instruments' frame: the robot's eyes' view; the quad's carried
-                    camera's, onboard)
-coaxial/draw/       2D drawings: dials, gauges, cross_section, thermal map
-tools/render/       renderer checks against the exporter; ansi2png; attitude (the
-                    view at a pose and a moment, to a PNG - no window); page (any
-                    page's last frame, simulated, to a PNG)
+terminal/           python -m terminal: the loader (pages/ read, listed on the
+                    front page, preloaded, the pick run in this process); the
+                    front page (menu: the chooser, L the tier, F the mouse to
+                    the turntable; menu_hover, menu_link, readout; stand: the
+                    turntable - the board, the robot standing, the quad
+                    hovering, torn one into the next); warmup (the progress
+                    before the front page while the cores compile); compiling
+                    (the machines' control systems compiled behind the front
+                    page, an entry greyed till the entry's machine is done);
+                    tier (the boards the pages run on, kept from run to run:
+                    SIM the firmware's C on this host, EMU the firmware's
+                    image on Renode, NAT the board on a serial port); boards
+                    (a bus of the robot's mirrored onto boards on Renode)
+terminal/pages/     the front page's entries, a module each, in ORDER: SESSION,
+                    BOARD ATTITUDE, SHAFT ANGLE, METER BRIDGE, MOTOR CONTROLLER
+                    (GATE DRIVERS or ROTOR OBSERVER), THERMAL OBSERVER,
+                    HUMANOID, QUAD ACRO FLYING, HELICOPTER 3D FLYING,
+                    ORNITHOPTER DUNE FLYING, AIRCRAFT XE AEROBATICS, BOARD CHAT
+                    (CCC, the local model; or the board's tools over MCP),
+                    SYSTEM ATLAS
+terminal/views/     the live views (show_*.py), each runnable alone: one a
+                    page, and show_capture (the AFE, the pins and both SPI
+                    parts at once, off the board's two rings) and show_render
+                    (the engine watched live) off the front page; the
+                    HUMANOID page's gym, humanoid_column, humanoid_keys,
+                    viewpoint, scanner (the eyes' classes, the things'
+                    affordances) and fkeys; drawn (where BOARD ATTITUDE is
+                    drawn); playback (a world run apart, drawn on a clock of
+                    the page's own)
+terminal/views/*/   a page's parts, a folder a page: aerobat, atlas, desk,
+                    helicopter, ornithopter, quad (with what every craft's
+                    page shares: the flight stepped apart, the HUD, the keys,
+                    the boards on Renode), rotor, session, thermal
+terminal/ui/        what the views draw with: the stage (stage, theme, screen,
+                    laid, marquee, aspect); the tube and the tube's frames
+                    (tube; refresh: a frame's period laid on whole refreshes;
+                    rate, tty_out; tty_plane: the cells in C; frame_trace,
+                    stalls); the house HUD (chrome: CRT snow, lock brackets, the
+                    clock, the page's tags in the locale's script, katakana by
+                    default; the CRT's optics: crt_fx, crt_coil, crt_retro,
+                    phosphor; glitch: a frame torn between two pictures); input
+                    (console, kitty); bindings (every page's keys, one table:
+                    Esc the front page, Tab the instruments' column, ? the
+                    page's keys, Q the terminal left); taskbar (the key bar, the
+                    help, the folded column's rail); scroll; recorder (R: a
+                    page's rows to a CSV, a counter on the page); ahead and
+                    worlds (a page's drawing and world started ahead of the
+                    page); demo (the motor turned on a board not a real one);
+                    sto (the STO chain in a word)
+coaxial/graphics/   the renderers, wireframe the pipeline and the map of the
+                    rest: the staged engine (engine, raster; crew: row bands
+                    drawn by processes; gpu, card: the raster on a card with
+                    wgpu, the crew where none answers); the board's STL (mesh,
+                    solids, creases, stereotype, preload), the board's light
+                    (paint, shading, shadow, strokes) and the scene behind the
+                    board (approach, ground; craft: a craft passing now and
+                    then); the lit raster (lit, shapes, fsaa, gpu_lit;
+                    gpu_motion: the motion blur); the robot (gynoid: the
+                    figure's body, posed and lit; form, likeness, garments and
+                    cloth, guards, livery, lettering, the coaxial build's
+                    mechanism, linkages and drives, hoses, seat, sneaker,
+                    head) and what the robot's page lays over the robot
+                    (horizon, arrows, props); the crafts (quadcopter,
+                    helicopter, ornithopter, aerobat; scenery: the quad's
+                    course; onboard: the quad's camera); the HUD overlays
+                    (avionics, reticle, rc_tx, retro_meters; foc_panel and
+                    quat_panel: the phosphor scopes); callouts and balloons
+                    (framed rows, leaders); inset (a picture in the
+                    viewport's corner: the robot's eyes' view, a camera's)
+coaxial/draw/       2D drawings: braille, smooth (the 16x quantizer), dial,
+                    gauges (every page's levels), desk (the meter bridge),
+                    cross_section, thermalmap, orientation and easel (the
+                    board's attitude in characters, and in the process
+                    terminal.ui.ahead starts), farm (the renderer in bands
+                    over processes), shutter, ascii3d, figures (the
+                    notebooks')
+tools/render/       the renderer held to the exporter (demo, oracle,
+                    facecheck, lightfit, tonecheck, rendershow); frames to
+                    PNG with no window (ansi2png; attitude: the view at a pose
+                    and a moment; page: any page's last frame, simulated);
+                    the terminal's frames (frames: a page's frame tail;
+                    stalls; uibench: what each surface costs); bluenoise (the
+                    halftone's mask); the robot's prints as CAD and FE (cad,
+                    csg, a joint's sketches, topo, fe_prints; prints: the
+                    printer's plates); the face rounds (face_round)
 ```
 
-- The repository's `render/`: the board's STL models and `render_demo.ps1`;
-  the repository's `terminal/`: a launcher a view (`adc.ps1`,
-  `angle.ps1`, ..).
+- The renderers' C11 kernels: `tools/cores/raster*.c` through ctypes - the
+  3D transform, splat and triangles, the braille fold, the board's light,
+  strokes, the 16x FSAA, cloth skinning, the 2D instruments, the CRT's and
+  the retro effects, a tube's cell planes; `quick_crt.c` and `quick_tty.c`
+  the CRT's trail and the cell planes in the interpreter's C API.
+- `run_view` (`terminal/ui/screen.py`): at most 30 frames a second
+  (`FPS_CAP`), a frame's period laid on whole refreshes of the screen.
+- The repository's `render/`: `models/` (the board's STL and the cube's) and
+  `render_demo.ps1` (`python -m tools.render.demo`); the repository's
+  `terminal/`: a launcher a view - `adc.ps1`, `angle.ps1`,
+  `gate_drivers.ps1`, `imu.ps1`, `rotor_observer.ps1`,
+  `thermal_observer.ps1`; `system_terminal.ps1` and `.sh` the terminal.
 - Suites: `test_render.py` the 3D engine stage by stage; the pages' in
-  `VIEWS` (`tools/dev/suites.py`).
+  `VIEWS` (`tools/dev/suites_views.py`).

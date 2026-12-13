@@ -403,7 +403,7 @@ def _hybrid(entry, budget, host, vram, reserve_gb, warnings):
     if not cpu_only:
         warnings.append('a split model measured about five times slower per '
                         'token than one wholly on the GPU')
-    # Every tok/s figure in this file was measured on an idle host, and the
+    # The speeds behind these warnings were measured on an idle host, and the
     # part of this choice that runs on the CPU is the part a busy host slows
     # down.
     if host.cpu_busy is not None and host.cpu_busy >= 40:

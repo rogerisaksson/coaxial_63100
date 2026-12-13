@@ -18,7 +18,7 @@
 #define BOARD_JOINT_LIMIT    0x01C0U
 #define BOARD_JOINT_CURRENT  0x0240U
 #define BOARD_JOINT_BANKS    5U
-/** A bank's span: 32 registers, 16 units. */
+/** A bank's span: 0x40 registers. */
 #define BOARD_JOINT_BANK_WORDS 0x40U
 /** The state's registers, read: angle urad (i32), rate mrad/s (i32), the worst NTC 0.01 C (i16), the
     envelope spent and the derate 1/10000 (u16 each), the status word (u16); then the BNO085's rotation vector

@@ -469,8 +469,9 @@ static cmd_status_t h_thermal_application(rd_t *in, wr_t *out)
   }
   if (!Board_ThermalSetApplication(app))
   {
-    wr_took(out, "an application is 0 .. 6: still air, airstream, enclosure, fan sink, "
-                  "cold plate, PAO, transformer oil - and the observer starts with the board");
+    wr_took(out, "an application is 0 .. 8: still air, airstream, enclosure, fan sink, "
+                  "cold plate, PAO, transformer oil, joint holder, finned strip - and the "
+                  "observer starts with the board");
     return CMD_OK;
   }
   wr_took(out, NULL);

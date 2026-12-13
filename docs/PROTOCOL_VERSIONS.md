@@ -6,12 +6,12 @@ appends; MAJOR breaks a codec.
 | MINOR | Change |
 | --- | --- |
 | 1 | gate op 10 alternate |
-| 2 | device 10 DRIVE; the DC link appended to gate op 0 |
+| 2 | device 10 DRIVE; the DC link appended to gate op 0; cal op 8 pages every parameter |
 | 3 | a DAQ record ends with `u16 count`; accumulate 0 closes on the clock; op 5 says the stride |
-| 4 | DAQ op 0 appends the buffer level, capacity and high-water mark |
+| 4 | DAQ op 7 the anti-alias chain, op 8 a tone; op 0 appends the buffer level, capacity and high-water mark |
 | 5 | DAQ op 4 appends the backlog |
 | 6 | IMU op 8 appends the three vectors, a `have` each |
-| 7 | DAQ op 1 appends a sensor mask; records append four i16 per sensor after the pins; op 5 appends the rows |
+| 7 | DAQ op 1 appends a sensor mask; records append four i16 per sensor after the pins; op 5 appends the rows; op 0 appends the task's mask and the build's selectable mask |
 | 8 | gate op 2 takes an optional period count; op 0 appends `periods_left` |
 | 9 | fixed-shape requests dispatch on their own CRC, not t3.5 |
 | 10 | drive op 14, the back-EMF observer chain |
@@ -43,5 +43,5 @@ appends; MAJOR breaks a codec.
 | 36 | device 12 CTRL kind 11 Rate: a whole angle's rise over a pass |
 
 MAJOR 2: thermal nodes went per leg, indices repurposed.
-A host ignores fields past the last known. `test_conformance.py` holds a
-live board to this document.
+A host ignores fields past the last known. `test_protocol_doc.py` holds
+PROTOCOL.md's op tables to the handlers.

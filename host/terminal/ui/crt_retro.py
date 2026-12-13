@@ -13,6 +13,7 @@ from rich.segment import Segment
 from rich.style import Style
 
 from coaxial.draw import braille as draw_braille
+from coaxial.graphics.avionics_retro import peak_joint_info
 from terminal.ui import crt_fx
 
 #: H-Hold micro-tear duration (s), max shifted rows, and corner chromatic misconvergence bounds.
@@ -332,25 +333,6 @@ def balance_scope(now, bal: float, stb: float, tag: str) -> list:
         (('%3.0fNm ' % min(999.0, pk_nm), _SC_VAL), ('%2.0fC' % min(199.0, pk_c), _SC_DIM)),
     )
     return _scope_rows(bits, inks, meta)
-
-
-def peak_joint_info(now) -> tuple:
-    """`(short_name, torque_nm, temp_c)` of the single highest-load or hottest humanoid joint."""
-    if not now:
-        return ('IDLE', 0.0, 25.0)
-    torques = now.get('torque') or {}
-    peaks = now.get('peak') or {}
-    temps = now.get('temp') or {}
-    best_j, best_sc, best_nm, best_c = 'IDLE', -1.0, 0.0, 25.0
-    for j, tau in torques.items():
-        nm = abs(float(tau))
-        pk = max(1.0, float(peaks.get(j, 100.0)))
-        tc = float(temps.get(j, 25.0))
-        sc = (nm / pk) + max(0.0, (tc - 45.0) / 80.0)
-        if sc > best_sc:
-            best_j, best_sc, best_nm, best_c = str(j), sc, nm, tc
-    short = best_j.upper().replace('LEFT_', 'L.').replace('RIGHT_', 'R.').replace('_', '.')
-    return short, best_nm, best_c
 
 
 def pack_icon(left: float) -> str:

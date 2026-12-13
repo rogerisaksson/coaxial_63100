@@ -5,13 +5,18 @@ fall, the goal reached and the jerk (`tools/sim/scenarios.py`; the scenarios
 held in `test_scenarios`: [scenarios](../findings/scenarios.md)). In order:
 each a mechanism with the scenes served as the DOD; none an entry a case.
 
-1. **The robot's support, whatever bears the weight** (`machine.senses.borne`):
-   a segment the skin feels pushed up is in the robot's support region, grounds
-   the robot and is a contact of the whole-body step; the board's step
-   (`wbc_wrench.c`) knows the soles alone. The floor's rise: item 12. DOD:
-   chair, soft bed, floor mattress and floor, down and up, no fall called; the
-   bed lain lengthwise from the errand's dock, the soles on the mattress, and
-   risen (test_errands).
+1. **The robot's support, whatever bears the weight** (`machine.senses.borne`,
+   `wbc_borne.c`): a segment the skin feels pushed up grounds the robot and is a
+   contact of the host's step (`machine.stack.wrench`, `wbc_step.c`); the
+   board's step (`wbc_wrench.c`) knows the soles alone. The chair and the bed
+   are sat on, lain on and risen from (test_errands); the floor mattress and the
+   floor are lain on (test_scenarios, test_floor), and the rise off the floor is
+   refused by name: item 12. The lodge's bench lays the robot along the bed from
+   the bed's end 103 of 112 starts (`tools/sim/house.py`); test_errands judges
+   the lie by the bed's share alone. DOD: up off the floor mattress and the
+   floor, no fall called; the bed lain lengthwise from the errand's dock, the
+   pelvis, the head and the soles over the mattress with the floor bearing none,
+   and risen, held in test_errands.
 2. **Weight handed over, never switched**: a sole's share of the robot's
    support continuous in the height's reading, the support region and the
    step's bounds, where a flag now. Where the support flickers the robot's step
@@ -111,10 +116,11 @@ each a mechanism with the scenes served as the DOD; none an entry a case.
     stand, 3 of 3; the lie flat, rolled within LIST.
 13. **The robot's posture a 1-jet a manifold** (asked; the kernel's
     `canonical_posture_bundle.lisp`): `modal.poses` lays the legs as what bears
-    the robot holds them (`latent.MANIFOLDED`) - soles, side and back the
-    crouch's column, a seat the thigh (`modal.seat`), a let-go leg an open
-    chain (`machine.moves.emancipation`); sat, the ask's hip and ankle stand
-    off the legs, the soles' share asking a crouch of legs the seat and the
-    floor hold together; the atlas's origins and columns the text's, read by no
-    law ([support](../findings/support.md)). DOD: sat, the ask's legs within
-    1 deg of the robot's (test_postures); a let-go thigh level; no scene lost.
+    the robot holds them (`latent.MANIFOLDED`); a hung leg's knee and ankle are
+    asked where the joints stand and the thigh level on the seat
+    (`cascade.opening`); the atlas's origins and columns are read by the scoot
+    (`machine.moves.clocked`) and by no posture law. Sat, the ask's hip and
+    ankle stood 6-8 deg off the robot's legs at 3f6d572f; test_postures holds
+    the ask nearer than half the crouch's ([support](../findings/support.md)).
+    DOD: sat, the ask's legs within 1 deg of the robot's, held by
+    test_postures; no scene lost.

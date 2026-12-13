@@ -1,7 +1,7 @@
 /** wbc_cone.c - a standing sole's wrench in its cone, for the step without an active set
     (wbc_wrench.c): clipped a part at a time for its rounds (`wbc_cone_bounded`); striding, met
-    a face at a time by the robot's inertia (`wbc_cone_taken`: machine.stack.wrench's `faced` and
-    `_taken`). */
+    a face at a time by the robot's inertia (`wbc_cone_taken`: machine.stack.rounds' `faced` and
+    `taken`). */
 #include "wbc.h"
 #include "wbc_solve.h"
 

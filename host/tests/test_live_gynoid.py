@@ -1,4 +1,4 @@
-"""The robot's prompt through the local model on its loop: each said as the page says it, judged under the surface.
+"""The robot's prompts through the local model, each said as the page says, judged under the surface.
 
 Each case types its prompt into the page's own path (`gym.submit_prompt`: the local model asked off
 the page's thread, `drain_plan` sending what it chose to the robot's worker) and steps its session,
@@ -165,7 +165,7 @@ def test_nothing_the_robot_can_do_moves_nothing(report):
 
 def test_rise_from_the_floor_refused_by_name(report):
     """'res dig' lying on the floor: the rise said and refused by name - the robot's legs' floor, the deep landing
-    (protocol item 12) -, the robot lies on, quiet."""
+    (the protocol's Test 3) -, the robot lies on, quiet."""
     import numpy as np
     from machine.process import sprung
     case = 'rise from the floor refused by name'

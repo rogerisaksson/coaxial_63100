@@ -1,1 +1,1 @@
-"""The QUAD page's parts: its traces."""
+"""The craft pages' parts: flight, boards, warm start, keys, HUD, cockpit, traces and wind."""

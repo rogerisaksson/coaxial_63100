@@ -325,3 +325,8 @@ the two hundred and fifty before these: [DONE_1-50](DONE_1-50.md),
     (2.37 -> 0.62 ms), SoA `raster_drape.c`, empty-tile `rs_flir_grade`
     (0.35 -> 0.013 ms) and C-API `unpack_overlay` (~3.2 -> 0.028 ms), gated
     in `test_vectorized` (10/10).
+18. The door charged walking ([errands](findings/errands.md)): F's door errand,
+    said mid-walk - the page's click on the door says F's offer since 3979e2f0 -,
+    walked out past the line at 40696eaf in 9 of 9 starts spread 0.02 rad and
+    0.05 s about test_errands' own, no fall, met at 6.0-21.6 s
+    (`tools/sim/offered.py door --jobs 9`).

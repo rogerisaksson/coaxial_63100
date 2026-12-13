@@ -1,13 +1,17 @@
 # Memory and Resource Leak Identification
 
-Memory, file-descriptor, handle, socket, thread, subprocess, GPU, and C11 heap
-leaks are audited with a layered toolkit covering both Python and C11 layers.
+Python memory, native heap, file descriptors and handles, sockets, threads,
+child processes and the C11 cores' memory errors are audited by two tools:
+`host/tools/dev/leak_audit.py`, a process's static and dynamic checks, and
+`host/tools/sim/leaks.py`, the robot's running sessions.
 
 ## 1. Optional Toolchain Setup
 
-Core runtime tools (`psutil`, `tracemalloc`, `warnings`, `gc`, `pytest`, `gcc`)
-are installed via `host/requirements.txt`. Optional leak-hunting packages live
-in `host/requirements-leaks.txt` so bench PCs and CI stay unaffected:
+`psutil` and `pytest` come with `host/requirements.txt`; `tracemalloc`,
+`warnings` and `gc` with Python; `gcc` with the toolchain `setup.ps1` installs
+(WinLibs on Windows). The optional analyzers live in
+`host/requirements-leaks.txt`, imported only where called, so bench PCs and CI
+run without them:
 
 ```powershell
 .\setup.ps1 -Leaks
@@ -15,60 +19,82 @@ in `host/requirements-leaks.txt` so bench PCs and CI stay unaffected:
 python -m pip install -r host/requirements-leaks.txt -c host/constraints.txt
 ```
 
-- **`pytest-leaks`**: CPython reference-count leak plugin (`pytest -R stab:run`).
-  Reference-count tracking requires a debug CPython build exposing
-  `sys.gettotalrefcount`; on standard release builds `leak_audit.py pytest-leaks`
-  reports the missing debug symbol cleanly instead of failing.
-- **`memray`**: Native C and Python heap profiler (`memray run --native`).
-  Wheels target Linux and macOS (`; sys_platform != 'win32'`); Windows hosts
-  run `memray` in `coaxial-runner` via `leak_audit.py memray`.
+- **`pytest-leaks`**: CPython reference-count leak plugin, run as
+  `pytest -R 3:3` on `host/examples/pytest_production_line.py` unless
+  `--suite` names another. Reference counts need a debug CPython exposing
+  `sys.gettotalrefcount`; elsewhere `leak_audit.py pytest-leaks` says which of
+  the two is missing and passes.
+- **`memray`**: native C and Python heap profiler (`memray run --native`).
+  Wheels target Linux and macOS (`; sys_platform != 'win32'`); on Windows, or
+  with `--container`, `leak_audit.py memray` runs memray in the
+  `coaxial-runner:latest-3.12` container (4 CPUs, 8 GB).
 - **`cppcheck`**: Optional C11 static analyzer shipped alongside MinGW `gcc` on
   Windows WinLibs and standard Linux packages.
 
 ## 2. Callable Audit Commands
 
-Use `host/tools/dev/leak_audit.py` for static and dynamic leak sweeps and
-`host/tools/sim/leaks.py` for long-horizon simulation, recording, and 3D view
-growth checks:
+`leak_audit.py` takes one mode; `--suite` (repeatable) replaces a mode's
+default suites, `--jobs` the parallelism. `leaks.py` reads memory as the
+process's private bytes: MuJoCo's arenas and the C cores' blocks are native,
+out of `tracemalloc`'s sight.
 
 ```powershell
-# Unclosed files, sockets, pipes, subprocesses, SharedMemory (-W default::ResourceWarning)
+# 12 suites under -W default::ResourceWarning: an unclosed file, socket, pipe or subprocess
 python -X utf8 host/tools/dev/leak_audit.py warnings
 
-# Repeated-cycle tracemalloc + psutil (private/USS, handles/FDs, threads, children) + gc
+# A workload (--target native|relays|recordings) warmed 3 times, then --cycles (default 15):
+# private MB, handles/FDs, threads, children, gc objects, the top 5 tracemalloc lines;
+# exit 1 where handles, threads or children grew or a ResourceWarning was caught
 python -X utf8 host/tools/dev/leak_audit.py python --target native --cycles 20
 
 # CPython reference-count leak check (debug CPython builds exposing sys.gettotalrefcount)
 python -X utf8 host/tools/dev/leak_audit.py pytest-leaks
 
-# Native C + Python heap profiling and leak trees (native on Linux/macOS, Docker on Windows)
+# memray --native over leaks.py relays (4 relays, 40 passes) or --script FILE: stats, summary
 python -X utf8 host/tools/dev/leak_audit.py memray --container
 
-# Parallel static C11 analysis (cppcheck + gcc -c -O1 -fanalyzer across first-party C11 files)
+# cppcheck over the first-party C trees + gcc -c -O1 -fanalyzer on each tracked .c, in parallel
 python -X utf8 host/tools/dev/leak_audit.py c-static --jobs 24
 
-# Dynamic AddressSanitizer + UndefinedBehaviorSanitizer over C11 core suites in Linux container
+# AddressSanitizer + UndefinedBehaviorSanitizer over 15 C11 core suites in the Linux container
 python -X utf8 host/tools/dev/leak_audit.py c-asan
 
-# Long-horizon simulation restarts, recording teardown, and per-frame terminal page memory slope
+# warnings, python and c-static; memray and c-asan too with --container
+python -X utf8 host/tools/dev/leak_audit.py all --container
+
+# Worlds laid anew as a restart lays them (--relays 16, --passes 300): MB a relay on the
+# loop's own collector and collected through, the old worlds' models and bodies still held
 python -X utf8 host/tools/sim/leaks.py relays
+
+# 3 recordings begun and ended as the page's R does: hooks and writer processes left behind
 python -X utf8 host/tools/sim/leaks.py recordings
+
+# Each page (or the pages named) drawn 200 and 1000 frames, each run a process apart:
+# kB and objects a frame, the kinds grown most
 python -X utf8 host/tools/sim/leaks.py pages --frames 200 1000
+
+# The same measured on another tree's host/ first, then here
+python -X utf8 host/tools/sim/leaks.py relays --against TREE
 ```
 
 ## 3. Triage and Verification Workflow
 
-1. **Separate warm-up from linear leaks**: Run warm-up passes before snapshots
-   (`tracemalloc`, `psutil`, `leaks.py pages --frames 200 1000`) and check
-   growth across two intervals. Bounded caches and one-time GPU/Vulkan thread
-   pools plateau; real leaks scale linearly with cycles or frames.
-2. **Trace exact allocation stacks**: Use `tracemalloc` snapshot diffs
-   (`compare_to(snap0, 'traceback')`) for Python objects and
-   `memray tree --leaks` for native allocations in C extensions, MuJoCo, and
+1. **Separate warm-up from linear leaks**: `python` runs the workload 3 times
+   before the first snapshot; `relays` lays 3 worlds and waits for the held
+   builds (`tools.cores.held.settled`) before counting, then counts the later
+   half; `pages` takes the difference of two lengths. A bounded cache
+   plateaus; a leak grows with cycles, relays or frames.
+2. **Trace exact allocation stacks**: `python` prints the five lines that grew
+   most (`tracemalloc` at 10 frames, `compare_to(snap0, 'lineno')`) for
+   Python objects; `memray` prints `memray stats` and `memray summary` of a
+   `--native` profile for allocations in C extensions, MuJoCo and the
    compiled C11 libraries.
 3. **Eliminate C11 UB and dangling state**: Run `leak_audit.py c-static` and
    `leak_audit.py c-asan` whenever C11 cores, harnesses, or CPython C
-   extensions (`host/tools/cores/quick*.c`) change.
+   extensions (`host/tools/cores/quick*.c`) change. `c-asan` runs with
+   LeakSanitizer off (`detect_leaks=0`) and reports memory errors and
+   undefined behaviour; leaks are `-fanalyzer`'s (static) and
+   `memray --native`'s (at run time).
 4. **Verify teardown invariants across platforms**: Run affected suites through
    `run_tests.py` on Windows and Linux (`--container`, plus `--container sve2
    --bare` for C11 cores), confirming zero `ResourceWarning` lines and zero

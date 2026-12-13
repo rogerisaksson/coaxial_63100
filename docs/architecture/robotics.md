@@ -1,52 +1,78 @@
 # Architecture: Robotics
 
 The executive any robot here runs on, and the robot round the loop
-([planners](planners.md)): the build, the world, the senses, the run, the
-identification. The robot's figure: [kinematics](kinematics.md); the drives:
-[drivetrain](drivetrain.md); the eyes and the way among things:
-[eyes](eyes.md). Findings by subject: [FINDINGS](../FINDINGS.md#subjects).
+([planners](planners.md)): the build, the world, the senses, the law. The
+texts the law reads: [texts](texts.md); the robot's processes, identification
+and analyzers: [process](process.md); the figure, the static meta-compiler
+and the body's compiled tables: [kinematics](kinematics.md); the whole-body
+step: [solvers](solvers.md); the drives: [drivetrain](drivetrain.md); the
+eyes and the way among things: [eyes](eyes.md). Findings by subject:
+[FINDINGS](../FINDINGS.md#subjects).
 
 ## The executive
 
-`machine/rig/` (and `machine/errors`): any board family, no import of one.
+`machine/rig/` (and `machine/errors`): any board family, no import of one;
+the `machine/libm` modules: the robot's elementary functions, one set of bits
+on every machine.
 
 | Module | Is |
 | --- | --- |
 | rig/roles | Input, Stream, Output, Controller; Part: Filter, Estimator, Regulator |
-| errors | the library's exceptions |
+| errors | what the machine layer raises: MachineError, a refusal in words a board family's errors subclass, and BusFault, a bus refusing frames systematically; `require`, `checked` |
+| libm | the robot's elementary functions under numpy's names, sin to power, and a whole power as products (`sq`, `cube`, `quart`), never `**`: wbc_libm.h's bits on every machine through `tools.cores.libm_quick`, else the numpy twin |
+| libm_twin | wbc_libm.h's twin in numpy, IEEE 754's basic operations and square root alone: the bits `test_libm.py` holds the C to, and `machine.libm`'s fallback where no compiler builds the extension |
+| libm_tables | the libm's polynomial coefficients and tables, written by `tools/cores/libm.py` |
+| libm_bound | MuJoCo loaded once a process with MuJoCo's libm imports bound to the robot's functions: mujoco.dll's import table on Windows, libmujoco.so's GOT on Linux, floor and sqrt left |
 | rig/controller | a Loop of Feedbacks over float channels |
 | rig/cyclic | the controller's pass data-oriented: a frame, the parts as steps over rows, one edge |
-| rig/parts, panel, wiring | the parts, the panel, the wiring |
-| rig/ansi | the palette |
+| rig/parts | the parts a `Loop` is wired from, floats in and out, each made with no arguments: filters (Gain, Slew, Wrap, Rate, LowPass), estimators (SpeedKalman, Eso), regulators (PI, AngleHold, Direct, SpeedPI) |
+| rig/panel | a loop's panel in a notebook, in the terminal's motif: the feedbacks listed with + and -, the selected one's picture, channels, slots and parameters, save; a change applied to the running loop at once |
+| rig/wiring | a wired `Loop` as the terminal draws the loop: a box per setpoint group, source, part and sink in flow order, a channel one ink wherever the channel appears; one feedback as a block diagram (`feedback`) |
+| rig/ansi | colour in one place: the xterm-256 palette and codes, the grey, board and thermal ramps, cells run as escapes (`run`); escaped text parsed and drawn as an image or a PNG (`parse`, `image`, `png`) |
+| rig/hud_locale | the HUD's lettering by the machine's locale (`COAXIAL_LOCALE`, `LC_ALL`, `LANG`, the system's): an Asian locale's own script, half-width katakana elsewhere (`pack`); the cells a grapheme cluster or a wide character takes (`display_width`, `pad_cells`), no column sheared |
 | rig/sequencer | lines or tables: a step waits for targets or tests, the step's time a timeout; jumps, routines; check, summary |
 | rig/alarms | L H logged; LL HH and stop() trip; the sequencer's hooks |
-| rig/nodes | Node, Nodes, FAMILIES |
+| rig/nodes | the application's IO: a board a `Node` (a type, a bus and unit, modules of float channels, the actuators the board offers), the boards on every bus found by each family of FAMILIES (`Nodes.discover`), loops over the nodes' channels |
 | rig/machine | Machine, Actuator, fit; node_hz: a feedback the node runs, the host forwarding |
-| rig/modes | where a machine's boards run: the hardware, a stand-in, the boards' images emulated, or none; the tiers the robot's page affords in real time by the machine's cores (`TIERS`, `chosen`), the page's BUSES box saying which tier runs and with what headroom |
-| rig/routines | types: a body of subsystems, a bus each |
-| rig/live | fed a line at a time, a buffer, woken with a line, a failsafe |
-| rig/simulated | pack, camera |
+| rig/modes | where a machine's boards run: the hardware, a stand-in, the boards' images emulated, or none (`ExecutionMode`); the tiers the robot's page affords in real time by the machine's cores (`TIERS`, `chosen`), one line of the tier chosen and what each other tier would take (`told`, at the page's boot) |
+| rig/routines | machine types (`TYPES`): a body of subsystems, a bus each, and the routines a program calls by name |
+| rig/live | a machine run live: a chunk checked whole and played from a buffer of `horizon` seconds, text fed a line at a time, `wait` answering in one line; a failsafe after `timeout` seconds of silence |
+| rig/simulated | the robot's other boards stood in: a battery pack and a head camera |
 | rig/virtual | VIRTUAL: a type's joints where told, no board |
 | rig/dynamic | a body with mass as a Machine's nodes: a drive a joint, the pelvis's pose (`machine.world.physics`) |
 | rig/streams | the streams of the robot's subsystems, each on a separate clock: what a gate records of the robot |
 | rig/gate | the robot's streams gated to a file as a scope acquires: a trigger, the windows around the trigger, re-armed |
+| rig/gated | a gate's file read back (`read`), a gate told short by a field's largest entry (`told`); the scope's writer process, each gate piped in and written with the commit HEAD stood at |
 
 ## The robot
 
 | Module | Is |
 | --- | --- |
 | body/build | the build as made: the chassis' tubes, the guards and the shells, what they hold, the drives where they sit |
-| body/guards | the guards as built: foam slabs on the limbs and the trunk on steel struts off the tubes - the masses and the boxes the floor and the robot's own segments meet |
+| body/guards | the guards as built: foam slabs on the limbs and the trunk on steel struts off the tubes, or clipped on carbon hoops where the build tells hoops (`HOOPS`) - the masses and the boxes the floor and the robot's own segments meet |
 | body/gait | the gait numbers of the robot's build: each derived on the build, Froude-similar on another's leg and mass |
 | body/capsules | the kernel's 18 capsules by name and pair on the robot's skin, the clearances in closed form and their log-sum-exp, each pair's and each capsule's evading joints (the text's barriers' and synergies') |
 | body/bemf | the torque bounds of the robot's drives under back-EMF: the kernel's quadrant law on the DC link's volts, the bounds of the boards' current loops |
 | body/dclink | the robot's DC link: the packs and the boards' capacitance under the drives' power, the boards' d-axis bleed past the text's onset |
-| world/physics | DYNAMIC: the figure in MuJoCo, a drive a joint |
+| body/battery | the robot's pack as the cells are: the rest volts by the charge left along the maker's curve (`library/cells.toml`), the resistance by temperature and charge, the bus sagging under the drives' draw and lifted braked into (`drawn`); `CHARGED` the share of the charge the BMS stops at |
+| body/cables | the robot's harness off the robot's geometry: five daisy-chained DC trunks, the boards' tap stubs and phase leads (`dc_bus`, the DC link's), five 120-ohm STP RS-485 links (`rs485_buses`, the SIL buses' lines) |
+| body/carried | what each drive turns a posture at a time, read off the segments as built: the limb swinging, the body a planted sole carries about the joint, and gravity's tipping stiffness on the carried body (`table`) |
+| body/looped | the servo table solved: a drive's stiffness the stiffer of the limb's and the stance's needs under the structure's series stiffness and the phase margin the bus's dead time leaves, the damping by one ratio (`machine.solver.loops`, `control.toml`'s targets); read by the programs on the boards' servos (`machine.process.joints`) and the stand's campaign, never by the law |
+| body/fits | a bought unit's fit as the library states the fit: the still body's and the hub's drums (`drums`), the front wall the unit hangs in on elastomer bushes and the turn the unit winds there at the momentary torque (`hung`), the joint's fitted mass (`mass`) |
+| body/thermals | a drive's thermal figures off the parts library and the build: the stator's heat capacity, the board's mount to the stator, clothing's insulation by kind (ISO 9920); the rows `machine.body.heat` keeps a joint's drive by |
+| body/rc_servo | model servos as bought (`library/servos.toml`), the crafts': a servo's speed and stall torque at a bus's volts on the line between the datasheet's two (`at`), a bank stepped as world_servo.c's columns, bit for bit (`Bank`) |
+| world/physics | DYNAMIC: the figure in MuJoCo at a 1 ms step, a drive a joint holding the drive's setpoint by PD, on the limbs' buses or in the world |
+| world/queries | `World`'s asks: a shove, a harness hung and the harness's load cell read, a lace snagged, a board glitched (SOA or hot), a board's gates armed, shorted or off; what the drives draw, gaps between segments and to the floor's slab, the loose hinges, the pose with the soles' loads, work and heat |
+| world/wiring | `World`'s boards wired and released: the limbs' bus processes over one shared block (`wire_buses`, `machine.rig.buses`), the `native://` boards (`wire_native`), both closed (`close`) |
 | world/room | the robot's glazed mountain lodge: timber walls, a glass gable holding the door, a roof under snow, a deck with a glass rail and a stone terrace a step up, a loft stair; the furniture, a lamp |
+| world/boxed | the lodge's boxes as the page and the robot's eyes' stand-in see the boxes, a moved one told anew: each prop's kind, centre, half sizes and turn, the door at the door's swing, the lamp lit (`props`); the stool drawn round (`rounds`) |
 | world/floor | the slab, a sill, a patch, a rug, a stair, bricks, a board; a scene's lay (`lay`), the robot's grounds the lodge's deck and stairs among them |
+| world/shown | what lies on the floor as the robot's page shows the floor: the floor's events, chairs, bed and slopes as boxes (`props`), each contact's dent in the mattress (`dents`) |
 | world/chair | a chair's body as parked by the floor: the seat at a height, the back, the four legs |
 | world/loose | the room's loose things: free bodies on the floor, held there by their feet's grip alone |
+| world/stiction | friction at rest and sliding on MuJoCo's contact rows: a row sprung on the contact's slip since sticking holds the load; past the cone the slip yields and the contact slides on the sliding share (`loose.shares`), sticking again inside the sliding cone; in C between MuJoCo's step's halves and after the step (wbc_world_stuck, wbc_world_slipped), to the bit |
 | world/harness | the robot's harness: the pelvis hung as found by springs on place and turn, and the load cell |
+| world/hoses | the robot's hoses across the joints in a MuJoCo world of the hoses' own (`World`): MuJoCo's cables hung from the fittings (`spans`, the build's `hoses/<build>.toml`), the segments carried on (`follow`), each hose's centre line (`lines`); a hose's pull on the robot left out |
 | world/steps | the world's steps between MuJoCo's in C, where nothing else is asked of them (`tools.cores.world`) |
 | world/passing | the world's pass in C laid once (wbc_pass.c): the struct pointed at the robot's arrays and MuJoCo's |
 | world/struck | what of the robot touches anything else, the world's truth: what struck, how hard, how fast |
@@ -55,12 +81,12 @@ identification. The robot's figure: [kinematics](kinematics.md); the drives:
 | senses/estimate | the pelvis's place and speed of what the robot measures: the IMU carried, drawn to the bearing insoles; how fast they slide |
 | senses/inekf | the robot's pelvis by a right-invariant EKF on SE_2+3(3) beside the estimate: the IMU's pass means, the soles' and the core's rolling contact points weighted by the observer |
 | senses/grip | the floor friction the robot feels at each sole: what a sliding sole uses |
-| senses/touch | what the robot's skin and soles feel, with no branch: upper-body admittance yield, sole trip clearance and continuous twist gating |
+| senses/touch | what the robot's skin and soles feel, with no branch: a touch above the soles across the going brakes and stands the robot till RESUME_S after the touch is gone, one along the going walked out, the going toward the push cut for FELT_S; each sole's clearance over an edge EDGE_M up; in C, wbc_touch.c |
 | senses/borne | what bears the body off the soles, as felt by the skin: the law's support, the step's contacts |
 | senses/field | the blind seek of the robot's pelvis: where the rows wait on a seat not bearing the robot, the robot's height seeks down at the text's speed through a virtual mass and damping |
-| senses/observer | the robot's generalized momentum observer, blind, in C (wbc_gmo.c): the drives' torques, encoders and IMU over the chain's M(q), at the kernel's 35 Hz, split over the kernel's patches by four least squares, each normal pushing; a pass over the working set alone (working_envelope_scoper.lisp): the unknowns that can push, the capsule pairs staged within the text's envelope, the same bits as the whole |
+| senses/observer | the robot's generalized momentum observer, blind, in C (wbc_gmo.c): the drives' torques, encoders and IMU over the chain's M(q), low-passed at the kernel's 35 Hz, split by least squares over pushes alone (Lawson-Hanson) - the patches' points, a joint on a stop, two capsules touching -, each hinge's row within the hinge's friction band read as friction, solved again till none crosses, 8 rounds at most (WBC_GMO_ROUNDS); a pass over the working set alone (working_envelope_scoper.lisp): the unknowns that can push, the capsule pairs staged within the text's envelope, the same bits as the whole |
 | senses/momentum | the robot's momentum observer laid in C once on the law's body: the points, pushes, stops and capsules |
-| senses/situation | where the robot is, read from the sensors each pass: the text's caps (`defsituation`) blended over the law's rhythm as far as the robot is in each (`motion.gripped`), the deepest one's name to telemetry (`state['situation']`) |
+| senses/situation | where the robot is, read from the sensors each pass: the text's caps (`defsituation`) blended over the law's rhythm as far as the robot is in each (`situation.gripped`), the deepest one's name to telemetry (`state['situation']`) |
 | law/motion | the pass of the robot's branchless inner law on the sensors alone: sensed, latent, impedance, wrench (or wbc), directional surety and the drives' observers |
 | law/waits | the rows of the robot's table that wait a pass - halting the rhythm while the capture point steps the robot, raising the robot while something bears the body, lowering the robot while nothing does - and those that wake the rhythm; in C bit for bit |
 | law/gait | the robot's standard gait and modifiers: the walk's parameters as the lisp's streams fold them, moved by named amounts (pace, stride, swing, sway, roll, turn, rock, crouch, lean, width): a gait take's, a catwalk's roll |
@@ -71,49 +97,9 @@ identification. The robot's figure: [kinematics](kinematics.md); the drives:
 | law/margin | the insert's discrete phase margin: the return ratio of the robot's loop at the kernel's four probe frequencies by a first-order quadrature lock-in, each in turn; the kernel's rollback of K_d and gamma |
 | law/supervisor | the anti-spasm insert's numbers laid as the robot's master bus (anti_spasm_supervisor.lisp) |
 | moves/seated | the robot's legs and centre of mass sat or sitting down: the knee and ankle a seen seat asks, where they put the centre of mass |
-| stack/rounds | the layout of the step's unknowns and the rounds' clips, as wbc_rounds.c: a sole's cone, a contact's push within GROW_N of what the contact bears and the cap, the friction kinetic against a slip felt past SLIDE_M_S along the slide the robot's text says, the faces a wrench is past, what the floor cannot give taken by the robot's inertia striding |
-| stack/shrunk | the answer of the robot's step inside the drives' bounds (wbc_shrunk.c): each drive's box, the robot's clamp as derated within the back-EMF bounds, an ask shrunk as one into the clamp |
-| texts/dsp | the ortho-DSP suite (lisp/humanoid/suite/), the dual-domain kernel's (lisp/humanoid/kernel/, the ops' mechanisms `kernel`) and the runway's dialect evaluated to gaits: their stages, transitions and maneuvers' acts in order |
-| texts/packages | the ortho-DSP's lisp modules on disk: a folder's files, each after those the file's package uses |
-| texts/patch | a transition on the robot's loop: lisp read as forms, a morph as contiguous curve rows on the bar grid, begun locked to double support |
-| texts/maneuver | the suite's maneuvers as the robot's texts: a stunt's patch played on the one the stunt rises from, the stunt's acts the robot's phases, each paced to the springs, the arms held; a preload pans what bears the robot and the legs' springs to the soles before a cross-fade onto them; the bed's patches read, not played |
-| texts/acts | the suite's acts as phases of the robot's text (`maneuver`): an envelope's knee the robot's height, a seat's landing (`seated`), a cross-fade the furniture taking the robot, a cascade or a gate a node a phase, a recline the trunk's ramp, a pendulum refused past the modes' reach |
-| texts/curves | the suite's curves as shares of the way, and as quintics for a row's blend |
-| texts/voicing | a gait voiced on the row of the robot's walk by the gait's changes off the nominal; what has no voice named, what the robot cannot do refused by name |
-| texts/tune | the autotuner's text (meta_ast_autotuner.lisp) on the robot's texts, the suite's and the gym's given as an argument: the grammar, each literal a root reaches where written (the gym's by the slot the literal's clause lays), what each moves of the robot by evaluation, the damped least-squares step, the texts spliced |
-| texts/kernel | the dual-domain kernel's ops by the mechanism each feeds; the texts read and their stages' defaults |
-| texts/lowering | the kernel's AST-to-SoA lowering: a gait folded into a bank of the kernel's ABI over the robot's nominal's (wbc_soa.h: the text's fields at the ABI's offsets, a biquad a node seeded on the robot's value, the manifolds' weights, the capsules), carried as an rcu table's words; the biquad of the robot's loop in C |
-| texts/takes | the mocap takes as rows for the robot's loop: a posture take's voices at the beats, a gait take's amounts on the robot's standard gait, entered over the half period of the robot's leg, told by the bench |
-| texts/gcode | humanoid G-code: a general rig's joint angles from a mocap, made the robot's own, read as the robot's program |
-| texts/says | what the robot can be told, scanned from the sources themselves - no register written by hand |
-| texts/calls | what the robot's law calls, by name, a count each, between two takes: the law's own functions and the C cores |
-| texts/kept | a pure function's results kept pickled by key: each call a separate copy, made once |
-| process/sprung | the latent loop run: the robot's world read and told through the edge, the law's pass between; the process, paced to the clock: the one thing that moves the robot |
-| process/worker | the robot's outer loop and session: discrete commands mapped to continuous setpoints, each logged with the epoch and pass, falls recovered; the page's states |
-| process/gaits | the robot's gaits as said: a gait entry heard, laid as rows on the table from where the robot is |
-| process/joints | the robot's joints driven as said: a program of poses on the drives' own servos, the law's torques aside |
-| process/sensed | the law's sense of the robot at the lay (`wbc.sense`), by the sensors and the estimate |
-| process/page | the robot's state as heard by the page: the stage, modes, horizon and things; the tilt from the world |
-| process/rcu | the robot's loop and a tuner apart with no lock: rings of the passes, a double bank of tables in 64-byte lines (SoA), a seqlock and a took word between them; the loop's side C (wbc_rcu.h), the block locked in memory |
-| process/tap | the side of a tuner in the robot's loop: the raw passes copied (the contacts in C, `wbc_pass_tapped`), cooked and measured on the tuner's core, a table laid at the barrier (lateral crossing, both soles locked, the last blend done) blended minimum-jerk |
-| process/worn | the windows of the robot's wear beside the loop: each read and filtered, the load laid LAND passes on |
-| process/watch | the robot's telemetry reduced: analyzers firing sparse events on the body's own triggers |
-| process/introspect | the latent, impedance and wrench layers of the robot's loop live, for a debugger or the local model to attach to |
-| process/kinematics | the robot's measured modes, way-frame kinematics and drive commands named for introspection |
-| process/apart | a world stepped in a process apart, paced to the wall and kept to what the page has shown |
-| process/aside | a process beside the robot's loop: a module of this tree served alone, asks pickled down stdin |
-| process/placed | the robot's processes placed by the host's own topology: a core apart, the loop's on a cache apart |
-| process/commit | the commit the robot's recordings are made at: HEAD of the checkout their folder sits in (`head`) |
-| identify/sysid | the robot's body identified of the edge alone: Newton-Euler down the tree, the base parameters; the pelvis's rows off the insoles or a load cell |
-| identify/regressor | the robot's Newton-Euler regressor: tau = Y(q, v, a) theta, the drives' torques at N states of the model |
-| identify/campaign | the stand's campaign; each gearbox and rotor read |
-| identify/wear | the robot's drift and a load off the rows on-line; bands, alarms, service |
-| identify/identified | the robot's corrections over the build: the least move of the links and drives that fits a campaign, TOML, laid over the law's model whole |
-| analyzers/said | what the robot was told and how the robot fared |
-| analyzers/phases | the robot's doing's flips, as `told.Run` counts them |
-| analyzers/motion | the robot's joints' motion a phase, on the peaks held between snapshots |
-| analyzers/support | what bears the robot, as read by `told.Run.borne` and the fall probes |
-| analyzers/landing | what of the robot strikes what the robot falls on, how hard and how fast: the world's truth (`struck`) |
+
+The texts the robot's law reads: [texts](texts.md). The robot's processes,
+identification and analyzers: [process](process.md).
 
 - `host/tools/sim/`: look (a HUMANOID recording a stage a row); replay (a
   recording's commands run again, pass for pass); scenarios (each scene
@@ -143,29 +129,27 @@ identification. The robot's figure: [kinematics](kinematics.md); the drives:
 
 | Suite | Holds |
 | --- | --- |
-| `test_gynoid.py` | the body on fantasy boards (`physics.ENVELOPE` 0, the boards' SOA never binding): clothes, look, a leg by the foot, a virtual and a dynamic machine, the skeleton, the drives' mounts and gearboxes, kinematics as motors |
-| `test_dsp.py` | the ortho-DSP suite read as written, the kernel read whole, a patch voiced on the robot's walk by the patch's changes, a gallop, a sprint and a carioca refused by name, the runway's dialect alike, the robot's walk converted against the same walk, unchanged |
-| `test_kernel.py` | the dual-domain kernel on the robot's loop: the momentum observer against the skin walking and seated; the chest's yaw leaking nothing standing; what bears the robot weighed as felt; the capture point's barrier; a pulled chair; the observer's working set scoped as whole, bit for bit, walking and crouched |
-| `test_tune.py` | the autotuner's text read; the robot's texts given play as files; every literal walked where written, the robot's gym's by slot; each one's reach on the robot - the runway's, the sit's, the walk's -; the autotuner's step a QP; a run's residuals and the verdicts on a step; a link's rings and banks, the robot's walk linked as unlinked bit for bit, the raw passes cooked as MuJoCo reads them, the walk measured at runtime with the loop apart, a table laid at the barrier blending C2 |
-| `test_floor.py` | the robot's floor: the plane under the soles, the grip the robot feels, the situations that cap the rhythm |
+| `test_gynoid.py` | the body on fantasy boards (`physics.ENVELOPE` 0, the boards' SOA never binding): clothes, the mechanism and actuator views, a leg by the foot, a virtual and a dynamic machine, the skeleton, the drives' gearboxes, mounts and units' bearings, every build run, the static compiler, the tiers by the machine's cores, the referee and the drives' averages in C |
+| `test_kernel.py` | the dual-domain kernel on the robot's loop: the kernel's texts read whole; the momentum observer against the skin walking and seated; the chest's yaw leaking nothing standing; what bears the robot weighed as felt; the capture point's barrier; a pulled chair; the DC link under the link's clamp; the field's seek of a seat not found; the invariant EKF drifting less than the estimate; the observer's working set scoped as whole, bit for bit, walking and rising from a seat |
+| `test_floor.py` | the robot's floor: the plane under the soles and a grown prop bearing, the grip the robot feels, the situations that cap the rhythm; a lie and a scoot on the floor, the legs' release and the release's order, the tour's rises from the chair and the bed, an errand refused by name lying on the floor |
 | `test_situation.py` | the robot's situation: the text's bounds and caps, each entered unannounced told within a second |
-| `test_gvs.py` | the measures' dimensionless frame (Hof), SO(3)'s geodesic, the gates on them (`tools/sim/gvs.py`) |
-| `test_scenarios.py` | the robot's scenarios that hold (`tools/sim/scenarios.py`): a scene placed, commanded as a player would, the goal met by the world's truth |
-| `test_replays.py` | the robot's runs recorded on the page (`tests/replays`), each command at the same pass, none ending in a fall; a fall recorded on the page kept in `tests/replays/falls` till the robot stands (none open) |
-| `test_sysid.py` | the robot's identification: drives, links, a payload, boxes, rotors; corrections; a world 15 % off; a harness |
-| `test_wear.py` | on-line: a load read walking, a knee's friction and a hip's torque named; a box's play |
-| `test_sysid_live.py` | the robot's identification off the stand: the model held to the walk on a world off the figure; the robot's weight and the weight's moments standing on the insoles |
-| `test_compiled.py` | the robot's numpy compiled to C (`tools.cores.bodied`) beside numpy's own: the reductions and ties of zeros, the robot's state in place, the sensing at random configurations, the law's compiled parts at every pass walking |
-| `test_ported.py` | the hand ports of the robot's law in C beside their python at every pass of the walk, bit for bit: the surety field, the touch's filter, the twist's step, the table's waits, the brace on the solve; each step's time |
+| `test_gvs.py` | the measures' dimensionless frame (Hof), SO(3)'s geodesic, GVS and the gait profile score, the gates on the measures refusing a hesitant, limping or stiff start (`tools/sim/gvs.py`); the ballistic wire's rows; a take drawn as a strip |
+| `test_scenarios.py` | the robot's scenarios that hold (`tools/sim/scenarios.py`), each laid turned three ways (`WOBBLES`): a scene placed, commanded as a player would, the goal met by the world's truth; the referee judging by touch |
+| `test_replays.py` | R's recording, a row a state and the commands beside the rows; the robot's runs recorded on the page (`tests/replays`), each command at the same pass, none ending in a fall; a fall recorded on the page kept in `tests/replays/falls` till the robot stands (none open) |
+| `test_compiled.py` | the robot's numpy compiled to C (`tools.cores.bodied`) beside numpy's own: the reductions and ties of zeros, the robot's state in place, the sensing at random configurations, the law's compiled parts at every pass walking; the tracer's rules, powers and a singular solve held to numpy's own, a part a shape, a method not held left numpy's; the aircraft's substeps and laws in C |
+| `test_ported.py` | the hand ports of the robot's law in C beside the python at every pass of the walk, bit for bit: the surety field, the touch's filter, the twist's step, the table's waits, the brace on the solve, each step's time; the wait while a move plays, the bed exit, the floor scoot and the sensed moves (`bed-entry`, `chair-mount`, `chair-dismount`); the parts' leaves laid in C |
 
 ## Software Systems Engineering Architecture
 
-The inner modules `test_ortho_texts` holds (`motion`, `touch`, `grip`,
-`latent`, `modal`, `impedance`, `swing`, `poise`, `stride`, `treads`,
-`rocker`, `vault`, `support`) are branchless: no `if`, no mode string, no
-threshold. Commands enter through the outer setpoint loop (`worker`,
-`se2.heard_twist`); a situation's depth caps the law's rhythm
-(`motion.gripped`) and the situation's name goes out to telemetry
-(`state['situation']`).
+The modules `test_ortho_texts` holds to no branch (`tools/dev/hot_static.py`)
+have no `if` statement or expression, `while`, `match`, `try`, boolean
+operator, lambda, class or `with`. PURE has no loop or dict either: the law's
+`latent`, `impedance`, `swing`, `stride`, `treads`, `vault`, `rocker`, `poise`
+and `support`, the moves' `fours`, `crawl` and `bedside`, the world's
+`groundwork` and `substrate`; `modal` keeps a dict for the stack's ask alone;
+INNER is `motion`, `touch` and `grip`. Commands enter through the outer
+setpoint loop (`worker_heard.heard`, `se2.heard_twist`); a situation's depth
+caps the law's rhythm (`situation.gripped`) and the situation's name goes out
+to telemetry (`state['situation']`).
 
 ![Software systems engineering and real-time control architecture](software_layout.svg)

@@ -2,14 +2,16 @@
 
 The quad on four coaxial boards: the frame in MuJoCo, the C core the quad
 flies on, the action space, the flights as text, the race. The shared flight
-stack: [aerodynamics](aerodynamics.md); drawn: [views](views.md). Findings:
+stack: [aerodynamics](aerodynamics.md); the helicopter, the ornithopter and
+the aerobat: [aircraft](aircraft.md); drawn: [views](views.md). Findings:
 [quad](../findings/quad.md), [streams](../findings/streams.md).
 
 | Where | Is |
 | --- | --- |
-| `machine/aircraft/quad` | a quad on four coaxial boards in MuJoCo: the frame and on what the rotors turn |
+| `machine/aircraft/quad` | a quad on four coaxial boards in MuJoCo, a 2 kg frame on four direct-drive 63100 rotors under 16x14 propellers, the boards on one 15-cell pack: the frame and on what the rotors turn; the `Sky` the other crafts' skies build on |
 | `machine/aircraft/weather` | the air every craft flies through: a kind of weather at a time; wind, gusts and eddies |
 | `machine/aircraft/senses` | what a craft's law reads of the frame: the board's IMU, an RTK receiver on the 10 Mbit RS485 bus, a star camera where the signal is lost; the live aircraft software & bus diagrams (`aircraft_software_layout_svg`, `aircraft_bus_layout_svg`) |
+| `machine/aircraft/ins` | a craft's inertial navigation: the BNO085 gyro's offset, scale and cross-axis errors drawn on the datasheet's spreads, the offset taken out at rest on the ground, an error-state Kalman filter of 19 (speed, attitude, offset, the nine of scale and cross-axis, the magnetometer's heading offset) carried on the rates and the specific force and drawn in at each RTK speed fix, star-camera sight and magnetometer heading; the gyro `senses` reads |
 | `machine/aircraft/gimbal` | a camera on a stabilised gimbal: the sight the world's, leant a little into a turn |
 | `machine/aircraft/flightpack` | a craft's flight pack: the cells' volts by the charge left, the bus under the drives |
 | `aero/` | a frame flown from a compiled intent (machine.aircraft.aerolisp's payload): the blend, oscillator and observers, the lift inside the constraints (aero.c), where the rotors' axis is asked and the torque there (aero_turn.c), the thrusts shared by an active set (aero_share.c); a choice a mask (aero_bits.h), no branch; host-tested; on the image behind device 14 (cmd_aero.c, `coaxial/devices/aero`) |

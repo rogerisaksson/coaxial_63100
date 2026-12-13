@@ -62,7 +62,7 @@ def test_the_robots_patches_observed_seated(report):
 def test_the_robots_chest_yaw_leaks_nothing_standing(report):
     """Standing, the robot's trunk's turn asked 0.3 rad about up through its whole-body step
     (wbc_wrench.c): its chest turns, its standing soles and its centre of mass move
-    under 1e-4 of its acceleration - the text's projector, `nullspace-leakage-guard` 0."""
+    under 1e-4 of its acceleration - the text's null-space projector."""
     import copy
     import math
     import numpy as np

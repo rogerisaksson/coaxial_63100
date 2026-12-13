@@ -14,9 +14,23 @@ host/
                     pytest_production_line.py (where limits belong)
   tests/            the suites, a script each; run_tests.ps1 is the interface
   terminal/         python -m terminal: the front page, pages/, views/ (show_*.py)
-  tools/            scripts by function: dev target bench thermal render sim cores emu notebooks
+  tools/            scripts by function, a folder each:
+    dev/            the relay (run_tests.py), the hooks, the maps, the ledger, setup_unix.py
+    target/         build and flash (build_and_flash.py), find the board's port, hold the port
+    bench/          measurements against the board, one question a script
+    thermal/        the thermal model against the board: identified, validated
+    render/         a page's frame to text and PNG (page.py), the renderer's checks
+    sim/            the drive's Monte Carlo; the robot's scenarios, stunts, falls and pace;
+                    the crafts' flights
+    cores/          the C cores' gcc build and ctypes harnesses, native:// (native.py)
+    emu/            the board's MCU on Renode (board/emu): the launcher
+    notebooks/      the papers' sources (make_notebooks.py, current.py)
   lisp/             the robot's and the crafts' texts: humanoid/, aircraft/
   gcode/            the takes as G-code (`machine.texts.gcode`)
+  pyproject.toml    the package, coaxial63100: pip install -e host/
+  requirements.txt  what the host imports, a reason each; constraints.txt one version each
+                    (tools/dev/pinned.py); requirements-<area>.txt an optional area's:
+                    3d, face, gpu, hangs, leaks, linux
   data/             run transcripts, created on first run
 ```
 
@@ -47,7 +61,7 @@ python -m coaxial pins E
 ```
 
 The layering - subsystems over protocol over transport over codecs - is in
-[../docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md).
+[../docs/architecture/host.md](../docs/architecture/host.md).
 
 ## Acquisition, end to end
 
@@ -107,29 +121,30 @@ board's own calibration beside the codes.
 building each frame from them, so nothing is concatenated and nothing grows. A
 plot that trims by hand becomes the bottleneck that fills the board's ring,
 which is the bookkeeping the window exists to take away. Drawing is plain
-matplotlib - `notebook_examples/acquisition.ipynb` puts the phase currents over
-one axis per leg, HS and LS.
+matplotlib - `notebook_examples/acquisition.ipynb` draws the phase currents
+live over the gate duties that drove them.
 
 pandas is imported **where called**, so the library still runs on a bench
 without pandas: `columns()` is a dict of plain lists, which is what `DataFrame`
 takes anyway.
 
-`notebook_examples/motion.ipynb` needs no board at all: the 5230SL and an
-APC20x10E from rest to 6717 rpm and back on a raised-cosine profile, the power
-budget split into propeller, iron, copper and the rotor's own borrowed energy,
-and the model laid back over the maker's 22-point thrust stand. The notebook
-then closes `coaxial.model.blocks`'s chain over the same motor - reference,
-d-axis probe, speed PI, current PI - and `identify` (`motor.sysid`) pulls R, Ld,
-Lq and lambda back out of the run, uncertainties attached.
+`notebook_examples/motion.ipynb` needs no board at all: a stepper's move and
+ring, a servo's sag corrected, the sensorless observer against the shaft. The
+paper then closes `coaxial.model.blocks`'s chain - ramp, d-axis probe, speed
+loop, current loop, plant - and `identify` (`motor.sysid`) pulls R, Ld, Lq and
+lambda back out of the run, a standard error each; last, the 5230SL turns an
+APC20x10E up to 6717 rpm and back at 37 V, the model laid over the stand's 22
+rows.
 
-`notebook_examples/drive.ipynb` compiles the firmware's own control law and
-searches the tuning against thousands of drawn plants across the 23-63 V link
-sweep, sharded on the relay - the controller schedule, the robustness, and the
-speed where back-EMF alone loses the rotor.
+`notebook_examples/drive.ipynb` ranks five sensorless observers over drawn
+plants, then searches the firmware's own compiled law across the 23-63 V link
+sweep (`tools/sim/montecarlo.py`, sharded on the relay) - each link voltage's
+tune and robustness, and the speed where back-EMF alone loses the rotor.
 `notebook_examples/commissioning.ipynb` is the bench-day procedure end to end -
-commission, identify, search a robust tune with the compiled control law, write
-the calibration record, verify - rehearsed against the stand-in until a motor
-can answer. Every notebook is checked in with outputs and reads without running.
+the motor measured step by step, identified, a tune searched against the motor,
+the calibration record written, the drive verified - rehearsed on the
+firmware's image on Renode, the stand-in where none runs, until a motor can
+answer. Every notebook is checked in with outputs and reads without running.
 
 **Zero and span belong to the calibration block**, not to the acquisition one:
 they write the calibration record, so they live with the record.
@@ -198,15 +213,19 @@ new firmware.
 ## Tests
 
 ```text
-.\run_tests.ps1 --coverage 25   # ~25 % of every check
-.\run_tests.ps1 --all          # the gate
-.\run_tests.ps1 --structure    # the structure family: host/, the tree, the mirrors, the wire
+.\run_tests.ps1 --coverage 25   # ~25 % of every check, the cheapest per check first
+.\run_tests.ps1 --offline       # the gate: the default suites, parity and bench left out
+.\run_tests.ps1 --all           # every check: a board on COM4 and the live model too
+.\run_tests.ps1 --structure     # the structure family: host/, the tree, the mirrors, the wire
+.\run_tests.ps1 --file test_daq_api.py:capture   # one suite's tests by a word in their names
 python examples/read_board.py   # the board, read end to end
 ```
 
-The suites are `tests/`, their work `tests/work.json`. A missing cable is not a
-failing suite: every one opens through `open_session()` and falls back to the
-stand-in.
+The suites are `tests/`, their work `tests/work.json`; the relay, the relay's
+options and CI: [../docs/architecture/tests.md](../docs/architecture/tests.md).
+A missing cable is not a failing suite: every one opens through
+`open_session()`, which falls back to `native://` where a C compiler builds the
+board layer, else to the image on Renode, else to the stand-in.
 
 ## MCP server
 
@@ -215,9 +234,9 @@ python -m coaxial_mcp --port COM4        # stdio JSON-RPC
 python -X utf8 tools/dev/run_tests.py --file test_mcp.py   # drives it over stdio
 ```
 
-`../.mcp.json` registers the server for this workspace. Sixteen tools, not one
-per
-firmware command, because the whole tool list is re-read on every turn:
+`../.mcp.json` registers the server for this workspace, on COM4 with `--auto`:
+the stand-in where nothing answers. Sixteen tools, not one per firmware
+command, because the whole tool list is re-read on every turn:
 `board_info`, `docs`, `self_test`, `analog_read`, `afe_power`, `devices`,
 `digital_read`, `imu`, `angle`, `orientation`, `gpio_pin`, `gpio_port`,
 `test_gate`, `thermal`, `program`, `link`.
@@ -243,10 +262,10 @@ ERR ValueError: PB10 is USART3_TX and is refused in every mode
 
 ## The local model
 
-`board_chat.ps1` is the way in; the chooser's BOARD CHAT page runs the same
-loop. Underneath, `coaxial_ollama` hands the board's tools to a model under
-Ollama, with a Python scope holding the live `board` and an allowlisted
-shell:
+`board_chat.ps1` is the way in, `board_chat` in a shell that took in env.ps1
+or env.sh; the front page's BOARD CHAT page runs the same loop. Underneath,
+`coaxial_ollama` hands the board's tools to a model under Ollama, with a
+Python scope holding the live `board` and an allowlisted shell:
 
 ```text
 python -m coaxial_ollama --plan coaxial_ollama/plans/bringup.yaml
@@ -277,16 +296,18 @@ python dbg.py --repl                                   # prompt loop
 python dbg.py --no-board --file ../core/src/main.c "what configures ADC3?"
 ```
 
-Where the tokens went, measured on this tree:
+Where the tokens go, counted on this tree as `/ctx` counts them
+(`coaxial_ollama.context`: four characters a token) with each tool's terse
+text, which a local model under 30 B gets:
 
 | | tokens per turn, before the question |
 | --- | --- |
-| the plan runner: 350-token prompt, 11 tools | ~1390 |
-| `dbg`, default `--tools code` | ~640 |
-| `dbg --tools read` | ~560 |
-| `dbg --tools none` | ~110 |
+| the plan runner: bringup.yaml's 635-token prompt, 22 tools | ~2440 |
+| `dbg`, default `--tools code` (15 tools) | ~1730 |
+| `dbg --tools read` (12 tools) | ~1420 |
+| `dbg --tools none` | ~340 |
 
-Five choices, no magic: a seventy-token system prompt, a tool subset
+Five choices, no magic: a 220-token system prompt, a tool subset
 (`--tools read|code|pins|build|motion|docs|all|none`), `--words` capping the
 answer, `think` off where supported, and old tool results stubbed to their first
 line. Cost is tracked, not printed: `/cost` and `/ctx` show the cost,

@@ -5,7 +5,7 @@
     python tools/sim/wbc.py --polar 60 80 100    # a shove from each of 8 ways a force, the relay
     python tools/sim/wbc.py --one 80 90 -v       # one: N and way (0 the robot's left, 90 ahead), traced
     ... --no-wep                                 # no war emergency power
-    ... --core | --wrench                        # the loop in C | the step without an active set
+    ... --core | --wrench                        # the loop in C | the step within the bounds
     ... --core --wrench                          # that step in C (wbc_wrench.c)
 
 A shove is `sprung.SHOVE_S` on the trunk at AT_S; the robot has stood if to the end its pelvis keeps
@@ -103,7 +103,7 @@ def stand(push=0.0, way=0.0, seconds=None, trace=False, wep=True, at=AT_S,
     """{stood, tilt deg, drift m, top share, us a step, wep s, ..} standing `seconds` (TO_S
     past the shove), shoved `push` N from `way` deg at `at`; `wep` war emergency power granted;
     `core` the
-    loop in C, `wrench` the step without an active set (`machine.stack.wrench`), in the python
+    loop in C, `wrench` the step within the bounds (`machine.stack.wrench`), in the python
     stack's place; `inner` the drives' own loop: 'pd' round a reference integrated from the
     stack's accelerations, 'eso' each drive's disturbance observed (`parts.Eso` at ESO_WO) and
     taken off its torque, 'none' the torque as asked; `asked` a law of the caller's in the
@@ -283,7 +283,7 @@ def main(argv=None):
     parser.add_argument('--no-wep', action='store_true', help='no war emergency power')
     parser.add_argument('--core', action='store_true', help='the loop in C, not the python stack')
     parser.add_argument('--wrench', action='store_true',
-                        help='the step without an active set (machine.stack.wrench), not the stack')
+                        help='the step within the bounds (machine.stack.wrench), not the stack')
     parser.add_argument('--rigid', action='store_true', help='the gearboxes rigid (`physics.BOXED`)')
     parser.add_argument('--inner', default='pd', choices=('pd', 'eso', 'none'),
                         help="the drives' own loop")

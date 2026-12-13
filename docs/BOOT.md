@@ -17,8 +17,8 @@ nothing on a node is versioned. On the bench board over the ST-Link's port;
   interrupted anywhere holds nothing.
 - Nothing runs unverified. At reset the bootloader recomputes the CRC over
   RAM (a warm reset) or over the store before copying the image, then jumps.
-- The record is compared word by word with the record's sector and
-  programmed only where the words differ.
+- The record is compared word by word with the record's sector; the sector
+  is erased and programmed only when a word differs.
 
 ## Memory map (`boot.h`)
 
@@ -29,7 +29,7 @@ nothing on a node is versioned. On the bench board over the ST-Link's port;
 | 0x081E0000 | 128 K | calibration record (bank 2 sector 7) |
 | 0x30000000 | 288 K | RUN: D2 SRAM1..3, where the application is linked and runs |
 
-- The application fits: 219 K Debug, 205 K Release. The app uses no D2 SRAM
+- The application fits: 229 K Debug, 214 K Release. The app uses no D2 SRAM
   otherwise. The bootloader enables the SRAM's clocks and leaves them on
   through the jump.
 - Image: `boot_header_t` at +0x400 ('CXAP', size = linker `_app_size`,
@@ -67,23 +67,29 @@ nothing on a node is versioned. On the bench board over the ST-Link's port;
 5. The gate (`boot_ready`): RAM holding the image the slot names, or the
    store's sealed copy verified and copied. Ready and not asked to stay:
    listen 300 ms for `hold`, then jump. Otherwise wait for the master.
+6. The jump, 20 ms after a `go` or at the window's end: the slot written,
+   the USARTs reset, the clock tree back to HSI and VOS3, VTOR = RUN, then
+   MSP and the reset vector off the image.
 
 A blank node answers unit 247. Broadcasts are never answered; a user
 function returns `MB_NO_REPLY` for a request not addressed to this uid. A
 0x6E reply carries the fields alone, as the application's (`boot_pdu`).
+Another device under 0x6E, or another user function code, answers 01.
 
 ## Master sequence (`coaxial.devices.boot.Master`)
 
 ```text
-hold      broadcast repeatedly from power-up
-who       prefix search on uid; a collision (CRC error) splits the prefix
+hold      broadcast once; a node in the 300 ms window stays
+who       prefix search on uid; a collision (CRC or frame error) splits the
+          prefix one bit deeper, 96 at most
 assign    uid -> unit, position, terminate; unknown uid is named, not assigned
 erase     one broadcast per type; RAM or store holding it: kept or copied
 chunk     224 B each into RAM, 2 ms after the frame's last bit (t3.5)
 missing   per node; re-send, three rounds (bitmap <= 165 B, one reply)
 verify    per node
 record    per node, 224 B pages
-seal      per node, [persist]: record, first word, store where it differs
+seal      per node, [persist]: the record's sector where a word differs, the
+          first word, the store unless the store holds the image
 go        broadcast
 ```
 
@@ -99,11 +105,13 @@ costs round trips only.
 
 `Coaxial63100.open()` on a real board compares `state`'s image with this host's
 build (`$COAXIAL_IMAGE`, else the newest `build/*/coaxial_63100.elf`). If they
-differ, `coaxial.devices.boot.load` sends `stay`, runs the master's sequence on
-that one node at unit 247 with the node's unit, position and flags given back,
-persists, sends `go`, hands the ST-Link's port from the console the port wakes
-as, and waits until the application names the new image. The load happens once
-per build; the ST-Link's port costs ~22 s. Exceptions:
+differ, `coaxial.devices.boot.load` sends `stay`, moves an RS485 port to the
+bootloader's 10 Mbit, runs the master's sequence on the one node at unit 247
+with the node's unit, position and flags given back, persists, sends `go`,
+returns the port to the application's rate, hands the ST-Link's port from the
+console the port wakes as, and waits until the application names the new
+image. The load happens once per build; the ST-Link's port costs ~22 s.
+Exceptions:
 
 - No build at hand: nothing is compared.
 - Image (0, 0), meaning a debugger started the app: left alone.
@@ -134,7 +142,13 @@ store/records/<bus>/<position>.record
   `--place UID BUS POS TYPE` writes a row; `--simulated` uses four stand-in
   nodes.
 - `build_and_flash.py` programs the app's sealed store over SWD (`.store.bin`
-  at 0x08020000); `--boot` flashes the bootloader first.
+  at 0x08020000) and zeroes the handover slot's magic, so the start is a
+  power-up's and the store runs; refused while sector 0 holds no bootloader
+  of the same build. `--boot` flashes the bootloader first.
+- `tools/target/current.py` asks each tree's ninja whether the images are
+  behind the sources and builds Debug, then Release, where behind; git's
+  post-merge, post-rewrite and post-checkout hooks run the check, so the
+  newest build, the one `open()` loads, matches the sources.
 
 ## Tests
 
@@ -144,8 +158,10 @@ store/records/<bus>/<position>.record
 - `test_boot_client.py`: the host's own `Boot` client byte for byte through
   `boot_pdu`, a running node reloaded through `load`, the front door's step.
 - `test_boot.py`: the master against `SimulatedBoot` / `SimulatedSegment`,
-  persist, and the image cut from an ELF.
-- `test_protocol_doc` holds PROTOCOL.md's device 11 table to both servers.
+  persist, the image cut from an ELF, `current.py`'s dry run and the hooks
+  that run the check.
+- `test_protocol_doc.py` holds PROTOCOL.md's device 11 table to both servers,
+  `cmd_boot.c` and `boot_core.c`.
 
 ## Open (bench)
 

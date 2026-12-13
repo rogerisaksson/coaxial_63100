@@ -14,17 +14,17 @@ The robot's walk (`sprung.WALK`: stand, sway, step, walk; `ortho.py --walk
 
 | stage | setting | the robot's loop's |
 | --- | --- | --- |
-| master clock | 138 BPM a step (1.15 Hz a stride, `se2.WALK_HZ`), free-running, no PLL: the clock turns at `HZ`, the body follows; re-locked only by a half-turn flip when the robot's sway leads the other way (`se2.twisted`, `THETA` + pi) and by a due note waking a dead rhythm (`waits.woken_rows`) | `latent.THETA`, `HZ`, `TURNS` |
+| master clock | 138 BPM a step (1.15 Hz a stride, gait_base.lisp's walk; `se2.WALK_HZ` 1.14 the walk-on's), free-running, no PLL: the clock turns at `HZ`, the body follows; re-locked only by a half-turn flip when the robot's sway leads the other way (`se2.twisted`, `THETA` + pi) and by a due note waking a dead rhythm (`waits.woken_rows`) | `latent.THETA`, `HZ`, `TURNS` |
 | grid, groove | hard-quantized: a landing on the beat's share (`u`), the second limb exactly half a turn behind (`LIMBS`), groove 0, humanize 0 - the one deviation the capture point's sidechain hurrying a swing | `stride.beat`, `stride.hurried` |
 | gate | a limb's swing 40 % of the turn, stance 60 (a woman's 60-62): `SWING` 0.4, `PHI_W`; opened by the heel transient, closed by the let-go | `stride.beat`: `on`, `off`, `u`; `leap.standing` |
-| transient | the heel strike: 1.57 of the robot's weight, 0 ms attack, a 24 mm fall, the gate's trigger at 15 N (`TOUCH_N`); the sole turned flat at 400 /s^2 (`FLAT_K`), the heel let 0.6 rad up at 6 rad/s at most (`HEEL_RAD`, `HEEL_RAD_S`) | `rocker.heels`, `looks.FORM` |
-| LFO | one sine per voice on the clock: the lateral 0.31 (of the robot's stance half width) and the pelvis list 0.4 at +108 deg to the drive (a 1/2 note at the stride), the drive 0.85, the lift 1.0, the rock 0.6, the turn 0.4, the arms 0.8 in phase | `AMP`, `PHASE`, `GAIN`; `gait_base.lisp` |
-| mid/side | the feet 0.13 legs apart (a woman's 0.02-0.22), never mono-summed: each landing is laid on the limb's own side of the other by `APART_M` 0.1 m, a limiter the width voice cannot pass (roll +0.86's width -0.48 moved nothing); the hips narrow stereo: pelvis roll 4.5 deg under the floor of a woman's 5-15 | `stride.meets`, `WIDTH`, `LIST` |
+| transient | the heel strike: 1.57 of the robot's weight, 0 ms attack, a 24 mm fall, the gate's trigger at 16.2 N (`TOUCH_N`); the sole turned flat at 400 /s^2 (`FLAT_K`), the heel let 0.63 rad up at 6 rad/s at most (`HEEL_RAD`, `HEEL_RAD_S`) | `rocker.heels`, `looks.FORM` |
+| LFO | one sine per voice on the clock: the lateral 0.30 (of the robot's stance half width) and the pelvis list 0.4 at +108 deg to the drive (a 1/2 note at the stride), the drive 0.85, the lift 1.0, the rock 0.6, the turn 0.4, the arms 0.8 in phase | `AMP`, `PHASE`, `GAIN`; `gait_base.lisp` |
+| mid/side | the feet 0.13 legs apart (a woman's 0.02-0.22), never mono-summed: each landing is laid on the limb's own side of the other by `APART_M` 0.1 m, a limiter the width voice cannot pass (roll +0.86's width -0.48 moved nothing); the hips narrow stereo: pelvis roll 4.5 deg under the floor of a woman's 5-15 | `stride.meets`, `modal.WIDTH`, `LIST` |
 | sidechain, duck | the heel transient ducks the robot's height 24 mm as the heel lands and the knee loads to 1.57; the release is the height spring's, critically damped (`HEIGHT_KD` 100 /s^2 and 20 /s, 122.8 and 20.9 on the robot's hips by `HIPS_BY`: zeta 0.94-1.0) - no overshoot, no fling to the other side; the weight crosses on the lateral LFO alone | `wbc.HEIGHT_KD`, `impedance.ask` |
 | low-pass, top | a spring and a damper a voice, 12 dB/oct: the trunk's turns and the arms at 100 /s^2 and 20 /s (`TURN_KD`, `POSTURE_KD`, zeta 1.0) behind the note's blend (6 dB/oct, linear); the whole-body step weighs the upper joints 1 against the centre's 1 000 (`W_POSTURE`, `W_COM`): the head nods 6 deg, the elbow 3.85 (a woman's 5-45: over-filtered), the arm 28 | `statics.rest`, `wrench.W_*` |
 | counter-phase | the arms 0.8 in phase with the drive (each arm against the paired leg: the counterweight), the pelvis turn 0.4 in phase | `phase_offset` 0 deg |
 | DC offset | the trunk's pitch 0 (0.01 on the walk-on), the centre over the soles' middle 0 along, the crouch 0.03 (`WALK_ON`) | `Z[PITCH]`, `Z[SAGITTAL]`, `Z[AXIAL]` |
-| Q | the sway's spring on the capture point (`REST_K` 2.0: a spring K omega, a damper omega + K): zeta 1.03 at omega 3.3 /s, Q 0.49 - dead flat, no ring, nothing near self-oscillation | `poise.into`, `statics.rest` |
+| Q | the sway's spring on the capture point (`REST_K` 1.97: a spring K omega, a damper omega + K): zeta 1.03 at omega 3.29 /s, Q 0.48 - dead flat, no ring, nothing near self-oscillation | `poise.into`, `statics.rest` |
 
 ## The catwalk patch
 
@@ -50,12 +50,14 @@ A runway take as a patch, and what the loop does with the take
 | modulation, mod wheel | the patch's knobs moved by named amounts; a word of the robot's movement language as one | `gait.MODIFIERS`, `tools.sim.normal` |
 | patch file | a dry state, a modifier, a morph, a schedule in bars, read as written | `machine.texts.dsp`, lisp/humanoid/runway.lisp |
 | suite | the ortho-DSP modules: a manifold, transducers, topologies, modulators, limiters, a sequencer; the patches gaits voiced on the robot's walk by changes off the nominal, which plays the walk | `dsp.read`, `voicing.voiced`, `VOICES`, lisp/humanoid/suite/ |
+| node, bus | a node of the suite's anatomy as the voices the node's stiffness or gate moves - the knee's the crouch and the lift, the hip's six, the head's none -, the legs' four a furniture's gain moves; a bus a support a cross-fade lands the robot on, the soles' engaging the ZMP again; each of the suite's envelopes a stage of the centre of mass: descent, preload, drive | `machine.texts.acts_nodes`: `NODES`, `LEGS`, `PLANTAR`, `ENVELOPES` |
 | system identification | a take's clock on the strikes, the coronal mid and side, the sidechain, the filter bank, emitted as a modifier against the robot's walk | `tools/sim/identify.py` |
 | autotune | a root's knobs each moved by the knob's measured sensitivity on six physics residuals, a step within 0.15 of each knob's scale, the robot's form held; of the 173 named knobs in the robot's texts 100 reach the robot; at runtime on the running walk | `machine.texts.tune`, `tools/sim/tune.py`, `tools/sim/runtime.py` |
 | sidechain | each touchdown latches a duck of the robot's height: depth, attack, release | `ortho.DUCK`, `stride.ducked` |
 | sync trigger | the morph begun in the double support past the lateral voice's zero crossing, the asked ZMP in the soles' boxes | `patch.crossing`, `window`, `locked` |
 | program change | a text said in place of what was to come | `gaits.heard_say`, `se2.said` |
-| envelope | a voice's blend from where the voice is to the note: attack the blend, sustain the note held, release the row back to rest (`REST_MS` 200), decay the brake (`gait_brake` 1800 ms, `sprung.BRAKE` 870, a stride) | `latent.FROM`, `TO`, `BLEND` |
+| envelope | a voice's blend from where the voice is to the note: attack the blend, sustain the note held, release the row back to rest (`REST_MS` 200), decay the brake (`gait_brake` 1800 ms, `sprung.BRAKE` 877, a stride) | `latent.FROM`, `TO`, `BLEND` |
+| pan | a stunt's phase moving what bears the robot: a preload before a cross-fade onto the soles panned to the share the fade waits for, the ZMP in the support as the soles take the robot, the legs' springs back from the furniture's gain toward rest by that share | `machine.texts.supported` |
 | legato, glide | contiguous notes drawn as one curve | `ortho.CURVE`, `latent.CONTIG` |
 | flam | two notes in one tick: they add (Hz 1.78 = 0.86 + 0.92) | `latent.step` |
 | rest | a stand, the oscillator halted | `cpg_override (halt_oscillators)`, `GAIN` 0 |
@@ -88,12 +90,12 @@ a gait saying another is refused:
 | stage | as written | on the robot's loop |
 | --- | --- | --- |
 | velocity noise gate | 0.0035 rad/s, 4 / 25 ms, smooth-step | open: under the robot's encoders' step, 0.05 rad/s at 1 kHz |
-| D-term low-pass | Butterworth 2nd order, 42 Hz, causal | open ([scenarios](../todo/scenarios.md) 14) |
-| jerk | each drive's current loop, cubic soft knee | each drive's asked acceleration and the torque's share of what is cut: the slew over the rotor's inertia, 5.75-16.1 M rad/s^3 |
-| torque slew | each drive's current loop | the drive's peak x 2 pi x 2.5 kHz, the loop's sampling bound: 806-3 089 kN m/s |
+| D-term low-pass | Butterworth 2nd order, 42 Hz, causal | open ([scenarios](../todo/scenarios.md) 11) |
+| jerk | each drive's current loop, cubic soft knee | each drive's asked acceleration and the torque's share of what is cut: the slew over the rotor's inertia, 5.75-18.2 M rad/s^3 |
+| torque slew | each drive's current loop | the drive's peak x 2 pi x 2.5 kHz, the loop's sampling bound: 806-2 833 kN m/s |
 | damped least squares | sigma_min 0.045, lambda_max 0.18, raised cosine | open: lambda 0.02 at every sigma (`wrench.DAMP`) |
 | boundary buffers | 0.06 rad, 140 /s^2, zeta 1.0; knee, ankle, shoulder, neck | rows of the robot's step before the stops the drives do not cushion - the knee's fold, the neck's and head's stacks' travel -, each engaged as far again as the spring takes to stop the approach (v / (e w)); the knee's straight lock is the spring and damper of the robot's drive pass; the ankles and shoulders have none (`wbc.Body.buffers`) |
-| Schmitt comparators | 0.18 / 0.06 of the robot's weight, 45 ms dwell, 18 ms blanking | the robot's support off the soles (`borne.latched`): latched at 0.18, let go 45 ms under 0.06, the support's box held; open on the robot's soles: a sole stands from 15 N |
+| Schmitt comparators | 0.18 / 0.06 of the robot's weight, 45 ms dwell, 18 ms blanking | the robot's support off the soles (`borne.latched`): latched at 0.18, let go 45 ms under 0.06, the support's box held; open on the robot's soles: a sole stands from 16.2 N (`TOUCH_N`) |
 | bumpless handover | C2, 85 ms, critically damped | open |
 | zero-crossing bridge | 0.85 N m window, 0.35 kept, no preload; hips, knees, ankles, lumbar | open; no preload: one reversible drive a joint, no antagonist |
 | energy tank | 12 J, 6-35 Hz, 3 reversals past 4.5 W; 3.2 x damping, -9 dB, 450 ms | each drive's rate and torque in the window, the half cycles' energy; on a parasitic oscillation, the drive's own damping injected and the command's band rolled back - the robot's drives are pure torque, no P gain of their own |

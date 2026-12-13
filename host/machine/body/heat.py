@@ -1,7 +1,7 @@
-"""A drive's heat as its board keeps it: three nodes and the envelope on them, thermal.c's law.
+"""A drive's heat as the board keeps the heat: four nodes and the envelope on them, thermal.c's law.
 
-The switches, the laminate under them and the winding, each a node lumped; the envelope's derate
-and trip on them.
+The switches, the laminate under them, the stator and the winding, each a node lumped; the
+envelope's derate and trip on them.
 
     heat = Heat([thermals.heat(j), ..])   # the drives at AMBIENT_C, their gates on
     heat.load(k, torque)                # a tick's torque, N m, into drive k's mean square

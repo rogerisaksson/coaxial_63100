@@ -6,7 +6,7 @@ from coaxial.comm import ports
 
 
 # Every line earns its place, and each one replaced a measured failure: the
-# wording history is in docs/MODELS.md, "Measured failure modes".
+# wording history is in docs/MODELS.md, "What the models did".
 # The /board and /model line is there because a refusal was measured: asked to
 # switch to a simulated board, gemma4:12b answered that it cannot switch
 # hardware, being configured to talk to the physical board - accurate about

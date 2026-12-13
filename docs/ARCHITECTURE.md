@@ -52,15 +52,18 @@ and traced a pass at a time (`tools/sim/trace.py`, `tools/sim/told.py`).
 | Firmware | the target's layers, the wire's handlers, the portable cores, boot order and the loop, new hardware | [architecture/firmware.md](architecture/firmware.md) |
 | Electronics | the board layer a part a file, and what stands in for the layer: board/fake, board/native, board/emu on Renode, world/, the stand-in | [architecture/electronics.md](architecture/electronics.md) |
 | Drivetrain | motor to joint: the PMSM, the drive's law, the filter and ctrl/ on the board, the drives as bought, gearboxes, linkages, the buses | [architecture/drivetrain.md](architecture/drivetrain.md) |
-| Thermals | a board's heat: the 20-node observer and envelope, the identification, a drive's four nodes, the tools | [architecture/thermals.md](architecture/thermals.md) |
-| Kinematics | the robot's figure as numbers: segments and masses, dual quaternions, a leg's reach, movements' terms, MuJoCo's XML, the static model in C | [architecture/kinematics.md](architecture/kinematics.md) |
-| Solvers | the dense QP, the whole-body stack and the step without an active set, Python and C row for row | [architecture/solvers.md](architecture/solvers.md) |
+| Thermals | a board's heat: the 20-node observer and envelope, the identification, a drive's four nodes and the drive's junction observer in C, the tools | [architecture/thermals.md](architecture/thermals.md) |
+| Kinematics | the robot's figure as numbers: segments and masses, a leg's reach, movements' terms, the footprint, MuJoCo's XML, the static model in C, the meta-compiler's tables | [architecture/kinematics.md](architecture/kinematics.md) |
+| Solvers | the dense QP, the whole-body stack and the step solved within the bounds by a dual active set, the board's four clipped rounds, the static solver; Python and C row for row | [architecture/solvers.md](architecture/solvers.md) |
 | Planners | the latent loop, the one way the robot moves: text to rows, the latent step, the modes, poise, stride, the leap, the twist | [architecture/planners.md](architecture/planners.md) |
 | Synth | the robot's loop as a synthesizer feeding the control system: sequencer, notes, oscillator, envelopes, gates, sidechains, modulation - the lingo, a term a thing | [architecture/synth.md](architecture/synth.md) |
-| Robotics | the executive any robot runs on, and the robot round the loop: build, world, senses, the run, identification | [architecture/robotics.md](architecture/robotics.md) |
+| Robotics | the executive any robot runs on, and the robot round the loop: build, world, senses | [architecture/robotics.md](architecture/robotics.md) |
+| Process | the robot's run: the worker and the page's process, introspection, checkpoints and hot swaps, engrams, identification, the analyzers | [architecture/process.md](architecture/process.md) |
+| Texts | the robot's texts read and played: the DSP suite, the kernel, maneuvers, acts, the lowering | [architecture/texts.md](architecture/texts.md) |
 | Eyes and way | the robot's eyes and the map the robot keeps: stereo, gaze, classes, the registry; the way among the things mapped: costs, routes, docks, errands | [architecture/eyes.md](architecture/eyes.md) |
-| Aerodynamics | what flies on the shared flight stack: intent as text, kinematics in a vacuum, routines, grounds; the helicopter, the ornithopter, the aerobat | [architecture/aerodynamics.md](architecture/aerodynamics.md) |
+| Aerodynamics | what flies on the shared flight stack: intent as text, kinematics in a vacuum, routines, grounds, the crafts' compiler, the course | [architecture/aerodynamics.md](architecture/aerodynamics.md) |
+| Aircraft | the helicopter, the ornithopter and the aerobat: each craft's airframe, sky, law, observer and step, the shared attitude and SO(3) steps | [architecture/aircraft.md](architecture/aircraft.md) |
 | Quad | the quad on four boards: the frame, the aero/ core the quad flies on, the action space, the flights, the race | [architecture/quad.md](architecture/quad.md) |
 | Host | the library: three domains, the rig and the wire, devices, acquisition, the MCP server, the local model's runner | [architecture/host.md](architecture/host.md) |
-| Views | the terminal, the pages and live views, the renderers, the 2D drawings | [architecture/views.md](architecture/views.md) |
+| Views | the terminal, the pages and live views, the renderers and the raster kernels in C, the 2D drawings | [architecture/views.md](architecture/views.md) |
 | Tests | sizes, cores through ctypes, structure, the relay, tiers, CI | [architecture/tests.md](architecture/tests.md) |

@@ -60,7 +60,7 @@ ISCHIA = -figure.SEAT_Y + figure.SEAT_R
 def _reach():
     """m, the robot's pelvis's floor on its legs: flat soles, the knees at their drives' range (its
     manifest's); a seat asking its pelvis under it has no leg path - the deep landing is a tip onto a known
-    seat, protocol item 12 - and its stunt is refused by name (`text`)."""
+    seat, the protocol's Test 3 - and its stunt is refused by name (`text`)."""
     r = defrobot.read()
     if r is None:
         raise MachineError('no (defrobot ..) in the robot\'s manifest')
@@ -248,7 +248,7 @@ def _named(name, seen=None, got=None):
     joint still."""
     if seen is not None and seen[0] + ISCHIA < _reach():
         raise MachineError('%s: a seat %.2f m up asks the robot\'s pelvis %.3f m, under its legs %.3f '
-                           '(the deep landing, protocol item 12)' % (name, seen[0], seen[0] + ISCHIA, _reach()))
+                           '(the deep landing, the protocol\'s Test 3)' % (name, seen[0], seen[0] + ISCHIA, _reach()))
     named, made = PLAYED[name][2], _phases(name, seen, got)
     ps, bound = [p for p, _b in made], [b for _p, b in made]
     unnamed = sorted({p.stage for p in ps} - set(named))

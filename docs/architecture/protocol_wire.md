@@ -9,9 +9,11 @@ Device operations under `0x6E DEVICE` (devices 0 .. 14) and protocol versioning:
   Above 19 200 baud t1.5 = 750 us, t3.5 = 1.75 ms; a gap > t1.5 inside a
   frame discards the frame. Timing in raw CYCCNT ticks.
 - Length oracle (`cmd_length.c`, MINOR 9): a request whose own bytes
-  prove the shape is dispatched on the CRC, not after t3.5. Host mirror
-  `host/coaxial/comm/protocol.py` (`request_length`); `test_modbus_core.py`
-  sweeps every prefix.
+  prove the shape is dispatched on the CRC, not after t3.5; another node's
+  request or standard answer closes on the shape the same way
+  (`cmd_answer_length`), so a node on a polled bus is not deaf for t3.5 after
+  each frame. Host mirror `host/coaxial/comm/protocol.py` (`request_length`);
+  `test_modbus_core.py` sweeps every prefix.
 - `MB_MAX_PDU` 253 bytes. Unit 0 = broadcast: all act, none answer.
 
 ## Ports
@@ -19,15 +21,17 @@ Device operations under `0x6E DEVICE` (devices 0 .. 14) and protocol versioning:
 | dev | UART | Where | Baud |
 | --- | --- | --- | --- |
 | 0 | USART3, PB10/PB11 | the debug probe's virtual COM port | 115 200, fixed |
-| 1 | USART2 | RS485 through a THVD1450 | `link_baud` from the calibration record |
-| 2 | UART5 | RS485 through a THVD1450, termination on PE14 | `link_baud` from the calibration record |
+| 1 | USART2, PA2/PA3, DE PA1 | RS485 through a THVD1450 | `link_baud` from the calibration record |
+| 2 | UART5, PC12/PD2, DE PC8 | RS485 through a THVD1450, termination on PE14 | `link_baud` from the calibration record |
 
-- `link_baud` 9 600-921 600, default 115 200. RS485 RE tied low: each port
-  hears the port's echo.
+- `link_baud` 9 600-921 600, default 115 200, set on the RS485 pair before
+  `link_init`. The pair answers Modbus from boot. RS485 RE tied low: each
+  RS485 port hears the port's own echo.
 - Debug port: console at boot (`m` binary, `r` link status, `?` keys);
   back via 0x48 or holding reg 0x0001 = 1. No printf in binary mode.
-- Commands may take 75 % of link time (`CMD_LINK_SHARE_PCT`). Host silent
-  10 s: claims and armed stage dropped.
+- A stream of records (devices 5 and 6) is paced to 75 % of the console's
+  115 200 baud (`CMD_LINK_SHARE_PCT`). No byte on any port for 10 s: the
+  host's rail holds dropped, the stage disabled, the break bypass cleared.
 
 ## Wire types
 
@@ -36,9 +40,10 @@ ppm, Q16.16, Q28). `str` = `u8 len` + ASCII. `dec` = `i32 m, i8 e`, the
 value m x 10^e: a parameter of any size or unit. Short read -> `CMD_ERR_LENGTH`,
 full writer -> `CMD_ERR_DEVICE`; never a truncated frame.
 
-Every op taking parameters answers **`u8 took`**: `1`, or `0` + `str` with
-the board's reason (`wr_took`). The host validates only what stops a
-request being formed.
+An op the board may refuse for a reason answers **`u8 took`**: `1`, or `0` +
+`str` with the board's reason (`wr_took`); five setters (IMU ops 2 and 5,
+ANGLE op 1, CAL ops 1 and 2) answer empty and refuse with an exception. The
+host validates only what stops a request being formed.
 
 | Firmware status | Exception |
 | --- | --- |
@@ -52,7 +57,8 @@ anything else until the line is quiet.
 
 ## Standard Modbus map
 
-`comms/src/modbus_map.c`, function codes 01 to 06 and 16.
+`comms/src/modbus_map.c` over `modbus_slave.c`: function codes 01 to 06, 15,
+16, 17 (report server id: run 0xFF, "coaxial_63100 STM32H753 rev1") and 23.
 
 Input registers (04):
 
@@ -65,9 +71,21 @@ Input registers (04):
 | 0x0022 / 0x0023 | HCLK Hz, high / low |
 | 0x0030 .. 0x003B | the six RTU counters, u32 each |
 
-Holding registers (03 / 06 / 16): 0x0000 the unit id, 0x0001 a command
-word - 1 hands the port back to the console, 2 clears the counters.
-Coil 0 (01 / 05) is AFE_ON. Discrete input 0 (02) is PE15.
+Holding registers (03 / 06 / 16 / 23), from 0x0100 the board as the joint's
+servo (`board/inc/board_joint.h`), an i32 high word first:
+
+| Address | Contents |
+| --- | --- |
+| 0x0000 | the unit id, 1 .. 247 |
+| 0x0001 | a command word, read as 0: 1 hands the port back to the console, 2 clears the port's counters |
+| 0x0100, 0x0140, 0x0180, 0x01C0, 0x0240 | the banks, written: setpoint urad, stiffness mN m/rad, feed mN m, limit mN m, q current mA; unit u's i32 at the bank + 2 (u - 1), a bank 0x40 registers, each board keeping the board's own slice |
+| 0x0200 .. 0x0212 | the state, read: angle urad and rate mrad/s (i32 each), NTC 0.01 C, envelope spent, derate, status (the gate, bit 2 a setpoint landed); the BNO085's rotation vector (Q14), gyro (Q9 rad/s), accelerometer (Q8 m/s^2) and status |
+| 0x0280 .. 0x0289 | the config, i32 each: damping uN m s/rad, gearbox ratio 1e-6 (0: a parallel pair's board, told the current), torque per q amp uN m/A, zero urad, BNO085 report interval us |
+| 0x0300 | the gate: 0 off, 1 on, 2 the phases shorted |
+| 0x0400 .. 0x0409 | the board's own command block, the banks' five values in order; 23 writes the block and reads the state back in one transaction |
+
+Coil 0 (01 / 05 / 15) is AFE_ON, through the rail's count. Discrete input 0
+(02) is PE15.
 
 ## User function codes
 
@@ -121,7 +139,8 @@ reference count (`board_power.c`); `users` says who holds the rail.
 
 ### 0x47 LINK_STATS
 
-Request: empty. Reply for the current port: `u8 unit_id,
+Request: empty. Reply for the console port, USART3, whatever port asks (device
+2 op 1 reads any port): `u8 unit_id,
 u32 t15_ticks, u32 t35_ticks, u32 bus_message, u32 bus_comm_error,
 u32 server_message, u32 server_exception, u32 server_no_response,
 u32 char_overrun`.
@@ -134,7 +153,8 @@ by length, not by silence.
 ### 0x64 TEST_GATE
 
 Request: `u32 key, u8 open`; the key is 0x54455354, "TEST". Reply:
-`u8 open`. The pin/port commands need the gate open.
+`u8 open`; a wrong key is 03, the gate unchanged. PIN_MODE, PIN_WRITE and
+PORT_WRITE need the gate open, 04 while closed; the reads need no gate.
 
 ### 0x65 ECHO
 
@@ -152,8 +172,10 @@ Addressing is `u8 port` as the ASCII letter and `u8 pin`.
 | 0x69 PORT_READ | `port` | `u16 idr` |
 | 0x6A PORT_WRITE | `port, u16 mask, u16 value` | `u16 idr` read back |
 
-PIN_WRITE reads the pin back. Reserved pins (link UART, JTAG/SWD, gate
-lines) are refused with 03; `0x6D` kind 2 lists them.
+PIN_WRITE reads the pin back. Reserved pins (the console's UART, JTAG/SWD,
+the gate lines and nFAULT, SPI2, SPI4 and the IMU's control lines) are
+refused with 03, PORT_WRITE masking the reserved pins off instead; PB2 goes
+through the AFE rail's count. `0x6D` kind 2 lists the reserved pins.
 
 ### 0x6B ANALOG_BURST
 
@@ -161,8 +183,8 @@ Request: `u16 mask, u16 samples, u32 interval_us`; the mask non-zero,
 samples 1 to 10 000, and `samples x interval` at most 5 s. Reply:
 `u16 samples, u32 elapsed_us, u8 count`, then per channel
 `u8 index, i32 mean_milliraw, i32 min_raw, i32 max_raw,
-u32 sd_milliraw`, then `u16 locked`, unread under the drive. A timed-out
-conversion is 04.
+u32 sd_milliraw`, then `u16 locked`: the mask's channels left unread while
+the sync holds the converters (MINOR 29). A timed-out conversion is 04.
 
 ### 0x6C SELF_TEST
 

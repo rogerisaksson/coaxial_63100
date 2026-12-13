@@ -10,8 +10,8 @@ Python checks inspect ASTs across `host/` in parallel for pipe-buffer `Popen` de
 nested `with` lock-order cycles, manual `.acquire()` calls with no timeout outside `try/finally`,
 unbounded post-kill `.communicate()` waits, server `.accept()` calls without socket
 timeouts, and `while True:` loops lacking any exit path. C11 checks inspect first-party
-sources in parallel for unsigned `>= 0` underflow loops, `if`-guarded `pthread_cond_wait`,
-unbounded spin loops, early returns holding a mutex, and unguarded zero-step loops.
+sources in parallel for unsigned `>= 0` underflow loops, `if`-guarded `pthread_cond_wait`
+and unbounded spin loops; cppcheck's findings join them where cppcheck is installed.
 """
 import ast
 import collections
