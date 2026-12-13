@@ -13,8 +13,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from tools import REPO
 
 #: Each sanitizer by its -fsanitize= word: the runtimes it preloads, its options, the words a report of it holds, and
-#: how much slower a suite runs under it than plain at the most - AddressSanitizer about twice with
-#: UndefinedBehaviorSanitizer beside it, ThreadSanitizer five to fifteen times, as their own documentation has them.
+#: how much slower a suite runs under it than plain at the most - ThreadSanitizer five to fifteen times, as its own
+#: documentation has it; AddressSanitizer twice as its documentation has it for code at -O2, ten times as measured
+#: here on the cores' numeric C at -O1 with UndefinedBehaviorSanitizer beside it (test_quick ran past three).
 #: A report goes to a file of its own a process (log_path): a suite that captures its children's output, or a
 #: report past a run's tail, left none told before. A forked child of a threaded process starts threads of its own
 #: under ThreadSanitizer too (die_after_fork=0): the cores' pools are checked doing just that.
@@ -22,7 +23,7 @@ KINDS = {
     'address,undefined': (('libasan.so', 'libubsan.so'),
                           {'ASAN_OPTIONS': 'detect_leaks=0:halt_on_error=0:print_summary=1',
                            'UBSAN_OPTIONS': 'print_stacktrace=1:halt_on_error=0'},
-                          ('AddressSanitizer', 'runtime error:', 'LeakSanitizer'), 3.0),
+                          ('AddressSanitizer', 'runtime error:', 'LeakSanitizer'), 10.0),
     'thread': (('libtsan.so',),
                {'TSAN_OPTIONS': 'halt_on_error=0:detect_deadlocks=1:second_deadlock_stack=1:die_after_fork=0'
                                 ':suppressions=/tmp/tsan.supp',
