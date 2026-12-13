@@ -4,11 +4,26 @@ import threading
 from rich.console import Group
 from rich.text import Text
 
-from terminal.ui import ahead
+from terminal.ui import ahead, worlds
 
 #: Menu hover debounce (s) before starting a single background 3D `Ahead` worker for the focused entry.
 HOVER_DELAY_S = 0.35
 _HOVER_LOCK = threading.Lock()
+
+
+def _robot_world():
+    """The robot's world kept for its page (`worlds`) where its parts are compiled under their sources
+    (`warmed.current`): one behind them would trace and build what the terminal's compile is for."""
+    from machine.process import page
+    from tools.sim import warmed
+    if warmed.current(warmed.ROBOT):
+        spec = page.world_spec({})
+        worlds.keep('humanoid', spec, lambda: page.made_world(spec))
+
+
+#: The pages whose world the hover keeps beside their drawing, by name: the robot's, 5.7 s laid before it says its
+#: first state.
+WORLDS = {'humanoid': _robot_world}
 
 
 class HoverWarmer:
@@ -23,24 +38,29 @@ class HoverWarmer:
         """Invalidate any queued hover pre-warm so leaving the menu never spawns a stale worker."""
         self._gen += 1
 
-    def maybe_start(self, spec):
-        """Start pre-warming `spec` `(module, function, laid)` once per settled cursor position."""
-        if spec is None or spec == self._spec:
+    def maybe_start(self, spec, name=None):
+        """Start pre-warming `spec` `(module, function, laid)` and page `name`'s world (WORLDS) once per settled
+        cursor position; another entry's world let go."""
+        if (spec is None and name not in WORLDS) or (spec, name) == self._spec:
             return
-        self._spec = spec
+        self._spec = (spec, name)
         self._gen += 1
         gen = self._gen
-        threading.Thread(target=self._run, args=(spec, gen), name='hover-ahead', daemon=True).start()
+        threading.Thread(target=self._run, args=(spec, name, gen), name='hover-ahead', daemon=True).start()
 
-    def _run(self, spec, gen):
+    def _run(self, spec, name, gen):
         with _HOVER_LOCK:
             if self._stop.is_set() or self._gen != gen:
                 return
-            mod, fn, laid = spec
-            ahead.let_go_except((mod, fn))
-            if self._stop.is_set() or self._gen != gen:
-                return
-            ahead.keep(mod, fn, laid=laid)
+            if spec is not None:
+                mod, fn, laid = spec
+                ahead.let_go_except((mod, fn))
+                if self._stop.is_set() or self._gen != gen:
+                    return
+                ahead.keep(mod, fn, laid=laid)
+            worlds.let_go_except(name if name in WORLDS else None)
+            if name in WORLDS and not self._stop.is_set() and self._gen == gen:
+                WORLDS[name]()
 
 
 def asking(sub, entries, sub_map):

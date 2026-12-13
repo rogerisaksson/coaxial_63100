@@ -375,10 +375,11 @@ def main(argv=None):
                 view = listing()[3][picked]
             page, name = view
             from terminal import compiling, stand
-            from terminal.ui import ahead, phosphor
+            from terminal.ui import ahead, phosphor, worlds
             compiling.stop()
             stand.release_lit()
             ahead.let_go_except(page_ahead(page, name))
+            worlds.let_go_except(name)
             if tubed:
                 phosphor.sync_lock(name.upper())
             code = run_page(page, name, args)
@@ -394,8 +395,9 @@ def main(argv=None):
             tube.off(stage.last_rows(stage.stage()))
             stage.LAST[0] = None
         from terminal import compiling, stand
-        from terminal.ui import ahead
+        from terminal.ui import ahead, worlds
         ahead.let_go()
+        worlds.let_go()
         compiling.stop()
         stand.close()
         leave(args)

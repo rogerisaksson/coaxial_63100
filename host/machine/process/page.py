@@ -134,21 +134,34 @@ def _push_first(state, first):
     state['playback'].push([first])
 
 
-def boot_humanoid(state, boot, say, ahead_cls, limb_cls):
-    """Boot the humanoid worker, optional Renode limb, and renderer ahead of the terminal page."""
+def world_spec(state):
+    """The robot's world's arguments as its page lays it: paced to the wall unless flat out (`max`), held from its
+    start at what the page has shown, its bus's error rate - the front page's hover keeps one of the same."""
+    from machine.senses import edge
+    return {'realtime': not state.get('max', False), 'shown': 0.0, 'ber': edge.LINE_BER}
+
+
+def made_world(spec):
+    """The robot's world, its worker process, of `spec` (`world_spec`)."""
+    from machine.process.worker import Running
+    return Running(**spec)
+
+
+def boot_humanoid(state, boot, say, ahead_cls, limb_cls, taken=None):
+    """Boot the humanoid worker, optional Renode limb, and renderer ahead of the terminal page; the worker the front
+    page kept (`taken(spec)`, None where none) where it holds one of the same arguments."""
     import os
     import time
     from machine.body import figure, peripherals
-    from machine.process.worker import Running
     from machine.rig import modes
     from machine.rig.routines import TYPES
-    from machine.senses import edge
     sp = peripherals.world()['sprung']
     drives = sum(len(s.actuators) for s in TYPES['gynoid'].body)
     st0, st1, st2, st3 = sp['boot_stages']
     with boot('LINKING %d SERVOS' % drives) as step:
         step(st0, 'MUJOCO & LISP')
-        body = state['body'] = Running(realtime=not state.get('max', False), shown=0.0, ber=edge.LINE_BER)
+        spec = world_spec(state)
+        body = state['body'] = (taken(spec) if taken is not None else None) or made_world(spec)
         say('ok', 'body', '%.1f kg, %d drives, MuJoCo at 1 kHz in its own process%s'
             % (figure.mass(), drives, (', paced to the wall', ', flat out')[bool(state.get('max'))]))
         say('ok', 'tier', modes.told(os.cpu_count() or 1, drives))

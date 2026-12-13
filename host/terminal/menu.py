@@ -282,7 +282,7 @@ def _menu_loop(page, live, keys, args, nav, view, last, console, warmer):
         if console and not args.frames and nav['picked'] < len(PAGE_NAMES):
             spec = loader.HOVER_AHEAD.get(PAGE_NAMES[nav['picked']])
             if (now - _PICK_STATE['t']) >= HOVER_DELAY_S and not _blocking(nav['picked']):
-                warmer.maybe_start(spec)
+                warmer.maybe_start(spec, PAGE_NAMES[nav['picked']])
         # a frame still waiting for the terminal (`tty_out.Writer`): none composed, the keys read
         if not can_hold or live.flushed():
             shown = compose(args.port, nav['picked'], view, page.size, nav['who'], rate_of(page).label(),
