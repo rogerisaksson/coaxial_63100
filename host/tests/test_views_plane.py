@@ -99,7 +99,9 @@ def test_a_frame_is_written_from_its_cell_planes(report):
 def test_a_terminal_that_stops_reading_holds_no_frame_loop(report):
     """`tty_out.Writer`: while the terminal takes no more - a frame's write held 0.5 s - the loop draws no frame and
     keeps its beat, its keys read; the terminal reading again, the frames go on, each written whole and in order;
-    what the keys write meanwhile (`tty_out.written`) waits for no frame and goes out after it."""
+    what the keys write meanwhile (`tty_out.written`) waits for no frame and goes out after it. The hold and the
+    keys' write are timed from the hold's start: timed from the test's, a view slow to its second frame - a loaded
+    runner's - had the keys write before the hold and the hold cut short."""
     import io
     import threading
     import time
@@ -113,6 +115,8 @@ def test_a_terminal_that_stops_reading_holds_no_frame_loop(report):
 
         def write(self, s):
             if s.startswith(tty_out.CURSOR_HOME) and sum(w.startswith(tty_out.CURSOR_HOME) for _t, w in writes) == 1:
+                for at, then in ((0.25, keys_write), (0.5, gate.set)):
+                    threading.Timer(at, then).start()
                 gate.wait(5.0)
             writes.append((time.perf_counter(), s))
             return len(s)
@@ -131,8 +135,6 @@ def test_a_terminal_that_stops_reading_holds_no_frame_loop(report):
     def draw():
         drawn.append(time.perf_counter())
         return Text('frame %d' % len(drawn))
-    for at, then in ((0.25, keys_write), (0.5, gate.set)):
-        threading.Timer(at, then).start()
     screen.run_view(con, False, 1.0 / 30.0, 30, draw, scroll_keys=False)
     frames = [(t, s) for t, s in writes if s.startswith(tty_out.CURSOR_HOME) and len(s) > 100]
     opened = frames[1][0]
