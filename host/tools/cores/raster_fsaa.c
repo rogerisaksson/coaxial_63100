@@ -287,9 +287,10 @@ static void rf_shade_sample(double nx, double ny, double nz, double u, double v,
     c1 = b1 * df + sp + rf * 0.75;
     c2 = b2 * df + sp + rf * 1.0;
   }
-  c0 = (c0 < 0.0) ? 0.0 : ((c0 > 1.0) ? 1.0 : c0);
-  c1 = (c1 < 0.0) ? 0.0 : ((c1 > 1.0) ? 1.0 : c1);
-  c2 = (c2 < 0.0) ? 0.0 : ((c2 > 1.0) ? 1.0 : c2);
+  /* Held to 0..1 ahead of the casts, a colour that is none (a NaN normal's, a NaN uv's) black. */
+  c0 = (c0 > 0.0) ? ((c0 < 1.0) ? c0 : 1.0) : 0.0;
+  c1 = (c1 > 0.0) ? ((c1 < 1.0) ? c1 : 1.0) : 0.0;
+  c2 = (c2 > 0.0) ? ((c2 < 1.0) ? c2 : 1.0) : 0.0;
   rgba4[0] = (uint8_t)(c0 * 255.0 + 0.5);
   rgba4[1] = (uint8_t)(c1 * 255.0 + 0.5);
   rgba4[2] = (uint8_t)(c2 * 255.0 + 0.5);

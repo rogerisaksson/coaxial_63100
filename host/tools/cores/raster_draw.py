@@ -166,7 +166,7 @@ def ascii3d_resolve(depth, value, width, height, cols, cell_rows, supersample, r
     depth_c = np.ascontiguousarray(depth, dtype=np.float64)
     value_c = np.ascontiguousarray(value, dtype=np.float64)
     need_px = height * cell_rows * cols
-    if depth_c.size < need_px or value_c.size < need_px:
+    if need_px > raster.CELLS_MAX or depth_c.size < need_px or value_c.size < need_px:
         return None
     who_c = None if who is None else np.ascontiguousarray(who, dtype=np.int32)
     if who_c is not None and who_c.size < need_px:
@@ -240,9 +240,11 @@ def csec_seat(width: int, height: int, seat):
 def csec_body(frame, s, r, rotor_deg: float, slots: int, poles: int, drive, blur: float) -> bool:
     """Run `cross_section._body` 16x L2 Braille in C into `frame`, returning `True` on success."""
     lib = _lib()
-    if lib is None:
+    if lib is None or int(slots) <= 0 or int(poles) <= 0:
         return False
     width, height = int(frame.width), int(frame.height)
+    if width * height > raster.CELLS_MAX // 8:
+        return False
     kind = np.ascontiguousarray(s['kind'], dtype=np.int8)
     a = np.ascontiguousarray(s['a'], dtype=np.float64)
     b = np.ascontiguousarray(s['b'], dtype=np.float64)

@@ -20,6 +20,7 @@ from depends_round4_kit import test_round4_audit_leaks_bounds_and_failsafes
 from depends_round5_kit import test_round5_audit_leaks_ui_c11_and_firmware
 from depends_round6_kit import test_round6_audit_glue_bounds
 from depends_round6_pools_kit import test_round6_pools
+from depends_round6_raster_kit import test_round6_raster
 from gynoid_kit import Report
 
 #: The distribution depends-fake 1.4 as an installer leaves it: an extra that asks itself, one that asks an absent.
@@ -302,7 +303,7 @@ ROSTER = (test_a_requirement_is_asked_by_the_name_it_writes, test_the_lock_pins_
           test_core_audit_leaks_deadlocks_and_regressor, test_round2_audit_c11_bounds_comm_and_cleanup,
           test_round3_audit_c11_ipc_caches_and_nan, test_round4_audit_leaks_bounds_and_failsafes,
           test_round5_audit_leaks_ui_c11_and_firmware, test_round6_audit_glue_bounds,
-          test_round6_pools,
+          test_round6_pools, test_round6_raster,
           test_the_hot_loops_rules_bite_and_the_tree_stands)
 
 

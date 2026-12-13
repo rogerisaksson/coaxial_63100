@@ -299,7 +299,8 @@ void rs_paint_glow(int width, int height, const uint8_t *restrict cls,
       double       st = lv - (double)low;
       st = (st < 0.0) ? 0.0 : ((st > 1.0) ? 1.0 : st);
       const double rung = (double)(low * 2) + st * 2.0;
-      int          ir = (int)(rung + 0.5);
+      const double near_r = rung + 0.5; /* held to the rungs ahead of its cast: no level (NaN) reads 1 */
+      int          ir = (int)((near_r > 1.0) ? ((near_r < 8.0) ? near_r : 8.0) : 1.0);
       ir = (ir < 1) ? 1 : ((ir > 8) ? 8 : ir);
       glyph[at] = rung_codes[ir];
       if (!colour)
@@ -468,11 +469,12 @@ void rs_edge(int width, int height, const uint8_t *restrict reached_in, const do
              int n_glow, int32_t *restrict region, int32_t *restrict queue,
              int64_t *restrict glyph, int64_t *restrict tone)
 {
-  const int n = width * height;
-  if (n <= 0)
+  /* The cells are counted, and queued, in an `int`: a frame of more is refused. */
+  if (width <= 0 || height <= 0 || (int64_t)width * (int64_t)height > INT32_MAX)
   {
     return;
   }
+  const int n = width * height;
   for (int i = 0; i < n; i++)
   {
     const uint8_t r = (heat != NULL && heat[i] == 0.0) ? 0u : reached_in[i];

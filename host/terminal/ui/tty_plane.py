@@ -44,11 +44,14 @@ class Plane:
         self._looks_let_go()
 
     def _styles_let_go(self):
-        """No style met by address: the styles, their slots and the graded tables let go."""
+        """No style met by address: the styles, their slots and the graded tables let go - and the keys laid by them,
+        a row C lays no more (a wide character's) keeping no id of a style let go for the grade to look up."""
         from coaxial.model.blocks import numpy as np
         self.styles = [None, None]
         self.slots, self.sids = np.zeros(SLOTS, np.uint64), np.zeros(SLOTS, np.int32)
         self.tables = {}
+        if self.dims is not None:
+            self.key[:] = 0
 
     def _looks_let_go(self):
         """No look met: the looks and their SGR, the styles graded by value, the styles - the frame before with them,

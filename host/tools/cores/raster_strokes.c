@@ -350,7 +350,12 @@ int rs_ground_shaded(int nseg, const double *restrict fx, const double *restrict
                      int32_t *restrict acc_dots, uint8_t *restrict acc_hz)
 {
   static const int64_t BBITS[2][4] = {{0x01, 0x02, 0x04, 0x40}, {0x08, 0x10, 0x20, 0x80}};
-  const int            ncells = width * height;
+  /* The cells are counted in an `int`: no frame, or one of more, lays none. */
+  if (width <= 0 || height <= 0 || (int64_t)width * (int64_t)height > INT32_MAX)
+  {
+    return 0;
+  }
+  const int ncells = width * height;
   for (int i = 0; i < ncells; i++)
   {
     cell_slot[i] = -1;
@@ -373,7 +378,7 @@ int rs_ground_shaded(int nseg, const double *restrict fx, const double *restrict
     {
       const double a = (x0 * 2.0 < x1 * 2.0) ? (x0 * 2.0) : (x1 * 2.0);
       const double b = (x0 * 2.0 > x1 * 2.0) ? (x0 * 2.0) : (x1 * 2.0);
-      const double lim = (double)(2 * width) + 1.0;
+      const double lim = 2.0 * (double)width + 1.0;
       double       lo = floor(a) + 1.0;
       double       hi = ceil(b);
       if (lo < 0.0)
@@ -393,7 +398,7 @@ int rs_ground_shaded(int nseg, const double *restrict fx, const double *restrict
     {
       const double a = (y0 * 4.0 < y1 * 4.0) ? (y0 * 4.0) : (y1 * 4.0);
       const double b = (y0 * 4.0 > y1 * 4.0) ? (y0 * 4.0) : (y1 * 4.0);
-      const double lim = (double)(4 * height) + 1.0;
+      const double lim = 4.0 * (double)height + 1.0;
       double       lo = floor(a) + 1.0;
       double       hi = ceil(b);
       if (lo < 0.0)

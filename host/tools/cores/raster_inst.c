@@ -153,7 +153,10 @@ void rs_csec_body(int n_dots, const int8_t *restrict kind, const double *restric
                   int32_t *restrict tally9, int32_t *restrict out_dots,
                   int32_t *restrict out_owner, int32_t *restrict out_alpha)
 {
-  if (width <= 0 || height <= 0 || slots <= 0 || poles <= 0)
+  /* A cell's eight dots are placed in an `int`: a frame of more cells than an eighth of what one
+   * counts is refused. */
+  if (width <= 0 || height <= 0 || slots <= 0 || poles <= 0
+      || (int64_t)width * (int64_t)height > (int64_t)(INT32_MAX / 8))
   {
     return;
   }

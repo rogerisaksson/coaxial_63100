@@ -108,7 +108,8 @@ void rs_splat(int n, const double *restrict pos, const uint32_t *restrict materi
               double *restrict best_w, int32_t *restrict best_idx, int32_t *restrict best_ix,
               int32_t *restrict best_iy, double *restrict depth, int32_t *restrict win)
 {
-  if (width <= 0 || height <= 0)
+  /* The padded cells are counted, and a cell placed, in an `int`: a frame of more is refused. */
+  if (width <= 0 || height <= 0 || ((int64_t)width + 1) * ((int64_t)height + 1) > INT32_MAX)
   {
     return;
   }

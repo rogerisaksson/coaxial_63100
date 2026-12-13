@@ -130,7 +130,8 @@ static int crt_trail(PyObject *nxt, Py_ssize_t r, Py_ssize_t c, Py_UCS4 oc, PyOb
 }
 
 /* A dot of halation at the row's cell `c`, free with its neighbour `side` of it and blank (row.blank): `hug` on the
- * halo's style of `h_rgb` put there, its cell taken from `room`. 1 put, 0 not, -1 on an error. */
+ * halo's style of `h_rgb` put there, its cell taken from `room` - found again first, Python having run since the
+ * cell was read (IndexError where the frame's cells are fewer by then). 1 put, 0 not, -1 on an error. */
 static int crt_halo(PyObject *row, PyObject *room, Py_ssize_t o, Py_ssize_t side, Py_ssize_t c, PyObject *hug,
                     PyObject *h_rgb, PyObject *prof, PyObject *halo_style)
 {
@@ -156,7 +157,7 @@ static int crt_halo(PyObject *row, PyObject *room, Py_ssize_t o, Py_ssize_t side
   Py_XDECREF(cell);
   Py_XDECREF(style);
   Py_DECREF(at);
-  if (ok < 0)
+  if (ok < 0 || crt_room(room, o) < 0)
     return -1;
   ((unsigned char *)PyByteArray_AS_STRING(room))[o] = 0;
   return 1;
@@ -365,9 +366,11 @@ PyObject *quick_crt_scan(PyObject *self, PyObject *const *args, Py_ssize_t n)
   if (PyErr_Occurred() || s.want_halo < 0)
     return NULL;
   const Py_ssize_t height = PyList_GET_SIZE(args[0]);
-  for (Py_ssize_t r = 0; r < height && (s.want_trail || s.want_halo); ++r)
+  /* A row and a segment are held while Python runs over them, the rows counted again each pass: a call from here
+   * may take either out of its list. */
+  for (Py_ssize_t r = 0; r < height && r < PyList_GET_SIZE(args[0]) && (s.want_trail || s.want_halo); ++r)
   {
-    PyObject  *row = PyList_GET_ITEM(args[0], r);
+    PyObject  *row = Py_NewRef(PyList_GET_ITEM(args[0], r));
     int        row_halo = s.want_halo && r >= 1 && r < height - 1, row_s = 0;
     PyObject  *single = PyObject_GetAttr(row, single_name);
     if (single == NULL && PyErr_ExceptionMatches(PyExc_AttributeError))
@@ -378,14 +381,16 @@ PyObject *quick_crt_scan(PyObject *self, PyObject *const *args, Py_ssize_t n)
     PyObject *segs = row_s < 0 ? NULL : PyObject_GetAttr(row, segs_name);
     PyObject *fast = segs == NULL ? NULL : PySequence_Fast(segs, "a row's segments are not a sequence");
     Py_XDECREF(segs);
-    if (fast == NULL)
-      return NULL;
     Py_ssize_t at = 0;
-    int        ok = 0;
-    for (Py_ssize_t i = 0; i < PySequence_Fast_GET_SIZE(fast) && ok == 0; ++i)
-      ok = crt_segment(&s, row, r, (r + 1) * s.stride + 1, row_s, &row_halo, PySequence_Fast_GET_ITEM(fast, i), &at,
-                       args[8]);
-    Py_DECREF(fast);
+    int        ok = fast == NULL ? -1 : 0;
+    for (Py_ssize_t i = 0; ok == 0 && i < PySequence_Fast_GET_SIZE(fast); ++i)
+    {
+      PyObject *seg = Py_NewRef(PySequence_Fast_GET_ITEM(fast, i));
+      ok = crt_segment(&s, row, r, (r + 1) * s.stride + 1, row_s, &row_halo, seg, &at, args[8]);
+      Py_DECREF(seg);
+    }
+    Py_XDECREF(fast);
+    Py_DECREF(row);
     if (ok < 0)
       return NULL;
   }

@@ -32,6 +32,8 @@ _raster_tls = threading.local()
 _DEFER_LOCK = threading.Lock()
 _DEFER = [0]
 SCRATCH_SLOTS = 8
+#: The cells a kernel counts in an `int` at the most (INT32_MAX): a frame of more is refused here, as its C refuses it.
+CELLS_MAX = 2 ** 31 - 1
 
 
 @contextlib.contextmanager
@@ -217,6 +219,8 @@ def splat_bins(positions, materials, m, cam, centre, under_bit: int, layer_m: fl
     if height <= 0 or width <= 0 or len(m9) < 9 or len(ctr) < 3 or pos.size < len(pos) * 3 or mats.size < len(pos):
         return None
     ncells = (height + 1) * (width + 1)
+    if ncells > CELLS_MAX:
+        return None
     best_sc, best_w, best_idx, best_ix, best_iy = _scratch(max(1, ncells))
     depth = np.empty((height, width), dtype=np.float64)
     win = np.empty((height, width), dtype=np.int32)
@@ -266,7 +270,7 @@ def triangles(solid, m, cam, beam=None, sun_min=0.0, band=None):
     sun = np.empty(npix, dtype=np.uint8)
     if npix > 0:
         lib.rs_triangles(
-            len(pos_c) // 3, pos_c.ctypes.data, len(idx_c) // 3, idx_c.ctypes.data,
+            len(pos_c) // 3, pos_c.ctypes.data, min(len(idx_c), len(nrm_c)) // 3, idx_c.ctypes.data,
             nrm_c.ctypes.data, m9.ctypes.data,
             float(cam['distance']), float(cam['scale']), float(cam['cx']), float(cam['cy']),
             float(cam.get('aspect', 0.5)), float(lx), float(ly), float(lz), float(sun_min),
@@ -314,11 +318,14 @@ def braille_cells(depth, rgb, floor_b, noise64, over, alone, leaders, floor_ink,
     fl_c = np.ascontiguousarray(floor_b, dtype=np.float64)
     n64_c = np.ascontiguousarray(noise64, dtype=np.float64)
     npix = width * 2 * height * 4
-    if d_c.size < npix or fl_c.size < npix or n64_c.size < 4096 or rgb_c.ndim < 3 or rgb_c.size < npix * rgb_c.shape[-1]:
+    if (d_c.size < npix or fl_c.size < npix or n64_c.size < 4096 or rgb_c.ndim < 3 or rgb_c.shape[-1] < 3
+            or rgb_c.size < npix * rgb_c.shape[-1]):
         return None
     ov_c = None if over is None else np.ascontiguousarray(over, dtype=np.uint8)
     al_c = None if alone is None else np.ascontiguousarray(alone, dtype=np.uint8)
     ld_c = None if leaders is None else np.ascontiguousarray(leaders, dtype=np.uint8)
+    if any(a is not None and a.size < npix for a in (ov_c, al_c, ld_c)):
+        return None
     inks6 = np.array([floor_ink[0], floor_ink[1], floor_ink[2],
                       leader_ink[0], leader_ink[1], leader_ink[2]], dtype=np.float64)
     cells = np.empty((height, width), dtype=np.uint8)

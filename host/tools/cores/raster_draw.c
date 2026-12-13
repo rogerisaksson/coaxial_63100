@@ -256,7 +256,7 @@ static int rd_ascii3d_inked(const double *near_b, const int32_t *band, int at, i
     {
       return 1;
     }
-    const int32_t jump = mine - band[other];
+    const int64_t jump = (int64_t)mine - (int64_t)band[other];
     if (jump >= 2 || jump <= -2)
     {
       return 1;
@@ -324,7 +324,11 @@ void rs_ascii3d_resolve(const double *restrict depth, const double *restrict val
                         int32_t *restrict out_code, int32_t *restrict out_tone,
                         int32_t *restrict out_len)
 {
-  if (width <= 0 || height <= 0 || cols <= 0 || cell_rows <= 0 || supersample <= 0 || ramp_len <= 0)
+  /* A sample and a cell are placed in an `int`: a cell row wider than the framebuffer's, or a
+   * framebuffer of more samples than an `int` counts, is refused. */
+  if (width <= 0 || height <= 0 || cols <= 0 || cell_rows <= 0 || supersample <= 0 || ramp_len <= 0
+      || (int64_t)width * (int64_t)supersample > (int64_t)cols
+      || (int64_t)height * (int64_t)cell_rows > (int64_t)(INT32_MAX / cols))
   {
     return;
   }
@@ -382,7 +386,8 @@ void rs_ascii3d_resolve(const double *restrict depth, const double *restrict val
       if (has_ink && seen > 0)
       {
         const double lit = invert ? (1.0 - shade[at]) : shade[at];
-        band[at] = (int32_t)((1.0 - lit) * (double)steps);
+        /* Held to an `int`'s range ahead of its cast; the bands' steps are taken in 64 bits below. */
+        band[at] = (int32_t)rd_clamp_int((1.0 - lit) * (double)steps, INT32_MIN, INT32_MAX);
       }
       else
       {
@@ -424,9 +429,9 @@ void rs_ascii3d_resolve(const double *restrict depth, const double *restrict val
         int32_t wear = (paintbox != NULL && paintbox[at] != 0) ? (paintbox[at] - 1) : -1;
         if (wear >= 0 && has_shades && wear < 256)
         {
-          const int denom = (steps > 1) ? steps : 1;
-          int       third = (band[at] * 3) / denom;
-          third = (third < 0) ? 0 : ((third > 2) ? 2 : third);
+          const int64_t denom = (steps > 1) ? steps : 1;
+          const int64_t deep3 = ((int64_t)band[at] * 3) / denom;
+          const int     third = (deep3 < 0) ? 0 : ((deep3 > 2) ? 2 : (int)deep3);
           wear = shades_lut[wear * 3 + third];
         }
         out_tone[at] = wear;
@@ -562,9 +567,10 @@ void rs_lit_shade_win(int npix, int npts, const int32_t *restrict win, const dou
     c0 = (c0 < 0.0) ? 0.0 : ((c0 > 1.0) ? 1.0 : c0);
     c1 = (c1 < 0.0) ? 0.0 : ((c1 > 1.0) ? 1.0 : c1);
     c2 = (c2 < 0.0) ? 0.0 : ((c2 > 1.0) ? 1.0 : c2);
-    const uint8_t r8 = (uint8_t)(c0 * 255.0 + 0.5);
-    const uint8_t g8 = (uint8_t)(c1 * 255.0 + 0.5);
-    const uint8_t b8 = (uint8_t)(c2 * 255.0 + 0.5);
+    /* Held to a byte ahead of the casts: a colour that is none (a NaN normal's, a NaN uv's) black. */
+    const uint8_t r8 = (uint8_t)rd_clamp_int(c0 * 255.0 + 0.5, 0, 255);
+    const uint8_t g8 = (uint8_t)rd_clamp_int(c1 * 255.0 + 0.5, 0, 255);
+    const uint8_t b8 = (uint8_t)rd_clamp_int(c2 * 255.0 + 0.5, 0, 255);
     const uint8_t a8 = twill ? (uint8_t)(((nx > 0.0) ? 0 : 128) + (hard ? 64 : 0))
                              : (hard ? 224u : 255u);
     uint8_t       bytes4[4] = {r8, g8, b8, a8};

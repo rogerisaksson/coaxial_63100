@@ -38,6 +38,13 @@ static inline float rr_clamp01f(float v)
   return (lo < 1.0f) ? lo : 1.0f;
 }
 
+/** `v` held to `lo`..`hi` ahead of a cast, branchless: `lo` where it is no number. */
+static inline double rr_clamp(double v, double lo, double hi)
+{
+  const double low = (v > lo) ? v : lo;
+  return (low < hi) ? low : hi;
+}
+
 /** Branchless unit-stride SoA SIMD FLIR ironbow grading directly on raster depth + RGBA buffer.
  *  Cold airframe maps to deep indigo/violet; hot motor/board/sink thermal parts blaze
  *  crimson -> molten amber -> incandescent white scaled by live peak temperature `peak_c`.
@@ -141,15 +148,15 @@ void rs_crt_degauss_grid(int height, int width, double u, double env, double bro
     const double ny = (double)r * inv_h;
     const double hs_sh = (hsync_u > 0.02) ? (hsync_u * hsync_u * 4.5 * rr_fast_sin(ny * 9.0 + hsync_u * 14.0)) : 0.0;
     const double tot = dg_sh + hum_sh + hs_sh;
-    const int    ish = (int)((tot >= 0.0) ? (tot + 0.5) : (tot - 0.5));
+    const int    ish = (int)rr_clamp((tot >= 0.0) ? (tot + 0.5) : (tot - 0.5), -7.0, 7.0);
     shift_row[r] = (int32_t)((ish < -6) ? -6 : ((ish > 6) ? 6 : ish));
     /* Outer edge pinch strengthens near screen top/bottom corners under HV sag. */
     const double yc = ny * 2.0 - 1.0;
     const double pinch_f = pinch_base * (0.45 + 0.55 * yc * yc) + ((hum_w > 0.65 && brownout > 0.25) ? 0.65 : 0.0);
-    const int    ip = (int)(pinch_f + 0.2);
+    const int    ip = (int)rr_clamp(pinch_f + 0.2, -1.0, 4.0);
     pinch_cols[r] = (uint8_t)((ip < 0) ? 0 : ((ip > 3) ? 3 : ip));
     const double ch_f = loc * 255.0 + ((brownout > 0.30 && hum_w > 0.55) ? (brownout * 120.0) : 0.0);
-    const int    ic = (int)(ch_f + 0.5);
+    const int    ic = (int)rr_clamp(ch_f + 0.5, -1.0, 256.0);
     chroma_row[r] = (uint8_t)((ic < 0) ? 0 : ((ic > 255) ? 255 : ic));
   }
 }

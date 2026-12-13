@@ -185,7 +185,9 @@ int rs_crt_field(uint8_t *restrict free_grid, int width, int height, uint64_t se
     {
       continue;
     }
-    int idx = (int)(level * (0.75 + 0.25 * pulse_eff) * 8.0);
+    /* Held to the wake's levels ahead of its cast: a level that is no number (a NaN pulse) the dimmest. */
+    const double lvl = level * (0.75 + 0.25 * pulse_eff) * 8.0;
+    int          idx = (int)((lvl > 0.0) ? ((lvl < 7.0) ? lvl : 7.0) : 0.0);
     if (idx < 0)
     {
       idx = 0;

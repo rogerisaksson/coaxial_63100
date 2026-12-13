@@ -111,7 +111,7 @@ def raster_folded(solid, m, fine_cam, width: int, height: int, beam, sun_min: fl
     m9 = np.ascontiguousarray(m, dtype=np.float64).ravel()
     lx, ly, lz = beam if beam else (0.0, 0.0, 1.0)
     lib.rs_raster_folded(
-        len(pos_c) // 3, pos_c.ctypes.data, len(idx_c) // 3, idx_c.ctypes.data,
+        len(pos_c) // 3, pos_c.ctypes.data, min(len(idx_c), len(nrm_c)) // 3, idx_c.ctypes.data,
         nrm_c.ctypes.data, m9.ctypes.data,
         float(fine_cam['distance']), float(fine_cam['scale']), float(fine_cam['cx']),
         float(fine_cam['cy']), float(fine_cam.get('aspect', 0.5)),
@@ -212,7 +212,7 @@ def paint_edge(width: int, height: int, reached_u8, heat, colour: bool, edge_tbl
                glyph, tone) -> bool:
     """Run `strokes.edge` flood-fill and silhouette rim in C."""
     lib = _lib()
-    if lib is None:
+    if lib is None or width * height > raster.CELLS_MAX:
         return False
     ncells = width * height
     edge_hit = getattr(_BOARD_TLS, 'edge', None)
@@ -344,7 +344,16 @@ def ground_shaded(fx, fy, fd, seg_s, seg_line, seg_fade, n_labels: int, horizon_
                   width: int, height: int, near_depth: float, reach: float):
     """Compute `(cells, masks, greys)` for `ground._laid` + `ground._shaded` in C, or `None`."""
     lib = _lib()
-    if lib is None or n_labels > 64:
+    if lib is None or n_labels > 64 or width * height > raster.CELLS_MAX:
+        return None
+    fx_c = np.ascontiguousarray(fx, dtype=np.float64)
+    fy_c = np.ascontiguousarray(fy, dtype=np.float64)
+    fd_c = np.ascontiguousarray(fd, dtype=np.float64)
+    s_c = np.ascontiguousarray(seg_s, dtype=np.int32)
+    l_c = np.ascontiguousarray(seg_line, dtype=np.int32)
+    f_c = np.ascontiguousarray(seg_fade, dtype=np.float64)
+    last = int(s_c.max()) if s_c.size else -1
+    if (last >= 0 and last + 1 >= min(fx_c.size, fy_c.size, fd_c.size)) or min(l_c.size, f_c.size) < s_c.size:
         return None
     ncells = width * height
     ts_cap = 2 * width + 4 * height + 16
@@ -366,12 +375,6 @@ def ground_shaded(fx, fy, fd, seg_s, seg_line, seg_fade, n_labels: int, horizon_
         )
         _BOARD_TLS.gnd = gnd_hit
     sc = gnd_hit[1:]
-    fx_c = np.ascontiguousarray(fx, dtype=np.float64)
-    fy_c = np.ascontiguousarray(fy, dtype=np.float64)
-    fd_c = np.ascontiguousarray(fd, dtype=np.float64)
-    s_c = np.ascontiguousarray(seg_s, dtype=np.int32)
-    l_c = np.ascontiguousarray(seg_line, dtype=np.int32)
-    f_c = np.ascontiguousarray(seg_fade, dtype=np.float64)
     m = lib.rs_ground_shaded(
         len(s_c), fx_c.ctypes.data, fy_c.ctypes.data, fd_c.ctypes.data,
         s_c.ctypes.data, l_c.ctypes.data, f_c.ctypes.data,
