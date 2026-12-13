@@ -99,3 +99,22 @@ python -X utf8 host/tools/sim/leaks.py relays --against TREE
    `run_tests.py` on Windows and Linux (`--container`, plus `--container sve2
    --bare` for C11 cores), confirming zero `ResourceWarning` lines and zero
    handle, FD, thread, or child-process drift.
+
+## 4. Leak Rules at Every Commit
+
+`host/tools/dev/leak_static.py` holds the leak audits' findings as rules:
+the pre-commit runs them on every staged text and `incoming.py` on what a pull
+or a rebase brings in. `depends_hooks_kit.py` plants a fault for each and
+holds the tree to none.
+
+- `LEAK_OPEN`, `LEAK_PROC`, `LEAK_TEMP`: a handle, a `subprocess.Popen` or a
+  `mkdtemp()` folder is a `with` item, ended in a `finally`, returned, or kept
+  on an object whose class ends it.
+- `LEAK_THREAD`: a thread is a daemon or joined.
+- `LEAK_QUEUE`: a queue or `deque` of long-running code has a bound, or its
+  reason for none in `UNBOUNDED`.
+- `LEAK_PYREF` (`leak_glue.py`): in the CPython glue's C, no C-API call comes
+  before a new reference is tested against NULL.
+
+Hits in files round 7 rewrites and in the glue's C stay in `APART` rows: told,
+a commit stopped only past its row.

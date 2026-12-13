@@ -103,3 +103,14 @@ each hit without stopping.
 - **`c-tsan`**: compiles C11 worker pools (`mppi_pool.c`, `vision_epi.c`,
   `harness_world.c`, `world_drive.c`) with `-fsanitize=thread` inside the
   Linux container to detect thread data races and mutex order inversions.
+
+## Fork and Hot-Path Rules at Every Commit
+
+`host/tools/dev/hang_forks.py`, read by `hang_static.py`, holds the fork
+policy: no process is forked, each is spawned or forkserved. `HANG_FORK` flags
+a raw fork, a default-context `Process`, `Pool` or `Manager`, a `fork`
+context, a `ProcessPoolExecutor` with no `mp_context` and a `preexec_fn`;
+`HANG_ATFORK` asks each C source that starts threads to register
+`pthread_atfork`. `hot_static.py` adds `HOT_SEARCH` (no path or import search)
+and `HOT_IO` (no file, print, log or sleep) to the functions of the loop's
+modules. The pre-commit and `incoming.py` run them; the tree stands at none.

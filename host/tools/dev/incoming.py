@@ -5,11 +5,12 @@
     python -X utf8 -m tools.dev.incoming A B        # what changed from commit A to commit B
     python -X utf8 -m tools.dev.incoming checkout   # a commit checked out (post-checkout): no code came in, nothing
 
-A commit of one's own is stopped by the pre-commit on a wait with no end (tools/dev/hang_static.py) and on a broken
-hot-loop rule (tools/dev/hot_static.py). Code written elsewhere reaches a tree unseen by that hook - a pull's, a
-rebase's upstream. So each Python and C file such a step changed is read as the tree now holds it and held to the
-same rules here; what they find is told with its place. Nothing is stopped: the hooks that follow a merge and a
-rebase come after the fact, and the next commit of that file is where its fault is held.
+A commit of one's own is stopped by the pre-commit on a wait with no end or a fork (tools/dev/hang_static.py), on a
+broken hot-loop rule (tools/dev/hot_static.py) and on a leak (tools/dev/leak_static.py). Code written elsewhere
+reaches a tree unseen by that hook - a pull's, a rebase's upstream. So each Python and C file such a step changed is
+read as the tree now holds it and held to the same rules here; what they find is told with its place. Nothing is
+stopped: the hooks that follow a merge and a rebase come after the fact, and the next commit of that file is where
+its fault is held.
 """
 import os
 import subprocess
@@ -18,7 +19,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools import REPO
-from tools.dev import hang_static, hot_static
+from tools.dev import hang_static, hot_static, leak_static
 
 #: The texts the rules read; the faults told at most, the rest counted.
 READ, TOLD = ('.py', '.c', '.h'), 30
@@ -33,9 +34,11 @@ def changed(a='ORIG_HEAD', b='HEAD'):
 
 
 def judged(items):
-    """The pre-commit's text rules on `(path, text)` each: the waits with no end, then the hot loop's."""
+    """The pre-commit's text rules on `(path, text)` each: the waits with no end, the hot loop's, then the leaks
+    past their files' rows (`leak_static.past`)."""
     items = list(items)
-    return hang_static.staged_hits(items) + hot_static.staged_hits(items)
+    return hang_static.staged_hits(items) + hot_static.staged_hits(items) + leak_static.past(
+        leak_static.staged_hits(items))[0]
 
 
 def hits(paths):
@@ -65,8 +68,9 @@ def main(argv=None):
     for hit in found[:TOLD]:
         print('  [%s] %s:%d %s' % (hit['rule'], hit['path'], hit['line'], hit['detail']))
     if found:
-        print("incoming: %d fault%s in the %d files brought in - a wait with no end or a hot-loop rule broken "
-              "(tools/dev/hang_static.py, tools/dev/hot_static.py); the pre-commit holds each at its next commit"
+        print("incoming: %d fault%s in the %d files brought in - a wait with no end, a fork, a hot-loop rule broken "
+              "or a leak (tools/dev/hang_static.py, tools/dev/hot_static.py, tools/dev/leak_static.py); the "
+              "pre-commit holds each at its next commit"
               % (len(found), '' if len(found) == 1 else 's', len(paths)))
     elif paths:
         print("incoming: the %d files brought in stand under the pre-commit's rules" % len(paths))

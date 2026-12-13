@@ -10,7 +10,10 @@ or one of its HEAVY grown past its cap, is named with the way to split it; a sta
 text that waits with no end - a bare `.acquire()`, a lock-order cycle, a pipe never read, a loop
 with no exit (tools/dev/hang_static.py's rules on the staged texts) - stops it too, and so does
 one that breaks the hot loop's rules: a branch, a loop or a dict in the law, a thread beside it, a
-held interpreter, a vectorised loop lost (tools/dev/hot_static.py); and so does a sentence opening on
+held interpreter, a vectorised loop lost, a search or a wait in its functions (tools/dev/hot_static.py); and so
+does one that lets a handle, a process, a folder or a thread go, leaves a queue of long-running code unbounded,
+or makes a glue reference over another's pending error, past its file's row (tools/dev/leak_static.py, the forks
+with hang_static); and so does a sentence opening on
 It or Its, or an it where the thing is named - a string the terminal shows, the loader's prose
 (tools/dev/named.py, CLAUDE.md rule 8); so does own C past its MISRA C:2012 row, a source cppcheck
 could not read whole or the table's row raised (tools/dev/misra.py, a row lowered staged), and own Python past its
@@ -43,7 +46,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from machine.process.introspect import RECORDINGS
 from tools import REPO
-from tools.dev import ci, depends, hang_static, hot_static, misra, named, readme, token_budget, typed
+from tools.dev import ci, depends, hang_static, hot_static, leak_static, misra, named, readme, token_budget, typed
 from tools.dev.host_map import brief
 
 #: How to take a file of each kind under the budget.
@@ -343,6 +346,15 @@ def main():
         for hit in hot[:30]:
             print('  [%s] %s:%d %s' % (hit['rule'], hit['path'], hit['line'], hit['detail']))
         code = 1
+    leaked, apart = leak_static.past(leak_static.staged_hits((p, txt) for p, _t, txt in staged_items))
+    if leaked:
+        print('pre-commit: a handle, process, folder or thread let go, a queue unbounded or a glue reference made '
+              'over an error - hold it by with or try/finally, bound it (tools/dev/leak_static.py):')
+        for hit in leaked[:30]:
+            print('  [%s] %s:%d %s' % (hit['rule'], hit['path'], hit['line'], hit['detail']))
+        code = 1
+    elif apart:
+        print("pre-commit: %d leak hits within their files' rows (leak_static.APART), told" % len(apart))
     opens, said = named.finds((p, txt) for p, _t, txt in staged_items)
     if opens or said:
         print('pre-commit: a sentence opens on It or Its, or an it stands where the thing is named - name the '

@@ -12,6 +12,9 @@ unbounded post-kill `.communicate()` waits, server `.accept()` calls without soc
 timeouts, and `while True:` loops lacking any exit path. C11 checks inspect first-party
 sources in parallel for unsigned `>= 0` underflow loops, `if`-guarded `pthread_cond_wait`
 and unbounded spin loops; cppcheck's findings join them where cppcheck is installed.
+
+The forks - no process forked with another thread's lock held, a C pool rearmed in a forked
+child (HANG_FORK, HANG_ATFORK) - are tools/dev/hang_forks.py's, read here with the rest.
 """
 import ast
 import collections
@@ -25,12 +28,12 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools import HOST, REPO
-from tools.dev import hot_static, leak_audit
+from tools.dev import hang_forks, hot_static, leak_audit
 
 #: Directories skipped during Python static traversal.
 PY_SKIP = frozenset({'__pycache__', '.git', 'build', 'dist', '.venv', 'venv', '.pytest_cache'})
 #: Vendored/generated C path fragments skipped by `check_c_static`.
-_HS_C_SKIP = leak_audit.C_SKIP + ('core/src/',)
+_HS_C_SKIP = hang_forks.C_SKIP
 #: Receiver name hints identifying lock primitives vs hardware `.acquire()` methods.
 _LOCK_NAME_RE = re.compile(r'(lock|mutex|sem|semaphore|rlock|gate|cond|_l$)', re.IGNORECASE)
 #: Receivers whose bare `.acquire()` is no wait on a peer: a rig's or a DAQ's reading, a lock's own method.
@@ -265,6 +268,7 @@ def scan_py(rel, src):
     bare = {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Expr)}
     hits = _hs_popen_pipe_deadlocks(tree, rel)
     hits += _hs_post_kill_comm(tree, rel)
+    hits += hang_forks.py_hits(tree, rel, src)
     edges = _hs_lock_order_edges(tree, rel)
     try_whiles = _hs_while_in_try_except(tree)
     has_settimeout = '.settimeout(' in src
@@ -360,9 +364,10 @@ def staged_hits(items):
 
 
 def scan_c(rel, src):
-    """The C11 static rules on `src`, the text of `rel`: unsigned underflow loops, if-cond_wait, unguarded spins."""
+    """The C11 static rules on `src`, the text of `rel`: unsigned underflow loops, if-cond_wait, unguarded spins,
+    threads started with no pthread_atfork (`hang_forks`)."""
     lines = src.splitlines()
-    hits = []
+    hits = hang_forks.c_hits(rel, src)
     uns_re = re.compile(r'for\s*\(\s*(?:unsigned|uint\d+_t|size_t)\b[^;]*;[^;]*>=\s*0\s*;[^)]*(?:--|-=)')
     for idx, line in enumerate(lines, 1):
         s = line.strip()

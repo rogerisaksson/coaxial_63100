@@ -20,6 +20,10 @@ What the robot's 1 kHz pass runs is held to five rules, each hit a {rule, path, 
 - HOT_SIMD: a core's source (`vectorized.sources`) keeps every loop its row says the compiler vectorises
   (`vectorized_rows`), built here a target at a time from the tree as it stands; no hit where this host has no
   compiler or no section of the table (test_vectorized tells that).
+- HOT_SEARCH: no function under LAW searches the disk or the import path (SEARCHES, a path's glob): a PATH search
+  once cost 2.9 ms a pass. A module is imported by an `import` statement, not by its name.
+- HOT_IO: no function under LAW opens a file, prints, logs, writes a stream or sleeps (IO): a gate writer's close
+  once ran on the loop's thread.
 """
 import ast
 import os
@@ -49,6 +53,11 @@ STARTS = frozenset({'Thread', 'Timer', 'ThreadPoolExecutor', 'ProcessPoolExecuto
 HOLDS = frozenset({'PyDLL', 'pythonapi', 'PYFUNCTYPE'})
 #: A compiled part's or the step's C called through its pointer (quick.h's part_i, part_v; quick_step.c's step).
 CALLED = re.compile(r'\(\(part_[iv]\)\(uintptr_t\)|\bt->step\(')
+#: What searches the disk or the import path, and what waits on a file, a stream or the clock, by dotted name; a log.
+SEARCHES = frozenset({'os.walk', 'glob.glob', 'glob.iglob', 'shutil.which', 'os.listdir', 'os.scandir',
+                      'importlib.import_module', '__import__'})
+IO = frozenset({'open', 'io.open', 'print', 'sys.stdout.write', 'sys.stderr.write', 'time.sleep'})
+LOGS = re.compile(r'^logging\.|\b_*log\w*\.(debug|info|warning|warn|error|exception|critical|log)$', re.I)
 
 
 def _hit(rule, path, line, detail):
@@ -85,6 +94,26 @@ def scan_py(path, src):
             made = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, 'id', '')
             if made in STARTS:
                 hits.append(_hit('HOT_THREAD', path, line, '%s started beside the loop takes its interpreter' % made))
+    return hits + (_waits(tree, path) if path.startswith(LAW) else [])
+
+
+def _waits(tree, path):
+    """HOT_SEARCH and HOT_IO hits of the calls in the functions of `tree`, a module under LAW: a module's own
+    level runs once, at its import."""
+    named = {a.asname or a.name: '%s.%s' % (n.module, a.name) for n in ast.walk(tree)
+             if isinstance(n, ast.ImportFrom) and n.module for a in n.names}
+    named.update({a.asname: a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names if a.asname})
+    calls = {node for fn in ast.walk(tree) if isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda))
+             for node in ast.walk(fn) if isinstance(node, ast.Call)}
+    hits = []
+    for node in sorted(calls, key=lambda n: (n.lineno, n.col_offset)):
+        head, _dot, tail = ast.unparse(node.func).partition('.')
+        name = (named.get(head, head) + _dot + tail) if head.isidentifier() else head + _dot + tail
+        if name in SEARCHES or name.endswith(('.glob', '.rglob', '.iterdir')):
+            hits.append(_hit('HOT_SEARCH', path, node.lineno, '%s in a function of the loop: search once, at import'
+                             % name))
+        elif name in IO or LOGS.search(name):
+            hits.append(_hit('HOT_IO', path, node.lineno, '%s in a function of the loop: none on its thread' % name))
     return hits
 
 
