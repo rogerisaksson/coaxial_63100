@@ -342,13 +342,17 @@ def lined(runway, heading, vel, at, h, rotate):
 
 
 def align_rate(heading, vel, on, row, roll_ang, dt, cfg):
-    """Continuous wing-borne heading alignment rate toward the ground velocity vector, rad/s."""
+    """Continuous wing-borne heading alignment rate toward the ground velocity vector, rad/s: none on a
+    row on its rail, a laid line whose follower turns the heading onto it - the two pulling one heading,
+    the aerobat slowed into its harrier 4.4 m off its line in a 3.2 m/s crosswind, 1.7 m with the line's
+    alone."""
     vh, kp = libm.hypot(vel[0], vel[2]), cfg['align_kp']
     if kp <= 0.0 or vh <= cfg['align_vh_min'] or row['height'] < 0.0:
         return 0.0
     kh = max(abs(float(row.get('knife', 0.0))), min(1.0, abs(float(row.get('roll', 0.0))) * _WB['plane_roll_kh_x']),
              min(1.0, abs(roll_ang)))
-    share = on * (1.0 - float(row.get('home', 0.0))) * (1.0 - kh) * float(abs(row.get('slide', 0.0)) < 1e-6)
+    share = (on * (1.0 - float(row.get('home', 0.0))) * (1.0 - kh) * float(abs(row.get('slide', 0.0)) < 1e-6)
+             * (1.0 - float(row.get('rail', 0.0))))
     if share <= 0.0:
         return 0.0
     v_err = (libm.arctan2(vel[0], vel[2]) - libm.arctan2(heading[1], heading[0]) + math.pi) % math.tau - math.pi

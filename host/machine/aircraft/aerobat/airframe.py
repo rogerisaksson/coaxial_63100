@@ -1,7 +1,7 @@
 """The aerobat's airframe: its numbers (`aerobat.lisp`), its wing, its MuJoCo XML, its drives."""
 import math
 
-from machine.aircraft import aerolisp, airfield, compile as aircraft_compile, pull, quad, text
+from machine.aircraft import aerolisp, airfield, compile as aircraft_compile, opening, pull, quad, text
 from machine.aircraft.aerobat import form
 from machine.aircraft.aerobatics import HOVER
 from machine.aircraft.wingborne import PITCH_REST, Wing
@@ -13,18 +13,18 @@ with open(LISP_PATH, encoding='utf-8') as _f:
 AERO, DYNAMICS, KINEMATICS = MANIFEST['aerodynamics'], MANIFEST['dynamics'], MANIFEST['kinematics']
 STREAMS, STUNTS = MANIFEST['streams'], MANIFEST['stunts']
 #: The card: the routine's, its opening off the runway, its full-runway torque-roll, its circuit
-#: and its final laid lines (`airfield.opening`, `torque_roll`, `circuit`, `approach`).
+#: and its final laid lines (`opening.opening`, `torque_roll`, `airfield.circuit`, `approach`).
 _ROUTINE, COOLING = MANIFEST['routines']['aerobat_3d'], DYNAMICS['cooling']
 _LIFT, _LAND = ([stage[0] for stage in _ROUTINE].index(name) for name in ('lift', 'land'))
-_PROP_HANG_ROW = dict(STUNTS['hover'], x=airfield.PROP_HANG_AT[0], z=airfield.PROP_HANG_AT[1], wing=0.0)
-_POISE_ROW = dict(STUNTS['hover'], x=airfield.POISE_AT[0], z=airfield.POISE_AT[1], wing=0.0)
+_PROP_HANG_ROW = dict(STUNTS['hover'], x=opening.PROP_HANG_AT[0], z=opening.PROP_HANG_AT[1], wing=0.0)
+_POISE_ROW = dict(STUNTS['hover'], x=opening.POISE_AT[0], z=opening.POISE_AT[1], wing=0.0)
 _MID = tuple(
     ('prop-hang', _PROP_HANG_ROW, s[2], s[3], s[4]) if s[0] == 'prop-hang'
-    else ('torque-roll', airfield.torque_roll, 0.0, 0.0, 'rolled') if s[0] == 'torque-roll'
+    else ('torque-roll', opening.torque_roll, 0.0, 0.0, 'rolled') if s[0] == 'torque-roll'
     else ('poise', _POISE_ROW, s[2], s[3], s[4]) if s[0] == 'poise'
     else s for s in _ROUTINE[_LIFT + 1:_LAND])
-CARD = (_ROUTINE[:_LIFT + 1] + (('knife pass', airfield.opening, 0.0, 0.0, 'knifed'),
-                                ('rolling harrier', airfield.rolling_harrier, 0.0, 0.0, 'passed'))
+CARD = (_ROUTINE[:_LIFT + 1] + (('knife pass', opening.opening, 0.0, 0.0, 'knifed'),
+                                ('rolling harrier', opening.rolling_harrier, 0.0, 0.0, 'passed'))
         + _MID + (('circuit', airfield.circuit, 0.0, 0.0, 'circled'),
                   ('final', airfield.approach, 0.0, 0.0, 'flared'))
         + _ROUTINE[_LAND:])

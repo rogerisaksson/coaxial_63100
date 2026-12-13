@@ -210,8 +210,9 @@ def step_arrays(mem, inp, out):
     gust_val = np.maximum(0.0, np.sqrt(np.maximum(0.0, gust2)) - _GUST_FLOOR)
     ps = mem[P.M_PSLOW:P.M_PSLOW + 3] + a_push * (push_hat - mem[P.M_PSLOW:P.M_PSLOW + 3])
     u = vel - wind
-    kh = np.maximum(np.abs(inp[P.I_KNIFE]), np.minimum(1.0, np.abs(inp[P.I_ROLL]) * _WB['plane_roll_kh_x']))
-    k_f = flies_np(inp[P.I_SPEED], np.maximum(wingborne, kh * dot3(u, u) / _KNIFE_V2))
+    k_roll = np.minimum(1.0, np.abs(inp[P.I_ROLL]) * _WB['plane_roll_kh_x'])
+    k_f = flies_np(inp[P.I_SPEED], np.maximum(wingborne, np.maximum(np.abs(inp[P.I_KNIFE]) * dot3(u, u),
+                                                                    k_roll * inp[P.I_SPEED] * inp[P.I_SPEED]) / _KNIFE_V2))
     wingborne, wing_air = inp[P.I_WING] * (wingborne + k_f * (1.0 - wingborne)), inp[P.I_WING] * (wing_air + k_f * (1.0 - wing_air))
     w_lift = wing_lift_np(WING, u, turn)
     reach, airborne0, stop_h = np.maximum(aerokin.LEAST * GRAVITY, pull_max), mem[P.M_AIRBORNE] > 0.5, _AB_CFG['stop_row_m']

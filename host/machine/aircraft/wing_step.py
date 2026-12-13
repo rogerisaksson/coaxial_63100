@@ -207,7 +207,8 @@ def align_rate_np(c0, s0, vel, on, inp, roll_ang, dt, cfg):
     vh = libm.hypot(vel[0], vel[2])
     kh = np.maximum(np.abs(inp[P.I_KNIFE]), np.maximum(np.minimum(1.0, np.abs(inp[P.I_ROLL]) * _WB['plane_roll_kh_x']),
                                                        np.minimum(1.0, np.abs(roll_ang))))
-    share = on * (1.0 - inp[P.I_HOME]) * (1.0 - kh) * np.where(np.abs(inp[P.I_SLIDE]) < 1e-6, 1.0, 0.0)
+    share = (on * (1.0 - inp[P.I_HOME]) * (1.0 - kh) * np.where(np.abs(inp[P.I_SLIDE]) < 1e-6, 1.0, 0.0)
+             * (1.0 - inp[P.I_RAIL]))
     v_err = wrap_pi(libm.arctan2(vel[0], vel[2]) - libm.arctan2(s0, c0))
     rate = np.minimum(max(0.0, cfg['align_kp']), cfg['align_dt_cap'] / np.maximum(dt, 1e-6)) * share * v_err
     return np.where((vh > cfg['align_vh_min']) & (inp[P.I_HEIGHT] >= 0.0) & (share > 0.0), rate, 0.0)

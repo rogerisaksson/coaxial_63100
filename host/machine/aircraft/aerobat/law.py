@@ -306,8 +306,11 @@ class Core:
         ps, ph = self.push_slow, self.push_hat
         self.push_slow = [ps[a] + a_push * (ph[a] - ps[a]) for a in (0, 1, 2)]
         u, knife = (vel[0] - wd[0], vel[1] - wd[1], vel[2] - wd[2]), row.get('knife', 0.0)
-        kh = max(abs(knife), min(1.0, abs(row.get('roll', 0.0)) * _WB['plane_roll_kh_x']))
-        k = flies(row, max(self.wingborne, kh * sum(x * x for x in u) / (_AB['knife_rotate_share'] * ROTATE_M_S) ** 2))
+        # On its side the wing's share is the air's it meets; rolling on, the speed it is asked: the air's, that a
+        # crosswind on the rolling side swings 6.2-6.7 m/s a turn, swung a 6 m/s harrier's hang 49-60 deg.
+        k_roll, speed = min(1.0, abs(row.get('roll', 0.0)) * _WB['plane_roll_kh_x']), float(row.get('speed', 0.0))
+        k = flies(row, max(self.wingborne, max(abs(knife) * sum(x * x for x in u), k_roll * speed * speed)
+                           / (_AB['knife_rotate_share'] * ROTATE_M_S) ** 2))
         self.wingborne, self.wing_air = (row.get('wing', 1.0) * (x + k * (1.0 - x))
                                          for x in (self.wingborne, self.wing_air))
         r_des, w_ff, f_des, stunt, inv, rh, c, s, target_yaw, a_ff = self.setpoint(

@@ -17,7 +17,7 @@ import math
 
 from machine import libm
 from machine.aircraft import aerolisp, compile as aircraft_compile, grounds, text
-from machine.aircraft.aerobatics import DOWN, HOVER, PRESSED, ease
+from machine.aircraft.aerobatics import DOWN, HOVER, PRESSED
 
 _AB_TRACK = aircraft_compile.part('aerobat')
 _TRACK_WN, _TRACK_ZETA = _AB_TRACK['track_wn'], _AB_TRACK['track_zeta']
@@ -28,7 +28,6 @@ with open(text('aerobat'), encoding='utf-8') as _f:
     _MANIFEST = aerolisp.compile_manifest(_f.read())
 _STUNTS = _MANIFEST['stunts']
 _AS, _RB = _MANIFEST['aerodynamics']['aero_surfaces'], _MANIFEST['dynamics']['rigid_body']
-KNIFE_PASS, ROLLING_HARRIER = _STUNTS['knife_pass'], _STUNTS['rolling_harrier']
 
 RUNWAY_RAD = math.radians(50.0)
 #: The runway's strip, m along its line from its end: where a landing stops. To 16 m, the aerobat's
@@ -54,9 +53,16 @@ SLOT_M = round(1.75 * _AS['wing_span'] + PYLON_M, 2)
 REST_M = round(_RB['skid_height'] + _RB['foot_radius'], 2)
 #: Where the lap starts, (along, across) the runway from its end: the near turn's exit.
 START = (-80.0, 0.0)
-#: The slalom, (deg, m) turned, + toward the far side: reversals round five pylons, 5.1-5.9 g on its 10 m
-#: arcs at the lap's speed; the slot 38 m after them.
-_WEAVE_DEG, _WEAVE_R, _LEAD_IN_M, _FRONT_M = 50.0, 10.0, 8.0, 184.0
+#: The slalom's pylons' gap along their row, m, and how near the line passes each, its middle to the pylon's:
+#: the wing's half and the pylon's beside a metre of the line's own room. The line hugs each pylon on its
+#: side, reversing on the widest arcs that pass it so near - laid on 10 m arcs reversing 100 deg, it swung
+#: 3.6 m wide of each and pulled 4.1 g at 20 m/s for it.
+PYLON_GAP_M, PYLON_CLEAR_M = 15.32, 0.5 * (_AS['wing_span'] + PYLON_M) + 0.6
+#: The slalom, (deg, m) turned, + toward the far side: reversals round five pylons, each arc tangent to the
+#: next and the line PYLON_CLEAR_M off its pylon; the slot 38 m after them.
+_WEAVE_R = (0.25 * libm.sq(PYLON_GAP_M) + libm.sq(PYLON_CLEAR_M)) / (2.0 * PYLON_CLEAR_M)
+_WEAVE_DEG = math.degrees(float(libm.arcsin(0.5 * PYLON_GAP_M / _WEAVE_R)))
+_LEAD_IN_M, _FRONT_M = 8.0, 184.0
 WEAVE = ((-_WEAVE_DEG, _WEAVE_R),) + ((2.0 * _WEAVE_DEG, _WEAVE_R), (-2.0 * _WEAVE_DEG, _WEAVE_R)) * 2 + (
     (2.0 * _WEAVE_DEG, _WEAVE_R), (-_WEAVE_DEG, _WEAVE_R))
 _BACK_M = _FRONT_M - _LEAD_IN_M - (2 * len(WEAVE) - 2) * _WEAVE_R * libm.sin(_WEAVE_DEG * math.pi / 180.0)
@@ -120,32 +126,8 @@ def _ramp(x):
     return 0.5 * (1.0 - math.cos(math.pi * min(1.0, max(0.0, x))))
 
 
-#: The routine's opening off the runway, a line as the lap is: from LIFT_M up its line RUN_M
-#: to OPEN_M_S, sharp right a quarter turn straight into a sharp left three quarters round on
-#: OPENING_M turns - onto the runway's line again 2 OPENING_M on -, then PASS_M down it, down
-#: to KNIFE_M and the aerobat rolled onto its side over DESCENT_M at PASS_M_S, its top to the
-#: spectator (the other way it showed them its belly), rolled back and up over its last PULL_M; a
-#: teardrop to the far side on OPENING_M turns, its leg twice them so it closes on the line,
-#: and RUN_IN_M up it before the spectator. Flown as timed turns the
-#: same figure ended 22 m beside the runway at 6 m/s, the teardrop 54 m out and 19 beside it;
-#: turned off the lift at 13 m/s on 8 m the aerobat bled to 3.6; the 1.4 m wing ran wide of 9 m
-#: turns. The aerobat's tip 4 cm over the runway on its side: at 0.45 m it struck.
-LIFT_M, RUN_M, OPENING_M, OPEN_M_S = 20.0, 8.0, 11.0, 18.0
-_TRANSIT_R, _TRANSIT_M, _KNIFE_IN_M = 12.0, 76.0, 12.0
-PASS_M, PASS_M_S, KNIFE_M, DESCENT_M, PULL_M = 114.0, KNIFE_PASS['speed'], KNIFE_PASS['height'], 12.0, 15.0
-HARRIER_M, HARRIER_H, HARRIER_M_S, HARRIER_ROLL = (
-    70.5, ROLLING_HARRIER['height'], ROLLING_HARRIER['speed'], ROLLING_HARRIER['roll'])
-RUN_IN_M = 117.6
 #: Gusty, the opening's pass higher by the law's gusts times GUST_S, m (`aerobat.law.GUST_S`).
 GUST_S = 0.6
-#: Full-runway torque-roll walk from near to far threshold (`RUNWAY_ALONG[0] -> RUNWAY_ALONG[1]`):
-#: flat-top cosine-ramped trapezoid inside hover-spin LQR (`wing = 0.0`, `lean` unlocked so
-#: walking speed never throttles the 220 deg/s spin, tail fin pinned along the centreline).
-TR_WALK_M_S, TR_SPIN_S, TR_ACC_S, TR_HOLD_S, TR_SETTLE_S = 2.35, 0.9, 3.2, 1.2, 0.3
-_TR_DIST = RUNWAY_ALONG[1] - RUNWAY_ALONG[0]
-_TR_CRUISE_S = max(0.0, _TR_DIST / TR_WALK_M_S - TR_ACC_S)
-_TR_MOVE_S = _TR_CRUISE_S + 2.0 * TR_ACC_S
-_TR_TOTAL_S = TR_SPIN_S + _TR_MOVE_S + TR_HOLD_S
 def _smooth_bend(pts, radius=3):
     """Smooth step curvature transitions along a laid path while keeping `(a, b, psi)` geometry exact."""
     n = len(pts)
@@ -155,24 +137,6 @@ def _smooth_bend(pts, radius=3):
         (pts[i][0], pts[i][1], pts[i][2],
          sum(ws[k + radius] * pts[max(0, min(n - 1, i + k))][3] for k in range(-radius, radius + 1)) / norm)
         for i in range(n))
-
-
-_OPEN_RAW, _OPEN_AT = _laid((LIFT_M, 0.0), (RUN_M, (180.0, _TRANSIT_R), _TRANSIT_M, (180.0, _TRANSIT_R),
-                                            PASS_M, (45.0, OPENING_M), 2.0 * OPENING_M,
-                                            (-225.0, OPENING_M), RUN_IN_M))
-_OPEN = _smooth_bend(_OPEN_RAW)
-PROP_HANG_AT = placed(RUNWAY_ALONG[0], 0.0)
-POISE_AT = placed(RUNWAY_ALONG[1], 0.0)
-_TR_ROW = dict(_STUNTS['torque_roll'], wing=0.0, lean=15.0)
-_DROP = tuple(_ramp((s - (_OPEN_AT[4] + _KNIFE_IN_M) + 2.0 * DESCENT_M) / (2.0 * DESCENT_M))
-              - _ramp((s - _OPEN_AT[5] + PULL_M) / PULL_M) for s in range(len(_OPEN)))
-_SIDE = tuple(_ramp((s - (_OPEN_AT[4] + _KNIFE_IN_M)) / DESCENT_M) - _ramp((s - _OPEN_AT[5] + PULL_M) / PULL_M)
-              for s in range(len(_OPEN)))
-_HARR_S0 = _OPEN_AT[8] + 44.0
-_HARR_SLOW_S0, _HARR_SLOW_M = _OPEN_AT[8] - 12.0, 36.0
-_HARR = tuple(_ramp((s - (_OPEN_AT[8] + 32.0)) / 32.0) for s in range(len(_OPEN)))
-OPENING = tuple(p + (HIGH_M - (HIGH_M - KNIFE_M) * d - (HIGH_M - HARRIER_H) * h, k)
-                for p, d, k, h in zip(_OPEN, _DROP, _SIDE, _HARR))
 
 
 def _gate(s, wide, high, middle, across=None):
@@ -196,13 +160,11 @@ HOUSES = (placed(-12.0, -22.0) + (12.0, 10.0, 4.0, 5.5),)
 CARS = tuple(placed(a, c) + (math.degrees(RUNWAY_RAD),) for a, c in ((-3.0, -19.0), (0.5, -19.5)))
 MASTS, HALLS, PADS = (), (), ()
 
-#: The cruise's lean the wing's, m/s^2: 12 at 14 m/s is 10.5 deg; the hover's 8 left 0.7 in a turn.
-CRUISE = dict(HOVER, height=HIGH_M, pace=5.0, speed=SPEED_M_S, home=0.0, lean=50.0)
+#: The cruise's lean the wing's, m/s^2: 12 at 14 m/s is 10.5 deg; the hover's 8 left 0.7 in a turn. A row on
+#: one of the field's laid lines (`_followed`) is on its rail, its heading the follower's alone
+#: (`wingborne.align_rate`).
+CRUISE = dict(HOVER, height=HIGH_M, pace=5.0, speed=SPEED_M_S, home=0.0, lean=50.0, rail=1.0)
 FINAL = dict(CRUISE, height=0.22, speed=_AB_TRACK['final_speed'], pace=_AB_TRACK['final_pace'])
-#: The opening's lean the aerobat's carbon airframe's 15 g; what a turn takes short of it is its
-#: wing's, short of the stall (`aerobat.law`). On 15 g the course's laps left the aerobat into the
-#: floor on its final, 36 m on.
-G15_M_S2 = 15.0 * _RB['gravity']
 
 
 def solids():
@@ -242,7 +204,16 @@ def line(route, now):
     h_cur, h_lead = _at(TRACK, s, True)[4], _at(TRACK, s + LEAD_S[0] * SPEED_M_S, True)[4]
     h_cmd = min(h_cur, h_lead) if s <= S_LIMBO + 2.0 else h_lead
     return dict(CRUISE, turn=math.degrees(rate), height=h_cmd, pace=LAP_PACE_M_S, lean=LAP_LEAN_M_S2,
+                **_on(TRACK, s, True),
                 knife=knife, speed=SPEED_M_S + KNIFE_M_S * knife, lined=0.0)
+
+
+def _on(track, s, round_=False):
+    """The row's place, world {x, z}: the line's point `s` the frame follows. A hover after the line is eased in
+    from there - the place left at the field's middle, the prop-hang after the harrier was hauled 20 m back
+    toward the middle and on again across its ramp, braked from 7 m/s, its hang swung 85 to 7 deg."""
+    x, z = placed(*_at(track, s, round_)[:2])
+    return {'x': x, 'z': z}
 
 
 def _followed(track, k, seen, round_, wn=None):
@@ -271,79 +242,18 @@ def _followed(track, k, seen, round_, wn=None):
     return k, s_cur, max(-TURN_RAD_S, min(TURN_RAD_S, rate))
 
 
-def _open_step(route, start, end, hold):
-    fresh = {'began': route['at'], 'k': start}
-    run = route.get('open', fresh)
-    run = route['open'] = (run, fresh)[int(run['began'] != route['at'])]
-    wn = _AB_TRACK['roll_track_wn'] if _HARR_S0 <= run['k'] <= _HARR_S0 + HARRIER_M else None
-    k, s, rate = _followed(OPENING, run['k'], route.get('seen', {}), False, wn)
-    run['k'] = k
-    route['holds'] = (route.get('holds', ()), (hold,))[int(k >= end)]
-    knife = _at(OPENING, s + LEAD_S[1] * PASS_M_S, False)[5]
-    roll_env = (_ramp((s - _HARR_S0) / _ROLL_RAMP_M)
-                * (1.0 - _ramp((s - (_HARR_S0 + HARRIER_M - _ROLL_RAMP_M)) / _ROLL_RAMP_M)))
-    roll = HARRIER_ROLL * (roll_env if roll_env >= _ROLL_MIN else 0.0)
-    slow = (OPEN_M_S - HARRIER_M_S) * _ramp((s - _HARR_SLOW_S0) / _HARR_SLOW_M)
-    lead_h = LEAD_S[0] * (OPEN_M_S - slow)
-    # Gusty, the aerobat's pass higher by its law's gusts (`aerokin.seen`): at KNIFE_M on the 17x8 the
-    # page's tours sank it onto its tip 15 times in 47 crashes.
-    lift = GUST_S * route.get('seen', {}).get('gust', 0.0)
-    return dict(CRUISE, turn=math.degrees(rate),
-                height=_at(OPENING, s + lead_h, False)[4] + lift,
-                knife=knife, roll=roll, speed=OPEN_M_S + (PASS_M_S - OPEN_M_S) * abs(knife) - slow,
-                light=0.1, lined=0.0, lean=G15_M_S2)
-
-
-def opening(route, now):
-    """The routine's knife-edge pass (`aerobatics.fly`'s giver): OPENING's line from the runway
-    round onto the far side, down the runway in knife-edge (`knife_pass`) and round the far
-    turnaround to `_OPEN_AT[8]`; `knifed` there."""
-    return _open_step(route, 0, _OPEN_AT[8], 'knifed')
-
-
-def rolling_harrier(route, now):
-    """The routine's low rolling harrier pass (`aerobatics.fly`'s giver): OPENING's line from
-    `_OPEN_AT[8]` back down the full runway in a slow high-alpha rolling harrier
-    (`rolling_harrier`); `passed` at the near threshold."""
-    return _open_step(route, _OPEN_AT[8], len(OPENING) - 2, 'passed')
-
-
-def _tr_along(tau):
-    """Distance walked along the runway `tau` s into the flat-top cosine-ramped torque-roll, m."""
-    if tau <= 0.0:
-        return 0.0
-    if tau >= _TR_MOVE_S:
-        return _TR_DIST
-    if tau < TR_ACC_S:
-        return 0.5 * TR_WALK_M_S * (tau - (TR_ACC_S / math.pi) * libm.sin(math.pi * tau / TR_ACC_S))
-    s_acc = 0.5 * TR_WALK_M_S * TR_ACC_S
-    if tau <= TR_ACC_S + _TR_CRUISE_S:
-        return s_acc + TR_WALK_M_S * (tau - TR_ACC_S)
-    u = tau - (TR_ACC_S + _TR_CRUISE_S)
-    return s_acc + TR_WALK_M_S * _TR_CRUISE_S + 0.5 * TR_WALK_M_S * (
-        u + (TR_ACC_S / math.pi) * libm.sin(math.pi * u / TR_ACC_S))
-
-
-def torque_roll(route, now):
-    """The routine's full-runway torque-roll (`aerobatics.fly`'s giver): spins up at the near
-    threshold, walks the vertical tail-pinned prop-hang down `RUNWAY_ALONG` to the far threshold,
-    holds and spins down; `rolled` at its end."""
-    t = now - route['at']
-    x, z = placed(RUNWAY_ALONG[0] + _tr_along(t - TR_SPIN_S), 0.0)
-    spin_up = ease(t / TR_SPIN_S)
-    spin_dn = 1.0 - ease((t - (TR_SPIN_S + _TR_MOVE_S + TR_SETTLE_S)) / (TR_HOLD_S - TR_SETTLE_S))
-    route['holds'] = (route.get('holds', ()), ('rolled',))[int(t >= _TR_TOTAL_S)]
-    return dict(_TR_ROW, x=x, z=z, turn=_TR_ROW['turn'] * spin_up * spin_dn)
-
-
 #: The circuit, a line as the lap is: from the lap's START up the runway's line to TURN_AT_M,
 #: round to its near side on CIRCUIT_M, down it and round onto its line at BASE_M, CIRCUIT_H up
 #: at CIRCUIT_M_S, slowed SLOW_M_S2 to it before its first turn; the routine joins it off its hold.
 #: As timed legs the aerobat came down 25-37 m beside the runway in gusts, or into the house. On
 #: 12 m turns at 12 m/s - 12.3 deg of the stall's 15 - the aerobat stalled in gusts, the course in
 #: its last near turn in all of eight; at 14 m/s a tip struck lining up low. The far side's gates
-#: stood 1.3 m off. At 1.8 m the aerobat's final came in on a 2 deg glide.
-TURN_AT_M, CIRCUIT_M, BASE_M, CIRCUIT_H, CIRCUIT_M_S = 20.0, 20.0, -63.5, 3.0, 12.0
+#: stood 1.3 m off. At 1.8 m the aerobat's final came in on a 2 deg glide. The circuit's first turn is
+#: laid half its radius short of the air gate, room to swing wide in: off the laps at 19 m/s, hotter than
+#: the 12 m/s it is laid for, the aerobat swung 9.6 m beside the gate across its plane where the turn's
+#: top was laid on it.
+CIRCUIT_M, BASE_M, CIRCUIT_H, CIRCUIT_M_S = 20.0, -63.5, 3.0, 12.0
+TURN_AT_M = START[0] + S_GATE - 1.5 * CIRCUIT_M
 CIRCUIT = tuple(p + (CIRCUIT_H, 0.0) for p in _smooth_bend(_laid(
     START, (TURN_AT_M - START[0], (-180.0, CIRCUIT_M), TURN_AT_M - BASE_M, (-180.0, CIRCUIT_M)))[0]))
 _TURN_K = round(TURN_AT_M - START[0])
@@ -375,7 +285,7 @@ def circuit(route, now):
     run['k'], n = k, len(CIRCUIT)
     route['holds'] = (route.get('holds', ()), ('circled',))[int(k >= n - 2)]
     speed = max(CIRCUIT_M_S, min(run['v'], math.sqrt(CIRCUIT_M_S ** 2 + 2.0 * SLOW_M_S2 * max(0.0, _TURN_K - s))))
-    return dict(CRUISE, turn=math.degrees(rate), height=CIRCUIT_H, speed=speed, lined=0.0)
+    return dict(CRUISE, turn=math.degrees(rate), height=CIRCUIT_H, speed=speed, lined=0.0, **_on(CIRCUIT, s))
 
 
 def approach(route, now):
@@ -401,7 +311,7 @@ def approach(route, now):
     decel = _AB_TRACK['final_slow_share'] * SLOW_M_S2
     speed = max(FINAL['speed'], min(run['v'], math.sqrt(FINAL['speed'] ** 2 + 2.0 * decel * left)))
     sloped = min(1.0, max(0.0, (HIGH_M - here) / _GLIDE_IN_M)) * min(1.0, max(0.0, (h - FLARE_H) / FLARE_SLOPE_M))
-    return dict(FINAL, turn=math.degrees(rate), height=max(FLARE_H, here), speed=speed,
+    return dict(FINAL, turn=math.degrees(rate), height=max(FLARE_H, here), speed=speed, **_on(APPROACH, s),
                 climb=-sloped * GLIDE * max(speed, v_g))
 
 
