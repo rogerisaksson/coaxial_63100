@@ -134,6 +134,30 @@ def project_profile_ray_x(px, py, side, cam_spec, eval_abs_x, normal_off=0.0, ca
     return (fs * ax + fo * fs * nl, y + fo * ny * nl, z + fo * nz * nl), (fs * nl, ny * nl, nz * nl)
 
 
+#: A ray is searched for the surface it meets first over HIT_MM (mm along it, every HIT_MM[2]): the cameras stand 1 100
+#: to 1 200 mm off the head.
+HIT_MM = (500.0, 1700.0, 2.0)
+
+
+def ray_hit_abs_x(px, py, cam_spec, eval_abs_x):
+    """Where camera `cam_spec`'s ray through px (`px`, `py`) first meets the surface |x| = `eval_abs_x`(y, z) on the
+    camera's side (canonical mm, x < 0), or None: the nearest crossing, where project_profile_ray_x takes whichever
+    its secant finds."""
+    np = fh.np_mod()
+    (ox, oy, oz), (dx, dy, dz) = _ray_spec(px, py, cam_spec)
+    g = lambda t: (ox + t * dx) + HEAD_SX * float(eval_abs_x(oy + t * dy, oz + t * dz))
+    ts = np.arange(*HIT_MM)
+    gs = np.array([g(t) for t in ts])
+    cross = np.nonzero((gs[:-1] < 0.0) & (gs[1:] >= 0.0))[0]
+    if not len(cross):
+        return None
+    lo, hi = float(ts[cross[0]]), float(ts[cross[0] + 1])
+    for _ in range(40):
+        lo, hi = (lo, 0.5 * (lo + hi)) if g(0.5 * (lo + hi)) >= 0.0 else (0.5 * (lo + hi), hi)
+    t = 0.5 * (lo + hi)
+    return ((ox + t * dx) / HEAD_SX, oy + t * dy, oz + t * dz)
+
+
 def fill_interior_holes(mask, max_area=900):
     from scipy import ndimage
     np = fh.np_mod()

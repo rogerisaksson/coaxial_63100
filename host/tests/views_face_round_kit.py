@@ -95,3 +95,16 @@ def test_the_face_round_reads_what_it_is_shown(report):
                  fcut.sides(run) == [(0, 3), (3, 6)] and first is not None and second is not None
                  and float(np.abs(fcut._meet(first, second) - (30.0, 0.0)).max()) < 1e-9
                  and abs(float(first[1] @ (1.0, 0.0))) > 0.99, (fcut.sides(run), first, second))
+
+    from PIL import Image, ImageDraw
+
+    from tools.render import face_amber as fam
+    hexagon = np.array([(40.0, 20.0), (120.0, 30.0), (150.0, 90.0), (110.0, 140.0), (50.0, 130.0), (25.0, 75.0)])
+    im = Image.new('1', (180, 170), 0)
+    ImageDraw.Draw(im).polygon([tuple(c) for c in hexagon], fill=1)
+    found = fam.outline(np.asarray(im, bool))
+    near = max(float(np.hypot(*(found - c).T).min()) for c in hexagon)
+    a, b = fam._affine(hexagon, hexagon + (5.0, -3.0))
+    report.check("a frame's amber filled is read as its polygon, a corner where two straight sides meet, and its bolts go "
+                 'with it: an outline moved is mapped by the move', len(found) == 6 and near < 1.5
+                 and float(np.abs(a - np.eye(2)).max()) < 1e-6 and float(np.abs(b - (5.0, -3.0)).max()) < 1e-6, (len(found), near, b))
