@@ -5,14 +5,15 @@
     page = hosed.text()                              # what the file holds, laid anew
     told = hosed.checked()                           # the file, the hoses' bends, their fittings held, what is drawn
 
-A sketch's hose across a joint (`knee_hose.span`, `elbow_mount.span`: its fittings, in the joint's frame with it
-straight) is laid where the robot's figure carries it (`figure.SEGMENTS`): its still side on the
-segment above the joint, its turning side on the one below, as the sketch stands on the drive (`spans`: its x the
-drive's own or turned about, its middle where the drive's is; its z mirrored where the figure turns the segment below
-the other way than that x) - the one below as it stands with the joint straight,
-whatever turn the figure rests that segment at. The hose is as long as its fittings stand apart at their farthest
-through the joint's own travel as the figure turns it, and `hung.SPARE_M`; laid only where its least bending radius
-through the sketch's travel
+A sketch's hose across a joint (`knee_hose.span`, `elbow_mount.span`, `hip_clamped.hoses`: its fittings, in the
+joint's frame with it straight) is laid where the robot's figure carries it (`figure.SEGMENTS`): its still side on the
+frame the joint turns on, its turning side on the one the joint turns - a segment's, or, a joint before a segment's
+last, the stage's of the joint's own name (`_sides`) -, as the sketch stands on the drive (`spans`: its x the
+drive's own or turned about, its middle where the drive's is, its z mirrored where the figure turns the frame below
+the other way than that x; or the turn laying the sketch's frame in the joint's) - the one below as it stands with
+the joint straight, whatever turn the figure rests that segment at. The hose is as long as its fittings stand apart
+at their farthest through the joint's own travel as the figure turns it (the build's stops, the sketch's own where
+the build states none), and `hung.SPARE_M`; laid only where its least bending radius through the sketch's travel
 (`hung.least`) keeps the hose's own (`materials.toml` [hoses]). `machine.world.hoses` reads the file; a test holds
 it to this.
 """
@@ -24,10 +25,11 @@ if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 NOTICE = "The build's hoses across its joints: written by host/tools/render/hosed.py, not by hand."
-#: The time the figure's knees and elbows are swept through their travel in, s, and the frames it is drawn in.
+#: The time the figure's hosed joints are swept from straight to their travel's end in, and from that end to the
+#: other, s, and the frames each is drawn in.
 SWEPT_S, FRAMES = 1.0, 30
-#: Each hose's joint: (the segment above it, the one below, the drive).
-JOINTS = {'knee': ('left_thigh', 'left_shank', 'left_knee'), 'elbow': ('left_upper_arm', 'left_forearm', 'left_elbow')}
+#: Each hose's joint, the left side's.
+JOINTS = {'knee': 'left_knee', 'elbow': 'left_elbow', 'hip': 'left_hip', 'hip_yaw': 'left_hip_yaw'}
 
 
 def path(robot=None):
@@ -38,23 +40,57 @@ def path(robot=None):
 
 
 def spans():
-    """{name: (the sketch's span, (way, mid) its x against the drive's own)}: the build's hoses as sketched."""
-    from tools.render import elbow_mount as em, knee_hose
-    return {'knee': (knee_hose.span(), (1.0, 0.0)), 'elbow': (em.span(), em.axis())}
+    """{name: (the sketch's span, its lay on the drive)}: the build's hoses as sketched - a lay (way, mid), the
+    sketch's x against the drive's own and its middle off the drive's, or the turn (3 by 3) laying the sketch's frame
+    in the joint's."""
+    from tools.render import elbow_mount as em, hip_clamped as hc, knee_hose
+    hip = hc.hoses()
+    return {'knee': (knee_hose.span(), (1.0, 0.0)), 'elbow': (em.span(), em.axis()),
+            'hip': hip['pitch'], 'hip_yaw': hip['yaw']}
+
+
+def _sides(joint):
+    """(above, below, axis, sign, offset, rest): the frame `joint` turns (`below`: its segment's, or - a joint before
+    the segment's last - the stage's of its own name), the one it turns it on, the figure's axis and sign of it, where
+    it stands on `above`, m, and the turn the figure rests `below` at on it, deg (`figure.frames`: a segment's place
+    and rest turn are its first joint's)."""
+    from machine.body import figure
+    from machine.errors import MachineError
+    for name, parent, joints, offset, rest, *_mass in figure.SEGMENTS:
+        names = [j for j, _axis, _sign in joints]
+        if joint in names:
+            k = names.index(joint)
+            return (names[k - 1] if k else parent, joint if k < len(names) - 1 else name, joints[k][1], joints[k][2],
+                    offset if not k else (0.0, 0.0, 0.0), rest if not k else 0.0)
+    raise MachineError('the figure has no joint %s' % joint)
+
+
+def _lain(name, span, lay):
+    """(turn, mid, travel): a sketch's frame in its joint's as the figure stands - a point `turn` @ (it, its x `mid`
+    on) - and the joint's travel as the figure turns it, deg: the build's stops, the sketch's own where it states
+    none. A (way, mid) lay's z goes by the figure's turn's sign, so the sketch bends the way the figure does."""
+    import numpy as np
+    from machine.body import drives
+    from machine.errors import MachineError
+    _above, below, axis, sign, _offset, _rest = _sides(JOINTS[name])
+    turn, mid = (np.asarray(lay, float), 0.0) if np.ndim(lay) == 2 else (np.diag([lay[0], 1.0, sign]), lay[1])
+    sense = sign * float(turn[:, 0] @ np.eye(3)['xyz'.index(axis)])        # the sketch's x along the figure's axis
+    if abs(abs(sense) - 1.0) > 1e-9:
+        raise MachineError('%s turns %s about %s, not about its sketch\'s x' % (JOINTS[name], below, axis))
+    travel = drives.TRAVEL.get(drives.kind(JOINTS[name])) or tuple(sorted(sense * q for q in span['travel']))
+    return turn, mid, travel
 
 
 def laid():
-    """{name: {'kind', 'length', 'from', 'to'}}: each hose in the figure's segments' frames, m."""
+    """{name: {'kind', 'length', 'from', 'to'}}: each hose in the figure's frames, m."""
     import numpy as np
-    from machine.body import drives, figure, mechatronics
+    from machine.body import figure, mechatronics
     from machine.errors import MachineError
-    from tools.render import hung, knee_mount as km
-    segments, made, out = {s[0]: s for s in figure.SEGMENTS}, mechatronics.materials()['hoses'], {}
-    for name, (span, (way, mid)) in sorted(spans().items()):
-        above, below, joint = JOINTS[name]
-        (_j, axis, sign), offset, rest = segments[below][2][0], np.array(segments[below][3]), segments[below][4]
-        if segments[below][1] != above or axis != 'x':
-            raise MachineError('%s turns %s about %s, not about x as its sketch' % (joint, below, axis))
+    from tools.render import hung
+    made, out = mechatronics.materials()['hoses'], {}
+    for name, (span, lay) in sorted(spans().items()):
+        above, below, axis, sign, offset, rest = _sides(JOINTS[name])
+        (turn, mid, (lo, hi)), offset = _lain(name, span, lay), np.array(offset)
         least, own = hung.least(span), float(made[span['kind']][4])
         if least < own:
             raise MachineError("the %s's hose bends at %.1f mm, under its %.1f" % (name, 1e3 * least, 1e3 * own))
@@ -62,18 +98,16 @@ def laid():
         rested = np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])       # the figure's rest turn, about z
 
         def put(side, at, point=True):
-            """A sketch's point - or, not a `point`, a way - on `side` in its segment's frame: its z by the figure's
-            turn's sign, so the sketch bends the way the figure does."""
-            q = np.array([way * (at[0] + mid * point), at[1], sign * at[2]])
+            """A sketch's point - or, not a `point`, a way - on `side` in its frame."""
+            q = turn @ np.array([at[0] + mid * point, at[1], at[2]])
             return q + offset * point if side == 'still' else rested.T @ q
 
         def end(fitting):
             side, at, leaves = fitting
             return [above if side == 'still' else below, put(side, at), put(side, leaves, False)]
         ends = end(span['from']), end(span['to'])
-        lo, hi = drives.TRAVEL[drives.kind(joint)]
-        apart = max(float(np.linalg.norm(offset + rested @ km._rx(sign * turn) @ ends[1][1] - ends[0][1]))
-                    for turn in np.r_[np.arange(lo, hi, 1.0), hi])
+        apart = max(float(np.linalg.norm(offset + rested @ np.array(figure.AXES[axis](math.radians(sign * turned)))
+                                         @ ends[1][1] - ends[0][1])) for turned in np.r_[np.arange(lo, hi, 1.0), hi])
         out[name] = {'kind': span['kind'], 'length': round(apart + hung.SPARE_M, 4), 'from': ends[0], 'to': ends[1]}
     return out
 
@@ -104,20 +138,22 @@ def outputs():
 def checked():
     """{'laid': the build's file is this tool's output, 'bends': {hose: (the least radius it bends at through its
     joint's travel, the hose's own least) mm}, 'held': (how far a hose's end stands off its fitting at the most as
-    the page carries them - `machine.world.hoses`, its links by the robot's world's step, the figure's knees and
-    elbows swept through their travel in SWEPT_S s, FRAMES frames -, a hose's radius) mm, 'drawn': {'leg', 'arm':
+    the page carries them - `machine.world.hoses`, its links by the robot's world's step, the figure's hosed joints
+    swept from straight to their travel's far end and from there to its near one, SWEPT_S s and FRAMES frames each
+    -, a hose's radius) mm, 'drawn': {'leg', 'arm':
     (the least radius any hose its sketch draws bends at, the longest stretch one laid still lies free between
     holds) mm} read off what is drawn (`tees.tightest`, `tees.loosest`), 'free': the longest that may be, mm}."""
     import numpy as np
     from coaxial.graphics import gynoid
-    from machine.body import drives, mechatronics, peripherals
+    from machine.body import mechatronics, peripherals
     from machine.world import hoses
     from tools.render import elbow_mount as em, hung, knee_hose, leg_clamped as lc, tees
     with open(path(), encoding='utf-8') as f:
         same = f.read() == text()
     made = mechatronics.materials()['hoses']
     bends = {name: (round(1e3 * hung.least(span), 1), 1e3 * float(made[span['kind']][4]))
-             for name, (span, _axis) in spans().items()}
+             for name, (span, _lay) in spans().items()}
+    travel = {JOINTS[name][len('left_'):]: _lain(name, span, lay)[2] for name, (span, lay) in spans().items()}
     leg = dict(knee_hose.knee(0.0), **knee_hose.ankle(lc.under(), lc.shank()['fork']))
     arm, cables, _still, _turned = em.bodies()
     still = [t for name, tris in leg.items() if name != 'knee hose' for t in tris]       # all but the one hung
@@ -127,11 +163,13 @@ def checked():
     index = {seg: [part[0] for part in who.parts].index(seg) for s in laid_ for seg in (s['from'][0], s['to'][0])}
 
     def posed(share):
-        frames = who._frames({side + joint: share * drives.TRAVEL[joint][1] for side in ('left_', 'right_')
-                              for joint in ('knee', 'elbow')}, None)
+        """The fittings' frames, the hosed joints `share` of the way from straight to their travel's far end - past
+        1, on from there to its near one."""
+        frames = who._frames({side + joint: share * hi if share <= 1.0 else hi + (share - 1.0) * (lo - hi)
+                              for side in ('left_', 'right_') for joint, (lo, hi) in travel.items()}, None)
         return {seg: frames[i] for seg, i in index.items()}
     world, off = hoses.World(laid_, posed(0.0), step=float(peripherals.world()['step_s'])), 0.0
-    for k in range(1, FRAMES + 1):
+    for k in range(1, 2 * FRAMES + 1):
         poses = posed(k / FRAMES)
         world.follow(poses, SWEPT_S / FRAMES)
         for span, line in zip(laid_, world.lines()):

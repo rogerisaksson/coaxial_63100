@@ -219,11 +219,11 @@ def test_nothing_cuts_through_the_worn_limbs(report):
 
 
 def test_the_builds_hoses_hang_as_laid(report):
-    """The coaxial build's hoses across its knees and elbows (`tools.render.hosed`, a process of its own on that
-    build): the file `machine.world.hoses` reads is its tool's output; each hose, let fall by MuJoCo through its
-    joint's travel, bends no tighter than the hose's own least radius; and as the page carries them - the figure's
-    knees and elbows swept through their travel in a second - each end stays in its fitting's mouth, within the
-    hose's own radius of it. And read off what the leg's and the arm's sketches draw (`tools.render.tees`): no hose
+    """The coaxial build's hoses across its knees, its elbows and its hips' turn and swing (`tools.render.hosed`, a
+    process of its own on that build): the file `machine.world.hoses` reads is its tool's output; each hose, let
+    fall by MuJoCo through its joint's travel, bends no tighter than the hose's own least radius; and as the page
+    carries them - the figure's hosed joints swept from straight to their travel's far end in a second and on to its
+    near one in another - each end stays in its fitting's mouth, within the hose's own radius of it. And read off what the leg's and the arm's sketches draw (`tools.render.tees`): no hose
     bends tighter than its own least radius, and none laid still lies free between two holds - its fittings, its
     clips - longer than keeps its first bending mode, its ends held, over the rate the bus tells the drives at."""
     told: Any = _told_build('from tools.render import hosed; print(json.dumps(hosed.checked()))')
@@ -231,13 +231,15 @@ def test_the_builds_hoses_hang_as_laid(report):
                  told.get('failed') or 'COAXIAL_ROBOT=%s python tools/render/hosed.py --write' % BUILD)
     bends = told.get('bends') or {}
     report.check('each hose bends no tighter than its own least radius through its travel',
-                 len(bends) == 2 and all(least >= own for least, own in bends.values()), bends)
+                 sorted(bends) == ['elbow', 'hip', 'hip_yaw', 'knee']
+                 and all(least >= own for least, own in bends.values()), bends)
     off, radius = told.get('held') or (-1.0, 0.0)
     report.check("carried by the figure, each hose's ends stay in their fittings' mouths", 0.0 <= off <= radius,
                  told.get('held'))
     drawn, free = told.get('drawn') or {}, told.get('free') or 0.0
     report.check("no hose the leg's and the arm's sketches draw bends tighter than its own least radius",
-                 len(drawn) == 2 and all(least >= own for (least, _f), (_l, own) in zip(drawn.values(), bends.values())),
+                 sorted(drawn) == ['arm', 'leg'] and all(drawn[sketch][0] >= bends.get(hose, (0.0, math.inf))[1]
+                                                         for sketch, hose in (('leg', 'knee'), ('arm', 'elbow'))),
                  drawn)
     report.check('none of them laid still lies free between two holds longer than its first mode allows',
                  len(drawn) == 2 and all(0.0 < loose <= free for _least, loose in drawn.values()), (drawn, free))

@@ -214,7 +214,7 @@ def _build_arm_and_leg():
         'hip_yaw_l': _cluster([t for k, v in links_h['yaw'].items() if k != 'roll still' for t in v]),
         'drive_hip_l': _cluster(links_h['roll']['pitch still'], force_ink=SERVO),
         'hip_roll_l': _cluster([t for k, v in links_h['roll'].items() if k != 'pitch still' for t in v]),
-        'thigh_l': _cluster([t for v in links_h['thigh'].values() for t in v] + hc.slung()),
+        'thigh_l': _cluster([t for v in links_h['thigh'].values() for t in v]),     # its hoses hung: `hoses`
         'drive_knee_l': _cluster(kc_still['knee drive'], force_ink=SERVO),
         'knee_stator_l': _cluster([t for k, v in kc_still.items() if k != 'knee drive' for t in v]),
         'drive_ankle_l': _cluster(kc_turn['pitch drive'], force_ink=SERVO),
