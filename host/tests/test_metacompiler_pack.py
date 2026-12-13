@@ -263,7 +263,7 @@ def test_realistic_battery_polarization_hysteresis_thermal_and_impedance(r):
 
 
 def test_a_pack_laid_as_built_is_a_brick_of_its_cells_at_its_mount(r):
-    """`tools.render.pack_laid` on the study, whose `[pack]` states its rows: its cells' size is their kind's name's,
+    """`tools.render.pack_laid` on the study, whose `[pack]` states its lay: its cells' size is their kind's name's,
     the brick holds every cell in whole rows, a wall and a holder round them, and its middle is where the robot's
     model carries the pack's mass (`machine.body.build`); the stock, whose pack is not laid as built, has none."""
     code = ('from machine.body import build, mechatronics\nfrom tools.render import pack_laid as p\n'
@@ -272,17 +272,16 @@ def test_a_pack_laid_as_built_is_a_brick_of_its_cells_at_its_mount(r):
             '    "held": [list(at) for _kg, at in build._PACK_HOLDS], "scale": build.SCALE}))')
     got, none = _told(code), _told(code, STOCK)
     lay, (wide, long_) = got.get('lay') or {}, got.get('cell') or (0.0, 0.0)
-    box = lay.get('box') or (0.0, 0.0, 0.0)
+    box, (along, up, deep) = lay.get('box') or (0.0, 0.0, 0.0), lay.get('lay') or (0, 0, 0)
     r.check("a 21700's size is its name's, and the brick holds every cell in whole rows",
-            (wide, long_) == (0.021, 0.07)
-            and lay.get('cells') == got.get('n') == lay.get('across', 0) * lay.get('rows', 0), got)
+            (wide, long_) == (0.021, 0.07) and lay.get('cells') == got.get('n') == along * up * deep, got)
     r.check('the brick is its cells with a holder over their ends and a wall round them, no more',
-            lay.get('across', 0) * wide < box[0] < lay.get('across', 0) * wide + 0.02 and long_ < box[1] < long_ + 0.02
-            and lay.get('rows', 0) * wide < box[2] < lay.get('rows', 0) * wide + 0.02, box)
+            along * long_ < box[0] < along * long_ + 0.03 and up * wide < box[1] < up * wide + 0.02
+            and deep * wide < box[2] < deep * wide + 0.02, box)
     r.check("the brick's middle is where the model carries the pack's mass",
             [[round(v * got.get('scale', 1.0), 9) for v in at] for at in lay.get('at', [])]
             == [[round(v, 9) for v in at] for at in got.get('held', [[]])], (lay.get('at'), got.get('held')))
-    r.check('a build whose pack states no rows has no pack laid', 'lay' in none and none['lay'] is None, none)
+    r.check('a build whose pack states no lay has no pack laid', 'lay' in none and none['lay'] is None, none)
 
 
 ROSTER = (test_a_pack_that_names_its_cell_is_that_cell, test_a_cells_rest_volts_follow_its_curve,

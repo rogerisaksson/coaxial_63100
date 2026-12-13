@@ -1,14 +1,15 @@
 """The robot's pack as built: its cells in a case, its BMS on its back, where the build carries it.
 
     COAXIAL_ROBOT=gynoid_mesomorph_medium_bought python -X utf8 tools/render/pack_laid.py
-    lay = pack_laid.laid()         # {'cells', 'across', 'rows', 'box': (across, tall, deep) m, 'at': [(x, y, z)]}
+    lay = pack_laid.laid()         # {'cells', 'lay': (along, up, deep), 'box': (across, tall, deep) m, 'at': [...]}
     parts = pack_laid.drawn()      # {'pack case', 'pack bms', 'pack outlet'}: [(tri, colour)], the torso's frame
     told = pack_laid.checked()     # {'crossing': with the chest at rest, 'air': mm off what the trunk turns it past}
 
-A pack (`[pack]`: `series` cells a string, `parallel` strings) is one brick of its cells stood upright side by
-side, `rows` of them deep (`[pack] rows`: a build states it once its pack is laid as built; a build that does not
-has no pack drawn), in a printed case a wall thick with a holder over each end of the cells. A cell's size is its
-kind's name's (`[pack] cell`, a 21700's 21 mm by 70.0 where the build names none). The brick stands with its
+A pack (`[pack]`: `series` cells a string, `parallel` strings) is one brick of its cells lying across the robot,
+end to end - how many end to end, how many rows up and how many deep its `[pack] lay` states, once the pack is
+laid as built; a build that states none has no pack drawn -, in a printed case a wall thick with a holder over each
+end of the cells and a tab's gap between two. A cell's size is its kind's name's (`[pack] cell`, a 21700's 21 mm
+by 70.0 where the build names none). The brick stands with its
 middle at each of the build's mounts (`[pack] mounts`, the torso's frame - where the robot's model carries the
 pack's mass): the drawing and the model are one place. The BMS - a 15S board for 40 to 60 A as makers list them,
 hypothetical till one is chosen - lies on the brick's rear face, the bus's outlet under it. `checked` holds the
@@ -29,8 +30,9 @@ if __package__ in (None, ''):
 from tools.render import elbow_mount as em  # noqa: E402
 
 #: A cell's kind where a pack names none; the cells' pitch over their diameter (a holder's web between two), a
-#: holder's depth over each end of the cells, and the case's wall, m.
-KIND, WEB_M, HOLDER_M, WALL_M = '21700', 0.001, 0.004, 0.002
+#: holder's depth over each end of the cells, the gap between two cells end to end (their tabs') and the case's
+#: wall, m.
+KIND, WEB_M, HOLDER_M, GAP_M, WALL_M = '21700', 0.001, 0.004, 0.004, 0.002
 #: The BMS's board (across, tall, deep), m: a 15S board for 40 to 60 A on makers' listings.
 BMS_M = (0.140, 0.065, 0.012)
 #: The least air the brick keeps off what the trunk turns it past, m, and the poses read across the trunk's travel.
@@ -47,18 +49,21 @@ def cell():
 
 @functools.lru_cache(maxsize=None)
 def laid():
-    """{'cells', 'across', 'rows', 'box': (across, tall, deep) m, 'at': [(x, y, z)] the torso's frame}, or None for
-    a build whose pack is not laid as built (no `[pack] rows`)."""
+    """{'cells', 'lay': (cells end to end, rows up, rows deep), 'box': (across, tall, deep) m, 'at': [(x, y, z)]
+    the torso's frame}, or None for a build whose pack is not laid as built (no `[pack] lay`)."""
     from machine.body import mechatronics
+    from machine.errors import MachineError
     pack = mechatronics.robot().get('pack', {})
-    if 'rows' not in pack:
+    if 'lay' not in pack:
         return None
-    cells, rows = int(pack['series']) * int(pack['parallel']), int(pack['rows'])
-    across = math.ceil(cells / rows)
+    cells, (along, up, deep) = int(pack['series']) * int(pack['parallel']), (int(v) for v in pack['lay'])
+    if along * up * deep != cells:
+        raise MachineError("the pack's lay holds %d cells, its strings %d" % (along * up * deep, cells))
     wide, long_ = cell()
     pitch = wide + WEB_M
-    box = (across * pitch + 2.0 * WALL_M, long_ + 2.0 * (HOLDER_M + WALL_M), rows * pitch + 2.0 * WALL_M)
-    return {'cells': cells, 'across': across, 'rows': rows, 'box': box,
+    box = (along * long_ + (along - 1) * GAP_M + 2.0 * (HOLDER_M + WALL_M), up * pitch + 2.0 * WALL_M,
+           deep * pitch + 2.0 * WALL_M)
+    return {'cells': cells, 'lay': (along, up, deep), 'box': box,
             'at': [tuple(float(v) for v in at) for at in pack['mounts']]}
 
 

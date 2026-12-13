@@ -53,17 +53,17 @@ shoulder = false
 # 2.6 kW hopping down off a chair, is 23 A a cell and sags the bus 5 V; braked into, a charged pack's bus rises
 # to 62.1 V at the most, under the 63 its boards run at. A case with its BMS 0.45 kg: a 15S board for 40 to 60 A
 # weighs 0.16 to 0.2 on makers' listings, the cells' holders, strips and leads 0.1, a printed case 0.16. The pack
-# is one brick across the chest's back between its shoulders, its cells upright, ten across and three rows deep
-# (`rows`), its BMS on its rear face (`tools/render/pack_laid.py`): no thirty cells stand together inside the
-# chest as it is drawn - the bays at its flanks hold five or six each -, and lower on the back the trunk's cranks
-# and rods sweep; there the brick stands behind the shoulders' hoses and the back's guard, off the trunk's
-# linkage through its travel, in the robot's middle.
+# is one flat brick across the chest's back between its shoulders, its cells lying across - three end to end, five
+# rows up, two deep (`lay`) -, its BMS on its rear face (`tools/render/pack_laid.py`): no thirty cells stand
+# together inside the chest as it is drawn - the bays at its flanks hold five or six each -, and lower on the
+# back the trunk's cranks and rods sweep; there the brick lies 4 mm off the shoulders' hoses and the back's guard,
+# off the trunk's linkage through its travel, in the robot's middle.
 [pack]
 cell = "power_21700"
 charge_v = 60.0
 case_kg = 0.45
-mounts = [[0.0, 0.276, -0.155]]
-rows = 3
+mounts = [[0.0, 0.292, -0.140]]
+lay = [3, 5, 2]
 
 # The trunk's drives' lay on the chest, searched for this build's units with what stands beside them - the
 # abduction drives with their cranks and rods, the shoulders and the neck, the yaw drives with their boards, what
