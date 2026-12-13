@@ -7,6 +7,7 @@
     python tools/sim/house.py --one 0.5 0.2 4.712 exit_door --said --record NAME           # and the robot's loop recorded
     python tools/sim/house.py --docks              # the chair's sit and rise laid at its dock, off by a grid
     python tools/sim/house.py lie_bed --docked --said --rise   # at the robot's dock on each face, its back to it
+    python tools/sim/house.py sit_chair lie_bed --said --parts --against ../main_tree   # paired with another tree
 
 A spot is a cell of a GRID_M grid on the lodge's free floor, CLEAR_M clear of every furniture box, at
 each of four headings, or with --docked the robot's dock at each face a verb docks it at, of each thing it
@@ -16,7 +17,10 @@ with --said as a prompt says it, whatever the robot sees. A run: seconds to the 
 the robot's joints' program over (its rise's to up with --rise), the robot's fall, what it bumped in which phase, the
 dock (along its normal, along its edge, the robot's heading off it, s), and each joint group's fastest swing, widest sweep,
 when the fastest came and the seconds the robot's master bus's passivity controller held it (`machine.law.supervisor`) - a
-spasm is a group swung faster than the robot's own walk swings it (`walked`), a held one caught by that tank.
+spasm is a group swung faster than the robot's own walk swings it (`walked`), a held one caught by that tank. A
+run's `parts`: the seconds its errand spent in each `phase/doing` to its stunt's begin (`stunt`, s); with --parts
+their means by verb, and with --against TREE each run on that tree's own bench too, the pair read run by run
+(`_paired`).
 """
 import argparse
 import json
@@ -133,6 +137,20 @@ def _out(w, limit, t0):
     return reached, out and w.s['fallen_at'] is None, None
 
 
+def _parts(phases, t0):
+    """({`phase/doing`: s}, s): the seconds an errand begun at `t0` spent in each of `Watch.phases`' tags till its
+    stunt began - its errand over, a `None/` tag -, and that begin's second (None while it never did)."""
+    parts, end = {}, None
+    for (t, tag, _x, _z), after in zip(phases, phases[1:] + [None]):
+        if t < t0 - 1e-9 or end is not None:
+            continue
+        if tag.startswith('None/'):
+            end = round(t - t0, 2)
+        elif after is not None:
+            parts[tag] = round(parts.get(tag, 0.0) + after[0] - t, 2)
+    return {tag: s for tag, s in parts.items() if s > 0.0}, end
+
+
 def one(x, z, yaw, verb, said=False, rise=False, trace=False, record=None):
     """The robot's errand `verb` from (x, z, `yaw`), as F says it or `said` as a prompt does: a line's fields, the robot's
     rise's rows (`house_watch._row`) with them where `trace`; its loop recorded from its say to the run's end
@@ -178,8 +196,9 @@ def one(x, z, yaw, verb, said=False, rise=False, trace=False, record=None):
     if record:
         from tools.sim import scenarios
         scenarios.ended(w.s)
+    parts, stunt = _parts(w.phases, t0)
     return dict(out, dock=dock or None, reached=reached, held=held, up=up, fell=fell, spasm=w.spasm(), bumps=w.bumps,
-                phases=w.phases[-12:], stops=w.stops, lain=getattr(w, 'lain', None) if lies else None, on=getattr(w, 'on', None) if lies else None,
+                phases=w.phases[-12:], stops=w.stops, parts=parts, stunt=stunt, lain=getattr(w, 'lain', None) if lies else None, on=getattr(w, 'on', None) if lies else None,
                 result='ok' if ok else ('fell' if fell is not None else 'short'), **({'trace': w.trace} if trace else {}))
 
 
@@ -236,13 +255,39 @@ def docked(verb):
             for d in laid if d is not None for h, (x, z) in d['reach']]
 
 
-def _relayed(argvs):
-    """Each run its own process on the relay's batons (`focus.relay`): their lines' fields."""
+def _relayed(argvs, bench=None) -> list[dict]:
+    """Each run its own process on the relay's batons (`focus.relay`), on `bench` (another tree's house.py) or this
+    one: their lines' fields."""
     from tools.dev import focus
-    jobs = [focus.Job('house_%d' % k, [sys.executable, '-X', 'utf8', os.path.abspath(__file__)] + a, 0.4, 900.0, None)
+    jobs = [focus.Job('house_%d' % k, [sys.executable, '-X', 'utf8', bench or os.path.abspath(__file__)] + a, 0.4, 900.0, None)
             for k, a in enumerate(argvs)]
     lines = [[ln for ln in (text or '').splitlines() if ln.startswith('{')] for _job, text, _code, _s in focus.relay(jobs)]
     return [dict(json.loads(ln[-1])) if ln else dict(result='crashed', spasm={}) for ln in lines]
+
+
+def _paired(runs, rows, others):
+    """Lines, a verb each, of `rows` (this tree's runs, `one`'s fields) beside `others` (the same `runs` on another
+    tree): ok, fell and short on each, the paired runs ok on both - their seconds to the goal (`reached`) apart, by
+    median and mean, and how many each way past 0.3 s -, their mean part apart where both tell `parts`, and the runs
+    whose result differs."""
+    import statistics
+    lines = []
+    for verb in sorted({a[4] for a in runs}):
+        ks = [k for k, a in enumerate(runs) if a[4] == verb]
+        tally = lambda rs: ' '.join('%s %d' % (c, sum(1 for k in ks if rs[k].get('result') == c)) for c in ('ok', 'fell', 'short'))
+        both = [k for k in ks if rows[k].get('result') == others[k].get('result') == 'ok' and rows[k].get('reached') is not None
+                and others[k].get('reached') is not None]
+        apart = [rows[k]['reached'] - others[k]['reached'] for k in both]
+        lines.append('%s: here %s | there %s | paired %d: %+.2f s median, %+.2f mean (here faster %d, slower %d)' % (
+            verb, tally(rows), tally(others), len(apart), statistics.median(apart) if apart else 0.0,
+            statistics.mean(apart) if apart else 0.0, sum(d < -0.3 for d in apart), sum(d > 0.3 for d in apart)))
+        told = [k for k in both if rows[k].get('parts') is not None and others[k].get('parts') is not None]
+        tags = sorted({t for k in told for t in list(rows[k]['parts']) + list(others[k]['parts'])})
+        moved = [(t, sum(rows[k]['parts'].get(t, 0.0) - others[k]['parts'].get(t, 0.0) for k in told) / len(told)) for t in tags]
+        lines += ['   parts apart: ' + ', '.join('%s %+.2f' % m for m in moved if abs(m[1]) >= 0.05)] if told else []
+        lines += ['   flipped: ' + ' '.join('(%s %s %s) %s->%s' % (*runs[k][1:4], others[k].get('result'), rows[k].get('result'))
+                                           for k in ks if rows[k].get('result') != others[k].get('result'))]
+    return lines
 
 
 def main(argv=None):
@@ -258,6 +303,8 @@ def main(argv=None):
     p.add_argument('--every', action='store_true', help='every run\'s line, not only the short, fallen or spasmed')
     p.add_argument('--trace', action='store_true', help='its rise traced (house_watch.TRACED, each TRACE_S)')
     p.add_argument('--record', help='with --one: the robot\'s loop recorded from its say, recordings/NAME.jsonl (`watch.recorded`)')
+    p.add_argument('--parts', action='store_true', help='each verb\'s mean seconds in each phase/doing to its stunt')
+    p.add_argument('--against', help='another tree (its root): each run on its own bench too, read in pairs')
     args = p.parse_args(argv)
     flags = ['--said'] * args.said + ['--rise'] * args.rise + ['--trace'] * args.trace
     if args.walked:
@@ -288,6 +335,13 @@ def main(argv=None):
     for k, r in enumerate(rows):
         if r.get('result') not in ('ok', 'not offered') or spasms[k] or (args.every and r.get('result') == 'ok'):
             print(json.dumps(dict(r, spasms=spasms[k])), flush=True)
+    for verb in sorted({a[4] for a in runs}) if args.parts and not args.docks else ():
+        told = [r['parts'] for a, r in zip(runs, rows) if a[4] == verb and r.get('result') == 'ok' and r.get('parts')]
+        mean = {t: sum(pt.get(t, 0.0) for pt in told) / len(told) for t in {t for pt in told for t in pt}} if told else {}
+        print('%s parts: %s' % (verb, ', '.join('%s %.2f' % kv for kv in sorted(mean.items(), key=lambda kv: -kv[1]) if kv[1] >= 0.05)), flush=True)
+    if args.against and not args.docks:
+        others = _relayed(runs, os.path.join(os.path.abspath(args.against), 'host', 'tools', 'sim', 'house.py'))
+        print('\n'.join(_paired(runs, rows, others)), flush=True)
     return 0
 
 

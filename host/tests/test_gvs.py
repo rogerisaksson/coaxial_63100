@@ -323,6 +323,24 @@ def test_a_take_is_drawn_a_strip_and_its_poses_a_row(report):
                  lines[0].strip()[:60])
 
 
+def test_a_house_run_is_parted_and_read_beside_another_tree(report):
+    """The house bench's parts of an errand (`house._parts`) and its runs read in pairs with another tree's
+    (`house._paired`), on runs laid by hand."""
+    from tools.sim import house
+    phases = [(0.4, 'None/rest', 0, 0), (1.0, 'walk/turn', 0, 0), (2.5, 'walk/walk', 0, 0), (4.0, 'place/tread', 0, 0),
+              (5.0, 'walk/walk', 0, 0), (6.0, 'None/lower', 0, 0), (7.0, 'None/seated', 0, 0)]
+    parts, stunt = house._parts(phases, 1.0)
+    report.check('an errand\'s seconds in each phase/doing to its stunt, the stunt\'s begin', stunt == 5.0
+                 and parts == {'walk/turn': 1.5, 'walk/walk': 2.5, 'place/tread': 1.0}, '%s %s' % (parts, stunt))
+    runs = [['--one', '0.5', '0.2', '0.0', 'sit_chair'], ['--one', '0.5', '0.8', '0.0', 'sit_chair']]
+    here = [{'result': 'ok', 'reached': 20.0, 'parts': {'walk/turn': 3.0}}, {'result': 'fell'}]
+    there = [{'result': 'ok', 'reached': 21.0, 'parts': {'walk/turn': 4.0}}, {'result': 'ok', 'reached': 19.0}]
+    lines = house._paired(runs, here, there)
+    report.check('runs read in pairs: each tree\'s tally, seconds apart, parts apart and the runs flipped',
+                 lines[0].startswith('sit_chair: here ok 1 fell 1 short 0 | there ok 2 fell 0 short 0 | paired 1: -1.00 s')
+                 and 'walk/turn -1.00' in lines[1] and '(0.5 0.8 0.0) ok->fell' in lines[2], '\n'.join(lines))
+
+
 ROSTER = [test_hof_scaling_axiom_strips_dimensions,
           test_temporal_rigidity_capture_point_phase,
           test_so3_geodesic_distance_lie_log_map,
@@ -332,7 +350,8 @@ ROSTER = [test_hof_scaling_axiom_strips_dimensions,
           test_data_oriented_ballistic_wire_and_module_addressing,
           test_initiation_gates_reject_swaying_baby_steps_and_stiff_arms,
           test_limping_and_transition_artifacts_rejected,
-          test_a_take_is_drawn_a_strip_and_its_poses_a_row]
+          test_a_take_is_drawn_a_strip_and_its_poses_a_row,
+          test_a_house_run_is_parted_and_read_beside_another_tree]
 
 
 def main():
