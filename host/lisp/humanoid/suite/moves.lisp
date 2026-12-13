@@ -89,6 +89,9 @@
 ;; height: told the puppet's -75 deg they opened off a bed 0.45 m up, where the robot sits folded -85, and folded
 ;; further off one 0.50 m up, where it sits -69 - its trunk pitched 73 deg forward as its legs straightened, it
 ;; stood up off the bed and fell (3 of 3; lain at the bed's middle and risen again in 3 of 3 with its hips opening).
+;; Lain, the robot lifts its legs onto the bed folded (`:up`: knees to 110 deg at 150 deg/s as the hips fold), its
+;; feet by its buttocks as a human's: told straight (knees 6 deg) the robot's legs stood 60-80 deg up in the air;
+;; folded, the robot lay on 33 of 33 beds 0.35-0.475 m up and stood tall off 32 of 33, as straight.
 (defmove bed-entry []
   (let [;; the robot's feet's share of its weight planted; its pelvis pulled in from the bed's end (m); still under its speed
         ;; (m/s: lying still 0.000-0.003, the robot's pull 0.3-0.6); lying past its pitch (deg: flat -97 to -102);
@@ -104,7 +107,7 @@
                :goals (:shoulder [30.0 83.0] :elbow [0.0 30.0] :hip [-10.0 22.0] :knee [30.0 114.0] :ankle [0.0 46.0]))
               (:name :lie :ends :lying :next :up :again :up
                :goals (:shoulder [0.0 23.0] :elbow [5.0 4.0] :hip [-10.0 50.0] :knee [15.0 12.0]))
-              (:name :up :ends :reached :next :fold :again :fold :goals (:hip [-75.0 108.0] :knee [6.0 15.0]))
+              (:name :up :ends :reached :next :fold :again :fold :goals (:hip [-75.0 108.0] :knee [110.0 150.0]))
               (:name :fold :ends :reached :next :lower :again :lower :goals (:knee [150.0 288.0]))
               (:name :lower :ends :reached :next :shove :again :shove :goals (:hip [-60.0 50.0]))
               (:name :shove :ends :reached :next :stretch :again :stretch :goals (:hip [-35.0 42.0] :knee [100.0 83.0]))
