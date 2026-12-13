@@ -37,7 +37,7 @@ class reserved:
     """`cores` of the machine and `gb` of its commit booked as `name` in the ledger while the block runs, waited for
     till they fit: the width (`background.widths`, or `width`) less what is taken and what the wide requests waiting
     since before it wait for (`focus.queued`: its turn kept, theirs left), and the free commit (measured, or `free`)
-    less what is owed and the reserve (`reserve_gb`); asked again every POLL_S, `wait_s` at most (None: as long as it takes) -
+    less what is owed and the reserve (`reserve_gb`; RESERVE_GB where `free` tells a host); asked again every POLL_S, `wait_s` at most (None: as long as it takes) -
     `path` the booking, None where it never fit, `waited` the seconds it took; `say` told once, where the request
     must wait, what for (`short`); `stop` (a threading.Event) set: the wait ends at once, its turn given up."""
 
@@ -55,7 +55,7 @@ class reserved:
                 width = background.widths()[-1] if self.width is None else self.width
                 used, owed, *_rest = tally(self.ledger)
                 free = census.free_commit_gb() if self.free is None else self.free
-                room = None if free is None else free - owed - reserve_gb()
+                room = None if free is None else free - owed - (reserve_gb() if self.free is None else RESERVE_GB)
                 if (used + self.cores + queued(self.ledger, ticket, since) <= width
                         and (room is None or room >= self.gb)):
                     self.path = os.path.join(self.ledger, '%d-%s' % (os.getpid(), self.name))
@@ -123,12 +123,13 @@ def said(ledger=LEDGER, width=None, free=None):
     each has waited."""
     used, owed, _running, cores = tally(ledger)
     width = background.widths()[-1] if width is None else width
+    reserve = reserve_gb() if free is None else RESERVE_GB
     free = census.free_commit_gb() if free is None else free
-    room = None if free is None else free - owed - reserve_gb()
+    room = None if free is None else free - owed - reserve
     lines = ['machine: %d cores, %d kept for the desk, width %d: %d taken (%d jobs\' processes, %d cores booked by '
              'containers and emulators), %d free' % (census.physical_cores(), background.kept(), width, used,
                                                    used - cores, cores, max(0, width - used)),
-             'commit: %s free, %.1f GB owed, %.1f reserved' % ('%.1f GB' % free if free is not None else 'untold', owed, reserve_gb())]
+             'commit: %s free, %.1f GB owed, %.1f reserved' % ('%.1f GB' % free if free is not None else 'untold', owed, reserve)]
     relays, queue = {}, []
     with suppress(OSError):
         for name in sorted(os.listdir(ledger)):

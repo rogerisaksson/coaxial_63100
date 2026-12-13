@@ -115,13 +115,13 @@ def learned(jobs, ledger=LEDGER):
     return [job._replace(gb=max(table[job.name])) if table.get(job.name) else job for job in jobs]
 
 
-def weighed(watched, free, fresh=False, weights=None):
+def weighed(watched, free, fresh=False, weights=None, reserve=None):
     """A look at a relay's running jobs, `watched` {booking: [job, since, the most its tree held, its process]}:
     each tree's weight kept where it is its most - `weights` {booking: (process, GB)} as an ask of the ledger read
     them (`tally`), else read here off the machine's processes once, unless `fresh` (an ask read them within its
     period: no second read of the machine for it); (the booking, the process) of the youngest where the machine's
-    free commit `free` is under the floor (FLOOR_SHARE of `reserve_gb`), else None - the job the relay ends for
-    the machine's sake."""
+    free commit `free` is under the floor (FLOOR_SHARE of `reserve`, `reserve_gb` where none is told), else None -
+    the job the relay ends for the machine's sake."""
     if weights is None and not fresh:
         snap, weights = census.Snapshot(), {}
         for path in list(watched):
@@ -133,7 +133,7 @@ def weighed(watched, free, fresh=False, weights=None):
         if row is not None and pid is not None:
             row[2], row[3] = max(row[2], held or 0.0), pid
     live = [path for path, row in list(watched.items()) if row[3] is not None]
-    if free is None or not live or free >= FLOOR_SHARE * reserve_gb():
+    if free is None or not live or free >= FLOOR_SHARE * (reserve_gb() if reserve is None else reserve):
         return None
     young = max(live, key=lambda path: watched[path][1])
     return young, watched[young][3]
