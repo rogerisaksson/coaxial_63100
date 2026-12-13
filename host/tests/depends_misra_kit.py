@@ -56,6 +56,10 @@ def _check_the_builds_are_the_trees(report):
                  and 'BOOT_BOARD=1' in boot.defines and 'STM32H753xx' in app.defines and app.includes[0]
                  == 'modbus/inc' and 'drivers/CMSIS/Include' in app.includes,
                  (len(app.sources), boot.defines, app.includes[:2]))
+    names = [b.name for b in misra_builds.builds()]
+    want = ['%s@%s' % (h, f[0]) for f in misra_builds.FOREIGN for h in ('native', 'fake', 'cores', 'se3-single')]
+    report.check("every host build read on CI's platforms too, their macros laid (misra_predefined.py)",
+                 set(want) <= set(names) and 'cores@avx' in names, sorted(set(want) - set(names))[:4])
     order = list(leak_audit.C_INCLUDES)
     late = [d for d in order if d.endswith('/inc') and d.split('/')[0] in ('ctrl', 'drive', 'thermal', 'daq')
             and order.index(d) > order.index('comms/inc/board')]

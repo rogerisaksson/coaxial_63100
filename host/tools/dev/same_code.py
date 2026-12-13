@@ -122,7 +122,8 @@ def compared(against='HEAD', paths=None, jobs=None, diff=False):
     """[(build, source, {what differs: its diff where `diff`})] of every own source (`paths` where told) each build
     compiles, at commit `against` and in the working tree."""
     mine = {p for p in listed(False) if own(p)}
-    work = [(b, p) for b, srcs in reads(builds(), mine) for p in sorted(srcs) if paths is None or p in paths]
+    work = [(b, p) for b, srcs in reads([b for b in builds() if b.predefined is None], mine) for p in sorted(srcs)
+            if paths is None or p in paths]
     with tempfile.TemporaryDirectory(prefix='same_code_') as scratch:
         base = os.path.join(scratch, 'base')
         _lay(base, against)

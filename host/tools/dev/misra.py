@@ -24,6 +24,7 @@ import collections
 import concurrent.futures
 import fnmatch
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -36,9 +37,13 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from tools import REPO
 from tools.dev.misra_builds import builds, listed, own, reads, rel
 
-#: What gcc answers itself and -dM never lists: its feature tests, read as gcc reads them - MuJoCo's mjplugin.h
-#: meets its #error without them.
-TESTS = '#define __has_attribute(x) 1\n#define __has_builtin(x) 1\n'
+#: What gcc answers or knows itself and -dM never lists: its feature tests, read as gcc reads them - MuJoCo's
+#: mjplugin.h meets its #error without them -, and ACLE's SME keywords, read as the attributes they are -
+#: `__arm_locally_streaming` was a syntax to cppcheck, and se3's sums read short of their end.
+TESTS = ('#define __has_attribute(x) 1\n#define __has_builtin(x) 1\n'
+         '#define __arm_streaming\n#define __arm_locally_streaming\n#define __arm_streaming_compatible\n'
+         '#define __arm_new(...)\n#define __arm_in(...)\n#define __arm_out(...)\n#define __arm_inout(...)\n'
+         '#define __arm_preserves(...)\n')
 #: cppcheck's word for a source it could not read whole, by its start.
 UNREAD = ('syntax', 'internal', 'preprocessorError', 'unknownMacro', 'cppcheckError', 'noValidConfiguration')
 #: The table, where git has it, and its first line.
@@ -64,6 +69,11 @@ HELD = {
             'no literal of a lowercase l holds no finding'),
 }
 Read = collections.namedtuple('Read', 'lines held unread version sources')
+#: Where each source's read is kept by what it was read of - this tool, the build's digest, the source and every
+#: file its includes can reach, told by name: read again only where one of them changed; a read not whole never kept.
+CACHE = os.path.join(REPO, '.cache', 'misra')
+with open(os.path.abspath(__file__), 'rb') as _self:
+    SELF = hashlib.sha256(_self.read()).hexdigest()
 
 
 def tool():
@@ -85,20 +95,26 @@ def deviated(path, rule):
     return scope is not None and fnmatch.fnmatch(path, scope[0])
 
 
-def _args(b, top):
-    """(cppcheck's arguments for build `b` in the tree laid at `top`, their digest): its compiler's own macros laid
-    as a header cppcheck reads first, the headers it includes first, its defines and folders."""
-    said = subprocess.run([b.cc, '-dM', '-E', '-x', 'c'] + list(b.flags) + ['-'], input='', capture_output=True,
-                          text=True, check=True).stdout + TESTS
+def _macros(b):
+    """(build `b`'s compiler's own macros, cppcheck's header of them, the build's digest: they, its defines and
+    folders, this python)."""
+    said = (b.predefined if b.predefined is not None else subprocess.run(
+        [b.cc, '-dM', '-E', '-x', 'c'] + list(b.flags) + ['-'], input='', capture_output=True, text=True,
+        check=True).stdout) + TESTS
+    told = said + repr((b.defines, [i for i in b.includes if not os.path.isabs(i)], b.platform, sys.version_info[:2]))
+    return said, '%s %s' % (b.name, hashlib.sha256(told.encode()).hexdigest()[:12])
+
+
+def _args(b, top, said):
+    """cppcheck's arguments for build `b` in the tree laid at `top`: its compiler's macros `said` laid as a header
+    cppcheck reads first, the headers it includes first, its defines and folders."""
     with open(os.path.join(top, '.predefined.h'), 'w', encoding='utf-8', newline='\n') as f:
         f.write(said)
     forced = [os.path.join(top, d[len('--include='):]) for d in b.defines if d.startswith('--include=')]
     defines = [d for d in b.defines if not d.startswith('--')]
-    args = (['--std=c11', '--platform=' + b.platform, '--include=' + os.path.join(top, '.predefined.h')]
+    return (['--std=c11', '--platform=' + b.platform, '--include=' + os.path.join(top, '.predefined.h')]
             + ['--include=' + p for p in forced] + ['-D' + d for d in defines]
             + [x for i in b.includes if os.path.isdir(os.path.join(top, i)) for x in ('-I', i)])
-    said += repr((b.defines, [i for i in b.includes if not os.path.isabs(i)], b.platform, sys.version_info[:2]))
-    return args, '%s %s' % (b.name, hashlib.sha256(said.encode()).hexdigest()[:12])
 
 
 def _laid(top, paths, index):
@@ -113,6 +129,20 @@ def _laid(top, paths, index):
 
 
 INCLUDE = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]', re.M)
+#: An include of Python's or numpy's headers: a source reaching them is read on this desk's platform alone, their
+#: configuration headers (pyconfig.h, _numpyconfig.h) its own; Linux's macros over Windows' pyconfig.h is no build.
+PYTHONIC = re.compile(r'^\s*#\s*include\s*[<"](Python\.h|numpy/)', re.M)
+
+
+def pythonic(top, paths):
+    """The own sources of `paths` laid at `top` whose includes reach Python's or numpy's headers."""
+    direct = []
+    for path in paths:
+        if own(path):
+            with open(os.path.join(top, path), encoding='utf-8', errors='replace') as f:
+                direct += [path] if PYTHONIC.search(f.read()) else []
+    return set(p for p in direct if p.endswith('.c')) | set(includers(top, paths, [p for p in direct
+                                                                                   if p.endswith('.h')]))
 
 
 def includers(top, paths, headers):
@@ -155,6 +185,50 @@ def _one(exe, addon, b, top, source, args):
     return source, unread, lines, held
 
 
+def _reached(top, paths):
+    """{own source: a digest of it and of every file of `paths` laid at `top` its includes can reach by name}."""
+    texts, names = {}, collections.defaultdict(list)
+    for path in paths:
+        with open(os.path.join(top, path), 'rb') as f:
+            texts[path] = f.read()
+        names[os.path.basename(path)].append(path)
+    told = {p: INCLUDE.findall(t.decode('utf-8', 'replace')) for p, t in texts.items()}
+    out = {}
+    for source in (p for p in paths if own(p) and p.endswith('.c')):
+        seen, todo = {source}, [source]
+        while todo:
+            for hit in (h for n in told[todo.pop()] for h in names.get(os.path.basename(n), ())):
+                if hit not in seen:
+                    seen.add(hit)
+                    todo.append(hit)
+        out[source] = hashlib.sha256(b''.join(p.encode() + b'\0' + texts[p] for p in sorted(seen))).hexdigest()
+    return out
+
+
+def _kept(key):
+    """The read kept under `key`, as _one gives it; None where none is."""
+    path = os.path.join(CACHE, key + '.json')
+    if not os.path.isfile(path):
+        return None
+    with open(path, encoding='utf-8') as f:
+        laid = json.load(f)
+    return (laid['source'], [], collections.Counter({(r[0], r[1], r[2]): r[3] for r in laid['lines']}),
+            collections.Counter({(r[0], r[1], r[2]): r[3] for r in laid['held']}))
+
+
+def _keep(key, read):
+    """`read` kept under `key` where it is whole (atomically: a reader meets the old or the new); `read`."""
+    source, unread, lines, held = read
+    if not unread:
+        os.makedirs(CACHE, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=CACHE, suffix='.tmp')
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            json.dump({'source': source, 'lines': [list(k) + [n] for k, n in lines.items()],
+                       'held': [list(k) + [n] for k, n in held.items()]}, f)
+        os.replace(tmp, os.path.join(CACHE, key + '.json'))
+    return read
+
+
 def _held(key, texts, top):
     """Whether finding `key` (path, line, rule) is of a rule HELD by other than the addon, on its line; `texts`
     {path: its lines} read once."""
@@ -176,19 +250,29 @@ def findings(sources=None, headers=(), index=False, jobs=None):
         return None
     paths = listed(index)
     mine = {p for p in paths if own(p)}
-    work, keys, asked = [], [version], mine
+    work, done, keys, asked = [], [], [version], mine
     with tempfile.TemporaryDirectory(prefix='misra_') as top:
+        tree = os.path.join(top, 'tree')
+        _laid(tree, paths, index)
+        native, sums = mine - pythonic(tree, paths), _reached(tree, paths)
+        if sources or headers:
+            asked = set(sources or ()) | set(includers(tree, paths, headers))
         for b, built in reads(builds(), mine):
-            root = os.path.join(top, b.name)
-            _laid(root, paths, index)
-            args, key = _args(b, root)
+            root, (said, key) = os.path.join(top, b.name), _macros(b)
             keys.append(key)
-            if (sources or headers) and asked is mine:
-                asked = set(sources or ()) | set(includers(root, paths, headers))
-            work += [(exe, addon, b, root, p, args) for p in sorted(asked & built)]
-        work.sort(key=lambda w: 'quick' not in w[4])        # the cores' glue reads CPython's and numpy's whole
+            todo = []
+            for p in sorted(p for p in asked & built if b.predefined is None or p in native):
+                kept = hashlib.sha256('\0'.join((str(version), SELF, key, sums[p])).encode()).hexdigest()
+                hit = _kept(kept)
+                done += [hit] if hit else []
+                todo += [] if hit else [(kept, p)]
+            if todo:
+                shutil.copytree(tree, root, copy_function=os.link)
+                args = _args(b, root, said)
+                work += [(kept, (exe, addon, b, root, p, args)) for kept, p in todo]
+        work.sort(key=lambda w: 'quick' not in w[1][4])     # the cores' glue reads CPython's and numpy's whole
         with concurrent.futures.ThreadPoolExecutor(jobs or max(1, (os.cpu_count() or 2) // 2)) as pool:
-            done = list(pool.map(lambda w: _one(*w), work))
+            done += list(pool.map(lambda w: _keep(w[0], _one(*w[1])), work))
     most, held = {}, {}
     for _source, _unread, lines, kept in done:
         for into, told in ((most, lines), (held, kept)):

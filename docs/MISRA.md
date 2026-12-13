@@ -29,15 +29,32 @@ Every source is read as each build that compiles it compiles it
 | `se3-single` | host gcc | `tools/cores/se3.py` | `SE3_SINGLE` |
 | `libm-far` | host gcc | `wbc/src/wbc_libm.c` | `WBC_LIBM_FAR_ONLY` |
 
+Each host build is read on five platforms (`misra_builds.platforms()`), as
+`<build>@<platform>`:
+
+- This desk's own, under `build.FAST` (its processor's sets).
+- `avx`: this desk's gcc at AVX alone, no FMA, so the scalar fallbacks are read.
+- `linux-avx512`, `linux-sve2`, `linux-sme2`: CI's Linux and arm64 at their
+  targets (`build.TARGETS`). Their compilers live in the runner images.
+  `misra_builds.py --predefine` lays their macros in
+  `host/tools/dev/misra_predefined.py`, so no container runs at a commit.
+- Own C branches on `_WIN32`, `__linux__`, `__aarch64__`, `__FMA__` and
+  `__ARM_FEATURE_SME2`. Read on one platform alone, the other branches went
+  unread.
+- A source that reaches Python's or numpy's headers is read on this desk's
+  platform alone. Their configuration headers are this platform's, and Linux's
+  macros over Windows' `pyconfig.h` is no build.
+
 - The firmware's flags are the toolchain file's (`TARGET_FLAGS`), the C
   standard CMakeLists sets, and Release's; the host's are `build.FAST`, the
   header it includes first too. Python's, numpy's and MuJoCo's headers are
   read: their types are what the essential-type rules weigh.
 - cppcheck knows no compiler. The macros each compiler predefines under its
   flags (`gcc -dM -E`) are laid in a header cppcheck reads first, with gcc's
-  own feature tests (`__has_attribute`, `__has_builtin`), which `-dM` never
-  lists. Without them numpy's `npy_cpu.h` meets its `#error` and every glue
-  source reads empty, and MuJoCo's `mjplugin.h` does the same.
+  own feature tests (`__has_attribute`, `__has_builtin`) and ACLE's SME
+  keywords (`__arm_locally_streaming`), which `-dM` never lists. Without them
+  numpy's `npy_cpu.h` meets its `#error` and every glue source reads empty,
+  MuJoCo's `mjplugin.h` does the same, and se3's streaming sums read short.
 - Each source is dumped in its own process and the addon run on the dump:
   `cppcheck --addon=misra` ran nothing, silently, on this desk's cppcheck.
 - A line's count of a rule is the most any one read told: a header is read
