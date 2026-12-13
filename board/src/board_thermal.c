@@ -375,8 +375,9 @@ bool Board_ThermalState(board_thermal_t *out)
     out->settled = th->settled;
     for (int leg = 0; leg < 3; leg++)
     {
-      const float over = thermal_junction(th, &board_thermal_s.run.power, THERMAL_DRIVER(leg))
-                         - th->t[THERMAL_DRIVER(leg)];
+      const int   node = THERMAL_DRIVER_AT(leg);
+      const float over = thermal_junction(th, &board_thermal_s.run.power, (thermal_node_t)node)
+                         - th->t[node];
 
       out->junction_over_centi[leg] = sat_i32(over * CENTI_PER_UNIT);
     }

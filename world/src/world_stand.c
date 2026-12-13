@@ -600,6 +600,7 @@ struct stand_daq
 static void stand_daq_snapshot(void *ctx, uint16_t mask,
                                int16_t words[DAQ_MAX_SENSORS][DAQ_SENSOR_WORDS])
 {
+  /* misra-deviation(11.5): the acquisition's snapshot context, handed back as the stand's own */
   const stand_daq_t *s = (const stand_daq_t *)ctx;
 
   (void)mask;

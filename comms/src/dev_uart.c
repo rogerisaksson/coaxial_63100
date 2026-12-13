@@ -23,7 +23,7 @@ typedef struct
   uint32_t tick;      /**< DWT->CYCCNT when the character arrived */
 } dev_stamped_t;
 
-typedef struct
+struct dev_port
 {
   UART_HandleTypeDef *uart;
   bool                echoes;      /**< RS485 with RE tied low */
@@ -36,7 +36,7 @@ typedef struct
   volatile uint16_t      tail;     /**< written by the main loop */
   volatile bool          faulted;
   volatile uint32_t      dropped;  /**< bytes the ring had no room for */
-} dev_port_t;
+};
 
 static dev_port_t s_ports[DEV_UART_COUNT] =
 {
@@ -50,11 +50,6 @@ static dev_port_t s_ports[DEV_UART_COUNT] =
 
 static dev_serial_t s_devs[DEV_UART_COUNT];
 static bool         s_built;
-
-static UART_HandleTypeDef *uart_of(void *ctx)
-{
-  return ((dev_port_t *)ctx)->uart;
-}
 
 /* A byte and its tick into the ring, or counted as dropped when the main
    loop is not draining - said so rather than overwritten. */
@@ -131,9 +126,8 @@ void UART5_IRQHandler(void)
   on_irq(&s_ports[2]);
 }
 
-static bool u_get(void *ctx, uint8_t *byte, uint32_t *tick)
+static bool u_get(dev_port_t *p, uint8_t *byte, uint32_t *tick)
 {
-  dev_port_t *p = (dev_port_t *)ctx;
   bool got;
 
   if (p->interrupt)
@@ -155,9 +149,8 @@ static bool u_get(void *ctx, uint8_t *byte, uint32_t *tick)
   return got;
 }
 
-static bool u_fault(void *ctx)
+static bool u_fault(dev_port_t *p)
 {
-  dev_port_t *p = (dev_port_t *)ctx;
   bool fault;
 
   if (p->interrupt)
@@ -187,9 +180,8 @@ static bool u_fault(void *ctx)
   return fault;
 }
 
-static void u_purge(void *ctx)
+static void u_purge(dev_port_t *p)
 {
-  dev_port_t    *p = (dev_port_t *)ctx;
   USART_TypeDef *u = p->uart->Instance;
 
   u->ICR = DEV_ERR_CLEAR;
@@ -205,9 +197,9 @@ static void u_purge(void *ctx)
   p->faulted = false;
 }
 
-static void u_put(void *ctx, const uint8_t *data, uint16_t len)
+static void u_put(dev_port_t *p, const uint8_t *data, uint16_t len)
 {
-  USART_TypeDef *u = uart_of(ctx)->Instance;
+  USART_TypeDef *u = p->uart->Instance;
   const uint32_t limit = (SystemCoreClock / DEV_TX_DIV) + 1U;
   bool sent = true;
 
@@ -250,21 +242,21 @@ static void u_put(void *ctx, const uint8_t *data, uint16_t len)
 
     /* Everything just sent came back in on the RS485 ports, through the
        interrupt and into the ring. */
-    if (((dev_port_t *)ctx)->echoes)
+    if (p->echoes)
     {
-      u_purge(ctx);
+      u_purge(p);
     }
   }
 }
 
-static uint32_t u_ticks(void *ctx)
+static uint32_t u_ticks(dev_port_t *ctx)
 {
   (void)ctx;
   /* Raw cycle counter, enabled at boot by ClockStability_Init(). */
   return DWT->CYCCNT;
 }
 
-static uint32_t u_ticks_per_us(void *ctx)
+static uint32_t u_ticks_per_us(dev_port_t *ctx)
 {
   (void)ctx;
   const uint32_t per = SystemCoreClock / US_PER_S;
@@ -326,7 +318,7 @@ const dev_serial_t *dev_uart(uint8_t index)
     did, 2 the byte itself. */
 static uint8_t echo_one(const dev_serial_t *dev, uint8_t byte)
 {
-  dev_port_t *p = (dev_port_t *)dev->ctx;
+  dev_port_t *p = dev->ctx;
   uint8_t got = 0U;
   uint32_t tick = 0U;
   uint8_t came = 0U;

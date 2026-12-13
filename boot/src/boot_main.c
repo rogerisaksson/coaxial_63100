@@ -1,5 +1,6 @@
 /** boot_main.c - Bootloader hardware: pins, clocks, USARTs, flash, RTU loop, jump. */
 #include "boot.h"
+#include "boot_map.h"
 #include "cmd.h"
 #include "modbus_rtu.h"
 #include "modbus_slave.h"
@@ -452,7 +453,7 @@ static bool flash_erase(void *ctx, uint32_t address, uint32_t bytes)
 static bool flash_probe(uint32_t base, uint32_t *words)
 {
   const bank_t b = bank_of(base);
-  const volatile uint32_t *src = (const volatile uint32_t *)base;
+  const volatile uint32_t *src = boot_words_at(base);
   const uint32_t ccr = SCB->CCR;
 
   *b.ccr = FLASH_SR_ERRORS;
@@ -485,7 +486,7 @@ static bool flash_probe(uint32_t base, uint32_t *words)
 static bool flash_program(void *ctx, uint32_t address, const uint8_t *word)
 {
   const bank_t b = bank_of(address);
-  volatile uint32_t *dst = (volatile uint32_t *)address;
+  volatile uint32_t *dst = boot_words_at(address);
   uint32_t existing[FLASH_WORD_U32];
   uint32_t src[FLASH_WORD_U32];
   uint32_t erased = 0U;
@@ -562,7 +563,7 @@ static bool mem_erase(void *ctx, uint32_t address, uint32_t bytes)
 
   if (in_slot(address, span, BOOT_RUN_BASE, BOOT_RUN_BYTES))
   {
-    (void)memset((uint8_t *)address, 0xFF, span);
+    (void)memset(boot_bytes_at(address), 0xFF, span);
     ok = true;
   }
   else if (in_writable_flash(address, bytes))
@@ -582,7 +583,7 @@ static bool mem_program(void *ctx, uint32_t address, const uint8_t *word)
 
   if (in_slot(address, BOOT_WORD_BYTES, BOOT_RUN_BASE, BOOT_RUN_BYTES))
   {
-    (void)memcpy((uint8_t *)address, word, BOOT_WORD_BYTES);
+    (void)memcpy(boot_bytes_at(address), word, BOOT_WORD_BYTES);
     ok = true;
   }
   else if (in_writable_flash(address, BOOT_WORD_BYTES))
@@ -598,7 +599,7 @@ static bool mem_program(void *ctx, uint32_t address, const uint8_t *word)
 
 static const uint8_t *mem_read(void *ctx, uint32_t address)
 {
-  return in_run(address) ? (const uint8_t *)address : flash_read(ctx, address);
+  return !in_run(address) ? flash_read(ctx, address) : boot_bytes_at(address);
 }
 
 /* -- the RTU seam ---------------------------------------------------------- */
@@ -712,7 +713,7 @@ static void follow_core(void)
     in the microseconds before the application's init takes them. */
 static void jump(void)
 {
-  const uint32_t *vectors = (const uint32_t *)BOOT_RUN_BASE;
+  const uint32_t *vectors = boot_read_at(BOOT_RUN_BASE);
 
   boot_hand_over(&boot_hand);
   clocks_down();
@@ -727,7 +728,7 @@ static void jump(void)
 
 static void layout_up(void)
 {
-  const uint32_t *uid = (const uint32_t *)UID_BASE;
+  const uint32_t *uid = boot_read_at(UID_BASE);
 
   s.layout.app_base = BOOT_RUN_BASE;
   s.layout.app_bytes = BOOT_RUN_BYTES;

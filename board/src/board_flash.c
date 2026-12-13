@@ -4,15 +4,15 @@
 
 #include <stddef.h>
 
-const void *Board_FlashRecord(void)
+const board_cal_t *Board_FlashRecord(void)
 {
-  return (const void *)BOOT_RECORD_BASE;
+  /* misra-deviation(11.4): a fixed hardware address, the record's sector in flash bank 2 */
+  return (const board_cal_t *)BOOT_RECORD_BASE;
 }
 
-bool Board_FlashRecordWrite(const void *image, uint32_t bytes)
+bool Board_FlashRecordWrite(const uint8_t *image, uint32_t bytes)
 {
   FLASH_EraseInitTypeDef erase = {0};
-  const uint8_t *from = (const uint8_t *)image;
   uint32_t sector_error = 0U;
   bool     ok = false;
 
@@ -32,9 +32,11 @@ bool Board_FlashRecordWrite(const void *image, uint32_t bytes)
 
     for (uint32_t at = 0U; ok && (at < bytes); at += BOARD_FLASH_WORD_BYTES)
     {
-      /* On H7 the third argument is the ADDRESS of the 32-byte source, not the data. */
-      if (HAL_FLASH_Program(FLASH_TYPEPROGRAM_FLASHWORD, BOOT_RECORD_BASE + at,
-                            (uint32_t)(uintptr_t)&from[at]) != HAL_OK)
+      /* On H7 the third argument is the ADDRESS of the 32-byte source, not the data.
+         misra-deviation(11.4): the HAL takes that address as a word */
+      const uint32_t source = (uint32_t)(uintptr_t)&image[at];
+
+      if (HAL_FLASH_Program(FLASH_TYPEPROGRAM_FLASHWORD, BOOT_RECORD_BASE + at, source) != HAL_OK)
       {
         ok = false;
       }

@@ -134,6 +134,7 @@ static void sto_dma_init(void)
     sto_dma_wait_off();
     STO_DMA_MUX->CCR = DMA_REQUEST_TIM7_UP;
     STO_DMA_STREAM->PAR = (uint32_t)(uintptr_t)&GPIOA->BSRR;
+    /* misra-deviation(11.4): a fixed hardware address, DMA1 stream 2, its M0AR the edges' address */
     STO_DMA_STREAM->M0AR = (uint32_t)(uintptr_t)s_dma_bsrr;
 
     /* APB1 timer kernel is 2 * PCLK1 = HCLK = SystemCoreClock / 2 (237.5 MHz). */

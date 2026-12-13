@@ -9,29 +9,33 @@
 extern "C" {
 #endif
 
+/** A port's own state, laid by the device that serves it (dev_uart.c's USART, the fake
+    board's host port): the stack hands it back to the port's calls and never reads it. */
+typedef struct dev_port dev_port_t;
+
 typedef struct
 {
   /** Take one received byte and the tick it arrived at.
       @return False when the receiver is empty. */
-  bool (*get)(void *ctx, uint8_t *byte, uint32_t *tick);
+  bool (*get)(dev_port_t *ctx, uint8_t *byte, uint32_t *tick);
 
   /** Test and clear any sticky receive error.
       @return True if the receiver had faulted, in which case the caller must */
-  bool (*fault)(void *ctx);
+  bool (*fault)(dev_port_t *ctx);
 
   /** Send a whole frame. Blocking; the line is half duplex by convention. */
-  void (*put)(void *ctx, const uint8_t *data, uint16_t len);
+  void (*put)(dev_port_t *ctx, const uint8_t *data, uint16_t len);
 
   /** Free-running counter, wrapping at 2^32. */
-  uint32_t (*ticks)(void *ctx);
+  uint32_t (*ticks)(dev_port_t *ctx);
 
   /** Ticks per microsecond, for deriving protocol silence intervals. */
-  uint32_t (*ticks_per_us)(void *ctx);
+  uint32_t (*ticks_per_us)(dev_port_t *ctx);
 
   /** Discard anything buffered and clear all error flags. */
-  void (*purge)(void *ctx);
+  void (*purge)(dev_port_t *ctx);
 
-  void *ctx;
+  dev_port_t *ctx;
 } dev_serial_t;
 
 /** The board's three serial ports, in link.h's order: 0 USART3 on the debug

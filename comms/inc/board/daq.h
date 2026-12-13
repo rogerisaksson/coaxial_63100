@@ -5,6 +5,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "board/sync.h"
+#include "filter.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -107,12 +108,12 @@ void Board_DaqState(board_daq_state_t *out);
 
 /** Load the anti-alias chain the host designed, or clear it.
     @return NULL, or the board's own words for what is wrong. */
-const char *Board_DaqSetFilter(const void *sections, uint8_t count,
+const char *Board_DaqSetFilter(const filter_biquad_t *sections, uint8_t count,
                                uint16_t decimate);
 
 /** One rung of the ladder: a whole design and its boxcar. */
 const char *Board_DaqSetRung(uint8_t rung, uint16_t boxcar,
-                             const void *sections, uint8_t count,
+                             const filter_biquad_t *sections, uint8_t count,
                              uint16_t decimate);
 
 /** What the tone generator makes. */

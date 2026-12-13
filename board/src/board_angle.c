@@ -156,8 +156,10 @@ static void dma_init(void)
   DMAMUX1_Channel0->CCR = DMA_REQUEST_SPI4_RX;
   DMAMUX1_Channel1->CCR = DMA_REQUEST_SPI4_TX;
   ANGLE_DMA_RX->PAR  = (uint32_t)&SPI4->RXDR;
+  /* misra-deviation(11.4): a fixed hardware address, DMA1 stream 0, its M0AR the buffer's address */
   ANGLE_DMA_RX->M0AR = (uint32_t)s_rx;
   ANGLE_DMA_TX->PAR  = (uint32_t)&SPI4->TXDR;
+  /* misra-deviation(11.4): a fixed hardware address, DMA1 stream 1, its M0AR the buffer's address */
   ANGLE_DMA_TX->M0AR = (uint32_t)s_tx;
   /* Written back each packet rather than read: a register read is cheap on
      the part and costly in the emulator. */

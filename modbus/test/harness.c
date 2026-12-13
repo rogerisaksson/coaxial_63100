@@ -68,6 +68,7 @@ API int mbh_crc_check(const uint8_t *f, size_t n);
 static mb_exception_t h_validate_range(void *ctx, mb_table_t table, uint16_t addr,
                                        uint16_t qty, bool for_write)
 {
+  /* misra-deviation(11.5): the data model's context, handed back as the harness laid in it */
   const harness_t *h = (const harness_t *)ctx;
   mb_exception_t ex = MB_EX_NONE;
 
@@ -88,6 +89,7 @@ static mb_exception_t h_validate_range(void *ctx, mb_table_t table, uint16_t add
 static mb_exception_t h_read_reg(void *ctx, mb_table_t table, uint16_t addr,
                                  uint16_t *out)
 {
+  /* misra-deviation(11.5): the data model's context, handed back as the harness laid in it */
   harness_t *h = (harness_t *)ctx;
   *out = (table == MB_TABLE_INPUT_REG) ? h->input[addr] : h->hold[addr];
   return MB_EX_NONE;
@@ -95,6 +97,7 @@ static mb_exception_t h_read_reg(void *ctx, mb_table_t table, uint16_t addr,
 
 static mb_exception_t h_write_reg(void *ctx, uint16_t addr, uint16_t value)
 {
+  /* misra-deviation(11.5): the data model's context, handed back as the harness laid in it */
   harness_t *h = (harness_t *)ctx;
   mb_exception_t ex = MB_EX_SERVER_DEVICE_FAILURE;
 
@@ -109,6 +112,7 @@ static mb_exception_t h_write_reg(void *ctx, uint16_t addr, uint16_t value)
 static mb_exception_t h_read_bit(void *ctx, mb_table_t table, uint16_t addr,
                                  bool *out)
 {
+  /* misra-deviation(11.5): the data model's context, handed back as the harness laid in it */
   harness_t *h = (harness_t *)ctx;
   *out = (table == MB_TABLE_DISCRETE_INPUT) ? (h->discrete[addr] != 0U)
                                             : (h->coil[addr] != 0U);
@@ -117,6 +121,7 @@ static mb_exception_t h_read_bit(void *ctx, mb_table_t table, uint16_t addr,
 
 static mb_exception_t h_write_bit(void *ctx, uint16_t addr, bool value)
 {
+  /* misra-deviation(11.5): the data model's context, handed back as the harness laid in it */
   harness_t *h = (harness_t *)ctx;
   h->coil[addr] = value ? 1U : 0U;
   return MB_EX_NONE;
@@ -124,6 +129,7 @@ static mb_exception_t h_write_bit(void *ctx, uint16_t addr, bool value)
 
 static mb_exception_t h_validate_reg_value(void *ctx, uint16_t addr, uint16_t value)
 {
+  /* misra-deviation(11.5): the data model's context, handed back as the harness laid in it */
   harness_t *h = (harness_t *)ctx;
   (void)addr;
   return ((h->bad_value >= 0) && ((int)value == h->bad_value)) ? MB_EX_ILLEGAL_DATA_VALUE : MB_EX_NONE;
@@ -131,6 +137,7 @@ static mb_exception_t h_validate_reg_value(void *ctx, uint16_t addr, uint16_t va
 
 static const char *h_server_id(void *ctx, uint8_t *run)
 {
+  /* misra-deviation(11.5): the data model's context, handed back as the harness laid in it */
   harness_t *h = (harness_t *)ctx;
   *run = (uint8_t)h->run_indicator;
   return (h->id[0] == '\0') ? NULL : h->id;

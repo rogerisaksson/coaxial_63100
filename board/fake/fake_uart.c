@@ -24,7 +24,8 @@
 /* How long an exchange waits for its answer: past t3.5 and any handler. */
 #define FAKE_WAIT_US 50000U
 
-static struct
+/* A port: the bytes the host sent it, each with its tick, and those it sent back. */
+struct dev_port
 {
   uint8_t  in[FAKE_BYTES];
   uint32_t at[FAKE_BYTES];
@@ -32,43 +33,43 @@ static struct
   uint16_t tail;
   uint8_t  out[FAKE_BYTES];
   uint16_t out_len;
-} s_port[DEV_UART_COUNT];
+};
+
+static dev_port_t s_port[DEV_UART_COUNT];
 
 static uint32_t s_clock;
 static uint32_t s_char_us = FAKE_CHAR_US;
 
-static bool get(void *ctx, uint8_t *byte, uint32_t *tick)
+static bool get(dev_port_t *p, uint8_t *byte, uint32_t *tick)
 {
-  const uint8_t i = (uint8_t)(uintptr_t)ctx;
-  bool          got = false;
+  bool got = false;
 
-  if (s_port[i].head != s_port[i].tail)
+  if (p->head != p->tail)
   {
-    *byte = s_port[i].in[s_port[i].tail];
-    *tick = s_port[i].at[s_port[i].tail];
-    s_port[i].tail = (uint16_t)((s_port[i].tail + 1U) % FAKE_BYTES);
+    *byte = p->in[p->tail];
+    *tick = p->at[p->tail];
+    p->tail = (uint16_t)((p->tail + 1U) % FAKE_BYTES);
     got = true;
   }
   return got;
 }
 
-static bool fault(void *ctx)
+static bool fault(dev_port_t *ctx)
 {
   (void)ctx;
   return false;
 }
 
-static void put(void *ctx, const uint8_t *data, uint16_t len)
+static void put(dev_port_t *p, const uint8_t *data, uint16_t len)
 {
-  uint8_t i = (uint8_t)(uintptr_t)ctx;
-  uint16_t room = (uint16_t)(FAKE_BYTES - s_port[i].out_len);
+  uint16_t room = (uint16_t)(FAKE_BYTES - p->out_len);
   uint16_t n = (len < room) ? len : room;
 
-  (void)memcpy(&s_port[i].out[s_port[i].out_len], data, n);
-  s_port[i].out_len = (uint16_t)(s_port[i].out_len + n);
+  (void)memcpy(&p->out[p->out_len], data, n);
+  p->out_len = (uint16_t)(p->out_len + n);
 }
 
-static uint32_t ticks(void *ctx)
+static uint32_t ticks(dev_port_t *ctx)
 {
   (void)ctx;
   return s_clock;
@@ -131,17 +132,15 @@ void fake_clock_step(uint32_t us)
   s_clock += us;
 }
 
-static uint32_t ticks_per_us(void *ctx)
+static uint32_t ticks_per_us(dev_port_t *ctx)
 {
   (void)ctx;
   return 1U;
 }
 
-static void purge(void *ctx)
+static void purge(dev_port_t *p)
 {
-  uint8_t i = (uint8_t)(uintptr_t)ctx;
-
-  s_port[i].tail = s_port[i].head;
+  p->tail = p->head;
 }
 
 const dev_serial_t *dev_uart(uint8_t index)
@@ -151,8 +150,7 @@ const dev_serial_t *dev_uart(uint8_t index)
 
   if (index < DEV_UART_COUNT)
   {
-    devs[index] = (dev_serial_t){get, fault, put, ticks, ticks_per_us, purge,
-                                 (void *)(uintptr_t)index};
+    devs[index] = (dev_serial_t){get, fault, put, ticks, ticks_per_us, purge, &s_port[index]};
     dev = &devs[index];
   }
   return dev;

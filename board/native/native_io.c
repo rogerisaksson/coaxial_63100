@@ -201,11 +201,13 @@ HAL_StatusTypeDef HAL_SPI_TransmitReceive(SPI_HandleTypeDef *hspi, const uint8_t
    so `.bss` and `.buffers` remain exact even when mapped across a 4 GiB ASLR boundary. */
 static uint8_t *io_address(uint32_t low)
 {
+  /* misra-deviation(11.4): a stream's 32-bit address register, read back against the board's base */
   const uintptr_t base = (uintptr_t)native_gpio;
   const uint32_t  above = low - (uint32_t)base;
   const int32_t   diff = (int32_t)above;
   const intptr_t  at = (intptr_t)base + (intptr_t)diff;
 
+  /* misra-deviation(11.4): a stream's 32-bit address register, read back against the board's base */
   return (uint8_t *)(uintptr_t)at;
 }
 

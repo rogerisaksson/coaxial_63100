@@ -225,7 +225,7 @@ static bool cal_take(const board_cal_t *stored)
 
 void Board_CalInit(void)
 {
-  if (!cal_take((const board_cal_t *)Board_FlashRecord()))
+  if (!cal_take(Board_FlashRecord()))
   {
     /* Never written, or written by an older layout, or corrupted. */
     s_cal = CAL_DEFAULTS;
@@ -241,7 +241,7 @@ const board_cal_t *Board_Cal(void)
 
 bool Board_CalStored(void)
 {
-  const board_cal_t *stored = (const board_cal_t *)Board_FlashRecord();
+  const board_cal_t *stored = Board_FlashRecord();
 
   return cal_valid(stored) || (cal_earlier(stored) > 0U);
 }
@@ -255,7 +255,7 @@ void Board_CalDefaults(void)
 
 bool Board_CalLoad(void)
 {
-  return cal_take((const board_cal_t *)Board_FlashRecord());
+  return cal_take(Board_FlashRecord());
 }
 
 bool Board_CalSave(void)
@@ -273,7 +273,7 @@ bool Board_CalSave(void)
      reports success and left the sector unreadable is the failure this whole
      record exists to survive. */
   return Board_FlashRecordWrite(image, (uint32_t)sizeof(image)) &&
-         cal_valid((const board_cal_t *)Board_FlashRecord());
+         cal_valid(Board_FlashRecord());
 }
 
 /* Which scalar an id names. */
@@ -513,6 +513,10 @@ int32_t Board_CalApply(uint8_t index, int32_t raw)
   const uint32_t k = (index < BOARD_CAL_CHANNELS) ? index : BOARD_CAL_CHANNELS;
   const int64_t scaled = ((int64_t)raw - (int64_t)s_laid[k].offset)
                          * ((int64_t)s_laid[k].gain + CAL_ONE_Q);
+  /* The answer is the rounded product's bits 28 to 59: an unsigned shift leaves them where an
+     arithmetic one does, the sign that one fills in landing above the 32 kept. A division would
+     round toward zero instead. */
+  const uint64_t rounded = (uint64_t)scaled + (uint64_t)CAL_HALF_Q;
 
-  return (int32_t)((scaled + CAL_HALF_Q) >> CAL_SCALE_Q);
+  return (int32_t)(uint32_t)(rounded >> CAL_SCALE_Q);
 }

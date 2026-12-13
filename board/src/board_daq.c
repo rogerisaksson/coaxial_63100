@@ -291,19 +291,17 @@ const char *Board_DaqConfigure(const board_daq_config_t *cfg)
   return refusal;
 }
 
-const char *Board_DaqSetFilter(const void *sections, uint8_t count,
+const char *Board_DaqSetFilter(const filter_biquad_t *sections, uint8_t count,
                                uint16_t decimate)
 {
-  return daq_set_filter(engine(), (const filter_biquad_t *)sections, count,
-                        decimate);
+  return daq_set_filter(engine(), sections, count, decimate);
 }
 
 const char *Board_DaqSetRung(uint8_t rung, uint16_t boxcar,
-                             const void *sections, uint8_t count,
+                             const filter_biquad_t *sections, uint8_t count,
                              uint16_t decimate)
 {
-  return daq_set_rung(engine(), rung, boxcar,
-                      (const filter_biquad_t *)sections, count, decimate);
+  return daq_set_rung(engine(), rung, boxcar, sections, count, decimate);
 }
 
 const char *Board_DaqSetTone(uint32_t hz, uint32_t rate_hz,

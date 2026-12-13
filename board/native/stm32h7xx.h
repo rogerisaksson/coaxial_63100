@@ -277,9 +277,13 @@ uint32_t HAL_GetTick(void);
 #define RCC_PERIPHCLK_SPI2          1U
 #define RCC_PERIPHCLK_SPI4          2U
 uint32_t HAL_RCCEx_GetPeriphCLKFreq(uint32_t clock);
+/* misra-deviation(21.1): the HAL's own name, the host's stand-in for it */
 #define __HAL_RCC_GPIOB_CLK_ENABLE() ((void)0)
+/* misra-deviation(21.1): the HAL's own name, the host's stand-in for it */
 #define __HAL_RCC_GPIOD_CLK_ENABLE() ((void)0)
+/* misra-deviation(21.1): the HAL's own name, the host's stand-in for it */
 #define __HAL_RCC_GPIOE_CLK_ENABLE() ((void)0)
+/* misra-deviation(21.1): the HAL's own name, the host's stand-in for it */
 #define __HAL_RCC_DMA1_CLK_ENABLE()  ((void)0)
 
 #define SPI_DATASIZE_5BIT           0x04U
@@ -339,6 +343,7 @@ HAL_StatusTypeDef HAL_SPI_TransmitReceive(SPI_HandleTypeDef *hspi, const uint8_t
 #define ADC_CHANNEL_18          18U
 #define ADC_CHANNEL_19          19U
 #define ADC_CHANNEL_TEMPSENSOR  (0x100U | 18U)
+/* misra-deviation(21.1): the LL's own name, the host's stand-in for it */
 #define __LL_ADC_CHANNEL_TO_DECIMAL_NB(ch) ((ch) & 0x1FU)
 
 #define ADC_SINGLE_ENDED        0x7FU

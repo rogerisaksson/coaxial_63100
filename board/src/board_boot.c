@@ -12,11 +12,11 @@
 /** The MCU's unique id: three words at UID_BASE. */
 #define UID_WORDS            3U
 
-extern uint32_t g_pfnVectors[];
+extern uint32_t g_pfnVectors[];   /* misra-deviation(8.11): the startup's vector table, sized there */
 /* The linker's .itcm: its image in flash, its start and end. */
-extern uint32_t _siitcm[];
-extern uint32_t _sitcm[];
-extern uint32_t _eitcm[];
+extern uint32_t _siitcm[];        /* misra-deviation(8.11): a linker symbol, sized by the linker */
+extern uint32_t _sitcm[];         /* misra-deviation(8.11): a linker symbol, sized by the linker */
+extern uint32_t _eitcm[];         /* misra-deviation(8.11): a linker symbol, sized by the linker */
 extern uint32_t _app_size;   /* the linker: the image's bytes */
 
 /** The image's header, which the boot loader reads by its section, not by its name. */
@@ -24,6 +24,7 @@ __attribute__((section(".app_header"), used))
 static const boot_header_t app_header =
 {
   BOOT_HEADER_MAGIC,
+  /* misra-deviation(11.4): a linker symbol, its address the image's size */
   (uint32_t)&_app_size,
   ((uint32_t)FW_VERSION_MAJOR << 16) | ((uint32_t)FW_VERSION_MINOR << 8) | FW_VERSION_PATCH,
   BOARD_BOOT_TYPE,
@@ -42,7 +43,9 @@ static struct
 
 void Board_Early(void)
 {
+  /* misra-deviation(11.4): a linker symbol, .itcm's start */
   const uintptr_t start = (uintptr_t)_sitcm;
+  /* misra-deviation(11.4): a linker symbol, .itcm's end */
   const uintptr_t end = (uintptr_t)_eitcm;
   const uint32_t  words = (end > start) ? (uint32_t)((end - start) / sizeof(uint32_t)) : 0U;
 
@@ -80,6 +83,7 @@ board_identity_t Board_Identity(void)
 
 void Board_Uid(uint8_t *out)
 {
+  /* misra-deviation(11.4): a fixed hardware address, the MCU's unique id at UID_BASE */
   const uint32_t *word = (const uint32_t *)UID_BASE;
 
   for (uint32_t i = 0U; i < UID_WORDS; i++)

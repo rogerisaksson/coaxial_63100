@@ -4,7 +4,7 @@
 #include "modbus_crc.h"
 
 /* The image where it runs: the startup's first word, the linker script's end of code. */
-extern const uint32_t g_pfnVectors[];
+extern const uint32_t g_pfnVectors[];   /* misra-deviation(8.11): the startup's vector table, sized there */
 extern uint32_t _etext;
 
 #define TIMEBASE_SETTLE_SPINS 1000U   /* the cycle counter moves in these at any plausible clock */
@@ -95,8 +95,8 @@ uint8_t Board_SelfTest(board_check_t *out, uint8_t capacity)
 
   /* ---- firmware integrity ---- */
   const uint8_t  *image = (const uint8_t *)g_pfnVectors;
-  const uintptr_t base = (uintptr_t)image;
-  const uintptr_t end = (uintptr_t)&_etext;
+  const uintptr_t base = (uintptr_t)image;      /* misra-deviation(11.4): the image's start, a linker symbol */
+  const uintptr_t end = (uintptr_t)&_etext;     /* misra-deviation(11.4): the image's end, a linker symbol */
   const uint32_t  length = (end > base) ? (uint32_t)(end - base) : 0U;
 
   /* Reported, not judged: the board has nothing to compare these against. */

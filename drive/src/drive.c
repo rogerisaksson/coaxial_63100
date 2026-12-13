@@ -431,9 +431,9 @@ static float field_weakened(const drive_t *d, float vmax, float w_e, float i_lim
   const float w = fabsf(w_e);
   float id_fw = 0.0f;
 
-  if ((w * d->p.lambda > vmax) && (d->p.ld > 0.0f))
+  if (((w * d->p.lambda) > vmax) && (d->p.ld > 0.0f))
   {
-    id_fw = fmaxf((vmax / w - d->p.lambda) / d->p.ld, -i_lim);
+    id_fw = fmaxf(((vmax / w) - d->p.lambda) / d->p.ld, -i_lim);
   }
   return id_fw;
 }
@@ -450,7 +450,7 @@ static void current_loop(drive_t *d, float id, float iq, float vmax,
   const float id_in = isfinite(d->sp.id_ref) ? d->sp.id_ref : 0.0f;
   const float iq_in = isfinite(d->sp.iq_ref) ? d->sp.iq_ref : 0.0f;
   const float id_ref = clampf(id_in + field_weakened(d, vmax, w_e, i_lim), -i_lim, i_lim);
-  const float iq_lim = (id_ref == 0.0f) ? i_lim : sqrtf(fmaxf(0.0f, i_lim * i_lim - id_ref * id_ref));
+  const float iq_lim = (id_ref == 0.0f) ? i_lim : sqrtf(fmaxf(0.0f, (i_lim * i_lim) - (id_ref * id_ref)));
   const float iq_ref = clampf(iq_in, -iq_lim, iq_lim);
   const float ed = id_ref - id;
   const float eq = iq_ref - iq;

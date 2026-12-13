@@ -4,6 +4,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include "board/cal.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -12,11 +13,11 @@ extern "C" {
 /** Bytes programmed at a time (one 256-bit H7 flash word); an image is a multiple. */
 #define BOARD_FLASH_WORD_BYTES 32U
 
-/** The record sector as mapped; an erased cell reads 0xFF. */
-const void *Board_FlashRecord(void);
+/** The record sector as mapped, read as the record; an erased cell reads 0xFF. */
+const board_cal_t *Board_FlashRecord(void);
 
 /** Erase the sector and program `bytes` of `image`, a multiple of BOARD_FLASH_WORD_BYTES. */
-bool Board_FlashRecordWrite(const void *image, uint32_t bytes);
+bool Board_FlashRecordWrite(const uint8_t *image, uint32_t bytes);
 
 #ifdef __cplusplus
 }

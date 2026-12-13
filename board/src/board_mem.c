@@ -15,11 +15,15 @@ typedef uint32_t __attribute__((may_alias)) word_t;
 MEM_OWN void *memcpy(void *restrict dst, const void *restrict src, size_t n)
 {
   size_t left = n;
+  /* misra-deviation(11.5): the C library's void * in, read as the bytes it copies */
   uint8_t *d = (uint8_t *)dst;
+  /* misra-deviation(11.5): the C library's void * in, read as the bytes it copies */
   const uint8_t *s = (const uint8_t *)src;
 
+  /* misra-deviation(11.4): an address's low bits, read for its alignment */
   if ((((uintptr_t)d ^ (uintptr_t)s) & 3U) == 0U)
   {
+    /* misra-deviation(11.4): an address's low bits, read for its alignment */
     for (; (left > 0U) && (((uintptr_t)d & 3U) != 0U); left--)
     {
       const uint8_t *const from = s;
@@ -29,7 +33,9 @@ MEM_OWN void *memcpy(void *restrict dst, const void *restrict src, size_t n)
       d++;
       *to = *from;
     }
+    /* misra-deviation(11.5): the aligned bytes copied a word a turn, word_t may alias them */
     word_t *dw = (word_t *)(void *)d;
+    /* misra-deviation(11.5): the aligned bytes copied a word a turn, word_t may alias them */
     const word_t *sw = (const word_t *)(const void *)s;
 
     for (; left >= 16U; left -= 16U)
@@ -64,16 +70,19 @@ MEM_OWN void *memcpy(void *restrict dst, const void *restrict src, size_t n)
 
 MEM_OWN void *memset(void *dst, int c, size_t n)
 {
+  /* misra-deviation(11.5): the C library's void * in, read as the bytes it sets */
   uint8_t *d = (uint8_t *)dst;
   const uint8_t byte = (uint8_t)c;
   const uint32_t word = 0x01010101U * byte;
   size_t left = n;
 
+  /* misra-deviation(11.4): an address's low bits, read for its alignment */
   for (; (left > 0U) && (((uintptr_t)d & 3U) != 0U); left--)
   {
     *d = byte;
     d++;
   }
+  /* misra-deviation(11.5): the aligned bytes set a word a turn, word_t may alias them */
   word_t *dw = (word_t *)(void *)d;
 
   for (; left >= 16U; left -= 16U)

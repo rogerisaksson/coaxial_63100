@@ -38,6 +38,7 @@
 /* The console's words on the host's stdout, where the stand-in's printf wrote them. */
 FAKE_WEAK void Board_ConsoleWrite(const uint8_t *data, uint16_t len)
 {
+  /* misra-deviation(21.6): the fake board's console is the host's stdout */
   (void)fwrite(data, 1U, len, stdout);
 }
 

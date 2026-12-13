@@ -288,6 +288,7 @@ static drive_worker_t workers[WORLD_DRIVE_WORKERS];
 #ifdef _WIN32
 static DWORD WINAPI drive_worker_loop(LPVOID arg)
 {
+  /* misra-deviation(11.5): the thread's start handed back the worker it was handed */
   drive_worker_t *w = (drive_worker_t *)arg;
 
   while (w->started != 0)
@@ -382,6 +383,8 @@ static DWORD_PTR neighbour_mask(int *narrowed)
 #else
 static int posix_extra_cpus(void)
 {
+  int  extra = 0;
+  bool counted = false;
 #if defined(__linux__)
   cpu_set_t set;
 
@@ -389,12 +392,17 @@ static int posix_extra_cpus(void)
   {
     const int n = CPU_COUNT(&set);
 
-    return (n > 1) ? (n - 1) : 0;
+    extra = (n > 1) ? (n - 1) : 0;
+    counted = true;
   }
 #endif
-  const long n = sysconf(_SC_NPROCESSORS_ONLN);
+  if (!counted)
+  {
+    const long n = sysconf(_SC_NPROCESSORS_ONLN);
 
-  return (n > 1L) ? (int)(n - 1L) : 0;
+    extra = (n > 1L) ? (int)(n - 1L) : 0;
+  }
+  return extra;
 }
 
 static int drive_fork; /* the host's fork told of the workers: 0 not asked, 2 asking, 1 told, -1 refused */
@@ -431,6 +439,7 @@ static int thread_made(pthread_mutex_t *lock, pthread_cond_t *turn, pthread_cond
                        void *arg)
 {
   pthread_t thread;
+  int       made = 0;
 
   if (pthread_mutex_init(lock, NULL) == 0)
   {
@@ -441,19 +450,29 @@ static int thread_made(pthread_mutex_t *lock, pthread_cond_t *turn, pthread_cond
         if (pthread_create(&thread, NULL, loop, arg) == 0)
         {
           (void)pthread_detach(thread);
-          return 1;
+          made = 1;
         }
-        (void)pthread_cond_destroy(done);
+        else
+        {
+          (void)pthread_cond_destroy(done);
+        }
       }
-      (void)pthread_cond_destroy(turn);
+      if (made == 0)
+      {
+        (void)pthread_cond_destroy(turn);
+      }
     }
-    (void)pthread_mutex_destroy(lock);
+    if (made == 0)
+    {
+      (void)pthread_mutex_destroy(lock);
+    }
   }
-  return 0;
+  return made;
 }
 
 static void *drive_worker_loop(void *arg)
 {
+  /* misra-deviation(11.5): the thread's start handed back the worker it was handed */
   drive_worker_t *w = (drive_worker_t *)arg;
 
   while (w->started != 0)

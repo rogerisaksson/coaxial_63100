@@ -324,6 +324,7 @@ static mb_exception_t read_reg(void *ctx, mb_table_t table, uint16_t addr, uint1
     span = span_of(addr, &offset);
     if (span != NULL)
     {
+      /* misra-deviation(11.5): the data model's context, handed back as the RTU laid in it */
       ex = span->read((const mb_rtu_t *)ctx, offset, out);
     }
   }
@@ -451,6 +452,7 @@ static mb_exception_t write_reg(void *ctx, uint16_t addr, uint16_t value)
   }
   else if (addr == MB_HREG_COMMAND)
   {
+    /* misra-deviation(11.5): the data model's context, handed back as the RTU laid in it */
     ex = run_command((mb_rtu_t *)ctx, value);
   }
   else
