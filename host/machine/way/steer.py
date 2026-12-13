@@ -100,6 +100,7 @@ def steer(g, gym, heard_fn, err, wz_dir, speed, off, aim_m=1.0, pushing=False, p
     hysteresis until aligned within `modal.LIST_RAD` (plus gyro stopping lead) before walking forward,
     and tracking continuous racing-line arcs with fuzzy lateral corridor slack `corridor_m`."""
     edge, latent, modal, se2, route = _mods()
+    from machine.way import corridor
     pyaw = float(edge.yaw(g['sense'])) if pyaw is None else float(pyaw)
     spinning = bool(g.get('_steer_spin')) or g.get('active_entry') in ('spin_left', 'spin_right')
     gain = min(1.0, float(g['st'][latent.NOW.start + latent.GAIN]))
@@ -129,7 +130,12 @@ def steer(g, gym, heard_fn, err, wz_dir, speed, off, aim_m=1.0, pushing=False, p
     sway_rad = float(libm.arcsin(min(1.0, sway_m / max(aim_m, 0.5))))
     err_db = math.copysign(max(0.0, abs(err_f) - sway_rad), err_f) if abs(err_f) < cone_db else err_f
     ff_wz = speed * float(bend) / se2.STEER['stance_turn']
-    raw_wz = ff_wz + speed * 2.0 * libm.sin(err_db) / max(aim_m, 1e-6) / se2.STEER['stance_turn']
+    # the pursuit's lever no shorter than the robot's own turn carries it at its pace before it takes (its lag, twice:
+    # `corridor._ARC_LAG_S`). On its aim's 0.6 m at 1.16 m/s a heading 8 deg off told the full yaw rate, the turn it
+    # got a step later threw its heading 26 deg past, the next the other way - told left and right by turns at its
+    # steps' beat, it spun out at 1.3-1.9 m/s
+    lever = max(aim_m, speed * 2.0 * corridor._ARC_LAG_S, 1e-6)
+    raw_wz = ff_wz + speed * 2.0 * libm.sin(err_db) / lever / se2.STEER['stance_turn']
     wz = (0.0 if (abs(lat_err) <= sway_m and abs(err_f) < cone_db and abs(ff_wz) <= 1e-4)
           else max(-se2.YAW_RATE, min(se2.YAW_RATE, raw_wz)))
     hold = float(not turn) * float(not arc) * float(vy == 0.0)

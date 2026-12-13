@@ -336,6 +336,10 @@ def step_walk(g, e, ctx, phase: str, gx: float, gz: float, pyaw: float, s_par: f
     if len(curve):
         e['k'], (ax, az), along, _there, pace, bend, corridor_m = ahead(
             curve, e['k'], (gx, gz), held, e, final_leg, s_par, s_perp)
+        # its curve's bend ahead is told only where it turns the robot toward its aim: a bend the other way is one
+        # the robot has not come to yet - told it, the robot arced away from its aim, spun back in place and arced
+        # away again, 9 s on one spot at the bed's corner
+        bend *= float(bend * se2.wrap_angle(libm.arctan2(ax - gx, az - gz) - pyaw) >= 0.0)
         rem = float(curve[-1, 2] - curve[e['k'], 2])
         gap = max(dist_stop, rem + math.hypot(float(curve[e['k'], 0]) - gx, float(curve[e['k'], 1]) - gz))
         closing = max(0.0, vx_w * libm.sin(along) + vz_w * libm.cos(along))
