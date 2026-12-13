@@ -128,11 +128,15 @@ PyObject     *quick_somatic_asked(PyObject *self, PyObject *const *args, Py_ssiz
  * nothing once it is - no call is made with an exception pending. */
 static inline double quick_float(PyObject *o, int *ok)
 {
-  if (PyFloat_CheckExact(o))
+  if (PyFloat_CheckExact(o) != 0)
+  {
     return PyFloat_AS_DOUBLE(o);
-  const double r = *ok ? PyFloat_AsDouble(o) : 0.0;
-  if (r == -1.0 && PyErr_Occurred())
+  }
+  const double r = (*ok != 0) ? PyFloat_AsDouble(o) : 0.0;
+  if ((r == -1.0) && (PyErr_Occurred() != NULL))
+  {
     *ok = 0;
+  }
   return r;
 }
 

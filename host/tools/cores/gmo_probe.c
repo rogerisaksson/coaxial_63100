@@ -82,13 +82,7 @@ static double probe_hypot(double x, double y)
 #define wbc_hypot         probe_hypot
 #include "wbc_gmo.c"
 #include "wbc_gmo_factor.c"
-#undef wbc_body_pose
-#undef wbc_body_mass
-#undef wbc_body_bias
-#undef wbc_body_jacobian
-#undef wbc_chol_solve
-#undef wbc_chol_solve_from
-#undef wbc_hypot
+/* The names above stand for their wrappers to the file's end: nothing past the observer's sources calls them. */
 
 /** A call's hooks measured: an empty function called n times. */
 __attribute__((noinline)) static void probe_empty(void)
@@ -124,7 +118,7 @@ static const probe_fn_t probe_fns[] = {
     {(void (*)(void))wbc_gmo_felt, "wbc_gmo_felt"},   {(void (*)(void))probe_solve_from, "wbc_chol_solve_from"},
     {(void (*)(void))wbc_gmo_solve, "wbc_gmo_solve"}, {(void (*)(void))joining, "joining"},
     {(void (*)(void))probe_empties, "probe_empties"}, {(void (*)(void))probe_empty, "probe_empty"}};
-#define PROBE_FNS   ((int)(sizeof probe_fns / sizeof probe_fns[0]))
+#define PROBE_FNS   ((int)sizeof(probe_fns) / (int)sizeof(probe_fns[0]))
 #define PROBE_SLOTS (PROBE_FNS + 1)
 #define PROBE_DEPTH 32
 
@@ -139,8 +133,11 @@ typedef struct
 
 static probe_frame_t probe_stack[PROBE_DEPTH];
 static int           probe_depth;
-static int64_t       probe_calls[PROBE_SLOTS], probe_with[PROBE_SLOTS], probe_own[PROBE_SLOTS];
-static int64_t       probe_kids[PROBE_SLOTS], probe_below[PROBE_SLOTS];
+static int64_t       probe_calls[PROBE_SLOTS];
+static int64_t       probe_with[PROBE_SLOTS];
+static int64_t       probe_own[PROBE_SLOTS];
+static int64_t       probe_kids[PROBE_SLOTS];
+static int64_t       probe_below[PROBE_SLOTS];
 
 QUIET static int probe_slot(const void *fn)
 {
@@ -183,10 +180,11 @@ QUIET void __cyg_profile_func_exit(void *fn, void *site)
   {
     const probe_frame_t *f = &probe_stack[probe_depth];
     const uint64_t       spent = now - f->at;
+    const uint64_t       own = spent - f->inner;
 
     probe_calls[f->slot]++;
     probe_with[f->slot] += (int64_t)spent;
-    probe_own[f->slot] += (int64_t)(spent - f->inner);
+    probe_own[f->slot] += (int64_t)own;
     probe_kids[f->slot] += f->kids;
     probe_below[f->slot] += f->below;
     if (probe_depth > 0)
@@ -199,6 +197,15 @@ QUIET void __cyg_profile_func_exit(void *fn, void *site)
     }
   }
 }
+
+/* The entries tools.cores.gmo_probe calls. */
+API QUIET int                probe_gmo_size(void);
+API QUIET int                probe_gmo_fns(const char **names);
+API QUIET void               probe_gmo_step(wbc_gmo_t *o, const double *base, const double *q, const double *u,
+                                            double dt);
+API QUIET void               probe_gmo_read(long long *out);
+API QUIET unsigned long long probe_gmo_now(void);
+API QUIET void               probe_gmo_hooks(int n);
 
 /** sizeof(wbc_gmo_t), held against tools.cores.gmo's mirror. */
 API QUIET int probe_gmo_size(void)
@@ -222,8 +229,8 @@ API QUIET void probe_gmo_step(wbc_gmo_t *o, const double *base, const double *q,
 {
   wbc_frame_t f;
 
-  memcpy(f.r, base, 9U * sizeof(double));
-  memcpy(f.p, base + 9, 3U * sizeof(double));
+  (void)memcpy(f.r, base, 9U * sizeof(double));
+  (void)memcpy(f.p, &base[9], 3U * sizeof(double));
   wbc_gmo_step(o, &f, q, u, dt);
 }
 
@@ -240,11 +247,11 @@ API QUIET void probe_gmo_read(long long *out)
       out[r * PROBE_SLOTS + s] = (long long)rows[r][s];
     }
   }
-  memset(probe_calls, 0, sizeof probe_calls);
-  memset(probe_with, 0, sizeof probe_with);
-  memset(probe_own, 0, sizeof probe_own);
-  memset(probe_kids, 0, sizeof probe_kids);
-  memset(probe_below, 0, sizeof probe_below);
+  (void)memset(probe_calls, 0, sizeof probe_calls);
+  (void)memset(probe_with, 0, sizeof probe_with);
+  (void)memset(probe_own, 0, sizeof probe_own);
+  (void)memset(probe_kids, 0, sizeof probe_kids);
+  (void)memset(probe_below, 0, sizeof probe_below);
 }
 
 /** The probe's clock, ticks. */
