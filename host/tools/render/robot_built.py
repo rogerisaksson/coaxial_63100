@@ -198,17 +198,18 @@ def _static_pelvis_torso(robot, like_found):
 @functools.lru_cache(maxsize=16)
 def _whole_cached(robot, like_found, roll, dressed, turn, flex, nod, head_yaw, like):
     """Cached `{name: tuple(tris)}` of the build in root frame."""
-    from tools.render import robot_worn as rw, shoulder_rolled as sr
+    from tools.render import pack_laid, robot_worn as rw, shoulder_rolled as sr
     _ = (robot, like_found)
     foot_y, leg_t, leg_rt, trunk_rt, guards_rt, nm_nh = _static_pelvis_torso(robot, like_found)
     leg, leg_r = list(leg_t), list(leg_rt)
     pec = sr.chest(roll, False)['pectoral'] + sr.chest(roll, True)['pectoral']
+    pack = _put([t for part in pack_laid.drawn().values() for t in part], 'torso', 'torso')
     neck = rw.trim_neck(nm_nh, nod=nod)
     shoes = rw.symbolic_shoes(dressed=dressed)
     if dressed:
         arm_low_l, arm_full_l = rw.arm_parts_dressed(flex=flex, turn=turn, roll=roll)
         arm_full_root = _put(arm_full_l, 'left_upper_arm', 'left_forearm')
-        obs = (_put(pec, 'torso', 'torso') + list(trunk_rt) + list(guards_rt)
+        obs = (_put(pec, 'torso', 'torso') + pack + list(trunk_rt) + list(guards_rt)
                + rw.seat_nets() + leg + leg_r + arm_full_root + _mirrored(arm_full_root))
         cloth = rw.draped_clothes(roll=roll, turn=turn, flex=flex, obs_tris=obs, like=like, t_pose_roll=T_POSE_ROLL)
         leg_low = rw.trim_leg(leg, foot_y, dressed=True)
@@ -219,7 +220,7 @@ def _whole_cached(robot, like_found, roll, dressed, turn, flex, nod, head_yaw, l
         arm = _posed_arm_cad(flex, turn, roll, bare_guards=True)
         cad = {'left leg': leg_bare, 'right leg': _mirrored(leg_bare), 'left arm': arm, 'right arm': _mirrored(arm),
                'pectoral': _put(pec, 'torso', 'torso'), 'neck': _put(neck, 'torso', 'torso'),
-               'trunk': list(trunk_rt), 'trunk guards': list(guards_rt)}
+               'trunk': list(trunk_rt), 'trunk guards': list(guards_rt), **({'pack': pack} if pack else {})}
     out: dict[str, Any] = {k: rw.apply_livery(v) for k, v in cad.items()}
     if dressed:
         out['garments'] = cloth

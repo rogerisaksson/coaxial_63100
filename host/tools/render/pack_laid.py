@@ -1,0 +1,128 @@
+"""The robot's pack as built: its cells in a case, its BMS on its back, where the build carries it.
+
+    COAXIAL_ROBOT=gynoid_mesomorph_medium_bought python -X utf8 tools/render/pack_laid.py
+    lay = pack_laid.laid()         # {'cells', 'across', 'rows', 'box': (across, tall, deep) m, 'at': [(x, y, z)]}
+    parts = pack_laid.drawn()      # {'pack case', 'pack bms', 'pack outlet'}: [(tri, colour)], the torso's frame
+    told = pack_laid.checked()     # {'crossing': with the chest at rest, 'air': mm off what the trunk turns it past}
+
+A pack (`[pack]`: `series` cells a string, `parallel` strings) is one brick of its cells stood upright side by
+side, `rows` of them deep (`[pack] rows`: a build states it once its pack is laid as built; a build that does not
+has no pack drawn), in a printed case a wall thick with a holder over each end of the cells. A cell's size is its
+kind's name's (`[pack] cell`, a 21700's 21 mm by 70.0 where the build names none). The brick stands with its
+middle at each of the build's mounts (`[pack] mounts`, the torso's frame - where the robot's model carries the
+pack's mass): the drawing and the model are one place. The BMS - a 15S board for 40 to 60 A as makers list them,
+hypothetical till one is chosen - lies on the brick's rear face, the bus's outlet under it. `checked` holds the
+brick clear of the chest it rides at rest and, through the trunk's travel, of what stands with the pelvis.
+The bus's hub in the pelvis and its run across the trunk's joint to the pack are not laid yet: where each hip's
+hose in from the trunk ends today (`hip_clamped`, as far as it is drawn) the chest's front yoke and its belly's
+guard sweep as the trunk bows - a block there stood 0.2 mm off both at rest.
+"""
+import functools
+import math
+import os
+import re
+import sys
+
+if __package__ in (None, ''):
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
+from tools.render import elbow_mount as em  # noqa: E402
+
+#: A cell's kind where a pack names none; the cells' pitch over their diameter (a holder's web between two), a
+#: holder's depth over each end of the cells, and the case's wall, m.
+KIND, WEB_M, HOLDER_M, WALL_M = '21700', 0.001, 0.004, 0.002
+#: The BMS's board (across, tall, deep), m: a 15S board for 40 to 60 A on makers' listings.
+BMS_M = (0.140, 0.065, 0.012)
+#: The least air the brick keeps off what the trunk turns it past, m, and the poses read across the trunk's travel.
+AIR_M, POSES = 0.004, 3
+
+
+def cell():
+    """(A cell's diameter, its length) m, by its kind's name: its first two digits mm, the next three tenths of mm."""
+    from machine.body import mechatronics
+    name = str(mechatronics.robot().get('pack', {}).get('cell', KIND))
+    digits = (re.findall(r'\d{5}', name) or [KIND])[-1]
+    return 1e-3 * int(digits[:2]), 1e-4 * int(digits[2:])
+
+
+@functools.lru_cache(maxsize=None)
+def laid():
+    """{'cells', 'across', 'rows', 'box': (across, tall, deep) m, 'at': [(x, y, z)] the torso's frame}, or None for
+    a build whose pack is not laid as built (no `[pack] rows`)."""
+    from machine.body import mechatronics
+    pack = mechatronics.robot().get('pack', {})
+    if 'rows' not in pack:
+        return None
+    cells, rows = int(pack['series']) * int(pack['parallel']), int(pack['rows'])
+    across = math.ceil(cells / rows)
+    wide, long_ = cell()
+    pitch = wide + WEB_M
+    box = (across * pitch + 2.0 * WALL_M, long_ + 2.0 * (HOLDER_M + WALL_M), rows * pitch + 2.0 * WALL_M)
+    return {'cells': cells, 'across': across, 'rows': rows, 'box': box,
+            'at': [tuple(float(v) for v in at) for at in pack['mounts']]}
+
+
+def _box(size, at, colour, r=0.004):
+    """A rounded box `size` (across, tall, deep) with its middle `at`, the torso's frame."""
+    import numpy as np
+    (a, t, d), (x, y, z) = size, at
+    flat = np.array([(x - 0.5 * a, y - 0.5 * t), (x + 0.5 * a, y - 0.5 * t), (x + 0.5 * a, y + 0.5 * t),
+                     (x - 0.5 * a, y + 0.5 * t)])
+    return em._rounded(flat, z - 0.5 * d, z + 0.5 * d, colour, axis=2, r=min(r, 0.45 * d))
+
+
+@functools.lru_cache(maxsize=None)
+def drawn():
+    """{'pack case', 'pack bms', 'pack outlet': [(tri, colour)]} in the torso's frame: {} where no pack is laid."""
+    from tools.render import knee_mount as km, tees
+    lay = laid()
+    if lay is None:
+        return {}
+    out: dict = {'pack case': [], 'pack bms': [], 'pack outlet': []}
+    (a, t, d) = lay['box']
+    for x, y, z in lay['at']:
+        rear = z - 0.5 * d
+        out['pack case'] += _box(lay['box'], (x, y, z), em.FRAME)
+        out['pack bms'] += _box(BMS_M, (x, y, rear - 0.5 * BMS_M[2]), em.BOARD, r=0.001)
+        foot = (x, y - 0.5 * t, rear + tees.PIPE[0])                        # the bus's outlet: down, under the BMS
+        out['pack outlet'] += (km._rod(foot, (x, y - 0.5 * t - tees.PIPE_LEG, foot[2]), tees.PIPE[1], tees.PIPE_INK)
+                               + km._rod((x, y - 0.5 * t - tees.PIPE_LEG, foot[2]),
+                                         (x, y - 0.5 * t - tees.PIPE_LEG - tees.FITTING[0], foot[2]),
+                                         tees.FITTING[1], tees.PIPE_INK))
+    return out
+
+
+def checked():
+    """{'cells', 'box': mm, 'crossing': triangle pairs of the pack through the chest's parts at rest, 'air': the
+    least the pack stands off what stays with the pelvis, the cross and the rods through the trunk's travel, mm}:
+    None where no pack is laid."""
+    import numpy as np
+    from scipy.spatial import KDTree
+    from tools.render import clips, knee_mount as km, neck_mount as nm, shoulder_rolled as sr
+    from tools.render import trunk_clamped as tc, trunk_laid as tl
+    lay = laid()
+    if lay is None:
+        return None
+    pack = [t for part in drawn().values() for t in part]
+    under = np.array((0.0, tl.raised(), 0.0))                                # the torso's anchor under the joint
+    there = [(tri - under, c) for tri, c in pack]                            # the pack in the joint's frame
+    chest = [(tri - under, c) for side in (False, True) for tri, c in sr.chest(0.0, side)['pectoral']]
+    chest += [(tri - under, c) for part in nm.posed(low=tc.seat()).values() for tri, c in part]
+    chest += [t for part in tc.links()['chest'].values() for t in part]
+    points = km._points(there, 0.003)
+    (r0, r1), (p0, p1) = tl.travel()
+    air = math.inf
+    for roll in np.linspace(r0, r1, POSES):
+        for pitch in np.linspace(p0, p1, POSES):
+            moved = tc.moved(float(roll), float(pitch))
+            still = [t for (link, name), part in moved.items() if link != 'chest' for t in part]
+            still += [t for link in ('pelvis', 'hips') for part in tc.links()[link].values() for t in part]
+            turn = tl.turn(float(roll), float(pitch))[1]
+            air = min(air, float(KDTree(km._points(still, 0.003)).query(points @ turn.T)[0].min()))
+    return {'cells': lay['cells'], 'box': [round(1e3 * v, 1) for v in lay['box']],
+            'crossing': clips.crossed(there, chest), 'air': round(1e3 * air, 1)}
+
+
+if __name__ == '__main__':
+    print(laid())
+    print(checked())
