@@ -16,7 +16,6 @@ C11 checks combine parallel `cppcheck`, `gcc -c -O1 -fanalyzer`, and container A
 plus UndefinedBehaviorSanitizer runs across compiled cores and test harnesses.
 """
 import argparse
-import base64
 import collections
 import concurrent.futures
 import gc
@@ -326,65 +325,10 @@ def run_memray(script=None, container=False, image=RUNNER_IMAGE):
 
 
 def run_c_asan(suites=None, jobs=4, image=RUNNER_IMAGE):
-    """Run C11 core test suites under `-O1 -fsanitize=address,undefined` inside the Linux container."""
-    docker = shutil.which('docker')
-    if docker is None:
-        return 1, 'docker not on PATH: c-asan runs inside the coaxial-runner Linux container'
-    chosen = list(suites or DEFAULT_ASAN_SUITES)
-    py_code = (
-        'from pathlib import Path\n'
-        'import concurrent.futures, os, subprocess, sys\n'
-        'p = Path("/tmp/work/host/tools/cores/build.py")\n'
-        't = p.read_text(encoding="utf-8")\n'
-        't = t.replace("extra = list(extra)", "extra = [\'-O1\', \'-g\', \'-fno-omit-frame-pointer\', \'-fsanitize=address,undefined\', \'-Wno-conversion\'] + [x for x in extra if x not in (\'-O2\', \'-O3\')]", 1)\n'
-        'p.write_text(t, encoding="utf-8")\n'
-        'asan = subprocess.check_output(["gcc", "-print-file-name=libasan.so"], text=True).strip()\n'
-        'ubsan = subprocess.check_output(["gcc", "-print-file-name=libubsan.so"], text=True).strip()\n'
-        'preload = ":".join(p for p in (asan, ubsan) if os.path.isabs(p) and os.path.exists(p))\n'
-        'env = dict(os.environ, PYTHONPATH="/tmp/work/host", LD_PRELOAD=preload,\n'
-        '           ASAN_OPTIONS="detect_leaks=0:halt_on_error=0:print_summary=1",\n'
-        '           UBSAN_OPTIONS="print_stacktrace=1:halt_on_error=0", OPENBLAS_NUM_THREADS="1")\n'
-        'subprocess.run([sys.executable, "-X", "utf8", "-c", "from tools.cores import native, quick, wbc; native.ensure(); quick.module(); wbc.library()"],\n'
-        '               cwd="/tmp/work/host", env=env, check=False)\n'
-        'suites = %r\n'
-        'def one(s):\n'
-        '    try:\n'
-        '        r = subprocess.run([sys.executable, "-X", "utf8", "tests/" + s], cwd="/tmp/work/host",\n'
-        '                           env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)\n'
-        '        comb, rc = r.stdout + "\\n" + r.stderr, r.returncode\n'
-        '    except subprocess.TimeoutExpired as exc:\n'
-        '        out = exc.stdout if isinstance(exc.stdout, str) else (exc.stdout or b"").decode("utf-8", "replace")\n'
-        '        err = exc.stderr if isinstance(exc.stderr, str) else (exc.stderr or b"").decode("utf-8", "replace")\n'
-        '        comb, rc = out + "\\n" + err + "\\nTIMEOUT after 240s", -1\n'
-        '    hits = [l for l in comb.splitlines() if any(k in l for k in ("AddressSanitizer", "runtime error:", "LeakSanitizer", "SUMMARY:"))]\n'
-        '    return s, rc, hits, comb\n'
-        'bad = 0\n'
-        'with concurrent.futures.ThreadPoolExecutor(max_workers=%d) as pool:\n'
-        '    for s, rc, hits, comb in pool.map(one, suites):\n'
-        '        print(f"[{s}] rc={rc} sanitizer_lines={len(hits)}", flush=True)\n'
-        '        for h in hits[:20]:\n'
-        '            print("  SAN:", h, flush=True)\n'
-        '        if rc != 0 and not hits:\n'
-        '            fails = [l for l in comb.splitlines() if "FAIL" in l or "Error" in l or "Traceback" in l]\n'
-        '            for tail in (fails or [l for l in comb.splitlines() if l.strip()])[-5:]:\n'
-        '                print("  ERR:", tail, flush=True)\n'
-        '            bad += 1\n'
-        '        bad += len(hits)\n'
-        'sys.exit(1 if bad else 0)\n'
-    ) % (chosen, max(1, jobs))
-    b64 = base64.b64encode(py_code.encode('utf-8')).decode('ascii')
-    bash = (
-        'set -euo pipefail; mkdir -p /tmp/work; '
-        'tar -C /src --exclude=./build --exclude=./.git -cf - . | tar -C /tmp/work -xf -; cd /tmp/work; '
-        'python -m pip install -q --no-deps --no-build-isolation -e host; '
-        'echo %s | base64 -d > /tmp/run_asan.py; python -X utf8 /tmp/run_asan.py' % b64
-    )
-    done = subprocess.run(
-        [docker, 'run', '--rm', '--cpus=%d' % max(2, jobs), '--memory=12g', '--shm-size=4g',
-         '-v', '%s:/src:ro' % REPO, image, 'bash', '-c', bash],
-        capture_output=True, text=True, encoding='utf-8', errors='replace', check=False,
-    )
-    return done.returncode, (done.stdout + '\n' + done.stderr).strip()
+    """Run C11 core test suites under `-O1 -fsanitize=address,undefined` inside the Linux container
+    (`tools.dev.sanitized`: git's tree, each suite timed by its own work, each report from its own file)."""
+    from tools.dev import sanitized
+    return sanitized.run('address,undefined', list(suites or DEFAULT_ASAN_SUITES), jobs, image)
 
 
 def _la_print_warnings(findings):

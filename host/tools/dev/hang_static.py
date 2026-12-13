@@ -25,7 +25,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools import HOST, REPO
-from tools.dev import leak_audit
+from tools.dev import hot_static, leak_audit
 
 #: Directories skipped during Python static traversal.
 PY_SKIP = frozenset({'__pycache__', '.git', 'build', 'dist', '.venv', 'venv', '.pytest_cache'})
@@ -328,14 +328,12 @@ def check_py_static(paths=None, jobs=None):
 
 
 def _hs_c_files(paths=None):
-    """Tracked first-party C11 files outside vendored HAL/CubeMX trees."""
+    """Tracked first-party C11 files outside vendored HAL/CubeMX trees (`hot_static.listed`: walked in a copy git
+    tracks none of)."""
     if paths:
         return sorted(p if os.path.isabs(p) else os.path.join(REPO, p) for p in paths)
-    out = subprocess.check_output(['git', 'ls-files', '*.c', '*.h'], cwd=REPO, text=True, encoding='utf-8')
-    return sorted(
-        os.path.join(REPO, f) for f in out.splitlines()
-        if f and not any(skip in f for skip in _HS_C_SKIP)
-    )
+    return sorted(os.path.join(REPO, f) for f in hot_static.listed(('.',), ('.c', '.h'))
+                  if not any(skip in f for skip in _HS_C_SKIP))
 
 
 def _hs_scan_c_file(path):

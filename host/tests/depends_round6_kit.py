@@ -1,5 +1,6 @@
 """Round-6 regression tests: the glue's C refuses what its tables do not hold; incoming code is judged."""
 import collections
+import os
 
 import numpy as np
 
@@ -65,10 +66,27 @@ def _check_incoming_code_is_judged(report):
                  and incoming.changed('HEAD', 'HEAD') == [] and incoming.changed('no-such-commit', 'HEAD') == [], rules)
 
 
+def _check_rules_read_a_copy_with_no_repository(report):
+    """The rules' file lists walk a copy of the tree git tracks none of (`hot_static.listed`): in the sanitizers'
+    runner, a copy, the hot loop's check read no text and failed as if the tree broke its rules."""
+    import tempfile
+    from tools.dev import hot_static
+    with tempfile.TemporaryDirectory() as top:
+        for name in ('host/machine/law/a.py', 'host/machine/law/b.c', 'host/machine/law/c.txt',
+                     'host/machine/.hidden/d.py', 'host/machine/build/e.py'):
+            os.makedirs(os.path.dirname(os.path.join(top, name)), exist_ok=True)
+            with open(os.path.join(top, name), 'w', encoding='utf-8') as f:
+                f.write('x = 1\n')
+        got = hot_static.listed(('host/machine/',), ('.py', '.c'), top)
+    report.check("the rules' file list walks a copy git tracks none of, no hidden folder or build",
+                 got == ['host/machine/law/a.py', 'host/machine/law/b.c'], got)
+
+
 def test_round6_audit_glue_bounds(report):
     """The glue's C (tools.cores.quick's extension) holds its tables' indices and its answers' exceptions."""
     from tools.cores import quick
     _check_incoming_code_is_judged(report)
+    _check_rules_read_a_copy_with_no_repository(report)
     q = quick.module()
     if q is None:
         report.check('the glue is built for the round-6 checks', True, 'no C compiler: none to hold')

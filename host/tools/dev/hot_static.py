@@ -131,12 +131,26 @@ def simd(paths):
     return hits
 
 
+def listed(roots, ends, top=REPO):
+    """The files under `roots` (from the tree's `top`) ending in one of `ends`, as git tracks them - walked where git
+    tracks none there, a copy with no repository of its own (the sanitizers' runner's): a rule that read no text
+    passed nothing, and its check failed as if it had."""
+    done = subprocess.run(['git', 'ls-files', '--'] + [root.rstrip('/') or '.' for root in roots], cwd=top,
+                          capture_output=True, text=True, encoding='utf-8', errors='replace')
+    paths = [path for path in done.stdout.split('\n') if path.endswith(ends)] if done.returncode == 0 else []
+    if paths:
+        return paths
+    for root in roots:
+        for folder, dirs, files in os.walk(os.path.join(top, root)):
+            dirs[:] = [d for d in dirs if not d.startswith('.') and d not in ('build', '__pycache__')]
+            paths += [os.path.relpath(os.path.join(folder, f), top).replace('\\', '/') for f in files if f.endswith(ends)]
+    return sorted(paths)
+
+
 def tree_hits():
     """(the text rules' hits on the tree as it stands - its tracked Python and C under GIL -, the texts read)."""
-    listed = subprocess.run(['git', 'ls-files'] + [d.rstrip('/') for d in GIL], cwd=REPO, capture_output=True,
-                            text=True, encoding='utf-8').stdout.split()
     items = []
-    for path in (p for p in listed if p.endswith(('.py', '.c'))):
+    for path in listed(GIL, ('.py', '.c')):
         with open(os.path.join(REPO, path), encoding='utf-8', errors='replace') as handle:
             items.append((path, handle.read()))
     return staged_hits(items), len(items)
