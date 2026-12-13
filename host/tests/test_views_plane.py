@@ -318,13 +318,17 @@ def test_a_late_frame_names_what_loads_the_machine(report):
     folder = tempfile.mkdtemp(prefix='stalls_')
     log, traced = os.path.join(folder, 'stalls.log'), os.path.join(folder, 'frames.txt')
     # a spinning thread's process read busy: a tenth of a core at least, its core shared with a relay's other
-    # batons (0.44 in a Linux container's relay, 0.92 alone)
-    until, SPUN = time.monotonic() + 1.5, 0.1
-    spin = threading.Thread(target=lambda: [None for _ in iter(lambda: time.monotonic() < until, False)])
+    # batons (0.44 in a Linux container's relay, 0.92 alone); it spins till both readings are taken - a runner's
+    # took past a fixed 1.5 s and read it at rest
+    done, SPUN = threading.Event(), 0.1
+    spin = threading.Thread(target=lambda: [None for _ in iter(lambda: not done.is_set(), False)])
     spin.start()
-    line = stalls.report('late', 0.052, log=log)
-    _busy, everyone = stalls.loaded(top=1 << 16)
-    spin.join()
+    try:
+        line = stalls.report('late', 0.052, log=log)
+        _busy, everyone = stalls.loaded(top=1 << 16)
+    finally:
+        done.set()
+        spin.join()
     with open(log, encoding='utf-8') as f:
         kept = json.loads(f.read())
     mine = [r for r in everyone if r[1] == os.getpid()]
