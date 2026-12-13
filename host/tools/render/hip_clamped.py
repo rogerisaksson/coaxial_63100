@@ -14,13 +14,15 @@ motor's back under its guard, its lid off beside its bus's terminals, its three 
 block, and the pitch in a hose from the pitch drive's guard to a riser on the thigh's jog - each fitting aimed at
 its joint's axis, across it from the other at the middle of its travel (`hung`); the roll it crosses inside the
 hollow pin, twisting, since nothing but the pin is free on the roll's axis. The trunk between: a T-cross on the yaw
-drive's holder (`tees`); a cross at the riser's foot, a branch to the roll's guard, an arm aside to the hip's outer
-side and the hose on from it laid still - a helix down round outside the roll's guard to where its tangent runs
-through the pin's axis, straight on into the nipple on the pin's housing's cap, clipped to the block and the
-guard's ring on its way (`tees.clipped`); out of the pin's bore through the cradle's saddle, hid, into the pitch
-drive's guard's wall - that board the chain's junction, the trunk in and on at its terminals, the cross's arm
-having no room between saddle and guard. `posed` turns the links about the hip's middle - the yaw's about y, the
-roll's about z, the thigh's about x; `hip_checked` holds them to the poses asked.
+drive's holder (`tees`), the trunk in at its arm aimed back and in (COME) - the pelvis's outlet beside its yoke
+takes it on (`trunk_bused`), the room ahead of the pelvis the chest's as it bows -; a cross at the riser's foot, a
+branch to the roll's guard, an arm aside to the hip's outer side and the hose on from it laid still - a helix down
+round outside the roll's guard to where its tangent runs through the pin's axis, straight on into the nipple on the
+pin's housing's cap, clipped to the block and the guard's ring on its way (`tees.clipped`); out of the pin's bore
+through the cradle's saddle, hid, into the pitch drive's guard's wall - that board the chain's junction, the trunk
+in and on at its terminals, the cross's arm having no room between saddle and guard. `posed` turns the links about
+the hip's middle - the yaw's about y, the roll's about z, the thigh's about x; `hip_checked` holds them to the poses
+asked.
 """
 import argparse
 import math
@@ -52,9 +54,10 @@ YAWED, RISER_M, THIGH_M, RISER_Z = (-30.0, 30.0), 0.091, 0.086, -0.009
 #: How far the yaw's hose's two pipes lean back, rad: their mouths rise, the hose an arch over the lid, never a
 #: straight slack one that may bow down onto it.
 LEANT = math.radians(15.0)
-#: The trunk's hose in from the pelvis as far as it is drawn, m; the parts a look at the harness alone shows, by
-#: their names' ends.
-TRUNK_M, HARNESS = 0.06, ('leads', 'pipe', 'riser', 'trunk', 'guard', 'clips')
+#: The way the trunk comes into the yaw drive's cross, (y, z) across the yaw's axis: from behind and from the
+#: pelvis's middle, half each - straight in from the middle it ran through what the chest sweeps as the trunk bows,
+#: and straight back is the yaw's own span's way; the parts a look at the harness alone shows, by their names' ends.
+COME, HARNESS = (-math.sqrt(0.5), -math.sqrt(0.5)), ('leads', 'pipe', 'riser', 'trunk', 'guard', 'clips')
 #: The nipple on the pin's housing's cap (`hip_frame.CAP`), where the bus turns into the pin's bore: its reach and
 #: radius, m.
 NIP_M = (0.007, 0.004)
@@ -151,15 +154,20 @@ def _drive(stack, wall, entry, far=None, travel=None, leave=0.0, come=None, thro
     return out
 
 
+def _tilt(toward, tilt):
+    """The turn leaning what is aimed `toward` (y, z) across the axis `tilt` rad back off the board."""
+    import numpy as np
+    u = np.cross(np.array([0.0, toward[0], toward[1]]), (-1.0, 0.0, 0.0))
+    k = np.array([[0.0, -u[2], u[1]], [u[2], 0.0, -u[0]], [-u[1], u[0], 0.0]])
+    return np.eye(3) + math.sin(tilt) * k + (1.0 - math.cos(tilt)) * (k @ k)
+
+
 def _leant(pipe, fitting, at, toward, tilt):
     """A pipe (`tees.pipe`: its triangles, its fitting's end) leant `tilt` rad back about its foot `at`, its
     mouth - aimed `toward` (y, z) across the axis - rising that much off the board: (triangles, the fitting's end,
     the mouth's way)."""
     import numpy as np
-    way, at = np.array([0.0, toward[0], toward[1]]), np.asarray(at, float)
-    u = np.cross(way, (-1.0, 0.0, 0.0))
-    k = np.array([[0.0, -u[2], u[1]], [u[2], 0.0, -u[0]], [-u[1], u[0], 0.0]])
-    turn = np.eye(3) + math.sin(tilt) * k + (1.0 - math.cos(tilt)) * (k @ k)
+    way, at, turn = np.array([0.0, toward[0], toward[1]]), np.asarray(at, float), _tilt(toward, tilt)
     return [((tri - at) @ turn.T + at, colour) for tri, colour in pipe], (fitting - at) @ turn.T + at, turn @ way
 
 
@@ -182,7 +190,8 @@ def _spiral(off, reach, z1, boss):
 
 def _built():
     """(links {'pelvis', 'yaw', 'roll', 'thigh': {part: [(tri, colour)]}} in the hip's frame, every joint at 0,
-    hoses {'yaw', 'pitch': (span as `hung` takes it, the turn laying its frame in the hip's)})."""
+    hoses {'yaw', 'pitch': (span as `hung` takes it, the turn laying its frame in the hip's)}, the trunk's inlet
+    (its mouth, the way the trunk leaves it) in the hip's frame)."""
     import numpy as np
     stacks, walls, lean = hl.stacks(), hl.walls(), kc.tilt(kl.stated())
     out = {'pelvis': {}, 'yaw': {}, 'roll': {}, 'thigh': {}}
@@ -191,14 +200,13 @@ def _built():
     wall = (hl.shell('hip_yaw', stack['motor'][2]) if hl.caught('hip_yaw')
             else 1e-3 * ks.band(hl.loads()['moment'][1], 1e3 * stack['motor'][2],
                                 1e3 * (stack['motor'][1] - stack['motor'][0] - 0.004)))
-    yaw = _drive(stack, wall, math.pi, far=-0.5 * math.pi, travel=YAWED, come=(-1.0, 0.0), fit=hl.caught('hip_yaw'),
+    yaw = _drive(stack, wall, math.pi, far=-0.5 * math.pi, travel=YAWED, come=COME, fit=hl.caught('hip_yaw'),
                  tube=_tube(stack['motor'][2]))
     yaw['pipe'], mouth_y, way_y = _leant(yaw['pipe'], yaw['fitting'], yaw['at'], (0.0, -1.0), LEANT)
-    inlet = _leant([], yaw['inlet'], yaw['at'], (0.0, -1.0), LEANT)[1]
-    rise = TRUNK_M * np.array((-math.sin(LEANT), -math.cos(LEANT), 0.0))   # in from the pelvis's hub, rising to it
-    yaw['trunk'] = tees.hose([inlet + rise, inlet])      # as its pipes lean: clear over the knuckle folded up under it
+    inlet = (hf._along('yaw') @ _leant([], yaw['inlet'], yaw['at'], (0.0, -1.0), LEANT)[1],
+             hf._along('yaw') @ _tilt((0.0, -1.0), LEANT) @ np.array([0.0, COME[0], COME[1]]))
     out['pelvis'].update({'yaw ' + k: hf._put(yaw[k], hf._along('yaw'))
-                          for k in ('still', 'band', 'guard', 'lid', 'leads', 'pipe', 'trunk')})
+                          for k in ('still', 'band', 'guard', 'lid', 'leads', 'pipe')})
     out['yaw']['yaw ring'] = hf._put(yaw['ring'], hf._along('yaw'))
     low = min(a for a, _b, _r in stacks['yaw'].values())                      # the hub's face
     # the roll drive in the yaw's block, over the pin's bearings; its bus in from the riser, out down to the pin
@@ -262,7 +270,7 @@ def _built():
                         'from': ('still', tuple(pitch['fitting']), tuple(aim)),
                         'to': ('turning', (x_f,) + mouth[1:], (0.0, math.cos(lean), -math.sin(lean))),
                         'solids': [drum('still', pitch['drum'])]}, np.eye(3))}
-    return out, hoses
+    return out, hoses, inlet
 
 
 _HIP = []
@@ -280,6 +288,13 @@ def hoses():
     drive's axis its x - and the turn laying that frame in the hip's."""
     links()
     return _HIP[0][1]
+
+
+def inlet():
+    """(its mouth (3,), the way the trunk leaves it (3,), a unit): where the trunk comes into the yaw drive's cross,
+    the hip's frame - the pelvis's outlet's hose's other end (`trunk_clamped`)."""
+    links()
+    return _HIP[0][2]
 
 
 def turn(yaw=0.0, roll=0.0, pitch=0.0):

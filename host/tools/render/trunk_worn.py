@@ -10,7 +10,8 @@ draft (`trunk_clamped`) and the torso's sketch, the neck's mount and its bay (`n
 the chest through the trunk's travel, the cranks and the rods; each guard's struts on to the spine's tube - or,
 where the build clips them on carbon hoops, each hoop's legs in toward it -, stood on what they meet first.
 `guards` gives them in the trunk's joint's frame, upright; `crossing` how many of their triangles cross what the
-chest carries - none, by the page's rule.
+chest carries - none, by the page's rule; `bused` how near what moves with the trunk, the guards with it, comes to
+the legs' trunks out of the pelvis's frame through the trunk's travel.
 """
 import argparse
 import functools
@@ -21,9 +22,10 @@ from typing import Any
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-#: The trunk's travel's poses the cranks and the rods are swept through for the guards to clear: across the
-#: roll's, across the pitch's.
-STEPS = (3, 5)
+#: The trunk's travel's poses the cranks and the rods are swept through for the guards to clear, and those the
+#: legs' trunks are held clear through - each across the roll's, across the pitch's: the chest's bow at 65 and 85
+#: deg is where its clamp and its guards came down onto the trunks' first draft.
+STEPS, BUSED = (3, 5), (3, 7)
 
 
 @functools.lru_cache(maxsize=8)
@@ -86,6 +88,37 @@ def guards() -> list[Any]:
     from coaxial.graphics import likeness
     from machine.body import mechatronics
     return list(_guards_cached(mechatronics.ROBOT, likeness.FOUND))
+
+
+def bused(steps=BUSED):
+    """{'near': (m, the part, the roll, the pitch), 'bend', 'free', 'most', 'own': m, 'held'}: the nearest what moves
+    with the trunk (`trunk_clamped.moved`) and the guards with the chest come to the legs' trunks out of the pelvis's
+    frame (`trunk_bused`) through the trunk's travel - `steps` poses across its roll's and its pitch's -; the least
+    radius a trunk's hose bends at, the longest stretch it lies free, the longest it may (`tees`), the hose's own
+    least radius; and whether a trunk is held: a millimetre off what moves, bent no tighter than its own, free no
+    longer than it may."""
+    import numpy as np
+    from machine.body import mechatronics
+    from tools.render import knee_mount as km, tees
+    from tools.render import trunk_clamped as tc
+    from tools.render import trunk_laid as tl
+    pelvis = tc.links()['pelvis']
+    near = km.tree(km._points(pelvis['left bus'] + pelvis['right bus'], 0.001))
+    worn = km._points(guards(), 0.003) if guards() else np.zeros((0, 3))
+    (r0, r1), (p0, p1) = tl.travel()
+    out = (1.0, '', 0.0, 0.0)
+    for roll in np.linspace(r0, r1, steps[0]):
+        for pitch in np.linspace(p0, p1, steps[1]):
+            at = (round(float(roll), 1), round(float(pitch), 1))
+            for (link, name), tris in tc.moved(*at).items():
+                if tris:
+                    out = min(out, (float(near.query(km._points(tris, 0.003))[0].min()), link + ' ' + name) + at)
+            if len(worn):
+                out = min(out, (float(near.query(worn @ tl.turn(*at)[1].T)[0].min()), 'guards') + at)
+    bend, free = tees.tightest(pelvis['left bus']), tees.loosest(pelvis['left bus'])
+    most, own = tees.unheld(), float(mechatronics.materials()['hoses']['bus'][4])
+    return {'near': out, 'bend': bend, 'free': free, 'most': most, 'own': own,
+            'held': bool(out[0] >= 0.001 and bend >= own and 0.0 < free <= most)}
 
 
 def crossing():

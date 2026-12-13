@@ -7,16 +7,17 @@ print (PRINTS: the way each grows off its bed). What stands with the pelvis: a w
 bands in the column their yokes leave free; on it the pelvis's yoke - a base, a plate either side up to its eye on
 the cross's pitch pin and back to a bar across the back, the bar out at each end to the boss round its rod's pin:
 the pelvis's cross, which carries a rod's pull over to the other plate, not out of a plate's plane -, those two
-pins. What pitches: the cross - a block, its pitch pin across, its roll journals ahead and behind. What pitches and
-rolls with the chest: a yoke ahead of the cross and one behind it, each a stack of carbon sheets round its journal
-up to a foot under the pair's cage (`trunk_yokes`); the calf's two drives; the clamp - the cage round their inverters and, off a 45 degree
-cone, the band round the left drive's motor -; the collar - the right drive's band, coned out to the cage's rim -;
-the seat on the cage the spine's tube's foot is screwed on, that foot, a stub of the tube. What each drive turns:
-its output ring and its lever (`trunk_rods.lever`) - a slit band round the ring, an arm out to an eye, a carbon pin
-bonded through it; from that pin down to the pelvis's a rod (`trunk_rods`) - a cardan cross either end, a swivel
-over the lower one, the calf's leaves between. The pins are carbon, the cross's block steel. `posed` turns it all
-to a pose, `aired` tells the least air between what moves apart
-there - and, apart, the neck's and the head's boards' bay's on the spine's tube (`neck_mount`).
+pins, the legs' trunks out to the yaw drives (`trunk_bused`). What pitches: the cross - a block, its pitch pin
+across, its roll journals ahead and behind. What pitches and rolls with the chest: a yoke ahead of the cross and one
+behind it, each a stack of carbon sheets round its journal up to a foot under the pair's cage (`trunk_yokes`); the
+calf's two drives; the clamp - the cage round their inverters and, off a 45 degree cone, the band round the left
+drive's motor -; the collar - the right drive's band, coned out to the cage's rim -; the seat on the cage the
+spine's tube's foot is screwed on, that foot, a stub of the tube. What each drive turns: its output ring and its
+lever (`trunk_rods.lever`) - a slit band round the ring, an arm out to an eye, a carbon pin bonded through it; from
+that pin down to the pelvis's a rod (`trunk_rods`) - a cardan cross either end, a swivel over the lower one, the
+calf's leaves between. The pins are carbon, the cross's block steel. `posed` turns it all to a pose, `aired` tells
+the least air between what moves apart there - and, apart, the neck's and the head's boards' bay's on the spine's
+tube (`neck_mount`).
 """
 import argparse
 import functools
@@ -37,6 +38,7 @@ from tools.render import knee_mount as km  # noqa: E402
 from tools.render import mounting as m  # noqa: E402
 from tools.render import neck_laid as nl  # noqa: E402
 from tools.render import sized as ks  # noqa: E402
+from tools.render import trunk_bused as tb  # noqa: E402
 from tools.render import trunk_laid as tl  # noqa: E402
 from tools.render import trunk_rods as tr  # noqa: E402
 from tools.render import trunk_plates as tp, trunk_room as tm  # noqa: E402
@@ -258,7 +260,13 @@ def links():
     for name, tris in hc.links()['pelvis'].items():
         hips['left ' + name] = [(tri + off, c) for tri, c in tris]
         hips['right ' + name] = [((tri + off) * (-1.0, 1.0, 1.0), c) for tri, c in tris]
-    return {'pelvis': _stood(), 'hips': hips, **_moving()}
+    return {'pelvis': {**_stood(), **_buses()}, 'hips': hips, **_moving()}
+
+
+@functools.lru_cache(maxsize=None)
+def _buses():
+    """The legs' trunks (`trunk_bused.laid`)."""
+    return tb.laid(_stood())
 
 
 @functools.lru_cache(maxsize=None)
