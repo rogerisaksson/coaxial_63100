@@ -1,13 +1,14 @@
-"""The jaw frames as robot_face_1's 3/4 picture draws them, laid along its rays onto their surfaces.
+"""The jaw's amber parts as robot_face_1's 3/4 picture draws them, on their own surfaces.
 
 robot_face_1's side picture lays the jaw frames 17 to 47 px behind where its 3/4 and front pictures have them: the 3/4
 picture's frames, laid along the 3/4 camera's rays onto the frames' own surfaces |x|(y, z), meet the front picture's
 frames better than the side picture's trace does (front frame's overlap 0.39 -> 0.55, rear 0.19 -> 0.30, no surface
 moved). The 3/4 picture is the master view: a frame's outline is its amber's there, filled, its sides straight lines
 (within a pixel), its corners where they meet, drawn in the side picture's px the frame is built in; its bolts go with
-it, onto robot_face_1's screws where that picture shows them. The outlines are read off the picture into a table once
-(`--ref-dir D --round D --write`, a face round's ids picture telling which of its frames is which); the frames are
-built from the table.
+it, onto robot_face_1's screws where that picture shows them. The chin cap, laid from the front picture, keeps its
+outline there and stands as far forward as lays it best on that picture's chin (its screws, 5 to 7 mm deeper than the
+two pictures put them, say as much). The outlines are read off the picture into a table once (`--ref-dir D --round D
+--write`, a face round's ids picture telling which of its parts is which); the parts are built from the table.
 """
 import argparse
 import functools
@@ -23,8 +24,10 @@ if __package__ in (None, ''):
 import numpy as np  # noqa: E402
 from scipy.spatial import KDTree  # noqa: E402
 
-#: The frames read, by part (face_delta.PART_IDS).
-FRAMES = ('jaw-front-hex', 'jaw-rear-hex')
+#: The frames read, by part (face_delta.PART_IDS), and the cap laid from the front picture.
+FRAMES, CHIN = ('jaw-front-hex', 'jaw-rear-hex'), 'jaw-chin-cap'
+#: The cap's depths tried (mm forward: from, to, step).
+FORWARD_MM = (-4.0, 12.0, 0.25)
 #: A frame's outline is drawn within CORNER_PX by straight sides, a side shorter than EDGE_PX dropped; each side is
 #: the line through its pixels ARC_PX and more off its corners (the rounds left out).
 CORNER_PX, EDGE_PX, ARC_PX = 4.0, 14.0, 8.0
@@ -80,7 +83,12 @@ def _rows():
 def table():
     """{part: {'corners': [(u, v), ...], 'screws': [(u, v), ...]}}: robot_face_1's frames in its 3/4 picture (px), as
     `--write` laid them."""
-    return {k: {'corners': [tuple(c) for c in v['corners']], 'screws': [tuple(c) for c in v['screws']]} for k, v in _rows().items()}
+    return {k: {'corners': [tuple(c) for c in v['corners']], 'screws': [tuple(c) for c in v['screws']]} for k, v in _rows().items() if 'corners' in v}
+
+
+def forward(part):
+    """How far (mm) the part laid from the front picture stands forward of its law, as `--write` read it."""
+    return float(_rows().get(part, {}).get('forward_mm', 0.0))
 
 
 def seated(part, loop_px, bolts_px, eval_abs_x):
@@ -159,7 +167,33 @@ def read(ref_dir, round_dir):
         screws = [np.asarray(nd.center_of_mass(hl == k + 1), float)[::-1] for k in range(n) if SCREW_PX[0] < size[k] < SCREW_PX[1]]
         out[part] = {'corners': [[round(float(u), 2), round(float(v), 2)] for u, v in outline(own)],
                      'screws': [[round(float(u), 2), round(float(v), 2)] for u, v in screws]}
+    chin = _chin_forward(lab, np.all(np.abs(ids - np.array(fd.PART_IDS[CHIN])) < 6, axis=2))
+    if chin is not None:
+        out[CHIN] = {'forward_mm': chin}
     return out
+
+
+def _chin_forward(lab, ours):
+    """mm forward of its law the chin cap's front outline, laid there, overlaps robot_face_1's chin best in its 3/4
+    picture (filled: the amber one ours covers most), or None."""
+    from PIL import Image, ImageDraw
+    from scipy import ndimage as nd
+
+    from tools.render import face_contours as fcon, face_jaw as fj, face_ray as fr
+    cover = lab[ours[:lab.shape[0], :lab.shape[1]]]
+    cover = cover[cover > 0]
+    if not len(cover):
+        return None
+    its = np.asarray(nd.binary_fill_holes(lab == np.bincount(cover).argmax()), bool)
+    loop, law, cam = np.asarray(fcon.active_loop('CHIN_LOOP'), float), fj.chin_surface(), fr.CANONICAL_CAMERAS['front']
+    best = (-1.0, 0.0)
+    for dz in np.arange(FORWARD_MM[0], FORWARD_MM[1] + 1e-9, FORWARD_MM[2]):
+        p = np.array([fr.project_ray_z(float(u), float(v), cam, law, float(dz))[0] for u, v in loop])
+        im = Image.new('1', its.shape[::-1], 0)
+        ImageDraw.Draw(im).polygon([tuple(q) for q in _px(p, 'threeQuarter')], fill=1)
+        m = np.asarray(im, bool)
+        best = max(best, (float((m & its).sum()) / max(float((m | its).sum()), 1.0), round(float(dz), 2)))
+    return best[1]
 
 
 def main(argv=None):
@@ -170,7 +204,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     seen = read(a.ref_dir, a.round)
     for part, row in seen.items():
-        print(part, 'corners', row['corners'], 'screws', row['screws'])
+        print(part, row)
     if a.write:
         TABLE.write_text('{\n' + ',\n'.join(' %s: %s' % (json.dumps(k), json.dumps(v, sort_keys=True)) for k, v in sorted(seen.items())) + '\n}\n', encoding='utf-8', newline='\n')
     return 0

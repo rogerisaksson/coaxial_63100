@@ -79,7 +79,7 @@ def _surfaces():
     ck, pz = fc.cache_key(), fl.plate_z
     fid = lambda pid, side, fn, seams=(): ff.faceted_args(pid, side, fn, fr.project_uv_batch, fr.HEAD_SX, ck, seams)[0]
     eb, bs, e_oc = fflush.brow_surface(ck), fflush.brow_seams(ck), pz('face-outer-cheeks')
-    ec = fj.chin_surface()
+    ec = fj.chin_z()
     return {'TIARA_LOOP': frim.tiara(ck), 'DIAMOND_LOOP': pz('forehead-diamond'), 'BROW_L_LOOP': fid('brow', 1.0, eb, bs),
             'BROW_R_LOOP': fid('brow', -1.0, eb, bs), 'NOSE_LOOP': fnose.nose_surface()[0], 'ICHEEK_L_LOOP': pz('face-inner-cheeks'),
             'ICHEEK_R_LOOP': pz('face-inner-cheeks'), 'OCHEEK_L_LOOP': fid('ocheek', 1.0, e_oc), 'OCHEEK_R_LOOP': fid('ocheek', -1.0, e_oc),

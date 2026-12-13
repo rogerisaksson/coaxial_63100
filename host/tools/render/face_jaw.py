@@ -1,4 +1,6 @@
 """The lower face: the mouth display's law and outline, its bezel, the chin cap and the jaw frames."""
+import functools
+
 from tools.render import csg, face_amber as fam, face_contours as fcon, face_cranium as fc, face_hull as fhull, face_outline as fo, face_ray as fr
 from tools.render.face_honeycomb import AMBER_DARK, AMBER_GOLD, BAFFLE_DARK, CHASSIS_CF, FRAME_VOID, MOUTH_SCREEN, mirror_x, np_mod
 
@@ -46,11 +48,30 @@ def lip_lack():
 def _eval_mouth_z(x, y):
     """The display's surface: its law come with the inner cheek's edge as solved (face_creases' mouth_follow): its
     upper lip by the edge's level, all of it at the lip's edge (LIP_EDGE_Y), none from LIP_FROM_Y down; its flanks
-    wrapped back as little as the edge all the way down, robot_face_1's lower face a broader front than the law's."""
+    wrapped back as little as the edge all the way down, robot_face_1's lower face a broader front than the law's; its
+    foot come forward with the chin cap (face_amber), in one even bend from none at the lip's edge, so that the
+    display bends no tighter than the law lets it."""
     from tools.render import face_creases as fcr
     a, b = fcr.mouth_follow(fc.cache_key())
     s = min(max((float(y) - LIP_FROM_Y) / (LIP_EDGE_Y - LIP_FROM_Y), 0.0), 1.0)
-    return _eval_mouth_base(x, y) + a * s * s * (3.0 - 2.0 * s) + b * float(x) ** 2
+    fwd, z = fam.forward(fam.CHIN), _eval_mouth_base(x, y) + a * s * s * (3.0 - 2.0 * s) + b * float(x) ** 2
+    if fwd:
+        z += fwd * (max(LIP_EDGE_Y - float(y), 0.0) / (LIP_EDGE_Y - _foot(fc.cache_key()))) ** 2
+    return z
+
+
+@functools.lru_cache(maxsize=2)
+def _foot(cache_tok):
+    """Where (canonical y) the display meets the chin cap across the midline: midway between their traced outlines
+    there (within the cap's flat middle, CHIN_KINK), on their laws."""
+    np, cam = np_mod(), fr.CANONICAL_CAMERAS['front']
+    ends = []
+    for name, law, end in (('MOUTH_LOOP', _eval_mouth_base, min), ('CHIN_LOOP', chin_surface(), max)):
+        lp = np.asarray(fcon.traced_loop(name), float)
+        px = np.vstack([a + (b - a) * t for a, b in zip(lp, np.roll(lp, -1, axis=0)) for t in np.linspace(0.0, 1.0, 16, endpoint=False)])
+        p = np.array([fr.project_ray_z(float(u), float(v), cam, law)[0] for u, v in px])
+        ends.append(end(p[np.abs(p[:, 0]) <= CHIN_KINK, 1]))
+    return 0.5 * float(sum(ends))
 
 
 #: Where the chin cap's law breaks slope (|x| mm): its flat middle meets its sides in two creases.
@@ -95,6 +116,12 @@ MOUTH_REACH_PX = 4.0
 MOUTH_RAIL = (2.85, 2.85, 80.5)
 
 
+def chin_z():
+    """The chin cap's surface as built: its law, come forward as robot_face_1's 3/4 picture has the cap (face_amber)."""
+    law, fwd = chin_surface(), fam.forward(fam.CHIN)
+    return (lambda x, y: law(x, y) + fwd) if fwd else law
+
+
 def chin_surface():
     """Smooth chin cap z(x, y): quadratic fit to the chin's coarse hull grid so bilinear cells never crumple the cap."""
     import math
@@ -121,7 +148,7 @@ def lower_jaw_and_oled_panels():
     bzl = [(451 - dx, py) for dx, py in reversed(bzh)] + [(451 + dx, py) for dx, py in bzh]
     bezel = fr.camera_ray_planar_panel(bzl, fcam, lambda x, y: _eval_mouth_z(x, y) - 5.0, (), 0.0, 0.30, 1.8, BAFFLE_DARK, CHASSIS_CF, corner_r_px=0.0)
     subm = fr.canon_tris_to_head(csg.extrude(csg.filleted2d([(61.5, 6.8), (61.5, 34), (66, 35), (86, 31), (86, 6.8)], r=1.0, n=3), a=-12.5, b=12.5, axis=0, colour=FRAME_VOID, chamfer=0.35).tris())
-    ec = chin_surface()
+    ec = chin_z()
     kinks = []                                     # the triangulation follows the cap's two kinks, never zigzags across them;
     #                                                sampled every mm, so wherever the cap's outline cuts them it cuts a short step
     for kx in (-CHIN_KINK, CHIN_KINK):
