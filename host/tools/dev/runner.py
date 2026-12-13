@@ -39,9 +39,12 @@ GROUPS_RE = re.compile(r'^ran \d+ of \d+ groups: .*$')
 HEADER_RE = re.compile(r'^-- .+ --$')
 
 #: A suite's commit on the relay, GB: the stand-in's own process; the front page's views
-#: suite starts a page's processes by the dozen.
+#: suite starts a page's processes by the dozen; the built robot's suite and its clothes' draw the whole
+#: robot as CAD a check, a process each - 5.5 and 6.1 GB the suite alone at its most, its tree's private
+#: bytes read as it ran -, and a shard of either books that whole: booked at SUITE_GB, the ledger owed
+#: nothing for a shard past 0.3 GB and let the next in under one with 5 GB still to take.
 SUITE_GB = 0.3
-HEAVY_GB = {'test_views_front.py': 2.0}
+HEAVY_GB = {'test_views_front.py': 2.0, 'test_views_built.py': 5.5, 'test_views_clothes.py': 6.1}
 
 #: A job's share of a run is half the run's work over the batons, no less than SLICE_S s: a
 #: suite past it goes on as shards side by side, at most MAX_SHARDS - few on the laptop's 8
