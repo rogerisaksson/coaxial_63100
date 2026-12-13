@@ -124,4 +124,16 @@ PyObject     *quick_em_step(PyObject *self, PyObject *const *args, Py_ssize_t n)
 PyObject     *quick_em_opened(PyObject *self, PyObject *const *args, Py_ssize_t n);
 PyObject     *quick_somatic_asked(PyObject *self, PyObject *const *args, Py_ssize_t n);
 
+/* `o` as a double: a float's own value, else the interpreter's; *ok cleared on its error, and the interpreter asked
+ * nothing once it is - no call is made with an exception pending. */
+static inline double quick_float(PyObject *o, int *ok)
+{
+  if (PyFloat_CheckExact(o))
+    return PyFloat_AS_DOUBLE(o);
+  const double r = *ok ? PyFloat_AsDouble(o) : 0.0;
+  if (r == -1.0 && PyErr_Occurred())
+    *ok = 0;
+  return r;
+}
+
 #endif

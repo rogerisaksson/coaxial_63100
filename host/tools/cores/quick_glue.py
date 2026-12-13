@@ -166,7 +166,7 @@ def glue_laid(orig_g, q):
     orig_capped, orig_leaned, orig_kept = orig_g['capped'], orig_g['leaned'], orig_g['kept']
     nc_ptr = ctypes.addressof(orig_g['borne'].kept[0]) + c_borne.Borne.nc.offset
     s_consts = (latent.SLID, modal.WEIGHT, ortho.PALMAR, float(impedance.PROP_ON),
-                float(somatic.ROW_BPM) / 60.0, 2.0 * float(seated.RESTS))
+                float(somatic.ROW_BPM), 2.0 * float(seated.RESTS))
     som_run = q.somatic_asked
 
     def somatic_asked(g, s, out, told, ask):

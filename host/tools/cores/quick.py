@@ -52,8 +52,7 @@ def current() -> bool:
     """Whether the `quick` C extension is already loaded or compiled on disk for this host."""
     if _BUILT:
         return True
-    extra = ('-O2', '-DQUICK_NUMPY=%s' % np.__version__, *interpreter())
-    return build.is_built(list(SOURCES), [sysconfig.get_paths()['include'], np.get_include()], 'quick', extra)
+    return build.is_built(list(SOURCES), [sysconfig.get_paths()['include'], np.get_include()], 'quick', flags())
 
 
 def ensure():
@@ -82,11 +81,17 @@ def interpreter():
     return [path.value]
 
 
+def flags():
+    """The extension's own flags: nothing contracted, as the robot's cores are built (`build.native`) - a fused
+    multiply-add in its glue's sums is not the reference's bits -, numpy's version (a build its headers') and what
+    it links against (`interpreter`)."""
+    return ('-O2', '-ffp-contract=off', '-DQUICK_NUMPY=%s' % np.__version__, *interpreter())
+
+
 def _loaded():
-    """The extension built (numpy's version in its flags: a build its headers') and loaded, or None."""
+    """The extension built (`flags`) and loaded, or None."""
     try:
-        extra = ('-O2', '-DQUICK_NUMPY=%s' % np.__version__, *interpreter())
-        path = build.cached(list(SOURCES), [sysconfig.get_paths()['include'], np.get_include()], 'quick', extra)[0]
+        path = build.cached(list(SOURCES), [sysconfig.get_paths()['include'], np.get_include()], 'quick', flags())[0]
         loader = importlib.machinery.ExtensionFileLoader('_quick', path)
         spec = importlib.util.spec_from_loader('_quick', loader)
         if spec is None:

@@ -190,7 +190,7 @@ PyObject *quick_given_ctx(PyObject *self, PyObject *const *args, Py_ssize_t n)
     2, 2, 3, 1, 3, 1, 12, 2, 1, 1, 2, 2, 2, 2, 2, 0, 6, 0
   };
   c->min_a = 93;
-  for (int i = 0; i < G_N_OFF; i++)
+  for (int i = 0; i < G_N_OFF && !PyErr_Occurred(); i++)
   {
     c->off[i] = PyLong_AsSsize_t(PyTuple_GET_ITEM(args[0], i));
     if (c->off[i] < 0 && !PyErr_Occurred())
@@ -198,7 +198,8 @@ PyObject *quick_given_ctx(PyObject *self, PyObject *const *args, Py_ssize_t n)
     else if (g_width[i] > 0 && c->off[i] + g_width[i] > c->min_a)
       c->min_a = c->off[i] + g_width[i];
   }
-  c->reclined_rad = PyFloat_AsDouble(args[1]);
+  if (!PyErr_Occurred())
+    c->reclined_rad = PyFloat_AsDouble(args[1]);
   if (PyErr_Occurred())
   {
     PyMem_Free(c);
@@ -241,7 +242,7 @@ static int given_reclined(const given_t *c, double borne, PyObject *y_obj, PyObj
     Py_DECREF(p);
     return 1;
   }
-  *out = (pd[1] < -c->reclined_rad) ? borne : 0.0;
+  *out = borne * (double)(pd[1] < -c->reclined_rad);
   Py_DECREF(p);
   return 0;
 }
@@ -289,6 +290,9 @@ static int given_limbs(const given_t *c, const double *a, const double *y, const
       }
       Py_DECREF(ft);
     }
+  }
+  for (int i = 0; i < 2; i++)
+  {
     if (sts[i] > 0.5 && a[c->off[G_SW0] + i] > 0.5)
     {
       PyObject *ft = Py_BuildValue("(ddd)", pose[ks[i]], 0.0, 0.0);
@@ -339,9 +343,9 @@ PyObject *quick_given(PyObject *self, PyObject *const *args, Py_ssize_t n)
   const double *sw = quick_cf64(args[3], 6), *pose = quick_cf64(args[4], 1);
   const double *turns = quick_cf64(args[5], 8), *tips = quick_cf64(args[6], 8);
   const double *bend = quick_cf64(args[9], 1), *fr = quick_cf64(args[10], c->off[G_ROT] + 9);
-  const Py_ssize_t k0 = PyLong_AsSsize_t(args[7]), k1 = PyLong_AsSsize_t(args[8]);
-  if (PyErr_Occurred() || a == NULL || y == NULL || sw == NULL || pose == NULL || turns == NULL
-      || tips == NULL || bend == NULL || fr == NULL || k0 < 0 || k1 < 0)
+  const Py_ssize_t k0 = PyLong_AsSsize_t(args[7]), k1 = (k0 < 0) ? -1 : PyLong_AsSsize_t(args[8]);
+  if (k1 < 0 || a == NULL || y == NULL || sw == NULL || pose == NULL || turns == NULL
+      || tips == NULL || bend == NULL || fr == NULL)
   {
     PyErr_Clear();
     return Py_NewRef(c->miss);
@@ -429,7 +433,6 @@ PyObject *quick_shielded(PyObject *self, PyObject *const *args, Py_ssize_t n)
   if (d == NULL || posture == NULL || thresh == NULL)
     return Py_NewRef(args[10]);
   const npy_intp nd_pair = PyArray_SIZE((PyArrayObject *)args[0]);
-  const npy_intp npost = PyArray_SIZE((PyArrayObject *)args[5]);
   if (nd_pair > 128 || PyArray_SIZE((PyArrayObject *)args[8]) != nd_pair)
     return Py_NewRef(args[10]);
 
@@ -453,7 +456,8 @@ PyObject *quick_shielded(PyObject *self, PyObject *const *args, Py_ssize_t n)
     }
     const double *h = quick_cf64(PyTuple_GET_ITEM(res, 0), nd_pair);
     const double *sh = quick_cf64(PyTuple_GET_ITEM(res, 1), nd_pair);
-    if (h == NULL || sh == NULL)
+    posture = quick_cf64(args[5], 1);
+    if (h == NULL || sh == NULL || posture == NULL)
     {
       Py_DECREF(res);
       return Py_NewRef(args[10]);
@@ -485,7 +489,7 @@ PyObject *quick_shielded(PyObject *self, PyObject *const *args, Py_ssize_t n)
       return NULL;
   }
 
-  PyObject *post_out = copy_f64_1d(posture, npost);
+  PyObject *post_out = copy_f64_1d(posture, PyArray_SIZE((PyArrayObject *)args[5]));
   PyObject *which_arr = PyArray_SimpleNew(1, &nw, NPY_INTP);
   PyObject *spill_arr = PyArray_ZEROS(1, &nw, NPY_DOUBLE, 0);
   PyObject *held_list = PyList_New(0);
@@ -536,14 +540,15 @@ PyObject *quick_held(PyObject *self, PyObject *const *args, Py_ssize_t n)
     PyErr_SetString(PyExc_TypeError, "held(l0, l1, touch_n, iota, lat, plan, obs_f, obs_pts, f0, f1, buf, strides, unfelt, miss)");
     return NULL;
   }
-  const double  l0 = PyFloat_AsDouble(args[0]), l1 = PyFloat_AsDouble(args[1]);
-  const double  touch_n = PyFloat_AsDouble(args[2]);
+  int           ok = 1;
+  const double  l0 = quick_float(args[0], &ok), l1 = quick_float(args[1], &ok);
+  const double  touch_n = quick_float(args[2], &ok);
   const double *iota = quick_cf64(args[3], 2), *lat = quick_cf64(args[4], 1);
   const double *obs_f = quick_cf64(args[6], 1), *obs_pts = quick_cf64(args[7], 3);
   const double *f0 = quick_cf64(args[8], 12), *f1 = quick_cf64(args[9], 12);
   double       *buf = quick_wf64(args[10], 24);
-  const double  strides = PyFloat_AsDouble(args[11]), unfelt = PyFloat_AsDouble(args[12]);
-  if (PyErr_Occurred() || iota == NULL || lat == NULL || obs_f == NULL || obs_pts == NULL
+  const double  strides = quick_float(args[11], &ok), unfelt = quick_float(args[12], &ok);
+  if (!ok || iota == NULL || lat == NULL || obs_f == NULL || obs_pts == NULL
       || f0 == NULL || f1 == NULL || buf == NULL || !PyArray_Check(args[5]))
   {
     PyErr_Clear();
@@ -636,9 +641,9 @@ PyObject *quick_held(PyObject *self, PyObject *const *args, Py_ssize_t n)
   }
   if (pts == NULL)
     return NULL;
-  const double u = (b0 || b1) ? unfelt : 0.0;
-  const double im = (i0 > i1) ? i0 : i1;
-  const double rest = (1.0 - strides) * ((u > im) ? u : im);
+  const double u = ((b0 || b1) ? 1.0 : 0.0) * unfelt;
+  const double im = (i1 > i0) ? i1 : i0;
+  const double rest = (1.0 - strides) * ((im > u) ? im : u);
   PyObject    *r = PyFloat_FromDouble(rest), *pair = PyTuple_New(2);
   if (r == NULL || pair == NULL)
   {
