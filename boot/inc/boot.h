@@ -102,9 +102,6 @@ typedef struct
 
 _Static_assert(sizeof(boot_hand_t) <= BOOT_HAND_BYTES, "the handover slot is 32 bytes");
 
-/** The slot, in section .boot_hand: each image, bootloader and application, defines its own. */
-extern boot_hand_t boot_hand;
-
 /** The ops, PROTOCOL.md's device 11. */
 #define BOOT_OP_HOLD      0U   /**< u32 session -> none; broadcast: stay in the bootloader */
 #define BOOT_OP_WHO       1U   /**< u8 bits, bytes prefix -> u8 x12 uid, u8 type, u8 state, u8 unit */

@@ -130,9 +130,9 @@ _Static_assert(((uint32_t)BOOT_BOARD == BOOT_TYPE_COAXIAL_63100)
 
 /* -- the state ------------------------------------------------------------- */
 
-/** The handover slot, shared with the application (boot.h). */
+/** The handover slot, in section .boot_hand: each image, this and the application, keeps its own (boot.h's type). */
 __attribute__((section(".boot_hand")))
-boot_hand_t boot_hand;
+static boot_hand_t boot_hand;
 
 static struct
 {
