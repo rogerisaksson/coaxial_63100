@@ -66,7 +66,10 @@ CREASES = {
 #: forward by what the display lacks of robot_face_1's side profile under the nose (face_jaw.lip_lack: its side
 #: picture holds the lower face's midline) and wrapped back sideways by one number solved with the planes (its front
 #: and 3/4 pictures stand the flanks further forward than they were laid: held as laid the row drew the outer cheek's
-#: heel 5 mm behind its seen creases and its lower corner 9 mm); the display comes with it (mouth_follow).
+#: heel 5 mm behind its seen creases and its lower corner 9 mm); the display comes with it (mouth_follow). Along the
+#: nose's bridge the inner cheek stands under the ridge (face_nose.bridge_line), a row held only where it would
+#: stand over: come forward with the lip it hid the ridge between the eyes from the side (the user's reading; its
+#: seen edge there lies 2 to 4 mm under where it stood).
 SEEN_W, EDGE_W, EDGE_OFF_MM, SEAM_W, ROOT_W, TIARA_W, KEYSTONE_W, MOUTH_W = 6.0, 1.0, 3.0, 1.0, 6.0, 1.0, 0.5, 12.0
 #: The facets' tones (face_seen's table) turn their planes: a white plate's tone is WHITE times the light on its normal,
 #: so a facet darker than its plane makes it leans further from the light. A tone row counts TONE_W, its slopes taken
@@ -197,6 +200,11 @@ def _solve(cache_tok) -> dict[str, dict[str, tuple[float, ...]]]:
         for fa, fb, ea, eb in lines:
             for e in (ea, eb):
                 put((((p, fa), *POINTS[e], 1.0), ((p, fb), *POINTS[e], -1.0)), 0.0, into=(eqs, eq_rhs))
+    under, (line, (y_lo, y_hi)) = [], fnose.bridge_line()
+    for xi, yi in _lift(cache_tok, 'icheek', _seam_px(cache_tok, LOOPS['icheek'], 'NOSE_LOOP')):
+        if y_lo <= yi <= y_hi:                       # held only while the cheek would stand over the line (below)
+            under.append(len(rows))
+            put(((('icheek', _facet('icheek', xi, yi)), xi, yi, 1.0),), line(yi), ROOT_W)
     shade, seen, sx = [], fseen.table(), fr.HEAD_SX
     for p in FACETS:
         for f, tn in seen.get('tones', {}).get(p, {}).items():
@@ -206,9 +214,11 @@ def _solve(cache_tok) -> dict[str, dict[str, tuple[float, ...]]]:
                 put((((p, f), cx / sx * TONE_MM, -cy * TONE_MM, 1.0), ((p, f), 0.0, 0.0, -1.0)), 0.0, TONE_W)
     a, b, c, w = np.array(rows), np.array(rhs), np.array(eqs), np.ones(len(rows))
     w[[k for k, *_ in shade]] = 0.0
+    w[under] = 0.0
     for _ in range(8):                               # the edges' readings weighed again by how far each lies off the fit
         kkt = np.block([[(a * w[:, None]).T @ a, c.T], [c, np.zeros((len(c), len(c)))]])
         sol = np.linalg.lstsq(kkt, np.r_[(a * w[:, None]).T @ b, np.array(eq_rhs)], rcond=None)[0]
+        w[under] = (a[under] @ sol[:a.shape[1]] > b[under]).astype(float)
         norm = np.abs(a[soft]).max(1)
         w[soft] = 1.0 / (1.0 + ((a[soft] @ sol[:a.shape[1]] - b[soft]) / norm / EDGE_OFF_MM) ** 2 / 3.0)
         for k, col, lit, cz in shade:                # the tone rows about the normals as they now stand

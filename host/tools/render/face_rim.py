@@ -7,6 +7,7 @@ which keep theirs; a plate beside one that holds still (the tiara) falls to that
 rises: a plate convex in its planes stays convex to its edge, no lip turned up at the tiara or beside the eye (the
 user's reading). Round the eye the cheeks leave their planes too, and roll softly into the socket.
 """
+from collections.abc import Callable
 import functools
 
 import numpy as np
@@ -51,33 +52,66 @@ def _still(loop, cache_tok):
 @functools.lru_cache(maxsize=8)
 def _seams(cache_tok, plate):
     """(the seams' points (|x|, y), their tree, how far `plate`'s planes lie under its neighbour's at each (mm, signed):
-    the other plate's planes there, or the still neighbour's surface; only what lies over them falls (lift)."""
+    the other plate's planes there, or the still neighbour's surface; only what lies over them falls (lift); which of
+    the plate's facets, by its place among them, each point lies on)."""
     from tools.render import face_creases as fcr
     at = lambda p, x, y: float(np.dot(fcr.planes(cache_tok, p)[fcr._facet(p, x, y)], (x, y, 1.0)))
-    pts, up = [], []
+    pts, up, face, names = [], [], [], list(fcr.FACETS[plate])
     for other in MEETS[plate]:
         still = None if other in fcr.FACETS else _still(other, cache_tok)
         for x, y in fcr._lift(cache_tok, plate, fcr._seam_px(cache_tok, fcr.LOOPS[plate], fcr.LOOPS.get(other, other))):
             own = at(plate, x, y)
             pts.append((x, y))
             up.append((at(other, x, y) if still is None else float(still(x, y))) - own)
+            face.append(names.index(fcr._facet(plate, x, y)))
     q = np.array(pts, float).reshape(-1, 2)
-    return q, (KDTree(q) if len(q) else None), np.array(up, float)
+    return q, (KDTree(q) if len(q) else None), np.array(up, float), np.array(face, int)
 
 
-def _band(q, tree, up, x, y):
+def _band(q, tree, up, x, y, same=None):
     """The band's fall at (x, y) off the seam points `q` (`tree`), the neighbour `up` over the plate at each: where the
     plate stands over its neighbour about the nearest point (weighed over RIM_ALONG_MM along the seam, the one height
-    both sides of a seam read) all of the way down on the seam's line, none of it RIM_MM in; never a rise."""
+    both sides of a seam read) all of the way down on the seam's line, none of it RIM_MM in; never a rise. `same`
+    marks the seam's points on the facet (x, y) lies on: the height is weighed over those alone, so where a crease of
+    the plate runs out into its seam the band breaks along the crease as the facets do (weighed across it the band
+    fell half a millimetre too far on one side and too little on the other)."""
     d, i = (np.atleast_1d(v) for v in tree.query((abs(float(x)), float(y)), k=min(48, len(q))))
     if d[0] >= RIM_MM:
         return 0.0
     w = np.exp(-0.5 * (d * d - d[0] * d[0]) / RIM_ALONG_MM ** 2)
+    if same is not None and same[i].any():
+        w = w * same[i]
     return min(float(w @ up[i] / w.sum()), 0.0) * (1.0 - d[0] / RIM_MM)
 
 
+def _reach(q, r) -> Callable[[float, float], bool]:
+    """near(|x|, y): whether (|x|, y) may lie within `r` mm of the points `q`, by the millimetre cell it falls in (a
+    cell counts when a point lies within r and the cell's own half diagonal of its centre): off those cells nothing
+    does, and a plate's surface, asked point by point, is spared the neighbour search over most of itself."""
+    lo = np.floor(q.min(0) - r - 1.0)
+    nx, ny = (int(v) for v in np.ceil(q.max(0) + r + 1.0 - lo) + 1)
+    gx, gy = np.meshgrid(np.arange(nx) + 0.5, np.arange(ny) + 0.5, indexing='ij')
+    rows = [bytes(row) for row in (KDTree(q).query(np.c_[gx.ravel(), gy.ravel()] + lo)[0] < r + 0.75).reshape(nx, ny).astype(np.uint8)]
+    x0, y0 = float(lo[0]), float(lo[1])
+
+    def near(x, y):
+        i, j = int(x - x0), int(y - y0)
+        return 0 <= i < nx and 0 <= j < ny and x >= x0 and y >= y0 and rows[i][j] == 1
+
+    return near
+
+
+@functools.lru_cache(maxsize=8)
+def _near(cache_tok, plate) -> Callable[[float, float], bool] | None:
+    """_reach of `plate`'s bands: its seams' points within RIM_MM ('tiara': its seam with the brows; 'eye': the eye's
+    opening within the widest roll); None for a plate with no seam."""
+    q, r = ((_tiara_seam(cache_tok)[0], RIM_MM) if plate == 'tiara' else (_eye(cache_tok)[0], max(LID_MM)) if plate == 'eye'
+            else (_seams(cache_tok, plate)[0], RIM_MM))
+    return _reach(q, r) if len(q) else None
+
+
 @functools.lru_cache(maxsize=2)
-def _tiara_seam(cache_tok):
+def _tiara_seam(cache_tok) -> tuple[np.ndarray, KDTree, np.ndarray]:
     """(the tiara's seam with the brow, points (|x|, y); their tree; how far the brow's planes lie over the tiara at
     each, mm, signed)."""
     from tools.render import face_creases as fcr
@@ -90,8 +124,23 @@ def _tiara_seam(cache_tok):
 def tiara(cache_tok):
     """The tiara's surface z(x, y) as built: face_creases.tiara_z, fallen along its seam with the brows to their planes
     where it stands over them, in the band the brows fall to it in where they stand over it: neither rises."""
-    still = _still('TIARA_LOOP', cache_tok)
-    return lambda x, y: float(still(x, y)) + _band(*_tiara_seam(cache_tok), x, y)
+    still, seam, band = _still('TIARA_LOOP', cache_tok), _tiara_seam(cache_tok), _near(cache_tok, 'tiara')
+    return lambda x, y: float(still(x, y)) + (_band(*seam, x, y) if band is not None and band(abs(float(x)), float(y)) else 0.0)
+
+
+@functools.lru_cache(maxsize=2)
+def tiara_line(cache_tok) -> tuple[tuple[float, float], ...]:
+    """The inner line of the tiara's band, (|x|, y) points RIM_STEP_MM apart: RIM_MM off its seam with the brows on its
+    own side, over them: where it leaves its surface, the line its triangulation follows (with none the band lay
+    across the cap's triangles as they fell, crumpled)."""
+    q = _tiara_seam(cache_tok)[0]
+    q = q[np.argsort(q[:, 0])]
+    arc = np.r_[0.0, np.cumsum(np.hypot(*np.diff(q, axis=0).T))]
+    s = np.linspace(0.0, arc[-1], int(arc[-1] // RIM_STEP_MM) + 2)
+    line = np.c_[np.interp(s, arc, q[:, 0]), np.interp(s, arc, q[:, 1])]
+    along = np.gradient(line, axis=0)
+    out = np.c_[-along[:, 1], along[:, 0]] / np.maximum(np.hypot(*along.T), 1e-9)[:, None]
+    return tuple((float(x), float(y)) for x, y in line + RIM_MM * out * np.sign(out[:, 1:2]))
 
 
 def _opening():
@@ -150,9 +199,13 @@ def lift(cache_tok, plate, x, y):
     none of it RIM_MM in, straight between; the height that of the seam's points about the nearest, weighed over
     RIM_ALONG_MM along the seam. A plate of LIDS dips beside the eye's opening besides: LID_DEEP of the roll's width
     on the opening, none of it that width off, a parabola between."""
-    q, tree, up = _seams(cache_tok, plate)
-    rim = 0.0 if tree is None else _band(q, tree, up, x, y)
-    if plate not in LIDS:
+    from tools.render import face_creases as fcr
+    q, tree, up, face = _seams(cache_tok, plate)
+    at, band, eye = (abs(float(x)), float(y)), _near(cache_tok, plate), _near(cache_tok, 'eye')
+    rim = 0.0
+    if band is not None and band(*at):
+        rim = _band(q, tree, up, x, y, face == list(fcr.FACETS[plate]).index(fcr._facet(plate, *at)))
+    if plate not in LIDS or eye is None or not eye(*at):
         return rim
     off, wide = _roll(cache_tok, x, y)
     return rim - LID_DEEP * wide * max(0.0, 1.0 - off / wide) ** 2

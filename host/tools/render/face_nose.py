@@ -146,11 +146,14 @@ def _bridge_drop(x, y):
     return d if b - a < 1e-6 else d * min(max((b - abs(float(x))) / (b - a), 0.0), 1.0)
 
 
-#: The nose's outer lines stand this far over the inner cheek's plane 1 mm outside them (mm; as built, where the form
-#: audit reads the step, that is about half a millimetre more): the seam shows from the side, the nose
-#: never towers; never nearer than NOSE_RIDGE_OVER_MM under the ridge's own line, so the nose stays a ridge between
-#: the eyes; the rise that takes them there fades out toward the root, over NOSE_RISE_FADE_Y (y mm).
-NOSE_SEAM_STEP_MM, NOSE_RIDGE_OVER_MM, NOSE_RISE_FADE_Y = 1.0, 0.5, (148.0, 156.0)
+#: The nose's outer lines stand this far over the inner cheek's plane 1 mm outside them (mm; the form audit reads the
+#: step from the cheek's fold to 2 px up the nose's flank, 1.2 mm more: 1.42 with this, the flank steep now the cheek
+#: lies under the bridge and the root stands on its own line): the seam shows from the side, the nose never towers; never
+#: nearer than NOSE_RIDGE_OVER_MM under the ridge's own line, so the nose stays a ridge between the eyes; the rise
+#: that takes them there fades out over NOSE_RISE_FADE_Y (y mm) to none at the flank's top, where its inner and outer
+#: lines meet. (Faded out past it, over 148 to 156, the rise had no flank left to run out across and moved the
+#: root's whole rows, a step across the nose: 35 of its 57 crumpled edges.)
+NOSE_SEAM_STEP_MM, NOSE_RIDGE_OVER_MM, NOSE_RISE_FADE_Y = 0.2, 0.5, (139.0, 147.0)
 
 
 def _seam_laid():
@@ -175,13 +178,19 @@ def _seam_rise(laid, row_x):
     np = np_mod()
     planes, (ys, xi), built = fs.icheek_planes(), _still_line(), _nose_ruled(laid, cache_key(), True)[0]
 
+    def over(y):
+        """How far the outer line rises at height y to stand over the cheek (along the bridge under the ridge's line)."""
+        a, b = float(np.interp(float(y), ys, xi)), row_x(y)
+        top = fs._icheek_plane(b + 1.0, float(y), planes) + NOSE_SEAM_STEP_MM
+        if float(y) >= BRIDGE_HINGE_Y:
+            top = min(top, built(a, y) - NOSE_RIDGE_OVER_MM)
+        return top - built(b - 0.05, y)
+
     def rise(x, y):
         a, b = float(np.interp(float(y), ys, xi)), row_x(y)
-        t = 1.0 if b - a < 1e-6 else min(max((abs(float(x)) - a) / (b - a), 0.0), 1.0)
-        over = fs._icheek_plane(b + 1.0, float(y), planes) + NOSE_SEAM_STEP_MM
-        if float(y) >= BRIDGE_HINGE_Y:               # along the bridge the ridge's own line holds the outer line under it
-            over = min(over, built(a, y) - NOSE_RIDGE_OVER_MM)
-        return (over - built(b - 0.05, y)) * t * (1.0 - _qstep(*NOSE_RISE_FADE_Y, y))
+        if b - a < 1e-6 or float(y) >= NOSE_RISE_FADE_Y[1]:      # no flank to carry a rise across: none
+            return 0.0
+        return over(y) * min(max((abs(float(x)) - a) / (b - a), 0.0), 1.0) * (1.0 - _qstep(*NOSE_RISE_FADE_Y, y))
 
     return rise
 
@@ -196,6 +205,16 @@ def nose_surface(solved=True):
         return _nose_ruled(laid, cache_key(), True)
     rise = _seam_rise(laid, row_x)
     return _nose_ruled(lambda x, y: laid(x, y) + rise(x, y), cache_key())
+
+
+def bridge_line():
+    """(z(y), (y from, y to)): the height the inner cheek stands under along the bridge, and the bridge's rows: the
+    ridge's own line as laid less NOSE_RIDGE_OVER_MM and the seam's step. Over it the cheek would hold the nose's outer
+    line at the ridge, or stand past the ridge itself, and the nose be no ridge from the side (the user's reading)."""
+    np, (laid, _row_x), (ys, xi) = np_mod(), _seam_laid(), _still_line()
+    built = _nose_ruled(laid, cache_key(), True)[0]
+    return (lambda y: float(built(float(np.interp(float(y), ys, xi)), float(y))) - NOSE_RIDGE_OVER_MM - NOSE_SEAM_STEP_MM,
+            (BRIDGE_HINGE_Y, NOSE_RISE_FADE_Y[1]))
 
 
 def cheek_line():

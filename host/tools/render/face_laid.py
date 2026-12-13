@@ -173,11 +173,22 @@ def _front_plate(ln, fn_z, col=SHELL_CF, rim=CRANIUM_RIM, bd=0.68, th=3.6, cr=6.
 JUNCTION_R_PX = 1.2
 
 
+def _tiara_band_px():
+    """The tiara's band's inner lines (face_rim.tiara_line), both sides, as front px segments on its surface."""
+    np, key = np_mod(), fc.cache_key()
+    line, z = frim.tiara_line(key), frim.tiara(key)
+    out = []
+    for sgn in (1.0, -1.0):
+        us, vs, _w, _h = fr.project_uv_batch(np.array([(sgn * x, y, z(x, y)) for x, y in line], float), 'front')
+        out += [((float(us[i]), -float(vs[i])), (float(us[i + 1]), -float(vs[i + 1]))) for i in range(len(line) - 1)]
+    return tuple(out)
+
+
 @fc.cached_panel
 def frontal_panels():
     fp, eb, ed, bs = _front_plate, fflush.brow_surface(fc.cache_key()), plate_z('forehead-diamond'), fflush.brow_seams(fc.cache_key())
     return {'brow_amber_keystone': fp('DIAMOND_LOOP', ed, AMBER_GOLD, AMBER_DARK, 0.46, 3.6, JUNCTION_R_PX, bev=0.85),
-            'brow_amber_tiara': fp('TIARA_LOOP', frim.tiara(fc.cache_key()), AMBER_GOLD, AMBER_DARK, 0.46, 2.3, 0.0, bev=0.85),
+            'brow_amber_tiara': fp('TIARA_LOOP', frim.tiara(fc.cache_key()), AMBER_GOLD, AMBER_DARK, 0.46, 2.3, 0.0, bev=0.85, creases=_tiara_band_px()),
             'forehead_porcelain_L': fp('BROW_L_LOOP', eb, SHELL_CF, CRANIUM_RIM, 0.40, 1.85, JUNCTION_R_PX, 'brow', 1.0, 0.75, bs),
             'forehead_porcelain_R': fp('BROW_R_LOOP', eb, SHELL_CF, CRANIUM_RIM, 0.40, 1.85, JUNCTION_R_PX, 'brow', -1.0, 0.75, bs)}
 
