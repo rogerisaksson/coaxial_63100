@@ -4,9 +4,9 @@
   "note": "A scenario, not a measurement: the quad as machine.aircraft.quad flies it - its frame's mass, its rotors' thrust and drag its text's (COAXIAL_QUAD, tools/emu/world.py crafted) - on four direct-drive rotors; a prop's inertia an assumption, the 20x10's 8e-4 by the fourth power of its diameter: 3.3e-4 at the 16x14's 0.2032 m radius, the craft's disc by the same power.",
   "body": {"kind": "lift"},
   "nodes": [
-    {"name": "rotor_fl", "motor": "outrunner_63100_14p", "load": {"kind": "rotor", "inertia": 3.3e-4, "inertia_r": 0.2032}},
-    {"name": "rotor_fr", "motor": "outrunner_63100_14p", "load": {"kind": "rotor", "inertia": 3.3e-4, "inertia_r": 0.2032}},
-    {"name": "rotor_rl", "motor": "outrunner_63100_14p", "load": {"kind": "rotor", "inertia": 3.3e-4, "inertia_r": 0.2032}},
-    {"name": "rotor_rr", "motor": "outrunner_63100_14p", "load": {"kind": "rotor", "inertia": 3.3e-4, "inertia_r": 0.2032}}
+    {"name": "rotor_fl", "motor": "outrunner_63100_7p", "load": {"kind": "rotor", "inertia": 3.3e-4, "inertia_r": 0.2032}},
+    {"name": "rotor_fr", "motor": "outrunner_63100_7p", "load": {"kind": "rotor", "inertia": 3.3e-4, "inertia_r": 0.2032}},
+    {"name": "rotor_rl", "motor": "outrunner_63100_7p", "load": {"kind": "rotor", "inertia": 3.3e-4, "inertia_r": 0.2032}},
+    {"name": "rotor_rr", "motor": "outrunner_63100_7p", "load": {"kind": "rotor", "inertia": 3.3e-4, "inertia_r": 0.2032}}
   ]
 }

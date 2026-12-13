@@ -1,0 +1,36 @@
+{
+  "name": "outrunner 63100 7p - 140 KV, a listing",
+  "note": "A bought 63100 140 KV's listing, its 0.031 ohm and 77 uH across two leads: 0.0155 ohm and 38.5 uH a phase; its flux its KV's (14 x 0.00207 x 190 / 140 over 7 pole pairs) on the 12N14P stator its class is built on; d-axis 0.8 of q as the 14-pole-pair shape has it. `tools/bench/commission.py` and `observer.autodetect` write a real motor over the record; a profile is how one is kept and put back.",
+  "slots": 12,
+  "drive": {
+    "motor_r": 0.0155,
+    "motor_ld": 3.08e-05,
+    "motor_lq": 3.85e-05,
+    "motor_lambda": 0.00562,
+    "motor_pole_pairs": 7,
+    "drv_i_max": 5.0,
+    "drv_i_trip": 20.0,
+    "drv_v_frac": 0.95,
+    "drv_sign": 1,
+    "drv_w_lo": 150.0,
+    "drv_w_hi": 300.0
+  },
+  "model": {
+    "r": 0.0155,
+    "ld": 3.08e-05,
+    "lq": 3.85e-05,
+    "lambda": 0.00562,
+    "pole_pairs": 7,
+    "sat": 0.3,
+    "i_sat": 5.0,
+    "j": 0.00012,
+    "b": 0.0008,
+    "load": 0.0,
+    "v_dt": 0.0,
+    "i_knee": 0.3,
+    "vdc": 24.0,
+    "noise": 0.0,
+    "theta0": 0.0,
+    "sub": 4.0
+  }
+}

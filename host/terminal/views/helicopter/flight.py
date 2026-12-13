@@ -35,7 +35,7 @@ def fresh(craft=helicopter):
     """The craft's flights' own before the first: stage, apex, controls, the pack's cells and
     peaks, the wind (`weather.air`), and the 3D `craft.Core`."""
     cells = flightpack.pack()
-    top = craft.K_THRUST * pull.held(pull.I_MAX, getattr(craft, 'ROTOR', pull.ROTOR)) ** 2 / craft.MASS_KG
+    top = craft.K_THRUST * craft.W_TOP ** 2 / craft.MASS_KG
     card = craft.CARD + course.CARD
     return {'stage': card[0][0], 'apex': 0.0, 'share': 1.0, 'over': 0.0, 'lap': None,
             'owed': 0.0, 'read': 0.0, 'core': craft.Core(), 'top': top,

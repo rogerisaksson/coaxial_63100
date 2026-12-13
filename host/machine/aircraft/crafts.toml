@@ -8,7 +8,9 @@
 # What every craft has unless it states its own: its drive, its frame's mass and its heavy frame's
 # (kg), its body's drag area, a foot's radius and the camera's gimbal.
 [shared]
-motor = "outrunner_63100_14p"
+# The crafts' 63100 wound 140 KV on 7 pole pairs (`motors.toml`): on the 190 KV the quad, the helicopter and
+# the aerobat flew past the inverter's 60 A in their figures (74-81 A) on its war emergency power.
+motor = "outrunner_63100_7p"
 inverter = "coaxial_63100"
 mass_kg = 2.0
 heavy_kg = 2.5

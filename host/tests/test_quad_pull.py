@@ -7,9 +7,10 @@ import sys
 from tools.dev.focus import chosen
 from views_kit import Report
 
-#: A link's volts and a clamp's amps a rotor's top is taken at: the clamp's end, the link's
-#: under each clamp, a link between two of the table's rows, a spent pack's.
-CASES = ((63.0, 60.0), (63.0, 90.0), (57.3, 60.0), (48.0, 90.0))
+#: A link's volts and a clamp's amps a rotor's top is taken at: the clamp's end - 45 A, under
+#: what a full link leaves the motor of more torque an amp -, the link's under each clamp, a link
+#: between two of the table's rows, a spent pack's.
+CASES = ((63.0, 45.0), (63.0, 90.0), (57.3, 60.0), (48.0, 90.0))
 
 
 def armed():
@@ -100,7 +101,7 @@ def test_a_rotors_top_is_the_laws(report):
                  '%s and %s' % (record, list(pull.ROTOR[:4])))
     worst = max(abs(w - pull.ceiling(v, a)) / w for v, a, w, _iq, _fault in tops)
     report.check('the rotor\'s top on a held link is the space\'s within 0.1 %: the clamp\'s end at 63 V '
-                 'and 60 A, the link\'s elsewhere, no trip',
+                 'and 45 A, the link\'s elsewhere, no trip',
                  worst < 1e-3 and not any(fault for *_x, fault in tops)
                  and abs(tops[0][3] - CASES[0][1]) < 0.1 and tops[1][3] < 0.8 * CASES[1][1],
                  '; '.join('%.1f V %.0f A: %.1f rad/s on %.1f A, the space %.1f' % (
@@ -118,7 +119,7 @@ def test_a_rotors_reach_and_watts(report):
     try:
         drive, loop = rig.board.drive, rig.board.ctrl
         loop.off()
-        for volts, at in ((63.0, 400.0), (44.0, 520.0)):
+        for volts, at in ((63.0, 400.0), (44.0, 560.0)):
             drive.model.configure(vdc=volts)
             drive.write(iq_ref=pull.torque(211.0) / pull.ROTOR.kt)
             for _ in range(200):
@@ -126,8 +127,11 @@ def test_a_rotors_reach_and_watts(report):
             drive.write(iq_ref=pull.I_MAX)
             trail = [turned(rig, rotor, view.TICK_S) for _ in range(250)]
             k = next(k for k, w in enumerate(trail) if w >= at)
+            # the space's reach over the same ten ticks: steep where the link ends the clamp's
+            space = [pull.reach(w, volts, pull.I_MAX) for w in trail[k - 5:k + 6]]
             gains.append((volts, trail[k], (trail[k + 5] - trail[k - 5]) / (10.0 * view.TICK_S),
-                          pull.reach(trail[k], volts, pull.I_MAX), pull.room(trail[k], volts)))
+                          (sum(space[1:-1]) + 0.5 * (space[0] + space[-1])) / 10.0,
+                          pull.room(trail[k], volts)))
         drive.model.configure(vdc=63.0)
         drive.write(iq_ref=pull.torque(211.0) / pull.ROTOR.kt)
         for _ in range(200):
@@ -192,11 +196,13 @@ def test_four_on_their_pack(report):
                  '%s rad/s, the space %.1f at %.3f of the charge; %.1f A each, the clamp %.0f' % (
                      ' '.join('%.1f' % w for w in speeds), want, left, max(each), pull.I_MAX))
     bus = flightpack.sagged(flightpack.open_volts(left), 4.0 * pull.watts(want, need, need))
-    report.check('the bus where their draw leaves it, within 0.3 V; a second and a half of '
-                 'it a twentieth of the charge',
-                 abs(volts - bus) < 0.3 and 0.03 < 1.0 - left < 0.07,
-                 '%.1f V on %.0f A, the space\'s %.1f; %.3f of the charge left' % (
-                     volts, amps, bus, left))
+    drain = 0.01 * len(rows) * (flightpack.open_volts(left) - bus) / (
+        flightpack.PACK_OHM * 3600.0 * flightpack.PACK_AH)
+    report.check('the bus where their draw leaves it, within 0.3 V; the charge what that draw '
+                 'takes in the run, within the tenth their spool drew less',
+                 abs(volts - bus) < 0.3 and abs(1.0 - left - drain) < 0.1 * drain,
+                 '%.1f V on %.0f A, the space\'s %.1f; %.4f of the charge taken, the space %.4f' % (
+                     volts, amps, bus, 1.0 - left, drain))
 
 
 def test_each_craft_turns_its_own_rotor_and_inflow(report):

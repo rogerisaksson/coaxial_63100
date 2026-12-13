@@ -18,7 +18,8 @@ from coaxial.model import inverter
 from coaxial.model.thermal import MOTOR
 from coaxial.simulated.sto import PILOT_VOLTS
 from machine.body import heat as mheat
-from machine.aircraft import aerobatics, aerokin, course, flightpack, pull, quad, senses, sweep, weather
+from machine.aircraft import (aerobatics, aerokin, compile as aircraft_compile, course, flightpack, pull, quad,
+                              senses, sweep, weather)
 from machine.rig.controller import Feedback
 from machine.rig.parts import Gain, Slew, SpeedPI
 from tools.cores import aero, stand
@@ -34,7 +35,7 @@ KIND = 'rotor'
 CARD = sweep.opened(aerobatics.CARD) + course.CARD
 
 #: Each rotor's machine and its trip for a flight, A, the board's rating (`machine.aircraft.pull`).
-PROFILE, I_TRIP = 'outrunner_63100_14p', 100.0
+PROFILE, I_TRIP = aircraft_compile.MOTOR, 100.0
 
 #: The rotors' speed loop, Hz: each board's own (device 12), ticked LOOP_HZ a second in its
 #: drive's sample.
@@ -155,7 +156,7 @@ def fresh():
     owes its next step, the clock its observers were read at; the frame's core, what the
     flight's clamp pulls a kg and the pull its row has (`shell`), m/s^2, the row flown."""
     cells = flightpack.pack()
-    top = pull.thrust(pull.held(pull.I_MAX)) / quad.MASS_KG
+    top = pull.thrust(pull.TOP) / quad.MASS_KG
     return {'stage': CARD[0][0], 'apex': 0.0, 'share': 1.0, 'over': 0.0, 'lap': None,
             'owed': 0.0, 'read': 0.0, 'core': aero.Core(), 'top': top,
             'pull': aerokin.HEADROOM * top, 'row': dict(aerobatics.DOWN),

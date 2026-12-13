@@ -28,9 +28,9 @@ from machine.aircraft import aerobatics, aerokin, aerolisp, course, grounds, int
 from tools.cores import aero
 
 #: The ideal rotors: their top, rad/s, and what their speed changes by at the most, rad/s^2 -
-#: the flight's clamp's and its loops' slew (`machine.aircraft.pull`), no link theirs to run short -,
-#: and their lag to a speed inside that, s - the race's (`tools/sim/quad_race.py`).
-TOP_RAD_S, SPOOL_RAD_S2, LAG_S = pull.held(pull.I_MAX), pull.slew(pull.I_MAX), 0.02
+#: the four's on a full pack and the flight's clamp's slew (`machine.aircraft.pull`), no pack
+#: theirs to run down -, and their lag to a speed inside that, s - the race's (`tools/sim/quad_race.py`).
+TOP_RAD_S, SPOOL_RAD_S2, LAG_S = pull.TOP, pull.slew(pull.I_MAX), 0.02
 
 #: A hover asked at a height, m: the upsets'.
 HOVER = """(stream_inject (sequence_id 1) (blend_duration 0ms)

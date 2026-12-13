@@ -148,3 +148,19 @@ kg = 0.080
 ohm = 0.270
 peak_nm = 0.85
 kv = 166.3
+
+# The 63100 wound 140 KV on the 12N14P stator its class is built on (7 pole pairs, as the bench motor turns): a
+# bought 63100 140 KV's listing gives 0.031 ohm and 77 uH across two leads - 0.0155 ohm and 38.5 uH a phase, as
+# a VESC reads such a motor's 31.6 mOhm across two leads as 15.5 a phase -, its flux its KV's, 14 x 0.00207 x
+# 190 / 140 over 7 (5.6 mWb, a 63100's 5-10). On the 63 V pack and the inverter's 60 A it turns 1.36 times the
+# 190 KV's torque an amp: the crafts flew past the clamp at 74-81 A in their figures on it. The motor's can,
+# frame and drag are the 14-pole-pair one's. Taken at 77 uH a phase, the helicopter's board lost its start at the spool.
+[outrunner_63100_7p]
+can_m = 0.0630
+height_m = 0.1000
+kg = 0.310
+ohm = 0.0155
+lq_h = 3.85e-5
+flux_vs = 0.00562
+pole_pairs = 7
+viscous_nms = 8.0e-4

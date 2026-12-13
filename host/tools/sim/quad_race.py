@@ -195,7 +195,7 @@ def ideal(air, _room=BENCH, _left=1.0):
     rows by lap, what it struck, 0, 1, 0)."""
     dice = random.Random(1)
     size, clock = quad.scales()
-    top = pull.held(pull.I_MAX) / size
+    top = pull.TOP / size
     rotors = streams.Flight(air, things=grounds.solids())
     rotors.lag = LAG_S * clock
     sky, route, law = rotors.sky, aerobatics.routine(course.CARD), aerokin.fresh()
@@ -239,7 +239,7 @@ def boards(air, room=BENCH, left=1.0):
         law, flight = aerokin.fresh(), view.fresh()
         flight['cells'].update(left=left, volts=flightpack.open_volts(left))
         flight['air'], t, laps, soa, least = air, 0.0, {}, 0.0, 1.0
-        whole = pull.thrust(pull.held(pull.I_MAX))
+        whole = pull.thrust(pull.TOP)
         while t < 150.0 and flight['stage'] != 'land' and not sky.hit:
             for t, frame in view.passed(rotors, sky, route, law, flight, t, 0.02):
                 if flight['stage'] == 'lap':

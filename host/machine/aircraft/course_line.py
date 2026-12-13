@@ -13,6 +13,9 @@ WAYS = ((3.8, 0.988, 0.12, 0.04), (-20.5, 1.163, 0.21, -0.02), (-8.8, 1.036, -0.
         (-2.9, 0.780, -0.01, -0.02), (-6.3, 0.735, -0.08, 0.04), (-13.6, 0.936, -0.25, -0.04),
         (-4.3, 1.209, -0.16, 0.13), (1.3, 0.818, -0.55, -0.03), (12.3, 1.091, 0.06, 0.03),
         (3.1, 1.041, 0.04, 0.10))
+#: The sphere WAYS were laid on, g: past it the crossings fly lines they were never laid for - a
+#: quad of more pull struck gate 1 and the house at 5.4 g, missed a gate in eight flights at 4.9 g.
+WAYS_G = 4.63
 #: Where the helicopter crosses each gate on WAYS' tangents, `(across, up)` m off its middle:
 #: laid by flight on its derived headroom sphere (`craft_sphere`, 2.70 g) with its own inflow,
 #: drag, attitude swing and prefilter lead, 0.03 m rms.
@@ -62,11 +65,12 @@ def correction_reserve(mass, cda, rho, inertia=None, rotor_at=(), tilt_k=0.0):
 
 def quad_pull_share():
     """Share of the quad's flight-clamp headroom (`aerokin.HEADROOM`) left for the course's
-    plan after its attitude-torque and outer-loop correction reserve (`correction_reserve`)."""
-    full = aerokin.HEADROOM * pull.thrust(pull.held(pull.I_MAX) / quad.scales()[0]) / quad.MASS_KG
+    plan after its attitude-torque and outer-loop correction reserve (`correction_reserve`),
+    no more than the sphere its line was laid on (`WAYS_G`): the rest kept in reserve."""
+    full = aerokin.HEADROOM * pull.thrust(pull.TOP / quad.scales()[0]) / quad.MASS_KG
     reserve = correction_reserve(quad.MASS_KG, quad.BODY_CDA, quad.RHO,
                                  quad.INERTIA, quad.ROTOR_AT, aerokin.TILT_K)
-    return max(0.0, (full - reserve) / full)
+    return max(0.0, min(full - reserve, WAYS_G * quad.GRAVITY) / full)
 
 
 def craft_sphere(craft, floor_g, have=None):
@@ -74,7 +78,7 @@ def craft_sphere(craft, floor_g, have=None):
     `ornithopter`): what its boards and governor have (`have`, defaulting to its bench
     envelope) less its law's wind and outer-loop correction reserve, at least `floor_g` g."""
     if have is None:
-        w_top = pull.held(pull.I_MAX, getattr(craft, 'ROTOR', pull.ROTOR))
+        w_top = getattr(craft, 'W_TOP', pull.TOP)
         top = craft.K_THRUST * w_top * w_top / craft.MASS_KG
         have = aerokin.HEADROOM * min(craft.PULL_MAX, top)
     cda = craft._wing_cda() if hasattr(craft, '_wing_cda') else craft.BODY_CDA

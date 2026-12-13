@@ -43,8 +43,8 @@ ROTORS = int(_PULL['rotors'])
 
 #: The 63100's can and the loaded quad's propeller on it, kg m^2 (`motors.toml`, `crafts.toml`).
 CAN_J, PROP_J = _PULL['can_j'], quad.PROP_INERTIA
-#: The quad's as built: the 63100 as its boards' record has it (the profile
-#: outrunner_63100_14p), its can and its propeller turning.
+#: The quad's as built: the crafts' shared 63100 as its boards' record has it (the profile named
+#: by `crafts.toml`'s shared motor), its can and its propeller turning.
 ROTOR = Rotor(_PULL['r'], _PULL['lq'], _PULL['lam'], _PULL['pairs'], CAN_J + PROP_J, _PULL['b'], quad.K_DRAG)
 #: Open-circuit volts of a full pack, V (`flightpack.open_volts`).
 FULL_VOLTS = flightpack.open_volts(1.0)
@@ -144,6 +144,11 @@ def top(left, amps, rotor=ROTOR, rotors=ROTORS):
     """`rotors` identical `rotor` drives' steady top on a clamp of `amps` each, `left` of the
     pack's charge in it, rad/s."""
     return min(held(amps, rotor), between(packs(rotor, rotors), left * (CHARGES - 1.0)))
+
+
+#: The four's steady top on a full pack at the flight's clamp, rad/s: the clamp's, or the link's
+#: where the link ends it first - a motor of more torque an amp turns no faster than its volts carry.
+TOP = top(1.0, I_MAX)
 
 
 def reach(w, volts, amps, rotor=ROTOR):

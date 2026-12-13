@@ -28,7 +28,9 @@ _mat = mechatronics.materials()
 _LIB = mechatronics.library()
 _CRAFTS = mechatronics.crafts()
 _SHARED = _CRAFTS['shared']
-_MOT = _LIB['motors'][_SHARED['motor']]
+#: The crafts' motor by its name: its datasheet's (`motors.toml`) and its board's profile's (`coaxial/profiles`).
+MOTOR = _SHARED['motor']
+_MOT = _LIB['motors'][MOTOR]
 _INV = _LIB['inverters'][_SHARED['inverter']]
 GRAVITY_M_S2 = float(_ENV['g_m_s2'])
 #: Main-rotor hover tip Mach number for a 550-class collective-pitch 3D helicopter.
