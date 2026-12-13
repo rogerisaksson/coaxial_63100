@@ -15,14 +15,13 @@ stops at its #error and its includers read empty. A source is dumped in its own 
 dump - `cppcheck --addon=misra` ran nothing, silently, here. A line's count of a rule is the most any read told
 (a header is read by each source that includes it). A source cppcheck could not read whole is named, never
 counted clean: --write refuses it, the hook stops on it. A file's findings only fall: a commit raising one stops,
-one lowering one lays its row anew, a table laid again raises none; a deviated rule (DEVIATED, docs/MISRA.md) is
-told, never held; one HELD elsewhere is not counted. A table another cppcheck, compiler or header laid is not held.
+one lowering one lays its row anew, a table laid again raises none; a deviated rule (misra_register.DEVIATED,
+docs/MISRA.md) is told, never held; one HELD elsewhere is not counted. A table another cppcheck, compiler or header laid is not held.
 """
 import argparse
 import ast
 import collections
 import concurrent.futures
-import fnmatch
 import hashlib
 import json
 import os
@@ -36,6 +35,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from tools import REPO
 from tools.dev import power10
+from tools.dev.misra_register import deviated, held as held_elsewhere, marked
 from tools.dev.misra_builds import builds, listed, own, reads, rel
 
 #: What gcc answers or knows itself and -dM never lists: its feature tests, read as gcc reads them - MuJoCo's
@@ -54,27 +54,22 @@ NOTICE = "MISRA C:2012's findings in the tree's own C: written by host/tools/dev
 #: A finding as the addon tells it, and as cppcheck does (`--template`): its file, its line, its rule.
 FOUND = re.compile(r'^\[(.+?):(\d+)\] \(\w+\) .*\[misra-c2012-([\d.]+)\]$')
 TOLD = re.compile(r'^(.+):(\d+):(\w+)$')
-#: The rules the tree deviates from: rule -> (the paths it is deviated on, why) - docs/MISRA.md tells each.
-DEVIATED = {
-    '8.14': ('*', "restrict: the cores' loops vectorise on it, test_vectorized holds them so"),
-    '21.3': ('*/test/*', "a test harness's heap: built for the host, laid once a test, never in a pass"),
-}
-#: The rules held by other than the addon: rule -> (the lines it reaches, all where None; by what) - docs/MISRA.md.
-HELD = {
-    '17.3': (None, 'every build refuses an implicit declaration (-Werror=implicit-function-declaration: '
-                   "build.FLAGS, CMakeLists.txt); cppcheck reads no system header and no compiler's builtins"),
-    '1.4': (re.compile(r'\b_Alignas\b'), 'MISRA C:2023 admits _Alignas under Rules 8.15-8.17: the addon reads '
-                                         "Amendment 2's list of emergent features"),
-    '7.3': (re.compile(r'^(?!.*(?<![\w.])(?:0[xX][0-9a-fA-F]+|(?:\d+\.?\d*|\.\d+)(?:[eEpP][+-]?\d+)?)[uU]*l+[uU]*\b)'),
-            "the addon's pattern takes a name of hex letters ending in l (accel, fall) for a literal: a line holding "
-            'no literal of a lowercase l holds no finding'),
-}
 Read = collections.namedtuple('Read', 'lines held unread version sources')
 #: Where each source's read is kept by what it was read of - this tool, the build's digest, the source and every
 #: file its includes can reach, told by name: read again only where one of them changed; a read not whole never kept.
 CACHE = os.path.join(REPO, '.cache', 'misra')
-with open(os.path.abspath(__file__), 'rb') as _self:
-    SELF = hashlib.sha256(_self.read()).hexdigest()
+
+
+def _digest(*names):
+    """The digest of the tool's files `names`: a read kept by another tool or register is read again."""
+    told = hashlib.sha256()
+    for name in names:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), name), 'rb') as f:
+            told.update(f.read())
+    return told.hexdigest()
+
+
+SELF = _digest('misra.py', 'misra_register.py')
 
 
 def tool():
@@ -88,12 +83,6 @@ def tool():
              if os.path.isfile(p)]
     said = subprocess.run([exe, '--version'], capture_output=True, text=True).stdout.strip()
     return exe, (os.path.normpath(found[0]) if found else None), said or None
-
-
-def deviated(path, rule):
-    """Whether rule `rule` is deviated from on `path` (DEVIATED)."""
-    scope = DEVIATED.get(rule)
-    return scope is not None and fnmatch.fnmatch(path, scope[0])
 
 
 def _macros(b):
@@ -182,7 +171,10 @@ def _one(exe, addon, b, top, source, args):
         m = FOUND.match(line.strip())
         if m:
             key = (rel(m.group(1), top), int(m.group(2)), m.group(3))
-            (held if _held(key, texts, top) else lines)[key] += 1
+            if held_elsewhere(key, texts, top):
+                held[key] += 1
+            else:
+                lines[marked(key, texts, top)] += 1
     return source, unread, lines, held
 
 
@@ -228,19 +220,6 @@ def _keep(key, read):
                        'held': [list(k) + [n] for k, n in held.items()]}, f)
         os.replace(tmp, os.path.join(CACHE, key + '.json'))
     return read
-
-
-def _held(key, texts, top):
-    """Whether finding `key` (path, line, rule) is of a rule HELD by other than the addon, on its line; `texts`
-    {path: its lines} read once."""
-    scope = HELD.get(key[2])
-    if scope is None or scope[0] is None:
-        return scope is not None
-    if key[0] not in texts:
-        path = os.path.join(top, key[0])
-        with open(path, encoding='utf-8', errors='replace') if os.path.isfile(path) else open(os.devnull) as f:
-            texts[key[0]] = [''] + f.read().split('\n')
-    return key[1] < len(texts[key[0]]) and bool(scope[0].search(texts[key[0]][key[1]]))
 
 
 def findings(sources=None, headers=(), index=False, jobs=None):

@@ -109,23 +109,33 @@ NASA's Power of 10 rules are held where MISRA C does not hold them already:
 
 ## Deviations
 
-A rule the tree deviates from, where, and why (`misra.DEVIATED`). Each finding
-is still counted and shown apart.
+A rule the tree deviates from, where, and why (`misra_register.DEVIATED`).
+Each finding is still counted and shown apart.
 
 | Rule | Where | Why |
 | --- | --- | --- |
 | 8.14 `restrict` | everywhere | The cores' loops vectorise on it, and `test_vectorized` holds each loop's lanes per target. |
 | 21.3 heap | `*/test/*` | A test harness's heap, built for the host, laid once a test, never in a pass. |
+| 11.1, 11.3 to 11.6 casts | the CPython glue (`quick*`, `libm_quick.c`), `gmo_probe.c` | A cast at CPython's, numpy's or ctypes' interface: the object model's structs, numpy's untyped data, an address handed in as an int, an instrumented function's address. |
+| 10.1 Boolean operand | branch-free kernels | A Boolean `&` or `\|` of comparisons: the form the vectoriser takes. `&&` branches, and `way.c`'s costs lost every vector instruction (6185 to 3174) with it. |
+
+A single line may deviate where the rule costs speed: its comment, or the
+line above, says `misra-deviation(<rule>): <why>`. The finding is counted as
+`dev:<rule>` in the rows, apart from the rule it deviates from. Example:
+quick.c keeps one early exit in `owned`, because with one exit gcc leaves the
+conversion loops scalar (5 vectorised loops became 1).
 
 ## Held Elsewhere
 
-Rules the addon cannot judge here, held by another means (`misra.HELD`); their
-findings are not counted.
+Rules the addon cannot judge here, held by another means
+(`misra_register.HELD`); their findings are not counted.
 
 | Rule | Lines | Held by |
 | --- | --- | --- |
 | 17.3 implicit declaration | all | Every build refuses one: `-Werror=implicit-function-declaration` in `build.FLAGS` and `CMakeLists.txt`. cppcheck reads no system header and knows no compiler builtin (`__atomic_*`, the Windows API, CPython's). |
 | 1.4 emergent features | `_Alignas` | MISRA C:2023 admits `_Alignas` under Rules 8.15 to 8.17. The addon reads Amendment 2's list. The cores' 64-byte alignments are the cache line and the vector width. |
+| 10.1, 10.4, 10.8, 11.3, 11.5, 14.4, 15.5 | a CPython or numpy macro | The macro's own expansion, the vendor's code read at our line: `Py_XDECREF`'s cast, `Py_TPFLAGS_DEFAULT`'s sign, the `return` inside `import_array` and `Py_VISIT`. |
+| 10.4 operand types | a Boolean `&` or `\|` of comparisons | The addon weighs a comparison's left operand for the comparison itself; the deviation from 10.1 is above. |
 | 7.3 lowercase `l` suffix | no literal with one | The addon's pattern lets hex letters open a literal without `0x`, so a name like `accel` or `fall` reads as one. A line holding no numeric literal with a lowercase `l` holds no finding. |
 
 ## How a Finding Is Fixed
@@ -149,7 +159,7 @@ As `ctrl/src` was (the first module held whole):
 - **A chained assignment (13.4)** is split, right to left.
 - **No side effect in `&&`'s or `||`'s right operand (13.5).**
 - **A finding the addon misreads** is shown with evidence and taken apart in
-  `misra.HELD`, never worked around in the code.
+  `misra_register.HELD`, never worked around in the code.
 
 ## Performance
 

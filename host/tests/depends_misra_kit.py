@@ -14,6 +14,7 @@ def _check_the_table_is_its_tools(report, misra):
 def _check_lines_are_read(report, misra):
     """The addon's lines and cppcheck's are read for their file, line and rule, a drive's colon in a path too;
     a rule deviated where it is, held where its lines are."""
+    from tools.dev import misra_register as register
     addon = '[wbc/src/wbc_qp.c:207] (style) misra violation (use --rule-texts=<file>) (Undefined) [misra-c2012-12.1]'
     told = 'C:\\x\\drivers\\CMSIS\\Include\\cmsis_gcc.h:151:comparePointers'
     m, t = misra.FOUND.match(addon), misra.TOLD.match(told)
@@ -22,11 +23,20 @@ def _check_lines_are_read(report, misra):
         == 'comparePointers', (m and m.groups(), t and t.groups()))
     texts = {'a.c': ['', '_Alignas(64) double x[8];', 'int y;', 'float accel = 1.0f;', 'long z = 1ul;']}
     report.check('restrict deviated everywhere, the heap in a harness alone; 17.3 held on every line, 1.4 on '
-                 "_Alignas's", misra.deviated('wbc/src/wbc_qp.c', '8.14') and misra.deviated('wbc/test/h.c', '21.3')
-                 and not misra.deviated('wbc/src/wbc_blas.c', '21.3') and misra._held(('a.c', 2, '17.3'), texts, '.')
-                 and misra._held(('a.c', 1, '1.4'), texts, '.') and not misra._held(('a.c', 2, '1.4'), texts, '.'))
+                 "_Alignas's", register.deviated('wbc/src/wbc_qp.c', '8.14') and register.deviated('wbc/test/h.c', '21.3')
+                 and not register.deviated('wbc/src/wbc_blas.c', '21.3') and register.held(('a.c', 2, '17.3'), texts, '.')
+                 and register.held(('a.c', 1, '1.4'), texts, '.') and not register.held(('a.c', 2, '1.4'), texts, '.'))
     report.check("7.3 counted on a literal's lowercase l, never on a name of hex letters (accel)",
-                 misra._held(('a.c', 3, '7.3'), texts, '.') and not misra._held(('a.c', 4, '7.3'), texts, '.'))
+                 register.held(('a.c', 3, '7.3'), texts, '.') and not register.held(('a.c', 4, '7.3'), texts, '.'))
+    marked = {'b.c': ['', '  Py_XDECREF(x);', '  ok = (a > 0) & (b < 1);', '  q = (r > 0) && s;',
+                      '  /* misra-deviation(15.5): the exit keeps the loops vectorised */', '  return z;']}
+    report.check("a CPython macro's expansion and a Boolean & of comparisons held; a marked line's rule deviated, "
+                 'counted apart', register.held(('b.c', 1, '11.3'), marked, '.') and register.held(('b.c', 2, '10.4'),
+                 marked, '.') and not register.held(('b.c', 3, '10.4'), marked, '.')
+                 and register.marked(('b.c', 5, '15.5'), marked, '.') == ('b.c', 5, 'dev:15.5')
+                 and register.marked(('b.c', 5, '12.1'), marked, '.') == ('b.c', 5, '12.1')
+                 and register.deviated('b.c', 'dev:15.5') and register.deviated('host/tools/cores/quick.c', '11.3')
+                 and not register.deviated('wbc/src/wbc_qp.c', '11.3'))
 
 
 def _check_a_function_holds_a_page(report):
