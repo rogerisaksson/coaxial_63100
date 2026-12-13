@@ -135,7 +135,7 @@
   (stage poise (stunt hover) (duration 0.8s) (ramp 0.5s))
   (stage funnel (stunt funnel) (duration LAP_S) (ramp 1.0s))
   (stage spiral (stunt spiral) (duration LAP_S) (ramp 1.0s))
-  (stage home (stunt high) (duration 1.8s) (ramp 1.2s) (gate held))
+  (stage home (stunt catch) (duration 1.8s) (ramp 1.2s) (gate held))
   (stage flip (stunt snap_in) (duration 0.5s) (ramp 0.0s))
   (stage inverted (stunt inverted) (duration 1.2s) (ramp 0.0s))
   (stage piro-inv (stunt inv_piro) (duration 1.5s) (ramp 0.0s))

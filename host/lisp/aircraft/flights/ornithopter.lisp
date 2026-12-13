@@ -135,7 +135,7 @@
   (stage poise (stunt hover) (duration 0.8s) (ramp 0.5s))
   (stage ridge (stunt ridge_soar) (duration LAP_S) (ramp 1.0s))
   (stage spiral (stunt thermal_spiral) (duration LAP_S) (ramp 1.0s))
-  (stage home (stunt high) (duration 1.8s) (ramp 1.2s) (gate held))
+  (stage home (stunt catch) (duration 1.8s) (ramp 1.2s) (gate held))
   (stage fold (stunt fold_snap) (duration 0.5s) (ramp 0.0s))
   (stage dive (stunt sandstorm_dive) (duration 1.2s) (ramp 0.0s))
   (stage piro-dive (stunt dive_piro) (duration 1.5s) (ramp 0.0s))
