@@ -12,16 +12,16 @@ table under [Subjects](#subjects).
 - Converters calibrated at boot with AFE_ON low, without their reference:
   CALFACT 0, no linearity words. Every single-ended code ~1000 high (a dead
   Vgate 1049; NTC +1.9 K at 35 C; MCU die +20 K; the DC link's -32 418 ppm
-  this offset), a wide code 70 below every 512. Fix: the rail up 100 ms
-  first (the link within its noise 25 ms after the rail): CALFACT 989-1068,
+  the same offset), a wide code 70 below every 512. Fix: the rail up 100 ms
+  first (the link within noise 25 ms after the rail): CALFACT 989-1068,
   one count boot to boot, no wide code. Phase zeros moved 448-539 codes, 3 A:
   every board re-zeroed.
 - Self test's image CRC over 0x08000000-`_etext`: bus fault at 0x08200000 since
   the image runs from D2 SRAM; taken from the vector table now. The self test's
   PCSEL count included the injected group's rank 2; the group arms on a cleared
-  PCSEL and counts its three.
+  PCSEL and the self test counts the group's three.
 - HAL only ORs PCSEL: ADC3 PCSEL read 0xC03, four channels live. Every read
-  path clears it.
+  path clears PCSEL.
 - Phase noise floor, AFE on: 0.35-0.41 A rms per phase.
 - A suite borrowing the AFE rail flips another suite's AFE row, ~1 run in 3.
 - MCU die through `__LL_ADC_CALC_TEMPERATURE`: whole degrees, under an
@@ -42,14 +42,14 @@ table under [Subjects](#subjects).
 - Stopping a reply on a valid CRC: a 20-byte prefix passes 1 in 4096.
   Rejected.
 - Windows refuses a second open of a held port; every probe then reads
-  silent. Ask the session that holds it.
+  silent. Ask the session holding the port.
 - `close()` disarmed a running stage when a second session asked a question:
-  the broker exists for this (open 0.05 s vs 5.85 s).
+  the broker exists for a second session (open 0.05 s vs 5.85 s).
 - RS485 was pumped only with the console in binary mode: main() polled the
   link only then (the emulated limb).
 - A byte a microsecond on emulated RS485 (a 10 Mbit adapter onto the app's
   115 200, once passed by Renode) lost one byte a pass. The link
-  drains up to LINK_TAKE_MAX a pass, closes a frame at its silence, reads the
+  drains up to LINK_TAKE_MAX a pass, closes a frame on silence, reads the
   clock once a pass: 200 echoes of 240 B, none lost.
 
 ## Gate stage
@@ -86,9 +86,9 @@ table under [Subjects](#subjects).
 
 - In the rig's free air at 23.9 V (`dry_heat.py --cool`): 7.35 K at 50 kHz and
   3.84 at 25, 60 s each; 301 s at 50 kHz 36.65 to 50.97 C, the model's still air
-  12.7 K from idle for its 14.3. The board's cooldown 7.04 K over 55 s and 9.20
-  over 250 (rms 0.06 K), half its way back in 71 s where the model's still air
-  has 140: 5.1 K/W on the board's 49 J/K against 8.33.
+  12.7 K from idle for a measured 14.3. The board's cooldown 7.04 K over 55 s
+  and 9.20 over 250 (rms 0.06 K), half the way back in 71 s where the model's
+  still air has 140: 5.1 K/W on the board's 49 J/K against 8.33.
 
 - The unmodified board arms with the break in circuit: AFE_ON low, PE15 high
   at once, the latch's low cleared (op 5), MOE. 300 s and twenty 60 s runs,
@@ -101,14 +101,14 @@ table under [Subjects](#subjects).
     releasing at 1.55 V. Cinj's 3.70 V exceeds VDDA on PC1 and reads full scale.
   + Clean bus: releases from ~0.9 V at 5 kHz (`sto.asc`'s note: 0.7); TP67
     tops at 0.52 V against U16B's 0.543: no high cutoff (the note: off from
-    2.2 V). With its 1.8 V CMNOISE TP67 reaches 0.547 V at 2.2 V for ~1 us,
+    2.2 V). With the 1.8 V CMNOISE TP67 reaches 0.547 V at 2.2 V for ~1 us,
     under the TLV3492's slew.
 - Keepalive starved whenever main() blocked > ~120 us: an ADC burst 1.4-6.9
   ms, the gate probe's settles 348 us, a thermal slice at -O0 236 us. Pumped
   now at each conversion, settle and thermal step; the thermal core at -O2
-  as the drive. The identification's shadow step still holds it 130 us every
-  few hundred ms: a FAULTOUT glitch the break latches when armed with neither
-  bypass.
+  as the drive. The identification's shadow step still holds main() 130 us
+  every few hundred ms: a FAULTOUT glitch the break latches when armed with
+  neither bypass.
 - Renode's pacing (idle core at 100 MIPS, main() skipped under the drive)
   stretched the keepalive's gaps in virtual time. The emulated chain runs on
   the part's time: 475 MIPS, sleeps whole.
@@ -125,19 +125,19 @@ table under [Subjects](#subjects).
 - ADC3's interrupt (`tools/target/hot.py`, Release): 93
   functions, 4 504 instructions, 436 conditional branches, 69 divides.
   + Outside ITCM, each behind a veneer: the handler, `Board_AdcPhaseSlot`,
-    `Board_AdcDifferential`, `Board_AfeOn`, `Board_CalApply` and its 64-bit
+    `Board_AdcDifferential`, `Board_AfeOn`, `Board_CalApply` with a 64-bit
     divide (`__udivmoddi4`, 40 branches), `Board_AngleState`, `lrintf`,
     `memset`/`memcpy`, the virtual plant's `tanhf`, libm's errno path. The
     UARTs interrupt a byte.
-  + Cut: those into ITCM; calibration a laid Q28 scale (SMULL and a shift);
-    rounding by `vrintr`; `drive_tanh` a clamped rational. Result: 74
+  + Cut: the functions into ITCM; calibration a laid Q28 scale (SMULL and a
+    shift); rounding by `vrintr`; `drive_tanh` a clamped rational. Result: 74
     functions, 358 branches, 53 divides; on Renode the virtual plant's ISR 1
-    728 -> 1 682 instructions, its advance 320 -> 274.
+    728 -> 1 682 instructions and advance 320 -> 274.
   + newlib-nano's `memset`/`memcpy` a byte a turn; the board's own a word a
     turn in ITCM (`board_mem.c`).
   + Second pass: `TIM1_UP_IRQn` enabled once in `Board_PwmInit` with `UIE`
     clear on `TIM1->DIER` so `update_irq` toggles `DIER` alone; `ADC3_IRQHandler`
-    returns on `Board_SyncIrq` without `HAL_ADC_IRQHandler` and its 8 callbacks;
+    returns on `Board_SyncIrq` without `HAL_ADC_IRQHandler` and the 8 callbacks;
     `Board_DaqOnInjected` reads `&s.daq` directly; `drive_sincos` and
     `drive_wrap` fold on `vrintm`/`vminnm`/`vmaxnm`/`vabs` (0 branches, 0
     divides); `step_flux` multiplies by `1 + j wc / speed` without `sqrtf`,
@@ -180,13 +180,13 @@ Six firmware defects, no hardware fault:
   the previous register.
 - A read on demand returned the register asked by the read before, CRC good,
   at any gap from a few instructions to 200 us. Effect: the observer's AFE
-  die read ANG's twelve bits as -241.77 C, its AFE node -196 C, its legs
+  die read ANG's twelve bits as -241.77 C, the AFE node -196 C, the legs
   80-250 C; the envelope throttled at rest. Cause: a reply is two packets
-  behind its request (the manual: one). Fix: a read asks four times; the poll
+  behind the request (the manual: one). Fix: a read asks four times; the poll
   drops two replies behind another register's; a die's reply carries TSEN's
   identifier. Result: 10 of 10 replies their own; die 34.59 C beside an NTC
   of 34.41. The emulated parts answer two packets on; the old driver reads
-  -273.15 C there.
+  -273.15 C from them.
 - TSEN is the die, reset whenever AFE_ON breaks; 0.125 K steps. FIELD ~2 G
   with no magnet.
 - The poll read the part back to back whenever AFE_ON was up: 8 346 reads a
@@ -194,7 +194,7 @@ Six firmware defects, no hardware fault:
   s a virtual s (1.34 with the loop held) and the attitude page's tumble at
   0.4 of real time. With the drive and the DAQ off a read every 1 ms
   (`ANGLE_IDLE_HZ`; the part refreshes every 32 us), back to back under
-  either: Renode 1.48, the page's reads 16 -> 12 ms, its vectors 52 -> 78 a
+  either: Renode 1.48, the page's reads 16 -> 12 ms and vectors 52 -> 78 a
   second; native 993 reads a second, hold and resume as before.
 
 ## DAQ and clocks
@@ -218,8 +218,8 @@ Six firmware defects, no hardware fault:
 - LTspice's AFE (amplifiers.asc 6bc736b, nominal, 33 samples to 106 A): 10.24
   mV/A, zero 8.7 mV at the ADC's differential input. The record's shunt x
   THS4551 gain is 15.9 mV/A, the schematic's own note 9.2 mV/A and 110 mV:
-  unspanned, a phase reads 0.64 of its current.
-- Unspanned, an emulated drive put 1.55 times its command through the plant:
+  unspanned, a phase reads 0.64 of the true current.
+- Unspanned, an emulated drive put 1.55 times the command through the plant:
   the world's legs 170-300 C under an observer's 100; unzeroed, the 8.7 mV
   zero is 0.85 A. An emulated MCU is spanned on the repl's 10.238 mV/A and
   zeroed at open: the world carries the regulated current within 0.2 %.
@@ -236,82 +236,82 @@ Six firmware defects, no hardware fault:
   `go` to the application's answer 0.13 s; `open()` on another image 19.7 s.
   From D2 SRAM: conformance 110/110, 17 719 angle updates/s, 106 % of
   flash's.
-- Flashed over SWD, a warm board ran RAM's old image: the slot named it.
+- Flashed over SWD, a warm board ran the old image in RAM, named by the slot.
   `build_and_flash.py` clears the slot.
 - The host streamed chunks 2 ms after each write; the probe's port shifts a
   232 B frame out in 20.1 ms: frames ran together, 0 of 634 held. A
   broadcast's settle counts from the frame's last bit (`Transport.on_wire`);
-  Renode's adapter spaced them itself.
+  Renode's adapter did the spacing.
 - After `go` the application wakes as a console on the ST-Link's port:
-  `from_bootloader` polled binary for 5 s; now it hands the console over
+  `from_bootloader` polled binary for 5 s and now hands the console over
   first.
 - Unassigned, the bootloader handed over unit 247, the blank nodes': the
-  application answered there and `open()` took it for a bootloader; a warm
-  reset renamed an assigned node. `boot_hand_over`: this run's assign, a warm
-  slot's own, else unit 0 and the application's own.
+  application answered as a blank node and `open()` took the answer for a
+  bootloader's; a warm reset renamed an assigned node. `boot_hand_over`: this
+  run's assign, a warm slot's own, else unit 0 and the application's own.
 - VOS1 was set with PWR_CR3 unwritten (RM0433 6.8.4: once after power-on,
   before VOS or the clock). Written now, the LDO; unproven - the bench read
   0x42, locked since power-on.
 - On a bus the host looked for a blank node, and polled the application
   after `go`, at one rate: the bootloader listens at 10 Mbit, the
-  application at its record's `link_baud`. Renode's rate-blind lines and a
-  limb adapter apart from the host's port hid it. The port moves to 10 Mbit
-  for the bootloader and back for the application; the emulated adapter
-  follows the port.
+  application at the record's `link_baud`. Renode's rate-blind lines and a
+  limb adapter apart from the host's port hid the mismatch. The port moves
+  to 10 Mbit for the bootloader and back for the application; the emulated
+  adapter follows the port.
 
 ## Subjects
 
 | Subject | File |
 | --- | --- |
-| A woman's walk as the metric: the band, walks off it, the take | [findings/normal.md](findings/normal.md) |
+| A woman's walk as the metric: the band, walks off the band, the take | [findings/normal.md](findings/normal.md) |
 | Feet: passive toes, the sole's give, the push-off | [findings/feet.md](findings/feet.md) |
-| The robot's eyes: the stereo, the map it keeps, ways round its things | [findings/sight.md](findings/sight.md) |
+| The robot's eyes: the stereo, the map kept, ways round things | [findings/sight.md](findings/sight.md) |
 | Kinematics: the figure's recipes, dual quaternions, the seams | [findings/kinematics.md](findings/kinematics.md) |
-| The whole-body stack: its solver, standing, shoves, the loop in C | [findings/wbc.md](findings/wbc.md) |
+| The whole-body stack: the solver, standing, shoves, the loop in C | [findings/wbc.md](findings/wbc.md) |
 | Leap on the stack: which soles stand from one pass, a hop stood | [findings/leap.md](findings/leap.md) |
 | Orthokinematics, the one way the robot moves: text, a latent loop, the stride, the walk | [findings/orthokinematics.md](findings/orthokinematics.md) |
 | The whole body's step without an active set: 21 unknowns, four solves | [findings/wrench.md](findings/wrench.md) |
 | What the robot's law senses: edge, estimate, insoles | [findings/sensing.md](findings/sensing.md) |
 | The robot's body identified | [findings/identification.md](findings/identification.md) |
 | The robot's scenarios as a player commands them | [findings/scenarios.md](findings/scenarios.md) |
-| The robot's errands: its way to a chair, a bed, the door, its dock, its stunt | [findings/errands.md](findings/errands.md) |
+| The robot's errands: the way to a chair, a bed, the door, the dock, the stunt | [findings/errands.md](findings/errands.md) |
 | The robot's errands from every spot of the lodge's floor, four headings | [findings/spots.md](findings/spots.md) |
 | The robot's lie on the floor: the legs' refusal, the fall window let go, the rise | [findings/lie.md](findings/lie.md) |
 | The robot's lie on the bed: the closed chains' step, the release, the plan through the robot's dynamics, the take's pull | [findings/lie_bed.md](findings/lie_bed.md) |
 | The robot's loop's latent, impedance and wrench served live to a debugger or the local model | [findings/introspect.md](findings/introspect.md) |
-| The stairs told the robot: footholds, its height over the incline, the climb | [findings/stairs.md](findings/stairs.md) |
-| The robot's place: the glazed mountain lodge, its scene, its drawing | [findings/lodge.md](findings/lodge.md) |
-| The mocap takes as the robot's scenarios, each judged against its take | [findings/stunts.md](findings/stunts.md) |
-| A take made a move of the robot's own: its G-code, the puppet, a stage of the robot's text | [findings/puppet.md](findings/puppet.md) |
+| The stairs told the robot: footholds, the height over the incline, the climb | [findings/stairs.md](findings/stairs.md) |
+| The robot's place: the glazed mountain lodge, the scene, the drawing | [findings/lodge.md](findings/lodge.md) |
+| The mocap takes as the robot's scenarios, each judged against the take | [findings/stunts.md](findings/stunts.md) |
+| A take made a move of the robot's own: the G-code, the puppet, a stage of the robot's text | [findings/puppet.md](findings/puppet.md) |
 | The takes as a sequencer's score: beats, voices, a gait's pattern | [findings/sequencer.md](findings/sequencer.md) |
-| The autotuner on the robot's texts, offline and at runtime: reach, step, its loop linked | [findings/autotuner.md](findings/autotuner.md) |
+| The autotuner on the robot's texts, offline and at runtime: reach, step, the loop linked | [findings/autotuner.md](findings/autotuner.md) |
 | Support, whatever bears the robot: a seat, a bed, a knee on the floor | [findings/support.md](findings/support.md) |
 | The board's thermal: the network, the camera, the observer, the envelope | [findings/thermal.md](findings/thermal.md) |
-| The robot's floor's grip: felt as a sole slides, told, its law bounded by it | [findings/grip.md](findings/grip.md) |
-| The robot's situation read from its sensors | [findings/situation.md](findings/situation.md) |
-| The robot's jerk through transitions against its steady walk, and its sources | [findings/jerk.md](findings/jerk.md) |
-| The anti-spasm insert, the robot's master bus: each stage on it | [findings/insert.md](findings/insert.md) |
+| The grip of the robot's floor: felt as a sole slides, told, the law bounded by the grip | [findings/grip.md](findings/grip.md) |
+| The robot's situation read from the sensors | [findings/situation.md](findings/situation.md) |
+| The robot's jerk through transitions against the steady walk, and the jerk's sources | [findings/jerk.md](findings/jerk.md) |
+| The anti-spasm insert, the robot's master bus: each stage on the bus | [findings/insert.md](findings/insert.md) |
 | Build, buses, falls, drawing, clothes | [findings/body.md](findings/body.md) |
-| The robot as drawn: a figure's likeness, its clothes, its mechanism in its livery, its guards, held to pictures | [findings/likeness.md](findings/likeness.md) |
-| The robot's pace against real time: MuJoCo's step, its law in C, the page's tiers | [findings/pace.md](findings/pace.md) |
+| The robot as drawn: a figure's likeness, the clothes, the mechanism in livery, the guards, held to pictures | [findings/likeness.md](findings/likeness.md) |
+| The robot's pace against real time: MuJoCo's step, the law in C, the page's tiers | [findings/pace.md](findings/pace.md) |
 | Drives: motors, gearboxes, inverters, sizing | [findings/drives.md](findings/drives.md) |
-| Each drive's demand on the robot's loop, the chair's stunts against it | [findings/demand.md](findings/demand.md) |
+| Each drive's demand on the robot's loop, the chair's stunts against each drive | [findings/demand.md](findings/demand.md) |
 | One stack for every drive: demand, candidates, stacks as built | [findings/stacks.md](findings/stacks.md) |
-| The drive and its observers: stand-in, emulator, native://, rotor pages | [findings/drive.md](findings/drive.md) |
+| The drive and the observers: stand-in, emulator, native://, rotor pages | [findings/drive.md](findings/drive.md) |
 | QUAD: frame, law, routine, course, tuner | [findings/quad.md](findings/quad.md) |
-| The air every craft flies: its kinds, gusts, eddies | [findings/air.md](findings/air.md) |
+| The air every craft flies: kinds, gusts, eddies | [findings/air.md](findings/air.md) |
 | The helicopter, the ornithopter, the aerobat: one core, governed, geared | [findings/aircraft.md](findings/aircraft.md) |
-| The aerobat: its wing, its propeller, its routine, its field | [findings/aerobat.md](findings/aerobat.md) |
+| The aerobat: the wing, the propeller, the routine, the field | [findings/aerobat.md](findings/aerobat.md) |
 | The envelope in flight: a climb, a hover, what a board may carry | [findings/envelope.md](findings/envelope.md) |
 | Flown from compiled streams: the core, the rotors' reach, upsets, the power loop | [findings/streams.md](findings/streams.md) |
 | Renode, native:// and CI: the emulated image, peripherals, speed | [findings/emulation.md](findings/emulation.md) |
 | Host pages, tooling, suites, the local model's runner | [findings/host.md](findings/host.md) |
 | The terminal's pages and what they draw | [findings/pages.md](findings/pages.md) |
-| The robot's law compiled from its numpy: numpy's orders, its parts, their time and memory | [findings/compiler.md](findings/compiler.md) |
-| The dual-domain kernel: its momentum observer, its steps, its tests in the lodge | [findings/kernel.md](findings/kernel.md) |
-| The robot's seat: where a sit lands it, the Coulomb slide as its step's ask, a seat as two points | [findings/seat.md](findings/seat.md) |
-| The robot's rise from the seat: the lean onto its soles, its pelvis on the seat, its hands hitched from the edge | [findings/seat_rise.md](findings/seat_rise.md) |
-| The hitch on the robot's hands: from the chair's edge onto its seat, what moved the robot's hips 0 | [findings/hitch.md](findings/hitch.md) |
+| The robot's law compiled from numpy: numpy's orders, the parts, their time and memory | [findings/compiler.md](findings/compiler.md) |
+| The dual-domain kernel: the momentum observer, the steps, the tests in the lodge | [findings/kernel.md](findings/kernel.md) |
+| The robot's seat: where a sit lands the robot, the Coulomb slide as the step's ask, a seat as two points | [findings/seat.md](findings/seat.md) |
+| The robot's rise from the seat: the lean onto the soles, the pelvis on the seat, the hands hitched from the edge | [findings/seat_rise.md](findings/seat_rise.md) |
+| The hitch on the robot's hands: from the chair's edge onto the seat, what moved the robot's hips 0 | [findings/hitch.md](findings/hitch.md) |
 
 ## Ruled Out
 
@@ -319,12 +319,12 @@ Settled; not to be investigated again.
 
 ### PCSEL accumulation explains the Phase V offset
 
-No. PCSEL accumulation is real (0xC03) and every path clears it; it is not
+No. PCSEL accumulation is real (0xC03) and cleared on every path, but not
 the Phase V offset.
 
 ### The NTC channel is anomalous
 
-No, it is quiet. The 15 nF node capacitor supplies the sample-and-hold
+No, the channel is quiet. The 15 nF node capacitor supplies the sample-and-hold
 charge; 1.5-cycle sampling is ruled out on the quiet channels. Not ruled out
 for Cinj/Clevel.
 
@@ -336,4 +336,5 @@ for Cinj/Clevel.
 - BNO085 hardware hypotheses: all four failed; six firmware causes.
 - MISO held on the IMU bus: the check's own CS floating low.
 - Board halted with two sessions: the port was opened twice.
-- H_INTN never asserting: it does; 15 ms round trips missed it.
+- H_INTN never asserting: the pin asserts; 15 ms round trips missed the
+  assertion.

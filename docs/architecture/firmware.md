@@ -1,6 +1,6 @@
 # Architecture: Firmware
 
-The target's layers, its wire's handlers and its portable cores. The board
+The target's layers, wire handlers and portable cores. The board
 layer's parts and what stands in for them: [electronics](electronics.md).
 The wire: [PROTOCOL](../PROTOCOL.md); the bootloader: [BOOT](../BOOT.md).
 
@@ -27,8 +27,8 @@ drivers/  the MCU's CMSIS and HAL
 ## The portable cores
 
 C11, built with host gcc and driven through ctypes (`host/tools/cores/`,
-`test_<core>_core.py`). Device: the `0x6E` device it answers behind on the
-image.
+`test_<core>_core.py`). Device: the `0x6E` device the core answers behind
+on the image.
 
 | Core | Is | Device | Subject |
 | --- | --- | --- | --- |
@@ -36,9 +36,9 @@ image.
 | `filter/` | anti-alias biquad chain | | [drivetrain](drivetrain.md) |
 | `ctrl/` | machine.rig.parts and a feedback in C, rows played | 12 | [drivetrain](drivetrain.md) |
 | `thermal/` | 20-node observer, envelope, online identification | 8 | [thermals](thermals.md) |
-| `wbc/` | the robot's chain on its static model, the loop over it, the step without an active set | 13 | [kinematics](kinematics.md), [solvers](solvers.md) |
+| `wbc/` | the robot's chain on the static model, the loop over the chain, the step without an active set | 13 | [kinematics](kinematics.md), [solvers](solvers.md) |
 | `aero/` | a frame flown from a compiled intent | 14 | [quad](quad.md) |
-| `mppi/` | a plane's rollouts for sampled predictive control: its forces, its floor, its cost; host only | | [aerodynamics](aerodynamics.md) |
+| `mppi/` | a plane's rollouts for sampled predictive control: the forces, the floor, the cost; host only | | [aerodynamics](aerodynamics.md) |
 | `se3/` | a pose fitted to weighted points: a Gauss-Newton step about their centroid, no branch; host only | | [solvers](solvers.md) |
 
 ## Boot and the loop
@@ -52,7 +52,7 @@ image.
   `link_poll` every pass, `Board_StoIdle` (WFI) while nothing is
   mid-frame, `Console_Poll` while Modbus does not own USART3.
 - Adding hardware: a row in `board_io.c` (`s_digital`, `s_parts`) + a probe
-  case; `0x6D` answers from it.
+  case; `0x6D` answers from the row.
 - New sources go in the root `CMakeLists.txt`, never
   `cmake/stm32cubemx/` (regenerated).
 

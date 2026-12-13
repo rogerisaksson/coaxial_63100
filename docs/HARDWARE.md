@@ -4,7 +4,7 @@ What a reading means. Authorities: `electronics/` (schematic, BOM,
 pick-place) for what is fitted; `board/src/board_io.c` (pins, parts),
 `board_adc.c` (channels), `board_cal.c` (scaling) for what the firmware
 believes. Pins, channels and parts are answered by the bus (`0x6D`), not
-tabled here. Nothing is measured against an instrument unless it says so.
+tabled here. Nothing is measured against an instrument unless stated.
 
 ## MCU, clocks, memory
 
@@ -42,21 +42,21 @@ tabled here. Nothing is measured against an instrument unless it says so.
 
 VREFBUF off; U2 REF2033 makes `+3V3_ref` and `+1V65_bias` (they track). PB2
 AFE_ON powers AFE, reference, NTC divider, A1335, BNO085 and +5, the STO chain's
-pilot detector (U16): off, the chain is down. The bench board is unmodified (R93
-on +5, not 3V3D): there AFE_ON removes the gate drivers' supply and PE15 follows
-it inversely. Off: mid-scale everywhere, NTC 25.00 C. The rail is reference
-counted (`board_power.c`): host claim dropped after 10 s silence, others hold 3
-s leases. main() raises it 100 ms at boot: each converter's linearity and both
-offsets calibrate on the reference (CALFACT ~1000), and the thermal observer
-starts on the thermistor.
+pilot detector (U16): off, the chain is down. On the unmodified bench board (R93
+on +5, not 3V3D) AFE_ON removes the gate drivers' supply and PE15 follows AFE_ON
+inversely. Off: mid-scale everywhere, NTC 25.00 C. The rail is reference
+counted (`board_power.c`): host claim dropped after 10 s silence, others hold
+3 s leases. main() raises the rail 100 ms at boot: each converter's linearity
+and both offsets calibrate on the reference (CALFACT ~1000), and the thermal
+observer starts on the thermistor.
 
 ## Gate stage
 
 - TIM1 centre-aligned, 50 kHz, RCR 0 (update at both ends). CH5/TRGO2
   triggers injected ADC, lead 15 ticks. The drive, unskewed, runs RCR 1: the
-  update at the overflow alone, its interrupt off, the triples written from
-  ADC3's interrupt 15 ticks past the overflow. BKIN = PE15 active low, AOE off,
-  OSSI/OSSR on. Gate pins VERY_HIGH speed.
+  update at the overflow alone, the update interrupt off, the triples written
+  from ADC3's interrupt 15 ticks past the overflow. BKIN = PE15 active low, AOE
+  off, OSSI/OSSR on. Gate pins VERY_HIGH speed.
 - Dead time: record `deadtime_ns` 60 -> DTG 15 = 63.2 ns (floor 20 ns, DTG
   max 127 = 535 ns). `.ioc` DTG 19 holds until the record loads. DTG 8's
   33.7 ns shot through dry, 42 ns did not; the simulation's
@@ -68,13 +68,13 @@ starts on the thermistor.
 ## STO chain
 
 The master (the host's end of A1/B1, UART5's pair) drives a common-mode
-pilot, 1.5 V at 5 kHz from its amplifier (`sto.asc`'s PAM8406). U16C squares
-it at the zero cross (49.5 mV) and pumps Cinj through C101; U16B dumps Cinj
-past TP67's 543 mV. U4 (TPS3840, VIT- 3.0 / VIT+ 3.1 V) on Cinj lets RESET go
-216 us after VIT+. PA10 KEEPALIVE toggles at 200 kHz (a 100 kHz square wave)
--> R72 330 / C71 100 nF -> charge pump into Clevel, clamped by D10 at RESET's
-0.8 Cinj; Q10A on Clevel releases U11 (FAULTOUT = PGD) at 1.55 V, trips at
-1.52 V; FAULTOUT is PE15 (BKIN) and U9's enable for +15V7.
+pilot, 1.5 V at 5 kHz from an amplifier (`sto.asc`'s PAM8406). U16C squares
+the pilot at the zero cross (49.5 mV) and pumps Cinj through C101; U16B
+dumps Cinj past TP67's 543 mV. U4 (TPS3840, VIT- 3.0 / VIT+ 3.1 V) on Cinj
+lets RESET go 216 us after VIT+. PA10 KEEPALIVE toggles at 200 kHz (a 100 kHz
+square wave) -> R72 330 / C71 100 nF -> charge pump into Clevel, clamped by
+D10 at RESET's 0.8 Cinj; Q10A on Clevel releases U11 (FAULTOUT = PGD) at
+1.55 V, trips at 1.52 V; FAULTOUT is PE15 (BKIN) and U9's enable for +15V7.
 main() sleeps in WFI while MOE, DAQ and the A1335 transfer are idle: with AFE_ON
 low PA10 stays quiet; with AFE_ON up and MOE clear a non-circular TIM7 -> DMAMUX1
 -> DMA1_Stream2 burst (512 words in AXI SRAM at 200 kHz, 2.56 ms) drives
@@ -85,13 +85,14 @@ Cinj (PC1) = recovered pilot, Clevel (PB1) = integrator, both straight to the
 pin: Cinj's 3.70 V is over VDDA and reads full scale.
 The model (`world/src/world_sto.c`): released 1.54 ms after the
 pilot, Cinj 3.70 V, Clevel 2.86 V (keepalive every 5 us; 2.49 V every 50 us),
-+15V7 14.9 V; the pilot lost trips it in 0.8 ms, +5 in 0.1, the keepalive in
-0.13, PGD at once. `rig.pilot(volts, hz)` sets an emulated or simulated
-master's. `GateStage.interlock()` wants Cinj >= 3.0 V, Clevel >= 2.0 V; the
-unmodified board reads 0.77 / 0.06 V, so its sessions arm with
-`ignore_interlock=True`; the break stays in circuit once the latch its low
-PE15 left with the AFE on is cleared (`gates.clear()`, the AFE off).
-`tools/bench/sto_probe.py` reads it.
++15V7 14.9 V; the pilot lost trips the chain in 0.8 ms, +5 in 0.1, the
+keepalive in 0.13, PGD at once. `rig.pilot(volts, hz)` sets an emulated or
+simulated master's. `GateStage.interlock()` wants Cinj >= 3.0 V,
+Clevel >= 2.0 V; the unmodified board reads 0.77 / 0.06 V, so the board's
+sessions arm with `ignore_interlock=True`; the break stays in circuit once
+the latch a low PE15 left with the AFE on is cleared (`gates.clear()`, the
+AFE off).
+`tools/bench/sto_probe.py` reads the chain.
 
 ## SPI sensors
 
@@ -101,20 +102,20 @@ PE15 left with the AFE on is cleared (`gates.clear()`, the AFE off).
   Q8, 0x02 gyro Q9, 0x03 mag Q4, 0x05 rotation vector Q14.
 - A1335 (SPI4, /64 = 1.86 MHz, CS PE4; DMA1 streams 0/1, buffers in AXI SRAM).
   20-bit packet, stepped from main(). A reply is the register asked two
-  packets before (the bench; the manual has it one): the poll asks ANG over
+  packets before (the bench; the manual says one): the poll asks ANG over
   and over, a read on demand four times. ANG 12 bits x 360/4096; TSEN 1/8 K,
   identifier 0xF; FIELD gauss. Register map from a reference implementation.
 
 ## Serial
 
 USART3 PB10/PB11 -> ST-Link VCP, 115 200 (the recovery path). USART2, UART5
--> THVD1450 at the record's `link_baud`; RE tied low (each hears itself);
+-> THVD1450 at the record's `link_baud`; RE tied low (each hears an echo);
 UART5 termination on PE14.
 
 ## Calibration record
 
 `board_cal.c` holds the ids, units and schematic defaults; `0x6E` dev 3
-reads and writes them. Ids 15-44 (motor, drive gains, dead-time table) are
+reads and writes the values. Ids 15-44 (motor, drive gains, dead-time table) are
 placeholders until `tools/bench/commission.py` writes them. A stored record of
 another version is refused, except the three before the firmware's (prefix
 layouts), taken up with later fields at defaults.
@@ -196,12 +197,12 @@ layouts), taken up with later fields at defaults.
 - `render/models/coaxial_63100.stl`: 100 mm disc, 10 mm bore.
 - `electronic_simulations/3d_models/Coaxial 63100.glb` (Draco,
   2 630 parts, read by their bounds): the laminate 100 mm round, 1.59 mm;
-  parts 10.8 mm over it (one of 10.4 x 13.7 mm at r 27 mm, a header 9.3)
-  and 2.3 under, 14.7 mm in all. Five 11.5 mm terminals through it at r
-  40-43 mm, 7.1 mm up: the phases' three side by side, the supply's two a
-  quarter turn on; two 4.6 x 6.8 mm parts beside each phase's, r 34-45 mm.
+  parts 10.8 mm above (one of 10.4 x 13.7 mm at r 27 mm, a header 9.3)
+  and 2.3 under, 14.7 mm in all. Five 11.5 mm terminals through the laminate
+  at r 40-43 mm, 7.1 mm up: the phases' three side by side, the supply's two
+  a quarter turn on; two 4.6 x 6.8 mm parts beside each phase's, r 34-45 mm.
   The power on the rim, the MCU inside 70 mm; the parts' boxes 4 338 mm^2
   on top, 860 under - a 70 mm disc is 3 848 a side.
 - `electronic_simulations/3d_models/U8IILite 85KV.glb` (mm, 16 parts): the U8 II
-  Lite, its can 87.1 x 26.95 mm, the stator 80.5 x 9.6 mm, its windings 11.1 mm
+  Lite: the can 87.1 x 26.95 mm, the stator 80.5 x 9.6 mm, the windings 11.1 mm
   tall.

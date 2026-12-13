@@ -2,7 +2,7 @@
 
 Host mirror: `host/coaxial/comm/protocol.py`, `wire.py`, `transport.py`. Version
 in `comms/inc/cmd.h` (`CMD_PROTO_MAJOR`/`MINOR`, 2.36); firmware version in
-`version.h`. A host picks its codec on MAJOR only.
+`version.h`. A host picks the codec on MAJOR only.
 
 Framing, serial ports, wire types, the standard Modbus map, and user function
 codes `0x41 .. 0x6E`: [architecture/protocol_wire.md](architecture/protocol_wire.md).
@@ -16,8 +16,8 @@ BNO085 on SPI2. Ops:
 | op | Request | Reply |
 | --- | --- | --- |
 | 0 id | - | `u8 reset_cause, u8 sw_major, u8 sw_minor, u32 sw_part, u32 sw_build, u16 sw_patch` |
-| 1 read | - | `u8 channel, u8 len`, the SHTP cargo as it arrived; len 0 is nothing waiting |
-| 2 feature | `u8 report_id, u32 interval_us` | empty; 0 disables the report, 04 when the part will not take it |
+| 1 read | - | `u8 channel, u8 len`, the SHTP cargo as received; len 0 is nothing waiting |
+| 2 feature | `u8 report_id, u32 interval_us` | empty; 0 disables the report, 04 when the part refuses |
 | 3 probe | `[u8 len, u8 select]` | `u32 kernel_hz, u32 bitrate, u8 len` and what the bus answered; len absent or 0 is the header, select absent is 1 |
 | 4 reset | - | `u8 drained` |
 | 5 write | `u8 channel, bytes` | raw SHTP |
@@ -43,7 +43,7 @@ A1335 on SPI4. Ops:
 | op | Request | Reply |
 | --- | --- | --- |
 | 0 read | `u8 reg` | `u8 reg, u16 value, u8 crc` |
-| 1 write | `u8 reg, u8 value` | empty; 03 above 0x3F, 04 when the part will not take it |
+| 1 write | `u8 reg, u8 value` | empty; 03 above 0x3F, 04 when the part refuses |
 | 2 latest | - | `u8 loop, u8 error, u32 updates, u32 errors, u8 have, u8 reg, u16 value, u8 crc, u32 crc_errors` |
 | 3 hold | - | `u8 loop` |
 | 4 resume | - | `u8 loop` |
@@ -92,7 +92,7 @@ except the three before (prefix layouts). Ids and defaults: `board_cal.c`.
 | 1 pwm | `u8 on` | `u8 took`; the only thing that sets MOE, always at zero duty |
 | 2 duty | `u16 x3 ticks [, u32 periods]` | `u8 took`; the count since MINOR 8 |
 | 3 sync | `u8 on` | `u8 took`; TIM1 triggers the injected ADC group |
-| 4 trigger | `u16 ccr` | `u16` as it reads back |
+| 4 trigger | `u16 ccr` | `u16` as read back |
 | 5 clear | - | `u8`; clears the break flag, does not re-arm |
 | 6 bypass | `u8 on` | `u8`; drops BDTR.BKE |
 | 7 gap reset | - | `u8`; forgets the worst keepalive gap |
@@ -171,7 +171,7 @@ The cycle counter, latched. Ops:
 
 | op | Request | Reply |
 | --- | --- | --- |
-| 0 latch | - | `u8 1`; every node captures its CYCCNT at the frame |
+| 0 latch | - | `u8 1`; every node captures the node's CYCCNT at the frame |
 | 1 read | - | `u32 seq, u32 latched, u32 now, u32 sysclk_hz` |
 
 Op 0 broadcast; host `coaxial.acquire.clock`.
@@ -191,20 +191,20 @@ Ops:
 | 6 set winding | `i32 limit_milli_c, i32 k_per_w_milli, i32 j_per_k_milli` | `u8 took`; a zero ceiling disables the winding, the constants must be positive (MINOR 12) |
 | 7 nodes | `u8 first` | `u8 count, u8 first, u8 n`, per node `i32 capacity_milli, i32 to_ambient_milli, i32 area_ppm, i32 rth_milli, i32 forced_milli` - ten a page (MINOR 13) |
 | 8 edges | - | `u8 count`, per edge `u8 a, u8 b, i32 r_milli`, zero for an open one (MINOR 13) |
-| 9 set edge | `u8 edge, i32 r_milli` | `u8 took`; negative opens it (MINOR 13) |
+| 9 set edge | `u8 edge, i32 r_milli` | `u8 took`; negative opens the edge (MINOR 13) |
 | 10 ident | - | below |
-| 11 ident reset | - | `u8 took`; the record's network laid anew, scales to one, UNCERTAIN, the margin at the floor (MINOR 14); cal ops 6 and 7 do it too |
-| 12 set margin | `i32 floor_ppm` | `u8 took`; into the record, cal op 2 saves it; 1 .. 1 000 000 (MINOR 16) |
+| 11 ident reset | - | `u8 took`; the record's network laid anew, scales to one, UNCERTAIN, the margin at the floor (MINOR 14); cal ops 6 and 7 do the same |
+| 12 set margin | `i32 floor_ppm` | `u8 took`; into the record, saved by cal op 2; 1 .. 1 000 000 (MINOR 16) |
 | 13 set clock | `u32 haste` | `u8 took`; thermal s a wall s, 1 on a bench; 1 .. 1000 (MINOR 22) |
-| 14 wep | `u32 ms` | `u8 took`; the clamp's thermal derate held at one that long, the trip standing; 0 ends it, 2000 at most (MINOR 25) |
-| 15 application | `u8 app` | `u8 took`; what it is mounted in, into the record: 0 still air, 1 airstream, 2 enclosure, 3 fan sink, 4 cold plate, 5 PAO, 6 transformer oil, 7 a joint's holder (MINOR 30), 8 a 17 g finned aluminium strip in airstream - the network laid as `thermal_app.c` has it, the identification started over (MINOR 26) |
-| 16 airspeed | `u32 mm_s` | `u8 took`; the frame's across the board, held 1 s: in the airstream the forced terms see it beside the rotor's wash; 100 000 at most (MINOR 26) |
+| 14 wep | `u32 ms` | `u8 took`; the clamp's thermal derate held at one that long, the trip standing; 0 ends the hold, 2000 at most (MINOR 25) |
+| 15 application | `u8 app` | `u8 took`; what the board is mounted in, into the record: 0 still air, 1 airstream, 2 enclosure, 3 fan sink, 4 cold plate, 5 PAO, 6 transformer oil, 7 a joint's holder (MINOR 30), 8 a 17 g finned aluminium strip in airstream - the network laid as in `thermal_app.c`, the identification started over (MINOR 26) |
+| 16 airspeed | `u32 mm_s` | `u8 took`; the frame's across the board, held 1 s: in the airstream the forced terms see the airspeed beside the rotor's wash; 100 000 at most (MINOR 26) |
 
 Op 0: `u8 ntc_measured, i32 ntc_centi, u8 count`, per node `i32 centi`,
 `i32 ambient_centi, i32 expected_ntc_centi, u32 seconds, u8 settled`;
 appended `u32 every_ms, u32 settle_ms`, `u8 afe_measured, i32 afe_centi,
 u8 mcu_measured, i32 mcu_centi, u32 seen_ms_ago`, `u32 steps`; MINOR 13
-appends `i32 x3 junction_over_centi` - each leg's FET junction over its
+appends `i32 x3 junction_over_centi` - each leg's FET junction over the leg's
 node - and `i32 speed_rpm`.
 
 Op 4: `u8 count`, per node `u8 used` (0 at ambient, 255 at the limit; a
@@ -214,8 +214,8 @@ u8 tripped, u32 trips`; MINOR 11 appends `i32 derate_micro`, per node
 `i32 soak_mj`, per phase `i32 duty_micro`; MINOR 12 appends the winding,
 `i32 winding_centi, u8 winding_used, i32 winding_derate_micro`; MINOR 32
 `i32 hold_milliamps`, the phase current the stage may carry with every node
-its clamp reaches keeping 0.5 s to its throttle point - the clamp is held
-to it, `throttling` set while it is.
+the clamp reaches keeping 0.5 s to the node's throttle point - the clamp is
+held to that current, `throttling` set while held.
 
 Op 10: THE ONLINE IDENTIFICATION beside the observer
 (`thermal/inc/thermal_ident.h`, MINOR 14): `u8 state` (0 UNCERTAIN,
@@ -293,15 +293,15 @@ are broadcasts. Design: [BOOT.md](BOOT.md).
 
 | op | Request | Reply |
 | --- | --- | --- |
-| 0 hold | `u32 session` | none; every node in its window stays |
+| 0 hold | `u32 session` | none; every node in the window stays |
 | 1 who | `u8 bits, bytes` | `u8 x12 uid, u8 type, u8 state, u8 unit`, from every node whose uid begins with those bits of the prefix; silence from the rest |
 | 2 assign | `u8 x12 uid, u8 unit, u8 position, u8 flags` | `u8 took`, from that node only; bit 0 of flags closes the termination |
-| 3 erase | `u8 type, u32 size, u32 crc, u16 chunks` | none; a node of that type clears RAM and takes the image's shape, another ignores it - a node whose RAM already holds a valid image of that size and crc keeps it, and one whose store holds it sealed copies it into RAM: verified at once, nothing streamed |
+| 3 erase | `u8 type, u32 size, u32 crc, u16 chunks` | none; a node of that type clears RAM and takes the image's shape, another ignores the erase - a node whose RAM already holds a valid image of that size and crc keeps the image, and one whose store holds the image sealed copies the image into RAM: verified at once, nothing streamed |
 | 4 chunk | `u16 index, bytes` | none; 224 bytes into RAM at `index * 224`, the image's first word held back |
 | 5 missing | - | `u16 first, u16 count, bytes` - the bitmap of chunks held |
-| 6 verify | - | `u8 ok, u32 crc` over the image as it will stand |
+| 6 verify | - | `u8 ok, u32 crc` over the final image |
 | 7 record | `u16 offset, bytes` | `u8 took`; the record's bytes into RAM |
-| 8 seal | `[u8 flags]` | `u8 took`; the record programmed where its words differ from the sector's, the first word written, the image valid; flags bit 0 persists it: the store erased and written, its seal last, unless it holds this image already |
+| 8 seal | `[u8 flags]` | `u8 took`; the record programmed where the words differ from the sector's, the first word written, the image valid; flags bit 0 persists the image: the store erased and written, the seal last, unless the store holds this image already |
 | 9 go | `u32 session` | none; a sealed node of the session jumps |
 | 10 state | - | `u8 state, u8 type, u8 unit, u8 position, u32 chunks_held, u32 chunks_of, u8 app_valid, u8 x12 uid, u32 image_bytes, u32 image_crc, u8 flags` - the image RAM holds verified, 0 for none, and assign's flags (MINOR 19) |
 | 11 dump | `u16 offset` | `u16 offset, bytes` - the record sector, 224 bytes a page |
@@ -312,8 +312,8 @@ States: 0 blank, 1 held, 2 assigned, 3 erased, 4 verified, 5 sealed.
 ### 12 CTRL, `cmd_ctrl.c`
 
 The board's loop: `machine.rig.parts` in C (`ctrl/`), a tick every whole number
-of PWM periods in the drive's sample, before its step. Rows stream in, each
-held for its milliseconds, the last held. Channels in milli-units.
+of PWM periods in the drive's sample, before the drive's step. Rows stream in,
+each held for the row's milliseconds, the last held. Channels in milli-units.
 
 | op | Request | Reply |
 | --- | --- | --- |
@@ -326,20 +326,20 @@ held for its milliseconds, the last held. Channels in milli-units.
 
 Slots: 0 prefilter, 1 measure, 2 estimator, 3 regulator. Kinds: 0 none, 1 Gain,
 2 Slew, 3 Wrap, 4 LowPass, 5 SpeedKalman, 6 PI, 7 AngleHold, 8 Direct, 9
-SpeedPI, 10 Eso, 11 Rate (MINOR 36), each with its `PARAMS` in order. Measured:
+SpeedPI, 10 Eso, 11 Rate (MINOR 36), each kind's `PARAMS` in order. Measured:
 0 the A1335's angle, deg; 1 omega_hat, rad/s; 2 iq, A. Command: 0 theta, rad; 1
 iq_ref, A. `hz` kept: the PWM rate over the nearest whole divider. `blind`:
-ticks with no reading; the command stood. A SpeedPI's sum and the drag it feeds
-forward stay within what the drive carries of an iq_ref: its clamp, the derate
-in it, and what its link's volts leave.
+ticks with no reading; the command stood. A SpeedPI's sum and fed-forward drag
+stay within what the drive carries of an iq_ref: the drive's clamp, the derate
+in the clamp, and what the link's volts leave.
 
 ### 13 WBC, `cmd_wbc.c`
 
 | op | Request | Reply |
 | --- | --- | --- |
-| 0 tick | `u8 ticks` (1..16) | `u32 cycles_first, u32 cycles_last, u32 sysclk_hz, u8 held, u8 passes, u8 stuck, i32 x3 tau` (milli N m): the loop (`wbc/`) on the model's stand, the first tick cold; refused while the acquisition runs (its state lives in the ring) |
+| 0 tick | `u8 ticks` (1..16) | `u32 cycles_first, u32 cycles_last, u32 sysclk_hz, u8 held, u8 passes, u8 stuck, i32 x3 tau` (milli N m): the loop (`wbc/`) on the model's stand, the first tick cold; refused while the acquisition runs (the loop's state lives in the ring) |
 | 1 step | `u8 ticks` (1..16) | `u32 cycles_first, u32 cycles_last, u32 sysclk_hz, i32 x3 tau, i32 x2 bears` (milli N m, milli N): the step without an active set (`wbc_wrench.c`) on the same stand; refused while the acquisition runs |
-| 2 swung | `u8 ticks` (1..16), `u8 strides` (0..100, hundredths) | `u32 cycles_first, u32 cycles_last, u32 sysclk_hz, i32 x3 tau, i32 x2 bears`, as op 1: the step with the robot's right sole swung where it is, its knee asked folded to 0.6 rad, the left's moment past its room - its four rounds; striding, what the floor cannot give, the robot's inertia's (`wbc_cone.c`), the rounds beside it between 0 and 100 (MINOR 35) |
+| 2 swung | `u8 ticks` (1..16), `u8 strides` (0..100, hundredths) | `u32 cycles_first, u32 cycles_last, u32 sysclk_hz, i32 x3 tau, i32 x2 bears`, as op 1: the step with the robot's right sole swung in place, the right knee asked folded to 0.6 rad, the left sole's moment past the sole's room - the step's four rounds; striding, what the floor cannot give, the robot's inertia's (`wbc_cone.c`), the rounds beside striding between 0 and 100 (MINOR 35) |
 
 ### 14 AERO, `cmd_aero.c`
 
@@ -349,7 +349,7 @@ said.
 | op | Request | Reply |
 | --- | --- | --- |
 | 0 lay | `i32 mass, i32 gravity, i32 x3 inertia, i32 x4 at_x, i32 x4 at_z, i8 x4 spin, i32 kappa, i32 x4 weigh, i32 wo_turn, i32 wo_pull, i32 rise, i32 lean, i32 drag, i32 inflow, i32 wo_wind` | `u8 took`; aero_params_t - kg, m/s^2, kg m^2 in billionths, m; the weights and the three rates in thousandths; the core's memory as before a first pass |
-| 1 step | `i32 x9 r, i32 x3 spin, i32 x3 vel, i32 height, i32 x4 given, i32 x4 lo, i32 x4 hi, u32 dt, bytes` | `u8 took, u32 cycles, u32 sysclk_hz, i32 x4 thrust, u32 bound, i32 x4 asked, i32 x4 gave, i32 x3 axis, i32 x3 miss, i32 x3 turned, i32 x3 pushed, i32 x2 head, i32 x3 wind`: a pass on the reading (aero_in_t, `dt` microseconds) and the payload, its author's 124 bytes (`machine.aircraft.aerolisp`); the cycles it took; aero_out_t. Refused before a frame is laid |
+| 1 step | `i32 x9 r, i32 x3 spin, i32 x3 vel, i32 height, i32 x4 given, i32 x4 lo, i32 x4 hi, u32 dt, bytes` | `u8 took, u32 cycles, u32 sysclk_hz, i32 x4 thrust, u32 bound, i32 x4 asked, i32 x4 gave, i32 x3 axis, i32 x3 miss, i32 x3 turned, i32 x3 pushed, i32 x2 head, i32 x3 wind`: a pass on the reading (aero_in_t, `dt` microseconds) and the payload, the author's 124 bytes (`machine.aircraft.aerolisp`); the cycles the pass took; aero_out_t. Refused before a frame is laid |
 
 ### Drive op 14
 
@@ -362,8 +362,8 @@ between `blend_lo` and `blend_hi` (from `wc`). `valid` 0 below `wc`.
 `derate` (micro) multiplies the drive's current clamp: 1 at the throttle
 point, 0 at the ceiling, taken on the worse of now and a lookahead; falls
 at once, recovers slowly. `soak_mj` = capacity x (limit - t) per node.
-`duty` is the effective duty per phase. The winding is its own envelope;
-the stage gets the smaller factor, and either at its ceiling trips.
+`duty` is the effective duty per phase. The winding is an envelope apart;
+the stage gets the smaller factor, and either trips at the ceiling.
 `tripped` is judged on the record's ceiling, untrimmed.
 
 ## Versioning

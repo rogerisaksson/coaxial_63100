@@ -10,7 +10,7 @@ loop: [demand](demand.md).
 The soles' load through a sensor's band (`physics.LOAD_S` 20 ms, the lab's):
 standing still the raw contact solver flickered 0-950 N, a foot at 0 N 104
 passes a second; at 20 ms the feet stand on 159 and 160 N, sd 0.02, the walk's
-touchdown 769 -> 253 N, its power 683 -> 560 W.
+touchdown 769 -> 253 N and power 683 -> 560 W.
 
 ## Candidates
 
@@ -35,7 +35,8 @@ One box and one inverter by smoke:
 Complete units off the shelf, no frameless kit; two motors
 (motors cost); one board and one gearbox (variants of those are the cost).
 The 60 x 20 mm frame at KV 90 by a law fitted on T-Motor's pages is
-no part: at its 4.1 N m its rotor was 0.75e-4 kg m^2 where every outrunner
+no part: at the frame's 4.1 N m the rotor was 0.75e-4 kg m^2 where every
+outrunner
 found with that torque has 1.6-2.6e-4.
 
 | Motor | mm | g | KV | mohm | N m, 180 s or rated | Peak | USD |
@@ -53,32 +54,32 @@ found with that torque has 1.6-2.6e-4.
   motors where 21 U8s are 6 300; the LA8308 in the U8's place 1 680 and 1.2
   kg more.
 - No T-Motor page gives a peak: the U8's 4 N m is CubeMars' for the same
-  36N42P stator, the MN6007's 1.9 the RO60's by its stack.
-- KV 100: the knee asks 860-1007 deg/s and at 1:30 has 960 at 48 V, at KV 85
-  816. A joint's torque times its speed over the pack's volts is its amps
-  whatever the winding; 42 poles at 5 000 rpm are 1.75 kHz under 50 kHz of
-  PWM, no room for a higher ratio.
-- On them (`docs/DIMENSIONS.md`): 108 N m and 0.177 kg m^2 at a hip where 124
-  and 0.071, holding 74 N m where 66 (Km 0.26 against the law's 0.23); 51 N m
-  at an arm's joint; 30.8 kg where 28.4, 14.7 of it drives.
+  36N42P stator, the MN6007's 1.9 the RO60's by the stack.
+- KV 100: the knee asks 860-1007 deg/s and at 1:30 has 960 at 48 V, at KV
+  85 816. A joint's torque times speed over the pack's volts is the joint's amps
+  whatever the winding; 42 poles at 5 000 rpm are 1.75 kHz under 50 kHz of PWM,
+  no room for a higher ratio.
+- On the bought motors (`docs/DIMENSIONS.md`): 108 N m and 0.177 kg m^2 at a hip
+  where 124 and 0.071, holding 74 N m where 66 (Km 0.26 against the law's 0.23);
+  51 N m at an arm's joint; 30.8 kg where 28.4, drives 14.7.
 - The 63100 on every drive: 100 mm behind the U8's 87, 33 wider
   than the MN6007. Past the clothes standing (`tools/sim/fit.py`): the
   elbow's stack 20 mm, the shoulder's 15, the hip yaw's 6, where the 70 mm
   stacks had the elbow's 6 and nothing else. The spine's, the neck's and the
-  head's lie in the back on its middle line, flush (a hand's breadth off it a
-  100 mm disc is 17-20 mm out of the shell); the head's under the neck's: in
-  the skull, 0.2 kg more of head.
-- Their rotors: fed forward whole by the board (`physics.ROTOR_FF` 1), a
+  head's lie on the back's middle line, flush (a hand's breadth off the line a
+  100 mm disc is 17-20 mm out of the shell); the head's under the neck's: in the
+  skull, 0.2 kg more of head.
+- The motors' rotors: fed forward whole by the board (`physics.ROTOR_FF` 1), a
   standing start's first 50 ms had the knees and hips at their clamps; at a
-  quarter of it (`physics.ROTOR_FF` 0.25), no saturation on start.
+  quarter (`physics.ROTOR_FF` 0.25), no saturation on start.
 
 ## Heat and power
 
 - In still air (`drives.COOLING` 1.0 where the oil assumed is
   0.3; the boards as built, 10 min of heat a run, the windings the hottest
   node):
-  + Air-cooled: a board's back on an aluminium holder over a third
-    of it, on its motor or gearbox, its only cooling (`drives.COOLING` 1,
+  + Air-cooled: a board's back on an aluminium holder over a third of the back,
+    on the motor or gearbox, the only cooling (`drives.COOLING` 1,
     `thermal_app_t`'s `joint` on the humanoid's worlds). The U8 holds 42 N m
     indefinitely where 74 in oil, the MN6007 22 where 35.
   + Two categories would serve if split: the four hips and knees, and the four
@@ -90,10 +91,10 @@ found with that torque has 1.6-2.6e-4.
 
 The parts bought but not built in are in the library beside the robot's own
 (`machine/library`): the U8 Lite, the R80, the RO80, the LA8308 and the R60
-as their pages have them, their rotors and windings' heat estimated from the
-U8 II's; the roller wave at 84 and 50 mm; a 50 A board on a 70 mm disc. A
-build names them (`machine/humanoids`); `COAXIAL_ROBOT` runs one, its text and
-manifest with it. `gynoid_mesomorph_medium_r80`: the robot's figure on the R80
-and the R60, the knee 1056 deg/s where 960; it walks 51 s at 0.69 m/s, 2.50 off
-a woman's band, 484 J/m where 408 on the U8 (KV 110 for 100: more amps a N m,
-the copper's).
+as the product pages have them, the rotors and windings' heat estimated from the
+U8 II's; the roller wave at 84 and 50 mm; a 50 A board on a 70 mm disc. A build
+names the variants (`machine/humanoids`); `COAXIAL_ROBOT` runs one, with the
+build's text and manifest. `gynoid_mesomorph_medium_r80`: the robot's figure on
+the R80 and the R60, the knee 1056 deg/s where 960; a walk of 51 s at 0.69 m/s,
+2.50 off a woman's band, 484 J/m where 408 on the U8 (KV 110 for 100: more amps
+a N m, the copper's).

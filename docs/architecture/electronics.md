@@ -1,34 +1,34 @@
 # Architecture: Electronics
 
-The board's hardware layer and the boards that stand in for it on this
-host: neutral, the chip in C, the image on Renode; the world they read; the
-stand-in. The schematic, BOM and placement: `electronics/`; the board as
+The board's hardware layer and the boards that stand in for the layer on
+this host: neutral, the chip in C, the image on Renode; the world they read;
+the stand-in. The schematic, BOM and placement: `electronics/`; the board as
 measured: [HARDWARE](../HARDWARE.md); the layers above:
 [firmware](firmware.md). Findings: [emulation](../findings/emulation.md).
 
 ## The board layer
 
-`board/src/`, a file a part, its API a header each under
+`board/src/`, a file a part, each file's API a header under
 `comms/inc/board/` (board_sto.c's in power.h).
 
 | File | Is |
 | --- | --- |
-| board_adc.c | the ADC channel table and its reads |
+| board_adc.c | the ADC channel table and the reads |
 | board_sync.c | phase currents sampled mid-period: TIM1 triggers, three ADCs |
 | board_pwm.c | TIM1 gate drivers: duty in, gates out, interlocks |
 | board_sto.c | what the board can see of the Safe Torque Off chain |
 | board_power.c | reference-counted rails |
-| board_io.c | discrete I/O: AFE_ON and PE15, the console-mode request; the parts it answers `0x6D` from |
+| board_io.c | discrete I/O: AFE_ON and PE15, the console-mode request; the parts `0x6D` answers from |
 | board_angle.c | the A1335 on SPI4 |
 | board_imu.c | the BNO08X on SPI2: bytes only, no meaning |
 | board_drive.c | the control law on this hardware, once a PWM period |
-| board_ctrl.c | the board's loop: ctrl_loop's, its angle the A1335's, its guard the IRQ's |
-| board_thermal.c | the thermal observer and its envelope on this hardware |
+| board_ctrl.c | the board's loop: ctrl_loop's, the angle the A1335's, the guard the IRQ's |
+| board_thermal.c | the thermal observer and the envelope on this hardware |
 | board_daq.c, board_log.c | one acquisition task; one measurement ring, drained over the wire in bursts |
-| board_cal.c, board_flash.c | the calibration record, portable; its sector, bank 2, sector 7 |
+| board_cal.c, board_flash.c | the calibration record, portable; the record's sector, bank 2, sector 7 |
 | board_clock.c | identity, clock-tree queries, the cycle-counter timebase |
 | board_boot.c | the image header, the DTCM handover slot, the way back to boot |
-| board_selftest.c | what the board can prove about itself |
+| board_selftest.c | what a self-test can prove of the board |
 | board_mem.c | memcpy and memset a word a turn, from ITCM |
 
 ## The board layer's stand-ins
@@ -72,12 +72,12 @@ coaxial/simulated/  the stand-in, same reply shapes as the board; acquire/
 ```
 
 - Stand-in: five buses (AX, LL, RL, LA, RA), four nodes each; reports proto 2.24
-  (the board 2.36), firmware "simulated". `test_parity.py` holds it to the
-  board.
+  (the board 2.36), firmware "simulated". `test_parity.py` holds the stand-in
+  to the board.
 - The stand-in is the emulated world's reference: `tools/dev/ab.py` runs a
   page on both, a process a page, and marks a read missing, a range apart
   over the board seconds both cover, or a number the physics rules out;
   `test_native` holds the board's thermometers, current and legs to the
-  world's; `test_native_sysid` a drive read off its board.
+  world's; `test_native_sysid` a drive read off the board.
 - `machine.rig.modes`: where a machine's boards run - the hardware, a stand-in,
-  their images emulated, or none.
+  the boards' images emulated, or none.

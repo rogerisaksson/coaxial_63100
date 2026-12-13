@@ -2,7 +2,7 @@
 from .parts import code, md, section
 
 TITLE = 'Motion'
-SUMMARY = 'A stepper and its ring, a servo and its sag, a sensorless speed loop against the shaft, the loop identified, a propeller.'
+SUMMARY = "A stepper's ring, a servo's sag, a sensorless speed loop against the shaft, the loop identified, a propeller."
 
 SECTIONS = [
     section(

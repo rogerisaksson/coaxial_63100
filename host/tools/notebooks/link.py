@@ -2,7 +2,7 @@
 from .parts import code, md, section
 
 TITLE = 'The link'
-SUMMARY = 'One port, sessions through the broker: who owns the wire, who else is on it, what a close undoes.'
+SUMMARY = 'One port, sessions through the broker: who owns the wire, who else is on the wire, what a close undoes.'
 
 SECTIONS = [
     section(

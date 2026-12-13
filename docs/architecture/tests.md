@@ -1,7 +1,8 @@
 # Architecture: Tests
 
 How the tree is held together: sizes measured, the cores built through gcc,
-its structure, the relay, tiers, CI. Each subject's suites: its document.
+the structure, the relay, tiers, CI. Each subject's suites: the subject's
+document.
 
 - Sizes live in `host/tests/.counts.json` (measured each run); no document
   quotes them.
@@ -16,34 +17,35 @@ its structure, the relay, tiers, CI. Each subject's suites: its document.
 - Suites run on the relay, as many at once as the host's width (`--jobs`, a
   baton a physical core); bench, pace, conformance and live alone
   (`ALONE`), mcp and parity one at a time beside the rest (`PORT`).
-- A suite that starts Renode asks the relay for it in a line of its own
+- A suite that starts Renode asks the relay for Renode in a line apart
   (`RENODE = {word: machines}`, `suites.asked`): the tests the word picks run
-  as a job of their own, let in when a core a machine fits the width beside
-  its own, the cores sent along with it and Renode bound to them
-  (`probes.Cored`); the suite's rest runs without them (`--but=word`). An
-  emulator nobody asked for (a page's, a flight's, a tool's) takes free
-  cores itself or any of the batch's, never its host's one core, and books
-  them in the ledger.
-- Tiers: `run_tests.ps1` sells checks by percentage; suites join by
-  seconds per check. `touches.TOUCHES` maps a changed path to its suites;
-  `CHEAP` ones settle without asking the model; `test_smart.py` holds the
-  map and the tiers.
-- CI: one workflow, `gate.yml`, twenty jobs a push laid out by its `workflow`
+  as a job apart, let in when a core a machine fits the width beside the
+  job's own, the cores sent along with the job and Renode bound to them
+  (`probes.Cored`); the suite's rest runs without the word's tests
+  (`--but=word`). An emulator nobody asked for (a page's, a flight's, a
+  tool's) takes free cores or any of the batch's, never the owner's one
+  core, and books them in the ledger.
+- Tiers: `run_tests.ps1` sells checks by percentage; suites join by seconds per
+  check. `touches.TOUCHES` maps a changed path to the path's suites; `CHEAP`
+  ones settle without asking the model; `test_smart.py` holds the map and the
+  tiers.
+- CI: one workflow, `gate.yml`, twenty jobs a push laid out by the `workflow`
   job (tools/dev/workflow.py): `host` runs `--offline`
   on Python 3.12 and 3.14 in eight parts each (`--part k/8`, split by
   tests/work.json); `firmware` builds both images in Debug and Release, fails
   on any warning, keeps the ELFs; `arch` runs the C parity suites on CI's
   arm64 runner (`sve2`) and
-  with `avx512` where the x86 runner has it; `--linux` runs the gate in
+  with `avx512` where the x86 runner has the ISA; `--linux` runs the gate in
   containers shaped as CI's runner.
 - The machine's ledger (`tools/dev/ledger.py`): every relay's jobs and
   every container of the gate booked in one place a machine, admitted while
   the batch's width (the cores less two or more kept for the desk) and the
-  free commit hold, else queued; `run_tests.py --ledger` shows it, and each
-  start cleans what relays that are gone left behind. A job is booked at the
-  most its last runs held, weighed as it runs (`tools/dev/bookings.py`), over a
-  reserve of a tenth of the host's commit; under half of that free, a relay
-  ends its youngest job and runs it again, twice at the most.
+  free commit hold, else queued; `run_tests.py --ledger` shows the ledger, and
+  each start cleans what relays that are gone left behind. A job is booked at
+  the most the job's last runs held, weighed while running
+  (`tools/dev/bookings.py`), over a reserve of a tenth of the host's commit;
+  under half of the reserve free, a relay's youngest job ends and runs again,
+  twice at the most.
 
 ```text
 tools/dev/          run_tests, pick_tests, counts, host_map, target_map,

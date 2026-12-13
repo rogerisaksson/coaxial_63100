@@ -1,4 +1,4 @@
-"""The Coaxial63100 BLDC inverter: the board over its wire, its stand-in, its procedures."""
+"""The Coaxial63100 BLDC inverter: the board over the wire, the stand-in, the procedures."""
 from coaxial.comm import protocol
 from coaxial.devices import scaling
 from coaxial.acquire.acquisition import Acquisition

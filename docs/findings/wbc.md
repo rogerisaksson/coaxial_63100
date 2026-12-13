@@ -1,6 +1,6 @@
 # Findings: the whole-body stack
 
-The whole-body stack (`machine/stack/wbc.py`) on its solver
+The whole-body stack (`machine/stack/wbc.py`) on the solver
 (`machine/stack/qp.py`), measured by `tools/sim/wbc.py` in a world without
 buses. The board's findings: [FINDINGS](../FINDINGS.md); the robot's steps on
 the latent loop: [orthokinematics](orthokinematics.md), [wrench](wrench.md).
@@ -15,26 +15,26 @@ handled in `qp.py`:
 | --- | --- |
 | a level's tie-break at 1e-8 (condition 1.6e8) found infeasible, z = 0 meeting every row | tie-break at 1e-6 of the level's curvature |
 | rows met to 1e-9 by the level above, past what the null space can move | clipped at zero |
-| a row in the span of the held ones, 2.4e-6 over: its dual step drove the multipliers to 1e15 | met under 1e-5 |
+| a row in the span of the held ones, 2.4e-6 over: the row's dual step drove the multipliers to 1e15 | met under 1e-5 |
 | rows 5e-17 to 327 long failed the interior point | scaled to unit norm |
-| rows a level held with a positive multiplier left as inequalities below it: no interior, both methods failed | joined to the equalities, judged by the task's own multipliers; the tie-break the levels below at 1e-3 |
+| rows a level held with a positive multiplier left as inequalities below the level: no interior, both methods failed | joined to the equalities, judged by the task's own multipliers; the tie-break the levels below at 1e-3 |
 
 ## Levels
 
-Each level's content and the failure that placed it:
+Each level's content and the failure behind the placement:
 
 | Task | Placement | Failure elsewhere |
 | --- | --- | --- |
-| angular momentum, bled at 3 /s | form's level | at 10 /s under the CoM: both soles' CoPs pinned to their edges, flipping each 50 ms |
+| angular momentum, bled at 3 /s | form's level | at 10 /s under the CoM: both soles' CoPs pinned to the edges, flipping each 50 ms |
 | swinging sole | beside the turns | above them: the pelvis pitched 4 -> 25 deg in 0.1 s to throw the foot |
 | height | under the turns; the weight within 3 m/s^2 on the balance's level | on the balance's level: standing knees straightened 6 -> 1 deg |
-| CoP margin | the swing's level | on the balance's level: corners frozen at their friction's edge, no sole rose |
+| CoP margin | the swing's level | on the balance's level: corners frozen at the friction's edge, no sole rose |
 
 ## Standing on torque
 
-Gearbox drag 1.2-2.2 N m (`physics.BACKDRIVE`) on pure torque: CoM creep 5
-mm/s, 24 mm of it an ankle's deadband at the law's gain. The drives' PD at
-half `servos.SERVO`'s kp round a reference integrated from the stack's
+Gearbox drag 1.2-2.2 N m (`physics.BACKDRIVE`) on pure torque: CoM creep
+5 mm/s, 24 mm of the creep an ankle's deadband at the law's gain. The drives'
+PD at half `servos.SERVO`'s kp round a reference integrated from the stack's
 accelerations: 0.3 mm in 2 s.
 
 ## Shoves
@@ -57,7 +57,7 @@ margin 5 mm).
 - WEP granted every drive: the thermal observer ignored, a blown MOSFET
   before a broken robot. The neck's and head's ranges the stack's own
   (`wbc.RANGES`): unbounded, the head, neck, elbows and shoulders ran at
-  their stacks' 51 N m, 6.4, 3.4, 2.1 and 1.3 times their clamps, swung as
+  the stacks' 51 N m, 6.4, 3.4, 2.1 and 1.3 times the clamps, swung as
   weights. Granted the legs and trunk alone: 100 N stood 7 of 8 where 8, 120
   N 3 where 4.
 
@@ -65,8 +65,8 @@ margin 5 mm).
 
 | Fault | Measured | Fix |
 | --- | --- | --- |
-| sole unloaded 50-200 ms before rising | still bore 54 N (`mjcf.SOLE_S` keeps a still sole pressed); took 280 N back as the body leaned onto it | lifted at the call |
-| straight knee lifts its sole only to second order | asked up 17 m/s^2, given 1.5 (0.09 of the row in the null space below the contacts) | the knee folded 45 deg over its line |
+| sole unloaded 50-200 ms before rising | still bore 54 N (`mjcf.SOLE_S` keeps a still sole pressed); took 280 N back as the body leaned onto the sole | lifted at the call |
+| straight knee lifts the sole only to second order | asked up 17 m/s^2, given 1.5 (0.09 of the row in the null space below the contacts) | the knee folded 45 deg over the leg's line |
 | swing path at 400 and 40 | lagged 11 cm in a 0.2 s step | 1600 and 80: 100 N stood 8 of 8 where 4; 900 and 60: 7 |
 
 A step on the stack costs 1.6-2.6 ms in Python.
@@ -91,7 +91,7 @@ in 8 s:
   lifts the body off the trailing sole within a millisecond.
 - In single support the stack's plan flips from one millisecond to the next
   among three solutions, the turns' errors 0.6 and 0.4 deg and the angular
-  momentum steady: the rows its levels hold change each step.
+  momentum steady: the rows the levels hold change each step.
 
 | Heel / toe base, N | Right ankle, N m | Rows held, L1 / L2 | L2 slack |
 | --- | --- | --- | --- |
@@ -109,23 +109,23 @@ configurations (`tests/test_wbc_core.py`):
 | Quantity | Worst apart |
 | --- | --- |
 | a body's frame | 1.0e-15 m |
-| mass matrix, the armatures on its diagonal | 4.6e-14 |
+| mass matrix, the armatures on the diagonal | 4.6e-14 |
 | bias C u + g | 1.7e-13 |
 | a point's Jacobian, w and v in the world | 1.7e-15 |
 | a step - pose, M, bias, both soles' Jacobians - on this host at -O2 | 14.5 us |
 
-- The pelvis's twist is its own frame's (w, v); MuJoCo's free joint carries v in
-  the world and w in the body, so M = T^T M_mj T and the bias takes M_mj dT u
-  beside h_mj. Both presets build the chain at 0 warnings.
+- The pelvis's twist is the pelvis frame's (w, v); MuJoCo's free joint
+  carries v in the world and w in the body, so M = T^T M_mj T and the bias
+  takes M_mj dT u beside h_mj. Both presets build the chain at 0 warnings.
 
 ## The loop in C
 
 `wbc_stack.c` over the chain: the torques of the drives and the held joints
 the unknowns; the soles standing still and the dynamics make every
-acceleration and each sole's wrench affine in them (M's Cholesky, the
+acceleration and each sole's wrench affine in the unknowns (M's Cholesky, the
 contacts' Schur complement); the levels of `machine.stack.wbc` in the null space
-of those above - a small level by its Gram matrix damped at 1e-6, the last by
-its normal equations; the polytope on the drives' loads, the lowest level scaled
+of those above - a small level by a Gram matrix damped at 1e-6, the last by
+normal equations; the polytope on the drives' loads, the lowest level scaled
 back first, then a hard clamp.
 
 | Measure | Result |
@@ -136,11 +136,11 @@ back first, then a hard clamp.
 | shoved 60 N from behind | stood, tilt 1.5 deg, no step |
 | shoved from 8 ways at 60 / 80 / 100 / 120 N, WEP: stood of 8 | the loop 7 / 4 / 0 / 1; the stack 8 / 7 / 7 / 3 |
 
-### The drives' own loop under it
+### The drives' own loop under the loop in C
 
 `law.drives` and `CTRL_ESO` (`tests/test_ctrl_core.py`): Han's extended
-state observer on a joint's angle about the acceleration the loop planned for
-it, the drive's own residual taken off its torque, the inertia the loop's own
+state observer on a joint's angle about the loop's planned acceleration, the
+drive's own residual taken off the torque, the inertia the loop's own
 (`jeff`, 1 / B_jj under the body and the contacts). `tools/sim/wbc.py --inner
 none|pd|eso [--eso-wo]`, standing 6 s on the loop, the centre of mass over the
 last 2 s:
@@ -155,24 +155,24 @@ last 2 s:
 - Standing, the observers see 0.1 N m: the joints hardly move, the drag is
   stiction without a signal. The measure that separates the three is a walk,
   where every joint reverses against the drag each step.
-- The walk on the unconstrained stack falls at its first step with each inner
+- The walk on the unconstrained stack falls at the first step with each inner
   loop, tilt 25 deg at 1.7 s; the python stack walks 1.88 m, 0.31 m/s,
   792 J/m. Next: the centre of pressure, the friction cone and the stops as
-  rows held at their bound.
+  rows held at a bound.
 
 ### The bounds as inequalities
 
 The loop's bounds - the loads, the vertical acceleration's band, a sole
-pressing, its cone and its torsion, its centre of pressure, the stops - are
+pressing, the sole's cone, torsion and centre of pressure, the stops - are
 inequalities in every level, solved by a primal-dual active set (exact
 equality-constrained solves by Schur complement, the set warm across ticks, at
-most 20 changes a level); the four ways tried before it are in git (held rows
-scaled, batch saturation, level scaling, ADMM at 30 iterations: 1.07 N m off
-standing).
+most 20 changes a level); the four ways tried before the active set are in git
+(held rows scaled, batch saturation, level scaling, ADMM at 30 iterations:
+1.07 N m off standing).
 
 | Measure | Result |
 | --- | --- |
-| standing, asked to stay, against `machine.stack.wbc.step` | 0.01 N m apart, no bound at its edge |
+| standing, asked to stay, against `machine.stack.wbc.step` | 0.01 N m apart, no bound at the edge |
 | a tick on this host at -O2 | 205 us |
 | in MuJoCo, 3 s | stood, tilt 0.3 deg, drift 25 mm |
 | shoved 60 N from behind | stood, tilt 5.8 deg, no step |
@@ -184,16 +184,16 @@ standing).
   29 under them, the standing sole's load 59 N apart at most. One tick dumped:
   the same net force on the sole, the centre of pressure 7 cm apart, and so the
   ankle's, knee's and hip's torques 17-28 N m apart; the stack's active rows all
-  corner pyramids (one corner unloaded, three on their faces) - its corner
-  forces are variables the 6D wrench has not. Next: the corners' forces as the
-  loop's variables beside the torques, their pyramids its bounds.
+  corner pyramids (one corner unloaded, three on their faces) - the stack's
+  corner forces are variables the 6D wrench has not. Next: the corners' forces
+  as the loop's variables beside the torques, the pyramids the loop's bounds.
 
 ### The corners' forces as variables
 
 Each standing sole's four corner forces, as the python stack has them: the
 wrench's least-norm split among the corners plus six internal forces, variables
 beside the torques; the pyramids (four faces and pressing a corner) and the
-centre of pressure's margin bounds on them; the forces' regularisation on the
+centre of pressure's margin bounds on the forces; their regularisation on the
 twelve components.
 
 | Measure | Result |
@@ -212,11 +212,11 @@ twelve components.
   acceleration, the turns within 0.5 rad/s^2, 1 of 17 m/s^2 of the swing, the
   posture 141-146 rad/s^2 off): the 45 N m is in how the saturated swing's
   compromise is spread over the joints, decided by which pyramid faces are
-  active - the stack's six at its centre-of-mass level (its 1e-3 tie-break
-  toward the lower levels activates them, and it holds them below), the
-  loop's none. Both of the stack's rules tried in the loop: the bounds held
-  below the level that presses them, 35 N m apart (median); its tie-break,
-  27.5, and the loop's own walk 6 steps where 13. Neither kept. Open.
+  active - the stack's six at the centre-of-mass level (activated by the
+  stack's 1e-3 tie-break toward the lower levels and held below), the loop's
+  none. Both of the stack's rules tried in the loop: the bounds held below the
+  level that presses them, 35 N m apart (median); the tie-break, 27.5, and the
+  loop's own walk 6 steps where 13. Neither kept. Open.
 
 ### The active set given room
 
@@ -234,8 +234,8 @@ broken by up to 1 600 (unit rows); at 80 changes a level the bounds hold
   single support (median; 21 with WEP: each solver's own WEP history differs),
   0.04 in double; the loop chatters less (0.75 N m a tick against the stack's
   2.9), achieves more of the swing's ask (7.8 of 34 m/s^2 against 5.6) and
-  draws more torque (|tau| 40.5 against 33.3). The loop's lower speed on its
-  own walk, and so most of its J/m (the housekeeping and the copper a second
+  draws more torque (|tau| 40.5 against 33.3). The lower speed of the loop's
+  own walk, and so most of the J/m (the housekeeping and the copper a second
   over fewer metres), is the next measure: each solver's own walk.
 
 ### The loop in the stack's own space
@@ -243,11 +243,11 @@ broken by up to 1 600 (unit rows); at 80 changes a level the bounds hold
 The loop reformulated with the python stack's variables - every acceleration
 and each standing sole's corner forces in shares of the robot's weight - the
 dynamics' undriven rows, the held joints and the standing soles exact as level
-0, the levels under them in an orthonormal null-space basis cut per level, each
+0, the levels below in an orthonormal null-space basis cut per level, each
 solved by Goldfarb and Idnani's dual active set (a bound in the span of those
 held moves the duals alone), with the stack's two rules: the levels below
 weighed 1e-3 into a level's flat directions, and a bound held with a dual over
-1e-2 kept as an equality below (1e-7 felled it at 38 N, 1e-1 felled the walk).
+1e-2 kept as an equality below (1e-7 fell at 38 N, 1e-1 felled the walk).
 
 | Measure | Loop | The python stack |
 | --- | --- | --- |
@@ -272,7 +272,7 @@ weighed 1e-3 into a level's flat directions, and a bound held with a dual over
   (both fell); bounds never held below (both fell); a bound freed barred
   from returning (bounds left broken).
 - Open: the tick 2.1 ms here (the tie-break's rows, every bound projected
-  into each level's coordinates), its cycles on native and Renode
+  into each level's coordinates), the tick's cycles on native and Renode
   unmeasured.
 - The loop granted WEP a tenth of what the stack did (0.2 s of 12.7 over a
   polar) because `tools.sim.wbc` built a `Core` a tick, and a `Core()` clears
@@ -283,8 +283,7 @@ weighed 1e-3 into a level's flat directions, and a bound held with a dual over
 
 ### The observer under the walking loop
 
-The loop's walk, 8 s at 0.5 m/s asked, with each inner loop under it
-(`--inner`):
+The loop's walk, 8 s at 0.5 m/s asked, with each inner loop (`--inner`):
 
 | Inner loop | Walked | m/s | J/m | Tilt, deg |
 | --- | --- | --- | --- | --- |
@@ -293,10 +292,10 @@ The loop's walk, 8 s at 0.5 m/s asked, with each inner loop under it
 | ESO at 100 rad/s, the drive's residual taken off | 1.89 m | 0.32 | 655 | 1.2 |
 | ESO at 400 rad/s | 1.91 m | 0.32 | 634 | 1.2 |
 
-- Where the joints reverse against the drag every step the observer shows
-  its worth: a tenth more speed and a sixth less energy than the PD the stack
-  walks on, and under the stack's own 792 J/m. Standing it saw nothing
-  (0.1 N m); the walk was its measure.
+- Where the joints reverse against the drag every step the observer pays
+  off: a tenth more speed and a sixth less energy than the PD the stack walks
+  on, and under the stack's own 792 J/m. Standing, the observer saw nothing
+  (0.1 N m); the walk was the measure.
 - Shoved from 8 ways with the observer under the loop, stood of 8: 38 N 8,
   60 N 8 (straight behind too, where the PD fell), 80 N 7, 100 N 4 (the PD 0);
   the stack 8 / 8 / 7 / 7.
@@ -305,11 +304,11 @@ The loop's walk, 8 s at 0.5 m/s asked, with each inner loop under it
 
 Under 100 N the stack and the loop part at 1.08 s on the same state: the
 loop's head, neck and shoulders at their peaks (51 N m, the sign turning
-every 10 ms), its active set 34-41 bounds to the stack's 22-29, the turns
+every 10 ms), the active set 34-41 bounds to the stack's 22-29, the turns
 unmet by 5-60 rad/s^2 - and the robot stays in double support on one sole's edge
 where the stack steps. The stack's centre-of-pressure margins are soft (a
 slack each on the turns' level, weighed 1e3); the loop's were hard, so with
-the centre of pressure at its margin only the head and the arms were left
+the centre of pressure at the margin only the head and the arms were left
 to turn the robot. The margins soft the same way (WBC_S slacks), the
 band hard as before:
 
@@ -331,27 +330,26 @@ band hard as before:
 - At 120 N the robot falls 7 of 8 where the stack 5: open.
 - The slacks' rows weigh sqrt(1e3) and set the level's scale, so the robot's
   form below enters the turns' level at a swinging sole's own weight where the
-  stack has it at 1e-3. Standing on one sole the loop meets 15 of 115 m/s^2 of a
-  sole asked back, the stack 97. The slack scaled to a unit row instead - the
-  same problem, the stack's tie-break - it meets 93, and:
+  stack has the form at 1e-3. Standing on one sole the loop meets 15 of
+  115 m/s^2 of a sole asked back, the stack 97. The slack scaled to a unit row
+  instead - the same problem, the stack's tie-break - the loop meets 93, and:
 
-| On the loop, PD under it | Slack rows at sqrt(1e3) | The slack scaled |
+| On the loop, inner loop PD | Slack rows at sqrt(1e3) | The slack scaled |
 | --- | --- | --- |
 | Walk, 8 s at 0.5 m/s asked | 2.47 m, 0.41 m/s, 259 J/m | 1.64 m, 0.27 m/s, 798 J/m |
 | Stood of 8 at 38 / 60 / 80 / 100 / 120 N | 8 / 8 / 7 / 2 / 0 | 8 / 7 / 6 / 6 / 0 |
 | WEP over the 100 N polar | 1.4 s | 21.1 s |
 | Three hops at 10 m/s^2 | 10.3 deg | 17.7 deg |
 
-- The robot's walk's economy on the loop is its form's weight on the turns'
-  level, not the margins' softness: the stack's own walk is 792 J/m. Not kept;
-  the hops at 14 and 18 m/s^2 fall either way.
-- On the gearboxes with their play (drives.md, A printed box's play) the loop
-  with its observer stands 8 of 8 at 100 N, the PD under it 2.
+- The economy of the robot's walk on the loop is the form's weight on the
+  turns' level, not the margins' softness: the stack's own walk is 792 J/m.
+  Not kept; the hops at 14 and 18 m/s^2 fall either way.
+- On the gearboxes with play (drives.md, A printed box's play) the loop with
+  the observer stands 8 of 8 at 100 N, with the PD 2.
 - The loop's state was 1 174 KB in doubles (`wbc_stack_t`): the
-  levels' rows and their tie-breaks 266 KB each (5 x 96 x 71), the bounds
-  and their reduced rows 89 KB each (160 x 71), ten 71 x 71 matrices 39 KB
-  each. The H753 has 1 MB in all, 512 KB of it the AXI SRAM the big buffers
-  sit in.
+  levels' rows and tie-breaks 266 KB each (5 x 96 x 71), the bounds and the
+  reduced rows 89 KB each (160 x 71), ten 71 x 71 matrices 39 KB each. The
+  H753 has 1 MB in all, 512 KB the AXI SRAM the big buffers sit in.
 
 ### The loop's diet
 
@@ -360,15 +358,15 @@ the 100 N polar as before:
 
 | Gone | KB | How |
 | --- | --- | --- |
-| the tie-break's rows below, projected | 270 | each row projected once, its curvature summed into a scratch, weighed once the largest column is known |
-| four levels' rows | 213 | one level laid at a time into `la`, a solve laying each level it needs (`relay`) |
+| the tie-break's rows below, projected | 270 | each row projected once, the row's curvature summed into a scratch, weighed once the largest column is known |
+| four levels' rows | 213 | one level laid at a time into `la`, a solve laying each level needed (`relay`) |
 | the curvature H | 39 | formed in K's own storage |
 | the next basis | 39 | built where the level's rows were, those in `qq` by then |
 | a Gram scratch | 18 | unused |
 
 - Tried and dropped: the rows in floats, the arithmetic in doubles (the
   level's, the bounds', the bounds' reduced, 117 KB): standing exact, the
-  walk fell at its first step - a bound's violation on O(10-100) variables
+  walk fell at the first step - a bound's violation on O(10-100) variables
   carries 1e-5 from a float row where the active set judges at 1e-7.
 - The bounds reduced only as they enter the set, the violations checked in
   full coordinates (`reduced`, `gs`): 541 KB, the tick 1.6-1.7 ms (2.0-2.1),
@@ -380,21 +378,21 @@ the 100 N polar as before:
 ### The loop on the image
 
 Device 13 op 0 ticks the loop on the model's stand (`cmd_wbc.c`). The state
-lives in the acquisition ring while it ticks (`Board_DaqLend`: the ring 480 KB,
-lent idle and emptied; 471 + 448 KB never fit the AXI's 512), the body's 31 KB
-in DTCM. On Renode at its own 100 MIPS - its DWT counts virtual time, 4.75
-cycles an instruction - a tick is 124.9 M cycles cold and warm alike (4 passes,
-no bound held on the stand): 26.3 M instructions, 55 ms on the M7 at one a cycle
-against the 1 ms of a 1 kHz loop; the Release image 24.9 M, 52 ms. The image's
-torques are the host loop's within 1e-3 N m. The gap is the formulation's cost,
-not its memory: five dense levels over 71 variables, each relaying the levels
-below.
+lives in the acquisition ring while the loop ticks (`Board_DaqLend`: the ring
+480 KB, lent idle and emptied; 471 + 448 KB never fit the AXI's 512), the
+body's 31 KB in DTCM. At Renode's own 100 MIPS - the DWT counting virtual
+time, 4.75 cycles an instruction - a tick is 124.9 M cycles cold and warm
+alike (4 passes, no bound held on the stand): 26.3 M instructions, 55 ms on
+the M7 at one a cycle against the 1 ms of a 1 kHz loop; the Release image
+24.9 M, 52 ms. The image's torques are the host loop's within 1e-3 N m. The
+gap is the formulation's cost, not the memory: five dense levels over 71
+variables, each relaying the levels below.
 
 ## The Schlesinger transport against the support polygon
 
 The Hitchin bus's sliding-contact transport (TODO 16) run offline on 8 s of
 the robot's walk: each insole patch a pole z_i = lever arm times exp(j bearing)
-about its CoM on the ground plane, its residue the patch's MuJoCo wrench
+about the robot's CoM on the ground plane, the residue the patch's MuJoCo wrench
 in units of the robot's weight (306 N; raw newtons diverge - the brackets are
 bilinear), d mu_i = 0.98 sum_j [mu_i, mu_j] Re d log(z_i - z_j) with se(3)* read
 as twists by the Plucker pairing ((m, f) <-> (f, m)), poles within 0.025
@@ -404,19 +402,20 @@ clamped, |d log| capped 0.2 a pass, Jacobi (updating in sequence broke the sum
 hard guarantee, exact by antisymmetry; the transported allocation tracks the
 walk's true transfer no better than a frozen one (RMS 94.4 vs 91.5 N a patch,
 worst 305 vs 303) - walking's redistribution is willed, heel to toe and leg to
-leg, not isomonodromic -; and it knows no inequality: 35.7 % of transported
-patch wrenches sit outside the text's 0.65 cone (the truth 30.2 against that
-cone; the model's mu is 1.0), unilaterality unviolated here. So: no substitute
-for the support polygon - the polygon (the capture point in the hull,
-`errand._settled`; the cones) is the feasibility gate and stays; the transport
-is an allocator between feasible allocations while patches slide, under the
-gate, in place of a re-solved QP's jumping. In the loop (the python twin,
-`wrench._patch`'s split pinned as the transport carries it instead of as felt,
-exec-patched): the low chair's sit never holds two contacts on the seat (1 108
-passes, max 1) - nothing to transport, outcome identical -; the bed's lie does
-(mattress max 3, 642 multi passes) and the transport chatters more than the felt
-pin on every patch - split change a pass p95 6.0 vs 4.6 N on the mattress, its
-worst spike 93 vs 47, hands 4.1 vs 2.4 - the settle's redistribution is willed
-too, and the transport holds stale shares the re-seed then snaps. The felt pin
-stays; item 16's in-loop case needs the scoot's real sliding (item 13) and the
-text's whole composite (the twistor's J beside Re d log), not op 3 alone.
+leg, not isomonodromic -; and the transport knows no inequality: 35.7 % of
+transported patch wrenches sit outside the text's 0.65 cone (the truth 30.2
+against that cone; the model's mu is 1.0), unilaterality unviolated here. So:
+no substitute for the support polygon - the polygon (the capture point in the
+hull, `errand._settled`; the cones) is the feasibility gate and stays; the
+transport is an allocator between feasible allocations while patches slide,
+under the gate, in place of a re-solved QP's jumping. In the loop (the python
+twin, `wrench._patch`'s split pinned as the transport carries the split instead
+of as felt, exec-patched): the low chair's sit never holds two contacts on the
+seat (1 108 passes, max 1) - nothing to transport, outcome identical -; the
+bed's lie does (mattress max 3, 642 multi passes) and the transport chatters
+more than the felt pin on every patch - split change a pass p95 6.0 vs 4.6 N on
+the mattress, the worst spike 93 vs 47, hands 4.1 vs 2.4 - the settle's
+redistribution is willed too, and the transport holds stale shares the re-seed
+then snaps. The felt pin stays; item 16's in-loop case needs the scoot's real
+sliding (item 13) and the text's whole composite (the twistor's J beside
+Re d log), not op 3 alone.

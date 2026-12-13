@@ -39,21 +39,21 @@ FAILED = os.path.join(os.path.dirname(OUT_DIR), 'build', 'notebooks_failed.json'
 INDEX = 'README.md'
 INDEX_TEXT = """# The notebooks
 
-%d short papers on the board, each run as it stands: no board, no cable.
-They are generated: `host/tools/notebooks/` is their source.
+%d short papers on the board, each run as written: no board, no cable.
+They are generated: `host/tools/notebooks/` is the source.
 
 ## Before the first one
 
 1. `setup.ps1` once: the packages, the kernel `%s`,
    the firmware image, Renode.
 2. Open a paper in VS Code and pick that kernel.
-3. Run All. `MODE` in its Setup says where it runs: `EMULATED` is this
+3. Run All. The Setup's `MODE` says where the paper runs: `EMULATED` is this
    host's firmware image on Renode, and the host's own stand-in where no
    emulator runs.
 
 ## The papers, in reading order
 
-| paper | what it shows | runs on |
+| paper | what the paper shows | runs on |
 | --- | --- | --- |
 %s
 
@@ -64,15 +64,15 @@ port - `coaxial.comm.ports.find()` names the first that answers.
 
 ## Changing one
 
-A paper is written from `host/tools/notebooks/<its name>.py`: edit that, not
-the notebook - what is typed into a notebook is gone when it is next laid.
+A paper is written from `host/tools/notebooks/<its name>.py`: edit the module,
+not the notebook - text typed into a notebook is gone at the next laying.
 
 ```powershell
 python host/tools/notebooks/current.py
 ```
 
-The script lays the papers behind their sources - run again where their code
-changed, with the outputs they have where only their prose did; `setup.ps1`
+The script lays each paper behind the source: run again where the code
+changed, laid with the outputs kept where only the prose did; `setup.ps1`
 and every pull and rebase do the same.
 """
 

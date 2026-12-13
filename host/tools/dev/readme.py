@@ -85,20 +85,20 @@ def pages(tree, _source):
             title, _, shows = _told(tree, path).partition(': ')
             rows.append('| `%s` | %s | %s |' % (name, title, shows))
     return ['%d pages on the front page, each drawn in braille on the terminal:' % len(rows), '',
-            '| page | titled | what it shows |', '| --- | --- | --- |'] + rows
+            '| page | titled | what the page shows |', '| --- | --- | --- |'] + rows
 
 
 def packages(tree, _source):
     """host/'s packages, each by what its own __init__ says it is."""
     rows = ['| `%s/` | %s |' % (path.rsplit('/', 1)[0], _told(tree, path))
             for path in tree.under('host/', '/__init__.py') if path.count('/') == 2]
-    return ['| package | what it is |', '| --- | --- |'] + rows
+    return ['| package | what the package is |', '| --- | --- |'] + rows
 
 
 def types(tree, _source):
     """The machine types `Machine.discover` knows: the keys of machine.rig.routines.TYPES."""
     names = _keys(tree, 'host/machine/rig/routines.py', 'TYPES')
-    return textwrap.wrap('%d machine types, each its limbs and its routines (`Machine.discover`): %s.'
+    return textwrap.wrap('%d machine types, each with limbs and routines (`Machine.discover`): %s.'
                          % (len(names), ', '.join('`%s`' % n for n in names)), 79)
 
 
@@ -114,13 +114,13 @@ def cores(tree, source):
 def notebooks(tree, _source):
     """The papers: the keys of tools.notebooks.MODULES, in their reading order."""
     names = _keys(tree, 'host/tools/notebooks/__init__.py', 'MODULES')
-    return textwrap.wrap('%d executed papers in `notebook_examples/`, each written from its module in '
+    return textwrap.wrap('%d executed papers in `notebook_examples/`, each written from a module in '
                          '`host/tools/notebooks/`: %s.' % (len(names), ', '.join(names)), 79)
 
 
 def suites(tree, _source):
     """How many suites host/tests/ holds."""
-    return ['%d suites in `host/tests/`, each a plain script with its own tally.' % len(_suites(tree))]
+    return ['%d suites in `host/tests/`, each a plain script with a separate tally.' % len(_suites(tree))]
 
 
 def setup(tree, _source):
@@ -133,7 +133,7 @@ def setup(tree, _source):
         name, rest = line.split(None, 1)
         does, where = rest.rsplit(None, 1)
         rows.append('| `%s` | %s | `%s` |' % (name, does.strip(), where.replace('\\', '/')))
-    return ['| stage | what it does | where |', '| --- | --- | --- |'] + rows
+    return ['| stage | what the stage does | where |', '| --- | --- | --- |'] + rows
 
 
 def python(tree, _source):

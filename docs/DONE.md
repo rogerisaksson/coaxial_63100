@@ -1,7 +1,7 @@
 # Done
 
 What left [TODO](TODO.md), the oldest first; a line's numbers are in the file
-it names. A closed item is cut from the list and gets its line here, last;
+the line names. A closed item is cut from the list and gets a line here, last;
 the two hundred and fifty before these: [DONE_1-50](DONE_1-50.md),
 [DONE_51-100](DONE_51-100.md), [DONE_101-150](DONE_101-150.md),
 [DONE_151-200](DONE_151-200.md), [DONE_201-250](DONE_201-250.md).
@@ -63,7 +63,7 @@ the two hundred and fifty before these: [DONE_1-50](DONE_1-50.md),
     is 7.4 % worst (play 1.1 %) and all 20 chair sit/rise, slide-off and 220 N
     shove-fall sweeps (rigid and boxed) raise 0 false alarms (`test_wear`
     15/15).
-4. The aerobat's aerodynamics from its form (`machine/aircraft/aerobat_form.py`,
+4. The aerobat's aerodynamics from the form (`machine/aircraft/aerobat_form.py`,
     `machine/aircraft/aerobat/form.py`, `machine/aircraft/crafts.toml`,
     `machine/aircraft/polars.py`, `machine/aircraft/airframes.py`,
     `machine/aircraft/compile.py`, `machine/aircraft/airfield.py`,

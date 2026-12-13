@@ -1,4 +1,4 @@
-"""THERMAL OBSERVER: where the heat sits, drawn on the board itself."""
+"""THERMAL OBSERVER: where the heat sits, drawn on the board."""
 from terminal.loader import call, common
 
 HEADLINE, KEY, WHAT = 'THERMAL OBSERVER', 'T', 'thermals estimation'

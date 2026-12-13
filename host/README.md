@@ -38,7 +38,7 @@ put back as found, the subsystems by name (`.daq`, `.imu`, `.angle`, `.thermal`,
 [../README.md](../README.md); the notebooks are `../notebook_examples/`.
 `pip install -e host/` makes the packages importable anywhere and hands out
 `coaxial`, `coaxial-dbg` and `coaxial-mcp` as commands; `pyproject.toml` reads
-its dependencies from `requirements.txt`, so the two cannot drift. From a shell:
+the dependencies from `requirements.txt`, so the two cannot drift. From a shell:
 
 ```text
 python -m coaxial all
@@ -66,26 +66,26 @@ for i in range(len(ntc)):
     print(t[i] - t[0], ntc[i])
 ```
 
-The frame already says what each column is, so a plot needs no help
-naming them - `df.filter(like=' (A)')` is the currents and
-`df.filter(like='PWMU')` the U leg, in plain pandas.
+The frame already says what each column is, so a plot needs no help naming the
+columns - `df.filter(like=' (A)')` is the currents and `df.filter(like='PWMU')`
+the U leg, in plain pandas.
 
-`series()` is the common case - one channel and its values - and takes the
-name as loosely as `configure()` does, because a long channel name is what
-makes the shape worth having. `columns()` is the whole table the same way.
-A record underneath carries `start_time`, `dt` (MEASURED, from the gap to
-the next), `channel_name`, `samples`, and `value('NTC')` for one of them.
+`series()` is the common case - one channel's values - and takes the name as
+loosely as `configure()` does, because a long channel name is what makes the
+shape worth having. `columns()` is the whole table the same way. A record
+underneath carries `start_time`, `dt` (MEASURED, from the gap to the next),
+`channel_name`, `samples`, and `value('NTC')` for one of them.
 
 `with daq` is the bracket a task wants and not for tidiness: a script that
-dies between `start()` and `stop()` leaves the board sampling, and the next
-run is refused until somebody clears it by hand.
+dies between `start()` and `stop()` leaves the board sampling, and the next run
+is refused until somebody clears the board by hand.
 
 `daq.enable()` powers AFE_ON, which powers the converter's REFERENCE and
 not only the signal path: off, every channel reads exact mid-scale and the
 NTC exactly 25.00 C - plausible, and not a measurement. The enable is on
-the acquisition rather than on `afe` because the rail is REFERENCE COUNTED -
-taken here it is released when the session closes, Ctrl+C included, while
-`board.afe.on()` takes one that nothing gives back.
+the acquisition rather than on `afe` because the rail is REFERENCE COUNTED - a
+claim taken by the acquisition is released when the session closes, Ctrl+C
+included, while `board.afe.on()` takes one that nothing gives back.
 
 ## Notebooks
 
@@ -98,21 +98,21 @@ with daq:                            # a rolling window, live
         redraw(df)
 ```
 
-`frame()` gives a DataFrame indexed by time with one column per channel -
-the sampled pins included, so a gate duty and the current it produced are
+`frame()` gives a DataFrame indexed by time with one column per channel - the
+sampled pins included, so a gate duty and the current the duty produced are
 columns of the SAME record. `scaled=True` adds real-unit columns from the
 board's own calibration beside the codes.
 
-`frames()` is the live case: it keeps the last `window` seconds of
-RECORDS and builds each frame from them, so nothing is concatenated and
-nothing grows. A plot that trims by hand becomes the bottleneck that fills
-the board's ring, which is the bookkeeping this exists to take away.
-Drawing is plain matplotlib - `notebook_examples/acquisition.ipynb` puts the
-phase currents over one axis per leg, HS and LS.
+`frames()` is the live case, keeping the last `window` seconds of RECORDS and
+building each frame from them, so nothing is concatenated and nothing grows. A
+plot that trims by hand becomes the bottleneck that fills the board's ring,
+which is the bookkeeping the window exists to take away. Drawing is plain
+matplotlib - `notebook_examples/acquisition.ipynb` puts the phase currents over
+one axis per leg, HS and LS.
 
-pandas is imported **where it is called**, so the library still runs on a
-bench without it: `columns()` is a dict of plain lists, which is what
-`DataFrame` takes anyway.
+pandas is imported **where called**, so the library still runs on a bench
+without pandas: `columns()` is a dict of plain lists, which is what `DataFrame`
+takes anyway.
 
 `notebook_examples/motion.ipynb` needs no board at all: the 5230SL and an
 APC20x10E from rest to 6717 rpm and back on a raised-cosine profile, the power
@@ -123,21 +123,20 @@ d-axis probe, speed PI, current PI - and `identify` (`motor.sysid`) pulls R, Ld,
 Lq and lambda back out of the run, uncertainties attached.
 
 `notebook_examples/drive.ipynb` compiles the firmware's own control law and
-searches its tuning against thousands of drawn plants across the 23-63 V link
-sweep, sharded on the relay - the controller schedule, its robustness, and the
+searches the tuning against thousands of drawn plants across the 23-63 V link
+sweep, sharded on the relay - the controller schedule, the robustness, and the
 speed where back-EMF alone loses the rotor.
 `notebook_examples/commissioning.ipynb` is the bench-day procedure end to end -
 commission, identify, search a robust tune with the compiled control law, write
 the calibration record, verify - rehearsed against the stand-in until a motor
-can answer. Every notebook is checked in with its outputs, so it reads without
-running.
+can answer. Every notebook is checked in with outputs and reads without running.
 
-**Zero and span belong to the calibration block**, not to the acquisition
-one: they write the calibration record, so they live where it does.
+**Zero and span belong to the calibration block**, not to the acquisition one:
+they write the calibration record, so they live with the record.
 `board.calibration.compensate(name, gain=, offset=)` writes one
 channel's gain and offset into the calibration record - classic offset then
-gain, `(code - offset) * gain`, in the order the board applies them. `gain`
-is a plain multiplier here and parts per million on the wire. Either may be
+gain, `(code - offset) * gain`, in the order the board applies them. `gain` is a
+plain multiplier in the call and parts per million on the wire. Either may be
 left out to keep what the channel has.
 
 ```python
@@ -146,55 +145,55 @@ cal.tare('phaseU', auto=True, save=False)   # measure now, write it
 cal.tare()                                  # every current channel, saved
 ```
 
-`tare()` is a measurement and then a `compensate()`: with `auto` it reads a
-burst here and writes the mean as the offset, and with `auto=False` it asks
-the board to do both in one op. Refused with the AFE off - it powers the
-converter's reference, so every channel reads exact mid-scale and a tare
-against that stores a plausible number that means nothing. The board keeps
-it either way: `save=True` commits the record to flash, so the next session
-and every other host read the channel the same way.
+`tare()` is a measurement and then a `compensate()`: with `auto` the host reads
+a burst and writes the mean as the offset, and with `auto=False` the board does
+both in one op. Refused with the AFE off - the AFE powers the converter's
+reference, so every channel reads exact mid-scale and a tare against mid-scale
+stores a plausible number that means nothing. The board keeps the tare either
+way: `save=True` commits the record to flash, so the next session and every
+other host read the channel the same way.
 
-**Single shot.** `daq.capture('phaseU', 'phaseV')` is the opposite of a
-stream: no chain, nothing gating it, every sweep the loop manages becoming
-a record until the ring is full - and only then does the slow link get
-involved. The board samples ahead of the link for as long as the ring
-lasts, which is what having one is for. `records` defaults to what the
-board says its ring holds at this stride, so the burst ends when the
-buffer is full rather than at a number somebody guessed, and nothing is
-dropped by construction.
+**Single shot.** `daq.capture('phaseU', 'phaseV')` is the opposite of a stream:
+no chain, nothing gating the capture, every sweep the loop manages becoming a
+record until the ring is full - and only then does the slow link get involved.
+The board samples ahead of the link for as long as the ring lasts, which is what
+a ring is for. `records` defaults to what the board says the ring holds at the
+stride, so the burst ends when the buffer is full rather than at a number
+somebody guessed, and nothing is dropped by construction.
 
-**Buffers.** `daq.configure_buffer(10000)` sizes the circular buffer in
-RECORDS. With a broker in the path that is the BROKER'S ring, and every
-client on it - another process, another thread, a view and a chat session
-at once - reads that one ring from its own cursor without taking records
-from the others. A reader lapped by the writer is told how many it lost in
-`buffered['lost']`; a gap nobody counted is the one outcome a shared ring
-must not have.
+**Buffers.** `daq.configure_buffer(10000)` sizes the circular buffer in RECORDS.
+With a broker in the path the buffer is the BROKER'S ring, and every client on
+the broker - another process, another thread, a view and a chat session at
+once - reads the one ring from a private cursor without taking records from the
+others. A reader lapped by the writer is told how many records were lost in
+`buffered['lost']`; a gap nobody counted is the one outcome a shared ring must
+not have.
 
-`catalogue()` is the board's own list - analog channels and sampled pins
-off `0x6D`, plus the sensor fields - each row saying its kind and whether
-`configure()` can ask for it. The sensor fields (orientation, acceleration,
-rotation rate, magnetic field, shaft angle) ride any software-clocked
-record since MINOR 7 - four-word SNAPSHOTS beside the sums:
+`catalogue()` is the board's own list - analog channels and sampled pins off
+`0x6D`, plus the sensor fields - each row saying the kind and whether
+`configure()` can ask for the row. The sensor fields (orientation, acceleration,
+rotation rate, magnetic field, shaft angle) ride any software-clocked record
+since MINOR 7 - four-word SNAPSHOTS beside the sums:
 `configure('phaseU', 'shaft angle')`, and `frame()` scales them. On older
 firmware the rows are listed and refused with the reason.
 
-`start()` puts a reader thread on the link and `read()` takes from the
-queue it fills, so the loop body costs the link nothing. Every read answers
-its own backlog, so pacing costs no extra round trip. `daq.buffered` is
+`start()` puts a reader thread on the link and `read()` takes from the thread's
+queue, so the loop body costs the link nothing. Every read's answer carries the
+backlog, so pacing costs no extra round trip. `daq.buffered` is
 both ends: `{'host', 'peak', 'dropped', 'backlog', 'reads', 'records',
 'rate', 'lost', 'cursor'}`.
 
 ## Two rules the library keeps
 
-**Nothing returns a status.** Every call produces its result or raises from
-`coaxial.errors`. `connect()` has no partial success: a caller holding the
-list knows every board in it answered.
+**Nothing returns a status.** Every call produces a result or raises from
+`coaxial.errors`. `connect()` has no partial success: a caller holding the list
+knows every board in the list answered.
 
 **Scaling comes from the board.** Every conversion lives in the calibration
-record (`0x6E` device 3); `board.analog.scaling()` reads it and the cooked reads
-use it. `NtcParams` and `DividerParams` (`scaling.py`) override it for a fixture
-with a calibrated meter - an argument, not new firmware.
+record (`0x6E` device 3); `board.analog.scaling()` reads the record and the
+cooked reads use the scaling. `NtcParams` and `DividerParams` (`scaling.py`)
+override the scaling for a fixture with a calibrated meter - an argument, not
+new firmware.
 
 ## Tests
 
@@ -216,7 +215,8 @@ python -m coaxial_mcp --port COM4        # stdio JSON-RPC
 python -X utf8 tools/dev/run_tests.py --file test_mcp.py   # drives it over stdio
 ```
 
-`../.mcp.json` registers it for this workspace. Sixteen tools, not one per
+`../.mcp.json` registers the server for this workspace. Sixteen tools, not one
+per
 firmware command, because the whole tool list is re-read on every turn:
 `board_info`, `docs`, `self_test`, `analog_read`, `afe_power`, `devices`,
 `digital_read`, `imu`, `angle`, `orientation`, `gpio_pin`, `gpio_port`,
@@ -231,7 +231,7 @@ JSON, indented, full key names       2457 chars  ~614 tokens
 8.8x
 ```
 
-That tool list was ~560 tokens; a pin read cost 1 token of result, a
+The seven-tool list was ~560 tokens; a pin read cost 1 token of result, a
 whole-board analog sweep 69. `board_info` returns the channel map once and
 readings refer to short names afterwards. Errors are one line carrying the
 way out:
@@ -254,10 +254,10 @@ python -m coaxial_ollama --ask "what does the NTC read right now?"
 python -X utf8 tools/dev/run_tests.py --file test_ollama_tools.py   # no board, no ollama
 ```
 
-The model measures; it is never told the limit and never asked for a
-verdict. `Limit` (`testline/plan.py`, re-exported by `coaxial_ollama.plan`)
-judges in Python from a file under revision control, so a step's result is
-traceable to the plan rather than to a sampling temperature.
+The model measures, never told the limit and never asked for a verdict. `Limit`
+(`testline/plan.py`, re-exported by `coaxial_ollama.plan`) judges in Python from
+a file under revision control, so a step's result is traceable to the plan
+rather than to a sampling temperature.
 
 Defaults are read-plus-code: board reads, `run_python`, and programs from
 `--allow`. Pin writes and the test gate need `--allow-writes`; `--confirm`
@@ -288,9 +288,9 @@ Where the tokens went, measured on this tree:
 
 Five choices, no magic: a seventy-token system prompt, a tool subset
 (`--tools read|code|pins|build|motion|docs|all|none`), `--words` capping the
-answer, `think` off where the model supports it, and old tool results
-stubbed to their first line. Cost is tracked, not printed: `/cost` and
-`/ctx` show it, `--budget N` stops the session there.
+answer, `think` off where supported, and old tool results stubbed to their first
+line. Cost is tracked, not printed: `/cost` and `/ctx` show the cost,
+`--budget N` stops the session at the budget.
 
 The commands that cost nothing:
 

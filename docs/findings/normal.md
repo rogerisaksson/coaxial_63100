@@ -11,13 +11,13 @@ The robot's walk on the loop: [orthokinematics](orthokinematics.md).
 mocap take and an animation compare alike; a band each:
 
 - Textbook gait: the knee all but straight at landing, 15-20 deg bent under
-  load, 35-45 as its toes leave at 60 % of the stride, 60-70 swinging; the
+  load, 35-45 as the toes leave at 60 % of the stride, 60-70 swinging; the
   pelvis turning 6-10 deg.
 - A woman's walk against a man's: the pelvis rolling more, a higher cadence
   on a shorter step, the feet nearer the line.
-- A foot lands with its ankle furthest ahead of the hips and lifts with its
-  toes furthest behind them (Zeni 2008), 3-6 % of a stride late: over
-  ground, on the spot and on a treadmill alike.
+- A foot lands with the ankle furthest ahead of the hips and lifts with the toes
+  furthest behind the hips (Zeni 2008), 3-6 % of a stride late: over ground, on
+  the spot and on a treadmill alike.
 - Lengths in legs, times in sqrt(leg / g).
 
 ## Walks off the band
@@ -29,16 +29,16 @@ Distance off the band in the bands' widths:
 | six mocap walks | 0.00 (four), 0.12, 0.20 | pelvis roll 3.8 deg (5-15); feet 0.26 legs apart (0.02-0.22) |
 | a studio's catwalk loop | 0.26 | - |
 | a runway take | 1.37 | arms 82 deg, roll 23 |
-| hand-keyed loops | 1-2 | no roll in their rig's hips |
+| hand-keyed loops | 1-2 | no roll in the rig's hips |
 | the loop, striding (`tools/sim/ortho.py --walk --to 40 --look`) | 2.46-2.49 | knee at landing 32.4 deg (0-12); walk ratio 1.02 (1.1-1.8); knee swinging 49.4 (52-78); knee at lift 20.0 (30-60); elbow 2.7 (5-45) |
 
 ## Reference take
 
 `tests/takes/walk.fbx`: 355 frames, 6 s, 134 kB, binary FBX 7400, a LimbNode a
 segment by HumanIK's names; read back 0.000 mm off over 20 joints. The take's
-stamp is fixed; its FileId and its footer's code derive from that stamp as in
-the FBX SDK's own files, 48 of 48: the footer three passes over the stamp's
-digits, the FileId one.
+stamp is fixed; the FileId and the footer's code derive from the stamp as in the
+FBX SDK's own files, 48 of 48: the footer three passes over the stamp's digits,
+the FileId one.
 
 ## Tests
 
@@ -72,17 +72,17 @@ digits, the FileId one.
 
 4. **Discovery of Hidden Constraints:**
    Mocap demonstrates *what* biology executes; development systematically
-   deduces *why* (the underlying mechanical or energetic cost). Constraints
-   are identified and priced until the solver's most economical, least-effort
+   deduces *why* (the underlying mechanical or energetic cost). Constraints are
+   identified and priced until the solver's most economical, least-effort
    solution is naturally isomorphic to normative biological motion. Once
-   compiled and deployed to the MCU, mocap is completely erased from the
-   equation-leaving only the first-principles physics it demanded.
+   compiled and deployed to the MCU, mocap is erased from the equation-leaving
+   only the first-principles physics mocap demanded.
 
 ## Words
 
-`normal.WORDS`, `normal.GAITS`. Each quality is read against its
-opposite (stiff against soft). A word is how far its measures are out of
-their bands on its side, in the bands' widths, said from 0.1:
+`normal.WORDS`, `normal.GAITS`. Each quality is read against the opposite (stiff
+against soft). A word is how far the word's measures are out of band on the
+word's side, in the bands' widths, said from 0.1:
 
 | Word | Measures over (+) or under (-) their bands |
 | --- | --- |
@@ -101,8 +101,8 @@ their bands on its side, in the bands' widths, said from 0.1:
 | leaning, leaning back | trunk lean +, - |
 | slow, brisk | pace -, + |
 
-A gait is its words: on stilts stiff; Groucho's crouched; a catwalk swaying
-and not wide; a run flying:
+A gait is words: on stilts stiff; Groucho's crouched; a catwalk swaying and not
+wide; a run flying:
 
 | Walk | Words | Gait |
 | --- | --- | --- |

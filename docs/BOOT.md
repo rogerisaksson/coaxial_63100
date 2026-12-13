@@ -3,22 +3,22 @@
 The bootloader is the only firmware a node keeps for good. The application
 runs from RAM and comes from the master over Modbus RTU: every node of a
 type, by broadcast, at power-up. Flash keeps a sealed copy for a power-up
-with no master. A host always runs the image it was built with, so nothing
-on a node is versioned. On the bench board over the ST-Link's port;
+with no master. A host always runs the image of the host's own build, so
+nothing on a node is versioned. On the bench board over the ST-Link's port;
 10 Mbit and a power cycle are open.
 
 ## Principle: the checksum is the gate
 
 - An image is named by size and CRC-32, never by a version. `erase` offers
-  one. A node whose RAM or store already holds it keeps it: verified at
-  once, nothing streamed.
-- The store is flash, written only when `seal` asks to persist and it
-  holds another image; its seal word is programmed last, so a store
+  one. A node whose RAM or store already holds the image keeps the copy:
+  verified at once, nothing streamed.
+- The store is flash, written only when `seal` asks to persist and the store
+  holds another image; the seal word is programmed last, so a store
   interrupted anywhere holds nothing.
 - Nothing runs unverified. At reset the bootloader recomputes the CRC over
-  RAM (a warm reset) or over the store before copying it, then jumps.
-- The record is compared word by word with its sector and programmed only
-  where it differs.
+  RAM (a warm reset) or over the store before copying the image, then jumps.
+- The record is compared word by word with the record's sector and
+  programmed only where the words differ.
 
 ## Memory map (`boot.h`)
 
@@ -30,14 +30,14 @@ on a node is versioned. On the bench board over the ST-Link's port;
 | 0x30000000 | 288 K | RUN: D2 SRAM1..3, where the application is linked and runs |
 
 - The application fits: 219 K Debug, 205 K Release. The app uses no D2 SRAM
-  otherwise. The bootloader enables its clocks and leaves them on through the
-  jump.
+  otherwise. The bootloader enables the SRAM's clocks and leaves them on
+  through the jump.
 - Image: `boot_header_t` at +0x400 ('CXAP', size = linker `_app_size`,
   version, type). Valid = SP in DTCM, thumb reset vector inside RUN, magic
   and type match, size in range.
 - The image's first word (8 vectors) is written last, on `seal`.
 - Host side: `coaxial.devices.boot.image_of(elf)` cuts the image from the ELF's
-  load segments. `store_of(image)` puts the seal word in front of it.
+  load segments. `store_of(image)` puts the seal word in front of the image.
 
 ## What a node knows
 
@@ -49,8 +49,8 @@ on a node is versioned. On the bench board over the ST-Link's port;
   and crc of the image verified. `Board_BootInit` applies unit id and
   termination. No magic (a debugger started the app) = unit 1, image unknown.
 - The slot's identity (`boot_hand_over`): this run's assign; else what a warm
-  slot holds; else unit 0, and the application keeps its own unit 1. Unit 247
-  is a blank node in its bootloader, never an application.
+  slot holds; else unit 0, and the application's own unit 1 holds. Unit 247
+  is a blank node in the bootloader, never an application.
 - Unit id = position down the limb. The last node closes the 120 ohm
   termination (PE14).
 
@@ -87,7 +87,7 @@ seal      per node, [persist]: record, first word, store where it differs
 go        broadcast
 ```
 
-The bootloader works inside its receive path, so the master waits
+The bootloader works inside the receive path, so the master waits
 (`coaxial.devices.boot`: ERASE_S, CHUNK_S, VERIFY_S, SEAL_S, PERSIST_S).
 A chunk's frame is 232 B: 20.1 ms on the wire at 115 200, which the host
 waits out. Measured on the ST-Link's port: 201 544 B, 900
@@ -100,10 +100,10 @@ costs round trips only.
 `Coaxial63100.open()` on a real board compares `state`'s image with this host's
 build (`$COAXIAL_IMAGE`, else the newest `build/*/coaxial_63100.elf`). If they
 differ, `coaxial.devices.boot.load` sends `stay`, runs the master's sequence on
-that one node at unit 247 with its unit, position and flags given back,
-persists, sends `go`, hands the ST-Link's port from the console it wakes as,
-and waits until the application names the new image. That happens once per
-build; the ST-Link's port costs ~22 s. Exceptions:
+that one node at unit 247 with the node's unit, position and flags given back,
+persists, sends `go`, hands the ST-Link's port from the console the port wakes
+as, and waits until the application names the new image. The load happens once
+per build; the ST-Link's port costs ~22 s. Exceptions:
 
 - No build at hand: nothing is compared.
 - Image (0, 0), meaning a debugger started the app: left alone.

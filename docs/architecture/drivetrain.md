@@ -1,7 +1,7 @@
 # Architecture: Drivetrain
 
-From the motor to the joint: the PMSM, the drive's law on its board, what
-the drive turns through, the drives as bought, the buses their boards
+From the motor to the joint: the PMSM, the drive's law on the board, what
+the drive turns through, the drives as bought, the buses the boards
 share. A drive's heat: [thermals](thermals.md). Findings:
 [drive](../findings/drive.md), [drives](../findings/drives.md),
 [stacks](../findings/stacks.md).
@@ -22,15 +22,15 @@ share. A drive's heat: [thermals](thermals.md). Findings:
 
 | Module | Is |
 | --- | --- |
-| body/drives | two motors as bought, one box, one board; each joint's drive and where it sits, the parts the robot's build's file names |
-| body/mechatronics | the parts library (`library/`: motors, gearboxes, inverters, materials, world) and the robot's build of it (`humanoids/`), as TOML |
-| body/servos | each drive kind's servo - peak, stiffness, damping, armature - derived by `machine.body.compile` from subtree inertias, gravity levers and actuator stacks, the build's `[servo]` over them |
-| body/gearbox | each drive's gearbox: the rotor free across its play, the box wound up past it, the link turned |
+| body/drives | two motors as bought, one box, one board; each joint's drive and where the drive sits, the parts the robot's build's file names |
+| body/mechatronics | the parts library (`library/`: motors, gearboxes, inverters, materials, world) and the robot's build from the library (`humanoids/`), as TOML |
+| body/servos | each drive kind's servo - peak, stiffness, damping, armature - derived by `machine.body.compile` from subtree inertias, gravity levers and actuator stacks, the build's `[servo]` over the derived values |
+| body/gearbox | each drive's gearbox: the rotor free across the play, the box wound up past the play, the link turned |
 | body/linkage | the transmissions off a joint's axis: the ankle's rods, the trunk roll's four-bar, spurs, belts |
 | body/structural | static compliance of the robot's skeleton, linkages and carbon ankle leaf |
 | rig/rtu | Modbus RTU: CRC-16, a pass's frames |
 | rig/buses | the boards on a bus a limb, a process each in lockstep with the world over a shared block, the host's frames bytes on a socket a bus |
-| senses/edge | the 5 extremity 10 Mbit/s RS485 Modbus RTU SIL buses (`LIMBS`, `BAUD`), the line's noise and bursts (`noise`, `burst`), a bus refusing past the robot's horizon its drives off (`held`, `off`) |
+| senses/edge | the 5 extremity 10 Mbit/s RS485 Modbus RTU SIL buses (`LIMBS`, `BAUD`), the line's noise and bursts (`noise`, `burst`), a bus refusing past the robot's horizon, the drives off (`held`, `off`) |
 | rig/layouts | the live bus and software diagrams (`bus_layout_svg`, `software_layout_svg`) |
 
 ## Extremity RS485 Modbus RTU Bus Topology

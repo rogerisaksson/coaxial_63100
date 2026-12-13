@@ -2,7 +2,7 @@
 .SYNOPSIS
     From a clone to a built image answering on the emulator, in one run.
 .DESCRIPTION
-    update    git pull --ff-only; the pulled setup instead, if it changed   setup\update.ps1
+    update    git pull --ff-only; the pulled setup instead, if changed       setup\update.ps1
     check     every dependency, nothing fetched: the plan                    setup\<area>.ps1
     install   the plan, after one yes (-Yes: none)                           setup\<area>.ps1
     build     both images, Debug and Release, zero warnings                  setup\build.ps1

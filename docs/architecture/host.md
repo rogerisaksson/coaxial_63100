@@ -1,7 +1,7 @@
 # Architecture: Host
 
-The library: three domains, the rig and its wire, the board's devices,
-acquisition, the MCP server, the local model's runner. Where its boards
+The library: three domains, the rig and the wire, the board's devices,
+acquisition, the MCP server, the local model's runner. Where the boards
 run: [electronics](electronics.md); the terminal: [views](views.md).
 
 Three domains; imports run one way: `coaxial` -> `machine`, `motor`.
@@ -12,7 +12,7 @@ Three domains; imports run one way: `coaxial` -> `machine`, `motor`.
 | motor | the PMSM a board drives, `motor/` |
 | board, node | one Coaxial63100 on a bus; as a `machine` node, `coaxial.node` |
 | rig | `Coaxial63100`, the library's front door to one board |
-| host | the computer this runs on |
+| host | the computer the library runs on |
 
 ```text
 motor/              drivetrain.md

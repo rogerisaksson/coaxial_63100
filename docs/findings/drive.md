@@ -1,18 +1,17 @@
 # Findings: the drive
 
-The drive and its observers on the stand-in, the emulator and native://; the
-rotor's pages and their demos. The board's findings:
-[FINDINGS](../FINDINGS.md).
+The drive and the observers on the stand-in, the emulator and native://; the
+rotor's pages and their demos. The board's findings: [FINDINGS](../FINDINGS.md).
 
 ## Rotor demo
 
 - ROTOR OBSERVER's rotor is the flywheel (J 8e-3, b 5e-4), not the bare 2e-5,
-  and the demo's loop is designed on it. The cycle: up each way against a
-  propeller on the clamp, 0 -> 2 771 rpm at 50 A and 0.85 kW; a coast at iq 0
-  on the drag and the propeller; a brake; a load at the continuous rating held
-  at 993 of 1 000 rpm on 25 A.
-- The demo's STEPPER at 15 mechanical deg a step (105 electrical) lost its
-  rotor (180 asked, 580 turned); 45 electrical, eased: 63 of 60.
+  and the demo's loop is designed on the flywheel. The cycle: up each way
+  against a propeller on the clamp, 0 -> 2 771 rpm at 50 A and 0.85 kW; a coast
+  at iq 0 on the drag and the propeller; a brake; a load at the continuous
+  rating held at 993 of 1 000 rpm on 25 A.
+- The demo's STEPPER at 15 mechanical deg a step (105 electrical) lost the rotor
+  (180 asked, 580 turned); 45 electrical, eased: 63 of 60.
 - The demo's loaded speed changes spool, waiting on the rotor, 800 rpm/s at
   most: 164 rpm/s the first half second where a constant rate stepped 552 on.
   QUAD's 0.4 s stabs made 49 changes a minute and a 48 A step; 16 and 22 now.
@@ -22,12 +21,12 @@ rotor's pages and their demos. The board's findings:
 - The emulated bench's rotor: a `free` load carries no inertia, so the 2e-5 kg
   m^2 motor alone reached no-load in 0.2 s; the demo's 8e-3 flywheel is a
   drag-free `rotor` load.
-- On the emulated MCU ROTOR OBSERVER drives its plant through the converters
-  (heat, NTC, SOA as on the stand-in): sensorless held a 10 A
-  reversal through zero; the clamp through zero ran the estimate to 1e5 rad/s,
-  and the observer chain lost lock at the clamp's acceleration (0 at 2 500).
-  I/f cannot carry the flywheel: on its current spring zeta is ~0.001, it rings
-  and slips. The demo: aligned once, then sensorless, zero crossed at 10 A, the
+- On the emulated MCU ROTOR OBSERVER drives the plant through the converters
+  (heat, NTC, SOA as on the stand-in): sensorless held a 10 A reversal through
+  zero; the clamp through zero ran the estimate to 1e5 rad/s, and the observer
+  chain lost lock at the clamp's acceleration (0 at 2 500). I/f cannot carry the
+  flywheel: on the current's spring zeta is ~0.001; the flywheel rings and
+  slips. The demo: aligned once, then sensorless, zero crossed at 10 A, the
   clamp above 1.5 w_hi, the brake proportional: 224 s native, 1 700 frames on
   the emulator, no trip.
 - The demo on an emulated board ran the record's placeholders (J 2e-5, l1 0.1,
@@ -41,22 +40,22 @@ rotor's pages and their demos. The board's findings:
 
 | Stand-in | Effect | Now |
 | --- | --- | --- |
-| the hold turned its vector at theta_sp + omega_target t | a new rate jumped it 1.001 rad | drive.c's command_frame, ramped and integrated: 0.0001 |
+| the hold turned the vector at theta_sp + omega_target t | a new rate jumped the vector 1.001 rad | drive.c's command_frame, ramped and integrated: 0.0001 |
 | the angle page's stepped command | kicked the held rotor, +-0.9 deg at 8 Hz, 832 turnings in 65 s | a turning vector: 0 |
 | torque faded linearly with speed, half of kt I at half the no-load speed, the rest unaccounted | 1 771 rpm, 0.61 kW at 50 A | the current held by the link, abs(v) <= vdc / sqrt 3, as the world core's: 2 771 rpm, 0.85 kW |
-| the rotor stood with the stage off (2 451 rpm for 18 s) | - | it coasts |
-| the thermal air took the rotor's rpm by the bench motor's 7 pole pairs: QUAD's 63100, 14, cooled its boards on 2 941 rpm at 1 471 | - | by the record's, as `board_thermal.c` |
-| bare rotor on a 2 A hold (k 0.735 N.m/rad, J 2e-5, b 1e-5), zeta 0.0013 | rings at 30 Hz for seconds; a 25 Hz loop pumps it until poles slip (224 deg) | a joint's damping b 4e-3 (zeta ~0.5): 20 joints within 4.1 deg over three runs; a 25 Hz loop cannot damp 30 Hz: the board's loop's job |
-| CubeMX's DTG 19 written; its die channel at mid-scale (545 C); its MCU die read under the drive; the triple's codes and the trigger unarmed; the STO pilot with the AFE off; native's 5 V rail at 0 V | - | each as the board reads it |
+| the rotor stood with the stage off (2 451 rpm for 18 s) | - | the rotor coasts |
+| the thermal air took the rotor's rpm by the bench motor's 7 pole pairs: QUAD's 63100, 14, cooled the boards on 2 941 rpm at 1 471 | - | by the record's, as `board_thermal.c` |
+| bare rotor on a 2 A hold (k 0.735 N.m/rad, J 2e-5, b 1e-5), zeta 0.0013 | rings at 30 Hz for seconds; a 25 Hz loop pumps the ring until poles slip (224 deg) | a joint's damping b 4e-3 (zeta ~0.5): 20 joints within 4.1 deg over three runs; a 25 Hz loop cannot damp 30 Hz: the board's loop's job |
+| CubeMX's DTG 19 written; the die channel at mid-scale (545 C); the MCU die read under the drive; the triple's codes and the trigger unarmed; the STO pilot with the AFE off; native's 5 V rail at 0 V | - | each as on the board |
 
-- QUAD's four stand-in observers: STABLE from 49-55 s of a
-  flight, 66-70 with the routine; air 1.00, capacity 1.00-1.01, the room 25.1
-  of 25.0 C. The page said `4 of 4 converging` whatever they were.
-- AFE_ON is refused under an armed stage, taken before it.
-- The firmware's hold turns its vector at `accel` toward `omega_target` and
+- QUAD's four stand-in observers: STABLE from 49-55 s of a flight, 66-70 with
+  the routine; air 1.00, capacity 1.00-1.01, the room 25.1 of 25.0 C. The page
+  said `4 of 4 converging` regardless.
+- AFE_ON is refused under an armed stage, taken before arming.
+- The firmware's hold turns the vector at `accel` toward `omega_target` and
   stands still at none; the stand-in's turns at once.
 - The stand-in's plant held at 30 A pulls out and runs away at every rate from
-  0.02 to 0.25 rev/s; at 5 A it follows the commanded angle.
+  0.02 to 0.25 rev/s; at 5 A the plant follows the commanded angle.
 
 ## Observer at low speed
 
@@ -67,28 +66,28 @@ rotor's pages and their demos. The board's findings:
 - Near standstill the firmware's estimate swings 100-150 rpm a sample, on
   native and Renode alike: the estimator, not the emulator.
 - drive.c: in a command frame below the back-EMF's speed the estimate is the
-  frame; into hold from sensorless above it, the frame starts on the estimate
-  (a jump to the setpoint's angle at speed slipped poles).
+  frame; into hold from sensorless above that speed, the frame starts on the
+  estimate (a jump to the setpoint's angle at speed slipped poles).
 - drive.c read the theta setpoint only as HOLD began: commissioning's three
-  angles, the machine's ring test and the stepper and servo, all writing it
-  mid-hold, held one angle on the firmware while the stand-in's frame
+  angles, the machine's ring test and the stepper and servo, all writing the
+  setpoint mid-hold, held one angle on the firmware while the stand-in's frame
   followed. The frame moves by the setpoint's change now, the ramp's travel
-  kept. The motion verbs waited on the wall's clock: at a 20th of real time
-  the emulated flywheel was read mid-swing; on the board's clock now, the
-  servo lands 30, 60, 0 deg within 0.2 on the emulator.
+  kept. The motion verbs waited on the wall's clock: at a 20th of real time the
+  emulated flywheel was read mid-swing; on the board's clock now, the servo
+  lands 30, 60, 0 deg within 0.2 on the emulator.
 - At rest the injection's estimate ran away three ways, each measured on
   native against the world's shaft:
 
 | Fault | Fix |
 | --- | --- |
-| the loop fed w lambda forward off it: at 2 V and l2 261 the demodulator read the current it drove as angle, -8 000 rad/s and 16 A inside 20 ms | the loop's speed is the back-EMF weight's share of it: held +-1.8 deg for 2 s |
+| the loop fed w lambda forward off the estimate: at 2 V and l2 261 the demodulator read the driven current as angle, -8 000 rad/s and 16 A inside 20 ms | the loop's speed is the back-EMF weight's share of the estimate: held +-1.8 deg for 2 s |
 | the weight came from the estimate: noise past w_hi handed over to a back-EMF of nothing, which read back the feed-forward | from the fundamental's abs(E) / lambda (2 ms): the core's case 2 243 -> 130 rad/s |
-| the demodulator differenced currents each turned into its own frame: 12 A of the align's d current fed 4.4 of each correction back, a pole off, the demo's first up backwards to -527 rpm | stationary differences along the injection's axis: +-0.04 rad through it |
+| the demodulator differenced currents turned into separate frames: 12 A of the align's d current fed 4.4 of each correction back, a pole off, the demo's first up backwards to -527 rpm | stationary differences along the injection's axis: +-0.04 rad throughout |
 
 - Commissioning backed the injection to 20 dB after the filter: native's 0.057 V
   left 2.5 rad an update, noise wrapped flat. Commissioning stops where an
   update keeps pi/6 now: 0.585 V on the record's noise, 30 rpm sd at rest; the
-  demo's innovation near zero 1.08 -> 0.25 rad, its first up forward.
+  demo's innovation near zero 1.08 -> 0.25 rad, the first up forward.
 - A/B against the stand-in over the demo (tools/dev/ab.py, then the drive's
   state every 50 board ms through a cycle on all three): the can's
   wobble was the low-speed estimate before the three fixes above and the
@@ -135,50 +134,49 @@ rotor's pages and their demos. The board's findings:
 
 ## The law under the stand-in
 
-- Commissioning's steps on the law and its model, 51 checks. The sign check
-  read 0.14 +- 0.08 A on a rotor the gain step left turning at -129 rad/s,
-  0.1912 +- 0.0000 after 0.15 s on the vector's own damping (`sign_check`'s
-  settle). The L map at no bias read L / 2.3: the law's dead-time table and
-  the model's error both followed the sampled current's sign, which an fs/2
-  ripple turns each period. Evaluated on the fundamental phase currents
-  (drive.c) and the two-period average (drive_model.c, pmsm.py), Ld and Lq
-  recover within 2.5 % of truth at no bias (19.5 and 29.3 uH of 20 and 30),
-  saliency 0.20, and smoothly bend under d-axis bias current.
-- The chain beside the loop (`obs`, a PLL of 200 and 8 000) does not acquire
-  a rotor spooled at 81 000 rad/s^2: 0-4 rad/s at a hover's 2 957.
-  `board_thermal.c` took the air's rotor speed off it: off the loop's
+- Commissioning's steps on the law and the model, 51 checks. The sign check read
+  0.14 +- 0.08 A on a rotor the gain step left turning at -129 rad/s, 0.1912 +-
+  0.0000 after 0.15 s on the vector's own damping (`sign_check`'s settle). The L
+  map at no bias read L / 2.3: the law's dead-time table and the model's error
+  both followed the sampled current's sign, which an fs/2 ripple turns each
+  period. Evaluated on the fundamental phase currents (drive.c) and the
+  two-period average (drive_model.c, pmsm.py), Ld and Lq recover within 2.5 % of
+  truth at no bias (19.5 and 29.3 uH of 20 and 30), saliency 0.20, and smoothly
+  bend under d-axis bias current.
+- The chain beside the loop (`obs`, a PLL of 200 and 8 000) does not acquire a
+  rotor spooled at 81 000 rad/s^2: 0-4 rad/s at a hover's 2 957.
+  `board_thermal.c` took the air's rotor speed off the chain: off the loop's
   estimate now.
 - A held rotor overpowered (1.2 N m on 3 A) turns at -11 460 deg/s on the
-  bridge's braking, 20-28 A; the servo slewed after it for minutes. A shaft
-  swinging a pole pitch while it is measured ends the move.
-- The estimate's lag under 36 750 rad/s^2 on the placeholders: 0.001-0.008
-  rad at l2 100, 0.13-0.14 at 4 (alpha ts / l2: 0.007, 0.18). At 0.2 A from
-  rest with no injection it is lost under w_lo.
-- From rest on the injection, a 63100 and its propeller asked 30 A: the
-  estimate ran 2.8 rad ahead in 20 ms and the rotor spun back to -44 rad/s
-  before it locked. The observer's gains laid for that spool (l1 0.18,
-  l2 444) ran the estimate to 1 026 rad/s in 5 ms and tripped. Started as a
-  stepper, the vector turned to 86 rad/s on 15 A in 0.4 s: 0.003 rad off at
-  the hand-over.
+  bridge's braking, 20-28 A; the servo slewed after the rotor for minutes. A
+  shaft swinging a pole pitch while measured ends the move.
+- The estimate's lag under 36 750 rad/s^2 on the placeholders: 0.001-0.008 rad
+  at l2 100, 0.13-0.14 at 4 (alpha ts / l2: 0.007, 0.18). At 0.2 A from rest
+  with no injection the estimate is lost under w_lo.
+- From rest on the injection, a 63100 and propeller asked 30 A: the estimate ran
+  2.8 rad ahead in 20 ms and the rotor spun back to -44 rad/s before the
+  estimate locked. The observer's gains laid for that spool (l1 0.18, l2 444)
+  ran the estimate to 1 026 rad/s in 5 ms and tripped. Started as a stepper, the
+  vector turned to 86 rad/s on 15 A in 0.4 s: 0.003 rad off at the hand-over.
 - A bare rotor (b 1e-5) armed sensorless at rest: the estimate half a turn off
-  at 7 rest angles of 9, as it and the rotor happened to lie. Aligned on a
-  standing vector first, a quarter turn off and then on it, the rotor swung
-  0.9-1.06 rad about it and 2 starts of 12 were half a turn off still. The
-  drive's vector turned up as a stepper's, sensorless past the crossover: at 1.3
-  and 2 times w_hi the swing had the rotor under the crossover at the hand-over,
-  4 and 3 starts of 12 half a turn off there; at 3 times, none of 12. Braked to
-  rest on its estimate, to 3 000 rpm and back: within 0.04 rad at rest, never
-  backwards (`motion.started`).
-- Armed sensorless onto a rotor left turning, the first pass read 10 A: a
-  rotor node turns it down as a stepper before its stage goes down.
-- The voltage limit scaled d and q alike, and at it the field's current left
-  its reference: a 63100 under its propeller, asked 60 A, carried +7.3 A of
-  d current at 55 V and +13.9 at 48 - 650.5 and 582.6 rad/s where those volts
-  carry its load to 673.5 and 626.3 with none. The d axis whole, q what the
+  at 7 rest angles of 9, as the estimate and the rotor happened to lie. Aligned
+  first on a standing vector, a quarter turn off and then on, the rotor swung
+  0.9-1.06 rad about the vector and 2 starts of 12 were half a turn off still.
+  The drive's vector turned up as a stepper's, sensorless past the crossover: at
+  1.3 and 2 times w_hi the swing had the rotor under the crossover at the
+  hand-over, 4 and 3 starts of 12 half a turn off there; at 3 times, none of 12.
+  Braked to rest on the estimate, to 3 000 rpm and back: within 0.04 rad at
+  rest, never backwards (`motion.started`).
+- Armed sensorless onto a rotor left turning, the first pass read 10 A: a rotor
+  node turns the rotor down as a stepper before the stage goes down.
+- The voltage limit scaled d and q alike, and at the limit the field's current
+  left the reference: a 63100 under a propeller, asked 60 A, carried +7.3 A of d
+  current at 55 V and +13.9 at 48 - 650.5 and 582.6 rad/s where those volts
+  carry the load to 673.5 and 626.3 with none. The d axis whole, q what the
   circle leaves: 673.5 and 626.3 rad/s, the d current 0.0 (`current_loop`,
   test_drive_core's limit). A step of 90 A from the idle trips at 100.
-- Device 12's theta command stood still on the part: `board_ctrl.c` wrote
-  the setpoint, which a held frame reads at its mode alone. Through
+- Device 12's theta command stood still on the part: `board_ctrl.c` wrote the
+  setpoint, which a held frame reads only as the hold begins. Through
   `drive_set_theta_setpoint` now, the part's and a stand-in's one tick
   (`ctrl_loop.c`).
 
@@ -203,44 +201,43 @@ rotor's pages and their demos. The board's findings:
   every 2 s on a real one: the slowest link took the most traffic. The three
   reads cost 18 ms of a 50 ms tick, over the 23 ms the other four already
   take, and the page froze and raced. Paced by the link.
-- The page's remaining jitter is the draw, not the link: the same 130 ms p99
-  on the stand-in. `cross_section.put` runs 3 800 times a frame and re-ranks
-  the cell's owner at each dot; settling it once a frame is held up by
+- The page's remaining jitter is the draw, not the link: the same 130 ms p99 on
+  the stand-in. `cross_section.put` runs 3 800 times a frame and re-ranks the
+  cell's owner at each dot; settling the owner once a frame is held up by
   `gauges` writing `frame.owner` from outside the class.
 - The observer box's error beside a newer estimate: the page's sample replaced
   the state, then the model, a request apart; one update now.
 
 ## Meter, ring test, pole pairs
 
-- The ring test stamped each angle read before its ask: a stall under the
-  gate's load swapped neck and head (1 Hz apart). Stamped mid-read.
+- The ring test stamped each angle read before the ask: a stall under the gate's
+  load swapped neck and head (1 Hz apart). Stamped mid-read.
 - An armed sync stays armed past drive.off: the meter is the injected group's
-  until gate drivers op 3 gives it back (the emulated wire sweep).
+  until gate drivers op 3 gives the meter back (the emulated wire sweep).
 - An armed sync leaves the meter the NTC and the DC link (`read_index`): a
   software-clocked sweep waited on phase U indefinitely, and METER BRIDGE's
   demo motor froze all ten meters on the emulator. The page runs no motor.
 - `pole_pairs` counted shaft travel over a wall-clock walk against the nominal
-  travel: 20.80 for 21 (the rotor pulling in from its rest angle), past the
-  0.25 limit on a busy CI runner (red 834519a). Now the command's and the
-  shaft's travels, sampled together, after the first quarter: 21.00 with six
-  cores busy.
+  travel: 20.80 for 21 (the rotor pulling in from the rest angle), past the 0.25
+  limit on a busy CI runner (red 834519a). Now the command's and the shaft's
+  travels, sampled together, after the first quarter: 21.00 with six cores busy.
 - Fitment by ring test, stand-in: a 2 A hold stepped 20 deg electrical onto a
   phase's axis rings at 21.2 Hz (hip, J 3.2e-5) to 30.9 Hz (head, 1.2e-5), a
   limb's neighbours 6.7 % apart or more, a board's reads within 0.5 %; J
   reads 30-63 % over the model's. The crossing count failed mid-suite (a
   read gap hid a pair: waist and neck swapped): a median.
-  + Between two phases, 30 deg off an axis, a leg's current crosses zero:
-    the same shaft rang 7 % higher (31.5 Hz where 29.4) and kept 0.70 of
-    its swing a period where 0.93. Held where the estimate stood, a
-    shoulder read over its elbow one arm in six.
-  + By its half periods' median a decaying ring read 3 % either way: cut
-    at its window's mean, off its centre, its halves alternate (19.8 and
-    13.2 ms where 16.9). Whole periods' median now.
-  + On the wall's clock, six processes on two logical cores: reads 131 ms
-    apart, one board's two 100-134 % apart, none refused; CI's runner read
-    no crossing in 0.25 s. The stand-in's law is told its seconds for the
-    ring (`paced`): starved, the same 0.5 %, and test_controller 57 s
-    where 73. 210 runs of it, 32 at a time: the ring test failed none.
+  + Between two phases, 30 deg off an axis, a leg's current crosses zero: the
+    same shaft rang 7 % higher (31.5 Hz where 29.4) and kept 0.70 of the swing a
+    period where 0.93. Held where the estimate stood, a shoulder read over the
+    elbow one arm in six.
+  + By the half periods' median a decaying ring read 3 % either way: cut at the
+    window's mean, off the ring's centre, the halves alternate (19.8 and 13.2 ms
+    where 16.9). Whole periods' median now.
+  + On the wall's clock, six processes on two logical cores: reads 131 ms apart,
+    one board's two 100-134 % apart, none refused; CI's runner read no crossing
+    in 0.25 s. The stand-in's law is told the seconds for the ring (`paced`):
+    starved, the same 0.5 %, and test_controller 57 s where 73. 210 runs of
+    test_controller, 32 at a time: the ring test failed none.
 - Hold stiffness in `node.py`: closed-loop current compliance accounts for
   loop softness at the ring frequency (`kp - ki * tau` and lag) and finite-amplitude
   swing correction (20 deg electrical). Across all 20 humanoid joints, J reads
@@ -253,26 +250,26 @@ rotor's pages and their demos. The board's findings:
 - Observer chain at extreme spool (81 000 rad/s^2): the dual observer's PLL
   integrator limits maximum tracking acceleration to $K_i = 8000$ rad/s^2 before
   slipping poles. Once handed over (`o->valid == true`), the observer speed and
-  blend transition to `flux_omega` when it exceeds the lagging PLL speed. Blend
-  reaches 1.0 and RMS angle error remains < 30 deg electrical through the spool
-  up to 3760 rad/s, while cold starts (`o->valid == false`) remain strictly in
-  dual mode requiring handover.
-- Device 12, the board's loop (MINOR 20): a joint's feedback
-  loaded as slots, rows of 0.8 s at 20 and -20 deg, 100 Hz on the stand-in:
-  within 0.05 deg, the last held. Four legs with `node_hz=100`: the squat's
-  down ends on its level at 0.65 s, the board's 90 deg/s slew over 58. On the
-  board it ticks in the drive's sample; not yet run on the bench.
+  blend transition to `flux_omega` when the flux speed exceeds the lagging PLL
+  speed. Blend reaches 1.0 and RMS angle error remains < 30 deg electrical
+  through the spool up to 3760 rad/s, while cold starts (`o->valid == false`)
+  remain strictly in dual mode requiring handover.
+- Device 12, the board's loop (MINOR 20): a joint's feedback loaded as slots,
+  rows of 0.8 s at 20 and -20 deg, 100 Hz on the stand-in: within 0.05 deg, the
+  last held. Four legs with `node_hz=100`: the squat's down ends on the level at
+  0.65 s, the board's 90 deg/s slew over 58. On the board the loop ticks in the
+  drive's sample; not yet run on the bench.
 
 ## Thermal anchor
 
-The thermal observer's NTC anchor inverts the whole miss through the
-element's lag (215 s) at every sample, a miss standing from sample to sample
-included: at the design's 30 s a standing miss moves the leg patches 11.9
-times itself, at 1 s 26.7 times. On native a sample a thermal second left the
-legs 2-10 K under the world's, HEAD's firmware too. Inverting only the miss
-grown since the last sample moved the identification's air scale off its
-tuning (0.90 against 0.5 after four cycles). A sample was also folded in on
-every slice of a poll: once now.
+The thermal observer's NTC anchor inverts the whole miss through the element's
+lag (215 s) at every sample, a miss standing from sample to sample included: at
+the design's 30 s a standing miss moves the leg patches 11.9 times the miss, at
+1 s 26.7 times. On native a sample a thermal second left the legs 2-10 K under
+the world's, HEAD's firmware too. Inverting only the miss grown since the last
+sample moved the identification's air scale off the tuning (0.90 against 0.5
+after four cycles). A sample was also folded in on every slice of a poll: once
+now.
 
 - After the refit (dbdc5c0d) the NTC anchor inverts a standing miss x1.8 at
   short periods (`tools/bench/power_check.py` at 1-5 s).

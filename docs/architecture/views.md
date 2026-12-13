@@ -1,7 +1,7 @@
 # Architecture: Views
 
-The terminal and what it draws with: its pages and live views, the 3D
-renderers, the 2D drawings. Findings: [host](../findings/host.md).
+The terminal and what the terminal draws with: the pages and live views,
+the 3D renderers, the 2D drawings. Findings: [host](../findings/host.md).
 
 ```text
 terminal/           python -m terminal: loader, menu, readout
@@ -29,6 +29,7 @@ tools/render/       renderer checks against the exporter; ansi2png; attitude (th
 ```
 
 - The repository's `render/`: the board's STL models and `render_demo.ps1`;
-  its `terminal/`: a launcher a view (`adc.ps1`, `angle.ps1`, ..).
+  the repository's `terminal/`: a launcher a view (`adc.ps1`,
+  `angle.ps1`, ..).
 - Suites: `test_render.py` the 3D engine stage by stage; the pages' in
   `VIEWS` (`tools/dev/suites.py`).

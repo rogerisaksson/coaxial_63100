@@ -41,7 +41,7 @@ beat programs) loaded and swapped live without cold restarts or pose jumps.
      --engrams "chair_mount_stock,chair_mount_brisk;chair_dismount_stock,chair_dismount_calm"
    ```
 
-2. **Multiple stunts in parallel, each hot-swapping its own engram bundle**:
+2. **Multiple stunts in parallel, each hot-swapping the stunt's own engram bundle**:
 
    ```powershell
    python -X utf8 host/tools/sim/engram_mc.py chair_dock bed_dock crouch_dock turn_dock `

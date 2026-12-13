@@ -7,9 +7,9 @@ Device operations under `0x6E DEVICE` (devices 0 .. 14) and protocol versioning:
 
 - Modbus RTU (V1.02): `unit, function, data, CRC-16/MODBUS` (CRC low first).
   Above 19 200 baud t1.5 = 750 us, t3.5 = 1.75 ms; a gap > t1.5 inside a
-  frame discards it. Timing in raw CYCCNT ticks.
-- Length oracle (`cmd_length.c`, MINOR 9): a request whose shape its own
-  bytes prove is dispatched on its CRC, not after t3.5. Host mirror
+  frame discards the frame. Timing in raw CYCCNT ticks.
+- Length oracle (`cmd_length.c`, MINOR 9): a request whose own bytes
+  prove the shape is dispatched on the CRC, not after t3.5. Host mirror
   `host/coaxial/comm/protocol.py` (`request_length`); `test_modbus_core.py`
   sweeps every prefix.
 - `MB_MAX_PDU` 253 bytes. Unit 0 = broadcast: all act, none answer.
@@ -23,7 +23,7 @@ Device operations under `0x6E DEVICE` (devices 0 .. 14) and protocol versioning:
 | 2 | UART5 | RS485 through a THVD1450, termination on PE14 | `link_baud` from the calibration record |
 
 - `link_baud` 9 600-921 600, default 115 200. RS485 RE tied low: each port
-  hears itself.
+  hears the port's echo.
 - Debug port: console at boot (`m` binary, `r` link status, `?` keys);
   back via 0x48 or holding reg 0x0001 = 1. No printf in binary mode.
 - Commands may take 75 % of link time (`CMD_LINK_SHARE_PCT`). Host silent
@@ -47,7 +47,7 @@ request being formed.
 | `CMD_ERR_VALUE`, a field out of range | 03 ILLEGAL DATA VALUE |
 | `CMD_ERR_DEVICE`, the board could not comply | 04 SERVER DEVICE FAILURE |
 
-The host reads a `took` reply to its last byte, an exception as 5 bytes,
+The host reads a `took` reply to the last byte, an exception as 5 bytes,
 anything else until the line is quiet.
 
 ## Standard Modbus map
@@ -134,7 +134,7 @@ by length, not by silence.
 ### 0x64 TEST_GATE
 
 Request: `u32 key, u8 open`; the key is 0x54455354, "TEST". Reply:
-`u8 open`. The pin/port commands need it open.
+`u8 open`. The pin/port commands need the gate open.
 
 ### 0x65 ECHO
 
@@ -173,7 +173,7 @@ vref_ext, adc_pcsel`; the rest are information.
 
 ### 0x6D CHANNELS
 
-Request: `u8 kind [, u8 first]`. The board's own map of itself.
+Request: `u8 kind [, u8 first]`. The board's own channel map.
 
 | kind | Reply |
 | --- | --- |

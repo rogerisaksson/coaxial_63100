@@ -2,7 +2,7 @@
 from .parts import code, md, section
 
 TITLE = 'Commissioning'
-SUMMARY = 'The motor measured step by step, identified, a tune searched against it, the record written, the drive verified.'
+SUMMARY = 'The motor measured step by step, identified, a tune searched against the motor, the record written, the drive verified.'
 
 SECTIONS = [
     section(

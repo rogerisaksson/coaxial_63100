@@ -38,20 +38,20 @@ pulled answers.
 
 | Tag | GB | Measured |
 | --- | --- | --- |
-| clef:4k | 17 | `ollama create clef:4k -f` a Modelfile `FROM clef:27b-q4_k_m`, `PARAMETER num_ctx 4096`: 53/65 layers on the 16 GB card, 21 s cold, 5.3 s a decision warm, the same answer every pass; over three faults rounds it picked stand 0.57, faults 0.28 |
-| clef:27b-q4_k_m | 17 | at its 16384 the runner wants a 5.4 GB compute buffer beside 11.7 GB of weights: OOM; `options.num_ctx` and OLLAMA_CONTEXT_LENGTH ignored |
+| clef:4k | 17 | `ollama create clef:4k -f` a Modelfile `FROM clef:27b-q4_k_m`, `PARAMETER num_ctx 4096`: 53/65 layers on the 16 GB card, 21 s cold, 5.3 s a decision warm, the same answer every pass; over three faults rounds the model picked stand 0.57, faults 0.28 |
+| clef:27b-q4_k_m | 17 | at the model's 16384 the runner wants a 5.4 GB compute buffer beside 11.7 GB of weights: OOM; `options.num_ctx` and OLLAMA_CONTEXT_LENGTH ignored |
 | clef-flash | 10 | every request "non-finite logit" on 0.35.1 (ollama issue 18769) |
 
 ### The robot's prompt (`coaxial_ollama/gynoid.py`)
 
 The HUMANOID page's prompt in the operator's own words: the page's model
 (`gynoid.MODELS`, else the chat's DEFAULT_MODEL) picks one row of the robot's
-catalog (`machine.texts.says`, every row generated from the code that plays it -
-errands, stunts, behaviours, gaits, takes, the tour), held to the rows by a JSON
-Schema enum, null when nothing fits, the mocap takes named after the robot's own
-rows and chosen only when asked for. Asked off the page's thread, the plan sent
-as it lands (`gym.drain_plan`); loaded off it as the page opens and at `/`, held
-5 min, released as the page closes; a smoke run loads nothing.
+catalog (`machine.texts.says`, every row generated from the code that plays the
+row - errands, stunts, behaviours, gaits, takes, the tour), held to the rows by
+a JSON Schema enum, null when nothing fits, the mocap takes named after the
+robot's own rows and chosen only when asked. Asked off the page's thread, the
+plan sent on arrival (`gym.drain_plan`); loaded off the thread as the page opens
+and at `/`, held 5 min, released as the page closes; a smoke run loads nothing.
 
 Measured on 20 prompts in Swedish and English, and the eight of
 `tests/test_live_gynoid.py` judged on the robot's loop:
@@ -78,7 +78,7 @@ No better: a fits flag before the op, the kinds beside the lines, the request
 put in English first, repeat_penalty 1.0 or 1.05 (the same 20 answers).
 With the takes in one list the robot's walk came out running_forward and 'stand
 up from the chair' sit_to_stand. 'buga' and Swedish 'spring' missed on every
-model; hop's line was its specialization's header ('propulsion spring
+model; hop's line was the specialization's header ('propulsion spring
 specialization') till `says` passed over a self-extending behaviour.
 strands-decider needs MLX. The live suite's first run found the catalog's errand
 command carrying a documentation placeholder for `at` into the robot's loop.
@@ -108,7 +108,7 @@ second client at another `num_ctx` (reloads 7.6 GB).
 ## Prompt loop (`dbg.py`)
 
 `coaxial_ollama/debug.py` `Chat` = `budget` (the prompt inside the
-window), `turn` (one question, its rounds and calls) and `commands` (the /
+window), `turn` (one question, the rounds and calls) and `commands` (the /
 lines); the fixed words are `words.py`.
 
 ### SYSTEM and tools
@@ -132,9 +132,9 @@ persistent `sandbox.Scope`. Output clipped at 4000 chars.
 
 - `intent.py` classifies a sentence on the turn's own client (map, read,
   power, devices, link, words, control, orient); 11/12 on gemma4:12b.
-  Thinking off (it spent the budget and returned nothing).
+  Thinking off (spent the budget and returned nothing).
 - `language.py` locks the session to the question's language; only the
-  host releases it. Stdin/stdout re-coded (cp1252 split multi-byte UTF-8).
+  host releases the lock. Stdin/stdout re-coded (cp1252 split multi-byte UTF-8).
 - `replies.py`: catches a retyped channel table, tool calls written as
   text, marker noise, a tool named instead of called.
 - `context.py`: prompt <= 0.7 of `num_ctx`, old tool results stubbed to 80
@@ -143,8 +143,8 @@ persistent `sandbox.Scope`. Output clipped at 4000 chars.
 ## Runner and MCP
 
 - `runner.py` drives `coaxial_ollama/plans/bringup.yaml`: tasks with limits
-  judged in Python; a `report` tool called once, last, with a board tool behind
-  it.
+  judged in Python; a `report` tool called once, last, after a board
+  tool.
 - MCP (`python -m coaxial_mcp --port COMx`, stdio): board_info, analog_read,
   docs, self_test, imu, angle, orientation, afe_power, devices, digital_read,
   gpio_pin, gpio_port, test_gate, thermal, program, link. `coaxial_ollama.tools`
@@ -165,5 +165,5 @@ persistent `sandbox.Scope`. Output clipped at 4000 chars.
   able to flash with the tool listed.
 - qwen2.5:14b switched the AFE on four times in one turn; answered in
   Chinese, Japanese and Thai.
-- A search hit without its chapter was reported as the explanation when it
-  sat under Ruled Out: `find` reports the chapter.
+- A search hit without the chapter was reported as the explanation when the
+  hit sat under Ruled Out: `find` reports the chapter.
