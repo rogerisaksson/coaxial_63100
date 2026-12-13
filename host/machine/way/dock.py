@@ -147,6 +147,14 @@ def even(g, e=None):
     return g['t'] - min(e['alike_at'], e['split_at']) >= 0.5 * se2.BRAKE_S
 
 
+def level(g, e):
+    """Whether the robot's soles stand level along dock `e`'s normal, within its ZMP's margin (`poise.MARGIN_M`): held
+    placed on its soles' middle alone, a tread onto its rest at 0.35 m/s stopped with them 5.5 cm apart along it,
+    and sat from that on the low chair the robot perched on the seat's edge and slid off it."""
+    a, b = (f['sole'] for f in g['s']['feet'])
+    return abs((float(a[0]) - float(b[0])) * e['nx'] + (float(a[2]) - float(b[2])) * e['nz']) <= poise.MARGIN_M
+
+
 def walked(at, cells):
     """(nx, nz) m the robot's walk over `cells`' free ones from `at` (x, z), inf where none reaches."""
     from machine.way import route

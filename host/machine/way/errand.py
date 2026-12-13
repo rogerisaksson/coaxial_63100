@@ -81,6 +81,13 @@ def _rerouted(g, gym, er, c, heard_fn, _say_fn):
     _cornered(g, gym, er, c, heard_fn, _say_fn)
 
 
+def _backing(g, gym, er, c, heard_fn, _say_fn):
+    """Placed on its dock's line, out from its standoff still (`words._placing`'s aside): the tread goes on onto
+    the standoff - stood between the two, a dock took a stop, its wait and a start more, 2.5-3 s."""
+    s = _parts()[5].HALF_M + er['standoff']
+    er['rest'] = (er['x_dock'] + s * er['nx'], er['z_dock'] + s * er['nz'])
+
+
 @functools.cache
 def _on_rows():
     """The errand's phases, a row each: (on what -> the phase next, told what) in order, the first true row
@@ -140,7 +147,8 @@ def _on_rows():
                    (lambda c, er: c['idle'] and c['still'] and c['even'] and er['through'], 'out', _out),
                    (lambda c, er: c['idle'] and c['still'] and c['even'] and not er['through'], 'done', _stunt)), _halted),
         'clear': (((lambda c, er: c['turns'] != 0.0 or c['s_par'] > er['d_stage'] + stride.STRIDE_M, 'settle', _stood),), _nothing),
-        'place': (((lambda c, er: c['placed'], 'done', _rested),), _nothing),
+        'place': (((lambda c, er: c['placed'] and c['more'], 'place', _backing),
+                   (lambda c, er: c['placed'], 'done', _rested)), _nothing),
         'done': (((lambda c, er: c['idle'] and c['still'] and c['even'] and (
             abs(c['err_yaw']) > modal.LIST_RAD or c['off_dock']), 'settle', _nothing),
                   (lambda c, er: c['idle'] and c['still'] and c['even'] and er['through'], 'out', _out),
@@ -249,10 +257,6 @@ class _Context(dict):
         return idle
 
 
-#: Maximum residual CPG gain under which `'settle'` can enter `'turn'` once `dock.even` holds.
-_TURN_READY_GAIN = 0.25
-
-
 def resting(g):
     """The point the robot's errand tells it to come to rest over, x and z in its estimate's frame
     (`worker.told_rest`): its dock's while the robot steps onto it and stands there (`place` once the preceding spin's
@@ -260,11 +264,19 @@ def resting(g):
     er = g.get('_errand')
     on = er is not None and (er['phase'] == 'done'
                              or (er['phase'] == 'place' and _parts()[6].doing(g) not in ('turn', 'brake')))
-    rest = er.get('rest') if er and on else None
+    rest = _rest(er) if er and on else None
     if rest is None:
         return None
     q, est = _parts()[11].where(g), g['est']['pos']
     return (rest[0] - float(q[0]) + float(est[0]), rest[1] - float(q[2]) + float(est[2]))
+
+
+def _rest(e):
+    """The point errand `e` rests the robot over, (x, z): its placing's on the dock's line (`words._placing`), `within`
+    m along the face, where its soles stood in the dock's band (`step_errand`). Told the line, the bed's end's
+    placing was held done 0.29 m short, treading, and its stop threw the robot's pelvis 0.13 m past its soles."""
+    rest, by = e.get('rest'), e.get('within', 0.0)
+    return rest and (rest[0] + by * e['tx'], rest[1] + by * e['tz'])
 
 
 def _soles_mid(g, gx, gz):
@@ -275,13 +287,13 @@ def _soles_mid(g, gx, gz):
 
 def _placed(g, e, gx, gz, modal, poise, se2, dock):
     """Whether both soles bear weight on `e['rest']` with capture point `xi` settled inside the landing band."""
-    rest = e.get('rest')
+    rest = _rest(e)
     if rest is None:
         return False
     mid0, mid1 = _soles_mid(g, gx, gz)
     vcom, om = g['y'][modal.VCOM], max(float(g['fr'][modal.OMEGA]), 1e-3)
     xi0, xi1 = mid0 + float(vcom[0]) / om, mid1 + float(vcom[2]) / om
-    lat_band = max(0.5 * e['lat_tol'], e['lat_tol'] - poise.MARGIN_M)
+    lat_band = max(0.5 * e['lat_tol'], e['lat_tol'] - poise.MARGIN_M) - abs(e.get('within', 0.0))
     v_horz = math.hypot(float(vcom[0]), float(vcom[2]))
     mid_lat = abs((mid0 - rest[0]) * e['tx'] + (mid1 - rest[1]) * e['tz'])
     xi_lat = abs((xi0 - rest[0]) * e['tx'] + (xi1 - rest[1]) * e['tz'])
@@ -291,7 +303,7 @@ def _placed(g, e, gx, gz, modal, poise, se2, dock):
     return (float(g['a'][modal.STANCE].min()) > 0.5
             and min(float(ld) for ld in g['loads']) >= dock._leap().TOUCH_N
             and (v_horz <= se2.HALT_M_S or tau_land)
-            and mid_lat <= lat_band and xi_lat <= lat_band and mid_par <= poise.MARGIN_M)
+            and mid_lat <= lat_band and xi_lat <= 0.5 * lat_band and mid_par <= poise.MARGIN_M and dock.level(g, e))
 
 
 def _glide_vy(e, pyaw, err_yaw, s_perp, gap, final_leg, _se2, stride_m):
@@ -345,6 +357,9 @@ def step_errand(g, gym, heard_fn, heard_say_fn):
         # sole swept the chair's front and the stop's step 11 cm past the rest struck a leg of it in 4 starts of 9;
         # sidestepped 0.52 m at the bed's end, 0.61 m off it, the robot fell in 2 of 3
         ctx['aside'] = abs(mid_perp) > max(e['lat_tol'], mid_par - poise.HALF_M - e['standoff'])
+        # its placing's rest along the face (`_rest`): its soles', a sole's half in the band at most
+        band = max(0.0, max(0.5 * e['lat_tol'], e['lat_tol'] - poise.MARGIN_M) - poise.SOLE_HALF)
+        e['within'] = max(-band, min(band, mid_perp))
         # beside its thing: its soles' middle behind the edge it docks at and aside of the dock's line - stood there
         # facing away with no turn clear, the stunt was taken where the robot stood, 0.35-0.45 m aside of the lodge
         # chair's seat (5 of 112 starts sat down past its edge); from there its way to the stage is walked anew
@@ -355,14 +370,17 @@ def step_errand(g, gym, heard_fn, heard_say_fn):
             ctx['even'] = dock.even(g, e)
             if phase == 'settle':
                 spd = math.hypot(float(g['est']['vel'][0]), float(g['est']['vel'][2]))
-                gain = float(g['st'][latent.NOW.start + latent.GAIN])
-                ctx['turn_ready'] = (ctx['still'] and ctx['even']) if e['through'] else (
-                    spd < se2.HALT_M_S and gain < _TURN_READY_GAIN and ctx['even'])
+                # a turn onto a dock waits for its rhythm's end, not for even soles: its first swing starts on its
+                # orbit whatever they bear (`poise.ignited`: within 0.14 m of its spot through the stop's rocking);
+                # said on a rhythm a quarter alive it carried the robot 0.43 m and its hand met the loft
+                ctx['turn_ready'] = ctx['still'] and (ctx['even'] if e['through'] else spd < se2.HALT_M_S)
                 dot_n = e['nx'] * libm.sin(pyaw) + e['nz'] * libm.cos(pyaw)
                 lim_n = libm.cos(dock.ARRIVALS[1])
                 ctx['facing'], ctx['away'] = dot_n < -lim_n, dot_n > lim_n
     elif phase == 'place':
         ctx['placed'] = _placed(g, e, gx, gz, modal, poise, se2, dock)
+        ctx['more'] = not e['through'] and ((e['rest'][0] - e['x_dock']) * e['nx'] + (e['rest'][1] - e['z_dock']) * e['nz']
+                                            > poise.HALF_M + e['standoff'] + poise.MARGIN_M)
     elif phase == 'look':
         ctx['seen'] = _seen(g, e['kind'], e.get('at'), e['swept'], e.get('barred', ()))
         ctx['glimpse'] = _glimpsed(g, e['kind'], e.get('at'), e)
