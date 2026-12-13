@@ -86,41 +86,40 @@ def built(b, top, source, out):
     return dict(code, **{k: v for k, v in data.items() if k not in code and not k.startswith('.text')}), ''
 
 
-def _pair(b, base, now, source, scratch, diff):
-    """(build, source, {function or section that differs: its lines before and after where `diff`, else ''});
-    {'new': ''} or {'failed: ...': ''} where one end has none."""
+def _pair(b, base, now, source, scratch):
+    """(build, source, {function or section that differs: (its lines before, after)}); {'new': ([], [])} or
+    {'failed: ...': ([], [])} where one end has none."""
     name = '%s_%s' % (b.name, source.replace('/', '_'))
     if not os.path.isfile(os.path.join(base, source)):
-        return b.name, source, {'new': ''}
+        return b.name, source, {'new': ([], [])}
     was, why_was = built(b, base, source, os.path.join(scratch, name + '.was.o'))
     is_, why_is = built(b, now, source, os.path.join(scratch, name + '.is.o'))
     if was is None or is_ is None:
-        return b.name, source, {'failed: ' + (why_is or why_was): ''}
-    return b.name, source, {k: '\n'.join(difflib.unified_diff(was.get(k, []), is_.get(k, []), lineterm='', n=1))
-                            if diff else '' for k in sorted(set(was) | set(is_)) if was.get(k) != is_.get(k)}
+        return b.name, source, {'failed: ' + (why_is or why_was): ([], [])}
+    return b.name, source, {k: (was.get(k, []), is_.get(k, [])) for k in sorted(set(was) | set(is_))
+                            if was.get(k) != is_.get(k)}
 
 
 #: An instruction's mnemonic in objdump's line; padding (nop, data16) is not counted.
 INSTRUCTION = re.compile(r'^\s*[0-9a-f]+:\t[0-9a-f ]+\t(?!nop|data16|xchg\s+%ax,%ax)(\S+)')
 
 
-def weighed(build, source, what):
+def weighed(what):
     """{function: its instructions before -> after, 'the same instructions, reordered' where only their order
-    or registers moved} of the functions `what` names, read off their diff (`--diff`)."""
+    or registers moved} of the functions `what` names, whole."""
     out = {}
-    for name, told in what.items():
-        lines = told.split('\n')[2:] if told else []
-        was = sorted(m.group(1) for line in lines if line[:1] in ' -' for m in [INSTRUCTION.match(line[1:])] if m)
-        now = sorted(m.group(1) for line in lines if line[:1] in ' +' for m in [INSTRUCTION.match(line[1:])] if m)
+    for name, (before, after) in what.items():
+        was = sorted(m.group(1) for line in before for m in [INSTRUCTION.match(line)] if m)
+        now = sorted(m.group(1) for line in after for m in [INSTRUCTION.match(line)] if m)
         if was or now:
             out[name] = 'the same instructions, reordered' if was == now else '%d -> %d instructions' % (
                 len(was), len(now))
     return out
 
 
-def compared(against='HEAD', paths=None, jobs=None, diff=False):
-    """[(build, source, {what differs: its diff where `diff`})] of every own source (`paths` where told) each build
-    compiles, at commit `against` and in the working tree."""
+def compared(against='HEAD', paths=None, jobs=None):
+    """[(build, source, {what differs: (its lines before, after)})] of every own source (`paths` where told) each
+    build compiles, at commit `against` (any tree git names) and in the working tree."""
     mine = {p for p in listed(False) if own(p)}
     work = [(b, p) for b, srcs in reads([b for b in builds() if b.predefined is None], mine) for p in sorted(srcs)
             if paths is None or p in paths]
@@ -128,7 +127,7 @@ def compared(against='HEAD', paths=None, jobs=None, diff=False):
         base = os.path.join(scratch, 'base')
         _lay(base, against)
         with concurrent.futures.ThreadPoolExecutor(jobs or max(1, (os.cpu_count() or 2) // 2)) as pool:
-            return list(pool.map(lambda w: _pair(w[0], base, REPO, w[1], scratch, diff), work))
+            return list(pool.map(lambda w: _pair(w[0], base, REPO, w[1], scratch), work))
 
 
 def main(argv=None):
@@ -138,14 +137,15 @@ def main(argv=None):
     p.add_argument('--jobs', type=int, help='sources built at once (half the processors)')
     p.add_argument('--diff', action='store_true', help="each differing function's lines, before and after")
     args = p.parse_args(argv)
-    found = compared(args.against, set(args.path) if args.path else None, args.jobs, args.diff)
+    found = compared(args.against, set(args.path) if args.path else None, args.jobs)
     moved = [f for f in found if f[2]]
     print('same_code: %d of %d objects the same as at %s' % (len(found) - len(moved), len(found), args.against))
     for build, source, what in moved:
         print('  %-10s %-44s %s' % (build, source, ', '.join(list(what)[:8]) + (' ...' if len(what) > 8 else '')))
-        print('\n'.join('      %s: %s' % (k, v) for k, v in sorted(weighed(build, source, what).items())))
-        for told in (t for t in what.values() if t):
-            print('\n'.join('      ' + line for line in told.split('\n')[2:42]))
+        print('\n'.join('      %s: %s' % (k, v) for k, v in sorted(weighed(what).items())))
+        for before, after in (what.values() if args.diff else ()):
+            told = list(difflib.unified_diff(before, after, lineterm='', n=1))[2:42]
+            print('\n'.join('      ' + line for line in told))
     return 1 if moved else 0
 
 
