@@ -7,7 +7,7 @@
 The runway ends at the middle of the world on RUNWAY_RAD. The lap (LEGS) is a plane's, flown
 at SPEED_M_S on turns of TURN_M from the near turn's exit: up the runway's line through an air
 gate and under a limbo bar at LOW_M, round the far turn up through a hoop at TOP_M, a slalom of
-three pylons down the back straight, a knife gate taken on its side, round the near turn onto
+five pylons down the back straight, a knife gate taken on its side, round the near turn onto
 the runway's line. The lap's line (`track`) is what the aerobat flies and what is drawn:
 straights and arcs a metre apart, each with its height and its knife. The gates stand only
 while it is flown (`quad.Sky.stand`); what stands always is clear of every line the routine and
@@ -35,10 +35,11 @@ RUNWAY_RAD = math.radians(50.0)
 #: take-off's length, a landing in the gusty kind's 1 m/s tail wind on the floor rolled past it in
 #: 10 of 13: a 9-13 m float and 32 m on its wheels from 12.2 m/s.
 RUNWAY_ALONG = (-20.5, 30.0)
-#: The aerobat's lap at SPEED_M_S: at 20 m/s its 17x8 on a pack sagged to 48 V, its top 600 rad/s
-#: and its pitch's speed 20 m/s, could not hold it and hung nose-high at 4-9 m/s into the slalom's
-#: pylons.
-SPEED_M_S, TURN_M, HIGH_M, LOW_M, TOP_M, LAPS = 19.0, 11.0, 3.0, 0.9, 8.5, 2
+#: The aerobat's lap asked at SPEED_M_S, faster than it holds: full throttle round it, as an air race
+#: is flown. On the 60 V pack its 17x8 tops at 786 rad/s, 25 m/s of pitch: asked 22 m/s it lapped at
+#: 19.6-20.5 m/s on average, its prop at its top, clean in 25 of 25 airs. At 20 m/s on a pack sagged
+#: to 48 V, its top 600 rad/s, it hung nose-high at 4-9 m/s into the slalom's pylons.
+SPEED_M_S, TURN_M, HIGH_M, LOW_M, TOP_M, LAPS = 22.0, 11.0, 3.0, 0.9, 8.5, 2
 #: The point on the line the aerobat turns for, s ahead over the floor (L1, ArduPlane's), its rate
 #: at the most; the height and the knife read so far ahead, s. The line's tangent crabbed onto it
 #: over a second (`wingborne.lined`) put the aerobat 3.9 m off the hoop in gusts.
@@ -53,11 +54,12 @@ SLOT_M = round(1.75 * _AS['wing_span'] + PYLON_M, 2)
 REST_M = round(_RB['skid_height'] + _RB['foot_radius'], 2)
 #: Where the lap starts, (along, across) the runway from its end: the near turn's exit.
 START = (-80.0, 0.0)
-#: The slalom, (deg, m) turned, + toward the far side: rapid high-G reversals round three pylons.
-_WEAVE_DEG, _WEAVE_R, _LEAD_IN_M, _FRONT_M = 50.0, 12.0, 8.0, 184.0
-_BACK_M = _FRONT_M - _LEAD_IN_M - 8.0 * _WEAVE_R * libm.sin(_WEAVE_DEG * math.pi / 180.0)
-WEAVE = ((-_WEAVE_DEG, _WEAVE_R), (2.0 * _WEAVE_DEG, _WEAVE_R), (-2.0 * _WEAVE_DEG, _WEAVE_R),
-         (2.0 * _WEAVE_DEG, _WEAVE_R), (-_WEAVE_DEG, _WEAVE_R))
+#: The slalom, (deg, m) turned, + toward the far side: reversals round five pylons, 5.5 g on its 10 m arcs
+#: at the lap's speed; the slot 38 m after them.
+_WEAVE_DEG, _WEAVE_R, _LEAD_IN_M, _FRONT_M = 50.0, 10.0, 8.0, 184.0
+WEAVE = ((-_WEAVE_DEG, _WEAVE_R),) + ((2.0 * _WEAVE_DEG, _WEAVE_R), (-2.0 * _WEAVE_DEG, _WEAVE_R)) * 2 + (
+    (2.0 * _WEAVE_DEG, _WEAVE_R), (-_WEAVE_DEG, _WEAVE_R))
+_BACK_M = _FRONT_M - _LEAD_IN_M - (2 * len(WEAVE) - 2) * _WEAVE_R * libm.sin(_WEAVE_DEG * math.pi / 180.0)
 #: The lap: metres straight, or (deg, m) turned.
 LEGS = (_FRONT_M, (180.0, TURN_M), _LEAD_IN_M) + WEAVE + (_BACK_M, (180.0, TURN_M))
 LAP_PACE_M_S, LAP_LEAN_M_S2 = 9.5, 60.0
@@ -100,8 +102,8 @@ _LAP, _STARTS = _laid()
 #: at the slalom's middle arcs, the slot.
 S_GATE, S_LIMBO = 120.0, 144.0
 S_HOOP = _STARTS[1] + 0.5 * math.pi * TURN_M
-S_PYLONS = tuple(_STARTS[k] + 0.5 * (_STARTS[k + 1] - _STARTS[k]) for k in (4, 5, 6))
-S_SLOT = _STARTS[8] + 0.45 * _BACK_M
+S_PYLONS = tuple(_STARTS[k] + 0.5 * (_STARTS[k + 1] - _STARTS[k]) for k in range(4, 2 + len(WEAVE)))
+S_SLOT = _STARTS[3 + len(WEAVE)] + 0.45 * _BACK_M
 
 
 def _bump(d, w):
