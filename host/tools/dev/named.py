@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Machines named, not "it": prose sentences opening on It or Its, and any it in EXPLICIT files.
+"""Machines named, not "it": sentences opening on It or Its; an it in EXPLICIT prose or SHOWN text.
 
     python -X utf8 tools/dev/named.py               # every such sentence in the tree, file:line
     python -X utf8 tools/dev/named.py FILE ...      # in these files alone
@@ -8,7 +8,10 @@ Prose is a comment, a docstring or other string, a Markdown paragraph, list item
 cell (`regions`); a sentence ends at a stop before a space or at a blank line (`sentences`). A
 sentence that opens on It or Its leaves its reader to guess the thing; the robot, the quad, the
 helicopter, the ornithopter, the aerobat or whatever else it speaks of is named instead (CLAUDE.md,
-rule 8). Generated files and the vendor's code are not read.
+rule 8). An EXPLICIT file holds no it in any prose; a file under SHOWN none in a string - the words
+the terminal shows: a loader's strips and lines, a page's texts, a key's line, a flag's help (the
+user's ask). The pre-commit hook stops a staged text on either (`finds`). Generated files and the
+vendor's code are not read.
 """
 import ast
 import bisect
@@ -33,8 +36,15 @@ SKIPPED = ('drivers/', 'cmake/', 'core/')
 #: The files whose prose names its thing every time, never "it": the loader's, the user's ask - each
 #: it, its, it's and itself in them a find wherever it stands.
 EXPLICIT = ('host/terminal/loader.py',)
-#: The pronoun anywhere in a sentence, any case.
-PRONOUN = re.compile(r"(?<![A-Za-z'])(it|its|it's|itself)(?![A-Za-z'])", re.I)
+#: Where each string is words the terminal shows, naming the thing every time, never "it": the
+#: terminal's own, and the boot's beside its loaders - the robot's world, eyes and cores, the boards'
+#: images, the rig's bootloader (the user's ask, after "BOARD 4 OF 4 ON ITS BUS").
+SHOWN = ('host/terminal/', 'host/machine/process/page.py', 'host/machine/eyes/instances.py',
+         'host/tools/cores/quick.py', 'host/tools/cores/libm_quick.py', 'host/tools/target/current.py',
+         'host/coaxial/rig.py')
+#: The pronoun anywhere in a sentence, any case: a quote closing a string straight after the word
+#: is no letter of a longer one ('...loads it'), an apostrophe before a letter is (it's, it'll).
+PRONOUN = re.compile(r"(?<![A-Za-z'])(it|its|it's|itself)(?![A-Za-z]|'[A-Za-z])", re.I)
 #: What opens a sentence on the pronoun: marks and brackets before It or Its.
 OPENS = re.compile(r"\s*[(\[\"'*_~-]*(It|Its|It's)(?![A-Za-z])")
 #: A stop before a space, or a blank line.
@@ -236,11 +246,27 @@ def opened(path, text):
 
 
 def pronouns(path, text):
-    """[(offset, word)] of each it, its, it's or itself in the prose of an EXPLICIT file; none elsewhere."""
-    if path not in EXPLICIT:
+    """[(offset, word)] of each it, its, it's or itself in the prose of an EXPLICIT file, or in a
+    string of a file under SHOWN; none elsewhere."""
+    whole = path in EXPLICIT
+    if not (whole or path.startswith(SHOWN)):
         return []
     return [(region[1] + m.start(1), m.group(1)) for region in regions(path, text)
-            for m in PRONOUN.finditer(masked(text, region))]
+            if whole or region[0] == 'string' for m in PRONOUN.finditer(masked(text, region))]
+
+
+def finds(items):
+    """(sentences, pronouns) in the (path, text) given - the tree's files `read`, or the texts a
+    commit stages: [(path, line, sentence)] of each opening on It or Its, [(path, line, word)] of
+    each it where the thing is named instead; other suffixes, skipped paths and generated files
+    passed by."""
+    opens, said = [], []
+    for path, text in items:
+        if path.endswith(READ) and not path.startswith(SKIPPED) and not generated(text):
+            at = rows(text)
+            opens += [(path, bisect.bisect_right(at, o), s[:110]) for o, s in opened(path, text)]
+            said += [(path, bisect.bisect_right(at, o), w) for o, w in pronouns(path, text)]
+    return opens, said
 
 
 def read(paths=None):
@@ -260,20 +286,16 @@ def read(paths=None):
 
 
 def main(argv):
-    """Print each sentence opening on It or Its, and each pronoun in an EXPLICIT file's prose, as
-    file:line; exit 1 on any."""
+    """Print each sentence opening on It or Its, and each pronoun in an EXPLICIT file's prose or a
+    SHOWN file's strings, as file:line; exit 1 on any."""
     paths = [os.path.relpath(os.path.abspath(p), REPO).replace('\\', '/') for p in argv] or None
-    count = said = 0
-    for path, text in sorted(read(paths).items()):
-        at = rows(text)
-        for offset, sentence in opened(path, text):
-            count += 1
-            print('%s:%d: %s' % (path, bisect.bisect_right(at, offset), sentence[:110]))
-        for offset, word in pronouns(path, text):
-            said += 1
-            print('%s:%d: "%s" where the thing is named' % (path, bisect.bisect_right(at, offset), word))
-    print('%d sentences open on It or Its; %d pronouns in the explicit files' % (count, said))
-    return 1 if count or said else 0
+    opens, said = finds(sorted(read(paths).items()))
+    for path, line, sentence in opens:
+        print('%s:%d: %s' % (path, line, sentence))
+    for path, line, word in said:
+        print('%s:%d: "%s" where the thing is named' % (path, line, word))
+    print('%d sentences open on It or Its; %d pronouns where the thing is named' % (len(opens), len(said)))
+    return 1 if opens or said else 0
 
 
 if __name__ == '__main__':

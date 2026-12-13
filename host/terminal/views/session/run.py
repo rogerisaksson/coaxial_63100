@@ -22,7 +22,7 @@ DUTY_STEP = 0.05
 def toggle_rail(session):
     """The rail, by name."""
     if 'switching' in session.running:
-        session.note = 'switching owns the rail - stop it first'
+        session.note = 'switching owns the rail - stop switching first'
         return
     afe = session.rig.board.afe
     got = steady(afe.state)
@@ -125,8 +125,8 @@ def teardown(session, console, drawn, hold=True):
     if session.imu_started:
         with suppress(*QUIET):
             session.rig.board.imu.configure({0x05: 0})
-            say('ok', 'rotation vector', 'disabled - the session asked '
-                                         'for it')
+            say('ok', 'rotation vector', 'disabled - as the session '
+                                         'asked')
 
     # Put back, not just claimed: the session may have raised the rail on the
     # way in, or the user toggled it with A.
@@ -136,7 +136,7 @@ def teardown(session, console, drawn, hold=True):
             and rail['on'] != session.afe_found and not others):
         steady(session.rig.board.afe.on if session.afe_found
                else session.rig.board.afe.off)
-    say('ok', 'AFE_ON', 'back the way the session found it')
+    say('ok', 'AFE_ON', 'back as the session found the rail')
     say('ok', 'board', 'nothing the session started is still running')
     if console and hold:
         time.sleep(TEARDOWN_HOLD)
@@ -162,7 +162,7 @@ def sweep(rig):
     afe = (rails or {}).get('afe') or {}
     held = [u for u in afe.get('users', ()) if u != 'host']
     if held:
-        done.append(('AFE_ON', 'held by %s - left alone, it is theirs'
+        done.append(('AFE_ON', 'held by %s - left alone, the rail is theirs'
                      % ', '.join(held)))
     return done
 

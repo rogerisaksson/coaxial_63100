@@ -136,12 +136,12 @@ def rows_for(fkeys, digits, zoom_key, on_flowed, on_mirrored, on_apps):
          (('F1-F12', 'OPEN'),), dict.fromkeys(fkeys + digits, _keyed)),
         ('ATLAS', 'PGUP PGDN', 'the keys on the next twelve or the last', (('PGDN', 'MORE'),),
          dict.fromkeys(('pageup', 'pagedown'), _paged)),
-        ('ATLAS', 'BKSP', 'the node open closed, the one above it open', (('BKSP', 'UP'),),
+        ('ATLAS', 'BKSP', 'the open node closed, the parent node open', (('BKSP', 'UP'),),
          dict.fromkeys(('\x08', '\x7f'), _upped)),
-        ('ATLAS', 'ENTER', 'the child nearest the viewport opened; a click the node under it',
+        ('ATLAS', 'ENTER', 'the child nearest the viewport opened, or the node clicked',
          (('ENTER', 'NEAREST'),), dict.fromkeys(ENTER_KEYS, _middled)),
-        ('ATLAS', 'ARROWS', 'the tree turned and tipped; a left drag the same, a right drag moves it, the '
-         'wheel brings it near', (), dict.fromkeys(('left', 'right', 'up', 'down'), _turned)),
+        ('ATLAS', 'ARROWS', 'the tree turned and tipped; a left drag the same, a right drag moves the tree, the '
+         'wheel brings the tree near', (), dict.fromkeys(('left', 'right', 'up', 'down'), _turned)),
         ('ATLAS', '+ -', 'nearer, farther', (), {'+': lambda s, _k, _n: zoomed(s, zoom_key),
                                                '=': lambda s, _k, _n: zoomed(s, zoom_key),
                                                '-': lambda s, _k, _n: zoomed(s, 1.0 / zoom_key)}),
@@ -149,11 +149,11 @@ def rows_for(fkeys, digits, zoom_key, on_flowed, on_mirrored, on_apps):
         ('ATLAS', 'O', 'the tree orbits, or stops', (('O', 'ORBIT'),),
          bindings.cased('o', lambda s, _k, _n: s.update(orbit=not s['orbit']))),
         ('ATLAS', 'D', "a system's dataflow - the page or branch chosen, the robot's where none is -, laid out "
-         'the way it goes; D again the next system', (('D', 'DATAFLOW'),), bindings.cased('d', on_flowed)),
+         'the way the data goes; D again the next system', (('D', 'DATAFLOW'),), bindings.cased('d', on_flowed)),
         ('ATLAS', 'M', 'the dataflow, and back to the tree', (), bindings.cased('m', on_mirrored)),
-        ('ATLAS', 'A', "the applications' tree at the trunk, a page's folders lit; at it the layers and back",
+        ('ATLAS', 'A', "the applications' tree at the trunk, a page's folders lit; at the trunk the layers and back",
          (('A', 'APPS'),), bindings.cased('a', on_apps)),
-        ('ATLAS', '/', 'a word found in every name, signature, brief and text; its hits on the keys',
+        ('ATLAS', '/', 'a word found in every name, signature, brief and text; the hits on the keys',
          (('/', 'FIND'),), {'/': _finding}),
         ('ATLAS', 'W', 'the same atlas as a page, in the browser', (('W', 'WEB'),), bindings.cased('w', _web)),
     )

@@ -73,7 +73,7 @@ def here(state):
     """HERE: where the node open lies - its layer, folder, file and symbol - and its brief."""
     tree, focus = state['tree'], state['focus']
     if focus < 0:
-        return hud('HERE', [('trunk', 'the terminal at its foot'), ('crown', 'the shunts, sensing'),
+        return hud('HERE', [('trunk', 'the terminal at the tree\'s foot'), ('crown', 'the shunts, sensing'),
                             ('beside', ', '.join(row[0] for row in LAYERS if row[1] != 'trunk'))])
     own = state['own'][focus] + ([focus] if tree.kind[focus] == SYMBOL else [])
     rows = [(KINDS[k], fit(scene.short(tree, node), WIDE, tail=k == FILE)) for k, node in enumerate(own) if node >= 0]
@@ -133,7 +133,7 @@ def boxes(state, base, mid, keyed, hits, names=None):
         out.append(hud('FOUND %s' % fit(state['find'], 16), [(str(len(hits[layer])), LAYERS[layer][0])
                                                             for layer in sorted(hits)] or ['none yet']))
     out += listed(state, base, mid, keyed, names) + ties(state)
-    return out + [hud('ATLAS', state['sums'] + LEGEND + [state['said'] or 'W lays it as a page'])]
+    return out + [hud('ATLAS', state['sums'] + LEGEND + [state['said'] or 'W lays the atlas as a page'])]
 
 
 def typed(state, key, _now):

@@ -93,8 +93,8 @@ def analog_rows(live, layout, powered, refused, width, params=None, bench=False)
                 '  board the same pin gated the other way is what gives the',
                 '  gate drivers their supply. Switching and measuring are',
                 '  mutually exclusive here until that is patched. --afe on',
-                '  runs it the other way: real currents, unpowered drivers.'] if bench
-               else ['  AFE_ON powers the converter reference, and +5 with it: the',
+                '  flips the pin: real currents, unpowered drivers.'] if bench
+               else ['  AFE_ON powers the converter reference, and +5 too: the',
                      '  STO chain\'s pilot detector, so the drivers are unpowered too.'])
         return [line[:width] for line in [
             '  no currents and no DC link: the board refused the task -',
@@ -116,10 +116,10 @@ def analog_rows(live, layout, powered, refused, width, params=None, bench=False)
                    % (name, mean, scaling.symbol(unit, name),
                       abs(span), live['count'][name]))
     if not powered:
-        out.append('  AFE_ON is off: it powers the ADC reference, so every')
-        out.append('  channel above reads mid-scale and none of it is a')
+        out.append('  AFE_ON is off - the rail powers the ADC reference, so every')
+        out.append('  channel above reads mid-scale and none of those is a')
         out.append('  measurement. AFE_ON is also what gives the drivers supply'
-                   if bench else '  measurement, and +5 with it: the STO chain is down.')
+                   if bench else '  measurement, and +5 is off too: the STO chain is down.')
         if bench:
             out.append('  on this bench board.')
     return [line[:width] for line in out]
@@ -184,7 +184,7 @@ def run_rows(view, width):
     """What the last run collected. Counts, not conclusions."""
     got = view.get('run')
     if not got:
-        return ['  no run yet - 1 2 3 4 pick a length, R runs it'[:width]]
+        return ['  no run yet - 1 2 3 4 pick a length, R runs one'[:width]]
 
     span = 0.0
     if got['first'] and got['last']:
@@ -193,7 +193,7 @@ def run_rows(view, width):
     out = ['  last run %.0f ms asked, %.0f ms wall   %d records to the host'
            % (got['seconds'] * 1e3, got['wall'] * 1e3, got['records']),
            '  board produced %d, dropped %d, buffer holds %d   '
-           '%.0f records/s while it ran'
+           '%.0f records/s while running'
            % (got['produced'], got['dropped'], got['holds'], rate)]
     if span:
         out.append('  stamps span %.3f ms, so %.1f us between records'
@@ -207,7 +207,7 @@ def run_rows(view, width):
     if got['dropped']:
         out.append('  the buffer filled: %d records were produced with '
                    'nowhere to go, and' % got['dropped'])
-        out.append('  the capture has a hole nothing in it says the size of.')
+        out.append('  the capture has a hole of a size no record tells.')
     return [line[:width] for line in out]
 
 
@@ -316,7 +316,7 @@ PAD = bindings.page((
     ('STAGE', 'L', "the master's pilot cut, or restored", (('L', lambda v: 'PILOT %s' % ('ON' if v['pilot'] else 'OFF')),),
      bindings.cased('l', _told(lambda v, _k: _pilot(v['rig'], v)))),
     ('RUN', '1-4', "a run's length: 1, 10, 100, 1000 ms", (('1-4', 'MS'),), dict.fromkeys(RUNS, _told(_timed))),
-    ('RUN', 'R', 'a run of it captured', (('R', 'RUN'),), bindings.cased('r', _told(_ran))),
+    ('RUN', 'R', 'a capture of the length picked', (('R', 'RUN'),), bindings.cased('r', _told(_ran))),
 ), column=False)
 
 
@@ -353,12 +353,12 @@ def parse_args(argv):
     parser.add_argument('--afe', choices=('on', 'off'), default=None,
                         help='AFE_ON, the board\'s way by default: on where the board '
                              'follows the schematic (emulated, simulated) - the STO '
-                             'chain\'s pilot detector runs off it; off on the bench, '
+                             'chain\'s pilot detector runs off the rail; off on the bench, '
                              'whose unmodified gate supplies the drivers only then')
     parser.add_argument('--interlock', action='store_true',
                         help='enforce the arming interlock on the bench too, whose '
                              'unmodified chain reads Cinj 0.77 V and Clevel 0.06 V; '
-                             'enforced by default elsewhere. I toggles it in the view')
+                             'enforced by default elsewhere. I toggles the interlock in the view')
     parser.add_argument('--simulated', action='store_true')
     parser.add_argument('--frames', type=int, default=0)
     return parser.parse_args(argv)
@@ -399,7 +399,7 @@ def main(argv=None):
             say('fail', 'dead time', str(exc))
             return 1
         say('ok', 'dead time', 'BDTR DTG %d, and the 2EDL8034 has no interlock '
-            'of its own' % state['deadtime'])
+            'built in' % state['deadtime'])
 
         # The board refuses to convert with AFE_ON off, because that pin powers the
         # reference.
@@ -441,7 +441,7 @@ def main(argv=None):
                     ('gate stage', 'disarmed, MOE clear', lambda: rig.gates.off()),
                     ('BKIN', 'back in circuit', lambda: None),
                     ('pilot', 'the master\'s back on', (lambda: rig.pilot(PILOT_VOLTS)) if not view['pilot'] else None),
-                    ('AFE_ON', 'back the way it was found',
+                    ('AFE_ON', 'back as found',
                      lambda: board.afe.write(was_on) if (was_on is not None and board.afe.is_on() != was_on) else None)):
                 if act is None:
                     continue

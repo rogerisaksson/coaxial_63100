@@ -62,7 +62,7 @@ def main():
     p.add_argument('--sample-every', type=float, default=SAMPLE_EVERY_S,
                    metavar='S',
                    help='stand the stage down this often so the thermal observer can '
-                        'measure; 0 leaves it running blind')
+                        'measure; 0 leaves the stage running blind')
     p.add_argument('--sequence', default='', metavar='U:45,VW:60,...',
                    help='legs to switch and for how long, in order; ends the '
                         'run when the last step is done')
@@ -95,10 +95,10 @@ def main():
             # The resting state is the rail up (values on the dash from the
             # first frame); A toggles it.
             steady(rig.board.afe.on)
-            say('ok', 'AFE_ON', 'up for the session - A toggles it, and '
-                                'it goes back on the way out')
+            say('ok', 'AFE_ON', 'up for the session - A toggles the rail, and '
+                                'the rail goes back on the way out')
         else:
-            say('ok', 'AFE_ON', 'left as found - the session owns it from '
+            say('ok', 'AFE_ON', 'left as found - the session owns the rail from '
                                 'here')
 
         # With the rail up the IMU box can carry live values - the part only

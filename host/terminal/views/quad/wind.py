@@ -106,7 +106,7 @@ def pointer(air, h, yaw):
     mean, _veer, gust, rough = air['come']
     words = (ink + air['kind'].upper() + RESET,
              'kept' if air['kept'] else '%.0f s more' % max(0.0, weather.KIND_S - air['for']),
-             '%.1f m/s, %.1f on it' % (speed, math.hypot(here[0], here[2])),
+             '%.1f m/s, %.1f on the craft' % (speed, math.hypot(here[0], here[2])),
              'gust %+.1f of %.1f' % (air['blows'], gust) if air['blows'] >= GUST_M_S
              else 'gusts %.1f' % gust if gust >= GUST_M_S else 'no gusts',
              'mean %.1f, eddies %.1f' % (mean, rough))

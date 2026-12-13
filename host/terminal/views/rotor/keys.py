@@ -123,7 +123,7 @@ def _key_tare(rig, d, key, view):
 def _key_reset(rig, d, key, view):
     d.model.reset()
     d.set_theta(view['theta0'] + 0.3)
-    return 'model rotor reset, theta_hat 0.3 rad off it'
+    return 'model rotor reset, theta_hat 0.3 rad off the true angle'
 
 
 def _key_arm(rig, d, key, view):
@@ -156,7 +156,7 @@ def _lit(word, on):
 #: The page's keys, rows of the terminal's one table (`terminal.ui.bindings`), each act a handler
 #: `(rig, drive, key, view) -> what to say`; F lends the mouse to the view (`console.SELECT_KEYS`).
 PAD = bindings.page((
-    ('DRIVE', 'S', 'the drive in its mode, or stopped',
+    ('DRIVE', 'S', 'the drive in the mode, or stopped',
      (('S', lambda v: '%-5s' % ('STOP' if v['state']['mode'] != 'off' else 'START')),),
      bindings.cased('s', _told(_key_start_stop))),
     ('DRIVE', 'M', 'the next mode: %s' % ', '.join(MODES),
@@ -170,7 +170,7 @@ PAD = bindings.page((
      dict.fromkeys('[]', _told(_key_step))),
     ('DRIVE', 'O L', 'the I/f target up, down 50 rad/s', (('O L', 'I/F'),),
      {**bindings.cased('o', _told(_key_omega)), **bindings.cased('l', _told(_key_omega))}),
-    ('DRIVE', 'A', 'the stage armed, or not - its switch given', (('A', lambda v: (_lit('ARMED', True) if v['state']['stage_enabled']
+    ('DRIVE', 'A', 'the stage armed, or not - the switch given', (('A', lambda v: (_lit('ARMED', True) if v['state']['stage_enabled']
                                                                                    else 'ARM  ') if v['switch'] else None),),
      bindings.cased('a', _told(_key_arm))),
     ('DEMO', 'B', 'a heavy start: %.0f A for %.1f s, then %.0f s at half speed' % (BURST_A, BURST_S, BURST_HOLD_S),
@@ -181,6 +181,6 @@ PAD = bindings.page((
     ('DEMO', 'W', 'the load loop: d current in steps', (('W', lambda v: _lit('LOAD', v['load'])),),
      bindings.cased('w', _told(_key_load))),
     ('VIEW', 'T', "the pointer's zero where the rotor stands", (('T', 'TARE'),), bindings.cased('t', _told(_key_tare))),
-    ('VIEW', 'R', "the model's rotor reset, theta_hat 0.3 rad off it", (('R', 'RESET'),), bindings.cased('r', _told(_key_reset))),
+    ('VIEW', 'R', "the model's rotor reset, theta_hat 0.3 rad off the true angle", (('R', 'RESET'),), bindings.cased('r', _told(_key_reset))),
     ('VIEW', 'F', "the mouse the view's - lit -, or the terminal's", (('F', lambda _v: _lit('MOUSE', _console.holding())),), {}),
 ))

@@ -47,7 +47,7 @@ class Later:
         if self._device.board is None:
             raise RigError(
                 '%s is a handle on a session that is not open yet - '
-                'open() on it, or on the device, is what makes it live'
+                'open() on the handle, or on the device, is what makes the session live'
                 % self._name)
         return getattr(self._device, self._name)
 
@@ -56,7 +56,7 @@ class Later:
 
     def __repr__(self):
         if self._device.board is None:
-            return ('<%s of a session not yet open - open() opens it>'
+            return ('<%s of a session not yet open - open() opens the session>'
                     % self._name)
         return repr(self._live())
 
@@ -112,7 +112,7 @@ class DaqView:
         return False
 
     def __repr__(self):
-        return ('<the acquisition front door - configure(), then `with` it '
+        return ('<the acquisition front door - configure(), then `with` the view '
                 'or start(); read()/series()/columns(); stop(), close()>')
 
 
@@ -261,8 +261,8 @@ class Coaxial63100(Task, TaskStream, Acquisition):
         master = (getattr(getattr(board.transport, 'serial', None), 'pilot', None)
                   or getattr(board, 'pilot', None))
         if master is None:
-            raise RigError('no master to set a pilot on: %s is a live bus, and its pilot is '
-                           'what its master sends' % self.origin.label)
+            raise RigError('no master to set a pilot on: %s is a live bus, and the bus\'s pilot is '
+                           'what the bus\'s master sends' % self.origin.label)
         master(volts, hz, noise)
 
     def _load_blank(self):
@@ -320,10 +320,10 @@ class Coaxial63100(Task, TaskStream, Acquisition):
         if self.origin.label.endswith('- shared'):
             raise RigError('unit %d runs another image (%s) than this host\'s build %s '
                            '(%d B, crc %08x), and other sessions share the board - close '
-                           'them, and the next open loads it'
+                           'them, and the next open loads the build'
                            % (self.unit, running, path, want[0], want[1]))
         print('coaxial: unit %d runs image %s; loading this host\'s build %s (%d B, crc '
-              '%08x) through its bootloader' % ((self.unit, running, path) + want),
+              '%08x) through the unit\'s bootloader' % ((self.unit, running, path) + want),
               file=sys.stderr)
         bootmod.load(self.board, image)
         self.board.probe()
@@ -422,7 +422,7 @@ class Coaxial63100(Task, TaskStream, Acquisition):
         every page reads.
         """
         if self._board is None:
-            raise RigError('the rig is not open - open() first, or use it '
+            raise RigError('the rig is not open - open() first, or use the rig '
                            'as a context manager')
         return self._board
 
@@ -432,7 +432,7 @@ class Coaxial63100(Task, TaskStream, Acquisition):
         `interface`, `label` and `real`.
         """
         if self._origin is None:
-            raise RigError('the rig is not open - open() first, or use it '
+            raise RigError('the rig is not open - open() first, or use the rig '
                            'as a context manager')
         return self._origin
 

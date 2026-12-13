@@ -53,7 +53,7 @@ def ensure(quiet: bool = False):
     if not quiet:
         for preset, why in late.items():
             if why:
-                print('IMAGES  %s behind its sources (%s): building' % (preset, why))
+                print('IMAGES  %s behind the sources (%s): building' % (preset, why))
     built = all([build(preset, path) for preset in PRESETS])
     # Release current and Debug relinked, Debug's would be the newest open() loads.
     debug, release = (ROOT / 'build' / preset / APP for preset in PRESETS)

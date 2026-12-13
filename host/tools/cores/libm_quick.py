@@ -59,10 +59,10 @@ def module():
         loader = importlib.machinery.ExtensionFileLoader('_libm_quick', path)
         spec = importlib.util.spec_from_loader('_libm_quick', loader)
         if spec is None:
-            raise ImportError('no spec for its build')
+            raise ImportError('no spec for the built extension')
         made = importlib.util.module_from_spec(spec)
         loader.exec_module(made)
         return made
     except (RuntimeError, OSError, ImportError, AttributeError) as e:
-        print('libm stays its numpy twin: %s' % str(e)[:300], file=sys.stderr)
+        print('libm stays on the numpy twin: %s' % str(e)[:300], file=sys.stderr)
         return None

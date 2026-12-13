@@ -10,7 +10,9 @@ or one of its HEAVY grown past its cap, is named with the way to split it; a sta
 text that waits with no end - a bare `.acquire()`, a lock-order cycle, a pipe never read, a loop
 with no exit (tools/dev/hang_static.py's rules on the staged texts) - stops it too, and so does
 one that breaks the hot loop's rules: a branch, a loop or a dict in the law, a thread beside it, a
-held interpreter, a vectorised loop lost (tools/dev/hot_static.py); setup.ps1 -Check
+held interpreter, a vectorised loop lost (tools/dev/hot_static.py); and so does a sentence opening on
+It or Its, or an it where the thing is named - a string the terminal shows, the loader's prose
+(tools/dev/named.py, CLAUDE.md rule 8); setup.ps1 -Check
 runs as staged (STAGED checked out apart) on two new machines at once (machines()): its stderr,
 a traceback, a failed line, an exit past 1 or no summary is a fault. Only a new machine meets
 the paths without host/'s packages: two tracebacks stood there unseen. What the staged tree asks
@@ -39,7 +41,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from machine.process.introspect import RECORDINGS
 from tools import REPO
-from tools.dev import ci, depends, hang_static, hot_static, readme, token_budget
+from tools.dev import ci, depends, hang_static, hot_static, named, readme, token_budget
 from tools.dev.host_map import brief
 
 #: How to take a file of each kind under the budget.
@@ -315,6 +317,13 @@ def main():
               'no held interpreter, no SIMD loop lost (tools/dev/hot_static.py):')
         for hit in hot[:30]:
             print('  [%s] %s:%d %s' % (hit['rule'], hit['path'], hit['line'], hit['detail']))
+        code = 1
+    opens, said = named.finds((p, txt) for p, _t, txt in staged_items)
+    if opens or said:
+        print('pre-commit: a sentence opens on It or Its, or an it stands where the thing is named - name the '
+              'thing (tools/dev/named.py, CLAUDE.md rule 8):')
+        for path, line, what in (opens + [(p, n, '"%s"' % w) for p, n, w in said])[:30]:
+            print('  %s:%d %s' % (path, line, what))
         code = 1
     found, seconds, needs, counted, laid, unheld, red = checked()
     if found:

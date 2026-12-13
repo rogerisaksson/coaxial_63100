@@ -146,7 +146,7 @@ def status_rows(view):
             ('shaft', '%8.0f rpm %8.3f N.m'
              % (speed / pairs * 60.0 / math.tau, torque(view))),
             ('back-EMF', regime(view)),
-            ('loops', loops or 'none - the drive is on its own'),
+            ('loops', loops or 'none - the drive alone'),
             # As the can and the bead turn on the page: positive is counter-clockwise, SHAFT
             # ANGLE's dial's way. The travel's turns a row of their own: one row was 31
             # cells of the box's 27.

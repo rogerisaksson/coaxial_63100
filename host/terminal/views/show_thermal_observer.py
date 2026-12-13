@@ -169,7 +169,7 @@ def demo_load(rig, origin):
     elif _screen.demo(origin):
         # The emulated MCU: its thermometers read with the AFE on, and nothing to gate.
         rig.board.afe.on()
-        say('ok', 'AFE_ON', 'on - the emulated board, its thermometers read')
+        say('ok', 'AFE_ON', 'on - the emulated board\'s thermometers read')
         # A sample every 2 s of its time: at 30 the first came half a minute in, the
         # observer open loop till then.
         rig.board.thermal.configure(sample_every_s=2.0)
@@ -180,7 +180,7 @@ def demo_load(rig, origin):
         say('ok', 'load', 'the demo motor, %.0f A for %.0f s, %.0f s off'
             % (PAGE_CYCLE_AMPS, on_s, off_s))
     else:
-        say('ok', 'AFE_ON', 'left exactly as found - it gates the drivers')
+        say('ok', 'AFE_ON', 'left exactly as found - the rail gates the drivers')
     return motor
 
 
@@ -192,11 +192,11 @@ def main():
     p.add_argument('--frames', type=int, default=0,
                    help='stop after this many; 0 = until Q, ESC or Ctrl+C')
     p.add_argument('--switch', type=float, metavar='DUTY',
-                   help='arm the gate drivers at this duty (0-1) and hold it '
+                   help='arm the gate drivers at this duty (0-1) and hold the duty '
                         'while drawing, so the zones have something to move')
     p.add_argument('-P', '--phases', default='U,V,W')
     p.add_argument('--cell-aspect', type=float, default=None,
-                   help='how tall a character cell is against its width; '
+                   help='how tall a character cell is against the cell\'s width; '
                         'measured off the terminal when not given')
     a = p.parse_args()
 
@@ -215,7 +215,7 @@ def main():
             '%s - %s' % (origin.label, standing(origin)))
         was_on = rig.board.afe.is_on()
         motor = demo_load(rig, origin)
-        say('wait', 'drawing', 'Q closes it, ESC goes back to the menu')
+        say('wait', 'drawing', 'Q closes the page, ESC goes back to the menu')
 
         legs = [x.strip().upper() for x in a.phases.split(',')]
         if a.switch is not None and not set(legs) <= set('UVW'):
@@ -305,7 +305,7 @@ def main():
                     try:
                         done += step_fn()
                     except RigError as exc:
-                        done.append(('putting it back', 'FAILED: %s' % exc))
+                        done.append(('putting back', 'FAILED: %s' % exc))
             sys.stdout.write('\n')
             closing(done, console, 0)
 

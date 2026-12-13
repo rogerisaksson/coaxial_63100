@@ -75,7 +75,7 @@ def compose_craft(console, origin, rotors, frame, flight, trace, now, art, yaw, 
         lines.append(extra_row)
     lines.extend(crt_retro.rotor_tail_rows(rotors, pull.I_MAX))
     return frame_of(console, origin, title, art,
-                    [flying, hud('WIND  the way it blows, in the view',
+                    [flying, hud('WIND  the way the wind blows, in the view',
                                  wind.pointer(flight['air'], frame['h'], yaw)),
                      hud('ROTORS  rpm, current, SOA, TH OBS', lines),
                      hud(power_hdr % traces.TRACE_S, traces.heights(trace, now, HUD_WIDTH - 4)),

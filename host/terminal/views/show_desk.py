@@ -50,7 +50,7 @@ def main(argv=None):
                         help='records a second the board produces. Default 0 '
                              'follows --hz, which is what a meter wants: one '
                              'reading a frame, averaged over the whole frame. '
-                             'The converter is not slowed to it - it runs flat '
+                             'The converter is not slowed to the rate - the converter runs flat '
                              'out underneath and the board sums into each '
                              'record')
     parser.add_argument('--order', type=int, default=4,
@@ -71,7 +71,7 @@ def main(argv=None):
     origin = rig.origin
     say('ok' if origin.real else 'warn', 'link',
         '%s - %s' % (origin.label, standing(origin)))
-    say('ok', 'AFE_ON', 'on for this run, and put back the way it was found')
+    say('ok', 'AFE_ON', 'on for this run, and put back as found')
 
     # Every channel the board reports, summed and shaped on the board rather
     # than read one at a time: a meter face wants a low-pass, and one record a
@@ -97,7 +97,7 @@ def main(argv=None):
                       chain['worst_alias_db']))
 
     say('wait', 'drawing',
-        'Q closes it, ESC goes back to the menu, and both undo the above')
+        'Q closes the page, ESC goes back to the menu, and both undo the above')
     return watch(rig, args, layout, chain, params)
 
 
@@ -189,7 +189,7 @@ def watch(rig, args, layout, chain, params):
             feed.stop()
         done = [('acquisition', 'task stopped')]
         rig.close()
-        done.append(('AFE_ON', 'back the way it was found'))
+        done.append(('AFE_ON', 'back as found'))
         sys.stdout.write('\n')
         closing(done, console, 0)
 

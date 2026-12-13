@@ -54,7 +54,7 @@ def segmenter():
             except ImportError:
                 pass
             except Exception as e:      # its weights not to be had, a card that refuses it: the robot's map's things alone
-                print('the robot\'s segmenter: none (%s: %s), its map alone' % (type(e).__name__, e), file=sys.stderr)
+                print('the robot\'s segmenter: none (%s: %s), the robot\'s map alone' % (type(e).__name__, e), file=sys.stderr)
     return _SEG['seg']
 
 

@@ -246,7 +246,7 @@ def main(argv=None):
     parser.add_argument('--sample-time', type=int, default=0)
     parser.add_argument('--decimate', type=int, default=1)
     parser.add_argument('--accumulate', type=int, default=1,
-                        help='samples summed per record. Raised on its own '
+                        help='samples summed per record. Raised automatically '
                              'when the board reports drops')
     parser.add_argument('--interval-us', type=int, default=20000,
                         help='what to ask the IMU to report at')
@@ -266,7 +266,7 @@ def main(argv=None):
     origin, board = rig.origin, rig.board
     say('ok' if origin.real else 'warn', 'link',
         '%s - %s' % (origin.label, standing(origin)))
-    say('ok', 'AFE_ON', 'on for this run, and put back the way it was found')
+    say('ok', 'AFE_ON', 'on for this run, and put back as found')
 
     try:
         layout = start(rig, args)
@@ -306,9 +306,9 @@ def main(argv=None):
         try:
             done = put_back(board)
         except RigError as exc:
-            done = [('putting it back', 'FAILED: %s' % exc)]
+            done = [('putting back', 'FAILED: %s' % exc)]
         rig.close()
-        done.append(('AFE_ON', 'back the way it was found'))
+        done.append(('AFE_ON', 'back as found'))
         sys.stdout.write('\n')
         closing(done, terminal, 0)
 

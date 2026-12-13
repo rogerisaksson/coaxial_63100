@@ -252,7 +252,7 @@ def _boot_craft(craft, gfx, flown_mod, labels, args, banner):
                                                  ', '.join(labels)))
         if emu else (banner or ('%s on the pilot, %s on the 63100' % (_named(len(labels), 'stand-in board'),
                                                                      ', '.join(labels)))))
-    say('ok', 'drawing', d_name or 'a process of its own, dots')
+    say('ok', 'drawing', d_name or 'a process apart, dots')
     return apart, drawing, said, origin, emu
 
 
@@ -301,12 +301,12 @@ def _unlinked(step, count, emu):
     closed where the last of them said so - Renode's, `emu`, gone with the flight's process -, where
     it stopped where not, none said where its process ended first."""
     if step is None:
-        return "the flight's process ended before it closed its boards"
+        return "the flight's process ended before closing the boards"
     if not step[1].startswith('BOARD %d OF %d' % (count, count)):
         return 'stopped at: %s' % step[1].lower()
     return '%s off, gates off, %s closed%s' % (_named(count, 'drive'), _named(count, 'Renode board' if emu
                                                                            else 'stand-in'),
-                                               ', Renode stopped with its process' if emu else '')
+                                               ', Renode stopped with the flight\'s process' if emu else '')
 
 
 def run_craft_view(argv, doc, craft, gfx, flown_mod, compose_fn, thrusts_fn, look_fn,

@@ -352,12 +352,12 @@ def test_no_dates_in_the_tree(r):
 
 
 def test_prose_names_its_machines(r):
-    """CLAUDE.md's rule 8: no sentence in prose opens on It or Its, and the loader's prose holds no it at all -
-    the robot, a craft or the thing a sentence speaks of named instead (tools/dev/named.py)."""
+    """CLAUDE.md's rule 8: no sentence in prose opens on It or Its, and no it stands in the loader's prose or in
+    a string the terminal shows - the robot, a craft or the thing named instead (tools/dev/named.py)."""
     from tools.dev import named
-    found = ['%s:%d' % (path, text.count('\n', 0, offset) + 1) for path, text in sorted(named.read().items())
-             for offset, _ in named.opened(path, text) + named.pronouns(path, text)]
-    r.check('no prose sentence opens on It or Its, no it in named.EXPLICIT (tools/dev/named.py)', not found,
+    opens, said = named.finds(sorted(named.read().items()))
+    found = ['%s:%d' % (path, line) for path, line, _ in opens + said]
+    r.check('no prose sentence opens on It or Its, no it in named.EXPLICIT or SHOWN (tools/dev/named.py)', not found,
             '%d: %s' % (len(found), '; '.join(found[:4])))
 
 

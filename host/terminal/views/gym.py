@@ -32,7 +32,7 @@ SHOVES_N = {'P': 80.0, 'N': 200.0}
 #: Each scene's objective (`machine.world.floor.SCENARIOS`).
 SCENARIO_DESC = {
     'flat': 'level ground // stand and go',
-    'lodge': 'the lodge // its deck, stair and steps',
+    'lodge': 'the lodge // the deck, stair and steps',
     'chair': 'chair // F sit, Space hop',
     'chair_low': 'low chair // F sit, knee high',
     'bed': 'soft bed // F lies and rises',
@@ -53,7 +53,7 @@ SCENARIO_DESC = {
     'sill': 'door sill // trip, walk on',
     'hole': '10 cm hole // step in, walk on',
     'rug': 'loose rug // walk over',
-    'edge_behind': "step's edge behind // back off it",
+    'edge_behind': "step's edge behind // back off the edge",
 }
 #: A thing near enough for a verb the robot does where it stands, m from its pelvis over the floor; a
 #: chair it hops onto, m ahead and within a quarter turn of its heading; its pelvis over this, m,

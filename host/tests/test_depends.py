@@ -299,6 +299,20 @@ def test_the_hot_loops_rules_bite_and_the_tree_stands(report):
                  '; '.join('%s %s:%d' % (h['rule'], h['path'], h['line']) for h in hits[:6]) or '%d texts' % texts)
 
 
+def test_an_it_the_terminal_shows_stops_the_commit(report):
+    """`tools.dev.named.finds`, the pre-commit's: an it in a string the terminal shows is a hit, one a quote closes
+    straight after the word too, and so is a sentence opening on It anywhere; a shown file's docstring and comment,
+    and a tool's string, are none."""
+    from tools.dev import named
+    page = ('def f():\n    """The page, it."""\n    # its comment\n    told(0.6, \'BOARD 1 OF 4 ON ITS BUS\')\n'
+            "    raise E('the next open loads it')\n")
+    opens, said = named.finds([('host/terminal/page.py', page), ('host/tools/dev/tool.py', "say('on its bus')\n"),
+                               ('host/tools/dev/told.py', 'x = 1\n"""It opens here."""\n')])
+    report.check("a shown string's ITS and closing it are hits, a sentence opening on It too; a docstring, a comment "
+                 "and a tool's string none", [(p, n) for p, n, _w in opens] == [('host/tools/dev/told.py', 2)]
+                 and said == [('host/terminal/page.py', 4, 'ITS'), ('host/terminal/page.py', 5, 'it')], (opens, said))
+
+
 ROSTER = (test_a_requirement_is_asked_by_the_name_it_writes, test_the_lock_pins_what_is_asked,
           test_windows_linux_and_ci_run_the_same_modules, test_a_module_s_distribution_is_written,
           test_the_tree_writes_what_it_asks, test_a_commit_removes_recordings_older_than_two_days,
@@ -307,7 +321,8 @@ ROSTER = (test_a_requirement_is_asked_by_the_name_it_writes, test_the_lock_pins_
           test_round3_audit_c11_ipc_caches_and_nan, test_round4_audit_leaks_bounds_and_failsafes,
           test_round5_audit_leaks_ui_c11_and_firmware, test_round6_audit_glue_bounds,
           test_round6_glue, test_round6_pools, test_round6_procs, test_round6_raster,
-          test_the_hot_loops_rules_bite_and_the_tree_stands, test_the_ledger_holds_the_machines_commit)
+          test_the_hot_loops_rules_bite_and_the_tree_stands, test_an_it_the_terminal_shows_stops_the_commit,
+          test_the_ledger_holds_the_machines_commit)
 
 
 def main(argv=None):

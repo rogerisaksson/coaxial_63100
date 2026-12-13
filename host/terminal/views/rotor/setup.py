@@ -94,7 +94,7 @@ def parse_args(argv, description=''):
     p.add_argument('--height', type=int, default=None)
     p.add_argument('--source', choices=('model', 'adc'), default=None,
                    help="the drive's samples: the model, or the converters. Default: the "
-                        'converters on an emulated board - its plant is its motor - the '
+                        'converters on an emulated board - the emulated plant is the motor - the '
                         'model elsewhere')
     p.add_argument('--motor', help='a profile, a file or a name in coaxial/profiles/, written first')
     p.add_argument('--cell-aspect', type=float, default=None,
@@ -103,8 +103,8 @@ def parse_args(argv, description=''):
                         'cell-widths each way - so an ellipse is the font '
                         'being taller than one by two. The steps are coarse: '
                         'a row is four dots, about 8 %% of the diameter, so '
-                        'the value that rounds it is not always the font\'s '
-                        'true ratio. Try 2.4 if it looks stretched in Y.')
+                        'the value that rounds the can is not always the font\'s '
+                        'true ratio. Try 2.4 if the can looks stretched in Y.')
     p.add_argument('--slots', type=int, default=24,
                    help='stator teeth to draw. Not a measurement: the slot '
                         'count is not in the calibration record and cannot '
@@ -156,7 +156,7 @@ def preflight(rig, args, demo=False):
                     drv_eps_gain=eps_gain(d.params(), args.v_inj, d.state()['ts'] or 20e-6))
     params = d.params()
     d.configure(source=args.source)
-    say('ok', 'source', '%s%s' % (args.source, ' - the board integrates its own '
+    say('ok', 'source', '%s%s' % (args.source, ' - the board integrates a model '
                                   'rotor' if args.source == 'model' else ''))
     say('ok', 'trip', '%.1f A clamp, %.1f A trip, rating %.0f'
         % (params['drv_i_max'], params['drv_i_trip'], RATING_A))
@@ -296,13 +296,13 @@ def _restore_view(rig, board, view, was_on, console):
     done = []
     try:
         for label, msg, act in (
-                ('world', 'the demo\'s loads off its shaft',
+                ('world', 'the demo\'s loads off the shaft',
                  (lambda: view['world_drag'](0.0, 0.0)) if view.get('world_drag') else None),
                 ('drive', 'off, the compares released',
                  lambda: (board.drive.off(), board.drive.configure(source='adc'))),
                 ('gate stage', 'disarmed, MOE clear, the break back',
                  lambda: (rig.gates.off(), board.gate_drivers.configure(sync=False))),
-                ('AFE_ON', 'back the way it was found',
+                ('AFE_ON', 'back as found',
                  lambda: board.afe.write(was_on) if board.afe.is_on() != was_on else None)):
             if act is None:
                 continue

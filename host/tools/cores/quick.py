@@ -95,7 +95,7 @@ def _loaded():
         loader = importlib.machinery.ExtensionFileLoader('_quick', path)
         spec = importlib.util.spec_from_loader('_quick', loader)
         if spec is None:
-            raise ImportError('no spec for its build')
+            raise ImportError('no spec for the built extension')
         made = importlib.util.module_from_spec(spec)
         loader.exec_module(made)
         made.laid(np.ndarray, np.dtype(np.float64))

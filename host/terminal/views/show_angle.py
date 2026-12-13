@@ -92,7 +92,7 @@ def preflight(board, part):
     say('ok', 'capability', '%s - %s, on %s'
         % (part['name'], part['what'], part['where']))
     say('ok', part['power'] or 'supply',
-        'on for this run, and put back the way it was found')
+        'on for this run, and put back as found')
 
     field = kelvin = None
     with board.angle.configuring():
@@ -206,7 +206,7 @@ def main(argv=None):
                         help='stop after this many, instead of running until '
                              'closed')
     parser.add_argument('--cell-aspect', type=float, default=None,
-                        help='how tall this terminal\'s cell is against its '
+                        help='how tall this terminal\'s cell is against the cell\'s '
                              'width; asked of the terminal when not given')
     parser.add_argument('--scales', dest='scales', action='store_true',
                         default=None,
@@ -239,7 +239,7 @@ def main(argv=None):
         part = capability(board)
         if part is None:
             say('fail', 'capability',
-                'this board reports no angle sensor among its parts')
+                'this board reports no angle sensor among the parts')
             return 1
 
         try:
@@ -250,7 +250,7 @@ def main(argv=None):
             return 1
 
         say('wait', 'drawing',
-            'Q closes it, ESC goes back to the menu, and both undo the above')
+            'Q closes the page, ESC goes back to the menu, and both undo the above')
 
         period = 1.0 / max(args.hz, 0.5)
         tally = Freshness()
@@ -297,7 +297,7 @@ def main(argv=None):
     finally:
         if feed is not None:
             feed.stop()
-        done = [('poll loop', 'running, as the board left it'),
+        done = [('poll loop', 'running, as the board left the loop'),
                 ('registers', 'untouched - this view only reads')]
         if motor is not None:
             try:
@@ -306,7 +306,7 @@ def main(argv=None):
                 done.append(('motor', 'FAILED: %s' % exc))
         rig.close()
         if part is not None and leaving is not None:
-            done.append((part['power'] or 'supply', 'back the way it was found'))
+            done.append((part['power'] or 'supply', 'back as found'))
             sys.stdout.write('\n')
             closing(done, terminal, 0)
 

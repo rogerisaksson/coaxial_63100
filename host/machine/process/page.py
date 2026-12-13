@@ -162,13 +162,13 @@ def boot_humanoid(state, boot, say, ahead_cls, limb_cls, taken=None):
         step(st0, 'MUJOCO & LISP')
         spec = world_spec(state)
         body = state['body'] = (taken(spec) if taken is not None else None) or made_world(spec)
-        say('ok', 'body', '%.1f kg, %d drives, MuJoCo at 1 kHz in its own process%s'
+        say('ok', 'body', '%.1f kg, %d drives, MuJoCo at 1 kHz in a process apart%s'
             % (figure.mass(), drives, (', paced to the wall', ', flat out')[bool(state.get('max'))]))
         say('ok', 'tier', modes.told(os.cpu_count() or 1, drives))
         (_page_noop, _attach_emu)[bool(state.get('emu_port'))](state, step, (st1, st2), say, limb_cls)
         step(st2, 'SHADER, RASTER & MESHES')
         ahead = state['ahead'] = ahead_cls('coaxial.graphics.gynoid', 'render')
-        name = ahead.name or 'a process of its own, dots'
+        name = ahead.name or 'a process apart, dots'
         say('ok', 'drawing', name)
         step(st3, 'SETTLING STAND')
         left, first = int(sp['boot_polls']), None

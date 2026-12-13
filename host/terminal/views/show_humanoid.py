@@ -132,7 +132,7 @@ def gauges(state):
     return out
 
 
-SAYS = {'torque': 'TORQUE N m, of its peak', 'power': 'POWER W, driving | braking', 'temp': 'TEMP C, winding'}
+SAYS = {'torque': 'TORQUE N m, of the drive\'s peak', 'power': 'POWER W, driving | braking', 'temp': 'TEMP C, winding'}
 
 
 def _mixed(a, b, k):
@@ -300,7 +300,7 @@ def main(argv=None):
     for flag in ('--frames', '--width', '--height'):
         parser.add_argument(flag, type=int, default=0)
     parser.add_argument('--keys', default='', help="a key a frame from the first, '.' none")
-    parser.add_argument('--live', action='store_true', help='its drawing never waited for, --frames too, as on a terminal')
+    parser.add_argument('--live', action='store_true', help='the drawing never waited for, --frames too, as on a terminal')
     parser.add_argument('--tour', action='store_true', help='start the autonomous room tour on launch')
     parser.add_argument('--prompt', default='', help='send an initial natural-language LLM prompt to the robot')
     parser.add_argument('--telemetry', type=int, default=0,
@@ -314,7 +314,7 @@ def main(argv=None):
         from machine.process import worker as _worker
         was_tel = (_worker.TELEMETRY, os.environ.get(_worker.TELEMETRY))
         os.environ[_worker.TELEMETRY] = str(args.telemetry)
-    terminal, body, leaving, name = board_view.is_terminal, None, None, 'a process of its own, dots'
+    terminal, body, leaving, name = board_view.is_terminal, None, None, 'a process apart, dots'
     emu_port = args.port if (not args.simulated and str(args.port).startswith('emulator://')) else None
     state = {'body': None, 'orbit': False, **viewpoint.HOME, 'side': 1.0, 'last_t': None,
              'called': 'strong', 'follow': gynoid.Follow(), 'recording': None, 'recorded': None,

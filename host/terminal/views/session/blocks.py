@@ -64,7 +64,7 @@ def adc_block(got):
         # and the thermal observer borrows it on its own schedule.
         return block('ANALOG', [
             tint('  AFE_ON down - no reference', LABEL),
-            tint('  thermal observer borrows it for samples', LABEL)])
+            tint('  thermal observer borrows AFE_ON for samples', LABEL)])
     if table is None:
         return block('ANALOG', ['  did not answer'])
 
@@ -138,7 +138,7 @@ def dio_block(got):
 
     rows = ['  AFE_ON  %-4s %s'
             % ('high' if afe['on'] else 'low',
-               ', '.join(afe['users']) or 'nobody holds it')]
+               ', '.join(afe['users']) or 'held by nobody')]
     if state is not None:
         rows.append('  PE15    %-4s break, read only'
                     % ('high' if not afe['pe15'] else 'low'))

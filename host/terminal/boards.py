@@ -40,7 +40,7 @@ class EmulatedLimb:
             told(0.02, 'STARTING RENODE: %d STM32H753 (%s)' % (len(units), self.limb))
             for k, unit in enumerate(units, 1):
                 self.rigs.append(Coaxial63100(port=url, unit=unit, execution_mode=EMULATED).open())
-                told(0.6 * k / len(units), 'BOARD %d OF %d ON ITS BUS' % (k, len(units)))
+                told(0.6 * k / len(units), 'BOARD %d OF %d ON THE BUS' % (k, len(units)))
             self.origin = self.rigs[0].origin
             self.held = [(rig, joint) for rig, joint in zip(self.rigs, self.joints)
                          if drives.passive(joint) is None]
@@ -102,7 +102,7 @@ class EmulatedLimb:
                 except LINK_FAULTS + (RigError,):
                     self.write_lost, lost = self.write_lost + 1, lost + 1
         if lost:
-            self.shutdown = '%s: %d writes lost in a row, a round of its boards: drives off' % (self.limb, lost)
+            self.shutdown = '%s: %d writes lost in a row, a round of the limb\'s boards: drives off' % (self.limb, lost)
             self._off()
 
     def _off(self):

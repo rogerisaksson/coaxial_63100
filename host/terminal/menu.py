@@ -241,7 +241,7 @@ ROWS = (
      dict.fromkeys(_STEPS, lambda nav, key, _now: nav.update(picked=(nav['picked'] + _STEPS[key]) % len(LISTED)))),
     ('PAGES', 'ENTER', 'the page under the cursor', (('ENTER', 'SELECT'),),
      dict.fromkeys(ENTER_KEYS, lambda nav, _key, _now: _chosen(nav, nav['picked']))),
-    ('PAGES', 'A LETTER / 1-%d' % len(ENTRIES), 'a page by its letter or its place',
+    ('PAGES', 'A LETTER / 1-%d' % len(ENTRIES), 'a page by letter or by place',
      ((lambda nav: ' '.join(o[0] for o in (SUB[nav['who'][0]][1] if nav['who'] else ENTRIES)), 'DIRECT'),),
      {**{key: lambda nav, key, _now: _chosen(nav, int(key) - 1) for key in '123456789'[:len(ENTRIES)]},
       **{letter: lambda nav, key, _now: _chosen(nav, [e[0].lower() for e in ENTRIES].index(key.lower()))
@@ -322,7 +322,7 @@ def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None, retier=None
                              'the page opens no session either way')
     parser.add_argument('--open', choices=sorted(OPEN), default=None,
                         help='open on the second question this view was '
-                             'picked from, with it lit - the way back '
+                             'picked from, with the view lit - the way back '
                              'from ESC in a view under one')
     args = parser.parse_args(argv)
 

@@ -235,7 +235,7 @@ class Flight:
             for u in range(1, count + 1):
                 opened.append(Coaxial63100(port=bus, unit=u, execution_mode=EMULATED).open()
                               if emu else Coaxial63100(execution_mode=SIMULATED).open())
-                told(0.50 + 0.06 * u / count, 'BOARD %d OF %d ON ITS BUS' % (u, count))
+                told(0.50 + 0.06 * u / count, 'BOARD %d OF %d ON THE BUS' % (u, count))
             self.rotors, failed = _armed(flown, opened, models, emu,
                                          lambda k, n: told(0.56 + 0.40 * k / n, '%d OF %d BOARDS ARMED' % (k, n)))
             if failed is not None:
@@ -391,7 +391,7 @@ class Flying(apart.Apart):
             if out:
                 return out
             if not self.alive():
-                raise RuntimeError('the flight ended before it said a state')
+                raise RuntimeError('the flight ended before saying a state')
             time.sleep(0.02)
         raise RuntimeError('the flight said nothing in %.0f s' % wait_s)
 

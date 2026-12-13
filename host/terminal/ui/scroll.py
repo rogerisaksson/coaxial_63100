@@ -17,7 +17,7 @@ def _rows_of(panel):
 def _fills(console):
     """Whether to build the full-screen layout: only on a live terminal."""
     if isinstance(console, bool):
-        raise TypeError('the stage draws on the console, not on its '
+        raise TypeError('the stage draws on the console, not on the console\'s '
                         'is_terminal flag')
     return console.is_terminal
 

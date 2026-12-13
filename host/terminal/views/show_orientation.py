@@ -75,7 +75,7 @@ def preflight(board, part):
     # The supply is Coaxial63100's: it brings AFE_ON up on the way in and puts
     # it back on the way out.
     say('ok', part['power'] or 'supply',
-        'on for this run, and put back the way it was found')
+        'on for this run, and put back as found')
 
 
 def canvas(args):
@@ -162,7 +162,7 @@ def put_back(board, part):
     except RigError as exc:
         done.append(('rotation vector', 'FAILED: %s' % exc))
 
-    done.append(('IMU poll loop', 'running, as the board left it'))
+    done.append(('IMU poll loop', 'running, as the board left the loop'))
     return done
 
 
@@ -197,7 +197,7 @@ PAD = bindings.page((
      tuple((name, _mirrored(axis)) for axis, name in enumerate('XYZ')), dict.fromkeys('xyzXYZ', _flipped)),
     ('VIEW', 'C', "the board's frame drawn, or not", (('C', 'FRAME'),),
      bindings.cased('c', bindings.did(lambda state: state.update(frame_on=not state['frame_on'])))),
-    ('VIEW', 'T', 'its attitude now its zero', (('T', 'TARE'),),
+    ('VIEW', 'T', "the board's attitude now the zero", (('T', 'TARE'),),
      bindings.cased('t', bindings.did(lambda state: state.update(tare=state['view']['quaternion'])))),
     ('VIEW', 'WHEEL / + -', 'nearer, farther', (('WHEEL', 'ZOOM'), ('+ -', 'ZOOM')), dict.fromkeys('+=-_', _zoomed)),
     ('VIEW', 'F', "the mouse the view's - lit -, or the terminal's", (('F', lambda _s: _lit('MOUSE') if _console.holding() else 'MOUSE'),), {}),
@@ -364,7 +364,7 @@ def _launched(args, drawing, warmed):
             part = capability(board)
             if part is None:
                 say('fail', 'capability',
-                    'this board reports no IMU among its parts')
+                    'this board reports no IMU among the parts')
                 if pool is not None:
                     pool.close()
                 rig.close()
@@ -401,7 +401,7 @@ def _launched(args, drawing, warmed):
     say('ok' if origin.real else 'warn', 'link',
         '%s - %s' % (origin.label, standing(origin)))
     say('wait', 'drawing',
-        'Q closes it, ESC goes back to the menu, and both undo the above')
+        'Q closes the page, ESC goes back to the menu, and both undo the above')
     return rig, origin, board, part, pid, pool, shop, drawing
 
 
@@ -489,10 +489,10 @@ def main(argv=None):
         try:
             done = put_back(board, part)
         except RigError as exc:
-            done = [('putting it back', 'FAILED: %s' % exc)]
+            done = [('putting back', 'FAILED: %s' % exc)]
         rig.close()
         done.append((part['power'] or 'supply',
-                     'back the way it was found'))
+                     'back as found'))
         closing(done, terminal, 0)
 
     return answer(leaving)
