@@ -102,13 +102,15 @@ static bool vs_thread_made(pthread_mutex_t *lock, pthread_cond_t *turn, pthread_
 static int32_t vs_avail_cpus(void)
 {
 #ifdef _WIN32
-  DWORD_PTR proc_mask = 0U, sys_mask = 0U;
-  if (GetProcessAffinityMask(GetCurrentProcess(), &proc_mask, &sys_mask) != 0 && proc_mask != 0U)
+  DWORD_PTR proc_mask = 0U;
+  DWORD_PTR sys_mask = 0U;
+  int32_t   avail = 1;
+  if ((GetProcessAffinityMask(GetCurrentProcess(), &proc_mask, &sys_mask) != 0) && (proc_mask != 0U))
   {
-    int32_t n = vs_popcount64((uint64_t)proc_mask);
-    return (n > 1) ? ((n < VS_MAX_THREADS) ? n : VS_MAX_THREADS) : 1;
+    const int32_t n = vs_popcount64((uint64_t)proc_mask);
+    avail = (n > 1) ? ((n < VS_MAX_THREADS) ? n : VS_MAX_THREADS) : 1;
   }
-  return 1;
+  return avail;
 #else
 #if defined(__linux__)
   cpu_set_t set;
@@ -263,34 +265,33 @@ static bool vs_ensure_worker(int32_t idx)
 int32_t vs_threads_acquire(int32_t max_want)
 {
   const int32_t avail = vs_avail_cpus();
-  int32_t       want = (max_want < avail) ? max_want : avail;
-  if (want <= 1)
-  {
-    return 1;
-  }
+  const int32_t want = (max_want < avail) ? max_want : avail;
+  bool          open = want > 1;
+  int32_t       active = 1;
 #ifndef _WIN32
-  if (!vs_fork_told())
+  if (open)
   {
-    return 1;
+    open = vs_fork_told();
   }
 #endif
-  if (__atomic_exchange_n(&vs_pool_busy, 1, __ATOMIC_ACQUIRE) != 0)
+  if (open)
   {
-    return 1;
+    open = __atomic_exchange_n(&vs_pool_busy, 1, __ATOMIC_ACQUIRE) == 0;
   }
-  int32_t active = 1;
-  for (int32_t i = 0; i < want - 1; i++)
+  if (open)
   {
-    if (!vs_ensure_worker(i))
+    for (int32_t i = 0; i < (want - 1); i++)
     {
-      break;
+      if (!vs_ensure_worker(i))
+      {
+        break;
+      }
+      active++;
     }
-    active++;
-  }
-  if (active <= 1)
-  {
-    __atomic_store_n(&vs_pool_busy, 0, __ATOMIC_RELEASE);
-    return 1;
+    if (active <= 1)
+    {
+      __atomic_store_n(&vs_pool_busy, 0, __ATOMIC_RELEASE);
+    }
   }
   return active;
 }
@@ -305,71 +306,73 @@ void vs_threads_release(int32_t nt)
 
 void vs_parallel(int32_t nt, vs_task_fn fn, void *ctx)
 {
-  if (nt <= 1)
+  if (nt > 1)
   {
-    fn(ctx, 0, 1);
-    return;
-  }
-  for (int32_t i = 0; i < nt - 1; i++)
-  {
-    vs_worker_t *w = &vs_workers[i];
-    w->fn = fn;
-    w->ctx = ctx;
-    w->nt = nt;
-#ifdef _WIN32
-    __atomic_store_n(&w->state, 1, __ATOMIC_SEQ_CST);
-    if (__atomic_load_n(&w->parked, __ATOMIC_SEQ_CST) != 0)
+    for (int32_t i = 0; i < (nt - 1); i++)
     {
-      (void)SetEvent(w->asked);
-    }
+      vs_worker_t *w = &vs_workers[i];
+      w->fn = fn;
+      w->ctx = ctx;
+      w->nt = nt;
+#ifdef _WIN32
+      __atomic_store_n(&w->state, 1, __ATOMIC_SEQ_CST);
+      if (__atomic_load_n(&w->parked, __ATOMIC_SEQ_CST) != 0)
+      {
+        (void)SetEvent(w->asked);
+      }
 #else
-    (void)pthread_mutex_lock(&w->lock);
-    __atomic_store_n(&w->state, 1, __ATOMIC_RELEASE);
-    (void)pthread_cond_signal(&w->turn);
-    (void)pthread_mutex_unlock(&w->lock);
+      (void)pthread_mutex_lock(&w->lock);
+      __atomic_store_n(&w->state, 1, __ATOMIC_RELEASE);
+      (void)pthread_cond_signal(&w->turn);
+      (void)pthread_mutex_unlock(&w->lock);
 #endif
-  }
-  fn(ctx, 0, nt);
-  for (int32_t i = 0; i < nt - 1; i++)
-  {
-    vs_worker_t *w = &vs_workers[i];
-#ifdef _WIN32
-    if (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2)
-    {
-      for (int spin = 0; (spin < VS_SPIN_JOIN) && (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2); spin++)
-      {
-        YieldProcessor();
-      }
-      int expected = 1;
-      if ((__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2) &&
-          __atomic_compare_exchange_n(&w->state, &expected, 3, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
-      {
-        (void)WaitForSingleObject(w->done, INFINITE);
-      }
     }
-#else
-    if (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2)
+    fn(ctx, 0, nt);
+    for (int32_t i = 0; i < (nt - 1); i++)
     {
-      for (int spin = 0; (spin < 256) && (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2); spin++)
-      {
-        (void)sched_yield();
-      }
+      vs_worker_t *w = &vs_workers[i];
+#ifdef _WIN32
       if (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2)
       {
-        int expected = 1;
-        (void)pthread_mutex_lock(&w->lock);
-        if (__atomic_compare_exchange_n(&w->state, &expected, 3, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+        for (int spin = 0; (spin < VS_SPIN_JOIN) && (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2); spin++)
         {
-          while (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2)
-          {
-            (void)pthread_cond_wait(&w->done, &w->lock);
-          }
+          YieldProcessor();
         }
-        (void)pthread_mutex_unlock(&w->lock);
+        int expected = 1;
+        if ((__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2) &&
+            __atomic_compare_exchange_n(&w->state, &expected, 3, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+        {
+          (void)WaitForSingleObject(w->done, INFINITE);
+        }
       }
-    }
+#else
+      if (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2)
+      {
+        for (int spin = 0; (spin < 256) && (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2); spin++)
+        {
+          (void)sched_yield();
+        }
+        if (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2)
+        {
+          int expected = 1;
+          (void)pthread_mutex_lock(&w->lock);
+          if (__atomic_compare_exchange_n(&w->state, &expected, 3, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+          {
+            while (__atomic_load_n(&w->state, __ATOMIC_ACQUIRE) != 2)
+            {
+              (void)pthread_cond_wait(&w->done, &w->lock);
+            }
+          }
+          (void)pthread_mutex_unlock(&w->lock);
+        }
+      }
 #endif
-    __atomic_store_n(&w->state, 0, __ATOMIC_RELEASE);
+      __atomic_store_n(&w->state, 0, __ATOMIC_RELEASE);
+    }
+  }
+  else
+  {
+    fn(ctx, 0, 1);
   }
 }
 
@@ -391,11 +394,14 @@ static void vs_warp_task(void *raw, int32_t tid, int32_t nt)
   const size_t         npix = (size_t)c->height * (size_t)c->width;
   const int32_t        fw = 2 * c->width;
   const int32_t        aw = fw - 1;
-  const int32_t        max_idx = (2 * c->height - 1) * aw;
-  const int64_t        whole = ((int64_t)1 << (2 * c->bits)) * 4;
-  const int64_t        half = whole >> 1;
+  const int32_t        max_idx = ((2 * c->height) - 1) * aw;
+  const uint32_t       twice = (uint32_t)c->bits * 2U;
+  const uint64_t       unit = 1ULL << twice;
+  const uint64_t       half_u = unit * 2U;
+  const int64_t        whole = (int64_t)unit * 4;
+  const int64_t        half = (int64_t)half_u;
   const size_t         pa = ((size_t)tid * npix) / (size_t)nt;
-  const size_t         pb = ((size_t)(tid + 1) * npix) / (size_t)nt;
+  const size_t         pb = (((size_t)tid + 1U) * npix) / (size_t)nt;
 
   for (size_t p = pa; p < pb; p++)
   {
@@ -407,19 +413,21 @@ static void vs_warp_task(void *raw, int32_t tid, int32_t nt)
       c->dst[o + 2U] = 0U;
       continue;
     }
-    int64_t s0 = 0, s1 = 0, s2 = 0;
+    int64_t s0 = 0;
+    int64_t s1 = 0;
+    int64_t s2 = 0;
     for (size_t k = 0U; k < 4U; k++)
     {
-      const int32_t idx = c->at4[k * npix + p];
-      if (idx < 0 || idx >= max_idx)
+      const int32_t idx = c->at4[(k * npix) + p];
+      if ((idx < 0) || (idx >= max_idx))
       {
         continue;
       }
-      const int64_t w = (int64_t)c->wt4[k * npix + p];
+      const int64_t w = (int64_t)c->wt4[(k * npix) + p];
       const int32_t r = idx / aw;
-      const int32_t col = idx - r * aw;
-      const size_t  p00 = ((size_t)r * (size_t)fw + (size_t)col) * 3U;
-      const size_t  p10 = p00 + (size_t)fw * 3U;
+      const int32_t col = idx - (r * aw);
+      const size_t  p00 = (((size_t)r * (size_t)fw) + (size_t)col) * 3U;
+      const size_t  p10 = p00 + ((size_t)fw * 3U);
       const int64_t a0 =
         (int64_t)c->src[p00] + (int64_t)c->src[p00 + 3U] + (int64_t)c->src[p10] + (int64_t)c->src[p10 + 3U];
       const int64_t a1 =
@@ -430,23 +438,25 @@ static void vs_warp_task(void *raw, int32_t tid, int32_t nt)
       s1 += a1 * w;
       s2 += a2 * w;
     }
-    c->dst[o] = (uint8_t)((s0 + half) / whole);
-    c->dst[o + 1U] = (uint8_t)((s1 + half) / whole);
-    c->dst[o + 2U] = (uint8_t)((s2 + half) / whole);
+    const int64_t r0 = (s0 + half) / whole;
+    const int64_t r1 = (s1 + half) / whole;
+    const int64_t r2 = (s2 + half) / whole;
+    c->dst[o] = (uint8_t)r0;
+    c->dst[o + 1U] = (uint8_t)r1;
+    c->dst[o + 2U] = (uint8_t)r2;
   }
 }
 
 void vs_warp_u8(const uint8_t *restrict src, const int32_t *restrict at4, const int32_t *restrict wt4,
                 const uint8_t *restrict on_mask, int32_t height, int32_t width, int32_t bits, uint8_t *restrict dst)
 {
-  if ((height <= 0) || (width <= 0) || (bits < 0) || (bits > 25))
+  if ((height > 0) && (width > 0) && (bits >= 0) && (bits <= 25))
   {
-    return;
+    vs_warp_ctx_t ctx = {src, at4, wt4, on_mask, dst, height, width, bits};
+    const int32_t nt = (((int64_t)height * (int64_t)width) >= 16384) ? vs_threads_acquire(VS_MAX_THREADS) : 1;
+    vs_parallel(nt, vs_warp_task, &ctx);
+    vs_threads_release(nt);
   }
-  vs_warp_ctx_t ctx = {src, at4, wt4, on_mask, dst, height, width, bits};
-  const int32_t nt = ((int64_t)height * (int64_t)width >= 16384) ? vs_threads_acquire(VS_MAX_THREADS) : 1;
-  vs_parallel(nt, vs_warp_task, &ctx);
-  vs_threads_release(nt);
 }
 
 typedef struct
@@ -469,8 +479,9 @@ static void vs_epi_task(void *raw, int32_t tid, int32_t nt)
   const vs_epi_ctx_t *c = (const vs_epi_ctx_t *)raw;
   const size_t        npix = (size_t)c->height * (size_t)c->width;
   const size_t        pa = ((size_t)tid * npix) / (size_t)nt;
-  const size_t        pb = ((size_t)(tid + 1) * npix) / (size_t)nt;
-  const int64_t       q_i = (int64_t)1 << c->bits;
+  const size_t        pb = (((size_t)tid + 1U) * npix) / (size_t)nt;
+  const uint64_t      q_u = 1ULL << (uint32_t)c->bits;
+  const int64_t       q_i = (int64_t)q_u;
   const double        q_d = (double)q_i;
   const double        half_h = 0.5 * (double)c->height;
   const double        half_w = 0.5 * (double)c->width;
@@ -478,17 +489,17 @@ static void vs_epi_task(void *raw, int32_t tid, int32_t nt)
   const double        w_d = (double)c->width;
   const int64_t       v_max = (int64_t)(c->height - 1) * q_i;
   const int64_t       u_max = (int64_t)(c->width - 1) * q_i;
-  const int64_t       area_h = (int64_t)c->fine * (int64_t)c->height - (int64_t)c->fine + 1;
-  const int64_t       area_w = (int64_t)c->fine * (int64_t)c->width - (int64_t)c->fine + 1;
+  const int64_t       area_h = ((int64_t)c->fine * (int64_t)c->height) - (int64_t)c->fine + 1;
+  const int64_t       area_w = ((int64_t)c->fine * (int64_t)c->width) - (int64_t)c->fine + 1;
 
   for (size_t p = pa; p < pb; p++)
   {
-    const double d0 = c->d_xyz[p * 3U + 0U];
-    const double d1 = c->d_xyz[p * 3U + 1U];
-    const double d2 = c->d_xyz[p * 3U + 2U];
+    const double d0 = c->d_xyz[(p * 3U) + 0U];
+    const double d1 = c->d_xyz[(p * 3U) + 1U];
+    const double d2 = c->d_xyz[(p * 3U) + 2U];
     const double ahead = (d2 < 0.0) ? -d2 : 1.0;
-    double       av = half_h - (c->f_px * d1) / ahead;
-    double       au = half_w + (c->f_px * d0) / ahead;
+    double       av = half_h - ((c->f_px * d1) / ahead);
+    double       au = half_w + ((c->f_px * d0) / ahead);
     int64_t      V = 0;
     int64_t      U = 0;
     bool         is_on = false;
@@ -505,25 +516,27 @@ static void vs_epi_task(void *raw, int32_t tid, int32_t nt)
         U = 0;
       }
     }
-    c->on_out[p] = (uint8_t)is_on;
+    c->on_out[p] = is_on ? 1U : 0U;
     c->v_out[p] = V;
     c->u_out[p] = U;
     const int64_t u = U * (int64_t)c->fine;
     const int64_t v = V * (int64_t)c->fine;
-    const int64_t u0 = u >> c->bits;
-    const int64_t v0 = v >> c->bits;
+    const uint64_t u0_u = (uint64_t)u >> (uint32_t)c->bits;   /* u and v are never negative: U and V are */
+    const uint64_t v0_u = (uint64_t)v >> (uint32_t)c->bits;
+    const int64_t  u0 = (int64_t)u0_u;
+    const int64_t  v0 = (int64_t)v0_u;
     const int64_t fu = u & (q_i - 1);
     const int64_t fv = v & (q_i - 1);
-    const int64_t u1 = (u0 + 1 < area_w - 1) ? (u0 + 1) : (area_w - 1);
-    const int64_t v1 = (v0 + 1 < area_h - 1) ? (v0 + 1) : (area_h - 1);
-    c->at4_out[0U * npix + p] = (int32_t)(v0 * area_w + u0);
-    c->at4_out[1U * npix + p] = (int32_t)(v0 * area_w + u1);
-    c->at4_out[2U * npix + p] = (int32_t)(v1 * area_w + u0);
-    c->at4_out[3U * npix + p] = (int32_t)(v1 * area_w + u1);
-    c->wt4_out[0U * npix + p] = (int32_t)((q_i - fu) * (q_i - fv));
-    c->wt4_out[1U * npix + p] = (int32_t)(fu * (q_i - fv));
-    c->wt4_out[2U * npix + p] = (int32_t)((q_i - fu) * fv);
-    c->wt4_out[3U * npix + p] = (int32_t)(fu * fv);
+    const int64_t u1 = ((u0 + 1) < (area_w - 1)) ? (u0 + 1) : (area_w - 1);
+    const int64_t v1 = ((v0 + 1) < (area_h - 1)) ? (v0 + 1) : (area_h - 1);
+    c->at4_out[(0U * npix) + p] = (int32_t)((v0 * area_w) + u0);
+    c->at4_out[(1U * npix) + p] = (int32_t)((v0 * area_w) + u1);
+    c->at4_out[(2U * npix) + p] = (int32_t)((v1 * area_w) + u0);
+    c->at4_out[(3U * npix) + p] = (int32_t)((v1 * area_w) + u1);
+    c->wt4_out[(0U * npix) + p] = (int32_t)((q_i - fu) * (q_i - fv));
+    c->wt4_out[(1U * npix) + p] = (int32_t)(fu * (q_i - fv));
+    c->wt4_out[(2U * npix) + p] = (int32_t)((q_i - fu) * fv);
+    c->wt4_out[(3U * npix) + p] = (int32_t)(fu * fv);
   }
 }
 
@@ -531,57 +544,59 @@ void vs_epi_from_d(const double *restrict d_xyz, int32_t height, int32_t width, 
                    int64_t *restrict v_out, int64_t *restrict u_out, uint8_t *restrict on_out,
                    int32_t *restrict at4_out, int32_t *restrict wt4_out)
 {
-  if ((height <= 0) || (width <= 0) || (fine <= 0) || (bits < 0) || (bits > 15))
+  if ((height > 0) && (width > 0) && (fine > 0) && (bits >= 0) && (bits <= 15))
   {
-    return;
+    /* the finer picture's areas each way, and all of them as `at4_out`'s int32 counts them (vision.epi_from_d) */
+    const int64_t area_h = ((int64_t)fine * (int64_t)height) - (int64_t)fine + 1;
+    const int64_t area_w = ((int64_t)fine * (int64_t)width) - (int64_t)fine + 1;
+    if ((area_h <= (int64_t)INT32_MAX) && (area_w <= (int64_t)INT32_MAX) && ((area_h * area_w) <= (int64_t)INT32_MAX))
+    {
+      vs_epi_ctx_t  ctx = {d_xyz, v_out, u_out, on_out, at4_out, wt4_out, f_px, height, width, bits, fine};
+      const int32_t nt = (((int64_t)height * (int64_t)width) >= 16384) ? vs_threads_acquire(VS_MAX_THREADS) : 1;
+      vs_parallel(nt, vs_epi_task, &ctx);
+      vs_threads_release(nt);
+    }
   }
-  /* the finer picture's areas each way, and all of them as `at4_out`'s int32 counts them (vision.epi_from_d) */
-  const int64_t area_h = (int64_t)fine * (int64_t)height - (int64_t)fine + 1;
-  const int64_t area_w = (int64_t)fine * (int64_t)width - (int64_t)fine + 1;
-  if ((area_h > (int64_t)INT32_MAX) || (area_w > (int64_t)INT32_MAX) || (area_h * area_w > (int64_t)INT32_MAX))
-  {
-    return;
-  }
-  vs_epi_ctx_t  ctx = {d_xyz, v_out, u_out, on_out, at4_out, wt4_out, f_px, height, width, bits, fine};
-  const int32_t nt = ((int64_t)height * (int64_t)width >= 16384) ? vs_threads_acquire(VS_MAX_THREADS) : 1;
-  vs_parallel(nt, vs_epi_task, &ctx);
-  vs_threads_release(nt);
 }
 
 void vs_epi_kept(const uint8_t *restrict inner0, const uint8_t *restrict inner1, const double *restrict disp,
                  int32_t height, int32_t width, uint8_t *restrict out)
 {
-  if ((height <= 0) || (width <= 0))
+  if ((height > 0) && (width > 0))
   {
-    return;
-  }
-  const double w_hi = (double)(width - 1);
-  for (int32_t y = 0; y < height; y++)
-  {
-    const size_t rbase = (size_t)y * (size_t)width;
-    for (int32_t x = 0; x < width; x++)
+    const int32_t last = width - 1;
+    const double  w_hi = (double)last;
+    for (int32_t y = 0; y < height; y++)
     {
-      const size_t idx = rbase + (size_t)x;
-      if (inner0[idx] == 0U)
+      const size_t rbase = (size_t)y * (size_t)width;
+      for (int32_t x = 0; x < width; x++)
       {
-        out[idx] = 0U;
-        continue;
+        const size_t idx = rbase + (size_t)x;
+        if (inner0[idx] == 0U)
+        {
+          out[idx] = 0U;
+          continue;
+        }
+        const double dv = (double)x - disp[idx];
+        int64_t      rx = 0;
+        if (!isfinite(dv))
+        {
+          rx = (dv > 0.0) ? (int64_t)last : 0;
+        }
+        else if (dv >= w_hi)
+        {
+          rx = (int64_t)last;
+        }
+        else if (dv > 0.0)
+        {
+          rx = (int64_t)rint(dv);
+        }
+        else
+        {
+          /* at or left of the first column: the first */
+        }
+        out[idx] = inner1[rbase + (size_t)rx];
       }
-      const double dv = (double)x - disp[idx];
-      int64_t      rx = 0;
-      if (!isfinite(dv))
-      {
-        rx = (dv > 0.0) ? (int64_t)(width - 1) : 0;
-      }
-      else if (dv >= w_hi)
-      {
-        rx = (int64_t)(width - 1);
-      }
-      else if (dv > 0.0)
-      {
-        rx = (int64_t)rint(dv);
-      }
-      out[idx] = inner1[rbase + (size_t)rx];
     }
   }
 }
@@ -594,10 +609,10 @@ void vs_stereo_post(const int64_t *restrict gl, const int64_t *restrict best, co
                     int64_t *restrict vsum_buf, double *restrict disp_out, uint8_t *restrict kept_out)
 {
   const size_t  npix = (size_t)height * (size_t)width;
-  const double  win = 2.0 * (double)rad + 1.0;
+  const double  win = (2.0 * (double)rad) + 1.0;
   const double  w2 = win * win;
-  int64_t      *box_d = vsum_buf + (size_t)width;
-  int64_t      *box_e = box_d + npix;
+  int64_t      *box_d = &vsum_buf[width];
+  int64_t      *box_e = &box_d[npix];
 
   vs_box_i64(gl, box_a, box_d, vsum_buf, height, width, rad);
   for (size_t i = 0U; i < npix; i++)
@@ -608,8 +623,10 @@ void vs_stereo_post(const int64_t *restrict gl, const int64_t *restrict best, co
 
   for (size_t i = 0U; i < npix; i++)
   {
-    const float c0v = c0[i], lov = lo[i], hiv = hi[i];
-    const float denom = (lov - 2.0f * c0v) + hiv;
+    const float c0v = c0[i];
+    const float lov = lo[i];
+    const float hiv = hi[i];
+    const float denom = (lov - (2.0f * c0v)) + hiv;
     float       sub = 0.0f;
     if (isfinite(denom) && (denom > 1e-6f))
     {
@@ -629,11 +646,11 @@ void vs_stereo_post(const int64_t *restrict gl, const int64_t *restrict best, co
       int64_t      jmp = 0;
       if (x > 0)
       {
-        jmp |= (int64_t)(fabs(di - disp_out[i - 1U]) > edge_px);
+        jmp |= (fabs(di - disp_out[i - 1U]) > edge_px) ? 1 : 0;
       }
       if (y > 0)
       {
-        jmp |= (int64_t)(fabs(di - disp_out[i - (size_t)width]) > edge_px);
+        jmp |= (fabs(di - disp_out[i - (size_t)width]) > edge_px) ? 1 : 0;
       }
       box_d[i] = jmp;
     }
@@ -653,15 +670,15 @@ void vs_stereo_post(const int64_t *restrict gl, const int64_t *restrict best, co
         continue;
       }
       const double  mean = (double)box_a[i] / w2;
-      const double  var = (double)box_b[i] / w2 - mean * mean;
+      const double  var = ((double)box_b[i] / w2) - (mean * mean);
       const double  spread = sqrt((var > 0.0) ? var : 0.0);
       const int32_t rx = vs_clamp_i32(x - (int32_t)b, 0, width - 1);
       const int64_t ds = seen[rbase + (size_t)rx] - b;
       const bool    agreed = ((ds < 0) ? -ds : ds) <= 1;
       const float   tb = tbest[i];
       const float   tb1 = (tb != tb) ? tb : ((tb > 1.0f) ? tb : 1.0f);
-      kept_out[i] = (uint8_t)((spread > texture) && (second[i] > unique_f * tb1) && (b > 0) &&
-                              (b < (int64_t)(d_count - 1)) && isfinite(c0[i]) && agreed && (box_c[i] <= 0));
+      kept_out[i] = ((spread > texture) && (second[i] > (unique_f * tb1)) && (b > 0) &&
+                     (b < ((int64_t)d_count - 1)) && isfinite(c0[i]) && agreed && (box_c[i] <= 0)) ? 1U : 0U;
     }
   }
 }

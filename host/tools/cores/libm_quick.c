@@ -12,6 +12,8 @@
 
 #include <stdint.h>
 
+PyMODINIT_FUNC PyInit__libm_quick(void);
+
 typedef void (*run1_t)(const double *restrict x, double *restrict y, int32_t n);
 typedef void (*run2_t)(const double *restrict a, const double *restrict b, double *restrict y, int32_t n);
 
@@ -29,17 +31,23 @@ static PyObject *laid(PyObject *self, PyObject *given)
  * error set). */
 static int number(PyObject *x, double *v)
 {
-  if (PyFloat_Check(x))
+  int is = 0;
+
+  if (PyFloat_Check(x) != 0)
   {
     *v = PyFloat_AS_DOUBLE(x);
-    return 1;
+    is = 1;
   }
-  if (PyLong_CheckExact(x))
+  else if (PyLong_CheckExact(x) != 0)
   {
     *v = PyLong_AsDouble(x);
-    return (*v == -1.0 && PyErr_Occurred() != NULL) ? -1 : 1;
+    is = ((*v == -1.0) && (PyErr_Occurred() != NULL)) ? -1 : 1;
   }
-  return 0;
+  else
+  {
+    /* neither a float nor an int */
+  }
+  return is;
 }
 
 /* Whether `x` is an ndarray itself of native float64, of a dimension and more and an int32 of elements. */
@@ -47,8 +55,8 @@ static int float64_array(PyObject *x)
 {
   PyArrayObject *a = (PyArrayObject *)x;
 
-  return PyArray_CheckExact(x) && PyArray_TYPE(a) == NPY_DOUBLE && PyArray_ISNOTSWAPPED(a) && PyArray_NDIM(a) > 0
-         && PyArray_SIZE(a) <= INT32_MAX;
+  return PyArray_CheckExact(x) && (PyArray_TYPE(a) == (int)NPY_DOUBLE) && PyArray_ISNOTSWAPPED(a)
+         && (PyArray_NDIM(a) > 0) && (PyArray_SIZE(a) <= INT32_MAX);
 }
 
 /* Whether `x` is a float64 array (`float64_array`) in C's order. */
@@ -62,11 +70,21 @@ static int laid_array(PyObject *x)
  * robot's bed rest); NULL where it is neither - no error set - or its copy's error. */
 static PyArrayObject *ordered(PyObject *x)
 {
-  if (laid_array(x))
+  PyArrayObject *out = NULL;
+
+  if (laid_array(x) != 0)
   {
-    return (PyArrayObject *)Py_NewRef(x);
+    out = (PyArrayObject *)Py_NewRef(x);
   }
-  return float64_array(x) ? (PyArrayObject *)PyArray_NewCopy((PyArrayObject *)x, NPY_CORDER) : NULL;
+  else if (float64_array(x) != 0)
+  {
+    out = (PyArrayObject *)PyArray_NewCopy((PyArrayObject *)x, NPY_CORDER);
+  }
+  else
+  {
+    /* neither: no error set */
+  }
+  return out;
 }
 
 /* A new float64 array of `a`'s shape, or NULL. */
@@ -77,97 +95,176 @@ static PyArrayObject *shaped(PyArrayObject *a)
 
 static PyObject *elsewhere(const char *name, PyObject *x, PyObject *y)
 {
-  if (other == NULL)
+  PyObject *out = NULL;
+
+  if (other != NULL)
   {
-    PyErr_Format(PyExc_TypeError, "%s: a float or a float64 array laid in C's order (no other way laid)", name);
-    return NULL;
+    out = (y == NULL) ? PyObject_CallFunction(other, "sO", name, x) : PyObject_CallFunction(other, "sOO", name, x, y);
   }
-  return (y == NULL) ? PyObject_CallFunction(other, "sO", name, x) : PyObject_CallFunction(other, "sOO", name, x, y);
+  else
+  {
+    (void)PyErr_Format(PyExc_TypeError, "%s: a float or a float64 array laid in C's order (no other way laid)", name);
+  }
+  return out;
 }
 
 /* A run of one over `x` (`ordered`), its error, or Python's way's where C takes it not. */
 static PyObject *run_one(run1_t run, const char *name, PyObject *x)
 {
-  PyArrayObject *a = ordered(x), *out;
+  PyArrayObject *a = ordered(x);
+  PyObject      *out;
 
-  if (a == NULL)
+  if (a != NULL)
   {
-    return (PyErr_Occurred() != NULL) ? NULL : elsewhere(name, x, NULL);
+    PyArrayObject *made = shaped(a);
+
+    if (made != NULL)
+    {
+      run((const double *)PyArray_DATA(a), (double *)PyArray_DATA(made), (int32_t)PyArray_SIZE(a));
+    }
+    Py_DECREF(a);
+    out = (PyObject *)made;
   }
-  out = shaped(a);
-  if (out != NULL)
+  else
   {
-    run((const double *)PyArray_DATA(a), (double *)PyArray_DATA(out), (int32_t)PyArray_SIZE(a));
+    out = (PyErr_Occurred() != NULL) ? NULL : elsewhere(name, x, NULL);
   }
-  Py_DECREF(a);
-  return (PyObject *)out;
+  return out;
 }
 
-#define ONE(NAME)                                                 \
-  static PyObject *lq_##NAME(PyObject *self, PyObject *x)         \
-  {                                                               \
-    double    v;                                                  \
-    const int is = number(x, &v);                                 \
-                                                                  \
-    (void)self;                                                   \
-    if (is != 0)                                                  \
-    {                                                             \
-      return (is < 0) ? NULL : PyFloat_FromDouble(wbc_##NAME(v)); \
-    }                                                             \
-    return run_one(wbc_libm_##NAME, #NAME, x);                    \
-  }
+/* A number's own call (`own`, inlined), else a run of one (`run_one`); NULL, its error set, where an int is past a
+ * double. */
+static inline PyObject *one(double (*own)(double), run1_t run, const char *name, PyObject *x)
+{
+  double    v;
+  const int is = number(x, &v);
+  PyObject *out;
 
-ONE(sin)
-ONE(cos)
-ONE(tan)
-ONE(exp)
-ONE(expm1)
-ONE(log)
-ONE(arctan)
-ONE(arcsin)
-ONE(arccos)
-ONE(tanh)
+  if (is != 0)
+  {
+    out = (is < 0) ? NULL : PyFloat_FromDouble(own(v));
+  }
+  else
+  {
+    out = run_one(run, name, x);
+  }
+  return out;
+}
+
+static PyObject *lq_sin(PyObject *self, PyObject *x)
+{
+  (void)self;
+  return one(wbc_sin, wbc_libm_sin, "sin", x);
+}
+
+static PyObject *lq_cos(PyObject *self, PyObject *x)
+{
+  (void)self;
+  return one(wbc_cos, wbc_libm_cos, "cos", x);
+}
+
+static PyObject *lq_tan(PyObject *self, PyObject *x)
+{
+  (void)self;
+  return one(wbc_tan, wbc_libm_tan, "tan", x);
+}
+
+static PyObject *lq_exp(PyObject *self, PyObject *x)
+{
+  (void)self;
+  return one(wbc_exp, wbc_libm_exp, "exp", x);
+}
+
+static PyObject *lq_expm1(PyObject *self, PyObject *x)
+{
+  (void)self;
+  return one(wbc_expm1, wbc_libm_expm1, "expm1", x);
+}
+
+static PyObject *lq_log(PyObject *self, PyObject *x)
+{
+  (void)self;
+  return one(wbc_log, wbc_libm_log, "log", x);
+}
+
+static PyObject *lq_arctan(PyObject *self, PyObject *x)
+{
+  (void)self;
+  return one(wbc_arctan, wbc_libm_arctan, "arctan", x);
+}
+
+static PyObject *lq_arcsin(PyObject *self, PyObject *x)
+{
+  (void)self;
+  return one(wbc_arcsin, wbc_libm_arcsin, "arcsin", x);
+}
+
+static PyObject *lq_arccos(PyObject *self, PyObject *x)
+{
+  (void)self;
+  return one(wbc_arccos, wbc_libm_arccos, "arccos", x);
+}
+
+static PyObject *lq_tanh(PyObject *self, PyObject *x)
+{
+  (void)self;
+  return one(wbc_tanh, wbc_libm_tanh, "tanh", x);
+}
 
 static PyObject *lq_sincos(PyObject *self, PyObject *x)
 {
-  double         v, s, c;
-  const int      is = number(x, &v);
-  PyArrayObject *a, *sines, *cosines;
+  double    v;
+  const int is = number(x, &v);
+  PyObject *out = NULL;
 
   (void)self;
-  if (is != 0)
+  if (is > 0)
   {
-    if (is < 0)
-    {
-      return NULL;
-    }
+    double s;
+    double c;
+
     wbc_sincos(v, &s, &c);
-    return Py_BuildValue("(dd)", s, c);
+    out = Py_BuildValue("(dd)", s, c);
   }
-  a = ordered(x);
-  if (a == NULL)
+  else if (is == 0)
   {
-    return (PyErr_Occurred() != NULL) ? NULL : elsewhere("sincos", x, NULL);
+    PyArrayObject *a = ordered(x);
+
+    if (a != NULL)
+    {
+      PyArrayObject *sines = shaped(a);
+      PyArrayObject *cosines = shaped(a);
+
+      if ((sines != NULL) && (cosines != NULL))
+      {
+        wbc_libm_sincos((const double *)PyArray_DATA(a), (double *)PyArray_DATA(sines),
+                        (double *)PyArray_DATA(cosines), (int32_t)PyArray_SIZE(a));
+        Py_DECREF(a);
+        out = Py_BuildValue("(NN)", sines, cosines);
+      }
+      else
+      {
+        Py_DECREF(a);
+        Py_XDECREF(sines);
+        Py_XDECREF(cosines);
+      }
+    }
+    else
+    {
+      out = (PyErr_Occurred() != NULL) ? NULL : elsewhere("sincos", x, NULL);
+    }
   }
-  sines = shaped(a);
-  cosines = shaped(a);
-  if (sines == NULL || cosines == NULL)
+  else
   {
-    Py_DECREF(a);
-    Py_XDECREF(sines);
-    Py_XDECREF(cosines);
-    return NULL;
+    /* an int past a double: its error set */
   }
-  wbc_libm_sincos((const double *)PyArray_DATA(a), (double *)PyArray_DATA(sines), (double *)PyArray_DATA(cosines),
-                  (int32_t)PyArray_SIZE(a));
-  Py_DECREF(a);
-  return Py_BuildValue("(NN)", sines, cosines);
+  return out;
 }
 
 /* Whether two laid arrays are of one shape. */
 static int alike(PyArrayObject *a, PyArrayObject *b)
 {
-  return PyArray_NDIM(a) == PyArray_NDIM(b) && PyArray_CompareLists(PyArray_DIMS(a), PyArray_DIMS(b), PyArray_NDIM(a));
+  return (PyArray_NDIM(a) == PyArray_NDIM(b)) && PyArray_CompareLists(PyArray_DIMS(a), PyArray_DIMS(b), PyArray_NDIM(a));
 }
 
 /* `x` as C runs it (`ordered`), a number spread to `like`'s shape (each a new reference); NULL where it is neither -
@@ -177,23 +274,21 @@ static PyArrayObject *spread(PyObject *x, PyArrayObject *like)
   double         v;
   PyArrayObject *out = ordered(x);
 
-  if (out != NULL || PyErr_Occurred() != NULL)
+  if ((out == NULL) && (PyErr_Occurred() == NULL))
   {
-    return out;
-  }
-  if (number(x, &v) <= 0)
-  {
-    return NULL;
-  }
-  out = shaped(like);
-  if (out != NULL)
-  {
-    double        *to = (double *)PyArray_DATA(out);
-    const npy_intp n = PyArray_SIZE(out);
-
-    for (npy_intp i = 0; i < n; i++)
+    if (number(x, &v) > 0)
     {
-      to[i] = v;
+      out = shaped(like);
+      if (out != NULL)
+      {
+        double        *to = (double *)PyArray_DATA(out);
+        const npy_intp n = PyArray_SIZE(out);
+
+        for (npy_intp i = 0; i < n; i++)
+        {
+          to[i] = v;
+        }
+      }
     }
   }
   return out;
@@ -204,58 +299,77 @@ static PyArrayObject *spread(PyObject *x, PyArrayObject *like)
 static PyObject *run_two(run2_t run, PyObject *x, PyObject *y)
 {
   PyArrayObject *like = float64_array(x) ? (PyArrayObject *)x : (float64_array(y) ? (PyArrayObject *)y : NULL);
-  PyArrayObject *a, *b, *out = NULL;
+  PyArrayObject *out = NULL;
 
-  if (like == NULL)
+  if (like != NULL)
   {
-    return NULL;
-  }
-  a = spread(x, like);
-  b = (a != NULL) ? spread(y, like) : NULL;
-  if (a != NULL && b != NULL && alike(a, b))
-  {
-    out = shaped(like);
-    if (out != NULL)
+    PyArrayObject *a = spread(x, like);
+    PyArrayObject *b = (a != NULL) ? spread(y, like) : NULL;
+
+    if ((a != NULL) && (b != NULL) && (alike(a, b) != 0))
     {
-      run((const double *)PyArray_DATA(a), (const double *)PyArray_DATA(b), (double *)PyArray_DATA(out),
-          (int32_t)PyArray_SIZE(like));
+      out = shaped(like);
+      if (out != NULL)
+      {
+        run((const double *)PyArray_DATA(a), (const double *)PyArray_DATA(b), (double *)PyArray_DATA(out),
+            (int32_t)PyArray_SIZE(like));
+      }
     }
+    Py_XDECREF(a);
+    Py_XDECREF(b);
   }
-  Py_XDECREF(a);
-  Py_XDECREF(b);
   return (PyObject *)out;
 }
 
-#define TWO(NAME)                                                                                  \
-  static PyObject *lq_##NAME(PyObject *self, PyObject *const *args, Py_ssize_t n)                  \
-  {                                                                                                \
-    double    v = 0.0, w = 0.0;                                                                    \
-    int       is;                                                                                  \
-    PyObject *got;                                                                                 \
-                                                                                                   \
-    (void)self;                                                                                    \
-    if (n != 2)                                                                                    \
-    {                                                                                              \
-      PyErr_SetString(PyExc_TypeError, #NAME "(a, b)");                                            \
-      return NULL;                                                                                 \
-    }                                                                                              \
-    is = number(args[0], &v);                                                                      \
-    is = (is > 0) ? number(args[1], &w) : is;                                                      \
-    if (is != 0)                                                                                   \
-    {                                                                                              \
-      return (is < 0) ? NULL : PyFloat_FromDouble(wbc_##NAME(v, w));                               \
-    }                                                                                              \
-    got = run_two(wbc_libm_##NAME, args[0], args[1]);                                              \
-    return (got != NULL || PyErr_Occurred() != NULL) ? got : elsewhere(#NAME, args[0], args[1]);   \
+/* Two numbers' own call (`own`, inlined), else a run of two (`run_two`), else Python's way; NULL, its error set,
+ * where an int is past a double or the arguments are not two (`usage` told). */
+static inline PyObject *two(double (*own)(double, double), run2_t run, const char *name, const char *usage,
+                            PyObject *const *args, Py_ssize_t n)
+{
+  PyObject *out = NULL;
+
+  if (n == 2)
+  {
+    double v = 0.0;
+    double w = 0.0;
+    int    is = number(args[0], &v);
+
+    is = (is > 0) ? number(args[1], &w) : is;
+    if (is != 0)
+    {
+      out = (is < 0) ? NULL : PyFloat_FromDouble(own(v, w));
+    }
+    else
+    {
+      PyObject *got = run_two(run, args[0], args[1]);
+
+      out = ((got != NULL) || (PyErr_Occurred() != NULL)) ? got : elsewhere(name, args[0], args[1]);
+    }
   }
+  else
+  {
+    PyErr_SetString(PyExc_TypeError, usage);
+  }
+  return out;
+}
 
-TWO(arctan2)
-TWO(hypot)
-TWO(power)
+static PyObject *lq_arctan2(PyObject *self, PyObject *const *args, Py_ssize_t n)
+{
+  (void)self;
+  return two(wbc_arctan2, wbc_libm_arctan2, "arctan2", "arctan2(a, b)", args, n);
+}
 
-#define SAYS_ONE(NAME) {#NAME, lq_##NAME, METH_O, #NAME "(x): wbc_libm's, a float or an array laid; else Python's."}
-#define SAYS_TWO(NAME) \
-  {#NAME, (PyCFunction)(void (*)(void))lq_##NAME, METH_FASTCALL, #NAME "(a, b): wbc_libm's, floats or arrays laid alike."}
+static PyObject *lq_hypot(PyObject *self, PyObject *const *args, Py_ssize_t n)
+{
+  (void)self;
+  return two(wbc_hypot, wbc_libm_hypot, "hypot", "hypot(a, b)", args, n);
+}
+
+static PyObject *lq_power(PyObject *self, PyObject *const *args, Py_ssize_t n)
+{
+  (void)self;
+  return two(wbc_power, wbc_libm_power, "power", "power(a, b)", args, n);
+}
 
 /* libm's own C names for a library that calls them through its imports (MuJoCo's: machine.libm_bound) - the robot's in
  * their place, one set of bits on every system */
@@ -315,31 +429,42 @@ static PyObject *addresses(PyObject *self, PyObject *noargs)
                        "log", (unsigned long long)(uintptr_t)&mj_log, "pow", (unsigned long long)(uintptr_t)&mj_pow);
 }
 
-static PyMethodDef methods[] = {
-  {"laid", laid, METH_O, "laid(other): other(name, *args), Python's way with what C does not take."},
-  {"addresses", addresses, METH_NOARGS, "addresses(): {libm name: the robot's own function's address}, a C library's."},
-  SAYS_ONE(sin),
-  SAYS_ONE(cos),
-  SAYS_ONE(tan),
-  SAYS_ONE(sincos),
-  SAYS_ONE(exp),
-  SAYS_ONE(expm1),
-  SAYS_ONE(log),
-  SAYS_ONE(arctan),
-  SAYS_ONE(arcsin),
-  SAYS_ONE(arccos),
-  SAYS_ONE(tanh),
-  SAYS_TWO(arctan2),
-  SAYS_TWO(hypot),
-  SAYS_TWO(power),
-  {NULL, NULL, 0, NULL}};
-
-static struct PyModuleDef libm_quick = {PyModuleDef_HEAD_INIT, "_libm_quick",
-                                        "The robot's own libm, a float or an array a call (tools.cores.libm_quick).",
-                                        -1, methods, NULL, NULL, NULL, NULL};
-
 PyMODINIT_FUNC PyInit__libm_quick(void)
 {
-  import_array();
-  return PyModule_Create(&libm_quick);
+  static PyMethodDef methods[] = {
+    {"laid", laid, METH_O, "laid(other): other(name, *args), Python's way with what C does not take."},
+    {"addresses", addresses, METH_NOARGS, "addresses(): {libm name: the robot's own function's address}, a C library's."},
+    {"sin", lq_sin, METH_O, "sin(x): wbc_libm's, a float or an array laid; else Python's."},
+    {"cos", lq_cos, METH_O, "cos(x): wbc_libm's, a float or an array laid; else Python's."},
+    {"tan", lq_tan, METH_O, "tan(x): wbc_libm's, a float or an array laid; else Python's."},
+    {"sincos", lq_sincos, METH_O, "sincos(x): wbc_libm's, a float or an array laid; else Python's."},
+    {"exp", lq_exp, METH_O, "exp(x): wbc_libm's, a float or an array laid; else Python's."},
+    {"expm1", lq_expm1, METH_O, "expm1(x): wbc_libm's, a float or an array laid; else Python's."},
+    {"log", lq_log, METH_O, "log(x): wbc_libm's, a float or an array laid; else Python's."},
+    {"arctan", lq_arctan, METH_O, "arctan(x): wbc_libm's, a float or an array laid; else Python's."},
+    {"arcsin", lq_arcsin, METH_O, "arcsin(x): wbc_libm's, a float or an array laid; else Python's."},
+    {"arccos", lq_arccos, METH_O, "arccos(x): wbc_libm's, a float or an array laid; else Python's."},
+    {"tanh", lq_tanh, METH_O, "tanh(x): wbc_libm's, a float or an array laid; else Python's."},
+    {"arctan2", (PyCFunction)(void (*)(void))lq_arctan2, METH_FASTCALL,
+     "arctan2(a, b): wbc_libm's, floats or arrays laid alike."},
+    {"hypot", (PyCFunction)(void (*)(void))lq_hypot, METH_FASTCALL,
+     "hypot(a, b): wbc_libm's, floats or arrays laid alike."},
+    {"power", (PyCFunction)(void (*)(void))lq_power, METH_FASTCALL,
+     "power(a, b): wbc_libm's, floats or arrays laid alike."},
+    {NULL, NULL, 0, NULL}};
+  static struct PyModuleDef libm_quick = {PyModuleDef_HEAD_INIT, "_libm_quick",
+                                          "The robot's own libm, a float or an array a call (tools.cores.libm_quick).",
+                                          -1, methods, NULL, NULL, NULL, NULL};
+  PyObject *module = NULL;
+
+  if (_import_array() >= 0)
+  {
+    module = PyModule_Create(&libm_quick);
+  }
+  else
+  {
+    PyErr_Print();
+    PyErr_SetString(PyExc_ImportError, "numpy._core.multiarray failed to import");
+  }
+  return module;
 }

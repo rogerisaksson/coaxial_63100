@@ -3,6 +3,7 @@
 #define _GNU_SOURCE
 #endif
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -11,7 +12,13 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#elif defined(__linux__)
+#include <link.h>
+#include <sys/mman.h>
+#include <unistd.h>
+#endif
 
+#ifdef _WIN32
 typedef struct
 {
   PVOID  VirtualAddress;
@@ -19,10 +26,6 @@ typedef struct
 } pf_mem_range_t;
 
 typedef BOOL(WINAPI *pf_prefetch_vm_fn)(HANDLE, ULONG_PTR, pf_mem_range_t *, ULONG);
-#elif defined(__linux__)
-#include <link.h>
-#include <sys/mman.h>
-#include <unistd.h>
 #endif
 
 #if defined(__GNUC__) || defined(__clang__)
@@ -31,47 +34,116 @@ typedef BOOL(WINAPI *pf_prefetch_vm_fn)(HANDLE, ULONG_PTR, pf_mem_range_t *, ULO
 #define PF_LINE(addr, rw, loc) ((void)(addr), (void)(rw), (void)(loc))
 #endif
 
-#define PF_DEFINE_SWEEP(name, rw_const, loc_const)                                    \
-  static uint64_t name(const uint64_t *addrs, const uint64_t *lens, int from, int to, \
-                       uintptr_t step)                                                \
-  {                                                                                   \
-    const uintptr_t step2 = step * 2u, step3 = step * 3u, step4 = step * 4u;          \
-    uint64_t        lines = 0u;                                                       \
-    if (from < 0 || from >= to)                                                       \
-      return 0u;                                                                      \
-    for (int i = from; i < to; i++)                                                   \
-    {                                                                                 \
-      const uintptr_t p0 = (uintptr_t)addrs[i];                                       \
-      const uintptr_t len = (uintptr_t)lens[i];                                       \
-      if (p0 == 0u || len == 0u || len > UINTPTR_MAX - p0)                            \
-        continue;                                                                     \
-      uintptr_t       p = p0;                                                         \
-      const uintptr_t end = p0 + len;                                                 \
-      while (p < end && end - p >= step4)                                             \
-      {                                                                               \
-        PF_LINE(p, rw_const, loc_const);                                              \
-        PF_LINE(p + step, rw_const, loc_const);                                       \
-        PF_LINE(p + step2, rw_const, loc_const);                                      \
-        PF_LINE(p + step3, rw_const, loc_const);                                      \
-        p += step4;                                                                   \
-        lines += 4u;                                                                  \
-      }                                                                               \
-      while (p < end)                                                                 \
-      {                                                                               \
-        PF_LINE(p, rw_const, loc_const);                                              \
-        p = (end - p > step) ? (p + step) : end;                                      \
-        lines += 1u;                                                                  \
-      }                                                                               \
-    }                                                                                 \
-    return lines;                                                                     \
-  }
+void     pf_caches(uint64_t out[5]);
+int      pf_pin_code(uint64_t sym_addr, uint64_t out_span[2]);
+uint64_t pf_prefetch_all(const uint64_t *addrs, const uint64_t *lens, const int32_t cuts[6], uint64_t line_b);
+uint64_t pf_prefetch_hot(const uint64_t *addrs, const uint64_t *lens, const int32_t cuts[6], uint64_t line_b);
+uint64_t pf_prefetch_l1(const uint64_t *addrs, const uint64_t *lens, const int32_t cuts[6], uint64_t line_b);
 
-PF_DEFINE_SWEEP(pf_sweep_l3_r, 0, 1)
-PF_DEFINE_SWEEP(pf_sweep_l3_w, 1, 1)
-PF_DEFINE_SWEEP(pf_sweep_l2_r, 0, 2)
-PF_DEFINE_SWEEP(pf_sweep_l2_w, 1, 2)
-PF_DEFINE_SWEEP(pf_sweep_l1_r, 0, 3)
-PF_DEFINE_SWEEP(pf_sweep_l1_w, 1, 3)
+/* One line's prefetch at a tier: read or written, kept at L3, L2 or L1 (the builtin's locality 1, 2, 3 - its
+   constants, so a function a tier). */
+static inline void pf_line_l3_r(uintptr_t p)
+{
+  PF_LINE(p, 0, 1);
+}
+
+static inline void pf_line_l3_w(uintptr_t p)
+{
+  PF_LINE(p, 1, 1);
+}
+
+static inline void pf_line_l2_r(uintptr_t p)
+{
+  PF_LINE(p, 0, 2);
+}
+
+static inline void pf_line_l2_w(uintptr_t p)
+{
+  PF_LINE(p, 1, 2);
+}
+
+static inline void pf_line_l1_r(uintptr_t p)
+{
+  PF_LINE(p, 0, 3);
+}
+
+static inline void pf_line_l1_w(uintptr_t p)
+{
+  PF_LINE(p, 1, 3);
+}
+
+/* The spans `addrs[from..to)`, `lens` long each, a `line` every `step` bytes, four a pass and the rest one by one: how
+   many lines. A span at zero, of none or past the address space is passed over. */
+static uint64_t pf_sweep(void (*line)(uintptr_t), const uint64_t *addrs, const uint64_t *lens, int from,
+                         int to, uintptr_t step)
+{
+  const uintptr_t step2 = step * 2u;
+  const uintptr_t step3 = step * 3u;
+  const uintptr_t step4 = step * 4u;
+  uint64_t        lines = 0u;
+
+  if ((from >= 0) && (from < to))
+  {
+    for (int i = from; i < to; i++)
+    {
+      const uintptr_t p0 = (uintptr_t)addrs[i];
+      const uintptr_t len = (uintptr_t)lens[i];
+
+      if ((p0 != 0u) && (len != 0u) && (len <= (UINTPTR_MAX - p0)))
+      {
+        uintptr_t       p = p0;
+        const uintptr_t end = p0 + len;
+
+        while ((p < end) && ((end - p) >= step4))
+        {
+          line(p);
+          line(p + step);
+          line(p + step2);
+          line(p + step3);
+          p += step4;
+          lines += 4u;
+        }
+        while (p < end)
+        {
+          line(p);
+          p = ((end - p) > step) ? (p + step) : end;
+          lines += 1u;
+        }
+      }
+    }
+  }
+  return lines;
+}
+
+static uint64_t pf_sweep_l3_r(const uint64_t *addrs, const uint64_t *lens, int from, int to, uintptr_t step)
+{
+  return pf_sweep(pf_line_l3_r, addrs, lens, from, to, step);
+}
+
+static uint64_t pf_sweep_l3_w(const uint64_t *addrs, const uint64_t *lens, int from, int to, uintptr_t step)
+{
+  return pf_sweep(pf_line_l3_w, addrs, lens, from, to, step);
+}
+
+static uint64_t pf_sweep_l2_r(const uint64_t *addrs, const uint64_t *lens, int from, int to, uintptr_t step)
+{
+  return pf_sweep(pf_line_l2_r, addrs, lens, from, to, step);
+}
+
+static uint64_t pf_sweep_l2_w(const uint64_t *addrs, const uint64_t *lens, int from, int to, uintptr_t step)
+{
+  return pf_sweep(pf_line_l2_w, addrs, lens, from, to, step);
+}
+
+static uint64_t pf_sweep_l1_r(const uint64_t *addrs, const uint64_t *lens, int from, int to, uintptr_t step)
+{
+  return pf_sweep(pf_line_l1_r, addrs, lens, from, to, step);
+}
+
+static uint64_t pf_sweep_l1_w(const uint64_t *addrs, const uint64_t *lens, int from, int to, uintptr_t step)
+{
+  return pf_sweep(pf_line_l1_w, addrs, lens, from, to, step);
+}
 
 #ifdef __linux__
 static uint64_t pf_read_sysfs_u64(const char *path)
@@ -81,7 +153,9 @@ static uint64_t pf_read_sysfs_u64(const char *path)
   FILE    *f = fopen(path, "r");
 
   if (f == NULL)
+  {
     return 0u;
+  }
   if (fgets(buf, (int)sizeof(buf), f) != NULL)
   {
     for (size_t i = 0u; i < sizeof(buf) && buf[i] != '\0'; i++)
@@ -143,7 +217,9 @@ static int pf_dl_walk(struct dl_phdr_info *info, size_t size, void *data)
     }
   }
   if (!hit)
+  {
     return 0;
+  }
 
   for (int i = 0; i < (int)info->dlpi_phnum; i++)
   {
@@ -173,12 +249,16 @@ static int pf_dl_walk(struct dl_phdr_info *info, size_t size, void *data)
 /** Query host cache geometry into `out[5] = {line_b, l1d_b, l1i_b, l2_b, l3_b}`. */
 void pf_caches(uint64_t out[5])
 {
-  uint64_t line = 64u, l1d = 0u, l1i = 0u, l2 = 0u, l3 = 0u;
+  uint64_t line = 64u;
+  uint64_t l1d = 0u;
+  uint64_t l1i = 0u;
+  uint64_t l2 = 0u;
+  uint64_t l3 = 0u;
 
 #ifdef _WIN32
   DWORD need = 0u;
   GetLogicalProcessorInformationEx(RelationCache, NULL, &need);
-  if (need > 0u && need <= 65536u)
+  if ((need > 0u) && (need <= 65536u))
   {
     _Alignas(SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX) unsigned char buf[65536];
     if (GetLogicalProcessorInformationEx(RelationCache, (PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX)(void *)buf, &need))
@@ -186,32 +266,44 @@ void pf_caches(uint64_t out[5])
       const DWORD min_sz =
         (DWORD)(offsetof(SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX, Cache) + sizeof(CACHE_RELATIONSHIP));
       DWORD at = 0u;
-      while (at + min_sz <= need)
+      while ((at + min_sz) <= need)
       {
         const SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX *rec =
           (const SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX *)(const void *)(buf + at);
-        if (rec->Size < min_sz || rec->Size > need - at)
+        if ((rec->Size < min_sz) || (rec->Size > (need - at)))
+        {
           break;
+        }
         if (rec->Relationship == RelationCache)
         {
           const CACHE_RELATIONSHIP *c = &rec->Cache;
           const uint64_t            sz = (uint64_t)c->CacheSize;
-          if (c->LineSize >= 32u && c->LineSize <= 256u)
+          if ((c->LineSize >= 32u) && (c->LineSize <= 256u))
+          {
             line = (uint64_t)c->LineSize;
+          }
           if (c->Level == 1u)
           {
-            if (c->Type == CacheData || c->Type == CacheUnified)
-              l1d = (l1d == 0u || sz < l1d) ? sz : l1d;
-            if (c->Type == CacheInstruction || c->Type == CacheUnified)
-              l1i = (l1i == 0u || sz < l1i) ? sz : l1i;
+            if ((c->Type == CacheData) || (c->Type == CacheUnified))
+            {
+              l1d = ((l1d == 0u) || (sz < l1d)) ? sz : l1d;
+            }
+            if ((c->Type == CacheInstruction) || (c->Type == CacheUnified))
+            {
+              l1i = ((l1i == 0u) || (sz < l1i)) ? sz : l1i;
+            }
           }
           else if (c->Level == 2u)
           {
-            l2 = (l2 == 0u || sz < l2) ? sz : l2;
+            l2 = ((l2 == 0u) || (sz < l2)) ? sz : l2;
           }
-          else if (c->Level == 3u && sz > l3)
+          else if ((c->Level == 3u) && (sz > l3))
           {
             l3 = sz;
+          }
+          else
+          {
+            /* another level, or an L3 no larger than the largest */
           }
         }
         at += rec->Size;
@@ -233,23 +325,33 @@ void pf_caches(uint64_t out[5])
     sz = pf_read_sysfs_u64(p_sz);
     ln = pf_read_sysfs_u64(p_ln);
     if (lvl == 0u || sz == 0u)
+    {
       continue;
+    }
     if (ln >= 32u && ln <= 256u)
+    {
       line = ln;
+    }
     tp[0] = '\0';
     ft = fopen(p_tp, "r");
     if (ft != NULL)
     {
       if (fgets(tp, (int)sizeof(tp), ft) == NULL)
+      {
         tp[0] = '\0';
+      }
       fclose(ft);
     }
     if (lvl == 1u)
     {
       if (tp[0] == 'D' || tp[0] == 'U')
+      {
         l1d = sz;
+      }
       if (tp[0] == 'I' || tp[0] == 'U')
+      {
         l1i = sz;
+      }
     }
     else if (lvl == 2u)
     {
@@ -269,121 +371,142 @@ void pf_caches(uint64_t out[5])
   out[4] = l3 ? l3 : 8388608u;
 }
 
+#ifdef _WIN32
+/* The module holding `sym_addr`: its committed code and read-only regions prefetched into memory, the code region
+   holding the symbol - else the first - into `out_span`; 1 where one is. */
+static int pf_pin_module(uint64_t sym_addr, uint64_t out_span[2])
+{
+  HMODULE mod = NULL;
+
+  if ((GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                          (LPCSTR)(uintptr_t)sym_addr, &mod) != 0)
+      && (mod != NULL))
+  {
+    HMODULE                  k32 = GetModuleHandleA("kernel32.dll");
+    pf_prefetch_vm_fn        pvm = NULL;
+    pf_mem_range_t           ranges[24];
+    ULONG_PTR                nr = 0u;
+    uintptr_t                cur = (uintptr_t)mod;
+    MEMORY_BASIC_INFORMATION mbi;
+
+    if (k32 != NULL)
+    {
+      FARPROC raw = GetProcAddress(k32, "PrefetchVirtualMemory");
+      if (raw != NULL)
+      {
+        (void)memcpy(&pvm, &raw, sizeof(pvm));
+      }
+    }
+    while ((VirtualQuery((LPCVOID)cur, &mbi, sizeof(mbi)) == sizeof(mbi)) && (mbi.AllocationBase == (PVOID)mod))
+    {
+      const DWORD prot = mbi.Protect;
+      const bool  exec = (prot & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY))
+                         != 0u;
+      const bool  ro = (prot & PAGE_READONLY) != 0u;
+      if ((mbi.State == MEM_COMMIT) && ((prot & PAGE_GUARD) == 0u) && (exec || ro))
+      {
+        if (nr < 24u)
+        {
+          ranges[nr].VirtualAddress = mbi.BaseAddress;
+          ranges[nr].NumberOfBytes = mbi.RegionSize;
+          nr++;
+        }
+        if (exec)
+        {
+          const uintptr_t rlo = (uintptr_t)mbi.BaseAddress;
+          const uintptr_t rhi = rlo + (uintptr_t)mbi.RegionSize;
+          if (((sym_addr >= (uint64_t)rlo) && (sym_addr < (uint64_t)rhi)) || (out_span[1] == 0u))
+          {
+            out_span[0] = (uint64_t)rlo;
+            out_span[1] = (uint64_t)mbi.RegionSize;
+          }
+        }
+      }
+      if (mbi.RegionSize == 0u)
+      {
+        break;
+      }
+      cur = (uintptr_t)mbi.BaseAddress + (uintptr_t)mbi.RegionSize;
+    }
+    if ((pvm != NULL) && (nr > 0u))
+    {
+      (void)pvm(GetCurrentProcess(), nr, ranges, 0u);
+    }
+  }
+  return (out_span[1] > 0u) ? 1 : 0;
+}
+#endif
+
 /** Pin OS pages of the shared library holding `sym_addr` and write `.text` `(addr, len)` to `out_span`. */
 int pf_pin_code(uint64_t sym_addr, uint64_t out_span[2])
 {
+  int pinned = 0;
+
   out_span[0] = 0u;
   out_span[1] = 0u;
-  if (sym_addr == 0u)
-    return 0;
-
+  if (sym_addr != 0u)
+  {
 #ifdef _WIN32
-  HMODULE mod = NULL;
-  if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                          (LPCSTR)(uintptr_t)sym_addr, &mod)
-      || mod == NULL)
-  {
-    return 0;
-  }
-  HMODULE           k32 = GetModuleHandleA("kernel32.dll");
-  pf_prefetch_vm_fn pvm = NULL;
-  if (k32 != NULL)
-  {
-    FARPROC raw = GetProcAddress(k32, "PrefetchVirtualMemory");
-    if (raw != NULL)
-      memcpy(&pvm, &raw, sizeof(pvm));
-  }
-  pf_mem_range_t           ranges[24];
-  ULONG_PTR                nr = 0u;
-  uintptr_t                cur = (uintptr_t)mod;
-  MEMORY_BASIC_INFORMATION mbi;
-  while (VirtualQuery((LPCVOID)cur, &mbi, sizeof(mbi)) == sizeof(mbi) && mbi.AllocationBase == (PVOID)mod)
-  {
-    const DWORD prot = mbi.Protect;
-    const int   exec = (prot & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)) != 0u;
-    const int   ro = (prot & PAGE_READONLY) != 0u;
-    if (mbi.State == MEM_COMMIT && (prot & PAGE_GUARD) == 0u && (exec || ro))
-    {
-      if (nr < 24u)
-      {
-        ranges[nr].VirtualAddress = mbi.BaseAddress;
-        ranges[nr].NumberOfBytes = mbi.RegionSize;
-        nr++;
-      }
-      if (exec)
-      {
-        const uintptr_t rlo = (uintptr_t)mbi.BaseAddress;
-        const uintptr_t rhi = rlo + (uintptr_t)mbi.RegionSize;
-        if ((sym_addr >= (uint64_t)rlo && sym_addr < (uint64_t)rhi) || out_span[1] == 0u)
-        {
-          out_span[0] = (uint64_t)rlo;
-          out_span[1] = (uint64_t)mbi.RegionSize;
-        }
-      }
-    }
-    if (mbi.RegionSize == 0u)
-      break;
-    cur = (uintptr_t)mbi.BaseAddress + (uintptr_t)mbi.RegionSize;
-  }
-  if (pvm != NULL && nr > 0u)
-    (void)pvm(GetCurrentProcess(), nr, ranges, 0u);
-  return out_span[1] > 0u ? 1 : 0;
+    pinned = pf_pin_module(sym_addr, out_span);
 #elif defined(__linux__)
-  pf_dl_ctx_t ctx;
-  ctx.sym = (uintptr_t)sym_addr;
-  ctx.text_addr = 0u;
-  ctx.text_len = 0u;
-  ctx.pinned = 0;
-  (void)dl_iterate_phdr(pf_dl_walk, &ctx);
-  out_span[0] = ctx.text_addr;
-  out_span[1] = ctx.text_len;
-  return (ctx.pinned || ctx.text_len > 0u) ? 1 : 0;
-#else
-  return 0;
+    pf_dl_ctx_t ctx;
+    ctx.sym = (uintptr_t)sym_addr;
+    ctx.text_addr = 0u;
+    ctx.text_len = 0u;
+    ctx.pinned = 0;
+    (void)dl_iterate_phdr(pf_dl_walk, &ctx);
+    out_span[0] = ctx.text_addr;
+    out_span[1] = ctx.text_len;
+    pinned = (ctx.pinned || ctx.text_len > 0u) ? 1 : 0;
 #endif
+  }
+  return pinned;
 }
 
 /** Prefetch all tiers bottom-up (`L3 -> L2 -> L1`) so L1 lines land last without eviction. */
 uint64_t pf_prefetch_all(const uint64_t *addrs, const uint64_t *lens, const int32_t cuts[6], uint64_t line_b)
 {
-  const uintptr_t step = (line_b >= 32u && line_b <= 256u) ? (uintptr_t)line_b : (uintptr_t)64u;
+  const uintptr_t step = ((line_b >= 32u) && (line_b <= 256u)) ? (uintptr_t)line_b : (uintptr_t)64u;
   uint64_t        lines = 0u;
 
-  if (addrs == NULL || lens == NULL || cuts == NULL)
-    return 0u;
-  lines += pf_sweep_l3_r(addrs, lens, 0, cuts[0], step);
-  lines += pf_sweep_l3_w(addrs, lens, cuts[0], cuts[1], step);
-  lines += pf_sweep_l2_r(addrs, lens, cuts[1], cuts[2], step);
-  lines += pf_sweep_l2_w(addrs, lens, cuts[2], cuts[3], step);
-  lines += pf_sweep_l1_r(addrs, lens, cuts[3], cuts[4], step);
-  lines += pf_sweep_l1_w(addrs, lens, cuts[4], cuts[5], step);
+  if ((addrs != NULL) && (lens != NULL) && (cuts != NULL))
+  {
+    lines += pf_sweep_l3_r(addrs, lens, 0, cuts[0], step);
+    lines += pf_sweep_l3_w(addrs, lens, cuts[0], cuts[1], step);
+    lines += pf_sweep_l2_r(addrs, lens, cuts[1], cuts[2], step);
+    lines += pf_sweep_l2_w(addrs, lens, cuts[2], cuts[3], step);
+    lines += pf_sweep_l1_r(addrs, lens, cuts[3], cuts[4], step);
+    lines += pf_sweep_l1_w(addrs, lens, cuts[4], cuts[5], step);
+  }
   return lines;
 }
 
 /** Prefetch hot law and 1 kHz inner-loop tiers (`L2 -> L1`) on slice wakeup. */
 uint64_t pf_prefetch_hot(const uint64_t *addrs, const uint64_t *lens, const int32_t cuts[6], uint64_t line_b)
 {
-  const uintptr_t step = (line_b >= 32u && line_b <= 256u) ? (uintptr_t)line_b : (uintptr_t)64u;
+  const uintptr_t step = ((line_b >= 32u) && (line_b <= 256u)) ? (uintptr_t)line_b : (uintptr_t)64u;
   uint64_t        lines = 0u;
 
-  if (addrs == NULL || lens == NULL || cuts == NULL)
-    return 0u;
-  lines += pf_sweep_l2_r(addrs, lens, cuts[1], cuts[2], step);
-  lines += pf_sweep_l2_w(addrs, lens, cuts[2], cuts[3], step);
-  lines += pf_sweep_l1_r(addrs, lens, cuts[3], cuts[4], step);
-  lines += pf_sweep_l1_w(addrs, lens, cuts[4], cuts[5], step);
+  if ((addrs != NULL) && (lens != NULL) && (cuts != NULL))
+  {
+    lines += pf_sweep_l2_r(addrs, lens, cuts[1], cuts[2], step);
+    lines += pf_sweep_l2_w(addrs, lens, cuts[2], cuts[3], step);
+    lines += pf_sweep_l1_r(addrs, lens, cuts[3], cuts[4], step);
+    lines += pf_sweep_l1_w(addrs, lens, cuts[4], cuts[5], step);
+  }
   return lines;
 }
 
 /** Prefetch only the 1 kHz inner-loop working set (`L1`). */
 uint64_t pf_prefetch_l1(const uint64_t *addrs, const uint64_t *lens, const int32_t cuts[6], uint64_t line_b)
 {
-  const uintptr_t step = (line_b >= 32u && line_b <= 256u) ? (uintptr_t)line_b : (uintptr_t)64u;
+  const uintptr_t step = ((line_b >= 32u) && (line_b <= 256u)) ? (uintptr_t)line_b : (uintptr_t)64u;
   uint64_t        lines = 0u;
 
-  if (addrs == NULL || lens == NULL || cuts == NULL)
-    return 0u;
-  lines += pf_sweep_l1_r(addrs, lens, cuts[3], cuts[4], step);
-  lines += pf_sweep_l1_w(addrs, lens, cuts[4], cuts[5], step);
+  if ((addrs != NULL) && (lens != NULL) && (cuts != NULL))
+  {
+    lines += pf_sweep_l1_r(addrs, lens, cuts[3], cuts[4], step);
+    lines += pf_sweep_l1_w(addrs, lens, cuts[4], cuts[5], step);
+  }
   return lines;
 }

@@ -7,12 +7,6 @@
     ratios, each laid as its reciprocal - a product a term, no division. */
 #define TERMS 7U
 
-static const se3_real_t SINE[TERMS] = {ONE / 6.0f,   ONE / 20.0f,  ONE / 42.0f, ONE / 72.0f,
-                                       ONE / 110.0f, ONE / 156.0f, ONE / 210.0f};
-static const se3_real_t COSINE[TERMS] = {ONE / 12.0f,  ONE / 30.0f,  ONE / 56.0f, ONE / 90.0f,
-                                         ONE / 132.0f, ONE / 182.0f, ONE / 240.0f};
-static const se3_real_t EYE[9] = {1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f};
-
 unsigned se3_size(unsigned which)
 {
   static const unsigned SIZES[8] = {(unsigned)sizeof(se3_real_t), (unsigned)sizeof(se3_cfg_t),
@@ -40,7 +34,8 @@ static void times(const se3_real_t a[9], const se3_real_t b[9], se3_real_t out[9
 static void solved(const double a[6], const double b[3], double x[3])
 {
   const double i0 = 1.0 / a[0];
-  const double l10 = a[1] * i0, l20 = a[2] * i0;
+  const double l10 = a[1] * i0;
+  const double l20 = a[2] * i0;
   const double i1 = 1.0 / (a[3] - (l10 * a[1]));
   const double e = a[4] - (l20 * a[1]);
   const double l21 = e * i1;
@@ -63,8 +58,12 @@ static void solved(const double a[6], const double b[3], double x[3])
     direction of no curvature is multiplied by none. */
 static void turn(const se3_real_t h[9], const se3_real_t b[3], se3_real_t spread, se3_real_t out[3])
 {
-  const double xx = (double)h[0], xy = (double)h[1], xz = (double)h[2];
-  const double yy = (double)h[4], yz = (double)h[5], zz = (double)h[8];
+  const double xx = (double)h[0];
+  const double xy = (double)h[1];
+  const double xz = (double)h[2];
+  const double yy = (double)h[4];
+  const double yz = (double)h[5];
+  const double zz = (double)h[8];
   const double ground = ((SE3_SHARE * fabs((xx + yy) + zz)) + ((double)SE3_EPS * (double)spread))
                         + LEAST;
   const double f2 = ground * ground;
@@ -103,10 +102,23 @@ static void taken(const se3_real_t r[9], const se3_real_t t[3], const se3_real_t
                   const se3_real_t w[3], const se3_real_t v[3], se3_real_t r_out[9],
                   se3_real_t t_out[3])
 {
-  const se3_real_t xx = w[0] * w[0], yy = w[1] * w[1], zz = w[2] * w[2];
-  const se3_real_t xy = w[0] * w[1], xz = w[0] * w[2], yz = w[1] * w[2];
-  const se3_real_t u = (xx + yy) + zz;
-  se3_real_t       a = ONE, b = ONE, by[9], raw[9], gram[9];
+  static const se3_real_t SINE[TERMS] = {ONE / 6.0f,   ONE / 20.0f,  ONE / 42.0f, ONE / 72.0f,
+                                         ONE / 110.0f, ONE / 156.0f, ONE / 210.0f};
+  static const se3_real_t COSINE[TERMS] = {ONE / 12.0f,  ONE / 30.0f,  ONE / 56.0f, ONE / 90.0f,
+                                           ONE / 132.0f, ONE / 182.0f, ONE / 240.0f};
+  static const se3_real_t EYE[9] = {1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f};
+  const se3_real_t        xx = w[0] * w[0];
+  const se3_real_t        yy = w[1] * w[1];
+  const se3_real_t        zz = w[2] * w[2];
+  const se3_real_t        xy = w[0] * w[1];
+  const se3_real_t        xz = w[0] * w[2];
+  const se3_real_t        yz = w[1] * w[2];
+  const se3_real_t        u = (xx + yy) + zz;
+  se3_real_t              a = ONE;
+  se3_real_t              b = ONE;
+  se3_real_t              by[9];
+  se3_real_t              raw[9];
+  se3_real_t              gram[9];
 
   for (size_t k = TERMS; k > 0U; k--)
   {
@@ -150,7 +162,6 @@ static void stepped(const se3_cfg_t *cfg, const se3_real_t r[9], const se3_real_
                     se3_out_t *out)
 {
   const se3_sums_t *s = &out->sums;
-  se3_real_t        held, inverse;
 
   for (size_t i = 0U; i < 3U; i++)
   {
@@ -168,8 +179,8 @@ static void stepped(const se3_cfg_t *cfg, const se3_real_t r[9], const se3_real_
   out->curve[6] = out->curve[2];
   out->curve[7] = out->curve[5];
   turn(out->curve, s->turn, s->spread, out->turned);
-  held = s->weight + cfg->damp_shift;
-  inverse = held / ((held * held) + SE3_TINY);
+  const se3_real_t held = s->weight + cfg->damp_shift;
+  const se3_real_t inverse = held / ((held * held) + SE3_TINY);
   for (size_t i = 0U; i < 3U; i++)
   {
     out->shifted[i] = ZERO - (s->shift[i] * inverse);

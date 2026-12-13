@@ -72,8 +72,10 @@ typedef struct
   double t;                        /**< s, the body's time */
   float  shaft[WORLD_MOTORS];      /**< rad, each motor's mechanical angle, unwrapped */
   float  speed[WORLD_MOTORS];      /**< rad/s, each motor's mechanical speed */
-  float  height, climb;            /**< lift: m, m/s */
-  float  velocity, distance;       /**< vehicle: m/s, m */
+  float  height;                   /**< lift: m */
+  float  climb;                    /**< lift: m/s */
+  float  velocity;                 /**< vehicle: m/s */
+  float  distance;                 /**< vehicle: m */
 } world_t;
 
 /** Everything at rest where the loads start: shafts at zero, the body on the ground. */

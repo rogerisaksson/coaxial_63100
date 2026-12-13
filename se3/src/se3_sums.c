@@ -13,7 +13,8 @@ enum { AX = KEPT, AY, AZ, LAID };
 /** The lanes' sum, by halves: each half onto the other, a vector's add at a time. */
 static inline se3_real_t tree(const se3_real_t lane[SE3_LANES])
 {
-  se3_real_t eight[8], four[4];
+  se3_real_t eight[8];
+  se3_real_t four[4];
 
   for (size_t i = 0U; i < 8U; i++)
   {
@@ -51,17 +52,29 @@ static inline void told(se3_real_t first[FIRST][SE3_LANES], se3_real_t moment[MO
 SE3_STREAMING void se3_summed(se3_real_t *planes, size_t stride, se3_real_t soft,
                               const se3_real_t r[9], const se3_real_t t[3], se3_sums_t *sums)
 {
-  const se3_real_t *restrict px = &planes[SE3_PX * stride], *restrict py = &planes[SE3_PY * stride];
-  const se3_real_t *restrict pz = &planes[SE3_PZ * stride], *restrict gx = &planes[SE3_GX * stride];
-  const se3_real_t *restrict gy = &planes[SE3_GY * stride], *restrict gz = &planes[SE3_GZ * stride];
+  const se3_real_t *restrict px = &planes[SE3_PX * stride];
+  const se3_real_t *restrict py = &planes[SE3_PY * stride];
+  const se3_real_t *restrict pz = &planes[SE3_PZ * stride];
+  const se3_real_t *restrict gx = &planes[SE3_GX * stride];
+  const se3_real_t *restrict gy = &planes[SE3_GY * stride];
+  const se3_real_t *restrict gz = &planes[SE3_GZ * stride];
   const se3_real_t *restrict pw = &planes[SE3_W * stride];
   se3_real_t *restrict       kept = &planes[SE3_MX * stride];
-  const se3_real_t           r0 = r[0], r1 = r[1], r2 = r[2], r3 = r[3], r4 = r[4], r5 = r[5];
-  const se3_real_t           r6 = r[6], r7 = r[7], r8 = r[8], t0 = t[0], t1 = t[1], t2 = t[2];
+  const se3_real_t           r0 = r[0];
+  const se3_real_t           r1 = r[1];
+  const se3_real_t           r2 = r[2];
+  const se3_real_t           r3 = r[3];
+  const se3_real_t           r4 = r[4];
+  const se3_real_t           r5 = r[5];
+  const se3_real_t           r6 = r[6];
+  const se3_real_t           r7 = r[7];
+  const se3_real_t           r8 = r[8];
+  const se3_real_t           t0 = t[0];
+  const se3_real_t           t1 = t[1];
+  const se3_real_t           t2 = t[2];
   _Alignas(64) se3_real_t    first[FIRST][SE3_LANES];
   _Alignas(64) se3_real_t    moment[MOMENTS][SE3_LANES];
   _Alignas(64) se3_real_t    lane[KEPT][SE3_LANES];
-  se3_real_t                 weight, inverse, cx, cy, cz;
 
   for (size_t n = 0U; n < (size_t)FIRST; n++)
   {
@@ -86,7 +99,9 @@ SE3_STREAMING void se3_summed(se3_real_t *planes, size_t stride, se3_real_t soft
     for (size_t k = 0U; k < SE3_LANES; k++)
     {
       const size_t     i = base + k;
-      const se3_real_t x = px[i], y = py[i], z = pz[i];
+      const se3_real_t x = px[i];
+      const se3_real_t y = py[i];
+      const se3_real_t z = pz[i];
       const se3_real_t mx = ((((r0 * x) + (r1 * y)) + (r2 * z)) + t0) - gx[i];
       const se3_real_t my = ((((r3 * x) + (r4 * y)) + (r5 * z)) + t1) - gy[i];
       const se3_real_t mz = ((((r6 * x) + (r7 * y)) + (r8 * z)) + t2) - gz[i];
@@ -117,29 +132,38 @@ SE3_STREAMING void se3_summed(se3_real_t *planes, size_t stride, se3_real_t soft
       }
     }
   }
-  weight = tree(first[W]);
-  inverse = weight / ((weight * weight) + SE3_TINY);
-  cx = tree(first[X]) * inverse;
-  cy = tree(first[Y]) * inverse;
-  cz = tree(first[Z]) * inverse;
+  const se3_real_t weight = tree(first[W]);
+  const se3_real_t inverse = weight / ((weight * weight) + SE3_TINY);
+  const se3_real_t cx = tree(first[X]) * inverse;
+  const se3_real_t cy = tree(first[Y]) * inverse;
+  const se3_real_t cz = tree(first[Z]) * inverse;
 
   /* the moments about it: each lever the turn of a point less the centroid, never a place in
      the world */
   {
-    const se3_real_t *restrict kmx = &kept[(size_t)MX * stride], *restrict kmy = &kept[(size_t)MY * stride];
-    const se3_real_t *restrict kmz = &kept[(size_t)MZ * stride], *restrict kwe = &kept[(size_t)WE * stride];
+    const se3_real_t *restrict kmx = &kept[(size_t)MX * stride];
+    const se3_real_t *restrict kmy = &kept[(size_t)MY * stride];
+    const se3_real_t *restrict kmz = &kept[(size_t)MZ * stride];
+    const se3_real_t *restrict kwe = &kept[(size_t)WE * stride];
 
     for (size_t base = 0U; base < stride; base += SE3_LANES)
     {
       for (size_t k = 0U; k < SE3_LANES; k++)
       {
         const size_t     i = base + k;
-        const se3_real_t mx = kmx[i], my = kmy[i], mz = kmz[i], w = kwe[i];
-        const se3_real_t lx = px[i] - cx, ly = py[i] - cy, lz = pz[i] - cz;
+        const se3_real_t mx = kmx[i];
+        const se3_real_t my = kmy[i];
+        const se3_real_t mz = kmz[i];
+        const se3_real_t w = kwe[i];
+        const se3_real_t lx = px[i] - cx;
+        const se3_real_t ly = py[i] - cy;
+        const se3_real_t lz = pz[i] - cz;
         const se3_real_t dx = ((r0 * lx) + (r1 * ly)) + (r2 * lz);
         const se3_real_t dy = ((r3 * lx) + (r4 * ly)) + (r5 * lz);
         const se3_real_t dz = ((r6 * lx) + (r7 * ly)) + (r8 * lz);
-        const se3_real_t wx = w * dx, wy = w * dy, wz = w * dz;
+        const se3_real_t wx = w * dx;
+        const se3_real_t wy = w * dy;
+        const se3_real_t wz = w * dz;
 
         moment[SE3_XX][k] += wx * dx;
         moment[SE3_XY][k] += wx * dy;
@@ -168,20 +192,45 @@ SE3_STREAMING static inline void bristled(se3_real_t *planes, size_t stride,
                                           const se3_real_t r[9], const se3_real_t t[3],
                                           se3_word_t taken, se3_real_t first[FIRST][SE3_LANES])
 {
-  const se3_real_t *px = &planes[SE3_PX * stride], *py = &planes[SE3_PY * stride];
-  const se3_real_t *pz = &planes[SE3_PZ * stride], *gx = &planes[SE3_GX * stride];
-  const se3_real_t *gy = &planes[SE3_GY * stride], *gz = &planes[SE3_GZ * stride];
+  const se3_real_t *px = &planes[SE3_PX * stride];
+  const se3_real_t *py = &planes[SE3_PY * stride];
+  const se3_real_t *pz = &planes[SE3_PZ * stride];
+  const se3_real_t *gx = &planes[SE3_GX * stride];
+  const se3_real_t *gy = &planes[SE3_GY * stride];
+  const se3_real_t *gz = &planes[SE3_GZ * stride];
   const se3_real_t *pw = &planes[SE3_W * stride];
-  se3_real_t       *kept = &planes[SE3_MX * stride], *anchors = &planes[SE3_GX * stride];
-  const se3_real_t  r0 = r[0], r1 = r[1], r2 = r[2], r3 = r[3], r4 = r[4], r5 = r[5];
-  const se3_real_t  r6 = r[6], r7 = r[7], r8 = r[8], t0 = t[0], t1 = t[1], t2 = t[2];
-  const se3_real_t  s0 = friction->spun[0], s1 = friction->spun[1], s2 = friction->spun[2];
-  const se3_real_t  s3 = friction->spun[3], s4 = friction->spun[4], s5 = friction->spun[5];
-  const se3_real_t  s6 = friction->spun[6], s7 = friction->spun[7], s8 = friction->spun[8];
-  const se3_real_t  v0 = friction->sped[0], v1 = friction->sped[1], v2 = friction->sped[2];
-  const se3_real_t  firm = over(friction->stiff) + SE3_TINY, yield = ONE / firm;
-  const se3_real_t  drag = friction->drag, slide = friction->slide;
-  const se3_real_t  fall = friction->rest - slide, fade = friction->fade;
+  se3_real_t       *kept = &planes[SE3_MX * stride];
+  se3_real_t       *anchors = &planes[SE3_GX * stride];
+  const se3_real_t  r0 = r[0];
+  const se3_real_t  r1 = r[1];
+  const se3_real_t  r2 = r[2];
+  const se3_real_t  r3 = r[3];
+  const se3_real_t  r4 = r[4];
+  const se3_real_t  r5 = r[5];
+  const se3_real_t  r6 = r[6];
+  const se3_real_t  r7 = r[7];
+  const se3_real_t  r8 = r[8];
+  const se3_real_t  t0 = t[0];
+  const se3_real_t  t1 = t[1];
+  const se3_real_t  t2 = t[2];
+  const se3_real_t  s0 = friction->spun[0];
+  const se3_real_t  s1 = friction->spun[1];
+  const se3_real_t  s2 = friction->spun[2];
+  const se3_real_t  s3 = friction->spun[3];
+  const se3_real_t  s4 = friction->spun[4];
+  const se3_real_t  s5 = friction->spun[5];
+  const se3_real_t  s6 = friction->spun[6];
+  const se3_real_t  s7 = friction->spun[7];
+  const se3_real_t  s8 = friction->spun[8];
+  const se3_real_t  v0 = friction->sped[0];
+  const se3_real_t  v1 = friction->sped[1];
+  const se3_real_t  v2 = friction->sped[2];
+  const se3_real_t  firm = over(friction->stiff) + SE3_TINY;
+  const se3_real_t  yield = ONE / firm;
+  const se3_real_t  drag = friction->drag;
+  const se3_real_t  slide = friction->slide;
+  const se3_real_t  fall = friction->rest - slide;
+  const se3_real_t  fade = friction->fade;
   _Alignas(64) se3_real_t sum[FIRST][SE3_LANES];
   _Alignas(64) se3_real_t lane[LAID][SE3_LANES];
 
@@ -197,12 +246,19 @@ SE3_STREAMING static inline void bristled(se3_real_t *planes, size_t stride,
     for (size_t k = 0U; k < SE3_LANES; k++)
     {
       const size_t     i = base + k;
-      const se3_real_t x = px[i], y = py[i], z = pz[i], load = over(pw[i]);
-      const se3_real_t gxi = gx[i], gyi = gy[i], gzi = gz[i];
+      const se3_real_t x = px[i];
+      const se3_real_t y = py[i];
+      const se3_real_t z = pz[i];
+      const se3_real_t load = over(pw[i]);
+      const se3_real_t gxi = gx[i];
+      const se3_real_t gyi = gy[i];
+      const se3_real_t gzi = gz[i];
       const se3_real_t qx = (((r0 * x) + (r1 * y)) + (r2 * z)) + t0;
       const se3_real_t qy = (((r3 * x) + (r4 * y)) + (r5 * z)) + t1;
       const se3_real_t qz = (((r6 * x) + (r7 * y)) + (r8 * z)) + t2;
-      const se3_real_t mx = qx - gxi, my = qy - gyi, mz = qz - gzi;
+      const se3_real_t mx = qx - gxi;
+      const se3_real_t my = qy - gyi;
+      const se3_real_t mz = qz - gzi;
       const se3_real_t ux = (((s0 * x) + (s1 * y)) + (s2 * z)) + v0;
       const se3_real_t uy = (((s3 * x) + (s4 * y)) + (s5 * z)) + v1;
       const se3_real_t uz = (((s6 * x) + (s7 * y)) + (s8 * z)) + v2;
@@ -265,13 +321,20 @@ SE3_STREAMING void se3_rubbed(se3_real_t *planes, size_t stride, const se3_frict
                               const se3_real_t r[9], const se3_real_t t[3], unsigned take,
                               se3_sums_t *sums)
 {
-  const se3_real_t *restrict px = &planes[SE3_PX * stride], *restrict py = &planes[SE3_PY * stride];
+  const se3_real_t *restrict px = &planes[SE3_PX * stride];
+  const se3_real_t *restrict py = &planes[SE3_PY * stride];
   const se3_real_t *restrict pz = &planes[SE3_PZ * stride];
-  const se3_real_t           r0 = r[0], r1 = r[1], r2 = r[2], r3 = r[3], r4 = r[4], r5 = r[5];
-  const se3_real_t           r6 = r[6], r7 = r[7], r8 = r[8];
+  const se3_real_t           r0 = r[0];
+  const se3_real_t           r1 = r[1];
+  const se3_real_t           r2 = r[2];
+  const se3_real_t           r3 = r[3];
+  const se3_real_t           r4 = r[4];
+  const se3_real_t           r5 = r[5];
+  const se3_real_t           r6 = r[6];
+  const se3_real_t           r7 = r[7];
+  const se3_real_t           r8 = r[8];
   _Alignas(64) se3_real_t    first[FIRST][SE3_LANES];
   _Alignas(64) se3_real_t    moment[MOMENTS][SE3_LANES];
-  se3_real_t                 weight, inverse, cx, cy, cz;
 
   for (size_t n = 0U; n < (size_t)MOMENTS; n++)
   {
@@ -280,12 +343,12 @@ SE3_STREAMING void se3_rubbed(se3_real_t *planes, size_t stride, const se3_frict
       moment[n][k] = ZERO;
     }
   }
-  bristled(planes, stride, friction, r, t, (se3_word_t)0 - (se3_word_t)(take & 1U), first);
-  weight = tree(first[W]);
-  inverse = weight / ((weight * weight) + SE3_TINY);
-  cx = tree(first[X]) * inverse;
-  cy = tree(first[Y]) * inverse;
-  cz = tree(first[Z]) * inverse;
+  bristled(planes, stride, friction, r, t, (se3_word_t)0 - ((se3_word_t)take & 1U), first);
+  const se3_real_t weight = tree(first[W]);
+  const se3_real_t inverse = weight / ((weight * weight) + SE3_TINY);
+  const se3_real_t cx = tree(first[X]) * inverse;
+  const se3_real_t cy = tree(first[Y]) * inverse;
+  const se3_real_t cz = tree(first[Z]) * inverse;
 
   /* the moments about the centroid of the stiffnesses, the torque each lever's on its pull */
   {
@@ -299,12 +362,19 @@ SE3_STREAMING void se3_rubbed(se3_real_t *planes, size_t stride, const se3_frict
       for (size_t k = 0U; k < SE3_LANES; k++)
       {
         const size_t     i = base + k;
-        const se3_real_t fx = kmx[i], fy = kmy[i], fz = kmz[i], w = kwe[i];
-        const se3_real_t lx = px[i] - cx, ly = py[i] - cy, lz = pz[i] - cz;
+        const se3_real_t fx = kmx[i];
+        const se3_real_t fy = kmy[i];
+        const se3_real_t fz = kmz[i];
+        const se3_real_t w = kwe[i];
+        const se3_real_t lx = px[i] - cx;
+        const se3_real_t ly = py[i] - cy;
+        const se3_real_t lz = pz[i] - cz;
         const se3_real_t dx = ((r0 * lx) + (r1 * ly)) + (r2 * lz);
         const se3_real_t dy = ((r3 * lx) + (r4 * ly)) + (r5 * lz);
         const se3_real_t dz = ((r6 * lx) + (r7 * ly)) + (r8 * lz);
-        const se3_real_t wx = w * dx, wy = w * dy, wz = w * dz;
+        const se3_real_t wx = w * dx;
+        const se3_real_t wy = w * dy;
+        const se3_real_t wz = w * dz;
 
         moment[SE3_XX][k] += wx * dx;
         moment[SE3_XY][k] += wx * dy;

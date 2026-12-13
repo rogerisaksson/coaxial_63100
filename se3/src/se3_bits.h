@@ -45,19 +45,20 @@ static inline se3_word_t under(se3_real_t x)
 {
   se3_word_t u;
 
-  memcpy(&u, &x, sizeof(u));
+  (void)memcpy(&u, &x, sizeof(u));
   return (se3_word_t)0 - (u >> SE3_SIGN);
 }
 
 /** `a` where `k` is none, `b` where it is all: by bits, neither one's value touched. */
 static inline se3_real_t pick(se3_word_t k, se3_real_t a, se3_real_t b)
 {
-  se3_word_t ua, ub;
+  se3_word_t ua;
+  se3_word_t ub;
 
-  memcpy(&ua, &a, sizeof(ua));
-  memcpy(&ub, &b, sizeof(ub));
+  (void)memcpy(&ua, &a, sizeof(ua));
+  (void)memcpy(&ub, &b, sizeof(ub));
   ua = (ua & ~k) | (ub & k);
-  memcpy(&a, &ua, sizeof(a));
+  (void)memcpy(&a, &ua, sizeof(a));
   return a;
 }
 

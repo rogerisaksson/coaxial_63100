@@ -11,12 +11,13 @@
 
 static inline float world_libm_bits(float a, float b, int both)
 {
-  uint32_t x, y;
+  uint32_t x;
+  uint32_t y;
 
-  memcpy(&x, &a, sizeof x);
-  memcpy(&y, &b, sizeof y);
+  (void)memcpy(&x, &a, sizeof x);
+  (void)memcpy(&y, &b, sizeof y);
   x = both ? (x & y) : (x | y);
-  memcpy(&a, &x, sizeof a);
+  (void)memcpy(&a, &x, sizeof a);
   return a;
 }
 

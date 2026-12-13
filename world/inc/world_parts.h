@@ -25,19 +25,37 @@ typedef enum
 typedef struct
 {
   double   ref;
-  double   v_per_a, zero_v;
-  double   gain_sigma, zero_sigma, bus_sigma;
-  double   bus_top, bus_bottom;
-  double   ntc_r25, ntc_beta, ntc_fixed;
-  double   r5_top, r5_bottom;
-  double   gate_top, gate_bottom;
-  double   die_at30, die_per_k;
+  double   v_per_a;
+  double   zero_v;
+  double   gain_sigma;
+  double   zero_sigma;
+  double   bus_sigma;
+  double   bus_top;
+  double   bus_bottom;
+  double   ntc_r25;
+  double   ntc_beta;
+  double   ntc_fixed;
+  double   r5_top;
+  double   r5_bottom;
+  double   gate_top;
+  double   gate_bottom;
+  double   die_at30;
+  double   die_per_k;
   double   noise;
   uint32_t seed;
 
   bool     powered;
-  double   amps[3], dc, ntc_c, die_c, rail5, gate, clevel, cinj;
-  double   gain_err[3], zero_err[3], bus_err;
+  double   amps[3];
+  double   dc;
+  double   ntc_c;
+  double   die_c;
+  double   rail5;
+  double   gate;
+  double   clevel;
+  double   cinj;
+  double   gain_err[3];
+  double   zero_err[3];
+  double   bus_err;
   uint64_t rng;
 } world_afe_t;
 
@@ -77,7 +95,9 @@ typedef struct
 {
   uint8_t  packets[WORLD_BNO_QUEUE][WORLD_BNO_PACKET];
   uint16_t lengths[WORLD_BNO_QUEUE];
-  uint32_t head, tail, count;
+  uint32_t head;
+  uint32_t tail;
+  uint32_t count;
   uint8_t  incoming[WORLD_BNO_INCOMING];
   uint32_t in;
   const uint8_t *outgoing;
@@ -91,8 +111,12 @@ typedef struct
     uint8_t  sequence;
   } feature[WORLD_BNO_FEATURES];
   uint32_t features;
-  bool     selected, woken, piped;
-  double   roll_rate, pitch_rate, yaw_rate;
+  bool     selected;
+  bool     woken;
+  bool     piped;
+  double   roll_rate;
+  double   pitch_rate;
+  double   yaw_rate;
   double   attitude[4];
   double   body[3];
   double   elapsed;

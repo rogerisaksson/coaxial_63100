@@ -27,7 +27,7 @@ static uint8_t wheels(const world_t *w)
 
   for (uint8_t i = 0U; i < nm; i++)
   {
-    n = (uint8_t)(n + ((w->load[i].kind == WORLD_WHEEL) ? 1U : 0U));
+    n = (uint8_t)(n + ((w->load[i].kind == (uint8_t)WORLD_WHEEL) ? 1U : 0U));
   }
   return n;
 }
@@ -36,14 +36,19 @@ static uint8_t wheels(const world_t *w)
 static float rider(const world_t *w)
 {
   const world_body_t *b = &w->body;
+  float               push;
 
   if (b->period <= 0.0f)
   {
-    return b->rider;
+    push = b->rider;
   }
-  const float into = (float)fmod(w->t, (double)b->period);
+  else
+  {
+    const float into = (float)fmod(w->t, (double)b->period);
 
-  return (into < b->duty * b->period) ? b->rider : 0.0f;
+    push = (into < (b->duty * b->period)) ? b->rider : 0.0f;
+  }
+  return push;
 }
 
 /* What holds the vehicle back at `v`, N: the slope, the rolling, the air, less the rider. */
@@ -51,68 +56,69 @@ static float resistance(const world_t *w, float v)
 {
   const world_body_t *b = &w->body;
 
-  return b->mass * b->gravity * (sinf(b->slope) + b->crr * cosf(b->slope) * sign_of(v))
-         + 0.5f * b->rho * b->cda * v * fabsf(v) - rider(w);
+  return (b->mass * b->gravity * (sinf(b->slope) + (b->crr * cosf(b->slope) * sign_of(v))))
+         + (0.5f * b->rho * b->cda * v * fabsf(v)) - rider(w);
 }
 
 void world_init(world_t *w)
 {
   w->t = 0.0;
-  memset(w->shaft, 0, sizeof(w->shaft));
-  memset(w->speed, 0, sizeof(w->speed));
-  w->height = w->climb = 0.0f;
-  w->velocity = w->distance = 0.0f;
+  (void)memset(w->shaft, 0, sizeof(w->shaft));
+  (void)memset(w->speed, 0, sizeof(w->speed));
+  w->climb = 0.0f;
+  w->height = 0.0f;
+  w->distance = 0.0f;
+  w->velocity = 0.0f;
 }
 
 void world_load(const world_t *w, uint8_t i, float *torque, float *inertia)
 {
   *torque = 0.0f;
   *inertia = 0.0f;
-  if (i >= WORLD_MOTORS)
+  if (i < WORLD_MOTORS)
   {
-    return;
-  }
-  const world_load_t *l = &w->load[i];
-  const float g = gear_of(l);
-  const float wm = w->speed[i];
-  switch (l->kind)
-  {
-    case WORLD_JOINT:
+    const world_load_t *l = &w->load[i];
+    const float g = gear_of(l);
+    const float wm = w->speed[i];
+    switch (l->kind)
     {
-      /* Gravity turns the link back towards hanging; the gear divides it at the shaft. */
-      const float q = l->angle + w->shaft[i] / g;
-
-      *torque = (l->mass * w->body.gravity * l->arm * sinf(q) + l->damping * wm / g) / g;
-      *inertia = l->inertia / (g * g);
-      break;
-    }
-    case WORLD_ROTOR:
-      *torque = l->k_drag * wm * fabsf(wm) + l->damping * wm;
-      *inertia = l->inertia;
-      break;
-    case WORLD_WHEEL:
-    {
-      /* Rigid on the road: each wheel carries its share of the vehicle's resistance and of
-         its mass, through its gear. */
-      const float n = (float)wheels(w);
-      const float v = wm / g * l->radius;
-
-      if (n > 0.0f)
+      case WORLD_JOINT:
       {
-        *torque = resistance(w, v) * l->radius / (g * n) + l->damping * wm / (g * g);
-        *inertia = (l->inertia + w->body.mass * l->radius * l->radius / n) / (g * g);
-      }
-      else
-      {
-        *torque = l->damping * wm / (g * g);
+        /* Gravity turns the link back towards hanging; the gear divides it at the shaft. */
+        const float q = l->angle + (w->shaft[i] / g);
+
+        *torque = ((l->mass * w->body.gravity * l->arm * sinf(q)) + (l->damping * wm / g)) / g;
         *inertia = l->inertia / (g * g);
+        break;
       }
-      break;
+      case WORLD_ROTOR:
+        *torque = (l->k_drag * wm * fabsf(wm)) + (l->damping * wm);
+        *inertia = l->inertia;
+        break;
+      case WORLD_WHEEL:
+      {
+        /* Rigid on the road: each wheel carries its share of the vehicle's resistance and of
+           its mass, through its gear. */
+        const float n = (float)wheels(w);
+        const float v = wm / g * l->radius;
+
+        if (n > 0.0f)
+        {
+          *torque = (resistance(w, v) * l->radius / (g * n)) + (l->damping * wm / (g * g));
+          *inertia = (l->inertia + (w->body.mass * l->radius * l->radius / n)) / (g * g);
+        }
+        else
+        {
+          *torque = l->damping * wm / (g * g);
+          *inertia = l->inertia / (g * g);
+        }
+        break;
+      }
+      default:
+        break;
     }
-    default:
-      break;
+    *torque += l->torque;
   }
-  *torque += l->torque;
 }
 
 void world_motor(world_t *w, uint8_t i, float shaft, float speed)
@@ -128,7 +134,7 @@ static float thrust(const world_t *w, uint8_t i)
 {
   const world_load_t *l = &w->load[i];
 
-  return (l->kind == WORLD_ROTOR) ? l->k_thrust * w->speed[i] * w->speed[i] : 0.0f;
+  return (l->kind == (uint8_t)WORLD_ROTOR) ? (l->k_thrust * w->speed[i] * w->speed[i]) : 0.0f;
 }
 
 static float vehicle_speed(const world_t *w)
@@ -139,76 +145,89 @@ static float vehicle_speed(const world_t *w)
 
   for (uint8_t i = 0U; i < nm; i++)
   {
-    if (w->load[i].kind == WORLD_WHEEL)
+    if (w->load[i].kind == (uint8_t)WORLD_WHEEL)
     {
       sum += w->speed[i] / gear_of(&w->load[i]) * w->load[i].radius;
       n++;
     }
   }
-  return (n > 0U) ? sum / (float)n : 0.0f;
+  return (n > 0U) ? (sum / (float)n) : 0.0f;
 }
 
 void world_advance(world_t *w, double t)
 {
-  if (!isfinite(t))
+  if (isfinite(t) != 0)
   {
-    return;
-  }
-  while (w->t < t)
-  {
-    const double left = t - w->t;
-    const double step = (left < (double)WORLD_STEP_S) ? left : (double)WORLD_STEP_S;
-    const float dt = (float)step;
-
-    if (w->body.kind == WORLD_LIFT)
+    while (w->t < t)
     {
-      const uint8_t nm = (w->motors <= WORLD_MOTORS) ? w->motors : WORLD_MOTORS;
-      float         up = 0.0f;
+      const double left = t - w->t;
+      const double step = (left < (double)WORLD_STEP_S) ? left : (double)WORLD_STEP_S;
+      const float dt = (float)step;
 
-      for (uint8_t i = 0U; i < nm; i++)
+      if (w->body.kind == (uint8_t)WORLD_LIFT)
       {
-        up += thrust(w, i);
-      }
-      const float a = ((w->body.mass > 0.0f) ? (up / w->body.mass) : 0.0f) - w->body.gravity;
+        const uint8_t nm = (w->motors <= WORLD_MOTORS) ? w->motors : WORLD_MOTORS;
+        float         up = 0.0f;
 
-      w->climb += a * dt;
-      w->height += w->climb * dt;
-      if (w->height <= 0.0f)
-      {
-        /* On the ground: it holds the weight until the thrust lifts it. */
-        w->height = 0.0f;
-        w->climb = (w->climb > 0.0f) ? w->climb : 0.0f;
+        for (uint8_t i = 0U; i < nm; i++)
+        {
+          up += thrust(w, i);
+        }
+        const float a = ((w->body.mass > 0.0f) ? (up / w->body.mass) : 0.0f) - w->body.gravity;
+
+        w->climb += a * dt;
+        w->height += w->climb * dt;
+        if (w->height <= 0.0f)
+        {
+          /* On the ground: it holds the weight until the thrust lifts it. */
+          w->height = 0.0f;
+          w->climb = (w->climb > 0.0f) ? w->climb : 0.0f;
+        }
       }
+      else if (w->body.kind == (uint8_t)WORLD_VEHICLE)
+      {
+        w->velocity = vehicle_speed(w);
+        w->distance += w->velocity * dt;
+      }
+      else
+      {
+        /* a ground body: nothing moves but the loads */
+      }
+      if (!((w->t + step) > w->t))
+      {
+        w->t = t;
+        break;
+      }
+      w->t += step;
     }
-    else if (w->body.kind == WORLD_VEHICLE)
-    {
-      w->velocity = vehicle_speed(w);
-      w->distance += w->velocity * dt;
-    }
-    if (!(w->t + step > w->t))
-    {
-      w->t = t;
-      break;
-    }
-    w->t += step;
   }
 }
 
 float world_output(const world_t *w, uint8_t i)
 {
-  if (i >= WORLD_MOTORS)
-  {
-    return 0.0f;
-  }
-  const world_load_t *l = &w->load[i];
+  float out = 0.0f;
 
-  switch (l->kind)
+  if (i < WORLD_MOTORS)
   {
-    case WORLD_JOINT: return l->angle + w->shaft[i] / gear_of(l);
-    case WORLD_ROTOR: return thrust(w, i);
-    case WORLD_WHEEL: return w->speed[i] / gear_of(l) * l->radius;
-    default:          return w->shaft[i];
+    const world_load_t *l = &w->load[i];
+
+    switch (l->kind)
+    {
+      case WORLD_JOINT:
+        out = l->angle + (w->shaft[i] / gear_of(l));
+        break;
+      case WORLD_ROTOR:
+        out = thrust(w, i);
+        break;
+      case WORLD_WHEEL:
+        out = w->speed[i] / gear_of(l) * l->radius;
+        break;
+      default:
+        out = w->shaft[i];
+        break;
+    }
   }
+  return out;
 }
 
 /* ---- a board's motor on its load ------------------------------------- */
@@ -218,13 +237,13 @@ static float moved(float now, float was)
 {
   const float d = now - was;
 
-  return d - TWO_PI_F * nearbyintf(d * (1.0f / TWO_PI_F));
+  return d - (TWO_PI_F * nearbyintf(d * (1.0f / TWO_PI_F)));
 }
 
 void world_plant_init(world_plant_t *p, world_t *w, uint8_t index,
                       const drive_model_params_t *motor)
 {
-  memset(p, 0, sizeof(*p));
+  (void)memset(p, 0, sizeof(*p));
   p->motor.p = *motor;
   drive_model_init(&p->motor);
   p->world = w;

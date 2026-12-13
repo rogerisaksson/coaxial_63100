@@ -1,6 +1,16 @@
 /** harness.c - a flat C API over se3/ for tools/cores/se3.py: a step and its sums run over, for their pace */
 #include "se3.h"
 
+void seh_steps(se3_real_t *planes, size_t stride, const se3_cfg_t *cfg, const se3_real_t r[9],
+               const se3_real_t t[3], se3_out_t *out, unsigned long calls);
+void seh_grips(se3_real_t *planes, size_t stride, const se3_cfg_t *cfg,
+               const se3_friction_t *friction, const se3_real_t r[9], const se3_real_t t[3],
+               unsigned take, se3_out_t *out, unsigned long calls);
+void seh_anchors(se3_real_t *planes, size_t stride, const se3_friction_t *friction,
+                 const se3_real_t r[9], const se3_real_t t[3], unsigned long calls);
+void seh_sums(se3_real_t *planes, size_t stride, const se3_cfg_t *cfg, const se3_real_t r[9],
+              const se3_real_t t[3], se3_out_t *out, unsigned long calls);
+
 /** `calls` steps from the same pose, each into `out`: what one costs, no interpreter between two. */
 void seh_steps(se3_real_t *planes, size_t stride, const se3_cfg_t *cfg, const se3_real_t r[9],
                const se3_real_t t[3], se3_out_t *out, unsigned long calls)

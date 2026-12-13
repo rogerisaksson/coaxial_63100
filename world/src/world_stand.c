@@ -7,10 +7,10 @@
 #include <math.h>
 #include <string.h>
 
-static world_stand_t g_stands[WORLD_STANDS];
-
 static world_stand_t *at(int i)
 {
+  static world_stand_t g_stands[WORLD_STANDS];
+
   return ((i >= 0) && (i < WORLD_STANDS)) ? &g_stands[i] : NULL;
 }
 
@@ -45,27 +45,28 @@ void world_stand_init(int i, int app, float winding_k_per_w, float winding_j_per
   thermal_cfg_t cfg;
   thermal_loss_t loss;
 
-  if (b == NULL)
+  if (b != NULL)
   {
-    return;
+    (void)memset(b, 0, sizeof(*b));
+    thermal_defaults(&cfg);
+    thermal_run_winding(&cfg, winding_k_per_w, winding_j_per_k);
+    thermal_init(&b->record, &cfg, start_c);
+    b->app = (thermal_app_t)app;
+    thermal_application(&cfg, b->app);
+    thermal_losses(&loss);
+    loss.r_phase = r_phase;
+    thermal_run_init(&b->run, &cfg, &loss, start_c);
+    world_heat_init(&b->truth, start_c);
+    b->truth.loss.r_phase = r_phase;
+    world_heat_base(&b->truth, &b->record.cfg);
+    world_heat_application(&b->truth, b->app);
+    b->noise = (seed != 0U) ? seed : 0x9E3779B9U;
+    b->noise_k = noise_k;
+    b->seen.mcu_c = NAN;
+    b->seen.afe_c = NAN;
+    b->seen.ntc_c = NAN;
+    b->cycle_trip = -1;
   }
-  memset(b, 0, sizeof(*b));
-  thermal_defaults(&cfg);
-  thermal_run_winding(&cfg, winding_k_per_w, winding_j_per_k);
-  thermal_init(&b->record, &cfg, start_c);
-  b->app = (thermal_app_t)app;
-  thermal_application(&cfg, b->app);
-  thermal_losses(&loss);
-  loss.r_phase = r_phase;
-  thermal_run_init(&b->run, &cfg, &loss, start_c);
-  world_heat_init(&b->truth, start_c);
-  b->truth.loss.r_phase = r_phase;
-  world_heat_base(&b->truth, &b->record.cfg);
-  world_heat_application(&b->truth, b->app);
-  b->noise = (seed != 0U) ? seed : 0x9E3779B9U;
-  b->noise_k = noise_k;
-  b->seen.ntc_c = b->seen.afe_c = b->seen.mcu_c = NAN;
-  b->cycle_trip = -1;
 }
 
 void world_stand_envelope(int i, const float *limit_c, uint32_t undriven, float throttle_at,
@@ -73,20 +74,19 @@ void world_stand_envelope(int i, const float *limit_c, uint32_t undriven, float 
 {
   world_stand_t *b = at(i);
 
-  if (b == NULL)
+  if (b != NULL)
   {
-    return;
+    (void)memset(&b->run.record, 0, sizeof(b->run.record));
+    for (int n = 0; n < (int)THERMAL_NODES; n++)
+    {
+      b->run.record.limit_c[n] = limit_c[n];
+      b->run.record.undriven[n] = ((undriven >> (uint32_t)n) & 1U) != 0U;
+    }
+    b->run.record.throttle_at = throttle_at;
+    b->run.record.lookahead_s = lookahead_s;
+    b->run.margin_floor = margin_floor;
+    thermal_run_envelope(&b->run, b->clock_ms);
   }
-  memset(&b->run.record, 0, sizeof(b->run.record));
-  for (int n = 0; n < (int)THERMAL_NODES; n++)
-  {
-    b->run.record.limit_c[n] = limit_c[n];
-    b->run.record.undriven[n] = ((undriven >> n) & 1U) != 0U;
-  }
-  b->run.record.throttle_at = throttle_at;
-  b->run.record.lookahead_s = lookahead_s;
-  b->run.margin_floor = margin_floor;
-  thermal_run_envelope(&b->run, b->clock_ms);
 }
 
 void world_stand_room(int i, float ambient, float air, float capacity)
@@ -103,15 +103,14 @@ void world_stand_application(int i, int app)
 {
   world_stand_t *b = at(i);
 
-  if (b == NULL)
+  if (b != NULL)
   {
-    return;
+    b->app = (thermal_app_t)app;
+    world_heat_application(&b->truth, b->app);
+    lay(b);
+    thermal_run_identify(&b->run);
+    thermal_run_envelope(&b->run, b->clock_ms);
   }
-  b->app = (thermal_app_t)app;
-  world_heat_application(&b->truth, b->app);
-  lay(b);
-  thermal_run_identify(&b->run);
-  thermal_run_envelope(&b->run, b->clock_ms);
 }
 
 bool world_stand_network(int i, int what, int node, float a, float c)
@@ -119,25 +118,24 @@ bool world_stand_network(int i, int what, int node, float a, float c)
   world_stand_t *b = at(i);
   bool took = false;
 
-  if (b == NULL)
+  if (b != NULL)
   {
-    return false;
-  }
-  switch (what)
-  {
-    case 0:  took = thermal_set_node(&b->record, (thermal_node_t)node, a, c); break;
-    case 1:  took = thermal_set_edge(&b->record, node, a); break;
-    case 2:  took = thermal_set_board(&b->record, a, c); break;
-    default: took = (a > 0.0f) && (c > 0.0f);
-             if (took)
-             {
-               thermal_run_winding(&b->record.cfg, a, c);
-             }
-             break;
-  }
-  if (took)
-  {
-    lay(b);
+    switch (what)
+    {
+      case 0:  took = thermal_set_node(&b->record, (thermal_node_t)node, a, c); break;
+      case 1:  took = thermal_set_edge(&b->record, node, a); break;
+      case 2:  took = thermal_set_board(&b->record, a, c); break;
+      default: took = (a > 0.0f) && (c > 0.0f);
+               if (took)
+               {
+                 thermal_run_winding(&b->record.cfg, a, c);
+               }
+               break;
+    }
+    if (took)
+    {
+      lay(b);
+    }
   }
   return took;
 }
@@ -205,21 +203,24 @@ static bool cycle_on(world_stand_t *b, int32_t *index)
 {
   const float since = ((float)b->clock_ms / 1000.0f) - b->cycle[3];
   const float whole = b->cycle[1] + b->cycle[2];
+  bool on = false;
 
-  if (!(whole > 0.0f) || !isfinite(since / whole))
+  if ((whole > 0.0f) && (isfinite(since / whole) != 0))
+  {
+    const double idx_d = floor((double)since / (double)whole);
+
+    *index = (idx_d < (double)INT32_MIN) ? INT32_MIN
+             : ((idx_d > (double)INT32_MAX) ? INT32_MAX : (int32_t)idx_d);
+    on = ((since - ((float)*index * whole)) < b->cycle[1]) && (*index != b->cycle_trip);
+    if (on && b->run.budget.tripped)
+    {
+      b->cycle_trip = *index;
+      on = false;
+    }
+  }
+  else
   {
     *index = 0;
-    return false;
-  }
-  const double idx_d = floor((double)since / (double)whole);
-  *index = (idx_d < (double)INT32_MIN) ? INT32_MIN
-           : ((idx_d > (double)INT32_MAX) ? INT32_MAX : (int32_t)idx_d);
-  bool on = ((since - ((float)*index * whole)) < b->cycle[1]) && (*index != b->cycle_trip);
-
-  if (on && b->run.budget.tripped)
-  {
-    b->cycle_trip = *index;
-    on = false;
   }
   return on;
 }
@@ -231,7 +232,7 @@ static void load_of(world_stand_t *b, const float *in, float dt, bool stage, the
   float amps[3] = { in[5], in[6], in[7] };
   bool switching = (in[1] != 0.0f) && stage;
 
-  memset(load, 0, sizeof(*load));
+  (void)memset(load, 0, sizeof(*load));
   load->link_amps = in[9];
   for (int k = 0; k < 3; k++)
   {
@@ -252,7 +253,7 @@ static void load_of(world_stand_t *b, const float *in, float dt, bool stage, the
     switching = on;
     load->link_amps = on ? 0.0f : load->link_amps;
   }
-  const float follow = (dt / WORLD_STAND_RMS_TAU_S < 1.0f) ? (dt / WORLD_STAND_RMS_TAU_S) : 1.0f;
+  const float follow = ((dt / WORLD_STAND_RMS_TAU_S) < 1.0f) ? (dt / WORLD_STAND_RMS_TAU_S) : 1.0f;
 
   for (int k = 0; k < 3; k++)
   {
@@ -301,42 +302,43 @@ void world_stand_run(int i, const float *in, float seconds, float *out)
   bool judged = false;
   float applied = 1.0f;
 
-  if (b == NULL)
+  if (b != NULL)
   {
-    return;
-  }
-  /* No time at all is one slice of none: the envelope judged where the observer stands. */
-  while ((left > 0U) || !judged)
-  {
-    const uint32_t slice = (left > WORLD_STAND_SLICE_MS) ? WORLD_STAND_SLICE_MS : left;
+    /* No time at all is one slice of none: the envelope judged where the observer stands. */
+    while ((left > 0U) || !judged)
+    {
+      const uint32_t slice = (left > WORLD_STAND_SLICE_MS) ? WORLD_STAND_SLICE_MS : left;
 
-    judged = true;
-    const float dt = (float)slice / 1000.0f;
-    thermal_run_in_t step;
-    thermal_run_out_t acted;
+      judged = true;
+      const float dt = (float)slice / 1000.0f;
+      thermal_run_in_t step;
+      thermal_run_out_t acted;
 
-    left -= slice;
-    load_of(b, in, dt, stage, &step.load);
-    b->speed_rpm = step.load.speed_rpm;
-    b->clock_ms += slice;
-    step.seen = truth_slice(b, &step.load, dt);
-    step.load.airspeed_m_s = ((int32_t)(b->told_until_ms - b->clock_ms) > 0)
-                             ? b->told_airspeed : 0.0f;
-    step.slice_ms = slice;
-    step.clock_ms = b->clock_ms;
-    /* Not acting, the envelope holds still: no derate slewed, no stage dropped. */
-    step.wep = ((int32_t)(b->wep_until_ms - b->clock_ms) > 0) || (in[13] == 0.0f);
-    step.switching = stage && (in[1] != 0.0f) && (in[13] != 0.0f);
-    step.clamp_amps = in[14];
-    thermal_run_slice(&b->run, &step, &acted, NULL);
-    applied = acted.derate;
-    stage = stage && !acted.drop;
-    b->steps++;
+      left -= slice;
+      load_of(b, in, dt, stage, &step.load);
+      b->speed_rpm = step.load.speed_rpm;
+      b->clock_ms += slice;
+      step.seen = truth_slice(b, &step.load, dt);
+      const uint32_t told_left = b->told_until_ms - b->clock_ms;
+      const uint32_t wep_left = b->wep_until_ms - b->clock_ms;
+
+      step.load.airspeed_m_s = ((int32_t)told_left > 0) ? b->told_airspeed : 0.0f;
+      step.slice_ms = slice;
+      step.clock_ms = b->clock_ms;
+      /* Not acting, the envelope holds still: no derate slewed, no stage dropped. */
+      step.wep = ((int32_t)wep_left > 0) || (in[13] == 0.0f);
+      step.switching = stage && (in[1] != 0.0f) && (in[13] != 0.0f);
+      step.clamp_amps = in[14];
+      thermal_run_slice(&b->run, &step, &acted, NULL);
+      applied = acted.derate;
+      stage = stage && !acted.drop;
+      b->steps++;
+    }
+    thermal_run_follow(&b->run, b->clock_ms);
+    out[0] = applied;
+    out[1] = stage ? 0.0f : 1.0f;
+    out[2] = (float)b->steps;
   }
-  thermal_run_follow(&b->run, b->clock_ms);
-  out[0] = applied;
-  out[1] = stage ? 0.0f : 1.0f;
-  out[2] = (float)b->steps;
 }
 
 void world_stand_phase_r(int i, float ohm)
@@ -367,27 +369,26 @@ void world_stand_settle(int i, const float *in, float seconds)
   const double ms_d = (isfinite(seconds) && (seconds > 0.0f)) ? ((double)seconds * 1000.0) : 0.0;
   uint32_t left = (ms_d >= 4294967295.0) ? UINT32_MAX : (uint32_t)llrint(ms_d);
 
-  if (b == NULL)
+  if (b != NULL)
   {
-    return;
-  }
-  while (left > 0U)
-  {
-    const uint32_t slice = (left > WORLD_STAND_SLICE_MS) ? WORLD_STAND_SLICE_MS : left;
-    const float dt = (float)slice / 1000.0f;
-    const float phase_c[3] = { b->run.th.t[THERMAL_DRIVER(0)], b->run.th.t[THERMAL_DRIVER(1)],
-                               b->run.th.t[THERMAL_DRIVER(2)] };
-    thermal_load_t load;
+    while (left > 0U)
+    {
+      const uint32_t slice = (left > WORLD_STAND_SLICE_MS) ? WORLD_STAND_SLICE_MS : left;
+      const float dt = (float)slice / 1000.0f;
+      const float phase_c[3] = { b->run.th.t[THERMAL_DRIVER_U], b->run.th.t[THERMAL_DRIVER_V],
+                                 b->run.th.t[THERMAL_DRIVER_W] };
+      thermal_load_t load;
 
-    left -= slice;
-    load_of(b, in, dt, true, &load);
-    world_heat_step(&b->truth, &load, dt, &b->now);
-    b->run.th.ambient = b->truth.th.ambient;
-    thermal_power_estimate(&b->run.power, &load, &b->run.loss, phase_c);
-    thermal_step(&b->run.th, &b->run.power, &none, &load, dt);
+      left -= slice;
+      load_of(b, in, dt, true, &load);
+      world_heat_step(&b->truth, &load, dt, &b->now);
+      b->run.th.ambient = b->truth.th.ambient;
+      thermal_power_estimate(&b->run.power, &load, &b->run.loss, phase_c);
+      thermal_step(&b->run.th, &b->run.power, &none, &load, dt);
+    }
+    /* An hour of idling has told the identification the room as well. */
+    b->run.ident.scale[THERMAL_IDENT_AMBIENT] = b->truth.th.ambient;
   }
-  /* An hour of idling has told the identification the room as well. */
-  b->run.ident.scale[THERMAL_IDENT_AMBIENT] = b->truth.th.ambient;
 }
 
 /* ---- the views -------------------------------------------------------------- */
@@ -400,6 +401,9 @@ static int put(float *out, int n, float v)
 
 static int view_state(const world_stand_t *b, float *out)
 {
+  static const thermal_node_t DRIVERS[3] = { THERMAL_DRIVER_U, THERMAL_DRIVER_V, THERMAL_DRIVER_W };
+  const uint32_t since_ms = b->clock_ms - b->sampled_ms;
+  const uint32_t told_left = b->told_until_ms - b->clock_ms;
   int n = 0;
 
   for (int k = 0; k < (int)THERMAL_NODES; k++)
@@ -413,16 +417,16 @@ static int view_state(const world_stand_t *b, float *out)
   n = put(out, n, b->seen.afe_c);
   n = put(out, n, b->seen.mcu_c);
   n = put(out, n, b->sampled ? 1.0f : 0.0f);
-  n = put(out, n, (float)(b->clock_ms - b->sampled_ms));
+  n = put(out, n, (float)since_ms);
   n = put(out, n, (float)b->clock_ms);
   n = put(out, n, (float)b->steps);
   n = put(out, n, b->speed_rpm);
-  n = put(out, n, ((int32_t)(b->told_until_ms - b->clock_ms) > 0) ? b->told_airspeed : 0.0f);
+  n = put(out, n, ((int32_t)told_left > 0) ? b->told_airspeed : 0.0f);
   n = put(out, n, b->truth_airspeed);
   for (int leg = 0; leg < 3; leg++)
   {
-    n = put(out, n, thermal_junction(&b->run.th, &b->run.power, THERMAL_DRIVER(leg))
-                    - b->run.th.t[THERMAL_DRIVER(leg)]);
+    n = put(out, n, thermal_junction(&b->run.th, &b->run.power, DRIVERS[leg])
+                    - b->run.th.t[DRIVERS[leg]]);
   }
   return n;
 }
@@ -522,20 +526,21 @@ static int view_truth(world_stand_t *b, float *out)
 int world_stand_read(int i, int what, float *out)
 {
   world_stand_t *b = at(i);
+  int n = 0;
 
-  if ((b == NULL) || (out == NULL))
+  if ((b != NULL) && (out != NULL))
   {
-    return 0;
+    switch (what)
+    {
+      case WORLD_STAND_STATE:   n = view_state(b, out); break;
+      case WORLD_STAND_BUDGET:  n = view_budget(b, out); break;
+      case WORLD_STAND_IDENT:   n = view_ident(b, out); break;
+      case WORLD_STAND_NETWORK: n = view_network(b, out); break;
+      case WORLD_STAND_TRUTH:   n = view_truth(b, out); break;
+      default:                  break;
+    }
   }
-  switch (what)
-  {
-    case WORLD_STAND_STATE:   return view_state(b, out);
-    case WORLD_STAND_BUDGET:  return view_budget(b, out);
-    case WORLD_STAND_IDENT:   return view_ident(b, out);
-    case WORLD_STAND_NETWORK: return view_network(b, out);
-    case WORLD_STAND_TRUTH:   return view_truth(b, out);
-    default:                  return 0;
-  }
+  return n;
 }
 
 /* ---- the STO chain and acquisition engine (coaxial.simulated) -------------- */
@@ -545,55 +550,52 @@ uint32_t stand_sto_bytes(void)
   return (uint32_t)sizeof(world_sto_t);
 }
 
-void stand_sto_init(void *mem)
+void stand_sto_init(world_sto_t *mem)
 {
-  world_sto_init((world_sto_t *)mem);
+  world_sto_init(mem);
 }
 
 #define STO_PUMP_EDGES_HZ   200000.0f
 #define STO_FAULTOUT_HIGH_V 1.6f
 
-void stand_sto_step(void *mem, float dt, const float *in, int pumping, float *out)
+void stand_sto_step(world_sto_t *mem, float dt, const float *in, int pumping, float *out)
 {
-  world_sto_t *s = (world_sto_t *)mem;
   world_sto_out_t pins;
   double left = (isfinite(dt) && (dt > 0.0f)) ? (double)dt : 0.0;
-  bool ran = false;
+  bool going;
 
-  while ((left > 0.0) || !ran)
+  /* One substep at the least; then on while time is left, the time falls and the chain is not
+     held. */
+  do
   {
     const float step = (left > 100e-6) ? 100e-6f : ((left > 0.0) ? (float)left : 1e-6f);
     const uint32_t edges = (pumping != 0) ? (uint32_t)(step * STO_PUMP_EDGES_HZ) : 0U;
     const world_sto_in_t chain =
     {
       in[0], in[1], in[2], in[3], in[4] != 0.0f,
-      (pumping != 0) ? !s->pin : s->pin,
+      (pumping != 0) ? !mem->pin : mem->pin,
       edges, NULL
     };
 
-    ran = true;
-    world_sto_step(s, &chain, step, &pins);
-    if (!(left - (double)step < left))
+    world_sto_step(mem, &chain, step, &pins);
+    going = (left - (double)step) < left;
+    if (going)
     {
-      break;
+      left -= (double)step;
+      going = (left > 0.0) && !mem->held;
     }
-    left -= (double)step;
-    if (s->held)
-    {
-      break;
-    }
-  }
+  } while (going);
   out[0] = pins.cinj;
   out[1] = pins.clevel;
   out[2] = (pins.faultout > STO_FAULTOUT_HIGH_V) ? 1.0f : 0.0f;
   out[3] = pins.vgate;
 }
 
-typedef struct
+struct stand_daq
 {
   daq_t daq;
   int16_t sensors[DAQ_MAX_SENSORS][DAQ_SENSOR_WORDS];
-} stand_daq_t;
+};
 
 static void stand_daq_snapshot(void *ctx, uint16_t mask,
                                int16_t words[DAQ_MAX_SENSORS][DAQ_SENSOR_WORDS])
@@ -601,7 +603,7 @@ static void stand_daq_snapshot(void *ctx, uint16_t mask,
   const stand_daq_t *s = (const stand_daq_t *)ctx;
 
   (void)mask;
-  memcpy(words, s->sensors, sizeof(s->sensors));
+  (void)memcpy(words, s->sensors, sizeof(s->sensors));
 }
 
 uint32_t stand_daq_bytes(void)
@@ -609,30 +611,28 @@ uint32_t stand_daq_bytes(void)
   return (uint32_t)sizeof(stand_daq_t);
 }
 
-void stand_daq_init(void *mem, uint8_t *ring, uint32_t bytes)
+void stand_daq_init(stand_daq_t *mem, uint8_t *ring, uint32_t bytes)
 {
-  stand_daq_t *s = (stand_daq_t *)mem;
   const daq_ladder_t ladder = { 3U, 1U, 8U, 128U, 4U };
 
-  memset(s, 0, sizeof(*s));
-  daq_init(&s->daq, ring, bytes, NULL, stand_daq_snapshot, s);
-  daq_set_ladder(&s->daq, &ladder);
+  (void)memset(mem, 0, sizeof(*mem));
+  daq_init(&mem->daq, ring, bytes, NULL, stand_daq_snapshot, mem);
+  daq_set_ladder(&mem->daq, &ladder);
 }
 
-void stand_daq_begin(void *mem, const uint8_t *order, uint8_t fields, uint16_t accumulate,
+void stand_daq_begin(stand_daq_t *mem, const uint8_t *order, uint8_t fields, uint16_t accumulate,
                      uint16_t decimate, uint32_t interval_cycles, uint8_t pins,
                      uint16_t sensors, uint32_t records, int adapt)
 {
-  stand_daq_t *s = (stand_daq_t *)mem;
   daq_task_t task;
 
   const uint8_t capped = (fields <= DAQ_MAX_CHANNELS) ? fields : DAQ_MAX_CHANNELS;
 
-  memset(&task, 0, sizeof(task));
+  (void)memset(&task, 0, sizeof(task));
   task.fields = capped;
   if ((order != NULL) && (capped > 0U))
   {
-    memcpy(task.order, order, capped);
+    (void)memcpy(task.order, order, capped);
   }
   task.accumulate = accumulate;
   task.decimate = decimate;
@@ -641,72 +641,73 @@ void stand_daq_begin(void *mem, const uint8_t *order, uint8_t fields, uint16_t a
   task.sensors = sensors;
   task.records = records;
   task.adapt = adapt != 0;
-  daq_begin(&s->daq, &task);
+  daq_begin(&mem->daq, &task);
 }
 
-int stand_daq_start(void *mem, uint32_t now)
+int stand_daq_start(stand_daq_t *mem, uint32_t now)
 {
-  return daq_start(&((stand_daq_t *)mem)->daq, now) ? 1 : 0;
+  return daq_start(&mem->daq, now) ? 1 : 0;
 }
 
-void stand_daq_stop(void *mem)
+void stand_daq_stop(stand_daq_t *mem)
 {
-  daq_stop(&((stand_daq_t *)mem)->daq);
+  daq_stop(&mem->daq);
 }
 
-const char *stand_daq_set_filter(void *mem, const float *coeffs, uint8_t count,
+const char *stand_daq_set_filter(stand_daq_t *mem, const filter_biquad_t *coeffs, uint8_t count,
                                  uint16_t decimate)
 {
-  return daq_set_filter(&((stand_daq_t *)mem)->daq, (const filter_biquad_t *)coeffs,
-                        count, decimate);
+  return daq_set_filter(&mem->daq, coeffs, count, decimate);
 }
 
-const char *stand_daq_set_rung(void *mem, uint8_t rung, uint16_t boxcar, const float *coeffs,
-                               uint8_t count, uint16_t decimate)
+const char *stand_daq_set_rung(stand_daq_t *mem, uint8_t rung, uint16_t boxcar,
+                               const filter_biquad_t *coeffs, uint8_t count, uint16_t decimate)
 {
-  daq_t *d = &((stand_daq_t *)mem)->daq;
+  daq_t *d = &mem->daq;
+  const char *said = NULL;
 
   if ((rung == 0U) && (boxcar == 0U))
   {
     d->rungs_held = 0U;
-    return NULL;
   }
-  return daq_set_rung(d, rung, boxcar, (const filter_biquad_t *)coeffs, count, decimate);
+  else
+  {
+    said = daq_set_rung(d, rung, boxcar, coeffs, count, decimate);
+  }
+  return said;
 }
 
-const char *stand_daq_set_tone(void *mem, uint32_t hz, uint32_t rate_hz, int32_t amplitude,
+const char *stand_daq_set_tone(stand_daq_t *mem, uint32_t hz, uint32_t rate_hz, int32_t amplitude,
                                int32_t offset, uint8_t kind, uint32_t cycles_per_second,
                                uint32_t now)
 {
-  return daq_set_tone(&((stand_daq_t *)mem)->daq, hz, rate_hz, amplitude, offset, kind,
-                      cycles_per_second, now);
+  return daq_set_tone(&mem->daq, hz, rate_hz, amplitude, offset, kind, cycles_per_second, now);
 }
 
-int stand_daq_tone_on(const void *mem)
+int stand_daq_tone_on(const stand_daq_t *mem)
 {
-  return ((const stand_daq_t *)mem)->daq.tone.on ? 1 : 0;
+  return mem->daq.tone.on ? 1 : 0;
 }
 
-uint32_t stand_daq_tone_cycles(const void *mem)
+uint32_t stand_daq_tone_cycles(const stand_daq_t *mem)
 {
-  return ((const stand_daq_t *)mem)->daq.tone.cycles;
+  return mem->daq.tone.cycles;
 }
 
-void stand_daq_tone_poll(void *mem, uint32_t now, uint32_t burst)
+void stand_daq_tone_poll(stand_daq_t *mem, uint32_t now, uint32_t burst)
 {
-  daq_tone_poll(&((stand_daq_t *)mem)->daq, now, burst);
+  daq_tone_poll(&mem->daq, now, burst);
 }
 
-uint32_t stand_daq_triggers_per_record(const void *mem)
+uint32_t stand_daq_triggers_per_record(const stand_daq_t *mem)
 {
-  return daq_triggers_per_record(&((const stand_daq_t *)mem)->daq);
+  return daq_triggers_per_record(&mem->daq);
 }
 
-void stand_daq_window(void *mem, const int32_t *sums, uint16_t count, uint32_t at,
+void stand_daq_window(stand_daq_t *mem, const int32_t *sums, uint16_t count, uint32_t at,
                       const uint8_t *duties, const int16_t *sensors)
 {
-  stand_daq_t *s = (stand_daq_t *)mem;
-  daq_t *d = &s->daq;
+  daq_t *d = &mem->daq;
   const bool was_running = d->running;
 
   if ((count > 0U) && (d->triggers == 0U) && d->filtering)
@@ -718,7 +719,7 @@ void stand_daq_window(void *mem, const int32_t *sums, uint16_t count, uint32_t a
   }
   if (sensors != NULL)
   {
-    memcpy(s->sensors, sensors, sizeof(s->sensors));
+    (void)memcpy(mem->sensors, sensors, sizeof(mem->sensors));
   }
   d->running = true;
   daq_window(d, sums, count, at, duties);
@@ -728,23 +729,22 @@ void stand_daq_window(void *mem, const int32_t *sums, uint16_t count, uint32_t a
   }
 }
 
-uint16_t stand_daq_take(void *mem, uint8_t *out, uint16_t max_records)
+uint16_t stand_daq_take(stand_daq_t *mem, uint8_t *out, uint16_t max_records)
 {
-  return daq_take(&((stand_daq_t *)mem)->daq, out, max_records);
+  return daq_take(&mem->daq, out, max_records);
 }
 
-void stand_daq_live_insert(void *mem, uint8_t field, int32_t value, uint32_t at,
+void stand_daq_live_insert(stand_daq_t *mem, uint8_t field, int32_t value, uint32_t at,
                            uint32_t digital)
 {
-  daq_live_insert(&((stand_daq_t *)mem)->daq, field, value, at, digital);
+  daq_live_insert(&mem->daq, field, value, at, digital);
 }
 
-int stand_daq_take_live(void *mem, uint32_t *meta, int32_t *slots)
+int stand_daq_take_live(stand_daq_t *mem, uint32_t *meta, int32_t *slots)
 {
-  stand_daq_t *s = (stand_daq_t *)mem;
   daq_live_t live;
 
-  daq_take_live(&s->daq, &live);
+  daq_take_live(&mem->daq, &live);
   meta[0] = live.first;
   meta[1] = live.last;
   meta[2] = live.digital;
@@ -758,9 +758,9 @@ int stand_daq_take_live(void *mem, uint32_t *meta, int32_t *slots)
   return live.fresh ? 1 : 0;
 }
 
-void stand_daq_state(const void *mem, uint32_t *out)
+void stand_daq_state(const stand_daq_t *mem, uint32_t *out)
 {
-  const daq_t *d = &((const stand_daq_t *)mem)->daq;
+  const daq_t *d = &mem->daq;
 
   out[0] = d->running ? 1U : 0U;
   out[1] = d->done ? 1U : 0U;

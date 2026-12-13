@@ -14,9 +14,10 @@ void world_heat_init(world_heat_t *h, float ambient)
   thermal_init(&h->th, &cfg, ambient);
   h->base = cfg;
   thermal_losses(&h->loss);
-  memset(&h->power, 0, sizeof(h->power));
+  (void)memset(&h->power, 0, sizeof(h->power));
   h->app = THERMAL_APP_STILL;
-  h->air = h->capacity = 1.0f;
+  h->capacity = 1.0f;
+  h->air = 1.0f;
 }
 
 void world_heat_room(world_heat_t *h, float ambient, float air, float capacity)
@@ -26,7 +27,7 @@ void world_heat_room(world_heat_t *h, float ambient, float air, float capacity)
 
   base = h->base;
   thermal_application(&base, h->app);
-  memset(&laid, 0, sizeof(laid));
+  (void)memset(&laid, 0, sizeof(laid));
   laid.scale[THERMAL_IDENT_AIR] = air;
   laid.scale[THERMAL_IDENT_CAPACITY] = capacity;
   laid.scale[THERMAL_IDENT_SPREAD] = 1.0f;
@@ -53,14 +54,14 @@ void world_heat_step(world_heat_t *h, const thermal_load_t *load, float dt,
                      thermal_sense_t *seen)
 {
   const thermal_sense_t none = { NAN, NAN, NAN };
-  const float phase_c[3] = { h->th.t[THERMAL_DRIVER(0)], h->th.t[THERMAL_DRIVER(1)],
-                             h->th.t[THERMAL_DRIVER(2)] };
+  const float phase_c[3] = { h->th.t[THERMAL_DRIVER_U], h->th.t[THERMAL_DRIVER_V],
+                             h->th.t[THERMAL_DRIVER_W] };
 
   thermal_power_estimate(&h->power, load, &h->loss, phase_c);
   thermal_step(&h->th, &h->power, &none, load, dt);
   seen->ntc_c = thermal_expected_ntc(&h->th);
   seen->mcu_c = h->th.t[THERMAL_MCU]
-                + h->power.watt[THERMAL_MCU] * h->th.cfg.node[THERMAL_MCU].rth_die;
+                + (h->power.watt[THERMAL_MCU] * h->th.cfg.node[THERMAL_MCU].rth_die);
   seen->afe_c = h->th.t[THERMAL_AFE]
-                + h->power.watt[THERMAL_AFE] * h->th.cfg.node[THERMAL_AFE].rth_die;
+                + (h->power.watt[THERMAL_AFE] * h->th.cfg.node[THERMAL_AFE].rth_die);
 }

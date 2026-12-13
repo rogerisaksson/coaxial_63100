@@ -14,7 +14,8 @@ typedef struct
   thermal_loss_t loss;
   thermal_power_t power;
   thermal_app_t app;            /**< what the board is mounted in */
-  float air, capacity;          /**< the room's scales on that */
+  float air;                    /**< the room's scale on the board's air path */
+  float capacity;               /**< the room's scale on the board's laminate capacity */
   /** The network in still air its rooms are laid on: the core's, or a stand-in's record. */
   thermal_cfg_t base;
 } world_heat_t;

@@ -44,22 +44,36 @@ typedef struct
     held, its substeps skipped. */
 typedef struct
 {
-  float pilot_volts, pilot_hz, noise_volts;
+  float pilot_volts;
+  float pilot_hz;
+  float noise_volts;
   bool  pumping;            /**< the keepalive's every gap within 25 us */
-  bool  rail5, pgood;
+  bool  rail5;
+  bool  pgood;
 } world_sto_regime_t;
 
 typedef struct
 {
   double loop;              /**< V, the master's coupling caps */
-  double pc, ps;            /**< the pilot's phasor */
-  double rc, rs, hz;        /**< its turn a substep, at `hz` */
-  double c75, n024, c70, n007, n010;
-  double c101, n025;
+  double pc;                /**< the pilot's phasor: cosine */
+  double ps;                /**< the pilot's phasor: sine */
+  double rc;                /**< the phasor's turn a substep at `hz`: cosine */
+  double rs;                /**< the phasor's turn a substep at `hz`: sine */
+  double hz;
+  double c75;
+  double n024;
+  double c70;
+  double n007;
+  double n010;
+  double c101;
+  double n025;
   double cinj;
-  double c71, n032, n_reset;
+  double c71;
+  double n032;
+  double n_reset;
   double clevel;
-  double gate_at, drain;    /**< Q10A's drain, at Clevel `gate_at` */
+  double gate_at;           /**< V, the Clevel `drain` was laid at */
+  double drain;             /**< Q10A's drain, at Clevel `gate_at` */
   double crowbar;           /**< S, Q10B through R92 */
   double fault;             /**< V, U11's Y */
   double gate;              /**< V, +15V7 */
@@ -67,9 +81,13 @@ typedef struct
   double falling;           /**< s, U4's VDD under VIT- */
   double owed;              /**< s, short of a substep at the last step's end */
   double noise;             /**< the disturbance's phase, turns */
-  double cmp1, cmp2;        /**< U16C's and U16B's inner node, V */
-  double i13, i14, i10;     /**< the diodes in series with a resistor: their last current, A */
-  bool   u1, u2;            /**< U16C, U16B high */
+  double cmp1;              /**< U16C's inner node, V */
+  double cmp2;              /**< U16B's inner node, V */
+  double i13;               /**< the diodes in series with a resistor: their last current, A */
+  double i14;
+  double i10;
+  bool   u1;                /**< U16C high */
+  bool   u2;                /**< U16B high */
   bool   sensed;            /**< U4's VDD seen over VIT+ */
   bool   c_high;            /**< U11's C through its Schmitt input */
   bool   pgood;
@@ -78,7 +96,8 @@ typedef struct
   world_sto_regime_t regime;
   double since;             /**< s since PA10's last edge */
   double window;            /**< s into the regime's current window */
-  double sums[3], means[3]; /**< Cinj, Clevel, +15V7: the window's integrals, the last one's means */
+  double sums[3];           /**< Cinj, Clevel, +15V7: the window's integrals */
+  double means[3];          /**< Cinj, Clevel, +15V7: the last window's means */
   bool   settled;           /**< a window has closed in this regime */
   bool   held;
   double disturbed;         /**< s since the pump came back to the regime's, run from the state

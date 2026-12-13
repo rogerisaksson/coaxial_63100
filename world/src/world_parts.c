@@ -48,36 +48,59 @@ static double afe_phase(const world_afe_t *a, uint8_t leg)
   const double gain = a->v_per_a * (1.0 + a->gain_err[leg]);
   const double zero = a->zero_v + a->zero_err[leg];
 
-  return afe_mid(a) + (zero + gain * a->amps[leg]) / 2.0;
+  return afe_mid(a) + ((zero + (gain * a->amps[leg])) / 2.0);
 }
 
 double world_afe_die_volts(const world_afe_t *a, double celsius)
 {
-  return a->die_at30 + (celsius - AFE_DIE_REF_C) * a->die_per_k;
+  return a->die_at30 + ((celsius - AFE_DIE_REF_C) * a->die_per_k);
 }
 
 static double afe_nominal(const world_afe_t *a, world_pin_t pin)
 {
+  double volts = 0.0;
+
   switch (pin)
   {
-    case WORLD_PIN_U:      return afe_phase(a, 0U);
-    case WORLD_PIN_V:      return afe_phase(a, 1U);
-    case WORLD_PIN_W:      return afe_phase(a, 2U);
-    case WORLD_PIN_DCBUS:  return a->dc * (1.0 + a->bus_err) * a->bus_bottom
-                                  / (a->bus_top + a->bus_bottom);
+    case WORLD_PIN_U:
+      volts = afe_phase(a, 0U);
+      break;
+    case WORLD_PIN_V:
+      volts = afe_phase(a, 1U);
+      break;
+    case WORLD_PIN_W:
+      volts = afe_phase(a, 2U);
+      break;
+    case WORLD_PIN_DCBUS:
+      volts = a->dc * (1.0 + a->bus_err) * a->bus_bottom / (a->bus_top + a->bus_bottom);
+      break;
     case WORLD_PIN_NTC:
     {
-      const double ohms = a->ntc_r25 * exp(a->ntc_beta * (1.0 / (a->ntc_c + KELVIN_AT_ZERO_C_D)
-                                                          - 1.0 / (AFE_DEF_TEMP_C + KELVIN_AT_ZERO_C_D)));
-      return a->ref * a->ntc_fixed / (ohms + a->ntc_fixed);
+      const double ohms = a->ntc_r25 * exp(a->ntc_beta * ((1.0 / (a->ntc_c + KELVIN_AT_ZERO_C_D))
+                                                          - (1.0 / (AFE_DEF_TEMP_C + KELVIN_AT_ZERO_C_D))));
+
+      volts = a->ref * a->ntc_fixed / (ohms + a->ntc_fixed);
+      break;
     }
-    case WORLD_PIN_RAIL5:  return a->rail5 * a->r5_bottom / (a->r5_top + a->r5_bottom);
-    case WORLD_PIN_VGATE:  return a->gate * a->gate_bottom / (a->gate_top + a->gate_bottom);
-    case WORLD_PIN_DIE:    return world_afe_die_volts(a, a->die_c);
-    case WORLD_PIN_CLEVEL: return a->clevel;
-    case WORLD_PIN_CINJ:   return a->cinj;
-    default:               return 0.0;
+    case WORLD_PIN_RAIL5:
+      volts = a->rail5 * a->r5_bottom / (a->r5_top + a->r5_bottom);
+      break;
+    case WORLD_PIN_VGATE:
+      volts = a->gate * a->gate_bottom / (a->gate_top + a->gate_bottom);
+      break;
+    case WORLD_PIN_DIE:
+      volts = world_afe_die_volts(a, a->die_c);
+      break;
+    case WORLD_PIN_CLEVEL:
+      volts = a->clevel;
+      break;
+    case WORLD_PIN_CINJ:
+      volts = a->cinj;
+      break;
+    default:
+      break;
   }
+  return volts;
 }
 
 void world_afe_draw(world_afe_t *a, uint32_t seed)
@@ -95,16 +118,22 @@ void world_afe_draw(world_afe_t *a, uint32_t seed)
 void world_afe_reset(world_afe_t *a)
 {
   a->powered = false;
-  a->amps[0] = a->amps[1] = a->amps[2] = 0.0;
-  a->dc = a->clevel = a->cinj = a->gate = 0.0;
-  a->ntc_c = a->die_c = AFE_DEF_TEMP_C;
+  a->amps[2] = 0.0;
+  a->amps[1] = 0.0;
+  a->amps[0] = 0.0;
+  a->gate = 0.0;
+  a->cinj = 0.0;
+  a->clevel = 0.0;
+  a->dc = 0.0;
+  a->die_c = AFE_DEF_TEMP_C;
+  a->ntc_c = AFE_DEF_TEMP_C;
   a->rail5 = AFE_DEF_RAIL5_V;
   world_afe_draw(a, a->seed);
 }
 
 void world_afe_init(world_afe_t *a)
 {
-  memset(a, 0, sizeof *a);
+  (void)memset(a, 0, sizeof *a);
   a->ref = AFE_DEF_REF_V;
   a->v_per_a = AFE_DEF_V_PER_A;
   a->bus_top = AFE_DEF_BUS_TOP;
@@ -140,7 +169,7 @@ double world_afe_volts(world_afe_t *a, world_pin_t pin)
 
   if (a->powered)
   {
-    volts = afe_nominal(a, pin) + rng_gauss(&a->rng) * a->noise;
+    volts = afe_nominal(a, pin) + (rng_gauss(&a->rng) * a->noise);
     volts = !(volts >= 0.0) ? 0.0 : ((volts > a->ref) ? a->ref : volts);
   }
   return volts;
@@ -149,7 +178,7 @@ double world_afe_volts(world_afe_t *a, world_pin_t pin)
 uint32_t world_afe_code(world_afe_t *a, world_pin_t pin)
 {
   const double volts = world_afe_volts(a, pin);
-  const double code = (a->ref > 0.0) ? floor(volts / a->ref * PARTS_CODES + 0.5) : 0.0;
+  const double code = (a->ref > 0.0) ? floor((volts / a->ref * PARTS_CODES) + 0.5) : 0.0;
 
   return !(code >= 0.0) ? 0U : ((code > PARTS_FULL_CODE) ? (uint32_t)PARTS_FULL_CODE : (uint32_t)code);
 }
@@ -184,13 +213,15 @@ void world_a1335_reset(world_a1335_t *a)
 
 void world_a1335_open(world_a1335_t *a)
 {
-  memset(a, 0, sizeof *a);
+  (void)memset(a, 0, sizeof *a);
   a->gauss = A1335_GAUSS_DEF;
   world_a1335_reset(a);
 }
 
 static uint16_t a1335_register(const world_a1335_t *a, uint32_t reg, double degrees, double celsius)
 {
+  uint16_t value = 0U;
+
   switch (reg)
   {
     case A1335_ANG:
@@ -198,28 +229,32 @@ static uint16_t a1335_register(const world_a1335_t *a, uint32_t reg, double degr
       const double turns = degrees / 360.0;
       const double frac = isfinite(turns) ? (turns - floor(turns)) : 0.0;
 
-      return (uint16_t)(A1335_ANG_ID
-                        | ((unsigned)floor(frac * (double)A1335_COUNTS) & (A1335_COUNTS - 1U)));
+      value = (uint16_t)(A1335_ANG_ID
+                         | ((unsigned)floor(frac * (double)A1335_COUNTS) & (A1335_COUNTS - 1U)));
+      break;
     }
     case A1335_TSEN:
     {
-      const double eighths = floor((celsius + KELVIN_AT_ZERO_C_D) * 8.0 + 0.5);
+      const double eighths = floor(((celsius + KELVIN_AT_ZERO_C_D) * 8.0) + 0.5);
 
-      return (uint16_t)(A1335_TSEN_ID
-                        | (unsigned)(!(eighths >= 0.0)
-                                       ? 0.0
-                                       : ((eighths > A1335_CODE_MAX) ? A1335_CODE_MAX : eighths)));
+      value = (uint16_t)(A1335_TSEN_ID
+                         | (unsigned)(!(eighths >= 0.0)
+                                        ? 0.0
+                                        : ((eighths > A1335_CODE_MAX) ? A1335_CODE_MAX : eighths)));
+      break;
     }
     case A1335_FIELD:
     {
       const double g = floor(a->gauss + 0.5);
 
-      return (uint16_t)(A1335_FIELD_ID
-                        | (unsigned)(!(g >= 0.0) ? 0.0 : ((g > A1335_CODE_MAX) ? A1335_CODE_MAX : g)));
+      value = (uint16_t)(A1335_FIELD_ID
+                         | (unsigned)(!(g >= 0.0) ? 0.0 : ((g > A1335_CODE_MAX) ? A1335_CODE_MAX : g)));
+      break;
     }
     default:
-      return 0U;
+      break;
   }
+  return value;
 }
 
 /* CRC-4, x^4 + x + 1, seed 0xF, over the 16 data bits MSB first. */
@@ -245,31 +280,35 @@ static void a1335_packet(world_a1335_t *a, uint32_t packet, bool powered, double
   if (write || !powered)
   {
     a->reply = A1335_ALL_ONES;
-    return;
   }
-  const uint16_t value = a1335_register(a, reg, degrees, celsius);
+  else
+  {
+    const uint16_t value = a1335_register(a, reg, degrees, celsius);
 
-  a->reply = ((uint32_t)value << A1335_DATA_SHIFT) | a1335_crc4(value);
+    a->reply = ((uint32_t)value << A1335_DATA_SHIFT) | a1335_crc4(value);
+  }
 }
 
 void world_a1335_select(world_a1335_t *a, bool level, bool powered, double degrees, double celsius)
 {
-  if (!level)
+  if (level)
+  {
+    if (a->words == A1335_WORDS)
+    {
+      if (a->any)
+      {
+        a1335_packet(a, a->asked, powered, degrees, celsius);
+      }
+      a->asked = a->command;
+      a->any = true;
+    }
+    a->words = 0U;
+  }
+  else
   {
     a->words = 0U;
     a->command = 0U;
-    return;
   }
-  if (a->words == A1335_WORDS)
-  {
-    if (a->any)
-    {
-      a1335_packet(a, a->asked, powered, degrees, celsius);
-    }
-    a->asked = a->command;
-    a->any = true;
-  }
-  a->words = 0U;
 }
 
 uint8_t world_a1335_transmit(world_a1335_t *a, uint8_t word, bool powered)

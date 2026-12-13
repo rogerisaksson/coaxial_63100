@@ -1,11 +1,23 @@
 /** isa.c - which of the robot's cores' targets this processor runs (tools/cores/build.py's TARGETS), as the compiler's own
  * runtime reads it on x86 (its cpuid and the state the system saves) and Linux tells it on ARM (its hwcaps: what an
  * emulator's processor has too). 1 where it runs one, else 0; 0 on another processor or system. The host's alone. */
+#if defined(__aarch64__) && defined(__linux__)
+#include <asm/hwcap.h>
+#include <sys/auxv.h>
+#endif
+
 #ifdef _WIN32
 #define API __declspec(dllexport)
 #else
 #define API
 #endif
+
+API int isa_avx(void);
+API int isa_fma3(void);
+API int isa_avx2(void);
+API int isa_avx512(void);
+API int isa_sve2(void);
+API int isa_sme2(void);
 
 #if defined(__x86_64__) || defined(__i386__)
 
@@ -44,8 +56,6 @@ API int isa_avx512(void) { return 0; }
 #endif
 
 #if defined(__aarch64__) && defined(__linux__)
-#include <asm/hwcap.h>
-#include <sys/auxv.h>
 
 API int isa_sve2(void)
 {
