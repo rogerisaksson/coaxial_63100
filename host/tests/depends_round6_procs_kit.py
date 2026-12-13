@@ -329,6 +329,7 @@ def _check_homing_retry(report):
         bring-up of stand-in boards, board k's first `silent[k]` homing polls unanswered."""
         body = native_body.NativeBody.__new__(native_body.NativeBody)
         body.rows, body.limbs, body.pair_by, body.ratio, body.kt_j = rows, [[0, 1], [2]], {}, [10.0] * 3, [1.0] * 3
+        body.imu_k = None                                 # no board of these reads the robot's attitude
         asked, polls, refused = [], {}, None
 
         def rounds(frames, step_s=1e-3):
@@ -339,7 +340,8 @@ def _check_homing_retry(report):
                 polls[k] = polls.get(k, 0) + 1
                 if polls[k] > silent.get(k, 0):
                     said[k] = rtu.framed(struct.pack('>BBB', frame[0], rtu.READ, 2 * sil_master.STATE_WORDS)
-                                         + struct.pack(sil_master.STATE_FORMAT, 250000 * (k + 1), 0, 0, 0, 0, 0))
+                                         + struct.pack(sil_master.STATE_FORMAT, 250000 * (k + 1),
+                                                       *[0] * (len(sil_master.STATE_FORMAT) - 2)))
             return said
         body._rounds = rounds
         try:
