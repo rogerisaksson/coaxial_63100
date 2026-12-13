@@ -297,6 +297,32 @@ def test_limping_and_transition_artifacts_rejected(report):
                  'lift_asym = %.3f' % metrics['lift_asym'])
 
 
+def test_a_take_is_drawn_a_strip_and_its_poses_a_row(report):
+    """The strip's pen on the walk's take: a pose a frame, a picture a picked frame, the pictures laid one sheet."""
+    from tools.sim import fbx, strip
+    times, joints = fbx.take(os.path.join(os.path.dirname(__file__), 'takes', 'walk.fbx'))
+    poses, picks = strip.posed(times, joints), strip.picked(times, 0.0, math.inf, 0.25)
+    arms = np.array([[p['arm_l'], p['arm_r']] for p in poses])
+    arms = arms - arms.mean(axis=0)
+    swing = float((arms[:, 0] * arms[:, 1]).sum() / np.sqrt((arms[:, 0] ** 2).sum() * (arms[:, 1] ** 2).sum()))
+    knees = np.array([[p['knee_l'], p['knee_r']] for p in poses])
+    report.check('a walk\'s poses: its trunk within 25 deg of upright, its knees bent 0 to 90 deg, its arms swung against each other',
+                 max(abs(p['trunk']) for p in poses) < 25.0 and knees.min() > -1.0 and 30.0 < knees.max() < 90.0 and swing < -0.5,
+                 'trunk %.0f deg at most, knees %.0f..%.0f deg, arms\' correlation %.2f' % (
+                     max(abs(p['trunk']) for p in poses), knees.min(), knees.max(), swing))
+    pictures = strip.drawn(times, joints, picks, ['walk'] * len(times))
+    lit = [int((np.asarray(image).reshape(-1, 3) != np.array(strip.GROUND)).any(axis=1).sum()) for image in pictures]
+    whole = strip.sheet(pictures, 4)
+    report.check('a picture a picked frame, the figure from its side and its front, laid four a row on one sheet',
+                 len(pictures) == len(picks) > 3 and all(image.size == (2 * strip.PANEL[0], strip.PANEL[1]) for image in pictures)
+                 and min(lit) > 500 and whole.size == (4 * 2 * strip.PANEL[0], -(-len(pictures) // 4) * strip.PANEL[1]),
+                 '%d pictures of %d picks, %d px lit at least, the sheet %d x %d' % (
+                     len(pictures), len(picks), min(lit), whole.size[0], whole.size[1]))
+    lines = strip.table(times, poses, picks)
+    report.check('the poses\' table a picked frame a row under its header', len(lines) == len(picks) + 1 and 'arm_l' in lines[0],
+                 lines[0].strip()[:60])
+
+
 ROSTER = [test_hof_scaling_axiom_strips_dimensions,
           test_temporal_rigidity_capture_point_phase,
           test_so3_geodesic_distance_lie_log_map,
@@ -305,7 +331,8 @@ ROSTER = [test_hof_scaling_axiom_strips_dimensions,
           test_rig_invariant_anatomical_frames_and_capture_gates,
           test_data_oriented_ballistic_wire_and_module_addressing,
           test_initiation_gates_reject_swaying_baby_steps_and_stiff_arms,
-          test_limping_and_transition_artifacts_rejected]
+          test_limping_and_transition_artifacts_rejected,
+          test_a_take_is_drawn_a_strip_and_its_poses_a_row]
 
 
 def main():
