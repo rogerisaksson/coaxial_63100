@@ -7,7 +7,9 @@ border they do not part at is the fit splitting one facet, so K is read off the 
 tone's own peaks (the plate's caustics) count the facets a second way. `python -m tools.render.face_cells --ref-dir
 DIR [--round DIR] [--out DIR]` prints, per picture and plate, the fit by K and how far the creases seen lie off the
 model's (face_creases); `--out` draws both. The front picture's plates are robot_face_1's own traced ones; the 3/4 and
-side pictures are split from a face round's (`--round`).
+side pictures are split from a face round's (`--round`). The user's own reading of the 3/4 picture (MARKED) settles
+what the tones cannot: a border where a plate rounds softly into the eye is no crease, and a crease the user drew is
+one, ours measured off it.
 """
 import argparse
 import concurrent.futures as cf
@@ -44,6 +46,19 @@ SHARED = 4.0 * np.pi * SMOOTH[0] * SMOOTH[1] / EVERY
 JUMP, FAR_PX = 5.0, 8.0
 #: The tone's peaks: BINS bins smoothed by PEAK_SMOOTH, a peak holding PEAK_SHARE of the plate at least.
 BINS, PEAK_SMOOTH, PEAK_SHARE = 60, 1.5, 0.015
+#: The user's reading of a picture, strokes drawn over this tool's own drawing of it (px of the picture; a stroke's
+#: half width, its line): 'rounded', where the plates round softly into the eye, no facets there (the upper lid from
+#: the outer cheek over the eye onto the inner one, the lower lid likewise); 'plain', where a border the cells show
+#: is no crease; 'crease', the creases there are (the outer cheek's heel: its line to the inner cheek and its line
+#: down; the inner cheek's, the heel's carried on). A stroke is read MARK_PX wider than drawn.
+MARKED = {'persp': {
+    'rounded': ((7.0, ((696, 346), (728, 333), (758, 336), (771, 343), (792, 367))),
+                (6.0, ((684, 390), (711, 408), (739, 420), (754, 420), (783, 411)))),
+    'plain': ((7.0, ((687, 323), (702, 327), (717, 326), (740, 323))), (7.5, ((664, 377), (683, 384), (701, 394), (729, 406))),
+              (11.0, ((765, 435), (780, 438), (791, 438)))),
+    'crease': ((1.5, ((686, 432), (699, 436), (711, 441), (730, 450))), (1.5, ((690, 490), (690, 462), (691, 455), (694, 442))),
+               (1.5, ((755, 457), (759, 463), (764, 469), (771, 478))))}}
+MARK_PX = 2.0
 
 
 def smoothed(lum, mask):
@@ -164,6 +179,34 @@ def ours(view, plate, mask):
     return out
 
 
+def off(points, line):
+    """How far each of `points` (n x 2) lies off the polyline `line` (px)."""
+    p, q = np.asarray(points, float), np.asarray(line, float)
+    a, ab = q[:-1][None], (q[1:] - q[:-1])[None]
+    t = np.clip(((p[:, None] - a) * ab).sum(2) / np.maximum((ab ** 2).sum(2), 1e-9), 0.0, 1.0)
+    return np.sqrt(((p[:, None] - a - t[..., None] * ab) ** 2).sum(2)).min(1)
+
+
+def soft(view, points):
+    """Which of `points` (n x 2 px of picture `view`) lie where the user marked no crease: a plate rounding softly, or a
+    plain face (MARKED)."""
+    out = np.zeros(len(points), bool)
+    for kind in ('rounded', 'plain'):
+        for half, line in MARKED.get(view, {}).get(kind, ()):
+            out |= off(points, line) <= half + MARK_PX
+    return out
+
+
+def drawn_off(view, mask, lines):
+    """[how far ours lie off each crease the user drew on plate `mask` of picture `view`, px (median along it)]."""
+    out = []
+    for _half, line in MARKED.get(view, {}).get('crease', ()):
+        q = np.array([np.linspace(a, b, 12) for a, b in zip(line[:-1], line[1:])]).reshape(-1, 2)
+        if lines and mask[np.rint(q[:, 1]).astype(int), np.rint(q[:, 0]).astype(int)].mean() > 0.5:
+            out.append(round(float(np.median(np.sqrt(((q[:, None] - np.vstack(lines)[None]) ** 2).sum(2)).min(1))), 1))
+    return out
+
+
 def apart(seen, lines):
     """{how far the creases seen (borders parting by JUMP) lie off ours px (p50, p90), the share of them FAR_PX off,
     how far ours lie off the seen (p50, p90)}; nothing where either is missing."""
@@ -213,16 +256,19 @@ def read(ref_dir, round_dir=None, ks=KS, starts=STARTS, jobs=None):
                 fits = fit(xy, tn, ks, starts, pool)
                 k = likeliest(fits)
                 seen, lines = borders(mask, centre, fits[k][2], fits[k][3]), ours(view, plate, mask)
+                rounds = soft(view, seen[:, :2])
                 res.setdefault(view, {})[plate] = {
                     'px': int(core.sum()), 'peaks': peaks(tone, core), 'rms': {str(i): round(fits[i][1], 2) for i in sorted(fits)},
-                    'likeliest': k, 'creased_borders': round(float((seen[:, 2] >= JUMP).mean()), 3), **apart(seen, lines)}
+                    'likeliest': k, 'creased_borders': round(float((seen[~rounds, 2] >= JUMP).mean()), 3) if (~rounds).any() else 0.0,
+                    'soft_borders': round(float(rounds.mean()), 3), 'drawn_to_ours_px': drawn_off(view, mask, lines),
+                    **apart(seen[~rounds], lines)}
                 drawn.setdefault(view, {})[plate] = (seen, lines)
     return res, drawn
 
 
 def draw(ref_dir, round_dir, drawn, out, zoom=4):
     """cells_<view>.png in `out`: the plates of each picture, the creases seen red (a border the tones do not part
-    at, pale), ours blue."""
+    at, pale), ours light blue; the user's strokes: rounded green, plain blue, creases orange."""
     out = pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=True)
     for view, (rgb, _lum, masks) in plates(ref_dir, round_dir).items():
@@ -237,6 +283,9 @@ def draw(ref_dir, round_dir, drawn, out, zoom=4):
                 d.ellipse((q[0] - 2, q[1] - 2, q[0] + 2, q[1] + 2), fill=(255, 0, 0) if jump >= JUMP else (255, 170, 170))
             for line in lines:
                 d.line([((x - x0) * zoom, (y - y0) * zoom) for x, y in line], fill=(0, 200, 255), width=3)
+        for kind, colour in (('rounded', (0, 170, 0)), ('plain', (40, 90, 255)), ('crease', (255, 140, 0))):
+            for _half, line in MARKED.get(view, {}).get(kind, ()):
+                d.line([((x - x0) * zoom, (y - y0) * zoom) for x, y in line], fill=colour, width=3)
         im.save(out / f'cells_{view}.png')
 
 
@@ -252,7 +301,8 @@ def main(argv=None):
     for view, rows in res.items():
         for plate, r in rows.items():
             print(f"{view:6s}{plate:7s} {r['px']:5d} px; tone peaks (tone, %) {r['peaks']}")
-            print(f"{'':13s} rms by K {r['rms']}; likeliest K {r['likeliest']}, {100 * r['creased_borders']:.0f} % of its borders creased")
+            print(f"{'':13s} rms by K {r['rms']}; likeliest K {r['likeliest']}, {100 * r['creased_borders']:.0f} % of its borders creased, "
+                  f"{100 * r['soft_borders']:.0f} % marked soft; ours off the creases drawn {r['drawn_to_ours_px']} px")
             if 'lacking' in r:
                 print(f"{'':13s} seen -> ours p50/p90 {r['seen_to_ours_px']} px, {100 * r['lacking']:.0f} % past {FAR_PX:.0f} px; "
                       f"ours -> seen p50/p90 {r['ours_to_seen_px']} px")

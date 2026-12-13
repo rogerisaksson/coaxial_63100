@@ -1,0 +1,77 @@
+"""The face round's readers on pictures and rays laid here: diffs, rules, camera, cells, frames."""
+
+
+def test_the_face_round_reads_what_it_is_shown(report):
+    """face_diffs, face_eyes, face_gaps' midline and face_rules on pictures and footprints laid here."""
+    import numpy as np
+    from tools.render import face_diffs, face_eyes, face_gaps, face_rules
+    ref = np.full((60, 80, 3), 230.0)
+    ours = ref.copy()
+    ref[20:40, 20:50], ours[20:40, 23:53] = 30.0, 30.0
+    _overlaid, seen = face_diffs.overlay(ref, ours)
+    report.check('a dark block moved 3 px: edges only in each picture, and edges in both',
+                 seen['edges_only_ref'] > 0 and seen['edges_only_ours'] > 0 and seen['edges_both'] > 0, seen)
+    yy, xx = np.mgrid[:150, :200]
+    lum = np.full((150, 200), 220.0)
+    lum[((xx - 100) / 70.0) ** 2 + ((yy - 75) / 30.0) ** 2 < 1.0] = 30.0
+    lum[5:75, 96:104] = 30.0
+    ys, xs = np.nonzero(face_eyes.opening(lum, (0, 200, 0, 150)))
+    w, h = (np.ptp(xs) + 1) / face_eyes.UP, (np.ptp(ys) + 1) / face_eyes.UP
+    report.check('an eye opening traced, the seam groove reaching into it from above cut off: 140 x 60 px',
+                 abs(w - 140.0) < 3.0 and abs(h - 60.0) < 3.0, (w, h))
+    a, b = np.zeros((80, 120), bool), np.zeros((80, 120), bool)
+    a[10:70, 10:50], b[10:70, 70:110] = True, True
+    _q, width, *_normals = face_gaps.midline(face_gaps.sdf(a), face_gaps.sdf(b))
+    report.check('two footprints 10 px apart: the gap 10 px wide along the line midway, wider only past their ends',
+                 len(width) > 5 and abs(float(np.median(width)) - 10.0) < 0.6 and abs(float(width.min()) - 10.0) < 0.6,
+                 (len(width), np.round(np.sort(width), 2)))
+    verdicts = {r[0]: r[-1] for r in face_rules.evaluate({'gaps': {'seams': {'icheek_L|mouth': {'offset_mm': [-1.6, -1.1, 0.1]}}},
+                                                           'seams': {'front_worst': 0.1}, 'eyes': {'min_iou': 0.5}})}
+    report.check('the rules judge what a round measured (a seam\'s median by its index) and leave the rest unjudged',
+                 verdicts['seam_black'] == 'PASS' and verdicts['eyes_overlap'] == 'FAIL' and verdicts['mouth_inset'] == 'PASS'
+                 and verdicts['seam_black_persp'] == 'n/a' and verdicts['no_crossings'] == 'n/a', verdicts)
+    from tools.render import face_camera as fcam
+    pts = {'pair0R': (-12.4, 157.9, 66.1), 'pair0L': (12.4, 157.9, 66.1), 'pair1R': (-15.3, 198.7, 55.1),
+           'pair1L': (15.3, 198.7, 55.1), 'lensR': (-24.9, 139.5, 40.3), 'lensL': (24.9, 139.5, 40.3), 'keystone': (0.2, 168.7, 66.4)}
+    pts.update({f'down{k}': (x, y, z) for k, (x, y, z) in enumerate(((-45.8, 182.9, 30.6), (-47.6, 166.2, 29.9), (-49.9, 153.8, 23.3),
+               (-50.8, 124.7, 10.4), (-37.6, 99.7, 26.4), (-24.7, 110.6, 53.7), (-6.7, 115.1, 70.1), (-21.0, 66.1, 39.3), (-7.7, 64.3, 49.0)))})
+    pts = {k: np.array(v) for k, v in pts.items()}
+    known, eye = fcam.preset(), np.array([0.0, 125.0, 1180.0])
+    turn = fcam._rot(np.array([0.06, 0.17, 0.02])) @ np.c_[known['right'], known['up'], known['fwd']]
+    known.update(pos=known['pos'] + np.array([160.0, -60.0, 140.0]), right=turn[:, 0], up=turn[:, 1], fwd=turn[:, 2])
+    got = fcam.fit({k: ((eye, (p - eye) / np.linalg.norm(p - eye)), fcam.project(known, p)[0]) for k, p in pts.items()}, 40.3)
+    miss = max(float(np.abs(fcam.project(got, p) - fcam.project(known, p)).max()) for p in pts.values())
+    report.check("a known 3/4 camera solved back from front rays and their 3/4 px alone, no depth given but the lenses': every "
+                 'point within 0.05 px',
+                 miss < 0.05 and float(np.dot(got['fwd'], known['fwd'])) > np.cos(np.radians(0.05)), (miss, got['turn_deg']))
+    from tools.render import face_cells as fcl, face_frames as ffr
+    ys, xs = np.mgrid[:44, :66]
+    facet = np.where(ys > 30, 2, np.where(xs + 0.4 * ys > 38, 1, 0))
+    tone = np.array([150.0, 190.0, 120.0])[facet] + 0.25 * xs * (facet == 0) - 0.3 * ys * (facet == 1) + 0.15 * xs * (facet == 2)
+    plate = np.ones(facet.shape, bool)
+    xy, tn, centre = fcl.samples(tone + np.random.default_rng(0).normal(0.0, 0.5, tone.shape), plate)
+    fits = fcl.fit(xy, tn, ks=(2, 3, 4), starts=4)
+    k = fcl.likeliest(fits)
+    lab = fcl.cells(facet.shape, centre, fits[k][2])
+    own = [float(np.bincount(lab[facet == i]).max()) / float((facet == i).sum()) for i in range(3)]
+    seen = fcl.borders(plate, centre, fits[k][2], fits[k][3])
+    report.check('three flat facets of a plate, each tilting its own tone, are found as three cells of a power diagram, their borders '
+                 'parting the tones as creases',
+                 k == 3 and min(own) > 0.97 and fits[3][1] < 0.5 * fits[2][1] and float((seen[:, 2] >= fcl.JUMP).mean()) > 0.9,
+                 (k, own, {i: round(f[1], 2) for i, f in fits.items()}))
+    lid = np.array([(700.0, 326.0), (700.0, 300.0), (720.0, 400.0)])
+    report.check('a border under a stroke the user drew for a soft round or a plain face is no crease, one off it stays, and '
+                 'a picture the user drew nothing on keeps all',
+                 fcl.soft('persp', lid).tolist() == [True, False, True] and not fcl.soft('front', lid).any()
+                 and float(fcl.off(np.array([(3.0, 4.0)]), ((0.0, 0.0), (10.0, 0.0)))[0]) == 4.0, fcl.soft('persp', lid).tolist())
+    ring = (np.hypot(xs - 30, ys - 20) < 12) & (np.hypot(xs - 30, ys - 20) > 7)
+    slid = ffr.lay(ring, np.roll(np.roll(ring, -5, 0), 7, 1))
+    wanted_mm, jac = np.array([1.5, -2.0, 4.0]), {v: ffr.axes(v) for v in ffr.VIEWS}
+    wanted = {v: (*(jac[v] @ wanted_mm), 0.0, 1.0) for v in ffr.VIEWS}
+    back, left = ffr.move(wanted, jac)
+    torn = dict(wanted, persp=(wanted['persp'][0] + 12.0, wanted['persp'][1], 0.0, 1.0))
+    report.check('a frame slid 7 px right and 5 up is read so, one move of a frame answering three pictures is solved back, and a '
+                 'picture wanting 12 px more leaves the pictures apart',
+                 slid[:2] == (7, -5) and slid[3] == 1.0 and slid[2] < 0.3 and float(np.abs(back - wanted_mm).max()) < 1e-6
+                 and max(float(np.hypot(*r)) for r in left.values()) < 1e-6
+                 and max(float(np.hypot(*r)) for r in ffr.move(torn, jac)[1].values()) > 3.0, (slid, back))
