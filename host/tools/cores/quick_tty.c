@@ -438,6 +438,7 @@ PyObject *quick_tty_runs(PyObject *self, PyObject *const *args, Py_ssize_t n)
   const Py_ssize_t m = h > 0 ? tty_at(&off, h) : 0;
   if (PyErr_Occurred() || !tty_ints(args[2], m, &at))
   {
+    PyErr_Clear();                          /* an offset no int: None is the answer, no exception beside it */
     tty_free(&off);
     Py_RETURN_NONE;
   }
@@ -459,7 +460,9 @@ PyObject *quick_tty_runs(PyObject *self, PyObject *const *args, Py_ssize_t n)
   {
     PyObject        *line = PyList_GET_ITEM(args[0], r);
     const Py_ssize_t lo = tty_at(&off, r), hi = tty_at(&off, r + 1);
-    PyObject *segs = !PyErr_Occurred() && PyUnicode_Check(line) && lo <= hi ? PyList_New(lo == hi ? 1 : hi - lo) : NULL;
+    /* a row's runs inside the run arrays (0 <= lo <= hi <= m): offsets that fall or leave them lay no row */
+    PyObject *segs = !PyErr_Occurred() && PyUnicode_Check(line) && lo >= 0 && lo <= hi && hi <= m
+                         ? PyList_New(lo == hi ? 1 : hi - lo) : NULL;
     for (Py_ssize_t i = lo; segs != NULL && i < hi; i++)
     {
       const Py_ssize_t k = tty_at(&key, i), from = tty_at(&at, i), to = tty_at(&end, i);

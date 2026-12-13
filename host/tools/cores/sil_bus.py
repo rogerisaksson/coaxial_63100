@@ -42,7 +42,8 @@ def slots(plane, b, start):
 
 
 def _round(lib, plane, b, rows, goes, dones, ptrs):
-    """One tick on bus `b`: coupled, its frames into each board's ears, its boards run, their answers back."""
+    """One tick on bus `b`: coupled, its frames into each board's ears, its boards run, their answers back;
+    False where the round ended before a board answered (`sil_plane.ended`)."""
     start, target = int(plane.ctl[sil_plane.START]), int(plane.ctl[sil_plane.TARGET])
     lib.wbh_sil_couple(None, b, float(plane.couple[b, 0]), float(plane.couple[b, 1]), (target - start) * 1e-6)
     n, ats, flips = int(plane.down_n[b]), slots(plane, b, start), 0
@@ -54,7 +55,8 @@ def _round(lib, plane, b, rows, goes, dones, ptrs):
             plane.heard_len[k, f], plane.heard_at[k, f] = size, ats[f]
         goes[k].release()
     for k in rows:
-        dones[k].acquire()
+        if not sil_plane.waited(dones[k], lambda: sil_plane.ended(plane)):
+            return False
     for j, k in enumerate(rows):
         size = int(plane.said_len[k])
         plane.up_len[b, j] = size
@@ -62,6 +64,7 @@ def _round(lib, plane, b, rows, goes, dones, ptrs):
             flips += max(0, lib.wbh_sil_wire(b, ptrs['said'][k], size, ptrs['up'][j]))
     plane.flips[b] += flips
     lib.wbh_sil_health(b, ptrs['health'])
+    return True
 
 
 def serve(name, nodes, buses, b, rows, line, go, done, goes, dones):
@@ -85,14 +88,14 @@ def serve(name, nodes, buses, b, rows, line, go, done, goes, dones):
     noised = 0
     done.release()
     try:
-        while True:
-            go.acquire()
+        while sil_plane.waited(go, sil_plane.orphaned):
             if int(plane.ctl[sil_plane.MODE]) == sil_plane.STOP:
                 break
             if int(plane.ctl[sil_plane.NOISED]) != noised:
                 noised = int(plane.ctl[sil_plane.NOISED])
                 lib.wbh_sil_noise(float(plane.noise[0]), int(plane.noise[1]) + b)
-            _round(lib, plane, b, rows, goes, dones, ptrs)
+            if not _round(lib, plane, b, rows, goes, dones, ptrs):
+                break
             done.release()
     finally:
         plane.close()

@@ -6,7 +6,11 @@
     python tools/dev/pre_commit.py         # what `git commit` runs; 1 stops it
 
 The staged text is judged, not the working tree's: a file over tools/dev/token_budget.BUDGET,
-or one of its HEAVY grown past its cap, is named with the way to split it; setup.ps1 -Check
+or one of its HEAVY grown past its cap, is named with the way to split it; a staged Python or C
+text that waits with no end - a bare `.acquire()`, a lock-order cycle, a pipe never read, a loop
+with no exit (tools/dev/hang_static.py's rules on the staged texts) - stops it too, and so does
+one that breaks the hot loop's rules: a branch, a loop or a dict in the law, a thread beside it, a
+held interpreter, a vectorised loop lost (tools/dev/hot_static.py); setup.ps1 -Check
 runs as staged (STAGED checked out apart) on two new machines at once (machines()): its stderr,
 a traceback, a failed line, an exit past 1 or no summary is a fault. Only a new machine meets
 the paths without host/'s packages: two tracebacks stood there unseen. What the staged tree asks
@@ -35,7 +39,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from machine.process.introspect import RECORDINGS
 from tools import REPO
-from tools.dev import ci, depends, readme, token_budget
+from tools.dev import ci, depends, hang_static, hot_static, readme, token_budget
 
 #: How to take a file of each kind under the budget.
 SPLIT = {
@@ -278,6 +282,21 @@ def main():
               % (len(past), '' if len(past) == 1 else 's'))
         for path, tokens, cap in past:
             print('  %s  %.1f k tokens of %.1f k: %s' % (path, tokens / 1e3, cap / 1e3, how(path)))
+        code = 1
+    hung = hang_static.staged_hits((p, txt) for p, _t, txt in staged_items)
+    if hung:
+        print('pre-commit: a wait that can last for ever - bound it, or hold it by with or try/finally '
+              '(tools/dev/hang_audit.py static-py, static-c):')
+        for hit in hung[:30]:
+            print('  [%s] %s:%d %s' % (hit['rule'], hit['path'], hit['line'], hit['detail']))
+        code = 1
+    hot = (hot_static.staged_hits((p, txt) for p, _t, txt in staged_items)
+           + hot_static.simd([p for p, _t, _txt in staged_items]))
+    if hot:
+        print("pre-commit: the hot loop's rules broken - no branch, loop or dict in the law, no thread beside it, "
+              'no held interpreter, no SIMD loop lost (tools/dev/hot_static.py):')
+        for hit in hot[:30]:
+            print('  [%s] %s:%d %s' % (hit['rule'], hit['path'], hit['line'], hit['detail']))
         code = 1
     found, seconds, needs, counted, laid, unheld, red = checked()
     if found:

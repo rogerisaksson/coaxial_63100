@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""The code a pull or a rebase brought in, held to the rules a commit is: told, where git goes on.
+
+    python -X utf8 -m tools.dev.incoming            # from host/: what ORIG_HEAD..HEAD changed - .githooks/post-merge's
+    python -X utf8 -m tools.dev.incoming A B        # what changed from commit A to commit B
+    python -X utf8 -m tools.dev.incoming checkout   # a commit checked out (post-checkout): no code came in, nothing
+
+A commit of one's own is stopped by the pre-commit on a wait with no end (tools/dev/hang_static.py) and on a broken
+hot-loop rule (tools/dev/hot_static.py). Code written elsewhere reaches a tree unseen by that hook - a pull's, a
+rebase's upstream. So each Python and C file such a step changed is read as the tree now holds it and held to the
+same rules here; what they find is told with its place. Nothing is stopped: the hooks that follow a merge and a
+rebase come after the fact, and the next commit of that file is where its fault is held.
+"""
+import os
+import subprocess
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
+from tools import REPO
+from tools.dev import hang_static, hot_static
+
+#: The texts the rules read; the faults told at most, the rest counted.
+READ, TOLD = ('.py', '.c', '.h'), 30
+
+
+def changed(a='ORIG_HEAD', b='HEAD'):
+    """The Python and C paths that differ from commit `a` to commit `b` and stand at `b`: what the step from one to
+    the other brought in. [] where either is no commit - a tree that never pulled."""
+    done = subprocess.run(['git', 'diff', '--name-only', '--diff-filter=ACMR', a, b], cwd=REPO, capture_output=True,
+                          text=True, encoding='utf-8', errors='replace')
+    return [] if done.returncode else [p for p in done.stdout.splitlines() if p.endswith(READ)]
+
+
+def judged(items):
+    """The pre-commit's text rules on `(path, text)` each: the waits with no end, then the hot loop's."""
+    items = list(items)
+    return hang_static.staged_hits(items) + hot_static.staged_hits(items)
+
+
+def hits(paths):
+    """Every fault of the tree's `paths` as they stand: the text rules', and a core's vectorised loop lost where
+    this host builds them (a source that does not build is told as one)."""
+    items = []
+    for path in paths:
+        try:
+            with open(os.path.join(REPO, path), encoding='utf-8', errors='replace') as handle:
+                items.append((path, handle.read()))
+        except OSError:
+            continue
+    found = judged(items)
+    try:
+        found += hot_static.simd([path for path, _text in items])
+    except (OSError, RuntimeError) as error:
+        found.append({'rule': 'HOT_SIMD', 'path': 'a core', 'line': 0, 'detail': str(error).strip()[-200:]})
+    return found
+
+
+def main(argv=None):
+    args = list(sys.argv[1:] if argv is None else argv)
+    if args[:1] == ['checkout']:
+        return 0
+    paths = changed(*args[:2]) if len(args) >= 2 else changed()
+    found = hits(paths)
+    for hit in found[:TOLD]:
+        print('  [%s] %s:%d %s' % (hit['rule'], hit['path'], hit['line'], hit['detail']))
+    if found:
+        print("incoming: %d fault%s in the %d files brought in - a wait with no end or a hot-loop rule broken "
+              "(tools/dev/hang_static.py, tools/dev/hot_static.py); the pre-commit holds each at its next commit"
+              % (len(found), '' if len(found) == 1 else 's', len(paths)))
+    elif paths:
+        print("incoming: the %d files brought in stand under the pre-commit's rules" % len(paths))
+    return 1 if found else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

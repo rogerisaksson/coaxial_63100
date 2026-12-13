@@ -5,4 +5,6 @@
 # or its rebase; a file checked out, or the same commit again, builds nothing.
 [ "$3" = 1 ] && [ "$1" != "$2" ] || exit 0
 [ -f build/Debug/build.ninja ] || [ -f build/Release/build.ninja ] || exit 0
+COAXIAL_HOOK=checkout
+export COAXIAL_HOOK
 exec sh "$(dirname "$0")/post-merge"

@@ -45,26 +45,28 @@ class NativeBody:
         self.by_joint = {idx: k for k, (_b, _u, idx, _j, _e) in enumerate(self.rows)}
         self.kt_j = [float(world.kt[idx]) for _b, _u, idx, _j, _e in self.rows]
         n, nb = len(self.rows), len(self.limbs)
+        self.procs, self.go, self.bus_go = [], [], []
         self.plane, self.closed = sil_plane.Plane(n, nb), False
-        ctx = multiprocessing.get_context('spawn')
-        self.go, self.done = [ctx.Semaphore(0) for _ in range(n)], [ctx.Semaphore(0) for _ in range(n)]
-        self.bus_go, self.bus_done = [ctx.Semaphore(0) for _ in range(nb)], [ctx.Semaphore(0) for _ in range(nb)]
-        self.procs = [ctx.Process(target=sil_node.serve, daemon=True, args=(
-            self.plane.name, n, nb, k, u, native.TERMINATE if end else 0, idx, j, vdc, self.go[k], self.done[k]))
-            for k, (_b, u, idx, j, end) in enumerate(self.rows)]
-        lines = cables.rs485_buses()
-        self.procs += [ctx.Process(target=sil_bus.serve, daemon=True, args=(
-            self.plane.name, n, nb, b, rows, lines[b], self.bus_go[b], self.bus_done[b], self.go, self.done))
-            for b, rows in enumerate(self.limbs)]
-        self.frames, self.errors = [0] * n, [0] * n
-        self.seen: list = [None] * n
-        self.imus = sil_imu.Imus(world, [idx for _b, _u, idx, _j, _e in self.rows], [j for _b, _u, _i, j, _e in self.rows])
-        self.sent, self.turn = [{} for _ in self.limbs], [0] * nb
         try:
+            ctx = multiprocessing.get_context('spawn')
+            self.go, self.done = [ctx.Semaphore(0) for _ in range(n)], [ctx.Semaphore(0) for _ in range(n)]
+            self.bus_go, self.bus_done = ([ctx.Semaphore(0) for _ in range(nb)],
+                                          [ctx.Semaphore(0) for _ in range(nb)])
+            self.procs = [ctx.Process(target=sil_node.serve, daemon=True, args=(
+                self.plane.name, n, nb, k, u, native.TERMINATE if end else 0, idx, j, vdc, self.go[k], self.done[k]))
+                for k, (_b, u, idx, j, end) in enumerate(self.rows)]
+            lines = cables.rs485_buses()
+            self.procs += [ctx.Process(target=sil_bus.serve, daemon=True, args=(
+                self.plane.name, n, nb, b, rows, lines[b], self.bus_go[b], self.bus_done[b], self.go, self.done))
+                for b, rows in enumerate(self.limbs)]
+            self.frames, self.errors = [0] * n, [0] * n
+            self.seen: list = [None] * n
+            self.imus = sil_imu.Imus(world, [idx for _b, _u, idx, _j, _e in self.rows],
+                                     [j for _b, _u, _i, j, _e in self.rows])
+            self.sent, self.turn = [{} for _ in self.limbs], [0] * nb
             for proc in self.procs:
                 proc.start()
-            for sem in self.done + self.bus_done:
-                sem.acquire()
+            self._waited(self.done + self.bus_done)
             refused = [self.rows[k][3] for k in range(n) if self.plane.armed[k] < 0]
             if refused:
                 raise RuntimeError('native boards %s failed to arm' % ', '.join(refused))
@@ -85,18 +87,36 @@ class NativeBody:
         return self.ratio[k] * float(q[idx]), self.ratio[k] * float(qd[idx])
 
     def _posed(self, world):
-        """Every board's shaft and link laid on the block from `world`."""
+        """Every board's shaft and link laid on the block from `world`: a round's first step, none on a body
+        closed."""
+        if self.closed:
+            raise RuntimeError('the native body is closed: no round on it')
         q, qd, vdc = world.data.qpos[world.qadr], world.data.qvel[world.vadr], float(world.link['v'])
         for k, (_b, _u, idx, _j, _e) in enumerate(self.rows):
             self.plane.shaft[k] = (*self._shaft(idx, q, qd), vdc)
+
+    def _gone(self):
+        """The boards' joints and the buses whose processes have ended."""
+        names = [row[3] for row in self.rows] + ['bus %d' % b for b in range(len(self.limbs))]
+        return [name for name, proc in zip(names, self.procs) if not proc.is_alive()]
+
+    def _waited(self, sems):
+        """Every one of `sems` taken, a round's end. A process gone before it ends the body: closed, its name
+        raised - no round is waited for past the processes that run it (`sil_plane.waited`)."""
+        try:
+            for sem in sems:
+                if not sil_plane.waited(sem, self._gone):
+                    raise RuntimeError('native %s ended in a round' % ', '.join(self._gone()))
+        except BaseException:
+            self.close()
+            raise
 
     def _all(self, mode):
         """A round of `mode` on every board, waited for."""
         self.plane.ctl[sil_plane.MODE] = mode
         for sem in self.go:
             sem.release()
-        for sem in self.done:
-            sem.acquire()
+        self._waited(self.done)
 
     def reset(self, world):
         """Zero phase currents and align every board's shaft pose to `world` after `World.reset`: the shafts set
@@ -134,8 +154,7 @@ class NativeBody:
         plane.ctl[sil_plane.TARGET], plane.ctl[sil_plane.MODE] = self.us, sil_plane.TICK
         for sem in self.bus_go:
             sem.release()
-        for sem in self.bus_done:
-            sem.acquire()
+        self._waited(self.bus_done)
         return {k: bytes(plane.up[b, j, :int(plane.up_len[b, j])])
                 for b, rows in enumerate(self.limbs) for j, k in enumerate(rows) if plane.up_len[b, j]}
 
@@ -218,17 +237,20 @@ class NativeBody:
         self.close()
 
     def close(self):
-        """Every board's and bus's process gone, the block let go and unlinked."""
+        """Every board's and bus's process gone - those started, a set started in part too -, the block let go
+        and unlinked whatever their ends raise."""
         if getattr(self, 'closed', True):
             return
         plane, self.closed = self.plane, True
-        plane.ctl[sil_plane.MODE] = sil_plane.STOP
-        for sem in self.go + self.bus_go:
-            sem.release()
-        for proc in self.procs:
-            proc.join(5.0)
-            if proc.is_alive():
-                proc.terminate()
-                proc.join(1.0)
-        plane.close()
-        plane.unlink()
+        try:
+            plane.ctl[sil_plane.MODE] = sil_plane.STOP
+            for sem in self.go + self.bus_go:
+                sem.release()
+            for proc in (p for p in self.procs if p.pid is not None):
+                proc.join(5.0)
+                if proc.is_alive():
+                    proc.terminate()
+                    proc.join(1.0)
+        finally:
+            plane.close()
+            plane.unlink()

@@ -128,10 +128,9 @@ def test_the_core_and_the_renderer_branch_nowhere(report):
     """latent.py, impedance.py, swing.py, stride.py, treads.py, poise.py, fours.py, groundwork.py, substrate.py, crawl.py, bedside.py, modal.py, touch.py, motion.py and grip.py: branchless AST verification."""
     branches = (ast.If, ast.IfExp, ast.While, ast.Match, ast.Try, ast.BoolOp, ast.ClassDef, ast.Lambda, ast.With)
     found = {}
-    pure = ('law/latent', 'law/impedance', 'law/swing', 'law/stride', 'law/treads', 'law/vault', 'law/rocker', 'law/poise', 'law/support', 'moves/fours',
-            'world/groundwork', 'world/substrate', 'moves/crawl', 'moves/bedside')
-    inner = ('senses/touch', 'law/motion', 'senses/grip')
-    for name in pure + ('law/modal',) + inner:
+    from tools.dev import hot_static                # the modules' names, the pre-commit's too
+    pure, inner = hot_static.PURE, hot_static.INNER
+    for name in pure + (hot_static.MODAL,) + inner:
         with open(os.path.join(HERE, 'machine', *name.split('/')) + '.py', encoding='utf-8') as f:
             tree = ast.parse(f.read())
         found[name] = (['%s:%d' % (type(node).__name__, getattr(node, 'lineno', 0)) for node in ast.walk(tree)
@@ -143,7 +142,7 @@ def test_the_core_and_the_renderer_branch_nowhere(report):
                      ', '.join(found[name][0]) or 'none')
     for name in inner:
         report.check('%s.py: no branch' % name, not found[name][0], ', '.join(found[name][0]) or 'none')
-    modal = found['law/modal']
+    modal = found[hot_static.MODAL]
     given = next(node for node in modal[2].body if isinstance(node, ast.FunctionDef) and node.name == 'given')
     dicts = [node.lineno for node in modal[1] if isinstance(node, (ast.Dict, ast.DictComp))]
     report.check("modal.py: no branch; its dicts the stack's ask alone",

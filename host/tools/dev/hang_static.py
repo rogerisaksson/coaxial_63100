@@ -4,9 +4,10 @@
     from tools.dev import hang_static
     py_hits = hang_static.check_py_static()
     c_report = hang_static.check_c_static()
+    hits = hang_static.staged_hits(items)      # the same rules on staged texts: the pre-commit's
 
 Python checks inspect ASTs across `host/` in parallel for pipe-buffer `Popen` deadlocks,
-nested `with` lock-order cycles, manual lock `.acquire()` calls outside `try/finally`,
+nested `with` lock-order cycles, manual `.acquire()` calls with no timeout outside `try/finally`,
 unbounded post-kill `.communicate()` waits, server `.accept()` calls without socket
 timeouts, and `while True:` loops lacking any exit path. C11 checks inspect first-party
 sources in parallel for unsigned `>= 0` underflow loops, `if`-guarded `pthread_cond_wait`,
@@ -32,6 +33,8 @@ PY_SKIP = frozenset({'__pycache__', '.git', 'build', 'dist', '.venv', 'venv', '.
 _HS_C_SKIP = leak_audit.C_SKIP + ('core/src/',)
 #: Receiver name hints identifying lock primitives vs hardware `.acquire()` methods.
 _LOCK_NAME_RE = re.compile(r'(lock|mutex|sem|semaphore|rlock|gate|cond|_l$)', re.IGNORECASE)
+#: Receivers whose bare `.acquire()` is no wait on a peer: a rig's or a DAQ's reading, a lock's own method.
+_HW_NAME_RE = re.compile(r'^(rig|daq|self)$')
 #: Calls that end a `while True` loop by ending its process: `os._exit`, `os.abort`, `sys.exit` (SystemExit).
 _HS_ENDS = frozenset({('os', '_exit'), ('os', 'abort'), ('sys', 'exit')})
 #: Cppcheck IDs relevant to infinite loops, constant loop conditions, and unsigned underflow.
@@ -210,26 +213,60 @@ def _hs_post_kill_comm(tree, rel):
     return hits
 
 
+def _hs_bounded(call):
+    """Whether an `.acquire(...)` call cannot wait for ever: a timeout given, or told not to block."""
+    given = [k.value for k in call.keywords if k.arg in ('blocking', 'block')] + call.args[:1]
+    return (len(call.args) > 1 or any(k.arg == 'timeout' for k in call.keywords)
+            or any(isinstance(v, ast.Constant) and v.value is False for v in given))
+
+
+def _hs_waits(call, bare):
+    """Whether `call` is a bare `X.acquire()` - nothing given, its answer unread - on no rig's or DAQ's reading: a
+    wait on whoever is to release it, for ever once that one is gone (a round's semaphore, its board's process)."""
+    tail = _hs_unparse(call.func.value).split('.')[-1]
+    return id(call) in bare and not call.args and not call.keywords and not _HW_NAME_RE.match(tail)
+
+
+def _hs_held_acquires(tree):
+    """ids of the `.acquire()` calls a `finally` releases - the same receiver's `.release()` in it -: those inside
+    such a try, and the statement right before it (`x.acquire()` then `try: ... finally: x.release()`)."""
+    held = set()
+    bodies = [body for node in ast.walk(tree) for body in (getattr(node, name, None) for name in
+                                                           ('body', 'orelse', 'finalbody')) if isinstance(body, list)]
+    for body in bodies:
+        for was, stmt in zip([None] + body, body):
+            if not (isinstance(stmt, ast.Try) and stmt.finalbody):
+                continue
+            freed = {_hs_unparse(c.func.value) for f in stmt.finalbody for c in ast.walk(f)
+                     if isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute) and c.func.attr == 'release'}
+            within = list(ast.walk(stmt)) + (list(ast.walk(was)) if was is not None else [])
+            held.update(id(c) for c in within if isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute)
+                        and c.func.attr == 'acquire' and _hs_unparse(c.func.value) in freed)
+    return held
+
+
 def _hs_scan_py_file(path):
     """Run all Python static hang/deadlock rules on one file; return `(hits, lock_edges)`."""
-    rel = os.path.relpath(path, REPO).replace('\\', '/')
     try:
         with open(path, encoding='utf-8', errors='replace') as handle:
-            src = handle.read()
-        tree = ast.parse(src, filename=rel)
-    except (OSError, SyntaxError):
+            return scan_py(os.path.relpath(path, REPO).replace('\\', '/'), handle.read())
+    except OSError:
         return [], []
+
+
+def scan_py(rel, src):
+    """Every Python static hang/deadlock rule on `src`, the text of `rel`: `(hits, lock_edges)`."""
+    try:
+        tree = ast.parse(src, filename=rel)
+    except SyntaxError:
+        return [], []
+    bare = {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Expr)}
     hits = _hs_popen_pipe_deadlocks(tree, rel)
     hits += _hs_post_kill_comm(tree, rel)
     edges = _hs_lock_order_edges(tree, rel)
     try_whiles = _hs_while_in_try_except(tree)
     has_settimeout = '.settimeout(' in src
-    in_try_acquire = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Try) and node.finalbody:
-            for sub in ast.walk(node):
-                if isinstance(sub, ast.Call) and isinstance(sub.func, ast.Attribute) and sub.func.attr == 'acquire':
-                    in_try_acquire.add(id(sub))
+    in_try_acquire = _hs_held_acquires(tree)
     for node in ast.walk(tree):
         if isinstance(node, ast.While) and isinstance(node.test, ast.Constant) and node.test.value is True:
             if not rel.startswith('host/tests/') and id(node) not in try_whiles and not _hs_has_loop_exit(node):
@@ -238,10 +275,12 @@ def _hs_scan_py_file(path):
                     'detail': 'while True loop has no break, return, raise, or enclosing try/except exit',
                 })
         elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-            if node.func.attr == 'acquire' and id(node) not in in_try_acquire and _hs_is_lock_expr(node.func.value):
+            if (node.func.attr == 'acquire' and id(node) not in in_try_acquire and not _hs_bounded(node)
+                    and (_hs_is_lock_expr(node.func.value) or _hs_waits(node, bare))):
                 hits.append({
                     'rule': 'PY_MANUAL_LOCK_ACQUIRE', 'path': rel, 'line': node.lineno,
-                    'detail': 'manual %s.acquire() outside with or try/finally' % _hs_unparse(node.func.value),
+                    'detail': 'manual %s.acquire() with no timeout outside with or try/finally'
+                              % _hs_unparse(node.func.value),
                 })
             elif node.func.attr == 'accept' and not node.args and not has_settimeout:
                 if not rel.startswith('host/tests/'):
@@ -299,12 +338,29 @@ def _hs_c_files(paths=None):
 
 def _hs_scan_c_file(path):
     """Scan one C11 file for unsigned underflow loops, if-cond_wait, and unguarded spin loops."""
-    rel = os.path.relpath(path, REPO).replace('\\', '/')
     try:
         with open(path, encoding='utf-8', errors='replace') as handle:
-            src = handle.read()
+            return scan_c(os.path.relpath(path, REPO).replace('\\', '/'), handle.read())
     except OSError:
         return []
+
+
+def staged_hits(items):
+    """The static rules on texts as staged, `(path, text)` each - the pre-commit's: every hit of a Python or a
+    first-party C file among them, a lock-order cycle across them too."""
+    hits, edges = [], []
+    for path, text in items:
+        if path.endswith('.py'):
+            got, more = scan_py(path, text)
+            hits += got
+            edges += more
+        elif path.endswith(('.c', '.h')) and not any(skip in path for skip in _HS_C_SKIP):
+            hits += scan_c(path, text)
+    return sorted(hits + _hs_find_cycles(edges), key=lambda h: (h['path'], h['line'], h['rule']))
+
+
+def scan_c(rel, src):
+    """The C11 static rules on `src`, the text of `rel`: unsigned underflow loops, if-cond_wait, unguarded spins."""
     lines = src.splitlines()
     hits = []
     uns_re = re.compile(r'for\s*\(\s*(?:unsigned|uint\d+_t|size_t)\b[^;]*;[^;]*>=\s*0\s*;[^)]*(?:--|-=)')

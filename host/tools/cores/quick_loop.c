@@ -180,7 +180,7 @@ PyObject *quick_told(PyObject *self, PyObject *const *args, Py_ssize_t n)
   if (nq != PyArray_SIZE((PyArrayObject *)args[1]) || nt != PyArray_SIZE((PyArrayObject *)args[2])
       || nt != PyArray_SIZE((PyArrayObject *)args[3]) || nt != PyArray_SIZE((PyArrayObject *)args[5])
       || nt != PyArray_SIZE(so) || nt != PyArray_SIZE(do_)
-      || !PyArray_IS_C_CONTIGUOUS(so) || !PyArray_IS_C_CONTIGUOUS(do_)
+      || !PyArray_IS_C_CONTIGUOUS(so) || !PyArray_IS_C_CONTIGUOUS(do_) || !PyArray_ISWRITEABLE(do_)
       || PyArray_DESCR(so)->type_num != NPY_BOOL || PyArray_DESCR(do_)->type_num != NPY_BOOL)
     Py_RETURN_FALSE;
   memcpy(dq, sq, (size_t)nq * sizeof(double));

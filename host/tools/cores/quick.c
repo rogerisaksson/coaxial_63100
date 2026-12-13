@@ -75,9 +75,9 @@ static void dropped(PyObject *capsule)
 static PyObject *context(PyObject *self, PyObject *const *args, Py_ssize_t n)
 {
   (void)self;
-  if (n != 6 || !PyTuple_Check(args[2]))
+  if (n != 9 || !PyTuple_Check(args[2]))
   {
-    PyErr_SetString(PyExc_TypeError, "context(rows, n, keys, words, scalars, own_at)");
+    PyErr_SetString(PyExc_TypeError, "context(rows, n, keys, words, scalars, own_at, nwords, nscalars, nplaces)");
     return NULL;
   }
   const int64_t   *rows = PyLong_AsVoidPtr(args[0]);
@@ -85,12 +85,26 @@ static PyObject *context(PyObject *self, PyObject *const *args, Py_ssize_t n)
   uint64_t        *words = PyLong_AsVoidPtr(args[3]);
   double          *scalars = PyLong_AsVoidPtr(args[4]);
   const uint64_t  *own_at = PyLong_AsVoidPtr(args[5]);
+  const Py_ssize_t nwords = PyLong_AsSsize_t(args[6]), nscalars = PyLong_AsSsize_t(args[7]);
+  const Py_ssize_t nplaces = PyLong_AsSsize_t(args[8]), nkeys = PyTuple_GET_SIZE(args[2]);
   if (PyErr_Occurred())
     return NULL;
   if (count < 0 || (count > 0 && rows == NULL))
   {
     PyErr_SetString(PyExc_ValueError, "context: a walk's rows, n of them");
     return NULL;
+  }
+  /* Each row held to what it indexes, once here: the walk reads its keys, table, scalars and blocks unchecked. */
+  for (Py_ssize_t r = 0; r < count; r++)
+  {
+    const int64_t *row = rows + r * WIDTH;
+    if (row[ARG] < 0 || row[KEY] < 0 || row[DEPTH] < 0 || row[DEPTH] > nkeys - row[KEY] || row[SLOT] < 0
+        || row[SLOT] >= nwords || row[PLACE] < 0 || row[PLACE] >= nplaces || row[ND] > MAXD
+        || (row[SCALAR] && row[PLACE] >= nscalars))
+    {
+      PyErr_SetString(PyExc_ValueError, "context: a row past its keys, its table, its places or MAXD");
+      return NULL;
+    }
   }
   walk_t *w = PyMem_Calloc(1, sizeof *w);
   if (w == NULL)
@@ -407,7 +421,7 @@ static PyMethodDef methods[] = {
   {"row_put", (PyCFunction)(void (*)(void))row_put, METH_FASTCALL,
    "row_put(rows, idx, y, tau, ny, ntau): copy y and tau into rows[idx] where all three are C-contiguous float64."},
   {"context", (PyCFunction)(void (*)(void))context, METH_FASTCALL,
-   "context(rows, n, keys, words, scalars, own_at): a walk laid once."},
+   "context(rows, n, keys, words, scalars, own_at, nwords, nscalars, nplaces): a walk laid once, its rows held."},
   {"walk", (PyCFunction)(void (*)(void))walk, METH_FASTCALL,
    "walk(args, context, start): n all laid, -1 a path not there, -2 another error, else the leaf Python lays."},
   {"call", (PyCFunction)(void (*)(void))call, METH_FASTCALL,

@@ -11,7 +11,14 @@ A round: the world lays each board's shaft, link and IMU and each bus's frames d
 wakes the buses; a bus carries its frames across its line into each board's ears, each a time on the wire,
 and wakes its boards; a board hears them, runs to the tick's end and says its answer; the bus carries the
 answers back. Rows are boards in the limbs' order, a bus's boards a run of them (`edge.LIMBS`).
+
+No round is waited for past the processes it waits on: each wait looks at them (`waited`, LOOK_S), so a board, a
+bus or the world gone ends the round, and its processes with it, where a bare wait stood for ever.
+
+    sil_plane.waited(sem, over)                           # whether `sem` was taken before `over()` held
+    sil_plane.orphaned()                                  # whether this process's parent is gone
 """
+import multiprocessing
 from multiprocessing import shared_memory
 from typing import Any
 
@@ -26,6 +33,29 @@ HEARD = 8
 ROUND, TARGET, MODE, PILOTED, NOISED, START = range(6)
 #: What a round asks: a tick, the boards laid anew on their shafts, every process gone.
 TICK, RESET, STOP = 0, 1, 2
+#: How long a round's wait lasts before its waiter looks at who it waits on, s: a look, never a limit - a round
+#: takes what it takes while its processes live.
+LOOK_S = 0.25
+
+
+def waited(sem, over):
+    """Whether `sem` was taken: False once `over()` holds - none left to release it -, asked each LOOK_S the wait
+    lasts. A token released before its process ended is taken first."""
+    while not sem.acquire(timeout=LOOK_S):
+        if over():
+            return False
+    return True
+
+
+def orphaned():
+    """Whether this process's parent is gone: a bus or a board whose world ended with no STOP asked."""
+    parent = multiprocessing.parent_process()
+    return parent is not None and not parent.is_alive()
+
+
+def ended(plane):
+    """Whether a bus's round is over before its boards answered: its world asked STOP, or is gone."""
+    return int(plane.ctl[MODE]) == STOP or orphaned()
 
 
 def _fields(n, b):

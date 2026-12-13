@@ -79,7 +79,8 @@ def _round(lib, plane, k, heard, said, imu, status):
 
 def serve(name, nodes, buses, k, unit, flags, joint_idx, joint, vdc, go, done):
     """Board `k`'s process: armed (`plane.armed`, -1 refused), its clock laid, then a round each `go` and a
-    `done` each - a tick, or laid anew on its shaft (RESET) -, gone at STOP."""
+    `done` each - a tick, or laid anew on its shaft (RESET) -, gone at STOP or once its world is
+    (`sil_plane.orphaned`)."""
     plane = sil_plane.Plane(nodes, buses, name)
     board_path, _ = native._libraries()
     lib = bound(ctypes.CDLL(board_path))
@@ -90,8 +91,7 @@ def serve(name, nodes, buses, k, unit, flags, joint_idx, joint, vdc, go, done):
     said, imu, status = plane.said[k].ctypes.data, plane.imu[k].ctypes.data, plane.status[k].ctypes.data
     piloted = 0
     try:
-        while True:
-            go.acquire()
+        while sil_plane.waited(go, sil_plane.orphaned):
             mode = int(plane.ctl[sil_plane.MODE])
             if mode == sil_plane.STOP:
                 break

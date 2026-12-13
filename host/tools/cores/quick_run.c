@@ -174,7 +174,7 @@ static int caught(void)
 /* args[k][p0][p1]...: a new reference, or NULL with an exception set. */
 static PyObject *reached(PyObject *args, Py_ssize_t k, PyObject *path)
 {
-  if (k >= PyTuple_GET_SIZE(args))
+  if (k < 0 || k >= PyTuple_GET_SIZE(args))
   {
     PyErr_SetString(PyExc_IndexError, "tuple index out of range");
     return NULL;
@@ -548,9 +548,9 @@ PyObject *quick_runner(PyObject *self, PyObject *const *args, Py_ssize_t n)
   {
     PyObject *blk = PyTuple_GET_ITEM(args[BLOCKS], k);
     if (!PyArray_Check(blk) || !PyArray_IS_C_CONTIGUOUS((PyArrayObject *)blk)
-        || !PyArray_ISWRITEABLE((PyArrayObject *)blk))
+        || !PyArray_ISWRITEABLE((PyArrayObject *)blk) || PyArray_TYPE((PyArrayObject *)blk) != NPY_DOUBLE)
     {
-      PyErr_SetString(PyExc_TypeError, "runner: blocks must be writeable C-contiguous ndarrays");
+      PyErr_SetString(PyExc_TypeError, "runner: blocks must be writeable C-contiguous float64 ndarrays");
       Py_DECREF(runner);
       return NULL;
     }
@@ -558,10 +558,10 @@ PyObject *quick_runner(PyObject *self, PyObject *const *args, Py_ssize_t n)
     r->block_at[k] = PyArray_DATA((PyArrayObject *)r->blocks[k]);
   }
   if (r->total < 0 || (r->total > 0 && (r->blocks[0] == NULL || r->blocks[1] == NULL
-      || PyArray_NBYTES((PyArrayObject *)r->blocks[0]) < r->total
-      || PyArray_NBYTES((PyArrayObject *)r->blocks[1]) < r->total)))
+      || PyArray_SIZE((PyArrayObject *)r->blocks[0]) < r->total
+      || PyArray_SIZE((PyArrayObject *)r->blocks[1]) < r->total)))
   {
-    PyErr_SetString(PyExc_ValueError, "runner: block smaller than total output bytes");
+    PyErr_SetString(PyExc_ValueError, "runner: block smaller than its total doubles");
     Py_DECREF(runner);
     return NULL;
   }
@@ -589,8 +589,18 @@ PyObject *quick_runner(PyObject *self, PyObject *const *args, Py_ssize_t n)
       Py_DECREF(runner);
       return NULL;
     }
+    npy_intp span = 1;                      /* the leaf's doubles on the block, -1 where a length is negative */
     for (int d = 0; d < l->nd; d++)
+    {
       l->dims[d] = (npy_intp)PyLong_AsSsize_t(PyTuple_GET_ITEM(dims, d));
+      span = (span < 0 || l->dims[d] < 0) ? -1 : span * l->dims[d];
+    }
+    if (l->kind != GIVEN && (l->a < 0 || span < 0 || span > r->total - l->a))
+    {
+      PyErr_SetString(PyExc_ValueError, "runner: a leaf past its output block");
+      Py_DECREF(runner);
+      return NULL;
+    }
   }
   if (PyErr_Occurred())
   {

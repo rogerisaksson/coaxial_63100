@@ -109,7 +109,38 @@ def test_the_robots_balance_and_gait_on_native(report):
                  'armed %d, faults %d' % (st_cut['armed'], st_cut['faults']))
 
 
-TESTS = (test_an_idle_limb_pays_the_wire, test_the_robots_balance_and_gait_on_native)
+def test_a_board_gone_ends_its_round(report):
+    """A board's process gone under the robot: its next pass raises, the joint named, and every board's and bus's
+    process ends - the round stood waited for without end, and a world killed left its 26 processes behind."""
+    from machine.process import worker
+    from machine.world import physics
+
+    was_room, was_sight = physics.ROOM, physics.SIGHT
+    physics.ROOM, physics.SIGHT = 0.0, 0.0
+    s = worker.session(walks=True, tier='native')
+    body, said = s['g']['world'].native_body, ''
+    try:
+        for _ in range(5):
+            worker.stepped(s)
+        body.procs[0].terminate()
+        body.procs[0].join(5.0)
+        t0 = time.perf_counter()
+        try:
+            worker.stepped(s)
+        except RuntimeError as e:
+            said = str(e)
+        took = time.perf_counter() - t0
+        left = sum(p.is_alive() for p in body.procs)
+    finally:
+        s['g']['world'].close()
+        physics.ROOM, physics.SIGHT = was_room, was_sight
+    report.check('a board gone ends its round: the joint named, no process left waiting',
+                 body.rows[0][3] in said and body.closed and left == 0,
+                 '%r after %.2f s, %d of %d processes left' % (said, took, left, len(body.procs)))
+
+
+TESTS = (test_an_idle_limb_pays_the_wire, test_the_robots_balance_and_gait_on_native,
+         test_a_board_gone_ends_its_round)
 
 
 def main(argv=None):

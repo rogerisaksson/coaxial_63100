@@ -137,7 +137,7 @@ PyObject *quick_unpack_overlay(PyObject *self, PyObject *const *args, Py_ssize_t
   PyObject  *key = NULL, *val = NULL;
   while (PyDict_Next(args[0], &pos, &key, &val))
   {
-    if (!PyTuple_CheckExact(key) || PyTuple_GET_SIZE(key) != 2
+    if (i >= count || !PyTuple_CheckExact(key) || PyTuple_GET_SIZE(key) != 2
         || !PyTuple_CheckExact(val) || PyTuple_GET_SIZE(val) != 2)
       return PyLong_FromLong(-1);
     PyObject *ro = PyTuple_GET_ITEM(key, 0);
@@ -150,7 +150,10 @@ PyObject *quick_unpack_overlay(PyObject *self, PyObject *const *args, Py_ssize_t
     if (PyUnicode_CheckExact(cho))
     {
       if (PyUnicode_GET_LENGTH(cho) != 1)
+      {
+        PyErr_Clear();                      /* a row or a column no int: -1 is the answer, no exception beside it */
         return PyLong_FromLong(-1);
+      }
       chv = (uint32_t)PyUnicode_READ_CHAR(cho, 0);
     }
     else

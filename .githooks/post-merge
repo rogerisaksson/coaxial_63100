@@ -8,8 +8,12 @@
 # on whatever the build says. post-rewrite runs this too, post-checkout where an image was built.
 # The papers in notebook_examples/ behind their sources are then laid - run on those images where
 # their code changed (host/tools/notebooks/current.py: 0.3 s where none is behind, nothing said).
+# Last, the code the pull or the rebase brought in is held to the pre-commit's rules - a wait with
+# no end, a hot-loop rule broken - and what they find is told (host/tools/dev/incoming.py): code
+# written elsewhere passed no pre-commit here. A commit checked out brought none (COAXIAL_HOOK).
 [ -f host/tools/target/current.py ] || exit 0
 cd host || exit 0
 python -X utf8 -m tools.target.current
 [ -f tools/notebooks/current.py ] && python -X utf8 -m tools.notebooks.current
+[ -f tools/dev/incoming.py ] && python -X utf8 -m tools.dev.incoming ${COAXIAL_HOOK:-}
 exit 0

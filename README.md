@@ -339,10 +339,10 @@ benchmark or a profile on a desk runs above normal priority.
 
 | Hook | What it does |
 | --- | --- |
-| `pre-commit` | stops a commit on a file past the token budget a model reads whole, on text that is not English, on `setup.ps1 -Check` faulting on a new machine, and on a need written nowhere - a module in no requirements file, a program setup never names; lays this README out of its source and the tree and stages it; puts the suite CI last left red on GitHub first among those that run first (`host/tools/dev/ci.py`); once the rest passes, removes every recording - each carries the commit it was made at (`host/machine/process/commit.py`) |
+| `pre-commit` | stops a commit on a file past the token budget a model reads whole, on text that is not English, on `setup.ps1 -Check` faulting on a new machine, and on a need written nowhere - a module in no requirements file, a program setup never names; on a staged text that waits with no end - a bare `acquire`, a lock-order cycle, a pipe never read - or breaks the hot loop's rules - a branch, a loop or a dict in the law, a thread beside it, a held interpreter, a vectorised loop lost (`host/tools/dev/hang_static.py`, `host/tools/dev/hot_static.py`); lays this README out of its source and the tree and stages it; puts the suite CI last left red on GitHub first among those that run first (`host/tools/dev/ci.py`); once the rest passes, removes every recording - each carries the commit it was made at (`host/machine/process/commit.py`) |
 | `commit-msg` | English only in a commit's message |
 | `pre-push` | every machine module imported and the humanoid's first seconds run headless; a fault stops the push |
-| `post-merge`, `post-rewrite`, `post-checkout` | after a pull, a rebase and a commit checked out: the images built where behind their sources, the papers laid where behind theirs |
+| `post-merge`, `post-rewrite`, `post-checkout` | after a pull, a rebase and a commit checked out: the images built where behind their sources, the papers laid where behind theirs; the code a pull or a rebase brought in held to the pre-commit's rules and its faults told (`host/tools/dev/incoming.py`) |
 
 This README is laid by `python host/tools/dev/readme.py` out of
 `docs/README.src.md`: its lists are read off the code, and what it names by

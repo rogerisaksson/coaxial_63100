@@ -18,6 +18,7 @@ from depends_audit_kit import (test_core_audit_leaks_deadlocks_and_regressor,
                                test_round3_audit_c11_ipc_caches_and_nan)
 from depends_round4_kit import test_round4_audit_leaks_bounds_and_failsafes
 from depends_round5_kit import test_round5_audit_leaks_ui_c11_and_firmware
+from depends_round6_kit import test_round6_audit_glue_bounds
 from gynoid_kit import Report
 
 #: The distribution depends-fake 1.4 as an installer leaves it: an extra that asks itself, one that asks an absent.
@@ -237,6 +238,15 @@ def test_hang_audit_static_lockdep_and_watchdog(report):
                  and 'C_UNSIGNED_GE_ZERO' in c_rules, (rules, c_rules))
     report.check('hang_static flags a while True loop without exit, not one its process ends (os._exit)',
                  spun == [3], spun)
+    waits = ('def served(go, done, sem, rig):\n'
+             '    go.acquire()\n'
+             '    while not sem.acquire(timeout=0.25):\n'
+             '        pass\n'
+             '    rig.acquire()\n'
+             '    done.release()\n')
+    staged = [(h['rule'], h['line']) for h in hang_static.staged_hits([('host/served.py', waits)])]
+    report.check("the pre-commit's rules on a staged text: a bare acquire with no timeout, not a bounded one or a rig's",
+                 staged == [('PY_MANUAL_LOCK_ACQUIRE', 2)], staged)
     with hang_audit.lockdep_guard(strict=False) as dep:
         la, lb = threading.Lock(), threading.Lock()
         with la:
@@ -261,13 +271,34 @@ def test_hang_audit_static_lockdep_and_watchdog(report):
                  pt['mode'] in ('pytest-timeout', 'unavailable') and pt['returncode'] == 0, pt)
 
 
+def test_the_hot_loops_rules_bite_and_the_tree_stands(report):
+    """`tools.dev.hot_static`, the pre-commit's: a branch, a loop, a thread, a held interpreter in a staged text
+    are each a hit, a part's C called with the interpreter let go is none; the tree as it stands holds none."""
+    from tools.dev import hot_static
+    call = 'r = ((part_i)(uintptr_t)fn)(a);\n'
+    staged = [(h['rule'], h['path'].rsplit('/', 1)[-1], h['line']) for h in hot_static.staged_hits([
+        ('host/machine/law/latent.py', 'x = 1 if y else 2\nfor k in z:\n    pass\n'),
+        ('host/machine/senses/observer.py', 'import threading\nt = threading.Thread(target=f)\n'),
+        ('host/tools/cores/wbc.py', 'import ctypes\nlib = ctypes.PyDLL(p)\n'),
+        ('host/tools/cores/quick_x.c', call + 'Py_BEGIN_ALLOW_THREADS\n' + call + 'Py_END_ALLOW_THREADS\n'),
+        ('host/terminal/menu.py', 'import threading\nt = threading.Thread(target=f) if a else None\n')])]
+    report.check("the hot loop's rules bite: a branch, a loop, a thread, a held interpreter - and none off the loop",
+                 staged == [('HOT_BRANCH', 'latent.py', 1), ('HOT_LOOP_OR_DICT', 'latent.py', 2),
+                            ('HOT_THREAD', 'observer.py', 2), ('HOT_GIL', 'quick_x.c', 1), ('HOT_GIL', 'wbc.py', 2)],
+                 staged)
+    hits, texts = hot_static.tree_hits()
+    report.check("the tree stands under the hot loop's rules", not hits and texts > 100,
+                 '; '.join('%s %s:%d' % (h['rule'], h['path'], h['line']) for h in hits[:6]) or '%d texts' % texts)
+
+
 ROSTER = (test_a_requirement_is_asked_by_the_name_it_writes, test_the_lock_pins_what_is_asked,
           test_windows_linux_and_ci_run_the_same_modules, test_a_module_s_distribution_is_written,
           test_the_tree_writes_what_it_asks, test_a_commit_removes_recordings_older_than_two_days,
           test_leak_audit_probes_and_markers, test_hang_audit_static_lockdep_and_watchdog,
           test_core_audit_leaks_deadlocks_and_regressor, test_round2_audit_c11_bounds_comm_and_cleanup,
           test_round3_audit_c11_ipc_caches_and_nan, test_round4_audit_leaks_bounds_and_failsafes,
-          test_round5_audit_leaks_ui_c11_and_firmware)
+          test_round5_audit_leaks_ui_c11_and_firmware, test_round6_audit_glue_bounds,
+          test_the_hot_loops_rules_bite_and_the_tree_stands)
 
 
 def main(argv=None):

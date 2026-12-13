@@ -304,9 +304,43 @@ def test_aside_close_reaps_after_kill(report):
                      p1.poll(), in1.closed, out1.closed, sentinel, p2.poll(), in2.closed, out2.closed))
 
 
+def test_aside_close_ends_a_send_never_read(report):
+    """A process stalled - alive, its stdin never read - holds a send in its write and the send holds the lock: the
+    close kills it past its wait, the send raises, the close returns. The close waited on that lock without end."""
+    import threading
+    import time
+    import psutil
+    from machine.process import aside
+    stalled, said = aside.Aside('machine.way.planner', 'reap-stalled').start(), []
+    process = stalled.process
+    assert process is not None
+    psutil.Process(process.pid).suspend()
+
+    def sent():
+        try:
+            stalled.send(bytes(1 << 24))
+        except Exception as error:
+            said.append(type(error).__name__)
+    writer, closer = threading.Thread(target=sent, daemon=True), threading.Thread(target=stalled.close, args=(0.5,), daemon=True)
+    writer.start()
+    deadline = time.monotonic() + 20.0
+    while not stalled._lock.locked() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    t0 = time.monotonic()
+    closer.start()
+    closer.join(20.0)
+    took, hung = time.monotonic() - t0, closer.is_alive()
+    writer.join(5.0)
+    if process.poll() is None:
+        process.kill()
+    report.check('Aside.close ends a send its process never reads: killed past its wait, the send raised',
+                 not hung and said == ['MachineError'], 'closed %s in %.2f s, the send %s' % (not hung, took, said))
+
+
 ROSTER = [test_the_robots_fake_camera_tells_the_room, test_the_lodge_told_as_a_house, test_a_cabin_told_from_outside, test_the_lodge_from_its_deck, test_the_robots_registry_keeps_what_each_is,
           test_the_robots_picture_tells_past_its_map, test_the_robots_loop_sees_through_it, test_the_robots_vision_panel_holds_its_view,
-          test_the_robots_page_keeps_its_pace, test_aside_close_reaps_after_kill]
+          test_the_robots_page_keeps_its_pace, test_aside_close_reaps_after_kill,
+          test_aside_close_ends_a_send_never_read]
 
 
 def main(argv=None):

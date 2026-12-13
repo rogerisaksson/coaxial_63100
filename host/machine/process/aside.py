@@ -90,25 +90,39 @@ class Aside:
             code = 'still running'
         return '%s ended, exit code %s' % (self.name, code)
 
+    @staticmethod
+    def _cut(process):
+        """`process` killed where its end was not reached in time: a write it never reads ends, its lock let go."""
+        if process is not None and process.poll() is None:
+            process.kill()
+
     def _reap(self, wait=1.0, mark_closed=True):
-        with self._lock:
-            if mark_closed:
-                self._closed = True
-            process, into, out, listening = self.process, self.into, self.out, self._listening
-            if process is None:
-                return
-            self.process = self.into = self.out = None
-            self._listening = False
-            if into is not None:
-                try:
-                    pickle.dump(None, into)
-                except (OSError, ValueError, RuntimeError):
-                    pass
-                finally:
+        # A send may hold the lock in a write its process never reads, and the farewell below may stall alike:
+        # past `wait` s the process is killed, so neither holds this close for ever.
+        late = threading.Timer(wait, self._cut, (self.process,))
+        late.daemon = True
+        late.start()
+        try:
+            with self._lock:
+                if mark_closed:
+                    self._closed = True
+                process, into, out, listening = self.process, self.into, self.out, self._listening
+                if process is None:
+                    return
+                self.process = self.into = self.out = None
+                self._listening = False
+                if into is not None:
                     try:
-                        into.close()
+                        pickle.dump(None, into)
                     except (OSError, ValueError, RuntimeError):
                         pass
+                    finally:
+                        try:
+                            into.close()
+                        except (OSError, ValueError, RuntimeError):
+                            pass
+        finally:
+            late.cancel()
         if not listening and out is not None:
             try:
                 out.close()

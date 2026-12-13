@@ -39,12 +39,15 @@ int quick_law_ready(void)
   return 0;
 }
 
+/* An array's doubles read in place: in C's order and aligned, one test of its flags. */
+#define QUICK_LAID (NPY_ARRAY_C_CONTIGUOUS | NPY_ARRAY_ALIGNED)
+
 const double *quick_cf64(PyObject *o, Py_ssize_t min_size)
 {
   if (o == NULL || quick_ndarray == NULL || Py_TYPE(o) != quick_ndarray)
     return NULL;
   const PyArrayObject_fields *f = (const PyArrayObject_fields *)o;
-  if (!(f->flags & NPY_ARRAY_C_CONTIGUOUS) || f->descr->type_num != NPY_DOUBLE
+  if ((f->flags & QUICK_LAID) != QUICK_LAID || f->descr->type_num != NPY_DOUBLE
       || !PyArray_ISNBO(f->descr->byteorder))
     return NULL;
   npy_intp sz = 1;
@@ -58,7 +61,7 @@ double *quick_wf64(PyObject *o, Py_ssize_t min_size)
   if (o == NULL || quick_ndarray == NULL || Py_TYPE(o) != quick_ndarray)
     return NULL;
   const PyArrayObject_fields *f = (const PyArrayObject_fields *)o;
-  if (!(f->flags & NPY_ARRAY_C_CONTIGUOUS) || !(f->flags & NPY_ARRAY_WRITEABLE)
+  if ((f->flags & (QUICK_LAID | NPY_ARRAY_WRITEABLE)) != (QUICK_LAID | NPY_ARRAY_WRITEABLE)
       || f->descr->type_num != NPY_DOUBLE || !PyArray_ISNBO(f->descr->byteorder))
     return NULL;
   npy_intp sz = 1;
