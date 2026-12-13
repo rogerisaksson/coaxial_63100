@@ -21,7 +21,8 @@ its own (cProfile on this interpreter mixes threads): each function's own share 
 it calls - a sample waits on the interpreter's lock, so a C call holding it is under-counted. `--time` wraps each
 function named (a module's, or a class's in it, where the robot's code calls it through its module or its object) in a
 wall clock: its calls, its seconds with what it calls, its share of the errand's wall time; `--calls` profiles the
-hot passes call by call - each function's calls, its own time (`calls.Calls`); `--here` keeps the robot's
+hot passes call by call - each function's calls, its own time (`calls.Calls`); `--split` times functions on the
+law's passes and the others apart (`split.Split`); `--here` keeps the robot's
 vision in this process (`vision.Here`, a run's), its look's own parts timed so - its bits the same either way.
 `--blind` lays the robot with its eyes not its own - its registry on the world's boxes, no camera - and tells a sha1
 over every pass's qpos, qvel and ctrl: its bits the same at any pace and on any host's load, as its errands' ends with
@@ -370,6 +371,22 @@ def timed(names):
     return kept
 
 
+def _split(names):
+    """A Split of the functions `names` (dotted: a module's, or a class's in it), or None for none."""
+    if not names:
+        return None
+    from machine.process import sprung
+    from tools.sim.split import Split
+    codes = {}
+    for name in names:
+        parts = name.split('.')
+        owner, k = _module(parts)
+        for part in parts[k:]:
+            owner = getattr(owner, part)
+        codes[name] = owner.__code__
+    return Split(lambda: hot_now() != COLD[0], codes, sprung.passed.__code__, sprung._law_pass.__code__)
+
+
 def _module(parts):
     """(the longest module `parts` begin with, imported; how many of them it takes)."""
     import importlib
@@ -414,6 +431,8 @@ def main(argv=None):
                    help="each hot pass's wall time: its percentiles, the late ones, the collector's pauses (Ticks)")
     p.add_argument('--calls', action='store_true',
                    help="the hot passes profiled call by call: each function's calls and own time (calls.Calls)")
+    p.add_argument('--split', nargs='+', default=(),
+                   help="functions by dotted name, timed on the law's passes and the others apart (split.Split)")
     args = p.parse_args(argv)
     from machine.process.placed import BENCH, FLOAT
     COLD[0] = args.cold
@@ -436,9 +455,10 @@ def main(argv=None):
         if not args.profile:
             kept, t0 = timed(args.time), time.perf_counter()
             profiled = Calls(lambda: hot_now() != COLD[0]) if args.calls else None
+            split = _split(args.split)
             line = paced(name, args.here, args.blind, ticked)
             end = time.perf_counter()
-            for told in profiled.lines() if profiled is not None else ():
+            for told in (profiled.lines() if profiled is not None else []) + (split.lines() if split else []):
                 print(told)
             for told in ticked or ():
                 print(told)
