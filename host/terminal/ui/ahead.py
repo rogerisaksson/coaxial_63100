@@ -37,6 +37,7 @@ import types
 
 from machine.process import collector, placed
 from machine.process.apart import CONTEXT
+from terminal.ui import frame_trace
 
 #: How often a page waiting on a drawing looks whether the drawing's worker still runs, s. A drawing is waited
 #: for while its worker runs - the robot's first frame loads its meshes and its raster, 4 s on an idle core and
@@ -212,15 +213,19 @@ class Ahead:
                     try:
                         said = self._drawn.get(timeout=self.grace_s)
                     except queue.Empty:
-                        self.behind = self._calls - self._of
-                        return self._shown
+                        return self._told()
                 else:
-                    self.behind = self._calls - self._of
-                    return self._shown
+                    return self._told()
             self._shown, self._of = _word(said), self._at
         self._asks.put((args, kwargs))
         self._asked, self._at = True, self._calls
+        return self._told()
+
+    def _told(self):
+        """The drawing shown, `behind` the calls since it was asked - 1 a frame's own, more one shown again -, a
+        line of the frame trace (`frame_trace`)."""
         self.behind = self._calls - self._of
+        frame_trace.told('drawing', self.behind)
         return self._shown
 
     def close(self, wait=1.0):

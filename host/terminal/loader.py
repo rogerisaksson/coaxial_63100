@@ -308,7 +308,9 @@ def main(argv=None):
         args.port = tier.kept()[1] if interactive and not args.simulated else PORT
     if interactive:
         from machine.process import placed
+        from terminal.ui import stalls
         placed.interactive()
+        stalls.enable()
     state = fresh()
     tubed = sys.stdout.isatty() and not args.frames
     if interactive and not tubed:

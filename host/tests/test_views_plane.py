@@ -304,6 +304,59 @@ def test_a_frame_is_scanned_in_c_as_its_twin_scans_it(report):
                  whole[0] == crt_fx.MAX_HALO and (5, 5) in whole[3] and (5, 6) in whole[3], (whole[0], len(whole[3])))
 
 
+def test_a_late_frame_names_what_loads_the_machine(report):
+    """A frame begun a refresh past its slot has the machine's load reported (`stalls`): its threads busy and the
+    heaviest processes, each process's load read - this one's as it spins -; none where reports are off (a test's, the
+    harness's), one at most every REPORT_S where on; the frame trace a line a call where COAXIAL_FRAME_TRACE names a
+    file, none where it names none."""
+    import json
+    import os
+    import tempfile
+    import threading
+    import time
+    from terminal.ui import frame_trace, stalls
+    folder = tempfile.mkdtemp(prefix='stalls_')
+    log, traced = os.path.join(folder, 'stalls.log'), os.path.join(folder, 'frames.txt')
+    # a spinning thread's process read busy: a tenth of a core at least, its core shared with a relay's other
+    # batons (0.44 in a Linux container's relay, 0.92 alone)
+    until, SPUN = time.monotonic() + 1.5, 0.1
+    spin = threading.Thread(target=lambda: [None for _ in iter(lambda: time.monotonic() < until, False)])
+    spin.start()
+    line = stalls.report('late', 0.052, log=log)
+    _busy, everyone = stalls.loaded(top=1 << 16)
+    spin.join()
+    with open(log, encoding='utf-8') as f:
+        kept = json.loads(f.read())
+    mine = [r for r in everyone if r[1] == os.getpid()]
+    report.check("a late frame reports the threads busy and the heaviest processes, each one's load read",
+                 kept == line and line['kind'] == 'late' and line['by_ms'] == 52.0 and line['busy'] > 0.5
+                 and 0 < len(line['top']) <= stalls.TOP and mine and mine[0][3] >= SPUN, (line['busy'], mine))
+    was, threads = (stalls._LAST[0], stalls._ON[0]), threading.active_count()
+    stalls._ON[0] = False
+    stalls.missed('late', 0.05)
+    off = threading.active_count() - threads
+    stalls._ON[0], stalls._LAST[0] = True, time.monotonic()
+    stalls.missed('late', 0.05)
+    report.check('none reported where reports are off; where on, one at most every REPORT_S: one asked within it '
+                 'starts none', off == 0 and threading.active_count() == threads, (off, threading.active_count() - threads))
+    stalls._LAST[0], stalls._ON[0] = was
+    os.environ[frame_trace.TRACE] = traced
+    try:
+        frame_trace.told('clock', 1.0, 2.5)
+    finally:
+        os.environ.pop(frame_trace.TRACE)
+    frame_trace.told('drawing', 1)
+    frame_trace._closed()
+    with open(traced, encoding='ascii') as f:
+        lines = f.read().split('\n')
+    report.check('the frame trace a line a call where its variable names a file, none where it names none',
+                 len(lines) == 2 and lines[0].startswith('clock ') and lines[0].endswith(' 1.000000 2.500000'),
+                 lines)
+    for name in (log, traced):
+        os.remove(name)
+    os.rmdir(folder)
+
+
 ROSTER = (
     test_a_frame_is_written_from_its_cell_planes,
     test_a_terminal_that_stops_reading_holds_no_frame_loop,
@@ -311,6 +364,7 @@ ROSTER = (
     test_a_row_is_read_in_c_as_its_twin_reads_it,
     test_a_laid_drawing_is_read_in_c_as_its_twin_reads_it,
     test_a_frame_is_scanned_in_c_as_its_twin_scans_it,
+    test_a_late_frame_names_what_loads_the_machine,
 )
 
 

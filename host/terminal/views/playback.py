@@ -8,6 +8,8 @@ At an even pace, blended between two: the robot's own (`_blended`), a craft's (`
 """
 import math
 
+from terminal.ui import frame_trace
+
 #: The page plays the robot back LAG_S of its time behind the newest state said, its clock's pace the
 #: robot's process's ratio to real time and CATCH_UP of the lag's error a second, eased over PACE_S; a buffer
 #: of KEEP_S; a frame plays MOST_S of the wall at the most, STEADY_S held (`steady`), and STEADY_MIN_PACE
@@ -73,6 +75,9 @@ class Playback:
         a = self.states[max(0, after - 1)]
         span = b['t'] - a['t']
         k = 0.0 if span <= 1e-9 else max(0.0, min(1.0, (self.shown - a['t']) / span))
+        told = self.states[-1]
+        frame_trace.told('clock', wall, self.shown, newest, self.pace, told.get('epoch', 0), told.get('ratio', 1.0),
+                         told.get('headroom', 1.0), len(self.states))
         return dict(b, t=self.shown, **self.blend(a, b, k))
 
 
