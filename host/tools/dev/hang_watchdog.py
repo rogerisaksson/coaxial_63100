@@ -9,7 +9,7 @@ import subprocess
 import sys
 import time
 
-from tools import HOST, REPO
+from tools import HOST
 from tools.dev import focus, leak_audit
 
 #: Default concurrent host suites audited by `lockdep` and `watchdog`.

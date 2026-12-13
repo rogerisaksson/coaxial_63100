@@ -93,12 +93,14 @@ def inside(kind, jobs, suites):
     its own time - its work over that pace (`machine_detector.expected`), `kind`'s slowdown on it -, then what each
     told: its reports, cut at its time (not judged: none passes unrun), red with none. 1 where any is."""
     from tools.dev import machine_detector
+    # the pace measured and anything this process loads laid plain first: a core built under the sanitizer and
+    # loaded here, its runtime not preloaded, ended this process at once ("runtime does not come first")
+    pace = machine_detector.paced(jobs)
+    took = machine_detector.expected({}, {}, pace, suites=suites)
     _built(kind)
     os.makedirs('/tmp/san', exist_ok=True)
     with open('/tmp/tsan.supp', 'w', encoding='utf-8') as f:
         f.write('called_from_lib:libgallium\ncalled_from_lib:libLLVM\n')
-    pace = machine_detector.paced(jobs)
-    took = machine_detector.expected({}, {}, pace, suites=suites)
     marks, slow = KINDS[kind][2], KINDS[kind][3]
     subprocess.run([sys.executable, '-X', 'utf8', '-c', 'from tools.cores import native, quick, wbc; '
                     'native.ensure(); quick.module(); wbc.library()'], env=_env(kind, 'build'), check=False)
