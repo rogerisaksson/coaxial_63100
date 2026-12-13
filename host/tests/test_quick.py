@@ -345,7 +345,8 @@ def test_warm_only_and_cache_fallbacks(report, c):
 
 def test_warmed_errand_hulls_and_content_stamp(report, c):
     """`warmed._errand` and `_hold_hulls` read `pace.Run.s['g']` without `AttributeError`, `compiling._read` clears a
-    machine on its `DONE` line, and `kept.stamp` stays invariant across timestamp-only touches."""
+    machine on its `DONE` line - a stopped run's reader none a newer run put, `stop` none a warm-up holds -, and
+    `kept.stamp` stays invariant across timestamp-only touches."""
     import io
     import tempfile
     from machine.law import barrier
@@ -382,7 +383,7 @@ def test_warmed_errand_hulls_and_content_stamp(report, c):
         def poll(self):
             return 0
 
-        def wait(self):
+        def wait(self, timeout=None):
             return 0
 
     done_seen = []
@@ -394,10 +395,18 @@ def test_warmed_errand_hulls_and_content_stamp(report, c):
                            done=lambda m: (done_seen.append(m), compiling.STATE.pop(m, None)))
         robot_cleared = 'robot' not in compiling.STATE and 'quad' in compiling.STATE
         fault_said = warmed.told(FakeProc('AttributeError: boom\n'))
+        newer = FakeProc('')
+        with compiling._LOCK:
+            compiling._RUN[0], compiling._ITS[0] = newer, ('robot',)
+            compiling.STATE.update(robot=[0.0, 'WAITING', 0.0], raster=[0.1, 'MESH', 0.0])
+        compiling._read(FakeProc('step robot 0.5 STANDING\ndone robot 39 0 0 4.2\n'), ['robot'])
+        kept_newer = compiling.STATE['robot'][1] == 'WAITING' and compiling._RUN[0] is newer
+        compiling.stop()
+        stop_own = 'raster' in compiling.STATE and 'robot' not in compiling.STATE
     finally:
         with compiling._LOCK:
-            compiling.STATE.pop('robot', None)
-            compiling.STATE.pop('quad', None)
+            for m in ('robot', 'quad', 'raster'):
+                compiling.STATE.pop(m, None)
 
     with tempfile.TemporaryDirectory() as tmp:
         src = os.path.join(tmp, 'probe.py')
@@ -424,8 +433,10 @@ def test_warmed_errand_hulls_and_content_stamp(report, c):
                  calls[0] == ([4, 11], False) and calls[1][0] == list(barrier.HULLS) and calls[1][1] is False
                  and fake.told == [{'twist': (0.5, 0.0, 0.0)}] and fake.ran == [1.0]
                  and done_seen == ['robot'] and robot_cleared and '39 parts held' in said.get('robot', '')
-                 and fault_said.get('_fault') == 'AttributeError: boom' and s1 == s2 and s2 != s3,
-                 'calls=%s done=%s s1==s2=%s s2!=s3=%s' % (calls[:2], done_seen, s1 == s2, s2 != s3))
+                 and fault_said.get('_fault') == 'AttributeError: boom' and s1 == s2 and s2 != s3
+                 and kept_newer and stop_own,
+                 'calls=%s done=%s s1==s2=%s s2!=s3=%s newer=%s own=%s' % (calls[:2], done_seen, s1 == s2, s2 != s3,
+                                                                          kept_newer, stop_own))
 
 
 def test_the_terminals_compile_keeps_the_order_asked(report, c):

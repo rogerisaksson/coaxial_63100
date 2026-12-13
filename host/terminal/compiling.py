@@ -18,8 +18,10 @@ import time
 #: is under way; a machine not here is done or was never behind.
 STATE: dict = {}
 _LOCK = threading.Lock()
-#: The compile's process while it runs, generation counter, and one-shot atexit guard plus reap timeout (s).
+#: The compile's process while it runs and the machines it compiles, generation counter, and one-shot atexit
+#: guard plus reap timeout (s).
 _RUN: list = [None]
+_ITS: list = [()]
 _GEN: list = [0]
 _ATEXIT: list = [False]
 _STOP_WAIT_S = 1.0
@@ -85,6 +87,7 @@ def start(machines):
             return []
         STATE.update({m: [0.0, 'WAITING', began] for m in ordered})
         run = _RUN[0] = warmed.started(ordered)
+        _ITS[0] = tuple(ordered)
         if not _ATEXIT[0]:
             # Windows ends no child with its parent: a terminal closed mid-compile left it building on.
             atexit.register(stop)
@@ -94,26 +97,31 @@ def start(machines):
 
 
 def _read(run, behind):
-    """`run`'s lines into STATE as they come, each machine let go at its end - its last line's, or the run's."""
+    """`run`'s lines into STATE as they come, each machine let go at its end - its last line's, or the run's -, while
+    `run` is the compile's: stopped, its reader read on 0.6-0.9 s and let go the machines a compile begun since had
+    put in STATE, their entries chosen while that one compiled them."""
     from tools.sim import warmed
 
     def step(machine, share, text):
         with _LOCK:
+            if _RUN[0] is not run:
+                return
             for m in behind[:behind.index(machine)] if machine in behind else ():
                 STATE.pop(m, None)
             if machine in STATE:
                 STATE[machine][:2] = [share, text]
     def done(machine):
         with _LOCK:
-            STATE.pop(machine, None)
+            if _RUN[0] is run:
+                STATE.pop(machine, None)
     try:
         warmed.told(run, step, done)
     finally:
         with _LOCK:
-            for m in behind:
-                STATE.pop(m, None)
             if _RUN[0] is run:
-                _RUN[0] = None
+                for m in behind:
+                    STATE.pop(m, None)
+                _RUN[0], _ITS[0] = None, ()
 
 
 def busy(machine):
@@ -142,12 +150,14 @@ def said(machine, now=None):
 
 
 def stop():
-    """The compile ended where it runs: its machines left as they stand, compiled again when next behind."""
+    """The compile ended where it runs: its machines left as they stand, compiled again when next behind - its own
+    entries let go, not those a warm-up still building (`note`) holds."""
     with _LOCK:
         _GEN[0] += 1
-        run = _RUN[0]
-        _RUN[0] = None
-        STATE.clear()
+        run, its = _RUN[0], _ITS[0]
+        _RUN[0], _ITS[0] = None, ()
+        for m in its:
+            STATE.pop(m, None)
     if run is not None:
         if run.poll() is None:
             from tools.dev import focus
