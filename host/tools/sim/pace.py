@@ -20,7 +20,8 @@ the system moves them, unplaced. `--profile` samples the robot's main thread's s
 its own (cProfile on this interpreter mixes threads): each function's own share of the samples and its share with what
 it calls - a sample waits on the interpreter's lock, so a C call holding it is under-counted. `--time` wraps each
 function named (a module's, or a class's in it, where the robot's code calls it through its module or its object) in a
-wall clock: its calls, its seconds with what it calls, its share of the errand's wall time; `--here` keeps the robot's
+wall clock: its calls, its seconds with what it calls, its share of the errand's wall time; `--calls` profiles the
+hot passes call by call - each function's calls, its own time (`calls.Calls`); `--here` keeps the robot's
 vision in this process (`vision.Here`, a run's), its look's own parts timed so - its bits the same either way.
 `--blind` lays the robot with its eyes not its own - its registry on the world's boxes, no camera - and tells a sha1
 over every pass's qpos, qvel and ctrl: its bits the same at any pace and on any host's load, as its errands' ends with
@@ -44,7 +45,8 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.sim import ticks  # noqa: E402 - `tools` before numpy: OpenBLAS held to the relay's kernels (`tools.dev.arithmetic`)
+from tools.sim import ticks  # noqa: E402
+from tools.sim.calls import Calls  # noqa: E402 - `tools` before numpy: OpenBLAS held to the relay's kernels (`tools.dev.arithmetic`)
 
 #: W's twist; a sit or a lie held this long once there, s.
 WALK, HELD_S = (0.69, 0.0, 0.0), 3.0
@@ -410,6 +412,8 @@ def main(argv=None):
                         'not its hot pace\'s after it (COLD)')
     p.add_argument('--ticks', action='store_true',
                    help="each hot pass's wall time: its percentiles, the late ones, the collector's pauses (Ticks)")
+    p.add_argument('--calls', action='store_true',
+                   help="the hot passes profiled call by call: each function's calls and own time (calls.Calls)")
     args = p.parse_args(argv)
     from machine.process.placed import BENCH, FLOAT
     COLD[0] = args.cold
@@ -431,8 +435,11 @@ def main(argv=None):
         ticked = [] if args.ticks else None
         if not args.profile:
             kept, t0 = timed(args.time), time.perf_counter()
+            profiled = Calls(lambda: hot_now() != COLD[0]) if args.calls else None
             line = paced(name, args.here, args.blind, ticked)
             end = time.perf_counter()
+            for told in profiled.lines() if profiled is not None else ():
+                print(told)
             for told in ticked or ():
                 print(told)
             # a clock's share of the phase it counts: the robot's cold start's wall time to its first second, the
