@@ -146,7 +146,11 @@ typedef enum
     end - drive_model.c. */
 typedef struct
 {
-  float r, ld, lq, lambda, pole_pairs;
+  float r;
+  float ld;
+  float lq;
+  float lambda;
+  float pole_pairs;
   float sat;           /**< Ld bends by this fraction at i_sat of d current */
   float i_sat;
   float j;             /**< kg m^2 */
@@ -166,11 +170,14 @@ typedef struct
   float theta;         /**< electrical, the truth the rotor observer is judged by */
   float omega;         /**< electrical */
   float omega_lo;      /**< the low bits omega's sum drops */
-  float id, iq;        /**< in the rotor's own frame */
-  float id_prev, iq_prev;
+  float id;            /**< in the rotor's own frame */
+  float iq;
+  float id_prev;
+  float iq_prev;
   float duty_prev[DRIVE_PHASES]; /**< the pipeline: last step's duties */
   bool driven_prev;              /**< and whether its bridge switched */
-  float c, s;                    /**< cos/sin of theta at the sample */
+  float c;                       /**< cos of theta at the sample */
+  float s;                       /**< and its sin */
   float i_abc[DRIVE_PHASES];     /**< the sample's currents, noise-free */
   uint32_t rng;
 } drive_model_t;
@@ -187,9 +194,12 @@ typedef struct
 /** What the chain holds. */
 typedef struct
 {
-  float psi_a, psi_b;        /**< dual: the voltage model, held down */
-  float leak_a, leak_b;      /**< plain: the leaking integrator */
-  float pll_theta, pll_omega;/**< dual: the PLL's state */
+  float psi_a;               /**< dual: the voltage model, held down */
+  float psi_b;
+  float leak_a;              /**< plain: the leaking integrator */
+  float leak_b;
+  float pll_theta;           /**< dual: the PLL's state */
+  float pll_omega;
   float flux_theta;          /**< plain: its angle */
   float flux_omega;          /**< plain: its filtered speed */
   float dual_theta;          /**< what each reported this step */
@@ -198,7 +208,12 @@ typedef struct
   float omega;               /**< the blend's speed, rad/s electrical */
   float blend;               /**< 0 all dual, 1 all flux */
   float lambda_hat;          /**< |psi_r| - the magnets, across the gap */
-  float wc, cross, pll_kp, pll_ki, blend_lo, blend_hi;
+  float wc;
+  float cross;
+  float pll_kp;
+  float pll_ki;
+  float blend_lo;
+  float blend_hi;
   float ts;
   bool  valid;               /**< above wc, so there is a back-EMF at all */
 } drive_obs_t;
@@ -267,7 +282,9 @@ typedef struct
       records what its three blocks cost, so an interrupt that outgrew the
       period is read block by block rather than guessed at. */
   uint32_t (*cycles)(void);
-  uint32_t cyc_sample, cyc_step, cyc_advance;
+  uint32_t cyc_sample;
+  uint32_t cyc_step;
+  uint32_t cyc_advance;
 
   /* the rotor observer */
   float theta_hat;
@@ -287,10 +304,14 @@ typedef struct
   float omega_cmd;
 
   /* the current loop */
-  float xd, xq;                      /**< integrators, V */
-  float id, iq;                      /**< this period, in the loop frame */
-  float vd, vq;                      /**< this period's demand, V */
-  float va_out, vb_out;              /**< the fundamental applied, alpha/beta */
+  float xd;                          /**< integrators, V */
+  float xq;
+  float id;                          /**< this period, in the loop frame */
+  float iq;
+  float vd;                          /**< this period's demand, V */
+  float vq;
+  float va_out;                      /**< the fundamental applied, alpha/beta */
+  float vb_out;
   float vdc;
   float   fb_d[DRIVE_FB_RING];       /**< feedback ring, see feedback() */
   float   fb_q[DRIVE_FB_RING];

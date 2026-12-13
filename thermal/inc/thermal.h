@@ -39,6 +39,10 @@ typedef enum
 #define THERMAL_DRIVER(leg) ((thermal_node_t)(THERMAL_DRIVER_U + (leg)))
 #define THERMAL_PHASE(leg)  ((thermal_node_t)(THERMAL_PHASE_U + (leg)))
 #define THERMAL_PATCH(leg)  ((thermal_node_t)(THERMAL_PATCH_U + (leg)))
+/** The same nodes as indices into a node's array: the sum an int's, no enum's in it. */
+#define THERMAL_DRIVER_AT(leg) ((int)THERMAL_DRIVER_U + (leg))
+#define THERMAL_PHASE_AT(leg)  ((int)THERMAL_PHASE_U + (leg))
+#define THERMAL_PATCH_AT(leg)  ((int)THERMAL_PATCH_U + (leg))
 
 /** The thermistor's element sits in the centre patch, a driver's width from
     the V leg's patch: it is tied between those two, and it is the V leg's

@@ -26,7 +26,7 @@ static inline uint32_t neg(float x)
 {
   uint32_t u;
 
-  memcpy(&u, &x, sizeof(u));
+  (void)memcpy(&u, &x, sizeof(u));
   return 0U - (u >> 31);
 }
 
@@ -39,12 +39,13 @@ static inline uint32_t lt(float a, float b)
 /** `a` where `k` is none, `b` where it is all: by bits, neither one's value touched. */
 static inline float pick(uint32_t k, float a, float b)
 {
-  uint32_t ua, ub;
+  uint32_t ua;
+  uint32_t ub;
 
-  memcpy(&ua, &a, sizeof(ua));
-  memcpy(&ub, &b, sizeof(ub));
+  (void)memcpy(&ua, &a, sizeof(ua));
+  (void)memcpy(&ub, &b, sizeof(ub));
   ua = (ua & ~k) | (ub & k);
-  memcpy(&a, &ua, sizeof(a));
+  (void)memcpy(&a, &ua, sizeof(a));
   return a;
 }
 
@@ -69,7 +70,7 @@ static inline uint32_t known(float x)
 {
   uint32_t u;
 
-  memcpy(&u, &x, sizeof(u));
+  (void)memcpy(&u, &x, sizeof(u));
   return ~(0U - ((AERO_EXP_LAST_F32 - (u & AERO_ABS_MASK_F32)) >> AERO_SIGN_SHIFT_F32));
 }
 

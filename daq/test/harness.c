@@ -1,19 +1,12 @@
 /** harness.c - A flat C API over daq/, so test_daq_core.py can run the
     acquisition engine on the host through ctypes. */
-#include "daq.h"
+#include "harness.h"
 
 #include <string.h>
-
-#ifdef _WIN32
-#define API __declspec(dllexport)
-#else
-#define API
-#endif
 
 #define RING_MAX 65536U
 
 static daq_t   s_d;
-static uint8_t s_buf[RING_MAX];
 static int16_t s_words[DAQ_MAX_SENSORS][DAQ_SENSOR_WORDS];
 static int     s_holds;
 
@@ -33,7 +26,7 @@ static void snapshot(void *ctx, uint16_t sensors,
 {
   (void)ctx;
   (void)sensors;
-  memcpy(words, s_words, sizeof(s_words));
+  (void)memcpy(words, s_words, sizeof(s_words));
 }
 
 /* ---- set-up ------------------------------------------------------------- */
@@ -41,10 +34,11 @@ static void snapshot(void *ctx, uint16_t sensors,
 API void daq_h_init(uint32_t bytes)
 {
   static const daq_guard_t guard = { hold, release };
+  static uint8_t s_buf[RING_MAX];
 
   daq_init(&s_d, s_buf, (bytes > RING_MAX) ? RING_MAX : bytes, &guard,
            snapshot, NULL);
-  memset(s_words, 0, sizeof(s_words));
+  (void)memset(s_words, 0, sizeof(s_words));
   s_holds = 0;
 }
 
@@ -63,7 +57,7 @@ API void daq_h_begin(uint8_t fields, uint16_t accumulate, uint16_t decimate,
 {
   daq_task_t task;
 
-  memset(&task, 0, sizeof(task));
+  (void)memset(&task, 0, sizeof(task));
   task.fields = fields;
   for (uint8_t f = 0U; f < DAQ_MAX_CHANNELS; f++)
   {
@@ -84,7 +78,7 @@ API void daq_h_stop(void)           { daq_stop(&s_d); }
 API void daq_h_lose_power(void)     { daq_lose_power(&s_d); }
 API void daq_h_words(const int16_t *words)
 {
-  memcpy(s_words, words, sizeof(s_words));
+  (void)memcpy(s_words, words, sizeof(s_words));
 }
 
 /* ---- samples in --------------------------------------------------------- */
@@ -145,7 +139,7 @@ static void sections_of(const float *coeffs, uint8_t count,
 API const char *daq_h_set_filter(const float *coeffs, uint8_t count,
                                  uint16_t decimate)
 {
-  filter_biquad_t sections[FILTER_MAX_SECTIONS] = {{0}};
+  filter_biquad_t sections[FILTER_MAX_SECTIONS] = {0};
 
   sections_of(coeffs, count, sections);
   return daq_set_filter(&s_d, sections, count, decimate);
@@ -155,7 +149,7 @@ API const char *daq_h_set_rung(uint8_t rung, uint16_t boxcar,
                                const float *coeffs, uint8_t count,
                                uint16_t decimate)
 {
-  filter_biquad_t sections[FILTER_MAX_SECTIONS] = {{0}};
+  filter_biquad_t sections[FILTER_MAX_SECTIONS] = {0};
 
   sections_of(coeffs, count, sections);
   return daq_set_rung(&s_d, rung, boxcar, sections, count, decimate);

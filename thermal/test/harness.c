@@ -1,21 +1,14 @@
 /** harness.c - A flat C API over thermal/, so test_thermal_core.py can run
     the observer and its envelope on the host through ctypes. */
-#include "thermal.h"
-#include "thermal_ident.h"
+#include "harness.h"
 
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
-#ifdef _WIN32
-#define API __declspec(dllexport)
-#else
-#define API
-#endif
-
 /* BUDGET_ORDER: worst, worst_node, millis_to_limit, throttling, tripped,
    derate, then used[0..N-1], then soak_j[0..N-1]. */
-#define BUDGET_SLOTS (6 + 2 * THERMAL_NODES)
+#define BUDGET_SLOTS (6 + (2 * (int)THERMAL_NODES))
 
 /* LOAD_ORDER: phase_amps[0..2], duty[0..2], link_volts, link_amps,
    switching, afe_on, phase_sq[0..2], speed_rpm, t_dead_s. */
@@ -58,16 +51,18 @@ API int thm_loss_slots(void)
 /** Which two nodes an edge joins; -1 for no such edge. */
 API int thm_edge_end(int edge, int which)
 {
-  if ((edge < 0) || (edge >= THERMAL_EDGES))
+  int node = -1;
+
+  if ((edge >= 0) && (edge < THERMAL_EDGES))
   {
-    return -1;
+    node = (which != 0) ? (int)thermal_edge(edge).b : (int)thermal_edge(edge).a;
   }
-  return which ? (int)thermal_edge(edge).b : (int)thermal_edge(edge).a;
+  return node;
 }
 
 API thermal_t *thm_new(float celsius)
 {
-  thermal_t *th = calloc(1U, sizeof(*th));
+  thermal_t *th = (thermal_t *)calloc(1U, sizeof(*th));
   thermal_cfg_t cfg;
 
   if (th != NULL)
@@ -104,21 +99,25 @@ API void thm_place(thermal_t *th, int node, float celsius)
 
 API float thm_at(const thermal_t *th, int node)
 {
-  if ((th == NULL) || (node < 0) || (node >= (int)THERMAL_NODES))
+  float t = NAN;
+
+  if ((th != NULL) && (node >= 0) && (node < (int)THERMAL_NODES))
   {
-    return NAN;
+    t = th->t[node];
   }
-  return th->t[node];
+  return t;
 }
 
 API int thm_set_node(thermal_t *th, int node, float k_per_w, float capacity)
 {
-  if ((th == NULL) || (node < 0) || (node >= (int)THERMAL_NODES))
+  int set = 0;
+
+  if ((th != NULL) && (node >= 0) && (node < (int)THERMAL_NODES))
   {
-    return 0;
+    set = thermal_set_node(th, (thermal_node_t)node, k_per_w, capacity)
+          ? 1 : 0;
   }
-  return thermal_set_node(th, (thermal_node_t)node, k_per_w, capacity)
-         ? 1 : 0;
+  return set;
 }
 
 API int thm_set_edge(thermal_t *th, int edge, float k_per_w)
@@ -133,29 +132,31 @@ API int thm_set_board(thermal_t *th, float to_ambient, float capacity)
 
 API float thm_edge_r(const thermal_t *th, int edge)
 {
-  if ((th == NULL) || (edge < 0) || (edge >= THERMAL_EDGES))
+  float r = NAN;
+
+  if ((th != NULL) && (edge >= 0) && (edge < THERMAL_EDGES))
   {
-    return NAN;
+    r = th->cfg.r_edge[edge];
   }
-  return th->cfg.r_edge[edge];
+  return r;
 }
 
 /** The whole node table, CFG_ORDER per node, `out` CFG_PER_NODE * N long. */
 API void thm_cfg(const thermal_t *th, float *out)
 {
-  if ((th == NULL) || (out == NULL))
+  if ((th != NULL) && (out != NULL))
   {
-    return;
-  }
-  for (int i = 0; i < (int)THERMAL_NODES; i++)
-  {
-    const thermal_node_cfg_t *n = &th->cfg.node[i];
+    for (int i = 0; i < (int)THERMAL_NODES; i++)
+    {
+      const thermal_node_cfg_t *n = &th->cfg.node[i];
+      const int at = CFG_PER_NODE * i;
 
-    out[CFG_PER_NODE * i + 0] = n->capacity;
-    out[CFG_PER_NODE * i + 1] = n->to_ambient;
-    out[CFG_PER_NODE * i + 2] = n->area_share;
-    out[CFG_PER_NODE * i + 3] = n->rth_die;
-    out[CFG_PER_NODE * i + 4] = n->forced;
+      out[at] = n->capacity;
+      out[at + 1] = n->to_ambient;
+      out[at + 2] = n->area_share;
+      out[at + 3] = n->rth_die;
+      out[at + 4] = n->forced;
+    }
   }
 }
 
@@ -163,15 +164,14 @@ API void thm_cfg(const thermal_t *th, float *out)
     board_rad_share, ntc_sees, ntc_tau_s. */
 API void thm_bulk(const thermal_t *th, float *out)
 {
-  if ((th == NULL) || (out == NULL))
+  if ((th != NULL) && (out != NULL))
   {
-    return;
+    out[0] = th->cfg.board_to_ambient;
+    out[1] = th->cfg.board_cal_rise_k;
+    out[2] = th->cfg.board_rad_share;
+    out[3] = th->cfg.ntc_sees;
+    out[4] = th->cfg.ntc_tau_s;
   }
-  out[0] = th->cfg.board_to_ambient;
-  out[1] = th->cfg.board_cal_rise_k;
-  out[2] = th->cfg.board_rad_share;
-  out[3] = th->cfg.ntc_sees;
-  out[4] = th->cfg.ntc_tau_s;
 }
 
 /** The model's network as `app` has it, in place (thermal_application). */
@@ -190,7 +190,7 @@ API float thm_air_rpm(int app, float speed_rpm, float airspeed_m_s)
 
   thermal_defaults(&cfg);
   thermal_application(&cfg, (thermal_app_t)app);
-  memset(&load, 0, sizeof load);
+  (void)memset(&load, 0, sizeof load);
   load.speed_rpm = speed_rpm;
   load.airspeed_m_s = airspeed_m_s;
   return thermal_air_rpm(&cfg, &load);
@@ -212,28 +212,32 @@ API float thm_ntc(const thermal_t *th)
 
 API float thm_capacity(const thermal_t *th, int node)
 {
-  if ((th == NULL) || (node < 0) || (node >= (int)THERMAL_NODES))
+  float capacity = NAN;
+
+  if ((th != NULL) && (node >= 0) && (node < (int)THERMAL_NODES))
   {
-    return NAN;
+    capacity = th->cfg.node[node].capacity;
   }
-  return th->cfg.node[node].capacity;
+  return capacity;
 }
 
 API float thm_to_ambient_at(const thermal_t *th, int node, float rise_k,
                             float speed_rpm)
 {
-  if (th == NULL)
+  float r = NAN;
+
+  if (th != NULL)
   {
-    return NAN;
+    r = thermal_to_ambient_at(&th->cfg, (thermal_node_t)node, rise_k,
+                              speed_rpm);
   }
-  return thermal_to_ambient_at(&th->cfg, (thermal_node_t)node, rise_k,
-                               speed_rpm);
+  return r;
 }
 
 /** LOAD_ORDER into the struct - one place. */
 static void load_from(thermal_load_t *in, const float *load)
 {
-  memset(in, 0, sizeof(*in));
+  (void)memset(in, 0, sizeof(*in));
   in->phase_amps[0] = load[0];
   in->phase_amps[1] = load[1];
   in->phase_amps[2] = load[2];
@@ -261,29 +265,28 @@ API void thm_step_at(thermal_t *th, const float *watt,
   thermal_load_t load;
   const float ambient = (th != NULL) ? th->ambient : 0.0f;
 
-  if ((th == NULL) || (watt == NULL))
+  if ((th != NULL) && (watt != NULL))
   {
-    return;
+    (void)memset(&p, 0, sizeof(p));
+    (void)memset(&load, 0, sizeof(load));
+    for (int i = 0; i < (int)THERMAL_NODES; i++)
+    {
+      p.watt[i] = watt[i];
+    }
+    seen.ntc_c = ntc_c;
+    seen.afe_c = afe_c;
+    seen.mcu_c = mcu_c;
+    load.speed_rpm = speed_rpm;
+    thermal_step(th, &p, &seen, &load, dt_s);
+    th->ambient = ambient;               /* the room does not drift here */
   }
-  memset(&p, 0, sizeof(p));
-  memset(&load, 0, sizeof(load));
-  for (int i = 0; i < (int)THERMAL_NODES; i++)
-  {
-    p.watt[i] = watt[i];
-  }
-  seen.ntc_c = ntc_c;
-  seen.afe_c = afe_c;
-  seen.mcu_c = mcu_c;
-  load.speed_rpm = speed_rpm;
-  thermal_step(th, &p, &seen, &load, dt_s);
-  th->ambient = ambient;               /* the room does not drift here */
 }
 
 static void soa_from(thermal_soa_t *soa, const float *limit_c,
                      const float *trip_c, float throttle_at,
                      float lookahead_s, const float *undriven)
 {
-  memset(soa, 0, sizeof(*soa));
+  (void)memset(soa, 0, sizeof(*soa));
   for (int i = 0; i < (int)THERMAL_NODES; i++)
   {
     soa->limit_c[i] = limit_c[i];
@@ -308,28 +311,27 @@ API void thm_budget_capped(const thermal_t *th, const float *watt,
   thermal_soa_t soa;
   thermal_budget_t b;
 
-  if ((th == NULL) || (watt == NULL) || (limit_c == NULL) || (out == NULL))
+  if ((th != NULL) && (watt != NULL) && (limit_c != NULL) && (out != NULL))
   {
-    return;
-  }
-  memset(&p, 0, sizeof(p));
-  for (int i = 0; i < (int)THERMAL_NODES; i++)
-  {
-    p.watt[i] = watt[i];
-  }
-  soa_from(&soa, limit_c, trip_c, throttle_at, lookahead_s, undriven);
-  thermal_budget(th, &p, &soa, &b);
+    (void)memset(&p, 0, sizeof(p));
+    for (int i = 0; i < (int)THERMAL_NODES; i++)
+    {
+      p.watt[i] = watt[i];
+    }
+    soa_from(&soa, limit_c, trip_c, throttle_at, lookahead_s, undriven);
+    thermal_budget(th, &p, &soa, &b);
 
-  out[0] = (float)b.worst / 255.0f;
-  out[1] = (float)b.worst_node;
-  out[2] = (float)b.millis_to_limit;
-  out[3] = b.throttling ? 1.0f : 0.0f;
-  out[4] = b.tripped ? 1.0f : 0.0f;
-  out[5] = b.derate;
-  for (int i = 0; i < (int)THERMAL_NODES; i++)
-  {
-    out[6 + i] = (float)b.used[i] / 255.0f;
-    out[6 + (int)THERMAL_NODES + i] = b.soak_j[i];
+    out[0] = (float)b.worst / 255.0f;
+    out[1] = (float)b.worst_node;
+    out[2] = (float)b.millis_to_limit;
+    out[3] = b.throttling ? 1.0f : 0.0f;
+    out[4] = b.tripped ? 1.0f : 0.0f;
+    out[5] = b.derate;
+    for (int i = 0; i < (int)THERMAL_NODES; i++)
+    {
+      out[6 + i] = (float)b.used[i] / 255.0f;
+      out[6 + (int)THERMAL_NODES + i] = b.soak_j[i];
+    }
   }
 }
 
@@ -350,35 +352,37 @@ API float thm_node_derate(const thermal_t *th, const float *watt,
 {
   thermal_power_t p;
   thermal_soa_t soa;
+  float derate = NAN;
 
-  if ((th == NULL) || (watt == NULL) || (limit_c == NULL))
+  if ((th != NULL) && (watt != NULL) && (limit_c != NULL))
   {
-    return NAN;
+    (void)memset(&p, 0, sizeof(p));
+    for (int i = 0; i < (int)THERMAL_NODES; i++)
+    {
+      p.watt[i] = watt[i];
+    }
+    soa_from(&soa, limit_c, NULL, throttle_at, lookahead_s, undriven);
+    derate = thermal_node_derate(th, &p, &soa, (thermal_node_t)node);
   }
-  memset(&p, 0, sizeof(p));
-  for (int i = 0; i < (int)THERMAL_NODES; i++)
-  {
-    p.watt[i] = watt[i];
-  }
-  soa_from(&soa, limit_c, NULL, throttle_at, lookahead_s, undriven);
-  return thermal_node_derate(th, &p, &soa, (thermal_node_t)node);
+  return derate;
 }
 
 /** The junction on a node at a power split. */
 API float thm_junction(const thermal_t *th, const float *watt, int node)
 {
   thermal_power_t p;
+  float at = NAN;
 
-  if ((th == NULL) || (watt == NULL))
+  if ((th != NULL) && (watt != NULL))
   {
-    return NAN;
+    (void)memset(&p, 0, sizeof(p));
+    for (int i = 0; i < (int)THERMAL_NODES; i++)
+    {
+      p.watt[i] = watt[i];
+    }
+    at = thermal_junction(th, &p, (thermal_node_t)node);
   }
-  memset(&p, 0, sizeof(p));
-  for (int i = 0; i < (int)THERMAL_NODES; i++)
-  {
-    p.watt[i] = watt[i];
-  }
-  return thermal_junction(th, &p, (thermal_node_t)node);
+  return at;
 }
 
 /** The power estimator. */
@@ -389,21 +393,20 @@ API void thm_power_r(const float *load, const float *phase_c, float r_phase,
   thermal_loss_t loss;
   thermal_power_t p;
 
-  if ((load == NULL) || (out == NULL))
+  if ((load != NULL) && (out != NULL))
   {
-    return;
-  }
-  load_from(&in, load);
+    load_from(&in, load);
 
-  thermal_losses(&loss);
-  if (r_phase > 0.0f)
-  {
-    loss.r_phase = r_phase;
-  }
-  thermal_power_estimate(&p, &in, &loss, phase_c);
-  for (int i = 0; i < (int)THERMAL_NODES; i++)
-  {
-    out[i] = p.watt[i];
+    thermal_losses(&loss);
+    if (r_phase > 0.0f)
+    {
+      loss.r_phase = r_phase;
+    }
+    thermal_power_estimate(&p, &in, &loss, phase_c);
+    for (int i = 0; i < (int)THERMAL_NODES; i++)
+    {
+      out[i] = p.watt[i];
+    }
   }
 }
 
@@ -416,15 +419,15 @@ API float thm_coss_energy(float volts)
 }
 
 /* THE IDENTIFICATION beside an observer. */
-typedef struct
+struct ident_box
 {
   thermal_ident_t id;
   thermal_cfg_t base;
-} ident_box_t;
+};
 
-API void *thm_ident_new(const thermal_t *th, float noise_k)
+API ident_box_t *thm_ident_new(const thermal_t *th, float noise_k)
 {
-  ident_box_t *box = calloc(1U, sizeof(*box));
+  ident_box_t *box = (ident_box_t *)calloc(1U, sizeof(*box));
 
   if ((box != NULL) && (th != NULL))
   {
@@ -434,7 +437,7 @@ API void *thm_ident_new(const thermal_t *th, float noise_k)
   return box;
 }
 
-API void thm_ident_free(void *box)
+API void thm_ident_free(ident_box_t *box)
 {
   free(box);
 }
@@ -442,97 +445,96 @@ API void thm_ident_free(void *box)
 /** One step of observer AND identifier: the scales applied to the observer,
     the observer stepped on the sensors, the identifier stepped beside it,
     the scales applied again if they moved. */
-API int thm_ident_run(void *box, thermal_t *th, const float *watt,
+API int thm_ident_run(ident_box_t *box, thermal_t *th, const float *watt,
                       float ntc_c, float afe_c, float mcu_c, float speed_rpm,
                       float dt_s)
 {
-  ident_box_t *b = (ident_box_t *)box;
   thermal_power_t p;
   thermal_sense_t seen;
   thermal_load_t load;
+  int moved_out = 0;
 
-  if ((b == NULL) || (th == NULL) || (watt == NULL))
+  if ((box != NULL) && (th != NULL) && (watt != NULL))
   {
-    return 0;
+    (void)memset(&p, 0, sizeof(p));
+    (void)memset(&load, 0, sizeof(load));
+    for (int i = 0; i < (int)THERMAL_NODES; i++)
+    {
+      p.watt[i] = watt[i];
+    }
+    seen.ntc_c = ntc_c;
+    seen.afe_c = afe_c;
+    seen.mcu_c = mcu_c;
+    load.speed_rpm = speed_rpm;
+
+    thermal_ident_apply(&box->id, &box->base, &th->cfg);
+    thermal_step(th, &p, &seen, &load, dt_s);
+    const bool moved = thermal_ident_step(&box->id, th, &box->base, &p, &load,
+                                          &seen, dt_s);
+
+    /* The room is the identification's: what the board's glue does after every
+       step. */
+    th->ambient = thermal_ident_ambient(&box->id);
+
+    if (moved)
+    {
+      thermal_ident_apply(&box->id, &box->base, &th->cfg);
+    }
+    moved_out = moved ? 1 : 0;
   }
-  memset(&p, 0, sizeof(p));
-  memset(&load, 0, sizeof(load));
-  for (int i = 0; i < (int)THERMAL_NODES; i++)
+  return moved_out;
+}
+
+API float thm_ident_scale(const ident_box_t *box, int which)
+{
+  float scale = NAN;
+
+  if ((box != NULL) && (which >= 0) && (which < (int)THERMAL_IDENT_PARAMS))
   {
-    p.watt[i] = watt[i];
+    scale = box->id.scale[which];
   }
-  seen.ntc_c = ntc_c;
-  seen.afe_c = afe_c;
-  seen.mcu_c = mcu_c;
-  load.speed_rpm = speed_rpm;
+  return scale;
+}
 
-  thermal_ident_apply(&b->id, &b->base, &th->cfg);
-  thermal_step(th, &p, &seen, &load, dt_s);
-  const bool moved = thermal_ident_step(&b->id, th, &b->base, &p, &load,
-                                        &seen, dt_s);
+API float thm_ident_sigma(const ident_box_t *box, int which)
+{
+  float sigma = NAN;
 
-  /* The room is the identification's: what the board's glue does after every
-     step. */
-  th->ambient = thermal_ident_ambient(&b->id);
-
-  if (moved)
+  if (box != NULL)
   {
-    thermal_ident_apply(&b->id, &b->base, &th->cfg);
+    sigma = thermal_ident_sigma(&box->id, (thermal_ident_param_t)which);
   }
-  return moved ? 1 : 0;
+  return sigma;
 }
 
-API float thm_ident_scale(const void *box, int which)
+API int thm_ident_state(const ident_box_t *box)
 {
-  if ((box == NULL) || (which < 0) || (which >= THERMAL_IDENT_PARAMS))
-  {
-    return NAN;
-  }
-  return ((const ident_box_t *)box)->id.scale[which];
+  return (box == NULL) ? -1 : (int)box->id.state;
 }
 
-API float thm_ident_sigma(const void *box, int which)
+API float thm_ident_innovation(const ident_box_t *box)
 {
-  if (box == NULL)
-  {
-    return NAN;
-  }
-  return thermal_ident_sigma(&((const ident_box_t *)box)->id,
-                             (thermal_ident_param_t)which);
+  return (box == NULL) ? NAN : box->id.innovation_k;
 }
 
-API int thm_ident_state(const void *box)
+API int thm_ident_updates(const ident_box_t *box)
 {
-  return (box == NULL) ? -1 : (int)((const ident_box_t *)box)->id.state;
+  return (box == NULL) ? -1 : (int)box->id.updates;
 }
 
-API float thm_ident_innovation(const void *box)
+API float thm_ident_margin(const ident_box_t *box, float floor)
 {
-  return (box == NULL) ? NAN : ((const ident_box_t *)box)->id.innovation_k;
+  return (box != NULL) ? thermal_ident_margin(&box->id, floor) : NAN;
 }
 
-API int thm_ident_updates(const void *box)
+API float thm_ident_doubt(const ident_box_t *box)
 {
-  return (box == NULL) ? -1 : (int)((const ident_box_t *)box)->id.updates;
+  return (box != NULL) ? thermal_ident_doubt(&box->id) : NAN;
 }
 
-API float thm_ident_margin(const void *box, float floor)
+API float thm_ident_ambient(const ident_box_t *box)
 {
-  return (box != NULL) ? thermal_ident_margin(&((const ident_box_t *)box)->id,
-                                              floor)
-                       : NAN;
-}
-
-API float thm_ident_doubt(const void *box)
-{
-  return (box != NULL) ? thermal_ident_doubt(&((const ident_box_t *)box)->id)
-                       : NAN;
-}
-
-API float thm_ident_ambient(const void *box)
-{
-  return (box != NULL) ? thermal_ident_ambient(&((const ident_box_t *)box)->id)
-                       : NAN;
+  return (box != NULL) ? thermal_ident_ambient(&box->id) : NAN;
 }
 
 /** The loss constants, LOSS_ORDER, so a test can check the split against the
@@ -541,32 +543,31 @@ API void thm_losses(float *out)
 {
   thermal_loss_t loss;
 
-  if (out == NULL)
+  if (out != NULL)
   {
-    return;
+    thermal_losses(&loss);
+    out[0] = loss.rds_on;
+    out[1] = loss.rds_alpha;
+    out[2] = loss.rds_beta;
+    out[3] = loss.r_shunt;
+    out[4] = loss.r_hotswap;
+    out[5] = loss.switching_watt;
+    out[6] = loss.switch_volts;
+    out[7] = loss.driver_share;
+    out[8] = loss.mcu_watt;
+    out[9] = loss.ldo_watt;
+    out[10] = loss.afe_watt;
+    out[11] = loss.f_sw;
+    out[12] = loss.coss_cjo;
+    out[13] = loss.coss_m;
+    out[14] = loss.coss_vj;
+    out[15] = loss.t_switch_s;
+    out[16] = loss.v_sd;
+    out[17] = loss.q_g;
+    out[18] = loss.v_drive;
+    out[19] = loss.buck_eff;
+    out[20] = loss.r_phase;
+    out[21] = loss.k_iron;
+    out[22] = loss.mcu_sleep_watt;
   }
-  thermal_losses(&loss);
-  out[0] = loss.rds_on;
-  out[1] = loss.rds_alpha;
-  out[2] = loss.rds_beta;
-  out[3] = loss.r_shunt;
-  out[4] = loss.r_hotswap;
-  out[5] = loss.switching_watt;
-  out[6] = loss.switch_volts;
-  out[7] = loss.driver_share;
-  out[8] = loss.mcu_watt;
-  out[9] = loss.ldo_watt;
-  out[10] = loss.afe_watt;
-  out[11] = loss.f_sw;
-  out[12] = loss.coss_cjo;
-  out[13] = loss.coss_m;
-  out[14] = loss.coss_vj;
-  out[15] = loss.t_switch_s;
-  out[16] = loss.v_sd;
-  out[17] = loss.q_g;
-  out[18] = loss.v_drive;
-  out[19] = loss.buck_eff;
-  out[20] = loss.r_phase;
-  out[21] = loss.k_iron;
-  out[22] = loss.mcu_sleep_watt;
 }

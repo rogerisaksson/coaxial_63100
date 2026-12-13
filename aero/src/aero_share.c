@@ -26,19 +26,20 @@ static inline uint64_t lt(double a, double b)
   const double d = a - b;
   uint64_t     u;
 
-  memcpy(&u, &d, sizeof(u));
+  (void)memcpy(&u, &d, sizeof(u));
   return (uint64_t)0 - (u >> 63);
 }
 
 /** `a` where `k` is none, `b` where it is all: by bits, neither one's value touched. */
 static inline double pick(uint64_t k, double a, double b)
 {
-  uint64_t ua, ub;
+  uint64_t ua;
+  uint64_t ub;
 
-  memcpy(&ua, &a, sizeof(ua));
-  memcpy(&ub, &b, sizeof(ub));
+  (void)memcpy(&ua, &a, sizeof(ua));
+  (void)memcpy(&ub, &b, sizeof(ub));
   ua = (ua & ~k) | (ub & k);
-  memcpy(&a, &ua, sizeof(a));
+  (void)memcpy(&a, &ua, sizeof(a));
   return a;
 }
 
@@ -61,7 +62,7 @@ static inline uint64_t known64(double x)
 {
   uint64_t u;
 
-  memcpy(&u, &x, sizeof(u));
+  (void)memcpy(&u, &x, sizeof(u));
   return ~((uint64_t)0 - ((EXP_LAST_F64 - (u & ABS_MASK_F64)) >> SIGN_SHIFT_F64));
 }
 
@@ -83,16 +84,19 @@ static void slope(double h[N][N], const double g[N], const double f[N], double r
   }
 }
 
-/** 1 under the diagonal: the factor's own entries. */
-static const double UNDER[N][N] = {{0.0, 0.0, 0.0, 0.0}, {1.0, 0.0, 0.0, 0.0},
-                                   {1.0, 1.0, 0.0, 0.0}, {1.0, 1.0, 1.0, 0.0}};
-
 /** p of H p = r over the rotors `open`, 0 for the held: L D L^T of the curvature, a held
     rotor's row and column the identity's. Every loop its array's length: an entry not yet
     made is a zero. */
 static void solve(double h[N][N], const uint64_t open[N], const double r[N], double p[N])
 {
-  double m[N][N], l[N][N] = {{0.0}}, d[N] = {0.0}, y[N] = {0.0}, is[N];
+  /** 1 under the diagonal: the factor's own entries. */
+  static const double UNDER[N][N] = {{0.0, 0.0, 0.0, 0.0}, {1.0, 0.0, 0.0, 0.0},
+                                     {1.0, 1.0, 0.0, 0.0}, {1.0, 1.0, 1.0, 0.0}};
+  double m[N][N];
+  double l[N][N] = {0};
+  double d[N] = {0};
+  double y[N] = {0};
+  double is[N];
 
   for (int i = 0; i < N; i++)
   {
@@ -149,8 +153,18 @@ void aero_share(const aero_t *s, const float weigh[AERO_WRENCH],
                 const double want[AERO_WRENCH], const float lo[AERO_ROTORS],
                 const float hi[AERO_ROTORS], double f[AERO_ROTORS], uint32_t *bound)
 {
-  double   a[AERO_WRENCH][N], h[N][N], g[N], side[N], r[N], p[N], reach[N];
-  double   w[AERO_WRENCH], q[AERO_WRENCH], low[N], high[N], near = NEAR;
+  double   a[AERO_WRENCH][N];
+  double   h[N][N];
+  double   g[N];
+  double   side[N];
+  double   r[N];
+  double   p[N];
+  double   reach[N];
+  double   w[AERO_WRENCH];
+  double   q[AERO_WRENCH];
+  double   low[N];
+  double   high[N];
+  double   near = NEAR;
   uint64_t open[N];
   uint32_t ends = 0U;
 
@@ -162,9 +176,18 @@ void aero_share(const aero_t *s, const float weigh[AERO_WRENCH],
   for (int i = 0; i < N; i++)
   {
     a[0][i] = w[0];
-    a[1][i] = clean64((double)(-weigh[1] * s->p.at_z[i]));
-    a[2][i] = clean64((double)(weigh[2] * s->p.spin[i] * s->p.kappa));
-    a[3][i] = clean64((double)(weigh[3] * s->p.at_x[i]));
+
+    const float about_z = -weigh[1] * s->p.at_z[i];
+
+    a[1][i] = clean64((double)about_z);
+
+    const float about_y = weigh[2] * s->p.spin[i] * s->p.kappa;
+
+    a[2][i] = clean64((double)about_y);
+
+    const float about_x = weigh[3] * s->p.at_x[i];
+
+    a[3][i] = clean64((double)about_x);
   }
   for (int i = 0; i < N; i++)
   {
@@ -190,7 +213,8 @@ void aero_share(const aero_t *s, const float weigh[AERO_WRENCH],
   }
   for (int pass = 0; pass < PASSES; pass++)
   {
-    double   alpha = 1.0, worst = near;
+    double   alpha = 1.0;
+    double   worst = near;
     uint64_t stopped;
 
     /* to the open rotors' own best, as far along the way as the first end met */
@@ -198,7 +222,8 @@ void aero_share(const aero_t *s, const float weigh[AERO_WRENCH],
     solve(h, open, r, p);
     for (int i = 0; i < N; i++)
     {
-      const uint64_t up = lt(0.0, p[i]), down = lt(p[i], 0.0);
+      const uint64_t up = lt(0.0, p[i]);
+      const uint64_t down = lt(p[i], 0.0);
       const double   room = pick(up, pick(down, 0.0, f[i] - low[i]), high[i] - f[i]);
 
       /* 1 where it moves neither way as 1 - one(...), not one(~(...)): gcc 13 and 15 for an Arm read the
@@ -209,7 +234,8 @@ void aero_share(const aero_t *s, const float weigh[AERO_WRENCH],
     stopped = lt(alpha, 1.0);
     for (int i = 0; i < N; i++)
     {
-      const uint64_t up = lt(0.0, p[i]), down = lt(p[i], 0.0);
+      const uint64_t up = lt(0.0, p[i]);
+      const uint64_t down = lt(p[i], 0.0);
       const uint64_t hit = stopped & open[i] & ~lt(alpha, reach[i]);
 
       f[i] += alpha * p[i];
@@ -236,8 +262,10 @@ void aero_share(const aero_t *s, const float weigh[AERO_WRENCH],
   for (int i = 0; i < N; i++)
   {
     f[i] = least(high[i], most(low[i], pick(known64(f[i]), low[i], f[i])));
-    ends |= (uint32_t)(~lt(low[i], f[i]) & 1U) << i;
-    ends |= (uint32_t)(~lt(f[i], high[i]) & 1U) << (i + N);
+    const uint32_t at = (uint32_t)i;
+
+    ends |= (uint32_t)(~lt(low[i], f[i]) & 1U) << at;
+    ends |= (uint32_t)(~lt(f[i], high[i]) & 1U) << (at + AERO_ROTORS);
   }
   *bound = ends;
 }

@@ -1,13 +1,7 @@
 /** harness.c - aero/'s struct sizes and blended mode row inspector (tools/cores/aero.py). */
-#include "aero.h"
+#include "harness.h"
 
 #include <string.h>
-
-#ifdef _WIN32
-#define API __declspec(dllexport)
-#else
-#define API
-#endif
 
 /** sizeof the memory, the payload, the frame, a reading, an answer. */
 API unsigned aeh_size(int which)
@@ -25,6 +19,6 @@ API void aeh_row(const aero_t *s, int row, float out[AERO_MODES + AERO_AXES])
   const float *rows[AERO_ROWS + 1U] = {s->now[0], s->now[1], s->now[2], s->now[3], s->now[4],
                                        s->ask};
 
-  memcpy(out, rows[row], AERO_MODES * sizeof(float));
-  memcpy(out + AERO_MODES, s->wound, AERO_AXES * sizeof(float));
+  (void)memcpy(out, rows[row], AERO_MODES * sizeof(float));
+  (void)memcpy(&out[AERO_MODES], s->wound, AERO_AXES * sizeof(float));
 }

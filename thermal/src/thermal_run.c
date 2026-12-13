@@ -16,8 +16,8 @@ void thermal_run_init(thermal_run_t *r, const thermal_cfg_t *base, const thermal
   thermal_ident_init(&r->ident, start_c, THERMAL_IDENT_NOISE_K);
   thermal_ident_apply(&r->ident, &r->base, &cfg);
   thermal_init(&r->th, &cfg, start_c);
-  memset(&r->power, 0, sizeof(r->power));
-  memset(&r->budget, 0, sizeof(r->budget));
+  (void)memset(&r->power, 0, sizeof(r->power));
+  (void)memset(&r->budget, 0, sizeof(r->budget));
   r->margin = 1.0f;
   r->trip_cap = 1.0f;
   r->trip_ms = 0U;
@@ -53,14 +53,17 @@ void thermal_run_winding(thermal_cfg_t *cfg, float k_per_w, float j_per_k)
 
 float thermal_run_trip_cap(const thermal_run_t *r, uint32_t clock_ms)
 {
-  if (r->trip_cap >= 1.0f)
-  {
-    return 1.0f;
-  }
-  const float back = (float)(clock_ms - r->trip_ms) / 1000.0f * THERMAL_TRIP_RECOVER_PER_S;
-  const float cap = r->trip_cap + back;
+  float cap = 1.0f;
 
-  return (cap < 1.0f) ? cap : 1.0f;
+  if (!(r->trip_cap >= 1.0f))
+  {
+    const uint32_t since_ms = clock_ms - r->trip_ms;
+    const float back = (float)since_ms / 1000.0f * THERMAL_TRIP_RECOVER_PER_S;
+    const float held = r->trip_cap + back;
+
+    cap = (held < 1.0f) ? held : 1.0f;
+  }
+  return cap;
 }
 
 /** The margin at `clock_ms`: the identification's for its doubt, or the trip cap, whichever
@@ -85,7 +88,7 @@ void thermal_run_envelope(thermal_run_t *r, uint32_t clock_ms)
     if (r->soa.limit_c[i] > THERMAL_MARGIN_REF_C)
     {
       r->soa.limit_c[i] = THERMAL_MARGIN_REF_C
-                          + margin * (r->soa.limit_c[i] - THERMAL_MARGIN_REF_C);
+                          + (margin * (r->soa.limit_c[i] - THERMAL_MARGIN_REF_C));
     }
   }
   r->margin = margin;
@@ -130,65 +133,66 @@ static bool holds(const thermal_run_t *r, const thermal_power_t *p, const float 
                   float seconds)
 {
   const thermal_t *th = &r->th;
+  bool kept = true;
 
-  for (int i = 0; i < (int)THERMAL_NODES; i++)
+  for (int i = 0; (i < (int)THERMAL_NODES) && kept; i++)
   {
     if (!r->soa.undriven[i] && (r->soa.limit_c[i] > 0.0f)
         && (!isfinite(th->ambient) || !isfinite(p->watt[i]) || !isfinite(r->power.watt[i])
             || !isfinite(net[i]) || !isfinite(th->t[i])))
     {
-      return false;
+      kept = false;
     }
-    const float span = r->soa.limit_c[i] - th->ambient;
-    const float gain = net[i] + p->watt[i] - r->power.watt[i];
-    const float capacity = th->cfg.node[i].capacity;
-
-    if (r->soa.undriven[i] || !(span > 0.0f) || !(gain > 0.0f) || !(capacity > 0.0f))
+    else
     {
-      continue;
-    }
-    const float at = (th->cfg.node[i].rth_die > 0.0f)
-                     ? thermal_junction(th, p, (thermal_node_t)i) : th->t[i];
-    const float togo = th->ambient + r->soa.throttle_at * span - at;
+      const float span = r->soa.limit_c[i] - th->ambient;
+      const float gain = net[i] + p->watt[i] - r->power.watt[i];
+      const float capacity = th->cfg.node[i].capacity;
 
-    if (togo * capacity < gain * seconds)
-    {
-      return false;
+      if (!r->soa.undriven[i] && (span > 0.0f) && (gain > 0.0f) && (capacity > 0.0f))
+      {
+        const float at = (th->cfg.node[i].rth_die > 0.0f)
+                         ? thermal_junction(th, p, (thermal_node_t)i) : th->t[i];
+        const float togo = th->ambient + (r->soa.throttle_at * span) - at;
+
+        kept = !((togo * capacity) < (gain * seconds));
+      }
     }
   }
-  return true;
+  return kept;
 }
 
 float thermal_run_hold_amps(const thermal_run_t *r, const thermal_load_t *load, float most)
 {
-  const float phase_c[3] = { r->th.t[THERMAL_DRIVER(0)], r->th.t[THERMAL_DRIVER(1)],
-                             r->th.t[THERMAL_DRIVER(2)] };
+  const float phase_c[3] = { r->th.t[THERMAL_DRIVER_U], r->th.t[THERMAL_DRIVER_V],
+                             r->th.t[THERMAL_DRIVER_W] };
   float net[THERMAL_NODES];
   thermal_power_t p;
   float low = 0.0f;
   float high = most;
+  float amps = most;
 
   thermal_net_flows(&r->th, &r->power, r->th.speed_rpm, net);
   power_at(r, load, phase_c, most, &p);
-  if (holds(r, &p, net, THERMAL_HOLD_S))
+  if (!holds(r, &p, net, THERMAL_HOLD_S))
   {
-    return most;
-  }
-  for (int k = 0; k < THERMAL_HOLD_HALVINGS; k++)
-  {
-    const float mid = 0.5f * (low + high);
+    for (int k = 0; k < THERMAL_HOLD_HALVINGS; k++)
+    {
+      const float mid = 0.5f * (low + high);
 
-    power_at(r, load, phase_c, mid, &p);
-    if (holds(r, &p, net, THERMAL_HOLD_S))
-    {
-      low = mid;
+      power_at(r, load, phase_c, mid, &p);
+      if (holds(r, &p, net, THERMAL_HOLD_S))
+      {
+        low = mid;
+      }
+      else
+      {
+        high = mid;
+      }
     }
-    else
-    {
-      high = mid;
-    }
+    amps = low;
   }
-  return low;
+  return amps;
 }
 
 /** The throttle's factor as applied: down at once, up at THERMAL_DERATE_RECOVER_PER_S. */
@@ -225,8 +229,8 @@ void thermal_run_slice(thermal_run_t *r, const thermal_run_in_t *in, thermal_run
   const float dt = (float)in->slice_ms / 1000.0f;
   /* The FET tempco feeds on the observer's own last estimate: the driver node a leg heats is
      the junction its on-resistance follows. */
-  const float phase_c[3] = { r->th.t[THERMAL_DRIVER(0)], r->th.t[THERMAL_DRIVER(1)],
-                             r->th.t[THERMAL_DRIVER(2)] };
+  const float phase_c[3] = { r->th.t[THERMAL_DRIVER_U], r->th.t[THERMAL_DRIVER_V],
+                             r->th.t[THERMAL_DRIVER_W] };
 
   thermal_power_estimate(&r->power, &in->load, &r->loss, phase_c);
   thermal_step(&r->th, &r->power, &in->seen, &in->load, dt);

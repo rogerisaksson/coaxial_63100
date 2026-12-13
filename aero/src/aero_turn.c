@@ -13,24 +13,8 @@
 #define TERMS    10
 
 /** Each axis of the frame - x its wing, y its rotors', z its nose -: the attitude mode about
-    it and the rate mode, and the way a mode's sign turns the frame about it. */
+    it (the rate mode, and the way a mode's sign turns the frame about it, aero_turn's own). */
 static const uint8_t ATTITUDE[AERO_AXES] = {AERO_PITCH, NONE, AERO_ROLL};
-static const uint8_t RATE[AERO_AXES] = {AERO_PITCH_RATE, AERO_YAW_RATE, AERO_ROLL_RATE};
-static const float   WAY[AERO_AXES] = {-1.0f, 1.0f, -1.0f};
-static const float   UP[AERO_AXES] = {0.0f, 1.0f, 0.0f};
-static const float   AHEAD[AERO_AXES] = {0.0f, 0.0f, 1.0f};
-
-/** cos sqrt q and sin sqrt q / sqrt q, their series' terms in q. */
-static const float COS[TERMS] = {
-  1.0f, -1.0f / 2.0f, 1.0f / 24.0f, -1.0f / 720.0f, 1.0f / 40320.0f, -1.0f / 3628800.0f,
-  1.0f / 479001600.0f, -1.0f / 87178291200.0f, 1.0f / 20922789888000.0f,
-  -1.0f / 6402373705728000.0f,
-};
-static const float SINC[TERMS] = {
-  1.0f, -1.0f / 6.0f, 1.0f / 120.0f, -1.0f / 5040.0f, 1.0f / 362880.0f, -1.0f / 39916800.0f,
-  1.0f / 6227020800.0f, -1.0f / 1307674368000.0f, 1.0f / 355687428096000.0f,
-  -1.0f / 121645100408832000.0f,
-};
 
 /** The cube root of x >= 0: its bits' third, three of Newton's steps; no library's. */
 static inline float root3(float x)
@@ -38,12 +22,12 @@ static inline float root3(float x)
   uint32_t u;
   float    y;
 
-  memcpy(&u, &x, sizeof(u));
-  u = u / 3U + 709921077U;
-  memcpy(&y, &u, sizeof(y));
+  (void)memcpy(&u, &x, sizeof(u));
+  u = (u / 3U) + 709921077U;
+  (void)memcpy(&y, &u, sizeof(y));
   for (int k = 0; k < 3; k++)
   {
-    y -= (y * y * y - x) / (3.0f * y * y);
+    y -= ((y * y * y) - x) / (3.0f * y * y);
   }
   return y;
 }
@@ -53,16 +37,17 @@ static inline float root3(float x)
 static void least_turn(const float from[AERO_AXES], const float to[AERO_AXES],
                        const float v[AERO_AXES], float out[AERO_AXES])
 {
-  const float w[AERO_AXES] = {from[1] * to[2] - from[2] * to[1], from[2] * to[0] - from[0] * to[2],
-                              from[0] * to[1] - from[1] * to[0]};
-  const float u[AERO_AXES] = {w[1] * v[2] - w[2] * v[1], w[2] * v[0] - w[0] * v[2],
-                              w[0] * v[1] - w[1] * v[0]};
-  const float deep = 1.0f / most(1.0f + from[0] * to[0] + from[1] * to[1] + from[2] * to[2],
+  const float w[AERO_AXES] = {(from[1] * to[2]) - (from[2] * to[1]),
+                              (from[2] * to[0]) - (from[0] * to[2]),
+                              (from[0] * to[1]) - (from[1] * to[0])};
+  const float u[AERO_AXES] = {(w[1] * v[2]) - (w[2] * v[1]), (w[2] * v[0]) - (w[0] * v[2]),
+                              (w[0] * v[1]) - (w[1] * v[0])};
+  const float deep = 1.0f / most(1.0f + (from[0] * to[0]) + (from[1] * to[1]) + (from[2] * to[2]),
                                  OPPOSITE);
 
-  out[0] = v[0] + u[0] + (w[1] * u[2] - w[2] * u[1]) * deep;
-  out[1] = v[1] + u[1] + (w[2] * u[0] - w[0] * u[2]) * deep;
-  out[2] = v[2] + u[2] + (w[0] * u[1] - w[1] * u[0]) * deep;
+  out[0] = v[0] + u[0] + (((w[1] * u[2]) - (w[2] * u[1])) * deep);
+  out[1] = v[1] + u[1] + (((w[2] * u[0]) - (w[0] * u[2])) * deep);
+  out[2] = v[2] + u[2] + (((w[0] * u[1]) - (w[1] * u[0])) * deep);
 }
 
 /** Where the rotors' axis is asked to point, and the tilt that takes it there. The payload's
@@ -79,50 +64,82 @@ static void least_turn(const float from[AERO_AXES], const float to[AERO_AXES],
     the axis's offset across it. */
 void aero_refer(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aero_out_t *out)
 {
+  static const float UP[AERO_AXES] = {0.0f, 1.0f, 0.0f};
+  static const float AHEAD[AERO_AXES] = {0.0f, 0.0f, 1.0f};
+  /** cos sqrt q and sin sqrt q / sqrt q, their series' terms in q. */
+  static const float COS[TERMS] = {
+    1.0f, -1.0f / 2.0f, 1.0f / 24.0f, -1.0f / 720.0f, 1.0f / 40320.0f, -1.0f / 3628800.0f,
+    1.0f / 479001600.0f, -1.0f / 87178291200.0f, 1.0f / 20922789888000.0f,
+    -1.0f / 6402373705728000.0f,
+  };
+  static const float SINC[TERMS] = {
+    1.0f, -1.0f / 6.0f, 1.0f / 120.0f, -1.0f / 5040.0f, 1.0f / 362880.0f, -1.0f / 39916800.0f,
+    1.0f / 6227020800.0f, -1.0f / 1307674368000.0f, 1.0f / 355687428096000.0f,
+    -1.0f / 121645100408832000.0f,
+  };
   const float *w = s->now[AERO_WEIGHT];
-  const float  wp = w[AERO_PITCH], wr = w[AERO_ROLL], wc = w[AERO_THRUST];
-  const float  both = wp * wr, dt = most(in->dt, TINY);
+  const float  wp = w[AERO_PITCH];
+  const float  wr = w[AERO_ROLL];
+  const float  wc = w[AERO_THRUST];
+  const float  both = wp * wr;
+  const float  dt = most(in->dt, TINY);
   const float  tx = -least(PI_F, most(-PI_F, s->ask[AERO_PITCH]));
   const float  tz = -least(PI_F, most(-PI_F, s->ask[AERO_ROLL]));
-  const float  q = tx * tx + tz * tz;
+  const float  q = (tx * tx) + (tz * tz);
   const float  half = 0.5f * w[AERO_YAW_RATE] * s->ask[AERO_YAW_RATE] * dt;
   const float  seen[AERO_AXES] = {in->r[3], in->r[4], in->r[5]};
-  float        c = 0.0f, sc = 0.0f, level[AERO_AXES], want[AERO_AXES], turn[AERO_AXES];
-  float        f[AERO_AXES], n[AERO_AXES], g[AERO_AXES], e[AERO_AXES], across[AERO_AXES];
-  float        hc, hs, norm, along, pushed, size, lean, unit, trim;
+  float        c = 0.0f;
+  float        sc = 0.0f;
+  float        level[AERO_AXES];
+  float        want[AERO_AXES];
+  float        turn[AERO_AXES];
+  float        f[AERO_AXES];
+  float        n[AERO_AXES];
+  float        g[AERO_AXES];
+  float        e[AERO_AXES];
+  float        across[AERO_AXES];
+  float        hc;
+  float        hs;
+  float        norm;
+  float        along;
+  float        pushed;
+  float        size;
+  float        lean;
+  float        unit;
+  float        trim;
 
   (void)p;
   (void)out;
   for (int k = TERMS - 1; k >= 0; k--)
   {
-    c = COS[k] + q * c;
-    sc = SINC[k] + q * sc;
+    c = COS[k] + (q * c);
+    sc = SINC[k] + (q * sc);
   }
   /* the heading held: the nose's as the frame stands level - at the first reading -, turned
      on by Cayley's map */
   least_turn(UP, seen, AHEAD, level);
-  hs = in->r[0] * level[0] + in->r[1] * level[1] + in->r[2] * level[2];
-  hc = in->r[6] * level[0] + in->r[7] * level[1] + in->r[8] * level[2];
-  norm = most(sqrtf(hc * hc + hs * hs), TINY);
+  hs = (in->r[0] * level[0]) + (in->r[1] * level[1]) + (in->r[2] * level[2]);
+  hc = (in->r[6] * level[0]) + (in->r[7] * level[1]) + (in->r[8] * level[2]);
+  norm = most(sqrtf((hc * hc) + (hs * hs)), TINY);
   hc = pick(s->headed, hc / norm, s->head[0]);
   hs = pick(s->headed, hs / norm, s->head[1]);
-  s->head[0] = ((1.0f - half * half) * hc - 2.0f * half * hs) / (1.0f + half * half);
-  s->head[1] = (2.0f * half * hc + (1.0f - half * half) * hs) / (1.0f + half * half);
-  trim = 1.5f - 0.5f * (s->head[0] * s->head[0] + s->head[1] * s->head[1]);
+  s->head[0] = (((1.0f - (half * half)) * hc) - (2.0f * half * hs)) / (1.0f + (half * half));
+  s->head[1] = ((2.0f * half * hc) + ((1.0f - (half * half)) * hs)) / (1.0f + (half * half));
+  trim = 1.5f - (0.5f * ((s->head[0] * s->head[0]) + (s->head[1] * s->head[1])));
   s->head[0] *= trim;
   s->head[1] *= trim;
   s->headed = ~0U;
   /* the axis asked: in that heading's level frame (tz sc, c, -tx sc) mirrored, then the
      world's; come to along the sphere */
-  want[0] = -tz * sc * s->head[0] + tx * sc * s->head[1];
+  want[0] = (-tz * sc * s->head[0]) + (tx * sc * s->head[1]);
   want[1] = c;
-  want[2] = tz * sc * s->head[1] + tx * sc * s->head[0];
+  want[2] = (tz * sc * s->head[1]) + (tx * sc * s->head[0]);
   for (int j = 0; j < (int)AERO_AXES; j++)
   {
     s->began[j] = pick(s->came, s->began[j], s->stood[j]);
-    want[j] = s->began[j] + s->share * (want[j] - s->began[j]);
+    want[j] = s->began[j] + (s->share * (want[j] - s->began[j]));
   }
-  norm = most(sqrtf(want[0] * want[0] + want[1] * want[1] + want[2] * want[2]), TINY);
+  norm = most(sqrtf((want[0] * want[0]) + (want[1] * want[1]) + (want[2] * want[2])), TINY);
   for (int j = 0; j < (int)AERO_AXES; j++)
   {
     want[j] /= norm;
@@ -130,56 +147,58 @@ void aero_refer(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aero_ou
   /* the point's own rate about the frame's axes: what turned it from the last pass's, its
      blend and its oscillator; a step at a payload's coming is none, nor has a mode one that
      was dropped either side */
-  turn[0] = (s->point[1] * want[2] - s->point[2] * want[1]) / dt;
-  turn[1] = (s->point[2] * want[0] - s->point[0] * want[2]) / dt;
-  turn[2] = (s->point[0] * want[1] - s->point[1] * want[0]) / dt;
+  turn[0] = ((s->point[1] * want[2]) - (s->point[2] * want[1])) / dt;
+  turn[1] = ((s->point[2] * want[0]) - (s->point[0] * want[2])) / dt;
+  turn[2] = ((s->point[0] * want[1]) - (s->point[1] * want[0])) / dt;
   for (int j = 0; j < (int)AERO_AXES; j++)
   {
     const uint8_t att = ATTITUDE[j];
 
     s->turns[j] = (1.0f - one(s->came)) * s->from[AERO_WEIGHT][att] * s->to[AERO_WEIGHT][att]
-                  * (in->r[j] * turn[0] + in->r[3 + j] * turn[1] + in->r[6 + j] * turn[2]);
+                  * ((in->r[j] * turn[0]) + (in->r[3 + j] * turn[1]) + (in->r[6 + j] * turn[2]));
     s->point[j] = want[j];
-    g[j] = in->r[j] * want[0] + in->r[3 + j] * want[1] + in->r[6 + j] * want[2];
+    g[j] = (in->r[j] * want[0]) + (in->r[3 + j] * want[1]) + (in->r[6 + j] * want[2]);
   }
   /* where the lift acts: the axis asked, a dropped mode's part of it the frame's own */
   e[0] = wr * g[0];
   e[2] = wp * g[2];
-  e[1] = copysignf(sqrtf(most(1.0f - e[0] * e[0] - e[2] * e[2], 0.0f)), both * g[1] + 1.0f - both);
+  e[1] = copysignf(sqrtf(most(1.0f - (e[0] * e[0]) - (e[2] * e[2]), 0.0f)),
+                   (both * g[1]) + 1.0f - both);
   for (int j = 0; j < (int)AERO_AXES; j++)
   {
-    s->stood[j] = in->r[3 * j] * e[0] + in->r[3 * j + 1] * e[1] + in->r[3 * j + 2] * e[2];
+    s->stood[j] = (in->r[3 * j] * e[0]) + (in->r[(3 * j) + 1] * e[1])
+                  + (in->r[(3 * j) + 2] * e[2]);
   }
   /* the thrust for the collective along it in this air: the air's push taken out, across
      the axis as far as `lean` lets */
-  pushed = s->air[0] * s->stood[0] + s->air[1] * s->stood[1] + s->air[2] * s->stood[2];
-  along = most(wc * s->ask[AERO_THRUST] - pushed, TINY);
+  pushed = (s->air[0] * s->stood[0]) + (s->air[1] * s->stood[1]) + (s->air[2] * s->stood[2]);
+  along = most((wc * s->ask[AERO_THRUST]) - pushed, TINY);
   for (int j = 0; j < (int)AERO_AXES; j++)
   {
-    across[j] = pushed * s->stood[j] - s->air[j];
+    across[j] = (pushed * s->stood[j]) - s->air[j];
   }
-  size = sqrtf(across[0] * across[0] + across[1] * across[1] + across[2] * across[2]);
+  size = sqrtf((across[0] * across[0]) + (across[1] * across[1]) + (across[2] * across[2]));
   lean = both * wc * least(1.0f, s->p.lean * along / most(size, TINY));
   for (int j = 0; j < (int)AERO_AXES; j++)
   {
-    f[j] = along * s->stood[j] + lean * across[j];
+    f[j] = (along * s->stood[j]) + (lean * across[j]);
     /* the axis leant as for a lift of the frame's weight at the least: with next to none
        asked a lean answers nothing, and the axis stood a tangent's angle off on any push */
-    n[j] = most(along, s->p.gravity) * want[j] + lean * across[j];
+    n[j] = (most(along, s->p.gravity) * want[j]) + (lean * across[j]);
   }
-  s->lift = s->p.mass * wc * sqrtf(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]);
-  norm = most(sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]), TINY);
+  s->lift = s->p.mass * wc * sqrtf((f[0] * f[0]) + (f[1] * f[1]) + (f[2] * f[2]));
+  norm = most(sqrtf((n[0] * n[0]) + (n[1] * n[1]) + (n[2] * n[2])), TINY);
   for (int j = 0; j < (int)AERO_AXES; j++)
   {
-    g[j] = (in->r[j] * n[0] + in->r[3 + j] * n[1] + in->r[6 + j] * n[2]) / norm;
+    g[j] = ((in->r[j] * n[0]) + (in->r[3 + j] * n[1]) + (in->r[6 + j] * n[2])) / norm;
   }
   /* the tilt that takes the axis there */
-  unit = pick(neg(g[1]), 1.0f, 1.0f / most(sqrtf(g[0] * g[0] + g[2] * g[2]), TINY));
-  s->miss[0] = wp * g[2] * (wr * unit + (1.0f - wr) * g[1]);
+  unit = pick(neg(g[1]), 1.0f, 1.0f / most(sqrtf((g[0] * g[0]) + (g[2] * g[2])), TINY));
+  s->miss[0] = wp * g[2] * ((wr * unit) + ((1.0f - wr) * g[1]));
   s->miss[1] = 0.0f;
-  s->miss[2] = -wr * g[0] * (wp * unit + (1.0f - wp) * g[1]);
-  s->aim = both * most(g[1], 0.0f)
-           + (1.0f - both) * sqrtf(most(1.0f - wr * g[0] * g[0] - wp * g[2] * g[2], 0.0f));
+  s->miss[2] = -wr * g[0] * ((wp * unit) + ((1.0f - wp) * g[1]));
+  s->aim = (both * most(g[1], 0.0f))
+           + ((1.0f - both) * sqrtf(most(1.0f - (wr * g[0] * g[0]) - (wp * g[2] * g[2]), 0.0f)));
   for (int j = 0; j < (int)AERO_AXES; j++)
   {
     s->axis[j] = g[j];
@@ -199,6 +218,9 @@ void aero_refer(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aero_ou
     observer holds. */
 void aero_turn(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aero_out_t *out)
 {
+  /** Each axis's rate mode, and the way a mode's sign turns the frame about it. */
+  static const uint8_t RATE[AERO_AXES] = {AERO_PITCH_RATE, AERO_YAW_RATE, AERO_ROLL_RATE};
+  static const float   WAY[AERO_AXES] = {-1.0f, 1.0f, -1.0f};
   const float dt = most(in->dt, TINY);
   const float *n = s->p.inertia;
   /* the frame's own inertia's turn, less what its turn about the rotors' axis carries its tilt's
@@ -221,28 +243,32 @@ void aero_turn(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aero_out
   }
   for (int a = 0; a < (int)AERO_AXES; a++)
   {
-    const uint8_t att = ATTITUDE[a], rat = RATE[a];
-    const float   wa = s->now[AERO_WEIGHT][att], wr = s->now[AERO_WEIGHT][rat];
+    const uint8_t att = ATTITUDE[a];
+    const uint8_t rat = RATE[a];
+    const float   wa = s->now[AERO_WEIGHT][att];
+    const float   wr = s->now[AERO_WEIGHT][rat];
     const float   own = wr * (1.0f - wa);
-    const float   miss = WAY[a] * s->ask[rat] - in->spin[a];
+    const float   miss = (WAY[a] * s->ask[rat]) - in->spin[a];
     const float   j = most(reach[a] / (n[a] * dt), TINY);
-    const float   d = wa * s->now[AERO_DAMP][att] + wr * s->now[AERO_DAMP][rat];
-    const float   k = wa * s->now[AERO_STIFF][att], kr = own * s->now[AERO_STIFF][rat];
+    const float   d = (wa * s->now[AERO_DAMP][att]) + (wr * s->now[AERO_DAMP][rat]);
+    const float   k = wa * s->now[AERO_STIFF][att];
+    const float   kr = own * s->now[AERO_STIFF][rat];
     const float   slope = k / most(d, TINY);
-    const float   knee = j / (slope * slope * slope), linear = j / most(d * d, TINY);
+    const float   knee = j / (slope * slope * slope);
+    const float   linear = j / most(d * d, TINY);
     const float   e = fabsf(s->miss[a]);
-    const float   bend = root3(most(e - 4.0f / 27.0f * knee, 0.0f));
+    const float   bend = root3(most(e - (4.0f / 27.0f * knee), 0.0f));
     const float   cap = j / most(swept[a], TINY);
     const float   near = least(pick(lt(4.0f / 9.0f * knee, e), slope * e,
                                     root3(j) * bend * bend), sqrtf(2.0f * cap * e));
     const float   x = copysignf(near, s->miss[a]) - in->spin[a]
-                      + (wa * s->now[AERO_DAMP][att] * s->turns[a]
-                         + wr * s->now[AERO_DAMP][rat] * WAY[a] * s->ask[rat]
-                         + kr * s->wound[a]) / most(d, TINY);
-    const float   far = sqrtf(2.0f * j * most(fabsf(x) - 0.5f * linear, 0.0f));
+                      + (((wa * s->now[AERO_DAMP][att] * s->turns[a])
+                          + (wr * s->now[AERO_DAMP][rat] * WAY[a] * s->ask[rat])
+                          + (kr * s->wound[a])) / most(d, TINY));
+    const float   far = sqrtf(2.0f * j * most(fabsf(x) - (0.5f * linear), 0.0f));
     const float   damped = copysignf(least(cap, pick(lt(linear, fabsf(x)), d * fabsf(x), far)),
                                      x);
-    const float   bare = k * s->miss[a] + kr * s->wound[a];
+    const float   bare = (k * s->miss[a]) + (kr * s->wound[a]);
 
     s->torque[a] = n[a] * (pick(lt(0.0f, d), bare, damped) - s->turn_hat[a]) + carried[a];
     s->wound[a] = one(lt(0.0f, own)) * (s->wound[a] + own * miss * dt * (1.0f - s->held[a])

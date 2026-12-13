@@ -21,32 +21,30 @@
 /** The observers learn from this far over the floor, m. */
 #define ALOFT   0.03f
 
-static const float UP[AERO_AXES] = {0.0f, 1.0f, 0.0f};
-/** The axis after an axis, and the one after that. */
-static const uint8_t NEXT[AERO_AXES] = {1U, 2U, 0U}, AFTER[AERO_AXES] = {2U, 0U, 1U};
-
-/** The attitude's modes: their targets are one point, blended where it is made. */
-static const float ANGLE[AERO_MODES] = {0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 0.0f};
-
 /** The payload's coming: the rows as they stand are what it blends from; its rows blended as
     far as its time has run, a target between two tracked ones, taken whole from a dropped
     one's side. */
 static void inject(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aero_out_t *out)
 {
-  const uint32_t came = set(p->sequence_id ^ s->sequence), swings = set(p->cpg_enabled);
-  const float    fresh = one(came), on = one(swings);
+  /** The attitude's modes: their targets are one point, blended where it is made. */
+  static const float ANGLE[AERO_MODES] = {0.0f, 1.0f, 1.0f, 0.0f, 0.0f, 0.0f};
+  const uint32_t came = set(p->sequence_id ^ s->sequence);
+  const uint32_t swings = set(p->cpg_enabled);
+  const float    fresh = one(came);
+  const float    on = one(swings);
   const float    span = 1e-3f * (float)p->blend_ms;
   const float    dt = most(in->dt, TINY);
   float          share;
 
   (void)out;
-  s->since = (1.0f - fresh) * s->since + dt;
+  s->since = ((1.0f - fresh) * s->since) + dt;
   share = least(1.0f, s->since / most(span, dt));
   s->share = share;
   for (int i = 0; i < (int)AERO_MODES; i++)
   {
     const uint32_t is = known(p->target[i]);
-    float          wf, wt;
+    float          wf;
+    float          wt;
 
     for (int k = 0; k < (int)AERO_ROWS; k++)
     {
@@ -59,11 +57,11 @@ static void inject(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aero
     s->to[AERO_SWING][i] = on * clean(p->cpg_amplitude[i]);
     for (int k = 0; k < (int)AERO_ROWS; k++)
     {
-      s->now[k][i] = s->from[k][i] + share * (s->to[k][i] - s->from[k][i]);
+      s->now[k][i] = s->from[k][i] + (share * (s->to[k][i] - s->from[k][i]));
     }
     wf = s->from[AERO_WEIGHT][i] * (1.0f - share);
     wt = s->to[AERO_WEIGHT][i] * share;
-    s->now[AERO_TARGET][i] = (wf * s->from[AERO_TARGET][i] + wt * s->to[AERO_TARGET][i])
+    s->now[AERO_TARGET][i] = ((wf * s->from[AERO_TARGET][i]) + (wt * s->to[AERO_TARGET][i]))
                              / most(wf + wt, TINY);
     s->now[AERO_TARGET][i] += ANGLE[i] * (s->to[AERO_TARGET][i] - s->now[AERO_TARGET][i]);
   }
@@ -80,17 +78,18 @@ static void swing(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aero_
 {
   const float dt = most(in->dt, TINY);
   const float half = PI_F * clean(p->cpg_hz) * dt;
-  const float c0 = pick(s->kick, s->wave[0], 1.0f), s0 = pick(s->kick, s->wave[1], 0.0f);
-  const float c = ((1.0f - half * half) * c0 - 2.0f * half * s0) / (1.0f + half * half);
-  const float w = (2.0f * half * c0 + (1.0f - half * half) * s0) / (1.0f + half * half);
-  const float trim = 1.5f - 0.5f * (c * c + w * w);
+  const float c0 = pick(s->kick, s->wave[0], 1.0f);
+  const float s0 = pick(s->kick, s->wave[1], 0.0f);
+  const float c = (((1.0f - (half * half)) * c0) - (2.0f * half * s0)) / (1.0f + (half * half));
+  const float w = ((2.0f * half * c0) + ((1.0f - (half * half)) * s0)) / (1.0f + (half * half));
+  const float trim = 1.5f - (0.5f * ((c * c) + (w * w)));
 
   (void)out;
   s->wave[0] = c * trim;
   s->wave[1] = w * trim;
   for (int i = 0; i < (int)AERO_MODES; i++)
   {
-    s->ask[i] = s->now[AERO_TARGET][i] + s->now[AERO_SWING][i] * s->wave[1];
+    s->ask[i] = s->now[AERO_TARGET][i] + (s->now[AERO_SWING][i] * s->wave[1]);
   }
 }
 
@@ -108,18 +107,31 @@ static void swing(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aero_
     twist held from the air goes with it. */
 static void observe(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aero_out_t *out)
 {
-  const float dt = in->dt, wt = s->p.wo_turn, wp = s->p.wo_pull;
+  static const float UP[AERO_AXES] = {0.0f, 1.0f, 0.0f};
+  /** The axis after an axis, and the one after that. */
+  static const uint8_t NEXT[AERO_AXES] = {1U, 2U, 0U};
+  static const uint8_t AFTER[AERO_AXES] = {2U, 0U, 1U};
+  const float dt = in->dt;
+  const float wt = s->p.wo_turn;
+  const float wp = s->p.wo_pull;
   const float *n = s->p.inertia;
   const float axis[AERO_AXES] = {in->r[1], in->r[4], in->r[7]};
   const float u[AERO_AXES] = {in->vel[0] - s->wind[0], in->vel[1] - s->wind[1],
                               in->vel[2] - s->wind[2]};
-  const float fast = sqrtf(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]);
+  const float fast = sqrtf((u[0] * u[0]) + (u[1] * u[1]) + (u[2] * u[2]));
   const float unit = 1.0f / most(fast, TINY);
-  const float through = u[0] * axis[0] + u[1] * axis[1] + u[2] * axis[2];
+  const float through = (u[0] * axis[0]) + (u[1] * axis[1]) + (u[2] * axis[2]);
   const uint32_t live = s->begun & lt(ALOFT, in->height);
   const float floored = 1.0f - one(lt(ALOFT, in->height));
-  float       lift = 0.0f, roots = 0.0f, alpha, gamma, det;
-  float       m[AERO_AXES][AERO_AXES], sq[AERO_AXES][AERO_AXES], y[AERO_AXES], dw[AERO_AXES];
+  float       lift = 0.0f;
+  float       roots = 0.0f;
+  float       alpha;
+  float       gamma;
+  float       det;
+  float       m[AERO_AXES][AERO_AXES];
+  float       sq[AERO_AXES][AERO_AXES];
+  float       y[AERO_AXES];
+  float       dw[AERO_AXES];
   float       about[AERO_AXES] = {-(n[2] - n[1]) * in->spin[1] * in->spin[2],
                                   -(n[0] - n[2]) * in->spin[2] * in->spin[0],
                                   -(n[1] - n[0]) * in->spin[0] * in->spin[1]};
@@ -140,17 +152,17 @@ static void observe(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aer
   {
     const float spin = pick(live, in->spin[a], s->spin_hat[a]);
     const float vel = pick(live, in->vel[a], s->vel_hat[a]);
-    const float pred = spin + dt * (about[a] / n[a] + s->turn_hat[a]);
+    const float pred = spin + (dt * ((about[a] / n[a]) + s->turn_hat[a]));
     const float e = pick(live, 0.0f, in->spin[a] - pred);
     const float off = in->vel[a] - vel;
 
-    s->spin_hat[a] = pred + dt * 2.0f * wt * e;
-    s->turn_hat[a] += dt * wt * (wt * e - floored * s->turn_hat[a]);
-    s->vel_hat[a] = vel + dt * (lift / s->p.mass * axis[a] - UP[a] * s->p.gravity
-                                + s->push_hat[a] - alpha * u[a] - gamma * through * axis[a]
-                                + 2.0f * wp * off);
-    s->push_hat[a] += dt * wp * (wp * off - floored * s->push_hat[a]);
-    s->air[a] = s->push_hat[a] - alpha * u[a];
+    s->spin_hat[a] = pred + (dt * 2.0f * wt * e);
+    s->turn_hat[a] += dt * wt * ((wt * e) - (floored * s->turn_hat[a]));
+    s->vel_hat[a] = vel + (dt * ((lift / s->p.mass * axis[a]) - (UP[a] * s->p.gravity)
+                                 + s->push_hat[a] - (alpha * u[a]) - (gamma * through * axis[a])
+                                 + (2.0f * wp * off)));
+    s->push_hat[a] += dt * wp * ((wp * off) - (floored * s->push_hat[a]));
+    s->air[a] = s->push_hat[a] - (alpha * u[a]);
     s->flow[a] = u[a];
   }
   /* the wind that makes the push: M, M push, M M + r I and that by its cofactors */
@@ -159,7 +171,7 @@ static void observe(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aer
     y[a] = 0.0f;
     for (int b = 0; b < (int)AERO_AXES; b++)
     {
-      m[a][b] = alpha * u[a] * unit * u[b] * unit + gamma * axis[a] * axis[b];
+      m[a][b] = (alpha * u[a] * unit * u[b] * unit) + (gamma * axis[a] * axis[b]);
     }
     m[a][a] += alpha;
   }
@@ -168,7 +180,7 @@ static void observe(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aer
     for (int b = 0; b < (int)AERO_AXES; b++)
     {
       y[a] += m[a][b] * s->push_hat[b];
-      sq[a][b] = m[a][0] * m[0][b] + m[a][1] * m[1][b] + m[a][2] * m[2][b];
+      sq[a][b] = (m[a][0] * m[0][b]) + (m[a][1] * m[1][b]) + (m[a][2] * m[2][b]);
     }
     sq[a][a] += CALM * CALM * wp * wp;
   }
@@ -177,23 +189,23 @@ static void observe(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aer
     dw[a] = 0.0f;
     for (int b = 0; b < (int)AERO_AXES; b++)
     {
-      const float co = sq[NEXT[b]][NEXT[a]] * sq[AFTER[b]][AFTER[a]]
-                       - sq[NEXT[b]][AFTER[a]] * sq[AFTER[b]][NEXT[a]];
+      const float co = (sq[NEXT[b]][NEXT[a]] * sq[AFTER[b]][AFTER[a]])
+                       - (sq[NEXT[b]][AFTER[a]] * sq[AFTER[b]][NEXT[a]]);
 
       dw[a] += co * y[b];
     }
   }
-  det = sq[0][0] * (sq[1][1] * sq[2][2] - sq[1][2] * sq[2][1])
-        - sq[0][1] * (sq[1][0] * sq[2][2] - sq[1][2] * sq[2][0])
-        + sq[0][2] * (sq[1][0] * sq[2][1] - sq[1][1] * sq[2][0]);
+  det = (sq[0][0] * ((sq[1][1] * sq[2][2]) - (sq[1][2] * sq[2][1])))
+        - (sq[0][1] * ((sq[1][0] * sq[2][2]) - (sq[1][2] * sq[2][0])))
+        + (sq[0][2] * ((sq[1][0] * sq[2][1]) - (sq[1][1] * sq[2][0])));
   for (int a = 0; a < (int)AERO_AXES; a++)
   {
     dw[a] *= (1.0f - floored) * dt * s->p.wo_wind / most(det, TINY);
   }
   for (int a = 0; a < (int)AERO_AXES; a++)
   {
-    s->push_hat[a] -= m[a][0] * dw[0] + m[a][1] * dw[1] + m[a][2] * dw[2];
-    s->wind[a] += dw[a] - dt * wp * floored * s->wind[a];
+    s->push_hat[a] -= (m[a][0] * dw[0]) + (m[a][1] * dw[1]) + (m[a][2] * dw[2]);
+    s->wind[a] += dw[a] - (dt * wp * floored * s->wind[a]);
   }
   s->lost = gamma;
   s->begun = ~0U;
@@ -211,18 +223,21 @@ static void pull(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aero_o
                          & known(p->constraint[AERO_MAINTAIN]);
   const uint32_t caps = can & set((p->constraints >> AERO_ASCENT) & 1U)
                         & known(p->constraint[AERO_ASCENT]);
-  const float    rise = s->p.rise, each = s->p.mass / most(in->r[4], UPRIGHT);
-  const float    through = s->flow[0] * in->r[1] + s->flow[1] * in->r[4] + s->flow[2] * in->r[7];
-  const float    free = s->p.gravity - s->air[1] - 2.0f * rise * in->vel[1];
-  const float    held = each * (free - rise * rise
-                                * (in->height - clean(p->constraint[AERO_MAINTAIN])));
-  const float    capped = each * (free - rise * rise
-                                  * (in->height - s->base - clean(p->constraint[AERO_ASCENT])));
+  const float    rise = s->p.rise;
+  const float    each = s->p.mass / most(in->r[4], UPRIGHT);
+  const float    through = (s->flow[0] * in->r[1]) + (s->flow[1] * in->r[4])
+                           + (s->flow[2] * in->r[7]);
+  const float    free = s->p.gravity - s->air[1] - (2.0f * rise * in->vel[1]);
+  const float    held = each * (free - (rise * rise
+                                       * (in->height - clean(p->constraint[AERO_MAINTAIN]))));
+  const float    capped = each * (free - (rise * rise
+                                         * (in->height - s->base
+                                            - clean(p->constraint[AERO_ASCENT]))));
 
   (void)out;
   s->lift = most(s->lift, pick(holds, 0.0f, held));
-  s->lift = s->aim * least(s->lift, least(pick(holds, FREE, held), pick(caps, FREE, capped)))
-            + s->now[AERO_WEIGHT][AERO_THRUST] * s->p.mass * s->lost * through;
+  s->lift = (s->aim * least(s->lift, least(pick(holds, FREE, held), pick(caps, FREE, capped))))
+            + (s->now[AERO_WEIGHT][AERO_THRUST] * s->p.mass * s->lost * through);
 }
 
 /** The thrusts for the lift and the torques inside each rotor's reach (`aero_share`), each
@@ -238,8 +253,9 @@ static void share(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aero_
                                     s->p.weigh[2], s->p.weigh[3]};
   float       low[AERO_WRENCH] = {0.0f, 0.0f, 0.0f, 0.0f};
   float       high[AERO_WRENCH] = {0.0f, 0.0f, 0.0f, 0.0f};
-  double      want[AERO_WRENCH], f[AERO_ROTORS];
-  const float through = s->flow[0] * in->r[1] + s->flow[1] * in->r[4] + s->flow[2] * in->r[7];
+  double      want[AERO_WRENCH];
+  double      f[AERO_ROTORS];
+  const float through = (s->flow[0] * in->r[1]) + (s->flow[1] * in->r[4]) + (s->flow[2] * in->r[7]);
 
   (void)p;
   for (int i = 0; i < (int)AERO_ROTORS; i++)
@@ -279,19 +295,16 @@ static void share(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aero_
     out->axis[a] = s->axis[a];
     out->miss[a] = s->miss[a];
     out->turned[a] = s->turn_hat[a];
-    out->pushed[a] = s->air[a] - s->lost * through * in->r[3 * a + 1];
+    out->pushed[a] = s->air[a] - (s->lost * through * in->r[(3 * a) + 1]);
     out->wind[a] = s->wind[a];
   }
 }
 
 typedef void (*step_t)(aero_t *, const aero_payload_t *, const aero_in_t *, aero_out_t *);
 
-/** A pass, in order. */
-static const step_t STEPS[] = {inject, swing, observe, aero_refer, aero_turn, pull, share};
-
 void aero_init(aero_t *s, const aero_params_t *p)
 {
-  memset(s, 0, sizeof(*s));
+  (void)memset(s, 0, sizeof(*s));
   s->p = *p;
   s->sequence = 0xFFFFFFFFU;
   s->wave[0] = 1.0f;
@@ -299,7 +312,10 @@ void aero_init(aero_t *s, const aero_params_t *p)
 
 void aero_step(aero_t *s, const aero_payload_t *p, const aero_in_t *in, aero_out_t *out)
 {
-  for (int k = 0; k < (int)(sizeof(STEPS) / sizeof(STEPS[0])); k++)
+  /** A pass, in order. */
+  static const step_t STEPS[] = {inject, swing, observe, aero_refer, aero_turn, pull, share};
+
+  for (uint32_t k = 0U; k < (uint32_t)(sizeof(STEPS) / sizeof(STEPS[0])); k++)
   {
     STEPS[k](s, p, in, out);
   }

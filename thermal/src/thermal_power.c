@@ -47,125 +47,125 @@ typedef struct
   float          rth;
 } house_node_t;
 
-static const patch_share_t PATCHES[] =
-{
-  { THERMAL_BOARD,        0.199f }, { THERMAL_PATCH_U,      0.109f },
-  { THERMAL_PATCH_V,      0.134f }, { THERMAL_PATCH_W,      0.109f },
-  { THERMAL_PATCH_LEFT,   0.126f }, { THERMAL_PATCH_BOTTOM, 0.197f },
-  { THERMAL_PATCH_RIGHT,  0.126f },
-};
-
-/* Junction over package per watt for the two reporting a die; the MCU's
-   reads its package (46.0 C at the camera's 47). */
-static const house_node_t HOUSE[] =
-{
-  { THERMAL_MCU,        0.90f, 0.0f },
-  { THERMAL_REGULATORS, 0.80f, 0.0f },
-  { THERMAL_AFE,        0.30f, 3.8f },
-  { THERMAL_HOTSWAP,    0.50f, 0.0f },   /* two TDSON-8, an MSOP, a fuse */
-};
-
 void thermal_defaults(thermal_cfg_t *cfg)
 {
-  if (cfg == NULL)
+  static const patch_share_t PATCHES[] =
   {
-    return;
-  }
-  memset(cfg, 0, sizeof(*cfg));
-
-  /* Calibrated against a thermal camera, four states against a
-     dead patch of soldermask (emissivity ~0.95, room 20 C). */
-  cfg->board_to_ambient = BULK_TO_AMBIENT;
-  cfg->board_cal_rise_k = CAL_RISE_K;     /* the passive state: 1.2 W, +10 K */
-  cfg->board_rad_share  = CAL_RAD_SHARE;  /* docs/papers: 30-40 % at passive */
-
-  /* The laminate as seven patches. */
-  for (unsigned i = 0U; i < sizeof(PATCHES) / sizeof(PATCHES[0]); i++)
-  {
-    thermal_node_cfg_t *n = &cfg->node[PATCHES[i].node];
-
-    n->area_share = PATCHES[i].share;
-    n->capacity   = BULK_CAPACITY * PATCHES[i].share;
-    n->to_ambient = BULK_TO_AMBIENT / PATCHES[i].share;
-    /* The rotor's air on the face behind the stator: a third of the
-       stator's gain, an estimate; none on a bench. */
-    n->forced     = PATCH_FORCED_GAIN;
-  }
-
-  /* In-plane: `G = k_sheet * L / d`, the shared boundary over the centre
-     distance, one sheet conductance for the whole laminate. */
-  static const float PATCH_R[12] =
-  {
-    39.0f,  /* U-V */         39.0f,  /* V-W */
-    62.0f,  /* U-left */      62.0f,  /* W-right */
-    48.0f,  /* left-centre */ 48.0f,  /* centre-right */
-    109.0f, /* left-bottom */ 32.0f,  /* centre-bottom */
-    109.0f, /* right-bottom */ 67.0f, /* V-centre */
-    263.0f, /* U-centre */    263.0f, /* W-centre */
+    { THERMAL_BOARD,        0.199f }, { THERMAL_PATCH_U,      0.109f },
+    { THERMAL_PATCH_V,      0.134f }, { THERMAL_PATCH_W,      0.109f },
+    { THERMAL_PATCH_LEFT,   0.126f }, { THERMAL_PATCH_BOTTOM, 0.197f },
+    { THERMAL_PATCH_RIGHT,  0.126f },
   };
-  for (int e = 0; e < 12; e++)
+  /* Junction over package per watt for the two reporting a die; the MCU's
+     reads its package (46.0 C at the camera's 47). */
+  static const house_node_t HOUSE[] =
   {
-    cfg->r_edge[10 + e] = PATCH_R[e];
-  }
-
-  /* The sources into their patches. */
-  static const float SOURCE_R[10] =
-  {
-    12.0f, 12.0f, 12.0f,
-    8.0f,  8.0f,  8.0f,
-    22.5f, 15.0f, 41.5f, 12.0f
+    { THERMAL_MCU,        0.90f, 0.0f },
+    { THERMAL_REGULATORS, 0.80f, 0.0f },
+    { THERMAL_AFE,        0.30f, 3.8f },
+    { THERMAL_HOTSWAP,    0.50f, 0.0f },   /* two TDSON-8, an MSOP, a fuse */
   };
-  for (int e = 0; e < 10; e++)
-  {
-    cfg->r_edge[e] = SOURCE_R[e];
-  }
 
-  /* Heat capacity and junction-to-case resistances. */
-  for (int leg = 0; leg < 3; leg++)
+  if (cfg != NULL)
   {
-    cfg->node[THERMAL_DRIVER(leg)].capacity = DRIVER_CAP_TOTAL / 3.0f;
-    cfg->node[THERMAL_PHASE(leg)].capacity  = PHASE_CAP_TOTAL / 3.0f;
-    /* R_th,JC of the IAUCN10S7N021, datasheets/mosfet: what the datasheet's
-       175 C is against. */
-    cfg->node[THERMAL_DRIVER(leg)].rth_die  = DRIVER_RTH_JC;
-  }
-  for (unsigned i = 0U; i < sizeof(HOUSE) / sizeof(HOUSE[0]); i++)
-  {
-    cfg->node[HOUSE[i].node].capacity = HOUSE[i].cap;
-    cfg->node[HOUSE[i].node].rth_die  = HOUSE[i].rth;
-  }
+    (void)memset(cfg, 0, sizeof(*cfg));
 
-  /* The motor. */
-  cfg->node[THERMAL_WINDING].capacity  = WINDING_CAP_DEFAULT;
-  cfg->r_edge[THERMAL_EDGE_WINDING_STATOR] = WINDING_STATOR_R;
-  cfg->node[THERMAL_STATOR].capacity   = STATOR_CAP_DEFAULT;
-  cfg->node[THERMAL_STATOR].to_ambient = STATOR_TO_AMBIENT;
-  cfg->node[THERMAL_STATOR].forced     = STATOR_FORCED_GAIN;
-  cfg->r_edge[THERMAL_EDGE_STATOR_ROTOR] = STATOR_ROTOR_R;
-  cfg->node[THERMAL_ROTOR].capacity    = ROTOR_CAP_DEFAULT;
-  cfg->node[THERMAL_ROTOR].to_ambient  = ROTOR_TO_AMBIENT;
-  cfg->node[THERMAL_ROTOR].forced      = ROTOR_FORCED_GAIN;
-  /* The mount and the faces: open on the bench, where the board lies in
-     still air and nothing faces it. */
-  for (int m = 0; m < THERMAL_EDGE_MOUNTS; m++)
-  {
-    cfg->r_edge[THERMAL_EDGE_MOUNT_FIRST + m] = 0.0f;
-  }
-  cfg->rad_board_stator = 0.0f;
+    /* Calibrated against a thermal camera, four states against a
+       dead patch of soldermask (emissivity ~0.95, room 20 C). */
+    cfg->board_to_ambient = BULK_TO_AMBIENT;
+    cfg->board_cal_rise_k = CAL_RISE_K;     /* the passive state: 1.2 W, +10 K */
+    cfg->board_rad_share  = CAL_RAD_SHARE;  /* docs/papers: 30-40 % at passive */
 
-  /* The thermistor beside the V driver, as two dry runs' cooldowns have it. */
-  cfg->ntc_sees  = NTC_SEES_DEFAULT;
-  cfg->ntc_tau_s = NTC_TAU_DEFAULT_S;
+    /* The laminate as seven patches. */
+    for (unsigned i = 0U; i < sizeof(PATCHES) / sizeof(PATCHES[0]); i++)
+    {
+      thermal_node_cfg_t *n = &cfg->node[PATCHES[i].node];
+
+      n->area_share = PATCHES[i].share;
+      n->capacity   = BULK_CAPACITY * PATCHES[i].share;
+      n->to_ambient = BULK_TO_AMBIENT / PATCHES[i].share;
+      /* The rotor's air on the face behind the stator: a third of the
+         stator's gain, an estimate; none on a bench. */
+      n->forced     = PATCH_FORCED_GAIN;
+    }
+
+    /* In-plane: `G = k_sheet * L / d`, the shared boundary over the centre
+       distance, one sheet conductance for the whole laminate. */
+    static const float PATCH_R[12] =
+    {
+      39.0f,  /* U-V */         39.0f,  /* V-W */
+      62.0f,  /* U-left */      62.0f,  /* W-right */
+      48.0f,  /* left-centre */ 48.0f,  /* centre-right */
+      109.0f, /* left-bottom */ 32.0f,  /* centre-bottom */
+      109.0f, /* right-bottom */ 67.0f, /* V-centre */
+      263.0f, /* U-centre */    263.0f, /* W-centre */
+    };
+    for (int e = 0; e < 12; e++)
+    {
+      cfg->r_edge[10 + e] = PATCH_R[e];
+    }
+
+    /* The sources into their patches. */
+    static const float SOURCE_R[10] =
+    {
+      12.0f, 12.0f, 12.0f,
+      8.0f,  8.0f,  8.0f,
+      22.5f, 15.0f, 41.5f, 12.0f
+    };
+    for (int e = 0; e < 10; e++)
+    {
+      cfg->r_edge[e] = SOURCE_R[e];
+    }
+
+    /* Heat capacity and junction-to-case resistances. */
+    for (int leg = 0; leg < 3; leg++)
+    {
+      cfg->node[THERMAL_DRIVER_AT(leg)].capacity = DRIVER_CAP_TOTAL / 3.0f;
+      cfg->node[THERMAL_PHASE_AT(leg)].capacity  = PHASE_CAP_TOTAL / 3.0f;
+      /* R_th,JC of the IAUCN10S7N021, datasheets/mosfet: what the datasheet's
+         175 C is against. */
+      cfg->node[THERMAL_DRIVER_AT(leg)].rth_die  = DRIVER_RTH_JC;
+    }
+    for (unsigned i = 0U; i < sizeof(HOUSE) / sizeof(HOUSE[0]); i++)
+    {
+      cfg->node[HOUSE[i].node].capacity = HOUSE[i].cap;
+      cfg->node[HOUSE[i].node].rth_die  = HOUSE[i].rth;
+    }
+
+    /* The motor. */
+    cfg->node[THERMAL_WINDING].capacity  = WINDING_CAP_DEFAULT;
+    cfg->r_edge[THERMAL_EDGE_WINDING_STATOR] = WINDING_STATOR_R;
+    cfg->node[THERMAL_STATOR].capacity   = STATOR_CAP_DEFAULT;
+    cfg->node[THERMAL_STATOR].to_ambient = STATOR_TO_AMBIENT;
+    cfg->node[THERMAL_STATOR].forced     = STATOR_FORCED_GAIN;
+    cfg->r_edge[THERMAL_EDGE_STATOR_ROTOR] = STATOR_ROTOR_R;
+    cfg->node[THERMAL_ROTOR].capacity    = ROTOR_CAP_DEFAULT;
+    cfg->node[THERMAL_ROTOR].to_ambient  = ROTOR_TO_AMBIENT;
+    cfg->node[THERMAL_ROTOR].forced      = ROTOR_FORCED_GAIN;
+    /* The mount and the faces: open on the bench, where the board lies in
+       still air and nothing faces it. */
+    for (int m = 0; m < THERMAL_EDGE_MOUNTS; m++)
+    {
+      cfg->r_edge[THERMAL_EDGE_MOUNT_FIRST + m] = 0.0f;
+    }
+    cfg->rad_board_stator = 0.0f;
+
+    /* The thermistor beside the V driver, as two dry runs' cooldowns have it. */
+    cfg->ntc_sees  = NTC_SEES_DEFAULT;
+    cfg->ntc_tau_s = NTC_TAU_DEFAULT_S;
+  }
 }
 
 /** A node against its ceiling: its die where it has one, itself where not. */
 static float judged(const thermal_t *th, const thermal_power_t *p, int node)
 {
+  float at = th->t[node];
+
   if ((p != NULL) && (th->cfg.node[node].rth_die > 0.0f))
   {
-    return thermal_junction(th, p, (thermal_node_t)node);
+    at = thermal_junction(th, p, (thermal_node_t)node);
   }
-  return th->t[node];
+  return at;
 }
 
 /** How long this node can stay at this power before its ceiling, seconds:
@@ -177,35 +177,34 @@ static float hold_seconds(const thermal_t *th, const thermal_power_t *p,
   const float gain = net[node];
   const float capacity = th->cfg.node[node].capacity;
   const float togo = soa->limit_c[node] - judged(th, p, node);
+  float hold = -1.0f;                  /* not heading anywhere warmer */
 
-  if (!(gain > 0.0f) || !(capacity > 0.0f))
+  if ((gain > 0.0f) && (capacity > 0.0f))
   {
-    return -1.0f;                      /* not heading anywhere warmer */
+    hold = (togo <= 0.0f) ? 0.0f : (togo * capacity / gain);   /* 0: already there */
   }
-  if (togo <= 0.0f)
-  {
-    return 0.0f;                       /* already there */
-  }
-  return togo * capacity / gain;
+  return hold;
 }
 
 /** The clamp's factor for a spend: one below the throttle point, falling to
     zero at the ceiling, linear between. */
 static float derate_of(float spent, const thermal_soa_t *soa)
 {
-  if (!isfinite(spent) || !isfinite(soa->throttle_at))
-  {
-    return 0.0f;
-  }
-  const float band = 1.0f - soa->throttle_at;
+  float derate = 0.0f;
 
-  if ((spent <= soa->throttle_at) || !(band > 0.0f))
+  if ((isfinite(spent) != 0) && (isfinite(soa->throttle_at) != 0))
   {
-    return 1.0f;
-  }
-  const float over = (spent - soa->throttle_at) / band;
+    const float band = 1.0f - soa->throttle_at;
 
-  return (over >= 1.0f) ? 0.0f : (1.0f - over);
+    derate = 1.0f;
+    if (!(spent <= soa->throttle_at) && (band > 0.0f))
+    {
+      const float over = (spent - soa->throttle_at) / band;
+
+      derate = (over >= 1.0f) ? 0.0f : (1.0f - over);
+    }
+  }
+  return derate;
 }
 
 /** A node's place between ambient and its ceiling as the wire carries it,
@@ -214,14 +213,16 @@ static int used_of(const thermal_t *th, const thermal_power_t *p,
                    const thermal_soa_t *soa, int node)
 {
   const float span = soa->limit_c[node] - th->ambient;
+  int used = -1;
 
-  if (!(span > 0.0f))
+  if (span > 0.0f)
   {
-    return -1;
-  }
-  const float part = (judged(th, p, node) - th->ambient) / span;
+    const float part = (judged(th, p, node) - th->ambient) / span;
+    const float byte = fminf(fmaxf(part, 0.0f), 1.0f) * 255.0f;
 
-  return (int)(uint8_t)(fminf(fmaxf(part, 0.0f), 1.0f) * 255.0f);
+    used = (int)(uint8_t)byte;
+  }
+  return used;
 }
 
 /** A node's spend: where it is between ambient and its ceiling, and how far
@@ -231,26 +232,25 @@ static float spend_of(const thermal_t *th, const thermal_power_t *p,
                       thermal_node_t node)
 {
   const int used = used_of(th, p, soa, node);
+  float part = -1.0f;
 
-  if (used < 0)
+  if (used >= 0)
   {
-    return -1.0f;
-  }
-  /* `used` as the wire says it, a byte: the clamp applied and the spend
-     reported agree to it. */
-  float part = (float)used / 255.0f;
-
-  if (soa->lookahead_s > 0.0f)
-  {
-    const float hold = hold_seconds(th, p, net, soa, node);
-
-    if (hold >= 0.0f)
+    /* `used` as the wire says it, a byte: the clamp applied and the spend
+       reported agree to it. */
+    part = (float)used / 255.0f;
+    if (soa->lookahead_s > 0.0f)
     {
-      const float pressed = 1.0f - (hold / soa->lookahead_s);
+      const float hold = hold_seconds(th, p, net, soa, node);
 
-      if (pressed > part)
+      if (hold >= 0.0f)
       {
-        part = (pressed > 1.0f) ? 1.0f : pressed;
+        const float pressed = 1.0f - (hold / soa->lookahead_s);
+
+        if (pressed > part)
+        {
+          part = (pressed > 1.0f) ? 1.0f : pressed;
+        }
       }
     }
   }
@@ -260,129 +260,135 @@ static float spend_of(const thermal_t *th, const thermal_power_t *p,
 void thermal_budget(const thermal_t *th, const thermal_power_t *p,
                     const thermal_soa_t *soa, thermal_budget_t *out)
 {
-  if ((th == NULL) || (p == NULL) || (soa == NULL) || (out == NULL))
+  if ((th != NULL) && (p != NULL) && (soa != NULL) && (out != NULL))
   {
-    return;
-  }
-  memset(out, 0, sizeof(*out));
-  out->millis_to_limit = -1;
+    (void)memset(out, 0, sizeof(*out));
+    out->millis_to_limit = -1;
 
-  float net[THERMAL_NODES];
+    float net[THERMAL_NODES];
 
-  thermal_net_flows(th, p, th->speed_rpm, net);
+    thermal_net_flows(th, p, th->speed_rpm, net);
 
-  /* The clamp's factor, on the worse of where a node is and how long it has,
-     over every node it reaches. */
-  float spent = 0.0f;
+    /* The clamp's factor, on the worse of where a node is and how long it has,
+       over every node it reaches. */
+    float spent = 0.0f;
 
-  if (!isfinite(soa->throttle_at) || !isfinite(soa->lookahead_s))
-  {
-    out->tripped = true;
-    spent = 1.0f;
-  }
-  for (int i = 0; i < THERMAL_NODES; i++)
-  {
-    const bool bad_soa = !isfinite(soa->limit_c[i]) || !isfinite(soa->trip_c[i]);
-
-    if (bad_soa
-        || ((soa->limit_c[i] > 0.0f)
-            && (!isfinite(th->ambient) || !isfinite(judged(th, p, i)) || !isfinite(net[i]))))
+    if (!isfinite(soa->throttle_at) || !isfinite(soa->lookahead_s))
     {
-      out->used[i] = THERMAL_USED_FULL;
       out->tripped = true;
-      out->soak_j[i] = 0.0f;
-      if (!soa->undriven[i])
+      spent = 1.0f;
+    }
+    for (int i = 0; i < (int)THERMAL_NODES; i++)
+    {
+      const bool bad_soa = !isfinite(soa->limit_c[i]) || !isfinite(soa->trip_c[i]);
+
+      if (bad_soa
+          || ((soa->limit_c[i] > 0.0f)
+              && (!isfinite(th->ambient) || !isfinite(judged(th, p, i)) || !isfinite(net[i]))))
       {
-        spent = 1.0f;
-        out->worst = THERMAL_USED_FULL;
+        out->used[i] = THERMAL_USED_FULL;
+        out->tripped = true;
+        out->soak_j[i] = 0.0f;
+        if (!soa->undriven[i])
+        {
+          spent = 1.0f;
+          out->worst = THERMAL_USED_FULL;
+          out->worst_node = (uint8_t)i;
+        }
+        continue;
+      }
+      const int used = used_of(th, p, soa, i);
+
+      if (used < 0)
+      {
+        continue;              /* no limit set, or one below ambient */
+      }
+      out->used[i] = (uint8_t)used;
+
+      /* The trip, on the record's own ceiling - any node at it, driven or not. */
+      const float limit = soa->limit_c[i];
+      const float top = (soa->trip_c[i] > 0.0f) ? soa->trip_c[i] : limit;
+      const float at = judged(th, p, i);
+
+      out->tripped = out->tripped || (at >= top);
+
+      /* What is left in it, in joules. */
+      const float left = limit - at;
+
+      out->soak_j[i] = (left > 0.0f) ? (th->cfg.node[i].capacity * left) : 0.0f;
+
+      if (soa->undriven[i])
+      {
+        continue;              /* nothing the clamp does moves this one */
+      }
+      spent = fmaxf(spent, spend_of(th, p, net, soa, (thermal_node_t)i));
+      if (out->used[i] >= out->worst)
+      {
+        out->worst = out->used[i];
         out->worst_node = (uint8_t)i;
       }
-      continue;
     }
-    const int used = used_of(th, p, soa, i);
+    out->derate = derate_of(spent, soa);
+    out->throttling = out->derate < 1.0f;
 
-    if (used < 0)
+    /* Time left, for the node that has least of it - the same hold the
+       throttle acts on. */
+    const float left = hold_seconds(th, p, net, soa,
+                                    (thermal_node_t)out->worst_node);
+
+    if (left > 0.0f)
     {
-      continue;              /* no limit set, or one below ambient */
+      const float millis = 1000.0f * left;
+
+      out->millis_to_limit = (millis > THERMAL_MILLIS_CAP_F)
+                             ? THERMAL_MILLIS_CAP : (int32_t)millis;
     }
-    out->used[i] = (uint8_t)used;
-
-    /* The trip, on the record's own ceiling - any node at it, driven or not. */
-    const float limit = soa->limit_c[i];
-    const float top = (soa->trip_c[i] > 0.0f) ? soa->trip_c[i] : limit;
-    const float at = judged(th, p, i);
-
-    out->tripped = out->tripped || (at >= top);
-
-    /* What is left in it, in joules. */
-    const float left = limit - at;
-
-    out->soak_j[i] = (left > 0.0f) ? (th->cfg.node[i].capacity * left) : 0.0f;
-
-    if (soa->undriven[i])
-    {
-      continue;              /* nothing the clamp does moves this one */
-    }
-    spent = fmaxf(spent, spend_of(th, p, net, soa, (thermal_node_t)i));
-    if (out->used[i] >= out->worst)
-    {
-      out->worst = out->used[i];
-      out->worst_node = (uint8_t)i;
-    }
-  }
-  out->derate = derate_of(spent, soa);
-  out->throttling = out->derate < 1.0f;
-
-  /* Time left, for the node that has least of it - the same hold the
-     throttle acts on. */
-  const float left = hold_seconds(th, p, net, soa,
-                                  (thermal_node_t)out->worst_node);
-
-  if (left > 0.0f)
-  {
-    const float millis = 1000.0f * left;
-
-    out->millis_to_limit = (millis > THERMAL_MILLIS_CAP_F)
-                           ? THERMAL_MILLIS_CAP : (int32_t)millis;
   }
 }
 
 float thermal_node_derate(const thermal_t *th, const thermal_power_t *p,
                           const thermal_soa_t *soa, thermal_node_t node)
 {
-  if ((th == NULL) || (p == NULL) || (soa == NULL) || (node >= THERMAL_NODES))
-  {
-    return 1.0f;
-  }
-  float net[THERMAL_NODES];
+  float derate = 1.0f;
 
-  thermal_net_flows(th, p, th->speed_rpm, net);
-  if (!isfinite(soa->limit_c[node]) || !isfinite(soa->throttle_at) || !isfinite(soa->lookahead_s)
-      || ((soa->limit_c[node] > 0.0f)
-          && (!isfinite(th->ambient) || !isfinite(judged(th, p, (int)node)) || !isfinite(net[node]))))
+  if ((th != NULL) && (p != NULL) && (soa != NULL) && (node < THERMAL_NODES))
   {
-    return 0.0f;
-  }
-  const float spent = spend_of(th, p, net, soa, node);
+    float net[THERMAL_NODES];
 
-  return (spent < 0.0f) ? 1.0f : derate_of(spent, soa);
+    thermal_net_flows(th, p, th->speed_rpm, net);
+    if (!isfinite(soa->limit_c[node]) || !isfinite(soa->throttle_at) || !isfinite(soa->lookahead_s)
+        || ((soa->limit_c[node] > 0.0f)
+            && (!isfinite(th->ambient) || !isfinite(judged(th, p, (int)node)) || !isfinite(net[node]))))
+    {
+      derate = 0.0f;
+    }
+    else
+    {
+      const float spent = spend_of(th, p, net, soa, node);
+
+      derate = (spent < 0.0f) ? 1.0f : derate_of(spent, soa);
+    }
+  }
+  return derate;
 }
 
 float thermal_junction(const thermal_t *th, const thermal_power_t *p,
                        thermal_node_t node)
 {
-  if ((th == NULL) || (p == NULL) || (node >= THERMAL_NODES))
-  {
-    return NAN;
-  }
-  float watt = p->watt[node];
+  float at = NAN;
 
-  /* A leg's node is two FETs and a driver; each FET carries half. */
-  if (node <= THERMAL_DRIVER_W)
+  if ((th != NULL) && (p != NULL) && (node < THERMAL_NODES))
   {
-    watt *= 0.5f;
+    float watt = p->watt[node];
+
+    /* A leg's node is two FETs and a driver; each FET carries half. */
+    if (node <= THERMAL_DRIVER_W)
+    {
+      watt *= 0.5f;
+    }
+    at = th->t[node] + (watt * th->cfg.node[node].rth_die);
   }
-  return th->t[node] + watt * th->cfg.node[node].rth_die;
+  return at;
 }
 
 void thermal_losses(thermal_loss_t *loss)
@@ -418,28 +424,29 @@ void thermal_losses(thermal_loss_t *loss)
     .mcu_sleep_watt = 0.49f,
   };
 
-  if (loss == NULL)
+  if (loss != NULL)
   {
-    return;
+    *loss = DEFAULT_LOSSES;
   }
-  *loss = DEFAULT_LOSSES;
 }
 
 float thermal_coss_energy(const thermal_loss_t *loss, float volts)
 {
-  if ((loss == NULL) || !(volts > 0.0f) || !(loss->coss_cjo > 0.0f)
-      || !(loss->coss_vj > 0.0f) || !(loss->coss_m < 1.0f))
-  {
-    return 0.0f;
-  }
-  /* E = integral of v C(v) dv with C = CJO / (1 + v/VJ)^M. */
-  const float u = 1.0f + volts / loss->coss_vj;
-  const float m = loss->coss_m;
-  const float e = loss->coss_cjo * loss->coss_vj * loss->coss_vj
-                  * ((powf(u, 2.0f - m) - 1.0f) / (2.0f - m)
-                     - (powf(u, 1.0f - m) - 1.0f) / (1.0f - m));
+  float energy = 0.0f;
 
-  return (e > 0.0f) ? e : 0.0f;
+  if ((loss != NULL) && (volts > 0.0f) && (loss->coss_cjo > 0.0f)
+      && (loss->coss_vj > 0.0f) && (loss->coss_m < 1.0f))
+  {
+    /* E = integral of v C(v) dv with C = CJO / (1 + v/VJ)^M. */
+    const float u = 1.0f + (volts / loss->coss_vj);
+    const float m = loss->coss_m;
+    const float e = loss->coss_cjo * loss->coss_vj * loss->coss_vj
+                    * ((powf(u, 2.0f - m) - 1.0f) / (2.0f - m)
+                       - (powf(u, 1.0f - m) - 1.0f) / (1.0f - m));
+
+    energy = (e > 0.0f) ? e : 0.0f;
+  }
+  return energy;
 }
 
 /* The no-load switching figure's scale from its calibration link to this
@@ -447,12 +454,17 @@ float thermal_coss_energy(const thermal_loss_t *loss, float volts)
 static float switch_scale(const thermal_loss_t *loss, float link)
 {
   const float e_cal = thermal_coss_energy(loss, loss->switch_volts);
+  float scale;
 
   if (e_cal > 0.0f)
   {
-    return thermal_coss_energy(loss, link) / e_cal;
+    scale = thermal_coss_energy(loss, link) / e_cal;
   }
-  return (loss->switch_volts > 0.0f) ? (link / loss->switch_volts) : 1.0f;
+  else
+  {
+    scale = (loss->switch_volts > 0.0f) ? (link / loss->switch_volts) : 1.0f;
+  }
+  return scale;
 }
 
 /* A leg's Rds(on) at its node's temperature: second order, floored at half. */
@@ -480,17 +492,17 @@ static void leg_switching(thermal_power_t *out, const thermal_loss_t *loss,
                           const thermal_load_t *load, int leg, float link,
                           float irms, float per_leg)
 {
-  out->watt[THERMAL_DRIVER(leg)] += per_leg * loss->driver_share;
+  out->watt[THERMAL_DRIVER_AT(leg)] += per_leg * loss->driver_share;
   out->watt[THERMAL_REGULATORS]  += per_leg * (1.0f - loss->driver_share);
   const float overlap = link * irms * loss->t_switch_s * loss->f_sw;
   const float diode = 2.0f * loss->v_sd * (DIODE_MEAN_PER_RMS * irms)
                       * load->t_dead_s * loss->f_sw;
   const float gate = 2.0f * loss->q_g * loss->v_drive * loss->f_sw;
 
-  out->watt[THERMAL_DRIVER(leg)] += overlap + diode + gate;
+  out->watt[THERMAL_DRIVER_AT(leg)] += overlap + diode + gate;
   if (loss->buck_eff > 0.0f)
   {
-    out->watt[THERMAL_REGULATORS] += gate * (1.0f / loss->buck_eff - 1.0f);
+    out->watt[THERMAL_REGULATORS] += gate * ((1.0f / loss->buck_eff) - 1.0f);
   }
 }
 
@@ -498,63 +510,62 @@ void thermal_power_estimate(thermal_power_t *out, const thermal_load_t *load,
                             const thermal_loss_t *loss,
                             const float *phase_c)
 {
-  if ((out == NULL) || (load == NULL) || (loss == NULL))
+  if ((out != NULL) && (load != NULL) && (loss != NULL))
   {
-    return;
-  }
-  memset(out, 0, sizeof(*out));
+    (void)memset(out, 0, sizeof(*out));
 
-  float link_from_phases = 0.0f;
-  float sq_total = 0.0f;
+    float link_from_phases = 0.0f;
+    float sq_total = 0.0f;
 
-  /* The no-load switching a driven leg: calibrated, scaled to this link by
-     the C_oss energy's law. */
-  const float link = (load->link_volts > 0.0f) ? load->link_volts
-                                               : loss->switch_volts;
-  const float per_leg = (loss->switching_watt / 3.0f) * switch_scale(loss, link);
+    /* The no-load switching a driven leg: calibrated, scaled to this link by
+       the C_oss energy's law. */
+    const float link = (load->link_volts > 0.0f) ? load->link_volts
+                                                 : loss->switch_volts;
+    const float per_leg = (loss->switching_watt / 3.0f) * switch_scale(loss, link);
 
-  /* Each leg's loss goes to that leg. */
-  for (int leg = 0; leg < 3; leg++)
-  {
-    const float a = load->phase_amps[leg];
-    const float rds = leg_rds(loss, phase_c, leg);
-    /* The mean square where there is one. */
-    const float sq = (load->phase_sq[leg] > 0.0f) ? load->phase_sq[leg]
-                                                  : (a * a);
-    const float irms = sqrtf(sq);
-
-    /* Split where the heat is made: the FET's watts on the driver node, the
-       shunt's on the phase node. */
-    out->watt[THERMAL_DRIVER(leg)] += sq * rds;
-    out->watt[THERMAL_PHASE(leg)] = sq * loss->r_shunt;
-    link_from_phases += load->duty[leg] * a;
-    sq_total += sq;
-
-    if (load->switching && (load->duty[leg] > 0.0f))
+    /* Each leg's loss goes to that leg. */
+    for (int leg = 0; leg < 3; leg++)
     {
-      leg_switching(out, loss, load, leg, link, irms, per_leg);
+      const float a = load->phase_amps[leg];
+      const float rds = leg_rds(loss, phase_c, leg);
+      /* The mean square where there is one. */
+      const float sq = (load->phase_sq[leg] > 0.0f) ? load->phase_sq[leg]
+                                                    : (a * a);
+      const float irms = sqrtf(sq);
+
+      /* Split where the heat is made: the FET's watts on the driver node, the
+         shunt's on the phase node. */
+      out->watt[THERMAL_DRIVER_AT(leg)] += sq * rds;
+      out->watt[THERMAL_PHASE_AT(leg)] = sq * loss->r_shunt;
+      link_from_phases += load->duty[leg] * a;
+      sq_total += sq;
+
+      if (load->switching && (load->duty[leg] > 0.0f))
+      {
+        leg_switching(out, loss, load, leg, link, irms, per_leg);
+      }
     }
+
+    /* Hot swap: it is in the link, so it sees link current, squared through
+       its two FETs. */
+    const float link_a = (load->link_amps >= 0.0f) ? load->link_amps
+                                                   : link_from_phases;
+    out->watt[THERMAL_HOTSWAP] += link_a * link_a * loss->r_hotswap;
+
+    /* The winding: the three mean squares through the record's phase
+       resistance - the same measurement the conduction rests on. */
+    out->watt[THERMAL_WINDING] += sq_total * loss->r_phase;
+    if ((loss->k_iron > 0.0f) && (load->speed_rpm > 0.0f))
+    {
+      const float krpm = load->speed_rpm / 1000.0f;
+
+      out->watt[THERMAL_STATOR] += loss->k_iron * krpm * krpm;
+    }
+
+    /* Static; asleep with AFE_ON low, the stage off. */
+    out->watt[THERMAL_MCU]        += (load->afe_on || load->switching)
+                                     ? loss->mcu_watt : loss->mcu_sleep_watt;
+    out->watt[THERMAL_REGULATORS] += loss->ldo_watt;
+    out->watt[THERMAL_AFE]        += load->afe_on ? loss->afe_watt : 0.0f;
   }
-
-  /* Hot swap: it is in the link, so it sees link current, squared through
-     its two FETs. */
-  const float link_a = (load->link_amps >= 0.0f) ? load->link_amps
-                                                 : link_from_phases;
-  out->watt[THERMAL_HOTSWAP] += link_a * link_a * loss->r_hotswap;
-
-  /* The winding: the three mean squares through the record's phase
-     resistance - the same measurement the conduction rests on. */
-  out->watt[THERMAL_WINDING] += sq_total * loss->r_phase;
-  if ((loss->k_iron > 0.0f) && (load->speed_rpm > 0.0f))
-  {
-    const float krpm = load->speed_rpm / 1000.0f;
-
-    out->watt[THERMAL_STATOR] += loss->k_iron * krpm * krpm;
-  }
-
-  /* Static; asleep with AFE_ON low, the stage off. */
-  out->watt[THERMAL_MCU]        += (load->afe_on || load->switching)
-                                   ? loss->mcu_watt : loss->mcu_sleep_watt;
-  out->watt[THERMAL_REGULATORS] += loss->ldo_watt;
-  out->watt[THERMAL_AFE]        += load->afe_on ? loss->afe_watt : 0.0f;
 }
