@@ -59,8 +59,9 @@ CEILING = {
     # 75: its trunk's drives' lay - the joint's height over the yaw drives, a hub, a crank, a pelvis's pin -,
     # searched for its own units among what its chest carries: where its drives stand is construction; 76: its
     # pelvis's yoke a frame of plates out of its room; 78: the frame's three prints solid; 84: how its pack's
-    # brick of cells is laid - end to end, up, deep: how a pack is built is construction
-    'machine/humanoids/gynoid_mesomorph_medium_bought.toml': 84,
+    # brick of cells is laid - end to end, up, deep: how a pack is built is construction; 85: how thick its guards
+    # are printed, pads that take a blow
+    'machine/humanoids/gynoid_mesomorph_medium_bought.toml': 85,
     'machine/humanoids/gynoid_mesomorph_medium_coax.toml': 188,
     'machine/humanoids/gynoid_mesomorph_medium_packs.toml': 2,
     'machine/humanoids/gynoid_mesomorph_medium_performance.toml': 9,
@@ -94,8 +95,9 @@ CEILING = {
     # least wall a frame's piece is printed with, where the sketches held it, and the disc on a bought
     # unit's flange - what a drive's drums are laid from; 94: the hard elastomer under a joint's shims - its
     # modulus, the strain it bears, its thickness -, the faces' air gone with it; 95: the load the faces are
-    # shimmed to bear at rest; 98: what a joint's fit weighs by - aluminium's density, the bush's, the elastomer's
-    'machine/library/materials.toml': 111,
+    # shimmed to bear at rest; 98: what a joint's fit weighs by - aluminium's density, the bush's, the elastomer's;
+    # 118: a guard's filament, a hard urethane's seven figures off its maker's sheet
+    'machine/library/materials.toml': 118,
     # 82: the three bought units' motors (G8115, G8108, G4310), six figures each off their maker's table, and
     # the two's rotor's share of their mass, which their maker's stated inertia gives
     'machine/library/motors.toml': 82,

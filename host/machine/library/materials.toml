@@ -31,6 +31,14 @@ print_wall_m = 0.003
 # clamps it through a carbon sleeve, the one steel in the robot the tie rod itself.
 [filament]
 paht_cf = [92.0, 47.0, 3860.0, 2180.0, 125.0, 61.0, 0.15]
+# A guard's filament, a hard thermoplastic urethane a multi-spool feeder takes (68 Shore D), as its maker's data
+# sheet states it: tensile strength along the layers and across them, Young's modulus x-y and z, MPa; Charpy
+# impact strength x-y and z, kJ/m2; its density, kg/m3. Along its layers the urethane stretches past 650 % before
+# the bar parts and takes twice the polyamide's blow: a guard of it dents where a thin stiff plate cracks. Printed
+# a closed skin round a gyroid core its crush is a foam's: a plateau near 0.3 of its strength times its fill to the
+# power 1.5 till the core is packed, about its fill and a half short of all its depth (Gibson and Ashby's
+# open-cell laws) - an estimate till a coupon is crushed.
+tpu_68d = [22.4, 11.2, 1190.0, 600.0, 124.3, 9.6, 1260.0]
 
 # A carbon-to-print bond: a sleeve over both faces of the carbon - a tube's spigot inside and its collar outside,
 # both from the socket's base (a flat plate bonds by its keel's footprint alone: a printed pan under the plate would

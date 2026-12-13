@@ -56,13 +56,13 @@ shoulder = false
 # is one flat brick across the chest's back between its shoulders, its cells lying across - three end to end, five
 # rows up, two deep (`lay`) -, its BMS on its rear face (`tools/render/pack_laid.py`): no thirty cells stand
 # together inside the chest as it is drawn - the bays at its flanks hold five or six each -, and lower on the
-# back the trunk's cranks and rods sweep; there the brick lies 4 mm off the shoulders' hoses and the back's guard,
-# off the trunk's linkage through its travel, in the robot's middle.
+# back the trunk's cranks and rods sweep; there the brick lies 4 mm off the back's guard's pad, behind the
+# shoulders' hoses, off the trunk's linkage through its travel, in the robot's middle.
 [pack]
 cell = "power_21700"
 charge_v = 60.0
 case_kg = 0.45
-mounts = [[0.0, 0.292, -0.140]]
+mounts = [[0.0, 0.292, -0.148]]
 lay = [3, 5, 2]
 
 # The trunk's drives' lay on the chest, searched for this build's units with what stands beside them - the
@@ -92,6 +92,15 @@ yoke = "frame"
 torso = [[0.2, 0.0, 0.26, 0.02], [0.41, 0.0, 0.2, 0.0]]
 pelvis = [[0.2, 0.0, 0.0, 0.0]]
 head = [[0.1, 0.0, 0.09, 0.03]]
+
+# The guards pads that take a blow, 11 mm where the stock's are plates of 3.5: the hard urethane a multi-spool
+# feeder takes (`materials.toml` [filament] `tpu_68d`), a closed skin of 0.9 mm round a gyroid core filled 15 % -
+# 4.0 kg a square metre, as the model weighs a guard's face. So printed a pad crushes near 0.4 MPa over some
+# 7 mm and takes 2.8 J a square centimetre struck; the robot's falls strike a limb at 4.1 m/s at the most and
+# its trunk at 3.3 (`tools/sim/falls.py`), 1.7 to 5.4 kN against a hard face - a blow's force is its energy
+# over the way it is stopped in, and a plate has none.
+[guards]
+thick_m = 0.011
 
 # The pieces that carry a drive's whole moment or the trunk's are printed solid, no core: all solid the yoke's
 # room carries its loads at 1.44 of them, the knuckle's at 1.16, the thigh's arm's at 1.11 - and the block's at
