@@ -117,6 +117,9 @@ Each finding is still counted and shown apart.
 | 8.14 `restrict` | everywhere | The cores' loops vectorise on it, and `test_vectorized` holds each loop's lanes per target. |
 | 21.3 heap | `*/test/*` | A test harness's heap, built for the host, laid once a test, never in a pass. |
 | 11.1, 11.3 to 11.6 casts | the CPython glue (`quick*`, `libm_quick.c`), `gmo_probe.c` | A cast at CPython's, numpy's or ctypes' interface: the object model's structs, numpy's untyped data, an address handed in as an int, an instrumented function's address. |
+| 11.3, 11.5, 11.6 casts | `vision*`, `prefetch.c` | The same interface in the cores ctypes calls: numpy's untyped rows, a task's context, an address handed in as an int for the processor's prefetch. |
+| 21.15 bit reads | `aero/src/aero*`, `se3_bits.h`, `world_libm.h` | A float's bits read by `memcpy`, C11's one portable bit cast: the branch-free cores' masks. A union is 19.2, a pointer cast 11.3, `signbit` a flag-setting compare. |
+| 19.2 union | `world/src/world_sto.c` | A float's bits read through a union in the STO chain's `exp` and `log`. |
 | 10.1 Boolean operand | branch-free kernels | A Boolean `&` or `\|` of comparisons: the form the vectoriser takes. `&&` branches, and `way.c`'s costs lost every vector instruction (6185 to 3174) with it. |
 
 A single line may deviate where the rule costs speed: its comment, or the
@@ -136,6 +139,13 @@ Rules the addon cannot judge here, held by another means
 | 1.4 emergent features | `_Alignas` | MISRA C:2023 admits `_Alignas` under Rules 8.15 to 8.17. The addon reads Amendment 2's list. The cores' 64-byte alignments are the cache line and the vector width. |
 | 10.1, 10.4, 10.8, 11.3, 11.5, 14.4, 15.5 | a CPython or numpy macro | The macro's own expansion, the vendor's code read at our line: `Py_XDECREF`'s cast, `Py_TPFLAGS_DEFAULT`'s sign, the `return` inside `import_array` and `Py_VISIT`. |
 | 10.4 operand types | a Boolean `&` or `\|` of comparisons | The addon weighs a comparison's left operand for the comparison itself; the deviation from 10.1 is above. |
+| 9.3 partial initialisation | a line with no brace | `T at = *p;` initialises the whole object from one of its own type; the addon reads a brace list. |
+| 10.8 composite cast | a constant macro's cast | MISRA counts no constant expression composite: `(double)INT32_MIN`. |
+| 10.6, 10.7 | a conditional of constants; a shift's count | No composite operand in the first; a shift applies the integer promotions alone, never the usual arithmetic conversions. |
+| 8.2 unnamed parameters | a named function pointer parameter | The pointer's own parameters are named too; the addon reads the declaration as unnamed. |
+| 11.8 cast removing const | a line with no cast | The addon reads an element of a const struct's pointer array as pointing to const. |
+| 11.4 integer to pointer | a CMSIS peripheral's macro | The address cast lives in the vendor's device header. |
+| 21.1 reserved name | `#define _GNU_SOURCE` | A feature-test macro the C library names as its interface. |
 | 7.3 lowercase `l` suffix | no literal with one | The addon's pattern lets hex letters open a literal without `0x`, so a name like `accel` or `fall` reads as one. A line holding no numeric literal with a lowercase `l` holds no finding. |
 
 ## How a Finding Is Fixed
