@@ -283,10 +283,27 @@ def test_rtu_early_dispatch(report, lib):
                  h.service(last) == b'' and h.busy(), h.busy())
     h.service((last + h.t35() + 1) & 0xFFFFFFFF)
 
-    # Another unit's frame is another unit's shape: never proven here.
+    # Another unit's request, and its answer, are closed on their proven shapes unserved: the next frame
+    # on the bus is heard at once, not after t3.5 (a bus polled round-robin).
+    served = h.counters()['server_message']
     frame = h.adu(9, [0x03, 0x00, 0x00, 0x00, 0x01])
     last = h.feed(frame)
-    report.check("another node's frame is not early-delivered",
+    report.check("another node's request is closed on its shape, unserved",
+                 h.service(last) == b'' and not h.busy()
+                 and h.counters()['server_message'] == served, h.busy())
+    frame = h.adu(9, [0x03, 0x02, 0x12, 0x34])
+    last = h.feed(frame)
+    report.check("and that node's answer too",
+                 h.service(last) == b'' and not h.busy(), h.busy())
+    frame = h.adu(1, [0x03, 0x00, 0x00, 0x00, 0x01])
+    last = h.feed(frame, start=(last + h.t15()) & 0xFFFFFFFF)
+    reply = h.service(last)
+    report.check('a request for this node right behind them is served the tick it lands',
+                 len(reply) > 0 and reply[0] == 1 and reply[1] == 0x03, reply.hex(' '))
+    # Another node's custom answer is its own shape: it waits the silence out.
+    frame = h.adu(9, [0x42, 0x01])
+    last = h.feed(frame)
+    report.check("another node's unproven shape still waits out t3.5",
                  h.service(last) == b'' and h.busy(), h.busy())
     h.service((last + h.t35() + 1) & 0xFFFFFFFF)
 

@@ -90,6 +90,9 @@ static void build(link_port_t *l)
      on its own CRC instead of after t3.5 of silence - 1.75 ms off every
      proven transaction (MINOR 9). */
   mb_rtu_set_length_hint(&l->rtu, cmd_request_length);
+  /* Another node's frame - the master's request to it, or its answer - closed on
+     its proven shape: a bus polled round-robin is heard on, not 1.75 ms deaf. */
+  mb_rtu_set_answer_hint(&l->rtu, cmd_answer_length);
 
   l->rtu.counters = saved;
 }

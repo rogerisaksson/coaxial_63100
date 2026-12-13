@@ -29,6 +29,40 @@ static uint16_t standard_length(const uint8_t *pdu, uint16_t have)
   }
 }
 
+/** Standard Modbus answer lengths, from the specification: a read's byte count
+    after its function code, a write's echo, an exception's code. */
+#define MB_ANS_COUNT_HEAD 2U   /* fc, byte count, then that many bytes */
+#define MB_ANS_ECHO_LEN   5U   /* fc, u16 address, u16 quantity or value */
+#define MB_ANS_EXCEPTION  2U   /* fc | 0x80, code */
+#define MB_FC_EXCEPTION   0x80U
+
+uint16_t cmd_answer_length(const uint8_t *pdu, uint16_t have)
+{
+  if ((pdu == NULL) || (have == 0U))
+  {
+    return 0U;
+  }
+  if ((pdu[0] & MB_FC_EXCEPTION) != 0U)
+  {
+    return MB_ANS_EXCEPTION;
+  }
+  switch (pdu[0])
+  {
+    case MB_FC_READ_COILS:
+    case MB_FC_READ_DISCRETE_INPUTS:
+    case MB_FC_READ_HOLDING_REGS:
+    case MB_FC_READ_INPUT_REGS:
+      return (have >= MB_ANS_COUNT_HEAD) ? (uint16_t)(MB_ANS_COUNT_HEAD + pdu[1]) : 0U;
+    case MB_FC_WRITE_SINGLE_COIL:
+    case MB_FC_WRITE_SINGLE_REG:
+    case MB_FC_WRITE_MULTIPLE_COILS:
+    case MB_FC_WRITE_MULTIPLE_REGS:
+      return MB_ANS_ECHO_LEN;
+    default:
+      return 0U;
+  }
+}
+
 #define DEVICE_HEAD 3U   /* fc, device, op: every 0x6E request starts so */
 
 /** The audited fixed shapes behind 0x6E. */

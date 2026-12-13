@@ -32,7 +32,7 @@ typedef struct
   uint32_t char_overrun;       /**< frames lost to a UART overrun */
 } mb_rtu_counters_t;
 
-/** The request-length oracle, for ending a frame without the silence. */
+/** A length oracle, for ending a frame without the silence: a request's, or an answer's. */
 typedef uint16_t (*mb_rtu_length_fn)(const uint8_t *pdu, uint16_t have);
 
 typedef struct
@@ -40,6 +40,7 @@ typedef struct
   mb_slave_t *slave;
   uint8_t     unit_id;
   mb_rtu_length_fn length_hint;   /**< NULL: every frame waits t3.5 */
+  mb_rtu_length_fn answer_hint;   /**< NULL: another node's answer waits t3.5 */
 
   uint32_t t15_ticks;
   uint32_t t35_ticks;
@@ -73,6 +74,9 @@ void mb_rtu_on_bytes(mb_rtu_t *rtu, const uint8_t *bytes, size_t len, uint32_t n
 
 /** Install the request-length oracle (NULL removes it). */
 void mb_rtu_set_length_hint(mb_rtu_t *rtu, mb_rtu_length_fn hint);
+
+/** Install the answer-length oracle (NULL removes it): another node's frame closed on its proven shape. */
+void mb_rtu_set_answer_hint(mb_rtu_t *rtu, mb_rtu_length_fn hint);
 
 /** Report a UART receive error: overrun, framing, parity or noise. */
 void mb_rtu_on_error(mb_rtu_t *rtu, uint32_t now_ticks);

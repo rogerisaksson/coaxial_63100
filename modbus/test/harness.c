@@ -232,10 +232,12 @@ API int mbh_rtu_busy(harness_t *h) { return mb_rtu_busy(&h->rtu) ? 1 : 0; }
    hand-maintained code under test; the dispatch-table arm is bound to its
    tables by the suite's source parse instead. */
 extern uint16_t cmd_request_length(const uint8_t *pdu, uint16_t have);
+extern uint16_t cmd_answer_length(const uint8_t *pdu, uint16_t have);
 
 API void mbh_rtu_hint(harness_t *h, int on)
 {
   mb_rtu_set_length_hint(&h->rtu, on ? cmd_request_length : NULL);
+  mb_rtu_set_answer_hint(&h->rtu, on ? cmd_answer_length : NULL);
 }
 
 API uint16_t mbh_request_length(const uint8_t *pdu, uint16_t have)

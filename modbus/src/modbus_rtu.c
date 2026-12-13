@@ -57,6 +57,7 @@ void mb_rtu_init(mb_rtu_t *rtu, mb_slave_t *slave, uint8_t unit_id,
   rtu->frame_bad = false;
   rtu->rx_len    = 0U;
   rtu->length_hint = NULL;
+  rtu->answer_hint = NULL;
 }
 
 void mb_rtu_set_length_hint(mb_rtu_t *rtu, mb_rtu_length_fn hint)
@@ -64,10 +65,17 @@ void mb_rtu_set_length_hint(mb_rtu_t *rtu, mb_rtu_length_fn hint)
   rtu->length_hint = hint;
 }
 
-/** True when the oracle can already prove this frame whole: the length it
-    names has arrived exactly, the CRC over it checks, and the address is
-    ours - a frame for another node is another node's shape, and its length
-    is not this oracle's to know. */
+void mb_rtu_set_answer_hint(mb_rtu_t *rtu, mb_rtu_length_fn hint)
+{
+  rtu->answer_hint = hint;
+}
+
+/** True when an oracle can already prove this frame whole: the length it
+    names has arrived exactly and the CRC over it checks. A frame for this
+    node is a request; one for another node a request or that node's answer
+    - its address is the same either way -, so the answer's oracle proves it
+    too, and the frame is closed unserved: the next one on the bus is heard
+    at once, not after t3.5 of silence. */
 static bool frame_proven(const mb_rtu_t *rtu)
 {
   if ((rtu->length_hint == NULL) || rtu->frame_bad || rtu->saw_overrun
@@ -75,17 +83,16 @@ static bool frame_proven(const mb_rtu_t *rtu)
   {
     return false;
   }
-  if ((rtu->rx[0] != rtu->unit_id) && (rtu->rx[0] != MB_RTU_BROADCAST))
-  {
-    return false;
-  }
 
-  const uint16_t want = rtu->length_hint(&rtu->rx[1],
-                                         (uint16_t)(rtu->rx_len - 1U));
+  const bool     ours   = (rtu->rx[0] == rtu->unit_id) || (rtu->rx[0] == MB_RTU_BROADCAST);
+  const uint16_t have   = (uint16_t)(rtu->rx_len - 1U);
+  const uint16_t asked  = rtu->length_hint(&rtu->rx[1], have);
+  const uint16_t answer = ((!ours) && (rtu->answer_hint != NULL))
+                            ? rtu->answer_hint(&rtu->rx[1], have) : 0U;
+  const bool     whole  = ((asked != 0U) && (rtu->rx_len == (uint16_t)(asked + 3U)))
+                       || ((answer != 0U) && (rtu->rx_len == (uint16_t)(answer + 3U)));
 
-  return (want != 0U)
-      && (rtu->rx_len == (uint16_t)(want + 3U))
-      && (modbus_crc_check(rtu->rx, rtu->rx_len) != 0);
+  return whole && (modbus_crc_check(rtu->rx, rtu->rx_len) != 0);
 }
 
 void mb_rtu_on_byte(mb_rtu_t *rtu, uint8_t byte, uint32_t now_ticks)
