@@ -59,6 +59,9 @@ HELD = {
                    "build.FLAGS, CMakeLists.txt); cppcheck reads no system header and no compiler's builtins"),
     '1.4': (re.compile(r'\b_Alignas\b'), 'MISRA C:2023 admits _Alignas under Rules 8.15-8.17: the addon reads '
                                          "Amendment 2's list of emergent features"),
+    '7.3': (re.compile(r'^(?!.*(?<![\w.])(?:0[xX][0-9a-fA-F]+|(?:\d+\.?\d*|\.\d+)(?:[eEpP][+-]?\d+)?)[uU]*l+[uU]*\b)'),
+            "the addon's pattern takes a name of hex letters ending in l (accel, fall) for a literal: a line holding "
+            'no literal of a lowercase l holds no finding'),
 }
 Read = collections.namedtuple('Read', 'lines held unread version sources')
 

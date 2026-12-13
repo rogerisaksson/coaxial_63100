@@ -20,11 +20,13 @@ def _check_lines_are_read(report, misra):
     report.check('a finding is read for its file, line and rule', m is not None and m.groups() == (
         'wbc/src/wbc_qp.c', '207', '12.1') and t is not None and t.group(2) == '151' and t.group(3)
         == 'comparePointers', (m and m.groups(), t and t.groups()))
-    texts = {'a.c': ['', '_Alignas(64) double x[8];', 'int y;']}
+    texts = {'a.c': ['', '_Alignas(64) double x[8];', 'int y;', 'float accel = 1.0f;', 'long z = 1ul;']}
     report.check('restrict deviated everywhere, the heap in a harness alone; 17.3 held on every line, 1.4 on '
                  "_Alignas's", misra.deviated('wbc/src/wbc_qp.c', '8.14') and misra.deviated('wbc/test/h.c', '21.3')
                  and not misra.deviated('wbc/src/wbc_blas.c', '21.3') and misra._held(('a.c', 2, '17.3'), texts, '.')
                  and misra._held(('a.c', 1, '1.4'), texts, '.') and not misra._held(('a.c', 2, '1.4'), texts, '.'))
+    report.check("7.3 counted on a literal's lowercase l, never on a name of hex letters (accel)",
+                 misra._held(('a.c', 3, '7.3'), texts, '.') and not misra._held(('a.c', 4, '7.3'), texts, '.'))
 
 
 def _check_a_row_only_falls(report, misra):

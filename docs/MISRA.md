@@ -83,6 +83,7 @@ findings are not counted.
 | --- | --- | --- |
 | 17.3 implicit declaration | all | Every build refuses one: `-Werror=implicit-function-declaration` in `build.FLAGS` and `CMakeLists.txt`. cppcheck reads no system header and knows no compiler builtin (`__atomic_*`, the Windows API, CPython's). |
 | 1.4 emergent features | `_Alignas` | MISRA C:2023 admits `_Alignas` under Rules 8.15 to 8.17. The addon reads Amendment 2's list. The cores' 64-byte alignments are the cache line and the vector width. |
+| 7.3 lowercase `l` suffix | no literal with one | The addon's pattern lets hex letters open a literal without `0x`, so a name like `accel` or `fall` reads as one. A line holding no numeric literal with a lowercase `l` holds no finding. |
 
 ## Performance
 

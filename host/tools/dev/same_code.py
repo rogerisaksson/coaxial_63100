@@ -14,6 +14,7 @@ whose code differs is named, function by function - to be timed (tools/sim/pace.
 """
 import argparse
 import concurrent.futures
+import difflib
 import io
 import os
 import re
@@ -36,6 +37,9 @@ MAPPED, MOMENT = '-ffile-prefix-map=%s=tree', {'SOURCE_DATE_EPOCH': '0'}
 #: Where objdump opens a section's disassembly or contents, and a function within it.
 SECTION = re.compile(r'^(?:Disassembly of section|Contents of section) (\S+?):?$')
 SYMBOL = re.compile(r'^[0-9a-f]+ <(.+)>:$')
+#: The number gcc gives a local's name (a static moved into the one function that reads it: FILTERS.2), its
+#: clones' (.constprop.0): a name, not code.
+NUMBERED = re.compile(r'([A-Za-z_]\w*)\.\d+\b')
 
 
 def _lay(top, ref):
@@ -55,7 +59,7 @@ def _objdump(cc):
 def parts(text):
     """{section or function: its lines} of objdump's text: code by function, data by section."""
     out, at = {}, None
-    for line in text.split('\n'):
+    for line in NUMBERED.sub(r'\1', text).split('\n'):
         head = SECTION.match(line) or SYMBOL.match(line)
         if head is not None:
             at = head.group(1)
@@ -82,28 +86,48 @@ def built(b, top, source, out):
     return dict(code, **{k: v for k, v in data.items() if k not in code and not k.startswith('.text')}), ''
 
 
-def _pair(b, base, now, source, scratch):
-    """(build, source, what differs: function or section names; 'new' or 'failed: ...' where one end has none)."""
+def _pair(b, base, now, source, scratch, diff):
+    """(build, source, {function or section that differs: its lines before and after where `diff`, else ''});
+    {'new': ''} or {'failed: ...': ''} where one end has none."""
     name = '%s_%s' % (b.name, source.replace('/', '_'))
     if not os.path.isfile(os.path.join(base, source)):
-        return b.name, source, ['new']
+        return b.name, source, {'new': ''}
     was, why_was = built(b, base, source, os.path.join(scratch, name + '.was.o'))
     is_, why_is = built(b, now, source, os.path.join(scratch, name + '.is.o'))
     if was is None or is_ is None:
-        return b.name, source, ['failed: ' + (why_is or why_was)]
-    return b.name, source, sorted(k for k in set(was) | set(is_) if was.get(k) != is_.get(k))
+        return b.name, source, {'failed: ' + (why_is or why_was): ''}
+    return b.name, source, {k: '\n'.join(difflib.unified_diff(was.get(k, []), is_.get(k, []), lineterm='', n=1))
+                            if diff else '' for k in sorted(set(was) | set(is_)) if was.get(k) != is_.get(k)}
 
 
-def compared(against='HEAD', paths=None, jobs=None):
-    """[(build, source, what differs)] of every own source (`paths` where told) each build compiles, at commit
-    `against` and in the working tree."""
+#: An instruction's mnemonic in objdump's line; padding (nop, data16) is not counted.
+INSTRUCTION = re.compile(r'^\s*[0-9a-f]+:\t[0-9a-f ]+\t(?!nop|data16|xchg\s+%ax,%ax)(\S+)')
+
+
+def weighed(build, source, what):
+    """{function: its instructions before -> after, 'the same instructions, reordered' where only their order
+    or registers moved} of the functions `what` names, read off their diff (`--diff`)."""
+    out = {}
+    for name, told in what.items():
+        lines = told.split('\n')[2:] if told else []
+        was = sorted(m.group(1) for line in lines if line[:1] in ' -' for m in [INSTRUCTION.match(line[1:])] if m)
+        now = sorted(m.group(1) for line in lines if line[:1] in ' +' for m in [INSTRUCTION.match(line[1:])] if m)
+        if was or now:
+            out[name] = 'the same instructions, reordered' if was == now else '%d -> %d instructions' % (
+                len(was), len(now))
+    return out
+
+
+def compared(against='HEAD', paths=None, jobs=None, diff=False):
+    """[(build, source, {what differs: its diff where `diff`})] of every own source (`paths` where told) each build
+    compiles, at commit `against` and in the working tree."""
     mine = {p for p in listed(False) if own(p)}
     work = [(b, p) for b, srcs in reads(builds(), mine) for p in sorted(srcs) if paths is None or p in paths]
     with tempfile.TemporaryDirectory(prefix='same_code_') as scratch:
         base = os.path.join(scratch, 'base')
         _lay(base, against)
         with concurrent.futures.ThreadPoolExecutor(jobs or max(1, (os.cpu_count() or 2) // 2)) as pool:
-            return list(pool.map(lambda w: _pair(w[0], base, REPO, w[1], scratch), work))
+            return list(pool.map(lambda w: _pair(w[0], base, REPO, w[1], scratch, diff), work))
 
 
 def main(argv=None):
@@ -111,12 +135,16 @@ def main(argv=None):
     p.add_argument('--against', default='HEAD', help='the base commit (HEAD)')
     p.add_argument('--path', action='append', help='only these sources')
     p.add_argument('--jobs', type=int, help='sources built at once (half the processors)')
+    p.add_argument('--diff', action='store_true', help="each differing function's lines, before and after")
     args = p.parse_args(argv)
-    found = compared(args.against, set(args.path) if args.path else None, args.jobs)
+    found = compared(args.against, set(args.path) if args.path else None, args.jobs, args.diff)
     moved = [f for f in found if f[2]]
     print('same_code: %d of %d objects the same as at %s' % (len(found) - len(moved), len(found), args.against))
     for build, source, what in moved:
-        print('  %-10s %-44s %s' % (build, source, ', '.join(what[:8]) + (' ...' if len(what) > 8 else '')))
+        print('  %-10s %-44s %s' % (build, source, ', '.join(list(what)[:8]) + (' ...' if len(what) > 8 else '')))
+        print('\n'.join('      %s: %s' % (k, v) for k, v in sorted(weighed(build, source, what).items())))
+        for told in (t for t in what.values() if t):
+            print('\n'.join('      ' + line for line in told.split('\n')[2:42]))
     return 1 if moved else 0
 
 
