@@ -170,7 +170,7 @@ def posed(turn=0.0, roll=0.0, chest=False):
     line = sl.coil(turn, 400)
     coil_tris = tees.hose(line) + _banjo(line[0], line[0] - line[1], (sl.MOUTH_M + tees.HOSE_R + 0.001, 0.0, 0.0))
     raised, bus = sr.posed(roll, chest_parts=chest), sh.parts()
-    out = {'crossbar': st_still['crossbar'], 'clevis': raised['still'], 'span': raised['span']}
+    out = {'crossbar': st_still['crossbar'], 'clevis': raised['still'] + bus['fork'], 'span': raised['span']}
     if 'pectoral' in raised:
         out['pectoral'] = raised['pectoral']
     # Stage 1 parts turn with `roll` only:

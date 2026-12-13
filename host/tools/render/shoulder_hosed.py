@@ -2,8 +2,9 @@
 
     COAXIAL_ROBOT=gynoid_mesomorph_medium_coax python -X utf8 tools/render/shoulder_hosed.py OUT.png
 
-Across Stage 1's rear z-axis clevis pin (`shoulder_rolled.span`), the bus hangs free from the torso's crossbar fork
-onto a black elbow on the gimbal's rear lever. From that elbow (`still`), a clipped hose runs gently inboard along the
+Across Stage 1's rear z-axis clevis pin (`shoulder_rolled.span`), the bus hangs free from a fitting on the torso's
+crossbar fork (`fork`: its stem into the fork's plate where the plate stands nearest) onto a black elbow on the
+gimbal's rear lever. From that elbow (`still`), a clipped hose runs gently inboard along the
 rear gimbal cheek into Stage 2's concentric bus coil (`shoulder_laid.coil`). Leaving the coil's drum stem (`yoke`), a
 second clipped hose curves outside Stage 2's turning housing into a black pipe on the upper-arm saddle and down the
 carbon tube's bore to the elbow (`elbow_mount`). Frame: `shoulder_laid`'s.
@@ -36,14 +37,18 @@ def _pipe(at, out, up, toward, stub=None):
     return [(tri @ turn.T + at, c) for tri, c in tris], turn @ end + at, turn @ np.array([0.0, toward[0], toward[1]])
 
 
-def _fitting(at, leaves, face_z):
-    """Span fitting with mouth at `at` (hose leaving along `leaves`) and stem along z to `face_z`."""
+def _fitting(at, leaves, onto):
+    """Span fitting with mouth at `at` (hose leaving along `leaves`), its stem from its middle to the nearest of the
+    part `onto` (tris) stands and on into it by the stem's radius."""
     import numpy as np
     at, leaves = np.asarray(at, float), np.asarray(leaves, float)
     back = at - tees.FITTING[0] * leaves
     mid = 0.5 * (at + back)
+    near = km.tree(km._points(list(onto), 0.0005))
+    foot = near.data[near.query(mid)[1]]
+    way = (foot - mid) / max(float(np.linalg.norm(foot - mid)), 1e-12)
     return (km._rod(back, at, tees.FITTING[1], tees.PIPE_INK)
-            + km._rod(mid, np.array([mid[0], mid[1], face_z]), tees.PIPE[1], tees.PIPE_INK)), back
+            + km._rod(mid, foot + tees.PIPE[1] * way, tees.PIPE[1], tees.PIPE_INK)), back
 
 
 def _elbow(at, leaves, way, face_z):
@@ -80,7 +85,7 @@ def laid():
     from tools.render import knee_loads as kl
     lay_r, lay_s = sr.laid(), sl.laid()
     ends = _ends()
-    still_fit, _b0 = _fitting(*ends['still'], lay_r['fork'][1])
+    still_fit, _b0 = _fitting(*ends['still'], sr.parts()['still'])
     c_line = sl.coil(0.0, 64)
     c_in = c_line[0] + np.array([sl.MOUTH_M + tees.HOSE_R + 0.008, 0.0, 0.0])
     c_dir = (c_line[0] - c_line[1])
@@ -106,18 +111,19 @@ def laid():
 
 @functools.lru_cache(maxsize=None)
 def parts():
-    """{'still': on Stage 1's gimbal, 'yoke': on Stage 2's turning housing}."""
+    """{'fork': on the torso's crossbar fork, 'still': on Stage 1's gimbal, 'yoke': on Stage 2's turning housing}."""
     from tools.render import shoulder_mount as sm
     got = laid()
     gimbal = sr.parts()['yoke'] + sm.still()['block'] + got['lever']
     rotor = sm.turning()['housing'] + sm.turning()['arm saddle'] + got['saddle']
-    return {'still': got['lever'] + tees.hose(got['up']) + tees.clipped(got['up'], gimbal),
+    return {'fork': got['still'], 'still': got['lever'] + tees.hose(got['up']) + tees.clipped(got['up'], gimbal),
             'yoke': got['saddle'] + tees.hose(got['down']) + tees.clipped(got['down'], rotor)}
 
 
 @functools.lru_cache(maxsize=None)
 def aired(step=15.0):
-    """Least air, m, between Stage 1's hose run, Stage 2's hose run and moving neighbors across travel."""
+    """Least air, m, between Stage 1's hose run, Stage 2's hose run and moving neighbors across travel, and
+    between the fork's fitting and the gimbal rolling by it."""
     import numpy as np
     got = parts()
     h, out = 0.006, 9.0
@@ -127,14 +133,16 @@ def aired(step=15.0):
     lo, hi = sl.travel()
     for turn in np.arange(lo, hi + 0.1, step):
         out = min(out, float(km._least(near, mov_2 @ km._rx(float(turn)).T, h)))
-    fork_pts = km._points(sr.parts()['still'], 0.002)
+    fork_pts = km._points(sr.parts()['still'] + got['fork'], 0.002)
     fork = km.tree(fork_pts)
     piv = np.array([sr.X_ABD, 0.0, 0.0])
     run_1 = km._points(tees.hose(laid()['up']), 0.002) - piv
+    gimbal = km._points(sr.parts()['yoke'] + sr.parts()['ring'] + got['still'], 0.002) - piv
+    fitted = km.tree(km._points(got['fork'], 0.002))
     for roll in np.linspace(sr.TRAVEL[0], sr.TRAVEL[1], 7):
         c, s = math.cos(math.radians(float(roll))), math.sin(math.radians(float(roll)))
         rz = np.array([[c, s, 0.0], [-s, c, 0.0], [0.0, 0.0, 1.0]])
-        out = min(out, float(km._least(fork, run_1 @ rz.T + piv, h)))
+        out = min(out, float(km._least(fork, run_1 @ rz.T + piv, h)), float(km._least(fitted, gimbal @ rz.T + piv, h)))
     return out
 
 
