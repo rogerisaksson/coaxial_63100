@@ -352,28 +352,29 @@ static bool imu_held(void)
 
 cmd_status_t cmd_imu_op(uint8_t op, rd_t *in, wr_t *out)
 {
+  cmd_status_t answer = CMD_ERR_DEVICE;
+
   /* Everything below drives SPI2 itself, and the poll loop drives it from
      the main loop: running both is two masters on one bus, and what that
      looks like is a cargo split between them and a stream that stops. */
-  if ((op != IMU_OP_LATEST) && (op != IMU_OP_HOLD) && (op != IMU_OP_RESUME)
-      && !imu_held())
+  if ((op == IMU_OP_LATEST) || (op == IMU_OP_HOLD) || (op == IMU_OP_RESUME)
+      || imu_held())
   {
-    return CMD_ERR_DEVICE;
+    switch (op)
+    {
+      case IMU_OP_ID:      answer = h_imu_id(in, out);      break;
+      case IMU_OP_READ:    answer = h_imu_read(in, out);    break;
+      case IMU_OP_FEATURE: answer = h_imu_feature(in, out); break;
+      case IMU_OP_PROBE:   answer = h_imu_probe(in, out);   break;
+      case IMU_OP_RESET:   answer = h_imu_reset(in, out);   break;
+      case IMU_OP_WRITE:   answer = h_imu_write(in, out);   break;
+      case IMU_OP_PINS:    answer = h_imu_pins(in, out);    break;
+      case IMU_OP_WAKE:    answer = h_imu_wake(in, out);    break;
+      case IMU_OP_LATEST:  answer = h_imu_latest(in, out);  break;
+      case IMU_OP_HOLD:    answer = h_imu_hold(in, out);    break;
+      case IMU_OP_RESUME:  answer = h_imu_resume(in, out);  break;
+      default:             answer = CMD_ERR_VALUE;          break;
+    }
   }
-
-  switch (op)
-  {
-    case IMU_OP_ID:      return h_imu_id(in, out);
-    case IMU_OP_READ:    return h_imu_read(in, out);
-    case IMU_OP_FEATURE: return h_imu_feature(in, out);
-    case IMU_OP_PROBE:   return h_imu_probe(in, out);
-    case IMU_OP_RESET:   return h_imu_reset(in, out);
-    case IMU_OP_WRITE:   return h_imu_write(in, out);
-    case IMU_OP_PINS:    return h_imu_pins(in, out);
-    case IMU_OP_WAKE:    return h_imu_wake(in, out);
-    case IMU_OP_LATEST:  return h_imu_latest(in, out);
-    case IMU_OP_HOLD:    return h_imu_hold(in, out);
-    case IMU_OP_RESUME:  return h_imu_resume(in, out);
-    default:             return CMD_ERR_VALUE;
-  }
+  return answer;
 }

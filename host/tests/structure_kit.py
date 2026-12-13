@@ -160,14 +160,15 @@ _C_TOKENS = re.compile(
     r'|\b(?P<callee>\w+)\s*\(\s*out\b')
 
 
-#: The command files whose helpers any handler may call - `wr_took` in
-#: the wire writes the byte every acknowledging op answers with.
-_SHARED = ('comms/src/cmd_device.c', 'comms/src/cmd.c', 'comms/src/wire.c')
+#: The command files whose helpers any handler may call. `wr_took(out, ...)`
+#: is the one byte every acknowledging op answers with, read as that byte
+#: (`_c_writes_in`): the refusal's words after a 0 are not the reply.
+_SHARED = ('comms/src/cmd_device.c', 'comms/src/cmd.c')
 
 
 #: Every file that dispatches ops the way a command file does: `case
-#: PREFIX_OP_NAME: return handler(in, out)`. The bootloader's core is one
-#: outside comms/, served by a node in its bootloader.
+#: PREFIX_OP_NAME: answer = handler(in, out); break;`. The bootloader's core
+#: is one outside comms/, served by a node in its bootloader.
 def _command_files():
     folder = os.path.join(REPO, 'comms', 'src')
     files = ['comms/src/' + name for name in sorted(os.listdir(folder))
@@ -251,11 +252,11 @@ def _c_writes_in(text, body, defines, depth_limit=4):
                 stack[-1][0].append('u8')
             continue
         callee = m.group('callee')
-        w = re.fullmatch(r'wr_(u8|i8|u16|i16|u32|i32|str|bytes)', callee)
+        w = re.fullmatch(r'wr_(u8|i8|u16|i16|u32|i32|str|bytes|took)', callee)
         if w and w.group(1) in ('str', 'bytes'):
             stack[-1][0].append(('rest',))
         elif w:
-            stack[-1][0].append(w.group(1))
+            stack[-1][0].append('u8' if w.group(1) == 'took' else w.group(1))
         elif depth_limit and _c_function(text, callee) is not None:
             stack[-1][0].extend(_c_writes_in(text, _c_function(text, callee), defines,
                                              depth_limit - 1))
@@ -317,7 +318,8 @@ def _shapes_agree(wrote, read, i=0, j=0):
 
 
 #: The requests' side of the same check. Every `case PREFIX_OP_NAME: return
-#: handler(in, out);` names the handler that reads an op's request, and
+#: handler(in, out);`, or its one exit's `answer = handler(in, out); break;`,
+#: names the handler that reads an op's request, and
 #: every `self._op(XOp.NAME, pack(...))` names what the decoder sends; the
 #: enums are already held to cmd.h by name, so the two pair up by the op's
 #: name and the reads are held to the widths.
@@ -330,7 +332,7 @@ _RD_TOKENS = re.compile(
     r'|\b(?P<call>\w+)\s*\(\s*in\s*[,)]')
 
 
-_DISPATCH = re.compile(r'case\s+(\w+?)_OP_(\w+)\s*:\s*return\s+(\w+)\s*\(\s*(in|out)')
+_DISPATCH = re.compile(r'case\s+(\w+?)_OP_(\w+)\s*:\s*(?:return\s+|\w+\s*=\s*)(\w+)\s*\(\s*(in|out)')
 
 
 def _c_reads(text, name, defines):

@@ -27,12 +27,15 @@ static cmd_status_t h_time_read(wr_t *out)
 
 cmd_status_t cmd_time_op(uint8_t op, rd_t *in, wr_t *out)
 {
+  cmd_status_t answer;
+
   (void)in;
 
   switch (op)
   {
-    case TIME_OP_LATCH: return h_time_latch(out);
-    case TIME_OP_READ:  return h_time_read(out);
-    default:            return CMD_ERR_VALUE;
+    case TIME_OP_LATCH: answer = h_time_latch(out); break;
+    case TIME_OP_READ:  answer = h_time_read(out);  break;
+    default:            answer = CMD_ERR_VALUE;     break;
   }
+  return answer;
 }

@@ -190,10 +190,13 @@ static cmd_status_t h_aero_step(rd_t *in, wr_t *out)
 
 cmd_status_t cmd_aero_op(uint8_t op, rd_t *in, wr_t *out)
 {
+  cmd_status_t answer;
+
   switch (op)
   {
-    case AERO_OP_LAY:  return h_aero_lay(in, out);
-    case AERO_OP_STEP: return h_aero_step(in, out);
-    default:           return CMD_ERR_VALUE;
+    case AERO_OP_LAY:  answer = h_aero_lay(in, out);  break;
+    case AERO_OP_STEP: answer = h_aero_step(in, out); break;
+    default:           answer = CMD_ERR_VALUE;        break;
   }
+  return answer;
 }

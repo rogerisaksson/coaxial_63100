@@ -396,23 +396,26 @@ static cmd_status_t h_drive_observers(wr_t *out)
 
 cmd_status_t cmd_drive_op(uint8_t op, rd_t *in, wr_t *out)
 {
+  cmd_status_t answer;
+
   switch (op)
   {
-    case DRIVE_OP_STATE:       return h_drive_state(out);
-    case DRIVE_OP_MODE:        return h_drive_mode(in, out);
-    case DRIVE_OP_SETPOINT:    return h_drive_setpoint(in, out);
-    case DRIVE_OP_SETPOINTS:   return h_drive_setpoints(out);
-    case DRIVE_OP_THETA:       return h_drive_theta(in, out);
-    case DRIVE_OP_WINDOW:      return h_drive_window(out);
-    case DRIVE_OP_MOMENTS_ARM: return h_drive_moments_arm(in, out);
-    case DRIVE_OP_MOMENTS:     return h_drive_moments(out);
-    case DRIVE_OP_RELOAD:      return h_drive_reload(out);
-    case DRIVE_OP_CYCLES_RESET: return h_drive_cycles_reset(out);
-    case DRIVE_OP_SOURCE:      return h_drive_source(in, out);
-    case DRIVE_OP_MODEL_PARAM: return h_drive_model_param(in, out);
-    case DRIVE_OP_MODEL:       return h_drive_model(out);
-    case DRIVE_OP_MODEL_RESET: return h_drive_model_reset(out);
-    case DRIVE_OP_OBSERVERS:   return h_drive_observers(out);
-    default:                   return CMD_ERR_VALUE;
+    case DRIVE_OP_STATE:        answer = h_drive_state(out);              break;
+    case DRIVE_OP_MODE:         answer = h_drive_mode(in, out);           break;
+    case DRIVE_OP_SETPOINT:     answer = h_drive_setpoint(in, out);       break;
+    case DRIVE_OP_SETPOINTS:    answer = h_drive_setpoints(out);          break;
+    case DRIVE_OP_THETA:        answer = h_drive_theta(in, out);          break;
+    case DRIVE_OP_WINDOW:       answer = h_drive_window(out);             break;
+    case DRIVE_OP_MOMENTS_ARM:  answer = h_drive_moments_arm(in, out);    break;
+    case DRIVE_OP_MOMENTS:      answer = h_drive_moments(out);            break;
+    case DRIVE_OP_RELOAD:       answer = h_drive_reload(out);             break;
+    case DRIVE_OP_CYCLES_RESET: answer = h_drive_cycles_reset(out);       break;
+    case DRIVE_OP_SOURCE:       answer = h_drive_source(in, out);         break;
+    case DRIVE_OP_MODEL_PARAM:  answer = h_drive_model_param(in, out);    break;
+    case DRIVE_OP_MODEL:        answer = h_drive_model(out);              break;
+    case DRIVE_OP_MODEL_RESET:  answer = h_drive_model_reset(out);        break;
+    case DRIVE_OP_OBSERVERS:    answer = h_drive_observers(out);          break;
+    default:                    answer = CMD_ERR_VALUE;                   break;
   }
+  return answer;
 }

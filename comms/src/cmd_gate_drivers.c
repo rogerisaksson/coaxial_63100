@@ -290,19 +290,22 @@ static cmd_status_t h_gate_drivers_deadtime(rd_t *in, wr_t *out)
 
 cmd_status_t cmd_gate_drivers_op(uint8_t op, rd_t *in, wr_t *out)
 {
+  cmd_status_t answer;
+
   switch (op)
   {
-    case GATEDRIVERS_OP_STATE:   return h_gate_drivers_state(out);
-    case GATEDRIVERS_OP_PWM:     return h_gate_drivers_pwm(in, out);
-    case GATEDRIVERS_OP_DUTY:    return h_gate_drivers_duty(in, out);
-    case GATEDRIVERS_OP_SYNC:    return h_gate_drivers_sync(in, out);
-    case GATEDRIVERS_OP_TRIGGER: return h_gate_drivers_trigger(in, out);
-    case GATEDRIVERS_OP_CLEAR:   return h_gate_drivers_clear(out);
-    case GATEDRIVERS_OP_BYPASS:  return h_gate_drivers_bypass(in, out);
-    case GATEDRIVERS_OP_GAP_RESET: return h_gate_drivers_gap_reset(out);
-    case GATEDRIVERS_OP_DUTY_FINE: return h_gate_drivers_duty_fine(in, out);
-    case GATEDRIVERS_OP_DEADTIME: return h_gate_drivers_deadtime(in, out);
-    case GATEDRIVERS_OP_ALTERNATE: return h_gate_drivers_alternate(in, out);
-    default:                return CMD_ERR_VALUE;
+    case GATEDRIVERS_OP_STATE:     answer = h_gate_drivers_state(out);         break;
+    case GATEDRIVERS_OP_PWM:       answer = h_gate_drivers_pwm(in, out);       break;
+    case GATEDRIVERS_OP_DUTY:      answer = h_gate_drivers_duty(in, out);      break;
+    case GATEDRIVERS_OP_SYNC:      answer = h_gate_drivers_sync(in, out);      break;
+    case GATEDRIVERS_OP_TRIGGER:   answer = h_gate_drivers_trigger(in, out);   break;
+    case GATEDRIVERS_OP_CLEAR:     answer = h_gate_drivers_clear(out);         break;
+    case GATEDRIVERS_OP_BYPASS:    answer = h_gate_drivers_bypass(in, out);    break;
+    case GATEDRIVERS_OP_GAP_RESET: answer = h_gate_drivers_gap_reset(out);     break;
+    case GATEDRIVERS_OP_DUTY_FINE: answer = h_gate_drivers_duty_fine(in, out); break;
+    case GATEDRIVERS_OP_DEADTIME:  answer = h_gate_drivers_deadtime(in, out);  break;
+    case GATEDRIVERS_OP_ALTERNATE: answer = h_gate_drivers_alternate(in, out); break;
+    default:                       answer = CMD_ERR_VALUE;                     break;
   }
+  return answer;
 }

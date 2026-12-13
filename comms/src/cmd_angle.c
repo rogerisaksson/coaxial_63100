@@ -157,22 +157,23 @@ static bool angle_held(void)
 
 cmd_status_t cmd_angle_op(uint8_t op, rd_t *in, wr_t *out)
 {
+  cmd_status_t answer = CMD_ERR_DEVICE;
+
   /* Ops that drive SPI4 are refused while the poll loop runs, the same way
      the IMU's are: hold, configure, resume. */
-  if (((op == ANGLE_OP_READ) || (op == ANGLE_OP_WRITE)) && !angle_held())
+  if (((op != ANGLE_OP_READ) && (op != ANGLE_OP_WRITE)) || angle_held())
   {
-    return CMD_ERR_DEVICE;
+    switch (op)
+    {
+      case ANGLE_OP_READ:    answer = h_angle_read(in, out);    break;
+      case ANGLE_OP_WRITE:   answer = h_angle_write(in, out);   break;
+      case ANGLE_OP_LATEST:  answer = h_angle_latest(in, out);  break;
+      case ANGLE_OP_HOLD:    answer = h_angle_hold(in, out);    break;
+      case ANGLE_OP_RESUME:  answer = h_angle_resume(in, out);  break;
+      case ANGLE_OP_POLLREG: answer = h_angle_pollreg(in, out); break;
+      case ANGLE_OP_CLOCK:   answer = h_angle_clock(in, out);   break;
+      default:               answer = CMD_ERR_VALUE;            break;
+    }
   }
-
-  switch (op)
-  {
-    case ANGLE_OP_READ:    return h_angle_read(in, out);
-    case ANGLE_OP_WRITE:   return h_angle_write(in, out);
-    case ANGLE_OP_LATEST:  return h_angle_latest(in, out);
-    case ANGLE_OP_HOLD:    return h_angle_hold(in, out);
-    case ANGLE_OP_RESUME:  return h_angle_resume(in, out);
-    case ANGLE_OP_POLLREG: return h_angle_pollreg(in, out);
-    case ANGLE_OP_CLOCK:   return h_angle_clock(in, out);
-    default:               return CMD_ERR_VALUE;
-  }
+  return answer;
 }

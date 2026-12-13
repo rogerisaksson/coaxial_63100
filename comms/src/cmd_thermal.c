@@ -544,25 +544,28 @@ static cmd_status_t h_thermal_airspeed(rd_t *in, wr_t *out)
 
 cmd_status_t cmd_thermal_op(uint8_t op, rd_t *in, wr_t *out)
 {
+  cmd_status_t answer;
+
   switch (op)
   {
-    case THERMAL_OP_STATE:       return h_thermal_state(out);
-    case THERMAL_OP_SET_NODE:    return h_thermal_set_node(in, out);
-    case THERMAL_OP_SET_BOARD:   return h_thermal_set_board(in, out);
-    case THERMAL_OP_SET_SAMPLE:  return h_thermal_set_sample(in, out);
-    case THERMAL_OP_BUDGET:      return h_thermal_budget(out);
-    case THERMAL_OP_SET_LIMIT:   return h_thermal_set_limit(in, out);
-    case THERMAL_OP_SET_WINDING: return h_thermal_set_winding(in, out);
-    case THERMAL_OP_NODES:       return h_thermal_nodes(in, out);
-    case THERMAL_OP_EDGES:       return h_thermal_edges(out);
-    case THERMAL_OP_SET_EDGE:    return h_thermal_set_edge(in, out);
-    case THERMAL_OP_IDENT:       return h_thermal_ident(out);
-    case THERMAL_OP_IDENT_RESET: return h_thermal_ident_reset(out);
-    case THERMAL_OP_SET_MARGIN:  return h_thermal_set_margin(in, out);
-    case THERMAL_OP_SET_CLOCK:   return h_thermal_set_clock(in, out);
-    case THERMAL_OP_WEP:         return h_thermal_wep(in, out);
-    case THERMAL_OP_APPLICATION: return h_thermal_application(in, out);
-    case THERMAL_OP_AIRSPEED:    return h_thermal_airspeed(in, out);
-    default:             return CMD_ERR_VALUE;
+    case THERMAL_OP_STATE:       answer = h_thermal_state(out);              break;
+    case THERMAL_OP_SET_NODE:    answer = h_thermal_set_node(in, out);       break;
+    case THERMAL_OP_SET_BOARD:   answer = h_thermal_set_board(in, out);      break;
+    case THERMAL_OP_SET_SAMPLE:  answer = h_thermal_set_sample(in, out);     break;
+    case THERMAL_OP_BUDGET:      answer = h_thermal_budget(out);             break;
+    case THERMAL_OP_SET_LIMIT:   answer = h_thermal_set_limit(in, out);      break;
+    case THERMAL_OP_SET_WINDING: answer = h_thermal_set_winding(in, out);    break;
+    case THERMAL_OP_NODES:       answer = h_thermal_nodes(in, out);          break;
+    case THERMAL_OP_EDGES:       answer = h_thermal_edges(out);              break;
+    case THERMAL_OP_SET_EDGE:    answer = h_thermal_set_edge(in, out);       break;
+    case THERMAL_OP_IDENT:       answer = h_thermal_ident(out);              break;
+    case THERMAL_OP_IDENT_RESET: answer = h_thermal_ident_reset(out);        break;
+    case THERMAL_OP_SET_MARGIN:  answer = h_thermal_set_margin(in, out);     break;
+    case THERMAL_OP_SET_CLOCK:   answer = h_thermal_set_clock(in, out);      break;
+    case THERMAL_OP_WEP:         answer = h_thermal_wep(in, out);            break;
+    case THERMAL_OP_APPLICATION: answer = h_thermal_application(in, out);    break;
+    case THERMAL_OP_AIRSPEED:    answer = h_thermal_airspeed(in, out);       break;
+    default:                     answer = CMD_ERR_VALUE;                     break;
   }
+  return answer;
 }

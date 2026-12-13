@@ -394,18 +394,21 @@ static cmd_status_t h_daq_live(wr_t *out)
 
 cmd_status_t cmd_daq_op(uint8_t op, rd_t *in, wr_t *out)
 {
+  cmd_status_t answer;
+
   switch (op)
   {
-    case DAQ_OP_STATE:     return h_daq_state(out);
-    case DAQ_OP_CONFIGURE: return h_daq_configure(in, out);
-    case DAQ_OP_START:     return h_daq_start(out);
-    case DAQ_OP_STOP:      return h_daq_stop(out);
-    case DAQ_OP_READ:      return h_daq_read(in, out);
-    case DAQ_OP_LAYOUT:    return h_daq_layout(out);
-    case DAQ_OP_LIVE:      return h_daq_live(out);
-    case DAQ_OP_FILTER:    return h_daq_filter(in, out);
-    case DAQ_OP_TONE:      return h_daq_tone(in, out);
-    case DAQ_OP_RUNG:      return h_daq_rung(in, out);
-    default:               return CMD_ERR_VALUE;
+    case DAQ_OP_STATE:     answer = h_daq_state(out);         break;
+    case DAQ_OP_CONFIGURE: answer = h_daq_configure(in, out); break;
+    case DAQ_OP_START:     answer = h_daq_start(out);         break;
+    case DAQ_OP_STOP:      answer = h_daq_stop(out);          break;
+    case DAQ_OP_READ:      answer = h_daq_read(in, out);      break;
+    case DAQ_OP_LAYOUT:    answer = h_daq_layout(out);        break;
+    case DAQ_OP_LIVE:      answer = h_daq_live(out);          break;
+    case DAQ_OP_FILTER:    answer = h_daq_filter(in, out);    break;
+    case DAQ_OP_TONE:      answer = h_daq_tone(in, out);      break;
+    case DAQ_OP_RUNG:      answer = h_daq_rung(in, out);      break;
+    default:               answer = CMD_ERR_VALUE;            break;
   }
+  return answer;
 }

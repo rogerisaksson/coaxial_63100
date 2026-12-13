@@ -217,17 +217,20 @@ static cmd_status_t h_cal_defaults(rd_t *in, wr_t *out)
 
 cmd_status_t cmd_cal_op(uint8_t op, rd_t *in, wr_t *out)
 {
+  cmd_status_t answer;
+
   switch (op)
   {
-    case CAL_OP_GET:         return h_cal_get(in, out);
-    case CAL_OP_SET_PARAM:   return h_cal_set_param(in, out);
-    case CAL_OP_SET_CHANNEL: return h_cal_set_channel(in, out);
-    case CAL_OP_ZERO:        return h_cal_zero(in, out);
-    case CAL_OP_SPAN:        return h_cal_span(in, out);
-    case CAL_OP_SAVE:        return h_cal_save(in, out);
-    case CAL_OP_LOAD:        return h_cal_load(in, out);
-    case CAL_OP_DEFAULTS:    return h_cal_defaults(in, out);
-    case CAL_OP_PARAMS:      return h_cal_params(in, out);
-    default:                 return CMD_ERR_VALUE;
+    case CAL_OP_GET:         answer = h_cal_get(in, out);         break;
+    case CAL_OP_SET_PARAM:   answer = h_cal_set_param(in, out);   break;
+    case CAL_OP_SET_CHANNEL: answer = h_cal_set_channel(in, out); break;
+    case CAL_OP_ZERO:        answer = h_cal_zero(in, out);        break;
+    case CAL_OP_SPAN:        answer = h_cal_span(in, out);        break;
+    case CAL_OP_SAVE:        answer = h_cal_save(in, out);        break;
+    case CAL_OP_LOAD:        answer = h_cal_load(in, out);        break;
+    case CAL_OP_DEFAULTS:    answer = h_cal_defaults(in, out);    break;
+    case CAL_OP_PARAMS:      answer = h_cal_params(in, out);      break;
+    default:                 answer = CMD_ERR_VALUE;              break;
   }
+  return answer;
 }

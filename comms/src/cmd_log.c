@@ -79,11 +79,14 @@ static cmd_status_t h_log_take(rd_t *in, wr_t *out)
 
 cmd_status_t cmd_log_op(uint8_t op, rd_t *in, wr_t *out)
 {
+  cmd_status_t answer;
+
   switch (op)
   {
-    case LOG_OP_STATE: return h_log_state(out);
-    case LOG_OP_ARM:   return h_log_arm(in, out);
-    case LOG_OP_TAKE:  return h_log_take(in, out);
-    default:           return CMD_ERR_VALUE;
+    case LOG_OP_STATE: answer = h_log_state(out);     break;
+    case LOG_OP_ARM:   answer = h_log_arm(in, out);   break;
+    case LOG_OP_TAKE:  answer = h_log_take(in, out);  break;
+    default:           answer = CMD_ERR_VALUE;        break;
   }
+  return answer;
 }

@@ -100,6 +100,7 @@ static cmd_status_t h_wbc_tick(rd_t *in, wr_t *out)
   }
   else
   {
+    /* misra-deviation(11.3): the acquisition ring lent as the loop's state, 8-aligned, sized above */
     s = (wbc_stack_t *)Board_DaqLend(sizeof(*s));
     if (s == NULL)
     {
@@ -142,6 +143,7 @@ static cmd_status_t h_wbc_tick(rd_t *in, wr_t *out)
     load. */
 static void stepped(wr_t *out, uint8_t ticks, const wbc_frame_t *base, const wbc_ask_t *ask)
 {
+  /* misra-deviation(11.3): the acquisition ring lent as the step's state, 8-aligned, sized above */
   wbc_wrench_t *w = (wbc_wrench_t *)Board_DaqLend(sizeof(*w));
   double        u[WBC_N];
   uint32_t      first = 0U;
@@ -240,11 +242,14 @@ static cmd_status_t h_wbc_swung(rd_t *in, wr_t *out)
 
 cmd_status_t cmd_wbc_op(uint8_t op, rd_t *in, wr_t *out)
 {
+  cmd_status_t answer;
+
   switch (op)
   {
-    case WBC_OP_TICK: return h_wbc_tick(in, out);
-    case WBC_OP_STEP: return h_wbc_step(in, out);
-    case WBC_OP_SWUNG: return h_wbc_swung(in, out);
-    default:          return CMD_ERR_VALUE;
+    case WBC_OP_TICK:  answer = h_wbc_tick(in, out);  break;
+    case WBC_OP_STEP:  answer = h_wbc_step(in, out);  break;
+    case WBC_OP_SWUNG: answer = h_wbc_swung(in, out); break;
+    default:           answer = CMD_ERR_VALUE;        break;
   }
+  return answer;
 }

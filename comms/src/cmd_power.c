@@ -37,14 +37,18 @@ static cmd_status_t h_power_release_all(wr_t *out)
 
 cmd_status_t cmd_power_op(uint8_t op, rd_t *in, wr_t *out)
 {
+  cmd_status_t answer;
+
   (void)in;
 
   switch (op)
   {
-    case POWER_OP_STATE:       return h_power_state(out);
-    case POWER_OP_RELEASE_ALL: return h_power_release_all(out);
+    case POWER_OP_STATE:       answer = h_power_state(out);       break;
+    case POWER_OP_RELEASE_ALL: answer = h_power_release_all(out); break;
 
     default:
-      return CMD_ERR_VALUE;
+      answer = CMD_ERR_VALUE;
+      break;
   }
+  return answer;
 }

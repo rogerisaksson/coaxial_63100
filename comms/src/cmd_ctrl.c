@@ -199,16 +199,20 @@ static cmd_status_t h_ctrl_run(rd_t *in, wr_t *out)
 
 cmd_status_t cmd_ctrl_op(uint8_t op, rd_t *in, wr_t *out)
 {
+  cmd_status_t answer;
+
   switch (op)
   {
-    case CTRL_OP_STATE: return h_ctrl_state(out);
-    case CTRL_OP_SLOT:  return h_ctrl_slot(in, out);
-    case CTRL_OP_WIRE:  return h_ctrl_wire(in, out);
-    case CTRL_OP_ROWS:  return h_ctrl_rows(in, out);
-    case CTRL_OP_CLEAR: return h_ctrl_clear(out);
-    case CTRL_OP_RUN:   return h_ctrl_run(in, out);
+    case CTRL_OP_STATE: answer = h_ctrl_state(out);     break;
+    case CTRL_OP_SLOT:  answer = h_ctrl_slot(in, out);  break;
+    case CTRL_OP_WIRE:  answer = h_ctrl_wire(in, out);  break;
+    case CTRL_OP_ROWS:  answer = h_ctrl_rows(in, out);  break;
+    case CTRL_OP_CLEAR: answer = h_ctrl_clear(out);     break;
+    case CTRL_OP_RUN:   answer = h_ctrl_run(in, out);   break;
 
     default:
-      return CMD_ERR_VALUE;
+      answer = CMD_ERR_VALUE;
+      break;
   }
+  return answer;
 }

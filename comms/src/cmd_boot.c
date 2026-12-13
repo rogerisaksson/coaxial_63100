@@ -40,13 +40,17 @@ static cmd_status_t h_boot_stay(rd_t *in, wr_t *out)
 
 cmd_status_t cmd_boot_op(uint8_t op, rd_t *in, wr_t *out)
 {
+  cmd_status_t answer;
+
   switch (op)
   {
-    case BOOT_OP_STATE: return h_boot_state(in, out);
-    case BOOT_OP_STAY:  return h_boot_stay(in, out);
+    case BOOT_OP_STATE: answer = h_boot_state(in, out); break;
+    case BOOT_OP_STAY:  answer = h_boot_stay(in, out);  break;
     default:
       wr_took(out, "only the bootloader takes an image - send stay, and the "
                    "master finds this node there");
-      return CMD_OK;
+      answer = CMD_OK;
+      break;
   }
+  return answer;
 }

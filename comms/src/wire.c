@@ -68,10 +68,12 @@ void wr_took(wr_t *out, const char *refusal)
   if (refusal == NULL)
   {
     wr_u8(out, 1U);
-    return;
   }
-  wr_u8(out, 0U);
-  wr_str(out, refusal);
+  else
+  {
+    wr_u8(out, 0U);
+    wr_str(out, refusal);
+  }
 }
 
 void wr_str(wr_t *w, const char *s)

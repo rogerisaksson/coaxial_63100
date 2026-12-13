@@ -78,10 +78,13 @@ static cmd_status_t h_link_stats(rd_t *in, wr_t *out)
 
 cmd_status_t cmd_link_op(uint8_t op, rd_t *in, wr_t *out)
 {
+  cmd_status_t answer;
+
   switch (op)
   {
-    case LINK_OP_ECHO:  return h_link_echo(in, out);
-    case LINK_OP_STATS: return h_link_stats(in, out);
-    default:            return CMD_ERR_VALUE;
+    case LINK_OP_ECHO:  answer = h_link_echo(in, out);  break;
+    case LINK_OP_STATS: answer = h_link_stats(in, out); break;
+    default:            answer = CMD_ERR_VALUE;         break;
   }
+  return answer;
 }

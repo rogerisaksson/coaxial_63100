@@ -618,25 +618,29 @@ void boot_init(const boot_port_t *port, void *ctx, const boot_layout_t *layout)
 
 boot_answer_t boot_op(uint8_t op, rd_t *in, wr_t *out)
 {
+  boot_answer_t answer;
+
   switch (op)
   {
-    case BOOT_OP_HOLD:    return h_boot_hold(in, out);
-    case BOOT_OP_WHO:     return h_boot_who(in, out);
-    case BOOT_OP_ASSIGN:  return h_boot_assign(in, out);
-    case BOOT_OP_ERASE:   return h_boot_erase(in, out);
-    case BOOT_OP_CHUNK:   return h_boot_chunk(in, out);
-    case BOOT_OP_MISSING: return h_boot_missing(in, out);
-    case BOOT_OP_VERIFY:  return h_boot_verify(in, out);
-    case BOOT_OP_RECORD:  return h_boot_record(in, out);
-    case BOOT_OP_SEAL:    return h_boot_seal(in, out);
-    case BOOT_OP_GO:      return h_boot_go(in, out);
-    case BOOT_OP_STATE:   return h_boot_state(in, out);
-    case BOOT_OP_DUMP:    return h_boot_dump(in, out);
-    case BOOT_OP_STAY:    return h_boot_stay(in, out);
+    case BOOT_OP_HOLD:    answer = h_boot_hold(in, out);    break;
+    case BOOT_OP_WHO:     answer = h_boot_who(in, out);     break;
+    case BOOT_OP_ASSIGN:  answer = h_boot_assign(in, out);  break;
+    case BOOT_OP_ERASE:   answer = h_boot_erase(in, out);   break;
+    case BOOT_OP_CHUNK:   answer = h_boot_chunk(in, out);   break;
+    case BOOT_OP_MISSING: answer = h_boot_missing(in, out); break;
+    case BOOT_OP_VERIFY:  answer = h_boot_verify(in, out);  break;
+    case BOOT_OP_RECORD:  answer = h_boot_record(in, out);  break;
+    case BOOT_OP_SEAL:    answer = h_boot_seal(in, out);    break;
+    case BOOT_OP_GO:      answer = h_boot_go(in, out);      break;
+    case BOOT_OP_STATE:   answer = h_boot_state(in, out);   break;
+    case BOOT_OP_DUMP:    answer = h_boot_dump(in, out);    break;
+    case BOOT_OP_STAY:    answer = h_boot_stay(in, out);    break;
     default:
       wr_took(out, "no such boot op - PROTOCOL.md lists 0..12");
-      return BOOT_REPLY;
+      answer = BOOT_REPLY;
+      break;
   }
+  return answer;
 }
 
 int boot_pdu(const uint8_t *req, size_t req_len, uint8_t *rsp, size_t rsp_cap)
