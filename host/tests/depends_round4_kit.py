@@ -13,12 +13,12 @@ def _check_broker_and_probe(report):
 
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter('always', ResourceWarning)
-        proc = subprocess.Popen(
+        with subprocess.Popen(
             [sys.executable, '-X', 'utf8', '-c', 'pass'],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        )
-        proc.wait(timeout=5.0)
-        broker._detach_daemon(proc)
+        ) as proc:
+            proc.wait(timeout=5.0)
+            broker._detach_daemon(proc)
         del proc
         gc.collect()
     res_warns = [w for w in caught if issubclass(w.category, ResourceWarning)]

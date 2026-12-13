@@ -2,6 +2,7 @@
 """Full-resolution (896x1200 / 1200x896) unmasked raytracing + pixel-diff CAD optimizer."""
 import concurrent.futures
 import json
+import multiprocessing
 import os
 import pathlib
 from typing import Any
@@ -297,7 +298,8 @@ def converge(ref_dir, out_dir, max_rounds=1, jobs=12, target_front=0.9999, targe
 
     step_idx, scales = 0, (1.0, 0.40)
     if int(max_rounds) > 0:
-        with concurrent.futures.ProcessPoolExecutor(max_workers=int(jobs)) as pool:
+        with concurrent.futures.ProcessPoolExecutor(max_workers=int(jobs),
+                                                    mp_context=multiprocessing.get_context('spawn')) as pool:
             for rnd in range(int(max_rounds)):
                 scale, rnd_start = scales[min(rnd, len(scales) - 1)], dict(best)
                 for st_name, keys, focus_panels in STAGE_GROUPS:

@@ -40,7 +40,8 @@ class Farm:
         if workers is None:
             workers = min(MAX_WORKERS, os.cpu_count() or 1)
         self.workers = max(1, workers)
-        self.pool = multiprocessing.Pool(self.workers, _load, (model,))
+        # spawned, never forked: a forked worker holds whatever lock another thread held (hang_static HANG_FORK)
+        self.pool = multiprocessing.get_context('spawn').Pool(self.workers, _load, (model,))
         self.model = model
 
     def close(self):

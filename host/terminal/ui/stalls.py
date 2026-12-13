@@ -59,12 +59,14 @@ def missed(kind, by):
 
 def sampled(kind, by):
     """`report` run in a process of its own below normal, this page's process named in it: its sampling - the
-    machine's processes listed twice - in that interpreter, not the page's."""
+    machine's processes listed twice - in that interpreter, not the page's; waited for here, on the thread
+    `missed` starts, so the process is never left unreaped."""
     host = os.path.join(REPO, 'host')
     env = dict(os.environ, PYTHONPATH=os.pathsep.join(p for p in (host, os.environ.get('PYTHONPATH')) if p))
     subprocess.Popen([sys.executable, '-X', 'utf8', '-m', 'terminal.ui.stalls', '--report', kind, '%.6f' % by,
                       str(os.getpid())], cwd=host, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                     stderr=subprocess.DEVNULL, creationflags=(BELOW_NORMAL | NO_WINDOW) if os.name == 'nt' else 0)
+                     stderr=subprocess.DEVNULL,
+                     creationflags=(BELOW_NORMAL | NO_WINDOW) if os.name == 'nt' else 0).wait()
 
 
 def _times():

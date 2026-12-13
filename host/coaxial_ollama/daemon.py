@@ -190,7 +190,10 @@ def restarted(exe, say):
                 say('warn', 'daemon', 'could not stop %s: %s' % (process.info['name'], e))
     time.sleep(SETTLE_S)
     if tray and os.path.isfile(tray):
-        subprocess.Popen([tray])
+        if sys.platform == 'win32':                     # started apart from this process, as `started` starts ollama
+            subprocess.Popen([tray], creationflags=subprocess.DETACHED_PROCESS)
+        else:
+            subprocess.Popen([tray], start_new_session=True)
     else:
         started(exe)
     return tags(tries=10)

@@ -318,6 +318,7 @@ def _plates_worker(cand_json):
 def layout_search(ref_dir, rounds=8, jobs=None, log=print):
     """Pattern search of the crown layout on the four views' class error: `(best layout tables, wrong pixels)`."""
     import concurrent.futures as cf
+    import multiprocessing
     from coaxial.graphics import gpu
     refs = fd._get_refs(pathlib.Path(ref_dir))
     rcs = {v: fp.ref_classes(refs[v]['rgba']) for v, _p, _f in fd.VIEWS}
@@ -329,7 +330,8 @@ def layout_search(ref_dir, rounds=8, jobs=None, log=print):
     sp0 = fv.spec()
     p, steps = layout_params(sp0), np.array(LAYOUT_STEPS, float)
     cand = lambda q: json.dumps({**layout_tables(q, sp0), 'dr': [list(r) for r in sp0['dr']]})
-    with gpu.LitRaster() as lr, cf.ProcessPoolExecutor(max_workers=jobs or max(1, (os.cpu_count() or 2) // 2)) as pool:
+    with gpu.LitRaster() as lr, cf.ProcessPoolExecutor(max_workers=jobs or max(1, (os.cpu_count() or 2) // 2),
+                                                       mp_context=multiprocessing.get_context('spawn')) as pool:
         def score(built):
             plates, ok = built
             if not ok:

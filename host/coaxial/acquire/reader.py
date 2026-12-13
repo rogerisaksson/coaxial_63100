@@ -57,7 +57,7 @@ class BufferedReader:
         self._max_wait = float(max_wait)
         self._rate = 0.0                      # records/s, this reader's own
         self._since = 0.0            # the rate window's start; _run sets it
-        self._blocks = collections.deque()
+        self._blocks = collections.deque(maxlen=HOST_BLOCKS)   # `_keep` drops, and counts, the oldest first
         self._thread = None
         self._stop = threading.Event()
         self.error = None

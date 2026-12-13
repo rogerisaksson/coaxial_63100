@@ -198,6 +198,15 @@ class Segment:
         self.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         self.server.close()
 
+    def close(self):
+        """The segment's socket to the host and its listening one let go, whichever the segment holds."""
+        for sock in (self.sock, self.server):
+            if sock is not None:
+                try:
+                    sock.close()
+                except OSError:
+                    pass
+
     def hold(self, now):
         """Every board holding its `hold`, nothing in flight: a reset."""
         b = self.block
@@ -354,12 +363,7 @@ def serve(argv):
                 block.done[segment.link] = seq
     finally:
         for segment in segments:
-            for sock in (segment.sock, segment.server):
-                if sock is not None:
-                    try:
-                        sock.close()
-                    except OSError:
-                        pass
+            segment.close()
         block.close()
 
 

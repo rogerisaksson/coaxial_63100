@@ -236,7 +236,7 @@ def install():
     _stopped()
     os.makedirs(os.path.dirname(LOG), exist_ok=True)
     subprocess.Popen(_command(), cwd=os.path.dirname(LOG), close_fds=True,
-                     creationflags=0x00000008 | 0x00000200)      # DETACHED_PROCESS | NEW_PROCESS_GROUP
+                     creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
     print('installed: %s\n  log: %s' % (_command(), LOG))
     return 0
 

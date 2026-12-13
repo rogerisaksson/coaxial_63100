@@ -71,7 +71,7 @@ def decimate(path, grids, progress=None, keep=None):
     without it a missing preload drew the bore's two holes.
     """
     out = {}
-    with multiprocessing.Pool(min(len(grids), os.cpu_count() or 1)) as pool:
+    with multiprocessing.get_context('spawn').Pool(min(len(grids), os.cpu_count() or 1)) as pool:
         for i, (divisions, solid) in enumerate(pool.imap_unordered(
                 _decimate, [(path, d, keep) for d in grids])):
             out[divisions] = solid

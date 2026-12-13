@@ -446,19 +446,30 @@ def spawn(port, baud=115200, wait=8.0):
     except OSError:
         return False
 
-    until = time.time() + wait
-    while time.time() < until:
-        said = serving()
-        if said and said.get('serial') == port and (said.get('pid') in (None, proc.pid)):
-            probe = attach((said.get('host', HOST), said.get('tcp', PORT)), timeout=0.5)
-            if probe is not None:
-                probe.close()
-                _detach_daemon(proc)
-                return True
-        if proc.poll() is not None:
-            proc.wait()
-            return False
-        time.sleep(0.05)
+    try:
+        until = time.time() + wait
+        while time.time() < until:
+            said = serving()
+            if said and said.get('serial') == port and (said.get('pid') in (None, proc.pid)):
+                probe = attach((said.get('host', HOST), said.get('tcp', PORT)), timeout=0.5)
+                if probe is not None:
+                    probe.close()
+                    _detach_daemon(proc)
+                    return True
+            if proc.poll() is not None:
+                proc.wait()
+                return False
+            time.sleep(0.05)
+    except BaseException:
+        _stopped(proc)
+        raise
+    _stopped(proc)
+    return False
+
+
+def _stopped(proc):
+    """`proc`, a broker that did not come up, ended: terminated where it runs, killed where that is not enough,
+    waited for."""
     if proc.poll() is None:
         with suppress(OSError):
             proc.terminate()
@@ -471,7 +482,6 @@ def spawn(port, baud=115200, wait=8.0):
                 proc.wait(timeout=2.0)
     else:
         proc.wait()
-    return False
 
 
 def serve(port, baud=115200, address=(HOST, PORT), transport=None,

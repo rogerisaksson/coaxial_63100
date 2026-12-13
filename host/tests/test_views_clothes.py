@@ -1,4 +1,4 @@
-"""The robot's clothes: nothing of it stands out of them, they do not tear, a hem keeps its place on a shoe."""
+"""The robot's clothes: nothing of it stands out, they do not tear, a hem keeps its place on a shoe."""
 import math
 import os
 import sys
@@ -200,6 +200,7 @@ def test_nothing_cuts_through_the_worn_limbs(report):
     else of it, its guards too, through the knee's travel (`leg_worn.bent_cables`); and the page's robot bare, its
     elbow's and knee's guards bent through their travel (`leg_worn.bent_guards`). With no likeness beside the tree
     there is no cloth to lay."""
+    import contextlib
     import json
     import subprocess
     from coaxial.graphics import likeness
@@ -208,14 +209,16 @@ def test_nothing_cuts_through_the_worn_limbs(report):
         return
     host = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     running = {}
-    for limb, code in WORN.items():
-        running[limb] = subprocess.Popen([sys.executable, '-X', 'utf8', '-c', 'import json; ' + code], cwd=host,
-                                         env=_build_env(host), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-    for limb, run in running.items():
-        out, err = run.communicate()
-        told = json.loads(out.strip().splitlines()[-1]) if run.returncode == 0 else {'failed': err[-400:]}
-        report.check('the worn %s: its cloth, its guards and its mechanism cross nowhere' % limb,
-                     'failed' not in told and all(n == 0 for pose in told.values() for n in pose.values()), told)
+    with contextlib.ExitStack() as held:                # each limb's process waited for, a check failed or not
+        for limb, code in WORN.items():
+            running[limb] = held.enter_context(subprocess.Popen(
+                [sys.executable, '-X', 'utf8', '-c', 'import json; ' + code], cwd=host, env=_build_env(host),
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True))
+        for limb, run in running.items():
+            out, err = run.communicate()
+            told = json.loads(out.strip().splitlines()[-1]) if run.returncode == 0 else {'failed': err[-400:]}
+            report.check('the worn %s: its cloth, its guards and its mechanism cross nowhere' % limb,
+                         'failed' not in told and all(n == 0 for pose in told.values() for n in pose.values()), told)
 
 
 def test_the_builds_hoses_hang_as_laid(report):

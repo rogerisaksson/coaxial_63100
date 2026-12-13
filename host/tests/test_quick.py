@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""The robot's compiled parts called whole in C (`tools.cores.quick`'s runner, quick_run.c) beside their Python glue - each part
+"""The robot's compiled parts and its step run in C, the same at every call as their Python. The robot's
+compiled parts called whole in C (`tools.cores.quick`'s runner, quick_run.c) beside their Python glue - each part
 of its law walking given twins of its arguments made alike -, and the robot's step asked in C (quick_step.c)
 beside its Python from the same struct: both ways' results the same trees, types, views and bits at every call. The
 robot's control system compiled before its page lays it (`tools.sim.warmed`): a line a beat while its builds are under
@@ -255,10 +256,10 @@ def test_the_robots_compile_leaves_its_pages_core(report, c):
     env = dict(os.environ, PYTHONPATH=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                **{placed.FLOAT: '1'})
     try:
-        child = subprocess.Popen([sys.executable, '-X', 'utf8', '-c', SPREAD], stdin=subprocess.PIPE,
-                                 stdout=subprocess.PIPE, text=True, env=env)
-        bound = placed.bind(child.pid, mask)
-        said = child.communicate('\n', timeout=120)[0].split()
+        with subprocess.Popen([sys.executable, '-X', 'utf8', '-c', SPREAD], stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, text=True, env=env) as child:
+            bound = placed.bind(child.pid, mask)
+            said = child.communicate('\n', timeout=120)[0].split()
     finally:
         placed.free(holding)
     was, now, given = (int(x, 16) for x in said) if len(said) == 3 else (0, 0, -1)
@@ -269,14 +270,14 @@ def test_the_robots_compile_leaves_its_pages_core(report, c):
                  bound and was == mask and now == given and bool(now & ~mask) and no_smt,
                  '%x -> %x of %x (mask %x)' % (was, now, given, mask))
     ui_env = dict(os.environ, PYTHONPATH=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    ui_child = subprocess.Popen(
+    with subprocess.Popen(
         [sys.executable, '-X', 'utf8', '-c',
          'from machine.process import placed; ok = placed.placed(ui=True); '
          'cored = placed._CORED[1] if len(placed._CORED) > 1 else 0; '
          'taken = int(placed._taken(cored, "core")) if cored else 1; '
          'print("%x %x %x %x %x" % (ok, placed.now(), placed.free_processors(), cored, taken), flush=True)'],
-        stdout=subprocess.PIPE, text=True, env=ui_env)
-    ui_said = (ui_child.communicate(timeout=30)[0] or '').split()
+        stdout=subprocess.PIPE, text=True, env=ui_env) as ui_child:
+        ui_said = (ui_child.communicate(timeout=30)[0] or '').split()
     ui_ok, ui_now, ui_free, ui_cored, ui_taken = (int(x, 16) for x in ui_said) if len(ui_said) == 5 else (0,) * 5
     no_smt_ui = all(((ui_now & core) & ((ui_now & core) - 1)) == 0 for core in cores)
     no_smt_free = all(((ui_free & core) & ((ui_free & core) - 1)) == 0 for core in cores)

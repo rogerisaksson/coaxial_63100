@@ -198,7 +198,11 @@ def cubemx(argv):
     if found is None:
         print('STM32CubeMX is not installed: run %s' % ('setup.ps1' if WINDOWS else './setup.sh'))
         return 1
-    subprocess.Popen([found, os.path.join(ROOT, argv[0] if argv else 'coaxial_63100.ioc')])
+    ioc = os.path.join(ROOT, argv[0] if argv else 'coaxial_63100.ioc')
+    if WINDOWS:                                         # the editor started apart: this shell's work is done
+        subprocess.Popen([found, ioc], creationflags=subprocess.DETACHED_PROCESS)
+    else:
+        subprocess.Popen([found, ioc], start_new_session=True)
     return 0
 
 

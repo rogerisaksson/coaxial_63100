@@ -11,7 +11,6 @@ on the setpoints written the pass before. The floor is y 0, a slab over a plane 
 events parked till placed (`World.terrain`); the robot's soles, toes, knees and knuckles alone touch it.
 """
 import ctypes
-import importlib
 import math
 import os
 from typing import Any
@@ -63,7 +62,7 @@ class World:
     def __init__(self):
         os.environ.setdefault('OPENBLAS_NUM_THREADS', '1')
         mujoco = libm_bound.mujoco()
-        np = importlib.import_module('numpy')
+        import numpy as np                          # after the cap above: OpenBLAS on one thread
         self._mj, self._np = mujoco, np
         self.model = mujoco.MjModel.from_xml_string(mjcf())
         self.data = mujoco.MjData(self.model)

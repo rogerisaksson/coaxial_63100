@@ -136,11 +136,12 @@ def _raster():
 def _sources():
     """What the plates are worked out of: every module they read, the build's spec and the constants."""
     import inspect
+    import pathlib
     from machine.body import mechatronics
     from tools.render import hip_clamped, hip_frame, hip_laid, knee_clamped, roomed, trunk_clamped, trunk_laid
     from tools.render import trunk_rods, trunk_yokes
     mods = (hip_clamped, hip_frame, hip_laid, knee_clamped, roomed, trunk_clamped, trunk_laid, trunk_rods, trunk_yokes)
-    return [open(inspect.getfile(m), 'rb').read() for m in mods] + [inspect.getsource(f) for f in (_sectors, told, _box, stack, _work)] + [
+    return [pathlib.Path(inspect.getfile(m)).read_bytes() for m in mods] + [inspect.getsource(f) for f in (_sectors, told, _box, stack, _work)] + [
         AIR_M, BIN_M, GAP_DEG, REACH_M, GRIP_M, GRIP_WEIGHT, MARGINAL, LEAST_M, PIXEL_M, mechatronics.cache_id(),
         repr(mechatronics.robot())]
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The gate as GitHub runs it, held here: its one workflow's jobs take what they need from outside kept
+"""The gate as GitHub runs it, held here. The one workflow's jobs take what they need from outside kept
 (.github/actions/inputs), the tools pinned (.github/inputs.txt); the runner's image here is of its host job
 (`tools.dev.linux`); the robot's C built for its target (`tools.cores.build.TARGETS`); its suites split in parts
 of equal work, every suite once (`tools.dev.machine_detector.parts`); and the last commit each job and the gate
@@ -11,6 +11,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from tools.dev import focus
 from tools.dev.focus import chosen
 from gynoid_kit import Report
 
@@ -277,13 +278,13 @@ def test_c_builds_bound_their_workers_and_claim_one_builder(report):
     mask, held = placed.claim()
     try:
         if mask:
-            child = subprocess.Popen(
-                [sys.executable, '-X', 'utf8', '-c',
-                 'import sys; from tools.cores import build; sys.stdin.readline(); '
-                 'print(build._compile_workers(64), flush=True)'],
-                stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
-            bound = placed.bind(child.pid, mask)
-            workers = int(child.communicate('\n')[0].strip() or '0')
+            with subprocess.Popen(
+                    [sys.executable, '-X', 'utf8', '-c',
+                     'import sys; from tools.cores import build; sys.stdin.readline(); '
+                     'print(build._compile_workers(64), flush=True)'],
+                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env) as child:
+                bound = placed.bind(child.pid, mask)
+                workers = int(child.communicate('\n')[0].strip() or '0')
             want = bin(mask).count('1')
             report.check('pinned process bounds _compile_workers to its affinity mask',
                          (not bound) or workers == want, 'bound=%s mask=%x workers=%d want=%d' % (bound, mask, workers, want))
@@ -308,7 +309,12 @@ def test_c_builds_bound_their_workers_and_claim_one_builder(report):
         procs = [subprocess.Popen([sys.executable, '-X', 'utf8', '-c', claim_script, tmp],
                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
                  for _ in range(8)]
-        claims = [p.communicate(timeout=30)[0].strip() for p in procs]
+        try:
+            claims = [p.communicate(timeout=30)[0].strip() for p in procs]
+        finally:
+            for p in procs:
+                if p.poll() is None:
+                    focus.last_words(p)
     report.check('eight processes racing on a cold C build elect one builder and seven waiters',
                  claims.count('1') == 1 and claims.count('0') == 7, str(claims))
 

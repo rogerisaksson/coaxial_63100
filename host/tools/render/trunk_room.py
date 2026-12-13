@@ -40,6 +40,7 @@ def _sources():
     they draw - the hips' links and the chest at rest, each part's triangles to the micrometre: a part another
     module draws for them moves the room as well, and its text is not among these."""
     import inspect
+    import pathlib
     import numpy as np
     from machine.body import mechatronics
     from tools.render import hip_clamped, hip_frame, hip_laid, knee_clamped, shoulder_shaped, trunk_clamped
@@ -50,7 +51,7 @@ def _sources():
     parts += [('%s %s' % key, tris) for key, tris in trunk_clamped.moved().items()]
     drawn = [part for name, tris in sorted(parts, key=lambda row: row[0]) if tris
              for part in (name, np.round(np.array([t for t, _c in tris], float), 6).tobytes())]
-    return [open(inspect.getfile(m), 'rb').read() for m in mods] + [inspect.getsource(f) for f in (_box, _work)] + [
+    return [pathlib.Path(inspect.getfile(m)).read_bytes() for m in mods] + [inspect.getsource(f) for f in (_box, _work)] + [
         H_M, AIR_M, ROLLS, PITCHES, PAD_M, mechatronics.cache_id(), repr(mechatronics.robot())] + drawn
 
 

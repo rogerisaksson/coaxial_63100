@@ -145,11 +145,11 @@ def test_a_batch_binds_its_jobs_each_to_a_core(report):
     said = []
     try:
         for mask in (first, second):
-            child = subprocess.Popen([sys.executable, '-X', 'utf8', '-c', 'import sys; from machine.process import '
-                                      'placed; sys.stdin.readline(); print("%x" % placed.now(), flush=True)'],
-                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
-            bound = placed.bind(child.pid, mask)
-            said.append((bound, int(child.communicate('\n')[0].strip() or '0', 16)))
+            with subprocess.Popen([sys.executable, '-X', 'utf8', '-c', 'import sys; from machine.process import '
+                                   'placed; sys.stdin.readline(); print("%x" % placed.now(), flush=True)'],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env) as child:
+                bound = placed.bind(child.pid, mask)
+                said.append((bound, int(child.communicate('\n')[0].strip() or '0', 16)))
     finally:
         placed.free(held_first)
         placed.free(held_second)
@@ -290,16 +290,16 @@ def test_a_job_is_sent_its_emulator_s_cores(report):
             """A stand-in for a Renode of two machines bound as one is, `given` sent it: (its processors, the
             cores it took, whether it lay in the ledger while it ran and is gone after, the processes the ledger
             leaves out of this one's tree, booked as a job, for the cores booked, the view's lines of it)."""
-            child = subprocess.Popen(waits, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
-            cored = Cored(child.pid, 2, port, sent=given, ledger=folder)
-            booking, took = cored.booking, len(cored.holds)
-            lay = booking is not None and os.path.exists(booking)
-            job = os.path.join(folder, '%d-9' % os.getpid())
-            focus.booked(job, 0.0, os.getpid())
-            left = len(census.Snapshot().tree([os.getpid()])) + 2 * lay - focus.tally(folder)[0]
-            os.remove(job)
-            view = [line for line in ledger.said(folder) if line.startswith('emulator')]
-            mask = int(child.communicate('\n')[0].strip() or '0', 16)
+            with subprocess.Popen(waits, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env) as child:
+                cored = Cored(child.pid, 2, port, sent=given, ledger=folder)
+                booking, took = cored.booking, len(cored.holds)
+                lay = booking is not None and os.path.exists(booking)
+                job = os.path.join(folder, '%d-9' % os.getpid())
+                focus.booked(job, 0.0, os.getpid())
+                left = len(census.Snapshot().tree([os.getpid()])) + 2 * lay - focus.tally(folder)[0]
+                os.remove(job)
+                view = [line for line in ledger.said(folder) if line.startswith('emulator')]
+                mask = int(child.communicate('\n')[0].strip() or '0', 16)
             cored.free()
             return mask, took, lay and booking is not None and not os.path.exists(booking), left, view
 
@@ -342,15 +342,19 @@ def test_a_relay_whose_console_is_gone_stops(report):
     proc = subprocess.Popen([sys.executable, '-X', 'utf8', '-c', RELAY], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, text=True, env=focus.environment(),
                             creationflags=getattr(subprocess, 'CREATE_NO_WINDOW'))
-    assert proc.stdin is not None and proc.stdout is not None
-    proc.stdout.readline()                            # up and waiting, a console of its own
-    hosts =[pid for pid in census.Snapshot().kids.get(proc.pid, []) if psutil.Process(pid).name().lower() == 'conhost.exe']
-    proc.stdin.write('\n')
-    proc.stdin.flush()
-    time.sleep(2.0)                                   # two jobs running
-    for pid in hosts:
-        os.kill(pid, signal.SIGTERM)
-    out, _ = proc.communicate(timeout=60)
+    try:
+        assert proc.stdin is not None and proc.stdout is not None
+        proc.stdout.readline()                            # up and waiting, a console of its own
+        hosts =[pid for pid in census.Snapshot().kids.get(proc.pid, []) if psutil.Process(pid).name().lower() == 'conhost.exe']
+        proc.stdin.write('\n')
+        proc.stdin.flush()
+        time.sleep(2.0)                                   # two jobs running
+        for pid in hosts:
+            os.kill(pid, signal.SIGTERM)
+        out, _ = proc.communicate(timeout=60)
+    finally:
+        if proc.poll() is None:
+            focus.last_words(proc)
     report.check('a relay whose console is gone ends as stopped, its jobs killed, none told as ended',
                  len(hosts) == 1 and 'stopped' in out and 'ended' not in out, '%d hosts: %r' % (len(hosts), out[-300:]))
 

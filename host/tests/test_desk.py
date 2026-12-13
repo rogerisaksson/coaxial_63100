@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Processes kept out of the desk's way: its own service (`tools.dev.foreground`) - the foregrounds that wake the
-quieted apps, what a quieted app is set and set back to -, and the terminal's compile beside a page
-(`terminal.compiling.quiet`)."""
+"""Processes kept out of the desk's way: the desk's service and the terminal's compile beside a page. The
+service (`tools.dev.foreground`): the foregrounds that wake the quieted apps, what a quieted app is set and set back
+to; the compile, `terminal.compiling.quiet`."""
 import os
 import subprocess
 import sys
@@ -92,6 +92,7 @@ def test_the_compile_builds_on_beside_a_page_at_the_lowest_priority(report):
             compiling._RUN[0] = was
         for proc in psutil.Process(run.pid).children(recursive=True) + [psutil.Process(run.pid)]:
             proc.kill()
+        run.wait()                                      # killed: reaped at once, never left behind
     lowest, below = ((psutil.IDLE_PRIORITY_CLASS, psutil.BELOW_NORMAL_PRIORITY_CLASS) if os.name == 'nt'
                      else (19, 19))
     if os.name == 'nt':

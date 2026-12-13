@@ -1,4 +1,4 @@
-"""A POSIX terminal's keys under the kitty keyboard protocol (`terminal.ui.kitty`, `console.Keys`): pressed,
+"""A POSIX terminal's keys under the kitty keyboard protocol (`terminal.ui.kitty`, `console.Keys`). Pressed,
 repeated and let go as VS Code's xterm.js tells them, the reader's keys as a tty types them."""
 import sys
 
@@ -97,11 +97,16 @@ def test_a_tty_is_told_the_protocol_and_given_it_back(report):
                 except OSError:
                     break
         return mark in got[0]
-    ready = until(b'READY')
-    os.write(master, b'\x1b[119u')
-    held, done = until(b'HELD w'), until(b'DONE')
-    child.wait(timeout=20)
-    os.close(master)
+    try:
+        ready = until(b'READY')
+        os.write(master, b'\x1b[119u')
+        held, done = until(b'HELD w'), until(b'DONE')
+        child.wait(timeout=20)
+    finally:
+        if child.poll() is None:                    # out of time or failed: killed and reaped, not left
+            child.kill()
+            child.wait()
+        os.close(master)
     text = got[0].decode('utf-8', 'replace')
     opened, closed = text.split('READY')[0], text.split('HELD')[-1]
     report.check('the protocol and focus reports pushed as Keys opens, popped as it closes',

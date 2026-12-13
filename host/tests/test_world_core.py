@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The world core (world/): the loads a machine's motors turn and its body, against closed forms;
-a board's heat and its STO chain against their circuits."""
+"""The world core (world/): the loads a machine's motors turn and its body, against closed forms.
+A board's heat and its STO chain against their circuits."""
 import ctypes
 import math
 import os
@@ -325,8 +325,8 @@ def test_a_library_outlives_only_its_process(report, _lib):
     import subprocess
     from tools.cores.build import OUT
     from tools.emu import world
-    ended = subprocess.Popen([sys.executable, '-c', 'pass'])
-    ended.wait()
+    with subprocess.Popen([sys.executable, '-c', 'pass']) as ended:
+        ended.wait()
     running = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])
     try:
         ext = '.dll' if os.name == 'nt' else '.so'

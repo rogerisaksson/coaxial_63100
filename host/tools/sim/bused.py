@@ -16,6 +16,7 @@ import argparse
 import concurrent.futures
 import json
 import math
+import multiprocessing
 import os
 import sys
 
@@ -145,7 +146,8 @@ def main(argv=None):
     except MachineError as err:
         raise SystemExit(str(err)) from None
     args.left = args.left or (round(battery.CHARGED, 3),) + LEFT
-    with concurrent.futures.ProcessPoolExecutor(max(1, min(args.jobs, len(args.scenes)))) as pool:
+    with concurrent.futures.ProcessPoolExecutor(max(1, min(args.jobs, len(args.scenes))),
+                                                mp_context=multiprocessing.get_context('spawn')) as pool:
         rows = list(pool.map(row, args.scenes, [tuple(args.left)] * len(args.scenes)))
     if args.json:
         print(json.dumps(rows))

@@ -120,6 +120,10 @@ def watch_command(argv, timeout_s=30.0, sample_s=0.25, cwd=HOST, env=None):
             'static_stack': same_stack, 'summary': summary,
             'pyspy': dump1, 'stdout': out, 'stderr': err,
         }
+    except BaseException:           # interrupted while it runs: its tree killed and its pipes drained, not left
+        focus.kill_tree(proc.pid)
+        _ha_bounded_comm(proc, timeout_s=5.0)
+        raise
 
 
 def run_watchdog(suites=None, timeout_s=60.0, jobs=None):

@@ -1,4 +1,4 @@
-"""The terminal the pages draw on: its rate, its chrome, the CRT, the console, a frame as it rasterises."""
+"""The terminal the pages draw on: its rate and chrome, the CRT, the console, a frame as it rasterises."""
 import sys
 
 from tools.dev.focus import chosen, watchdog
@@ -505,7 +505,7 @@ def test_the_attitude_draws_here_till_its_process_is_up(report):
         def close(self):
             """Nothing to end."""
 
-    process, warming = Starting(), threading.Thread(target=lambda: None)
+    process, warming = Starting(), threading.Thread(target=lambda: None, daemon=True)
     warming.start()
     was, card.held = card.held, lambda: 'a device'
     try:
