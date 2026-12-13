@@ -178,11 +178,14 @@ def over(y, fr):
 
 def borne_rows(tab, y, fr, t, dt):
     """(shift, first) of contact, plantar and palmar waits on the robot's table `tab` (its times shifted in place), modal's `y`
-    and `fr`, at `t`, `dt` on: a plantar one till its soles bear their share of the robot and it stands over them
-    (`over`) - let go at the share alone, its soles bore 0.90 of the robot with its centre of mass 4.0 cm behind their
-    back edge and its seat took it back to 0.77. In C bit for bit (`g['waits']`)."""
+    and `fr`, at `t`, `dt` on: a plantar one till its soles bear their share of the robot, within a sole's touch
+    (`leap.TOUCH_N`), and it stands over them (`over`) - let go at the share alone, its soles bore 0.90 of the robot
+    with its centre of mass 4.0 cm behind their back edge and its seat took it back to 0.77. The share is the one
+    the lean before it pans the robot's soles to (`supported.panned`): waited for to the last newton, a lean that
+    settled at 0.819 of the 0.82 asked - 0.749 of 0.75 - sat on the bed's edge for good. In C bit for bit
+    (`g['waits']`)."""
     prop, palm, contact, at = float(y[modal.PROP]), float(y[modal.PALMS].sum()), tab[:, latent.CONTACT], tab[:, latent.AT]
-    soles = (float(y[modal.LOAD][0]) + float(y[modal.LOAD][1])) / float(fr[modal.WEIGHT])
+    soles = (float(y[modal.LOAD][0]) + float(y[modal.LOAD][1]) + leap.TOUCH_N) / float(fr[modal.WEIGHT])
     due = (contact != 0.0) & (at <= t + latent.EDGE_S) & (at > t - dt + latent.EDGE_S)
     short = (((contact > 0.5) & (contact < 1.5) & (prop < impedance.PROP_ON)) | ((contact > 1.5) & (palm <= 0.0))
              | ((contact < 0.0) & ((soles < -contact) | (over(y, fr) < 0.0))))
