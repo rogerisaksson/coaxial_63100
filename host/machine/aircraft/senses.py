@@ -218,7 +218,7 @@ def aircraft_bus_layout_svg():
         '<rect width="1220" height="665" rx="10" fill="#020617"/>',
         '<g font-family="monospace">',
         '<text x="24" y="34" fill="#f8fafc" font-size="16" font-weight="bold">'
-        'COAXIAL 63100 -- %.0f Mbit/s RS485 Modbus RTU Aircraft Drive, Servo &amp; Avionics Buses (4 Airframes, %d SIL Drives)</text>' % (mbps, quad.ROTORS + 6),
+        'COAXIAL 63100 -- %.0f Mbit/s RS485 Modbus RTU Aircraft Drive, Servo &amp; Avionics Buses (4 Airframes, %d SIL Drives)</text>' % (mbps, quad.ROTORS + len(heli_af.DRIVES) + len(orni_af.DRIVES) + len(aero_af.DRIVES)),
         '<text x="24" y="54" fill="#94a3b8" font-size="11">'
         'Generated from machine.aircraft.senses (GNSS=%.0f Hz, STAR=%.0f Hz), machine.aircraft.pull (I_MAX=%.0f A), flightpack (%dS %.0f V), and craft airframes</text>'
         % (GNSS[0], STAR[0], pull.I_MAX, flightpack.PACK_CELLS, flightpack.open_volts(1.0)),

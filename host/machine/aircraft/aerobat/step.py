@@ -1,7 +1,7 @@
 """Branchless numpy step for the compiled aerobat SO(3) and wingborne flight law.
 
-Compiled through `tools.cores.bodied.on_args` with bit-for-bit parity against the scalar Python
-reference in `machine.aircraft.aerobat.law` and `observer`.
+Compiled through `tools.cores.bodied.on_args`: bit for bit the numpy step's, within 1e-11 of the
+scalar Python reference in `machine.aircraft.aerobat.law` and `observer` (`tests/cores_kit.py`).
 """
 import math
 

@@ -111,7 +111,7 @@ def opening(route, now):
 
 def rolling_harrier(route, now):
     """The routine's low rolling harrier pass (`aerobatics.fly`'s giver): OPENING's line from
-    `_OPEN_AT[8]` back down the full runway in a slow high-alpha rolling harrier
+    `_OPEN_AT[8]` back up the full runway in a slow high-alpha rolling harrier
     (`rolling_harrier`); `passed` at the near threshold."""
     return _open_step(route, _OPEN_AT[8], len(OPENING) - 2, 'passed')
 
