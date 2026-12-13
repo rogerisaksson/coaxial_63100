@@ -21,16 +21,36 @@ def _robot_world():
         worlds.keep('humanoid', spec, lambda: page.made_world(spec))
 
 
+def _flight(name, args):
+    """A craft's flight kept for its page (`worlds`), where its page names one (its FLIGHT) and its parts are compiled
+    under their sources: the stand-ins', or Renode's on the EMU tier (`flying.flight_spec`)."""
+    import importlib
+    from terminal import loader
+    from terminal.views.quad import craft_hud, flying
+    from tools.sim import warmed
+    try:
+        flight = getattr(loader.by_name(name)[0], 'FLIGHT', None)
+    except KeyError:
+        flight = None
+    if flight is None or not warmed.current(name):
+        return
+    craft, flown = flight
+    count = len(getattr(importlib.import_module(flown), 'ROTORS', None) or craft_hud.ROTORS)
+    spec = flying.flight_spec(craft, flown, count, args)
+    worlds.keep(name, spec, lambda: flying.made_flight(spec))
+
+
 #: The pages whose world the hover keeps beside their drawing, by name: the robot's, 5.7 s laid before it says its
-#: first state.
-WORLDS = {'humanoid': _robot_world}
+#: first state; each craft's flight (its page's FLIGHT).
+WORLDS = {'humanoid': lambda _name, _args: _robot_world(), 'quad': _flight, 'helicopter': _flight, 'ornithopter': _flight,
+          'aerobat': _flight}
 
 
 class HoverWarmer:
     """Serialized single-worker `Ahead` pre-warmer triggered when the menu cursor rests on a 3D page."""
 
-    def __init__(self, stop: threading.Event):
-        self._stop = stop
+    def __init__(self, stop: threading.Event, args=None):
+        self._stop, self._args = stop, args
         self._spec = None
         self._gen = 0
 
@@ -60,7 +80,7 @@ class HoverWarmer:
                 ahead.keep(mod, fn, laid=laid)
             worlds.let_go_except(name if name in WORLDS else None)
             if name in WORLDS and not self._stop.is_set() and self._gen == gen:
-                WORLDS[name]()
+                WORLDS[name](name, self._args)
 
 
 def asking(sub, entries, sub_map):

@@ -343,6 +343,21 @@ def run(commands, states, shown, craft, flown, count, setup=None, port=None):
                 flight.close(lambda share, words: apart.put(states, {'unlinking': (share, words)}))
 
 
+def flight_spec(craft, flown, count, args):
+    """A craft's flight's arguments as its page lays it: its craft's and its flight's modules by name, its boards,
+    Renode's port on the EMU tier (`emulator://`, not simulated), none for the stand-ins - the front page's hover
+    keeps one of the same (`terminal.ui.worlds`)."""
+    port = args.port
+    asked = not args.simulated and str(port or '').startswith('emulator://')
+    return craft, flown, count, port if asked else None
+
+
+def made_flight(spec):
+    """A craft's flight of `spec` (`flight_spec`)."""
+    craft, flown, count, port = spec
+    return Flying(importlib.import_module(craft), importlib.import_module(flown), count, port=port)
+
+
 class Flying(apart.Apart):
 
     """A craft's flight apart (`run`) for its page: the states it has said since asked, the first

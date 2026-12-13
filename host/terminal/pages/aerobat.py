@@ -5,6 +5,8 @@ HEADLINE, KEY, WHAT = 'AIRCRAFT XE AEROBATICS', 'P', '3D aerobatic monoplane, pr
 ORDER, NAME = 69, 'aerobat'
 #: The control system its page lays, compiled behind the front page while it is behind (`terminal.compiling`).
 COMPILED = 'aerobat'
+#: The aerobat's flight - its craft and how it is flown, by module - as the front page's hover keeps it ready.
+FLIGHT = ('machine.aircraft.aerobat', 'terminal.views.aerobat.flight')
 
 
 def run(args, name):

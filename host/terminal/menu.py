@@ -398,7 +398,7 @@ def main(argv=None, preload=None, warmup_tasks=None, on_warmed=None, retier=None
             while (menu_link.BROKER['identity'] is None and menu_link.BROKER['said'] is None
                    and time.monotonic() < until):
                 time.sleep(0.05)
-    warmer = menu_hover.HoverWarmer(stop)
+    warmer = menu_hover.HoverWarmer(stop, args)
 
     try:
         with collector.Held(), tty_out.high_res_timer(), curtain(page) as live, Keys(

@@ -35,7 +35,7 @@ import sys
 from coaxial.graphics import avionics_retro, engine, foc_panel, inset, onboard, quadcopter, rc_tx
 from machine.aircraft import airfield, compile as aircraft_compile, gimbal, grounds, pull, quad
 from terminal.loader import answer
-from terminal.ui import ahead as _ahead, chrome, recorder
+from terminal.ui import ahead as _ahead, chrome, recorder, worlds as _worlds
 from terminal.ui.console import WHEEL_STEP
 from terminal.ui.marquee import Marquee
 from terminal.views.quad import keys as craft_keys
@@ -215,8 +215,6 @@ def _boot_craft(craft, gfx, flown_mod, labels, args, banner):
     """Boot flight and `Ahead` GPU renderer in parallel, the capsule told the flight's linking as it
     goes (`flying.Flight`); the boards its port asks for, said as the flight reached them: Renode's,
     or the stand-ins."""
-    port = args.port
-    asked = not args.simulated and str(port or '').startswith('emulator://')
     servos = len((aircraft_compile.part('servos').get(craft.__name__.rpartition('.')[2]) or {}).get('names', ()))
     linked = [_named(len(labels), flown_mod.KIND)] + [_named(servos, 'servo')] * bool(servos)
     with boot('LINKING %s' % ', '.join(linked).upper()) as ready:
@@ -224,7 +222,8 @@ def _boot_craft(craft, gfx, flown_mod, labels, args, banner):
                               grace_s=0.0 if args.frames else _AHEAD_GRACE_S)
         apart = None
         try:
-            apart = flying.Flying(craft, flown_mod, len(labels), port=port if asked else None)
+            spec = flying.flight_spec(craft.__name__, flown_mod.__name__, len(labels), args)
+            apart = _worlds.take(craft.__name__.rpartition('.')[2], spec) or flying.made_flight(spec)
             build = (getattr(gfx, 'mesh', None) or getattr(gfx, 'heli_mesh', None)
                      or getattr(gfx, 'orni_mesh', None) or getattr(gfx, 'aero_mesh', None))
             if build is not None:

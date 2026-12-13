@@ -5,6 +5,8 @@ HEADLINE, KEY, WHAT = 'HELICOPTER 3D FLYING', 'E', '3D helicopter, collective st
 ORDER, NAME = 67, 'helicopter'
 #: The control system its page lays, compiled behind the front page while it is behind (`terminal.compiling`).
 COMPILED = 'helicopter'
+#: The helicopter's flight - its craft and how it is flown, by module - as the front page's hover keeps it ready.
+FLIGHT = ('machine.aircraft.helicopter', 'terminal.views.helicopter.flight')
 
 
 def run(args, name):

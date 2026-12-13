@@ -337,9 +337,10 @@ def test_a_wing_flapping_past_a_frame_is_not_smeared(report):
     flap = og._posed(pose, [(0.3, 150.0, 30.0, 30.0, 30.0)] * 2, False)
     still = og._posed(pose, [(0.3, 5.0, 30.0, 30.0, 30.0)] * 2, False)
     idx, frame = np.asarray(flap[4]).ravel(), len(og.orni_mesh('frame', 'shell').corners)
+    cut = list(flap)[5] if len(flap) > 5 else None
     report.check("flapping, the blur handed the carapace's indices alone; standing, every index",
-                 len(flap) == 6 and len(still) == 5 and idx[:flap[5]].max() < frame and idx[flap[5]:].min() >= frame,
-                 (len(flap), len(still), flap[5] if len(flap) > 5 else None, idx.size))
+                 len(flap) == 6 and len(still) == 5 and idx[:cut].max() < frame and idx[cut:].min() >= frame,
+                 (len(flap), len(still), cut, idx.size))
     found = card.adapter()
     if found is None:
         report.skip("the blur's history the carapace's alone", 'no card here')
@@ -352,13 +353,36 @@ def test_a_wing_flapping_past_a_frame_is_not_smeared(report):
                                 None, None, False, None, 'shell', 1.0, og._posed, og._stroke_arcs,
                                 lambda *_a: [], clock=k / 30.0)
     held = lit._mesh_hist[-1][4] if lit._mesh_hist else None
-    report.check("the blur's history the carapace's indices alone", held == flap[5], (held, flap[5]))
+    report.check("the blur's history the carapace's indices alone", held == cut, (held, cut))
+
+
+def test_a_craft_s_flight_is_kept_as_its_page_lays_it(report):
+    """Each craft's page names the craft and flight modules its view flies (FLIGHT: what the front page's hover keeps
+    ready for it, `terminal.ui.worlds`), and a flight's arguments carry Renode's port on the EMU tier alone
+    (`flying.flight_spec`): none simulated, none on the native tier."""
+    import importlib
+    import types
+    from terminal import loader
+    from terminal.views.quad import flying
+    views = {'quad': 'show_quad', 'helicopter': 'show_helicopter', 'ornithopter': 'show_ornithopter',
+             'aerobat': 'show_aerobat'}
+    apart = []
+    for name, view in views.items():
+        flight = getattr(loader.by_name(name)[0], 'FLIGHT', None)
+        held = {getattr(v, '__name__', None) for v in vars(importlib.import_module('terminal.views.' + view)).values()}
+        if not flight or not set(flight) <= held:
+            apart.append((name, flight))
+    ports = [flying.flight_spec('c', 'f', 4, types.SimpleNamespace(port=port, simulated=simulated))[3]
+             for port, simulated in (('emulator://kept', False), ('emulator://kept', True), ('native://', False))]
+    report.check("each craft's page names what its view flies; Renode's port on the EMU tier alone",
+                 not apart and ports == ['emulator://kept', None, None], (apart, ports))
 
 
 ROSTER = (test_the_flight_apart_keeps_to_what_is_shown, test_the_page_plays_it_back_never_ahead,
           test_the_frames_leave_on_their_beat, test_a_world_ended_mid_state_is_left_unread,
           test_the_drawing_is_a_frame_ahead, test_a_live_drawing_is_never_waited_for,
-          test_a_drawing_whose_worker_ends_is_told_at_once, test_a_wing_flapping_past_a_frame_is_not_smeared)
+          test_a_drawing_whose_worker_ends_is_told_at_once, test_a_wing_flapping_past_a_frame_is_not_smeared,
+          test_a_craft_s_flight_is_kept_as_its_page_lays_it)
 
 
 def main(argv=None):

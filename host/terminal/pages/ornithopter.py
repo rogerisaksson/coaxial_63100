@@ -5,6 +5,8 @@ HEADLINE, KEY, WHAT = 'ORNITHOPTER DUNE FLYING', 'O', '4-wing Dune ornithopter, 
 ORDER, NAME = 68, 'ornithopter'
 #: The control system its page lays, compiled behind the front page while it is behind (`terminal.compiling`).
 COMPILED = 'ornithopter'
+#: The ornithopter's flight - its craft and how it is flown, by module - as the front page's hover keeps it ready.
+FLIGHT = ('machine.aircraft.ornithopter', 'terminal.views.ornithopter.flight')
 
 
 def run(args, name):
