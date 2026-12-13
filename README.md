@@ -485,6 +485,8 @@ thermal observer within 0.2 K of the thermistor after 120 s blind at 53.8 V;
   checks for Python and C11
 - [docs/CONSTANTS.md](docs/CONSTANTS.md) - single-source constant policy and
   magic-constant audit gate
+- [docs/MISRA.md](docs/MISRA.md) - MISRA C for the tree's own C: how each
+  build is read, the rows each file is held to, deviations
 - [docs/RESULTS.md](docs/RESULTS.md) - the last measured run, as
   `host/tools/dev/cover.py` wrote it
 - [docs/FINDINGS.md](docs/FINDINGS.md) - what was measured and settled on the

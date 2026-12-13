@@ -137,7 +137,7 @@ def c_lines():
             for source, lines in hit.items()}
 
 
-def _arm_gcc():
+def arm_gcc():
     """arm-none-eabi-gcc: on PATH, or the STM32Cube bundle's; None without one."""
     found = shutil.which('arm-none-eabi-gcc')
     if found:
@@ -159,7 +159,7 @@ def target_only(c):
                  else os.path.join(REPO, area, 'src', '*.c'))
         every += [os.path.relpath(p, REPO).replace('\\', '/') for p in glob.glob(where)]
     alone = sorted(name for name in every if name not in c)
-    gcc = _arm_gcc()
+    gcc = arm_gcc()
     database = os.path.join(REPO, 'build', 'Debug', 'compile_commands.json')
     if not alone or gcc is None or not os.path.exists(database):
         return {}

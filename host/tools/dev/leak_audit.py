@@ -52,11 +52,13 @@ C_DIRS = (
     'daq', 'drive', 'filter', 'host/tools/cores', 'modbus', 'mppi', 'se3', 'shtp', 'thermal',
     'wbc', 'world',
 )
-#: Include paths for first-party C11 analysis.
+#: Include paths for first-party C11 analysis, in the builds' order (tools/cores/fakeboard.py): the cores' headers
+#: first - comms/inc/board has same-named ones for the board's API, which comms/ includes as "board/<x>.h"; read
+#: before them, a source's "drive.h" was the board's and drive_wrap undeclared.
 C_INCLUDES = (
-    'aero/inc', 'aero/src', 'board/native', 'board/inc', 'board/fake', 'boot/inc', 'comms/inc',
-    'comms/inc/board', 'ctrl/inc', 'daq/inc', 'drive/inc', 'filter/inc', 'modbus/inc', 'mppi/inc',
-    'se3/inc', 'shtp/inc', 'thermal/inc', 'wbc/inc', 'wbc/src', 'world/inc', 'host/tools/cores',
+    'ctrl/inc', 'drive/inc', 'thermal/inc', 'daq/inc', 'filter/inc', 'shtp/inc', 'wbc/inc', 'aero/inc',
+    'boot/inc', 'modbus/inc', 'comms/inc', 'comms/inc/board', 'board/fake', 'board/inc', 'board/native',
+    'aero/src', 'mppi/inc', 'se3/inc', 'world/inc', 'wbc/src', 'host/tools/cores',
 )
 #: Vendored/generated C path fragments skipped by `c-static`.
 C_SKIP = ('Drivers/', 'Middlewares/', 'CMSIS/', 'Core/Src', 'board/cube')
@@ -238,13 +240,9 @@ def _la_gcc_one(cc, tmp, idx, rel, py_inc, np_inc, mj_flags):
             extra += ['-I', np_inc]
     if any(tag in rel for tag in ('wbc_world', 'harness_world', 'quick')):
         extra += list(mj_flags)
-    if rel.startswith(('comms/', 'board/fake/', 'board/native/', 'ctrl/test/', 'daq/test/', 'drive/test/')):
-        incs = ['drive/inc', 'daq/inc', 'ctrl/inc', 'filter/inc', 'thermal/inc'] + list(C_INCLUDES)
-    else:
-        incs = list(C_INCLUDES)
     cmd = [cc, '-std=c11', '-O1', '-fanalyzer', '-Wall', '-Wextra', '-Wno-pointer-to-int-cast',
            '-c', '-o', os.path.join(tmp, 'u_%d.o' % idx)]
-    for inc in incs:
+    for inc in C_INCLUDES:
         if os.path.isdir(os.path.join(REPO, inc)):
             cmd += ['-I', inc]
     cmd += extra + [rel]

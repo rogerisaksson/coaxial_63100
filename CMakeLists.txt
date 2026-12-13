@@ -27,6 +27,10 @@ message("Build type: " ${CMAKE_BUILD_TYPE})
 # Enable CMake support for ASM and C languages
 enable_language(C ASM)
 
+# A call with no declaration in scope stops every target's build: MISRA C:2012
+# Rule 17.3, held by the compiler (docs/MISRA.md).
+add_compile_options($<$<COMPILE_LANGUAGE:C>:-Werror=implicit-function-declaration>)
+
 # Create an executable object type
 add_executable(${CMAKE_PROJECT_NAME})
 

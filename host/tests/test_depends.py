@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A new machine's needs written where setup reads them (`tools.dev.depends`), on trees and machines laid here.
+"""A new machine's needs written where setup reads them (tools.dev.depends): trees, machines laid here.
 
 A distribution laid in a folder - its module of another name, one extra met, one not - is asked by the name a
 requirements file writes; a tree laid in a folder imports it by a statement, by a name and in a notebook, and
@@ -14,6 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tools.dev.focus import chosen
 from depends_commit_kit import test_the_ledger_holds_the_machines_commit
+from depends_misra_kit import test_misra_rows
 from depends_audit_kit import (test_core_audit_leaks_deadlocks_and_regressor,
                                test_round2_audit_c11_bounds_comm_and_cleanup,
                                test_round3_audit_c11_ipc_caches_and_nan)
@@ -322,7 +323,7 @@ ROSTER = (test_a_requirement_is_asked_by_the_name_it_writes, test_the_lock_pins_
           test_round5_audit_leaks_ui_c11_and_firmware, test_round6_audit_glue_bounds,
           test_round6_glue, test_round6_pools, test_round6_procs, test_round6_raster,
           test_the_hot_loops_rules_bite_and_the_tree_stands, test_an_it_the_terminal_shows_stops_the_commit,
-          test_the_ledger_holds_the_machines_commit)
+          test_the_ledger_holds_the_machines_commit, test_misra_rows)
 
 
 def main(argv=None):

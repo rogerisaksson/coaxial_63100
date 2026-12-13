@@ -1,0 +1,85 @@
+"""MISRA C's rows: the table is its tool's, each build read as it compiles, a row only falls."""
+import subprocess
+
+
+def _check_the_table_is_its_tools(report, misra):
+    """The table on disk is what its tool lays of it, line for line, under the reader that laid it."""
+    version, table = misra.laid()
+    with open(misra.PATH, encoding='utf-8') as f:
+        held = f.read()
+    report.check('misra_rows.py is what misra.text lays of it', version is not None and misra.text(version, table)
+                 == held and len(table) > 100, '%s, %d rows' % (version, len(table)))
+
+
+def _check_lines_are_read(report, misra):
+    """The addon's lines and cppcheck's are read for their file, line and rule, a drive's colon in a path too;
+    a rule deviated where it is, held where its lines are."""
+    addon = '[wbc/src/wbc_qp.c:207] (style) misra violation (use --rule-texts=<file>) (Undefined) [misra-c2012-12.1]'
+    told = 'C:\\x\\drivers\\CMSIS\\Include\\cmsis_gcc.h:151:comparePointers'
+    m, t = misra.FOUND.match(addon), misra.TOLD.match(told)
+    report.check('a finding is read for its file, line and rule', m is not None and m.groups() == (
+        'wbc/src/wbc_qp.c', '207', '12.1') and t is not None and t.group(2) == '151' and t.group(3)
+        == 'comparePointers', (m and m.groups(), t and t.groups()))
+    texts = {'a.c': ['', '_Alignas(64) double x[8];', 'int y;']}
+    report.check('restrict deviated everywhere, the heap in a harness alone; 17.3 held on every line, 1.4 on '
+                 "_Alignas's", misra.deviated('wbc/src/wbc_qp.c', '8.14') and misra.deviated('wbc/test/h.c', '21.3')
+                 and not misra.deviated('wbc/src/wbc_blas.c', '21.3') and misra._held(('a.c', 2, '17.3'), texts, '.')
+                 and misra._held(('a.c', 1, '1.4'), texts, '.') and not misra._held(('a.c', 2, '1.4'), texts, '.'))
+
+
+def _check_a_row_only_falls(report, misra):
+    """A table laid again may raise no row its reader laid lower; another reader's table is its own; a staged
+    change touching no own C reads nothing."""
+    before = misra.text(('r', 'b'), {'x.c': {'12.1': 2, '8.14': 1}})
+    up = misra.text(('r', 'b'), {'x.c': {'12.1': 3, '8.14': 9}})
+    other = misra.text(('s', 'b'), {'x.c': {'12.1': 3}})
+    raised = misra.raised(before, up)
+    report.check('a row raised by laying the table is named; a deviated rule and another reader are not',
+                 raised == ['x.c: 12.1 3 above its row 2'] and not misra.raised(before, other), raised)
+    faults, laid = misra.staged(['M\thost/tools/dev/misra.py', 'M\t' + misra.REL], up, before)
+    report.check('a staged table above HEAD stops the commit, with no C read', faults == raised and laid is None,
+                 (faults, laid))
+
+
+def _check_the_builds_are_the_trees(report):
+    """The firmware's two builds are their CMakeLists', the host's its modules', and the cores' folders come
+    before the board's same-named headers."""
+    from tools import REPO
+    from tools.dev import leak_audit, misra_builds
+    app, boot = misra_builds.firmware()
+    tracked = set(subprocess.run(['git', 'ls-files', '*.c'], cwd=REPO, capture_output=True, text=True,
+                                 check=True).stdout.split())
+    report.check("the application's and the boot loader's sources are tracked own C, each its folders and "
+                 'defines', app.sources <= tracked and boot.sources <= tracked and len(app.sources) > 50
+                 and 'BOOT_BOARD=1' in boot.defines and 'STM32H753xx' in app.defines and app.includes[0]
+                 == 'modbus/inc' and 'drivers/CMSIS/Include' in app.includes,
+                 (len(app.sources), boot.defines, app.includes[:2]))
+    order = list(leak_audit.C_INCLUDES)
+    late = [d for d in order if d.endswith('/inc') and d.split('/')[0] in ('ctrl', 'drive', 'thermal', 'daq')
+            and order.index(d) > order.index('comms/inc/board')]
+    report.check("every core's folder before the board's same-named headers (drive.h read as the core's)",
+                 not late, late)
+
+
+def _check_a_source_reads_as_its_row(report, misra):
+    """Where this desk's reader laid the table, a source read now holds its row exactly: what the hook lowers."""
+    source = 'filter/src/filter.c'
+    version, table = misra.laid()
+    read = misra.findings([source], jobs=2)
+    if read is None or read.version != version:
+        report.check('a source reads as its row', True, 'another reader here (%s): the table is not held' % (
+            read and read.version[:1]))
+        return
+    now = {r: n for (p, r), n in misra.counted(read.lines).items() if p == source}
+    report.check('%s reads whole, its findings its row' % source, not read.unread and now == table.get(source, {}),
+                 (read.unread[:2], now, table.get(source)))
+
+
+def test_misra_rows(report):
+    """MISRA C's rows: the table is its tool's, the tree read as built, a row only ever falls."""
+    from tools.dev import misra
+    _check_the_table_is_its_tools(report, misra)
+    _check_lines_are_read(report, misra)
+    _check_a_row_only_falls(report, misra)
+    _check_the_builds_are_the_trees(report)
+    _check_a_source_reads_as_its_row(report, misra)

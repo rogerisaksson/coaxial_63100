@@ -18,8 +18,9 @@ from tools import REPO
 
 OUT = os.path.join(REPO, 'build', 'hosttest')
 
-# The warnings the firmware build puts on the portable cores.
-FLAGS = ['-std=c11', '-O1', '-Wall', '-Wextra', '-Wconversion', '-Wshadow']
+# The warnings the firmware build puts on the portable cores; a call with no declaration in scope an error, as in
+# every firmware target (MISRA C:2012 Rule 17.3, held by the compiler: docs/MISRA.md).
+FLAGS = ['-std=c11', '-O1', '-Wall', '-Wextra', '-Wconversion', '-Wshadow', '-Werror=implicit-function-declaration']
 
 #: The robot's cores' targets by name (COAXIAL_ISA), each one's flags: AVX over x86-64-v2 (a Sandy Bridge's),
 #: FMA3 over AVX (`-mfma`, Piledriver/Haswell+), AVX2 as x86-64-v3, AVX-512 as x86-64-v4 (nothing contracted
