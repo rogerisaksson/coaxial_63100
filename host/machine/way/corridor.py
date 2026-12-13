@@ -29,6 +29,8 @@ _DOOR_PACE_SHARE, _PRE_PIVOT_BEND = 0.65, 0.42
 _GLIDE_YAW_RAD, _GLIDE_GAIN, _GLIDE_MIN_M, _GLIDE_MAX_M, _GLIDE_CAP_SHARE = 0.45, 0.8, 0.04, 0.40, 0.5
 _TRACK_HOLD_U_M, _TRACK_STOP_PAD_M, _TRACK_YAW_RAD = 0.10, 0.10, 0.36
 _FLOW_PAR_MIN_M, _FLOW_STAGE_LEAD_M, _FLOW_VPERP_MAX, _FLOW_YAW_RAD = 0.40, 0.25, 0.22, 0.26
+#: The robot's arc as it walks: its yaw rate, rad/s, and the lag it comes with, s (`arc_clear`).
+_ARC_RAD_S, _ARC_LAG_S = 0.44, 0.6
 
 
 @functools.lru_cache(maxsize=4)
@@ -95,6 +97,22 @@ def clear_line(clear_m, a, b, min_clear: float, allow_lead: bool = False, allow_
                 return False
         else:
             seen_ok = True
+    return True
+
+
+def arc_clear(clear_m, at, yaw: float, err: float, speed: float) -> bool:
+    """Whether the robot, walking `speed` m/s as it heads (`yaw`), turns `err` rad onto its aim by its arc clear of
+    its things: straight on through the arc's lag, then round at its yaw rate, its place each sixth of a second its
+    sightline's pad off them. The arc is the robot's walk's own, measured (20 free-room arcs told at 0.25-1.16 m/s,
+    none fell): 14-17 deg/s its first second, 20-30 after, its path's bend the told twist's."""
+    if clear_m is None:
+        return False
+    x, z, turn, dt = float(at[0]), float(at[1]), math.copysign(_ARC_RAD_S, err), 1.0 / 6.0
+    for k in range(int((_ARC_LAG_S + abs(err) / _ARC_RAD_S) / dt) + 1):
+        yaw += turn * dt * float(k * dt >= _ARC_LAG_S)
+        x, z = x + speed * dt * libm.sin(yaw), z + speed * dt * libm.cos(yaw)
+        if clear_at(clear_m, x, z) < _PAD_CELLS * voxels.CELL_M:
+            return False
     return True
 
 
@@ -376,6 +394,13 @@ def step_walk(g, e, ctx, phase: str, gx: float, gz: float, pyaw: float, s_par: f
                  and abs(v_perp) <= _FLOW_VPERP_MAX
                  and abs(err_yaw) <= _FLOW_YAW_RAD
                  and door_clear(held, (gx, gz), stage_mouth))
+    # the lazy corridor: walking, the robot's way is as it heads wherever its arc onto its aim clears its things - no
+    # line to be brought back onto. The robot stops to spin in place only where that arc would meet a thing, or its
+    # aim lies behind it (`steer`'s `off`)
+    err_w = se2.wrap_angle(libm.arctan2(ax - gx, az - gz) - pyaw)
+    speed = math.hypot(vx_w, vz_w)
+    lazy = (phase == 'walk' and speed >= se2.HALT_M_S
+            and arc_clear(held.get('clear') if isinstance(held, dict) else None, (gx, gz), pyaw, err_w, speed))
     ctx.update(
         s_perp_stop=s_perp_stop,
         door_flow=door_flow,
@@ -383,8 +408,8 @@ def step_walk(g, e, ctx, phase: str, gx: float, gz: float, pyaw: float, s_par: f
                   and d_out + s_par <= max(closing * t_stop, 1.5 * stride_m)),
         stops_in=(not way and at_stage) or (final_leg and (at_stage or hit_stop)),
         corner=hit_stop and not final_leg,
-        err_w=se2.wrap_angle(libm.arctan2(ax - gx, az - gz) - pyaw),
-        off_w=se2.wrap_angle(along - pyaw),
+        err_w=err_w,
+        off_w=0.0 if lazy else se2.wrap_angle(along - pyaw),
         aim_m=math.hypot(ax - gx, az - gz), pace=pace, bend=bend, corridor_m=corridor_m,
         vy=_glide_vy(e, pyaw, err_yaw, s_perp, gap, final_leg, stride_m))
 
