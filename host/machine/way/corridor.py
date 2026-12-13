@@ -10,7 +10,7 @@ import math
 
 from machine import libm
 from machine.eyes import sight, voxels
-from machine.law import se2, stride
+from machine.law import modal, se2, stride
 from machine.way.route_curves import CORNER_SPEED, TURN, _aim, _cell, _line
 
 #: Narrowing docking-funnel reach (m), funnel half-angle slope, minimum aim lever (m), and racing horizons (m).
@@ -301,13 +301,17 @@ def step_walk(g, e, ctx, phase: str, gx: float, gz: float, pyaw: float, s_par: f
     vel = g['est']['vel']
     vx_w, vz_w = float(vel[0]), float(vel[2])
     v_par = vx_w * e['nx'] + vz_w * e['nz']
-    t_stop = se2.STOP_M / se2.WALK_SPEED
+    way = e['way']
+    final_leg = phase == 'walk' and len(way) <= 1
+    # onto its stage the robot comes slowed by its way's pace, and its stop is one step's: the half step under way
+    # landed and its capture point's lead, v / omega (65 arrivals at 0.2-1.2 m/s: 0.02 m long, sd 0.08). Foretold
+    # as a full walk's stop scaled (STOP_M / WALK_SPEED, 0.21 m long) it stopped 0.24-0.33 m short of its stage
+    # along its way - across the dock's line, the way its tread is slowest
+    t_stop = (0.25 / se2.WALK_HZ + 1.0 / float(g['fr'][modal.OMEGA])) if final_leg else se2.STOP_M / se2.WALK_SPEED
     s_par_stop = s_par + v_par * t_stop
     s_perp_stop = s_perp + (vx_w * e['tx'] + vz_w * e['tz']) * t_stop
     a_par = max(s_par - se2.STOP_M, e['d_stage'])
-    way = e['way']
     stop = way[0] if way else (e['x_dock'] + a_par * e['nx'], e['z_dock'] + a_par * e['nz'])
-    final_leg = phase == 'walk' and len(way) <= 1
     curve = e['curve']
     held = e.get('held', ())
     dist_stop = math.hypot(stop[0] - gx, stop[1] - gz)
