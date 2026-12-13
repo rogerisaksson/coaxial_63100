@@ -187,7 +187,8 @@ def test_round3_audit_c11_ipc_caches_and_nan(report):
     words = np.zeros(1, dtype=np.uint64)
     sc = np.zeros(1, dtype=np.float64)
     own = np.zeros(1, dtype=np.uint64)
-    ctx = ext.context(rows.ctypes.data, 1, ('v',), words.ctypes.data, sc.ctypes.data, own.ctypes.data)
+    ctx = ext.context(rows.ctypes.data, 1, ('v',), words.ctypes.data, sc.ctypes.data, own.ctypes.data,
+                      words.size, sc.size, own.size)
     neg_rejected = False
     try:
         ext.walk((np.zeros(2),), ctx, -1)

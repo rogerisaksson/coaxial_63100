@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The hot loop's static rules: no branch, loop or dict, no thread, no held interpreter, no SIMD loop lost.
+"""The hot loop's static rules: no branch, loop or dict, no thread, no held GIL, no SIMD loop lost.
 
     from tools.dev import hot_static
     hits = hot_static.staged_hits(items)             # (path, text) each, as staged: the pre-commit's

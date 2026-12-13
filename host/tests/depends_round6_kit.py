@@ -1,4 +1,4 @@
-"""Round-6 regression tests: the glue's C refuses what its tables do not hold, no exception beside an answer."""
+"""Round-6 regression tests: the glue's C refuses what its tables do not hold; incoming code is judged."""
 import collections
 
 import numpy as np
