@@ -57,8 +57,10 @@ CREASES = {
 #: How the solve weighs its rows (per point): the seen crease points and screws, the plates' seen edges (face_seen's
 #: table; a reading EDGE_OFF_MM off the fit counts a quarter), the seams between faceted plates, and the neighbours that
 #: hold still. A seam's points are one reading said many times, and robot_face_1's plates step at their seams: the
-#: seams and the tiara only keep the plates near each other; their soft rims (face_rim) close what is left.
-SEEN_W, EDGE_W, EDGE_OFF_MM, SEAM_W, ROOT_W, TIARA_W, KEYSTONE_W, MOUTH_W = 6.0, 1.0, 3.0, 1.0, 6.0, 1.0, 0.5, 4.0
+#: seams and the tiara only keep the plates near each other; their soft rims (face_rim) close what is left. Along the
+#: mouth display the inner cheek's edge is held where it was laid (left free there its lower plane swings, and its step
+#: on the outer cheek grows past what a rim closes); the display comes with what is left (mouth_follow).
+SEEN_W, EDGE_W, EDGE_OFF_MM, SEAM_W, ROOT_W, TIARA_W, KEYSTONE_W, MOUTH_W = 6.0, 1.0, 3.0, 1.0, 6.0, 1.0, 0.5, 12.0
 #: The facets' tones (face_seen's table) turn their planes: a white plate's tone is WHITE times the light on its normal,
 #: so a facet darker than its plane makes it leans further from the light. A tone row counts TONE_W, its slopes taken
 #: over TONE_MM (a facet's half width); the facets in the eye socket's shade are left out (dark by what hides the
@@ -139,7 +141,7 @@ def screws(cache_tok, plate):
 @functools.lru_cache(maxsize=2)
 def _solve(cache_tok) -> dict[str, dict[str, tuple[float, ...]]]:
     """{plate: {facet: (a, b, c)}}: z = a |x| + b y + c, the creases' two sides meeting exactly along them."""
-    from tools.render import face_jaw as fj, face_nose as fnose, face_ray as fr, face_seen as fseen, face_surfaces as fs
+    from tools.render import face_nose as fnose, face_ray as fr, face_seen as fseen, face_surfaces as fs
     cols = [(p, f) for p in FACETS for f in FACETS[p]]
     at = {pf: 3 * k for k, pf in enumerate(cols)}
     rows, rhs, eqs, eq_rhs, soft = [], [], [], [], []
@@ -175,7 +177,7 @@ def _solve(cache_tok) -> dict[str, dict[str, tuple[float, ...]]]:
     br_laid, ic_laid, nose_fn = _laid('brow', cache_tok), _laid('icheek', cache_tok), fnose.nose_surface(False)[0]
     outer = (('brow', 'DIAMOND_LOOP', fs.plate_z('forehead-diamond'), KEYSTONE_W),
              ('brow', 'NOSE_LOOP', lambda x, y: 0.65 * float(br_laid(x, y)) + 0.35 * float(nose_fn(x, y)), ROOT_W),
-             ('icheek', 'MOUTH_LOOP', lambda x, y: max(float(ic_laid(x, y)), float(fj.mouth_unrecessed_z(x, y)) + fj.MOUTH_INSET_MM), MOUTH_W))
+             ('icheek', 'MOUTH_LOOP', ic_laid, MOUTH_W))
     for p, nb, fn, w in outer:
         for xi, yi in _lift(cache_tok, p, _seam_px(cache_tok, LOOPS[p], nb)):
             put((((p, _facet(p, xi, yi)), xi, yi, 1.0),), float(fn(xi, yi)), w)
@@ -200,6 +202,17 @@ def _solve(cache_tok) -> dict[str, dict[str, tuple[float, ...]]]:
         for k, col, lit, cz in shade:                # the tone rows about the normals as they now stand
             b[k], w[k] = TONE_W * TONE_MM * (lit * float(np.sqrt((sol[col] / sx) ** 2 + sol[col + 1] ** 2 + 1.0)) - cz), 1.0
     return {p: {f: tuple(float(v) for v in sol[at[(p, f)]:at[(p, f)] + 3]) for f in FACETS[p]} for p in FACETS}
+
+
+@functools.lru_cache(maxsize=2)
+def mouth_follow(cache_tok):
+    """(a, b): how far the inner cheek's edge along the mouth display stands over itself as laid, a + b x^2 (mm, the
+    even curve through the seam's points): the display, set under that edge as laid, comes with it (face_jaw)."""
+    pl, laid = planes(cache_tok, 'icheek'), _laid('icheek', cache_tok)
+    q = np.array(_lift(cache_tok, 'icheek', _seam_px(cache_tok, 'ICHEEK_L_LOOP', 'MOUTH_LOOP')))
+    up = [float(np.dot(pl[_facet('icheek', x, y)], (x, y, 1.0))) - float(laid(x, y)) for x, y in q]
+    a, b = np.linalg.lstsq(np.c_[np.ones(len(q)), q[:, 0] ** 2], np.array(up), rcond=None)[0]
+    return float(a), float(b)
 
 
 def planes(cache_tok, plate):

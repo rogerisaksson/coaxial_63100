@@ -32,7 +32,13 @@ def _eval_mouth_base(x, y):
     return mouth_unrecessed_z(x, fy) - arch * s * s * (3.0 - 2.0 * s)
 
 
-_eval_mouth_z = _eval_mouth_base
+def _eval_mouth_z(x, y):
+    """The display's surface: its law, its upper lip come with the inner cheek's edge as solved (face_creases'
+    mouth_follow), all of the way at the lip's edge (LIP_EDGE_Y), none of it from LIP_FROM_Y down."""
+    from tools.render import face_creases as fcr
+    a, b = fcr.mouth_follow(fc.cache_key())
+    s = min(max((float(y) - LIP_FROM_Y) / (LIP_EDGE_Y - LIP_FROM_Y), 0.0), 1.0)
+    return _eval_mouth_base(x, y) + (a + b * float(x) ** 2) * s * s * (3.0 - 2.0 * s)
 
 
 #: Where the chin cap's law breaks slope (|x| mm): its flat middle meets its sides in two creases.
@@ -61,7 +67,7 @@ def rimmed_mouth_loop(loop_fn):
     np = np_mod()
     jf = jaw_front()
     nbr = tuple(loop_fn(k) for k in ('ICHEEK_L_LOOP', 'ICHEEK_R_LOOP', 'OCHEEK_L_LOOP', 'OCHEEK_R_LOOP', 'NOSE_LOOP', 'CHIN_LOOP'))
-    return fo.rimmed(loop_fn('MOUTH_LOOP'), nbr, jf + mirror_x(jf), _eval_mouth_z, MOUTH_RIM_PX, MOUTH_REACH_PX,
+    return fo.rimmed(loop_fn('MOUTH_LOOP'), nbr, jf + mirror_x(jf), _eval_mouth_base, MOUTH_RIM_PX, MOUTH_REACH_PX,
                      lambda y: np.interp(y, (MOUTH_RAIL[2], MOUTH_RAIL[2] + 3.5), MOUTH_RAIL[:2]))
 
 

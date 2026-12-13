@@ -147,8 +147,7 @@ def plate_z(pid):
     if pid == 'face-inner-cheeks':
         from tools.render import face_rim as frim
         cut, ck = icheek_planes(), fc.cache_key()
-        rimmed = lambda x, y, own: own + frim.lift(ck, 'icheek', x, y, own)
-        return lambda x, y: max(rimmed(x, y, _icheek_plane(abs(float(x)), float(y), cut)), eye_floor_z(x, y, ICHEEK_EYE_CLEAR))
+        return lambda x, y: max(_icheek_plane(abs(float(x)), float(y), cut) + frim.lift(ck, 'icheek', x, y), eye_floor_z(x, y, ICHEEK_EYE_CLEAR))
     return raw
 
 

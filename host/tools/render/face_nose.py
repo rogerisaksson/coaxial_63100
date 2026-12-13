@@ -136,10 +136,11 @@ def _bridge_drop(x, y):
     return d if b - a < 1e-6 else d * min(max((b - abs(float(x))) / (b - a), 0.0), 1.0)
 
 
-#: The nose's outer lines stand this far over the inner cheek as solved (mm): the seam shows from the side, the nose
+#: The nose's outer lines stand this far over the inner cheek's plane 1 mm outside them (mm; as built, where the form
+#: audit reads the step, that is about half a millimetre more): the seam shows from the side, the nose
 #: never towers; never nearer than NOSE_RIDGE_OVER_MM under the ridge's own line, so the nose stays a ridge between
 #: the eyes; the rise that takes them there fades out toward the root, over NOSE_RISE_FADE_Y (y mm).
-NOSE_SEAM_STEP_MM, NOSE_RIDGE_OVER_MM, NOSE_RISE_FADE_Y = 2.0, 0.5, (148.0, 156.0)
+NOSE_SEAM_STEP_MM, NOSE_RIDGE_OVER_MM, NOSE_RISE_FADE_Y = 1.0, 0.5, (148.0, 156.0)
 
 
 def nose_surface(solved=True):

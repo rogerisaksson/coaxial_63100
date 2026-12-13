@@ -140,8 +140,7 @@ def _facet_only(pid, x, y, base_fn, cache_tok=None, seams=(), laid=False):
     """The facets' own z at `(x, y)` without eye-clearance floor; a sketched plate's with its soft rim (face_rim)."""
     if pid in SKETCHED and not laid:
         from tools.render import face_rim as frim
-        own = _on_facets(pid, x, y, base_fn, cache_tok, seams, laid)
-        return own + frim.lift(cache_tok, pid, x, y, own)
+        return _on_facets(pid, x, y, base_fn, cache_tok, seams, laid) + frim.lift(cache_tok, pid, x, y)
     return _on_facets(pid, x, y, base_fn, cache_tok, seams, laid)
 
 

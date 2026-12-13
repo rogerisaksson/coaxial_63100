@@ -10,9 +10,11 @@ import functools
 import numpy as np
 from scipy.spatial import KDTree
 
-#: A plate meets its neighbour's height within RIM_LIP_MM of their seam's line and is back on its planes RIM_MM in;
-#: along the seam the meeting height is taken over RIM_ALONG_MM; the band's inner line is laid in points RIM_STEP_MM apart.
-RIM_MM, RIM_LIP_MM, RIM_ALONG_MM, RIM_STEP_MM = 4.0, 1.2, 1.5, 2.0
+#: A plate is at the meeting height on its seam's line and back on its planes RIM_MM in, in one straight chamfer (a
+#: plane carried on from anywhere on it reads the seam flush; eased in an S with a flat lip it read 58 % of the step
+#: over); the meeting height runs smooth along the seam, taken over RIM_ALONG_MM (taken point by point the band stood
+#: in lumps where a neighbour's crease reaches the seam); the band's inner line is laid in points RIM_STEP_MM apart.
+RIM_MM, RIM_ALONG_MM, RIM_STEP_MM = 4.0, 3.0, 2.0
 #: Per plate, what it meets: another faceted plate (both bend to their planes' mean) or a loop whose plate holds still.
 #: The inner cheek's arm does not meet the brow: robot_face_1's stands 3 to 4 mm under it there, the eye socket's rim.
 MEETS = {'brow': ('ocheek', 'TIARA_LOOP'), 'ocheek': ('brow', 'icheek'), 'icheek': ('ocheek',)}
@@ -28,36 +30,33 @@ def _still(loop, cache_tok):
 
 @functools.lru_cache(maxsize=8)
 def _seams(cache_tok, plate):
-    """(the seams' points (|x|, y), their tree, per point the neighbour's plane there (a, b, c; nan beside a plate that
-    holds still) and which still surface (its index, -1 for none), the still surfaces)."""
+    """(the seams' points (|x|, y), their tree, how far `plate`'s planes lie under the meeting height at each (mm): the
+    mean of the two plates' planes there, or the still neighbour's surface)."""
     from tools.render import face_creases as fcr
-    pts, coef, which, stills = [], [], [], []
+    at = lambda p, x, y: float(np.dot(fcr.planes(cache_tok, p)[fcr._facet(p, x, y)], (x, y, 1.0)))
+    pts, up = [], []
     for other in MEETS[plate]:
-        if other not in fcr.FACETS:
-            stills.append(_still(other, cache_tok))
+        still = None if other in fcr.FACETS else _still(other, cache_tok)
         for x, y in fcr._lift(cache_tok, plate, fcr._seam_px(cache_tok, fcr.LOOPS[plate], fcr.LOOPS.get(other, other))):
+            own = at(plate, x, y)
             pts.append((x, y))
-            coef.append(fcr.planes(cache_tok, other)[fcr._facet(other, x, y)] if other in fcr.FACETS else (np.nan,) * 3)
-            which.append(-1 if other in fcr.FACETS else len(stills) - 1)
+            up.append(0.5 * (at(other, x, y) - own) if still is None else float(still(x, y)) - own)
     q = np.array(pts, float).reshape(-1, 2)
-    return q, (KDTree(q) if len(q) else None), np.array(coef, float).reshape(-1, 3), np.array(which, int), tuple(stills)
+    return q, (KDTree(q) if len(q) else None), np.array(up, float)
 
 
-def lift(cache_tok, plate, x, y, own):
-    """How far (mm) `plate` stands over its plane's height `own` at (x, y): within RIM_LIP_MM of a seam all of the way
-    onto the meeting surface (the mean of its plane and its neighbour's carried on, or the still neighbour's own),
-    none of it RIM_MM in, eased between; along the seam the nearest points' surfaces weighed over RIM_ALONG_MM."""
-    q, tree, coef, which, stills = _seams(cache_tok, plate)
+def lift(cache_tok, plate, x, y):
+    """How far (mm) `plate` stands over its planes at (x, y): on a seam's line all of the way to the meeting height,
+    none of it RIM_MM in, straight between; the height that of the seam's points about the nearest, weighed over
+    RIM_ALONG_MM along the seam."""
+    q, tree, up = _seams(cache_tok, plate)
     if tree is None:
         return 0.0
-    ax, fy = abs(float(x)), float(y)
-    d, i = (np.atleast_1d(v) for v in tree.query((ax, fy), k=min(12, len(q))))
+    d, i = (np.atleast_1d(v) for v in tree.query((abs(float(x)), float(y)), k=min(48, len(q))))
     if d[0] >= RIM_MM:
         return 0.0
-    w = np.exp(-0.5 * ((d - d[0]) / RIM_ALONG_MM) ** 2)
-    meet = [0.5 * (own + float(coef[k] @ (ax, fy, 1.0))) if which[k] < 0 else float(stills[which[k]](ax, fy)) for k in i]
-    t = min(1.0, (RIM_MM - d[0]) / (RIM_MM - RIM_LIP_MM))
-    return (float(w @ np.array(meet) / w.sum()) - own) * t * t * (3.0 - 2.0 * t)
+    w = np.exp(-0.5 * (d * d - d[0] * d[0]) / RIM_ALONG_MM ** 2)
+    return float(w @ up[i] / w.sum()) * (1.0 - d[0] / RIM_MM)
 
 
 @functools.lru_cache(maxsize=8)
