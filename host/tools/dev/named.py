@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Machines named, not "it": each prose sentence that opens on It or Its, sieved by test_layout.
+"""Machines named, not "it": prose sentences opening on It or Its, and any it in EXPLICIT files.
 
     python -X utf8 tools/dev/named.py               # every such sentence in the tree, file:line
     python -X utf8 tools/dev/named.py FILE ...      # in these files alone
@@ -30,6 +30,11 @@ HASHED = ('.toml', '.yml', '.yaml', '.ps1', '.sh', '.cmake')
 READ = ('.py', '.md', '.c', '.h', '.cs', '.lisp') + HASHED
 #: Paths never read: the vendor's code and its generated HAL.
 SKIPPED = ('drivers/', 'cmake/', 'core/')
+#: The files whose prose names its thing every time, never "it": the loader's, the user's ask - each
+#: it, its, it's and itself in them a find wherever it stands.
+EXPLICIT = ('host/terminal/loader.py',)
+#: The pronoun anywhere in a sentence, any case.
+PRONOUN = re.compile(r"(?<![A-Za-z'])(it|its|it's|itself)(?![A-Za-z'])", re.I)
 #: What opens a sentence on the pronoun: marks and brackets before It or Its.
 OPENS = re.compile(r"\s*[(\[\"'*_~-]*(It|Its|It's)(?![A-Za-z])")
 #: A stop before a space, or a blank line.
@@ -230,6 +235,14 @@ def opened(path, text):
     return found
 
 
+def pronouns(path, text):
+    """[(offset, word)] of each it, its, it's or itself in the prose of an EXPLICIT file; none elsewhere."""
+    if path not in EXPLICIT:
+        return []
+    return [(region[1] + m.start(1), m.group(1)) for region in regions(path, text)
+            for m in PRONOUN.finditer(masked(text, region))]
+
+
 def read(paths=None):
     """{path: text} of the files read - the tree's tracked ones, or those given - generated files,
     skipped paths and other suffixes left out."""
@@ -247,16 +260,20 @@ def read(paths=None):
 
 
 def main(argv):
-    """Print each sentence opening on It or Its as file:line; exit 1 on any."""
+    """Print each sentence opening on It or Its, and each pronoun in an EXPLICIT file's prose, as
+    file:line; exit 1 on any."""
     paths = [os.path.relpath(os.path.abspath(p), REPO).replace('\\', '/') for p in argv] or None
-    count = 0
+    count = said = 0
     for path, text in sorted(read(paths).items()):
         at = rows(text)
         for offset, sentence in opened(path, text):
             count += 1
             print('%s:%d: %s' % (path, bisect.bisect_right(at, offset), sentence[:110]))
-    print('%d sentences open on It or Its' % count)
-    return 1 if count else 0
+        for offset, word in pronouns(path, text):
+            said += 1
+            print('%s:%d: "%s" where the thing is named' % (path, bisect.bisect_right(at, offset), word))
+    print('%d sentences open on It or Its; %d pronouns in the explicit files' % (count, said))
+    return 1 if count or said else 0
 
 
 if __name__ == '__main__':

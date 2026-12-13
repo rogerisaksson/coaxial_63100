@@ -16,7 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 #: is all), not 130 (Ctrl+C).
 TO_MENU = 64
 #: The front page answers with FIRST + the entry's index - a view with a page
-#: picked off the start menu over it too -; a second question's later options
+#: picked off the start menu over the view too -; a second question's later options
 #: take codes past the list.
 FIRST = 101
 #: Single-worker 3D GPU renderers `(module, function, laid)` pre-warmed on menu hover or direct CLI launch.
@@ -31,7 +31,7 @@ HOVER_AHEAD = {
 
 
 def answer(leaving):
-    """A view's answer off where it left (`bindings.act_on`): the front page,
+    """A view's answer off where the view left (`bindings.act_on`): the front page,
     a page's code, or 0 - out of the terminal."""
     return TO_MENU if leaving == 'menu' else (leaving if isinstance(leaving, int) else 0)
 
@@ -89,8 +89,8 @@ def by_name(name):
 
 
 def call(main, argv):
-    """A view's `main` with `argv` as its command line - handed the list
-    where it takes one, put in sys.argv where it reads that."""
+    """A view's `main` with `argv` as the view's command line - handed the list
+    where `main` takes one, put in sys.argv where `main` reads that."""
     if inspect.signature(main).parameters:
         return main(argv)
     saved, sys.argv = sys.argv, [main.__module__ + '.py'] + list(argv)
@@ -129,7 +129,7 @@ def resident():
             counters = Counters()
             counters.cb = ctypes.sizeof(Counters)
             # The pseudo-handle is -1 in a HANDLE's width; typed as ctypes'
-            # default int it goes out truncated and the call answers
+            # default int the pseudo-handle goes out truncated and the call answers
             # ERROR_INVALID_HANDLE - measured, 6.
             kernel32 = ctypes.windll.kernel32
             kernel32.GetCurrentProcess.restype = ctypes.c_void_p
@@ -168,7 +168,7 @@ def _warm_raster():
 def preload(state, model=None, interactive=False, on_step=None):
     """Everything a page will ask for, into this process's memory, once and
     off the frame loop: the model's decimates - the preload's pickle
-    taken as it stands when its stamp matches, else built and written for
+    taken as the pickle stands when the pickle's stamp matches, else built and written for
     next time when the host has the room - the outline's loops, the
     pre-scan's primitives, the shadow casters.
     """
@@ -217,7 +217,7 @@ def preload(state, model=None, interactive=False, on_step=None):
 
 
 def front_page(args, opened, state, warmup_tasks=None, on_warmed=None):
-    """The front page, here: its choice as the code it answers with."""
+    """The front page, here: the front page's choice as the code the front page answers with."""
     from terminal import menu
     argv = ['--port', args.port]
     if args.simulated:
@@ -231,7 +231,7 @@ def front_page(args, opened, state, warmup_tasks=None, on_warmed=None):
 
 
 def retiered(args, port):
-    """The front page's L: the pages after it on `port`, no longer the stand-in."""
+    """The front page's L: the pages after the L on `port`, no longer the stand-in."""
     args.port, args.simulated = port, False
 
 
@@ -246,7 +246,7 @@ def page_ahead(page, name=None):
 
 def kept(args, listed, direct=False):
     """The drawings the pages in `listed` draw in processes of their own (their AHEAD), started
-    for them now - by the time one is picked its drawing is up; none for a smoke run."""
+    for them now - by the time a page is picked the page's drawing is up; none for a smoke run."""
     from terminal.ui import ahead
     for page in listed:
         drawing = getattr(page, 'AHEAD', None)
@@ -259,7 +259,7 @@ def kept(args, listed, direct=False):
 
 
 def run_page(page, name, args):
-    """One page in this process: its answer."""
+    """One page in this process: the page's answer."""
     try:
         if not getattr(args, 'frames', 0):
             from terminal.ui import phosphor
@@ -268,10 +268,10 @@ def run_page(page, name, args):
     except KeyboardInterrupt:
         return 0
     except Exception:
-        # The loader's edge: a page that fails, whatever it raised, prints
-        # its traceback and the front page comes back.
+        # The loader's edge: a page that fails, whatever the page raised, prints
+        # the page's traceback and the front page comes back.
         traceback.print_exc()
-        print('\n  %s failed - its last lines above say why' % name)
+        print('\n  %s failed - the traceback\'s last lines above say why' % name)
         try:
             input('  Enter for the front page ')
         except EOFError:
