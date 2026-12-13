@@ -173,6 +173,14 @@ def test_terminal_ux_renders_coaxial_mechatronics_and_face(report):
                  and np.isfinite(pos_b).all() and np.isfinite(nrm_b).all()
                  and np.isfinite(pos_d).all() and len(lines) == 24,
                  (len(shell.index), len(bare.index), len(dressed.index)))
+    from coaxial.graphics import mecha_links
+    placed = dict(zip([p[0] for p in bare.parts], bare._frames(pose, ((0.0, 0.0, 0.0), np.eye(3)))))
+    held, rods = mecha_links.swung(placed), mecha_links.linked()
+    slack = max(abs(float(np.linalg.norm(pin - ball)) - rods[key][5]) for key, (_t, _c, _a, pin, ball, _b) in held.items())
+    report.check("posed, every crank has turned with its joint and its pin holds its rod's own length off its ball",
+                 {'coaxcrank_left_ankle', 'coaxcrank_right_ankle_roll', 'coaxcrank_spine'} <= b_names and slack < 1e-6
+                 and min(abs(held[key][2]) for key in ('left_ankle', 'left_ankle_roll', 'spine', 'spine_roll')) > 0.05,
+                 (slack, {key: round(float(v[2]), 3) for key, v in held.items()}))
 
 
 def test_face_pipeline_and_commercial_fdm_print_optimizer(report):

@@ -6,7 +6,7 @@ import os
 import threading
 from typing import Any
 
-from coaxial.graphics import drums, guards, head_coax, plated, sneaker
+from coaxial.graphics import drums, guards, head_coax, mecha_links, plated, sneaker
 from coaxial.graphics.lit import HARD, PAINTED
 from coaxial.graphics.livery import GEAR, PAD, SERVO, TUBE, VOID
 from coaxial.graphics.panels import OPEN
@@ -28,7 +28,8 @@ def _sig():
     h = hashlib.sha256()
     pf = ('clamped', 'covered', 'elbow_', 'foot', 'hip_', 'knee_', 'leaves', 'leg_clamped', 'neck_',
           'robot_worn', 'shoulder_', 'trunk_clamped', 'trunk_laid', 'trunk_rods')
-    for path in [os.path.abspath(__file__)] + [os.path.join(rdir, n) for n in sorted(os.listdir(rdir))
+    own = [os.path.abspath(__file__), mecha_links.__file__]
+    for path in own + [os.path.join(rdir, n) for n in sorted(os.listdir(rdir))
                                                if n.endswith('.py') and n.startswith(pf)]:
         if os.path.isfile(path):
             h.update(os.path.basename(path).encode('utf-8'))
@@ -107,9 +108,9 @@ def _build_trunk_and_torso():
     links_tr = tc.links()
     pair_l = [(t, c) for t, c in links_tr['chest']['pair still'] if float(t[:, 0].mean()) >= 0.0]
     pair_r = [(t, c) for t, c in links_tr['chest']['pair still'] if float(t[:, 0].mean()) < 0.0]
-    chest_rest = ([t for k, v in links_tr['chest'].items() if k != 'pair still' for t in v]
-                  + [t for v in links_tr['left crank'].values() for t in v]
-                  + [t for v in links_tr['right crank'].values() for t in v])
+    chest_rest = [t for k, v in links_tr['chest'].items() if k != 'pair still' for t in v]
+    mid_tr = mecha_links.linked()['spine'][1] - (0.0, tl.raised(), 0.0)     # the left crank about its pin's circle
+    crank_l = [(t - mid_tr, c) for v in links_tr['left crank'].values() for t, c in v]
     rods_tr = tr.rods(0.0, 0.0)
     cranks_tr: Any = tl.cranked(0.0, 0.0)
     rod_l = _rod_local([t for (r, _p), v in rods_tr.items() if r == 'left rod' for t in v],
@@ -135,6 +136,7 @@ def _build_trunk_and_torso():
         'drive_spine': _cluster(pair_l, force_ink=SERVO),
         'drive_spine_roll': _cluster(pair_r, force_ink=SERVO),
         'trunk_chest': _cluster(chest_rest),
+        'crank_spine': _cluster(crank_l, 0.0040),
         'rod_spine': _cluster(rod_l, 0.0040),
         'drive_neck': _cluster(nm_still['neck drive'], force_ink=SERVO),
         'torso_bay_trim': _cluster(bay_trim),
@@ -181,7 +183,10 @@ def _build_arm_and_leg():
     links_h, (_kp, _kc_cab, kc_still, kc_turn), sh_all = hc.links(), kc.bodies(flex=0.0, ahead=kl.stated()), lc.shank()
     foot_keys = {'foot', 'plate', 'soles', 'heel bar'}
     shank_fixed = ([t for k, v in kc_turn.items() if k not in ('pitch drive', 'roll drive') for t in v]
-                   + [t for k, v in sh_all.items() if k not in foot_keys and not k.startswith('leaf ') for t in v])
+                   + [t for k, v in sh_all.items()
+                      if k not in foot_keys | {'bands', 'lugs'} and not k.startswith('leaf ') for t in v])
+    levers = {kind: [(t - mecha_links.linked()['left_' + kind][1], c) for part in lc.lever(kind)[:2] for t, c in part]
+              for kind in leaves.KINDS}                      # each crank's band and lug about its pin's circle
     foot_bare = [(t + (0.0, SHANK, 0.0), c) for k in ('foot', 'plate', 'soles') for t, c in sh_all[k]]
     heel_tris = [(t + (0.0, SHANK, 0.0), c) for t, c in sh_all.get('heel bar', ())]
     if not heel_tris:
@@ -215,6 +220,8 @@ def _build_arm_and_leg():
         'drive_ankle_l': _cluster(kc_turn['pitch drive'], force_ink=SERVO),
         'drive_ankle_roll_l': _cluster(kc_turn['roll drive'], force_ink=SERVO),
         'shank_l': _cluster(shank_fixed),
+        'lever_ankle_l': _cluster(levers['ankle'], 0.0040),
+        'lever_ankle_roll_l': _cluster(levers['ankle_roll'], 0.0040),
         'leaf_ankle_l': _cluster(leaf_a, 0.0040),
         'leaf_ankle_roll_l': _cluster(leaf_r, 0.0040),
         'foot_bare_l': _cluster(foot_bare + heel_tris, 0.0045),
@@ -248,44 +255,8 @@ def meshes():
     return got
 
 
-@functools.lru_cache(maxsize=1)
-def _anchors():
-    """Return `{rod_part_name: (seg_a, pt_a, seg_b, pt_b)}` for dynamic PAHT-CF leaf linkages."""
-    from coaxial.model.blocks import numpy as np
-    from machine.body import skeleton
-    from tools.render import trunk_laid as tl
-    j_tr = np.asarray(tl.joint()[0], float)
-    cranks: Any = tl.cranked(0.0, 0.0)
-    off_t = np.array([0.0, tl.raised(), 0.0])
-    out = {
-        'coaxrod_spine': ('pelvis', j_tr + cranks[0][2], 'torso', off_t + cranks[0][1]),
-        'coaxrod_spine_roll': ('pelvis', j_tr + cranks[1][2], 'torso', off_t + cranks[1][1]),
-    }
-    for side, sgn in (('left', 1.0), ('right', -1.0)):
-        for kind in ('ankle', 'ankle_roll'):
-            _seg, _hub, pin, _bend, ball = skeleton._rod('left_', kind)
-            b_foot = np.array([sgn * ball[0], ball[1] + SHANK, ball[2]])
-            p_shank = np.array([sgn * pin[0], pin[1], pin[2]])
-            out['coaxrod_%s_%s' % (side, kind)] = (side + '_foot', b_foot, side + '_shank', p_shank)
-    return out
-
-
-def posed(parts_, placed, frames):
-    """Fill orthonormal `(turn, spot)` frames for every `'coaxrod_*'` leaf-spring cartridge."""
-    from coaxial.model.blocks import numpy as np
-    anchors = _anchors()
-    for i, (name, parent, *_rest) in enumerate(parts_):
-        if parent != '*' or name not in anchors:
-            continue
-        seg_a, pt_a, seg_b, pt_b = anchors[name]
-        ta, sa = placed[seg_a]
-        tb, sb = placed[seg_b]
-        a, b = sa + ta @ pt_a, sb + tb @ pt_b
-        u = (b - a) / max(float(np.linalg.norm(b - a)), 1e-9)
-        xr = ta[:, 0]
-        x = xr - float(xr @ u) * u
-        x /= max(float(np.linalg.norm(x)), 1e-9)
-        frames[i] = (np.column_stack([x, u, np.cross(x, u)]), a)
+#: The cranks' and the rods' frames as the robot moves (`mecha_links`): each linkage closed on its pins.
+posed = mecha_links.posed
 
 
 def _hands_and_shoes(bare, liked):
@@ -365,6 +336,8 @@ def parts(bare=False, dressed=False, liked: Any = None):
         ('drive_spine', 'torso', (), off_tr, 0.0, m['drive_spine']),
         ('drive_spine_roll', 'torso', (), off_tr, 0.0, m['drive_spine_roll']),
         ('coax_trunk_chest', 'torso', (), off_tr, 0.0, m['trunk_chest']),
+        ('coaxcrank_spine', '*', (), _Z0, 0.0, m['crank_spine']),
+        ('coaxcrank_spine_roll', '*', (), _Z0, 0.0, _mirror(m['crank_spine'])),
         ('coaxrod_spine', '*', (), _Z0, 0.0, m['rod_spine']),
         ('coaxrod_spine_roll', '*', (), _Z0, 0.0, _mirror(m['rod_spine'])),
         ('coax_torso_bay', 'torso', (), _Z0, 0.0, m['torso_bay_bare'] if bare else m['torso_bay_trim']),
@@ -396,6 +369,8 @@ def parts(bare=False, dressed=False, liked: Any = None):
             ('coax_%s_knee_stator', th, kn_at, 'knee_stator_l'), ('drive_%s_ankle', sh, _Z0, 'drive_ankle_l'),
             ('drive_%s_ankle_roll', sh, _Z0, 'drive_ankle_roll_l'), ('coax_%s_shank', sh, _Z0, 'shank_l'),
             ('coaxrod_%s_ankle', '*', _Z0, 'leaf_ankle_l'), ('coaxrod_%s_ankle_roll', '*', _Z0, 'leaf_ankle_roll_l'),
+            ('coaxcrank_%s_ankle', '*', _Z0, 'lever_ankle_l'),
+            ('coaxcrank_%s_ankle_roll', '*', _Z0, 'lever_ankle_roll_l'),
         ):
             out.append((nm % side, par, (), off, 0.0, pick(key)))
     out += _hands_and_shoes(bare, liked)
