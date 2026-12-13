@@ -35,6 +35,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from tools import REPO
+from tools.dev import power10
 from tools.dev.misra_builds import builds, listed, own, reads, rel
 
 #: What gcc answers or knows itself and -dM never lists: its feature tests, read as gcc reads them - MuJoCo's
@@ -250,11 +251,15 @@ def findings(sources=None, headers=(), index=False, jobs=None):
         return None
     paths = listed(index)
     mine = {p for p in paths if own(p)}
-    work, done, keys, asked = [], [], [version], mine
+    work, done, keys, asked = [], [], [version, 'power10 page %d' % power10.PAGE], mine
     with tempfile.TemporaryDirectory(prefix='misra_') as top:
         tree = os.path.join(top, 'tree')
         _laid(tree, paths, index)
         native, sums = mine - pythonic(tree, paths), _reached(tree, paths)
+        pages = {}
+        for path in mine:
+            with open(os.path.join(tree, path), encoding='utf-8', errors='replace') as f:
+                pages.update(((path, line, 'p10.4'), n) for (_name, line), n in power10.pages(f.read()).items())
         if sources or headers:
             asked = set(sources or ()) | set(includers(tree, paths, headers))
         for b, built in reads(builds(), mine):
@@ -273,7 +278,7 @@ def findings(sources=None, headers=(), index=False, jobs=None):
         work.sort(key=lambda w: 'quick' not in w[1][4])     # the cores' glue reads CPython's and numpy's whole
         with concurrent.futures.ThreadPoolExecutor(jobs or max(1, (os.cpu_count() or 2) // 2)) as pool:
             done += list(pool.map(lambda w: _keep(w[0], _one(*w[1])), work))
-    most, held = {}, {}
+    most, held = dict(pages), {}
     for _source, _unread, lines, kept in done:
         for into, told in ((most, lines), (held, kept)):
             for key, n in told.items():
@@ -370,16 +375,20 @@ def staged(changes, table, head=''):
 
 
 def summary(read):
-    """A read's lines: by rule, then by folder, the deviated apart; each source not read whole."""
+    """A read's lines: by rule, then by folder, the deviated apart, Power of 10's page apart; each source not read
+    whole."""
     by_rule, by_dir, dev = collections.Counter(), collections.Counter(), 0
     for (path, rule), n in counted(read.lines).items():
-        if deviated(path, rule):
-            dev += n
+        if deviated(path, rule) or rule.startswith('p10'):
+            dev += n if deviated(path, rule) else 0
             continue
         by_rule[rule] += n
         by_dir['/'.join(path.split('/')[:3 if path.startswith('host/') else 2])] += n
+    paged = [n for k, n in read.lines.items() if k[2] == 'p10.4']
     out = ['misra: %d findings in %d rules, %d deviated, %d held elsewhere (HELD), %d sources read, %d not whole'
-           % (sum(by_rule.values()), len(by_rule), dev, sum(read.held.values()), len(read.sources), len(read.unread))]
+           % (sum(by_rule.values()), len(by_rule), dev, sum(read.held.values()), len(read.sources), len(read.unread)),
+           'power10: %d functions past the page of %d lines, %d lines past it' % (len(paged), power10.PAGE,
+                                                                                    sum(paged))]
     out += ['  rule %-24s %6d' % rn for rn in sorted(by_rule.items(), key=lambda kv: -kv[1])]
     out += ['  %-29s %6d' % dn for dn in by_dir.most_common()]
     return out + ['  not whole: ' + u for u in read.unread]

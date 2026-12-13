@@ -59,6 +59,9 @@ Each host build is read on five platforms (`misra_builds.platforms()`), as
   `cppcheck --addon=misra` ran nothing, silently, on this desk's cppcheck.
 - A line's count of a rule is the most any one read told: a header is read
   once by each source that includes it.
+- Each read is kept in `.cache/misra/` under what it was read of: this tool,
+  the build's digest, the source and every file its includes can reach. Only
+  what changed is read again: a whole tree in 23 s warm, against 171 s cold.
 - A source cppcheck could not read whole (an `#error` met, a syntax it does not
   parse, an unknown macro) is a fault, never a clean file: `--write` refuses
   it, and the hook stops on it.
@@ -80,6 +83,29 @@ defines, folders. A table another reader laid is not held.
 - A table staged with a row above HEAD's, laid by the same reader, stops: a row
   is lowered by the code, never raised by laying the table again.
 - A new source is held to zero.
+
+## Power of 10
+
+NASA's Power of 10 rules are held where MISRA C does not hold them already:
+
+| Rule | Held by |
+| --- | --- |
+| 1 simple control flow | MISRA 15.1 (goto), 17.2 (recursion), 21.4 (setjmp) |
+| 2 bounded loops | `tools/dev/hang_static.py`: a loop with no exit stops the commit |
+| 3 no heap after start | MISRA 21.3, deviated in test harnesses alone |
+| 4 a function on a page | `tools/dev/power10.py`: a function's lines past 60 are rule `p10.4` in the rows |
+| 6 smallest scope | MISRA 8.9 |
+| 7 results and parameters checked | MISRA 17.7; the glue refuses malformed input at its boundary |
+| 8 the preprocessor kept simple | MISRA 20.x |
+| 10 every warning, every day | `-Wall -Wextra -Wconversion -Wshadow`, 0 warnings; cppcheck on every commit |
+
+- Rule 5, two assertions a function, is not taken. The 1 kHz pass and the
+  drive's sample carry no check that costs. Inputs are validated where they
+  enter, at the glue and the wire, and the invariants are held by the parity and
+  regression suites.
+- Rule 9 forbids function pointers. The step tables (ctrl's filters,
+  estimators, regulators) are `static const`, read through a checked index, as
+  MISRA permits.
 
 ## Deviations
 

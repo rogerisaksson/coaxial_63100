@@ -29,6 +29,16 @@ def _check_lines_are_read(report, misra):
                  misra._held(('a.c', 3, '7.3'), texts, '.') and not misra._held(('a.c', 4, '7.3'), texts, '.'))
 
 
+def _check_a_function_holds_a_page(report):
+    """A function's lines past Power of 10's page are counted from its braces; a brace in a comment or a table at
+    file scope is none."""
+    from tools.dev import power10
+    text = ('int f(int a)\n{\n' + '  a++;\n' * 70 + '  return a;\n}\n'
+            'static const int t[] = {1, 2};\nvoid g(void) { /* { */ }\n')
+    report.check("a function's lines past the page are its row's, a table's and a comment's braces none",
+                 power10.pages(text) == {('f', 2): 13}, power10.pages(text))
+
+
 def _check_a_row_only_falls(report, misra):
     """A table laid again may raise no row its reader laid lower; another reader's table is its own; a staged
     change touching no own C reads nothing."""
@@ -87,5 +97,6 @@ def test_misra_rows(report):
     _check_the_table_is_its_tools(report, misra)
     _check_lines_are_read(report, misra)
     _check_a_row_only_falls(report, misra)
+    _check_a_function_holds_a_page(report)
     _check_the_builds_are_the_trees(report)
     _check_a_source_reads_as_its_row(report, misra)
