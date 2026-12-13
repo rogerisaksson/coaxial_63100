@@ -7,10 +7,10 @@ from scipy.spatial import KDTree
 #: robot_face_1's creases' junctions and ends on the plates' edges, (|x|, y, z) canonical mm: each read where the plates'
 #: tone breaks in its front and 3/4 pictures and triangulated from the two (the 3/4 view the master, its side picture
 #: 2 to 4 mm off them).
-SEEN = {'J1': (43.1, 164.7, 49.8), 'J2': (29.2, 168.0, 60.2), 'P1': (47.0, 172.4, 37.7), 'P5': (43.7, 154.6, 50.5),
-        'P4t': (32.8, 177.2, 54.7), 'P3': (6.1, 163.1, 67.1), 'P4b': (31.4, 157.0, 60.4), 'J3': (45.4, 138.3, 38.5),
-        'E6': (51.8, 142.9, 24.0), 'S1': (44.5, 151.6, 46.6), 'H': (38.7, 119.8, 48.3), 'Hb': (36.4, 105.1, 45.9),
-        'Hm': (30.1, 117.3, 56.7)}
+SEEN = {'J1': (43.1, 164.5, 49.2), 'J2': (29.2, 167.9, 59.7), 'P1': (47.1, 172.1, 36.8), 'P5': (43.7, 154.4, 50.1),
+        'P4t': (32.8, 177.1, 54.0), 'P3': (6.1, 163.2, 66.8), 'P4b': (31.4, 156.9, 60.1), 'J3': (45.4, 137.9, 38.4),
+        'E6': (51.8, 142.4, 23.6), 'S1': (44.5, 151.3, 46.3), 'H': (38.6, 119.4, 48.5), 'Hb': (36.4, 104.7, 46.4),
+        'Hm': (30.1, 117.0, 57.2)}
 #: Per crease end (its junction, mm): how far the sketch carries the crease past the plate's edge.
 PAST = {'P1': ('J1', 6.0), 'P5': ('J1', 5.0), 'P4t': ('J2', 9.0), 'P3': ('J2', 4.0), 'P4b': ('J2', 5.0), 'E6': ('J3', 6.0),
         'S1': ('J3', 6.0), 'Hb': ('H', 8.0), 'Hm': ('H', 4.0)}
