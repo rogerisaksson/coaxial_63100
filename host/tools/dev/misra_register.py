@@ -34,7 +34,9 @@ HELD = (
     (('10.1', '10.4', '10.8', '11.3', '11.5', '14.4', '15.5'),
      re.compile(r'\b(Py_X?DECREF|Py_X?INCREF|Py_CLEAR|Py_X?SETREF|Py_X?NewRef|Py(List|Tuple)_[GS]ET_ITEM|Py_True|'
                 r'Py_False|Py_None|Py_RETURN_\w+|PyArray_Check|PyArray_DescrCheck|PyArray_SIZE|PyModuleDef_HEAD_INIT|'
-                r'PyVarObject_HEAD_INIT|Py_TPFLAGS_\w+|Py_VISIT|import_array)\b'),
+                r'PyVarObject_HEAD_INIT|Py_TPFLAGS_\w+|Py_VISIT|import_array|PySequence_Fast_GET_ITEM|PySequence_Fast_ITEMS|'
+                r'PyUnicode_KIND|PyArrayScalar_\w+|PyObject_GC_New|PyArray_IsScalar|PyArray_SimpleNew|'
+                r'PyArray_NewFromDescr|PyArray_SetBaseObject)\b'),
      "a CPython or numpy macro's own expansion - a cast, a flag of mixed sign, a return in its body: the vendor's "
      'code, read at our line'),
     (('10.4',), re.compile(r'(?:[&|]|==|!=)\s*\([^()]*(?:<=|>=|<|>|==|!=)[^()]*\)'

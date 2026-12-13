@@ -45,8 +45,10 @@ TESTS = ('#define __has_attribute(x) 1\n#define __has_builtin(x) 1\n'
          '#define __arm_streaming\n#define __arm_locally_streaming\n#define __arm_streaming_compatible\n'
          '#define __arm_new(...)\n#define __arm_in(...)\n#define __arm_out(...)\n#define __arm_inout(...)\n'
          '#define __arm_preserves(...)\n')
-#: cppcheck's word for a source it could not read whole, by its start.
+#: cppcheck's word for a source it could not read whole, by its start: a quoted include not found among them - a
+#: header git does not hold read a source near empty, its findings gone.
 UNREAD = ('syntax', 'internal', 'preprocessorError', 'unknownMacro', 'cppcheckError', 'noValidConfiguration')
+MISSING, SYSTEM = 'missingInclude', 'missingIncludeSystem'     # a quoted include not found; a system one, never read
 #: The table, where git has it, and its first line.
 PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'misra_rows.py')
 REL = 'host/tools/dev/misra_rows.py'
@@ -156,14 +158,17 @@ def includers(top, paths, headers):
 def _one(exe, addon, b, top, source, args):
     """(source, faults of a read not whole, {(path, line, rule): n} counted, ... held - HELD) of `source` read
     under build `b`."""
-    told = subprocess.run([exe, '--dump', '--quiet', '--template={file}:{line}:{id}'] + args + [source], cwd=top,
+    told = subprocess.run([exe, '--dump', '--quiet', '--enable=missingInclude', '--template={file}:{line}:{id}'] + args
+                          + [source], cwd=top,
                           capture_output=True, text=True, encoding='utf-8', errors='replace')
     said = subprocess.run([sys.executable, '-X', 'utf8', addon, os.path.join(top, source + '.dump')],
                           capture_output=True, text=True, encoding='utf-8', errors='replace')
     lines, held, unread, texts = collections.Counter(), collections.Counter(), [], {}
     for line in (told.stdout + told.stderr).splitlines():
         m = TOLD.match(line.strip())
-        if m and m.group(3).startswith(UNREAD):
+        if m and m.group(3) == SYSTEM:
+            continue
+        if m and (m.group(3).startswith(UNREAD) or m.group(3) == MISSING):
             unread.append('%s (%s): %s at %s:%s' % (source, b.name, m.group(3), rel(m.group(1), top), m.group(2)))
         elif m and own(rel(m.group(1), top)):
             lines[(rel(m.group(1), top), int(m.group(2)), m.group(3))] += 1

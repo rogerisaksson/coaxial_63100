@@ -63,8 +63,9 @@ Each host build is read on five platforms (`misra_builds.platforms()`), as
   the build's digest, the source and every file its includes can reach. Only
   what changed is read again: a whole tree in 23 s warm, against 171 s cold.
 - A source cppcheck could not read whole (an `#error` met, a syntax it does not
-  parse, an unknown macro) is a fault, never a clean file: `--write` refuses
-  it, and the hook stops on it.
+  parse, an unknown macro, a quoted include not found) is a fault, never a clean
+  file: `--write` refuses it, and the hook stops on it. A header git does not
+  hold yet read a source near empty.
 - The include order is the builds' own. `comms/inc/board` holds headers named
   like the cores' (`drive.h`, `ctrl.h`, `daq.h`, `thermal.h`) for the board's
   API, included as `"board/<x>.h"`. Read before the cores' folders, a source's
@@ -120,6 +121,7 @@ Each finding is still counted and shown apart.
 | 11.3, 11.5, 11.6 casts | `vision*`, `prefetch.c` | The same interface in the cores ctypes calls: numpy's untyped rows, a task's context, an address handed in as an int for the processor's prefetch. |
 | 21.15 bit reads | `aero/src/aero*`, `se3_bits.h`, `world_libm.h` | A float's bits read by `memcpy`, C11's one portable bit cast: the branch-free cores' masks. A union is 19.2, a pointer cast 11.3, `signbit` a flag-setting compare. |
 | 19.2 union | `world/src/world_sto.c` | A float's bits read through a union in the STO chain's `exp` and `log`. |
+| 1.2 language extension | the glue's guards (`quick_step`, `quick_loop`, `quick_tty`) | `__builtin_expect`, gcc's branch weight where one exit leaves the early return's prediction: `quick_step` came out below its base with it, 163 instructions above without. The addon does not read 1.2. |
 | 10.1 Boolean operand | branch-free kernels | A Boolean `&` or `\|` of comparisons: the form the vectoriser takes. `&&` branches, and `way.c`'s costs lost every vector instruction (6185 to 3174) with it. |
 
 A single line may deviate where the rule costs speed: its comment, or the
