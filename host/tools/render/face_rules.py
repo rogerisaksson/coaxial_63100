@@ -35,6 +35,8 @@ PRACTICES = (
     "plate's rim only falls to its neighbour, never rises.",
     "The mouth display's top right under the nose's base, no step in between; the facets' creases where "
     "robot_face_1's 3/4 picture has them.",
+    "Every surface a facet and every edge a line, nothing crumpled: a plate's free edges robot_face_1's straight "
+    "lines in its 3/4 picture laid onto the facets, never the trace's steps; its screws where that picture has them.",
 )
 
 #: What a round measures against a bound: key, the requirement, the round's number (a dotted path in its results),
@@ -63,6 +65,8 @@ CHECKS = (
     ('rims_fall', 'No rim rises: the brows and the outer cheeks as built stand nowhere over their own planes, convex '
      'to their edges (the most along the normal, mm; the lips that stood there were 0.8 to 2.7).', 'guards.over_planes_mm',
      '<=', 0.25),
+    ('edges_straight', "The plates' free edges straight in the 3/4 picture, as robot_face_1's are (the most a free side "
+     'bows off its chord there, px).', 'guards.free_edge_bow_px', '<=', 1.0),
     ('lip_under_nose', "The mouth display's top right under the nose's base: the base stands over it by no more than "
      'the plates overhang it (mm).', 'guards.subnasale_mouth_dz_mm', '<=', 2.5),
     ('nose_seam_seen', 'The nose stands over the inner cheek so that the seam shows from the side (step at the seam, '

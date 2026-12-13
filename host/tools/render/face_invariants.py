@@ -12,7 +12,7 @@ from scipy import ndimage  # noqa: E402
 
 from coaxial.graphics.shapes import view  # noqa: E402
 from tools.render import (  # noqa: E402
-    clips, face_audit as fa, face_built as fb, face_contours as fcon, face_cranium as fc,
+    clips, face_audit as fa, face_built as fb, face_cap as fcap, face_contours as fcon, face_cranium as fc,
     face_facets as ff, face_honeycomb as fh, face_hull as fhull, face_laid as fl, face_ray as fr, )
 
 
@@ -280,7 +280,7 @@ def form_invariants_audit():
     tiara_bot_notch = bool(not any(446.5 < x < 453.5 and 162.5 < y < 168.5 for x, y in tl)
                            and any(446.0 <= x <= 454.0 and 168.5 <= y <= 171.0 for x, y in tl)
                            and min((y for x, y in tl if 446.0 <= x <= 454.0), default=999.0) <= 161.5)
-    tiara_simple = bool(fr._simple2d(tl))
+    tiara_simple = bool(fcap._simple2d(tl))
     # the crown stands off the tiara by robot_face_1's gap: front 26, side 21, 3/4 23 px
     tiara_ok = (tiara_simple and tiara_hairpins == 0 and tiara_sym_err <= 0.50
                 and tiara_bot_notch and 5.6 <= ma['tiara_crown_gap_mm'] <= 7.2)
@@ -288,7 +288,7 @@ def form_invariants_audit():
     pl = np.asarray(fc.temple_prof_loop(), float)
     p_len, p_ang = _poly_turns(pl)
     temple_po_amp = _grid_amp_mm('temple-hex-bezels')
-    temple_simple = bool(fr._simple2d(pl))
+    temple_simple = bool(fcap._simple2d(pl))
     temple_stairs = int(((p_len < 8.0) & (p_ang > 35.0)).sum())
     temple_conv = round(float(fc.eval_temple_abs_x(166.5, -17.5) - fc.eval_temple_abs_x(191.5, -17.5)), 2)
     temple_cross = int(clips.crossed(neu['left_temporal'], neu['cranium_dome'] + neu['cranium_occipital'] + neu['left_ear_mic']

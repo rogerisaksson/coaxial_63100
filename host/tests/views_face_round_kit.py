@@ -85,3 +85,13 @@ def test_the_face_round_reads_what_it_is_shown(report):
                  slid[:2] == (7, -5) and slid[3] == 1.0 and slid[2] < 0.3 and float(np.abs(back - wanted_mm).max()) < 1e-6
                  and max(float(np.hypot(*r)) for r in left.values()) < 1e-6
                  and max(float(np.hypot(*r)) for r in ffr.move(torn, jac)[1].values()) > 3.0, (slid, back))
+
+    from tools.render import face_cut as fcut
+    run = np.array([(0.0, 0.0), (10.0, 0.4), (20.0, -0.3), (30.0, 0.0), (36.0, 9.0), (42.0, 18.0), (48.0, 27.0)])
+    lines = [(0.0, 0.0, 30.0, 0.0), (30.0, 0.0, 48.0, 27.0)]
+    first, second = fcut._line(lines, run[0], run[3]), fcut._line(lines, run[3], run[-1])
+    report.check('a free edge stepped off its lines parts at its corner into two sides, each side is matched to its own '
+                 'line, and the two lines meet at the corner',
+                 fcut.sides(run) == [(0, 3), (3, 6)] and first is not None and second is not None
+                 and float(np.abs(fcut._meet(first, second) - (30.0, 0.0)).max()) < 1e-9
+                 and abs(float(first[1] @ (1.0, 0.0))) > 0.99, (fcut.sides(run), first, second))

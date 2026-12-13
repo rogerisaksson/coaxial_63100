@@ -27,8 +27,9 @@ def _guards():
     out.update({k: ma.get(k) for k in ('icheek_nose_step_mm', 'medial_eye_z_gap_mm', 'porcelain_sliver_tris',
                                        'porcelain_flipped_nrm')})
     out['crossings'] = int(fb.preset_crossings('neutral'))
-    from tools.render import face_gaps, face_laid as fl
+    from tools.render import face_cranium as fc, face_cut, face_gaps, face_laid as fl
     out['over_planes_mm'] = round(face_gaps.over_planes({**fl.frontal_panels(), **fl.cheek_and_nose_panels()}), 3)
+    out['free_edge_bow_px'] = max(face_cut.bows(fc.cache_key()).values(), default=0.0)
     return out
 
 

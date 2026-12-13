@@ -7,7 +7,7 @@ import sys
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.render import csg, face_contours as fcon, face_cranium as fc, face_facets as ff, face_flush as fflush, face_hull as fhull, face_lids as flid, face_nose as fnose, face_ray as fr, face_rim as frim, knee_loads as kl, neck_laid as nl  # noqa: E402
+from tools.render import csg, face_contours as fcon, face_cranium as fc, face_cut as fcut, face_facets as ff, face_flush as fflush, face_hull as fhull, face_lids as flid, face_nose as fnose, face_ray as fr, face_rim as frim, knee_loads as kl, neck_laid as nl  # noqa: E402
 from tools.render.face_honeycomb import (
     AMBER_DARK, AMBER_GOLD, BAFFLE_DARK, BOLT_RIM, CHASSIS_CF, CRANIUM_DARK, CRANIUM_RIM, EAR_POD,
     FRAME_VOID, HEX_DARK, OPTIC_DARK,
@@ -164,8 +164,9 @@ compute_heatsink = fc.compute_heatsink
 
 def _front_plate(ln, fn_z, col=SHELL_CF, rim=CRANIUM_RIM, bd=0.68, th=3.6, cr=6.6, fid=None, side=1.0, bev=2.8, seams=(), creases=()):
     ez, cs = flid.lidded(ln, *(ff.faceted_args(fid, side, fn_z, fr.project_uv_batch, fr.HEAD_SX, fc.cache_key(), seams) if fid else (fn_z, tuple(creases))))
-    return fr.camera_ray_planar_panel(ff.eye_seam_mitre(ln, ff.round_eye_loop(ln, fcon.active_loop(ln))), fr.CANONICAL_CAMERAS['front'], ez, cs, bev, bd, th, col, rim, fcon.active_holes(ln), corner_r_px=cr,
-                                      fold_radius=ff.lid_radius(ln))
+    key = fc.cache_key()                       # a faceted plate's free edges and holes where robot_face_1's 3/4 picture has them
+    return fr.camera_ray_planar_panel(ff.eye_seam_mitre(ln, ff.round_eye_loop(ln, fcut.straight(key, ln))), fr.CANONICAL_CAMERAS['front'], ez, cs, bev, bd, th, col, rim, fcut.holes(key, ln),
+                                      corner_r_px=cr, fold_radius=ff.lid_radius(ln), traced=not fcut.lined(key, ln))
 
 
 #: The corner radius (front px) of the plates meeting at the forehead's cross (the keystone, the brows; the nose's

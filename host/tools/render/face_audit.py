@@ -9,7 +9,7 @@ if __package__ in (None, ''):
 import numpy as np  # noqa: E402
 from scipy import ndimage  # noqa: E402
 
-from tools.render import face_contours as fcon, face_cranium as fc, face_laid as fl, face_ray as fr  # noqa: E402
+from tools.render import face_cap as fcap, face_contours as fcon, face_cranium as fc, face_laid as fl, face_ray as fr  # noqa: E402
 
 
 def mat_classes(rgb, fg, is_cad=False):
@@ -124,7 +124,7 @@ def mesh_and_seam_audit():
     br_sag = z_md - (z_hi + (tz - z_hi) * (132.5 - 121.5) / max(1.0, 132.5 - ty))
     nhs = [h for h in ff_mod.sculpt_nose_holes(fcon.active_holes('NOSE_LOOP'), fc_mod.cfg().get('nose_wx', 1.0)) if not h[5]]
     rn, ln = min(nhs, key=lambda h: h[0]), max(nhs, key=lambda h: h[0])
-    n_fn = min(len(lp) for lp in fr._hole_loops_uv(nhs)[0])
+    n_fn = min(len(lp) for lp in fcap._hole_loops_uv(nhs)[0])
     jp_p = fl.lower_jaw_and_oled_panels()
     jf_c = np.array([fr.head_to_canon(p) for p in np.vstack([t for t, _ in jp_p['jaw_amber_front_L']])])
     ch_c = np.array([fr.head_to_canon(p) for p in np.vstack([t for t, _ in jp_p['chin_amber_bridge']])])
