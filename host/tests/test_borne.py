@@ -14,13 +14,15 @@ import numpy as np
 from tools.dev.focus import chosen
 from gynoid_kit import Report
 
-#: The robot's lie into a bed from its end and the robot's rise off it, s; the robot's walk's passes.
-LIE_S, RISE_S, WALK_PASSES = 12.0, 8.0, 9000
+#: The robot's lie into a bed from its end and the robot's rise off it, s; the robot's walk's passes; its lie onto the
+#: floor's - its seat's cone's corners bear it there for sure (`emancipation.seated`): in the bed's rise they did only
+#: where its sit-up passed within a sole's touch of the bed's top.
+LIE_S, RISE_S, WALK_PASSES, FLOOR_PASSES = 12.0, 8.0, 9000, 6000
 
 
 def test_what_bears_the_robot_in_c_as_in_python(report, c):
     """The robot's C read (`g['borne']`) and `borne.read` on the same arrays at every pass of its law: lying
-    into the bed, several segments bearing it at once, and walking - its support's share and box, the
+    into the bed, several segments bearing it at once, walking, and lying onto the floor - its support's share and box, the
     robot's palms, every contact's point, push, Jacobian, drift, patch, side, room, body and give bit for bit; a
     read's time beside its python's."""
     from machine.moves import emancipation
@@ -70,6 +72,11 @@ def test_what_bears_the_robot_in_c_as_in_python(report, c):
     s = worker.session(walks=True)
     held(s['g'])
     for _ in range(WALK_PASSES):
+        worker.stepped(s)
+    s = worker.session()
+    held(s['g'])
+    worker.apply(s, {'say': 'lie_floor'})
+    for _ in range(FLOOR_PASSES):
         worker.stepped(s)
     line = "%d reads, %d contacts (%d at once at most, %d the robot's seat's corners), %d apart, %.3g at most" % (
         tally['reads'], tally['contacts'], tally['most'], tally['corners'], tally['apart'], tally['by'])

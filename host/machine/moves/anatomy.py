@@ -117,12 +117,14 @@ def _on_thighs_rad():
     return math.radians(THIGH_SHOULDER_DEG), math.radians(el_deg), math.radians(THIGH_HIP_YAW_DEG)
 
 
-def on_thighs(modes=None):
+def on_thighs(modes=None, trunk=0.0):
     """(shoulder, elbow, hip_yaw) in rad, or arm modes with hip_yaw in rad given `modes`, resting the
-    robot's hands lightly on top of its abducted mid-thighs while seated upright (`figure.BODY`)."""
+    robot's hands lightly on top of its abducted mid-thighs while seated upright (`figure.BODY`) - its trunk
+    pitched `trunk` rad forward, its upper arms as they hang sat upright, not swung with its trunk: a human sitting
+    down keeps them within 20 deg of plumb while the trunk leans 45, the hands coming onto the thighs."""
     shoulder, elbow, hip_yaw = _on_thighs_rad()
     if modes is None:
-        return shoulder, elbow, hip_yaw
+        return shoulder + trunk, elbow, hip_yaw
     from machine.body import figure
     stand_elbow = math.radians(figure.stand()['left_elbow'])
-    return shoulder / modes['mode_arm_reach'][0], (elbow - stand_elbow) / modes['mode_arm_fold'][0], hip_yaw
+    return (shoulder + trunk) / modes['mode_arm_reach'][0], (elbow - stand_elbow) / modes['mode_arm_fold'][0], hip_yaw

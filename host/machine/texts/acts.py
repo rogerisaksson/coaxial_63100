@@ -92,8 +92,10 @@ def _envelope(p, at, modes, body):
             'mode_pelvis_turn': at['turn']}
     at['swung'] = seat['mode_arm_swing'] if seen else at.get('swung', 0.0)
     targets.update({m: v * seen / modes[m][0] for m, v in seat.items()} if seen or sat else {})
-    targets.update((_over_seat(at.get('trunk', 0.0), modes) if at.get('sought') else
-                    {'mode_arm_reach': -2.8, 'mode_arm_fold': 1.8}) if reclines else {})
+    # no fists to seek: its hands toward its thighs as it comes down - braced from the start, its arms stood 71-94 deg back
+    at['lap'] = reclines and not at.get('sought')
+    targets.update((zip(ARMS, anatomy.on_thighs(modes, trunk)) if at['lap'] else _over_seat(at.get('trunk', 0.0), modes))
+                   if reclines else {})
     targets.update(dict.fromkeys(ARMS, 0.0) if sat and at.get('palmed') else {})
     targets.update({'mode_pitch_attitude': trunk / modes['mode_pitch_attitude'][0]} if 'axial-counterweight' in p else {})
     # held at the robot's rest's springs, as `_paced` paces it: on its stand's sagittal 300 its centre of mass
@@ -143,7 +145,8 @@ def _crossfade(p, then, at, modes, body):
     at['weighs'], at['trunk'] = fade.weighs, settle if settle is not None and seat else at.get('trunk', 0.0)
     return [fade] + ([Phase('contact', 'settle', leaned, leaned, {
         'mode_pitch_attitude': settle / modes['mode_pitch_attitude'][0],
-        'mode_sagittal_shift': seated.com(at['knee'], at['ankle'], settle, modes, body)}, {}, None, None, shape=curve)]
+        'mode_sagittal_shift': seated.com(at['knee'], at['ankle'], settle, modes, body),
+        **(dict(zip(ARMS, anatomy.on_thighs(modes, settle))) if at.get('lap') else {})}, {}, None, None, shape=curve)]
         if settle is not None and seat else [])
 
 
