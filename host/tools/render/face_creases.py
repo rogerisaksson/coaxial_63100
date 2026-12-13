@@ -91,16 +91,31 @@ def _xy(k):
     return POINTS[k] if isinstance(k, str) else k
 
 
-def _inside(poly, x, y):
+@functools.lru_cache(maxsize=64)
+def _path(poly):
+    """The polygon `poly` (sketch points and corners) as a path, laid once."""
     from matplotlib.path import Path
-    return Path([_xy(k) for k in poly]).contains_points(np.c_[x, y])
+    return Path([_xy(k) for k in poly])
+
+
+def _inside(poly, x, y):
+    return _path(tuple(c if isinstance(c, str) else tuple(map(float, c)) for c in poly)).contains_points(np.c_[x, y])
+
+
+@functools.lru_cache(maxsize=8)
+def _facets(plate):
+    """`plate`'s facets as (name, path, centre): what _facet asks of every point, laid once."""
+    return tuple((f, _path(tuple(c if isinstance(c, str) else tuple(map(float, c)) for c in poly)), np.mean([_xy(c) for c in poly], axis=0))
+                 for f, poly in FACETS[plate].items())
 
 
 def _facet(plate, x, y):
-    found = next((f for f, poly in FACETS[plate].items() if _inside(poly, [x], [y])[0]), None)
+    """The facet of `plate` (x, y) lies on: the first whose polygon holds it, else the one whose centre lies nearest."""
+    at = (float(x), float(y))
+    found = next((f for f, path, _c in _facets(plate) if path.contains_point(at)), None)
     if found is not None:
         return found
-    return min(FACETS[plate], key=lambda f: float(np.hypot(*(np.mean([_xy(c) for c in FACETS[plate][f]], axis=0) - (x, y)))))
+    return min(_facets(plate), key=lambda t: float(np.hypot(*(t[2] - at))))[0]
 
 
 def _laid(plate, cache_tok):

@@ -80,6 +80,12 @@ def cache_key():
     return (raw, tuple(TUNING.values()) if not raw else (), fhull.hull_cache_sig(), lraw, bool(fh_mod.SCREW_FREE_PANELS), fv.sig())
 
 
+def shape_key(tok):
+    """The part of cache key `tok` the plates' surfaces depend on: all of it but whether the panels are built without
+    their screws (that decides the bolts alone), so a print set built screw-free reuses what the head's build laid."""
+    return tok[:4] + tok[5:]
+
+
 def _sstep(e0, e1, x):
     t = max(0.0, min(1.0, (x - e0) / (e1 - e0)))
     return t * t * (3.0 - 2.0 * t)

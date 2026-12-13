@@ -136,11 +136,24 @@ def _poly_data(pid, base_fn, cache_tok=None, seams=(), laid=False):
     return res
 
 
+#: A sketched plate's facets' z, by the plates' shape (face_cranium.shape_key), plate, seams and point: the head's build
+#: and its print set's, screw-free, ask the same points; held up to SKETCHED_ZS of them.
+_SKETCHED_ZS: dict = {}
+SKETCHED_ZS = 1 << 19
+
+
 def _facet_only(pid, x, y, base_fn, cache_tok=None, seams=(), laid=False):
-    """The facets' own z at `(x, y)` without eye-clearance floor; a sketched plate's with its soft rim (face_rim)."""
-    if pid in SKETCHED and not laid:
-        from tools.render import face_rim as frim
-        return _on_facets(pid, x, y, base_fn, cache_tok, seams, laid) + frim.lift(cache_tok, pid, x, y)
+    """The facets' own z at `(x, y)` without eye-clearance floor; a sketched plate's with its soft rim (face_rim), each
+    point's kept (_SKETCHED_ZS: its facets come from face_creases, not `base_fn`)."""
+    if pid in SKETCHED and not laid and cache_tok is not None:
+        from tools.render import face_cranium as fc, face_rim as frim
+        key = (fc.shape_key(cache_tok), pid, hash(seams), float(x), float(y))
+        got = _SKETCHED_ZS.get(key)
+        if got is None:
+            if len(_SKETCHED_ZS) >= SKETCHED_ZS:
+                _SKETCHED_ZS.clear()
+            got = _SKETCHED_ZS[key] = _on_facets(pid, x, y, base_fn, cache_tok, seams, laid) + frim.lift(cache_tok, pid, x, y)
+        return got
     return _on_facets(pid, x, y, base_fn, cache_tok, seams, laid)
 
 
@@ -188,7 +201,8 @@ def crease_segments_px(pid, side, base_fn, project_uv_batch, head_sx, cache_tok=
     keep = lambda u, v: pid not in EYE_BLENDED or _eye_soft_w(0.5 * (pts3[u][0] + pts3[v][0]), 0.5 * (pts3[u][1] + pts3[v][1])) < 0.35
     segs = tuple((uv[u], uv[v]) for (u, v), adj in e_adj.items()
                  if len(adj) == 2 and keep(u, v) and float(np.dot(nrms[adj[0]], nrms[adj[1]])) < 0.9985)
-    return segs + (_floor_kinks(pid, side, base_fn, project_uv_batch, cache_tok, seams) if pid in EYE_FLOORED else ()) + _rim_lines(pid, side, base_fn, project_uv_batch, cache_tok, seams)
+    from tools.render import face_floor as ffloor
+    return segs + (ffloor.kinks(pid, side, base_fn, project_uv_batch, cache_tok, seams) if pid in EYE_FLOORED else ()) + _rim_lines(pid, side, base_fn, project_uv_batch, cache_tok, seams)
 
 
 def _rim_lines(pid, side, base_fn, project_uv_batch, cache_tok, seams):
@@ -200,33 +214,6 @@ def _rim_lines(pid, side, base_fn, project_uv_batch, cache_tok, seams):
     for line in frim.lines(cache_tok, pid):
         q = np.array([(float(side) * x, y, eval_faceted_z(pid, float(side) * x, y, base_fn, cache_tok, seams)) for x, y in line])
         us, vs, _w, _h = project_uv_batch(q, 'front')
-        out += [((float(us[i]), -float(vs[i])), (float(us[i + 1]), -float(vs[i + 1]))) for i in range(len(q) - 1)]
-    return tuple(out)
-
-
-def _floor_kinks(pid, side, base_fn, project_uv_batch, cache_tok, seams):
-    """The kink where a floored plate's facets meet the eye's clearance shell, as front px segments."""
-    import contourpy
-    from tools.render import face_surfaces as fsurf
-    np = fh.np_mod()
-    abs_x, pts3, _tris, _t = _poly_data(pid, base_fn, cache_tok, seams)
-    p3 = np.asarray(pts3, float)
-    xs = np.arange(float(p3[:, 0].min()) - 2.0, float(p3[:, 0].max()) + 2.0, 0.25)
-    ys = np.arange(float(p3[:, 1].min()) - 2.0, float(p3[:, 1].max()) + 2.0, 0.25)
-    sgn = float(side) if abs_x else 1.0
-    gap = np.array([[_facet_only(pid, sgn * x, y, base_fn, cache_tok, seams) - fsurf.eye_floor_z(sgn * x, y, fsurf.ICHEEK_EYE_CLEAR)
-                     for x in xs] for y in ys])
-    gap = np.where(np.isfinite(gap), gap, 50.0)
-    out = []
-    for raw_line in contourpy.contour_generator(xs, ys, gap).lines(0.0):
-        line = np.asarray(raw_line, float)
-        arc = np.r_[0.0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))]
-        if arc[-1] < 1.5:
-            continue
-        s = np.linspace(0.0, arc[-1], int(arc[-1] // 1.5) + 2)
-        q = np.c_[np.interp(s, arc, line[:, 0]), np.interp(s, arc, line[:, 1])]
-        z = np.array([eval_faceted_z(pid, sgn * a, b, base_fn, cache_tok, seams) for a, b in q])
-        us, vs, _w, _h = project_uv_batch(np.c_[sgn * q[:, 0], q[:, 1], z], 'front')
         out += [((float(us[i]), -float(vs[i])), (float(us[i + 1]), -float(vs[i + 1]))) for i in range(len(q) - 1)]
     return tuple(out)
 

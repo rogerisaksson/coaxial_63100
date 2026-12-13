@@ -146,12 +146,19 @@ def tiara_line(cache_tok) -> tuple[tuple[float, float], ...]:
 def _opening():
     """The eye's opening in the front picture, points 2 px apart: its cup's outline with what is narrower than twice
     LID_PX opened off, the notches that run up the gaps between the plates and the spikes at the eye's corners."""
+    from tools.render import face_contours as fcon, face_facets as ff
+    return _opened(tuple(map(tuple, ff.round_eye_loop('EYE_CUP_L_LOOP', fcon.traced_loop('EYE_CUP_L_LOOP')))))
+
+
+@functools.lru_cache(maxsize=2)
+def _opened(cup_loop):
+    """_opening of the eye's cup `cup_loop` (front px), laid once a cup."""
     import contourpy
     from PIL import Image, ImageDraw
     from scipy import ndimage as nd
 
-    from tools.render import face_contours as fcon, face_facets as ff, face_flush as fflush
-    cup = np.asarray(ff.round_eye_loop('EYE_CUP_L_LOOP', fcon.traced_loop('EYE_CUP_L_LOOP')), float)
+    from tools.render import face_flush as fflush
+    cup = np.asarray(cup_loop, float)
     low, r = cup.min(0) - 2.0 * LID_PX, int(LID_PX * LID_SS)
     wide, high = (int(v) for v in (np.ptp(cup, axis=0) + 4.0 * LID_PX) * LID_SS)
     im = Image.new('L', (wide, high), 0)
@@ -194,7 +201,25 @@ def _roll(cache_tok, x, y):
     return float(d[0]), float(w @ wide[i] / w.sum())
 
 
+#: lift's answers, by the plates' shape (face_cranium.shape_key), plate and point: the head's build and its print set's,
+#: screw-free, ask the same points; held up to LIFTS of them.
+_LIFTS: dict = {}
+LIFTS = 1 << 19
+
+
 def lift(cache_tok, plate, x, y):
+    """_lift, each point's answer kept (_LIFTS)."""
+    from tools.render import face_cranium as fc
+    key = (fc.shape_key(cache_tok), plate, float(x), float(y))
+    got = _LIFTS.get(key)
+    if got is None:
+        if len(_LIFTS) >= LIFTS:
+            _LIFTS.clear()
+        got = _LIFTS[key] = _lift(cache_tok, plate, x, y)
+    return got
+
+
+def _lift(cache_tok, plate, x, y):
     """How far (mm) `plate` stands over its planes at (x, y): on a seam's line all of the way to the meeting height,
     none of it RIM_MM in, straight between; the height that of the seam's points about the nearest, weighed over
     RIM_ALONG_MM along the seam. A plate of LIDS dips beside the eye's opening besides: LID_DEEP of the roll's width
