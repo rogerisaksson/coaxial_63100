@@ -13,6 +13,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tools.dev.focus import chosen
+from depends_commit_kit import test_the_ledger_holds_the_machines_commit
 from depends_audit_kit import (test_core_audit_leaks_deadlocks_and_regressor,
                                test_round2_audit_c11_bounds_comm_and_cleanup,
                                test_round3_audit_c11_ipc_caches_and_nan)
@@ -306,7 +307,7 @@ ROSTER = (test_a_requirement_is_asked_by_the_name_it_writes, test_the_lock_pins_
           test_round3_audit_c11_ipc_caches_and_nan, test_round4_audit_leaks_bounds_and_failsafes,
           test_round5_audit_leaks_ui_c11_and_firmware, test_round6_audit_glue_bounds,
           test_round6_glue, test_round6_pools, test_round6_procs, test_round6_raster,
-          test_the_hot_loops_rules_bite_and_the_tree_stands)
+          test_the_hot_loops_rules_bite_and_the_tree_stands, test_the_ledger_holds_the_machines_commit)
 
 
 def main(argv=None):

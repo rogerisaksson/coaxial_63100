@@ -25,8 +25,8 @@ import time
 from contextlib import suppress
 
 from tools.dev import arithmetic, background, census
-from tools.dev.bookings import (LEDGER, POLL_S, RESERVE_GB, WORKER_GB, _Locked, booked, nested,
-                                queued, tally, waiting)
+from tools.dev.bookings import (LEDGER, POLL_S, RERUNS, RESERVE_GB, WORKER_GB, _Locked, booked, learned, nested,
+                                peaked, queued, reserve_gb, tally, waiting, weighed)
 from tools.dev.suites import ROOT, asked
 
 if os.name == 'nt':
@@ -237,16 +237,22 @@ def _stop_relay(aborted, turn, waiting_q, runner, tickets, procs, baton_threads)
         thr.join(timeout=RELAY_JOIN_S)
 
 
-def relay(jobs, batons=None, bench=False, ledger=LEDGER, runner=None):
+def relay(jobs, batons=None, bench=False, ledger=LEDGER, runner=None, free=None):
     """`jobs` from a queue in their order: `batons` - a physical core each, or a warm container when `runner` is
     given (`linux_pool.Pool`) - each taking the first job whose commit and cores fit the ledger (`tally`,
-    `background.widths`) over RESERVE_GB, OpenBLAS on one thread, handing its baton to the next job at once;
-    `bench` raises priority on a desk (`placed.BENCH`); `ledger` names a folder for tests. Yields
-    `(job, output, exit_code_or_None, seconds)` as each ends, or raises KeyboardInterrupt if the console closes."""
+    `background.widths`) over the reserve (`reserve_gb`), OpenBLAS on one thread, handing its baton to the next
+    job at once; `bench` raises priority on a desk (`placed.BENCH`); `ledger` names a folder for tests. Yields
+    `(job, output, exit_code_or_None, seconds)` as each ends, or raises KeyboardInterrupt if the console closes.
+    A job is booked at what its last runs held, weighed as it runs (`learned`, `weighed`, `peaked`): neither let in
+    on less than it takes nor held back for more. Where the machine's free commit (`free()`, measured unless
+    told) falls under the floor all the same, the relay's youngest job is ended and run again, RERUNS times at
+    the most - then it fails, told why: the machine is not taken down by a relay."""
     bench, console = bench and not background.runner() and runner is None, census.console()
-    waiting = collections.deque(jobs)
+    free_gb = census.free_commit_gb if free is None else free
+    waiting = collections.deque(learned(jobs, ledger) if runner is None else jobs)
+    watched, short, again = {}, set(), collections.Counter()
     count = len(waiting)
-    held = {'running': 0, 'locks': set(), 'n': 0, 'asked': 0.0, 'idle': 0.0, 'since': 0.0}
+    held = {'running': 0, 'locks': set(), 'n': 0, 'asked': 0.0, 'idle': 0.0, 'since': 0.0, 'weighed': 0.0}
     tickets = [os.path.join(ledger, '.wait-%d-%s' % (os.getpid(), kind)) for kind in ('jobs', 'wide')]
     turn = threading.Condition()
     ended = queue.Queue()
@@ -288,9 +294,11 @@ def relay(jobs, batons=None, bench=False, ledger=LEDGER, runner=None):
                     continue
                 if time.monotonic() - held['asked'] >= POLL_S:
                     with _Locked():
-                        free = census.free_commit_gb()
-                        used, owed, running, cores = tally(ledger)
-                        room = None if free is None or not (running or cores) else free - owed - RESERVE_GB
+                        free, read = free_gb(), {}
+                        used, owed, running, cores = tally(ledger, read)
+                        weighed(watched, None, weights=read)
+                        held['weighed'] = time.monotonic()
+                        room = None if free is None or not (running or cores) else free - owed - reserve_gb()
                         width = background.widths()[-1]
                         wide = next((j for j in waiting if j.cores > 1), None)
                         ahead = queued(ledger), queued(ledger, tickets[1], held['since'] or time.time())
@@ -331,11 +339,14 @@ def relay(jobs, batons=None, bench=False, ledger=LEDGER, runner=None):
     def baton():
         while (taken := take()) is not None:
             job, path = taken
+            if path is not None:
+                watched[path] = [job, time.monotonic(), 0.0, None]
             try:
-                ended.put((job,) + (runner(job) if runner is not None else run(job, env, path, bench, procs, aborted)))
+                got = runner(job) if runner is not None else run(job, env, path, bench, procs, aborted)
             except Exception as exc:
-                ended.put((job, '%s: %s' % (type(exc).__name__, exc), 1, 0.0))
+                got = ('%s: %s' % (type(exc).__name__, exc), 1, 0.0)
             finally:
+                most = watched.pop(path, [job, 0.0, 0.0, None])[2]
                 if path is not None:
                     with suppress(OSError):
                         os.remove(path)
@@ -344,9 +355,33 @@ def relay(jobs, batons=None, bench=False, ledger=LEDGER, runner=None):
                     held['locks'].discard(job.lock)
                     held['asked'] = 0.0             # room where the job ran: the ledger asked at once
                     turn.notify_all()
+            if most:
+                peaked(job.name, most, ledger)
+            if path in short:
+                short.discard(path)
+                again[job.name] += 1
+                said = "relay: %s ended at %.1f GB, the machine short of commit" % (job.name, most)
+                if again[job.name] < RERUNS:
+                    sys.stderr.write(said + ': run again\n')
+                    with turn:
+                        waiting.appendleft(job._replace(gb=max(job.gb, most)))
+                        turn.notify_all()
+                    continue
+                got = (got[0] + '\n%s %d times: not run again\n' % (said, again[job.name]), got[1] or 1, got[2])
+            ended.put((job,) + got)
+
+    def watch():
+        """Each POLL_S while the relay runs: its jobs weighed, the youngest ended where the commit is short."""
+        while not aborted.wait(POLL_S):
+            ending = weighed(watched, free_gb(), fresh=time.monotonic() - held['weighed'] < POLL_S)
+            if ending is not None and ending[0] not in short:
+                short.add(ending[0])
+                kill_tree(ending[1])
 
     procs = set()
     aborted = threading.Event()
+    if runner is None and free_gb() is not None:    # a host that tells its commit: none is weighed elsewhere
+        threading.Thread(target=watch, name='commit watch', daemon=True).start()
     baton_threads = []
     for _ in range(max(1, min(count, batons or background.cores()))):
         thr = threading.Thread(target=baton, name='baton', daemon=True)

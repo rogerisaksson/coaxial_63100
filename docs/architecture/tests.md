@@ -40,7 +40,10 @@ its structure, the relay, tiers, CI. Each subject's suites: its document.
   every container of the gate booked in one place a machine, admitted while
   the batch's width (the cores less two or more kept for the desk) and the
   free commit hold, else queued; `run_tests.py --ledger` shows it, and each
-  start cleans what relays that are gone left behind.
+  start cleans what relays that are gone left behind. A job is booked at the
+  most its last runs held, weighed as it runs (`tools/dev/bookings.py`), over a
+  reserve of a tenth of the host's commit; under half of that free, a relay
+  ends its youngest job and runs it again, twice at the most.
 
 ```text
 tools/dev/          run_tests, pick_tests, counts, host_map, target_map,

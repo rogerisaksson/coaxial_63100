@@ -67,14 +67,24 @@ class _Status(ctypes.Structure):
                                              'virtual', 'virtual_free', 'extended')]
 
 
-def free_commit_gb():
-    """The commit charge still free, GB; None off Windows."""
+def _status():
+    """The machine's memory as Windows tells it (GlobalMemoryStatusEx); None off Windows or where it tells none."""
     if os.name != 'nt':
         return None
     status = _Status(length=ctypes.sizeof(_Status))
-    if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
-        return None
-    return status.commit_free / 2 ** 30
+    return status if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)) else None
+
+
+def free_commit_gb():
+    """The commit charge still free, GB; None off Windows."""
+    status = _status()
+    return None if status is None else status.commit_free / 2 ** 30
+
+
+def commit_gb():
+    """The commit charge's limit - the RAM and the page file together -, GB; None off Windows."""
+    status = _status()
+    return None if status is None else status.commit / 2 ** 30
 
 
 def console():
@@ -128,33 +138,39 @@ def alive_since(pid, at):
         return False
 
 
+class _Entry(ctypes.Structure):
+    """PROCESSENTRY32 - its class made once, as `_Status`'."""
+    _fields_ = [('size', ctypes.c_ulong), ('usage', ctypes.c_ulong), ('pid', ctypes.c_ulong), ('heap', ctypes.c_size_t),
+                ('module', ctypes.c_ulong), ('threads', ctypes.c_ulong), ('parent', ctypes.c_ulong),
+                ('base', ctypes.c_long), ('flags', ctypes.c_ulong), ('exe', ctypes.c_char * 260)]
+
+
+#: Windows' walk of the machine's processes, typed once on a library instance of this module's own. Typed a call on
+#: the interpreter's shared one, with a class made anew each time, two threads reading the machine at once set
+#: each other's argument types and one's read failed (ctypes.ArgumentError): a relay that weighs its jobs beside
+#: its asks, the containers' bookings each on a thread.
+_WALK = ctypes.WinDLL('kernel32') if os.name == 'nt' else None
+if _WALK is not None:
+    _WALK.CreateToolhelp32Snapshot.argtypes, _WALK.CreateToolhelp32Snapshot.restype = [ctypes.c_uint32] * 2, ctypes.c_void_p
+    _WALK.Process32First.argtypes, _WALK.Process32First.restype = [ctypes.c_void_p, ctypes.POINTER(_Entry)], ctypes.c_int
+    _WALK.Process32Next.argtypes, _WALK.Process32Next.restype = [ctypes.c_void_p, ctypes.POINTER(_Entry)], ctypes.c_int
+    _WALK.CloseHandle.argtypes, _WALK.CloseHandle.restype = [ctypes.c_void_p], ctypes.c_int
+
+
 def _parents():
     """{pid: its parent's} of every process on the machine."""
-    if os.name != 'nt':
+    if _WALK is None:
         out = {}
         for name in filter(str.isdigit, os.listdir('/proc')):
             with suppress(OSError, ValueError, IndexError), open('/proc/%s/stat' % name, encoding='utf-8') as f:
                 out[int(name)] = int(f.read().rsplit(')', 1)[1].split()[1])
         return out
-
-    class Entry(ctypes.Structure):
-        _fields_ = [('size', ctypes.c_ulong), ('usage', ctypes.c_ulong), ('pid', ctypes.c_ulong), ('heap', ctypes.c_size_t),
-                    ('module', ctypes.c_ulong), ('threads', ctypes.c_ulong), ('parent', ctypes.c_ulong),
-                    ('base', ctypes.c_long), ('flags', ctypes.c_ulong), ('exe', ctypes.c_char * 260)]
-    k = ctypes.windll.kernel32
-    k.CreateToolhelp32Snapshot.argtypes = [ctypes.c_uint32, ctypes.c_uint32]
-    k.CreateToolhelp32Snapshot.restype = ctypes.c_void_p
-    k.Process32First.argtypes = [ctypes.c_void_p, ctypes.POINTER(Entry)]
-    k.Process32First.restype = ctypes.c_int
-    k.Process32Next.argtypes = [ctypes.c_void_p, ctypes.POINTER(Entry)]
-    k.Process32Next.restype = ctypes.c_int
-    k.CloseHandle.argtypes = [ctypes.c_void_p]
-    k.CloseHandle.restype = ctypes.c_int
+    k = _WALK
     raw = k.CreateToolhelp32Snapshot(2, 0)
     if not raw or raw == ctypes.c_void_p(-1).value:
         return {}
-    snap, e, out = ctypes.c_void_p(raw), Entry(), {}
-    e.size = ctypes.sizeof(Entry)
+    snap, e, out = ctypes.c_void_p(raw), _Entry(), {}
+    e.size = ctypes.sizeof(_Entry)
     try:
         ok = k.Process32First(snap, ctypes.byref(e))
         while ok:
