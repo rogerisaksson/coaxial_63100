@@ -12,15 +12,13 @@ extern uint32_t _etext;
 static void add(board_check_t *out, uint8_t *n, uint8_t capacity,
                 const char *name, uint8_t status, int32_t value)
 {
-  if (*n >= capacity)
+  if (*n < capacity)
   {
-    return;
+    out[*n].name = name;
+    out[*n].status = status;
+    out[*n].value = value;
+    (*n)++;
   }
-
-  out[*n].name = name;
-  out[*n].status = status;
-  out[*n].value = value;
-  (*n)++;
 }
 
 static uint8_t verdict(bool ok)
@@ -48,8 +46,9 @@ static bool pcsel_clean(const ADC_TypeDef *adc)
 /* Differential calibration factor. */
 static int32_t adc_calfact_diff(const ADC_TypeDef *adc)
 {
-  return (int32_t)((adc->CALFACT & ADC_CALFACT_CALFACT_D) >>
-                   ADC_CALFACT_CALFACT_D_Pos);
+  const uint32_t factor = (adc->CALFACT & ADC_CALFACT_CALFACT_D) >> ADC_CALFACT_CALFACT_D_Pos;
+
+  return (int32_t)factor;
 }
 
 uint8_t Board_SelfTest(board_check_t *out, uint8_t capacity)

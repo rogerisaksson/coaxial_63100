@@ -12,6 +12,7 @@
 #include "board/clock.h"
 #include "board/ctrl.h"
 #include "board/daq.h"
+#include "board/drive.h"
 #include "board/handover.h"
 #include "board/imu.h"
 #include "board/io.h"
@@ -66,12 +67,14 @@ static struct
 
 static int32_t fake_code(void)
 {
-  if (s.users == 0U)
+  int32_t code = FAKE_MID_CODE;
+
+  if (s.users != 0U)
   {
-    return FAKE_MID_CODE;
+    s.noise = (s.noise * 1664525U) + 1013904223U;
+    code = FAKE_MID_CODE + 1 + (int32_t)(s.noise >> 29);
   }
-  s.noise = (s.noise * 1664525U) + 1013904223U;
-  return FAKE_MID_CODE + 1 + (int32_t)(s.noise >> 29);
+  return code;
 }
 
 /* The board's facts, as board/src/board_adc.c's table and the clock tree have them: the
@@ -103,37 +106,38 @@ FAKE_WEAK bool Board_AdcBurst(uint16_t mask, uint16_t samples, uint32_t interval
     *locked = 0U;
   }
 
-  if ((out == NULL) || (count == NULL) || (elapsed_us == NULL) || (samples == 0U))
+  if ((out != NULL) && (count != NULL) && (elapsed_us != NULL) && (samples != 0U))
   {
-    return false;
-  }
-  for (uint8_t index = 0U; index < Board_AdcCount(); index++)
-  {
-    if ((mask & (1U << index)) != 0U)
+    for (uint8_t index = 0U; index < Board_AdcCount(); index++)
     {
-      const int32_t code = fake_code();
+      if ((mask & ((uint32_t)1U << index)) != 0U)
+      {
+        const int32_t code = fake_code();
 
-      out[n].index         = index;
-      out[n].mean_milliraw = code * 1000;
-      out[n].min_raw       = code;
-      out[n].max_raw       = code;
-      out[n].sd_milliraw   = 0U;
-      n++;
+        out[n].index         = index;
+        out[n].mean_milliraw = code * 1000;
+        out[n].min_raw       = code;
+        out[n].max_raw       = code;
+        out[n].sd_milliraw   = 0U;
+        n++;
+      }
     }
+    *count = n;
+    *elapsed_us = (uint32_t)samples * ((interval_us != 0U) ? interval_us : FAKE_PASS_US);
   }
-  *count = n;
-  *elapsed_us = (uint32_t)samples * ((interval_us != 0U) ? interval_us : FAKE_PASS_US);
   return n != 0U;
 }
 
 FAKE_WEAK bool Board_AdcChan(uint8_t index, board_chan_t *info)
 {
-  if ((index >= Board_AdcCount()) || (info == NULL))
+  bool known = false;
+
+  if ((index < Board_AdcCount()) && (info != NULL))
   {
-    return false;
+    *info = s_chan[index];
+    known = true;
   }
-  *info = s_chan[index];
-  return true;
+  return known;
 }
 
 FAKE_WEAK uint32_t Board_AdcClockHz(void)
@@ -143,7 +147,7 @@ FAKE_WEAK uint32_t Board_AdcClockHz(void)
 
 FAKE_WEAK uint8_t Board_AdcCount(void)
 {
-  return (uint8_t)(sizeof s_chan / sizeof s_chan[0]);
+  return (uint8_t)(sizeof(s_chan) / sizeof(s_chan[0]));
 }
 
 FAKE_WEAK bool Board_AdcNoise(uint8_t adc_index, uint16_t samples, int32_t *mean_uv, int32_t *min_raw, int32_t *max_raw, uint32_t *span_raw, uint32_t *stddev_uv)
@@ -152,36 +156,39 @@ FAKE_WEAK bool Board_AdcNoise(uint8_t adc_index, uint16_t samples, int32_t *mean
   (void)samples;
   if (mean_uv != NULL)
   {
-    memset(mean_uv, 0, sizeof *mean_uv);
+    (void)memset(mean_uv, 0, sizeof *mean_uv);
   }
   if (min_raw != NULL)
   {
-    memset(min_raw, 0, sizeof *min_raw);
+    (void)memset(min_raw, 0, sizeof *min_raw);
   }
   if (max_raw != NULL)
   {
-    memset(max_raw, 0, sizeof *max_raw);
+    (void)memset(max_raw, 0, sizeof *max_raw);
   }
   if (span_raw != NULL)
   {
-    memset(span_raw, 0, sizeof *span_raw);
+    (void)memset(span_raw, 0, sizeof *span_raw);
   }
   if (stddev_uv != NULL)
   {
-    memset(stddev_uv, 0, sizeof *stddev_uv);
+    (void)memset(stddev_uv, 0, sizeof *stddev_uv);
   }
   return true;
 }
 
 FAKE_WEAK bool Board_AdcRead(uint8_t index, int32_t *raw, int32_t *microvolts, int32_t *scaled)
 {
-  if ((index >= Board_AdcCount()) || (raw == NULL) || (microvolts == NULL) || (scaled == NULL))
+  bool read = false;
+
+  if ((index < Board_AdcCount()) && (raw != NULL) && (microvolts != NULL) && (scaled != NULL))
   {
-    return false;
+    *raw = fake_code();
+    *scaled = 0;
+    *microvolts = 0;
+    read = true;
   }
-  *raw = fake_code();
-  *microvolts = *scaled = 0;
-  return true;
+  return read;
 }
 
 FAKE_WEAK uint8_t Board_AdcSampleTime(void)
@@ -198,11 +205,11 @@ FAKE_WEAK void Board_AngleClock(uint32_t *kernel_hz, uint32_t *bitrate_hz)
 {
   if (kernel_hz != NULL)
   {
-    memset(kernel_hz, 0, sizeof *kernel_hz);
+    (void)memset(kernel_hz, 0, sizeof *kernel_hz);
   }
   if (bitrate_hz != NULL)
   {
-    memset(bitrate_hz, 0, sizeof *bitrate_hz);
+    (void)memset(bitrate_hz, 0, sizeof *bitrate_hz);
   }
 }
 
@@ -231,11 +238,11 @@ FAKE_WEAK bool Board_AngleRead(uint8_t reg, uint16_t *value, uint8_t *crc)
   (void)reg;
   if (value != NULL)
   {
-    memset(value, 0, sizeof *value);
+    (void)memset(value, 0, sizeof *value);
   }
   if (crc != NULL)
   {
-    memset(crc, 0, sizeof *crc);
+    (void)memset(crc, 0, sizeof *crc);
   }
   return true;
 }
@@ -253,7 +260,7 @@ FAKE_WEAK void Board_AngleState(board_angle_state_t *out)
 {
   if (out != NULL)
   {
-    memset(out, 0, sizeof *out);
+    (void)memset(out, 0, sizeof *out);
   }
 }
 
@@ -304,7 +311,7 @@ FAKE_WEAK void Board_CtrlState(board_ctrl_state_t *out)
 {
   if (out != NULL)
   {
-    memset(out, 0, sizeof *out);
+    (void)memset(out, 0, sizeof *out);
   }
 }
 
@@ -320,11 +327,11 @@ FAKE_WEAK bool Board_DcBus(int32_t *raw, int32_t *millivolts)
 {
   if (raw != NULL)
   {
-    memset(raw, 0, sizeof *raw);
+    (void)memset(raw, 0, sizeof *raw);
   }
   if (millivolts != NULL)
   {
-    memset(millivolts, 0, sizeof *millivolts);
+    (void)memset(millivolts, 0, sizeof *millivolts);
   }
   return true;
 }
@@ -334,7 +341,7 @@ FAKE_WEAK bool Board_DigitalChan(uint8_t index, board_dchan_t *info)
   (void)index;
   if (info != NULL)
   {
-    memset(info, 0, sizeof *info);
+    (void)memset(info, 0, sizeof *info);
   }
   return true;
 }
@@ -349,7 +356,7 @@ FAKE_WEAK bool Board_DigitalSampledChan(uint8_t slot, board_dchan_t *info)
   (void)slot;
   if (info != NULL)
   {
-    memset(info, 0, sizeof *info);
+    (void)memset(info, 0, sizeof *info);
   }
   return true;
 }
@@ -369,11 +376,11 @@ FAKE_WEAK void Board_DriveCycles(uint32_t *last, uint32_t *max)
 {
   if (last != NULL)
   {
-    memset(last, 0, sizeof *last);
+    (void)memset(last, 0, sizeof *last);
   }
   if (max != NULL)
   {
-    memset(max, 0, sizeof *max);
+    (void)memset(max, 0, sizeof *max);
   }
 }
 
@@ -401,7 +408,9 @@ FAKE_WEAK bool Board_DriveModelMeanSquare(float *out)
 {
   if (out != NULL)
   {
-    out[0] = out[1] = out[2] = 0.0f;
+    out[2] = 0.0f;
+    out[1] = 0.0f;
+    out[0] = 0.0f;
   }
   return false;
 }
@@ -410,7 +419,7 @@ FAKE_WEAK void Board_DriveMoments(drive_moments_t *out)
 {
   if (out != NULL)
   {
-    memset(out, 0, sizeof *out);
+    (void)memset(out, 0, sizeof *out);
   }
 }
 
@@ -456,7 +465,7 @@ FAKE_WEAK void Board_DriveSetpointsGet(int32_t *out)
 {
   if (out != NULL)
   {
-    memset(out, 0, 10U * sizeof(*out));
+    (void)memset(out, 0, 10U * sizeof(*out));
   }
 }
 
@@ -469,7 +478,7 @@ FAKE_WEAK void Board_DriveWindowTake(drive_window_t *out)
 {
   if (out != NULL)
   {
-    memset(out, 0, sizeof *out);
+    (void)memset(out, 0, sizeof *out);
   }
 }
 
@@ -492,11 +501,11 @@ FAKE_WEAK void Board_ImuClock(uint32_t *kernel_hz, uint32_t *bitrate_hz)
 {
   if (kernel_hz != NULL)
   {
-    memset(kernel_hz, 0, sizeof *kernel_hz);
+    (void)memset(kernel_hz, 0, sizeof *kernel_hz);
   }
   if (bitrate_hz != NULL)
   {
-    memset(bitrate_hz, 0, sizeof *bitrate_hz);
+    (void)memset(bitrate_hz, 0, sizeof *bitrate_hz);
   }
 }
 
@@ -510,15 +519,15 @@ FAKE_WEAK void Board_ImuFeatureAsked(uint8_t *report_id, uint32_t *interval_us, 
 {
   if (report_id != NULL)
   {
-    memset(report_id, 0, sizeof *report_id);
+    (void)memset(report_id, 0, sizeof *report_id);
   }
   if (interval_us != NULL)
   {
-    memset(interval_us, 0, sizeof *interval_us);
+    (void)memset(interval_us, 0, sizeof *interval_us);
   }
   if (pending != NULL)
   {
-    memset(pending, 0, sizeof *pending);
+    (void)memset(pending, 0, sizeof *pending);
   }
 }
 
@@ -542,7 +551,7 @@ FAKE_WEAK bool Board_ImuProbe(uint8_t *out, uint8_t len, bool select)
   (void)select;
   if ((out != NULL) && (len > 0U))
   {
-    memset(out, 0, (size_t)len);
+    (void)memset(out, 0, (size_t)len);
   }
   return true;
 }
@@ -552,15 +561,15 @@ FAKE_WEAK bool Board_ImuRead(uint8_t *channel, uint8_t *cargo, uint16_t cap, uin
   (void)cap;
   if (channel != NULL)
   {
-    memset(channel, 0, sizeof *channel);
+    (void)memset(channel, 0, sizeof *channel);
   }
   if (cargo != NULL)
   {
-    memset(cargo, 0, sizeof *cargo);
+    (void)memset(cargo, 0, sizeof *cargo);
   }
   if (len != NULL)
   {
-    memset(len, 0, sizeof *len);
+    (void)memset(len, 0, sizeof *len);
   }
   return true;
 }
@@ -589,7 +598,7 @@ FAKE_WEAK void Board_ImuState(board_imu_state_t *out)
 {
   if (out != NULL)
   {
-    memset(out, 0, sizeof *out);
+    (void)memset(out, 0, sizeof *out);
   }
 }
 
@@ -639,7 +648,7 @@ FAKE_WEAK uint16_t Board_LogTake(board_sample_t *out, uint16_t max)
   (void)max;
   if (out != NULL)
   {
-    memset(out, 0, sizeof *out);
+    (void)memset(out, 0, sizeof *out);
   }
   return (uint16_t)0;
 }
@@ -651,13 +660,15 @@ FAKE_WEAK uint32_t Board_LogThinned(void)
 
 FAKE_WEAK bool Board_Ntc(int32_t *raw, int32_t *centidegc)
 {
-  if ((raw == NULL) || (centidegc == NULL))
+  bool read = false;
+
+  if ((raw != NULL) && (centidegc != NULL))
   {
-    return false;
+    *raw = fake_code();
+    *centidegc = FAKE_ROOM_CENTI;
+    read = true;
   }
-  *raw = fake_code();
-  *centidegc = FAKE_ROOM_CENTI;
-  return true;
+  return read;
 }
 
 FAKE_WEAK bool Board_Part(uint8_t index, board_part_t *info)
@@ -665,7 +676,7 @@ FAKE_WEAK bool Board_Part(uint8_t index, board_part_t *info)
   (void)index;
   if (info != NULL)
   {
-    memset(info, 0, sizeof *info);
+    (void)memset(info, 0, sizeof *info);
   }
   return true;
 }
@@ -684,37 +695,41 @@ FAKE_WEAK bool Board_PhaseRaw(int32_t *u, int32_t *v, int32_t *w)
 {
   if (u != NULL)
   {
-    memset(u, 0, sizeof *u);
+    (void)memset(u, 0, sizeof *u);
   }
   if (v != NULL)
   {
-    memset(v, 0, sizeof *v);
+    (void)memset(v, 0, sizeof *v);
   }
   if (w != NULL)
   {
-    memset(w, 0, sizeof *w);
+    (void)memset(w, 0, sizeof *w);
   }
   return true;
 }
 
 FAKE_WEAK bool Board_PowerAcquire(board_rail_t rail, board_user_t user)
 {
-  if ((rail >= BOARD_RAIL_COUNT) || (user >= BOARD_USER_COUNT))
+  bool held = false;
+
+  if ((rail < BOARD_RAIL_COUNT) && (user < BOARD_USER_COUNT))
   {
-    return false;
+    s.users |= (uint8_t)(1U << (uint8_t)user);
+    held = true;
   }
-  s.users |= (uint8_t)(1U << user);
-  return true;
+  return held;
 }
 
 FAKE_WEAK bool Board_PowerRelease(board_rail_t rail, board_user_t user)
 {
-  if ((rail >= BOARD_RAIL_COUNT) || (user >= BOARD_USER_COUNT))
+  bool known = false;
+
+  if ((rail < BOARD_RAIL_COUNT) && (user < BOARD_USER_COUNT))
   {
-    return false;
+    s.users &= (uint8_t)~(1U << (uint8_t)user);
+    known = true;
   }
-  s.users &= (uint8_t)~(1U << user);
-  return true;
+  return known;
 }
 
 FAKE_WEAK void Board_PowerReleaseAll(void)
@@ -724,18 +739,20 @@ FAKE_WEAK void Board_PowerReleaseAll(void)
 
 FAKE_WEAK bool Board_PowerState(board_rail_t rail, board_rail_state_t *out)
 {
-  if ((rail >= BOARD_RAIL_COUNT) || (out == NULL))
+  bool known = false;
+
+  if ((rail < BOARD_RAIL_COUNT) && (out != NULL))
   {
-    return false;
+    (void)memset(out, 0, sizeof *out);
+    out->on    = s.users != 0U;
+    out->users = s.users;
+    for (uint8_t bits = s.users; bits != 0U; bits &= (uint8_t)(bits - 1U))
+    {
+      out->count++;
+    }
+    known = true;
   }
-  memset(out, 0, sizeof *out);
-  out->on    = s.users != 0U;
-  out->users = s.users;
-  for (uint8_t bits = s.users; bits != 0U; bits &= (uint8_t)(bits - 1U))
-  {
-    out->count++;
-  }
-  return true;
+  return known;
 }
 
 FAKE_WEAK bool Board_PwmClearFault(void)
@@ -767,7 +784,7 @@ FAKE_WEAK void Board_PwmDutyRequested(uint32_t *ticks_q16)
 {
   if (ticks_q16 != NULL)
   {
-    memset(ticks_q16, 0, 3U * sizeof(*ticks_q16));
+    (void)memset(ticks_q16, 0, 3U * sizeof(*ticks_q16));
   }
 }
 
@@ -834,14 +851,13 @@ FAKE_WEAK const char * Board_PwmSetDeadTimeSkew(int8_t counts)
 
 FAKE_WEAK void Board_PwmState(board_pwm_state_t *out)
 {
-  if (out == NULL)
+  if (out != NULL)
   {
-    return;
+    (void)memset(out, 0, sizeof *out);
+    out->ready   = true;
+    out->enabled = s.pwm_enabled;
+    out->period  = FAKE_PWM_PERIOD;
   }
-  memset(out, 0, sizeof *out);
-  out->ready   = true;
-  out->enabled = s.pwm_enabled;
-  out->period  = FAKE_PWM_PERIOD;
 }
 
 FAKE_WEAK void Board_RequestConsoleMode(void)
@@ -853,7 +869,7 @@ FAKE_WEAK uint8_t Board_SelfTest(board_check_t *out, uint8_t capacity)
   (void)capacity;
   if (out != NULL)
   {
-    memset(out, 0, sizeof *out);
+    (void)memset(out, 0, sizeof *out);
   }
   return (uint8_t)0;
 }
@@ -877,12 +893,11 @@ FAKE_WEAK bool Board_SyncIrq(void)
 
 FAKE_WEAK void Board_StoState(board_sto_state_t *out)
 {
-  if (out == NULL)
+  if (out != NULL)
   {
-    return;
+    (void)memset(out, 0, sizeof *out);
+    out->afe_on = s.users != 0U;
   }
-  memset(out, 0, sizeof *out);
-  out->afe_on = s.users != 0U;
 }
 
 FAKE_WEAK const char * Board_SyncArm(void)
@@ -909,7 +924,7 @@ FAKE_WEAK void Board_SyncState(board_sync_state_t *out)
 {
   if (out != NULL)
   {
-    memset(out, 0, sizeof *out);
+    (void)memset(out, 0, sizeof *out);
   }
 }
 
@@ -932,7 +947,7 @@ FAKE_WEAK void Board_Uid(uint8_t *out)
 {
   if (out != NULL)
   {
-    memset(out, 0, 12U);         /* three words off UID_BASE */
+    (void)memset(out, 0, 12U);         /* three words off UID_BASE */
   }
 }
 
@@ -970,7 +985,7 @@ FAKE_WEAK bool testrig_pin_read(char port, uint8_t pin, bool *level)
   (void)pin;
   if (level != NULL)
   {
-    memset(level, 0, sizeof *level);
+    (void)memset(level, 0, sizeof *level);
   }
   return true;
 }
@@ -988,7 +1003,7 @@ FAKE_WEAK bool testrig_port_read(char port, uint16_t *value)
   (void)port;
   if (value != NULL)
   {
-    memset(value, 0, sizeof *value);
+    (void)memset(value, 0, sizeof *value);
   }
   return true;
 }
@@ -1005,13 +1020,15 @@ FAKE_WEAK bool testrig_port_write(char port, uint16_t mask, uint16_t value)
    current, the PWM idle at its period, no synchronous sample, the drive's derating as set. */
 FAKE_WEAK bool Board_McuDie(int32_t *raw, int32_t *centidegc)
 {
-  if ((raw == NULL) || (centidegc == NULL))
+  bool read = false;
+
+  if ((raw != NULL) && (centidegc != NULL))
   {
-    return false;
+    *raw = fake_code();
+    *centidegc = FAKE_ROOM_CENTI;
+    read = true;
   }
-  *raw = fake_code();
-  *centidegc = FAKE_ROOM_CENTI;
-  return true;
+  return read;
 }
 
 FAKE_WEAK bool Board_AngleDie(int32_t *centidegc)
@@ -1042,7 +1059,7 @@ FAKE_WEAK void Board_SyncLatest(board_sync_sample_t *out)
 {
   if (out != NULL)
   {
-    memset(out, 0, sizeof *out);
+    (void)memset(out, 0, sizeof *out);
   }
 }
 
@@ -1121,13 +1138,14 @@ FAKE_WEAK bool Board_CalZero(uint8_t index, int32_t *measured)
 {
   int32_t offset = 0;
   int32_t gain = 0;
+  bool    zeroed = false;
 
-  if ((measured == NULL) || !Board_CalChannel(index, &offset, &gain))
+  if ((measured != NULL) && Board_CalChannel(index, &offset, &gain))
   {
-    return false;
+    *measured = fake_code();
+    zeroed = Board_CalSetChannel(index, *measured, gain);
   }
-  *measured = fake_code();
-  return Board_CalSetChannel(index, *measured, gain);
+  return zeroed;
 }
 
 FAKE_WEAK bool Board_CalSpan(uint8_t index, int32_t reference, int32_t *measured)

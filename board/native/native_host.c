@@ -77,7 +77,7 @@ void native_airspeed(double m_s)
 
 void native_haste(double haste)
 {
-  native_n.haste = (isfinite(haste) && haste > 0.0 && haste <= 1e4) ? (float)haste : 1.0f;
+  native_n.haste = (isfinite(haste) && (haste > 0.0) && (haste <= 1e4)) ? (float)haste : 1.0f;
 }
 
 /** The master's common-mode pilot on the bus: its amplifier's amplitude, V (0 none), and Hz;
@@ -125,19 +125,18 @@ void native_hand(uint8_t unit, uint8_t position, uint8_t flags)
 
 void Board_BootInit(void)
 {
-  if (!h.assigned)
+  if (h.assigned)                    /* else no bootloader assigned anything */
   {
-    return;                          /* no bootloader assigned anything */
+    (void)modbus_map_set_unit_id(h.unit);
+    Board_SetTermination((h.flags & BOOT_FLAG_TERMINATE) != 0U);
   }
-  (void)modbus_map_set_unit_id(h.unit);
-  Board_SetTermination((h.flags & BOOT_FLAG_TERMINATE) != 0U);
 }
 
 board_identity_t Board_Identity(void)
 {
   board_identity_t id;
 
-  memset(&id, 0, sizeof id);
+  (void)memset(&id, 0, sizeof id);
   id.assigned = h.assigned;
   id.type = BOARD_BOOT_TYPE;
   id.unit = modbus_map_unit_id();
@@ -150,12 +149,12 @@ board_identity_t Board_Identity(void)
     main()'s order. */
 void native_open(void)
 {
-  memset(&native_n, 0, sizeof native_n);
-  memset(&native_w, 0, sizeof native_w);
+  (void)memset(&native_n, 0, sizeof native_n);
+  (void)memset(&native_w, 0, sizeof native_w);
   native_body_clear();
-  memset(&native_tim1, 0, sizeof native_tim1);
-  memset(&native_tim7, 0, sizeof native_tim7);
-  memset(&native_rcc, 0, sizeof native_rcc);
+  (void)memset(&native_tim1, 0, sizeof native_tim1);
+  (void)memset(&native_tim7, 0, sizeof native_tim7);
+  (void)memset(&native_rcc, 0, sizeof native_rcc);
   native_adc_open();
   native_primask = 0U;
   world_afe_init(&native_afe_state);
@@ -164,8 +163,11 @@ void native_open(void)
   native_n.pilot[0] = PILOT_V;
   native_n.pilot[1] = PILOT_HZ;
   native_n.haste = 1.0f;
-  native_n.seen.ntc_c = native_n.seen.mcu_c = native_n.seen.afe_c = HEAT_AMBIENT_C;
-  native_afe_state.ntc_c = native_afe_state.die_c = HEAT_AMBIENT_C;
+  native_n.seen.afe_c = HEAT_AMBIENT_C;
+  native_n.seen.mcu_c = HEAT_AMBIENT_C;
+  native_n.seen.ntc_c = HEAT_AMBIENT_C;
+  native_afe_state.die_c = HEAT_AMBIENT_C;
+  native_afe_state.ntc_c = HEAT_AMBIENT_C;
   native_ts_cal[0] = (uint16_t)lround(world_afe_die_volts(&native_afe_state, 30.0)
                                       / native_afe_state.ref * NATIVE_FULL_CODE);
   native_ts_cal[1] = (uint16_t)lround(world_afe_die_volts(&native_afe_state, 110.0)
@@ -203,7 +205,7 @@ void native_run(uint32_t us)
 void native_run_to(uint64_t us)
 {
   const uint64_t per_us = native_cycles_per_us();
-  const uint64_t at = (us <= UINT64_MAX / per_us) ? (us * per_us) : UINT64_MAX;
+  const uint64_t at = (us <= (UINT64_MAX / per_us)) ? (us * per_us) : UINT64_MAX;
 
   if (at > native_n.cycles)
   {
@@ -220,7 +222,7 @@ void native_run_to(uint64_t us)
 /** A limb's boards - each its own copy of this library, `run_to` their native_run_to - from
     `from` to `to` us together, `step` us at a time, in one call: a call a step held a board
     to 21 % of real time. */
-void native_lockstep(void (*const *run_to)(uint64_t), int boards, uint64_t from, uint64_t to,
+void native_lockstep(void (*const *run_to)(uint64_t us), int boards, uint64_t from, uint64_t to,
                      uint64_t step)
 {
   uint64_t at = from;

@@ -66,13 +66,15 @@ bool Board_SyncSetTrigger(uint16_t ticks)
 {
   /* Straight into CCR5, armed or not: moving the sample point while the
      triples are running is the whole point of being able to move it. */
-  if (!Board_PwmReady() || ticks > TIM1->ARR)
+  bool set = false;
+
+  if (Board_PwmReady() && (ticks <= TIM1->ARR))
   {
-    return false;
+    s.trigger = ticks;
+    TIM1->CCR5 = ticks;
+    set = true;
   }
-  s.trigger = ticks;
-  TIM1->CCR5 = ticks;
-  return true;
+  return set;
 }
 
 uint16_t Board_SyncTrigger(void)
@@ -120,78 +122,70 @@ bool Board_SyncReady(void)
 
 bool Board_SyncMeanSquare(float *out)
 {
-  int64_t sq[3], sum[3];
+  int64_t  sq[3];
+  int64_t  sum[3];
   uint32_t n;
+  bool     taken = false;
 
-  if (out == NULL)
+  if (out != NULL)
   {
-    return false;
-  }
-
-  /* Taken and reset under one disabled interrupt, as `Board_SyncLatest`
-     copies the triple: a reader that caught the sum from one period and the
-     count from the next would divide by the wrong number. */
-  const uint32_t masked = Board_IrqHold();
-  for (uint8_t leg = 0U; leg < 3U; leg++)
-  {
-    sq[leg] = s.sq[leg];
-    sum[leg] = s.sum[leg];
-    s.sq[leg] = 0;
-    s.sum[leg] = 0;
-  }
-  n = s.squares;
-  s.squares = 0U;
-  Board_IrqRelease(masked);
-
-  if (n == 0U)
-  {
-    return false;
-  }
-
-  /* The affine conversion undone once, not per sample; its slope over half the span, where
-     the record's integer gain trim is whole - over one code it truncated to nothing and the
-     trim never reached the mean square (FINDINGS). */
-  for (uint8_t leg = 0U; leg < 3U; leg++)
-  {
-    const float k = Board_PhaseAmps(leg, 0);
-    const float g = (Board_PhaseAmps(leg, SLOPE_CODES) - k) / (float)SLOPE_CODES;
-    const float mean_sq = (float)((double)sq[leg] / (double)n);
-    const float mean_c = (float)((double)sum[leg] / (double)n);
-
-    out[leg] = (g * g * mean_sq) + (2.0f * g * k * mean_c) + (k * k);
-    if (out[leg] < 0.0f)
+    /* Taken and reset under one disabled interrupt, as `Board_SyncLatest`
+       copies the triple: a reader that caught the sum from one period and the
+       count from the next would divide by the wrong number. */
+    const uint32_t masked = Board_IrqHold();
+    for (uint8_t leg = 0U; leg < 3U; leg++)
     {
-      out[leg] = 0.0f;
+      sq[leg] = s.sq[leg];
+      sum[leg] = s.sum[leg];
+      s.sq[leg] = 0;
+      s.sum[leg] = 0;
+    }
+    n = s.squares;
+    s.squares = 0U;
+    Board_IrqRelease(masked);
+
+    /* The affine conversion undone once, not per sample; its slope over half the span, where
+       the record's integer gain trim is whole - over one code it truncated to nothing and the
+       trim never reached the mean square (FINDINGS). */
+    if (n != 0U)
+    {
+      for (uint8_t leg = 0U; leg < 3U; leg++)
+      {
+        const float k = Board_PhaseAmps(leg, 0);
+        const float g = (Board_PhaseAmps(leg, SLOPE_CODES) - k) / (float)SLOPE_CODES;
+        const float mean_sq = (float)((double)sq[leg] / (double)n);
+        const float mean_c = (float)((double)sum[leg] / (double)n);
+
+        out[leg] = (g * g * mean_sq) + (2.0f * g * k * mean_c) + (k * k);
+        if (out[leg] < 0.0f)
+        {
+          out[leg] = 0.0f;
+        }
+      }
+      taken = true;
     }
   }
-  return true;
+  return taken;
 }
 
 void Board_SyncLatest(board_sync_sample_t *out)
 {
-  if (out == NULL)
+  if (out != NULL)
   {
-    return;
+    /* Copied under a disabled interrupt, not field by field: the loop writes
+       all three phases from one conversion and a reader that caught two of
+       them from this triple and one from the last would see a current sum that
+       never existed. */
+    const uint32_t masked = Board_IrqHold();
+    *out = s.latest;
+    Board_IrqRelease(masked);
   }
-
-  /* Copied under a disabled interrupt, not field by field: the loop writes
-     all three phases from one conversion and a reader that caught two of
-     them from this triple and one from the last would see a current sum that
-     never existed. */
-  const uint32_t masked = Board_IrqHold();
-  *out = s.latest;
-  Board_IrqRelease(masked);
 }
 
 void Board_SyncOnInjected(const void *hadc)
 {
   /* Called from the injected end-of-sequence callback. */
-  if (!s.armed)
-  {
-    return;
-  }
-
-  if (hadc == (const void *)&hadc3)
+  if (s.armed && (hadc == (const void *)&hadc3))
   {
     /* Through Board_AdcDifferential, not a cast: JDR is offset binary and
        casting it to int16_t put every quiet phase at the negative rail -
@@ -231,43 +225,21 @@ void Board_SyncOverrun(void)
    injected sequence needs it. */
 static const char *scan_mode_on(ADC_HandleTypeDef *adc, const char *refusal)
 {
-  if (adc->Init.ScanConvMode == ADC_SCAN_ENABLE)
+  const char *refused = NULL;
+
+  if (adc->Init.ScanConvMode != ADC_SCAN_ENABLE)
   {
-    return NULL;
+    adc->Init.ScanConvMode = ADC_SCAN_ENABLE;
+    refused = (HAL_ADC_Init(adc) == HAL_OK) ? NULL : refusal;
   }
-  adc->Init.ScanConvMode = ADC_SCAN_ENABLE;
-  return (HAL_ADC_Init(adc) == HAL_OK) ? NULL : refusal;
+  return refused;
 }
 
-const char *Board_SyncArm(void)
+/* The injected groups on their own channels, the trigger laid, the groups started: the
+   refusal, NULL where none. */
+static const char *arm_groups(void)
 {
-  if (!Board_SyncReady())
-  {
-    return "no timer to trigger from - TIM1 is not configured, so the "
-           "firmware needs regenerating and reflashing";
-  }
-  if (s.armed)
-  {
-    return NULL;                 /* already armed is not a refusal */
-  }
-
-  /* PCSEL is the trap this board has already been caught by twice, and the
-     injected path meets it from the other side. */
-  /* Two ranks need scan mode. */
-  const char *refused = scan_mode_on(
-      &hadc3, "ADC3 would not re-initialise with scan mode on, which the "
-              "two-rank injected sequence needs - reset the board");
-
-  if (refused == NULL)
-  {
-    refused = scan_mode_on(
-        &hadc1, "ADC1 would not re-initialise with scan mode on, which the "
-                "two-rank injected sequence needs - reset the board");
-  }
-  if (refused != NULL)
-  {
-    return refused;
-  }
+  const char *refused = NULL;
 
   /* The group's own channels and no meter's last one beside them. */
   hadc1.Instance->PCSEL = 0U;
@@ -287,30 +259,70 @@ const char *Board_SyncArm(void)
       || !SYNC_ConfigPhase(&hadc2, SYNC_W_CHANNEL, ADC_INJECTED_RANK_1, 1U,
                            ADC_DIFFERENTIAL_ENDED))
   {
-    return "an injected group would not configure - check AFE_ON is on "
-           "and that no meter read is in flight";
+    refused = "an injected group would not configure - check AFE_ON is on "
+              "and that no meter read is in flight";
   }
-
-  SYNC_ConfigTrigger();
-
-  s.latest.phase[SYNC_U] = 0;
-  s.latest.phase[SYNC_V] = 0;
-  s.latest.phase[SYNC_W] = 0;
-  s.latest.at = 0U;
-  s.updates = 0U;
-  s.overruns = 0U;
-
-  if (HAL_ADCEx_InjectedStart_IT(&hadc3) != HAL_OK
-      || HAL_ADCEx_InjectedStart(&hadc1) != HAL_OK
-      || HAL_ADCEx_InjectedStart(&hadc2) != HAL_OK)
+  else
   {
-    Board_SyncDisarm();
-    return "an injected group would not start - disarm, check AFE_ON, "
-           "and arm again";
-  }
+    SYNC_ConfigTrigger();
 
-  s.armed = true;
-  return NULL;
+    s.latest.phase[SYNC_U] = 0;
+    s.latest.phase[SYNC_V] = 0;
+    s.latest.phase[SYNC_W] = 0;
+    s.latest.at = 0U;
+    s.updates = 0U;
+    s.overruns = 0U;
+
+    if ((HAL_ADCEx_InjectedStart_IT(&hadc3) != HAL_OK)
+        || (HAL_ADCEx_InjectedStart(&hadc1) != HAL_OK)
+        || (HAL_ADCEx_InjectedStart(&hadc2) != HAL_OK))
+    {
+      Board_SyncDisarm();
+      refused = "an injected group would not start - disarm, check AFE_ON, "
+                "and arm again";
+    }
+    else
+    {
+      s.armed = true;
+    }
+  }
+  return refused;
+}
+
+const char *Board_SyncArm(void)
+{
+  const char *refused = NULL;
+
+  if (!Board_SyncReady())
+  {
+    refused = "no timer to trigger from - TIM1 is not configured, so the "
+              "firmware needs regenerating and reflashing";
+  }
+  else if (s.armed)
+  {
+    /* Already armed is not a refusal. */
+  }
+  else
+  {
+    /* PCSEL is the trap this board has already been caught by twice, and the
+       injected path meets it from the other side. */
+    /* Two ranks need scan mode. */
+    refused = scan_mode_on(
+        &hadc3, "ADC3 would not re-initialise with scan mode on, which the "
+                "two-rank injected sequence needs - reset the board");
+
+    if (refused == NULL)
+    {
+      refused = scan_mode_on(
+          &hadc1, "ADC1 would not re-initialise with scan mode on, which the "
+                  "two-rank injected sequence needs - reset the board");
+    }
+    if (refused == NULL)
+    {
+      refused = arm_groups();
+    }
+  }
+  return refused;
 }
 
 void Board_SyncDisarm(void)
@@ -330,17 +342,15 @@ void Board_SyncDisarm(void)
 
 void Board_SyncState(board_sync_state_t *out)
 {
-  if (out == NULL)
+  if (out != NULL)
   {
-    return;
+    out->ready = Board_SyncReady();
+    out->armed = s.armed;
+    out->updates = s.updates;
+    out->overruns = s.overruns;
+    out->trigger = Board_SyncTrigger();
+    Board_SyncLatest(&out->latest);
   }
-
-  out->ready = Board_SyncReady();
-  out->armed = s.armed;
-  out->updates = s.updates;
-  out->overruns = s.overruns;
-  out->trigger = Board_SyncTrigger();
-  Board_SyncLatest(&out->latest);
 }
 
 bool Board_SyncIrq(void)
@@ -349,20 +359,21 @@ bool Board_SyncIrq(void)
      overflow are the only two flags HAL_ADCEx_InjectedStart_IT enables on
      ADC3. */
   const uint32_t isr = ADC3->ISR;
+  bool           ended = false;
 
   if ((isr & ADC_FLAG_JQOVF) != 0U)
   {
     s.overruns++;
     ADC3->ISR = ADC_FLAG_JQOVF;
   }
-  if ((isr & ADC_FLAG_JEOS) == 0U)
+  if ((isr & ADC_FLAG_JEOS) != 0U)
   {
-    return false;
+    SET_BIT(hadc3.State, HAL_ADC_STATE_INJ_EOC);
+    Board_SyncOnInjected(&hadc3);
+    ADC3->ISR = ADC_FLAG_JEOC | ADC_FLAG_JEOS;
+    ended = true;
   }
-  SET_BIT(hadc3.State, HAL_ADC_STATE_INJ_EOC);
-  Board_SyncOnInjected(&hadc3);
-  ADC3->ISR = ADC_FLAG_JEOC | ADC_FLAG_JEOS;
-  return true;
+  return ended;
 }
 
 /* HAL's weak callbacks, overridden here rather than in core/: main.c holds

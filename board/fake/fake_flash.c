@@ -17,7 +17,7 @@ static uint8_t *fake_sector(void)
 {
   if (!s.ready)
   {
-    memset(s.cells, 0xFF, sizeof s.cells);
+    (void)memset(s.cells, 0xFF, sizeof s.cells);
     s.ready = true;
   }
   return s.cells;
@@ -31,12 +31,13 @@ const void *Board_FlashRecord(void)
 bool Board_FlashRecordWrite(const void *image, uint32_t bytes)
 {
   uint8_t *cells = fake_sector();
+  bool     written = false;
 
-  if ((image == NULL) || ((bytes % BOARD_FLASH_WORD_BYTES) != 0U) || (bytes > sizeof s.cells))
+  if ((image != NULL) && ((bytes % BOARD_FLASH_WORD_BYTES) == 0U) && (bytes <= sizeof s.cells))
   {
-    return false;
+    (void)memset(cells, 0xFF, sizeof s.cells);
+    (void)memcpy(cells, image, bytes);
+    written = true;
   }
-  memset(cells, 0xFF, sizeof s.cells);
-  memcpy(cells, image, bytes);
-  return true;
+  return written;
 }

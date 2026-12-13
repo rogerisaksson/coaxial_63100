@@ -202,13 +202,12 @@ static void xfer_close(void)
 /* A packet given up: the streams stopped, then the end. */
 static void xfer_abort(void)
 {
-  if (!s.dma)
+  if (s.dma)
   {
-    return;
+    dma_stop();
+    xfer_close();
+    s_done = false;
   }
-  dma_stop();
-  xfer_close();
-  s_done = false;
 }
 
 static uint32_t timeout_cycles(void)
@@ -233,17 +232,20 @@ static bool read_due(void)
 {
   static uint32_t last;
   const uint32_t now = Board_Cycles();
+  bool due = true;
 
-  if (Board_PwmIsEnabled() || Board_DaqRunning())
+  if (!Board_PwmIsEnabled() && !Board_DaqRunning())
   {
-    return true;
+    if ((now - last) < (SystemCoreClock / ANGLE_IDLE_HZ))
+    {
+      due = false;
+    }
+    else
+    {
+      last = now;
+    }
   }
-  if ((now - last) < SystemCoreClock / ANGLE_IDLE_HZ)
-  {
-    return false;
-  }
-  last = now;
-  return true;
+  return due;
 }
 
 /* The 20 bits the last packet brought back. */
@@ -306,31 +308,40 @@ static void read_abort(void)
    once both packets are in; *failed if a transfer never finished. */
 static bool read_step(uint32_t *got, bool *failed)
 {
+  bool idle = false;          /* waiting on the bus or the clock: nothing more this call */
+  bool in = false;            /* the reply's 20 bits are in */
+
   *failed = false;
-  for (;;)
+  while (!idle && !in)
   {
     switch (r.step)
     {
     case STEP_IDLE:
       if (!up_a_settle() || !read_due())
       {
-        return false;
+        idle = true;
       }
-      r.reg = s.poll_reg;
-      r.packet = 0U;
-      cs(true);
-      r.at = Board_Cycles();
-      r.step = STEP_SETUP;
+      else
+      {
+        r.reg = s.poll_reg;
+        r.packet = 0U;
+        cs(true);
+        r.at = Board_Cycles();
+        r.step = STEP_SETUP;
+      }
       break;
 
     case STEP_SETUP:
       if (!waited(settle_cycles()))
       {
-        return false;
+        idle = true;
       }
-      xfer_start(read_frame(r.reg));
-      r.at = Board_Cycles();
-      r.step = STEP_XFER;
+      else
+      {
+        xfer_start(read_frame(r.reg));
+        r.at = Board_Cycles();
+        r.step = STEP_XFER;
+      }
       break;
 
     case STEP_XFER:
@@ -341,66 +352,71 @@ static bool read_step(uint32_t *got, bool *failed)
           read_abort();
           *failed = true;
         }
-        return false;
+        idle = true;
       }
-      xfer_close();
-      r.at = Board_Cycles();
-      r.step = STEP_HOLD;
+      else
+      {
+        xfer_close();
+        r.at = Board_Cycles();
+        r.step = STEP_HOLD;
+      }
       break;
 
     case STEP_HOLD:
       if (!waited(settle_cycles()))
       {
-        return false;
+        idle = true;
       }
-      cs(false);
-      if (r.packet == 0U)
+      else
       {
-        r.packet = 1U;            /* the reply comes back on the second */
-        r.at = Board_Cycles();
-        r.step = STEP_GAP;
-        break;
+        cs(false);
+        if (r.packet == 0U)
+        {
+          r.packet = 1U;            /* the reply comes back on the second */
+          r.at = Board_Cycles();
+          r.step = STEP_GAP;
+        }
+        else
+        {
+          r.step = STEP_IDLE;
+          if (r.stale > 0U)
+          {
+            r.stale--;
+          }
+          else
+          {
+            *got = word_in();
+            in = true;
+          }
+        }
       }
-      r.step = STEP_IDLE;
-      if (r.stale > 0U)
-      {
-        r.stale--;
-        break;
-      }
-      *got = word_in();
-      return true;
+      break;
 
     case STEP_GAP:
       if (!up_a_settle())
       {
-        return false;
+        idle = true;
       }
-      cs(true);
-      r.at = Board_Cycles();
-      r.step = STEP_SETUP;
+      else
+      {
+        cs(true);
+        r.at = Board_Cycles();
+        r.step = STEP_SETUP;
+      }
       break;
 
     default:
       r.step = STEP_IDLE;
-      return false;
+      idle = true;
+      break;
     }
   }
+  return in;
 }
 
-bool Board_AngleInit(void)
+/* SPI4 as the A1335 takes it: four 5-bit words, mode 3, the fastest rate the part allows. */
+static bool spi_init(void)
 {
-  GPIO_InitTypeDef gpio = {0};
-
-  __HAL_RCC_GPIOE_CLK_ENABLE();
-  read_abort();
-
-  /* Re-init rather than patch: HAL latches the mode into CFG1/CFG2 at
-     HAL_SPI_Init, so changing the struct alone would configure nothing. */
-  if (HAL_SPI_DeInit(&hspi4) != HAL_OK)
-  {
-    return false;
-  }
-
   hspi4.Init.BaudRatePrescaler = prescaler_under(ANGLE_MAX_HZ);
   /* Four 5-bit words, not one 20-bit one. */
   hspi4.Init.DataSize     = SPI_DATASIZE_5BIT;
@@ -413,22 +429,38 @@ bool Board_AngleInit(void)
   hspi4.Init.NSSPMode     = SPI_NSS_PULSE_DISABLE;
   hspi4.Init.FirstBit     = SPI_FIRSTBIT_MSB;
 
-  if (HAL_SPI_Init(&hspi4) != HAL_OK)
+  return HAL_SPI_Init(&hspi4) == HAL_OK;
+}
+
+bool Board_AngleInit(void)
+{
+  GPIO_InitTypeDef gpio = {0};
+  bool ready = false;
+
+  __HAL_RCC_GPIOE_CLK_ENABLE();
+  read_abort();
+
+  /* Re-init rather than patch: HAL latches the mode into CFG1/CFG2 at
+     HAL_SPI_Init, so changing the struct alone would configure nothing. */
+  if (HAL_SPI_DeInit(&hspi4) == HAL_OK)
   {
-    return false;
+    if (spi_init())
+    {
+      dma_init();
+
+      gpio.Pin = ANGLE_CS_PIN;
+      gpio.Mode = GPIO_MODE_OUTPUT_PP;
+      gpio.Pull = GPIO_NOPULL;
+      gpio.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
+      gpio.Alternate = 0U;
+      HAL_GPIO_Init(ANGLE_CS_PORT, &gpio);
+      cs(false);
+
+      s.ready = true;
+      ready = true;
+    }
   }
-  dma_init();
-
-  gpio.Pin = ANGLE_CS_PIN;
-  gpio.Mode = GPIO_MODE_OUTPUT_PP;
-  gpio.Pull = GPIO_NOPULL;
-  gpio.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
-  gpio.Alternate = 0U;
-  HAL_GPIO_Init(ANGLE_CS_PORT, &gpio);
-  cs(false);
-
-  s.ready = true;
-  return true;
+  return ready;
 }
 
 bool Board_AngleReady(void)
@@ -439,9 +471,7 @@ bool Board_AngleReady(void)
   if (!Board_AfeOn())
   {
     s.ready = false;
-    return false;
   }
-
   return s.ready;
 }
 
@@ -455,46 +485,58 @@ void Board_AngleClock(uint32_t *kernel_hz, uint32_t *bitrate_hz)
    flight gives the bus up first. */
 static bool packet(uint32_t out, uint32_t *in)
 {
-  if (!s.ready)
-  {
-    return false;
-  }
-  read_abort();
-  r.stale = ANGLE_STALE;
-  while (!up_a_settle())
-  {
-  }
+  bool sent = false;
 
-  cs(true);
-  settle();
-  xfer_start(out);
-
-  const uint32_t t0 = Board_Cycles();
-  while (!s_done)
+  if (s.ready)
   {
-    if ((uint32_t)(Board_Cycles() - t0) >= timeout_cycles())
+    read_abort();
+    r.stale = ANGLE_STALE;
+    while (!up_a_settle())
+    {
+    }
+
+    cs(true);
+    settle();
+    xfer_start(out);
+
+    const uint32_t t0 = Board_Cycles();
+    bool timed_out = false;
+
+    while (!s_done)
+    {
+      if ((uint32_t)(Board_Cycles() - t0) >= timeout_cycles())
+      {
+        timed_out = true;
+        break;
+      }
+      Board_StoKeepalive();
+    }
+    if (timed_out)
     {
       xfer_abort();
       cs(false);
-      return false;
     }
-    Board_StoKeepalive();
-  }
-  xfer_close();
+    else
+    {
+      xfer_close();
 
-  settle();
-  cs(false);
+      settle();
+      cs(false);
 
-  if (in != NULL)
-  {
-    *in = word_in();
+      if (in != NULL)
+      {
+        *in = word_in();
+      }
+      sent = true;
+    }
   }
-  return true;
+  return sent;
 }
 
 bool Board_AngleRead(uint8_t reg, uint16_t *value, uint8_t *crc)
 {
   uint32_t got = 0U;
+  bool     read = true;
 
   const uint32_t frame = read_frame(reg);
 
@@ -502,42 +544,46 @@ bool Board_AngleRead(uint8_t reg, uint16_t *value, uint8_t *crc)
   {
     if (!packet(frame, (ask == (ANGLE_ASKS - 1U)) ? &got : NULL))
     {
-      return false;
+      read = false;
+      break;
     }
   }
 
-  if (value != NULL)
+  if (read)
   {
-    *value = (uint16_t)((got >> ANGLE_DATA_SHIFT) & 0xFFFFU);
+    if (value != NULL)
+    {
+      *value = (uint16_t)((got >> ANGLE_DATA_SHIFT) & 0xFFFFU);
+    }
+    if (crc != NULL)
+    {
+      *crc = (uint8_t)(got & ANGLE_CRC_MASK);
+    }
   }
-  if (crc != NULL)
-  {
-    *crc = (uint8_t)(got & ANGLE_CRC_MASK);
-  }
-
-  return true;
+  return read;
 }
 
 /** The A1335's own die, centi-degrees C. */
 bool Board_AngleDie(int32_t *centidegc)
 {
   uint16_t counts = 0U;
+  bool     read = false;
 
-  if ((centidegc == NULL) || !Board_AfeOn())
+  if ((centidegc != NULL) && Board_AfeOn())
   {
-    return false;
-  }
-  /* Another register's reply is no temperature. */
-  if (!Board_AngleRead(ANGLE_REG_TSEN, &counts, NULL)
-      || ((counts >> ANGLE_ID_SHIFT) != ANGLE_ID_TSEN))
-  {
-    return false;
-  }
+    /* Another register's reply is no temperature. */
+    if (Board_AngleRead(ANGLE_REG_TSEN, &counts, NULL)
+        && ((counts >> ANGLE_ID_SHIFT) == ANGLE_ID_TSEN))
+    {
+      const uint32_t eighths = (uint32_t)counts & ANGLE_TEMP_MASK;
+      const float    kelvin = (float)eighths / ANGLE_TEMP_LSB_PER_K;
+      const float    centi = (kelvin - KELVIN_AT_ZERO_C) * CENTI_PER_UNIT;
 
-  const float kelvin = (float)(counts & ANGLE_TEMP_MASK) / ANGLE_TEMP_LSB_PER_K;
-
-  *centidegc = (int32_t)((kelvin - KELVIN_AT_ZERO_C) * CENTI_PER_UNIT);
-  return true;
+      *centidegc = (int32_t)centi;
+      read = true;
+    }
+  }
+  return read;
 }
 
 bool Board_AngleWrite(uint8_t reg, uint8_t value)
@@ -565,72 +611,25 @@ static void note(uint8_t err)
    says why - once, not every poll. */
 static void power_lost(void)
 {
-  if (s.state.loop == BOARD_ANGLE_LOOP_OFF)
+  if (s.state.loop != BOARD_ANGLE_LOOP_OFF)
   {
-    return;
-  }
-  read_abort();
-  {
-    const uint32_t masked = Board_IrqHold();
+    read_abort();
+    {
+      const uint32_t masked = Board_IrqHold();
 
-    s.state.loop = BOARD_ANGLE_LOOP_OFF;
-    s.state.have = false;
-    s.ready = false;
-    Board_IrqRelease(masked);
+      s.state.loop = BOARD_ANGLE_LOOP_OFF;
+      s.state.have = false;
+      s.ready = false;
+      Board_IrqRelease(masked);
+    }
+    note(BOARD_ANGLE_ERR_POWER);
   }
-  note(BOARD_ANGLE_ERR_POWER);
 }
 
-void Board_AnglePoll(void)
+/* A reply's 20 bits into the state: all ones refused as silence, the CRC judged, the ring
+   fed. */
+static void took(uint32_t got)
 {
-  uint32_t got = 0U;
-  bool failed = false;
-
-  /* AFE_ON powers this part too, the same way it powers the BNO08X. */
-  if (!Board_AfeOn())
-  {
-    power_lost();
-    return;
-  }
-
-  if (s.state.loop == BOARD_ANGLE_LOOP_HELD)
-  {
-    read_abort();
-    return;                        /* the host is configuring it */
-  }
-
-  /* Not during the observer's borrow: the part goes with it. A host's hold beside it keeps
-     the part up, and the reads on. */
-  if (Board_PowerAlone(BOARD_RAIL_AFE, BOARD_USER_THERMAL))
-  {
-    read_abort();
-    return;
-  }
-
-  if ((s.state.loop == BOARD_ANGLE_LOOP_OFF) && !Board_AngleInit())
-  {
-    note(BOARD_ANGLE_ERR_INIT);
-    return;                        /* try again next time round */
-  }
-  if (s.state.loop == BOARD_ANGLE_LOOP_OFF)
-  {
-    const uint32_t masked = Board_IrqHold();
-
-    s.state.loop = BOARD_ANGLE_LOOP_RUN;
-    Board_IrqRelease(masked);
-    note(BOARD_ANGLE_ERR_NONE);
-    return;
-  }
-
-  if (!read_step(&got, &failed))
-  {
-    if (failed)
-    {
-      note(BOARD_ANGLE_ERR_READ);
-    }
-    return;
-  }
-
   const uint16_t value = (uint16_t)((got >> ANGLE_DATA_SHIFT) & 0xFFFFU);
   const uint8_t  crc = (uint8_t)(got & ANGLE_CRC_MASK);
 
@@ -643,29 +642,78 @@ void Board_AnglePoll(void)
     s.state.have = false;
     Board_IrqRelease(masked);
     note(BOARD_ANGLE_ERR_SILENT);
-    return;
   }
-
-  const bool bad_crc = (crc != crc4(value));
+  else
   {
-    const uint32_t masked = Board_IrqHold();
-
-    s.state.reg   = r.reg;
-    s.state.value = value;
-    s.state.crc   = crc;
-    s.state.have  = true;
-    s.state.updates++;
-    if (bad_crc)
+    const bool bad_crc = (crc != crc4(value));
     {
-      s.state.crc_errors++;
-    }
-    Board_IrqRelease(masked);
-  }
+      const uint32_t masked = Board_IrqHold();
 
-  const int16_t logged[3] = { (int16_t)value, (int16_t)crc,
-                              (int16_t)r.reg };
-  Board_LogPush(BOARD_LOG_SOURCE_ANGLE, logged, 3U);
-  note(BOARD_ANGLE_ERR_NONE);
+      s.state.reg   = r.reg;
+      s.state.value = value;
+      s.state.crc   = crc;
+      s.state.have  = true;
+      s.state.updates++;
+      if (bad_crc)
+      {
+        s.state.crc_errors++;
+      }
+      Board_IrqRelease(masked);
+    }
+
+    const int16_t logged[3] = { (int16_t)value, (int16_t)crc,
+                                (int16_t)r.reg };
+    Board_LogPush(BOARD_LOG_SOURCE_ANGLE, logged, 3U);
+    note(BOARD_ANGLE_ERR_NONE);
+  }
+}
+
+void Board_AnglePoll(void)
+{
+  uint32_t got = 0U;
+  bool failed = false;
+
+  /* AFE_ON powers this part too, the same way it powers the BNO08X. */
+  if (!Board_AfeOn())
+  {
+    power_lost();
+  }
+  else if (s.state.loop == BOARD_ANGLE_LOOP_HELD)
+  {
+    read_abort();                  /* the host is configuring it */
+  }
+  /* Not during the observer's borrow: the part goes with it. A host's hold beside it keeps
+     the part up, and the reads on. */
+  else if (Board_PowerAlone(BOARD_RAIL_AFE, BOARD_USER_THERMAL))
+  {
+    read_abort();
+  }
+  else if (s.state.loop == BOARD_ANGLE_LOOP_OFF)
+  {
+    if (!Board_AngleInit())
+    {
+      note(BOARD_ANGLE_ERR_INIT);  /* try again next time round */
+    }
+    else
+    {
+      const uint32_t masked = Board_IrqHold();
+
+      s.state.loop = BOARD_ANGLE_LOOP_RUN;
+      Board_IrqRelease(masked);
+      note(BOARD_ANGLE_ERR_NONE);
+    }
+  }
+  else if (!read_step(&got, &failed))
+  {
+    if (failed)
+    {
+      note(BOARD_ANGLE_ERR_READ);
+    }
+  }
+  else
+  {
+    took(got);
+  }
 }
 
 void Board_AngleState(board_angle_state_t *out)
@@ -713,17 +761,18 @@ void Board_AngleResume(void)
 
 bool Board_AnglePollReg(uint8_t reg)
 {
-  if (reg > ANGLE_REG_MASK)
+  bool set = false;
+
+  if (reg <= ANGLE_REG_MASK)       /* six address bits, Figure 31 */
   {
-    return false;                  /* six address bits, Figure 31 */
+    const uint32_t masked = Board_IrqHold();
+
+    s.poll_reg = reg;
+    s.state.have = false;
+    Board_IrqRelease(masked);
+    set = true;
   }
-
-  const uint32_t masked = Board_IrqHold();
-
-  s.poll_reg = reg;
-  s.state.have = false;
-  Board_IrqRelease(masked);
-  return true;
+  return set;
 }
 
 uint8_t Board_AnglePollRegGet(void)

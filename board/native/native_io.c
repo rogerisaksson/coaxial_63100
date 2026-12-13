@@ -8,6 +8,7 @@
    runs once CSTART is set with both streams enabled, and the receiver's stream interrupts. A
    stream's address register holds the low 32 bits of a buffer in this image: the image's own
    high bits restore it. */
+#include "board_hw.h"
 #include "native.h"
 #include "stm32h7xx.h"
 
@@ -37,9 +38,6 @@ DMAMUX_Channel_TypeDef native_dmamux1[3];
 SPI_HandleTypeDef hspi2 = { SPI2, { 0U } };
 SPI_HandleTypeDef hspi4 = { SPI4, { 0U } };
 
-/* The A1335's DMA end (board/src/board_angle.c). */
-void DMA1_Stream0_IRQHandler(void);
-
 static struct
 {
   uint32_t input[PORTS];
@@ -48,14 +46,13 @@ static struct
 
 static uint8_t io_port(const GPIO_TypeDef *port)
 {
-  const uintptr_t p = (uintptr_t)port;
-  const uintptr_t base = (uintptr_t)native_gpio;
+  uint8_t k = 0U;
 
-  if ((p < base) || (p >= base + sizeof(native_gpio)) || (((p - base) % sizeof(GPIO_TypeDef)) != 0U))
+  while ((k < PORTS) && (port != &native_gpio[k]))
   {
-    return PORTS;
+    k++;
   }
-  return (uint8_t)((p - base) / sizeof(GPIO_TypeDef));
+  return k;
 }
 
 static uint32_t io_levels(uint8_t k)
@@ -75,13 +72,13 @@ static uint32_t io_levels(uint8_t k)
 
 void native_io_open(void)
 {
-  memset(native_gpio, 0, sizeof native_gpio);
-  memset(&native_spi2, 0, sizeof native_spi2);
-  memset(&native_spi4, 0, sizeof native_spi4);
-  memset(&native_dma1, 0, sizeof native_dma1);
-  memset(native_dma1_stream, 0, sizeof native_dma1_stream);
-  memset(native_dmamux1, 0, sizeof native_dmamux1);
-  memset(&io, 0, sizeof io);
+  (void)memset(native_gpio, 0, sizeof native_gpio);
+  (void)memset(&native_spi2, 0, sizeof native_spi2);
+  (void)memset(&native_spi4, 0, sizeof native_spi4);
+  (void)memset(&native_dma1, 0, sizeof native_dma1);
+  (void)memset(native_dma1_stream, 0, sizeof native_dma1_stream);
+  (void)memset(native_dmamux1, 0, sizeof native_dmamux1);
+  (void)memset(&io, 0, sizeof io);
   for (uint8_t k = 0U; k < PORTS; k++)
   {
     native_gpio[k].IDR = io_levels(k);
@@ -92,15 +89,14 @@ void HAL_GPIO_Init(GPIO_TypeDef *port, const GPIO_InitTypeDef *init)
 {
   const uint8_t k = io_port(port);
 
-  if ((k >= PORTS) || (init == NULL))
+  if ((k < PORTS) && (init != NULL))
   {
-    return;
-  }
-  const uint32_t pins = init->Pin & 0xFFFFU;
+    const uint32_t pins = init->Pin & 0xFFFFU;
 
-  io.input[k] = (init->Mode == GPIO_MODE_INPUT) ? (io.input[k] | pins) : (io.input[k] & ~pins);
-  io.pullup[k] = (init->Pull == GPIO_PULLUP) ? (io.pullup[k] | pins) : (io.pullup[k] & ~pins);
-  port->IDR = io_levels(k);
+    io.input[k] = (init->Mode == GPIO_MODE_INPUT) ? (io.input[k] | pins) : (io.input[k] & ~pins);
+    io.pullup[k] = (init->Pull == GPIO_PULLUP) ? (io.pullup[k] | pins) : (io.pullup[k] & ~pins);
+    port->IDR = io_levels(k);
+  }
 }
 
 void HAL_GPIO_DeInit(GPIO_TypeDef *port, uint32_t pins)
@@ -120,32 +116,31 @@ void HAL_GPIO_WritePin(GPIO_TypeDef *port, uint16_t pin, GPIO_PinState state)
   const uint8_t k = io_port(port);
   const bool level = (state == GPIO_PIN_SET);
 
-  if (k >= PORTS)
+  if (k < PORTS)
   {
-    return;
+    port->ODR = level ? (port->ODR | pin) : (port->ODR & ~(uint32_t)pin);
+    if ((k == PORT_E) && (pin == GPIO_PIN_4))
+    {
+      a1335_select(level);
+    }
+    if ((k == PORT_B) && (pin == GPIO_PIN_12))
+    {
+      bno085_pin(0U, level);
+    }
+    if ((k == PORT_D) && (pin == GPIO_PIN_9))
+    {
+      bno085_pin(1U, level);
+    }
+    if ((k == PORT_D) && (pin == GPIO_PIN_10))
+    {
+      bno085_pin(2U, level);
+    }
+    if ((k == PORT_A) && (pin == GPIO_PIN_10))
+    {
+      native_keepalive(level);
+    }
+    port->IDR = io_levels(k);
   }
-  port->ODR = level ? (port->ODR | pin) : (port->ODR & ~(uint32_t)pin);
-  if ((k == PORT_E) && (pin == GPIO_PIN_4))
-  {
-    a1335_select(level);
-  }
-  if (k == PORT_B && pin == GPIO_PIN_12)
-  {
-    bno085_pin(0U, level);
-  }
-  if (k == PORT_D && pin == GPIO_PIN_9)
-  {
-    bno085_pin(1U, level);
-  }
-  if (k == PORT_D && pin == GPIO_PIN_10)
-  {
-    bno085_pin(2U, level);
-  }
-  if ((k == PORT_A) && (pin == GPIO_PIN_10))
-  {
-    native_keepalive(level);
-  }
-  port->IDR = io_levels(k);
 }
 
 GPIO_PinState HAL_GPIO_ReadPin(const GPIO_TypeDef *port, uint16_t pin)
@@ -207,9 +202,11 @@ HAL_StatusTypeDef HAL_SPI_TransmitReceive(SPI_HandleTypeDef *hspi, const uint8_t
 static uint8_t *io_address(uint32_t low)
 {
   const uintptr_t base = (uintptr_t)native_gpio;
-  const int32_t   diff = (int32_t)(low - (uint32_t)base);
+  const uint32_t  above = low - (uint32_t)base;
+  const int32_t   diff = (int32_t)above;
+  const intptr_t  at = (intptr_t)base + (intptr_t)diff;
 
-  return (uint8_t *)((uintptr_t)((intptr_t)base + (intptr_t)diff));
+  return (uint8_t *)(uintptr_t)at;
 }
 
 /* SPI4's packet by DMA1, once started: stream 1 out, stream 0 in, the receiver's end. */
@@ -218,28 +215,27 @@ void native_io_poll(void)
   DMA_Stream_TypeDef *const rx = DMA1_Stream0;
   DMA_Stream_TypeDef *const tx = DMA1_Stream1;
 
-  if (((SPI4->CR1 & SPI_CR1_CSTART) == 0U) || ((rx->CR & DMA_SxCR_EN) == 0U)
-      || ((tx->CR & DMA_SxCR_EN) == 0U))
+  if (((SPI4->CR1 & SPI_CR1_CSTART) != 0U) && ((rx->CR & DMA_SxCR_EN) != 0U)
+      && ((tx->CR & DMA_SxCR_EN) != 0U))
   {
-    return;
-  }
-  uint8_t *in = io_address(rx->M0AR);
-  const uint8_t *out = io_address(tx->M0AR);
-  const uint32_t n = (tx->NDTR < rx->NDTR) ? tx->NDTR : rx->NDTR;
+    uint8_t *in = io_address(rx->M0AR);
+    const uint8_t *out = io_address(tx->M0AR);
+    const uint32_t n = (tx->NDTR < rx->NDTR) ? tx->NDTR : rx->NDTR;
 
-  for (uint32_t i = 0U; i < n; i++)
-  {
-    in[i] = a1335_transmit(out[i]);
-  }
-  rx->NDTR = 0U;
-  tx->NDTR = 0U;
-  rx->CR &= ~DMA_SxCR_EN;
-  tx->CR &= ~DMA_SxCR_EN;
-  SPI4->CR1 &= ~SPI_CR1_CSTART;
-  SPI4->SR |= SPI_SR_EOT;
-  DMA1->LISR |= DMA_LISR_TCIF0 | DMA_LISR_TCIF1;
-  if ((rx->CR & DMA_SxCR_TCIE) != 0U)
-  {
-    native_irq(DMA1_Stream0_IRQn, DMA1_Stream0_IRQHandler);
+    for (uint32_t i = 0U; i < n; i++)
+    {
+      in[i] = a1335_transmit(out[i]);
+    }
+    rx->NDTR = 0U;
+    tx->NDTR = 0U;
+    rx->CR &= ~DMA_SxCR_EN;
+    tx->CR &= ~DMA_SxCR_EN;
+    SPI4->CR1 &= ~SPI_CR1_CSTART;
+    SPI4->SR |= SPI_SR_EOT;
+    DMA1->LISR |= DMA_LISR_TCIF0 | DMA_LISR_TCIF1;
+    if ((rx->CR & DMA_SxCR_TCIE) != 0U)
+    {
+      native_irq(DMA1_Stream0_IRQn, DMA1_Stream0_IRQHandler);
+    }
   }
 }

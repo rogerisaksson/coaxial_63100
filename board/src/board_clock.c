@@ -37,12 +37,14 @@ uint32_t Board_HclkHz(void)
 uint8_t Board_SysClkSource(void)
 {
   const uint32_t src = __HAL_RCC_GET_SYSCLK_SOURCE();
+  uint8_t        which = 4U;
 
-  if (src == RCC_SYSCLKSOURCE_STATUS_HSI)    { return 0U; }
-  if (src == RCC_SYSCLKSOURCE_STATUS_CSI)    { return 1U; }
-  if (src == RCC_SYSCLKSOURCE_STATUS_HSE)    { return 2U; }
-  if (src == RCC_SYSCLKSOURCE_STATUS_PLLCLK) { return 3U; }
-  return 4U;
+  if (src == RCC_SYSCLKSOURCE_STATUS_HSI)         { which = 0U; }
+  else if (src == RCC_SYSCLKSOURCE_STATUS_CSI)    { which = 1U; }
+  else if (src == RCC_SYSCLKSOURCE_STATUS_HSE)    { which = 2U; }
+  else if (src == RCC_SYSCLKSOURCE_STATUS_PLLCLK) { which = 3U; }
+  else                                            { /* none of the four */ }
+  return which;
 }
 
 uint32_t Board_Cycles(void)
@@ -55,17 +57,9 @@ bool Board_SysClkOnCrystal(void)
 {
   const uint32_t src = __HAL_RCC_GET_SYSCLK_SOURCE();
 
-  if (src == RCC_SYSCLKSOURCE_STATUS_HSE)
-  {
-    return true;
-  }
-
-  if (src != RCC_SYSCLKSOURCE_STATUS_PLLCLK)
-  {
-    return false;
-  }
-
-  return (RCC->PLLCKSELR & RCC_PLLCKSELR_PLLSRC) == RCC_PLLCKSELR_PLLSRC_HSE;
+  return (src == RCC_SYSCLKSOURCE_STATUS_HSE)
+         || ((src == RCC_SYSCLKSOURCE_STATUS_PLLCLK)
+             && ((RCC->PLLCKSELR & RCC_PLLCKSELR_PLLSRC) == RCC_PLLCKSELR_PLLSRC_HSE));
 }
 
 /* Enables the Cortex-M7 cycle counter. */

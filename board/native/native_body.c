@@ -4,6 +4,7 @@
 #include "board_drive.h"
 #include "board_power.h"
 #include "board_units.h"
+#include "fake.h"
 #include "modbus_crc.h"
 #include "native.h"
 
@@ -13,38 +14,45 @@
 
 static uint32_t nb_round_u32(double x)
 {
-  if (!isfinite(x) || x <= 0.0)
+  uint32_t out;
+
+  if (!isfinite(x) || (x <= 0.0))
   {
-    return 0U;
+    out = 0U;
   }
-  if (x >= (double)UINT32_MAX)
+  else if (x >= (double)UINT32_MAX)
   {
-    return UINT32_MAX;
+    out = UINT32_MAX;
   }
-  return (uint32_t)llround(x);
+  else
+  {
+    out = (uint32_t)llround(x);
+  }
+  return out;
 }
 
 static int32_t nb_round_i32(double x)
 {
+  int32_t out;
+
   if (!isfinite(x))
   {
-    return 0;
+    out = 0;
   }
-  if (x >= (double)INT32_MAX)
+  else if (x >= (double)INT32_MAX)
   {
-    return INT32_MAX;
+    out = INT32_MAX;
   }
-  if (x <= (double)INT32_MIN)
+  else if (x <= (double)INT32_MIN)
   {
-    return INT32_MIN;
+    out = INT32_MIN;
   }
-  return (int32_t)llround(x);
+  else
+  {
+    out = (int32_t)llround(x);
+  }
+  return out;
 }
-
-/* The fake board's stack (board/fake/fake_uart.c). */
-void fake_advance(uint32_t us);
-void fake_hear_frame(uint8_t port, const uint8_t *data, uint16_t len);
-uint16_t fake_said(uint8_t port, uint8_t *out, uint16_t cap);
 
 static struct
 {
@@ -56,7 +64,7 @@ static struct
 
 void native_body_clear(void)
 {
-  memset(&b, 0, sizeof b);
+  (void)memset(&b, 0, sizeof b);
 }
 
 bool native_body_is_attached(void)
@@ -82,30 +90,30 @@ void native_body_step(float d0, float d1, float d2, bool driven, float ts, float
     const float v0 = b.motor.p.vdc * (duty[0] - mean);
     const float v1 = b.motor.p.vdc * (duty[1] - mean);
     const float v2 = b.motor.p.vdc * (duty[2] - mean);
-    const float va = (2.0f * v0 - v1 - v2) / 3.0f;
+    const float va = ((2.0f * v0) - v1 - v2) / 3.0f;
     const float vb = (v1 - v2) * INV_SQRT3_F;
     const float c = b.motor.c;
     const float sn = b.motor.s;
-    const float vd = va * c + vb * sn;
-    const float vq = vb * c - va * sn;
+    const float vd = (va * c) + (vb * sn);
+    const float vq = (vb * c) - (va * sn);
     const uint8_t sub = (b.motor.p.sub == 0U) ? 1U : b.motor.p.sub;
     const float dt = ts / (float)sub;
 
     for (uint8_t k = 0U; k < sub; k++)
     {
-      const float did = (vd - b.motor.p.r * b.motor.id
-                         + b.motor.omega * b.motor.p.lq * b.motor.iq) / b.motor.p.ld;
-      const float diq = (vq - b.motor.p.r * b.motor.iq
-                         - b.motor.omega * b.motor.p.ld * b.motor.id
-                         - b.motor.omega * b.motor.p.lambda) / b.motor.p.lq;
+      const float did = (vd - (b.motor.p.r * b.motor.id)
+                         + (b.motor.omega * b.motor.p.lq * b.motor.iq)) / b.motor.p.ld;
+      const float diq = (vq - (b.motor.p.r * b.motor.iq)
+                         - (b.motor.omega * b.motor.p.ld * b.motor.id)
+                         - (b.motor.omega * b.motor.p.lambda)) / b.motor.p.lq;
 
       b.motor.id += did * dt;
       b.motor.iq += diq * dt;
-      b.motor.theta = drive_wrap(b.motor.theta + b.motor.omega * dt);
+      b.motor.theta = drive_wrap(b.motor.theta + (b.motor.omega * dt));
     }
     const float torque = 1.5f * b.motor.p.pole_pairs
-                         * (b.motor.p.lambda * b.motor.iq
-                            + (b.motor.p.ld - b.motor.p.lq) * b.motor.id * b.motor.iq);
+                         * ((b.motor.p.lambda * b.motor.iq)
+                            + ((b.motor.p.ld - b.motor.p.lq) * b.motor.id * b.motor.iq));
 
     b.tau_sum += (double)torque * (double)ts;
     b.tau_s += (double)ts;
@@ -114,7 +122,7 @@ void native_body_step(float d0, float d1, float d2, bool driven, float ts, float
   {
     b.motor.id = 0.0f;
     b.motor.iq = 0.0f;
-    b.motor.theta = drive_wrap(b.motor.theta + b.motor.omega * ts);
+    b.motor.theta = drive_wrap(b.motor.theta + (b.motor.omega * ts));
     b.tau_s += (double)ts;
   }
 }
@@ -125,7 +133,7 @@ void native_body_step(float d0, float d1, float d2, bool driven, float ts, float
 int native_body_attach(double r, double ld, double lq, double lambda, double pole_pairs,
                        double vdc, double kp, double ki, double i_max, double i_trip)
 {
-  memset(&b, 0, sizeof b);
+  (void)memset(&b, 0, sizeof b);
   drive_model_defaults(&b.motor.p);
   b.motor.p.r = (float)r;
   b.motor.p.ld = (float)ld;
@@ -154,8 +162,9 @@ int native_body_attach(double r, double ld, double lq, double lambda, double pol
 
   const board_cal_t *cal = Board_Cal();
   const double told = (double)cal->shunt_uohm * (double)cal->amp_gain_ppm * 1e-12;
+  int status = -1;
   const double v_per_a = native_afe_v_per_a();
-  const int32_t ppm = (v_per_a > 0.0) ? nb_round_i32((told / v_per_a - 1.0) * 1e6) : 0;
+  const int32_t ppm = (v_per_a > 0.0) ? nb_round_i32(((told / v_per_a) - 1.0) * 1e6) : 0;
 
   (void)Board_PowerAcquire(BOARD_RAIL_AFE, BOARD_USER_HOST);
   fake_advance(25000U);                      /* settle STO interlock on the 5 kHz pilot */
@@ -171,18 +180,14 @@ int native_body_attach(double r, double ld, double lq, double lambda, double pol
   }
   Board_DriveParamsFromCal();
   (void)Board_PwmClearFault();
-  if (!Board_PwmEnable())
+  if (Board_PwmEnable())
   {
-    return -1;
+    (void)Board_DriveSetpoint(0U, 0);
+    (void)Board_DriveSetpoint(1U, 0);
+    (void)Board_DriveSetpoint(4U, 2000000000);
+    status = (Board_DriveSetMode((uint8_t)DRIVE_HOLD) != NULL) ? -2 : 0;
   }
-  (void)Board_DriveSetpoint(0U, 0);
-  (void)Board_DriveSetpoint(1U, 0);
-  (void)Board_DriveSetpoint(4U, 2000000000);
-  if (Board_DriveSetMode((uint8_t)DRIVE_HOLD) != NULL)
-  {
-    return -2;
-  }
-  return 0;
+  return status;
 }
 
 /** Update the coupled motor's mechanical angle (rad), angular velocity (rad/s) and DC link (V),
@@ -267,7 +272,7 @@ double native_body_tick(uint8_t unit, int32_t iq_ma, double theta_mech, double o
   }
   else
   {
-    const uint16_t r_crc = modbus_crc16(rsp, (size_t)(got - 2U));
+    const uint16_t r_crc = modbus_crc16(rsp, (size_t)got - 2U);
     const uint16_t rx_crc = (uint16_t)rsp[got - 2U] | (uint16_t)((uint16_t)rsp[got - 1U] << 8);
 
     if ((r_crc != rx_crc) || ((rsp[1] & 0x80U) != 0U))
@@ -284,7 +289,9 @@ double native_body_tick(uint8_t unit, int32_t iq_ma, double theta_mech, double o
   return native_body_torque();
 }
 
-typedef double (*native_body_tick_t)(uint8_t, int32_t, double, double, double, uint64_t, int32_t *);
+typedef double (*native_body_tick_t)(uint8_t unit, int32_t iq_ma, double theta_mech,
+                                     double omega_mech, double vdc, uint64_t target_us,
+                                     int32_t *err_out);
 
 /** Step an entire extremity bus's boards in one C call (GIL released for the whole limb). */
 void native_body_limb_tick(const native_body_tick_t *ticks, int count, const uint8_t *units,

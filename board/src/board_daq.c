@@ -91,11 +91,18 @@ static daq_t *engine(void)
   return &s.daq;
 }
 
+/** Cycles for a microsecond interval. */
+static uint64_t cycles_of(uint32_t interval_us)
+{
+  const uint32_t per_us = SystemCoreClock / US_PER_S;
+
+  return (uint64_t)interval_us * (uint64_t)per_us;
+}
+
 /** Cycles for a microsecond interval, saturated. */
 static uint32_t interval_cycles(uint32_t interval_us)
 {
-  const uint64_t cycles = (uint64_t)interval_us
-                          * (uint64_t)(SystemCoreClock / US_PER_S);
+  const uint64_t cycles = cycles_of(interval_us);
 
   return (cycles > (uint64_t)UINT32_MAX) ? UINT32_MAX : (uint32_t)cycles;
 }
@@ -112,73 +119,78 @@ uint32_t Board_DaqAvailable(void)
 
 uint8_t *Board_DaqLend(uint32_t bytes)
 {
-  daq_t *d = engine();
+  daq_t   *d = engine();
+  uint8_t *lent = NULL;
 
-  if (d->running || (bytes > DAQ_BYTES))
+  if (!d->running && (bytes <= DAQ_BYTES))
   {
-    return NULL;
+    d->head = 0U;
+    d->tail = 0U;
+    lent = s_buf;
   }
-  d->head = 0U;
-  d->tail = 0U;
-  return s_buf;
+  return lent;
 }
 
 /** True when the injected sequence converts every selected field: the three
     phases, and the DC link and NTC that ride rank 2. */
 static bool only_injected(const daq_t *d)
 {
-  for (uint8_t f = 0U; f < d->task.fields; f++)
+  bool only = true;
+
+  for (uint8_t f = 0U; (f < d->task.fields) && only; f++)
   {
-    if (!Board_AdcInjected(d->task.order[f]))
-    {
-      return false;
-    }
+    only = Board_AdcInjected(d->task.order[f]);
   }
-  return true;
+  return only;
 }
 
 /** The checks that need no field list. */
 static const char *refused_before_fields(const board_daq_config_t *cfg)
 {
+  const char *why = NULL;
+
   if (cfg == NULL)
   {
-    return "no configuration given - pass one";
+    why = "no configuration given - pass one";
   }
-  if (engine()->running)
+  else if (engine()->running)
   {
-    return "a task is running - stop it first, because a stride that "
-           "changed under a half-drained buffer would hand out records of "
-           "two shapes with nothing to say which was which";
+    why = "a task is running - stop it first, because a stride that "
+          "changed under a half-drained buffer would hand out records of "
+          "two shapes with nothing to say which was which";
   }
-  if ((cfg->clock != BOARD_DAQ_CLOCK_SOFTWARE) &&
-      (cfg->clock != BOARD_DAQ_CLOCK_TIM1))
+  else if ((cfg->clock != BOARD_DAQ_CLOCK_SOFTWARE) &&
+           (cfg->clock != BOARD_DAQ_CLOCK_TIM1))
   {
-    return "clock is 0 for the main loop or 1 for the injected group";
+    why = "clock is 0 for the main loop or 1 for the injected group";
   }
-  if (cfg->decimate == 0U)
+  else if (cfg->decimate == 0U)
   {
-    return "decimate counts triggers, so the smallest is 1";
+    why = "decimate counts triggers, so the smallest is 1";
   }
-  if ((uint64_t)cfg->interval_us * (uint64_t)(SystemCoreClock / US_PER_S)
-      > (uint64_t)UINT32_MAX)
+  else if (cycles_of(cfg->interval_us) > (uint64_t)UINT32_MAX)
   {
-    return "interval_us is more than the cycle counter can express - it is "
-           "32 bits at 475 MHz and comes round every 9.04 s. Sample faster "
-           "and decimate, or drive it from the host";
+    why = "interval_us is more than the cycle counter can express - it is "
+          "32 bits at 475 MHz and comes round every 9.04 s. Sample faster "
+          "and decimate, or drive it from the host";
   }
-  if (cfg->accumulate > DAQ_MAX_ADDITIONS)
+  else if (cfg->accumulate > DAQ_MAX_ADDITIONS)
   {
     /* The record's sum is int32 and a single-ended code reaches 65535, so
        beyond this the sum wraps and the host divides a negative by the count
        and calls it a mean. */
-    return "accumulate is at most 32767 - beyond that the record's sum "
-           "overflows a signed 32-bit total and stops being a measurement";
+    why = "accumulate is at most 32767 - beyond that the record's sum "
+          "overflows a signed 32-bit total and stops being a measurement";
   }
-  if (!Board_AdcSetSampleTime(cfg->sample_time))
+  else if (!Board_AdcSetSampleTime(cfg->sample_time))
   {
-    return "sample_time is 0 to 7, shortest window first";
+    why = "sample_time is 0 to 7, shortest window first";
   }
-  return NULL;
+  else
+  {
+    /* Every check passed. */
+  }
+  return why;
 }
 
 /** Field order is the channel table's order, so a host reading the layout
@@ -190,9 +202,10 @@ static uint8_t select_fields(uint16_t mask, uint8_t *order)
 
   for (uint8_t i = 0U; (i < rows) && (i < DAQ_MAX_CHANNELS); i++)
   {
-    if ((mask & (1U << i)) != 0U)
+    if ((mask & ((uint32_t)1U << i)) != 0U)
     {
-      order[count++] = i;
+      order[count] = i;
+      count++;
     }
   }
   return count;
@@ -202,79 +215,80 @@ static uint8_t select_fields(uint16_t mask, uint8_t *order)
 static const char *refused_with_fields(const board_daq_config_t *cfg,
                                        const daq_t *d)
 {
+  const char *why = NULL;
+
   if (d->task.fields == 0U)
   {
-    return "no channels selected - the mask is over the rows of 0x6D kind 0";
+    why = "no channels selected - the mask is over the rows of 0x6D kind 0";
   }
-
   /* TIM1 clock means the injected group, and that group converts the three
      phases and nothing else. */
-  if ((cfg->clock == BOARD_DAQ_CLOCK_TIM1) && !only_injected(d))
+  else if ((cfg->clock == BOARD_DAQ_CLOCK_TIM1) && !only_injected(d))
   {
-    return "the TIM1 clock carries what the injected sequence converts - "
-           "the three phases, and the DC link and the NTC on rank 2. Any "
-           "other channel has to come through the meter on the software "
-           "clock";
+    why = "the TIM1 clock carries what the injected sequence converts - "
+          "the three phases, and the DC link and the NTC on rank 2. Any "
+          "other channel has to come through the meter on the software "
+          "clock";
   }
-  if ((cfg->accumulate == 0U) && d->filtering)
+  else if ((cfg->accumulate == 0U) && d->filtering)
   {
-    return "a clock-closed record and a filter are alternatives: a "
-           "fixed-rate filter needs a fixed decimation, and a window's "
-           "length is whatever the loop managed. Ask for an accumulate, "
-           "or clear the filter";
+    why = "a clock-closed record and a filter are alternatives: a "
+          "fixed-rate filter needs a fixed decimation, and a window's "
+          "length is whatever the loop managed. Ask for an accumulate, "
+          "or clear the filter";
   }
-  if ((cfg->sensors >> DAQ_MAX_SENSORS) != 0U)
+  else if ((cfg->sensors >> DAQ_MAX_SENSORS) != 0U)
   {
-    return "the sensor mask has five bits: orientation, acceleration, "
-           "rotation rate, magnetic field, shaft angle";
+    why = "the sensor mask has five bits: orientation, acceleration, "
+          "rotation rate, magnetic field, shaft angle";
   }
-  if ((cfg->sensors != 0U) && (cfg->clock == BOARD_DAQ_CLOCK_TIM1))
+  else if ((cfg->sensors != 0U) && (cfg->clock == BOARD_DAQ_CLOCK_TIM1))
   {
-    return "sensor fields ride the software clock only - the poll "
-           "records belong to the main loop, and a TIM1-clocked record "
-           "closes inside ADC3's interrupt, which would read them torn";
+    why = "sensor fields ride the software clock only - the poll "
+          "records belong to the main loop, and a TIM1-clocked record "
+          "closes inside ADC3's interrupt, which would read them torn";
   }
-  return NULL;
+  else
+  {
+    /* Every check passed. */
+  }
+  return why;
 }
 
 const char *Board_DaqConfigure(const board_daq_config_t *cfg)
 {
   const char *refusal = refused_before_fields(cfg);
 
-  if (refusal != NULL)
+  if (refusal == NULL)
   {
-    return refusal;
+    daq_t *d = engine();
+    daq_task_t task;
+
+    (void)memset(&task, 0, sizeof(task));
+    task.fields = select_fields(cfg->channels, task.order);
+    /* The refusals over the fields read them off the engine's task, so the
+       order is set before they run and the rest only once they pass. */
+    d->task.fields = task.fields;
+    (void)memcpy(d->task.order, task.order, sizeof(task.order));
+    refusal = refused_with_fields(cfg, d);
+    if (refusal == NULL)
+    {
+      task.accumulate = cfg->accumulate;
+      task.decimate = cfg->decimate;
+      task.interval_cycles = interval_cycles(cfg->interval_us);
+      task.pins = (cfg->digital != 0U) ? Board_DigitalSampledCount() : 0U;
+      task.sensors = cfg->sensors;
+      task.records = cfg->records;
+      task.adapt = (cfg->adapt != 0U);
+      daq_begin(d, &task);
+
+      s.cfg = *cfg;
+      /* Remembered here, where the ASK is still visible. */
+      s.rate_auto = (cfg->interval_us == 0U) && (cfg->records == 0U);
+      s.lost_power = false;
+    }
   }
-
-  daq_t *d = engine();
-  daq_task_t task;
-
-  memset(&task, 0, sizeof(task));
-  task.fields = select_fields(cfg->channels, task.order);
-  /* The refusals over the fields read them off the engine's task, so the
-     order is set before they run and the rest only once they pass. */
-  d->task.fields = task.fields;
-  memcpy(d->task.order, task.order, sizeof(task.order));
-  refusal = refused_with_fields(cfg, d);
-  if (refusal != NULL)
-  {
-    return refusal;
-  }
-
-  task.accumulate = cfg->accumulate;
-  task.decimate = cfg->decimate;
-  task.interval_cycles = interval_cycles(cfg->interval_us);
-  task.pins = (cfg->digital != 0U) ? Board_DigitalSampledCount() : 0U;
-  task.sensors = cfg->sensors;
-  task.records = cfg->records;
-  task.adapt = (cfg->adapt != 0U);
-  daq_begin(d, &task);
-
-  s.cfg = *cfg;
-  /* Remembered here, where the ASK is still visible. */
-  s.rate_auto = (cfg->interval_us == 0U) && (cfg->records == 0U);
-  s.lost_power = false;
-  return NULL;
+  return refusal;
 }
 
 const char *Board_DaqSetFilter(const void *sections, uint8_t count,
@@ -302,14 +316,13 @@ const char *Board_DaqSetTone(uint32_t hz, uint32_t rate_hz,
 
 void Board_DaqTonePoll(void)
 {
-  if (s.cfg.clock != BOARD_DAQ_CLOCK_SOFTWARE)
+  if (s.cfg.clock == BOARD_DAQ_CLOCK_SOFTWARE)
   {
-    return;
+    /* The burst is bounded because this runs beside the link: RTU discards a
+       frame whose characters arrive more than t1.5 apart, and the bound was
+       measured against exactly that (board_limits.h). */
+    daq_tone_poll(engine(), Board_Cycles(), BOARD_DAQ_TONE_BURST);
   }
-  /* The burst is bounded because this runs beside the link: RTU discards a
-     frame whose characters arrive more than t1.5 apart, and the bound was
-     measured against exactly that (board_limits.h). */
-  daq_tone_poll(engine(), Board_Cycles(), BOARD_DAQ_TONE_BURST);
 }
 
 bool Board_DaqRunning(void)
@@ -335,24 +348,28 @@ void Board_DaqSetInterval(uint32_t interval_us)
 
 const char *Board_DaqStart(void)
 {
-  daq_t *d = engine();
+  daq_t      *d = engine();
+  const char *why = NULL;
 
   if (d->stride == 0U)
   {
-    return "nothing configured to start - configure the task first";
+    why = "nothing configured to start - configure the task first";
   }
-  if (d->running)
+  else if (d->running)
   {
-    return "already running - stop it first, or leave it be";
+    why = "already running - stop it first, or leave it be";
   }
-  if (!Board_AfeOn())
+  else if (!Board_AfeOn())
   {
-    return "AFE_ON is off, and it powers the converter's reference - every "
-           "channel would read exact mid-scale, which is not a measurement";
+    why = "AFE_ON is off, and it powers the converter's reference - every "
+          "channel would read exact mid-scale, which is not a measurement";
   }
-  s.lost_power = false;
-  (void)daq_start(d, Board_Cycles());
-  return NULL;
+  else
+  {
+    s.lost_power = false;
+    (void)daq_start(d, Board_Cycles());
+  }
+  return why;
 }
 
 void Board_DaqStop(void)
@@ -364,82 +381,78 @@ void Board_DaqTakeLive(board_daq_live_t *out)
 {
   daq_live_t live;
 
-  if (out == NULL)
+  if (out != NULL)
   {
-    return;
-  }
-  daq_take_live(engine(), &live);
-  out->fresh = live.fresh;
-  out->first = live.first;
-  out->last = live.last;
-  out->digital = live.digital;
-  for (uint8_t f = 0U; f < BOARD_DAQ_MAX_CHANNELS; f++)
-  {
-    out->slot[f].sum = live.slot[f].sum;
-    out->slot[f].additions = live.slot[f].additions;
-    out->slot[f].lowest = live.slot[f].lowest;
-    out->slot[f].highest = live.slot[f].highest;
+    daq_take_live(engine(), &live);
+    out->fresh = live.fresh;
+    out->first = live.first;
+    out->last = live.last;
+    out->digital = live.digital;
+    for (uint8_t f = 0U; f < BOARD_DAQ_MAX_CHANNELS; f++)
+    {
+      out->slot[f].sum = live.slot[f].sum;
+      out->slot[f].additions = live.slot[f].additions;
+      out->slot[f].lowest = live.slot[f].lowest;
+      out->slot[f].highest = live.slot[f].highest;
+    }
   }
 }
 
 void Board_DaqState(board_daq_state_t *out)
 {
-  if (out == NULL)
+  if (out != NULL)
   {
-    return;
+    const daq_t *d = engine();
+
+    out->running = d->running;
+    out->done = d->done;
+    out->lost_power = s.lost_power;
+    out->stride = d->stride;
+    out->fields = d->task.fields;
+    out->available = daq_available(d);
+    out->produced = d->produced;
+    out->dropped = d->dropped;
+    /* What the ring holds at this stride, not what it holds in bytes: a level
+       is a fraction of something, and DAQ_BYTES is not what a host counts
+       records against. */
+    out->capacity = daq_capacity(d);
+    out->worst = d->worst;
+    out->rung = d->rung;
+    out->rungs = d->rungs_held;
+    out->rung_changes = d->rung_changes;
+    out->triggers = d->triggers;
+    out->config = s.cfg;
+    /* The accumulate is the rung's while a ladder runs: what the engine is
+       summing, not what the wire first asked for. */
+    out->config.accumulate = d->task.accumulate;
   }
-
-  const daq_t *d = engine();
-
-  out->running = d->running;
-  out->done = d->done;
-  out->lost_power = s.lost_power;
-  out->stride = d->stride;
-  out->fields = d->task.fields;
-  out->available = daq_available(d);
-  out->produced = d->produced;
-  out->dropped = d->dropped;
-  /* What the ring holds at this stride, not what it holds in bytes: a level
-     is a fraction of something, and DAQ_BYTES is not what a host counts
-     records against. */
-  out->capacity = daq_capacity(d);
-  out->worst = d->worst;
-  out->rung = d->rung;
-  out->rungs = d->rungs_held;
-  out->rung_changes = d->rung_changes;
-  out->triggers = d->triggers;
-  out->config = s.cfg;
-  /* The accumulate is the rung's while a ladder runs: what the engine is
-     summing, not what the wire first asked for. */
-  out->config.accumulate = d->task.accumulate;
 }
 
 bool Board_DaqField(uint8_t field, uint8_t *channel)
 {
   const daq_t *d = engine();
+  bool         known = false;
 
-  if ((field >= d->task.fields) || (channel == NULL))
+  if ((field < d->task.fields) && (channel != NULL))
   {
-    return false;
+    *channel = d->task.order[field];
+    known = true;
   }
-  *channel = d->task.order[field];
-  return true;
+  return known;
 }
 
 /** AFE_ON off means every channel reads exact mid-scale - it powers the ADC
     reference, not just the signal path. */
 static bool powered(daq_t *d)
 {
-  if (Board_AfeOn())
-  {
-    return true;
-  }
-  if (d->running)
+  const bool on = Board_AfeOn();
+
+  if (!on && d->running)
   {
     daq_lose_power(d);
     s.lost_power = true;
   }
-  return false;
+  return on;
 }
 
 void Board_DaqPoll(void)
@@ -449,36 +462,34 @@ void Board_DaqPoll(void)
   int32_t uv;
   int32_t scaled;
 
-  if (!d->running || (s.cfg.clock != BOARD_DAQ_CLOCK_SOFTWARE) || !powered(d))
+  if (d->running && (s.cfg.clock == BOARD_DAQ_CLOCK_SOFTWARE) && powered(d))
   {
-    return;
-  }
+    /* The generator is a SOURCE, in the converter's place: with a tone on, the
+       meter is not read at all, so what the ring holds is arithmetic with a
+       known answer and nothing of the board's analog front end. */
+    if (d->tone.on)
+    {
+      Board_DaqTonePoll();
+    }
+    else
+    {
+      if (d->next_field == 0U)
+      {
+        daq_sweep_begin(d, Board_Cycles(), digital_now());
+      }
 
-  /* The generator is a SOURCE, in the converter's place: with a tone on, the
-     meter is not read at all, so what the ring holds is arithmetic with a
-     known answer and nothing of the board's analog front end. */
-  if (d->tone.on)
-  {
-    Board_DaqTonePoll();
-    return;
+      /* Not throttled; a meter busy is tried again next turn, a sweep with more fields
+         read on. */
+      if (Board_AdcRead(d->task.order[d->next_field], &raw, &uv, &scaled))
+      {
+        daq_live_insert(d, d->next_field, raw, d->pending_at, d->pending_digital);
+        if (daq_sweep_put(d, raw))
+        {
+          daq_sweep_close(d, Board_Cycles());
+        }
+      }
+    }
   }
-
-  if (d->next_field == 0U)
-  {
-    daq_sweep_begin(d, Board_Cycles(), digital_now());
-  }
-
-  /* Not throttled. */
-  if (!Board_AdcRead(d->task.order[d->next_field], &raw, &uv, &scaled))
-  {
-    return;                        /* the meter is busy; try again next turn */
-  }
-  daq_live_insert(d, d->next_field, raw, d->pending_at, d->pending_digital);
-  if (!daq_sweep_put(d, raw))
-  {
-    return;                        /* more fields to read this sweep */
-  }
-  daq_sweep_close(d, Board_Cycles());
 }
 
 void Board_DaqOnInjected(const board_sync_sample_t *sample)
@@ -486,24 +497,22 @@ void Board_DaqOnInjected(const board_sync_sample_t *sample)
   daq_t *d = &s.daq;
   int32_t values[DAQ_MAX_CHANNELS];
 
-  if (!d->running || (s.cfg.clock != BOARD_DAQ_CLOCK_TIM1) ||
-      (sample == NULL) || !powered(d))
+  if (d->running && (s.cfg.clock == BOARD_DAQ_CLOCK_TIM1) &&
+      (sample != NULL) && powered(d))
   {
-    return;
+    const uint32_t at = Board_Cycles();
+    const uint32_t digital = digital_now();
+
+    /* Through the record, as the software clock's conversions are (read_index). */
+    for (uint8_t f = 0U; f < d->task.fields; f++)
+    {
+      const uint8_t index = d->task.order[f];
+
+      values[f] = Board_CalApply(index, Board_AdcInjectedSlot(index, sample));
+      daq_live_insert(d, f, values[f], at, digital);
+    }
+    daq_feed(d, values, at, digital);
   }
-
-  const uint32_t at = Board_Cycles();
-  const uint32_t digital = digital_now();
-
-  /* Through the record, as the software clock's conversions are (read_index). */
-  for (uint8_t f = 0U; f < d->task.fields; f++)
-  {
-    const uint8_t index = d->task.order[f];
-
-    values[f] = Board_CalApply(index, Board_AdcInjectedSlot(index, sample));
-    daq_live_insert(d, f, values[f], at, digital);
-  }
-  daq_feed(d, values, at, digital);
 }
 
 uint16_t Board_DaqTake(uint8_t *out, uint16_t max_records)

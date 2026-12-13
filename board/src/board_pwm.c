@@ -1,5 +1,6 @@
 /** board_pwm.c - TIM1 gate drivers: duty in, gates out, interlocks. */
 #include "board_pwm_internal.h"
+#include "board_hw.h"
 
 #include <stddef.h>
 
@@ -42,16 +43,21 @@ static void follow_compares(void)
 
 bool Board_PwmReady(void)
 {
+  bool ready = true;
+
   /* Clocked, and counting over a period somebody chose. */
   if (board_pwm_s.arr == 0U)
   {
     if (((RCC->APB2ENR & RCC_APB2ENR_TIM1EN) == 0U) || (TIM1->ARR == 0U))
     {
-      return false;
+      ready = false;
     }
-    board_pwm_s.arr = TIM1->ARR;
+    else
+    {
+      board_pwm_s.arr = TIM1->ARR;
+    }
   }
-  return true;
+  return ready;
 }
 
 uint32_t Board_PwmPeriod(void)
@@ -61,9 +67,15 @@ uint32_t Board_PwmPeriod(void)
 
 bool Board_PwmSetPeriod(uint16_t arr)
 {
-  if (!Board_PwmReady() || (arr < 64U)) { return false; }
-  TIM1->ARR = board_pwm_s.arr = (uint32_t)arr;
-  return true;
+  bool set = false;
+
+  if (Board_PwmReady() && (arr >= 64U))
+  {
+    board_pwm_s.arr = (uint32_t)arr;
+    TIM1->ARR = (uint32_t)arr;
+    set = true;
+  }
+  return set;
 }
 
 bool Board_PwmFault(void)
@@ -110,23 +122,24 @@ bool Board_PwmSetBreakBypass(bool on)
 {
   /* Clearing the latch is not enough: with BKE set and PE15 low the break is
      a level, so the hardware holds MOE clear and software cannot set it. */
-  if (!Board_PwmReady())
-  {
-    return false;
-  }
+  bool set = false;
 
-  const uint32_t masked = Board_IrqHold();
-  if (on)
+  if (Board_PwmReady())
   {
-    TIM1->BDTR &= ~TIM_BDTR_BKE;
-    TIM1->SR = ~TIM_SR_BIF;
+    const uint32_t masked = Board_IrqHold();
+    if (on)
+    {
+      TIM1->BDTR &= ~TIM_BDTR_BKE;
+      TIM1->SR = ~TIM_SR_BIF;
+    }
+    else
+    {
+      TIM1->BDTR |= TIM_BDTR_BKE;
+    }
+    Board_IrqRelease(masked);
+    set = true;
   }
-  else
-  {
-    TIM1->BDTR |= TIM_BDTR_BKE;
-  }
-  Board_IrqRelease(masked);
-  return true;
+  return set;
 }
 
 bool Board_PwmBreakBypassed(void)
@@ -136,44 +149,43 @@ bool Board_PwmBreakBypassed(void)
 
 bool Board_PwmClearFault(void)
 {
-  if (!Board_PwmReady())
-  {
-    return false;
-  }
+  bool cleared = false;
 
-  /* Clearing the latch does not re-enable anything: the caller has to arm
-     again, deliberately, after it has decided the fault is gone. */
-  TIM1->SR = ~TIM_SR_BIF;
-  return true;
+  if (Board_PwmReady())
+  {
+    /* Clearing the latch does not re-enable anything: the caller has to arm
+       again, deliberately, after it has decided the fault is gone. */
+    TIM1->SR = ~TIM_SR_BIF;
+    cleared = true;
+  }
+  return cleared;
 }
 
 bool Board_PwmEnable(void)
 {
-  if (!Board_PwmReady())
-  {
-    return false;
-  }
-  if (((TIM1->SR & TIM_SR_BIF) != 0U) && !Board_PwmBreakBypassed())
-  {
-    return false;               /* a latched break outranks any request */
-  }
+  bool armed = false;
 
-  /* Arm at zero, always. */
-  const uint32_t masked = Board_IrqHold();
-  TIM1->CCR1 = 0U;
-  TIM1->CCR2 = 0U;
-  TIM1->CCR3 = 0U;
-
-  for (uint8_t phase = 0U; phase < BOARD_PWM_PHASES; phase++)
+  /* A latched break outranks any request. */
+  if (Board_PwmReady() && (((TIM1->SR & TIM_SR_BIF) == 0U) || Board_PwmBreakBypassed()))
   {
-    board_pwm_s.duty[phase] = 0U;
-  }
+    /* Arm at zero, always. */
+    const uint32_t masked = Board_IrqHold();
+    TIM1->CCR1 = 0U;
+    TIM1->CCR2 = 0U;
+    TIM1->CCR3 = 0U;
 
-  follow_compares();
-  TIM1->BDTR |= TIM_BDTR_MOE;
-  board_pwm_s.armed = true;
-  Board_IrqRelease(masked);
-  return true;
+    for (uint8_t phase = 0U; phase < BOARD_PWM_PHASES; phase++)
+    {
+      board_pwm_s.duty[phase] = 0U;
+    }
+
+    follow_compares();
+    TIM1->BDTR |= TIM_BDTR_MOE;
+    board_pwm_s.armed = true;
+    Board_IrqRelease(masked);
+    armed = true;
+  }
+  return armed;
 }
 
 bool Board_PwmIsEnabled(void)
@@ -184,136 +196,114 @@ bool Board_PwmIsEnabled(void)
 void Board_PwmDitherStep(void)
 {
   /* First-order sigma-delta on the compare register, once per PWM period. */
-  if (!board_pwm_s.dither)
+  if (board_pwm_s.dither)
   {
-    return;
-  }
-
-  for (uint8_t phase = 0U; phase < BOARD_PWM_PHASES; phase++)
-  {
-    uint32_t whole = board_pwm_s.want_q16[phase] >> 16;
-
-    board_pwm_s.residue[phase] += (board_pwm_s.want_q16[phase] & 0xFFFFU);
-    if (board_pwm_s.residue[phase] >= 0x10000U)
+    for (uint8_t phase = 0U; phase < BOARD_PWM_PHASES; phase++)
     {
-      board_pwm_s.residue[phase] -= 0x10000U;
-      whole++;
-    }
-    if (whole > TIM1->ARR)
-    {
-      whole = TIM1->ARR;
-    }
-    board_pwm_s.duty[phase] = (uint16_t)whole;
-  }
+      uint32_t whole = board_pwm_s.want_q16[phase] >> 16;
 
-  TIM1->CCR1 = board_pwm_s.duty[0];
-  TIM1->CCR2 = board_pwm_s.duty[1];
-  TIM1->CCR3 = board_pwm_s.duty[2];
+      board_pwm_s.residue[phase] += (board_pwm_s.want_q16[phase] & 0xFFFFU);
+      if (board_pwm_s.residue[phase] >= 0x10000U)
+      {
+        board_pwm_s.residue[phase] -= 0x10000U;
+        whole++;
+      }
+      if (whole > TIM1->ARR)
+      {
+        whole = TIM1->ARR;
+      }
+      board_pwm_s.duty[phase] = (uint16_t)whole;
+    }
+
+    TIM1->CCR1 = board_pwm_s.duty[0];
+    TIM1->CCR2 = board_pwm_s.duty[1];
+    TIM1->CCR3 = board_pwm_s.duty[2];
+  }
 }
 
 /* Why no duty may be written now, or NULL: the stage off (a latched break
    included), or the drive holding the compares. */
 static const char *compares_refused(void)
 {
+  const char *why = NULL;
+
   if (!Board_PwmIsEnabled())
   {
-    return "the gate drivers are not enabled - enable it first, and clear or "
-           "bypass the break if one is latched";
+    why = "the gate drivers are not enabled - enable it first, and clear or "
+          "bypass the break if one is latched";
   }
-  if (board_pwm_s.drive_owns)
+  else if (board_pwm_s.drive_owns)
   {
-    return "the drive holds the compares - set drive mode 0 (off) first, "
-           "and it lets go";
+    why = "the drive holds the compares - set drive mode 0 (off) first, "
+          "and it lets go";
   }
-  return NULL;
+  else
+  {
+    /* The compares are the host's to write. */
+  }
+  return why;
 }
 
 const char *Board_PwmSetAllFine(const uint32_t *ticks_q16)
 {
   /* Ticks in Q16.16 rather than a percentage: the board does no division and
      the caller keeps whatever precision it had. */
-  if (ticks_q16 == NULL)
-  {
-    return "no duties given - pass three";
-  }
-  const char *refused = compares_refused();
+  const char *why = (ticks_q16 == NULL) ? "no duties given - pass three" : compares_refused();
 
-  if (refused != NULL)
+  if (why == NULL)
   {
-    return refused;
-  }
+    const uint32_t limit = (uint32_t)TIM1->ARR << 16;
 
-  const uint32_t limit = (uint32_t)TIM1->ARR << 16;
-
-  for (uint8_t phase = 0U; phase < BOARD_PWM_PHASES; phase++)
-  {
-    if (ticks_q16[phase] > limit)
+    for (uint8_t phase = 0U; (phase < BOARD_PWM_PHASES) && (why == NULL); phase++)
     {
-      /* All three or none: a half update runs one cycle with two phases from
-         this call and one from the last. */
-      return "a duty is past ARR - the largest is period minus one, which "
-             "the state reports";
+      if (ticks_q16[phase] > limit)
+      {
+        /* All three or none: a half update runs one cycle with two phases from
+           this call and one from the last. */
+        why = "a duty is past ARR - the largest is period minus one, which "
+              "the state reports";
+      }
     }
   }
-
-  const uint32_t masked = Board_IrqHold();
-  for (uint8_t phase = 0U; phase < BOARD_PWM_PHASES; phase++)
+  if (why == NULL)
   {
-    board_pwm_s.want_q16[phase] = ticks_q16[phase];
-    board_pwm_s.residue[phase] = 0U;
-  }
-  board_pwm_s.dither = true;
-  board_pwm_s.alternate = false;
-  board_pwm_s.countdown = 0U;
+    const uint32_t masked = Board_IrqHold();
+    for (uint8_t phase = 0U; phase < BOARD_PWM_PHASES; phase++)
+    {
+      board_pwm_s.want_q16[phase] = ticks_q16[phase];
+      board_pwm_s.residue[phase] = 0U;
+    }
+    board_pwm_s.dither = true;
+    board_pwm_s.alternate = false;
+    board_pwm_s.countdown = 0U;
 
-  /* Turned on with the first fractional duty and off again with the next
-     whole one. */
-  if ((TIM1->DIER & TIM_DIER_UIE) == 0U)
-  {
-    TIM1->SR = ~TIM_SR_UIF;
+    /* Turned on with the first fractional duty and off again with the next
+       whole one. */
+    if ((TIM1->DIER & TIM_DIER_UIE) == 0U)
+    {
+      TIM1->SR = ~TIM_SR_UIF;
+    }
+    board_pwm_update_irq(true);
+    follow_compares();
+    Board_IrqRelease(masked);
   }
-  board_pwm_update_irq(true);
-  follow_compares();
-  Board_IrqRelease(masked);
-  return NULL;
+  return why;
 }
 
 void Board_PwmDutyRequested(uint32_t *ticks_q16)
 {
-  if (ticks_q16 == NULL)
+  if (ticks_q16 != NULL)
   {
-    return;
-  }
-  for (uint8_t phase = 0U; phase < BOARD_PWM_PHASES; phase++)
-  {
-    ticks_q16[phase] = board_pwm_s.want_q16[phase];
+    for (uint8_t phase = 0U; phase < BOARD_PWM_PHASES; phase++)
+    {
+      ticks_q16[phase] = board_pwm_s.want_q16[phase];
+    }
   }
 }
 
-static const char *pwm_set_all_counted(const uint16_t *ticks, uint32_t periods)
+/* The triple written whole, after the checks: held `periods`, 0 for ever. */
+static void write_counted(const uint16_t *ticks, uint32_t periods)
 {
-  if (ticks == NULL)
-  {
-    return "no duties given - pass three";
-  }
-  const char *refused = compares_refused();
-
-  if (refused != NULL)
-  {
-    return refused;
-  }
-
-  for (uint8_t phase = 0U; phase < BOARD_PWM_PHASES; phase++)
-  {
-    if (ticks[phase] > TIM1->ARR)
-    {
-      /* All three or none: a half update runs one cycle with two phases from
-         this call and one from the last. */
-      return "a duty is past ARR - the largest is period minus one, which "
-             "the state reports";
-    }
-  }
-
   /* Whole ticks, so the dither has nothing to carry and stops moving the
      register out from under this. */
   const uint32_t masked = Board_IrqHold();
@@ -339,7 +329,27 @@ static const char *pwm_set_all_counted(const uint16_t *ticks, uint32_t periods)
   board_pwm_update_irq((periods != 0U) || (board_pwm_s.skew != 0U));
   follow_compares();
   Board_IrqRelease(masked);
-  return NULL;
+}
+
+static const char *pwm_set_all_counted(const uint16_t *ticks, uint32_t periods)
+{
+  const char *why = (ticks == NULL) ? "no duties given - pass three" : compares_refused();
+
+  for (uint8_t phase = 0U; (phase < BOARD_PWM_PHASES) && (why == NULL); phase++)
+  {
+    if (ticks[phase] > TIM1->ARR)
+    {
+      /* All three or none: a half update runs one cycle with two phases from
+         this call and one from the last. */
+      why = "a duty is past ARR - the largest is period minus one, which "
+            "the state reports";
+    }
+  }
+  if (why == NULL)
+  {
+    write_counted(ticks, periods);
+  }
+  return why;
 }
 
 const char *Board_PwmSetAll(const uint16_t *ticks)
@@ -359,27 +369,9 @@ uint32_t Board_PwmPeriodsLeft(void)
   return board_pwm_s.countdown;
 }
 
-const char *Board_PwmSetAlternate(const uint16_t *a, const uint16_t *b, uint32_t periods)
+/* The two triples taken whole, A in the compares: held `periods`, 0 for ever. */
+static void write_alternate(const uint16_t *a, const uint16_t *b, uint32_t periods)
 {
-  if ((a == NULL) || (b == NULL))
-  {
-    return "no duties given - pass two triples";
-  }
-  const char *refused = compares_refused();
-
-  if (refused != NULL)
-  {
-    return refused;
-  }
-  for (uint8_t phase = 0U; phase < BOARD_PWM_PHASES; phase++)
-  {
-    if ((a[phase] > TIM1->ARR) || (b[phase] > TIM1->ARR))
-    {
-      return "a duty is past ARR - the largest is period minus one, which "
-             "the state reports";
-    }
-  }
-
   /* The interrupt owns the compares from here: the dither is off, A is in
      the registers now and B is what the next overflow writes - counted down
      with the train, so the count starts with its first period. */
@@ -406,7 +398,26 @@ const char *Board_PwmSetAlternate(const uint16_t *a, const uint16_t *b, uint32_t
   board_pwm_update_irq(true);
   follow_compares();
   Board_IrqRelease(masked);
-  return NULL;
+}
+
+const char *Board_PwmSetAlternate(const uint16_t *a, const uint16_t *b, uint32_t periods)
+{
+  const char *why = ((a == NULL) || (b == NULL)) ? "no duties given - pass two triples"
+                                                 : compares_refused();
+
+  for (uint8_t phase = 0U; (phase < BOARD_PWM_PHASES) && (why == NULL); phase++)
+  {
+    if ((a[phase] > TIM1->ARR) || (b[phase] > TIM1->ARR))
+    {
+      why = "a duty is past ARR - the largest is period minus one, which "
+            "the state reports";
+    }
+  }
+  if (why == NULL)
+  {
+    write_alternate(a, b, periods);
+  }
+  return why;
 }
 
 void Board_PwmDriveOwn(bool on)
@@ -430,27 +441,28 @@ void Board_PwmDriveOwn(bool on)
       TIM1->SR = ~TIM_SR_UIF;
     }
     board_pwm_update_irq(true);
-    Board_IrqRelease(masked);
-    return;
   }
-  /* Let go with the bridge open, the compares at zero behind it: a zero
-     triple alone is the three low sides on, a short across a turning rotor -
-     31 A rms stopped the flywheel from 865 rpm in a second, and from 1 979
-     rpm tripped the drive (native). */
-  TIM1->CCER &= ~CCER_OUTPUTS;
-  board_pwm_s.open = true;
-  TIM1->CCR1 = 0U;
-  TIM1->CCR2 = 0U;
-  TIM1->CCR3 = 0U;
-  for (uint8_t phase = 0U; phase < BOARD_PWM_PHASES; phase++)
+  else
   {
-    board_pwm_s.duty[phase] = 0U;
+    /* Let go with the bridge open, the compares at zero behind it: a zero
+       triple alone is the three low sides on, a short across a turning rotor -
+       31 A rms stopped the flywheel from 865 rpm in a second, and from 1 979
+       rpm tripped the drive (native). */
+    TIM1->CCER &= ~CCER_OUTPUTS;
+    board_pwm_s.open = true;
+    TIM1->CCR1 = 0U;
+    TIM1->CCR2 = 0U;
+    TIM1->CCR3 = 0U;
+    for (uint8_t phase = 0U; phase < BOARD_PWM_PHASES; phase++)
+    {
+      board_pwm_s.duty[phase] = 0U;
+    }
+    board_pwm_leave_direct();
+    board_pwm_s.drive_owns = false;
+    board_pwm_s.next_pending = false;
+    board_pwm_s.landed = false;
+    board_pwm_update_irq((board_pwm_s.skew != 0U) || board_pwm_s.dither);
   }
-  board_pwm_leave_direct();
-  board_pwm_s.drive_owns = false;
-  board_pwm_s.next_pending = false;
-  board_pwm_s.landed = false;
-  board_pwm_update_irq((board_pwm_s.skew != 0U) || board_pwm_s.dither);
   Board_IrqRelease(masked);
 }
 
@@ -482,38 +494,47 @@ void Board_PwmSetNext(const uint16_t *ticks)
     board_pwm_s.duty[0] = board_pwm_s.next[0];
     board_pwm_s.duty[1] = board_pwm_s.next[1];
     board_pwm_s.duty[2] = board_pwm_s.next[2];
-    return;
   }
-  board_pwm_s.next_pending = true;
+  else
+  {
+    board_pwm_s.next_pending = true;
+  }
 }
 
 uint16_t Board_PwmGetDuty(uint8_t phase)
 {
-  if (phase >= BOARD_PWM_PHASES)
+  uint16_t duty = 0U;
+
+  if (phase < BOARD_PWM_PHASES)
   {
-    return 0U;
+    if (board_pwm_s.alternate)
+    {
+      /* The mean over the pair of periods, which is the leg's load: the
+         compare itself swaps at 50 kHz, and the thermal observer sampling it
+         at its own rate sat phase-locked on one triple - the U driver was
+         charged with the whole run while V ran the same pulses. */
+      duty = (uint16_t)(((uint32_t)board_pwm_s.alt[0][phase] + board_pwm_s.alt[1][phase]) / 2U);
+    }
+    else
+    {
+      duty = board_pwm_s.duty[phase];
+    }
   }
-  if (board_pwm_s.alternate)
-  {
-    /* The mean over the pair of periods, which is the leg's load: the
-       compare itself swaps at 50 kHz, and the thermal observer sampling it
-       at its own rate sat phase-locked on one triple - the U driver was
-       charged with the whole run while V ran the same pulses. */
-    return (uint16_t)(((uint32_t)board_pwm_s.alt[0][phase] + board_pwm_s.alt[1][phase]) / 2U);
-  }
-  return board_pwm_s.duty[phase];
+  return duty;
 }
 
 /* The counted hold, one period a tick: whether this update is the one that
    runs it out. */
 static bool hold_counted_down(void)
 {
-  if ((board_pwm_s.countdown == 0U) || (board_pwm_s.half != 0U))
+  bool out = false;
+
+  if ((board_pwm_s.countdown != 0U) && (board_pwm_s.half == 0U))
   {
-    return false;
+    board_pwm_s.countdown--;
+    out = (board_pwm_s.countdown == 0U);
   }
-  board_pwm_s.countdown--;
-  return board_pwm_s.countdown == 0U;
+  return out;
 }
 
 /* The hold ran out: every compare to zero, every duty forgotten, the
@@ -543,20 +564,19 @@ static void hold_expired(void)
    symmetric pulse centred on the underflow after it. */
 static void land_next_triple(void)
 {
-  if (!board_pwm_s.next_pending || ((TIM1->CR1 & TIM_CR1_DIR) != 0U))
+  if (board_pwm_s.next_pending && ((TIM1->CR1 & TIM_CR1_DIR) == 0U))
   {
-    return;
+    const uint32_t masked = Board_IrqHold();
+    TIM1->CCR1 = board_pwm_s.next[0];
+    TIM1->CCR2 = board_pwm_s.next[1];
+    TIM1->CCR3 = board_pwm_s.next[2];
+    board_pwm_s.duty[0] = board_pwm_s.next[0];
+    board_pwm_s.duty[1] = board_pwm_s.next[1];
+    board_pwm_s.duty[2] = board_pwm_s.next[2];
+    board_pwm_s.next_pending = false;
+    board_pwm_s.landed = true;
+    Board_IrqRelease(masked);
   }
-  const uint32_t masked = Board_IrqHold();
-  TIM1->CCR1 = board_pwm_s.next[0];
-  TIM1->CCR2 = board_pwm_s.next[1];
-  TIM1->CCR3 = board_pwm_s.next[2];
-  board_pwm_s.duty[0] = board_pwm_s.next[0];
-  board_pwm_s.duty[1] = board_pwm_s.next[1];
-  board_pwm_s.duty[2] = board_pwm_s.next[2];
-  board_pwm_s.next_pending = false;
-  board_pwm_s.landed = true;
-  Board_IrqRelease(masked);
 }
 
 /* Just past an underflow - DIR reads up - RCR 1 loads at the overflow, and
@@ -564,35 +584,19 @@ static void land_next_triple(void)
    go straight into the compares, and this interrupt stops. */
 static void enter_direct(void)
 {
-  if (!board_pwm_s.to_direct || ((TIM1->CR1 & TIM_CR1_DIR) != 0U))
+  if (board_pwm_s.to_direct && ((TIM1->CR1 & TIM_CR1_DIR) == 0U))
   {
-    return;
+    TIM1->RCR = 1U;
+    board_pwm_s.direct = true;
+    board_pwm_s.to_direct = false;
+    board_pwm_update_irq(false);
   }
-  TIM1->RCR = 1U;
-  board_pwm_s.direct = true;
-  board_pwm_s.to_direct = false;
-  board_pwm_update_irq(false);
 }
 
-/** TIM1's update, at every overflow and underflow (RCR 0); off while the
-    drive writes its triples straight in. */
-void TIM1_UP_IRQHandler(void)
+/* An update of an armed stage: the counted hold, the triple this half of the period takes, the
+   next transition's dead time. */
+static void update_armed(void)
 {
-  const uint32_t masked = Board_IrqHold();
-
-  if ((TIM1->SR & TIM_SR_UIF) == 0U)
-  {
-    Board_IrqRelease(masked);
-    return;
-  }
-
-  TIM1->SR = ~TIM_SR_UIF;
-  if (!board_pwm_s.armed)
-  {
-    Board_IrqRelease(masked);
-    return;
-  }
-
   /* Two updates a period with RCR 0 - one at overflow, one at underflow - so
      the dither, which is per period, runs on every second one. */
   board_pwm_s.half ^= 1U;
@@ -627,6 +631,10 @@ void TIM1_UP_IRQHandler(void)
   {
     Board_PwmDitherStep();
   }
+  else
+  {
+    /* The overflow's half of a free-running period: nothing to step. */
+  }
 
   /* The next transition's dead time. */
   if (board_pwm_s.skew != 0U)
@@ -636,6 +644,22 @@ void TIM1_UP_IRQHandler(void)
                               : (uint32_t)(board_pwm_s.deadtime - board_pwm_s.skew);
 
     TIM1->BDTR = (TIM1->BDTR & ~TIM_BDTR_DTG) | dtg;
+  }
+}
+
+/** TIM1's update, at every overflow and underflow (RCR 0); off while the
+    drive writes its triples straight in. */
+void TIM1_UP_IRQHandler(void)
+{
+  const uint32_t masked = Board_IrqHold();
+
+  if ((TIM1->SR & TIM_SR_UIF) != 0U)
+  {
+    TIM1->SR = ~TIM_SR_UIF;
+    if (board_pwm_s.armed)
+    {
+      update_armed();
+    }
   }
   Board_IrqRelease(masked);
 }

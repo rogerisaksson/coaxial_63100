@@ -14,21 +14,24 @@ static ctrl_loop_t s;
 
 void Board_CtrlTick(drive_t *d)
 {
-  if (!ctrl_loop_due(&s))
+  if (ctrl_loop_due(&s))
   {
-    return;
-  }
-  float angle = NAN;
+    float angle = NAN;
 
-  if (s.measured == CTRL_LOOP_ANGLE)
-  {
-    board_angle_state_t a;
+    if (s.measured == CTRL_LOOP_ANGLE)
+    {
+      board_angle_state_t a;
 
-    Board_AngleState(&a);
-    angle = (a.have && (a.reg == ANGLE_REG_ANG))
-            ? ((float)(a.value & ANGLE_BITS) * DEG_PER_COUNT) : NAN;
+      Board_AngleState(&a);
+      if (a.have && (a.reg == ANGLE_REG_ANG))
+      {
+        const uint32_t counts = (uint32_t)a.value & ANGLE_BITS;
+
+        angle = (float)counts * DEG_PER_COUNT;
+      }
+    }
+    ctrl_loop_step(&s, d, angle);
   }
-  ctrl_loop_step(&s, d, angle);
 }
 
 void Board_CtrlState(board_ctrl_state_t *out)

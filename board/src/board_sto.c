@@ -28,23 +28,23 @@
                          | DMA_SxCR_MINC | DMA_SxCR_DIR_0)
 #define STO_DMA_SPINS   65536U
 
-static uint32_t s_dma_bsrr[STO_DMA_EDGES] __attribute__((section(".buffers")));
-
 static bool STO_Find(const char *signal, uint8_t *index)
 {
   const uint8_t count = Board_AdcCount();
   board_chan_t info;
+  bool         found = false;
 
   for (uint8_t i = 0U; i < count; i++)
   {
-    if (Board_AdcChan(i, &info) && info.signal != NULL
-        && strcmp(info.signal, signal) == 0)
+    if (Board_AdcChan(i, &info) && (info.signal != NULL)
+        && (strcmp(info.signal, signal) == 0))
     {
       *index = i;
-      return true;
+      found = true;
+      break;
     }
   }
-  return false;
+  return found;
 }
 
 /* Board_AdcRead refuses a NULL, and passing one here made pilot_ok and level_ok read false for
@@ -52,12 +52,13 @@ static bool STO_Find(const char *signal, uint8_t *index)
 static bool STO_ReadOne(const char *signal, int32_t *raw, int32_t *microvolts, int32_t *scaled)
 {
   uint8_t index;
+  bool    read = false;
 
-  if (!STO_Find(signal, &index))
+  if (STO_Find(signal, &index))
   {
-    return false;
+    read = Board_AdcRead(index, raw, microvolts, scaled);
   }
-  return Board_AdcRead(index, raw, microvolts, scaled);
+  return read;
 }
 
 /** The STO chain's state: the keepalive's edges, the worst gap, and the last
@@ -86,22 +87,21 @@ static uint32_t sto_edge_cycles(void)
 
 static void sto_dma_account(void)
 {
-  if (!s.dma_on)
+  if (s.dma_on)
   {
-    return;
-  }
-  const uint32_t rem = STO_DMA_STREAM->NDTR;
-  const uint32_t done = (s.dma_seen >= rem) ? (s.dma_seen - rem) : 0U;
+    const uint32_t rem = STO_DMA_STREAM->NDTR;
+    const uint32_t done = (s.dma_seen >= rem) ? (s.dma_seen - rem) : 0U;
 
-  s.keepalive += done;
-  s.dma_seen = rem;
-  if (done > 0U)
-  {
-    const uint32_t edge = sto_edge_cycles();
-
-    if (edge > s.worst_gap)
+    s.keepalive += done;
+    s.dma_seen = rem;
+    if (done > 0U)
     {
-      s.worst_gap = edge;
+      const uint32_t edge = sto_edge_cycles();
+
+      if (edge > s.worst_gap)
+      {
+        s.worst_gap = edge;
+      }
     }
   }
 }
@@ -117,71 +117,76 @@ static void sto_dma_wait_off(void)
 
 static void sto_dma_init(void)
 {
-  if (s.dma_ready)
+  static uint32_t s_dma_bsrr[STO_DMA_EDGES] __attribute__((section(".buffers")));
+
+  if (!s.dma_ready)
   {
-    return;
+    for (uint32_t i = 0U; i < STO_DMA_EDGES; i++)
+    {
+      s_dma_bsrr[i] = ((i & 1U) == 0U) ? (uint32_t)GPIO_PIN_10
+                                       : ((uint32_t)GPIO_PIN_10 << GPIO_BSRR_BR0_Pos);
+    }
+    __HAL_RCC_DMA1_CLK_ENABLE();
+    RCC->APB1LENR |= RCC_APB1LENR_TIM7EN;
+    (void)RCC->APB1LENR;
+
+    STO_DMA_STREAM->CR = 0U;
+    sto_dma_wait_off();
+    STO_DMA_MUX->CCR = DMA_REQUEST_TIM7_UP;
+    STO_DMA_STREAM->PAR = (uint32_t)(uintptr_t)&GPIOA->BSRR;
+    STO_DMA_STREAM->M0AR = (uint32_t)(uintptr_t)s_dma_bsrr;
+
+    /* APB1 timer kernel is 2 * PCLK1 = HCLK = SystemCoreClock / 2 (237.5 MHz). */
+    const uint32_t tim_hz = SystemCoreClock / 2U;
+    const uint32_t ticks = (tim_hz >= STO_DMA_HZ) ? (tim_hz / STO_DMA_HZ) : 1U;
+
+    TIM7->CR1 = 0U;
+    TIM7->PSC = 0U;
+    TIM7->ARR = (ticks > 1U) ? (ticks - 1U) : 1U;
+    TIM7->CNT = 0U;
+    TIM7->SR = 0U;
+    TIM7->DIER = TIM_DIER_UDE;
+    s.dma_ready = true;
   }
-  for (uint32_t i = 0U; i < STO_DMA_EDGES; i++)
-  {
-    s_dma_bsrr[i] = ((i & 1U) == 0U) ? (uint32_t)GPIO_PIN_10
-                                     : ((uint32_t)GPIO_PIN_10 << GPIO_BSRR_BR0_Pos);
-  }
-  __HAL_RCC_DMA1_CLK_ENABLE();
-  RCC->APB1LENR |= RCC_APB1LENR_TIM7EN;
-  (void)RCC->APB1LENR;
-
-  STO_DMA_STREAM->CR = 0U;
-  sto_dma_wait_off();
-  STO_DMA_MUX->CCR = DMA_REQUEST_TIM7_UP;
-  STO_DMA_STREAM->PAR = (uint32_t)(uintptr_t)&GPIOA->BSRR;
-  STO_DMA_STREAM->M0AR = (uint32_t)(uintptr_t)s_dma_bsrr;
-
-  /* APB1 timer kernel is 2 * PCLK1 = HCLK = SystemCoreClock / 2 (237.5 MHz). */
-  const uint32_t tim_hz = SystemCoreClock / 2U;
-  const uint32_t ticks = (tim_hz >= STO_DMA_HZ) ? (tim_hz / STO_DMA_HZ) : 1U;
-
-  TIM7->CR1 = 0U;
-  TIM7->PSC = 0U;
-  TIM7->ARR = (ticks > 1U) ? (ticks - 1U) : 1U;
-  TIM7->CNT = 0U;
-  TIM7->SR = 0U;
-  TIM7->DIER = TIM_DIER_UDE;
-  s.dma_ready = true;
 }
 
 static void sto_dma_rearm(void)
 {
+  bool pumping = false;
+
   sto_dma_init();
   if (s.dma_on)
   {
     sto_dma_account();
-    if (((STO_DMA_STREAM->CR & DMA_SxCR_EN) != 0U) && (s.dma_seen >= STO_DMA_REARM))
+    pumping = ((STO_DMA_STREAM->CR & DMA_SxCR_EN) != 0U) && (s.dma_seen >= STO_DMA_REARM);
+    if (!pumping)
     {
-      return;
+      STO_DMA_STREAM->CR = 0U;
+      sto_dma_wait_off();
+      sto_dma_account();
     }
-    STO_DMA_STREAM->CR = 0U;
-    sto_dma_wait_off();
-    sto_dma_account();
   }
-  DMA1->LIFCR = STO_DMA_FLAGS;
-  STO_DMA_STREAM->NDTR = STO_DMA_EDGES;
-  s.dma_seen = STO_DMA_EDGES;
-  s.dma_on = true;
-  STO_DMA_STREAM->CR = STO_DMA_CR | DMA_SxCR_EN;
-  TIM7->CR1 = TIM_CR1_CEN;
+  if (!pumping)
+  {
+    DMA1->LIFCR = STO_DMA_FLAGS;
+    STO_DMA_STREAM->NDTR = STO_DMA_EDGES;
+    s.dma_seen = STO_DMA_EDGES;
+    s.dma_on = true;
+    STO_DMA_STREAM->CR = STO_DMA_CR | DMA_SxCR_EN;
+    TIM7->CR1 = TIM_CR1_CEN;
+  }
 }
 
 static void sto_dma_stop(void)
 {
-  if (!s.dma_on)
+  if (s.dma_on)
   {
-    return;
+    TIM7->CR1 = 0U;
+    STO_DMA_STREAM->CR = 0U;
+    sto_dma_wait_off();
+    sto_dma_account();
+    s.dma_on = false;
   }
-  TIM7->CR1 = 0U;
-  STO_DMA_STREAM->CR = 0U;
-  sto_dma_wait_off();
-  sto_dma_account();
-  s.dma_on = false;
 }
 
 void Board_StoKeepalive(void)
@@ -192,13 +197,14 @@ void Board_StoKeepalive(void)
   if (!Board_AfeOn() && !Board_PwmIsEnabled())
   {
     sto_dma_stop();
-    return;
   }
-
-  /* AFE_ON up or MOE set: renew the finite non-circular DMA keepalive burst so
-     PA10 keeps pumping across WFI sleeps and brief SPI/IMU waits while still
-     stopping in hardware within <= 5.12 ms if main() stalls. */
-  sto_dma_rearm();
+  else
+  {
+    /* AFE_ON up or MOE set: renew the finite non-circular DMA keepalive burst so
+       PA10 keeps pumping across WFI sleeps and brief SPI/IMU waits while still
+       stopping in hardware within <= 5.12 ms if main() stalls. */
+    sto_dma_rearm();
+  }
 }
 
 void Board_StoKeepaliveReset(void)
@@ -208,54 +214,50 @@ void Board_StoKeepaliveReset(void)
 
 void Board_StoIdle(void)
 {
-  if (Board_PwmIsEnabled() || Board_DaqRunning() || Board_AngleBusy())
+  if (!Board_PwmIsEnabled() && !Board_DaqRunning() && !Board_AngleBusy())
   {
-    return;
+    /* Masked across the test and the WFI: an interrupt landing between them
+       still wakes it, and is taken once unmasked. With AFE_ON up and MOE clear,
+       TIM7+DMA1_Stream2 keeps pumping PA10 under main()'s finite lease while the
+       core sleeps until SysTick, a UART byte, or another wake. */
+    __disable_irq();
+    if (!Board_PwmIsEnabled() && !Board_DaqRunning() && !dev_uart_rx_pending())
+    {
+      __DSB();
+      __WFI();
+    }
+    __enable_irq();
   }
-
-  /* Masked across the test and the WFI: an interrupt landing between them
-     still wakes it, and is taken once unmasked. With AFE_ON up and MOE clear,
-     TIM7+DMA1_Stream2 keeps pumping PA10 under main()'s finite lease while the
-     core sleeps until SysTick, a UART byte, or another wake. */
-  __disable_irq();
-  if (!Board_PwmIsEnabled() && !Board_DaqRunning() && !dev_uart_rx_pending())
-  {
-    __DSB();
-    __WFI();
-  }
-  __enable_irq();
 }
 
 void Board_StoState(board_sto_state_t *out)
 {
-  if (out == NULL)
+  if (out != NULL)
   {
-    return;
+    sto_dma_account();
+    (void)memset(out, 0, sizeof(*out));
+
+    /* Both channels come through the AFE's reference, so with AFE_ON low they
+       read exact mid-scale and mean nothing. */
+    int32_t raw;
+    int32_t microvolts;
+    int32_t scaled;
+
+    out->afe_on = Board_AfeOn();
+    out->pilot_ok = STO_ReadOne(STO_PILOT, &out->pilot_raw,
+                                &out->pilot_microvolts, &scaled);
+    out->level_ok = STO_ReadOne(STO_LEVEL, &out->level_raw,
+                                &out->level_microvolts, &scaled);
+    out->supply_ok = STO_ReadOne(STO_SUPPLY, &raw, &microvolts,
+                                 &out->supply_millivolts);
+
+    /* The one thing the hardware settles by itself, and the line it latched off. */
+    out->stopped = Board_PwmFault();
+    out->nfault = Board_Pe15();
+
+    /* Reported, not judged: how fast the loop is turning is a fact, and
+       whether it is fast enough belongs where the thresholds are. */
+    out->keepalive = s.keepalive;
+    out->worst_gap = s.worst_gap;
   }
-
-  sto_dma_account();
-  memset(out, 0, sizeof(*out));
-
-  /* Both channels come through the AFE's reference, so with AFE_ON low they
-     read exact mid-scale and mean nothing. */
-  int32_t raw;
-  int32_t microvolts;
-  int32_t scaled;
-
-  out->afe_on = Board_AfeOn();
-  out->pilot_ok = STO_ReadOne(STO_PILOT, &out->pilot_raw,
-                              &out->pilot_microvolts, &scaled);
-  out->level_ok = STO_ReadOne(STO_LEVEL, &out->level_raw,
-                              &out->level_microvolts, &scaled);
-  out->supply_ok = STO_ReadOne(STO_SUPPLY, &raw, &microvolts,
-                               &out->supply_millivolts);
-
-  /* The one thing the hardware settles by itself, and the line it latched off. */
-  out->stopped = Board_PwmFault();
-  out->nfault = Board_Pe15();
-
-  /* Reported, not judged: how fast the loop is turning is a fact, and
-     whether it is fast enough belongs where the thresholds are. */
-  out->keepalive = s.keepalive;
-  out->worst_gap = s.worst_gap;
 }

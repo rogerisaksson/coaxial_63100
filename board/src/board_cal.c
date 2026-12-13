@@ -23,19 +23,6 @@
 #define CAL_BAUD_MIN 9600U
 #define CAL_BAUD_MAX 921600U
 
-/** The versions a stored record is taken from: the bytes of it kept, where its CRC is. */
-static const struct
-{
-  uint32_t version;
-  size_t kept;
-  size_t crc_at;
-} CAL_EARLIER[] =
-{
-  { CAL_VER_PRE_APP, CAL_APP_AT, CAL_APP_AT },
-  { CAL_VER_SCALES, CAL_FLOOR_AT, CAL_FLOOR_AT + 4U * sizeof(uint32_t) },
-  { CAL_VER_TWENTY, CAL_FLOOR_AT, CAL_FLOOR_AT },
-};
-
 /* The image written is padded to whole flash words; the record is a few hundred
    bytes against a 128 KB sector. */
 #define CAL_IMAGE_BYTES (((sizeof(board_cal_t) + BOARD_FLASH_WORD_BYTES - 1U) / \
@@ -47,6 +34,9 @@ static board_cal_t s_cal;
    the identity, the row past them an unknown index's: a read an SMULL and a shift, where a 64-bit
    divide ran __udivmoddi4's 40 branches a DAQ sample. */
 #define CAL_SCALE_Q 28
+#define CAL_ONE_Q   ((int64_t)0x10000000)   /* 1 in Q28 */
+#define CAL_HALF_Q  (CAL_ONE_Q / 2)          /* the half a rounding adds */
+_Static_assert((1ULL << CAL_SCALE_Q) == (uint64_t)CAL_ONE_Q, "CAL_ONE_Q is one in Q28");
 static struct
 {
   int32_t offset;
@@ -59,8 +49,8 @@ static void lay(void)
 
   for (uint32_t i = 0U; i < BOARD_CAL_CHANNELS; i++)
   {
-    const int64_t gain = (int64_t)s_cal.chan[i].gain_ppm * ((int64_t)1 << CAL_SCALE_Q) / 1000000;
-    const int64_t most = INT32_MAX - ((int64_t)1 << CAL_SCALE_Q);
+    const int64_t gain = (int64_t)s_cal.chan[i].gain_ppm * CAL_ONE_Q / 1000000;
+    const int64_t most = INT32_MAX - CAL_ONE_Q;
 
     s_laid[i].offset = s_cal.chan[i].offset_raw;
     s_laid[i].gain = (int32_t)((gain < most) ? gain : most);
@@ -147,11 +137,11 @@ static const board_cal_t CAL_DEFAULTS =
   .drv_w_lo_mrad_s          = 60000UL,
   .drv_w_hi_mrad_s          = 120000UL,
   .drv_dt_step_ma           = 1000UL,
-  .drv_dt_mv                = { 0UL },
+  .drv_dt_mv                = { 0 },
   .drv_sigma_i_ua           = 0UL,
   .drv_trigger_ticks        = 0UL,
   .link_baud                = 115200UL,     /* the number the docs promised */
-  .chan             = { { 0, 0 } },   /* no offset, no gain trim */
+  /* .chan unnamed, so zero as every member not named here: no offset, no gain trim. */
   .soa_margin_floor_ppm     = BOARD_SOA_MARGIN_FLOOR_PPM,  /* 80 % */
 };
 
@@ -173,21 +163,35 @@ static bool cal_valid(const board_cal_t *cal)
 /** Of a record an earlier version wrote, the bytes kept; 0 for none. */
 static size_t cal_earlier(const board_cal_t *stored)
 {
+  /** The versions a stored record is taken from: the bytes of it kept, where its CRC is. */
+  static const struct
+  {
+    uint32_t version;
+    size_t kept;
+    size_t crc_at;
+  } CAL_EARLIER[] =
+  {
+    { CAL_VER_PRE_APP, CAL_APP_AT, CAL_APP_AT },
+    { CAL_VER_SCALES, CAL_FLOOR_AT, CAL_FLOOR_AT + (4U * sizeof(uint32_t)) },
+    { CAL_VER_TWENTY, CAL_FLOOR_AT, CAL_FLOOR_AT },
+  };
   const uint8_t *bytes = (const uint8_t *)stored;
+  size_t         kept = 0U;
 
-  for (size_t i = 0U; i < sizeof(CAL_EARLIER) / sizeof(CAL_EARLIER[0]); i++)
+  for (size_t i = 0U; i < (sizeof(CAL_EARLIER) / sizeof(CAL_EARLIER[0])); i++)
   {
     uint16_t crc;
 
-    memcpy(&crc, bytes + CAL_EARLIER[i].crc_at, sizeof(crc));
+    (void)memcpy((uint8_t *)&crc, &bytes[CAL_EARLIER[i].crc_at], sizeof(crc));
     if ((stored->version == CAL_EARLIER[i].version) && (stored->magic == CAL_MAGIC) &&
         (stored->channels == BOARD_CAL_CHANNELS) &&
         (crc == modbus_crc16(bytes, CAL_EARLIER[i].crc_at)))
     {
-      return CAL_EARLIER[i].kept;
+      kept = CAL_EARLIER[i].kept;
+      break;
     }
   }
-  return 0U;
+  return kept;
 }
 
 /** Take a stored record into RAM: this version whole, an earlier one's kept bytes over
@@ -195,36 +199,39 @@ static size_t cal_earlier(const board_cal_t *stored)
 static bool cal_take(const board_cal_t *stored)
 {
   const size_t kept = cal_earlier(stored);
+  bool         taken = false;
 
   if (cal_valid(stored))
   {
     s_cal = *stored;
     lay();
-    return true;
+    taken = true;
   }
-  if (kept > 0U)
+  else if (kept > 0U)
   {
     s_cal = CAL_DEFAULTS;
-    memcpy(&s_cal, stored, kept);
+    (void)memcpy(&s_cal, stored, kept);
     s_cal.version = CAL_VERSION;
     s_cal.crc = cal_crc(&s_cal);
     lay();
-    return true;
+    taken = true;
   }
-  return false;
+  else
+  {
+    /* Neither this version nor one kept: nothing taken. */
+  }
+  return taken;
 }
 
 void Board_CalInit(void)
 {
-  if (cal_take((const board_cal_t *)Board_FlashRecord()))
+  if (!cal_take((const board_cal_t *)Board_FlashRecord()))
   {
-    return;
+    /* Never written, or written by an older layout, or corrupted. */
+    s_cal = CAL_DEFAULTS;
+    s_cal.crc = cal_crc(&s_cal);
+    lay();
   }
-
-  /* Never written, or written by an older layout, or corrupted. */
-  s_cal = CAL_DEFAULTS;
-  s_cal.crc = cal_crc(&s_cal);
-  lay();
 }
 
 const board_cal_t *Board_Cal(void)
@@ -259,8 +266,8 @@ bool Board_CalSave(void)
 
   /* Pad with 0xFF, which is what an erased cell reads, so the tail of the
      last flash word is indistinguishable from never having been written. */
-  memset(image, 0xFF, sizeof(image));
-  memcpy(image, &s_cal, sizeof(s_cal));
+  (void)memset(image, 0xFF, sizeof(image));
+  (void)memcpy(image, (const uint8_t *)&s_cal, sizeof(s_cal));
 
   /* Read it back rather than trust the programmer's return: a save that
      reports success and left the sector unreadable is the failure this whole
@@ -272,165 +279,171 @@ bool Board_CalSave(void)
 /* Which scalar an id names. */
 static uint32_t *cal_field(uint8_t id)
 {
+  uint32_t *field = NULL;
+
   if ((id >= BOARD_CAL_DRV_DT_MV) && (id < (BOARD_CAL_DRV_DT_MV + 8U)))
   {
-    return &s_cal.drv_dt_mv[id - BOARD_CAL_DRV_DT_MV];
+    field = &s_cal.drv_dt_mv[id - BOARD_CAL_DRV_DT_MV];
   }
-  switch (id)
+  else
   {
-    case BOARD_CAL_VREF_UV:      return &s_cal.vref_uv;
-    case BOARD_CAL_SHUNT_UOHM:   return &s_cal.shunt_uohm;
-    case BOARD_CAL_AMP_GAIN_PPM: return &s_cal.amp_gain_ppm;
-    case BOARD_CAL_BUS_R_TOP:    return &s_cal.bus_r_top_ohm;
-    case BOARD_CAL_BUS_R_BOTTOM: return &s_cal.bus_r_bottom_ohm;
-    case BOARD_CAL_NTC_R25:      return &s_cal.ntc_r25_ohm;
-    case BOARD_CAL_NTC_BETA_MK:  return &s_cal.ntc_beta_mk;
-    case BOARD_CAL_NTC_RFIXED:   return &s_cal.ntc_rfixed_ohm;
-    case BOARD_CAL_NTC_T25_CK:   return &s_cal.ntc_t25_ck;
-    case BOARD_CAL_R5_R_TOP:     return &s_cal.r5_r_top_ohm;
-    case BOARD_CAL_R5_R_BOTTOM:  return &s_cal.r5_r_bottom_ohm;
-    case BOARD_CAL_VG_R_TOP:     return &s_cal.vg_r_top_ohm;
-    case BOARD_CAL_VG_R_BOTTOM:  return &s_cal.vg_r_bottom_ohm;
-    case BOARD_CAL_DEADTIME_NS:  return &s_cal.deadtime_ns;
-    case BOARD_CAL_DEADTIME_SKEW: return &s_cal.deadtime_skew;
-    case BOARD_CAL_LINK_RATE:    return &s_cal.link_baud;
-    case BOARD_CAL_MOTOR_R_UOHM:  return &s_cal.motor_r_uohm;
-    case BOARD_CAL_MOTOR_LD_NH:   return &s_cal.motor_ld_nh;
-    case BOARD_CAL_MOTOR_LQ_NH:   return &s_cal.motor_lq_nh;
-    case BOARD_CAL_MOTOR_LAMBDA_UVS: return &s_cal.motor_lambda_uvs;
-    case BOARD_CAL_MOTOR_POLE_PAIRS: return &s_cal.motor_pole_pairs;
-    case BOARD_CAL_DRV_KP_MV_PER_A: return &s_cal.drv_kp_mv_per_a;
-    case BOARD_CAL_DRV_KI_V_PER_AS: return &s_cal.drv_ki_v_per_as;
-    case BOARD_CAL_DRV_L1_MILLI:  return &s_cal.drv_l1_milli;
-    case BOARD_CAL_DRV_L2_MILLI:  return &s_cal.drv_l2_milli;
-    case BOARD_CAL_DRV_INJ_MV:    return &s_cal.drv_inj_mv;
-    case BOARD_CAL_DRV_INJ_PERIODS: return &s_cal.drv_inj_periods;
-    case BOARD_CAL_DRV_INJ_PHASE_MRAD: return &s_cal.drv_inj_phase_mrad;
-    case BOARD_CAL_DRV_EPS_GAIN_UA_PER_RAD:
-      return &s_cal.drv_eps_gain_ua_per_rad;
-    case BOARD_CAL_DRV_I_MAX_MA:  return &s_cal.drv_i_max_ma;
-    case BOARD_CAL_DRV_I_TRIP_MA: return &s_cal.drv_i_trip_ma;
-    case BOARD_CAL_DRV_V_FRAC_PPM: return &s_cal.drv_v_frac_ppm;
-    case BOARD_CAL_DRV_SIGN:      return &s_cal.drv_sign;
-    case BOARD_CAL_DRV_W_LO_MRAD_S: return &s_cal.drv_w_lo_mrad_s;
-    case BOARD_CAL_DRV_W_HI_MRAD_S: return &s_cal.drv_w_hi_mrad_s;
-    case BOARD_CAL_DRV_DT_STEP_MA: return &s_cal.drv_dt_step_ma;
-    case BOARD_CAL_DRV_SIGMA_I_UA: return &s_cal.drv_sigma_i_ua;
-    case BOARD_CAL_DRV_TRIGGER_TICKS: return &s_cal.drv_trigger_ticks;
-    case BOARD_CAL_WINDING_K_MILLI: return &s_cal.winding_k_per_w_milli;
-    case BOARD_CAL_WINDING_J_MILLI: return &s_cal.winding_j_per_k_milli;
-    /* Signed in the record, a u32 on the wire and here: the same
-       two's-complement carriage every signed parameter uses. */
-    case BOARD_CAL_WINDING_LIMIT_CENTI:
-      return (uint32_t *)&s_cal.winding_limit_centi;
-    default:                     return NULL;
+    switch (id)
+    {
+      case BOARD_CAL_VREF_UV:      field = &s_cal.vref_uv; break;
+      case BOARD_CAL_SHUNT_UOHM:   field = &s_cal.shunt_uohm; break;
+      case BOARD_CAL_AMP_GAIN_PPM: field = &s_cal.amp_gain_ppm; break;
+      case BOARD_CAL_BUS_R_TOP:    field = &s_cal.bus_r_top_ohm; break;
+      case BOARD_CAL_BUS_R_BOTTOM: field = &s_cal.bus_r_bottom_ohm; break;
+      case BOARD_CAL_NTC_R25:      field = &s_cal.ntc_r25_ohm; break;
+      case BOARD_CAL_NTC_BETA_MK:  field = &s_cal.ntc_beta_mk; break;
+      case BOARD_CAL_NTC_RFIXED:   field = &s_cal.ntc_rfixed_ohm; break;
+      case BOARD_CAL_NTC_T25_CK:   field = &s_cal.ntc_t25_ck; break;
+      case BOARD_CAL_R5_R_TOP:     field = &s_cal.r5_r_top_ohm; break;
+      case BOARD_CAL_R5_R_BOTTOM:  field = &s_cal.r5_r_bottom_ohm; break;
+      case BOARD_CAL_VG_R_TOP:     field = &s_cal.vg_r_top_ohm; break;
+      case BOARD_CAL_VG_R_BOTTOM:  field = &s_cal.vg_r_bottom_ohm; break;
+      case BOARD_CAL_DEADTIME_NS:  field = &s_cal.deadtime_ns; break;
+      case BOARD_CAL_DEADTIME_SKEW: field = &s_cal.deadtime_skew; break;
+      case BOARD_CAL_LINK_RATE:    field = &s_cal.link_baud; break;
+      case BOARD_CAL_MOTOR_R_UOHM:  field = &s_cal.motor_r_uohm; break;
+      case BOARD_CAL_MOTOR_LD_NH:   field = &s_cal.motor_ld_nh; break;
+      case BOARD_CAL_MOTOR_LQ_NH:   field = &s_cal.motor_lq_nh; break;
+      case BOARD_CAL_MOTOR_LAMBDA_UVS: field = &s_cal.motor_lambda_uvs; break;
+      case BOARD_CAL_MOTOR_POLE_PAIRS: field = &s_cal.motor_pole_pairs; break;
+      case BOARD_CAL_DRV_KP_MV_PER_A: field = &s_cal.drv_kp_mv_per_a; break;
+      case BOARD_CAL_DRV_KI_V_PER_AS: field = &s_cal.drv_ki_v_per_as; break;
+      case BOARD_CAL_DRV_L1_MILLI:  field = &s_cal.drv_l1_milli; break;
+      case BOARD_CAL_DRV_L2_MILLI:  field = &s_cal.drv_l2_milli; break;
+      case BOARD_CAL_DRV_INJ_MV:    field = &s_cal.drv_inj_mv; break;
+      case BOARD_CAL_DRV_INJ_PERIODS: field = &s_cal.drv_inj_periods; break;
+      case BOARD_CAL_DRV_INJ_PHASE_MRAD: field = &s_cal.drv_inj_phase_mrad; break;
+      case BOARD_CAL_DRV_EPS_GAIN_UA_PER_RAD: field = &s_cal.drv_eps_gain_ua_per_rad; break;
+      case BOARD_CAL_DRV_I_MAX_MA:  field = &s_cal.drv_i_max_ma; break;
+      case BOARD_CAL_DRV_I_TRIP_MA: field = &s_cal.drv_i_trip_ma; break;
+      case BOARD_CAL_DRV_V_FRAC_PPM: field = &s_cal.drv_v_frac_ppm; break;
+      case BOARD_CAL_DRV_SIGN:      field = &s_cal.drv_sign; break;
+      case BOARD_CAL_DRV_W_LO_MRAD_S: field = &s_cal.drv_w_lo_mrad_s; break;
+      case BOARD_CAL_DRV_W_HI_MRAD_S: field = &s_cal.drv_w_hi_mrad_s; break;
+      case BOARD_CAL_DRV_DT_STEP_MA: field = &s_cal.drv_dt_step_ma; break;
+      case BOARD_CAL_DRV_SIGMA_I_UA: field = &s_cal.drv_sigma_i_ua; break;
+      case BOARD_CAL_DRV_TRIGGER_TICKS: field = &s_cal.drv_trigger_ticks; break;
+      case BOARD_CAL_WINDING_K_MILLI: field = &s_cal.winding_k_per_w_milli; break;
+      case BOARD_CAL_WINDING_J_MILLI: field = &s_cal.winding_j_per_k_milli; break;
+      /* Signed in the record, a u32 on the wire and here: the same
+         two's-complement carriage every signed parameter uses. */
+      case BOARD_CAL_WINDING_LIMIT_CENTI: field = (uint32_t *)&s_cal.winding_limit_centi; break;
+      default:                     break;   /* no scalar of that id */
+    }
   }
+  return field;
 }
 
 bool Board_CalSetParam(uint8_t id, uint32_t value)
 {
   uint32_t *field = cal_field(id);
-
-  if (field == NULL)
-  {
-    return false;
-  }
-
   /* Every one of the thirteen scaling parameters is a divisor or a
      multiplicand somewhere, so zero is refused for those alike - and only
      those: the dead time's skew and the drive's numbers are legitimately
      zero (no skew, injection off), and were once refused at zero. */
-  if ((value == 0U) && (id <= BOARD_CAL_VG_R_BOTTOM))
-  {
-    return false;
-  }
-
+  const bool zero_divisor = (value == 0U) && (id <= BOARD_CAL_VG_R_BOTTOM);
   /* The RS485 baud is bounded, not judged: below 9600 the RTU silences stop
      fitting the deadman's numbers, above 921600 nothing on this bench has
      been measured (the THVD1450 itself is rated 50 Mbps). */
-  if ((id == BOARD_CAL_LINK_RATE)
-      && ((value < CAL_BAUD_MIN) || (value > CAL_BAUD_MAX)))
-  {
-    return false;
-  }
+  const bool baud_out = (id == BOARD_CAL_LINK_RATE)
+                        && ((value < CAL_BAUD_MIN) || (value > CAL_BAUD_MAX));
+  bool set = false;
 
-  *field = value;
-  return true;
+  if ((field != NULL) && !zero_divisor && !baud_out)
+  {
+    *field = value;
+    set = true;
+  }
+  return set;
 }
 
 bool Board_CalGetParam(uint8_t id, uint32_t *value)
 {
   const uint32_t *field = cal_field(id);
+  bool            got = false;
 
-  if ((field == NULL) || (value == NULL))
+  if ((field != NULL) && (value != NULL))
   {
-    return false;
+    *value = *field;
+    got = true;
   }
-
-  *value = *field;
-  return true;
+  return got;
 }
 
 bool Board_CalSetLimit(uint8_t node, int32_t limit_centi)
 {
-  if (node >= (uint8_t)BOARD_THERMAL_NODES)
+  bool set = false;
+
+  if (node < (uint8_t)BOARD_THERMAL_NODES)
   {
-    return false;
+    s_cal.soa_limit_centi[node] = limit_centi;
+    s_cal.crc = cal_crc(&s_cal);
+    set = true;
   }
-  s_cal.soa_limit_centi[node] = limit_centi;
-  s_cal.crc = cal_crc(&s_cal);
-  return true;
+  return set;
 }
 
 bool Board_CalSetThrottle(uint32_t ppm)
 {
-  if ((ppm == 0U) || (ppm >= PPM_WHOLE))
+  bool set = false;
+
+  if ((ppm != 0U) && (ppm < PPM_WHOLE))
   {
-    return false;
+    s_cal.soa_throttle_ppm = ppm;
+    s_cal.crc = cal_crc(&s_cal);
+    set = true;
   }
-  s_cal.soa_throttle_ppm = ppm;
-  s_cal.crc = cal_crc(&s_cal);
-  return true;
+  return set;
 }
 
 bool Board_CalSetWinding(int32_t limit_centi, uint32_t k_per_w_milli,
                          uint32_t j_per_k_milli)
 {
+  bool set = false;
+
   /* A zero ceiling disables the winding and is allowed; the two constants
      divide the step and are not. */
-  if ((limit_centi < 0) || (k_per_w_milli == 0U) || (j_per_k_milli == 0U))
+  if ((limit_centi >= 0) && (k_per_w_milli != 0U) && (j_per_k_milli != 0U))
   {
-    return false;
+    s_cal.winding_limit_centi = limit_centi;
+    s_cal.winding_k_per_w_milli = k_per_w_milli;
+    s_cal.winding_j_per_k_milli = j_per_k_milli;
+    s_cal.crc = cal_crc(&s_cal);
+    set = true;
   }
-  s_cal.winding_limit_centi = limit_centi;
-  s_cal.winding_k_per_w_milli = k_per_w_milli;
-  s_cal.winding_j_per_k_milli = j_per_k_milli;
-  s_cal.crc = cal_crc(&s_cal);
-  return true;
+  return set;
 }
 
 bool Board_CalSetThermalNode(uint8_t node, uint32_t capacity_milli,
                              uint32_t to_ambient_milli)
 {
-  if (node >= (uint8_t)BOARD_THERMAL_NODES)
+  bool set = false;
+
+  if (node < (uint8_t)BOARD_THERMAL_NODES)
   {
-    return false;
+    s_cal.thermal_node[node].capacity_milli = capacity_milli;
+    s_cal.thermal_node[node].to_ambient_milli = to_ambient_milli;
+    s_cal.crc = cal_crc(&s_cal);
+    set = true;
   }
-  s_cal.thermal_node[node].capacity_milli = capacity_milli;
-  s_cal.thermal_node[node].to_ambient_milli = to_ambient_milli;
-  s_cal.crc = cal_crc(&s_cal);
-  return true;
+  return set;
 }
 
 bool Board_CalSetThermalEdge(uint8_t edge, uint32_t k_per_w_milli)
 {
-  if (edge >= (uint8_t)BOARD_THERMAL_EDGES)
+  bool set = false;
+
+  if (edge < (uint8_t)BOARD_THERMAL_EDGES)
   {
-    return false;
+    s_cal.thermal_edge_milli[edge] = k_per_w_milli;
+    s_cal.crc = cal_crc(&s_cal);
+    set = true;
   }
-  s_cal.thermal_edge_milli[edge] = k_per_w_milli;
-  s_cal.crc = cal_crc(&s_cal);
-  return true;
+  return set;
 }
 
 bool Board_CalSetThermalBulk(uint32_t to_ambient_milli,
@@ -444,16 +457,18 @@ bool Board_CalSetThermalBulk(uint32_t to_ambient_milli,
 
 bool Board_CalSetMarginFloor(uint32_t ppm)
 {
+  bool set = false;
+
   /* Zero would put every ceiling at the reference the moment the board
      booted and trip the stage on its first sample; above the span is a
      margin the record's own ceilings do not have. */
-  if ((ppm == 0U) || (ppm > PPM_WHOLE))
+  if ((ppm != 0U) && (ppm <= PPM_WHOLE))
   {
-    return false;
+    s_cal.soa_margin_floor_ppm = ppm;
+    s_cal.crc = cal_crc(&s_cal);
+    set = true;
   }
-  s_cal.soa_margin_floor_ppm = ppm;
-  s_cal.crc = cal_crc(&s_cal);
-  return true;
+  return set;
 }
 
 bool Board_CalSetApplication(uint32_t app)
@@ -465,42 +480,39 @@ bool Board_CalSetApplication(uint32_t app)
 
 bool Board_CalSetChannel(uint8_t index, int32_t offset_raw, int32_t gain_ppm)
 {
-  if (index >= BOARD_CAL_CHANNELS)
-  {
-    return false;
-  }
+  bool set = false;
 
   /* A gain trim of -1e6 ppm is a scale factor of zero, and everything below
      it changes the sign of the reading. */
-  if (gain_ppm <= -1000000)
+  if ((index < BOARD_CAL_CHANNELS) && (gain_ppm > -1000000))
   {
-    return false;
+    s_cal.chan[index].offset_raw = offset_raw;
+    s_cal.chan[index].gain_ppm = gain_ppm;
+    lay();
+    set = true;
   }
-
-  s_cal.chan[index].offset_raw = offset_raw;
-  s_cal.chan[index].gain_ppm = gain_ppm;
-  lay();
-  return true;
+  return set;
 }
 
 bool Board_CalChannel(uint8_t index, int32_t *offset_raw, int32_t *gain_ppm)
 {
-  if ((index >= BOARD_CAL_CHANNELS) || (offset_raw == NULL) ||
-      (gain_ppm == NULL))
-  {
-    return false;
-  }
+  bool known = false;
 
-  *offset_raw = s_cal.chan[index].offset_raw;
-  *gain_ppm = s_cal.chan[index].gain_ppm;
-  return true;
+  if ((index < BOARD_CAL_CHANNELS) && (offset_raw != NULL) &&
+      (gain_ppm != NULL))
+  {
+    *offset_raw = s_cal.chan[index].offset_raw;
+    *gain_ppm = s_cal.chan[index].gain_ppm;
+    known = true;
+  }
+  return known;
 }
 
 int32_t Board_CalApply(uint8_t index, int32_t raw)
 {
   const uint32_t k = (index < BOARD_CAL_CHANNELS) ? index : BOARD_CAL_CHANNELS;
   const int64_t scaled = ((int64_t)raw - (int64_t)s_laid[k].offset)
-                         * ((int64_t)s_laid[k].gain + ((int64_t)1 << CAL_SCALE_Q));
+                         * ((int64_t)s_laid[k].gain + CAL_ONE_Q);
 
-  return (int32_t)((scaled + ((int64_t)1 << (CAL_SCALE_Q - 1))) >> CAL_SCALE_Q);
+  return (int32_t)((scaled + CAL_HALF_Q) >> CAL_SCALE_Q);
 }

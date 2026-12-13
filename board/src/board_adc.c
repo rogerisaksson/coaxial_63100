@@ -12,15 +12,6 @@ float board_adc_cal_vref(void)
 
 /* One formula for what a code is worth, so the corrected read below cannot
    drift from the raw one above it. */
-/** The eight sampling times the H7 offers, shortest first. */
-static const uint32_t SAMPLE_TIMES[] =
-{
-  ADC_SAMPLETIME_1CYCLE_5,   ADC_SAMPLETIME_2CYCLES_5,
-  ADC_SAMPLETIME_8CYCLES_5,  ADC_SAMPLETIME_16CYCLES_5,
-  ADC_SAMPLETIME_32CYCLES_5, ADC_SAMPLETIME_64CYCLES_5,
-  ADC_SAMPLETIME_387CYCLES_5, ADC_SAMPLETIME_810CYCLES_5,
-};
-#define SAMPLE_TIME_COUNT (sizeof(SAMPLE_TIMES) / sizeof(SAMPLE_TIMES[0]))
 
 /* 1.5 cycles by default: FINDINGS records it as ruled out for the quiet
    channels because the 15 nF node cap supplies the S&H charge. */
@@ -29,13 +20,23 @@ static uint8_t  s_sample_index;
 
 bool Board_AdcSetSampleTime(uint8_t index)
 {
-  if (index >= SAMPLE_TIME_COUNT)
+  /** The eight sampling times the H7 offers, shortest first. */
+  static const uint32_t SAMPLE_TIMES[] =
   {
-    return false;
+    ADC_SAMPLETIME_1CYCLE_5,   ADC_SAMPLETIME_2CYCLES_5,
+    ADC_SAMPLETIME_8CYCLES_5,  ADC_SAMPLETIME_16CYCLES_5,
+    ADC_SAMPLETIME_32CYCLES_5, ADC_SAMPLETIME_64CYCLES_5,
+    ADC_SAMPLETIME_387CYCLES_5, ADC_SAMPLETIME_810CYCLES_5,
+  };
+  bool set = false;
+
+  if (index < (sizeof(SAMPLE_TIMES) / sizeof(SAMPLE_TIMES[0])))
+  {
+    s_sample_time = SAMPLE_TIMES[index];
+    s_sample_index = index;
+    set = true;
   }
-  s_sample_time = SAMPLE_TIMES[index];
-  s_sample_index = index;
-  return true;
+  return set;
 }
 
 uint8_t Board_AdcSampleTime(void)
@@ -61,6 +62,7 @@ static bool ADC_ReadOneChannel(ADC_HandleTypeDef *hadc, uint32_t channel, uint32
                                int32_t *outRaw, float *outVolts, uint32_t sampleTime)
 {
   ADC_ChannelConfTypeDef sConfig = {0};
+  bool read = false;
 
   *outRaw = 0;
   *outVolts = 0.0f;
@@ -78,38 +80,31 @@ static bool ADC_ReadOneChannel(ADC_HandleTypeDef *hadc, uint32_t channel, uint32
      configured on this ADC stays preselected and connected to the sampling
      network (measured on target: ADC3 PCSEL = 0xC03, i.e. */
   /* Not while the current loop owns the converters. */
-  if (Board_SyncArmed())
+  if (!Board_SyncArmed())
   {
-    return false;
+    hadc->Instance->PCSEL = 0U;
+
+    if ((HAL_ADC_ConfigChannel(hadc, &sConfig) == HAL_OK) && (HAL_ADC_Start(hadc) == HAL_OK))
+    {
+      /* The STO chain's pump fed while the converter works: a host's read of many samples
+         blocks main() for milliseconds, and the pump starves past about 120 us. */
+      Board_StoKeepalive();
+
+      /* A timed-out conversion fails rather than leaving *outRaw at 0. */
+      if (HAL_ADC_PollForConversion(hadc, 10) == HAL_OK)
+      {
+        const uint32_t raw = HAL_ADC_GetValue(hadc);
+
+        *outRaw = (singleDiff == ADC_SINGLE_ENDED)
+                  ? (int32_t)raw                  /* 0..65535, 0 = 0 V */
+                  : Board_AdcDifferential(raw);
+        *outVolts = board_adc_code_to_volts(*outRaw, singleDiff);
+        read = true;
+      }
+      (void)HAL_ADC_Stop(hadc);
+    }
   }
-
-  hadc->Instance->PCSEL = 0U;
-
-  if (HAL_ADC_ConfigChannel(hadc, &sConfig) != HAL_OK || HAL_ADC_Start(hadc) != HAL_OK)
-  {
-    return false;
-  }
-
-  /* The STO chain's pump fed while the converter works: a host's read of many samples
-     blocks main() for milliseconds, and the pump starves past about 120 us. */
-  Board_StoKeepalive();
-
-  /* A timed-out conversion fails rather than leaving *outRaw at 0. */
-  if (HAL_ADC_PollForConversion(hadc, 10) != HAL_OK)
-  {
-    HAL_ADC_Stop(hadc);
-    return false;
-  }
-
-  const uint32_t raw = HAL_ADC_GetValue(hadc);
-
-  *outRaw = (singleDiff == ADC_SINGLE_ENDED)
-            ? (int32_t)raw                  /* 0..65535, 0 = 0 V */
-            : Board_AdcDifferential(raw);
-  *outVolts = board_adc_code_to_volts(*outRaw, singleDiff);
-
-  HAL_ADC_Stop(hadc);
-  return true;
+  return read;
 }
 
 /* NTC on PB0 (ADC1 IN9): 3.3V -> NTC (high side) -> PB0 -> 10k fixed (low
@@ -118,18 +113,22 @@ static float NTC_VoltsToCelsius(float v_node)
 {
   const board_cal_t *cal = Board_Cal();
   const float vref = board_adc_cal_vref();
+  float celsius = NAN;
 
-  if (v_node <= 0.0f || v_node >= vref)
+  if ((v_node <= 0.0f) || (v_node >= vref))
   {
-    return NAN; /* divider math breaks down at the rails */
+    /* The divider math breaks down at the rails. */
   }
-
-  const float t25 = (float)cal->ntc_t25_ck / 100.0f;
-  const float beta = (float)cal->ntc_beta_mk / MILLI_PER_UNIT;
-  float r_ntc = (float)cal->ntc_rfixed_ohm * (vref / v_node - 1.0f);
-  float inv_T = (1.0f / t25) + (1.0f / beta) *
-                logf(r_ntc / (float)cal->ntc_r25_ohm);
-  return (1.0f / inv_T) - KELVIN_AT_ZERO_C;
+  else
+  {
+    const float t25 = (float)cal->ntc_t25_ck / 100.0f;
+    const float beta = (float)cal->ntc_beta_mk / MILLI_PER_UNIT;
+    float r_ntc = (float)cal->ntc_rfixed_ohm * ((vref / v_node) - 1.0f);
+    float inv_T = (1.0f / t25) + (1.0f / beta) *
+                  logf(r_ntc / (float)cal->ntc_r25_ohm);
+    celsius = (1.0f / inv_T) - KELVIN_AT_ZERO_C;
+  }
+  return celsius;
 }
 
 /** The die, C, off its factory points (TS_CAL1, TS_CAL2 at 3.3 V): the LL macro's
@@ -206,13 +205,14 @@ const AdcChannelDesc *board_adc_row(uint8_t index)
 float Board_PhaseAmps(uint8_t leg, int32_t centred)
 {
   static const uint8_t index[3] = { CH_PHASE_U, CH_PHASE_V, CH_PHASE_W };
+  float amps = 0.0f;
 
-  if (leg >= 3U)
+  if (leg < 3U)
   {
-    return 0.0f;
+    amps = board_adc_phase_amps(board_adc_code_to_volts(Board_CalApply(index[leg], centred),
+                                                        ADC_DIFFERENTIAL_ENDED));
   }
-  return board_adc_phase_amps(board_adc_code_to_volts(Board_CalApply(index[leg], centred),
-                                                      ADC_DIFFERENTIAL_ENDED));
+  return amps;
 }
 
 bool Board_AdcIsPhase(uint8_t index)
@@ -225,13 +225,15 @@ int32_t Board_AdcPhaseSlot(uint8_t index, const int16_t *phase)
 {
   /* The injected triple is U, V, W in that order - board_sync.c's SYNC_U,
      SYNC_V, SYNC_W - and so is the channel table's first three rows. */
-  if (phase == NULL)
+  int32_t slot = 0;
+
+  if (phase != NULL)
   {
-    return 0;
+    if (index == CH_PHASE_U)      { slot = phase[0]; }
+    else if (index == CH_PHASE_V) { slot = phase[1]; }
+    else                          { slot = phase[2]; }
   }
-  if (index == CH_PHASE_U) { return phase[0]; }
-  if (index == CH_PHASE_V) { return phase[1]; }
-  return phase[2];
+  return slot;
 }
 
 bool Board_AdcInjected(uint8_t index)
@@ -244,14 +246,16 @@ bool Board_AdcInjected(uint8_t index)
 int32_t Board_AdcInjectedSlot(uint8_t index,
                               const board_sync_sample_t *sample)
 {
-  if (sample == NULL)
+  int32_t slot = 0;
+
+  if (sample != NULL)
   {
-    return 0;
+    if (index == CH_DCBUS)        { slot = (int32_t)sample->dcbus; }
+    else if (index == CH_NTC)     { slot = (int32_t)sample->ntc; }
+    else if (index == CH_MCU_DIE) { slot = (int32_t)sample->mcu_die; }
+    else                          { slot = Board_AdcPhaseSlot(index, sample->phase); }
   }
-  if (index == CH_DCBUS)   { return (int32_t)sample->dcbus; }
-  if (index == CH_NTC)     { return (int32_t)sample->ntc; }
-  if (index == CH_MCU_DIE) { return (int32_t)sample->mcu_die; }
-  return Board_AdcPhaseSlot(index, sample->phase);
+  return slot;
 }
 
 _Static_assert(BOARD_CAL_CHANNELS ==
@@ -286,6 +290,7 @@ bool board_adc_read_row(const AdcChannelDesc *d, int32_t *raw, float *volts)
 bool board_adc_read_index(uint8_t index, int32_t *raw, float *volts)
 {
   const AdcChannelDesc *d = &s_adcTable[index];
+  bool read = true;
 
   /* The meter is locked out while the injected group owns PCSEL, but what the group
      converts is latched every period - the triple, and as rank 2 the DC link on ADC3 and the
@@ -298,79 +303,76 @@ bool board_adc_read_index(uint8_t index, int32_t *raw, float *volts)
     Board_SyncLatest(&latched);
     *raw = Board_CalApply(index, Board_AdcInjectedSlot(index, &latched));
     *volts = board_adc_code_to_volts(*raw, d->singleDiff);
-    return true;
   }
-
-  if (!board_adc_read_row(d, raw, volts))
+  else if (board_adc_read_row(d, raw, volts))
   {
-    return false;
+    *raw = Board_CalApply(index, *raw);
+    *volts = board_adc_code_to_volts(*raw, d->singleDiff);
   }
-
-  *raw = Board_CalApply(index, *raw);
-  *volts = board_adc_code_to_volts(*raw, d->singleDiff);
-  return true;
+  else
+  {
+    read = false;
+  }
+  return read;
 }
 
 static uint8_t board_adc_index(const ADC_HandleTypeDef *h)
 {
-  if (h == &hadc1) { return 1U; }
-  if (h == &hadc2) { return 2U; }
-  if (h == &hadc3) { return 3U; }
-  return 0U;
+  uint8_t which = 0U;
+
+  if (h == &hadc1)      { which = 1U; }
+  else if (h == &hadc2) { which = 2U; }
+  else if (h == &hadc3) { which = 3U; }
+  else                  { /* none of the three */ }
+  return which;
 }
 
 static uint8_t board_unit(AdcUnit u)
 {
-  if (u == ADC_UNIT_DCBUS) { return BOARD_UNIT_MILLIVOLT; }
-  if (u == ADC_UNIT_NTC)   { return BOARD_UNIT_CENTIDEGC; }
-  if (u == ADC_UNIT_PHASE) { return BOARD_UNIT_MILLIAMP; }
-  if (u == ADC_UNIT_RAIL5) { return BOARD_UNIT_MILLIVOLT; }
-  if (u == ADC_UNIT_VGATE) { return BOARD_UNIT_MILLIVOLT; }
-  if (u == ADC_UNIT_DIE)   { return BOARD_UNIT_CENTIDEGC; }
-  return BOARD_UNIT_NONE;
+  uint8_t unit = BOARD_UNIT_NONE;
+
+  if (u == ADC_UNIT_DCBUS)      { unit = BOARD_UNIT_MILLIVOLT; }
+  else if (u == ADC_UNIT_NTC)   { unit = BOARD_UNIT_CENTIDEGC; }
+  else if (u == ADC_UNIT_PHASE) { unit = BOARD_UNIT_MILLIAMP; }
+  else if (u == ADC_UNIT_RAIL5) { unit = BOARD_UNIT_MILLIVOLT; }
+  else if (u == ADC_UNIT_VGATE) { unit = BOARD_UNIT_MILLIVOLT; }
+  else if (u == ADC_UNIT_DIE)   { unit = BOARD_UNIT_CENTIDEGC; }
+  else                          { /* a reading with no unit */ }
+  return unit;
 }
 
 bool Board_AdcChan(uint8_t index, board_chan_t *info)
 {
-  if ((index >= Board_AdcCount()) || (info == NULL))
+  bool known = false;
+
+  if ((index < Board_AdcCount()) && (info != NULL))
   {
-    return false;
+    const AdcChannelDesc *d = &s_adcTable[index];
+
+    info->adc_index    = board_adc_index(d->hadc);
+    info->channel      = (uint8_t)__LL_ADC_CHANNEL_TO_DECIMAL_NB(d->channel);
+    info->pin          = d->pin;
+    info->differential = (d->singleDiff == ADC_DIFFERENTIAL_ENDED);
+    info->signal       = d->signal;
+    info->unit         = board_unit(d->unit);
+    known = true;
   }
-
-  const AdcChannelDesc *d = &s_adcTable[index];
-
-  info->adc_index    = board_adc_index(d->hadc);
-  info->channel      = (uint8_t)__LL_ADC_CHANNEL_TO_DECIMAL_NB(d->channel);
-  info->pin          = d->pin;
-  info->differential = (d->singleDiff == ADC_DIFFERENTIAL_ENDED);
-  info->signal       = d->signal;
-  info->unit         = board_unit(d->unit);
-
-  return true;
+  return known;
 }
 
-bool Board_AdcRead(uint8_t index, int32_t *raw, int32_t *microvolts, int32_t *scaled)
+/* A row's reading `v`, V, and its corrected code `raw` as the wire has them: microvolts, and
+   the quantity the row's unit names. */
+static void scale_reading(const AdcChannelDesc *d, float v, int32_t raw, int32_t *microvolts,
+                          int32_t *scaled)
 {
-  if ((index >= Board_AdcCount()) || (raw == NULL) || (microvolts == NULL) ||
-      (scaled == NULL))
-  {
-    return false;
-  }
-
-  const AdcChannelDesc *d = &s_adcTable[index];
-  float v;
-
-  if (!board_adc_read_index(index, raw, &v))
-  {
-    return false;
-  }
-
   *microvolts = (int32_t)(v * MICRO_PER_UNIT);
   *scaled     = 0;
 
   if (d->unit == ADC_UNIT_DCBUS)
   {
-    *scaled = (int32_t)(board_adc_dcbus_volts(v) * MILLI_PER_UNIT);
+    const float millivolts = board_adc_dcbus_volts(v) * MILLI_PER_UNIT;
+
+    *scaled = (int32_t)millivolts;
   }
 
   if (d->unit == ADC_UNIT_NTC)
@@ -381,13 +383,15 @@ bool Board_AdcRead(uint8_t index, int32_t *raw, int32_t *microvolts, int32_t *sc
 
   if (d->unit == ADC_UNIT_PHASE)
   {
-    *scaled = (int32_t)(board_adc_phase_amps(v) * MILLI_PER_UNIT);
+    const float milliamps = board_adc_phase_amps(v) * MILLI_PER_UNIT;
+
+    *scaled = (int32_t)milliamps;
   }
 
   if (d->unit == ADC_UNIT_DIE)
   {
     /* The die's own factory calibration, read from system memory. */
-    const float c = die_celsius(*raw);
+    const float c = die_celsius(raw);
 
     *scaled = (!isfinite(c)) ? 0 : (int32_t)(c * CENTI_PER_UNIT);
   }
@@ -403,31 +407,45 @@ bool Board_AdcRead(uint8_t index, int32_t *raw, int32_t *microvolts, int32_t *sc
 
   if (divided && (bottom > 0UL))
   {
-    *scaled = (int32_t)(v * (float)(top + bottom) / (float)bottom
-                        * MILLI_PER_UNIT);
-  }
+    const uint32_t whole = top + bottom;
+    const float    millivolts = v * (float)whole / (float)bottom * MILLI_PER_UNIT;
 
-  return true;
+    *scaled = (int32_t)millivolts;
+  }
+}
+
+bool Board_AdcRead(uint8_t index, int32_t *raw, int32_t *microvolts, int32_t *scaled)
+{
+  float v;
+  bool  read = false;
+
+  if ((index < Board_AdcCount()) && (raw != NULL) && (microvolts != NULL) &&
+      (scaled != NULL))
+  {
+    if (board_adc_read_index(index, raw, &v))
+    {
+      scale_reading(&s_adcTable[index], v, *raw, microvolts, scaled);
+      read = true;
+    }
+  }
+  return read;
 }
 
 bool Board_PhaseRaw(int32_t *u, int32_t *v, int32_t *w)
 {
-  float fu, fv, fw;
+  float fu;
+  float fv;
+  float fw;
+  bool  read = false;
 
-  if ((u == NULL) || (v == NULL) || (w == NULL))
+  if ((u != NULL) && (v != NULL) && (w != NULL))
   {
-    return false;
+    /* One failed phase refuses the scan whole. */
+    read = board_adc_read_index(CH_PHASE_U, u, &fu) &&
+           board_adc_read_index(CH_PHASE_V, v, &fv) &&
+           board_adc_read_index(CH_PHASE_W, w, &fw);
   }
-
-  /* One failed phase refuses the scan whole. */
-  if (!board_adc_read_index(CH_PHASE_U, u, &fu) ||
-      !board_adc_read_index(CH_PHASE_V, v, &fv) ||
-      !board_adc_read_index(CH_PHASE_W, w, &fw))
-  {
-    return false;
-  }
-
-  return true;
+  return read;
 }
 
 void Board_PhaseScale(uint8_t leg, int32_t *offset_raw, float *amps_per_code)
@@ -438,16 +456,18 @@ void Board_PhaseScale(uint8_t leg, int32_t *offset_raw, float *amps_per_code)
   int32_t offset = 0;
   int32_t ppm = 0;
 
-  if (leg >= 3U)
+  if (leg < 3U)
+  {
+    (void)Board_CalChannel(index[leg], &offset, &ppm);
+    *offset_raw = offset;
+    *amps_per_code = (1.0f + (float)ppm / PPM_PER_UNIT)
+                     * board_adc_phase_amps(board_adc_code_to_volts(1, ADC_DIFFERENTIAL_ENDED));
+  }
+  else
   {
     *offset_raw = 0;
     *amps_per_code = 0.0f;
-    return;
   }
-  (void)Board_CalChannel(index[leg], &offset, &ppm);
-  *offset_raw = offset;
-  *amps_per_code = (1.0f + (float)ppm / PPM_PER_UNIT)
-                   * board_adc_phase_amps(board_adc_code_to_volts(1, ADC_DIFFERENTIAL_ENDED));
 }
 
 void Board_DcBusScale(int32_t *offset_raw, float *volts_per_code)
@@ -464,56 +484,52 @@ void Board_DcBusScale(int32_t *offset_raw, float *volts_per_code)
 bool Board_DcBus(int32_t *raw, int32_t *millivolts)
 {
   float v;
+  bool  read = false;
 
-  if ((raw == NULL) || (millivolts == NULL))
+  if ((raw != NULL) && (millivolts != NULL))
   {
-    return false;
+    if (board_adc_read_index(CH_DCBUS, raw, &v))
+    {
+      const float mv = board_adc_dcbus_volts(v) * MILLI_PER_UNIT;
+
+      *millivolts = (int32_t)mv;
+      read = true;
+    }
   }
-
-  if (!board_adc_read_index(CH_DCBUS, raw, &v))
-  {
-    return false;
-  }
-
-  *millivolts = (int32_t)(board_adc_dcbus_volts(v) * MILLI_PER_UNIT);
-
-  return true;
+  return read;
 }
 
 /** The MCU's own die, centi-degrees C. */
 bool Board_McuDie(int32_t *raw, int32_t *centidegc)
 {
   int32_t microvolts = 0;
+  bool    read = false;
 
-  if ((raw == NULL) || (centidegc == NULL))
+  if ((raw != NULL) && (centidegc != NULL))
   {
-    return false;
+    read = Board_AdcRead(CH_MCU_DIE, raw, &microvolts, centidegc);
   }
-  return Board_AdcRead(CH_MCU_DIE, raw, &microvolts, centidegc);
+  return read;
 }
 
 bool Board_Ntc(int32_t *raw, int32_t *centidegc)
 {
   float v;
+  bool  read = false;
 
-  if ((raw == NULL) || (centidegc == NULL))
+  if ((raw != NULL) && (centidegc != NULL))
   {
-    return false;
+    if (board_adc_read_index(CH_NTC, raw, &v))
+    {
+      const float c = NTC_VoltsToCelsius(v);
+
+      /* NAN/Inf at the divider rails, where the resistance is not recoverable. */
+      if (isfinite(c) != 0)
+      {
+        *centidegc = (int32_t)(c * CENTI_PER_UNIT);
+        read = true;
+      }
+    }
   }
-
-  if (!board_adc_read_index(CH_NTC, raw, &v))
-  {
-    return false;
-  }
-
-  const float c = NTC_VoltsToCelsius(v);
-
-  /* NAN/Inf at the divider rails, where the resistance is not recoverable. */
-  if (!isfinite(c))
-  {
-    return false;
-  }
-
-  *centidegc = (int32_t)(c * CENTI_PER_UNIT);
-  return true;
+  return read;
 }

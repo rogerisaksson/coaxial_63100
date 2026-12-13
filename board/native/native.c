@@ -28,32 +28,31 @@ native_state_t       native_n;
 native_world_state_t native_w;
 world_afe_t          native_afe_state;
 
-/* The wiring, ADC1 = 0: board_adc.c's table as the schematic has it. */
-static const struct
-{
-  uint8_t     adc;
-  uint32_t    channel;
-  world_pin_t pin;
-} WIRED[] =
-{
-  { 2U, ADC_CHANNEL_1,          WORLD_PIN_U },
-  { 0U, ADC_CHANNEL_3,          WORLD_PIN_V },
-  { 1U, ADC_CHANNEL_4,          WORLD_PIN_W },
-  { 2U, ADC_CHANNEL_10,         WORLD_PIN_DCBUS },
-  { 0U, ADC_CHANNEL_9,          WORLD_PIN_NTC },
-  { 0U, ADC_CHANNEL_18,         WORLD_PIN_RAIL5 },
-  { 0U, ADC_CHANNEL_19,         WORLD_PIN_VGATE },
-  { 2U, ADC_CHANNEL_TEMPSENSOR, WORLD_PIN_DIE },
-  { 1U, ADC_CHANNEL_5,          WORLD_PIN_CLEVEL },
-  { 2U, ADC_CHANNEL_11,         WORLD_PIN_CINJ },
-};
-
 /* The code `adc` converts on `channel`: AFE_ON off, the reference unpowered, mid-scale. */
 uint32_t native_afe_code(uint8_t adc, uint32_t channel)
 {
+  /* The wiring, ADC1 = 0: board_adc.c's table as the schematic has it. */
+  static const struct
+  {
+    uint8_t     adc;
+    uint32_t    channel;
+    world_pin_t pin;
+  } WIRED[] =
+  {
+    { 2U, ADC_CHANNEL_1,          WORLD_PIN_U },
+    { 0U, ADC_CHANNEL_3,          WORLD_PIN_V },
+    { 1U, ADC_CHANNEL_4,          WORLD_PIN_W },
+    { 2U, ADC_CHANNEL_10,         WORLD_PIN_DCBUS },
+    { 0U, ADC_CHANNEL_9,          WORLD_PIN_NTC },
+    { 0U, ADC_CHANNEL_18,         WORLD_PIN_RAIL5 },
+    { 0U, ADC_CHANNEL_19,         WORLD_PIN_VGATE },
+    { 2U, ADC_CHANNEL_TEMPSENSOR, WORLD_PIN_DIE },
+    { 1U, ADC_CHANNEL_5,          WORLD_PIN_CLEVEL },
+    { 2U, ADC_CHANNEL_11,         WORLD_PIN_CINJ },
+  };
   world_pin_t pin = WORLD_PIN_NONE;
 
-  for (uint32_t k = 0U; k < (sizeof WIRED / sizeof WIRED[0]); k++)
+  for (uint32_t k = 0U; k < (sizeof(WIRED) / sizeof(WIRED[0])); k++)
   {
     if ((WIRED[k].adc == adc) && (WIRED[k].channel == channel))
     {
@@ -73,17 +72,16 @@ uint32_t native_cycles_per_us(void)
 
 static void native_clock_to(uint64_t at)
 {
-  if (at <= native_n.cycles)
+  if (at > native_n.cycles)
   {
-    return;
-  }
-  __atomic_store_n(&native_n.cycles, at, __ATOMIC_RELAXED);
-  const uint64_t us = at / native_cycles_per_us();
+    __atomic_store_n(&native_n.cycles, at, __ATOMIC_RELAXED);
+    const uint64_t us = at / native_cycles_per_us();
 
-  if (us > native_n.told_us)
-  {
-    fake_clock_step((uint32_t)(us - native_n.told_us));
-    native_n.told_us = us;
+    if (us > native_n.told_us)
+    {
+      fake_clock_step((uint32_t)(us - native_n.told_us));
+      native_n.told_us = us;
+    }
   }
 }
 
@@ -104,35 +102,38 @@ static void native_break(void)
 {
   const bool active = native_n.faultout == ((TIM1->BDTR & TIM_BDTR_BKP) != 0U);
 
-  if (((TIM1->BDTR & TIM_BDTR_BKE) == 0U) || !active)
+  if (((TIM1->BDTR & TIM_BDTR_BKE) != 0U) && active)
   {
-    return;
+    native_n.sr |= TIM_SR_BIF;
+    TIM1->SR = native_n.sr;
+    TIM1->BDTR &= ~TIM_BDTR_MOE;
   }
-  native_n.sr |= TIM_SR_BIF;
-  TIM1->SR = native_n.sr;
-  TIM1->BDTR &= ~TIM_BDTR_MOE;
 }
 
 /* PA10 edges retired by TIM7 -> DMA1_Stream2 over `elapsed` cycles. */
 static uint32_t native_sto_dma_edges(uint64_t elapsed)
 {
-  if (((TIM7->CR1 & TIM_CR1_CEN) == 0U) || ((TIM7->DIER & TIM_DIER_UDE) == 0U)
-      || ((DMA1_Stream2->CR & DMA_SxCR_EN) == 0U) || (DMA1_Stream2->NDTR == 0U))
+  uint32_t got = 0U;
+
+  if (((TIM7->CR1 & TIM_CR1_CEN) != 0U) && ((TIM7->DIER & TIM_DIER_UDE) != 0U)
+      && ((DMA1_Stream2->CR & DMA_SxCR_EN) != 0U) && (DMA1_Stream2->NDTR != 0U))
+  {
+    const uint64_t per = (uint64_t)(TIM7->ARR + 1U) * (uint64_t)(TIM7->PSC + 1U) * NATIVE_TICK_CYCLES;
+    const uint64_t tot = elapsed + native_n.sto_dma_rem;
+    const uint64_t want = (per > 0U) ? (tot / per) : 0U;
+    const uint32_t ndtr = DMA1_Stream2->NDTR;
+
+    got = (want < (uint64_t)ndtr) ? (uint32_t)want : ndtr;
+    native_n.sto_dma_rem = (got < ndtr) ? (tot - ((uint64_t)got * per)) : 0U;
+    DMA1_Stream2->NDTR = ndtr - got;
+    if (DMA1_Stream2->NDTR == 0U)
+    {
+      DMA1_Stream2->CR &= ~DMA_SxCR_EN;
+    }
+  }
+  else
   {
     native_n.sto_dma_rem = 0U;
-    return 0U;
-  }
-  const uint64_t per = (uint64_t)(TIM7->ARR + 1U) * (uint64_t)(TIM7->PSC + 1U) * NATIVE_TICK_CYCLES;
-  const uint64_t tot = elapsed + native_n.sto_dma_rem;
-  const uint64_t want = (per > 0U) ? (tot / per) : 0U;
-  const uint32_t ndtr = DMA1_Stream2->NDTR;
-  const uint32_t got = (want < (uint64_t)ndtr) ? (uint32_t)want : ndtr;
-
-  native_n.sto_dma_rem = (got < ndtr) ? (tot - (uint64_t)got * per) : 0U;
-  DMA1_Stream2->NDTR = ndtr - got;
-  if (DMA1_Stream2->NDTR == 0U)
-  {
-    DMA1_Stream2->CR &= ~DMA_SxCR_EN;
   }
   return got;
 }
@@ -141,30 +142,29 @@ static uint32_t native_sto_dma_edges(uint64_t elapsed)
    FAULTOUT onto PE15 and the break. */
 void native_sto_to(void)
 {
-  if (native_n.cycles <= native_n.sto_at)
+  if (native_n.cycles > native_n.sto_at)
   {
-    return;
-  }
-  const uint64_t elapsed = native_n.cycles - native_n.sto_at;
-  const uint32_t dma_edges = native_sto_dma_edges(elapsed);
-  const world_sto_in_t in =
-  {
-    native_n.pilot[0], native_n.pilot[1], native_n.pilot[2], (float)native_afe_state.dc,
-    native_powered(), native_n.keepalive, dma_edges, NULL
-  };
-  world_sto_out_t out;
+    const uint64_t elapsed = native_n.cycles - native_n.sto_at;
+    const uint32_t dma_edges = native_sto_dma_edges(elapsed);
+    const world_sto_in_t in =
+    {
+      native_n.pilot[0], native_n.pilot[1], native_n.pilot[2], (float)native_afe_state.dc,
+      native_powered(), native_n.keepalive, dma_edges, NULL
+    };
+    world_sto_out_t out;
 
-  world_sto_step(&native_n.sto, &in, (float)((double)elapsed / (double)SystemCoreClock), &out);
-  if ((dma_edges & 1U) != 0U)
-  {
-    native_n.keepalive = !native_n.keepalive;
+    world_sto_step(&native_n.sto, &in, (float)((double)elapsed / (double)SystemCoreClock), &out);
+    if ((dma_edges & 1U) != 0U)
+    {
+      native_n.keepalive = !native_n.keepalive;
+    }
+    native_n.sto_at = native_n.cycles;
+    native_afe_state.cinj = out.cinj;
+    native_afe_state.clevel = out.clevel;
+    native_afe_state.gate = out.vgate;
+    native_n.faultout = out.faultout > FAULTOUT_V;
+    native_break();
   }
-  native_n.sto_at = native_n.cycles;
-  native_afe_state.cinj = out.cinj;
-  native_afe_state.clevel = out.clevel;
-  native_afe_state.gate = out.vgate;
-  native_n.faultout = out.faultout > FAULTOUT_V;
-  native_break();
 }
 
 void native_keepalive(bool level)
@@ -189,7 +189,7 @@ static void native_heat(void)
   const float arr = (float)((TIM1->ARR != 0U) ? TIM1->ARR : 1U);
   thermal_load_t load;
 
-  memset(&load, 0, sizeof load);
+  (void)memset(&load, 0, sizeof load);
   load.afe_on = native_powered();
   load.switching = native_driven();
   for (uint8_t leg = 0U; leg < BOARD_PWM_PHASES; leg++)
@@ -216,57 +216,61 @@ static void native_heat(void)
 /* The plant on to `at` on the compares in force, the front end's inputs after it. */
 static void native_plant_to(uint64_t at)
 {
-  if (at <= native_n.plant_at)
+  if (at > native_n.plant_at)
   {
-    return;
-  }
-  const float ts = (float)(at - native_n.plant_at) / (float)SystemCoreClock;
-  const float arr = (float)((TIM1->ARR != 0U) ? TIM1->ARR : 1U);
-  float got[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+    const uint64_t span = at - native_n.plant_at;
+    const float ts = (float)span / (float)SystemCoreClock;
+    const float arr = (float)((TIM1->ARR != 0U) ? TIM1->ARR : 1U);
+    float got[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
 
-  if (native_body_is_attached())
-  {
-    native_body_step((float)native_n.active[0] / arr, (float)native_n.active[1] / arr,
-                     (float)native_n.active[2] / arr, native_driven(), ts, got);
-  }
-  else if (native_w.step != NULL)
-  {
-    float shaft[3];
+    if (native_body_is_attached())
+    {
+      native_body_step((float)native_n.active[0] / arr, (float)native_n.active[1] / arr,
+                       (float)native_n.active[2] / arr, native_driven(), ts, got);
+    }
+    else if (native_w.step != NULL)
+    {
+      float shaft[3];
 
-    native_w.step(native_w.node, (float)native_n.active[0] / arr, (float)native_n.active[1] / arr,
-                  (float)native_n.active[2] / arr, native_driven() ? 1 : 0, ts, got);
-    native_w.shaft(native_w.node, shaft);
-    double turned = (double)shaft[0] - native_w.electrical;
+      native_w.step(native_w.node, (float)native_n.active[0] / arr, (float)native_n.active[1] / arr,
+                    (float)native_n.active[2] / arr, native_driven() ? 1 : 0, ts, got);
+      native_w.shaft(native_w.node, shaft);
+      double turned = (double)shaft[0] - native_w.electrical;
 
-    turned -= TAU_D * floor(turned / TAU_D + 0.5);
-    native_w.electrical = (double)shaft[0];
-    native_w.mechanical += turned / native_w.pole_pairs;
-    native_w.speed = (double)shaft[1];
-  }
-  for (uint8_t leg = 0U; leg < BOARD_PWM_PHASES; leg++)
-  {
-    native_afe_state.amps[leg] = got[leg];
-    native_n.squares[leg] += (double)got[leg] * (double)got[leg] * (double)ts;
-  }
-  native_n.squared_s += (double)ts;
-  for (uint8_t leg = 0U; leg < BOARD_PWM_PHASES; leg++)
-  {
-    native_n.window[leg] += (double)got[leg] * (double)got[leg] * (double)ts;
-  }
-  native_n.window[BOARD_PWM_PHASES] += (double)ts;
-  if (native_body_is_attached() || (native_w.step != NULL))
-  {
-    native_afe_state.dc = got[3];
-  }
-  native_n.plant_at = at;
-  const uint64_t raw_step = (uint64_t)((double)SystemCoreClock
-                                       / ((double)HEAT_HZ * native_n.haste));
-  const uint64_t step = (raw_step > 0U) ? raw_step : 1U;
+      turned -= TAU_D * floor((turned / TAU_D) + 0.5);
+      native_w.electrical = (double)shaft[0];
+      native_w.mechanical += turned / native_w.pole_pairs;
+      native_w.speed = (double)shaft[1];
+    }
+    else
+    {
+      /* No plant: no current flows. */
+    }
+    for (uint8_t leg = 0U; leg < BOARD_PWM_PHASES; leg++)
+    {
+      native_afe_state.amps[leg] = got[leg];
+      native_n.squares[leg] += (double)got[leg] * (double)got[leg] * (double)ts;
+    }
+    native_n.squared_s += (double)ts;
+    for (uint8_t leg = 0U; leg < BOARD_PWM_PHASES; leg++)
+    {
+      native_n.window[leg] += (double)got[leg] * (double)got[leg] * (double)ts;
+    }
+    native_n.window[BOARD_PWM_PHASES] += (double)ts;
+    if (native_body_is_attached() || (native_w.step != NULL))
+    {
+      native_afe_state.dc = got[3];
+    }
+    native_n.plant_at = at;
+    const double per_step = (double)SystemCoreClock / ((double)HEAT_HZ * native_n.haste);
+    const uint64_t raw_step = (uint64_t)per_step;
+    const uint64_t step = (raw_step > 0U) ? raw_step : 1U;
 
-  while ((native_n.plant_at - native_n.heat_at) >= step)
-  {
-    native_n.heat_at += step;
-    native_heat();
+    while ((native_n.plant_at - native_n.heat_at) >= step)
+    {
+      native_n.heat_at += step;
+      native_heat();
+    }
   }
 }
 
@@ -289,18 +293,20 @@ static void native_update(bool overflow)
   if (native_n.rep != 0U)
   {
     native_n.rep--;
-    return;
   }
-  native_n.rep = TIM1->RCR;
-  native_n.active[0] = TIM1->CCR1;
-  native_n.active[1] = TIM1->CCR2;
-  native_n.active[2] = TIM1->CCR3;
-  native_reconcile();
-  native_n.sr |= TIM_SR_UIF;
-  TIM1->SR = native_n.sr;
-  if ((TIM1->DIER & TIM_DIER_UIE) != 0U)
+  else
   {
-    native_irq(TIM1_UP_IRQn, TIM1_UP_IRQHandler);
+    native_n.rep = TIM1->RCR;
+    native_n.active[0] = TIM1->CCR1;
+    native_n.active[1] = TIM1->CCR2;
+    native_n.active[2] = TIM1->CCR3;
+    native_reconcile();
+    native_n.sr |= TIM_SR_UIF;
+    TIM1->SR = native_n.sr;
+    if ((TIM1->DIER & TIM_DIER_UIE) != 0U)
+    {
+      native_irq(TIM1_UP_IRQn, TIM1_UP_IRQHandler);
+    }
   }
 }
 
@@ -321,7 +327,7 @@ static void native_schedule(native_edge_t done, uint64_t at)
     case EDGE_OVERFLOW:
       native_n.over_at = at;
       native_n.edge = trigger ? EDGE_TRIGGER : EDGE_UNDERFLOW;
-      native_n.edge_at = at + (trigger ? (uint64_t)(arr - TIM1->CCR5) * NATIVE_TICK_CYCLES : half);
+      native_n.edge_at = at + (trigger ? ((uint64_t)(arr - TIM1->CCR5) * NATIVE_TICK_CYCLES) : half);
       break;
     default:
       native_n.edge = EDGE_UNDERFLOW;
@@ -387,13 +393,15 @@ void native_wait(uint64_t cycles)
   const uint64_t at = native_n.cycles + cycles;
 
   native_reconcile();
-  if (native_n.in_isr || (native_primask != 0U))
+  if (!native_n.in_isr && (native_primask == 0U))
+  {
+    native_until(at);
+    native_io_poll();
+  }
+  else
   {
     native_clock_to(at);
-    return;
   }
-  native_until(at);
-  native_io_poll();
 }
 
 bool native_irq_enabled(int irq)
@@ -403,16 +411,15 @@ bool native_irq_enabled(int irq)
 
 void native_irq(int irq, void (*handler)(void))
 {
-  if (!native_irq_enabled(irq))
+  if (native_irq_enabled(irq))
   {
-    return;
-  }
-  const bool was = native_n.in_isr;
+    const bool was = native_n.in_isr;
 
-  native_n.in_isr = true;
-  handler();
-  native_n.in_isr = was;
-  native_reconcile();
+    native_n.in_isr = true;
+    handler();
+    native_n.in_isr = was;
+    native_reconcile();
+  }
 }
 
 bool native_powered(void)
@@ -429,15 +436,21 @@ double native_angle_celsius(void)
    shaft -, or an invented turn. */
 double native_shaft_degrees(void)
 {
+  double degrees;
+
   if (native_w.set)
   {
-    return native_w.degrees;
+    degrees = native_w.degrees;
   }
-  if ((native_w.step != NULL) || native_w.posed)
+  else if ((native_w.step != NULL) || native_w.posed)
   {
-    return native_w.mechanical * RAD_TO_DEG_D;
+    degrees = native_w.mechanical * RAD_TO_DEG_D;
   }
-  return 360.0 * ((double)native_n.cycles / (double)SystemCoreClock) / NATIVE_TURN_S;
+  else
+  {
+    degrees = 360.0 * ((double)native_n.cycles / (double)SystemCoreClock) / NATIVE_TURN_S;
+  }
+  return degrees;
 }
 
 uint32_t Board_Cycles(void)

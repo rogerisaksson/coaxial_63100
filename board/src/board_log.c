@@ -37,7 +37,7 @@ void Board_LogEnable(uint8_t sources, uint32_t min_gap_cycles)
   s.tail = 0U;
   s.dropped = 0U;
   s.thinned = 0U;
-  memset(s.seq, 0, sizeof(s.seq));
+  (void)memset(s.seq, 0, sizeof(s.seq));
   /* A whole gap in the past, so every source's first push is free. */
   const uint32_t now = Board_Cycles();
   for (uint8_t i = 0U; i < BOARD_LOG_SOURCES; i++)
@@ -54,49 +54,49 @@ uint8_t Board_LogSources(void)
 
 void Board_LogPush(uint8_t source, const int16_t *v, uint8_t n)
 {
-  if ((source >= BOARD_LOG_SOURCES) ||
-      ((s.sources & (uint8_t)(1U << source)) == 0U))
+  if ((source < BOARD_LOG_SOURCES) &&
+      ((s.sources & (uint8_t)(1U << source)) != 0U))
   {
-    return;
-  }
+    board_sample_t rec;
+    rec.source = source;
+    rec.v[0] = 0;
+    rec.v[1] = 0;
+    rec.v[2] = 0;
+    rec.v[3] = 0;
+    for (uint8_t i = 0U; (i < n) && (i < 4U); i++)
+    {
+      rec.v[i] = v[i];
+    }
 
-  board_sample_t rec;
-  rec.source = source;
-  rec.v[0] = 0;
-  rec.v[1] = 0;
-  rec.v[2] = 0;
-  rec.v[3] = 0;
-  for (uint8_t i = 0U; (i < n) && (i < 4U); i++)
-  {
-    rec.v[i] = v[i];
-  }
+    /* Short on purpose: rate-limit, sequence and ring advance atomically. */
+    const uint32_t masked = Board_IrqHold();
+    const uint32_t now = Board_Cycles();
 
-  /* Short on purpose: rate-limit, sequence and ring advance atomically. */
-  const uint32_t masked = Board_IrqHold();
-  const uint32_t now = Board_Cycles();
+    if ((s.min_gap == 0U) || ((now - s.last_at[source]) >= s.min_gap))
+    {
+      s.last_at[source] = now;
+      rec.at = now;
+      rec.seq = s.seq[source];
+      s.seq[source]++;
 
-  if ((s.min_gap != 0U) && ((now - s.last_at[source]) < s.min_gap))
-  {
-    s.thinned++;
+      const uint16_t next = next_of(s.head);
+
+      if (next == s.tail)
+      {
+        s.dropped++;
+      }
+      else
+      {
+        s.ring[s.head] = rec;
+        s.head = next;
+      }
+    }
+    else
+    {
+      s.thinned++;
+    }
     Board_IrqRelease(masked);
-    return;
   }
-  s.last_at[source] = now;
-  rec.at = now;
-  rec.seq = s.seq[source]++;
-
-  const uint16_t next = next_of(s.head);
-
-  if (next == s.tail)
-  {
-    s.dropped++;
-  }
-  else
-  {
-    s.ring[s.head] = rec;
-    s.head = next;
-  }
-  Board_IrqRelease(masked);
 }
 
 uint16_t Board_LogCount(void)
@@ -122,23 +122,21 @@ uint16_t Board_LogTake(board_sample_t *out, uint16_t max)
 {
   uint16_t taken = 0U;
 
-  if (out == NULL)
+  if (out != NULL)
   {
-    return 0U;
-  }
-
-  while (taken < max)
-  {
-    const uint32_t masked = Board_IrqHold();
-    if (s.tail == s.head)
+    while (taken < max)
     {
+      const uint32_t masked = Board_IrqHold();
+      if (s.tail == s.head)
+      {
+        Board_IrqRelease(masked);
+        break;
+      }
+      out[taken] = s.ring[s.tail];
+      s.tail = next_of(s.tail);
       Board_IrqRelease(masked);
-      break;
+      taken++;
     }
-    out[taken] = s.ring[s.tail];
-    s.tail = next_of(s.tail);
-    Board_IrqRelease(masked);
-    taken++;
   }
   return taken;
 }

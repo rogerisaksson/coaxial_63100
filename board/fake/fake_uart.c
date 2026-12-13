@@ -2,6 +2,7 @@
 
 /* Bytes in from the host at 115200's pace, a frame out to it, a clock of one tick a
    microsecond that the exchange steps. */
+#include "board/adc.h"
 #include "board/cal.h"
 #include "board/clock.h"
 #include "board/daq.h"
@@ -9,6 +10,7 @@
 #include "board/thermal.h"
 #include "board_hw.h"
 #include "dev_serial.h"
+#include "fake.h"
 #include "link.h"
 
 #include <stdbool.h>
@@ -26,7 +28,8 @@ static struct
 {
   uint8_t  in[FAKE_BYTES];
   uint32_t at[FAKE_BYTES];
-  uint16_t head, tail;
+  uint16_t head;
+  uint16_t tail;
   uint8_t  out[FAKE_BYTES];
   uint16_t out_len;
 } s_port[DEV_UART_COUNT];
@@ -36,16 +39,17 @@ static uint32_t s_char_us = FAKE_CHAR_US;
 
 static bool get(void *ctx, uint8_t *byte, uint32_t *tick)
 {
-  uint8_t i = (uint8_t)(uintptr_t)ctx;
+  const uint8_t i = (uint8_t)(uintptr_t)ctx;
+  bool          got = false;
 
-  if (s_port[i].head == s_port[i].tail)
+  if (s_port[i].head != s_port[i].tail)
   {
-    return false;
+    *byte = s_port[i].in[s_port[i].tail];
+    *tick = s_port[i].at[s_port[i].tail];
+    s_port[i].tail = (uint16_t)((s_port[i].tail + 1U) % FAKE_BYTES);
+    got = true;
   }
-  *byte = s_port[i].in[s_port[i].tail];
-  *tick = s_port[i].at[s_port[i].tail];
-  s_port[i].tail = (uint16_t)((s_port[i].tail + 1U) % FAKE_BYTES);
-  return true;
+  return got;
 }
 
 static bool fault(void *ctx)
@@ -58,9 +62,9 @@ static void put(void *ctx, const uint8_t *data, uint16_t len)
 {
   uint8_t i = (uint8_t)(uintptr_t)ctx;
   uint16_t room = (uint16_t)(FAKE_BYTES - s_port[i].out_len);
-  uint16_t n = len < room ? len : room;
+  uint16_t n = (len < room) ? len : room;
 
-  memcpy(&s_port[i].out[s_port[i].out_len], data, n);
+  (void)memcpy(&s_port[i].out[s_port[i].out_len], data, n);
   s_port[i].out_len = (uint16_t)(s_port[i].out_len + n);
 }
 
@@ -92,13 +96,12 @@ void fake_console_poll(void)
   uint8_t rx;
   uint32_t tick = 0U;
 
-  if (link_active() || !dev->get(dev->ctx, &rx, &tick))
+  if (!link_active() && dev->get(dev->ctx, &rx, &tick))
   {
-    return;
-  }
-  if ((rx == 'm') || (rx == 'M'))
-  {
-    link_open();
+    if ((rx == (uint8_t)'m') || (rx == (uint8_t)'M'))
+    {
+      link_open();
+    }
   }
 }
 
@@ -144,21 +147,22 @@ static void purge(void *ctx)
 const dev_serial_t *dev_uart(uint8_t index)
 {
   static dev_serial_t devs[DEV_UART_COUNT];
+  const dev_serial_t *dev = NULL;
 
-  if (index >= DEV_UART_COUNT)
+  if (index < DEV_UART_COUNT)
   {
-    return NULL;
+    devs[index] = (dev_serial_t){get, fault, put, ticks, ticks_per_us, purge,
+                                 (void *)(uintptr_t)index};
+    dev = &devs[index];
   }
-  devs[index] = (dev_serial_t){get, fault, put, ticks, ticks_per_us, purge,
-                               (void *)(uintptr_t)index};
-  return &devs[index];
+  return dev;
 }
 
 const char *dev_uart_name(uint8_t index)
 {
   static const char *const names[DEV_UART_COUNT] = {"USART3", "USART2", "UART5"};
 
-  return index < DEV_UART_COUNT ? names[index] : "?";
+  return (index < DEV_UART_COUNT) ? names[index] : "?";
 }
 
 /* USART2 and UART5 are the RS485 pair: their receivers hear their own transmission, so
@@ -198,14 +202,13 @@ uint32_t dev_uart_port_baud(uint8_t index)
 
 bool dev_uart_rx_pending(void)
 {
-  for (uint8_t i = 0U; i < DEV_UART_COUNT; i++)
+  bool pending = false;
+
+  for (uint8_t i = 0U; (i < DEV_UART_COUNT) && !pending; i++)
   {
-    if (s_port[i].head != s_port[i].tail)
-    {
-      return true;
-    }
+    pending = (s_port[i].head != s_port[i].tail);
   }
-  return false;
+  return pending;
 }
 
 /* The host's side, through ctypes. */
@@ -215,7 +218,7 @@ void fake_open(void)
 {
   Board_CalInit();
   Board_BootInit();              /* main()'s order: the handover before link_init */
-  memset(s_port, 0, sizeof s_port);
+  (void)memset(s_port, 0, sizeof s_port);
   s_clock = 0U;
   s_char_us = FAKE_CHAR_US;
   link_init();
@@ -233,19 +236,18 @@ void fake_char_us(uint32_t us)
     frame, each board on it hearing it. */
 void fake_hear(uint8_t port, uint8_t byte)
 {
-  if (port >= DEV_UART_COUNT)
+  if (port < DEV_UART_COUNT)
   {
-    return;
+    fake_advance(s_char_us);
+    const uint16_t next = (uint16_t)((s_port[port].head + 1U) % FAKE_BYTES);
+    if (next != s_port[port].tail)
+    {
+      s_port[port].in[s_port[port].head] = byte;
+      s_port[port].at[s_port[port].head] = s_clock;
+      s_port[port].head = next;
+    }
+    fake_advance(0U);
   }
-  fake_advance(s_char_us);
-  const uint16_t next = (uint16_t)((s_port[port].head + 1U) % FAKE_BYTES);
-  if (next != s_port[port].tail)
-  {
-    s_port[port].in[s_port[port].head] = byte;
-    s_port[port].at[s_port[port].head] = s_clock;
-    s_port[port].head = next;
-  }
-  fake_advance(0U);
 }
 
 /** `len` bytes of a frame in on `port` at the line's pace, one call from the host. */
@@ -260,22 +262,22 @@ void fake_hear_frame(uint8_t port, const uint8_t *data, uint16_t len)
 /** What `port` sent since the last call, into `out`; its length. */
 uint16_t fake_said(uint8_t port, uint8_t *out, uint16_t cap)
 {
-  if ((port >= DEV_UART_COUNT) || ((out == NULL) && (cap > 0U)))
-  {
-    return 0U;
-  }
-  const uint16_t n = (s_port[port].out_len < cap) ? s_port[port].out_len : cap;
+  uint16_t n = 0U;
 
-  if (n > 0U)
+  if ((port < DEV_UART_COUNT) && ((out != NULL) || (cap == 0U)))
   {
-    memcpy(out, s_port[port].out, n);
+    n = (s_port[port].out_len < cap) ? s_port[port].out_len : cap;
+    if (n > 0U)
+    {
+      (void)memcpy(out, s_port[port].out, n);
+    }
+    const uint16_t rem = (uint16_t)(s_port[port].out_len - n);
+    if (rem > 0U)
+    {
+      (void)memmove(s_port[port].out, &s_port[port].out[n], rem);
+    }
+    s_port[port].out_len = rem;
   }
-  const uint16_t rem = (uint16_t)(s_port[port].out_len - n);
-  if (rem > 0U)
-  {
-    memmove(s_port[port].out, &s_port[port].out[n], rem);
-  }
-  s_port[port].out_len = rem;
   return n;
 }
 
@@ -288,7 +290,7 @@ uint16_t fake_exchange(const uint8_t *req, uint16_t len, uint8_t *out, uint16_t 
   {
     fake_hear(LINK_CONSOLE, req[k]);
   }
-  for (uint32_t waited = 0U; waited < FAKE_WAIT_US && s_port[LINK_CONSOLE].out_len == 0U;
+  for (uint32_t waited = 0U; (waited < FAKE_WAIT_US) && (s_port[LINK_CONSOLE].out_len == 0U);
        waited += 100U)
   {
     fake_advance(100U);

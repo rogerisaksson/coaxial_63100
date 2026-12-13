@@ -27,10 +27,10 @@ static struct
 
 void native_adc_open(void)
 {
-  memset(adc_state, 0, sizeof adc_state);
-  memset(&native_adc1, 0, sizeof native_adc1);
-  memset(&native_adc2, 0, sizeof native_adc2);
-  memset(&native_adc3, 0, sizeof native_adc3);
+  (void)memset(adc_state, 0, sizeof adc_state);
+  (void)memset(&native_adc1, 0, sizeof native_adc1);
+  (void)memset(&native_adc2, 0, sizeof native_adc2);
+  (void)memset(&native_adc3, 0, sizeof native_adc3);
 }
 
 bool native_adc_armed(void)
@@ -112,16 +112,17 @@ HAL_StatusTypeDef HAL_ADC_Stop(ADC_HandleTypeDef *hadc)
 HAL_StatusTypeDef HAL_ADCEx_InjectedConfigChannel(ADC_HandleTypeDef *hadc,
                                                   const ADC_InjectionConfTypeDef *c)
 {
-  const uint8_t k = native_adc_index(hadc);
+  const uint8_t     k = native_adc_index(hadc);
+  HAL_StatusTypeDef status = HAL_ERROR;
 
-  if ((c->InjectedRank < 1U) || (c->InjectedRank > NATIVE_RANKS)
-      || (c->InjectedNbrOfConversion > NATIVE_RANKS))
+  if ((c->InjectedRank >= 1U) && (c->InjectedRank <= NATIVE_RANKS)
+      && (c->InjectedNbrOfConversion <= NATIVE_RANKS))
   {
-    return HAL_ERROR;
+    adc_state[k].rank[c->InjectedRank - 1U] = c->InjectedChannel;
+    adc_state[k].ranks = c->InjectedNbrOfConversion;
+    status = HAL_OK;
   }
-  adc_state[k].rank[c->InjectedRank - 1U] = c->InjectedChannel;
-  adc_state[k].ranks = c->InjectedNbrOfConversion;
-  return HAL_OK;
+  return status;
 }
 
 HAL_StatusTypeDef HAL_ADCEx_InjectedStart(ADC_HandleTypeDef *hadc)

@@ -5,7 +5,7 @@
 #include "link.h"
 
 /* One bit per user in a uint8_t. */
-_Static_assert(BOARD_USER_COUNT <= 8, "the users mask is one uint8_t");
+_Static_assert((uint8_t)BOARD_USER_COUNT <= 8U, "the users mask is one uint8_t");
 
 /** One bitmask per rail. A bit is a user, so a leak names itself. */
 static uint8_t s_users[BOARD_RAIL_COUNT];
@@ -20,11 +20,12 @@ static uint8_t bit_of(board_user_t user)
 
 static uint8_t count_bits(uint8_t mask)
 {
+  uint8_t rest = mask;
   uint8_t n = 0U;
 
-  while (mask != 0U)
+  while (rest != 0U)
   {
-    mask = (uint8_t)(mask & (uint8_t)(mask - 1U));
+    rest = (uint8_t)(rest & (uint8_t)(rest - 1U));
     n++;
   }
   return n;
@@ -46,80 +47,78 @@ static void apply(board_rail_t rail)
 
 bool Board_PowerAcquire(board_rail_t rail, board_user_t user)
 {
-  if ((rail >= BOARD_RAIL_COUNT) || (user >= BOARD_USER_COUNT))
+  bool held = false;
+
+  if ((rail < BOARD_RAIL_COUNT) && (user < BOARD_USER_COUNT))
   {
-    return false;
+    const uint8_t bit = bit_of(user);
+    const bool had = (s_users[rail] & bit) != 0U;
+
+    /* Only a new hold can be refused. */
+    if (had || !blocked(rail))
+    {
+      s_users[rail] |= bit;
+
+      /* Zero is the sentinel for "never expires", so a lease that lands exactly
+         on it would never be collected - a 3 s window once every 49.7 days where
+         a leaked hold becomes permanent. */
+      uint32_t at = HAL_GetTick() + BOARD_POWER_LEASE_MS;
+
+      if (at == 0U)
+      {
+        at = 1U;
+      }
+      s_expires[rail][user] = (user == BOARD_USER_HOST) ? 0U : at;
+      apply(rail);
+      held = true;
+    }
   }
-
-  const uint8_t bit = bit_of(user);
-  const bool had = (s_users[rail] & bit) != 0U;
-
-  /* Only a new hold can be refused. */
-  if (!had && blocked(rail))
-  {
-    return false;
-  }
-
-  s_users[rail] |= bit;
-
-  /* Zero is the sentinel for "never expires", so a lease that lands exactly
-     on it would never be collected - a 3 s window once every 49.7 days where
-     a leaked hold becomes permanent. */
-  uint32_t at = HAL_GetTick() + BOARD_POWER_LEASE_MS;
-
-  if (at == 0U)
-  {
-    at = 1U;
-  }
-  s_expires[rail][user] = (user == BOARD_USER_HOST) ? 0U : at;
-  apply(rail);
-  return true;
+  return held;
 }
 
 bool Board_PowerRelease(board_rail_t rail, board_user_t user)
 {
-  if ((rail >= BOARD_RAIL_COUNT) || (user >= BOARD_USER_COUNT))
-  {
-    return false;
-  }
+  bool off = false;
 
-  s_users[rail] &= (uint8_t)~bit_of(user);
-  s_expires[rail][user] = 0U;
-  apply(rail);
-  return s_users[rail] == 0U;
+  if ((rail < BOARD_RAIL_COUNT) && (user < BOARD_USER_COUNT))
+  {
+    s_users[rail] &= (uint8_t)~bit_of(user);
+    s_expires[rail][user] = 0U;
+    apply(rail);
+    off = (s_users[rail] == 0U);
+  }
+  return off;
 }
 
 bool Board_PowerAlone(board_rail_t rail, board_user_t user)
 {
-  if ((rail >= BOARD_RAIL_COUNT) || (user >= BOARD_USER_COUNT))
-  {
-    return false;
-  }
-  return s_users[rail] == bit_of(user);
+  return (rail < BOARD_RAIL_COUNT) && (user < BOARD_USER_COUNT)
+         && (s_users[rail] == bit_of(user));
 }
 
 bool Board_PowerState(board_rail_t rail, board_rail_state_t *out)
 {
-  if ((rail >= BOARD_RAIL_COUNT) || (out == NULL))
-  {
-    return false;
-  }
+  bool known = false;
 
-  /* The pin, read back. */
-  out->on = (rail == BOARD_RAIL_AFE) ? Board_AfeOn() : false;
-  out->users = s_users[rail];
-  out->count = count_bits(s_users[rail]);
-  out->blocked = blocked(rail);
-
-  out->leased = 0U;
-  for (uint8_t user = 0U; user < (uint8_t)BOARD_USER_COUNT; user++)
+  if ((rail < BOARD_RAIL_COUNT) && (out != NULL))
   {
-    if (s_expires[rail][user] != 0U)
+    /* The pin, read back. */
+    out->on = (rail == BOARD_RAIL_AFE) ? Board_AfeOn() : false;
+    out->users = s_users[rail];
+    out->count = count_bits(s_users[rail]);
+    out->blocked = blocked(rail);
+
+    out->leased = 0U;
+    for (uint8_t user = 0U; user < (uint8_t)BOARD_USER_COUNT; user++)
     {
-      out->leased |= bit_of((board_user_t)user);
+      if (s_expires[rail][user] != 0U)
+      {
+        out->leased |= bit_of((board_user_t)user);
+      }
     }
+    known = true;
   }
-  return true;
+  return known;
 }
 
 /** The host's holds die with the host. */
@@ -136,25 +135,23 @@ static void drop_host_claims(uint32_t now)
     seen_at = now;
     told = false;
   }
-  if (told || ((uint32_t)(now - seen_at) <= BOARD_POWER_HOST_QUIET_MS))
+  if (!told && ((uint32_t)(now - seen_at) > BOARD_POWER_HOST_QUIET_MS))
   {
-    return;
-  }
-
-  told = true;
-  for (uint8_t rail = 0U; rail < (uint8_t)BOARD_RAIL_COUNT; rail++)
-  {
-    if ((s_users[rail] & bit_of(BOARD_USER_HOST)) == 0U)
+    told = true;
+    for (uint8_t rail = 0U; rail < (uint8_t)BOARD_RAIL_COUNT; rail++)
     {
-      continue;
+      if ((s_users[rail] & bit_of(BOARD_USER_HOST)) == 0U)
+      {
+        continue;
+      }
+      s_users[rail] &= (uint8_t)~bit_of(BOARD_USER_HOST);
+      s_expires[rail][BOARD_USER_HOST] = 0U;
+      apply((board_rail_t)rail);
     }
-    s_users[rail] &= (uint8_t)~bit_of(BOARD_USER_HOST);
-    s_expires[rail][BOARD_USER_HOST] = 0U;
-    apply((board_rail_t)rail);
+    /* The rest of the session's footprint: an armed stage must not outlive the
+       host that armed it. */
+    Board_PwmSessionDrop();
   }
-  /* The rest of the session's footprint: an armed stage must not outlive the
-     host that armed it. */
-  Board_PwmSessionDrop();
 }
 
 /** Every lease past its expiry is released. */
@@ -165,14 +162,14 @@ static void expire_leases(uint32_t now)
     for (uint8_t user = 0U; user < (uint8_t)BOARD_USER_COUNT; user++)
     {
       const uint32_t at = s_expires[rail][user];
+      const uint32_t past = now - at;
 
-      if ((at == 0U) || ((int32_t)(now - at) < 0))
+      if ((at != 0U) && ((int32_t)past >= 0))
       {
-        continue;
+        s_users[rail] &= (uint8_t)~bit_of((board_user_t)user);
+        s_expires[rail][user] = 0U;
+        apply((board_rail_t)rail);
       }
-      s_users[rail] &= (uint8_t)~bit_of((board_user_t)user);
-      s_expires[rail][user] = 0U;
-      apply((board_rail_t)rail);
     }
   }
 }

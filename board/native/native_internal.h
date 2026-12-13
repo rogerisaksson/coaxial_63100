@@ -8,6 +8,7 @@
 #include "board_irq.h"
 #include "board_power.h"
 #include "board_units.h"
+#include "fake.h"
 #include "link.h"
 #include "modbus_map.h"
 #include "native.h"
@@ -24,15 +25,6 @@
 typedef void (*native_step_t)(int node, float d0, float d1, float d2, int driven, float ts,
                               float *out);
 typedef void (*native_shaft_t)(int node, float *out);
-
-/* TIM1's update interrupt (board/src/board_pwm.c). */
-void TIM1_UP_IRQHandler(void);
-
-/* The fake board's stack (board/fake/fake_uart.c). */
-void fake_open(void);
-void fake_clock_step(uint32_t us);
-void fake_console_poll(void);
-void fake_advance(uint32_t us);
 
 /* CubeMX's MX_TIM1_Init: ARR 2375, RCR 1, DTG 19, the break on and active low. */
 #define NATIVE_ARR         2375U

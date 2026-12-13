@@ -23,19 +23,25 @@ board_thermal_state_t board_thermal_s = {
 
 static int32_t sat_i32(float x)
 {
+  int32_t out;
+
   if (!isfinite(x))
   {
-    return 0;
+    out = 0;
   }
-  if (x <= THERMAL_SAT_I32_MIN_F)
+  else if (x <= THERMAL_SAT_I32_MIN_F)
   {
-    return INT32_MIN;
+    out = INT32_MIN;
   }
-  if (x >= THERMAL_SAT_I32_MAX_F)
+  else if (x >= THERMAL_SAT_I32_MAX_F)
   {
-    return INT32_MAX;
+    out = INT32_MAX;
   }
-  return (int32_t)x;
+  else
+  {
+    out = (int32_t)x;
+  }
+  return out;
 }
 
 void Board_ThermalInit(void)
@@ -45,7 +51,8 @@ void Board_ThermalInit(void)
 
   /* Start on the NTC where its reference is up, otherwise somewhere plausible: down, it
      reads mid-scale. */
-  int32_t raw = 0, centi = 0;
+  int32_t raw = 0;
+  int32_t centi = 0;
   const bool have = Board_AfeOn() && Board_Ntc(&raw, &centi);
   const float start_c = have ? ((float)centi / CENTI_PER_UNIT) : THERMAL_DEFAULT_START_C;
 
@@ -70,20 +77,20 @@ void Board_ThermalInit(void)
 /** Read every thermometer. */
 static void sense_read(thermal_sense_t *out)
 {
-  int32_t raw = 0, centi = 0;
+  int32_t raw = 0;
+  int32_t centi = 0;
 
   /* The three need the AFE's reference: without it the thermistor reads mid-scale, 25.00 C,
      and the MCU's die 545 C (FINDINGS). */
-  if (!Board_AfeOn())
+  if (Board_AfeOn())
   {
-    return;
-  }
-  out->ntc_c = Board_Ntc(&raw, &centi) ? ((float)centi / CENTI_PER_UNIT) : NAN;
-  out->mcu_c = Board_McuDie(&raw, &centi) ? ((float)centi / CENTI_PER_UNIT) : NAN;
+    out->ntc_c = Board_Ntc(&raw, &centi) ? ((float)centi / CENTI_PER_UNIT) : NAN;
+    out->mcu_c = Board_McuDie(&raw, &centi) ? ((float)centi / CENTI_PER_UNIT) : NAN;
 
-  /* The A1335 sits in the AFE corner, so its die anchors that node, not the
-     board. */
-  out->afe_c = Board_AngleDie(&centi) ? ((float)centi / CENTI_PER_UNIT) : NAN;
+    /* The A1335 sits in the AFE corner, so its die anchors that node, not the
+       board. */
+    out->afe_c = Board_AngleDie(&centi) ? ((float)centi / CENTI_PER_UNIT) : NAN;
+  }
 }
 
 /** A sample when one is due on the observer's clock, `clock`; the reference
@@ -98,48 +105,51 @@ static void sense_sample(uint32_t now, uint32_t clock, thermal_sense_t *out)
   const bool due = (board_thermal_s.every_ms != 0U)
                    && ((clock - board_thermal_s.sampled_ms) >= board_thermal_s.every_ms);
 
-  if (!board_thermal_s.holding && !due)
+  if (board_thermal_s.holding)
   {
-    return;
-  }
-  /* The rail up by another: read once it has settled, borrow nothing. */
-  if (!board_thermal_s.holding && Board_AfeOn())
-  {
-    if ((now - board_thermal_s.afe_up_ms) >= board_thermal_s.settle_ms)
+    if (!Board_AfeOn())
+    {
+      board_thermal_s.holding = false;
+    }
+    else if ((now - board_thermal_s.held_ms) >= board_thermal_s.settle_ms)
     {
       sense_read(out);
+
+      (void)Board_PowerRelease(BOARD_RAIL_AFE, BOARD_USER_THERMAL);
+      board_thermal_s.holding = false;
       board_thermal_s.sampled_ms = clock;
     }
-    return;
+    else
+    {
+      /* The reference still settling. */
+    }
   }
-  if (!board_thermal_s.holding && !Board_PowerAcquire(BOARD_RAIL_AFE, BOARD_USER_THERMAL))
+  else if (due)
   {
-    /* Armed. Back off a whole interval rather than retrying at 10 Hz. */
-    board_thermal_s.sampled_ms = clock;
-    return;
+    if (Board_AfeOn())
+    {
+      /* The rail up by another: read once it has settled, borrow nothing. */
+      if ((now - board_thermal_s.afe_up_ms) >= board_thermal_s.settle_ms)
+      {
+        sense_read(out);
+        board_thermal_s.sampled_ms = clock;
+      }
+    }
+    else if (Board_PowerAcquire(BOARD_RAIL_AFE, BOARD_USER_THERMAL))
+    {
+      board_thermal_s.holding = true;
+      board_thermal_s.held_ms = now;    /* the reference has not come up yet */
+    }
+    else
+    {
+      /* Armed. Back off a whole interval rather than retrying at 10 Hz. */
+      board_thermal_s.sampled_ms = clock;
+    }
   }
-  if (!board_thermal_s.holding)
+  else
   {
-    board_thermal_s.holding = true;
-    board_thermal_s.held_ms = now;
-    return;                         /* the reference has not come up yet */
+    /* Nothing due. */
   }
-
-  if (!Board_AfeOn())
-  {
-    board_thermal_s.holding = false;
-    return;
-  }
-  if ((now - board_thermal_s.held_ms) < board_thermal_s.settle_ms)
-  {
-    return;
-  }
-
-  sense_read(out);
-
-  (void)Board_PowerRelease(BOARD_RAIL_AFE, BOARD_USER_THERMAL);
-  board_thermal_s.holding = false;
-  board_thermal_s.sampled_ms = clock;
 }
 
 /** The rotor's mechanical speed, rpm, off the estimate the loop runs on: its electrical rad/s
@@ -149,14 +159,15 @@ static float speed_now(void)
 {
   const drive_t *d = Board_Drive();
   const uint32_t pairs = Board_Cal()->motor_pole_pairs;
+  float          rpm = 0.0f;
 
-  if ((d == NULL) || (pairs == 0U) || (d->mode == DRIVE_OFF) || !isfinite(d->omega_hat))
+  if ((d != NULL) && (pairs != 0U) && (d->mode != DRIVE_OFF) && (isfinite(d->omega_hat) != 0))
   {
-    return 0.0f;
-  }
-  const float mech = fabsf(d->omega_hat) / (float)pairs;   /* rad/s */
+    const float mech = fabsf(d->omega_hat) / (float)pairs;   /* rad/s */
 
-  return mech * 60.0f / TWO_PI_F;
+    rpm = mech * 60.0f / TWO_PI_F;
+  }
+  return rpm;
 }
 
 /** What heats the board this step: the duties, the synced triple's currents, the link
@@ -205,8 +216,13 @@ static void load_now(thermal_load_t *load)
     /* The mean square, which is what the conduction is made of. */
     (void)Board_SyncMeanSquare(load->phase_sq);
   }
+  else
+  {
+    /* Neither the model nor the synced triple: no phase current. */
+  }
 
-  int32_t dc_raw = 0, millivolt = 0;
+  int32_t dc_raw = 0;
+  int32_t millivolt = 0;
   if (load->afe_on && Board_DcBus(&dc_raw, &millivolt))
   {
     board_thermal_s.link_volts = (float)millivolt / MILLI_PER_UNIT;
@@ -228,13 +244,18 @@ static void run_slice(const thermal_load_t *load, const thermal_sense_t *seen, u
 
   in.load = *load;
   /* The host's airspeed while it holds; the core folds it into the rotor's wash. */
-  in.load.airspeed_m_s = ((int32_t)(board_thermal_s.airspeed_until - HAL_GetTick()) > 0)
-                         ? board_thermal_s.airspeed : 0.0f;
+  const uint32_t airspeed_left = board_thermal_s.airspeed_until - HAL_GetTick();
+
+  in.load.airspeed_m_s = ((int32_t)airspeed_left > 0) ? board_thermal_s.airspeed : 0.0f;
   in.seen = *seen;
   in.slice_ms = slice;
   in.clock_ms = board_thermal_s.millis;
-  board_thermal_s.wep = board_thermal_s.wep
-                        && ((int32_t)(board_thermal_s.wep_until - HAL_GetTick()) > 0);
+  if (board_thermal_s.wep)
+  {
+    const uint32_t wep_left = board_thermal_s.wep_until - HAL_GetTick();
+
+    board_thermal_s.wep = ((int32_t)wep_left > 0);
+  }
   in.wep = board_thermal_s.wep;
   in.switching = Board_PwmIsEnabled();
   in.clamp_amps = Board_DriveClamp();
@@ -246,31 +267,15 @@ static void run_slice(const thermal_load_t *load, const thermal_sense_t *seen, u
   }
 }
 
-void Board_ThermalPoll(void)
+/** A step of the observer's clock, `span` ms of it, `now` the wall's: the load, a sample when
+    one is due, the run in slices. */
+static void poll_step(uint32_t now, uint32_t span)
 {
-  if (!board_thermal_s.ready)
-  {
-    return;
-  }
-
-  const uint32_t now = HAL_GetTick();
-  const uint32_t since = now - board_thermal_s.last_ms;      /* unsigned: the wrap is free */
-
-  /* A step of the observer's clock, not the wall's: the envelope acts as often on a hasted
-     world as on a bench, or the clamp lags a leg's constant (FINDINGS). */
-  if ((since * board_thermal_s.haste) < THERMAL_STEP_MS)
-  {
-    return;
-  }
-  board_thermal_s.last_ms = now;
-  /* The observer's clock: the wall's, or a world's hasted (op 13). */
-  const uint32_t span = since * board_thermal_s.haste;
-
   board_thermal_s.millis += span;
 
   thermal_load_t load;
 
-  memset(&load, 0, sizeof(load));
+  (void)memset(&load, 0, sizeof(load));
   load.link_amps = -1.0f;               /* < 0: estimate it from the phases */
 
   load_now(&load);
@@ -292,7 +297,7 @@ void Board_ThermalPoll(void)
     board_thermal_s.last_seen = seen;
     board_thermal_s.seen_ms = board_thermal_s.millis;
     board_thermal_s.seen = true;
-    if (isfinite(seen.ntc_c))
+    if (isfinite(seen.ntc_c) != 0)
     {
       Board_DriveSetPcbTemp(seen.ntc_c);
     }
@@ -309,7 +314,9 @@ void Board_ThermalPoll(void)
     left -= slice;
     run_slice(&load, &seen, slice);
     /* A sample is folded in once, on the first slice. */
-    seen.ntc_c = seen.afe_c = seen.mcu_c = NAN;
+    seen.mcu_c = NAN;
+    seen.afe_c = NAN;
+    seen.ntc_c = NAN;
     board_thermal_s.steps++;
     Board_StoKeepalive();
   }
@@ -318,106 +325,128 @@ void Board_ThermalPoll(void)
   thermal_run_follow(&board_thermal_s.run, board_thermal_s.millis);
 }
 
+void Board_ThermalPoll(void)
+{
+  if (board_thermal_s.ready)
+  {
+    const uint32_t now = HAL_GetTick();
+    const uint32_t since = now - board_thermal_s.last_ms;      /* unsigned: the wrap is free */
+
+    /* A step of the observer's clock, not the wall's: the envelope acts as often on a hasted
+       world as on a bench, or the clamp lags a leg's constant (FINDINGS). */
+    if ((since * board_thermal_s.haste) >= THERMAL_STEP_MS)
+    {
+      board_thermal_s.last_ms = now;
+      /* The observer's clock: the wall's, or a world's hasted (op 13). */
+      poll_step(now, since * board_thermal_s.haste);
+    }
+  }
+}
+
 bool Board_ThermalState(board_thermal_t *out)
 {
-  if ((out == NULL) || !board_thermal_s.ready)
+  bool ready = false;
+
+  if ((out != NULL) && board_thermal_s.ready)
   {
-    return false;
+    out->ntc_measured = isfinite(board_thermal_s.last_seen.ntc_c);
+    out->ntc_centidegc = out->ntc_measured
+                         ? sat_i32(board_thermal_s.last_seen.ntc_c * CENTI_PER_UNIT) : 0;
+    out->afe_measured = isfinite(board_thermal_s.last_seen.afe_c);
+    out->afe_centidegc = out->afe_measured
+                         ? sat_i32(board_thermal_s.last_seen.afe_c * CENTI_PER_UNIT) : 0;
+    out->mcu_measured = isfinite(board_thermal_s.last_seen.mcu_c);
+    out->mcu_centidegc = out->mcu_measured
+                         ? sat_i32(board_thermal_s.last_seen.mcu_c * CENTI_PER_UNIT) : 0;
+    /* A flag, not `seen_ms != 0`: the clock reads 0 at init and at its wrap. */
+    out->seen_ms_ago = board_thermal_s.seen
+                       ? (board_thermal_s.millis - board_thermal_s.seen_ms) : 0U;
+
+    const thermal_t *th = &board_thermal_s.run.th;
+
+    for (int i = 0; i < (int)THERMAL_NODES; i++)
+    {
+      out->node_centidegc[i] = sat_i32(th->t[i] * CENTI_PER_UNIT);
+    }
+    out->ambient_centidegc = sat_i32(th->ambient * CENTI_PER_UNIT);
+    out->expected_ntc_centidegc = sat_i32(thermal_expected_ntc(th) * CENTI_PER_UNIT);
+    out->seconds = board_thermal_s.millis / MS_PER_S;
+    out->steps = board_thermal_s.steps;
+    out->settled = th->settled;
+    for (int leg = 0; leg < 3; leg++)
+    {
+      const float over = thermal_junction(th, &board_thermal_s.run.power, THERMAL_DRIVER(leg))
+                         - th->t[THERMAL_DRIVER(leg)];
+
+      out->junction_over_centi[leg] = sat_i32(over * CENTI_PER_UNIT);
+    }
+    out->speed_rpm = sat_i32(board_thermal_s.speed_rpm);
+    ready = true;
   }
-
-  out->ntc_measured = isfinite(board_thermal_s.last_seen.ntc_c);
-  out->ntc_centidegc = out->ntc_measured
-                       ? sat_i32(board_thermal_s.last_seen.ntc_c * CENTI_PER_UNIT) : 0;
-  out->afe_measured = isfinite(board_thermal_s.last_seen.afe_c);
-  out->afe_centidegc = out->afe_measured
-                       ? sat_i32(board_thermal_s.last_seen.afe_c * CENTI_PER_UNIT) : 0;
-  out->mcu_measured = isfinite(board_thermal_s.last_seen.mcu_c);
-  out->mcu_centidegc = out->mcu_measured
-                       ? sat_i32(board_thermal_s.last_seen.mcu_c * CENTI_PER_UNIT) : 0;
-  /* A flag, not `seen_ms != 0`: the clock reads 0 at init and at its wrap. */
-  out->seen_ms_ago = board_thermal_s.seen
-                     ? (board_thermal_s.millis - board_thermal_s.seen_ms) : 0U;
-
-  const thermal_t *th = &board_thermal_s.run.th;
-
-  for (int i = 0; i < THERMAL_NODES; i++)
-  {
-    out->node_centidegc[i] = sat_i32(th->t[i] * CENTI_PER_UNIT);
-  }
-  out->ambient_centidegc = sat_i32(th->ambient * CENTI_PER_UNIT);
-  out->expected_ntc_centidegc = sat_i32(thermal_expected_ntc(th) * CENTI_PER_UNIT);
-  out->seconds = board_thermal_s.millis / MS_PER_S;
-  out->steps = board_thermal_s.steps;
-  out->settled = th->settled;
-  for (int leg = 0; leg < 3; leg++)
-  {
-    const float over = thermal_junction(th, &board_thermal_s.run.power, THERMAL_DRIVER(leg))
-                       - th->t[THERMAL_DRIVER(leg)];
-
-    out->junction_over_centi[leg] = sat_i32(over * CENTI_PER_UNIT);
-  }
-  out->speed_rpm = sat_i32(board_thermal_s.speed_rpm);
-  return true;
+  return ready;
 }
 
 bool Board_ThermalBudget(board_budget_t *out)
 {
-  if ((out == NULL) || !board_thermal_s.ready)
-  {
-    return false;
-  }
+  bool ready = false;
 
-  const thermal_budget_t *budget = &board_thermal_s.run.budget;
+  if ((out != NULL) && board_thermal_s.ready)
+  {
+    const thermal_budget_t *budget = &board_thermal_s.run.budget;
 
-  for (int i = 0; i < THERMAL_NODES; i++)
-  {
-    out->used[i] = budget->used[i];
-  }
-  out->worst = budget->worst;
-  out->worst_node = budget->worst_node;
-  out->millis_to_limit = budget->millis_to_limit;
-  out->throttling = budget->throttling;
-  out->tripped = budget->tripped;
-  /* What is applied, the recovery slew in it: the raw factor flickers where the clamp
-     does not. */
-  out->derate = Board_DriveDerating();
-  for (uint8_t i = 0U; i < BOARD_THERMAL_NODES; i++)
-  {
-    out->soak_j[i] = budget->soak_j[i];
-  }
-  /* The effective duty, off the compares: what the clamp and the derate left. */
-  {
-    const uint32_t period = Board_PwmPeriod();
-
-    for (uint8_t i = 0U; i < BOARD_PWM_PHASES; i++)
+    for (int i = 0; i < (int)THERMAL_NODES; i++)
     {
-      out->duty[i] = (period > 0U)
-        ? ((float)Board_PwmGetDuty(i) / (float)period) : 0.0f;
+      out->used[i] = budget->used[i];
     }
+    out->worst = budget->worst;
+    out->worst_node = budget->worst_node;
+    out->millis_to_limit = budget->millis_to_limit;
+    out->throttling = budget->throttling;
+    out->tripped = budget->tripped;
+    /* What is applied, the recovery slew in it: the raw factor flickers where the clamp
+       does not. */
+    out->derate = Board_DriveDerating();
+    for (uint8_t i = 0U; i < (uint8_t)BOARD_THERMAL_NODES; i++)
+    {
+      out->soak_j[i] = budget->soak_j[i];
+    }
+    /* The effective duty, off the compares: what the clamp and the derate left. */
+    {
+      const uint32_t period = Board_PwmPeriod();
+
+      for (uint8_t i = 0U; i < BOARD_PWM_PHASES; i++)
+      {
+        out->duty[i] = (period > 0U)
+          ? ((float)Board_PwmGetDuty(i) / (float)period) : 0.0f;
+      }
+    }
+    out->trips = board_thermal_s.run.trips;
+    /* MINOR 12's winding fields, from the winding node. */
+    out->winding_c = board_thermal_s.run.th.t[THERMAL_WINDING];
+    out->winding_used = budget->used[THERMAL_WINDING];
+    out->winding_derate = board_thermal_s.run.winding_derate;
+    out->hold_amps = board_thermal_s.run.hold_amps;
+    ready = true;
   }
-  out->trips = board_thermal_s.run.trips;
-  /* MINOR 12's winding fields, from the winding node. */
-  out->winding_c = board_thermal_s.run.th.t[THERMAL_WINDING];
-  out->winding_used = budget->used[THERMAL_WINDING];
-  out->winding_derate = board_thermal_s.run.winding_derate;
-  out->hold_amps = board_thermal_s.run.hold_amps;
-  return true;
+  return ready;
 }
 
 bool Board_ThermalSetSample(uint32_t every_ms, uint32_t settle_ms)
 {
-  if (!board_thermal_s.ready)
+  bool set = false;
+
+  if (board_thermal_s.ready)
   {
-    return false;
+    if ((every_ms == 0U) && board_thermal_s.holding)
+    {
+      (void)Board_PowerRelease(BOARD_RAIL_AFE, BOARD_USER_THERMAL);
+      board_thermal_s.holding = false;
+    }
+    board_thermal_s.every_ms = every_ms;
+    board_thermal_s.settle_ms = settle_ms;
+    set = true;
   }
-  if ((every_ms == 0U) && board_thermal_s.holding)
-  {
-    (void)Board_PowerRelease(BOARD_RAIL_AFE, BOARD_USER_THERMAL);
-    board_thermal_s.holding = false;
-  }
-  board_thermal_s.every_ms = every_ms;
-  board_thermal_s.settle_ms = settle_ms;
-  return true;
+  return set;
 }
 
 void Board_ThermalSampling(uint32_t *every_ms, uint32_t *settle_ms)
@@ -428,37 +457,43 @@ void Board_ThermalSampling(uint32_t *every_ms, uint32_t *settle_ms)
 
 bool Board_ThermalWep(uint32_t ms)
 {
-  if (!board_thermal_s.ready || (ms > THERMAL_WEP_MAX_MS))
+  bool set = false;
+
+  if (board_thermal_s.ready && (ms <= THERMAL_WEP_MAX_MS))
   {
-    return false;
+    board_thermal_s.wep = (ms > 0U);
+    board_thermal_s.wep_until = HAL_GetTick() + ms;
+    Board_DriveSetWep(board_thermal_s.wep ? 1.0f : 0.0f);
+    if (board_thermal_s.wep)
+    {
+      Board_DriveDerate(1.0f);
+    }
+    set = true;
   }
-  board_thermal_s.wep = (ms > 0U);
-  board_thermal_s.wep_until = HAL_GetTick() + ms;
-  Board_DriveSetWep(board_thermal_s.wep ? 1.0f : 0.0f);
-  if (board_thermal_s.wep)
-  {
-    Board_DriveDerate(1.0f);
-  }
-  return true;
+  return set;
 }
 
 bool Board_ThermalAirspeed(uint32_t mm_s)
 {
-  if (!board_thermal_s.ready || (mm_s > THERMAL_AIRSPEED_MAX_MM_S))
+  bool set = false;
+
+  if (board_thermal_s.ready && (mm_s <= THERMAL_AIRSPEED_MAX_MM_S))
   {
-    return false;
+    board_thermal_s.airspeed = (float)mm_s / MILLI_PER_UNIT;
+    board_thermal_s.airspeed_until = HAL_GetTick() + THERMAL_AIRSPEED_HOLD_MS;
+    set = true;
   }
-  board_thermal_s.airspeed = (float)mm_s / MILLI_PER_UNIT;
-  board_thermal_s.airspeed_until = HAL_GetTick() + THERMAL_AIRSPEED_HOLD_MS;
-  return true;
+  return set;
 }
 
 bool Board_ThermalSetClock(uint32_t haste)
 {
-  if (!board_thermal_s.ready || (haste == 0U) || (haste > THERMAL_HASTE_MAX))
+  bool set = false;
+
+  if (board_thermal_s.ready && (haste != 0U) && (haste <= THERMAL_HASTE_MAX))
   {
-    return false;
+    board_thermal_s.haste = haste;
+    set = true;
   }
-  board_thermal_s.haste = haste;
-  return true;
+  return set;
 }

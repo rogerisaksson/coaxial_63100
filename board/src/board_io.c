@@ -100,25 +100,26 @@ static uint8_t probed(bool ready)
 
 bool Board_Part(uint8_t index, board_part_t *info)
 {
-  if ((index >= Board_PartCount()) || (info == NULL))
-  {
-    return false;
-  }
+  bool known = false;
 
-  const PartDesc *p = &s_parts[index];
-
-  info->name  = p->name;
-  info->what  = p->what;
-  info->where = p->where;
-  info->power = p->power;
-  switch (p->probe)
+  if ((index < Board_PartCount()) && (info != NULL))
   {
-    case PART_PROBE_AFE:   info->state = probed(true);               break;
-    case PART_PROBE_IMU:   info->state = probed(Board_ImuReady());   break;
-    case PART_PROBE_ANGLE: info->state = probed(Board_AngleReady()); break;
-    default:               info->state = BOARD_PART_UNKNOWN;         break;  /* no value expected */
+    const PartDesc *p = &s_parts[index];
+
+    info->name  = p->name;
+    info->what  = p->what;
+    info->where = p->where;
+    info->power = p->power;
+    switch (p->probe)
+    {
+      case PART_PROBE_AFE:   info->state = probed(true);               break;
+      case PART_PROBE_IMU:   info->state = probed(Board_ImuReady());   break;
+      case PART_PROBE_ANGLE: info->state = probed(Board_AngleReady()); break;
+      default:               info->state = BOARD_PART_UNKNOWN;         break;  /* no value expected */
+    }
+    known = true;
   }
-  return true;
+  return known;
 }
 
 uint8_t Board_DigitalCount(void)
@@ -128,19 +129,19 @@ uint8_t Board_DigitalCount(void)
 
 bool Board_DigitalChan(uint8_t index, board_dchan_t *info)
 {
-  if ((index >= Board_DigitalCount()) || (info == NULL))
+  bool known = false;
+
+  if ((index < Board_DigitalCount()) && (info != NULL))
   {
-    return false;
+    const DigitalDesc *d = &s_digital[index];
+
+    info->pin    = d->pin;
+    info->dir    = d->dir;
+    info->signal = d->signal;
+    info->usable = d->usable;
+    known = true;
   }
-
-  const DigitalDesc *d = &s_digital[index];
-
-  info->pin    = d->pin;
-  info->dir    = d->dir;
-  info->signal = d->signal;
-  info->usable = d->usable;
-
-  return true;
+  return known;
 }
 
 uint8_t Board_DigitalSampledCount(void)
@@ -157,15 +158,21 @@ uint8_t Board_DigitalSampledCount(void)
 bool Board_DigitalSampledChan(uint8_t slot, board_dchan_t *info)
 {
   uint8_t n = 0U;
+  bool    found = false;
 
   for (uint8_t i = 0U; i < Board_DigitalCount(); i++)
   {
-    if (s_digital[i].sampled && (n++ == slot))
+    if (s_digital[i].sampled)
     {
-      return Board_DigitalChan(i, info);
+      if (n == slot)
+      {
+        found = Board_DigitalChan(i, info);
+        break;
+      }
+      n++;
     }
   }
-  return false;
+  return found;
 }
 
 uint32_t Board_DigitalMask(void)
@@ -184,7 +191,7 @@ uint32_t Board_DigitalMask(void)
     }
     if ((board_port(d->port)->IDR & (1UL << d->number)) != 0U)
     {
-      bits |= (1UL << slot);
+      bits |= ((uint32_t)1U << slot);
     }
     slot++;
   }
@@ -193,17 +200,19 @@ uint32_t Board_DigitalMask(void)
 
 bool Board_PinUsable(char port, uint8_t pin)
 {
+  /* Not in the table at all: nothing on this board claims it, so a fixture
+     may have it. */
+  bool usable = true;
+
   for (uint8_t i = 0U; i < Board_DigitalCount(); i++)
   {
     if ((s_digital[i].port == port) && (s_digital[i].number == pin))
     {
-      return s_digital[i].usable;
+      usable = s_digital[i].usable;
+      break;
     }
   }
-
-  /* Not in the table at all: nothing on this board claims it, so a fixture
-     may have it. */
-  return true;
+  return usable;
 }
 
 /* PB2 as last written, MX_GPIO_Init's low first: the polls ask three times

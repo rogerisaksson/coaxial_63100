@@ -34,12 +34,14 @@ void a1335_open(void);
 void a1335_select(bool level);
 uint8_t a1335_transmit(uint8_t word);
 
-/* native_bno085.c: the IMU on SPI2; its pins 0 chip select PB12, 1 WAKE PD9, 2 NRSTN PD10. */
+/* native_bno085.c: the IMU on SPI2; its pins 0 chip select PB12, 1 WAKE PD9, 2 NRSTN PD10;
+   the readings the host's world gives it. */
 void bno085_open(void);
 void bno085_pin(uint8_t which, bool level);
 uint8_t bno085_transmit(uint8_t byte);
 bool bno085_interrupt(void);
 void bno085_tick(void);
+void native_imu(const double *readings);
 
 /* native_body.c: coupled rigid-body electrical PMSM plant and Modbus RTU tick. */
 void native_body_clear(void);
@@ -50,5 +52,36 @@ void native_body_set_kinematics(double theta_mech, double omega_mech, double vdc
 double native_afe_v_per_a(void);
 double native_ntc_celsius(void);
 void native_run_to(uint64_t us);
+
+/* native_body.c: what the host's body binds - the joint attached, posed, reset and ticked. */
+int native_body_attach(double r, double ld, double lq, double lambda, double pole_pairs,
+                       double vdc, double kp, double ki, double i_max, double i_trip);
+void native_body_pose(double theta_mech, double omega_mech, double vdc);
+double native_body_torque(void);
+void native_body_status(double *out);
+void native_body_reset(double theta_mech, double omega_mech, double vdc);
+double native_body_tick(uint8_t unit, int32_t iq_ma, double theta_mech, double omega_mech,
+                        double vdc, uint64_t target_us, int32_t *err_out);
+
+/* native_host.c: what the host's ctypes binds (tools/cores/native_board.py) - the front end,
+   the world and its room, the heat's clock, the pilot, the link, the shaft, the handover slot,
+   power on and the board's time. */
+void native_afe(double volts_per_amp, double zero_volts, double gain_sigma, double zero_sigma,
+                double bus_sigma, uint32_t seed);
+void native_world(void *step, void *shaft, int node, double pole_pairs);
+void native_temperatures(double *out);
+void native_squares(double *out);
+void native_nodes(double *out);
+void native_room(double ambient, double air, double capacity);
+void native_application(int app);
+void native_airspeed(double m_s);
+void native_haste(double haste);
+void native_pilot(double volts, double hz, double noise);
+void native_link(double volts);
+void native_angle(double degrees);
+void native_hand(uint8_t unit, uint8_t position, uint8_t flags);
+void native_open(void);
+void native_run(uint32_t us);
+double native_seconds(void);
 
 #endif /* NATIVE_H */

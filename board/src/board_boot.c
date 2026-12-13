@@ -13,22 +13,26 @@
 #define UID_WORDS            3U
 
 extern uint32_t g_pfnVectors[];
-extern uint32_t _siitcm[], _sitcm[], _eitcm[];   /* the linker's .itcm */
+/* The linker's .itcm: its image in flash, its start and end. */
+extern uint32_t _siitcm[];
+extern uint32_t _sitcm[];
+extern uint32_t _eitcm[];
 extern uint32_t _app_size;   /* the linker: the image's bytes */
 
+/** The image's header, which the boot loader reads by its section, not by its name. */
 __attribute__((section(".app_header"), used))
-const boot_header_t app_header =
+static const boot_header_t app_header =
 {
   BOOT_HEADER_MAGIC,
   (uint32_t)&_app_size,
-  (FW_VERSION_MAJOR << 16) | (FW_VERSION_MINOR << 8) | FW_VERSION_PATCH,
+  ((uint32_t)FW_VERSION_MAJOR << 16) | ((uint32_t)FW_VERSION_MINOR << 8) | FW_VERSION_PATCH,
   BOARD_BOOT_TYPE,
 };
 
 /** The slot both images share, at the top of DTCM: NOLOAD, so it is exactly
-    what the last image left. */
+    what the last image left; each image its own name for it, the section the same. */
 __attribute__((section(".boot_hand")))
-boot_hand_t boot_hand;
+static boot_hand_t boot_hand;
 
 static struct
 {
@@ -53,12 +57,11 @@ void Board_Early(void)
 
 void Board_BootInit(void)
 {
-  if (boot_hand.magic != BOOT_HAND_MAGIC)
+  if (boot_hand.magic == BOOT_HAND_MAGIC)   /* else no bootloader assigned anything */
   {
-    return;                          /* no bootloader assigned anything */
+    (void)modbus_map_set_unit_id(boot_hand.unit);   /* 0, nobody assigned one: refused, the map's own stays */
+    Board_SetTermination((boot_hand.flags & BOOT_FLAG_TERMINATE) != 0U);
   }
-  (void)modbus_map_set_unit_id(boot_hand.unit);   /* 0, nobody assigned one: refused, the map's own stays */
-  Board_SetTermination((boot_hand.flags & BOOT_FLAG_TERMINATE) != 0U);
 }
 
 board_identity_t Board_Identity(void)
@@ -81,10 +84,10 @@ void Board_Uid(uint8_t *out)
 
   for (uint32_t i = 0U; i < UID_WORDS; i++)
   {
-    out[4U * i]      = (uint8_t)(word[i] & 0xFFU);
-    out[4U * i + 1U] = (uint8_t)((word[i] >> 8) & 0xFFU);
-    out[4U * i + 2U] = (uint8_t)((word[i] >> 16) & 0xFFU);
-    out[4U * i + 3U] = (uint8_t)((word[i] >> 24) & 0xFFU);
+    out[4U * i]          = (uint8_t)(word[i] & 0xFFU);
+    out[(4U * i) + 1U] = (uint8_t)((word[i] >> 8) & 0xFFU);
+    out[(4U * i) + 2U] = (uint8_t)((word[i] >> 16) & 0xFFU);
+    out[(4U * i) + 3U] = (uint8_t)((word[i] >> 24) & 0xFFU);
   }
 }
 
@@ -96,10 +99,9 @@ void Board_BootStay(void)
 
 void Board_BootPoll(void)
 {
-  if (!s.stay || ((HAL_GetTick() - s.stay_at) < BOOT_STAY_DELAY_MS))
+  if (s.stay && ((HAL_GetTick() - s.stay_at) >= BOOT_STAY_DELAY_MS))
   {
-    return;
+    boot_hand.stay = BOOT_STAY_MAGIC;
+    NVIC_SystemReset();
   }
-  boot_hand.stay = BOOT_STAY_MAGIC;
-  NVIC_SystemReset();
 }
