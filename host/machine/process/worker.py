@@ -539,11 +539,12 @@ class Running(apart.Apart):
 
     def heard(self):
         """The commands the robot has heard since this was last asked, (epoch, pass, t, command) each:
-        none is dropped, as a state can be."""
+        none is dropped, as a state can be - but those its worker had not yet piped as it died, its
+        pipe then at its end (EOFError, OSError)."""
         out = []
         try:
             while True:
                 out.append(self._heard.get_nowait())
-        except queue.Empty:
+        except (queue.Empty, EOFError, OSError):
             pass
         return out

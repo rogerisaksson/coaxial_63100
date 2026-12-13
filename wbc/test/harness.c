@@ -713,6 +713,11 @@ API long long wbh_rcu_taken(void *block, double *table, long long *rows)
   return seq;
 }
 
+API long long wbh_rcu_published(void *block, const double *table, long long rows)
+{
+  return (long long)wbc_rcu_published(block, table, (int64_t)rows);
+}
+
 API int wbh_gmo_size(void)
 {
   return (int)sizeof(wbc_gmo_t);

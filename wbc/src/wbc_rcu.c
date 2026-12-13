@@ -1,4 +1,5 @@
-/** wbc_rcu.c - the robot's loop's side of the shared block (wbc_rcu.h, machine.process.rcu). */
+/** wbc_rcu.c - the robot's loop's side of the shared block and the tuner's publication into it (wbc_rcu.h,
+    machine.process.rcu). */
 #include "wbc_rcu.h"
 
 #include <stdatomic.h>
@@ -103,4 +104,30 @@ int64_t wbc_rcu_taken(void *block, double *table, int64_t *rows)
   }
   atomic_store_explicit(word(block, WBC_RCU_TOOK), seq, memory_order_release);
   return seq;
+}
+
+int64_t wbc_rcu_published(void *block, const double *table, int64_t rows)
+{
+  if ((block == NULL) || (table == NULL))
+  {
+    return 0;
+  }
+  const int64_t seq = got(block, WBC_RCU_SEQ);
+  const int64_t cols = got(block, WBC_RCU_COLS), capacity = got(block, WBC_RCU_CAPACITY);
+
+  if (seq < 0 || seq != got(block, WBC_RCU_TOOK) || rows < 0 || rows > capacity || cols < 0)
+  {
+    return 0;
+  }
+  const int64_t b = (seq + 1) % 2;
+  double       *bank = (double *)block + wbc_rcu_bank_at(block, (int)b);
+
+  for (int64_t c = 0; c < cols; c++)
+  {
+    memcpy(bank + c * wbc_rcu_lines(capacity), table + c * rows, (size_t)rows * sizeof(double));
+  }
+  atomic_store_explicit(word(block, WBC_RCU_ROWS), rows, memory_order_relaxed);
+  atomic_store_explicit(word(block, WBC_RCU_BANK), b, memory_order_relaxed);
+  atomic_store_explicit(word(block, WBC_RCU_SEQ), seq + 1, memory_order_release);
+  return seq + 1;
 }

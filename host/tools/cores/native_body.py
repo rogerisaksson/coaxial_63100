@@ -24,6 +24,11 @@ from tools.cores import native, sil_bus, sil_imu, sil_master, sil_node, sil_plan
 
 _SIL = sil_node._SIL
 
+#: A board's homing poll is asked this many rounds at the most. At the line's bit error rate (`edge.LINE_BER`,
+#: 1e-7) a poll and its answer, 232 bits, break once in 43 000; three in a row once in 8e13 bring-ups: a board
+#: silent through them all is no noise, and its bring-up is refused.
+HOMING_POLLS = 3
+
 
 class NativeBody:
 
@@ -160,7 +165,9 @@ class NativeBody:
 
     def _brought_up(self, world):
         """Every board told what it drives - its damping, gearbox, torque a q amp; a pair's ratio 0 - and its gate
-        on, then homed: its zero what puts its own reading on the laid joint's angle."""
+        on, then homed: its zero what puts its own reading on the laid joint's angle. A homing poll left
+        unanswered - its line's noise - is asked again, HOMING_POLLS rounds at the most; a board silent through
+        them is refused by its joint's name: left unhomed without a word, it served its joint off its zero."""
         q, kd = world.data.qpos[world.qadr], [float(world.gains.reshape(-1)[2 * idx + 1]) for _b, _u, idx, _j, _e in self.rows]
         ratio = [0.0 if idx in self.pair_by else self.ratio[k] for k, (_b, _u, idx, _j, _e) in enumerate(self.rows)]
         for u in range(max(len(rows) for rows in self.limbs)):
@@ -169,6 +176,16 @@ class NativeBody:
                               sil_master.gate(self.rows[k][1])] for b, k in ours.items()})
             said = self._rounds({b: [sil_master.poll(self.rows[k][1])] for b, k in ours.items()})
             homed = {k: sil_master.state(said.get(k, b'')) for k in ours.values()}
+            for _ in range(HOMING_POLLS - 1):
+                again = {b: k for b, k in ours.items() if homed[k] is None and ratio[k] > 0.0}
+                if not again:
+                    break
+                said = self._rounds({b: [sil_master.poll(self.rows[k][1])] for b, k in again.items()})
+                homed.update({k: sil_master.state(said.get(k, b'')) for k in again.values()})
+            silent = [self.rows[k][3] for k in ours.values() if homed[k] is None and ratio[k] > 0.0]
+            if silent:
+                raise RuntimeError('native boards %s left their homing poll unanswered %d rounds'
+                                   % (', '.join(silent), HOMING_POLLS))
             zero = {k: float(q[self.rows[k][2]]) - st[0] for k, st in homed.items() if st is not None and ratio[k] > 0.0}
             self._rounds({b: [sil_master.configured(self.rows[k][1], kd[k], ratio[k], self.kt_j[k], zero[k])]
                           for b, k in ours.items() if k in zero})

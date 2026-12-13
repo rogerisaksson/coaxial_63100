@@ -157,6 +157,7 @@ def typed(lib):
     gmo.typed(lib)
     lib.wbh_rcu_tap.argtypes, lib.wbh_rcu_tap.restype = [_vp, i, _vp, i], i
     lib.wbh_rcu_taken.argtypes, lib.wbh_rcu_taken.restype = [_vp, _vp, _vp], ctypes.c_longlong
+    lib.wbh_rcu_published.argtypes, lib.wbh_rcu_published.restype = [_vp, _vp, ctypes.c_longlong], ctypes.c_longlong
     lib.wbh_soa_offsets.argtypes, lib.wbh_soa_offsets.restype = [_vp], None
     lib.wbh_soa_biquad.argtypes, lib.wbh_soa_biquad.restype = [_vp, i, _vp, _vp, i], None
     for name in ('wbh_pass_drives', 'wbh_pass_ctrl', 'wbh_pass_motor', 'wbh_pass_metered', 'wbh_pass_averaged', 'wbh_pass_felt',

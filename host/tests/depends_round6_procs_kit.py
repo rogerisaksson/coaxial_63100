@@ -1,0 +1,395 @@
+"""Round-6 checks of the process layer: worlds apart, telemetry clients, homing polls, the rcu link."""
+import contextlib
+import os
+import queue
+import socket
+import struct
+import threading
+import time
+import types
+
+#: The most a check waits for a process it started to come up or to say a word, s: a spawn on a busy host.
+SPAWN_S = 20.0
+#: The wait a hang is told by, s: what the fixed code ends at once, the unfixed never.
+HANG_S = 2.0
+#: An orphaned world's end is waited this long, s: a look at its parent each `apart.PARENT_TURNS` turns of STEP_S.
+ORPHAN_S = 10.0
+#: A stand-in world's pass and rest, s.
+STEP_S = 0.001
+#: Half a message as a POSIX pipe carries it: a header that promises WHOLE bytes, HALF of them behind it.
+WHOLE, HALF = 64, 4
+#: A log bigger than any pipe (Linux 64 KiB, Windows 8): its feeder waits mid-write on a reader.
+SPILL = 1 << 22
+#: A snapshot's line as a stalled client is fed it, bytes; the commands a flooding client asks; the law passes a
+#: stalled client is served.
+LINE, FLOOD, FRAMES = 1 << 16, 4096, 8
+
+
+def _until(done, wait_s, look_s=0.02):
+    """Whether `done()` came true within `wait_s`, looked at each `look_s`."""
+    end = time.monotonic() + wait_s
+    while not done():
+        if time.monotonic() >= end:
+            return False
+        time.sleep(look_s)
+    return True
+
+
+def _gone(process):
+    """Whether a psutil `process` has ended: gone, or a zombie none has reaped."""
+    import psutil
+    try:
+        return not process.is_running() or process.status() == psutil.STATUS_ZOMBIE
+    except psutil.Error:
+        return True
+
+
+def _end(queue_, name):
+    """A multiprocessing queue's pipe end by its `name` ('_reader', '_writer'): the queue tells neither."""
+    return getattr(queue_, name)
+
+
+def _at_end(reader):
+    """Whether a pipe's reading end sees the pipe's end, every writer gone."""
+    try:
+        return bool(reader.poll(0))
+    except OSError:
+        return True
+
+
+def _half_said(commands, states, shown):
+    """A world that ends mid-state: half a state on its pipe where a pipe holds a half (POSIX), then gone."""
+    if os.name != 'nt':
+        os.write(states._writer.fileno(), struct.pack('!i', WHOLE) + b'h' * HALF)
+    os._exit(3)
+
+
+def _logged(commands, states, shown, heard):
+    """A world that logs more than its pipe holds, says so and ends of itself: none drains its log."""
+    heard.put(b'.' * SPILL)
+    states.put('ended')
+
+
+class _Still:
+
+    """A world that only counts its time: what a loop paces where nothing is simulated."""
+
+    t, epoch = 0.0, 0
+
+    def apply(self, command):
+        pass
+
+    def step(self):
+        self.t += STEP_S
+        return 0.0
+
+    def said(self, ratio, headroom=1.0):
+        return {'t': self.t}
+
+
+def _stilled(commands, states, shown, own):
+    """A still world paced apart: on its page's commands, or - `own` - on a queue none else writes."""
+    from machine.process import apart
+    apart.paced(_Still(), queue.Queue() if own else commands, states, say_s=1.0, rest_s=STEP_S)
+
+
+def _keeper(said, half):
+    """A process that keeps a still world apart, says the world's pid once that has said a state - half a command
+    left on its pipe where `half` - and waits to be killed."""
+    from machine.process import apart
+    world = apart.Apart(_stilled, not half)
+    try:
+        _until(lambda: world.latest() is not None, SPAWN_S)
+        if half:
+            os.write(_end(world._commands, '_writer').fileno(), struct.pack('!i', WHOLE) + b'h' * HALF)
+        said.send(getattr(world._process, 'pid'))
+        time.sleep(SPAWN_S)
+    finally:
+        world.close()
+
+
+def _check_dead_world_read(report):
+    """Q1: a world dead mid-state ends its pipe - its parent holds no writing end of it -, and `latest` returns."""
+    from machine.process import apart
+    world, told = apart.Apart(_half_said), {}
+
+    def read():
+        try:
+            told['state'] = world.latest()
+        except Exception as error:
+            told['error'] = error
+    try:
+        ended = _until(lambda: not world.alive(), SPAWN_S)
+        reader = threading.Thread(target=read, daemon=True)
+        reader.start()
+        reader.join(HANG_S)
+        hung = reader.is_alive()
+        if hung:  # the read that waits for the rest of the state is given it, and ends
+            os.write(_end(world._states, '_writer').fileno(), b'h' * (WHOLE - HALF))
+            reader.join(HANG_S)
+        closed = _until(lambda: _at_end(_end(world._states, '_reader')), HANG_S)
+    finally:
+        world.close(wait=0.2)
+    report.check('a world dead mid-state ends its pipe: latest returns the last state, waiting for no rest',
+                 ended and not hung and closed and 'error' not in told,
+                 'world ended %s, latest hung %s, pipe at its end %s, raised %r' % (ended, hung, closed, told.get('error')))
+
+
+def _check_log_undrained(report):
+    """Q2: a world that ends of itself with a log none drains is gone, not held at its exit by the log's feeder."""
+    from machine.process import apart
+    heard = apart.CONTEXT.Queue()
+    world = apart.Apart(_logged, heard, kept=(heard,))
+    try:
+        said = _until(lambda: world.latest() == 'ended' or not world.alive(), SPAWN_S)
+        began = time.monotonic()
+        gone = _until(lambda: not world.alive(), HANG_S)
+        took = time.monotonic() - began
+    finally:
+        world.close(wait=0.5)
+    report.check('a world ended of itself is gone though none drains its log: no feeder joined at its exit',
+                 said and gone, 'ended %s, alive %.1f s after' % (said, took) if not gone else 'gone %.2f s after' % took)
+
+
+def _orphaned(half):
+    """(whether a still world apart came up, the s it took to end once its parent was killed - None, it did not)."""
+    import psutil
+    from machine.process import apart
+    here, there = apart.CONTEXT.Pipe(duplex=False)
+    keeper = apart.CONTEXT.Process(target=_keeper, args=(there, half))
+    keeper.start()
+    there.close()
+    orphan, took = None, None
+    try:
+        with contextlib.suppress(EOFError, OSError, psutil.Error):
+            orphan = psutil.Process(here.recv()) if here.poll(2 * SPAWN_S) else None
+        keeper.kill()
+        keeper.join(HANG_S)
+        began = time.monotonic()
+        if orphan is not None and _until(lambda: _gone(orphan), ORPHAN_S):
+            took = time.monotonic() - began
+    finally:
+        here.close()
+        if keeper.is_alive():
+            keeper.kill()
+        keeper.join(HANG_S)
+        if orphan is not None and not _gone(orphan):
+            with contextlib.suppress(psutil.Error):
+                orphan.kill()
+    return orphan is not None, took
+
+
+def _check_orphans_end(report):
+    """Q3: a paced world whose parent is killed ends - at its look at the parent, and at its commands' pipe's end."""
+    up, took = _orphaned(False)
+    report.check("a paced world whose parent is killed ends at its next look at the parent's life",
+                 up and took is not None, 'came up %s, %s' % (up, 'still paced %.0f s after' % ORPHAN_S if took is None
+                                                              else 'ended %.2f s after' % took))
+    name = "a paced world left half a command by a killed parent ends at the pipe's end"
+    if os.name == 'nt':
+        return report.check(name, True, 'POSIX only')
+    up, took = _orphaned(True)
+    report.check(name, up and took is not None, 'came up %s, %s' % (up, 'still reading %.0f s after' % ORPHAN_S
+                                                                    if took is None else 'ended %.2f s after' % took))
+
+
+class _Asking(dict):
+
+    """A client whose every command handled asks another, FLOOD at the most: a flood as fast as the loop drains."""
+
+    def __init__(self, commands):
+        super().__init__(gate=None, end=False)
+        self.commands, self.handled = commands, 0
+
+    def __setitem__(self, key, value):
+        super().__setitem__(key, value)
+        self.handled += 1
+        if self.handled < FLOOD:
+            with contextlib.suppress(queue.Full):
+                self.commands.put_nowait((self, None))
+
+
+class _Counted:
+
+    """A snapshot that counts how often it is laid whole."""
+
+    laid = 0
+
+    def whole(self):
+        self.laid += 1
+        return {'t': 0.0}
+
+
+def _flooded(report, introspect, server, hook, s):
+    """A pass takes a bounded share of a flood of commands; one asked of a full queue waits for room, not lost."""
+    asking = _Asking(server.commands)
+    server.commands.put_nowait((asking, None))
+    hook(s)
+    bound = server.commands.maxsize
+    while not server.commands.empty():
+        server.commands.get_nowait()
+    report.check("a pass takes no more of a flood of commands than the loop's queue holds",
+                 0 < bound and asking.handled <= bound,
+                 'a pass took %d of %d asked, the queue holds %s' % (asking.handled, FLOOD, bound or 'any number'))
+    queued, late, filler = getattr(introspect, '_queued', None), {'gate': None, 'end': False}, {'gate': None, 'end': False}
+    asker = threading.Thread(target=queued or time.sleep, args=(server, late, {'y': 2}) if queued else (0.0,),
+                             daemon=True)
+    while bound and not server.commands.full():
+        server.commands.put_nowait((filler, None))
+    asker.start()
+    asker.join(3 * introspect.CLIENT_POLL_S)
+    waited, taken = asker.is_alive(), []
+    for _ in range(4 * (bound or 1)):
+        if not asker.is_alive() and server.commands.empty():
+            break
+        try:
+            taken.append(server.commands.get(timeout=HANG_S))
+        except queue.Empty:
+            break
+    late['end'] = True
+    asker.join(HANG_S)
+    own = sum(1 for who, _what in taken if who is late)
+    report.check("a command asked while the loop's queue is full waits for room, and is not lost",
+                 waited and not asker.is_alive() and own == 1,
+                 'waited on a full queue %s, then %d of %d taken were its own' % (waited, own, len(taken)))
+
+
+def _stalled(report, introspect, server):
+    """A client idle, then taking none of its frames, then reading again: kept throughout, laid none meanwhile."""
+    sock = socket.create_connection(('127.0.0.1', server.server_address[1]), timeout=2 * HANG_S)
+    got, tail, snap, big = bytearray(), b'{"t": 0.0}\n', _Counted(), b'.' * LINE
+
+    def taking():
+        with contextlib.suppress(OSError):
+            while got[-len(tail):] != tail:
+                chunk = sock.recv(SPILL)
+                if not chunk:
+                    break
+                got.extend(chunk)
+    try:
+        up = _until(lambda: len(server.clients) == 1, HANG_S)
+        c = server.clients[0] if up else {'q': queue.Queue(), 'end': True}
+        line, asked = b'', (None, None)
+        time.sleep(3 * introspect.CLIENT_POLL_S)
+        introspect._put(c['q'], b'{"k": 1}')
+        sock.sendall(b'{"x": 1}\n')
+        with contextlib.suppress(OSError):
+            line = sock.recv(WHOLE)
+        with contextlib.suppress(queue.Empty):
+            asked = server.commands.get(timeout=HANG_S)
+        idle = up and line == b'{"k": 1}\n' and asked[0] is c and asked[1] == {'x': 1} and not c['end']
+
+        def fed():
+            for _ in range(introspect.QUEUED):
+                introspect._put(c['q'], big)
+            return bool(c.get('stalled'))
+        marked = up and _until(fed, 2 * HANG_S)
+        for _ in range(FRAMES):
+            introspect._served(server, None, snap)
+        quiet, kept = snap.laid, c in server.clients
+        reader = threading.Thread(target=taking, daemon=True)
+        reader.start()
+        caught = _until(lambda: not c.get('stalled') and c['q'].empty(), 2 * HANG_S)
+        introspect._served(server, None, snap)
+        reader.join(2 * HANG_S)
+        whole = got[-len(tail):] == tail and set(bytes(got).split(b'\n')) <= {big, tail[:-1], b''}
+        report.check('a client that takes none of its frames is kept and laid none; reading again, it has them whole',
+                     idle and marked and quiet == 0 and kept and caught and snap.laid == 1 and whole,
+                     'idle, kept and heard %s; taking none: stalled %s, laid %d of %d, kept %s; reading again: caught '
+                     'up %s, laid %d, its lines whole %s' % (idle, marked, quiet, FRAMES, kept, caught,
+                                                             snap.laid - quiet, whole))
+    finally:
+        sock.close()
+
+
+def _check_telemetry_bounds(report):
+    """Q4: the loop's commands bounded a pass and in all; a client that takes no frames costs the loop none."""
+    from machine.process import introspect
+    s = {'each': [], 'g': {'t': 0.0}}
+    server = introspect.attach(s, 0)
+    try:
+        _flooded(report, introspect, server, s['each'][0], s)
+        _stalled(report, introspect, server)
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def _check_homing_retry(report):
+    """Q6: a board whose homing poll goes unanswered is polled again and homed; silent throughout, refused by name."""
+    import numpy as np
+    from machine.rig import rtu
+    from tools.cores import native_body, sil_master
+    rows = [(0, 1, 0, 'hip', False), (0, 2, 1, 'knee', True), (1, 1, 2, 'elbow', True)]
+    world = types.SimpleNamespace(data=types.SimpleNamespace(qpos=np.array([1.0, 2.0, 3.0])), qadr=np.arange(3),
+                                  gains=np.zeros((3, 2)))
+
+    def homed(silent):
+        """(the zero each board was last told, None its first alone; the rounds asked; the refusal, if any) of a
+        bring-up of stand-in boards, board k's first `silent[k]` homing polls unanswered."""
+        body = native_body.NativeBody.__new__(native_body.NativeBody)
+        body.rows, body.limbs, body.pair_by, body.ratio, body.kt_j = rows, [[0, 1], [2]], {}, [10.0] * 3, [1.0] * 3
+        asked, polls, refused = [], {}, None
+
+        def rounds(frames, step_s=1e-3):
+            asked.append(frames)
+            said = {}
+            for b, frame in ((b, frame) for b, out in frames.items() for frame in out if frame[1] == rtu.READ):
+                k = next(k for k, row in enumerate(rows) if row[:2] == (b, frame[0]))
+                polls[k] = polls.get(k, 0) + 1
+                if polls[k] > silent.get(k, 0):
+                    said[k] = rtu.framed(struct.pack('>BBB', frame[0], rtu.READ, 2 * sil_master.STATE_WORDS)
+                                         + struct.pack(sil_master.STATE_FORMAT, 250000 * (k + 1), 0, 0, 0, 0, 0))
+            return said
+        body._rounds = rounds
+        try:
+            body._brought_up(world)
+        except RuntimeError as error:
+            refused = str(error)
+        told = [[f for frames in asked for f in frames.get(b, ()) if f[0] == unit and f[1] == rtu.WRITE]
+                for b, unit, *_rest in rows]
+        return [struct.unpack('>i', t[-1][19:23])[0] * 1e-6 if len(t) > 1 else None for t in told], len(asked), refused
+
+    want = [0.75, 1.5, 2.25]
+    near = lambda zeros: all(z is not None and abs(z - w) < 1e-6 for z, w in zip(zeros, want))
+    whole, lost, mute = homed({}), homed({1: 1}), homed({2: 99})
+    report.check('a board whose homing poll goes unanswered is polled again and homed; silent throughout, refused',
+                 near(whole[0]) and whole[1:] == (6, None) and near(lost[0]) and lost[2] is None
+                 and mute[2] is not None and 'elbow' in mute[2],
+                 'all answering: %d rounds; a poll lost: zeros %s in %d rounds; a board silent: %s'
+                 % (whole[1], lost[0], lost[1], mute[2] or 'brought up unhomed, no word'))
+
+
+def _check_rcu_publish(report):
+    """Q7: the tuner's table goes into the block by the core's one call, its sequence stored last, a release."""
+    import numpy as np
+    from machine.process import rcu
+    from tools.cores import build as c_build
+    name = "the tuner's table is published by the core's one call, its sequence stored last"
+    if c_build.find_cc() is None:
+        return report.check(name, True, 'no C compiler here')
+    link = rcu.Link.made((), cols=2, capacity=4)
+    try:
+        one = np.arange(6.0).reshape(3, 2).T
+        called = hasattr(rcu._core(), 'wbh_rcu_published')
+        first, held = link.published(one), link.published(one + 1.0)
+        got, words = link.taken(), [link.word(w) for w in ('seq', 'bank', 'rows')]
+        second = link.published(one + 1.0)
+        again = link.taken()
+    finally:
+        link.closed()
+    told = (first and not held and got is not None and got[0] == 1 and np.array_equal(got[1], one)
+            and words == [1, 1, 3] and second and again is not None and again[0] == 2
+            and np.array_equal(again[1], one + 1.0))
+    report.check(name, called and told, "the core's call %s; a table told, held till taken, then the next: %s"
+                 % ('there' if called else 'absent: numpy stores, no release', told))
+
+
+def test_round6_procs(report):
+    """Round 6, the process layer: each check fails on the code before its fix, a hang told by its own bounded wait."""
+    _check_homing_retry(report)
+    _check_telemetry_bounds(report)
+    _check_dead_world_read(report)
+    _check_log_undrained(report)
+    _check_orphans_end(report)
+    _check_rcu_publish(report)

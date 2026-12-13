@@ -13,9 +13,10 @@ each word written by one side alone; each ring's slots; two banks a table each -
 rows contiguous, each column on its own lines (SoA). The tuner writes the bank the robot's loop does not hold,
 then BANK, then SEQ; its loop copies the bank SEQ names, keeps it only where SEQ held through the copy
 (a seqlock), then writes TOOK: the tuner writes no bank before TOOK says the robot's loop has the last one, so
-neither waits on the other. On x86-64 an aligned 8-byte store is atomic and stores are seen in order.
-The robot's loop's side is C (wbc/inc/wbc_rcu.h), the same words; the block locked in memory where the
-system grants it (`link.locked`).
+neither waits on the other. SEQ is a publication's last store and a release (wbc_rcu_published): the loop that
+sees it sees the bank whole on any processor - numpy's plain stores were seen in their order on x86-64 alone.
+The robot's loop's side and the publication are C (wbc/inc/wbc_rcu.h), the same words; the block locked in
+memory where the system grants it (`link.locked`).
 """
 import ctypes
 import os
@@ -44,7 +45,7 @@ def _lines(words):
 
 
 def _core():
-    """wbc_rcu.c, the robot's loop's side of the block, through the core's harness."""
+    """wbc_rcu.c - the robot's loop's side of the block, the tuner's publication - through the core's harness."""
     from tools.cores import wbc
     return wbc.library()
 
@@ -176,20 +177,19 @@ class Link:
 
     def published(self, table):
         """The tuner: `table` (cols, n) into the bank the robot's loop does not hold, then that bank named,
-        then the sequence on; False, nothing written, while its loop has not taken the last."""
+        then the sequence on - the core's one call, the sequence its last store and a release
+        (wbc_rcu_published); False, nothing written, while its loop has not taken the last."""
         import numpy as np
         if self.h[H['took']] != self.h[H['seq']]:
             return False
-        table = np.asarray(table, float)
+        table = np.ascontiguousarray(table, float)
         if table.shape[0] != self.banks.shape[1] or table.shape[1] > self.capacity:
             raise MachineError('a table of %s; the banks hold %d columns of %d rows' % (
                 table.shape, self.banks.shape[1], self.capacity))
-        bank = (int(self.h[H['seq']]) + 1) % 2
-        self.banks[bank, :, :table.shape[1]] = table
-        self.h[H['rows']] = table.shape[1]
-        self.h[H['bank']] = bank
-        self.h[H['seq']] += 1
-        return True
+        core = self._core_lib
+        if core is None:
+            core = self._core_lib = _core()
+        return bool(core.wbh_rcu_published(self.base, table.ctypes.data, table.shape[1]))
 
     def taken(self):
         """The robot's loop: (its sequence, the table the tuner published since the robot's last take,

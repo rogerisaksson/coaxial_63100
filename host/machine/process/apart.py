@@ -38,6 +38,10 @@ DRAIN_S = 0.01
 #: Terminated after close's wait, the process is joined TERM_JOIN_S s at the most.
 TERM_JOIN_S = 0.2
 
+#: A paced world looks at its parent's life each PARENT_TURNS turns of its loop: a second or so at the robot's and
+#: the crafts' rests (4 ms a turn), the look a zero wait on the parent's sentinel - none of it in a pass.
+PARENT_TURNS = 256
+
 
 #: Relaxed GC threshold inside real-time physics workers after world boot freezes static state.
 PACED_GC_THRESHOLD = (180000, 30, 30)
@@ -85,19 +89,29 @@ def paced(world, commands, states, shown=None, lead_s=LEAD_S, realtime=True, say
     each command applied before the passes after it; said on `states` first, every `say_s` of
     its time - each pass at none - with its ratio to the wall and its headroom (its time a wall
     second stepping, the waits left out), and at each new epoch. A pass's `step` returns the wall
-    seconds it spent that the pace leaves out; `rest_s` the loop's least turn while it waits."""
+    seconds it spent that the pace leaves out; `rest_s` the loop's least turn while it waits. Ended too
+    where its parent is gone - looked at each PARENT_TURNS turns, a world apart alone - or its commands'
+    pipe is at its end: left running, it kept its processes, its memory and its cores from the next."""
     put(states, world.said(None))
     prev_gc = gc_held()
     wake = getattr(world, 'wake', None)
     wall0 = wall_said = time.perf_counter()
     sim0, said_at, spent, ran, ratio, headroom = world.t, 0.0, 0.0, 0.0, 1.0, 1.0
     passes = 0
+    parent, turn = multiprocessing.parent_process(), -1
     try:
         while True:
+            if parent is not None:
+                turn = (turn + 1) % PARENT_TURNS
+                if not turn and not parent.is_alive():
+                    return
             epoch, heard = world.epoch, False
             try:
                 while True:
-                    command = commands.get_nowait()
+                    try:
+                        command = commands.get_nowait()
+                    except (EOFError, OSError):
+                        return
                     if command is None:
                         return
                     world.apply(command)
@@ -163,19 +177,30 @@ def looped(target, *args):
     (`placed.placed(True)`: a cache group of its own, its thread held to it, not throttled) before its target lays
     anything, so every process it starts leaves it that group. The robot's worker and each craft's flight alike -
     placed each by its own target, the robot's crafts' flights were placed as any other process, their pace 2-6 %
-    under."""
-    for each in args[:2]:
+    under. None of its queues' feeders is joined as it ends: a log none drained (the robot's `heard`) held its
+    exit for good, its loop dead and its process alive. The commands' pipe is let go where it writes (`_let_go`)."""
+    for each in args:
         if hasattr(each, 'cancel_join_thread'):
             each.cancel_join_thread()
+    _let_go(args[:1])
     placed.placed(True)
     target(*args)
+
+
+def _let_go(queues):
+    """This process's writing end of each of `queues` closed, queues it only reads: a pipe whose every writer is
+    gone reads its end (EOFError, OSError). Held open here, half a message a peer left as it died mid-write was
+    waited on for good - no end could come."""
+    for each in queues:
+        each._writer.close()
 
 
 class Apart:
 
     """`target(commands, states, shown, *args)` in a spawned process, placed as a loop's (`looped`): `send` it commands, read its
     `latest` state, tell it what the page has `shown` - none till then, past `shown` -; `kept`
-    more of its queues, drained on `close`. `states` the most its queue holds."""
+    more of its queues, the world's to write and this side's to read, drained on `close`. `states` the
+    most its queue holds. Started, this side lets go of its writing end of each queue it reads (`_let_go`)."""
 
     def __init__(self, target, *args, states=8, kept=(), shown=math.inf):
         self._commands, self._states = CONTEXT.Queue(), CONTEXT.Queue(maxsize=states)
@@ -189,6 +214,7 @@ class Apart:
                                    args=(target, self._commands, self._states, self._shown) + args)
             proc.start()
             self._process = proc
+            _let_go((self._states,) + self._kept)
         except BaseException:
             for each in (self._commands, self._states) + self._kept:
                 try:
@@ -205,7 +231,8 @@ class Apart:
 
     def latest(self, into=None):
         """The newest state the world has said, or the last one if nothing new; every one said
-        since appended to `into` if given."""
+        since appended to `into` if given. A world that died mid-state leaves half of one: its pipe at
+        its end, the read ends there (EOFError, OSError) and the last whole state stands."""
         try:
             while True:
                 self._last = self._states.get_nowait()
@@ -213,7 +240,7 @@ class Apart:
                     self.mj = self._last.pop('mj') + (time.monotonic(),)
                 if into is not None:
                     into.append(self._last)
-        except queue.Empty:
+        except (queue.Empty, EOFError, OSError):
             pass
         return self._last
 
@@ -244,7 +271,7 @@ class Apart:
                 for each in (self._states,) + self._kept:
                     try:
                         state = each.get_nowait()
-                    except (queue.Empty, OSError, ValueError):
+                    except (queue.Empty, EOFError, OSError, ValueError):
                         continue
                     if heard is not None and heard(state):
                         until = time.monotonic() + wait
@@ -253,7 +280,7 @@ class Apart:
             while heard is not None and not proc.is_alive() and proc.exitcode == 0:
                 try:
                     heard(self._states.get_nowait())
-                except (queue.Empty, OSError, ValueError):
+                except (queue.Empty, EOFError, OSError, ValueError):
                     break
         finally:
             if proc.is_alive():

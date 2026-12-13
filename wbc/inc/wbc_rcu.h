@@ -2,7 +2,8 @@
     lock between them. Each section on whole 64-byte lines: the header's words, a line a ring, each
     ring's slots, two banks of a table each, a column's rows contiguous (SoA). A word is written by
     one side alone: the robot's loop's stores of a ring's head and of TOOK release, its loads of the
-    tuner's words acquire. Host C11: the board's loop takes its tables over the wire. */
+    tuner's words acquire; the tuner's store of SEQ, its publication's last, a release too. Host C11:
+    the board's loop takes its tables over the wire. */
 #ifndef WBC_RCU_H
 #define WBC_RCU_H
 
@@ -47,5 +48,12 @@ int wbc_rcu_tap(void *block, int ring, const double *sample, int n);
     capacity, a column's rows contiguous), its rows into `rows`, TOOK said; its sequence, kept only
     where the sequence held through the copy - else 0, nothing taken. */
 int64_t wbc_rcu_taken(void *block, double *table, int64_t *rows);
+
+/** The tuner: `rows` rows of `table` (cols x rows, a column's rows contiguous) into the bank the
+    robot's loop does not hold, then its rows and its bank, then the sequence on - the last store and
+    a release: the loop that sees the sequence sees the bank whole on any processor, where plain
+    stores are seen in their order on x86-64 alone. The new sequence; 0, nothing written, while the
+    loop has not taken the last or `rows` is past the banks' capacity. */
+int64_t wbc_rcu_published(void *block, const double *table, int64_t rows);
 
 #endif

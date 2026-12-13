@@ -20,6 +20,7 @@ import contextlib
 import functools
 import importlib
 import inspect
+import io
 import json
 import os
 import queue
@@ -35,6 +36,10 @@ from machine.process.introspect_client import events, gated, main, read
 QUEUED = 64
 #: Poll and reader-join slice for a client socket, s.
 CLIENT_POLL_S = 0.1
+#: The commands the clients' readers hold for the loop, and the most one pass takes: a command is a line a person
+#: or a tool sends - a watch begun, a gate armed, a core swapped -, a client's one or two, so sixteen take eight
+#: clients' in the pass they come, as before the bound; a flood past it waits in its own socket.
+ASKED = 16
 #: Where every recording goes - a page's R, a gate's windows: the repo's own folder.
 RECORDINGS = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))),
                           'recordings')
@@ -257,10 +262,12 @@ class _Clients(socketserver.ThreadingTCPServer):
 
     def __init__(self, address):
         super().__init__(address, _Client)
-        self.clients, self.commands, self.lock = [], queue.Queue(), threading.Lock()
+        self.clients, self.commands, self.lock = [], queue.Queue(ASKED), threading.Lock()
         self._scope: typing.Any = None
+        self.over = False
 
     def server_close(self):
+        self.over = True
         scope, self._scope = self._scope, None
         if scope is not None:
             scope.close()
@@ -270,11 +277,16 @@ class _Clients(socketserver.ThreadingTCPServer):
 class _Client(socketserver.StreamRequestHandler):
 
     """A client: a snapshot a JSON line each law pass, till a line it sends asks for its analyzers'
-    events ({'watch': {'folder'}}) or arms a gate on them ({'gate': spec}, `gate.Scope.arm`)."""
+    events ({'watch': {'folder'}}) or arms a gate on them ({'gate': spec}, `gate.Scope.arm`). While it takes
+    none of its frames it is `stalled` (`_sent`) and the loop lays it none (`_served`): served on, a stalled
+    client cost the loop a whole snapshot each law pass."""
+
+    #: The socket's wait, s: a send or a read that long without a byte returns, for a look at its client.
+    timeout = CLIENT_POLL_S
 
     def handle(self):
         srv = typing.cast(_Clients, self.server)
-        c = {'q': queue.Queue(QUEUED), 'watch': None, 'gate': None, 'end': False}
+        c = {'q': queue.Queue(QUEUED), 'watch': None, 'gate': None, 'end': False, 'stalled': False}
         with srv.lock:
             srv.clients.append(c)
         reader = threading.Thread(target=self._asked, args=(srv, c), daemon=True)
@@ -287,9 +299,8 @@ class _Client(socketserver.StreamRequestHandler):
                     if c['end']:
                         break
                     continue
-                if line is None:
+                if line is None or not self._sent(c, line + b'\n'):
                     break
-                self.wfile.write(line + b'\n')
         except OSError:
             pass
         finally:
@@ -299,15 +310,40 @@ class _Client(socketserver.StreamRequestHandler):
             with contextlib.suppress(OSError):
                 self.connection.shutdown(socket.SHUT_RD)
             reader.join(timeout=CLIENT_POLL_S)
-            srv.commands.put((c, None))
+            _queued(srv, c, None)
+
+    def _sent(self, c, line):
+        """`line` to the client as its socket takes it: whether whole - not, where the client ended meanwhile. Each
+        CLIENT_POLL_S it takes none of it, a look at its end, and it is `stalled` till it takes a byte again: it is
+        waited on, not dropped - a client may let the robot run and read after (a deadline would cut it off mid-line)."""
+        left = memoryview(line)
+        while left:
+            try:
+                left = left[self.connection.send(left):]
+                c['stalled'] = False
+            except TimeoutError:
+                if c['end']:
+                    return False
+                c['stalled'] = True
+        return True
 
     def _asked(self, srv, c):
-        """The client's lines, each a command to the loop's hook; their end, its writer's."""
+        """The client's lines, each a command to the loop's hook; their end, its writer's. Read off its socket,
+        a wait without a byte no end (`timeout`): a file on a socket that timed out reads no more."""
+        held = b''
         with contextlib.suppress(OSError, ValueError):
-            for line in self.rfile:
-                msg = json.loads(line)
-                if isinstance(msg, dict):
-                    srv.commands.put((c, msg))
+            while not c['end']:
+                try:
+                    got = self.connection.recv(io.DEFAULT_BUFFER_SIZE)
+                except TimeoutError:
+                    continue
+                *lines, held = (held + got).split(b'\n')
+                for line in lines if got else filter(None, [held]):
+                    msg = json.loads(line)
+                    if isinstance(msg, dict):
+                        _queued(srv, c, msg)
+                if not got:
+                    break
         c['end'] = True
         _put(c['q'], None)
 
@@ -320,6 +356,15 @@ def _put(q, item):
         except queue.Full:
             with contextlib.suppress(queue.Empty):
                 q.get_nowait()
+
+
+def _queued(srv, c, command):
+    """Client `c`'s `command` - None its end - onto the loop's queue: full (ASKED), waited for, a look each
+    CLIENT_POLL_S, till the loop takes one, the server closes or - a command - its client ends. The end is not
+    dropped while the server serves: the loop disarms the client's gate by it."""
+    while not (srv.over or (command is not None and c['end'])):
+        with contextlib.suppress(queue.Full):
+            return srv.commands.put((c, command), timeout=CLIENT_POLL_S)
 
 
 def _commanded(s, scope, c, command):
@@ -393,8 +438,10 @@ def attach(s, port, host='127.0.0.1'):
         if not server.clients and server.commands.empty():
             return
         try:
-            while not server.commands.empty():
+            left = ASKED
+            while left and not server.commands.empty():
                 _commanded(s, scope, *server.commands.get_nowait())
+                left -= 1
             scope.passed(s)
             snap = tap.passed(s) if server.clients else None
             if snap is not None:
@@ -423,13 +470,15 @@ def _faulted(s, server, scope, exc):
 
 
 def _served(server, scope, snap):
-    """A snapshot to each client: whole, a JSON line, to one reading the stream; to one watching, its
-    analyzers' events on it, its gate's triggers among them."""
+    """A snapshot to each client: whole, a JSON line, to one reading the stream - none to one `stalled`, that
+    takes no byte of those it has -; to one watching, its analyzers' events on it, its gate's triggers among them."""
     with server.lock:
         clients = list(server.clients)
     line = None
     for c in clients:
         if c['watch'] is None:
+            if c['stalled']:
+                continue
             line = line or json.dumps(snap.whole()).encode('utf-8')
             _put(c['q'], line)
             continue
