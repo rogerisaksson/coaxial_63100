@@ -263,15 +263,27 @@ def bodies(look, sz, apart=False, flex=0.0, shaped=None):
     return still, hub, _turn(turning, flex), cables + _turn(out, flex)
 
 
+#: The triangles `_points` takes at a time: a block's draws and its points held at once, no more.
+BLOCK = 65536
+
+
 def _points(tris, step=0.001):
-    """Points over the triangles' surfaces about `step` apart."""
+    """Points over the triangles' surfaces about `step` apart: on each as many as its area holds of half `step`
+    squares, 3 at the least, drawn of one stream in the triangles' order - BLOCK triangles at a time, a triangle a
+    pass took the leg's guards 315 s of 337. A count is its area's whole part; where a block's reckoning of an
+    area stands within rounding of a whole number the triangle's own reckoning decides, as a pass a triangle did."""
     import numpy as np
-    rng, out = np.random.default_rng(0), []
-    for tri, _c in tris:
-        area = 0.5 * float(np.linalg.norm(np.cross(tri[1] - tri[0], tri[2] - tri[0])))
-        u = rng.random((max(3, int(2.0 * area / step ** 2)), 2))
+    rng, out, tris = np.random.default_rng(0), [], list(tris)
+    for first in range(0, len(tris), BLOCK):
+        at = np.array([tri for tri, _c in tris[first:first + BLOCK]], float)
+        along, across = at[:, 1] - at[:, 0], at[:, 2] - at[:, 0]
+        held = 2.0 * (0.5 * np.linalg.norm(np.cross(along, across), axis=1)) / step ** 2
+        for i in np.flatnonzero(np.abs(held - np.rint(held)) <= 1e-9 * np.maximum(held, 1.0)):
+            held[i] = 2.0 * (0.5 * float(np.linalg.norm(np.cross(along[i], across[i])))) / step ** 2
+        count = np.maximum(3, held.astype(int))
+        u, of = rng.random((int(count.sum()), 2)), np.repeat(np.arange(len(at)), count)
         u[u.sum(axis=1) > 1] = 1 - u[u.sum(axis=1) > 1]
-        out.append(tri[0] + u[:, :1] * (tri[1] - tri[0]) + u[:, 1:] * (tri[2] - tri[0]))
+        out.append(at[of, 0] + u[:, :1] * along[of] + u[:, 1:] * across[of])
     return np.concatenate(out)
 
 
