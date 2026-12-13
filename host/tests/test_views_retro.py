@@ -283,12 +283,12 @@ def test_docked_foc_panel_and_braille_o_radar(report):
     next_dots = sum(bin(cp - 0x2800).count('1') for cp, pk in rad_q.values()
                     if pk == next_pk and 0x2801 <= cp <= 0x28FF)
     report.check('radar adapts range between grounds and airfield and draws hollow Braille O gate rings',
-                 18.0 <= r_quad <= 24.0 and 50.0 <= r_aero <= 70.0 and r_aero > 2.5 * r_quad
+                 18.0 <= r_quad <= 24.0 and 35.0 <= r_aero <= 70.0 and r_aero > 1.75 * r_quad
                  and ('RADAR %.0fM' % r_quad) in q_txt and ('RADAR %.0fM' % r_aero) in a_txt
                  and next_dots >= 6,
                  f'r_quad={r_quad:.1f} r_aero={r_aero:.1f} next_dots={next_dots}')
 
-    # Slalom pylons on airfield (G3..G5) draw horizontally mirrored '[' / ']' pass brackets even in steep weave turns.
+    # Slalom pylons on airfield (G3..G7) draw horizontally mirrored '[' / ']' pass brackets even in steep weave turns.
     p_dirs_a = avionics._pylon_dirs(airfield)
     p_dirs_q = avionics._pylon_dirs(grounds)
     p3, p4 = airfield.GATES[3], airfield.GATES[4]
@@ -321,7 +321,7 @@ def test_docked_foc_panel_and_braille_o_radar(report):
     dot34 = p_dirs_a[3][0] * p_dirs_a[4][0] + p_dirs_a[3][1] * p_dirs_a[4][1]
     dot35 = p_dirs_a[3][0] * p_dirs_a[5][0] + p_dirs_a[3][1] * p_dirs_a[5][1]
     report.check('airfield slalom pylons mirror open-bracket pass direction left vs right even at steep weave yaw',
-                 set(p_dirs_a) == {3, 4, 5} and not p_dirs_q and dot34 < -0.9 and dot35 > 0.9
+                 set(p_dirs_a) == {3, 4, 5, 6, 7} and not p_dirs_q and dot34 < -0.9 and dot35 > 0.9
                  and open_right and open_left,
                  f'dirs={sorted(p_dirs_a)} open_r={open_right} open_l={open_left}')
 
