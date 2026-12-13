@@ -105,7 +105,7 @@ CEILING = {
     # band, mass and travel
     'machine/library/servos.toml': 55,
     # 85: physical atmosphere, indoor floor tribology, 15S LiPo cells, navigation sensors and boundary-layer wind
-    'machine/library/world.toml': 85,
+    'machine/library/world.toml': 93,
 }
 #: The peripherals the solver derives of a humanoid build (`machine.body.peripherals`), each by its name.
 PERIPHERALS = ('bus', 'thermal', 'cooling', 'harness', 'eyes', 'world', 'service', 'identify', 'mujoco')

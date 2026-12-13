@@ -25,11 +25,20 @@ lead_ohm = 0.004
 reserve = 0.20
 cell_v = [[0.0, 3.30], [0.05, 3.50], [0.2, 3.70], [0.5, 3.85], [0.9, 4.05], [1.0, 4.20]]
 
-# Airborne navigation sensors: MEMS INS (BMI055/MTi-680G class), RTK GNSS and star tracker (`aircraft.senses`).
+# Airborne navigation sensors: the board's BNO085 (its gyro and accelerometer the BMF055's, BMI055 class), RTK GNSS
+# and star tracker (`aircraft.senses`). The gyro's own errors, BMF055 datasheet's gyroscope table at 25 C, slow and
+# fast offset cancellation off, (typical, maximum): zero-rate offset deg/s, sensitivity tolerance and cross-axis
+# sensitivity, shares; at rest for `rest_s` the BNO085 takes its zero-rate offset out (BNO08X datasheet 3.2).
 [instruments]
 att_deg = 0.2
-att_s = 10.0
 gyro_deg_s_rt_hz = 0.014
+gyro_zro_deg_s = [1.0, 3.0]
+gyro_scale = [0.01, 0.03]
+gyro_cross = [0.01, 0.03]
+rest_s = 2.5
+# The BNO085's rotation vector's heading, its magnetometer's: (static, dynamic) rotation error deg (BNO08X datasheet
+# Figure 6-14) - an offset a flight, and a spread a reading.
+mag_deg = [2.0, 3.5]
 acc_ug_rt_hz = 150.0
 gnss = [20.0, 0.06, 0.02, 0.03]
 star = [5.0, 0.1, 20.0]
