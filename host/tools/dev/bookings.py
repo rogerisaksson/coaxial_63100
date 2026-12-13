@@ -108,18 +108,19 @@ def peaked(name, gb, ledger=LEDGER):
 
 
 def learned(jobs, ledger=LEDGER):
-    """`jobs` each booked at the most its last runs held (`peaked`), by its name - more than it asked or less:
-    a flat booking let a suite of 3 GB in as 0.3 and held one of 0.1 back as 1.8 -; as given where no run is kept,
-    a first run's, weighed as it runs."""
+    """`jobs` each booked at the most its last runs held (`peaked`), by its name, where that is more than it asks:
+    a flat booking let a suite of 3 GB in as 0.3. Never less than it asks - a suite's own booking is what its
+    author measured, and a run after the suite grew had held less before it: a learned booking only raises."""
     table = _peaks(ledger)
-    return [job._replace(gb=max(table[job.name])) if table.get(job.name) else job for job in jobs]
+    return [job._replace(gb=max(job.gb, max(table[job.name]))) if table.get(job.name) else job for job in jobs]
 
 
 def weighed(watched, free, fresh=False, weights=None, reserve=None):
     """A look at a relay's running jobs, `watched` {booking: [job, since, the most its tree held, its process]}:
-    each tree's weight kept where it is its most - `weights` {booking: (process, GB)} as an ask of the ledger read
-    them (`tally`), else read here off the machine's processes once, unless `fresh` (an ask read them within its
-    period: no second read of the machine for it); (the booking, the process) of the youngest where the machine's
+    each tree's most kept - its processes' own peaks (`census.Snapshot.held_gb`), so a peak between two looks is
+    not missed while its process lives -, `weights` {booking: (process, GB held, GB most)} as an ask of the ledger
+    read them (`tally`), else read here off the machine's processes once, unless `fresh` (an ask read them within
+    its period: no second read of the machine for it); (the booking, the process) of the youngest where the machine's
     free commit `free` is under the floor (FLOOR_SHARE of `reserve`, `reserve_gb` where none is told), else None -
     the job the relay ends for the machine's sake."""
     if weights is None and not fresh:
@@ -127,11 +128,11 @@ def weighed(watched, free, fresh=False, weights=None, reserve=None):
         for path in list(watched):
             with suppress(OSError, ValueError, KeyError), open(path, encoding='utf-8') as f:
                 pid = json.load(f)['pid']
-                weights[path] = (pid, None if pid is None else snap.private_gb(snap.tree([pid])))
-    for path, (pid, held) in (weights or {}).items():
+                weights[path] = (pid,) + ((None, None) if pid is None else snap.held_gb(snap.tree([pid])))
+    for path, (pid, _held, most) in (weights or {}).items():
         row = watched.get(path)
         if row is not None and pid is not None:
-            row[2], row[3] = max(row[2], held or 0.0), pid
+            row[2], row[3] = max(row[2], most or 0.0), pid
     live = [path for path, row in list(watched.items()) if row[3] is not None]
     if free is None or not live or free >= FLOOR_SHARE * (reserve_gb() if reserve is None else reserve):
         return None
@@ -176,8 +177,8 @@ def tally(ledger=LEDGER, weights=None):
     emulator's, a job's sent along, each counted once -; the commit every relay's running jobs have still to
     take, GB; how many run; the cores booked), machine-wide, the machine's processes read once
     (`census.Snapshot`): a job counted at its booking less what its tree holds, a container at its booking; one
-    whose relay is gone, dropped. `weights`, where given, takes each job's (process, GB held) by its booking: what
-    this ask read, for the relay that weighs its jobs (`weighed`)."""
+    whose relay is gone, dropped. `weights`, where given, takes each job's (process, GB held, GB most) by its
+    booking: what this ask read, for the relay that weighs its jobs (`weighed`)."""
     snap = census.Snapshot()
     owed, running, pids, cores, own = 0.0, 0, [], 0, []
     with suppress(OSError):
@@ -195,9 +196,9 @@ def tally(ledger=LEDGER, weights=None):
                 with suppress(OSError):
                     os.remove(path)
                 continue
-            held = snap.private_gb(snap.tree([job['pid']])) if job['pid'] is not None else None
+            held, most = snap.held_gb(snap.tree([job['pid']])) if job['pid'] is not None else (None, None)
             if weights is not None:
-                weights[path] = (job['pid'], held)
+                weights[path] = (job['pid'], held, most)
             owed += max(0.0, job['gb'] - (held or 0.0))
             if job.get('cores'):
                 cores += int(job['cores'])

@@ -18,8 +18,8 @@ def _check_the_reserve_is_the_hosts(report):
 
 
 def _check_a_job_is_booked_at_what_it_held(report):
-    """A job's booking is the most its last runs held (`bookings.peaked`, `learned`), more than it asked or less:
-    booked flat, a suite of 3 GB was let in as 0.3 and one of 0.1 held back as 1.8."""
+    """A job's booking is the most its last runs held (`bookings.peaked`, `learned`) where that is more than it asks,
+    never less: booked flat, a suite of 3 GB was let in as 0.3; a booking its author measured stands."""
     from tools.dev import bookings, focus
     with tempfile.TemporaryDirectory() as folder:
         for gb in (0.2, 3.1, 2.9, 0.4, 0.5, 0.6):
@@ -27,8 +27,8 @@ def _check_a_job_is_booked_at_what_it_held(report):
         bookings.peaked('light', 0.12, folder)
         jobs = [focus.Job('heavy', [], 0.3), focus.Job('light', [], 1.8), focus.Job('new', [], 0.3)]
         got = [job.gb for job in bookings.learned(jobs, folder)]
-    report.check('a job is booked at the most its last five runs held - more than it asked or less -, a new one as '
-                 'given', got == [3.1, 0.12, 0.3] and bookings.KEPT == 5, got)
+    report.check('a job is booked at the most its last five runs held where that is more than it asks, never less; '
+                 'a new one as given', got == [3.1, 1.8, 0.3] and bookings.KEPT == 5, got)
 
 
 def _check_a_run_is_weighed(report):

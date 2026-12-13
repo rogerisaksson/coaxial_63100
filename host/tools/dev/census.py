@@ -6,7 +6,7 @@
     census.alive(pid)                             # whether the process lives
     taken = census.Snapshot()                     # every process and its parent, read once
     taken.tree(pids, own)                         # the live processes in the trees `pids` root, less `own`'s
-    taken.private_gb(taken.tree([pid]))           # what a tree holds, GB
+    taken.held_gb(taken.tree([pid]))              # what a tree holds and the most it held, GB
 
 The relay and the machine's ledger ask it (tools.dev.focus, tools.dev.ledger), and so do the batch's widths and
 the host's pace (tools.dev.background, tools.dev.machine_detector).
@@ -208,15 +208,18 @@ class Snapshot:
             seen.add(pid)
         return seen - set(own)
 
-    def private_gb(self, pids):
-        """The private bytes the processes `pids` hold, GB; None unread (no psutil)."""
+    def held_gb(self, pids):
+        """(the private bytes the processes `pids` hold, the most each has held - Windows' own peak of its commit,
+        the sum of theirs -), GB, one read of each; (None, None) unread (no psutil). Where no peak is kept (POSIX),
+        the most is what is held: a look once a second missed a suite's peak between two of them."""
         try:
             import psutil
         except ImportError:
-            return None
-        held = 0
+            return None, None
+        held = most = 0
         for pid in pids:
             with suppress(psutil.Error):
                 info = psutil.Process(pid).memory_info()
-                held += getattr(info, 'private', info.rss)
-        return held / 2 ** 30
+                now = getattr(info, 'private', info.rss)
+                held, most = held + now, most + max(now, getattr(info, 'peak_pagefile', 0))
+        return held / 2 ** 30, most / 2 ** 30
