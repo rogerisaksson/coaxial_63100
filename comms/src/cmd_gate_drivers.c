@@ -86,29 +86,29 @@ static cmd_status_t h_gate_drivers_state(wr_t *out)
 static cmd_status_t h_gate_drivers_pwm(rd_t *in, wr_t *out)
 {
   const uint8_t on = rd_u8(in);
+  cmd_status_t st = CMD_ERR_LENGTH;
 
-  if (!rd_ok(in))
+  if (rd_ok(in))
   {
-    return CMD_ERR_LENGTH;
-  }
+    const char *refusal = NULL;
 
-  const char *refusal = NULL;
+    if (on != 0U)
+    {
+      refusal = Board_PwmEnable()
+                  ? NULL
+                  : "the gate drivers would not enable - a latched break outranks "
+                    "the request, and clearing it does not help while nFAULT "
+                    "is low; bypass the break for bench work";
+    }
+    else
+    {
+      Board_PwmDisable();
+    }
 
-  if (on != 0U)
-  {
-    refusal = Board_PwmEnable()
-                ? NULL
-                : "the gate drivers would not enable - a latched break outranks "
-                  "the request, and clearing it does not help while nFAULT "
-                  "is low; bypass the break for bench work";
+    wr_took(out, refusal);
+    st = CMD_OK;
   }
-  else
-  {
-    Board_PwmDisable();
-  }
-
-  wr_took(out, refusal);
-  return CMD_OK;
+  return st;
 }
 
 /** op 2 - all three compares, or none. */
@@ -116,6 +116,7 @@ static cmd_status_t h_gate_drivers_duty(rd_t *in, wr_t *out)
 {
   uint16_t ticks[BOARD_PWM_PHASES];
   uint32_t periods = 0U;
+  cmd_status_t st = CMD_ERR_LENGTH;
 
   for (uint8_t i = 0U; i < BOARD_PWM_PHASES; i++)
   {
@@ -125,13 +126,12 @@ static cmd_status_t h_gate_drivers_duty(rd_t *in, wr_t *out)
   {
     periods = rd_u32(in);
   }
-  if (!rd_ok(in))
+  if (rd_ok(in))
   {
-    return CMD_ERR_LENGTH;
+    wr_took(out, Board_PwmSetAllCounted(ticks, periods));
+    st = CMD_OK;
   }
-
-  wr_took(out, Board_PwmSetAllCounted(ticks, periods));
-  return CMD_OK;
+  return st;
 }
 
 /** op 10 - two triples, A one period and B the next, swapped by TIM1's
@@ -141,6 +141,7 @@ static cmd_status_t h_gate_drivers_alternate(rd_t *in, wr_t *out)
   uint16_t a[BOARD_PWM_PHASES];
   uint16_t b[BOARD_PWM_PHASES];
   uint32_t periods = 0U;
+  cmd_status_t st = CMD_ERR_LENGTH;
 
   for (uint8_t i = 0U; i < BOARD_PWM_PHASES; i++)
   {
@@ -154,71 +155,70 @@ static cmd_status_t h_gate_drivers_alternate(rd_t *in, wr_t *out)
   {
     periods = rd_u32(in);
   }
-  if (!rd_ok(in))
+  if (rd_ok(in))
   {
-    return CMD_ERR_LENGTH;
+    wr_took(out, Board_PwmSetAlternate(a, b, periods));
+    st = CMD_OK;
   }
-
-  wr_took(out, Board_PwmSetAlternate(a, b, periods));
-  return CMD_OK;
+  return st;
 }
 
 /** op 8 - all three compares in ticks Q16.16, dithered. */
 static cmd_status_t h_gate_drivers_duty_fine(rd_t *in, wr_t *out)
 {
   uint32_t ticks[BOARD_PWM_PHASES];
+  cmd_status_t st = CMD_ERR_LENGTH;
 
   for (uint8_t i = 0U; i < BOARD_PWM_PHASES; i++)
   {
     ticks[i] = rd_u32(in);
   }
-  if (!rd_ok(in))
+  if (rd_ok(in))
   {
-    return CMD_ERR_LENGTH;
+    wr_took(out, Board_PwmSetAllFine(ticks));
+    st = CMD_OK;
   }
-
-  wr_took(out, Board_PwmSetAllFine(ticks));
-  return CMD_OK;
+  return st;
 }
 
 /** op 3 - start or stop latching the injected triple. */
 static cmd_status_t h_gate_drivers_sync(rd_t *in, wr_t *out)
 {
   const uint8_t on = rd_u8(in);
+  cmd_status_t st = CMD_ERR_LENGTH;
 
-  if (!rd_ok(in))
+  if (rd_ok(in))
   {
-    return CMD_ERR_LENGTH;
-  }
+    const char *refusal = NULL;
 
-  const char *refusal = NULL;
+    if (on != 0U)
+    {
+      refusal = Board_SyncArm();
+    }
+    else
+    {
+      Board_SyncDisarm();
+    }
 
-  if (on != 0U)
-  {
-    refusal = Board_SyncArm();
+    wr_took(out, refusal);
+    st = CMD_OK;
   }
-  else
-  {
-    Board_SyncDisarm();
-  }
-
-  wr_took(out, refusal);
-  return CMD_OK;
+  return st;
 }
 
 /** op 4 - move the sample point. */
 static cmd_status_t h_gate_drivers_trigger(rd_t *in, wr_t *out)
 {
   const uint16_t ticks = rd_u16(in);
+  cmd_status_t st = CMD_ERR_LENGTH;
 
-  if (!rd_ok(in))
+  if (rd_ok(in))
   {
-    return CMD_ERR_LENGTH;
+    (void)Board_SyncSetTrigger(ticks);
+    wr_u16(out, Board_SyncTrigger());
+    st = CMD_OK;
   }
-
-  (void)Board_SyncSetTrigger(ticks);
-  wr_u16(out, Board_SyncTrigger());
-  return CMD_OK;
+  return st;
 }
 
 /** op 7 - forget the worst keepalive gap, so a run is measured on its own. */
@@ -233,14 +233,14 @@ static cmd_status_t h_gate_drivers_gap_reset(wr_t *out)
 static cmd_status_t h_gate_drivers_bypass(rd_t *in, wr_t *out)
 {
   const uint8_t on = rd_u8(in);
+  cmd_status_t st = CMD_ERR_LENGTH;
 
-  if (!rd_ok(in))
+  if (rd_ok(in))
   {
-    return CMD_ERR_LENGTH;
+    wr_u8(out, Board_PwmSetBreakBypass(on != 0U) ? 1U : 0U);
+    st = CMD_OK;
   }
-
-  wr_u8(out, Board_PwmSetBreakBypass(on != 0U) ? 1U : 0U);
-  return CMD_OK;
+  return st;
 }
 
 /** op 5 - clear the break latch. Does not re-arm; the caller asks again. */
@@ -255,37 +255,37 @@ static cmd_status_t h_gate_drivers_deadtime(rd_t *in, wr_t *out)
 {
   const uint32_t ns = rd_u32(in);
   const int8_t skew = rd_i8(in);
+  cmd_status_t st = CMD_ERR_LENGTH;
 
-  if (!rd_ok(in))
+  if (rd_ok(in))
   {
-    return CMD_ERR_LENGTH;
-  }
+    const uint32_t prev_ns = Board_PwmDeadTimeNs();
+    const int8_t prev_skew = Board_PwmDeadTimeSkew();
 
-  const uint32_t prev_ns = Board_PwmDeadTimeNs();
-  const int8_t prev_skew = Board_PwmDeadTimeSkew();
-
-  /* Skew to zero first: the new dead time is checked against the skew that
-     will be in force, not the one being replaced. */
-  (void)Board_PwmSetDeadTimeSkew(0);
-
-  const char *refusal = Board_PwmSetDeadTime(ns);
-
-  if (refusal == NULL)
-  {
-    refusal = Board_PwmSetDeadTimeSkew(skew);
-  }
-  if (refusal != NULL)
-  {
+    /* Skew to zero first: the new dead time is checked against the skew that
+       will be in force, not the one being replaced. */
     (void)Board_PwmSetDeadTimeSkew(0);
-    (void)Board_PwmSetDeadTime(prev_ns);
-    (void)Board_PwmSetDeadTimeSkew(prev_skew);
-  }
 
-  wr_took(out, refusal);
-  wr_u32(out, Board_PwmDeadTimeNs());
-  wr_i8(out, Board_PwmDeadTimeSkew());
-  wr_u8(out, Board_PwmDeadTimeFloor());
-  return CMD_OK;
+    const char *refusal = Board_PwmSetDeadTime(ns);
+
+    if (refusal == NULL)
+    {
+      refusal = Board_PwmSetDeadTimeSkew(skew);
+    }
+    if (refusal != NULL)
+    {
+      (void)Board_PwmSetDeadTimeSkew(0);
+      (void)Board_PwmSetDeadTime(prev_ns);
+      (void)Board_PwmSetDeadTimeSkew(prev_skew);
+    }
+
+    wr_took(out, refusal);
+    wr_u32(out, Board_PwmDeadTimeNs());
+    wr_i8(out, Board_PwmDeadTimeSkew());
+    wr_u8(out, Board_PwmDeadTimeFloor());
+    st = CMD_OK;
+  }
+  return st;
 }
 
 cmd_status_t cmd_gate_drivers_op(uint8_t op, rd_t *in, wr_t *out)

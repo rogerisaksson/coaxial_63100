@@ -15,8 +15,9 @@ void mb_rtu_init(mb_rtu_t *rtu, mb_slave_t *slave, uint8_t unit_id,
 {
   uint32_t t15_us;
   uint32_t t35_us;
+  const uint32_t per_us = (ticks_per_us == 0U) ? 1U : ticks_per_us;
 
-  memset(rtu, 0, sizeof(*rtu));
+  (void)memset(rtu, 0, sizeof(*rtu));
 
   rtu->slave   = slave;
   rtu->unit_id = unit_id;
@@ -44,13 +45,8 @@ void mb_rtu_init(mb_rtu_t *rtu, mb_slave_t *slave, uint8_t unit_id,
     t35_us = ((char_us * 7U) + 1U) / 2U;   /* 3.5 characters */
   }
 
-  if (ticks_per_us == 0U)
-  {
-    ticks_per_us = 1U;
-  }
-
-  rtu->t15_ticks = t15_us * ticks_per_us;
-  rtu->t35_ticks = t35_us * ticks_per_us;
+  rtu->t15_ticks = t15_us * per_us;
+  rtu->t35_ticks = t35_us * per_us;
 
   /* Idle, not draining. */
   rtu->receiving = false;
@@ -78,21 +74,22 @@ void mb_rtu_set_answer_hint(mb_rtu_t *rtu, mb_rtu_length_fn hint)
     at once, not after t3.5 of silence. */
 static bool frame_proven(const mb_rtu_t *rtu)
 {
-  if ((rtu->length_hint == NULL) || rtu->frame_bad || rtu->saw_overrun
-      || (rtu->rx_len < MB_RTU_ADU_MIN))
+  bool proven = false;
+
+  if ((rtu->length_hint != NULL) && !rtu->frame_bad && !rtu->saw_overrun
+      && (rtu->rx_len >= MB_RTU_ADU_MIN))
   {
-    return false;
+    const bool     ours   = (rtu->rx[0] == rtu->unit_id) || (rtu->rx[0] == MB_RTU_BROADCAST);
+    const uint16_t have   = (uint16_t)(rtu->rx_len - 1U);
+    const uint16_t asked  = rtu->length_hint(&rtu->rx[1], have);
+    const uint16_t answer = ((!ours) && (rtu->answer_hint != NULL))
+                              ? rtu->answer_hint(&rtu->rx[1], have) : 0U;
+    const bool     whole  = ((asked != 0U) && (rtu->rx_len == (uint16_t)(asked + 3U)))
+                         || ((answer != 0U) && (rtu->rx_len == (uint16_t)(answer + 3U)));
+
+    proven = whole && (modbus_crc_check(rtu->rx, rtu->rx_len) != 0);
   }
-
-  const bool     ours   = (rtu->rx[0] == rtu->unit_id) || (rtu->rx[0] == MB_RTU_BROADCAST);
-  const uint16_t have   = (uint16_t)(rtu->rx_len - 1U);
-  const uint16_t asked  = rtu->length_hint(&rtu->rx[1], have);
-  const uint16_t answer = ((!ours) && (rtu->answer_hint != NULL))
-                            ? rtu->answer_hint(&rtu->rx[1], have) : 0U;
-  const bool     whole  = ((asked != 0U) && (rtu->rx_len == (uint16_t)(asked + 3U)))
-                       || ((answer != 0U) && (rtu->rx_len == (uint16_t)(answer + 3U)));
-
-  return whole && (modbus_crc_check(rtu->rx, rtu->rx_len) != 0);
+  return proven;
 }
 
 void mb_rtu_on_byte(mb_rtu_t *rtu, uint8_t byte, uint32_t now_ticks)
@@ -126,36 +123,35 @@ void mb_rtu_on_byte(mb_rtu_t *rtu, uint8_t byte, uint32_t now_ticks)
 
 void mb_rtu_on_bytes(mb_rtu_t *rtu, const uint8_t *bytes, size_t len, uint32_t now_ticks)
 {
-  if (len == 0U)
+  if (len > 0U)
   {
-    return;
-  }
-  if (rtu->receiving
-      && (elapsed(now_ticks, rtu->last_event_ticks) > rtu->t15_ticks))
-  {
-    rtu->frame_bad = true;
-  }
-  if (!rtu->receiving)
-  {
-    rtu->receiving = true;
-    rtu->rx_len    = 0U;
-    rtu->frame_bad = false;
-  }
+    if (rtu->receiving
+        && (elapsed(now_ticks, rtu->last_event_ticks) > rtu->t15_ticks))
+    {
+      rtu->frame_bad = true;
+    }
+    if (!rtu->receiving)
+    {
+      rtu->receiving = true;
+      rtu->rx_len    = 0U;
+      rtu->frame_bad = false;
+    }
 
-  const size_t avail = (size_t)MB_RTU_ADU_MAX - (size_t)rtu->rx_len;
-  const size_t copy  = (len <= avail) ? len : avail;
+    const size_t avail = (size_t)MB_RTU_ADU_MAX - (size_t)rtu->rx_len;
+    const size_t copy  = (len <= avail) ? len : avail;
 
-  if (copy > 0U)
-  {
-    memcpy(&rtu->rx[rtu->rx_len], bytes, copy);
-    rtu->rx_len = (uint16_t)(rtu->rx_len + (uint16_t)copy);
-  }
-  if (len > avail)
-  {
-    rtu->frame_bad = true;
-  }
+    if (copy > 0U)
+    {
+      (void)memcpy(&rtu->rx[rtu->rx_len], bytes, copy);
+      rtu->rx_len = (uint16_t)(rtu->rx_len + (uint16_t)copy);
+    }
+    if (len > avail)
+    {
+      rtu->frame_bad = true;
+    }
 
-  rtu->last_event_ticks = now_ticks;
+    rtu->last_event_ticks = now_ticks;
+  }
 }
 
 void mb_rtu_on_error(mb_rtu_t *rtu, uint32_t now_ticks)
@@ -191,30 +187,32 @@ static uint16_t take_frame(mb_rtu_t *rtu, bool *bad, bool *overrun)
    server. */
 static bool frame_ours(mb_rtu_t *rtu, uint16_t len, bool bad, bool overrun)
 {
-  if (len == 0U)
-  {
-    return false;
-  }
-  rtu->counters.bus_message++;
+  bool ours = false;
 
-  if (overrun)
+  if (len != 0U)
   {
-    rtu->counters.char_overrun++;
-  }
-  if (bad || (len < MB_RTU_ADU_MIN) || (modbus_crc_check(rtu->rx, len) == 0))
-  {
-    rtu->counters.bus_comm_error++;
-    return false;
-  }
+    rtu->counters.bus_message++;
 
-  const uint8_t addr = rtu->rx[0];
+    if (overrun)
+    {
+      rtu->counters.char_overrun++;
+    }
+    if (!bad && (len >= MB_RTU_ADU_MIN) && (modbus_crc_check(rtu->rx, len) != 0))
+    {
+      const uint8_t addr = rtu->rx[0];
 
-  if ((addr != rtu->unit_id) && (addr != MB_RTU_BROADCAST))
-  {
-    return false;
+      if ((addr == rtu->unit_id) || (addr == MB_RTU_BROADCAST))
+      {
+        rtu->counters.server_message++;
+        ours = true;
+      }
+    }
+    else
+    {
+      rtu->counters.bus_comm_error++;
+    }
   }
-  rtu->counters.server_message++;
-  return true;
+  return ours;
 }
 
 /* The PDU - the frame less the unit id and the two CRC bytes - executed, and
@@ -223,59 +221,59 @@ static size_t answer(mb_rtu_t *rtu, uint16_t len, const uint8_t **out)
 {
   const uint8_t  addr    = rtu->rx[0];
   const uint8_t *pdu     = &rtu->rx[1];
-  const size_t   pdu_len = (size_t)(len - 3U);
+  const size_t   pdu_len = (size_t)len - 3U;
 
   const size_t rsp_len = mb_slave_execute(rtu->slave, pdu, pdu_len,
                                           &rtu->tx[1], MB_RTU_ADU_MAX - 3U);
+  size_t sent = 0U;
 
-  if (rsp_len == 0U)
+  if (rsp_len != 0U)
+  {
+    if ((rtu->tx[1] & 0x80U) != 0U)
+    {
+      rtu->counters.server_exception++;
+    }
+    if (addr != MB_RTU_BROADCAST)
+    {
+      rtu->tx[0] = rtu->unit_id;
+      rtu->tx_len = (uint16_t)modbus_crc_append(rtu->tx, rsp_len + 1U);
+
+      *out = rtu->tx;
+      sent = rtu->tx_len;
+    }
+    else
+    {
+      rtu->counters.server_no_response++;
+    }
+  }
+  else
   {
     rtu->counters.server_no_response++;
-    return 0U;
   }
-  if ((rtu->tx[1] & 0x80U) != 0U)
-  {
-    rtu->counters.server_exception++;
-  }
-  if (addr == MB_RTU_BROADCAST)
-  {
-    rtu->counters.server_no_response++;
-    return 0U;
-  }
-
-  rtu->tx[0] = rtu->unit_id;
-  rtu->tx_len = (uint16_t)modbus_crc_append(rtu->tx, rsp_len + 1U);
-
-  *out = rtu->tx;
-  return rtu->tx_len;
+  return sent;
 }
 
 size_t mb_rtu_service(mb_rtu_t *rtu, uint32_t now_ticks, const uint8_t **out)
 {
-  *out = NULL;
+  size_t sent = 0U;
 
-  if (!rtu->receiving)
-  {
-    return 0U;
-  }
+  *out = NULL;
 
   /* A frame ends when the line has been quiet for t3.5 - or the moment the
      oracle proves it whole, which is where the spec's fixed silence stops
      being paid on a frame whose own bytes already say everything the silence
      would. */
-  if ((elapsed(now_ticks, rtu->last_event_ticks) < rtu->t35_ticks)
-      && !frame_proven(rtu))
+  if (rtu->receiving
+      && ((elapsed(now_ticks, rtu->last_event_ticks) >= rtu->t35_ticks) || frame_proven(rtu)))
   {
-    return 0U;
-  }
+    bool bad;
+    bool overrun;
+    const uint16_t len = take_frame(rtu, &bad, &overrun);
 
-  bool bad;
-  bool overrun;
-  const uint16_t len = take_frame(rtu, &bad, &overrun);
-
-  if (!frame_ours(rtu, len, bad, overrun))
-  {
-    return 0U;
+    if (frame_ours(rtu, len, bad, overrun))
+    {
+      sent = answer(rtu, len, out);
+    }
   }
-  return answer(rtu, len, out);
+  return sent;
 }

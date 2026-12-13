@@ -40,12 +40,6 @@ static struct
 
 /* -- the wire's shorthand -------------------------------------------------- */
 
-/* The took byte, as every device answers it: 1, or 0 and the words. */
-static void took(wr_t *out, const char *refusal)
-{
-  wr_took(out, refusal);
-}
-
 static bool bit(uint16_t index)
 {
   return (s.bitmap[index / BITS_PER_BYTE] & (uint8_t)(1U << (index % BITS_PER_BYTE))) != 0U;
@@ -69,22 +63,22 @@ static bool prefix_fits(uint8_t bits, const uint8_t *prefix)
 {
   const uint8_t whole = bits / BITS_PER_BYTE;
   const uint8_t rest = bits % BITS_PER_BYTE;
+  bool fits = false;
 
-  if (bits > BOOT_UID_BITS)
+  if ((bits <= BOOT_UID_BITS) && (memcmp(prefix, s.layout.uid, whole) == 0))
   {
-    return false;
-  }
-  if (memcmp(prefix, s.layout.uid, whole) != 0)
-  {
-    return false;
-  }
-  if (rest == 0U)
-  {
-    return true;
-  }
-  const uint8_t mask = (uint8_t)(0xFFU << (BITS_PER_BYTE - rest));
+    if (rest == 0U)
+    {
+      fits = true;
+    }
+    else
+    {
+      const uint8_t mask = (uint8_t)(0xFFU << (BITS_PER_BYTE - rest));
 
-  return ((prefix[whole] ^ s.layout.uid[whole]) & mask) == 0U;
+      fits = ((prefix[whole] ^ s.layout.uid[whole]) & mask) == 0U;
+    }
+  }
+  return fits;
 }
 
 /* CRC over `size` bytes of the image as it will stand in RAM: the first
@@ -111,7 +105,7 @@ static bool shape_ok(uint32_t at)
   const uint32_t type = read_u32(at + BOOT_HEADER_OFFSET + offsetof(boot_header_t, type));
   const uint32_t end = s.layout.app_base + s.layout.app_bytes;
 
-  return (stack > BOOT_STACK_BASE) && (stack <= BOOT_STACK_BASE + BOOT_STACK_BYTES)
+  return (stack > BOOT_STACK_BASE) && (stack <= (BOOT_STACK_BASE + BOOT_STACK_BYTES))
          && ((reset & THUMB_BIT) != 0U)
          && (reset > s.layout.app_base) && (reset < end)
          && (magic == BOOT_HEADER_MAGIC) && (type == s.layout.type)
@@ -139,8 +133,8 @@ static void word_of(uint32_t from, uint32_t offset, uint32_t size, uint8_t *word
 {
   const uint32_t have = ((size - offset) < BOOT_WORD_BYTES) ? (size - offset) : BOOT_WORD_BYTES;
 
-  memset(word, 0xFF, BOOT_WORD_BYTES);
-  memcpy(word, s.port->read(s.ctx, from + offset), have);
+  (void)memset(word, 0xFF, BOOT_WORD_BYTES);
+  (void)memcpy(word, s.port->read(s.ctx, from + offset), have);
 }
 
 /* CRC over `size` bytes in the flash store, one 256-bit flash word at a time. */
@@ -166,18 +160,18 @@ static bool store_sealed(uint32_t *bytes, uint32_t *crc)
   const uint32_t at = s.layout.store_base;
   const uint32_t size = read_u32(at + offsetof(boot_seal_t, bytes));
   const uint32_t sum = read_u32(at + offsetof(boot_seal_t, crc));
+  const bool sealed = (read_u32(at + offsetof(boot_seal_t, magic)) == BOOT_SEAL_MAGIC)
+                      && (read_u32(at + offsetof(boot_seal_t, type)) == s.layout.type)
+                      && (size > BOOT_HEADER_OFFSET) && (size <= s.layout.app_bytes)
+                      && shape_ok(store_image())
+                      && (store_crc(size) == sum);
 
-  if ((read_u32(at + offsetof(boot_seal_t, magic)) != BOOT_SEAL_MAGIC)
-      || (read_u32(at + offsetof(boot_seal_t, type)) != s.layout.type)
-      || (size <= BOOT_HEADER_OFFSET) || (size > s.layout.app_bytes)
-      || !shape_ok(store_image())
-      || (store_crc(size) != sum))
+  if (sealed)
   {
-    return false;
+    *bytes = size;
+    *crc = sum;
   }
-  *bytes = size;
-  *crc = sum;
-  return true;
+  return sealed;
 }
 
 static bool store_holds(uint32_t size, uint32_t crc)
@@ -192,20 +186,14 @@ static bool store_holds(uint32_t size, uint32_t crc)
 static bool to_run(uint32_t size)
 {
   uint8_t word[BOOT_WORD_BYTES];
+  bool ok = s.port->erase(s.ctx, s.layout.app_base, size);
 
-  if (!s.port->erase(s.ctx, s.layout.app_base, size))
-  {
-    return false;
-  }
-  for (uint32_t offset = 0U; offset < size; offset += BOOT_WORD_BYTES)
+  for (uint32_t offset = 0U; ok && (offset < size); offset += BOOT_WORD_BYTES)
   {
     word_of(store_image(), offset, size, word);
-    if (!s.port->program(s.ctx, s.layout.app_base + offset, word))
-    {
-      return false;
-    }
+    ok = s.port->program(s.ctx, s.layout.app_base + offset, word);
   }
-  return true;
+  return ok;
 }
 
 /* RAM's image into the store, the seal programmed last - unless the store
@@ -214,26 +202,24 @@ static bool persist(void)
 {
   const boot_seal_t seal = { BOOT_SEAL_MAGIC, s.size, s.crc, s.layout.type };
   uint8_t word[BOOT_WORD_BYTES];
+  bool ok = true;
 
-  if (store_holds(s.size, s.crc))
+  if (!store_holds(s.size, s.crc))
   {
-    return true;
-  }
-  if (!s.port->erase(s.ctx, s.layout.store_base, BOOT_WORD_BYTES + s.size))
-  {
-    return false;
-  }
-  for (uint32_t offset = 0U; offset < s.size; offset += BOOT_WORD_BYTES)
-  {
-    word_of(s.layout.app_base, offset, s.size, word);
-    if (!s.port->program(s.ctx, store_image() + offset, word))
+    ok = s.port->erase(s.ctx, s.layout.store_base, BOOT_WORD_BYTES + s.size);
+    for (uint32_t offset = 0U; ok && (offset < s.size); offset += BOOT_WORD_BYTES)
     {
-      return false;
+      word_of(s.layout.app_base, offset, s.size, word);
+      ok = s.port->program(s.ctx, store_image() + offset, word);
+    }
+    if (ok)
+    {
+      (void)memset(word, 0xFF, sizeof(word));
+      (void)memcpy(word, (const uint8_t *)&seal, sizeof(seal));
+      ok = s.port->program(s.ctx, s.layout.store_base, word);
     }
   }
-  memset(word, 0xFF, sizeof(word));
-  memcpy(word, &seal, sizeof(seal));
-  return s.port->program(s.ctx, s.layout.store_base, word);
+  return ok;
 }
 
 /* One flash word of the record as `seal` would program it: the bytes, then
@@ -243,8 +229,8 @@ static void record_word(uint32_t offset, uint8_t *word)
   const uint32_t have = ((s.record_bytes - offset) < BOOT_WORD_BYTES)
                         ? (s.record_bytes - offset) : BOOT_WORD_BYTES;
 
-  memset(word, 0xFF, BOOT_WORD_BYTES);
-  memcpy(word, &s.record[offset], have);
+  (void)memset(word, 0xFF, BOOT_WORD_BYTES);
+  (void)memcpy(word, &s.record[offset], have);
 }
 
 /* Whether the record's sector already holds every word `seal` would program
@@ -252,16 +238,14 @@ static void record_word(uint32_t offset, uint8_t *word)
 static bool record_held(void)
 {
   uint8_t word[BOOT_WORD_BYTES];
+  bool held = true;
 
-  for (uint32_t offset = 0U; offset < s.record_bytes; offset += BOOT_WORD_BYTES)
+  for (uint32_t offset = 0U; held && (offset < s.record_bytes); offset += BOOT_WORD_BYTES)
   {
     record_word(offset, word);
-    if (memcmp(s.port->read(s.ctx, s.layout.record_base + offset), word, sizeof(word)) != 0)
-    {
-      return false;
-    }
+    held = (memcmp(s.port->read(s.ctx, s.layout.record_base + offset), word, sizeof(word)) == 0);
   }
-  return true;
+  return held;
 }
 
 /* -- the ops --------------------------------------------------------------- */
@@ -271,37 +255,36 @@ static boot_answer_t h_boot_hold(rd_t *in, wr_t *out)
   const uint32_t session = rd_u32(in);
 
   (void)out;
-  if (!rd_ok(in))
+  if (rd_ok(in))
   {
-    return BOOT_SILENT;
+    if (s.state == BOOT_BLANK)
+    {
+      s.state = BOOT_HELD;
+    }
+    s.session = session;
   }
-  if (s.state == BOOT_BLANK)
-  {
-    s.state = BOOT_HELD;
-  }
-  s.session = session;
   return BOOT_SILENT;
 }
 
 static boot_answer_t h_boot_who(rd_t *in, wr_t *out)
 {
   const uint8_t bits = rd_u8(in);
+  boot_answer_t answer = BOOT_SILENT;
 
-  if (!rd_ok(in) || (bits > BOOT_UID_BITS))
+  if (rd_ok(in) && (bits <= BOOT_UID_BITS))
   {
-    return BOOT_SILENT;
-  }
-  const uint8_t *prefix = rd_bytes(in, (uint16_t)((bits + BITS_PER_BYTE - 1U) / BITS_PER_BYTE));
+    const uint8_t *prefix = rd_bytes(in, (uint16_t)(((uint32_t)bits + BITS_PER_BYTE - 1U) / BITS_PER_BYTE));
 
-  if (!rd_ok(in) || ((bits > 0U) && (prefix == NULL)) || !prefix_fits(bits, prefix))
-  {
-    return BOOT_SILENT;
+    if (rd_ok(in) && ((bits == 0U) || (prefix != NULL)) && prefix_fits(bits, prefix))
+    {
+      wr_bytes(out, s.layout.uid, BOOT_UID_BYTES);
+      wr_u8(out, s.layout.type);
+      wr_u8(out, (uint8_t)s.state);
+      wr_u8(out, s.unit);
+      answer = BOOT_REPLY;
+    }
   }
-  wr_bytes(out, s.layout.uid, BOOT_UID_BYTES);
-  wr_u8(out, s.layout.type);
-  wr_u8(out, (uint8_t)s.state);
-  wr_u8(out, s.unit);
-  return BOOT_REPLY;
+  return answer;
 }
 
 static boot_answer_t h_boot_assign(rd_t *in, wr_t *out)
@@ -310,22 +293,25 @@ static boot_answer_t h_boot_assign(rd_t *in, wr_t *out)
   const uint8_t unit = rd_u8(in);
   const uint8_t position = rd_u8(in);
   const uint8_t flags = rd_u8(in);
+  boot_answer_t answer = BOOT_SILENT;
 
-  if (!rd_ok(in) || (memcmp(uid, s.layout.uid, BOOT_UID_BYTES) != 0))
+  if (rd_ok(in) && (memcmp(uid, s.layout.uid, BOOT_UID_BYTES) == 0))
   {
-    return BOOT_SILENT;
+    if ((unit != 0U) && (unit < BOOT_UNIT))
+    {
+      s.unit = unit;
+      s.position = position;
+      s.flags = flags;
+      s.state = BOOT_ASSIGNED;
+      wr_took(out, NULL);
+    }
+    else
+    {
+      wr_took(out, "a unit is 1..246 - 0 is broadcast and 247 is every blank node");
+    }
+    answer = BOOT_REPLY;
   }
-  if ((unit == 0U) || (unit >= BOOT_UNIT))
-  {
-    took(out, "a unit is 1..246 - 0 is broadcast and 247 is every blank node");
-    return BOOT_REPLY;
-  }
-  s.unit = unit;
-  s.position = position;
-  s.flags = flags;
-  s.state = BOOT_ASSIGNED;
-  took(out, NULL);
-  return BOOT_REPLY;
+  return answer;
 }
 
 /* The image an erase offers, taken as the node's: held whole already, or
@@ -335,9 +321,9 @@ static void offered(uint32_t size, uint32_t crc, uint16_t chunks, bool held)
   s.size = size;
   s.crc = crc;
   s.chunks = chunks;
-  s.held = held ? chunks : 0U;
-  memset(s.bitmap, held ? 0xFF : 0x00, sizeof(s.bitmap));
-  memset(s.first, 0xFF, sizeof(s.first));
+  s.held = held ? (uint32_t)chunks : 0U;
+  (void)memset(s.bitmap, held ? 0xFF : 0x00, sizeof(s.bitmap));
+  (void)memset(s.first, 0xFF, sizeof(s.first));
   s.first_held = false;
   s.verified = held;
   s.record_bytes = 0U;
@@ -352,37 +338,36 @@ static boot_answer_t h_boot_erase(rd_t *in, wr_t *out)
   const uint16_t chunks = rd_u16(in);
 
   (void)out;
-  if (!rd_ok(in) || (type != s.layout.type) || (s.state < BOOT_ASSIGNED))
+  /* Another type's image, or nobody's yet, is not this node's. */
+  if (rd_ok(in) && (type == s.layout.type) && (s.state >= BOOT_ASSIGNED))
   {
-    return BOOT_SILENT;             /* another type's image, or nobody's yet */
+    if ((size > s.layout.app_bytes) || (chunks > BOOT_MAX_CHUNKS)
+        || (size < BOOT_WORD_BYTES)
+        || (chunks != (size + BOOT_CHUNK_BYTES - 1U) / BOOT_CHUNK_BYTES))
+    {
+      s.port->say(s.ctx, "boot: an erase named an image that does not fit");
+    }
+    else if (image_held(size, crc))
+    {
+      /* The image offered is the one in RAM: kept whole, every chunk of the
+         stream a repeat, and verify will say so. */
+      offered(size, crc, chunks, true);
+      s.port->say(s.ctx, "boot: the image offered is the one held - kept");
+    }
+    else if (store_holds(size, crc) && to_run(size))
+    {
+      offered(size, crc, chunks, true);
+      s.port->say(s.ctx, "boot: the image offered is the one stored - copied");
+    }
+    else if (!s.port->erase(s.ctx, s.layout.app_base, size))
+    {
+      s.port->say(s.ctx, "boot: RAM did not erase");
+    }
+    else
+    {
+      offered(size, crc, chunks, false);
+    }
   }
-  if ((size > s.layout.app_bytes) || (chunks > BOOT_MAX_CHUNKS)
-      || (size < BOOT_WORD_BYTES)
-      || (chunks != (size + BOOT_CHUNK_BYTES - 1U) / BOOT_CHUNK_BYTES))
-  {
-    s.port->say(s.ctx, "boot: an erase named an image that does not fit");
-    return BOOT_SILENT;
-  }
-  if (image_held(size, crc))
-  {
-    /* The image offered is the one in RAM: kept whole, every chunk of the
-       stream a repeat, and verify will say so. */
-    offered(size, crc, chunks, true);
-    s.port->say(s.ctx, "boot: the image offered is the one held - kept");
-    return BOOT_SILENT;
-  }
-  if (store_holds(size, crc) && to_run(size))
-  {
-    offered(size, crc, chunks, true);
-    s.port->say(s.ctx, "boot: the image offered is the one stored - copied");
-    return BOOT_SILENT;
-  }
-  if (!s.port->erase(s.ctx, s.layout.app_base, size))
-  {
-    s.port->say(s.ctx, "boot: RAM did not erase");
-    return BOOT_SILENT;
-  }
-  offered(size, crc, chunks, false);
   return BOOT_SILENT;
 }
 
@@ -392,32 +377,27 @@ static bool program_chunk(uint16_t index, const uint8_t *data, uint16_t len)
 {
   const uint32_t at = (uint32_t)index * BOOT_CHUNK_BYTES;
   uint8_t word[BOOT_WORD_BYTES];
-
-  if (at >= s.size)
-  {
-    return false;
-  }
+  bool ok = (at < s.size);
   const uint32_t rem = s.size - at;
   const uint32_t take = ((uint32_t)len > rem) ? rem : (uint32_t)len;
 
-  for (uint32_t offset = 0U; offset < take; offset += BOOT_WORD_BYTES)
+  for (uint32_t offset = 0U; ok && (offset < take); offset += BOOT_WORD_BYTES)
   {
     const uint32_t have = ((take - offset) < BOOT_WORD_BYTES) ? (take - offset) : BOOT_WORD_BYTES;
 
-    memset(word, 0xFF, sizeof(word));
-    memcpy(word, data + offset, have);
+    (void)memset(word, 0xFF, sizeof(word));
+    (void)memcpy(word, &data[offset], have);
     if ((at + offset) == 0U)
     {
-      memcpy(s.first, word, sizeof(s.first));
+      (void)memcpy(s.first, word, sizeof(s.first));
       s.first_held = true;
-      continue;
     }
-    if (!s.port->program(s.ctx, s.layout.app_base + at + offset, word))
+    else
     {
-      return false;
+      ok = s.port->program(s.ctx, s.layout.app_base + at + offset, word);
     }
   }
-  return true;
+  return ok;
 }
 
 static boot_answer_t h_boot_chunk(rd_t *in, wr_t *out)
@@ -426,33 +406,25 @@ static boot_answer_t h_boot_chunk(rd_t *in, wr_t *out)
   const uint16_t len = rd_left(in);
   const uint8_t *data = rd_bytes(in, len);
 
-  (void)out;
-  if (!rd_ok(in) || (data == NULL) || ((s.state != BOOT_ERASED) && (s.state != BOOT_VERIFIED)))
-  {
-    return BOOT_SILENT;
-  }
-  if ((index >= s.chunks) || (len == 0U) || (len > BOOT_CHUNK_BYTES))
-  {
-    return BOOT_SILENT;
-  }
   const uint32_t at = (uint32_t)index * BOOT_CHUNK_BYTES;
   const uint32_t expected = ((s.size - at) < BOOT_CHUNK_BYTES) ? (s.size - at) : BOOT_CHUNK_BYTES;
 
-  if ((uint32_t)len < expected)
+  (void)out;
+  /* A short chunk, or a repeat - flash is not written twice - is dropped. */
+  if (rd_ok(in) && (data != NULL) && ((s.state == BOOT_ERASED) || (s.state == BOOT_VERIFIED))
+      && (index < s.chunks) && (len != 0U) && (len <= BOOT_CHUNK_BYTES)
+      && ((uint32_t)len >= expected) && !bit(index))
   {
-    return BOOT_SILENT;
+    if (program_chunk(index, data, len))
+    {
+      set_bit(index);
+      s.held++;
+    }
+    else
+    {
+      s.port->say(s.ctx, "boot: a chunk did not program");
+    }
   }
-  if (bit(index))
-  {
-    return BOOT_SILENT;             /* a repeat; flash is not written twice */
-  }
-  if (!program_chunk(index, data, len))
-  {
-    s.port->say(s.ctx, "boot: a chunk did not program");
-    return BOOT_SILENT;
-  }
-  set_bit(index);
-  s.held++;
   return BOOT_SILENT;
 }
 
@@ -469,18 +441,18 @@ static boot_answer_t h_boot_missing(rd_t *in, wr_t *out)
 
 static boot_answer_t h_boot_verify(rd_t *in, wr_t *out)
 {
-  (void)in;
-  if ((s.state < BOOT_ERASED) || (s.held != s.chunks))
-  {
-    wr_u8(out, 0U);
-    wr_u32(out, 0U);
-    return BOOT_REPLY;
-  }
-  const uint32_t crc = image_crc(s.size);
+  uint8_t ok = 0U;
+  uint32_t crc = 0U;
 
-  s.verified = (crc == s.crc);
-  s.state = s.verified ? BOOT_VERIFIED : s.state;
-  wr_u8(out, s.verified ? 1U : 0U);
+  (void)in;
+  if ((s.state >= BOOT_ERASED) && (s.held == s.chunks))
+  {
+    crc = image_crc(s.size);
+    s.verified = (crc == s.crc);
+    s.state = s.verified ? BOOT_VERIFIED : s.state;
+    ok = s.verified ? 1U : 0U;
+  }
+  wr_u8(out, ok);
   wr_u32(out, crc);
   return BOOT_REPLY;
 }
@@ -493,28 +465,28 @@ static boot_answer_t h_boot_record(rd_t *in, wr_t *out)
 
   if (!rd_ok(in) || ((len > 0U) && (data == NULL)))
   {
-    took(out, "truncated record frame");
-    return BOOT_REPLY;
+    wr_took(out, "truncated record frame");
   }
-  if (s.state < BOOT_ASSIGNED)
+  else if (s.state < BOOT_ASSIGNED)
   {
-    took(out, "a record goes to an assigned node - assign first");
-    return BOOT_REPLY;
+    wr_took(out, "a record goes to an assigned node - assign first");
   }
-  if ((uint32_t)offset + len > sizeof(s.record))
+  else if (((uint32_t)offset + len) > sizeof(s.record))
   {
-    took(out, "the record is at most 2048 bytes");
-    return BOOT_REPLY;
+    wr_took(out, "the record is at most 2048 bytes");
   }
-  if (len > 0U)
+  else
   {
-    memcpy(&s.record[offset], data, len);
+    if (len > 0U)
+    {
+      (void)memcpy(&s.record[offset], data, len);
+    }
+    if ((offset + len) > s.record_bytes)
+    {
+      s.record_bytes = (uint16_t)(offset + len);
+    }
+    wr_took(out, NULL);
   }
-  if (offset + len > s.record_bytes)
-  {
-    s.record_bytes = (uint16_t)(offset + len);
-  }
-  took(out, NULL);
   return BOOT_REPLY;
 }
 
@@ -522,20 +494,14 @@ static boot_answer_t h_boot_record(rd_t *in, wr_t *out)
 static bool program_record(void)
 {
   uint8_t word[BOOT_WORD_BYTES];
+  bool ok = s.port->erase(s.ctx, s.layout.record_base, s.layout.record_bytes);
 
-  if (!s.port->erase(s.ctx, s.layout.record_base, s.layout.record_bytes))
-  {
-    return false;
-  }
-  for (uint32_t offset = 0U; offset < s.record_bytes; offset += BOOT_WORD_BYTES)
+  for (uint32_t offset = 0U; ok && (offset < s.record_bytes); offset += BOOT_WORD_BYTES)
   {
     record_word(offset, word);
-    if (!s.port->program(s.ctx, s.layout.record_base + offset, word))
-    {
-      return false;
-    }
+    ok = s.port->program(s.ctx, s.layout.record_base + offset, word);
   }
-  return true;
+  return ok;
 }
 
 static boot_answer_t h_boot_seal(rd_t *in, wr_t *out)
@@ -544,36 +510,36 @@ static boot_answer_t h_boot_seal(rd_t *in, wr_t *out)
 
   if (!rd_ok(in) || (rd_left(in) > 0U))
   {
-    took(out, "seal takes at most one flags byte");
-    return BOOT_REPLY;
+    wr_took(out, "seal takes at most one flags byte");
   }
-
-  if (!s.verified)
+  else if (!s.verified)
   {
-    took(out, "the image is not verified - verify first, and it must say ok");
-    return BOOT_REPLY;
+    wr_took(out, "the image is not verified - verify first, and it must say ok");
   }
-  if ((s.record_bytes != 0U) && !record_held() && !program_record())
+  else if ((s.record_bytes != 0U) && !record_held() && !program_record())
   {
-    took(out, "the record's sector did not program");
-    return BOOT_REPLY;
+    wr_took(out, "the record's sector did not program");
   }
-  if (s.first_held && !s.port->program(s.ctx, s.layout.app_base, s.first))
+  else if (s.first_held && !s.port->program(s.ctx, s.layout.app_base, s.first))
   {
-    took(out, "the first word did not program - the image stays invalid");
-    return BOOT_REPLY;
+    wr_took(out, "the first word did not program - the image stays invalid");
   }
-  s.first_held = false;
-  if (((flags & BOOT_SEAL_PERSIST) != 0U) && !persist())
+  else
   {
-    took(out, "the store did not program - seal again, or without persist to run "
-              "from RAM alone");
-    return BOOT_REPLY;
+    s.first_held = false;
+    if (((flags & BOOT_SEAL_PERSIST) != 0U) && !persist())
+    {
+      wr_took(out, "the store did not program - seal again, or without persist to run "
+                   "from RAM alone");
+    }
+    else
+    {
+      s.run_bytes = s.size;
+      s.run_crc = s.crc;
+      s.state = BOOT_SEALED;
+      wr_took(out, NULL);
+    }
   }
-  s.run_bytes = s.size;
-  s.run_crc = s.crc;
-  s.state = BOOT_SEALED;
-  took(out, NULL);
   return BOOT_REPLY;
 }
 
@@ -582,12 +548,14 @@ static boot_answer_t h_boot_go(rd_t *in, wr_t *out)
   const uint32_t session = rd_u32(in);
 
   (void)out;
-  if (!rd_ok(in) || (session != s.session) || (s.state != BOOT_SEALED))
+  if (rd_ok(in) && (session == s.session) && (s.state == BOOT_SEALED))
+  {
+    s.go = boot_app_valid();
+  }
+  else
   {
     s.port->say(s.ctx, "boot: not sealed - staying");
-    return BOOT_SILENT;
   }
-  s.go = boot_app_valid();
   return BOOT_SILENT;
 }
 
@@ -614,9 +582,10 @@ static boot_answer_t h_boot_dump(rd_t *in, wr_t *out)
   const uint32_t left = (rd_ok(in) && (offset < s.layout.record_bytes))
                         ? (s.layout.record_bytes - offset) : 0U;
   const uint16_t page = (uint16_t)((left < BOOT_CHUNK_BYTES) ? left : BOOT_CHUNK_BYTES);
+  uint16_t at = 0U;
 
   wr_u16(out, offset);
-  for (uint16_t at = 0U; at < page; )
+  while (at < page)
   {
     const uint16_t rem = (uint16_t)(page - at);
     const uint16_t word_rem = (uint16_t)(BOOT_WORD_BYTES - ((offset + (uint32_t)at) & (BOOT_WORD_BYTES - 1U)));
@@ -631,7 +600,7 @@ static boot_answer_t h_boot_dump(rd_t *in, wr_t *out)
 static boot_answer_t h_boot_stay(rd_t *in, wr_t *out)
 {
   (void)in;
-  took(out, "this node is in its bootloader already");
+  wr_took(out, "this node is in its bootloader already");
   return BOOT_REPLY;
 }
 
@@ -639,12 +608,12 @@ static boot_answer_t h_boot_stay(rd_t *in, wr_t *out)
 
 void boot_init(const boot_port_t *port, void *ctx, const boot_layout_t *layout)
 {
-  memset(&s, 0, sizeof(s));
+  (void)memset(&s, 0, sizeof(s));
   s.port = port;
   s.ctx = ctx;
   s.layout = *layout;
   s.unit = BOOT_UNIT;
-  memset(s.first, 0xFF, sizeof(s.first));
+  (void)memset(s.first, 0xFF, sizeof(s.first));
 }
 
 boot_answer_t boot_op(uint8_t op, rd_t *in, wr_t *out)
@@ -665,7 +634,7 @@ boot_answer_t boot_op(uint8_t op, rd_t *in, wr_t *out)
     case BOOT_OP_DUMP:    return h_boot_dump(in, out);
     case BOOT_OP_STAY:    return h_boot_stay(in, out);
     default:
-      took(out, "no such boot op - PROTOCOL.md lists 0..12");
+      wr_took(out, "no such boot op - PROTOCOL.md lists 0..12");
       return BOOT_REPLY;
   }
 }
@@ -674,18 +643,22 @@ int boot_pdu(const uint8_t *req, size_t req_len, uint8_t *rsp, size_t rsp_cap)
 {
   rd_t in;
   wr_t out;
+  int n = BOOT_PDU_FOREIGN;
 
-  if ((req_len < 2U) || (req[0] != DEVICE_BOOT))
+  if ((req_len >= 2U) && (req[0] == DEVICE_BOOT))
   {
-    return BOOT_PDU_FOREIGN;
+    rd_init(&in, &req[2], (uint16_t)(req_len - 2U));
+    wr_init(&out, rsp, (uint16_t)rsp_cap);
+    if (boot_op(req[1], &in, &out) == BOOT_SILENT)
+    {
+      n = BOOT_PDU_SILENT;
+    }
+    else
+    {
+      n = wr_ok(&out) ? (int)wr_len(&out) : BOOT_PDU_OVERFLOW;
+    }
   }
-  rd_init(&in, &req[2], (uint16_t)(req_len - 2U));
-  wr_init(&out, rsp, (uint16_t)rsp_cap);
-  if (boot_op(req[1], &in, &out) == BOOT_SILENT)
-  {
-    return BOOT_PDU_SILENT;
-  }
-  return wr_ok(&out) ? (int)wr_len(&out) : BOOT_PDU_OVERFLOW;
+  return n;
 }
 
 bool boot_app_valid(void)
@@ -697,17 +670,18 @@ bool boot_ready(uint32_t hand_bytes, uint32_t hand_crc)
 {
   uint32_t bytes = hand_bytes;
   uint32_t crc = hand_crc;
+  bool ready = true;
 
   if ((bytes == 0U) || !image_held(bytes, crc))
   {
-    if (!store_sealed(&bytes, &crc) || !to_run(bytes) || !image_held(bytes, crc))
-    {
-      return false;
-    }
+    ready = store_sealed(&bytes, &crc) && to_run(bytes) && image_held(bytes, crc);
   }
-  s.run_bytes = bytes;
-  s.run_crc = crc;
-  return true;
+  if (ready)
+  {
+    s.run_bytes = bytes;
+    s.run_crc = crc;
+  }
+  return ready;
 }
 
 void boot_hand_over(boot_hand_t *slot)
@@ -725,6 +699,10 @@ void boot_hand_over(boot_hand_t *slot)
     slot->unit = 0U;
     slot->position = 0U;
     slot->flags = 0U;
+  }
+  else
+  {
+    /* A warm slot keeps the identity it holds. */
   }
   slot->magic = BOOT_HAND_MAGIC;
   slot->stay = 0U;
@@ -754,13 +732,15 @@ bool boot_terminates(void)
 
 uint32_t boot_crc32(uint32_t crc, const uint8_t *data, size_t len)
 {
+  uint32_t sum = crc;
+
   for (size_t i = 0U; i < len; i++)
   {
-    crc ^= data[i];
+    sum ^= data[i];
     for (uint8_t k = 0U; k < BITS_PER_BYTE; k++)
     {
-      crc = (crc >> 1) ^ (((crc & 1U) != 0U) ? CRC32_POLY : 0U);
+      sum = (sum >> 1) ^ (((sum & 1U) != 0U) ? CRC32_POLY : 0U);
     }
   }
-  return crc;
+  return sum;
 }

@@ -18,14 +18,15 @@ uint8_t modbus_map_unit_id(void)
 
 bool modbus_map_set_unit_id(uint8_t id)
 {
-  /* 0 is broadcast and 248..255 are reserved, so neither may be an address. */
-  if ((id < 1U) || (id > 247U))
-  {
-    return false;
-  }
+  bool valid = false;
 
-  s_unit_id = id;
-  return true;
+  /* 0 is broadcast and 248..255 are reserved, so neither may be an address. */
+  if ((id >= 1U) && (id <= 247U))
+  {
+    s_unit_id = id;
+    valid = true;
+  }
+  return valid;
 }
 
 /* ---- the input register space ------------------------------------------ */
@@ -51,7 +52,8 @@ static uint16_t word_of(uint32_t value, uint16_t which)
 
 static uint16_t clamp_u16(int32_t value)
 {
-  const int32_t held = (value < 0) ? 0 : ((value > UINT16_MAX) ? UINT16_MAX : value);
+  const int32_t most = (int32_t)UINT16_MAX;
+  const int32_t held = (value < 0) ? 0 : ((value > most) ? most : value);
   return (uint16_t)held;
 }
 
@@ -87,47 +89,50 @@ static mb_exception_t read_adc(const mb_rtu_t *rtu, uint16_t offset, uint16_t *o
   int32_t raw = 0;
   int32_t uv = 0;
   int32_t scaled = 0;
+  mb_exception_t ex = MB_EX_SERVER_DEVICE_FAILURE;
 
   (void)rtu;
-  if (!Board_AdcRead((uint8_t)offset, &raw, &uv, &scaled))
+  if (Board_AdcRead((uint8_t)offset, &raw, &uv, &scaled))
   {
-    return MB_EX_SERVER_DEVICE_FAILURE;
+    /* Truncating to 16 bits is lossless for both cases: single-ended codes are
+       0..65535 and differential codes are -32768..32767, and the master knows
+       from the map which reading to interpret as signed. */
+    *out = word_of((uint32_t)raw, 1U);
+    ex = MB_EX_NONE;
   }
-  /* Truncating to 16 bits is lossless for both cases: single-ended codes are
-     0..65535 and differential codes are -32768..32767, and the master knows
-     from the map which reading to interpret as signed. */
-  *out = word_of((uint32_t)raw, 1U);
-  return MB_EX_NONE;
+  return ex;
 }
 
 static mb_exception_t read_dcbus(const mb_rtu_t *rtu, uint16_t offset, uint16_t *out)
 {
   int32_t dc_raw = 0;
   int32_t mv = 0;
+  mb_exception_t ex = MB_EX_SERVER_DEVICE_FAILURE;
 
   (void)rtu;
   (void)offset;
-  if (!Board_DcBus(&dc_raw, &mv))
+  if (Board_DcBus(&dc_raw, &mv))
   {
-    return MB_EX_SERVER_DEVICE_FAILURE;
+    *out = clamp_u16(mv);
+    ex = MB_EX_NONE;
   }
-  *out = clamp_u16(mv);
-  return MB_EX_NONE;
+  return ex;
 }
 
 static mb_exception_t read_ntc(const mb_rtu_t *rtu, uint16_t offset, uint16_t *out)
 {
   int32_t ntc_raw = 0;
   int32_t cc = 0;
+  mb_exception_t ex = MB_EX_SERVER_DEVICE_FAILURE;
 
   (void)rtu;
   (void)offset;
-  if (!Board_Ntc(&ntc_raw, &cc))
+  if (Board_Ntc(&ntc_raw, &cc))
   {
-    return MB_EX_SERVER_DEVICE_FAILURE;
+    *out = word_of((uint32_t)clamp_i16(cc), 1U);
+    ex = MB_EX_NONE;
   }
-  *out = word_of((uint32_t)clamp_i16(cc), 1U);
-  return MB_EX_NONE;
+  return ex;
 }
 
 static mb_exception_t read_sysclk(const mb_rtu_t *rtu, uint16_t offset, uint16_t *out)
@@ -149,52 +154,58 @@ static mb_exception_t read_hclk(const mb_rtu_t *rtu, uint16_t offset, uint16_t *
 static mb_exception_t read_counter(const mb_rtu_t *rtu, uint16_t offset, uint16_t *out)
 {
   const uint16_t idx = (uint16_t)(offset / 2U);
+  mb_exception_t ex = MB_EX_SERVER_DEVICE_FAILURE;
 
-  if (rtu == NULL)
+  if (rtu != NULL)
   {
-    return MB_EX_SERVER_DEVICE_FAILURE;
-  }
+    const uint32_t counters[] = {
+      rtu->counters.bus_message,
+      rtu->counters.bus_comm_error,
+      rtu->counters.server_message,
+      rtu->counters.server_exception,
+      rtu->counters.server_no_response,
+      rtu->counters.char_overrun,
+    };
 
-  const uint32_t counters[] = {
-    rtu->counters.bus_message,
-    rtu->counters.bus_comm_error,
-    rtu->counters.server_message,
-    rtu->counters.server_exception,
-    rtu->counters.server_no_response,
-    rtu->counters.char_overrun,
-  };
-  if (idx >= (uint16_t)(sizeof counters / sizeof counters[0]))
-  {
-    return MB_EX_ILLEGAL_DATA_ADDRESS;
+    if (idx < (uint16_t)(sizeof(counters) / sizeof(counters[0])))
+    {
+      *out = word_of(counters[idx], (uint16_t)(offset & 1U));
+      ex = MB_EX_NONE;
+    }
+    else
+    {
+      ex = MB_EX_ILLEGAL_DATA_ADDRESS;
+    }
   }
-  *out = word_of(counters[idx], (uint16_t)(offset & 1U));
-  return MB_EX_NONE;
+  return ex;
 }
-
-static const ireg_span_t s_input_spans[] = {
-  { MB_IREG_ADC_BASE,      adc_words,          read_adc     },
-  { MB_IREG_DCBUS_MV,      one_word,           read_dcbus   },
-  { MB_IREG_NTC_CENTI_C,   one_word,           read_ntc     },
-  { MB_IREG_SYSCLK_HI,     two_words,          read_sysclk  },
-  { MB_IREG_HCLK_HI,       two_words,          read_hclk    },
-  { MB_IREG_COUNTERS_BASE, counter_word_count, read_counter },
-};
 
 /* The span an address falls in, its offset within it written back; NULL for
    a hole. */
 static const ireg_span_t *span_of(uint16_t addr, uint16_t *offset)
 {
-  for (size_t i = 0U; i < (sizeof s_input_spans / sizeof s_input_spans[0]); i++)
+  static const ireg_span_t s_input_spans[] = {
+    { MB_IREG_ADC_BASE,      adc_words,          read_adc     },
+    { MB_IREG_DCBUS_MV,      one_word,           read_dcbus   },
+    { MB_IREG_NTC_CENTI_C,   one_word,           read_ntc     },
+    { MB_IREG_SYSCLK_HI,     two_words,          read_sysclk  },
+    { MB_IREG_HCLK_HI,       two_words,          read_hclk    },
+    { MB_IREG_COUNTERS_BASE, counter_word_count, read_counter },
+  };
+  const ireg_span_t *found = NULL;
+
+  for (size_t i = 0U; i < (sizeof(s_input_spans) / sizeof(s_input_spans[0])); i++)
   {
     const ireg_span_t *span = &s_input_spans[i];
     const uint16_t words = span->words();
     if ((addr >= span->base) && (addr < (uint16_t)(span->base + words)))
     {
       *offset = (uint16_t)(addr - span->base);
-      return span;
+      found = span;
+      break;
     }
   }
-  return NULL;
+  return found;
 }
 
 static bool input_reg_mapped(uint16_t addr)
@@ -209,109 +220,139 @@ static mb_exception_t validate_range(void *ctx, mb_table_t table, uint16_t addr,
                                      uint16_t qty, bool for_write)
 {
   const uint32_t end = (uint32_t)addr + (uint32_t)qty;
+  mb_exception_t ex = MB_EX_NONE;
 
   (void)ctx;
   if (for_write && ((table == MB_TABLE_INPUT_REG) || (table == MB_TABLE_DISCRETE_INPUT)))
   {
-    return MB_EX_ILLEGAL_FUNCTION;
+    ex = MB_EX_ILLEGAL_FUNCTION;
   }
-
-  switch (table)
+  else
   {
-    case MB_TABLE_INPUT_REG:
-      for (uint16_t i = 0U; i < qty; i++)
-      {
-        if (!input_reg_mapped((uint16_t)(addr + i)))
+    switch (table)
+    {
+      case MB_TABLE_INPUT_REG:
+        for (uint16_t i = 0U; i < qty; i++)
         {
-          return MB_EX_ILLEGAL_DATA_ADDRESS;
+          if (!input_reg_mapped((uint16_t)(addr + i)))
+          {
+            ex = MB_EX_ILLEGAL_DATA_ADDRESS;
+            break;
+          }
         }
-      }
-      return MB_EX_NONE;
+        break;
 
-    case MB_TABLE_HOLDING_REG:
-      /* The map's own words, or the joint's (board_joint.h): a bank's every unit's slice, the state, the config. */
-      for (uint16_t i = 0U; i < qty; i++)
-      {
-        const uint16_t at = (uint16_t)(addr + i);
-        const bool     joint = for_write ? Board_JointWritable(at) : Board_JointReadable(at);
-
-        if ((at >= MB_HREG_COUNT) && !joint)
+      case MB_TABLE_HOLDING_REG:
+        /* The map's own words, or the joint's (board_joint.h): a bank's every unit's slice, the state, the config. */
+        for (uint16_t i = 0U; i < qty; i++)
         {
-          return MB_EX_ILLEGAL_DATA_ADDRESS;
+          const uint16_t at = (uint16_t)(addr + i);
+          const bool     joint = for_write ? Board_JointWritable(at) : Board_JointReadable(at);
+
+          if ((at >= MB_HREG_COUNT) && !joint)
+          {
+            ex = MB_EX_ILLEGAL_DATA_ADDRESS;
+            break;
+          }
         }
-      }
-      return (end > 0x10000UL) ? MB_EX_ILLEGAL_DATA_ADDRESS : MB_EX_NONE;
+        if ((ex == MB_EX_NONE) && (end > 0x10000UL))
+        {
+          ex = MB_EX_ILLEGAL_DATA_ADDRESS;
+        }
+        break;
 
-    case MB_TABLE_COIL:
-      return (end > (uint32_t)MB_COIL_COUNT) ? MB_EX_ILLEGAL_DATA_ADDRESS : MB_EX_NONE;
+      case MB_TABLE_COIL:
+        ex = (end > (uint32_t)MB_COIL_COUNT) ? MB_EX_ILLEGAL_DATA_ADDRESS : MB_EX_NONE;
+        break;
 
-    case MB_TABLE_DISCRETE_INPUT:
-      return (end > (uint32_t)MB_DIN_COUNT) ? MB_EX_ILLEGAL_DATA_ADDRESS : MB_EX_NONE;
+      case MB_TABLE_DISCRETE_INPUT:
+        ex = (end > (uint32_t)MB_DIN_COUNT) ? MB_EX_ILLEGAL_DATA_ADDRESS : MB_EX_NONE;
+        break;
 
-    default:
-      return MB_EX_ILLEGAL_DATA_ADDRESS;
+      default:
+        ex = MB_EX_ILLEGAL_DATA_ADDRESS;
+        break;
+    }
   }
+  return ex;
 }
 
 /* ---- reads ------------------------------------------------------------- */
 
 static mb_exception_t read_hreg(uint16_t addr, uint16_t *out)
 {
+  mb_exception_t ex = MB_EX_NONE;
+
   switch (addr)
   {
     case MB_HREG_UNIT_ID:
       *out = (uint16_t)s_unit_id;
-      return MB_EX_NONE;
+      break;
 
     case MB_HREG_COMMAND:
       /* Write-only in effect: reading it back as 0 makes it obvious that no
          command is pending, rather than echoing a stale one. */
       *out = 0U;
-      return MB_EX_NONE;
+      break;
 
     default:
       if (Board_JointReadable(addr))
       {
         *out = Board_JointRead(addr);
-        return MB_EX_NONE;
       }
-      return MB_EX_ILLEGAL_DATA_ADDRESS;
+      else
+      {
+        ex = MB_EX_ILLEGAL_DATA_ADDRESS;
+      }
+      break;
   }
+  return ex;
 }
 
 static mb_exception_t read_reg(void *ctx, mb_table_t table, uint16_t addr, uint16_t *out)
 {
   uint16_t offset = 0U;
   const ireg_span_t *span = NULL;
+  mb_exception_t ex = MB_EX_ILLEGAL_DATA_ADDRESS;
 
   if (table == MB_TABLE_HOLDING_REG)
   {
-    return read_hreg(addr, out);
+    ex = read_hreg(addr, out);
   }
-  if (table != MB_TABLE_INPUT_REG)
+  else if (table == MB_TABLE_INPUT_REG)
   {
-    return MB_EX_ILLEGAL_DATA_ADDRESS;
+    span = span_of(addr, &offset);
+    if (span != NULL)
+    {
+      ex = span->read((const mb_rtu_t *)ctx, offset, out);
+    }
   }
-  span = span_of(addr, &offset);
-  return (span != NULL) ? span->read((const mb_rtu_t *)ctx, offset, out)
-                        : MB_EX_ILLEGAL_DATA_ADDRESS;
+  else
+  {
+    /* Not a register table. */
+  }
+  return ex;
 }
 
 static mb_exception_t read_bit(void *ctx, mb_table_t table, uint16_t addr, bool *out)
 {
+  mb_exception_t ex = MB_EX_NONE;
+
   (void)ctx;
 
   if ((table == MB_TABLE_COIL) && (addr == MB_COIL_AFE_ON))
   {
     *out = Board_AfeOn();
-    return MB_EX_NONE;
   }
-  if ((table == MB_TABLE_DISCRETE_INPUT) && (addr == MB_DIN_PE15))
+  else if ((table == MB_TABLE_DISCRETE_INPUT) && (addr == MB_DIN_PE15))
   {
     *out = Board_Pe15();
-    return MB_EX_NONE;
   }
-  return MB_EX_ILLEGAL_DATA_ADDRESS;
+  else
+  {
+    ex = MB_EX_ILLEGAL_DATA_ADDRESS;
+  }
+  return ex;
 }
 
 /* ---- writes ------------------------------------------------------------ */
@@ -321,12 +362,15 @@ static mb_exception_t read_bit(void *ctx, mb_table_t table, uint16_t addr, bool 
    0x10) can check every value in its span before applying any of them. */
 static mb_exception_t check_hreg_value(uint16_t addr, uint16_t value)
 {
+  mb_exception_t ex;
+
   switch (addr)
   {
     case MB_HREG_UNIT_ID:
       /* 0 and 248..255 are not addresses. */
-      return ((value >= 1U) && (value <= 247U))
-             ? MB_EX_NONE : MB_EX_ILLEGAL_DATA_VALUE;
+      ex = ((value >= 1U) && (value <= 247U))
+           ? MB_EX_NONE : MB_EX_ILLEGAL_DATA_VALUE;
+      break;
 
     case MB_HREG_COMMAND:
       switch (value)
@@ -335,17 +379,23 @@ static mb_exception_t check_hreg_value(uint16_t addr, uint16_t value)
            invent one */
         case MB_CMD_CONSOLE_MODE:
         case MB_CMD_CLEAR_COUNTERS:
-          return MB_EX_NONE;
+          ex = MB_EX_NONE;
+          break;
         default:
-          return MB_EX_ILLEGAL_DATA_VALUE;
+          ex = MB_EX_ILLEGAL_DATA_VALUE;
+          break;
       }
+      break;
 
     case BOARD_JOINT_GATE:
-      return (value <= BOARD_JOINT_GATE_SHORT) ? MB_EX_NONE : MB_EX_ILLEGAL_DATA_VALUE;
+      ex = (value <= BOARD_JOINT_GATE_SHORT) ? MB_EX_NONE : MB_EX_ILLEGAL_DATA_VALUE;
+      break;
 
     default:
-      return Board_JointWritable(addr) ? MB_EX_NONE : MB_EX_ILLEGAL_DATA_ADDRESS;
+      ex = Board_JointWritable(addr) ? MB_EX_NONE : MB_EX_ILLEGAL_DATA_ADDRESS;
+      break;
   }
+  return ex;
 }
 
 static mb_exception_t validate_reg_value(void *ctx, uint16_t addr, uint16_t value)
@@ -357,72 +407,80 @@ static mb_exception_t validate_reg_value(void *ctx, uint16_t addr, uint16_t valu
 /** Holding register 1: a command. */
 static mb_exception_t run_command(mb_rtu_t *rtu, uint16_t value)
 {
+  mb_exception_t ex = MB_EX_NONE;
+
   if (value == 0U)
   {
-    return MB_EX_NONE;
+    /* The no-op. */
   }
-  if (value == MB_CMD_CONSOLE_MODE)
+  else if (value == MB_CMD_CONSOLE_MODE)
   {
     Board_RequestConsoleMode();
-    return MB_EX_NONE;
   }
-  if (value != MB_CMD_CLEAR_COUNTERS)
+  else if (value != MB_CMD_CLEAR_COUNTERS)
   {
-    return MB_EX_ILLEGAL_DATA_VALUE;         /* unreachable, see above */
+    ex = MB_EX_ILLEGAL_DATA_VALUE;         /* unreachable, see above */
   }
-  if (rtu == NULL)
+  else if (rtu == NULL)
   {
-    return MB_EX_SERVER_DEVICE_FAILURE;
+    ex = MB_EX_SERVER_DEVICE_FAILURE;
   }
-  rtu->counters.bus_message        = 0U;
-  rtu->counters.bus_comm_error     = 0U;
-  rtu->counters.server_message     = 0U;
-  rtu->counters.server_exception   = 0U;
-  rtu->counters.server_no_response = 0U;
-  rtu->counters.char_overrun       = 0U;
-  return MB_EX_NONE;
+  else
+  {
+    rtu->counters.bus_message        = 0U;
+    rtu->counters.bus_comm_error     = 0U;
+    rtu->counters.server_message     = 0U;
+    rtu->counters.server_exception   = 0U;
+    rtu->counters.server_no_response = 0U;
+    rtu->counters.char_overrun       = 0U;
+  }
+  return ex;
 }
 
 static mb_exception_t write_reg(void *ctx, uint16_t addr, uint16_t value)
 {
-  const mb_exception_t bad = check_hreg_value(addr, value);
+  mb_exception_t ex = check_hreg_value(addr, value);
 
-  if (bad != MB_EX_NONE)
+  if (ex != MB_EX_NONE)
   {
-    return bad;
+    /* Refused, as validate_reg_value refuses it. */
   }
-  if (addr == MB_HREG_UNIT_ID)
+  else if (addr == MB_HREG_UNIT_ID)
   {
     (void)modbus_map_set_unit_id((uint8_t)value);   /* known valid: above */
-    return MB_EX_NONE;
   }
-  if (addr == MB_HREG_COMMAND)
+  else if (addr == MB_HREG_COMMAND)
   {
-    return run_command((mb_rtu_t *)ctx, value);
+    ex = run_command((mb_rtu_t *)ctx, value);
   }
-  return (mb_exception_t)Board_JointWrite(s_unit_id, addr, value);
+  else
+  {
+    ex = (mb_exception_t)Board_JointWrite(s_unit_id, addr, value);
+  }
+  return ex;
 }
 
 static mb_exception_t write_bit(void *ctx, uint16_t addr, bool value)
 {
+  mb_exception_t ex = MB_EX_ILLEGAL_DATA_ADDRESS;
+
   (void)ctx;
 
-  if (addr != MB_COIL_AFE_ON)
+  if (addr == MB_COIL_AFE_ON)
   {
-    return MB_EX_ILLEGAL_DATA_ADDRESS;
+    /* Through the reference count, like every other way of asking for this
+       rail. */
+    if (value)
+    {
+      (void)Board_PowerAcquire(BOARD_RAIL_AFE, BOARD_USER_HOST);
+    }
+    else
+    {
+      (void)Board_PowerRelease(BOARD_RAIL_AFE, BOARD_USER_HOST);
+    }
+    ex = MB_EX_NONE;
   }
-
-  /* Through the reference count, like every other way of asking for this
-     rail. */
-  if (value)
-  {
-    (void)Board_PowerAcquire(BOARD_RAIL_AFE, BOARD_USER_HOST);
-  }
-  else
-  {
-    (void)Board_PowerRelease(BOARD_RAIL_AFE, BOARD_USER_HOST);
-  }
-  return MB_EX_NONE;
+  return ex;
 }
 
 /* ---- identity ---------------------------------------------------------- */
@@ -438,14 +496,14 @@ static const char *server_id(void *ctx, uint8_t *run)
 
 /* ---- the model -------------------------------------------------------- */
 
-static mb_data_model_t s_model;
-
 const mb_data_model_t *modbus_map_model(
     void *rtu_ctx,
     mb_exception_t (*user_function)(void *ctx, uint8_t fc,
                                     const uint8_t *req, size_t req_len,
                                     uint8_t *rsp, size_t rsp_cap, size_t *rsp_len))
 {
+  static mb_data_model_t s_model;
+
   s_model.user_function      = user_function;
   s_model.validate_range     = validate_range;
   s_model.read_reg           = read_reg;

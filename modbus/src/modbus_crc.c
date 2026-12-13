@@ -26,20 +26,21 @@ size_t modbus_crc_append(uint8_t *buf, size_t len)
 
   /* Low byte first (Modbus RTU). */
   buf[len]     = (uint8_t)(crc & 0xFFU);
-  buf[len + 1] = (uint8_t)(crc >> 8);
+  buf[len + 1U] = (uint8_t)(crc >> 8);
 
   return len + 2U;
 }
 
 int modbus_crc_check(const uint8_t *frame, size_t len)
 {
-  if (len < 3U)
+  int ok = 0;
+
+  if (len >= 3U)
   {
-    return 0;
+    const uint16_t want = modbus_crc16(frame, len - 2U);
+    const uint16_t got  = (uint16_t)frame[len - 2U] | (uint16_t)((uint16_t)frame[len - 1U] << 8);
+
+    ok = (want == got) ? 1 : 0;
   }
-
-  const uint16_t want = modbus_crc16(frame, len - 2U);
-  const uint16_t got  = (uint16_t)frame[len - 2U] | (uint16_t)((uint16_t)frame[len - 1U] << 8);
-
-  return (want == got) ? 1 : 0;
+  return ok;
 }

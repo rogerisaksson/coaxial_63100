@@ -46,47 +46,56 @@ static bool in_ram(uint32_t address)
 
 static uint8_t *at_span(uint32_t address, uint32_t bytes)
 {
+  uint8_t *at = NULL;
+
   if (in_ram_span(address, bytes))
   {
-    return &s_ram[address - RUN_BASE];
+    at = &s_ram[address - RUN_BASE];
   }
-  if (in_flash_span(address, bytes))
+  else if (in_flash_span(address, bytes))
   {
-    return &s_flash[address - FLASH_BASE];
+    at = &s_flash[address - FLASH_BASE];
   }
-  return NULL;
+  else
+  {
+    /* Neither memory holds the whole span. */
+  }
+  return at;
 }
 
 /* RAM erases to 0xFF word by word; flash in whole sectors, counted. */
 static bool erase(void *ctx, uint32_t address, uint32_t bytes)
 {
+  bool ok = true;
+
   (void)ctx;
-  if (bytes == 0U)
+  if (bytes != 0U)
   {
-    return true;
-  }
-  if (in_ram(address))
-  {
-    const uint32_t rounded = (bytes + BOOT_WORD_BYTES - 1U) & ~(BOOT_WORD_BYTES - 1U);
-    uint8_t       *dst = at_span(address, rounded);
-
-    if (dst == NULL)
+    if (in_ram(address))
     {
-      return false;
-    }
-    memset(dst, 0xFF, rounded);
-    return true;
-  }
-  if (!in_flash_span(address, bytes))
-  {
-    return false;
-  }
-  const uint32_t first = (address - FLASH_BASE) / SECTOR_BYTES;
-  const uint32_t last = (address - FLASH_BASE + bytes - 1U) / SECTOR_BYTES;
+      const uint32_t rounded = (bytes + BOOT_WORD_BYTES - 1U) & ~(BOOT_WORD_BYTES - 1U);
+      uint8_t       *dst = at_span(address, rounded);
 
-  memset(&s_flash[first * SECTOR_BYTES], 0xFF, (last - first + 1U) * SECTOR_BYTES);
-  s_erases++;
-  return true;
+      ok = (dst != NULL);
+      if (ok)
+      {
+        (void)memset(dst, 0xFF, rounded);
+      }
+    }
+    else if (in_flash_span(address, bytes))
+    {
+      const uint32_t first = (address - FLASH_BASE) / SECTOR_BYTES;
+      const uint32_t last = (address - FLASH_BASE + bytes - 1U) / SECTOR_BYTES;
+
+      (void)memset(&s_flash[first * SECTOR_BYTES], 0xFF, (last - first + 1U) * SECTOR_BYTES);
+      s_erases++;
+    }
+    else
+    {
+      ok = false;
+    }
+  }
+  return ok;
 }
 
 /* A word writes once: the flash controller refuses a word that is not
@@ -94,34 +103,27 @@ static bool erase(void *ctx, uint32_t address, uint32_t bytes)
    nothing is written twice. */
 static bool program(void *ctx, uint32_t address, const uint8_t *word)
 {
-  (void)ctx;
-  if ((s_fail_program_at != 0U) && (address == s_fail_program_at))
-  {
-    return false;
-  }
   uint8_t *dst = at_span(address, BOOT_WORD_BYTES);
+  bool ok = ((s_fail_program_at == 0U) || (address != s_fail_program_at)) && (dst != NULL);
 
-  if (dst == NULL)
+  (void)ctx;
+  for (uint32_t i = 0U; ok && (i < BOOT_WORD_BYTES); i++)
   {
-    return false;
+    ok = (dst[i] == 0xFFU);
   }
-  for (uint32_t i = 0U; i < BOOT_WORD_BYTES; i++)
+  if (ok)
   {
-    if (dst[i] != 0xFFU)
+    (void)memcpy(dst, word, BOOT_WORD_BYTES);
+    if (in_ram(address))
     {
-      return false;
+      s_writes++;
+    }
+    else
+    {
+      s_programs++;
     }
   }
-  memcpy(dst, word, BOOT_WORD_BYTES);
-  if (in_ram(address))
-  {
-    s_writes++;
-  }
-  else
-  {
-    s_programs++;
-  }
-  return true;
+  return ok;
 }
 
 static const uint8_t *read(void *ctx, uint32_t address)
@@ -133,17 +135,39 @@ static const uint8_t *read(void *ctx, uint32_t address)
 static void say(void *ctx, const char *line)
 {
   (void)ctx;
-  strncpy(s_said, line, sizeof(s_said) - 1U);
+  (void)strncpy(s_said, line, sizeof(s_said) - 1U);
   s_said[sizeof(s_said) - 1U] = '\0';
 }
 
-static const boot_port_t s_port = { erase, program, read, say };
-
 /* -- what the test drives -------------------------------------------------- */
+
+/* The API test_boot_core.py calls through ctypes, declared where it is defined. */
+API void boot_h_reboot(void);
+API void boot_h_power_cycle(void);
+API void boot_h_reset(uint8_t type, const uint8_t *uid);
+API int boot_h_op(uint8_t op, const uint8_t *req, uint16_t len, uint8_t *rsp, uint16_t cap);
+API int boot_h_pdu(const uint8_t *req, uint16_t len, uint8_t *rsp, uint16_t cap);
+API void boot_h_read(uint32_t address, uint8_t *out, uint32_t n);
+API void boot_h_write(uint32_t address, const uint8_t *in, uint32_t n);
+API int boot_h_ready(uint32_t bytes, uint32_t crc);
+API void boot_h_hand(uint8_t *slot);
+API int boot_h_state(void);
+API int boot_h_unit(void);
+API int boot_h_go(void);
+API int boot_h_terminates(void);
+API int boot_h_app_valid(void);
+API uint32_t boot_h_erases(void);
+API uint32_t boot_h_programs(void);
+API uint32_t boot_h_writes(void);
+API const char *boot_h_said(void);
+API void boot_h_fail_program(uint32_t address);
+API uint32_t boot_h_crc32(const uint8_t *data, uint32_t n);
 
 /* A reset: the node from nothing, flash and RAM as they were. */
 API void boot_h_reboot(void)
 {
+  static const boot_port_t s_port = { erase, program, read, say };
+
   s_erases = 0U;
   s_programs = 0U;
   s_writes = 0U;
@@ -157,7 +181,7 @@ API void boot_h_power_cycle(void)
 {
   for (uint32_t i = 0U; i < RUN_BYTES; i++)
   {
-    s_ram[i] = (uint8_t)(i * 131U + 7U);
+    s_ram[i] = (uint8_t)((i * 131U) + 7U);
   }
   boot_h_reboot();
 }
@@ -165,8 +189,8 @@ API void boot_h_power_cycle(void)
 /* A new part: blank flash, this type, this unique id. */
 API void boot_h_reset(uint8_t type, const uint8_t *uid)
 {
-  memset(s_flash, 0xFF, sizeof(s_flash));
-  memset(s_ram, 0x00, sizeof(s_ram));
+  (void)memset(s_flash, 0xFF, sizeof(s_flash));
+  (void)memset(s_ram, 0x00, sizeof(s_ram));
   s_layout.app_base = RUN_BASE;
   s_layout.app_bytes = RUN_BYTES;
   s_layout.store_base = BOOT_STORE_BASE;
@@ -174,7 +198,7 @@ API void boot_h_reset(uint8_t type, const uint8_t *uid)
   s_layout.record_base = BOOT_RECORD_BASE;
   s_layout.record_bytes = BOOT_RECORD_BYTES;
   s_layout.type = type;
-  memcpy(s_layout.uid, uid, BOOT_UID_BYTES);
+  (void)memcpy(s_layout.uid, uid, BOOT_UID_BYTES);
   boot_h_reboot();
 }
 
@@ -184,14 +208,15 @@ API int boot_h_op(uint8_t op, const uint8_t *req, uint16_t len, uint8_t *rsp, ui
 {
   rd_t in;
   wr_t out;
+  int n = 0;
 
   rd_init(&in, req, len);
   wr_init(&out, rsp, cap);
-  if (boot_op(op, &in, &out) == BOOT_SILENT)
+  if (boot_op(op, &in, &out) != BOOT_SILENT)
   {
-    return 0;
+    n = wr_ok(&out) ? (int)wr_len(&out) : -1;
   }
-  return wr_ok(&out) ? (int)wr_len(&out) : -1;
+  return n;
 }
 
 /* A whole 0x6E request PDU after the function code, as the bootloader's
@@ -207,7 +232,7 @@ API void boot_h_read(uint32_t address, uint8_t *out, uint32_t n)
 
   if (src != NULL)
   {
-    memcpy(out, src, n);
+    (void)memcpy(out, src, n);
   }
 }
 
@@ -217,7 +242,7 @@ API void boot_h_write(uint32_t address, const uint8_t *in, uint32_t n)
 
   if (dst != NULL)
   {
-    memcpy(dst, in, n);      /* the debugger's way in: straight to memory */
+    (void)memcpy(dst, in, n);      /* the debugger's way in: straight to memory */
   }
 }
 
@@ -232,9 +257,9 @@ API void boot_h_hand(uint8_t *slot)
 {
   boot_hand_t hand;
 
-  memcpy(&hand, slot, sizeof(hand));
+  (void)memcpy((uint8_t *)&hand, slot, sizeof(hand));
   boot_hand_over(&hand);
-  memcpy(slot, &hand, sizeof(hand));
+  (void)memcpy(slot, (const uint8_t *)&hand, sizeof(hand));
 }
 
 API int      boot_h_state(void)         { return (int)boot_state(); }

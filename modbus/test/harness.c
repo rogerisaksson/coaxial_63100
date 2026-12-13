@@ -39,22 +39,50 @@ typedef struct
   mb_rtu_t        rtu;
 } harness_t;
 
+/* The API test_modbus_core.py calls through ctypes, declared where it is defined. */
+API harness_t *mbh_new(void);
+API void mbh_free(harness_t *h);
+API void mbh_drop(harness_t *h, int which);
+API void mbh_accept_all(harness_t *h, int on);
+API void mbh_fail_write_at(harness_t *h, int addr);
+API void mbh_bad_value(harness_t *h, int value);
+API void mbh_set_id(harness_t *h, const char *s);
+API uint16_t mbh_hold(harness_t *h, uint16_t addr);
+API uint8_t mbh_coil(harness_t *h, uint16_t addr);
+API size_t mbh_execute(harness_t *h, const uint8_t *req, size_t req_len, uint8_t *rsp, size_t rsp_cap);
+API void mbh_rtu_init(harness_t *h, uint8_t unit, uint32_t baud, uint8_t bits, uint32_t ticks_per_us);
+API void mbh_rtu_byte(harness_t *h, uint8_t b, uint32_t ticks);
+API void mbh_rtu_error(harness_t *h, uint32_t ticks);
+API int mbh_rtu_busy(harness_t *h);
+API void mbh_rtu_hint(harness_t *h, int on);
+API uint16_t mbh_request_length(const uint8_t *pdu, uint16_t have);
+API uint32_t mbh_rtu_t35(harness_t *h);
+API uint32_t mbh_rtu_t15(harness_t *h);
+API size_t mbh_rtu_service(harness_t *h, uint32_t ticks, uint8_t *out, size_t cap);
+API void mbh_rtu_counters(harness_t *h, uint32_t *out);
+API uint16_t mbh_crc16(const uint8_t *d, size_t n);
+API int mbh_crc_check(const uint8_t *f, size_t n);
+
 /* ---- the data model ----------------------------------------------------- */
 
 static mb_exception_t h_validate_range(void *ctx, mb_table_t table, uint16_t addr,
                                        uint16_t qty, bool for_write)
 {
   const harness_t *h = (const harness_t *)ctx;
-  if (h->accept_all)
+  mb_exception_t ex = MB_EX_NONE;
+
+  if (h->accept_all == 0)
   {
-    return MB_EX_NONE;
+    if (for_write && ((table == MB_TABLE_DISCRETE_INPUT) || (table == MB_TABLE_INPUT_REG)))
+    {
+      ex = MB_EX_ILLEGAL_DATA_ADDRESS;
+    }
+    else
+    {
+      ex = (((uint32_t)addr + (uint32_t)qty) <= BANK) ? MB_EX_NONE : MB_EX_ILLEGAL_DATA_ADDRESS;
+    }
   }
-  if (for_write && (table == MB_TABLE_DISCRETE_INPUT || table == MB_TABLE_INPUT_REG))
-  {
-    return MB_EX_ILLEGAL_DATA_ADDRESS;
-  }
-  return ((uint32_t)addr + (uint32_t)qty <= BANK) ? MB_EX_NONE
-                                                  : MB_EX_ILLEGAL_DATA_ADDRESS;
+  return ex;
 }
 
 static mb_exception_t h_read_reg(void *ctx, mb_table_t table, uint16_t addr,
@@ -68,12 +96,14 @@ static mb_exception_t h_read_reg(void *ctx, mb_table_t table, uint16_t addr,
 static mb_exception_t h_write_reg(void *ctx, uint16_t addr, uint16_t value)
 {
   harness_t *h = (harness_t *)ctx;
-  if (h->fail_write_at >= 0 && (int)addr == h->fail_write_at)
+  mb_exception_t ex = MB_EX_SERVER_DEVICE_FAILURE;
+
+  if ((h->fail_write_at < 0) || ((int)addr != h->fail_write_at))
   {
-    return MB_EX_SERVER_DEVICE_FAILURE;
+    h->hold[addr] = value;
+    ex = MB_EX_NONE;
   }
-  h->hold[addr] = value;
-  return MB_EX_NONE;
+  return ex;
 }
 
 static mb_exception_t h_read_bit(void *ctx, mb_table_t table, uint16_t addr,
@@ -96,18 +126,14 @@ static mb_exception_t h_validate_reg_value(void *ctx, uint16_t addr, uint16_t va
 {
   harness_t *h = (harness_t *)ctx;
   (void)addr;
-  if (h->bad_value >= 0 && (int)value == h->bad_value)
-  {
-    return MB_EX_ILLEGAL_DATA_VALUE;
-  }
-  return MB_EX_NONE;
+  return ((h->bad_value >= 0) && ((int)value == h->bad_value)) ? MB_EX_ILLEGAL_DATA_VALUE : MB_EX_NONE;
 }
 
 static const char *h_server_id(void *ctx, uint8_t *run)
 {
   harness_t *h = (harness_t *)ctx;
   *run = (uint8_t)h->run_indicator;
-  return h->id[0] == '\0' ? NULL : h->id;
+  return (h->id[0] == '\0') ? NULL : h->id;
 }
 
 /* Echoes its payload back, so a test can tell a reached handler from a
@@ -116,19 +142,24 @@ static mb_exception_t h_user_function(void *ctx, uint8_t fc,
                                       const uint8_t *req, size_t req_len,
                                       uint8_t *rsp, size_t rsp_cap, size_t *rsp_len)
 {
+  mb_exception_t ex = MB_EX_NONE;
+
   (void)ctx;
   (void)fc;
   if ((req_len > 0U) && (req[0] == 0xFFU))
   {
-    return MB_NO_REPLY;
+    ex = MB_NO_REPLY;
   }
-  if (req_len > rsp_cap)
+  else if (req_len > rsp_cap)
   {
-    return MB_EX_SERVER_DEVICE_FAILURE;
+    ex = MB_EX_SERVER_DEVICE_FAILURE;
   }
-  memcpy(rsp, req, req_len);
-  *rsp_len = req_len;
-  return MB_EX_NONE;
+  else
+  {
+    (void)memcpy(rsp, req, req_len);
+    *rsp_len = req_len;
+  }
+  return ex;
 }
 
 /* ---- the flat API ctypes drives ----------------------------------------- */
@@ -136,36 +167,35 @@ static mb_exception_t h_user_function(void *ctx, uint8_t fc,
 API harness_t *mbh_new(void)
 {
   harness_t *h = (harness_t *)calloc(1U, sizeof(*h));
-  if (h == NULL)
+
+  if (h != NULL)
   {
-    return NULL;
+    h->fail_write_at = -1;
+    h->bad_value     = -1;
+    h->have_validate = 1;
+    h->run_indicator = 0xFF;
+    (void)strcpy(h->id, "coaxial_63100");
+
+    for (uint16_t i = 0U; i < BANK; i++)
+    {
+      h->hold[i]  = (uint16_t)(0x1000U + i);
+      h->input[i] = (uint16_t)(0x2000U + i);
+      h->coil[i]     = (uint8_t)(i & 1U);
+      h->discrete[i] = (uint8_t)((i >> 1) & 1U);
+    }
+
+    h->model.validate_range = h_validate_range;
+    h->model.read_reg       = h_read_reg;
+    h->model.write_reg      = h_write_reg;
+    h->model.read_bit       = h_read_bit;
+    h->model.write_bit      = h_write_bit;
+    h->model.validate_reg_value = h_validate_reg_value;
+    h->model.server_id      = h_server_id;
+    h->model.user_function  = h_user_function;
+    h->model.ctx            = h;
+
+    mb_slave_init(&h->slave, &h->model);
   }
-
-  h->fail_write_at = -1;
-  h->bad_value     = -1;
-  h->have_validate = 1;
-  h->run_indicator = 0xFF;
-  strcpy(h->id, "coaxial_63100");
-
-  for (uint16_t i = 0U; i < BANK; i++)
-  {
-    h->hold[i]  = (uint16_t)(0x1000U + i);
-    h->input[i] = (uint16_t)(0x2000U + i);
-    h->coil[i]     = (uint8_t)(i & 1U);
-    h->discrete[i] = (uint8_t)((i >> 1) & 1U);
-  }
-
-  h->model.validate_range = h_validate_range;
-  h->model.read_reg       = h_read_reg;
-  h->model.write_reg      = h_write_reg;
-  h->model.read_bit       = h_read_bit;
-  h->model.write_bit      = h_write_bit;
-  h->model.validate_reg_value = h_validate_reg_value;
-  h->model.server_id      = h_server_id;
-  h->model.user_function  = h_user_function;
-  h->model.ctx            = h;
-
-  mb_slave_init(&h->slave, &h->model);
   return h;
 }
 
@@ -194,7 +224,7 @@ API void mbh_fail_write_at(harness_t *h, int addr)  { h->fail_write_at = addr; }
 API void mbh_bad_value(harness_t *h, int value)     { h->bad_value = value; }
 API void mbh_set_id(harness_t *h, const char *s)
 {
-  strncpy(h->id, s, sizeof(h->id) - 1U);
+  (void)strncpy(h->id, s, sizeof(h->id) - 1U);
   h->id[sizeof(h->id) - 1U] = '\0';
 }
 
@@ -252,9 +282,9 @@ API size_t mbh_rtu_service(harness_t *h, uint32_t ticks, uint8_t *out, size_t ca
 {
   const uint8_t *frame = NULL;
   const size_t n = mb_rtu_service(&h->rtu, ticks, &frame);
-  if (n > 0U && frame != NULL && n <= cap)
+  if ((n > 0U) && (frame != NULL) && (n <= cap))
   {
-    memcpy(out, frame, n);
+    (void)memcpy(out, frame, n);
   }
   return n;
 }

@@ -12,22 +12,47 @@
 #define API
 #endif
 
+/* The API test_ctrl_core.py calls through ctypes, declared where it is defined. */
+API int ctl_kind(const char *name);
+API int ctl_params(int kind);
+API ctrl_part_t *ctl_part(int kind, const float *params);
+API ctrl_feedback_t *ctl_feedback(void);
+API int ctl_slot(ctrl_feedback_t *f, int slot, int kind, const float *params);
+API void ctl_free(void *p);
+API float ctl_filter(ctrl_part_t *part, float dt, float x);
+API float ctl_estimate(ctrl_part_t *part, float dt, float measured, float command);
+API float ctl_regulate(ctrl_part_t *part, float dt, float setpoint, float measured,
+                       float accel, int has_accel, int held, float most);
+API float ctl_step(ctrl_feedback_t *f, float dt, float setpoint, float measured, float most);
+API ctrl_runner_t *ctl_runner(void);
+API ctrl_feedback_t *ctl_runner_feedback(ctrl_runner_t *r);
+API int ctl_push(ctrl_runner_t *r, uint16_t ms, float setpoint);
+API int ctl_free_rows(ctrl_runner_t *r);
+API float ctl_seconds(ctrl_runner_t *r);
+API void ctl_clear(ctrl_runner_t *r);
+API float ctl_tick(ctrl_runner_t *r, float dt, float measured);
+API void ctl_counts(ctrl_runner_t *r, uint32_t *out);
+
 /** The kind whose class is `name`, CTRL_NONE for none. */
 API int ctl_kind(const char *name)
 {
-  for (int k = 1; k < (int)CTRL_KINDS; k++)
+  int kind = 0;
+  int k = 1;
+
+  while ((kind == 0) && (k < (int)CTRL_KINDS))
   {
     if (strcmp(ctrl_kind_names[k], name) == 0)
     {
-      return k;
+      kind = k;
     }
+    k++;
   }
-  return 0;
+  return kind;
 }
 
 API int ctl_params(int kind)
 {
-  return ((kind > 0) && (kind < (int)CTRL_KINDS)) ? ctrl_kind_params[kind] : -1;
+  return ((kind > 0) && (kind < (int)CTRL_KINDS)) ? (int)ctrl_kind_params[kind] : -1;
 }
 
 API ctrl_part_t *ctl_part(int kind, const float *params)

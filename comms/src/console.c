@@ -52,35 +52,30 @@ void Console_Poll(void)
   const dev_serial_t *dev = dev_uart(0);
   uint32_t tick = 0U;
 
-  if ((dev == NULL) || !dev->get(dev->ctx, &rx, &tick))
+  if ((dev != NULL) && dev->get(dev->ctx, &rx, &tick))
   {
-    return;
+    if ((rx == (uint8_t)'m') || (rx == (uint8_t)'M'))
+    {
+      /* Print the way back BEFORE handing over: once the link owns the line,
+         nothing may write ASCII to it. */
+      say_text(link_proto_name());
+      say_text(": binary mode, unit ");
+      say_u32(link_unit_id());
+      say_text(". Console output stops here.\r\n"
+               "  return with command 0x48 (console), or holding register 0x0001 = 1\r\n");
+      link_open();
+    }
+    else if ((rx == (uint8_t)'r') || (rx == (uint8_t)'R'))
+    {
+      Link_ReportStatus();
+    }
+    else if (rx == (uint8_t)'?')
+    {
+      say_text("commands: 'm' binary mode, 'r' link status, '?' this help\r\n");
+    }
+    else
+    {
+      /* Anything else, including the CR and LF a terminal sends, is ignored. */
+    }
   }
-
-  if ((rx == 'm') || (rx == 'M'))
-  {
-    /* Print the way back BEFORE handing over: once the link owns the line,
-       nothing may write ASCII to it. */
-    say_text(link_proto_name());
-    say_text(": binary mode, unit ");
-    say_u32(link_unit_id());
-    say_text(". Console output stops here.\r\n"
-             "  return with command 0x48 (console), or holding register 0x0001 = 1\r\n");
-    link_open();
-    return;
-  }
-
-  if ((rx == 'r') || (rx == 'R'))
-  {
-    Link_ReportStatus();
-    return;
-  }
-
-  if (rx == '?')
-  {
-    say_text("commands: 'm' binary mode, 'r' link status, '?' this help\r\n");
-    return;
-  }
-
-  /* Anything else, including the CR and LF a terminal sends, is ignored. */
 }

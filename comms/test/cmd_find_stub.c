@@ -7,5 +7,5 @@
 const cmd_desc_t *cmd_find(uint8_t code)
 {
   (void)code;
-  return (const cmd_desc_t *)0;
+  return NULL;
 }

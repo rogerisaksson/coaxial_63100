@@ -33,20 +33,19 @@ const cmd_group_t *cmd_group(uint8_t index)
   /* Filled on demand rather than held as a second table: the command count
      is the table's own and would go stale the moment one is added. */
   static cmd_group_t group;
+  const cmd_group_t *found = NULL;
 
-  if (index >= CMD_TABLE_COUNT)
+  if (index < CMD_TABLE_COUNT)
   {
-    return NULL;
+    uint8_t n = 0U;
+    (void)TABLES[index].fn(&n);
+
+    group.name = TABLES[index].name;
+    group.what = TABLES[index].what;
+    group.commands = n;
+    found = &group;
   }
-
-  uint8_t n = 0U;
-  (void)TABLES[index].fn(&n);
-
-  group.name = TABLES[index].name;
-  group.what = TABLES[index].what;
-  group.commands = n;
-
-  return &group;
+  return found;
 }
 
 uint16_t cmd_count(void)
@@ -65,25 +64,30 @@ uint16_t cmd_count(void)
 
 const cmd_desc_t *cmd_at(uint16_t index)
 {
+  const cmd_desc_t *found = NULL;
+  uint16_t left = index;
+
   for (size_t t = 0U; t < CMD_TABLE_COUNT; t++)
   {
     uint8_t n = 0U;
     const cmd_desc_t *tab = TABLES[t].fn(&n);
 
-    if (index < (uint16_t)n)
+    if (left < (uint16_t)n)
     {
-      return &tab[index];
+      found = &tab[left];
+      break;
     }
 
-    index = (uint16_t)(index - n);
+    left = (uint16_t)(left - n);
   }
 
-  return NULL;
+  return found;
 }
 
 const cmd_desc_t *cmd_find(uint8_t code)
 {
   const uint16_t n = cmd_count();
+  const cmd_desc_t *found = NULL;
 
   for (uint16_t i = 0U; i < n; i++)
   {
@@ -91,57 +95,61 @@ const cmd_desc_t *cmd_find(uint8_t code)
 
     if ((d != NULL) && (d->code == code))
     {
-      return d;
+      found = d;
+      break;
     }
   }
 
-  return NULL;
+  return found;
 }
 
-/* Guard clauses all the way down, one level of nesting, no else. */
+/* One lookup, one call; the first check that fails names the refusal. */
 cmd_status_t cmd_dispatch(uint8_t code, const uint8_t *req, uint16_t req_len,
                           uint8_t *rsp, uint16_t rsp_cap, uint16_t *rsp_len)
 {
+  cmd_status_t st = CMD_OK;
+
   *rsp_len = 0U;
 
   const cmd_desc_t *d = cmd_find(code);
 
   if (d == NULL)
   {
-    return CMD_ERR_UNKNOWN;
+    st = CMD_ERR_UNKNOWN;
   }
-
-  if ((d->req_len != CMD_LEN_VARIABLE) && (req_len != (uint16_t)d->req_len))
+  else if ((d->req_len != CMD_LEN_VARIABLE) && (req_len != (uint16_t)d->req_len))
   {
-    return CMD_ERR_LENGTH;
+    st = CMD_ERR_LENGTH;
   }
-
-  rd_t in;
-  wr_t out;
-
-  rd_init(&in, req, req_len);
-  wr_init(&out, rsp, rsp_cap);
-
-  const cmd_status_t st = d->fn(&in, &out);
-
-  if (st != CMD_OK)
+  else
   {
-    return st;
-  }
+    rd_t in;
+    wr_t out;
 
-  /* A handler that read past its request was given a malformed one; a
-     handler whose response did not fit is a firmware bug, and both are
-     better reported than half answered. */
-  if (!rd_ok(&in))
-  {
-    return CMD_ERR_LENGTH;
-  }
+    rd_init(&in, req, req_len);
+    wr_init(&out, rsp, rsp_cap);
 
-  if (!wr_ok(&out))
-  {
-    return CMD_ERR_DEVICE;
-  }
+    st = d->fn(&in, &out);
 
-  *rsp_len = wr_len(&out);
-  return CMD_OK;
+    /* A handler that read past its request was given a malformed one; a
+       handler whose response did not fit is a firmware bug, and both are
+       better reported than half answered. */
+    if (st != CMD_OK)
+    {
+      /* The handler's own refusal stands. */
+    }
+    else if (!rd_ok(&in))
+    {
+      st = CMD_ERR_LENGTH;
+    }
+    else if (!wr_ok(&out))
+    {
+      st = CMD_ERR_DEVICE;
+    }
+    else
+    {
+      *rsp_len = wr_len(&out);
+    }
+  }
+  return st;
 }

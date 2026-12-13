@@ -76,79 +76,56 @@ typedef struct
   uint8_t       term_pin;
 } board_t;
 
-/** coaxial_63100: the six gate inputs low (both FETs of every leg off by a
-    driven line - TIM1's idle state is RESET on all six), PA10 low so the STO
-    pump is not fed, PB2 low so the AFE and the IMU stay unpowered, PE14 low
-    so the termination is open; then USART2 on PA1..3 (DE, TX, RX), UART5 on
-    PC8/PC12/PD2 (DE, TX, RX), the console on PB10/PB11. */
-static const pin_t PINS_63100[] =
-{
-  { GPIOE,  8U, PIN_OUT_LOW, 0U },
-  { GPIOE,  9U, PIN_OUT_LOW, 0U },
-  { GPIOE, 10U, PIN_OUT_LOW, 0U },
-  { GPIOE, 11U, PIN_OUT_LOW, 0U },
-  { GPIOE, 12U, PIN_OUT_LOW, 0U },
-  { GPIOE, 13U, PIN_OUT_LOW, 0U },
-  { GPIOA, 10U, PIN_OUT_LOW, 0U },
-  { GPIOB,  2U, PIN_OUT_LOW, 0U },
-  { GPIOE, 14U, PIN_OUT_LOW, 0U },
-  { GPIOA,  1U, PIN_AF,      7U },
-  { GPIOA,  2U, PIN_AF,      7U },
-  { GPIOA,  3U, PIN_AF,      7U },
-  { GPIOC,  8U, PIN_AF,      8U },
-  { GPIOC, 12U, PIN_AF,      8U },
-  { GPIOD,  2U, PIN_AF,      8U },
-  { GPIOB, 10U, PIN_AF,      7U },
-  { GPIOB, 11U, PIN_AF,      7U },
-};
-
-static const board_t BOARD_63100 =
-{
-  PINS_63100, sizeof(PINS_63100) / sizeof(PINS_63100[0]),
-  { USART2, UART5 }, USART3, GPIOE, 14U,
-};
-
-/** coaxial_63020: the 20 A inverter board - identical pin assignments as
-    coaxial_63100 for the STM32H753 gates, peripherals and RS485 buses. */
-static const pin_t PINS_63020[] =
-{
-  { GPIOE,  8U, PIN_OUT_LOW, 0U },
-  { GPIOE,  9U, PIN_OUT_LOW, 0U },
-  { GPIOE, 10U, PIN_OUT_LOW, 0U },
-  { GPIOE, 11U, PIN_OUT_LOW, 0U },
-  { GPIOE, 12U, PIN_OUT_LOW, 0U },
-  { GPIOE, 13U, PIN_OUT_LOW, 0U },
-  { GPIOA, 10U, PIN_OUT_LOW, 0U },
-  { GPIOB,  2U, PIN_OUT_LOW, 0U },
-  { GPIOE, 14U, PIN_OUT_LOW, 0U },
-  { GPIOA,  1U, PIN_AF,      7U },
-  { GPIOA,  2U, PIN_AF,      7U },
-  { GPIOA,  3U, PIN_AF,      7U },
-  { GPIOC,  8U, PIN_AF,      8U },
-  { GPIOC, 12U, PIN_AF,      8U },
-  { GPIOD,  2U, PIN_AF,      8U },
-  { GPIOB, 10U, PIN_AF,      7U },
-  { GPIOB, 11U, PIN_AF,      7U },
-};
-
-static const board_t BOARD_63020 =
-{
-  PINS_63020, sizeof(PINS_63020) / sizeof(PINS_63020[0]),
-  { USART2, UART5 }, USART3, GPIOE, 14U,
-};
-
-/** The type switch. */
+/** The type switch and its tables. coaxial_63100: the six gate inputs low
+    (both FETs of every leg off by a driven line - TIM1's idle state is RESET
+    on all six), PA10 low so the STO pump is not fed, PB2 low so the AFE and
+    the IMU stay unpowered, PE14 low so the termination is open; then USART2
+    on PA1..3 (DE, TX, RX), UART5 on PC8/PC12/PD2 (DE, TX, RX), the console on
+    PB10/PB11. coaxial_63020, the 20 A inverter board: the same pins for the
+    STM32H753 gates, peripherals and RS485 buses. */
 static const board_t *board_of(uint32_t type)
 {
+  static const pin_t PINS[] =
+  {
+    { GPIOE,  8U, PIN_OUT_LOW, 0U },
+    { GPIOE,  9U, PIN_OUT_LOW, 0U },
+    { GPIOE, 10U, PIN_OUT_LOW, 0U },
+    { GPIOE, 11U, PIN_OUT_LOW, 0U },
+    { GPIOE, 12U, PIN_OUT_LOW, 0U },
+    { GPIOE, 13U, PIN_OUT_LOW, 0U },
+    { GPIOA, 10U, PIN_OUT_LOW, 0U },
+    { GPIOB,  2U, PIN_OUT_LOW, 0U },
+    { GPIOE, 14U, PIN_OUT_LOW, 0U },
+    { GPIOA,  1U, PIN_AF,      7U },
+    { GPIOA,  2U, PIN_AF,      7U },
+    { GPIOA,  3U, PIN_AF,      7U },
+    { GPIOC,  8U, PIN_AF,      8U },
+    { GPIOC, 12U, PIN_AF,      8U },
+    { GPIOD,  2U, PIN_AF,      8U },
+    { GPIOB, 10U, PIN_AF,      7U },
+    { GPIOB, 11U, PIN_AF,      7U },
+  };
+  static const board_t BOARD_63100 =
+  {
+    PINS, sizeof(PINS) / sizeof(PINS[0]), { USART2, UART5 }, USART3, GPIOE, 14U,
+  };
+  static const board_t BOARD_63020 =
+  {
+    PINS, sizeof(PINS) / sizeof(PINS[0]), { USART2, UART5 }, USART3, GPIOE, 14U,
+  };
+  const board_t *board = NULL;
+
   switch (type)
   {
-    case BOOT_TYPE_COAXIAL_63100: return &BOARD_63100;
-    case BOOT_TYPE_COAXIAL_63020: return &BOARD_63020;
-    default:                      return NULL;
+    case BOOT_TYPE_COAXIAL_63100: board = &BOARD_63100; break;
+    case BOOT_TYPE_COAXIAL_63020: board = &BOARD_63020; break;
+    default:                      break;
   }
+  return board;
 }
 
-_Static_assert((BOOT_BOARD == BOOT_TYPE_COAXIAL_63100) || (BOOT_BOARD == BOOT_TYPE_COAXIAL_63020),
+_Static_assert(((uint32_t)BOOT_BOARD == BOOT_TYPE_COAXIAL_63100)
+               || ((uint32_t)BOOT_BOARD == BOOT_TYPE_COAXIAL_63020),
                "boot_main.c has pin tables for coaxial_63100 and coaxial_63020 only");
 
 /* -- the state ------------------------------------------------------------- */
@@ -208,8 +185,8 @@ static void clocks_up(void)
     RCC->PLLCKSELR = RCC_PLLCKSELR_PLLSRC_HSE | (PLL_M << RCC_PLLCKSELR_DIVM1_Pos);
     RCC->PLLCFGR = RCC_PLLCFGR_PLL1RGE_2 | RCC_PLLCFGR_DIVP1EN;   /* 4..8 MHz in, wide VCO */
     RCC->PLL1DIVR = ((PLL_N - 1U) << RCC_PLL1DIVR_N1_Pos)
-                    | ((PLL_P - 1U) << RCC_PLL1DIVR_P1_Pos)
-                    | (1U << RCC_PLL1DIVR_Q1_Pos) | (1U << RCC_PLL1DIVR_R1_Pos);
+                    | (((uint32_t)PLL_P - 1U) << RCC_PLL1DIVR_P1_Pos)
+                    | (1UL << RCC_PLL1DIVR_Q1_Pos) | (1UL << RCC_PLL1DIVR_R1_Pos);
     RCC->CR |= RCC_CR_PLL1ON;
     for (uint32_t s0 = 0U; (s0 < BOOT_SPIN_LIMIT) && ((RCC->CR & RCC_CR_PLL1RDY) == 0U); s0++) {}
   }
@@ -316,16 +293,19 @@ static void usart_up(USART_TypeDef *u, uint32_t baud, bool rs485)
   }
   else
   {
-    u->BRR = (APB1_HZ + baud / 2U) / baud;
+    u->BRR = (APB1_HZ + (baud / 2U)) / baud;
     u->CR1 = USART_CR1_FIFOEN | USART_CR1_TE | USART_CR1_RE;
   }
   u->ICR = 0xFFFFFFFFU;
   u->CR1 |= USART_CR1_UE;
 }
 
+/** Each byte as the FIFO takes it; a FIFO that never does ends the reply, unwaited. */
 static void usart_send(USART_TypeDef *u, const uint8_t *data, size_t n)
 {
-  for (size_t i = 0U; i < n; i++)
+  bool live = true;
+
+  for (size_t i = 0U; live && (i < n); i++)
   {
     uint32_t spins = 0U;
 
@@ -333,13 +313,13 @@ static void usart_send(USART_TypeDef *u, const uint8_t *data, size_t n)
     {
       spins++;
     }
-    if (spins >= BOOT_SPIN_LIMIT)
+    live = (spins < BOOT_SPIN_LIMIT);
+    if (live)
     {
-      return;
+      u->TDR = data[i];
     }
-    u->TDR = data[i];
   }
-  for (uint32_t spins = 0U; ((u->ISR & USART_ISR_TC) == 0U) && (spins < BOOT_SPIN_LIMIT); spins++)
+  for (uint32_t spins = 0U; live && ((u->ISR & USART_ISR_TC) == 0U) && (spins < BOOT_SPIN_LIMIT); spins++)
   {
   }
 }
@@ -430,43 +410,40 @@ static bool sector_erase(uint32_t address)
 {
   const bank_t b = bank_of(address);
   const uint32_t sector = (address - b.base) / FLASH_SECTOR_BYTES;
+  bool ok = false;
 
   bank_unlock(&b);
-  if (!bank_done(&b))
+  if (bank_done(&b))
   {
-    return false;
+    *b.cr = FLASH_CR_SER | FLASH_CR_PSIZE_1 | (sector << FLASH_CR_SNB_Pos);
+    *b.cr |= FLASH_CR_START;
+    ok = bank_done(&b);
+    *b.cr = FLASH_CR_LOCK;
   }
-  *b.cr = FLASH_CR_SER | FLASH_CR_PSIZE_1 | (sector << FLASH_CR_SNB_Pos);
-  *b.cr |= FLASH_CR_START;
-  const bool ok = bank_done(&b);
-
-  *b.cr = FLASH_CR_LOCK;
   return ok;
 }
 
 /** boot_port_t.erase: every sector the range touches. */
 static bool flash_erase(void *ctx, uint32_t address, uint32_t bytes)
 {
-  (void)ctx;
-  if (bytes == 0U)
-  {
-    return true;
-  }
-  const uint32_t first = address & ~(FLASH_SECTOR_BYTES - 1U);
   const uint32_t last = (address + (bytes - 1U)) & ~(FLASH_SECTOR_BYTES - 1U);
+  uint32_t at = address & ~(FLASH_SECTOR_BYTES - 1U);
+  bool ok = true;
 
-  for (uint32_t at = first; ; at += FLASH_SECTOR_BYTES)
+  (void)ctx;
+  if (bytes != 0U)
   {
-    if (!sector_erase(at))
+    while (ok)
     {
-      return false;
-    }
-    if (at == last)
-    {
-      break;
+      ok = sector_erase(at);
+      if (at == last)
+      {
+        break;
+      }
+      at += FLASH_SECTOR_BYTES;
     }
   }
-  return true;
+  return ok;
 }
 
 /** Reads one 256-bit flash word at `base` with data BusFaults ignored under
@@ -511,34 +488,34 @@ static bool flash_program(void *ctx, uint32_t address, const uint8_t *word)
   volatile uint32_t *dst = (volatile uint32_t *)address;
   uint32_t existing[FLASH_WORD_U32];
   uint32_t src[FLASH_WORD_U32];
+  uint32_t erased = 0U;
+  bool ok = false;
 
   (void)ctx;
-  if (((address % BOOT_WORD_BYTES) != 0U) || !flash_probe(address, existing))
+  if (((address % BOOT_WORD_BYTES) == 0U) && flash_probe(address, existing))
   {
-    return false;
-  }
-  for (uint32_t i = 0U; i < FLASH_WORD_U32; i++)
-  {
-    if (existing[i] != 0xFFFFFFFFU)
+    erased = 0xFFFFFFFFU;
+    for (uint32_t i = 0U; i < FLASH_WORD_U32; i++)
     {
-      return false;
+      erased &= existing[i];
     }
   }
-  memcpy(src, word, sizeof(src));
-  bank_unlock(&b);
-  if (!bank_done(&b))
+  if (erased == 0xFFFFFFFFU)
   {
-    return false;
+    (void)memcpy((uint8_t *)src, word, sizeof(src));
+    bank_unlock(&b);
+    if (bank_done(&b))
+    {
+      *b.cr = FLASH_CR_PG | FLASH_CR_PSIZE_1;
+      for (uint32_t i = 0U; i < FLASH_WORD_U32; i++)
+      {
+        dst[i] = src[i];
+      }
+      __DSB();
+      ok = bank_done(&b);
+      *b.cr = FLASH_CR_LOCK;
+    }
   }
-  *b.cr = FLASH_CR_PG | FLASH_CR_PSIZE_1;
-  for (uint32_t i = 0U; i < FLASH_WORD_U32; i++)
-  {
-    dst[i] = src[i];
-  }
-  __DSB();
-  const bool ok = bank_done(&b);
-
-  *b.cr = FLASH_CR_LOCK;
   return ok;
 }
 
@@ -550,11 +527,11 @@ static const uint8_t *flash_read(void *ctx, uint32_t address)
   (void)ctx;
   if (!flash_probe(base, words))
   {
-    memset(s.flash_word, 0, sizeof(s.flash_word));
+    (void)memset(s.flash_word, 0, sizeof(s.flash_word));
   }
   else
   {
-    memcpy(s.flash_word, words, sizeof(s.flash_word));
+    (void)memcpy(s.flash_word, (const uint8_t *)words, sizeof(s.flash_word));
   }
   return &s.flash_word[address & (BOOT_WORD_BYTES - 1U)];
 }
@@ -568,7 +545,7 @@ static bool in_slot(uint32_t address, uint32_t bytes, uint32_t base, uint32_t sp
 
 static bool in_run(uint32_t address)
 {
-  return (address >= BOOT_RUN_BASE) && (address < BOOT_RUN_BASE + BOOT_RUN_BYTES);
+  return (address >= BOOT_RUN_BASE) && (address < (BOOT_RUN_BASE + BOOT_RUN_BYTES));
 }
 
 static bool in_writable_flash(uint32_t address, uint32_t bytes)
@@ -581,43 +558,48 @@ static bool in_writable_flash(uint32_t address, uint32_t bytes)
 static bool mem_erase(void *ctx, uint32_t address, uint32_t bytes)
 {
   const uint32_t span = (bytes + BOOT_WORD_BYTES - 1U) & ~(BOOT_WORD_BYTES - 1U);
+  bool ok = false;
 
   if (in_slot(address, span, BOOT_RUN_BASE, BOOT_RUN_BYTES))
   {
-    memset((void *)address, 0xFF, span);
-    return true;
+    (void)memset((uint8_t *)address, 0xFF, span);
+    ok = true;
   }
-  if (!in_writable_flash(address, bytes))
+  else if (in_writable_flash(address, bytes))
   {
-    return false;
+    ok = flash_erase(ctx, address, bytes);
   }
-  return flash_erase(ctx, address, bytes);
+  else
+  {
+    /* Neither the run slot nor flash the bootloader may write. */
+  }
+  return ok;
 }
 
 static bool mem_program(void *ctx, uint32_t address, const uint8_t *word)
 {
+  bool ok = false;
+
   if (in_slot(address, BOOT_WORD_BYTES, BOOT_RUN_BASE, BOOT_RUN_BYTES))
   {
-    memcpy((void *)address, word, BOOT_WORD_BYTES);
-    return true;
+    (void)memcpy((uint8_t *)address, word, BOOT_WORD_BYTES);
+    ok = true;
   }
-  if (!in_writable_flash(address, BOOT_WORD_BYTES))
+  else if (in_writable_flash(address, BOOT_WORD_BYTES))
   {
-    return false;
+    ok = flash_program(ctx, address, word);
   }
-  return flash_program(ctx, address, word);
+  else
+  {
+    /* Neither the run slot nor flash the bootloader may write. */
+  }
+  return ok;
 }
 
 static const uint8_t *mem_read(void *ctx, uint32_t address)
 {
-  if (in_run(address))
-  {
-    return (const uint8_t *)address;
-  }
-  return flash_read(ctx, address);
+  return in_run(address) ? (const uint8_t *)address : flash_read(ctx, address);
 }
-
-static const boot_port_t PORT = { mem_erase, mem_program, mem_read, say };
 
 /* -- the RTU seam ---------------------------------------------------------- */
 
@@ -628,26 +610,31 @@ static mb_exception_t user_function(void *ctx, uint8_t fc, const uint8_t *req,
 {
   (void)ctx;
   const int n = (fc == CMD_DEVICE) ? boot_pdu(req, req_len, rsp, rsp_cap) : BOOT_PDU_FOREIGN;
+  mb_exception_t ex = MB_EX_SERVER_DEVICE_FAILURE;
 
   if (n == BOOT_PDU_SILENT)
   {
-    return MB_NO_REPLY;
+    ex = MB_NO_REPLY;
   }
-  if (n == BOOT_PDU_FOREIGN)
+  else if (n == BOOT_PDU_FOREIGN)
   {
-    return MB_EX_ILLEGAL_FUNCTION;
+    ex = MB_EX_ILLEGAL_FUNCTION;
   }
-  if (n < 0)
+  else if (n >= 0)
   {
-    return MB_EX_SERVER_DEVICE_FAILURE;
+    *rsp_len = (size_t)n;
+    ex = MB_EX_NONE;
   }
-  *rsp_len = (size_t)n;
-  return MB_EX_NONE;
+  else
+  {
+    /* the reply did not fit: SERVER DEVICE FAILURE */
+  }
+  return ex;
 }
 
 static void rtu_up(void)
 {
-  memset(&s.model, 0, sizeof(s.model));
+  (void)memset(&s.model, 0, sizeof(s.model));
   s.model.user_function = user_function;
   mb_slave_init(&s.slave, &s.model);
   s.usart[0] = s.board->rs485[0];
@@ -751,15 +738,17 @@ static void layout_up(void)
   s.layout.type = BOOT_BOARD;
   for (uint32_t i = 0U; i < UID_WORDS; i++)
   {
-    s.layout.uid[4U * i]      = (uint8_t)(uid[i] & 0xFFU);
-    s.layout.uid[4U * i + 1U] = (uint8_t)((uid[i] >> 8) & 0xFFU);
-    s.layout.uid[4U * i + 2U] = (uint8_t)((uid[i] >> 16) & 0xFFU);
-    s.layout.uid[4U * i + 3U] = (uint8_t)((uid[i] >> 24) & 0xFFU);
+    s.layout.uid[4U * i]          = (uint8_t)(uid[i] & 0xFFU);
+    s.layout.uid[(4U * i) + 1U] = (uint8_t)((uid[i] >> 8) & 0xFFU);
+    s.layout.uid[(4U * i) + 2U] = (uint8_t)((uid[i] >> 16) & 0xFFU);
+    s.layout.uid[(4U * i) + 3U] = (uint8_t)((uid[i] >> 24) & 0xFFU);
   }
 }
 
 int main(void)
 {
+  static const boot_port_t PORT = { mem_erase, mem_program, mem_read, say };
+
   s.board = board_of(BOOT_BOARD);
   dwt_init();
   pins_up(s.board);            /* on HSI: a crystal that never starts leaves the gates driven */

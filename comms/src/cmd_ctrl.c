@@ -13,35 +13,45 @@
 static int32_t milli_of(float x)
 {
   const double scaled = (double)x * (double)MILLI_PER_UNIT;
+  int32_t milli;
 
   if (!isfinite(scaled))
   {
-    return 0;
+    milli = 0;
   }
-  if (scaled >= (double)INT32_MAX)
+  else if (scaled >= (double)INT32_MAX)
   {
-    return INT32_MAX;
+    milli = INT32_MAX;
   }
-  if (scaled <= (double)INT32_MIN)
+  else if (scaled <= (-(double)INT32_MAX - 1.0))    /* INT32_MIN */
   {
-    return INT32_MIN;
+    milli = INT32_MIN;
   }
-  return (int32_t)lrint(scaled);
+  else
+  {
+    milli = (int32_t)lrint(scaled);
+  }
+  return milli;
 }
 
 static uint32_t milli_u32_of(float x)
 {
   const double scaled = (double)x * (double)MILLI_PER_UNIT;
+  uint32_t milli;
 
   if (!isfinite(scaled) || (scaled <= 0.0))
   {
-    return 0U;
+    milli = 0U;
   }
-  if (scaled >= (double)UINT32_MAX)
+  else if (scaled >= (double)UINT32_MAX)
   {
-    return UINT32_MAX;
+    milli = UINT32_MAX;
   }
-  return (uint32_t)llround(scaled);
+  else
+  {
+    milli = (uint32_t)llround(scaled);
+  }
+  return milli;
 }
 
 /** A decimal: i32 mantissa, i8 exponent. */
@@ -94,22 +104,28 @@ static cmd_status_t h_ctrl_slot(rd_t *in, wr_t *out)
   const uint8_t kind = rd_u8(in);
   const uint8_t n = rd_u8(in);
   float params[CTRL_PARAMS];
+  cmd_status_t st = CMD_OK;
 
   if (n > CTRL_PARAMS)
   {
     wr_took(out, "at most seven parameters a part");
-    return CMD_OK;
   }
-  for (uint8_t i = 0U; i < n; i++)
+  else
   {
-    params[i] = rd_dec(in);
+    for (uint8_t i = 0U; i < n; i++)
+    {
+      params[i] = rd_dec(in);
+    }
+    if (rd_ok(in))
+    {
+      wr_took(out, Board_CtrlSlot(slot, kind, params, n));
+    }
+    else
+    {
+      st = CMD_ERR_LENGTH;
+    }
   }
-  if (!rd_ok(in))
-  {
-    return CMD_ERR_LENGTH;
-  }
-  wr_took(out, Board_CtrlSlot(slot, kind, params, n));
-  return CMD_OK;
+  return st;
 }
 
 /** op 2 - what it measures, where its command goes, how often. */
@@ -118,13 +134,14 @@ static cmd_status_t h_ctrl_wire(rd_t *in, wr_t *out)
   const uint8_t measured = rd_u8(in);
   const uint8_t command = rd_u8(in);
   const uint16_t hz = rd_u16(in);
+  cmd_status_t st = CMD_ERR_LENGTH;
 
-  if (!rd_ok(in))
+  if (rd_ok(in))
   {
-    return CMD_ERR_LENGTH;
+    wr_took(out, Board_CtrlWire(measured, command, hz));
+    st = CMD_OK;
   }
-  wr_took(out, Board_CtrlWire(measured, command, hz));
-  return CMD_OK;
+  return st;
 }
 
 /** op 3 - rows, each held for its milliseconds; all or none. */
@@ -133,23 +150,29 @@ static cmd_status_t h_ctrl_rows(rd_t *in, wr_t *out)
   const uint8_t n = rd_u8(in);
   uint16_t ms[CTRL_ROWS_PER_OP];
   float setpoint[CTRL_ROWS_PER_OP];
+  cmd_status_t st = CMD_OK;
 
   if (n > CTRL_ROWS_PER_OP)
   {
     wr_took(out, "at most forty rows an op");
-    return CMD_OK;
   }
-  for (uint8_t i = 0U; i < n; i++)
+  else
   {
-    ms[i] = rd_u16(in);
-    setpoint[i] = (float)rd_i32(in) / MILLI_PER_UNIT;
+    for (uint8_t i = 0U; i < n; i++)
+    {
+      ms[i] = rd_u16(in);
+      setpoint[i] = (float)rd_i32(in) / MILLI_PER_UNIT;
+    }
+    if (rd_ok(in))
+    {
+      wr_took(out, Board_CtrlRows(ms, setpoint, n));
+    }
+    else
+    {
+      st = CMD_ERR_LENGTH;
+    }
   }
-  if (!rd_ok(in))
-  {
-    return CMD_ERR_LENGTH;
-  }
-  wr_took(out, Board_CtrlRows(ms, setpoint, n));
-  return CMD_OK;
+  return st;
 }
 
 /** op 4 - the queue dropped, the setpoint held. */
@@ -164,13 +187,14 @@ static cmd_status_t h_ctrl_clear(wr_t *out)
 static cmd_status_t h_ctrl_run(rd_t *in, wr_t *out)
 {
   const uint8_t on = rd_u8(in);
+  cmd_status_t st = CMD_ERR_LENGTH;
 
-  if (!rd_ok(in))
+  if (rd_ok(in))
   {
-    return CMD_ERR_LENGTH;
+    wr_took(out, Board_CtrlRun(on != 0U));
+    st = CMD_OK;
   }
-  wr_took(out, Board_CtrlRun(on != 0U));
-  return CMD_OK;
+  return st;
 }
 
 cmd_status_t cmd_ctrl_op(uint8_t op, rd_t *in, wr_t *out)

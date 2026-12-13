@@ -22,26 +22,26 @@ static cmd_status_t h_log_state(wr_t *out)
 static cmd_status_t h_log_arm(rd_t *in, wr_t *out)
 {
   const uint8_t sources = rd_u8(in);
+  cmd_status_t st = CMD_ERR_LENGTH;
 
-  if (!rd_ok(in))
+  if (rd_ok(in))
   {
-    return CMD_ERR_LENGTH;
+    /* Each armed source gets an equal share of what the link can drain. */
+    uint8_t armed = 0U;
+    for (uint8_t i = 0U; i < BOARD_LOG_SOURCES; i++)
+    {
+      armed = (uint8_t)(armed + (((sources >> i) & 1U) ? 1U : 0U));
+    }
+
+    const uint32_t share = (armed != 0U)
+                         ? (cmd_link_records_per_second(LOG_RECORD_BYTES) / armed)
+                         : 0U;
+
+    Board_LogEnable(sources, (share != 0U) ? (Board_SysClkHz() / share) : 0U);
+    wr_u8(out, 1U);
+    st = CMD_OK;
   }
-
-  /* Each armed source gets an equal share of what the link can drain. */
-  uint8_t armed = 0U;
-  for (uint8_t i = 0U; i < BOARD_LOG_SOURCES; i++)
-  {
-    armed = (uint8_t)(armed + (((sources >> i) & 1U) ? 1U : 0U));
-  }
-
-  const uint32_t share = (armed != 0U)
-                       ? (cmd_link_records_per_second(LOG_RECORD_BYTES) / armed)
-                       : 0U;
-
-  Board_LogEnable(sources, (share != 0U) ? (Board_SysClkHz() / share) : 0U);
-  wr_u8(out, 1U);
-  return CMD_OK;
+  return st;
 }
 
 /** op 2 - take up to `want` records, oldest first, and free their slots. */
@@ -50,30 +50,31 @@ static cmd_status_t h_log_take(rd_t *in, wr_t *out)
   board_sample_t batch[LOG_MAX_BURST];
   const bool given = rd_left(in) > 0U;
   uint8_t want = given ? rd_u8(in) : LOG_MAX_BURST;
+  cmd_status_t st = CMD_ERR_LENGTH;
 
-  if (given && !rd_ok(in))
+  if (!given || rd_ok(in))
   {
-    return CMD_ERR_LENGTH;
-  }
-  if ((want == 0U) || (want > LOG_MAX_BURST))
-  {
-    want = LOG_MAX_BURST;
-  }
-
-  const uint16_t got = Board_LogTake(batch, want);
-
-  wr_u8(out, (uint8_t)got);
-  for (uint16_t i = 0U; i < got; i++)
-  {
-    wr_u32(out, batch[i].at);
-    wr_u8(out, batch[i].source);
-    wr_u8(out, batch[i].seq);
-    for (uint8_t k = 0U; k < 4U; k++)
+    if ((want == 0U) || (want > LOG_MAX_BURST))
     {
-      wr_i16(out, batch[i].v[k]);
+      want = LOG_MAX_BURST;
     }
+
+    const uint16_t got = Board_LogTake(batch, want);
+
+    wr_u8(out, (uint8_t)got);
+    for (uint16_t i = 0U; i < got; i++)
+    {
+      wr_u32(out, batch[i].at);
+      wr_u8(out, batch[i].source);
+      wr_u8(out, batch[i].seq);
+      for (uint8_t k = 0U; k < 4U; k++)
+      {
+        wr_i16(out, batch[i].v[k]);
+      }
+    }
+    st = wr_ok(out) ? CMD_OK : CMD_ERR_DEVICE;
   }
-  return wr_ok(out) ? CMD_OK : CMD_ERR_DEVICE;
+  return st;
 }
 
 cmd_status_t cmd_log_op(uint8_t op, rd_t *in, wr_t *out)

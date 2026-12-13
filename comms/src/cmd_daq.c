@@ -23,21 +23,19 @@ static void daq_substitute_interval(void)
 
   Board_DaqState(&st);
 
-  if (!Board_DaqRateIsAuto())
+  if (Board_DaqRateIsAuto())
   {
-    return;
-  }
+    const uint32_t rps = cmd_link_records_per_second(st.stride);
+    const uint32_t per_record = Board_DaqTriggersPerRecord();
 
-  const uint32_t rps = cmd_link_records_per_second(st.stride);
-  const uint32_t per_record = Board_DaqTriggersPerRecord();
-
-  if ((rps != 0U) && (per_record != 0U) && (rps < (US_PER_S / per_record)))
-  {
-    Board_DaqSetInterval(US_PER_S / (rps * per_record));
-  }
-  else
-  {
-    Board_DaqSetInterval(0U);      /* faster than the loop can go anyway */
+    if ((rps != 0U) && (per_record != 0U) && (rps < (US_PER_S / per_record)))
+    {
+      Board_DaqSetInterval(US_PER_S / (rps * per_record));
+    }
+    else
+    {
+      Board_DaqSetInterval(0U);      /* faster than the loop can go anyway */
+    }
   }
 }
 
@@ -61,31 +59,34 @@ static cmd_status_t h_daq_filter(rd_t *in, wr_t *out)
   const uint8_t count = rd_u8(in);
   const uint16_t decimate = rd_u16(in);
   filter_biquad_t sections[FILTER_MAX_SECTIONS];
+  cmd_status_t st = CMD_OK;
 
   if (count > FILTER_MAX_SECTIONS)
   {
     wr_took(out, "the board runs four biquads - an eighth-order "
                   "Bessel. Ask the design for a lower order");
-    return CMD_OK;
   }
-
-  rd_sections(in, sections, count);
-
-  if (!rd_ok(in))
+  else
   {
-    return CMD_ERR_LENGTH;
-  }
+    rd_sections(in, sections, count);
+    if (rd_ok(in))
+    {
+      const char *refusal = Board_DaqSetFilter(sections, count, decimate);
 
-  const char *refusal = Board_DaqSetFilter(sections, count, decimate);
-
-  if (refusal == NULL)
-  {
-    /* The chain changed what a record costs, so the rate the link was
-       promised is worked out again. */
-    daq_substitute_interval();
+      if (refusal == NULL)
+      {
+        /* The chain changed what a record costs, so the rate the link was
+           promised is worked out again. */
+        daq_substitute_interval();
+      }
+      wr_took(out, refusal);
+    }
+    else
+    {
+      st = CMD_ERR_LENGTH;
+    }
   }
-  wr_took(out, refusal);
-  return CMD_OK;
+  return st;
 }
 
 /** op 9 - one rung of the ladder. */
@@ -96,30 +97,33 @@ static cmd_status_t h_daq_rung(rd_t *in, wr_t *out)
   const uint8_t count = rd_u8(in);
   const uint16_t decimate = rd_u16(in);
   filter_biquad_t sections[FILTER_MAX_SECTIONS];
+  cmd_status_t st = CMD_OK;
 
   if (count > FILTER_MAX_SECTIONS)
   {
     wr_took(out, "the board runs four biquads - an eighth-order "
                   "Bessel");
-    return CMD_OK;
   }
-
-  rd_sections(in, sections, count);
-
-  if (!rd_ok(in))
+  else
   {
-    return CMD_ERR_LENGTH;
-  }
+    rd_sections(in, sections, count);
+    if (rd_ok(in))
+    {
+      const char *refusal = Board_DaqSetRung(rung, boxcar, sections, count,
+                                             decimate);
 
-  const char *refusal = Board_DaqSetRung(rung, boxcar, sections, count,
-                                         decimate);
-
-  if ((refusal == NULL) && (rung == 0U))
-  {
-    daq_substitute_interval();
+      if ((refusal == NULL) && (rung == 0U))
+      {
+        daq_substitute_interval();
+      }
+      wr_took(out, refusal);
+    }
+    else
+    {
+      st = CMD_ERR_LENGTH;
+    }
   }
-  wr_took(out, refusal);
-  return CMD_OK;
+  return st;
 }
 
 /** op 8 - a known tone in the converter's place. */
@@ -133,14 +137,14 @@ static cmd_status_t h_daq_tone(rd_t *in, wr_t *out)
      before there was anything else to be. */
   const uint8_t kind = (rd_left(in) > 0U) ? rd_u8(in)
                                           : (uint8_t)BOARD_DAQ_TONE_SINE;
+  cmd_status_t st = CMD_ERR_LENGTH;
 
-  if (!rd_ok(in))
+  if (rd_ok(in))
   {
-    return CMD_ERR_LENGTH;
+    wr_took(out, Board_DaqSetTone(hz, rate, amplitude, offset, kind));
+    st = CMD_OK;
   }
-
-  wr_took(out, Board_DaqSetTone(hz, rate, amplitude, offset, kind));
-  return CMD_OK;
+  return st;
 }
 
 static cmd_status_t h_daq_state(wr_t *out)
@@ -180,7 +184,7 @@ static cmd_status_t h_daq_state(wr_t *out)
   /* Appended, MINOR 7: what the task carries and what this build can carry -
      the mask the catalogue's `selectable` answers from. */
   wr_u16(out, st.config.sensors);
-  wr_u16(out, (uint16_t)((1U << BOARD_DAQ_MAX_SENSORS) - 1U));
+  wr_u16(out, (uint16_t)(((uint16_t)1U << BOARD_DAQ_MAX_SENSORS) - 1U));
   return CMD_OK;
 }
 
@@ -203,23 +207,20 @@ static cmd_status_t h_daq_configure(rd_t *in, wr_t *out)
   /* Appended, MINOR 7: the sensor snapshot mask. */
   cfg.sensors = (rd_left(in) > 0U) ? rd_u16(in) : 0U;
 
-  if (!rd_ok(in))
-  {
-    return CMD_ERR_LENGTH;
-  }
+  cmd_status_t st = CMD_ERR_LENGTH;
 
-  const char *refusal = Board_DaqConfigure(&cfg);
-
-  if (refusal != NULL)
+  if (rd_ok(in))
   {
+    const char *refusal = Board_DaqConfigure(&cfg);
+
+    if (refusal == NULL)
+    {
+      daq_substitute_interval();
+    }
     wr_took(out, refusal);
-    return CMD_OK;
+    st = CMD_OK;
   }
-
-  daq_substitute_interval();
-
-  wr_took(out, NULL);
-  return CMD_OK;
+  return st;
 }
 
 static cmd_status_t h_daq_start(wr_t *out)
@@ -239,37 +240,40 @@ static cmd_status_t h_daq_stop(wr_t *out)
 static cmd_status_t h_daq_read(rd_t *in, wr_t *out)
 {
   board_daq_state_t st;
+  cmd_status_t status = CMD_ERR_DEVICE;   /* nothing configured to have a shape */
 
   Board_DaqState(&st);
 
-  if (st.stride == 0U)
+  if (st.stride != 0U)
   {
-    return CMD_ERR_DEVICE;         /* nothing configured to have a shape */
+    uint16_t fits = (uint16_t)(DAQ_REPLY_ROOM / st.stride);
+    const bool given = rd_left(in) > 0U;
+    const uint8_t want = given ? rd_u8(in) : 0U;
+
+    if (given && !rd_ok(in))
+    {
+      status = CMD_ERR_LENGTH;
+    }
+    else
+    {
+      if ((want != 0U) && (want < fits))
+      {
+        fits = want;
+      }
+
+      uint8_t batch[DAQ_REPLY_ROOM];
+      const uint16_t got = Board_DaqTake(batch, fits);
+
+      wr_u8(out, (uint8_t)got);
+      wr_bytes(out, batch, (uint16_t)(got * st.stride));
+
+      /* The backlog, the way a DAQ card answers one: what is still in the ring
+         after this read, in the same transaction that took the records. */
+      wr_u32(out, Board_DaqAvailable());
+      status = wr_ok(out) ? CMD_OK : CMD_ERR_DEVICE;
+    }
   }
-
-  uint16_t fits = (uint16_t)(DAQ_REPLY_ROOM / st.stride);
-  const bool given = rd_left(in) > 0U;
-  const uint8_t want = given ? rd_u8(in) : 0U;
-
-  if (given && !rd_ok(in))
-  {
-    return CMD_ERR_LENGTH;
-  }
-  if ((want != 0U) && (want < fits))
-  {
-    fits = want;
-  }
-
-  uint8_t batch[DAQ_REPLY_ROOM];
-  const uint16_t got = Board_DaqTake(batch, fits);
-
-  wr_u8(out, (uint8_t)got);
-  wr_bytes(out, batch, (uint16_t)(got * st.stride));
-
-  /* The backlog, the way a DAQ card answers one: what is still in the ring
-     after this read, in the same transaction that took the records. */
-  wr_u32(out, Board_DaqAvailable());
-  return wr_ok(out) ? CMD_OK : CMD_ERR_DEVICE;
+  return status;
 }
 
 /** op 5 - what each field of a record is, named by the board. */
@@ -277,58 +281,61 @@ static cmd_status_t h_daq_read(rd_t *in, wr_t *out)
 static cmd_status_t digital_rows(wr_t *out)
 {
   const uint8_t pins = Board_DigitalSampledCount();
+  bool ok = true;
 
   wr_u8(out, pins);
-  for (uint8_t i = 0U; i < pins; i++)
+  for (uint8_t i = 0U; ok && (i < pins); i++)
   {
     board_dchan_t d;
 
-    if (!Board_DigitalSampledChan(i, &d))
+    ok = Board_DigitalSampledChan(i, &d);
+    if (ok)
     {
-      return CMD_ERR_DEVICE;
+      wr_u8(out, d.dir);
+      wr_str(out, d.signal);
     }
-    wr_u8(out, d.dir);
-    wr_str(out, d.signal);
   }
-  return CMD_OK;
+  return ok ? CMD_OK : CMD_ERR_DEVICE;
 }
 
 static cmd_status_t h_daq_layout(wr_t *out)
 {
+  static const char *const names[BOARD_DAQ_MAX_SENSORS] = {
+    "orientation", "acceleration", "rotation rate", "magnetic field",
+    "shaft angle",
+  };
   board_daq_state_t st;
+  bool ok = true;
 
   Board_DaqState(&st);
 
   wr_u8(out, st.fields);
   wr_u16(out, st.stride);
 
-  for (uint8_t f = 0U; f < st.fields; f++)
+  for (uint8_t f = 0U; ok && (f < st.fields); f++)
   {
     uint8_t index;
     board_chan_t info;
 
-    if (!Board_DaqField(f, &index) || !Board_AdcChan(index, &info))
+    ok = Board_DaqField(f, &index) && Board_AdcChan(index, &info);
+    if (ok)
     {
-      return CMD_ERR_DEVICE;
+      wr_u8(out, index);
+      wr_u8(out, info.unit);
+      wr_u8(out, (uint8_t)(info.differential ? 1U : 0U));
+      wr_str(out, info.signal);
     }
-    wr_u8(out, index);
-    wr_u8(out, info.unit);
-    wr_u8(out, (uint8_t)(info.differential ? 1U : 0U));
-    wr_str(out, info.signal);
   }
 
-  wr_u8(out, st.config.digital);
-  if ((st.config.digital != 0U) && (digital_rows(out) != CMD_OK))
+  if (ok)
   {
-    return CMD_ERR_DEVICE;
+    wr_u8(out, st.config.digital);
+    ok = (st.config.digital == 0U) || (digital_rows(out) == CMD_OK);
   }
 
   /* Appended, MINOR 7: the sensor rows, in bit order. */
+  if (ok)
   {
-    static const char *const names[BOARD_DAQ_MAX_SENSORS] = {
-      "orientation", "acceleration", "rotation rate", "magnetic field",
-      "shaft angle",
-    };
     uint8_t count = 0U;
 
     for (uint8_t b = 0U; b < BOARD_DAQ_MAX_SENSORS; b++)
@@ -346,7 +353,7 @@ static cmd_status_t h_daq_layout(wr_t *out)
       }
     }
   }
-  return wr_ok(out) ? CMD_OK : CMD_ERR_DEVICE;
+  return (ok && wr_ok(out)) ? CMD_OK : CMD_ERR_DEVICE;
 }
 
 /** op 6 - the live accumulator, taken and reset. */
@@ -358,30 +365,31 @@ static cmd_status_t h_daq_live(wr_t *out)
   Board_DaqState(&st);
   Board_DaqTakeLive(&live);
 
+  cmd_status_t status = CMD_OK;
+
   wr_u8(out, live.fresh ? 1U : 0U);
 
-  if (!live.fresh)
+  if (live.fresh)
   {
-    return CMD_OK;
-  }
+    wr_u32(out, live.first);
+    wr_u32(out, live.last);
 
-  wr_u32(out, live.first);
-  wr_u32(out, live.last);
-
-  /* One sum and one count per channel. */
-  for (uint8_t f = 0U; f < st.fields; f++)
-  {
-    wr_i32(out, live.slot[f].sum);
-    wr_u32(out, live.slot[f].additions);
-    /* What the channel did in the window, measured. */
-    wr_i32(out, live.slot[f].lowest);
-    wr_i32(out, live.slot[f].highest);
+    /* One sum and one count per channel. */
+    for (uint8_t f = 0U; f < st.fields; f++)
+    {
+      wr_i32(out, live.slot[f].sum);
+      wr_u32(out, live.slot[f].additions);
+      /* What the channel did in the window, measured. */
+      wr_i32(out, live.slot[f].lowest);
+      wr_i32(out, live.slot[f].highest);
+    }
+    if (st.config.digital != 0U)
+    {
+      wr_u32(out, live.digital);
+    }
+    status = wr_ok(out) ? CMD_OK : CMD_ERR_DEVICE;
   }
-  if (st.config.digital != 0U)
-  {
-    wr_u32(out, live.digital);
-  }
-  return wr_ok(out) ? CMD_OK : CMD_ERR_DEVICE;
+  return status;
 }
 
 cmd_status_t cmd_daq_op(uint8_t op, rd_t *in, wr_t *out)

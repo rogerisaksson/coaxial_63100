@@ -57,30 +57,34 @@ static cmd_status_t h_cal_get(rd_t *in, wr_t *out)
 static cmd_status_t h_cal_params(rd_t *in, wr_t *out)
 {
   const uint8_t first = (rd_left(in) > 0U) ? rd_u8(in) : 0U;
+  cmd_status_t st;
 
   if (!rd_ok(in))
   {
-    return CMD_ERR_LENGTH;
+    st = CMD_ERR_LENGTH;
   }
-  if (first > (uint8_t)BOARD_CAL_PARAM_COUNT)
+  else if (first > (uint8_t)BOARD_CAL_PARAM_COUNT)
   {
-    return CMD_ERR_VALUE;
+    st = CMD_ERR_VALUE;
   }
-
-  uint8_t count = (uint8_t)(BOARD_CAL_PARAM_COUNT - first);
-
-  count = (count > CAL_PAGE) ? CAL_PAGE : count;
-  wr_u8(out, (uint8_t)BOARD_CAL_PARAM_COUNT);
-  wr_u8(out, first);
-  wr_u8(out, count);
-  for (uint8_t id = first; id < (uint8_t)(first + count); id++)
+  else
   {
-    uint32_t value = 0U;
+    uint8_t count = (uint8_t)(BOARD_CAL_PARAM_COUNT - first);
 
-    (void)Board_CalGetParam(id, &value);
-    wr_u32(out, value);
+    count = (count > CAL_PAGE) ? CAL_PAGE : count;
+    wr_u8(out, (uint8_t)BOARD_CAL_PARAM_COUNT);
+    wr_u8(out, first);
+    wr_u8(out, count);
+    for (uint8_t id = first; id < (uint8_t)(first + count); id++)
+    {
+      uint32_t value = 0U;
+
+      (void)Board_CalGetParam(id, &value);
+      wr_u32(out, value);
+    }
+    st = wr_ok(out) ? CMD_OK : CMD_ERR_DEVICE;
   }
-  return wr_ok(out) ? CMD_OK : CMD_ERR_DEVICE;
+  return st;
 }
 
 /** @brief op 1 - one scalar parameter. */
@@ -88,19 +92,15 @@ static cmd_status_t h_cal_set_param(rd_t *in, wr_t *out)
 {
   const uint8_t  id = rd_u8(in);
   const uint32_t value = rd_u32(in);
+  cmd_status_t st = CMD_ERR_LENGTH;
 
   (void)out;
 
-  if (!rd_ok(in))
+  if (rd_ok(in))
   {
-    return CMD_ERR_LENGTH;
+    st = Board_CalSetParam(id, value) ? CMD_OK : CMD_ERR_VALUE;
   }
-  if (!Board_CalSetParam(id, value))
-  {
-    return CMD_ERR_VALUE;
-  }
-
-  return CMD_OK;
+  return st;
 }
 
 /** @brief op 2 - one channel's offset and gain trim, both at once. */
@@ -109,19 +109,15 @@ static cmd_status_t h_cal_set_channel(rd_t *in, wr_t *out)
   const uint8_t index = rd_u8(in);
   const int32_t offset = rd_i32(in);
   const int32_t gain = rd_i32(in);
+  cmd_status_t st = CMD_ERR_LENGTH;
 
   (void)out;
 
-  if (!rd_ok(in))
+  if (rd_ok(in))
   {
-    return CMD_ERR_LENGTH;
+    st = Board_CalSetChannel(index, offset, gain) ? CMD_OK : CMD_ERR_VALUE;
   }
-  if (!Board_CalSetChannel(index, offset, gain))
-  {
-    return CMD_ERR_VALUE;
-  }
-
-  return CMD_OK;
+  return st;
 }
 
 /** op 3 - measure the channel now and keep the reading as its offset. */
@@ -129,22 +125,25 @@ static cmd_status_t h_cal_zero(rd_t *in, wr_t *out)
 {
   const uint8_t index = rd_u8(in);
   int32_t measured = 0;
+  cmd_status_t st = CMD_OK;
 
   if (!rd_ok(in))
   {
-    return CMD_ERR_LENGTH;
+    st = CMD_ERR_LENGTH;
   }
-  if (index >= BOARD_CAL_CHANNELS)
+  else if (index >= BOARD_CAL_CHANNELS)
   {
-    return CMD_ERR_VALUE;
+    st = CMD_ERR_VALUE;
   }
-  if (!Board_CalZero(index, &measured))
+  else if (!Board_CalZero(index, &measured))
   {
-    return CMD_ERR_DEVICE;      /* the conversion did not complete */
+    st = CMD_ERR_DEVICE;        /* the conversion did not complete */
   }
-
-  wr_i32(out, measured);
-  return CMD_OK;
+  else
+  {
+    wr_i32(out, measured);
+  }
+  return st;
 }
 
 /** op 4 - trim the gain so the channel reports `reference`. */
@@ -153,50 +152,56 @@ static cmd_status_t h_cal_span(rd_t *in, wr_t *out)
   const uint8_t index = rd_u8(in);
   const int32_t reference = rd_i32(in);
   int32_t measured = 0;
+  cmd_status_t st = CMD_OK;
 
   if (!rd_ok(in))
   {
-    return CMD_ERR_LENGTH;
+    st = CMD_ERR_LENGTH;
   }
-  if (index >= BOARD_CAL_CHANNELS)
+  else if (index >= BOARD_CAL_CHANNELS)
   {
-    return CMD_ERR_VALUE;
+    st = CMD_ERR_VALUE;
   }
-  if (!Board_CalSpan(index, reference, &measured))
+  else if (!Board_CalSpan(index, reference, &measured))
   {
-    return CMD_ERR_DEVICE;
+    st = CMD_ERR_DEVICE;
   }
-
-  wr_i32(out, measured);
-  return CMD_OK;
+  else
+  {
+    wr_i32(out, measured);
+  }
+  return st;
 }
 
 /** op 5 - commit to flash. */
 static cmd_status_t h_cal_save(rd_t *in, wr_t *out)
 {
+  cmd_status_t st = CMD_ERR_DEVICE;
+
   (void)in;
 
-  if (!Board_CalSave())
+  if (Board_CalSave())
   {
-    return CMD_ERR_DEVICE;
+    wr_u8(out, 1U);
+    st = CMD_OK;
   }
-
-  wr_u8(out, 1U);
-  return CMD_OK;
+  return st;
 }
 
 /** @brief op 6 - re-read flash, discarding uncommitted edits. */
 static cmd_status_t h_cal_load(rd_t *in, wr_t *out)
 {
+  cmd_status_t st = CMD_ERR_DEVICE;    /* nothing valid stored; record untouched */
+
   (void)in;
 
-  if (!Board_CalLoad())
+  if (Board_CalLoad())
   {
-    return CMD_ERR_DEVICE;      /* nothing valid stored; record untouched */
+    (void)Board_ThermalIdentReset();     /* the observer on the record's network */
+    wr_u8(out, 1U);
+    st = CMD_OK;
   }
-  (void)Board_ThermalIdentReset();     /* the observer on the record's network */
-  wr_u8(out, 1U);
-  return CMD_OK;
+  return st;
 }
 
 /** op 7 - back to the schematic's numbers. */

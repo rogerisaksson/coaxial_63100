@@ -9,28 +9,31 @@ static cmd_status_t h_angle_read(rd_t *in, wr_t *out)
   const uint8_t reg = rd_u8(in);
   uint16_t value = 0U;
   uint8_t  crc = 0U;
+  cmd_status_t st = CMD_OK;
 
   if (!rd_ok(in))
   {
-    return CMD_ERR_LENGTH;
+    st = CMD_ERR_LENGTH;
   }
-  if (reg > 0x3FU)
+  else if (reg > 0x3FU)
   {
-    return CMD_ERR_VALUE;          /* six address bits, Figure 31 */
+    st = CMD_ERR_VALUE;            /* six address bits, Figure 31 */
   }
-  if (!Board_AngleReady() && !Board_AngleInit())
+  else if (!Board_AngleReady() && !Board_AngleInit())
   {
-    return CMD_ERR_DEVICE;
+    st = CMD_ERR_DEVICE;
   }
-  if (!Board_AngleRead(reg, &value, &crc))
+  else if (!Board_AngleRead(reg, &value, &crc))
   {
-    return CMD_ERR_DEVICE;
+    st = CMD_ERR_DEVICE;
   }
-
-  wr_u8(out, reg);
-  wr_u16(out, value);
-  wr_u8(out, crc);
-  return CMD_OK;
+  else
+  {
+    wr_u8(out, reg);
+    wr_u16(out, value);
+    wr_u8(out, crc);
+  }
+  return st;
 }
 
 /** @brief op 1 - eight data bits into one register. */
@@ -38,27 +41,31 @@ static cmd_status_t h_angle_write(rd_t *in, wr_t *out)
 {
   const uint8_t reg = rd_u8(in);
   const uint8_t value = rd_u8(in);
+  cmd_status_t st = CMD_OK;
 
   (void)out;
 
   if (!rd_ok(in))
   {
-    return CMD_ERR_LENGTH;
+    st = CMD_ERR_LENGTH;
   }
-  if (reg > 0x3FU)
+  else if (reg > 0x3FU)
   {
-    return CMD_ERR_VALUE;
+    st = CMD_ERR_VALUE;
   }
-  if (!Board_AngleReady() && !Board_AngleInit())
+  else if (!Board_AngleReady() && !Board_AngleInit())
   {
-    return CMD_ERR_DEVICE;
+    st = CMD_ERR_DEVICE;
   }
-  if (!Board_AngleWrite(reg, value))
+  else if (!Board_AngleWrite(reg, value))
   {
-    return CMD_ERR_DEVICE;
+    st = CMD_ERR_DEVICE;
   }
-
-  return CMD_OK;
+  else
+  {
+    /* Written. */
+  }
+  return st;
 }
 
 /** op 2 - the poll loop's shared record. */
@@ -111,13 +118,17 @@ static cmd_status_t h_angle_resume(rd_t *in, wr_t *out)
 /** op 5 - which register the loop reads, set or asked. */
 static cmd_status_t h_angle_pollreg(rd_t *in, wr_t *out)
 {
+  cmd_status_t st = CMD_OK;
+
   if ((rd_left(in) > 0U) && !Board_AnglePollReg(rd_u8(in)))
   {
-    return CMD_ERR_VALUE;
+    st = CMD_ERR_VALUE;
   }
-
-  wr_u8(out, Board_AnglePollRegGet());
-  return CMD_OK;
+  else
+  {
+    wr_u8(out, Board_AnglePollRegGet());
+  }
+  return st;
 }
 
 /** @brief op 6 - SPI4's kernel clock and the bitrate derived from it. */

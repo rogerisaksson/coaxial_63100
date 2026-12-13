@@ -9,32 +9,44 @@
 
 static int32_t sat_round_i32(double x)
 {
+  int32_t r;
+
   if (!isfinite(x))
   {
-    return 0;
+    r = 0;
   }
-  if (x >= (double)INT32_MAX)
+  else if (x >= (double)INT32_MAX)
   {
-    return INT32_MAX;
+    r = INT32_MAX;
   }
-  if (x <= (double)INT32_MIN)
+  else if (x <= (-(double)INT32_MAX - 1.0))    /* INT32_MIN */
   {
-    return INT32_MIN;
+    r = INT32_MIN;
   }
-  return (int32_t)lrint(x);
+  else
+  {
+    r = (int32_t)lrint(x);
+  }
+  return r;
 }
 
 static uint32_t sat_round_u32(double x)
 {
+  uint32_t r;
+
   if (!isfinite(x) || (x <= 0.0))
   {
-    return 0U;
+    r = 0U;
   }
-  if (x >= (double)UINT32_MAX)
+  else if (x >= (double)UINT32_MAX)
   {
-    return UINT32_MAX;
+    r = UINT32_MAX;
   }
-  return (uint32_t)llround(x);
+  else
+  {
+    r = (uint32_t)llround(x);
+  }
+  return r;
 }
 
 static int32_t micro_of(float x)
@@ -52,8 +64,11 @@ static cmd_status_t h_drive_state(wr_t *out)
 {
   const drive_t *d = Board_Drive();
   volatile const drive_t *v = d;
-  uint32_t last, max, p;
-  float theta_hat, omega_hat;
+  uint32_t last;
+  uint32_t max;
+  uint32_t p;
+  float theta_hat;
+  float omega_hat;
   int32_t turns;
 
   do
@@ -108,13 +123,14 @@ static cmd_status_t h_drive_state(wr_t *out)
 static cmd_status_t h_drive_mode(rd_t *in, wr_t *out)
 {
   const uint8_t mode = rd_u8(in);
+  cmd_status_t st = CMD_ERR_LENGTH;
 
-  if (!rd_ok(in))
+  if (rd_ok(in))
   {
-    return CMD_ERR_LENGTH;
+    wr_took(out, Board_DriveSetMode(mode));
+    st = CMD_OK;
   }
-  wr_took(out, Board_DriveSetMode(mode));
-  return CMD_OK;
+  return st;
 }
 
 /** op 2 - one setpoint, by id, in its integer unit. */
@@ -122,13 +138,14 @@ static cmd_status_t h_drive_setpoint(rd_t *in, wr_t *out)
 {
   const uint8_t id = rd_u8(in);
   const int32_t value = rd_i32(in);
+  cmd_status_t st = CMD_ERR_LENGTH;
 
-  if (!rd_ok(in))
+  if (rd_ok(in))
   {
-    return CMD_ERR_LENGTH;
+    wr_took(out, Board_DriveSetpoint(id, value));
+    st = CMD_OK;
   }
-  wr_took(out, Board_DriveSetpoint(id, value));
-  return CMD_OK;
+  return st;
 }
 
 /** op 3 - every setpoint as the drive holds it. */
@@ -149,32 +166,35 @@ static cmd_status_t h_drive_setpoints(wr_t *out)
 static cmd_status_t h_drive_theta(rd_t *in, wr_t *out)
 {
   const int32_t urad = rd_i32(in);
+  cmd_status_t st = CMD_ERR_LENGTH;
 
-  if (!rd_ok(in))
+  if (rd_ok(in))
   {
-    return CMD_ERR_LENGTH;
+    Board_DriveSetTheta(urad);
+    wr_took(out, NULL);
+    st = CMD_OK;
   }
-  Board_DriveSetTheta(urad);
-  wr_took(out, NULL);
-  return CMD_OK;
+  return st;
 }
 
 static void wr_field(wr_t *out, const drive_acc_t *a, float scale)
 {
+  int32_t mean_scaled = 0;
+  uint32_t sd_scaled = 0U;
+
   /* Mean and standard deviation in the field's integer unit. */
   wr_u32(out, a->n);
-  if (a->n == 0U)
+  if (a->n != 0U)
   {
-    wr_i32(out, 0);
-    wr_u32(out, 0U);
-    return;
-  }
-  const double mean = a->sum / (double)a->n;
-  double var = a->sumsq / (double)a->n - mean * mean;
+    const double mean = a->sum / (double)a->n;
+    double var = (a->sumsq / (double)a->n) - (mean * mean);
 
-  var = (var < 0.0) ? 0.0 : var;
-  wr_i32(out, sat_round_i32(mean * (double)scale));
-  wr_u32(out, sat_round_u32(sqrt(var) * (double)scale));
+    var = (var < 0.0) ? 0.0 : var;
+    mean_scaled = sat_round_i32(mean * (double)scale);
+    sd_scaled = sat_round_u32(sqrt(var) * (double)scale);
+  }
+  wr_i32(out, mean_scaled);
+  wr_u32(out, sd_scaled);
 }
 
 /** op 5 - the window since the last take: means, deviations, and the
@@ -209,20 +229,23 @@ static cmd_status_t h_drive_window(wr_t *out)
 static cmd_status_t h_drive_moments_arm(rd_t *in, wr_t *out)
 {
   const uint32_t periods = rd_u32(in);
+  cmd_status_t st = CMD_OK;
 
   if (!rd_ok(in))
   {
-    return CMD_ERR_LENGTH;
+    st = CMD_ERR_LENGTH;
   }
-  if (!Board_SyncArmed())
+  else if (!Board_SyncArmed())
   {
     wr_took(out, "the sync is not armed, so no triple arrives to count - "
                   "arm it (gate drivers op 3) and ask again");
-    return CMD_OK;
   }
-  Board_DriveMomentsArm(periods);
-  wr_took(out, NULL);
-  return CMD_OK;
+  else
+  {
+    Board_DriveMomentsArm(periods);
+    wr_took(out, NULL);
+  }
+  return st;
 }
 
 /** op 7 - the moments so far: mean, deviation, lowest, highest per channel,
@@ -248,7 +271,7 @@ static cmd_status_t h_drive_moments(wr_t *out)
       continue;
     }
     const double mean = (double)m.sum[k] / (double)m.n;
-    double var = (double)m.sumsq[k] / (double)m.n - mean * mean;
+    double var = ((double)m.sumsq[k] / (double)m.n) - (mean * mean);
 
     var = (var < 0.0) ? 0.0 : var;
     wr_i32(out, sat_round_i32(mean * 1000.0));           /* milli-codes */
@@ -271,13 +294,14 @@ static cmd_status_t h_drive_reload(wr_t *out)
 static cmd_status_t h_drive_source(rd_t *in, wr_t *out)
 {
   const uint8_t source = rd_u8(in);
+  cmd_status_t st = CMD_ERR_LENGTH;
 
-  if (!rd_ok(in))
+  if (rd_ok(in))
   {
-    return CMD_ERR_LENGTH;
+    wr_took(out, Board_DriveSetSource(source));
+    st = CMD_OK;
   }
-  wr_took(out, Board_DriveSetSource(source));
-  return CMD_OK;
+  return st;
 }
 
 /** op 11 - one model parameter, by id, in its integer unit. */
@@ -285,13 +309,14 @@ static cmd_status_t h_drive_model_param(rd_t *in, wr_t *out)
 {
   const uint8_t id = rd_u8(in);
   const int32_t value = rd_i32(in);
+  cmd_status_t st = CMD_ERR_LENGTH;
 
-  if (!rd_ok(in))
+  if (rd_ok(in))
   {
-    return CMD_ERR_LENGTH;
+    wr_took(out, Board_DriveModelParam(id, value));
+    st = CMD_OK;
   }
-  wr_took(out, Board_DriveModelParam(id, value));
-  return CMD_OK;
+  return st;
 }
 
 /** op 12 - the model's truth: the rotor the rotor observer is judged by. */
@@ -300,7 +325,10 @@ static cmd_status_t h_drive_model(wr_t *out)
   const drive_t *d = Board_Drive();
   volatile const drive_t *v = d;
   uint32_t p;
-  float m_theta, m_omega, theta_hat, omega_hat;
+  float m_theta;
+  float m_omega;
+  float theta_hat;
+  float omega_hat;
 
   do
   {

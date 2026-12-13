@@ -14,24 +14,18 @@ void wr_init(wr_t *w, uint8_t *buf, uint16_t cap)
 /* One bounds check, one place. Everything else routes through here. */
 void wr_bytes(wr_t *w, const void *src, uint16_t n)
 {
-  if (w->bad)
+  if (!w->bad && (n != 0U))
   {
-    return;
+    if ((src != NULL) && (((uint32_t)w->len + (uint32_t)n) <= (uint32_t)w->cap))
+    {
+      (void)memcpy(&w->buf[w->len], src, n);
+      w->len = (uint16_t)(w->len + n);
+    }
+    else
+    {
+      w->bad = true;
+    }
   }
-
-  if (n == 0U)
-  {
-    return;
-  }
-
-  if ((src == NULL) || ((uint32_t)w->len + (uint32_t)n > (uint32_t)w->cap))
-  {
-    w->bad = true;
-    return;
-  }
-
-  memcpy(&w->buf[w->len], src, n);
-  w->len = (uint16_t)(w->len + n);
 }
 
 void wr_u8(wr_t *w, uint8_t v)
@@ -104,20 +98,22 @@ void rd_init(rd_t *r, const uint8_t *buf, uint16_t len)
 /* Mirror of wr_bytes: one bounds check for the whole reader. */
 static bool rd_take(rd_t *r, uint16_t n, const uint8_t **at)
 {
-  if (r->bad)
-  {
-    return false;
-  }
+  bool ok = false;
 
-  if ((uint32_t)r->pos + (uint32_t)n > (uint32_t)r->len)
+  if (!r->bad)
   {
-    r->bad = true;
-    return false;
+    if (((uint32_t)r->pos + (uint32_t)n) <= (uint32_t)r->len)
+    {
+      *at = &r->buf[r->pos];
+      r->pos = (uint16_t)(r->pos + n);
+      ok = true;
+    }
+    else
+    {
+      r->bad = true;
+    }
   }
-
-  *at = &r->buf[r->pos];
-  r->pos = (uint16_t)(r->pos + n);
-  return true;
+  return ok;
 }
 
 const uint8_t *rd_bytes(rd_t *r, uint16_t n)
@@ -149,12 +145,8 @@ uint16_t rd_u16(rd_t *r)
 uint32_t rd_u32(rd_t *r)
 {
   const uint8_t *p;
-  if (!rd_take(r, 4U, &p))
-  {
-    return 0U;
-  }
-  return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
-         ((uint32_t)p[2] << 8)  | (uint32_t)p[3];
+  return rd_take(r, 4U, &p) ? (((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
+                               ((uint32_t)p[2] << 8)  | (uint32_t)p[3]) : 0U;
 }
 
 int32_t rd_i32(rd_t *r)

@@ -18,6 +18,15 @@ typedef struct
   filter_channel_t channel;
 } rig_t;
 
+/* The API test_filter_core.py calls through ctypes, declared where it is defined. */
+API rig_t *flt_new(void);
+API void flt_free(rig_t *r);
+API int flt_design(rig_t *r, uint16_t boxcar, uint16_t decimate,
+                   uint8_t sections, const float *coeffs);
+API void flt_reset(rig_t *r);
+API uint32_t flt_ratio(const rig_t *r);
+API uint32_t flt_run(rig_t *r, const int32_t *in, uint32_t n, float *out);
+
 API rig_t *flt_new(void)
 {
   rig_t *r = (rig_t *)calloc(1U, sizeof(rig_t));
@@ -40,26 +49,27 @@ API void flt_free(rig_t *r)
 API int flt_design(rig_t *r, uint16_t boxcar, uint16_t decimate,
                    uint8_t sections, const float *coeffs)
 {
-  if ((r == NULL) || (sections > FILTER_MAX_SECTIONS))
+  int valid = 0;
+
+  if ((r != NULL) && (sections <= FILTER_MAX_SECTIONS))
   {
-    return 0;
+    r->design.boxcar = boxcar;
+    r->design.decimate = decimate;
+    r->design.sections = sections;
+
+    for (uint8_t i = 0U; i < sections; i++)
+    {
+      r->design.section[i].b0 = coeffs[(i * 5U) + 0U];
+      r->design.section[i].b1 = coeffs[(i * 5U) + 1U];
+      r->design.section[i].b2 = coeffs[(i * 5U) + 2U];
+      r->design.section[i].a1 = coeffs[(i * 5U) + 3U];
+      r->design.section[i].a2 = coeffs[(i * 5U) + 4U];
+    }
+
+    filter_reset(&r->channel);
+    valid = filter_valid(&r->design) ? 1 : 0;
   }
-
-  r->design.boxcar = boxcar;
-  r->design.decimate = decimate;
-  r->design.sections = sections;
-
-  for (uint8_t i = 0U; i < sections; i++)
-  {
-    r->design.section[i].b0 = coeffs[(i * 5U) + 0U];
-    r->design.section[i].b1 = coeffs[(i * 5U) + 1U];
-    r->design.section[i].b2 = coeffs[(i * 5U) + 2U];
-    r->design.section[i].a1 = coeffs[(i * 5U) + 3U];
-    r->design.section[i].a2 = coeffs[(i * 5U) + 4U];
-  }
-
-  filter_reset(&r->channel);
-  return filter_valid(&r->design) ? 1 : 0;
+  return valid;
 }
 
 API void flt_reset(rig_t *r)
@@ -81,18 +91,17 @@ API uint32_t flt_run(rig_t *r, const int32_t *in, uint32_t n, float *out)
 {
   uint32_t made = 0U;
 
-  if ((r == NULL) || (in == NULL) || (out == NULL))
+  if ((r != NULL) && (in != NULL) && (out != NULL))
   {
-    return 0U;
-  }
-
-  for (uint32_t i = 0U; i < n; i++)
-  {
-    float y = 0.0f;
-
-    if (filter_push(&r->design, &r->channel, in[i], &y))
+    for (uint32_t i = 0U; i < n; i++)
     {
-      out[made++] = y;
+      float y = 0.0f;
+
+      if (filter_push(&r->design, &r->channel, in[i], &y))
+      {
+        out[made] = y;
+        made++;
+      }
     }
   }
   return made;

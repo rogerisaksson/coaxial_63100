@@ -25,87 +25,94 @@ static void wr_u32(uint8_t *p, uint32_t v)
 
 bool shtp_parse_header(const uint8_t *raw, shtp_header_t *out)
 {
-  if ((raw == NULL) || (out == NULL))
+  bool valid = false;
+
+  if ((raw != NULL) && (out != NULL))
   {
-    return false;
+    const uint16_t field = rd_u16(raw);
+
+    /* The reserved field is not a length. */
+    if (field != SHTP_LENGTH_RESERVED)
+    {
+      out->continuation = (field & SHTP_CONTINUATION) != 0U;
+      out->length       = (uint16_t)(field & SHTP_LENGTH_MASK);
+      out->channel      = raw[2];
+      out->seq          = raw[3];
+
+      /* The length counts its own header. */
+      valid = (out->length == 0U) || (out->length >= SHTP_HEADER_LEN);
+    }
   }
-
-  const uint16_t field = rd_u16(raw);
-
-  /* Not a length. */
-  if (field == SHTP_LENGTH_RESERVED)
-  {
-    return false;
-  }
-
-  out->continuation = (field & SHTP_CONTINUATION) != 0U;
-  out->length       = (uint16_t)(field & SHTP_LENGTH_MASK);
-  out->channel      = raw[2];
-  out->seq          = raw[3];
-
-  /* The length counts its own header. */
-  return (out->length == 0U) || (out->length >= SHTP_HEADER_LEN);
+  return valid;
 }
 
 size_t shtp_build(uint8_t *buf, size_t cap, uint8_t channel, uint8_t seq,
                   const uint8_t *payload, size_t len)
 {
-  if ((buf == NULL) || (len > SHTP_LENGTH_MASK - SHTP_HEADER_LEN)
-      || (cap < SHTP_HEADER_LEN) || (len > cap - SHTP_HEADER_LEN))
-  {
-    return 0U;
-  }
-  const size_t total = SHTP_HEADER_LEN + len;
+  size_t built = 0U;
 
-  buf[0] = (uint8_t)total;
-  buf[1] = (uint8_t)(total >> 8);
-  buf[2] = channel;
-  buf[3] = seq;
-
-  if (len > 0U)
+  if ((buf != NULL) && (len <= (SHTP_LENGTH_MASK - SHTP_HEADER_LEN))
+      && (cap >= SHTP_HEADER_LEN) && (len <= (cap - SHTP_HEADER_LEN)))
   {
-    if (payload == NULL)
+    const size_t total = SHTP_HEADER_LEN + len;
+
+    buf[0] = (uint8_t)total;
+    buf[1] = (uint8_t)(total >> 8);
+    buf[2] = channel;
+    buf[3] = seq;
+
+    if (len > 0U)
     {
-      return 0U;
+      if (payload != NULL)
+      {
+        (void)memcpy(&buf[SHTP_HEADER_LEN], payload, len);
+        built = total;
+      }
     }
-    memcpy(&buf[SHTP_HEADER_LEN], payload, len);
+    else
+    {
+      built = total;
+    }
   }
-
-  return total;
+  return built;
 }
 
 bool shtp_parse_product_id(const uint8_t *cargo, size_t len,
                            shtp_product_id_t *out)
 {
+  bool parsed = false;
+
   /* Figure 1-29: sixteen bytes, and every field after the id is fixed. */
-  if ((cargo == NULL) || (out == NULL) || (len < 16U) ||
-      (cargo[0] != SH2_PRODUCT_ID_RESPONSE))
+  if ((cargo != NULL) && (out != NULL) && (len >= 16U) &&
+      (cargo[0] == SH2_PRODUCT_ID_RESPONSE))
   {
-    return false;
+    out->reset_cause = cargo[1];
+    out->sw_major    = cargo[2];
+    out->sw_minor    = cargo[3];
+    out->sw_part     = rd_u32(&cargo[4]);
+    out->sw_build    = rd_u32(&cargo[8]);
+    out->sw_patch    = rd_u16(&cargo[12]);
+    parsed = true;
   }
-
-  out->reset_cause = cargo[1];
-  out->sw_major    = cargo[2];
-  out->sw_minor    = cargo[3];
-  out->sw_part     = rd_u32(&cargo[4]);
-  out->sw_build    = rd_u32(&cargo[8]);
-  out->sw_patch    = rd_u16(&cargo[12]);
-
-  return true;
+  return parsed;
 }
 
 size_t shtp_report_len(uint8_t report_id)
 {
+  size_t len = 0U;
+
   switch (report_id)
   {
     /* Figure 5-2, bytes 4..8: id plus a signed 32-bit base delta. */
     case SH2_REPORT_TIMEBASE:
-      return 5U;
+      len = 5U;
+      break;
 
     /* Ten bytes: id, sequence, status, delay, then three little-endian axes. */
     case SH2_REPORT_ACCELEROMETER:
     case SH2_REPORT_GYROSCOPE:
-      return 10U;
+      len = 10U;
+      break;
 
     /* The same shape: "All input reports have a similar format", section
        1.3.5.2, and these three are three-axis calibrated sensors like the
@@ -113,19 +120,24 @@ size_t shtp_report_len(uint8_t report_id)
     case SH2_REPORT_MAGNETIC_FIELD:
     case SH2_REPORT_LINEAR_ACCEL:
     case SH2_REPORT_GRAVITY:
-      return 10U;
+      len = 10U;
+      break;
 
     /* The quaternion reports. */
     case SH2_REPORT_ROTATION_VECTOR:
-      return 14U;
+      len = 14U;
+      break;
 
     case SH2_REPORT_GAME_ROTATION:
-      return 12U;
+      len = 12U;
+      break;
 
     /* Everything else. */
     default:
-      return 0U;
+      len = 0U;
+      break;
   }
+  return len;
 }
 
 size_t shtp_set_feature(uint8_t *buf, size_t cap, uint8_t report_id,
@@ -133,15 +145,15 @@ size_t shtp_set_feature(uint8_t *buf, size_t cap, uint8_t report_id,
 {
   /* Figure 1-33: seventeen bytes, and the worked example in Figure 5-1 shows
      them under a header whose length field reads 0x15 - four plus seventeen. */
-  if ((buf == NULL) || (cap < 17U))
+  size_t built = 0U;
+
+  if ((buf != NULL) && (cap >= 17U))
   {
-    return 0U;
+    (void)memset(buf, 0, 17U);
+    buf[0] = SH2_SET_FEATURE_COMMAND;
+    buf[1] = report_id;
+    wr_u32(&buf[5], interval_us);
+    built = 17U;
   }
-
-  memset(buf, 0, 17U);
-  buf[0] = SH2_SET_FEATURE_COMMAND;
-  buf[1] = report_id;
-  wr_u32(&buf[5], interval_us);
-
-  return 17U;
+  return built;
 }

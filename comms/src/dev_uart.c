@@ -62,27 +62,30 @@ static void ring_push(dev_port_t *p, uint8_t byte, uint32_t tick)
 {
   const uint16_t next = (uint16_t)((p->head + 1U) % DEV_RING);
 
-  if (next == p->tail)
+  if (next != p->tail)
+  {
+    p->ring[p->head].byte = byte;
+    p->ring[p->head].tick = tick;
+    p->head = next;
+  }
+  else
   {
     p->dropped++;
-    return;
   }
-  p->ring[p->head].byte = byte;
-  p->ring[p->head].tick = tick;
-  p->head = next;
 }
 
 /* The oldest byte and its tick out of the ring; false on an empty one. */
 static bool ring_pop(dev_port_t *p, uint8_t *byte, uint32_t *tick)
 {
-  if (p->tail == p->head)
+  const bool have = (p->tail != p->head);
+
+  if (have)
   {
-    return false;
+    *byte = p->ring[p->tail].byte;
+    *tick = p->ring[p->tail].tick;
+    p->tail = (uint16_t)((p->tail + 1U) % DEV_RING);
   }
-  *byte = p->ring[p->tail].byte;
-  *tick = p->ring[p->tail].tick;
-  p->tail = (uint16_t)((p->tail + 1U) % DEV_RING);
-  return true;
+  return have;
 }
 
 /* The whole interrupt. */
@@ -106,6 +109,11 @@ static void on_irq(dev_port_t *p)
   }
 }
 
+/* The vector table's (startup_stm32h753xx.s), declared where they are defined. */
+void USART3_IRQHandler(void);
+void USART2_IRQHandler(void);
+void UART5_IRQHandler(void);
+
 /* Port 0 is USART3, the debug probe's VCP - the wire the host and the
    console both use. */
 void USART3_IRQHandler(void)
@@ -126,55 +134,57 @@ void UART5_IRQHandler(void)
 static bool u_get(void *ctx, uint8_t *byte, uint32_t *tick)
 {
   dev_port_t *p = (dev_port_t *)ctx;
+  bool got;
 
   if (p->interrupt)
   {
-    return ring_pop(p, byte, tick);
+    got = ring_pop(p, byte, tick);
   }
-
-  USART_TypeDef *u = p->uart->Instance;
-
-  if ((u->ISR & USART_ISR_RXNE_RXFNE) == 0U)
+  else
   {
-    return false;
-  }
+    USART_TypeDef *u = p->uart->Instance;
 
-  /* The polled fallback. */
-  *tick = DWT->CYCCNT;
-  *byte = (uint8_t)(u->RDR & 0xFFU);
-  return true;
+    got = ((u->ISR & USART_ISR_RXNE_RXFNE) != 0U);
+    if (got)
+    {
+      /* The polled fallback. */
+      *tick = DWT->CYCCNT;
+      *byte = (uint8_t)(u->RDR & 0xFFU);
+    }
+  }
+  return got;
 }
 
 static bool u_fault(void *ctx)
 {
   dev_port_t *p = (dev_port_t *)ctx;
+  bool fault;
 
-  if (p->interrupt && !p->faulted)
-  {
-    return false;
-  }
   if (p->interrupt)
   {
-    p->faulted = false;      /* the ISR already cleared the hardware flags */
-    return true;
+    fault = p->faulted;
+    if (fault)
+    {
+      p->faulted = false;      /* the ISR already cleared the hardware flags */
+    }
   }
-
-  USART_TypeDef *u = p->uart->Instance;
-
-  if ((u->ISR & DEV_ERR_FLAGS) == 0U)
+  else
   {
-    return false;
+    USART_TypeDef *u = p->uart->Instance;
+
+    fault = ((u->ISR & DEV_ERR_FLAGS) != 0U);
+    if (fault)
+    {
+      /* Clear the flags first, then drop the byte that came with them. */
+      u->ICR = DEV_ERR_CLEAR;
+
+      if ((u->ISR & USART_ISR_RXNE_RXFNE) != 0U)
+      {
+        (void)u->RDR;
+      }
+    }
   }
-
-  /* Clear the flags first, then drop the byte that came with them. */
-  u->ICR = DEV_ERR_CLEAR;
-
-  if ((u->ISR & USART_ISR_RXNE_RXFNE) != 0U)
-  {
-    (void)u->RDR;
-  }
-
-  return true;
+  return fault;
 }
 
 static void u_purge(void *ctx)
@@ -199,10 +209,11 @@ static void u_put(void *ctx, const uint8_t *data, uint16_t len)
 {
   USART_TypeDef *u = uart_of(ctx)->Instance;
   const uint32_t limit = (SystemCoreClock / DEV_TX_DIV) + 1U;
+  bool sent = true;
 
   /* Register level like the receive side, and for a second reason on top of
      that one: HAL_UART_Transmit blocks for the whole frame. */
-  for (uint16_t i = 0U; i < len; i++)
+  for (uint16_t i = 0U; sent && (i < len); i++)
   {
     const uint32_t t0 = DWT->CYCCNT;
 
@@ -210,31 +221,39 @@ static void u_put(void *ctx, const uint8_t *data, uint16_t len)
     {
       if ((uint32_t)(DWT->CYCCNT - t0) > limit)
       {
-        return;
+        sent = false;
+        break;
       }
       Board_StoKeepalive();
       Board_DaqPoll();
     }
-    u->TDR = data[i];
-  }
-
-  const uint32_t tc0 = DWT->CYCCNT;
-
-  while ((u->ISR & USART_ISR_TC) == 0U)
-  {
-    if ((uint32_t)(DWT->CYCCNT - tc0) > limit)
+    if (sent)
     {
-      break;
+      u->TDR = data[i];
     }
-    Board_StoKeepalive();
-    Board_DaqPoll();
   }
 
-  /* Everything just sent came back in on the RS485 ports, through the
-     interrupt and into the ring. */
-  if (((dev_port_t *)ctx)->echoes)
+  /* A byte the FIFO never took ends the reply: no wait for the last one out. */
+  if (sent)
   {
-    u_purge(ctx);
+    const uint32_t tc0 = DWT->CYCCNT;
+
+    while ((u->ISR & USART_ISR_TC) == 0U)
+    {
+      if ((uint32_t)(DWT->CYCCNT - tc0) > limit)
+      {
+        break;
+      }
+      Board_StoKeepalive();
+      Board_DaqPoll();
+    }
+
+    /* Everything just sent came back in on the RS485 ports, through the
+       interrupt and into the ring. */
+    if (((dev_port_t *)ctx)->echoes)
+    {
+      u_purge(ctx);
+    }
   }
 }
 
@@ -290,19 +309,18 @@ static void build_ports(void)
 
 const dev_serial_t *dev_uart(uint8_t index)
 {
-  if (index >= DEV_UART_COUNT)
-  {
-    return NULL;
-  }
-  if (!s_built)
-  {
-    build_ports();
-  }
-  return &s_devs[index];
-}
+  const dev_serial_t *dev = NULL;
 
-/* Four patterns, one byte at a time. */
-static const uint8_t DEV_ECHO_PATTERN[4] = { 0x00U, 0xFFU, 0x5AU, 0xA5U };
+  if (index < DEV_UART_COUNT)
+  {
+    if (!s_built)
+    {
+      build_ports();
+    }
+    dev = &s_devs[index];
+  }
+  return dev;
+}
 
 /** Send one byte and wait for one back: 0 nothing came, 1 something else
     did, 2 the byte itself. */
@@ -311,52 +329,55 @@ static uint8_t echo_one(const dev_serial_t *dev, uint8_t byte)
   dev_port_t *p = (dev_port_t *)dev->ctx;
   uint8_t got = 0U;
   uint32_t tick = 0U;
+  uint8_t came = 0U;
 
   u_purge(dev->ctx);
   (void)HAL_UART_Transmit(p->uart, &byte, 1U, 10U);
 
   const uint32_t start = HAL_GetTick();
 
-  while ((uint32_t)(HAL_GetTick() - start) <= DEV_ECHO_SPAN)
+  while ((came == 0U) && ((uint32_t)(HAL_GetTick() - start) <= DEV_ECHO_SPAN))
   {
-    if (!u_get(dev->ctx, &got, &tick))
+    if (u_get(dev->ctx, &got, &tick))
+    {
+      came = (got == byte) ? 2U : 1U;
+    }
+    else
     {
       Board_StoKeepalive();
-      continue;
     }
-    return (got == byte) ? 2U : 1U;
   }
-  return 0U;
+  return came;
 }
 
 uint8_t dev_uart_echo(uint8_t index, uint8_t *seen)
 {
+  /* Four patterns, one byte at a time. */
+  static const uint8_t DEV_ECHO_PATTERN[4] = { 0x00U, 0xFFU, 0x5AU, 0xA5U };
   uint8_t matched = 0U;
   uint8_t back = 0U;
 
-  if (index >= DEV_UART_COUNT)
+  if (index < DEV_UART_COUNT)
   {
-    return 0U;
-  }
+    const dev_serial_t *dev = dev_uart(index);
 
-  const dev_serial_t *dev = dev_uart(index);
-
-  for (uint8_t i = 0U; i < 4U; i++)
-  {
-    const uint8_t came = echo_one(dev, DEV_ECHO_PATTERN[i]);
-
-    back = (uint8_t)(back + ((came != 0U) ? 1U : 0U));
-    if (came == 2U)
+    for (uint8_t i = 0U; i < 4U; i++)
     {
-      matched |= (uint8_t)(1U << i);
+      const uint8_t came = echo_one(dev, DEV_ECHO_PATTERN[i]);
+
+      back = (uint8_t)(back + ((came != 0U) ? 1U : 0U));
+      if (came == 2U)
+      {
+        matched |= (uint8_t)(1U << i);
+      }
     }
-  }
 
-  u_purge(dev->ctx);
+    u_purge(dev->ctx);
 
-  if (seen != NULL)
-  {
-    *seen = back;
+    if (seen != NULL)
+    {
+      *seen = back;
+    }
   }
 
   return matched;
@@ -379,14 +400,17 @@ bool dev_uart_rs485(uint8_t index)
 
 bool dev_uart_rx_pending(void)
 {
+  bool pending = false;
+
   for (uint8_t i = 0U; i < DEV_UART_COUNT; i++)
   {
     if ((s_ports[i].head != s_ports[i].tail) || s_ports[i].faulted)
     {
-      return true;
+      pending = true;
+      break;
     }
   }
-  return false;
+  return pending;
 }
 
 /* The RS485 pair's runtime rate. */
@@ -408,36 +432,33 @@ bool dev_uart_set_rs485_baud(uint32_t baud)
 {
   /* Re-init both RS485 ports at the asked rate. */
   UART_HandleTypeDef *pair[2] = { &huart2, &huart5 };
+  bool ok = (baud >= 9600U) && (baud <= 921600U);
 
-  if ((baud < 9600U) || (baud > 921600U))
-  {
-    return false;
-  }
-
-  for (uint8_t i = 0U; i < 2U; i++)
+  for (uint8_t i = 0U; ok && (i < 2U); i++)
   {
     pair[i]->Init.BaudRate = baud;
-    if (HAL_RS485Ex_Init(pair[i], UART_DE_POLARITY_HIGH, 0U, 0U) != HAL_OK)
+    ok = (HAL_RS485Ex_Init(pair[i], UART_DE_POLARITY_HIGH, 0U, 0U) == HAL_OK);
+    if (ok)
     {
-      return false;
-    }
-    if ((HAL_UARTEx_SetTxFifoThreshold(pair[i],
-                                       UART_TXFIFO_THRESHOLD_1_8) != HAL_OK)
-        || (HAL_UARTEx_SetRxFifoThreshold(pair[i],
-                                          UART_RXFIFO_THRESHOLD_1_8) != HAL_OK)
-        || (HAL_UARTEx_DisableFifoMode(pair[i]) != HAL_OK))
-    {
-      return false;
+      ok = (HAL_UARTEx_SetTxFifoThreshold(pair[i],
+                                          UART_TXFIFO_THRESHOLD_1_8) == HAL_OK)
+           && (HAL_UARTEx_SetRxFifoThreshold(pair[i],
+                                             UART_RXFIFO_THRESHOLD_1_8) == HAL_OK)
+           && (HAL_UARTEx_DisableFifoMode(pair[i]) == HAL_OK);
     }
   }
-  s_rs485_baud = baud;
 
-  for (uint8_t i = 1U; s_built && (i < DEV_UART_COUNT); i++)
+  if (ok)
   {
-    if (s_ports[i].interrupt)
+    s_rs485_baud = baud;
+
+    for (uint8_t i = 1U; s_built && (i < DEV_UART_COUNT); i++)
     {
-      arm_rx_irq(&s_ports[i]);
+      if (s_ports[i].interrupt)
+      {
+        arm_rx_irq(&s_ports[i]);
+      }
     }
   }
-  return true;
+  return ok;
 }

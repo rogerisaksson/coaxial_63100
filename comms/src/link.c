@@ -43,9 +43,10 @@ static mb_exception_t user_function(void *ctx, uint8_t fc,
                                    const uint8_t *req, size_t req_len,
                                    uint8_t *rsp, size_t rsp_cap, size_t *rsp_len)
 {
-  (void)ctx;
-
   uint16_t n = 0U;
+  mb_exception_t ex;
+
+  (void)ctx;
 
   const cmd_status_t st = cmd_dispatch(fc, req, (uint16_t)req_len,
                                        rsp, (uint16_t)rsp_cap, &n);
@@ -54,24 +55,27 @@ static mb_exception_t user_function(void *ctx, uint8_t fc,
 
   if (st == CMD_OK)
   {
-    return MB_EX_NONE;
+    ex = MB_EX_NONE;
   }
-
-  if (st == CMD_ERR_UNKNOWN)
+  else if (st == CMD_ERR_UNKNOWN)
   {
-    return MB_EX_ILLEGAL_FUNCTION;
+    ex = MB_EX_ILLEGAL_FUNCTION;
   }
-
-  if (st == CMD_ERR_DEVICE)
+  else if (st == CMD_ERR_DEVICE)
   {
-    return MB_EX_SERVER_DEVICE_FAILURE;
+    ex = MB_EX_SERVER_DEVICE_FAILURE;
   }
-
-  return MB_EX_ILLEGAL_DATA_VALUE;
+  else
+  {
+    ex = MB_EX_ILLEGAL_DATA_VALUE;
+  }
+  return ex;
 }
 
-static void build(link_port_t *l)
+static void build(uint8_t index)
 {
+  link_port_t *l = &s.links[index];
+
   /* mb_rtu_init memsets the whole mb_rtu_t, counters included - right for
      the very first call from link_init(), where the port is still its static
      zero-initialised self, but not for a later call from link_open(): the
@@ -82,7 +86,7 @@ static void build(link_port_t *l)
   l->model = *modbus_map_model(&l->rtu, user_function);
   mb_slave_init(&l->slave, &l->model);
   mb_rtu_init(&l->rtu, &l->slave, modbus_map_unit_id(),
-              dev_uart_port_baud((uint8_t)(l - s.links)),
+              dev_uart_port_baud(index),
               LINK_BITS_PER_CHAR,
               l->dev->ticks_per_us(l->dev->ctx));
 
@@ -102,7 +106,7 @@ void link_init(void)
   for (uint8_t i = 0U; i < LINK_COUNT; i++)
   {
     s.links[i].dev = dev_uart(i);
-    build(&s.links[i]);
+    build(i);
 
     /* The RS485 pair answers from boot. */
     s.links[i].open          = dev_uart_rs485(i);
@@ -122,15 +126,18 @@ bool link_active(void)
 
 bool link_busy(void)
 {
+  bool busy = false;
+
   for (uint8_t i = 0U; i < LINK_COUNT; i++)
   {
     if (s.links[i].open && mb_rtu_busy(&s.links[i].rtu))
     {
-      return true;
+      busy = true;
+      break;
     }
   }
 
-  return false;
+  return busy;
 }
 
 void link_open(void)
@@ -138,7 +145,7 @@ void link_open(void)
   link_port_t *l = &s.links[LINK_CONSOLE];
 
   l->dev->purge(l->dev->ctx);
-  build(l);
+  build(LINK_CONSOLE);
 
   l->close_pending = false;
   l->open          = true;
@@ -170,15 +177,18 @@ uint32_t link_rx_count(void)
   return s.rx_count;
 }
 
-static void pump(link_port_t *l, uint32_t now, bool faulted);
+static void pump(link_port_t *l, uint8_t index, uint32_t now, bool faulted);
 
 /* One port's waiting bytes, up to LINK_TAKE_MAX - the first half of a pump. A byte that came
    after the frame's silence closes that frame first, as a pass between them would have. Returns
    true once the ring is drained (or faulted); false when LINK_TAKE_MAX stopped mid-burst so the
    caller does not close the frame on `now` while its tail is already waiting in the ring. */
-static bool take(link_port_t *l, bool *faulted)
+static bool take(link_port_t *l, uint8_t index, bool *faulted)
 {
-  for (uint16_t k = 0U; k < LINK_TAKE_MAX; k++)
+  bool drained = false;
+  bool taking = true;
+
+  for (uint16_t k = 0U; taking && (k < LINK_TAKE_MAX); k++)
   {
     uint8_t  byte;
     uint32_t at = 0U;
@@ -186,31 +196,36 @@ static bool take(link_port_t *l, bool *faulted)
     if (l->dev->fault(l->dev->ctx))
     {
       *faulted = true;
-      return true;
+      drained = true;
+      taking = false;
     }
-    if (!l->dev->get(l->dev->ctx, &byte, &at))
+    else if (!l->dev->get(l->dev->ctx, &byte, &at))
     {
-      return true;
+      drained = true;
+      taking = false;
     }
-    /* `at` is when the character arrived, which on the interrupt-driven
-       ports is not when this loop reached it. */
-    if (mb_rtu_busy(&l->rtu) && ((uint32_t)(at - l->rtu.last_event_ticks) > l->rtu.t35_ticks))
+    else
     {
-      pump(l, at, false);
-      if (!l->open)
+      /* `at` is when the character arrived, which on the interrupt-driven
+         ports is not when this loop reached it. */
+      if (mb_rtu_busy(&l->rtu) && ((uint32_t)(at - l->rtu.last_event_ticks) > l->rtu.t35_ticks))
       {
-        return false;
+        pump(l, index, at, false);
+        taking = l->open;
+      }
+      if (taking)
+      {
+        mb_rtu_on_byte(&l->rtu, byte, at);
+        s.rx_count++;
       }
     }
-    mb_rtu_on_byte(&l->rtu, byte, at);
-    s.rx_count++;
   }
-  return false;
+  return drained;
 }
 
 /* One port's pump at `now`, read after every port's byte this pass was taken - a clock read
    before a byte's stamp would make its silence look over. */
-static void pump(link_port_t *l, uint32_t now, bool faulted)
+static void pump(link_port_t *l, uint8_t index, uint32_t now, bool faulted)
 {
   if (faulted)
   {
@@ -219,7 +234,7 @@ static void pump(link_port_t *l, uint32_t now, bool faulted)
 
   const uint8_t *frame = NULL;
 
-  s.current = (uint8_t)(l - s.links);
+  s.current = index;
 
   const size_t n = mb_rtu_service(&l->rtu, now, &frame);
 
@@ -243,14 +258,14 @@ void link_poll(void)
 {
   /* The ports share one clock: read once a pass, not once a port - a register read is
      cheap on the part and costly in the emulator. */
-  bool faulted[LINK_COUNT] = { false };
-  bool drained[LINK_COUNT] = { false };
+  bool faulted[LINK_COUNT] = { 0 };
+  bool drained[LINK_COUNT] = { 0 };
 
   for (uint8_t i = 0U; i < LINK_COUNT; i++)
   {
     if (s.links[i].open)
     {
-      drained[i] = take(&s.links[i], &faulted[i]);
+      drained[i] = take(&s.links[i], i, &faulted[i]);
     }
   }
 
@@ -261,7 +276,7 @@ void link_poll(void)
   {
     if (s.links[i].open && drained[i])
     {
-      pump(&s.links[i], now, faulted[i]);
+      pump(&s.links[i], i, now, faulted[i]);
     }
   }
 }
@@ -278,22 +293,20 @@ void link_stats(link_stats_t *out)
 
 void link_stats_of(uint8_t index, link_stats_t *out)
 {
-  if ((index >= LINK_COUNT) || (out == NULL))
+  if ((index < LINK_COUNT) && (out != NULL))
   {
-    return;
+    const mb_rtu_t *rtu = &s.links[index].rtu;
+
+    out->unit_id            = modbus_map_unit_id();
+    out->t15_ticks          = rtu->t15_ticks;
+    out->t35_ticks          = rtu->t35_ticks;
+    out->bus_message        = rtu->counters.bus_message;
+    out->bus_comm_error     = rtu->counters.bus_comm_error;
+    out->server_message     = rtu->counters.server_message;
+    out->server_exception   = rtu->counters.server_exception;
+    out->server_no_response = rtu->counters.server_no_response;
+    out->char_overrun       = rtu->counters.char_overrun;
   }
-
-  const mb_rtu_t *rtu = &s.links[index].rtu;
-
-  out->unit_id            = modbus_map_unit_id();
-  out->t15_ticks          = rtu->t15_ticks;
-  out->t35_ticks          = rtu->t35_ticks;
-  out->bus_message        = rtu->counters.bus_message;
-  out->bus_comm_error     = rtu->counters.bus_comm_error;
-  out->server_message     = rtu->counters.server_message;
-  out->server_exception   = rtu->counters.server_exception;
-  out->server_no_response = rtu->counters.server_no_response;
-  out->char_overrun       = rtu->counters.char_overrun;
 }
 
 uint8_t link_current(void)

@@ -5,53 +5,49 @@
 
 void filter_reset(filter_channel_t *ch)
 {
-  if (ch == NULL)
+  if (ch != NULL)
   {
-    return;
+    (void)memset(ch, 0, sizeof(*ch));
   }
-  memset(ch, 0, sizeof(*ch));
 }
 
 void filter_prime(const filter_design_t *design, filter_channel_t *ch,
                   float value)
 {
-  if ((design == NULL) || (ch == NULL))
+  if ((design != NULL) && (ch != NULL))
   {
-    return;
-  }
+    ch->box_sum = 0;
+    ch->box_n = 0U;
+    ch->out_n = 0U;
+    ch->taken = 0U;
 
-  ch->box_sum = 0;
-  ch->box_n = 0U;
-  ch->out_n = 0U;
-  ch->taken = 0U;
+    float x = value;
 
-  float x = value;
+    for (uint8_t i = 0U; i < design->sections; i++)
+    {
+      const filter_biquad_t *s = &design->section[i];
+      const float den = 1.0f + s->a1 + s->a2;
+      /* A section whose poles sum to -1 has no DC gain to solve for; it cannot
+         be primed, and zero is what it would settle to anyway. */
+      const float y = (den != 0.0f)
+                      ? (x * ((s->b0 + s->b1 + s->b2) / den)) : 0.0f;
 
-  for (uint8_t i = 0U; i < design->sections; i++)
-  {
-    const filter_biquad_t *s = &design->section[i];
-    const float den = 1.0f + s->a1 + s->a2;
-    /* A section whose poles sum to -1 has no DC gain to solve for; it cannot
-       be primed, and zero is what it would settle to anyway. */
-    const float y = (den != 0.0f)
-                    ? (x * ((s->b0 + s->b1 + s->b2) / den)) : 0.0f;
-
-    ch->s2[i] = (s->b2 * x) - (s->a2 * y);
-    ch->s1[i] = (s->b1 * x) - (s->a1 * y) + ch->s2[i];
-    x = y;
+      ch->s2[i] = (s->b2 * x) - (s->a2 * y);
+      ch->s1[i] = (s->b1 * x) - (s->a1 * y) + ch->s2[i];
+      x = y;
+    }
   }
 }
 
 void filter_pass_through(filter_design_t *design)
 {
-  if (design == NULL)
+  if (design != NULL)
   {
-    return;
+    (void)memset(design, 0, sizeof(*design));
+    design->boxcar = 1U;
+    design->decimate = 1U;
+    design->sections = 0U;
   }
-  memset(design, 0, sizeof(*design));
-  design->boxcar = 1U;
-  design->decimate = 1U;
-  design->sections = 0U;
 }
 
 bool filter_valid(const filter_design_t *design)
@@ -62,11 +58,7 @@ bool filter_valid(const filter_design_t *design)
 
 uint32_t filter_ratio(const filter_design_t *design)
 {
-  if (!filter_valid(design))
-  {
-    return 1U;
-  }
-  return (uint32_t)design->boxcar * (uint32_t)design->decimate;
+  return filter_valid(design) ? ((uint32_t)design->boxcar * (uint32_t)design->decimate) : 1U;
 }
 
 /** One section, transposed direct form II. */
@@ -86,54 +78,57 @@ static float section_run(const filter_biquad_t *s, float *s1, float *s2,
 static bool shaped(const filter_design_t *design, filter_channel_t *ch,
                    float x, float *out)
 {
+  float y = x;
+  bool emitted = false;
+
   for (uint8_t i = 0U; i < design->sections; i++)
   {
-    x = section_run(&design->section[i], &ch->s1[i], &ch->s2[i], x);
+    y = section_run(&design->section[i], &ch->s1[i], &ch->s2[i], y);
   }
   ch->out_n++;
-  if (ch->out_n < design->decimate)
+  if (ch->out_n >= design->decimate)
   {
-    return false;
+    ch->out_n = 0U;
+    *out = y;
+    emitted = true;
   }
-  ch->out_n = 0U;
-  *out = x;
-  return true;
+  return emitted;
 }
 
 bool filter_push_value(const filter_design_t *design, filter_channel_t *ch,
                        float value, float *out)
 {
-  if ((ch == NULL) || (out == NULL) || !filter_valid(design))
-  {
-    return false;
-  }
+  bool emitted = false;
 
-  return shaped(design, ch, value, out);
+  if ((ch != NULL) && (out != NULL) && filter_valid(design))
+  {
+    emitted = shaped(design, ch, value, out);
+  }
+  return emitted;
 }
 
 bool filter_push(const filter_design_t *design, filter_channel_t *ch,
                  int32_t sample, float *out)
 {
-  if ((ch == NULL) || (out == NULL) || !filter_valid(design))
+  bool emitted = false;
+
+  if ((ch != NULL) && (out != NULL) && filter_valid(design))
   {
-    return false;
+    ch->taken++;
+
+    /* STAGE 1, the only thing that can run at the converter's rate: one add. */
+    ch->box_sum += sample;
+    ch->box_n++;
+    if (ch->box_n >= design->boxcar)
+    {
+      const float x = (float)ch->box_sum / (float)design->boxcar;
+
+      ch->box_sum = 0;
+      ch->box_n = 0U;
+
+      /* STAGE 2, on the thinned stream where there is time for it. */
+      emitted = shaped(design, ch, x, out);
+    }
   }
-
-  ch->taken++;
-
-  /* STAGE 1, the only thing that can run at the converter's rate: one add. */
-  ch->box_sum += sample;
-  ch->box_n++;
-  if (ch->box_n < design->boxcar)
-  {
-    return false;
-  }
-
-  float x = (float)ch->box_sum / (float)design->boxcar;
-
-  ch->box_sum = 0;
-  ch->box_n = 0U;
-
-  /* STAGE 2, on the thinned stream where there is time for it. */
-  return shaped(design, ch, x, out);
+  return emitted;
 }

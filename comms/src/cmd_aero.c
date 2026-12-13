@@ -19,9 +19,9 @@
     height, each rotor's thrust as given, at its least and at its most. */
 #define AERO_FIELDS 28U
 
-_Static_assert(4U * AERO_FIELDS + 4U + sizeof(aero_payload_t) == AERO_STEP_BYTES,
+_Static_assert((((4U * AERO_FIELDS) + 4U) + sizeof(aero_payload_t)) == AERO_STEP_BYTES,
                "a pass's request moved");
-_Static_assert(offsetof(aero_in_t, dt) == 4U * AERO_FIELDS, "the reading's fields moved");
+_Static_assert(offsetof(aero_in_t, dt) == (4U * AERO_FIELDS), "the reading's fields moved");
 
 static aero_t  s_core;
 static uint8_t s_laid;
@@ -45,6 +45,7 @@ static void put_micro(wr_t *out, float x)
 static cmd_status_t h_aero_lay(rd_t *in, wr_t *out)
 {
   aero_params_t p;
+  cmd_status_t st = CMD_OK;
 
   p.mass = scaled(in, MICRO);
   p.gravity = scaled(in, MICRO);
@@ -80,20 +81,22 @@ static cmd_status_t h_aero_lay(rd_t *in, wr_t *out)
   p.wo_wind = scaled(in, MILLI);
   if (!rd_ok(in))
   {
-    return CMD_ERR_LENGTH;
+    st = CMD_ERR_LENGTH;
   }
-  if (!isfinite(p.mass) || !(p.mass > 0.0f)
-      || !isfinite(p.inertia[0]) || !(p.inertia[0] > 0.0f)
-      || !isfinite(p.inertia[1]) || !(p.inertia[1] > 0.0f)
-      || !isfinite(p.inertia[2]) || !(p.inertia[2] > 0.0f))
+  else if (!isfinite(p.mass) || !(p.mass > 0.0f)
+           || !isfinite(p.inertia[0]) || !(p.inertia[0] > 0.0f)
+           || !isfinite(p.inertia[1]) || !(p.inertia[1] > 0.0f)
+           || !isfinite(p.inertia[2]) || !(p.inertia[2] > 0.0f))
   {
     wr_took(out, "mass and inertia must be positive");
-    return CMD_OK;
   }
-  aero_init(&s_core, &p);
-  s_laid = 1U;
-  wr_took(out, NULL);
-  return CMD_OK;
+  else
+  {
+    aero_init(&s_core, &p);
+    s_laid = 1U;
+    wr_took(out, NULL);
+  }
+  return st;
 }
 
 /** A pass's answer: the cycles it took and SYSCLK; each rotor's thrust, which stand at an end,
@@ -153,33 +156,36 @@ static cmd_status_t h_aero_step(rd_t *in, wr_t *out)
   aero_payload_t flown;
   aero_out_t     got;
   float          fields[AERO_FIELDS];
+  cmd_status_t   st = CMD_OK;
 
   for (int k = 0; k < 28; k++)
   {
     fields[k] = scaled(in, MICRO);
   }
-  memcpy(&read, fields, sizeof(fields));
+  (void)memcpy((uint8_t *)&read, (const uint8_t *)fields, sizeof(fields));
 
   const uint32_t micros = rd_u32(in);
   const uint8_t *raw = rd_bytes(in, (uint16_t)sizeof(flown));
 
   if (!rd_ok(in))
   {
-    return CMD_ERR_LENGTH;
+    st = CMD_ERR_LENGTH;
   }
-  if (s_laid == 0U)
+  else if (s_laid == 0U)
   {
     wr_took(out, "no frame laid: op 0 first");
-    return CMD_OK;
   }
-  read.dt = (float)((double)micros * MICRO);
-  memcpy(&flown, raw, sizeof(flown));
+  else
+  {
+    read.dt = (float)((double)micros * MICRO);
+    (void)memcpy((uint8_t *)&flown, raw, sizeof(flown));
 
-  const uint32_t t0 = Board_Cycles();
+    const uint32_t t0 = Board_Cycles();
 
-  aero_step(&s_core, &flown, &read, &got);
-  answered(out, Board_Cycles() - t0, &got);
-  return CMD_OK;
+    aero_step(&s_core, &flown, &read, &got);
+    answered(out, Board_Cycles() - t0, &got);
+  }
+  return st;
 }
 
 cmd_status_t cmd_aero_op(uint8_t op, rd_t *in, wr_t *out)

@@ -6,23 +6,25 @@
 
 static cmd_status_t h_power_state(wr_t *out)
 {
+  bool ok = true;
+
   wr_u8(out, (uint8_t)BOARD_RAIL_COUNT);
 
-  for (uint8_t rail = 0U; rail < (uint8_t)BOARD_RAIL_COUNT; rail++)
+  for (uint8_t rail = 0U; ok && (rail < (uint8_t)BOARD_RAIL_COUNT); rail++)
   {
     board_rail_state_t st;
 
-    if (!Board_PowerState((board_rail_t)rail, &st))
+    ok = Board_PowerState((board_rail_t)rail, &st);
+    if (ok)
     {
-      return CMD_ERR_DEVICE;
+      wr_u8(out, st.on ? 1U : 0U);
+      wr_u8(out, st.users);
+      wr_u8(out, st.count);
+      wr_u8(out, st.blocked ? 1U : 0U);
+      wr_u8(out, st.leased);
     }
-    wr_u8(out, st.on ? 1U : 0U);
-    wr_u8(out, st.users);
-    wr_u8(out, st.count);
-    wr_u8(out, st.blocked ? 1U : 0U);
-    wr_u8(out, st.leased);
   }
-  return CMD_OK;
+  return ok ? CMD_OK : CMD_ERR_DEVICE;
 }
 
 /* No guard on the gate stage here. */

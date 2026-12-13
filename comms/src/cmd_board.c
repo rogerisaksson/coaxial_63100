@@ -35,73 +35,84 @@ static cmd_status_t h_adc_table(rd_t *in, wr_t *out)
      197 while nine came to 254. */
   const uint8_t start = (rd_left(in) > 0U) ? rd_u8(in) : 0U;
   const uint8_t total = Board_AdcCount();
+  cmd_status_t st = CMD_OK;
 
   if (start >= total)
   {
     wr_u8(out, 0U);
     wr_u8(out, total);
-    return CMD_OK;
   }
-
-  /* Counted first, then written, because the count leads the rows and a
-     writer that ran out halfway would have already sent the wrong one. */
-  uint8_t n = 0U;
-  uint16_t room = (uint16_t)(wr_room(out) - 2U);
-
-  for (uint8_t i = start; i < total; i++)
+  else
   {
-    board_chan_t c;
+    /* Counted first, then written, because the count leads the rows and a
+       writer that ran out halfway would have already sent the wrong one. */
+    uint8_t n = 0U;
+    uint16_t room = (uint16_t)(wr_room(out) - 2U);
+    bool ok = true;
+    bool fits = true;
 
-    if (!Board_AdcChan(i, &c))
+    for (uint8_t i = start; ok && fits && (i < total); i++)
     {
-      return CMD_ERR_DEVICE;
+      board_chan_t c;
+
+      ok = Board_AdcChan(i, &c);
+      if (ok)
+      {
+        const uint16_t cost = (uint16_t)(18U + (uint16_t)strlen(c.pin)
+                                            + (uint16_t)strlen(c.signal));
+
+        fits = (cost <= room);
+        if (fits)
+        {
+          room = (uint16_t)(room - cost);
+          n++;
+        }
+      }
     }
 
-    const uint16_t cost = (uint16_t)(18U + (uint16_t)strlen(c.pin)
-                                        + (uint16_t)strlen(c.signal));
-
-    if (cost > room)
+    if (ok)
     {
-      break;
+      wr_u8(out, n);
     }
-    room = (uint16_t)(room - cost);
-    n++;
+
+    for (uint8_t i = start; ok && (i < (uint8_t)(start + n)); i++)
+    {
+      board_chan_t c;
+      int32_t raw = 0;
+      int32_t uv = 0;
+      int32_t scaled = 0;
+
+      ok = Board_AdcChan(i, &c);
+      if (ok)
+      {
+        ok = Board_AdcRead(i, &raw, &uv, &scaled);
+      }
+      if (ok)
+      {
+        wr_u8(out, c.adc_index);
+        wr_u8(out, c.channel);
+        wr_str(out, c.pin);
+        wr_u8(out, c.differential ? 1U : 0U);
+        wr_str(out, c.signal);
+        wr_i32(out, raw);
+        wr_i32(out, uv);
+        wr_u8(out, c.unit);
+        wr_i32(out, scaled);
+      }
+    }
+
+    if (ok)
+    {
+      /* Appended, so a host that stops at the rows reads what it always did. */
+      wr_u8(out, total);
+      st = wr_ok(out) ? CMD_OK : CMD_ERR_LENGTH;
+    }
+    else
+    {
+      st = CMD_ERR_DEVICE;
+    }
   }
-
-  wr_u8(out, n);
-
-  for (uint8_t i = start; i < (uint8_t)(start + n); i++)
-  {
-    board_chan_t c;
-    int32_t raw = 0;
-    int32_t uv = 0;
-    int32_t scaled = 0;
-
-    if (!Board_AdcChan(i, &c))
-    {
-      return CMD_ERR_DEVICE;
-    }
-
-    if (!Board_AdcRead(i, &raw, &uv, &scaled))
-    {
-      return CMD_ERR_DEVICE;
-    }
-
-    wr_u8(out, c.adc_index);
-    wr_u8(out, c.channel);
-    wr_str(out, c.pin);
-    wr_u8(out, c.differential ? 1U : 0U);
-    wr_str(out, c.signal);
-    wr_i32(out, raw);
-    wr_i32(out, uv);
-    wr_u8(out, c.unit);
-    wr_i32(out, scaled);
-  }
-
-  /* Appended, so a host that stops at the rows reads what it always did. */
-  wr_u8(out, total);
-
-  return wr_ok(out) ? CMD_OK : CMD_ERR_LENGTH;
+  return st;
 }
 
 /* The AFE's switch, the break input and how many hold the rail: the tail
@@ -117,8 +128,6 @@ static void wr_afe(wr_t *out)
 
 static cmd_status_t h_adc_scan(rd_t *in, wr_t *out)
 {
-  (void)in;
-
   int32_t u = 0;
   int32_t v = 0;
   int32_t w = 0;
@@ -126,66 +135,68 @@ static cmd_status_t h_adc_scan(rd_t *in, wr_t *out)
   int32_t dc_mv = 0;
   int32_t ntc_raw = 0;
   int32_t ntc_cc = 0;
+  cmd_status_t st = CMD_OK;
+
+  (void)in;
 
   if (!Board_PhaseRaw(&u, &v, &w))
   {
-    return CMD_ERR_DEVICE;
+    st = CMD_ERR_DEVICE;
   }
-
-  if (!Board_DcBus(&dc_raw, &dc_mv))
+  else if (!Board_DcBus(&dc_raw, &dc_mv))
   {
-    return CMD_ERR_DEVICE;
+    st = CMD_ERR_DEVICE;
   }
+  else
+  {
+    /* The NTC needs the reference, which the AFE powers. */
+    const bool ntc_ok = Board_Ntc(&ntc_raw, &ntc_cc);
 
-  /* The NTC needs the reference, which the AFE powers. */
-  const bool ntc_ok = Board_Ntc(&ntc_raw, &ntc_cc);
-
-  wr_i32(out, u);
-  wr_i32(out, v);
-  wr_i32(out, w);
-  wr_i32(out, dc_raw);
-  wr_i32(out, dc_mv);
-  wr_i32(out, ntc_raw);
-  wr_i32(out, ntc_ok ? ntc_cc : 0);
-  wr_afe(out);
-
-  return CMD_OK;
+    wr_i32(out, u);
+    wr_i32(out, v);
+    wr_i32(out, w);
+    wr_i32(out, dc_raw);
+    wr_i32(out, dc_mv);
+    wr_i32(out, ntc_raw);
+    wr_i32(out, ntc_ok ? ntc_cc : 0);
+    wr_afe(out);
+  }
+  return st;
 }
 
 static cmd_status_t h_adc_noise(rd_t *in, wr_t *out)
 {
   const uint8_t  adc     = rd_u8(in);
   const uint16_t samples = rd_u16(in);
-
-  if ((adc < 1U) || (adc > 3U))
-  {
-    return CMD_ERR_VALUE;
-  }
-
-  if ((samples < 1U) || (samples > BOARD_ADC_BURST_MAX))
-  {
-    return CMD_ERR_VALUE;
-  }
-
   int32_t  mean_uv = 0;
   int32_t  min_raw = 0;
   int32_t  max_raw = 0;
   uint32_t span    = 0U;
   uint32_t sd_uv   = 0U;
+  cmd_status_t st = CMD_OK;
 
-  if (!Board_AdcNoise(adc, samples, &mean_uv, &min_raw, &max_raw, &span, &sd_uv))
+  if ((adc < 1U) || (adc > 3U))
   {
-    return CMD_ERR_DEVICE;
+    st = CMD_ERR_VALUE;
   }
-
-  wr_u16(out, samples);
-  wr_i32(out, mean_uv);
-  wr_i32(out, min_raw);
-  wr_i32(out, max_raw);
-  wr_u32(out, span);
-  wr_u32(out, sd_uv);
-
-  return CMD_OK;
+  else if ((samples < 1U) || (samples > BOARD_ADC_BURST_MAX))
+  {
+    st = CMD_ERR_VALUE;
+  }
+  else if (!Board_AdcNoise(adc, samples, &mean_uv, &min_raw, &max_raw, &span, &sd_uv))
+  {
+    st = CMD_ERR_DEVICE;
+  }
+  else
+  {
+    wr_u16(out, samples);
+    wr_i32(out, mean_uv);
+    wr_i32(out, min_raw);
+    wr_i32(out, max_raw);
+    wr_u32(out, span);
+    wr_u32(out, sd_uv);
+  }
+  return st;
 }
 
 static cmd_status_t h_clock(rd_t *in, wr_t *out)
@@ -205,33 +216,32 @@ static cmd_status_t h_clock(rd_t *in, wr_t *out)
 
 static cmd_status_t h_afe(rd_t *in, wr_t *out)
 {
-  const uint8_t action = rd_u8(in);
-
-  if (action > 3U)
-  {
-    return CMD_ERR_VALUE;
-  }
-
   /* 0 read, 1 off, 2 on, 3 toggle. Flat because the table is the branch. */
   static const int8_t NEXT[4] = { -1, 0, 1, -2 };
-  const int8_t want = NEXT[action];
+  const uint8_t action = rd_u8(in);
+  cmd_status_t st = CMD_ERR_VALUE;
 
-  /* Through the reference count, not the pin. */
-  const int on = (want == -2) ? (Board_AfeOn() ? 0 : 1) : want;
-
-  if (on == 0)
+  if (action <= 3U)
   {
-    (void)Board_PowerRelease(BOARD_RAIL_AFE, BOARD_USER_HOST);
+    const int8_t want = NEXT[action];
+
+    /* Through the reference count, not the pin. */
+    const int on = (want == -2) ? (Board_AfeOn() ? 0 : 1) : want;
+
+    if (on == 0)
+    {
+      (void)Board_PowerRelease(BOARD_RAIL_AFE, BOARD_USER_HOST);
+    }
+
+    if (on == 1)
+    {
+      (void)Board_PowerAcquire(BOARD_RAIL_AFE, BOARD_USER_HOST);
+    }
+
+    wr_afe(out);
+    st = CMD_OK;
   }
-
-  if (on == 1)
-  {
-    (void)Board_PowerAcquire(BOARD_RAIL_AFE, BOARD_USER_HOST);
-  }
-
-  wr_afe(out);
-
-  return CMD_OK;
+  return st;
 }
 
 static cmd_status_t h_analog_burst(rd_t *in, wr_t *out)
@@ -239,6 +249,11 @@ static cmd_status_t h_analog_burst(rd_t *in, wr_t *out)
   const uint16_t mask     = rd_u16(in);
   const uint16_t samples  = rd_u16(in);
   const uint32_t interval = rd_u32(in);
+  board_burst_t stats[BOARD_BURST_MAX_CHAN];
+  uint8_t       count = 0U;
+  uint32_t      elapsed = 0U;
+  uint16_t      locked = 0U;
+  cmd_status_t  st = CMD_OK;
 
   /* The three limits Board_AdcBurst enforces, checked here as well, so that
      its own false can mean what h_adc_noise's already does: the device
@@ -246,34 +261,29 @@ static cmd_status_t h_analog_burst(rd_t *in, wr_t *out)
   if ((mask == 0U) || (samples < 1U) || (samples > BOARD_BURST_MAX_SAMPLES) ||
       (((uint64_t)samples * (uint64_t)interval) > (uint64_t)BOARD_BURST_MAX_US))
   {
-    return CMD_ERR_VALUE;
+    st = CMD_ERR_VALUE;
   }
-
-  board_burst_t stats[BOARD_BURST_MAX_CHAN];
-  uint8_t       count = 0U;
-  uint32_t      elapsed = 0U;
-  uint16_t      locked = 0U;
-
-  if (!Board_AdcBurst(mask, samples, interval, stats, &count, &elapsed, &locked))
+  else if (!Board_AdcBurst(mask, samples, interval, stats, &count, &elapsed, &locked))
   {
-    return CMD_ERR_DEVICE;
+    st = CMD_ERR_DEVICE;
   }
-
-  wr_u16(out, samples);
-  wr_u32(out, elapsed);
-  wr_u8(out, count);
-
-  for (uint8_t i = 0U; i < count; i++)
+  else
   {
-    wr_u8(out, stats[i].index);
-    wr_i32(out, stats[i].mean_milliraw);
-    wr_i32(out, stats[i].min_raw);
-    wr_i32(out, stats[i].max_raw);
-    wr_u32(out, stats[i].sd_milliraw);
-  }
-  wr_u16(out, locked);
+    wr_u16(out, samples);
+    wr_u32(out, elapsed);
+    wr_u8(out, count);
 
-  return CMD_OK;
+    for (uint8_t i = 0U; i < count; i++)
+    {
+      wr_u8(out, stats[i].index);
+      wr_i32(out, stats[i].mean_milliraw);
+      wr_i32(out, stats[i].min_raw);
+      wr_i32(out, stats[i].max_raw);
+      wr_u32(out, stats[i].sd_milliraw);
+    }
+    wr_u16(out, locked);
+  }
+  return st;
 }
 
 static cmd_status_t h_self_test(rd_t *in, wr_t *out)
@@ -344,6 +354,7 @@ static cmd_status_t h_console(rd_t *in, wr_t *out)
 static cmd_status_t analog_rows(wr_t *out)
 {
   const uint8_t analog = Board_AdcCount();
+  cmd_status_t st = CMD_OK;
 
   wr_u8(out, analog);
 
@@ -353,7 +364,8 @@ static cmd_status_t analog_rows(wr_t *out)
 
     if (!Board_AdcChan(i, &c))
     {
-      return CMD_ERR_DEVICE;
+      st = CMD_ERR_DEVICE;
+      break;
     }
 
     wr_u8(out, i);
@@ -366,7 +378,7 @@ static cmd_status_t analog_rows(wr_t *out)
     wr_u8(out, c.unit);
   }
 
-  return CMD_OK;
+  return st;
 }
 
 /** Kinds 1 and 2, paged from an optional `first`. */
@@ -377,6 +389,7 @@ static cmd_status_t pin_page(rd_t *in, wr_t *out, bool want_io)
   uint8_t matching = 0U;
   uint8_t sent = 0U;
   uint8_t seen = 0U;
+  cmd_status_t st = CMD_ERR_VALUE;
 
   for (uint8_t i = 0U; i < rows; i++)
   {
@@ -388,52 +401,55 @@ static cmd_status_t pin_page(rd_t *in, wr_t *out, bool want_io)
     }
   }
 
-  if (first > matching)
+  if (first <= matching)
   {
-    return CMD_ERR_VALUE;
+    bool ok = true;
+
+    wr_u8(out, matching);
+    wr_u8(out, first);
+    wr_u8(out, 0U);              /* how many follow - filled in below */
+
+    uint8_t *count_at = &out->buf[out->len - 1U];
+
+    for (uint8_t i = 0U; ok && (i < rows); i++)
+    {
+      board_dchan_t d;
+
+      ok = Board_DigitalChan(i, &d);
+      if (ok && (d.usable == want_io))
+      {
+        const bool before = (seen < first);
+
+        seen++;
+        if (!before)
+        {
+          if ((out->len + PIN_RECORD_MAX) > out->cap)
+          {
+            break;
+          }
+
+          wr_str(out, d.pin);
+          wr_u8(out, d.dir);
+          wr_str(out, d.signal);
+          sent++;
+        }
+      }
+    }
+
+    if (ok)
+    {
+      *count_at = sent;
+    }
+    st = ok ? CMD_OK : CMD_ERR_DEVICE;
   }
-
-  wr_u8(out, matching);
-  wr_u8(out, first);
-  wr_u8(out, 0U);              /* how many follow - filled in below */
-
-  uint8_t *count_at = &out->buf[out->len - 1U];
-
-  for (uint8_t i = 0U; i < rows; i++)
-  {
-    board_dchan_t d;
-
-    if (!Board_DigitalChan(i, &d))
-    {
-      return CMD_ERR_DEVICE;
-    }
-    if (d.usable != want_io)
-    {
-      continue;
-    }
-    if (seen++ < first)
-    {
-      continue;
-    }
-    if ((out->len + PIN_RECORD_MAX) > out->cap)
-    {
-      break;
-    }
-
-    wr_str(out, d.pin);
-    wr_u8(out, d.dir);
-    wr_str(out, d.signal);
-    sent++;
-  }
-
-  *count_at = sent;
-  return CMD_OK;
+  return st;
 }
 
 /** Kind 3: the subsystems, one per command table. */
 static cmd_status_t subsystem_rows(wr_t *out)
 {
   const uint8_t groups = cmd_group_count();
+  cmd_status_t st = CMD_OK;
 
   wr_u8(out, groups);
 
@@ -443,7 +459,8 @@ static cmd_status_t subsystem_rows(wr_t *out)
 
     if (g == NULL)
     {
-      return CMD_ERR_DEVICE;
+      st = CMD_ERR_DEVICE;
+      break;
     }
 
     wr_str(out, g->name);
@@ -451,7 +468,7 @@ static cmd_status_t subsystem_rows(wr_t *out)
     wr_u8(out, g->commands);
   }
 
-  return CMD_OK;
+  return st;
 }
 
 /** Kind 4: the fitted parts, paged from an optional `first`. */
@@ -460,84 +477,89 @@ static cmd_status_t parts_page(rd_t *in, wr_t *out)
   const uint8_t total = Board_PartCount();
   const uint8_t first = (rd_left(in) > 0U) ? rd_u8(in) : 0U;
   uint8_t sent = 0U;
+  cmd_status_t st = CMD_ERR_VALUE;
 
-  if (first > total)
+  if (first <= total)
   {
-    return CMD_ERR_VALUE;
-  }
+    bool ok = true;
 
-  wr_u8(out, total);
-  wr_u8(out, first);
-  wr_u8(out, 0U);              /* how many follow - filled in below */
+    wr_u8(out, total);
+    wr_u8(out, first);
+    wr_u8(out, 0U);              /* how many follow - filled in below */
 
-  uint8_t *count_at = &out->buf[out->len - 1U];
+    uint8_t *count_at = &out->buf[out->len - 1U];
 
-  for (uint8_t i = first; i < total; i++)
-  {
-    board_part_t part;
-
-    if ((out->len + PART_RECORD_MAX) > out->cap)
+    for (uint8_t i = first; ok && (i < total); i++)
     {
-      break;
+      board_part_t part;
+
+      if ((out->len + PART_RECORD_MAX) > out->cap)
+      {
+        break;
+      }
+      ok = Board_Part(i, &part);
+      if (ok)
+      {
+        wr_str(out, part.name);
+        wr_str(out, part.what);
+        wr_str(out, part.where);
+        wr_str(out, part.power);
+        wr_u8(out, part.state);
+        sent++;
+      }
     }
-    if (!Board_Part(i, &part))
+
+    if (ok)
     {
-      return CMD_ERR_DEVICE;
+      *count_at = sent;
     }
-
-    wr_str(out, part.name);
-    wr_str(out, part.what);
-    wr_str(out, part.where);
-    wr_str(out, part.power);
-    wr_u8(out, part.state);
-    sent++;
+    st = ok ? CMD_OK : CMD_ERR_DEVICE;
   }
-
-  *count_at = sent;
-  return CMD_OK;
+  return st;
 }
 
 static cmd_status_t h_channels(rd_t *in, wr_t *out)
 {
-  /* The map, and only the map - no reading. */
-  if (rd_left(in) < 1U)
-  {
-    return CMD_ERR_LENGTH;
-  }
+  cmd_status_t st = CMD_ERR_LENGTH;
 
-  switch (rd_u8(in))
+  /* The map, and only the map - no reading. */
+  if (rd_left(in) >= 1U)
   {
-    case CHANNELS_ANALOG:     return analog_rows(out);
-    case CHANNELS_DIGITAL:    return pin_page(in, out, true);
-    case CHANNELS_RESERVED:   return pin_page(in, out, false);
-    case CHANNELS_SUBSYSTEMS: return subsystem_rows(out);
-    case CHANNELS_PARTS:      return parts_page(in, out);
-    default:                  return CMD_ERR_VALUE;
+    switch (rd_u8(in))
+    {
+      case CHANNELS_ANALOG:     st = analog_rows(out);         break;
+      case CHANNELS_DIGITAL:    st = pin_page(in, out, true);  break;
+      case CHANNELS_RESERVED:   st = pin_page(in, out, false); break;
+      case CHANNELS_SUBSYSTEMS: st = subsystem_rows(out);      break;
+      case CHANNELS_PARTS:      st = parts_page(in, out);      break;
+      default:                  st = CMD_ERR_VALUE;            break;
+    }
   }
+  return st;
 }
 
 /* The whole command set, in one place. */
-static const cmd_desc_t CMD_TABLE[] =
-{
-  { CMD_VERSION,    "version",    0U,               h_version    },
-  /* Variable: an optional start index, so the table is not bounded by one
-     reply. */
-  { CMD_ADC_TABLE,  "adc_table",  CMD_LEN_VARIABLE, h_adc_table  },
-  { CMD_ADC_SCAN,   "adc_scan",   0U,               h_adc_scan   },
-  { CMD_ADC_NOISE,  "adc_noise",  3U,               h_adc_noise  },
-  { CMD_CLOCK,      "clock",      0U,               h_clock      },
-  { CMD_AFE,        "afe",        1U,               h_afe        },
-  { CMD_LINK_STATS, "link_stats", 0U,               h_link_stats },
-  { CMD_ANALOG_BURST, "analog_burst", 8U,          h_analog_burst },
-  { CMD_SELF_TEST,  "self_test",  0U,               h_self_test  },
-  /* Variable: the kind byte, and a start index behind it for the paged
-     sections. */
-  { CMD_CHANNELS,   "channels",   CMD_LEN_VARIABLE, h_channels   },
-  { CMD_CONSOLE,    "console",    0U,               h_console    },
-};
-
 const cmd_desc_t *cmd_board_table(uint8_t *count)
 {
+  static const cmd_desc_t CMD_TABLE[] =
+  {
+    { CMD_VERSION,    "version",    0U,               h_version    },
+    /* Variable: an optional start index, so the table is not bounded by one
+       reply. */
+    { CMD_ADC_TABLE,  "adc_table",  CMD_LEN_VARIABLE, h_adc_table  },
+    { CMD_ADC_SCAN,   "adc_scan",   0U,               h_adc_scan   },
+    { CMD_ADC_NOISE,  "adc_noise",  3U,               h_adc_noise  },
+    { CMD_CLOCK,      "clock",      0U,               h_clock      },
+    { CMD_AFE,        "afe",        1U,               h_afe        },
+    { CMD_LINK_STATS, "link_stats", 0U,               h_link_stats },
+    { CMD_ANALOG_BURST, "analog_burst", 8U,          h_analog_burst },
+    { CMD_SELF_TEST,  "self_test",  0U,               h_self_test  },
+    /* Variable: the kind byte, and a start index behind it for the paged
+       sections. */
+    { CMD_CHANNELS,   "channels",   CMD_LEN_VARIABLE, h_channels   },
+    { CMD_CONSOLE,    "console",    0U,               h_console    },
+  };
+
   *count = (uint8_t)(sizeof(CMD_TABLE) / sizeof(CMD_TABLE[0]));
   return CMD_TABLE;
 }

@@ -51,17 +51,13 @@ static bool span_overflows(uint16_t addr, uint16_t qty)
 static mb_exception_t check_span(const mb_slave_t *s, mb_table_t table,
                                  uint16_t addr, uint16_t qty, bool for_write)
 {
-  if (span_overflows(addr, qty))
-  {
-    return MB_EX_ILLEGAL_DATA_ADDRESS;
-  }
+  mb_exception_t ex = MB_EX_ILLEGAL_DATA_ADDRESS;
 
-  if (s->model->validate_range == NULL)
+  if (!span_overflows(addr, qty) && (s->model->validate_range != NULL))
   {
-    return MB_EX_ILLEGAL_DATA_ADDRESS;
+    ex = s->model->validate_range(s->model->ctx, table, addr, qty, for_write);
   }
-
-  return s->model->validate_range(s->model->ctx, table, addr, qty, for_write);
+  return ex;
 }
 
 /* ---- bit reads: FC 0x01, 0x02 ------------------------------------------ */
@@ -71,56 +67,53 @@ static size_t do_read_bits(mb_slave_t *s, mb_table_t table, uint8_t fc,
 {
   const uint16_t addr = rd_u16(&req[1]);
   const uint16_t qty  = rd_u16(&req[3]);
+  const uint8_t nbytes = (uint8_t)((qty + 7U) / 8U);
+  mb_exception_t ex;
 
   if ((qty < 1U) || (qty > MB_MAX_READ_BITS))
   {
-    return make_exception(rsp, fc, MB_EX_ILLEGAL_DATA_VALUE);
+    ex = MB_EX_ILLEGAL_DATA_VALUE;
   }
-
-  if (s->model->read_bit == NULL)
+  else if (s->model->read_bit == NULL)
   {
-    return make_exception(rsp, fc, MB_EX_ILLEGAL_FUNCTION);
+    ex = MB_EX_ILLEGAL_FUNCTION;
   }
-
-  mb_exception_t ex = check_span(s, table, addr, qty, false);
-  if (ex != MB_EX_NONE)
+  else
   {
-    return make_exception(rsp, fc, ex);
+    ex = check_span(s, table, addr, qty, false);
   }
-
-  const uint8_t nbytes = (uint8_t)((qty + 7U) / 8U);
 
   /* The quantity limits above already guarantee this fits a 253-byte PDU, so
      a buffer too small to hold the answer is this server's problem and not
      the request's: SERVER DEVICE FAILURE, not ILLEGAL DATA VALUE. */
-  if ((size_t)(2U + nbytes) > rsp_cap)
+  if ((ex == MB_EX_NONE) && ((2U + (size_t)nbytes) > rsp_cap))
   {
-    return make_exception(rsp, fc, MB_EX_SERVER_DEVICE_FAILURE);
+    ex = MB_EX_SERVER_DEVICE_FAILURE;
   }
 
-  rsp[0] = fc;
-  rsp[1] = nbytes;
-  memset(&rsp[2], 0, nbytes);
-
-  for (uint16_t i = 0U; i < qty; i++)
+  if (ex == MB_EX_NONE)
   {
-    bool bit = false;
+    uint16_t i = 0U;
 
-    ex = s->model->read_bit(s->model->ctx, table, (uint16_t)(addr + i), &bit);
-    if (ex != MB_EX_NONE)
+    rsp[0] = fc;
+    rsp[1] = nbytes;
+    (void)memset(&rsp[2], 0, nbytes);
+    while ((ex == MB_EX_NONE) && (i < qty))
     {
-      return make_exception(rsp, fc, ex);
-    }
+      bool bit = false;
 
-    if (bit)
-    {
-      /* Bits pack LSB-first within each byte: the item at the starting
-         address is bit 0 of the first data byte. */
-      rsp[2U + (i / 8U)] |= (uint8_t)(1U << (i % 8U));
+      ex = s->model->read_bit(s->model->ctx, table, (uint16_t)(addr + i), &bit);
+      if ((ex == MB_EX_NONE) && bit)
+      {
+        /* Bits pack LSB-first within each byte: the item at the starting
+           address is bit 0 of the first data byte. */
+        rsp[2U + (i / 8U)] |= (uint8_t)(1U << (i % 8U));
+      }
+      i++;
     }
   }
 
-  return (size_t)(2U + nbytes);
+  return (ex == MB_EX_NONE) ? (2U + (size_t)nbytes) : make_exception(rsp, fc, ex);
 }
 
 /* ---- register reads: FC 0x03, 0x04 ------------------------------------- */
@@ -130,45 +123,46 @@ static size_t do_read_regs(mb_slave_t *s, mb_table_t table, uint8_t fc,
 {
   const uint16_t addr = rd_u16(&req[1]);
   const uint16_t qty  = rd_u16(&req[3]);
+  mb_exception_t ex;
 
   if ((qty < 1U) || (qty > MB_MAX_READ_REGS))
   {
-    return make_exception(rsp, fc, MB_EX_ILLEGAL_DATA_VALUE);
+    ex = MB_EX_ILLEGAL_DATA_VALUE;
+  }
+  else if (s->model->read_reg == NULL)
+  {
+    ex = MB_EX_ILLEGAL_FUNCTION;
+  }
+  else
+  {
+    ex = check_span(s, table, addr, qty, false);
   }
 
-  if (s->model->read_reg == NULL)
+  if ((ex == MB_EX_NONE) && ((2U + ((size_t)qty * 2U)) > rsp_cap))
   {
-    return make_exception(rsp, fc, MB_EX_ILLEGAL_FUNCTION);
+    ex = MB_EX_SERVER_DEVICE_FAILURE;
   }
 
-  mb_exception_t ex = check_span(s, table, addr, qty, false);
-  if (ex != MB_EX_NONE)
+  if (ex == MB_EX_NONE)
   {
-    return make_exception(rsp, fc, ex);
-  }
+    uint16_t i = 0U;
 
-  if ((size_t)(2U + (qty * 2U)) > rsp_cap)
-  {
-    return make_exception(rsp, fc, MB_EX_SERVER_DEVICE_FAILURE);
-  }
-
-  rsp[0] = fc;
-  rsp[1] = (uint8_t)(qty * 2U);
-
-  for (uint16_t i = 0U; i < qty; i++)
-  {
-    uint16_t v = 0U;
-
-    ex = s->model->read_reg(s->model->ctx, table, (uint16_t)(addr + i), &v);
-    if (ex != MB_EX_NONE)
+    rsp[0] = fc;
+    rsp[1] = (uint8_t)(qty * 2U);
+    while ((ex == MB_EX_NONE) && (i < qty))
     {
-      return make_exception(rsp, fc, ex);
-    }
+      uint16_t v = 0U;
 
-    wr_u16(&rsp[2U + (i * 2U)], v);
+      ex = s->model->read_reg(s->model->ctx, table, (uint16_t)(addr + i), &v);
+      if (ex == MB_EX_NONE)
+      {
+        wr_u16(&rsp[2U + (i * 2U)], v);
+      }
+      i++;
+    }
   }
 
-  return (size_t)(2U + (qty * 2U));
+  return (ex == MB_EX_NONE) ? (2U + ((size_t)qty * 2U)) : make_exception(rsp, fc, ex);
 }
 
 /* ---- FC 0x05 write single coil ----------------------------------------- */
@@ -177,33 +171,33 @@ static size_t do_write_single_coil(mb_slave_t *s, const uint8_t *req, uint8_t *r
 {
   const uint16_t addr = rd_u16(&req[1]);
   const uint16_t val  = rd_u16(&req[3]);
+  mb_exception_t ex;
 
   /* The spec allows exactly two values here. */
   if ((val != MB_COIL_ON) && (val != MB_COIL_OFF))
   {
-    return make_exception(rsp, MB_FC_WRITE_SINGLE_COIL, MB_EX_ILLEGAL_DATA_VALUE);
+    ex = MB_EX_ILLEGAL_DATA_VALUE;
   }
-
-  if (s->model->write_bit == NULL)
+  else if (s->model->write_bit == NULL)
   {
-    return make_exception(rsp, MB_FC_WRITE_SINGLE_COIL, MB_EX_ILLEGAL_FUNCTION);
+    ex = MB_EX_ILLEGAL_FUNCTION;
   }
-
-  mb_exception_t ex = check_span(s, MB_TABLE_COIL, addr, 1U, true);
-  if (ex != MB_EX_NONE)
+  else
   {
-    return make_exception(rsp, MB_FC_WRITE_SINGLE_COIL, ex);
+    ex = check_span(s, MB_TABLE_COIL, addr, 1U, true);
   }
 
-  ex = s->model->write_bit(s->model->ctx, addr, (val == MB_COIL_ON));
-  if (ex != MB_EX_NONE)
+  if (ex == MB_EX_NONE)
   {
-    return make_exception(rsp, MB_FC_WRITE_SINGLE_COIL, ex);
+    ex = s->model->write_bit(s->model->ctx, addr, (val == MB_COIL_ON));
   }
 
-  /* A successful write echoes the request verbatim. */
-  memcpy(rsp, req, MB_WRITE_SINGLE_LEN);
-  return MB_WRITE_SINGLE_LEN;
+  if (ex == MB_EX_NONE)
+  {
+    /* A successful write echoes the request verbatim. */
+    (void)memcpy(rsp, req, MB_WRITE_SINGLE_LEN);
+  }
+  return (ex == MB_EX_NONE) ? MB_WRITE_SINGLE_LEN : make_exception(rsp, MB_FC_WRITE_SINGLE_COIL, ex);
 }
 
 /* ---- FC 0x06 write single register ------------------------------------- */
@@ -212,26 +206,23 @@ static size_t do_write_single_reg(mb_slave_t *s, const uint8_t *req, uint8_t *rs
 {
   const uint16_t addr = rd_u16(&req[1]);
   const uint16_t val  = rd_u16(&req[3]);
+  mb_exception_t ex = MB_EX_ILLEGAL_FUNCTION;
 
-  if (s->model->write_reg == NULL)
+  if (s->model->write_reg != NULL)
   {
-    return make_exception(rsp, MB_FC_WRITE_SINGLE_REG, MB_EX_ILLEGAL_FUNCTION);
+    ex = check_span(s, MB_TABLE_HOLDING_REG, addr, 1U, true);
   }
 
-  mb_exception_t ex = check_span(s, MB_TABLE_HOLDING_REG, addr, 1U, true);
-  if (ex != MB_EX_NONE)
+  if (ex == MB_EX_NONE)
   {
-    return make_exception(rsp, MB_FC_WRITE_SINGLE_REG, ex);
+    ex = s->model->write_reg(s->model->ctx, addr, val);
   }
 
-  ex = s->model->write_reg(s->model->ctx, addr, val);
-  if (ex != MB_EX_NONE)
+  if (ex == MB_EX_NONE)
   {
-    return make_exception(rsp, MB_FC_WRITE_SINGLE_REG, ex);
+    (void)memcpy(rsp, req, MB_WRITE_SINGLE_LEN);
   }
-
-  memcpy(rsp, req, MB_WRITE_SINGLE_LEN);
-  return MB_WRITE_SINGLE_LEN;
+  return (ex == MB_EX_NONE) ? MB_WRITE_SINGLE_LEN : make_exception(rsp, MB_FC_WRITE_SINGLE_REG, ex);
 }
 
 /* ---- FC 0x0F write multiple coils -------------------------------------- */
@@ -242,46 +233,48 @@ static size_t do_write_multi_coils(mb_slave_t *s, const uint8_t *req, size_t req
   const uint16_t addr   = rd_u16(&req[1]);
   const uint16_t qty    = rd_u16(&req[3]);
   const uint8_t  nbytes = req[5];
+  mb_exception_t ex;
 
   if ((qty < 1U) || (qty > MB_MAX_WRITE_BITS) ||
       (nbytes != (uint8_t)((qty + 7U) / 8U)))
   {
-    return make_exception(rsp, MB_FC_WRITE_MULTIPLE_COILS, MB_EX_ILLEGAL_DATA_VALUE);
+    ex = MB_EX_ILLEGAL_DATA_VALUE;
+  }
+  else if (req_len != (6U + (size_t)nbytes))
+  {
+    /* The byte count must also agree with what actually arrived, or the loop
+       below would read past the end of the frame. */
+    ex = MB_EX_ILLEGAL_DATA_VALUE;
+  }
+  else if (s->model->write_bit == NULL)
+  {
+    ex = MB_EX_ILLEGAL_FUNCTION;
+  }
+  else
+  {
+    ex = check_span(s, MB_TABLE_COIL, addr, qty, true);
   }
 
-  /* The byte count must also agree with what actually arrived, or the loop
-     below would read past the end of the frame. */
-  if (req_len != (size_t)(6U + nbytes))
+  if (ex == MB_EX_NONE)
   {
-    return make_exception(rsp, MB_FC_WRITE_MULTIPLE_COILS, MB_EX_ILLEGAL_DATA_VALUE);
-  }
+    uint16_t i = 0U;
 
-  if (s->model->write_bit == NULL)
-  {
-    return make_exception(rsp, MB_FC_WRITE_MULTIPLE_COILS, MB_EX_ILLEGAL_FUNCTION);
-  }
-
-  mb_exception_t ex = check_span(s, MB_TABLE_COIL, addr, qty, true);
-  if (ex != MB_EX_NONE)
-  {
-    return make_exception(rsp, MB_FC_WRITE_MULTIPLE_COILS, ex);
-  }
-
-  for (uint16_t i = 0U; i < qty; i++)
-  {
-    const bool bit = ((req[6U + (i / 8U)] >> (i % 8U)) & 1U) != 0U;
-
-    ex = s->model->write_bit(s->model->ctx, (uint16_t)(addr + i), bit);
-    if (ex != MB_EX_NONE)
+    while ((ex == MB_EX_NONE) && (i < qty))
     {
-      return make_exception(rsp, MB_FC_WRITE_MULTIPLE_COILS, ex);
+      const bool bit = ((req[6U + (i / 8U)] >> (i % 8U)) & 1U) != 0U;
+
+      ex = s->model->write_bit(s->model->ctx, (uint16_t)(addr + i), bit);
+      i++;
     }
   }
 
-  rsp[0] = MB_FC_WRITE_MULTIPLE_COILS;
-  wr_u16(&rsp[1], addr);
-  wr_u16(&rsp[3], qty);
-  return 5U;
+  if (ex == MB_EX_NONE)
+  {
+    rsp[0] = MB_FC_WRITE_MULTIPLE_COILS;
+    wr_u16(&rsp[1], addr);
+    wr_u16(&rsp[3], qty);
+  }
+  return (ex == MB_EX_NONE) ? 5U : make_exception(rsp, MB_FC_WRITE_MULTIPLE_COILS, ex);
 }
 
 /* ---- FC 0x10 write multiple registers ---------------------------------- */
@@ -292,57 +285,58 @@ static size_t do_write_multi_regs(mb_slave_t *s, const uint8_t *req, size_t req_
   const uint16_t addr   = rd_u16(&req[1]);
   const uint16_t qty    = rd_u16(&req[3]);
   const uint8_t  nbytes = req[5];
+  mb_exception_t ex;
 
   if ((qty < 1U) || (qty > MB_MAX_WRITE_REGS) || (nbytes != (uint8_t)(qty * 2U)))
   {
-    return make_exception(rsp, MB_FC_WRITE_MULTIPLE_REGS, MB_EX_ILLEGAL_DATA_VALUE);
+    ex = MB_EX_ILLEGAL_DATA_VALUE;
   }
-
-  if (req_len != (size_t)(6U + nbytes))
+  else if (req_len != (6U + (size_t)nbytes))
   {
-    return make_exception(rsp, MB_FC_WRITE_MULTIPLE_REGS, MB_EX_ILLEGAL_DATA_VALUE);
+    ex = MB_EX_ILLEGAL_DATA_VALUE;
   }
-
-  if (s->model->write_reg == NULL)
+  else if (s->model->write_reg == NULL)
   {
-    return make_exception(rsp, MB_FC_WRITE_MULTIPLE_REGS, MB_EX_ILLEGAL_FUNCTION);
+    ex = MB_EX_ILLEGAL_FUNCTION;
   }
-
-  mb_exception_t ex = check_span(s, MB_TABLE_HOLDING_REG, addr, qty, true);
-  if (ex != MB_EX_NONE)
+  else
   {
-    return make_exception(rsp, MB_FC_WRITE_MULTIPLE_REGS, ex);
+    ex = check_span(s, MB_TABLE_HOLDING_REG, addr, qty, true);
   }
 
   /* check_span only proves every address in the span is writable, not that
      every VALUE in the request is. */
-  if (s->model->validate_reg_value != NULL)
+  if ((ex == MB_EX_NONE) && (s->model->validate_reg_value != NULL))
   {
-    for (uint16_t i = 0U; i < qty; i++)
+    uint16_t i = 0U;
+
+    while ((ex == MB_EX_NONE) && (i < qty))
     {
       ex = s->model->validate_reg_value(s->model->ctx, (uint16_t)(addr + i),
                                         rd_u16(&req[6U + (i * 2U)]));
-      if (ex != MB_EX_NONE)
-      {
-        return make_exception(rsp, MB_FC_WRITE_MULTIPLE_REGS, ex);
-      }
+      i++;
     }
   }
 
-  for (uint16_t i = 0U; i < qty; i++)
+  if (ex == MB_EX_NONE)
   {
-    ex = s->model->write_reg(s->model->ctx, (uint16_t)(addr + i),
-                             rd_u16(&req[6U + (i * 2U)]));
-    if (ex != MB_EX_NONE)
+    uint16_t i = 0U;
+
+    while ((ex == MB_EX_NONE) && (i < qty))
     {
-      return make_exception(rsp, MB_FC_WRITE_MULTIPLE_REGS, ex);
+      ex = s->model->write_reg(s->model->ctx, (uint16_t)(addr + i),
+                               rd_u16(&req[6U + (i * 2U)]));
+      i++;
     }
   }
 
-  rsp[0] = MB_FC_WRITE_MULTIPLE_REGS;
-  wr_u16(&rsp[1], addr);
-  wr_u16(&rsp[3], qty);
-  return 5U;
+  if (ex == MB_EX_NONE)
+  {
+    rsp[0] = MB_FC_WRITE_MULTIPLE_REGS;
+    wr_u16(&rsp[1], addr);
+    wr_u16(&rsp[3], qty);
+  }
+  return (ex == MB_EX_NONE) ? 5U : make_exception(rsp, MB_FC_WRITE_MULTIPLE_REGS, ex);
 }
 
 /* ---- FC 0x17 read/write multiple registers ------------------------------ */
@@ -357,96 +351,103 @@ static size_t do_read_write_regs(mb_slave_t *s, const uint8_t *req, size_t req_l
   const uint16_t w_addr = rd_u16(&req[5]);
   const uint16_t w_qty  = rd_u16(&req[7]);
   const uint8_t  nbytes = req[9];
+  mb_exception_t ex;
+  uint16_t i = 0U;
 
   if ((r_qty < 1U) || (r_qty > MB_MAX_READ_REGS) || (w_qty < 1U) || (w_qty > MB_MAX_RW_WRITE_REGS)
-      || (nbytes != (uint8_t)(w_qty * 2U)) || (req_len != (size_t)(10U + nbytes)))
+      || (nbytes != (uint8_t)(w_qty * 2U)) || (req_len != (10U + (size_t)nbytes)))
   {
-    return make_exception(rsp, MB_FC_READ_WRITE_REGS, MB_EX_ILLEGAL_DATA_VALUE);
+    ex = MB_EX_ILLEGAL_DATA_VALUE;
   }
-  if ((s->model->write_reg == NULL) || (s->model->read_reg == NULL))
+  else if ((s->model->write_reg == NULL) || (s->model->read_reg == NULL))
   {
-    return make_exception(rsp, MB_FC_READ_WRITE_REGS, MB_EX_ILLEGAL_FUNCTION);
+    ex = MB_EX_ILLEGAL_FUNCTION;
   }
-  mb_exception_t ex = check_span(s, MB_TABLE_HOLDING_REG, r_addr, r_qty, false);
+  else
+  {
+    ex = check_span(s, MB_TABLE_HOLDING_REG, r_addr, r_qty, false);
+  }
   if (ex == MB_EX_NONE)
   {
     ex = check_span(s, MB_TABLE_HOLDING_REG, w_addr, w_qty, true);
   }
-  if (ex != MB_EX_NONE)
+  if ((ex == MB_EX_NONE) && ((2U + ((size_t)r_qty * 2U)) > rsp_cap))
   {
-    return make_exception(rsp, MB_FC_READ_WRITE_REGS, ex);
+    ex = MB_EX_SERVER_DEVICE_FAILURE;
   }
-  if ((size_t)(2U + (r_qty * 2U)) > rsp_cap)
-  {
-    return make_exception(rsp, MB_FC_READ_WRITE_REGS, MB_EX_SERVER_DEVICE_FAILURE);
-  }
-  for (uint16_t i = 0U; (i < w_qty) && (s->model->validate_reg_value != NULL); i++)
+  while ((ex == MB_EX_NONE) && (i < w_qty) && (s->model->validate_reg_value != NULL))
   {
     ex = s->model->validate_reg_value(s->model->ctx, (uint16_t)(w_addr + i), rd_u16(&req[10U + (i * 2U)]));
-    if (ex != MB_EX_NONE)
-    {
-      return make_exception(rsp, MB_FC_READ_WRITE_REGS, ex);
-    }
+    i++;
   }
-  for (uint16_t i = 0U; i < w_qty; i++)
+  i = 0U;
+  while ((ex == MB_EX_NONE) && (i < w_qty))
   {
     ex = s->model->write_reg(s->model->ctx, (uint16_t)(w_addr + i), rd_u16(&req[10U + (i * 2U)]));
-    if (ex != MB_EX_NONE)
-    {
-      return make_exception(rsp, MB_FC_READ_WRITE_REGS, ex);
-    }
+    i++;
   }
-  rsp[0] = MB_FC_READ_WRITE_REGS;
-  rsp[1] = (uint8_t)(r_qty * 2U);
-  for (uint16_t i = 0U; i < r_qty; i++)
+  if (ex == MB_EX_NONE)
+  {
+    rsp[0] = MB_FC_READ_WRITE_REGS;
+    rsp[1] = (uint8_t)(r_qty * 2U);
+  }
+  i = 0U;
+  while ((ex == MB_EX_NONE) && (i < r_qty))
   {
     uint16_t v = 0U;
 
     ex = s->model->read_reg(s->model->ctx, MB_TABLE_HOLDING_REG, (uint16_t)(r_addr + i), &v);
-    if (ex != MB_EX_NONE)
+    if (ex == MB_EX_NONE)
     {
-      return make_exception(rsp, MB_FC_READ_WRITE_REGS, ex);
+      wr_u16(&rsp[2U + (i * 2U)], v);
     }
-    wr_u16(&rsp[2U + (i * 2U)], v);
+    i++;
   }
-  return (size_t)(2U + (r_qty * 2U));
+  return (ex == MB_EX_NONE) ? (2U + ((size_t)r_qty * 2U)) : make_exception(rsp, MB_FC_READ_WRITE_REGS, ex);
 }
 
 /* ---- FC 0x11 report server id ------------------------------------------ */
 
 static size_t do_report_server_id(mb_slave_t *s, uint8_t *rsp, size_t rsp_cap)
 {
+  size_t n;
+
   if (s->model->server_id == NULL)
   {
-    return make_exception(rsp, MB_FC_REPORT_SERVER_ID, MB_EX_ILLEGAL_FUNCTION);
+    n = make_exception(rsp, MB_FC_REPORT_SERVER_ID, MB_EX_ILLEGAL_FUNCTION);
   }
-
-  uint8_t run = 0xFFU;
-  const char *id = s->model->server_id(s->model->ctx, &run);
-  if (id == NULL)
+  else
   {
-    return make_exception(rsp, MB_FC_REPORT_SERVER_ID, MB_EX_SERVER_DEVICE_FAILURE);
+    uint8_t run = 0xFFU;
+    const char *id = s->model->server_id(s->model->ctx, &run);
+
+    if (id == NULL)
+    {
+      n = make_exception(rsp, MB_FC_REPORT_SERVER_ID, MB_EX_SERVER_DEVICE_FAILURE);
+    }
+    else
+    {
+      size_t idlen = strlen(id);
+
+      /* Layout is fc, byte count, run indicator, then the id. */
+      const size_t room = (rsp_cap > MB_SERVER_ID_HEAD) ? (rsp_cap - MB_SERVER_ID_HEAD) : 0U;
+      if (idlen > room)
+      {
+        idlen = room;
+      }
+      if (idlen > MB_SERVER_ID_MAX)
+      {
+        idlen = MB_SERVER_ID_MAX;
+      }
+
+      rsp[0] = MB_FC_REPORT_SERVER_ID;
+      rsp[1] = (uint8_t)(1U + idlen);
+      rsp[2] = run;
+      (void)memcpy(&rsp[MB_SERVER_ID_HEAD], id, idlen);
+      n = MB_SERVER_ID_HEAD + idlen;
+    }
   }
-
-  size_t idlen = strlen(id);
-
-  /* Layout is fc, byte count, run indicator, then the id. */
-  const size_t room = (rsp_cap > MB_SERVER_ID_HEAD) ? (rsp_cap - MB_SERVER_ID_HEAD) : 0U;
-  if (idlen > room)
-  {
-    idlen = room;
-  }
-  if (idlen > MB_SERVER_ID_MAX)
-  {
-    idlen = MB_SERVER_ID_MAX;
-  }
-
-  rsp[0] = MB_FC_REPORT_SERVER_ID;
-  rsp[1] = (uint8_t)(1U + idlen);
-  rsp[2] = run;
-  memcpy(&rsp[MB_SERVER_ID_HEAD], id, idlen);
-
-  return MB_SERVER_ID_HEAD + idlen;
+  return n;
 }
 
 /* ---- dispatch ---------------------------------------------------------- */
@@ -533,34 +534,36 @@ typedef struct
   mb_fc_fn fn;
 } mb_fc_desc_t;
 
-/* len_min 6 for the two block writes is deliberate: a request for zero items
-   carries a zero byte count and no data, which is a well-formed 6-byte PDU
-   declaring an illegal quantity. */
-static const mb_fc_desc_t FC_TABLE[] =
-{
-  { MB_FC_READ_COILS,           5U, 5U, fc_read_coils    },
-  { MB_FC_READ_DISCRETE_INPUTS, 5U, 5U, fc_read_discrete },
-  { MB_FC_READ_HOLDING_REGS,    5U, 5U, fc_read_holding  },
-  { MB_FC_READ_INPUT_REGS,      5U, 5U, fc_read_input    },
-  { MB_FC_WRITE_SINGLE_COIL,    5U, 5U, fc_write_coil    },
-  { MB_FC_WRITE_SINGLE_REG,     5U, 5U, fc_write_reg     },
-  { MB_FC_WRITE_MULTIPLE_COILS, 6U, 0U, fc_write_coils   },
-  { MB_FC_WRITE_MULTIPLE_REGS,  6U, 0U, fc_write_regs    },
-  { MB_FC_REPORT_SERVER_ID,     1U, 1U, fc_server_id     },
-  { MB_FC_READ_WRITE_REGS,     10U, 0U, fc_read_write_regs },
-};
-
 static const mb_fc_desc_t *fc_find(uint8_t fc)
 {
-  for (size_t i = 0U; i < (sizeof(FC_TABLE) / sizeof(FC_TABLE[0])); i++)
+  /* len_min 6 for the two block writes is deliberate: a request for zero items
+     carries a zero byte count and no data, which is a well-formed 6-byte PDU
+     declaring an illegal quantity. */
+  static const mb_fc_desc_t FC_TABLE[] =
+  {
+    { MB_FC_READ_COILS,           5U, 5U, fc_read_coils    },
+    { MB_FC_READ_DISCRETE_INPUTS, 5U, 5U, fc_read_discrete },
+    { MB_FC_READ_HOLDING_REGS,    5U, 5U, fc_read_holding  },
+    { MB_FC_READ_INPUT_REGS,      5U, 5U, fc_read_input    },
+    { MB_FC_WRITE_SINGLE_COIL,    5U, 5U, fc_write_coil    },
+    { MB_FC_WRITE_SINGLE_REG,     5U, 5U, fc_write_reg     },
+    { MB_FC_WRITE_MULTIPLE_COILS, 6U, 0U, fc_write_coils   },
+    { MB_FC_WRITE_MULTIPLE_REGS,  6U, 0U, fc_write_regs    },
+    { MB_FC_REPORT_SERVER_ID,     1U, 1U, fc_server_id     },
+    { MB_FC_READ_WRITE_REGS,     10U, 0U, fc_read_write_regs },
+  };
+  const mb_fc_desc_t *found = NULL;
+  size_t i = 0U;
+
+  while ((found == NULL) && (i < (sizeof(FC_TABLE) / sizeof(FC_TABLE[0]))))
   {
     if (FC_TABLE[i].fc == fc)
     {
-      return &FC_TABLE[i];
+      found = &FC_TABLE[i];
     }
+    i++;
   }
-
-  return NULL;
+  return found;
 }
 
 /* The ranges the specification reserves for user-defined functions. */
@@ -574,22 +577,26 @@ static size_t run_user_function(mb_slave_t *s, uint8_t fc, const uint8_t *req,
                                 size_t req_len, uint8_t *rsp, size_t rsp_cap)
 {
   size_t n = 0U;
+  size_t out = 0U;             /* the function's silence is the transport's */
 
   const mb_exception_t ex = s->model->user_function(s->model->ctx, fc,
                                                     &req[1], req_len - 1U,
                                                     &rsp[1], rsp_cap - 1U, &n);
 
-  if (ex == MB_NO_REPLY)
+  if (ex == MB_EX_NONE)
   {
-    return 0U;                 /* the function's silence is the transport's */
+    rsp[0] = fc;
+    out = n + 1U;
   }
-  if (ex != MB_EX_NONE)
+  else if (ex != MB_NO_REPLY)
   {
-    return make_exception(rsp, fc, ex);
+    out = make_exception(rsp, fc, ex);
   }
-
-  rsp[0] = fc;
-  return n + 1U;
+  else
+  {
+    /* MB_NO_REPLY: nothing goes back. */
+  }
+  return out;
 }
 
 void mb_slave_init(mb_slave_t *slave, const mb_data_model_t *model)
@@ -597,38 +604,38 @@ void mb_slave_init(mb_slave_t *slave, const mb_data_model_t *model)
   slave->model = model;
 }
 
-/* Guard clauses, one lookup, no switch. */
+/* One lookup, no switch; a request this server cannot take is not answered. */
 size_t mb_slave_execute(mb_slave_t *slave, const uint8_t *req, size_t req_len,
                         uint8_t *rsp, size_t rsp_cap)
 {
-  if ((slave == NULL) || (slave->model == NULL) || (req_len < 1U) || (rsp_cap < 5U))
-  {
-    return 0U;
-  }
+  size_t n = 0U;
 
-  const uint8_t           fc = req[0];
-  const mb_fc_desc_t     *d  = fc_find(fc);
-
-  if (d == NULL)
+  if ((slave != NULL) && (slave->model != NULL) && (req_len >= 1U) && (rsp_cap >= 5U))
   {
-    if (fc_is_user_defined(fc) && (slave->model->user_function != NULL))
+    const uint8_t           fc = req[0];
+    const mb_fc_desc_t     *d  = fc_find(fc);
+
+    if (d == NULL)
     {
-      return run_user_function(slave, fc, req, req_len, rsp, rsp_cap);
+      if (fc_is_user_defined(fc) && (slave->model->user_function != NULL))
+      {
+        n = run_user_function(slave, fc, req, req_len, rsp, rsp_cap);
+      }
+      else
+      {
+        /* Intelligible, but not something this server can do. */
+        n = make_exception(rsp, fc, MB_EX_ILLEGAL_FUNCTION);
+      }
     }
-
-    /* Intelligible, but not something this server can do. */
-    return make_exception(rsp, fc, MB_EX_ILLEGAL_FUNCTION);
+    else if ((req_len >= (size_t)d->len_min)
+             && ((d->len_exact == 0U) || (req_len == (size_t)d->len_exact)))
+    {
+      n = d->fn(slave, req, req_len, rsp, rsp_cap);
+    }
+    else
+    {
+      /* Short of its function's PDU, or not its exact length. */
+    }
   }
-
-  if (req_len < (size_t)d->len_min)
-  {
-    return 0U;
-  }
-
-  if ((d->len_exact != 0U) && (req_len != (size_t)d->len_exact))
-  {
-    return 0U;
-  }
-
-  return d->fn(slave, req, req_len, rsp, rsp_cap);
+  return n;
 }
