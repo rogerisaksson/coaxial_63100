@@ -33,7 +33,7 @@ def anchors():
 
 
 from tools.render.face_surfaces import (  # noqa: E402
-    _eval_brow_z, _eval_icheek_z, _eval_ocheek_z, _eval_wing_z, eye_floor_z, icheek_crease_px, plate_z,
+    _eval_brow_z, _eval_icheek_z, _eval_ocheek_z, _eval_wing_z, _icheek_plane, eye_floor_z, icheek_crease_px, icheek_planes, plate_z,
 )
 from tools.render.face_jaw import _eval_mouth_z, lower_jaw_and_oled_panels  # noqa: E402,F401  - the lower face lives there
 
@@ -232,7 +232,8 @@ def cheek_and_nose_panels():
         xs_g, xt_g, *_ = fhull.ray_front_x_bounds(fy, fz)
         return max(30.0, min(61.5, 56.5 + 5.5 * max(0.0, min(1.0, (fy - 116.0) / 34.0)) - 0.08 * max(0.0, fz - 4.0) - 12.0 * s(8.0, 26.0, fz), xs_g - 1.0, xt_g - 0.6))
 
-    mfr = [(y, e_ic(11.0, y) - 3.9) for y in (150.5, 147.0, 143.5, 140.0, 136.5, 133.0, 129.0)]
+    ic_cut = icheek_planes()                # the septum stands under the inner cheek's facets, not its roll into the eye
+    mfr = [(y, _icheek_plane(11.0, y, ic_cut) - 3.9) for y in (150.5, 147.0, 143.5, 140.0, 136.5, 133.0, 129.0)]
     msep = fr.canon_tris_to_head(csg.extrude(csg.oriented([(129, 34.5), (150.5, 34.5)] + mfr, True, True), (), 10.4, 11.6, 0, (38, 42, 48), 0.2).tris())
     lbaf = fr.canon_tris_to_head(csg.extrude(csg.box2d((130, 149.5), (27.5, 35.8)), (), 31, 36.5, 0, BAFFLE_DARK, 0.2).tris())
     sbaf = fr.canon_tris_to_head(csg.extrude(csg.box2d((128, 153.5), (-4, 25)), (), 36.5, 38.8, 0, FRAME_VOID, 0.25).tris())

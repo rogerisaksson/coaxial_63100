@@ -3,7 +3,7 @@
 robot_face_1's plates step at their seams (its brow stands millimetres proud of its outer cheek); held flush there in
 their planes' solve, the facets flatten. So the planes are solved on what the pictures show (face_creases), and only a
 narrow band along each seam bends: both plates of a seam to their planes' mean there, a plate beside one that holds
-still (the tiara) to that one.
+still (the tiara) to that one. Round the eye the cheeks leave their planes too, and roll softly into the socket.
 """
 import functools
 
@@ -18,6 +18,20 @@ RIM_MM, RIM_ALONG_MM, RIM_STEP_MM = 4.0, 3.0, 2.0
 #: Per plate, what it meets: another faceted plate (both bend to their planes' mean) or a loop whose plate holds still.
 #: The inner cheek's arm does not meet the brow: robot_face_1's stands 3 to 4 mm under it there, the eye socket's rim.
 MEETS = {'brow': ('ocheek', 'TIARA_LOOP'), 'ocheek': ('brow', 'icheek'), 'icheek': ('ocheek',)}
+#: The plates that meet the eye's opening roll softly into the socket there, no facet and no crease (the user's reading
+#: of the 3/4 picture, face_cells.MARKED): each leaves its planes LID_MM off the opening (over the eye, under it: the
+#: border marked plain lies 6.7 mm off it above, the stroke drawn round 4.3 mm under) and dips LID_DEEP of that width
+#: at the opening, in one parabola, so nothing creases where the roll starts: robot_face_1's outer cheek's edge under
+#: the eye lies 1.2 mm under the cheek's planes (face_seen's reading), 0.28 of the width there. Our own pictures read
+#: the same way lie 0.5 mm over the planes with no roll and 0.4 mm under with this one; twice as deep they read no
+#: deeper (the lid, turned up to the light, is then read as the edge), stand in streaks, and the eyes' openings in
+#: front overlap robot_face_1's 0.89 for 0.92. The width turns
+#: from the one to the other round the eye's corners, and is never more than the plate has there: the roll is spent
+#: where the plate ends (the inner cheek's strip between the eye's inner corner and the nose is 1 mm). The opening
+#: is the eye's cup less what of it is narrower than twice LID_PX (front px, drawn LID_SS to the px); an outline point
+#: within LID_PX of it is on it. The roll is laid no lines of its own: the caps' triangles, a millimetre across, carry
+#: it (lines across it, tried, ended in needles on the gap between the cheeks, 301 long to 1 high).
+LIDS, LID_MM, LID_DEEP, LID_PX, LID_SS = ('ocheek', 'icheek'), (6.7, 4.3), 0.28, 8.0, 4
 
 
 def _still(loop, cache_tok):
@@ -45,18 +59,73 @@ def _seams(cache_tok, plate):
     return q, (KDTree(q) if len(q) else None), np.array(up, float)
 
 
+def _opening():
+    """The eye's opening in the front picture, points 2 px apart: its cup's outline with what is narrower than twice
+    LID_PX opened off, the notches that run up the gaps between the plates and the spikes at the eye's corners."""
+    import contourpy
+    from PIL import Image, ImageDraw
+    from scipy import ndimage as nd
+
+    from tools.render import face_contours as fcon, face_facets as ff, face_flush as fflush
+    cup = np.asarray(ff.round_eye_loop('EYE_CUP_L_LOOP', fcon.traced_loop('EYE_CUP_L_LOOP')), float)
+    low, r = cup.min(0) - 2.0 * LID_PX, int(LID_PX * LID_SS)
+    wide, high = (int(v) for v in (np.ptp(cup, axis=0) + 4.0 * LID_PX) * LID_SS)
+    im = Image.new('L', (wide, high), 0)
+    ImageDraw.Draw(im).polygon([tuple(v) for v in (cup - low) * LID_SS], fill=1)
+    yy, xx = np.mgrid[-r:r + 1, -r:r + 1]
+    body = np.asarray(nd.binary_opening(np.asarray(im, bool), structure=xx * xx + yy * yy <= r * r), float)
+    line = max(contourpy.contour_generator(z=body).lines(0.5), key=len)
+    return fflush.resample(np.asarray(line, float)[:-1] / LID_SS + low, 2.0)
+
+
+@functools.lru_cache(maxsize=2)
+def _eye(cache_tok):
+    """(the eye's opening on the plates of LIDS, points (|x|, y), each lifted onto the plate nearest it; their tree; the
+    roll's width at each: LID_MM's upper over the eye's middle, its lower under it, turning with the sine of the
+    point's bearing off the middle, and no more than the plates have there: how far their outlines lie off the point
+    where they are neither on the opening nor on a seam between two plates of LIDS, across which the roll runs on)."""
+    from tools.render import face_creases as fcr, face_flush as fflush, face_partition as fpart
+    rim = _opening()
+    loops = {plate: fflush.resample(fpart.input_loops(cache_tok)[fcr.LOOPS[plate]], 2.0) for plate in LIDS}
+    near = np.argmin([KDTree(own).query(rim)[0] for own in loops.values()], axis=0)
+    q, free = np.zeros((len(rim), 2)), []
+    for k, (plate, own) in enumerate(loops.items()):
+        q[near == k] = np.array(fcr._lift(cache_tok, plate, rim[near == k])).reshape(-1, 2)
+        off = KDTree(rim).query(own)[0] >= LID_PX
+        for other, theirs in loops.items():
+            if other != plate:
+                off &= KDTree(fflush.resample(theirs, 0.5)).query(own)[0] >= fpart.ADJ_PX + fpart.BAND_PX
+        free.append(np.array(fcr._lift(cache_tok, plate, own[off])))
+    mid = q - q.mean(0)
+    over = 0.5 * (1.0 + mid[:, 1] / np.maximum(np.hypot(mid[:, 0], mid[:, 1]), 1e-9))
+    return q, KDTree(q), np.minimum(LID_MM[1] + (LID_MM[0] - LID_MM[1]) * over, KDTree(np.vstack(free)).query(q)[0])
+
+
+def _roll(cache_tok, x, y):
+    """(how far off the eye's opening (x, y) lies, the roll's width there): the width that of the opening's points
+    about the nearest, weighed over RIM_ALONG_MM along the opening."""
+    q, tree, wide = _eye(cache_tok)
+    d, i = (np.atleast_1d(v) for v in tree.query((abs(float(x)), float(y)), k=min(48, len(q))))
+    w = np.exp(-0.5 * (d * d - d[0] * d[0]) / RIM_ALONG_MM ** 2)
+    return float(d[0]), float(w @ wide[i] / w.sum())
+
+
 def lift(cache_tok, plate, x, y):
     """How far (mm) `plate` stands over its planes at (x, y): on a seam's line all of the way to the meeting height,
     none of it RIM_MM in, straight between; the height that of the seam's points about the nearest, weighed over
-    RIM_ALONG_MM along the seam."""
+    RIM_ALONG_MM along the seam. A plate of LIDS dips beside the eye's opening besides: LID_DEEP of the roll's width
+    on the opening, none of it that width off, a parabola between."""
     q, tree, up = _seams(cache_tok, plate)
-    if tree is None:
-        return 0.0
-    d, i = (np.atleast_1d(v) for v in tree.query((abs(float(x)), float(y)), k=min(48, len(q))))
-    if d[0] >= RIM_MM:
-        return 0.0
-    w = np.exp(-0.5 * (d * d - d[0] * d[0]) / RIM_ALONG_MM ** 2)
-    return float(w @ up[i] / w.sum()) * (1.0 - d[0] / RIM_MM)
+    rim = 0.0
+    if tree is not None:
+        d, i = (np.atleast_1d(v) for v in tree.query((abs(float(x)), float(y)), k=min(48, len(q))))
+        if d[0] < RIM_MM:
+            w = np.exp(-0.5 * (d * d - d[0] * d[0]) / RIM_ALONG_MM ** 2)
+            rim = float(w @ up[i] / w.sum()) * (1.0 - d[0] / RIM_MM)
+    if plate not in LIDS:
+        return rim
+    off, wide = _roll(cache_tok, x, y)
+    return rim - LID_DEEP * wide * max(0.0, 1.0 - off / wide) ** 2
 
 
 @functools.lru_cache(maxsize=8)
