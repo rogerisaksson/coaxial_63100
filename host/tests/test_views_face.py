@@ -295,6 +295,32 @@ def test_the_face_round_reads_what_it_is_shown(report):
     report.check("a known 3/4 camera solved back from front rays and their 3/4 px alone, no depth given but the lenses': every "
                  'point within 0.05 px',
                  miss < 0.05 and float(np.dot(got['fwd'], known['fwd'])) > np.cos(np.radians(0.05)), (miss, got['turn_deg']))
+    from tools.render import face_cells as fcl, face_frames as ffr
+    ys, xs = np.mgrid[:44, :66]
+    facet = np.where(ys > 30, 2, np.where(xs + 0.4 * ys > 38, 1, 0))
+    tone = np.array([150.0, 190.0, 120.0])[facet] + 0.25 * xs * (facet == 0) - 0.3 * ys * (facet == 1) + 0.15 * xs * (facet == 2)
+    plate = np.ones(facet.shape, bool)
+    xy, tn, centre = fcl.samples(tone + np.random.default_rng(0).normal(0.0, 0.5, tone.shape), plate)
+    fits = fcl.fit(xy, tn, ks=(2, 3, 4), starts=4)
+    k = fcl.likeliest(fits)
+    lab = fcl.cells(facet.shape, centre, fits[k][2])
+    own = [float(np.bincount(lab[facet == i]).max()) / float((facet == i).sum()) for i in range(3)]
+    seen = fcl.borders(plate, centre, fits[k][2], fits[k][3])
+    report.check('three flat facets of a plate, each tilting its own tone, are found as three cells of a power diagram, their borders '
+                 'parting the tones as creases',
+                 k == 3 and min(own) > 0.97 and fits[3][1] < 0.5 * fits[2][1] and float((seen[:, 2] >= fcl.JUMP).mean()) > 0.9,
+                 (k, own, {i: round(f[1], 2) for i, f in fits.items()}))
+    ring = (np.hypot(xs - 30, ys - 20) < 12) & (np.hypot(xs - 30, ys - 20) > 7)
+    slid = ffr.lay(ring, np.roll(np.roll(ring, -5, 0), 7, 1))
+    wanted_mm, jac = np.array([1.5, -2.0, 4.0]), {v: ffr.axes(v) for v in ffr.VIEWS}
+    wanted = {v: (*(jac[v] @ wanted_mm), 0.0, 1.0) for v in ffr.VIEWS}
+    back, left = ffr.move(wanted, jac)
+    torn = dict(wanted, persp=(wanted['persp'][0] + 12.0, wanted['persp'][1], 0.0, 1.0))
+    report.check('a frame slid 7 px right and 5 up is read so, one move of a frame answering three pictures is solved back, and a '
+                 'picture wanting 12 px more leaves the pictures apart',
+                 slid[:2] == (7, -5) and slid[3] == 1.0 and slid[2] < 0.3 and float(np.abs(back - wanted_mm).max()) < 1e-6
+                 and max(float(np.hypot(*r)) for r in left.values()) < 1e-6
+                 and max(float(np.hypot(*r)) for r in ffr.move(torn, jac)[1].values()) > 3.0, (slid, back))
 
 
 ROSTER = (test_the_mechanical_face_clears_plates_gimbals_and_neck,

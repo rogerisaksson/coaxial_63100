@@ -14,7 +14,7 @@ import pathlib
 import time
 
 #: The stages of a round, in the order they run.
-STAGES = ('shots', 'diffs', 'gaps', 'seams', 'eyes', 'profile', 'pixels', 'guards')
+STAGES = ('shots', 'diffs', 'gaps', 'seams', 'eyes', 'profile', 'frames', 'pixels', 'guards')
 #: The pictures diffed and zoomed (face_diffs.REGIONS), by the name of their reference | ours file.
 DIFFED = ('front', 'side', 'persp')
 
@@ -45,7 +45,7 @@ def _diffs(out):
 def run(ref_dir, out, skip=()):
     """Every stage not in `skip`, its results and seconds (a skipped stage keeps what the round already in `out`
     measured, as its pictures stay); the requirements judged; round.json written."""
-    from tools.render import face_eyes, face_gaps, face_profile, face_rules, face_seams, face_shots
+    from tools.render import face_eyes, face_frames, face_gaps, face_profile, face_rules, face_seams, face_shots
     out = pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=True)
     kept = json.loads((out / 'round.json').read_text(encoding='utf-8')) if (out / 'round.json').exists() else {}
@@ -56,6 +56,7 @@ def run(ref_dir, out, skip=()):
              'seams': lambda: face_seams.measure(out),
              'eyes': lambda: face_eyes.measure(out / 'ref_ours_front.png', out),
              'profile': lambda: face_profile.measure(out / 'ref_ours_side.png', out / 'ids_side.png'),
+             'frames': lambda: face_frames.measure(out),
              'pixels': lambda: _pixels(ref_dir, out),
              'guards': _guards}
     for name in STAGES:
@@ -99,6 +100,10 @@ def report(res, out, earlier=None):
         lines.append('- **flush (caps apart at the seam, mm; the worst seam)**: `%s`' % json.dumps(res['gaps'].get('flush')))
         lines += ['  - %s: px %s, mm %s, step %s, offset %s' % (k, v['px'], v['mm'], v['step_mm'], v.get('offset_mm'))
                   for k, v in res['gaps']['seams'].items()]
+    if 'frames' in res:
+        lines.append('- **frames (the shift each picture wants px; the one move mm across, up, forward; what it leaves the pictures apart px)**:')
+        lines += ['  - %s: %s, move %s, apart %s' % (k, json.dumps(v['shift_px']), v.get('move_mm'), v.get('disagree_px'))
+                  for k, v in res['frames'].items()]
     lines += ['', '## Pictures', '']
     lines += ['- ' + p.name for p in sorted(pathlib.Path(out).glob('*.png'))]
     (pathlib.Path(out) / 'round.md').write_text('\n'.join(lines) + '\n', encoding='utf-8')
