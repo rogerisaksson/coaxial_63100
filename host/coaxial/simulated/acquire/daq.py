@@ -12,6 +12,7 @@ from coaxial.acquire.acquisition import Acquisition
 from coaxial.acquire.daq import REPLY_ROOM, Daq
 from coaxial.devices import angle, imu
 from coaxial.errors import RigError
+from coaxial.simulated.slots import freed_on_fork
 from coaxial.simulated.system import UNITS
 from coaxial.simulated.values import (ACCUMULATE_MAX, AMPS_PER_CODE, CHANNELS, DCBUS_V, MASK32,
                                       PHASE_LEG, RING_BYTES, TICKS_PER_US, PHASE_STEP,
@@ -47,7 +48,7 @@ class SimulatedDaq(Acquisition):
     PHASES = tuple(c['index'] for c in CHANNELS if c['differential'])
 
     def __init__(self):
-        self._lock = threading.RLock()
+        self._lock = freed_on_fork(threading.RLock())     # freed in a forked child, as the drive's is
         self._core = DaqCore(RING_BYTES)
         self._cfg = None
         self.clock: Any = None

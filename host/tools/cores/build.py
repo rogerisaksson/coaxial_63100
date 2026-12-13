@@ -7,6 +7,7 @@ import os
 import platform
 import re
 import subprocess
+import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -246,11 +247,28 @@ def is_built(sources, includes, name, extra=(), heads=None):
         return False
 
 
-_ACTIVE_LOCK = threading.Lock()
-_ACTIVE_MARKERS: set[str] = set()
+#: Guards `_ACTIVE_MARKERS`: the libraries this process's threads build, each marker by the thread building it.
+_ACTIVE_LOCK = threading.RLock()
+_ACTIVE_MARKERS: dict[str, int] = {}
 #: The compiler's warnings on each library this process built (`cached`), by its name: a core that drops them
 #: still leaves them here for setup to say.
 WARNED: dict[str, list[str]] = {}
+
+
+def _forked():
+    """In a forked child, whose only thread is the forking one: `_ACTIVE_LOCK` free again unless that thread holds
+    it, and the markers of the parent's other threads forgotten - their builds waited for by their files, as
+    another process's are. Kept, a lock a thread of the parent's held at the fork held the child's first build for
+    good, and a marker of one waited on a builder that is not there."""
+    if not _ACTIVE_LOCK._is_owned():  # pyright: ignore[reportAttributeAccessIssue]
+        _ACTIVE_LOCK._at_fork_reinit()  # pyright: ignore[reportAttributeAccessIssue]
+    own = threading.get_ident()
+    for marker in [m for m, builder in _ACTIVE_MARKERS.items() if builder != own]:
+        del _ACTIVE_MARKERS[marker]
+
+
+if sys.platform != 'win32':
+    os.register_at_fork(after_in_child=_forked)
 
 
 def cached(sources, includes, name, extra=(), heads=None):
@@ -280,7 +298,7 @@ def cached(sources, includes, name, extra=(), heads=None):
     finally:
         _unmarked(marker)
         with _ACTIVE_LOCK:
-            _ACTIVE_MARKERS.discard(marker)
+            _ACTIVE_MARKERS.pop(marker, None)
 
 
 def _pruned(lib, name):
@@ -321,7 +339,7 @@ def _claimed(lib):
         with _ACTIVE_LOCK:
             in_process = marker in _ACTIVE_MARKERS
             if not in_process:
-                _ACTIVE_MARKERS.add(marker)
+                _ACTIVE_MARKERS[marker] = threading.get_ident()
         if in_process:
             if os.path.exists(lib):
                 return False
@@ -350,7 +368,7 @@ def _claimed(lib):
             pass
         except BaseException:
             with _ACTIVE_LOCK:
-                _ACTIVE_MARKERS.discard(marker)
+                _ACTIVE_MARKERS.pop(marker, None)
             raise
         finally:
             _unmarked(tmp)
@@ -358,11 +376,11 @@ def _claimed(lib):
             if os.path.exists(lib):
                 _unmarked(marker)
                 with _ACTIVE_LOCK:
-                    _ACTIVE_MARKERS.discard(marker)
+                    _ACTIVE_MARKERS.pop(marker, None)
                 return False
             return True
         with _ACTIVE_LOCK:
-            _ACTIVE_MARKERS.discard(marker)
+            _ACTIVE_MARKERS.pop(marker, None)
         try:
             written = os.path.getmtime(marker)
             with open(marker, encoding='utf-8') as f:

@@ -7,6 +7,7 @@ from rich.color import Color, ColorType
 from rich.segment import Segment
 from rich.style import Style
 
+from motor.constants import INV_TAU, PI, TAU
 from tools.cores import raster_retro as c_retro
 
 #: HV brownout TTL (s), H-sync lock-in duration (s), AC hum frequency (rad/s), and critical shear floor.
@@ -71,9 +72,31 @@ def _rgb_sty(rq: int, gq: int, bq: int):
     return Style(color=Color.from_rgb(rq, gq, bq))
 
 
+def _fast_sin(x: float) -> float:
+    """`rr_fast_sin` (raster_retro.c) operation for operation: the turns taken off to within half of one, a parabola
+    and its correction - the C's bits, which math.sin's are not (0.0011 apart at the most). The C's 1 / 2 pi, 2 pi
+    and pi are the doubles motor.constants holds."""
+    k = x * INV_TAU + 0.5
+    k = float(math.floor(k)) if math.isfinite(k) else k        # C's floor: inf and NaN as they come
+    y = x - k * TAU
+    ay = -y if y < 0.0 else y
+    raw = (4.0 / PI) * y - (4.0 / (PI * PI)) * y * ay
+    araw = -raw if raw < 0.0 else raw
+    return 0.225 * (raw * araw - raw) + raw
+
+
+def _clamped(v: float, lo: float, hi: float) -> float:
+    """`rr_clamp`: `v` held to lo..hi, `lo` where it is no number - the C's before a cast."""
+    low = v if v > lo else lo
+    return low if low < hi else hi
+
+
 def _grid_py(height: int, width: int, u: float, env: float, brownout: float, hum_phase: float, hsync_u: float):
-    """Pure-Python fallback matching `rs_crt_degauss_grid`, rounded as its C rounds: a half added, or taken off
-    a shear under 0, and the sum cut toward 0 - half away from 0, where Python's `round` takes half to even."""
+    """`rs_crt_degauss_grid`'s twin, bit for bit: its arithmetic in its order, its sine (`_fast_sin`), and its
+    rounding - a half added, or taken off a shear under 0, held (`_clamped`) and cut toward 0: half away from 0,
+    where Python's `round` takes half to even; a value no number its clamp's floor, where `int` raises."""
+    if height <= 0 or width <= 0:
+        return [], [], []
     inv_h = 1.0 / float(max(1, height - 1))
     y_wave = u * float(height - 1)
     inv_band = 1.0 / max(2.5, height * 0.28)
@@ -81,20 +104,20 @@ def _grid_py(height: int, width: int, u: float, env: float, brownout: float, hum
     shifts, pinches, chromas = [], [], []
     for r in range(height):
         dr = float(r) - y_wave
-        loc = max(0.0, (1.0 - abs(dr) * inv_band) * env)
-        dg_sh = loc * 3.2 * math.sin(dr * 1.35 + u * 24.0)
-        hum_w = math.sin(float(r) * 0.42 - hum_phase)
+        loc_raw = (1.0 - (-dr if dr < 0.0 else dr) * inv_band) * env
+        loc = loc_raw if loc_raw > 0.0 else 0.0
+        dg_sh = loc * 3.2 * _fast_sin(dr * 1.35 + u * 24.0)
+        hum_w = _fast_sin(float(r) * 0.42 - hum_phase)
         hum_sh = (brownout * 1.15 * hum_w) if brownout > HUM_SHEAR_MIN else 0.0
         ny = float(r) * inv_h
-        hs_sh = (hsync_u * hsync_u * 4.5 * math.sin(ny * 9.0 + hsync_u * 14.0)) if hsync_u > 0.02 else 0.0
+        hs_sh = (hsync_u * hsync_u * 4.5 * _fast_sin(ny * 9.0 + hsync_u * 14.0)) if hsync_u > 0.02 else 0.0
         tot = dg_sh + hum_sh + hs_sh
-        ish = int(tot + 0.5) if tot >= 0.0 else int(tot - 0.5)
-        shifts.append(max(-6, min(6, ish)))
+        shifts.append(max(-6, min(6, int(_clamped(tot + 0.5 if tot >= 0.0 else tot - 0.5, -7.0, 7.0)))))
         yc = ny * 2.0 - 1.0
         pinch_f = pinch_base * (0.45 + 0.55 * yc * yc) + (0.65 if (hum_w > 0.65 and brownout > 0.25) else 0.0)
-        pinches.append(max(0, min(3, int(pinch_f + 0.2))))
+        pinches.append(max(0, min(3, int(_clamped(pinch_f + 0.2, -1.0, 4.0)))))
         ch_f = loc * 255.0 + (brownout * 120.0 if (brownout > 0.30 and hum_w > 0.55) else 0.0)
-        chromas.append(max(0, min(255, int(ch_f + 0.5))))
+        chromas.append(max(0, min(255, int(_clamped(ch_f + 0.5, -1.0, 256.0)))))
     return shifts, pinches, chromas
 
 

@@ -15,7 +15,7 @@ from typing import Any, Callable, Optional
 from coaxial.devices.thermal import THROTTLE_AT, ThermalControl, application
 from coaxial.errors import RigError
 from coaxial.model import inverter, rooms, thermal, thermal_app
-from coaxial.simulated.slots import Slots
+from coaxial.simulated.slots import Slots, freed_on_fork
 from coaxial.simulated.thermal import views
 from motor import catalog, pmsm
 from tools.cores import stand
@@ -107,7 +107,7 @@ class SimulatedThermal(ThermalControl):
         self._wired: Any = None
         self._row_buf = (ctypes.c_float * len(stand.ROW))()
         self._out_buf = (ctypes.c_float * 3)()
-        self._lock = threading.RLock()
+        self._lock = freed_on_fork(threading.RLock())     # freed in a forked child, as the drive's is
         name = self._resolve(situation)
         self._lib.world_stand_init(self._slot, thermal_app.APPLICATIONS.index(self._app),
                                    self.WINDING_K_PER_W, self.WINDING_J_PER_K, self.WINDING_R,

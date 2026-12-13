@@ -55,6 +55,9 @@ _FIELDS = [('a', (_d * GMO_LD) * N), ('h', (_d * GMO_LD) * GMO_F), ('k', (_d * G
 #: The members whose offsets the C says (wbh_gmo_offsets), in its order.
 OFFSETS = ('a h k ag w alpha loss driven_at local edges whole pushes soled stop_lo stopped capsule_r pairs list staged '
            'share_point share_axis f at touched stagings prior rounds live spare body').split()
+#: The fields wbc_gmo_laid holds to what they index, in its order (WBC_GMO_LAID of them).
+LAID = ('driven_at', 'driven_joint', 'link', 'edges', 'col', 'pushes', 'share_point', 'share_manifold', 'share_link',
+        'capsules', 'capsule_link', 'pairs', 'pair')
 
 
 class _Laid(ctypes.Structure):
@@ -94,3 +97,4 @@ def typed(lib):
     lib.wbh_gmo_ahead.argtypes, lib.wbh_gmo_ahead.restype = [ctypes.POINTER(Gmo), _vp, _vp, _vp, _d], _i
     lib.wbh_gmo_behind.argtypes, lib.wbh_gmo_behind.restype = [], _i
     lib.wbh_gmo_prepare.argtypes, lib.wbh_gmo_prepare.restype = [_vp, _vp, _vp, _i, _vp, _vp], None
+    lib.wbh_gmo_laid.argtypes, lib.wbh_gmo_laid.restype = [ctypes.POINTER(Gmo)], _i

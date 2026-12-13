@@ -10,15 +10,8 @@
 #include <string.h>
 
 #define NF WBC_GMO_F
-
-/* The robot's observer's hot block first and on whole 64-byte lines, each of its rows too
- * (wbc_gmo.h). */
-_Static_assert(offsetof(wbc_gmo_t, a) == 0U, "the split's matrices first");
-_Static_assert(((size_t)WBC_GMO_LD * sizeof(double)) % 64U == 0U, "a row of them whole 64-byte lines");
-_Static_assert((offsetof(wbc_gmo_t, h) % 64U == 0U) && (offsetof(wbc_gmo_t, k) % 64U == 0U), "h and k on lines");
-_Static_assert((offsetof(wbc_gmo_t, ag) % 64U == 0U) && (offsetof(wbc_gmo_t, w) % 64U == 0U), "ag and w on lines");
-_Static_assert(_Alignof(wbc_gmo_t) == 64U, "the struct on a line");
 #define NH (WBC_N - 6)
+/* The observer's struct on its 64-byte lines and its indices as laid: held in wbc_gmo_laid.c. */
 
 static const double gravity[3] = {0.0, -WBC_GRAVITY, 0.0};
 
@@ -501,6 +494,37 @@ static void columns(wbc_gmo_t *restrict o, const double *restrict q, double dirs
   scoped(o);
 }
 
+/** The push of the `m` that joins the set this round (`pushes`), -1 none: of those out of it (`set`) whose
+    gradient, lessened by the pushing ones (`on`), passes rounding, the steepest felt, else the steepest gated. */
+static int joining(wbc_gmo_t *restrict o, int m, const int *set, const int *gate, const double *g, const double *f,
+                   int *on, double most)
+{
+  int free_ = -1, held = -1, pushing = 0;
+
+  for (int y = 0; y < m; y++)
+  {
+    on[pushing] = y;
+    pushing += f[y] != 0.0;
+  }
+  wbc_gmo_lessened(o, m, pushing, on, g, f);
+  const double tol = DBL_EPSILON * NF * most;
+  double       free_w = 0.0, held_w = 0.0;
+
+  for (int x = 0; x < m; x++)
+  {
+    const double wx = o->w[x];
+    const int    fits = !set[x] && wx > tol;
+    const int    freed = fits && !gate[x] && (free_ < 0 || wx > free_w);
+    const int    kept = fits && gate[x] && (held < 0 || wx > held_w);
+
+    free_ = freed ? x : free_;
+    free_w = freed ? wx : free_w;
+    held = kept ? x : held;
+    held_w = kept ? wx : held_w;
+  }
+  return (free_ >= 0) ? free_ : held;
+}
+
 /** The least squares of A f = r over the rows `weight` keeps, each shifted by `shift`, every unknown of
     the robot's working set (`scoped`) pushing, in its order (Lawson-Hanson on the normal equations over
     it alone, the tie-break toward `expected` on their diagonal: what the rows cannot tell, the robot's
@@ -587,30 +611,7 @@ static void pushes(wbc_gmo_t *restrict o, const double *restrict weight, const d
 
   for (int round = 0; round < 3 * NF; round++)
   {
-    int free_ = -1, held = -1, pushing = 0;
-
-    for (int y = 0; y < m; y++)
-    {
-      on[pushing] = y;
-      pushing += f[y] != 0.0;
-    }
-    wbc_gmo_lessened(o, m, pushing, on, g, f);
-    const double tol = DBL_EPSILON * NF * most;
-    double       free_w = 0.0, held_w = 0.0;
-
-    for (int x = 0; x < m; x++)
-    {
-      const double wx = o->w[x];
-      const int    fits = !set[x] && wx > tol;
-      const int    freed = fits && !gate[x] && (free_ < 0 || wx > free_w);
-      const int    kept = fits && gate[x] && (held < 0 || wx > held_w);
-
-      free_ = freed ? x : free_;
-      free_w = freed ? wx : free_w;
-      held = kept ? x : held;
-      held_w = kept ? wx : held_w;
-    }
-    const int best = (free_ >= 0) ? free_ : held;
+    const int best = joining(o, m, set, gate, g, f, on, most);
 
     if (best < 0)
     {

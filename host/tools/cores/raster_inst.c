@@ -148,7 +148,145 @@ static inline double ri_exposed(double place, double blur, int pole)
   return ((k1 * width + c1) - (k0 * width + c0)) / blur;
 }
 
-/** Run `cross_section._body` 16x vote reduction, hollow north outline, and L2 Braille in C. */
+/** A dot's 16 samples' vote (`cross_section._body`): how many are of each class - one told (`kind` 0), a tooth's of
+    its slot (1), a magnet's north or its rim (2) -, the owner the class most of them are, the higher on a tie
+    (`*owner`, -1 none); how many voted. */
+static int ri_vote(const int8_t *restrict kind, const double *restrict a, const double *restrict b,
+                   const double *restrict pars8, double thresh, double slot_step, double pole_step, double mag_mid,
+                   int coast, int *owner)
+{
+  const double tooth_in = pars8[0], tooth_out = pars8[1], line = pars8[4], rotor = pars8[5], blur = pars8[6];
+  const double tau = pars8[7];
+  int          cnt[9] = {0, 0, 0, 0, 0, 0, 0, 0, 0};
+  for (int j = 0; j < 16; j++)
+  {
+    const int kj = (int)kind[j];
+    if (kj < 0)
+    {
+      break;
+    }
+    const double aj = a[j], bj = b[j];
+    int          cj = -1;
+    if (kj == 0)
+    {
+      cj = (int)aj;
+    }
+    else if (kj == 1)
+    {
+      const double place = ri_mod_pos(bj, tau) / slot_step;
+      if (!isfinite(place))
+      {
+        continue;
+      }
+      const double whole = floor(place);
+      if ((!coast) && (tooth_in <= aj) && (aj <= tooth_out) && !((place - whole) > 0.5))
+      {
+        const int mod3 = ((int)whole) % 3;
+        cj = 3 + ((mod3 < 0) ? (mod3 + 3) : mod3);
+      }
+    }
+    else if (kj == 2)
+    {
+      const double place = ri_mod_pos(bj - rotor, tau) / pole_step;
+      if (!isfinite(place))
+      {
+        continue;
+      }
+      const int    is_n = ri_exposed(place, blur, 0) > thresh;
+      if (is_n)
+      {
+        cj = 7;
+      }
+      else if (fabs(aj - mag_mid) <= line && ri_exposed(place, blur, 1) > thresh)
+      {
+        cj = 6;
+      }
+    }
+    if (cj >= 0 && cj < 9)
+    {
+      cnt[cj] += 1;
+    }
+  }
+  int total = 0, best = -1, own = -1;
+  for (int c = 0; c < 9; c++)
+  {
+    total += cnt[c];
+    if (cnt[c] > 0 && (cnt[c] > best || (cnt[c] == best && c > own)))
+    {
+      best = cnt[c];
+      own = c;
+    }
+  }
+  *owner = own;
+  return total;
+}
+
+/** Cell `cell`'s L2 Braille (rs_l2_cell): its area's dots where one is a tooth's or a magnet's, else its track's
+    beside them; lit, its dots, their alpha and its owner laid - the line class most of its lit dots are, else the
+    class most are, the higher on a tie -; a cell lit by none left as it was. */
+static void ri_cell(int cell, const uint8_t *restrict cell_cov, const int32_t *restrict cell_own,
+                    const uint8_t *restrict track_cov, int32_t *restrict tally9, int32_t *restrict out_dots,
+                    int32_t *restrict out_owner, int32_t *restrict out_alpha)
+{
+  uint8_t cov8[8];
+  int32_t own8[8];
+  int     has_area = 0;
+  for (int k = 0; k < 8; k++)
+  {
+    cov8[k] = cell_cov[cell * 8 + k];
+    own8[k] = cell_own[cell * 8 + k];
+    if (cov8[k] > 0u && own8[k] >= 3 && own8[k] <= 7)
+    {
+      has_area = 1;
+    }
+  }
+  if (!has_area)
+  {
+    for (int k = 0; k < 8; k++)
+    {
+      if (cov8[k] == 0u && track_cov[cell * 8 + k] > 0u)
+      {
+        cov8[k] = track_cov[cell * 8 + k];
+        own8[k] = 0;
+      }
+    }
+  }
+  int bits = 0, alpha = 0;
+  rs_l2_cell(cov8, &bits, &alpha);
+  if (bits == 0)
+  {
+    return;
+  }
+  out_dots[cell] = bits;
+  out_alpha[cell] = alpha;
+  int32_t *t9 = tally9 + cell * 9;
+  for (int k = 0; k < 8; k++)
+  {
+    if ((bits & (int)RI_BFLAT[k]) != 0 && own8[k] >= 0)
+    {
+      t9[own8[k]] += 1;
+    }
+  }
+  int best_line = -1, best_cnt = -1, best_c = -1;
+  for (int c = 0; c < 9; c++)
+  {
+    if (t9[c] <= 0)
+    {
+      continue;
+    }
+    const int is_line = (c == 1 || c == 2 || c == 8) ? 1 : 0;
+    if (is_line > best_line || (is_line == best_line && (t9[c] > best_cnt
+                                                         || (t9[c] == best_cnt && c > best_c))))
+    {
+      best_line = is_line;
+      best_cnt = (int)t9[c];
+      best_c = c;
+    }
+  }
+  out_owner[cell] = (int32_t)best_c;
+}
+
+/** Run `cross_section._body` 16x vote reduction (`ri_vote`), hollow north outline, and L2 Braille (`ri_cell`) in C. */
 void rs_csec_body(int n_dots, const int8_t *restrict kind, const double *restrict a,
                   const double *restrict b, const int32_t *restrict xs, const int32_t *restrict ys,
                   int width, int height, const double *restrict pars8, int slots, int poles,
@@ -165,8 +303,7 @@ void rs_csec_body(int n_dots, const int8_t *restrict kind, const double *restric
   {
     return;
   }
-  const double tooth_in = pars8[0], tooth_out = pars8[1], mag_in = pars8[2], mag_out = pars8[3];
-  const double line = pars8[4], rotor = pars8[5], blur = pars8[6], tau = pars8[7];
+  const double mag_in = pars8[2], mag_out = pars8[3], tau = pars8[7];
   if (!(tau > 0.0))
   {
     return;
@@ -196,66 +333,9 @@ void rs_csec_body(int n_dots, const int8_t *restrict kind, const double *restric
     const size_t base = (size_t)i * 16u;
     const int    x = (int)xs[i], y = (int)ys[i];
     const double thresh = ((double)RI_BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16.0;
-    int          cnt[9] = {0, 0, 0, 0, 0, 0, 0, 0, 0};
-    for (int j = 0; j < 16; j++)
-    {
-      const int kj = (int)kind[base + (size_t)j];
-      if (kj < 0)
-      {
-        break;
-      }
-      const double aj = a[base + (size_t)j], bj = b[base + (size_t)j];
-      int          cj = -1;
-      if (kj == 0)
-      {
-        cj = (int)aj;
-      }
-      else if (kj == 1)
-      {
-        const double place = ri_mod_pos(bj, tau) / slot_step;
-        if (!isfinite(place))
-        {
-          continue;
-        }
-        const double whole = floor(place);
-        if ((!coast) && (tooth_in <= aj) && (aj <= tooth_out) && !((place - whole) > 0.5))
-        {
-          const int mod3 = ((int)whole) % 3;
-          cj = 3 + ((mod3 < 0) ? (mod3 + 3) : mod3);
-        }
-      }
-      else if (kj == 2)
-      {
-        const double place = ri_mod_pos(bj - rotor, tau) / pole_step;
-        if (!isfinite(place))
-        {
-          continue;
-        }
-        const int    is_n = ri_exposed(place, blur, 0) > thresh;
-        if (is_n)
-        {
-          cj = 7;
-        }
-        else if (fabs(aj - mag_mid) <= line && ri_exposed(place, blur, 1) > thresh)
-        {
-          cj = 6;
-        }
-      }
-      if (cj >= 0 && cj < 9)
-      {
-        cnt[cj] += 1;
-      }
-    }
-    int total = 0, best = -1, owner = -1;
-    for (int c = 0; c < 9; c++)
-    {
-      total += cnt[c];
-      if (cnt[c] > 0 && (cnt[c] > best || (cnt[c] == best && c > owner)))
-      {
-        best = cnt[c];
-        owner = c;
-      }
-    }
+    int          owner = -1;
+    const int    total = ri_vote(kind + base, a + base, b + base, pars8, thresh, slot_step, pole_step, mag_mid, coast,
+                                 &owner);
     if (owner < 0 || total <= 0)
     {
       continue;
@@ -309,62 +389,7 @@ void rs_csec_body(int n_dots, const int8_t *restrict kind, const double *restric
   }
   for (int cell = 0; cell < ncells; cell++)
   {
-    uint8_t cov8[8];
-    int32_t own8[8];
-    int     has_area = 0;
-    for (int k = 0; k < 8; k++)
-    {
-      cov8[k] = cell_cov[cell * 8 + k];
-      own8[k] = cell_own[cell * 8 + k];
-      if (cov8[k] > 0u && own8[k] >= 3 && own8[k] <= 7)
-      {
-        has_area = 1;
-      }
-    }
-    if (!has_area)
-    {
-      for (int k = 0; k < 8; k++)
-      {
-        if (cov8[k] == 0u && track_cov[cell * 8 + k] > 0u)
-        {
-          cov8[k] = track_cov[cell * 8 + k];
-          own8[k] = 0;
-        }
-      }
-    }
-    int bits = 0, alpha = 0;
-    rs_l2_cell(cov8, &bits, &alpha);
-    if (bits == 0)
-    {
-      continue;
-    }
-    out_dots[cell] = bits;
-    out_alpha[cell] = alpha;
-    int32_t *t9 = tally9 + cell * 9;
-    for (int k = 0; k < 8; k++)
-    {
-      if ((bits & (int)RI_BFLAT[k]) != 0 && own8[k] >= 0)
-      {
-        t9[own8[k]] += 1;
-      }
-    }
-    int best_line = -1, best_cnt = -1, best_c = -1;
-    for (int c = 0; c < 9; c++)
-    {
-      if (t9[c] <= 0)
-      {
-        continue;
-      }
-      const int is_line = (c == 1 || c == 2 || c == 8) ? 1 : 0;
-      if (is_line > best_line || (is_line == best_line && (t9[c] > best_cnt
-                                                           || (t9[c] == best_cnt && c > best_c))))
-      {
-        best_line = is_line;
-        best_cnt = (int)t9[c];
-        best_c = c;
-      }
-    }
-    out_owner[cell] = (int32_t)best_c;
+    ri_cell(cell, cell_cov, cell_own, track_cov, tally9, out_dots, out_owner, out_alpha);
   }
 }
 

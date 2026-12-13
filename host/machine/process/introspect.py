@@ -310,6 +310,9 @@ class _Client(socketserver.StreamRequestHandler):
             with contextlib.suppress(OSError):
                 self.connection.shutdown(socket.SHUT_RD)
             reader.join(timeout=CLIENT_POLL_S)
+            for each in (self.rfile, self.wfile, self.connection):     # let go before its end waits on the loop
+                with contextlib.suppress(OSError):
+                    each.close()
             _queued(srv, c, None)
 
     def _sent(self, c, line):
@@ -341,7 +344,7 @@ class _Client(socketserver.StreamRequestHandler):
                 for line in lines if got else filter(None, [held]):
                     msg = json.loads(line)
                     if isinstance(msg, dict):
-                        _queued(srv, c, msg)
+                        _queued(srv, c, msg, self.connection)
                 if not got:
                     break
         c['end'] = True
@@ -358,13 +361,26 @@ def _put(q, item):
                 q.get_nowait()
 
 
-def _queued(srv, c, command):
+def _gone(sock):
+    """Whether `sock`'s client has ended: its end of file there, or an error looking - a look as long as the socket's
+    wait (`timeout`), that takes none of what the client sent."""
+    try:
+        return not sock.recv(1, socket.MSG_PEEK)
+    except TimeoutError:
+        return False
+    except (OSError, ValueError):
+        return True
+
+
+def _queued(srv, c, command, sock=None):
     """Client `c`'s `command` - None its end - onto the loop's queue: full (ASKED), waited for, a look each
-    CLIENT_POLL_S, till the loop takes one, the server closes or - a command - its client ends. The end is not
-    dropped while the server serves: the loop disarms the client's gate by it."""
+    CLIENT_POLL_S, till the loop takes one, the server closes or - a command - its client ends, seen on its socket
+    `sock` meanwhile (`_gone`): one that asked past ASKED and died while the loop took none held its reader here for
+    good. The end is not dropped while the server serves: the loop disarms the client's gate by it."""
     while not (srv.over or (command is not None and c['end'])):
         with contextlib.suppress(queue.Full):
             return srv.commands.put((c, command), timeout=CLIENT_POLL_S)
+        c['end'] = c['end'] or (sock is not None and _gone(sock))
 
 
 def _commanded(s, scope, c, command):

@@ -37,6 +37,18 @@ address = quick.addressing()
 #: `a`'s address for a struct's pointer, `a` contiguous and of `dtype` (`quick.pointing`: checked and read at once).
 pointer = quick.pointing()
 
+#: The fields each of a pass's layout checks names, in its C's order (wbc_pass_laid.c).
+PASS_LAID = {'contacts': ('sole_side', 'insole', 'foot', 'skin'), 'drives': ('knee', 'cervical', 'joints', 'act', 'y', 'bus'),
+             'tick': ('st', 'out', 'a'), 'tapped': ('own', 'place', 'frame', 'force', 'friction', 'slips')}
+
+
+def held(what, check, names, *args):
+    """`what`'s layout held once as it is laid by its C's `check` of `args` (a wbh_*_laid; a pass never looks): a
+    ValueError naming the first of its `names` that reads past what it indexes."""
+    bad = check(*args)
+    if bad:
+        raise ValueError('%s lays its %s past what it indexes' % (what, names[bad - 1]))
+
 
 def ask_of(ask, a=None):
     """An `Ask` from `machine.stack.wbc.step`'s dict: stance, com_acc, turns - none asked, all zeros
@@ -133,6 +145,9 @@ def typed(lib):
     lib.wbh_world_contacted.argtypes, lib.wbh_world_contacted.restype = [_vp, ctypes.POINTER(Contacts)], i
     lib.wbh_pass_tapped.argtypes, lib.wbh_pass_tapped.restype = [ctypes.POINTER(Contacts), i] + [_vp] * 4 + [i, i, _vp], i
     lib.wbh_pass_sensed.argtypes = [ctypes.POINTER(Contacts), _vp, i, i, i, i, i, i, i]
+    lib.wbh_pass_contacts_laid.argtypes = [ctypes.POINTER(Contacts)]
+    lib.wbh_pass_drives_laid.argtypes = [ctypes.POINTER(Drives), i, i, i]
+    lib.wbh_pass_tick_laid.argtypes, lib.wbh_pass_tapped_laid.argtypes = [_vp, i, i, i], [_vp, i]
     lib.wbh_pass_heat_load.argtypes = [ctypes.POINTER(Heat), _vp, _vp]
     lib.wbh_pass_heat.argtypes = [ctypes.POINTER(Heat), d, _vp, _vp, i]
     lib.wbh_pass_heat_peak.argtypes = [ctypes.POINTER(Heat), _vp]

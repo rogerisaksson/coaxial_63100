@@ -62,7 +62,7 @@ def test_core_audit_leaks_deadlocks_and_regressor(report):
         finally:
             build._unmarked(marker)
             with build._ACTIVE_LOCK:
-                build._ACTIVE_MARKERS.discard(marker)
+                build._ACTIVE_MARKERS.pop(marker, None)
     report.check('build._claimed clears stale same-PID marker without self-deadlock',
                  got_claim and in_active and elapsed < 2.0, (got_claim, in_active, round(elapsed, 3)))
 

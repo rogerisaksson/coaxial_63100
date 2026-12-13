@@ -1,5 +1,6 @@
 """Round-7 checks of the C cores and their glue: references held, working sets, bounds and halves."""
 import ctypes
+import itertools
 import math
 import os
 import sys
@@ -15,6 +16,10 @@ WRAP_H = 2 ** 30 + 1
 #: The hum's shear and a chroma at the degauss grid's first row exactly halfway: a brownout 1.15 times
 #: sin(pi / 2) is 2.5, as is a wave of 2.5 / 255 times 255.
 HALF_BROWNOUT, HALF_ENV = 2.5 / 1.15, 2.5 / 255.0
+#: The degauss grid's sweep, its twin against its C: heights, waves, envelopes, brownouts past and under each of its
+#: thresholds, hum phases from -1 to some 145 turns, H-sync lock-ins - 3375 grids, a row each its own case.
+SWEEP = ((8, 25, 61), (0.0, 0.13, 0.5, 0.77, 1.0), (0.0, 0.35, 1.0), (0.0, 0.2, 0.5, 0.7, 0.95),
+         (-3.3, 0.0, 1.7, 40.0, 913.2), (0.0, 0.4, 1.0))
 
 
 def _check_glue_balanced(report, q):
@@ -73,6 +78,41 @@ def _check_working(report, q):
     report.check("emancipation.step in C lays the gated part's working set as its reference: 0 once nothing is asked",
                  fast[0]['working'] == slow[0]['working'] == {'emancipation.gated': 0}
                  and len(took) == 1 and took[0] is not quick.MISS, (fast[0]['working'], slow[0]['working']))
+
+
+def _check_rest_laid(report):
+    """The glue's em_settled and melt_step ask their composed parts every pass, as C2's step asks its gate: at rest
+    each lays its working set's 0 (`emancipation.counterweighted`, `melt.step`), its value its rest's."""
+    from depends_round6_glue_kit import _scene
+    from machine.law import latent
+    from tools.cores import quick_glue
+    g, s, _out, told = _scene(None)
+    g.update(emancipation={'iota': np.zeros(2)}, told=told, settling=lambda acc, *_rest: acc,
+             observer={'soled': None, 'row': None, 'latch_of': None, 'points': None})
+    quick_glue.loop_laid(g, None)
+    g['working'] = {'emancipation.counterweighted': 1, 'melt.step': 1}
+    acc = g['em_settled'](g, np.array([0.0, 1.0, 0.0]), s)
+    g['melt_step'](g, np.zeros(latent.OUT), np.zeros(len(told)), np.zeros(len(told)), 0.001)
+    report.check("the glue's em_settled and melt_step lay their parts' working set's 0 at rest, valued as their rest",
+                 g['working'] == {'emancipation.counterweighted': 0, 'melt.step': 0}
+                 and acc.tolist() == [0.0, 1.0, 0.0], (g['working'], acc))
+
+
+def _check_degauss_twin(report):
+    """G: the degauss grid's Python twin computes what its C does, bit for bit, over SWEEP: its sine `rr_fast_sin`'s
+    own - math.sin's, 0.0011 apart, rounded rows and crossed thresholds otherwise."""
+    from terminal.ui import crt_coil
+    from tools.cores import raster_retro
+    name = "the degauss grid's Python twin is its C, bit for bit, over a sweep of its inputs"
+    if raster_retro.crt_degauss_grid(8, 20, 0.0, 0.5, 0.5, 0.0, 0.5) is None:
+        report.check(name, True, 'no C compiler')
+        return
+    apart, cases = [], list(itertools.product(*SWEEP))
+    for height, u, env, brownout, hum, hsync in cases:
+        c_grid = raster_retro.crt_degauss_grid(height, 30, u, env, brownout, hum, hsync)
+        if list(c_grid or ()) != list(crt_coil._grid_py(height, 30, u, env, brownout, hum, hsync)):
+            apart.append((height, u, env, brownout, hum, hsync))
+    report.check(name, not apart, '%d of %d grids apart: %s' % (len(apart), len(cases), apart[:3]))
 
 
 def _check_clusters_held(report):
@@ -241,11 +281,77 @@ def _check_pairs(report):
                  ctrl[room - 3] == KEPT and ctrl[0] != KEPT, ctrl.tolist())
 
 
+def _gmo_laid(lib, gmo, field, at, value, counts):
+    """wbc_gmo_laid's code for a made observer, its `counts` set and its `field` - at `at`, None itself - `value`."""
+    o = gmo.made(**counts)
+    if at is None:
+        setattr(o, field, value)
+    else:
+        row = getattr(o, field)
+        for i in at[:-1]:
+            row = row[i]
+        row[at[-1]] = value
+    return lib.wbh_gmo_laid(ctypes.byref(o))
+
+
+def _check_laid(report):
+    """J: the observer's and a pass's layouts held once as laid (wbc_gmo_laid.c, wbc_pass_laid.c): each sound as
+    laid, a field past what it indexes named by its own code - its C's order the host's names (`gmo.LAID`,
+    `wbc.PASS_LAID`); a pass never looks."""
+    from machine.law import latent, modal, supervisor
+    from tools.cores import gmo, motion as c_motion, surety, tick, wbc
+    lib, links, sound = wbc.library(), gmo._LINKS, gmo.made()
+    cases = [('driven_at', (0,), wbc.N, {}), ('driven_joint', (3,), -1, {}), ('link', (2,), links, {}),
+             ('edges', (1,), gmo.GMO_E + 1, {}), ('col', (5,), 1, {}), ('pushes', None, gmo.GMO_PUSH + 1, {}),
+             ('share_point', (0,), gmo.GMO_P, {}), ('share_manifold', (4,), gmo.GMO_M, {}),
+             ('share_link', (2,), -1, {}),
+             ('capsules', None, gmo.GMO_C + 1, {}), ('capsule_link', (1,), links, {'capsules': 2}),
+             ('pairs', None, gmo.GMO_PAIRS + 1, {}), ('pair', (0, 1), 2, {'capsules': 2, 'pairs': 1})]
+    got = [(f, _gmo_laid(lib, gmo, f, at, v, n), gmo.LAID.index(f) + 1) for f, at, v, n in cases]
+    told = [('gmo', lib.wbh_gmo_laid(ctypes.byref(sound)), 0)] + got
+
+    def contacts(name='', at=0, value=0):
+        maps = {k: np.array(v, np.int32) for k, v in (('sole_side', [-1, 0, 1]), ('insole', [-1, 0, -1]),
+                                                       ('foot', [-1, 0, -1]), ('skin', [0, 1, -1]))}
+        if name:
+            maps[name][at] = value
+        c = wbc.Contacts(nbody=3, nskin=2, ninsoles=1, nfeet=1, **{k: a.ctypes.data for k, a in maps.items()})
+        return lib.wbh_pass_contacts_laid(ctypes.byref(c))
+    past = (('sole_side', 2, 2), ('insole', 1, 1), ('foot', 1, 1), ('skin', 0, 2))
+    told += [('contacts', contacts(), 0)] + [(f, contacts(f, b, v), k + 1) for k, (f, b, v) in enumerate(past)]
+    bus = supervisor.State(n=3)
+
+    def drives(knee=(0, 1), cervical=(-1, 2), joints=(0, 1, 2), act=(0, 1, 3), q_at=10):
+        j, a = np.array(joints, np.int32), np.array(act, np.int32)
+        p = wbc.Drives(n=len(joints), q_at=q_at, qd_at=13, qm_at=16, joints=j.ctypes.data, act=a.ctypes.data,
+                       bus=ctypes.addressof(bus))
+        p.knee[:], p.cervical[:] = knee, cervical
+        return lib.wbh_pass_drives_laid(ctypes.byref(p), 3, 4, 19)
+    told += [('drives', drives(), 0), ('knee', drives(knee=(0, 3)), 1), ('cervical', drives(cervical=(-2, 2)), 2),
+             ('joints', drives(joints=(0, 1, 3)), 3), ('act', drives(act=(0, 1, 4)), 4), ('y', drives(q_at=17), 5),
+             ('bus', drives(joints=(0, 1, 2, 0), act=(0, 1, 2, 0)), 6)]
+    k = c_motion.laid()
+
+    def ticked(k_to=0, held_out=0, na=modal.ASK):
+        s = surety.Surety(k_to=k_to, held_out=held_out)
+        return lib.wbh_pass_tick_laid(ctypes.addressof(tick.Tick(imp=ctypes.addressof(k), field=ctypes.addressof(s))),
+                                      latent.STATE, latent.OUT, na)
+    at = np.array([0, 1, 4, 13, 16, 17], np.int32)
+    told += [('tick', ticked(), 0), ('st', ticked(k_to=latent.STATE), 1), ('out', ticked(held_out=latent.OUT), 2),
+             ('a', ticked(na=k.a_stance + 1), 3), ('tapped', lib.wbh_pass_tapped_laid(at.ctypes.data, 19), 0),
+             ('frame', lib.wbh_pass_tapped_laid(np.array([0, 1, 11, 13, 16, 17], np.int32).ctypes.data, 19), 3)]
+    apart = [(name, code, want) for name, code, want in told if code != want]
+    report.check("the observer's and a pass's layouts are told sound once as laid, each field past what it indexes by "
+                 "its own code", not apart and len(gmo.LAID) == gmo._gmo_define('WBC_GMO_LAID'),
+                 apart or '%d layouts' % len(told))
+
+
 def test_round7_c(report):
-    """Round-7 fixes of the C cores and their glue: values made one at a time, the working set, held clusters,
-    wrapper bounds, the seat's `int`, halves rounded as the C, declarations unspanned, mppi's batch, pairs."""
+    """Round-7 fixes of the C cores and their glue: values made one at a time, the working sets, held clusters,
+    wrapper bounds, the seat's `int`, the degauss twin's bits, declarations unspanned, mppi's batch, pairs."""
     from tools.cores import build, quick
     _check_spans(report)
+    _check_rest_laid(report)
     if build.find_cc() is None:
         report.check('round-7 checks hold the C cores and their glue', True, 'no C compiler')
         return
@@ -257,5 +363,7 @@ def test_round7_c(report):
     _check_wrappers(report)
     _check_cross_section(report)
     _check_degauss_halves(report)
+    _check_degauss_twin(report)
     _check_mppi_scalar(report)
     _check_pairs(report)
+    _check_laid(report)

@@ -103,6 +103,7 @@ def laid(world):
     #: The contacts' bins and the C that fills them off MuJoCo's data (wbc_world_contacted, wbc_pass.c), the
     #: contacts' layout laid at the first contact.
     lib = cores.library()
+    cores.held('wbc_contacts_t', lib.wbh_pass_contacts_laid, cores.PASS_LAID['contacts'], ctypes.byref(c))
     world.contacts = (c, kept, lib.wbh_world_contacted, lib.wbh_pass_sensed)
     world._contacts_ref = (c, ctypes.byref(c), cores.address)
     return read(world, np.zeros(SENSED))

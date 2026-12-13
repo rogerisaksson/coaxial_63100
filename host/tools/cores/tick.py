@@ -41,10 +41,13 @@ def laid(g, hop_k, wep_s, wep_fill):
     step (`g['drives']`), surety field (`g['surety_field']`), setpoints' ranges, the step's clamps and those
     told."""
     p, kept, _step = g['drives']
-    imp, field, _s = g['surety_field'].laid
+    imp, field, s = g['surety_field'].laid
     t = Tick(drives=ctypes.addressof(p), imp=imp, field=field, rng=wbc.pointer(g['rng']),
              kept=wbc.pointer(kept['limit']), limit=wbc.pointer(g['cmd']['limit']), hop_k=hop_k, wep_s=wep_s,
              wep_fill=wep_fill)
+    _y_in, _y, _fr, a, st, out = s.kept[:6]            # the field's arrays (`surety.laid`), its indices held to them
+    wbc.held('wbc_tick_t', wbc.library().wbh_pass_tick_laid, wbc.PASS_LAID['tick'], ctypes.addressof(t), st.size,
+             out.size, a.size)
     t._kept = (p, kept, g['surety_field'], g['rng'], g['cmd']['limit'])
     return ctypes.addressof(t), _typed(), t, np.ctypeslib.as_array(t.vec)
 

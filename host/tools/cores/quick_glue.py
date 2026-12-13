@@ -31,12 +31,9 @@ def loop_laid(orig_g, q):
         return float(weighed[0] - observer.said(told)[0]), float(told[furn].sum())
     orig_g['unfelt_lean'] = unfelt_lean
 
-    def melt_step(g, out, told, weighed, dt):
-        if (not any(told.tolist()) and not g.get('melt', 0.0) and not g.get('rested', 0.0)
-                and not g.get('melt_was', 0.0) and not g.get('rested_was', 0.0)):
-            return
-        melt.step(g, out, told, weighed, dt)
-    orig_g['melt_step'] = melt_step
+    # composed (`composer`): at rest its rest, its working set's 0 laid - skipped here at rest, the flag stood as
+    # the last pass at work left it, as quick_em_step's gated part's did
+    orig_g['melt_step'] = melt.step
 
     miss = quick.MISS
     if q is None:
@@ -119,9 +116,7 @@ def glue_laid(orig_g, q):
     fl_idx = modal.FLOOR
 
     def em_settled(g, acc, s):
-        iota = g['emancipation']['iota']
-        if iota[0] or iota[1]:
-            acc = emancipation.counterweighted(acc, g)
+        acc = emancipation.counterweighted(acc, g)        # composed: at rest its rest, its working set's 0 laid
         obs = g['observer']
         return g['settling'](acc, obs['soled'], obs['row'], obs['latch_of'], obs['points'], g['told'],
                              float(g['fr'][fl_idx]), g['sat'], float(s['prop'][0]), s['vcom'])

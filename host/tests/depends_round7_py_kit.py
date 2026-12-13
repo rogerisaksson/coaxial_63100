@@ -211,9 +211,113 @@ def _check_bring_up_reads_writes(report):
                  (again, len(rounds), raised))
 
 
+def _until(ready, wait_s):
+    """Whether `ready()` comes true within `wait_s`, looked at every few milliseconds."""
+    until = time.monotonic() + wait_s
+    while not ready():
+        if time.monotonic() > until:
+            return False
+        time.sleep(0.01)
+    return True
+
+
+def _check_forked_observers(report):
+    """A forked child takes the thermal observer's, the DAQ's and the builds' locks a thread of its parent held at the
+    fork, forgets that thread's build and keeps its own, and holds the lock its forking thread held (`build._forked`,
+    `slots.freed_on_fork`): held, its first use or build waited for good."""
+    name = "a forked child frees the observer's, the DAQ's and the builds' locks, keeps the forking thread's own"
+    if sys.platform == 'win32':
+        report.check(name, True, 'POSIX only')
+        return
+    from tools.cores import build as c_build
+    if c_build.find_cc() is None:
+        report.check(name, True, 'no C compiler: no stand-in observer')
+        return
+    from coaxial.simulated import slots
+    from coaxial.simulated.acquire.daq import SimulatedDaq
+    from coaxial.simulated.thermal.observer import SimulatedThermal
+    observer, daq, own = SimulatedThermal(), SimulatedDaq(), slots.freed_on_fork(threading.RLock())
+    theirs, mine, markers = 'round7_theirs.building', 'round7_mine.building', c_build._ACTIVE_MARKERS
+    taken, let = threading.Event(), threading.Event()
+    with c_build._ACTIVE_LOCK:
+        markers[mine] = threading.get_ident()
+
+    def _hold():
+        with observer._lock, daq._lock, c_build._ACTIVE_LOCK:
+            markers[theirs] = threading.get_ident()
+            taken.set()
+            let.wait(WAIT_S)
+            markers.pop(theirs, None)
+
+    holder = threading.Thread(target=_hold, daemon=True)
+    holder.start()
+    taken.wait(WAIT_S)
+    with own:
+        child = _forked(lambda: all([lock.acquire(timeout=HELD_S) for lock in
+                                     (observer._lock, daq._lock, c_build._ACTIVE_LOCK)])
+                        and own._is_owned() and mine in markers and theirs not in markers)
+    let.set()
+    holder.join(WAIT_S)
+    with c_build._ACTIVE_LOCK:
+        markers.pop(mine, None)
+    report.check(name, child and not holder.is_alive(), 'child %s' % child)
+
+
+def _check_told_after_restart(report):
+    """A gate written after its writer died is told (`gate.Scope._every`): the writer is asked before the gate is
+    laid pending, as its restart empties what is pending - laid first, it was never told."""
+    import collections
+    from machine.rig import gate
+    scope, folder, heard = gate.Scope(), tempfile.mkdtemp(prefix='round7_told_'), []
+    ring = {'lay': None, 'period': None, 'd': collections.deque([(0.5, {'x': 1.0})]),
+            'meta': {'by': 'round7', 'kind': 'record', 'period_s': None}}
+    scope.gates[0] = {'spec': {'tag': 'round7', 'every_s': 0.1, 'pre_s': 0.0, 'post_s': 0.0}, 'streams': ['events'],
+                      'events': ring, 'told': heard.append, 'path': os.path.join(folder, 'told.jsonl'), 'armed': True,
+                      'n': 0, 'from': 0.0, 'buckets': {}}
+    scope._writer()
+    dead = scope.writer
+    if dead is not None:
+        dead.kill()
+        dead.wait(WAIT_S)
+    scope._every(0, 1.0, True)
+    told = _until(lambda: heard, CLOSE_S)
+    scope.close()
+    shutil.rmtree(folder, ignore_errors=True)
+    report.check("a gate written after its writer died is told, the writer asked before the gate is laid pending",
+                 told and heard[0]['event'] == 'every' and heard[0]['records'] == 1, heard)
+
+
+def _check_dead_client_reaped(report):
+    """A client that queued more commands than the loop's queue holds and then ended, the loop taking none (held or
+    paused): its reader sees its end while it waits for room (`introspect._gone`), and its socket is let go before
+    its end waits on the loop - waiting on room, its reader, socket and threads were held for good."""
+    import contextlib
+    import socket
+    from machine.process import introspect
+    server = introspect.attach({'each': [], 'g': {'t': 0.0}}, 0)       # its hook never run: a loop that takes none
+    sock = socket.create_connection(('127.0.0.1', server.server_address[1]), timeout=WAIT_S)
+    full = ended = gone = False
+    try:
+        sock.sendall(b''.join(b'{"x": %d}\n' % k for k in range(introspect.ASKED + 4)))
+        full = _until(server.commands.full, WAIT_S)
+        sock.shutdown(socket.SHUT_WR)                                    # its end, as a client's that died
+        with contextlib.suppress(OSError):
+            ended = sock.recv(1) == b''                                  # the server's end let go: an end of file
+        gone = _until(lambda: not server.clients, WAIT_S)
+    finally:
+        sock.close()
+        server.shutdown()
+        server.server_close()
+    report.check("a client that queued past the loop's queue and ended is let go while the loop takes none",
+                 full and ended and gone, 'queue full %s, socket let go %s, client gone %s' % (full, ended, gone))
+
+
 def test_round7_py(report):
     """Verify locks freed in a forked child, a drop beside the loop, a refused build's end and a board's words read."""
     _check_forked_drives(report)
     _check_drop_lets_writer_go(report)
     _check_refused_builder(report)
     _check_bring_up_reads_writes(report)
+    _check_forked_observers(report)
+    _check_told_after_restart(report)
+    _check_dead_client_reaped(report)

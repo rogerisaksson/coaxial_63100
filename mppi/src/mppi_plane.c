@@ -14,6 +14,68 @@
 /* 1 over 0, 0 at or under it, a ramp below 1 / MPPI_POS_SLOPE: a step the data takes, as arithmetic. */
 #define POS(x) fmin(1.0, fmax(0.0, (x) * MPPI_POS_SLOPE))
 
+/* The air's constants a rollout's steps read (`plane_air`), made once a rollout of the plane's own, its propeller's
+   speed and the wind: what each step would make again of them. */
+typedef struct {
+    double wx, wy, wz, mg, wp2, j_den, wake_den, c_inf, k_thr_wp2, neg_rho_side, k_cle, span2;
+} mppi_air_t;
+
+/* A step's air on the plane at velocity `v`, attitude `R` and spin `w` under its controls `ut`: the force `F` and
+   the moment `T` its propeller, its wing and side, its airframe and its surfaces in the slipstream give it, its
+   weight in `F` - the floor's not yet. */
+static MPPI_FN void plane_air(const mppi_air_t *ka, const double *MPPI_RESTRICT k, const double *MPPI_RESTRICT v,
+                              const double *MPPI_RESTRICT R, const double *MPPI_RESTRICT w,
+                              const double *MPPI_RESTRICT ut, double *MPPI_RESTRICT F, double *MPPI_RESTRICT T)
+{
+    const double wx = ka->wx, wy = ka->wy, wz = ka->wz, mg = ka->mg, wp2 = ka->wp2, j_den = ka->j_den;
+    const double wake_den = ka->wake_den, c_inf = ka->c_inf, k_thr_wp2 = ka->k_thr_wp2, span2 = ka->span2;
+    const double neg_rho_side = ka->neg_rho_side, k_cle = ka->k_cle, inf_fl = k[MP_INFLOW_FLOOR];
+    const double stall = k[MP_STALL], blend = k[MP_BLEND];
+    const double cl_a = k[MP_CL_ALPHA], cd_l = k[MP_CD_LIFT], rho = k[MP_RHO], area = k[MP_AREA];
+    const double cda = k[MP_CDA], area_a = k[MP_AREA_A], cd0 = k[MP_CD0], cdi = k[MP_CDI];
+    const double wq = k[MP_WQ], a_disc = k[MP_A_DISC], arm = k[MP_ARM];
+    const double p_base = k[MP_PROP_BASE], p_load = k[MP_PROP_LOAD], p_surf = k[MP_PROP_SURF];
+    const double k_drag = k[MP_K_DRAG], k_pitch = k[MP_K_PITCH], k_roll = k[MP_K_ROLL];
+    const double stab = k[MP_STAB], fin = k[MP_FIN], k_yaw = k[MP_K_YAW];
+    const double el = ut[1], ai = ut[2], ru = ut[3];
+    const double ax = v[0] - wx, ay = v[1] - wy, az = v[2] - wz;
+    const double sx = R[0], sy = R[3], sz = R[6], nx = R[1], ny = R[4], nz = R[7];
+    const double bx = R[2], by = R[5], bz = R[8];
+    const double along = ax * nx + ay * ny + az * nz, vh = hypot(ax, az);
+    const double air = sqrt(ax * ax + ay * ay + az * az), uxb = ax * sx + ay * sy + az * sz;
+    /* the propeller, its pitch fixed, through its inflow (aerobat._aero_inflow) */
+    const double jj = fmax(0.0, 1.0 - along / j_den);
+    const double share = jj * (1.0 + c_inf * fmin(inf_fl, vh / wake_den));
+    const double lift = k_thr_wp2 * share;
+    /* the wing nose first, to and past its stall (wingborne.Wing.lift) */
+    const double uy = fmax(0.0, along), uz = ax * bx + ay * by + az * bz, v2 = uy * uy + uz * uz;
+    const double on = POS(uy) * POS(v2 - MPPI_V2_EPS);
+    const double alpha = atan2(uz, on * uy + (1.0 - on));
+    const double flat = fmin(1.0, fmax(0.0, (fabs(alpha) - stall) / blend));
+    const double sa = sin(alpha), ca = cos(alpha), cln = cl_a * alpha;
+    const double cl = (1.0 - flat) * cln + flat * 2.0 * sa * ca;
+    const double cd = (1.0 - flat) * cd_l * cln * cln + flat * 2.0 * sa * sa;
+    const double q = on * 0.5 * rho * area * v2, sp = sqrt(fmax(v2, MPPI_SP_EPS));
+    const double dx = (uy * nx + uz * bx) / sp, dy = (uy * ny + uz * by) / sp, dz = (uy * nz + uz * bz) / sp;
+    const double lx = (uz * nx - uy * bx) / sp, ly = (uz * ny - uy * by) / sp, lz = (uz * nz - uy * bz) / sp;
+    /* the side, a plate across the span, against the slip */
+    const double slip = neg_rho_side * air * uxb;
+    /* the airframe's drag (aerobat._aero_cda) */
+    const double cle = k_cle * hypot(el, ai);
+    const double dn = 0.5 * rho * (cda + area_a * (cd0 + cdi * cle * cle)) * air;
+    F[0] = lift * nx + q * cl * lx - q * cd * dx + slip * sx - dn * ax;
+    F[1] = lift * ny + q * cl * ly - q * cd * dy + slip * sy - dn * ay - mg;
+    F[2] = lift * nz + q * cl * lz - q * cd * dz + slip * sz - dn * az;
+    /* the surfaces in the slipstream (aerobat.slipstream), the prop's torque, the wing's own
+       moments (Wing.moments) */
+    const double qw = wq * along, qd = wq * fabs(along);
+    const double qs = 0.5 * rho * uy * uy + fmax(0.0, lift) / a_disc;
+    const double prop = (p_base + p_load * share + p_surf * (el * el + ai * ai)) * k_drag * wp2;
+    T[0] = k_pitch * qs * el + arm * stab * (qw * uz - qd * arm * w[0]);
+    T[1] = k_roll * qs * ai - prop - qd * area * span2 * w[1];
+    T[2] = k_yaw * qs * ru - arm * fin * (qw * uxb + qd * arm * w[2]);
+}
+
 MPPI_FN double mppi_plane_rollout(const double *MPPI_RESTRICT x0, const double *MPPI_RESTRICT u,
                                   const double *MPPI_RESTRICT ref, const double *MPPI_RESTRICT k,
                                   const double *MPPI_RESTRICT c, int nc, int ns,
@@ -31,19 +93,12 @@ MPPI_FN double mppi_plane_rollout(const double *MPPI_RESTRICT x0, const double *
     for (int i = 0; i < 9; i++) R[i] = x0[6 + i];
     for (int i = 0; i < 4; i++) last[i] = u0[i];
     const double mass = k[MP_MASS], wp2 = w_p * w_p, I[3] = {k[MP_IX], k[MP_IY], k[MP_IZ]};
-    const double wx = wind[0], wy = wind[1], wz = wind[2], mg = mass * k[MP_GRAVITY];
-    const double j_den = k[MP_J0] * fmax(1.0, k[MP_PITCH] * fabs(w_p) / TAU_D);
-    const double wake_den = fmax(w_p * k[MP_PROP_R], k[MP_WAKE_FLOOR]);
-    const double c_inf = k[MP_INFLOW_GAIN] * k[MP_CL_ALPHA_A], inf_fl = k[MP_INFLOW_FLOOR];
-    const double k_thr_wp2 = k[MP_K_THRUST] * wp2, stall = k[MP_STALL], blend = k[MP_BLEND];
-    const double cl_a = k[MP_CL_ALPHA], cd_l = k[MP_CD_LIFT], rho = k[MP_RHO], area = k[MP_AREA];
-    const double neg_rho_side = -rho * k[MP_SIDE], k_cle = k[MP_CLE_GAIN] * k[MP_CL_ALPHA_A] * k[MP_SHARE];
+    const mppi_air_t ka = {wind[0], wind[1], wind[2], mass * k[MP_GRAVITY], wp2,
+                           k[MP_J0] * fmax(1.0, k[MP_PITCH] * fabs(w_p) / TAU_D),
+                           fmax(w_p * k[MP_PROP_R], k[MP_WAKE_FLOOR]), k[MP_INFLOW_GAIN] * k[MP_CL_ALPHA_A],
+                           k[MP_K_THRUST] * wp2, -k[MP_RHO] * k[MP_SIDE],
+                           k[MP_CLE_GAIN] * k[MP_CL_ALPHA_A] * k[MP_SHARE], SQ(0.25 * k[MP_SPAN])};
     const double slip_reg_sq = k[MP_SLIP_REG_SQ], reserve_lim = k[MP_RESERVE_LIM];
-    const double cda = k[MP_CDA], area_a = k[MP_AREA_A], cd0 = k[MP_CD0], cdi = k[MP_CDI];
-    const double wq = k[MP_WQ], a_disc = k[MP_A_DISC], arm = k[MP_ARM], span2 = SQ(0.25 * k[MP_SPAN]);
-    const double p_base = k[MP_PROP_BASE], p_load = k[MP_PROP_LOAD], p_surf = k[MP_PROP_SURF];
-    const double k_drag = k[MP_K_DRAG], k_pitch = k[MP_K_PITCH], k_roll = k[MP_K_ROLL];
-    const double stab = k[MP_STAB], fin = k[MP_FIN], k_yaw = k[MP_K_YAW];
     const double k_fl = k[MP_K_FLOOR], c_fl = k[MP_C_FLOOR], touch = k[MP_TOUCH], skim = k[MP_SKIM];
     const double wx_w = weight[MW_X], wy_w = weight[MW_Y], wz_w = weight[MW_Z], wsp_w = weight[MW_SPEED];
     const double wb_w = weight[MW_BELLY], wn_w = weight[MW_NOSE], wspin_w = weight[MW_SPIN];
@@ -51,43 +106,8 @@ MPPI_FN double mppi_plane_rollout(const double *MPPI_RESTRICT x0, const double *
     const double wcrash_w = weight[MW_CRASH], wease_w = weight[MW_EASE], wthr_w = weight[MW_THRUST];
     for (int t = 0; t < h; t++) {
         const double *ut = u + 4 * t, *rf = ref + MR_REF * t;
-        const double el = ut[1], ai = ut[2], ru = ut[3];
-        const double ax = v[0] - wx, ay = v[1] - wy, az = v[2] - wz;
-        const double sx = R[0], sy = R[3], sz = R[6], nx = R[1], ny = R[4], nz = R[7];
-        const double bx = R[2], by = R[5], bz = R[8];
-        const double along = ax * nx + ay * ny + az * nz, vh = hypot(ax, az);
-        const double air = sqrt(ax * ax + ay * ay + az * az), uxb = ax * sx + ay * sy + az * sz;
-        /* the propeller, its pitch fixed, through its inflow (aerobat._aero_inflow) */
-        const double jj = fmax(0.0, 1.0 - along / j_den);
-        const double share = jj * (1.0 + c_inf * fmin(inf_fl, vh / wake_den));
-        const double lift = k_thr_wp2 * share;
-        /* the wing nose first, to and past its stall (wingborne.Wing.lift) */
-        const double uy = fmax(0.0, along), uz = ax * bx + ay * by + az * bz, v2 = uy * uy + uz * uz;
-        const double on = POS(uy) * POS(v2 - MPPI_V2_EPS);
-        const double alpha = atan2(uz, on * uy + (1.0 - on));
-        const double flat = fmin(1.0, fmax(0.0, (fabs(alpha) - stall) / blend));
-        const double sa = sin(alpha), ca = cos(alpha), cln = cl_a * alpha;
-        const double cl = (1.0 - flat) * cln + flat * 2.0 * sa * ca;
-        const double cd = (1.0 - flat) * cd_l * cln * cln + flat * 2.0 * sa * sa;
-        const double q = on * 0.5 * rho * area * v2, sp = sqrt(fmax(v2, MPPI_SP_EPS));
-        const double dx = (uy * nx + uz * bx) / sp, dy = (uy * ny + uz * by) / sp, dz = (uy * nz + uz * bz) / sp;
-        const double lx = (uz * nx - uy * bx) / sp, ly = (uz * ny - uy * by) / sp, lz = (uz * nz - uy * bz) / sp;
-        /* the side, a plate across the span, against the slip */
-        const double slip = neg_rho_side * air * uxb;
-        /* the airframe's drag (aerobat._aero_cda) */
-        const double cle = k_cle * hypot(el, ai);
-        const double dn = 0.5 * rho * (cda + area_a * (cd0 + cdi * cle * cle)) * air;
-        double F[3] = {lift * nx + q * cl * lx - q * cd * dx + slip * sx - dn * ax,
-                       lift * ny + q * cl * ly - q * cd * dy + slip * sy - dn * ay - mg,
-                       lift * nz + q * cl * lz - q * cd * dz + slip * sz - dn * az};
-        /* the surfaces in the slipstream (aerobat.slipstream), the prop's torque, the wing's own
-           moments (Wing.moments) */
-        const double qw = wq * along, qd = wq * fabs(along);
-        const double qs = 0.5 * rho * uy * uy + fmax(0.0, lift) / a_disc;
-        const double prop = (p_base + p_load * share + p_surf * (el * el + ai * ai)) * k_drag * wp2;
-        double T[3] = {k_pitch * qs * el + arm * stab * (qw * uz - qd * arm * w[0]),
-                       k_roll * qs * ai - prop - qd * area * span2 * w[1],
-                       k_yaw * qs * ru - arm * fin * (qw * uxb + qd * arm * w[2])};
+        double F[3], T[3];
+        plane_air(&ka, k, v, R, w, ut, F, T);
         /* the floor under the plane's contact points: a spring and a damper up, friction
            against the slip */
         const double ww[3] = {R[0] * w[0] + R[1] * w[1] + R[2] * w[2], R[3] * w[0] + R[4] * w[1] + R[5] * w[2],

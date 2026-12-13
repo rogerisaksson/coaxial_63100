@@ -335,8 +335,11 @@ def laid(g):
         setattr(p, name, cores.pointer(arr))
     p.over = cores.address(kept['over'])
     p.sea = cores.pointer(kept['sea'])
+    lib = cores.library()
+    cores.held('wbc_drives_t', lib.wbh_pass_drives_laid, cores.PASS_LAID['drives'], ctypes.byref(p),
+               edge.Q.stop - edge.Q.start, len(kept['qacc']), len(g['sense']))
     g['cmd'] = {'target': g['ref_q'], 'feed': kept['feed'], 'limit': kept['limit'].copy()}
-    g['drives'] = (p, kept, cores.library().wbh_pass_drives)
+    g['drives'] = (p, kept, lib.wbh_pass_drives)
     from tools.cores import quick_law, tick
     g['tick'] = tick.laid(g, HOP_K, se2.WEP_S, se2.WEP_FILL)
     quick_law.laid(g)

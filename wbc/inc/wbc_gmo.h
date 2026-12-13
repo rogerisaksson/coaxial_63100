@@ -120,4 +120,12 @@ void wbc_gmo_felt(wbc_gmo_t *o, const double quat[4], const double accel[3], con
     force; the sums emptied. */
 void wbc_gmo_step(wbc_gmo_t *o, const wbc_frame_t *base, const double q[WBC_N - 6], const double u[WBC_N], double dt);
 
+/** wbc_gmo_laid's fields, in its order: each drive's velocity and joint; each point's link, edges and first column;
+    the points' pushes; each share's point, manifold and link; the capsules and their links; the pairs and theirs. */
+#define WBC_GMO_LAID 13
+
+/** 0 where the indices laid in `o` lie within what they index, else 1 + the first field that does not
+    (WBC_GMO_LAID's order): told once as Python lays it, never a pass (wbc_gmo_laid.c). */
+int wbc_gmo_laid(const wbc_gmo_t *o);
+
 #endif

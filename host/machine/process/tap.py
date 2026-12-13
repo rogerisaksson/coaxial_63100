@@ -85,6 +85,8 @@ def raw(s, state, x=None):
         from tools.cores import wbc as cores
         state.update(world=world, gap_t=-math.inf, c=world.contacts[0], at=np.array(AT, np.int32),
                      tapped=cores.library().wbh_pass_tapped, address=cores.address)
+        cores.held('a tapped row', cores.library().wbh_pass_tapped_laid, cores.PASS_LAID['tapped'],
+                   cores.address(state['at']), len(CONTACT))
     x = np.zeros(RAW) if x is None else x
     ncon, n = d.ncon, 0
     if ncon:

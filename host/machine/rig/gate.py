@@ -33,8 +33,6 @@ import math
 import os
 import queue
 import re
-
-GATE_MAX_WINDOW_S = 600.0
 import subprocess
 import sys
 import threading
@@ -48,6 +46,9 @@ _REEXPORT = (written,)
 
 #: Where gates are written, a file an arming (`introspect.RECORDINGS`).
 CAPTURES = introspect.RECORDINGS
+#: The longest a gate's window reaches either side of its trigger, s (`arm` refuses past it): the robot's rings are
+#: laid as deep as its gates' windows (`_laid`), so this bounds what they hold.
+GATE_MAX_WINDOW_S = 600.0
 
 
 def _ring(row, lay, span, s):
@@ -152,7 +153,7 @@ class Scope:
             raise MachineError('gate window seconds must be numeric') from exc
         if not (math.isfinite(pre_s) and math.isfinite(post_s)
                 and 0.0 <= pre_s <= GATE_MAX_WINDOW_S and 0.0 <= post_s <= GATE_MAX_WINDOW_S):
-            raise MachineError('gate pre_s and post_s must lie in [0, 600]')
+            raise MachineError('gate pre_s and post_s must lie in [0, %g]' % GATE_MAX_WINDOW_S)
         if every_s is not None and not (math.isfinite(every_s) and every_s > 0.0):
             raise MachineError('gate every_s must be finite and positive')
         spec['pre_s'], spec['post_s'], spec['every_s'] = pre_s, post_s, every_s
@@ -319,10 +320,10 @@ class Scope:
                 'streams': {n: dict(rings[n]['meta'], expected=None) for n in g['streams']}}
         trailer = {'n': g['n'], 'name': 'every', 'tag': sp['tag'], 'held_off': [], 'cut': None, 'to': window[1],
                    'armed': g['armed']}
-        job = next(self.keys)
+        job, jobs = next(self.keys), self._writer()
         self.pending[job] = (g['told'], {'t': window[1], 'analyzer': 'gate', 'event': 'every', 'tag': sp['tag'],
                                          'window': window, 'file': g['path']})
-        self._writer().put((job, g['path'], meta, taken, trailer))
+        jobs.put((job, g['path'], meta, taken, trailer))
 
     def _gated(self, s, key, cut):
         """The gate `key`'s window as the rings hold it to the writer, the gate armed again while its
@@ -344,15 +345,16 @@ class Scope:
         g['from'] = trailer['to']
         if sp['every_s']:
             g['buckets'] = {n: [math.floor(g['from'] / sp['every_s'])] for n in g['streams']}
-        job = next(self.keys)
+        job, jobs = next(self.keys), self._writer()
         self.pending[job] = (g['told'], {'t': trailer['to'], 'analyzer': 'gate', 'event': 'gated', 'n': meta['n'],
                                          'name': meta['name'], 'tag': meta['tag'], 'at': meta['t'], 'file': g['path'],
                                          'held_off': trailer['held_off'], 'cut': cut, 'armed': g['armed']})
-        self._writer().put((job, g['path'], meta, taken, trailer))
+        jobs.put((job, g['path'], meta, taken, trailer))
 
     def _writer(self):
         """The writer's queue, its process started where none runs (`python -m machine.rig.gate --writes`):
-        a thread pickles each gate into its pipe, another hears each written."""
+        a thread pickles each gate into its pipe, another hears each written. Asked before a gate is laid
+        pending: a dead writer's restart (`close`) empties `pending`, and a gate laid there first was never told."""
         if self.writer is None or self.writer.poll() is not None:
             if self.writer is not None or self.jobs is not None:
                 self.close()

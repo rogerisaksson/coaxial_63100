@@ -123,6 +123,7 @@ def laid(body):
     for k, (p, m, link, axis) in enumerate(shared):
         o.share_point[k], o.share_manifold[k], o.share_link[k] = p, m, link
         o.share_axis[k][:] = np.asarray(axis, float).tolist()
+    cores.held('wbc_gmo_t', lib.wbh_gmo_laid, gmo.LAID, ctypes.byref(o))     # once as laid: a pass never looks
     view = lambda field: np.ctypeslib.as_array(getattr(o, field))
     row = np.full(len(manifolds), -1)
     row[rows] = np.arange(len(rows))

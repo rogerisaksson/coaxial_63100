@@ -8,7 +8,6 @@ library a process, built once for its sources' bytes (tools.cores.build.cached).
 import ctypes
 import functools
 import math
-import threading
 import os
 import sys
 import threading

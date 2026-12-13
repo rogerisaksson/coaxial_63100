@@ -211,6 +211,20 @@ int wbc_pass_tapped(const wbc_contacts_t *c, int ncon, const char *pos, const do
 void wbc_pass_sensed(const wbc_contacts_t *c, double *y, int load_at, int touch_at, int press_at, int cop_at,
                      int cells_at, int at_at, int give_at, int nrm_at);
 
+/** The layouts a pass reads, each held once as Python lays it, never a pass (wbc_pass_laid.c): 0 where every index
+    lies within what it indexes, else 1 + the first field that does not. The contacts' maps (sole_side, insole,
+    foot, skin): each body's sole one of the two, its insole, foot and skin under their counts. */
+int wbc_pass_contacts_laid(const wbc_contacts_t *c);
+/** The drives' (knee, cervical, joints, act, y, bus): the knees and the neck among its `n`, each joint among the
+    `nq` the robot's edge reads from q_at, qd_at and qm_at of its `ny`, each dof among the loop's `nv`, the drives
+    among its bus's. */
+int wbc_pass_drives_laid(const wbc_drives_t *p, int nq, int nv, int ny);
+/** The tick's surety field's (st, out, a): its stiffnesses among the `nst` of its state, its held ZMP among the
+    `nout` of its out, its stance (two) and strides among the `na` of modal's a. */
+int wbc_pass_tick_laid(const wbc_tick_t *t, int nst, int nout, int na);
+/** A tapped row's fields at `at` (own, place, frame, force, friction, slips) within its `width`. */
+int wbc_pass_tapped_laid(const int *at, int width);
+
 /** The robot's drives' heat as their boards keep it (machine.body.heat.Heat): four nodes a drive - the
     switches, the laminate, the stator, the winding - on their losses, the envelope's derate and trip on
     them. */

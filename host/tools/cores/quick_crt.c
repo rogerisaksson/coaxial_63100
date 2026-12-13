@@ -69,7 +69,7 @@ static int crt_any_lit(PyObject *text)
 }
 
 /* How many of `text`'s characters are blank from its start (`from_end` 0) or its end: what lstrip or rstrip
- * (' ⠀') takes off it. */
+ * (a space and U+2800, the blank Braille cell) takes off it. */
 static Py_ssize_t crt_blanks(PyObject *text, int from_end)
 {
   const int        kind = PyUnicode_KIND(text);
