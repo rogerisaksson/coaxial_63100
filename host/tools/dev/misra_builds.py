@@ -23,9 +23,10 @@ APP, BOOT, MX, TOOLCHAIN = 'CMakeLists.txt', 'boot/CMakeLists.txt', 'cmake/stm32
     'cmake/gcc-arm-none-eabi.cmake'
 #: A build: its name, compiler, the flags its predefined macros follow, its defines (`--include=` a header it
 #: includes first), cppcheck's platform for it, its sources (None: every own one no build before it names), folders,
-#: and the macros its compiler predefines where that compiler is not here (FOREIGN's), else None.
-Build = collections.namedtuple('Build', 'name cc flags defines platform sources includes predefined',
-                               defaults=(None,))
+#: the macros its compiler predefines where that compiler is not here (FOREIGN's), else None, and each source's own
+#: options beside its flags ({source: options}, None where none has any: the firmware's -O2 for its hot sources).
+Build = collections.namedtuple('Build', 'name cc flags defines platform sources includes predefined options',
+                               defaults=(None, None))
 #: The platforms each host build is read on beside this desk's own (FAST: its processor's sets): this desk at AVX
 #: alone - no FMA, the scalar fallbacks -, and CI's Linux at AVX-512, its arm64 at SVE2 and at SME2 (build.TARGETS):
 #: (name, the runner image's suffix, its compiler's name, the target, cppcheck's platform). FOREIGN's compilers are
@@ -82,6 +83,19 @@ def _words(text, head):
     return [w for b in re.findall(head + r'(.*?)\)', text, re.S) for w in b.split()]
 
 
+def _options(path):
+    """{source: its own compile options} of CMake file `path`'s set_source_files_properties, the last set a source
+    meets its own, as CMake's (a list in a variable and another directory's sources aside)."""
+    out = {}
+    for block in re.findall(r'set_source_files_properties\((.*?)\)', _cmake(path), re.S):
+        head, _, tail = block.partition('PROPERTIES')
+        told = re.search(r'COMPILE_OPTIONS\s+"([^"]*)"', tail)
+        if told is not None and 'DIRECTORY' not in head:
+            out.update((_at(path, name), [o for o in told.group(1).split(';') if o]) for name in head.split()
+                       if name.endswith('.c'))
+    return out
+
+
 def firmware():
     """The firmware's builds, the application and the boot loader: arm-none-eabi-gcc under the toolchain's flags,
     CMakeLists' C and Release's; each its own sources, folders and defines as its CMakeLists tell them."""
@@ -99,7 +113,7 @@ def firmware():
             incs += [_at(MX, d) for d in _words(mx, r'set\(MX_Include_Dirs')]
             defines += [d for d in _words(mx, r'set\(MX_Defines_Syms') if not d.startswith('$<')]
         sources = frozenset(p for p in (_at(path, s) for s in re.findall(r'[\w${}./-]+\.c\b', text)) if own(p))
-        out.append(Build(name, cover.arm_gcc(), flags, defines, 'unix32', sources, incs))
+        out.append(Build(name, cover.arm_gcc(), flags, defines, 'unix32', sources, incs, None, _options(path)))
     return out
 
 

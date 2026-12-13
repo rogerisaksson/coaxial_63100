@@ -22,12 +22,10 @@ bool ctrl_loop_due(ctrl_loop_t *l)
 
   if (l->running)
   {
-    l->count++;
-    if (l->count >= l->divider)
-    {
-      l->count = 0U;
-      due = true;
-    }
+    const uint16_t count = (uint16_t)(l->count + 1U);
+
+    due = (count >= l->divider);
+    l->count = due ? 0U : count;
   }
   return due;
 }

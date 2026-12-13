@@ -75,7 +75,8 @@ def built(b, top, source, out):
     first = [x for d in b.defines if d.startswith('--include=') for x in ('-include', os.path.join(top, d[10:]))]
     told = ['-D' + d for d in b.defines if not d.startswith('--')]
     incs = [x for i in b.includes for x in ('-I', i if os.path.isabs(i) else os.path.join(top, i))]
-    done = subprocess.run([b.cc, '-c', '-o', out] + list(b.flags) + APART + [MAPPED % top] + first + told + incs
+    done = subprocess.run([b.cc, '-c', '-o', out] + list(b.flags) + (b.options or {}).get(source, []) + APART
+                          + [MAPPED % top] + first + told + incs
                           + [os.path.join(top, source)], capture_output=True, text=True, errors='replace',
                           env=dict(os.environ, **MOMENT))
     if done.returncode:
