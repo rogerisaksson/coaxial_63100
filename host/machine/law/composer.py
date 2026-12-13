@@ -30,6 +30,16 @@ def capability(works, rest, g=0):
                 w = gd['working'] = {}
             w[name] = int(at)
             return parts[at](*a)
+        setattr(composed, 'part', name)     # its name, for a caller laying its rest (rested, quick_glue.c)
         LAID[name] = composed
         return composed
     return laid
+
+
+def rested(g, part):
+    """`part`, composed, laid at rest on the robot's session `g` without its call: its working set's 0, as its
+    composed call lays it - where its caller's own test of rest, the part's activity, skips the call."""
+    w = g.get('working')
+    if w is None:
+        w = g['working'] = {}
+    w[getattr(part, 'part')] = 0

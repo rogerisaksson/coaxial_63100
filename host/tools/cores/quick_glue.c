@@ -36,6 +36,29 @@ static int within(const npy_intp *idx, npy_intp n, npy_intp nout)
 
 /* ---- quick_em_step helpers + entry -------------------------------------------------- */
 
+/* `part` at rest, its call skipped: its working set's 0 in `g`, as composer.rested lays it. */
+static int em_rested(PyObject *g, PyObject *part)
+{
+  int       laid = -1;
+  PyObject *name = PyObject_GetAttrString(part, "part");
+  PyObject *zero = PyLong_FromLong(0L);
+  PyObject *w = PyDict_GetItemString(g, "working"); /* borrowed */
+  PyObject *made = (w == NULL) ? PyDict_New() : NULL;
+
+  if ((made != NULL) && (PyDict_SetItemString(g, "working", made) == 0))
+  {
+    w = made; /* g holds it */
+  }
+  if ((name != NULL) && (zero != NULL) && (w != NULL))
+  {
+    laid = PyDict_SetItem(w, name, zero);
+  }
+  Py_XDECREF(made);
+  Py_XDECREF(name);
+  Py_XDECREF(zero);
+  return laid;
+}
+
 static PyObject *em_store(PyObject *g, PyObject *out_o, PyObject *a_o, PyObject *hr_o, Py_ssize_t lg_idx,
                           const npy_intp *r_idx, npy_intp nleg, PyObject *sat_o, PyObject *iota_o, PyObject *om_o,
                           PyObject *xi_o, PyObject *parts_o, PyObject *sup_o, PyObject *rel_res, PyObject *miss)
@@ -79,8 +102,6 @@ static PyObject *em_store(PyObject *g, PyObject *out_o, PyObject *a_o, PyObject 
   return bad ? NULL : Py_NewRef(gamma_o);
 }
 
-/* emancipation.step: its gated part asked every pass, as its reference's step asks it - at rest its composer gives
- * its rest and lays its working set's 0 (`g['working']`), as Python's pass does. */
 PyObject *quick_em_step(PyObject *self, PyObject *const *args, Py_ssize_t n)
 {
   (void)self;
@@ -162,20 +183,38 @@ PyObject *quick_em_step(PyObject *self, PyObject *const *args, Py_ssize_t n)
     goto done;
   PyObject     *kept_o = PyTuple_GET_ITEM(ask_res, 0), *iota_o = PyTuple_GET_ITEM(ask_res, 1);
   PyObject     *om_o = PyTuple_GET_ITEM(ask_res, 2), *xi_o = PyTuple_GET_ITEM(ask_res, 3);
-  if (quick_cf64(iota_o, 2) == NULL)
+  const double *iota = quick_cf64(iota_o, 2);
+  if (iota == NULL)
   {
     ret = Py_NewRef(miss);
     goto done;
   }
-  PyObject *wt_o = PyFloat_FromDouble(wt_val);
-  if (wt_o == NULL)
+  /* the gated part called where `iota` is off zero, its activity; at rest its rest, 0 laid */
+  PyObject *eta_in = no_rel;
+  PyObject *parts_o = Py_None;
+  PyObject *sup_o = Py_None;
+  int       given = 0;
+  if ((iota[0] != 0.0) || (iota[1] != 0.0))
+  {
+    PyObject *wt_o = PyFloat_FromDouble(wt_val);
+    PyObject *g_args[9] = {g, s, told_o, fl_o, iota_o, loads_o, xi_o, vcom_o, wt_o};
+
+    g_res = (wt_o != NULL) ? PyObject_Vectorcall(gated_fn, g_args, 9, NULL) : NULL;
+    Py_XDECREF(wt_o);
+    given = ((g_res != NULL) && PyTuple_Check(g_res) && (PyTuple_GET_SIZE(g_res) == 3)) ? 1 : -1;
+  }
+  else
+  {
+    given = (em_rested(g, gated_fn) == 0) ? 0 : -1;
+  }
+  if (given < 0)
     goto done;
-  PyObject *g_args[9] = {g, s, told_o, fl_o, iota_o, loads_o, xi_o, vcom_o, wt_o};
-  g_res = PyObject_Vectorcall(gated_fn, g_args, 9, NULL);
-  Py_DECREF(wt_o);
-  if (g_res == NULL || !PyTuple_Check(g_res) || PyTuple_GET_SIZE(g_res) != 3)
-    goto done;
-  PyObject *eta_in = PyTuple_GET_ITEM(g_res, 0), *parts_o = PyTuple_GET_ITEM(g_res, 1), *sup_o = PyTuple_GET_ITEM(g_res, 2);
+  if (given > 0)
+  {
+    eta_in = PyTuple_GET_ITEM(g_res, 0);
+    parts_o = PyTuple_GET_ITEM(g_res, 1);
+    sup_o = PyTuple_GET_ITEM(g_res, 2);
+  }
   if (quick_wf64(a_o, lg_idx + 2) == NULL || quick_wf64(hr_o, 1) == NULL || quick_wf64(out_o, 1) == NULL)
   {
     ret = Py_NewRef(miss);

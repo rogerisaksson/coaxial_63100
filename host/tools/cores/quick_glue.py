@@ -20,7 +20,7 @@ KEYS = ('given', 'shielded', 'em_held', 'beside_fill', 'seen_fn', 'quick_drives'
 
 def loop_laid(orig_g, q):
     """Bind `field.due`, `twist_step`, `touch_step`, `waits.backs`, `surety`, and `melt.step`."""
-    from machine.law import latent, melt, modal, motion, se2, waits
+    from machine.law import composer, latent, melt, modal, motion, se2, waits
     from machine.senses import field, observer, touch
     from machine.texts import ortho
     furn = ortho.FURNITURE
@@ -31,9 +31,15 @@ def loop_laid(orig_g, q):
         return float(weighed[0] - observer.said(told)[0]), float(told[furn].sum())
     orig_g['unfelt_lean'] = unfelt_lean
 
-    # composed (`composer`): at rest its rest, its working set's 0 laid - skipped here at rest, the flag stood as
-    # the last pass at work left it, as quick_em_step's gated part's did
-    orig_g['melt_step'] = melt.step
+    def melt_step(g, out, told, weighed, dt):
+        # at rest - told none, its melt and rest at zero: `melting` - its call skipped, its working set's 0 laid as
+        # its composed call lays it (`composer.rested`): 0.5 us a law pass at rest
+        if (not any(told.tolist()) and not g.get('melt', 0.0) and not g.get('rested', 0.0)
+                and not g.get('melt_was', 0.0) and not g.get('rested_was', 0.0)):
+            composer.rested(g, melt.step)
+            return
+        melt.step(g, out, told, weighed, dt)
+    orig_g['melt_step'] = melt_step
 
     miss = quick.MISS
     if q is None:
@@ -109,14 +115,18 @@ def loop_laid(orig_g, q):
 
 def glue_laid(orig_g, q):
     """Bind `emancipation.step`, `emancipation.settled`, `emancipation.opened`, and `somatic.asked`."""
-    from machine.law import impedance, latent, modal, somatic
+    from machine.law import composer, impedance, latent, modal, somatic
     from machine.moves import cascade, emancipation, seated
     from machine.texts import ortho
     from tools.cores import borne as c_borne
     fl_idx = modal.FLOOR
 
     def em_settled(g, acc, s):
-        acc = emancipation.counterweighted(acc, g)        # composed: at rest its rest, its working set's 0 laid
+        iota = g['emancipation']['iota']
+        if iota[0] or iota[1]:
+            acc = emancipation.counterweighted(acc, g)
+        else:                       # at rest its rest, the ask as it was: the call skipped, its working set's 0 laid
+            composer.rested(g, emancipation.counterweighted)
         obs = g['observer']
         return g['settling'](acc, obs['soled'], obs['row'], obs['latch_of'], obs['points'], g['told'],
                              float(g['fr'][fl_idx]), g['sat'], float(s['prop'][0]), s['vcom'])
