@@ -258,7 +258,7 @@ uint32_t world_drive_pass(int i, uint32_t periods, bool moe, bool supplied, floa
 
 typedef struct
 {
-  int      slot;
+  _Alignas(WORLD_DRIVE_LINE) int slot; /* a worker's words on lines of their own */
   uint32_t periods;
   bool     moe;
   bool     supplied;
@@ -388,6 +388,61 @@ static int posix_extra_cpus(void)
   return (n > 1L) ? (int)(n - 1L) : 0;
 }
 
+static int drive_fork; /* the host's fork told of the workers: 0 not asked, 2 asking, 1 told, -1 refused */
+
+/* In a forked child, the forking thread its only one: the workers as never started. Words of this file stored - no
+   lock taken, nothing waited on. */
+static void drive_forked(void)
+{
+  for (int idx = 0; idx < WORLD_DRIVE_WORKERS; idx++)
+  {
+    workers[idx].started = 0;
+    workers[idx].state = 0;
+  }
+  drive_fork = 1;
+}
+
+/* Whether a fork leaves its child the workers never started (`drive_forked`): asked of the host once and never
+   waited on. */
+static int drive_fork_told(void)
+{
+  int was = __atomic_load_n(&drive_fork, __ATOMIC_ACQUIRE);
+
+  if ((was == 0) && __atomic_compare_exchange_n(&drive_fork, &was, 2, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+  {
+    was = (pthread_atfork(NULL, NULL, drive_forked) == 0) ? 1 : -1;
+    __atomic_store_n(&drive_fork, was, __ATOMIC_RELEASE);
+  }
+  return was == 1;
+}
+
+/* A worker's lock, its two conditions and its thread made: 1, or 0 where the host refused one - those made before
+   it unmade, none of them used yet. */
+static int thread_made(pthread_mutex_t *lock, pthread_cond_t *turn, pthread_cond_t *done, void *(*loop)(void *),
+                       void *arg)
+{
+  pthread_t thread;
+
+  if (pthread_mutex_init(lock, NULL) == 0)
+  {
+    if (pthread_cond_init(turn, NULL) == 0)
+    {
+      if (pthread_cond_init(done, NULL) == 0)
+      {
+        if (pthread_create(&thread, NULL, loop, arg) == 0)
+        {
+          (void)pthread_detach(thread);
+          return 1;
+        }
+        (void)pthread_cond_destroy(done);
+      }
+      (void)pthread_cond_destroy(turn);
+    }
+    (void)pthread_mutex_destroy(lock);
+  }
+  return 0;
+}
+
 static void *drive_worker_loop(void *arg)
 {
   drive_worker_t *w = (drive_worker_t *)arg;
@@ -468,29 +523,17 @@ static int ensure_drive_worker(int idx)
       }
     }
 #else
-    if (idx >= posix_extra_cpus())
+    if ((idx >= posix_extra_cpus()) || !drive_fork_told())
     {
       w->started = -1;
     }
     else
     {
-      pthread_t thread;
-
       w->multi = 1;
-      (void)pthread_mutex_init(&w->lock, NULL);
-      (void)pthread_cond_init(&w->turn, NULL);
-      (void)pthread_cond_init(&w->done, NULL);
       w->started = 1;
-      if (pthread_create(&thread, NULL, drive_worker_loop, w) != 0)
+      if (!thread_made(&w->lock, &w->turn, &w->done, drive_worker_loop, w))
       {
-        (void)pthread_cond_destroy(&w->done);
-        (void)pthread_cond_destroy(&w->turn);
-        (void)pthread_mutex_destroy(&w->lock);
         w->started = -1;
-      }
-      else
-      {
-        (void)pthread_detach(thread);
       }
     }
 #endif

@@ -16,6 +16,8 @@ VISION_SOURCES = [VISION_C, VISION_EPI_C, VISION_GRID_C]
 VISION_FLAGS = ('-O3', '-ffp-contract=off', '-fno-math-errno', '-fno-trapping-math',
                 '-fvect-cost-model=dynamic') + build.native()
 MAX_THREADS = 8
+#: The most an entry of a C `int32` table counts: the finer picture's areas `vs_epi_from_d`'s `at4` tells apart.
+INT32_MAX = 2 ** 31 - 1
 _vision_tls = threading.local()
 
 
@@ -255,6 +257,8 @@ def epi_from_d(d_xyz, height: int, width: int, f_px: float, bits: int, fine: int
     """Compute `((V, U), on, (at4, wt4))` from `(height, width, 3)` `d_xyz` in C, or `None` without C."""
     lib = _lib()
     if lib is None or height <= 0 or width <= 0 or fine <= 0 or bits < 0 or bits > 15:
+        return None
+    if (fine * height - fine + 1) * (fine * width - fine + 1) > INT32_MAX:
         return None
     dc = np.ascontiguousarray(d_xyz, dtype=np.float64)
     if dc.shape != (height, width, 3):

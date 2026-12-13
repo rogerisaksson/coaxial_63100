@@ -229,8 +229,10 @@ def _hs_waits(call, bare):
 
 def _hs_held_acquires(tree):
     """ids of the `.acquire()` calls a `finally` releases - the same receiver's `.release()` in it -: those inside
-    such a try, and the statement right before it (`x.acquire()` then `try: ... finally: x.release()`)."""
-    held = set()
+    such a try, and the statement right before it (`x.acquire()` then `try: ... finally: x.release()`); and those a
+    lock's own `acquire` or `__enter__` makes on the lock it wraps - the lock itself, its user held to the rule."""
+    held = {id(c) for fn in ast.walk(tree) if isinstance(fn, ast.FunctionDef) and fn.name in ('acquire', '__enter__')
+            for c in ast.walk(fn) if isinstance(c, ast.Call)}
     bodies = [body for node in ast.walk(tree) for body in (getattr(node, name, None) for name in
                                                            ('body', 'orelse', 'finalbody')) if isinstance(body, list)]
     for body in bodies:

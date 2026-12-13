@@ -19,10 +19,11 @@
 
 #define VS_SPIN_AWAKE 2048
 #define VS_SPIN_JOIN  2048
+#define VS_LINE       64 /* a cache line, bytes: each worker's words on lines of their own */
 
 typedef struct
 {
-  vs_task_fn fn;
+  _Alignas(VS_LINE) vs_task_fn fn;
   void      *ctx;
   int32_t    tid;
   int32_t    nt;
@@ -41,6 +42,62 @@ typedef struct
 
 static vs_worker_t vs_workers[VS_MAX_THREADS - 1];
 static int         vs_pool_busy = 0;
+
+#ifndef _WIN32
+static int vs_fork; /* the host's fork told of the pool: 0 not asked, 2 asking, 1 told, -1 refused */
+
+/* In a forked child, the forking thread its only one: the pool as never started and free. Words of this file
+   stored - no lock taken, nothing waited on. */
+static void vs_forked(void)
+{
+  for (int32_t i = 0; i < VS_MAX_THREADS - 1; i++)
+  {
+    vs_workers[i].started = 0;
+    vs_workers[i].state = 0;
+  }
+  vs_pool_busy = 0;
+  vs_fork = 1;
+}
+
+/* Whether a fork leaves its child the pool never started (`vs_forked`): asked of the host once and never waited
+   on - a call meanwhile, or on a host that refuses, is its caller's alone. */
+static bool vs_fork_told(void)
+{
+  int was = __atomic_load_n(&vs_fork, __ATOMIC_ACQUIRE);
+  if ((was == 0) && __atomic_compare_exchange_n(&vs_fork, &was, 2, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+  {
+    was = (pthread_atfork(NULL, NULL, vs_forked) == 0) ? 1 : -1;
+    __atomic_store_n(&vs_fork, was, __ATOMIC_RELEASE);
+  }
+  return was == 1;
+}
+
+/* A worker's lock, its two conditions and its thread made: true, or false where the host refused one - those made
+   before it unmade, none of them used yet. */
+static bool vs_thread_made(pthread_mutex_t *lock, pthread_cond_t *turn, pthread_cond_t *done, void *(*loop)(void *),
+                           void *arg)
+{
+  pthread_t th;
+  if (pthread_mutex_init(lock, NULL) == 0)
+  {
+    if (pthread_cond_init(turn, NULL) == 0)
+    {
+      if (pthread_cond_init(done, NULL) == 0)
+      {
+        if (pthread_create(&th, NULL, loop, arg) == 0)
+        {
+          (void)pthread_detach(th);
+          return true;
+        }
+        (void)pthread_cond_destroy(done);
+      }
+      (void)pthread_cond_destroy(turn);
+    }
+    (void)pthread_mutex_destroy(lock);
+  }
+  return false;
+}
+#endif
 
 static int32_t vs_avail_cpus(void)
 {
@@ -193,21 +250,10 @@ static bool vs_ensure_worker(int32_t idx)
       (void)CloseHandle(th);
     }
 #else
-    (void)pthread_mutex_init(&w->lock, NULL);
-    (void)pthread_cond_init(&w->turn, NULL);
-    (void)pthread_cond_init(&w->done, NULL);
     w->started = 1;
-    pthread_t th;
-    if (pthread_create(&th, NULL, vs_worker_loop, w) != 0)
+    if (!vs_thread_made(&w->lock, &w->turn, &w->done, vs_worker_loop, w))
     {
-      (void)pthread_cond_destroy(&w->done);
-      (void)pthread_cond_destroy(&w->turn);
-      (void)pthread_mutex_destroy(&w->lock);
       w->started = -1;
-    }
-    else
-    {
-      (void)pthread_detach(th);
     }
 #endif
   }
@@ -222,6 +268,12 @@ int32_t vs_threads_acquire(int32_t max_want)
   {
     return 1;
   }
+#ifndef _WIN32
+  if (!vs_fork_told())
+  {
+    return 1;
+  }
+#endif
   if (__atomic_exchange_n(&vs_pool_busy, 1, __ATOMIC_ACQUIRE) != 0)
   {
     return 1;
@@ -426,8 +478,8 @@ static void vs_epi_task(void *raw, int32_t tid, int32_t nt)
   const double        w_d = (double)c->width;
   const int64_t       v_max = (int64_t)(c->height - 1) * q_i;
   const int64_t       u_max = (int64_t)(c->width - 1) * q_i;
-  const int64_t       area_h = (int64_t)(c->fine * c->height - c->fine + 1);
-  const int64_t       area_w = (int64_t)(c->fine * c->width - c->fine + 1);
+  const int64_t       area_h = (int64_t)c->fine * (int64_t)c->height - (int64_t)c->fine + 1;
+  const int64_t       area_w = (int64_t)c->fine * (int64_t)c->width - (int64_t)c->fine + 1;
 
   for (size_t p = pa; p < pb; p++)
   {
@@ -480,6 +532,13 @@ void vs_epi_from_d(const double *restrict d_xyz, int32_t height, int32_t width, 
                    int32_t *restrict at4_out, int32_t *restrict wt4_out)
 {
   if ((height <= 0) || (width <= 0) || (fine <= 0) || (bits < 0) || (bits > 15))
+  {
+    return;
+  }
+  /* the finer picture's areas each way, and all of them as `at4_out`'s int32 counts them (vision.epi_from_d) */
+  const int64_t area_h = (int64_t)fine * (int64_t)height - (int64_t)fine + 1;
+  const int64_t area_w = (int64_t)fine * (int64_t)width - (int64_t)fine + 1;
+  if ((area_h > (int64_t)INT32_MAX) || (area_w > (int64_t)INT32_MAX) || (area_h * area_w > (int64_t)INT32_MAX))
   {
     return;
   }

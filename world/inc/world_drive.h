@@ -29,9 +29,12 @@ extern "C" {
     over the periods the bridge switched since it was last taken, and how many those were. */
 #define WORLD_DRIVE_WINDOW_ROW 5
 
+/** A cache line, bytes: a slot begins one and ends one, as slots beside each other step on threads of their own. */
+#define WORLD_DRIVE_LINE 64
+
 typedef struct
 {
-  drive_t law;              /**< the board's: modes, loop, observers; its model the motor */
+  _Alignas(WORLD_DRIVE_LINE) drive_t law; /**< the board's: modes, loop, observers; its model the motor */
   ctrl_loop_t loop;         /**< device 12: a feedback ticked before the law's step */
   double shaft;             /**< rad mechanical, unwrapped */
   float theta_was;          /**< the rotor's electrical angle the period before */

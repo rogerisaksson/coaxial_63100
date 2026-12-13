@@ -160,6 +160,9 @@ def _biquad_floats(sections):
     return (ctypes.c_float * len(flat))(*flat) if flat else None
 
 
+#: Guards world_drive.c's workers, a process's one set. The order: each rotor's own lock (its drive's `_lock`, which
+#: guards its slot against its second thread) by ascending slot, then this one; nothing is taken under it, and the
+#: workers the pass waits on are C's, taking no lock of Python's.
 _DRIVES_LOCK = threading.Lock()
 
 
@@ -192,15 +195,28 @@ def drives_pass(rotors, periods, tick_s, faults):
         speeds = (ctypes.c_float * n)()
         out = (ctypes.c_double * (5 * n))()
         tripped = (ctypes.c_uint32 * n)()
-        batch = (n, ids, slots_py, library().world_drives_pass, slots, moe, supplied, speeds, out, tripped)
+        locks = tuple(r['rig'].board.drive._lock for r in sorted(rotors, key=lambda r: r['slot']))
+        batch = (n, ids, slots_py, library().world_drives_pass, slots, moe, supplied, speeds, out, tripped, locks)
         r0['_batch'] = batch
-    _n, _ids, _slots_py, fn, slots, moe, supplied, speeds, out, tripped = batch
+    _n, _ids, _slots_py, fn, slots, moe, supplied, speeds, out, tripped, locks = batch
     for k in range(n):
         rk = rotors[k]
         moe[k] = 0 if rk['cut'] else 1
         speeds[k] = rk['ask']
-    with _DRIVES_LOCK:
-        fn(n, slots, periods, moe, supplied, speeds, out, tripped)
+    held = 0
+    try:
+        # each rotor's slot is its own thread's or this pass's, never both (`_DRIVES_LOCK`'s order)
+        for lock in locks:
+            lock.acquire()
+            held += 1
+        with _DRIVES_LOCK:
+            fn(n, slots, periods, moe, supplied, speeds, out, tripped)
+    finally:
+        for lock in locks:
+            if not held:
+                break
+            lock.release()
+            held -= 1
     wrap, hypot = ANGLE_WRAP, math.hypot
     no_zero = 0 not in faults
     for k in range(n):

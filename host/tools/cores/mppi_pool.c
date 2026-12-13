@@ -18,6 +18,9 @@
 
 enum { MPPI_WORKERS = 7, MPPI_CHUNK = 8, MPPI_MIN_BATCH = 64, MPPI_SPIN = 4096 };
 
+/* A cache line, bytes: each worker's words on lines of their own, the chunk cursor on another. */
+#define MPPI_LINE 64
+
 void mppi_plane_costs_lanes(const double *x0, const double *u, const double *ref, const double *k,
                             const double *c, int nc, int ns, const double *r, int nr,
                             const double *weight, const double *u0, int n, int h, double dt,
@@ -34,8 +37,8 @@ typedef struct
 
 typedef struct
 {
-  int started;
-  int state;
+  _Alignas(MPPI_LINE) int started;
+  int                     state;
 #ifdef _WIN32
   int       parked;
   HANDLE    thread;
@@ -51,7 +54,12 @@ typedef struct
 
 static mppi_worker_t pool_workers[MPPI_WORKERS];
 static mppi_job_t    pool_job;
-static int           pool_next;
+
+/* the batch's chunk cursor, added to by every thread at each chunk: alone on its line */
+static struct
+{
+  _Alignas(MPPI_LINE) int at;
+} pool_next;
 
 #ifdef _WIN32
 static INIT_ONCE        pool_once = INIT_ONCE_STATIC_INIT;
@@ -67,6 +75,60 @@ static BOOL CALLBACK init_gate(PINIT_ONCE once, PVOID param, PVOID *ctx)
 }
 #else
 static pthread_mutex_t pool_gate = PTHREAD_MUTEX_INITIALIZER;
+static int             pool_fork; /* the host's fork told of the pool: 0 not asked, 2 asking, 1 told, -1 refused */
+
+/* In a forked child, the forking thread its only one: the pool as never started, its gate free. Words of this file
+   stored and the gate made anew in place - no lock taken, nothing waited on. */
+static void pool_forked(void)
+{
+  for (int idx = 0; idx < MPPI_WORKERS; idx++)
+  {
+    pool_workers[idx].started = 0;
+    pool_workers[idx].state = 0;
+  }
+  pool_fork = (pthread_mutex_init(&pool_gate, NULL) == 0) ? 1 : -1;
+}
+
+/* Whether a fork leaves its child the pool never started (`pool_forked`): asked of the host once and never waited
+   on - a batch meanwhile, or on a host that refuses, is its caller's alone. */
+static int pool_fork_told(void)
+{
+  int was = __atomic_load_n(&pool_fork, __ATOMIC_ACQUIRE);
+
+  if ((was == 0) && __atomic_compare_exchange_n(&pool_fork, &was, 2, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+  {
+    was = (pthread_atfork(NULL, NULL, pool_forked) == 0) ? 1 : -1;
+    __atomic_store_n(&pool_fork, was, __ATOMIC_RELEASE);
+  }
+  return was == 1;
+}
+
+/* A worker's lock, its two conditions and its thread made: 1, or 0 where the host refused one - those made before
+   it unmade, none of them used yet. */
+static int thread_made(pthread_mutex_t *lock, pthread_cond_t *turn, pthread_cond_t *done, void *(*loop)(void *),
+                       void *arg)
+{
+  pthread_t thread;
+
+  if (pthread_mutex_init(lock, NULL) == 0)
+  {
+    if (pthread_cond_init(turn, NULL) == 0)
+    {
+      if (pthread_cond_init(done, NULL) == 0)
+      {
+        if (pthread_create(&thread, NULL, loop, arg) == 0)
+        {
+          (void)pthread_detach(thread);
+          return 1;
+        }
+        (void)pthread_cond_destroy(done);
+      }
+      (void)pthread_cond_destroy(turn);
+    }
+    (void)pthread_mutex_destroy(lock);
+  }
+  return 0;
+}
 #endif
 
 static inline double clamp_d(double v, double lo, double hi)
@@ -160,7 +222,7 @@ static void run_chunks(void)
 
   for (;;)
   {
-    const int base = __atomic_fetch_add(&pool_next, MPPI_CHUNK, __ATOMIC_RELAXED);
+    const int base = __atomic_fetch_add(&pool_next.at, MPPI_CHUNK, __ATOMIC_RELAXED);
     const int stop = ((base + MPPI_CHUNK) < j.n) ? (base + MPPI_CHUNK) : j.n;
 
     if (base >= j.n)
@@ -380,23 +442,11 @@ static int ensure_worker(int idx
       w->started = -1;
     }
 #else
-    pthread_t thread;
-
     w->state = 0;
-    (void)pthread_mutex_init(&w->lock, NULL);
-    (void)pthread_cond_init(&w->turn, NULL);
-    (void)pthread_cond_init(&w->done, NULL);
     w->started = 1;
-    if (pthread_create(&thread, NULL, worker_loop, w) != 0)
+    if (!thread_made(&w->lock, &w->turn, &w->done, worker_loop, w))
     {
-      (void)pthread_cond_destroy(&w->done);
-      (void)pthread_cond_destroy(&w->turn);
-      (void)pthread_mutex_destroy(&w->lock);
       w->started = -1;
-    }
-    else
-    {
-      (void)pthread_detach(thread);
     }
 #endif
   }
@@ -417,7 +467,8 @@ static int ensure_worker(int idx
 
 static void dispatch_job(const mppi_job_t *job)
 {
-  if ((job->n <= 0) || (job->h <= 0))
+  /* the skimmed points are the first `ns` of the `nc` contacts: more of them would read past `c` */
+  if ((job->n <= 0) || (job->h <= 0) || (job->ns > job->nc))
   {
     return;
   }
@@ -436,7 +487,7 @@ static void dispatch_job(const mppi_job_t *job)
   DWORD_PTR rest = (DWORD_PTR)0U;
   const int avail = available_threads(&rest);
 #else
-  const int avail = available_threads();
+  const int avail = pool_fork_told() ? available_threads() : 1;
 #endif
   const int by_n = job->n / 32;
   const int total = (avail < by_n) ? avail : by_n;
@@ -459,7 +510,7 @@ static void dispatch_job(const mppi_job_t *job)
   (void)pthread_mutex_lock(&pool_gate);
 #endif
   pool_job = *job;
-  __atomic_store_n(&pool_next, 0, __ATOMIC_RELEASE);
+  __atomic_store_n(&pool_next.at, 0, __ATOMIC_RELEASE);
   int launched = 0;
 
   for (int idx = 0; idx < (total - 1); idx++)

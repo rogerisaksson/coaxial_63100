@@ -137,6 +137,7 @@ static struct
   const void *model;
   void       *data;
   int         pending;
+  int         gate; /* 1 while a caller asks or joins: one at a time, another waits its turn */
   int         started;
   int         multi;
   int         narrowed;
@@ -151,6 +152,63 @@ static struct
   pthread_cond_t  done;
 #endif
 } beside;
+
+#ifndef _WIN32
+static void forked(void);
+static int  fork_word; /* the host's fork told of the stages: 0 not asked, 2 asking, 1 told, -1 refused */
+
+/* A stage's lock, conditions and thread made: 1, or -1 where the host refused one, those made unmade. */
+static int thread_made(pthread_mutex_t *lock, pthread_cond_t *turn, pthread_cond_t *done, void *(*loop)(void *))
+{
+  pthread_t thread;
+
+  if (pthread_mutex_init(lock, NULL) == 0)
+  {
+    if (pthread_cond_init(turn, NULL) == 0)
+    {
+      if (pthread_cond_init(done, NULL) == 0)
+      {
+        if (pthread_create(&thread, NULL, loop, NULL) == 0)
+        {
+          (void)pthread_detach(thread);
+          return 1;
+        }
+        (void)pthread_cond_destroy(done);
+      }
+      (void)pthread_cond_destroy(turn);
+    }
+    (void)pthread_mutex_destroy(lock);
+  }
+  return -1;
+}
+#endif
+
+/* A stage's gate taken, its ask and join one caller's at a time: 1, or 0 where a fork cannot be told (`forked`). */
+static int gated(int *gate)
+{
+#ifndef _WIN32
+  int was = __atomic_load_n(&fork_word, __ATOMIC_ACQUIRE);
+
+  if ((was == 0) && __atomic_compare_exchange_n(&fork_word, &was, 2, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+  {
+    was = (pthread_atfork(NULL, NULL, forked) == 0) ? 1 : -1;
+    __atomic_store_n(&fork_word, was, __ATOMIC_RELEASE);
+  }
+  if (was != 1)
+  {
+    return 0;
+  }
+#endif
+  while (__atomic_exchange_n(gate, 1, __ATOMIC_ACQUIRE) != 0)
+  {
+#ifdef _WIN32
+    (void)SwitchToThread();
+#else
+    (void)sched_yield();
+#endif
+  }
+  return 1;
+}
 
 #ifdef _WIN32
 static DWORD WINAPI besides(LPVOID none)
@@ -218,8 +276,7 @@ static void *besides(void *none)
 }
 #endif
 
-/** The stage asked last joined: waited for where it still runs; 1 where one was asked, else 0. */
-API int wbh_world_behind(void)
+static int beside_joined(void)
 {
   const int was = beside.pending;
 
@@ -272,11 +329,22 @@ API int wbh_world_behind(void)
   return was;
 }
 
-/** `stage` of `model` on `data` begun on the thread beside - started at its first -, one asked before joined first:
-    1, or 0 where the host gives no thread (nothing begun). */
-API int wbh_world_ahead(wbh_stage_t stage, const void *model, void *data)
+/** The stage asked last joined: waited for where it still runs; 1 where one was asked, else 0. */
+API int wbh_world_behind(void)
 {
-  (void)wbh_world_behind();
+  int was = 0;
+
+  if (gated(&beside.gate))
+  {
+    was = beside_joined();
+    __atomic_store_n(&beside.gate, 0, __ATOMIC_RELEASE);
+  }
+  return was;
+}
+
+static int beside_begun(wbh_stage_t stage, const void *model, void *data)
+{
+  (void)beside_joined();
   int init_expected = 0;
 
   if (__atomic_compare_exchange_n(&beside.started, &init_expected, 2, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
@@ -321,36 +389,10 @@ API int wbh_world_ahead(wbh_stage_t stage, const void *model, void *data)
       __atomic_store_n(&beside.started, 1, __ATOMIC_RELEASE);
     }
 #else
-    pthread_t thread;
-
     beside.multi = posix_multi_core();
-    (void)pthread_mutex_init(&beside.lock, NULL);
-    (void)pthread_cond_init(&beside.turn, NULL);
-    (void)pthread_cond_init(&beside.done, NULL);
-    if (pthread_create(&thread, NULL, besides, NULL) != 0)
-    {
-      (void)pthread_cond_destroy(&beside.done);
-      (void)pthread_cond_destroy(&beside.turn);
-      (void)pthread_mutex_destroy(&beside.lock);
-      __atomic_store_n(&beside.started, -1, __ATOMIC_RELEASE);
-    }
-    else
-    {
-      (void)pthread_detach(thread);
-      __atomic_store_n(&beside.started, 1, __ATOMIC_RELEASE);
-    }
+    __atomic_store_n(&beside.started, thread_made(&beside.lock, &beside.turn, &beside.done, besides),
+                     __ATOMIC_RELEASE);
 #endif
-  }
-  else
-  {
-    while (__atomic_load_n(&beside.started, __ATOMIC_ACQUIRE) == 2)
-    {
-#ifdef _WIN32
-      YieldProcessor();
-#else
-      (void)sched_yield();
-#endif
-    }
   }
   if (__atomic_load_n(&beside.started, __ATOMIC_ACQUIRE) == 1)
   {
@@ -372,6 +414,20 @@ API int wbh_world_ahead(wbh_stage_t stage, const void *model, void *data)
 #endif
   }
   return beside.pending;
+}
+
+/** `stage` of `model` on `data` begun on the thread beside - started at its first -, one asked before joined first:
+    1, or 0 where the host gives no thread (nothing begun). */
+API int wbh_world_ahead(wbh_stage_t stage, const void *model, void *data)
+{
+  int begun = 0;
+
+  if (gated(&beside.gate))
+  {
+    begun = beside_begun(stage, model, data);
+    __atomic_store_n(&beside.gate, 0, __ATOMIC_RELEASE);
+  }
+  return begun;
 }
 
 API int wbh_steps_size(void)
@@ -549,6 +605,7 @@ static struct
   double      u[WBC_N];
   double      dt;
   int         pending;
+  int         gate;
   int         started;
   int         multi;
   int         narrowed;
@@ -563,6 +620,16 @@ static struct
   pthread_cond_t  done;
 #endif
 } gmo_beside;
+
+#ifndef _WIN32
+/* In a forked child: both stages never started, their gates free - words stored, nothing locked or waited on. */
+static void forked(void)
+{
+  beside.started = beside.state = beside.pending = beside.gate = 0;
+  gmo_beside.started = gmo_beside.state = gmo_beside.pending = gmo_beside.gate = 0;
+  fork_word = 1;
+}
+#endif
 
 #ifdef _WIN32
 static DWORD WINAPI gmo_besides(LPVOID none)
@@ -630,7 +697,7 @@ static void *gmo_besides(void *none)
 }
 #endif
 
-API int wbh_gmo_behind(void)
+static int gmo_joined(void)
 {
   const int was = gmo_beside.pending;
 
@@ -683,9 +750,21 @@ API int wbh_gmo_behind(void)
   return was;
 }
 
-API int wbh_gmo_ahead(wbc_gmo_t *o, const double *base, const double *q, const double *u, double dt)
+API int wbh_gmo_behind(void)
 {
-  (void)wbh_gmo_behind();
+  int was = 0;
+
+  if (gated(&gmo_beside.gate))
+  {
+    was = gmo_joined();
+    __atomic_store_n(&gmo_beside.gate, 0, __ATOMIC_RELEASE);
+  }
+  return was;
+}
+
+static int gmo_begun(wbc_gmo_t *o, const double *base, const double *q, const double *u, double dt)
+{
+  (void)gmo_joined();
   int gmo_expected = 0;
 
   if (__atomic_compare_exchange_n(&gmo_beside.started, &gmo_expected, 2, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
@@ -740,37 +819,12 @@ API int wbh_gmo_ahead(wbc_gmo_t *o, const double *base, const double *q, const d
     }
     else
     {
-      pthread_t thread;
-
       gmo_beside.multi = 1;
-      (void)pthread_mutex_init(&gmo_beside.lock, NULL);
-      (void)pthread_cond_init(&gmo_beside.turn, NULL);
-      (void)pthread_cond_init(&gmo_beside.done, NULL);
-      if (pthread_create(&thread, NULL, gmo_besides, NULL) != 0)
-      {
-        (void)pthread_cond_destroy(&gmo_beside.done);
-        (void)pthread_cond_destroy(&gmo_beside.turn);
-        (void)pthread_mutex_destroy(&gmo_beside.lock);
-        __atomic_store_n(&gmo_beside.started, -1, __ATOMIC_RELEASE);
-      }
-      else
-      {
-        (void)pthread_detach(thread);
-        __atomic_store_n(&gmo_beside.started, 1, __ATOMIC_RELEASE);
-      }
+      __atomic_store_n(&gmo_beside.started,
+                       thread_made(&gmo_beside.lock, &gmo_beside.turn, &gmo_beside.done, gmo_besides),
+                       __ATOMIC_RELEASE);
     }
 #endif
-  }
-  else
-  {
-    while (__atomic_load_n(&gmo_beside.started, __ATOMIC_ACQUIRE) == 2)
-    {
-#ifdef _WIN32
-      YieldProcessor();
-#else
-      (void)sched_yield();
-#endif
-    }
   }
   if (__atomic_load_n(&gmo_beside.started, __ATOMIC_ACQUIRE) == 1)
   {
@@ -795,6 +849,18 @@ API int wbh_gmo_ahead(wbc_gmo_t *o, const double *base, const double *q, const d
 #endif
   }
   return gmo_beside.pending;
+}
+
+API int wbh_gmo_ahead(wbc_gmo_t *o, const double *base, const double *q, const double *u, double dt)
+{
+  int begun = 0;
+
+  if (gated(&gmo_beside.gate))
+  {
+    begun = gmo_begun(o, base, q, u, dt);
+    __atomic_store_n(&gmo_beside.gate, 0, __ATOMIC_RELEASE);
+  }
+  return begun;
 }
 
 API void wbh_gmo_prepare(double *base, double *q, double *u, int nu, const double *qpos, const double *v)
