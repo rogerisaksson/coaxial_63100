@@ -125,7 +125,7 @@ def ask(out, y, fr, a):
     # eases its height's spring by the excess (`pressed`): down the soles bore 0.61 of the robot on the bed
     short_h = propped * np.maximum((hips[:, UP] - floors).mean() - (ANKLE_H + long), 0.0)
     up = up + thrown * short_h / CLEAR_M
-    stance, zmp = poise.stands(c[:2] + both[:2] / (om * om), xi, low, high, om, out[latent.HELD], up, swaying,
+    stance, zmp = poise.stands(poise.ignited(c[:2] + both[:2] / (om * om), xi, flat, om, (sweep, phi, phi_w, turns, stepping), stood, was, a[NEED], stride.ignites(sway[DRIVE], out[latent.ASKED][DRIVE], lat0)), xi, low, high, om, out[latent.HELD], up, swaying,
                                (sweep, off, flying, 1.0 * (tilt - rocker.pitched(fr[GROUND]) >= stride.HEEL_RAD)),
                                (y[LOAD], y[LOWEST] - floors, y[LOWEST] - fr[FLOOR], y[VCOM][1], y[PROP] * fr[WEIGHT]), stood, prop,
                                poise.clip(np.abs(sway[DRIVE]) / stride.STIRS, 0.0, 1.0))
