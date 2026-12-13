@@ -4,6 +4,13 @@ import sys
 import tempfile
 import time
 
+#: A drawing's worker spawned and failing at its import, in kernels of `machine_detector.work` timed in the check's own
+#: process, whose core the worker's start shares: 4.2 to 4.5 alone here, 14.1 to 20.7 with every hardware thread busy
+#: (a start's many wakeups each wait on a loaded scheduler; a kernel's one run does not); the most of them times the
+#: relay's margin on a suite's work (1.5, `runner`). A fixed 5 s failed once with the desk loaded by seven agents;
+#: `machine_detector.paced` read a baton on an idle core of its own beside a relay, too short again.
+FAILED_START_KERNELS = 20.7 * 1.5
+
 
 def test_core_audit_leaks_deadlocks_and_regressor(report):
     """Regression coverage for `kept` cache leaks, `orders` 0-size reshape, `build._claimed` self-deadlock, and `warmup` pipes."""
@@ -93,6 +100,7 @@ def test_round2_audit_c11_bounds_comm_and_cleanup(report):
     from coaxial.comm.session import Session
     from terminal.ui import ahead
     from tools.cores import qp, stand
+    from tools.dev import machine_detector
 
     # 1. `qp.npsum` empty-array UAF guard, `wbc_qp_solve` pre-carve `n > 128` bounds check, and multi-thread TLS.
     empty_sum = qp.npsum(np.zeros(0, dtype=np.float64))
@@ -148,8 +156,9 @@ def test_round2_audit_c11_bounds_comm_and_cleanup(report):
 
     # 4. `ahead.is_warm` survives and cleans up a background worker that fails to import without crashing the menu.
     bad_pair = ('terminal.ui._nonexistent_audit_mod', 'render')
+    kernel_s = machine_detector.work()        # a kernel in this process, as loaded now
     ahead.keep(*bad_pair)
-    deadline = time.monotonic() + 5.0
+    deadline = time.monotonic() + FAILED_START_KERNELS * kernel_s
     warm_res = False
     still_kept = True
     while time.monotonic() < deadline:
