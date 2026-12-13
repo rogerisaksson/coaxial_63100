@@ -92,8 +92,9 @@ def test_the_robots_balance_and_gait_on_native(report):
     finally:
         g['world'].close()
         physics.ROOM, physics.SIGHT = was_room, was_sight
+    # Every bus polls one board a pass, round its limb: the banks broadcast beside it are answered by none.
     report.check('native:// drives all 21 joints across 5 buses with zero comm errors or overruns',
-                 st['boards'] == 21 and st['buses'] == 5 and st['frames'] == steps * 21
+                 st['boards'] == 21 and st['buses'] == 5 and st['frames'] == steps * 5
                  and st['comm_errors'] == 0 and st['armed'] == 21 and st['faults'] == 0
                  and st['overruns'] == 0,
                  '%d frames, %d errs, %d armed, %d faults, %d overruns, max NTC %.1f C'

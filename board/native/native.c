@@ -425,14 +425,15 @@ double native_angle_celsius(void)
   return native_n.seen.afe_c;
 }
 
-/* The magnet's mechanical angle, degrees: the plant's, or as set, or an invented turn. */
+/* The magnet's mechanical angle, degrees: as set, the plant's - a limb world's, or the body's as it poses the
+   shaft -, or an invented turn. */
 double native_shaft_degrees(void)
 {
   if (native_w.set)
   {
     return native_w.degrees;
   }
-  if (native_w.step != NULL)
+  if ((native_w.step != NULL) || native_w.posed)
   {
     return native_w.mechanical * RAD_TO_DEG_D;
   }

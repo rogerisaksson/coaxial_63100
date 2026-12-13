@@ -32,7 +32,7 @@ SOURCES = sorted(p for p in glob.glob(os.path.join(REPO, 'comms', 'src', '*.c'))
     for p in sorted(glob.glob(os.path.join(REPO, core, 'src', '*.c'))) if os.path.basename(p) != 'wbc_world.c'] + sorted(
     glob.glob(os.path.join(REPO, 'board', 'fake', '*.c'))) + [
     os.path.join(REPO, 'board', 'src', name)
-    for name in ('board_cal.c', 'board_thermal.c', 'board_thermal_cal.c', 'board_daq.c')]
+    for name in ('board_cal.c', 'board_thermal.c', 'board_thermal_cal.c', 'board_daq.c', 'board_joint.c')]
 
 #: The cores' headers first: comms/inc/board has same-named ones for the board's API,
 #: which comms/ includes as "board/<x>.h"; board/fake before board/inc, for its board_hw.h.

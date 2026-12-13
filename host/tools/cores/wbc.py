@@ -151,6 +151,7 @@ def typed(lib):
     lib.wbh_sil_couple.argtypes = [_vp, i, d, d, d]
     lib.wbh_sil_terminate.argtypes = [i, d]
     lib.wbh_sil_health.argtypes = [i, _vp]
+    lib.wbh_sil_wire.argtypes, lib.wbh_sil_wire.restype = [i, _vp, i, _vp], i
     lib.wbh_rcu_at.argtypes, lib.wbh_rcu_at.restype = [_vp, i, i], ctypes.c_longlong
     from tools.cores import gmo
     gmo.typed(lib)

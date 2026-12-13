@@ -1,6 +1,7 @@
 /** modbus_map.c - This board as a Modbus data model. */
 #include "modbus_map.h"
 #include "board.h"
+#include "board_joint.h"
 #include "board_power.h"
 #include "modbus_rtu.h"
 
@@ -228,7 +229,18 @@ static mb_exception_t validate_range(void *ctx, mb_table_t table, uint16_t addr,
       return MB_EX_NONE;
 
     case MB_TABLE_HOLDING_REG:
-      return (end > (uint32_t)MB_HREG_COUNT) ? MB_EX_ILLEGAL_DATA_ADDRESS : MB_EX_NONE;
+      /* The map's own words, or the joint's (board_joint.h): a bank's every unit's slice, the state, the config. */
+      for (uint16_t i = 0U; i < qty; i++)
+      {
+        const uint16_t at = (uint16_t)(addr + i);
+        const bool     joint = for_write ? Board_JointWritable(at) : Board_JointReadable(at);
+
+        if ((at >= MB_HREG_COUNT) && !joint)
+        {
+          return MB_EX_ILLEGAL_DATA_ADDRESS;
+        }
+      }
+      return (end > 0x10000UL) ? MB_EX_ILLEGAL_DATA_ADDRESS : MB_EX_NONE;
 
     case MB_TABLE_COIL:
       return (end > (uint32_t)MB_COIL_COUNT) ? MB_EX_ILLEGAL_DATA_ADDRESS : MB_EX_NONE;
@@ -258,6 +270,11 @@ static mb_exception_t read_hreg(uint16_t addr, uint16_t *out)
       return MB_EX_NONE;
 
     default:
+      if (Board_JointReadable(addr))
+      {
+        *out = Board_JointRead(addr);
+        return MB_EX_NONE;
+      }
       return MB_EX_ILLEGAL_DATA_ADDRESS;
   }
 }
@@ -323,8 +340,11 @@ static mb_exception_t check_hreg_value(uint16_t addr, uint16_t value)
           return MB_EX_ILLEGAL_DATA_VALUE;
       }
 
+    case BOARD_JOINT_GATE:
+      return (value <= BOARD_JOINT_GATE_SHORT) ? MB_EX_NONE : MB_EX_ILLEGAL_DATA_VALUE;
+
     default:
-      return MB_EX_ILLEGAL_DATA_ADDRESS;
+      return Board_JointWritable(addr) ? MB_EX_NONE : MB_EX_ILLEGAL_DATA_ADDRESS;
   }
 }
 
@@ -380,7 +400,7 @@ static mb_exception_t write_reg(void *ctx, uint16_t addr, uint16_t value)
   {
     return run_command((mb_rtu_t *)ctx, value);
   }
-  return MB_EX_ILLEGAL_DATA_ADDRESS;         /* unreachable: check_span already gated the address */
+  return (mb_exception_t)Board_JointWrite(s_unit_id, addr, value);
 }
 
 static mb_exception_t write_bit(void *ctx, uint16_t addr, bool value)

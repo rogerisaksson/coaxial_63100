@@ -1,0 +1,278 @@
+/** board_joint.c - The board as its joint's servo (board_joint.h), a sample at a time. */
+
+/* This unit's slice of the onboard computer's banks; the joint the A1335's shaft angle unwrapped through the
+   gearbox; the torque the joint law's (board_joint_law.h), clamped, as the drive's q current - in the drive's
+   interrupt. */
+#include "board_joint.h"
+#include "board_joint_law.h"
+#include "board.h"
+
+#include <math.h>
+#include <stddef.h>
+
+#define JOINT_COUNTS     4096.0      /* the A1335's twelve bits a turn */
+#define JOINT_HALF_TURN  2048        /* a step past half a turn is a wrap */
+#define JOINT_ANGLE_BITS 0x0FFFU
+#define JOINT_REG_ANGLE  0x20U       /* the A1335's angle register */
+#define JOINT_TAU        6.283185307179586
+#define JOINT_MICRO      1.0e-6
+#define JOINT_MILLI      1.0e-3
+#define JOINT_CONFIGS    (BOARD_JOINT_CONFIG_WORDS / 2U)
+#define JOINT_KD         0U          /* the config's words: damping, ratio, torque a q amp, zero */
+#define JOINT_RATIO      1U
+#define JOINT_KT         2U
+#define JOINT_ZERO       3U
+#define JOINT_BANK_SETPOINT 0U       /* the banks' order, BANK_BASE's */
+#define JOINT_BANK_KP       1U
+#define JOINT_BANK_FEED     2U
+#define JOINT_BANK_LIMIT    3U
+#define JOINT_BANK_CURRENT  4U
+#define JOINT_EX_VALUE      3U       /* Modbus: illegal data value */
+#define JOINT_UNITS_SPAN    10000.0  /* the state's shares, 1/10000 */
+
+static const uint16_t BANK_BASE[BOARD_JOINT_BANKS] = {
+  BOARD_JOINT_SETPOINT, BOARD_JOINT_KP, BOARD_JOINT_FEED, BOARD_JOINT_LIMIT, BOARD_JOINT_CURRENT
+};
+
+typedef struct
+{
+  int32_t  bank[BOARD_JOINT_BANKS];   /* this unit's i32 a bank, as written */
+  uint16_t hi[BOARD_JOINT_BANKS];     /* a bank's high word, its low word to come */
+  int32_t  config[JOINT_CONFIGS];
+  uint16_t config_hi[JOINT_CONFIGS];
+  double   now;                       /* s: the joint's samples so far */
+  double   target, rate, set_at;      /* rad, rad/s, s */
+  bool     landed;                    /* a setpoint has come */
+  int32_t  turns;                     /* the shaft's whole turns */
+  uint16_t last;                      /* the A1335's last reading */
+  uint32_t updates;                   /* the A1335's readings taken */
+  double   seen, seen_d, seen_was;   /* rad, rad/s, rad at the last setpoint */
+  uint8_t  gate;
+  bool     fresh;                     /* a setpoint landed since the law last ran */
+  float    iq;                        /* A: the law's last ask, held to the next setpoint */
+} joint_t;
+
+static joint_t s;
+
+static int8_t bank_of(uint16_t addr)
+{
+  int8_t found = -1;
+
+  for (uint8_t b = 0U; b < BOARD_JOINT_BANKS; b++)
+  {
+    if ((addr >= BANK_BASE[b]) && (addr < (uint16_t)(BANK_BASE[b] + BOARD_JOINT_BANK_WORDS)))
+    {
+      found = (int8_t)b;
+    }
+  }
+  return found;
+}
+
+static bool in_span(uint16_t addr, uint16_t base, uint16_t words)
+{
+  return (addr >= base) && (addr < (uint16_t)(base + words));
+}
+
+bool Board_JointWritable(uint16_t addr)
+{
+  return (bank_of(addr) >= 0) || in_span(addr, BOARD_JOINT_CONFIG, BOARD_JOINT_CONFIG_WORDS)
+         || (addr == BOARD_JOINT_GATE);
+}
+
+bool Board_JointReadable(uint16_t addr)
+{
+  return in_span(addr, BOARD_JOINT_STATE, BOARD_JOINT_STATE_WORDS)
+         || in_span(addr, BOARD_JOINT_CONFIG, BOARD_JOINT_CONFIG_WORDS) || (addr == BOARD_JOINT_GATE);
+}
+
+static int32_t joined(uint16_t hi, uint16_t lo)
+{
+  return (int32_t)(((uint32_t)hi << 16) | (uint32_t)lo);
+}
+
+/* A setpoint landed: its rate the step from the last over the time between them, and the joint's own rate
+   seen over the same span - the onboard computer's cadence, not the A1335's readings', each a count apart. */
+static void set_target(int32_t urad)
+{
+  const double to = (double)urad * JOINT_MICRO;
+  const double span = s.now - s.set_at;
+
+  s.rate = (s.landed && (span > 0.0)) ? ((to - s.target) / span) : 0.0;
+  s.seen_d = (s.landed && (span > 0.0)) ? ((s.seen - s.seen_was) / span) : 0.0;
+  s.seen_was = s.seen;
+  s.target = to;
+  s.set_at = s.now;
+  s.landed = true;
+  s.fresh = true;
+}
+
+uint8_t Board_JointWrite(uint8_t unit, uint16_t addr, uint16_t value)
+{
+  const int8_t b = bank_of(addr);
+
+  if (b >= 0)
+  {
+    const uint16_t off = (uint16_t)(addr - BANK_BASE[(uint8_t)b]);
+
+    if ((uint16_t)((off / 2U) + 1U) != (uint16_t)unit)
+    {
+      return 0U;                                   /* another unit's slice */
+    }
+    if ((off & 1U) == 0U)
+    {
+      s.hi[(uint8_t)b] = value;
+      return 0U;
+    }
+    s.bank[(uint8_t)b] = joined(s.hi[(uint8_t)b], value);
+    if ((uint8_t)b == JOINT_BANK_SETPOINT)
+    {
+      set_target(s.bank[JOINT_BANK_SETPOINT]);
+    }
+    return 0U;
+  }
+  if (in_span(addr, BOARD_JOINT_CONFIG, BOARD_JOINT_CONFIG_WORDS))
+  {
+    const uint16_t off = (uint16_t)(addr - BOARD_JOINT_CONFIG);
+
+    if ((off & 1U) == 0U)
+    {
+      s.config_hi[off / 2U] = value;
+    }
+    else
+    {
+      /* Told what it drives: the joint seen afresh - its turns, its rate, its last setpoint none. */
+      s.config[off / 2U] = joined(s.config_hi[off / 2U], value);
+      s.turns = 0;
+      s.updates = 0U;
+      s.landed = false;
+      s.fresh = false;
+    }
+    return 0U;
+  }
+  if (value > BOARD_JOINT_GATE_SHORT)
+  {
+    return JOINT_EX_VALUE;
+  }
+  s.gate = (uint8_t)value;
+  return 0U;
+}
+
+static uint16_t word_hi(int32_t v)
+{
+  return (uint16_t)((uint32_t)v >> 16);
+}
+
+static uint16_t word_lo(int32_t v)
+{
+  return (uint16_t)((uint32_t)v & 0xFFFFU);
+}
+
+static int32_t rounded(double x, double scale)
+{
+  const double v = x * scale;
+  const double held = (v > 2147483647.0) ? 2147483647.0 : ((v < -2147483648.0) ? -2147483648.0 : v);
+
+  return (int32_t)lround(held);
+}
+
+uint16_t Board_JointRead(uint16_t addr)
+{
+  board_budget_t budget;
+  int32_t        ntc_raw = 0;
+  int32_t        cc = 0;
+  const bool     have_budget = Board_ThermalBudget(&budget);
+  const int32_t  words[BOARD_JOINT_STATE_WORDS / 2U] = {rounded(s.seen, 1.0e6), rounded(s.seen_d, 1.0e3), 0, 0};
+  uint16_t       out = 0U;
+
+  if (in_span(addr, BOARD_JOINT_STATE, 4U))
+  {
+    const uint16_t off = (uint16_t)(addr - BOARD_JOINT_STATE);
+
+    out = ((off & 1U) == 0U) ? word_hi(words[off / 2U]) : word_lo(words[off / 2U]);
+  }
+  else if (addr == (uint16_t)(BOARD_JOINT_STATE + 4U))
+  {
+    (void)Board_Ntc(&ntc_raw, &cc);
+    out = (uint16_t)(int16_t)((cc > INT16_MAX) ? INT16_MAX : ((cc < INT16_MIN) ? INT16_MIN : cc));
+  }
+  else if (addr == (uint16_t)(BOARD_JOINT_STATE + 5U))
+  {
+    out = have_budget ? (uint16_t)((uint32_t)budget.worst * 100U) : 0U;
+  }
+  else if (addr == (uint16_t)(BOARD_JOINT_STATE + 6U))
+  {
+    out = have_budget ? (uint16_t)lround((double)budget.derate * JOINT_UNITS_SPAN) : 0U;
+  }
+  else if (addr == (uint16_t)(BOARD_JOINT_STATE + 7U))
+  {
+    out = (uint16_t)((uint16_t)s.gate | (uint16_t)((s.landed ? 1U : 0U) << 2U));
+  }
+  else if (in_span(addr, BOARD_JOINT_CONFIG, BOARD_JOINT_CONFIG_WORDS))
+  {
+    const uint16_t off = (uint16_t)(addr - BOARD_JOINT_CONFIG);
+
+    out = ((off & 1U) == 0U) ? word_hi(s.config[off / 2U]) : word_lo(s.config[off / 2U]);
+  }
+  else
+  {
+    out = (uint16_t)s.gate;
+  }
+  return out;
+}
+
+/* The joint as the A1335 has it: the shaft's turns unwrapped through the gearbox. */
+static void see(double ratio)
+{
+  board_angle_state_t a;
+
+  Board_AngleState(&a);
+  if ((!a.have) || (a.reg != JOINT_REG_ANGLE) || (a.updates == s.updates))
+  {
+    return;
+  }
+  const uint16_t v = (uint16_t)(a.value & JOINT_ANGLE_BITS);
+  const int32_t  step = (int32_t)v - (int32_t)s.last;
+
+  s.turns += (s.updates != 0U) ? ((step > JOINT_HALF_TURN) ? -1 : ((step < -JOINT_HALF_TURN) ? 1 : 0)) : 0;
+  s.last = v;
+  const double shaft = (((double)s.turns * JOINT_COUNTS) + (double)v) * (JOINT_TAU / JOINT_COUNTS);
+  s.seen = (shaft / ratio) + ((double)s.config[JOINT_ZERO] * JOINT_MICRO);
+  s.updates = a.updates;
+}
+
+bool Board_JointTick(float ts, float *iq_amps)
+{
+  const double ratio = (double)s.config[JOINT_RATIO] * JOINT_MICRO;
+  const double kt = (double)s.config[JOINT_KT] * JOINT_MICRO;
+
+  s.now += (double)ts;
+  if ((s.gate != BOARD_JOINT_GATE_ON) || (iq_amps == NULL))
+  {
+    return false;
+  }
+  if (ratio <= 0.0)
+  {
+    *iq_amps = (float)((double)s.bank[JOINT_BANK_CURRENT] * JOINT_MILLI);   /* a pair's board: told */
+    return true;
+  }
+  see(ratio);
+  if ((!s.landed) || (kt <= 0.0))
+  {
+    return false;
+  }
+  if (s.fresh)
+  {
+    /* The law once a setpoint, on the joint as it stands then: its ask held to the next, as the onboard
+       computer's cadence has it. */
+    const double limit = (double)s.bank[JOINT_BANK_LIMIT] * JOINT_MILLI;
+    const double t = board_joint_law((double)s.bank[JOINT_BANK_KP] * JOINT_MILLI,
+                                     (double)s.config[JOINT_KD] * JOINT_MICRO, s.target, s.seen, s.rate,
+                                     s.seen_d, (double)s.bank[JOINT_BANK_FEED] * JOINT_MILLI);
+    const double held = (t > limit) ? limit : ((t < -limit) ? -limit : t);
+
+    s.iq = (float)(held / kt);
+    s.fresh = false;
+  }
+  *iq_amps = s.iq;
+  return true;
+}

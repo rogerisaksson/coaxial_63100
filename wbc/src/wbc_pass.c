@@ -6,6 +6,7 @@
 #include "wbc_pass.h"
 #include "wbc_np.h"
 #include "wbc_libm_arc.h"
+#include "board_joint_law.h"
 #include "board_units.h"
 
 #include <math.h>
@@ -234,7 +235,7 @@ void wbc_pass_ctrl(wbc_world_t *w, double span, const double *ahead, const doubl
     const double ref = target[i] + rate[i] * span + ah[i];
     const double seen = (qp[i] + wound * delta[i]) + zero[i];
     const double seen_d = qv[i] + wr[i];
-    double       t = (gains[2 * i] * (ref - seen) + gains[2 * i + 1] * (rate[i] - seen_d)) + feed[i];
+    double       t = board_joint_law(gains[2 * i], gains[2 * i + 1], ref, seen, rate[i], seen_d, feed[i]);
 
     t = ((shorted[i] | cut[i]) != 0U) ? 0.0 : t;
     tau[i] = t;

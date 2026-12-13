@@ -530,6 +530,23 @@ double wbc_sil_played(wbc_played_t *p, double t, double dt, const double *senses
   return done;
 }
 
+int wbc_sil_wire(int bus_id, const unsigned char *frame, int len, unsigned char *wire)
+{
+  wbc_sil_bus_t *bus;
+
+  if ((bus_id < 0) || (bus_id >= sil_state.nbuses) || (len < 1) || (len > 64) || (frame == NULL)
+      || (wire == NULL))
+  {
+    return -1;
+  }
+  bus = &sil_state.buses[bus_id];
+  sil_line(bus, frame, len, wire);
+  bus->tx_bytes += (unsigned long long)len;
+  bus->frames += 1ULL;
+  bus->wire_s += (double)len * 10.0 / (double)WBC_SIL_BAUD + bus->prop_s;
+  return (memcmp(frame, wire, (size_t)len) != 0) ? 1 : 0;
+}
+
 void wbc_sil_stats(int bus_id, unsigned long long *counts, double *wire_s)
 {
   const wbc_sil_bus_t *bus;

@@ -1,177 +1,111 @@
-"""The robot's body wired to `native://` STM32H753 boards across its five extremity buses.
+"""The robot's body on `native://` STM32H753 boards over its five extremity buses, this its computer.
+
+Each board and each bus a process of its own (`sil_node`, `sil_bus`) on one shared block (`sil_plane`).
 
     world.wire_native()    # 21 boards on 5 buses, 50 kHz FOC and 10 Mbit/s Modbus RTU in lockstep
 
-Each driven joint owns an independent `native_board` shared library (board/src, comms/, drive/,
-board/native) running its 50 kHz FOC current regulator, TIM1 SVPWM, ADC1-3 front end, STO chain
-and 20-node thermal network while MuJoCo owns the coupled rigid-body dynamics. Each 1 ms pass
-sends every board's q-axis current command in a CRC-16 Modbus RTU `0x6E` frame on its extremity
-bus, aligns the shaft angle and speed from MuJoCo, runs all five limbs in parallel for 1000 us
-in lockstep and applies the boards' mean electromagnetic torques back to MuJoCo.
+Each driven joint's board runs its firmware's own C - its 50 kHz FOC current regulator, TIM1 SVPWM, ADC1-3
+front end, STO chain and thermal network, and its joint's servo (`board_joint.c`) - while MuJoCo owns the coupled
+rigid-body dynamics. Brought up, each board is configured by the drive it is on and homed at the laid pose
+(`sil_master`). Each 1 ms pass broadcasts the law's setpoint, feed, stiffness and limit banks on each bus, a
+parallel pair's currents beside, and polls one board a bus, round the limb in turn; each bus carries its frames
+across its line into every board's ears, each at its time on the wire; every board runs its joint's law and its
+FOC, and the addressed one answers; the boards' mean electromagnetic torques go back to MuJoCo. A lockstep:
+semaphores hand each round on, every board's process in parallel.
 """
-from concurrent.futures import ThreadPoolExecutor
-import ctypes
-import math
+import multiprocessing
 
-from machine.body import compile as body_compile, drives, peripherals
+import numpy as np
+
+from machine.body import cables, drives
 from machine.body.figure import JOINTS
 from machine.senses import edge
-from tools.cores import native
-from tools.cores.native_board import SEED
+from tools.cores import native, sil_bus, sil_imu, sil_master, sil_node, sil_plane
 
-_BUS = peripherals.bus()
-_SIL = _BUS['native']
-#: Motor electrical assumptions for coaxial outrunners on the robot's body (`peripherals.bus()['native']`).
-POLE_PAIRS = float(_SIL['pole_pairs'])
-INDUCTANCE_H = float(_SIL['inductance_h'])
-FOC_BW_HZ = float(_SIL['foc_bw_hz'])
-#: RS485 extremity bus character period derived from `bus['baud']` (10 bits/char).
-BUS_CHAR_US = int(_BUS['char_us'])
-
-
-def _bind(lib):
-    """Bind ctypes signatures on a copied `native_board` library instance."""
-    lib.fake_char_us.argtypes = [ctypes.c_uint32]
-    lib.native_hand.argtypes = [ctypes.c_uint8] * 3
-    lib.native_afe.argtypes = [ctypes.c_double] * 5 + [ctypes.c_uint32]
-    lib.native_link.argtypes = [ctypes.c_double]
-    lib.native_pilot.argtypes = [ctypes.c_double] * 3
-    lib.native_imu.argtypes = [ctypes.POINTER(ctypes.c_double)]
-    lib.native_seconds.restype = ctypes.c_double
-    lib.native_body_attach.argtypes = [ctypes.c_double] * 10
-    lib.native_body_attach.restype = ctypes.c_int
-    lib.native_body_reset.argtypes = [ctypes.c_double] * 3
-    lib.native_body_status.argtypes = [ctypes.POINTER(ctypes.c_double)]
-    lib.native_body_limb_tick.argtypes = [
-        ctypes.POINTER(ctypes.c_void_p), ctypes.c_int, ctypes.POINTER(ctypes.c_uint8),
-        ctypes.POINTER(ctypes.c_int32), ctypes.POINTER(ctypes.c_double), ctypes.POINTER(ctypes.c_double),
-        ctypes.c_double, ctypes.c_uint64, ctypes.POINTER(ctypes.c_double), ctypes.POINTER(ctypes.c_int32)]
-    lib.native_body_limb_tick.restype = None
-    return lib
-
-
-class _Slot:
-
-    """One driven joint's `native://` STM32H753 board on its extremity bus."""
-
-    def __init__(self, lib, unit, flags, joint_idx, joint_name, kt_j, vdc, afe):
-        self.lib = _bind(lib)
-        self.unit, self.joint_idx, self.joint = unit, joint_idx, joint_name
-        _, sz = drives.of(joint_name)
-        self.kt_m, self.kt_j = float(sz.kt_motor), float(kt_j)
-        self.ratio = float(drives.ratio(joint_name))
-        self.status_buf = (ctypes.c_double * 7)()
-        lib.native_hand(unit, unit, flags)
-        lib.native_open()
-        lib.native_afe(*afe, SEED | (joint_idx + 1))
-        lib.native_link(vdc)
-        lib.fake_char_us(BUS_CHAR_US)
-        lam = self.kt_m / (1.5 * POLE_PAIRS)
-        bw = 2.0 * math.pi * FOC_BW_HZ
-        kp, ki = bw * INDUCTANCE_H, bw * float(sz.r)
-        i_max = max(_SIL['i_max_scale'] * float(sz.amps), _SIL['i_max_floor_a'])
-        rc = lib.native_body_attach(float(sz.r), INDUCTANCE_H, INDUCTANCE_H, lam, POLE_PAIRS,
-                                    vdc, kp, ki, i_max, float(_SIL['ntc_trip_c']))
-        if rc != 0:
-            raise RuntimeError('native board %s (unit %d) failed to arm (%d)' % (joint_name, unit, rc))
-        self.tick_fn = ctypes.cast(lib.native_body_tick, ctypes.c_void_p).value
-        self.frames = 0
-        self.comm_errors = 0
-
-
-class _Limb:
-
-    """One extremity RS485 bus of `native://` boards stepped in a single C batch call."""
-
-    def __init__(self, name, slots):
-        self.name, self.slots = name, slots
-        n = len(slots)
-        self.n = n
-        self.ticks = (ctypes.c_void_p * n)(*[s.tick_fn for s in slots])
-        self.units = (ctypes.c_uint8 * n)(*[s.unit for s in slots])
-        self.iq_ma = (ctypes.c_int32 * n)()
-        self.theta = (ctypes.c_double * n)()
-        self.omega = (ctypes.c_double * n)()
-        self.torques = (ctypes.c_double * n)()
-        self.errs = (ctypes.c_int32 * n)()
-        self._run = slots[0].lib.native_body_limb_tick
-
-    def step(self, iq_cmd, shaft_fn, q, qd, vdc, target_us):
-        """Pack limb commands, run all boards in C (GIL released) and tally Modbus stats."""
-        lim_ma = int(_SIL['iq_clamp_ma'])
-        for k, s in enumerate(self.slots):
-            iq = iq_cmd[s.joint_idx]
-            self.iq_ma[k] = max(-lim_ma, min(lim_ma, int(round(iq * 1000.0))))
-            self.theta[k], self.omega[k] = shaft_fn(s.joint_idx, q, qd)
-        self._run(self.ticks, self.n, self.units, self.iq_ma, self.theta, self.omega,
-                  vdc, target_us, self.torques, self.errs)
-        for k, s in enumerate(self.slots):
-            s.frames += 1
-            s.comm_errors += int(self.errs[k] != 0)
+_SIL = sil_node._SIL
 
 
 class NativeBody:
 
-    """All driven joints of a `physics.World` backed by live `native://` boards on five buses."""
+    """All driven joints of a `physics.World` backed by live `native://` boards on five buses, each a process."""
 
     def __init__(self, world):
-        board_path, _ = native._libraries()
-        afe = native.afe_values()
+        native.ensure()
         vdc = float(world.link['v'])
         self.pairs = [(int(p), int(r)) for p, r in world.pairs]
         self.pair_by = {p: (p, r, 0) for p, r in self.pairs}
         self.pair_by.update({r: (p, r, 1) for p, r in self.pairs})
-        self.limbs, self.slots, self.by_joint = [], [], {}
-        self.pool = ThreadPoolExecutor(max_workers=len(edge.LIMBS))
-
-        def build_limb(spec):
-            name, joints = spec
-            driven = [(JOINTS.index(j), j) for j in joints if world.driven[JOINTS.index(j)]]
-            slots = []
-            try:
-                for unit, (idx, j) in enumerate(driven, 1):
-                    lib = native._copy(board_path)
-                    try:
-                        slot = _Slot(lib, unit, native.TERMINATE if unit == len(driven) else 0,
-                                     idx, j, world.kt[idx], vdc, afe)
-                    except BaseException:
-                        native.unload(lib)
-                        raise
-                    slots.append(slot)
-            except BaseException:
-                for slot in slots:
-                    native.unload(slot.lib)
-                raise
-            return _Limb(name, slots)
-
+        self.rows, self.limbs = [], []
+        for b, (_name, joints) in enumerate(edge.LIMBS):
+            driven = [j for j in joints if world.driven[JOINTS.index(j)]]
+            self.limbs.append([len(self.rows) + u for u in range(len(driven))])
+            self.rows += [(b, u, JOINTS.index(j), j, u == len(driven) - 1) for u, j in enumerate(driven, 1)]
+        self.kt_m = [float(drives.of(j)[1].kt_motor) for _b, _u, _i, j, _e in self.rows]
+        self.ratio = [float(drives.ratio(j)) for _b, _u, _i, j, _e in self.rows]
+        self.by_joint = {idx: k for k, (_b, _u, idx, _j, _e) in enumerate(self.rows)}
+        self.kt_j = [float(world.kt[idx]) for _b, _u, idx, _j, _e in self.rows]
+        n, nb = len(self.rows), len(self.limbs)
+        self.plane, self.closed = sil_plane.Plane(n, nb), False
+        ctx = multiprocessing.get_context('spawn')
+        self.go, self.done = [ctx.Semaphore(0) for _ in range(n)], [ctx.Semaphore(0) for _ in range(n)]
+        self.bus_go, self.bus_done = [ctx.Semaphore(0) for _ in range(nb)], [ctx.Semaphore(0) for _ in range(nb)]
+        self.procs = [ctx.Process(target=sil_node.serve, daemon=True, args=(
+            self.plane.name, n, nb, k, u, native.TERMINATE if end else 0, idx, j, vdc, self.go[k], self.done[k]))
+            for k, (_b, u, idx, j, end) in enumerate(self.rows)]
+        lines = cables.rs485_buses()
+        self.procs += [ctx.Process(target=sil_bus.serve, daemon=True, args=(
+            self.plane.name, n, nb, b, rows, lines[b], self.bus_go[b], self.bus_done[b], self.go, self.done))
+            for b, rows in enumerate(self.limbs)]
+        self.frames, self.errors = [0] * n, [0] * n
+        self.seen: list = [None] * n
+        self.imus = sil_imu.Imus(world, [idx for _b, _u, idx, _j, _e in self.rows], [j for _b, _u, _i, j, _e in self.rows])
+        self.sent, self.turn = [{} for _ in self.limbs], [0] * nb
         try:
-            self.limbs = list(self.pool.map(build_limb, edge.LIMBS))
-            self.slots = [slot for limb in self.limbs for slot in limb.slots]
-            self.by_joint = {slot.joint_idx: slot for slot in self.slots}
-            self.us = int(round(max(s.lib.native_seconds() for s in self.slots) * 1e6))
-            self._imu_buf = (ctypes.c_double * 13)()
+            for proc in self.procs:
+                proc.start()
+            for sem in self.done + self.bus_done:
+                sem.acquire()
+            refused = [self.rows[k][3] for k in range(n) if self.plane.armed[k] < 0]
+            if refused:
+                raise RuntimeError('native boards %s failed to arm' % ', '.join(refused))
+            self.us = int(round(max(float(c) for c in self.plane.clock) * 1e6))
             self.reset(world)
         except BaseException:
             self.close()
             raise
 
-    def reset(self, world):
-        """Zero phase currents and align every board's shaft pose to `world` after `World.reset`."""
-        q, qd = world.data.qpos[world.qadr], world.data.qvel[world.vadr]
-        vdc = float(world.link['v'])
-        for slot in self.slots:
-            q_m, qd_m = self._shaft(slot.joint_idx, q, qd)
-            slot.lib.native_body_reset(q_m, qd_m, vdc)
-
     def _shaft(self, idx, q, qd):
         """Motor shaft mechanical angle (rad) and speed (rad/s) for joint `idx`."""
         if idx in self.pair_by:
             p, r, side = self.pair_by[idx]
-            rp, rr = self.by_joint[p].ratio, self.by_joint[r].ratio
-            sign = 1.0 if side == 0 else -1.0
+            rp, rr = self.ratio[self.by_joint[p]], self.ratio[self.by_joint[r]]
+            sign = 1.0 - 2.0 * side
             return rp * float(q[p]) + sign * rr * float(q[r]), rp * float(qd[p]) + sign * rr * float(qd[r])
-        s = self.by_joint[idx]
-        return s.ratio * float(q[idx]), s.ratio * float(qd[idx])
+        k = self.by_joint[idx]
+        return self.ratio[k] * float(q[idx]), self.ratio[k] * float(qd[idx])
+
+    def _posed(self, world):
+        """Every board's shaft and link laid on the block from `world`."""
+        q, qd, vdc = world.data.qpos[world.qadr], world.data.qvel[world.vadr], float(world.link['v'])
+        for k, (_b, _u, idx, _j, _e) in enumerate(self.rows):
+            self.plane.shaft[k] = (*self._shaft(idx, q, qd), vdc)
+
+    def _all(self, mode):
+        """A round of `mode` on every board, waited for."""
+        self.plane.ctl[sil_plane.MODE] = mode
+        for sem in self.go:
+            sem.release()
+        for sem in self.done:
+            sem.acquire()
+
+    def reset(self, world):
+        """Zero phase currents and align every board's shaft pose to `world` after `World.reset`: the shafts set
+        anew, every board brought up and homed again on them."""
+        self._posed(world)
+        self._all(sil_plane.RESET)
+        if getattr(self, 'sent', None) is not None:
+            self.sent = [{} for _ in self.limbs]
+            self._brought_up(world)
 
     def _iq_targets(self, world, ctrl):
         """Per-joint motor q-axis current command (A) from `ctrl` (N m), mixing parallel pairs."""
@@ -180,69 +114,102 @@ class NativeBody:
             a = 0.0 if (world.shorted[p] or world.cut[p]) else float(ctrl[p]) / float(world.kt[p])
             b = 0.0 if (world.shorted[r] or world.cut[r]) else float(ctrl[r]) / float(world.kt[r])
             iq[p], iq[r] = a + b, a - b
-        for slot in self.slots:
-            idx = slot.joint_idx
+        for k, (_b, _u, idx, _j, _e) in enumerate(self.rows):
             if idx not in iq:
-                iq[idx] = 0.0 if (world.shorted[idx] or world.cut[idx]) else float(ctrl[idx]) / slot.kt_j
+                iq[idx] = 0.0 if (world.shorted[idx] or world.cut[idx]) else float(ctrl[idx]) / self.kt_j[k]
         return iq
 
+    def _rounds(self, frames, step_s=1e-3):
+        """A tick with `frames` ({bus: [frame, ..]}) on the wire: each bus's carried, every board run; the
+        answers each board gave ({row: bytes})."""
+        plane = self.plane
+        for b in range(len(self.limbs)):
+            out = frames.get(b, ())
+            plane.down_n[b] = len(out)
+            for f, frame in enumerate(out):
+                plane.down[b, f, :len(frame)] = np.frombuffer(frame, np.uint8)
+                plane.down_len[b, f] = len(frame)
+        plane.ctl[sil_plane.START] = self.us
+        self.us += max(1, int(round(step_s * 1e6)))
+        plane.ctl[sil_plane.TARGET], plane.ctl[sil_plane.MODE] = self.us, sil_plane.TICK
+        for sem in self.bus_go:
+            sem.release()
+        for sem in self.bus_done:
+            sem.acquire()
+        return {k: bytes(plane.up[b, j, :int(plane.up_len[b, j])])
+                for b, rows in enumerate(self.limbs) for j, k in enumerate(rows) if plane.up_len[b, j]}
+
+    def _brought_up(self, world):
+        """Every board told what it drives - its damping, gearbox, torque a q amp; a pair's ratio 0 - and its gate
+        on, then homed: its zero what puts its own reading on the laid joint's angle."""
+        q, kd = world.data.qpos[world.qadr], [float(world.gains.reshape(-1)[2 * idx + 1]) for _b, _u, idx, _j, _e in self.rows]
+        ratio = [0.0 if idx in self.pair_by else self.ratio[k] for k, (_b, _u, idx, _j, _e) in enumerate(self.rows)]
+        for u in range(max(len(rows) for rows in self.limbs)):
+            ours = {b: rows[u] for b, rows in enumerate(self.limbs) if u < len(rows)}
+            self._rounds({b: [sil_master.configured(self.rows[k][1], kd[k], ratio[k], self.kt_j[k], 0.0),
+                              sil_master.gate(self.rows[k][1])] for b, k in ours.items()})
+            said = self._rounds({b: [sil_master.poll(self.rows[k][1])] for b, k in ours.items()})
+            homed = {k: sil_master.state(said.get(k, b'')) for k in ours.values()}
+            zero = {k: float(q[self.rows[k][2]]) - st[0] for k, st in homed.items() if st is not None and ratio[k] > 0.0}
+            self._rounds({b: [sil_master.configured(self.rows[k][1], kd[k], ratio[k], self.kt_j[k], zero[k])]
+                          for b, k in ours.items() if k in zero})
+
     def step(self, world, ctrl, step_s):
-        """Command all 21 boards via Modbus RTU, step 5 limbs in parallel and return joint torques."""
-        pool = self.pool
-        if pool is None:
-            raise RuntimeError('NativeBody is closed')
-        q, qd = world.data.qpos[world.qadr], world.data.qvel[world.vadr]
-        vdc = float(world.link['v'])
-        iq_cmd = self._iq_targets(world, ctrl)
-        target = self.us + max(1, int(round(step_s * 1e6)))
-        self.us = target
-        futs = [pool.submit(limb.step, iq_cmd, self._shaft, q, qd, vdc, target)
-                for limb in self.limbs]
-        for fut in futs:
-            fut.result()
-        motor_tau = {s.joint_idx: limb.torques[k] for limb in self.limbs
-                     for k, s in enumerate(limb.slots)}
+        """The law's banks broadcast on every bus, a pair's currents beside, one board a bus polled round its
+        limb; the buses and boards a tick on; joint torques back."""
+        iq = self._iq_targets(world, ctrl)
+        self._posed(world)
+        self._pipe_imu(world)
+        frames, asked = {}, {}
+        for b, rows in enumerate(self.limbs):
+            asked[b] = rows[self.turn[b] % len(rows)]
+            self.turn[b] += 1
+            frames[b] = sil_master.banks(world, [(self.rows[k][2], iq[self.rows[k][2]] if self.rows[k][2] in
+                                                  self.pair_by else None) for k in rows], self.sent[b])
+            frames[b].append(sil_master.poll(self.rows[asked[b]][1]))
+        said = self._rounds(frames, step_s)
+        for k in asked.values():
+            got = sil_master.state(said.get(k, b''))
+            self.frames[k] += 1
+            self.errors[k] += int(got is None)
+            self.seen[k] = got if got is not None else self.seen[k]
+        return self._torques(world, ctrl)
+
+    def _torques(self, world, ctrl):
+        """Joint torques from the boards' mean motor torques, parallel pairs unmixed."""
+        tau = {idx: float(self.plane.torque[k]) for k, (_b, _u, idx, _j, _e) in enumerate(self.rows)}
         out = ctrl.copy()
         for p, r in self.pairs:
-            tm1, tm2 = motor_tau[p], motor_tau[r]
-            km = self.by_joint[p].kt_m
-            out[p] = float(world.kt[p]) * (tm1 + tm2) / (2.0 * km)
-            out[r] = float(world.kt[r]) * (tm1 - tm2) / (2.0 * km)
-        for slot in self.slots:
-            idx = slot.joint_idx
+            km = self.kt_m[self.by_joint[p]]
+            out[p] = float(world.kt[p]) * (tau[p] + tau[r]) / (2.0 * km)
+            out[r] = float(world.kt[r]) * (tau[p] - tau[r]) / (2.0 * km)
+        for k, (_b, _u, idx, _j, _e) in enumerate(self.rows):
             if idx not in self.pair_by:
-                out[idx] = slot.kt_j * (motor_tau[idx] / slot.kt_m)
-        self._pipe_imu(world)
+                out[idx] = self.kt_j[k] * tau[idx] / self.kt_m[k]
         return out
 
     def _pipe_imu(self, world):
-        """Pipe the pelvis IMU (accel, gyro, mag, quat i j k real) into the axis board's BNO085."""
-        d = world.data
-        qw, qx, qy, qz = (float(v) for v in d.qpos[3:7])
-        wx, wy, wz = (float(v) for v in d.qvel[3:6])
-        self._imu_buf[:] = (0.0, body_compile.G_M_S2, 0.0, wx, wy, wz, 0.0, 0.0, 0.0, qx, qy, qz, qw)
-        self.slots[0].lib.native_imu(self._imu_buf)
+        """Every board's BNO085 fed what its place on the robot feels (`sil_imu`)."""
+        self.imus.felt(world, self.plane.imu)
+        self.plane.piped[:] = 1
 
     def pilot(self, volts, hz=_SIL['pilot_hz'], noise=0.0):
-        """Set the master STO pilot amplitude (V) on every board across all five buses."""
-        for slot in self.slots:
-            slot.lib.native_pilot(float(volts), float(hz), float(noise))
+        """Set the master STO pilot amplitude (V) on every board across all five buses, from the next round."""
+        self.plane.pilot[:] = (float(volts), float(hz), float(noise))
+        self.plane.ctl[sil_plane.PILOTED] += 1
+
+    def noise(self, ber, seed=1):
+        """Every bus's line flipping a bit at `ber`, drawn from `seed`, from the next round."""
+        self.plane.noise[:] = (float(ber), float(seed))
+        self.plane.ctl[sil_plane.NOISED] += 1
 
     def stats(self):
-        """Aggregate Modbus, FOC, thermal and STO telemetry across all 21 boards."""
-        frames = sum(s.frames for s in self.slots)
-        errors = sum(s.comm_errors for s in self.slots)
-        armed = faults = overruns = 0
-        max_ntc = 0.0
-        for s in self.slots:
-            s.lib.native_body_status(s.status_buf)
-            faults += int(s.status_buf[1] != 0.0)
-            armed += int(s.status_buf[2] != 0.0)
-            overruns += int(s.status_buf[3])
-            max_ntc = max(max_ntc, float(s.status_buf[4]))
-        return {'boards': len(self.slots), 'buses': len(self.limbs), 'frames': frames,
-                'comm_errors': errors, 'armed': armed, 'faults': faults,
-                'overruns': overruns, 'max_ntc_c': max_ntc}
+        """Aggregate Modbus, FOC, thermal and STO telemetry across all boards."""
+        st = self.plane.status
+        return {'boards': len(self.rows), 'buses': len(self.limbs), 'frames': sum(self.frames),
+                'comm_errors': sum(self.errors), 'armed': int((st[:, 2] != 0.0).sum()),
+                'faults': int((st[:, 1] != 0.0).sum()), 'overruns': int(st[:, 3].sum()),
+                'max_ntc_c': float(st[:, 4].max()), 'flips': int(self.plane.flips.sum())}
 
     def __enter__(self):
         return self
@@ -251,11 +218,17 @@ class NativeBody:
         self.close()
 
     def close(self):
-        """Shut down the limb thread pool, unload all copied board libraries, and remove their files."""
-        pool, self.pool = self.pool, None
-        if pool is not None:
-            pool.shutdown(wait=True)
-        slots = list(self.slots) or [slot for limb in self.limbs for slot in limb.slots]
-        self.limbs, self.slots, self.by_joint = [], [], {}
-        for slot in slots:
-            native.unload(slot.lib)
+        """Every board's and bus's process gone, the block let go and unlinked."""
+        if getattr(self, 'closed', True):
+            return
+        plane, self.closed = self.plane, True
+        plane.ctl[sil_plane.MODE] = sil_plane.STOP
+        for sem in self.go + self.bus_go:
+            sem.release()
+        for proc in self.procs:
+            proc.join(5.0)
+            if proc.is_alive():
+                proc.terminate()
+                proc.join(1.0)
+        plane.close()
+        plane.unlink()

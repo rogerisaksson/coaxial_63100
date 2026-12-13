@@ -255,6 +255,7 @@ void native_body_set_kinematics(double theta_mech, double omega_mech, double vdc
 {
   native_w.mechanical = theta_mech;
   native_w.speed = omega_mech;
+  native_w.posed = true;
   native_afe_state.dc = vdc;
 }
 

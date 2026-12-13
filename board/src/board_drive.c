@@ -3,6 +3,7 @@
 #include "board_irq.h"
 #include "board_ctrl.h"
 #include "board_drive.h"
+#include "board_joint.h"
 #include "board_hw.h"
 #include "board_units.h"
 
@@ -562,8 +563,14 @@ void Board_DriveOnSample(const int16_t *phase, uint32_t dcbus_raw)
   drive_sample_t in;
   drive_out_t out;
 
-  /* The board's loop first: its command is this period's setpoint. */
+  /* The board's loop first: its command is this period's setpoint; the joint's, driven, its q current. */
   Board_CtrlTick(&s.drive);
+  float joint_iq = 0.0f;
+
+  if (Board_JointTick(s.drive.ts, &joint_iq))
+  {
+    s.drive.sp.iq_ref = joint_iq;
+  }
 
   for (uint8_t k = 0U; k < BOARD_PWM_PHASES; k++)
   {

@@ -112,6 +112,7 @@ typedef struct
   double   electrical;
   double   mechanical;
   double   speed;          /* rad/s mechanical */
+  bool     posed;          /* the body's plant poses the shaft (native_body_set_kinematics) */
   bool     set;
   double   degrees;
 } native_world_state_t;

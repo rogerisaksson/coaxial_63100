@@ -681,6 +681,11 @@ API void wbh_sil_health(int bus_id, double *out)
   wbc_sil_health(bus_id, out);
 }
 
+API int wbh_sil_wire(int bus_id, const unsigned char *frame, int len, unsigned char *wire)
+{
+  return wbc_sil_wire(bus_id, frame, len, wire);
+}
+
 API long long wbh_rcu_at(const void *block, int what, int k)
 {
   if (what == 0)

@@ -351,5 +351,9 @@ void wbc_sil_couple(const wbc_world_t *w, int bus_id, double cm_v, double i_limb
 void wbc_sil_terminate(int bus_id, double term_ohm);
 /** Read bus `bus_id` line health into `out[7]`: length_m, z_eff_ohm, prop_s, gamma, v_eye_nom, v_eye, cm_v. */
 void wbc_sil_health(int bus_id, double *out);
+/** `frame` (`len` <= 64 bytes) across bus `bus_id`'s line into `wire` as one receiver hears it - a burst, the
+    line's eye or common mode out of bounds, its noise -, the wire's bytes and time tallied: 1 if a bit flipped,
+    0 if not, -1 for no such bus (a process's own bus, `tools.cores.sil_bus`). */
+int  wbc_sil_wire(int bus_id, const unsigned char *frame, int len, unsigned char *wire);
 
 #endif
