@@ -85,8 +85,34 @@ findings are not counted.
 | 1.4 emergent features | `_Alignas` | MISRA C:2023 admits `_Alignas` under Rules 8.15 to 8.17. The addon reads Amendment 2's list. The cores' 64-byte alignments are the cache line and the vector width. |
 | 7.3 lowercase `l` suffix | no literal with one | The addon's pattern lets hex letters open a literal without `0x`, so a name like `accel` or `fall` reads as one. A line holding no numeric literal with a lowercase `l` holds no finding. |
 
+## How a Finding Is Fixed
+
+As `ctrl/src` was (the first module held whole):
+
+- **One exit (15.5):** a result held at the failure or rest value, the success
+  value set as the last statement of its path. A `const bool` computed before
+  the work held a register across the calls on the firmware.
+- **The hot path first:** `if (expected) { hot } else { rare }`. gcc lays an
+  early return out as unlikely, so a rare branch written first sends the hot
+  path through a taken branch.
+- **Precedence (12.1):** parentheses that follow the expression's own
+  associativity exactly. A float's grouping is its bits; never regroup.
+- **Ignored results (17.7):** `(void)memset(...)`.
+- **One declarator a declaration (12.3).**
+- **An essentially Boolean control (14.4):** `isnan(x) != 0`.
+- **A file-scope static read by one function (8.9)** moves into that function:
+  the same storage, the same code.
+- **A parameter is never written (17.8):** a local holds the changed value.
+- **A chained assignment (13.4)** is split, right to left.
+- **No side effect in `&&`'s or `||`'s right operand (13.5).**
+- **A finding the addon misreads** is shown with evidence and taken apart in
+  `misra.HELD`, never worked around in the code.
+
 ## Performance
 
 A change made for a rule keeps the code the compilers emit, or makes it
-faster. The firmware images and each core's library are built before and after
-and compared; a change whose code differs is timed against the one before.
+faster: `host/tools/dev/same_code.py --diff --path SOURCE` builds the source as
+each build does, at the base and now, and weighs each function that moved by
+its instructions. A firmware function may not grow on its hot path; one that
+moved is reshaped (the hot path first) or its cost is stated. The robot's blind
+runs keep their hashes (`host/tools/sim/pace.py stand walk --blind`).
