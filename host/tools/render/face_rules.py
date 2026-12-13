@@ -31,6 +31,10 @@ PRACTICES = (
     "brows and the nose's screw meet nothing stands out.",
     "The plates' polygons around the eyes as robot_face_1's; the eye's outer side trimmed to a short tail.",
     "The jaw frames' amber rims even and true, never warped.",
+    'The white brow plate convex all over, no lip turned up toward the tiara; no eyelid edge standing out: a '
+    "plate's rim only falls to its neighbour, never rises.",
+    "The mouth display's top right under the nose's base, no step in between; the facets' creases where "
+    "robot_face_1's 3/4 picture has them.",
 )
 
 #: What a round measures against a bound: key, the requirement, the round's number (a dotted path in its results),
@@ -56,6 +60,11 @@ CHECKS = (
      'mm).', 'profile.outer_seam.max_abs', '<=', 1.5),
     ('no_crumples', 'No crumpled plate: at most 1 % of any cap\'s interior edges bend opposite ways at their two ends '
      '(the most crumpled plate, %).', 'gaps.crumples.max_flipped_pct', '<=', 1.0),
+    ('rims_fall', 'No rim rises: the brows and the outer cheeks as built stand nowhere over their own planes, convex '
+     'to their edges (the most along the normal, mm; the lips that stood there were 0.8 to 2.7).', 'guards.over_planes_mm',
+     '<=', 0.25),
+    ('lip_under_nose', "The mouth display's top right under the nose's base: the base stands over it by no more than "
+     'the plates overhang it (mm).', 'guards.subnasale_mouth_dz_mm', '<=', 2.5),
     ('nose_seam_seen', 'The nose stands over the inner cheek so that the seam shows from the side (step at the seam, '
      'mm).', 'guards.icheek_nose_step_mm', '>=', 1.0),
     ('nose_no_tower', 'The nose never towers over the inner cheek (step at the seam, mm).', 'guards.icheek_nose_step_mm',

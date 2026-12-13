@@ -64,6 +64,16 @@ def test_the_face_round_reads_what_it_is_shown(report):
                  'a picture the user drew nothing on keeps all',
                  fcl.soft('persp', lid).tolist() == [True, False, True] and not fcl.soft('front', lid).any()
                  and float(fcl.off(np.array([(3.0, 4.0)]), ((0.0, 0.0), (10.0, 0.0)))[0]) == 4.0, fcl.soft('persp', lid).tolist())
+    from scipy.spatial import KDTree
+
+    from tools.render import face_rim as frim
+    seam = np.c_[np.linspace(0.0, 40.0, 81), np.zeros(81)]
+    over = np.where(seam[:, 0] < 20.0, -2.0, 3.0)        # the neighbour 2 mm under the plate, then 3 mm over it
+    band = lambda x, y: frim._band(seam, KDTree(seam), over, x, y)
+    report.check('a rim only falls: all of the way down on the seam where the plate stands over its neighbour, none of it '
+                 'RIM_MM in, and never a rise where the neighbour stands over the plate',
+                 abs(band(5.0, 0.0) + 2.0) < 1e-3 and abs(band(5.0, 0.5 * frim.RIM_MM) + 1.0) < 1e-3 and band(5.0, frim.RIM_MM) == 0.0
+                 and band(35.0, 0.0) == 0.0 and max(band(x, 1.0) for x in np.linspace(0.0, 40.0, 41)) <= 0.0, band(5.0, 0.0))
     ring = (np.hypot(xs - 30, ys - 20) < 12) & (np.hypot(xs - 30, ys - 20) > 7)
     slid = ffr.lay(ring, np.roll(np.roll(ring, -5, 0), 7, 1))
     wanted_mm, jac = np.array([1.5, -2.0, 4.0]), {v: ffr.axes(v) for v in ffr.VIEWS}

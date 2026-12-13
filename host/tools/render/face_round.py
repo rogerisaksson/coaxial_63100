@@ -23,10 +23,12 @@ def _guards():
     from tools.render import face_audit as fa, face_built as fb, face_invariants as fi
     fm, ma = fi.form_invariants_audit(), fa.mesh_and_seam_audit()
     out = {k: fm.get(k) for k in ('all_form_ok', 'tiara_ok', 'crown_arch_ok', 'nose_profile_ok', 'nose_base_ok',
-                                  'nostril_ok', 'eye_orbit_ok', 'mesh_quality_ok')}
+                                  'nostril_ok', 'eye_orbit_ok', 'mesh_quality_ok', 'subnasale_mouth_dz_mm')}
     out.update({k: ma.get(k) for k in ('icheek_nose_step_mm', 'medial_eye_z_gap_mm', 'porcelain_sliver_tris',
                                        'porcelain_flipped_nrm')})
     out['crossings'] = int(fb.preset_crossings('neutral'))
+    from tools.render import face_gaps, face_laid as fl
+    out['over_planes_mm'] = round(face_gaps.over_planes({**fl.frontal_panels(), **fl.cheek_and_nose_panels()}), 3)
     return out
 
 

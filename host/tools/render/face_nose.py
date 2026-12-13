@@ -125,6 +125,16 @@ def _flank_lines():
     return tuple(r[0] for r in rows), tuple(r[1] for r in rows), tuple(r[3] for r in rows)
 
 
+@functools.lru_cache(maxsize=1)
+def _still_line():
+    """(y, |x|) of the line that keeps its height as the nose's outer lines rise: the ridge's edge along the bridge (the
+    flank's inner line), the columella's under the tip (the ala's inner line). The flank's own inner line runs out
+    into the outer one at the wing's top: held still there, it tore the wing off the flank."""
+    rows = {r[0]: r[1] for k in ('ala_lip', 'ala') for r in ffs.NOSE_RULED[k] if r[0] < BRIDGE_HINGE_Y}
+    rows.update({r[0]: r[1] for k in ('flank_stem', 'flank_arm') for r in ffs.NOSE_RULED[k] if r[0] >= BRIDGE_HINGE_Y})
+    return tuple(sorted(rows)), tuple(rows[y] for y in sorted(rows))
+
+
 def _bridge_drop(x, y):
     """How far (mm) the nose lies under its rows at (x, y): the dorsum's drop, carried across the flank from the ridge
     line (all of it) to the outer line (none of it)."""
@@ -143,12 +153,8 @@ def _bridge_drop(x, y):
 NOSE_SEAM_STEP_MM, NOSE_RIDGE_OVER_MM, NOSE_RISE_FADE_Y = 1.0, 0.5, (148.0, 156.0)
 
 
-def nose_surface(solved=True):
-    """(z(x, y), creases) of the nose: smooth edge interpolation, C2 dorsum drop, and step relief over flat plane P;
-    `solved`, its outer lines stood NOSE_SEAM_STEP_MM over the inner cheek as face_creases solves it (robot_face_1's
-    cheeks stand higher beside its nose than the law it was laid on), carried across the flank to none at the ridge,
-    which keeps its line; else as laid."""
-    from tools.render import face_surfaces as fs
+def _seam_laid():
+    """(the nose's seam surface z(x, y) as laid, its outer line's |x| by y)."""
     np = np_mod()
     e_ir = lambda x, y: _eval_icheek_z(x, y) + fhull.panel_offset('face-inner-cheeks', float(x), float(y))
     edge: dict[float, float] = {}
@@ -157,15 +163,44 @@ def nose_surface(solved=True):
     eys = np.array(sorted(edge))
     exs = np.array([edge[y] for y in eys])
     row_x = lambda y: float(np.interp(float(y), eys, exs))
-    laid = lambda x, y: e_ir(row_x(y), y) + NOSE_PLANE_STEP_MM * (1.0 - _qstep(136.0, 150.0, y)) - _bridge_drop(x, y)
-    if not solved:
-        return _nose_ruled(laid, cache_key(), True)
-    planes, (ys, xi, _xo), built = fs.icheek_planes(), _flank_lines(), _nose_ruled(laid, cache_key(), True)[0]
+    return (lambda x, y: e_ir(row_x(y), y) + NOSE_PLANE_STEP_MM * (1.0 - _qstep(136.0, 150.0, y)) - _bridge_drop(x, y)), row_x
+
+
+def _seam_rise(laid, row_x):
+    """How far the nose's seam surface rises over itself as laid, z(x, y): its outer lines to NOSE_SEAM_STEP_MM over the
+    inner cheek's solved planes, none of it at the line that holds still (_still_line), straight between; along the
+    bridge never nearer the ridge than NOSE_RIDGE_OVER_MM, under its tip (BRIDGE_HINGE_Y), where there is no ridge
+    line, all of the way: the wings come with the cheeks."""
+    from tools.render import face_surfaces as fs
+    np = np_mod()
+    planes, (ys, xi), built = fs.icheek_planes(), _still_line(), _nose_ruled(laid, cache_key(), True)[0]
 
     def rise(x, y):
         a, b = float(np.interp(float(y), ys, xi)), row_x(y)
         t = 1.0 if b - a < 1e-6 else min(max((abs(float(x)) - a) / (b - a), 0.0), 1.0)
-        up = min(fs._icheek_plane(b + 1.0, float(y), planes) + NOSE_SEAM_STEP_MM, built(a, y) - NOSE_RIDGE_OVER_MM) - built(b - 0.05, y)
-        return up * t * (1.0 - _qstep(*NOSE_RISE_FADE_Y, y))
+        over = fs._icheek_plane(b + 1.0, float(y), planes) + NOSE_SEAM_STEP_MM
+        if float(y) >= BRIDGE_HINGE_Y:               # along the bridge the ridge's own line holds the outer line under it
+            over = min(over, built(a, y) - NOSE_RIDGE_OVER_MM)
+        return (over - built(b - 0.05, y)) * t * (1.0 - _qstep(*NOSE_RISE_FADE_Y, y))
 
+    return rise
+
+
+def nose_surface(solved=True):
+    """(z(x, y), creases) of the nose: smooth edge interpolation, C2 dorsum drop, and step relief over flat plane P;
+    `solved`, its outer lines stood NOSE_SEAM_STEP_MM over the inner cheek as face_creases solves it (robot_face_1's
+    cheeks stand higher beside its nose than the law it was laid on), carried across the flank to none at the ridge,
+    which keeps its line; else as laid."""
+    laid, row_x = _seam_laid()
+    if not solved:
+        return _nose_ruled(laid, cache_key(), True)
+    rise = _seam_rise(laid, row_x)
     return _nose_ruled(lambda x, y: laid(x, y) + rise(x, y), cache_key())
+
+
+def cheek_line():
+    """z(y) the inner cheek may stand at along the nose's seam: the nose's outer line as built, less the seam's step.
+    Where the ridge holds that line under the cheek's planes (at the nose's root and its base) the cheek falls to it
+    (face_rim), so the nose stands over the cheek all the way."""
+    built, row_x = nose_surface()[0], _seam_laid()[1]
+    return lambda y: float(built(row_x(y) - 0.05, y)) - NOSE_SEAM_STEP_MM

@@ -7,7 +7,7 @@ import sys
 if __package__ in (None, ''):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from tools.render import csg, face_contours as fcon, face_cranium as fc, face_creases as fcr, face_facets as ff, face_flush as fflush, face_hull as fhull, face_lids as flid, face_nose as fnose, face_ray as fr, knee_loads as kl, neck_laid as nl  # noqa: E402
+from tools.render import csg, face_contours as fcon, face_cranium as fc, face_facets as ff, face_flush as fflush, face_hull as fhull, face_lids as flid, face_nose as fnose, face_ray as fr, face_rim as frim, knee_loads as kl, neck_laid as nl  # noqa: E402
 from tools.render.face_honeycomb import (
     AMBER_DARK, AMBER_GOLD, BAFFLE_DARK, BOLT_RIM, CHASSIS_CF, CRANIUM_DARK, CRANIUM_RIM, EAR_POD,
     FRAME_VOID, HEX_DARK, OPTIC_DARK,
@@ -177,7 +177,7 @@ JUNCTION_R_PX = 1.2
 def frontal_panels():
     fp, eb, ed, bs = _front_plate, fflush.brow_surface(fc.cache_key()), plate_z('forehead-diamond'), fflush.brow_seams(fc.cache_key())
     return {'brow_amber_keystone': fp('DIAMOND_LOOP', ed, AMBER_GOLD, AMBER_DARK, 0.46, 3.6, JUNCTION_R_PX, bev=0.85),
-            'brow_amber_tiara': fp('TIARA_LOOP', fcr.tiara_z(fc.cache_key()), AMBER_GOLD, AMBER_DARK, 0.46, 2.3, 0.0, bev=0.85),
+            'brow_amber_tiara': fp('TIARA_LOOP', frim.tiara(fc.cache_key()), AMBER_GOLD, AMBER_DARK, 0.46, 2.3, 0.0, bev=0.85),
             'forehead_porcelain_L': fp('BROW_L_LOOP', eb, SHELL_CF, CRANIUM_RIM, 0.40, 1.85, JUNCTION_R_PX, 'brow', 1.0, 0.75, bs),
             'forehead_porcelain_R': fp('BROW_R_LOOP', eb, SHELL_CF, CRANIUM_RIM, 0.40, 1.85, JUNCTION_R_PX, 'brow', -1.0, 0.75, bs)}
 

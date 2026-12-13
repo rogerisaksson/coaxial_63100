@@ -300,8 +300,10 @@ def form_invariants_audit():
     dm_l = fr.head_to_canon(np.vstack([t for t, c in neu['cranium_dome'] if c == fh.CRANIUM_DARK]))
     dm_l = dm_l[dm_l[:, 0] > 35.0][::8]
     temple_crown_mm = round(float(np.sqrt(((t_am[:, None, :] - dm_l[None, :, :]) ** 2).sum(2)).min()), 2)
-    temple_ok = (temple_po_amp <= 0.05 and temple_simple and temple_stairs == 0
-                 and temple_conv >= 4.5 and temple_cross == 0 and temple_brow_mm <= 9.5 and 4.0 <= temple_crown_mm <= 12.5)
+    # the temple frame stands off the brow's end by robot_face_1's gap: 39 px in its 3/4 picture, 41 in its side
+    # picture, 12.1 to 14.3 mm on this audit (nearer than 9.5, as it was held, either picture shows 15 px too little)
+    temple_ok = (temple_po_amp <= 0.05 and temple_simple and temple_stairs == 0 and temple_conv >= 4.5
+                 and temple_cross == 0 and 11.0 <= temple_brow_mm <= 15.0 and 4.0 <= temple_crown_mm <= 12.5)
 
     cr = crown_arch_audit()
 

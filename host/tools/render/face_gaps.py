@@ -20,7 +20,9 @@ PLATES = {'brow_amber_keystone': 'diamond', 'brow_amber_tiara': 'tiara', 'forehe
 DARK_WALLS = ((64, 68, 76), (118, 78, 28))
 #: A vertex bends (angle deficit, deg) past this before its sign counts toward crumpling.
 CRUMPLE_DEG = 0.3
-#: A triangle shows the plate's surface to the front camera when its normal's z is over this share (cos 66 deg).
+#: A triangle shows the plate's surface to the front camera when its normal's z is over this share (cos 66 deg), or
+#: when it is of the colour most of that surface has: a facet as steep as robot_face_1's outer cheek's lateral faces
+#: (70 deg) is the plate's surface still, and its walls are their rim's colour.
 FACING = 0.4
 #: A seam's ends, where its two edges part, are the points wider than this times its median width.
 ENDS = 1.6
@@ -34,22 +36,44 @@ STEPPED = ('icheek_L|nose', 'icheek_R|nose')
 
 def plate(tris):
     """(front px n x 3 x 2, canonical points n x 3 x 3, colours n x 3, facing n) of one built plate's triangles, its
-    mounting lugs left out; `facing` marks those that show its surface to the front camera (|normal z| over FACING:
-    its cap and the upper round of its fold, not the walls and back behind them). None if it has none."""
+    mounting lugs left out; `facing` marks those that show its surface to the front camera (|normal z| over FACING, or
+    of that surface's colour: its cap and the upper round of its fold, not the walls and back behind them). None if it
+    has none."""
     from tools.render import face_honeycomb as fh, face_ray as fr
     tris = [(t, c) for t, c in tris if tuple(c) != tuple(fh.CHASSIS_CF)]
     if not tris:
         return None
     v = np.asarray(fr.head_to_canon(np.vstack([np.asarray(t, float) for t, _c in tris])), float).reshape(-1, 3, 3)
     n = np.cross(v[:, 1] - v[:, 0], v[:, 2] - v[:, 0])
-    facing = np.abs(n[:, 2]) > FACING * np.maximum(np.linalg.norm(n, axis=1), 1e-12)
+    area, col = np.linalg.norm(n, axis=1), np.array([c for _t, c in tris], int)
+    facing = np.abs(n[:, 2]) > FACING * np.maximum(area, 1e-12)
+    if facing.any():
+        kinds, of = np.unique(col[facing], axis=0, return_inverse=True)
+        facing |= (col == kinds[np.argmax(np.bincount(of.ravel(), area[facing]))]).all(1)
     u, w, _a, _b = fr.project_uv_batch(v.reshape(-1, 3), 'front')
-    return np.c_[u, w].reshape(-1, 3, 2), v, np.array([c for _t, c in tris], int), facing
+    return np.c_[u, w].reshape(-1, 3, 2), v, col, facing
 
 
 def shown(p):
     """A plate's surface as the front camera sees it: the front px and canonical points of its facing triangles."""
     return p[0][p[3]], p[1][p[3]]
+
+
+def over_planes(built, plates=(('brow', 'forehead_porcelain_L'), ('ocheek', 'cheek_outer_L'))):
+    """How far (mm) the built faceted `plates` ((face_creases' name, face_laid's key)) stand over their own solved
+    planes at their surfaces' vertices, along the plane's normal, the most: a plate convex in its planes whose rims
+    only fall stands nowhere over them, no lip turned up at a seam (its fold's round and its walls lie under; the
+    screws' rims on the steep lateral facets read 0.07, the lips that stood at the seams 0.8 to 2.7)."""
+    from tools.render import face_cranium as fc, face_creases as fcr
+    most = 0.0
+    for name, shown_ in ((name, plate(built[key])) for name, key in plates):
+        if shown_ is None:
+            continue
+        pl = fcr.planes(fc.cache_key(), name)
+        for x, y, z in np.unique(np.round(shown_[1][shown_[3]].reshape(-1, 3), 3), axis=0):
+            a, b, c = pl[fcr._facet(name, abs(x), y)]
+            most = max(most, float(z - a * abs(x) - b * y - c) / float(np.sqrt(a * a + b * b + 1.0)))
+    return most
 
 
 def panels():

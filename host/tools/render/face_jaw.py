@@ -32,13 +32,25 @@ def _eval_mouth_base(x, y):
     return mouth_unrecessed_z(x, fy) - arch * s * s * (3.0 - 2.0 * s)
 
 
+#: Where the display's law is held against robot_face_1's side profile (canonical y): its lip under the nose's base.
+LIP_SEEN_Y = (88.0, 95.0)
+
+
+def lip_lack():
+    """How far (mm) the display's law stands behind robot_face_1's side profile under the nose (the head's side
+    midline over LIP_SEEN_Y): the step its side picture does not show between the nose's base and the upper lip."""
+    ys = [LIP_SEEN_Y[0] + k * (LIP_SEEN_Y[1] - LIP_SEEN_Y[0]) / 7.0 for k in range(8)]
+    return sum(fhull.eval_side_midline_z(y) - _eval_mouth_base(0.0, y) for y in ys) / len(ys)
+
+
 def _eval_mouth_z(x, y):
-    """The display's surface: its law, its upper lip come with the inner cheek's edge as solved (face_creases'
-    mouth_follow), all of the way at the lip's edge (LIP_EDGE_Y), none of it from LIP_FROM_Y down."""
+    """The display's surface: its law come with the inner cheek's edge as solved (face_creases' mouth_follow): its
+    upper lip by the edge's level, all of it at the lip's edge (LIP_EDGE_Y), none from LIP_FROM_Y down; its flanks
+    wrapped back as little as the edge all the way down, robot_face_1's lower face a broader front than the law's."""
     from tools.render import face_creases as fcr
     a, b = fcr.mouth_follow(fc.cache_key())
     s = min(max((float(y) - LIP_FROM_Y) / (LIP_EDGE_Y - LIP_FROM_Y), 0.0), 1.0)
-    return _eval_mouth_base(x, y) + (a + b * float(x) ** 2) * s * s * (3.0 - 2.0 * s)
+    return _eval_mouth_base(x, y) + a * s * s * (3.0 - 2.0 * s) + b * float(x) ** 2
 
 
 #: Where the chin cap's law breaks slope (|x| mm): its flat middle meets its sides in two creases.

@@ -2,8 +2,10 @@
 
 robot_face_1's plates step at their seams (its brow stands millimetres proud of its outer cheek); held flush there in
 their planes' solve, the facets flatten. So the planes are solved on what the pictures show (face_creases), and only a
-narrow band along each seam bends: both plates of a seam to their planes' mean there, a plate beside one that holds
-still (the tiara) to that one. Round the eye the cheeks leave their planes too, and roll softly into the socket.
+narrow band along each seam bends, and only down: the plate that stands higher there falls to the lower one's planes,
+which keep theirs; a plate beside one that holds still (the tiara) falls to that one where it stands over it. No rim
+rises: a plate convex in its planes stays convex to its edge, no lip turned up at the tiara or beside the eye (the
+user's reading). Round the eye the cheeks leave their planes too, and roll softly into the socket.
 """
 import functools
 
@@ -15,9 +17,10 @@ from scipy.spatial import KDTree
 #: over); the meeting height runs smooth along the seam, taken over RIM_ALONG_MM (taken point by point the band stood
 #: in lumps where a neighbour's crease reaches the seam); the band's inner line is laid in points RIM_STEP_MM apart.
 RIM_MM, RIM_ALONG_MM, RIM_STEP_MM = 4.0, 3.0, 2.0
-#: Per plate, what it meets: another faceted plate (both bend to their planes' mean) or a loop whose plate holds still.
+#: Per plate, what it meets: another faceted plate (the higher falls to the lower) or a loop whose plate holds still.
 #: The inner cheek's arm does not meet the brow: robot_face_1's stands 3 to 4 mm under it there, the eye socket's rim.
-MEETS = {'brow': ('ocheek', 'TIARA_LOOP'), 'ocheek': ('brow', 'icheek'), 'icheek': ('ocheek',)}
+#: Along the nose the inner cheek meets the line a seam's step under the nose's (face_nose.cheek_line).
+MEETS = {'brow': ('ocheek', 'TIARA_LOOP'), 'ocheek': ('brow', 'icheek'), 'icheek': ('ocheek', 'NOSE_LOOP')}
 #: The plates that meet the eye's opening roll softly into the socket there, no facet and no crease (the user's reading
 #: of the 3/4 picture, face_cells.MARKED): each leaves its planes LID_MM off the opening (over the eye, under it: the
 #: border marked plain lies 6.7 mm off it above, the stroke drawn round 4.3 mm under) and dips LID_DEEP of that width
@@ -35,17 +38,20 @@ LIDS, LID_MM, LID_DEEP, LID_PX, LID_SS = ('ocheek', 'icheek'), (6.7, 4.3), 0.28,
 
 
 def _still(loop, cache_tok):
-    """What a plate meets beside the plate `loop` that holds still, z(x, y): the tiara's own surface. (The mouth
-    display is no such neighbour yet: met on its law before its arch the cheek read 1.3 mm low, on it as built 1.2
-    high.)"""
-    from tools.render import face_creases as fcr
+    """What a plate meets beside the plate `loop` that holds still, z(x, y): the tiara's own surface, the nose's outer
+    line less its seam's step. (The mouth display is no such neighbour yet: met on its law before its arch the cheek
+    read 1.3 mm low, on it as built 1.2 high.)"""
+    from tools.render import face_creases as fcr, face_nose as fnose
+    if loop == 'NOSE_LOOP':
+        line = fnose.cheek_line()
+        return lambda _x, y: line(y)
     return {'TIARA_LOOP': fcr.tiara_z}[loop](cache_tok)
 
 
 @functools.lru_cache(maxsize=8)
 def _seams(cache_tok, plate):
-    """(the seams' points (|x|, y), their tree, how far `plate`'s planes lie under the meeting height at each (mm): the
-    mean of the two plates' planes there, or the still neighbour's surface)."""
+    """(the seams' points (|x|, y), their tree, how far `plate`'s planes lie under its neighbour's at each (mm, signed):
+    the other plate's planes there, or the still neighbour's surface; only what lies over them falls (lift)."""
     from tools.render import face_creases as fcr
     at = lambda p, x, y: float(np.dot(fcr.planes(cache_tok, p)[fcr._facet(p, x, y)], (x, y, 1.0)))
     pts, up = [], []
@@ -54,9 +60,38 @@ def _seams(cache_tok, plate):
         for x, y in fcr._lift(cache_tok, plate, fcr._seam_px(cache_tok, fcr.LOOPS[plate], fcr.LOOPS.get(other, other))):
             own = at(plate, x, y)
             pts.append((x, y))
-            up.append(0.5 * (at(other, x, y) - own) if still is None else float(still(x, y)) - own)
+            up.append((at(other, x, y) if still is None else float(still(x, y))) - own)
     q = np.array(pts, float).reshape(-1, 2)
     return q, (KDTree(q) if len(q) else None), np.array(up, float)
+
+
+def _band(q, tree, up, x, y):
+    """The band's fall at (x, y) off the seam points `q` (`tree`), the neighbour `up` over the plate at each: where the
+    plate stands over its neighbour about the nearest point (weighed over RIM_ALONG_MM along the seam, the one height
+    both sides of a seam read) all of the way down on the seam's line, none of it RIM_MM in; never a rise."""
+    d, i = (np.atleast_1d(v) for v in tree.query((abs(float(x)), float(y)), k=min(48, len(q))))
+    if d[0] >= RIM_MM:
+        return 0.0
+    w = np.exp(-0.5 * (d * d - d[0] * d[0]) / RIM_ALONG_MM ** 2)
+    return min(float(w @ up[i] / w.sum()), 0.0) * (1.0 - d[0] / RIM_MM)
+
+
+@functools.lru_cache(maxsize=2)
+def _tiara_seam(cache_tok):
+    """(the tiara's seam with the brow, points (|x|, y); their tree; how far the brow's planes lie over the tiara at
+    each, mm, signed)."""
+    from tools.render import face_creases as fcr
+    still, pl = _still('TIARA_LOOP', cache_tok), fcr.planes(cache_tok, 'brow')
+    q = np.array(fcr._lift(cache_tok, 'brow', fcr._seam_px(cache_tok, fcr.LOOPS['brow'], 'TIARA_LOOP')), float).reshape(-1, 2)
+    own = np.array([float(still(x, y)) for x, y in q])
+    return q, KDTree(q), np.array([float(np.dot(pl[fcr._facet('brow', x, y)], (x, y, 1.0))) for x, y in q]) - own
+
+
+def tiara(cache_tok):
+    """The tiara's surface z(x, y) as built: face_creases.tiara_z, fallen along its seam with the brows to their planes
+    where it stands over them, in the band the brows fall to it in where they stand over it: neither rises."""
+    still = _still('TIARA_LOOP', cache_tok)
+    return lambda x, y: float(still(x, y)) + _band(*_tiara_seam(cache_tok), x, y)
 
 
 def _opening():
@@ -116,12 +151,7 @@ def lift(cache_tok, plate, x, y):
     RIM_ALONG_MM along the seam. A plate of LIDS dips beside the eye's opening besides: LID_DEEP of the roll's width
     on the opening, none of it that width off, a parabola between."""
     q, tree, up = _seams(cache_tok, plate)
-    rim = 0.0
-    if tree is not None:
-        d, i = (np.atleast_1d(v) for v in tree.query((abs(float(x)), float(y)), k=min(48, len(q))))
-        if d[0] < RIM_MM:
-            w = np.exp(-0.5 * (d * d - d[0] * d[0]) / RIM_ALONG_MM ** 2)
-            rim = float(w @ up[i] / w.sum()) * (1.0 - d[0] / RIM_MM)
+    rim = 0.0 if tree is None else _band(q, tree, up, x, y)
     if plate not in LIDS:
         return rim
     off, wide = _roll(cache_tok, x, y)

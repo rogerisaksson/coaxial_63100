@@ -74,13 +74,13 @@ def _dense(lp, k=4):
 
 def _surfaces():
     """{loop: z(x, y)} of the plates' surfaces as their laws give them (no lids, no cut), canonical mm."""
-    from tools.render import face_cranium as fc, face_creases as fcr, face_facets as ff, face_flush as fflush, face_hull as fhull, face_jaw as fj, face_laid as fl
+    from tools.render import face_cranium as fc, face_facets as ff, face_flush as fflush, face_hull as fhull, face_jaw as fj, face_laid as fl, face_rim as frim
     from tools.render import face_nose as fnose, face_ray as fr
     ck, pz = fc.cache_key(), fl.plate_z
     fid = lambda pid, side, fn, seams=(): ff.faceted_args(pid, side, fn, fr.project_uv_batch, fr.HEAD_SX, ck, seams)[0]
     eb, bs, e_oc = fflush.brow_surface(ck), fflush.brow_seams(ck), pz('face-outer-cheeks')
     ec = fj.chin_surface()
-    return {'TIARA_LOOP': fcr.tiara_z(ck), 'DIAMOND_LOOP': pz('forehead-diamond'), 'BROW_L_LOOP': fid('brow', 1.0, eb, bs),
+    return {'TIARA_LOOP': frim.tiara(ck), 'DIAMOND_LOOP': pz('forehead-diamond'), 'BROW_L_LOOP': fid('brow', 1.0, eb, bs),
             'BROW_R_LOOP': fid('brow', -1.0, eb, bs), 'NOSE_LOOP': fnose.nose_surface()[0], 'ICHEEK_L_LOOP': pz('face-inner-cheeks'),
             'ICHEEK_R_LOOP': pz('face-inner-cheeks'), 'OCHEEK_L_LOOP': fid('ocheek', 1.0, e_oc), 'OCHEEK_R_LOOP': fid('ocheek', -1.0, e_oc),
             'MOUTH_LOOP': fj._eval_mouth_z, 'CHIN_LOOP': ec}
