@@ -9,6 +9,12 @@
 #define API
 #endif
 
+API int wbh_gmo_laid(const wbc_gmo_t *o);
+API int wbh_pass_contacts_laid(const wbc_contacts_t *c);
+API int wbh_pass_drives_laid(const wbc_drives_t *p, int nq, int nv, int ny);
+API int wbh_pass_tick_laid(const wbc_tick_t *t, int nst, int nout, int na);
+API int wbh_pass_tapped_laid(const int *at, int width);
+
 API int wbh_gmo_laid(const wbc_gmo_t *o)
 {
   return wbc_gmo_laid(o);

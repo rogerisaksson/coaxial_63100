@@ -13,14 +13,13 @@ static int outside(int v, int lo, int hi)
 /* 1 + the first of `n` fields `bad` names, 0 none. */
 static int first(const int *bad, int n)
 {
-  for (int k = 0; k < n; k++)
+  int k = 0;
+
+  while ((k < n) && (bad[k] == 0))
   {
-    if (bad[k] != 0)
-    {
-      return k + 1;
-    }
+    k++;
   }
-  return 0;
+  return (k < n) ? (k + 1) : 0;
 }
 
 int wbc_pass_contacts_laid(const wbc_contacts_t *c)

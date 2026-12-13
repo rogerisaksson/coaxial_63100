@@ -253,37 +253,36 @@ static void ri_cell(int cell, const uint8_t *restrict cell_cov, const int32_t *r
   }
   int bits = 0, alpha = 0;
   rs_l2_cell(cov8, &bits, &alpha);
-  if (bits == 0)
+  if (bits != 0)
   {
-    return;
-  }
-  out_dots[cell] = bits;
-  out_alpha[cell] = alpha;
-  int32_t *t9 = tally9 + cell * 9;
-  for (int k = 0; k < 8; k++)
-  {
-    if ((bits & (int)RI_BFLAT[k]) != 0 && own8[k] >= 0)
+    out_dots[cell] = bits;
+    out_alpha[cell] = alpha;
+    int32_t *t9 = tally9 + cell * 9;
+    for (int k = 0; k < 8; k++)
     {
-      t9[own8[k]] += 1;
+      if ((bits & (int)RI_BFLAT[k]) != 0 && own8[k] >= 0)
+      {
+        t9[own8[k]] += 1;
+      }
     }
-  }
-  int best_line = -1, best_cnt = -1, best_c = -1;
-  for (int c = 0; c < 9; c++)
-  {
-    if (t9[c] <= 0)
+    int best_line = -1, best_cnt = -1, best_c = -1;
+    for (int c = 0; c < 9; c++)
     {
-      continue;
+      if (t9[c] <= 0)
+      {
+        continue;
+      }
+      const int is_line = (c == 1 || c == 2 || c == 8) ? 1 : 0;
+      if (is_line > best_line || (is_line == best_line && (t9[c] > best_cnt
+                                                           || (t9[c] == best_cnt && c > best_c))))
+      {
+        best_line = is_line;
+        best_cnt = (int)t9[c];
+        best_c = c;
+      }
     }
-    const int is_line = (c == 1 || c == 2 || c == 8) ? 1 : 0;
-    if (is_line > best_line || (is_line == best_line && (t9[c] > best_cnt
-                                                         || (t9[c] == best_cnt && c > best_c))))
-    {
-      best_line = is_line;
-      best_cnt = (int)t9[c];
-      best_c = c;
-    }
+    out_owner[cell] = (int32_t)best_c;
   }
-  out_owner[cell] = (int32_t)best_c;
 }
 
 /** Run `cross_section._body` 16x vote reduction (`ri_vote`), hollow north outline, and L2 Braille (`ri_cell`) in C. */
@@ -334,7 +333,7 @@ void rs_csec_body(int n_dots, const int8_t *restrict kind, const double *restric
     const int    x = (int)xs[i], y = (int)ys[i];
     const double thresh = ((double)RI_BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16.0;
     int          owner = -1;
-    const int    total = ri_vote(kind + base, a + base, b + base, pars8, thresh, slot_step, pole_step, mag_mid, coast,
+    const int    total = ri_vote(&kind[base], &a[base], &b[base], pars8, thresh, slot_step, pole_step, mag_mid, coast,
                                  &owner);
     if (owner < 0 || total <= 0)
     {
