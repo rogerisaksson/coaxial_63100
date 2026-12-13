@@ -28,6 +28,11 @@ GATE_OFF, GATE_ON, GATE_SHORT = 0, 1, 2
 STATE_FORMAT = '>iihHHH' + 'h' * 10 + 'H'
 #: The BNO085's Q points: rotation vector, gyro, accelerometer.
 Q_RV, Q_GYRO, Q_ACCEL = 2.0 ** -14, 2.0 ** -9, 2.0 ** -8
+#: A refusal's function: the asked one's with its high bit set, its exception code after (Modbus application
+#: protocol, 7); its bytes framed: unit, function, code, CRC.
+REFUSED, REFUSAL_B = 0x80, 5
+#: The bytes of an FC16 write its answer repeats, framed: unit, function, address, count.
+WRITE_ECHO_B = 6
 
 
 def _i32(x):
@@ -68,6 +73,23 @@ def answered(frame):
     """Whether `frame` is a whole, unbroken, unrefused answer."""
     return (len(frame) >= 4 and rtu.crc16(frame[:-2]) == (frame[-2] | frame[-1] << 8)
             and not frame[1] & 0x80)
+
+
+def written(frames, said):
+    """What `said`, a board's answers in a round, tells of the writes `frames` asked of it there in order: 0 where
+    each is answered whole (FC06 echoed, FC16 its address and count), the exception code of the first it refused,
+    None where an answer is missing or broken - its line's noise."""
+    at = 0
+    for frame in frames:
+        echo = frame if frame[1] == rtu.WRITE_ONE else rtu.framed(frame[:WRITE_ECHO_B])
+        refusal = said[at:at + REFUSAL_B]
+        if (len(refusal) == REFUSAL_B and refusal[:2] == bytes((frame[0], frame[1] | REFUSED)) and refusal[2]
+                and rtu.crc16(refusal[:-2]) == (refusal[-2] | refusal[-1] << 8)):
+            return refusal[2]
+        if said[at:at + len(echo)] != echo:
+            return None
+        at += len(echo)
+    return 0 if at == len(said) else None
 
 
 def state(frame):

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The compiler vectorises the robot's cores as its table says (`tools/cores/vectorized.py`): no loop is lost.
+"""The compiler vectorises the robot's cores as tools/cores/vectorized.py's table says: no loop lost.
 
 Each of the cores' sources built for each target this host's compiler builds - avx, avx2 and avx512 on x86; sve2
 and sme2 on ARM - and the compiler's own report read: this host's compiler and machine have their section of the
@@ -147,7 +147,7 @@ UX_VECTOR_REQUIRED = {
     'raster_fsaa.c': ('rf_project_lit', 'rf_scan_tri'),
     'raster_strokes.c': ('rs_strokes_emit', 'rs_pose_parts', 'rs_fan_lit', 'rs_flush_run',
                          'rs_ground_step'),
-    'raster_board.c': ('rs_triangles', 'rs_edge'),
+    'raster_board.c': ('rs_shadow_cast', 'rs_edge'),
     'raster_draw.c': ('rs_ascii3d_resolve',),
     'raster_inst.c': ('rs_csec_body',),
     'raster_thermal.c': ('rt_thermal_rgb',),

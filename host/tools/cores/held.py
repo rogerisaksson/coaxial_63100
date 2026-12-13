@@ -197,7 +197,13 @@ def building(source, name, matmul, solves=False):
             job['why'] = e
         job['done'].set()
 
-    _loaders().submit(_load)
+    try:
+        _loaders().submit(_load)
+    except Exception:  # no loader to be had (its thread refused, its pool shut): the builds' queue loads it
+        with _LOCK:
+            job['cached'] = False
+            _QUEUE.append((job, source, name, matmul, solves))
+            _started()
     return job
 
 
@@ -226,10 +232,21 @@ def widened(width):
 
 
 def _started():
-    """A thread more for the queue while fewer than WIDTH build (under `_LOCK`)."""
+    """A thread more for the queue while fewer than WIDTH build (under `_LOCK`). One the host will not start (its
+    threads spent, the interpreter ending) builds nothing: with none building, each build queued is told done, that
+    fault its `why` - left queued, its waiters waited on an Event never set."""
     while _RUNNING[0] < min(WIDTH[0], len(_QUEUE)):
         _RUNNING[0] += 1
-        threading.Thread(target=_builds, name='held builds', daemon=True).start()
+        try:
+            threading.Thread(target=_builds, name='held builds', daemon=True).start()
+        except Exception as e:  # Thread.start's own: the thread never began
+            _RUNNING[0] -= 1
+            if not _RUNNING[0]:
+                for job, *_rest in _QUEUE:
+                    job['why'] = e
+                    job['done'].set()
+                _QUEUE.clear()
+            return
 
 
 def unbuilt():

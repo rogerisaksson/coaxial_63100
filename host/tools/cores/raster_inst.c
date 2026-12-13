@@ -46,8 +46,13 @@ int rs_csec_seat(int width, int height, const double *restrict g11, int8_t *rest
   const double cx = g11[0], cy = g11[1], stretch = g11[2], can = g11[3];
   const double mag_out = g11[4], mag_in = g11[5], tooth_out = g11[6], tooth_in = g11[7];
   const double bore = g11[8], can_in = g11[9], line = g11[10];
-  const int    dot_h = height * 4, dot_w = width * 2;
-  int          m = 0;
+  /* A dot is counted and placed in an `int`: a frame of more dots than one counts is refused, its sides widened
+   * before they are multiplied. */
+  const int fits = ((width > 0) && (height > 0)
+                    && ((((int64_t)width * 2) * ((int64_t)height * 4)) <= (int64_t)INT32_MAX)) ? 1 : 0;
+  const int dot_h = (fits != 0) ? (height * 4) : 0;
+  const int dot_w = (fits != 0) ? (width * 2) : 0;
+  int       m = 0;
 
   for (int y = 0; y < dot_h; y++)
   {

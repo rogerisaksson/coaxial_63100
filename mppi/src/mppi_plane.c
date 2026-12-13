@@ -173,7 +173,13 @@ void mppi_plane_costs(const double *MPPI_RESTRICT x0, const double *MPPI_RESTRIC
                       const double *MPPI_RESTRICT u0, int n, int h, double dt, double w_p,
                       const double *MPPI_RESTRICT wind, double *MPPI_RESTRICT cost)
 {
-    for (int i = 0; i < n; i++)
+    /* the skimmed points are the first `ns` of the `nc` contacts: more of them would read past `c`, the batch
+       refused as mppi_pool.c's dispatch_job refuses it, its costs as they were - told by the sign bit of
+       nc - ns (both counts under 2^31), a step the data takes as arithmetic */
+    const unsigned room = (unsigned)nc - (unsigned)ns;
+    const unsigned open_u = 1U - (room >> 31U);
+    const int      open = (int)open_u;
+    for (int i = 0; i < (n * open); i++)
         cost[i] = mppi_plane_rollout(x0, u + (size_t)i * (size_t)h * 4U, ref, k, c, nc, ns, r, nr, weight, u0, h,
                                      dt, w_p, wind);
 }

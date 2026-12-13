@@ -102,12 +102,13 @@ static PyObject *view_row_f64(PyObject *base, const double *ptr, npy_intp cols)
   return v;
 }
 
+/* Each object below is made only where the one before it was: nothing asked of the C-API with an error pending. */
 PyObject *quick_tuple2_f64(double a, double b)
 {
   PyObject *t = PyTuple_New(2);
   if (t == NULL)
     return NULL;
-  PyObject *fa = PyFloat_FromDouble(a), *fb = PyFloat_FromDouble(b);
+  PyObject *fa = PyFloat_FromDouble(a), *fb = (fa != NULL) ? PyFloat_FromDouble(b) : NULL;
   if (fa == NULL || fb == NULL)
   {
     Py_XDECREF(fa);
@@ -125,7 +126,8 @@ PyObject *quick_tuple3_f64(double a, double b, double c)
   PyObject *t = PyTuple_New(3);
   if (t == NULL)
     return NULL;
-  PyObject *fa = PyFloat_FromDouble(a), *fb = PyFloat_FromDouble(b), *fc = PyFloat_FromDouble(c);
+  PyObject *fa = PyFloat_FromDouble(a), *fb = (fa != NULL) ? PyFloat_FromDouble(b) : NULL;
+  PyObject *fc = (fb != NULL) ? PyFloat_FromDouble(c) : NULL;
   if (fa == NULL || fb == NULL || fc == NULL)
   {
     Py_XDECREF(fa);
@@ -258,10 +260,10 @@ static int given_limbs(const given_t *c, const double *a, const double *y, const
     if (fs[i])
     {
       PyObject *sw_t = PyTuple_New(4);
-      PyObject *s0 = copy_f64_1d(sw + 3 * i, 3);
-      PyObject *s1 = copy_f64_1d(y + c->off[G_VSOLE] + 3 * i, 3);
-      PyObject *s2 = copy_f64_1d(a + c->off[G_SOLE_ACC] + 3 * i, 3);
-      PyObject *s3 = view_row_f64(tips_obj, tips + 4 * i, 4);
+      PyObject *s0 = (sw_t != NULL) ? copy_f64_1d(sw + 3 * i, 3) : NULL;
+      PyObject *s1 = (s0 != NULL) ? copy_f64_1d(y + c->off[G_VSOLE] + 3 * i, 3) : NULL;
+      PyObject *s2 = (s1 != NULL) ? copy_f64_1d(a + c->off[G_SOLE_ACC] + 3 * i, 3) : NULL;
+      PyObject *s3 = (s2 != NULL) ? view_row_f64(tips_obj, tips + 4 * i, 4) : NULL;
       if (sw_t == NULL || s0 == NULL || s1 == NULL || s2 == NULL || s3 == NULL)
       {
         Py_XDECREF(sw_t);
@@ -307,6 +309,14 @@ static int given_limbs(const given_t *c, const double *a, const double *y, const
   return 0;
 }
 
+/* d[quick_lk[k]] = v, `v` taken: -1 where it was not made (its error pending) or not laid. */
+static int given_put(PyObject *d, int k, PyObject *v)
+{
+  const int rc = (v == NULL) ? -1 : PyDict_SetItem(d, quick_lk[k], v);
+  Py_XDECREF(v);
+  return rc;
+}
+
 static PyObject *given_turns(PyObject *turns_obj, const double *turns, int turned)
 {
   if (!turned)
@@ -315,7 +325,7 @@ static PyObject *given_turns(PyObject *turns_obj, const double *turns, int turne
   if (t == NULL)
     return NULL;
   PyObject *t0 = view_row_f64(turns_obj, turns, 4);
-  PyObject *t1 = view_row_f64(turns_obj, turns + 4, 4);
+  PyObject *t1 = (t0 != NULL) ? view_row_f64(turns_obj, turns + 4, 4) : NULL;
   if (t0 == NULL || t1 == NULL)
   {
     Py_XDECREF(t0);
@@ -380,41 +390,35 @@ PyObject *quick_given(PyObject *self, PyObject *const *args, Py_ssize_t n)
       return Py_NewRef(c->miss);
   }
 
-  PyObject *ask = PyDict_New(), *swing = PyDict_New(), *fold = PyDict_New();
-  PyObject *t_turns = given_turns(args[5], turns, trunc(a[c->off[G_TURNED]]) > 0.0);
-  if (ask == NULL || swing == NULL || fold == NULL || t_turns == NULL
-      || given_limbs(c, a, y, sw, pose, args[6], tips, ks, fs, sts, swing, fold) < 0)
-  {
-    Py_XDECREF(ask);
-    Py_XDECREF(swing);
-    Py_XDECREF(fold);
-    Py_XDECREF(t_turns);
-    return NULL;
-  }
+  /* in the reference's order, each value made only once the one before it is laid: a step taken while none
+   * failed (`bad` its last result, below 0 a failure) */
+  PyObject *ask = PyDict_New();
+  PyObject *swing = (ask != NULL) ? PyDict_New() : NULL;
+  PyObject *fold = (swing != NULL) ? PyDict_New() : NULL;
+  PyObject *t_turns = (fold != NULL) ? given_turns(args[5], turns, trunc(a[c->off[G_TURNED]]) > 0.0) : NULL;
+  int       bad = (t_turns != NULL) ? given_limbs(c, a, y, sw, pose, args[6], tips, ks, fs, sts, swing, fold) : -1;
 
-  PyObject *vals[15] = {
-    tuple2_bool(st0 > 0.5, st1 > 0.5), tuple2_bool(lg0 > 0.5, lg1 > 0.5),
-    copy_f64_1d(a + c->off[G_COM], 3), t_turns, Py_NewRef(args[4]), copy_f64_1d(a + c->off[G_KDOT], 3),
-    quick_tuple2_f64(bend[k0] * bend_rate, bend[k1] * bend_rate), copy_f64_2d(a + c->off[G_SETTLE], 2, 6),
-    quick_tuple2_f64(a[c->off[G_ED0]], a[c->off[G_ED0] + 1]), PyFloat_FromDouble(a[c->off[G_STRIDES]]),
-    PyFloat_FromDouble(borne), quick_tuple2_f64(a[c->off[G_RS0]], a[c->off[G_RS0] + 1]),
-    PyFloat_FromDouble(reclined), swing, fold
-  };
-  static const int kidx[15] = {
-    LK_STANCE, LK_LET_GO, LK_COM_ACC, LK_TURNS, LK_POSTURE, LK_KDOT, LK_KNEE_RATE, LK_SETTLE,
-    LK_EDGE, LK_STRIDES, LK_BORNE, LK_RESTS, LK_RECLINED, LK_SWING, LK_FOLD
-  };
-  int bad = 0;
-  for (int i = 0; i < 15; i++)
+  bad = (bad < 0) ? bad : given_put(ask, LK_STANCE, tuple2_bool(st0 > 0.5, st1 > 0.5));
+  bad = (bad < 0) ? bad : given_put(ask, LK_LET_GO, tuple2_bool(lg0 > 0.5, lg1 > 0.5));
+  bad = (bad < 0) ? bad : given_put(ask, LK_COM_ACC, copy_f64_1d(a + c->off[G_COM], 3));
+  bad = (bad < 0) ? bad : PyDict_SetItem(ask, quick_lk[LK_TURNS], t_turns);
+  bad = (bad < 0) ? bad : PyDict_SetItem(ask, quick_lk[LK_POSTURE], args[4]);
+  bad = (bad < 0) ? bad : given_put(ask, LK_KDOT, copy_f64_1d(a + c->off[G_KDOT], 3));
+  bad = (bad < 0) ? bad : given_put(ask, LK_KNEE_RATE, quick_tuple2_f64(bend[k0] * bend_rate, bend[k1] * bend_rate));
+  bad = (bad < 0) ? bad : given_put(ask, LK_SETTLE, copy_f64_2d(a + c->off[G_SETTLE], 2, 6));
+  bad = (bad < 0) ? bad : given_put(ask, LK_EDGE, quick_tuple2_f64(a[c->off[G_ED0]], a[c->off[G_ED0] + 1]));
+  bad = (bad < 0) ? bad : given_put(ask, LK_STRIDES, PyFloat_FromDouble(a[c->off[G_STRIDES]]));
+  bad = (bad < 0) ? bad : given_put(ask, LK_BORNE, PyFloat_FromDouble(borne));
+  bad = (bad < 0) ? bad : given_put(ask, LK_RESTS, quick_tuple2_f64(a[c->off[G_RS0]], a[c->off[G_RS0] + 1]));
+  bad = (bad < 0) ? bad : given_put(ask, LK_RECLINED, PyFloat_FromDouble(reclined));
+  bad = (bad < 0) ? bad : PyDict_SetItem(ask, quick_lk[LK_SWING], swing);
+  bad = (bad < 0) ? bad : PyDict_SetItem(ask, quick_lk[LK_FOLD], fold);
+  Py_XDECREF(t_turns);
+  Py_XDECREF(swing);
+  Py_XDECREF(fold);
+  if (bad < 0)
   {
-    if (!bad && (vals[i] == NULL || PyDict_SetItem(ask, quick_lk[kidx[i]], vals[i]) < 0))
-      bad = 1;
-    Py_XDECREF(vals[i]);
-  }
-  if (bad)
-  {
-    Py_DECREF(ask);
-    return NULL;
+    Py_CLEAR(ask);
   }
   return ask;
 }
@@ -490,11 +494,11 @@ PyObject *quick_shielded(PyObject *self, PyObject *const *args, Py_ssize_t n)
   }
 
   PyObject *post_out = copy_f64_1d(posture, PyArray_SIZE((PyArrayObject *)args[5]));
-  PyObject *which_arr = PyArray_SimpleNew(1, &nw, NPY_INTP);
-  PyObject *spill_arr = PyArray_ZEROS(1, &nw, NPY_DOUBLE, 0);
-  PyObject *held_list = PyList_New(0);
-  PyObject *info = PyDict_New();
-  PyObject *pair = PyTuple_New(2);
+  PyObject *which_arr = (post_out != NULL) ? PyArray_SimpleNew(1, &nw, NPY_INTP) : NULL;
+  PyObject *spill_arr = (which_arr != NULL) ? PyArray_ZEROS(1, &nw, NPY_DOUBLE, 0) : NULL;
+  PyObject *held_list = (spill_arr != NULL) ? PyList_New(0) : NULL;
+  PyObject *info = (held_list != NULL) ? PyDict_New() : NULL;
+  PyObject *pair = (info != NULL) ? PyTuple_New(2) : NULL;
   if (post_out == NULL || which_arr == NULL || spill_arr == NULL || held_list == NULL
       || info == NULL || pair == NULL)
   {
@@ -644,7 +648,7 @@ PyObject *quick_held(PyObject *self, PyObject *const *args, Py_ssize_t n)
   const double u = ((b0 || b1) ? 1.0 : 0.0) * unfelt;
   const double im = (i1 > i0) ? i1 : i0;
   const double rest = (1.0 - strides) * ((im > u) ? im : u);
-  PyObject    *r = PyFloat_FromDouble(rest), *pair = PyTuple_New(2);
+  PyObject    *r = PyFloat_FromDouble(rest), *pair = (r != NULL) ? PyTuple_New(2) : NULL;
   if (r == NULL || pair == NULL)
   {
     Py_DECREF(pts);

@@ -193,6 +193,49 @@ typedef struct
   int        want_trail, want_halo;
 } crt_scan_t;
 
+/* One cluster `item` of row `r` at cell `*col`, (text, width): its lit Braille cell into the trail, `*col` past it;
+ * 1 where the trail is full by it, -1 on an error. */
+static int crt_cluster(crt_scan_t *s, Py_ssize_t r, Py_ssize_t *col, PyObject *item, PyObject *t_rgb)
+{
+  int got = -1;
+
+  if (!PyTuple_Check(item) || (PyTuple_GET_SIZE(item) != 2) || !PyUnicode_Check(PyTuple_GET_ITEM(item, 0)))
+  {
+    PyErr_SetString(PyExc_TypeError, "a cluster is not (text, width)");
+  }
+  else
+  {
+    PyObject        *g = PyTuple_GET_ITEM(item, 0);
+    const Py_ssize_t cw = PyLong_AsSsize_t(PyTuple_GET_ITEM(item, 1));
+
+    if ((cw != -1) || (PyErr_Occurred() == NULL))
+    {
+      got = 0;
+      if ((cw == 1) && (PyUnicode_GET_LENGTH(g) == 1) && crt_lit(PyUnicode_READ_CHAR(g, 0)) && (*col < s->width))
+      {
+        if (crt_trail(s->nxt, r, *col, PyUnicode_READ_CHAR(g, 0), t_rgb) < 0)
+        {
+          got = -1;
+        }
+        else if (PyDict_GET_SIZE(s->nxt) >= s->max_trail)
+        {
+          s->want_trail = 0;
+          got = 1;
+        }
+        else
+        {
+          *col += cw;
+        }
+      }
+      else
+      {
+        *col += cw;
+      }
+    }
+  }
+  return got;
+}
+
 /* Lit Braille cells of `text` from cell `col` of row `r` into the trail, one cell a character (`single`) or by its
  * clusters, until the trail is full; -1 on an error. */
 static int crt_record(crt_scan_t *s, Py_ssize_t r, Py_ssize_t col, PyObject *text, int single, PyObject *t_rgb)
@@ -223,37 +266,17 @@ static int crt_record(crt_scan_t *s, Py_ssize_t r, Py_ssize_t col, PyObject *tex
   Py_XDECREF(items);
   if (fast == NULL)
     return -1;
-  int              ok = 0;
-  const Py_ssize_t m = PySequence_Fast_GET_SIZE(fast);
-  for (Py_ssize_t i = 0; i < m && ok == 0; ++i)
+  int ok = 0;
+  /* Each cluster held while Python may run (a trail's key compared in Python), and the clusters counted again each
+   * pass: that Python may shorten their list, as the twin's iteration of it sees. */
+  for (Py_ssize_t i = 0; ok == 0 && i < PySequence_Fast_GET_SIZE(fast); ++i)
   {
-    PyObject *item = PySequence_Fast_GET_ITEM(fast, i);
-    if (!PyTuple_Check(item) || PyTuple_GET_SIZE(item) != 2 || !PyUnicode_Check(PyTuple_GET_ITEM(item, 0)))
-    {
-      PyErr_SetString(PyExc_TypeError, "a cluster is not (text, width)");
-      ok = -1;
-      break;
-    }
-    PyObject        *g = PyTuple_GET_ITEM(item, 0);
-    const Py_ssize_t cw = PyLong_AsSsize_t(PyTuple_GET_ITEM(item, 1));
-    if (cw == -1 && PyErr_Occurred())
-    {
-      ok = -1;
-      break;
-    }
-    if (cw == 1 && PyUnicode_GET_LENGTH(g) == 1 && crt_lit(PyUnicode_READ_CHAR(g, 0)) && col < s->width)
-    {
-      ok = crt_trail(s->nxt, r, col, PyUnicode_READ_CHAR(g, 0), t_rgb);
-      if (ok == 0 && PyDict_GET_SIZE(s->nxt) >= s->max_trail)
-      {
-        s->want_trail = 0;
-        break;
-      }
-    }
-    col += cw;
+    PyObject *item = Py_NewRef(PySequence_Fast_GET_ITEM(fast, i));
+    ok = crt_cluster(s, r, &col, item, t_rgb);
+    Py_DECREF(item);
   }
   Py_DECREF(fast);
-  return ok;
+  return (ok < 0) ? -1 : 0;
 }
 
 /* A hot piece's halation: a dot left of its first drawn cell, one right of its last (`lead`, `tail` its blank

@@ -25,6 +25,8 @@ from depends_round6_glue_kit import test_round6_glue
 from depends_round6_pools_kit import test_round6_pools
 from depends_round6_procs_kit import test_round6_procs
 from depends_round6_raster_kit import test_round6_raster
+from depends_round7_c_kit import test_round7_c
+from depends_round7_py_kit import test_round7_py
 from gynoid_kit import Report
 
 #: The distribution depends-fake 1.4 as an installer leaves it: an extra that asks itself, one that asks an absent.
@@ -321,9 +323,10 @@ ROSTER = (test_a_requirement_is_asked_by_the_name_it_writes, test_the_lock_pins_
           test_core_audit_leaks_deadlocks_and_regressor, test_round2_audit_c11_bounds_comm_and_cleanup,
           test_round3_audit_c11_ipc_caches_and_nan, test_round4_audit_leaks_bounds_and_failsafes,
           test_round5_audit_leaks_ui_c11_and_firmware, test_round6_audit_glue_bounds,
-          test_round6_glue, test_round6_pools, test_round6_procs, test_round6_raster,
-          test_the_hot_loops_rules_bite_and_the_tree_stands, test_an_it_the_terminal_shows_stops_the_commit,
-          test_the_ledger_holds_the_machines_commit, test_misra_rows)
+          test_round6_glue, test_round6_pools, test_round6_procs, test_round6_raster, test_round7_c,
+          test_round7_py, test_the_hot_loops_rules_bite_and_the_tree_stands,
+          test_an_it_the_terminal_shows_stops_the_commit, test_the_ledger_holds_the_machines_commit,
+          test_misra_rows)
 
 
 def main(argv=None):

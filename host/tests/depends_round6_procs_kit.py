@@ -335,13 +335,18 @@ def _check_homing_retry(report):
         def rounds(frames, step_s=1e-3):
             asked.append(frames)
             said = {}
-            for b, frame in ((b, frame) for b, out in frames.items() for frame in out if frame[1] == rtu.READ):
+            for b, frame in ((b, frame) for b, out in frames.items() for frame in out):
                 k = next(k for k, row in enumerate(rows) if row[:2] == (b, frame[0]))
+                if frame[1] != rtu.READ:          # a write answered as a board answers it: FC06 echoed, FC16 its head
+                    echo = frame if frame[1] == rtu.WRITE_ONE else rtu.framed(frame[:sil_master.WRITE_ECHO_B])
+                    said[k] = said.get(k, b'') + echo
+                    continue
                 polls[k] = polls.get(k, 0) + 1
                 if polls[k] > silent.get(k, 0):
-                    said[k] = rtu.framed(struct.pack('>BBB', frame[0], rtu.READ, 2 * sil_master.STATE_WORDS)
-                                         + struct.pack(sil_master.STATE_FORMAT, 250000 * (k + 1),
-                                                       *[0] * (len(sil_master.STATE_FORMAT) - 2)))
+                    said[k] = said.get(k, b'') + rtu.framed(
+                        struct.pack('>BBB', frame[0], rtu.READ, 2 * sil_master.STATE_WORDS)
+                        + struct.pack(sil_master.STATE_FORMAT, 250000 * (k + 1),
+                                      *[0] * (len(sil_master.STATE_FORMAT) - 2)))
             return said
         body._rounds = rounds
         try:

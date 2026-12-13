@@ -11,7 +11,7 @@ from coaxial.model import inverter
 from coaxial.simulated.drive.capture import DriveCapture
 from coaxial.simulated.drive.locked import _rotor_locked
 from coaxial.simulated.drive.plant import DrivePlant
-from coaxial.simulated.slots import Slots
+from coaxial.simulated.slots import Slots, freed_on_fork
 from coaxial.simulated.values import DCBUS_V
 from motor.catalog import BENCH_MOTOR
 from motor.pmsm import WINDING_J_PER_K, WINDING_K_PER_W
@@ -72,8 +72,8 @@ class SimulatedDrive(DrivePlant, DriveCapture, DriveControl):
     THETA_HAT = 0.7
 
     def __init__(self):
-        # One rotor, two threads.
-        self._lock = threading.RLock()
+        # One rotor, two threads; a forked child's own (`freed_on_fork`).
+        self._lock = freed_on_fork(threading.RLock())
         self._slot = _DRIVES.take(self)
         self._lib = stand.library()
         self._law = stand.law(self._slot, self.TS)

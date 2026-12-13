@@ -211,7 +211,7 @@ static void stage(wbc_gmo_t *o, double ends[][2][3])
     reach[c] = 0.5 * sqrt(dot(d, d)) + o->capsule_r[c];
   }
   o->listed = 0;
-  for (int k = 0; k < o->pairs; k++)
+  for (int k = 0; (k < o->pairs) && (k < WBC_GMO_PAIRS); k++)
   {
     const int c1 = o->pair[k][0], c2 = o->pair[k][1];
 
@@ -224,9 +224,9 @@ static void stage(wbc_gmo_t *o, double ends[][2][3])
     o->list[o->listed] = k;
     o->listed += o->whole | (sqrt(dot(d, d)) - reach[c1] - reach[c2] < o->horizon);
   }
-  if (o->capsules > 0)
+  if (ncap > 0)
   {
-    memcpy(o->staged, ends, (size_t)o->capsules * sizeof ends[0]);
+    memcpy(o->staged, ends, (size_t)ncap * sizeof ends[0]);
   }
   o->stagings++;
 }
@@ -242,7 +242,7 @@ static void touches(wbc_gmo_t *restrict o)
   double              best_s1[WBC_GMO_TOUCH][3], best_s2[WBC_GMO_TOUCH][3];
   double              depth[WBC_GMO_TOUCH], moved = 0.0;
 
-  for (int c = 0; c < o->capsules; c++)
+  for (int c = 0; (c < o->capsules) && (c < WBC_GMO_CAPSULES); c++)
   {
     wbc_body_point(&o->body, o->capsule_link[c], o->capsule_a[c], ends[c][0]);
     wbc_body_point(&o->body, o->capsule_link[c], o->capsule_b[c], ends[c][1]);

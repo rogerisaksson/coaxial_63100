@@ -17,15 +17,16 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SOURCES = [os.path.join(REPO, 'mppi', 'src', 'mppi_plane.c'), os.path.join(HERE, 'mppi_lanes.c'),
            os.path.join(HERE, 'mppi_pool.c')]
 INCLUDES = [os.path.join(REPO, 'mppi', 'inc'), os.path.join(REPO, 'comms', 'inc'), os.path.join(REPO, 'wbc', 'inc')]
-#: mppi_plane_costs's loop on the card. The source's text goes to NVRTC whole: cupy keys its
-#: cache on the text, so an `#include` of the file would run a stale build after an edit.
+#: mppi_plane_costs's loop on the card, a batch of more skimmed points than contacts refused as on the CPU (its
+#: costs as they were). The source's text goes to NVRTC whole: cupy keys its cache on the text, so an `#include`
+#: of the file would run a stale build after an edit.
 GRID = r'''
 extern "C" __global__ void mppi_plane_grid(const double *x0, const double *u, const double *ref,
     const double *k, const double *c, int nc, int ns, const double *r, int nr, const double *weight,
     const double *u0, int n, int h, double dt, double w_p, const double *wind, double *cost)
 {
     const int i = (int)(blockDim.x * blockIdx.x + threadIdx.x);
-    if (i < n)
+    if (i < n && ns <= nc)
         cost[i] = mppi_plane_rollout(x0, u + (size_t)i * (size_t)h * 4U, ref, k, c, nc, ns, r, nr, weight, u0, h, dt,
                                      w_p, wind);
 }

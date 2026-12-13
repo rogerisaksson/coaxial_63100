@@ -12,6 +12,8 @@ from tools.cores import raster
 _draw_tls = threading.local()
 _THERMAL_CONST: list = [None]
 _LIT_CONST: list = [None]
+#: A dot's samples in the cross-section's tables (`rs_csec_seat`'s 16x): a row of its kind, a and b each.
+DOT_SAMPLES = 16
 
 
 def _tls_dict(attr: str) -> dict:
@@ -251,9 +253,11 @@ def csec_body(frame, s, r, rotor_deg: float, slots: int, poles: int, drive, blur
     xc = s.get('_xc')
     yc = s.get('_yc')
     if xc is None or yc is None:
-        xc = np.asarray(s['x'], dtype=np.int32)
-        yc = np.asarray(s['y'], dtype=np.int32)
+        xc, yc = s['x'], s['y']
+    xc, yc = np.ascontiguousarray(xc, dtype=np.int32), np.ascontiguousarray(yc, dtype=np.int32)
     n_dots, ncells = len(kind), width * height
+    if min(kind.size, a.size, b.size) < DOT_SAMPLES * n_dots or min(xc.size, yc.size) < n_dots:
+        return False
     key = (width, height, n_dots)
     cs_hit = getattr(_draw_tls, 'csec', None)
     if cs_hit is None or cs_hit[0] != key:

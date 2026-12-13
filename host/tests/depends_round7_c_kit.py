@@ -1,0 +1,261 @@
+"""Round-7 checks of the C cores and their glue: references held, working sets, bounds and halves."""
+import ctypes
+import math
+import os
+import sys
+import tempfile
+import types
+
+import numpy as np
+
+#: A scratch buffer's first value in these checks: a kernel that refuses its sizes leaves every one in place.
+KEPT = -7
+#: A height whose four dots a cell, taken in a 32-bit `int`, come to 4: 4 * (2**30 + 1) = 2**32 + 4.
+WRAP_H = 2 ** 30 + 1
+#: The hum's shear and a chroma at the degauss grid's first row exactly halfway: a brownout 1.15 times
+#: sin(pi / 2) is 2.5, as is a wave of 2.5 / 255 times 255.
+HALF_BROWNOUT, HALF_ENV = 2.5 / 1.15, 2.5 / 255.0
+
+
+def _check_glue_balanced(report, q):
+    """C1: the glue's values, each made once the one before it is, are its reference's, every count kept."""
+    from depends_round6_glue_kit import _same
+    from machine.law import modal, schema
+    from machine.moves import emancipation
+    from tools.cores import quick, quick_law
+    fr, y, bend = np.zeros(modal.FRAME), np.zeros(modal.SENSED), np.array([0.0, 0.5, 0.25, 0.0])
+    fr[modal.ROT] = np.eye(3).ravel()
+
+    def pitched(_y, _rot):
+        return np.array([0.0, -1.0])
+
+    given = quick_law.given_laid({'pitched': pitched}, (1, 2), bend, fr, pitched)
+    posed = (np.arange(6.0).reshape(2, 3), np.arange(4.0), np.ones((2, 4)), np.ones((2, 4)))
+    a = np.zeros(modal.ASK)
+    a[modal.TURNED], a[modal.BORNE], a[modal._FL0] = 1.0, 0.5, 1.0
+    f0, f1, obs = np.arange(12.0).reshape(4, 3), np.arange(12.0, 24.0).reshape(4, 3), np.zeros((1, 3))
+    plan, iota, d = np.zeros((0, 4), dtype=np.int32), np.array([0.5, 0.0]), np.zeros(len(schema._THRESH))
+    thresh = np.ascontiguousarray(schema._THRESH, dtype=np.float64)
+
+    def shield(dd, *_rest):
+        return np.ones(len(dd)), -np.ones(len(dd))
+
+    calls = (lambda: q.given(given.ctx, a, y, *posed, 1, 2, bend, fr, pitched),
+             lambda: q.held(9.0, 9.0, 1.0, iota, np.zeros(5), plan, np.zeros(1), obs, f0, f1, np.empty((8, 3)),
+                            float(a[modal.STRIDES]), 0.5, quick.MISS),
+             lambda: q.shielded(d, np.zeros((len(d), 4)), np.eye(4), np.zeros(4), np.zeros(4), np.arange(6.0), 48.0,
+                                np.arange(4), thresh, shield, quick.MISS))
+    refs = (modal.given(a, y, posed, (1, 2), bend, fr, pitched),
+            emancipation.held({'emancipation': {'iota': iota}, 'observer': {'latched': np.zeros(5), 'points': obs},
+                               'a': a}, {'feet': [{'pts': f0}, {'pts': f1}]}, (True, True), 0.5),
+            schema.shielded(types.SimpleNamespace(act=np.arange(4)), {'d': d, 'J': np.zeros((len(d), 4))},
+                            {'M': np.eye(4), 'v': np.zeros(4), 'q': np.zeros(4)}, {'posture': np.arange(6.0)}, 48.0,
+                            shield))
+    same = [_same(call(), ref) for call, ref in zip(calls, refs)]
+    held = posed + (a, y, bend, fr, iota, f0, f1, d, thresh)
+    before = [sys.getrefcount(x) for x in held]
+    for call in calls * 16:
+        call()
+    after = [sys.getrefcount(x) for x in held]
+    report.check("the glue's given, held and shielded, made a value at a time, are their reference's and keep every "
+                 "input's count", all(same) and before == after, (same, [b - k for b, k in zip(before, after)]))
+
+
+def _check_working(report, q):
+    """C2: the gated part asked every pass in C as its reference asks it: a release ended, its working set's 0."""
+    from depends_round6_glue_kit import _scene
+    from tools.cores import quick
+    fast, slow = _scene(q), _scene(None)
+    for g, s, out, told in (fast, slow):
+        g['working'] = {'emancipation.gated': 1}
+        g['em_step'](g, s, out, told, 0.001)
+    took = fast[0]['seen'].got
+    report.check("emancipation.step in C lays the gated part's working set as its reference: 0 once nothing is asked",
+                 fast[0]['working'] == slow[0]['working'] == {'emancipation.gated': 0}
+                 and len(took) == 1 and took[0] is not quick.MISS, (fast[0]['working'], slow[0]['working']))
+
+
+def _check_clusters_held(report):
+    """C3: the phosphor scan holds each cluster while Python runs, and reads a list shortened meanwhile to its end."""
+    from tools.cores import raster_tty
+    scan = raster_tty.scan()
+    if scan is None:
+        report.check('the scan holds each cluster while Python runs', True, 'no quick extension')
+        return
+    lit = chr(0x2801)
+    clusters, seen, gone = [(lit, 1), (lit, 1), (lit, 1), (lit, 1)], [], []
+
+    class Trap:
+        """A trail's key of the first lit cell's hash: compared, in Python, while that cell is laid."""
+
+        def __hash__(self):
+            return hash((0, 0))
+
+        def __eq__(self, _other):
+            if not seen:
+                seen.append(sys.getrefcount(clusters[0]))
+                gone.append(clusters.pop())        # kept alive: a stale read of it is a cell, never a crash
+            return False
+
+    before = sys.getrefcount(clusters[0])
+    row = types.SimpleNamespace(segs=[(lit * 4 + '\u00e9', object(), None)], single=False, put={},
+                                blank=lambda _c: True)     # a wide character: the scan reads its clusters
+    trail = {Trap(): None}
+    helps = (lambda _s: ((1, 2, 3), False), lambda *_a: None, lambda _t: False, len, lambda _t: clusters, 64, 'L', 'R')
+    scan([row], bytearray(64), 8, None, trail, 64, False, 8, {}, helps)
+    cells = sorted(k for k in trail if isinstance(k, tuple))
+    report.check('the scan holds the cluster it reads while Python runs', seen == [before + 1], (before, seen))
+    report.check('the scan reads a cluster list Python shortened meanwhile to its new end, as its twin does',
+                 cells == [(0, 0), (0, 1), (0, 2)], cells)
+
+
+def _check_wrappers(report):
+    """C4: the raster wrappers hold matrices, vectors, sides and buffers to what their kernels read."""
+    from tools.cores import raster, raster_board
+    solid = (np.array([[0.0, 0.0, 0.0], [4.0, 0.0, 0.0], [0.0, 4.0, 0.0]]), np.array([[0, 1, 2]], dtype=np.int32),
+             np.array([[0.0, 0.0, 1.0]]))
+    cam = {'width': 16, 'height': 12, 'distance': 2.0, 'scale': 2.0, 'cx': 0.0, 'cy': 8.0, 'aspect': 1.0}
+    eye, ux, uy, uz = np.eye(3), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)
+    # short ones cut from longer buffers: the reads an unfixed kernel makes stay within memory
+    flat, two = np.eye(3).ravel()[:4], np.array(ux)[:2]
+    folded = raster_board.raster_folded(solid, eye, cam, 8, 3, None, 0.0)
+    whole = (raster.triangles(solid, eye, cam), folded, raster_board.shadow_cast(solid, eye, ux, uy, uz, 8, 1.0))
+    short = (raster.triangles(solid, flat, cam), raster_board.raster_folded(solid, flat, cam, 8, 3, None, 0.0),
+             raster_board.raster_folded(solid, eye, cam, -1, -1, None, 0.0),
+             raster_board.shadow_cast(solid, flat, ux, uy, uz, 8, 1.0),
+             raster_board.shadow_cast(solid, eye, two, uy, uz, 8, 1.0),
+             raster_board.shadow_cast(solid, eye, ux, uy, uz, -3, 1.0))
+    report.check('a matrix of fewer than nine, a vector of fewer than three or a side under 0 is refused',
+                 all(x is not None for x in whole) and all(x is None for x in short),
+                 [x is None for x in whole + short])
+    if folded is None:
+        return
+    depth, top, sun = folded[0], folded[1], folded[2]
+    view = {'width': 8, 'height': 3, 'distance': 2.0, 'scale': 2.0, 'cx': 0.0, 'cy': 8.0}
+
+    def shaded(m=eye, d=depth, art=None, shadow=None):
+        return raster_board.shade_arrays(d, top, sun, view, m, 0.0, 1.0, 0.0, art, shadow, 1.0, 0.0, None)
+    refused = (shaded(d=depth[:5]), shaded(m=flat), shaded(art=(None, 4, 4, np.zeros(16, dtype=np.int32)[:3])),
+               shaded(shadow=(np.zeros(16)[:3], 4, 1.0, ux, uy, uz)))
+    report.check('the shading refuses planes, a matrix, an art or a shadow map shorter than it reads',
+                 shaded() is not None and refused == (None,) * 4, [x is None for x in refused])
+
+
+def _check_cross_section(report):
+    """C4: the cross-section's positions held to its dots; its seat refuses dots an `int` cannot count."""
+    from tools.cores import raster_draw
+    frame = types.SimpleNamespace(width=2, height=1, dots=None, owner=None, alpha=None, tally=[[None, None]])
+    radii = types.SimpleNamespace(tooth_in=1.0, tooth_out=2.0, magnet_in=3.0, magnet_out=4.0, line=0.5)
+    at = np.zeros(8, dtype=np.int32)
+    seat = {'kind': np.full((2, 16), -1, dtype=np.int8), 'a': np.zeros((2, 16)), 'b': np.zeros((2, 16)),
+            '_xc': at[:1], '_yc': at[:1]}
+    short = raster_draw.csec_body(frame, seat, radii, 0.0, 12, 14, None, 0.0)
+    seat['_xc'], seat['_yc'] = at[:2], at[:2]
+    whole = raster_draw.csec_body(frame, seat, radii, 0.0, 12, 14, None, 0.0)
+    report.check('the cross-section refuses positions fewer than its dots: none read past them',
+                 short is False and whole is True, (short, whole))
+
+    lib = raster_draw._lib()
+    if lib is None:
+        return
+    g11 = np.array([0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1e9])     # every sample on the bore's line
+    kind, xy = np.full(8 * 16, KEPT, dtype=np.int8), np.full(16, KEPT, dtype=np.int32)
+    ab = np.full(2 * 8 * 16, float(KEPT))
+    laid = lib.rs_csec_seat(1, WRAP_H, g11.ctypes.data, kind.ctypes.data, ab.ctypes.data, ab[8 * 16:].ctypes.data,
+                            xy.ctypes.data, xy[8:].ctypes.data)
+    kept = all(bool((x == KEPT).all()) for x in (kind, ab, xy))
+    report.check("the seat refuses a frame whose dots wrap an `int`: none laid", laid == 0 and kept, (laid, kept))
+
+
+def _check_degauss_halves(report):
+    """C5: the degauss grid's Python twin rounds an exact half as its C, its reference, does: away from 0."""
+    from terminal.ui import crt_coil
+    from tools.cores import raster_retro
+    cases = (((0.0, HALF_BROWNOUT, -math.pi / 2), 3, 255), ((0.0, HALF_BROWNOUT, math.pi / 2), -3, 0),
+             ((HALF_ENV, 0.0, 0.0), 0, 3))     # (wave, brownout, hum's phase), the first row's shear and chroma
+    rows = []
+    for (env, brownout, hum), shift, chroma in cases:
+        c_grid = raster_retro.crt_degauss_grid(8, 20, 0.0, env, brownout, hum, 0.0)
+        py_grid = crt_coil._grid_py(8, 20, 0.0, env, brownout, hum, 0.0)
+        if c_grid is None:
+            report.check("the degauss grid's twin rounds a half as its C", True, 'no C compiler')
+            return
+        rows.append(((c_grid[0][0], c_grid[2][0]), (py_grid[0][0], py_grid[2][0]), (shift, chroma)))
+    report.check("the degauss grid's Python twin rounds an exact half of a shear and a chroma as its C: away from 0",
+                 all(c == p == want for c, p, want in rows), rows)
+
+
+def _check_spans(report):
+    """C6: a declaration's head opens no span: an `extern`'s, a prototype's `;` before any `{`."""
+    from tools.cores import raster, vectorized
+    text = ('extern void kernel(int n,\n                   double *out);\nstatic int shape(int n,\n'
+            '                 int m);\n\nvoid filled(int n, double *out)\n{\n  for (int i = 0; i < n; i++)\n'
+            '  {\n    out[i] = 0.0;\n  }\n}\n')
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, 'spanned.c')
+        with open(path, 'w', encoding='utf-8', newline='') as f:
+            f.write(text)
+        got = vectorized.spans(path)
+    board = [fn for fn, _first, _last in vectorized.spans(raster.BOARD_SOURCE)]
+    report.check("a declaration opens no span: the loops after it are booked under the function they stand in",
+                 got == [('filled', 6, 12)] and board[0] == 'rs_shadow_cast' and 'rs_triangles' not in board,
+                 (got, board[:2]))
+
+
+def _check_mppi_scalar(report):
+    """C7: the scalar batch refuses more skimmed points than contacts, as the pool does; the card's grid too."""
+    from depends_round6_pools_kit import MPPI_H, MPPI_REF, MPPI_WIDE, MPPI_X, UNTOUCHED
+    from tools.cores import mppi
+    lib, dbl, n = mppi.library(), ctypes.c_double, 8
+    scalar = lib['mppi_plane_costs']
+    scalar.argtypes, scalar.restype = lib.mppi_plane_costs_parallel.argtypes, None
+
+    def costs(nc, ns):
+        x0 = (dbl * MPPI_X)(*([0.0] * 6 + [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0] + [0.0] * 3))
+        wide = (dbl * MPPI_WIDE)(*([1.0] * MPPI_WIDE))
+        cost = (dbl * n)(*([UNTOUCHED] * n))
+        scalar(x0, (dbl * (n * MPPI_H * 4))(), (dbl * (MPPI_H * MPPI_REF))(), wide, (dbl * 10)(), nc, ns, (dbl * 3)(),
+               0, wide, (dbl * 4)(), n, MPPI_H, 0.01, 1.0, (dbl * 3)(), cost)
+        return list(cost)
+    left = [UNTOUCHED] * n
+    refused, told = costs(1, 2), costs(2, 1)
+    report.check('mppi_plane_costs refuses more skimmed points than contacts, as the pool and the card do',
+                 refused == left and told != left and 'ns <= nc' in mppi.GRID, (refused[:2], told[:2]))
+
+
+def _check_pairs(report):
+    """C8: a parallel pair laid past the joints a pass tells shares nothing: no torque read uninitialised."""
+    from tools.cores import wbc
+    lib, n, room = wbc.library(), 2, 8
+    ints = {'qadr': np.arange(n, dtype=np.int32), 'vadr': np.arange(n, dtype=np.int32),
+            'pairs': np.array([0, room - 3], dtype=np.int32)}
+    reals = {k: np.ones(room) for k in ('qpos', 'qvel', 'target', 'rate', 'feed', 'limit', 'kt', 'delta', 'zero')}
+    reals.update(gains=np.ones(2 * room), ctrl=np.full(room, float(KEPT)))
+    flags = {k: np.zeros(room, dtype=np.uint8) for k in ('shorted', 'cut')}
+    w = wbc.World(n=n, npairs=1, pelvis=0, wound=0.0)
+    for k, v in {**ints, **reals, **flags}.items():
+        setattr(w, k, v.ctypes.data)
+    lib.wbh_pass_ctrl(ctypes.byref(w), 0.0, None, None)
+    ctrl = reals['ctrl']
+    report.check("a pair whose second joint is past the pass's joints is left alone: its torque never read",
+                 ctrl[room - 3] == KEPT and ctrl[0] != KEPT, ctrl.tolist())
+
+
+def test_round7_c(report):
+    """Round-7 fixes of the C cores and their glue: values made one at a time, the working set, held clusters,
+    wrapper bounds, the seat's `int`, halves rounded as the C, declarations unspanned, mppi's batch, pairs."""
+    from tools.cores import build, quick
+    _check_spans(report)
+    if build.find_cc() is None:
+        report.check('round-7 checks hold the C cores and their glue', True, 'no C compiler')
+        return
+    q = quick.module()
+    if q is not None:
+        _check_glue_balanced(report, q)
+        _check_working(report, q)
+        _check_clusters_held(report)
+    _check_wrappers(report)
+    _check_cross_section(report)
+    _check_degauss_halves(report)
+    _check_mppi_scalar(report)
+    _check_pairs(report)

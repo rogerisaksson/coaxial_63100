@@ -265,6 +265,8 @@ def triangles(solid, m, cam, beam=None, sun_min=0.0, band=None):
     lx, ly, lz = beam if beam else (0.0, 0.0, 1.0)
     m9 = np.ascontiguousarray(m, dtype=np.float64).ravel()
     npix = width * rows
+    if npix > 0 and len(m9) < 9:
+        return None
     depth = np.empty(npix, dtype=np.float64)
     top = np.empty(npix, dtype=np.uint8)
     sun = np.empty(npix, dtype=np.uint8)

@@ -76,6 +76,8 @@ def shadow_cast(solid, m, right, up, light, size: int, extent: float):
     r3 = np.ascontiguousarray(right, dtype=np.float64).ravel()
     u3 = np.ascontiguousarray(up, dtype=np.float64).ravel()
     l3 = np.ascontiguousarray(light, dtype=np.float64).ravel()
+    if len(m9) < 9 or min(len(r3), len(u3), len(l3)) < 3 or size < 0:     # a side under 0: a map left unwritten
+        return None
     sbuf = np.empty(size * size, dtype=np.float64)
     lib.rs_shadow_cast(len(pos_c) // 3, pos_c.ctypes.data, len(idx_c) // 3, idx_c.ctypes.data,
                        m9.ctypes.data, r3.ctypes.data, u3.ctypes.data, l3.ctypes.data,
@@ -90,6 +92,10 @@ def raster_folded(solid, m, fine_cam, width: int, height: int, beam, sun_min: fl
     if lib is None:
         return None
     pos_c, idx_c, nrm_c, sx, sy, ooz = raster._solid_arrays(solid)
+    m9 = np.ascontiguousarray(m, dtype=np.float64).ravel()
+    fine_w, fine_h = width * 2, height * 4      # a cell's 2 x 4 dots, each side and their count an `int` in its C
+    if len(m9) < 9 or min(fine_w, fine_h) < 0 or max(fine_w, fine_h, fine_w * fine_h) > raster.CELLS_MAX:
+        return None
     key = (width, height)
     fine_hit = getattr(_BOARD_TLS, 'fine', None)
     if fine_hit is None or fine_hit[0] != key:
@@ -108,7 +114,6 @@ def raster_folded(solid, m, fine_cam, width: int, height: int, beam, sun_min: fl
     out_s = np.empty(ncells, dtype=np.uint8)
     out_cov = np.empty(ncells, dtype=np.float64)
     out_r = np.empty(ncells, dtype=np.uint8)
-    m9 = np.ascontiguousarray(m, dtype=np.float64).ravel()
     lx, ly, lz = beam if beam else (0.0, 0.0, 1.0)
     lib.rs_raster_folded(
         len(pos_c) // 3, pos_c.ctypes.data, min(len(idx_c), len(nrm_c)) // 3, idx_c.ctypes.data,
@@ -133,6 +138,10 @@ def shade_arrays(depth_c, top_c, sun_c, cam, m, pivot: float, slope: float, floo
     width, height = int(cam['width']), int(cam['height'])
     ncells = width * height
     m9 = np.ascontiguousarray(m, dtype=np.float64).ravel()
+    planes_of = ((depth_c, np.float64), (top_c, np.uint8), (sun_c, np.uint8))
+    d_c, t_c, s_c = (np.ascontiguousarray(a, dtype=kind) for a, kind in planes_of)
+    if len(m9) < 9 or min(d_c.size, t_c.size, s_c.size) < ncells:
+        return None
     cam5 = np.array([cam['distance'], cam['scale'], cam['cx'], cam['cy'], cam.get('reach', 1.0)],
                     dtype=np.float64)
     plane = float(planes[0]) if planes is not None else 0.0
@@ -149,19 +158,23 @@ def shade_arrays(depth_c, top_c, sun_c, cam, m, pivot: float, slope: float, floo
                     del art_c[next(iter(art_c))]
                 hit = art_c[id(dense)] = (dense, np.ascontiguousarray(dense, dtype=np.int32))
             art_ptr, art_w, art_h = hit[1].ctypes.data, int(aw), int(ah)
+            if hit[1].size < art_w * art_h:
+                return None
     s_ptr, s_n, s_ext, s_vecs_ptr = 0, 0, 1.0, 0
     s_vecs = None
     if shadow:
         sbuf, s_n, s_ext, s_right, s_up, s_beam = shadow
         sbuf_c = np.ascontiguousarray(sbuf, dtype=np.float64)
         s_vecs = np.array([*s_right, *s_up, *s_beam], dtype=np.float64)
+        if s_vecs.size < 9 or sbuf_c.size < int(s_n) * int(s_n):
+            return None
         s_ptr, s_vecs_ptr = sbuf_c.ctypes.data, s_vecs.ctypes.data
     out_cls = np.empty(ncells, dtype=np.uint8)
     levels = np.zeros(ncells, dtype=np.float64)
     bare = np.zeros(ncells, dtype=np.float64)
     seed = np.zeros(ncells, dtype=np.float64)
     lib.rs_shade(
-        width, height, depth_c.ctypes.data, top_c.ctypes.data, sun_c.ctypes.data,
+        width, height, d_c.ctypes.data, t_c.ctypes.data, s_c.ctypes.data,
         m9.ctypes.data, cam5.ctypes.data, pars7.ctypes.data,
         art_ptr, art_w, art_h, s_ptr, int(s_n), float(s_ext), s_vecs_ptr,
         out_cls.ctypes.data, levels.ctypes.data, bare.ctypes.data, seed.ctypes.data,

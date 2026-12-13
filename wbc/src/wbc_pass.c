@@ -245,7 +245,13 @@ void wbc_pass_ctrl(wbc_world_t *w, double span, const double *ahead, const doubl
      clamped to each joint's limit and to the pair's symmetric per-motor current ceiling */
   for (int k = 0; k < w->npairs; k++)
   {
-    const int    p = w->pairs[2 * k], r = w->pairs[2 * k + 1];
+    const int p = w->pairs[2 * k], r = w->pairs[2 * k + 1];
+
+    /* a pair's joints among the n laid above: past them `tau` holds none of theirs, uninitialised or past its end */
+    if ((p < 0) || (p >= n) || (r < 0) || (r >= n))
+    {
+      continue;
+    }
     const double top_p = w->limit[p] / w->kt[p], top_r = w->limit[r] / w->kt[r];
     const double top = (top_p > 0.0 && top_r > 0.0) ? npmax(top_p, top_r) : 0.0;
     const double a = npclip(tau[p] / w->kt[p], -top_p, top_p), b = npclip(tau[r] / w->kt[r], -top_r, top_r);
@@ -512,7 +518,6 @@ int wbc_pass_tapped(const wbc_contacts_t *c, int ncon, const char *pos, const do
     const int  *geom = (const int *)(row + c->off_geom);
     const int   dim = *(const int *)(row + c->off_dim), adr = *(const int *)(row + c->off_efc);
     const int   h0 = c->robot_own[c->gb[geom[0]]], h1 = c->robot_own[c->gb[geom[1]]];
-    double     *x = out + (size_t)n * (size_t)width;
 
     if (h0 == h1 || adr < 0)
     {
@@ -520,6 +525,9 @@ int wbc_pass_tapped(const wbc_contacts_t *c, int ncon, const char *pos, const do
     }
     if (n < cap)
     {
+      /* a row's place formed only within `out`: past its last row a pointer is undefined, even unread */
+      double *x = out + (size_t)n * (size_t)width;
+
       x[at[0]] = h0 ? 1.0 : 0.0;
       memcpy(x + at[1], row, 3 * sizeof(double));
       memcpy(x + at[2], row + c->off_frame, 9 * sizeof(double));

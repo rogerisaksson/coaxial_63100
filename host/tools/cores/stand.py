@@ -10,6 +10,7 @@ import functools
 import math
 import threading
 import os
+import sys
 import threading
 
 from tools import REPO
@@ -162,8 +163,11 @@ def _biquad_floats(sections):
 
 #: Guards world_drive.c's workers, a process's one set. The order: each rotor's own lock (its drive's `_lock`, which
 #: guards its slot against its second thread) by ascending slot, then this one; nothing is taken under it, and the
-#: workers the pass waits on are C's, taking no lock of Python's.
+#: workers the pass waits on are C's, taking no lock of Python's. Free in a forked child, as the workers are there
+#: (`drive_forked`): a pass its parent ran at the fork held it there for good, its holder not in the child.
 _DRIVES_LOCK = threading.Lock()
+if sys.platform != 'win32':
+    os.register_at_fork(after_in_child=_DRIVES_LOCK._at_fork_reinit)  # pyright: ignore[reportAttributeAccessIssue]
 
 
 #: Rotor angle wrap period (rad): exact multiple of 2*pi and geared ornithopter crank ratios (6:1).

@@ -132,6 +132,8 @@ class Scope:
         self.jobs: typing.Any = None
         self.keys, self.writer, self.pending = itertools.count(), None, {}
         self._threads: tuple[threading.Thread, ...] = ()
+        #: The last writer let go beside the loop (`dropped`): a next writer's pipe begins once it has ended.
+        self._closing: threading.Thread | None = None
 
     def arm(self, s, spec, told):
         """A gate of `spec` - {triggers, tag, pre_s, post_s, count, streams, every_s, file}, each optional - armed in
@@ -183,10 +185,19 @@ class Scope:
 
     def dropped(self, s):
         """Every gate dropped, none written - a fault in the robot's telemetry -; its commands heard as
-        before."""
+        before. The writer let go in a thread of its own, the gates queued to it written as `close` writes them: let
+        go in the robot's loop, its threads waited for held the loop's pass seconds."""
         s['heard'] = self.was if self.was is not None else s['heard']
         self.gates, self.rings, self.polled, self.was, self.last, self.clock = {}, {}, [], None, None, None
-        self.close()
+        let_go = (self.writer, self.jobs, self._threads, self.pending)
+        self.writer, self.jobs, self._threads, self.pending = None, None, (), {}
+        closing = threading.Thread(target=close_writer, args=let_go, name='gate writer let go', daemon=False)
+        try:
+            closing.start()
+        except RuntimeError:  # no thread to be had (the interpreter ending): let go here, as before
+            close_writer(*let_go)
+            return
+        self._closing = closing
 
     def _laid(self, s):
         """The rings the robot's gates' streams need, as deep as the longest window and a law pass: those
@@ -349,20 +360,20 @@ class Scope:
                                            cwd=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
                                            stdin=subprocess.PIPE, stdout=subprocess.PIPE)
             self.jobs = queue.Queue()
-            p_thr = threading.Thread(target=_piped, args=(self.writer, self.jobs), daemon=True)
-            t_thr = threading.Thread(target=self._told, args=(self.writer,), daemon=True)
+            p_thr = threading.Thread(target=_piped, args=(self.writer, self.jobs, self._closing), daemon=True)
+            t_thr = threading.Thread(target=self._told, args=(self.writer, self.pending), daemon=True)
             self._threads = (p_thr, t_thr)
             p_thr.start()
             t_thr.start()
         return self.jobs
 
-    def _told(self, writer):
-        """Each gate written, told to its client with the records it holds; the writer's pipe closed
-        (`close`)."""
+    def _told(self, writer, pending):
+        """Each gate written, told to its client with the records it holds, from `pending` - its writer's own, so
+        one let go (`dropped`) tells its own beside the next's -; the writer's pipe closed (`close`)."""
         try:
             for line in writer.stdout:
                 job, n = json.loads(line)
-                entry = self.pending.pop(job, None)
+                entry = pending.pop(job, None)
                 if entry is not None:
                     told_fn, notice = entry
                     told_fn(dict(notice, records=n))

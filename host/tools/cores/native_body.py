@@ -29,9 +29,9 @@ _SIL = sil_node._SIL
 #: (BNO08X datasheet Figure 6-16).
 IMU_S = 1.0 / 400.0
 
-#: A board's homing poll is asked this many rounds at the most. At the line's bit error rate (`edge.LINE_BER`,
-#: 1e-7) a poll and its answer, 232 bits, break once in 43 000; three in a row once in 8e13 bring-ups: a board
-#: silent through them all is no noise, and its bring-up is refused.
+#: A board's homing poll is asked this many rounds at the most, and each of its bring-up's writes. At the line's
+#: bit error rate (`edge.LINE_BER`, 1e-7) a poll and its answer, 232 bits, break once in 43 000; three in a row
+#: once in 8e13 bring-ups: a board silent through them all is no noise, and its bring-up is refused.
 HOMING_POLLS = 3
 
 
@@ -170,18 +170,36 @@ class NativeBody:
         return {k: bytes(plane.up[b, j, :int(plane.up_len[b, j])])
                 for b, rows in enumerate(self.limbs) for j, k in enumerate(rows) if plane.up_len[b, j]}
 
+    def _told(self, asked, what):
+        """`asked` ({row: its writes}, a board a bus) a round, each board's answers read (`sil_master.written`): one
+        missing or broken - its line's noise - asked again, HOMING_POLLS rounds at the most, as a homing poll is; a
+        board that refused one, or left one unanswered through them all, refused by its joint's name - run on, it
+        ran on what it never took."""
+        for _ in range(HOMING_POLLS):
+            said = self._rounds({self.rows[k][0]: frames for k, frames in asked.items()})
+            got = {k: sil_master.written(frames, said.get(k, b'')) for k, frames in asked.items()}
+            refused = ['%s (exception %d)' % (self.rows[k][3], code) for k, code in got.items() if code]
+            if refused:
+                raise RuntimeError('native boards %s refused %s' % (', '.join(refused), what))
+            asked = {k: frames for k, frames in asked.items() if got[k] is None}
+            if not asked:
+                return
+        raise RuntimeError('native boards %s left %s unanswered %d rounds'
+                           % (', '.join(self.rows[k][3] for k in asked), what, HOMING_POLLS))
+
     def _brought_up(self, world):
         """Every board told what it drives - its damping, gearbox, torque a q amp; a pair's ratio 0 - and its gate
         on, then homed: its zero what puts its own reading on the laid joint's angle. A homing poll left
         unanswered - its line's noise - is asked again, HOMING_POLLS rounds at the most; a board silent through
-        them is refused by its joint's name: left unhomed without a word, it served its joint off its zero."""
+        them is refused by its joint's name: left unhomed without a word, it served its joint off its zero. Each
+        write's answer is read so too (`_told`): a board that refused one ran on what it never took."""
         q, kd = world.data.qpos[world.qadr], [float(world.gains.reshape(-1)[2 * idx + 1]) for _b, _u, idx, _j, _e in self.rows]
         ratio = [0.0 if idx in self.pair_by else self.ratio[k] for k, (_b, _u, idx, _j, _e) in enumerate(self.rows)]
         for u in range(max(len(rows) for rows in self.limbs)):
             ours = {b: rows[u] for b, rows in enumerate(self.limbs) if u < len(rows)}
             imu = {k: IMU_S if k == self.imu_k else 0.0 for k in ours.values()}
-            self._rounds({b: [sil_master.configured(self.rows[k][1], kd[k], ratio[k], self.kt_j[k], 0.0, imu[k]),
-                              sil_master.gate(self.rows[k][1])] for b, k in ours.items()})
+            self._told({k: [sil_master.configured(self.rows[k][1], kd[k], ratio[k], self.kt_j[k], 0.0, imu[k]),
+                            sil_master.gate(self.rows[k][1])] for k in ours.values()}, 'their configuration and gate')
             said = self._rounds({b: [sil_master.poll(self.rows[k][1])] for b, k in ours.items()})
             homed = {k: sil_master.state(said.get(k, b'')) for k in ours.values()}
             for _ in range(HOMING_POLLS - 1):
@@ -195,8 +213,8 @@ class NativeBody:
                 raise RuntimeError('native boards %s left their homing poll unanswered %d rounds'
                                    % (', '.join(silent), HOMING_POLLS))
             zero = {k: float(q[self.rows[k][2]]) - st[0] for k, st in homed.items() if st is not None and ratio[k] > 0.0}
-            self._rounds({b: [sil_master.configured(self.rows[k][1], kd[k], ratio[k], self.kt_j[k], zero[k], imu[k])]
-                          for b, k in ours.items() if k in zero})
+            self._told({k: [sil_master.configured(self.rows[k][1], kd[k], ratio[k], self.kt_j[k], zero[k], imu[k])]
+                        for k in ours.values() if k in zero}, 'their zero')
 
     def step(self, world, ctrl, step_s):
         """Every board's turn round its limb (FC23): the law's words for it, a pair's current beside, written and

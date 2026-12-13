@@ -38,6 +38,8 @@ BUILDS = {'x86_64': ('avx', 'avx2', 'avx512'), 'aarch64': ('sve2', 'sme2')}
 #: A function's head at column 0; a fused multiply-add's mnemonic, x86's and ARM's.
 HEAD = re.compile(r'^(?:static\s+)?(?:inline\s+)?[A-Za-z_][\w\s\*]*?\b(\w+)\s*\([^;]*$')
 FUSED = re.compile(r'^\s+(?:vfn?m(?:add|sub)\w*|fn?m(?:add|sub)|fn?ml[as]|fn?m(?:ad|sb))\s')
+#: A line's comments, taken off it before a head's `;` or `{` is sought.
+COMMENT = re.compile(r'/\*.*?\*/|//.*')
 #: Compiles side by side at most.
 AT_ONCE = 16
 
@@ -79,16 +81,24 @@ def flags(isa):
 
 
 def spans(path):
-    """[(function, its first line, its last)] of C source `path`: its heads and closing braces at column 0."""
-    out, name, start = [], None, 0
+    """[(function, its first line, its last)] of C source `path`: its heads and closing braces at column 0. A
+    declaration's head opens none - an `extern`, or one whose `;` comes before any `{` -: raster_board.c's extern
+    rs_triangles had booked rs_shadow_cast's loops under its own name."""
+    out, name, start, body = [], None, 0, False
     with open(path, encoding='utf-8') as f:
         for n, line in enumerate(f, 1):
             head = HEAD.match(line)
-            if head and name is None and not line.startswith(('typedef', 'struct', 'enum', 'union', '#')):
-                name, start = head.group(1), n
+            if head and name is None and not line.startswith(('typedef', 'struct', 'enum', 'union', '#', 'extern')):
+                name, start, body = head.group(1), n, False
             elif line.startswith('}') and name is not None:
                 out.append((name, start, n))
                 name = None
+                continue
+            if name is not None and not body:
+                code = COMMENT.sub('', line)
+                semi, brace = code.find(';'), code.find('{')
+                name = None if semi >= 0 and (brace < 0 or semi < brace) else name
+                body = brace >= 0
     return out
 
 

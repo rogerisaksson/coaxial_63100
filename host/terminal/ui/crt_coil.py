@@ -72,7 +72,8 @@ def _rgb_sty(rq: int, gq: int, bq: int):
 
 
 def _grid_py(height: int, width: int, u: float, env: float, brownout: float, hum_phase: float, hsync_u: float):
-    """Pure-Python fallback matching `rs_crt_degauss_grid`."""
+    """Pure-Python fallback matching `rs_crt_degauss_grid`, rounded as its C rounds: a half added, or taken off
+    a shear under 0, and the sum cut toward 0 - half away from 0, where Python's `round` takes half to even."""
     inv_h = 1.0 / float(max(1, height - 1))
     y_wave = u * float(height - 1)
     inv_band = 1.0 / max(2.5, height * 0.28)
@@ -86,13 +87,14 @@ def _grid_py(height: int, width: int, u: float, env: float, brownout: float, hum
         hum_sh = (brownout * 1.15 * hum_w) if brownout > HUM_SHEAR_MIN else 0.0
         ny = float(r) * inv_h
         hs_sh = (hsync_u * hsync_u * 4.5 * math.sin(ny * 9.0 + hsync_u * 14.0)) if hsync_u > 0.02 else 0.0
-        ish = int(round(dg_sh + hum_sh + hs_sh))
+        tot = dg_sh + hum_sh + hs_sh
+        ish = int(tot + 0.5) if tot >= 0.0 else int(tot - 0.5)
         shifts.append(max(-6, min(6, ish)))
         yc = ny * 2.0 - 1.0
         pinch_f = pinch_base * (0.45 + 0.55 * yc * yc) + (0.65 if (hum_w > 0.65 and brownout > 0.25) else 0.0)
         pinches.append(max(0, min(3, int(pinch_f + 0.2))))
         ch_f = loc * 255.0 + (brownout * 120.0 if (brownout > 0.30 and hum_w > 0.55) else 0.0)
-        chromas.append(max(0, min(255, int(round(ch_f)))))
+        chromas.append(max(0, min(255, int(ch_f + 0.5))))
     return shifts, pinches, chromas
 
 

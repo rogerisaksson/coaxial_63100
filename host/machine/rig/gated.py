@@ -51,9 +51,13 @@ def told(g, fields=()):
     return out
 
 
-def piped(writer, jobs):
-    """Each gate of `jobs` pickled into the writer's pipe; the queue ended (`Scope.close`), the pipe closed."""
+def piped(writer, jobs, after=None):
+    """Each gate of `jobs` pickled into the writer's pipe, once `after` - the last writer's letting go, if any
+    (`Scope.dropped`) - has ended: two writers never append to one file at once; the queue ended (`Scope.close`),
+    the pipe closed."""
     try:
+        if after is not None:
+            after.join()
         for job in iter(jobs.get, None):
             try:
                 pickle.dump(job, writer.stdin, protocol=pickle.HIGHEST_PROTOCOL)
